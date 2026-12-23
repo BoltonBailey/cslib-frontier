@@ -361,28 +361,18 @@ private theorem closeEval_runFrom_corruptProbe (mode : CorruptionMode)
 
 /-- Against the adaptive dummy adversary, `corruptProbeEnv i` accepts with probability `1` in
 `.adaptive` mode when `i ∉ C₀ κ`, and with probability `0` otherwise, for every protocol `P`. -/
-private theorem closeEval_sample_bind_eq_pure {α β : Type} (p : ProbComp α)
-    (k : α → ProbOracleComp OracleSpec.empty β) (b : β)
-    (h : ∀ a, Machine.closeEval (k a) = PMF.pure b) :
-    Machine.closeEval (ProbOracleComp.sample p >>= k) = PMF.pure b := by
-  rw [Machine.closeEval_bind, Machine.closeEval_sample]
-  simp only [h, PMF.bind_const]
-
-/-- Against the adaptive dummy adversary, `corruptProbeEnv i` accepts with probability `1` in
-`.adaptive` mode when `i ∉ C₀ κ`, and with probability `0` otherwise, for every protocol `P`. -/
 theorem eval_adaptiveExec_dummy_corruptProbe (mode : CorruptionMode)
     (P : AdaptiveProtocol n In Out NetQ NetR View) (C₀ : ℕ → Finset (Fin n)) (i : Fin n) (κ : ℕ)
     (z : List Bool) :
     (adaptiveExec mode P (adaptiveDummyAdversary C₀ NetQ NetR)
         (corruptProbeEnv i NetQ NetR View) κ z).eval =
       PMF.pure (mode = .adaptive ∧ i ∉ C₀ κ : Bool) := by
-  rw [adaptiveExec_dummyAdversary]
-  simp only [Machine.run, Machine.link]
-  change Machine.closeEval _ = _
-  erw [ProbOracleComp.sample_bind, bind_assoc]
-  refine closeEval_sample_bind_eq_pure _ _ _ fun _ => ?_
-  erw [ProbOracleComp.sample_pure, pure_bind]
-  exact closeEval_runFrom_corruptProbe mode P κ (C₀ κ) i z _
+  rw [adaptiveExec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
+  rw [show (adaptiveRouter mode P κ (C₀ κ)).init.eval = _ from ProbComp.eval_bind _ _]
+  uc_norm [ProbComp.eval_pure, ← Machine.closeEval_map, closeEval_runFrom_corruptProbe]
+  exact (congrArg (P.machine κ).init.eval.bind
+    (funext fun _ => congrArg PMF.pure (decide_eq_decide.mpr Iff.rfl))).trans
+    (PMF.bind_const _ (PMF.pure (mode = .adaptive ∧ i ∉ C₀ κ : Bool)))
 
 /-- A simulator making no call at `κ` (neither at initialization nor in any activation) never
 reaches the router, so `corruptProbeEnv i` sees the same corruption set twice and rejects with
@@ -400,18 +390,13 @@ theorem eval_adaptiveExec_corruptProbe_of_isBounded_zero (mode : CorruptionMode)
   have hst : ∀ (a : (S.machine κ).State) (s : (adaptiveRouter mode Q κ (S.initial κ)).State),
       (((liftAdaptiveAdversary (n := n) (In := In) (Out := Out) (S.machine κ)).comp
         (adaptiveRouter mode Q κ (S.initial κ))).handle (.inl .status)).run (a, s) =
-        pure (s.corrupted, (a, s)) := by
-    intro a s
-    simp only [Machine.comp, StateT.run]
-    change Equiv.prodAssoc _ _ _ <$> (adaptiveRouter mode Q κ (S.initial κ)).runFrom
-      ((fun x => (x, a)) <$> ProbOracleComp.query (Sum.inl AdaptivePartyQ.status)) s = _
+        pure (s.corrupted, (a, s)) := fun a s => by
+    simp only [Machine.comp, liftAdaptiveAdversary, Machine.liftRight, StateT.run]
     uc_norm
   have hco : ∀ s : (adaptiveRouter mode Q κ (S.initial κ)).State,
       (((liftAdaptiveAdversary (n := n) (In := In) (Out := Out) (S.machine κ)).comp
         (adaptiveRouter mode Q κ (S.initial κ))).handle (.inr (.corrupt i))).run (sA, s) =
-        pure (r, (sA', s)) := by
-    intro s
-    simp only [Machine.comp, StateT.run]
+        pure (r, (sA', s)) := fun s => by
     change Equiv.prodAssoc _ _ _ <$> (adaptiveRouter mode Q κ (S.initial κ)).runFrom
       (Machine.liftRightProgram _ (((S.machine κ).handle (.corrupt i)).run sA)) s = _
     rw [hq]
@@ -425,14 +410,7 @@ theorem eval_adaptiveExec_corruptProbe_of_isBounded_zero (mode : CorruptionMode)
   rw [hinit]
   uc_norm
   drop_uniform with sP
-  dsimp only [corruptProbeEnv]
-  uc_norm
-  erw [hst]
-  uc_norm
-  erw [hco]
-  uc_norm
-  erw [hst]
-  uc_norm
+  uc_norm! [corruptProbeEnv, hst, hco]
   simp
 
 /-- `corruptProbeEnv i` makes three calls on every path. -/

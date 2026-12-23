@@ -381,10 +381,7 @@ theorem eval_adaptiveExec_askOnce_eq_dummy {NetQ' NetR' View' AdvQ' AdvR' : Type
           (spec := execSpec 1 Unit Bool AdvQ' AdvR') (.inl ((0 : Fin 1), ()))))
         sS = _
     rw [liftPartyQuery_map, liftPartyQuery_query_party]
-    erw [Machine.runFrom_map, Machine.runFrom_query]
-    dsimp only [Machine.liftRight] at sS ⊢
-    rw [StateT.run_lift, liftPartyQuery_map, liftPartyQuery_query_party]
-    uc_norm
+    uc_norm [Machine.liftRight, liftPartyQuery_map, liftPartyQuery_query_party]
   rw [habs, Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval]
   refine congrArg (adaptiveRouter mode π κ (S.initial κ)).init.eval.bind (funext fun s => ?_)
   rw [Machine.closeEval_runFrom, Machine.closeEval_runFrom, ProbOracleComp.runWith_sample_bind,
@@ -519,13 +516,7 @@ private theorem foldlM_pmf_or_true (p : PMF Bool) {k : ℕ} (l : List (Fin k)) :
     l.foldlM (m := PMF) (fun acc _ => PMF.map (fun b => acc || b) p) true = PMF.pure true := by
   induction l with
   | nil => rfl
-  | cons _ js ih =>
-    rw [List.foldlM_cons]
-    change (PMF.map (fun b => true || b) p).bind
-        (fun acc' => js.foldlM (m := PMF) (fun acc _ => PMF.map (fun b => acc || b) p) acc') =
-      PMF.pure true
-    rw [PMF.bind_map]
-    simp only [Bool.true_or, Function.comp_def, ih, PMF.bind_const]
+  | cons _ js ih => simp [List.foldlM_cons, pmf_norm, ih]
 
 private theorem foldlM_pmf_or_pure_false {k : ℕ} (l : List (Fin k)) (acc : Bool) :
     l.foldlM (m := PMF) (fun a _ => PMF.map (fun b => a || b) (PMF.pure false)) acc =
@@ -534,11 +525,7 @@ private theorem foldlM_pmf_or_pure_false {k : ℕ} (l : List (Fin k)) (acc : Boo
   | nil => rfl
   | cons _ js ih =>
     rw [List.foldlM_cons, PMF.pure_map]
-    change (PMF.pure (acc || false)).bind
-        (fun acc' => js.foldlM (m := PMF)
-          (fun a _ => PMF.map (fun b => a || b) (PMF.pure false)) acc') = PMF.pure acc
-    rw [PMF.pure_bind]
-    simp only [Bool.or_false, ih]
+    simp only [bind, PMF.pure_bind, Bool.or_false, ih]
 
 private theorem foldlM_pmf_or_false_apply_false (p : PMF Bool) {k : ℕ} (l : List (Fin k)) :
     (l.foldlM (m := PMF) (fun acc _ => PMF.map (fun b => acc || b) p) false) false =
@@ -546,13 +533,9 @@ private theorem foldlM_pmf_or_false_apply_false (p : PMF Bool) {k : ℕ} (l : Li
   induction l with
   | nil => simp [List.foldlM_nil]
   | cons _ js ih =>
-    rw [List.foldlM_cons]
-    change ((PMF.map (fun b => false || b) p).bind
-        (fun acc' => js.foldlM (m := PMF) (fun acc _ => PMF.map (fun b => acc || b) p) acc'))
-          false = (p false) ^ (js.length + 1)
-    rw [PMF.bind_map, PMF.bind_apply, pow_succ', tsum_fintype, Fintype.sum_bool]
-    simp only [Function.comp_def, Bool.false_or, foldlM_pmf_or_true, PMF.pure_apply,
-      Bool.false_eq_true, ↓reduceIte, zero_mul, zero_add, ih, mul_comm]
+    simp only [List.foldlM_cons, List.length_cons, pow_succ', bind, PMF.bind_map, PMF.bind_apply,
+      tsum_fintype, Fintype.sum_bool, Function.comp_def, Bool.false_or, foldlM_pmf_or_true,
+      PMF.pure_apply, Bool.false_eq_true, ↓reduceIte, zero_mul, zero_add, ih, mul_comm]
 
 private theorem liftSubParty_map {n : ℕ} {SubIn SubOut AdvQ AdvR α β : Type} (f : α → β)
     (program : ProbOracleComp (partySpec n SubIn SubOut) α) :
@@ -570,14 +553,18 @@ private theorem absorbAdaptiveHybrid_orRepeat {k : ℕ} (mode : CorruptionMode)
           ((List.finRange k).foldlM
             (fun acc _ => (fun b => acc || b) <$> readUnitAdaptivePartyBit) false) := by
   dsimp only [absorbAdaptiveHybrid, Machine.link, Environment.toAdaptive, askOnceEnv]
-  erw [ProbOracleComp.sample_pure, pure_bind]
+  rw [show (absorbAdaptiveMachine (NQ := Unit) (NR := Unit) (View₁ := Unit)
+      mode (C₀ κ) (orRepeatAdaptiveHybrid k memρ) κ).init =
+      pure (AdaptiveRouterState.mk () (C₀ κ) (fun _ => [()])) from by
+    simp [absorbAdaptiveMachine, orRepeatAdaptiveHybrid, hybridRouterInit]]
+  uc_norm
   change Prod.fst <$> (absorbAdaptiveMachine mode (C₀ κ) (orRepeatAdaptiveHybrid k memρ) κ).runFrom
       (liftPartyQuery ((Option.getD · false) <$> ProbOracleComp.query
         (spec := execSpec 1 Unit Bool _ _) (.inl ((0 : Fin 1), ())))) _ = _
   rw [liftPartyQuery_map, liftPartyQuery_query_party]
   uc_norm
   by_cases h0 : 0 ∈ C₀ κ <;>
-    simp only [absorbAdaptiveMachine, orRepeatAdaptiveHybrid, hybridRouterInit, StateT.run, h0,
+    simp only [absorbAdaptiveMachine, orRepeatAdaptiveHybrid, StateT.run, h0,
       ↓reduceIte, liftSubParty_map] <;>
     uc_norm
   simp only [Option.getD, bind_pure]
@@ -624,22 +611,12 @@ private theorem eval_runFrom_liftSubParty_foldlM {NQ NR View' T : Type}
     rw [List.foldlM_cons, readUnitAdaptivePartyBit, liftSubParty_bind, liftSubParty_map,
       liftSubParty_map, liftSubParty_query, List.foldlM_cons]
     uc_norm [PMF.map_bind, PMF.bind_map, Function.comp_def]
-    have hsStep :
-        (Machine.closeEval ((M.handle (.inl (.party 0 ()))).run s)).bind
-            (fun (x : Option Bool × M.State) =>
-              (Machine.closeEval (M.runFrom (liftSubParty
-                (js.foldlM (fun a _ => (fun b => a || b) <$> readUnitAdaptivePartyBit)
-                  (acc || x.1.getD false))) x.2)).map Prod.fst) =
-          (Machine.closeEval ((M.handle (.inl (.party 0 ()))).run s)).bind
-            (fun (x : Option Bool × M.State) =>
-              (js.foldlM (m := PMF) (fun (p : Bool × T) _ =>
-                  PMF.map (fun (r : Bool × T) => (p.1 || r.1, r.2)) (step p.2))
-                (acc || x.1.getD false, proj x.2)).map Prod.fst) :=
-      Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨r, s'⟩ hmem =>
-        ih (acc || r.getD false) s' (hinv_step s r s' hs hmem)
-    erw [hsStep]
-    have hfirst := hstep s hs
-    rw [← hfirst, PMF.bind_map]
+    refine (Cslib.Probability.PMF.bind_congr_on_support _ _
+      (fun x : Option Bool × M.State => (js.foldlM (m := PMF) (fun (p : Bool × T) _ =>
+        PMF.map (fun (r : Bool × T) => (p.1 || r.1, r.2)) (step p.2))
+        (acc || x.1.getD false, proj x.2)).map Prod.fst)
+      fun ⟨r, s'⟩ hmem => ih (acc || r.getD false) s' (hinv_step s r s' hs hmem)).trans ?_
+    rw [← hstep s hs, PMF.bind_map]
     rfl
 
 private theorem support_adaptiveRouter_party0_corrupt
@@ -650,12 +627,12 @@ private theorem support_adaptiveRouter_party0_corrupt
     (hmem : (r, s') ∈ (Machine.closeEval (((adaptiveRouter mode π κ C).handle
       (.inl (.party 0 ()))).run s)).support) :
     s'.corrupted = C := by
-  dsimp only [adaptiveRouter, StateT.run] at hmem
-  simp only [hs, h0, ↓reduceIte, Machine.closeEval_bind, Machine.closeEval_pure] at hmem
-  erw [PMF.mem_support_bind_iff] at hmem
-  rcases hmem with ⟨⟨_, _⟩, _, hmem'⟩
-  erw [PMF.mem_support_pure_iff] at hmem'
-  cases congrArg Prod.snd hmem'
+  dsimp only [adaptiveRouter] at s s'
+  simp only [adaptiveRouter, StateT.run, hs, h0, ↓reduceIte, Machine.closeEval_bind,
+    Machine.closeEval_pure] at hmem
+  have hmem := (PMF.mem_support_bind_iff _ _ _).mp hmem
+  rcases hmem with ⟨_, -, h2⟩
+  cases (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h2)).2
   rfl
 
 private theorem eval_adaptiveExec_compose_orRepeat_foldlM
@@ -685,8 +662,7 @@ private theorem eval_adaptiveExec_compose_orRepeat_foldlM
       (orRepeatAdaptiveHybrid_viewStable k memρ) hπ_view askOnceEnv.toAdaptive κ [],
     adaptiveExec_dummyAdversary, Machine.eval_run_eq_bind_closeEval,
     absorbAdaptiveHybrid_orRepeat]
-  simp only [h0, ↓reduceIte]
-  erw [hinit, PMF.pure_bind]
+  uc_norm! [h0, ↓reduceIte, hinit]
   exact eval_runFrom_liftSubParty_foldlM (adaptiveRouter mode π κ (S.initial κ))
     (fun s' => s'.corrupted = S.initial κ) proj step hstep
     (fun _ _ _ hc' hm =>
@@ -702,14 +678,7 @@ private theorem foldlM_pmf_unit_step {k : ℕ} (p : PMF Bool) (l : List (Fin k))
   | nil => simp [List.foldlM_nil]
   | cons _ js ih =>
     rw [List.foldlM_cons, List.foldlM_cons, PMF.map_comp]
-    change (PMF.map Prod.fst
-        ((PMF.map ((fun r => (acc || r.1, r.2)) ∘ fun b => (b, ())) p).bind fun q' =>
-          js.foldlM (m := PMF) (fun (q : Bool × Unit) _ =>
-              PMF.map (fun (r : Bool × Unit) => (q.1 || r.1, r.2))
-                (PMF.map (fun b => (b, ())) p)) q')) =
-      (PMF.map (fun b => acc || b) p).bind fun a' =>
-        js.foldlM (m := PMF) (fun a _ => PMF.map (fun b => a || b) p) a'
-    rw [PMF.bind_map, PMF.map_bind, PMF.bind_map]
+    simp only [bind, PMF.bind_map, PMF.map_bind, Function.comp_def]
     exact congrArg p.bind (funext fun b => ih (acc || b))
 
 private theorem eval_adaptiveExec_compose_orRepeat_coinStep
@@ -899,36 +868,13 @@ private theorem countStepRouter_handle_le (mode : CorruptionMode) (f : ℕ → B
     (hm : (r, s') ∈ (Machine.closeEval (((adaptiveRouter mode
       (countStepAdaptiveProto (fun c => (f c, c + 1)) mem) κ C).handle q).run s)).support) :
     s'.inner ≤ s.inner + 1 := by
-  rcases q with (⟨i, _⟩ | _) | (⟨i, _⟩ | i | _)
-  · by_cases hi : i ∈ s.corrupted
-    · simp only [adaptiveRouter, hi, ↓reduceIte, StateT.run, Machine.closeEval_pure,
-        PMF.support_pure] at hm
-      exact le_of_eq_of_le (congrArg (fun p : _ × AdaptiveRouterState ℕ Unit 1 => p.2.inner) hm)
-        (Nat.le_succ _)
-    · simp only [adaptiveRouter, countStepAdaptiveProto, hi, ↓reduceIte, StateT.run, pure_bind,
-        AdaptiveProtocol.recordSnapshot, Machine.closeEval_pure, PMF.support_pure] at hm
-      exact le_of_eq (congrArg (fun p : _ × AdaptiveRouterState ℕ Unit 1 => p.2.inner) hm)
-  · simp only [adaptiveRouter, StateT.run, Machine.closeEval_pure, PMF.support_pure] at hm
+  cases mode <;> rcases q with (⟨i, _⟩ | _) | (⟨i, _⟩ | i | _) <;>
+    dsimp only [adaptiveRouter, countStepAdaptiveProto, StateT.run] at hm <;>
+    (try split_ifs at hm) <;>
+    simp only [pure_bind, AdaptiveProtocol.recordSnapshot, AdaptiveProtocol.corruptionReport,
+      Machine.closeEval_pure, PMF.support_pure] at hm <;>
     exact le_of_eq_of_le (congrArg (fun p : _ × AdaptiveRouterState ℕ Unit 1 => p.2.inner) hm)
-      (Nat.le_succ _)
-  · by_cases hi : i ∈ s.corrupted
-    · simp only [adaptiveRouter, countStepAdaptiveProto, hi, ↓reduceIte, StateT.run, pure_bind,
-        AdaptiveProtocol.recordSnapshot, Machine.closeEval_pure, PMF.support_pure] at hm
-      exact le_of_eq (congrArg (fun p : _ × AdaptiveRouterState ℕ Unit 1 => p.2.inner) hm)
-    · simp only [adaptiveRouter, hi, ↓reduceIte, StateT.run, Machine.closeEval_pure,
-        PMF.support_pure] at hm
-      exact le_of_eq_of_le (congrArg (fun p : _ × AdaptiveRouterState ℕ Unit 1 => p.2.inner) hm)
-        (Nat.le_succ _)
-  · cases mode <;> by_cases hi : i ∈ s.corrupted
-    all_goals
-      simp only [adaptiveRouter, hi, ↓reduceIte, StateT.run, AdaptiveProtocol.corruptionReport,
-        Machine.closeEval_pure, PMF.support_pure] at hm
-      exact le_of_eq_of_le (congrArg (fun p : _ × AdaptiveRouterState ℕ Unit 1 => p.2.inner) hm)
-        (Nat.le_succ _)
-  · simp only [adaptiveRouter, countStepAdaptiveProto, StateT.run, pure_bind,
-      AdaptiveProtocol.recordSnapshot, Machine.closeEval_pure, PMF.support_pure] at hm
-    exact le_of_eq_of_le (congrArg (fun p : _ × AdaptiveRouterState ℕ Unit 1 => p.2.inner) hm)
-      (Nat.le_succ _)
+      (by dsimp only; omega)
 
 /-- **Below-`k`-calls adaptive dummy indistinguishability (`0` error for `qZ < k`)**: against any
 dummy-adversary adaptive environment making fewer than `k` calls (`AdaptiveEnvWithin κ qZ` with
@@ -950,7 +896,7 @@ theorem thresholdAdaptiveProto_dummy_indistinguishableWithin (mode : CorruptionM
         ProbComp.eval_pure]
     rw [Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval,
       thresholdAdaptiveProto, falseCountAdaptiveProto, hinit, hinit]
-    erw [PMF.pure_bind, PMF.pure_bind, Machine.closeEval_runFrom, Machine.closeEval_runFrom]
+    uc_norm! [Machine.closeEval_runFrom]
     have hq : ProbOracleComp.IsQueryBounded (test.env κ test.aux) qZ :=
       hZ.of_le fun q => by cases q <;> simp
     let mkO : (ℕ → Bool) → (q : AdaptivePartyQ 1 Unit ⊕ AdaptiveNetQ 1 Unit Unit) →
@@ -967,13 +913,10 @@ theorem thresholdAdaptiveProto_dummy_indistinguishableWithin (mode : CorruptionM
         o₁ (fun _ : Unit => o₂) (fun _ => PMF.pure ()) id (fun rem s => s.inner + rem < k)
         (fun _ _ h => by omega)
         (fun rem q s hinv => by
-          have heq := countStepRouter_handle_eq mode (fun c => decide (k ≤ c + 1))
+          have heq : o₁ q s = o₂ q s := countStepRouter_handle_eq mode (fun c => decide (k ≤ c + 1))
             (fun _ => false) mem κ (C₀ κ) q s (decide_eq_false (by omega))
-          refine ⟨by dsimp only [o₁, o₂, mkO, id]; erw [heq]
-                     simp only [PMF.pure_map, PMF.pure_bind]; rfl,
-            fun ans s' hm' => ?_⟩
-          dsimp only [o₁, mkO] at hm'
-          erw [heq] at hm'
+          refine ⟨by simp [heq, PMF.map, Function.comp_def], fun ans s' hm' => ?_⟩
+          rw [heq] at hm'
           have hle := countStepRouter_handle_le mode (fun _ => false) mem κ (C₀ κ) q s hm'
           omega)
         hq (show (⟨0, C₀ κ, fun _ => [()]⟩ :
@@ -1004,12 +947,7 @@ private theorem foldlM_pmf_countStep {k : ℕ} (step : ℕ → Bool × ℕ)
   | nil => simp [List.foldlM_nil]
   | cons _ js ih =>
     rw [List.foldlM_cons, List.foldl_cons, PMF.pure_map]
-    change (PMF.map Prod.fst ((PMF.pure (acc || (step c).1, (step c).2)).bind fun p' =>
-        js.foldlM (m := PMF) (fun (p : Bool × ℕ) _ =>
-            PMF.map (fun (r : Bool × ℕ) => (p.1 || r.1, r.2)) (PMF.pure (step p.2))) p')) =
-      PMF.pure (js.foldl (fun (p : Bool × ℕ) _ => (p.1 || (step p.2).1, (step p.2).2))
-        (acc || (step c).1, (step c).2)).1
-    rw [PMF.pure_bind]
+    simp only [bind, PMF.pure_bind]
     exact ih (acc || (step c).1) (step c).2
 
 private theorem eval_adaptiveExec_compose_orRepeat_countStep
