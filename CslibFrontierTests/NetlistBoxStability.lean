@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Languages.Electrical.NetlistBoxStability
+import CslibFrontier.Languages.Electrical.NetlistBoxCompleteness
 import CslibFrontier.Tactic.DecideParse
 
 /-! # Tests for the stability certificate of a circuit with component ranges
@@ -27,6 +27,10 @@ checked by the kernel (`decide +kernel`).
 * **Rejections** of a box that names a source and of a certificate without multipliers.
 * **A subdivided box** (`rlcBox`): a series RLC circuit with ranges for `R`, `L` and `C`, covered by
   two certificates that meet at `R = 100 Ω`.
+* **Completeness for a given reduction**, for a stable and an unstable example: a certificate
+  exists for a smaller RLC box with a fixed inductance (`rlcSub_exists_check`), without computing
+  it; and the box `wideBox` contains real values at which the amplifier circuit is not stable
+  (`wideBox_exists_not_stable`).
 -/
 
 set_option linter.privateModule false
@@ -746,5 +750,56 @@ theorem rlcText_parse : parse rlcText = .ok rlcParsed := by
 
 /-- **The subdivided certificate is accepted.** -/
 theorem rlcBox_check : rlcCert.check rlcBox rlcParsed = true := by decide +kernel
+
+/-! ### Completeness for a given reduction -/
+
+/-- A smaller box for the RLC circuit: `R1` from `50 Ω` to `200 Ω`, across the cut of `rlcCert`, and
+`L1` fixed at `2 µH`. -/
+abbrev rlcSub : ToleranceDecl :=
+  [⟨[("R1".toList, 1)], 50, 200⟩,
+   ⟨[("L1".toList, 1)], (1/500000 : ℚ), (1/500000 : ℚ)⟩,
+   ⟨[("C1".toList, 1)], (1/500000000 : ℚ), (1/200000000 : ℚ)⟩]
+
+/-- The instance that `rlcCert` reduces. -/
+abbrev rlcCentre : Netlist := (rlcBox.substitute rlcCert.centre rlcParsed).netlist
+
+/-- **A certificate exists for the smaller box**, with the same reduction: the circuit is stable at
+all its values, because `rlcCert` is accepted for the larger one. -/
+theorem rlcSub_exists_check : ∃ t, { rlcCert.toValueRangeCert with lyap := t }.check rlcCentre
+    (rlcSub.valueRanges rlcParsed) = true := by
+  refine (ValueRangeCert.exists_check_iff (by decide +kernel)).2 fun v hv => ?_
+  obtain ⟨M, α, hα, h⟩ := ValueRangeCert.exists_stable_of_check_real rlcBox_check
+  refine ⟨M, α, hα, h v fun r hr => ?_⟩
+  have hsub : ∀ r ∈ rlcBox.valueRanges rlcParsed, ∃ r' ∈ rlcSub.valueRanges rlcParsed,
+      r'.branch = r.branch ∧ r.lo ≤ r'.lo ∧ r'.hi ≤ r.hi := by decide +kernel
+  obtain ⟨r', hr', hb, hlo, hhi⟩ := hsub r hr
+  have := hv r' hr'
+  rw [hb] at this
+  exact ⟨(Rat.cast_le.2 hlo).trans this.1, this.2.trans (Rat.cast_le.2 hhi)⟩
+
+/-- **The wider amplifier box contains real values at which the circuit is not stable**: otherwise
+some certificate would be accepted. -/
+theorem wideBox_exists_not_stable :
+    let rs := wideBox.valueRanges ampParsed
+    ∃ v : ℕ → ℝ, (∀ r ∈ rs, (r.lo : ℝ) ≤ v r.branch ∧ v r.branch ≤ r.hi) ∧
+      ∀ M α : ℝ, 0 < α → ¬Cslib.ForMathlib.DescriptorSystem.IsStableWith
+        ((wideBox.substitute ampCert.centre ampParsed).netlist.mnaWithValues (rs.map (·.branch)) v)
+        (realOfSparse ampCert.dec.k _ ampCert.dec.Uᵢ) M α := by
+  intro rs
+  have hr : ampCert.checkReduction (wideBox.substitute ampCert.centre ampParsed).netlist rs =
+      true := by decide +kernel
+  by_contra! h
+  obtain ⟨t, ht⟩ := (ValueRangeCert.exists_check_iff hr).2 h
+  have hf := wideBox_check_eq_false { ampCert with lyap := t }
+  rw [NetlistBoxCert.check] at hf
+  exact Bool.false_ne_true (hf.symm.trans ht)
+
+/-- **Swapped ends are rejected**: the ranges of `rlcBox` with only the ends of `R1` exchanged. With
+the ends in order the same reduction is accepted. -/
+example : rlcCert.checkReduction rlcCentre
+      [⟨1, 1000, 10⟩, ⟨2, 1/1000000, 1/100000⟩, ⟨3, 1/1000000000, 1/100000000⟩] = false ∧
+    rlcCert.checkReduction rlcCentre
+      [⟨1, 10, 1000⟩, ⟨2, 1/1000000, 1/100000⟩, ⟨3, 1/1000000000, 1/100000000⟩] = true := by
+  decide +kernel
 
 end CslibFrontierTests.NetlistBoxStability

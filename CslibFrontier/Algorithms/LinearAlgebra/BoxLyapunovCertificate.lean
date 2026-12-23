@@ -65,6 +65,7 @@ box may have no certificate although every gain vector in it gives a stable syst
 * `Cslib.LinearAlgebra.BoxLyapunovCert.isLyapunov_of_check`: soundness. With
   `ParametricLoop.IsLyapunov.isUnit` and `ParametricLoop.IsLyapunov.exists_norm_le_exp` it gives
   well-posedness and uniform exponential decay on the box.
+* `Cslib.LinearAlgebra.BoxLyapunovCert.exists_check`: completeness for given `P`, `l` and `τ`.
 -/
 
 public section
@@ -203,6 +204,24 @@ private theorem sum_neg_of_checkNeg {c : LDLCert} {R : List (List ℚ)} (h : che
   have := (hpd.add_posSemidef hRp).dotProduct_mulVec_pos hξ
   rw [sub_add_cancel, star_trivial, quad_negRows] at this
   linarith
+
+/-- If the form is negative off the origin, some witness is accepted with the remainder `[]`. -/
+private theorem exists_checkNeg (h : ∀ ξ : Fin N → ℝ, ξ ≠ 0 →
+    (L.map fun p => formEval p.left ξ * formEval p.right ξ).sum < 0) :
+    ∃ c, checkNeg N L c [] = true := by
+  have hsub : ofLists N N (rowsMap₂ (· - ·) N N (negRows N L) []) = ofLists N N (negRows N L) := by
+    rw [ofLists_rowsMap₂]
+    ext i j
+    simp [ofLists_apply, ofList_apply]
+  obtain ⟨c, hc⟩ := (LDLCert.exists_checkPosDef_iff (n := N)
+    (rows := rowsMap₂ (· - ·) N N (negRows N L) [])).2 ⟨isShape_rowsMap₂ _ _ _ _ _, by
+      rw [hsub]
+      refine .of_dotProduct_mulVec_pos ?_ fun ξ hξ => ?_
+      · rw [IsHermitian, conjTranspose_eq_transpose_of_trivial, ← transpose_map, ofLists_negRows]
+        simp only [transpose_neg, transpose_add, transpose_mul, transpose_transpose, add_comm]
+      · rw [star_trivial, quad_negRows]
+        linarith [h ξ hξ]⟩
+  exact ⟨c, by rw [checkNeg_eq, hc]; rfl⟩
 
 variable {n m : ℕ}
 
@@ -496,6 +515,35 @@ theorem isLyapunov_of_check (h : c.check G R = true) :
     linarith [FormProduct.sum_neg_of_checkNeg hE hx]
   · rw [RatLTI.sum_decayProducts]
     linarith [FormProduct.sum_neg_of_checkNeg hd (append_ne_zero_iff.2 hxw)]
+
+/-- **Completeness for given `P`, `l` and `τ`.** If `P` lists `n` rows of `n` entries and the
+conditions `ParametricLoop.IsLyapunov` hold over `ℝ`, some certificate with these data is
+accepted, and its two factorizations are exact. -/
+theorem exists_check {P : List (List ℚ)} {l τ : List ℚ} (hP : isShape n n P = true)
+    (H : (G.parametricLoop R).IsLyapunov (fun k => ((R.getD k default).lo : ℝ))
+      (fun k => ((R.getD k default).hi : ℝ)) ((ofLists n n P).map (↑))
+      (fun k => ((l.getD k 0 : ℚ) : ℝ)) (fun k => ((τ.getD k 0 : ℚ) : ℝ))) :
+    ∃ c : BoxLyapunovCert, c.check G R = true ∧ c.P = P ∧ c.storage = l ∧ c.mult = τ ∧
+      c.energyRem = [] ∧ c.decayRem = [] := by
+  obtain ⟨cE, hE⟩ := FormProduct.exists_checkNeg (N := n) (L := G.energyProducts R P l)
+    fun x hx => by
+      have := H.energy x hx
+      rw [RatLTI.sum_energyProducts] at this
+      linarith
+  obtain ⟨cd, hd⟩ := FormProduct.exists_checkNeg (N := n + m) (L := G.decayProducts R P l τ)
+    fun ξ hξ => by
+      rw [← Fin.append_castAdd_natAdd (f := ξ)] at hξ ⊢
+      have := H.decay _ _ (append_ne_zero_iff.1 hξ)
+      rw [RatLTI.sum_decayProducts] at this
+      linarith
+  have hsymm : (ofLists n n P)ᵀ = ofLists n n P := by
+    have := H.symm
+    rw [← transpose_map] at this
+    exact Matrix.map_injective Rat.cast_injective this
+  refine ⟨⟨P, l, τ, cE, [], cd, []⟩, ?_, rfl, rfl, rfl, rfl, rfl⟩
+  simp only [check, Bool.and_eq_true]
+  exact ⟨⟨⟨beq_iff_eq.2 ((transpose_eq_self_iff hP).2 hsymm),
+    channels_iff.2 ⟨H.nonneg, H.decoupled⟩⟩, hE⟩, hd⟩
 
 /-- The ranges `[a k, b k]` of `m` channels with the given kinds. -/
 @[expose] def boxRanges (rate : Fin m → Bool) (a b : ℕ → ℚ) : List GainRange :=

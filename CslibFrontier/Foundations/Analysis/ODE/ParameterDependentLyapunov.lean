@@ -58,7 +58,9 @@ both signs.
 ## What it does and does not give
 
 The gains are constant: with `l ≠ 0` nothing is said about gains that vary with time. The criterion
-is sufficient: a box without such `P`, `l` and `τ` may still consist of stable systems.
+is sufficient: a box without such `P`, `l` and `τ` may still consist of stable systems. That
+subdivision then helps is proved in
+`CslibFrontier.Algorithms.LinearAlgebra.BoxLyapunovCompleteness`.
 
 ## Main definitions
 
@@ -74,6 +76,8 @@ is sufficient: a box without such `P`, `l` and `τ` may still consist of stable 
 * `Cslib.ForMathlib.ParametricLoop.IsLyapunov.exists_norm_le_exp`: one pair of constants `M` and
   `α > 0` bounds every solution, at every gain vector of the box.
 * `Cslib.ForMathlib.ParametricLoop.isSolutionOn_iff`: the solutions are those of the closed loop.
+* `Cslib.ForMathlib.ParametricLoop.exists_isSolutionOn_exp`: a loop that is singular but consistent
+  at every state has a nonzero solution that does not decay.
 
 ## References
 
@@ -316,7 +320,8 @@ private theorem energyForm_smul (P : Matrix n n ℝ) (l : m → ℝ) (c : ℝ) (
   · exact Finset.sum_congr rfl fun k _ => by ring
 
 omit [DecidableEq m] in
-private theorem decayForm_smul (c : ℝ) (x : n → ℝ) (w : m → ℝ) :
+/-- The decay form is homogeneous of degree two. -/
+theorem decayForm_smul (c : ℝ) (x : n → ℝ) (w : m → ℝ) :
     L.decayForm a b P l τ (c • x) (c • w) = c ^ 2 * L.decayForm a b P l τ x w := by
   simp only [decayForm, mulVec_smul, smul_dotProduct, dotProduct_smul, smul_eq_mul,
     Pi.smul_apply, mul_add, Finset.mul_sum, ← smul_add]
@@ -466,6 +471,12 @@ variable {L} [DecidableEq m] {h : m → ℝ}
     (hu : IsUnit (1 - diagonal h * L.signal.D)) : LTISystem n m m :=
   LTISystem.closeLoop L.signal (diagonal h) hu
 
+/-- The equations of the algebraic loop, solved for the terms in `w`. -/
+theorem eq_diagonal_mulVec_iff {x : n → ℝ} {w : m → ℝ} :
+    w = diagonal h *ᵥ (L.signal.C *ᵥ x + L.signal.D *ᵥ w) ↔
+      (1 - diagonal h * L.signal.D) *ᵥ w = diagonal h *ᵥ (L.signal.C *ᵥ x) := by
+  rw [sub_mulVec, one_mulVec, mulVec_add, mulVec_mulVec _ _ L.signal.D, sub_eq_iff_eq_add]
+
 /-- **The solutions of the loop are those of the closed loop**, with the inputs that the state
 determines. -/
 theorem isSolutionOn_iff (hu : IsUnit (1 - diagonal h * L.signal.D)) {w : ℝ → m → ℝ}
@@ -476,9 +487,7 @@ theorem isSolutionOn_iff (hu : IsUnit (1 - diagonal h * L.signal.D)) {w : ℝ �
   have key : ∀ (y : n → ℝ) (v : m → ℝ),
       v = diagonal h *ᵥ (L.signal.C *ᵥ y + L.signal.D *ᵥ v) ↔
         v = (1 - diagonal h * L.signal.D)⁻¹ *ᵥ (diagonal h *ᵥ (L.signal.C *ᵥ y)) := fun y v => by
-    have h1 : (1 - diagonal h * L.signal.D) *ᵥ v = v - diagonal h *ᵥ (L.signal.D *ᵥ v) := by
-      rw [sub_mulVec, one_mulVec, mulVec_mulVec]
-    rw [mulVec_add, ← sub_eq_iff_eq_add, ← h1]
+    rw [eq_diagonal_mulVec_iff]
     constructor
     · intro e
       rw [← e, mulVec_mulVec, nonsing_inv_mul _ hdet, one_mulVec]
@@ -495,6 +504,47 @@ theorem isSolutionOn_iff (hu : IsUnit (1 - diagonal h * L.signal.D)) {w : ℝ �
   · rintro ⟨h1, h2⟩
     exact ⟨fun t ht => by have := h1 t ht; rwa [hA, ← h2 t ht] at this,
       fun t ht => (key _ _).2 (h2 t ht)⟩
+
+/-- **An unsolvable loop has growing solutions.** If the algebraic loop is singular at the gains `h`
+but its equations have a solution `w` for every state `x`, the loop has a nonzero solution that is
+constant or grows exponentially. -/
+theorem exists_isSolutionOn_exp (hu : ¬IsUnit (1 - diagonal h * L.signal.D))
+    (hC : ∀ x, ∃ w, w = diagonal h *ᵥ (L.signal.C *ᵥ x + L.signal.D *ᵥ w)) :
+    ∃ l ≥ (0 : ℝ), ∃ x w, (x ≠ 0 ∨ w ≠ 0) ∧ ∀ s,
+      L.IsSolutionOn h (fun t => Real.exp (l * t) • w) (fun t => Real.exp (l * t) • x) s := by
+  classical
+  set N := 1 - diagonal h * L.signal.D with hN
+  set C := diagonal h * L.signal.C with hC'
+  have hloop : ∀ {x w}, w = diagonal h *ᵥ (L.signal.C *ᵥ x + L.signal.D *ᵥ w) ↔
+      N *ᵥ w = C *ᵥ x := by
+    simp only [eq_diagonal_mulVec_iff, hN, hC', mulVec_mulVec, implies_true]
+  -- the inputs can be chosen as `K x`, plus any multiple of `w₀`
+  choose K hK using fun j => hC (Pi.single j 1)
+  have hK' : ∀ x, N *ᵥ ((of K)ᵀ *ᵥ x) = C *ᵥ x := fun x => by
+    rw [mulVec_mulVec, show N * (of K)ᵀ = C from Matrix.ext_of_mulVec_single fun j => by
+      rw [← mulVec_mulVec, ← hloop.1 (hK j), mulVec_single_one]; rfl]
+  obtain ⟨w₀, hw₀, hNw⟩ := Matrix.exists_mulVec_eq_zero_iff.2
+    (not_not.1 fun h => hu ((Matrix.isUnit_iff_isUnit_det _).2 (isUnit_iff_ne_zero.2 h)))
+  set A := L.A + L.B * (of K)ᵀ with hA
+  obtain ⟨l, hl, hl0⟩ := ((Polynomial.eventually_atTop_not_isRoot
+    A.charpoly_monic.ne_zero).and (Filter.eventually_ge_atTop 0)).exists
+  rw [Polynomial.IsRoot, Matrix.eval_charpoly] at hl
+  set x := (scalar n l - A)⁻¹ *ᵥ (L.B *ᵥ w₀) with hx
+  have hlx : L.A *ᵥ x + L.B *ᵥ ((of K)ᵀ *ᵥ x + w₀) = l • x := by
+    have : (scalar n l - A) *ᵥ x = L.B *ᵥ w₀ := by
+      rw [hx, mulVec_mulVec, mul_nonsing_inv _ (isUnit_iff_ne_zero.2 hl), one_mulVec]
+    rw [sub_mulVec, sub_eq_iff_eq_add, hA, add_mulVec, ← mulVec_mulVec] at this
+    rw [mulVec_add, ← add_assoc, add_comm, ← this]
+    ext
+    simp [mulVec_diagonal]
+  refine ⟨l, hl0, x, (of K)ᵀ *ᵥ x + w₀, ?_, fun s => ⟨fun t _ => ?_, fun t _ => ?_⟩⟩
+  · by_contra! h0
+    exact hw₀ (by simpa [h0.1] using h0.2)
+  · refine (((hasDerivAt_id t).const_mul l).exp.smul_const x).hasDerivWithinAt.congr_deriv ?_
+    simp only [mulVec_smul]
+    rw [← smul_add, hlx, smul_smul, id_eq, mul_one]
+  · refine hloop.2 ?_
+    rw [mulVec_smul, mulVec_smul, mulVec_add, hK', hNw, add_zero]
 
 end ParametricLoop
 

@@ -2526,6 +2526,8 @@ Also checked against the text of the authors' PDF on 2026-12-01: §2.7.2 "The po
 [ImpulseBounds.lean](../CslibFrontier/Foundations/Analysis/ODE/ImpulseBounds.lean), [Hurwitz.lean](../CslibFrontier/Foundations/Analysis/ODE/Hurwitz.lean) and [ImpulseCertificate.lean](../CslibFrontier/Algorithms/LinearAlgebra/ImpulseCertificate.lean) cite the book by section only (§1.2, §2.7, §5.1.3 and §6.2); those locators were not rechecked in this pass.
 Also checked against the text of the authors' PDF on 2026-12-23: §8.1 "Analysis of Lur'e Systems", the system (8.1) with the sector condition (8.2), the case of linear functions ("a system with unknown-but-constant parameters"), the Lyapunov function (8.3) and its form for constant parameters, and the LMI (8.6), pp. 119–120; and §2.6.3, the S-procedure for quadratic forms and strict inequalities, (2.33), p. 24.
 [ParameterDependentLyapunov.lean](../CslibFrontier/Foundations/Analysis/ODE/ParameterDependentLyapunov.lean) proves a generalized form of the sufficient condition (8.6) for constant parameters only: with direct feedthrough, arbitrary ranges, gains that multiply a derivative, and coefficients of either sign.
+Also checked against the same text on 2026-12-23: the Notes and References of Chapter 8, p. 128, state that deciding stability for the system (8.16), p. 124, is NP-hard.
+[BoxLyapunovCompleteness.lean](../CslibFrontier/Algorithms/LinearAlgebra/BoxLyapunovCompleteness.lean) cites this only as background; the hardness is not formalized, and by itself it says nothing about the number of sub-boxes of a certificate.
 
 <a id="boylechandrangilboaguptaishaikumarrathee2021"></a>
 ## boylechandrangilboaguptaishaikumarrathee2021
