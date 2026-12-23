@@ -49,6 +49,8 @@ formalization infrastructure over `DfsCoordSpec` and `Bitstream`.
 
 ## Main results
 
+* `encLevelDesc_readLevelDescPure`, `readLevelDescPure_eq_of_enc`: coordinate extractor and
+  pointwise encoding characterization for `readLevelDescPure`.
 * `readLevelDesc_state_and_cost`, `readLevelDesc_framedTriple`, `realizes_readLevelDescGen`:
   exact state, cost, `Memory.FramedTriple`, and `Realizes .exact` specs for `readLevelDescGenProg`.
 * `writeLevelDesc_framedTriple`, `realizes_writeLevelDescGen`: `Memory.FramedTriple` (including
@@ -395,6 +397,39 @@ private theorem writeFieldOctet_ft {w totalBits streamBase off pos fb : ℕ} {o 
     loc.wordBits mem
   ⟨r 0, r 1, r 2, r 3, r 4, r 5, r 6, r 7, r 8, r 9, r 10, r 11,
    r 12, r 13, r 14, r 15, r 16, r 17, r 18, r 19, r 20, r 21, r 22, r 23⟩
+
+/-- Coordinate `k : Fin 24` of `encLevelDesc (readLevelDescPure loc mem)` equals the `k`-th
+`loc.fieldBits`-wide slice at
+`loc.descBaseOff + loc.level * (24 * loc.fieldBits) + k.val * loc.fieldBits`. -/
+theorem encLevelDesc_readLevelDescPure (loc : LevelDescLoc) (mem : ℕ → ℕ) (k : Fin 24) :
+    encLevelDesc (readLevelDescPure loc mem) k =
+      readBitsAt loc.streamBase
+        (loc.descBaseOff + loc.level * (24 * loc.fieldBits) + k.val * loc.fieldBits)
+        loc.fieldBits loc.wordBits mem :=
+  match k with
+  | ⟨0, _⟩ => encLevelDesc_coord_0 _ | ⟨1, _⟩ => encLevelDesc_coord_1 _
+  | ⟨2, _⟩ => encLevelDesc_coord_2 _ | ⟨3, _⟩ => encLevelDesc_coord_3 _
+  | ⟨4, _⟩ => encLevelDesc_coord_4 _ | ⟨5, _⟩ => encLevelDesc_coord_5 _
+  | ⟨6, _⟩ => encLevelDesc_coord_6 _ | ⟨7, _⟩ => encLevelDesc_coord_7 _
+  | ⟨8, _⟩ => encLevelDesc_coord_8 _ | ⟨9, _⟩ => encLevelDesc_coord_9 _
+  | ⟨10, _⟩ => encLevelDesc_coord_10 _ | ⟨11, _⟩ => encLevelDesc_coord_11 _
+  | ⟨12, _⟩ => encLevelDesc_coord_12 _ | ⟨13, _⟩ => encLevelDesc_coord_13 _
+  | ⟨14, _⟩ => encLevelDesc_coord_14 _ | ⟨15, _⟩ => encLevelDesc_coord_15 _
+  | ⟨16, _⟩ => encLevelDesc_coord_16 _ | ⟨17, _⟩ => encLevelDesc_coord_17 _
+  | ⟨18, _⟩ => encLevelDesc_coord_18 _ | ⟨19, _⟩ => encLevelDesc_coord_19 _
+  | ⟨20, _⟩ => encLevelDesc_coord_20 _ | ⟨21, _⟩ => encLevelDesc_coord_21 _
+  | ⟨22, _⟩ => encLevelDesc_coord_22 _ | ⟨23, _⟩ => encLevelDesc_coord_23 _
+  | ⟨n + 24, hk⟩ => absurd hk (Nat.not_lt_of_ge (Nat.le_add_left 24 n))
+
+/-- Pointwise encoding characterization of `readLevelDescPure`: if all `24` packed slices match
+`encLevelDesc d k`, then `readLevelDescPure loc mem = d`. -/
+theorem readLevelDescPure_eq_of_enc {loc : LevelDescLoc} {mem : ℕ → ℕ} {d : LevelDesc}
+    (h : ∀ k : Fin 24,
+      readBitsAt loc.streamBase
+        (loc.descBaseOff + loc.level * (24 * loc.fieldBits) + k.val * loc.fieldBits)
+        loc.fieldBits loc.wordBits mem = encLevelDesc d k) :
+    readLevelDescPure loc mem = d :=
+  encLevelDesc.injective (funext fun k => (encLevelDesc_readLevelDescPure loc mem k).trans (h k))
 
 private theorem readLevelDescPure_eq_octets (loc : LevelDescLoc) (mem : ℕ → ℕ) :
     readLevelDescPure loc mem =
@@ -883,14 +918,12 @@ theorem LevelDescTableRep.congr {P : TreeSchedule} {lo : LayoutOffsets}
     (h : LevelDescTableRep P lo streamBase descBaseOff fb w n_clmul mem)
     (heq : ∀ off, descBaseOff ≤ off → off + fb ≤ descBaseOff + (P.depth + 1) * (24 * fb) →
       readBitsAt streamBase off fb w mem' = readBitsAt streamBase off fb w mem) :
-    LevelDescTableRep P lo streamBase descBaseOff fb w n_clmul mem' := by
-  intro ℓ hℓ
-  have hk : ∀ k < 24, readBitsAt streamBase (descBaseOff + ℓ * (24 * fb) + k * fb) fb w mem' =
-      readBitsAt streamBase (descBaseOff + ℓ * (24 * fb) + k * fb) fb w mem := fun k hk =>
-    heq _ (by omega) (by stride_omega)
-  rw [← h ℓ hℓ]
-  dsimp only [readLevelDescPure]
-  congr 1 <;> exact hk _ (by decide)
+    LevelDescTableRep P lo streamBase descBaseOff fb w n_clmul mem' := fun ℓ hℓ =>
+  readLevelDescPure_eq_of_enc fun k => by
+    have := k.isLt
+    rw [← h ℓ hℓ, encLevelDesc_readLevelDescPure]
+    dsimp only
+    exact heq _ (by omega) (by stride_omega)
 
 /-- Every `LevelDescTableRep` table has positive descriptor field bit width (`0 < fb`). -/
 theorem LevelDescTableRep.fieldBits_pos {P : TreeSchedule} {lo : LayoutOffsets}

@@ -1060,17 +1060,10 @@ private def stepSched : TreeSchedule :=
 private def stepLo : LayoutOffsets :=
   ⟨fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0, 1⟩
 
-private def descField (d : LevelDesc) (k : ℕ) : ℕ :=
-  match k with
-  | 0 => d.cumBranchBits | 1 => d.branchBits | 2 => d.nLow | 3 => d.nHigh
-  | 4 => d.idBits | 5 => d.remBits | 6 => d.cumRemFrom3 | 7 => d.quotBits
-  | 8 => d.nodeHashSeedBits | 9 => d.idSeedBits | 10 => d.usesDoubleTab | 11 => d.dtCharBits
-  | 12 => d.triRouterCeff | 13 => d.triRouterHalfLimbs | 14 => d.triRouterKdeg | 15 => d.triIdCeff
-  | 16 => d.triIdHalfLimbs | 17 => d.seedBaseOff | 18 => d.waitBaseOff | 19 => d.tableCap
-  | 20 => d.metaBaseOff | 21 => d.cumPayloadQuotBits | 22 => d.cumPayloadSlots | _ => d.sub3RelOff
-
 private def stepBaseMem (a : ℕ) : ℕ :=
-  if a < 120 then descField (mkCanonicalLevelDesc stepSched stepLo 1 (a / 24)) (a % 24)
+  if a < 120 then
+    encLevelDesc (mkCanonicalLevelDesc stepSched stepLo 1 (a / 24))
+      ⟨a % 24, Nat.mod_lt _ (by decide)⟩
   else if a = 121 ∨ a = 122 then 1 else 0
 
 private theorem step_pk_le3 {W N k : ℕ} (h248 : 248 ≤ W) (h : N * k ≤ 42) :
@@ -1131,24 +1124,19 @@ private theorem step_readWord {B W : ℕ} (hBW : B < W) (hbd : ∀ a, stepBaseMe
     Nat.xor_zero, Nat.shiftRight_zero, Nat.zero_add, Nat.and_two_pow_sub_one_eq_mod, hs a ha,
     Nat.mod_eq_of_lt ((hbd a).trans_lt (Nat.lt_of_le_of_lt hBW.le Nat.lt_two_pow_self))]
 
-private theorem readLevelDescPure_eq_of_fields {loc : LevelDescLoc} {mem : ℕ → ℕ} {d : LevelDesc}
-    (h : ∀ k < 24, readBitsAt loc.streamBase (loc.descBaseOff + loc.level * (24 * loc.fieldBits) +
-      k * loc.fieldBits) loc.fieldBits loc.wordBits mem = descField d k) :
-    readLevelDescPure loc mem = d := by
-  cases d
-  dsimp only [readLevelDescPure]
-  congr 1 <;> exact h _ (by decide)
-
 private theorem step_base_exists : ∃ (B W : ℕ), 123 + 2 ^ (sub3TotalBits stepSched 1 + 2) ≤ B ∧
     W = B + B + 2 ∧ sub3TotalBits stepSched 1 ≤ B ∧ ∀ a, stepBaseMem a ≤ B := by
   let B := 123 + 2 ^ (sub3TotalBits stepSched 1 + 2) + sub3TotalBits stepSched 1 +
-    ∑ k ∈ range 120, descField (mkCanonicalLevelDesc stepSched stepLo 1 (k / 24)) (k % 24)
+    ∑ k ∈ range 120,
+      encLevelDesc (mkCanonicalLevelDesc stepSched stepLo 1 (k / 24))
+        ⟨k % 24, Nat.mod_lt _ (by decide)⟩
   refine ⟨B, B + B + 2, (Nat.le_add_right _ _).trans (Nat.le_add_right _ _), rfl,
     (Nat.le_add_left _ _).trans (Nat.le_add_right _ _), fun a => ?_⟩
   dsimp only [stepBaseMem]
   split_ifs with ha
-  · exact (single_le_sum (f := fun k => descField
-      (mkCanonicalLevelDesc stepSched stepLo 1 (k / 24)) (k % 24))
+  · exact (single_le_sum (f := fun k =>
+      encLevelDesc (mkCanonicalLevelDesc stepSched stepLo 1 (k / 24))
+        ⟨k % 24, Nat.mod_lt _ (by decide)⟩)
       (fun _ _ => Nat.zero_le _) (mem_range.mpr ha)).trans (Nat.le_add_left _ _)
   · exact (by decide : 1 ≤ 123).trans
       ((Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
@@ -1191,13 +1179,15 @@ theorem InitDfsTabValid3.exists_witness :
         (2 ^ stepSched.idBits stepSched.depth).choose (stepSched.nLow stepSched.depth) *
           2 ^ stepSched.idBits stepSched.depth = 2)).trans (Nat.add_mul 121 2 W).symm)
         (Nat.mul_le_mul_right W hB123),
-      fun ℓ hℓ => readLevelDescPure_eq_of_fields fun k hk => by
+      fun ℓ hℓ => readLevelDescPure_eq_of_enc fun k => by
         dsimp only [stepSched] at hℓ
         dsimp only [e, mkCanonicalDfsEnv, mkCanonicalScalars]
-        rw [show 0 + ℓ * (24 * W) + k * W = (24 * ℓ + k) * W by ring,
+        rw [show 0 + ℓ * (24 * W) + k.val * W = (24 * ℓ + k.val) * W by ring,
           step_readWord hBW hbd hs₀_eq (by omega), stepBaseMem,
-          ite_eq_left (by omega : 24 * ℓ + k < 120), Nat.mul_add_div (by decide),
-          Nat.div_eq_of_lt hk, Nat.add_zero, Nat.mul_add_mod, Nat.mod_eq_of_lt hk],
+          ite_eq_left (by omega : 24 * ℓ + k.val < 120), Nat.mul_add_div (by decide),
+          Nat.div_eq_of_lt k.isLt, Nat.add_zero]
+        exact congrArg (encLevelDesc _)
+          (Fin.ext ((Nat.mul_add_mod 24 ℓ k.val).trans (Nat.mod_eq_of_lt k.isLt))),
       fun subIdx u => by
         have hsu : subIdx.val = 0 := Nat.lt_one_iff.mp (subIdx.isLt.trans_eq (by decide))
         have hu2 : u.val < 2 := u.isLt
