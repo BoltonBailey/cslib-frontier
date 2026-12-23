@@ -329,22 +329,22 @@ hypotheses are jointly satisfiable. -/
 theorem nonvacuity_muTruncTag_rfc9605_32 :
     Experiment.succProbability
         (muTruncTagGame witnessEtMScheme (ProbComp.uniform (BitVec 8)) witnessVerAdversary) ≤
-      (∑ j : Fin 2, PRF.advantage witnessEtMScheme.extract
+      (∑ j : Fin 2, PRF.prfAdvantage (ProbComp.uniform (BitVec 8)) witnessEtMScheme.extract
         (muTruncTagToExtract witnessEtMScheme (ProbComp.uniform (BitVec 8))
           (ProbComp.uniform (BitVec 8)) j witnessVerAdversary)) +
-      (∑ j : Fin 2, PRF.advantage witnessEtMScheme.expand
+      (∑ j : Fin 2, PRF.prfAdvantage (ProbComp.uniform (BitVec 8)) witnessEtMScheme.expand
         (muTruncTagToExpand witnessEtMScheme (ProbComp.uniform (BitVec 8))
           (ProbComp.uniform (BitVec 8)) (ProbComp.uniform (BitVec 8))
           (ProbComp.uniform (BitVec 8)) j witnessVerAdversary)) +
-      (∑ j : Fin 2, PRF.advantage witnessEtMScheme.fullMac
+      (∑ j : Fin 2, PRF.prfAdvantage (ProbComp.uniform (BitVec 8)) witnessEtMScheme.fullMac
         (muTruncTagToMAC witnessEtMScheme (ProbComp.uniform (BitVec 8))
           (ProbComp.uniform (BitVec 8)) (ProbComp.uniform (BitVec 8))
           (ProbComp.uniform (BitVec 256)) j witnessVerAdversary)) +
       (1 : ℝ≥0) / (2 ^ 32 : ℝ≥0) := by
   have hAuthInj : ∀ s : BitVec 8,
-      Function.Injective fun ((ctr, aad, ct) : BitVec 8 × BitVec 8 × BitVec 8) =>
-        witnessEtMScheme.authInput (witnessEtMScheme.deriveNonce s ctr) aad ct := by
-    intro s ⟨c₁, a₁, t₁⟩ ⟨c₂, a₂, t₂⟩ h
+      Set.InjOn (fun ((ctr, aad, ct) : BitVec 8 × BitVec 8 × BitVec 8) =>
+        witnessEtMScheme.authInput (witnessEtMScheme.deriveNonce s ctr) aad ct) Set.univ := by
+    intro s ⟨c₁, a₁, t₁⟩ _ ⟨c₂, a₂, t₂⟩ _ h
     simp only [witnessEtMScheme, Prod.mk.injEq] at h
     have hc : c₁ = c₂ := by
       have h' := congrArg (s ^^^ ·) h.1
@@ -365,6 +365,7 @@ theorem nonvacuity_muTruncTag_rfc9605_32 :
       (ProbComp.eval_uniform (BitVec 8)) (ProbComp.eval_uniform (BitVec 8))
       (ProbComp.eval_uniform (BitVec 8)) (ProbComp.eval_uniform (BitVec 8))
       (ProbComp.eval_uniform (BitVec 8)) (ProbComp.eval_uniform (BitVec 256)) hV
+      (ProbOracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> simp) _)
 
 private def witnessNonceCipher :
     NonceCipher (BitVec 8) (BitVec 8) (BitVec 8) (BitVec 8) (BitVec 8) where
@@ -420,10 +421,10 @@ theorem nonvacuity_sframeMuIndDollar_and_ae :
           witnessCpaAdversary))
         (ProbComp.eval (sframeMuIndDollarIdeal witnessAeadScheme
           (fun _ => ProbComp.uniform (BitVec 8)) witnessCpaAdversary)) ≤
-      (∑ j : Fin 2, PRF.advantage witnessAeadScheme.extract
+      (∑ j : Fin 2, PRF.prfAdvantage (ProbComp.uniform (BitVec 8)) witnessAeadScheme.extract
         (sframeMuCpaToExtract witnessAeadScheme (ProbComp.uniform (BitVec 8))
           (ProbComp.uniform (BitVec 8)) j witnessCpaAdversary)) +
-      (∑ j : Fin 2, PRF.advantage witnessAeadScheme.expand
+      (∑ j : Fin 2, PRF.prfAdvantage (ProbComp.uniform (BitVec 8)) witnessAeadScheme.expand
         (sframeMuCpaToExpand witnessAeadScheme (ProbComp.uniform (BitVec 8))
           (ProbComp.uniform (BitVec 8)) (ProbComp.uniform (BitVec 8)) j
           witnessCpaAdversary)) +
@@ -439,8 +440,8 @@ theorem nonvacuity_sframeMuIndDollar_and_ae :
           (fun _ => true) (fun _ => true) (indDollarToAE witnessBaseAdversary)))
         (ProbComp.eval (NonceCipher.aeIdealExperiment (fun _ => ProbComp.uniform (BitVec 8))
           (fun _ => true) (fun _ => true) (indDollarToAE witnessBaseAdversary)))) := by
-  have hNonceInj : ∀ s : BitVec 8, Function.Injective (witnessAeadScheme.deriveNonce s) := by
-    intro s c₁ c₂ h
+  have hNonceInj : ∀ s : BitVec 8, Set.InjOn (witnessAeadScheme.deriveNonce s) Set.univ := by
+    intro s c₁ _ c₂ _ h
     have h' := congrArg (s ^^^ ·) h
     simpa only [witnessAeadScheme, ← BitVec.xor_assoc, BitVec.xor_self, BitVec.zero_xor] using h'
   refine ⟨witnessNonceCipher_correct, ?_, baseIndDollarAdv_eq_aeAdv _ _ _ _ _⟩
@@ -449,7 +450,8 @@ theorem nonvacuity_sframeMuIndDollar_and_ae :
     (by simp [witnessAeadScheme, PMF.map_id]) (by simp [witnessAeadScheme, PMF.map_id]) hNonceInj
     (ProbComp.eval_uniform (BitVec 8)) (ProbComp.eval_uniform (BitVec 8))
     (ProbComp.eval_uniform (BitVec 8)) (ProbComp.eval_uniform (BitVec 8))
-    (fun _ => ProbComp.uniform (BitVec 8)) witnessCpaAdversary
+    (fun _ => ProbComp.uniform (BitVec 8))
+    (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) _)
 
 /-- Concrete non-vacuity witness for `advantage_sframeRatchetFS_le` over 2 ratcheted epochs with
 post-compromise key disclosure. -/
@@ -459,10 +461,10 @@ theorem nonvacuity_sframeRatchetFS :
           (fun _ => witnessCpaAdversary)))
         (ProbComp.eval (sframeRatchetFSIdeal witnessRatchetScheme (ProbComp.uniform (BitVec 8))
           (fun _ => ProbComp.uniform (BitVec 8)) (fun _ => witnessCpaAdversary))) ≤
-      (∑ j : Fin 2, PRF.advantage witnessRatchetScheme.aead.extract
+      (∑ j : Fin 2, PRF.prfAdvantage (ProbComp.uniform (BitVec 8)) witnessRatchetScheme.aead.extract
         (sframeRatchetToExtract witnessRatchetScheme (ProbComp.uniform (BitVec 8))
           (ProbComp.uniform (BitVec 8)) j (fun _ => witnessCpaAdversary))) +
-      (∑ j : Fin 2, PRF.advantage witnessRatchetScheme.aead.expand
+      (∑ j : Fin 2, PRF.prfAdvantage (ProbComp.uniform (BitVec 8)) witnessRatchetScheme.aead.expand
         (sframeRatchetToExpand witnessRatchetScheme (ProbComp.uniform (BitVec 8))
           (ProbComp.uniform (BitVec 8)) j (fun _ => witnessCpaAdversary))) +
       (∑ j : Fin 2, baseIndDollarAdv witnessRatchetScheme.aead.baseAead
@@ -472,8 +474,8 @@ theorem nonvacuity_sframeRatchetFS :
           (ProbComp.uniform (BitVec 8)) (ProbComp.uniform (BitVec 8))
           (fun _ => ProbComp.uniform (BitVec 8)) j (fun _ => witnessCpaAdversary))) := by
   have hNonceInj :
-      ∀ s : BitVec 8, Function.Injective (witnessRatchetScheme.aead.deriveNonce s) := by
-    intro s c₁ c₂ h
+      ∀ s : BitVec 8, Set.InjOn (witnessRatchetScheme.aead.deriveNonce s) Set.univ := by
+    intro s c₁ _ c₂ _ h
     have h' := congrArg (s ^^^ ·) h
     simpa only [witnessRatchetScheme, witnessAeadScheme, ← BitVec.xor_assoc, BitVec.xor_self,
       BitVec.zero_xor] using h'
@@ -486,7 +488,8 @@ theorem nonvacuity_sframeRatchetFS :
     (by simp [witnessRatchetScheme, PMF.map_id]) hNonceInj
     (ProbComp.eval_uniform (BitVec 8)) (ProbComp.eval_uniform (BitVec 8))
     (ProbComp.eval_uniform (BitVec 8))
-    (fun _ => ProbComp.uniform (BitVec 8)) (fun _ => witnessCpaAdversary)
+    (fun _ => ProbComp.uniform (BitVec 8))
+    (fun _ => ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) _)
 
 /-- Concrete non-vacuity witness for the KID-collision and RFC 9605 short-tag forgery
 counterexamples (`m = 128`, `τ ∈ {32, 64, 80}`). -/

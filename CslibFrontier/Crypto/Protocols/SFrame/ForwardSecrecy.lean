@@ -369,23 +369,25 @@ private theorem ratchet_extract_hybrid_eq {α : Type}
         omega
       simp [hlt, heq, ratchetFrom_succ S hgt curBase]
 
-private theorem eval_real_sframeRatchetToExtract [DecidableEq CTR]
-    [Fintype BaseKey] [Nonempty BaseKey]
+private theorem eval_real_sframeRatchetToExtract [DecidableEq CTR] [DecidableEq ExtractLabel]
+    [Fintype BaseKey] [Nonempty BaseKey] [Fintype PRK] [Nonempty PRK]
     [Fintype AEADKey] [Nonempty AEADKey] [Fintype Salt] [Nonempty Salt]
     (S : SFrameRatchetScheme E BaseKey ExtractLabel PRK ExpandLabel KeyOut AEADKey Salt CTR Nonce
       AAD PT CT)
-    {sampleAeadKey : ProbComp AEADKey} {sampleSalt : ProbComp Salt}
+    {sampleBaseKey : ProbComp BaseKey} {sampleAeadKey : ProbComp AEADKey}
+    {sampleSalt : ProbComp Salt}
+    (hBase : ProbComp.eval sampleBaseKey = PMF.uniformOfFintype BaseKey)
     (hKey : ProbComp.eval sampleAeadKey = PMF.uniformOfFintype AEADKey)
     (hSalt : ProbComp.eval sampleSalt = PMF.uniformOfFintype Salt)
     (j : Fin E) (A : BaseKey → MuIndDollarAdversary E CTR AAD PT CT) :
     ProbComp.eval
-        (PRF.realExperiment S.aead.extract
-          (sframeRatchetToExtract S sampleAeadKey sampleSalt j A)) =
+        (PRF.prfExperiment sampleBaseKey S.aead.extract
+          (sframeRatchetToExtract S sampleAeadKey sampleSalt j A) false) =
       ratchetChainHybrid S A j.val := by
-  simp only [PRF.realExperiment, sframeRatchetToExtract, ratchetChainHybrid, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    ProbOracleComp.run_query, pure_bind, ProbComp.eval_replicateFin, hKey, hSalt,
-    PMF.pi_uniformOfFintype]
+  simp only [PRF.prfExperiment, Bool.false_eq_true, ↓reduceIte, sframeRatchetToExtract,
+    ratchetChainHybrid, ProbComp.eval_bind, hBase, ProbOracleComp.run_bind,
+    ProbOracleComp.run_sample, ProbOracleComp.run_query, pure_bind, ProbComp.eval_replicateFin,
+    hKey, hSalt, PMF.pi_uniformOfFintype]
   pmf_swap with aeadKeys salts curBase
   change ProbComp.eval (sframeMuRealRunWith S.aead
     (fun i => if i.val < j.val then aeadKeys i else if i = j then epochAeadKey S j curBase
@@ -397,8 +399,28 @@ private theorem eval_real_sframeRatchetToExtract [DecidableEq CTR]
     ratchet_extract_hybrid_eq S j curBase salts (epochSalt S),
     ← ratchetFrom_succ S j.isLt curBase]
 
-private theorem eval_ideal_sframeRatchetToExtract [DecidableEq CTR]
-    [Fintype ExtractLabel] [DecidableEq ExtractLabel] [Fintype PRK] [Nonempty PRK]
+private theorem eval_ideal_sframeRatchetToExtract [DecidableEq CTR] [DecidableEq ExtractLabel]
+    [Fintype PRK] [Nonempty PRK] [Fintype AEADKey] [Nonempty AEADKey]
+    [Fintype Salt] [Nonempty Salt]
+    (S : SFrameRatchetScheme E BaseKey ExtractLabel PRK ExpandLabel KeyOut AEADKey Salt CTR Nonce
+      AAD PT CT)
+    {sampleBaseKey : ProbComp BaseKey} {sampleAeadKey : ProbComp AEADKey}
+    {sampleSalt : ProbComp Salt}
+    (hKey : ProbComp.eval sampleAeadKey = PMF.uniformOfFintype AEADKey)
+    (hSalt : ProbComp.eval sampleSalt = PMF.uniformOfFintype Salt)
+    (j : Fin E) (A : BaseKey → MuIndDollarAdversary E CTR AAD PT CT) :
+    ProbComp.eval
+        (PRF.prfExperiment sampleBaseKey S.aead.extract
+          (sframeRatchetToExtract S sampleAeadKey sampleSalt j A) true) =
+      ratchetMidHybrid S A j := by
+  simp only [PRF.prfExperiment, ↓reduceIte, sframeRatchetToExtract, ratchetMidHybrid,
+    ProbComp.eval_map, ProbOracleComp.eval_runState, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_sample, ProbOracleComp.runWith_query, ProbComp.eval_replicateFin, hKey,
+    hSalt, PMF.pi_uniformOfFintype, memoize, List.lookup_nil,
+    ProbComp.eval_uniform, pmf_norm, PMF.map_id']
+
+private theorem eval_real_sframeRatchetToExpand [DecidableEq CTR] [DecidableEq ExpandLabel]
+    [Fintype PRK] [Nonempty PRK] [Fintype KeyOut] [Nonempty KeyOut]
     [Fintype AEADKey] [Nonempty AEADKey] [Fintype Salt] [Nonempty Salt]
     (S : SFrameRatchetScheme E BaseKey ExtractLabel PRK ExpandLabel KeyOut AEADKey Salt CTR Nonce
       AAD PT CT)
@@ -406,37 +428,19 @@ private theorem eval_ideal_sframeRatchetToExtract [DecidableEq CTR]
     (hKey : ProbComp.eval sampleAeadKey = PMF.uniformOfFintype AEADKey)
     (hSalt : ProbComp.eval sampleSalt = PMF.uniformOfFintype Salt)
     (j : Fin E) (A : BaseKey → MuIndDollarAdversary E CTR AAD PT CT) :
-    ProbComp.eval (PRF.idealExperiment (sframeRatchetToExtract S sampleAeadKey sampleSalt j A)) =
-      ratchetMidHybrid S A j := by
-  simp only [PRF.idealExperiment, sframeRatchetToExtract, ratchetMidHybrid, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    ProbOracleComp.run_query, pure_bind, ProbComp.eval_replicateFin, hKey, hSalt,
-    PMF.pi_uniformOfFintype]
-  conv_rhs =>
-    simp only [PMF.bind_comm (PMF.uniformOfFintype (Fin E → _)) (PMF.uniformOfFintype PRK)]
-    rw [← PMF.bind_uniformOfFintype_pi_eval S.aead.extractLabel]
-
-private theorem eval_real_sframeRatchetToExpand [DecidableEq CTR]
-    [Fintype PRK] [Nonempty PRK] [Fintype AEADKey] [Nonempty AEADKey]
-    [Fintype Salt] [Nonempty Salt]
-    (S : SFrameRatchetScheme E BaseKey ExtractLabel PRK ExpandLabel KeyOut AEADKey Salt CTR Nonce
-      AAD PT CT)
-    {sampleAeadKey : ProbComp AEADKey} {sampleSalt : ProbComp Salt}
-    (hKey : ProbComp.eval sampleAeadKey = PMF.uniformOfFintype AEADKey)
-    (hSalt : ProbComp.eval sampleSalt = PMF.uniformOfFintype Salt)
-    (j : Fin E) (A : BaseKey → MuIndDollarAdversary E CTR AAD PT CT) :
     ProbComp.eval
-        (PRF.realExperiment S.aead.expand (sframeRatchetToExpand S sampleAeadKey sampleSalt j A)) =
+        (PRF.prfExperiment (ProbComp.uniform PRK) S.aead.expand
+          (sframeRatchetToExpand S sampleAeadKey sampleSalt j A) false) =
       ratchetMidHybrid S A j := by
-  simp only [PRF.realExperiment, sframeRatchetToExpand, ratchetMidHybrid, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    ProbOracleComp.run_query, pure_bind, ProbComp.eval_replicateFin, hKey, hSalt,
-    PMF.pi_uniformOfFintype]
+  simp only [PRF.prfExperiment, Bool.false_eq_true, ↓reduceIte, sframeRatchetToExpand,
+    ratchetMidHybrid, ProbComp.eval_bind, ProbComp.eval_uniform, ProbOracleComp.run_bind,
+    ProbOracleComp.run_sample, ProbOracleComp.run_query, pure_bind, ProbComp.eval_replicateFin,
+    hKey, hSalt, PMF.pi_uniformOfFintype]
   pmf_swap with aeadKeys salts prkJ
   rfl
 
-private theorem eval_ideal_sframeRatchetToExpand [DecidableEq CTR]
-    [Fintype BaseKey] [Nonempty BaseKey] [Fintype ExpandLabel] [DecidableEq ExpandLabel]
+private theorem eval_ideal_sframeRatchetToExpand [DecidableEq CTR] [DecidableEq ExpandLabel]
+    [Fintype BaseKey] [Nonempty BaseKey] [Fintype PRK] [Nonempty PRK]
     [Fintype KeyOut] [Nonempty KeyOut] [Fintype AEADKey] [Nonempty AEADKey]
     [Fintype Salt] [Nonempty Salt]
     (S : SFrameRatchetScheme E BaseKey ExtractLabel PRK ExpandLabel KeyOut AEADKey Salt CTR Nonce
@@ -452,12 +456,21 @@ private theorem eval_ideal_sframeRatchetToExpand [DecidableEq CTR]
     (hKey : ProbComp.eval sampleAeadKey = PMF.uniformOfFintype AEADKey)
     (hSalt : ProbComp.eval sampleSalt = PMF.uniformOfFintype Salt)
     (A : BaseKey → MuIndDollarAdversary E CTR AAD PT CT) :
-    ProbComp.eval (PRF.idealExperiment (sframeRatchetToExpand S sampleAeadKey sampleSalt j A)) =
+    ProbComp.eval
+        (PRF.prfExperiment (ProbComp.uniform PRK) S.aead.expand
+          (sframeRatchetToExpand S sampleAeadKey sampleSalt j A) true) =
       ratchetChainHybrid S A (j.val + 1) := by
-  simp only [PRF.idealExperiment, sframeRatchetToExpand, ratchetChainHybrid, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    ProbOracleComp.run_query, pure_bind, ProbComp.eval_replicateFin, hKey, hSalt,
-    PMF.pi_uniformOfFintype]
+  have h1 : (S.aead.saltLabel j == S.aead.keyLabel j) = false :=
+    beq_eq_false_iff_ne.mpr hKeySalt.symm
+  have h2 : (S.ratchetLabel == S.aead.saltLabel j) = false :=
+    beq_eq_false_iff_ne.mpr hSaltRatchet.symm
+  have h3 : (S.ratchetLabel == S.aead.keyLabel j) = false :=
+    beq_eq_false_iff_ne.mpr hKeyRatchet.symm
+  simp only [PRF.prfExperiment, ↓reduceIte, sframeRatchetToExpand, ratchetChainHybrid,
+    ProbComp.eval_map, ProbOracleComp.eval_runState, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_sample, ProbOracleComp.runWith_query, ProbComp.eval_replicateFin, hKey,
+    hSalt, PMF.pi_uniformOfFintype, memoize, List.lookup_nil,
+    List.lookup_cons, h1, h2, h3, ProbComp.eval_uniform, pmf_norm, PMF.map_id']
   conv_rhs =>
     rw [PMF.bind_uniformOfFintype_update j]
     enter [2, ek, 2, aeadKeys]
@@ -471,15 +484,12 @@ private theorem eval_ideal_sframeRatchetToExpand [DecidableEq CTR]
     enter [2, ek]
     rw [← PMF.bind_uniformOfFintype_comp hToSalt]
   conv_rhs =>
-    rw [← PMF.bind_uniformOfFintype_comp hToKey,
-      ← PMF.bind_uniformOfFintype_pi_triple hKeySalt hKeyRatchet hSaltRatchet]
-  pmf_swap with f aeadKeys salts
-  rw [Game.hybridFamily_step_ideal j (S.aead.toAeadKey (f (S.aead.keyLabel j))) aeadKeys
-      (fun i => epochAeadKey S i (ratchetFrom S (j.val + 1) (S.toNextBaseKey (f S.ratchetLabel))
-        i.val)),
-    Game.hybridFamily_step_ideal j (S.aead.toSalt (f (S.aead.saltLabel j))) salts
-      (fun i => epochSalt S i (ratchetFrom S (j.val + 1) (S.toNextBaseKey (f S.ratchetLabel))
-        i.val))]
+    rw [← PMF.bind_uniformOfFintype_comp hToKey]
+  pmf_swap with kOut sOut rOut aeadKeys salts
+  rw [Game.hybridFamily_step_ideal j (S.aead.toAeadKey kOut) aeadKeys
+      (fun i => epochAeadKey S i (ratchetFrom S (j.val + 1) (S.toNextBaseKey rOut) i.val)),
+    Game.hybridFamily_step_ideal j (S.aead.toSalt sOut) salts
+      (fun i => epochSalt S i (ratchetFrom S (j.val + 1) (S.toNextBaseKey rOut) i.val))]
 
 private noncomputable def ratchetAeadHybrid [DecidableEq CTR]
     [Fintype BaseKey] [Nonempty BaseKey] [Fintype AEADKey] [Nonempty AEADKey]
@@ -521,14 +531,16 @@ private theorem eval_real_sframeRatchetToBaseAead [DecidableEq CTR] [DecidableEq
     [Fintype Salt] [Nonempty Salt]
     (S : SFrameRatchetScheme E BaseKey ExtractLabel PRK ExpandLabel KeyOut AEADKey Salt CTR Nonce
       AAD PT CT)
-    (hNonceInj : ∀ s : Salt, Function.Injective (S.aead.deriveNonce s))
+    {validCtr : Set CTR}
+    (hNonceInj : ∀ s : Salt, Set.InjOn (S.aead.deriveNonce s) validCtr)
     {sampleBaseKey : ProbComp BaseKey} {sampleAeadKey : ProbComp AEADKey}
     {sampleSalt : ProbComp Salt}
     (hBase : ProbComp.eval sampleBaseKey = PMF.uniformOfFintype BaseKey)
     (hKey : ProbComp.eval sampleAeadKey = PMF.uniformOfFintype AEADKey)
     (hSalt : ProbComp.eval sampleSalt = PMF.uniformOfFintype Salt)
     (sampleCt : PT → ProbComp CT) (j : Fin E)
-    (A : BaseKey → MuIndDollarAdversary E CTR AAD PT CT) :
+    {A : BaseKey → MuIndDollarAdversary E CTR AAD PT CT}
+    (hCtr : ∀ bk, (A bk).QueriesSatisfy fun q => q.ctr ∈ validCtr) :
     ProbComp.eval (baseIndDollarReal S.aead.baseAead sampleAeadKey S.aead.validMsg
         (sframeRatchetToBaseAead S sampleBaseKey sampleAeadKey sampleSalt sampleCt j A)) =
       ratchetAeadHybrid S sampleCt A j.val := by
@@ -544,21 +556,23 @@ private theorem eval_real_sframeRatchetToBaseAead [DecidableEq CTR] [DecidableEq
     rfl
   rw [hcomm]
   refine congrArg (PMF.bind _) (funext fun finalBase => ?_)
-  exact eval_real_sframeMuCpaToBaseAead S.aead hNonceInj hKey hSalt sampleCt j (A finalBase)
+  exact eval_real_sframeMuCpaToBaseAead S.aead hNonceInj hKey hSalt sampleCt j (hCtr finalBase)
 
 private theorem eval_ideal_sframeRatchetToBaseAead [DecidableEq CTR] [DecidableEq Nonce]
     [Fintype BaseKey] [Nonempty BaseKey] [Fintype AEADKey] [Nonempty AEADKey]
     [Fintype Salt] [Nonempty Salt]
     (S : SFrameRatchetScheme E BaseKey ExtractLabel PRK ExpandLabel KeyOut AEADKey Salt CTR Nonce
       AAD PT CT)
-    (hNonceInj : ∀ s : Salt, Function.Injective (S.aead.deriveNonce s))
+    {validCtr : Set CTR}
+    (hNonceInj : ∀ s : Salt, Set.InjOn (S.aead.deriveNonce s) validCtr)
     {sampleBaseKey : ProbComp BaseKey} {sampleAeadKey : ProbComp AEADKey}
     {sampleSalt : ProbComp Salt}
     (hBase : ProbComp.eval sampleBaseKey = PMF.uniformOfFintype BaseKey)
     (hKey : ProbComp.eval sampleAeadKey = PMF.uniformOfFintype AEADKey)
     (hSalt : ProbComp.eval sampleSalt = PMF.uniformOfFintype Salt)
     (sampleCt : PT → ProbComp CT) (j : Fin E)
-    (A : BaseKey → MuIndDollarAdversary E CTR AAD PT CT) :
+    {A : BaseKey → MuIndDollarAdversary E CTR AAD PT CT}
+    (hCtr : ∀ bk, (A bk).QueriesSatisfy fun q => q.ctr ∈ validCtr) :
     ProbComp.eval (baseIndDollarIdeal sampleCt S.aead.validMsg
         (sframeRatchetToBaseAead S sampleBaseKey sampleAeadKey sampleSalt sampleCt j A)) =
       ratchetAeadHybrid S sampleCt A (j.val + 1) := by
@@ -572,22 +586,24 @@ private theorem eval_ideal_sframeRatchetToBaseAead [DecidableEq CTR] [DecidableE
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, hBase, pmf_norm]
   rw [hcomm]
   refine congrArg (PMF.bind _) (funext fun finalBase => ?_)
-  exact eval_ideal_sframeMuCpaToBaseAead S.aead hNonceInj hKey hSalt sampleCt j (A finalBase)
+  exact eval_ideal_sframeMuCpaToBaseAead S.aead hNonceInj hKey hSalt sampleCt j (hCtr finalBase)
 
-/-- **Main Theorem (Forward Secrecy of RFC 9605 Epoch/KID Key Ratcheting)**:
+/-- **Forward Secrecy Reduction for RFC 9605 Epoch/KID Key Ratcheting**:
 even when the adversary receives the compromised post-ratchet base key `base_key_E` at epoch `E`,
 under pairwise distinct per-epoch key/salt/ratchet labels (`keyLabel j`, `saltLabel j`,
-`ratchetLabel`), uniform-preserving `toAeadKey`/`toSalt`/`toNextBaseKey`, and injective salt-XOR
-nonces `hNonceInj`, the distinguishing advantage between real ratcheted past-epoch ciphertexts
+`ratchetLabel`), uniform-preserving `toAeadKey`/`toSalt`/`toNextBaseKey`, and salt-XOR nonces
+injective (`Set.InjOn`) on an admissible counter domain `validCtr`, the distinguishing advantage
+of any adversary querying counters in `validCtr` between real ratcheted past-epoch ciphertexts
 (jointly with the real `base_key_E`) and random past-epoch ciphertexts (jointly with an independent
 uniform `base_key_E`) is bounded by:
-`∑ j : Fin E, PRF.advantage S.aead.extract (sframeRatchetToExtract ... j A) +`
-`∑ j : Fin E, PRF.advantage S.aead.expand (sframeRatchetToExpand ... j A) +`
+`∑ j : Fin E, PRF.prfAdvantage sampleBaseKey S.aead.extract (sframeRatchetToExtract ... j A) +`
+`∑ j : Fin E, PRF.prfAdvantage (ProbComp.uniform PRK) S.aead.expand`
+`  (sframeRatchetToExpand ... j A) +`
 `∑ j : Fin E, baseIndDollarAdv S.aead.baseAead sampleAeadKey sampleCt S.aead.validMsg`
 `  (sframeRatchetToBaseAead ... j A)`. -/
 theorem advantage_sframeRatchetFS_le [DecidableEq CTR] [DecidableEq Nonce]
-    [Fintype BaseKey] [Nonempty BaseKey] [Fintype ExtractLabel] [DecidableEq ExtractLabel]
-    [Fintype PRK] [Nonempty PRK] [Fintype ExpandLabel] [DecidableEq ExpandLabel]
+    [Fintype BaseKey] [Nonempty BaseKey] [DecidableEq ExtractLabel]
+    [Fintype PRK] [Nonempty PRK] [DecidableEq ExpandLabel]
     [Fintype KeyOut] [Nonempty KeyOut] [Fintype AEADKey] [Nonempty AEADKey]
     [Fintype Salt] [Nonempty Salt]
     (S : SFrameRatchetScheme E BaseKey ExtractLabel PRK ExpandLabel KeyOut AEADKey Salt CTR Nonce
@@ -598,35 +614,37 @@ theorem advantage_sframeRatchetFS_le [DecidableEq CTR] [DecidableEq Nonce]
     (hToKey : (PMF.uniformOfFintype KeyOut).map S.aead.toAeadKey = PMF.uniformOfFintype AEADKey)
     (hToSalt : (PMF.uniformOfFintype KeyOut).map S.aead.toSalt = PMF.uniformOfFintype Salt)
     (hToNext : (PMF.uniformOfFintype KeyOut).map S.toNextBaseKey = PMF.uniformOfFintype BaseKey)
-    (hNonceInj : ∀ s : Salt, Function.Injective (S.aead.deriveNonce s))
+    {validCtr : Set CTR}
+    (hNonceInj : ∀ s : Salt, Set.InjOn (S.aead.deriveNonce s) validCtr)
     {sampleBaseKey : ProbComp BaseKey} {sampleAeadKey : ProbComp AEADKey}
     {sampleSalt : ProbComp Salt}
     (hBase : ProbComp.eval sampleBaseKey = PMF.uniformOfFintype BaseKey)
     (hKey : ProbComp.eval sampleAeadKey = PMF.uniformOfFintype AEADKey)
     (hSalt : ProbComp.eval sampleSalt = PMF.uniformOfFintype Salt)
     (sampleCt : PT → ProbComp CT)
-    (A : BaseKey → MuIndDollarAdversary E CTR AAD PT CT) :
+    {A : BaseKey → MuIndDollarAdversary E CTR AAD PT CT}
+    (hCtr : ∀ bk, (A bk).QueriesSatisfy fun q => q.ctr ∈ validCtr) :
     Game.advantage
         (ProbComp.eval (sframeRatchetFSReal S sampleBaseKey A))
         (ProbComp.eval (sframeRatchetFSIdeal S sampleBaseKey sampleCt A)) ≤
-      (∑ j : Fin E,
-        PRF.advantage S.aead.extract (sframeRatchetToExtract S sampleAeadKey sampleSalt j A)) +
-      (∑ j : Fin E,
-        PRF.advantage S.aead.expand (sframeRatchetToExpand S sampleAeadKey sampleSalt j A)) +
+      (∑ j : Fin E, PRF.prfAdvantage sampleBaseKey S.aead.extract
+        (sframeRatchetToExtract S sampleAeadKey sampleSalt j A)) +
+      (∑ j : Fin E, PRF.prfAdvantage (ProbComp.uniform PRK) S.aead.expand
+        (sframeRatchetToExpand S sampleAeadKey sampleSalt j A)) +
       (∑ j : Fin E,
         baseIndDollarAdv S.aead.baseAead sampleAeadKey sampleCt S.aead.validMsg
           (sframeRatchetToBaseAead S sampleBaseKey sampleAeadKey sampleSalt sampleCt j A)) := by
   have hchain :
       Game.advantage (ratchetChainHybrid S A 0) (ratchetChainHybrid S A E) ≤
-        (∑ j : Fin E,
-          PRF.advantage S.aead.extract (sframeRatchetToExtract S sampleAeadKey sampleSalt j A)) +
-        (∑ j : Fin E,
-          PRF.advantage S.aead.expand (sframeRatchetToExpand S sampleAeadKey sampleSalt j A)) := by
+        (∑ j : Fin E, PRF.prfAdvantage sampleBaseKey S.aead.extract
+          (sframeRatchetToExtract S sampleAeadKey sampleSalt j A)) +
+        (∑ j : Fin E, PRF.prfAdvantage (ProbComp.uniform PRK) S.aead.expand
+          (sframeRatchetToExpand S sampleAeadKey sampleSalt j A)) := by
     rw [← Finset.sum_add_distrib]
     hybrid_step
     intro j
-    rw [PRF.advantage, PRF.advantage,
-      eval_real_sframeRatchetToExtract S hKey hSalt j A,
+    dsimp only [PRF.prfAdvantage, Experiment.advantage]
+    rw [eval_real_sframeRatchetToExtract S hBase hKey hSalt j A,
       eval_ideal_sframeRatchetToExtract S hKey hSalt j A,
       eval_real_sframeRatchetToExpand S hKey hSalt j A,
       eval_ideal_sframeRatchetToExpand S j (hKeySalt j) (hKeyRatchet j) (hSaltRatchet j)
@@ -639,12 +657,156 @@ theorem advantage_sframeRatchetFS_le [DecidableEq CTR] [DecidableEq Nonce]
     hybrid_step
     intro j
     rw [baseIndDollarAdv,
-      eval_real_sframeRatchetToBaseAead S hNonceInj hBase hKey hSalt sampleCt j A,
-      eval_ideal_sframeRatchetToBaseAead S hNonceInj hBase hKey hSalt sampleCt j A]
+      eval_real_sframeRatchetToBaseAead S hNonceInj hBase hKey hSalt sampleCt j hCtr,
+      eval_ideal_sframeRatchetToBaseAead S hNonceInj hBase hKey hSalt sampleCt j hCtr]
   rw [eval_sframeRatchetFSReal_eq_chainHybrid_zero S hBase A,
     ← ratchetAeadHybrid_E_eq_ideal S hBase sampleCt A]
   rw [ratchetChainHybrid_E_eq_aeadHybrid_zero S sampleCt A] at hchain
   game_trans [ratchetAeadHybrid S sampleCt A 0] using [hchain, haead]
+
+/-! ### Positive and negative boundary witnesses -/
+
+/-- Positive witness: `advantage_sframeRatchetFS_le` instantiates non-vacuously with unbounded
+`CTR = ℕ`, fixed-width `Nonce = BitVec 96`, and `List UInt8` HKDF labels and AAD over the RFC 9605
+counter range `validCtr = {c | c < 2 ^ 64}`. -/
+private example :
+    let S : SFrameRatchetScheme 1 (BitVec 8) (List UInt8) (BitVec 8) (List UInt8) (BitVec 8)
+        (BitVec 8) (BitVec 8) ℕ (BitVec 96) (List UInt8) (BitVec 8) (BitVec 8) :=
+      { aead :=
+          { extract := fun k _ => k
+            extractLabel := [0]
+            expand := fun prk _ => prk
+            keyLabel := fun _ => [1]
+            saltLabel := fun _ => [2]
+            toAeadKey := id
+            toSalt := id
+            deriveNonce := fun s ctr => BitVec.zeroExtend 96 s ^^^ BitVec.ofNat 96 ctr
+            baseAead :=
+              { encrypt := fun k m _ n => m ^^^ k ^^^ n.truncate 8
+                decrypt := fun k c _ n => some (c ^^^ n.truncate 8 ^^^ k) }
+            validMsg := fun _ => true }
+        ratchetLabel := [3]
+        toNextBaseKey := id }
+    let A : BitVec 8 →
+        ProbOracleComp (fun _ : MuEncQuery 1 ℕ (List UInt8) (BitVec 8) => Option (BitVec 8))
+          Bool := fun bk => do
+      let _ ← ProbOracleComp.query
+        (spec := fun _ : MuEncQuery 1 ℕ (List UInt8) (BitVec 8) => Option (BitVec 8))
+        ⟨0, 0, [1], bk⟩
+      let _ ← ProbOracleComp.query
+        (spec := fun _ : MuEncQuery 1 ℕ (List UInt8) (BitVec 8) => Option (BitVec 8))
+        ⟨0, 1, [2], bk ^^^ 1#8⟩
+      pure true
+    Game.advantage
+        (ProbComp.eval (sframeRatchetFSReal S (ProbComp.uniform (BitVec 8)) A))
+        (ProbComp.eval (sframeRatchetFSIdeal S (ProbComp.uniform (BitVec 8))
+          (fun _ => ProbComp.uniform (BitVec 8)) A)) ≤
+      (∑ j : Fin 1, PRF.prfAdvantage (ProbComp.uniform (BitVec 8)) S.aead.extract
+        (sframeRatchetToExtract S (ProbComp.uniform (BitVec 8))
+          (ProbComp.uniform (BitVec 8)) j A)) +
+      (∑ j : Fin 1, PRF.prfAdvantage (ProbComp.uniform (BitVec 8)) S.aead.expand
+        (sframeRatchetToExpand S (ProbComp.uniform (BitVec 8))
+          (ProbComp.uniform (BitVec 8)) j A)) +
+      (∑ j : Fin 1, baseIndDollarAdv S.aead.baseAead (ProbComp.uniform (BitVec 8))
+        (fun _ => ProbComp.uniform (BitVec 8)) S.aead.validMsg
+        (sframeRatchetToBaseAead S (ProbComp.uniform (BitVec 8)) (ProbComp.uniform (BitVec 8))
+          (ProbComp.uniform (BitVec 8)) (fun _ => ProbComp.uniform (BitVec 8)) j A)) := by
+  intro S A
+  have hInj : ∀ s : BitVec 8, Set.InjOn (S.aead.deriveNonce s) {c : ℕ | c < 2 ^ 64} := by
+    intro s c₁ hc₁ c₂ hc₂ h
+    have hx := congrArg (BitVec.zeroExtend 96 s ^^^ ·) h
+    simp only [S, ← BitVec.xor_assoc, BitVec.xor_self, BitVec.zero_xor] at hx
+    have hn := congrArg BitVec.toNat hx
+    simp only [BitVec.toNat_ofNat] at hn
+    simp only [Set.mem_ofPred_eq] at hc₁ hc₂
+    omega
+  have hCtr : ∀ bk, (A bk).QueriesSatisfy fun q => q.ctr ∈ {c : ℕ | c < 2 ^ 64} := fun _ =>
+    OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨by norm_num, fun _ =>
+      OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨by norm_num, fun _ =>
+        OracleComp.QueriesSatisfy.pure _⟩⟩
+  exact advantage_sframeRatchetFS_le S (fun _ => by dsimp [S]; decide)
+    (fun _ => by dsimp [S]; decide) (fun _ => by dsimp [S]; decide)
+    (by simp [S, PMF.map_id]) (by simp [S, PMF.map_id]) (by simp [S, PMF.map_id]) hInj
+    (ProbComp.eval_uniform _) (ProbComp.eval_uniform _) (ProbComp.eval_uniform _)
+    (fun _ => ProbComp.uniform (BitVec 8)) hCtr
+
+/-- Negative boundary witness: querying colliding counters (`0` and `256` under an 8-bit nonce) on
+distinct plaintexts (`0#2` and `1#2`) exposes a two-time-pad XOR cancellation and yields
+distinguishing advantage `3 / 4` in `sframeRatchetFSReal` vs `sframeRatchetFSIdeal`. -/
+private example :
+    let S : SFrameRatchetScheme 1 (BitVec 8) (List UInt8) (BitVec 8) (List UInt8) (BitVec 8)
+        (BitVec 8) (BitVec 8) ℕ (BitVec 8) Unit (BitVec 2) (BitVec 2) :=
+      { aead :=
+          { extract := fun k _ => k
+            extractLabel := [0]
+            expand := fun prk _ => prk
+            keyLabel := fun _ => [1]
+            saltLabel := fun _ => [2]
+            toAeadKey := id
+            toSalt := id
+            deriveNonce := fun s ctr => s ^^^ BitVec.ofNat 8 ctr
+            baseAead :=
+              { encrypt := fun k m _ n => m ^^^ (k ^^^ n).truncate 2
+                decrypt := fun k c _ n => some (c ^^^ (k ^^^ n).truncate 2) }
+            validMsg := fun _ => true }
+        ratchetLabel := [3]
+        toNextBaseKey := id }
+    let A : BitVec 8 →
+        ProbOracleComp (fun _ : MuEncQuery 1 ℕ Unit (BitVec 2) => Option (BitVec 2))
+          Bool := fun _ => do
+      let c₁ ← ProbOracleComp.query
+        (spec := fun _ : MuEncQuery 1 ℕ Unit (BitVec 2) => Option (BitVec 2)) ⟨0, 0, (), 0#2⟩
+      let c₂ ← ProbOracleComp.query
+        (spec := fun _ : MuEncQuery 1 ℕ Unit (BitVec 2) => Option (BitVec 2)) ⟨0, 256, (), 1#2⟩
+      pure (decide (c₁ = c₂.map (· ^^^ 1#2)))
+    Game.advantage
+        (ProbComp.eval (sframeRatchetFSReal S (ProbComp.uniform (BitVec 8)) A))
+        (ProbComp.eval (sframeRatchetFSIdeal S (ProbComp.uniform (BitVec 8))
+          (fun _ => ProbComp.uniform (BitVec 2)) A)) =
+      3 / 4 := by
+  intro S A
+  have hwrap : BitVec.ofNat 8 256 = BitVec.ofNat 8 0 := by decide
+  have hxor : ∀ x : BitVec 2, (0#2 ^^^ x) = ((1#2 ^^^ x) ^^^ 1#2) := by decide
+  have hReal : ProbComp.eval (sframeRatchetFSReal S (ProbComp.uniform (BitVec 8)) A) =
+      PMF.pure true := by
+    simp only [sframeRatchetFSReal, sframeMuRealRunWith, A, ProbComp.eval_bind,
+      ProbOracleComp.eval_runState, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      ProbComp.eval_pure]
+    simp [sframeMuRealOracle, S, hwrap, hxor, PMF.bind_const]
+  rw [hReal, Game.advantage_pure_true_left, Game.failProbability]
+  have hIdealBind : ProbComp.eval (sframeRatchetFSIdeal S (ProbComp.uniform (BitVec 8))
+      (fun _ => ProbComp.uniform (BitVec 2)) A) =
+      (PMF.uniformOfFintype (BitVec 2)).bind fun c₁ =>
+        (PMF.uniformOfFintype (BitVec 2)).bind fun c₂ =>
+          PMF.pure (decide (c₂ ^^^ 1#2 = c₁)) := by
+    simp only [sframeRatchetFSIdeal, sframeMuIndDollarIdeal, A, ProbComp.eval_bind,
+      ProbOracleComp.eval_runState, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      ProbComp.eval_pure]
+    simp [S, PMF.bind_const, PMF.map]
+  have hEval : ProbComp.eval (sframeRatchetFSIdeal S (ProbComp.uniform (BitVec 8))
+      (fun _ => ProbComp.uniform (BitVec 2)) A) false = 3 / 4 := by
+    rw [hIdealBind]
+    have hcard : (Fintype.card (BitVec 2) : ENNReal) = 4 := by
+      exact_mod_cast (by decide : Fintype.card (BitVec 2) = 4)
+    have hinv : ∀ x : BitVec 2, (x ^^^ 1#2) ^^^ 1#2 = x := by decide
+    have hsum : ∀ b₁ : BitVec 2,
+        (∑ b₂ : BitVec 2, (PMF.pure (decide (b₂ ^^^ 1#2 = b₁))) false) = 3 := by
+      intro b₁
+      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (b₁ ^^^ 1#2))]
+      have hne : ∀ b₂ ∈ Finset.univ.erase (b₁ ^^^ 1#2),
+          (PMF.pure (decide (b₂ ^^^ 1#2 = b₁))) false = 1 := fun b₂ hb => by
+        have h : b₂ ^^^ 1#2 ≠ b₁ := fun heq =>
+          (Finset.mem_erase.mp hb).1 (by rw [← heq, hinv])
+        simp [PMF.pure_apply, h]
+      rw [Finset.sum_congr rfl hne, Finset.sum_const,
+        Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ,
+        show Fintype.card (BitVec 2) = 4 by decide]
+      simp [PMF.pure_apply, hinv]
+    simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, hcard, tsum_fintype, ← Finset.mul_sum,
+      hsum, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+    rw [← mul_assoc (4 : ENNReal)⁻¹ 4 3, ENNReal.inv_mul_cancel (by norm_num) (by norm_num),
+      one_mul, mul_comm, div_eq_mul_inv]
+  simp [hEval, ENNReal.toNNReal_div, ENNReal.toNNReal_ofNat]
 
 end RatchetForwardSecrecy
 
