@@ -660,6 +660,17 @@ theorem diagDominant_of_ddGo {n : ℕ} {rows : List (List (ℕ × ℚ))} (h : dd
     exact (sum_abs_le_offAbs _ _).trans this
   · simp [List.getElem?_eq_none hi]
 
+/-- A symmetric matrix with accepted diagonally dominant rows is positive semidefinite over `ℝ`. -/
+theorem posSemidef_of_ddGo {n : ℕ} {rows : List (List (ℕ × ℚ))}
+    (hsymm : (ofSparse n n rows)ᵀ = ofSparse n n rows) (h : ddGo 0 rows = true) :
+    ((ofSparse n n rows).map ((↑) : ℚ → ℝ)).PosSemidef := by
+  refine posSemidef_of_diagDominant (by rw [← transpose_map, hsymm]) fun i => ?_
+  have h2 := (Rat.cast_le (K := ℝ)).2 (diagDominant_of_ddGo (n := n) h i)
+  rw [Rat.cast_sum] at h2
+  simp only [map_apply]
+  convert h2 using 2 with j
+  split_ifs <;> simp
+
 end Dominance
 
 /-! ### Envelope `LDLᵀ` certificates -/
@@ -976,13 +987,7 @@ theorem posSemidef_rem {rows : List (List (ℕ × ℚ))} (h : c.factorsWith n ro
     ((ofSparse n n c.rem).map ((↑) : ℚ → ℝ)).PosSemidef := by
   simp only [factorsWith, Bool.and_eq_true] at h
   obtain ⟨⟨hR, hdd⟩, -⟩ := h
-  refine posSemidef_of_diagDominant (by
-    rw [← transpose_map, ← ofSparse_eq_transpose_of_isSymm hR]) fun i => ?_
-  have h2 := (Rat.cast_le (K := ℝ)).2 (diagDominant_of_ddGo (n := n) hdd i)
-  rw [Rat.cast_sum] at h2
-  simp only [map_apply]
-  convert h2 using 2 with j
-  split_ifs <;> simp
+  exact posSemidef_of_ddGo (ofSparse_eq_transpose_of_isSymm hR).symm hdd
 
 /-- An accepted `factorsWith` with positive pivots proves the symmetric matrix positive definite
 over `ℝ`. -/

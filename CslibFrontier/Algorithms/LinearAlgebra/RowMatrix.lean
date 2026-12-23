@@ -61,6 +61,9 @@ abbrev realOfRows (m n : ℕ) (rows : List (List ℚ)) : Matrix (Fin m) (Fin n) 
 /-- The real vector of a list of rationals, read with `ofList`. -/
 abbrev realOfList (n : ℕ) (l : List ℚ) : Fin n → ℝ := fun i => ((ofList n l i : ℚ) : ℝ)
 
+/-- Entry `(i, j)` of a matrix given by its rows, `0` outside. -/
+@[expose] def rowsEntry (M : List (List ℚ)) (i j : ℕ) : ℚ := (M.getD i []).getD j 0
+
 /-- The empty list reads as the zero vector. -/
 theorem realOfList_nil (n : ℕ) : realOfList n [] = 0 := by
   funext i

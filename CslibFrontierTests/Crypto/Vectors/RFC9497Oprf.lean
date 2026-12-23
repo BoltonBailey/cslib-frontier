@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Protocols.OPRF.RFC9497.Spec
 import CslibFrontier.Crypto.Primitives.Curves.HashToCurve
+import CslibFrontier.Foundations.Data.KernelForce
 
 /-!
 # RFC 9497 `OPRF(P-256, SHA-256)` kernel-verified official test vectors
@@ -53,6 +54,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.Vectors.RFC9497Oprf
 
+open Cslib (forceNat forceNat_eq)
 open Cslib.Crypto Cslib.Crypto.P256 Cslib.Crypto.ShortWeierstrassRaw
 open Cslib.Crypto.Protocols.OPRF.RFC9497
 
@@ -109,7 +111,6 @@ open WeierstrassCurve.Affine
 private abbrev Pt := AffineNat
 private abbrev JacPt := ℕ × ℕ × ℕ
 private abbrev mP (n : ℕ) : ℕ := n % p256P
-private def forceNat {α : Type} : ℕ → (ℕ → α) → α | 0, f => f 0 | n + 1, f => f (n + 1)
 private def forceOptPt {α : Type} : Option Pt → (Option Pt → α) → α
   | none, f => f none
   | some q, f => forceNat q.x fun x => forceNat q.y fun y => f (some ⟨x, y⟩)
@@ -144,8 +145,6 @@ private def JacRep : JacPt → P256Point → Prop
   | (_, _, Z), 0 => (Z : Fp256) = 0
   | (X, Y, Z), .some x y _ =>
     (Z : Fp256) ≠ 0 ∧ (X : Fp256) = x * (Z : Fp256) ^ 2 ∧ (Y : Fp256) = y * (Z : Fp256) ^ 3
-private theorem forceNat_eq {α : Type} (k : ℕ) (f : ℕ → α) : forceNat k f = f k := by
-  cases k <;> rfl
 private theorem forceOptPt_eq {α : Type} (p : Option Pt) (f : Option Pt → α) :
     forceOptPt p f = f p := by
   cases p with | none => rfl | some q => cases q; simp only [forceOptPt, forceNat_eq]

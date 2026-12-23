@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.KernelForce
 public import CslibFrontier.Init
 
 /-!
@@ -35,8 +36,6 @@ while avoiding analytic imports in the certificate shards.
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.piHiI`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.targetI`: fixed-point scale `10 ^ 8` and rational
   problem constants.
-* `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.forceNat`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.forceInt`: strict kernel WHNF forcing barriers.
 * `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.bindInt`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.ible`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.iblt`,
@@ -133,10 +132,6 @@ namespace Cslib.Circuits.Frontier.Gaussian.PairBound.Cert
 
 /-- Fixed-point pair-cost target `0.27735 * 10 ^ 8 = 5547 / 20000 * 10 ^ 8`. -/
 @[expose] def targetI : Int := 27735000
-
-/-- Force a `Nat` to a literal in kernel WHNF before continuing (`forceNat n k = k n`). -/
-@[expose] def forceNat {α : Type} (n : Nat) (k : Nat → α) : α :=
-  Nat.casesOn n (k 0) (fun m => k (Nat.succ m))
 
 /-- Negate a `Nat` to a canonical `Int` (`0 ↦ 0`, `m + 1 ↦ .negSucc m`). -/
 @[expose] def negNat (n : Nat) : Int :=
@@ -541,12 +536,6 @@ structure BoxI where
     intEq a0 a0' && intEq a1 a1' && intEq b0 b0' && intEq b1 b1' &&
     intEq r0 r0' && intEq r1 r1' && intEq o10 o10' && intEq o11 o11' &&
     intEq o20 o20' && intEq o21 o21' && intEq t0 t0' && intEq t1 t1'
-
-/-- Force an `Int` to a literal in kernel WHNF before continuing (`forceInt x k = k x`). -/
-@[expose] def forceInt {α : Type} (x : Int) (k : Int → α) : α :=
-  Int.casesOn x
-    (fun n => forceNat n fun n' => k (.ofNat n'))
-    (fun n => forceNat n fun n' => k (.negSucc n'))
 
 /-- Force all `12` coordinates of `b` to literals and wrap in `some`, popping WHNF stack frames. -/
 @[expose] def evalBox (b : BoxI) : Option BoxI :=

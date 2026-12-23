@@ -71,20 +71,11 @@ structure MemI (x : ℝ) (v : Cert.Ival) : Prop where
 
 /-! ### Kernel reduction and integer combinator equations -/
 
-private theorem forceNat_eq {α : Type} (n : Nat) (k : Nat → α) :
-    Cert.forceNat n k = k n := by
-  cases n <;> rfl
-
 theorem bindInt_eq {α : Type} (x : Int) (k : Int → α) :
     Cert.bindInt x k = k x := rfl
 
 theorem bindIval_eq {α : Type} (v : Cert.Ival) (k : Cert.Ival → α) :
     Cert.bindIval v k = k v := rfl
-
-private theorem forceInt_eq {α : Type} (x : Int) (k : Int → α) :
-    Cert.forceInt x k = k x := by
-  cases x with
-  | ofNat n | negSucc n => simp only [Cert.forceInt, forceNat_eq]
 
 theorem evalBox_eq (b : Cert.BoxI) : Cert.evalBox b = some b := by
   cases b
