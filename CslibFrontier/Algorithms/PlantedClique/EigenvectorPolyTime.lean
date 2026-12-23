@@ -12,12 +12,8 @@ public import CslibFrontier.Algorithms.PlantedClique.Representation
 public import CslibFrontier.Algorithms.IntegerVector.Normalize
 public import CslibFrontier.Computability.Probabilistic.DistributionalSearch
 public import CslibFrontier.Probability.PlantedClique.Problem
-public import CslibFrontier.Probability.PlantedClique.Recovery
+public import CslibFrontier.Probability.PlantedClique.Recovery -- shake: keep
 public import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Data.NNRat.BigOperators
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # A native finite-precision second-eigenvector solver
@@ -39,10 +35,14 @@ also remains available through `recoverFromApproximateSecondEigenvector_eq`.
 
 The arbitrary-prior probability theorem discharges the noise, spectral, and
 approximation conditions. In the explicit regime `1 ≤ n`, `6 ≤ k`, `4096 k ≤ n`, and
-`8192 √n ≤ k`, failure is at most `2 exp (-n) + n exp (-k / 32)`. The all-parameter budget is one
-outside this regime, so one fixed native program supplies a strict PPT solver for the complete
-family. Its input contains only the graph and the public target size; the hidden set and prior
-are used only in the specification and probability argument.
+`8192 √n ≤ k`, failure is at most `2 exp (-n) + n exp (-k / 32)`. The all-parameter budget
+`eigenvectorRecoveryFailureBound` is one outside this regime (in particular for `n < 2 ^ 50` or
+`4096 * k > n`). `recoverApproximateEigenvectorInput_ppt_failure_le` states uniformly that the
+single fixed native program `fun input => pure (recoverApproximateEigenvectorInput input)` is strict
+PPT and attains this budget across every target schedule and hidden-set prior family, while
+`searchProblem_eigenvector_hasPPTSolver` packages it into `DistributionalSearchProblem.HasSolver`
+for a fixed `(k, prior)`. Its input contains only the graph and the public target size; the hidden
+set and prior are used only in the specification and probability argument.
 
 `EigenvectorSharp` combines the separated-spectrum and scaled-alignment interface with
 stronger concentration estimates to prove the threshold `(51 / 7) √n` for this same program,
@@ -385,9 +385,32 @@ private theorem recoverApproximateEigenvectorInput_failure_le {n k : ℕ}
           h.2.2.1 h.2.2.2)
   · exact PMF.coe_le_one _ _
 
-/-- One strict PPT program implements the finite-precision second-eigenvector algorithm for
-the whole planted-clique family. The schedule `k n` is supplied as public input and need not
-itself be computable; the prior never changes the program or its native certificate. -/
+/-- One fixed strict PPT program (`fun input => pure (recoverApproximateEigenvectorInput input)`)
+achieves `eigenvectorRecoveryFailureBound` uniformly across every target schedule `k`, every
+hidden-set prior family `prior`, and every dimension `n`. The schedule `k n` is supplied as public
+input and need not itself be computable; `eigenvectorRecoveryFailureBound n (k n)` is exponential
+when `1 ≤ n ∧ 6 ≤ k n ∧ 4096 * k n ≤ n ∧ 8192 * √n ≤ k n` and `1` elsewhere (in particular for
+`n < 2 ^ 50` or `4096 * k n > n`). -/
+theorem recoverApproximateEigenvectorInput_ppt_failure_le :
+    IsPPTOn encRecoveryInput (encList encUnary)
+      (fun input => pure (recoverApproximateEigenvectorInput input)) ∧
+    ∀ (k : ℕ → ℕ) (prior : ∀ n, PMF {S : Finset (Fin n) // S.card = k n}) (n : ℕ),
+      (searchProblem (prior n)).experiment
+        (fun G => PMF.pure (vertexSet n
+          (recoverApproximateEigenvectorInput (RecoveryInput.ofGraph G (k n))))) false ≤
+        eigenvectorRecoveryFailureBound n (k n) :=
+  ⟨computableInPolyTime_recoverApproximateEigenvectorInput.isPPTOn,
+    fun _ prior n => recoverApproximateEigenvectorInput_failure_le (prior n)⟩
+
+/-- Package `recoverApproximateEigenvectorInput` into the per-`(k, prior)` existential
+`DistributionalSearchProblem.HasSolver` for a given target schedule `k` and prior family `prior`.
+Because `HasSolver` is `Prop`-valued inside the quantifiers over `k` and `prior`, use
+`recoverApproximateEigenvectorInput_ppt_failure_le` (or
+`computableInPolyTime_recoverApproximateEigenvectorInput` together with
+`searchProblem_recoverApproximateEigenvectorInput_failure_le`) for the `(k, prior)`-independent
+native program and certificate; `eigenvectorRecoveryFailureBound` falls back to `1` outside
+`1 ≤ n ∧ 6 ≤ k ∧ 4096 * k ≤ n ∧ 8192 * √n ≤ k` (in particular for `n < 2 ^ 50` or
+`4096 * k > n`). -/
 theorem searchProblem_eigenvector_hasPPTSolver (k : ℕ → ℕ)
     (prior : ∀ n, PMF {S : Finset (Fin n) // S.card = k n}) :
     DistributionalSearchProblem.HasSolver (fun n => searchProblem (prior n))
