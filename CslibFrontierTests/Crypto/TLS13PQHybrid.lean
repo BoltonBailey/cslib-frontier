@@ -26,9 +26,10 @@ non-vacuity witnesses exercising all six modules under
    `encodeServerKeyShare`/`decodeServerKeyShare` round-trips and wrong-length rejection, and
    `combineSharedSecret` PQ-first (`X25519MLKEM768`) vs Trad-first (`SecP256r1MLKEM768`) ordering.
 2. **L1 SHA-256 TLS 1.3 hybrid key-schedule vectors**: exact RFC 8448 empty-transcript hash,
-   early secret, and derived early secret, plus full 10-secret `tls13HybridKeyScheduleSHA256`
-   vectors for both `X25519MLKEM768` and `SecP256r1MLKEM768`, together with 1-bit tamper checks on
-   `ssPQ`, `ssTrad`, `thHs`, and `thAp`.
+   early secret, and derived early secret, `tls13ExpandLabelSHA256` boundary checks (`L = 0` vs
+   `L = 255 * 32 + 1 = 8161`), plus full 10-secret `tls13HybridKeyScheduleSHA256` vectors for both
+   `X25519MLKEM768` and `SecP256r1MLKEM768`, together with 1-bit tamper checks on `ssPQ`, `ssTrad`,
+   `thHs`, and `thAp`.
 3. **L1 RFC 9846 role & identity-bound contexts**: `roleCertVerifyInput` server compatibility and
    client/server separation, plus `encodeRoleBoundContext` and `encodeExternalPskContext`
    anti-reflection checks.
@@ -173,26 +174,35 @@ private def vecP256SATS : List Byte :=
 theorem sha256EmptyHash_vector : sha256EmptyHash = vecEmptyHash := by
   decide +kernel
 
+/-- RFC 5869 §2.3 / RFC 8446 §7.1 boundary check: `tls13ExpandLabelSHA256` distinguishes
+zero-length expansion (`L = 0`, returning `some []`) from over-limit expansion
+(`L = 255 * 32 + 1 = 8161`, returning `none`). -/
+theorem tls13ExpandLabelSHA256_boundary_vectors :
+    tls13ExpandLabelSHA256 vecEarlySecret (asciiBytes "derived") vecEmptyHash 0 = some [] ∧
+    tls13ExpandLabelSHA256 vecEarlySecret (asciiBytes "derived") vecEmptyHash (255 * 32 + 1) =
+      none ∧
+    tls13ExpandLabelSHA256 vecEarlySecret (asciiBytes "derived") vecEmptyHash 0 ≠
+      tls13ExpandLabelSHA256 vecEarlySecret (asciiBytes "derived") vecEmptyHash (255 * 32 + 1) := by
+  decide +kernel
+
 /-- Exact RFC 8448 §3 early and derived-early secrets plus `X25519MLKEM768` (`ss_PQ ‖ ss_T`)
 handshake secret, server finished key, and application traffic secrets verified in the kernel. -/
 theorem tls13HybridKeySchedule_x25519_vectors :
-    let ks := tls13HybridKeyScheduleSHA256 .x25519MLKEM768 [] vecSsPQ vecSsTrad vecThHs vecThAp
-    ks.earlySecret = vecEarlySecret ∧
-    ks.derivedEarly = vecDerivedEarly ∧
-    ks.handshakeSecret = vecX25519HS ∧
-    ks.serverFinishedKey = vecX25519SFK ∧
-    ks.clientAppTrafficSecret = vecX25519CATS ∧
-    ks.serverAppTrafficSecret = vecX25519SATS := by
+    (tls13HybridKeyScheduleSHA256 .x25519MLKEM768 [] vecSsPQ vecSsTrad vecThHs vecThAp).map
+        (fun ks => [ks.earlySecret, ks.derivedEarly, ks.handshakeSecret,
+          ks.serverFinishedKey, ks.clientAppTrafficSecret, ks.serverAppTrafficSecret]) =
+      some [vecEarlySecret, vecDerivedEarly, vecX25519HS, vecX25519SFK, vecX25519CATS,
+        vecX25519SATS] := by
   decide +kernel
 
 /-- Exact `SecP256r1MLKEM768` (`ss_T ‖ ss_PQ`) handshake secret and application traffic secrets
 verified in the Lean kernel (distinct from PQ-first `X25519MLKEM768`). -/
 theorem tls13HybridKeySchedule_p256_vectors :
-    let ks := tls13HybridKeyScheduleSHA256 .secP256r1MLKEM768 [] vecSsPQ vecSsTrad vecThHs vecThAp
-    ks.handshakeSecret = vecP256HS ∧
-    ks.clientAppTrafficSecret = vecP256CATS ∧
-    ks.serverAppTrafficSecret = vecP256SATS ∧
-    ks.handshakeSecret ≠ vecX25519HS := by
+    (tls13HybridKeyScheduleSHA256 .secP256r1MLKEM768 [] vecSsPQ vecSsTrad vecThHs vecThAp).map
+        (fun ks => (ks.handshakeSecret, ks.clientAppTrafficSecret,
+          ks.serverAppTrafficSecret)) =
+      some (vecP256HS, vecP256CATS, vecP256SATS) ∧
+    vecP256HS ≠ vecX25519HS := by
   decide +kernel
 
 /-- Tamper sensitivity checks: flipping 1 bit in `ssPQ`, `ssTrad`, `thHs`, or `thAp` changes the
@@ -202,14 +212,14 @@ theorem tls13HybridKeySchedule_tamper_checks :
     let ssTrad' : List Byte := 0x23 :: List.replicate 31 0x22
     let thHs' : List Byte := 0x00 :: vecThHs.drop 1
     let thAp' : List Byte := 0x20 :: vecThAp.drop 1
-    let ksPQ := tls13HybridKeyScheduleSHA256 .x25519MLKEM768 [] ssPQ' vecSsTrad vecThHs vecThAp
-    let ksTr := tls13HybridKeyScheduleSHA256 .x25519MLKEM768 [] vecSsPQ ssTrad' vecThHs vecThAp
-    let ksHs := tls13HybridKeyScheduleSHA256 .x25519MLKEM768 [] vecSsPQ vecSsTrad thHs' vecThAp
-    let ksAp := tls13HybridKeyScheduleSHA256 .x25519MLKEM768 [] vecSsPQ vecSsTrad vecThHs thAp'
-    ksPQ.handshakeSecret ≠ vecX25519HS ∧
-    ksTr.handshakeSecret ≠ vecX25519HS ∧
-    ksHs.serverFinishedKey ≠ vecX25519SFK ∧
-    ksAp.clientAppTrafficSecret ≠ vecX25519CATS := by
+    (tls13HybridKeyScheduleSHA256 .x25519MLKEM768 [] ssPQ' vecSsTrad vecThHs vecThAp).map
+        (fun ks => ks.handshakeSecret != vecX25519HS) = some true ∧
+    (tls13HybridKeyScheduleSHA256 .x25519MLKEM768 [] vecSsPQ ssTrad' vecThHs vecThAp).map
+        (fun ks => ks.handshakeSecret != vecX25519HS) = some true ∧
+    (tls13HybridKeyScheduleSHA256 .x25519MLKEM768 [] vecSsPQ vecSsTrad thHs' vecThAp).map
+        (fun ks => ks.serverFinishedKey != vecX25519SFK) = some true ∧
+    (tls13HybridKeyScheduleSHA256 .x25519MLKEM768 [] vecSsPQ vecSsTrad vecThHs thAp').map
+        (fun ks => ks.clientAppTrafficSecret != vecX25519CATS) = some true := by
   decide +kernel
 
 /-! ## 3. L1 RFC 9846 Role and Identity-Bound Context Checks (kernel-checked) -/

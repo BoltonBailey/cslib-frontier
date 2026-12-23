@@ -114,8 +114,8 @@ private example :
 
 private local instance : Fact (Nat.Prime 7) := ⟨by norm_num⟩
 
-/-- Lightweight byte-level KDF for fast kernel round-trip tests (distinct from the
-`HKDF-SHA256` instance verified separately below). -/
+/-- Lightweight byte-level KDF for fast kernel round-trip tests (distinct from
+`HKDF.byteKDFSHA256`, which is verified separately below). -/
 private def toyByteKdf : KDF.ByteKDF where
   digestLen := 4
   extract salt ikm :=
@@ -288,18 +288,11 @@ private example :
 exact output lengths `(Nk = 16, Nn = 12)` via `deriveResponseKeys_isSome_iff` and
 `deriveResponseKeys_lengths`. -/
 private theorem hkdfSHA256_deriveResponseKeys_lengths :
-    let kdf256 : KDF.ByteKDF :=
-      { digestLen := 32,
-        extract := HKDF.hkdfExtractSHA256,
-        expand := fun prk info L =>
-          if L ≤ 255 * 32 then some (HKDF.hkdfExpandSHA256 prk info L) else none,
-        extract_length := HKDF.length_hkdfExtractSHA256,
-        expand_length := fun _ _ _ => by split_ifs <;> simp [HKDF.length_hkdfExpandSHA256] }
     let suite256 : HPKESuiteParams :=
       { kemId := 0x0020, kemId_lt := by decide,
         kdfId := 0x0001, kdfId_lt := by decide,
         aeadId := 0x0001, aeadId_lt := by decide,
-        kdf := kdf256, nH_lt := by decide, nH_le := by decide,
+        kdf := Cslib.Crypto.HKDF.byteKDFSHA256, nH_lt := by decide, nH_le := by decide,
         aead := taggedByteAead,
         nK := 16, nK_lt := by decide, nK_le := by decide,
         nN := 12, nN_lt := by decide, nN_le := by decide }
@@ -312,7 +305,7 @@ private theorem hkdfSHA256_deriveResponseKeys_lengths :
     let rn : List Byte := List.replicate 16 0x55
     ∃ rk, deriveResponseKeys suite256 ctx enc rn ohttpResponseLabel = some rk ∧
       rk.aeadKey.length = 16 ∧ rk.aeadNonce.length = 12 := by
-  intro kdf256 suite256 ctx enc rn
+  intro suite256 ctx enc rn
   have his : (deriveResponseKeys suite256 ctx enc rn ohttpResponseLabel).isSome := by
     rw [deriveResponseKeys_isSome_iff]
     decide

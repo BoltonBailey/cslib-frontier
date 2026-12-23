@@ -30,7 +30,9 @@ and peer-identity transcript/PSK context framing:
 * **TLS 1.3 `HkdfLabel` and SHA-256 hybrid key schedule (`encodeHkdfLabel`,
   `tls13ExpandLabelSHA256`, `tls13DeriveSecretSHA256`, `tls13HybridKeyScheduleSHA256`)**: feeds
   `combineSharedSecret group ssPQ ssTrad` directly into `Cslib.Crypto.HKDF.hkdfExtractSHA256` with
-  no intermediate pre-hash combiner, returning `Cslib.Crypto.Protocols.Handshake.TLS13KeySchedule`.
+  no intermediate pre-hash combiner, propagating `Option` rejection on out-of-range label,
+  context, or RFC 5869 output lengths and returning
+  `Option (Cslib.Crypto.Protocols.Handshake.TLS13KeySchedule (List Byte))`.
 * **RFC 9846 role and identity separation (`EndpointRole`, `roleCertVerifyInput`,
   `RoleBoundContext`, `encodeRoleBoundContext`, `encodeExternalPskContext`)**: unifies client and
   server `CertificateVerify` signing inputs (agreeing on `.server` with `TLS13Core.certVerifyInput`)
@@ -417,31 +419,75 @@ theorem encodeHkdfLabel_injective {n₁ n₂ : ℕ} {l₁ l₂ c₁ c₂ bs : Li
   let ⟨hn, hl, hc, _⟩ := encodeHkdfLabel_append_inj (r₁ := []) (r₂ := []) h₁ h₂ (by simp)
   ⟨hn, hl, hc⟩
 
-/-- RFC 8446 §7.1 `HKDF-Expand-Label` instantiated with `HKDF-SHA256`, returning `[]` only when
-`encodeHkdfLabel` rejects out-of-range lengths. -/
-def tls13ExpandLabelSHA256 (secret label context : List Byte) (outLen : ℕ) : List Byte :=
-  match encodeHkdfLabel outLen label context with
-  | some info => hkdfExpandSHA256 secret info outLen
-  | none => []
+/-- RFC 8446 §7.1 `HKDF-Expand-Label` instantiated with `HKDF-SHA256`, returning `none` when
+`encodeHkdfLabel` or RFC 5869 `HKDF-Expand` rejects out-of-range lengths (`outLen > 255 * 32`,
+`label.length ≥ 250`, or `context.length ≥ 256`). -/
+def tls13ExpandLabelSHA256 (secret label context : List Byte) (outLen : ℕ) : Option (List Byte) :=
+  (encodeHkdfLabel outLen label context).bind fun info =>
+    hkdfExpandSHA256 secret info outLen
 
-/-- Length of `tls13ExpandLabelSHA256` on valid `HkdfLabel` bounds. -/
+/-- `tls13ExpandLabelSHA256` succeeds iff `ValidHKDFExpandLen 32 outLen` (`outLen ≤ 255 * 32`),
+`label.length < 250`, and `context.length < 256`. -/
+@[simp] theorem tls13ExpandLabelSHA256_isSome_iff
+    (secret label context : List Byte) (outLen : ℕ) :
+    (tls13ExpandLabelSHA256 secret label context outLen).isSome ↔
+      ValidHKDFExpandLen 32 outLen ∧ label.length < 250 ∧ context.length < 256 := by
+  unfold tls13ExpandLabelSHA256
+  rw [isSome_bind_eq _ _ (decide (ValidHKDFExpandLen 32 outLen)) fun info =>
+    Bool.eq_iff_iff.mpr (by simp)]
+  simp only [Bool.and_eq_true, encodeHkdfLabel_isSome_iff, decide_eq_true_eq]
+  unfold ValidHKDFExpandLen
+  omega
+
+/-- Any successful output of `tls13ExpandLabelSHA256` has exact length `outLen`. -/
+theorem length_of_tls13ExpandLabelSHA256_eq_some {secret label context okm : List Byte}
+    {outLen : ℕ} (h : tls13ExpandLabelSHA256 secret label context outLen = some okm) :
+    okm.length = outLen := by
+  obtain ⟨_, _, hexp⟩ := Option.bind_eq_some_iff.mp h
+  exact length_of_hkdfExpandSHA256_eq_some hexp
+
+/-- `tls13ExpandLabelSHA256` returns `some` of length `outLen` on valid RFC 5869 / `HkdfLabel`
+bounds, and `none` otherwise. -/
 @[scoped grind =] theorem length_tls13ExpandLabelSHA256 (secret label context : List Byte)
-    (outLen : ℕ) (h1 : outLen < 256 ^ 2) (h2 : label.length < 250) (h3 : context.length < 256) :
-    (tls13ExpandLabelSHA256 secret label context outLen).length = outLen := by
-  obtain ⟨info, hinfo⟩ := Option.isSome_iff_exists.mp
-    ((encodeHkdfLabel_isSome_iff outLen label context).mpr ⟨h1, h2, h3⟩)
-  simp only [tls13ExpandLabelSHA256, hinfo, length_hkdfExpandSHA256]
+    (outLen : ℕ) :
+    (tls13ExpandLabelSHA256 secret label context outLen).map List.length =
+      if ValidHKDFExpandLen 32 outLen ∧ label.length < 250 ∧ context.length < 256 then
+        some outLen
+      else none := by
+  by_cases h : ValidHKDFExpandLen 32 outLen ∧ label.length < 250 ∧ context.length < 256
+  · obtain ⟨okm, hokm⟩ := Option.isSome_iff_exists.mp
+      ((tls13ExpandLabelSHA256_isSome_iff secret label context outLen).mpr h)
+    simp [h, hokm, length_of_tls13ExpandLabelSHA256_eq_some hokm]
+  · have hnone : tls13ExpandLabelSHA256 secret label context outLen = none :=
+      Option.not_isSome_iff_eq_none.mp fun hs =>
+        h ((tls13ExpandLabelSHA256_isSome_iff secret label context outLen).mp hs)
+    simp [h, hnone]
 
-/-- RFC 8446 §7.1 `Derive-Secret(Secret, Label, TranscriptHash)` for SHA-256 (`HashLen = 32`). -/
-def tls13DeriveSecretSHA256 (secret label transcriptHash : List Byte) : List Byte :=
+/-- RFC 8446 §7.1 `Derive-Secret(Secret, Label, TranscriptHash)` for SHA-256 (`HashLen = 32`),
+returning `none` when `label.length ≥ 250` or `transcriptHash.length ≥ 256`. -/
+def tls13DeriveSecretSHA256 (secret label transcriptHash : List Byte) : Option (List Byte) :=
   tls13ExpandLabelSHA256 secret label transcriptHash 32
 
-/-- `tls13DeriveSecretSHA256` always returns 32 bytes for labels `< 250` bytes and digests `< 256`
-bytes. -/
-@[scoped grind =] theorem length_tls13DeriveSecretSHA256 (secret label transcriptHash : List Byte)
-    (hl : label.length < 250) (ht : transcriptHash.length < 256) :
-    (tls13DeriveSecretSHA256 secret label transcriptHash).length = 32 :=
-  length_tls13ExpandLabelSHA256 secret label transcriptHash 32 (by decide) hl ht
+/-- `tls13DeriveSecretSHA256` succeeds iff `label.length < 250` and `transcriptHash.length < 256`.
+-/
+@[simp] theorem tls13DeriveSecretSHA256_isSome_iff (secret label transcriptHash : List Byte) :
+    (tls13DeriveSecretSHA256 secret label transcriptHash).isSome ↔
+      label.length < 250 ∧ transcriptHash.length < 256 := by
+  simp [tls13DeriveSecretSHA256, show ValidHKDFExpandLen 32 32 by decide]
+
+/-- Any successful output of `tls13DeriveSecretSHA256` has exact length 32 bytes. -/
+theorem length_of_tls13DeriveSecretSHA256_eq_some {secret label transcriptHash okm : List Byte}
+    (h : tls13DeriveSecretSHA256 secret label transcriptHash = some okm) : okm.length = 32 :=
+  length_of_tls13ExpandLabelSHA256_eq_some h
+
+/-- `tls13DeriveSecretSHA256` returns `some` of length 32 for labels `< 250` bytes and digests
+`< 256` bytes, and `none` otherwise. -/
+@[scoped grind =] theorem length_tls13DeriveSecretSHA256
+    (secret label transcriptHash : List Byte) :
+    (tls13DeriveSecretSHA256 secret label transcriptHash).map List.length =
+      if label.length < 250 ∧ transcriptHash.length < 256 then some 32 else none := by
+  simpa only [tls13DeriveSecretSHA256, show ValidHKDFExpandLen 32 32 by decide, true_and] using
+    length_tls13ExpandLabelSHA256 secret label transcriptHash 32
 
 /-- Exact SHA-256 digest of the empty transcript `H("")`. -/
 def sha256EmptyHash : List Byte :=
@@ -453,52 +499,150 @@ def sha256EmptyHash : List Byte :=
 
 /-- Canonical RFC 9954 / RFC 10024 / RFC 9846 TLS 1.3 PQ/T hybrid SHA-256 key schedule.
 Feeds the bare concatenation `combineSharedSecret group ssPQ ssTrad` directly into
-`HKDF-Extract(derivedEarly, combinedSS)` and derives all 10 stage secrets of `TLS13KeySchedule`.
-Empty `psk` defaults to 32 zero bytes (non-PSK handshake). -/
+`HKDF-Extract(derivedEarly, combinedSS)` and derives all 10 stage secrets of `TLS13KeySchedule`,
+returning `none` when `thHs.length ≥ 256` or `thAp.length ≥ 256`. Empty `psk` defaults to 32 zero
+bytes (non-PSK handshake). -/
 def tls13HybridKeyScheduleSHA256 (group : HybridNamedGroup)
-    (psk ssPQ ssTrad thHs thAp : List Byte) : TLS13KeySchedule (List Byte) :=
+    (psk ssPQ ssTrad thHs thAp : List Byte) : Option (TLS13KeySchedule (List Byte)) := do
   let zero32 := List.replicate 32 0
   let early := hkdfExtractSHA256 zero32 (if psk.isEmpty then zero32 else psk)
-  let dEarly := tls13DeriveSecretSHA256 early (asciiBytes "derived") sha256EmptyHash
+  let dEarly ← tls13DeriveSecretSHA256 early (asciiBytes "derived") sha256EmptyHash
   let combined := combineSharedSecret group ssPQ ssTrad
   let hs := hkdfExtractSHA256 dEarly combined
-  let cHTS := tls13DeriveSecretSHA256 hs (asciiBytes "c hs traffic") thHs
-  let sHTS := tls13DeriveSecretSHA256 hs (asciiBytes "s hs traffic") thHs
-  let sFK := tls13ExpandLabelSHA256 sHTS (asciiBytes "finished") [] 32
-  let dHS := tls13DeriveSecretSHA256 hs (asciiBytes "derived") sha256EmptyHash
+  let cHTS ← tls13DeriveSecretSHA256 hs (asciiBytes "c hs traffic") thHs
+  let sHTS ← tls13DeriveSecretSHA256 hs (asciiBytes "s hs traffic") thHs
+  let sFK ← tls13ExpandLabelSHA256 sHTS (asciiBytes "finished") [] 32
+  let dHS ← tls13DeriveSecretSHA256 hs (asciiBytes "derived") sha256EmptyHash
   let ms := hkdfExtractSHA256 dHS zero32
-  let cATS := tls13DeriveSecretSHA256 ms (asciiBytes "c ap traffic") thAp
-  let sATS := tls13DeriveSecretSHA256 ms (asciiBytes "s ap traffic") thAp
-  ⟨early, dEarly, hs, cHTS, sHTS, sFK, dHS, ms, cATS, sATS⟩
+  let cATS ← tls13DeriveSecretSHA256 ms (asciiBytes "c ap traffic") thAp
+  let sATS ← tls13DeriveSecretSHA256 ms (asciiBytes "s ap traffic") thAp
+  return ⟨early, dEarly, hs, cHTS, sHTS, sFK, dHS, ms, cATS, sATS⟩
 
-/-- `handshakeSecret` in `tls13HybridKeyScheduleSHA256` always has length 32 bytes. -/
+/-- `tls13HybridKeyScheduleSHA256` succeeds iff both transcript hashes fit in 1-byte TLS context
+lengths (`thHs.length < 256` and `thAp.length < 256`). -/
+@[simp] theorem tls13HybridKeyScheduleSHA256_isSome_iff (group : HybridNamedGroup)
+    (psk ssPQ ssTrad thHs thAp : List Byte) :
+    (tls13HybridKeyScheduleSHA256 group psk ssPQ ssTrad thHs thAp).isSome ↔
+      thHs.length < 256 ∧ thAp.length < 256 := by
+  constructor
+  · intro h
+    obtain ⟨ks, hks⟩ := Option.isSome_iff_exists.mp h
+    simp only [tls13HybridKeyScheduleSHA256, Option.bind_eq_bind, Option.pure_def,
+      Option.bind_eq_some_iff, Option.some.injEq] at hks
+    obtain ⟨_, _, cHTS, hcHTS, _, _, _, _, _, _, cATS, hcATS, _, _, _⟩ := hks
+    exact ⟨((tls13DeriveSecretSHA256_isSome_iff _ _ _).mp
+        (Option.isSome_iff_exists.mpr ⟨cHTS, hcHTS⟩)).2,
+      ((tls13DeriveSecretSHA256_isSome_iff _ _ _).mp
+        (Option.isSome_iff_exists.mpr ⟨cATS, hcATS⟩)).2⟩
+  · rintro ⟨hHs, hAp⟩
+    refine Option.isSome_iff_exists.mpr ?_
+    simp only [tls13HybridKeyScheduleSHA256, Option.bind_eq_bind, Option.pure_def,
+      Option.bind_eq_some_iff]
+    let early := hkdfExtractSHA256 (List.replicate 32 0)
+      (if psk.isEmpty then List.replicate 32 0 else psk)
+    have hDer (s : List Byte) :
+        ∃ x, tls13DeriveSecretSHA256 s (asciiBytes "derived") sha256EmptyHash = some x :=
+      Option.isSome_iff_exists.mp
+        ((tls13DeriveSecretSHA256_isSome_iff ..).mpr ⟨by decide, by simp⟩)
+    obtain ⟨dEarly, hdEarly⟩ := hDer early
+    let hs := hkdfExtractSHA256 dEarly (combineSharedSecret group ssPQ ssTrad)
+    obtain ⟨cHTS, hcHTS⟩ := Option.isSome_iff_exists.mp
+      ((tls13DeriveSecretSHA256_isSome_iff hs (asciiBytes "c hs traffic") thHs).mpr
+        ⟨by decide, hHs⟩)
+    obtain ⟨sHTS, hsHTS⟩ := Option.isSome_iff_exists.mp
+      ((tls13DeriveSecretSHA256_isSome_iff hs (asciiBytes "s hs traffic") thHs).mpr
+        ⟨by decide, hHs⟩)
+    obtain ⟨sFK, hsFK⟩ := Option.isSome_iff_exists.mp
+      ((tls13ExpandLabelSHA256_isSome_iff sHTS (asciiBytes "finished") [] 32).mpr (by decide))
+    obtain ⟨dHS, hdHS⟩ := hDer hs
+    let ms := hkdfExtractSHA256 dHS (List.replicate 32 0)
+    obtain ⟨cATS, hcATS⟩ := Option.isSome_iff_exists.mp
+      ((tls13DeriveSecretSHA256_isSome_iff ms (asciiBytes "c ap traffic") thAp).mpr
+        ⟨by decide, hAp⟩)
+    obtain ⟨sATS, hsATS⟩ := Option.isSome_iff_exists.mp
+      ((tls13DeriveSecretSHA256_isSome_iff ms (asciiBytes "s ap traffic") thAp).mpr
+        ⟨by decide, hAp⟩)
+    exact ⟨_, dEarly, hdEarly, cHTS, hcHTS, sHTS, hsHTS, sFK, hsFK, dHS, hdHS, cATS, hcATS,
+      sATS, hsATS, rfl⟩
+
+private theorem tls13HybridKeyScheduleSHA256_lengths
+    {group : HybridNamedGroup} {psk ssPQ ssTrad thHs thAp : List Byte}
+    {ks : TLS13KeySchedule (List Byte)}
+    (h : tls13HybridKeyScheduleSHA256 group psk ssPQ ssTrad thHs thAp = some ks) :
+    ks.handshakeSecret.length = 32 ∧ ks.serverFinishedKey.length = 32 ∧
+      ks.clientAppTrafficSecret.length = 32 ∧ ks.serverAppTrafficSecret.length = 32 := by
+  simp only [tls13HybridKeyScheduleSHA256, Option.bind_eq_bind, Option.pure_def,
+    Option.bind_eq_some_iff, Option.some.injEq] at h
+  obtain ⟨_, _, _, _, _, _, sFK, hsFK, _, _, cATS, hcATS, sATS, hsATS, rfl⟩ := h
+  exact ⟨length_hkdfExtractSHA256 _ _, length_of_tls13ExpandLabelSHA256_eq_some hsFK,
+    length_of_tls13DeriveSecretSHA256_eq_some hcATS,
+    length_of_tls13DeriveSecretSHA256_eq_some hsATS⟩
+
+private theorem map_length_tls13HybridKeyScheduleSHA256
+    {group : HybridNamedGroup} {psk ssPQ ssTrad thHs thAp : List Byte}
+    {proj : TLS13KeySchedule (List Byte) → List Byte}
+    (hlen : ∀ ks, tls13HybridKeyScheduleSHA256 group psk ssPQ ssTrad thHs thAp = some ks →
+      (proj ks).length = 32) :
+    (tls13HybridKeyScheduleSHA256 group psk ssPQ ssTrad thHs thAp).map
+        (fun ks => (proj ks).length) =
+      if thHs.length < 256 ∧ thAp.length < 256 then some 32 else none := by
+  cases h : tls13HybridKeyScheduleSHA256 group psk ssPQ ssTrad thHs thAp with
+  | none =>
+    have hnot : ¬ (thHs.length < 256 ∧ thAp.length < 256) := fun hok => by
+      have := (tls13HybridKeyScheduleSHA256_isSome_iff group psk ssPQ ssTrad thHs thAp).mpr hok
+      simp [h] at this
+    simp [hnot]
+  | some ks =>
+    have hok : thHs.length < 256 ∧ thAp.length < 256 :=
+      (tls13HybridKeyScheduleSHA256_isSome_iff group psk ssPQ ssTrad thHs thAp).mp (by simp [h])
+    simp [hok, hlen ks h]
+
+/-- `handshakeSecret` in `tls13HybridKeyScheduleSHA256` has length 32 bytes whenever both
+transcript hashes are `< 256` bytes, and `none` otherwise. -/
 @[simp, scoped grind =] theorem length_hybridKeySchedule_handshakeSecret
     (group : HybridNamedGroup) (psk ssPQ ssTrad thHs thAp : List Byte) :
-    (tls13HybridKeyScheduleSHA256 group psk ssPQ ssTrad thHs thAp).handshakeSecret.length = 32 :=
-  length_hkdfExtractSHA256 _ _
+    (tls13HybridKeyScheduleSHA256 group psk ssPQ ssTrad thHs thAp).map
+        (fun ks => ks.handshakeSecret.length) =
+      if thHs.length < 256 ∧ thAp.length < 256 then some 32 else none :=
+  map_length_tls13HybridKeyScheduleSHA256 fun _ h => (tls13HybridKeyScheduleSHA256_lengths h).1
 
-/-- `serverFinishedKey` in `tls13HybridKeyScheduleSHA256` always has length 32 bytes. -/
+/-- `serverFinishedKey` in `tls13HybridKeyScheduleSHA256` has length 32 bytes whenever both
+transcript hashes are `< 256` bytes, and `none` otherwise. -/
 @[simp, scoped grind =] theorem length_hybridKeySchedule_serverFinishedKey
     (group : HybridNamedGroup) (psk ssPQ ssTrad thHs thAp : List Byte) :
-    (tls13HybridKeyScheduleSHA256 group psk ssPQ ssTrad thHs thAp).serverFinishedKey.length =
-      32 :=
-  length_tls13ExpandLabelSHA256 _ (asciiBytes "finished") [] 32 (by decide) (by decide) (by decide)
+    (tls13HybridKeyScheduleSHA256 group psk ssPQ ssTrad thHs thAp).map
+        (fun ks => ks.serverFinishedKey.length) =
+      if thHs.length < 256 ∧ thAp.length < 256 then some 32 else none :=
+  map_length_tls13HybridKeyScheduleSHA256 fun _ h => (tls13HybridKeyScheduleSHA256_lengths h).2.1
 
-/-- `clientAppTrafficSecret` in `tls13HybridKeyScheduleSHA256` has length 32 bytes whenever
-`thAp.length < 256`. -/
+/-- `clientAppTrafficSecret` in `tls13HybridKeyScheduleSHA256` has length 32 bytes whenever both
+transcript hashes are `< 256` bytes, and `none` otherwise. -/
 @[scoped grind =] theorem length_hybridKeySchedule_clientAppTrafficSecret
-    (group : HybridNamedGroup) (psk ssPQ ssTrad thHs thAp : List Byte) (h : thAp.length < 256) :
-    (tls13HybridKeyScheduleSHA256 group psk ssPQ ssTrad thHs thAp).clientAppTrafficSecret.length =
-      32 :=
-  length_tls13DeriveSecretSHA256 _ _ _ (by decide) h
+    (group : HybridNamedGroup) (psk ssPQ ssTrad thHs thAp : List Byte) :
+    (tls13HybridKeyScheduleSHA256 group psk ssPQ ssTrad thHs thAp).map
+        (fun ks => ks.clientAppTrafficSecret.length) =
+      if thHs.length < 256 ∧ thAp.length < 256 then some 32 else none :=
+  map_length_tls13HybridKeyScheduleSHA256 fun _ h => (tls13HybridKeyScheduleSHA256_lengths h).2.2.1
 
-/-- `serverAppTrafficSecret` in `tls13HybridKeyScheduleSHA256` has length 32 bytes whenever
-`thAp.length < 256`. -/
+/-- `serverAppTrafficSecret` in `tls13HybridKeyScheduleSHA256` has length 32 bytes whenever both
+transcript hashes are `< 256` bytes, and `none` otherwise. -/
 @[scoped grind =] theorem length_hybridKeySchedule_serverAppTrafficSecret
-    (group : HybridNamedGroup) (psk ssPQ ssTrad thHs thAp : List Byte) (h : thAp.length < 256) :
-    (tls13HybridKeyScheduleSHA256 group psk ssPQ ssTrad thHs thAp).serverAppTrafficSecret.length =
-      32 :=
-  length_tls13DeriveSecretSHA256 _ _ _ (by decide) h
+    (group : HybridNamedGroup) (psk ssPQ ssTrad thHs thAp : List Byte) :
+    (tls13HybridKeyScheduleSHA256 group psk ssPQ ssTrad thHs thAp).map
+        (fun ks => ks.serverAppTrafficSecret.length) =
+      if thHs.length < 256 ∧ thAp.length < 256 then some 32 else none :=
+  map_length_tls13HybridKeyScheduleSHA256 fun _ h =>
+    (tls13HybridKeyScheduleSHA256_lengths h).2.2.2
+
+private example (g : HybridNamedGroup) (s l c psk ssPQ ssTrad thHs thAp : List Byte)
+    (hl : l.length < 250) (hc : c.length < 256) (hHs : thHs.length < 256)
+    (hAp : thAp.length < 256) :
+    (tls13DeriveSecretSHA256 s l c).map List.length = some 32 ∧
+    (tls13HybridKeyScheduleSHA256 g psk ssPQ ssTrad thHs thAp).map
+        (fun ks => ks.handshakeSecret.length) = some 32 ∧
+    (tls13HybridKeyScheduleSHA256 g psk ssPQ ssTrad thHs thAp).map
+        (fun ks => ks.serverAppTrafficSecret.length) = some 32 := by
+  grind
 
 /-! ### 4. RFC 9846 (`tls13bis`) Role and Identity-Bound Contexts -/
 

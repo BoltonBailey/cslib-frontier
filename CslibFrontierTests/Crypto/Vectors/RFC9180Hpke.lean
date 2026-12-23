@@ -19,8 +19,8 @@ Kernel-verified (`decide` / `decide +kernel`, zero `native_decide`, zero `sorry`
 suite directly invoking canonical `Cslib.Crypto.Protocols.HPKE`, `Cslib.Crypto.Curve25519`,
 `Cslib.Crypto.HKDF`, and `Cslib.Crypto.ChaCha20Poly1305`:
 
-* **Suite instantiation:** canonical `KDF.ByteKDF` over `HKDF.hkdfExtractSHA256` /
-  length-guarded `HKDF.hkdfExpandSHA256` and canonical `HPKESuiteParams`
+* **Suite instantiation:** canonical `HKDF.byteKDFSHA256 : KDF.ByteKDF` over
+  `HKDF.hkdfExtractSHA256` / `HKDF.hkdfExpandSHA256` and canonical `HPKESuiteParams`
   (`kem_id = 0x0020`, `kdf_id = 0x0001`, `aead_id = 0x0003`) over
   `ChaCha20Poly1305.chacha20Poly1305Seal` / `chacha20Poly1305Open`.
 * **RFC 9180 Appendix A.2.1 (Base mode, locator not verified):** `DeriveKeyPair`
@@ -48,15 +48,6 @@ open Cslib.Crypto Cslib.Crypto.Protocols.HPKE
 private def toFixedBytes {n : ℕ} (xs : List Byte) : FixedBytes n :=
   fun i => xs.getD i.val 0
 
-private def hpkeKdfSHA256 : KDF.ByteKDF where
-  digestLen := 32
-  extract := HKDF.hkdfExtractSHA256
-  expand := fun prk info L =>
-    if L ≤ 255 * 32 then some (HKDF.hkdfExpandSHA256 prk info L) else none
-  extract_length := HKDF.length_hkdfExtractSHA256
-  expand_length := fun prk info L => by
-    split_ifs <;> simp [HKDF.length_hkdfExpandSHA256]
-
 private def chacha20Poly1305NonceCipher :
     NonceCipher (List Byte) (List Byte) (List Byte) (List Byte) (List Byte) where
   encrypt k m d nonce :=
@@ -79,7 +70,7 @@ private def hpkeSuiteX25519ChaCha : HPKESuiteParams where
   kdfId_lt := by decide
   aeadId := 0x0003
   aeadId_lt := by decide
-  kdf := hpkeKdfSHA256
+  kdf := HKDF.byteKDFSHA256
   nH_lt := by decide
   nH_le := by decide
   nK := 32
@@ -151,12 +142,12 @@ private def a2InfoHash : List Byte :=
    0xe7, 0x98, 0xc0, 0xbb, 0x19, 0xeb, 0x97, 0x96]
 
 private theorem a2PskIdHashEmpty_eq :
-    labeledExtract hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId []
+    labeledExtract HKDF.byteKDFSHA256 hpkeSuiteX25519ChaCha.suiteId []
       HPKELabel.pskIdHash.toBytes [] = a2PskIdHashEmpty := by
   decide +kernel
 
 private theorem a2InfoHash_eq :
-    labeledExtract hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId [] HPKELabel.infoHash.toBytes
+    labeledExtract HKDF.byteKDFSHA256 hpkeSuiteX25519ChaCha.suiteId [] HPKELabel.infoHash.toBytes
       rfc9180Info = a2InfoHash := by
   decide +kernel
 
@@ -323,8 +314,8 @@ theorem rfc9180_a2_suite_ids :
 `Curve25519.x25519KeyGen`. -/
 theorem rfc9180_a21_deriveKeyPair_ephemeral :
     let dkpPrk :=
-      labeledExtract hpkeKdfSHA256 x25519KemSuiteId [] (asciiBytes "dkp_prk") a21IkmE
-    labeledExpand hpkeKdfSHA256 x25519KemSuiteId dkpPrk (asciiBytes "sk") [] 32 =
+      labeledExtract HKDF.byteKDFSHA256 x25519KemSuiteId [] (asciiBytes "dkp_prk") a21IkmE
+    labeledExpand HKDF.byteKDFSHA256 x25519KemSuiteId dkpPrk (asciiBytes "sk") [] 32 =
       some a21SkEm ∧
     Curve25519.x25519KeyGen a21SkEm = a21PkEm := by
   decide +kernel
@@ -334,8 +325,8 @@ theorem rfc9180_a21_deriveKeyPair_ephemeral :
 `Curve25519.x25519KeyGen`. -/
 theorem rfc9180_a21_deriveKeyPair_recipient :
     let dkpPrk :=
-      labeledExtract hpkeKdfSHA256 x25519KemSuiteId [] (asciiBytes "dkp_prk") a21IkmR
-    labeledExpand hpkeKdfSHA256 x25519KemSuiteId dkpPrk (asciiBytes "sk") [] 32 =
+      labeledExtract HKDF.byteKDFSHA256 x25519KemSuiteId [] (asciiBytes "dkp_prk") a21IkmR
+    labeledExpand HKDF.byteKDFSHA256 x25519KemSuiteId dkpPrk (asciiBytes "sk") [] 32 =
       some a21SkRm ∧
     Curve25519.x25519KeyGen a21SkRm = a21PkRm := by
   decide +kernel
@@ -346,9 +337,9 @@ theorem rfc9180_a21_deriveKeyPair_recipient :
 theorem rfc9180_a21_encap_decap :
     Curve25519.x25519 a21SkEm a21PkRm = a21Dh ∧
     Curve25519.x25519 a21SkRm a21PkEm = a21Dh ∧
-    labeledExtract hpkeKdfSHA256 x25519KemSuiteId [] HPKELabel.eaePrk.toBytes a21Dh =
+    labeledExtract HKDF.byteKDFSHA256 x25519KemSuiteId [] HPKELabel.eaePrk.toBytes a21Dh =
       a21EaePrk ∧
-    labeledExpand hpkeKdfSHA256 x25519KemSuiteId a21EaePrk HPKELabel.sharedSecret.toBytes
+    labeledExpand HKDF.byteKDFSHA256 x25519KemSuiteId a21EaePrk HPKELabel.sharedSecret.toBytes
       (a21PkEm ++ a21PkRm) 32 = some a21SharedSecret := by
   have hEncap : Curve25519.x25519 a21SkEm a21PkRm = a21Dh := by decide +kernel
   have hDecap : Curve25519.x25519 a21SkRm a21PkEm = a21Dh := by
@@ -360,7 +351,7 @@ theorem rfc9180_a21_encap_decap :
 `keySchedule` producing exact `key`, `base_nonce`, and `exporter_secret`. -/
 theorem rfc9180_a21_keySchedule :
     keyScheduleContext hpkeSuiteX25519ChaCha .modeBase rfc9180Info [] = a21KeyScheduleContext ∧
-    labeledExtract hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId a21SharedSecret
+    labeledExtract HKDF.byteKDFSHA256 hpkeSuiteX25519ChaCha.suiteId a21SharedSecret
       HPKELabel.secret.toBytes [] = a21Secret ∧
     keySchedule hpkeSuiteX25519ChaCha .modeBase a21SharedSecret rfc9180Info [] [] =
       some ⟨a21Key, a21BaseNonce, a21ExporterSecret⟩ := by
@@ -369,7 +360,7 @@ theorem rfc9180_a21_keySchedule :
         a21KeyScheduleContext :=
     keyScheduleContext_eq_of_parts a2PskIdHashEmpty_eq a2InfoHash_eq (by decide)
   have hsec :
-      labeledExtract hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId a21SharedSecret
+      labeledExtract HKDF.byteKDFSHA256 hpkeSuiteX25519ChaCha.suiteId a21SharedSecret
         HPKELabel.secret.toBytes [] = a21Secret := by
     decide +kernel
   exact ⟨hctx, hsec,
@@ -409,13 +400,13 @@ theorem rfc9180_a21_multimessage_seal_open :
 `labeledExpand` on `exporterSecret` with label `"sec"`): exact 32-byte exported secrets for `""`,
 `0x00`, and `"TestContext"`. -/
 theorem rfc9180_a21_exported_values :
-    labeledExpand hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId a21Ctx0.exporterSecret
+    labeledExpand HKDF.byteKDFSHA256 hpkeSuiteX25519ChaCha.suiteId a21Ctx0.exporterSecret
       (asciiBytes "sec") [] 32 = some a21ExportEmpty ∧
-    labeledExpand hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId a21Ctx0.exporterSecret
+    labeledExpand HKDF.byteKDFSHA256 hpkeSuiteX25519ChaCha.suiteId a21Ctx0.exporterSecret
       (asciiBytes "sec") [0x00] 32 = some a21ExportZero ∧
-    labeledExpand hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId a21Ctx0.exporterSecret
+    labeledExpand HKDF.byteKDFSHA256 hpkeSuiteX25519ChaCha.suiteId a21Ctx0.exporterSecret
       (asciiBytes "sec") (asciiBytes "TestContext") 32 = some a21ExportTestContext ∧
-    labeledExpand hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId a21Ctx0.exporterSecret
+    labeledExpand HKDF.byteKDFSHA256 hpkeSuiteX25519ChaCha.suiteId a21Ctx0.exporterSecret
       (asciiBytes "sec") [] (255 * 32 + 1) = none := by
   decide +kernel
 
@@ -513,10 +504,10 @@ theorem rfc9180_a22_psk_mode :
       some ⟨a22Key, a22BaseNonce, a22ExporterSecret⟩ ∧
     ctx0.seal hpkeSuiteX25519ChaCha rfc9180Aad0 rfc9180Pt = some (a22Ct0, ctx1) ∧
     ctx0.open hpkeSuiteX25519ChaCha rfc9180Aad0 a22Ct0 = some (rfc9180Pt, ctx1) ∧
-    labeledExpand hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId ctx0.exporterSecret
+    labeledExpand HKDF.byteKDFSHA256 hpkeSuiteX25519ChaCha.suiteId ctx0.exporterSecret
       (asciiBytes "sec") [] 32 = some a22ExportEmpty := by
   have hpih :
-      labeledExtract hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId [] HPKELabel.pskIdHash.toBytes
+      labeledExtract HKDF.byteKDFSHA256 hpkeSuiteX25519ChaCha.suiteId [] HPKELabel.pskIdHash.toBytes
         a22PskId = a22PskIdHash := by
     decide +kernel
   have hctx :
@@ -524,7 +515,7 @@ theorem rfc9180_a22_psk_mode :
         a22KeyScheduleContext :=
     keyScheduleContext_eq_of_parts hpih a2InfoHash_eq (by decide)
   have hsec :
-      labeledExtract hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId a22SharedSecret
+      labeledExtract HKDF.byteKDFSHA256 hpkeSuiteX25519ChaCha.suiteId a22SharedSecret
         HPKELabel.secret.toBytes a22Psk = a22Secret := by
     decide +kernel
   exact ⟨hctx,
@@ -632,10 +623,10 @@ private def a23Secret : List Byte :=
 `HPKEContext.seal`/`open` at `seq = 0`. -/
 theorem rfc9180_a23_auth_mode :
     let eaePrk :=
-      labeledExtract hpkeKdfSHA256 x25519KemSuiteId [] HPKELabel.eaePrk.toBytes a23Dh
+      labeledExtract HKDF.byteKDFSHA256 x25519KemSuiteId [] HPKELabel.eaePrk.toBytes a23Dh
     let ctx0 := HPKEContext.ofKeySchedule ⟨a23Key, a23BaseNonce, a23ExporterSecret⟩
     let ctx1 := { ctx0 with seq := 1 }
-    labeledExpand hpkeKdfSHA256 x25519KemSuiteId eaePrk HPKELabel.sharedSecret.toBytes
+    labeledExpand HKDF.byteKDFSHA256 x25519KemSuiteId eaePrk HPKELabel.sharedSecret.toBytes
       (a23PkEm ++ a23PkRm ++ a23PkSm) 32 = some a23SharedSecret ∧
     keyScheduleContext hpkeSuiteX25519ChaCha .modeAuth rfc9180Info [] = a23KeyScheduleContext ∧
     keySchedule hpkeSuiteX25519ChaCha .modeAuth a23SharedSecret rfc9180Info [] [] =
@@ -647,7 +638,7 @@ theorem rfc9180_a23_auth_mode :
         a23KeyScheduleContext :=
     keyScheduleContext_eq_of_parts a2PskIdHashEmpty_eq a2InfoHash_eq (by decide)
   have hsec :
-      labeledExtract hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId a23SharedSecret
+      labeledExtract HKDF.byteKDFSHA256 hpkeSuiteX25519ChaCha.suiteId a23SharedSecret
         HPKELabel.secret.toBytes [] = a23Secret := by
     decide +kernel
   exact ⟨by decide +kernel, hctx,

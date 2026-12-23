@@ -762,8 +762,9 @@ theorem sframeSaltLabel_injective {s₁ s₂ : CipherSuite} {k₁ k₂ : ℕ} {l
 def suiteHkdfExtract (suite : CipherSuite) (salt ikm : List Byte) : List Byte :=
   if suite.usesSHA512 then hkdfExtractSHA512 salt ikm else hkdfExtractSHA256 salt ikm
 
-/-- Suite-dispatched RFC 5869 `HKDF-Expand` (`SHA-256` or `SHA-512`). -/
-def suiteHkdfExpand (suite : CipherSuite) (prk info : List Byte) (len : ℕ) : List Byte :=
+/-- Suite-dispatched RFC 5869 `HKDF-Expand` (`SHA-256` or `SHA-512`), returning `none` whenever
+`len > 255 * suite.hashLen`. -/
+def suiteHkdfExpand (suite : CipherSuite) (prk info : List Byte) (len : ℕ) : Option (List Byte) :=
   if suite.usesSHA512 then hkdfExpandSHA512 prk info len else hkdfExpandSHA256 prk info len
 
 /-- `suiteHkdfExtract` always outputs `suite.hashLen` bytes. -/
@@ -771,10 +772,27 @@ def suiteHkdfExpand (suite : CipherSuite) (prk info : List Byte) (len : ℕ) : L
     (salt ikm : List Byte) : (suiteHkdfExtract suite salt ikm).length = suite.hashLen := by
   cases suite <;> simp [suiteHkdfExtract, CipherSuite.usesSHA512, CipherSuite.hashLen]
 
-/-- `suiteHkdfExpand` always outputs exactly `len` bytes. -/
+/-- `suiteHkdfExpand` returns `some` of length `len` when `len ≤ 255 * suite.hashLen`, and `none`
+otherwise. -/
 @[simp, scoped grind =] theorem length_suiteHkdfExpand (suite : CipherSuite)
-    (prk info : List Byte) (len : ℕ) : (suiteHkdfExpand suite prk info len).length = len := by
-  cases suite <;> simp [suiteHkdfExpand, CipherSuite.usesSHA512]
+    (prk info : List Byte) (len : ℕ) :
+    (suiteHkdfExpand suite prk info len).map List.length =
+      if len ≤ 255 * suite.hashLen then some len else none := by
+  cases suite <;>
+    simp only [suiteHkdfExpand, CipherSuite.usesSHA512, CipherSuite.hashLen, Bool.false_eq_true,
+      ↓reduceIte, length_hkdfExpandSHA256, length_hkdfExpandSHA512] <;>
+    exact ite_congr rfl (fun _ => rfl) (fun _ => rfl)
+
+/-- `suiteHkdfExpand` succeeds if and only if `len ≤ 255 * suite.hashLen`. -/
+@[simp] theorem suiteHkdfExpand_isSome_iff (suite : CipherSuite)
+    (prk info : List Byte) (len : ℕ) :
+    (suiteHkdfExpand suite prk info len).isSome ↔ len ≤ 255 * suite.hashLen :=
+  KDF.expand_isSome_iff_of_length (length_suiteHkdfExpand suite) prk info len
+
+/-- Any successful output of `suiteHkdfExpand` has exact length `len`. -/
+theorem length_of_suiteHkdfExpand_eq_some {suite : CipherSuite} {prk info out : List Byte} {len : ℕ}
+    (h : suiteHkdfExpand suite prk info len = some out) : out.length = len :=
+  KDF.length_of_expand_eq_some_of_length (length_suiteHkdfExpand suite) h
 
 /-- RFC 9605 Section 4.4.2 `sframe_secret = HKDF-Extract("", base_key)`. -/
 def deriveSecret (suite : CipherSuite) (baseKey : List Byte) : List Byte :=
@@ -791,10 +809,9 @@ def deriveKeySalt (suite : CipherSuite) (kid : ℕ) (baseKey : List Byte) : Opti
   let keyLabel ← sframeKeyLabel suite kid
   let saltLabel ← sframeSaltLabel suite kid
   let secret := deriveSecret suite baseKey
-  return {
-    key := suiteHkdfExpand suite secret keyLabel suite.keyLen
-    salt := suiteHkdfExpand suite secret saltLabel suite.nonceLen
-  }
+  let key ← suiteHkdfExpand suite secret keyLabel suite.keyLen
+  let salt ← suiteHkdfExpand suite secret saltLabel suite.nonceLen
+  return { key, salt }
 
 /-- `deriveKeySalt` succeeds if and only if `kid < 2 ^ 64`. -/
 @[simp, scoped grind =] theorem deriveKeySalt_isSome_iff (suite : CipherSuite) (kid : ℕ)
@@ -811,7 +828,14 @@ def deriveKeySalt (suite : CipherSuite) (kid : ℕ) (baseKey : List Byte) : Opti
   | some kl =>
     have hlt : kid < 2 ^ 64 := (sframeKeyLabel_isSome_iff suite kid).mp (by simp [hk])
     obtain ⟨sl, hsl⟩ := Option.isSome_iff_exists.mp ((sframeSaltLabel_isSome_iff suite kid).mpr hlt)
-    simp only [Option.bind_some, hsl, Option.isSome_some, true_iff]
+    have hkeyLen : suite.keyLen ≤ 255 * suite.hashLen := by cases suite <;> decide
+    have hnonceLen : suite.nonceLen ≤ 255 * suite.hashLen := by cases suite <;> decide
+    obtain ⟨key, hkey⟩ := Option.isSome_iff_exists.mp
+      ((suiteHkdfExpand_isSome_iff suite (deriveSecret suite baseKey) kl suite.keyLen).mpr hkeyLen)
+    obtain ⟨salt, hsalt⟩ := Option.isSome_iff_exists.mp
+      ((suiteHkdfExpand_isSome_iff suite (deriveSecret suite baseKey) sl suite.nonceLen).mpr
+        hnonceLen)
+    simp only [Option.bind_some, hsl, hkey, hsalt, Option.isSome_some, true_iff]
     exact hlt
 
 /-- Derived `sframe_key` and `sframe_salt` have exact lengths `suite.keyLen` and
@@ -821,8 +845,8 @@ theorem deriveKeySalt_lengths {suite : CipherSuite} {kid : ℕ} {baseKey : List 
     km.key.length = suite.keyLen ∧ km.salt.length = suite.nonceLen := by
   simp only [deriveKeySalt, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
     Option.some.injEq] at h
-  rcases h with ⟨kl, -, sl, -, rfl⟩
-  exact ⟨length_suiteHkdfExpand _ _ _ _, length_suiteHkdfExpand _ _ _ _⟩
+  rcases h with ⟨kl, -, sl, -, key, hkey, salt, hsalt, rfl⟩
+  exact ⟨length_of_suiteHkdfExpand_eq_some hkey, length_of_suiteHkdfExpand_eq_some hsalt⟩
 
 /-! ## 4. Salt-XOR Counter Nonce and Header+Metadata AAD Framing (RFC 9605, Sections 4.4.3–4.4.4) -/
 
@@ -1103,7 +1127,8 @@ theorem sframeCtrHmacDecrypt_encrypt {suite : CipherSuite} {baseKey : List Byte}
 /-- One step of the RFC 9605 Section 5.1 Sender Keys forward-secure key ratchet:
 `base_key[i+1] = HKDF-Expand(HKDF-Extract("", base_key[i]), "SFrame 1.0 Ratchet", Nh)`. -/
 def ratchetBaseKey (suite : CipherSuite) (baseKey : List Byte) : List Byte :=
-  suiteHkdfExpand suite (deriveSecret suite baseKey) sframeRatchetLabel suite.hashLen
+  (suiteHkdfExpand suite (deriveSecret suite baseKey) sframeRatchetLabel suite.hashLen).get
+    ((suiteHkdfExpand_isSome_iff ..).mpr (by omega))
 
 /-- Iterated RFC 9605 Section 5.1 key ratchet applying `ratchetBaseKey` `steps` times. -/
 def ratchetBaseKeyIter (suite : CipherSuite) (baseKey : List Byte) : ℕ → List Byte
@@ -1123,7 +1148,7 @@ def ratchetBaseKeyIter (suite : CipherSuite) (baseKey : List Byte) : ℕ → Lis
 /-- `ratchetBaseKey` always outputs `suite.hashLen` bytes. -/
 @[simp, scoped grind =] theorem length_ratchetBaseKey (suite : CipherSuite)
     (baseKey : List Byte) : (ratchetBaseKey suite baseKey).length = suite.hashLen :=
-  length_suiteHkdfExpand suite _ _ _
+  length_of_suiteHkdfExpand_eq_some (Option.some_get _).symm
 
 /-- RFC 9605 Section 5.1 Sender Keys `KID` bit packing (Figure 7):
 `KID = (key_generation << rBits) + (ratchet_step % (1 << rBits))`. -/

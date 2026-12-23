@@ -74,11 +74,11 @@ theorem hkdf_tc1_extract : hkdfExtractSHA256 tc1Salt tc1IKM = tc1PRK := by
   decide +kernel
 
 /-- RFC 5869 Appendix A.1 (`HKDF-SHA256` Test Case 1): OKM verified in the Lean kernel. -/
-theorem hkdf_tc1_expand : hkdfExpandSHA256 tc1PRK tc1Info 42 = tc1OKM := by
+theorem hkdf_tc1_expand : hkdfExpandSHA256 tc1PRK tc1Info 42 = some tc1OKM := by
   decide +kernel
 
 /-- RFC 5869 Appendix A.1 (`HKDF-SHA256` Test Case 1): end-to-end HKDF verified in the kernel. -/
-theorem hkdf_tc1_full : hkdfSHA256 tc1Salt tc1IKM tc1Info 42 = tc1OKM := by
+theorem hkdf_tc1_full : hkdfSHA256 tc1Salt tc1IKM tc1Info 42 = some tc1OKM := by
   decide +kernel
 
 /- ### Test Case 2 (RFC 5869, Appendix A.2) -/
@@ -113,11 +113,11 @@ theorem hkdf_tc2_extract : hkdfExtractSHA256 tc2Salt tc2IKM = tc2PRK := by
   decide +kernel
 
 /-- RFC 5869 Appendix A.2 (`HKDF-SHA256` Test Case 2): 3-block 82-byte OKM with 80-byte info. -/
-theorem hkdf_tc2_expand : hkdfExpandSHA256 tc2PRK tc2Info 82 = tc2OKM := by
+theorem hkdf_tc2_expand : hkdfExpandSHA256 tc2PRK tc2Info 82 = some tc2OKM := by
   decide +kernel
 
 /-- RFC 5869 Appendix A.2 (`HKDF-SHA256` Test Case 2): end-to-end HKDF verified in the kernel. -/
-theorem hkdf_tc2_full : hkdfSHA256 tc2Salt tc2IKM tc2Info 82 = tc2OKM := by
+theorem hkdf_tc2_full : hkdfSHA256 tc2Salt tc2IKM tc2Info 82 = some tc2OKM := by
   decide +kernel
 
 /- ### Test Case 3 (RFC 5869, Appendix A.3) -/
@@ -141,11 +141,11 @@ theorem hkdf_tc3_extract : hkdfExtractSHA256 [] tc1IKM = tc3PRK := by
   decide +kernel
 
 /-- RFC 5869 Appendix A.3 (`HKDF-SHA256` Test Case 3): empty-info OKM verified in the kernel. -/
-theorem hkdf_tc3_expand : hkdfExpandSHA256 tc3PRK [] 42 = tc3OKM := by
+theorem hkdf_tc3_expand : hkdfExpandSHA256 tc3PRK [] 42 = some tc3OKM := by
   decide +kernel
 
 /-- RFC 5869 Appendix A.3 (`HKDF-SHA256` Test Case 3): end-to-end HKDF verified in the kernel. -/
-theorem hkdf_tc3_full : hkdfSHA256 [] tc1IKM [] 42 = tc3OKM := by
+theorem hkdf_tc3_full : hkdfSHA256 [] tc1IKM [] 42 = some tc3OKM := by
   decide +kernel
 
 /-! ## Negative / tamper witnesses (bit-flip sensitivity) -/
@@ -160,12 +160,12 @@ private def tc1SaltFlipped : List Byte :=
 
 /-- Flipping one bit of `info` changes `hkdfExpandSHA256` output. -/
 theorem hkdf_info_bitflip_changes_expand :
-    hkdfExpandSHA256 tc1PRK tc1InfoFlipped 42 ≠ tc1OKM := by
+    hkdfExpandSHA256 tc1PRK tc1InfoFlipped 42 ≠ some tc1OKM := by
   decide +kernel
 
 /-- Flipping one bit of `info` changes `hkdfSHA256` output. -/
 theorem hkdf_info_bitflip_changes_okm :
-    hkdfSHA256 tc1Salt tc1IKM tc1InfoFlipped 42 ≠ tc1OKM := by
+    hkdfSHA256 tc1Salt tc1IKM tc1InfoFlipped 42 ≠ some tc1OKM := by
   decide +kernel
 
 /-- Flipping one bit of `salt` changes `hkdfExtractSHA256` PRK. -/
@@ -175,7 +175,16 @@ theorem hkdf_salt_bitflip_changes_extract :
 
 /-- Flipping one bit of `salt` changes `hkdfSHA256` OKM. -/
 theorem hkdf_salt_bitflip_changes_okm :
-    hkdfSHA256 tc1SaltFlipped tc1IKM tc1Info 42 ≠ tc1OKM := by
+    hkdfSHA256 tc1SaltFlipped tc1IKM tc1Info 42 ≠ some tc1OKM := by
+  decide +kernel
+
+/-- RFC 5869 §2.3 output-length bound rejection: requesting `L > 255 * 32` (`8161`) bytes returns
+`none` rather than wrapping the 1-byte block counter to `0x00`, and `hashLen = 0` rejects `L = 1`.
+-/
+theorem hkdf_overlong_expand_rejected :
+    hkdfExpandSHA256 tc1PRK tc1Info (255 * 32 + 1) = none ∧
+    hkdfSHA256 tc1Salt tc1IKM tc1Info (255 * 32 + 1) = none ∧
+    hkdfExpandWith (fun _ _ => []) 0 [] [] 1 = none := by
   decide +kernel
 
 /-! ## Structural API checks (empty-salt and prefix consistency on RFC 5869 vectors) -/
@@ -183,8 +192,9 @@ theorem hkdf_salt_bitflip_changes_okm :
 example : hkdfExtractSHA256 (List.replicate 32 0) tc1IKM = tc3PRK := by
   rw [← hkdfExtractSHA256_nil, hkdf_tc3_extract]
 
-example : hkdfExpandSHA256 tc1PRK tc1Info 16 = tc1OKM.take 16 := by
-  rw [← hkdf_tc1_expand, take_hkdfExpandSHA256 tc1PRK tc1Info (by decide)]
+example : hkdfExpandSHA256 tc1PRK tc1Info 16 = some (tc1OKM.take 16) := by
+  rw [← take_hkdfExpandSHA256 tc1PRK tc1Info (L₂ := 42) (by decide) (by decide), hkdf_tc1_expand]
+  rfl
 
 /-! ## Security-game negative attack witness and non-vacuity witness -/
 

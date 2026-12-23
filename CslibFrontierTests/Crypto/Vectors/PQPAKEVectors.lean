@@ -279,13 +279,17 @@ theorem pqpake_suite_wire_codec_size_consistency :
 
 /-! ### 4. Real HKDF-SHA-256 and SHA-256 protocol instantiations and full transcripts -/
 
-/-- Canonical RFC 5869 HKDF-SHA-256 [RFC5869] wired into `PQPAKE.KDFSpec` (`Nx = 32`). -/
+/-- Canonical RFC 5869 HKDF-SHA-256 [RFC5869] wired into `PQPAKE.KDFSpec` (`Nx = 32`).
+All PQ-PAKE calls in this test module request `L ≤ 64 ≤ 255 * 32`. -/
 private def hkdfSha256KDF : KDFSpec where
   nx := 32
   extract := HKDF.hkdfExtractSHA256
-  expand := HKDF.hkdfExpandSHA256
+  expand prk info L := (HKDF.hkdfExpandSHA256 prk info L).getD (List.replicate L 0)
   extract_length := HKDF.length_hkdfExtractSHA256
-  expand_length := HKDF.length_hkdfExpandSHA256
+  expand_length prk info L := by
+    cases h : HKDF.hkdfExpandSHA256 prk info L with
+    | none => simp
+    | some out => exact HKDF.length_of_hkdfExpandSHA256_eq_some h
 
 private def sha256ExpandBlocks (prk info : List Byte) : ℕ → List Byte
   | 0 => []

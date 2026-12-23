@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.KeyDerivation
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 public import CslibFrontier.Crypto.Primitives.Hash.HMAC
+public import CslibFrontier.Crypto.Primitives.KDF.ByteInterface
 public import Mathlib.Algebra.Order.Floor.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
@@ -17,7 +18,6 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -32,11 +32,12 @@ This module has two clearly separated parts:
    `(HMAC.hmacSHA256 _ _).toList` and `(HMAC.hmacSHA512 _ _).toList`).
    * `HKDF-Extract(salt, IKM) = HMAC(effectiveSalt, IKM)`, where an empty salt defaults to
      `HashLen` zero bytes.
-   * `HKDF-Expand(PRK, info, L)` computes `N = L ⌈/⌉ HashLen`, iterates
-     `T(0) = []`, `T(i) = HMAC(PRK, T(i - 1) || info || [i])` for `i = 1, ..., N`, and returns
-     the first `L` bytes of `T(1) || ... || T(N)`. The standard domain predicate
-     `ValidHKDFExpandLen hashLen L` records `L ≤ 255 * hashLen` (so `N ≤ 255` and each counter
-     byte `1, ..., N` is distinct).
+   * `HKDF-Expand(PRK, info, L)` enforces the RFC 5869 Section 2.3 domain bound
+     `ValidHKDFExpandLen hashLen L` (`L ≤ 255 * HashLen`, so `N = L ⌈/⌉ HashLen ≤ 255` and each
+     counter byte `1, ..., N` is distinct and nonzero without wrap-around): it returns `none` when
+     `L > 255 * HashLen`, and otherwise iterates `T(0) = []`,
+     `T(i) = HMAC(PRK, T(i - 1) || info || [i])` for `i = 1, ..., N` and returns `some` of the
+     first `L` bytes of `T(1) || ... || T(N)`.
    All byte-level definitions are `@[expose]` so official RFC 5869 Appendix A test vectors reduce
    directly in the Lean kernel (`decide +kernel`) on the single canonical definition. As a
    deliberate model boundary, Part A is an executable transcription: it does not prove agreement
@@ -69,8 +70,8 @@ This module has two clearly separated parts:
 * `Cslib.Crypto.HKDF.hkdfExtractWith`, `hkdfExpandWith`, `hkdfWith`: generic byte-level RFC 5869
   Extract, Expand, and combined HKDF.
 * `Cslib.Crypto.HKDF.hkdfExtractSHA256`, `hkdfExpandSHA256`, `hkdfSHA256`,
-  `hkdfExtractSHA512`, `hkdfExpandSHA512`, `hkdfSHA512`: canonical SHA-256 and SHA-512
-  instantiations built directly on `Cslib.Crypto.HMAC`.
+  `hkdfExtractSHA512`, `hkdfExpandSHA512`, `hkdfSHA512`, `byteKDFSHA256`: canonical SHA-256 and
+  SHA-512 instantiations built directly on `Cslib.Crypto.HMAC`.
 * `Cslib.Crypto.HKDF.counterByteBits`, `ExpandLoopState`, `expandBitsStep`, `hkdfExpandBits`,
   `hkdfDerive`: word-level RFC 5869 counter-feedback Expand and Extract-then-Expand derivation.
 * `Cslib.Crypto.HKDF.hkdfRealGame`, `hkdfHybridGame`, `hkdfIdealGame`: single-session real,
@@ -118,6 +119,14 @@ def ValidHKDFExpandLen (hashLen L : ℕ) : Prop :=
 instance (hashLen L : ℕ) : Decidable (ValidHKDFExpandLen hashLen L) := by
   unfold ValidHKDFExpandLen
   infer_instance
+
+/-- Within `ValidHKDFExpandLen hashLen L`, the RFC 5869 block count `N = ⌈L / HashLen⌉` is at
+most `255`, so every counter byte `1..N` is distinct and nonzero without wrap-around. -/
+theorem ceilDiv_le_255_of_validHKDFExpandLen {hashLen L : ℕ}
+    (h : ValidHKDFExpandLen hashLen L) : L ⌈/⌉ hashLen ≤ 255 := by
+  rcases Nat.eq_zero_or_pos hashLen with rfl | hpos
+  · simp
+  · exact (Nat.ceilDiv_le_iff hpos).2 h
 
 /-- RFC 5869 Section 2.2 `HKDF-Extract(salt, IKM)` parameterized by a byte-list MAC and its
 digest length `hashLen`. When `salt` is empty, it defaults to `hashLen` zero bytes. -/
@@ -187,86 +196,141 @@ theorem hkdfExpandStep_snd_prefix (mac : List Byte → List Byte → List Byte)
     exact ⟨_, rfl⟩
 
 /-- RFC 5869 Section 2.3 `HKDF-Expand(PRK, info, L)` parameterized by a byte-list MAC and its
-digest length `hashLen`. Within `ValidHKDFExpandLen hashLen L`, every counter `1..N` is an exact
-nonzero byte without wrap-around. -/
+digest length `hashLen`. Returns `none` when `L > 255 * hashLen` (violating
+`ValidHKDFExpandLen hashLen L`, where the 1-byte RFC 5869 counter would overflow `255` and wrap
+to `0x00`), and `some` of the first `L` bytes of `T(1) || ... || T(⌈L / hashLen⌉)` otherwise. -/
 def hkdfExpandWith (mac : List Byte → List Byte → List Byte) (hashLen : ℕ)
-    (prk info : List Byte) (L : ℕ) : List Byte :=
-  ((hkdfExpandStep mac prk info (L ⌈/⌉ hashLen)).2).take L
+    (prk info : List Byte) (L : ℕ) : Option (List Byte) :=
+  if ValidHKDFExpandLen hashLen L then
+    some (((hkdfExpandStep mac prk info (L ⌈/⌉ hashLen)).2).take L)
+  else
+    none
 
-/-- Requesting zero bytes from `hkdfExpandWith` produces the empty list. -/
-@[simp, scoped grind =] theorem hkdfExpandWith_zero
-    (mac : List Byte → List Byte → List Byte) (hashLen : ℕ) (prk info : List Byte) :
-    hkdfExpandWith mac hashLen prk info 0 = [] := by
+/-- `hkdfExpandWith` succeeds if and only if `ValidHKDFExpandLen hashLen L` (`L ≤ 255 * hashLen`).
+-/
+@[simp] theorem hkdfExpandWith_isSome_iff
+    (mac : List Byte → List Byte → List Byte) (hashLen : ℕ) (prk info : List Byte) (L : ℕ) :
+    (hkdfExpandWith mac hashLen prk info L).isSome ↔ ValidHKDFExpandLen hashLen L := by
   simp [hkdfExpandWith]
 
-/-- `hkdfExpandWith` returns exactly `L` bytes whenever `0 < hashLen` and the MAC returns
-`hashLen` bytes. -/
-@[scoped grind =] theorem length_hkdfExpandWith {mac : List Byte → List Byte → List Byte}
-    {hashLen : ℕ} (hpos : 0 < hashLen) (hmac : ∀ k m, (mac k m).length = hashLen)
-    (prk info : List Byte) (L : ℕ) :
-    (hkdfExpandWith mac hashLen prk info L).length = L := by
-  simp only [hkdfExpandWith, List.length_take, length_hkdfExpandStep_snd hmac]
-  exact Nat.min_eq_left (Nat.le_ceilDiv_mul hpos)
+/-- `hkdfExpandWith` returns `none` if and only if `L > 255 * hashLen`. -/
+@[simp] theorem hkdfExpandWith_eq_none_iff
+    (mac : List Byte → List Byte → List Byte) (hashLen : ℕ) (prk info : List Byte) (L : ℕ) :
+    hkdfExpandWith mac hashLen prk info L = none ↔ ¬ ValidHKDFExpandLen hashLen L := by
+  simp [hkdfExpandWith]
 
-/-- Prefix consistency of `hkdfExpandWith`: requesting `L₂` bytes and taking the first `L₁ ≤ L₂`
-bytes yields the exact same output as requesting `L₁` bytes directly. The explicit `0 < hashLen`
-hypothesis guards against Lean's totalized `L ⌈/⌉ 0 = 0` convention. -/
+/-- Requesting zero bytes from `hkdfExpandWith` produces `some []`. -/
+@[simp, scoped grind =] theorem hkdfExpandWith_zero
+    (mac : List Byte → List Byte → List Byte) (hashLen : ℕ) (prk info : List Byte) :
+    hkdfExpandWith mac hashLen prk info 0 = some [] := by
+  simp [hkdfExpandWith, ValidHKDFExpandLen]
+
+/-- `hkdfExpandWith` returns `some` of length `L` within `ValidHKDFExpandLen hashLen L` (and
+`none` above `255 * hashLen`) whenever the MAC returns `hashLen` bytes. -/
+@[scoped grind =] theorem length_hkdfExpandWith {mac : List Byte → List Byte → List Byte}
+    {hashLen : ℕ} (hmac : ∀ k m, (mac k m).length = hashLen)
+    (prk info : List Byte) (L : ℕ) :
+    (hkdfExpandWith mac hashLen prk info L).map List.length =
+      if L ≤ 255 * hashLen then some L else none := by
+  unfold hkdfExpandWith ValidHKDFExpandLen
+  split_ifs with h
+  · rcases Nat.eq_zero_or_pos hashLen with rfl | hpos
+    · obtain rfl : L = 0 := Nat.eq_zero_of_le_zero h
+      simp
+    · simp only [Option.map_some, List.length_take, length_hkdfExpandStep_snd hmac,
+        Nat.min_eq_left (Nat.le_ceilDiv_mul hpos)]
+  · rfl
+
+/-- Any successful output of `hkdfExpandWith` has exact length `L` whenever the MAC returns
+`hashLen` bytes. -/
+theorem length_of_hkdfExpandWith_eq_some {mac : List Byte → List Byte → List Byte}
+    {hashLen : ℕ} (hmac : ∀ k m, (mac k m).length = hashLen)
+    {prk info okm : List Byte} {L : ℕ}
+    (h : hkdfExpandWith mac hashLen prk info L = some okm) :
+    okm.length = L :=
+  KDF.length_of_expand_eq_some_of_length (length_hkdfExpandWith hmac) h
+
+/-- Prefix consistency of `hkdfExpandWith`: requesting `L₂` bytes within
+`ValidHKDFExpandLen hashLen L₂` and taking the first `L₁ ≤ L₂` bytes yields the exact same output
+as requesting `L₁` bytes directly. -/
 theorem take_hkdfExpandWith {mac : List Byte → List Byte → List Byte} {hashLen : ℕ}
-    (hpos : 0 < hashLen) (hmac : ∀ k m, (mac k m).length = hashLen)
-    (prk info : List Byte) {L₁ L₂ : ℕ} (h : L₁ ≤ L₂) :
-    (hkdfExpandWith mac hashLen prk info L₂).take L₁ =
+    (hmac : ∀ k m, (mac k m).length = hashLen)
+    (prk info : List Byte) {L₁ L₂ : ℕ} (h : L₁ ≤ L₂) (h₂ : ValidHKDFExpandLen hashLen L₂) :
+    (hkdfExpandWith mac hashLen prk info L₂).map (List.take L₁) =
       hkdfExpandWith mac hashLen prk info L₁ := by
-  have hblocks : L₁ ⌈/⌉ hashLen ≤ L₂ ⌈/⌉ hashLen :=
-    (Nat.ceilDiv_le_iff hpos).2 (h.trans (Nat.le_ceilDiv_mul hpos))
-  obtain ⟨rest, hrest⟩ := hkdfExpandStep_snd_prefix mac prk info hblocks
-  have hlen : L₁ ≤ (hkdfExpandStep mac prk info (L₁ ⌈/⌉ hashLen)).2.length := by
-    rw [length_hkdfExpandStep_snd hmac]
-    exact Nat.le_ceilDiv_mul hpos
-  simp only [hkdfExpandWith, List.take_take, Nat.min_eq_left h, hrest, List.take_append_of_le_length
-    hlen]
+  rcases Nat.eq_zero_or_pos hashLen with rfl | hpos
+  · obtain rfl : L₂ = 0 := Nat.eq_zero_of_le_zero h₂
+    obtain rfl : L₁ = 0 := Nat.eq_zero_of_le_zero h
+    simp
+  · have h₁ : ValidHKDFExpandLen hashLen L₁ := le_trans h h₂
+    have hblocks : L₁ ⌈/⌉ hashLen ≤ L₂ ⌈/⌉ hashLen :=
+      (Nat.ceilDiv_le_iff hpos).2 (h.trans (Nat.le_ceilDiv_mul hpos))
+    obtain ⟨rest, hrest⟩ := hkdfExpandStep_snd_prefix mac prk info hblocks
+    have hlen : L₁ ≤ (hkdfExpandStep mac prk info (L₁ ⌈/⌉ hashLen)).2.length := by
+      rw [length_hkdfExpandStep_snd hmac]
+      exact Nat.le_ceilDiv_mul hpos
+    simp only [hkdfExpandWith, h₁, h₂, ↓reduceIte, Option.map_some, List.take_take,
+      Nat.min_eq_left h, hrest, List.take_append_of_le_length hlen]
 
 /-- Combined RFC 5869 `HKDF(salt, IKM, info, L) = HKDF-Expand(HKDF-Extract(salt, IKM), info, L)`
-parameterized by a byte-list MAC and `hashLen`. -/
+parameterized by a byte-list MAC and `hashLen`, returning `none` when `L > 255 * hashLen`. -/
 def hkdfWith (mac : List Byte → List Byte → List Byte) (hashLen : ℕ)
-    (salt ikm info : List Byte) (L : ℕ) : List Byte :=
+    (salt ikm info : List Byte) (L : ℕ) : Option (List Byte) :=
   hkdfExpandWith mac hashLen (hkdfExtractWith mac hashLen salt ikm) info L
 
-/-- Requesting zero bytes from `hkdfWith` produces the empty list. -/
+/-- `hkdfWith` succeeds if and only if `ValidHKDFExpandLen hashLen L` (`L ≤ 255 * hashLen`). -/
+@[simp] theorem hkdfWith_isSome_iff (mac : List Byte → List Byte → List Byte)
+    (hashLen : ℕ) (salt ikm info : List Byte) (L : ℕ) :
+    (hkdfWith mac hashLen salt ikm info L).isSome ↔ ValidHKDFExpandLen hashLen L :=
+  hkdfExpandWith_isSome_iff mac hashLen _ info L
+
+/-- `hkdfWith` returns `none` if and only if `L > 255 * hashLen`. -/
+@[simp] theorem hkdfWith_eq_none_iff (mac : List Byte → List Byte → List Byte)
+    (hashLen : ℕ) (salt ikm info : List Byte) (L : ℕ) :
+    hkdfWith mac hashLen salt ikm info L = none ↔ ¬ ValidHKDFExpandLen hashLen L :=
+  hkdfExpandWith_eq_none_iff mac hashLen _ info L
+
+/-- Requesting zero bytes from `hkdfWith` produces `some []`. -/
 @[simp, scoped grind =] theorem hkdfWith_zero (mac : List Byte → List Byte → List Byte)
     (hashLen : ℕ) (salt ikm info : List Byte) :
-    hkdfWith mac hashLen salt ikm info 0 = [] :=
+    hkdfWith mac hashLen salt ikm info 0 = some [] :=
   hkdfExpandWith_zero mac hashLen _ info
 
-/-- `hkdfWith` returns exactly `L` bytes whenever `0 < hashLen` and the MAC returns `hashLen`
-bytes. -/
+/-- `hkdfWith` returns `some` of length `L` within `ValidHKDFExpandLen hashLen L` (and `none`
+above `255 * hashLen`) whenever the MAC returns `hashLen` bytes. -/
 @[scoped grind =] theorem length_hkdfWith {mac : List Byte → List Byte → List Byte}
-    {hashLen : ℕ} (hpos : 0 < hashLen) (hmac : ∀ k m, (mac k m).length = hashLen)
+    {hashLen : ℕ} (hmac : ∀ k m, (mac k m).length = hashLen)
     (salt ikm info : List Byte) (L : ℕ) :
-    (hkdfWith mac hashLen salt ikm info L).length = L :=
-  length_hkdfExpandWith hpos hmac _ info L
+    (hkdfWith mac hashLen salt ikm info L).map List.length =
+      if L ≤ 255 * hashLen then some L else none :=
+  length_hkdfExpandWith hmac _ info L
 
 /-- Canonical RFC 5869 `HKDF-Extract` with HMAC-SHA-256 (`HashLen = 32`). -/
 def hkdfExtractSHA256 (salt ikm : List Byte) : List Byte :=
   hkdfExtractWith HMAC.hmacSHA256Bytes 32 salt ikm
 
-/-- Canonical RFC 5869 `HKDF-Expand` with HMAC-SHA-256 (`HashLen = 32`). -/
-def hkdfExpandSHA256 (prk info : List Byte) (L : ℕ) : List Byte :=
+/-- Canonical RFC 5869 `HKDF-Expand` with HMAC-SHA-256 (`HashLen = 32`), returning `none` when
+`L > 255 * 32`. -/
+def hkdfExpandSHA256 (prk info : List Byte) (L : ℕ) : Option (List Byte) :=
   hkdfExpandWith HMAC.hmacSHA256Bytes 32 prk info L
 
-/-- Canonical RFC 5869 combined `HKDF` with HMAC-SHA-256 (`HashLen = 32`). -/
-def hkdfSHA256 (salt ikm info : List Byte) (L : ℕ) : List Byte :=
+/-- Canonical RFC 5869 combined `HKDF` with HMAC-SHA-256 (`HashLen = 32`), returning `none` when
+`L > 255 * 32`. -/
+def hkdfSHA256 (salt ikm info : List Byte) (L : ℕ) : Option (List Byte) :=
   hkdfWith HMAC.hmacSHA256Bytes 32 salt ikm info L
 
 /-- Canonical RFC 5869 `HKDF-Extract` with HMAC-SHA-512 (`HashLen = 64`). -/
 def hkdfExtractSHA512 (salt ikm : List Byte) : List Byte :=
   hkdfExtractWith HMAC.hmacSHA512Bytes 64 salt ikm
 
-/-- Canonical RFC 5869 `HKDF-Expand` with HMAC-SHA-512 (`HashLen = 64`). -/
-def hkdfExpandSHA512 (prk info : List Byte) (L : ℕ) : List Byte :=
+/-- Canonical RFC 5869 `HKDF-Expand` with HMAC-SHA-512 (`HashLen = 64`), returning `none` when
+`L > 255 * 64`. -/
+def hkdfExpandSHA512 (prk info : List Byte) (L : ℕ) : Option (List Byte) :=
   hkdfExpandWith HMAC.hmacSHA512Bytes 64 prk info L
 
-/-- Canonical RFC 5869 combined `HKDF` with HMAC-SHA-512 (`HashLen = 64`). -/
-def hkdfSHA512 (salt ikm info : List Byte) (L : ℕ) : List Byte :=
+/-- Canonical RFC 5869 combined `HKDF` with HMAC-SHA-512 (`HashLen = 64`), returning `none` when
+`L > 255 * 64`. -/
+def hkdfSHA512 (salt ikm info : List Byte) (L : ℕ) : Option (List Byte) :=
   hkdfWith HMAC.hmacSHA512Bytes 64 salt ikm info L
 
 /-- `hkdfExtractSHA256` equals `(HMAC.hmacSHA256 effectiveSalt ikm).toList`. -/
@@ -291,25 +355,65 @@ theorem hkdfExtractSHA512_eq_hmacSHA512 (salt ikm : List Byte) :
     (hkdfExtractSHA512 salt ikm).length = 64 :=
   length_hkdfExtractWith HMAC.length_hmacSHA512Bytes salt ikm
 
-/-- `hkdfExpandSHA256` always returns `L` bytes. -/
+/-- `hkdfExpandSHA256` succeeds if and only if `ValidHKDFExpandLen 32 L` (`L ≤ 255 * 32`). -/
+@[simp] theorem hkdfExpandSHA256_isSome_iff (prk info : List Byte) (L : ℕ) :
+    (hkdfExpandSHA256 prk info L).isSome ↔ ValidHKDFExpandLen 32 L :=
+  hkdfExpandWith_isSome_iff HMAC.hmacSHA256Bytes 32 prk info L
+
+/-- `hkdfExpandSHA512` succeeds if and only if `ValidHKDFExpandLen 64 L` (`L ≤ 255 * 64`). -/
+@[simp] theorem hkdfExpandSHA512_isSome_iff (prk info : List Byte) (L : ℕ) :
+    (hkdfExpandSHA512 prk info L).isSome ↔ ValidHKDFExpandLen 64 L :=
+  hkdfExpandWith_isSome_iff HMAC.hmacSHA512Bytes 64 prk info L
+
+/-- `hkdfSHA256` succeeds if and only if `ValidHKDFExpandLen 32 L` (`L ≤ 255 * 32`). -/
+@[simp] theorem hkdfSHA256_isSome_iff (salt ikm info : List Byte) (L : ℕ) :
+    (hkdfSHA256 salt ikm info L).isSome ↔ ValidHKDFExpandLen 32 L :=
+  hkdfWith_isSome_iff HMAC.hmacSHA256Bytes 32 salt ikm info L
+
+/-- `hkdfSHA512` succeeds if and only if `ValidHKDFExpandLen 64 L` (`L ≤ 255 * 64`). -/
+@[simp] theorem hkdfSHA512_isSome_iff (salt ikm info : List Byte) (L : ℕ) :
+    (hkdfSHA512 salt ikm info L).isSome ↔ ValidHKDFExpandLen 64 L :=
+  hkdfWith_isSome_iff HMAC.hmacSHA512Bytes 64 salt ikm info L
+
+/-- `hkdfExpandSHA256` returns `some` of length `L` when `L ≤ 255 * 32`, and `none` otherwise. -/
 @[simp, scoped grind =] theorem length_hkdfExpandSHA256 (prk info : List Byte) (L : ℕ) :
-    (hkdfExpandSHA256 prk info L).length = L :=
-  length_hkdfExpandWith (by decide) HMAC.length_hmacSHA256Bytes prk info L
+    (hkdfExpandSHA256 prk info L).map List.length = if L ≤ 255 * 32 then some L else none :=
+  length_hkdfExpandWith HMAC.length_hmacSHA256Bytes prk info L
 
-/-- `hkdfExpandSHA512` always returns `L` bytes. -/
+/-- `hkdfExpandSHA512` returns `some` of length `L` when `L ≤ 255 * 64`, and `none` otherwise. -/
 @[simp, scoped grind =] theorem length_hkdfExpandSHA512 (prk info : List Byte) (L : ℕ) :
-    (hkdfExpandSHA512 prk info L).length = L :=
-  length_hkdfExpandWith (by decide) HMAC.length_hmacSHA512Bytes prk info L
+    (hkdfExpandSHA512 prk info L).map List.length = if L ≤ 255 * 64 then some L else none :=
+  length_hkdfExpandWith HMAC.length_hmacSHA512Bytes prk info L
 
-/-- `hkdfSHA256` always returns `L` bytes. -/
+/-- `hkdfSHA256` returns `some` of length `L` when `L ≤ 255 * 32`, and `none` otherwise. -/
 @[simp, scoped grind =] theorem length_hkdfSHA256 (salt ikm info : List Byte) (L : ℕ) :
-    (hkdfSHA256 salt ikm info L).length = L :=
-  length_hkdfWith (by decide) HMAC.length_hmacSHA256Bytes salt ikm info L
+    (hkdfSHA256 salt ikm info L).map List.length = if L ≤ 255 * 32 then some L else none :=
+  length_hkdfWith HMAC.length_hmacSHA256Bytes salt ikm info L
 
-/-- `hkdfSHA512` always returns `L` bytes. -/
+/-- `hkdfSHA512` returns `some` of length `L` when `L ≤ 255 * 64`, and `none` otherwise. -/
 @[simp, scoped grind =] theorem length_hkdfSHA512 (salt ikm info : List Byte) (L : ℕ) :
-    (hkdfSHA512 salt ikm info L).length = L :=
-  length_hkdfWith (by decide) HMAC.length_hmacSHA512Bytes salt ikm info L
+    (hkdfSHA512 salt ikm info L).map List.length = if L ≤ 255 * 64 then some L else none :=
+  length_hkdfWith HMAC.length_hmacSHA512Bytes salt ikm info L
+
+/-- Any successful output of `hkdfExpandSHA256` has exact length `L`. -/
+theorem length_of_hkdfExpandSHA256_eq_some {prk info okm : List Byte} {L : ℕ}
+    (h : hkdfExpandSHA256 prk info L = some okm) : okm.length = L :=
+  length_of_hkdfExpandWith_eq_some HMAC.length_hmacSHA256Bytes h
+
+/-- Any successful output of `hkdfExpandSHA512` has exact length `L`. -/
+theorem length_of_hkdfExpandSHA512_eq_some {prk info okm : List Byte} {L : ℕ}
+    (h : hkdfExpandSHA512 prk info L = some okm) : okm.length = L :=
+  length_of_hkdfExpandWith_eq_some HMAC.length_hmacSHA512Bytes h
+
+/-- Any successful output of `hkdfSHA256` has exact length `L`. -/
+theorem length_of_hkdfSHA256_eq_some {salt ikm info okm : List Byte} {L : ℕ}
+    (h : hkdfSHA256 salt ikm info L = some okm) : okm.length = L :=
+  length_of_hkdfExpandWith_eq_some HMAC.length_hmacSHA256Bytes h
+
+/-- Any successful output of `hkdfSHA512` has exact length `L`. -/
+theorem length_of_hkdfSHA512_eq_some {salt ikm info okm : List Byte} {L : ℕ}
+    (h : hkdfSHA512 salt ikm info L = some okm) : okm.length = L :=
+  length_of_hkdfExpandWith_eq_some HMAC.length_hmacSHA512Bytes h
 
 /-- Empty salt in `hkdfExtractSHA256` matches an explicit 32-byte all-zero salt. -/
 theorem hkdfExtractSHA256_nil (ikm : List Byte) :
@@ -321,25 +425,38 @@ theorem hkdfExtractSHA512_nil (ikm : List Byte) :
     hkdfExtractSHA512 [] ikm = hkdfExtractSHA512 (List.replicate 64 0) ikm :=
   hkdfExtractWith_nil_eq_zeros HMAC.hmacSHA512Bytes 64 ikm
 
-/-- Prefix consistency of `hkdfExpandSHA256`. -/
-theorem take_hkdfExpandSHA256 (prk info : List Byte) {L₁ L₂ : ℕ} (h : L₁ ≤ L₂) :
-    (hkdfExpandSHA256 prk info L₂).take L₁ = hkdfExpandSHA256 prk info L₁ :=
-  take_hkdfExpandWith (by decide) HMAC.length_hmacSHA256Bytes prk info h
+/-- Prefix consistency of `hkdfExpandSHA256` within `ValidHKDFExpandLen 32 L₂`. -/
+theorem take_hkdfExpandSHA256 (prk info : List Byte) {L₁ L₂ : ℕ} (h : L₁ ≤ L₂)
+    (h₂ : ValidHKDFExpandLen 32 L₂) :
+    (hkdfExpandSHA256 prk info L₂).map (List.take L₁) = hkdfExpandSHA256 prk info L₁ :=
+  take_hkdfExpandWith HMAC.length_hmacSHA256Bytes prk info h h₂
 
-/-- Prefix consistency of `hkdfExpandSHA512`. -/
-theorem take_hkdfExpandSHA512 (prk info : List Byte) {L₁ L₂ : ℕ} (h : L₁ ≤ L₂) :
-    (hkdfExpandSHA512 prk info L₂).take L₁ = hkdfExpandSHA512 prk info L₁ :=
-  take_hkdfExpandWith (by decide) HMAC.length_hmacSHA512Bytes prk info h
+/-- Prefix consistency of `hkdfExpandSHA512` within `ValidHKDFExpandLen 64 L₂`. -/
+theorem take_hkdfExpandSHA512 (prk info : List Byte) {L₁ L₂ : ℕ} (h : L₁ ≤ L₂)
+    (h₂ : ValidHKDFExpandLen 64 L₂) :
+    (hkdfExpandSHA512 prk info L₂).map (List.take L₁) = hkdfExpandSHA512 prk info L₁ :=
+  take_hkdfExpandWith HMAC.length_hmacSHA512Bytes prk info h h₂
 
-/-- Prefix consistency of `hkdfSHA256`. -/
-theorem take_hkdfSHA256 (salt ikm info : List Byte) {L₁ L₂ : ℕ} (h : L₁ ≤ L₂) :
-    (hkdfSHA256 salt ikm info L₂).take L₁ = hkdfSHA256 salt ikm info L₁ :=
-  take_hkdfExpandSHA256 _ info h
+/-- Prefix consistency of `hkdfSHA256` within `ValidHKDFExpandLen 32 L₂`. -/
+theorem take_hkdfSHA256 (salt ikm info : List Byte) {L₁ L₂ : ℕ} (h : L₁ ≤ L₂)
+    (h₂ : ValidHKDFExpandLen 32 L₂) :
+    (hkdfSHA256 salt ikm info L₂).map (List.take L₁) = hkdfSHA256 salt ikm info L₁ :=
+  take_hkdfExpandSHA256 _ info h h₂
 
-/-- Prefix consistency of `hkdfSHA512`. -/
-theorem take_hkdfSHA512 (salt ikm info : List Byte) {L₁ L₂ : ℕ} (h : L₁ ≤ L₂) :
-    (hkdfSHA512 salt ikm info L₂).take L₁ = hkdfSHA512 salt ikm info L₁ :=
-  take_hkdfExpandSHA512 _ info h
+/-- Prefix consistency of `hkdfSHA512` within `ValidHKDFExpandLen 64 L₂`. -/
+theorem take_hkdfSHA512 (salt ikm info : List Byte) {L₁ L₂ : ℕ} (h : L₁ ≤ L₂)
+    (h₂ : ValidHKDFExpandLen 64 L₂) :
+    (hkdfSHA512 salt ikm info L₂).map (List.take L₁) = hkdfSHA512 salt ikm info L₁ :=
+  take_hkdfExpandSHA512 _ info h h₂
+
+/-- Canonical RFC 5869 `HKDF-SHA-256` packaged as a `KDF.ByteKDF` (`digestLen = 32`,
+`maxExpandLen = 255 * 32`). -/
+def byteKDFSHA256 : KDF.ByteKDF where
+  digestLen := 32
+  extract := hkdfExtractSHA256
+  expand := hkdfExpandSHA256
+  extract_length := length_hkdfExtractSHA256
+  expand_length := length_hkdfExpandSHA256
 
 end ByteLevel
 

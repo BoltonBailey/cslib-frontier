@@ -215,10 +215,20 @@ private def i2osp2 (n : ℕ) : List Byte :=
 
 private def lenPrefix2 (bs : List Byte) : List Byte := i2osp2 bs.length ++ bs
 
-private def hkdfExpandLabel (secret label ctx : List Byte) (len : ℕ) : List Byte :=
+private def hkdfExpandSHA256Valid (prk info : List Byte) (len : ℕ)
+    (hlen : HKDF.ValidHKDFExpandLen 32 len := by decide) : List Byte :=
+  (HKDF.hkdfExpandSHA256 prk info len).get ((HKDF.hkdfExpandSHA256_isSome_iff ..).mpr hlen)
+
+private theorem length_hkdfExpandSHA256Valid (prk info : List Byte) (len : ℕ)
+    (hlen : HKDF.ValidHKDFExpandLen 32 len := by decide) :
+    (hkdfExpandSHA256Valid prk info len hlen).length = len :=
+  HKDF.length_of_hkdfExpandSHA256_eq_some (Option.some_get _).symm
+
+private def hkdfExpandLabel (secret label ctx : List Byte) (len : ℕ)
+    (hlen : HKDF.ValidHKDFExpandLen 32 len := by decide) : List Byte :=
   let fl := asciiBytes "OPAQUE-" ++ label
-  HKDF.hkdfExpandSHA256 secret (i2osp2 len ++ [⟨fl.length % 256, Nat.mod_lt _ (by decide)⟩] ++
-    fl ++ [⟨ctx.length % 256, Nat.mod_lt _ (by decide)⟩] ++ ctx) len
+  hkdfExpandSHA256Valid secret (i2osp2 len ++ [⟨fl.length % 256, Nat.mod_lt _ (by decide)⟩] ++
+    fl ++ [⟨ctx.length % 256, Nat.mod_lt _ (by decide)⟩] ++ ctx) len hlen
 
 private def encodeMaskedRistretto (pk : RistrettoPoint)
     (env : Envelope (Bytes 32) (Bytes 32)) : Bytes 96 :=
@@ -257,11 +267,11 @@ private def epR255Sha256Harness :
     EnvelopeParams ell25519 RistrettoPoint (Bytes 32) (List Byte) (Bytes 32) (List Byte) where
   generator := generator
   encodePk := encode
-  deriveMaskingKey rpwd := HKDF.hkdfExpandSHA256 rpwd (asciiBytes "MaskingKey") 32
-  deriveAuthKey rpwd nonce := HKDF.hkdfExpandSHA256 rpwd (nonce.data ++ asciiBytes "AuthKey") 32
-  deriveExportKey rpwd nonce := HKDF.hkdfExpandSHA256 rpwd (nonce.data ++ asciiBytes "ExportKey") 32
+  deriveMaskingKey rpwd := hkdfExpandSHA256Valid rpwd (asciiBytes "MaskingKey") 32
+  deriveAuthKey rpwd nonce := hkdfExpandSHA256Valid rpwd (nonce.data ++ asciiBytes "AuthKey") 32
+  deriveExportKey rpwd nonce := hkdfExpandSHA256Valid rpwd (nonce.data ++ asciiBytes "ExportKey") 32
   deriveClientSk rpwd nonce :=
-    unitOfBytes (HKDF.hkdfExpandSHA256 rpwd (nonce.data ++ asciiBytes "PrivateKey") 32)
+    unitOfBytes (hkdfExpandSHA256Valid rpwd (nonce.data ++ asciiBytes "PrivateKey") 32)
   mac authKey nonce creds :=
     ⟨HMAC.hmacSHA256Bytes authKey (nonce.data ++ encode creds.serverPublicKey ++
       lenPrefix2 creds.serverIdentity ++ lenPrefix2 creds.clientIdentity),
@@ -299,12 +309,12 @@ private def opR255Sha256ScalarMapParams :
   oprfH2 pw u :=
     SHA2.sha256Bytes (lenPrefix2 pw ++ lenPrefix2 (encode u) ++ asciiBytes "Finalize")
   deriveOprfKey seed cid := if cid.isEmpty then 0 else ((scalarOfNat (bytesToNatLE
-    (HKDF.hkdfExpandSHA256 seed (cid ++ asciiBytes "OprfKey") 32)) : ℕ) : ZMod ell25519)
+    (hkdfExpandSHA256Valid seed (cid ++ asciiBytes "OprfKey") 32)) : ℕ) : ZMod ell25519)
   stretch := id
   extractRandomizedPwd oprfOut stretched := HKDF.hkdfExtractSHA256 [] (oprfOut ++ stretched)
   deriveMaskingPad mk mn :=
-    ⟨HKDF.hkdfExpandSHA256 mk (mn.data ++ asciiBytes "CredentialResponsePad") 96,
-      HKDF.length_hkdfExpandSHA256 _ _ _⟩
+    ⟨hkdfExpandSHA256Valid mk (mn.data ++ asciiBytes "CredentialResponsePad") 96,
+      length_hkdfExpandSHA256Valid _ _ 96⟩
   encodeMasked := encodeMaskedRistretto
   decodeMasked := decodeMaskedRistretto
   decodeMasked_encodeMasked := decodeMaskedRistretto_encodeMaskedRistretto
@@ -335,7 +345,7 @@ private theorem op_h2_eq (pw : List Byte) (u : RistrettoPoint) :
 
 private theorem op_pad_data (mk : List Byte) (mn : Bytes 32) :
     (opR255Sha256ScalarMapParams.deriveMaskingPad mk mn).data =
-      HKDF.hkdfExpandSHA256 mk (mn.data ++ asciiBytes "CredentialResponsePad") 96 := rfl
+      hkdfExpandSHA256Valid mk (mn.data ++ asciiBytes "CredentialResponsePad") 96 := rfl
 
 private theorem op_deriveKeys_eq (dh1 dh2 dh3 : RistrettoPoint) (t : OpTranscript) :
     opR255Sha256ScalarMapParams.deriveKeys dh1 dh2 dh3 t =
@@ -347,10 +357,10 @@ private theorem op_serverMac_data (k : List Byte) (t : OpTranscript) :
 
 private theorem deriveOprfKey_eq {seed cid : List Byte} {k : ℕ} (hne : cid.isEmpty = false)
     (hk : scalarOfNat (bytesToNatLE
-      (HKDF.hkdfExpandSHA256 seed (cid ++ asciiBytes "OprfKey") 32)) = k) :
+      (hkdfExpandSHA256Valid seed (cid ++ asciiBytes "OprfKey") 32)) = k) :
     opR255Sha256ScalarMapParams.deriveOprfKey seed cid = ((k : ℕ) : ZMod ell25519) := by
   change (if cid.isEmpty then 0 else ((scalarOfNat (bytesToNatLE
-    (HKDF.hkdfExpandSHA256 seed (cid ++ asciiBytes "OprfKey") 32)) : ℕ) : ZMod ell25519)) = _
+    (hkdfExpandSHA256Valid seed (cid ++ asciiBytes "OprfKey") 32)) : ℕ) : ZMod ell25519)) = _
   rw [hne, hk]
   rfl
 
@@ -363,11 +373,11 @@ private theorem oprfH1_eq {pw : List Byte} {k : ℕ}
 
 private theorem deriveClientSk_eq {rpwd : List Byte} {n : Bytes 32} {k : ℕ}
     (hk : scalarOfNat (bytesToNatLE
-      (HKDF.hkdfExpandSHA256 rpwd (n.data ++ asciiBytes "PrivateKey") 32)) = k) :
+      (hkdfExpandSHA256Valid rpwd (n.data ++ asciiBytes "PrivateKey") 32)) = k) :
     ((epR255Sha256Harness.deriveClientSk rpwd n : (ZMod ell25519)ˣ) : ZMod ell25519) =
       ((k : ℕ) : ZMod ell25519) := by
   change ((scalarOfNat (bytesToNatLE
-    (HKDF.hkdfExpandSHA256 rpwd (n.data ++ asciiBytes "PrivateKey") 32)) : ℕ) :
+    (hkdfExpandSHA256Valid rpwd (n.data ++ asciiBytes "PrivateKey") 32)) : ℕ) :
     ZMod ell25519) = _
   rw [hk]
 

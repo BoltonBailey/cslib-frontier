@@ -1136,10 +1136,10 @@ theorem echAcceptConfLabel_ne_hrrLabel : echAcceptConfLabel ≠ echHrrAcceptConf
   decide
 
 /-- RFC 8446 Section 7.1 `HKDF-Expand-Label(Secret, Label, Context, Length)` parameterized by an
-abstract byte-level `expand` function. -/
-@[expose] def hkdfExpandLabel (expand : List Byte → List Byte → ℕ → List Byte)
+abstract byte-level `expand` function returning `Option (List Byte)`. -/
+@[expose] def hkdfExpandLabel (expand : List Byte → List Byte → ℕ → Option (List Byte))
     (secret label context : List Byte) (length : ℕ) : Option (List Byte) :=
-  (hkdfLabel label context length).map fun info => expand secret info length
+  (hkdfLabel label context length).bind fun info => expand secret info length
 
 /-- Zero the last 8 bytes of a 32-byte `ServerHello.random` (RFC 9849 Section 7.2), returning
 `none` when `serverRandom.length ≠ 32`. -/
@@ -1190,7 +1190,7 @@ theorem drop_overwriteServerRandomTail {r conf out : List Byte}
 @[expose] def computeAcceptConfirmation
     (hash : List Byte → List Byte)
     (extract : List Byte → List Byte → List Byte)
-    (expand : List Byte → List Byte → ℕ → List Byte)
+    (expand : List Byte → List Byte → ℕ → Option (List Byte))
     (hashLen : ℕ) (innerRandom innerCHBody zeroedSHBody : List Byte) : Option (List Byte) := do
   let framedCH ← frameHandshakeMessage .clientHello innerCHBody
   let framedSH ← frameHandshakeMessage .serverHello zeroedSHBody
@@ -1203,7 +1203,7 @@ theorem drop_overwriteServerRandomTail {r conf out : List Byte}
 `transcript_hrr_ech_conf, 8)`. -/
 @[expose] def computeHrrAcceptConfirmation
     (extract : List Byte → List Byte → List Byte)
-    (expand : List Byte → List Byte → ℕ → List Byte)
+    (expand : List Byte → List Byte → ℕ → Option (List Byte))
     (hashLen : ℕ) (innerRandom transcriptHrrConf : List Byte) : Option (List Byte) :=
   let prk := extract (List.replicate hashLen 0x00) innerRandom
   hkdfExpandLabel expand prk echHrrAcceptConfLabel transcriptHrrConf 8
@@ -1226,15 +1226,15 @@ executable directly in the Lean kernel. -/
 `expand` respects requested lengths. -/
 theorem computeAcceptConfirmation_length
     {hash : List Byte → List Byte} {extract : List Byte → List Byte → List Byte}
-    {expand : List Byte → List Byte → ℕ → List Byte}
-    (hexpLen : ∀ prk info L, (expand prk info L).length = L)
+    {expand : List Byte → List Byte → ℕ → Option (List Byte)}
+    (hexpLen : ∀ prk info L out, expand prk info L = some out → out.length = L)
     {hashLen : ℕ} {innerRandom innerCHBody zeroedSHBody conf : List Byte}
     (h : computeAcceptConfirmation hash extract expand hashLen innerRandom innerCHBody
       zeroedSHBody = some conf) : conf.length = 8 := by
   simp only [computeAcceptConfirmation, hkdfExpandLabel, Option.bind_eq_bind,
-    Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
-  obtain ⟨_, _, _, _, _, _, rfl⟩ := h
-  exact hexpLen _ _ 8
+    Option.bind_eq_some_iff] at h
+  obtain ⟨_, _, _, _, _, _, hconf⟩ := h
+  exact hexpLen _ _ 8 _ hconf
 
 /-- **RFC 9849 Section 6.1.4 client verification of `accept_confirmation`:** given `innerRandom`,
 `innerCHBody`, a function `withRandom` inserting `ServerHello.random` into the serialized
@@ -1243,7 +1243,7 @@ theorem computeAcceptConfirmation_length
 @[expose] def verifyAcceptConfirmation
     (hash : List Byte → List Byte)
     (extract : List Byte → List Byte → List Byte)
-    (expand : List Byte → List Byte → ℕ → List Byte)
+    (expand : List Byte → List Byte → ℕ → Option (List Byte))
     (hashLen : ℕ) (innerRandom innerCHBody : List Byte)
     (withRandom : List Byte → List Byte) (receivedRandom : List Byte) : Bool :=
   match zeroServerRandomTail receivedRandom with
@@ -1259,7 +1259,7 @@ backend server computes `conf` over the zeroed-tail `ServerHello` and overwrites
 of `serverRandom` with `conf`, `verifyAcceptConfirmation` returns `true`. -/
 theorem verifyAcceptConfirmation_honest
     {hash : List Byte → List Byte} {extract : List Byte → List Byte → List Byte}
-    {expand : List Byte → List Byte → ℕ → List Byte}
+    {expand : List Byte → List Byte → ℕ → Option (List Byte)}
     {hashLen : ℕ} {innerRandom innerCHBody : List Byte}
     {withRandom : List Byte → List Byte} {serverRandom zRand conf finalRandom : List Byte}
     (hz : zeroServerRandomTail serverRandom = some zRand)

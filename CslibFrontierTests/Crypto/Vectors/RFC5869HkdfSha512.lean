@@ -222,48 +222,57 @@ private theorem tc1_step3_eq :
 PRK, 1-block (`L = 42`) and 2-block (`L = 82`) `hkdfExpandSHA512`, and end-to-end `hkdfSHA512`. -/
 theorem rfc5869_hkdfSha512_tc1_shape :
     hkdfExtractSHA512 tc1Salt tc1IKM = tc1PRK ∧
-    hkdfExpandSHA512 tc1PRK tc1Info 42 = tc1OKM42 ∧
-    hkdfExpandSHA512 tc1PRK tc1Info 82 = tc1OKM82 ∧
-    hkdfSHA512 tc1Salt tc1IKM tc1Info 42 = tc1OKM42 ∧
-    hkdfSHA512 tc1Salt tc1IKM tc1Info 82 = tc1OKM82 := by
-  have h42 : hkdfExpandSHA512 tc1PRK tc1Info 42 = tc1OKM42 := by
-    simp only [hkdfExpandSHA512, hkdfExpandWith, show 42 ⌈/⌉ 64 = 1 by decide, tc1_step1_eq]
+    hkdfExpandSHA512 tc1PRK tc1Info 42 = some tc1OKM42 ∧
+    hkdfExpandSHA512 tc1PRK tc1Info 82 = some tc1OKM82 ∧
+    hkdfSHA512 tc1Salt tc1IKM tc1Info 42 = some tc1OKM42 ∧
+    hkdfSHA512 tc1Salt tc1IKM tc1Info 82 = some tc1OKM82 := by
+  have h42 : hkdfExpandSHA512 tc1PRK tc1Info 42 = some tc1OKM42 := by
+    simp only [hkdfExpandSHA512, hkdfExpandWith, show ValidHKDFExpandLen 64 42 by decide,
+      ↓reduceIte, show 42 ⌈/⌉ 64 = 1 by decide, tc1_step1_eq]
     rfl
-  have h82 : hkdfExpandSHA512 tc1PRK tc1Info 82 = tc1OKM82 := by
-    simp only [hkdfExpandSHA512, hkdfExpandWith, show 82 ⌈/⌉ 64 = 2 by decide, tc1_step2_eq]
+  have h82 : hkdfExpandSHA512 tc1PRK tc1Info 82 = some tc1OKM82 := by
+    simp only [hkdfExpandSHA512, hkdfExpandWith, show ValidHKDFExpandLen 64 82 by decide,
+      ↓reduceIte, show 82 ⌈/⌉ 64 = 2 by decide, tc1_step2_eq]
     decide +kernel
   refine ⟨tc1_extract_eq, h42, h82, ?_, ?_⟩
-  · change hkdfExpandSHA512 (hkdfExtractSHA512 tc1Salt tc1IKM) tc1Info 42 = tc1OKM42
+  · change hkdfExpandSHA512 (hkdfExtractSHA512 tc1Salt tc1IKM) tc1Info 42 = some tc1OKM42
     rw [tc1_extract_eq, h42]
-  · change hkdfExpandSHA512 (hkdfExtractSHA512 tc1Salt tc1IKM) tc1Info 82 = tc1OKM82
+  · change hkdfExpandSHA512 (hkdfExtractSHA512 tc1Salt tc1IKM) tc1Info 82 = some tc1OKM82
     rw [tc1_extract_eq, h82]
 
 /-! ### 2. Multi-block boundaries (`L = 64, 65, 130`), domain limits, and prefix consistency -/
 
 /-- Spec-derived RFC 5869 Section 2.3 multi-block `HKDF-SHA-512` boundaries: exact 1-block
 (`L = 64`), 2-block rollover (`L = 65`), 3-block expansion (`L = 130`, `T(1) || T(2) || T(3)`),
-prefix consistency across `64 < 65 < 130`, and `ValidHKDFExpandLen 64` boundary (`255 * 64`). -/
+prefix consistency across `64 < 65 < 130`, `ValidHKDFExpandLen 64` boundary (`255 * 64`), and
+`none` rejection at `255 * 64 + 1`. -/
 theorem rfc5869_hkdfSha512_multiblock_and_prefix :
-    hkdfExpandSHA512 tc1PRK tc1Info 64 = tc1T1 ∧
-    hkdfExpandSHA512 tc1PRK tc1Info 65 = tc1OKM65 ∧
-    hkdfExpandSHA512 tc1PRK tc1Info 130 = tc1OKM130 ∧
-    hkdfSHA512 tc1Salt tc1IKM tc1Info 130 = tc1OKM130 ∧
-    (hkdfExpandSHA512 tc1PRK tc1Info 65).take 64 = hkdfExpandSHA512 tc1PRK tc1Info 64 ∧
-    (hkdfExpandSHA512 tc1PRK tc1Info 130).take 64 = hkdfExpandSHA512 tc1PRK tc1Info 64 ∧
-    (hkdfExpandSHA512 tc1PRK tc1Info 130).take 65 = hkdfExpandSHA512 tc1PRK tc1Info 65 ∧
+    hkdfExpandSHA512 tc1PRK tc1Info 64 = some tc1T1 ∧
+    hkdfExpandSHA512 tc1PRK tc1Info 65 = some tc1OKM65 ∧
+    hkdfExpandSHA512 tc1PRK tc1Info 130 = some tc1OKM130 ∧
+    hkdfSHA512 tc1Salt tc1IKM tc1Info 130 = some tc1OKM130 ∧
+    (hkdfExpandSHA512 tc1PRK tc1Info 65).map (List.take 64) = hkdfExpandSHA512 tc1PRK tc1Info 64 ∧
+    (hkdfExpandSHA512 tc1PRK tc1Info 130).map (List.take 64) = hkdfExpandSHA512 tc1PRK tc1Info 64 ∧
+    (hkdfExpandSHA512 tc1PRK tc1Info 130).map (List.take 65) = hkdfExpandSHA512 tc1PRK tc1Info 65 ∧
     ValidHKDFExpandLen 64 (255 * 64) ∧
-    ¬ ValidHKDFExpandLen 64 (255 * 64 + 1) := by
-  have h64 : hkdfExpandSHA512 tc1PRK tc1Info 64 = tc1T1 := by
-    simp only [hkdfExpandSHA512, hkdfExpandWith, show 64 ⌈/⌉ 64 = 1 by decide, tc1_step1_eq]
+    ¬ ValidHKDFExpandLen 64 (255 * 64 + 1) ∧
+    hkdfExpandSHA512 tc1PRK tc1Info (255 * 64 + 1) = none ∧
+    hkdfSHA512 tc1Salt tc1IKM tc1Info (255 * 64 + 1) = none := by
+  have h64 : hkdfExpandSHA512 tc1PRK tc1Info 64 = some tc1T1 := by
+    simp only [hkdfExpandSHA512, hkdfExpandWith, show ValidHKDFExpandLen 64 64 by decide,
+      ↓reduceIte, show 64 ⌈/⌉ 64 = 1 by decide, tc1_step1_eq]
     decide +kernel
-  have h65 : hkdfExpandSHA512 tc1PRK tc1Info 65 = tc1OKM65 := by
-    simp only [hkdfExpandSHA512, hkdfExpandWith, show 65 ⌈/⌉ 64 = 2 by decide, tc1_step2_eq]
+  have h65 : hkdfExpandSHA512 tc1PRK tc1Info 65 = some tc1OKM65 := by
+    simp only [hkdfExpandSHA512, hkdfExpandWith, show ValidHKDFExpandLen 64 65 by decide,
+      ↓reduceIte, show 65 ⌈/⌉ 64 = 2 by decide, tc1_step2_eq]
     decide +kernel
-  have h130 : hkdfExpandSHA512 tc1PRK tc1Info 130 = tc1OKM130 := by
-    simp only [hkdfExpandSHA512, hkdfExpandWith, show 130 ⌈/⌉ 64 = 3 by decide, tc1_step3_eq]
+  have h130 : hkdfExpandSHA512 tc1PRK tc1Info 130 = some tc1OKM130 := by
+    simp only [hkdfExpandSHA512, hkdfExpandWith, show ValidHKDFExpandLen 64 130 by decide,
+      ↓reduceIte, show 130 ⌈/⌉ 64 = 3 by decide, tc1_step3_eq]
     decide +kernel
-  refine ⟨h64, h65, h130, ?_, ?_, ?_, ?_, by decide, by decide⟩
-  · change hkdfExpandSHA512 (hkdfExtractSHA512 tc1Salt tc1IKM) tc1Info 130 = tc1OKM130
+  refine ⟨h64, h65, h130, ?_, ?_, ?_, ?_, by decide, by decide, by decide +kernel,
+    by decide +kernel⟩
+  · change hkdfExpandSHA512 (hkdfExtractSHA512 tc1Salt tc1IKM) tc1Info 130 = some tc1OKM130
     rw [tc1_extract_eq, h130]
   · rw [h65, h64]; decide +kernel
   · rw [h130, h64]; decide +kernel
@@ -276,20 +285,20 @@ and `L = 0` boundary checks on `hkdfExtractSHA512`, `hkdfExpandSHA512`, and `hkd
 theorem rfc5869_hkdfSha512_empty_salt_info_and_zero_len :
     hkdfExtractSHA512 [] tc1IKM = emptySaltPRK ∧
     hkdfExtractSHA512 (List.replicate 64 0) tc1IKM = emptySaltPRK ∧
-    hkdfExpandSHA512 emptySaltPRK [] 42 = emptySaltOKM42 ∧
-    hkdfSHA512 [] tc1IKM [] 42 = emptySaltOKM42 ∧
-    hkdfSHA512 (List.replicate 64 0) tc1IKM [] 42 = emptySaltOKM42 ∧
-    hkdfExpandSHA512 tc1PRK tc1Info 0 = [] ∧
-    hkdfSHA512 tc1Salt tc1IKM tc1Info 0 = [] := by
+    hkdfExpandSHA512 emptySaltPRK [] 42 = some emptySaltOKM42 ∧
+    hkdfSHA512 [] tc1IKM [] 42 = some emptySaltOKM42 ∧
+    hkdfSHA512 (List.replicate 64 0) tc1IKM [] 42 = some emptySaltOKM42 ∧
+    hkdfExpandSHA512 tc1PRK tc1Info 0 = some [] ∧
+    hkdfSHA512 tc1Salt tc1IKM tc1Info 0 = some [] := by
   have hprk : hkdfExtractSHA512 [] tc1IKM = emptySaltPRK := by decide +kernel
   have hprk0 : hkdfExtractSHA512 (List.replicate 64 0) tc1IKM = emptySaltPRK := by
     rw [← hkdfExtractSHA512_nil, hprk]
-  have hexp : hkdfExpandSHA512 emptySaltPRK [] 42 = emptySaltOKM42 := by decide +kernel
+  have hexp : hkdfExpandSHA512 emptySaltPRK [] 42 = some emptySaltOKM42 := by decide +kernel
   refine ⟨hprk, hprk0, hexp, ?_, ?_, hkdfExpandWith_zero _ _ _ _, hkdfWith_zero _ _ _ _ _⟩
-  · change hkdfExpandSHA512 (hkdfExtractSHA512 [] tc1IKM) [] 42 = emptySaltOKM42
+  · change hkdfExpandSHA512 (hkdfExtractSHA512 [] tc1IKM) [] 42 = some emptySaltOKM42
     rw [hprk, hexp]
   · change hkdfExpandSHA512 (hkdfExtractSHA512 (List.replicate 64 0) tc1IKM) [] 42 =
-      emptySaltOKM42
+      some emptySaltOKM42
     rw [hprk0, hexp]
 
 /-! ### 4. Long-salt (`136B > 128B`) HMAC-SHA-512 key-hashing path -/
@@ -303,7 +312,7 @@ theorem rfc5869_hkdfSha512_long_salt_over_128B :
     SHA2.sha512Bytes longSalt136 = longSaltHash ∧
     hkdfExtractSHA512 longSalt136 tc1IKM = longSaltPRK ∧
     hkdfExtractSHA512 longSaltHash tc1IKM = longSaltPRK ∧
-    hkdfSHA512 longSalt136 tc1IKM tc1Info 42 = longSaltOKM42 := by
+    hkdfSHA512 longSalt136 tc1IKM tc1Info 42 = some longSaltOKM42 := by
   have hlen136 : longSalt136.length = 136 := by
     simp only [longSalt136, List.length_map, List.length_range]
   have hsha : SHA2.sha512Bytes longSalt136 = longSaltHash := by decide +kernel
@@ -325,9 +334,9 @@ theorem rfc5869_hkdfSha512_long_salt_over_128B :
         show longSaltHash.isEmpty = false by decide, Bool.false_eq_true, ↓reduceIte,
         HMAC.hmacSHA512Bytes, HMAC.Internal.hmacOuterInput, hkeyEq]
     exact heq.trans hprkHash
-  have hokm : hkdfExpandSHA512 longSaltPRK tc1Info 42 = longSaltOKM42 := by decide +kernel
+  have hokm : hkdfExpandSHA512 longSaltPRK tc1Info 42 = some longSaltOKM42 := by decide +kernel
   refine ⟨hlen136, hsha, hprkLong, hprkHash, ?_⟩
-  change hkdfExpandSHA512 (hkdfExtractSHA512 longSalt136 tc1IKM) tc1Info 42 = longSaltOKM42
+  change hkdfExpandSHA512 (hkdfExtractSHA512 longSalt136 tc1IKM) tc1Info 42 = some longSaltOKM42
   rw [hprkLong, hokm]
 
 /-! ### 5. 1-bit salt, IKM, and info tamper sensitivity -/
@@ -341,21 +350,21 @@ private def tc1InfoFlipped : List Byte := 0xf1 :: tc1Info.tail
 theorem rfc5869_hkdfSha512_tamper_sensitivity :
     hkdfExtractSHA512 tc1SaltFlipped tc1IKM ≠ tc1PRK ∧
     hkdfExtractSHA512 tc1Salt tc1IKMFlipped ≠ tc1PRK ∧
-    hkdfExpandSHA512 tc1PRK tc1InfoFlipped 42 ≠ tc1OKM42 ∧
-    hkdfSHA512 tc1SaltFlipped tc1IKM tc1Info 42 ≠ tc1OKM42 ∧
-    hkdfSHA512 tc1Salt tc1IKMFlipped tc1Info 42 ≠ tc1OKM42 ∧
-    hkdfSHA512 tc1Salt tc1IKM tc1InfoFlipped 42 ≠ tc1OKM42 := by
+    hkdfExpandSHA512 tc1PRK tc1InfoFlipped 42 ≠ some tc1OKM42 ∧
+    hkdfSHA512 tc1SaltFlipped tc1IKM tc1Info 42 ≠ some tc1OKM42 ∧
+    hkdfSHA512 tc1Salt tc1IKMFlipped tc1Info 42 ≠ some tc1OKM42 ∧
+    hkdfSHA512 tc1Salt tc1IKM tc1InfoFlipped 42 ≠ some tc1OKM42 := by
   have hsPrk : hkdfExtractSHA512 tc1SaltFlipped tc1IKM = saltFlipPRK := by decide +kernel
   have hiPrk : hkdfExtractSHA512 tc1Salt tc1IKMFlipped = ikmFlipPRK := by decide +kernel
-  have hinfoNe : hkdfExpandSHA512 tc1PRK tc1InfoFlipped 42 ≠ tc1OKM42 := by decide +kernel
+  have hinfoNe : hkdfExpandSHA512 tc1PRK tc1InfoFlipped 42 ≠ some tc1OKM42 := by decide +kernel
   refine ⟨by rw [hsPrk]; decide, by rw [hiPrk]; decide, hinfoNe, ?_, ?_, ?_⟩
-  · change hkdfExpandSHA512 (hkdfExtractSHA512 tc1SaltFlipped tc1IKM) tc1Info 42 ≠ tc1OKM42
+  · change hkdfExpandSHA512 (hkdfExtractSHA512 tc1SaltFlipped tc1IKM) tc1Info 42 ≠ some tc1OKM42
     rw [hsPrk]
     decide +kernel
-  · change hkdfExpandSHA512 (hkdfExtractSHA512 tc1Salt tc1IKMFlipped) tc1Info 42 ≠ tc1OKM42
+  · change hkdfExpandSHA512 (hkdfExtractSHA512 tc1Salt tc1IKMFlipped) tc1Info 42 ≠ some tc1OKM42
     rw [hiPrk]
     decide +kernel
-  · change hkdfExpandSHA512 (hkdfExtractSHA512 tc1Salt tc1IKM) tc1InfoFlipped 42 ≠ tc1OKM42
+  · change hkdfExpandSHA512 (hkdfExtractSHA512 tc1Salt tc1IKM) tc1InfoFlipped 42 ≠ some tc1OKM42
     rw [tc1_extract_eq]
     exact hinfoNe
 

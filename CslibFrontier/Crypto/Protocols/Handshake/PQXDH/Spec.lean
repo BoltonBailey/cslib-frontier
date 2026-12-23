@@ -195,21 +195,23 @@ theorem pqxdhKeyMaterial_injective
 32-byte all-zero salt `pqxdhDefaultSalt`. -/
 def pqxdhDeriveSK (dh1 dh2 dh3 : List Byte) (dh4 : Option (List Byte))
     (ssPQ info : List Byte) : List Byte :=
-  hkdfSHA256 pqxdhDefaultSalt (pqxdhKeyMaterial dh1 dh2 dh3 dh4 ssPQ) info 32
+  (hkdfSHA256 pqxdhDefaultSalt (pqxdhKeyMaterial dh1 dh2 dh3 dh4 ssPQ) info 32).get
+    ((hkdfSHA256_isSome_iff ..).mpr (by decide))
 
 /-- `pqxdhDeriveSK` always returns a 32-byte shared secret key `SK`. -/
 @[simp, scoped grind =] theorem length_pqxdhDeriveSK (dh1 dh2 dh3 : List Byte)
     (dh4 : Option (List Byte)) (ssPQ info : List Byte) :
     (pqxdhDeriveSK dh1 dh2 dh3 dh4 ssPQ info).length = 32 :=
-  length_hkdfSHA256 _ _ _ _
+  length_of_hkdfSHA256_eq_some (Option.some_get _).symm
 
 /-- Because RFC 5869 replaces an empty salt with `HashLen = 32` zero bytes, `pqxdhDeriveSK`
 agrees identically with passing `salt = []` to `hkdfSHA256`. -/
 theorem pqxdhDeriveSK_eq_nil_salt (dh1 dh2 dh3 : List Byte) (dh4 : Option (List Byte))
     (ssPQ info : List Byte) :
-    pqxdhDeriveSK dh1 dh2 dh3 dh4 ssPQ info =
+    some (pqxdhDeriveSK dh1 dh2 dh3 dh4 ssPQ info) =
       hkdfSHA256 [] (pqxdhKeyMaterial dh1 dh2 dh3 dh4 ssPQ) info 32 := by
-  simp only [pqxdhDeriveSK, pqxdhDefaultSalt, hkdfSHA256, hkdfWith, ← hkdfExtractWith_nil_eq_zeros]
+  rw [pqxdhDeriveSK, Option.some_get]
+  simp only [pqxdhDefaultSalt, hkdfSHA256, hkdfWith, ← hkdfExtractWith_nil_eq_zeros]
 
 /-! ### 2. Byte-level PQXDH initiator, responder, and Curve25519 / ML-KEM agreement -/
 
