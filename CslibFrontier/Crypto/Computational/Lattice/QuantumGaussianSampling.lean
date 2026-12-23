@@ -19,8 +19,7 @@ public import Mathlib.Data.ZMod.ValMinAbs
 
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Foundations.Probability.Gaussian.Convolution
-import CslibFrontier.Foundations.Quantum.Measurement.Overlap
-import CslibFrontier.Foundations.Quantum.Measurement.Readout
+import CslibFrontier.Probability.StatisticalDistance.QuantumMeasurement
 import Mathlib.Tactic.Ring
 
 /-!
@@ -1548,18 +1547,6 @@ theorem closeTo_measure_qftNDCodes_windowedLatticeGaussian
     _ ≤ ENNReal.ofReal S + ENNReal.ofReal eR := add_le_add le_rfl htail
     _ = ENNReal.ofReal (qftDualSamplingError B M (2 ^ k) T s R δ) := by
         rw [← ENNReal.ofReal_add hS_nn (by positivity), sub_add_cancel]
-
-/-- Computational-basis measurement distributions of two unit states are within `CloseTo` distance
-`‖ψ - φ‖`. -/
-private theorem closeTo_measure_norm_sub {ι : Type*} [Fintype ι]
-    {ψ φ : EuclideanSpace ℂ ι} (hψ : ‖ψ‖ = 1) (hφ : ‖φ‖ = 1) :
-    CloseTo (Quantum.measure ψ hψ) (Quantum.measure φ hφ) (ENNReal.ofReal ‖ψ - φ‖) := by
-  classical
-  intro E
-  rw [← Set.coe_toFinset E, measure_toOuterMeasure_apply, measure_toOuterMeasure_apply,
-    ← ENNReal.ofReal_add (measureProb_nonneg φ _) (norm_nonneg _)]
-  exact ENNReal.ofReal_le_ofReal <| by
-    linarith [(abs_sub_le_iff.mp (abs_measureProb_sub_le_norm_sub hψ hφ E.toFinset)).1]
 
 /-- Stability of `closeTo_measure_qftNDCodes_windowedLatticeGaussian` for an arbitrary unit input
 state `ψ : Qubits (n * k)`. -/

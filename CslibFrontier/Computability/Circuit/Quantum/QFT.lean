@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Quantum.DyadicCode
 public import CslibFrontier.Foundations.Quantum.Fourier
 import CslibFrontier.Computability.Circuit.Quantum.Classical
+import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Ring
 
@@ -57,9 +58,10 @@ registered cited result in `CslibFrontierResults/`.
 * `Cslib.Quantum.qftCodes_matrix_eq_qft`: intermediate step toward `#1213` — exact unitary
   equality between `qftCodes k` over `DyadicGateCode` and `Cslib.Quantum.qft (2 ^ k)` under
   `bitsEquivZMod k`.
-* `Cslib.Quantum.wellFormed_qftNDCodes`, `Cslib.Quantum.computableInPolyTime_qftNDCodes`,
-  `Cslib.Quantum.qftNDCodes_matrix_eq_exp`: well-formedness, uniformity, and exact unitary formula
-  for the `n`-dimensional tensor QFT over `DyadicGateCode`.
+* `Cslib.Quantum.bitsEquivZModVec_symm_apply`, `Cslib.Quantum.wellFormed_qftNDCodes`,
+  `Cslib.Quantum.computableInPolyTime_qftNDCodes`, `Cslib.Quantum.qftNDCodes_matrix_eq_exp`:
+  big-endian block bit layout, well-formedness, uniformity, and exact unitary formula for the
+  `n`-dimensional tensor QFT over `DyadicGateCode`.
 
 ## References
 
@@ -465,6 +467,42 @@ def bitsEquivZModVec (k n : ℕ) : (Fin (n * k) → Bool) ≃ (Fin n → ZMod (2
   congr 1
   funext j
   exact congrArg x (qftBlockEmb_eq_finProdFinEquiv k n i j).symm
+
+private theorem bitsToNatBE_testBit {k m : ℕ} (hm : m < 2 ^ k) :
+    bitsToNatBE k (fun j : Fin k => m.testBit (k - 1 - j)) = m := by
+  have h := congrArg Fin.val ((BitString.equivFin k).apply_symm_apply ⟨m, hm⟩)
+  rw [BitString.val_equivFin_eq_sum, Fin.val_mk] at h
+  conv_rhs => rw [← h]
+  refine Fintype.sum_equiv Fin.revPerm _ _ fun j => ?_
+  simp only [Fin.revPerm_apply, BitString.equivFin_symm_apply, Fin.val_rev]
+  rw [show k - (j.val + 1) = k - 1 - j.val by omega]
+  by_cases hb : m.testBit (k - 1 - j.val) <;> simp [hb]
+
+/-- Big-endian bit layout of `bitsEquivZModVec`: bit `q` of the `(n * k)`-qubit register is bit
+`k - 1 - q % k` of coordinate `q / k`. -/
+theorem bitsEquivZModVec_symm_apply {k n : ℕ} (v : Fin n → ZMod (2 ^ k)) (q : Fin (n * k)) :
+    (bitsEquivZModVec k n).symm v q =
+      (v ⟨q / k, Nat.div_lt_of_lt_mul (lt_of_lt_of_eq q.isLt (Nat.mul_comm n k))⟩).val.testBit
+        (k - 1 - q % k) := by
+  have : NeZero (2 ^ k) := ⟨Nat.ne_of_gt (Nat.two_pow_pos k)⟩
+  suffices h : (bitsEquivZModVec k n).symm v = fun q : Fin (n * k) =>
+      (v ⟨q / k, Nat.div_lt_of_lt_mul (lt_of_lt_of_eq q.isLt (Nat.mul_comm n k))⟩).val.testBit
+        (k - 1 - q % k) from congrFun h q
+  rw [Equiv.symm_apply_eq]
+  funext i
+  rw [bitsEquivZModVec_apply]
+  apply ZMod.val_injective
+  rw [bitsEquivZMod_val]
+  conv_lhs => rw [← bitsToNatBE_testBit (ZMod.val_lt (v i))]
+  congr 1
+  funext j
+  have hk : 0 < k := j.pos
+  have hdiv : (j.val + i.val * k) / k = i.val := by
+    rw [Nat.add_mul_div_right _ _ hk, Nat.div_eq_of_lt j.isLt, zero_add]
+  have hmod : (j.val + i.val * k) % k = j.val := by
+    rw [Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt j.isLt]
+  simp only [Function.comp_apply, blockEmb_apply_val]
+  simp only [hdiv, hmod, Fin.eta]
 
 /-- Intermediate step toward `#1213`: the `n`-dimensional tensor product QFT circuit on `n * k`
 qubits over the unbounded-precision dyadic gate set `DyadicGateCode`, formed from `n` parallel
