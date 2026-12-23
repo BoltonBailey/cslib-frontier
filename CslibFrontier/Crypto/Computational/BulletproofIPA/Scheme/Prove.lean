@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.Verify
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -591,16 +590,17 @@ theorem ipaProveWord_toWord (d : F.Desc) {k : ℕ}
   exact IPAProofWord.ext (by simpa [IPAProof.toWord] using haux.rounds_eq)
     haux.finalA_eq haux.finalB_eq
 
-/-- Exact completeness of `ipaProveWord` against `ipaVerifyWord` for every recursion depth `k`. -/
-theorem ipaVerifyWord_ipaProveWord_eq_true (d : F.Desc) {k : ℕ}
+/-- Exact completeness of `ipaProveWord` against the membership-checked verifier `ipaVerifyWord`
+for every recursion depth `k`. -/
+theorem ipaVerifyWord_ipaProveWord_eq_true (cm : CanonicalElemMembership F) (d : F.Desc) {k : ℕ}
     (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ k))
     (w : IPAWitness (ZMod (F.order d)) (2 ^ k))
     (xs : Fin k → (ZMod (F.order d))ˣ) :
-    F.ipaVerifyWord d (gens.toWord F d) (F.encode d (ipaCommit gens w))
+    F.ipaVerifyWord cm d (gens.toWord F d) (F.encode d (ipaCommit gens w))
         (List.ofFn fun i => (xs i).val.val)
         (F.ipaProveWord d (gens.toWord F d) w.toWord (List.ofFn fun i => (xs i).val.val)) =
       true := by
-  rw [F.ipaProveWord_toWord d gens w xs, F.ipaVerifyWord_toWord d gens (ipaCommit gens w) xs]
+  rw [F.ipaProveWord_toWord d gens w xs, F.ipaVerifyWord_toWord cm d gens (ipaCommit gens w) xs]
   exact ipaVerify_ipaProve_eq_true gens w xs
 
 end Cslib.Crypto.PrimeOrderGroupFamily

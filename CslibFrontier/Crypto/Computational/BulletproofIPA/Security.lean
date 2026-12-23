@@ -68,12 +68,15 @@ extraction across multiple interactive challenge rounds is outside this module (
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_ipaStepToDLAdversary`,
   `succProbability_ipaStepSoundGame_le`, `DiscreteLog.negligible_ipaStepSoundGame`:
   strict-PPT single-step soundness reduction to `DiscreteLog`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_ipaTreeExtract`, `isPPTOn_proverToStepAdversary`,
+* `Cslib.Crypto.PrimeOrderGroupFamily.ipaRound1AcceptProp_iff_ipaVerifyWord`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.ipaRound1AcceptGame_eq_ipaVerifyWord`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_ipaTreeExtract`, `isPPTOn_proverToStepAdversary`,
   `DiscreteLog.negligible_ipaTreeExtractFailGame`,
   `pow_four_succProbability_ipaRound1AcceptGame_le`,
   `DiscreteLog.succProbability_ipaRound1AcceptGame_pow_four_le`,
-  `honestRound1Prover_completeness`: 1-round (`2 → 1`) tree-forking extractor efficiency, failure
-  negligibility under `DiscreteLog`, 4th-power knowledge-soundness bounds, and honest completeness.
+  `honestRound1Prover_completeness`: raw-word verifier equivalence for `ipaRound1AcceptGame`,
+  1-round (`2 → 1`) tree-forking extractor efficiency, failure negligibility under `DiscreteLog`,
+  4th-power knowledge-soundness bounds, and honest completeness.
 -/
 
 public section
@@ -414,34 +417,46 @@ structure IPARound1Prover where
     ipaCommit (ipaFoldGenerators (k := 0) gens x) (wordToWitness (F.order d) 1 wWord) =
       ipaFoldTarget target round x
 
-/-- A 1-round accepted transcript under `ipaRound1AcceptProp` satisfies the recursive 1-round
-`ipaVerify` check and its word realization `ipaVerifyWord`. -/
-theorem ipaRound1AcceptProp_iff_ipaVerify (d : F.Desc)
+/-- A raw 1-round transcript `(targetWord, roundWord, x, wWord)` satisfies the soundness
+acceptance predicate `ipaRound1AcceptProp` if and only if `wWord` has length-`1` halves and the
+membership-checked word verifier `ipaVerifyWord` accepts it. -/
+theorem ipaRound1AcceptProp_iff_ipaVerifyWord (cm : CanonicalElemMembership F) (d : F.Desc)
     (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2)
-    (target : F.Carrier d) (round : IPARound (F.Carrier d))
+    (targetWord : List Bool) (roundWord : IPARoundWord)
     (x : (ZMod (F.order d))ˣ) (wWord : IPAWitnessWord) :
-    let w1 := wordToWitness (F.order d) 1 wWord
-    let pf : IPAProof (ZMod (F.order d)) (F.Carrier d) 1 :=
-      ⟨fun _ => round, w1.a 0, w1.b 0⟩
-    ipaCommit (ipaFoldGenerators (k := 0) gens x) w1 = ipaFoldTarget target round x ↔
-      ipaVerify gens target ![x] pf = true ∧
-      F.ipaVerifyWord d (gens.toWord F d) (F.encode d target) [x.val.val]
-        (pf.toWord F d) = true := by
-  intro w1 pf
-  have h1 : ipaCommit (ipaFoldGenerators (k := 0) gens x) w1 = ipaFoldTarget target round x ↔
-      ipaVerify gens target ![x] pf = true := by
-    have hgens : ipaFinalGens (k := 1) gens ![x] = ipaFoldGenerators (k := 0) gens x := rfl
-    have htrg : ipaFinalTarget target pf.rounds ![x] = ipaFoldTarget target round x := rfl
+    F.ipaRound1AcceptProp d gens targetWord roundWord x wWord ↔
+      wWord.a.length = 1 ∧ wWord.b.length = 1 ∧
+      F.ipaVerifyWord cm d (gens.toWord F d) targetWord [x.val.val]
+        ⟨[roundWord], wWord.a.getD 0 0 % F.order d, wWord.b.getD 0 0 % F.order d⟩ = true := by
+  have hch : (List.ofFn fun i : Fin 1 => ((![x] i).val.val)) = [x.val.val] := rfl
+  rw [← hch, F.ipaVerifyWord_eq_true_iff cm d (k := 1) gens targetWord ![x]]
+  let w1 := wordToWitness (F.order d) 1 wWord
+  have hvalA : wWord.a.getD 0 0 % F.order d = (w1.a 0).val := by
+    simp [w1, wordToWitness, ZMod.val_natCast]
+  have hvalB : wWord.b.getD 0 0 % F.order d = (w1.b 0).val := by
+    simp [w1, wordToWitness, ZMod.val_natCast]
+  constructor
+  · rintro ⟨target, round, hT, hR, ha, hb, hEq⟩
+    let pf : IPAProof (ZMod (F.order d)) (F.Carrier d) 1 := ⟨fun _ => round, w1.a 0, w1.b 0⟩
+    refine ⟨ha, hb, target, pf, hT, IPAProofWord.ext ?_ hvalA hvalB, ?_⟩
+    · simp [pf, IPAProof.toWord, hR]
+    · have hw : (⟨fun _ => pf.finalA, fun _ => pf.finalB⟩ : IPAWitness (ZMod (F.order d)) 1) =
+          w1 := by
+        ext i <;> fin_cases i <;> rfl
+      simp only [ipaVerify, decide_eq_true_eq, hw]
+      exact hEq
+  · rintro ⟨ha, hb, target, pf, hT, hpf, hv⟩
+    have hR : roundWord = (pf.rounds 0).toWord F d := by
+      simpa [IPAProof.toWord] using congrArg IPAProofWord.rounds hpf
+    have hA : pf.finalA = w1.a 0 :=
+      ZMod.val_injective _ ((congrArg IPAProofWord.finalA hpf).symm.trans hvalA)
+    have hB : pf.finalB = w1.b 0 :=
+      ZMod.val_injective _ ((congrArg IPAProofWord.finalB hpf).symm.trans hvalB)
     have hw : (⟨fun _ => pf.finalA, fun _ => pf.finalB⟩ : IPAWitness (ZMod (F.order d)) 1) =
         w1 := by
-      ext i <;> fin_cases i <;> rfl
-    simp only [ipaVerify, decide_eq_true_eq, hgens, htrg, hw]
-  refine ⟨fun h => ?_, fun h => h1.mpr h.1⟩
-  have hveq := F.ipaVerifyWord_toWord d gens target ![x] pf
-  have hch : (List.ofFn fun i : Fin 1 => ((![x] i).val.val)) = [x.val.val] := rfl
-  rw [hch] at hveq
-  have hv := h1.mp h
-  exact ⟨hv, hveq.trans hv⟩
+      ext i <;> fin_cases i <;> assumption
+    simp only [ipaVerify, decide_eq_true_eq, hw] at hv
+    exact ⟨target, pf.rounds 0, hT, hR, ha, hb, hv⟩
 
 /-- 1-round (`2 → 1`) interactive acceptance game: sample generators via `ipaSampleGensWord n d 2`,
 run `P.commit`, draw a uniform nonzero challenge `x`, run `P.respond`, and accept under
@@ -457,6 +472,45 @@ run `P.commit`, draw a uniform nonzero challenge `x`, run `P.respond`, and accep
     decide (∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
       gens.toWord F d = gensWord ∧
       F.ipaRound1AcceptProp d gens targetWord roundWord x wWord)
+
+/-- On any group family equipped with `cm : CanonicalElemMembership F`, `ipaRound1AcceptGame`
+agrees identically with running the executable membership-checked word verifier `ipaVerifyWord cm`
+directly on the prover's raw word outputs. -/
+theorem ipaRound1AcceptGame_eq_ipaVerifyWord (cm : CanonicalElemMembership F)
+    (setup : ℕ → PMF F.Desc) (P : F.IPARound1Prover) (n : ℕ) :
+    F.ipaRound1AcceptGame setup P n = do
+      let d ← setup n
+      let gensWord ← ProbComp.eval (F.ipaSampleGensWord n d 2)
+      let (targetWord, roundWord, st) ← ProbComp.eval (P.commit n (d, gensWord))
+      let x ← PMF.uniformOfFintype (ZMod (F.order d))ˣ
+      let wWord ← ProbComp.eval (P.respond n (d, gensWord) st x.val.val)
+      return decide (wWord.a.length = 1 ∧ wWord.b.length = 1) &&
+        F.ipaVerifyWord cm d gensWord targetWord [x.val.val]
+          ⟨[roundWord], wWord.a.getD 0 0 % F.order d, wWord.b.getD 0 0 % F.order d⟩ := by
+  refine PMF.bind_congr_on_support _ _ _ fun d _ =>
+    PMF.bind_congr_on_support _ _ _ fun gensWord hgw => ?_
+  obtain ⟨gens, rfl⟩ := F.mem_support_ipaSampleGensWord n d 2 hgw
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨targetWord, roundWord, st⟩ _ =>
+    PMF.bind_congr_on_support _ _ _ fun x _ =>
+      PMF.bind_congr_on_support _ _ _ fun wWord _ => ?_
+  congr 1
+  have hiff : (∃ g : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
+      g.toWord F d = gens.toWord F d ∧
+      F.ipaRound1AcceptProp d g targetWord roundWord x wWord) ↔
+      (wWord.a.length = 1 ∧ wWord.b.length = 1) ∧
+        F.ipaVerifyWord cm d (gens.toWord F d) targetWord [x.val.val]
+          ⟨[roundWord], wWord.a.getD 0 0 % F.order d, wWord.b.getD 0 0 % F.order d⟩ = true := by
+    constructor
+    · rintro ⟨g, hg, hacc⟩
+      rw [F.toWord_injective d 2 hg] at hacc
+      obtain ⟨ha, hb, hv⟩ := (F.ipaRound1AcceptProp_iff_ipaVerifyWord cm d gens targetWord roundWord
+        x wWord).mp hacc
+      exact ⟨⟨ha, hb⟩, hv⟩
+    · rintro ⟨⟨ha, hb⟩, hv⟩
+      exact ⟨gens, rfl, (F.ipaRound1AcceptProp_iff_ipaVerifyWord cm d gens targetWord roundWord
+        x wWord).mpr ⟨ha, hb, hv⟩⟩
+  rw [Bool.eq_iff_iff]
+  simpa only [decide_eq_true_eq, Bool.and_eq_true] using hiff
 
 /-- Single-step adversary obtained from a 1-round prover `P` by running `P.commit` once and
 forking `P.respond` across four canonicalized fair-coin nonzero challenges sampled with

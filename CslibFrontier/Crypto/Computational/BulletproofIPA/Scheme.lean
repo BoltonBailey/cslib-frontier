@@ -25,9 +25,10 @@ Umbrella module re-exporting the word-level realization of the Bulletproofs inne
    `Prop`-valued validity/boundedness structures (`IPAGensWord.IsValid`, `IPARoundWord.IsValid`,
    `IPAWitnessWord.IsBounded`), generator setup sampling (`ipaSampleGensWord`, `ipaIdealGensLaw`),
    and single-step commitment and witness folding (`ipaCommitWord`, `ipaFoldWitnessWord`).
-2. `CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.Verify`: recursive `k`-round
-   word-level verifier (`ipaVerifyWord`), faithfulness to `ipaVerify`, and uniform
-   `ComputableInPolyTime` certificate.
+2. `CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.Verify`: membership-checked
+   recursive `k`-round word-level verifier (`ipaVerifyWord` over a `CanonicalElemMembership F`),
+   raw-word equivalence to `ipaVerify`, unconditional `ComputableInPolyTime` certificate, and
+   the canonical-input-only helper `ipaVerifyWordUnchecked`.
 3. `CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.Prove`: scalar-matrix `k`-round
    word-level prover (`ipaProveWord`), uniform `ComputableInPolyTime` certificate, faithfulness
    to `ipaProve`, and word-level completeness (`ipaVerifyWord_ipaProveWord_eq_true`).

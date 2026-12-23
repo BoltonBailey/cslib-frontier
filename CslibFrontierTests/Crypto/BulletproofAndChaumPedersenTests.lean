@@ -9,19 +9,14 @@ module
 
 import CslibFrontier.Crypto.Computational.BulletproofIPA.Concrete
 import CslibFrontier.Crypto.Computational.BulletproofIPA.MultiRoundSound
-import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme
-import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol
 import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol.Verifier
-import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Protocols.BulletproofIPA
 import CslibFrontier.Crypto.Protocols.BulletproofIPA.Concrete
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.PrimeFieldGroups
-import Mathlib.Algebra.Field.ZMod
 import Mathlib.NumberTheory.Bertrand
-import Mathlib.Tactic.Module
 import Mathlib.Tactic.NormNum.Prime
-import Mathlib.Tactic.Ring
 
 /-!
 # Bulletproofs IPA and Chaum–Pedersen concrete protocol tests
@@ -319,12 +314,16 @@ private theorem testWitnessTyped_toWord : testWitnessTyped.toWord = testWitnessW
 
 /-! ### Concrete `d23` / `ZMod 11` API checks -/
 
+/-- Canonical membership witness for `schnorrGroups` induced by `schnorrDecodableGroups`. -/
+private abbrev d23CM : CanonicalElemMembership schnorrGroups :=
+  schnorrDecodableGroups.toCanonicalElemMembership
+
 /-- Honest 1-round word-level IPA proving/verification roundtrip on `d23` (`k = 1`, `len = 2`),
 matching `ipaCommitWord`, `ipaProveWord_toWord`, and `ipaVerifyWord_ipaProveWord_eq_true`. -/
 example :
     let P := schnorrGroups.ipaCommitWord d23 d23GensWord testWitnessWord
     let pf := schnorrGroups.ipaProveWord d23 d23GensWord testWitnessWord [2]
-    pf.rounds.length = 1 ∧ schnorrGroups.ipaVerifyWord d23 d23GensWord P [2] pf = true := by
+    pf.rounds.length = 1 ∧ schnorrGroups.ipaVerifyWord d23CM d23 d23GensWord P [2] pf = true := by
   let x2 := u23 2 6
   have hxs : (List.ofFn fun i : Fin 1 => ((![x2] i).val.val)) = [2] := by
     simp only [List.ofFn_succ, List.ofFn_zero, Fin.isValue, Matrix.cons_val_zero, x2, u23,
@@ -341,16 +340,17 @@ example :
   refine ⟨?_, ?_⟩
   · simp [hpf, IPARound.toWord, IPAProof.toWord]
   · rw [hP, ← d23GensTyped_toWord, ← testWitnessTyped_toWord, ← hxs]
-    exact schnorrGroups.ipaVerifyWord_ipaProveWord_eq_true d23 d23GensTyped testWitnessTyped ![x2]
+    exact schnorrGroups.ipaVerifyWord_ipaProveWord_eq_true d23CM d23 d23GensTyped testWitnessTyped
+      ![x2]
 
 /-- Negative boundary checks: tampering `finalA` modulo `11` or substituting a different verifier
 challenge causes `ipaVerifyWord` on `d23` to reject. -/
 example :
     let P := schnorrGroups.ipaCommitWord d23 d23GensWord testWitnessWord
     let pf := schnorrGroups.ipaProveWord d23 d23GensWord testWitnessWord [2]
-    schnorrGroups.ipaVerifyWord d23 d23GensWord P [2]
+    schnorrGroups.ipaVerifyWord d23CM d23 d23GensWord P [2]
         { pf with finalA := (pf.finalA + 1) % 11 } = false ∧
-      schnorrGroups.ipaVerifyWord d23 d23GensWord P [3] pf = false := by
+      schnorrGroups.ipaVerifyWord d23CM d23 d23GensWord P [3] pf = false := by
   let x2 := u23 2 6
   let x3 := u23 3 4
   let pfT := ipaProve d23GensTyped testWitnessTyped ![x2]
@@ -397,6 +397,112 @@ example :
     intro heq
     have hval : ZMod.val _ = ZMod.val _ := congrArg ZMod.val heq
     exact absurd hval (by decide)
+
+/-- Malformed-word rejection witness on `d23`: `ipaVerifyWord` rejects non-subgroup target `5`,
+non-canonical binary target `[false]`, non-subgroup round commitments, non-canonical scalars
+`finalA ≥ 11`, and malformed generator words. -/
+example :
+    let P := schnorrGroups.ipaCommitWord d23 d23GensWord testWitnessWord
+    let pf := schnorrGroups.ipaProveWord d23 d23GensWord testWitnessWord [2]
+    schnorrGroups.ipaVerifyWord d23CM d23 d23GensWord (Nat.bits 5) [2] pf = false ∧
+      schnorrGroups.ipaVerifyWord d23CM d23 d23GensWord [false] [2] pf = false ∧
+      schnorrGroups.ipaVerifyWord d23CM d23 d23GensWord P [2]
+        { pf with rounds := [⟨Nat.bits 5, Nat.bits 1⟩] } = false ∧
+      schnorrGroups.ipaVerifyWord d23CM d23 d23GensWord P [2]
+        { pf with finalA := pf.finalA + 11 } = false ∧
+      schnorrGroups.ipaVerifyWord d23CM d23 { d23GensWord with u := [false] } P [2] pf = false := by
+  have h5 : d23CM.isElem d23 (Nat.bits 5) = false := by
+    simp only [d23CM, DecodablePrimeOrderGroupFamily.toCanonicalElemMembership,
+      schnorrDecodableGroups_isElem]
+    decide
+  have h0 : d23CM.isElem d23 [false] = false := by
+    simp only [d23CM, DecodablePrimeOrderGroupFamily.toCanonicalElemMembership,
+      schnorrDecodableGroups_isElem]
+    decide
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · simp [ipaVerifyWord, h5]
+  · simp [ipaVerifyWord, h0]
+  · simp [ipaVerifyWord, h5]
+  · simp [ipaVerifyWord, show schnorrGroups.order d23 = 11 from rfl]
+  · simp [ipaVerifyWord, h0]
+
+/-- Tagged variant of a `PrimeOrderGroupFamily`: canonical encodings start with `false`, while a
+`true`-prefixed word scales by `-1` under `smul`, preserving all `PrimeOrderGroupFamily` laws. -/
+private def forgedGroupFamily (F : PrimeOrderGroupFamily) : PrimeOrderGroupFamily where
+  Desc := F.Desc
+  encDesc := F.encDesc
+  order := F.order
+  prime_order := F.prime_order
+  Carrier := F.Carrier
+  generator := F.generator
+  card_carrier := F.card_carrier
+  generator_ne_zero := F.generator_ne_zero
+  encode d x := false :: F.encode d x
+  encode_injective d _ _ h := F.encode_injective d (List.cons.inj h).2
+  add p :=
+    if !p.2.1.isEmpty && !p.2.1.headD true && !p.2.2.isEmpty && !p.2.2.headD true then
+      false :: F.add (p.1, p.2.1.tail, p.2.2.tail)
+    else
+      false :: F.encode p.1 0
+  add_encode d x y := by simp [F.add_encode]
+  smul p :=
+    if p.2.2.isEmpty then []
+    else if p.2.2.headD false then false :: F.smul (p.1, F.order p.1 - 1, p.2.2.tail)
+    else false :: F.smul (p.1, p.2.1, p.2.2.tail)
+  smul_encode d a x := by simp [F.smul_encode]
+  computableInPolyTime_order := F.computableInPolyTime_order
+  computableInPolyTime_generator := by realize_ppt
+  computableInPolyTime_add := by realize_ppt
+  computableInPolyTime_smul := by realize_ppt
+
+/-- Canonical membership witness for `forgedGroupFamily F` lifted from `cm`. -/
+private def forgedCanonicalElemMembership {F : PrimeOrderGroupFamily}
+    (cm : CanonicalElemMembership F) : CanonicalElemMembership (forgedGroupFamily F) where
+  isElem d w := !w.isEmpty && !w.headD true && cm.isElem d w.tail
+  isElem_iff d w := by
+    cases w with
+    | nil => simp [forgedGroupFamily]
+    | cons b u =>
+      cases b
+      · simpa [forgedGroupFamily] using cm.isElem_iff d u
+      · simp [forgedGroupFamily]
+  computableInPolyTime_isElem := by realize_ppt
+
+/-- Witness-free forgery against `ipaVerifyWordUnchecked` versus rejection by `ipaVerifyWord`:
+on `forgedGroupFamily F`, committing to the non-canonical word `true :: F.encode d target` makes
+`ipaVerifyWordUnchecked` accept every nonzero challenge for every target `target` with zero
+witness, whereas `ipaVerifyWord` with `forgedCanonicalElemMembership cm` rejects unconditionally. -/
+example (F : PrimeOrderGroupFamily) (cm : CanonicalElemMembership F) (d : F.Desc)
+    (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2) (target : F.Carrier d)
+    (x : (ZMod (F.order d))ˣ) :
+    let F' := forgedGroupFamily F
+    let P := F'.encode d target
+    let pf : IPAProofWord := ⟨[⟨true :: F.encode d target, F'.encode d (0 : F.Carrier d)⟩], 0, 0⟩
+    F'.ipaVerifyWordUnchecked d (gens.toWord F' d) P [x.val.val] pf = true ∧
+      F'.ipaVerifyWord (forgedCanonicalElemMembership cm) d (gens.toWord F' d) P [x.val.val] pf =
+        false := by
+  let F' := forgedGroupFamily F
+  let pf : IPAProofWord := ⟨[⟨true :: F.encode d target, F'.encode d (0 : F.Carrier d)⟩], 0, 0⟩
+  have hneg : (((F.order d - 1 : ℕ) : ZMod (F.order d)) • target) = -target := by
+    have hq : 1 ≤ F.order d := (F.prime_order d).one_le
+    rw [Nat.cast_sub hq, ZMod.natCast_self, zero_sub, Nat.cast_one, neg_one_smul]
+  refine ⟨?_, ?_⟩
+  · have hstep := F'.ipaVerifyWordUnchecked_of_canonical_gens (d := d) (k := 1)
+      (gens := gens) (P := F'.encode d target) (xs := ![x]) (pf := pf) rfl
+    refine hstep.trans ?_
+    dsimp only [F', forgedGroupFamily, pf]
+    simp only [decide_eq_true_eq, groupMsmWord, ipaCommit, dotProduct, List.map_cons, List.map_nil,
+      List.ofFn_succ, List.ofFn_zero, List.zip_cons_cons, List.zip_nil_right, List.foldl_cons,
+      List.foldl_nil, List.isEmpty_cons, List.headD_cons, List.tail_cons, Bool.not_false,
+      Bool.and_self, ↓reduceIte, Bool.false_eq_true, List.cons.injEq, true_and, F.smul_encode,
+      hneg, smul_zero, F.add_encode, zero_add, add_zero, neg_add_cancel, Finset.univ_unique,
+      Finset.sum_singleton, Fin.default_eq_zero]
+    congr 1
+    change ((0 : ℕ) : ZMod (F.order d)) • (_ : F.Carrier d) +
+      ((0 : ℕ) : ZMod (F.order d)) • (_ : F.Carrier d) +
+      (((0 : ℕ) : ZMod (F.order d)) * ((0 : ℕ) : ZMod (F.order d))) • (_ : F.Carrier d) = 0
+    simp
+  · simp [ipaVerifyWord, forgedCanonicalElemMembership]
 
 private def d23Challenges : Fin 4 → (ZMod (schnorrGroups.order d23))ˣ :=
   ![u23 1 1, u23 2 6, u23 3 4, u23 4 3]
