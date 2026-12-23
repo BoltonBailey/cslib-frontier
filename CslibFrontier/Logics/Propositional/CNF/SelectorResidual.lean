@@ -27,6 +27,9 @@ The construction and counting argument are adapted from Ilakkuvaselvi Manoharan'
   occurrences are equal.
 * `Cslib.Logic.PL.CNF.SelectorResidual.eq_of_renames`: specialization to clause- and
   literal-level `Renames`.
+* `Cslib.Logic.PL.CNF.SelectorResidual.residual_length_le`: each residual has at most
+  `n * (2 * n + 7) + 5` clauses (adapted from Ilakkuvaselvi Manoharan's
+  [`SatRenamingCache.connectedResidualsClauseBound`](https://github.com/ilakkmanoharan/LemmaPilot-evidence/blob/a4b6be7d065ab797dac7c3460eab0f260081fbc7/research/pnp-resolution-replay/SatRenamingCache.lean#L531-L550)).
 -/
 
 public section
@@ -373,6 +376,41 @@ assignments to agree. -/
 theorem eq_of_renames {n : Nat} {s t : State n}
     (iso : Renames (residual s) (residual t)) : s = t :=
   eq_of_occurrenceRenames iso.occurrenceRenames
+
+/-- Every residual of the anchored selector formula has at most `n * (2 * n + 7) + 5` clauses
+(adapted from `SatRenamingCache.connectedResidualsClauseBound`). -/
+theorem residual_length_le {n : Nat} (s : State n) :
+    (residual s).length ≤ n * (2 * n + 7) + 5 := by
+  have blockBound (i : Fin n) : (block i (s i)).length ≤ 2 * n + 7 := by
+    have inside := i.isLt
+    cases s i <;> simp [block, tags, choice, tagCount] <;> omega
+  have count (xs : List (Fin n)) :
+      (xs.flatMap fun i => block i (s i)).length ≤ xs.length * (2 * n + 7) := by
+    induction xs with
+    | nil => simp
+    | cons i tail ih =>
+      simp only [List.flatMap_cons, List.length_append, List.length_cons,
+        Nat.add_mul, Nat.one_mul]
+      have h := blockBound i
+      omega
+  have bound := count (List.finRange n)
+  simp only [List.length_finRange] at bound
+  rw [residual_eq_expected, expectedResidual, List.length_append]
+  have tail : (bridge n :: core n).length = 5 := rfl
+  rw [tail]
+  omega
+
+/-- For `n = 0`, the residual consists solely of the bridge clause and the four core clauses,
+showing the additive constant `5` in `residual_length_le` is tight. -/
+private example (s : State 0) : (residual s).length = 5 := by
+  rw [residual_eq_expected, expectedResidual]
+  rfl
+
+/-- For `n = 2`, the all-unassigned residual has 21 clauses, within the `2 * (2 * 2 + 7) + 5 = 27`
+bound of `residual_length_le`. -/
+private example : (residual (fun _ : Fin 2 => none)).length = 21 := by
+  rw [residual_eq_expected, expectedResidual]
+  decide
 
 /-- The two-selector residual with both selectors false cannot be relabeled to the
 residual with the second selector true. -/
