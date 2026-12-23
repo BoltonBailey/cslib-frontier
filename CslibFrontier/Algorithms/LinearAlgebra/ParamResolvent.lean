@@ -35,13 +35,19 @@ Products (`SymPoly.mul`, which multiplies monomials by inserting variables with
 term by term.
 
 By convention the variable list of a monomial is **sorted** (`[0, 2, 2]` for `x₀ x₂²`); `mul`
-keeps sorted lists sorted. `SymPoly.normalize` sorts the terms by core's lexicographic
-`List.lex` on their variable lists, merges terms whose variable lists are equal **as written**
-and drops zero coefficients. `SymPoly.isZero P`, whether `normalize P` is empty, is a **sound
-zero check**: `isZero P` implies that `P` is the zero polynomial
-(`SymPoly.toMvPolynomial_eq_zero_of_isZero`), and only that is proved. It may reject the zero
-polynomial: `[⟨[0, 1], 1⟩, ⟨[1, 0], -1⟩]` is zero but fails the check, because its two variable
-lists differ as written. A failed check proves nothing.
+keeps sorted lists sorted. `SymPoly.normalize` sorts the terms by a numeric key of their
+variable lists (`SymPoly.normalize.key`, the exponent vector packed in base `64`) and, where keys
+are equal, by core's lexicographic `List.lex`, with a natural bottom-up merge sort. It adds terms
+whose variable lists are equal **as written** as soon as two runs meet, and drops zero sums. For
+`n` terms it makes `O(n log n)` comparisons of keys; terms with equal keys also compare their
+variable lists. `List.sortBy` followed by one pass that adds equal neighbours computes the same
+result, but keeps all `n` terms until the end; products of polynomials repeat each monomial many
+times, so merging early saves the kernel time and memory.
+
+`SymPoly.isZero P`, whether `normalize P` is empty, is a **sound zero check**: `isZero P` implies
+that `P` is the zero polynomial (`SymPoly.toMvPolynomial_eq_zero_of_isZero`), and only that is
+proved. It may reject the zero polynomial: `[⟨[0, 1], 1⟩, ⟨[1, 0], -1⟩]` is zero but fails the
+check, because its two variable lists differ as written. A failed check proves nothing.
 
 ## The adjugate check
 
@@ -116,20 +122,50 @@ where
   in a module that imports this one. -/
   mergeVars (xs ys : List ℕ) : List ℕ := xs.foldr List.insertSorted ys
 
-/-- The normal form: terms sorted by `List.lex` on their variable lists, terms with equal
-variable lists (as written) merged, zero coefficients dropped. -/
-@[expose] def normalize (P : SymPoly) : SymPoly := P.foldr addTerm []
+/-- The normal form: terms sorted by `normalize.le` with a natural bottom-up merge sort (starting
+from the runs of increasing keys), terms with equal variable lists (as written) added, zero
+coefficients dropped. -/
+@[expose] def normalize (P : SymPoly) : SymPoly :=
+  (mergeAll P.length (runs ((P.filter fun t => t.coeff ≠ 0).map fun t => (key t.vars, t)))).map
+    Prod.snd
 where
-  /-- Add a term to a term list, merging it with a term of the same variable list and dropping a
-  zero coefficient. If the list is sorted by `List.lex` without repeated variable lists, so is
-  the result. -/
-  addTerm (t : Term) : SymPoly → SymPoly
-    | [] => if t.coeff = 0 then [] else [t]
-    | u :: P =>
-      if t.vars = u.vars then
-        (if t.coeff + u.coeff = 0 then P else ⟨u.vars, t.coeff + u.coeff⟩ :: P)
-      else if t.vars.lex u.vars then (if t.coeff = 0 then u :: P else t :: u :: P)
-      else u :: addTerm t P
+  /-- The sort key of a variable list: its exponent vector packed in base `64`, `∑ 64 ^ v`.
+  Multiplying monomials adds keys, so a product of a term with a key-sorted list is key-sorted
+  (a run of the merge sort). Different variable lists can share a key: an exponent of `64` or more
+  carries (`x₀ ^ 64` and `x₁`), and so do two orders of the same variables. -/
+  key (vs : List ℕ) : ℕ := vs.foldl (fun a v => a + 64 ^ v) 0
+  /-- The order of keyed terms: by key and, where keys are equal, by `List.lex` on the variable
+  lists, so that a third list with the same key cannot separate two equal ones. -/
+  le (x y : ℕ × Term) : Bool :=
+    Nat.blt x.1 y.1 || (Nat.beq x.1 y.1 && !y.2.vars.lex x.2.vars)
+  /-- Merge two keyed term lists sorted by `le`, adding terms with equal key and variable list and
+  dropping zero sums; `n` is fuel (the sum of the lengths suffices). -/
+  merge : ℕ → List (ℕ × Term) → List (ℕ × Term) → List (ℕ × Term)
+    | 0, xs, ys => xs ++ ys
+    | _ + 1, [], ys => ys
+    | _ + 1, x :: xs, [] => x :: xs
+    | n + 1, x :: xs, y :: ys =>
+      if x.1 = y.1 ∧ x.2.vars = y.2.vars then
+        (if x.2.coeff + y.2.coeff = 0 then merge n xs ys
+          else (x.1, ⟨x.2.vars, x.2.coeff + y.2.coeff⟩) :: merge n xs ys)
+      else if le x y then x :: merge n xs (y :: ys) else y :: merge n (x :: xs) ys
+  /-- The maximal runs of strictly increasing keys, the natural start of the merge sort. -/
+  runs : List (ℕ × Term) → List (List (ℕ × Term))
+    | [] => []
+    | x :: xs =>
+      match runs xs with
+      | (y :: r) :: rs => if x.1 < y.1 then (x :: y :: r) :: rs else [x] :: (y :: r) :: rs
+      | rs => [x] :: rs
+  /-- One round of the merge sort: merge neighbouring runs. -/
+  mergePairs : List (List (ℕ × Term)) → List (List (ℕ × Term))
+    | a :: b :: rest => merge (a.length + b.length) a b :: mergePairs rest
+    | l => l
+  /-- Rounds of `mergePairs` until one run is left; `n` is fuel. -/
+  mergeAll : ℕ → List (List (ℕ × Term)) → List (ℕ × Term)
+    | 0, ls => ls.flatten
+    | _ + 1, [] => []
+    | _ + 1, [a] => a
+    | n + 1, a :: b :: rest => mergeAll n (mergePairs (a :: b :: rest))
 
 /-- **The sound zero check**: whether the normal form is empty; then `P` is the zero polynomial
 (`toMvPolynomial_eq_zero_of_isZero`). Variable lists are compared as written, so the check can
@@ -189,35 +225,94 @@ private theorem toMvPolynomial_map_mul (t : Term) (Q : SymPoly) :
     simp only [mul, List.flatMap_cons, toMvPolynomial_append] at ih ⊢
     rw [ih, toMvPolynomial_cons, add_mul, toMvPolynomial_map_mul]
 
-/-- `addTerm` adds the term. -/
-private theorem toMvPolynomial_addTerm (t : Term) (P : SymPoly) :
-    toMvPolynomial (normalize.addTerm t P) =
-      C t.coeff * (t.vars.map X).prod + toMvPolynomial P := by
-  induction P with
-  | nil =>
-    unfold normalize.addTerm
-    split_ifs with h
-    · simp [h]
-    · simp [toMvPolynomial_cons]
-  | cons u P ih =>
-    unfold normalize.addTerm
-    split_ifs with h₁ h₂ h₃ h₄
-    · rw [toMvPolynomial_cons, h₁, ← add_assoc, ← add_mul, ← map_add, h₂]
-      simp
-    · rw [toMvPolynomial_cons, toMvPolynomial_cons, h₁, ← add_assoc, ← add_mul, ← map_add]
-    · simp [h₄]
-    · rw [toMvPolynomial_cons, toMvPolynomial_cons]
-    · rw [toMvPolynomial_cons, toMvPolynomial_cons, ih]
+/-- The polynomial of a keyed term list. -/
+private noncomputable abbrev keyedPoly (l : List (ℕ × Term)) : MvPolynomial ℕ ℚ :=
+  toMvPolynomial (l.map Prod.snd)
+
+private theorem keyedPoly_cons (x : ℕ × Term) (l : List (ℕ × Term)) :
+    keyedPoly (x :: l) = C x.2.coeff * (x.2.vars.map X).prod + keyedPoly l := by
+  simp [keyedPoly, toMvPolynomial_cons]
+
+/-- `merge` adds the polynomials. -/
+private theorem keyedPoly_merge : ∀ (n : ℕ) (xs ys : List (ℕ × Term)),
+    keyedPoly (normalize.merge n xs ys) = keyedPoly xs + keyedPoly ys
+  | 0, xs, ys => by simp [normalize.merge, keyedPoly]
+  | _ + 1, [], ys => by simp [normalize.merge, keyedPoly]
+  | _ + 1, x :: xs, [] => by simp [normalize.merge, keyedPoly]
+  | n + 1, x :: xs, y :: ys => by
+    unfold normalize.merge
+    split_ifs with h₁ h₂ h₃
+    · rw [keyedPoly_merge, keyedPoly_cons, keyedPoly_cons, h₁.2]
+      have h0 : C x.2.coeff * (y.2.vars.map X).prod + C y.2.coeff * (y.2.vars.map X).prod =
+          (0 : MvPolynomial ℕ ℚ) := by rw [← add_mul, ← map_add, h₂, map_zero, zero_mul]
+      rw [add_add_add_comm, h0, zero_add]
+    · rw [keyedPoly_cons, keyedPoly_merge, keyedPoly_cons, keyedPoly_cons, h₁.2, map_add]
       ring
+    · simp only [keyedPoly_cons, keyedPoly_merge]
+      ring
+    · simp only [keyedPoly_cons, keyedPoly_merge]
+      ring
+
+private theorem keyedPoly_mergePairs : ∀ ls : List (List (ℕ × Term)),
+    ((normalize.mergePairs ls).map keyedPoly).sum = (ls.map keyedPoly).sum
+  | a :: b :: rest => by
+    simp only [normalize.mergePairs, List.map_cons, List.sum_cons, keyedPoly_merge,
+      keyedPoly_mergePairs rest, add_assoc]
+  | [] => rfl
+  | [_] => rfl
+
+private theorem keyedPoly_mergeAll : ∀ (n : ℕ) (ls : List (List (ℕ × Term))),
+    keyedPoly (normalize.mergeAll n ls) = (ls.map keyedPoly).sum
+  | 0, ls => by
+    simp only [normalize.mergeAll, keyedPoly, List.map_flatten, toMvPolynomial]
+    rw [List.sum_flatten, List.map_map, List.map_map]
+    rfl
+  | _ + 1, [] => rfl
+  | _ + 1, [a] => by simp [normalize.mergeAll]
+  | n + 1, a :: b :: rest => by
+    rw [normalize.mergeAll, keyedPoly_mergeAll n, keyedPoly_mergePairs]
+
+private theorem keyedPoly_runs : ∀ l : List (ℕ × Term),
+    ((normalize.runs l).map keyedPoly).sum = keyedPoly l
+  | [] => rfl
+  | x :: xs => by
+    have ih := keyedPoly_runs xs
+    unfold normalize.runs
+    split
+    · rename_i y r rs h
+      rw [h] at ih
+      have h0 : keyedPoly [] = 0 := rfl
+      split_ifs <;> simp only [List.map_cons, List.sum_cons, keyedPoly_cons] at ih ⊢ <;>
+        rw [← ih] <;> simp [h0, add_assoc]
+    · rw [List.map_cons, List.sum_cons, ih, keyedPoly_cons, keyedPoly_cons]
+      simp [keyedPoly]
+
+private theorem keyedPoly_keys (P : SymPoly) :
+    keyedPoly ((P.filter fun t => t.coeff ≠ 0).map fun t => (normalize.key t.vars, t)) =
+      toMvPolynomial P := by
+  induction P with
+  | nil => rfl
+  | cons t P ih =>
+    by_cases ht : t.coeff = 0
+    · simp only [List.filter_cons, ht, ne_eq, not_true_eq_false, decide_false,
+        Bool.false_eq_true, ↓reduceIte, ih, toMvPolynomial_cons, map_zero, zero_mul, zero_add]
+    · simp only [List.filter_cons, ht, ne_eq, not_false_eq_true, decide_true, ↓reduceIte,
+        List.map_cons, keyedPoly_cons, ih, toMvPolynomial_cons]
 
 /-- `normalize` keeps the polynomial. -/
 @[simp] theorem toMvPolynomial_normalize (P : SymPoly) :
     toMvPolynomial (normalize P) = toMvPolynomial P := by
-  induction P with
-  | nil => rfl
-  | cons t P ih =>
-    simp only [normalize, List.foldr_cons] at ih ⊢
-    rw [toMvPolynomial_addTerm, ih, toMvPolynomial_cons]
+  change keyedPoly (normalize.mergeAll P.length _) = _
+  rw [keyedPoly_mergeAll, keyedPoly_runs, keyedPoly_keys]
+
+/-- Terms cancel when another monomial with the same key stands between them: `x₀ ^ 64` and `x₁`
+both have the key `64`. -/
+private example : isZero [⟨List.replicate 64 0, 1⟩, ⟨[1], 1⟩, ⟨[1], -1⟩,
+    ⟨List.replicate 64 0, -1⟩] = true := by decide +kernel
+
+/-- The same for two orders of the variables of one monomial, which stay apart as written. -/
+private example : isZero [⟨[0, 1], 1⟩, ⟨[1, 0], 1⟩, ⟨[1, 0], -1⟩, ⟨[0, 1], -1⟩] = true ∧
+    isZero [⟨[0, 1], 1⟩, ⟨[1, 0], -1⟩] = false := by decide +kernel
 
 /-- **Soundness of the zero test.** -/
 theorem toMvPolynomial_eq_zero_of_isZero {P : SymPoly} (h : isZero P = true) :
