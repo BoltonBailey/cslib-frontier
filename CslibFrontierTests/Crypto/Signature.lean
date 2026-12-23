@@ -322,7 +322,7 @@ example :
     IsOraclePPT (encProd encBits encBits) lamportMalleableForger ∧
     ProbComp.eval
       (((lamportScheme (List.map Bool.not) (by ppt)).toScheme 1).oneTimeSufCmaExperiment
-        (lamportMalleableForger.toTyped 1)) = PMF.pure true := by
+        (lamportMalleableForger.toNBit 1)) = PMF.pure true := by
   intro invNot
   have hnot_ppt : ComputableInPolyTime (List.map Bool.not) encBits encBits := by ppt
   have hinvNot_ppt : ComputableInPolyTime (fun p : ℕ × List Bool => invNot p.1 p.2)

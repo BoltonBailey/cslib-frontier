@@ -140,7 +140,9 @@ theorem eufCmaGame_scheme {coins : List Bool → List Bool → ℕ → List Bool
         ((scheme S T coins keyLen depth hcoins hkeyLen hdepth hcap hdepth_pos).eufCmaGame
           adversary n) =
       ProbComp.eval (treeGame S T depth keyLen coins adversary n) :=
-  SignatureScheme.eufCmaGame_eq_eufCmaExperiment _ adversary n
+  (Forger.eval_eufCmaExperiment_restrict_toTyped
+    ⟨keyGen S T coins keyLen n, sign S T coins depth, verify S depth⟩ (·.length == n)
+    adversary n).symm
 
 /-- Coins read from a random function on `N` bits at the padded request, ignoring the key. -/
 @[expose] def tableCoins (N : ℕ) (table : BitString N → BitString N) (_k x : List Bool) (L : ℕ) :

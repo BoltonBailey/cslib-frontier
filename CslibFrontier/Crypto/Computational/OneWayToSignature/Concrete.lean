@@ -719,22 +719,23 @@ exploiting `frames`'s non-canonical trailing-bit decoding. -/
 theorem eval_oneTimeSufCmaExperiment_lamportMalleableForger_eq_pure_true {f : List Bool → List Bool}
     (hf : ComputableInPolyTime f encBits encBits) {n : ℕ} (hn : 1 ≤ n) :
     ProbComp.eval (((lamportScheme f hf).toScheme n).oneTimeSufCmaExperiment
-      (lamportMalleableForger.toTyped n)) = PMF.pure true := by
+      (lamportMalleableForger.toNBit n)) = PMF.pure true := by
   rw [Signature.Scheme.oneTimeSufCmaExperiment, eval_forgeExperiment_eq,
     show ((lamportScheme f hf).toScheme n).keyGen = lamportKeyGen f n from rfl, lamportKeyGen]
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   refine PMF.bind_eq_pure_of_forall_mem_support fun skWords hsk => ?_
   obtain ⟨hskLen, hskElem⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hsk
   have hlen : (List.replicate n false).length = n := List.length_replicate
+  let msgN : {m : List Bool // m.length = n} := ⟨List.replicate n false, hlen⟩
   set sigWords := (List.range n).map fun i =>
     skWords.getD (2 * i + ((List.replicate n false).getD i false).toNat) []
   have htake : List.take (n * (2 * n + 1)) (encList encBits sigWords) = encList encBits sigWords :=
     List.take_of_length_le
       (lamportSign_sigWords_length_le (List.replicate n false) hskLen hskElem)
   have hsign : ((lamportScheme f hf).toScheme n).sign (encList encBits skWords)
-      (List.replicate n false) = pure (encList encBits sigWords) := by
-    simp [SignatureScheme.toScheme, lamportScheme, lamportSign, frames_encList, coe_encBits,
-      List.map_id, hskLen, hlen, sigWords]
+      msgN = pure (encList encBits sigWords) := by
+    simp [msgN, lamportScheme, lamportSign, frames_encList, coe_encBits,
+      List.map_id, hskLen, sigWords]
   have hne : sigWords ≠ [] := by rw [← List.length_pos_iff_ne_nil]; simp [sigWords]; omega
   obtain ⟨hframes, hsigNe⟩ := frames_dropLast_append_true_of_ne_nil hne
   have hver : lamportVerify f (encList encBits (skWords.map f)) (List.replicate n false)
@@ -750,17 +751,18 @@ theorem eval_oneTimeSufCmaExperiment_lamportMalleableForger_eq_pure_true {f : Li
     simpa [lamportVerify, hframes, frames_encList] using
       lamportVerify_lamportSign f n _ hkey (List.replicate n false) hlen
         (encList encBits sigWords) hsigMem
-  simp only [lamportMalleableForger, Forger.toTyped, ProbOracleComp.query, interp_norm]
-  rw [show (OracleComp.query (Sum.inr (List.replicate n false)) :
-      ProbOracleComp (fun _ : List Bool => List Bool) (List Bool)) =
-      ProbOracleComp.query (List.replicate n false) from rfl]
+  simp only [lamportMalleableForger, Forger.toNBit, ProbOracleComp.query, interp_norm,
+    dite_eq_left_of_eq_true (eq_true hlen)]
+  rw [show (OracleComp.query (Sum.inr msgN) :
+      ProbOracleComp (fun _ : {m : List Bool // m.length = n} => List Bool) (List Bool)) =
+      ProbOracleComp.query msgN from rfl]
   simp only [ProbOracleComp.runLogWith, ProbOracleComp.runState_bind,
     ProbOracleComp.runState_map, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
-    ProbOracleComp.logOracle_run, Signer.oneTime_nil, Signer.ofSign_apply, hsign,
-    StateT.run_bind, StateT.run_map, StateT.run_pure, SignatureScheme.toScheme_verify,
-    show (lamportScheme f hf).verify = lamportVerify f from rfl, ProbComp.eval_bind,
-    ProbComp.eval_map, ProbComp.eval_pure, pmf_norm, htake, ← List.dropLast_eq_take, freshPair,
-    hver, hsigNe, List.nil_append, List.mem_singleton, Prod.mk.injEq, and_false,
-    not_false_eq_true, decide_true, hlen, beq_self_eq_true, Bool.true_and]
+    dite_eq_left_of_eq_true (eq_true hlen), ProbOracleComp.logOracle_run, Signer.oneTime_nil,
+    Signer.ofSign_apply, hsign, StateT.run_bind, StateT.run_map, StateT.run_pure,
+    SignatureScheme.toScheme_verify, show (lamportScheme f hf).verify = lamportVerify f from rfl,
+    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, pmf_norm, htake,
+    ← List.dropLast_eq_take, freshPair, msgN, hver, hsigNe, List.nil_append, List.mem_singleton,
+    Prod.mk.injEq, and_false, not_false_eq_true, decide_true, Bool.true_and]
 
 end Cslib.Crypto
