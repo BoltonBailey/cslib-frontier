@@ -29,6 +29,8 @@ terminal tests.
 
 ## Main results
 
+* `Desc.encodedEndpoint_lt`: the stored endpoints are below `P` when the base ports and the
+  lookups are.
 * `Desc.encodedEndpoint_eq_pos`: the stored endpoint is the endpoint `Desc.pos` of the term,
   including rejection, when the base ports and the lookup agree with the port system.
 -/
@@ -105,6 +107,32 @@ original environment. -/
   (D.visitPrelude p τ M d P σ x).bind fun visit =>
     (D.lineEndpoint port τ rounds N d P lookup visit x).filter
       (τ.frame.terminalFits P m visit.terminalExponent visit.word σ)
+
+/-- The encoded endpoints are below `P` when the base ports and the lookups are. -/
+theorem encodedEndpoint_lt {D : Desc m} {port : ℕ → ℕ → Option ℕ} {p : EstimatorParams}
+    {τ : RowTaskData m} {rounds N M d P : ℕ} [NeZero N] {σ : EnvData 3}
+    {lookup : RowCallData m → ℕ → Option ℕ} {x y : ℕ}
+    (hport : ∀ q y, q < N → port x q = some y → y < P)
+    (hlook : ∀ r x y, lookup r x = some y → y < P)
+    (h : D.encodedEndpoint port p τ rounds N M d P σ lookup x = some y) : y < P := by
+  obtain ⟨visit, -, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨h, -⟩ := Option.filter_eq_some_iff.mp h
+  unfold Desc.lineEndpoint at h
+  split at h
+  · split_ifs at h
+    exact hport _ _ (Nat.mod_lt _ (NeZero.pos N)) (Option.filter_eq_some_iff.mp h).1
+  · obtain ⟨_, -, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨_, -, h⟩ := Option.bind_eq_some_iff.mp h
+    exact hlook _ _ _ h
+  · split_ifs at h
+    obtain ⟨_, -, h⟩ := Option.bind_eq_some_iff.mp h
+    unfold childNat at h
+    split_ifs at h with hlt
+    cases h
+    exact hlt
+  · obtain ⟨_, -, h⟩ := Option.bind_eq_some_iff.mp h
+    split_ifs at h
+    exact hlook _ _ _ h
 
 section Agreement
 

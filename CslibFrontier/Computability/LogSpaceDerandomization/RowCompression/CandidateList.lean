@@ -84,6 +84,7 @@ theorem nthCand_spec {N : ℕ} {p : ℕ → Prop} {o c : ℕ} (h : nthCand N p o
   rw [List.mem_filter] at hm
   exact ⟨List.mem_range.1 hm.1, by simpa using hm.2⟩
 
+/-- Different numbers name different candidates. -/
 private theorem nthCand_inj {N : ℕ} {p : ℕ → Prop} {o o' c : ℕ} (h : nthCand N p o = some c)
     (h' : nthCand N p o' = some c) : o = o' := by
   classical
@@ -94,17 +95,42 @@ private theorem nthCand_inj {N : ℕ} {p : ℕ → Prop} {o o' c : ℕ} (h : nth
   exact (hnd.getElem_inj_iff).1 (hc.trans hc'.symm)
 
 open Classical in
+/-- The candidates below `N` with the property, as a filtered list and as a filtered range. -/
+private theorem length_filter_range (N : ℕ) (p : ℕ → Prop) :
+    ((List.range N).filter fun c => decide (p c)).length = #{c ∈ range N | p c} := by
+  rw [← List.countP_eq_length_filter, ← List.toFinset_range, List.nodup_range.card_eq_countP]
+
+open Classical in
+/-- Every candidate with the property below `N` has a number. -/
 private theorem exists_nthCand {N : ℕ} {p : ℕ → Prop} {c : ℕ} (hc : c < N) (hp : p c) :
     ∃ o < #{c ∈ range N | p c}, nthCand N p o = some c := by
   have hm : c ∈ (List.range N).filter fun c => decide (p c) := by
     rw [List.mem_filter]
     exact ⟨List.mem_range.2 hc, by simpa using hp⟩
   obtain ⟨o, ho, hoc⟩ := List.getElem_of_mem hm
-  refine ⟨o, ho.trans_eq ?_, List.getElem?_eq_some_iff.2 ⟨ho, hoc⟩⟩
-  rw [← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
-  congr 1
-  ext c
-  simp
+  exact ⟨o, ho.trans_eq (length_filter_range N p), List.getElem?_eq_some_iff.2 ⟨ho, hoc⟩⟩
+
+open Classical in
+/-- The number of the candidate `c` is the number of smaller candidates with the property. -/
+private theorem nthCand_count {N : ℕ} {p : ℕ → Prop} {c : ℕ} (hc : c < N) (hp : p c) :
+    nthCand N p #{c' ∈ range c | p c'} = some c := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_lt hc
+  unfold nthCand
+  rw [show c + k + 1 = c + (k + 1) by omega, List.range_add, List.filter_append,
+    List.range_succ_eq_map, List.map_cons, List.filter_cons, ← length_filter_range]
+  simp [hp]
+
+open Classical in
+/-- **The number of a candidate**: the candidate number `o` is `c` exactly when `c` is below `N`,
+has the property, and `o` candidates below `c` have it. -/
+theorem nthCand_eq_some_iff {N : ℕ} {p : ℕ → Prop} {o c : ℕ} :
+    nthCand N p o = some c ↔ c < N ∧ p c ∧ #{c' ∈ range c | p c'} = o := by
+  constructor
+  · intro h
+    obtain ⟨hc, hp⟩ := nthCand_spec h
+    exact ⟨hc, hp, nthCand_inj (nthCand_count hc hp) h⟩
+  · rintro ⟨hc, hp, rfl⟩
+    exact nthCand_count hc hp
 
 namespace PosList
 

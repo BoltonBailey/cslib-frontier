@@ -119,6 +119,15 @@ theorem cappedPositionRead_ofTask (read : DescriptorRead concreteParams.m) (p : 
     dite_eq_left_of_eq_true (eq_true ⟨τ.frame.ne, τ.frame.usage_le, port.isLt⟩)]
   simp only [RowTaskData.toTask_ofTask, toEnv_ofEnv, ZMod.natCast_zmod_val]
 
+/-- The read positions are below `P`. -/
+theorem cappedPositionRead_lt {read : DescriptorRead concreteParams.m} {p : EstimatorParams}
+    {N ζBits ηBits c margin precision K : ℕ} {r : RowCallData concreteParams.m} {z y : ℕ}
+    (h : cappedPositionRead P read p N ζBits ηBits c margin precision K r z = some y) : y < P := by
+  rw [cappedPositionRead] at h
+  split_ifs at h
+  obtain ⟨y, -, rfl⟩ := Option.map_eq_some_iff.mp h
+  exact ZMod.val_lt y
+
 /-- The read positions of a call read only the base ports and the calls below its clock. -/
 theorem cappedPositionRead_congr {read read' : DescriptorRead concreteParams.m}
     (p : EstimatorParams) (N ζBits ηBits c margin precision K : ℕ)
