@@ -154,12 +154,10 @@ from dataclasses import dataclass, field
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import check_encoding_readability as cer  # noqa: E402
 import check_hardness_assumptions as cha  # noqa: E402
 import check_security_premises as csp  # noqa: E402
 import lean_outputs as lo  # noqa: E402
@@ -182,7 +180,8 @@ from reduction_witnesses_format import (  # noqa: E402
 BASELINE = ROOT / BASELINE_REL
 # A change to the checker or its baseline covers every module, so that its own CI run shows
 # whether the whole library still matches.
-CHECKER_FILES = frozenset({csp.TOOL, "scripts/check_reduction_witnesses.py",
+CHECKER_FILES = frozenset({csp.TOOL, "scripts/check_security_premises.py",
+                           "scripts/check_reduction_witnesses.py",
                            "scripts/reduction_witnesses_format.py", BASELINE_REL})
 UPDATE = "python3 scripts/check_reduction_witnesses.py --update-baseline"
 RULE = "AGENTS.md, Security theorems"
@@ -285,24 +284,13 @@ def _reductions_from_output(output: str, source: str = csp.TOOL
     """Parse `scripts/SecurityPremises.lean --reductions` output and fail closed on missing
     build outputs."""
     reductions, summary = parse(output)
-    if not summary or "missing" not in summary:
-        sys.exit(f"{source} produced incomplete output (missing summary row)")
-    if summary.get("missing"):
-        sys.exit(f"build outputs are missing for {len(summary['missing'])} module(s), e.g. "
-                 f"{summary['missing'][0]}; run `lake build CslibFrontier` first")
+    csp.validate_scan_summary(summary, source)
     return reductions, parse_checks(output)
 
 
 def load_scan_output(path: Path) -> tuple[dict[str, Reduction], dict[str, ViaCheck]]:
     """Read precomputed `scripts/SecurityPremises.lean --reductions` stdout from `path`."""
-    try:
-        output = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        sys.exit(f"cannot read scan output {path}: {exc}")
-    try:
-        return _reductions_from_output(output, source=str(path))
-    except (ValueError, KeyError, TypeError) as exc:
-        sys.exit(f"{path}: invalid SecurityPremises --reductions scan output: {exc}")
+    return csp.load_scan_file(path, _reductions_from_output, "--reductions")
 
 
 def scan(root: Path, build_dir: Path, upstream: Path, baseline: dict[str, dict] | None = None
@@ -311,12 +299,7 @@ def scan(root: Path, build_dir: Path, upstream: Path, baseline: dict[str, dict] 
     the `via_certified_program` entries of `baseline`."""
     lines = (cha.context_modules(upstream) + csp.library_modules(root)
              + via_requests(baseline or {}))
-    out = subprocess.run(["lake", "env", "lean", "--run", csp.TOOL, str(build_dir),
-                          "--reductions"], cwd=root, input="\n".join(lines) + "\n",
-                         capture_output=True, text=True)
-    if out.returncode:
-        sys.exit(f"{csp.TOOL} failed:\n{out.stderr or out.stdout}")
-    return _reductions_from_output(out.stdout)
+    return _reductions_from_output(csp.run_lean_scan(root, build_dir, lines, "--reductions"))
 
 
 def uncertified(reductions: dict[str, Reduction]) -> dict[str, Reduction]:
@@ -349,11 +332,7 @@ def check_gap_ratchet(
     """Pure-Python/git ratchet blocking net-new `gap` entries in the reduction-witness baseline
     relative to `base_ref` (including downgrades from `via_certified_program` or `exempt`)."""
     resolved_root = root.resolve()
-    b_path = (
-        (baseline_path if baseline_path.is_absolute() else resolved_root / baseline_path)
-        if baseline_path is not None
-        else resolved_root / "scripts/reduction_witnesses_baseline.json"
-    )
+    b_path = csp.resolve_repo_path(resolved_root, baseline_path, BASELINE_REL)
     cmp_base = cha._comparison_base(resolved_root, base_ref)
     rel_baseline = b_path.resolve().relative_to(resolved_root).as_posix()
     cur_baseline = load_baseline(b_path) if b_path.exists() else {}
@@ -398,8 +377,8 @@ class Problems:
     unjustified: list[str]
     invalid: list[tuple[str, dict, str]] = field(default_factory=list)
 
-    def __bool__(self) -> bool:
-        return bool(self.new or self.stale or self.unjustified or self.invalid)
+    def __len__(self) -> int:
+        return len(self.new) + len(self.stale) + len(self.unjustified) + len(self.invalid)
 
 
 def via_reasons(name: str, entry: dict, baseline: dict[str, dict],
@@ -481,8 +460,7 @@ def outside(everywhere: Problems, here: Problems) -> Problems:
 
 def checker_changed(root: Path, ref: str) -> bool:
     """Whether the change adds or modifies the checker or its baseline."""
-    added, modified = cer.ccf.changed_files(root, ref)
-    return bool(CHECKER_FILES.intersection(added + modified))
+    return csp.checker_changed(root, ref, CHECKER_FILES)
 
 
 def describe(r: Reduction) -> list[str]:
@@ -633,10 +611,7 @@ def summary_data(reductions: dict[str, Reduction], baseline: dict[str, dict] | N
             {"name": name, "module": entry["module"], "kind": entry["kind"], "reason": reason}
             for name, entry, reason in problems.stale
         ]
-        elsewhere_count = (
-            len(elsewhere.new) + len(elsewhere.stale) + len(elsewhere.unjustified)
-            + len(elsewhere.invalid) if elsewhere else 0
-        )
+        elsewhere_count = len(elsewhere) if elsewhere else 0
         data.update({
             "new_count": len(problems.new),
             "stale_baseline_count": len(problems.stale),
@@ -721,44 +696,19 @@ def json_report(mode: str, reductions: dict[str, Reduction],
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    scope = parser.add_mutually_exclusive_group()
-    scope.add_argument("--base", default="origin/main",
-                       help="check the modules changed since the merge base with this revision "
-                            "(default origin/main)")
-    scope.add_argument("--all", action="store_true", help="check every module")
-    scope.add_argument("--report", action="store_true",
-                       help="report every difference from the baseline and succeed")
-    scope.add_argument("--list", nargs="?", const="", metavar="PREFIX",
-                       help="ignore the baseline and list every reduction defined in the modules "
-                            "under the path PREFIX with its certificate; always succeeds")
-    parser.add_argument("--advisory", action="store_true",
-                        help="print the differences in the checked modules as prompts for a "
-                             "reviewer and succeed, instead of failing on them")
-    parser.add_argument("--update-baseline", action="store_true",
-                        help="record the uncertified reductions of the checked modules")
-    parser.add_argument("--json", metavar="FILE",
-                        help="write structured reduction-witness and baseline JSON to FILE "
-                             "(or `-` for stdout)")
-    parser.add_argument("--summary-json", action="store_true",
-                        help="print compact JSON metrics and stale-baseline entries to stdout")
+    csp.add_scoped_audit_args(
+        parser, "reduction defined in the modules under the path PREFIX with its certificate", "",
+        "record the uncertified reductions of the checked modules",
+        "reduction-witness and baseline", "--reductions", None,
+    )
     parser.add_argument(
-        "--check-gap-ratchet",
-        action="store_true",
+        "--check-gap-ratchet", action="store_true",
         help="source-only check blocking net-new `gap` entries in the baseline relative to --base",
     )
-    parser.add_argument("--no-build-check", action="store_true",
-                        help="do not check that the build outputs are current")
-    parser.add_argument("--scan-output", type=Path, default=None, metavar="FILE",
-                        help="read precomputed `scripts/SecurityPremises.lean --reductions` output "
-                             "from FILE instead of spawning Lean")
     parser.add_argument("--root", type=Path, default=None,
                         help="repository root for --check-gap-ratchet (default: checkout root)")
-    parser.add_argument("--baseline", type=Path, default=None)
     args = parser.parse_args(argv)
-    if (args.report or args.advisory or args.list is not None
-            or args.json or args.summary_json) and args.update_baseline:
-        parser.error("--report, --advisory, --list, --json and --summary-json do not combine "
-                     "with --update-baseline")
+    csp.validate_scoped_args(parser, args)
     if args.check_gap_ratchet and (
         args.all or args.report or args.list is not None or args.advisory
         or args.update_baseline or args.json or args.summary_json
@@ -768,51 +718,34 @@ def main(argv: list[str] | None = None) -> int:
                      "--advisory, --update-baseline, --json, --summary-json or --scan-output")
     if args.root is not None and not args.check_gap_ratchet:
         parser.error("--root requires --check-gap-ratchet")
-    if args.json == "-" and args.summary_json:
-        parser.error("--json - and --summary-json both write JSON to stdout")
     if args.check_gap_ratchet:
         root = args.root if args.root is not None else ROOT
-        ratchet_errors = check_gap_ratchet(root, args.base, baseline_path=args.baseline)
-        if ratchet_errors:
-            print(
-                f"Reduction-witness gap ratchet failed ({RULE}).\n"
-                "New uncertified `gap` entries may not be added to the baseline:",
-                file=sys.stderr,
-            )
-            for err in ratchet_errors:
-                print(f"  {err}", file=sys.stderr)
-            return 1
-        print("Reduction-witness gap ratchet passed (no net-new gap entries).")
-        return 0
+        return csp.report_ratchet_result(
+            check_gap_ratchet(root, args.base, baseline_path=args.baseline),
+            f"Reduction-witness gap ratchet failed ({RULE}).\n"
+            "New uncertified `gap` entries may not be added to the baseline:",
+            "Reduction-witness gap ratchet passed (no net-new gap entries).",
+        )
     baseline_path = args.baseline if args.baseline is not None else BASELINE
-    if not args.no_build_check and not lo.lake_outputs_current(("CslibFrontier",)):
-        sys.exit("build outputs are missing or stale; run `lake build CslibFrontier` "
-                 "(or pass --no-build-check)")
+    csp.require_build_outputs(args.no_build_check)
     baseline = (load_baseline(baseline_path)
                 if args.list is None and baseline_path.exists() else {})
     reductions, checks = (
-        load_scan_output(args.scan_output)
-        if args.scan_output is not None
+        load_scan_output(args.scan_output) if args.scan_output is not None
         else scan(ROOT, lo.DEFAULT_BUILD_DIR, cha.UPSTREAM_BUILD, baseline)
     )
     stdout_json = args.json == "-" or args.summary_json
     if args.list is not None:
         chosen = {n: r for n, r in reductions.items() if r.path.startswith(args.list)}
-        if args.json:
-            csp.write_json(args.json, json_report("list", chosen, scope_text=args.list or "all"))
-        if args.summary_json:
-            csp.write_json("-", summary_data(chosen, scope_text=args.list or "all"))
-        elif not stdout_json:
+        if not csp.emit_json_outputs(
+            args,
+            lambda: json_report("list", chosen, scope_text=args.list or "all"),
+            lambda: summary_data(chosen, scope_text=args.list or "all"),
+        ):
             print(listing(reductions, args.list))
         return 0
-    whole = args.all or args.report
-    if not whole and checker_changed(ROOT, args.base):
-        whole = True
-        if not stdout_json:
-            print("This change edits the reduction-witness checker or its baseline, so every "
-                  f"module is {'reported' if args.advisory else 'enforced'}.")
-    paths = None if whole else cer.touched_modules(ROOT, args.base)
-    scope_text = "every module" if whole else f"{len(paths)} changed module(s)"
+    paths, scope_text = csp.resolve_scoped_paths(args, ROOT, checker_changed, "reduction-witness",
+                                                 stdout_json)
     if args.update_baseline:
         updated = update(reductions, baseline, paths, tracked_definitions(checks))
         baseline_path.write_text(baseline_text(updated), encoding="utf-8")
@@ -826,53 +759,17 @@ def main(argv: list[str] | None = None) -> int:
     elsewhere = (outside(compare(reductions, baseline, None, checks), problems)
                  if not args.report and paths is not None else None)
     mode_name = "report" if args.report else ("advisory" if args.advisory else "enforce")
-    if args.json:
-        csp.write_json(args.json, json_report(mode_name, reductions, baseline, checks, problems,
-                                              elsewhere, scope_text))
-    if args.summary_json:
-        csp.write_json("-", summary_data(reductions, baseline, problems, elsewhere, scope_text))
-    summary = status(reductions, baseline, scope_text)
-    if args.report:
-        if not stdout_json:
-            if problems:
-                print(report(problems, advisory=True) + "\n")
-            vias = via_listing(baseline, checks)
-            if vias:
-                print(vias + "\n")
-            print(f"{summary}; report only, nothing is enforced.")
-        return 0
-    if args.advisory:
-        if not stdout_json:
-            if problems:
-                print(report(problems, advisory=True) + "\n")
-                if os.environ.get("GITHUB_ACTIONS") == "true":
-                    count = (len(problems.new) + len(problems.stale) + len(problems.unjustified)
-                             + len(problems.invalid))
-                    print(f"::notice title=Reduction witnesses (advisory)::{count} difference(s) "
-                          "from the baseline in the modules this change touches, for the reviewer "
-                          "to open; see the step log. Nothing is enforced.")
-            more = (len(elsewhere.new) + len(elsewhere.stale) + len(elsewhere.unjustified)
-                    + len(elsewhere.invalid) if elsewhere else 0)
-            print(f"{summary}; advisory, nothing is enforced."
-                  + (f" {more} more difference(s) in modules this change does not touch; "
-                     "`--report` lists them." if more else ""))
-        return 0
-    if elsewhere and not stdout_json:
-        print("Not enforced: differences from the baseline in modules this change does not touch. "
-              "They fail the next change to those modules. A change can cause them without "
-              "touching those modules, for example by deleting a witness; if this one did, fix "
-              "them here.\n\n" + report(elsewhere) + "\n")
-        if os.environ.get("GITHUB_ACTIONS") == "true":
-            count = (len(elsewhere.new) + len(elsewhere.stale) + len(elsewhere.unjustified)
-                     + len(elsewhere.invalid))
-            print(f"::notice title=Reduction witnesses::{count} difference(s) from the baseline in "
-                  "modules this change does not touch; see the step log.")
-    if problems:
-        print(report(problems), file=sys.stderr)
-        return 1
-    if not stdout_json:
-        print(f"{summary}; every uncertified reduction is recorded.")
-    return 0
+    csp.emit_json_outputs(
+        args,
+        lambda: json_report(mode_name, reductions, baseline, checks, problems, elsewhere,
+                            scope_text),
+        lambda: summary_data(reductions, baseline, problems, elsewhere, scope_text),
+    )
+    return csp.finish_scoped_audit(
+        args, stdout_json, problems, elsewhere, report, status(reductions, baseline, scope_text),
+        "Reduction witnesses", "for example by deleting a witness",
+        "every uncertified reduction is recorded", os.environ.get("GITHUB_ACTIONS") == "true",
+        via_listing(baseline, checks) if args.report and not stdout_json else "")
 
 
 if __name__ == "__main__":

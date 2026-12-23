@@ -315,6 +315,22 @@ class MainTests(unittest.TestCase):
             self.run_main({}, "--scan-output", str(wrong_mode))
         self.assertIn("invalid SecurityPremises scan output", str(raised.exception.code))
 
+    def test_run_lean_scan_forwards_args_and_fails_closed(self) -> None:
+        ok = subprocess.CompletedProcess([], 0, stdout=OUTPUT + "\n", stderr="")
+        with mock.patch.object(c.subprocess, "run", return_value=ok) as run_mock:
+            got = c.run_lean_scan(c.ROOT, pathlib.Path("b"), ["M"], "--reductions")
+            self.assertEqual(got, OUTPUT + "\n")
+        self.assertEqual(
+            run_mock.call_args.args[0],
+            ["lake", "env", "lean", "--run", c.TOOL, "b", "--reductions"],
+        )
+        self.assertEqual(run_mock.call_args.kwargs["input"], "M\n")
+        bad = subprocess.CompletedProcess([], 1, stdout="", stderr="boom")
+        with mock.patch.object(c.subprocess, "run", return_value=bad), \
+                self.assertRaises(SystemExit) as raised:
+            c.run_lean_scan(c.ROOT, pathlib.Path("b"), ["M"])
+        self.assertIn("boom", str(raised.exception.code))
+
     def test_update_then_justify(self) -> None:
         self.assertEqual(self.run_main({}, "--update-baseline")[0], 0)
         written = json.loads(self.baseline.read_text())

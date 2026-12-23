@@ -83,12 +83,14 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+from typing import TypeVar
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -104,6 +106,7 @@ CHECKER_FILES = frozenset({TOOL, "scripts/check_security_premises.py",
 UPDATE = "python3 scripts/check_security_premises.py --update-baseline"
 RULE = "AGENTS.md, Security theorems"
 CONCLUSION = "⊢"
+_T = TypeVar("_T")
 
 
 @dataclass(frozen=True)
@@ -147,37 +150,53 @@ def parse(output: str) -> tuple[dict[str, Hit], dict]:
     return hits, summary
 
 
-def _hits_from_output(output: str, source: str = TOOL) -> dict[str, Hit]:
-    """Parse `scripts/SecurityPremises.lean` output and fail closed on missing build outputs."""
-    hits, summary = parse(output)
+def validate_scan_summary(summary: dict, source: str = TOOL) -> None:
+    """Fail closed when `scripts/SecurityPremises.lean` output lacks a summary or reports missing
+    build outputs."""
     if not summary or "missing" not in summary:
         sys.exit(f"{source} produced incomplete output (missing summary row)")
     if summary.get("missing"):
         sys.exit(f"build outputs are missing for {len(summary['missing'])} module(s), e.g. "
                  f"{summary['missing'][0]}; run `lake build CslibFrontier` first")
-    return hits
 
 
-def load_scan_output(path: Path) -> dict[str, Hit]:
-    """Read precomputed `scripts/SecurityPremises.lean` stdout from `path`."""
+def load_scan_file(path: Path, parse_fn: Callable[[str, str], _T], label: str = "") -> _T:
+    """Read precomputed `scripts/SecurityPremises.lean` stdout from `path` and parse it."""
     try:
         output = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         sys.exit(f"cannot read scan output {path}: {exc}")
     try:
-        return _hits_from_output(output, source=str(path))
+        return parse_fn(output, str(path))
     except (ValueError, KeyError, TypeError) as exc:
-        sys.exit(f"{path}: invalid SecurityPremises scan output: {exc}")
+        suffix = f" {label}" if label else ""
+        sys.exit(f"{path}: invalid SecurityPremises{suffix} scan output: {exc}")
+
+
+def run_lean_scan(root: Path, build_dir: Path, lines: list[str], *extra_args: str) -> str:
+    """Run `scripts/SecurityPremises.lean` with `lines` on stdin and return its stdout."""
+    out = subprocess.run(["lake", "env", "lean", "--run", TOOL, str(build_dir), *extra_args],
+                         cwd=root, input="\n".join(lines) + "\n", capture_output=True, text=True)
+    if out.returncode:
+        sys.exit(f"{TOOL} failed:\n{out.stderr or out.stdout}")
+    return out.stdout
+
+
+def _hits_from_output(output: str, source: str = TOOL) -> dict[str, Hit]:
+    """Parse `scripts/SecurityPremises.lean` output and fail closed on missing build outputs."""
+    hits, summary = parse(output)
+    validate_scan_summary(summary, source)
+    return hits
+
+
+def load_scan_output(path: Path) -> dict[str, Hit]:
+    """Read precomputed `scripts/SecurityPremises.lean` stdout from `path`."""
+    return load_scan_file(path, _hits_from_output)
 
 
 def scan(root: Path, build_dir: Path) -> dict[str, Hit]:
     """Run the Lean reader over every library module."""
-    modules = library_modules(root)
-    out = subprocess.run(["lake", "env", "lean", "--run", TOOL, str(build_dir)], cwd=root,
-                         input="\n".join(modules) + "\n", capture_output=True, text=True)
-    if out.returncode:
-        sys.exit(f"{TOOL} failed:\n{out.stderr or out.stdout}")
-    return _hits_from_output(out.stdout)
+    return _hits_from_output(run_lean_scan(root, build_dir, library_modules(root)))
 
 
 def load_baseline(path: Path) -> dict[str, dict]:
@@ -214,8 +233,8 @@ class Problems:
     stale: list[tuple[str, dict, list[str]]]
     unjustified: list[str]
 
-    def __bool__(self) -> bool:
-        return bool(self.new or self.stale or self.unjustified)
+    def __len__(self) -> int:
+        return len(self.new) + len(self.stale) + len(self.unjustified)
 
 
 def compare(hits: dict[str, Hit], baseline: dict[str, dict], paths: set[str] | None) -> Problems:
@@ -249,10 +268,10 @@ def outside(everywhere: Problems, here: Problems) -> Problems:
                     [p for p in everywhere.unjustified if p not in here.unjustified])
 
 
-def checker_changed(root: Path, ref: str) -> bool:
+def checker_changed(root: Path, ref: str, files: frozenset[str] = CHECKER_FILES) -> bool:
     """Whether the change adds or modifies the checker or its baseline."""
     added, modified = cer.ccf.changed_files(root, ref)
-    return bool(CHECKER_FILES.intersection(added + modified))
+    return bool(files.intersection(added + modified))
 
 
 def describe(hit: Hit, binders: list[str]) -> list[str]:
@@ -354,10 +373,7 @@ def summary_data(hits: dict[str, Hit], baseline: dict[str, dict] | None = None,
             }
             for name, entry, gone in problems.stale
         ]
-        elsewhere_count = (
-            len(elsewhere.new) + len(elsewhere.stale) + len(elsewhere.unjustified)
-            if elsewhere else 0
-        )
+        elsewhere_count = len(elsewhere) if elsewhere else 0
         data.update({
             "new_count": len(problems.new),
             "new_user_count": len(problems.new) - new_aux,
@@ -452,9 +468,31 @@ def update(hits: dict[str, Hit], baseline: dict[str, dict], paths: set[str] | No
     return updated
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+def resolve_repo_path(root: Path, override: Path | None, default_rel: str) -> Path:
+    if override is None:
+        return root / default_rel
+    return override if override.is_absolute() else root / override
+
+
+def add_common_audit_args(parser: argparse.ArgumentParser, update_help: str, json_subject: str,
+                          scan_flag: str, default_baseline: Path | None) -> None:
+    scan_cmd = f"{TOOL} {scan_flag}" if scan_flag else TOOL
+    parser.add_argument("--update-baseline", action="store_true", help=update_help)
+    parser.add_argument("--json", metavar="FILE",
+                        help=f"write structured {json_subject} JSON to FILE (or `-` for stdout)")
+    parser.add_argument("--summary-json", action="store_true",
+                        help="print compact JSON metrics and stale-baseline entries to stdout")
+    parser.add_argument("--no-build-check", action="store_true",
+                        help="do not check that the build outputs are current")
+    parser.add_argument("--scan-output", type=Path, default=None, metavar="FILE",
+                        help=f"read precomputed `{scan_cmd}` output from FILE instead of spawning "
+                             "Lean")
+    parser.add_argument("--baseline", type=Path, default=default_baseline)
+
+
+def add_scoped_audit_args(parser: argparse.ArgumentParser, list_subject: str, advisory_note: str,
+                          update_help: str, json_subject: str, scan_flag: str,
+                          default_baseline: Path | None) -> None:
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--base", default="origin/main",
                        help="check the modules changed since the merge base with this revision "
@@ -463,56 +501,126 @@ def main(argv: list[str] | None = None) -> int:
     scope.add_argument("--report", action="store_true",
                        help="report every difference from the baseline and succeed")
     scope.add_argument("--list", nargs="?", const="", metavar="PREFIX",
-                       help="ignore the baseline and list every flagged theorem in the modules "
-                            "under the path PREFIX; always succeeds")
+                       help=f"ignore the baseline and list every {list_subject}; always succeeds")
     parser.add_argument("--advisory", action="store_true",
                         help="print the differences in the checked modules as prompts for a "
-                             "reviewer and succeed, instead of failing on them; pull requests "
-                             "run `--base REF --advisory`")
-    parser.add_argument("--update-baseline", action="store_true",
-                        help="record the flagged premises of the checked modules")
-    parser.add_argument("--json", metavar="FILE",
-                        help="write structured flagged-premise and baseline JSON to FILE "
-                             "(or `-` for stdout)")
-    parser.add_argument("--summary-json", action="store_true",
-                        help="print compact JSON metrics and stale-baseline entries to stdout")
-    parser.add_argument("--no-build-check", action="store_true",
-                        help="do not check that the build outputs are current")
-    parser.add_argument("--scan-output", type=Path, default=None, metavar="FILE",
-                        help="read precomputed `scripts/SecurityPremises.lean` output from FILE "
-                             "instead of spawning Lean")
-    parser.add_argument("--baseline", type=Path, default=BASELINE)
-    args = parser.parse_args(argv)
+                             f"reviewer and succeed, instead of failing on them{advisory_note}")
+    add_common_audit_args(parser, update_help, json_subject, scan_flag, default_baseline)
+
+
+def validate_scoped_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     if (args.report or args.advisory or args.list is not None
             or args.json or args.summary_json) and args.update_baseline:
         parser.error("--report, --advisory, --list, --json and --summary-json do not combine "
                      "with --update-baseline")
     if args.json == "-" and args.summary_json:
         parser.error("--json - and --summary-json both write JSON to stdout")
-    if not args.no_build_check and not lo.lake_outputs_current(("CslibFrontier",)):
-        sys.exit("build outputs are missing or stale; run `lake build CslibFrontier` "
+
+
+def require_build_outputs(no_build_check: bool,
+                          targets: tuple[str, ...] = ("CslibFrontier",)) -> None:
+    if not no_build_check and not lo.lake_outputs_current(targets):
+        sys.exit(f"build outputs are missing or stale; run `lake build {' '.join(targets)}` "
                  "(or pass --no-build-check)")
+
+
+def emit_json_outputs(args: argparse.Namespace, json_fn: Callable[[], dict],
+                      summary_fn: Callable[[], dict]) -> bool:
+    if args.json:
+        write_json(args.json, json_fn())
+    if args.summary_json:
+        write_json("-", summary_fn())
+    return args.json == "-" or args.summary_json
+
+
+def resolve_scoped_paths(args: argparse.Namespace, root: Path,
+                         is_checker_changed: Callable[[Path, str], bool],
+                         label: str, stdout_json: bool) -> tuple[set[str] | None, str]:
+    whole = args.all or args.report
+    if not whole and is_checker_changed(root, args.base):
+        whole = True
+        if not stdout_json:
+            print(f"This change edits the {label} checker or its baseline, so every "
+                  f"module is {'reported' if args.advisory else 'enforced'}.")
+    paths = None if whole else cer.touched_modules(root, args.base)
+    return paths, ("every module" if whole else f"{len(paths)} changed module(s)")
+
+
+def report_ratchet_result(errors: list[str], fail_header: str, pass_msg: str) -> int:
+    if errors:
+        print(fail_header, file=sys.stderr)
+        for err in errors:
+            print(f"  {err}", file=sys.stderr)
+        return 1
+    print(pass_msg)
+    return 0
+
+
+def finish_scoped_audit(args: argparse.Namespace, stdout_json: bool, problems, elsewhere,
+                        report_fn, summary: str, title: str, elsewhere_why: str,
+                        clean_suffix: str, github_actions: bool, report_extra: str = "") -> int:
+    if args.report:
+        if not stdout_json:
+            if problems:
+                print(report_fn(problems, advisory=True) + "\n")
+            if report_extra:
+                print(report_extra + "\n")
+            print(f"{summary}; report only, nothing is enforced.")
+        return 0
+    if args.advisory:
+        if not stdout_json:
+            if problems:
+                print(report_fn(problems, advisory=True) + "\n")
+                if github_actions:
+                    print(f"::notice title={title} (advisory)::{len(problems)} difference(s) from "
+                          "the baseline in the modules this change touches, for the reviewer to "
+                          "open; see the step log. Nothing is enforced.")
+            more = len(elsewhere) if elsewhere else 0
+            print(f"{summary}; advisory, nothing is enforced."
+                  + (f" {more} more difference(s) in modules this change does not touch; "
+                     "`--report` lists them." if more else ""))
+        return 0
+    if elsewhere and not stdout_json:
+        print("Not enforced: differences from the baseline in modules this change does not touch. "
+              "They fail the next change to those modules. A change can cause them without "
+              f"touching those modules, {elsewhere_why}; if this one did, fix them here.\n\n"
+              + report_fn(elsewhere) + "\n")
+        if github_actions:
+            print(f"::notice title={title}::{len(elsewhere)} difference(s) from the baseline in "
+                  "modules this change does not touch; see the step log.")
+    if problems:
+        print(report_fn(problems), file=sys.stderr)
+        return 1
+    if not stdout_json:
+        print(f"{summary}; {clean_suffix}.")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    add_scoped_audit_args(
+        parser, "flagged theorem in the modules under the path PREFIX",
+        "; pull requests run `--base REF --advisory`",
+        "record the flagged premises of the checked modules",
+        "flagged-premise and baseline", "", BASELINE,
+    )
+    args = parser.parse_args(argv)
+    validate_scoped_args(parser, args)
+    require_build_outputs(args.no_build_check)
     hits = (load_scan_output(args.scan_output)
             if args.scan_output is not None else scan(ROOT, lo.DEFAULT_BUILD_DIR))
     stdout_json = args.json == "-" or args.summary_json
     if args.list is not None:
         chosen = {n: h for n, h in hits.items() if h.path.startswith(args.list)}
-        if args.json:
-            write_json(args.json, json_report("list", chosen, scope_text=args.list or "all"))
-        if args.summary_json:
-            write_json("-", summary_data(chosen, scope_text=args.list or "all"))
-        elif not stdout_json:
+        if not emit_json_outputs(args,
+                                 lambda: json_report("list", chosen, scope_text=args.list or "all"),
+                                 lambda: summary_data(chosen, scope_text=args.list or "all")):
             print(listing(hits, args.list))
         return 0
     baseline = load_baseline(args.baseline) if args.baseline.exists() else {}
-    whole = args.all or args.report
-    if not whole and checker_changed(ROOT, args.base):
-        whole = True
-        if not stdout_json:
-            print("This change edits the security-premise checker or its baseline, so every "
-                  f"module is {'reported' if args.advisory else 'enforced'}.")
-    paths = None if whole else cer.touched_modules(ROOT, args.base)
-    scope_text = "every module" if whole else f"{len(paths)} changed module(s)"
+    paths, scope_text = resolve_scoped_paths(args, ROOT, checker_changed, "security-premise",
+                                             stdout_json)
     if args.update_baseline:
         updated = update(hits, baseline, paths)
         args.baseline.write_text(baseline_text(updated), encoding="utf-8")
@@ -524,49 +632,16 @@ def main(argv: list[str] | None = None) -> int:
     elsewhere = (outside(compare(hits, baseline, None), problems)
                  if not args.report and paths is not None else None)
     mode_name = "report" if args.report else ("advisory" if args.advisory else "enforce")
-    if args.json:
-        write_json(args.json, json_report(mode_name, hits, baseline, problems, elsewhere,
-                                          scope_text))
-    if args.summary_json:
-        write_json("-", summary_data(hits, baseline, problems, elsewhere, scope_text))
+    emit_json_outputs(args,
+                      lambda: json_report(mode_name, hits, baseline, problems, elsewhere,
+                                          scope_text),
+                      lambda: summary_data(hits, baseline, problems, elsewhere, scope_text))
     status = (f"{len(hits)} flagged theorem(s), {len(baseline)} baseline entries, "
               f"checking {scope_text}")
-    if args.report:
-        if not stdout_json:
-            if problems:
-                print(report(problems, advisory=True) + "\n")
-            print(f"{status}; report only, nothing is enforced.")
-        return 0
-    if args.advisory:
-        if not stdout_json:
-            if problems:
-                print(report(problems, advisory=True) + "\n")
-                if os.environ.get("GITHUB_ACTIONS") == "true":
-                    count = len(problems.new) + len(problems.stale) + len(problems.unjustified)
-                    print(f"::notice title=Security premises (advisory)::{count} difference(s) "
-                          "from the baseline in the modules this change touches, for the reviewer "
-                          "to open; see the step log. Nothing is enforced.")
-            more = (len(elsewhere.new) + len(elsewhere.stale) + len(elsewhere.unjustified)
-                    if elsewhere else 0)
-            print(f"{status}; advisory, nothing is enforced."
-                  + (f" {more} more difference(s) in modules this change does not touch; "
-                     "`--report` lists them." if more else ""))
-        return 0
-    if elsewhere and not stdout_json:
-        print("Not enforced: differences from the baseline in modules this change does not touch. "
-              "They fail the next change to those modules. A change can cause them without "
-              "touching those modules, for example by changing a definition that a flagged "
-              "premise unfolds; if this one did, fix them here.\n\n" + report(elsewhere) + "\n")
-        if os.environ.get("GITHUB_ACTIONS") == "true":
-            count = len(elsewhere.new) + len(elsewhere.stale) + len(elsewhere.unjustified)
-            print(f"::notice title=Security premises::{count} difference(s) from the baseline in "
-                  "modules this change does not touch; see the step log.")
-    if problems:
-        print(report(problems), file=sys.stderr)
-        return 1
-    if not stdout_json:
-        print(f"{status}; every flagged premise is recorded.")
-    return 0
+    return finish_scoped_audit(
+        args, stdout_json, problems, elsewhere, report, status, "Security premises",
+        "for example by changing a definition that a flagged premise unfolds",
+        "every flagged premise is recorded", os.environ.get("GITHUB_ACTIONS") == "true")
 
 
 if __name__ == "__main__":

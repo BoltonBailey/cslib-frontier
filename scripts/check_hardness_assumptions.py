@@ -624,35 +624,19 @@ def _reading_from_output(output: str, source: str = csp.TOOL) -> Reading:
     """Parse `scripts/SecurityPremises.lean --assumptions` output and fail closed on missing
     build outputs."""
     reading = read(output)
-    if not reading.summary or "missing" not in reading.summary:
-        sys.exit(f"{source} produced incomplete output (missing summary row)")
-    if reading.summary.get("missing"):
-        sys.exit(f"build outputs are missing for {len(reading.summary['missing'])} module(s), "
-                 f"e.g. {reading.summary['missing'][0]}; run `lake build CslibFrontier` first")
+    csp.validate_scan_summary(reading.summary, source)
     return reading
 
 
 def load_scan_output(path: Path) -> Reading:
     """Read precomputed `scripts/SecurityPremises.lean --assumptions` stdout from `path`."""
-    try:
-        output = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        sys.exit(f"cannot read scan output {path}: {exc}")
-    try:
-        return _reading_from_output(output, source=str(path))
-    except (ValueError, KeyError, TypeError) as exc:
-        sys.exit(f"{path}: invalid SecurityPremises --assumptions scan output: {exc}")
+    return csp.load_scan_file(path, _reading_from_output, "--assumptions")
 
 
 def scan(root: Path, build_dir: Path, upstream: Path) -> Reading:
     """Run the Lean reader over the library, with CSLib as context."""
     lines = context_modules(upstream) + csp.library_modules(root)
-    out = subprocess.run(["lake", "env", "lean", "--run", csp.TOOL, str(build_dir),
-                          "--assumptions"], cwd=root, input="\n".join(lines) + "\n",
-                         capture_output=True, text=True)
-    if out.returncode:
-        sys.exit(f"{csp.TOOL} failed:\n{out.stderr or out.stdout}")
-    return _reading_from_output(out.stdout)
+    return _reading_from_output(csp.run_lean_scan(root, build_dir, lines, "--assumptions"))
 
 
 def short(name: str) -> str:
@@ -797,16 +781,9 @@ def check_locator_ratchet(
     """Pure-Python/git ratchet blocking net-new `locators` baseline entries and net-new
     `"locator not verified"` rows in the assumptions inventory relative to `base_ref`."""
     resolved_root = root.resolve()
-    b_path = (
-        (baseline_path if baseline_path.is_absolute() else resolved_root / baseline_path)
-        if baseline_path is not None
-        else resolved_root / "scripts/hardness_assumptions_baseline.json"
-    )
-    i_path = (
-        (inventory_path if inventory_path.is_absolute() else resolved_root / inventory_path)
-        if inventory_path is not None
-        else resolved_root / "manual/programs-crypto-and-probability/assumptions.md"
-    )
+    b_path = csp.resolve_repo_path(resolved_root, baseline_path,
+                                   "scripts/hardness_assumptions_baseline.json")
+    i_path = csp.resolve_repo_path(resolved_root, inventory_path, INVENTORY_REL)
     cmp_base = _comparison_base(resolved_root, base_ref)
     errors: list[str] = []
 
@@ -1020,24 +997,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--base", default="origin/main",
                         help="comparison ref for --check-locator-ratchet (default: origin/main)")
-    parser.add_argument("--update-baseline", action="store_true",
-                        help="record the current gaps, keeping existing justifications")
-    parser.add_argument("--json", metavar="FILE",
-                        help="write structured assumption, theorem, and baseline JSON to FILE "
-                             "(or `-` for stdout)")
-    parser.add_argument("--summary-json", action="store_true",
-                        help="print compact JSON metrics and stale-baseline entries to stdout")
-    parser.add_argument("--no-build-check", action="store_true",
-                        help="do not check that the build outputs are current")
-    parser.add_argument("--scan-output", type=Path, default=None, metavar="FILE",
-                        help="read precomputed `scripts/SecurityPremises.lean --assumptions` "
-                             "output from FILE instead of spawning Lean")
+    csp.add_common_audit_args(
+        parser, "record the current gaps, keeping existing justifications",
+        "assumption, theorem, and baseline", "--assumptions", None,
+    )
     parser.add_argument("--results-export", type=Path, default=None, metavar="FILE",
                         help="read precomputed `scripts/ExportResults.lean` JSON output from FILE "
                              "instead of spawning Lean")
     parser.add_argument("--root", type=Path, default=None,
                         help="repository root (default: checkout root)")
-    parser.add_argument("--baseline", type=Path, default=None)
     parser.add_argument("--inventory", type=Path, default=None)
     args = parser.parse_args(argv)
     if (args.report or args.list or args.json or args.summary_json) and args.update_baseline:
@@ -1069,25 +1037,16 @@ def main(argv: list[str] | None = None) -> int:
         baseline_path = args.baseline if args.baseline is not None else BASELINE
         inventory_path = args.inventory if args.inventory is not None else INVENTORY
     if args.check_locator_ratchet:
-        ratchet_errors = check_locator_ratchet(
-            root, args.base, baseline_path=baseline_path, inventory_path=inventory_path
+        return csp.report_ratchet_result(
+            check_locator_ratchet(root, args.base, baseline_path=baseline_path,
+                                  inventory_path=inventory_path),
+            "Hardness-assumptions locator ratchet failed (AGENTS.md, Security theorems).\n"
+            "Verify each new assumption's locator at the primary source and remove "
+            f'"{UNVERIFIED}" instead of adding baseline debt:',
+            "Hardness-assumptions locator ratchet passed (no net-new unverified locators).",
         )
-        if ratchet_errors:
-            print(
-                "Hardness-assumptions locator ratchet failed (AGENTS.md, Security theorems).\n"
-                "Verify each new assumption's locator at the primary source and remove "
-                f'"{UNVERIFIED}" instead of adding baseline debt:',
-                file=sys.stderr,
-            )
-            for err in ratchet_errors:
-                print(f"  {err}", file=sys.stderr)
-            return 1
-        print("Hardness-assumptions locator ratchet passed (no net-new unverified locators).")
-        return 0
     targets = ("CslibFrontier",) if args.list else ("CslibFrontier", "CslibFrontierResults")
-    if not args.no_build_check and not lo.lake_outputs_current(targets):
-        sys.exit(f"build outputs are missing or stale; run `lake build {' '.join(targets)}` "
-                 "(or pass --no-build-check)")
+    csp.require_build_outputs(args.no_build_check, targets)
     reading = (load_scan_output(args.scan_output)
                if args.scan_output is not None else scan(root, lo.DEFAULT_BUILD_DIR, UPSTREAM_BUILD))
     rows, format_errors = parse_inventory(inventory_path.read_text(encoding="utf-8"))
@@ -1096,13 +1055,9 @@ def main(argv: list[str] | None = None) -> int:
         if BIBLIOGRAPHY != ROOT / "references.bib"
         else set(bib_loader.load_bibliography_keys(root))
     )
-    stdout_json = args.json == "-" or args.summary_json
     if args.list:
-        if args.json:
-            csp.write_json(args.json, json_report("list", rows, reading, keys))
-        if args.summary_json:
-            csp.write_json("-", summary_data(rows, reading))
-        elif not stdout_json:
+        if not csp.emit_json_outputs(args, lambda: json_report("list", rows, reading, keys),
+                                     lambda: summary_data(rows, reading)):
             print(listing(rows, reading))
         return 0
     results = (
@@ -1122,11 +1077,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Wrote {baseline_path}." + (f" Fill in: {', '.join(empty)}." if empty else ""))
         return 0 if not problems.errors else 1
     mode_name = "report" if args.report else "enforce"
-    if args.json:
-        csp.write_json(args.json, json_report(mode_name, rows, reading, keys, problems, baseline,
-                                              results))
-    if args.summary_json:
-        csp.write_json("-", summary_data(rows, reading, problems, baseline, results))
+    stdout_json = csp.emit_json_outputs(
+        args,
+        lambda: json_report(mode_name, rows, reading, keys, problems, baseline, results),
+        lambda: summary_data(rows, reading, problems, baseline, results),
+    )
     text = report(problems, baseline)
     status = (f"{len(rows)} registered assumption(s), {len(reading.theorems)} theorem(s) resting "
               f"on named assumptions, {sum(len(v) for v in baseline.values())} baseline entries")

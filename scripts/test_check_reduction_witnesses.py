@@ -412,11 +412,12 @@ class CheckerChangedTests(unittest.TestCase):
     def test_only_the_checker_and_its_baseline_count(self) -> None:
         for changed, expected in ((["scripts/reduction_witnesses_baseline.json"], True),
                                   (["scripts/SecurityPremises.lean"], True),
+                                  (["scripts/check_security_premises.py"], True),
                                   (["scripts/check_reduction_witnesses.py"], True),
                                   (["scripts/reduction_witnesses_format.py"], True),
                                   (["scripts/security_premises_baseline.json"], False),
                                   (["CslibFrontier/Crypto/Schnorr.lean", "AGENTS.md"], False)):
-            with mock.patch.object(c.cer.ccf, "changed_files", return_value=(changed, [])):
+            with mock.patch.object(c.csp.cer.ccf, "changed_files", return_value=(changed, [])):
                 self.assertEqual(c.checker_changed(c.ROOT, "origin/main"), expected, changed)
 
 
@@ -427,7 +428,8 @@ class MainTests(unittest.TestCase):
         self.baseline = pathlib.Path(tmp.name) / "baseline.json"
         reductions, _ = c.parse(OUTPUT)
         for patcher in (mock.patch.object(c, "scan", return_value=(reductions, {})),
-                        mock.patch.object(c.cer, "touched_modules", return_value={SCHNORR_PATH}),
+                        mock.patch.object(c.csp.cer, "touched_modules",
+                                          return_value={SCHNORR_PATH}),
                         mock.patch.object(c, "checker_changed", return_value=False)):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -528,7 +530,7 @@ class MainTests(unittest.TestCase):
         self.assertIn("::notice title=Reduction witnesses::1 difference(s)", out)
 
     def test_a_stale_entry_fails_the_change_that_certifies_the_reduction(self) -> None:
-        with mock.patch.object(c.cer, "touched_modules", return_value={ELGAMAL_PATH}):
+        with mock.patch.object(c.csp.cer, "touched_modules", return_value={ELGAMAL_PATH}):
             code, _, err = self.run_main({**BASELINE, CERTIFIED: entry(ELGAMAL_PATH)})
         self.assertEqual(code, 1)
         self.assertIn(f"{ELGAMAL_PATH}: {CERTIFIED} (certified (direct:", err)
@@ -559,7 +561,7 @@ class MainTests(unittest.TestCase):
         self.assertIn("::notice title=Reduction witnesses (advisory)::1 difference(s)", out)
 
     def test_advisory_mode_prints_stale_and_unverified_entries_and_succeeds(self) -> None:
-        with mock.patch.object(c.cer, "touched_modules", return_value={ELGAMAL_PATH}):
+        with mock.patch.object(c.csp.cer, "touched_modules", return_value={ELGAMAL_PATH}):
             code, out, err = self.run_main({**BASELINE, CERTIFIED: entry(ELGAMAL_PATH)},
                                            "--advisory")
         self.assertEqual((code, err), (0, ""))
@@ -691,7 +693,7 @@ class MainTests(unittest.TestCase):
                 with (
                     self.subTest(label=label, touched=touched),
                     mock.patch.object(c, "scan", return_value=(reductions, bad_checks)),
-                    mock.patch.object(c.cer, "touched_modules", return_value=touched),
+                    mock.patch.object(c.csp.cer, "touched_modules", return_value=touched),
                 ):
                     code, out, _ = self.run_main(baseline, "--json", "-")
                     self.assertEqual(code, expect_rc)
