@@ -25,8 +25,10 @@ Mathlib's `SimpleGraph V`, following Section 2 (Properties 1 and 2, p. 68) of
 ## Main definitions
 
 * `SimpleGraph.IsSpanningTree`: spanning tree `T ≤ G ∧ T.IsTree` of a simple graph `G`.
-* `SimpleGraph.edgeWeightSum`: total edge weight `∑ᶠ e ∈ H.edgeSet, w e` of a simple graph `H`.
-* `SimpleGraph.IsMST`: minimum-weight spanning tree of `(G, w)`.
+* `SimpleGraph.edgeWeightSum`: total edge weight `∑ᶠ e ∈ H.edgeSet, w e` of a simple graph `H`
+  with finitely many edges (`[Finite H.edgeSet]`).
+* `SimpleGraph.IsMST`: minimum-weight spanning tree of `(G, w)` on a finite vertex type
+  (`[Finite V]`).
 * `SimpleGraph.IsOutgoingEdge`: undirected edge of `G` with one endpoint in `S : Finset V` and one
   outside `S`.
 * `SimpleGraph.crossesCut`, `SimpleGraph.outgoingEdges`: computable Boolean cut test and outgoing
@@ -73,12 +75,15 @@ namespace SimpleGraph
 @[expose] def IsSpanningTree {V : Type*} (G T : SimpleGraph V) : Prop :=
   T ≤ G ∧ T.IsTree
 
-/-- Total weight `∑ᶠ e ∈ H.edgeSet, w e` of the undirected edges of `H : SimpleGraph V`.
-Using `finsum` avoids carrying `[DecidableRel H.Adj]` or `[Fintype H.edgeSet]` in quantified
-optimality statements while simplifying to `∑ e ∈ H.edgeFinset, w e` whenever `[Fintype H.edgeSet]`
-is available. -/
+/-- Total weight `∑ᶠ e ∈ H.edgeSet, w e` of the undirected edges of a simple graph
+`H : SimpleGraph V` with finitely many edges (`[Finite H.edgeSet]`). Using `finsum` avoids
+carrying `[DecidableRel H.Adj]` or `[Fintype H.edgeSet]` in quantified optimality statements while
+simplifying to `∑ e ∈ H.edgeFinset, w e` whenever `[Fintype H.edgeSet]` is available; requiring
+`[Finite H.edgeSet]` prevents `finsum` from silently defaulting to `0` on infinite edge sets. -/
+-- Finiteness restricts the public domain; `finsum` itself does not require it.
+@[nolint unusedArguments]
 noncomputable def edgeWeightSum {V W : Type*} [AddCommMonoid W]
-    (H : SimpleGraph V) (w : Sym2 V → W) : W :=
+    (H : SimpleGraph V) [Finite H.edgeSet] (w : Sym2 V → W) : W :=
   ∑ᶠ e ∈ H.edgeSet, w e
 
 @[simp]
@@ -87,10 +92,10 @@ theorem edgeWeightSum_eq_sum_edgeFinset {V W : Type*} [AddCommMonoid W]
     edgeWeightSum H w = ∑ e ∈ H.edgeFinset, w e := by
   rw [edgeWeightSum, ← H.coe_edgeFinset, finsum_mem_coe_finset]
 
-/-- `T` is a minimum-weight spanning tree (MST) of `G` with respect to edge weights `w` if `T` is a
-spanning tree of `G` whose total edge weight is less than or equal to that of every spanning tree
-of `G`. -/
-@[expose] def IsMST {V W : Type*} [AddCommMonoid W] [LE W]
+/-- `T` is a minimum-weight spanning tree (MST) of a finite simple graph `G` (`[Finite V]`) with
+respect to edge weights `w` if `T` is a spanning tree of `G` whose total edge weight is less than
+or equal to that of every spanning tree of `G`. -/
+@[expose] def IsMST {V W : Type*} [Finite V] [AddCommMonoid W] [LE W]
     (G : SimpleGraph V) (w : Sym2 V → W) (T : SimpleGraph V) : Prop :=
   IsSpanningTree G T ∧ ∀ T', IsSpanningTree G T' → edgeWeightSum T w ≤ edgeWeightSum T' w
 

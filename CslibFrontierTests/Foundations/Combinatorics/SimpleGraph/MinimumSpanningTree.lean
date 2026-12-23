@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
 import CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph
 
 /-! Checked `module` client tests for
@@ -15,10 +14,13 @@ import CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph
 1. Weighted triangle `K₃` (`Fin 3`, distinct weights `10, 20, 30`): nonvacuous instantiations of
    `existsUnique_isMST_of_injOn`, `IsMOE.mem_edgeSet_of_isMST_of_injOn`,
    `isMST_of_forall_isMOE_of_connected_of_injOn`, and agreement with sequential
-   `Kruskal.kruskalGraph`.
+   `Kruskal.kruskalGraph`, plus a negative finite witness showing `k3TreeB` (weight `50 > 30`) is
+   not an MST.
 2. Equal-weight `K₃` witness (`w _ = 1`, dropping `Set.InjOn w G.edgeSet`) exhibiting two distinct
    MSTs `k3TreeA ≠ k3TreeB` and instantiating `IsMST.exists_sup_edge_of_isMOE`
    ([GallagerHumbletSpira1983], §2 Property 1 without distinct weights).
+3. Infinite-domain boundary witnesses (`#check_failure`) confirming `IsMST` rejects `SimpleGraph ℕ`
+   and `edgeWeightSum` rejects `(⊤ : SimpleGraph ℕ)`.
 -/
 set_option linter.privateModule false
 
@@ -174,5 +176,39 @@ theorem k3_equal_weight_two_distinct_msts_and_property1 :
     ⟨⟨by decide, 0, Finset.mem_singleton_self 0, 2, by decide, rfl⟩, fun _ _ => le_rfl⟩
   have hExt := hMSTA.exists_sup_edge_of_isMOE bot_le (fun _ _ h => False.elim h) hMOE
   exact ⟨hne, hMSTA, hMSTB, hExt⟩
+
+/-- Negative finite witness: `k3TreeB` is a spanning tree of `K₃` with weight `50 > 30`, so it is
+not an MST under `k3Weight`. -/
+theorem k3TreeB_not_isMST :
+    IsSpanningTree (⊤ : SimpleGraph (Fin 3)) k3TreeB ∧
+    edgeWeightSum k3TreeB k3Weight = 50 ∧
+    ¬ IsMST (⊤ : SimpleGraph (Fin 3)) k3Weight k3TreeB := by
+  have hsumB : edgeWeightSum k3TreeB k3Weight = 50 := by
+    rw [edgeWeightSum_eq_sum_edgeFinset]
+    decide
+  refine ⟨k3TreeB_isSpanningTree, hsumB, fun hB => ?_⟩
+  have hle := hB.2 k3TreeA k3TreeA_isSpanningTree
+  rw [hsumB, k3_distinct_weight_unique_mst_and_blue_rule.2.2.2.1] at hle
+  omega
+
+-- Boundary witnesses: `IsMST` rejects infinite vertex types (`SimpleGraph ℕ`), and `edgeWeightSum`
+-- rejects infinite-edge graphs (`(⊤ : SimpleGraph ℕ)`).
+/--
+info: failed to synthesize instance of type class
+  Finite ℕ
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+-/
+#guard_msgs in
+#check_failure IsMST (⊤ : SimpleGraph ℕ) (fun _ => (1 : ℕ)) (⊥ : SimpleGraph ℕ)
+
+/--
+info: failed to synthesize instance of type class
+  Finite ↑⊤.edgeSet
+
+Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
+-/
+#guard_msgs in
+#check_failure edgeWeightSum (⊤ : SimpleGraph ℕ) (fun _ => (1 : ℕ))
 
 end CslibFrontierTests.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
