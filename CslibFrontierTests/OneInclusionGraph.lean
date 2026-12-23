@@ -178,7 +178,7 @@ theorem lintegral_error_thresholdClass_three_le_quarter :
   have hD : IsRealizableBy D (thresholdClass ℕ) :=
     ⟨thresholdConcept 4, ⟨4, rfl⟩, by simp [D, error, thresholdConcept]⟩
   have h := lintegral_error_oneInclusionLearner_le (m := 3)
-    card_le_one_of_setShatters_thresholdClass (measurable_of_countable _) hD
+    card_le_one_of_setShatters_thresholdClass hD
   exact h.trans_eq (by norm_num)
 
 /-- `1 / 2` and `1 / 100` in `(0, 1)`. -/
@@ -191,7 +191,7 @@ noncomputable def hundredth : Set.Ioo (0 : ℝ≥0) 1 := ⟨1 / 100, by norm_num
 theorem isPACLearnerFor_thresholdClass_three :
     IsPACLearnerFor 3 half half (thresholdClass ℕ) (realizableDistributions (thresholdClass ℕ)) :=
   isPACLearnerFor_oneInclusionLearner card_le_one_of_setShatters_thresholdClass
-    (measurable_of_countable _) (by simp only [half]; norm_num)
+    (by simp only [half]; norm_num)
 
 /-- Non-vacuity: `0` examples do not learn `thresholdClass ℕ` to accuracy and confidence `1 / 2`. -/
 theorem not_isPACLearnerFor_thresholdClass_zero :
