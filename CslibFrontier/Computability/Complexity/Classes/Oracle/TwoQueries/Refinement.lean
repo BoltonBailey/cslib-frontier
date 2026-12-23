@@ -7,15 +7,17 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProofSystem
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.BoundedQuery
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Hypothesis
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Search
-import Cslib.Foundations.Data.Polynomial.Monotone
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
-import CslibFrontier.Computability.Complexity.Classes.NP.Projection
 import CslibFrontier.Computability.Complexity.Classes.NP.TruthTable
+import CslibFrontier.Computability.Complexity.Classes.NP.UniqueRefinement
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Pad
+import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProofSystem
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -48,8 +50,6 @@ assignment or an `R`-proof, from which `y` is recovered.
 * `Cslib.Complexity.TwoQueries.exists_refinement`: [Fortnow2026, Theorem 19], first claim.
 * `Cslib.Complexity.TwoQueries.PNPCollapse.exists_xor_form`: Equation (1) of [Fortnow2026] for
   every language of `P^{NP}` under `PNPCollapse`.
-* `Cslib.Complexity.TwoQueries.mem_coNP_of_unique`: a single-valued sub-relation in `NP` is in
-  `coNP`, the step that puts the refinement in `NP ∩ coNP`.
 
 ## References
 
@@ -180,50 +180,6 @@ private theorem eq_of_bit_cert {s e : Prop} [Decidable s] (p y : Bool) (hse : ¬
   · have hs : ¬s := fun hs => hse ⟨hs, he⟩
     cases p <;> cases y <;> simp_all
 
-/-- **A sub-relation of a polynomial-time relation `W` with exactly one `y` for each `x` that has a
-witness is in `coNP` when it is in `NP`**, for witnesses of the length at most `ℓ (|x|)` of a
-polynomial, and `W` in `coNP`. The complement of `G` is `Wᶜ`, or a pair `(x, y)` for which some
-other `y'` has `(x, y') ∈ G`. -/
-theorem mem_coNP_of_unique {W G : Set (Str × Str)} {ℓ : Polynomial ℕ}
-    (hW : W ∈ coNP (encProd encBits encBits))
-    (hℓ : ∀ x y, (x, y) ∈ G → y.length ≤ ℓ.eval x.length) (hGW : G ⊆ W)
-    (hGNP : G ∈ NP (encProd encBits encBits))
-    (hunique : ∀ x, (∃ y, (x, y) ∈ W) → ∃! y, (x, y) ∈ G) :
-    G ∈ coNP (encProd encBits encBits) := by
-  have hB : {t : (Str × Str) × Str | t.2 ≠ t.1.2 ∧ (t.1.1, t.2) ∈ G} ∈
-      NP (encProd (encProd encBits encBits) encBits) := by
-    have h1 : {t : (Str × Str) × Str | t.2 ≠ t.1.2} ∈
-        NP (encProd (encProd encBits encBits) encBits) :=
-      P_subset_NP ⟨fun t => !decide (t.2 = t.1.2), by polytime, by simp⟩
-    have h2 : {t : (Str × Str) × Str | (t.1.1, t.2) ∈ G} ∈
-        NP (encProd (encProd encBits encBits) encBits) :=
-      PolyTimeReducible.mem_NP ⟨fun t => (t.1.1, t.2), by polytime, fun _ => Iff.rfl⟩ hGNP
-    exact inter_mem_NP h1 h2
-  have hex := mem_NP_setOf_exists_mem (enc := encProd encBits encBits) Decoder.bits hB ℓ
-  have hcompl : Gᶜ = Wᶜ ∪ {r | ∃ y', (encBits y').length ≤ ℓ.eval
-      ((encProd encBits encBits) r).length ∧ (r, y') ∈ {t : (Str × Str) × Str |
-        t.2 ≠ t.1.2 ∧ (t.1.1, t.2) ∈ G}} := by
-    ext ⟨x, y⟩
-    simp only [Set.mem_compl_iff, Set.mem_union, Set.mem_ofPred_eq]
-    constructor
-    · intro hnG
-      by_cases hxy : (x, y) ∈ W
-      · right
-        obtain ⟨y₀, hy₀, -⟩ := hunique x ⟨y, hxy⟩
-        refine ⟨y₀, ?_, fun h => hnG (h ▸ hy₀), hy₀⟩
-        have h2 := length_le_encProd_left encBits encBits (x, y)
-        simp only [encBits_apply] at h2
-        rw [encBits_apply]
-        exact (hℓ x y₀ hy₀).trans (ℓ.eval_mono h2)
-      · exact Or.inl hxy
-    · rintro (hxy | ⟨y', -, hne, hy'⟩) hG'
-      · exact hxy (hGW hG')
-      · obtain ⟨y₀, -, hu⟩ := hunique x ⟨y', hGW hy'⟩
-        exact hne ((hu y' hy').trans (hu y hG').symm)
-  change Gᶜ ∈ NP _
-  rw [hcompl]
-  exact union_mem_NP hW hex
-
 open Classical in
 /-- **[Fortnow2026, Theorem 19]**, the first claim. Assume `P^{NP} ⊆ P^{NP[1]}`, which is
 equivalent to the two-queries hypothesis `P^{NP[1]} = P^{NP[2]}` by [Fortnow2026, Theorem 2] (the
@@ -267,32 +223,19 @@ theorem exists_refinement (HP : PNPCollapse)
     obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp
       (List.find?_isSome.mpr (by simpa [hfounddef] using hx) :
         ((candList ℓ f V u x).find? fun y => c (x, y)).isSome = true)
-    simp only [hphidef, hy, Option.getD_some]
     have := List.find?_some hy
-    exact (hcW _).mpr this
-  -- no gap: every request of a failed search is certified
-  have hnongap : ∀ x, (∃ y, (x, y) ∈ W) → found x = false → ∀ j < ℓ.eval x.length,
-      u (x, j) ∈ 𝒮 ∨ u (x, j) ∈ E := by
-    intro x hex hx j hj
-    by_contra hcon
-    push Not at hcon
-    have hmem := cand_mem hℓ hfA hfN hVc (u := u) (hulen (x, j)) hcon.1 hcon.2 hex
-    have : found x = true := List.any_eq_true.mpr ⟨cand ℓ f V u (x, j),
-      List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩, (hcW (x, cand ℓ f V u (x, j))).mp hmem⟩
-    exact absurd (hx.symm.trans this) (by decide)
-  -- the certificates
+    simpa [hphidef, hy] using (hcW _).mpr this
+  -- the certificates for the answers: a satisfying assignment or an `R`-proof of the request
   let gd : Set ((Str × Str) × ℕ) := {t | xor (p (t.1.1, t.2)) (t.1.2.getD t.2 false) = true}
-  let ZA : Set ((Str × Str) × ℕ) := {t | u (t.1.1, t.2) ∈ 𝒮}
-  let ZE : Set ((Str × Str) × ℕ) := {t | u (t.1.1, t.2) ∈ E}
-  let Z : Set ((Str × Str) × ℕ) := gd.ite ZA ZE
-  have hgd : gd ∈ P (encProd (encProd encBits encBits) encUnary) :=
-    ⟨fun t => xor (p (t.1.1, t.2)) (t.1.2.getD t.2 false), by polytime, fun _ => Iff.rfl⟩
-  have hZA : ZA ∈ NP (encProd (encProd encBits encBits) encUnary) :=
-    PolyTimeReducible.mem_NP ⟨fun t => u (t.1.1, t.2), by polytime, fun _ => Iff.rfl⟩
-      image_SAT_mem_NP
-  have hZE : ZE ∈ NP (encProd (encProd encBits encBits) encUnary) :=
-    PolyTimeReducible.mem_NP ⟨fun t => u (t.1.1, t.2), by polytime, fun _ => Iff.rfl⟩ hE
-  have hZ : Z ∈ NP (encProd (encProd encBits encBits) encUnary) := ite_mem_NP hgd hZA hZE
+  let Z : Set ((Str × Str) × ℕ) := gd.ite {t | u (t.1.1, t.2) ∈ 𝒮} {t | u (t.1.1, t.2) ∈ E}
+  have hpre : ∀ S : Set Str, S ∈ NP encBits →
+      {t : (Str × Str) × ℕ | u (t.1.1, t.2) ∈ S} ∈
+        NP (encProd (encProd encBits encBits) encUnary) :=
+    fun S hS =>
+      PolyTimeReducible.mem_NP ⟨fun t => u (t.1.1, t.2), by polytime, fun _ => Iff.rfl⟩ hS
+  have hZ : Z ∈ NP (encProd (encProd encBits encBits) encUnary) :=
+    ite_mem_NP ⟨fun t => xor (p (t.1.1, t.2)) (t.1.2.getD t.2 false), by polytime, fun _ => Iff.rfl⟩
+      (hpre _ image_SAT_mem_NP) (hpre _ hE)
   have hCert : {r : Str × Str | ∀ j < ℓ.eval r.1.length, (r, j) ∈ Z} ∈
       NP (encProd encBits encBits) :=
     PolyTimeCTTReducible.mem_NP
@@ -300,18 +243,18 @@ theorem exists_refinement (HP : PNPCollapse)
   have hZmem : ∀ x y j, ((x, y), j) ∈ Z ↔
       (u (x, j) ∈ 𝒮 ∧ xor (p (x, j)) (y.getD j false) = true) ∨
         (u (x, j) ∈ E ∧ ¬ xor (p (x, j)) (y.getD j false) = true) := fun _ _ _ => Iff.rfl
-  -- the relation `G`
-  let G : Set (Str × Str) := {r | found r.1 = true ∧ r.2 = phi r.1} ∪
-    ({r | found r.1 = false} ∩ (W ∩ {r : Str × Str | ∀ j < ℓ.eval r.1.length, (r, j) ∈ Z}))
-  have hGW : G ⊆ W := by
-    rintro ⟨x, y⟩ (⟨hx, hy⟩ | ⟨-, hW', -⟩)
-    · exact (show y = phi x from hy) ▸ hphi_mem x hx
-    · exact hW'
+  -- no gap: every request of a failed search is certified, so the bits of `lam x` are
   have hcert_lam : ∀ x, (∃ y, (x, y) ∈ W) → found x = false →
       ∀ j < ℓ.eval x.length, ((x, lam x), j) ∈ Z := by
     intro x hex hx j hj
     rw [hZmem, hbit]
-    exact bit_cert _ (hnongap x hex hx j hj)
+    refine bit_cert _ ?_
+    by_contra hcon
+    push Not at hcon
+    have hmem := cand_mem hℓ hfA hfN hVc (u := u) (hulen (x, j)) hcon.1 hcon.2 hex
+    have : found x = true := List.any_eq_true.mpr ⟨cand ℓ f V u (x, j),
+      List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩, (hcW (x, cand ℓ f V u (x, j))).mp hmem⟩
+    exact absurd (hx.symm.trans this) (by decide)
   have hcert_unique : ∀ x y, (x, y) ∈ W → (∀ j < ℓ.eval x.length, ((x, y), j) ∈ Z) →
       y = lam x := by
     intro x y hy hZy
@@ -320,26 +263,9 @@ theorem exists_refinement (HP : PNPCollapse)
     have h2 : (lam x).getD j false = (lam x)[j] := by simp [List.getD_eq_getElem?_getD, hj']
     rw [← h1, ← h2, hbit]
     exact eq_of_bit_cert _ _ (fun h => hEA _ h.2 h.1) ((hZmem x y j).mp (hZy j (hℓ x y hy ▸ hj)))
-  have hunique : ∀ x, (∃ y, (x, y) ∈ W) → ∃! y, (x, y) ∈ G := by
-    intro x hex
-    cases hx : found x
-    · refine ⟨lam x, Or.inr ⟨hx, hlam_mem x hex, hcert_lam x hex hx⟩, ?_⟩
-      rintro y (⟨h, -⟩ | ⟨-, hy, hz⟩)
-      · simp [hx] at h
-      · exact hcert_unique x y hy hz
-    · refine ⟨phi x, Or.inl ⟨hx, rfl⟩, ?_⟩
-      rintro y (⟨-, hy⟩ | ⟨h, -⟩)
-      · exact hy
-      · simp [hx] at h
-  -- `G` is in `NP`
-  have hGNP : G ∈ NP (encProd encBits encBits) :=
-    union_mem_NP
-      (P_subset_NP ⟨fun r => found r.1 && decide (r.2 = phi r.1), by polytime, by simp⟩)
-      (inter_mem_NP (P_subset_NP ⟨fun r => !found r.1, by polytime, by simp⟩)
-        (inter_mem_NP (P_subset_NP hW) hCert))
-  have hGco := mem_coNP_of_unique (P_subset_coNP hW) (fun x y hy => (hℓ x y (hGW hy)).le) hGW
-    hGNP hunique
-  exact ⟨G, hGW, hGNP, hGco, hunique⟩
+  exact exists_refinement_of_selector hW (fun x y h => (hℓ x y h).le) hfound hphi hphi_mem hCert
+    fun x hex hx => ⟨lam x, ⟨hlam_mem x hex, hcert_lam x hex hx⟩,
+      fun y hy => hcert_unique x y hy.1 hy.2⟩
 
 end Main
 

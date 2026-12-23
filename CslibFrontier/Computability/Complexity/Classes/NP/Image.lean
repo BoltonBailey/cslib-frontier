@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Computability.Complexity.Classes.NP.Closure
+import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -23,8 +25,11 @@ decoded, and run the decider.
 
 The encodings of the members of a problem in `NP` form a problem in `NP` on words, when the
 encoding has a decoder (`Cslib.Complexity.mem_NP_image`): the verifier decodes the word, checks
-that it encodes what was decoded, and runs the verifier of the problem. In particular the
-encodings of the satisfiable formulas form a problem in `NP` on words
+that it encodes what was decoded, and runs the verifier of the problem. The encodings of the
+members of a problem in `coNP` form a problem in `coNP` (`Cslib.Complexity.mem_coNP_image`): the
+complement is the image of the complement together with the words that encode nothing.
+
+In particular the encodings of the satisfiable formulas form a problem in `NP` on words
 (`Cslib.Complexity.image_SAT_mem_NP`), an oracle language that answers, through the Cook–Levin
 reduction, every problem in `NP`.
 
@@ -32,6 +37,7 @@ reduction, every problem in `NP`.
 
 * `Cslib.Complexity.mem_P_image`: images of problems in `P` under encodings with decoders.
 * `Cslib.Complexity.mem_NP_image`: images of problems in `NP` under encodings with decoders.
+* `Cslib.Complexity.mem_coNP_image`: images of problems in `coNP` under encodings with decoders.
 * `Cslib.Complexity.image_SAT_mem_NP`: the encodings of the satisfiable formulas.
 -/
 
@@ -77,6 +83,14 @@ theorem mem_NP_image {β : Type} {encB : β ↪ List Bool} (D : Decoder encB) {B
     exact ⟨c, hc, by rw [D.decode_enc], by rw [D.decode_enc]; exact hVc⟩
   · rintro ⟨c, hc, hw, hVc⟩
     exact ⟨D.decode w, (hBV _).2 ⟨c, by rw [hw]; exact hc, hVc⟩, hw⟩
+
+/-- **Images of problems in `coNP`.** The encodings of the members of a problem in `coNP` form a
+problem in `coNP` on words, when the encoding has a decoder: the complement of the image is the
+image of the complement together with the words that encode nothing, which form a problem in `P`. -/
+theorem mem_coNP_image {β : Type} {encB : β ↪ List Bool} (D : Decoder encB) {B : Set β}
+    (hB : B ∈ coNP encB) : encB '' B ∈ coNP encBits := by
+  rw [mem_coNP, encB.injective.compl_image_eq, ← Set.image_univ]
+  exact union_mem_NP (mem_NP_image D hB) (P_subset_NP (compl_mem_P (mem_P_image D univ_mem_P)))
 
 /-- The encodings of the satisfiable formulas form a problem in `NP` on words. -/
 theorem image_SAT_mem_NP : encCNF '' SAT ∈ NP encBits :=

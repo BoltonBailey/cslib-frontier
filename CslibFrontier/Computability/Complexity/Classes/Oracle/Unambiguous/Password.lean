@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ClockedMachine
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Lowness
+import CslibFrontier.Computability.Complexity.AcceptCount.Unique
 import CslibFrontier.Foundations.Data.Polynomial.Countable
 
 /-!
@@ -148,14 +149,10 @@ theorem up_eq_np (b : ℕ → Block) :
   obtain ⟨M, hM⟩ := ClockedOracleMachine.exists_interpret_accept_eq hV
   let v : Verifier := ⟨M, p⟩
   let W := fun z => decide (request v z ∈ oracle b)
-  have hone (x : List Bool) : acceptCount W x ((size v).eval x.length) ≤ 1 := by
-    refine Finset.card_le_one.mpr ?_
-    intro u hu w hw
-    have h (z : Fin ((size v).eval x.length) → Bool) (hz : W (x, List.ofFn z) = true) :
-        List.ofFn z = password b v x :=
-      ((request_iff b v x _).mp (of_decide_eq_true hz)).1
-    exact List.ofFn_injective ((h u (Finset.mem_filter.mp hu).2).trans
-      (h w (Finset.mem_filter.mp hw).2).symm)
+  have hone (x : List Bool) : acceptCount W x ((size v).eval x.length) ≤ 1 :=
+    acceptCount_le_one fun y y' _ _ hy hy' =>
+      ((request_iff b v x y).mp (of_decide_eq_true hy)).1.trans
+        ((request_iff b v x y').mp (of_decide_eq_true hy')).1.symm
   refine ⟨_, ⟨size v, W, (computableInPolyTimeWithOracle_mem (oracle b)).preprocess
     (request_pt v), fun _ => rfl⟩, hone, fun x => ?_⟩
   have he : x ∈ L ↔ accepts (oracle b) v x := by
