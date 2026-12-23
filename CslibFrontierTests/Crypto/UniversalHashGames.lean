@@ -7,21 +7,12 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: local-only (test suite)
 
-import Cslib.Foundations.Data.BitString
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.UHF.Difference
-import CslibFrontier.Crypto.Primitives.UHF.PairwiseUnpredictability
 import CslibFrontier.Crypto.Primitives.UHF.PolynomialPrediction
-import CslibFrontier.Crypto.Primitives.UHF.XorHash.PRF
 import CslibFrontier.Crypto.Primitives.UHF.XorHash.Reduction
-import CslibFrontier.Crypto.Primitives.UHF.XorHash.Word
 import CslibFrontier.Crypto.Protocols.MAC.OneTime
-import CslibFrontier.Languages.Probabilistic.Semantics
-import CslibFrontier.Probability.HashFamily.Polynomial
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.Ring.BooleanRing
 
 set_option linter.privateModule false
 
@@ -398,18 +389,137 @@ theorem forgeExperiment_hash_unit_eq_one :
   · simp [forgeExperiment, ProbOracleComp.runLogWith, ProbOracleComp.runState, freshPair,
       ProbComp.eval_uniform, PMF.uniformOfFintype_unit]
 
+local instance : Fact (Nat.Prime 2) := ⟨by decide⟩
 local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
+local instance : Fact (Nat.Prime 17) := ⟨by decide⟩
 
-/-- A one-block cap suffices for the deterministic attack, with both prime-field stages PPT. -/
-example : ProbComp.eval
-    (predictionExperiment
-      (fun k (m : {m : List (ZMod 5) // m.length ≤ 1}) => xpolyHash k m.val)
-      (xpolyPrediction le_rfl)) true = 1 ∧
-    TwoStage.IsPPT Turing.MultiTapeTM.encUnit (encXpolyMessage 5 1)
-      (Turing.MultiTapeTM.encZMod 5) (encPredictionGuess (encXpolyMessage 5 1)
-        (Turing.MultiTapeTM.encZMod 5)) Turing.MultiTapeTM.encUnit
-      (fun _ => xpolyPrediction le_rfl) :=
-  ⟨eval_predictionExperiment_xpolyHash le_rfl, isPPT_xpolyPrediction le_rfl⟩
+/-- The single uniform strict PPT adversary `xpolyPredictionUniform` wins across varying prime
+moduli (`p = 2, 5, 17`) and length caps, matching `eval_predictionExperiment_xpolyHash`. -/
+example :
+    TwoStage.IsPPT Turing.MultiTapeTM.encNat encXpolyMessage Turing.MultiTapeTM.encNat
+      (encPredictionGuess encXpolyMessage Turing.MultiTapeTM.encNat) Turing.MultiTapeTM.encNat
+      (fun _ => xpolyPredictionUniform) ∧
+    ProbComp.eval (xpolyPredictionExperiment 2 1 xpolyPredictionUniform) true = 1 ∧
+    ProbComp.eval (xpolyPredictionExperiment 5 1 xpolyPredictionUniform) true = 1 ∧
+    ProbComp.eval (xpolyPredictionExperiment 17 3 xpolyPredictionUniform) true = 1 := by
+  refine ⟨isPPT_xpolyPredictionUniform, ?_, ?_, ?_⟩
+  · rw [eval_xpolyPredictionExperiment_xpolyPredictionUniform le_rfl,
+      eval_predictionExperiment_xpolyHash le_rfl]
+  · rw [eval_xpolyPredictionExperiment_xpolyPredictionUniform le_rfl,
+      eval_predictionExperiment_xpolyHash le_rfl]
+  · rw [eval_xpolyPredictionExperiment_xpolyPredictionUniform (by decide : 1 ≤ 3),
+      eval_predictionExperiment_xpolyHash (by decide : 1 ≤ 3)]
+
+/-- Refutation instantiated on an unbounded growing prime family `p n = Nat.minFac (n ! + 1)`. -/
+example :
+    ¬ Game.Indistinguishable
+      (xpolyPredictionGame (fun n => pure (Nat.minFac (n.factorial + 1))) (fun n => n + 1)
+        (σ := ℕ))
+      (fun _ _ => PMF.pure false)
+      (TwoStage.IsPPT Turing.MultiTapeTM.encNat encXpolyMessage Turing.MultiTapeTM.encNat
+        (encPredictionGuess encXpolyMessage Turing.MultiTapeTM.encNat)
+        Turing.MultiTapeTM.encNat) := by
+  refine not_indistinguishable_xpolyPredictionGame _ _ (fun n p hp => ?_) (fun _ => by omega)
+  simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hp
+  subst hp
+  exact Nat.minFac_prime (Nat.ne_of_gt (Nat.succ_lt_succ (Nat.factorial_pos n)))
+
+private def expDigestPrediction : TwoStage ℕ (List ℕ) ℕ (PredictionGuess (List ℕ) ℕ) ℕ where
+  choose p := pure ([], p)
+  guess p _ := pure ⟨[0], 2 ^ p⟩
+
+/-- Negative PPT witness: an adversary whose stage-2 digest has value `2 ^ p` (encoding length
+`p + 1`, exponential in `|encNat p| = O(log p)`) is rejected by the uniform binary-modulus
+`TwoStage.IsPPT` predicate. -/
+theorem not_isPPT_expDigestPrediction :
+    ¬ TwoStage.IsPPT Turing.MultiTapeTM.encNat encXpolyMessage Turing.MultiTapeTM.encNat
+      (encPredictionGuess encXpolyMessage Turing.MultiTapeTM.encNat) Turing.MultiTapeTM.encNat
+      (fun _ => expDigestPrediction) := by
+  intro h
+  obtain ⟨c, d, hlen⟩ := h.guess.length_le
+  have hmem (p : ℕ) : (⟨[0], 2 ^ p⟩ : PredictionGuess (List ℕ) ℕ) ∈
+      (ProbComp.eval (expDigestPrediction.guess p 0)).support := by
+    simp [expDigestPrediction]
+  have hbound (m : ℕ) : 2 ^ m + 1 ≤ c * (2 * m + 5) ^ d := by
+    have h1 := hlen (0, 2 ^ m, 0) ⟨[0], 2 ^ (2 ^ m)⟩ (hmem (2 ^ m))
+    have hdig : (Turing.MultiTapeTM.encNat (2 ^ (2 ^ m))).length ≤
+        (encPredictionGuess encXpolyMessage Turing.MultiTapeTM.encNat ⟨[0], 2 ^ (2 ^ m)⟩).length :=
+      encPredictionGuess_digest_length_le encXpolyMessage Turing.MultiTapeTM.encNat
+        ⟨[0], 2 ^ (2 ^ m)⟩
+    have hpow : (Turing.MultiTapeTM.encNat (2 ^ (2 ^ m))).length = 2 ^ m + 1 := by
+      simp only [Turing.MultiTapeTM.encNat_apply, Nat.size_eq_bits_len, Nat.size_pow]
+    have hin : (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encNat)
+        (0, 2 ^ m, 0)).length + 1 = 2 * m + 5 := by
+      simp only [Turing.MultiTapeTM.length_encProd, Turing.MultiTapeTM.encUnary_apply,
+        Turing.MultiTapeTM.encNat_apply, List.length_replicate, Nat.size_eq_bits_len,
+        Nat.size_pow, Nat.size_zero]
+      omega
+    calc
+      2 ^ m + 1 = (Turing.MultiTapeTM.encNat (2 ^ (2 ^ m))).length := hpow.symm
+      _ ≤ (encPredictionGuess encXpolyMessage Turing.MultiTapeTM.encNat
+            ⟨[0], 2 ^ (2 ^ m)⟩).length := hdig
+      _ ≤ c * ((Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+            (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encNat)
+            (0, 2 ^ m, 0)).length + 1) ^ d := h1
+      _ = c * (2 * m + 5) ^ d := by rw [hin]
+  have hpoly : Cslib.PolynomiallyBounded (fun m => c * (2 * m + 5) ^ d) := by
+    fun_prop
+  have hnegl : Negligible (fun _ : ℕ => (1 : ℝ≥0)) := by
+    refine negligible_of_le hpoly.negligible_div_two_pow fun m => ?_
+    rw [one_le_div (by positivity)]
+    exact_mod_cast Nat.le_of_succ_le (hbound m)
+  exact not_negligible_const one_ne_zero hnegl
+
+private def wrongDigestPrediction : TwoStage ℕ (List ℕ) ℕ (PredictionGuess (List ℕ) ℕ) ℕ where
+  choose p := pure ([], p)
+  guess p t := pure ⟨[0], (t * t + 1) % p⟩
+
+private def unreducedDigestPrediction : TwoStage ℕ (List ℕ) ℕ (PredictionGuess (List ℕ) ℕ) ℕ where
+  choose p := pure ([], p)
+  guess _ t := pure ⟨[0], t * t⟩
+
+private def nonCanonicalBlockPrediction :
+    TwoStage ℕ (List ℕ) ℕ (PredictionGuess (List ℕ) ℕ) ℕ where
+  choose p := pure ([0], p)
+  guess p t := pure ⟨[p], t⟩
+
+/-- Negative experiment witnesses: wrong digests, non-canonical blocks (`p ≥ p`), zero length cap,
+and composite moduli fail `xpolyPredictionExperiment`; omitting `% p` also fails to win with
+probability `1`. -/
+example :
+    ProbComp.eval (xpolyPredictionExperiment 5 1 wrongDigestPrediction) true = 0 ∧
+    ProbComp.eval (xpolyPredictionExperiment 5 1 nonCanonicalBlockPrediction) true = 0 ∧
+    ProbComp.eval (xpolyPredictionExperiment 5 0 xpolyPredictionUniform) true = 0 ∧
+    ProbComp.eval (xpolyPredictionExperiment 4 1 xpolyPredictionUniform) true = 0 ∧
+    ProbComp.eval (xpolyPredictionExperiment 5 1 unreducedDigestPrediction) true < 1 := by
+  have h5 : Nat.Prime 5 := Fact.out
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · have hwrong (k : ZMod 5) : (k.val * k.val + 1) % 5 ≠ (k * k).val := by
+      rw [ZMod.val_mul]
+      omega
+    simp [xpolyPredictionExperiment, h5, wrongDigestPrediction, xpolyHash, polyHash, hwrong]
+  · simp [xpolyPredictionExperiment, h5, nonCanonicalBlockPrediction]
+  · simp [xpolyPredictionExperiment, h5, xpolyPredictionUniform]
+  · simp [xpolyPredictionExperiment, show ¬ Nat.Prime 4 by decide]
+  · by_contra hge
+    have heq : ProbComp.eval (xpolyPredictionExperiment 5 1 unreducedDigestPrediction) true = 1 :=
+      le_antisymm (PMF.coe_le_one _ _) (not_lt.mp hge)
+    have hsupp := (PMF.apply_eq_one_iff _ _).mp heq
+    have hfalse : false ∈
+        (ProbComp.eval (xpolyPredictionExperiment 5 1 unreducedDigestPrediction)).support := by
+      simp only [xpolyPredictionExperiment, h5, ↓reduceDIte, unreducedDigestPrediction,
+        ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind,
+        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
+        PMF.mem_support_uniformOfFintype, true_and]
+      refine ⟨(3 : ZMod 5), ?_⟩
+      have h3 : (3 : ZMod 5).val = 3 := ZMod.val_natCast_of_lt (by decide : 3 < 5)
+      have hne : (3 : ZMod 5).val * (3 : ZMod 5).val ≠ ((3 : ZMod 5) * 3).val := by
+        rw [ZMod.val_mul, h3]
+        decide
+      simp [xpolyHash, polyHash, hne]
+    rw [hsupp, Set.mem_singleton_iff] at hfalse
+    exact Bool.false_ne_true hfalse
 
 /-- External-module transparency witness for exposed `collisionPairToBatch`: preserves order
 `[pair.first, pair.second]` rather than reversing `[0, 1]` to `[1, 0]`. -/

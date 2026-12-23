@@ -10852,7 +10852,9 @@ register_result "xpoly-hash-prediction" where
   scope := "The first query is the empty message, with digest equal to the key. The second \
     message is the singleton zero, and the adversary predicts the square of the first digest. \
     The attack wins with probability one for any finite field and any length bound of at \
-    least one. Both stages have strict PPT certificates at each prime modulus."
+    least one. Over prime fields, a single uniform strict PPT two-stage adversary taking the \
+    modulus in binary realizes the attack via binary multiplication and remainder across all \
+    prime-supported setups."
 
 register_result "variable-length-polynomial-not-universal" where
   title := "The coefficient hash Hfpoly fails universality on variable-length messages"
