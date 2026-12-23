@@ -120,8 +120,9 @@ register_result "unique-omega-decodability-of-encodings" where
   scope := "For a map `f : β → List α` with nonempty values, proves that encoding ω-sequences \
     over `β` letter by letter (`s ↦ (s.map f).flatten`) is injective if and only if `f` is \
     injective and `Set.range f` is an ω-code. The case η = * is \
-    `Cslib.Language.injective_languageHom_lift_iff`; the cases η = −ω, ζ and the bounded \
-    variants are not formalized."
+    `Cslib.Language.injective_languageHom_lift_iff`; the cases η = −ω, ζ are entry \
+    `unique-neg-omega-and-zeta-decodability-of-encodings`; the bounded variants are not \
+    formalized."
 
 register_result "finite-deciphering-delay-omega-codes" where
   title := "A finite language has finite deciphering delay iff it is an ω-code"

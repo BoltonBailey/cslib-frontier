@@ -708,6 +708,13 @@ theorem IsSuffixFree.isNegOmegaCode {K : Set (List α)} (h : IsSuffixFree K) (hK
     IsNegOmegaCode K :=
   IsPrefixFree.isOmegaCode ((isSuffixFree_iff_isPrefixFree_reverse K).mp h) fun h0 => hK h0
 
+/-- **[JurgensenKonstantinidis1997, Example 3.1(2)]** Block codes, whose words all have the same
+positive length, are (−ω)-codes. -/
+theorem isNegOmegaCode_of_forall_length_eq {K : Set (List α)} {n : ℕ} (hn : 0 < n)
+    (hK : ∀ w ∈ K, w.length = n) : IsNegOmegaCode K :=
+  isOmegaCode_of_forall_length_eq hn fun w hw => by
+    simpa using hK _ (_root_.Language.mem_reverse.mp hw)
+
 /-- **[JurgensenKonstantinidis1997, Example 3.1(4)]** `{0, 01, 11}` is a (−ω)-code. -/
 theorem isNegOmegaCode_omegaCodeExample : IsNegOmegaCode omegaCodeExample :=
   IsSuffixFree.isNegOmegaCode isSuffixFree_omegaCodeExample (by simp [omegaCodeExample])
