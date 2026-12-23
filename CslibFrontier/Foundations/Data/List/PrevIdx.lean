@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.List.FindLastMatchIdx
+import CslibFrontier.Foundations.Data.Option
 
 /-!
 # Last matching index before a cutoff
@@ -98,18 +99,42 @@ theorem exists_mem_listPrevIdx?_append_iff {l r : List α} {P : α → Bool} {k 
     · refine ⟨l.length + i, by omega, by omega, w, ?_, hP⟩
       rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left, hw]
 
-private theorem eq_of_exists_mem_ge_iff {β : Type*} [PartialOrder β] {x y : Option β}
-    (h : ∀ a, (∃ i ∈ x, a ≤ i) ↔ ∃ i ∈ y, a ≤ i) : x = y := by
-  cases x <;> cases y
-  · rfl
-  · rename_i j
-    simpa using h j
-  · rename_i i
-    simpa using h i
-  · rename_i i j
-    apply congrArg some
-    exact le_antisymm (by simpa using (h i).mp ⟨i, rfl, le_rfl⟩)
-      (by simpa using (h j).mpr ⟨j, rfl, le_rfl⟩)
+/-- No position lies before the cutoff `0`. -/
+@[simp] theorem listPrevIdx?_zero (l : List α) (P : α → Bool) : listPrevIdx? l P 0 = none := by
+  simp [listPrevIdx?]
+
+/-- A miss is certified by the predicate failing on the whole list. -/
+theorem listPrevIdx?_eq_none_of_forall {l : List α} {P : α → Bool} {k : ℕ}
+    (h : ∀ x ∈ l, P x = false) : listPrevIdx? l P k = none :=
+  listPrevIdx?_eq_none_iff.mpr fun x hx => h x (List.mem_of_mem_take hx)
+
+/-- A cutoff past the end of the list inspects the whole list. -/
+theorem listPrevIdx?_of_length_le {l : List α} {P : α → Bool} {k : ℕ} (h : l.length ≤ k) :
+    listPrevIdx? l P k = listPrevIdx? l P l.length := by
+  simp [listPrevIdx?, List.take_of_length_le h]
+
+/-- The cutoff may be clipped to the length of the list. -/
+theorem listPrevIdx?_min_length (l : List α) (P : α → Bool) (k : ℕ) :
+    listPrevIdx? l P (min l.length k) = listPrevIdx? l P k := by
+  by_cases h : l.length ≤ k
+  · rw [Nat.min_eq_left h, listPrevIdx?_of_length_le h]
+  · rw [Nat.min_eq_right (le_of_not_ge h)]
+
+/-- The search only depends on the predicate on members of the list. -/
+theorem listPrevIdx?_congr {l : List α} {P Q : α → Bool} {k : ℕ}
+    (h : ∀ x ∈ l, P x = Q x) : listPrevIdx? l P k = listPrevIdx? l Q k := by
+  refine ForMathlib.Option.eq_of_exists_mem_ge_iff fun a => ?_
+  simp only [exists_mem_listPrevIdx?_iff]
+  exact exists_congr fun j => and_congr_right fun _ => and_congr_right fun _ =>
+    exists_congr fun w => and_congr_right fun hw => by rw [h w (List.mem_of_getElem? hw)]
+
+/-- Searching a mapped list is searching the original list for the pulled-back predicate. -/
+theorem listPrevIdx?_map {β : Type*} (f : α → β) (l : List α) (P : β → Bool) (k : ℕ) :
+    listPrevIdx? (l.map f) P k = listPrevIdx? l (fun x => P (f x)) k := by
+  refine ForMathlib.Option.eq_of_exists_mem_ge_iff fun a => ?_
+  simp only [exists_mem_listPrevIdx?_iff, List.getElem?_map]
+  refine exists_congr fun j => and_congr_right fun _ => and_congr_right fun _ => ?_
+  cases l[j]? <;> simp
 
 /-- A hit in the right block takes precedence and is shifted by the left block's length. -/
 theorem listPrevIdx?_append (l₁ l₂ : List α) (P : α → Bool) (k : ℕ) :
@@ -118,14 +143,12 @@ theorem listPrevIdx?_append (l₁ l₂ : List α) (P : α → Bool) (k : ℕ) :
       else match listPrevIdx? l₂ P (k - l₁.length) with
         | some j => some (l₁.length + j)
         | none => listPrevIdx? l₁ P l₁.length := by
-  apply eq_of_exists_mem_ge_iff
+  apply ForMathlib.Option.eq_of_exists_mem_ge_iff
   intro a
   rw [exists_mem_listPrevIdx?_append_iff]
   by_cases hk : k ≤ l₁.length
   · simp [hk, Nat.sub_eq_zero_of_le hk, listPrevIdx?]
-  · have hl : listPrevIdx? l₁ P k = listPrevIdx? l₁ P l₁.length := by
-      simp [listPrevIdx?, List.take_of_length_le (le_of_not_ge hk)]
-    rw [ite_eq_right hk, hl]
+  · rw [ite_eq_right hk, listPrevIdx?_of_length_le (le_of_not_ge hk)]
     cases he : listPrevIdx? l₂ P (k - l₁.length) with
     | none => simp
     | some j =>
@@ -148,12 +171,14 @@ theorem listPrevIdx?_any_mem [DecidableEq α] (l : List α) (os : List α) (k : 
   | nil => simp [listPrevIdx?_eq_none_iff]
   | cons o os ih =>
     simp only [List.map_cons, List.foldr_cons, ← ih]
-    apply eq_of_exists_mem_ge_iff
+    apply ForMathlib.Option.eq_of_exists_mem_ge_iff
     intro a
     simp only [exists_mem_max_iff, exists_mem_listPrevIdx?_iff, decide_eq_true_eq,
       List.mem_cons, and_or_left, exists_or]
 
-private theorem exists_mem_flatMap_range_iff {B : ℕ → List α} {P : α → Bool} {k a b : ℕ} :
+/-- A hit in a concatenation of blocks reaches a lower bound precisely when some block's local
+hit does, with the cutoff and the bound translated by the lengths of the preceding blocks. -/
+theorem exists_mem_listPrevIdx?_flatMap_range_iff {B : ℕ → List α} {P : α → Bool} {k a b : ℕ} :
     (∃ i ∈ listPrevIdx? ((List.range k).flatMap B) P b, a ≤ i) ↔
       ∃ t < k,
         let off := ((List.range t).flatMap B).length
@@ -182,8 +207,8 @@ theorem listPrevIdx?_flatMap_range (B : ℕ → List α) (k : ℕ) (P : α → B
       ((ts.filter (· < k)).map fun t =>
         let off := ((List.range t).flatMap B).length
         (listPrevIdx? (B t) P (bound - off)).map (off + ·)).foldr max none := by
-  refine eq_of_exists_mem_ge_iff fun a => ?_
-  rw [exists_mem_flatMap_range_iff, exists_mem_foldr_max_map_iff]
+  refine ForMathlib.Option.eq_of_exists_mem_ge_iff fun a => ?_
+  rw [exists_mem_listPrevIdx?_flatMap_range_iff, exists_mem_foldr_max_map_iff]
   refine exists_congr fun t => ?_
   rw [List.mem_filter, decide_eq_true_eq]
   by_cases ht : t < k
@@ -194,9 +219,7 @@ theorem listPrevIdx?_flatMap_range (B : ℕ → List α) (k : ℕ) (P : α → B
     rw [shift]
     by_cases hm : t ∈ ts
     · simp only [ht, hm, true_and]
-    · have miss (b : ℕ) : listPrevIdx? (B t) P b = none :=
-        listPrevIdx?_eq_none_iff.mpr fun x hx => hcover t ht hm x (List.mem_of_mem_take hx)
-      simp [hm, miss]
+    · simp [hm, listPrevIdx?_eq_none_of_forall (hcover t ht hm)]
   · simp [ht]
 
 /-- If all matches lie in one block, only its local search and offset are needed. -/

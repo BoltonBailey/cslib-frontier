@@ -29,6 +29,8 @@ computation that may fail as an `Option` and relating results up to `r` uses exa
   inherits the properties of `r`.
 * `Option.rel_eq_iff`: lifting equality gives equality.
 * `Option.Rel.bind`: binding related values to related continuations gives related values.
+* `Cslib.ForMathlib.Option.eq_of_exists_mem_ge_iff`: an optional value in a partial order is
+  determined by the lower bounds it reaches.
 -/
 
 public section
@@ -119,3 +121,21 @@ theorem Rel.bind {s : γ → δ → Prop} {o₁ : Option α} {o₂ : Option β} 
   | some h => exact hfg _ _ h
 
 end Option
+
+namespace Cslib.ForMathlib.Option
+
+/-- An optional value in a partial order is determined by the lower bounds it reaches. -/
+theorem eq_of_exists_mem_ge_iff {β : Type*} [PartialOrder β] {x y : Option β}
+    (h : ∀ a, (∃ i ∈ x, a ≤ i) ↔ ∃ i ∈ y, a ≤ i) : x = y := by
+  cases x <;> cases y
+  · rfl
+  · rename_i j
+    simpa using h j
+  · rename_i i
+    simpa using h i
+  · rename_i i j
+    apply congrArg some
+    exact le_antisymm (by simpa using (h i).mp ⟨i, rfl, le_rfl⟩)
+      (by simpa using (h j).mpr ⟨j, rfl, le_rfl⟩)
+
+end Cslib.ForMathlib.Option

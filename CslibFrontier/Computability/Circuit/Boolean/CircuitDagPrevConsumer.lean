@@ -74,6 +74,12 @@ def argWires (cd : List (Op × List ℕ) × List ℕ) : List ℕ :=
     (argWires cd).length = dagArity cd.1 := by
   simp [argWires, dagArity, List.length_flatMap]
 
+/-- A valid cache counts the argument wires of each node. -/
+theorem DagCache.Valid.arity_eq {W S F : Type*} [DagWireMap W] [DagSubstMap S] [DagCodeFamily F]
+    {D : Dag W S F} {K : DagCache} (hK : K.Valid D) (i : ℕ) :
+    K.arity i = (argWires (D.code i)).length := by
+  rw [(hK i).2.2, length_argSlots, length_argWires, dagArity]
+
 /-- A code without gates has no argument wires. -/
 @[simp] theorem argWires_nil_fst (outs : List ℕ) : argWires ([], outs) = [] := rfl
 
