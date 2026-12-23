@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Basic
+public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.EdgeGeneration
 import Mathlib.Algebra.Order.Group.Int
 import Mathlib.Algebra.Order.Monoid.Prod
 import Mathlib.Data.Finset.Max
@@ -33,6 +34,8 @@ one inequality.
 
 * `STNU.not_isDynamicallyControllable_of_hasSRNLoop`: a semi-reducible negative loop rules out
   dynamic controllability.
+* `STNU.IsDynamic.le_of_generates`, `STNU.IsDynamic.wait_of_generates`: every viable dynamic
+  strategy respects the generated ordinary edges and waits.
 * `STNU.not_isDynamicallyControllable_of_hasSRNLoop_of_dense`: for instantaneous reaction and
   densely ordered times, also when least durations may be `0`.
 * `STNU.not_isCausallyControllable_of_hasSRNLoop`: it also rules out causal controllability.
@@ -470,6 +473,28 @@ private theorem Plays.not_hasSRNLoop [Finite V] (hp : N.Plays P π dur σ r r') 
   have := hp.le_of_isWalk (key.1.mono fun e he => ⟨key.2.2 e he, hl e he⟩)
   rw [key.2.1] at this
   exact absurd this (not_le.mpr (add_lt_of_neg_right _ hneg))
+
+/-- **Generated ordinary edges are sound**: every viable dynamic strategy meets them. -/
+theorem IsDynamic.le_of_generates [Finite V] {σ : (K → G) → V → G} (hd : N.IsDynamic σ r)
+    (hN : N.WellFormed) (hv : N.IsViable σ) {u v : V} {w : G} (h : N.Generates r none u v w)
+    {ω : K → G} (hω : N.IsSituation ω) : σ ω v ≤ σ ω u + w :=
+  have hp := hd.plays_of_wellFormed hN hv
+  h.of_rules (fun _ => hp.holds_of_hasEdge) hp.holds_of_rule ω ⟨hω, fun _ => trivial⟩
+
+/-- **Generated upper-case edges are waits**: in every viable dynamic strategy, an upper-case edge
+of length `w` from `d` makes `d` come at least `-w` after the activation of the link, or not before
+the link ends. -/
+theorem IsDynamic.wait_of_generates [Finite V] {σ : (K → G) → V → G} (hd : N.IsDynamic σ r)
+    (hN : N.WellFormed) (hv : N.IsViable σ) {k : K} {d a : V} {w : G}
+    (h : N.Generates r (some k) d a w) {ω : K → G} (hω : N.IsSituation ω) :
+    σ ω (N.act k) ≤ σ ω d + w ∨ σ ω (N.tgt k) ≤ σ ω d := by
+  have hp := hd.plays_of_wellFormed hN hv
+  obtain ⟨-, h⟩ := h.of_rules (fun _ => hp.holds_of_hasEdge) hp.holds_of_rule
+  have := hp.wait k (d := d) (u := w + N.upper k) (fun ω hω => by
+    have := h ω hω
+    rwa [add_assoc] at this) ⟨hω, fun _ => trivial⟩
+  refine this.imp_left fun h => h.trans_eq ?_
+  simp [← add_assoc]
 
 /-- **A semi-reducible negative loop rules out dynamic controllability**
 ([Hunsberger2016][Hunsberger2016], Theorem 4, for delayed reaction). -/

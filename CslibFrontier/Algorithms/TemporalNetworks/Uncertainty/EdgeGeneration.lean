@@ -76,6 +76,16 @@ def Generates (N : STNU V K G) (r : Reaction) (l : Option K) (u v : V) (w : G) :
 
 variable {N : STNU V K G} {r : Reaction}
 
+/-- What holds for the edges of the network and is preserved by the rules holds for the generated
+edges. -/
+theorem Generates.of_rules {P : Edge V K G → Prop} (hE : ∀ e, N.HasEdge e → P e)
+    (hR : ∀ {es e}, N.Rule r es e → (∀ e ∈ es, P e) → P e) {l : Option K} {u v : V} {w : G}
+    (h : N.Generates r l u v w) : P ⟨u, l.elim .ordinary .upper, w, v⟩ := by
+  obtain ⟨es, hw, ht⟩ := h
+  have := (isWalk_of_reflTransGen_transforms hR ht (hw.mono fun e he => hE e (hw.mem e he))).2.2 _
+    (.head _)
+  cases l <;> exact this
+
 private theorem transforms_append {as as' bs bs' : List (Edge V K G)}
     (ha : Relation.ReflTransGen (N.Transforms r) as as')
     (hb : Relation.ReflTransGen (N.Transforms r) bs bs') :

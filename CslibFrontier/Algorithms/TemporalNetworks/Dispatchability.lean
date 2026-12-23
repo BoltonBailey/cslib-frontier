@@ -69,7 +69,8 @@ of `x`, `y` and `H` differs from the source's, for the reason given below.
   not be, and (iii) need not imply the other conditions: an example at the end of this file
   satisfies it but is not dispatchable. The proof here goes from (i) to (iv) directly.
 
-There is no claim about running time, or about making a network dispatchable.
+There is no claim about running time, or about making a network dispatchable. For networks with
+uncertain durations, `Uncertainty.DispatchableForm` does the latter.
 
 ## Main definitions
 
@@ -82,6 +83,7 @@ There is no claim about running time, or about making a network dispatchable.
 
 * `Cslib.Algorithms.TemporalNetworks.isDispatchable_iff_hasVeePaths`: a network is dispatchable
   exactly when it has vee-paths.
+* `Cslib.Algorithms.TemporalNetworks.hasVeePaths_of_merge`: a local criterion for vee-paths.
 * `Cslib.Algorithms.TemporalNetworks.IsDispatchable.exists_isExecution_ge`: in a dispatchable
   network it does no harm to wait until the next deadline.
 
@@ -287,11 +289,6 @@ private def Vee (D d : V → V → WithTop G) (x y : V) : Prop :=
     (∀ a ∈ p, (distanceGraph D).weight a < 0) ∧ (∀ a ∈ q, 0 ≤ (distanceGraph D).weight a) ∧
     ((distanceGraph D).walkWeight (p ++ q) : WithTop G) = d x y
 
-omit [AddCommGroup G] [LinearOrder G] in
-private theorem coe_weight (D : V → V → WithTop G) (e : {e : V × V // D e.1 e.2 ≠ ⊤}) :
-    ((distanceGraph D).weight e : WithTop G) = D e.val.1 e.val.2 :=
-  WithTop.coe_untop _ _
-
 private theorem IsDist.le_walkWeight [IsOrderedAddMonoid G] {D d : V → V → WithTop G}
     (hd : IsDist D d) {y : V} : ∀ {x : V} {p}, (distanceGraph D).IsWalk (fun _ => True) x y p →
       d x y ≤ ((distanceGraph D).walkWeight p : G)
@@ -300,7 +297,7 @@ private theorem IsDist.le_walkWeight [IsOrderedAddMonoid G] {D d : V → V → W
     simp [hd.self]
   | _, a :: p, ⟨h, _, hp⟩ => by
     subst h
-    rw [ArcGraph.walkWeight_cons, WithTop.coe_add, coe_weight]
+    rw [ArcGraph.walkWeight_cons, WithTop.coe_add, coe_distanceGraph_weight]
     exact (hd.tri _ _ _).trans (add_le_add (hd.le _ _) (hd.le_walkWeight hp))
 
 private theorem exists_isDist [IsOrderedAddMonoid G] [Finite V] {D : V → V → WithTop G}
@@ -352,13 +349,13 @@ private theorem exists_mem_of_neg {s : V → G} {l : List V} (h : IsExecution D 
   | [], u, hu, hw, _ => ⟨u, hu, rfl, hw, by simp⟩
   | a :: p, _, hu, ⟨rfl, _, hw⟩, hp => by
     have ha : D a.val.1 a.val.2 < 0 := by
-      rw [← coe_weight D a]
+      rw [← coe_distanceGraph_weight D a]
       exact_mod_cast hp a List.mem_cons_self
     have hm := h.mem_of_neg _ hu _ ha
     obtain ⟨z, hz, huz, hzw, hle⟩ := exists_mem_of_neg h hm hw fun b hb => hp b (.tail _ hb)
     refine ⟨z, hz, ⟨rfl, trivial, huz⟩, hzw, hle.trans ?_⟩
     have : (s a.val.2 : WithTop G) ≤ s a.val.1 + D a.val.1 a.val.2 := h.le_add _ hu _ hm
-    rw [← coe_weight D a] at this
+    rw [← coe_distanceGraph_weight D a] at this
     rw [ArcGraph.walkWeight_cons, ← add_assoc]
     exact add_le_add_left (by exact_mod_cast this) _
 
@@ -391,7 +388,7 @@ private theorem timeOrNow_le_of_nonneg (hd : IsDist D d) {s : V → G} {l' : Lis
     rw [← hc]
     simpa [timeOrNow, hz] using (by exact_mod_cast hs : (s z : WithTop G) ≤ s x + c)
   | b :: q, _, c, hz, hdz, hs, ⟨rfl, _, hw⟩, hq, hc => by
-    have hb := coe_weight D b
+    have hb := coe_distanceGraph_weight D b
     set e := (distanceGraph D).weight b
     have he : 0 ≤ e := hq b List.mem_cons_self
     have hq' : ∀ b ∈ q, 0 ≤ (distanceGraph D).weight b := fun b hb => hq b (.tail _ hb)
@@ -536,7 +533,7 @@ private theorem vee_cons {x x' y : V} (hneg : D x x' < 0)
     (hv : Vee D d x' y) (h : D x x' + d x' y = d x y) : Vee D d x y := by
   obtain ⟨p, q, hw, hp, hq, hpq⟩ := hv
   let a : {e : V × V // D e.1 e.2 ≠ ⊤} := ⟨(x, x'), (hneg.trans_le le_top).ne⟩
-  have ha := coe_weight D a
+  have ha := coe_distanceGraph_weight D a
   refine ⟨a :: p, q, ⟨rfl, trivial, hw⟩, ?_, hq, ?_⟩
   · intro b hb
     rcases List.mem_cons.mp hb with rfl | hb
@@ -549,7 +546,7 @@ private theorem vee_concat {x z y : V} (htop : D z y ≠ ⊤)
     (hnonneg : 0 ≤ D z y) (hv : Vee D d x z) (h : d x z + D z y = d x y) : Vee D d x y := by
   obtain ⟨p, q, hw, hp, hq, hpq⟩ := hv
   let a : {e : V × V // D e.1 e.2 ≠ ⊤} := ⟨(z, y), htop⟩
-  have ha := coe_weight D a
+  have ha := coe_distanceGraph_weight D a
   refine ⟨p, q ++ [a], ?_, hp, ?_, ?_⟩
   · rw [← List.append_assoc]
     exact hw.append ⟨rfl, trivial, rfl⟩
@@ -894,6 +891,156 @@ theorem isDispatchable_iff_hasVeePaths [IsOrderedAddMonoid G] [Finite V]
     obtain ⟨s', r, h₁, h₂, h₃⟩ := exists_complete_of_exists_concat (P := IsDispatch D)
       (fun h => h.nodup) (fun h hvl => exists_concat hd hv hπ h hvl) hl
     exact ⟨s', r, h₁, h₂.toIsExecution, h₃⟩
+
+/-! ### Merging arcs -/
+
+section Merge
+
+variable [IsOrderedAddMonoid G] {D : V → V → WithTop G}
+
+/-- A nonnegative arc before a negative one can be replaced by a single arc, or by nothing. -/
+private def Merges (D : V → V → WithTop G) : Prop :=
+  ∀ a b : {e : V × V // D e.1 e.2 ≠ ⊤}, a.val.2 = b.val.1 → 0 ≤ (distanceGraph D).weight a →
+    (distanceGraph D).weight b < 0 → ∃ m,
+      (distanceGraph D).IsWalk (fun _ => True) a.val.1 b.val.2 m ∧ m.length ≤ 1 ∧
+        (distanceGraph D).walkWeight m ≤
+          (distanceGraph D).weight a + (distanceGraph D).weight b
+
+/-- Merging turns a walk into a vee-path that is no longer. -/
+private theorem Merges.exists_vee (hD : Merges D) {j : V} :
+    ∀ {r : List {e : V × V // D e.1 e.2 ≠ ⊤}} {i : V},
+      (distanceGraph D).IsWalk (fun _ => True) i j r →
+      ∃ p q, (distanceGraph D).IsWalk (fun _ => True) i j (p ++ q) ∧
+        (∀ a ∈ p, (distanceGraph D).weight a < 0) ∧ (∀ a ∈ q, 0 ≤ (distanceGraph D).weight a) ∧
+        (p ++ q).length ≤ r.length ∧
+        (distanceGraph D).walkWeight (p ++ q) ≤ (distanceGraph D).walkWeight r := by
+  have cons : ∀ p q : List {e : V × V // D e.1 e.2 ≠ ⊤}, ∀ a : {e : V × V // D e.1 e.2 ≠ ⊤},
+      (distanceGraph D).IsWalk (fun _ => True) a.val.2 j (p ++ q) →
+      (∀ a ∈ p, (distanceGraph D).weight a < 0) → (∀ a ∈ q, 0 ≤ (distanceGraph D).weight a) →
+      ∃ p' q', (distanceGraph D).IsWalk (fun _ => True) a.val.1 j (p' ++ q') ∧
+        (∀ a ∈ p', (distanceGraph D).weight a < 0) ∧ (∀ a ∈ q', 0 ≤ (distanceGraph D).weight a) ∧
+        (p' ++ q').length ≤ (p ++ q).length + 1 ∧ (distanceGraph D).walkWeight (p' ++ q') ≤
+          (distanceGraph D).weight a + (distanceGraph D).walkWeight (p ++ q) := by
+    intro p q
+    induction p with
+    | nil =>
+      intro a hw _ hq
+      rcases lt_or_ge ((distanceGraph D).weight a) 0 with ha | ha
+      · exact ⟨[a], q, ⟨rfl, trivial, hw⟩, by simpa using ha, hq, by simp, by simp⟩
+      · exact ⟨[], a :: q, ⟨rfl, trivial, hw⟩, by simp,
+          List.forall_mem_cons.mpr ⟨ha, hq⟩, by simp, by simp⟩
+    | cons b p ih =>
+      intro a hw hp hq
+      rcases lt_or_ge ((distanceGraph D).weight a) 0 with ha | ha
+      · exact ⟨a :: b :: p, q, ⟨rfl, trivial, hw⟩, by simpa using ⟨ha, by simpa using hp⟩, hq,
+          by simp, by simp⟩
+      obtain ⟨hab, -, hw⟩ := hw
+      obtain ⟨hb, hp⟩ := List.forall_mem_cons.mp hp
+      obtain ⟨m, hm, hl, hle⟩ := hD a b hab.symm ha hb
+      match m, hl with
+      | [], _ =>
+        change a.val.1 = b.val.2 at hm
+        refine ⟨p, q, by rw [hm]; exact hw, hp, hq, by simp; omega, ?_⟩
+        rw [List.cons_append, ArcGraph.walkWeight_cons, ← add_assoc]
+        exact le_add_of_nonneg_left (by simpa using hle)
+      | [c], _ =>
+        obtain ⟨hc, -, hcb⟩ := hm
+        obtain hcb : c.val.2 = b.val.2 := hcb
+        obtain hc : c.val.1 = a.val.1 := hc
+        obtain ⟨p', q', h₁, h₂, h₃, h₄, h₅⟩ := ih c (by rw [hcb]; exact hw) hp hq
+        refine ⟨p', q', hc ▸ h₁, h₂, h₃, h₄.trans (by simp), h₅.trans ?_⟩
+        rw [List.cons_append, ArcGraph.walkWeight_cons, ← add_assoc]
+        exact add_le_add_left (by simpa using hle) _
+  intro r
+  induction r with
+  | nil => exact fun h => ⟨[], [], h, by simp, by simp, by simp, by simp⟩
+  | cons a r ih =>
+    rintro i ⟨rfl, -, h⟩
+    obtain ⟨p, q, h₁, h₂, h₃, h₄, h₅⟩ := ih h
+    obtain ⟨p', q', h₁', h₂', h₃', h₄', h₅'⟩ := cons p q a h₁ h₂ h₃
+    refine ⟨p', q', h₁', h₂', h₃', h₄'.trans (by simpa using h₄), h₅'.trans ?_⟩
+    rw [ArcGraph.walkWeight_cons]
+    gcongr
+
+/-- Merging leaves no negative closed walk if negative arcs lead to a higher rank. -/
+private theorem Merges.walkWeight_nonneg (hD : Merges D) {rank : V → ℕ}
+    (hr : ∀ u v, D u v < 0 → rank u < rank v) : ∀ (n : ℕ) {i : V}
+      {r : List {e : V × V // D e.1 e.2 ≠ ⊤}}, r.length ≤ n →
+      (distanceGraph D).IsWalk (fun _ => True) i i r → 0 ≤ (distanceGraph D).walkWeight r := by
+  have up : ∀ (p : List {e : V × V // D e.1 e.2 ≠ ⊤}) {i j : V},
+      (distanceGraph D).IsWalk (fun _ => True) i j p →
+      (∀ a ∈ p, (distanceGraph D).weight a < 0) → rank i ≤ rank j ∧ (p ≠ [] → rank i < rank j) := by
+    intro p
+    induction p with
+    | nil => rintro i _ rfl -; simp
+    | cons a p ih =>
+      rintro _ j ⟨rfl, -, h⟩ hp
+      obtain ⟨ha, hp⟩ := List.forall_mem_cons.mp hp
+      have := hr a.val.1 a.val.2 (by rw [← coe_distanceGraph_weight D a]; exact_mod_cast ha)
+      have := this.trans_le (ih h hp).1
+      exact ⟨this.le, fun _ => this⟩
+  intro n
+  induction n with
+  | zero =>
+    intro i r hn _
+    simp [List.length_eq_zero_iff.mp (Nat.le_zero.mp hn)]
+  | succ n ih =>
+    intro i r hn hw
+    obtain ⟨p, q, hpq, hp, hq, hl, hle⟩ := hD.exists_vee hw
+    refine le_trans ?_ hle
+    obtain ⟨k, h₁, h₂⟩ := ArcGraph.isWalk_append.mp hpq
+    rcases p with _ | ⟨b, p⟩
+    · refine List.sum_nonneg fun w hw => ?_
+      obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hw
+      exact hq a ha
+    rcases q.eq_nil_or_concat with rfl | ⟨q, a, rfl⟩
+    · obtain rfl : k = i := h₂
+      exact absurd ((up _ h₁ hp).2 (by simp)) (lt_irrefl _)
+    rw [List.concat_eq_append] at *
+    obtain ⟨x, h₃, rfl, -, h₄⟩ := ArcGraph.isWalk_append.mp h₂
+    obtain ⟨hb, -, h₁⟩ := h₁
+    obtain ⟨m, hm, hm', hmw⟩ := hD a b (Eq.trans h₄ hb.symm) (hq a (by simp)) (hp b (.head _))
+    have := ih (r := q ++ (m ++ p)) (by simp at hl ⊢; omega) (h₃.append (hm.append h₁))
+    simp only [ArcGraph.walkWeight_append, ArcGraph.walkWeight_cons,
+      ArcGraph.walkWeight_nil] at this ⊢
+    grind
+
+/-- **A local criterion for vee-paths.** A network has vee-paths if a nonnegative entry followed by
+a negative one is never shorter than the direct entry, or leads back at a nonnegative length, and
+negative entries form no cycle. -/
+theorem hasVeePaths_of_merge [Finite V] {rank : V → ℕ} (hr : ∀ u v, D u v < 0 → rank u < rank v)
+    (hD : ∀ u v x, ∀ c e : G, D u v = c → D v x = e → 0 ≤ c → e < 0 →
+      D u x ≤ (c + e : G) ∨ u = x ∧ 0 ≤ c + e) : HasVeePaths D := by
+  classical
+  have := Fintype.ofFinite V
+  have hM : Merges D := by
+    rintro ⟨⟨u, v⟩, ha⟩ ⟨⟨v', x⟩, hb⟩ (rfl : v = v') h₁ h₂
+    rcases hD u v x _ _ (WithTop.coe_untop _ ha).symm (WithTop.coe_untop _ hb).symm h₁ h₂ with
+      h | ⟨rfl, h⟩
+    · have hne := ne_top_of_le_ne_top WithTop.coe_ne_top h
+      refine ⟨[⟨(u, x), hne⟩], ⟨rfl, trivial, rfl⟩, by simp, ?_⟩
+      simpa [distanceGraph, ArcGraph.walkWeight] using (WithTop.untop_le_iff hne).mpr h
+    · exact ⟨[], rfl, by simp, h⟩
+  obtain ⟨π, hπ⟩ : ∃ π : V → G, ∀ i j, (π j : WithTop G) ≤ π i + D i j := by
+    cases hc : close D Finset.univ.toList with
+    | inl k =>
+      obtain ⟨c, hcw, hneg⟩ := exists_isWalk_walkWeight_neg_of_close_eq_inl hc
+      exact absurd (hM.walkWeight_nonneg hr _ le_rfl hcw) (not_le.mpr hneg)
+    | inr D' =>
+      exact ⟨_, isFeasiblePotential_distanceGraph_iff.mp
+        (isFeasiblePotential_schedule (by simp) hc)⟩
+  obtain ⟨d, hd⟩ := exists_isDist hπ
+  rintro i j ⟨r, hr⟩
+  obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp
+    (ne_top_of_le_ne_top WithTop.coe_ne_top (hd.le_walkWeight hr))
+  obtain ⟨r, hr, hrw⟩ := hd.walk i j w hw.symm
+  obtain ⟨p, q, hpq, hp, hq, -, hle⟩ := hM.exists_vee hr
+  refine ⟨p, q, hpq, hp, hq, fun r' hr' => ?_⟩
+  have := hd.le_walkWeight hr'
+  rw [← hw] at this
+  exact hle.trans (hrw.trans_le (by exact_mod_cast this))
+
+end Merge
 
 /-! ### Boundary cases
 

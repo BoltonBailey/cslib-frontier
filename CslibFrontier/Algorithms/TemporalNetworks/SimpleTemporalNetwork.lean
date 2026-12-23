@@ -92,6 +92,12 @@ variable {V G : Type*} [AddCommMonoid G] [LinearOrder G]
   dst e := e.val.2
   weight e := (D e.val.1 e.val.2).untop e.property
 
+omit [LinearOrder G] [AddCommMonoid G] in
+/-- The weight of an arc is the entry of the matrix. -/
+theorem coe_distanceGraph_weight (D : V → V → WithTop G) (e : {e : V × V // D e.1 e.2 ≠ ⊤}) :
+    ((distanceGraph D).weight e : WithTop G) = D e.val.1 e.val.2 :=
+  WithTop.coe_untop _ _
+
 /-- A schedule of a network is a feasible potential of its distance graph: times that meet every
 entry. -/
 theorem isFeasiblePotential_distanceGraph_iff {D : V → V → WithTop G} {s : V → G} :

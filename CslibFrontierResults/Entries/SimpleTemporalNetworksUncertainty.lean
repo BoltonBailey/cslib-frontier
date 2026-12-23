@@ -12,6 +12,7 @@ import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.BaseChange
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Checker
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Controllability
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Dispatchability
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.DispatchableForm
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.InstantaneousReaction
 
 /-! # Dynamic controllability of simple temporal networks with uncertainty -/
@@ -348,3 +349,46 @@ register_result "morris-stnu-dispatchable-controllable" where
     additional theorem says that the strategy respects the waits. The proof makes the source's \
     dispatching execution explicit: the agent plans its next action as if every running link \
     took its greatest duration, and plans again when a link ends. No running-time claim."
+
+register_result "morris-stnu-dispatchable-form" where
+  title := "Morris's algorithm with its distances saved turns a dynamically controllable simple \
+    temporal network with uncertainty into a dispatchable one (after Morris 2014)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := Morris2014,
+      theorem := "Dispatchability of the result of determineDC+, for positive least durations",
+      locator := "End of Section 4 for determineDC+; end of Section 5, after Theorem 7, for the \
+        claim; Definitions 3 and 4 and Theorems 6 and 7 for the terms and the source's argument" },
+    { paper := Morris2016,
+      theorem := "Dispatchability of all projections by plus-minus reductions, informal",
+      locator := "Section on temporal uncertainty, p. 251; Theorem 2 for vee-paths" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.STNU.isSome_dispatchableForm_iff,
+    Cslib.Algorithms.TemporalNetworks.STNU.isDispatchable_of_dispatchableForm,
+    Cslib.Algorithms.TemporalNetworks.STNU.isViable_iff_of_dispatchableForm
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.STNU.le_projection_of_dispatchableForm,
+    Cslib.Algorithms.TemporalNetworks.STNU.links_of_dispatchableForm
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 01fb1578624fc9f5959f405a6f5dcedb2cba9dfd, recorded \
+    on #21424 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21424#issuecomment-8001426186). It \
+    read a report copy of Morris (2014), not compared with the publisher's version, and Morris \
+    (2016), pp. 244-252, and worked both examples by hand. It did not check the proofs."
+  scope := "Instantaneous reaction, networks with numbered time-points and links, positive least \
+    durations, distinct contingent time-points for distinct links, and times in any linearly \
+    ordered commutative group whose operations and order can be computed. Positive least \
+    durations are needed: the source assumes a normal form in which they are all zero, and an \
+    example in the module shows that the result then need not be dispatchable in the sense of its \
+    Definition 3. The program is that of morris-stnu-back-propagation, with the same differences \
+    from Figure 1, and also returns its distances. The source derives the claim from its Theorem \
+    7, that it is enough to look at projections with at most one greatest duration. As stated \
+    that theorem needs a further hypothesis: the module has an example in normal form. The proof \
+    here follows the sketch in Morris (2016) instead. That the result has the same viable dynamic \
+    strategies is not stated in the source. The bounds of a link may be equal. Dispatchability \
+    for known durations is that of Morris (2016). No running-time claim, and the result need not \
+    be minimal."

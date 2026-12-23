@@ -131,13 +131,16 @@ instance instDecidableIsSimpleCycle [DecidableEq V] (G : ArcGraph V E W) (p : E 
     inferInstanceAs (Decidable (G.IsWalk p (G.src a) (G.src a) (a :: rest) ∧
       ((a :: rest).map G.src).Nodup))
 
-private theorem isWalk_split_append {G : ArcGraph V E W} {p : E → Prop} {u w : V} :
-    ∀ {as : List E} {b : E},
-      G.IsWalk p u w (as ++ [b]) ↔ G.IsWalk p u (G.src b) as ∧ p b ∧ G.dst b = w
-  | [], b => by simp only [List.nil_append, IsWalk, eq_comm]
-  | a :: as, b => by
-    simp only [List.cons_append, IsWalk, isWalk_split_append]
-    tauto
+/-- A walk along a concatenation is a walk along each part. -/
+theorem isWalk_append {G : ArcGraph V E W} {p : E → Prop} {w : V} {as bs : List E} :
+    ∀ {u : V}, G.IsWalk p u w (as ++ bs) ↔ ∃ v, G.IsWalk p u v as ∧ G.IsWalk p v w bs := by
+  induction as with
+  | nil => simp [IsWalk]
+  | cons a as ih => simp [IsWalk, ih, and_assoc]
+
+private theorem isWalk_split_append {G : ArcGraph V E W} {p : E → Prop} {u w : V} {as : List E}
+    {b : E} : G.IsWalk p u w (as ++ [b]) ↔ G.IsWalk p u (G.src b) as ∧ p b ∧ G.dst b = w := by
+  simp [isWalk_append, IsWalk]
 
 theorem IsWalk.mem {G : ArcGraph V E W} {p : E → Prop} {u v : V} :
     ∀ {arcs : List E}, G.IsWalk p u v arcs → ∀ a ∈ arcs, p a

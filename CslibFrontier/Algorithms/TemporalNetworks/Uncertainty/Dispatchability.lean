@@ -97,7 +97,7 @@ The first theorem is Corollary 1 of [HunsbergerPosenato2024], and the second is 
 * A wait may be given for a contingent time-point. The source's algorithm never uses it, since the
   agent does not choose that time, but it is an entry of every projection. So success means here
   that all entries of the projection hold, not only the requirements.
-* There is no claim about running time, or about making a network dispatchable.
+* There is no claim about running time. `DispatchableForm` is about making a network dispatchable.
 
 ## References
 
@@ -224,6 +224,22 @@ theorem le_projection_iff {b : WithTop G} {i j : V} : b ≤ N.projection ω i j 
       exact fun h₁ h₂ => absurd ⟨h₁, h₂⟩ h
   · split_ifs with h h'
     · simp only [h, h', true_imp_iff, le_inf_iff]
+    · simp [h, h']
+    · simp [h]
+
+/-- An entry of a projection is one of the entries that it is made of. -/
+theorem projection_le_coe_iff {b : G} {i j : V} : N.projection ω i j ≤ b ↔
+    N.req i j ≤ b ∨ ∃ k, (N.act k = i ∧ N.tgt k = j ∧ ω k ≤ b) ∨
+      N.act k = j ∧ (N.tgt k = i ∧ -ω k ≤ b ∨ N.wait i k ⊔ ((-ω k : G) : WithTop G) ≤ b) := by
+  simp only [projection, inf_le_iff, Finset.inf_le_iff (WithTop.coe_lt_top b), Finset.mem_univ,
+    true_and]
+  refine or_congr_right (exists_congr fun k => or_congr ?_ ?_)
+  · split_ifs with h
+    · simp [h.1, h.2]
+    · simp only [top_le_iff, WithTop.coe_ne_top, false_iff]
+      exact fun h' => h ⟨h'.1, h'.2.1⟩
+  · split_ifs with h h'
+    · simp only [h, h', true_and, inf_le_iff, WithTop.coe_le_coe]
     · simp [h, h']
     · simp [h]
 
