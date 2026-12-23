@@ -1,0 +1,209 @@
+name: Nightly sharded lake check
+
+# Whole-library kernel replay via sharded `leanexport` + `lake check --from-export` on free
+# `ubuntu-24.04` runners (16 GiB RAM, 4 vCPU). Runs nightly on `main`, on version-tag pushes
+# matching `release.yml` and published GitHub Releases (with `--paranoid` enabled automatically),
+# and on manual `workflow_dispatch`.
+#
+# This workflow runs alongside `scripts/CheckAxioms.lean` and does not replace it: `lake check`
+# replays exported proof terms through the kernel (and bundled external checkers under
+# `--paranoid`), while `CheckAxioms.lean` audits unreferenced custom axioms and compiler-level
+# declarations.
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-rc[0-9]+"
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      shard:
+        description: "Shard name to check, or 'all' for every shard"
+        required: false
+        default: "all"
+        type: string
+      paranoid:
+        description: "Run all bundled external kernels (--paranoid)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+env:
+  CACHE_RECOVERY_GENERATION: ${{ vars.CACHE_RECOVERY_GENERATION || '0' }}
+  COMPLEXITYLIB_CACHE_URLS: ${{ vars.COMPLEXITYLIB_CACHE_URLS }}
+  DISABLE_CACHE_RESTORE: ${{ vars.DISABLE_CACHE_RESTORE }}
+  LAKE_NO_CACHE: ${{ vars.DISABLE_CACHE_RESTORE == 'true' || vars.DISABLE_CACHE_RESTORE == '1' }}
+  MATHLIB_NO_CACHE_ON_UPDATE: ${{ (vars.DISABLE_CACHE_RESTORE == 'true' || vars.DISABLE_CACHE_RESTORE == '1') && '1' || '0' }}
+
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.ref }}-${{
+      github.event_name == 'workflow_dispatch' && github.run_id || github.event_name
+    }}
+  cancel-in-progress: ${{ github.event_name == 'schedule' }}
+
+jobs:
+  plan:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      shards: ${{ steps.shards.outputs.shards }}
+      paranoid: ${{ steps.shards.outputs.paranoid }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+      - name: Validate shard partition and emit matrix
+        id: shards
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_REF: ${{ github.ref }}
+          INPUT_SHARD: ${{ inputs.shard || 'all' }}
+          INPUT_PARANOID: ${{ inputs.paranoid || 'false' }}
+        run: |
+          set -euo pipefail
+          python3 -B scripts/ci/run_lake_check_shard.py --check-partition --require-non-empty
+          ALL_SHARDS=$(python3 -B scripts/ci/run_lake_check_shard.py --list-shards --json)
+          ALL_SHARDS="$ALL_SHARDS" python3 -B - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, sys
+
+          all_shards = json.loads(os.environ["ALL_SHARDS"])
+          event_name = os.environ.get("EVENT_NAME", "")
+          event_ref = os.environ.get("EVENT_REF", "")
+          requested = (os.environ.get("INPUT_SHARD") or "all").strip()
+          if event_name == "workflow_dispatch" and requested and requested != "all":
+              if requested not in all_shards:
+                  print(
+                      f"error: unknown shard {requested!r}; valid shards: {', '.join(all_shards)}",
+                      file=sys.stderr,
+                  )
+                  sys.exit(2)
+              selected = [requested]
+          else:
+              selected = all_shards
+
+          paranoid = (
+              event_name == "release"
+              or (event_name == "push" and event_ref.startswith("refs/tags/"))
+              or os.environ.get("INPUT_PARANOID", "").lower() == "true"
+          )
+          print(f"shards={json.dumps(selected)}")
+          print(f"paranoid={'true' if paranoid else 'false'}")
+          PY
+
+  check:
+    needs: plan
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJson(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+      - name: Reclaim unused hosted-runner SDK space
+        continue-on-error: true
+        env:
+          SDK_CLEANUP_MIN_GIB: ${{ vars.SDK_CLEANUP_MIN_GIB }}
+        run: scripts/ci/prepare-runner.sh
+      # `lake check --from-export` runs every kernel checker inside `bwrap --unshare-all`.
+      # Ubuntu 24.04 enables `kernel.apparmor_restrict_unprivileged_userns=1` by default, which
+      # blocks `bwrap --unshare-all` unless lifted on the ephemeral runner VM.
+      - name: Ensure bubblewrap sandbox works
+        run: |
+          set -euo pipefail
+          if ! command -v bwrap >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install --no-install-recommends -y bubblewrap
+          fi
+          if ! bwrap --ro-bind / / --unshare-all --die-with-parent -- /bin/true 2>/dev/null; then
+            if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+              sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            fi
+            bwrap --ro-bind / / --unshare-all --die-with-parent -- /bin/true
+          fi
+      # The same cache entries, in the same order, as `daily-lint.yml` and `lean_action_ci.yml`.
+      # This workflow saves nothing: `main` pushes own the `.lake` entries and remote cache.
+      - name: Restore .lake/packages from the Actions cache
+        id: packages-cache
+        if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake/packages
+          key: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+      - name: Restore .lake/build from the Actions cache
+        if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake/build
+          key: lake-build-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-build-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+      - uses: ./.github/actions/install-lean
+      - name: Restore Mathlib cache with retries
+        if: >-
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          !(steps.packages-cache.outcome == 'success' &&
+            steps.packages-cache.outputs.cache-hit == 'true')
+        timeout-minutes: 10
+        run: python3 -B scripts/cache/get_mathlib.py --lean-action
+      - name: Restore build outputs from the remote cache
+        if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        timeout-minutes: 10
+        run: scripts/cache/get-missing.sh
+      - name: Build missing shard modules
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: python3 -B scripts/ci/run_lake_check_shard.py --shard "$SHARD" --build-only
+      - name: Run sharded lake check
+        env:
+          SHARD: ${{ matrix.shard }}
+          PARANOID: ${{ needs.plan.outputs.paranoid }}
+        run: |
+          set -euo pipefail
+          args=(--shard "$SHARD" --export-dir "$RUNNER_TEMP")
+          if [ "$PARANOID" = "true" ]; then
+            args+=(--paranoid)
+          fi
+          python3 -B scripts/ci/run_lake_check_shard.py "${args[@]}"
+
+  alert:
+    needs: [plan, check]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Open or update the failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: "ci: nightly sharded lake check failed on main"
+        run: |
+          set -euo pipefail
+          body="The nightly sharded \`lake check\` run failed at \`$GITHUB_SHA\`: $RUN_URL
+
+          Inspect the failed shard job(s) in the workflow run to determine whether a kernel checker rejected an export, a non-standard axiom was reported, or a runner/cache step failed."
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" --json number,title --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
+          fi
