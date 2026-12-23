@@ -25,12 +25,14 @@ A circuit DAG stores this substitution as one `SubstExpr` of fixed shape:
 entries. They enter only through numerals, and the advice addresses and values through the two
 lists that `SubstExpr.adv` nodes read. The `len` and `base` arguments of
 `DagWires.advicePrefixExpr` select a slice of those lists, which `SubstExpr.eval_adv_slice`
-evaluates; `DagWires.adviceSubstExpr` reads the whole lists (`advice.length` and `0`).
+evaluates. `DagWires.adviceSubstSliceExpr` is the substitution for any such slice, and
+`DagWires.adviceSubstExpr` is the slice of the whole lists (`advice.length` and `0`).
 
 ## Main definitions
 
 * `DagWires.recordExpr`: the record wiring `Probe.recordSources`.
 * `DagWires.advicePrefixExpr`: the padding, advice and live rows.
+* `DagWires.adviceSubstSliceExpr`: the same substitution, reading a slice of the advice lists.
 * `DagWires.adviceSubstExpr`: the substitution of `Probe.adviceTraceCheck`.
 
 ## Main results
@@ -38,6 +40,8 @@ evaluates; `DagWires.adviceSubstExpr` reads the whole lists (`advice.length` and
 * `DagWires.eval_recordExpr`: `DagWires.recordExpr` evaluates to `Probe.recordSources`.
 * `DagWires.eval_adviceSubstExpr`: `DagWires.adviceSubstExpr` evaluates to the substitution of
   `Probe.adviceTraceCheck`.
+* `DagWires.adviceSubstSliceExpr_inl_lt`: whatever the slice, the substitution reads only input
+  wires of the live rows.
 -/
 
 @[expose] public section
@@ -70,12 +74,29 @@ def advicePrefixExpr (a w Z len base : ℕ) (addrs vals : List ℕ) : SubstExpr 
           (.adv base vals (divE raw) (w - 1) (modE raw)))))
     (.inp idE)
 
-/-- The substitution of `Probe.adviceTraceCheck a w n advice`. -/
-def adviceSubstExpr {a w : ℕ} (n : ℕ) (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) : SubstExpr :=
-  let d := Nat.clog 2 (advice.length + n)
+/-- The substitution of `Probe.adviceTraceCheck` for `adviceLen` advice entries and `n` live
+rows, with the advice addresses and values read from the slices `addrs` and `vals`, which start
+at entry `base`. Moving the slice changes only `base`, `addrs` and `vals`. -/
+def adviceSubstSliceExpr (a w adviceLen n base : ℕ) (addrs vals : List ℕ) : SubstExpr :=
+  let d := Nat.clog 2 (adviceLen + n)
   .bind (recordExpr d a w)
-    (advicePrefixExpr a w (2 ^ d - (advice.length + n)) advice.length 0
-      (advice.map (·.1.val)) (advice.map (·.2.val)))
+    (advicePrefixExpr a w (2 ^ d - (adviceLen + n)) adviceLen base addrs vals)
+
+/-- The substitution of `Probe.adviceTraceCheck a w n advice`: the full slice. -/
+def adviceSubstExpr {a w : ℕ} (n : ℕ) (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) : SubstExpr :=
+  adviceSubstSliceExpr a w advice.length n 0 (advice.map (·.1.val)) (advice.map (·.2.val))
+
+/-- `adviceSubstSliceExpr` is non-degenerate. -/
+theorem nondeg_adviceSubstSliceExpr (a w adviceLen n base : ℕ) (addrs vals : List ℕ) :
+    (adviceSubstSliceExpr a w adviceLen n base addrs vals).Nondeg := by
+  simp [adviceSubstSliceExpr, recordExpr, advicePrefixExpr, SubstExpr.Nondeg, Nondeg]
+
+/-- `adviceSubstSliceExpr` has fanout at most four times the record width. -/
+theorem fanout_adviceSubstSliceExpr (a w adviceLen n base : ℕ) (addrs vals : List ℕ) :
+    (adviceSubstSliceExpr a w adviceLen n base addrs vals).fanout ≤
+      4 * ((a + Nat.clog 2 (adviceLen + n)) + ((a + (w + w)) + 1)) := by
+  simp only [adviceSubstSliceExpr, advicePrefixExpr, recordExpr, SubstExpr.fanout, fanout]
+  split_ifs <;> omega
 
 /-- `recordExpr d a w` describes the record wiring `Probe.recordSources d a w`. -/
 theorem eval_recordExpr (d a w : ℕ)
@@ -172,9 +193,33 @@ theorem eval_adviceSubstExpr {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^
       ((Probe.recordSources (Nat.clog 2 (advice.length + n)) a w j).elim
         (Probe.prefixSources (Probe.adviceRows advice n) (Probe.length_adviceRows_add advice n))
         Sum.inr).map Fin.val id := by
-  rw [adviceSubstExpr, SubstExpr.eval_bind, eval_recordExpr]
+  rw [adviceSubstExpr, adviceSubstSliceExpr, SubstExpr.eval_bind, eval_recordExpr]
   rcases Probe.recordSources (Nat.clog 2 (advice.length + n)) a w j with p | b
   · exact eval_advicePrefixExpr advice n p
   · rfl
+
+/-- Every input wire read by `adviceSubstSliceExpr` at a record wire lies among the `n` live rows,
+whatever the slice. -/
+theorem adviceSubstSliceExpr_inl_lt (a w adviceLen n base : ℕ) (addrs vals : List ℕ) (o : ℕ)
+    (ho : o < BitonicSort.arity (Nat.clog 2 (adviceLen + n)) *
+      ((a + Nat.clog 2 (adviceLen + n)) + ((a + (w + w)) + 1)))
+    (p : ℕ) (he : (adviceSubstSliceExpr a w adviceLen n base addrs vals).eval o = .inl p) :
+    p < n * ((a + w) + 1) := by
+  set d := Nat.clog 2 (adviceLen + n)
+  simp only [adviceSubstSliceExpr, SubstExpr.eval_bind] at he
+  have hev := eval_recordExpr d a w ⟨o, ho⟩
+  rcases hsrc : Probe.recordSources d a w ⟨o, ho⟩ with x | b <;>
+    simp only [hsrc, Sum.map_inl, Sum.map_inr] at hev <;> rw [hev] at he
+  · have hpow : adviceLen + n ≤ 2 ^ d := Nat.le_pow_clog (by decide) _
+    have hx := x.isLt
+    simp only [Sum.elim_inl, advicePrefixExpr, SubstExpr.eval_cond, Nat.mod_zero] at he
+    split_ifs at he <;> simp only [SubstExpr.eval_const, SubstExpr.eval_adv, SubstExpr.eval_inp,
+      eval_affine, Sum.inl.injEq, reduceCtorEq] at he
+    have hmul : (2 ^ d - (adviceLen + n) + adviceLen) * (a + w + 1) + n * (a + w + 1) =
+        2 ^ d * (a + w + 1) := by
+      rw [← Nat.add_mul, show 2 ^ d - (adviceLen + n) + adviceLen + n = 2 ^ d by omega]
+    dsimp only [d] at hmul hx
+    omega
+  · cases he
 
 end Cslib.WordRAM.RegisterTrace.Compiler.DagWires
