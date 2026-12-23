@@ -308,6 +308,25 @@ equivalent to forbidding the query `ĉ = c` (matching `SymmetricCipher.ccaOracle
     else
       pure (encSilentOption encOut (decrypt n sk request.2), s)
 
+/-- `cca2Phase1Oracle` depends on `(decrypt, sk)` only through the pointwise decryption function
+`decrypt n sk`. -/
+theorem cca2Phase1Oracle_congr {Out : Type} (encOut : Out ↪ List Bool)
+    {d₁ d₂ : ℕ → List Bool → List Bool → Option Out} {n : ℕ} {sk₁ sk₂ : List Bool}
+    (h : ∀ q, d₁ n sk₁ q = d₂ n sk₂ q) :
+    cca2Phase1Oracle encOut d₁ n sk₁ = cca2Phase1Oracle encOut d₂ n sk₂ := by
+  funext req s; simp [cca2Phase1Oracle, h]
+
+/-- `cca2Phase2Oracle` depends on `(decrypt, sk)` only through the pointwise decryption function
+`decrypt n sk` on ciphertexts other than the challenge `ct`. -/
+theorem cca2Phase2Oracle_congr {Out : Type} (encOut : Out ↪ List Bool)
+    {d₁ d₂ : ℕ → List Bool → List Bool → Option Out} {n : ℕ} {sk₁ sk₂ ct : List Bool}
+    (h : ∀ q, q ≠ ct → d₁ n sk₁ q = d₂ n sk₂ q) :
+    cca2Phase2Oracle encOut d₁ n sk₁ ct = cca2Phase2Oracle encOut d₂ n sk₂ ct := by
+  funext req s
+  by_cases hq : req.2 = ct
+  · simp [cca2Phase2Oracle, hq]
+  · simp [cca2Phase2Oracle, hq, h req.2 hq]
+
 /-- Single-challenge 1CCA experiment ([BonehShoup2023], Section 12.1, Attack Game 12.1 and
 Definition 12.2, printed pp. 467–468) with challenge-pair admissibility predicate
 `valid : ℕ → List Bool → Msg → Msg → Bool`: sample `(pk, sk) ← keyGen n`, run Phase 1 (`choose`)

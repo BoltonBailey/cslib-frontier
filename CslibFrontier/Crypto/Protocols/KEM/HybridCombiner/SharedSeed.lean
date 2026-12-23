@@ -7,10 +7,13 @@ Authors: Chris Wood, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.Framing
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.NominalGroup
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.StatisticalDistance.Zero
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -27,8 +30,8 @@ shared seed expanded by a `PRG` into component seeds (`expandDecapsKeyG` for `UG
 `HybridSecretKey` (`(dk_PQ, dk_T, ek_PQ, ek_T)`) generated independently by the components.
 PR `#130` Section 6.4.1 bridges the two formats in two steps:
 1. a computational `PRG` hop replacing `expandSeed <$> sampleSeedH` by independent component seeds
-   `(s₁, s₂)` (deferred to Milestone 2B with explicit word-level `IsPPTOn`-certified reductions),
-   and
+   `(s₁, s₂)` (certified at the word level in the sibling `SharedSeedCCA2` and `SharedSeedROMCCA2`
+   modules), and
 2. an information-theoretic post-PRG key-derivation hop replacing `KEM_PQ.DeriveKeyPair` and
    `Group_T.RandomScalar` (for `G`) or `KEM_T.DeriveKeyPair` (for `K`) on independent fresh seeds
    with `generateExpandedKeyPairG` / `generateExpandedKeyPairK` (`closeTo_expandedKeyDistG`,
@@ -64,6 +67,9 @@ PR `#130` Section 6.4.1 bridges the two formats in two steps:
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.DeriveKeyPairDistEq`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.RandomScalarDistEq`: exact (`ε = 0`)
   distribution-equivalence hypotheses ([ConnollyBarnesGrubbs2026], PR `#130` Section 4.1).
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.encOptWordPair`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.splitSeedBits`: canonical optional bit-string pair
+  encoding and fixed-width bit-string seed splitter for word-level shared-seed expansion.
 
 ## Main results
 
@@ -82,6 +88,11 @@ PR `#130` Section 6.4.1 bridges the two formats in two steps:
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.eval_expandedKeyDistK_eq_of_exact`: exact equality
   of post-PRG expanded key-material distributions when both component derivations are
   distributionally exact.
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.computableInPolyTime_splitSeedBits`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.map_splitSeedBits_uniformList`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.deriveKeyPair_indistinguishable_of_exact`:
+  polynomial-time, uniform-splitting, and exact-derivation indistinguishability bridges for
+  word-level shared-seed transfers.
 
 ## References
 
@@ -547,9 +558,9 @@ private theorem eval_expandedKeyDistG_indep (sampleSeed₁ : ProbComp Seed₁)
 /-- **Post-PRG statistical-distance key-derivation bound (`UG`/`CG`)**
 ([ConnollyBarnesGrubbs2026], PR `#130` Section 6.4.1, Step 2): after the computational `PRG` hop
 replaces the shared seed with independent component seeds `(s₁, s₂)` (word-level PPT-certified
-reductions deferred to Milestone 2B), `CloseTo` bounds on `KEM_PQ.DeriveKeyPair` and
-`Group_T.RandomScalar` (such as rejection-sampling error for P-256 / P-384) add to bound the
-statistical distance to `generateExpandedKeyPairG`. -/
+reductions are provided in the sibling `SharedSeedROMCCA2` module), `CloseTo` bounds on
+`KEM_PQ.DeriveKeyPair` and `Group_T.RandomScalar` (such as rejection-sampling error for P-256 /
+P-384) add to bound the statistical distance to `generateExpandedKeyPairG`. -/
 theorem closeTo_expandedKeyDistG
     (sampleSeed₁ : ProbComp Seed₁) (sampleSeed₂ : ProbComp Seed₂)
     {εPQ εGrp : ℝ≥0}
@@ -625,8 +636,9 @@ private theorem eval_expandedKeyDistK_indep (sampleSeed₁ : ProbComp Seed₁)
 /-- **Post-PRG statistical-distance key-derivation bound (`UK`/`CK`)**
 ([ConnollyBarnesGrubbs2026], PR `#130` Section 6.4.1, Step 2): after the computational `PRG` hop
 replaces the shared seed with independent component seeds `(s₁, s₂)` (word-level PPT-certified
-reductions deferred to Milestone 2B), `CloseTo` bounds on `KEM_PQ.DeriveKeyPair` and
-`KEM_T.DeriveKeyPair` add to bound the statistical distance to `generateExpandedKeyPairK`. -/
+reductions are provided in the sibling `SharedSeedCCA2` module), `CloseTo` bounds on
+`KEM_PQ.DeriveKeyPair` and `KEM_T.DeriveKeyPair` add to bound the statistical distance to
+`generateExpandedKeyPairK`. -/
 theorem closeTo_expandedKeyDistK
     (sampleSeed₁ : ProbComp Seed₁) (sampleSeed₂ : ProbComp Seed₂)
     {εPQ εTrad : ℝ≥0}
@@ -662,6 +674,74 @@ theorem eval_expandedKeyDistK_eq_of_exact
         (closeTo_zero_iff.mpr hPQ) (closeTo_zero_iff.mpr hTrad)
 
 end SharedSeedHybridK
+
+/-! ### Word-Level Shared-Seed Helpers -/
+
+section WordLevelSharedSeed
+
+open Turing.MultiTapeTM
+
+/-- Framed optional bit-string pair encoding via `encSilentOption (encProd encBits encBits)`
+(`none ↦ []`, `some (a, b) ↦ true :: encProd encBits encBits (a, b)`, with first word `a` then
+second word `b` both length-framed by `encProd`), used across shared-seed derivation and seed-split
+APIs. -/
+abbrev encOptWordPair : Option (List Bool × List Bool) ↪ List Bool :=
+  encSilentOption (encProd encBits encBits)
+
+/-- Split a bit string `w` of exact length `n₁ + n₂` into `(w.take n₁, w.drop n₁)`, returning
+`none` if `w.length ≠ n₁ + n₂`. -/
+@[expose] def splitSeedBits (n₁ n₂ : ℕ) (w : List Bool) : Option (List Bool × List Bool) :=
+  if w.length == n₁ + n₂ then some (w.take n₁, w.drop n₁) else none
+
+/-- Polynomial-time certificate for `splitSeedBits`. -/
+@[fun_prop]
+theorem computableInPolyTime_splitSeedBits {α : Type} {enc : α ↪ List Bool}
+    {n₁ n₂ : α → ℕ} {w : α → List Bool}
+    (h₁ : ComputableInPolyTime n₁ enc encUnary)
+    (h₂ : ComputableInPolyTime n₂ enc encUnary)
+    (hw : ComputableInPolyTime w enc encBits) :
+    ComputableInPolyTime (fun a => splitSeedBits (n₁ a) (n₂ a) (w a)) enc encOptWordPair := by
+  unfold splitSeedBits
+  realize_ppt
+
+/-- Mapping a uniform `(n₁ + n₂)`-bit word through `splitSeedBits n₁ n₂` yields independent
+uniform `n₁`- and `n₂`-bit seeds wrapped in `some`. -/
+theorem map_splitSeedBits_uniformList (n₁ n₂ : ℕ) :
+    (BitString.uniformList (n₁ + n₂)).map (splitSeedBits n₁ n₂) =
+      ProbComp.eval (do
+        let s₁ ← BitString.sampleList n₁
+        let s₂ ← BitString.sampleList n₂
+        return some (s₁, s₂)) := by
+  have h1 : (BitString.uniformList (n₁ + n₂)).map (splitSeedBits n₁ n₂) =
+      (BitString.uniformList (n₁ + n₂)).bind fun tape =>
+        PMF.pure (some (tape.take n₁, tape.drop n₁)) := by
+    rw [PMF.map]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun tape htape => ?_
+    have hlen := BitString.length_of_mem_support_uniformList htape
+    simp only [Function.comp_def, splitSeedBits, hlen, beq_self_eq_true, ↓reduceIte]
+  rw [h1, BitString.uniformList_bind_split n₁ n₂ (fun s₁ s₂ => PMF.pure (some (s₁, s₂)))]
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList]
+
+/-- Exact `DeriveKeyPairDistEq` implies `ComputationallyIndistinguishable` on the encoded optional
+key-pair ensembles for any family of word-keyed `KEM`s. -/
+theorem deriveKeyPair_indistinguishable_of_exact {CT SS : Type}
+    (E : ℕ → KEM (List Bool) (List Bool) CT SS) (sLen : ℕ → ℕ)
+    (der : ℕ → List Bool → Option (List Bool × List Bool))
+    (hEx : ∀ n, DeriveKeyPairDistEq ((E n).toComponentKEM (der n))
+      (BitString.sampleList (sLen n))) :
+    ComputationallyIndistinguishable
+      (fun n => (BitString.uniformList (sLen n)).map fun s => encOptWordPair (der n s))
+      (fun n => (ProbComp.eval (E n).keyGen).map fun k => encOptWordPair (some k)) := by
+  have heq : (fun n => (BitString.uniformList (sLen n)).map fun s => encOptWordPair (der n s)) =
+      (fun n => (ProbComp.eval (E n).keyGen).map fun k => encOptWordPair (some k)) := by
+    funext n
+    have h := congrArg (PMF.map encOptWordPair) (hEx n)
+    simpa only [KEM.toComponentKEM, ProbComp.eval_map, BitString.eval_sampleList,
+      PMF.map_comp, Function.comp_def] using h
+  rw [heq]
+  exact ComputationallyIndistinguishable.refl _
+
+end WordLevelSharedSeed
 
 /-! ### Non-Vacuity Witnesses -/
 

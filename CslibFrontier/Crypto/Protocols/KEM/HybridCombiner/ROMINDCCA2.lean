@@ -113,6 +113,7 @@ proof, CG's `C2PRI` extractor, and the headline theorems `EncodedGapDH.ugROMINDC
   IND-CCA2 oracle interface, input records/encodings, and uniform strict oracle-PPT adversary class.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.routeHybridROMQuery`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.hybridROMOracleHandler`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.hybridROMCCA2WithKey`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.hybridROMCCA2At`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.hybridROMCCA2RealGame`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.hybridROMCCA2IdealGame`,
@@ -316,25 +317,25 @@ challenge inequality (`ctChal?`), `kemPQ.ctSpace`, `F.isElem`, `kemPQ.decaps`, a
   ProbOracleComp.runWith (RandomOracle.answer fun _ => BitString.uniformList (outLen n))
     (routeHybridROMQuery F E kemPQ ctx n d pkPQ skPQ pkT b ctChal? req)
 
-/-- Core fixed-`(d, a, b)` pre+post-challenge ROM IND-CCA2 experiment for a nominal-group hybrid
-combiner (`isReal = true` supplies `H(q*)`, `isReal = false` supplies an independent uniform
-`outLen n`-bit key; both return `false` if `E.toSharedSecret d ((a * b) • g) = none`). -/
+/-- Inner fixed-key pre+post-challenge ROM IND-CCA2 experiment for a given PQ key pair
+`(pkPQ, skPQ)` and traditional group exponents `(a, b)` (`isReal = true` supplies `H(q*)`,
+`isReal = false` supplies an independent uniform `outLen n`-bit key; both return `false` if
+`E.toSharedSecret d ((a * b) • g) = none`). -/
 -- negative-witness: not_hybridROMINDCCA2_constEncoding
-@[expose] noncomputable def hybridROMCCA2At (F : DecodablePrimeOrderGroupFamily)
+@[expose] noncomputable def hybridROMCCA2WithKey (F : DecodablePrimeOrderGroupFamily)
     (E : SharedSecretEncoding F) (kemPQ : WordKEM) (ctx : ContextInput → List Bool)
     (outLen : ℕ → ℕ) (isReal : Bool) (A : HybridROMCCA2Adversary F.toPrimeOrderGroupFamily)
-    (n : ℕ) (d : F.Desc) (a b : ZMod (F.order d)) : Game :=
-  (ProbComp.eval (kemPQ.keyGen n)).bind fun kPQ =>
+    (n : ℕ) (d : F.Desc) (pkPQ skPQ : List Bool) (a b : ZMod (F.order d)) : Game :=
   let pkT := F.encode d (b • F.generator d)
   let ctTStar := F.encode d (a • F.generator d)
   (ProbOracleComp.runWith
-      (hybridROMOracleHandler F E kemPQ ctx outLen n d kPQ.1 kPQ.2 pkT b none)
-      (A.phase1 ⟨n, d, kPQ.1, pkT⟩) (fun _ => none)).bind fun (stA, cache₁) =>
-  (ProbComp.eval (kemPQ.encaps n kPQ.1)).bind fun ePQ =>
+      (hybridROMOracleHandler F E kemPQ ctx outLen n d pkPQ skPQ pkT b none)
+      (A.phase1 ⟨n, d, pkPQ, pkT⟩) (fun _ => none)).bind fun (stA, cache₁) =>
+  (ProbComp.eval (kemPQ.encaps n pkPQ)).bind fun ePQ =>
   match E.toSharedSecret d ((a * b) • F.generator d) with
   | none => PMF.pure false
   | some ssTStar =>
-    let qStar := encKDFInput ⟨ePQ.1, ssTStar, ctx ⟨n, ePQ.2, ctTStar, kPQ.1, pkT⟩⟩
+    let qStar := encKDFInput ⟨ePQ.1, ssTStar, ctx ⟨n, ePQ.2, ctTStar, pkPQ, pkT⟩⟩
     let step : PMF (List Bool × RandomOracle.Cache (fun _ : List Bool => List Bool)) :=
       if isReal then
         RandomOracle.answer (fun _ => BitString.uniformList (outLen n)) qStar cache₁
@@ -342,9 +343,19 @@ combiner (`isReal = true` supplies `H(q*)`, `isReal = false` supplies an indepen
         (BitString.uniformList (outLen n)).map fun kStar => (kStar, cache₁)
     step.bind fun (kStar, cache₂) =>
     (ProbOracleComp.runWith
-      (hybridROMOracleHandler F E kemPQ ctx outLen n d kPQ.1 kPQ.2 pkT b
+      (hybridROMOracleHandler F E kemPQ ctx outLen n d pkPQ skPQ pkT b
         (some (encHybridCiphertext ⟨ePQ.2, ctTStar⟩)))
-      (A.phase2 ⟨n, stA, ⟨d, kPQ.1, pkT, ePQ.2, ctTStar, kStar⟩⟩) cache₂).map Prod.fst
+      (A.phase2 ⟨n, stA, ⟨d, pkPQ, pkT, ePQ.2, ctTStar, kStar⟩⟩) cache₂).map Prod.fst
+
+/-- Core fixed-`(d, a, b)` pre+post-challenge ROM IND-CCA2 experiment for a nominal-group hybrid
+combiner: samples `(pkPQ, skPQ) ← kemPQ.keyGen n` and runs `hybridROMCCA2WithKey`. -/
+-- negative-witness: not_hybridROMINDCCA2_constEncoding
+@[expose] noncomputable def hybridROMCCA2At (F : DecodablePrimeOrderGroupFamily)
+    (E : SharedSecretEncoding F) (kemPQ : WordKEM) (ctx : ContextInput → List Bool)
+    (outLen : ℕ → ℕ) (isReal : Bool) (A : HybridROMCCA2Adversary F.toPrimeOrderGroupFamily)
+    (n : ℕ) (d : F.Desc) (a b : ZMod (F.order d)) : Game :=
+  (ProbComp.eval (kemPQ.keyGen n)).bind fun kPQ =>
+    hybridROMCCA2WithKey F E kemPQ ctx outLen isReal A n d kPQ.1 kPQ.2 a b
 
 /-- Two-experiment real pre+post-challenge ROM IND-CCA2 experiment for a nominal-group hybrid
 combiner (UG or CG): draws `d ← setup n` and exponents `a, b` via `F.sampleExp n d`. -/
@@ -531,7 +542,7 @@ private theorem hybridROMCCA2At_eq_prepopulated (F : DecodablePrimeOrderGroupFam
         (p1 >>= p2)
         (if isReal then Function.update (fun _ => none) qStar (some kStar)
          else fun _ => none)).map Prod.fst := by
-  unfold hybridROMCCA2At
+  unfold hybridROMCCA2At hybridROMCCA2WithKey
   peel_binds kPQ
   rw [PMF.bind_comm]
   peel_binds ePQ
@@ -1618,7 +1629,7 @@ theorem not_hybridROMINDCCA2_constEncoding {F : DecodablePrimeOrderGroupFamily}
       1 - ((2 : ℝ≥0) ^ outLen n)⁻¹ := by
     have hReal : hybridROMCCA2RealGame F (.const F w) setup kemPQ ctx outLen
         (constEncodingROMCCA2Attack F.toPrimeOrderGroupFamily ctx outLen w) n = PMF.pure true := by
-      unfold hybridROMCCA2RealGame hybridROMCCA2At
+      unfold hybridROMCCA2RealGame hybridROMCCA2At hybridROMCCA2WithKey
       refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun d _ =>
         Probability.PMF.bind_eq_pure_of_forall_mem_support fun a _ =>
         Probability.PMF.bind_eq_pure_of_forall_mem_support fun b _ =>
@@ -1637,7 +1648,7 @@ theorem not_hybridROMINDCCA2_constEncoding {F : DecodablePrimeOrderGroupFamily}
         (PMF.uniformOfFintype (BitString (outLen n))).bind fun v =>
           (PMF.uniformOfFintype (BitString (outLen n))).bind fun s =>
             (PMF.pure v).map fun s' => decide (s' = s) := by
-      unfold hybridROMCCA2IdealGame hybridROMCCA2At
+      unfold hybridROMCCA2IdealGame hybridROMCCA2At hybridROMCCA2WithKey
       refine (Probability.PMF.bind_congr_on_support _ _ _ fun d _ =>
         (Probability.PMF.bind_congr_on_support _ _ _ fun a _ =>
           (Probability.PMF.bind_congr_on_support _ _ _ fun b _ =>
