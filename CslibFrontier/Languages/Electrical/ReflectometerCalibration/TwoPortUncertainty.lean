@@ -73,9 +73,10 @@ true model over `ℂ` and every device within the tolerances.
 
 ## Not treated here
 
-Switch terms (the 8-term model with measured switch terms), noisy readings of the calibration
-standards (through, line) chained with SOLT or TRL calibration, and an a priori bound that does
-not use the computed `a⁻¹` remain for later work (#19368, milestone 2).
+`SOLTUncertainty` derives the declared term errors from noisy readings of toleranced SOLT
+standards. Switch terms (the 8-term model with measured switch terms), noisy readings of a through
+and line chained with TRL calibration, and an a priori bound that does not use the computed `a⁻¹`
+remain for later work (#19368, milestone 2).
 
 ## Main definitions
 
@@ -97,9 +98,9 @@ not use the computed `a⁻¹` remain for later work (#19368, milestone 2).
 
 ## References
 
-Hewlett-Packard, *Applying Error Correction to Network Analyzer Measurements*, Application Note
-1287-3, publication 5965-7709E, 1997 (p. 6, Figure 5), for the 12-term model. The residual wave
-matrix and the bound are original.
+* [Hewlett-Packard, *Applying Error Correction to Network Analyzer
+  Measurements*][HewlettPackard1997], p. 6, Figure 5, for the 12-term model. The residual wave
+  matrix and the bound are original.
 -/
 
 public section
