@@ -90,6 +90,8 @@ inspected for internal theorem or section locators.
   `2 * ‖δ₀ + δ₁ s + δ₂ s^2‖_∞ ≤ q * (1 + d B_s + d^2 B_s^2)`.
 * `Cslib.Crypto.RLWE.BFV.tensorMul_phase_and_noise_le`: exact scaled integer tensor phase equation
   and closed-form rational `ℓ_∞` noise bound `tensorNoiseBound` for `tensorMul`.
+* `Cslib.Crypto.RLWE.BFV.add_le_tensorNoiseBound`: for `0 < d` and `0 < t`, `tensorNoiseBound` is at
+  least the sum of the operand noise bounds.
 * `Cslib.Crypto.RLWE.BFV.mul_phase_and_noise_le`, `Cslib.Crypto.RLWE.BFV.decrypt_mul`:
   relinearization and full multiplication phase, noise bound, and decryption correctness.
 * `Cslib.Crypto.RLWE.BFV.automorphKeySwitch_phase_and_noise_le`,
@@ -168,6 +170,21 @@ scale-suppressed quadratic term `(t / q) * d * B₁ * B₂`, remainder wrap pena
     ((t : ℚ) / (q : ℚ)) * ((d : ℚ) * (B₁ : ℚ) * (B₂ : ℚ)) +
     2 * ((q % t : ℕ) : ℚ) * (d : ℚ) * ((t - 1 : ℕ) : ℚ) * (1 + (B_K : ℚ)) +
     (1 / 2 : ℚ) * (1 + (d : ℚ) * (B_s : ℚ) + ((d : ℚ) ^ 2) * ((B_s : ℚ) ^ 2))
+
+/-- For `0 < d` and `0 < t`, `tensorNoiseBound` is at least the sum `B₁ + B₂` of the operand
+noise bounds. -/
+theorem add_le_tensorNoiseBound {d t q : ℕ} (hd : 0 < d) (ht : 0 < t) (B_s B₁ B₂ : ℕ) :
+    (B₁ : ℚ) + (B₂ : ℚ) ≤ tensorNoiseBound d t q B_s B₁ B₂ := by
+  have hd1 : (1 : ℚ) ≤ (d : ℚ) := by exact_mod_cast hd
+  have ht1 : (1 : ℚ) ≤ (t : ℚ) := by exact_mod_cast ht
+  have hcoeff : (1 : ℚ) ≤
+      (d : ℚ) * ((t : ℚ) * (((d * B_s + 3) / 2 : ℕ) : ℚ) + ((t - 1 : ℕ) : ℚ)) :=
+    one_le_mul_of_one_le_of_one_le hd1 (le_add_of_le_of_nonneg
+      (one_le_mul_of_one_le_of_one_le ht1 (by exact_mod_cast (show 1 ≤ (d * B_s + 3) / 2 by omega)))
+      (Nat.cast_nonneg _))
+  exact (le_mul_of_one_le_left (by positivity) hcoeff).trans (le_add_of_le_of_nonneg
+    (le_add_of_le_of_nonneg (le_add_of_le_of_nonneg le_rfl (by positivity)) (by positivity))
+    (by positivity))
 
 private theorem abs_mul_rat_le {d α β : ℕ} {a b : Negacyclic ℤ d}
     (ha : ∀ i, |a.coeffs i| ≤ α) (hb : ∀ i, |b.coeffs i| ≤ β) (i : Fin d) :
@@ -505,19 +522,11 @@ theorem decrypt_mul {d t q : ℕ} [NeZero t] [NeZero q]
   · subst hd
     ext i
     exact Fin.elim0 i
-  have hd1 : (1 : ℚ) ≤ (d : ℚ) := by exact_mod_cast Nat.pos_of_ne_zero hd
   have ht1 : (1 : ℚ) ≤ (t : ℚ) := by exact_mod_cast NeZero.pos t
-  have hcoeff : (1 : ℚ) ≤
-      (d : ℚ) * ((t : ℚ) * (((d * B_s + 3) / 2 : ℕ) : ℚ) + ((t - 1 : ℕ) : ℚ)) :=
-    one_le_mul_of_one_le_of_one_le hd1 (le_add_of_le_of_nonneg
-      (one_le_mul_of_one_le_of_one_le ht1 (by exact_mod_cast (show 1 ≤ (d * B_s + 3) / 2 by omega)))
-      (Nat.cast_nonneg _))
   have hBsum : (2 : ℚ) * ((B₁ : ℚ) + (B₂ : ℚ)) < (q : ℚ) := by
     have htb : (B₁ : ℚ) + (B₂ : ℚ) ≤ (t : ℚ) * tensorNoiseBound d t q B_s B₁ B₂ :=
       (le_mul_of_one_le_left (by positivity) ht1).trans (mul_le_mul_of_nonneg_left
-        ((le_mul_of_one_le_left (by positivity) hcoeff).trans (le_add_of_le_of_nonneg
-          (le_add_of_le_of_nonneg (le_add_of_le_of_nonneg le_rfl (by positivity)) (by positivity))
-          (by positivity))) (by positivity))
+        (add_le_tensorNoiseBound (Nat.pos_of_ne_zero hd) (NeZero.pos t) B_s B₁ B₂) (by positivity))
     linarith [show (0 : ℚ) ≤ (t : ℚ) * ((ℓ * d * (2 ^ b - 1) * B_ksk : ℕ) : ℚ) +
         ((q % t : ℕ) : ℚ) * ((t - 1 : ℕ) : ℚ) by positivity]
   have hB₁ : 2 * B₁ < q := by exact_mod_cast (show (2 : ℚ) * (B₁ : ℚ) < (q : ℚ) by linarith)
