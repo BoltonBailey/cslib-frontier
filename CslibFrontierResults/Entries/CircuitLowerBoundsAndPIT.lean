@@ -46,7 +46,9 @@ register_result "raz-shpilka-noncommutative-pit" where
     Cslib.Circuits.Arithmetic.noncommABPPITRat_mem_P,
     Cslib.Circuits.Arithmetic.noncommABPEquivRat_mem_P,
     Cslib.Circuits.Arithmetic.generalNoncommABPPITRat_mem_P,
-    Cslib.Circuits.Arithmetic.generalNoncommABPEquivRat_mem_P
+    Cslib.Circuits.Arithmetic.generalNoncommABPEquivRat_mem_P,
+    Cslib.Circuits.Arithmetic.noncommFormulaPITRat_mem_P,
+    Cslib.Circuits.Arithmetic.noncommFormulaEquivRat_mem_P
   ]
   corollaries := [
     Cslib.Circuits.Formula.polynomial_toGeneralNoncommABP
@@ -71,26 +73,38 @@ register_result "raz-shpilka-noncommutative-pit" where
     pp. 5–6, §2.2 Thm. 4 p. 9, and §1 equivalence pp. 2–3; \
     https://github.com/cslib-community/cslib-frontier/pull/20841#issuecomment-7959260679); the \
     publisher page confirms the April 2005 journal reference and DOI 10.1007/s00037-005-0188-8, \
-    while the subscription PDF and its pagination were outside the check. Entry review tier is \
-    .agentReviewed (weakest tier across all 16 headline theorems: 2026-12-11 authoring-fleet \
-    audit of the original 12 theorems; 2026-12-20 and 2026-12-22 outside-fleet agent checks of \
-    the 4 rational endpoints; 0 human reviews)."
+    while the subscription PDF and its pagination were outside the check. Independent \
+    outside-authoring-fleet agent primary-source check (SOURCE PASS; agent review, not human \
+    review) of the rational formula endpoints (noncommFormulaPITRat_mem_P and \
+    noncommFormulaEquivRat_mem_P) by codex-source-21458 (under edemaine) on 2026-12-23 at commit \
+    7a3e95a844777fde3ef4917b6424459cbb7f8a59 against the same 16-page author copy (SHA-256 \
+    382f34452360c0e9e3082f16aba93feb6d50e5724d49c8495fefc7d1687a720f, §1 p. 2, §2.1 Def. 1 p. 4, \
+    Lemma 2 pp. 5–6, §2.2 p. 7, Thm. 4 p. 9, and Thm. 5 p. 10; \
+    https://github.com/cslib-community/cslib-frontier/pull/21458#issuecomment-8004499446); the \
+    later NoncommFormulaRatPair record for equivalence instances keeps the checked fields \
+    (shared variable count, left and right formulas) and encoded words. Entry review tier is \
+    .agentReviewed (weakest tier across all 18 headline theorems: 2026-12-11 authoring-fleet \
+    audit of the original 12 theorems; 2026-12-20, 2026-12-22, and 2026-12-23 outside-fleet \
+    agent checks of the 6 rational endpoints; 0 human reviews)."
   scope := "Over any field [Field K] [DecidableEq K], razShpilkaIsZero, razShpilkaEquiv, \
     razShpilkaGeneralIsZero, razShpilkaGeneralEquiv, razShpilkaFormulaIsZero, and \
     razShpilkaFormulaEquiv decide polynomial identity and equivalence for layered NoncommABP, \
     unlayered GeneralNoncommABP, and non-commutative Formula (arithSignature K) n via incremental \
     spanning-basis row reduction. Multi-tape Turing machine P-membership theorems hold for each \
     fixed prime field ZMod p (p is a parameter, not part of the input), using unary structural \
-    encodings (encUnary) and binary ZMod p encodings (encZMod p). Over ℚ, both layered \
-    homogeneous NoncommABP PIT and equivalence (noncommABPPITRat_mem_P, \
-    noncommABPEquivRat_mem_P, for well-formed pairs sharing variable count and homogeneous degree) \
-    and unlayered general GeneralNoncommABP PIT and equivalence (generalNoncommABPPITRat_mem_P, \
+    encodings (encUnary) and binary ZMod p encodings (encZMod p). Over ℚ, layered homogeneous \
+    NoncommABP PIT and equivalence (noncommABPPITRat_mem_P, noncommABPEquivRat_mem_P, for \
+    well-formed pairs sharing variable count and homogeneous degree), unlayered general \
+    GeneralNoncommABP PIT and equivalence (generalNoncommABPPITRat_mem_P, \
     generalNoncommABPEquivRat_mem_P, for well-formed pairs sharing variable count; equivalence is \
     a derived endpoint via block/direct-sum subtraction beyond the source's direct zero-testing \
-    statement) are certified in P using unary structural encodings and binary encRat weights via \
-    deterministic modular prime-avoidance reduction, while rational non-commutative formulas \
-    remain tracked in #891. The P-membership theorems certify deterministic polynomial time (∈ P) \
-    rather than Theorem 4's explicit O(s^5 + s · n^4) arithmetic operation count."
+    statement), and non-commutative arithmetic formula PIT and equivalence \
+    (noncommFormulaPITRat_mem_P, noncommFormulaEquivRat_mem_P, via injective RPN serialization \
+    with unary variable counts and tags and binary encRat constants, reducing to general rational \
+    ABP PIT/equivalence) are certified in P using unary structural encodings and binary encRat \
+    scalars/weights via deterministic modular prime-avoidance reduction. The P-membership \
+    theorems certify deterministic polynomial time (∈ P) rather than Theorem 4's explicit \
+    O(s^5 + s · n^4) arithmetic operation count."
 
 register_result "nisan-constructive-abp-minimization" where
   title := "Constructive Nisan-optimal layered non-commutative ABP minimization over any field"

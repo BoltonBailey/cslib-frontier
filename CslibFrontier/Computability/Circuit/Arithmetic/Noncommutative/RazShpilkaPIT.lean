@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.Formula
+public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.FormulaRatPolyTime
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.GeneralABP
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.GeneralPolyTime
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.GeneralRatPolyTime
@@ -23,8 +24,8 @@ public import CslibFrontier.Computability.Complexity.Classes.P
 This module collects the headline theorems for **Raz and Shpilka's deterministic algorithm**
 ([RazShpilka2005]) for non-commutative polynomial identity testing (PIT) and equivalence testing,
 multi-tape Turing-machine `P` membership for each **fixed** prime field `ZMod p` (`p` is a
-parameter, not part of the input) as well as over the rational numbers `ℚ` for layered and general
-ABPs (rational non-commutative formulas remain tracked in `#891`),
+parameter, not part of the input) as well as over the rational numbers `ℚ` for layered ABPs,
+general ABPs, and non-commutative arithmetic formulas,
 and re-exports constructive layered-ABP minimization achieving [Nisan1991NonCommutative]-optimal
 widths and least size over arbitrary fields (`RazShpilkaPIT.Minimization`):
 
@@ -34,19 +35,21 @@ widths and least size over arbitrary fields (`RazShpilkaPIT.Minimization`):
   fields (`numVars`, `degree`, `widths`, `inner`, `kind`, `varIdx`) are encoded in **unary** via
   `encUnary`, while `ZMod p` field elements are encoded in **binary** via `encZMod p`. No `P`
   theorem is stated for binary structural encodings.
-* **Encoding and complexity scope (`*Rat_mem_P`, `ℚ`)**: in all four rational serialized
-  encodings (`encNoncommABPRatData`, `encNoncommABPRatPairData`, `encGeneralNoncommABPRatData`,
-  `encGeneralNoncommABPRatPairData`, instantiating the shared coefficient-parametric
-  `NoncommABPData ℚ`, `NoncommABPPairData ℚ`, `GeneralNoncommABPData ℚ`, and
-  `GeneralNoncommABPPairData ℚ`), structural `ℕ` fields (`numVars`, `degree`, `widths`,
-  `lhsWidths`, `rhsWidths`, `inner`, `lhsInner`, `rhsInner`) are encoded in **unary** via
-  `encUnary`, while rational matrix weights (`ℚ`) are encoded in **binary** via `encRat`.
+* **Encoding and complexity scope (`*Rat_mem_P`, `ℚ`)**: in all six rational serialized encodings
+  (`encNoncommABPRatData`, `encNoncommABPRatPairData`, `encGeneralNoncommABPRatData`,
+  `encGeneralNoncommABPRatPairData`, `encNoncommFormulaRat`, `encNoncommFormulaRatPair`,
+  instantiating the shared coefficient-parametric `NoncommABPData ℚ`, `NoncommABPPairData ℚ`,
+  `GeneralNoncommABPData ℚ`, `GeneralNoncommABPPairData ℚ`, and RPN `NoncommFormulaToken ℚ`
+  representations), structural `ℕ` fields (`numVars`, `degree`, `widths`, `lhsWidths`, `rhsWidths`,
+  `inner`, `lhsInner`, `rhsInner`, `kind`, `varIdx`) are encoded in **unary** via `encUnary`, while
+  rational scalars and matrix weights (`ℚ`) are encoded in **binary** via `encRat`.
   `NoncommABPEquivRat` decides equivalence for well-formed homogeneous layered rational ABP pairs
-  sharing variable count and homogeneous degree, and `GeneralNoncommABPEquivRat` decides
-  equivalence for well-formed general (unlayered, non-homogeneous) rational ABP pairs sharing
-  variable count. These theorems certify `∈ Cslib.Complexity.P` without explicit polynomial
-  arithmetic operation-count bounds from [RazShpilka2005] or binary structural encodings; rational
-  non-commutative formulas remain tracked in `#891`.
+  sharing variable count and homogeneous degree, `GeneralNoncommABPEquivRat` decides equivalence
+  for well-formed general (unlayered, non-homogeneous) rational ABP pairs sharing variable count,
+  and `NoncommFormulaEquivRat` decides equivalence for rational non-commutative arithmetic formula
+  pairs (`NoncommFormulaRatPair`: shared `numVars`, formulas `lhs` and `rhs`). These theorems
+  certify `∈ Cslib.Complexity.P` without explicit polynomial arithmetic operation-count bounds from
+  [RazShpilka2005] or binary structural encodings.
 * **Minimization scope (`minimizeNoncommABP_*`)**: correctness and [Nisan1991NonCommutative]
   optimality are proved over arbitrary fields; no running-time or `P` complexity certificate is
   proved for minimization.
@@ -73,6 +76,8 @@ Submodule layout:
   equivalence over `ℚ` via prime-avoidance modular reduction.
 * `RazShpilkaPIT.GeneralRatPolyTime`: deterministic polynomial-time general non-commutative ABP PIT
   and equivalence over `ℚ` via prime-avoidance modular reduction and Horner nilpotent closure.
+* `RazShpilkaPIT.FormulaRatPolyTime`: deterministic polynomial-time non-commutative formula PIT and
+  equivalence over `ℚ` via RPN-to-ABP translation with polynomial rational stack bit-length bounds.
 
 ## Main results
 
@@ -92,6 +97,8 @@ Submodule layout:
   `Cslib.Circuits.Arithmetic.noncommABPEquivRat_mem_P`
 * `Cslib.Circuits.Arithmetic.generalNoncommABPPITRat_mem_P`,
   `Cslib.Circuits.Arithmetic.generalNoncommABPEquivRat_mem_P`
+* `Cslib.Circuits.Arithmetic.noncommFormulaPITRat_mem_P`,
+  `Cslib.Circuits.Arithmetic.noncommFormulaEquivRat_mem_P`
 * `Cslib.Circuits.Arithmetic.minimizeNoncommABP_polynomial`,
   `Cslib.Circuits.Arithmetic.minimizeNoncommABP_width_eq_rank`,
   `Cslib.Circuits.Arithmetic.minimizeNoncommABP_isLeast_size`: constructive Nisan-optimal
@@ -265,6 +272,27 @@ theorem generalNoncommABPEquivRat_mem_P :
   rw [Cslib.Complexity.mem_P]
   exact ⟨razShpilkaGeneralRatDataEquiv, razShpilkaGeneralRatDataEquiv_polyTime,
     fun P => (razShpilkaGeneralRatDataEquiv_eq_true_iff P).symm⟩
+
+/-- **Complexity certification for rational non-commutative formula PIT**:
+`NoncommFormulaPITRat ∈ Cslib.Complexity.P encNoncommFormulaRat`, with unary variable counts and
+RPN structural tags (`encUnary`) and binary rational constants (`encRat`). -/
+theorem noncommFormulaPITRat_mem_P :
+    NoncommFormulaPITRat ∈ Cslib.Complexity.P encNoncommFormulaRat := by
+  rw [Cslib.Complexity.mem_P]
+  exact ⟨fun ⟨n, f⟩ => razShpilkaFormulaRatDataIsZero (n, f.toRPN),
+    razShpilkaFormulaRatIsZero_polyTime,
+    fun ⟨n, f⟩ => (razShpilkaFormulaRatDataIsZero_eq_true_iff n f).symm⟩
+
+/-- **Complexity certification for rational non-commutative formula equivalence**:
+`NoncommFormulaEquivRat ∈ Cslib.Complexity.P encNoncommFormulaRatPair` for rational
+non-commutative formula pairs `NoncommFormulaRatPair` sharing variable count, with unary variable
+counts and RPN structural tags (`encUnary`) and binary rational constants (`encRat`). -/
+theorem noncommFormulaEquivRat_mem_P :
+    NoncommFormulaEquivRat ∈ Cslib.Complexity.P encNoncommFormulaRatPair := by
+  rw [Cslib.Complexity.mem_P]
+  exact ⟨fun x => razShpilkaFormulaRatDataEquiv (x.numVars, (x.lhs.toRPN, x.rhs.toRPN)),
+    razShpilkaFormulaRatEquiv_polyTime,
+    fun x => (razShpilkaFormulaRatDataEquiv_eq_true_iff x).symm⟩
 
 end RatPolyTimeHeadlines
 

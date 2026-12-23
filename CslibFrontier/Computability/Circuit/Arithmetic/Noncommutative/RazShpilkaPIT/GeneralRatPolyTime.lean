@@ -36,7 +36,7 @@ non-commutative arithmetic branching programs (`GeneralNoncommABPData ℚ`,
 * denominator clearing, prime avoidance, and the runtime-modulus engine (`matMulNat`,
   `constClosureNat`, `razShpilkaNatIsZero`) in `RazShpilkaPIT.RatModPolyTime`.
 
-Rational non-commutative formulas remain tracked in `#891`.
+See `RazShpilkaPIT.FormulaRatPolyTime` for rational non-commutative arithmetic formulas.
 
 ## Main definitions
 
