@@ -24,6 +24,7 @@ local tactics:
 - Algorithms overview: [Algorithms/AGENTS.md](../CslibFrontier/Algorithms/AGENTS.md)
 - Word-RAM algorithm building blocks: [Algorithms/WordRAM/AGENTS.md](../CslibFrontier/Algorithms/WordRAM/AGENTS.md)
 - Data structures, `StateTransitionSpec` & `Memory.Prog`: [DataStructure/AGENTS.md](../CslibFrontier/DataStructure/AGENTS.md)
+- Databases, joins & Yannakakis' algorithm: [Databases/AGENTS.md](../CslibFrontier/Databases/AGENTS.md)
 - Logics & proof complexity: [Logics/AGENTS.md](../CslibFrontier/Logics/AGENTS.md)
 - Probability, `PMF` & stochastic domination: [Probability/AGENTS.md](../CslibFrontier/Probability/AGENTS.md)
 - Cryptography, games & reductions: [Crypto/AGENTS.md](../CslibFrontier/Crypto/AGENTS.md)
