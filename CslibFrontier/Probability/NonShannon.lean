@@ -12,6 +12,7 @@ public import Mathlib.Topology.Basic
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PMFSwap
+import Mathlib.Topology.Instances.Real.Lemmas
 
 /-!
 # Copy Lemma and non-Shannon information inequalities
@@ -78,6 +79,9 @@ formalized in `CslibFrontier.Probability.AlmostEntropicCone`.
   `Cslib.Probability.PMF.matusFiveAltExpr`: linear information expressions on entropy vectors.
 * `Cslib.Probability.PMF.vamos4Vec`, `Cslib.Probability.PMF.vamosVec`: separating polymatroids in
   `Γ_n \ closure (Γ*_n)` for `n = 4` and `n ≥ 4`.
+* `Cslib.Probability.PMF.PairCoord`, `Cslib.Probability.PMF.pairProj`,
+  `Cslib.Probability.PMF.vamos5PairVec`, `Cslib.Probability.PMF.pairSepExpr`:
+  singleton-and-pair projection and five-variable separating witness.
 
 ## Main results
 
@@ -99,6 +103,13 @@ formalized in `CslibFrontier.Probability.AlmostEntropicCone`.
 * `Cslib.Probability.PMF.vamos4Vec_not_mem_almostEntropic`,
   `Cslib.Probability.PMF.almostEntropicCone_ne_polymatroids`: strict separation
   `closure (Γ*_n) ≠ Γ_n` for all `n ≥ 4`.
+* `Cslib.Probability.PMF.isClosed_isPolymatroid`: the Shannon polymatroid cone `Γ_n` is closed.
+* `Cslib.Probability.PMF.pairSepExpr_le_zero_of_mem_closure`: `pairSepExpr ≤ 0` on
+  `closure (pairProj '' EntropicRegion 5)`.
+* `Cslib.Probability.PMF.closure_pairProj_entropicRegion_subset_polymatroids`,
+  `Cslib.Probability.PMF.closure_pairProj_entropicRegion_ssubset_polymatroids_five`:
+  every limit of singleton-and-pair entropic vectors extends to a Shannon polymatroid, and on five
+  variables the inclusion is strict.
 
 ## References
 
@@ -1286,5 +1297,220 @@ theorem almostEntropicCone_ne_polymatroids {n : ℕ} (hn : 4 ≤ n) :
   linarith [zhangYeungExpr_vamos4Vec]
 
 end Separation
+
+/-! ### Section 6: Separating the Entropy and Polymatroid Cones from Singletons and Pairs -/
+
+section PairProjection
+
+/-- Singleton and unordered-pair coordinates of subsets of `Fin n`. -/
+abbrev PairCoord (n : ℕ) := {S : Finset (Fin n) // S.card = 1 ∨ S.card = 2}
+
+/-- Projection of an entropy vector onto singleton and unordered-pair coordinates. -/
+@[expose] def pairProj {n : ℕ} (h : Finset (Fin n) → ℝ) : PairCoord n → ℝ :=
+  fun S => h S.val
+
+private theorem isPolymatroid_le_sum_singletons {n : ℕ} {h : Finset (Fin n) → ℝ}
+    (hh : IsPolymatroid h) (S : Finset (Fin n)) :
+    h S ≤ ∑ v ∈ S, h {v} := by
+  induction S using Finset.induction_on with
+  | empty => simp [hh.empty_eq]
+  | @insert a S ha ih =>
+    have hsub := hh.submod {a} S
+    rw [Finset.singleton_union] at hsub
+    rw [Finset.sum_insert ha]
+    linarith [hh.nonneg ({a} ∩ S)]
+
+/-- The Shannon polymatroid cone `{h : Finset (Fin n) → ℝ | IsPolymatroid h}` is closed as an
+intersection of one hyperplane (`h ∅ = 0`) and finitely many closed half-spaces. -/
+theorem isClosed_isPolymatroid (n : ℕ) :
+    IsClosed {h : Finset (Fin n) → ℝ | IsPolymatroid h} := by
+  have heq : {h : Finset (Fin n) → ℝ | IsPolymatroid h} =
+      {h | h ∅ = 0} ∩
+      (⋂ (S : Finset (Fin n)) (T : Finset (Fin n)) (_ : S ⊆ T), {h | h S ≤ h T}) ∩
+      (⋂ (S : Finset (Fin n)) (T : Finset (Fin n)),
+        {h | h (S ∪ T) + h (S ∩ T) ≤ h S + h T}) := by
+    ext h
+    simp only [Set.mem_inter_iff, Set.mem_iInter, Set.mem_ofPred_eq]
+    exact ⟨fun hp => ⟨⟨hp.empty_eq, fun _ _ hST => hp.mono hST⟩, fun S T => hp.submod S T⟩,
+      fun ⟨⟨he, hm⟩, hs⟩ => ⟨he, fun hST => hm _ _ hST, hs⟩⟩
+  rw [heq]
+  refine ((isClosed_eq (continuous_apply ∅) continuous_const).inter ?_).inter ?_
+  · exact isClosed_iInter fun S => isClosed_iInter fun T => isClosed_iInter fun _ =>
+      isClosed_le (continuous_apply S) (continuous_apply T)
+  · exact isClosed_iInter fun S => isClosed_iInter fun T =>
+      isClosed_le ((continuous_apply (S ∪ T)).add (continuous_apply (S ∩ T)))
+        ((continuous_apply S).add (continuous_apply T))
+
+/-- Every point in the closure of `pairProj '' EntropicRegion n` extends to a Shannon
+polymatroid on `Fin n`: singleton bounds confine preimages to a compact box in `Γ_n`. -/
+theorem closure_pairProj_entropicRegion_subset_polymatroids (n : ℕ) :
+    closure (pairProj '' EntropicRegion n) ⊆ pairProj '' {h | IsPolymatroid h} := by
+  intro y hy
+  let sing (v : Fin n) : PairCoord n := ⟨{v}, Or.inl (Finset.card_singleton v)⟩
+  let B : ℝ := ∑ v : Fin n, (|y (sing v)| + 1)
+  let K : Set (Finset (Fin n) → ℝ) :=
+    Set.pi Set.univ (fun _ : Finset (Fin n) => Set.Icc (0 : ℝ) B) ∩ {h | IsPolymatroid h}
+  have hK_compact : IsCompact K :=
+    (isCompact_univ_pi fun _ => isCompact_Icc).inter_right (isClosed_isPolymatroid n)
+  have hcont : Continuous (pairProj (n := n)) := continuous_pi fun S => continuous_apply S.val
+  have hPK_closed : IsClosed (pairProj '' K) := (hK_compact.image hcont).isClosed
+  let U : Set (PairCoord n → ℝ) :=
+    ⋂ v : Fin n, {z | |z (sing v) - y (sing v)| < 1}
+  have hU_open : IsOpen U :=
+    isOpen_iInter_of_finite fun v =>
+      isOpen_lt ((continuous_apply (sing v)).sub continuous_const).abs continuous_const
+  have hyU : y ∈ U := by
+    simp only [U, Set.mem_iInter, Set.mem_ofPred_eq, sub_self, abs_zero]
+    exact fun _ => zero_lt_one
+  have hsub : pairProj '' EntropicRegion n ∩ U ⊆ pairProj '' K := by
+    rintro z ⟨⟨h, hh, rfl⟩, hzU⟩
+    rcases hh with ⟨α, hfin, P, rfl⟩
+    let _ := hfin
+    have hpoly : IsPolymatroid (entVec P) := entVec_isPolymatroid P
+    refine ⟨entVec P, ⟨?_, hpoly⟩, rfl⟩
+    intro S _
+    refine ⟨hpoly.nonneg S, ?_⟩
+    calc entVec P S ≤ ∑ v ∈ S, entVec P {v} := isPolymatroid_le_sum_singletons hpoly S
+      _ ≤ ∑ v ∈ S, (|y (sing v)| + 1) := by
+          refine Finset.sum_le_sum fun v _ => ?_
+          have hv : |entVec P {v} - y (sing v)| < 1 := Set.mem_iInter.mp hzU v
+          have hlt := (abs_lt.mp hv).2
+          have habs := le_abs_self (y (sing v))
+          linarith
+      _ ≤ B := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ S) fun v _ _ => by
+          linarith [abs_nonneg (y (sing v))]
+  have hy_cl : y ∈ closure (pairProj '' EntropicRegion n ∩ U) := by
+    rw [mem_closure_iff] at hy ⊢
+    intro V hV hyV
+    obtain ⟨w, hwVU, hwE⟩ := hy (V ∩ U) (hV.inter hU_open) ⟨hyV, hyU⟩
+    exact ⟨w, hwVU.1, hwE, hwVU.2⟩
+  exact (closure_minimal hsub hPK_closed hy_cl).imp fun h ⟨hh, heq⟩ => ⟨hh.2, heq⟩
+
+/-- Five-variable Shannon polymatroid lifted from `vamos4Vec` via `IsPolymatroid.comp_biUnion`
+along the blocks `{0}, {1}, {2}, {3}, {2, 3}`. -/
+@[expose] def vamos5PairVec (S : Finset (Fin 5)) : ℝ :=
+  vamos4Vec (S.biUnion fun
+    | 0 => {0}
+    | 1 => {1}
+    | 2 => {2}
+    | 3 => {3}
+    | 4 => {2, 3})
+
+/-- `vamos5PairVec` is a Shannon polymatroid (`vamos5PairVec ∈ Γ_5`). -/
+theorem vamos5PairVec_isPolymatroid : IsPolymatroid vamos5PairVec :=
+  vamos4Vec_isPolymatroid.comp_biUnion _
+
+/-- Linear functional on singleton and pair coordinates of five variables obtained from
+`-zhangYeungExpr h {0} {1} {2} {3}` by replacing `h {x, 2, 3}` with the Shannon lower bound
+`h {x, 4} + h {4} + h {2, 3} - h {2, 4} - h {3, 4}` for `x ∈ {0, 1}`. -/
+@[expose] def pairSepExpr (y : PairCoord 5 → ℝ) : ℝ :=
+  let s (x : Fin 5) : ℝ := y ⟨{x}, Or.inl (Finset.card_singleton x)⟩
+  let p (x z : Fin 5) (h : x ≠ z) : ℝ := y ⟨{x, z}, Or.inr (Finset.card_pair h)⟩
+  let L0 := p 0 4 (by decide) + s 4 + p 2 3 (by decide) - p 2 4 (by decide) - p 3 4 (by decide)
+  let L1 := p 1 4 (by decide) + s 4 + p 2 3 (by decide) - p 2 4 (by decide) - p 3 4 (by decide)
+  s 0 + 2 * s 2 + 2 * s 3 - 3 * p 2 3 (by decide) + p 0 1 (by decide) +
+    4 * L0 + L1 - 3 * p 0 2 (by decide) - 3 * p 0 3 (by decide) -
+    p 1 2 (by decide) - p 1 3 (by decide)
+
+private theorem pairSepExpr_le_neg_zhangYeung {h : Finset (Fin 5) → ℝ} (hh : IsPolymatroid h) :
+    pairSepExpr (pairProj h) ≤ -zhangYeungExpr h {0} {1} {2} {3} := by
+  have hL (x : Fin 5) :
+      h {x, 4} + h {4} + h {2, 3} - h {2, 4} - h {3, 4} ≤ h {x, 2, 3} := by
+    have h1 := hh.submod {x, 2, 3} {4, 2, 3}
+    have hsub1 : ({x, 4} : Finset (Fin 5)) ⊆ {x, 2, 3} ∪ {4, 2, 3} := by
+      intro z hz; simp only [Finset.mem_union, Finset.mem_insert, Finset.mem_singleton] at hz ⊢
+      tauto
+    have hsub2 : ({2, 3} : Finset (Fin 5)) ⊆ {x, 2, 3} ∩ {4, 2, 3} := by
+      intro z hz; simp only [Finset.mem_inter, Finset.mem_insert, Finset.mem_singleton] at hz ⊢
+      tauto
+    have h2 := hh.submod {2, 4} {3, 4}
+    have hu2 : ({2, 4} : Finset (Fin 5)) ∪ {3, 4} = {4, 2, 3} := by
+      ext z; simp only [Finset.mem_union, Finset.mem_insert, Finset.mem_singleton]; tauto
+    have hsub3 : ({4} : Finset (Fin 5)) ⊆ {2, 4} ∩ {3, 4} := by
+      intro z hz; simp only [Finset.mem_inter, Finset.mem_insert, Finset.mem_singleton] at hz ⊢
+      tauto
+    rw [hu2] at h2
+    linarith [hh.mono hsub1, hh.mono hsub2, hh.mono hsub3]
+  have hL0 := hL 0
+  have hL1 := hL 1
+  rw [zhangYeungExpr_eq_classic]
+  unfold pairSepExpr pairProj vecMutualInfo vecCondMutualInfo
+  have hu01 : ({0} : Finset (Fin 5)) ∪ {1} = {0, 1} := rfl
+  have hu23 : ({2} : Finset (Fin 5)) ∪ {3} = {2, 3} := rfl
+  have hu0 : ({0} : Finset (Fin 5)) ∪ {2, 3} = {0, 2, 3} := rfl
+  have hu0' : ({2, 3} : Finset (Fin 5)) ∪ {0} = {0, 2, 3} := by decide
+  have hu1' : ({2, 3} : Finset (Fin 5)) ∪ {1} = {1, 2, 3} := by decide
+  have hu20 : ({2} : Finset (Fin 5)) ∪ {0} = {0, 2} := by decide
+  have hu30 : ({3} : Finset (Fin 5)) ∪ {0} = {0, 3} := by decide
+  have hu21 : ({2} : Finset (Fin 5)) ∪ {1} = {1, 2} := by decide
+  have hu31 : ({3} : Finset (Fin 5)) ∪ {1} = {1, 3} := by decide
+  simp only [hu01, hu23, hu0, hu0', hu1', hu20, hu30, hu21, hu31]
+  linarith
+
+/-- On `vamos5PairVec`, the observed singleton-and-pair functional evaluates to `1`. -/
+theorem pairSepExpr_vamos5PairVec : pairSepExpr (pairProj vamos5PairVec) = 1 := by
+  have eval (S : Finset (Fin 5)) (k : ℕ)
+      (hk : vamos4Nat (S.biUnion fun
+        | 0 => {0} | 1 => {1} | 2 => {2} | 3 => {3} | 4 => {2, 3}) = k) :
+      vamos5PairVec S = (k : ℝ) := by
+    rw [vamos5PairVec, vamos4Vec_eq_nat, hk]
+  unfold pairSepExpr pairProj
+  dsimp only
+  rw [eval {0} 2 (by decide), eval {2} 2 (by decide), eval {3} 2 (by decide),
+    eval {4} 3 (by decide), eval {0, 1} 4 (by decide), eval {0, 2} 3 (by decide),
+    eval {0, 3} 3 (by decide), eval {1, 2} 3 (by decide), eval {1, 3} 3 (by decide),
+    eval {2, 3} 3 (by decide), eval {0, 4} 4 (by decide), eval {1, 4} 4 (by decide),
+    eval {2, 4} 3 (by decide), eval {3, 4} 3 (by decide)]
+  norm_num
+
+/-- Every point in `closure (pairProj '' EntropicRegion 5)` satisfies `pairSepExpr y ≤ 0`. -/
+theorem pairSepExpr_le_zero_of_mem_closure {y : PairCoord 5 → ℝ}
+    (hy : y ∈ closure (pairProj '' EntropicRegion 5)) :
+    pairSepExpr y ≤ 0 := by
+  have hcont : Continuous pairSepExpr := by
+    have ca (c : PairCoord 5) : Continuous (fun y : PairCoord 5 → ℝ => y c) := continuous_apply c
+    unfold pairSepExpr
+    dsimp only
+    exact ((((((((((ca _).add (continuous_const.mul (ca _))).add
+      (continuous_const.mul (ca _))).sub (continuous_const.mul (ca _))).add (ca _)).add
+      (continuous_const.mul (((((ca _).add (ca _)).add (ca _)).sub (ca _)).sub (ca _)))).add
+      (((((ca _).add (ca _)).add (ca _)).sub (ca _)).sub (ca _))).sub
+      (continuous_const.mul (ca _))).sub (continuous_const.mul (ca _))).sub (ca _)).sub (ca _)
+  have hclosed : IsClosed {y : PairCoord 5 → ℝ | pairSepExpr y ≤ 0} :=
+    isClosed_le hcont continuous_const
+  have hsub : pairProj '' EntropicRegion 5 ⊆ {y : PairCoord 5 → ℝ | pairSepExpr y ≤ 0} := by
+    rintro _ ⟨h, hh, rfl⟩
+    have hzy := zhangYeung_ineq_entropic hh {0} {1} {2} {3}
+    rcases hh with ⟨α, hfin, P, rfl⟩
+    let _ := hfin
+    change pairSepExpr (pairProj (entVec P)) ≤ 0
+    linarith [pairSepExpr_le_neg_zhangYeung (entVec_isPolymatroid P)]
+  exact closure_minimal hsub hclosed hy
+
+/-- `pairProj vamos5PairVec` does not lie in the closure of `pairProj '' EntropicRegion 5`. -/
+theorem vamos5PairVec_not_mem_closure_pairProj :
+    pairProj vamos5PairVec ∉ closure (pairProj '' EntropicRegion 5) := fun hmem => by
+  linarith [pairSepExpr_le_zero_of_mem_closure hmem, pairSepExpr_vamos5PairVec]
+
+/-- **Strict separation from singletons and pairs on five variables (finite-alphabet scope):**
+the closure of the singleton-and-pair projection of `EntropicRegion 5` (finite-alphabet random
+variables) is strictly contained in the singleton-and-pair projection of the five-variable Shannon
+polymatroid cone.
+
+This gives the finite-alphabet version of the complete-graph case of Fritz and Chaves,
+*Entropic Inequalities and Marginal Problems* (arXiv:1112.4788v2, §II p. 4 and §8 Question 3, p. 23)
+at five variables. Note that Fritz and Chaves allow discrete random variables with convergent
+Shannon entropy (both measured in bits); by coarsening each alphabet to growing finite subsets plus
+a single tail symbol, each singleton and pair entropy is bounded below by the retained atoms
+(tending to the original entropy) and above by the original entropy (by coarsening), so discrete
+projected vectors lie in the same closure (this discrete-to-finite step is not formalized here). -/
+theorem closure_pairProj_entropicRegion_ssubset_polymatroids_five :
+    closure (pairProj '' EntropicRegion 5) ⊂ pairProj '' {h | IsPolymatroid h} :=
+  Set.ssubset_iff_subset_ne.mpr
+    ⟨closure_pairProj_entropicRegion_subset_polymatroids 5, fun heq =>
+      vamos5PairVec_not_mem_closure_pairProj
+        (heq.symm ▸ ⟨vamos5PairVec, vamos5PairVec_isPolymatroid, rfl⟩)⟩
+
+end PairProjection
 
 end Cslib.Probability.PMF

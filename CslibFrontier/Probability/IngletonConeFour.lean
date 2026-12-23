@@ -295,27 +295,6 @@ end Stage1AndMain
 
 section StrictHierarchy
 
-/-- The Shannon polymatroid cone `{h : Finset (Fin n) → ℝ | IsPolymatroid h}` is closed as an
-intersection of one hyperplane (`h ∅ = 0`) and finitely many closed half-spaces. -/
-private lemma isClosed_isPolymatroid (n : ℕ) :
-    IsClosed {h : Finset (Fin n) → ℝ | IsPolymatroid h} := by
-  have heq : {h : Finset (Fin n) → ℝ | IsPolymatroid h} =
-      {h | h ∅ = 0} ∩
-      (⋂ (S : Finset (Fin n)) (T : Finset (Fin n)) (_ : S ⊆ T), {h | h S ≤ h T}) ∩
-      (⋂ (S : Finset (Fin n)) (T : Finset (Fin n)),
-        {h | h (S ∪ T) + h (S ∩ T) ≤ h S + h T}) := by
-    ext h
-    simp only [Set.mem_inter_iff, Set.mem_iInter, Set.mem_ofPred_eq]
-    exact ⟨fun hp => ⟨⟨hp.empty_eq, fun _ _ hST => hp.mono hST⟩, fun S T => hp.submod S T⟩,
-      fun ⟨⟨he, hm⟩, hs⟩ => ⟨he, fun hST => hm _ _ hST, hs⟩⟩
-  rw [heq]
-  refine ((isClosed_eq (continuous_apply ∅) continuous_const).inter ?_).inter ?_
-  · exact isClosed_iInter fun S => isClosed_iInter fun T => isClosed_iInter fun _ =>
-      isClosed_le (continuous_apply S) (continuous_apply T)
-  · exact isClosed_iInter fun S => isClosed_iInter fun T =>
-      isClosed_le ((continuous_apply (S ∪ T)).add (continuous_apply (S ∩ T)))
-        ((continuous_apply S).add (continuous_apply T))
-
 /-- Every vector in `AlmostEntropicCone n` ($\overline{\Gamma^*_n}$) is a Shannon polymatroid. -/
 theorem almostEntropicCone_subset_polymatroids (n : ℕ) :
     AlmostEntropicCone n ⊆ {h | IsPolymatroid h} := by
