@@ -342,13 +342,11 @@ theorem isPPTOn_blsBankReplayRaw (P : PairingGroupFamily)
         (Nat.le_add_right _ _)⟩
   | none =>
     simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-    have _ : (encBLSBankEntry ⟨request.2, sample.coin, sample.exponent⟩).length ≤
-        2 * request.2.length + bankMax caller + 8 := by
-      enc_len [encBLSBankSample_apply, encBLSBankEntry_apply, encBLSBankEntryFields] at hsampleLen ⊢
     exact ⟨⟨fun entry he => (List.mem_cons.mp he).elim (fun h => h ▸ hsampleLen) (hinv.1 entry),
         htail.trans hinv.2⟩, hreply,
-      (by enc_len [encBLSBankState_apply] : _ ≤ (encBLSBankState state).length +
-          (8 * request.2.length + 4 * bankMax caller + 64)).trans
+      (by enc_len [encBLSBankSample_apply, encBLSBankEntry_apply, encBLSBankEntryFields,
+          encBLSBankState_apply] at hsampleLen ⊢ :
+        _ ≤ (encBLSBankState state).length + (8 * request.2.length + 4 * bankMax caller + 64)).trans
         (Nat.add_le_add_left (le_max_right _ _) _)⟩
 
 private theorem isPPTOn_blsBankReplay (P : PairingGroupFamily)
@@ -445,22 +443,17 @@ theorem interpret_handler_blsNative_eq_typed {α : Type} (P : DecodablePairingGr
   | pure a => rfl
   | query_bind q cont ih =>
     rw [PFunctor.FreeM.bind_eq_bind]
-    cases q with
-    | inl m =>
+    cases q <;>
       simp only [interp_norm, blsEncodeSignRoute, OracleComp.sumHandler, handler,
-        blsNativeROMScheme, PairingGroupFamily.blsTypedROMScheme, PMF.bind_const, pmf_norm]
-      dsimp only [StateT.run]
-      simp only [pmf_norm]
+        blsNativeROMScheme, PairingGroupFamily.blsTypedROMScheme, PMF.bind_const, pmf_norm] <;>
+      dsimp only [StateT.run] <;>
+      simp only [pmf_norm] <;>
       refine PMF.bind_congr_on_support _ _ _ fun r _ => ?_
-      simpa only [StateT.run, blsNativeROMScheme, PairingGroupFamily.blsTypedROMScheme,
+    · simpa only [StateT.run, blsNativeROMScheme, PairingGroupFamily.blsTypedROMScheme,
         blsEncodeSignRoute, hsk, P.G₀.smul_encode] using
-          ih (P.G₀.encode d (αs • r.1)) (r.2, m :: state.2)
-    | inr x =>
-      simp only [interp_norm, blsEncodeSignRoute, OracleComp.sumHandler, handler, pmf_norm]
-      dsimp only [StateT.run]
-      simp only [pmf_norm]
-      exact PMF.bind_congr_on_support _ _ _ fun r _ => by
-        simpa only [StateT.run, blsEncodeSignRoute] using ih r.1 (r.2, state.2)
+        ih (P.G₀.encode d (αs • r.1)) (r.2, _ :: state.2)
+    · simpa only [StateT.run, blsNativeROMScheme, PairingGroupFamily.blsTypedROMScheme,
+        blsEncodeSignRoute] using ih r.1 (r.2, state.2)
 
 /-- Any group-description schedule with polynomially bounded encoding lengths induces a uniform
 polynomial upper bound on encoded `G₁` public-key lengths. -/
@@ -516,26 +509,23 @@ private theorem succProbability_eufCmaGame_blsNativeROMScheme_le
           (blsDecodedForger P d A)) := by
     apply Game.succProbability_mono
     unfold eufCmaGame
-    have hkg : idealScheme.keyGen = P.G₁.toFamily.schnorrIdealKeyGen d := rfl
-    rw [hkg]
+    rw [show idealScheme.keyGen = P.G₁.toFamily.schnorrIdealKeyGen d from rfl]
     dsimp only [PrimeOrderGroupFamily.schnorrIdealKeyGen,
       PairingGroupFamily.blsTypedROMScheme, blsDecodedForger,
       PrimeOrderGroupFamily.Companion.toFamily]
     simp only [PMF.monad_bind_eq_bind, PMF.bind_map]
     refine PMF.bind_apply_mono_on_support _ _ fun α _ =>
       PMF.bind_apply_mono_on_support _ _ fun s _ => ?_
-    have hhand : handler idealScheme = handler (P.blsNativeROMScheme n d) := rfl
-    dsimp only
-    rw [hhand, interpret_handler_blsNative_eq_typed]
+    rw [show handler idealScheme = handler (P.blsNativeROMScheme n d) from rfl,
+      interpret_handler_blsNative_eq_typed]
     simp only [OracleComp.interpret_map, StateT.run_map, PMF.monad_map_eq_map, PMF.bind_map]
     refine PMF.bind_apply_mono_on_support _ _ fun forged _ => ?_
     dsimp only [idealScheme, blsNativeROMScheme, PairingGroupFamily.blsTypedROMScheme]
     simp only [OracleComp.interpret_map, OracleComp.interpret_query, StateT.run_map,
-      PMF.monad_map_eq_map, PMF.bind_map]
+      PMF.monad_map_eq_map, PMF.bind_map, Function.comp_def, Prod.map, id_eq]
     refine PMF.bind_apply_mono_on_support _ _ fun r _ => ?_
-    dsimp only [Function.comp_def, Prod.map, id_eq]
     simp only [PMF.monad_pure_eq_pure, PMF.pure_apply]
-    split_ifs with hwin1 hwin2 hwin2'
+    split_ifs with hwin1 hwin2
     · exact le_rfl
     · exfalso
       simp only [eq_comm (a := true), Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem,
@@ -544,20 +534,15 @@ private theorem succProbability_eufCmaGame_blsNativeROMScheme_le
       obtain ⟨σ', hdec, hσ⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem helem
       let σ : P.G₀.Carrier d := σ'
       change P.G₀.encode d σ = _ at hσ
+      change P.decode₀ d forged.1.2 = some σ at hdec
       rw [← hσ, P.pairEncoded_encode, P.pairEncoded_encode,
         (P.GT.encode_injective d).eq_iff] at hpair
-      change P.decode₀ d forged.1.2 = some σ at hdec
       exact hwin2 (by simp [List.contains_eq_mem, hdec, hpair, hfresh])
     · exact zero_le
     · exact zero_le
-  calc
-    (Game.succProbability (eufCmaGame (P.blsNativeROMScheme n d) A) : ℝ)
-        ≤ (Game.succProbability (eufCmaGame idealScheme A) : ℝ) +
-            ((1 : ℝ≥0) / 2 ^ n : ℝ) := hadv
-    _ ≤ (Game.succProbability (eufCmaGame (P.toPairingGroupFamily.blsTypedROMScheme d)
-          (blsDecodedForger P d A)) : ℝ) + (1 : ℝ) / 2 ^ n := by
-        push_cast
-        exact add_le_add (mod_cast hideal_le) le_rfl
+  refine hadv.trans ?_
+  push_cast
+  exact add_le_add (mod_cast hideal_le) le_rfl
 
 /-- Word-level banked table lookup matches typed table lookup modulo `q`. -/
 theorem blsBankLookupEntry_map_eq (q : ℕ) (key : List Bool)
@@ -567,24 +552,18 @@ theorem blsBankLookupEntry_map_eq (q : ℕ) (key : List Bool)
     ((blsBankLookupEntry tabW key).map fun e => (e.coin, (e.exponent : ZMod q))) =
       (tabT.lookup key).map Prod.fst := by
   induction tabW generalizing tabT with
-  | nil =>
-    cases tabT with
-    | nil => rfl
-    | cons _ _ => cases htab
+  | nil => cases tabT <;> simp_all [blsBankLookupEntry]
   | cons hdW tlW ihW =>
     cases tabT with
     | nil => cases htab
     | cons hdT tlT =>
-      rcases hdT with ⟨qT, vT, iT⟩
-      simp only [List.map_cons, Prod.map, id_eq, List.cons.injEq] at htab
-      obtain ⟨hhd, htl⟩ := htab
-      obtain ⟨hqhd, hvalhd⟩ := Prod.mk.inj hhd
+      simp only [List.map_cons, Prod.map, id_eq, List.cons.injEq, Prod.mk.injEq] at htab
+      obtain ⟨⟨hqhd, hvalhd⟩, htl⟩ := htab
       dsimp only [blsBankLookupEntry]
-      rw [List.find?_cons, List.lookup_cons_eq_ite]
+      rw [List.find?_cons, List.lookup_cons_eq_ite, ← hqhd]
       by_cases heq : key = hdW.query
-      · simp [heq, hqhd, hvalhd]
-      · have hne' : key ≠ qT := fun h => heq (h.trans hqhd.symm)
-        simpa [blsBankLookupEntry, beq_false_of_ne heq, hne', beq_iff_eq] using ihW tlT htl
+      · simp [heq, hvalhd]
+      · simpa [blsBankLookupEntry, heq, beq_false_of_ne heq] using ihW tlT htl
 
 /-- Selecting the next Coron sample from a word-level banked state matches the typed banked state
 modulo `q`. -/
@@ -646,83 +625,65 @@ theorem blsWordBankStep_eq_blsBankedReductionStep {α : Type}
   | query_bind q cont ih =>
     rcases q with ⟨op, word⟩
     let stW : BLSBankState := ⟨tabW, aborted, samples.drop count⟩
-    have hlook := blsBankLookupEntry_map_eq (P.G₀.order d) word tabW tabT htab
-    have hsel := blsBankSelectSample_eq (P.G₀.order d) word samples stW tabT count rfl htab
-    have hisSome : (blsBankLookupEntry tabW word).isSome = (tabT.lookup word).isSome := by
-      simpa only [Option.isSome_map] using congrArg Option.isSome hlook
     let sW : BLSBankSample :=
-      ((blsBankLookupEntry stW.table word).map fun e => ⟨e.coin, e.exponent⟩).getD
+      ((blsBankLookupEntry tabW word).map fun e => ⟨e.coin, e.exponent⟩).getD
         (stW.remaining.headD ⟨false, 0⟩)
     let samplesT := samples.map fun s => (s.coin, (s.exponent : ZMod (P.G₀.order d)))
     let sT := ((tabT.lookup word).map Prod.fst).getD (samplesT.getD count (false, 0))
-    have hs : (sW.coin, (sW.exponent : ZMod (P.G₀.order d))) = sT := hsel
-    have hc : sW.coin = sT.1 := congrArg Prod.fst hs
-    have hre : (sW.exponent : ZMod (P.G₀.order d)) = sT.2 := congrArg Prod.snd hs
-    have hdrop : (samples.drop count).tail = samples.drop (count + 1) := List.tail_drop ..
-    have hid : ∀ {α β : Type} (x : α) (f : α → Id β), Bind.bind (m := Id) x f = f x :=
-      fun _ _ => rfl
-    have htab_cons :
-        ((⟨word, sW.coin, sW.exponent⟩ :: tabW).map
-          fun e => (e.query, (e.coin, (e.exponent : ZMod (P.G₀.order d))))) =
-          ((word, (sT, count)) :: tabT).map (Prod.map id Prod.fst) := by
-      simp only [List.map_cons, Prod.map, id_eq, htab, hs]
-    have hstepW :
-        blsBankWordStep P.toPairingGroupFamily
-          ⟨n, d, P.G₀.encode d u₀, P.G₁.encode d u₁, P.G₀.encode d v₀, forgerCoins, samples⟩
-          (op, word) stW =
+    have hisSome : (blsBankLookupEntry tabW word).isSome = (tabT.lookup word).isSome := by
+      simpa only [Option.isSome_map] using
+        congrArg Option.isSome (blsBankLookupEntry_map_eq (P.G₀.order d) word tabW tabT htab)
+    have hsel : (sW.coin, (sW.exponent : ZMod (P.G₀.order d))) = sT :=
+      blsBankSelectSample_eq (P.G₀.order d) word samples stW tabT count rfl htab
+    have hc : sW.coin = sT.1 := congrArg Prod.fst hsel
+    have hre : (sW.exponent : ZMod (P.G₀.order d)) = sT.2 := congrArg Prod.snd hsel
+    have hstepT :
+        (OracleComp.interpret (P.toPairingGroupFamily.blsBankedReductionStep d u₀ v₀ samplesT)
+          (OracleComp.interpret (blsEncodeSignRoute P.toPairingGroupFamily d)
+            (wordQuery ⟨P.G₀.encode d, P.G₀.encode_injective d⟩ op word))).run
+          (tabT, aborted, count) =
           (blsBankReplyWord P.toPairingGroupFamily d (P.G₀.encode d u₀) (P.G₀.encode d v₀) op sW,
-            ⟨if (blsBankLookupEntry tabW word).isSome then tabW
-              else ⟨word, sW.coin, sW.exponent⟩ :: tabW,
-              aborted || (!op && sW.coin), samples.drop (count + 1)⟩) := by
-      simp only [blsBankWordStep, stW, sW, hdrop]
+            (if (tabT.lookup word).isSome then tabT else (word, (sT, count)) :: tabT,
+              aborted || (!op && sW.coin), count + 1)) := by
+      cases op <;>
+        simp only [wordQuery, blsEncodeSignRoute, OracleComp.sumHandler, interp_norm,
+          blsBankReplyWord, coronSampleWord, StateT.run_map, hc] <;>
+        dsimp only [StateT.run, Functor.map, Id.run, PairingGroupFamily.blsBankedReductionStep]
+      · cases hfl : tabT.lookup word with
+        | some entry =>
+          simp only [Option.isSome_some, ↓reduceIte, Bool.not_false, Bool.true_and,
+            show entry.1 = sT from by simp [sT, hfl]]
+          cases sT.1 <;> simp [P.G₀.smul_encode, hre]
+        | none =>
+          simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Bool.not_false,
+            Bool.true_and, show samplesT.getD count (false, 0) = sT from by simp [sT, hfl]]
+          cases sT.1 <;> simp [P.G₀.smul_encode, hre]
+      · cases hfl : tabT.lookup word with
+        | some entry =>
+          simp only [Option.isSome_some, ↓reduceIte, Bool.not_true, Bool.false_and, Bool.or_false,
+            show entry.1 = sT from by simp [sT, hfl], PairingGroupFamily.coronSampleElem]
+          cases sT.1 <;> simp [P.G₀.smul_encode, P.G₀.add_encode, hre]
+        | none =>
+          simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Bool.not_true,
+            Bool.false_and, Bool.or_false,
+            show samplesT.getD count (false, 0) = sT from by simp [sT, hfl],
+            PairingGroupFamily.coronSampleElem]
+          cases sT.1 <;> simp [P.G₀.smul_encode, P.G₀.add_encode, hre]
     dsimp only
     rw [PFunctor.FreeM.bind_eq_bind]
-    cases op with
-    | false =>
-      have hrep : blsBankReplyWord P.toPairingGroupFamily d (P.G₀.encode d u₀) (P.G₀.encode d v₀)
-          false sW = P.G₀.encode d (if sT.1 then 0 else sT.2 • u₀) := by
-        dsimp only [blsBankReplyWord]
-        rw [hc]
-        cases sT.1 <;> simp only [Bool.false_eq_true, ↓reduceIte, P.G₀.smul_encode, hre]
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.interpret_map,
-        wordQuery, blsEncodeSignRoute, OracleComp.sumHandler, StateT.run_bind, StateT.run_map]
-      dsimp only [StateT.run, Functor.map, Id.run, PairingGroupFamily.blsBankedReductionStep]
-      rw [hstepW, hrep, hisSome, hid, hid]
-      cases hfl : tabT.lookup word with
-      | some entry =>
-        simp only [sT, hfl, Option.map_some, Option.getD_some, Option.isSome_some, ↓reduceIte,
-          Bool.not_false, Bool.true_and, hc]
-        cases entry.1.1 <;> simp only [Bool.false_eq_true, ↓reduceIte, Bool.or_true, Bool.or_false]
-        all_goals exact ih _ tabW tabT _ (count + 1) htab
-      | none =>
-        simp only [sT, samplesT, hfl, Option.map_none, Option.getD_none, Option.isSome_none,
-          Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and, hc] at htab_cons ⊢
-        cases hc' : ((samples.map fun s => (s.coin, (s.exponent : ZMod (P.G₀.order d)))).getD count
-          (false, 0)).1 <;>
-          simp only [hc', Bool.false_eq_true, ↓reduceIte, Bool.or_true, Bool.or_false]
-            at htab_cons ⊢
-        all_goals exact ih _ _ _ _ (count + 1) htab_cons
-    | true =>
-      have hrep : blsBankReplyWord P.toPairingGroupFamily d (P.G₀.encode d u₀) (P.G₀.encode d v₀)
-          true sW = P.G₀.encode d (P.toPairingGroupFamily.coronSampleElem d v₀ sT) := by
-        dsimp only [blsBankReplyWord, coronSampleWord, PairingGroupFamily.coronSampleElem]
-        rw [hc]
-        cases sT.1 <;>
-          simp only [Bool.false_eq_true, ↓reduceIte, P.G₀.smul_encode, P.G₀.add_encode, hre]
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.interpret_map,
-        wordQuery, blsEncodeSignRoute, OracleComp.sumHandler, StateT.run_bind, StateT.run_map]
-      dsimp only [StateT.run, Functor.map, Id.run, PairingGroupFamily.blsBankedReductionStep]
-      rw [hstepW, hrep, hisSome, hid, hid]
-      cases hfl : tabT.lookup word with
-      | some entry =>
-        simp only [sT, hfl, Option.map_some, Option.getD_some, Option.isSome_some, ↓reduceIte,
-          Bool.not_true, Bool.false_and, Bool.or_false]
-        exact ih _ tabW tabT aborted (count + 1) htab
-      | none =>
-        simp only [sT, hfl, Option.map_none, Option.getD_none, Option.isSome_none,
-          Bool.false_eq_true, ↓reduceIte, Bool.not_true, Bool.false_and, Bool.or_false]
-          at htab_cons ⊢
-        exact ih _ _ _ aborted (count + 1) htab_cons
+    simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
+    rw [hstepT]
+    dsimp only [StateT.run, Functor.map, Id.run, blsBankWordStep, stW, sW]
+    rw [List.tail_drop]
+    have hid : ∀ {β γ : Type} (x : β) (f : β → Id γ), Bind.bind (m := Id) x f = f x :=
+      fun _ _ => rfl
+    rw [hid, hid]
+    refine ih _ _ _ _ (count + 1) ?_
+    rw [hisSome]
+    split_ifs
+    · exact htab
+    · simp only [List.map_cons, Prod.map, id_eq, htab]
+      exact congrArg (fun x => (word, x) :: _) hsel
 
 private theorem blsWordBankFinish_eq
     (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
@@ -758,17 +719,16 @@ private theorem blsWordBankFinish_eq
           if sT.1 then (P.decode₀ d msig.2).getD 0 - sT.2 • u₀ else 0 := by
       unfold PairingGroupFamily.blsBankedReductionFinish
       cases hfl : tabT.lookup msig.1 <;> simp [sT, hfl]
-    rw [hfinT]
-    simp only [blsBankWordFinish, caller, hab, Bool.false_eq_true, ↓reduceIte]
     have hsel := blsBankSelectSample_eq (P.G₀.order d) msig.1 samples stW tabT countT hrem htab
     have hc : sW.coin = sT.1 := congrArg Prod.fst hsel
     have hre : (sW.exponent : ZMod (P.G₀.order d)) = sT.2 := congrArg Prod.snd hsel
+    rw [hfinT]
+    simp only [blsBankWordFinish, caller, hab, Bool.false_eq_true, ↓reduceIte]
     change (P.decode₀ d (if sW.coin then _ else _)).getD 0 = _
     rw [hc]
-    cases sT.1 with
-    | false => simp only [Bool.false_eq_true, ↓reduceIte, P.decode₀_encode, Option.getD_some]
-    | true =>
-      simp only [↓reduceIte]
+    cases sT.1
+    · simp [P.decode₀_encode]
+    · simp only [↓reduceIte]
       have hsigW : (if P.isElem₀ (d, msig.2) then msig.2 else P.G₀.encode d 0) =
           P.G₀.encode d ((P.decode₀ d msig.2).getD (0 : P.G₀.Carrier d)) :=
         (P.toDecodableG₀.encode_decode_getD d msig.2 (0 : P.G₀.Carrier d)).symm
@@ -820,26 +780,9 @@ private theorem coCdhExperiment_blsBanked_det
     exact congrArg (Prod.map (Prod.map id fun sigWord => (P.decode₀ d sigWord).getD 0) id) htRaw
   have hw' : wRun = (wVal, wState) := hw
   rw [hw', ht]
-  have hfin := P.blsWordBankFinish_eq d (α • P.G₀.generator d) (α • P.G₁.generator d)
-    (β • P.G₀.generator d) s n samplesW wVal wState tTab tAborted tCount h2 h3 h4
-  simpa only [hsamplesT, Prod.map, id_eq] using hfin
-
-private noncomputable def blsBankedOutcome (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
-    {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
-    (c e keyC keyD n : ℕ) (α β : ZMod (P.G₀.order d)) (s : List Bool)
-    (cs : Fin (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n + 1) → Bool)
-    (rhos : Fin (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n + 1) →
-      ZMod (P.G₀.order d)) : Bool :=
-  let K := savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n + 1
-  let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
-  let A := blsDecodedForger P d (savedCoinForger machine digestEnc c e keyC keyD n)
-  let samples := List.ofFn fun i : Fin K => (cs i, rhos i)
-  let res := (OracleComp.interpret
-    (P.toPairingGroupFamily.blsBankedReductionStep d (α • P.G₀.generator d)
-      (β • P.G₀.generator d) samples)
-    (A.forge (α • P.G₁.generator d) s)).run ([], false, 0)
-  decide (P.toPairingGroupFamily.blsBankedReductionFinish d (α • P.G₀.generator d)
-    samples res.1 res.2 = (α * β) • P.G₀.generator d)
+  simpa only [hsamplesT, Prod.map, id_eq] using
+    P.blsWordBankFinish_eq d (α • P.G₀.generator d) (α • P.G₁.generator d)
+      (β • P.G₀.generator d) s n samplesW wVal wState tTab tAborted tCount h2 h3 h4
 
 /-- Exact `PMF` law equality linking `coCdhExperiment` of the certified word-level adversary
 `blsBankedCoCDHAdversary` to `PairingGroupFamily.blsBankedReduction` on the decoded saved-coin
@@ -863,59 +806,28 @@ private theorem coCdhExperiment_blsBankedCoCDHAdversary_eq
       return decide (z = (α * β) • P.G₀.generator d)) := by
   let budget := savedCoinBudget c e keyC keyD n
   let K := budget + budget + 1
-  let coin := ProbComp.eval (ProbComp.sampleDyadicCoin budget 1)
-  have hEqGame :
-      ProbComp.eval (coCdhExperiment (P.G₀.order d) (P.G₀.generator d) (P.G₁.generator d)
-        (blsBankedCoCDHAdversary P machine c e keyC keyD n d)) =
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun β =>
-          (BitString.uniformList budget).bind fun s =>
-            (PMF.iid coin K).bind fun cs =>
-              (PMF.iid (ProbComp.eval (P.G₀.sampleExp n d)) K).bind fun rhosN =>
-                PMF.pure (P.blsBankedOutcome d machine c e keyC keyD n α β s cs
-                  fun i => (rhosN i : ZMod (P.G₀.order d))) := by
-    dsimp only [coCdhExperiment, blsBankedCoCDHAdversary, blsBankReplay]
-    simp only [pmf_norm, ProbComp.eval_uniform, BitString.eval_sampleList,
-      ProbComp.eval_replicate_iid]
-    refine PMF.bind_congr_on_support _ _ _ fun α _ =>
-      PMF.bind_congr_on_support _ _ _ fun β _ =>
-        PMF.bind_congr_on_support _ _ _ fun s _ =>
-          PMF.bind_congr_on_support _ _ _ fun cs _ =>
-            PMF.bind_congr_on_support _ _ _ fun rhosN _ => ?_
-    have hzip :
-        ((List.ofFn cs).zip (List.ofFn rhosN)).map (fun p => (⟨p.1, p.2⟩ : BLSBankSample)) =
-          List.ofFn fun i : Fin K => (⟨cs i, rhosN i⟩ : BLSBankSample) :=
-      List.ext_getElem
-        (by simp only [List.length_map, List.length_zip, List.length_ofFn, min_self, budget, K])
-        fun i _ _ => by simp only [List.getElem_map, List.getElem_zip, List.getElem_ofFn]
-    rw [hzip, ProbOracleComp.runState, interpret_sumHandler_savedWordReplay,
-      ← OracleComp.map_run_interpret (m := Id) (n := ProbComp)
-        (IsMonadHom.mk' (fun _ => rfl) (fun _ _ => (pure_bind _ _).symm)),
-      ProbComp.eval_pure, PMF.pure_bind]
-    exact congrArg (fun z => PMF.pure (decide (z = (α * β) • P.G₀.generator d)))
-      (P.coCdhExperiment_blsBanked_det d machine c e keyC keyD n α β s cs rhosN)
-  have hRHS_eq :
-      (do
-        let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-        let β ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-        let z ← P.toPairingGroupFamily.blsBankedReduction d
-          (blsDecodedForger P d (savedCoinForger machine
-            ⟨P.G₀.encode d, P.G₀.encode_injective d⟩ c e keyC keyD n))
-          K coin
-          (α • P.G₀.generator d) (α • P.G₁.generator d) (β • P.G₀.generator d)
-          ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
-        return decide (z = (α * β) • P.G₀.generator d)) =
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun β =>
-          (BitString.uniformList budget).bind fun s =>
-            (PMF.iid coin K).bind fun cs =>
-              (PMF.iid (ProbComp.eval (P.G₀.sampleExp n d)) K).bind fun rhosN =>
-                PMF.pure (P.blsBankedOutcome d machine c e keyC keyD n α β s cs
-                  fun i => (rhosN i : ZMod (P.G₀.order d))) := by
-    dsimp only [PairingGroupFamily.blsBankedReduction, blsDecodedForger, savedCoinForger]
-    simp only [PMF.iid_map, pmf_norm]
-    rfl
-  exact hEqGame.trans hRHS_eq.symm
+  dsimp only [coCdhExperiment, blsBankedCoCDHAdversary, blsBankReplay,
+    PairingGroupFamily.blsBankedReduction, blsDecodedForger, savedCoinForger]
+  simp only [pmf_norm, ProbComp.eval_uniform, BitString.eval_sampleList,
+    ProbComp.eval_replicate_iid, PMF.iid_map, Function.comp_def]
+  refine PMF.bind_congr_on_support _ _ _ fun α _ =>
+    PMF.bind_congr_on_support _ _ _ fun β _ =>
+      PMF.bind_congr_on_support _ _ _ fun s _ =>
+        PMF.bind_congr_on_support _ _ _ fun cs _ =>
+          PMF.bind_congr_on_support _ _ _ fun rhosN _ => ?_
+  have hzip :
+      ((List.ofFn cs).zip (List.ofFn rhosN)).map (fun p => (⟨p.1, p.2⟩ : BLSBankSample)) =
+        List.ofFn fun i : Fin K => (⟨cs i, rhosN i⟩ : BLSBankSample) :=
+    List.ext_getElem
+      (by simp only [List.length_map, List.length_zip, List.length_ofFn, min_self, budget, K])
+      fun i _ _ => by simp only [List.getElem_map, List.getElem_zip, List.getElem_ofFn]
+  rw [hzip, ProbOracleComp.runState, interpret_sumHandler_savedWordReplay,
+    ← OracleComp.map_run_interpret (m := Id) (n := ProbComp)
+      (IsMonadHom.mk' (fun _ => rfl) (fun _ _ => (pure_bind _ _).symm)),
+    ProbComp.eval_pure, PMF.pure_bind]
+  have hdet := P.coCdhExperiment_blsBanked_det d machine c e keyC keyD n α β s cs rhosN
+  dsimp only [blsDecodedForger, savedCoinForger] at hdet
+  exact congrArg (fun z => PMF.pure (decide (z = (α * β) • P.G₀.generator d))) hdet
 
 /-- Setup-lifted exact `PMF` law equality connecting `P.G₀.coCdhGame` on `blsBankedCoCDHAdversary`
 to `PairingGroupFamily.blsBankedReduction` with `sampleExp`. -/
@@ -975,13 +887,10 @@ theorem succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh
     ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
     (P.G₀.closeTo_uniform_sampleExp n d)
   rw [← P.coCdhGame_blsBankedCoCDHAdversary_eq description machine c e keyC keyD n] at hcoron
-  have hK_eq :
-      ((savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n + 1 : ℕ) : ℝ) =
-        (K : ℝ) := by simp [K, budget]
+  have hK_eq : ((budget + budget + 1 : ℕ) : ℝ) = (K : ℝ) := rfl
   rw [hK_eq, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat,
     mul_one_div] at hcoron
-  have hdy : (dyadicSize budget : ℝ) ≤ (2 * (budget + 1) : ℕ) := by
-    exact_mod_cast dyadicSize_le budget
+  have hdy : (dyadicSize budget : ℝ) ≤ (2 * (budget + 1) : ℕ) := mod_cast dyadicSize_le budget
   calc (Game.succProbability (eufCmaGame (P.blsNativeROMScheme n d) Aword) : ℝ)
       ≤ (Game.succProbability (eufCmaGame (P.toPairingGroupFamily.blsTypedROMScheme d) A) : ℝ) +
           1 / 2 ^ n := P.succProbability_eufCmaGame_blsNativeROMScheme_le n d Aword
