@@ -89,7 +89,7 @@ inductive ResSIsProof (s : ℕ) (φ : CNF V) : List (DNF V) → Prop
   /-- The cut (resolution) rule: resolving `⋁_{l ∈ J} l` against `⋀_{l ∈ J} ¬l`. -/
   | cut {ls : List (DNF V)} {D₁ D₂ : DNF V} {J : List (Literal V)} (h : ResSIsProof s φ ls)
       (h₁ : (J.map (fun l => [l]) ++ D₁) ∈ ls)
-      (h₂ : (J.map Std.Sat.Literal.negate :: D₂) ∈ ls) (hlen : J.length ≤ s) :
+      (h₂ : (J.map Std.Internal.Sat.Literal.negate :: D₂) ∈ ls) (hlen : J.length ≤ s) :
       ResSIsProof s φ ((D₁ ++ D₂) :: ls)
   /-- First weakening rule: adding a single term of list length at most `s`. -/
   | weakenAdd {ls : List (DNF V)} {D : DNF V} {t : Term V} (h : ResSIsProof s φ ls)
@@ -190,7 +190,7 @@ theorem sound (h : ResSIsProof s φ ls) {σ : V → Bool} (hφ : φ.eval σ = tr
     · refine e₂.imp_left fun hneg => ?_
       have h1 := hσl l List.mem_cons_self
       have h2 := hneg _ ⟨l, hlJ, rfl⟩
-      cases l with | mk _ b => cases b <;> simp [Std.Sat.Literal.negate, h1] at h2
+      cases l with | mk _ b => cases b <;> simp [Std.Internal.Sat.Literal.negate, h1] at h2
     · exact .inl hD₁
   | weakenAdd _ hD' _ ih => exact List.forall_mem_cons.mpr ⟨by simp [ih _ hD'], ih⟩
   | weakenDrop _ hD' hsub _ ih =>
@@ -215,7 +215,7 @@ follows from some `c' ∈ Φ` by keeping literals of `c` and dropping literals w
 present as a unit clause in `Φ` (subsuming both forgetting rules in
 [DantchevGalesiMartin2019, §2.1, eq. (3)]). -/
 @[expose] def CNF.UnitWeakens (Φ Ψ : CNF V) : Prop :=
-  ∀ c ∈ Ψ, ∃ c' ∈ Φ, ∀ l ∈ c', l ∈ c ∨ [Std.Sat.Literal.negate l] ∈ Φ
+  ∀ c ∈ Ψ, ∃ c' ∈ Φ, ∀ l ∈ c', l ∈ c ∨ [Std.Internal.Sat.Literal.negate l] ∈ Φ
 
 /-- A step out of vertex `u` in a branching `s`-program of `N` vertices for CNF `φ`, with
 record `recs u : CNF V` [DantchevGalesiMartin2019, §2.1, eqs. (1)–(3), pp. 6:6–6:7]. -/
@@ -224,7 +224,8 @@ inductive SearchStep {N : ℕ} (s : ℕ) (φ : CNF V) (recs : Fin N → CNF V) (
   | dead (hdead : ([] : Clause V) ∈ recs u) : SearchStep s φ recs u
   /-- Sink node falsifying an initial clause `c ∈ φ` (each literal's negation is a unit clause in
   `recs u`). -/
-  | sink (c : Clause V) (hc : c ∈ φ) (hkill : ∀ l ∈ c, [Std.Sat.Literal.negate l] ∈ recs u) :
+  | sink (c : Clause V) (hc : c ∈ φ)
+      (hkill : ∀ l ∈ c, [Std.Internal.Sat.Literal.negate l] ∈ recs u) :
       SearchStep s φ recs u
   /-- Forgetting/weakening step ([DantchevGalesiMartin2019, §2.1, eq. (3)]) with unit-aware
   clause weakening. -/
@@ -234,7 +235,7 @@ inductive SearchStep {N : ℕ} (s : ℕ) (φ : CNF V) (recs : Fin N → CNF V) (
   `yes` branch adjoins `J`, `no` branch adjoins `[l.negate]` for each `l ∈ J`. -/
   | newQuery (J : Clause V) (hJ : J.length ≤ s) (yes no : Fin N) (hy : u < yes) (hn : u < no)
       (hy_weaken : CNF.UnitWeakens (J :: recs u) (recs yes))
-      (hn_weaken : CNF.UnitWeakens (J.map (fun l => [Std.Sat.Literal.negate l]) ++ recs u)
+      (hn_weaken : CNF.UnitWeakens (J.map (fun l => [Std.Internal.Sat.Literal.negate l]) ++ recs u)
         (recs no)) : SearchStep s φ recs u
   /-- Splitting a recorded clause `J₁ ++ J₂ ∈ recs u` into nonempty parts by querying
   `? ⋁_{l ∈ J₁} l` ([DantchevGalesiMartin2019, §2.1, eq. (2)]). -/
@@ -263,25 +264,25 @@ structure SearchDAG (s : ℕ) (φ : CNF V) where
 /-! ### Negated-literal helpers -/
 
 @[local simp] private theorem negate_fst (l : Literal V) :
-    (Std.Sat.Literal.negate l).1 = l.1 := by
+    (Std.Internal.Sat.Literal.negate l).1 = l.1 := by
   cases l with | mk _ b => cases b <;> rfl
 
 @[local simp] private theorem negate_snd (l : Literal V) :
-    (Std.Sat.Literal.negate l).2 = !l.2 := by
+    (Std.Internal.Sat.Literal.negate l).2 = !l.2 := by
   cases l with | mk _ b => cases b <;> rfl
 
-private theorem negate_ne_self (l : Literal V) : Std.Sat.Literal.negate l ≠ l :=
+private theorem negate_ne_self (l : Literal V) : Std.Internal.Sat.Literal.negate l ≠ l :=
   fun h => by simpa using congrArg Prod.snd h
 
 private theorem eq_negate_iff {l m : Literal V} :
-    Std.Sat.Literal.negate m = l ↔ m = Std.Sat.Literal.negate l :=
+    Std.Internal.Sat.Literal.negate m = l ↔ m = Std.Internal.Sat.Literal.negate l :=
   ⟨fun h => by rw [← h, negate_negate], fun h => by rw [h, negate_negate]⟩
 
 namespace SearchDAG
 
 /-- A literal `l` true under `σ` contradicts the unit clause `[l.negate]` holding under `σ`. -/
 private theorem false_of_eval_negate_singleton {σ : V → Bool} {l : Literal V}
-    (h1 : σ l.1 = l.2) (h2 : Clause.eval σ [Std.Sat.Literal.negate l] = true) : False := by
+    (h1 : σ l.1 = l.2) (h2 : Clause.eval σ [Std.Internal.Sat.Literal.negate l] = true) : False := by
   simp [Clause.eval, Literal.eval, h1] at h2
 
 /-- Unit-aware clause weakening preserves satisfaction under every assignment `σ`. -/
@@ -336,14 +337,14 @@ theorem not_satisfiable {s : ℕ} {φ : CNF V} (B : SearchDAG s φ) : ¬ φ.Sati
 
 /-- If `l` is satisfied by `ρ` and `[l.negate] ∈ Φ`, then `[] ∈ Φ.restrictBy ρ`. -/
 private theorem nil_mem_restrictBy_of_negate_unit {Φ : CNF V}
-    {ρ : V → Option Bool} {l : Literal V} (hunit : [Std.Sat.Literal.negate l] ∈ Φ)
+    {ρ : V → Option Bool} {l : Literal V} (hunit : [Std.Internal.Sat.Literal.negate l] ∈ Φ)
     (hρ : ρ l.fst = some l.snd) : [] ∈ Φ.restrictBy ρ :=
   CNF.mem_restrictBy.mpr ⟨_, hunit, by simp [hρ], by simp [hρ]⟩
 
 /-- If `l` is unassigned by `ρ` and `[l.negate] ∈ Φ`, then `[l.negate] ∈ Φ.restrictBy ρ`. -/
 private theorem negate_unit_mem_restrictBy {Φ : CNF V} {ρ : V → Option Bool}
-    {l : Literal V} (hunit : [Std.Sat.Literal.negate l] ∈ Φ) (hρ : ρ l.fst = none) :
-    [Std.Sat.Literal.negate l] ∈ Φ.restrictBy ρ :=
+    {l : Literal V} (hunit : [Std.Internal.Sat.Literal.negate l] ∈ Φ) (hρ : ρ l.fst = none) :
+    [Std.Internal.Sat.Literal.negate l] ∈ Φ.restrictBy ρ :=
   CNF.mem_restrictBy.mpr ⟨_, hunit, by simp [hρ], by simp [hρ]⟩
 
 /-- Unit-aware weakening commutes with `CNF.restrictBy ρ` whenever the source record is not
@@ -404,8 +405,9 @@ private theorem unitWeakens_restrictBy_of_mem {Φ Ψ : CNF V} {J : Clause V}
 satisfied by `ρ` filters to the unassigned literals of `K`. -/
 private theorem restrictBy_map_negate_singleton {K : Clause V}
     {ρ : V → Option Bool} (hK : ∀ l ∈ K, ρ l.fst ≠ some l.snd) :
-    CNF.restrictBy (K.map fun l => [Std.Sat.Literal.negate l]) ρ =
-      (K.filter fun l => decide (ρ l.fst = none)).map fun l => [Std.Sat.Literal.negate l] := by
+    CNF.restrictBy (K.map fun l => [Std.Internal.Sat.Literal.negate l]) ρ =
+      (K.filter fun l => decide (ρ l.fst = none)).map
+        fun l => [Std.Internal.Sat.Literal.negate l] := by
   induction K with
   | nil => rfl
   | cons l _ ihr =>
@@ -434,17 +436,21 @@ private def restrictStep [DecidableEq V] {N s : ℕ} {φ : CNF V} {recs : Fin N 
       else
         have hJ_not : ∀ l ∈ J, ρ l.fst ≠ some l.snd := by push Not at hJsat; exact hJsat
         let J' := J.filter fun l => decide (ρ l.fst = none)
-        have hno_eq : CNF.restrictBy (J.map (fun l => [Std.Sat.Literal.negate l]) ++ recs u) ρ =
-            J'.map (fun l => [Std.Sat.Literal.negate l]) ++ (recs u).restrictBy ρ := by
+        have hno_eq :
+            CNF.restrictBy (J.map (fun l => [Std.Internal.Sat.Literal.negate l]) ++ recs u) ρ =
+            J'.map (fun l => [Std.Internal.Sat.Literal.negate l]) ++ (recs u).restrictBy ρ := by
           simp only [CNF.restrictBy, List.filter_append, List.map_append]
           exact congrArg (· ++ (recs u).restrictBy ρ) (restrictBy_map_negate_singleton hJ_not)
         have hno_not :
-            [] ∉ CNF.restrictBy (J.map (fun l => [Std.Sat.Literal.negate l]) ++ recs u) ρ := by
+            [] ∉ CNF.restrictBy
+              (J.map (fun l => [Std.Internal.Sat.Literal.negate l]) ++ recs u) ρ := by
           rw [hno_eq]
           exact fun h => (List.mem_append.mp h).elim (by simp) hdead
         if hJ'nil : J' = [] then
           .forget no hn (by
-            have hdrop : CNF.restrictBy (J.map (fun l => [Std.Sat.Literal.negate l]) ++ recs u) ρ =
+            have hdrop :
+                CNF.restrictBy
+                  (J.map (fun l => [Std.Internal.Sat.Literal.negate l]) ++ recs u) ρ =
                 (recs u).restrictBy ρ := by simp [hno_eq, hJ'nil]
             exact hdrop ▸ unitWeakens_restrictBy hno_not hnw)
         else
@@ -530,13 +536,14 @@ private theorem isProof_getElem [DecidableEq V] {φ : CNF V} {ls : List (Clause 
 `l = (v, b)`) or belongs to `parent.map (fun l => [l.negate])`. -/
 private theorem unitWeakens_of_resolvent_branch {c parent : Clause V} {v : V} (b : Bool)
     (hsub : ∀ l ∈ c, l ≠ (v, b) → l ∈ parent) :
-    CNF.UnitWeakens ([(v, !b)] :: parent.map fun l => [Std.Sat.Literal.negate l])
-      (c.map fun l => [Std.Sat.Literal.negate l]) := fun _ hc => by
+    CNF.UnitWeakens ([(v, !b)] :: parent.map fun l => [Std.Internal.Sat.Literal.negate l])
+      (c.map fun l => [Std.Internal.Sat.Literal.negate l]) := fun _ hc => by
   obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hc
   by_cases hlv : l = (v, b)
   · exact ⟨[(v, !b)], List.mem_cons_self, fun m hm =>
-      .inl (by simp [hlv, List.mem_singleton.mp hm, Std.Sat.Literal.negate])⟩
-  · exact ⟨[Std.Sat.Literal.negate l], List.mem_cons_of_mem _ (List.mem_map_of_mem (hsub l hl hlv)),
+      .inl (by simp [hlv, List.mem_singleton.mp hm, Std.Internal.Sat.Literal.negate])⟩
+  · exact ⟨[Std.Internal.Sat.Literal.negate l],
+      List.mem_cons_of_mem _ (List.mem_map_of_mem (hsub l hl hlv)),
       fun m hm => .inl (List.mem_singleton.mp hm ▸ List.mem_cons_self)⟩
 
 /-- Convert a resolution refutation `ls` (`[] ∈ ls`) into a `SearchDAG 1 φ` of exact vertex count
@@ -545,16 +552,17 @@ theorem exists_ofCNFIsProof [DecidableEq V] {φ : CNF V} {ls : List (Clause V)} 
     (hnil : [] ∈ ls) : ∃ B : SearchDAG 1 φ, B.size = ls.length := by
   have hpos : 0 < ls.length := List.length_pos_iff.mpr (List.ne_nil_of_mem hnil)
   let recAt (u : Fin ls.length) : CNF V :=
-    if u.val = 0 then [] else ls[u.val].map fun l => [Std.Sat.Literal.negate l]
+    if u.val = 0 then [] else ls[u.val].map fun l => [Std.Internal.Sat.Literal.negate l]
   have hclause : ∀ u, ∀ c ∈ recAt u, c.length ≤ 1 := fun u c hc => by
     by_cases h0 : u.val = 0
     · simp [recAt, h0] at hc
     · obtain ⟨_, -, rfl⟩ := by simpa only [recAt, h0, ↓reduceIte, List.mem_map] using hc
       simp
   have hrec_pos {j : Fin ls.length} (hj : 0 < j.val) :
-      recAt j = ls[j.val].map fun l => [Std.Sat.Literal.negate l] := by simp [recAt, hj.ne']
+      recAt j = ls[j.val].map fun l => [Std.Internal.Sat.Literal.negate l] := by
+    simp [recAt, hj.ne']
   have hbuild (u : Fin ls.length)
-      (hrec : recAt u = ls[u.val].map (fun l => [Std.Sat.Literal.negate l])) :
+      (hrec : recAt u = ls[u.val].map (fun l => [Std.Internal.Sat.Literal.negate l])) :
       Nonempty (SearchStep 1 φ recAt u) := by
     rcases isProof_getElem u.isLt h with hc | ⟨j₁, j₂, v, hj₁, hj₂, -, -, hres⟩
     · exact ⟨.sink ls[u.val] hc fun l hl => hrec ▸ List.mem_map_of_mem hl⟩
@@ -564,7 +572,8 @@ theorem exists_ofCNFIsProof [DecidableEq V] {φ : CNF V} {ls : List (Clause V)} 
         fun l hl hne => hres ▸ Clause.mem_resolvent.mpr (.inl ⟨hl, hne⟩)
       exact ⟨.newQuery [(v, true)] (by simp) j₂ j₁ (Fin.lt_def.mpr hj₂) (Fin.lt_def.mpr hj₁)
         (by simpa [hrec, hrec_pos (j := j₂) (by omega)] using hy_w)
-        (by simpa [Std.Sat.Literal.negate, hrec, hrec_pos (j := j₁) (by omega)] using hn_w)⟩
+        (by simpa [Std.Internal.Sat.Literal.negate, hrec, hrec_pos (j := j₁) (by omega)]
+          using hn_w)⟩
   have hstep (u : Fin ls.length) : Nonempty (SearchStep 1 φ recAt u) := by
     by_cases h0 : u.val = 0 ∧ ls[0] ≠ []
     · obtain ⟨idx, hidx_lt, hidx_eq⟩ := List.mem_iff_getElem.mp hnil
@@ -575,7 +584,7 @@ theorem exists_ofCNFIsProof [DecidableEq V] {φ : CNF V} {ls : List (Clause V)} 
     fun u => Classical.choice (hstep u)⟩, rfl⟩
 
 private def Consistent1CNF (Φ : CNF V) : Prop :=
-  [] ∉ Φ ∧ ∀ l : Literal V, [l] ∈ Φ → [Std.Sat.Literal.negate l] ∉ Φ
+  [] ∉ Φ ∧ ∀ l : Literal V, [l] ∈ Φ → [Std.Internal.Sat.Literal.negate l] ∉ Φ
 
 private theorem consistent1CNF_of_unitWeakens {Φ Ψ : CNF V} (hΦ : Consistent1CNF Φ)
     (hlenΦ : ∀ c ∈ Φ, c.length ≤ 1) (hlenΨ : ∀ c ∈ Ψ, c.length ≤ 1)
@@ -594,7 +603,7 @@ private theorem consistent1CNF_of_unitWeakens {Φ Ψ : CNF V} (hΦ : Consistent1
 /-- Adjoining a fresh unit clause `[a]` (whose negation `[a.negate]` is absent from `Φ`) preserves
 `Consistent1CNF` and width `≤ 1`. -/
 private theorem consistent1CNF_cons {Φ : CNF V} (hΦ : Consistent1CNF Φ) {a : Literal V}
-    (hnot : [Std.Sat.Literal.negate a] ∉ Φ) : Consistent1CNF ([a] :: Φ) := by
+    (hnot : [Std.Internal.Sat.Literal.negate a] ∉ Φ) : Consistent1CNF ([a] :: Φ) := by
   refine ⟨by simp [hΦ.1], fun m hm hmneg => ?_⟩
   simp only [List.mem_cons, List.singleton_inj] at hm hmneg
   have := hΦ.2 m
@@ -602,7 +611,7 @@ private theorem consistent1CNF_cons {Φ : CNF V} (hΦ : Consistent1CNF Φ) {a : 
 
 private abbrev ProofStep [DecidableEq V] (φ Φ : CNF V) (ls : List (Clause V)) : Prop :=
   ∃ ls' : List (Clause V), φ.IsProof ls' ∧ ls'.length ≤ ls.length + 1 ∧
-    (∀ c ∈ ls, c ∈ ls') ∧ ∃ c ∈ ls', ∀ m ∈ c, [Std.Sat.Literal.negate m] ∈ Φ
+    (∀ c ∈ ls, c ∈ ls') ∧ ∃ c ∈ ls', ∀ m ∈ c, [Std.Internal.Sat.Literal.negate m] ∈ Φ
 
 /-- Resolve two branch clauses `cYes` (falsified under `[l] :: Φ`) and `cNo` (falsified under
 `[l.negate] :: Φ`) into a single derived clause falsified under `Φ`, ordering the two premises
@@ -610,35 +619,36 @@ once according to the polarity `l.snd`. -/
 private theorem exists_resolvent_of_query_branches [DecidableEq V] {φ Φ : CNF V}
     {ls : List (Clause V)} (hproof : φ.IsProof ls) (l : Literal V)
     {cYes cNo : Clause V} (hcYes : cYes ∈ ls) (hcNo : cNo ∈ ls)
-    (hYes : ∀ m ∈ cYes, [Std.Sat.Literal.negate m] ∈ [l] :: Φ)
-    (hNo : ∀ m ∈ cNo, [Std.Sat.Literal.negate m] ∈ [Std.Sat.Literal.negate l] :: Φ) :
+    (hYes : ∀ m ∈ cYes, [Std.Internal.Sat.Literal.negate m] ∈ [l] :: Φ)
+    (hNo : ∀ m ∈ cNo,
+      [Std.Internal.Sat.Literal.negate m] ∈ [Std.Internal.Sat.Literal.negate l] :: Φ) :
     ProofStep φ Φ ls := by
-  have hdrop {a m : Literal V} (hm : [Std.Sat.Literal.negate m] ∈ [a] :: Φ)
-      (hne : m ≠ Std.Sat.Literal.negate a) : [Std.Sat.Literal.negate m] ∈ Φ :=
+  have hdrop {a m : Literal V} (hm : [Std.Internal.Sat.Literal.negate m] ∈ [a] :: Φ)
+      (hne : m ≠ Std.Internal.Sat.Literal.negate a) : [Std.Internal.Sat.Literal.negate m] ∈ Φ :=
     (List.mem_cons.mp hm).elim (fun h => absurd (eq_negate_iff.mp (by simpa using h)) hne) id
   have hkeep {c : Clause V} {a : Literal V} (hc : c ∈ ls)
-      (hall : ∀ m ∈ c, [Std.Sat.Literal.negate m] ∈ [a] :: Φ)
-      (hnot : Std.Sat.Literal.negate a ∉ c) : ProofStep φ Φ ls :=
+      (hall : ∀ m ∈ c, [Std.Internal.Sat.Literal.negate m] ∈ [a] :: Φ)
+      (hnot : Std.Internal.Sat.Literal.negate a ∉ c) : ProofStep φ Φ ls :=
     ⟨ls, hproof, Nat.le_succ _, fun _ => id, c, hc,
       fun m hm => hdrop (hall m hm) fun heq => hnot (heq ▸ hm)⟩
-  by_cases hl₁ : Std.Sat.Literal.negate l ∈ cYes
+  by_cases hl₁ : Std.Internal.Sat.Literal.negate l ∈ cYes
   · by_cases hl₂ : l ∈ cNo
     · have hres {cPos cNeg : Clause V} (hp : cPos ∈ ls) (hn : cNeg ∈ ls)
           (htp : (l.1, true) ∈ cPos) (hfn : (l.1, false) ∈ cNeg)
-          (hkp : ∀ m ∈ cPos, [Std.Sat.Literal.negate m] ∈ [(l.1, false)] :: Φ)
-          (hkn : ∀ m ∈ cNeg, [Std.Sat.Literal.negate m] ∈ [(l.1, true)] :: Φ) :
+          (hkp : ∀ m ∈ cPos, [Std.Internal.Sat.Literal.negate m] ∈ [(l.1, false)] :: Φ)
+          (hkn : ∀ m ∈ cNeg, [Std.Internal.Sat.Literal.negate m] ∈ [(l.1, true)] :: Φ) :
           ProofStep φ Φ ls :=
         ⟨cPos.resolvent cNeg l.1 :: ls, hproof.resolvent l.1 hp hn htp hfn, le_rfl,
           fun _ => List.mem_cons_of_mem _, cPos.resolvent cNeg l.1, List.mem_cons_self,
           fun m hm => (Clause.mem_resolvent.mp hm).elim
-            (fun h => hdrop (hkp m h.1) (by simpa [Std.Sat.Literal.negate] using h.2))
-            (fun h => hdrop (hkn m h.1) (by simpa [Std.Sat.Literal.negate] using h.2))⟩
+            (fun h => hdrop (hkp m h.1) (by simpa [Std.Internal.Sat.Literal.negate] using h.2))
+            (fun h => hdrop (hkn m h.1) (by simpa [Std.Internal.Sat.Literal.negate] using h.2))⟩
       obtain ⟨v, b⟩ := l
       cases b
-      · exact hres hcYes hcNo (by simpa [Std.Sat.Literal.negate] using hl₁) hl₂ hYes
-          (by simpa [Std.Sat.Literal.negate] using hNo)
-      · exact hres hcNo hcYes hl₂ (by simpa [Std.Sat.Literal.negate] using hl₁)
-          (by simpa [Std.Sat.Literal.negate] using hNo) hYes
+      · exact hres hcYes hcNo (by simpa [Std.Internal.Sat.Literal.negate] using hl₁) hl₂ hYes
+          (by simpa [Std.Internal.Sat.Literal.negate] using hNo)
+      · exact hres hcNo hcYes hl₂ (by simpa [Std.Internal.Sat.Literal.negate] using hl₁)
+          (by simpa [Std.Internal.Sat.Literal.negate] using hNo) hYes
     · exact hkeep hcNo hNo (by rwa [negate_negate])
   · exact hkeep hcYes hYes hl₁
 
@@ -647,11 +657,11 @@ private theorem toCNF_vertex_step [DecidableEq V] {φ : CNF V} (B : SearchDAG 1 
     (u₀ : Fin B.size) {ls : List (Clause V)} (hproof : φ.IsProof ls)
     (hcon : Consistent1CNF (B.recs u₀))
     (hchild : ∀ {v : Fin B.size}, u₀ < v → Consistent1CNF (B.recs v) →
-      ∃ c ∈ ls, ∀ l ∈ c, [Std.Sat.Literal.negate l] ∈ B.recs v) :
+      ∃ c ∈ ls, ∀ l ∈ c, [Std.Internal.Sat.Literal.negate l] ∈ B.recs v) :
     ProofStep φ (B.recs u₀) ls := by
   have hdesc {Φ : CNF V} {v : Fin B.size} (hlt : u₀ < v) (hconΦ : Consistent1CNF Φ)
       (hlenΦ : ∀ c ∈ Φ, c.length ≤ 1) (hw : CNF.UnitWeakens Φ (B.recs v)) :
-      ∃ c ∈ ls, ∀ m ∈ c, [Std.Sat.Literal.negate m] ∈ Φ :=
+      ∃ c ∈ ls, ∀ m ∈ c, [Std.Internal.Sat.Literal.negate m] ∈ Φ :=
     let ⟨hcon', hsub'⟩ := consistent1CNF_of_unitWeakens hconΦ hlenΦ (B.clause_length_le _) hw
     let ⟨c, hc, hcl⟩ := hchild hlt hcon'
     ⟨c, hc, fun m hm => hsub' _ (hcl m hm)⟩
@@ -671,13 +681,14 @@ private theorem toCNF_vertex_step [DecidableEq V] {φ : CNF V} (B : SearchDAG 1 
     match J, hJ with
     | [], _ => exact hfollow hn (fun _ => id) (by simpa using hnw)
     | [l], _ =>
-      have hnw' : CNF.UnitWeakens ([Std.Sat.Literal.negate l] :: B.recs u₀) (B.recs no) := by
+      have hnw' :
+          CNF.UnitWeakens ([Std.Internal.Sat.Literal.negate l] :: B.recs u₀) (B.recs no) := by
         simpa using hnw
       have hlen (a : Literal V) : ∀ c ∈ [a] :: B.recs u₀, c.length ≤ 1 := fun c hc =>
         (List.mem_cons.mp hc).elim (fun h => by simp [h]) (B.clause_length_le u₀ c)
       by_cases hl_in : [l] ∈ B.recs u₀
       · exact hfollow hy (fun _ hc => (List.mem_cons.mp hc).elim (· ▸ hl_in) id) hyw
-      · by_cases hlneg_in : [Std.Sat.Literal.negate l] ∈ B.recs u₀
+      · by_cases hlneg_in : [Std.Internal.Sat.Literal.negate l] ∈ B.recs u₀
         · exact hfollow hn (fun _ hc => (List.mem_cons.mp hc).elim (· ▸ hlneg_in) id) hnw'
         · obtain ⟨c₁, hc₁, hcl₁⟩ := hdesc hy (consistent1CNF_cons hcon hlneg_in) (hlen l) hyw
           obtain ⟨c₂, hc₂, hcl₂⟩ :=
@@ -692,7 +703,7 @@ theorem toCNFRefutableInSize [DecidableEq V] {φ : CNF V} (B : SearchDAG 1 φ) :
     φ.RefutableInSize B.size := by
   have hbuild : ∀ d ≤ B.size, ∃ ls : List (Clause V), φ.IsProof ls ∧ ls.length ≤ d ∧
       ∀ u : Fin B.size, B.size - d ≤ u.val → Consistent1CNF (B.recs u) →
-        ∃ c ∈ ls, ∀ l ∈ c, [Std.Sat.Literal.negate l] ∈ B.recs u := fun d hd => by
+        ∃ c ∈ ls, ∀ l ∈ c, [Std.Internal.Sat.Literal.negate l] ∈ B.recs u := fun d hd => by
     induction d with
     | zero => exact ⟨[], .nil, le_rfl, fun u hu _ => by omega⟩
     | succ d ih =>
@@ -726,7 +737,7 @@ end SearchDAG
 /-! ### Fixed-size syntactic tautology removal on `SearchDAG` -/
 
 @[local simp] private theorem isTautClause_iff [DecidableEq V] {c : Clause V} :
-    CNF.isTautClause c = true ↔ ∃ l ∈ c, Std.Sat.Literal.negate l ∈ c := by
+    CNF.isTautClause c = true ↔ ∃ l ∈ c, Std.Internal.Sat.Literal.negate l ∈ c := by
   simp [CNF.isTautClause]
 
 @[local simp] private theorem isTautClause_singleton [DecidableEq V] (l : Literal V) :
@@ -758,12 +769,12 @@ private theorem singleton_mem_stripTautRec [DecidableEq V] {Φ : CNF V} {l : Lit
 through a unit clause `[u] ∈ Φ`. -/
 private theorem exists_unit_of_isTautClause [DecidableEq V] {Φ : CNF V} {c c' : Clause V}
     (htaut : CNF.isTautClause c' = true) (hc : CNF.isTautClause c = false)
-    (hsub : ∀ l ∈ c', l ∈ c ∨ [Std.Sat.Literal.negate l] ∈ Φ) :
-    ∃ u : Literal V, [u] ∈ Φ ∧ (u ∈ c ∨ [Std.Sat.Literal.negate u] ∈ Φ) := by
+    (hsub : ∀ l ∈ c', l ∈ c ∨ [Std.Internal.Sat.Literal.negate l] ∈ Φ) :
+    ∃ u : Literal V, [u] ∈ Φ ∧ (u ∈ c ∨ [Std.Internal.Sat.Literal.negate u] ∈ Φ) := by
   obtain ⟨w, hw, hwneg⟩ := isTautClause_iff.mp htaut
   have := hsub w hw
   have := negate_negate w ▸ hsub _ hwneg
-  have : ¬ (w ∈ c ∧ Std.Sat.Literal.negate w ∈ c) := fun ⟨h, hn⟩ =>
+  have : ¬ (w ∈ c ∧ Std.Internal.Sat.Literal.negate w ∈ c) := fun ⟨h, hn⟩ =>
     Bool.false_ne_true (hc.symm.trans (isTautClause_iff.mpr ⟨w, h, hn⟩))
   grind
 
@@ -794,21 +805,21 @@ private theorem unitWeakens_stripTautRec_cons [DecidableEq V] {Φ Ψ : CNF V} {J
 /-- In a `splitQuery` whose combined clause `J₁ ++ J₂` contains a complementary pair `w ∈ J₁` and
 `w.negate ∈ J₂`, the `no` branch edge from `J₂ :: Φ` weakens to the `newQuery J₁` `no` branch. -/
 private theorem unitWeakens_stripTautRec_cross [DecidableEq V] {Φ Ψ : CNF V} {J₁ J₂ : Clause V}
-    {w : Literal V} (hw1 : w ∈ J₁) (hw2 : Std.Sat.Literal.negate w ∈ J₂)
+    {w : Literal V} (hw1 : w ∈ J₁) (hw2 : Std.Internal.Sat.Literal.negate w ∈ J₂)
     (hw : CNF.UnitWeakens (J₂ :: Φ) Ψ) :
-    CNF.UnitWeakens (J₁.map (fun l => [Std.Sat.Literal.negate l]) ++ stripTautRec Φ)
+    CNF.UnitWeakens (J₁.map (fun l => [Std.Internal.Sat.Literal.negate l]) ++ stripTautRec Φ)
       (stripTautRec Ψ) := fun c hc => by
   obtain ⟨hc_no, hc_nt⟩ := mem_stripTautRec.mp hc
   obtain ⟨c', hc', hsub⟩ := hw c hc_no
   have hto {l : Literal V} (hl : [l] ∈ J₂ :: Φ) :
-      [l] ∈ J₁.map (fun x => [Std.Sat.Literal.negate x]) ++ stripTautRec Φ :=
+      [l] ∈ J₁.map (fun x => [Std.Internal.Sat.Literal.negate x]) ++ stripTautRec Φ :=
     (List.mem_cons.mp hl).elim
       (fun hJ => List.mem_append_left _ (List.mem_map.mpr
         ⟨w, hw1, congrArg List.singleton (List.mem_singleton.mp (hJ ▸ hw2))⟩))
       (fun hu => List.mem_append_right _ (singleton_mem_stripTautRec.mpr hu))
   cases hc't : CNF.isTautClause c'
   · rcases List.mem_cons.mp hc' with rfl | hc'u
-    · exact ⟨[Std.Sat.Literal.negate w], List.mem_append_left _ (List.mem_map_of_mem hw1),
+    · exact ⟨[Std.Internal.Sat.Literal.negate w], List.mem_append_left _ (List.mem_map_of_mem hw1),
         fun l hl => List.mem_singleton.mp hl ▸
           (hsub _ hw2).imp_right fun hu => hto (by simpa using hu)⟩
     · exact ⟨c', List.mem_append_right _ (mem_stripTautRec.mpr ⟨hc'u, hc't⟩),
@@ -836,8 +847,11 @@ def SearchDAG.stripTautologies [DecidableEq V] {s : ℕ} {φ : CNF V}
       else
         .newQuery J hJ yes no hy hn
           (unitWeakens_stripTautRec_cons (Bool.eq_false_iff.mpr hJt) hyw) (by
-            have hno : stripTautRec (J.map (fun l => [Std.Sat.Literal.negate l]) ++ B.recs u) =
-                J.map (fun l => [Std.Sat.Literal.negate l]) ++ stripTautRec (B.recs u) := by
+            have hno :
+                stripTautRec
+                  (J.map (fun l => [Std.Internal.Sat.Literal.negate l]) ++ B.recs u) =
+                J.map (fun l => [Std.Internal.Sat.Literal.negate l]) ++
+                  stripTautRec (B.recs u) := by
               simp only [stripTautRec, List.filter_append]
               refine congrArg (· ++ stripTautRec (B.recs u))
                 (List.filter_eq_self.mpr fun d hd => ?_)
@@ -853,13 +867,13 @@ def SearchDAG.stripTautologies [DecidableEq V] {s : ℕ} {φ : CNF V}
         else
           have h1f : CNF.isTautClause J₁ = false := Bool.eq_false_iff.mpr h1
           have h2f : CNF.isTautClause J₂ = false := Bool.eq_false_iff.mpr h2
-          have hex : ∃ w ∈ J₁, Std.Sat.Literal.negate w ∈ J₂ := by
+          have hex : ∃ w ∈ J₁, Std.Internal.Sat.Literal.negate w ∈ J₂ := by
             obtain ⟨w, hw, hwn⟩ := isTautClause_iff.mp hmem_t
             rcases List.mem_append.mp hw with hw1 | hw2 <;>
               rcases List.mem_append.mp hwn with hn1 | hn2
             · exact (h1 (isTautClause_iff.mpr ⟨w, hw1, hn1⟩)).elim
             · exact ⟨w, hw1, hn2⟩
-            · exact ⟨Std.Sat.Literal.negate w, hn1, by simpa using hw2⟩
+            · exact ⟨Std.Internal.Sat.Literal.negate w, hn1, by simpa using hw2⟩
             · exact (h2 (isTautClause_iff.mpr ⟨w, hw2, hn2⟩)).elim
           have hlen1 : J₁.length ≤ s :=
             (Nat.le_add_right _ J₂.length).trans

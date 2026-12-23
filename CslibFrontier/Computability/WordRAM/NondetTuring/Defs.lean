@@ -70,13 +70,18 @@ private theorem finVec_update_polyTime {α : Type} {encIn : α ↪ List Bool} {r
 
 private theorem length_getD_frames_le (w : List Bool) (i : ℕ) :
     ((frames w).getD i []).length ≤ w.length := by
-  induction w using frames.induct generalizing i with
-  | case1 => simp
-  | case2 w hne ih =>
-    rw [frames_of_ne_nil hne]
-    cases i with
-    | zero => exact length_undelimit_le w
-    | succ i => exact (ih i).trans (length_dropDelimited_le w)
+  induction hn : w.length using Nat.strong_induction_on generalizing w i with
+  | ind n ih =>
+    subst hn
+    by_cases hne : w = []
+    · subst hne; simp
+    · rw [frames_of_ne_nil hne]
+      cases i with
+      | zero => exact length_undelimit_le w
+      | succ i =>
+        exact (ih (dropDelimited w).length
+          (Turing.MultiTapeTM.length_dropDelimited_lt hne) _ i rfl).trans
+          (length_dropDelimited_le w)
 
 end Helpers
 

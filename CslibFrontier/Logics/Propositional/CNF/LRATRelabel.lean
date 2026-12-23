@@ -79,7 +79,8 @@ variable {g : ℕ → ℕ}
 
 /-- Renaming commutes with negation. -/
 theorem Literal.negate_prodMap (l : Literal ℕ) :
-    Std.Sat.Literal.negate (Prod.map g id l) = Prod.map g id (Std.Sat.Literal.negate l) := rfl
+    Std.Internal.Sat.Literal.negate (Prod.map g id l) =
+      Prod.map g id (Std.Internal.Sat.Literal.negate l) := rfl
 
 theorem contains_map_prodMap (hg : Function.Injective g) (trail : List (Literal ℕ))
     (l : Literal ℕ) :
@@ -105,7 +106,7 @@ theorem CNF.propagateHints_relabel (hg : Function.Injective g) (db : List (ℕ �
     | some e =>
       simp only [Option.map_some, Clause.residual, Clause.relabel, List.filter_map,
         Function.comp_def, Literal.negate_prodMap, contains_map_prodMap hg]
-      cases e.2.filter fun l => !trail.contains (Std.Sat.Literal.negate l) with
+      cases e.2.filter fun l => !trail.contains (Std.Internal.Sat.Literal.negate l) with
       | nil => rfl
       | cons l ls =>
         simp only [List.map_cons]
@@ -130,8 +131,8 @@ theorem CNF.checkLRUPAux_relabel (hg : Function.Injective g) (db : List (ℕ × 
     | addRup i c hints =>
       simp only [List.map_cons, relabelAction, CNF.checkLRUPAux, Array.toList_map,
         Clause.ofDIMACS_map_relabelDIMACS]
-      have htrail : ((Clause.ofDIMACS c.toList).relabel g).map Std.Sat.Literal.negate =
-          ((Clause.ofDIMACS c.toList).map Std.Sat.Literal.negate).map (Prod.map g id) := by
+      have htrail : ((Clause.ofDIMACS c.toList).relabel g).map Std.Internal.Sat.Literal.negate =
+          ((Clause.ofDIMACS c.toList).map Std.Internal.Sat.Literal.negate).map (Prod.map g id) := by
         simp [Clause.relabel, Function.comp_def, Literal.negate_prodMap]
       rw [htrail, CNF.propagateHints_relabel hg]
       congr 1

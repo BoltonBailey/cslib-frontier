@@ -120,7 +120,7 @@ theorem isLeast_identify [DecidableEq V] (ns : List V) (children : V → List V)
     (fun r => CorrespondenceEquivalence ns children r ∧ r u v) ?_ ?_ ?_
   · simp only [CNF.IsHorn, identificationRules, transitivity, List.forall_mem_cons,
       List.forall_mem_append, List.forall_mem_flatMap, List.forall_mem_map]
-    simp [Clause.imp, Clause.impLits, Clause.IsHorn, Std.Sat.Literal.negate]
+    simp [Clause.imp, Clause.impLits, Clause.IsHorn, Std.Internal.Sat.Literal.negate]
   · intro a
     simp only [identificationRules, CNF.eval_cons, CNF.eval_append, CNF.eval_flatMap_eq_true_iff,
       CNF.eval_map_eq_true_iff, Bool.and_eq_true, eval_transitivity, Clause.eval_cons,
@@ -208,7 +208,7 @@ private theorem mem_paths [DecidableEq (L.Term α)] (ns : List (L.Term α))
     (by
       simp only [CNF.IsHorn, pathRules, transitivity, List.forall_mem_append,
         List.forall_mem_flatMap, List.forall_mem_map]
-      simp [Clause.imp, Clause.impLits, Clause.IsHorn, Std.Sat.Literal.negate])
+      simp [Clause.imp, Clause.impLits, Clause.IsHorn, Std.Internal.Sat.Literal.negate])
     (by
       intro a
       simp only [pathRules, CNF.eval_append, Bool.and_eq_true, CNF.eval_map_eq_true_iff,

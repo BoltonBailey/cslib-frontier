@@ -64,7 +64,7 @@ variable {V : Type} [DecidableEq V] (encV : V ↪ List Bool)
 /-- Tautology testing on a clause is polynomial-time. -/
 theorem computableInPolyTime_isTautology :
     ComputableInPolyTime (Clause.isTautology (V := V)) (encClause encV) encBool := by
-  unfold Clause.isTautology Std.Sat.Literal.negate
+  unfold Clause.isTautology Std.Internal.Sat.Literal.negate
   fun_prop
 
 /-- Removing tautological clauses from a formula is polynomial-time. -/
@@ -87,7 +87,7 @@ private theorem computableInPolyTime_countingChild :
   have := computableInPolyTime_reduce encV
   have := computableInPolyTime_dedupClauses encV
   have := computableInPolyTime_flower encV
-  unfold countingChild countingIntro petals negatedHeartUnits Std.Sat.Literal.negate
+  unfold countingChild countingIntro petals negatedHeartUnits Std.Internal.Sat.Literal.negate
   fun_prop
 
 /-- **The counting step for runtime thresholds** `θ p` is polynomial-time, charging the encoding of

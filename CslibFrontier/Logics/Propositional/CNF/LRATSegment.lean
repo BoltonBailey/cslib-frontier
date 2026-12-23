@@ -81,7 +81,7 @@ def runSegment : ClauseTrie → List LRAT.IntAction → Option ClauseTrie
   | db, .addEmpty id hints :: rest =>
     if propagateKernel db 0 hints.toList then runSegment (db.insert id (some [])) rest else none
   | db, .addRup id c hints :: rest =>
-    if propagateKernel db (litMask ((Clause.ofDIMACS c.toList).map Std.Sat.Literal.negate))
+    if propagateKernel db (litMask ((Clause.ofDIMACS c.toList).map Std.Internal.Sat.Literal.negate))
         hints.toList then
       runSegment (db.insert id (some (Clause.ofDIMACS c.toList))) rest
     else none

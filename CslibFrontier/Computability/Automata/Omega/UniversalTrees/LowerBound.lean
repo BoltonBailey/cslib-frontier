@@ -140,7 +140,9 @@ private theorem unorderedEmbeds_pruneBottom_zero {δ : ℕ} {cs : List (OrdTree 
       have hi : i.val < cs.length := by simpa only [List.length_map] using i.isLt
       rw [Fin.getElem_fin, List.getElem_map, inflateLeaves_leafCount] at hle
       cases hci : cs[i.val]'hi
-      rw [hci, OrdTree.leafCount, mul_one] at hle
+      rw [hci] at hle
+      dsimp only [OrdTree.leafCount] at hle
+      rw [mul_one] at hle
       exact decide_eq_true hle
     obtain ⟨g, hg⟩ := injective_filter_index ds (fun c => decide (δ ≤ c.leafCount))
       (cs.map (inflateLeaves δ)).length f hinj hp
@@ -347,7 +349,8 @@ private theorem unorderedUnivTree_leafCount_eq (n h : ℕ) (hnh : 1 ≤ n ∨ 1 
     · exact absurd hh (Nat.not_succ_le_zero 0)
   | case2 => simp [universalTreeLB, OrdTree.leafCount]
   | case3 n h ih =>
-    rw [OrdTree.leafCount, universalTreeLB, List.map_map]
+    dsimp only [OrdTree.leafCount]
+    rw [universalTreeLB, List.map_map]
     have hmap : (List.range (n + 1)).map
           (OrdTree.leafCount ∘ fun k => unorderedUnivTree ((n + 1) / (k + 1)) h) =
         (List.range (n + 1)).map fun k => universalTreeLB ((n + 1) / (k + 1)) h :=

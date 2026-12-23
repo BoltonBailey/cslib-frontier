@@ -143,7 +143,7 @@ theorem assumeLoop_spec (ls : List (Literal ℕ)) (trail : List (Literal ℕ)) (
     (hM : ∀ l ∈ ls, litCode l + 1 ≤ M) (hw : Fits w (T + 2 * M + 2)) :
     ∃ y, ExecWithin w assumeLoop x y (10 * ls.length + 2) ∧ y.regs lptr = x.regs lend ∧
       OnlyAsg T x.mem y.mem ∧
-      TrailAt y.mem T s (ls.reverse.map Std.Sat.Literal.negate ++ trail) ∧
+      TrailAt y.mem T s (ls.reverse.map Std.Internal.Sat.Literal.negate ++ trail) ∧
       y.regs one = 1 ∧ y.regs tbase = T ∧ y.regs stamp = s ∧ y.regs lend = x.regs lend := by
   induction ls generalizing x trail with
   | nil =>
@@ -155,15 +155,16 @@ theorem assumeLoop_spec (ls : List (Literal ℕ)) (trail : List (Literal ℕ)) (
     have hc : (Cond.lt lptr lend).Holds x := by simp only [Cond.holds_lt, hle]; omega
     obtain ⟨hlit, hrest⟩ := holdsList_cons_iff.mp (by simpa using hl)
     have hMl := hM l (by simp)
-    have hx1 : litCode (Std.Sat.Literal.negate l) ≤ litCode l + 1 := litCodeBy_negate_le _root_.id l
-    have hxor : litCode l ^^^ 1 = litCode (Std.Sat.Literal.negate l) :=
+    have hx1 : litCode (Std.Internal.Sat.Literal.negate l) ≤ litCode l + 1 :=
+      litCodeBy_negate_le _root_.id l
+    have hxor : litCode l ^^^ 1 = litCode (Std.Internal.Sat.Literal.negate l) :=
       litCodeBy_xor_one _root_.id l
     have hOA : OnlyAsg T x.mem
-        (Function.update x.mem (acell T (litCode (Std.Sat.Literal.negate l))) s) :=
+        (Function.update x.mem (acell T (litCode (Std.Internal.Sat.Literal.negate l))) s) :=
       OnlyAsg.update T _ s x.mem
     refine WP.exists_execWithin (WP.loop_iter hc ?_)
     wram_exec * [assumeBody, hlit, hone, hxor, hT, hst]
-    wram_call (ih (Std.Sat.Literal.negate l :: trail) _)
+    wram_call (ih (Std.Internal.Sat.Literal.negate l :: trail) _)
       [hone, hT, hst, hle, htr.update _] with z ⟨hzp, hzoa, hztr, hz1, hzT, hzs, hze⟩
     · wram_simp at hzp hzoa hze
       exact ⟨by simp only [List.length_cons]; omega, by rw [hzp], hOA.trans hzoa,
@@ -188,7 +189,7 @@ theorem rupStep_spec (db : List (ℕ × Clause ℕ)) (i : ℕ) (c : Clause ℕ) 
     ∃ y, ExecWithin w rupStep x y
         (10 * c.length + 40 * hints.length + 20 * hintsWork db hints + 30) ∧
       y.regs zero = 0 ∧ y.regs one = 1 ∧ y.regs endp = T ∧ y.regs tbase = T ∧
-      if CNF.propagateHints db (c.map Std.Sat.Literal.negate) hints then
+      if CNF.propagateHints db (c.map Std.Internal.Sat.Literal.negate) hints then
         y.regs ptr = x.regs ptr + (i :: encodeClause c ++ encodeNums hints).length ∧
         y.regs stamp = s + 1 ∧ y.regs out = x.regs out ∧
         TableAt y.mem T ((i, c) :: db) ∧ Fresh y.mem T (s + 1) ∧ ∀ a < T, y.mem a = x.mem a
@@ -202,7 +203,7 @@ theorem rupStep_spec (db : List (ℕ × Clause ℕ)) (i : ℕ) (c : Clause ℕ) 
   wram_call (assumeLoop_spec (w := w) c [] _ M T s) [hone, hT, hst, hlits, hfr.trailAt, hcM, hw]
     with y ⟨hyp, hyoa, hytr, hy1, hyT, hys, hye⟩
   wram_simp at hyp hyoa hye
-  have htr' : TrailAt y.mem T s (c.map Std.Sat.Literal.negate) :=
+  have htr' : TrailAt y.mem T s (c.map Std.Internal.Sat.Literal.negate) :=
     hytr.congr fun l => by simp
   wram_exec * [hyp, hye]
   have hlh : HoldsList (x.regs ptr + 1 + 1 + c.length) (encodeNums hints) y.mem := by
@@ -210,11 +211,11 @@ theorem rupStep_spec (db : List (ℕ × Clause ℕ)) (i : ℕ) (c : Clause ℕ) 
       simp only [List.length_cons] at ha; omega)
     simpa [encodeNums, Nat.add_assoc] using this
   have hy0 : y.regs zero = 0 := by regs_frame
-  wram_call (propagate_spec (w := w) db hints (c.map Std.Sat.Literal.negate) _ M T s)
+  wram_call (propagate_spec (w := w) db hints (c.map Std.Internal.Sat.Literal.negate) _ M T s)
     [hy0, hy1, hyT, hys, hlh, htab.of_onlyAsg hyoa, htr', hhM, hdbM, hw]
     with z ⟨hzres, hzp, hzoa, ⟨tr, hztr⟩, hz0, hz1, hzT, hzs⟩
   wram_simp at hzp hzoa
-  cases hpr : CNF.propagateHints db (c.map Std.Sat.Literal.negate) hints
+  cases hpr : CNF.propagateHints db (c.map Std.Internal.Sat.Literal.negate) hints
   · have hre : z.regs res = z.regs zero := by simp [hzres, hpr, hz0]
     wram_exec * [reject, hre]
     simp only [Bool.false_eq_true, ↓reduceIte]
@@ -389,7 +390,7 @@ theorem stepLoop_spec (rest : List LRAT.IntAction) (db : List (ℕ × Clause ℕ
           hinv.dbM, hw, hcl]
         with y ⟨hy0, hy1, hyE, hyT, hyif⟩
       · wram_simp at hyif
-        cases hpr : CNF.propagateHints db (c'.map Std.Sat.Literal.negate) hints.toList
+        cases hpr : CNF.propagateHints db (c'.map Std.Internal.Sat.Literal.negate) hints.toList
         · obtain ⟨hyo, hyp⟩ : y.regs out = 0 ∧ y.regs ptr = T := by simpa [hpr] using hyif
           refine WP.loop_exit (by wram_simp [Cond.holds_lt, hyp, hyE]) ⟨?_, ?_⟩
           · simp only [stepsWork, stepWords, List.flatMap_cons, List.length_append, hea,

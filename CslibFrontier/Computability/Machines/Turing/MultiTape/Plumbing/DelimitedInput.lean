@@ -260,8 +260,7 @@ private lemma delimitMatch_apply {k : ℕ} {State : Type*} {u : List Bool}
     cases hinp : c.inputSymbol <;> cases ph <;> cases hdir : a.inputTape <;>
       simp only [Action.apply, delimitAdaptAction, ha, hinp, hdir, Option.map_some,
         delimitNextPhase, delimitVirtualPos, val_moveInputPos_eq_moveInputPosNat,
-        moveInputPosNat, hpos, hlen, SignType.zero_eq_zero, SignType.neg_eq_neg_one,
-        SignType.pos_eq_one, SignType.coe_zero, SignType.coe_neg_one, SignType.coe_one,
+        moveInputPosNat, hpos, hlen, SignType.coe_zero, SignType.coe_neg_one, SignType.coe_one,
         reduceCtorEq, false_implies, forall_const, true_and, and_true] at h1 h2 h3 hbd ⊢ <;>
       omega
 
@@ -547,8 +546,7 @@ private lemma prefixMatch_apply_atEnd {k : ℕ} {State : Type*} {u v : List Bool
       by simp [Action.apply, prefixAdaptAtEnd, hm.output], ?_⟩ <;>
     simp only [Bool.false_eq_true, ↓reduceIte, prefixAdaptAtEnd, Action.apply,
       Option.map_none, Option.map_some, val_moveInputPos_eq_moveInputPosNat, moveInputPosNat,
-      prefixPos, hcp, hlen, SignType.zero_eq_zero, SignType.neg_eq_neg_one,
-      SignType.pos_eq_one, SignType.coe_zero, SignType.coe_neg_one, SignType.coe_one,
+      prefixPos, hcp, hlen, SignType.coe_zero, SignType.coe_neg_one, SignType.coe_one,
       true_and] at hpos ⊢ <;>
     split_ifs <;> omega
 
@@ -565,9 +563,8 @@ private lemma prefixMatch_apply_read {k : ℕ} {State : Type*} {u v : List Bool}
       by simp [Action.apply, prefixAdaptRead, hm.workTapePos],
       by simp [Action.apply, prefixAdaptRead, hm.output], ?_⟩ <;>
     simp only [prefixAdaptRead, Action.apply, val_moveInputPos_eq_moveInputPosNat,
-      moveInputPosNat, prefixPos, hcp, hlen, SignType.zero_eq_zero, SignType.neg_eq_neg_one,
-      SignType.pos_eq_one, SignType.coe_zero, SignType.coe_neg_one, SignType.coe_one,
-      true_and] <;>
+      moveInputPosNat, prefixPos, hcp, hlen, SignType.coe_zero, SignType.coe_neg_one,
+      SignType.coe_one, true_and] <;>
     (try split_ifs) <;> omega
 
 private lemma prefixMatch_step_aux {k : ℕ} {State : Type*} {u v : List Bool}

@@ -233,7 +233,7 @@ private theorem hammingBall_le_pow_rank_of_rowBound {F : Type*} [Field F] [Finty
     exact Fintype.card_le_of_injective φ hφ_inj
   have hfinrank : Module.finrank F (LinearMap.range L'.vecMulLinear) ≤ r := by
     rw [range_vecMulLinear, L'.finrank_span_range_row]
-    exact (rank_submatrix_le L emb id).trans hrk
+    exact (rank_submatrix_le_of_finite_width L emb id).trans hrk
   calc #B ≤ Fintype.card (LinearMap.range L'.vecMulLinear) := hcardB
     _ = Fintype.card F ^ Module.finrank F (LinearMap.range L'.vecMulLinear) :=
         Module.card_eq_pow_finrank

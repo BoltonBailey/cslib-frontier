@@ -55,7 +55,7 @@ private theorem pigeonClause_pairs (i : Fin m) :
       simp [pigeonClause, List.getElem_zipIdx]
   rw [Clause.atMostOneOccurrences_eq_flatMap, h, List.flatMap_map]
   simp only [pigeonClause, ← List.map_drop, List.map_map, Function.comp_def,
-    Std.Sat.Literal.negate, Bool.not_true]
+    Std.Internal.Sat.Literal.negate, Bool.not_true]
 
 private theorem mem_drop_finRange {j k : Fin n} :
     k ∈ (List.finRange n).drop (j.val + 1) ↔ j < k := by

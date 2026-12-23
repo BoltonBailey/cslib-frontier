@@ -866,8 +866,7 @@ section
 set_option linter.hashCommand false
 
 /--
-info: 'Cslib.Crypto.Garbling.phiTopo_isInverter' depends on axioms:
-[propext, Classical.choice]
+info: 'Cslib.Crypto.Garbling.phiTopo_isInverter' does not depend on any axioms
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms phiTopo_isInverter

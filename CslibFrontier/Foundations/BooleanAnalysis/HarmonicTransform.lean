@@ -286,7 +286,7 @@ theorem expect_sqrt_le_bernoulliAverage_sqrt_harmonicTransform {f : (ι → Bool
         have ha : 0 ≤ a := harmonicTransform_nonneg (fun _ => hg _) s
         have hb : 0 ≤ b := harmonicTransform_nonneg (fun _ => hg _) s
         rcases (add_nonneg ha hb).eq_or_lt with h | hp
-        · simp [(add_eq_zero_iff_of_nonneg ha hb).mp h.symm]
+        · simp [(add_eq_zero_iff_of_nonneg_left ha hb).mp h.symm]
         have hc : 0 < Real.sqrt ((a + b) / 2) := Real.sqrt_pos.mpr (by positivity)
         rw [show 2 * a * b / (a + b) = a * b / ((a + b) / 2) by field_simp,
           Real.sqrt_div (mul_nonneg ha hb), Real.sqrt_mul ha, ← mul_le_mul_iff_left₀ hc, add_mul,

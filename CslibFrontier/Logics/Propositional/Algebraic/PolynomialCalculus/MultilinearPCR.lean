@@ -75,11 +75,11 @@ namespace Cslib.Logic.PL.PCRML
 
 open MvPolynomial Finset
 
-private theorem lit_negate_negate {V : Type*} (l : Std.Sat.Literal V) :
+private theorem lit_negate_negate {V : Type*} (l : Std.Internal.Sat.Literal V) :
     l.negate.negate = l :=
   Prod.ext rfl (Bool.not_not l.2)
 
-@[local simp] private theorem lit_negate_ne {V : Type*} (l : Std.Sat.Literal V) :
+@[local simp] private theorem lit_negate_ne {V : Type*} (l : Std.Internal.Sat.Literal V) :
     l.negate ≠ l :=
   fun h => Bool.not_ne_self l.2 (congrArg Prod.snd h)
 
@@ -143,7 +143,8 @@ theorem not_mem_negate {m : MLMono V} {l : Literal V} (hl : l ∈ m.lits) : l.ne
         rcases Finset.mem_insert.mp hn with hne | hnm
       · exact lit_negate_ne x hne
       · exact hneg hnm
-      · exact hneg ((lit_negate_negate x).symm.trans (congrArg Std.Sat.Literal.negate hne) ▸ hxm)
+      · exact hneg
+          ((lit_negate_negate x).symm.trans (congrArg Std.Internal.Sat.Literal.negate hne) ▸ hxm)
       · exact not_mem_negate hxm hnm⟩
 
 /-- Union predicate ensuring two monomials contain no contradictory literal pair. -/
@@ -1108,7 +1109,8 @@ theorem restrict_lit_of_fst_ne (l l' : Literal V) (h : l'.1 ≠ l.1) (val : Bool
     (restrict l val (lit l') : MLPoly V K) = lit l' := by
   classical
   have hne (b : Bool) : (l.1, b) ≠ l' := fun heq => h (congrArg Prod.fst heq).symm
-  cases val <;> simp [lit, restrictMono, MLMono.erase, MLMono.ofLit, Std.Sat.Literal.negate, hne]
+  cases val <;>
+    simp [lit, restrictMono, MLMono.erase, MLMono.ofLit, Std.Internal.Sat.Literal.negate, hne]
 
 theorem exists_preimage_restrict (l : Literal V) (val : Bool) (p : MLPoly V K)
     {m' : MLMono V} (hm' : m' ∈ (restrict l val p).support) :

@@ -314,7 +314,7 @@ decreasing_by
   · exact Prod.Lex.left _ _ hsmall
   · rcases lt_or_eq_of_le edge_le with hl | he
     · exact Prod.Lex.left _ _ hl
-    · exact Prod.lex_def.mpr (.inr ⟨he, v_lt⟩)
+    · exact Prod.lex_iff.mpr (.inr ⟨he, v_lt⟩)
 
 /-- The polygonal version of the unified Hanani–Tutte theorem for simple graphs
 ([FulekKynclPalvolgyi2017], Theorem 1, arXiv:1612.00688v3). A regular independently

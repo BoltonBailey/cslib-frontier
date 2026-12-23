@@ -151,7 +151,7 @@ private theorem exists_iter_minorityContraction (K : Type*) [Field K] {X Y : Typ
               (fun x => ⟨x.val, hSS₀ x.property⟩) (fun y => ⟨y.val, hTT₀ y.property⟩) := rfl
         change (communicationMatrix K fun (x : S) (y : T) => f x.val y.val).rank ≤ R
         rw [hsub]
-        exact Matrix.rank_submatrix_le _ _ _
+        exact Matrix.rank_submatrix_le_of_finite_width _ _ _
       have harea₁' : #S * #T ≤ #A₁ * #B₁ * 2 ^ ψ R :=
         harea₁.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) (hψ hr_le_R)))
       obtain ⟨A, B, hAA₁, hBB₁, hAne, hBne, harea₂, hor⟩ :=
@@ -213,7 +213,7 @@ theorem submatrixMonoDensity_of_minorityContraction
         have hsub : (communicationMatrix K fun (x : A) (y : B) => f x.val y.val) =
             (communicationMatrix K fun (x : S₀) (y : T₀) => f x.val y.val).submatrix
               (fun x => ⟨x.val, hAS₀ x.property⟩) (fun y => ⟨y.val, hBT₀ y.property⟩) := rfl
-        exact hsub ▸ Matrix.rank_submatrix_le _ _ _
+        exact hsub ▸ Matrix.rank_submatrix_le_of_finite_width _ _ _
       have hpow_step : 2 * (c - 1) ^ (c - 1) ≤ c ^ (c - 1) := by
         have hbern := pow_add_mul_le_add_pow (a := c - 1) (b := 1) (Nat.zero_le _) (Nat.zero_le _)
           (c - 1)

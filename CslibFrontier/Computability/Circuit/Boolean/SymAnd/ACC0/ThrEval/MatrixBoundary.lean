@@ -743,48 +743,74 @@ private theorem fin_ltf_sum_eq_sigma_gates (x : SymAndThrInstance) (a b : ℕ) :
   intro p ltfs
   have hmlen : ltfs.length = p.lTot :=
     (length_ltfMetaFrom 0 x.gates).trans (evalParams_lTot x).symm
-  refine Eq.trans ?_ (Finset.sum_sigma' Finset.univ
-    (fun j : Fin x.gates.length => (Finset.univ : Finset (Fin x.gates[j.val].length))) _).symm
-  refine Finset.sum_bij
-    (fun (t : Fin p.lTot) _ =>
-      let h := ltfMetaFrom_rev x.gates 0 t.val (hmlen.symm ▸ t.isLt)
-      (⟨⟨(ltfs[t.val]'(hmlen.symm ▸ t.isLt)).j, by simpa using h.2.1⟩,
-        ⟨(ltfs[t.val]'(hmlen.symm ▸ t.isLt)).r, by simpa using h.2.2.1⟩⟩ :
-        Σ j : Fin x.gates.length, Fin x.gates[j.val].length))
-    (fun _ _ => Finset.mem_sigma.mpr ⟨Finset.mem_univ _, Finset.mem_univ _⟩)
-    (fun t₁ _ t₂ _ heq => by
-      have h1 := ltfMetaFrom_rev x.gates 0 t₁.val (hmlen.symm ▸ t₁.isLt)
-      have h2 := ltfMetaFrom_rev x.gates 0 t₂.val (hmlen.symm ▸ t₂.isLt)
-      dsimp only [ltfs] at heq
-      have hj_eq : ((ltfMetaFrom 0 x.gates)[t₁.val]'(hmlen.symm ▸ t₁.isLt)).j =
-          ((ltfMetaFrom 0 x.gates)[t₂.val]'(hmlen.symm ▸ t₂.isLt)).j :=
-        congrArg (fun s => s.1.val) heq
-      have hr_eq : ((ltfMetaFrom 0 x.gates)[t₁.val]'(hmlen.symm ▸ t₁.isLt)).r =
-          ((ltfMetaFrom 0 x.gates)[t₂.val]'(hmlen.symm ▸ t₂.isLt)).r :=
-        congrArg (fun s => s.2.val) heq
-      exact Fin.ext (by
-        simp only [Nat.sub_zero] at h1 h2
-        rw [h1.2.2.2.2, h2.2.2.2.2, hj_eq, hr_eq]))
-    (fun ⟨j, r₀⟩ _ => by
-      obtain ⟨ht, hget⟩ := ltfMetaFrom_fwd x.gates 0 j.val j.isLt r₀.val r₀.isLt
-      exact ⟨⟨gateLtfOff x.gates j.val + r₀.val, hmlen ▸ ht⟩, Finset.mem_univ _,
-        Sigma.ext (Fin.ext (by simp [ltfs, hget]))
-          ((Fin.heq_ext_iff (by simp [ltfs, hget])).mpr (by simp [ltfs, hget]))⟩)
-    (fun t _ => by
-      have htm : t.val < ltfs.length := hmlen.symm ▸ t.isLt
-      obtain ⟨_, hj, hr, _, ht_eq⟩ := ltfMetaFrom_rev x.gates 0 t.val htm
-      simp only [Nat.sub_zero] at hj hr ht_eq
-      simp only [List.getD_eq_getElem _ _ htm]
-      dsimp only [ltfs]
-      rw [List.getD_eq_getElem _ _ hj]
-      congr 1
-      refine Bool.eq_iff_iff.mpr (by
-        simp only [decide_eq_true_eq, List.forall_mem_iff_getElem]
-        exact ⟨fun ⟨h1, h2, h3⟩ =>
-            ⟨fun r hlt => h1 r.val hlt, by rwa [← ht_eq], fun r => h3 r.val r.isLt⟩,
-          fun ⟨h1, h2, h3⟩ =>
-            ⟨fun r hlt => h1 ⟨r, lt_trans hlt hr⟩ hlt, by rwa [ht_eq],
-              fun r hr' => h3 ⟨r, hr'⟩⟩⟩))
+  let F : Fin p.lTot → ℕ := fun t =>
+    let e := ltfs.getD t.val defaultLtfEntry
+    (decide (
+      (∀ r (_hr : r < e.r), betaSpec p ltfs (gateLtfOff x.gates e.j + r) b ≤
+        bktOfA p ltfs (gateLtfOff x.gates e.j + r) a) ∧
+      bktOfA p ltfs t.val a + 1 = betaSpec p ltfs t.val b ∧
+      (∀ L ∈ x.gates.getD e.j [], evalHalfLo p.n₂ L b ≤ evalHalfHi p.n₂ L a))).toNat
+  let G : (Σ j : Fin x.gates.length, Fin x.gates[j.val].length) → ℕ := fun s =>
+    (decide (
+      (∀ r < s.2, betaSpec p ltfs (gateLtfOff x.gates s.1.val + r.val) b ≤
+        bktOfA p ltfs (gateLtfOff x.gates s.1.val + r.val) a) ∧
+      bktOfA p ltfs (gateLtfOff x.gates s.1.val + s.2.val) a + 1 =
+        betaSpec p ltfs (gateLtfOff x.gates s.1.val + s.2.val) b ∧
+      (∀ r : Fin x.gates[s.1.val].length,
+        evalHalfLo p.n₂ x.gates[s.1.val][r.val] b ≤
+          evalHalfHi p.n₂ x.gates[s.1.val][r.val] a))).toNat
+  change (∑ t : Fin p.lTot, F t) =
+    ∑ j : Fin x.gates.length, ∑ r₀ : Fin x.gates[j.val].length, G ⟨j, r₀⟩
+  rw [Finset.sum_sigma' Finset.univ
+    (fun j : Fin x.gates.length => (Finset.univ : Finset (Fin x.gates[j.val].length)))
+    (fun j r₀ => G ⟨j, r₀⟩)]
+  have hbij (F' : Fin p.lTot → ℕ)
+      (G' : (Σ j : Fin x.gates.length, Fin x.gates[j.val].length) → ℕ)
+      (hfg : ∀ (t : Fin p.lTot) (htm : t.val < ltfs.length)
+        (hj : (ltfs[t.val]'htm).j < x.gates.length)
+        (hr : (ltfs[t.val]'htm).r < x.gates[(ltfs[t.val]'htm).j].length),
+        F' t = G' ⟨⟨(ltfs[t.val]'htm).j, hj⟩, ⟨(ltfs[t.val]'htm).r, hr⟩⟩) :
+      (∑ t : Fin p.lTot, F' t) =
+        ∑ s ∈ Finset.univ.sigma (fun j : Fin x.gates.length =>
+          (Finset.univ : Finset (Fin x.gates[j.val].length))), G' s :=
+    Finset.sum_bij
+      (fun (t : Fin p.lTot) _ =>
+        let h := ltfMetaFrom_rev x.gates 0 t.val (hmlen.symm ▸ t.isLt)
+        (⟨⟨(ltfs[t.val]'(hmlen.symm ▸ t.isLt)).j, by simpa using h.2.1⟩,
+          ⟨(ltfs[t.val]'(hmlen.symm ▸ t.isLt)).r, by simpa using h.2.2.1⟩⟩ :
+          Σ j : Fin x.gates.length, Fin x.gates[j.val].length))
+      (fun _ _ => Finset.mem_sigma.mpr ⟨Finset.mem_univ _, Finset.mem_univ _⟩)
+      (fun t₁ _ t₂ _ heq => by
+        have h1 := ltfMetaFrom_rev x.gates 0 t₁.val (hmlen.symm ▸ t₁.isLt)
+        have h2 := ltfMetaFrom_rev x.gates 0 t₂.val (hmlen.symm ▸ t₂.isLt)
+        dsimp only [ltfs] at heq
+        have hj_eq : ((ltfMetaFrom 0 x.gates)[t₁.val]'(hmlen.symm ▸ t₁.isLt)).j =
+            ((ltfMetaFrom 0 x.gates)[t₂.val]'(hmlen.symm ▸ t₂.isLt)).j :=
+          congrArg (fun s => s.1.val) heq
+        have hr_eq : ((ltfMetaFrom 0 x.gates)[t₁.val]'(hmlen.symm ▸ t₁.isLt)).r =
+            ((ltfMetaFrom 0 x.gates)[t₂.val]'(hmlen.symm ▸ t₂.isLt)).r :=
+          congrArg (fun s => s.2.val) heq
+        exact Fin.ext (by
+          simp only [Nat.sub_zero] at h1 h2
+          rw [h1.2.2.2.2, h2.2.2.2.2, hj_eq, hr_eq]))
+      (fun ⟨j, r₀⟩ _ => by
+        obtain ⟨ht, hget⟩ := ltfMetaFrom_fwd x.gates 0 j.val j.isLt r₀.val r₀.isLt
+        exact ⟨⟨gateLtfOff x.gates j.val + r₀.val, hmlen ▸ ht⟩, Finset.mem_univ _,
+          Sigma.ext (Fin.ext (by simp [ltfs, hget]))
+            ((Fin.heq_ext_iff (by simp [ltfs, hget])).mpr (by simp [ltfs, hget]))⟩)
+      (fun t _ => hfg t (hmlen.symm ▸ t.isLt) _ _)
+  refine hbij F G fun t htm hj hr => ?_
+  obtain ⟨_, _, _, _, ht_eq⟩ := ltfMetaFrom_rev x.gates 0 t.val htm
+  simp only [Nat.sub_zero] at ht_eq
+  dsimp only [F, G]
+  rw [List.getD_eq_getElem _ _ htm, List.getD_eq_getElem _ _ hj]
+  refine congrArg Bool.toNat (decide_eq_decide.mpr ?_)
+  simp only [List.forall_mem_iff_getElem]
+  exact ⟨fun ⟨h1, h2, h3⟩ =>
+      ⟨fun r hlt => h1 r.val hlt, by rwa [← ht_eq], fun r => h3 r.val r.isLt⟩,
+    fun ⟨h1, h2, h3⟩ =>
+      ⟨fun r hlt => h1 ⟨r, lt_trans hlt hr⟩ hlt, by rwa [ht_eq],
+        fun r hr' => h3 ⟨r, hr'⟩⟩⟩
 
 private theorem buildBoundaryCounts_spec (x : SymAndThrInstance)
     (hvalid : ∀ g ∈ x.gates, ∀ L ∈ g, L.weights.length ≤ x.n) :

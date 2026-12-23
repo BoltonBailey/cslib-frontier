@@ -225,7 +225,7 @@ theorem not_partitionsModels_clauseCoverBranches_two {l₁ l₂ : Literal V}
 /-- Disjoint literal prefixes `[l₁]`, `[¬l₁, l₂]`, …, `[¬l₁, …, ¬l_{b-1}, l_b]` of a clause `c`. -/
 @[expose] def clausePrefixLitsList : Clause V → List (List (Literal V))
   | [] => []
-  | l :: ls => [l] :: (clausePrefixLitsList ls).map (Std.Sat.Literal.negate l :: ·)
+  | l :: ls => [l] :: (clausePrefixLitsList ls).map (Std.Internal.Sat.Literal.negate l :: ·)
 
 @[simp] theorem length_clausePrefixLitsList (c : Clause V) :
     (clausePrefixLitsList c).length = c.length := by
@@ -276,7 +276,7 @@ private theorem map_fst_sublist_of_mem_clausePrefixLitsList {c : Clause V}
     rcases List.mem_cons.mp hlits with rfl | htail
     · exact .cons_cons l.1 (List.nil_sublist _)
     · obtain ⟨rest, hrest, rfl⟩ := List.mem_map.mp htail
-      simpa [Std.Sat.Literal.negate] using List.Sublist.cons_cons l.1 (ih hrest)
+      simpa [Std.Internal.Sat.Literal.negate] using List.Sublist.cons_cons l.1 (ih hrest)
 
 /-- Whenever `c` holds on every model of `φ` (`∀ σ, φ.eval σ = true → c.eval σ = true`),
 `clausePrefixBranches c φ` partitions the models of `φ`. -/
@@ -308,19 +308,20 @@ variable [DecidableEq V]
 /-- Substitute a fixed literal `l = (v, b)` into `φ`: drop clauses containing `l` and delete `¬l`
 from all remaining clauses. -/
 @[expose] def substLit (l : Literal V) (φ : CNF V) : CNF V :=
-  φ.filterMap fun c => if l ∈ c then none else some (c.filter (· ≠ Std.Sat.Literal.negate l))
+  φ.filterMap fun c =>
+    if l ∈ c then none else some (c.filter (· ≠ Std.Internal.Sat.Literal.negate l))
 
 /-- The clauses of `substLit l φ` are the clauses of `φ` without `l`, with `¬l` deleted. -/
 private theorem mem_substLit {l : Literal V} {φ : CNF V} {c' : Clause V}
     (hc' : c' ∈ substLit l φ) :
-    ∃ c ∈ φ, l ∉ c ∧ c' = c.filter (· ≠ Std.Sat.Literal.negate l) := by
+    ∃ c ∈ φ, l ∉ c ∧ c' = c.filter (· ≠ Std.Internal.Sat.Literal.negate l) := by
   obtain ⟨c, hc, hopt⟩ := List.mem_filterMap.1 hc'
   split_ifs at hopt with hmem
   exact ⟨c, hc, hmem, (Option.some.inj hopt).symm⟩
 
 /-- A literal kept by `substLit l` in a clause without `l` has a variable other than `l.1`. -/
 private theorem fst_ne_of_mem_filter {l l' : Literal V} {c : Clause V} (hmem : l ∉ c)
-    (hl' : l' ∈ c.filter (· ≠ Std.Sat.Literal.negate l)) : l'.1 ≠ l.1 := by
+    (hl' : l' ∈ c.filter (· ≠ Std.Internal.Sat.Literal.negate l)) : l'.1 ≠ l.1 := by
   obtain ⟨hl'c, hne⟩ := List.mem_filter.mp hl'
   exact fun h => of_decide_eq_true hne
     (Prod.ext h (Bool.eq_not_of_ne fun hb => hmem (Prod.ext h hb ▸ hl'c)))
@@ -333,7 +334,7 @@ theorem eval_substLit (l : Literal V) (φ : CNF V) (σ : V → Bool) :
   refine ⟨fun h c hc => ?_, fun h c' hc' => ?_⟩
   · by_cases hmem : l ∈ c
     · exact ⟨l, hmem, Function.update_self l.1 l.2 σ⟩
-    · obtain ⟨l', hl', hσ'⟩ := h (c.filter (· ≠ Std.Sat.Literal.negate l))
+    · obtain ⟨l', hl', hσ'⟩ := h (c.filter (· ≠ Std.Internal.Sat.Literal.negate l))
         (List.mem_filterMap.mpr ⟨c, hc, by simp only [hmem, ↓reduceIte]⟩)
       exact ⟨l', (List.mem_filter.mp hl').1, by simpa [fst_ne_of_mem_filter hmem hl'] using hσ'⟩
   · obtain ⟨c, hc, hmem, rfl⟩ := mem_substLit hc'
@@ -432,7 +433,8 @@ private theorem substLit_map_units (l : Literal V) (rest : List (Literal V))
   | cons l' rs ihr =>
     simp only [List.map_cons, List.mem_cons, not_or] at hnodup
     have hne1 : l ≠ l' := fun h => hnodup.1 (congrArg Prod.fst h)
-    have hne2 : l' ≠ Std.Sat.Literal.negate l := fun h => hnodup.1 (congrArg Prod.fst h).symm
+    have hne2 : l' ≠ Std.Internal.Sat.Literal.negate l :=
+      fun h => hnodup.1 (congrArg Prod.fst h).symm
     simpa [substLit, hne1, hne2] using ihr hnodup.2
 
 /-- Conjoining unit clauses `[l]` for `l ∈ lits` with distinct variables in `U` has the same model

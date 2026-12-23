@@ -417,10 +417,7 @@ private theorem eval_layer {k r : ℕ} (key : Fin k → Fin r) (n : ℕ) (ascend
       Fin.addCases_left, Equiv.symm_apply_apply, Circuit.eval_replicate_apply,
       bitonicLayerCircuit.gather_pair, eval_pair, flag_eq_decide, pairs, BitonicSort.layerFlags]
     cases ascending <;>
-      simp only [Bool.false_eq_true, ↓reduceIte, decide_not, Bool.not_not] <;>
-      congr 2 <;> first
-      | exact Bool.decide_congr Iff.rfl
-      | exact congrArg Bool.not (Bool.decide_congr Iff.rfl)
+      simp only [Bool.false_eq_true, ↓reduceIte, decide_not, Bool.not_not]
   · rw [records_pack]
     funext j bit
     cases j using Fin.addCases <;>
@@ -433,8 +430,7 @@ private theorem eval_layer {k r : ℕ} (key : Fin k → Fin r) (n : ℕ) (ascend
         simp only [Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq,
           Bool.not_eq_true', decide_eq_false_iff_not] <;>
         split_ifs <;>
-        simp_all only [Fin.append_left, Fin.append_right, BitString.block] <;>
-        contradiction
+        simp_all only [Fin.append_left, Fin.append_right, BitString.block]
 
 private theorem cost_layer {k r : ℕ} (key : Fin k → Fin r) (n : ℕ) (ascending : Bool)
     (cost : signature.Op → ℕ) :

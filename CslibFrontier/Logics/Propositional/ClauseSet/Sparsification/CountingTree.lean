@@ -94,7 +94,7 @@ variable {V : Type*} [DecidableEq V]
 /-! ### Negated-heart units and counting-child potential -/
 
 private theorem mem_negatedHeartUnits {H : Finset (Literal V)} {C : Finset (Literal V)} :
-    C ∈ negatedHeartUnits H ↔ ∃ l ∈ H, {Std.Sat.Literal.negate l} = C :=
+    C ∈ negatedHeartUnits H ↔ ∃ l ∈ H, {Std.Internal.Sat.Literal.negate l} = C :=
   mem_image
 
 /-- Each singleton clause in `negatedHeartUnits H` has cardinality `1`. -/
@@ -106,7 +106,7 @@ theorem card_of_mem_negatedHeartUnits {H : Finset (Literal V)} {C : Finset (Lite
 private theorem card_negatedHeartUnits (H : Finset (Literal V)) :
     (negatedHeartUnits H).card = H.card := by
   refine card_image_of_injective H fun ⟨va, ba⟩ ⟨vb, bb⟩ hab => ?_
-  simpa [Std.Sat.Literal.negate] using singleton_inj.mp hab
+  simpa [Std.Internal.Sat.Literal.negate] using singleton_inj.mp hab
 
 private theorem potential_negatedHeartUnits (H : Finset (Literal V)) :
     potential (negatedHeartUnits H) = 2 * H.card := by

@@ -136,7 +136,7 @@ private theorem clarkePivot_eq_of_le_of_exists {ι Ω : Type*} [Fintype ι] [Dec
 
 private def splitAlloc : Fin 2 → Option (Fin 3) := fun k => if k = 0 then some 1 else some 2
 
-private theorem clarkePivot_twoItemVal3 {v₀ v₁ v₂ : ℝ} (h₀ : 0 ≤ v₀) (h₁ : 0 ≤ v₁) (h₂ : 0 ≤ v₂) :
+private theorem clarkePivot_twoItemVal3 {v₀ v₁ v₂ : ℝ} (_ : 0 ≤ v₀) (h₁ : 0 ≤ v₁) (h₂ : 0 ≤ v₂) :
     clarkePivot 0 (twoItemVal3 v₀ v₁ v₂) = v₁ + v₂ ∧
     clarkePivot 1 (twoItemVal3 v₀ v₁ v₂) = max v₀ v₂ ∧
     clarkePivot 2 (twoItemVal3 v₀ v₁ v₂) = max v₀ v₁ := by

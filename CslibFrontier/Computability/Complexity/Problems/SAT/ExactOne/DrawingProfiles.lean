@@ -75,7 +75,7 @@ theorem profileFormula_relabel (i offset : ℕ) (c : Clause ℕ) :
       CNF.PositiveExactOne.complementBlock, CNF.PositiveExactOne.auxiliary,
       CNF.PositiveExactOne.shift, CNF.relabel, Clause.relabel,
       CNF.ExactOneGadget.disjunctionClauses, CNF.ExactOneGadget.forceFalseClauses,
-      CNF.ExactOneGadget.complementClauses, Std.Sat.Literal.negate, List.getD]
+      CNF.ExactOneGadget.complementClauses, Std.Internal.Sat.Literal.negate, List.getD]
 
 /-- The profile partition retains the actual output formula, clause order, and variable names. -/
 theorem rawFormula_eq_profiles (φ : CNF ℕ) :

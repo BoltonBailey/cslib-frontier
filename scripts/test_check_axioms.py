@@ -131,7 +131,8 @@ class CheckAxiomsTests(unittest.TestCase):
 
             # 2. `native_decide` in real Lake split `.olean`/`.olean.private` build.
             mod.write_text(
-                "module\npublic theorem pub_nd : 1 + 1 = 2 := by native_decide\n",
+                "module\nset_option trustEvalAsAxioms true in\n"
+                "public theorem pub_nd : 1 + 1 = 2 := by native_decide\n",
                 encoding="utf-8",
             )
             subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)

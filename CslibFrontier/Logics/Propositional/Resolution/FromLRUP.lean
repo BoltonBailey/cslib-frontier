@@ -71,7 +71,7 @@ The size lower bounds for resolution then bound the size of every accepted LRUP 
 namespace Cslib.Logic.PL.CNF
 
 open Std.Tactic.BVDecide (LRAT.IntAction)
-open Std.Sat (Literal.negate)
+open Std.Internal.Sat (Literal.negate)
 
 /-- A clause of the LRUP checker's database, with its number, paired with a line of the proof under
 construction whose literals are among its own. -/

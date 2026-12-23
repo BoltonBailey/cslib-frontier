@@ -146,7 +146,7 @@ Certificate numbers are kernel numbers, so no renaming is needed.
   | L, n, .rup c hs :: ss =>
     if c.normalize.degree = 1 then
       .addRup n (clauseOf c).toDIMACS
-          (lrupHints L ((clauseOf c).map Std.Sat.Literal.negate) hs).toArray ::
+          (lrupHints L ((clauseOf c).map Std.Internal.Sat.Literal.negate) hs).toArray ::
         toLRUPAux q ((n, clauseOf c) :: L) (n + 1) ss
     else toLRUPAux q L (n + 1) ss
   | L, n, .del ids :: ss =>
@@ -260,9 +260,9 @@ private theorem propagateHints_lrupHints {J : List Ent} (hJ : (J.map Ent.num).No
 /-- **The negation of a constraint of degree `1`** never conflicts on a consistent trail that
 contains the negation of its clause, and adds only literals of that trail. -/
 private theorem negate_ok {c : PBConstr} (hd : c.normalize.degree = 1) (ρ t : List (Literal ℕ))
-    (ht : TrailConsistent t) (h₀ : ∀ l ∈ (clauseOf c).map Std.Sat.Literal.negate, l ∈ t)
+    (ht : TrailConsistent t) (h₀ : ∀ l ∈ (clauseOf c).map Std.Internal.Sat.Literal.negate, l ∈ t)
     (hρ : ∀ l ∈ ρ, l ∈ t) : ∃ ρ', propagate ρ c.negate = some ρ' ∧ ∀ l ∈ ρ', l ∈ t := by
-  have hmem : ∀ y ∈ c.normalize.terms, Std.Sat.Literal.negate y.2 ∈ t := fun y hy =>
+  have hmem : ∀ y ∈ c.normalize.terms, Std.Internal.Sat.Literal.negate y.2 ∈ t := fun y hy =>
     h₀ _ (List.mem_map_of_mem (List.mem_map_of_mem hy))
   have hnf : (c.negate.terms.filter fun x => !falsified ρ x) = c.negate.terms :=
     List.filter_eq_self.2 fun x hx => by
@@ -279,15 +279,15 @@ private theorem negate_ok {c : PBConstr} (hd : c.normalize.degree = 1) (ρ t : L
 /-- The negated clause of a normalized constraint is a consistent trail: its variables are
 distinct. -/
 private theorem consistent_clauseOf (c : PBConstr) :
-    TrailConsistent ((clauseOf c).map Std.Sat.Literal.negate) :=
+    TrailConsistent ((clauseOf c).map Std.Internal.Sat.Literal.negate) :=
   trailConsistent_iff.2 fun x hx hnx => by
     simp only [clauseOf, List.map_map, Function.comp_def, List.mem_map] at hx hnx
     obtain ⟨⟨a, v, b⟩, hy, rfl⟩ := hx
     obtain ⟨⟨a', v', b'⟩, hz, hzy⟩ := hnx
     have heq := List.inj_on_of_nodup_map (nodup_termVar_normalize c) hz hy (by
-      simp only [Std.Sat.Literal.negate, Prod.mk.injEq] at hzy
+      simp only [Std.Internal.Sat.Literal.negate, Prod.mk.injEq] at hzy
       simp [hzy.1])
-    cases b <;> simp_all [Std.Sat.Literal.negate]
+    cases b <;> simp_all [Std.Internal.Sat.Literal.negate]
 
 private theorem lrupPart_filter (J : List Ent) (p : ℕ → Bool) :
     lrupPart (J.filter fun e => p e.num) = (lrupPart J).filter fun e => p e.1 := by
@@ -386,7 +386,7 @@ private theorem toLRUPAux_size (q : ℕ) (L : List (ℕ × Clause ℕ)) (n : ℕ
       CNF.lrupHintCount (toLRUPAux q L n ss) ≤ hintCount ss + 1 := by
   fun_induction toLRUPAux q L n ss with
   | case2 L n c hs ss _ ih =>
-    have := length_lrupHints_le L ((clauseOf c).map Std.Sat.Literal.negate) hs
+    have := length_lrupHints_le L ((clauseOf c).map Std.Internal.Sat.Literal.negate) hs
     simp_all [CNF.lrupHintCount, hintCount, Step.hintCount]
     omega
   | case3 =>

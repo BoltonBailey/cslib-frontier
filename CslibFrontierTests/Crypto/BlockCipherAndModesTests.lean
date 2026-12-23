@@ -18,6 +18,9 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontierTests.Crypto.CTRModeUniform
+-- `import all` so `#print axioms` resolves Mathlib's private `dist_nonneg'` leaked through
+-- `PseudoMetricSpace.edist` under `backward.privateInPublic` in Lean 4.38.
+import all Mathlib.Topology.MetricSpace.Pseudo.Defs -- shake: keep
 
 /-!
 # Block-cipher modes, CBC-MAC, Even–Mansour, and Luby–Rackoff tests
@@ -207,7 +210,7 @@ info: 'Cslib.Crypto.cbcDecryptBlocks_cbcEncryptBlocks' depends on axioms: [prope
 #guard_msgs in
 #print axioms cbcDecryptBlocks_cbcEncryptBlocks
 /--
-info: 'Cslib.Crypto.ofbDecryptBlocks_ofbEncryptBlocks' depends on axioms: [propext, Quot.sound]
+info: 'Cslib.Crypto.ofbDecryptBlocks_ofbEncryptBlocks' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
 #print axioms ofbDecryptBlocks_ofbEncryptBlocks
@@ -217,7 +220,7 @@ info: 'Cslib.Crypto.cfbDecryptBlocks_cfbEncryptBlocks' depends on axioms: [prope
 #guard_msgs in
 #print axioms cfbDecryptBlocks_cfbEncryptBlocks
 /--
-info: 'Cslib.Crypto.ctrDecryptBlocks_ctrEncryptBlocks' depends on axioms: [propext, Quot.sound]
+info: 'Cslib.Crypto.ctrDecryptBlocks_ctrEncryptBlocks' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
 #print axioms ctrDecryptBlocks_ctrEncryptBlocks
@@ -589,7 +592,7 @@ example :
 /-! ### Axiom guards for headline results -/
 
 /--
-info: 'Cslib.Crypto.evenMansourDecryptWord_evenMansourEncryptWord' depends on axioms: [propext]
+info: 'Cslib.Crypto.evenMansourDecryptWord_evenMansourEncryptWord' depends on axioms: [propext, Classical.choice]
 -/
 #guard_msgs in
 #print axioms evenMansourDecryptWord_evenMansourEncryptWord

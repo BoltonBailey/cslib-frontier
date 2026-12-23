@@ -79,7 +79,7 @@ theorem eval₂_degreePiecePolynomial_eq_zero_iff (P : MvPolynomial (Fin (m + 1)
       eval₂ f x ((finSuccEquiv R m P).coeff k) * t = 1 ∧
         ∀ j ∈ Finset.Ioc k N, eval₂ f x ((finSuccEquiv R m P).coeff j) = 0 := by
   rw [eval₂_degreePiecePolynomial,
-    add_eq_zero_iff_of_nonneg (sq_nonneg _) (Finset.sum_nonneg fun _ _ => sq_nonneg _),
+    add_eq_zero_iff_of_nonneg_left (sq_nonneg _) (Finset.sum_nonneg fun _ _ => sq_nonneg _),
     sq_eq_zero_iff, sub_eq_zero, Finset.sum_sq_eq_zero_iff]
 
 /-- The inverse coordinate increases degree by at most one before squaring. -/

@@ -64,7 +64,7 @@ open PBConstr
 
 /-- **The blocking clause** `∑_{ℓ ∈ ρ} ¬ℓ ≥ 1` of the literals `ρ`: some literal of `ρ` is false. -/
 @[expose] def blocking (ρ : List (Literal ℕ)) : PBConstr :=
-  Clause.toPB (ρ.map Std.Sat.Literal.negate)
+  Clause.toPB (ρ.map Std.Internal.Sat.Literal.negate)
 
 /-- The blocking clause holds exactly when some literal of `ρ` is false. -/
 theorem holds_blocking (σ : ℕ → Bool) (ρ : List (Literal ℕ)) :
@@ -72,7 +72,7 @@ theorem holds_blocking (σ : ℕ → Bool) (ρ : List (Literal ℕ)) :
   simp only [blocking, Clause.holds_toPB_iff, Clause.eval_eq_true_iff, List.mem_map,
     Consistent, not_forall, exists_exists_and_eq_and, exists_prop]
   exact exists_congr fun ⟨_, b⟩ => and_congr_right fun _ => by
-    cases b <;> simp [Std.Sat.Literal.negate, Literal.eval]
+    cases b <;> simp [Std.Internal.Sat.Literal.negate, Literal.eval]
 
 /-- The blocking clause of no literal is the contradiction `0 ≥ 1`. -/
 private theorem isContradiction_normalize_blocking_nil :
@@ -184,7 +184,7 @@ private theorem rupOk_of_not_trailConsistent {db : List (ℕ × PBConstr)} {neg 
 private theorem consistent_assignOf {K : List (Literal ℕ)} (hK : TrailConsistent K) :
     Consistent (assignOf K) K := fun ⟨_, b⟩ hl => by
   cases b
-  · simpa [assignOf, Std.Sat.Literal.negate] using trailConsistent_iff.1 hK _ hl
+  · simpa [assignOf, Std.Internal.Sat.Literal.negate] using trailConsistent_iff.1 hK _ hl
   · simp [assignOf, hl]
 
 /-- **A constraint decided by the trail**: if a consistent list `K` of literals decides every
@@ -192,7 +192,7 @@ variable of `c` and its assignment violates `c`, propagation of `c` on any consi
 containing `K` is a conflict. -/
 private theorem propagate_eq_none_of_decides {c : PBConstr} {K ρ : List (Literal ℕ)}
     (hK : TrailConsistent K) (hρ : TrailConsistent ρ) (hKρ : ∀ l ∈ K, l ∈ ρ)
-    (hall : ∀ t ∈ c.terms, t.2 ∈ K ∨ Std.Sat.Literal.negate t.2 ∈ K)
+    (hall : ∀ t ∈ c.terms, t.2 ∈ K ∨ Std.Internal.Sat.Literal.negate t.2 ∈ K)
     (hc : ¬ c.Holds (assignOf K)) : propagate ρ c = none := by
   have hσ := consistent_assignOf hK
   have hf : (c.terms.filter fun t => !falsified ρ t) =
@@ -239,7 +239,7 @@ private theorem rup_leaf {db₀ E : List (ℕ × PBConstr)} {n₀ : ℕ} {vs : L
       propagate_eq_none_of_decides (c := e'.2) hc hρ (by simpa using hKρ)
         (fun ⟨_, v, b⟩ ht => by
           rcases hK v (hvs e' hm (List.mem_map_of_mem ht)) with hv | hv <;>
-            cases b <;> simp_all [Std.Sat.Literal.negate])
+            cases b <;> simp_all [Std.Internal.Sat.Literal.negate])
         (by simpa using List.find?_some he')]
 
 /-- **An inner node**: the blocking clause of `K` is accepted with the hints `~` and the blocking

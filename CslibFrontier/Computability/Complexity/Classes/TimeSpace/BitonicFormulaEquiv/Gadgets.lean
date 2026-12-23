@@ -196,8 +196,8 @@ theorem moveInputPos_val_cases {n : ℕ} (p : Fin (n + 2)) (dir : SignType) :
       else (if p.val = n + 1 then n + 1 else p.val + 1) := by
   have hp := p.isLt
   have hval := val_moveInputPos_eq p dir
-  cases dir <;> simp only [signCode, SignType.neg_eq_neg_one, SignType.coe_neg_one,
-    SignType.zero_eq_zero, SignType.coe_zero, SignType.pos_eq_one, SignType.coe_one,
+  cases dir <;> simp only [signCode, SignType.coe_neg_one,
+    SignType.coe_zero, SignType.coe_one,
     Nat.reduceEqDiff, ↓reduceIte] at hval ⊢ <;> (try split_ifs) <;> omega
 
 /-- Every layer coordinate `< 8` lies within `tbl.rLay n`. -/

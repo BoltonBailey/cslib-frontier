@@ -631,7 +631,7 @@ theorem rank_ge_div_of_isDesignMatrix {m n : Type*} [Fintype m] [Fintype n]
     1 + (q : ℝ) * ((q : ℝ) - 1) * (Fintype.card R : ℝ) * (t : ℝ) /
       ((Fintype.card n : ℝ) * (k : ℝ) ^ 2) ≤ 1 + (q : ℝ) * ((q : ℝ) - 1) * (t : ℝ) / (k : ℝ))
   exact hdiv.trans ((rank_ge_div_of_isDesignMatrix_mt A' hk hA'des).trans
-    (Nat.cast_le.mpr (Matrix.rank_submatrix_le A Subtype.val id)))
+    (Nat.cast_le.mpr (Matrix.rank_submatrix_le_of_finite_width A Subtype.val id)))
 
 /-- **Corollary 1.4 (linear form) of [DvirSarafWigderson2014]**: if `A : Matrix m n ℝ` is a
 `(q, k, t)`-design matrix with `1 ≤ k`, then

@@ -89,8 +89,7 @@ theorem inputPrev_row (hn : input.length + 1 < B) (d : SignType) (a : Fin B) :
       moveInputPosNat input.length cfg.inputPos.val d = a.val := by
   have hp := cfg.inputPos.isLt
   cases d <;> simp only [inputPrev, row, Tag.feature, Feature.Holds,
-    moveInputPosNat, SignType.zero_eq_zero, SignType.neg_eq_neg_one, SignType.pos_eq_one,
-    SignType.coe_zero, SignType.coe_neg_one, SignType.coe_one]
+    moveInputPosNat, SignType.coe_zero, SignType.coe_neg_one, SignType.coe_one]
   · omega
   · constructor
     · rintro (⟨ha, hh⟩ | ⟨b, hb, hh⟩) <;> omega
@@ -134,7 +133,6 @@ theorem headPrev_row (hb : ∀ i, |cfg.workTapePos i| + 1 < B)
   cases sign <;> cases d <;>
     simp only [headPrev, row, Tag.feature, Feature.Holds, offset, Bool.false_eq_true,
       Bool.not_false, Bool.not_true, ↓reduceIte,
-      SignType.zero_eq_zero, SignType.neg_eq_neg_one, SignType.pos_eq_one,
       SignType.coe_zero, SignType.coe_neg_one, SignType.coe_one, neg_zero, neg_neg,
       add_zero]
   · refine Iff.trans ?_ (by omega : -cfg.workTapePos i + 1 = a.val ↔ _)

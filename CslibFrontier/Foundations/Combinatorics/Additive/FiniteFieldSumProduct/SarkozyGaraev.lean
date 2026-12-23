@@ -316,7 +316,7 @@ theorem card_add_mul_gt_half_and_two_eq_univ (F : Type u) [Field F] [Fintype F] 
         ((pow_pos Fintype.card_pos 2).trans_le hcard).ne'
     have hA_le_S : #A ≤ #S :=
       A.card_le_card_add_right ((card_pos.1 hpos.2.1).mul (card_pos.1 hpos.2.2))
-    have hB₀_ge : #B - 1 ≤ #(B.erase 0) := pred_card_le_card_erase
+    have hB₀_ge : #B - 1 ≤ #(B.erase 0) := card_sub_one_le_card_erase
     have hno : ∀ a ∈ A, ∀ t ∈ -(univ \ S), ∀ b ∈ B.erase 0, ∀ d ∈ -C, a + t ≠ b * d :=
       fun a ha t ht b hb d hd heq => (mem_sdiff.1 (mem_neg'.1 ht)).2 <|
         (show -t = a + b * -d by linear_combination -heq) ▸
@@ -417,7 +417,8 @@ theorem garaev_sum_product_all (F : Type u) [Field F] [Fintype F] [DecidableEq F
     · have hS := A.card_le_card_add_left hAne
       have hP : #A ≤ #(A * A) := by
         rcases (A.erase 0).eq_empty_or_nonempty with hemp | ⟨a, ha⟩
-        · have : #A - 1 ≤ 0 := by simpa [hemp] using pred_card_le_card_erase (a := (0 : F)) (s := A)
+        · have : #A - 1 ≤ 0 := by
+            simpa [hemp] using card_sub_one_le_card_erase (a := (0 : F)) (s := A)
           have := (hAne.mul hAne).card_pos
           omega
         · exact (card_smul_finset₀ (ne_of_mem_erase ha) A).symm.trans_le (card_le_card fun _ hz =>
@@ -430,7 +431,7 @@ theorem garaev_sum_product_all (F : Type u) [Field F] [Fintype F] [DecidableEq F
     have hsub : A₀ ⊆ A := erase_subset 0 A
     have hS : #(A₀ + A₀) ≤ #(A + A) := card_le_card (add_subset_add hsub hsub)
     have hP : #(A₀ * A₀) ≤ #(A * A) := card_le_card (mul_subset_mul hsub hsub)
-    have hpred : #A - 1 ≤ #A₀ := pred_card_le_card_erase
+    have hpred : #A - 1 ≤ #A₀ := card_sub_one_le_card_erase
     rcases garaev_sum_product_ne_zero F A₀ (notMem_erase 0 A) with h1 | h2
     · left
       have := h1.trans (show 2 * #(A₀ + A₀) * #(A₀ * A₀) ≤ 2 * #(A + A) * #(A * A) by gcongr)

@@ -364,8 +364,8 @@ private theorem WitnessCtx.blk2Cl_complete (hv : W.w.Valid (W.ctx.tbl.one_le_m (
     have hlt1 : vN < 2 ^ (mW + 1) := hvN_eq ▸ (W.w.workPos ⟨j, hj⟩ ⟨t + 1, ht1⟩).isLt
     rw [← hvN_eq] at hmv
     cases hdir : ((W.w.trans ⟨t, ht⟩).action.workTapes ⟨j, hj⟩).2 <;>
-      simp only [d, hdir, signCode, SignType.zero_eq_zero, SignType.coe_zero, SignType.pos_eq_one,
-        SignType.coe_one, SignType.neg_eq_neg_one, SignType.coe_neg_one] at hmv ⊢ <;>
+      simp only [d, hdir, signCode, SignType.coe_zero,
+        SignType.coe_one, SignType.coe_neg_one] at hmv ⊢ <;>
       exact ⟨fun _ => by omega, fun _ => by omega, fun _ => by omega⟩
   have hd_of (s : ℕ) (hg : W.assign (vW t 6 j 1 s) = true) (hs : s < 3 := by omega) : d = s := by
     rw [W.wa_blk6 hj ht (l := 1) (s := s)] at hg

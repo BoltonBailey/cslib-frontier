@@ -124,7 +124,7 @@ theorem Trail.mem_lits_or_negate_mem {M : Trail} {l : Literal ℕ} (h : l.1 ∈ 
   obtain ⟨w, c⟩ := l
   obtain rfl : v = w := hev
   have hmem : (v, b) ∈ Trail.lits M := List.mem_map_of_mem he
-  cases b <;> cases c <;> simp [Std.Sat.Literal.negate, hmem]
+  cases b <;> cases c <;> simp [Std.Internal.Sat.Literal.negate, hmem]
 
 /-! ### The trails of the system -/
 
@@ -217,7 +217,7 @@ private theorem mem_lits_of_falsifies_cons {e : Entry} {M : Trail} {c : Clause �
     (hc : Trail.Falsifies (e :: M) c) (x : Literal ℕ) (hx : x ∈ c) (hne : x ≠ e.lit.negate) :
     x.negate ∈ Trail.lits M :=
   (List.mem_cons.1 (hc x hx)).resolve_left fun h =>
-    hne (by simpa using congrArg Std.Sat.Literal.negate h)
+    hne (by simpa using congrArg Std.Internal.Sat.Literal.negate h)
 
 /-- The resolvent of a false clause with a reason is false below the resolved literal. -/
 private theorem falsifies_resolveOn {M T : Trail} {c r : Clause ℕ} {l : Literal ℕ}
@@ -354,7 +354,7 @@ private theorem analyzeUIP_spec {F : CNF ℕ} {K : Trail} {d : Literal ℕ} {N :
     have hud : u.negate = d := (List.mem_cons.1 (hc u hu)).resolve_right hunew
     exact ⟨.refl _ _, u, hu, hunew, fun x hx hne =>
       mem_lits_of_falsifies_cons hc x hx fun h =>
-        hne (h.trans (by simpa using congrArg Std.Sat.Literal.negate hud.symm))⟩
+        hne (h.trans (by simpa using congrArg Std.Internal.Sat.Literal.negate hud.symm))⟩
   | cons e N ih =>
     obtain ⟨l, b⟩ := e
     obtain rfl : b = false := hN _ List.mem_cons_self
@@ -469,7 +469,7 @@ private theorem noConflict_backjump {N M₀ : Trail} {F : CNF ℕ} {d u : Litera
   rcases List.mem_cons.1 hc with rfl | hc
   · rcases List.mem_cons.1 (hfalse u hu) with heq | hmem
     · obtain ⟨v, b⟩ := u
-      cases b <;> simp [Std.Sat.Literal.negate] at heq
+      cases b <;> simp [Std.Internal.Sat.Literal.negate] at heq
     · exact hundef (Trail.mem_vars_of_mem_lits (l := u.negate) hmem)
   obtain ⟨hconf, hprop⟩ := h.of_decision
   by_cases hneg : u.negate ∈ c

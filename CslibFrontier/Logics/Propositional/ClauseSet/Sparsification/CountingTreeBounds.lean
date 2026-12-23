@@ -26,7 +26,7 @@ False*][OpenAI2026ETH], pp. 45–47) to bound `(countingLeaves θ ψ).length`.
 1. **Nontautological clause filtering (`nontautological`).**
    The higher-width survival and insertion balance along counting paths (`CountingSurvival.lean`,
    `CountingInsertions.lean`, `CountingPathBounds.lean`) require that no root clause contains
-   complementary literals `l` and `Std.Sat.Literal.negate l`. Because any clause containing
+   complementary literals `l` and `Std.Internal.Sat.Literal.negate l`. Because any clause containing
    complementary literals is satisfied by every assignment, filtering out such clauses via
    `nontautological ψ` before applying `reduce` preserves `ClauseSet.Sat`
    (`sat_nontautological_iff`) and `CNF.modelCountOn` (`modelCountOn_toCNF_nontautological`,
@@ -95,13 +95,13 @@ variable {V : Type*} [DecidableEq V]
 /-! ### Nontautological clause filtering -/
 
 /-- Filter a clause set to retain only clauses containing no complementary literal pair
-`l` and `Std.Sat.Literal.negate l`. -/
+`l` and `Std.Internal.Sat.Literal.negate l`. -/
 def nontautological (ψ : ClauseSet V) : ClauseSet V :=
-  ψ.filter fun C => ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C
+  ψ.filter fun C => ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C
 
 /-- Membership in `nontautological ψ`. -/
 theorem mem_nontautological {ψ : ClauseSet V} {C : Finset (Literal V)} :
-    C ∈ nontautological ψ ↔ C ∈ ψ ∧ ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C :=
+    C ∈ nontautological ψ ↔ C ∈ ψ ∧ ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C :=
   mem_filter
 
 /-- `nontautological ψ` is a subset of `ψ`. -/
@@ -110,12 +110,12 @@ theorem nontautological_subset (ψ : ClauseSet V) : nontautological ψ ⊆ ψ :=
 
 /-- Every clause in `nontautological ψ` is free of complementary literals. -/
 theorem nontautological_of_mem_nontautological {ψ : ClauseSet V} {C : Finset (Literal V)}
-    (hC : C ∈ nontautological ψ) : ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C :=
+    (hC : C ∈ nontautological ψ) : ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C :=
   (mem_nontautological.mp hC).2
 
 /-- Every clause in `reduce (nontautological ψ)` is free of complementary literals. -/
 theorem nontautological_of_mem_reduce_nontautological {ψ : ClauseSet V} {C : Finset (Literal V)}
-    (hC : C ∈ reduce (nontautological ψ)) : ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C :=
+    (hC : C ∈ reduce (nontautological ψ)) : ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C :=
   nontautological_of_mem_nontautological (reduce_subset _ hC)
 
 /-- `nontautological` preserves clause width bounds. -/
@@ -143,11 +143,12 @@ theorem support_of_mem_reduce_nontautological {ψ : ClauseSet V} {declared : Fin
   support_of_mem_nontautological hsupport (reduce_subset _ hC)
 
 /-- Removing tautological clauses does not change the satisfying assignments of `ψ`, because any
-clause containing both `l` and `Std.Sat.Literal.negate l` is satisfied by every assignment. -/
+clause containing both `l` and `Std.Internal.Sat.Literal.negate l` is satisfied by every
+assignment. -/
 theorem sat_nontautological_iff (ψ : ClauseSet V) (x : V → Bool) :
     (nontautological ψ).Sat x ↔ ψ.Sat x := by
   refine ⟨fun hx C hC => ?_, fun hx C hC => hx C (nontautological_subset ψ hC)⟩
-  by_cases hnt : ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C
+  by_cases hnt : ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C
   · exact hx C (mem_nontautological.mpr ⟨hC, hnt⟩)
   · push Not at hnt
     obtain ⟨⟨v, b⟩, hl, hneg⟩ := hnt
@@ -178,10 +179,10 @@ theorem modelCountOn_toCNF_reduce_nontautological (ψ : ClauseSet V) (declared :
 clause with complementary literals, every leaf `L ∈ countingLeaves θ ψ` is likewise free of
 complementary literals within each clause. -/
 theorem nontautological_of_mem_countingLeaves {θ : ℕ → ℕ} (hθ : ∀ r, 1 ≤ θ r)
-    {ψ L : ClauseSet V} (hnt : ∀ C ∈ ψ, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C)
+    {ψ L : ClauseSet V} (hnt : ∀ C ∈ ψ, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C)
     (hL : L ∈ countingLeaves θ ψ) :
-    ∀ C ∈ L, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C :=
-  of_mem_countingLeaves (P := fun L => ∀ C ∈ L, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C)
+    ∀ C ∈ L, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C :=
+  of_mem_countingLeaves (P := fun L => ∀ C ∈ L, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C)
     (fun _ _ _ hch _ hnt b => nontautological_countingChild hθ hnt hch.1 b) hnt hL
 
 /-! ### Branch-word representation bridge between `countingLeaves` and `CountingBranchingRule` -/
@@ -288,7 +289,7 @@ at most `k` whose occurring variables lie in `declared`, the number of leaves in
 `Γ = countingBChoiceCoeff k`. -/
 theorem length_countingLeaves_pow_le {k M : ℕ} (hM : 2 ≤ M)
     {ψ : ClauseSet V} (hred : Reduced ψ)
-    (hnt : ∀ C ∈ ψ, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C)
+    (hnt : ∀ C ∈ ψ, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C)
     (hk : ∀ C ∈ ψ, C.card ≤ k) (declared : Finset V)
     (hsupport : ∀ C ∈ ψ, ∀ l ∈ C, l.1 ∈ declared) :
     (countingLeaves (M ^ ·) ψ).length ≤
@@ -308,7 +309,7 @@ theorem length_countingLeaves_pow_le_two_pow_of_budget {k M B : ℕ}
     (hbudget : 2 ≤ k → countingBChoiceCoeff k ≤ M ∧
       B * countingBChoiceCoeff k * Nat.clog 2 (4 * countingDepthCoeff k M * M) ≤ M)
     {ψ : ClauseSet V} (hred : Reduced ψ)
-    (hnt : ∀ C ∈ ψ, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C)
+    (hnt : ∀ C ∈ ψ, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C)
     (hk : ∀ C ∈ ψ, C.card ≤ k) (declared : Finset V)
     (hsupport : ∀ C ∈ ψ, ∀ l ∈ C, l.1 ∈ declared) {n : ℕ} (hn : declared.card ≤ n) :
     (countingLeaves (M ^ ·) ψ).length ≤ 2 ^ (n / B + 1) := by
@@ -325,7 +326,7 @@ of width at most `k` over `declared` (`declared.card ≤ n`), `countingLeaves` w
 `countingThresholdBase k B` produces at most `2 ^ (n / B + 1)` leaves. -/
 theorem length_countingLeaves_countingThresholdBase_le {k B : ℕ} (hB : 1 ≤ B)
     {ψ : ClauseSet V} (hred : Reduced ψ)
-    (hnt : ∀ C ∈ ψ, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C)
+    (hnt : ∀ C ∈ ψ, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C)
     (hk : ∀ C ∈ ψ, C.card ≤ k) (declared : Finset V)
     (hsupport : ∀ C ∈ ψ, ∀ l ∈ C, l.1 ∈ declared) {n : ℕ} (hn : declared.card ≤ n) :
     (countingLeaves (fun j => (countingThresholdBase k B) ^ j) ψ).length ≤ 2 ^ (n / B + 1) :=
@@ -458,7 +459,7 @@ theorem countingLeaves_nontautological_thresholdBase_spec {k B : ℕ}
       (countingLeaves θ ψ₀).length ≤ 2 ^ (n / B + 1) ∧
       ∀ L ∈ countingLeaves θ ψ₀,
         Sparse θ L ∧ Reduced L ∧
-          (∀ C ∈ L, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C) ∧
+          (∀ C ∈ L, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C) ∧
           (∀ C ∈ L, C.card ≤ k) ∧
           (∀ C ∈ L, ∀ l ∈ C, l.1 ∈ declared) ∧
           (∀ v, L.occurrences v ≤ 2 * ∑ c ∈ range k, θ c) ∧

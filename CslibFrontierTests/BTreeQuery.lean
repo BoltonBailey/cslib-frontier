@@ -70,7 +70,7 @@ example : (lookupBinQ 9 wide).countQueries orderOracle = 4 := by
   simp [wide, lookupBinQ_def, lookupBinM_node, lookupBinM_leaf, slotBinM_cons]
 
 example : (lookupQ 9 wide).countQueries orderOracle = 6 := by
-  simp [wide, lookupQ_def, lookupM.eq_1, lookupM.eq_2, lookupM.eq_3]
+  simp [wide, lookupQ_def, lookupM.eq_def]
 
 example : (lookupBinQ 9 wide).countQueries orderOracle ≤ (Nat.clog 2 (2 * 3) + 1) * wide.height :=
   countQueries_lookupBinQ_le orderOracle wide_isWF 9
@@ -164,7 +164,7 @@ example :
     (lookupQ 4 (BTree.node (BTree.node BTree.leaf [(1, 1, BTree.leaf)])
       [(2, 2, BTree.node BTree.leaf [(3, 3, BTree.leaf)])] : BTree ℕ ℕ)).countQueries
         orderOracle = 2 := by
-  simp [lookupQ_def, lookupM.eq_1, lookupM.eq_2, lookupM.eq_3]
+  simp [lookupQ_def, lookupM.eq_def]
 
 example : (rangeQ 2 7 exampleTree).countQueries orderOracle = 16 := by
   simp [exampleTree, rangeQ_def, rangeM_node, rangeM_leaf, rangeRestM_cons, rangeRestM_nil]
@@ -182,7 +182,7 @@ example :
     (lookupQ 4 (BTree.node (BTree.node BTree.leaf [(1, 1, BTree.leaf)])
       [(2, 2, BTree.node BTree.leaf [(3, 3, BTree.leaf)])] : BTree ℕ ℕ)).countQueries
         falseOracle = 2 := by
-  simp [lookupQ_def, lookupM.eq_1, lookupM.eq_2, lookupM.eq_3, falseOracle]
+  simp [lookupQ_def, lookupM.eq_def, falseOracle]
 
 example : (insertQ (t := 2) 4 "new" exampleTree).eval orderOracle =
     insert (t := 2) 4 "new" exampleTree := by
@@ -565,7 +565,7 @@ def sampleTree : BTree ℕ String :=
 
 -- Key oracle with ties: under `· / 2` the keys 4 and 5 tie, so lookup of 5 returns the value at 4.
 example : (lookupQ 5 sampleTree).eval (LEQuery.keyOracle (· / 2)) = some "c" := by
-  simp [sampleTree, lookupQ_def, lookupM.eq_1, lookupM.eq_2, lookupM.eq_3, LEQuery.keyOracle]
+  simp [sampleTree, lookupQ_def, lookupM.eq_def, LEQuery.keyOracle]
 
 example : (lookupBinQ 5 sampleTree).eval (LEQuery.keyOracle (· / 2)) = some "c" := by
   rw [lookupBinQ_isLookup.correct (· / 2) 5 sampleTree (by decide)]
@@ -573,7 +573,7 @@ example : (lookupBinQ 5 sampleTree).eval (LEQuery.keyOracle (· / 2)) = some "c"
 
 -- Order oracle: it has no ties, so the same lookup finds nothing.
 example : (lookupQ 5 sampleTree).eval orderOracle = none := by
-  simp [sampleTree, lookupQ_def, lookupM.eq_1, lookupM.eq_2, lookupM.eq_3, orderOracle]
+  simp [sampleTree, lookupQ_def, lookupM.eq_def, orderOracle]
 
 -- Ties are needed: without them the predicate is vacuous. A program that asks nothing ...
 /-- Lookup that asks no comparison and tests keys for equality natively. -/
@@ -618,7 +618,7 @@ def outOfOrderTree : BTree ℕ String :=
 example : (lookupQ 0 outOfOrderTree).eval orderOracle = none ∧
     outOfOrderTree.toList.lookup 0 = some "c" := by
   refine ⟨?_, by decide⟩
-  simp [outOfOrderTree, lookupQ_def, lookupM.eq_1, lookupM.eq_2, lookupM.eq_3, orderOracle]
+  simp [outOfOrderTree, lookupQ_def, lookupM.eq_def, orderOracle]
 
 -- Empty tree: the per-tree bound is `0` ...
 example : Nat.clog 2 ((.leaf : BTree ℕ String).size + 1) = 0 := by decide
@@ -626,7 +626,7 @@ example : Nat.clog 2 ((.leaf : BTree ℕ String).size + 1) = 0 := by decide
 -- ... and it is attained: `lookupQ` asks nothing on the empty tree, under every oracle.
 example (oracle : {ι : Type} → LEQuery ℕ ι → ι) (k : ℕ) :
     (lookupQ k (.leaf : BTree ℕ String)).countQueries oracle = 0 := by
-  simp [lookupQ_def, lookupM.eq_1]
+  simp [lookupQ_def, lookupM.eq_def]
 
 -- Per-tree bound on `sampleTree`: size 5, so 3 comparisons.
 example : ∃ (k : ℕ) (oracle : {ι : Type} → LEQuery ℕ ι → ι),

@@ -110,7 +110,7 @@ private theorem eval₂_indexedFeasibilityPolynomial_zero_iff {n : ℕ}
         (positivityEquation (Q j) k j) = 0 := by
   simp only [eval₂_indexedFeasibilityPolynomial, Fin.addCases_left, Fin.addCases_right]
   simp_rw [← eval₂_positivityEquation (Int.castRingHom ℝ) _ x s]
-  rw [add_eq_zero_iff_of_nonneg (Finset.sum_nonneg (fun _ _ => sq_nonneg _))
+  rw [add_eq_zero_iff_of_nonneg_left (Finset.sum_nonneg (fun _ _ => sq_nonneg _))
     (Finset.sum_nonneg (fun _ _ => sq_nonneg _))]
   simp only [Finset.sum_sq_eq_zero_iff, Finset.mem_range, Finset.mem_univ, true_implies,
     Fin.forall_iff]

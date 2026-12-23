@@ -302,7 +302,7 @@ theorem rank_relMatrix_mul_le [Finite σ] {S T : Finset (Fin d)} {f g : MvPolyno
       (relMatrix blk (A ∩ S) (B ∩ S) f).rank * (relMatrix blk (A ∩ T) (B ∩ T) g).rank := by
   have := Fintype.ofFinite σ
   rw [relMatrix_mul hf hg hST hA hB]
-  exact (Matrix.rank_submatrix_le _ _ _).trans (Matrix.rank_kronecker_le _ _)
+  exact (Matrix.rank_submatrix_le_of_finite_width _ _ _).trans (Matrix.rank_kronecker_le _ _)
 
 /-- **Multiplicativity, as an inequality, binary case** ([LimayeSrinivasanTavenas2021, Claim 7(3),
 p. 7]): if `f` and `g` are set-multilinear on disjoint sets `S` and `T` of blocks, which cover the

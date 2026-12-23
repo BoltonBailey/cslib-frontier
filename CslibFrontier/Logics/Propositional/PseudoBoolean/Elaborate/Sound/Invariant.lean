@@ -121,8 +121,8 @@ private theorem code_eq_or_xor {ℓ m : ℕ} (h : ℓ / 2 = m / 2) : m = ℓ ∨
 @[expose] def dec (vars : Array ℕ) (ℓ : ℕ) : Literal ℕ := (vars[ℓ / 2]!, ℓ % 2 == 0)
 
 private theorem dec_xor (vars : Array ℕ) (ℓ : ℕ) :
-    dec vars (ℓ ^^^ 1) = Std.Sat.Literal.negate (dec vars ℓ) := by
-  simp only [dec, Nat.xor_div_two, Nat.reduceDiv, Nat.xor_zero, Std.Sat.Literal.negate,
+    dec vars (ℓ ^^^ 1) = Std.Internal.Sat.Literal.negate (dec vars ℓ) := by
+  simp only [dec, Nat.xor_div_two, Nat.reduceDiv, Nat.xor_zero, Std.Internal.Sat.Literal.negate,
     xor_one_mod_two]
   congr 1
   rcases Nat.mod_two_eq_zero_or_one ℓ with h | h <;> simp [h, Nat.add_mod]
@@ -695,7 +695,7 @@ private theorem zero {n : ℕ} {a : Asg} (h : AsgOk n a) {ℓ : ℕ} (hℓ : ℓ
 /-- An unassigned code is neither true nor false on the trail. -/
 theorem AsgOk.not_mem_of_zero {vars : Array ℕ} {a : Asg} (h : AsgOk vars.size a)
     (hv : vars.toList.Nodup) {ℓ : ℕ} (hℓ : ℓ < 2 * vars.size) (h0 : a.value.get! ℓ = 0) :
-    Std.Sat.Literal.negate (dec vars ℓ) ∉ tlits vars a.trail a.trail.size := by
+    Std.Internal.Sat.Literal.negate (dec vars ℓ) ∉ tlits vars a.trail a.trail.size := by
   rw [← dec_xor, dec_mem_tlits hv h.trail_lt (xor_one_lt.2 hℓ)]
   exact fun hm => (zero h hℓ h0).2 (Array.mem_def.2 (List.mem_of_mem_take hm))
 
@@ -989,14 +989,15 @@ private theorem filter_perm_value {vars lits coeffs : Array ℕ} {r : CRec} {pc 
       (((scodes lits r).filter fun ℓ => a.value.get! ℓ != 2).map (dec vars)) := by
   have h2 : (scodes lits r).filter (fun ℓ => a.value.get! ℓ != 2) =
       (scodes lits r).filter fun ℓ =>
-        !(tlits vars a.trail a.trail.size).contains (Std.Sat.Literal.negate (dec vars ℓ)) :=
+        !(tlits vars a.trail a.trail.size).contains
+          (Std.Internal.Sat.Literal.negate (dec vars ℓ)) :=
     List.filter_congr fun ℓ hℓ => by
       change (a.value.get! ℓ != 2) = !falsified (tlits vars a.trail a.trail.size) (0, dec vars ℓ)
       rw [falsified_iff hv ha (hrep.lt ℓ hℓ) 0]
       rfl
   rw [h2]
   simpa only [List.filter_map, Function.comp_def, falsified] using hrep.codes.symm.filter
-    fun L => !(tlits vars a.trail a.trail.size).contains (Std.Sat.Literal.negate L)
+    fun L => !(tlits vars a.trail a.trail.size).contains (Std.Internal.Sat.Literal.negate L)
 
 /-- A constraint with one non-false code, unassigned, forces it. -/
 theorem slack_one {vars lits coeffs : Array ℕ} {r : CRec} {pc : PBConstr} {a : Asg}

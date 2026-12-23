@@ -102,7 +102,7 @@ abbrev notFalse (π : List (Literal ℕ)) (c : Clause ℕ) : Clause ℕ :=
 theorem not_assigned_iff (π : List (Literal ℕ)) (l : Literal ℕ) :
     (!π.contains l && !π.contains l.negate) = !Assigned π l.1 := by
   obtain ⟨v, b⟩ := l
-  cases b <;> simp [Assigned, Std.Sat.Literal.negate, Bool.and_comm]
+  cases b <;> simp [Assigned, Std.Internal.Sat.Literal.negate, Bool.and_comm]
 
 theorem litStep_cnt_le (π : List (Literal ℕ)) (r : LitRegs) (l : Literal ℕ) :
     (litStep π r l).cnt ≤ r.cnt + 1 := by

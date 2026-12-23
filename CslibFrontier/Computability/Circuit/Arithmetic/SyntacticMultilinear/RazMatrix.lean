@@ -307,7 +307,8 @@ theorem rank_razMatrix_mul_le [Field K] [DecidableEq σ]
     ((MvPolynomial.vars_mul f g).trans (Finset.union_subset_union hf hg))
   rw [razMatrix_mul_eq_submatrix_kronecker hST Finset.inter_subset_right
     Finset.inter_subset_right hf hg] at h1
-  have h2 := h1.trans ((Matrix.rank_submatrix_le _ _ _).trans (Matrix.rank_kronecker_le _ _))
+  have h2 := h1.trans
+    ((Matrix.rank_submatrix_le_of_finite_width _ _ _).trans (Matrix.rank_kronecker_le _ _))
   rwa [Finset.inter_assoc, Finset.inter_eq_right.mpr Finset.subset_union_left,
     Finset.inter_assoc, Finset.inter_eq_right.mpr Finset.subset_union_left,
     Finset.inter_assoc, Finset.inter_eq_right.mpr Finset.subset_union_right,

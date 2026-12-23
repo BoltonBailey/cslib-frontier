@@ -111,10 +111,10 @@ private theorem spanning_summands (A : Fin n → Submodule K E) (B : Fin m → S
     apply iSup_le
     intro i
     simpa only [D, summandSuppliers, Fin.append_right] using le_iSup D (i.natAdd n)
-  rw [hA, Submodule.map_top] at hl
-  rw [hB, Submodule.map_top] at hr
+  rw [hA, Submodule.map_top, LinearMap.range_inl] at hl
+  rw [hB, Submodule.map_top, LinearMap.range_inr] at hr
   apply top_unique
-  exact (LinearMap.sup_range_inl_inr (R := K) (M := E) (M₂ := H)) ▸ sup_le hl hr
+  exact (Submodule.fst_sup_snd K E H) ▸ sup_le hl hr
 
 private theorem exists_rawScore_eq_copyPrice {V : Type*} [AddCommGroup V] [Module K V]
     [FiniteDimensional K V] {l : ℕ} (A : Fin l → Submodule K V) (F : SpectralPoint K (Fin l))

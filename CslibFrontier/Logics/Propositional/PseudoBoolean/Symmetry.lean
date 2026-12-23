@@ -79,7 +79,7 @@ public section
 
 namespace Cslib.Logic.PL
 
-open Std.Sat (Literal)
+open Std.Internal.Sat (Literal)
 
 namespace VeriPB
 
@@ -109,7 +109,7 @@ private theorem binaryValue_le_of_forall_true {x y : List Bool} (h : x.length = 
 to `n`. -/
 @[expose] def lexTerms : List (Literal ℕ) → List (Literal ℕ) → List (ℕ × Literal ℕ)
   | a :: as, b :: bs =>
-    (2 ^ as.length, Std.Sat.Literal.negate a) :: (2 ^ as.length, b) :: lexTerms as bs
+    (2 ^ as.length, Std.Internal.Sat.Literal.negate a) :: (2 ^ as.length, b) :: lexTerms as bs
   | _, _ => []
 
 /-- **The lexicographic constraint** `a ⪯_lex b` on literals `a₁ … aₙ` and `b₁ … bₙ`, the single
@@ -125,9 +125,9 @@ private theorem lhs_lexTerms (σ : ℕ → Bool) :
   | a :: as, b :: bs, h => by
     simp only [List.length_cons, Nat.add_right_cancel_iff] at h
     have ih := lhs_lexTerms σ h
-    have hna : Literal.eval σ (Std.Sat.Literal.negate a) = !Literal.eval σ a := by
+    have hna : Literal.eval σ (Std.Internal.Sat.Literal.negate a) = !Literal.eval σ a := by
       obtain ⟨v, p⟩ := a
-      cases p <;> simp [Literal.eval, Std.Sat.Literal.negate]
+      cases p <;> simp [Literal.eval, Std.Internal.Sat.Literal.negate]
     simp only [lexTerms, lhs_cons, List.map_cons, binaryValue_cons, List.length_map,
       List.length_cons, ← h, termVal, hna, pow_succ] at ih ⊢
     cases Literal.eval σ a <;> cases Literal.eval σ b <;> simp at * <;> lia
@@ -145,7 +145,7 @@ private theorem mem_lexTerms : ∀ {as bs : List (Literal ℕ)} {t : ℕ × Lite
   | a :: as, b :: bs, t, h => by
     simp only [lexTerms, List.mem_cons] at h
     rcases h with rfl | rfl | h
-    · exact .inl (by simp [Std.Sat.Literal.negate, termVar])
+    · exact .inl (by simp [Std.Internal.Sat.Literal.negate, termVar])
     · exact .inr (by simp [termVar])
     · exact (mem_lexTerms h).imp (List.mem_cons_of_mem _) (List.mem_cons_of_mem _)
   | [], _, _, h | _ :: _, [], _, h => by simp [lexTerms] at h

@@ -92,6 +92,12 @@ namespace OrdTree
       (cs[idx].leaves).map fun sub i =>
         if hi : i.val < h then sub ⟨i.val, hi⟩ else idx.val
 
+private theorem leaves_node {h : ℕ} (cs : List (OrdTree h)) :
+    (OrdTree.node cs).leaves =
+      (List.finRange cs.length).flatMap fun idx =>
+        (cs[idx].leaves).map fun sub i =>
+          if hi : i.val < h then sub ⟨i.val, hi⟩ else idx.val := rfl
+
 private theorem snoc_eq_dite {h : ℕ} (sub : Fin h → ℕ) (x : ℕ) :
     (fun i : Fin (h + 1) => if hi : i.val < h then sub ⟨i.val, hi⟩ else x) = Fin.snoc sub x := by
   funext i
@@ -150,7 +156,7 @@ by the child index `k.val`. -/
 theorem mem_leaves_node_iff {h : ℕ} (cs : List (OrdTree h)) (x : Fin (h + 1) → ℕ) :
     x ∈ (OrdTree.node cs).leaves ↔
       ∃ (k : Fin cs.length) (s : Fin h → ℕ), s ∈ cs[k].leaves ∧ x = Fin.snoc s k.val := by
-  simp only [leaves, List.mem_flatMap, List.mem_finRange, true_and, List.mem_map, snoc_eq_dite]
+  simp only [leaves_node, List.mem_flatMap, List.mem_finRange, true_and, List.mem_map, snoc_eq_dite]
   exact ⟨fun ⟨k, s, hs, h⟩ => ⟨k, s, hs, h.symm⟩, fun ⟨k, s, hs, h⟩ => ⟨k, s, hs, h.symm⟩⟩
 
 /-- `T.leaves.length = T.leafCount` and `T.leaves` is strictly sorted under `tupleLtAbove 0`. -/
@@ -165,11 +171,11 @@ theorem leaves_length_and_sorted {h : ℕ} (T : OrdTree h) :
     change (OrdTree.node cs).leaves.length = (OrdTree.node cs).leafCount ∧
       (OrdTree.node cs).leaves.Pairwise (tupleLtAbove 0)
     constructor
-    · simp only [leaves, leafCount, List.length_flatMap, List.length_map]
+    · simp only [leaves_node, leafCount, List.length_flatMap, List.length_map]
       rw [List.map_congr_left fun idx _ => (ih cs[idx]).1]
       simpa only [List.map_map, Function.comp_def, Fin.getElem_fin] using
         congrArg (fun l => (l.map leafCount).sum) (List.map_getElem_finRange cs)
-    · simp only [leaves, List.pairwise_flatMap]
+    · simp only [leaves_node, List.pairwise_flatMap]
       refine ⟨fun idx _ => (ih cs[idx]).2.map _ fun x y hxy => ?_, ?_⟩
       · rw [snoc_eq_dite, snoc_eq_dite]
         exact (tupleLtAbove_snoc_iff (Nat.zero_le _) x y idx.val idx.val).mpr (Or.inr ⟨rfl, hxy⟩)

@@ -561,6 +561,7 @@ private theorem exists_evalPure_hellmanLoop_of_lookup_eq_some {h : P → Y} {loo
   induction d generalizing z with
   | zero => simp_all [evalPure_hellmanLoop_succ]
   | succ d ih =>
+    rw [Function.iterate_succ_apply] at hlookup
     rw [show col + (d + 1) + 1 = (col + d + 1) + 1 by omega, evalPure_hellmanLoop_succ]
     cases lookup z <;> dsimp only
     · exact ih hlookup

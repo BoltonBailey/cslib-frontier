@@ -242,7 +242,7 @@ private theorem trSteps_spec {i k : ℕ} (hi : i < I.n) (hk : k < I.len i) {e : 
   have hr : rup db₄ (I.trClause i k u t) [.neg, .id (amoId i), .id (u.fwd 4), .id e.next,
       .id (e.next + 1), .id (e.next + 2), .id (e.next + 3), .id (t.bwd 4)] = true := by
     refine rup_clause ?_
-    simp only [List.map_cons, List.map_nil, Std.Sat.Literal.negate,
+    simp only [List.map_cons, List.map_nil, Std.Internal.Sat.Literal.negate,
       Bool.not_false, Bool.not_true, List.append_nil]
     refine Knapsack.Inst.RupOk.id_imp (L := I.othersFalse i k)
       (hsub.apply (I.lookup_item h hi).2) (nodup_termVar_normalize _)
@@ -373,11 +373,11 @@ private theorem transOut_spec {i : ℕ} (hi : i < I.n) {L' : List Node} {e : Pro
       [.id (aloId i)]) = true := by
     refine rup_clause ?_
     set K := ((u.S, false) :: I.negItem i ++ r.2.map fun x => (x.tgt.S, true)).map
-      Std.Sat.Literal.negate ++ [] with hK
+      Std.Internal.Sat.Literal.negate ++ [] with hK
     refine Knapsack.Inst.RupOk.id_imps (neg := (I.succClause i u r.2).negate)
       (rest := [.id (aloId i)]) r.2 Tr.id (fun x => (I.var i x.pos, false))
       (K₀ := K) (fun _ hl => hl) (fun x hx => ⟨_, (hall x hx).2.2.2, fun σ hσ hc => by
-        have h1 := I.holds_trClause.1 hc (lit_of hσ (by simp [hK, Std.Sat.Literal.negate]))
+        have h1 := I.holds_trClause.1 hc (lit_of hσ (by simp [hK, Std.Internal.Sat.Literal.negate]))
         have h2 := lit_of hσ (v := x.tgt.S) (b := false)
           (List.mem_append_left _ (List.mem_map.2 ⟨(x.tgt.S, true), List.mem_cons_of_mem _
             (List.mem_append_right _ (List.mem_map.2 ⟨x, hx, rfl⟩)), rfl⟩))
@@ -547,7 +547,7 @@ theorem forward_spec :
       .id ((r₀.2.headD noNode).bwd 3), .id ((r₀.2.headD noNode).bwd 4)] = true := by
     rw [hu₀]
     refine rup_clause_append ?_
-    simp only [List.headD_cons, List.map_cons, List.map_nil, Std.Sat.Literal.negate,
+    simp only [List.headD_cons, List.map_cons, List.map_nil, Std.Internal.Sat.Literal.negate,
       Bool.not_true]
     have hbw : ∀ d < 4, ∀ {hs K},
         RupOk db₁ (I.aloClause [u₀]).negate hs ([(u₀.z d, true)] ++ K) →

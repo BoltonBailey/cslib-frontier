@@ -192,7 +192,7 @@ def varsFormula (Γ : ClauseSet V) : Finset V :=
 
 /-- Pointwise negation of a set of literals. -/
 def negLitSet (L : Finset (Literal V)) : Finset (Literal V) :=
-  L.image Std.Sat.Literal.negate
+  L.image Std.Internal.Sat.Literal.negate
 
 /-- The projection of a formula `Γ` onto a literal `p`. -/
 def proj (p : Literal V) (Γ : ClauseSet V) : ClauseSet V :=

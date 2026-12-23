@@ -206,7 +206,7 @@ private lemma exists_cycle_of_minDegree_ge_two [Fintype V]
       List.toFinset_card_of_nodup hPnd] at h1
     omega
   obtain ⟨w, hw⟩ : ((G.neighborFinset p0).erase (P[1]'(by omega))).Nonempty := by
-    have := Finset.pred_card_le_card_erase (s := G.neighborFinset p0) (a := P[1]'(by omega))
+    have := Finset.card_sub_one_le_card_erase (s := G.neighborFinset p0) (a := P[1]'(by omega))
     exact Finset.card_pos.mp (by omega)
   rw [Finset.mem_erase, SimpleGraph.mem_neighborFinset] at hw
   obtain ⟨j, hjlt, hjw⟩ := List.mem_iff_getElem.mp (hnb_mem w hw.2)

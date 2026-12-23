@@ -247,11 +247,11 @@ def cf (ts : List (ℕ × Literal ℕ)) : ℕ →₀ ℤ :=
   simp only [negSum, List.map_append, List.sum_append]
 
 theorem termCoeff_negate (a : ℕ) (l : Literal ℕ) :
-    termCoeff (a, Std.Sat.Literal.negate l) = -termCoeff (a, l) := by
-  rcases l with ⟨v, _ | _⟩ <;> simp [termCoeff, Std.Sat.Literal.negate]
+    termCoeff (a, Std.Internal.Sat.Literal.negate l) = -termCoeff (a, l) := by
+  rcases l with ⟨v, _ | _⟩ <;> simp [termCoeff, Std.Internal.Sat.Literal.negate]
 
 theorem cf_map_negate : ∀ ts : List (ℕ × Literal ℕ),
-    cf (ts.map fun t => (t.1, Std.Sat.Literal.negate t.2)) = -cf ts
+    cf (ts.map fun t => (t.1, Std.Internal.Sat.Literal.negate t.2)) = -cf ts
   | [] => by simp
   | (a, v, b) :: ts => by
     rw [List.map_cons, cf_cons, cf_cons, cf_map_negate ts, termCoeff_negate, Finsupp.single_neg,
@@ -259,13 +259,13 @@ theorem cf_map_negate : ∀ ts : List (ℕ × Literal ℕ),
     rfl
 
 theorem negSum_add_negSum_negate : ∀ ts : List (ℕ × Literal ℕ),
-    negSum ts + negSum (ts.map fun t => (t.1, Std.Sat.Literal.negate t.2)) = coeffSum ts
+    negSum ts + negSum (ts.map fun t => (t.1, Std.Internal.Sat.Literal.negate t.2)) = coeffSum ts
   | [] => by simp
   | (a, v, b) :: ts => by
     have := negSum_add_negSum_negate ts
     have : (if termPos (a, v, b) then 0 else a) +
-        (if termPos (a, Std.Sat.Literal.negate (v, b)) then 0 else a) = a := by
-      cases b <;> simp [Std.Sat.Literal.negate]
+        (if termPos (a, Std.Internal.Sat.Literal.negate (v, b)) then 0 else a) = a := by
+      cases b <;> simp [Std.Internal.Sat.Literal.negate]
     rw [List.map_cons, negSum_cons, negSum_cons, coeffSum_cons]
     dsimp only
     omega
@@ -604,7 +604,7 @@ private theorem pbWeaken (h : IsProof Γ ls) {c : PBConstr} (hc : c.toIneq ∈ l
         dsimp only [PBConstr.weaken, ts, rem, rest]
         omega)
   by_cases hd : coeffSum rem ≤ c.normalize.degree
-  · refine ((degreeZero h₁ (rem.map fun t => (t.1, Std.Sat.Literal.negate t.2))).bind
+  · refine ((degreeZero h₁ (rem.map fun t => (t.1, Std.Internal.Sat.Literal.negate t.2))).bind
       fun _ h₂ hs₂ hE => (add h₂ (hs₂.subset hn) hE).of_eq ?_).le (by
         simp only [List.length_map]
         omega)
@@ -620,7 +620,7 @@ private theorem contra (h : IsProof Γ ls) {c : PBConstr} (hc : c.toIneq ∈ ls)
     (hcon : c.IsContradiction) :
     Reach Γ ls (5 * c.terms.length + 10) (Ineq.contra ∈ ·) := by
   have := negSum_add_negSum_negate c.terms
-  refine ((degreeZero h (c.terms.map fun t => (t.1, Std.Sat.Literal.negate t.2))).bind
+  refine ((degreeZero h (c.terms.map fun t => (t.1, Std.Internal.Sat.Literal.negate t.2))).bind
     fun _ h₁ hs₁ hE => (add h₁ (hs₁.subset hc) hE).bind fun _ h₂ _ hs =>
       lower h₂ hs (by simp [toIneq_eq, cf_map_negate]) ?_).le (by simp [Nat.add_assoc])
   simp only [toIneq_eq, bound_add, bound_contra, IsContradiction] at hcon ⊢

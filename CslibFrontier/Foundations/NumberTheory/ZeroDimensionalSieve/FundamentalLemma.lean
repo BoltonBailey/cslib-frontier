@@ -107,7 +107,7 @@ private lemma list_absNorm_prod_pos (l : List (HeightOneSpectrum R)) :
     0 < (l.map fun p ↦ (Ideal.absNorm p.asIdeal : ℝ)).prod := by
   refine List.prod_pos fun x hx ↦ ?_
   obtain ⟨p, -, rfl⟩ := List.mem_map.mp hx
-  exact_mod_cast zero_lt_one.trans (_root_.NumberField.HeightOneSpectrum.one_lt_absNorm p)
+  exact_mod_cast zero_lt_one.trans (Ideal.one_lt_absNorm p.ne_bot p.isPrime.ne_top)
 
 private lemma validChain_last_prod_lt (ord : NormPrimeOrder R)
     {isUpper : Bool} {D : ℝ} {pfx l : List (HeightOneSpectrum R)}
@@ -131,7 +131,8 @@ private lemma validChain_last_prod_lt (ord : NormPrimeOrder R)
           ((pfx.map fun q ↦ (Ideal.absNorm q.asIdeal : ℝ)).prod *
             (l.map fun q ↦ (Ideal.absNorm q.asIdeal : ℝ)).prod) :=
       lt_mul_of_one_lt_left (mul_pos hpfx_pos hprod_pos)
-        (by exact_mod_cast _root_.NumberField.HeightOneSpectrum.one_lt_absNorm l[l.length - 1])
+        (by exact_mod_cast
+          Ideal.one_lt_absNorm l[l.length - 1].ne_bot l[l.length - 1].isPrime.ne_top)
     exact hprod_lt.trans hmul
   · have hge2 : 2 ≤ l.length := by
       rcases hlen with h2 | ⟨h1, rfl⟩
@@ -261,7 +262,7 @@ theorem prodFactor_eq_one_of_le_two {w : ℝ} (hw : w ≤ 2) : s.prodFactor w = 
     simp only [s.mem_primesFinset, Finset.notMem_empty, iff_false, not_and, not_lt]
     intro _
     have h2 : (2 : ℝ) ≤ Ideal.absNorm p.asIdeal := by
-      exact_mod_cast _root_.NumberField.HeightOneSpectrum.one_lt_absNorm p
+      exact_mod_cast Ideal.one_lt_absNorm p.ne_bot p.isPrime.ne_top
     exact hw.trans h2
   simp [prodFactor, hEmpty]
 
@@ -383,7 +384,7 @@ theorem siftFactorTerm_eq_zero_of_le_tau_sub_one (ord : NormPrimeOrder R)
         z ^ n := by
       rw [← prod_finset_real_eq_decList ord.ord T, ← hc.left, ← Finset.prod_const]
       refine Finset.prod_lt_prod_of_nonempty₀ (fun p _ ↦ ?_) (fun p hp ↦ ?_) hTne
-      · exact_mod_cast zero_lt_one.trans (_root_.NumberField.HeightOneSpectrum.one_lt_absNorm p)
+      · exact_mod_cast zero_lt_one.trans (Ideal.one_lt_absNorm p.ne_bot p.isPrime.ne_top)
       · exact (s.mem_primesFinset.mp (hTS hp)).right
     have hprod_pos := list_absNorm_prod_pos (decList ord.ord T)
     have hD_le := (div_le_iff₀ hprod_pos).mp hlast
@@ -392,7 +393,7 @@ theorem siftFactorTerm_eq_zero_of_le_tau_sub_one (ord : NormPrimeOrder R)
         (Ideal.absNorm ((decList ord.ord T).getLast hne).asIdeal : ℝ) < z ^ (n + 1) := by
       rw [pow_succ]
       refine mul_lt_mul' hprod_lt.le hlast_lt ?_ (pow_pos hz_pos n)
-      exact_mod_cast (zero_lt_one.trans (_root_.NumberField.HeightOneSpectrum.one_lt_absNorm _)).le
+      exact Nat.cast_nonneg _
     have hDz : D < z ^ (n + 1) := hD_le.trans_lt (by simpa [mul_comm] using hpow_lt)
     have hlogz : 0 < Real.log z := Real.log_pos (by linarith)
     have hlogD : Real.log D < Real.log (z ^ (n + 1)) :=
@@ -418,7 +419,7 @@ private lemma prodFactorBelow_min_le {R : Type*} [CommRing R] [IsDedekindDomain 
   let := ord.ord
   have hm := hTS (T.min'_mem hTne)
   have hm2 : (2 : ℝ) ≤ Ideal.absNorm (T.min' hTne).asIdeal := by
-    exact_mod_cast _root_.NumberField.HeightOneSpectrum.one_lt_absNorm (T.min' hTne)
+    exact_mod_cast Ideal.one_lt_absNorm (T.min' hTne).ne_bot (T.min' hTne).isPrime.ne_top
   have hm_lt : (Ideal.absNorm (T.min' hTne).asIdeal : ℝ) < z :=
     (s.mem_primesFinset.mp hm).right
   calc
@@ -971,7 +972,7 @@ private lemma numberField_trivial_sieve_check (K : Type*) [Field K] [NumberField
         density_nonneg_prime := fun _ _ ↦ by positivity
         density_lt_one_prime := fun p _ ↦ by
           have h1 : (1 : ℝ) < Ideal.absNorm p.asIdeal := by
-            exact_mod_cast _root_.NumberField.HeightOneSpectrum.one_lt_absNorm p
+            exact_mod_cast Ideal.one_lt_absNorm p.ne_bot p.isPrime.ne_top
           exact inv_lt_one_of_one_lt₀ h1 }
     let C := (s.prodFactor 4)⁻¹
     1 ≤ C ∧
@@ -1021,7 +1022,7 @@ private example :
         density_mul_of_isCoprime := fun {I J} _ ↦ by simp [mul_comm]
         density_nonneg_prime := fun _ _ ↦ by positivity
         density_lt_one_prime := fun p _ ↦ inv_lt_one_of_one_lt₀
-          (by exact_mod_cast _root_.NumberField.HeightOneSpectrum.one_lt_absNorm p) }
+          (by exact_mod_cast Ideal.one_lt_absNorm p.ne_bot p.isPrime.ne_top) }
     s.siftedSum 4 ≤
       s.totalMass * s.prodFactor 4 * (1 + errOddBound 3 (Real.log 16 / Real.log 4)) +
         ∑ d ∈ (idealDivisors (s.prodPrimes 4)).filter (fun d ↦ (Ideal.absNorm d : ℝ) < 16),
@@ -1038,7 +1039,7 @@ private example :
         rw [IdealSieve.prodFactor]
         refine Finset.prod_le_prod_of_subset_of_le_one₀ hsub (fun p _ ↦ ?_) (fun p _ _ ↦ ?_)
         · exact sub_nonneg.mpr (inv_lt_one_of_one_lt₀
-            (by exact_mod_cast _root_.NumberField.HeightOneSpectrum.one_lt_absNorm p)).le
+            (by exact_mod_cast Ideal.one_lt_absNorm p.ne_bot p.isPrime.ne_top)).le
         · exact sub_le_self _ (by positivity)
       have hp23 : p2 ≠ p3 := by
         intro heq

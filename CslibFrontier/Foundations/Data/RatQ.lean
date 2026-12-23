@@ -569,7 +569,7 @@ theorem add_eqv_zero_iff {x y : RatQ} (hx : le zero x) (hy : le zero y) :
     eqv (add x y) zero ↔ eqv x zero ∧ eqv y zero := by
   rw [le_iff_toRat_le] at hx hy
   simp only [eqv_iff_toRat_eq, toRat_add, toRat_zero] at hx hy ⊢
-  exact add_eq_zero_iff_of_nonneg hx hy
+  exact add_eq_zero_iff_of_nonneg_left hx hy
 
 /-- `0 ≤ x - y` iff `y ≤ x`. -/
 theorem sub_nonneg_iff {x y : RatQ} : le zero (sub x y) ↔ le y x := by

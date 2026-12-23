@@ -409,9 +409,9 @@ private lemma blockRel_blockTape {T : ℤ → Option Bool} {G : ℤ → Option �
 omit [NeZero w] in
 private lemma disp_full (hw : 0 < w) (s : SignType) : disp w (w + 1) s - 1 = w * (s : ℤ) := by
   cases s with
-  | zero => simp [disp, SignType.cast]
-  | neg => simp [disp, SignType.cast]; omega
-  | pos => simp [disp, SignType.cast]
+  | zero => simp [disp]
+  | neg_one => simp [disp]; omega
+  | one => simp [disp]
 
 private lemma disp_bounds {c : ℕ} (hc : c ≤ w + 1) (s : SignType) :
     1 - (w : ℤ) ≤ disp w c s ∧ disp w c s ≤ w + 1 := by

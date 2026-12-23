@@ -446,8 +446,9 @@ private theorem isProof_lift_cons_nil {allowUniv : Bool} {q : Bool} {rest : List
 private theorem isTautClause_eq_false_of_subset_insert {c c' : Clause V} {v : V} {b : Bool}
     (hnt : CNF.isTautClause c = false) (hvb : (v, b) ∉ c')
     (hsup : ∀ l ∈ c', l ∈ c ∨ l = (v, !b)) : CNF.isTautClause c' = false :=
-  have hmem {l : Literal V} (hl : l ∈ c') (hneg : Std.Sat.Literal.negate l ∈ c') : l ∈ c :=
-    (hsup l hl).resolve_right fun h => hvb (by simpa [h, Std.Sat.Literal.negate] using hneg)
+  have hmem {l : Literal V} (hl : l ∈ c') (hneg : Std.Internal.Sat.Literal.negate l ∈ c') : l ∈ c :=
+    (hsup l hl).resolve_right fun h =>
+      hvb (by simpa [h, Std.Internal.Sat.Literal.negate] using hneg)
   PCNF.isTautClause_eq_false_iff.2 fun l hl hneg =>
     PCNF.isTautClause_eq_false_iff.1 hnt l (hmem hl hneg)
       (hmem hneg (by rcases l with ⟨_, _ | _⟩ <;> exact hl))

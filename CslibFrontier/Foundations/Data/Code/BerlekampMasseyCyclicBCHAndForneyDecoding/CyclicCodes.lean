@@ -505,7 +505,7 @@ theorem rank_cyclicGeneratorMatrix {R : Type*} [CommRing R] [IsDomain R] (n : �
   have hdet : A.det ≠ 0 := lower.det_ne_zero_iff.mpr fun i => by
     simpa [A, col, cyclicGeneratorMatrix] using leadingCoeff_ne_zero.mpr hg
   refine le_antisymm (Matrix.rank_le_height _) ?_
-  have hle := Matrix.rank_submatrix_le (cyclicGeneratorMatrix n g) id col
+  have hle := Matrix.rank_submatrix_le_of_finite_width (cyclicGeneratorMatrix n g) id col
   rwa [Matrix.rank_of_det_ne_zero hdet, Fintype.card_fin] at hle
 
 /-- Exact dimension of the length-`n` polynomial code of multiples of `g ≠ 0`. -/

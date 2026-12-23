@@ -802,14 +802,15 @@ private theorem bitProbeTM_move_step {k : ℕ} {Q : Type} (M : MultiTapeTM k Boo
   let ip₀ : Fin ((virtWord w mode j).length + 2) := ⟨_, physInputPos_lt c_M.inputPos⟩
   have hstep := bitProbeTM_step_sim_live M mode j c_M hnot_hit hq'
   have hstep1 := ((bitProbeTM M).runFrom_one (simCfg mode j c_M q)).trans hstep
-  have hstep2 : (bitProbeTM M).runFrom _ 2 = _ := congrArg (bitProbeTM M).step hstep
+  have hstep2 : (bitProbeTM M).runFrom (simCfg mode j c_M q) 2 = _ :=
+    congrArg (bitProbeTM M).step hstep
   have hvlen := length_virtWord w mode j
   have hp_lt := c_M.inputPos.isLt
   cases hm : act.inputTape with
   | zero =>
     exact probeCfg_move_done (Nat.le_succ 1) (by simpa [ip₀, c_M', act, hm, simMove] using hstep1)
       (by simp [c_M', Action.apply, hm]) (by simp [c_M', Action.apply, hm])
-  | neg =>
+  | neg_one =>
     have hbd' : decide (c_M'.inputPos.val = w.length + 1) = false := by
       simpa [c_M', Action.apply, hm] using decide_moveInputPos_neg_eq c_M.inputPos
     by_cases hbd : c_M.inputPos.val = w.length + 1
@@ -826,7 +827,7 @@ private theorem bitProbeTM_move_step {k : ℕ} {Q : Type} (M : MultiTapeTM k Boo
           (by simpa [ip₀, c_M', act, hm, hbd, hsym, simMove] using hstep2) hbd'
           (by simp [val_moveInputPos_neg, c_M', Action.apply, hm, physInputPos_moveNeg,
             hppos.ne', hbd, Nat.sub_sub])
-  | pos =>
+  | one =>
     have hbd_pos : decide (c_M'.inputPos.val = w.length + 1) =
         decide (w.length ≤ c_M.inputPos.val) := by simp [c_M', Action.apply, hm]
     by_cases hbd : c_M.inputPos.val = w.length + 1

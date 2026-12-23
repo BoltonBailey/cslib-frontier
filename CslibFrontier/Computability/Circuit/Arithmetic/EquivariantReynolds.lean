@@ -608,7 +608,7 @@ noncomputable def algFPHPSymmetry (m n : ℕ) (R : Type*) [CommRing R] :
           rcases mem_algFPHP.1 hmem with hc | ⟨v, _⟩
           · rcases mem_algFPHPConstraints.1 hc with ⟨k, hk⟩ | ⟨_, j, _, _, _⟩ | ⟨_, _, j, _, _⟩
             · have heq : (algFPHP m 0 R).get i = 1 := hk.symm.trans (algPHPPigeonPoly_zero k)
-              rw [MonoidHom.one_apply, Equiv.Perm.one_apply, heq, map_one]
+              rw [one_apply, Equiv.Perm.one_apply, heq, map_one]
             · exact j.elim0
             · exact j.elim0
           · exact v.2.elim0 }

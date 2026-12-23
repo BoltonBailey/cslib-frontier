@@ -234,7 +234,7 @@ abbrev GroundAtom (Φ : Sentence L) (M : Type w) :=
 
 /-- A ground literal of `Φ` over domain `M`: a ground atom paired with its Boolean polarity. -/
 abbrev GroundLit (Φ : Sentence L) (M : Type w) :=
-  Std.Sat.Literal (GroundAtom Φ M)
+  Std.Internal.Sat.Literal (GroundAtom Φ M)
 
 /-- Ground a signed literal at an assignment `v : β → M`. -/
 @[expose]

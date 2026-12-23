@@ -29,7 +29,7 @@ total decoder, well-formedness check, and malformed-word rejection predicate.
 * `Cslib.Complexity.declaredCNFDecoder`: total polynomial-time decoder inverting `encDeclaredCNF`.
 * `Cslib.Complexity.declaredCNFCode`: polynomial-time recognizer rejecting malformed words and
   out-of-range variables.
-* `Cslib.Complexity.DeclaredCNF.ofStdSat`: conversion from `Std.Sat.CNF (Fin n)` preserving
+* `Cslib.Complexity.DeclaredCNF.ofStdSat`: conversion from `Std.Internal.Sat.CNF (Fin n)` preserving
   well-formedness and model counts.
 
 ## Main results
@@ -39,7 +39,7 @@ total decoder, well-formedness check, and malformed-word rejection predicate.
   `Cslib.Complexity.computableInPolyTime_declaredCNFCode`: characterization and polynomial-time
   decidability of valid encoded `DeclaredCNF` words.
 * `Cslib.Complexity.DeclaredCNF.modelCount_ofStdSat`: declared model-count agreement with
-  `Std.Sat.CNF (Fin n)`.
+  `Std.Internal.Sat.CNF (Fin n)`.
 -/
 
 public section
@@ -89,13 +89,13 @@ theorem computableInPolyTime_wellFormed :
     ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   polytime [wellFormed]
 
-/-- Embed a finite-variable `Std.Sat.CNF (Fin n)` formula into `DeclaredCNF`. -/
-@[expose] def ofStdSat {n : ℕ} (f : Std.Sat.CNF (Fin n)) : DeclaredCNF where
+/-- Embed a finite-variable `Std.Internal.Sat.CNF (Fin n)` formula into `DeclaredCNF`. -/
+@[expose] def ofStdSat {n : ℕ} (f : Std.Internal.Sat.CNF (Fin n)) : DeclaredCNF where
   numVars := n
   formula := CNF.ofStdSat (f.relabel Fin.val)
 
 /-- Every `DeclaredCNF.ofStdSat f` is well-formed. -/
-theorem ofStdSat_wellFormed {n : ℕ} (f : Std.Sat.CNF (Fin n)) :
+theorem ofStdSat_wellFormed {n : ℕ} (f : Std.Internal.Sat.CNF (Fin n)) :
     (ofStdSat f).WellFormed := fun _ hv =>
   CNF.lt_of_mem_vars_ofStdSat_relabel_val f hv
 
@@ -105,7 +105,7 @@ theorem ofStdSat_wellFormed {n : ℕ} (f : Std.Sat.CNF (Fin n)) :
 
 /-- Declared model counting on `DeclaredCNF.ofStdSat f` recovers the exact number of satisfying
 assignments `Fin n → Bool` of `f`. -/
-theorem modelCount_ofStdSat {n : ℕ} (f : Std.Sat.CNF (Fin n)) :
+theorem modelCount_ofStdSat {n : ℕ} (f : Std.Internal.Sat.CNF (Fin n)) :
     (ofStdSat f).modelCount = Fintype.card {a : Fin n → Bool // f.eval a = true} :=
   (CNF.card_eval_eq_modelCountOn_relabel_val f).symm
 
@@ -115,8 +115,8 @@ end DeclaredCNF
 @[expose] def DeclaredSAT : Set DeclaredCNF :=
   {x | x.WellFormed ∧ x.formula.Satisfiable}
 
-/-- A `Std.Sat.CNF (Fin n)` maps into `DeclaredSAT` iff it is not `Unsat`. -/
-theorem mem_declaredSAT_ofStdSat_iff {n : ℕ} (f : Std.Sat.CNF (Fin n)) :
+/-- A `Std.Internal.Sat.CNF (Fin n)` maps into `DeclaredSAT` iff it is not `Unsat`. -/
+theorem mem_declaredSAT_ofStdSat_iff {n : ℕ} (f : Std.Internal.Sat.CNF (Fin n)) :
     DeclaredCNF.ofStdSat f ∈ DeclaredSAT ↔ ¬f.Unsat := by
   rw [DeclaredSAT, Set.mem_ofPred_eq, and_iff_right (DeclaredCNF.ofStdSat_wellFormed f),
     DeclaredCNF.ofStdSat, CNF.relabel_ofStdSat, CNF.satisfiable_relabel Fin.val_injective,

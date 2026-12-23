@@ -105,7 +105,7 @@ theorem XTrail.reasonIds_append (M N : XTrail) :
 
 /-- The negation is injective. -/
 theorem negate_inj {l l' : Literal ℕ} (h : l.negate = l'.negate) : l = l' := by
-  simpa using congrArg Std.Sat.Literal.negate h
+  simpa using congrArg Std.Internal.Sat.Literal.negate h
 
 theorem mem_lits_cons {e : Entry} {M : Trail} {y : Literal ℕ} :
     y ∈ Trail.lits (e :: M) ↔ y = e.lit ∨ y ∈ Trail.lits M := by
@@ -114,7 +114,7 @@ theorem mem_lits_cons {e : Entry} {M : Trail} {y : Literal ℕ} :
 /-- If the negation of a literal is on the trail, its variable occurs in the trail. -/
 theorem Trail.mem_vars_of_negate_mem {M : Trail} {l : Literal ℕ}
     (h : l.negate ∈ Trail.lits M) : l.1 ∈ Trail.vars M := by
-  simpa [Std.Sat.Literal.negate] using Trail.mem_vars_of_mem_lits h
+  simpa [Std.Internal.Sat.Literal.negate] using Trail.mem_vars_of_mem_lits h
 
 /-- On a trail assigning each variable once, a literal is determined by its variable. -/
 theorem eq_of_mem_lits {M : Trail} (hM : (Trail.vars M).Nodup) {a b : Literal ℕ}
@@ -466,7 +466,8 @@ theorem Reasons.psat_of_no_decision {log : LRATLog φ} {db : List (ℕ × Clause
       cases (hdb _ hR').symm.trans hr
       obtain ⟨z, hz, hzρ⟩ := hρ _ hR'
       exact by_contra fun hne => by
-        simpa [Std.Sat.Literal.negate, hzρ] using ih' _ (hfalse z hz fun h => hne (h ▸ hzρ))
+        simpa [Std.Internal.Sat.Literal.negate, hzρ] using
+          ih' _ (hfalse z hz fun h => hne (h ▸ hzρ))
     · exact ih' l' hl'
 
 /-- **The reasons entail the root**: on a trail without decisions, in every model of numbered

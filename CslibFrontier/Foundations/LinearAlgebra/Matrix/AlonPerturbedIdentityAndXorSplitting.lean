@@ -229,7 +229,7 @@ theorem exists_zeroDiag_offDiag_ne_zero_rank_two_card_succ (K : Type*) [Field K]
       ring_nf
       exact one_ne_zero
     simpa only [Matrix.rank_of_det_ne_zero hdet, Fintype.card_fin] using
-      Matrix.rank_submatrix_le M idx idx
+      Matrix.rank_submatrix_le_of_finite_width M idx idx
   · simp only [M, a, b, Matrix.of_apply]
     by_cases hi : i.val < q <;> by_cases hj : j.val < q
     · simp only [hi, hj, ↓reduceIte, ↓reduceDIte, one_mul, mul_one, sub_ne_zero]
@@ -254,7 +254,7 @@ theorem alon_perturbed_identity_choose_ge {N m k : ℕ} (hm1 : 1 ≤ m) (hmN : m
   let A : Matrix (Fin m) (Fin m) ℝ := M.submatrix emb emb
   let A' : Matrix (Fin m) (Fin m) ℝ := Matrix.diagonal (fun i => (A i i)⁻¹) * A
   have hArank : A'.rank ≤ M.rank :=
-    (Matrix.rank_mul_le_right _ A).trans (Matrix.rank_submatrix_le M emb emb)
+    (Matrix.rank_mul_le_right _ A).trans (Matrix.rank_submatrix_le_of_finite_width M emb emb)
   have hAdiag_ne (i : Fin m) : A i i ≠ 0 := fun h0 => by
     have h : (1 : ℝ) / 2 ≤ |A i i| := hdiag (emb i)
     rw [h0, abs_zero] at h

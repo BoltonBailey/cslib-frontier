@@ -70,7 +70,9 @@ theorem flatten_map_range_halfBit {n m : ℕ} (h : n ≤ m) :
       have hrest : (List.map ((fun i => halfBit ((· / 2)^[i] n)) ∘ Nat.succ)
           (List.range m)).flatten = (n / 2).bits := by
         rw [← ih (by omega)]
-        congr 1
+        congr 2
+        funext i
+        exact congrArg halfBit (Function.iterate_succ_apply _ i n)
       rw [hrest]
       simp only [halfBit, Nat.pos_iff_ne_zero.mp hn, ↓reduceIte, List.singleton_append]
 

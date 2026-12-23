@@ -107,7 +107,7 @@ open PBConstr
 
 /-- The trail falsifies a term when the negation of its literal is on the trail. -/
 @[expose] def falsified (ρ : List (Literal ℕ)) (t : ℕ × Literal ℕ) : Bool :=
-  ρ.contains (Std.Sat.Literal.negate t.2)
+  ρ.contains (Std.Internal.Sat.Literal.negate t.2)
 
 /-- The coefficients of the terms the trail does not falsify, minus the degree. -/
 @[expose] def slack (ρ : List (Literal ℕ)) (c : PBConstr) : ℤ :=

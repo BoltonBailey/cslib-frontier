@@ -268,7 +268,7 @@ def unifyList [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
       none
 termination_by ((eqVars eqs).card, eqSize eqs)
 decreasing_by
-  · exact Prod.lex_def.mpr
+  · exact Prod.lex_iff.mpr
       ((lt_or_eq_of_le (Finset.card_le_card Finset.subset_union_right)).imp_right fun h =>
         ⟨h, by simp [eqSize]⟩)
   · exact Prod.Lex.left _ _ (eqVars_singleSubst_card_lt (by simp [‹x ≠ y›]) rest)
@@ -276,7 +276,7 @@ decreasing_by
   · refine Prod.Lex.left _ _ ?_
     simpa only [eqVars, Finset.union_comm (Term.varFinset (.func f ts))] using
       eqVars_singleSubst_card_lt ‹_› rest
-  · refine Prod.lex_def.mpr
+  · refine Prod.lex_iff.mpr
       ((lt_or_eq_of_le (Finset.card_le_card (eqVars_ofFn_subset hmn f g ts us rest))).imp_right
         fun h => ⟨h, ?_⟩)
     subst hmn

@@ -153,7 +153,7 @@ private theorem sum_range_iterate_add {M : Type*} [AddCommMonoid M] {α : Type*}
     (∑ s ∈ Finset.range n, g (f^[s] i)) + g (f^[n] i) =
       (∑ s ∈ Finset.range n, g (f^[s] (f i))) + g i := by
   rw [← Finset.sum_range_succ, Finset.sum_range_succ']
-  rfl
+  simp only [Function.iterate_succ_apply, Function.iterate_zero, id_eq]
 
 /-- Stepping from a non-root `i ∉ W` to its parent `f i` decreases `rootStepDist` by `1`. -/
 theorem rootStepDist_step {n : ℕ} {W : Finset (Fin n)} {f : Fin n → Fin n}

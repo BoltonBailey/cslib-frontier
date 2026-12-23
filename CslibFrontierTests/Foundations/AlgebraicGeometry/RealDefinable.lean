@@ -11,6 +11,9 @@ import CslibFrontier.Foundations.AlgebraicGeometry.RealDefinableFacts
 import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Init
 import CslibFrontier.Foundations.AlgebraicGeometry.AlgebraicSard
+-- `import all` so `#print axioms` resolves Mathlib's private `dist_nonneg'` leaked through
+-- `PseudoMetricSpace.edist` under `backward.privateInPublic` in Lean 4.38.
+import all Mathlib.Topology.MetricSpace.Pseudo.Defs -- shake: keep
 
 /-!
 # Real definable sets and algebraic Sard theorem tests

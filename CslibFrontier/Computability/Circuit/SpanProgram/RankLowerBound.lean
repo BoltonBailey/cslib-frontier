@@ -230,7 +230,8 @@ theorem exists_monotoneSpanProgram_of_gal_partition [Fintype Party]
   let P : MonotoneSpanProgram F Party :=
     ⟨Fintype.card V', fun i => (Rsub i).rank, fun i => Matrix.of fun r =>
       Fin.cases (Mraw i r v₀) (fun k => Mraw i r (e k).val - Mraw i r v₀)⟩
-  refine ⟨P, Finset.sum_le_sum fun i _ => Matrix.rank_submatrix_le (R i) _ _, fun s => ⟨?_, ?_⟩⟩
+  refine ⟨P, Finset.sum_le_sum fun i _ => Matrix.rank_submatrix_le_of_finite_width (R i) _ _,
+    fun s => ⟨?_, ?_⟩⟩
   · intro hacc
     by_contra hns
     let k := e.symm ⟨⟨s, hns⟩, fun h => P.not_accepts_empty (h ▸ hacc)⟩

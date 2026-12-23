@@ -72,10 +72,8 @@ theorem BPP_subset_AWPP : BPP enc ⊆ AWPP enc := by
     ⟨p, V, hV, fun _ => rfl⟩
   refine ⟨_, SharpP.natCast_mem_GapP hf, p, fun a =>
     ⟨⟨by positivity, mod_cast acceptCount_le_two_pow⟩,
-      fun ha => mod_cast (hA a).1 ha, fun ha => ?_⟩⟩
-  have hs := acceptCount_add_card_filter_eq_false (V := V) (a := a) (n := p.eval (enc a).length)
-  have hn := (hA a).2 ha
-  exact_mod_cast (show 3 * acceptCount V a _ ≤ 2 ^ _ by lia)
+      fun ha => mod_cast (hA a).1 ha,
+      fun ha => mod_cast boundedErrorAt_false_iff.mp ((hA a).2 ha)⟩⟩
 
 /-- The characteristic GapP function has denominator one. -/
 theorem SPP_subset_AWPP : SPP enc ⊆ AWPP enc := by

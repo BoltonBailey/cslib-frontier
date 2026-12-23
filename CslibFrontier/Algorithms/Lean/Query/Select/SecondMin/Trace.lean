@@ -145,8 +145,8 @@ theorem Trace.lowerBound {S : Finset α} {E : List (α × α)} {m second : α} (
       obtain ⟨w, hwm, _, hwx⟩ := hother x hxS hxm hxs
       exact List.mem_map.mpr ⟨(w, x), List.mem_filter.mpr ⟨hwx, by simp [won, hwm]⟩, rfl⟩).trans_eq
       (List.length_map ..)
-  have h₁ := Finset.pred_card_le_card_erase (s := S) (a := m)
-  have h₂ := Finset.pred_card_le_card_erase (s := S.erase m) (a := second)
+  have h₁ := Finset.card_sub_one_le_card_erase (s := S) (a := m)
+  have h₂ := Finset.card_sub_one_le_card_erase (s := S.erase m) (a := second)
   have hmWins : firstWins S E m ≤ (E.filter won).length := firstWins_le_wins S E m
   have hsplit := E.length_eq_length_filter_add won
   omega

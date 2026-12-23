@@ -89,7 +89,7 @@ theorem mem_vars_lt {φ : CNF ℕ} {N T : ℕ} {mem : ℕ → ℕ} {t : Trail} (
 
 theorem lits_not_mem {φ : CNF ℕ} {l : Literal ℕ} {b : Bool} {t : Trail}
     (h : TrailOK φ (⟨l, b⟩ :: t)) :
-    l ∉ Trail.lits t ∧ Std.Sat.Literal.negate l ∉ Trail.lits t := by
+    l ∉ Trail.lits t ∧ Std.Internal.Sat.Literal.negate l ∉ Trail.lits t := by
   have hn : l.1 ∉ t.map entryVar := (List.nodup_cons.1 h.1).1
   have key : ∀ l' ∈ Trail.lits t, l'.1 ≠ l.1 := fun l' hl' he => by
     obtain ⟨⟨l₀, b₀⟩, hee, hel⟩ := List.mem_map.1 hl'

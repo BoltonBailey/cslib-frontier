@@ -532,7 +532,7 @@ depends on axioms: [propext, Classical.choice, Quot.sound]
 
 /--
 info: 'Cslib.Algorithms.Games.ParitySPM.odd_positional_beats_history_strategy'
-depends on axioms: [propext, Classical.choice, Quot.sound]
+depends on axioms: [propext, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.Algorithms.Games.ParitySPM.odd_positional_beats_history_strategy

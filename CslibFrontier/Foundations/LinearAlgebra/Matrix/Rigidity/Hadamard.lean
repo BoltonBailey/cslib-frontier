@@ -143,7 +143,7 @@ private theorem card_sq_le_four_mul_rigidity_of_submatrix {n K : Type*} [Fintype
       mem_compl.1 hj (mem_biUnion.2 ⟨i, hi, mem_filter.2 ⟨mem_univ _, h⟩⟩) :
       A.submatrix (Subtype.val : I → n) (Subtype.val : (badᶜ : Finset n) → n) =
         B.submatrix Subtype.val Subtype.val) ▸
-      Nat.mul_le_mul_left _ ((rank_submatrix_le B _ _).trans hB)
+      Nat.mul_le_mul_left _ ((rank_submatrix_le_of_finite_width B _ _).trans hB)
   have hbc := Nat.le_of_mul_le_mul_left (by linarith : r * (2 * #badᶜ) ≤ r * Fintype.card n) hr0
   have hbad : Fintype.card n * #bad ≤ 2 * r * A.rigidity r :=
     (Nat.mul_le_mul_left (Fintype.card n) card_biUnion_le).trans (by simpa [I, d, hAB] using hk)
@@ -375,7 +375,7 @@ private theorem sylvesterHadamard_tile_bound {K : Type*} [Field K]
       rcases sylvesterHadamard_apply_eq_one_or_neg_one K k₁ u v with h1 | h1 <;>
         simp [hS, h1, -sylvesterHadamard_apply, rank_sylvesterHadamard_of_two_ne_zero hchar]
     grind [rank_sub_diffCount_le_rank (tile S u v) (tile B u v),
-      (rank_submatrix_le B (fun x => e (u, x)) (fun y => e (v, y))).trans hB]
+      (rank_submatrix_le_of_finite_width B (fun x => e (u, x)) (fun y => e (v, y))).trans hB]
   have hpart : diffCount S B = ∑ u, ∑ v, diffCount (tile S u v) (tile B u v) := by
     simp_rw [diffCount_eq_sum, card_filter, tile, submatrix_apply, ← e.sum_comp,
       Fintype.sum_prod_type]

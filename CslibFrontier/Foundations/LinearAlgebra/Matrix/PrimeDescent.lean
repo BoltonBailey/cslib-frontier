@@ -70,7 +70,7 @@ theorem exists_bounded_row_denominator [Finite n]
   change span ℚ (Set.range T.row) = _ at hspan
   change LinearIndependent ℚ T.row at hrows
   have hrank : T.rank = Q.rank := by
-    refine le_antisymm (rank_submatrix_le Q i id) ?_
+    refine le_antisymm (rank_submatrix_le_of_finite_width Q i id) ?_
     have h (j : m) : Q.row j ∈ LinearMap.range T.vecMulLinear := by
       rw [range_vecMulLinear, hspan]
       exact subset_span ⟨j, rfl⟩

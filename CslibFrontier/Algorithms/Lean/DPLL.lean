@@ -106,7 +106,7 @@ theorem eval_assignment_of_holds {π : List (Literal ℕ)} {l : Literal ℕ}
     (h : Holds π l = true) : Literal.eval (assignment π) l = true := by
   obtain ⟨v, b⟩ := l
   simp only [Holds, Bool.and_eq_true, List.contains_iff_mem, Bool.not_eq_true'] at h
-  cases b <;> simp_all [assignment, Literal.eval, Std.Sat.Literal.negate]
+  cases b <;> simp_all [assignment, Literal.eval, Std.Internal.Sat.Literal.negate]
 
 /-- If every clause has a literal that holds, the total assignment is a model. -/
 theorem eval_assignment {φ : CNF ℕ} {π : List (Literal ℕ)}
@@ -132,7 +132,7 @@ theorem all_any_holds {φ : CNF ℕ} {π : List (Literal ℕ)}
   refine List.any_eq_true.2 ⟨l, hl, ?_⟩
   have hv := hassigned l.1 (CNF.mem_vars.2 ⟨c, hc, l.2, hl⟩)
   obtain ⟨v, b⟩ := l
-  cases b <;> simp_all [Holds, Std.Sat.Literal.negate]
+  cases b <;> simp_all [Holds, Std.Internal.Sat.Literal.negate]
 
 /-! ### The search -/
 

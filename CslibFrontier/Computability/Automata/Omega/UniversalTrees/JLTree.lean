@@ -234,8 +234,8 @@ theorem jlTree_leafCount_le_choose {n : ℕ} (hn : 1 ≤ n) (h : ℕ) :
     have hL_le := hhalf_le a (by omega) ihL
     have hR_le := hhalf_le b (by omega) ihR
     have hM_le := ihM (Nat.succ_pos n)
-    simp only [OrdTree.leafCount, List.map_append, List.map_singleton, List.sum_append,
-      List.sum_singleton]
+    change ((csL ++ [jlTree (n + 1) h] ++ csR).map OrdTree.leafCount).sum ≤ _
+    simp only [List.map_append, List.map_singleton, List.sum_append, List.sum_singleton]
     calc (csL.map OrdTree.leafCount).sum + (jlTree (n + 1) h).leafCount +
           (csR.map OrdTree.leafCount).sum
         ≤ a * Nat.choose (Nat.log 2 (n + 1) + h) (h + 1) +

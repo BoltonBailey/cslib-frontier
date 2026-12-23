@@ -800,7 +800,7 @@ private theorem card_le_one_add_card_filter_erase {α β : Type*} [DecidableEq �
     card_le_card_of_injOn f (fun j hj => mem_filter.mpr (hmem j hj)) hinj
   have herase : #{x ∈ S | P x} - 1 ≤ #{x ∈ S.erase u | P x} := by
     rw [filter_erase]
-    exact pred_card_le_card_erase
+    exact card_sub_one_le_card_erase
   omega
 
 /-- If a finset `J : Finset ℕ` of local slot indices injects via `keyAt : ℕ → Fin U` into the keys

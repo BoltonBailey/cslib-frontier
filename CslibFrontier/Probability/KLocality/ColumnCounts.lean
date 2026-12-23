@@ -143,7 +143,7 @@ theorem card_le_pow_of_column_counts [Finite ι] [Finite κ] {U : Type*} [Fintyp
       · exact weight_eq_of_residue_ne_zero _ _ (eq i) (of_decide_eq_false hi)) hd
     simp only [fun j => (hz _).mpr (hX u j), fun j => (hz _).mpr (hX v j),
       Finset.sum_const_zero, add_zero] at hsum
-    have hzero := (add_eq_zero_iff_of_nonneg (Finset.sum_nonneg fun _ _ => hn _)
+    have hzero := (add_eq_zero_iff_of_nonneg_left (Finset.sum_nonneg fun _ _ => hn _)
       (Finset.sum_nonneg fun _ _ => hn _)).mp hsum.symm
     refine (PMF.support_map _ _).symm ▸ ⟨exchangeColumns d (X u) (X v) r, (hz _).mp
       ((Finset.sum_eq_zero_iff_of_nonneg fun _ _ => hn _).mp hzero.1 r (Finset.mem_univ _)),

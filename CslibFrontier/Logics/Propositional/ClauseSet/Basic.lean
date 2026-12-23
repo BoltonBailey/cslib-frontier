@@ -48,7 +48,7 @@ variable {V : Type*} [DecidableEq V]
 omit [DecidableEq V] in
 /-- There are two literals for each variable. -/
 theorem card_literal [Fintype V] : Fintype.card (Literal V) = 2 * Fintype.card V := by
-  simp [Literal, Std.Sat.Literal, Fintype.card_prod, mul_comm]
+  simp [Literal, Std.Internal.Sat.Literal, Fintype.card_prod, mul_comm]
 
 /-- A *clause set*: a finite set of clauses, each a finite set of literals. A clause is satisfied
 when one of its literals is true; a clause set when all of its clauses are. -/

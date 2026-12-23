@@ -419,12 +419,12 @@ theorem hasPartialTransposeSplit_iff_hasTransposeSplit :
 theorem hasPartialTransposeSplit_iff_hasRealignSwapSplit :
     HasPartialTransposeSplit K d d RA RB ↔ HasRealignSwapSplit K d RA RB := by
   refine ⟨fun ⟨X, Y, hX, hY, hEq⟩ => ⟨X.submatrix Prod.swap id, (Y.submatrix id Prod.swap)ᵀ,
-      (Matrix.rank_submatrix_le ..).trans hX,
-      (Matrix.rank_transpose _).le.trans ((Matrix.rank_submatrix_le ..).trans hY),
+      (Matrix.rank_submatrix_le_of_finite_width ..).trans hX,
+      (Matrix.rank_transpose _).le.trans ((Matrix.rank_submatrix_le_of_finite_width ..).trans hY),
       (congrArg (·.submatrix Prod.swap id) hEq).trans ?_⟩,
     fun ⟨X', Z, hX', hZ, hEq⟩ => ⟨X'.submatrix Prod.swap id, Zᵀ.submatrix id Prod.swap,
-      (Matrix.rank_submatrix_le ..).trans hX',
-      (Matrix.rank_submatrix_le ..).trans ((Matrix.rank_transpose Z).le.trans hZ),
+      (Matrix.rank_submatrix_le_of_finite_width ..).trans hX',
+      (Matrix.rank_submatrix_le_of_finite_width ..).trans ((Matrix.rank_transpose Z).le.trans hZ),
       (congrArg (·.submatrix Prod.swap id) hEq).trans ?_⟩⟩ <;>
   · ext ⟨i, j⟩ ⟨i', j'⟩
     simp [Matrix.one_apply, and_comm]

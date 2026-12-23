@@ -322,7 +322,7 @@ theorem eval_assignment_of_satisfiable {φ : CNF V} (hw : ∀ c ∈ φ, c.length
     rintro ⟨v, b⟩ hm
     cases b
     · have hnt : (v, true) ∉ chosenLiterals φ :=
-        fun ht => hg.consistent (v, false) hm (by simpa [Std.Sat.Literal.negate] using ht)
+        fun ht => hg.consistent (v, false) hm (by simpa [Std.Internal.Sat.Literal.negate] using ht)
       simp [assignment, hnt]
     · simp [assignment, hm]
   refine (CNF.eval_eq_true_iff _ _).mpr fun c hc => ?_

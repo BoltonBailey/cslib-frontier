@@ -735,13 +735,11 @@ private def φNestedRaw : ThresholdFormula ℕ :=
   .threshold 2 [.leaf 0, .threshold 1 [.leaf 1, .leaf 2]]
 
 private theorem φ23_toNat : φ23.toNat = φ23Raw := by
-  simp only [φ23, φ23Raw, ThresholdFormula.toNat.eq_2, ThresholdFormula.toNat.eq_1,
-    List.map_cons, List.map_nil]
+  simp only [φ23, φ23Raw, ThresholdFormula.toNat.eq_def, List.map_cons, List.map_nil]
   rfl
 
 private theorem φNested_toNat : φNested.toNat = φNestedRaw := by
-  simp only [φNested, φNestedRaw, ThresholdFormula.toNat.eq_2, ThresholdFormula.toNat.eq_1,
-    List.map_cons, List.map_nil]
+  simp only [φNested, φNestedRaw, ThresholdFormula.toNat.eq_def, List.map_cons, List.map_nil]
   rfl
 
 private theorem φ23Raw_toPostorder :

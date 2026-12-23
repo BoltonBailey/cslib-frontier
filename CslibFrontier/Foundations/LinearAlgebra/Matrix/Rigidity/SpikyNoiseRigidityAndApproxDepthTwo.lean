@@ -207,7 +207,7 @@ theorem unitaryFlat_spikeFree_rect_bound {K : Type*} [RCLike K] {N r : ℕ} {θ 
       rw [LinearMap.map_span, ← Set.range_comp]
       rfl
     rw [hV₀, LinearEquiv.finrank_map_eq, ML.finrank_span_range_row]
-    exact (rank_submatrix_le L Subtype.val Subtype.val).trans hrk
+    exact (rank_submatrix_le_of_finite_width L Subtype.val Subtype.val).trans hrk
   have hrH_norm (i : U) : ‖rH i‖ ^ 2 = (W.card : ℝ) := by
     rw [EuclideanSpace.norm_sq_eq]
     simp only [rH, hflat, one_pow, sum_const, card_univ, Fintype.card_coe, nsmul_eq_mul, mul_one]
@@ -504,7 +504,7 @@ private theorem cauchyAddOne_no_clean_submatrix {K : Type*} [RCLike K] {N r : �
         |>.trans_eq (by simp only [prod_const, card_univ, Fintype.card_fin, ← pow_mul, sq]))
   have hBdet : B.det = 0 := by_contra fun h => by
     have := rank_of_isUnit B ((isUnit_iff_isUnit_det B).mpr (isUnit_iff_ne_zero.mpr h))
-    linarith [(rank_submatrix_le L f g).trans hL, Fintype.card_fin (r + 1)]
+    linarith [(rank_submatrix_le_of_finite_width L f g).trans hL, Fintype.card_fin (r + 1)]
   obtain ⟨v₀_raw, hv₀_ne, hBv₀⟩ := Matrix.exists_mulVec_eq_zero_iff.mpr hBdet
   let v₀ : EuclideanSpace K (Fin (r + 1)) := WithLp.toLp 2 v₀_raw
   let w₀ : EuclideanSpace K (Fin (r + 1)) := (((‖v₀‖ : ℝ) : K)⁻¹) • v₀

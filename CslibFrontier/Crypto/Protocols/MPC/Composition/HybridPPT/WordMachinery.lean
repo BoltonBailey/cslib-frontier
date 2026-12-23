@@ -753,10 +753,9 @@ theorem isPPTOn_expandSimWord {Desc Op : Type} {arity : Op → ℕ}
         polytime
     have _ := hsimW op (subCoalition parties I)
     have _ := prependSubViewWord_polyTime parties I
-    change IsPPTOn (encExpandSimInput Desc encDesc I) (encPi encBits) fun inp => do
-      let vWord ← simW op (subCoalition parties I) _
-      let tail ← expandSimWord I simW next _
-      return prependSubViewWord parties I vWord tail
+    change IsPPTOn (encExpandSimInput Desc encDesc I) (encPi encBits) fun inp =>
+      expandSimWord I simW (.oracle _ hquery next) inp
+    simp only [expandSimWord]
     realize_ppt
 
 /-- `prependSubViewWord` on an encoded subprotocol coalition view and encoded continuation
@@ -995,9 +994,9 @@ theorem isPPTOn_kernelSuffixWord {Desc Op : Type} {arity : Op → ℕ}
       (encKernelSuffixInput_st_polyTime Desc encDesc .id')
     have _ := deliverMsgStateWord_polyTime r₀
     have _ := prependMsgSubViewWord_polyTime r₀ I
-    change IsPPTOn (encKernelSuffixInput Desc encDesc) (encKernelSuffixResult I) fun _ => do
-      let res ← kernelSuffixWord I funcW simW next _
-      return ⟨prependMsgSubViewWord r₀ I _ res.subViews, res.outputs⟩
+    change IsPPTOn (encKernelSuffixInput Desc encDesc) (encKernelSuffixResult I) fun inp =>
+      kernelSuffixWord I funcW simW (.message _ _ hsend next) inp
+    simp only [kernelSuffixWord]
     realize_ppt
   | @oracle op parties _ _ _ _ _ hquery next ih =>
     have _ := kernelQueryWords_polyTime parties hquery
@@ -1019,11 +1018,9 @@ theorem isPPTOn_kernelSuffixWord {Desc Op : Type} {arity : Op → ℕ}
     have _ := hsimW op (subCoalition parties I)
     have _ := deliverOracleStateWord_polyTime parties
     have _ := prependSubViewWord_polyTime parties I
-    change IsPPTOn (encKernelSuffixInput Desc encDesc) (encKernelSuffixResult I) fun _ => do
-      let _ ← funcW op _
-      let vWord ← simW op (subCoalition parties I) _
-      let res ← kernelSuffixWord I funcW simW next _
-      return ⟨prependSubViewWord parties I vWord res.subViews, res.outputs⟩
+    change IsPPTOn (encKernelSuffixInput Desc encDesc) (encKernelSuffixResult I) fun inp =>
+      kernelSuffixWord I funcW simW (.oracle _ hquery next) inp
+    simp only [kernelSuffixWord]
     realize_ppt
 
 /-- Exact distribution equality between `kernelSuffixWord` and encoded `kernelRun` against any
@@ -1223,9 +1220,9 @@ theorem isPPTOn_choosePrefixWord {Desc Op : Type} {arity : Op → ℕ}
       (encKernelSuffixInput_st_polyTime Desc encDesc .id')
     have _ := deliverMsgStateWord_polyTime r₀
     have _ := ih j hj
-    change IsPPTOn (encKernelSuffixInput Desc encDesc) encPrefixWordResult fun _ => do
-      let res ← choosePrefixWord I subW next j hj _
-      return ⟨res.queryWord, res.stWords, encProd encBits encBits (_, res.prefWord)⟩
+    change IsPPTOn (encKernelSuffixInput Desc encDesc) encPrefixWordResult fun inp =>
+      choosePrefixWord I subW (.message _ _ hsend next) j hj inp
+    simp only [choosePrefixWord]
     realize_ppt
   | @oracle op parties _ _ _ _ _ hquery next ih =>
     have _ := kernelQueryWords_polyTime parties hquery
@@ -1239,11 +1236,9 @@ theorem isPPTOn_choosePrefixWord {Desc Op : Type} {arity : Op → ℕ}
       have _ := deliverOracleStateWord_polyTime parties
       have _ := restrictWordTable_polyTime (subCoalition parties I)
       have _ := ih j (Nat.lt_of_succ_lt_succ hj)
-      change IsPPTOn (encKernelSuffixInput Desc encDesc) encPrefixWordResult fun _ => do
-        let r ← subW op _
-        let res ← choosePrefixWord I subW next j (Nat.lt_of_succ_lt_succ hj) _
-        return ⟨res.queryWord, res.stWords,
-          encProd encBits encBits (restrictWordTable (subCoalition parties I) r.1, res.prefWord)⟩
+      change IsPPTOn (encKernelSuffixInput Desc encDesc) encPrefixWordResult fun inp =>
+        choosePrefixWord I subW (.oracle _ hquery next) (j + 1) hj inp
+      simp only [choosePrefixWord]
       realize_ppt
 
 /-- Exact distribution equality between `choosePrefixWord` on `subRealWord` and encoded

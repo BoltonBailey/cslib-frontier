@@ -245,7 +245,7 @@ item `j`, numbered `9 + 2j` and `10 + 2j`. -/
     if dlive I.pDom k then none else some (I.pBase + k, false))
 
 /-- The negation of the antecedent, the first literals of every derived clause. -/
-@[expose] def negD : List (Literal ℕ) := I.antecedent.map Std.Sat.Literal.negate
+@[expose] def negD : List (Literal ℕ) := I.antecedent.map Std.Internal.Sat.Literal.negate
 
 /-- The direct literals of the values of item `i` not in its current domain. -/
 @[expose] def negItem (i : ℕ) : List (Literal ℕ) :=
@@ -554,7 +554,7 @@ refutations of the layer after it. -/
 /-- **The removal clause** `D ⇒ [xᵢ ≠ v]` of the value at position `k` of item `i`: the clause
 `⋁_{ℓ ∈ D} ¬ℓ ∨ [xᵢ ≠ v]`. -/
 @[expose] def remClause (i k : ℕ) : PBConstr :=
-  ⟨(I.antecedent.map Std.Sat.Literal.negate ++ [(I.var i k, false)]).map ((1, ·)), 1⟩
+  ⟨(I.antecedent.map Std.Internal.Sat.Literal.negate ++ [(I.var i k, false)]).map ((1, ·)), 1⟩
 
 /-- The removals of a layer: the values all of whose transitions lead to refuted states, by RUP
 from those refutations, the transitions and the at-least-one constraint. -/
@@ -574,7 +574,7 @@ from those refutations, the transitions and the at-least-one constraint. -/
 /-- **The removal clause** `D ⇒ [s ≠ u]` of the value at position `k` of the sum `s`, the weight
 `W` for `false` and the profit `P` for `true`. -/
 @[expose] def remSClause (s : Bool) (k : ℕ) : PBConstr :=
-  ⟨(I.antecedent.map Std.Sat.Literal.negate ++
+  ⟨(I.antecedent.map Std.Internal.Sat.Literal.negate ++
     [((if s then I.pBase else I.wBase) + k, false)]).map ((1, ·)), 1⟩
 
 /-- The removals of the sum `s`: the values of its current domain that no feasible state of the

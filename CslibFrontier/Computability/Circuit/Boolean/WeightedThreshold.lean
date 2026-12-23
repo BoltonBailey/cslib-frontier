@@ -257,7 +257,7 @@ theorem eval_eq_of_forall_mem_inputGates_lt (p : Program signature n g)
       p.eval interpretation x gate = p.eval interpretation y gate := by
   intro gate
   induction gate using Fin.strong_induction_on with
-  | h gate ih =>
+  | ind gate ih =>
     intro hbound
     by_cases hgate : gate ∈ inputGates p
     · exact h gate hgate hbound

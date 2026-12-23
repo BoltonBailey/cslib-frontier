@@ -100,11 +100,11 @@ private theorem quat_eq_zero_of_normSq_eq_zero {R : Type u} [Field R] [LinearOrd
     rw [QuaternionAlgebra.re_mul, QuaternionAlgebra.re_star, QuaternionAlgebra.imI_star,
       QuaternionAlgebra.imJ_star, QuaternionAlgebra.imK_star] at hx
     linear_combination hx
-  have h012 := (add_eq_zero_iff_of_nonneg (add_nonneg (add_nonneg (sq_nonneg _) (sq_nonneg _))
+  have h012 := (add_eq_zero_iff_of_nonneg_left (add_nonneg (add_nonneg (sq_nonneg _) (sq_nonneg _))
     (sq_nonneg _)) (sq_nonneg _)).mp hsq
-  have h01 := (add_eq_zero_iff_of_nonneg (add_nonneg (sq_nonneg _) (sq_nonneg _))
+  have h01 := (add_eq_zero_iff_of_nonneg_left (add_nonneg (sq_nonneg _) (sq_nonneg _))
     (sq_nonneg _)).mp h012.1
-  have h0 := (add_eq_zero_iff_of_nonneg (sq_nonneg _) (sq_nonneg _)).mp h01.1
+  have h0 := (add_eq_zero_iff_of_nonneg_left (sq_nonneg _) (sq_nonneg _)).mp h01.1
   exact QuaternionAlgebra.ext (sq_eq_zero_iff.mp h0.1) (sq_eq_zero_iff.mp h0.2)
     (sq_eq_zero_iff.mp h01.2) (sq_eq_zero_iff.mp h012.2)
 

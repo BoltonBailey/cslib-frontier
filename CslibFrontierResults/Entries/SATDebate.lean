@@ -41,7 +41,8 @@ register_result "sat-debate-cross-examination" where
     crossExam_alice_of_isBehaviorNash, crossExam_debateLength_le and \
     crossExam_report_of_isBehaviorNash are unchanged since that commit. Two definitions they name \
     changed in form after it (Transcripts became a structure; literal negation is written with \
-    Std.Sat.Literal.negate). Those changes, the docstrings and this entry were checked against the \
+    Std.Internal.Sat.Literal.negate). Those changes, the docstrings and this entry were checked \
+    against the \
     same source by a non-author agent of the authoring account (Claude Code, Claude Opus 5.5), in \
     a full check at 995404049f and a delta check at 49677acf98, also recorded on #17630. An \
     outside-authoring-fleet agent (frontier-source-18170), again not a human review, then compared \

@@ -274,7 +274,7 @@ theorem decodeTree_preorder (φ : CNF ℕ) :
         List.append_assoc, ih₁]
       simp only [ih₂]
       obtain ⟨v, b⟩ := l
-      cases b <;> simp [searchTree, hs, litCode, litCodeBy, Std.Sat.Literal.negate]
+      cases b <;> simp [searchTree, hs, litCode, litCodeBy, Std.Internal.Sat.Literal.negate]
       omega
   termination_by fuel => fuel
 

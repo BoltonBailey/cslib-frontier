@@ -72,11 +72,12 @@ theorem blockRank_add_pivots_le [Finite V] (S X Y : Set V) (hSX : S ⊆ X)
     simp [M, r', c', hp]
   rw [blockRank_eq_rank, blockRank_eq_rank]
   refine (Nat.add_le_add
-    (rank_submatrix_le (M.submatrix ((↑) : {v : ↥X | v.val ∈ S} → ↥X) id)
+    (rank_submatrix_le_of_finite_width (M.submatrix ((↑) : {v : ↥X | v.val ∈ S} → ↥X) id)
       (fun v : ↥S ↦ ⟨⟨v, hSX v.property⟩, v.property⟩) id) ?_).trans
     (M.rank_submatrix_add_le_of_eq_zero _ _ hzero)
   exact ((rank_of_det_ne_zero hdet).trans (Fintype.card_fin k)).symm.trans_le <|
-    rank_submatrix_le (M.submatrix id ((↑) : Set.range c' → ↥Y)) r' (fun i ↦ ⟨c' i, i, rfl⟩)
+    rank_submatrix_le_of_finite_width (M.submatrix id ((↑) : Set.range c' → ↥Y)) r'
+      (fun i ↦ ⟨c' i, i, rfl⟩)
 
 variable [Fintype V]
 

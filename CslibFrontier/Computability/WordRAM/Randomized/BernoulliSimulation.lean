@@ -72,7 +72,7 @@ private theorem step_deterministic {o : Outcome r} (h : WordRAM.step w p.program
   have hr := stepRand_eq_ofOutcome_of_ne_rand (w := w) (p := p.program) (s := s)
     (fun _ _ hpc => hok (h.symm.trans (step_rand hpc)))
   rw [h] at hr
-  unfold step
+  dsimp only [step]
   split
   · rename_i hpc
     exact False.elim (hok (h.symm.trans (step_rand hpc)))

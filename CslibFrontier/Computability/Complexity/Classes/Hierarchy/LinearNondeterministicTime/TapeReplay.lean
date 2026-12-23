@@ -569,7 +569,7 @@ private lemma seg_inReplay_move {raw w : List Bool} {pos p : ℕ} {mov : SignTyp
     exact ⟨hp, (seg_step_adv inTapeCheckTM_tr (.readMov1 (decide (p = 0)) m0)
       (some (.readExp0 (decide (p = 0)))) (wordTape raw) none 0 hmem_p hmem_p hin3
       (by simp [inAct, hdm]) rfl rfl (by simp)).mono (Nat.le_succ 1)⟩
-  | pos =>
+  | one =>
     set c := p = 0 ∨ (if p = 0 then none else raw[p - 1]?).isSome
     have hcond : (decide (p = 0) || (wordTape raw (p : ℤ)).isSome) = decide c := by
       rw [wordTape_eq_inputAt, inputAt]
@@ -578,14 +578,14 @@ private lemma seg_inReplay_move {raw w : List Bool} {pos p : ℕ} {mov : SignTyp
       · simp only [c, h0, decide_false, Bool.false_or, ↓reduceIte, false_or]
         rw [Bool.eq_iff_iff, decide_eq_true_eq]
     by_cases hc : c
-    · have hp1 : nextInPos raw p .pos = p + 1 := by simp [nextInPos, c, hc]
+    · have hp1 : nextInPos raw p 1 = p + 1 := by simp [nextInPos, c, hc]
       have hp1_le : p + 1 ≤ raw.length + 1 := by grind
       refine ⟨hp1.symm ▸ hp1_le, ?_⟩
       rw [hp1, show decide (p + 1 = 0) = false by simp]
       exact (seg_step_adv inTapeCheckTM_tr (.readMov1 (decide (p = 0)) m0) (some (.readExp0 false))
         (wordTape raw) none 1 hmem_p (mem_inTapeCells_nat raw hp1_le) hin3
         (by simp [inAct, hdm, hcond, hc]) rfl rfl (by simp)).mono (Nat.le_succ 1)
-    · have hp1 : nextInPos raw p .pos = p := by simp [nextInPos, c, hc]
+    · have hp1 : nextInPos raw p 1 = p := by simp [nextInPos, c, hc]
       have hp0 : decide (p = 0) = false := decide_eq_false (fun h => hc (Or.inl h))
       refine ⟨hp1.symm ▸ hp, ?_⟩
       rw [hp1]
@@ -593,7 +593,7 @@ private lemma seg_inReplay_move {raw w : List Bool} {pos p : ℕ} {mov : SignTyp
       exact (seg_step_adv inTapeCheckTM_tr (.readMov1 false m0) (some (.readExp0 false))
         (wordTape raw) none 0 hmem_p hmem_p hin3
         (by simp [inAct, hdm, hcond, hc]) rfl rfl (by simp)).mono (Nat.le_succ 1)
-  | neg =>
+  | neg_one =>
     have hp1_le : p - 1 ≤ raw.length + 1 := by omega
     have hmem_p1 := mem_inTapeCells_nat raw hp1_le
     refine ⟨hp1_le, ?_⟩

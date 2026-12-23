@@ -154,7 +154,7 @@ private def d1SystemQ : UnitaryFourierSystem (DihedralGroup 1) ℚ (Fin 2) (fun 
     match i with
     | 0 =>
       ext a b; fin_cases a; fin_cases b
-      simp only [MonoidHom.one_apply, Matrix.conjTranspose_one, Matrix.one_mul]
+      simp only [one_apply, Matrix.conjTranspose_one, Matrix.one_mul]
     | 1 =>
       ext a b; fin_cases a; fin_cases b
       cases g <;>
@@ -167,7 +167,7 @@ private def d1SystemQ : UnitaryFourierSystem (DihedralGroup 1) ℚ (Fin 2) (fun 
     have hcard : (Fintype.card (DihedralGroup 1) : ℚ) = 2 := by
       rw [DihedralGroup.card]; norm_num
     rw [hcard]
-    simp only [MonoidHom.one_apply, d1SignMat, MonoidHom.coe_mk, OneHom.coe_mk, Matrix.trace,
+    simp only [one_apply, d1SignMat, MonoidHom.coe_mk, OneHom.coe_mk, Matrix.trace,
       Matrix.diag_apply, Matrix.one_apply_eq, Fin.sum_univ_one]
     change (1 : ℚ) * 1 + 1 * 1 = 2
     norm_num
@@ -179,7 +179,7 @@ private def d1SystemQ : UnitaryFourierSystem (DihedralGroup 1) ℚ (Fin 2) (fun 
       subst hi
       exact absurd rfl hg
     | sr i =>
-      simp only [MonoidHom.one_apply, d1SignMat, MonoidHom.coe_mk, OneHom.coe_mk, Matrix.trace,
+      simp only [one_apply, d1SignMat, MonoidHom.coe_mk, OneHom.coe_mk, Matrix.trace,
         Matrix.diag_apply, Matrix.one_apply_eq, Matrix.of_apply, Fin.sum_univ_one]
       norm_num
 
@@ -224,7 +224,7 @@ example :
       frobInner (fourierMat (d1SystemQ.rep i) d1F) (fourierMat (d1SystemQ.rep i) d1H)) = -58 := by
     rw [Fin.sum_univ_two]
     simp only [d1SystemQ, frobInner, fourierMat, sum_dihedral1, d1F, d1H, d1SignMat,
-      MonoidHom.coe_mk, OneHom.coe_mk, MonoidHom.one_apply, Matrix.trace, Matrix.diag_apply,
+      MonoidHom.coe_mk, OneHom.coe_mk, one_apply, Matrix.trace, Matrix.diag_apply,
       Matrix.mul_apply, Matrix.conjTranspose_apply, Matrix.add_apply, Matrix.smul_apply,
       Matrix.one_apply_eq, Matrix.of_apply, Fin.sum_univ_one, smul_eq_mul, star_trivial]
     have h1 : (DihedralGroup.r (0 : ZMod 1)) = 1 := rfl
@@ -438,7 +438,7 @@ private noncomputable def s3RealSystem :
   regularChar_ne_one g hg := by
     have htr0 : (s3Rep 0 g).trace = 1 := by
       change ((1 : Equiv.Perm (Fin 3) →* Matrix (Fin 1) (Fin 1) ℝ) g).trace = 1
-      rw [MonoidHom.one_apply, Matrix.trace_one, Fintype.card_fin, Nat.cast_one]
+      rw [one_apply, Matrix.trace_one, Fintype.card_fin, Nat.cast_one]
     have htr1 : (s3Rep 1 g).trace = ((Equiv.Perm.sign g : ℤ) : ℝ) := by
       change (s3SignRepR g).trace = _
       simp only [s3SignRepR, MonoidHom.coe_mk, OneHom.coe_mk, Matrix.trace, Matrix.diag_apply,
@@ -521,7 +521,7 @@ private def unitSystemR : UnitaryFourierSystem Unit ℝ (Fin 1) (fun _ => 1) whe
     change (1 : Matrix (Fin 1) (Fin 1) ℝ)ᵀ * 1 = 1
     rw [Matrix.transpose_one, Matrix.one_mul]
   regularChar_one := by
-    simp only [Fin.sum_univ_one, MonoidHom.one_apply, Matrix.trace_one, Fintype.card_fin,
+    simp only [Fin.sum_univ_one, one_apply, Matrix.trace_one, Fintype.card_fin,
       Fintype.card_unit, Nat.cast_one, mul_one]
   regularChar_ne_one g hg := absurd (Subsingleton.elim g 1) hg
 
@@ -648,7 +648,7 @@ example :
         match i with
         | 0 =>
           ext a b; fin_cases a; fin_cases b
-          simp only [MonoidHom.one_apply, Matrix.conjTranspose_one, Matrix.one_mul]
+          simp only [one_apply, Matrix.conjTranspose_one, Matrix.one_mul]
         | 1 =>
           ext a b; fin_cases a; fin_cases b
           cases g <;>
@@ -661,7 +661,7 @@ example :
         have hcardC : (Fintype.card (DihedralGroup 1) : ℂ) = 2 := by
           rw [DihedralGroup.card]; norm_num
         rw [hcardC]
-        simp only [MonoidHom.one_apply, signC, MonoidHom.coe_mk, OneHom.coe_mk, Matrix.trace,
+        simp only [one_apply, signC, MonoidHom.coe_mk, OneHom.coe_mk, Matrix.trace,
           Matrix.diag_apply, Matrix.one_apply_eq, Fin.sum_univ_one]
         change (1 : ℂ) * 1 + 1 * 1 = 2
         norm_num
@@ -673,7 +673,7 @@ example :
           subst hi
           exact absurd rfl hg
         | sr i =>
-          simp only [MonoidHom.one_apply, signC, MonoidHom.coe_mk, OneHom.coe_mk, Matrix.trace,
+          simp only [one_apply, signC, MonoidHom.coe_mk, OneHom.coe_mk, Matrix.trace,
             Matrix.diag_apply, Matrix.one_apply_eq, Matrix.of_apply, Fin.sum_univ_one]
           norm_num }
   have h1 : (DihedralGroup.r (0 : ZMod 1)) = 1 := rfl

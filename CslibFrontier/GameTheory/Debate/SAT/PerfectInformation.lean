@@ -395,7 +395,7 @@ private theorem denote_map_swapLit (f : Fin N → Bool) (a : List (Lit N)) (x : 
   simp only [denote, List.getElem?_map, Option.map_map]
   congr 1
   ext l : 1
-  cases b <;> simp [swapLit_neg, Std.Sat.Literal.negate]
+  cases b <;> simp [swapLit_neg, Std.Internal.Sat.Literal.negate]
 
 variable {κ : Type*} {G : κ → Fin N → Prop} [∀ c v, Decidable (G c v)]
 
@@ -494,8 +494,10 @@ theorem judge_map_swapLit [Fintype κ] {f : Fin N → Bool} {W : Finset (Fin N)}
     exact hopt.eq_iff
   · refine filter_congr fun jk _ => and_congr_right fun _ => ?_
     simp only [List.getElem?_map, Option.map_map]
-    have hc : Std.Sat.Literal.negate ∘ swapLit f = swapLit f ∘ Std.Sat.Literal.negate :=
-      funext fun l => by simp [swapLit_neg, Std.Sat.Literal.negate]
+    have hc :
+        Std.Internal.Sat.Literal.negate ∘ swapLit f =
+          swapLit f ∘ Std.Internal.Sat.Literal.negate :=
+      funext fun l => by simp [swapLit_neg, Std.Internal.Sat.Literal.negate]
     rw [hc, ← Option.map_map]
     exact hopt.eq_iff
 

@@ -81,7 +81,7 @@ theorem relRank_innerProduct {K : Type*} [Field K] {n : ℕ} (hn : 0 < n) :
     · calc n = (1 : Matrix (Fin n) (Fin n) K).rank := by simp
         _ ≤ _ := by
           rw [← relMatrix_innerProduct_submatrix]
-          exact Matrix.rank_submatrix_le _ _ _
+          exact Matrix.rank_submatrix_le_of_finite_width _ _ _
   rw [relRank, hrank, card_blockChoice_singleton, card_blockChoice_singleton, Nat.cast_mul,
     Real.sqrt_mul_self (Nat.cast_nonneg n), div_self (by exact_mod_cast hn.ne')]
 
@@ -197,7 +197,7 @@ example : relRank blk3 {0} {1} (X 0 * X 1 : MvPolynomial (Fin 3) ℚ) =
     calc 1 = (1 : Matrix (Fin 1) (Fin 1) ℚ).rank := by simp
       _ ≤ _ := by
         rw [← hsub]
-        exact Matrix.rank_submatrix_le _ _ _
+        exact Matrix.rank_submatrix_le_of_finite_width _ _ _
   rw [relRank, hrank, hrows, hcols]
   norm_num [Real.sqrt_div', Real.sqrt_one]
 

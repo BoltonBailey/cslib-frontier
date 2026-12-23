@@ -299,7 +299,7 @@ theorem testBit_litMask (ls : List (Literal ℕ)) (l : Literal ℕ) :
 /-- **The residual of a clause** under the literals set in the bitmask `mask`, as
 `Cslib.Logic.PL.Clause.residual` under a trail. -/
 def residualMask (c : Clause ℕ) (mask : ℕ) : Clause.Residual :=
-  match c.filter (fun l => !mask.testBit (litCode (Std.Sat.Literal.negate l))) with
+  match c.filter (fun l => !mask.testBit (litCode (Std.Internal.Sat.Literal.negate l))) with
   | [] => .empty
   | l :: ls => if ls.all (· == l) then .unit l else .other
 
@@ -354,7 +354,7 @@ def checkLRATKernelAux (lpr : Bool) : ClauseTrie → List LRAT.IntAction → Boo
       prWith db.get db.all cl w hints.toList [] &&
         checkLRATKernelAux lpr (db.insert id (some cl)) rest
     | none =>
-      propagateKernel db (litMask ((Clause.ofDIMACS c.toList).map Std.Sat.Literal.negate))
+      propagateKernel db (litMask ((Clause.ofDIMACS c.toList).map Std.Internal.Sat.Literal.negate))
           hints.toList &&
         checkLRATKernelAux lpr (db.insert id (some (Clause.ofDIMACS c.toList))) rest
   | db, .addRat id c _ rup rat :: rest =>

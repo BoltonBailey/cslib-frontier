@@ -104,15 +104,16 @@ end Derivation
 first premise propagates `v`, and then every literal of the second is false. -/
 theorem propagateHints_resolvent {db : List (ℕ × Clause ℕ)} {i₁ i₂ v : ℕ} {c₁ c₂ : Clause ℕ}
     (h₁ : db.find? (·.1 == i₁) = some (i₁, c₁)) (h₂ : db.find? (·.1 == i₂) = some (i₂, c₂)) :
-    propagateHints db ((c₁.resolvent c₂ v).map Std.Sat.Literal.negate) [i₁, i₂] = true := by
+    propagateHints db ((c₁.resolvent c₂ v).map Std.Internal.Sat.Literal.negate)
+      [i₁, i₂] = true := by
   have hT : ∀ l ∈ c₁.resolvent c₂ v,
-      Std.Sat.Literal.negate l ∈ (c₁.resolvent c₂ v).map Std.Sat.Literal.negate :=
+      Std.Internal.Sat.Literal.negate l ∈ (c₁.resolvent c₂ v).map Std.Internal.Sat.Literal.negate :=
     fun l hl => List.mem_map.2 ⟨l, hl, rfl⟩
   refine propagateHints_cons_of_forall_ne (l := (v, true)) h₁
     (fun m hm hne => hT m (Clause.mem_resolvent.2 (.inl ⟨hm, hne⟩))) fun _ _ => ?_
   exact propagateHints_cons_of_forall_ne (l := (v, false)) h₂
     (fun m hm hne => List.mem_cons_of_mem _ (hT m (Clause.mem_resolvent.2 (.inr ⟨hm, hne⟩))))
-    fun _ h => (h (by simp [Std.Sat.Literal.negate])).elim
+    fun _ h => (h (by simp [Std.Internal.Sat.Literal.negate])).elim
 
 /-- A database that numbers every clause of the formula as `checkLRUP` does, and every other
 entry below `k`. -/

@@ -96,9 +96,9 @@ theorem litCode_injective : Function.Injective litCode :=
 
 /-- **Flipping the low bit negates**: the code of the negation of a literal. -/
 theorem litCodeBy_xor_one (l : Literal α) :
-    litCodeBy f l ^^^ 1 = litCodeBy f (Std.Sat.Literal.negate l) := by
+    litCodeBy f l ^^^ 1 = litCodeBy f (Std.Internal.Sat.Literal.negate l) := by
   obtain ⟨v, b⟩ := l
-  simp only [litCodeBy, Std.Sat.Literal.negate]
+  simp only [litCodeBy, Std.Internal.Sat.Literal.negate]
   cases b
   · simp only [Bool.toNat_false, Nat.add_zero, Bool.not_false, Bool.toNat_true]
     exact Nat.xor_one_of_even (even_two_mul _)
@@ -108,9 +108,9 @@ theorem litCodeBy_xor_one (l : Literal α) :
 
 /-- Negating a literal raises its code by at most one. -/
 theorem litCodeBy_negate_le (l : Literal α) :
-    litCodeBy f (Std.Sat.Literal.negate l) ≤ litCodeBy f l + 1 := by
+    litCodeBy f (Std.Internal.Sat.Literal.negate l) ≤ litCodeBy f l + 1 := by
   obtain ⟨v, b⟩ := l
-  cases b <;> simp only [litCodeBy, Std.Sat.Literal.negate, Bool.not_false, Bool.not_true,
+  cases b <;> simp only [litCodeBy, Std.Internal.Sat.Literal.negate, Bool.not_false, Bool.not_true,
     Bool.toNat_false, Bool.toNat_true] <;> omega
 
 end Cslib.Algorithms.WordRAM.ClauseCode

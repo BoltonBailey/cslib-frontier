@@ -131,7 +131,7 @@ theorem card_restrictedSumset_ge_of_card_one {G : Type*} [AddCommGroup G] [Decid
     {A B : Finset G} (hA : A.card = 1) :
     B.card - 1 ≤ (restrictedSumset A B).card := by
   obtain ⟨a₀, rfl⟩ := Finset.card_eq_one.mp hA
-  exact Finset.pred_card_le_card_erase.trans <|
+  exact Finset.card_sub_one_le_card_erase.trans <|
     (Finset.card_image_of_injective (s := B.erase a₀) (add_right_injective a₀)).symm.trans_le <|
       Finset.card_le_card <| Finset.image_subset_iff.mpr fun b hb =>
         mem_restrictedSumset_of_ne (Finset.mem_singleton_self a₀)

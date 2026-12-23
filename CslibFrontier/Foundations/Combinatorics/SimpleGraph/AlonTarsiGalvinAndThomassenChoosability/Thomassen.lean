@@ -86,8 +86,8 @@ inductive IsThomassenReducible {V : Type u} [DecidableEq V] (G : SimpleGraph V) 
 
 private lemma card_erase_two_ge {α : Type*} [DecidableEq α] (s : Finset α) (a b : α) :
     s.card - 2 ≤ ((s.erase a).erase b).card := by
-  grind [Finset.pred_card_le_card_erase (s := s) (a := a),
-    Finset.pred_card_le_card_erase (s := s.erase a) (a := b)]
+  grind [Finset.card_sub_one_le_card_erase (s := s) (a := a),
+    Finset.card_sub_one_le_card_erase (s := s.erase a) (a := b)]
 
 private lemma exists_mem_erase_two {α : Type*} {s : Finset α}
     (hs : 3 ≤ s.card) (a b : α) : ∃ x ∈ s, x ≠ a ∧ x ≠ b := by

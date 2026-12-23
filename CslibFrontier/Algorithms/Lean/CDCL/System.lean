@@ -255,9 +255,10 @@ theorem negate_not_mem {M : Trail} (hM : (vars M).Nodup) {l : Literal ℕ} (h : 
     l.negate ∉ lits M := fun hneg => by
   obtain ⟨e₁, he₁, rfl⟩ := List.mem_map.1 h
   obtain ⟨e₂, he₂, h₂⟩ := List.mem_map.1 hneg
-  have heq := List.inj_on_of_nodup_map hM he₁ he₂ (by simp [Entry.var, h₂, Std.Sat.Literal.negate])
+  have heq := List.inj_on_of_nodup_map hM he₁ he₂
+    (by simp [Entry.var, h₂, Std.Internal.Sat.Literal.negate])
   exact Bool.not_ne_self e₁.lit.2
-    (by simpa [heq, Std.Sat.Literal.negate] using congrArg Prod.snd h₂)
+    (by simpa [heq, Std.Internal.Sat.Literal.negate] using congrArg Prod.snd h₂)
 
 theorem entailed_append {φ : CNF ℕ} {N M : Trail} (h : Entailed φ (N ++ M)) : Entailed φ M :=
   match N, h with
@@ -345,7 +346,7 @@ exactly when the literal is on the trail. -/
 theorem Trail.partialAssignment_eq_some_iff {M : Trail} (hM : (Trail.vars M).Nodup)
     (l : Literal ℕ) : Trail.partialAssignment M l.1 = some l.2 ↔ l ∈ Trail.lits M := by
   have := @Trail.negate_not_mem M hM (l.1, false)
-  rcases l with ⟨v, _ | _⟩ <;> grind [Trail.partialAssignment, Std.Sat.Literal.negate]
+  rcases l with ⟨v, _ | _⟩ <;> grind [Trail.partialAssignment, Std.Internal.Sat.Literal.negate]
 
 /-- A trail that falsifies no clause of `F` and assigns every variable of `F` has a literal of
 every clause of `F`. -/
@@ -355,7 +356,7 @@ theorem Trail.exists_mem_lits {M : Trail} {F : CNF ℕ} (hnoconf : ∀ c ∈ F, 
   obtain ⟨⟨v, s⟩, hl, _⟩ : ∃ l ∈ c, l.negate ∉ Trail.lits M := by grind
   obtain ⟨⟨⟨v', s'⟩, _⟩, hmem, hl'⟩ := List.mem_map.1 (htotal v (CNF.mem_vars.2 ⟨c, hc, s, hl⟩))
   exact ⟨(v, s), hl, by cases s <;> cases s' <;>
-    grind [Trail.lits, List.mem_map_of_mem (f := Entry.lit) hmem, Std.Sat.Literal.negate]⟩
+    grind [Trail.lits, List.mem_map_of_mem (f := Entry.lit) hmem, Std.Internal.Sat.Literal.negate]⟩
 
 /-- **The trail is a model** [NieuwenhuisOliverasTinelli2006, §2.1]: in a running state with no
 false clause that assigns every variable, every clause of `φ` has a literal on the trail. -/
@@ -373,7 +374,7 @@ theorem RunInv.eval_model {φ : CNF ℕ} {V : List ℕ} {M : Trail} {F : CNF ℕ
     φ.eval (Trail.assignment M) = true :=
   (CNF.eval_eq_true_iff _ _).2 fun c hc => (Clause.eval_eq_true_iff _ c).2 <|
     (h.trail_model hnoconf htotal c hc).elim fun ⟨v, s⟩ ⟨hl, hlM⟩ => ⟨(v, s), hl, by
-      grind [Trail.negate_not_mem h.nodup hlM, Trail.assignment, Std.Sat.Literal.negate]⟩
+      grind [Trail.negate_not_mem h.nodup hlM, Trail.assignment, Std.Internal.Sat.Literal.negate]⟩
 
 /-- A trail with a decision splits at its newest decision. -/
 theorem Trail.exists_split {M : Trail} (h : ∃ e ∈ M, e.decision = true) :
@@ -399,10 +400,11 @@ theorem RunInv.backjump_decisions {φ : CNF ℕ} {V : List ℕ} {N M₀ : Trail}
             ⟨l.negate, (List.mem_append.1 hl).elim (fun h => Bool.noConfusion (hN _ h)) fun h =>
               (List.mem_cons.1 h).elim (fun h => congrArg (·.lit.negate) h ▸ .head _) fun h =>
                 .tail _ (List.mem_map.2 ⟨_, List.mem_filter.2 ⟨h, rfl⟩, rfl⟩),
-              by rcases l with ⟨_, _ | _⟩ <;> simp_all [Literal.eval, Std.Sat.Literal.negate]⟩) hcM)
+              by rcases l with ⟨_, _ | _⟩ <;>
+                simp_all [Literal.eval, Std.Internal.Sat.Literal.negate]⟩) hcM)
     (.head _)
     (fun _ hl' hne => by grind [Trail.decisionClause, Trail.lits, negate_negate])
-    (Trail.nodup_split h.nodup).1 (.inr (by simp [Trail.vars, Std.Sat.Literal.negate]))
+    (Trail.nodup_split h.nodup).1 (.inr (by simp [Trail.vars, Std.Internal.Sat.Literal.negate]))
 
 /-- **Fail or Backjump applies** [NieuwenhuisOliverasTinelli2006, Lemma 2.8]: in a running state
 with a false clause, Fail applies if the trail has no decision, and otherwise Backjump applies,

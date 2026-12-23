@@ -783,7 +783,7 @@ theorem choose_half_sub_one_le_countQueries_optimalAlloc
       = (Finset.powersetCard k (Finset.univ : Finset M)).card - 1 := by
           rw [Finset.card_powersetCard, Finset.card_univ]
     _ ≤ ((Finset.powersetCard k (Finset.univ : Finset M)).erase (a₀.bundle 0)).card :=
-          Finset.pred_card_le_card_erase
+          Finset.card_sub_one_le_card_erase
     _ ≤ (ValueQuery.queriedSets (ValueQuery.oracleOf v₀) prog).card := Finset.card_le_card hsub
     _ ≤ prog.countQueries (ValueQuery.oracleOf v₀) :=
           ValueQuery.card_queriedSets_le_countQueries _ _

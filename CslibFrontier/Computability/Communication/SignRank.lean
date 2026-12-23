@@ -208,7 +208,8 @@ increase the sign-rank. -/
 theorem signRank_comap_le [Finite Y] [Finite Y'] (f : X → Y → Bool) (a : X' → X) (b : Y' → Y) :
     signRank (fun x y => f (a x) (b y)) ≤ signRank f := by
   obtain ⟨A, hA, hr⟩ := exists_signRepresents_rank_eq f
-  exact (signRank_le_rank (hA.submatrix a b)).trans (hr ▸ Matrix.rank_submatrix_le A a b)
+  exact (signRank_le_rank (hA.submatrix a b)).trans
+    (hr ▸ Matrix.rank_submatrix_le_of_finite_width A a b)
 
 /-- Negating a function does not change its sign-rank. -/
 @[simp] theorem signRank_not [Finite Y] (f : X → Y → Bool) :

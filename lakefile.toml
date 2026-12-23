@@ -37,7 +37,7 @@ autoImplicit = false
 [[require]]
 name = "cslib"
 git = "https://github.com/leanprover/cslib"
-rev = "563b555c8d96cd552e9943adf7bf560801c12603"
+rev = "b4c4db6e49352b4aafc625fd2a1e793002aca4dd"
 
 # Built from a `.submodules` glob (matching `CslibFrontierResults` and `CslibFrontierTests`)
 # so concurrent PRs adding modules under `CslibFrontier/` never collide on a checked-in

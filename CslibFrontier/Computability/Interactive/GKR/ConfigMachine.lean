@@ -294,10 +294,10 @@ private theorem tapeStep_window {l r : ℕ} (hwin : l + 1 + (r + 1) + 1 = 2 ^ b)
   simp only [hcell]
   symm
   cases d with
-  | neg => simpa [ptrMove, ← sub_eq_add_neg, tapeStep] using window_moveDown hwin hd p hv hr
+  | neg_one => simpa [ptrMove, ← sub_eq_add_neg, tapeStep] using window_moveDown hwin hd p hv hr
   | zero =>
     simpa [ptrMove, tapeStep, hv] using window_stay (by omega) (fun x => (cell x).val) p hv
-  | pos => simpa [ptrMove, tapeStep] using window_moveUp hwin hd p hv hl
+  | one => simpa [ptrMove, tapeStep] using window_moveUp hwin hd p hv hl
 
 /-- Output-tag updates preserve any strict upper bound `B ≥ 3`. -/
 theorem outputStep_lt {B o : ℕ} (hB : 3 ≤ B) (ho : o < B) (e : Option Bool) :

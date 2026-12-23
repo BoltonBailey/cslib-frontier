@@ -321,7 +321,8 @@ theorem sum_err_ge_two_pow_sub_of_lowDegree {ι : Type*} [Fintype ι] [Decidable
     rw [hexp, pow_succ]
     have hpos : 1 ≤ 2 ^ (k - r) := Nat.one_le_two_pow
     omega
-  have h2 := Finset.pred_card_le_card_erase (s := univ.filter fun z : ι → Bool => Q z ≠ 0) (a := z₀)
+  have h2 := Finset.card_sub_one_le_card_erase
+    (s := univ.filter fun z : ι → Bool => Q z ≠ 0) (a := z₀)
   have hcard_err : 2 ^ (k - r) ≤ #(univ.filter fun z : ι → Bool => err z = 1) := by
     have h3 : 2 ^ (k - r) ≤ #((univ.filter fun z : ι → Bool => Q z ≠ 0).erase z₀) := by omega
     exact h3.trans (Finset.card_le_card hsub)

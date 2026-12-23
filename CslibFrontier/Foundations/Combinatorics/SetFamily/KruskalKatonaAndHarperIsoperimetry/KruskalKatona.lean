@@ -720,7 +720,10 @@ private theorem cascadeIterShadow_mono {k s u v : ℕ} (hs : 1 ≤ s) (hsk : s �
   have hmono : ∀ t : ℕ, ∀ 𝒜 ℬ : Finset (Finset (Fin N)), 𝒜 ⊆ ℬ → ∂^[t] 𝒜 ⊆ ∂^[t] ℬ := fun t => by
     induction t with
     | zero => exact fun _ _ h => h
-    | succ t ih => exact fun _ _ h => ih _ _ (Finset.shadow_mono h)
+    | succ t ih =>
+      intro _ _ h
+      rw [Function.iterate_succ_apply, Function.iterate_succ_apply]
+      exact ih _ _ (Finset.shadow_mono h)
   exact hmono s _ _ (colexInitSeg_mono huv)
 
 /-- **Lovász's integer-binomial shadow theorem** without upper ground-set cap `x ≤ n` and including

@@ -56,7 +56,9 @@ private theorem length_dropDelimited_iterate_le (n : ℕ) (w : List Bool) :
     (dropDelimited^[n] w).length ≤ w.length := by
   induction n generalizing w with
   | zero => exact le_rfl
-  | succ n ih => exact (ih _).trans (length_dropDelimited_le w)
+  | succ n ih =>
+    rw [Function.iterate_succ_apply]
+    exact (ih _).trans (length_dropDelimited_le w)
 
 /-- Dropping a fixed number of frames is linear. -/
 private theorem dropDelimited_iterate (n : ℕ) :

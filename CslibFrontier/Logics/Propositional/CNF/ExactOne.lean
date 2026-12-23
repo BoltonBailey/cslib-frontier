@@ -117,13 +117,15 @@ theorem CNF.evalOne_congr {σ τ : V → Bool} {φ : CNF V}
 /-- Clauses forbidding simultaneous truth of each pair of literal positions. -/
 def Clause.atMostOneOccurrences : Clause V → CNF V
   | [] => []
-  | l :: c => c.map (fun k => [Std.Sat.Literal.negate l, Std.Sat.Literal.negate k]) ++
-      atMostOneOccurrences c
+  | l :: c =>
+      c.map (fun k => [Std.Internal.Sat.Literal.negate l, Std.Internal.Sat.Literal.negate k]) ++
+        atMostOneOccurrences c
 
 /-- Enumerate each later literal position after its first position. -/
 theorem Clause.atMostOneOccurrences_eq_flatMap (c : Clause V) :
     c.atMostOneOccurrences = c.zipIdx.flatMap fun p =>
-      (c.drop (p.2 + 1)).map fun l => [Std.Sat.Literal.negate p.1, Std.Sat.Literal.negate l] := by
+      (c.drop (p.2 + 1)).map fun l =>
+        [Std.Internal.Sat.Literal.negate p.1, Std.Internal.Sat.Literal.negate l] := by
   induction c with
   | nil => rfl
   | cons l c ih =>
@@ -144,7 +146,8 @@ theorem Clause.eval_atMostOneOccurrences (σ : V → Bool) (c : Clause V) :
   induction c with
   | nil => simp [Clause.atMostOneOccurrences]
   | cons l c ih =>
-    have head : CNF.eval σ (c.map fun k => [Std.Sat.Literal.negate l, Std.Sat.Literal.negate k]) =
+    have head : CNF.eval σ (c.map fun k =>
+          [Std.Internal.Sat.Literal.negate l, Std.Internal.Sat.Literal.negate k]) =
         true ↔ (Literal.eval σ l = true → c.countP (Literal.eval σ) = 0) := by
       cases h : Literal.eval σ l <;> simp [CNF.eval, Clause.eval, List.countP_eq_zero, h]
     rw [Clause.atMostOneOccurrences, CNF.eval_append, Bool.and_eq_true, head, ih]
@@ -210,7 +213,7 @@ theorem Clause.atMostOneOccurrences_relabel (f : V → W) (c : Clause V) :
   | cons l c ih =>
     simp only [Clause.relabel, CNF.relabel] at ih
     simp [Clause.relabel, Clause.atMostOneOccurrences, CNF.relabel, ih,
-      List.map_map, Function.comp_def, Std.Sat.Literal.negate]
+      List.map_map, Function.comp_def, Std.Internal.Sat.Literal.negate]
 
 /-- The clause encoding commutes with renaming variables. -/
 theorem Clause.oneEncoding_relabel (f : V → W) (c : Clause V) :

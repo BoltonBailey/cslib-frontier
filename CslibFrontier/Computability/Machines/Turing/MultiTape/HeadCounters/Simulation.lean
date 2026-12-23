@@ -508,12 +508,12 @@ private lemma Encodes.move {f : ℤ → Option Bool} {p : ℤ} {cs : Fin (k + k 
       Encodes (update f p s) (p + d.cast) (cs' (lo j)) (cs' (hi j)) := by
   cases d with
   | zero => exact (hd rfl).elim
-  | neg =>
-    simpa only [SignType.neg_eq_neg_one, target, source, moveStacks, reduceCtorEq, ↓reduceIte,
+  | neg_one =>
+    simpa only [target, source, moveStacks, show (-1 : SignType) ≠ 1 by decide, ↓reduceIte,
       SignType.coe_neg_one, ← sub_eq_add_neg, update_self, update_of_ne (lo_ne_hi j j).symm]
       using h.move_left s
-  | pos =>
-    simpa only [SignType.pos_eq_one, target, source, moveStacks, ↓reduceIte, SignType.coe_one,
+  | one =>
+    simpa only [target, source, moveStacks, ↓reduceIte, SignType.coe_one,
       update_self, update_of_ne (lo_ne_hi j j)] using h.move_right s
 
 /-- After an action, the written symbol replaces the scanned one. -/

@@ -360,15 +360,15 @@ private theorem onDelimitedFst_oneStep (machine : MultiTapePTM k Bool State) (w 
   by_cases hend : cfg.tapes.inputPos.val = x.length + 1
   · have hhd := step_onDelimitedFst_atEnd machine w hs hend bit
     cases ha : act.inputTape with
-    | zero | pos =>
+    | zero | one =>
       have hpos' : ((machine.withCoin bit).step cfg).tapes.inputPos.val = x.length + 1 := by
         simp [hpos_m, ha, hend, moveInputPos_zero, MultiTapeTM.val_moveInputPos_pos]
       exact Or.inr (Or.inl (delimLift_direct machine w hs bit 0 .atEnd
         (by rwa [atEndDelimAction_nonneg (a := act) (by simp [ha])] at hhd) (by simp [hpos'])
         (Fin.ext (by simp [moveInputPos_zero, delimPos, hend, hpos']))))
-    | neg =>
+    | neg_one =>
       have hpos' : ((machine.withCoin bit).step cfg).tapes.inputPos.val = x.length := by
-        simp [hpos_m, ha, SignType.neg_eq_neg_one, MultiTapeTM.val_moveInputPos_neg, hend]
+        simp [hpos_m, ha, MultiTapeTM.val_moveInputPos_neg, hend]
       exact Or.inr (Or.inl (delimLift_direct machine w hs bit (-1) .run
         (by rwa [atEndDelimAction_neg ha] at hhd) (by simp [hpos']) (Fin.ext (by
           simp only [MultiTapeTM.val_moveInputPos_neg, delimPos, hend, hpos', ↓reduceIte,
@@ -380,9 +380,9 @@ private theorem onDelimitedFst_oneStep (machine : MultiTapePTM k Bool State) (w 
       exact Or.inr (Or.inl (delimLift_direct machine w hs bit 0 .run
         (by rwa [runDelimAction_zero ha] at hhd)
         (by simp [hpos_m, ha, moveInputPos_zero, hend]) (by simp [hpos_m, ha, moveInputPos_zero])))
-    | pos =>
+    | one =>
       have hpos' : ((machine.withCoin bit).step cfg).tapes.inputPos =
-          moveInputPos cfg.tapes.inputPos 1 := by rw [hpos_m, ha, SignType.pos_eq_one]
+          moveInputPos cfg.tapes.inputPos 1 := by rw [hpos_m, ha]
       exact (delimLift_twoStep machine w hs bit 1 .stepRight (by rwa [runDelimAction_pos ha] at hhd)
         fun q' hq' b => by
           rw [moveInputPos_delimPos_pos x w hend hpos']
@@ -390,12 +390,12 @@ private theorem onDelimitedFst_oneStep (machine : MultiTapePTM k Bool State) (w 
             have := cfg.tapes.inputPos.isLt
             rw [hpos', MultiTapeTM.val_moveInputPos_pos]
             omega) b).imp_right Or.inr
-    | neg =>
+    | neg_one =>
       by_cases h0 : cfg.tapes.inputPos.val = 0
       · have hsym0 : cfg.tapes.inputSymbol = none := by
           simp [Cfg.inputSymbol_eq_inputAt, inputAt, h0]
         have hpos' : ((machine.withCoin bit).step cfg).tapes.inputPos.val = 0 := by
-          simp [hpos_m, ha, SignType.neg_eq_neg_one, MultiTapeTM.val_moveInputPos_neg, h0]
+          simp [hpos_m, ha, MultiTapeTM.val_moveInputPos_neg, h0]
         exact Or.inr (Or.inl (delimLift_direct machine w hs bit 0 .run
           (by rwa [runDelimAction_neg_none ha hsym0] at hhd)
           (by simp [hpos']) (Fin.ext (by simp [moveInputPos_zero, delimPos, h0, hpos']))))
@@ -403,7 +403,7 @@ private theorem onDelimitedFst_oneStep (machine : MultiTapePTM k Bool State) (w 
           simp [Cfg.inputSymbol_eq_inputAt, inputAt, h0,
             List.getElem?_eq_getElem (by omega : cfg.tapes.inputPos.val - 1 < x.length)]
         have hpos' : ((machine.withCoin bit).step cfg).tapes.inputPos =
-            moveInputPos cfg.tapes.inputPos (-1) := by rw [hpos_m, ha, SignType.neg_eq_neg_one]
+            moveInputPos cfg.tapes.inputPos (-1) := by rw [hpos_m, ha]
         exact (delimLift_twoStep machine w hs bit (-1) .stepLeft
           (by rwa [runDelimAction_neg_some ha hsym_s] at hhd) fun q' hq' b => by
             rw [moveInputPos_delimPos_neg x w h0 hend hpos']

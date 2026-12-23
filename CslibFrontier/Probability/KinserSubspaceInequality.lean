@@ -786,7 +786,7 @@ private lemma biSup_kinserSub_eq_top_of_card_ge_three {n : ℕ} (hn : 5 ≤ n)
     {S : Finset (Fin n)} (hcard : 3 ≤ S.card) :
     (⨆ x ∈ S, kinserSub hn D x) = ⊤ := by
   have hsub : 1 < (S.erase ⟨1, by omega⟩).card := by
-    have := Finset.pred_card_le_card_erase (s := S) (a := ⟨1, by omega⟩)
+    have := Finset.card_sub_one_le_card_erase (s := S) (a := ⟨1, by omega⟩)
     omega
   obtain ⟨x, hx, y, hy, hxy⟩ := Finset.one_lt_card.mp hsub
   have hxS := Finset.mem_of_mem_erase hx

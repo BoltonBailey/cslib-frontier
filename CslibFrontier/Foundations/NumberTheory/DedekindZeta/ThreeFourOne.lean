@@ -241,7 +241,7 @@ theorem norm_dedekindZeta_three_four_one (K : Type*) [Field K] [NumberField K]
   simp only [Nat.cast_ofNat]
   rw [← hs0.tsum_add hs1, ← (hs0.add hs1).tsum_add hs2]
   refine tsum_nonneg fun P ↦ ?_
-  have hgt1 : 1 < Ideal.absNorm P.asIdeal := NumberField.HeightOneSpectrum.one_lt_absNorm P
+  have hgt1 : 1 < Ideal.absNorm P.asIdeal := Ideal.one_lt_absNorm P.ne_bot P.isPrime.ne_top
   have hpos : (0 : ℝ) < Ideal.absNorm P.asIdeal := by exact_mod_cast hgt1.bot_lt
   have ha1 : (Ideal.absNorm P.asIdeal : ℝ) ^ (-σ) < 1 :=
     Real.rpow_lt_one_of_one_lt_of_neg (Nat.one_lt_cast.mpr hgt1) (by linarith)

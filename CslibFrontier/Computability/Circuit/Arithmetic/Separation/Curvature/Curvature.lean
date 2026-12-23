@@ -115,7 +115,7 @@ private theorem spectral_completion {T : Type} [PseudoMetricSpace T] [DecidableE
   have hseq (a : UniformSpace.Completion T) :
       ∃ u : ℕ → T, Tendsto (fun n => ((u n : T) : UniformSpace.Completion T)) atTop (𝓝 a) := by
     obtain ⟨u, hu, ha⟩ :=
-      mem_closure_iff_seq_limit.1 (UniformSpace.Completion.denseRange_coe (α := T) a)
+      mem_closure_iff_seq_limit.1 (UniformSpace.Completion.denseRange_coe (X := T) a)
     choose u' hu' using hu
     exact ⟨u', by simpa only [hu'] using ha⟩
   choose u hu using hseq

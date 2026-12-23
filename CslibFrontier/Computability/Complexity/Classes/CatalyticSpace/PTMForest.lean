@@ -282,10 +282,16 @@ private theorem shiftBounded_toNat {z : ℤ} {lo hi : ℕ} {d : SignType}
     (hz1 : -(lo : ℤ) ≤ z)
     (hz1' : -(lo : ℤ) ≤ z + d) (hz2' : z + d ≤ hi) :
     shiftBounded (z + lo).toNat (lo + hi) d = some ((z + d) + lo).toNat := by
-  cases d <;> simp only [SignType.cast] at hz1' hz2' ⊢
+  cases d
   · simp [shiftBounded]
-  · rw [shiftBounded, ite_eq_right (by omega)]; exact congrArg some (by omega)
-  · rw [shiftBounded, ite_eq_left (by omega)]; exact congrArg some (by omega)
+  · simp only [SignType.coe_neg_one] at hz1' hz2' ⊢
+    change (if (z + lo).toNat = 0 then none else some ((z + lo).toNat - 1)) = _
+    rw [ite_eq_right (by omega)]
+    exact congrArg some (by omega)
+  · simp only [SignType.coe_one] at hz1' hz2' ⊢
+    change (if (z + lo).toNat < lo + hi then some ((z + lo).toNat + 1) else none) = _
+    rw [ite_eq_left (by omega)]
+    exact congrArg some (by omega)
 
 /-- Update one clean tape code `(pos, content)` under action `(writeOpt, move)`, capping the base-3
 exponent by `pow3Size` so `3 ^ (min pos pow3Size)` runs in linear space for all inputs. -/

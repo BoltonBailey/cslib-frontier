@@ -72,11 +72,11 @@ theorem noInputClamp_rev_move {n : ℕ} (p : Fin (n + 2)) (d : SignType) :
   have hp := p.isLt
   cases d with
   | zero => exact ⟨fun _ => by decide, fun _ => by decide⟩
-  | neg =>
-    have hv : (moveInputPos p .neg).val = p.val - 1 := val_moveInputPos_neg p
+  | neg_one =>
+    have hv : (moveInputPos p (-1)).val = p.val - 1 := val_moveInputPos_neg p
     exact ⟨fun _ => by decide, fun hn => by omega⟩
-  | pos =>
-    have hv : (moveInputPos p .pos).val = min (p.val + 1) (n + 1) := val_moveInputPos_pos p
+  | one =>
+    have hv : (moveInputPos p 1).val = min (p.val + 1) (n + 1) := val_moveInputPos_pos p
     exact ⟨fun h0 => by omega, fun _ => by decide⟩
 
 /-- Applying the opposite direction after a non-clamping input move restores the original head
@@ -88,12 +88,12 @@ theorem moveInputPos_neg_moveInputPos {n : ℕ} {p : Fin (n + 2)} {d : SignType}
   apply Fin.ext
   cases d with
   | zero => simp
-  | neg =>
+  | neg_one =>
     have h0 : p.val ≠ 0 := fun h0 => h.1 h0 rfl
     change (moveInputPos (moveInputPos p (-1)) 1).val = p.val
     simp only [val_moveInputPos_pos, val_moveInputPos_neg]
     omega
-  | pos =>
+  | one =>
     have h1 : p.val ≠ n + 1 := fun h1 => h.2 h1 rfl
     change (moveInputPos (moveInputPos p 1) (-1)).val = p.val
     simp only [val_moveInputPos_neg, val_moveInputPos_pos]

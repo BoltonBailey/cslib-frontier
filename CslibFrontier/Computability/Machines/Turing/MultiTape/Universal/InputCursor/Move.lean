@@ -99,8 +99,8 @@ theorem transformsWordsAt_directedUnaryCursor (d : Desc) (x : List ℕ) (j : ℕ
       (fun _ => encSign m) (fun _ => encSign m) []
       (if m = 0 then 1 else unaryCursorTime d x j m) 1 := by
   cases m with
-  | neg => exact support_move d x j hj false
-  | pos => exact support_move d x j hj true
+  | neg_one => exact support_move d x j hj false
+  | one => exact support_move d x j hj true
   | zero =>
     rintro input p ws out ⟨rfl, hp, rfl⟩
     let word : Fin 1 → List Bool := fun _ => []

@@ -41,11 +41,11 @@ example : runLength {[true], [true, false, true]} 5 7 = 3 * 7 + 46 * 5 + 10 := b
 
 /-- The opcode `2` is `hd`. -/
 example (a : Tree) : Fm.ofTree (.cons (Tree.num 2) a) = .hd (Fm.ofTree a) := by
-  simp [Fm.ofTree.eq_2]
+  rw [Fm.ofTree.eq_def]; simp
 
 /-- Numbers from `11` on are no opcodes: the formula fails. -/
 example (a : Tree) : Fm.ofTree (.cons (Tree.num 11) a) = .fail := by
-  simp [Fm.ofTree.eq_2]
+  rw [Fm.ofTree.eq_def]; simp
 
 /-! ### A concrete plain instance -/
 

@@ -125,7 +125,7 @@ theorem sum_submatrix_rigidity_le {m n κ : Type*} [Finite m] [Finite n] [Fintyp
   rw [← hAB, diffCount_eq_card_filter]
   calc ∑ t, (A.submatrix (row t) (col t)).rigidity r
       ≤ ∑ t, #(blk t) := sum_le_sum fun t _ =>
-        (rigidity_le ((rank_submatrix_le B (row t) (col t)).trans hB)).trans <| by
+        (rigidity_le ((rank_submatrix_le_of_finite_width B (row t) (col t)).trans hB)).trans <| by
           rw [diffCount_eq_card_filter, card_image_of_injective _ (hinj t)]
           exact le_rfl
     _ = #(univ.biUnion blk) := (card_biUnion fun t₁ _ t₂ _ hne =>

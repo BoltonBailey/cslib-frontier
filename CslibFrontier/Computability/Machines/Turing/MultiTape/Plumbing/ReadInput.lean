@@ -140,7 +140,7 @@ lemma core_runFrom (w : List Symbol) (q : Q) (j : ℕ) (hj : j ≤ input.length)
     obtain ⟨ha, hw'⟩ := List.cons_eq_cons.mp ((List.drop_eq_getElem_cons hj').symm.trans hw)
     have h1 : r.core.runFrom (coreCfg (some q) j hj u out) 1 =
         coreCfg (r.step q a).1 (j + 1) hj' (u ++ (r.step q a).2.toList) out := by
-      rw [show r.core.runFrom _ 1 = r.core.step _ from rfl, core_step_of_lt r q hj' u out, ha]
+      rw [runFrom_one, core_step_of_lt r q hj' u out, ha]
     cases hq : (r.step q a).1 with
     | none =>
       rw [hq] at h1

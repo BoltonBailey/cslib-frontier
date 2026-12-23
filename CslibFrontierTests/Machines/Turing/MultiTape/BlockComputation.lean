@@ -77,7 +77,7 @@ example : value machine [] 1 wrong 3 = none :=
 
 /-- Empty schedules validate at the initial source without making a replay step. -/
 example (σ : MultiTapePTM.Schedule 0 0) :
-    value machine [] 1 σ 0 = some (initialView machine 1) := by simp only [value.eq_1]
+    value machine [] 1 σ 0 = some (initialView machine 1) := by simp only [value.eq_def]
 
 example : boundary machine [] 1 (q := 2) 2 = emit.runFrom (Cfg.init () []) 2 :=
   boundary_ofDeterministic [] 1 emit le_rfl

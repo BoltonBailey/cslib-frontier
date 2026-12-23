@@ -151,7 +151,7 @@ private theorem sink_mem_toBoolPolys (n : ℕ) :
 private theorem step_mem_toBoolPolys {n : ℕ} {a b : Fin (n + 1)} (hab : b.val = a.val + 1) :
     (X a * (1 - X b) : MvPolynomial (Fin (n + 1)) R) ∈ (CNF.inductionCNF n).toBoolPolys R :=
   List.mem_map.2 ⟨Clause.imp [a] b, stepClause_mem_inductionCNF hab,
-    by simp [Clause.imp, Clause.impLits, Literal.truthPoly, Std.Sat.Literal.negate]⟩
+    by simp [Clause.imp, Clause.impLits, Literal.truthPoly, Std.Internal.Sat.Literal.negate]⟩
 
 private theorem mem_inductionPolys_cases {n : ℕ} {f : MvPolynomial (Fin (n + 1)) R}
     (hf : f ∈ (CNF.inductionCNF n).toBoolPolys R ++ boolAxioms (Fin (n + 1)) R) :
@@ -163,7 +163,7 @@ private theorem mem_inductionPolys_cases {n : ℕ} {f : MvPolynomial (Fin (n + 1
   rcases hf with ⟨_, (rfl | ⟨⟨a, b⟩, hab, rfl⟩) | rfl, rfl⟩ | ⟨v, rfl⟩
   · exact Or.inl (by simp [Literal.truthPoly])
   · exact Or.inr (Or.inr (Or.inl ⟨a, b, mem_consecutivePairs_finRange.1 hab,
-      by simp [Clause.imp, Clause.impLits, Literal.truthPoly, Std.Sat.Literal.negate]⟩))
+      by simp [Clause.imp, Clause.impLits, Literal.truthPoly, Std.Internal.Sat.Literal.negate]⟩))
   · exact Or.inr (Or.inl (by simp [Literal.truthPoly]))
   · exact Or.inr (Or.inr (Or.inr ⟨v, rfl⟩))
 
@@ -201,7 +201,7 @@ private theorem exists_resolution_unit_inductionCNF (n : ℕ) :
     let cstep : Clause (Fin (n + 1)) := Clause.imp [a] b
     have hstep : cstep ∈ CNF.inductionCNF n := stepClause_mem_inductionCNF (a := a) (b := b) rfl
     have hcstep : cstep = [(a, false), (b, true)] := by
-      simp [cstep, Clause.imp, Clause.impLits, Std.Sat.Literal.negate]
+      simp [cstep, Clause.imp, Clause.impLits, Std.Internal.Sat.Literal.negate]
     have h2 : (CNF.inductionCNF n).IsProof ([(b, true)] :: cstep :: ls) := by
       have hr := (hls.mem hstep).resolvent a (List.mem_cons_of_mem _ hmem) List.mem_cons_self
         List.mem_cons_self (hcstep ▸ List.mem_cons_self)

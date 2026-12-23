@@ -134,6 +134,7 @@ theorem constBody_digitProc {c pl p q J D b M : ℕ} {Ok : List ℕ → Prop}
     | succ k ih =>
       intro hk m hm
       have hm' : divStep q m < q := Nat.mod_lt _ hq
+      rw [Function.iterate_succ_apply]
       refine .loop_lt (by simp [Expr.eval]) (.seq (.assign (h₂ _ (by omega) _ (by omega)) ?_)
         (.assign ?_ ?_)) (runs_of_start_eq (ih (by omega) _ hm') ?_)
       all_goals simp only [write, List.headD, List.tail_cons, Expr.eval, List.getD_cons_zero,

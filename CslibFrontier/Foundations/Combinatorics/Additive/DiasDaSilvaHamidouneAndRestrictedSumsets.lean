@@ -503,12 +503,12 @@ theorem olson_forall_exists_nonempty_subset_sum_eq {p : ℕ} [Fact p.Prime] {A :
     · exact ⟨{0}, Finset.singleton_subset_iff.mpr h0A, Finset.singleton_nonempty 0, by simp⟩
     · obtain ⟨a₀, ha₀A⟩ := Finset.card_pos.mp (by omega : 0 < A.card)
       obtain ⟨S, hSB, hSsum⟩ := hsurj (A.erase a₀) (fun h => h0A (Finset.mem_of_mem_erase h))
-        Finset.pred_card_le_card_erase (-a₀)
+        Finset.card_sub_one_le_card_erase (-a₀)
       exact ⟨insert a₀ S, Finset.insert_subset ha₀A (hSB.trans (Finset.erase_subset a₀ A)),
         Finset.insert_nonempty a₀ S, by
           rw [Finset.sum_insert fun h => Finset.notMem_erase a₀ A (hSB h), hSsum, add_neg_cancel]⟩
   · obtain ⟨T, hTB, hTsum⟩ :=
-      hsurj (A.erase 0) (Finset.notMem_erase 0 A) Finset.pred_card_le_card_erase g
+      hsurj (A.erase 0) (Finset.notMem_erase 0 A) Finset.card_sub_one_le_card_erase g
     exact ⟨T, hTB.trans (Finset.erase_subset 0 A),
       Finset.ne_empty_iff_nonempty.mp fun hemp => hg0 (by simpa [hemp] using hTsum.symm), hTsum⟩
 

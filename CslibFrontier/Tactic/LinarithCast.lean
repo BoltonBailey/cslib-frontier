@@ -343,13 +343,14 @@ def castToField : GlobalPreprocessor where
     let mut fields : Array FieldCasters := #[]
     let mut seenTypes : Array (Expr × Option Nat) := #[]
     let mut parsed :
-        Array (Expr × Expr × Option (Ineq × Option Expr × SrcKind × Option Nat × Expr × Expr)) :=
+        Array (TaggedProof × Expr ×
+          Option (Ineq × Option Expr × SrcKind × Option Nat × Expr × Expr)) :=
       Array.mkEmpty l.length
-    for pf in l do
-      let prop ← inferType pf
+    for tp in l do
+      let prop ← inferType tp.proof
       let prop ← if prop.hasExprMVar then instantiateMVars prop else pure prop
       let some (rel, α, inst?, a, b) ← parseIneq? prop
-        | parsed := parsed.push (pf, prop, none); continue
+        | parsed := parsed.push (tp, prop, none); continue
       let (srcKind, αNorm) ← classifySrc α
       let mut fieldIdx? : Option Nat := none
       if srcKind == .other || srcKind == .rat then
@@ -369,33 +370,34 @@ def castToField : GlobalPreprocessor where
             fieldIdx? := some idx
           else
             seenTypes := seenTypes.push (αNorm, none)
-      parsed := parsed.push (pf, prop, some (rel, inst?, srcKind, fieldIdx?, a, b))
+      parsed := parsed.push (tp, prop, some (rel, inst?, srcKind, fieldIdx?, a, b))
     if fields.isEmpty then return l
     let mut st : PushCastState := {}
-    let mut out : Array Expr := Array.mkEmpty parsed.size
-    let mut castable : Array (SrcKind × Ineq × Option Expr × Expr × Expr × Expr) := #[]
-    for (pf, prop, info?) in parsed do
+    let mut out : Array TaggedProof := Array.mkEmpty parsed.size
+    let mut castable : Array (SrcKind × Ineq × Option Expr × Expr × Expr × TaggedProof) := #[]
+    for (tp, prop, info?) in parsed do
       match info? with
-      | none => out := out.push pf
+      | none => out := out.push tp
       | some (rel, inst?, srcKind, fieldIdx?, a, b) =>
-        let mut pf' := pf; let mut rel' := rel; let mut inst'? := inst?
+        let mut pf' := tp.proof; let mut rel' := rel; let mut inst'? := inst?
         let mut a' := a; let mut b' := b
         if let some fc := fieldIdx?.bind (fields[·]?) then
           let info := fc.info
           let (pNew, rNew, iNew, aNew, bNew, st') ←
-            pushCastsFast st false info.isRat info.type pf prop rel inst? a b
+            pushCastsFast st false info.isRat info.type tp.proof prop rel inst? a b
           pf' := pNew; rel' := rNew; inst'? := iNew; a' := aNew; b' := bNew; st := st'
-        out := out.push pf'
+        let tp' : TaggedProof := ⟨pf', tp.origin⟩
+        out := out.push tp'
         if srcKind != .other then
-          castable := castable.push (srcKind, rel', inst'?, a', b', pf')
-    let mut cast : Array Expr := Array.mkEmpty (fields.size * castable.size)
+          castable := castable.push (srcKind, rel', inst'?, a', b', tp')
+    let mut cast : Array TaggedProof := Array.mkEmpty (fields.size * castable.size)
     for fc in fields do
       let mut fc := fc
-      for (srcKind, rel, inst?, a, b, pf) in castable do
-        let (res?, fc', st') ← castParsedComparison fc st false srcKind rel inst? a b pf
+      for (srcKind, rel, inst?, a, b, tp) in castable do
+        let (res?, fc', st') ← castParsedComparison fc st false srcKind rel inst? a b tp.proof
         fc := fc'; st := st'
         if let some (pf', _, _, _, _) := res? then
-          cast := cast.push pf'
+          cast := cast.push ⟨pf', tp.origin⟩
     return out.toList ++ cast.toList
 
 /-- Inserts `castToField` before `natToInt` in a list of preprocessors. When `natToInt` is absent,
@@ -727,7 +729,7 @@ private def solveFieldGoals (cfg : LinarithConfig) (nonlinear : Bool) (only : Bo
         if !nonlinear then
           pure allBase
         else
-          nlinarithExtras.transform allBase
+          (·.map (·.proof)) <$> nlinarithExtras.transform (allBase.map (⟨·, []⟩))
       try
         -- `proveFalseByLinarith` reverses its input list once (mirroring `partitionByTypeIdx`).
         let (pf, _) ←

@@ -230,7 +230,7 @@ private theorem cert_mem_vars_tableau (hT : 0 < T) {j : ℕ} (hj : j < L) :
     Var.cert j ∈ (tableau tm u L T).vars := by
   refine CNF.mem_vars.2 ⟨Clause.impLits [(.holds 0 (.inPos (u.length + 1 + j)), true),
     (.cert j, true)] (.holds 0 (.inRead (some true))), ?_, false,
-    by simp [Clause.impLits, Std.Sat.Literal.negate]⟩
+    by simp [Clause.impLits, Std.Internal.Sat.Literal.negate]⟩
   simp only [tableau, runTableau, List.mem_append, List.mem_flatMap, List.mem_range]
   refine Or.inl (Or.inr ⟨0, hT, Or.inl (Or.inl (Or.inl ?_))⟩)
   simp only [readClauses, List.mem_append, List.mem_flatMap, List.mem_range]

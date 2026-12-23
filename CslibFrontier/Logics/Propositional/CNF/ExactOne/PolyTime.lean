@@ -111,7 +111,7 @@ private theorem computableInPolyTime_core (enc : V ↪ List Bool) :
       (encProd encUnary (encProd (encProd (encVariable enc) encBool)
         (encProd (encProd (encVariable enc) encBool) (encProd (encVariable enc) encBool))))
       (encList (encList (encProd (encVariable enc) encBool))) := by
-  unfold core ExactOneGadget.disjunctionClauses Std.Sat.Literal.negate
+  unfold core ExactOneGadget.disjunctionClauses Std.Internal.Sat.Literal.negate
   fun_prop
 
 @[local fun_prop]

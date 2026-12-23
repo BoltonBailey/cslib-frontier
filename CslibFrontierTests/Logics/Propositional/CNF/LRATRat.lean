@@ -1086,7 +1086,7 @@ private def checkStep (db : CNF.ClauseTrie) : LRAT.IntAction → Bool
   | .addEmpty _ _ => false
   | .addRup _ c hints =>
     CNF.propagateKernel db
-      (CNF.litMask ((Clause.ofDIMACS c.toList).map Std.Sat.Literal.negate)) hints.toList
+      (CNF.litMask ((Clause.ofDIMACS c.toList).map Std.Internal.Sat.Literal.negate)) hints.toList
   | .addRat _ c _ rup rat =>
     CNF.ratWith db.get db.all (Clause.ofDIMACS c.toList) rup.toList (CNF.ratHintList rat)
   | .del _ => true

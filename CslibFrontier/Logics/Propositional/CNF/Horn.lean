@@ -200,7 +200,7 @@ theorem isPolymorphism_and_iff_exists_hornCNF [Finite V] (R : Set (V → Bool)) 
     exact CNF.isPolymorphism_and hφ
 
 /-- Complement the polarity of every literal, without changing variables or occurrences. -/
-@[expose] def Clause.flip (c : Clause V) : Clause V := c.map Std.Sat.Literal.negate
+@[expose] def Clause.flip (c : Clause V) : Clause V := c.map Std.Internal.Sat.Literal.negate
 
 /-- Complement every literal polarity in a formula. -/
 @[expose] def CNF.flip (φ : CNF V) : CNF V := φ.map Clause.flip
@@ -223,7 +223,7 @@ theorem CNF.isDualHorn_iff (φ : CNF V) : φ.IsDualHorn ↔ ∀ c ∈ φ, c.IsDu
 
 /-- Complementing polarities is an involution on clauses. -/
 @[simp] theorem Clause.flip_flip (c : Clause V) : c.flip.flip = c := by
-  simp [Clause.flip, List.map_map, Function.comp_def, Std.Sat.Literal.negate]
+  simp [Clause.flip, List.map_map, Function.comp_def, Std.Internal.Sat.Literal.negate]
 
 /-- Complementing polarities is an involution on formulas. -/
 @[simp] theorem CNF.flip_flip (φ : CNF V) : φ.flip.flip = φ := by
@@ -235,7 +235,7 @@ theorem CNF.isDualHorn_iff (φ : CNF V) : φ.IsDualHorn ↔ ∀ c ∈ φ, c.IsDu
   simp only [Clause.flip, Clause.eval, List.any_map]
   congr 1 with l : 1
   obtain ⟨v, b⟩ := l
-  cases hv : a v <;> cases b <;> simp [Std.Sat.Literal.negate, Literal.eval, hv]
+  cases hv : a v <;> cases b <;> simp [Std.Internal.Sat.Literal.negate, Literal.eval, hv]
 
 /-- Flipping polarities evaluates a formula under the complemented assignment. -/
 @[simp] theorem CNF.eval_flip (φ : CNF V) (a : V → Bool) :

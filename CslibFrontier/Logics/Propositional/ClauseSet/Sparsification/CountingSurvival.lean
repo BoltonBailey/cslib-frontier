@@ -49,9 +49,9 @@ variable {V : Type*} [DecidableEq V]
 clause. This concerns clauses individually, not consistency between different unit clauses. -/
 theorem nontautological_countingChild {θ : ℕ → ℕ} (hθ : ∀ r, 1 ≤ θ r)
     {ψ : ClauseSet V} {c : ℕ} {H : Finset (Literal V)}
-    (hnt : ∀ C ∈ ψ, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C)
+    (hnt : ∀ C ∈ ψ, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C)
     (h : Heavy θ ψ c H) (b : Bool) :
-    ∀ C ∈ countingChild ψ c H b, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C := by
+    ∀ C ∈ countingChild ψ c H b, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C := by
   intro C hC l hl hneg
   rw [countingChild_eq_reduce_union] at hC
   rcases mem_union.mp (reduce_subset _ hC) with hC | hC
@@ -67,7 +67,7 @@ theorem nontautological_countingChild {θ : ℕ → ℕ} (hθ : ∀ r, 1 ≤ θ 
       rw [mem_singleton] at hl hneg
       subst l
       rcases a with ⟨v, p⟩
-      cases p <;> simp [Std.Sat.Literal.negate] at hneg
+      cases p <;> simp [Std.Internal.Sat.Literal.negate] at hneg
 
 /-- Nontautology at the root is preserved along actual counting children. There is no finite
 ambient variable type or satisfiability premise, and heaviness suffices in place of `Choice`. -/
@@ -75,9 +75,9 @@ theorem nontautological_counting_node {θ : ℕ → ℕ} (hθ : ∀ r, 1 ≤ θ 
     (N : ℕ) (ψ : ℕ → ClauseSet V) (c : ℕ → ℕ) (H : ℕ → Finset (Literal V)) (b : ℕ → Bool)
     (hstep : ∀ i < N, ψ (i + 1) = countingChild (ψ i) (c i) (H i) (b i))
     (hheavy : ∀ i < N, Heavy θ (ψ i) (c i) (H i))
-    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C)
+    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C)
     {t : ℕ} (ht : t ≤ N) :
-    ∀ C ∈ ψ t, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C := by
+    ∀ C ∈ ψ t, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C := by
   induction t with
   | zero => exact hnt
   | succ t ih =>
@@ -89,7 +89,7 @@ does not refer to the B-child's additional negated-heart units. Nontautology pre
 from subsuming any petal. -/
 theorem intro_subset_countingChild {θ : ℕ → ℕ} (hθ : ∀ r, 1 ≤ θ r)
     {ψ : ClauseSet V} {c : ℕ} {H : Finset (Literal V)} (hred : Reduced ψ)
-    (hnt : ∀ C ∈ ψ, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C)
+    (hnt : ∀ C ∈ ψ, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C)
     (h : Heavy θ ψ c H) (b : Bool) : intro ψ c H b ⊆ countingChild ψ c H b := by
   intro a ha
   rw [countingChild_eq_reduce_union, mem_reduce]
@@ -145,7 +145,7 @@ theorem countingIntro_filter_eq_node_sdiff {θ : ℕ → ℕ} (hθ : ∀ r, 1 �
     (N : ℕ) (ψ : ℕ → ClauseSet V) (c : ℕ → ℕ) (H : ℕ → Finset (Literal V)) (b : ℕ → Bool)
     (hstep : ∀ i < N, ψ (i + 1) = countingChild (ψ i) (c i) (H i) (b i))
     (hheavy : ∀ i < N, Heavy θ (ψ i) (c i) (H i)) (hred : Reduced (ψ 0))
-    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C)
+    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C)
     {m : ℕ} (hm : m < N) {j : ℕ} (hj : 2 ≤ j) :
     (countingIntro (ψ m) (c m) (H m) (b m)).filter (·.card = j) =
       (ψ (m + 1) \ (ψ m ∪ ψ 0)).filter (·.card = j) := by

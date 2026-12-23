@@ -140,14 +140,15 @@ private theorem rank_submatrix_image_eq {K : Type*} [Field K] {X Y X' Y' : Type*
         Matrix.ext fun x y => by
           simp only [communicationMatrix_apply, Matrix.submatrix_apply, hfg,
             (Finset.mem_image.mp x.property).choose_spec.2,
-            (Finset.mem_image.mp y.property).choose_spec.2]) ▸ Matrix.rank_submatrix_le _ _ _)
+            (Finset.mem_image.mp y.property).choose_spec.2]) ▸
+      Matrix.rank_submatrix_le_of_finite_width _ _ _)
     ((show (communicationMatrix K fun (x' : S') (y' : T') => g x'.val y'.val) =
         (communicationMatrix K fun (x : S'.image repX) (y : T'.image repY) =>
           f x.val y.val).submatrix
             (fun x' => ⟨repX x'.val, Finset.mem_image_of_mem repX x'.property⟩)
             (fun y' => ⟨repY y'.val, Finset.mem_image_of_mem repY y'.property⟩) from
         Matrix.ext fun _ _ => by simp only [communicationMatrix_apply, Matrix.submatrix_apply,
-          hfg]) ▸ Matrix.rank_submatrix_le _ _ _)
+          hfg]) ▸ Matrix.rank_submatrix_le_of_finite_width _ _ _)
 
 private theorem card_filter_mem_image_eq {X X' : Type*} [DecidableEq X] {rep : X' → X}
     (hrep : Function.Injective rep) {S' : Finset X'} {A : Finset X} (hA : A ⊆ S'.image rep) :
@@ -215,9 +216,9 @@ private theorem exists_dedup_injective_field (K : Type*) [Field K]
     (card_image_le_two_pow_rank K f₁T).trans <| Nat.pow_le_pow_right (by norm_num) <| by
       rw [show communicationMatrix K f₁T = ((communicationMatrix K f).submatrix repR id)ᵀ from
         Matrix.ext fun _ _ => by simp [f₁T, hrepR], Matrix.rank_transpose]
-      exact Matrix.rank_submatrix_le _ _ _,
+      exact Matrix.rank_submatrix_le_of_finite_width _ _ _,
     (show communicationMatrix K g = (communicationMatrix K f).submatrix repX repY from
-      Matrix.ext fun _ _ => by simp [hfg_rep]) ▸ Matrix.rank_submatrix_le _ _ _,
+      Matrix.ext fun _ _ => by simp [hfg_rep]) ▸ Matrix.rank_submatrix_le_of_finite_width _ _ _,
     fun i₁ i₂ h => eX.symm.injective (Subtype.ext (by simpa only [repX, hrepR] using congrArg f h)),
     fun j₁ j₂ h => eY.symm.injective
       (Subtype.ext (by simpa only [repY, hrepC] using congrArg f₁T h)),
@@ -231,11 +232,11 @@ private theorem strip_rank_split_comm {K : Type*} [Field K] {m n r : ℕ}
     (communicationMatrix K fun (x : A) (y : T) => f x.val y.val).rank +
       (communicationMatrix K fun (x : S) (y : B) => f x.val y.val).rank ≤ r + 1 :=
   (Nat.add_le_add
-    (Matrix.rank_submatrix_le
+    (Matrix.rank_submatrix_le_of_finite_width
       ((communicationMatrix K fun (x : S) (y : T) => f x.val y.val).submatrix
         (Subtype.val : {x : S | x.val ∈ A} → S) id)
       (fun x : A => (⟨⟨x.val, hAS x.property⟩, x.property⟩ : {x : S | x.val ∈ A})) id)
-    (Matrix.rank_submatrix_le
+    (Matrix.rank_submatrix_le_of_finite_width
       ((communicationMatrix K fun (x : S) (y : T) => f x.val y.val).submatrix
         id (Subtype.val : {y : T | y.val ∈ B} → T))
       id (fun y : B => (⟨⟨y.val, hBT y.property⟩, y.property⟩ : {y : T | y.val ∈ B})))).trans <|
@@ -302,7 +303,8 @@ private theorem exists_strip_peeling_field (K : Type*) [Field K] {m n r invD : �
           ((r + 1) / 2) with hrow | hcol
       · obtain ⟨idxA', idxB', stripA', stripB', hleA, hleB, hstrip_r, hcov⟩ :=
           exists_strip_peeling_field K hinv f hmono k (S \ A) T
-            ((Matrix.rank_submatrix_le (communicationMatrix K fun (x : S) (y : T) => f x.val y.val)
+            ((Matrix.rank_submatrix_le_of_finite_width
+              (communicationMatrix K fun (x : S) (y : T) => f x.val y.val)
               (fun x : (S \ A : Finset (Fin m)) => ⟨x.val, (Finset.mem_sdiff.mp x.property).1⟩)
               id).trans hrank)
             (peel_pot_sdiff_lt_one hinv hA_sub hB_sub hTne hdens hpot)
@@ -317,7 +319,8 @@ private theorem exists_strip_peeling_field (K : Type*) [Field K] {m n r invD : �
         · simpa [hxA, min_add_add_right] using hcov x (Finset.mem_sdiff.mpr ⟨hx, hxA⟩) y hy
       · obtain ⟨idxA', idxB', stripA', stripB', hleA, hleB, hstrip_r, hcov⟩ :=
           exists_strip_peeling_field K hinv f hmono k S (T \ B)
-            ((Matrix.rank_submatrix_le (communicationMatrix K fun (x : S) (y : T) => f x.val y.val)
+            ((Matrix.rank_submatrix_le_of_finite_width
+              (communicationMatrix K fun (x : S) (y : T) => f x.val y.val)
               id (fun y : (T \ B : Finset (Fin n)) =>
                 ⟨y.val, (Finset.mem_sdiff.mp y.property).1⟩)).trans hrank)
             (by
@@ -439,7 +442,8 @@ private theorem ecomplexityFun_le_of_submatrixMonoDensity_rec_type0 (K : Type*) 
               exact ⟨A, B, c, hAS, hBT, hmc,
                 hd'.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) (hΦ hSr)))⟩)
             (2 * r * invD) Finset.univ Finset.univ
-            ((Matrix.rank_submatrix_le (communicationMatrix K g) Subtype.val Subtype.val).trans
+            ((Matrix.rank_submatrix_le_of_finite_width (communicationMatrix K g)
+              Subtype.val Subtype.val).trans
               (hgrank.trans hrank))
             (peel_pot_univ_lt_one (by omega) hinv
               (hm.trans (Nat.pow_le_pow_right (by norm_num) hrank))
@@ -632,7 +636,8 @@ private theorem exists_zero_rectangle_iter (R : ℕ) (hR1 : 1 ≤ R) (fuel s : �
       have : Nonempty B := hBne.to_subtype
       obtain ⟨A', B', E', hmono', harea', hE'⟩ :=
         exists_zero_rectangle_iter R hR1 fuel (s + 1) (fun (x : A) (y : B) => f x.val y.val)
-          ((Matrix.rank_submatrix_le (communicationMatrix ℝ f) Subtype.val Subtype.val).trans hrank)
+          ((Matrix.rank_submatrix_le_of_finite_width (communicationMatrix ℝ f)
+            Subtype.val Subtype.val).trans hrank)
           (by omega) (submatrix_true_density_le f hAne hBne hdens hdens1)
       refine ⟨A'.image Subtype.val, B'.image Subtype.val, (2 * T + 5) + E',
         by simpa only [Finset.mem_image, forall_exists_index, and_imp,

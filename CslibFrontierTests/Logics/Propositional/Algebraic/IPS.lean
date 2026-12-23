@@ -120,7 +120,7 @@ example : ¬ unsatCNF1.Satisfiable := by
         boolAxioms (Literal (Fin 1)) ℤ := by
     simp only [unsatCNF1, CNF.toPCRPolys, PCR.axioms, huniv, List.map_cons, List.map_nil,
       List.cons_append, List.nil_append]
-    simp [Clause.toPCRPoly, Std.Sat.Literal.negate]
+    simp [Clause.toPCRPoly, Std.Internal.Sat.Literal.negate]
   refine CNF.not_satisfiable_of_ips_pcr (R := ℤ) (s := 7) ?_
   rw [hlist]
   refine ips_refute_three _ ⟨0, Nat.zero_lt_succ _⟩
@@ -362,12 +362,12 @@ example :
   let F := φ.toPCRPolys ℤ
   have hmem_pos : (X ((0 : Fin 1), false) : MvPolynomial (Literal (Fin 1)) ℤ) ∈ F := by
     have : Clause.toPCRPoly [(0, true)] ℤ = X ((0 : Fin 1), false) := by
-      simp [Clause.toPCRPoly, Std.Sat.Literal.negate]
+      simp [Clause.toPCRPoly, Std.Internal.Sat.Literal.negate]
     rw [← this]
     exact List.mem_append_left _ (List.mem_map.2 ⟨[(0, true)], by simp [φ], rfl⟩)
   have hmem_neg : (X ((0 : Fin 1), true) : MvPolynomial (Literal (Fin 1)) ℤ) ∈ F := by
     have : Clause.toPCRPoly [(0, false)] ℤ = X ((0 : Fin 1), true) := by
-      simp [Clause.toPCRPoly, Std.Sat.Literal.negate]
+      simp [Clause.toPCRPoly, Std.Internal.Sat.Literal.negate]
     rw [← this]
     exact List.mem_append_left _ (List.mem_map.2 ⟨[(0, false)], by simp [φ], rfl⟩)
   have hmem_comp :

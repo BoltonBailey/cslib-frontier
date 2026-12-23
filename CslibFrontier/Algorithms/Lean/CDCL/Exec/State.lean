@@ -166,7 +166,7 @@ theorem ExecL.jump_spec {S : ExecL φ} {sp : Split} (hsp : XTrail.split S.trail 
   obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hmem
   have hm := h₃ x hx
   rw [hel] at hm
-  simp [Std.Sat.Literal.negate, hmarked y.1 (List.mem_map.2 ⟨y, hy, rfl⟩)] at hm
+  simp [Std.Internal.Sat.Literal.negate, hmarked y.1 (List.mem_map.2 ⟨y, hy, rfl⟩)] at hm
 
 /-- **The target of the backjump**: the trail kept is the root, or its newest level has a marked
 variable, in an implied entry or in the decision. With exactly the variables of the learned clause

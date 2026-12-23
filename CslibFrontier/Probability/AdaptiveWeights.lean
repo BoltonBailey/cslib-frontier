@@ -118,7 +118,9 @@ theorem map_acceptWeight_exact {R : Type*} [Ring R] (φ : ℤ →+* R) {D : ℤ}
     cases accept s <;> simp only [Bool.false_eq_true, ↓reduceIte, map_zero, map_one]
   | succ n ih =>
     have hp0 : φ (p s) = if answer s then φ D else 0 := hp 0 (Nat.zero_lt_succ n)
-    have h := ih (step s (answer s)) fun i hi => hp (i + 1) (Nat.succ_lt_succ hi)
+    have h := ih (step s (answer s)) fun i hi =>
+      Function.iterate_succ_apply (fun s => step s (answer s)) i s ▸
+        hp (i + 1) (Nat.succ_lt_succ hi)
     -- Prove `φ (D - p s) = φ D - φ (p s)` from `map_add` to stay `Classical.choice`-free (`map_sub`
     -- pulls in `Classical.choice` and `Quot.sound`).
     have hsub : φ (D - p s) = φ D - φ (p s) :=

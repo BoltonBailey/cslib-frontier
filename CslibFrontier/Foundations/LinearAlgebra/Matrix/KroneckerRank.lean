@@ -106,7 +106,7 @@ theorem rank_kronecker {l m n p K : Type*} [Field K] [Finite l] [Finite m] [Fini
     rw [det_kronecker]
     exact mul_ne_zero (pow_ne_zero _ hdetA) (pow_ne_zero _ hdetB)
   simpa [rank_of_det_ne_zero hdet] using
-    rank_submatrix_le (A ⊗ₖ B) (Prod.map rA rB) (Prod.map cA cB)
+    rank_submatrix_le_of_finite_width (A ⊗ₖ B) (Prod.map rA rB) (Prod.map cA cB)
 
 end KroneckerRank
 

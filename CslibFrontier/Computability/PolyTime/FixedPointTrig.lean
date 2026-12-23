@@ -858,7 +858,7 @@ theorem fixedArccosSqrt_spec (prec num den : ℕ) (hden : 0 < den) (hle : num �
   have hstep_le : φ_hi - φ_lo ≤ (7 / 8 : ℝ) * (2 : ℝ) ^ (-(prec : ℤ)) := by
     rw [hstep, zpow_neg, zpow_natCast, pow_add, ← div_eq_mul_inv,
       div_le_div_iff₀ (by positivity) (by positivity)]
-    nlinarith [Real.pi_lt_d2, show (0 : ℝ) < (2 : ℝ) ^ prec by positivity]
+    nlinarith only [Real.pi_lt_d2, show (0 : ℝ) < (2 : ℝ) ^ prec by positivity]
   have hsqrtη_le : Real.sqrt η ≤ (1 / 8 : ℝ) * (2 : ℝ) ^ (-(prec : ℤ)) := by
     refine Real.sqrt_le_iff.mpr ⟨by positivity, ?_⟩
     rw [show ((1 / 8 : ℝ) * (2 : ℝ) ^ (-(prec : ℤ))) ^ 2 = (1 / 64 : ℝ) / (2 : ℝ) ^ (2 * prec) by
@@ -867,7 +867,7 @@ theorem fixedArccosSqrt_spec (prec num den : ℕ) (hden : 0 < den) (hle : num �
       dsimp only [η]
       rw [pow_add]
       norm_num, div_le_div_iff₀ (by positivity) (by positivity)]
-    nlinarith [show (0 : ℝ) < (2 : ℝ) ^ (2 * prec) by positivity]
+    linarith only [show (0 : ℝ) < (2 : ℝ) ^ (2 * prec) by positivity]
   have hm_eq : φ = φ_lo ∨ φ = φ_hi := by
     have hrew : φ = dyadicHalfPiAngle (prec + 1) (2 * ((st.lo + 1) / 2)) := by
       dsimp only [φ, dyadicHalfPiAngle]

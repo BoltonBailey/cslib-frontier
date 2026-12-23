@@ -232,13 +232,14 @@ theorem sSteps_spec (s : Bool) {k : ℕ} {e : ProofLog} {db : List (ℕ × PBCon
         obtain ⟨k', ⟨hk', hne'⟩, rfl⟩ := by
           simpa [othersFalseS, List.mem_map, List.mem_filter, List.mem_range, bne_iff_ne] using hl
         simpa using eq_false_of_amo ((holds_normalize _ _).1 hc) hk
-          (lit_of hσ (by simp [Std.Sat.Literal.negate])) hk' hne')
-      (rupOk_node_fwd (s₁.apply ht.sf) (by simp [Std.Sat.Literal.negate])
+          (lit_of hσ (by simp [Std.Internal.Sat.Literal.negate])) hk' hne')
+      (rupOk_node_fwd (s₁.apply ht.sf) (by simp [Std.Internal.Sat.Literal.negate])
         (Knapsack.Inst.RupOk.id_conflict lookup_cons_self hnd fun σ hσ hc =>
           hsem σ (fun d hd => by
             rcases (by omega : d = 0 ∨ d = 1 ∨ d = 2 ∨ d = 3) with rfl | rfl | rfl | rfl <;>
               exact lit_of hσ (by simp))
-            (picksD_iff.2 ⟨hk, lit_of hσ (by simp [Std.Sat.Literal.negate]), fun k' hk' hne' =>
+            (picksD_iff.2 ⟨hk, lit_of hσ (by simp [Std.Internal.Sat.Literal.negate]),
+              fun k' hk' hne' =>
               lit_of hσ (by simp [othersFalseS, hk', hne'])⟩) hc))
   obtain ⟨h₂, s₂⟩ := Run.rup I h₁ hr fun v hv => by
     obtain ⟨l, hl, rfl⟩ := vars_clause hv
@@ -384,7 +385,7 @@ private theorem deadFinal_spec {sl : List ((ℕ × Bool × ℕ) × ℕ)} (ts : L
         (fun k => plook sl (t.S, s, k)) (fun k => I.sBase s + k)
         (fun k hk => ⟨_, hsl' _ (List.pairLookup_mem 0 (hct s k hk)), fun σ hσ hc =>
           (holds_clause_neg2 hc).resolve_left <| by
-            simp [lit_of hσ (v := t.S) (b := true) (by simp [Std.Sat.Literal.negate])]⟩)
+            simp [lit_of hσ (v := t.S) (b := true) (by simp [Std.Internal.Sat.Literal.negate])]⟩)
         ⟨_, (I.lookup_sums hr s).2.2.1, fun σ hσ hc => by
           rw [holds_normalize, holds_alo] at hc
           obtain ⟨k, hk, hσk⟩ := hc
@@ -489,7 +490,7 @@ private theorem remLayer_spec {next : List Node} {r : Layer} {A : List St}
       have ht : o.tgtOf y.pos = y.tgt := by simp [Out.tgtOf, hf]
       have hτ : o.tau y.pos = y.id := by simp [Out.tau, hf]
       exact ⟨ht ▸ hx'.cover _ hym (hys ▸ hall o ho), _, hτ ▸ hyl, fun _ hc hu hlit =>
-        ht ▸ I.holds_trClause.1 hc hu (by simpa [Std.Sat.Literal.negate] using hlit)⟩)
+        ht ▸ I.holds_trClause.1 hc hu (by simpa [Std.Internal.Sat.Literal.negate] using hlit)⟩)
     (fun hr hx' hk => lt_of_lt_of_le (I.var_lt (i := I.n) hx'.lt (mem_livePos.1 hk).1)
       (le_trans I.wBase_le_M hr.base.base_le))
     ks e db h hx hks
@@ -571,7 +572,8 @@ private theorem remSum_spec (s : Bool) {L : List Node} {sl : List ((ℕ × Bool 
             exact Ne.symm this
           exact ⟨_, hsl' _ (List.pairLookup_mem 0 (hcov t ht s k (I.mem_others.2 ⟨hk, hne⟩))),
             fun σ hσ hc => (holds_clause_neg2 hc).resolve_right <| by
-              simp [lit_of hσ (v := I.sBase s + k) (b := true) (by simp [Std.Sat.Literal.negate])]⟩
+              simp [lit_of hσ (v := I.sBase s + k) (b := true)
+                (by simp [Std.Internal.Sat.Literal.negate])]⟩
         · have hfF : I.feasible t.st = false := by simpa using hf
           simp only [hfF, Bool.false_eq_true, ↓reduceIte]
           exact ⟨_, hdl' _ (List.pairLookup_mem 0 (hdc t ht hfF)), fun _ hσ hc =>

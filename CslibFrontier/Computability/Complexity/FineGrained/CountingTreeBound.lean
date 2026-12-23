@@ -82,7 +82,7 @@ theorem countingTreeBound_of_budget (hM2 : 2 ≤ M) {B : ℕ} (hB : 1 ≤ B)
       B * countingBChoiceCoeff K * Nat.clog 2 (4 * countingDepthCoeff K M * M) ≤ M) :
     CountingTreeBound M K B (countingDepthCoeff K M) hM hK := by
   intro ψ declared hsupport
-  have hnt : ∀ C ∈ ψ.val.toClauseSet, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C := by
+  have hnt : ∀ C ∈ ψ.val.toClauseSet, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C := by
     intro C' hC' l hl hneg
     obtain ⟨C, hC, rfl⟩ := mem_toClauseSet.mp hC'
     exact ψ.property.nontautological C hC l (List.mem_toFinset.mp hl) (List.mem_toFinset.mp hneg)

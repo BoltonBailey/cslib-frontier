@@ -46,7 +46,7 @@ variable {V : Type*} [DecidableEq V]
 
 /-- Singleton clauses requiring each literal of `H` to be false. -/
 def negatedHeartUnits (H : Finset (Literal V)) : ClauseSet V :=
-  H.image fun l => {Std.Sat.Literal.negate l}
+  H.image fun l => {Std.Internal.Sat.Literal.negate l}
 
 /-- The heart branch is unchanged; the petal branch additionally falsifies every heart literal.
 Reduction removes redundant clauses without changing the solutions. -/
@@ -60,7 +60,7 @@ theorem sat_negatedHeartUnits_iff (H : Finset (Literal V)) (x : V → Bool) :
   have hbool (a b : Bool) : a = !b ↔ a ≠ b := by cases a <;> cases b <;> decide
   simp only [negatedHeartUnits, ClauseSet.Sat, Finset.mem_image,
     forall_exists_index, and_imp, forall_apply_eq_imp_iff₂, Finset.mem_singleton,
-    exists_eq_left, Std.Sat.Literal.negate, hbool, not_exists, not_and]
+    exists_eq_left, Std.Internal.Sat.Literal.negate, hbool, not_exists, not_and]
 
 /-- The heart child consists exactly of parent solutions satisfying the heart. -/
 theorem sat_countingChild_false_iff (ψ : ClauseSet V) (c : ℕ)

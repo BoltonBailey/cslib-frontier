@@ -153,8 +153,8 @@ fails. -/
 theorem verifyNext_otp [DecidableEq H] (f : H → H) (seed : H) {n s : ℕ} (hs : s < n) :
     verifyNext f ⟨otp f seed n s, s, n⟩ (otp f seed n (s + 1)) = true := by
   have heq : (n - (s + 1)).succ = n - s := by omega
-  simp only [verifyNext, decide_eq_true_eq, otp, ← Function.iterate_succ_apply' f]
-  exact ⟨hs, congrArg (fun k => f^[k] seed) heq⟩
+  simp only [verifyNext, decide_eq_true_eq, otp, ← Function.iterate_succ_apply' f, heq]
+  exact ⟨hs, trivial⟩
 
 /-- Multi-skip S/KEY completeness: token `otp f seed n (s + skip)` passes `verifySkip` with
 `0 < skip` from `⟨otp f seed n s, s, n⟩` whenever `s + skip ≤ n`. -/

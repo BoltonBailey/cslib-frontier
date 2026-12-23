@@ -151,7 +151,7 @@ abbrev GameTree (N : ℕ) (ι Msg Str : Type) : Type 1 :=
 /-- The literal an index-level literal stands for: argument `j` if the sign is `true`, its
 negation if it is `false`; `none` past the end of the transcript. -/
 @[expose] def denote (a : List (Lit N)) : ℕ × Bool → Option (Lit N)
-  | (j, b) => a[j]?.map fun l => if b then l else Std.Sat.Literal.negate l
+  | (j, b) => a[j]?.map fun l => if b then l else Std.Internal.Sat.Literal.negate l
 
 /-- **The judge** ([HeckettCostaWaldchen2026, Section 2]): shown the arguments at the indices
 `idx`, it states every clause of `F` whose variables all appear among them, over the indices and in
@@ -170,7 +170,8 @@ Indices in `idx` past the end of `a` are ignored. -/
   { clauses := (J ×ˢ (Finset.univ : Finset Bool)).powerset.filter fun D =>
       ∃ c ∈ F, D.image (denote a) = c.toFinset.image some
     dups := (J ×ˢ J).filter fun jk => jk.1 < jk.2 ∧ a[jk.1]? = a[jk.2]?
-    negs := (J ×ˢ J).filter fun jk => jk.1 < jk.2 ∧ a[jk.1]?.map Std.Sat.Literal.negate = a[jk.2]? }
+    negs := (J ×ˢ J).filter fun jk =>
+      jk.1 < jk.2 ∧ a[jk.1]?.map Std.Internal.Sat.Literal.negate = a[jk.2]? }
 
 /-- One operation of the tree, given the trees of the next states. The judge has no node of its
 own: its answer is appended and the tree continues. Indices in `idx` past the end of the

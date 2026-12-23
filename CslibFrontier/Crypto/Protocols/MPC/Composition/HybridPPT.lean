@@ -932,10 +932,7 @@ private theorem isPPT_composeRoundEnvToSubEnv_guess (E : S.Encoding)
     (S.subSimWord E S₂) (S.isPPTOn_idealFuncWord E W₂ f₂ hComp)
     (S.isPPTOn_subSimWord E S₂) (E.stepsPPT.nthSuffix j hj).witness
   have _ := isPPTOn_pptBoolExt hZ.guess
-  change IsPPTOn (encGuessInput Es) encBool fun _ => do
-    let _ ← kernelSuffixWord I (S.idealFuncWord E W₂ f₂ hComp) (S.subSimWord E S₂)
-      (E.stepsPPT.nthSuffix j hj).witness _
-    pptBoolExt hZ.guess _
+  dsimp only [composeRoundEnvToSubEnv]
   realize_ppt
 
 /-- **`composeRoundEnvToSubEnv` is uniform strict PPT** for `E.subEncoding (S.sc₁.nthOp j hj)`. -/

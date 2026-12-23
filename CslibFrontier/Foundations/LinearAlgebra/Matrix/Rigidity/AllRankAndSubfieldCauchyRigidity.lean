@@ -134,7 +134,7 @@ private theorem not_forall_eq_of_isTotallyRegular {α β K : Type*} [Finite β]
   have hrank : (B.submatrix f g).rank = r + 1 := by
     rw [rank_of_isUnit _ ((isUnit_iff_isUnit_det _).2 (isUnit_iff_ne_zero.2 hdet)),
       Fintype.card_fin]
-  have := (rank_submatrix_le B f g).trans hB
+  have := (rank_submatrix_le_of_finite_width B f g).trans hB
   omega
 
 /-- **All-rank, all-field totally regular rigidity** (cf. [Valiant1977]): every `m × n` totally

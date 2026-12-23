@@ -204,9 +204,7 @@ private theorem moveInputPosNat_shift {x : List Bool} {base m p : ℕ} (dir : Si
       moveInputPosNat x.length (p + base) dir := by
   simp only [List.length_take, List.length_drop] at hp_le ⊢
   cases dir <;> simp only [moveInputPosNat,
-    show ((SignType.zero : SignType) : ℤ) = 0 from rfl,
-    show ((SignType.neg : SignType) : ℤ) = -1 from rfl,
-    show ((SignType.pos : SignType) : ℤ) = 1 from rfl]
+    SignType.coe_zero, SignType.coe_neg_one, SignType.coe_one]
   · omega
   · rcases Nat.eq_zero_or_pos base with rfl | hbpos
     · omega
@@ -221,9 +219,7 @@ private lemma moveInputPosNat_bounds (n p : ℕ) (hp : p ≤ n + 1) (d : SignTyp
     moveInputPosNat n p d ≤ n + 1 ∧ p - 1 ≤ moveInputPosNat n p d ∧
       moveInputPosNat n p d ≤ p + 1 := by
   cases d <;> simp only [moveInputPosNat,
-    show ((SignType.zero : SignType) : ℤ) = 0 from rfl,
-    show ((SignType.neg : SignType) : ℤ) = -1 from rfl,
-    show ((SignType.pos : SignType) : ℤ) = 1 from rfl] <;> omega
+    SignType.coe_zero, SignType.coe_neg_one, SignType.coe_one] <;> omega
 
 private theorem localRun_shift {k : ℕ} {State : Type}
     (machine : MultiTapePTM k Bool State) (x : List Bool) (base m : ℕ)

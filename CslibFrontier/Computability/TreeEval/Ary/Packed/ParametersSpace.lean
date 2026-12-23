@@ -80,9 +80,12 @@ The hidden constant is uniform in both runtime parameters. -/
 @[local fun_prop] theorem fieldModulus_inSpace :
     ComputableInSpaceWithOutput (fun q : ℕ × ℕ => fieldModulus q.1 q.2)
       (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) := by
-  have := PrimeSearch.boundedFirstPrime_inSpace
-  refine ComputableInSpaceWithOutput.of_enc_eq (f := fun q => PrimeSearch.boundedFirstPrime
-    (gateDegree q.1 q.2 + 2) (2 * (gateDegree q.1 q.2 + 1))) (by space) fun q =>
+  have hargs : ComputableInSpaceWithOutput
+      (fun q : ℕ × ℕ => (gateDegree q.1 q.2 + 2, 2 * (gateDegree q.1 q.2 + 1)))
+      (encProd encNat encNat) (encProd encNat encNat)
+      (fun q => (encProd encNat encNat q).length) := by
+    space
+  exact (budget_comp_linear PrimeSearch.boundedFirstPrime_inSpace hargs).of_enc_eq fun q =>
     congrArg encNat (fieldModulus_eq_boundedFirstPrime q.1 q.2)
 
 /-- Width, chunk count, alphabet size and modulus, all initialized from runtime parameters. -/

@@ -621,7 +621,7 @@ private theorem rank_le_iff_forall_submatrix_det_eq_zero {F : Type*} [Field F] [
   have := Fintype.ofFinite ι₂
   refine ⟨fun hr ρ κ => Classical.byContradiction fun hdet => ?_, fun hmin => ?_⟩
   · have := Matrix.rank_of_det_ne_zero hdet
-    have := Matrix.rank_submatrix_le A ρ κ
+    have := Matrix.rank_submatrix_le_of_finite_width A ρ κ
     simp only [Fintype.card_fin] at *
     omega
   · by_contra hgt

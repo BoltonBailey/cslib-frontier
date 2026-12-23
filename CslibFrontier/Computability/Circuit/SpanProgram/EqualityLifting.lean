@@ -314,7 +314,8 @@ private theorem rank_eqKronProj_empty_ge {K : Type u} [Field K] {V : Type*}
       exact Finset.prod_eq_zero (Finset.mem_univ v) (by simp [hv])
   have h1 : (q + 1 - 1) ^ Fintype.card V = (1 : Matrix (V → Fin q) (V → Fin q) K).rank := by
     simp [Matrix.rank_one]
-  exact h1.trans_le <| hsub ▸ (Matrix.rank_submatrix_le _ _ _).trans (Matrix.rank_mul_le_left _ _)
+  exact h1.trans_le <| hsub ▸
+    (Matrix.rank_submatrix_le_of_finite_width _ _ _).trans (Matrix.rank_mul_le_left _ _)
 
 private theorem rank_eqKronProj_le {K : Type u} [Field K] {V : Type*}
     [Fintype V] [DecidableEq V] {t : ℕ} (ht_pos : 1 ≤ t) (ht_ne : (t : K) ≠ 0) (S : Finset V) :

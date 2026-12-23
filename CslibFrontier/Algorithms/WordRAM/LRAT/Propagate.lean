@@ -142,8 +142,8 @@ literals that `F` does not mark, and leaves memory unchanged. -/
 theorem scanClause_spec (F : Literal ℕ → Bool) (c : Clause ℕ) (x : Data 28) (M : ℕ)
     (hzero : x.regs zero = 0) (hone : x.regs one = 1)
     (hcl : HoldsList (x.regs cl) (encodeClause c) x.mem)
-    (hF : ∀ l ∈ c, (x.mem (x.regs tbase + (litCode (Std.Sat.Literal.negate l) +
-      litCode (Std.Sat.Literal.negate l) + 1)) = x.regs stamp ↔ F l = true))
+    (hF : ∀ l ∈ c, (x.mem (x.regs tbase + (litCode (Std.Internal.Sat.Literal.negate l) +
+      litCode (Std.Internal.Sat.Literal.negate l) + 1)) = x.regs stamp ↔ F l = true))
     (hM : ∀ l ∈ c, litCode l + 1 ≤ M) (hw : Fits w (x.regs tbase + 2 * M + 2))
     (hlw : Fits w (x.regs cl + 1 + c.length)) :
     ∃ y, ExecWithin w scanClause x y (20 * c.length + 9) ∧ y.mem = x.mem ∧
@@ -163,13 +163,14 @@ theorem scanClause_spec (F : Literal ℕ → Bool) (c : Clause ℕ) (x : Data 28
 
 /-- The trail marks of a trail: `F l` says that the complement of `l` is on the trail. -/
 abbrev falseOn (trail : List (Literal ℕ)) (l : Literal ℕ) : Bool :=
-  trail.contains (Std.Sat.Literal.negate l)
+  trail.contains (Std.Internal.Sat.Literal.negate l)
 
 theorem TrailAt.falseOn_iff {mem : ℕ → ℕ} {T s : ℕ} {trail : List (Literal ℕ)}
     (h : TrailAt mem T s trail) (l : Literal ℕ) :
-    mem (T + (litCode (Std.Sat.Literal.negate l) + litCode (Std.Sat.Literal.negate l) + 1)) = s ↔
+    mem (T + (litCode (Std.Internal.Sat.Literal.negate l) +
+      litCode (Std.Internal.Sat.Literal.negate l) + 1)) = s ↔
       falseOn trail l = true := by
-  simpa [falseOn] using (h (Std.Sat.Literal.negate l)).1
+  simpa [falseOn] using (h (Std.Internal.Sat.Literal.negate l)).1
 
 /-- **The hint loop** computes `propagateHints db trail hints` for the hints in `[ptr, hend)`,
 changing only assignment cells, and leaves `ptr` at `hend`. -/
@@ -224,7 +225,7 @@ theorem hintLoop_spec (db : List (ℕ × Clause ℕ)) (hints : List ℕ) (trail 
         have hym' : y.mem = x.mem := by mem_frame
         simp only [falseOn] at hyh hyu hyb
         unfold afterScan
-        rcases hf : e.2.filter (fun l => !trail.contains (Std.Sat.Literal.negate l)) with
+        rcases hf : e.2.filter (fun l => !trail.contains (Std.Internal.Sat.Literal.negate l)) with
           _ | ⟨l, ls⟩
         · simp only [hf, scanOf, Bool.toNat_false] at hyh hyu hyb
           wram_exec * [hyb, hyh, hy0, hy1]

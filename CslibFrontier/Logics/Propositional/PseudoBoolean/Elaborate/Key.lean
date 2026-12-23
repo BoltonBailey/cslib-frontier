@@ -94,7 +94,8 @@ terms reversed, with the same degree. -/
 /-- `Cslib.Logic.PL.PBConstr.negate` of a constraint of the parser, in linear time
 (`Cslib.Logic.PL.VeriPB.Elab.normalizeParsed`). -/
 @[expose] def negateParsed (c : PBConstr) : PBConstr :=
-  ⟨c.terms.reverse.map fun t => (t.1, Std.Sat.Literal.negate t.2), coeffSum c.terms + 1 - c.degree⟩
+  ⟨c.terms.reverse.map fun t => (t.1, Std.Internal.Sat.Literal.negate t.2),
+    coeffSum c.terms + 1 - c.degree⟩
 
 /-- The literal axiom `ℓ ≥ 0` (`Cslib.Logic.PL.PBConstr.litAxiom`), in canonical form. -/
 @[expose] def litKey (l : Literal ℕ) : Key := ⟨#[⟨l.1, l.2, 1⟩], 0⟩

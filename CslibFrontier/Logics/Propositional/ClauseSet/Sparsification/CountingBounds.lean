@@ -105,7 +105,7 @@ section PathBounds
 variable {M k : ℕ} (hM : 2 ≤ M)
   {R : CountingBranchingRule (fun r => M ^ r) V σ} {s : σ}
   (hred : Reduced (R.toClauseSet s))
-  (hnt : ∀ C ∈ R.toClauseSet s, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C)
+  (hnt : ∀ C ∈ R.toClauseSet s, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C)
   (hk : ∀ C ∈ R.toClauseSet s, C.card ≤ k)
   (declared : Finset V)
   (hsupport : ∀ C ∈ R.toClauseSet s, ∀ l ∈ C, l.1 ∈ declared)
@@ -171,7 +171,7 @@ cardinality at most `2 ^ (declared.card / B + 1)`. -/
 theorem card_le_two_pow_thresholdBase {k B : ℕ} (hB : 1 ≤ B)
     {R : CountingBranchingRule (fun r => (countingThresholdBase k B) ^ r) V σ} {s : σ}
     (hred : Reduced (R.toClauseSet s))
-    (hnt : ∀ C ∈ R.toClauseSet s, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C)
+    (hnt : ∀ C ∈ R.toClauseSet s, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C)
     (hk : ∀ C ∈ R.toClauseSet s, C.card ≤ k)
     (declared : Finset V)
     (hsupport : ∀ C ∈ R.toClauseSet s, ∀ l ∈ C, l.1 ∈ declared)

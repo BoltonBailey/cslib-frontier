@@ -499,7 +499,7 @@ false otherwise. -/
 propagation as in the kernel format, §6.1): no literal is listed with its negation, and the
 coefficients of the terms of each constraint whose literals are listed reach its degree. -/
 @[expose] def solves (ρ : List (Literal ℕ)) (cs : List PBConstr) : Bool :=
-  ρ.all (fun l => !ρ.contains (Std.Sat.Literal.negate l)) &&
+  ρ.all (fun l => !ρ.contains (Std.Internal.Sat.Literal.negate l)) &&
     cs.all fun c => decide (c.degree ≤ coeffSum (c.terms.filter fun t => ρ.contains t.2))
 
 /-- A list of literals assigning `σ` to the variables below `m` solves the constraints over those
@@ -514,7 +514,7 @@ theorem solves_range {σ : ℕ → Bool} {m : ℕ} {cs : List PBConstr}
   refine ⟨fun ⟨v, b⟩ hl => ?_, fun c hc' => ?_⟩
   · rw [Bool.eq_false_iff, ne_eq, List.contains_iff_mem]
     have := (hmem v b).1 hl
-    cases b <;> simp_all [Std.Sat.Literal.negate]
+    cases b <;> simp_all [Std.Internal.Sat.Literal.negate]
   · have hf : (c.terms.filter fun t => ((List.range m).map fun v => (v, σ v)).contains t.2) =
         c.terms.filter fun t => Literal.eval σ t.2 :=
       List.filter_congr fun ⟨a, v, b⟩ ht => Bool.eq_iff_iff.2 <| by

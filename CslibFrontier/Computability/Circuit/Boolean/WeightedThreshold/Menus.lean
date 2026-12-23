@@ -165,7 +165,7 @@ theorem eval_eq_of_realizedCuts (p : Program signature n g) {S : Finset (Fin n â
   classical
   funext gate
   induction gate using Fin.strong_induction_on with
-  | h gate ih =>
+  | ind gate ih =>
     rw [eval_gate_eq p x.val gate, eval_gate_eq_of_forall_lt p y.val gate
       (v := p.eval interpretation x.val) fun j hj => (ih j hj).symm]
     by_cases hg : gate âˆˆ inputGates p

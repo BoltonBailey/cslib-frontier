@@ -140,7 +140,7 @@ theorem countingInsertionCount_eq_present_add_deleted {θ : ℕ → ℕ} (hθ : 
     (N : ℕ) (ψ : ℕ → ClauseSet V) (c : ℕ → ℕ) (H : ℕ → Finset (Literal V)) (b : ℕ → Bool)
     (hstep : ∀ i < N, ψ (i + 1) = countingChild (ψ i) (c i) (H i) (b i))
     (hheavy : ∀ i < N, Heavy θ (ψ i) (c i) (H i)) (hred : Reduced (ψ 0))
-    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C) {j : ℕ} (hj : 2 ≤ j) :
+    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C) {j : ℕ} (hj : 2 ≤ j) :
     countingInsertionCount N ψ c H b j =
       ((ψ N).filter fun C => C ∉ ψ 0 ∧ C.card = j).card +
       ∑ m ∈ range N, ((ψ m).filter fun C => C ∉ ψ 0 ∧ C.card = j ∧ C ∉ ψ (m + 1)).card := by
@@ -193,7 +193,7 @@ theorem countingInsertionCount_le_rec {θ : ℕ → ℕ} (hθ : ∀ r, 1 ≤ θ 
     (N : ℕ) (ψ : ℕ → ClauseSet V) (c : ℕ → ℕ) (H : ℕ → Finset (Literal V)) (b : ℕ → Bool)
     (hstep : ∀ i < N, ψ (i + 1) = countingChild (ψ i) (c i) (H i) (b i))
     (hchoice : ∀ i < N, Choice θ (ψ i) (c i) (H i)) (hred : Reduced (ψ 0))
-    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C)
+    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C)
     (declared : Finset V) (hsupport : ∀ C ∈ ψ 0, ∀ l ∈ C, l.1 ∈ declared)
     {j : ℕ} (hj : 2 ≤ j) :
     countingInsertionCount N ψ c H b j ≤ 4 * declared.card * θ (j - 1) +
@@ -211,7 +211,7 @@ theorem countingInsertionCount_le_pow {M : ℕ} (hM : 2 ≤ M)
     (N : ℕ) (ψ : ℕ → ClauseSet V) (c : ℕ → ℕ) (H : ℕ → Finset (Literal V)) (b : ℕ → Bool)
     (hstep : ∀ i < N, ψ (i + 1) = countingChild (ψ i) (c i) (H i) (b i))
     (hchoice : ∀ i < N, Choice (fun r => M ^ r) (ψ i) (c i) (H i)) (hred : Reduced (ψ 0))
-    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C)
+    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C)
     (declared : Finset V) (hsupport : ∀ C ∈ ψ 0, ∀ l ∈ C, l.1 ∈ declared)
     {j : ℕ} (hj : 1 ≤ j) :
     countingInsertionCount N ψ c H b j ≤ 4 * (3 * M) ^ (j - 1) * declared.card := by
@@ -261,7 +261,7 @@ theorem countingInsertionCount_le_pow_of_card_le {M : ℕ} (hM : 2 ≤ M)
     (N : ℕ) (ψ : ℕ → ClauseSet V) (c : ℕ → ℕ) (H : ℕ → Finset (Literal V)) (b : ℕ → Bool)
     (hstep : ∀ i < N, ψ (i + 1) = countingChild (ψ i) (c i) (H i) (b i))
     (hchoice : ∀ i < N, Choice (fun r => M ^ r) (ψ i) (c i) (H i)) (hred : Reduced (ψ 0))
-    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C)
+    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C)
     (declared : Finset V) (hsupport : ∀ C ∈ ψ 0, ∀ l ∈ C, l.1 ∈ declared)
     {n : ℕ} (hn : declared.card ≤ n) {j : ℕ} (hj : 1 ≤ j) :
     countingInsertionCount N ψ c H b j ≤ 4 * (3 * M) ^ (j - 1) * n :=

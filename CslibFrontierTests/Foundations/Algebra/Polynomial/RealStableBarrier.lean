@@ -13,6 +13,9 @@ import Mathlib.Tactic.Linarith
 import CslibFrontier.Foundations.Algebra.Polynomial.HerglotzPartialFraction
 import Mathlib.Tactic.NormNum
 import CslibFrontier.Foundations.Algebra.Polynomial.RealStableBarrier
+-- `import all` so `#print axioms` resolves Mathlib's private `dist_nonneg'` leaked through
+-- `PseudoMetricSpace.edist` under `backward.privateInPublic` in Lean 4.38.
+import all Mathlib.Topology.MetricSpace.Pseudo.Defs -- shake: keep
 
 /-!
 # Real-stable polynomial, Herglotz partial fraction, and barrier tests

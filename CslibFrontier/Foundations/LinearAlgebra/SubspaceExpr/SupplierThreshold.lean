@@ -103,7 +103,8 @@ theorem rank_prod {E₂ : Type u} [AddCommGroup E₂] [Module K E₂] [FiniteDim
     simp only [labSum_sumElim, labSum_map]
     by_cases hℓ : (C.tip, s) = ℓ
     · subst hℓ
-      simp only [labSum_unit_self, sup_top_eq, Submodule.map_top, LinearMap.sup_range_inl_inr]
+      simp only [labSum_unit_self, sup_top_eq, Submodule.map_top, LinearMap.range_inl,
+        LinearMap.range_inr, Submodule.fst_sup_snd]
     · simp only [labSum_unit_of_ne _ hℓ, sup_bot_eq]
   have hfun : V.rootVal (Sum.elim (fun s => (A₁ s).map (LinearMap.inl K E E₂))
       (fun s => (A₂ s).map (LinearMap.inr K E E₂))) (Sum.elim lab₁ lab₂) =

@@ -556,16 +556,16 @@ private theorem HierTape.evalAt_rebalance {α : Type*} {K t : ℕ} (bL bR : α)
   simp only [HierTape.rebalance, HierTape.evalAt, HierTape.shift, ← hstepL.1, ← hstepR.1]
   cases m with
   | zero =>
-    simp only [HalfTape.shift0, SignType.zero_eq_zero, SignType.coe_zero, Int.add_zero]
+    simp only [HalfTape.shift0, SignType.coe_zero, Int.add_zero]
     split_ifs <;> rfl
-  | neg =>
-    simp only [HalfTape.shift0, SignType.neg_eq_neg_one, SignType.coe_neg_one]
+  | neg_one =>
+    simp only [HalfTape.shift0, SignType.coe_neg_one]
     rw [ht.right.toList_push0 w hR0_b.2]
     conv_rhs => rw [ht.left.toList_cons_pop0 hL0_b.1]
     simp only [getD_cons_eq]
     split_ifs <;> first | rfl | omega | exact congrArg (fun k => List.getD _ k _) (by omega)
-  | pos =>
-    simp only [HalfTape.shift0, SignType.pos_eq_one, SignType.coe_one]
+  | one =>
+    simp only [HalfTape.shift0, SignType.coe_one]
     rw [ht.left.toList_push0 w hL0_b.2]
     conv_rhs => rw [ht.right.toList_cons_pop0 hR0_b.1]
     simp only [getD_cons_eq]
@@ -640,7 +640,7 @@ private theorem clampInputMove_eq {n : ℕ} (x : BitString n) (p : Fin (n + 2)) 
   rcases hcell with ⟨h0, hc⟩ | ⟨hn, hc⟩ | ⟨h0, hn, _, hc⟩ <;>
     rw [hc] <;> cases m <;>
     simp only [clampInputMove, SignType.zero_eq_zero, SignType.coe_zero,
-      SignType.neg_eq_neg_one, SignType.coe_neg_one, SignType.pos_eq_one, SignType.coe_one] <;>
+      SignType.coe_neg_one, SignType.coe_one] <;>
     omega
 
 /-- Full configuration of the oblivious hierarchical-tape simulator. -/

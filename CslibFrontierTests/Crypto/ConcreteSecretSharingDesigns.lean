@@ -73,7 +73,7 @@ example :
         let coin ← ProbComp.unifFin 1
         return decide (coin.val = 0 && v ⟨0, by decide⟩ ⟨0, by decide⟩ == 0),
       fun _ => ((OracleComp.IsCostBounded.query (cost := fun _ => 1) 1).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by decide),
+        OracleComp.IsCostBounded.pure _ 0).mono (by decide : 1 + 0 ≤ 1),
       fun _ _ => rfl⟩
   have hbase : Game.IndistinguishableWithin (gameBase false) (gameBase true)
       WithinCoinQueries (fun _ _ => 0) :=

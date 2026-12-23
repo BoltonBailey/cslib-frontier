@@ -288,7 +288,7 @@ private theorem toPCRPoly_graphPigeonClause (u : Fin m) :
           exact hL.1 ha
         simp only [List.filterMap_cons, h, ↓reduceDIte, List.map_cons, List.prod_cons]
         rw [Clause.toPCRPoly_cons_of_not_mem hnot, ih hL.2]
-        simp [edgeSubstTwin, h, Std.Sat.Literal.negate]
+        simp [edgeSubstTwin, h, Std.Internal.Sat.Literal.negate]
       · simp [h, ih hL.2, edgeSubstTwin]
   rw [Fin.prod_univ_def]
   exact key _ (List.nodup_finRange n)

@@ -8,7 +8,9 @@ module
 -- upstream: local-only (importing test driver)
 
 import CslibFrontierTests.RecursiveInductiveEncoding
+import Lean.Data.Json
 import Lean.Util.CollectAxioms
+import Lean.Util.LakePath
 
 /-! Importing clients use the generated semantic and native machine APIs without unfolding them. -/
 
@@ -98,14 +100,29 @@ open Lean Elab Command in
 run_cmd do
   let env := (← getEnv).setExporting false
   let allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]
-  let mut checked := 0
+  let mut consts : Array Name := #[]
   for moduleName in env.header.moduleNames, data in env.header.moduleData do
     if moduleName == `CslibFrontierTests.RecursiveInductiveEncoding then
-      for name in data.constNames do
-        checked := checked + 1
-        let axioms ← collectAxioms name
-        unless axioms.all allowed.contains do
-          throwError "recursive encoding axiom audit: {name} depends on {axioms}"
-  unless checked > 0 do throwError "recursive encoding axiom audit found no declarations"
+      consts := consts ++ data.constNames
+  if consts.isEmpty then
+    throwError "recursive encoding axiom audit found no declarations"
+  let req : CollectAxioms.Request := {
+    imports := env.header.imports
+    searchPath := (← searchPathRef.get).toArray
+    consts
+  }
+  let out ← IO.Process.output (input? := (toJson req).compress ++ "\n") {
+    cmd := (← determineLakePath).toString
+    args := #["collect-axioms", ← getFileName, "--no-build", "--no-cache"]
+  }
+  if out.exitCode != 0 then
+    throwError "recursive encoding axiom audit: `lake collect-axioms` failed:\n{out.stderr}"
+  let results : Array (Array Name) ← IO.ofExcept <| Json.parse out.stdout >>= fromJson?
+  unless results.size == consts.size do
+    throwError
+      "recursive encoding axiom audit: unexpected result count ({results.size} vs {consts.size})"
+  for name in consts, axioms in results do
+    unless axioms.all allowed.contains do
+      throwError "recursive encoding axiom audit: {name} depends on {axioms}"
 
 end CslibFrontierTests.RecursiveInductiveEncodingClient

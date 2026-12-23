@@ -332,7 +332,7 @@ theorem sortedByLabel_rank {x : BitString (2 ^ D * width D L s)} (π : Equiv.Per
   · simp only [Fin.val_cast, rank, hkey]
     simp only [Fin.cast_cast, Fin.cast_eq_self, Equiv.apply_symm_apply]
     exact card_equiv ((finCongr h2).trans π) fun _ => by
-      simp only [mem_filter, mem_univ, true_and, Equiv.trans_apply, finCongr_apply]; rfl
+      simp only [mem_filter, mem_univ, true_and, Equiv.trans_apply, finCongr_apply]
 
 /-- When every record is accepted, the final output lists, for every request in its original
 position, a punctured line through its target; the lines have nonzero directions and are

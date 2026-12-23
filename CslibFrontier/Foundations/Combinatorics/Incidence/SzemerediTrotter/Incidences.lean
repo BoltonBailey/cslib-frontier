@@ -727,7 +727,7 @@ public theorem elekes_sum_product_ge (A : Finset ℝ) :
     by_contra hlt
     have hM_lt : M < (3 / 8 : ℝ) * t ^ 5 := ht5.symm ▸ by exact_mod_cast (not_le.mp hlt)
     let A₀ := A.erase 0
-    have hA₀_ge : N - 1 ≤ A₀.card := Finset.pred_card_le_card_erase
+    have hA₀_ge : N - 1 ≤ A₀.card := Finset.card_sub_one_le_card_erase
     let P : Finset (ℝ × ℝ) := (A + A) ×ˢ (A * A)
     let lineFn (p : ℝ × ℝ) : AffineLineR2 := AffineLineR2.nonvert p.1 (-(p.1 * p.2))
     let L : Finset AffineLineR2 := (A₀ ×ˢ A).image lineFn

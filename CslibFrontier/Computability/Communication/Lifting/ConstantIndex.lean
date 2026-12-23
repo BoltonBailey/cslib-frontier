@@ -66,7 +66,7 @@ theorem rank_sum_ge_of_no_partition {F J : Type*} [Field F] [Fintype J]
     (fun j => hrank (label j))).trans (Nat.mul_le_mul_right _ ?_)
   · intro j a b hj
     exact hagree a b _ (hvalid _ _ (hv j (x a) (y b) hj))
-  · exact Finset.sum_le_sum fun j _ => Matrix.rank_submatrix_le (T j) x y
+  · exact Finset.sum_le_sum fun j _ => Matrix.rank_submatrix_le_of_finite_width (T j) x y
 
 /-- A deterministic protocol solving a relation lifted by unrestricted sixteen-bit tables
 implies a partition of unity for the original relation over any chosen field. Each polynomial

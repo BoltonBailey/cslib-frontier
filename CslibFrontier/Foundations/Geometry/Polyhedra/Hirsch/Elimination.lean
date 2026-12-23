@@ -159,8 +159,8 @@ theorem zero_iff {vec : Clocks Coord} {slacks : Vec Resource}
   have hh := fun side =>
     mul_nonneg (cp.mult_pos triple side).le (cp.upper_nonneg vec side (triple.side side))
   have hr := mul_nonneg cp.resTune.positive.le ((cp.res.feasible _).mp hf triple.res)
-  rw [expansion, add_eq_zero_iff_of_nonneg (add_nonneg (hh false) (hh true)) hr,
-    add_eq_zero_iff_of_nonneg (hh false) (hh true)]
+  rw [expansion, add_eq_zero_iff_of_nonneg_left (add_nonneg (hh false) (hh true)) hr,
+    add_eq_zero_iff_of_nonneg_left (hh false) (hh true)]
   simp [Active, Bool.forall_bool, Blocking.tight, (cp.mult_pos triple _).ne',
     cp.resTune.positive.ne']
 

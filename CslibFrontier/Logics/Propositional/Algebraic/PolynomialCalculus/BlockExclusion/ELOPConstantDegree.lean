@@ -221,7 +221,7 @@ private theorem totalDegree_embCyc_inl_eq_three [Nontrivial R] {a b c : Fin n}
   let L := (lopCycClause a b c hab hbc hca).map fun l => (Sum.inl l.negate : ELOPVar n)
   have hnd : L.Nodup := (List.Nodup.of_map Prod.fst (lopCycClause_vars_nodup hab hbc hca)).map
     fun (l₁ l₂ : Literal (OrderedPair n)) h => by
-      simpa [Std.Sat.Literal.negate, Prod.ext_iff] using Sum.inl.inj h
+      simpa [Std.Internal.Sat.Literal.negate, Prod.ext_iff] using Sum.inl.inj h
   rw [show embCyc (R := R) Sum.inl a b c = ∏ v ∈ L.toFinset, X v by
       rw [List.prod_toFinset _ hnd, List.map_map]
       simp only [lopCycClause, embCyc, List.map_cons, List.map_nil, List.prod_cons,

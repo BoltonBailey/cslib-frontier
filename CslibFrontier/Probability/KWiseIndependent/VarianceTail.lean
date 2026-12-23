@@ -340,7 +340,7 @@ private theorem exists_fresh_chain_of_card_ge {Q : Type*}
     let B' := (B.erase u₀).erase (vFn u₀)
     have hcard_B' : 2 * r ≤ #B' := by
       have h1 : #(B.erase u₀) = #B - 1 := card_erase_of_mem hu₀
-      have h2 : #(B.erase u₀) - 1 ≤ #B' := pred_card_le_card_erase
+      have h2 : #(B.erase u₀) - 1 ≤ #B' := card_sub_one_le_card_erase
       omega
     have hne' : ∀ u ∈ B', vFn u ≠ u := fun u hu =>
       hne u (mem_of_mem_erase (mem_of_mem_erase hu))

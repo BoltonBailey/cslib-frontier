@@ -172,11 +172,12 @@ theorem fastEnterFallbackProg_framedTriple {fl : FastEpochLayout} {w slack : ℕ
           io_inv := hns.symm ▸ hio'
           refines := poolRefines_cast (fastFbN_eq hr.1) (hns.symm ▸ href') }, hpg⟩
   unfold fastEnterFallbackProg
-  exact fast_load_call_ready hr (loadBlockPoolSysCtxProg_framedTriple hr)
+  refine fast_load_call_ready hr (loadBlockPoolSysCtxProg_framedTriple hr)
     (fun sys => do
       let mb ← Memory.read (fl.pBase + 1)
       enterFallbackSysProg (sys, mb + 1))
-    hrest hfb_owns (by omega)
+    hrest hfb_owns ?_
+  omega
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `fastEnterFallbackProg`
 (`¬ReadsWidth`). -/

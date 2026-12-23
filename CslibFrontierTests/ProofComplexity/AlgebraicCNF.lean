@@ -26,7 +26,7 @@ open MvPolynomial
 /-- Positive literals contribute negative polynomial variables, and conversely. -/
 example : Clause.toPoly [((), true)] ℕ = X ((), false) ∧
     Clause.toPoly [((), false)] ℕ = X ((), true) := by
-  simp [Std.Sat.Literal.negate]
+  simp [Std.Internal.Sat.Literal.negate]
 
 local instance : Fact (1 < 6) := ⟨by decide⟩
 
@@ -53,7 +53,7 @@ example :
     ¬∃ σ : Unit → Bool, ∀ c ∈ ([[((), true)], [((), false)]] : CNF Unit),
       (c.toPoly (ZMod 6)).eval (Literal.toPolyAssignment (ZMod 6) σ) = 0 := by
   constructor
-  · simp [Clause.toPoly, Std.Sat.Literal.negate]
+  · simp [Clause.toPoly, Std.Internal.Sat.Literal.negate]
   · rintro ⟨σ, hσ⟩
     have h := (CNF.eval_eq_true_iff_forall_eval_toPoly_eq_zero (R := ZMod 6) _ σ).mpr hσ
     simp [CNF.eval, Clause.eval, Literal.eval] at h

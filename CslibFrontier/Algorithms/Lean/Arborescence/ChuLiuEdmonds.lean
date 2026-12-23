@@ -525,7 +525,7 @@ theorem exists_contract_le [IsOrderedAddMonoid β]
     rw [← Function.iterate_add_apply, Nat.sub_add_cancel hi, hw]
   obtain ⟨k', hk'⟩ := Nat.exists_eq_add_one_of_ne_zero (n := k) fun h =>
     hCr x hxC (by rwa [h] at hxk)
-  have htx : t^[k'] (t x) = r := by rwa [hk'] at hxk
+  have htx : t^[k'] (t x) = r := by rwa [hk', Function.iterate_succ_apply] at hxk
   have htxC : t x ∉ C := havoid (t x) k' (by omega) htx 0 (Nat.zero_le _)
   let q : V → V := fun v =>
     if v ∈ C then (if v = x0 then t x else r) else if t v ∈ C then x0 else t v

@@ -71,7 +71,7 @@ variable {α β : Type} {m : Type → Type w} [Monad m]
 query is not above it, and in the keys after it otherwise. On sorted keys the result is the
 position of the first key not below `k`, as for `slotM`. One comparison per probe. -/
 def slotBinM (le : α → α → m Bool) (k : α) (rest : List (Triple α β)) : m ℕ :=
-  match h : rest[rest.length / 2]? with
+  match _ : rest[rest.length / 2]? with
   | none => pure 0
   | some e => do
     if ← le k e.1 then
@@ -81,7 +81,7 @@ def slotBinM (le : α → α → m Bool) (k : α) (rest : List (Triple α β)) :
 termination_by rest.length
 decreasing_by
   all_goals
-    have := (List.getElem?_eq_some_iff.1 h).1
+    have := (List.getElem?_eq_some_iff.1 ‹_›).1
     simp only [List.length_take, List.length_drop]
     omega
 

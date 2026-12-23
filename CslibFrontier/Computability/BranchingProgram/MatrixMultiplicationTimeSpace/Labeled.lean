@@ -252,7 +252,7 @@ private example :
             rw [Matrix.rank_of_det_ne_zero (by
               simp only [Matrix.det_fin_one, A]
               exact one_ne_zero), Fintype.card_fin]
-        _ ≤ _ := Matrix.rank_submatrix_le
+        _ ≤ _ := Matrix.rank_submatrix_le_of_finite_width
             (A.submatrix (fun i : E => i.val) (fun k : U => k.val))
             (fun _ => ⟨i, hi⟩) (fun _ => ⟨k, hk⟩)
     have hE2 : E.card ≤ 2 := by simpa [Fintype.card_fin] using Finset.card_le_univ E

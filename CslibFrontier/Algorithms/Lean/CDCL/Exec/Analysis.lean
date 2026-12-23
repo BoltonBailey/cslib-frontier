@@ -263,7 +263,7 @@ private theorem rupHints_pass_marks {log : LRATLog φ} {m : Marks} {e : Entry} {
   hh.mono fun y hy => hy.imp id fun ⟨hys, hy⟩ =>
     ⟨hys, (mem_lits_cons.1 hy).resolve_left fun h => by
       obtain rfl := negate_eq_iff.1 h
-      simp [Std.Sat.Literal.negate, hs] at hys⟩
+      simp [Std.Internal.Sat.Literal.negate, hs] at hys⟩
 
 private theorem rupHints_resolve_marks {log : LRATLog φ} {m m' : Marks} {l : Literal ℕ}
     {b : Bool} {Cur M₀ : Trail} {hints : List ℕ} {r : ℕ} {R : Clause ℕ}
@@ -298,7 +298,7 @@ structure Learned (log : LRATLog φ) (A M₀ : Trail) where
   Clause activities bump them. -/
   used : List ℕ
   seen_mem : ∀ v ∈ seen, v ∈ φ.vars
-  rup : propagateHints log.db (clause.map Std.Sat.Literal.negate) hints = true
+  rup : propagateHints log.db (clause.map Std.Internal.Sat.Literal.negate) hints = true
   vars_mem : ∀ l ∈ clause, l.1 ∈ φ.vars
   mem : lit ∈ clause
   false_below : ∀ y ∈ clause, y ≠ lit → y.negate ∈ Trail.lits M₀
@@ -358,13 +358,14 @@ def Marks.learned (log : LRATLog φ) {A M₀ Cur : Trail} (m : Marks) (l : Liter
           simp only [↓reduceIte] at hp'
           omega
         obtain ⟨e, he, hey⟩ := List.mem_map.1 hy
-        exact absurd hs (by simpa [hey, Std.Sat.Literal.negate] using List.countP_eq_zero.1 h0 e he)
+        exact absurd hs (by
+          simpa [hey, Std.Internal.Sat.Literal.negate] using List.countP_eq_zero.1 h0 e he)
   vars_mem y hy := (List.mem_cons.1 hy).elim
     (fun h => h ▸ hm.vars_mem _ ((hm.seen_iff _).1 hl))
     fun h => hm.vars_mem _ ((hm.seen_iff _).1 (hm.out_seen y h))
   mem := List.mem_cons_self
   false_below y hy hne := hm.out_below y ((List.mem_cons.1 hy).resolve_left hne)
-  undef := by simpa [Std.Sat.Literal.negate] using hlM
+  undef := by simpa [Std.Internal.Sat.Literal.negate] using hlM
   above := by simpa using hlA
   marks := cur
   marks_none := hcur
@@ -373,7 +374,8 @@ def Marks.learned (log : LRATLog φ) {A M₀ Cur : Trail} (m : Marks) (l : Liter
     | none => rfl
     | some _ => exact absurd ((hm.seen_iff v).1 (by rw [Assign.assigned_eq_isSome, h]; rfl)) hv⟩
   nodup := List.nodup_cons.2 ⟨fun h => hlM (by
-      simpa [Std.Sat.Literal.negate] using Trail.mem_vars_of_negate_mem (hm.out_below _ h)),
+      simpa [Std.Internal.Sat.Literal.negate] using
+        Trail.mem_vars_of_negate_mem (hm.out_below _ h)),
     hm.out_nodup⟩
   head := rfl
   seen_nodup := hm.vars_nodup
@@ -525,7 +527,7 @@ def analyze (log : LRATLog φ) (T : ATrail) (p : ℕ) (cur : Assign)
       obtain ⟨y, hy, hyc⟩ := hcur
       obtain ⟨e, he, hey⟩ := List.mem_map.1 hyc
       exact hspec.1.path_eq ▸ List.countP_pos_iff.2 ⟨e, he, by
-        simpa [hey, Std.Sat.Literal.negate] using hspec.2.1 y hy⟩)
+        simpa [hey, Std.Internal.Sat.Literal.negate] using hspec.2.1 y hy⟩)
     [i] (RupHints.single (LRATLog.find?_of_clause? hC) fun y hy =>
       hspec.1.clause_of_seen (hspec.2.1 y hy) (hfalse' y hy))
     hreasons hdec hnd
@@ -571,7 +573,7 @@ def refuteGo (log : LRATLog φ) : (T : XTrail) → (seen : Assign) → (hints : 
         (h.mono fun y ⟨hs, hy⟩ =>
           ⟨hs, (mem_lits_cons.1 hy).resolve_left fun hy => by
             obtain rfl := negate_eq_iff.1 hy
-            exact absurd (by simpa [Std.Sat.Literal.negate] using hs) hl⟩)
+            exact absurd (by simpa [Std.Internal.Sat.Literal.negate] using hs) hl⟩)
         hreasons.tail hdec'
   | .decision _ :: _, _, _, _, _, hdec => absurd (hdec _ List.mem_cons_self) (by simp)
 

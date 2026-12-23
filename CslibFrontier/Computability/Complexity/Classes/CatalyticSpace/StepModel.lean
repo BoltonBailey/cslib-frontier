@@ -465,11 +465,11 @@ private theorem apply_catAction_preloadCfg {k : ℕ} {State : Type} {w τ : List
   | zero =>
     change (p' : ℤ) = p + 0 at hp_eq
     simpa [moveInputPos_zero] using (show p = p' by omega)
-  | pos =>
+  | one =>
     change (p' : ℤ) = p + 1 at hp_eq
     simpa [show p + 1 = p' by omega] using
       congrArg Fin.val (moveInputPos_pos_of_ne_right ⟨p, hp⟩ (by dsimp only; omega))
-  | neg =>
+  | neg_one =>
     change (p' : ℤ) = p + -1 at hp_eq
     simp [show p - 1 = p' by omega]
 
@@ -723,7 +723,7 @@ private theorem simRel_step {k : ℕ} {State : Type} {w τ : List Bool}
             (by simp [hcfg_step, Action.apply, hnext, hdir, moveInputPos_zero, simStateAt, hle])
             fun _ _ => by
               simp [hcfg_step, Action.apply, hdir, moveInputPos_zero, simPosAt, hle, hsp_eq]
-        | pos =>
+        | one =>
           refine ⟨2, le_rfl, ?_⟩
           rw [Function.iterate_succ_apply', Function.iterate_one, hst_eq]
           simp only [hnext, hdir]
@@ -735,7 +735,7 @@ private theorem simRel_step {k : ℕ} {State : Type} {w τ : List Bool}
               congrArg Fin.val (moveInputPos_pos_of_ne_right scfg.inputPos (by omega))
             simp only [Action.apply_inputPos]
             omega
-        | neg =>
+        | neg_one =>
           refine ⟨2, le_rfl, ?_⟩
           rw [Function.iterate_succ_apply', Function.iterate_one, hst_eq]
           simp only [hnext, hdir]
@@ -767,7 +767,7 @@ private theorem simRel_step {k : ℕ} {State : Type} {w τ : List Bool}
           fun _ h => by simp [hcfg_step, Action.apply, hnext] at h
       | some q' =>
         cases hdir : act.inputTape with
-        | neg =>
+        | neg_one =>
           have hcp : (tm.step cfg).inputPos.val = w.length := by
             rw [hcfg_step, Action.apply_inputPos, hdir]
             exact (hmv_neg cfg.inputPos).trans (by omega)
@@ -775,7 +775,7 @@ private theorem simRel_step {k : ℕ} {State : Type} {w τ : List Bool}
             (by simp [show (tm.step cfg).state = some q' from hcfg_step.symm ▸ hnext,
               simStateAt, hcp])
             fun _ _ => by simp [hmv_neg scfg.inputPos, hsp_eq, simPosAt, hcp]
-        | zero | pos =>
+        | zero | one =>
           have hpr' : cfg.inputPos = ⟨w.length + 1, Nat.lt_succ_self _⟩ := Fin.ext hpr
           have hmv : moveInputPos cfg.inputPos act.inputTape = cfg.inputPos := by
             rw [hdir]

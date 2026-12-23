@@ -65,7 +65,7 @@ private theorem restoreCheckedTranscript_restTranscript (j : Free) (z : Transcri
        (t, (Prod.fst ∘ a, Prod.snd ∘ a))) := by
   rcases z with ⟨⟨⟨qs, msgs⟩, a⟩, u⟩
   refine Prod.ext (congrArg (Revealed.mk qs) (funext fun i => ?_)) rfl
-  by_cases hi : i = j <;> simp [hi, freeTrials, restTranscript, Shared.ofRevealed.eq_1]
+  by_cases hi : i = j <;> simp [hi, freeTrials, restTranscript, Shared.ofRevealed]
 
 variable [Fintype X] [Fintype Y] [Fintype A] [Fintype B]
 variable (G : TwoProverGame X Y A B) (α : I)

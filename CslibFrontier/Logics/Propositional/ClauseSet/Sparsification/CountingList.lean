@@ -76,7 +76,7 @@ variable {V : Type*} [DecidableEq V]
 
 /-- Whether a clause contains both a literal and its negation. -/
 def Clause.isTautology (C : Clause V) : Bool :=
-  C.any fun l => C.any (· == Std.Sat.Literal.negate l)
+  C.any fun l => C.any (· == Std.Internal.Sat.Literal.negate l)
 
 /-- Remove tautological clauses from a CNF formula. -/
 def removeTautologies (φ : CNF V) : CNF V :=
@@ -89,7 +89,7 @@ def countingNormalize (φ : CNF V) : CNF V :=
 
 /-- Singleton clauses `[-l]` for each literal `l` of a heart `H`. -/
 def negatedHeartUnits (H : Clause V) : CNF V :=
-  H.map fun l => [Std.Sat.Literal.negate l]
+  H.map fun l => [Std.Internal.Sat.Literal.negate l]
 
 /-- The clauses introduced by a counting-sparsification branch: the heart (`false`) or the petals
 together with the singleton negated-heart units (`true`). -/
@@ -119,7 +119,7 @@ theorem one_le_countingThreshold {M : ℕ} (hM : 1 ≤ M) (j : ℕ) :
 
 /-- A CNF formula is *nontautological* if no clause contains both a literal and its negation. -/
 def Nontautological (ψ : CNF V) : Prop :=
-  ∀ C ∈ ψ, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C
+  ∀ C ∈ ψ, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C
 
 /-- The normal form for list-level counting sparsification at width `k`: `Normalized k ψ` together
 with `Nontautological ψ`. -/
@@ -127,11 +127,11 @@ structure CountingNormalized (k : ℕ) (ψ : CNF V) : Prop extends Normalized k 
   nontautological : Nontautological ψ
 
 theorem Clause.isTautology_eq_true_iff {C : Clause V} :
-    Clause.isTautology C = true ↔ ∃ l ∈ C, Std.Sat.Literal.negate l ∈ C := by
+    Clause.isTautology C = true ↔ ∃ l ∈ C, Std.Internal.Sat.Literal.negate l ∈ C := by
   simp [Clause.isTautology]
 
 theorem Clause.isTautology_eq_false_iff {C : Clause V} :
-    Clause.isTautology C = false ↔ ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C := by
+    Clause.isTautology C = false ↔ ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C := by
   simp [← Bool.not_eq_true, Clause.isTautology_eq_true_iff]
 
 /-- Any tautological clause evaluates to `true` under every assignment. -/
@@ -141,7 +141,7 @@ theorem eval_eq_true_of_isTautology {C : Clause V} (h : Clause.isTautology C = t
   rw [Clause.eval_eq_true_iff]
   by_cases hσ : σ v = b
   · exact ⟨(v, b), hl, hσ⟩
-  · exact ⟨_, hneg, by cases b <;> cases hσ' : σ v <;> simp_all [Std.Sat.Literal.negate]⟩
+  · exact ⟨_, hneg, by cases b <;> cases hσ' : σ v <;> simp_all [Std.Internal.Sat.Literal.negate]⟩
 
 /-- `removeTautologies φ` is a sublist of `φ`. -/
 theorem removeTautologies_sublist (φ : CNF V) : removeTautologies φ <+ φ :=
@@ -280,10 +280,11 @@ private theorem mem_countingChild {ψ : CNF V} {c : ℕ} {H : Clause V} {b : Boo
 duplicate-free nontautological clause of width at most `k`. -/
 theorem countingNormalized_countingChild {k : ℕ} {ψ : CNF V} (hk : 1 ≤ k)
     (h : CountingNormalized k ψ) {c : ℕ} {H : Clause V} (hH_nodup : H.Nodup)
-    (hH_len : H.length ≤ k) (hH_nontaut : ∀ l ∈ H, Std.Sat.Literal.negate l ∉ H) (b : Bool) :
+    (hH_len : H.length ≤ k) (hH_nontaut : ∀ l ∈ H, Std.Internal.Sat.Literal.negate l ∉ H)
+    (b : Bool) :
     CountingNormalized k (countingChild ψ c H b) := by
   have hall : ∀ C ∈ countingChild ψ c H b,
-      C.Nodup ∧ C.length ≤ k ∧ ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C := by
+      C.Nodup ∧ C.length ≤ k ∧ ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C := by
     intro C hC
     rcases mem_countingChild hC with hC | hC
     · exact ⟨h.nodup C hC, h.length_le C hC, h.nontautological C hC⟩
@@ -299,7 +300,7 @@ theorem countingNormalized_countingChild {k : ℕ} {ψ : CNF V} (hk : 1 ≤ k)
               (List.mem_filter.mp hneg).1⟩
         · refine ⟨List.nodup_singleton _, hk, fun _ hl hneg => ?_⟩
           rw [List.mem_singleton.mp hl] at hneg
-          cases bv <;> simp [Std.Sat.Literal.negate] at hneg
+          cases bv <;> simp [Std.Internal.Sat.Literal.negate] at hneg
   exact ⟨⟨fun C hC => (hall C hC).1, fun C hC => (hall C hC).2.1,
     ((reduce_sublist _).map _).nodup (nodup_toFinset_dedupClauses _),
     by simpa only [countingChild, toClauseSet_reduce] using reduced_reduce _⟩,

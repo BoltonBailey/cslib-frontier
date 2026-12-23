@@ -298,7 +298,7 @@ private theorem deadFinal_spec (ts : List Node) (e : ProofLog) (db : List (ℕ �
       have hr' : rup ((e'.next, c) :: db') (I.deadClause t.S)
           [.neg, .id t.sf, .id e'.next] = true :=
         rup_clause_append <| by
-          simp only [List.map_cons, List.map_nil, Std.Sat.Literal.negate, Bool.not_false]
+          simp only [List.map_cons, List.map_nil, Std.Internal.Sat.Literal.negate, Bool.not_false]
           exact rupOk_cS_fwd (s₁.apply ht.sf) (by simp) <|
             RupOk.id_conflict lookup_cons_self hnd fun σ hσ hc =>
               hsem σ (lit_of hσ (by simp)) (lit_of hσ (by simp)) hc
@@ -393,7 +393,7 @@ private theorem remLayer_spec {next : List Node} {r : LayerRec} {A : List St}
       have ht : o.tgt y.val = y.tgt := by simp [Out.tgt, hf]
       have hτ : o.tau y.val = y.id := by simp [Out.tau, hf]
       exact ⟨ht ▸ hx'.cover _ hym (hyx rfl ▸ hall o ho), _, hτ ▸ hyl, fun _ hc hu hlit =>
-        ht ▸ holds_trClause.1 hc hu (by simpa [Std.Sat.Literal.negate] using hlit)⟩)
+        ht ▸ holds_trClause.1 hc hu (by simpa [Std.Internal.Sat.Literal.negate] using hlit)⟩)
     (fun hr hx' _ => Nat.lt_of_lt_of_le hx'.lt hr.base.base_le)
     bs e db h hx hbs
   exact ⟨db', h', s', fun y hy => by
@@ -620,11 +620,12 @@ public theorem holds_remClause_iff (dom : Fin n → Option Bool) (j : Fin n) (b 
 private theorem remClause_ofFin (w p : Fin n → ℕ) (C P : ℕ) (dom : Fin n → Option Bool)
     (j : Fin n) (b : Bool) : (Inst.ofFin w p C P dom).remClause j.val b = remClause dom j b := by
   have key : ((List.range n).filterMap fun k =>
-      (if h : k < n then dom ⟨k, h⟩ else none).map fun c => (k, c)).map Std.Sat.Literal.negate =
+      (if h : k < n then dom ⟨k, h⟩ else none).map fun c => (k, c)).map
+        Std.Internal.Sat.Literal.negate =
       (List.finRange n).filterMap fun i => (dom i).map fun c => (i.val, !c) := by
     rw [← List.map_coe_finRange_eq_range, List.filterMap_map, List.map_filterMap]
     refine List.filterMap_congr rfl fun i _ => ?_
-    rcases h : dom i with _ | c <;> simp [i.isLt, h, Std.Sat.Literal.negate]
+    rcases h : dom i with _ | c <;> simp [i.isLt, h, Std.Internal.Sat.Literal.negate]
   simp only [Inst.remClause, Inst.negD, Inst.fixedLits, Inst.ofFin, remClause, clause, key]
 
 /-- **The propagator's proof runs, and derives the removal clause** `D ⇒ xⱼ ≠ b` of every removed

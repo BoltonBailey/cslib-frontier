@@ -154,7 +154,7 @@ theorem exists_max_quadraticNegOne_norm {F : Type u} [CommRing F] [LinearOrder F
   obtain ⟨i₀, _, hi₀⟩ := Finset.exists_max_image Finset.univ (fun j => QuadraticAlgebra.norm (z j))
     ⟨i, Finset.mem_univ i⟩
   have hpos₀ : 0 < QuadraticAlgebra.norm (z i₀) := (lt_of_le_of_ne (quadraticNegOne_norm_nonneg _)
-    fun h => hi <| ((add_eq_zero_iff_of_nonneg (sq_nonneg _) (sq_nonneg _)).mp
+    fun h => hi <| ((add_eq_zero_iff_of_nonneg_left (sq_nonneg _) (sq_nonneg _)).mp
       ((quadraticNegOne_norm_eq (z i)).symm.trans h.symm)).elim fun hre him =>
         QuadraticAlgebra.ext (sq_eq_zero_iff.mp hre) (sq_eq_zero_iff.mp him)).trans_le
     (hi₀ i (Finset.mem_univ i))

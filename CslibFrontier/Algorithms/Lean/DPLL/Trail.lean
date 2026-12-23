@@ -99,7 +99,7 @@ theorem assigned_cons (l : Literal ℕ) (π : List (Literal ℕ)) (x : ℕ) :
 
 theorem assigned_negate_cons (l : Literal ℕ) (π : List (Literal ℕ)) (x : ℕ) :
     Assigned (l.negate :: π) x = Assigned (l :: π) x := by
-  simp [assigned_cons, Std.Sat.Literal.negate]
+  simp [assigned_cons, Std.Internal.Sat.Literal.negate]
 
 /-- Assuming a literal on an unassigned variable keeps a partial assignment consistent. -/
 theorem Consistent.cons {π : List (Literal ℕ)} (hπ : Consistent π) {l : Literal ℕ}
@@ -108,7 +108,7 @@ theorem Consistent.cons {π : List (Literal ℕ)} (hπ : Consistent π) {l : Lit
 
 theorem unitLiteral?_spec {φ : CNF ℕ} {π : List (Literal ℕ)} {l : Literal ℕ}
     (h : unitLiteral? φ π = some l) :
-    l.1 ∈ φ.vars ∧ Std.Sat.Literal.negate l ∉ π ∧ l ∉ π := by
+    l.1 ∈ φ.vars ∧ Std.Internal.Sat.Literal.negate l ∉ π ∧ l ∉ π := by
   obtain ⟨c, hc, hcl⟩ := List.exists_of_findSome?_eq_some h
   cases hu : Clause.unit? (c.filter fun l => !π.contains l.negate) <;>
     simp only [hu, Option.ite_none_left_eq_some, Option.some.injEq, reduceCtorEq] at hcl
@@ -117,7 +117,7 @@ theorem unitLiteral?_spec {φ : CNF ℕ} {π : List (Literal ℕ)} {l : Literal 
 private theorem assigned_of_unitLiteral? {φ : CNF ℕ} {π : List (Literal ℕ)} {l : Literal ℕ}
     (h : unitLiteral? φ π = some l) : l.1 ∈ φ.vars ∧ Assigned π l.1 = false := by
   have := unitLiteral?_spec h
-  rcases l with ⟨_, _ | _⟩ <;> simp_all [assigned_eq_false_iff, Std.Sat.Literal.negate]
+  rcases l with ⟨_, _ | _⟩ <;> simp_all [assigned_eq_false_iff, Std.Internal.Sat.Literal.negate]
 
 /-- Every variable of the formula is assigned when no variable of `φ.vars` is open. -/
 theorem forall_assigned_of_find?_eq_none {φ : CNF ℕ} {π : List (Literal ℕ)}
@@ -186,7 +186,7 @@ theorem dfs_eq_some {φ : CNF ℕ} : (fuel : ℕ) → {π π' : List (Literal �
       simp only [dfs, hs, Option.or_eq_some_iff, Option.some.injEq, reduceCtorEq] at h <;>
       try exact ⟨fun _ hl => h ▸ hl, h ▸ hπ, h ▸ (status_eq_sat_iff.1 hs).2⟩
     rcases h with h' | ⟨-, h'⟩ <;>
-      exact (dfs_eq_some _ (hπ.cons (by simpa [Std.Sat.Literal.negate] using
+      exact (dfs_eq_some _ (hπ.cons (by simpa [Std.Internal.Sat.Literal.negate] using
         (assigned_of_status_eq_branch hs).2)) h').imp_left fun s _ hm => s _ (.tail _ hm)
 
 /-- **No model below a falsified derived clause**: if `π` falsifies a clause derived from `φ`, the
@@ -197,7 +197,7 @@ theorem dfs_eq_none_of_derivation {φ : CNF ℕ} {π : List (Literal ℕ)} (hπ 
   Option.eq_none_iff_forall_ne_some.2 fun _ h => by
     obtain ⟨hsub, hcons, hall⟩ := dfs_eq_some fuel hπ h
     obtain ⟨⟨x, b⟩, hl, hev⟩ := List.any_eq_true.1 (d.derives.eval_eq_true (eval_assignment hall))
-    grind [hsub _ (hc _ hl), hcons x, Std.Sat.Literal.negate, assignment, Literal.eval]
+    grind [hsub _ (hc _ hl), hcons x, Std.Internal.Sat.Literal.negate, assignment, Literal.eval]
 
 /-! ### The search without skipping finds the solver's answer -/
 
@@ -269,7 +269,7 @@ theorem model?_search (φ : CNF ℕ) : (fuel : ℕ) → (π : List (Literal ℕ)
       have ih (b' : Bool) := model?_search φ fuel ((v, b') :: π) _ (hvs.erase v b')
         (Nat.le_of_succ_le_succ ((List.length_erase_add_one hv).trans_le hfuel))
         (by rw [hvo, openVars_cons]) (hπ.cons (l := (v, b')) (assigned_of_status_eq_branch hst).2)
-      simp only [dfs, hst, Std.Sat.Literal.negate]
+      simp only [dfs, hst, Std.Internal.Sat.Literal.negate]
       split
       · next hs₁ => cases h : dfs φ fuel ((v, b) :: π) <;> simpa [hs₁, h, Outcome.model?] using ih b
       · next c₁ d₁ h₁ hs₁ =>
@@ -280,7 +280,7 @@ theorem model?_search (φ : CNF ℕ) : (fuel : ℕ) → (π : List (Literal ℕ)
             first | rfl | (split <;> first | exact model?_resolveBranches .. | rfl)
         · simp only [Outcome.model?, Option.map_none, dfs_eq_none_of_derivation
             (hπ.cons (l := (v, !b)) (assigned_of_status_eq_branch hst).2) d₁
-            (fun l hl => by grind [h₁ _ hl, negate_negate, Std.Sat.Literal.negate]) fuel]
+            (fun l hl => by grind [h₁ _ hl, negate_negate, Std.Internal.Sat.Literal.negate]) fuel]
 
 /-- The number of distinct variables of `φ`: the depth of the search tree. -/
 def depth (φ : CNF ℕ) : ℕ := φ.vars.eraseDups.length

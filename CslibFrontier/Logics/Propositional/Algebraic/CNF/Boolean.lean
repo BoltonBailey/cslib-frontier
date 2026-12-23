@@ -92,7 +92,7 @@ variable {R : Type*} [CommRing R]
 theorem Literal.truthPoly_negate (l : Literal V) :
     Literal.truthPoly R l.negate = 1 - l.truthPoly R := by
   obtain ⟨v, b⟩ := l
-  cases b <;> simp [Literal.truthPoly, Std.Sat.Literal.negate]
+  cases b <;> simp [Literal.truthPoly, Std.Internal.Sat.Literal.negate]
 
 /-- The empty clause has polynomial `1`. -/
 @[simp] theorem Clause.toBoolPoly_nil : Clause.toBoolPoly R ([] : Clause V) = 1 := by

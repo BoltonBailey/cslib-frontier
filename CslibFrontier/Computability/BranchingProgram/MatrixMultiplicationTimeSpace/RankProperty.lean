@@ -57,7 +57,7 @@ private theorem rank_submatrix_mono {n : ℕ} {F : Type*} [Field F]
     (hE : E₁ ⊆ E₂) (hU : U₁ ⊆ U₂) :
     (A.submatrix (fun i : E₁ => i.val) (fun k : U₁ => k.val)).rank ≤
       (A.submatrix (fun i : E₂ => i.val) (fun k : U₂ => k.val)).rank :=
-  Matrix.rank_submatrix_le (A.submatrix (fun i : E₂ => i.val) (fun k : U₂ => k.val))
+  Matrix.rank_submatrix_le_of_finite_width (A.submatrix (fun i : E₂ => i.val) (fun k : U₂ => k.val))
     (fun i : E₁ => ⟨i.val, hE i.property⟩) (fun k : U₁ => ⟨k.val, hU k.property⟩)
 
 /-- Every totally regular `n × n` matrix satisfies `HasSubmatrixRankProperty (n / 2) 2`. -/
@@ -78,7 +78,8 @@ theorem hasSubmatrixRankProperty_of_isTotallyRegular {n : ℕ} {F : Type*} [Fiel
     calc r = (A.submatrix (fun i => (eE i).val) (fun k => (eU k).val)).rank := by
           rw [Matrix.rank_of_det_ne_zero hdet, Fintype.card_fin]
       _ ≤ (A.submatrix (fun i : E' => i.val) (fun k : U' => k.val)).rank :=
-          Matrix.rank_submatrix_le (A.submatrix (fun i : E' => i.val) (fun k : U' => k.val)) eE eU
+          Matrix.rank_submatrix_le_of_finite_width
+            (A.submatrix (fun i : E' => i.val) (fun k : U' => k.val)) eE eU
       _ ≤ (A.submatrix (fun i : E => i.val) (fun k : U => k.val)).rank :=
           rank_submatrix_mono A hE'E hU'U
   have hEn : E.card ≤ n := by simpa [Fintype.card_fin] using Finset.card_le_univ E

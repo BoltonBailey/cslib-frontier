@@ -67,7 +67,7 @@ omit [DecidableEq V] in
 private lemma sat_negate_of_ne {σ : V → Bool} {l : Literal V} (h : σ l.1 ≠ l.2) :
     σ l.negate.1 = l.negate.2 := by
   rcases l with ⟨v, b⟩
-  cases hσv : σ v <;> cases b <;> simp_all [Std.Sat.Literal.negate]
+  cases hσv : σ v <;> cases b <;> simp_all [Std.Internal.Sat.Literal.negate]
 
 omit [DecidableEq V] in
 private lemma clause_sat_of_isTautology {D : Finset (Literal V)} (htaut : IsTautology D)
@@ -85,14 +85,14 @@ private lemma var_ne_of_ne_of_ne_negate {l p : Literal V}
   rcases l with ⟨v, b⟩
   rcases p with ⟨v', b'⟩
   rintro rfl
-  cases b <;> cases b' <;> simp_all [Std.Sat.Literal.negate]
+  cases b <;> cases b' <;> simp_all [Std.Internal.Sat.Literal.negate]
 
 private lemma not_mem_varsClause_of_not_mem {L : Finset (Literal V)} {l : Literal V}
     (hl : l ∉ L) (hln : l.negate ∉ L) : l.1 ∉ varsClause L := by
   intro hv
   obtain ⟨b, hb⟩ := mem_varsClause.mp hv
   rcases l with ⟨v, b'⟩
-  cases b <;> cases b' <;> simp_all [Std.Sat.Literal.negate]
+  cases b <;> cases b' <;> simp_all [Std.Internal.Sat.Literal.negate]
 
 private lemma clause_sat_of_isResolvent {σ : V → Bool} {D₁ D₂ R : Finset (Literal V)} {x : V}
     (hR : IsResolvent D₁ D₂ R x)

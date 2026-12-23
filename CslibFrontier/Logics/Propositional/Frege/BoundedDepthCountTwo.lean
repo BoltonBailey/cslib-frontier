@@ -100,7 +100,7 @@ private theorem exists_free_ne {n : ℕ}
     have := (card_free_and_size_le ρ).1
     omega
   have hpos : 0 < (ρ.free.erase v).card := by
-    have := Finset.pred_card_le_card_erase (s := ρ.free) (a := v)
+    have := Finset.card_sub_one_le_card_erase (s := ρ.free) (a := v)
     omega
   obtain ⟨u, hu⟩ := Finset.card_pos.mp hpos
   obtain ⟨hne, hmem⟩ := Finset.mem_erase.mp hu
@@ -455,8 +455,8 @@ private theorem isValid_atMostOneClause {n s d : ℕ}
           have := (card_free_and_size_le π).1
           omega
         have hpos : 0 < ((π.free.erase e.val.1).erase e.val.2).card := by
-          have h1 := Finset.pred_card_le_card_erase (s := π.free) (a := e.val.1)
-          have h2 := Finset.pred_card_le_card_erase (s := π.free.erase e.val.1) (a := e.val.2)
+          have h1 := Finset.card_sub_one_le_card_erase (s := π.free) (a := e.val.1)
+          have h2 := Finset.card_sub_one_le_card_erase (s := π.free.erase e.val.1) (a := e.val.2)
           omega
         obtain ⟨z, hz⟩ := Finset.card_pos.mp hpos
         obtain ⟨hz2, hz'⟩ := Finset.mem_erase.mp hz

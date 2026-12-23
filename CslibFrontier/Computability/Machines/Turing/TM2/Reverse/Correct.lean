@@ -109,11 +109,11 @@ private theorem stepAux_moveWork (d : Data k State) (i : Fin k) (direction : Sig
           { d with work := Function.update d.work i ((d.work i).step (none, direction)) }) := by
   cases direction with
   | zero => simp [moveWork, RawTape.step, RawTape.write, Function.update_eq_self]
-  | neg =>
+  | neg_one =>
     simp only [moveWork, TM2.stepAux,
       Function.update_of_ne (by simp : Stack.work i false ≠ Stack.work i true)]
     exact congrArg₂ (TM2.stepAux next) (control_moveLeft d i symbol busy) (store_moveLeft d i)
-  | pos =>
+  | one =>
     simp only [moveWork, TM2.stepAux,
       Function.update_of_ne (by simp : Stack.work i true ≠ Stack.work i false)]
     exact congrArg₂ (TM2.stepAux next) (control_moveRight d i symbol busy) (store_moveRight d i)

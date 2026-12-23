@@ -425,15 +425,15 @@ private theorem blk2_sound (σ : ℕ → Bool) (trIdx : Fin (2 ^ mC) → Fin ctx
       hic0 hdc0 (hnoI ht) (hnoD ht) fun b hb c hc => (hbit_spec j tF b hb).2 ht c hc
     cases hsign : ((ctx.e.symm (trIdx tF)).action.workTapes j).2 with
     | zero =>
-      simpa only [SignType.zero_eq_zero, SignType.coe_zero, add_zero, workPos, tF] using
+      simpa only [SignType.coe_zero, add_zero, workPos, tF] using
         congrArg Nat.cast (hstay ((hwkDir j tF 1 (by omega)).trans (by simp [hsign, signCode])))
-    | neg =>
+    | neg_one =>
       have := hdec ((hwkDir j tF 0 (by omega)).trans (by simp [hsign, signCode]))
-      simp only [SignType.neg_eq_neg_one, SignType.coe_neg_one, workPos]
+      simp only [SignType.coe_neg_one, workPos]
       omega
-    | pos =>
+    | one =>
       have := hinc ((hwkDir j tF 2 (by omega)).trans (by simp [hsign, signCode]))
-      simp only [SignType.pos_eq_one, SignType.coe_one, workPos]
+      simp only [SignType.coe_one, workPos]
       omega
 
 private theorem blk3_sound (σ : ℕ → Bool) (trIdx : Fin (2 ^ mC) → Fin ctx.N)

@@ -180,7 +180,7 @@ private theorem HalfState.mul_step_nonneg {n k : ℕ} {R : Type*} [Field R] [Lin
       (ih (s.updateBool v (by cases b <;> simp)) ?_)
     rw [show (s.updateBool v _).y = Function.update s.y v _ from rfl,
       Finset.filter_apply_update_of_neg _ (fun _ x => x = 1 / 2) _ _ (by cases b <;> norm_num)]
-    have := Finset.pred_card_le_card_erase (s := univ.filter fun i => s.y i = 1 / 2) (a := v)
+    have := Finset.card_sub_one_le_card_erase (s := univ.filter fun i => s.y i = 1 / 2) (a := v)
     omega
 
 private theorem halfDiag_row {n : ℕ} {R : Type*} [CommRing R] (y : Fin n → R) (v i : Fin n) :

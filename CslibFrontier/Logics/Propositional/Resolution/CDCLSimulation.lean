@@ -94,7 +94,7 @@ def UnitRefutes (F : CNF ℕ) (A : List (Literal ℕ)) : Prop :=
 
 /-- The negations of the literals of `C` other than `l`. -/
 def negationsExcept (C : Clause ℕ) (l : Literal ℕ) : List (Literal ℕ) :=
-  (C.filter (· ≠ l)).map Std.Sat.Literal.negate
+  (C.filter (· ≠ l)).map Std.Internal.Sat.Literal.negate
 
 /-- `F` **absorbs** `C` at `l`: unit propagation from the negations of the other literals of `C`
 refutes `F` or derives `l`. -/
@@ -105,7 +105,8 @@ def AbsorbsAt (F : CNF ℕ) (C : Clause ℕ) (l : Literal ℕ) : Prop :=
 def Absorbs (F : CNF ℕ) (C : Clause ℕ) : Prop := ∀ l ∈ C, AbsorbsAt F C l
 
 /-- `C` is **1-provable** from `F`: unit propagation from the negation of `C` refutes `F`. -/
-def OneProvable (F : CNF ℕ) (C : Clause ℕ) : Prop := UnitRefutes F (C.map Std.Sat.Literal.negate)
+def OneProvable (F : CNF ℕ) (C : Clause ℕ) : Prop :=
+  UnitRefutes F (C.map Std.Internal.Sat.Literal.negate)
 
 private theorem mem_negationsExcept {C : Clause ℕ} {l x : Literal ℕ} :
     x ∈ negationsExcept C l ↔ ∃ y ∈ C, y ≠ l ∧ y.negate = x := by
@@ -134,7 +135,8 @@ theorem oneProvable_resolvent {F : CNF ℕ} {c₁ c₂ : Clause ℕ} {v : ℕ} (
     (h₂ : Absorbs F c₂) (hv₁ : (v, true) ∈ c₁) (hv₂ : (v, false) ∈ c₂) :
     OneProvable F (c₁.resolvent c₂ v) := by
   have hsub (c : Clause ℕ) (l : Literal ℕ) (h : ∀ y ∈ c, y ≠ l → y ∈ c₁.resolvent c₂ v) :
-      negationsExcept c l ⊆ (c₁.resolvent c₂ v).map Std.Sat.Literal.negate := fun x hx => by
+      negationsExcept c l ⊆ (c₁.resolvent c₂ v).map Std.Internal.Sat.Literal.negate :=
+    fun x hx => by
     obtain ⟨y, hy, hne, rfl⟩ := mem_negationsExcept.1 hx
     exact List.mem_map_of_mem (h y hy hne)
   have hsub₁ := hsub c₁ (v, true) fun _ hy hne => Clause.mem_resolvent.2 (.inl ⟨hy, hne⟩)
@@ -279,7 +281,7 @@ private theorem exists_round (hP : IsLearningScheme P) {F : CNF ℕ} {V : Finset
     (fun _ hl => absurd (hKadec _ hl) (by simp)) _ (List.Subset.refl _) hAvars
   generalize hBdef : Kb ++ Ka = B at hrunb hB hBconf hBprop hBdec hBA
   have hCsub : ∀ T : Trail, Trail.lits B ⊆ Trail.lits T → l.negate ∈ Trail.lits T →
-      C.map Std.Sat.Literal.negate ⊆ Trail.lits T := fun T hsub hneg _ hx => by
+      C.map Std.Internal.Sat.Literal.negate ⊆ Trail.lits T := fun T hsub hneg _ hx => by
     obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
     exact if hyl : y = l then hyl ▸ hneg else hsub (hBA (mem_negationsExcept.2 ⟨y, hy, hyl, rfl⟩))
   have hundef : l.1 ∉ Trail.vars B := fun hvar =>

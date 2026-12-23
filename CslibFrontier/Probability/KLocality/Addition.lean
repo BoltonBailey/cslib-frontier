@@ -142,8 +142,8 @@ private theorem sum_energy {κ : Type*} (e : Fin t → ι → Bool)
   have hgh := add_nonneg (hn (x ∘ g)) (hn (x ∘ h))
   have hval := add_nonneg (hn (x ∘ f)) hgh
   refine ⟨add_nonneg hval (sq_nonneg _), ?_⟩
-  rw [add_eq_zero_iff_of_nonneg hval (sq_nonneg _), add_eq_zero_iff_of_nonneg (hn _) hgh,
-    add_eq_zero_iff_of_nonneg (hn _) (hn _), hz, hz, hz]
+  rw [add_eq_zero_iff_of_nonneg_left hval (sq_nonneg _), add_eq_zero_iff_of_nonneg_left (hn _) hgh,
+    add_eq_zero_iff_of_nonneg_left (hn _) (hn _), hz, hz, hz]
   constructor
   · rintro ⟨⟨⟨a, ha⟩, ⟨b, hb⟩, ⟨c, hc⟩⟩, hgap'⟩
     rw [← ha, ← hb, ← hc, he, he, he, carry_spec] at hgap'

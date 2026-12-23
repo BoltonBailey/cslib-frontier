@@ -329,7 +329,7 @@ example :
     InformationTheory.IsPrefixFree (CodeTree.leaf (0 : Fin 1)).codewordSet ∧
     (CodeTree.leaf (0 : Fin 1)).decode [] = none :=
   ⟨fun hud => hud.epsilon_notMem (CodeTree.mem_codewordSet.mpr ⟨0, List.mem_singleton.mpr rfl⟩),
-    CodeTree.isPrefixFree_codewordSet (.leaf (0 : Fin 1)), by rw [CodeTree.decode.eq_1]⟩
+    CodeTree.isPrefixFree_codewordSet (.leaf (0 : Fin 1)), by rw [CodeTree.decode.eq_def]⟩
 
 -- Checked Word-RAM uniquely-decodable feasibility witness on `ws = [5, 7, 10]` (`2 ≤ ws.length`),
 -- paired with the `n = 1` boundary (`ws = [1]`, `lens = [0]`, `T = CodeTree.leaf 0`, non-UD).

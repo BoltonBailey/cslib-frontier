@@ -131,24 +131,24 @@ theorem moveInputPos {word : α → List Bool} {position : ∀ a, Fin ((word a).
     (move : SignType) : ComputableInPolyTime
       (fun a => (Turing.moveInputPos (position a) move).val) input encUnary := by
   cases move with
-  | neg =>
+  | neg_one =>
     apply (unary_sub.comp (hposition.prod (const 1))).of_enc_eq
     intro a
     apply congrArg encUnary
-    have h := val_moveInputPos_eq (position a) .neg
+    have h := val_moveInputPos_eq (position a) (-1)
     have hp := (position a).isLt
-    simp only [SignType.cast, Function.comp_def] at h ⊢
+    simp only [SignType.coe_neg_one, Function.comp_def] at h ⊢
     lia
   | zero => simpa using hposition
-  | pos =>
+  | one =>
     -- `min x y = x - (x - y)`
     have hnext := unary_add.comp (hposition.prod (const 1))
     have hlast := unary_add.comp ((length_bits.comp hword).prod (const 1))
     apply (unary_sub.comp (hnext.prod (unary_sub.comp (hnext.prod hlast)))).of_enc_eq
     intro a
     apply congrArg encUnary
-    have h := val_moveInputPos_eq (position a) .pos
-    simp only [SignType.cast, Function.comp_def] at h ⊢
+    have h := val_moveInputPos_eq (position a) 1
+    simp only [SignType.coe_one, Function.comp_def] at h ⊢
     lia
 
 /-- Execute a fixed ordinary native action, including all retained storage. -/

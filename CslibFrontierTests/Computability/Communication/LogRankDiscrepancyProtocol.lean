@@ -200,7 +200,8 @@ example :
         (communicationMatrix (ZMod 2) multiStepMat).submatrix ![1, 0] ![0, 1] := by
       ext i j
       fin_cases i <;> fin_cases j <;> decide
-    have h := (communicationMatrix (ZMod 2) multiStepMat).rank_submatrix_le ![1, 0] ![0, 1]
+    have h := (communicationMatrix (ZMod 2) multiStepMat).rank_submatrix_le_of_finite_width
+      ![1, 0] ![0, 1]
     rw [← hsub, Matrix.rank_one, Fintype.card_fin] at h
     exact h
   have hr2 : (communicationMatrix (ZMod 2) multiStepMat).rank = 2 := le_antisymm hr_le hr_ge

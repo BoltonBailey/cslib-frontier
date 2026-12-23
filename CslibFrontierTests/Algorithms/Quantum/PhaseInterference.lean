@@ -9,6 +9,9 @@ module
 
 public import CslibFrontier.Init
 import CslibFrontier.Algorithms.Quantum.PhaseInterference
+-- `import all` so `#print axioms` resolves Mathlib's private `dist_nonneg'` leaked through
+-- `PseudoMetricSpace.edist` under `backward.privateInPublic` in Lean 4.38.
+import all Mathlib.Topology.MetricSpace.Pseudo.Defs -- shake: keep
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 

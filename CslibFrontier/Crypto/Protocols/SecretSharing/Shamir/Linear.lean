@@ -304,17 +304,7 @@ theorem reconstruct_sum {κ : Type*} (S : Finset κ) (params : Params F Party)
     reconstruct params s (∑ k ∈ S, σ k) = ∑ k ∈ S, reconstruct params s (σ k) :=
   Polynomial.reconstruct_sum S (fun i : s => params.point i) σ
 
-/-- Reconstructing a Shamir sharing over any authorized coalition `s`
-(`params.threshold + 1 ≤ s.card`) recovers `secretValue` directly, without requiring a
-`TailSampler`. -/
-@[simp] theorem reconstruct_share_eq_secret (params : Params F Party)
-    (coeffs : Randomness params) (secretValue : F) {s : Finset Party}
-    (hs : authorized params s) :
-    reconstruct params s (fun i : s => share params coeffs secretValue i) = secretValue :=
-  Polynomial.reconstruct_sharingPolynomial_eq_secret
-    (fun _ _ hij => Subtype.ext (params.point_injective hij)) <|
-    (Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ ..).trans_le
-      (mod_cast (Fintype.card_coe s).symm ▸ hs)
+attribute [simp] reconstruct_share_eq_secret
 
 /-- Reconstructing the pointwise sum of two Shamir sharings over any authorized coalition `s`
 recovers the sum of the secrets `s₁ + s₂`. -/

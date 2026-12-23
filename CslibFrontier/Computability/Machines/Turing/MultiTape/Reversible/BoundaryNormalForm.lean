@@ -113,7 +113,11 @@ theorem bdNext_direct {α : Type*} {n : ℕ} (hne : 1 ≤ n) (pos : Fin (n + 2))
        | .pos => mkCheck true) =
     mkRun (posBd (moveInputPos pos dAct)) := by
   have := pos.isLt
-  cases dAct <;> simp only [posBd, clampInputMove] at hno ⊢ <;> split_ifs at hno ⊢ <;> simp_all
+  by_cases h0 : pos.val = 0
+  · cases dAct <;> simp_all [posBd, clampInputMove]; grind
+  · by_cases h1 : pos.val = n + 1
+    · cases dAct <;> simp_all [posBd, clampInputMove]; grind
+    · cases dAct <;> simp_all [posBd, clampInputMove]
 
 /-- A machine satisfying `ComputesInTimeAndSpace input out t s` is halted at time `t` with output
 `out`. -/

@@ -313,7 +313,7 @@ realizing `DihedralGroup 4` (`D_8`). -/
   map_one_left _ := zero_mul _
   map_one_right _ := mul_zero _
   cocycle_eq u v w := by
-    simp only [MonoidHom.one_apply, AddMonoid.End.coe_one, id_eq, toAdd_mul, Prod.fst_add,
+    simp only [one_apply, AddMonoid.End.coe_one, id_eq, toAdd_mul, Prod.fst_add,
       Prod.snd_add]
     ring
 
@@ -328,7 +328,7 @@ realizing `QuaternionGroup 2` (`Q_8`). -/
   map_one_left _ := by simp
   map_one_right _ := by simp
   cocycle_eq u v w := by
-    simp only [MonoidHom.one_apply, AddMonoid.End.coe_one, id_eq, toAdd_mul, Prod.fst_add,
+    simp only [one_apply, AddMonoid.End.coe_one, id_eq, toAdd_mul, Prod.fst_add,
       Prod.snd_add]
     ring
 
@@ -346,7 +346,7 @@ private lemma not_isCoboundary2_of_asym_v4
       Multiplicative.ofAdd (1, 0) * Multiplicative.ofAdd (0, 1) := by decide
   apply hasym
   rw [h1, h2]
-  simp only [coboundary2, MonoidHom.one_apply, AddMonoid.End.coe_one, id_eq, hcomm]
+  simp only [coboundary2, one_apply, AddMonoid.End.coe_one, id_eq, hcomm]
   abel
 
 /-- Schur's `D_8` central `2`-cocycle is not a coboundary (the extension is non-split). -/

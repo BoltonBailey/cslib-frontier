@@ -244,8 +244,8 @@ private theorem eval_levels (oracle : {ι : Type} → LEQuery E ι → ι) :
   | 0, _ => rfl
   | k + 1, S => by
     simp only [levels, FreeM.eval_bind, FreeM.eval_pure, List.range_succ_eq_map,
-      List.map_cons, List.map_map, eval_levels oracle k]
-    rfl
+      List.map_cons, List.map_map, eval_levels oracle k, Function.comp_def,
+      Function.iterate_succ_apply, Function.iterate_zero, id_eq, step]
 
 private theorem countQueries_levels (oracle : {ι : Type} → LEQuery E ι → ι) :
     ∀ (k : ℕ) (S : Finset E), (levels ends F k S).countQueries oracle =

@@ -238,9 +238,9 @@ private theorem literal_false_lt {compIdx : Literal V → ℕ}
   rcases ℓ with ⟨v, b⟩
   cases b
   · simp only [Literal.eval, beq_false, Bool.not_eq_false', decide_eq_true_eq] at hf
-    simpa [Std.Sat.Literal.negate] using hf
+    simpa [Std.Internal.Sat.Literal.negate] using hf
   · simp only [Literal.eval, beq_true, decide_eq_false_iff_not] at hf
-    simpa [Std.Sat.Literal.negate] using Nat.lt_of_le_of_ne (Nat.le_of_not_lt hf) (hne v)
+    simpa [Std.Internal.Sat.Literal.negate] using Nat.lt_of_le_of_ne (Nat.le_of_not_lt hf) (hne v)
 
 /-- **Soundness of `solve`**: whenever `solve vs φ = some σ` (with `vs` covering `V`), every clause
 of `φ` has width at most `2` and `σ` satisfies `φ`. -/

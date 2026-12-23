@@ -109,7 +109,7 @@ theorem eval_eq_of_weightedSum_between (p : Program signature n g) (w : Fin n �
     eval_eq_of_transcript_eq p htr
   funext j
   induction j using Fin.strong_induction_on with
-  | h j ih =>
+  | ind j ih =>
     obtain ⟨c, hc⟩ := hw j
     have hj₁₃ := congrFun heval₁₃ j
     rw [eval_gate_eq p x₁ j,
@@ -142,7 +142,7 @@ theorem eval_eq_of_weightedSum_eq (p : Program signature n g) (w : Fin n → ℝ
     p.eval interpretation x₁ = p.eval interpretation x₂ := by
   funext j
   induction j using Fin.strong_induction_on with
-  | h j ih =>
+  | ind j ih =>
     obtain ⟨c, hc⟩ := hw j
     rw [eval_gate_eq, eval_gate_eq, sum_inputWeight_eq_mul_weightedSum hc,
       sum_inputWeight_eq_mul_weightedSum hc, h,

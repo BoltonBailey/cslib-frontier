@@ -89,7 +89,7 @@ private theorem univRed_rule_ne_val {c : Clause V} {z : V} {τ : V → Bool}
   · simp [htz ▸ hzmem]
   · have hnf : (lv, false) ∉ c := fun hf =>
       PCNF.isTautClause_eq_false_iff.1 hnt (lv, false) hf
-        (by simpa [Std.Sat.Literal.negate, htz] using hzmem)
+        (by simpa [Std.Internal.Sat.Literal.negate, htz] using hzmem)
     simp [hnf]
 
 /-- **Strategy Extraction for `QU-Resolution`** ([BeyersdorffChewJanota2019]):

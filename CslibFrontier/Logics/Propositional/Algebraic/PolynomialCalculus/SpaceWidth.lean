@@ -382,7 +382,7 @@ private theorem eval_forcedEval_toPCRPoly_eq_zero {k p : ℕ} {S : CNF.Duplicato
   obtain ⟨l, hl, hld, hτl⟩ := hsat
   have hnot : ¬ ForcesLitOne S σ d l.negate := fun hf =>
     hf τ (d ∪ c.toFinset.image Prod.fst) hτ ⟨Finset.subset_union_left, hag⟩
-      ⟨hld, by simp [Std.Sat.Literal.negate, hτl]⟩
+      ⟨hld, by simp [Std.Internal.Sat.Literal.negate, hτl]⟩
   rw [Clause.toPCRPoly_eq_prod, map_prod]
   exact Finset.prod_eq_zero (List.mem_toFinset.2 hl) (by simp [forcedEval, hnot])
 

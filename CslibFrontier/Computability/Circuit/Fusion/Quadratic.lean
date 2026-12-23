@@ -317,8 +317,10 @@ private theorem compile_block (b : Finset (Fin pairs.length))
           simp only [strictMask, hsub, ↓reduceIte, Set.Subset.rfl, h j]) i
     · simpa only [f, hi, ↓reduceIte] using h i
   have hx : Monotone (fun k => f^[k] s) :=
-    monotone_nat_of_le_succ fun k => hf_mono.iterate k fun i => by
-      by_cases hi : i ∈ b <;> simp [f, hi, hzero]
+    monotone_nat_of_le_succ fun k => by
+      rw [Function.iterate_succ_apply]
+      exact hf_mono.iterate k fun i => by
+        by_cases hi : i ∈ b <;> simp [f, hi, hzero]
   have hf_pv : f (pairValues target input pairs) ≤ pairValues target input pairs := fun i => by
     by_cases hi : i ∈ b
     · simpa only [f, hi, ↓reduceIte, strictStep, step, readState_pairValues, pairValues] using

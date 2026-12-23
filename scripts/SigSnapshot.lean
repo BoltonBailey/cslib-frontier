@@ -275,6 +275,9 @@ where
         pure (s!"({tag} {st} {sv} {sb})", unionNameSet (unionNameSet rt rv) rb)
       | .lit (.natVal n) => pure (s!"(nat {n})", {})
       | .lit (.strVal s) => pure (s!"(str {repr s})", {})
+      | .lit (.byteArrayVal bs) =>
+        let bytes := ",".intercalate (bs.data.toList.map fun b => toString b.toNat)
+        pure (s!"(bytes {bs.size} [{bytes}])", {})
       | .mdata _ b => go b
       | .proj s i b => do
         let (sb, rb) ← go b
@@ -347,6 +350,9 @@ unsafe def hashExposedExpr (isHiddenAux : Name → Bool)
           pure (sha256 s!"({tag} {ht} {hv} {hb})", unionNameSet (unionNameSet rt rv) rb)
         | .lit (.natVal n) => pure (s!"(nat {n})", {})
         | .lit (.strVal s) => pure (sha256 s!"(str {repr s})", {})
+        | .lit (.byteArrayVal bs) =>
+          let bytes := ",".intercalate (bs.data.toList.map fun b => toString b.toNat)
+          pure (sha256 s!"(bytes {bs.size} [{bytes}])", {})
         | .mdata _ b => go depth fvars b
         | .proj s i b =>
           let (hb, rb) ← go depth fvars b
@@ -376,12 +382,23 @@ where
     | .proj _ _ b => go b
     | _ => pure ()
 
+/-- Collect transitive axioms of `c` from `axiomEnv` (loaded with `level := .private`),
+failing closed if any imported dependency body remains unresolved. -/
+private def collectAxiomsFromEnv (axiomEnv : Environment) (c : Name) : CoreM (Array Name) := do
+  let res ← withEnv axiomEnv (Lean.collectAxiomsCore c)
+  unless res.unresolved.isEmpty do
+    let shown := res.unresolved[:5].toArray.toList
+    let more := if res.unresolved.size > 5 then s!" and {res.unresolved.size - 5} more" else ""
+    throwError "cannot collect the axioms of '{c}': unresolved imported declarations {shown}{more}"
+  return res.axioms
+
 /-- Transitive axiom audit starting from a constant in `.olean.private` (`fullMap`), following
 opaque bodies (`allowOpaque := true`), recursive `partial def` `._unsafe_rec` bodies, and both
 private and exported `@[implemented_by]` targets so `sorryAx` or custom axioms cannot hide behind
 `private opaque`, `private partial def`, chained `private @[implemented_by]`, or `initialize`. -/
 unsafe def collectPrivateAxioms
     (env : Environment)
+    (axiomEnv : Environment)
     (fullMap : Std.HashMap Name ConstantInfo)
     (privImplBy : Std.HashMap Name Name)
     (rootName : Name) : CoreM (Array Name) := do
@@ -424,8 +441,9 @@ unsafe def collectPrivateAxioms
         if !visited.contains r then
           queue := queue.push r
     | none =>
-      if env.contains n then
-        let axs ← Lean.collectAxioms n
+      let privAxEnv := axiomEnv.setExporting false
+      if privAxEnv.contains n then
+        let axs ← collectAxiomsFromEnv axiomEnv n
         for ax in axs do
           axioms := axioms.insert ax
   return axioms.toArray
@@ -487,7 +505,8 @@ unsafe def formatAuxClosure
               if isHiddenAux al then indRefs := indRefs.insert al
             let layoutDigest := sha256 <|
               s!"ind|{v.numParams}|{v.numIndices}|{v.numNested}|{v.isRec}|" ++
-              s!"{v.isUnsafe}|{v.isReflexive}|{allStr}|{ctorsStr}"
+              s!"{v.isUnsafe}|{v.isImpredicative}|{v.isK}|{v.hasProjections}|" ++
+              s!"{v.hasEta}|{v.hasLargeElim}|{allStr}|{ctorsStr}"
             let line :=
               s!"(aux {n} {kindOf auxFull} {kindOf aux} {safetyOf auxFull} " ++
               s!"{aux.levelParams.length} {auxTypeDigest} {layoutDigest})"
@@ -844,6 +863,11 @@ private unsafe def emitBatch
   enableInitializersExecution
   let imports := batch.map fun lm => ({ module := lm.mod.toName } : Import)
   let env ← importModules imports {} (loadExts := true) (level := importLevel)
+  let axiomEnv ←
+    if importLevel == .private then
+      pure env
+    else
+      importModules imports {} (loadExts := false) (level := .private)
   let opts : Options := Options.empty
     |>.setBool `pp.universes false
     |>.setBool `pp.explicit false
@@ -920,7 +944,7 @@ private unsafe def emitBatch
           if ex.isInterrupt || ex.isRuntime then
             throw ex
           pure kernelType
-        let axs ← Lean.collectAxioms c.name
+        let axs ← collectAxiomsFromEnv axiomEnv c.name
         let axNames := (axs.map (·.toString)).qsort (· < ·)
         let redStr :=
           if fullKind == "def" then
@@ -973,7 +997,7 @@ private unsafe def emitBatch
         axNames.foldl (init := {}) fun s a => s.insert a
       if let some implTarget := implByOpt then
         let (implAxs, nextCore2) ←
-          (collectPrivateAxioms env fullMap privImplBy implTarget).toIO ctx coreState
+          (collectPrivateAxioms env axiomEnv fullMap privImplBy implTarget).toIO ctx coreState
         coreState := nextCore2
         if implAxs.any fun ax => !standardAxioms.contains ax then
           for ax in implAxs do
@@ -990,7 +1014,7 @@ private unsafe def emitBatch
               ("axioms", toJson axNames)]
 
       let (privAxs, nextCore3) ←
-        (collectPrivateAxioms env fullMap privImplBy c.name).toIO ctx coreState
+        (collectPrivateAxioms env axiomEnv fullMap privImplBy c.name).toIO ctx coreState
       coreState := nextCore3
       if privAxs.any fun ax =>
           !standardAxioms.contains ax && !coveredNonStd.contains ax.toString then
@@ -1029,8 +1053,8 @@ private unsafe def emitBatch
       fun a b => a.name.toString < b.name.toString
     for c in extraExported do
       let act : CoreM (Array Name) := do
-        let axs1 ← Lean.collectAxioms c.name
-        let axs2 ← collectPrivateAxioms env fullMap privImplBy c.name
+        let axs1 ← collectAxiomsFromEnv axiomEnv c.name
+        let axs2 ← collectPrivateAxioms env axiomEnv fullMap privImplBy c.name
         let mut merged : NameSet := {}
         for a in axs1 do merged := merged.insert a
         for a in axs2 do merged := merged.insert a
@@ -1053,7 +1077,7 @@ private unsafe def emitBatch
     for (initDecl, initFn) in regularInitEntries fullData.entries do
       let target := if initFn.isAnonymous then initDecl else initFn
       let (initAxs, nextCore) ←
-        (collectPrivateAxioms env fullMap privImplBy target).toIO ctx coreState
+        (collectPrivateAxioms env axiomEnv fullMap privImplBy target).toIO ctx coreState
       coreState := nextCore
       if initAxs.any fun ax => !standardAxioms.contains ax then
         let issueName := s!"{initDecl} [init]"

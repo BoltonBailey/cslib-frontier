@@ -460,14 +460,14 @@ private theorem streamSim_vMove_eq (w : List Bool) {x : List Bool} (c : Cfg k Bo
     Matrix.cons_val_one, Matrix.cons_val_zero, Function.update_apply, Int.natCast_eq_zero,
     Cfg.inputSymbol_eq_inputAt, inputAt]
   by_cases h0 : c.inputPos.val = 0
-  · cases dir <;> simp [h0, SignType.zero_eq_zero, SignType.neg_eq_neg_one, SignType.pos_eq_one]
+  · cases dir <;> simp [h0]
   · cases dir with
-    | zero => simp [SignType.zero_eq_zero, moveInputPos_zero]
-    | neg => simp [SignType.neg_eq_neg_one, h0]; omega
-    | pos =>
+    | zero => simp [moveInputPos_zero]
+    | neg_one => simp [h0]; omega
+    | one =>
       by_cases hend : c.inputPos.val = x.length + 1
-      · simp [SignType.pos_eq_one, hend]
-      · simp [SignType.pos_eq_one, h0,
+      · simp [hend]
+      · simp [h0,
           List.getElem?_eq_getElem (by omega : c.inputPos.val - 1 < x.length)]; omega
 
 private theorem step_streamSimCfg (machine : MultiTapePTM k Bool State) (w : List Bool)

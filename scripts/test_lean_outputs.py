@@ -566,7 +566,8 @@ unsafe def checkRegions (splitBase classicBase : System.FilePath) : IO Unit := d
         with tempfile.TemporaryDirectory(prefix="lean-outputs-regions-") as tmp:
             tdir = pathlib.Path(tmp)
             lean_out = tdir / "LeanOutputs.olean"
-            subprocess.run(["lake", "env", "lean", "-o", str(lean_out), "scripts/LeanOutputs.lean"],
+            subprocess.run(["lake", "env", "lean", f"--root={lo.ROOT / 'scripts'}",
+                            "-o", str(lean_out), "scripts/LeanOutputs.lean"],
                            cwd=lo.ROOT, check=True, capture_output=True, text=True)
             probe_src = tdir / "Probe.lean"
             split_path = str(self.build / "SplitA.olean").replace("\\", "\\\\")

@@ -131,9 +131,9 @@ theorem holds_congr {σ τ : ℕ → Bool} {c : PBConstr}
 
 /-- A term and the term of the negated literal sum to the coefficient. -/
 theorem termVal_add_negate (σ : ℕ → Bool) (a : ℕ) (l : Literal ℕ) :
-    termVal σ (a, l) + termVal σ (a, Std.Sat.Literal.negate l) = a := by
+    termVal σ (a, l) + termVal σ (a, Std.Internal.Sat.Literal.negate l) = a := by
   cases l with | mk v b =>
-    cases b <;> cases h : σ v <;> simp [termVal, Literal.eval, Std.Sat.Literal.negate, h]
+    cases b <;> cases h : σ v <;> simp [termVal, Literal.eval, Std.Internal.Sat.Literal.negate, h]
 
 /-! ### The linear form -/
 
@@ -346,7 +346,7 @@ def litAxiom (l : Literal ℕ) : PBConstr := ⟨[(1, l)], 0⟩
 /-- **The negation** of the normal form of `∑ aᵢ ℓᵢ ≥ d`: `∑ aᵢ ¬ℓᵢ ≥ ∑ aᵢ - d + 1`. -/
 def negate (c : PBConstr) : PBConstr :=
   let n := c.normalize
-  ⟨n.terms.map fun t => (t.1, Std.Sat.Literal.negate t.2), coeffSum n.terms + 1 - n.degree⟩
+  ⟨n.terms.map fun t => (t.1, Std.Internal.Sat.Literal.negate t.2), coeffSum n.terms + 1 - n.degree⟩
 
 /-- A constraint whose coefficients sum to less than its degree: no assignment satisfies it. -/
 def IsContradiction (c : PBConstr) : Prop := coeffSum c.terms < c.degree
@@ -425,7 +425,8 @@ theorem holds_litAxiom (σ : ℕ → Bool) (l : Literal ℕ) : (litAxiom l).Hold
 theorem holds_negate (σ : ℕ → Bool) (c : PBConstr) : c.negate.Holds σ ↔ ¬ c.Holds σ := by
   rw [← holds_normalize σ c]
   have hsum (ts : List (ℕ × Literal ℕ)) :
-      lhs σ (ts.map fun t => (t.1, Std.Sat.Literal.negate t.2)) + lhs σ ts = coeffSum ts := by
+      lhs σ (ts.map fun t => (t.1, Std.Internal.Sat.Literal.negate t.2)) + lhs σ ts =
+        coeffSum ts := by
     induction ts with
     | nil => rfl
     | cons t _ ih =>

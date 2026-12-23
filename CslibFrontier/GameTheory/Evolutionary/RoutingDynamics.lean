@@ -532,7 +532,7 @@ private theorem lipschitzWith_sum {X ι : Type*} [PseudoMetricSpace X]
     LipschitzWith (∑ i ∈ s, K i) (fun x => ∑ i ∈ s, f i x) := by
   classical
   induction s using Finset.induction_on with
-  | empty => simpa only [Finset.sum_empty] using LipschitzWith.const (α := X) (0 : ℝ)
+  | empty => simpa only [Finset.sum_empty] using LipschitzWith.const (X := X) (0 : ℝ)
   | insert i s hi ih =>
     simpa only [Finset.sum_insert hi] using
       (hf i (Finset.mem_insert_self i s)).add (ih fun j hj => hf j (Finset.mem_insert_of_mem hj))
@@ -675,7 +675,7 @@ private theorem clampedDrift_bounded_and_lipschitz (G : NonatomicCongestionGame 
   choose Bpath hBpath using hpath_bdd
   have hclamp_coord_lip (p : P) : LipschitzWith 1 (fun x : P → ℝ => clamp02 (x p)) := by
     simpa only [one_mul] using!
-      lipschitzWith_clamp02.comp (LipschitzWith.eval (α := fun _ : P => ℝ) p)
+      lipschitzWith_clamp02.comp (LipschitzWith.eval (X := fun _ : P => ℝ) p)
   have hclamp_coord_bdd : ∀ p (x : P → ℝ), |clamp02 (x p)| ≤ (2 : ℝ≥0) := fun p x => by
     have hm := clamp02_mem (x p)
     rw [abs_of_nonneg hm.1]

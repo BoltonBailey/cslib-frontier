@@ -129,12 +129,12 @@ namespace CslibFrontierTests.CNFBasics
 
 open Cslib.Logic.PL Cslib.Complexity
 
-/-! ### `Std.Sat.CNF` and `Fin n` model-counting controls -/
+/-! ### `Std.Internal.Sat.CNF` and `Fin n` model-counting controls -/
 
-private def stdFinFormula : Std.Sat.CNF (Fin 3) :=
-  let c0 := Std.Sat.CNF.Clause.unit (0 : Fin 3) true
-  let c1 := (Std.Sat.CNF.Clause.unit (0 : Fin 3) false).add (1 : Fin 3) true
-  ((Std.Sat.CNF.empty).add c0).add c1
+private def stdFinFormula : Std.Internal.Sat.CNF (Fin 3) :=
+  let c0 := Std.Internal.Sat.CNF.Clause.unit (0 : Fin 3) true
+  let c1 := (Std.Internal.Sat.CNF.Clause.unit (0 : Fin 3) false).add (1 : Fin 3) true
+  ((Std.Internal.Sat.CNF.empty).add c0).add c1
 
 example : CNF.toStdSat (CNF.ofStdSat stdFinFormula) = stdFinFormula :=
   CNF.toStdSat_ofStdSat stdFinFormula
@@ -153,16 +153,16 @@ example : Fintype.card {a : Fin 3 → Bool // stdFinFormula.eval a = true} =
     2 ^ (3 - (CNF.ofStdSat stdFinFormula).numVars) * (CNF.ofStdSat stdFinFormula).modelCount :=
   CNF.card_eval_eq_two_pow_mul_modelCount stdFinFormula
 
-private def stdNatUnsat : Std.Sat.CNF ℕ :=
-  (Std.Sat.CNF.empty.add (.unit 0 true)).add (.unit 0 false)
+private def stdNatUnsat : Std.Internal.Sat.CNF ℕ :=
+  (Std.Internal.Sat.CNF.empty.add (.unit 0 true)).add (.unit 0 false)
 
 example : ¬(CNF.ofStdSat stdNatUnsat.relabelFin).Satisfiable := by
   rw [CNF.satisfiable_ofStdSat_relabelFin_iff, ← CNF.unsat_iff_not_satisfiable_ofStdSat,
-    Std.Sat.CNF.unsat_iff_not_sat]
+    Std.Internal.Sat.CNF.unsat_iff_not_sat]
   intro σ hσ
-  have h1 := Std.Sat.CNF.sat_of_mem hσ (c := .unit 0 true) (by simp [stdNatUnsat])
-  have h2 := Std.Sat.CNF.sat_of_mem hσ (c := .unit 0 false) (by simp [stdNatUnsat])
-  simp only [Std.Sat.CNF.Clause.sat_unit_iff] at h1 h2
+  have h1 := Std.Internal.Sat.CNF.sat_of_mem hσ (c := .unit 0 true) (by simp [stdNatUnsat])
+  have h2 := Std.Internal.Sat.CNF.sat_of_mem hσ (c := .unit 0 false) (by simp [stdNatUnsat])
+  simp only [Std.Internal.Sat.CNF.Clause.sat_unit_iff] at h1 h2
   rw [h1] at h2
   exact Bool.noConfusion h2
 

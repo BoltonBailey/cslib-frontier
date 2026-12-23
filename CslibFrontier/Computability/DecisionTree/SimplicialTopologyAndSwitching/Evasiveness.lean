@@ -122,7 +122,7 @@ private theorem wedge_rank_0 :
       simp
     have h1 : ((wedgeCircleSphereComplex.boundaryMatrix K 0).submatrix r0 c0).rank = 1 := by
       rw [hsub, Matrix.rank_one, Fintype.card_fin]
-    exact h1.symm.le.trans (Matrix.rank_submatrix_le _ r0 c0)
+    exact h1.symm.le.trans (Matrix.rank_submatrix_le_of_finite_width _ r0 c0)
   omega
 
 private theorem wedge_rank_1 :
@@ -160,7 +160,7 @@ private theorem wedge_rank_1 :
         · exact hij (Fin.succ_injective _ (Finset.mem_singleton.1 h1))
     have h5 : ((wedgeCircleSphereComplex.boundaryMatrix K 1).submatrix r c).rank = 5 := by
       rw [hsub, Matrix.rank_one, Fintype.card_fin]
-    exact h5.symm.le.trans (Matrix.rank_submatrix_le _ r c)
+    exact h5.symm.le.trans (Matrix.rank_submatrix_le_of_finite_width _ r c)
   omega
 
 private theorem wedge_rank_2 :
@@ -190,7 +190,7 @@ private theorem wedge_rank_2 :
              Finset.card_empty, pow_zero])
     have h3 : ((wedgeCircleSphereComplex.boundaryMatrix K 2).submatrix r c).rank = 3 := by
       rw [hsub, Matrix.rank_one, Fintype.card_fin]
-    exact h3.symm.le.trans (Matrix.rank_submatrix_le _ r c)
+    exact h3.symm.le.trans (Matrix.rank_submatrix_le_of_finite_width _ r c)
   -- Upper bound `rank(∂₂) ≤ 3` via the nonzero 2-cycle `∂₃({0, 3, 4, 5})` in `ker ∂₂`.
   have hle : (wedgeCircleSphereComplex.boundaryMatrix K 2).rank ≤ 3 := by
     let τ₀ : Finset (Fin 6) := {0, 3, 4, 5}

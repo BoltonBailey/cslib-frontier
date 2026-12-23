@@ -308,7 +308,9 @@ theorem perm_radixStep {α : Type*} (k i : ℕ) (L : List (List Bool × α)) :
     (radixStep^[k] (i, L)).2.Perm L := by
   induction k generalizing i L with
   | zero => exact List.Perm.refl L
-  | succ k ih => exact (ih _ _).trans (perm_radixPass i L)
+  | succ k ih =>
+    rw [Function.iterate_succ_apply]
+    exact (ih _ _).trans (perm_radixPass i L)
 
 /-- `radixSortLSB b L` is a permutation of `L`. -/
 theorem perm_radixSortLSB {α : Type*} (b : ℕ) (L : List (List Bool × α)) :

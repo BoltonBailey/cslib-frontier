@@ -36,10 +36,11 @@ variable {V : Type*}
 /-- A truth-table encoding of exactly one true literal among three literal positions. -/
 def Clause.oneThreeEncoding (a b c : Literal V) : CNF V :=
   [[a, b, c],
-   [Std.Sat.Literal.negate a, Std.Sat.Literal.negate b, c],
-   [Std.Sat.Literal.negate a, b, Std.Sat.Literal.negate c],
-   [a, Std.Sat.Literal.negate b, Std.Sat.Literal.negate c],
-   [Std.Sat.Literal.negate a, Std.Sat.Literal.negate b, Std.Sat.Literal.negate c]]
+   [Std.Internal.Sat.Literal.negate a, Std.Internal.Sat.Literal.negate b, c],
+   [Std.Internal.Sat.Literal.negate a, b, Std.Internal.Sat.Literal.negate c],
+   [a, Std.Internal.Sat.Literal.negate b, Std.Internal.Sat.Literal.negate c],
+   [Std.Internal.Sat.Literal.negate a, Std.Internal.Sat.Literal.negate b,
+    Std.Internal.Sat.Literal.negate c]]
 
 /-- The five ordinary clauses express positional exact-one semantics. -/
 theorem Clause.eval_oneThreeEncoding (σ : V → Bool) (a b c : Literal V) :
@@ -55,6 +56,6 @@ theorem Clause.isExactThreeDistinct_oneThreeEncoding (a b c : Literal V)
   intro d hd
   simp only [oneThreeEncoding, List.mem_cons, List.not_mem_nil, or_false] at hd
   rcases hd with rfl | rfl | rfl | rfl | rfl
-  all_goals simpa [Clause.IsExactThreeDistinct, Std.Sat.Literal.negate] using h
+  all_goals simpa [Clause.IsExactThreeDistinct, Std.Internal.Sat.Literal.negate] using h
 
 end Cslib.Logic.PL

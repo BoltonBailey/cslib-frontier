@@ -98,13 +98,13 @@ private lemma restrict_resolvent_sat_side {α : PartialAssign V}
     by_cases hql : q = l.negate
     · rw [hql, satisfiesLit_iff] at hqsat
       rcases l with ⟨x, b⟩
-      simp [Std.Sat.Literal.negate, hαl] at hqsat
+      simp [Std.Internal.Sat.Literal.negate, hαl] at hqsat
     · exact hunsatR (satisfiesClause_iff.mpr ⟨q, hsub₂ (mem_erase.mpr ⟨hql, hq⟩), hqsat⟩)
   have hnot_mem : l.negate ∉ restrictClause α D₂ := by
     intro hmem
     have hne := (mem_restrictClause.mp hmem).2
     rcases l with ⟨x, b⟩
-    simp [Std.Sat.Literal.negate, hαl] at hne
+    simp [Std.Internal.Sat.Literal.negate, hαl] at hne
   exact ⟨hunsat₂, subset_restrictClause_of_not_mem Subset.rfl hnot_mem hsub₂⟩
 
 private lemma restrict_res_step {α : PartialAssign V}
@@ -348,10 +348,10 @@ private lemma isNontaut_insert_fresh {C : Finset (Literal V)} {l : Literal V}
   intro m hm hmn
   rcases mem_insert.mp hm with rfl | hmC <;> rcases mem_insert.mp hmn with hmnl | hmnC
   · rcases m with ⟨v, b⟩
-    simp [Std.Sat.Literal.negate] at hmnl
+    simp [Std.Internal.Sat.Literal.negate] at hmnl
   · exact hfresh (mem_varsClause.mpr ⟨!m.2, hmnC⟩)
   · have hm_eq : m = l.negate := by
-      have := congrArg Std.Sat.Literal.negate hmnl
+      have := congrArg Std.Internal.Sat.Literal.negate hmnl
       simpa [negate_negate] using this
     have hneg_eq : l.negate = (l.1, !l.2) := rfl
     exact hfresh (mem_varsClause.mpr ⟨!l.2, hneg_eq ▸ hm_eq ▸ hmC⟩)

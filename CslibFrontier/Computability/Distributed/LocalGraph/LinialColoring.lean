@@ -106,9 +106,10 @@ private theorem tail_linialNextPalette_le {Δ m : ℕ} (hΔ : 1 ≤ Δ)
         have hB := Nat.clog_le_self 2 B
         have hv : v ≤ 2 * Nat.clog 2 B + 2 * Nat.clog 2 (Nat.clog 2 m) :=
           (Nat.clog_mono_right 2 ((linialNextPalette_le hΔ).2 (not_le.1 hm₀))).trans (by nat_log)
-        have hcu : Nat.clog 2 (Nat.clog 2 m) ≤ 2 * Nat.clog 2 B + 2 * Nat.clog 2 v :=
-          (Nat.clog_mono_right 2
-            (hu.le.trans ((linialNextPalette_le hΔ).2 (not_le.1 hm₁)))).trans (by nat_log)
+        have hcu : Nat.clog 2 (Nat.clog 2 m) ≤ 2 * Nat.clog 2 B + 2 * Nat.clog 2 v := by
+          have hstep := hu.le.trans ((linialNextPalette_le hΔ).2 (not_le.1 hm₁))
+          rw [Function.iterate_one] at hstep
+          exact (Nat.clog_mono_right 2 hstep).trans (by nat_log)
         have h8v : Nat.clog 2 v ≤ v / 8 + 3 := Nat.clog_le_of_le_pow (by
           have := Nat.lt_two_pow_self (n := v / 8)
           rw [Nat.pow_add]

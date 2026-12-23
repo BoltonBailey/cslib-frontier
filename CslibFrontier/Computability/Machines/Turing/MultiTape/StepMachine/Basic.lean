@@ -237,9 +237,11 @@ lemma core_stepCfg {c₁ c₂ : Cfg σ Out input} (h : c₁.core = c₂.core) :
 /-- Runs from configurations with the same core keep having the same core. -/
 lemma core_iterate {c₁ c₂ : Cfg σ Out input} (h : c₁.core = c₂.core) (n : ℕ) :
     (m.stepCfg^[n] c₁).core = (m.stepCfg^[n] c₂).core := by
-  induction n generalizing c₁ c₂ with
+  induction n with
   | zero => exact h
-  | succ n ih => exact ih (m.core_stepCfg h)
+  | succ n ih =>
+    rw [Function.iterate_succ_apply', Function.iterate_succ_apply']
+    exact m.core_stepCfg ih
 
 /-- A machine never repeats a core before halting: a core shared by the steps `i < j ≤ t` would
 give the halted state of step `t` already at step `t - j + i < t`. -/

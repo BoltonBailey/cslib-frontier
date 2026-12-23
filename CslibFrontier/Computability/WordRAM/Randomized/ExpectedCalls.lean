@@ -74,12 +74,10 @@ state `s` at word size `w`, as the monotone horizon supremum of `OracleComp.expe
 private theorem expectedCallsWithin_step_le_one {B : Basis} {n : ℕ} (w : ℕ) (p : Program B n)
     (s : State n) :
     OracleComp.expectedCost ProbComp.unifOracle (fun _ => 1) (stepRand w p (.running s)) ≤ 1 := by
-  unfold stepRand
-  match p[s.pc]? with
-  | none | some (.op _) | some (.jump _) | some (.branch _ _) | some (.halt _) => simp
-  | some (.rand _ _) =>
-    dsimp only
-    split_ifs <;> simp [ProbComp.unifFin]
+  dsimp only [stepRand]
+  split
+  · split_ifs <;> simp [ProbComp.unifFin]
+  · simp
 
 /-- Every `Instr.rand` consumes one instruction step, so `expectedRandCalls ≤ expectedTime`. -/
 theorem expectedRandCalls_le_expectedTime {B : Basis} {n : ℕ} (w : ℕ) (p : Program B n)

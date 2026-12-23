@@ -166,15 +166,15 @@ theorem bitsVal_addTarget_moveBit (m : SignType) (f : ℕ → Bool) {w : ℕ}
   | zero =>
     rw [bitsVal_congr (g := f) fun _ _ => by simp [addTarget, moveBit]]
     simp
-  | neg =>
+  | neg_one =>
     have hd := bitsVal_decDigit_add_one f w
     have hne : ¬ ∀ j < w, f j = false := fun hall => by
       rw [bitsVal_congr hall, bitsVal_false] at hlo; omega
     rw [bitsVal_congr (g := decDigit f) fun _ _ => by simp [addTarget, moveBit]]
     rw [ite_eq_right hne] at hd
-    simp only [SignType.neg_eq_neg_one, SignType.coe_neg, SignType.coe_one]
+    simp only [SignType.coe_neg_one]
     omega
-  | pos =>
+  | one =>
     rw [bitsVal_congr (g := incDigit f) fun _ _ => by simp [addTarget, moveBit],
       bitsVal_incDigit, Nat.mod_eq_of_lt hhi]
     simp

@@ -604,6 +604,7 @@ theorem isOraclePPTOn_pmac0OuterReductionOn {α : Type} {enc : α ↪ List Bool}
         (pmac0OuterHandler (p input) (ℓ input) (width input)
           (digestWidth input) (outWidth input) req).run cache) := by
     have _ := computableInPolyTime_pmac0MessageWordValid hp hℓ hwidth
+    dsimp only [StateT.run] at hsample
     realize_ppt [pmac0OuterHandler, StateT.run, encHandlerCall, cacheEnc]
   refine (hA.run_interpret_preprocess_open_of_bounded_growth (operationEncoding := encFinEnum Unit)
     (prepare := id) (growth := fun x _ => ℓ x * (4 * (ℓ x + width x) + 2 * digestWidth x + 3))

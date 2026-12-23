@@ -329,12 +329,14 @@ private theorem prepend_bound (w : List Bool) (i : ℕ) (k : Unit) :
   cases i with
   | zero => change w.length ≤ w.length + 1; omega
   | succ i =>
-    change (((TM2.stepTotal prependMachine.m)^[i]
-      (haltList prependMachine (false :: w))).stk ()).length ≤ w.length + 1
+    have hstep :
+        (TM2.stepTotal prependMachine.m)^[i + 1] (initList prependMachine w) =
+          (TM2.stepTotal prependMachine.m)^[i] (haltList prependMachine (false :: w)) :=
+      Function.iterate_succ_apply (TM2.stepTotal prependMachine.m) i (initList prependMachine w)
     have hfixed := Function.iterate_fixed (show TM2.stepTotal prependMachine.m
       (haltList prependMachine (false :: w)) = haltList prependMachine (false :: w) from rfl) i
-    exact (congrArg (fun cfg : prependMachine.Cfg => (cfg.stk ()).length) hfixed).le.trans
-      (by change (false :: w).length ≤ w.length + 1; simp)
+    exact (congrArg (fun cfg : prependMachine.Cfg => (cfg.stk ()).length)
+      (hstep.trans hfixed)).le.trans (by change (false :: w).length ≤ w.length + 1; simp)
 
 -- The endpoint starts from termination and a source-space bound, with no runtime argument; and
 -- `TM2.run_polySpace` exercises an explicit exponential binary clock.
@@ -367,11 +369,14 @@ private theorem identity_bound {Γ : Type} [Fintype Γ] (w : List Γ) (i : ℕ) 
   cases i with
   | zero => exact le_rfl
   | succ i =>
-    change (((TM2.stepTotal (idComputer Γ).m)^[i]
-      (haltList (idComputer Γ) w)).stk ()).length ≤ w.length
+    have hstep :
+        (TM2.stepTotal (idComputer Γ).m)^[i + 1] (initList (idComputer Γ) w) =
+          (TM2.stepTotal (idComputer Γ).m)^[i] (haltList (idComputer Γ) w) :=
+      Function.iterate_succ_apply (TM2.stepTotal (idComputer Γ).m) i (initList (idComputer Γ) w)
     have hfixed := Function.iterate_fixed (show TM2.stepTotal (idComputer Γ).m
       (haltList (idComputer Γ) w) = haltList (idComputer Γ) w from rfl) i
-    exact (congrArg (fun cfg : (idComputer Γ).Cfg => (cfg.stk ()).length) hfixed).le
+    exact (congrArg (fun cfg : (idComputer Γ).Cfg => (cfg.stk ()).length)
+      (hstep.trans hfixed)).le
 
 private noncomputable abbrev identityComputer (Γ : Type) [Fintype Γ] :
     TM2Computable id id (id : List Γ → List Γ) where

@@ -321,7 +321,7 @@ example :
       MLPoly.restrict (0, true) false (x * y + xBar * y) = y := by
   intro x xBar y
   have hne : ((1 : Fin 2), true).1 ≠ ((0 : Fin 2), true).1 := by decide
-  have hneg : ((0 : Fin 2), false) = Std.Sat.Literal.negate ((0 : Fin 2), true) := rfl
+  have hneg : ((0 : Fin 2), false) = Std.Internal.Sat.Literal.negate ((0 : Fin 2), true) := rfl
   have hres (b : Bool) : MLPoly.restrict (0, true) b (x * y + xBar * y) = y := by
     dsimp only [x, xBar, y]
     rw [map_add, map_mul, map_mul, hneg, MLPoly.restrict_lit_self, MLPoly.restrict_lit_negate,

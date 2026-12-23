@@ -487,7 +487,7 @@ private theorem det_submatrix_eq_zero_of_rank_lt {K : Type*} [Field K] {m n k : 
   by_contra hdet
   have hk : (A.submatrix r c).rank = k := by
     rw [Matrix.rank_of_det_ne_zero hdet, Fintype.card_fin]
-  have hle : (A.submatrix r c).rank ≤ A.rank := Matrix.rank_submatrix_le A r c
+  have hle : (A.submatrix r c).rank ≤ A.rank := Matrix.rank_submatrix_le_of_finite_width A r c
   omega
 
 /-- **Lemma 5(2a) (Polynomial Schur-complement vanishing):** If a polynomial matrix

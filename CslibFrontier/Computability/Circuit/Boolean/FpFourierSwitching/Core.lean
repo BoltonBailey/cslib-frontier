@@ -224,7 +224,7 @@ theorem fpFourierCoeff_eval_eq_zero_of_depth_lt [NeZero p] :
     refine mul_eq_zero_of_right _ (sum_eq_zero fun a _ => mul_eq_zero_of_right _ ?_)
     have hcard : #(freqSupp β) - 1 ≤ #(freqSupp (Function.update β i 0)) :=
       (Finset.ext fun j => by by_cases hji : j = i <;> simp [hji] :
-        freqSupp (Function.update β i 0) = (freqSupp β).erase i) ▸ pred_card_le_card_erase
+        freqSupp (Function.update β i 0) = (freqSupp β).erase i) ▸ card_sub_one_le_card_erase
     have := FpTree.depth_subst_lt_branch i c a
     exact fpFourierCoeff_eval_eq_zero_of_depth_lt _ (by omega)
 termination_by t => t.depth

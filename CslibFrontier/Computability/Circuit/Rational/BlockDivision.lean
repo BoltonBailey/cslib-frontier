@@ -237,7 +237,7 @@ theorem rank_le (ev : P →ₐ[K] K) (inclusion : P →+* E)
     rwa [hinj (h.trans (map_zero inclusion).symm), map_zero, hminor, det_one] at hd
   have hrk := Matrix.rank_of_det_ne_zero hdetE
   simp only [Fintype.card_fin] at hrk
-  refine hrk ▸ (Matrix.rank_submatrix_le (inclusion.mapMatrix T) j j).trans ?_
+  refine hrk ▸ (Matrix.rank_submatrix_le_of_finite_width (inclusion.mapMatrix T) j j).trans ?_
   simp only [T, map_mul]
   exact (Matrix.rank_mul_le_left _ _).trans (Matrix.rank_mul_le_right _ _)
 

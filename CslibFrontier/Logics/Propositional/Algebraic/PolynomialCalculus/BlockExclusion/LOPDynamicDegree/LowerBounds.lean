@@ -111,8 +111,8 @@ theorem lopEdgeLit_negate {i j : Fin n} (hij : i ≠ j) :
     (lopEdgeLit i j hij).negate = lopEdgeLit j i hij.symm := by
   unfold lopEdgeLit
   by_cases h : i < j
-  · simp [h, not_lt.mpr h.le, Std.Sat.Literal.negate]
-  · simp [h, lt_of_le_of_ne (not_lt.mp h) hij.symm, Std.Sat.Literal.negate]
+  · simp [h, not_lt.mpr h.le, Std.Internal.Sat.Literal.negate]
+  · simp [h, lt_of_le_of_ne (not_lt.mp h) hij.symm, Std.Internal.Sat.Literal.negate]
 
 /-- No-source (no-minimum) clause for vertex `i`: some `j ≠ i` beats `i`. -/
 @[expose] def lopNominClause (n : ℕ) (i : Fin n) : Clause (OrderedPair n) :=

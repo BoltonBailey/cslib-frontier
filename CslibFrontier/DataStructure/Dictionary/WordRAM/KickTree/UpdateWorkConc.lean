@@ -603,7 +603,7 @@ private theorem sPref_good_card_le {c U n_max : ℕ} (hth : kickThreshold c ≤ 
       mem_W2_of_insert hth hkey hs5 s0 s1 S x W₂ hx₀ hinPre_mem u.property⟩).val) =
     (uSlotOf n_max x ^^^ (h x₀).val)).image Subtype.val
   have her : #B' ≤ 1 + #(B'.erase x) := by
-    have := Finset.pred_card_le_card_erase (s := B') (a := x)
+    have := Finset.card_sub_one_le_card_erase (s := B') (a := x)
     omega
   rw [← Finset.card_image_of_injective _ Subtype.val_injective]
   exact her.trans (Nat.add_le_add_left ((Finset.card_le_card (sPref_diff_sub_image hth hkey hs5 s0
@@ -896,7 +896,7 @@ private theorem sPref_smallU_card_le_three {c U n_max : ℕ} (hth : kickThreshol
     obtain ⟨hu_ins, h⟩ := Finset.mem_filter.mp huB
     exact Finset.mem_filter.mpr ⟨(Finset.mem_insert.mp hu_ins).resolve_left hne, h⟩
   have hc2 : #(B.erase x) ≤ 2 := (Finset.card_le_card hsub).trans h2
-  have := Finset.pred_card_le_card_erase (s := B) (a := x)
+  have := Finset.card_sub_one_le_card_erase (s := B) (a := x)
   change #B ≤ 3
   omega
 
@@ -1068,7 +1068,7 @@ private theorem z2_good_card_le {U n_max : ℕ} (Z₂ : Finset (Fin U)) (x : Fin
       (fun u₁ _ u₂ _ heq => Subtype.ext (Fin.ext
         ((hemb u₁).symm.trans ((congrArg (fun z => z.val.val.val) heq).trans (hemb u₂)))))
   have her : #B_u ≤ 1 + #(B_u.erase x) := by
-    have := Finset.pred_card_le_card_erase (s := B_u) (a := x)
+    have := Finset.card_sub_one_le_card_erase (s := B_u) (a := x)
     omega
   rw [← hB_u]
   exact her.trans (Nat.add_le_add_left ((Finset.card_le_card hsub).trans

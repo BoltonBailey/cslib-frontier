@@ -11,7 +11,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutView
 public import Cslib.Computability.Machines.Turing.MultiTape.ConfigBound
-public import Std.Sat.CNF.Literal
+public import Std.Internal.Sat.CNF.Literal
 
 /-!
 # Boolean features of configurations
@@ -321,7 +321,7 @@ def symbols : List (Option Bool) := [none, some false, some true]
 
 /-- A term: a conjunction of features, written `(φ, true)`, and of negated features, written
 `(φ, false)`. -/
-abbrev Term (k : ℕ) (State : Type) : Type := List (Std.Sat.Literal (Feature k State))
+abbrev Term (k : ℕ) (State : Type) : Type := List (Std.Internal.Sat.Literal (Feature k State))
 
 /-- A term holds of a configuration when each of its features holds or fails as it says. -/
 def Term.Holds (cfg : Cfg k Bool State input) (c : Term k State) : Prop :=
@@ -494,7 +494,8 @@ theorem length_le_three_of_mem_stepTerms {φ : Feature k State} {c : Term k Stat
 
 /-- The terms of a basic feature are made of basic features, their negations, and situations. -/
 theorem mem_basic_of_mem_stepTerms {φ : Feature k State} (hφ : φ ∈ basic n T)
-    {c : Term k State} (hc : c ∈ stepTerms tm n T φ) {l : Std.Sat.Literal (Feature k State)}
+    {c : Term k State} (hc : c ∈ stepTerms tm n T φ)
+    {l : Std.Internal.Sat.Literal (Feature k State)}
     (hl : l ∈ c) : l.1 ∈ basic n T ∨ ∃ y, l = (sit y, true) := by
   rcases mem_basic.1 hφ with ⟨q, rfl⟩ | ⟨j, hj, rfl⟩ | ⟨i, z, hz, rfl⟩ | ⟨i, z, s, hz, rfl⟩ |
     ⟨o, rfl⟩ <;>

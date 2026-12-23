@@ -412,7 +412,7 @@ private theorem exists_totalConfigLTS_extend_clause [DecidableEq V]
     ∃ ms, (totalConfigLTS F s).MTr Base ms (insert (∏ l ∈ T, X l.negate) Base) := by
   have := c.card_support_toPCRPoly_le (R := R)
   have h := exists_totalConfigLTS_prod_mul (F := F) (s := s) Base (c.toPCRPoly R)
-    (T \ c.toFinset) Std.Sat.Literal.negate (by omega)
+    (T \ c.toFinset) Std.Internal.Sat.Literal.negate (by omega)
   rwa [Finset.insert_eq_of_mem hc, Clause.toPCRPoly_eq_prod, Finset.prod_sdiff hsub] at h
 
 /-- Simulate a single resolution inference `c₁.resolvent c₂ v` in configuration-style PCR,
@@ -444,12 +444,12 @@ private theorem exists_totalConfigLTS_resolvent [DecidableEq V]
     ⟨(card_support_X_mul_le _ _).trans hMcard, (card_support_X_mul_le _ _).trans hMcard⟩
   have hcomp_c := PCR.card_support_complementAxiom_le (R := R) v
   have := (card_support_add_le a b).trans (by omega : a.support.card + b.support.card ≤ 2)
-  have := (card_support_prod_X_mul_le (R := R) S Std.Sat.Literal.negate _).trans hcomp_c
+  have := (card_support_prod_X_mul_le (R := R) S Std.Internal.Sat.Literal.negate _).trans hcomp_c
   have := totalMonomialSpace_insert_le (a + b) P
   have hext (b₀ : Bool) (hb₀ : (v, b₀) ∉ S) {Q} (hc : (cond b₀ c₁ c₂).toPCRPoly R ∈ Q)
       (hQ : totalMonomialSpace Q + 2 ≤ s) :
       ∃ ms, (totalConfigLTS F s).MTr Q ms (insert (cond b₀ a b) Q) := by
-    cases b₀ <;> simpa only [Finset.prod_insert hb₀, Std.Sat.Literal.negate, Mpoly,
+    cases b₀ <;> simpa only [Finset.prod_insert hb₀, Std.Internal.Sat.Literal.negate, Mpoly,
       Clause.toPCRPoly, S, a, b, Bool.not_true, Bool.not_false, Bool.cond_true,
       Bool.cond_false] using exists_totalConfigLTS_extend_clause (F := F) hc _ (hside _) hQ
   have h3 := mTr_exists_trans (B := insert b (insert a P))
@@ -459,7 +459,7 @@ private theorem exists_totalConfigLTS_resolvent [DecidableEq V]
     (exists_totalConfigLTS_linear_replace (r := a + b) (1 : R) 1 (by simp) (by omega))
   have h4 := mTr_exists_trans
     (exists_totalConfigLTS_download (Base := insert (a + b) P) (s := s) hcomp (by omega))
-    (exists_totalConfigLTS_prod_mul _ _ S Std.Sat.Literal.negate (by omega))
+    (exists_totalConfigLTS_prod_mul _ _ S Std.Internal.Sat.Literal.negate (by omega))
   exact mTr_exists_trans h3 <| mTr_exists_trans h4 <|
     exists_totalConfigLTS_linear_replace (r := Mpoly) (1 : R) (-1) (by
       simp only [map_one, map_neg, one_mul, neg_one_mul, a, b, Mpoly, Clause.toPCRPoly_eq_prod,

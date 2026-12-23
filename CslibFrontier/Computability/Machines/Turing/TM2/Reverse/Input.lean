@@ -166,9 +166,9 @@ theorem moveRight (h : z.Represents input pos) :
 theorem move (h : z.Represents input pos) (d : SignType) :
     (z.move d).Represents input (moveInputPos pos d) := by
   cases d with
-  | neg => exact h.moveLeft
+  | neg_one => exact h.moveLeft
   | zero => exact (moveInputPos_zero pos).symm ▸ h
-  | pos => exact h.moveRight
+  | one => exact h.moveRight
 
 end Represents
 end Input

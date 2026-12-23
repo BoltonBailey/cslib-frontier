@@ -168,7 +168,7 @@ and without repetitions otherwise. -/
   (List.range I.n).filterMap fun j => (I.dom j).map fun b => (j, b)
 
 /-- Their negations, the antecedent of every derived implication. -/
-@[expose] def negD : List (Literal ℕ) := I.fixedLits.map Std.Sat.Literal.negate
+@[expose] def negD : List (Literal ℕ) := I.fixedLits.map Std.Internal.Sat.Literal.negate
 
 end Inst
 
@@ -390,7 +390,7 @@ theorem eval_negD {σ : ℕ → Bool} (h : Consistent σ I.fixedLits) :
   obtain ⟨m, hm, rfl⟩ := List.mem_map.1 hl
   simp [Literal.eval_negate, h m hm]
 
-theorem negate_negD : I.negD.map Std.Sat.Literal.negate = I.fixedLits := by
+theorem negate_negD : I.negD.map Std.Internal.Sat.Literal.negate = I.fixedLits := by
   simp [negD, List.map_map, Function.comp_def, negate_negate]
 
 theorem vars_fixedLits {l : Literal ℕ} (h : l ∈ I.fixedLits) : l.1 < I.n :=
@@ -398,7 +398,7 @@ theorem vars_fixedLits {l : Literal ℕ} (h : l ∈ I.fixedLits) : l.1 < I.n :=
 
 theorem vars_negD {l : Literal ℕ} (h : l ∈ I.negD) : l.1 < I.n := by
   obtain ⟨⟨_, _⟩, hm, rfl⟩ := List.mem_map.1 h
-  simpa [Std.Sat.Literal.negate] using I.vars_fixedLits hm
+  simpa [Std.Internal.Sat.Literal.negate] using I.vars_fixedLits hm
 
 /-- **The transition by addition** (equations (11)–(12) of the paper): the forward half of
 `Z ⇔ ∑_{j<i} aⱼ ℓⱼ ≥ d` plus the backward half of `Z' ⇔ ∑_{j≤i} aⱼ ℓⱼ ≥ d'`, for the successor
@@ -683,7 +683,7 @@ private theorem trSteps_spec {i : ℕ} (hi : i < I.n) {e : ProofLog} {db : List 
   have hr : rup ((e.next + 1, cP') :: (e.next, cA) :: db)
       (trClause i u b t) [.neg, .id u.sf, .id e.next, .id (e.next + 1), .id t.sb] = true := by
     refine rup_clause ?_
-    simp only [List.map_cons, List.map_nil, Std.Sat.Literal.negate, Bool.not_not,
+    simp only [List.map_cons, List.map_nil, Std.Internal.Sat.Literal.negate, Bool.not_not,
       Bool.not_false, Bool.not_true, List.append_nil]
     have hdim : ∀ {a : ℕ → ℕ} {pol : Bool} {d dt zu zt k : ℕ} {hs : List Hint}
         {K : List (Literal ℕ)}, i ≤ zu → i + 1 ≤ zt → dt ≤ d + bit b pol (a i) →
@@ -769,7 +769,7 @@ private theorem prSteps_spec {m : Mode} {i : ℕ} (hi : i < I.n) {e : ProofLog}
   have hr : rup ((e.next, (impl [(u.W, true)] (I.cW i u.st)).normalize.add I.capC.normalize) :: db)
       (clause [(u.S, false), (i, !b)]) [.neg, .id u.sf, .id e.next] = true := by
     refine rup_clause ?_
-    simp only [List.map_cons, List.map_nil, Std.Sat.Literal.negate, Bool.not_not,
+    simp only [List.map_cons, List.map_nil, Std.Internal.Sat.Literal.negate, Bool.not_not,
       Bool.not_false, List.append_nil]
     refine rupOk_cS_fwd (s₁.apply hu.sf) (by simp) ?_
     refine RupOk.id_conflict lookup_cons_self
@@ -892,11 +892,11 @@ private theorem rup_succClause_of_cls {i : ℕ} {db : List (ℕ × PBConstr)} {u
     rup db (I.succClause i u tr) (.neg :: cls.map .id) = true := by
   refine rup_clause ?_
   set K := ((u.S, false) :: I.fixNeg i ++ tr.map fun x => (x.tgt.S, true)).map
-    Std.Sat.Literal.negate ++ []
+    Std.Internal.Sat.Literal.negate ++ []
   have hK : ∀ x ∈ tr, (x.tgt.S, false) ∈ K := fun x hx =>
     List.mem_append_left _ (List.mem_map.2 ⟨(x.tgt.S, true),
       List.mem_cons_of_mem _ (List.mem_append_right _ (List.mem_map.2 ⟨x, hx, rfl⟩)), rfl⟩)
-  have hSK : (u.S, true) ∈ K := by simp [K, Std.Sat.Literal.negate]
+  have hSK : (u.S, true) ∈ K := by simp [K, Std.Internal.Sat.Literal.negate]
   have hkey : ∀ p ∈ (vals (I.dom i)).zip cls, ∃ c, lookup db p.2 = some c ∧
       (c.terms.map termVar).Nodup ∧ ∀ σ, Consistent σ K → c.Holds σ → σ i = !p.1 := by
     intro p hp
@@ -925,7 +925,8 @@ private theorem rup_succClause_of_cls {i : ℕ} {db : List (ℕ × PBConstr)} {u
     obtain ⟨c, hc, hn, hs⟩ := hkey (b, k) (by simp [vals])
     refine RupOk.id_conflict hc hn fun σ hσ hcσ => by
       have h1 := hs σ hσ hcσ
-      have h2 := lit_of hσ (v := i) (b := b) (by simp [K, fixNeg, hd, Std.Sat.Literal.negate])
+      have h2 := lit_of hσ (v := i) (b := b)
+        (by simp [K, fixNeg, hd, Std.Internal.Sat.Literal.negate])
       grind
 
 /-- **A node's transitions run**, then `S_u ∧ D ⇒ ⋁ S_t` by RUP (equations (16) and (20)). -/
@@ -1143,7 +1144,7 @@ theorem forward_spec (m : Mode) (hX : I.CtxOk X) {db₀ : List (ℕ × PBConstr)
       .id (r₀.2.headD noNode).pb, .id (r₀.2.headD noNode).sb] = true := by
     rw [hu₀]
     refine rup_clause_append ?_
-    simp only [List.headD_cons, List.map_cons, List.map_nil, Std.Sat.Literal.negate,
+    simp only [List.headD_cons, List.map_cons, List.map_nil, Std.Internal.Sat.Literal.negate,
       Bool.not_true]
     have hbw : ∀ {z k : ℕ} {c : PBConstr} {hs : List Hint} {K : List (Literal ℕ)},
         lookup db₁ k = some (impl [(z, false)] c.negate).normalize → (∀ σ, c.Holds σ) →

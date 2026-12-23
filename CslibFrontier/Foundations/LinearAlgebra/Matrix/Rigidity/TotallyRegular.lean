@@ -210,7 +210,7 @@ theorem IsTotallyRegular.le_rigidity {A : Matrix m n K} (hA : A.IsTotallyRegular
   have hrank : (B.submatrix f g).rank = r + 1 := by
     rw [rank_of_isUnit _ ((isUnit_iff_isUnit_det _).2 (isUnit_iff_ne_zero.2 hdet)),
       Fintype.card_fin]
-  have := (rank_submatrix_le B f g).trans hB
+  have := (rank_submatrix_le_of_finite_width B f g).trans hB
   omega
 
 /-- **Rigidity of totally regular matrices** ([Lokam2009], Theorem 2.5). An `n × n` totally

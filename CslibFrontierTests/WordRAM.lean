@@ -251,8 +251,7 @@ end ElementDistinctness
 /-! ## Axioms -/
 
 /--
-info: 'Cslib.WordRAM.UniformDecidableInTime.decidableInTime' depends on axioms:
-[propext, Classical.choice]
+info: 'Cslib.WordRAM.UniformDecidableInTime.decidableInTime' depends on axioms: [propext]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.WordRAM.UniformDecidableInTime.decidableInTime

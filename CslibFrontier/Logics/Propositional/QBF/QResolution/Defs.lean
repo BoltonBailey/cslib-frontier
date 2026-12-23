@@ -171,7 +171,7 @@ theorem WellFormed.closed_toQBF {Φ : PCNF V} (hwf : Φ.WellFormed) : Φ.toQBF.C
 
 /-- A clause is non-tautological iff it contains no literal together with its negation. -/
 theorem isTautClause_eq_false_iff {c : Clause V} :
-    CNF.isTautClause c = false ↔ ∀ l ∈ c, Std.Sat.Literal.negate l ∉ c := by
+    CNF.isTautClause c = false ↔ ∀ l ∈ c, Std.Internal.Sat.Literal.negate l ∉ c := by
   simp [CNF.isTautClause]
 
 end Prefix

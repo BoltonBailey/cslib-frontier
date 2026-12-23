@@ -75,7 +75,7 @@ namespace Witness
   | none => ([t], 0)
   | some .zero => ([], if termPos t then 0 else t.1)
   | some .one => ([], if termPos t then t.1 else 0)
-  | some (.lit l) => ([(t.1, if termPos t then l else Std.Sat.Literal.negate l)], 0)
+  | some (.lit l) => ([(t.1, if termPos t then l else Std.Internal.Sat.Literal.negate l)], 0)
 
 /-- **The constraint `D|ω`**: every term under the witness, constants moved into the degree. -/
 @[expose] def substC (ω : Witness) (c : PBConstr) : PBConstr :=
@@ -89,7 +89,8 @@ theorem termVal_apply (σ : ℕ → Bool) (ω : Witness) (t : ℕ × Literal ℕ
     termVal (apply σ ω) t = lhs σ (substTerm ω t).1 + (substTerm ω t).2 := by
   rcases t with ⟨a, v, b⟩
   rcases hf : ω.find v with _ | (_ | _ | l) <;> cases b <;>
-    simp [substTerm, termVal, apply, Literal.eval, Std.Sat.Literal.negate, hf, not_beq_eq_beq_not]
+    simp [substTerm, termVal, apply, Literal.eval, Std.Internal.Sat.Literal.negate, hf,
+      not_beq_eq_beq_not]
 
 theorem lhs_apply (σ : ℕ → Bool) (ω : Witness) (ts : List (ℕ × Literal ℕ)) :
     lhs (apply σ ω) ts = lhs σ (ts.flatMap fun t => (substTerm ω t).1) +
@@ -201,13 +202,13 @@ theorem apply_zip_append (σ : ℕ → Bool) (ks : List ℕ) (vs : List WVal) (�
   | none => .lit l
   | some .zero => if l.2 then .zero else .one
   | some .one => if l.2 then .one else .zero
-  | some (.lit m) => .lit (if l.2 then m else Std.Sat.Literal.negate m)
+  | some (.lit m) => .lit (if l.2 then m else Std.Internal.Sat.Literal.negate m)
 
 theorem eval_litVal (σ : ℕ → Bool) (ω : Witness) (l : Literal ℕ) :
     (litVal ω l).eval σ = Literal.eval (apply σ ω) l := by
   rcases l with ⟨v, b⟩
   rcases h : ω.find v with _ | (_ | _ | ⟨u, c⟩) <;> cases b <;>
-    simp [litVal, Literal.eval, apply_eq, h, WVal.eval, Std.Sat.Literal.negate,
+    simp [litVal, Literal.eval, apply_eq, h, WVal.eval, Std.Internal.Sat.Literal.negate,
       not_beq_eq_beq_not]
 
 end Witness

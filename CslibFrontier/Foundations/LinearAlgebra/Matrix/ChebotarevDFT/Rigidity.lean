@@ -213,7 +213,7 @@ private theorem sum_clean_choose_le_of_isTotallyRegular {K : Type*} [Field K] [D
     have hdet : (B.submatrix f g).det ≠ 0 := hsub_eq ▸ hA (r + 1) f g
       (Subtype.val_injective.comp eI.injective) (Subtype.val_injective.comp eJ.injective)
     have hrk_eq := (Matrix.rank_of_det_ne_zero hdet).trans (Fintype.card_fin (r + 1))
-    have hrk_le := (Matrix.rank_submatrix_le B f g).trans hB
+    have hrk_le := (Matrix.rank_submatrix_le_of_finite_width B f g).trans hB
     omega
   exact (Finset.sum_le_sum hcol_bound).trans_eq <| by
     rw [Finset.sum_const, Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin,
@@ -898,7 +898,8 @@ theorem cyclotomicPrimeDFTSquare_choose_rigidity_lb {p r : ℕ} (hp : p.Prime) (
   rw [hsum_blocks]
   exact (by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] :
       (p - 1) * s₀ = ∑ _ : Fin (p - 1), s₀).trans_le
-    (Finset.sum_le_sum fun t _ => hrect_lb _ ((Matrix.rank_submatrix_le Bsq _ _).trans hBsq))
+    (Finset.sum_le_sum fun t _ =>
+      hrect_lb _ ((Matrix.rank_submatrix_le_of_finite_width Bsq _ _).trans hBsq))
 
 end CharZeroAndRationalDescent
 

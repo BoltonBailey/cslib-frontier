@@ -122,10 +122,10 @@ private theorem inputPrev_definable (input : ι → List Bool)
       (fun j => Fin (size j)) I ρ (fun j v => inputPrev (input j) (R j v) d (v a)) := by
   cases d with
   | zero => exact hR id .inPos a
-  | neg =>
+  | neg_one =>
     exact ((numeral_definable true 0 a).conj (hR id .inPos a)).disj <|
       PolarityDefinable.ex <| (successor_definable true (some a) none).conj (hR some .inPos none)
-  | pos =>
+  | one =>
     exact ((numeral_definable false 0 a).neg.conj
       ((input_definable input inputFormula hinput true none a).conj (hR id .inPos a))).disj <|
       PolarityDefinable.ex <| (successor_definable true none (some a)).conj
@@ -139,10 +139,10 @@ private theorem headPrev_definable (i : Fin m) (sign : Bool) (d : SignType) (a :
   generalize (if sign then d else -d) = e
   cases e with
   | zero => exact hR id (.head i sign) a
-  | neg =>
+  | neg_one =>
     exact PolarityDefinable.ex <|
       (successor_definable true (some a) none).conj (hR some (.head i sign) none)
-  | pos =>
+  | one =>
     exact ((numeral_definable true 0 a).conj <| PolarityDefinable.ex <|
       (numeral_definable true 1 none).conj (hR some (.head i (!sign)) none)).disj <|
       PolarityDefinable.ex <|

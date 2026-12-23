@@ -380,7 +380,7 @@ theorem fourierMat_one_rep {G : Type*} [MulOneClass G] [Fintype G] {d : ℕ} {K 
     (f : G → K) :
     fourierMat (1 : G →* Matrix (Fin d) (Fin d) K) f =
       (∑ g : G, f g) • (1 : Matrix (Fin d) (Fin d) K) := by
-  simp only [fourierMat, MonoidHom.one_apply, Finset.sum_smul]
+  simp only [fourierMat, one_apply, Finset.sum_smul]
 
 /-- Conjugation of a matrix representation by an invertible matrix `P : GL_d(K)`. -/
 @[expose] def conjMatrixRep {G : Type*} [Monoid G] {d : ℕ} {K : Type*} [CommRing K]

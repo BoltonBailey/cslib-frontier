@@ -115,14 +115,13 @@ info: 'Cslib.PCP.Encoded.Graph.isWellFormed_eq_true' depends on axioms:
 #print axioms Cslib.PCP.Encoded.Graph.isWellFormed_eq_true
 
 /--
-info: 'Cslib.PCP.Encoded.Graph.checkEdge_eq_true_iff' depends on axioms:
-[propext, Classical.choice]
+info: 'Cslib.PCP.Encoded.Graph.checkEdge_eq_true_iff' depends on axioms: [propext]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.PCP.Encoded.Graph.checkEdge_eq_true_iff
 
 /--
-info: 'Cslib.PCP.Encoded.Graph.toFiniteGraph_map' does not depend on any axioms
+info: 'Cslib.PCP.Encoded.Graph.toFiniteGraph_map' depends on axioms: [propext]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.PCP.Encoded.Graph.toFiniteGraph_map
@@ -148,22 +147,19 @@ info: 'Cslib.PCP.Encoded.Graph.toGraph_eq_comap' depends on axioms: [propext, Qu
 #print axioms Cslib.PCP.Encoded.Graph.toGraph_eq_comap
 
 /--
-info: 'Cslib.BitString.length_listXor' depends on axioms:
-[propext, Classical.choice]
+info: 'Cslib.BitString.length_listXor' depends on axioms: [propext]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.BitString.length_listXor
 
 /--
-info: 'Cslib.Crypto.GeneratorXor.length_generate' depends on axioms:
-[propext, Classical.choice]
+info: 'Cslib.Crypto.GeneratorXor.length_generate' depends on axioms: [propext]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.Crypto.GeneratorXor.length_generate
 
 /--
-info: 'Cslib.Crypto.Pseudoentropy.EntropyGrid.length_combinedGenerate' depends on axioms:
-[propext, Classical.choice]
+info: 'Cslib.Crypto.Pseudoentropy.EntropyGrid.length_combinedGenerate' depends on axioms: [propext]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.Crypto.Pseudoentropy.EntropyGrid.length_combinedGenerate

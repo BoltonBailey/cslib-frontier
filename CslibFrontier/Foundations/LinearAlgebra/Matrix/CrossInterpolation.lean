@@ -113,7 +113,7 @@ theorem rank_lt_of_ne_crossInterpolation [Finite n] {A : Matrix m n K}
   have hnew : (A.submatrix (Fin.snoc rows i) (Fin.snoc cols j)).det ≠ 0 := by
     rw [det_snoc_eq_det_border]
     exact (crossResidualNumerator_ne_zero_iff hdet i j).mpr hne
-  have hle := rank_submatrix_le A (Fin.snoc rows i) (Fin.snoc cols j)
+  have hle := rank_submatrix_le_of_finite_width A (Fin.snoc rows i) (Fin.snoc cols j)
   rw [rank_of_det_ne_zero hnew, Fintype.card_fin] at hle
   exact hle
 

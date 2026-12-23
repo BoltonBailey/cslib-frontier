@@ -146,7 +146,7 @@ theorem rank_circulant_diff3 :
         norm_num
       have hunit : IsUnit S := (isUnit_iff_isUnit_det S).mpr (IsUnit.mk0 _ hdet)
       have hSrank : S.rank = 2 := by simpa using rank_of_isUnit S hunit
-      have hsub := rank_submatrix_le (circulant diff3) emb emb
+      have hsub := rank_submatrix_le_of_finite_width (circulant diff3) emb emb
       rwa [hSrank] at hsub
     omega
   exact ⟨hr, (rank_circulant_complex diff3).symm.trans hr⟩
@@ -246,7 +246,7 @@ theorem rank_redundantTrinary : redundantTrinary.rank = 2 := by
       simp [S, redundantTrinary, r2, c2]
     have hunit : IsUnit S := (isUnit_iff_isUnit_det S).mpr (IsUnit.mk0 _ hdet)
     have hSrank : S.rank = 2 := by simpa using rank_of_isUnit S hunit
-    exact hSrank ▸ rank_submatrix_le redundantTrinary r2 c2
+    exact hSrank ▸ rank_submatrix_le_of_finite_width redundantTrinary r2 c2
   omega
 
 theorem redundantTrinary_value_bounds :

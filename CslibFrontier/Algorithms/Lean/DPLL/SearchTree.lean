@@ -89,7 +89,7 @@ theorem falsifiedClause_spec {φ : CNF ℕ} {π : List (Literal ℕ)} (h : statu
   · obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 ‹_›
     rw [falsifiedClause, hc, Option.getD_some]
     refine ⟨List.mem_of_find?_eq_some hc, (Clause.eval_eq_false_iff σ c).2 fun l hl => ?_⟩
-    simpa [Std.Sat.Literal.negate] using hσ _ (falsifies_iff.1 (List.find?_some hc) l hl)
+    simpa [Std.Internal.Sat.Literal.negate] using hσ _ (falsifies_iff.1 (List.find?_some hc) l hl)
   · split at h <;> cases h
 
 /-- The tree from `π`, without a model below `π`, finds a falsified clause on the assignments that
@@ -110,7 +110,7 @@ theorem eval_searchTree (φ : CNF ℕ) : (fuel : ℕ) → (π : List (Literal �
       obtain ⟨fuel, rfl, hlen'⟩ := length_openVars_cons_le hs hf
       rw [dfs, hs, Option.or_eq_none_iff] at hd
       have hd' (b : Bool) : dfs φ fuel ((l.1, b) :: π) = none := by
-        rcases l with ⟨_, _ | _⟩ <;> cases b <;> simp_all [Std.Sat.Literal.negate]
+        rcases l with ⟨_, _ | _⟩ <;> cases b <;> simp_all [Std.Internal.Sat.Literal.negate]
       have heval : (searchTree φ (fuel + 1) π).eval σ =
           (searchTree φ fuel ((l.1, σ l.1) :: π)).eval σ := by
         cases hv : σ l.1 <;> simp [searchTree, hs, hv]
@@ -176,11 +176,11 @@ theorem leafCount_searchTree_le_length_preorder (φ : CNF ℕ) (out : List (Lite
       cases c
       · have h₁ := ih false hd.1
         have h₂ := ih true hd.2
-        simp only [Std.Sat.Literal.negate, Bool.not_false] at h₁ h₂ ⊢
+        simp only [Std.Internal.Sat.Literal.negate, Bool.not_false] at h₁ h₂ ⊢
         omega
       · have h₁ := ih false hd.2
         have h₂ := ih true hd.1
-        simp only [Std.Sat.Literal.negate, Bool.not_true] at h₁ h₂ ⊢
+        simp only [Std.Internal.Sat.Literal.negate, Bool.not_true] at h₁ h₂ ⊢
         omega
   termination_by fuel => fuel
 

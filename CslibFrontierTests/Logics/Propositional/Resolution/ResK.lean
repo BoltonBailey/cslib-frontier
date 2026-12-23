@@ -612,8 +612,8 @@ def unitConflictDAG : SearchDAG 1 unitConflict where
         (Fin.lt_def.mpr Nat.zero_lt_one) (Fin.lt_def.mpr (Nat.zero_lt_succ 1))
         (fun c hc => ⟨c, hc, fun l hl => Or.inl hl⟩)
         (fun c hc => ⟨c, hc, fun l hl => Or.inl hl⟩)
-    | ⟨1, _⟩ => .sink [(0, false)] (by decide) (by simp [Std.Sat.Literal.negate])
-    | ⟨2, _⟩ => .sink [(0, true)] (by decide) (by simp [Std.Sat.Literal.negate])
+    | ⟨1, _⟩ => .sink [(0, false)] (by decide) (by simp [Std.Internal.Sat.Literal.negate])
+    | ⟨2, _⟩ => .sink [(0, true)] (by decide) (by simp [Std.Internal.Sat.Literal.negate])
 
 example : unitConflict.RefutableInSize 3 ∧ ¬ unitConflict.RefutableInSize 2 ∧
     ¬ ∃ B : SearchDAG 1 unitConflict, B.size ≤ 2 := by

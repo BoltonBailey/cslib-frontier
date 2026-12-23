@@ -180,7 +180,7 @@ omit [Fintype V] in
 private theorem erase_erase_ne_empty {B : Finset V} {x v : V} (h : 2 ≤ (B.erase x).card) :
     (B.erase x).erase v ≠ ∅ :=
   (card_pos.mp (show 0 < ((B.erase x).erase v).card by
-    have := pred_card_le_card_erase (s := B.erase x) (a := v)
+    have := card_sub_one_le_card_erase (s := B.erase x) (a := v)
     omega)).ne_empty
 
 /-- Exact stepwise decomposition of `visitSurvival P (insert v A)` into `visitSurvival P A` plus

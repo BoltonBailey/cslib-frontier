@@ -965,8 +965,8 @@ private lemma proj_removeBranch_of_branchInvOn
         have hw₁₂ : w₁ ≠ w₂ := fun h => hy'_S1.2 (h ▸ hπy'_br)
         obtain ⟨T, hT3, hT_mem⟩ := hdeg3
         obtain ⟨w₃, hw₃⟩ : ((T.erase w₁).erase w₂).Nonempty := Finset.card_pos.mp (by
-          have := Finset.pred_card_le_card_erase (s := T) (a := w₁)
-          have := Finset.pred_card_le_card_erase (s := T.erase w₁) (a := w₂)
+          have := Finset.card_sub_one_le_card_erase (s := T) (a := w₁)
+          have := Finset.card_sub_one_le_card_erase (s := T.erase w₁) (a := w₂)
           omega)
         obtain ⟨hw₃_ne2, hw₃_ne1, hw₃_T⟩ : w₃ ≠ w₂ ∧ w₃ ≠ w₁ ∧ w₃ ∈ T := by
           simpa only [Finset.mem_erase] using hw₃

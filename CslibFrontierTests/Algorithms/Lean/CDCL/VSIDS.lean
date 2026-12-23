@@ -219,7 +219,8 @@ example : minimized true = ([(6, false), (2, false)], [1, 2, 3, 4, 5, 6]) := by 
 
 /-- Both RUP steps are accepted. -/
 example : ∀ recursive : Bool, propagateHints fx.lratDB
-    ((minimized recursive).1.map Std.Sat.Literal.negate) (minimized recursive).2 = true := by
+    ((minimized recursive).1.map Std.Internal.Sat.Literal.negate)
+    (minimized recursive).2 = true := by
   decide +kernel
 
 end Minimize

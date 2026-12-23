@@ -127,16 +127,6 @@ private def physicalPos (pre input : List Symbol) (p : Fin ((pre ++ input).lengt
     Fin (input.length + 2) :=
   ⟨p.val - pre.length, by have := p.isLt; simp only [List.length_append] at this; omega⟩
 
-private theorem movePos {n : ℕ} (p : Fin (n + 2)) (d : SignType) :
-    (moveInputPos p d).val = match d with
-      | .zero => p.val
-      | .pos => min (p.val + 1) (n + 1)
-      | .neg => p.val - 1 := by
-  cases d with
-  | zero => exact congrArg Fin.val (moveInputPos_zero p)
-  | pos => exact val_moveInputPos_pos p
-  | neg => exact val_moveInputPos_neg p
-
 /-- A stable simulator configuration stores the prefix on its last work tape. The physical
 input head is parked at the left blank while the virtual head reads the prefix. For an empty
 prefix, a virtual head at position one enters directly in the physical-input phase. -/
@@ -248,12 +238,13 @@ theorem step_step_config (tm : MultiTapeTM k Symbol Q) (pre : List Symbol)
       c.inputPos.val = pre.length ∧ a.inputTape = .pos := by
     by_cases hp : c.inputPos.val ≤ pre.length
     · cases hdir : a.inputTape with
-      | pos =>
-        simp only [r, region, hp, hdir, ite_true, ne_eq, reduceCtorEq, not_false_eq_true,
+      | one =>
+        simp only [r, region, hp, hdir, ite_true, ne_eq, SignType.pos_eq_one,
+          SignType.neg_eq_neg_one, show (1 : SignType) ≠ -1 by decide, not_false_eq_true,
           true_or, and_self, decide_true, true_and, and_true, hmidRead, hmidHead,
-          min_eq_left (hp.trans (Nat.le_succ _)), SignType.cast, prefixTape_isNone]
+          min_eq_left (hp.trans (Nat.le_succ _)), SignType.coe_one, prefixTape_isNone]
         omega
-      | zero | neg => simp [r, region, hp]
+      | zero | neg_one => simp [r, region, hp]
     · simp [r, region, hp]; omega
   have hleft :
       (r = .input ∧ decide (a.inputTape = if r = .stored then .pos else .neg) = true ∧
@@ -262,15 +253,15 @@ theorem step_step_config (tm : MultiTapeTM k Symbol Q) (pre : List Symbol)
     by_cases hp : c.inputPos.val ≤ pre.length
     · simp [r, region, hp]; omega
     · cases hdir : a.inputTape with
-      | neg =>
+      | neg_one =>
         rw [Cfg.inputSymbol_eq_inputAt, hmidInput]
-        simp only [r, region, hp, hdir, ite_false, ite_true, reduceCtorEq, decide_true, true_and,
-          and_true, inputAt, movePos, physicalPos]
+        simp only [r, region, hp, hdir, ite_false, ite_true, reduceCtorEq, SignType.neg_eq_neg_one,
+          decide_true, true_and, and_true, inputAt, val_moveInputPos_neg, physicalPos]
         split_ifs with hz
         · simp [show c.inputPos.val = pre.length + 1 by omega]
         · have hn : c.inputPos.val - pre.length - 1 - 1 < input.length := by omega
           simp [List.getElem?_eq_getElem hn, show c.inputPos.val ≠ pre.length + 1 by omega]
-      | zero | pos => simp [r, region, hp]
+      | zero | one => simp [r, region, hp]
   -- One case split determines the next region and the physical-input and stored-prefix heads.
   have routedHeads :
       (if c.inputPos.val = pre.length ∧ a.inputTape = .pos then Region.input
@@ -281,10 +272,15 @@ theorem step_step_config (tm : MultiTapeTM k Symbol Q) (pre : List Symbol)
     simp only [routing, next, Action.apply_inputPos, Action.apply_workTapePos, route, config,
       Fin.lastCases_last, hmidInput, hmidHead, physicalPos, prefixTape_isSome, hright, hleft]
     by_cases hp : c.inputPos.val ≤ pre.length <;> cases a.inputTape <;>
-      simp only [r, region, hp, ite_true, ite_false, reduceCtorEq, and_true, and_false,
-        true_and, false_and, ne_eq, not_false_eq_true, not_true_eq_false, true_or, false_or,
-        movePos, List.length_append, SignType.cast] <;>
-      (try split_ifs) <;> repeat' constructor <;> lia
+      simp only [r, region, hp, ite_true, ite_false, reduceCtorEq, SignType.pos_eq_one,
+        SignType.neg_eq_neg_one, show (0 : SignType) ≠ 1 by decide,
+        show (0 : SignType) ≠ -1 by decide, show (1 : SignType) ≠ -1 by decide,
+        show (-1 : SignType) ≠ 1 by decide, and_true, and_false, true_and, false_and, ne_eq,
+        not_false_eq_true, not_true_eq_false, true_or, false_or] <;>
+      split_ifs <;>
+      simp only [moveInputPos_zero, val_moveInputPos_pos, val_moveInputPos_neg,
+        SignType.coe_zero, SignType.coe_one, SignType.coe_neg_one, List.length_append] at * <;>
+      repeat' constructor <;> lia
   refine Cfg.ext ?_ (Fin.ext routedHeads.2.1) (funext fun i => ?_) (funext fun i => ?_) ?_
   · simp only [routing, next, Action.apply_state, route, config, Action.apply_inputPos,
       hright, hleft, ← routedHeads.1]
@@ -370,9 +366,12 @@ theorem prefixHead_runFrom (tm : MultiTapeTM k Symbol Q) (pre : List Symbol)
         Cfg.workTapeSymbols, prefixTape_isSome]
       by_cases hp : d.inputPos.val ≤ pre.length <;>
         cases (tm.tr q d.inputSymbol d.workTapeSymbols).inputTape <;>
-        simp only [region, hp, ite_true, ite_false, reduceCtorEq, ne_eq, not_false_eq_true,
-          not_true_eq_false, true_and, false_and, true_or, false_or, SignType.cast] <;>
-        (try split_ifs) <;> (try dsimp) <;> omega
+        simp only [region, hp, ite_true, ite_false, reduceCtorEq, SignType.neg_eq_neg_one,
+          show (0 : SignType) ≠ -1 by decide, show (1 : SignType) ≠ -1 by decide, ne_eq,
+          not_false_eq_true, not_true_eq_false, true_and, false_and, true_or, false_or] <;>
+        (try split_ifs) <;>
+        simp only [SignType.coe_zero, SignType.coe_one, SignType.coe_neg_one] <;>
+        omega
 
 /-- Through (2t) simulator steps the original work tapes use the source workspace through
 (t) steps. The extra tape visits at most the length of the prefix plus its two blanks. -/

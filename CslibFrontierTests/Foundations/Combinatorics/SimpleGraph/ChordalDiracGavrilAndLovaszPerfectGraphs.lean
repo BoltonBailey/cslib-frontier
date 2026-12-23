@@ -418,14 +418,14 @@ does not depend on any axioms
 
 /--
 info: 'Cslib.Combinatorics.ChordalAndPerfectGraphs.subdividedClawGraph'
-does not depend on any axioms
+depends on axioms: [propext]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms subdividedClawGraph
 
 /--
 info: 'Cslib.Combinatorics.ChordalAndPerfectGraphs.instDecidableRelSubdividedClawGraphAdj'
-does not depend on any axioms
+depends on axioms: [propext]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms instDecidableRelSubdividedClawGraphAdj

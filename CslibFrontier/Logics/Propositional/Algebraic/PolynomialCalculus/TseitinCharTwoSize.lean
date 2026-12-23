@@ -112,14 +112,14 @@ private theorem exists_ns_rename_toBoolPoly_diff {V R : Type*} [DecidableEq V] [
       · refine ⟨m, fun i => a * Q i, ?_, hms', by omega,
           hmul_s.trans (Nat.mul_le_mul_right _ (by omega)), hmul_d⟩
         convert hQ.mul_left a using 1
-        simp only [a, Clause.toPCRPoly_cons_of_not_mem hl, Std.Sat.Literal.negate, Bool.not_false,
-          Literal.truthPoly, ↓reduceIte, rename_X]
+        simp only [a, Clause.toPCRPoly_cons_of_not_mem hl, Std.Internal.Sat.Literal.negate,
+          Bool.not_false, Literal.truthPoly, ↓reduceIte, rename_X]
         ring
       · obtain ⟨j₀, hj₀⟩ := List.get_of_mem (hF v)
         let S : Fin F.length → _ := Pi.single j₀ (-(m * Clause.toPCRPoly d R))
         refine ⟨m, fun i => a * Q i + S i, ?_, hms', by omega, ?_, ?_⟩
         · convert (hQ.mul_left a).add (NS.IsProof.single_mul F j₀ _) using 1
-          simp only [a, Clause.toPCRPoly_cons_of_not_mem hl, hj₀, Std.Sat.Literal.negate,
+          simp only [a, Clause.toPCRPoly_cons_of_not_mem hl, hj₀, Std.Internal.Sat.Literal.negate,
             Bool.not_true, Literal.truthPoly, Bool.false_eq_true, ↓reduceIte, map_sub, map_one,
             rename_X, PCR.complementAxiom]
           ring

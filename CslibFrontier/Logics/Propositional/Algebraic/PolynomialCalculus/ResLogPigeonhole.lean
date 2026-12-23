@@ -422,7 +422,7 @@ private theorem isSemanticDerivation_of_resSIsProof {V : Type*} {s : ℕ} {φ : 
         obtain ⟨l, hlJ, rfl⟩ := List.mem_map.1 ht
         have hl1 : σ l.fst = l.snd := (Term.eval_eq_true_iff σ [l]).1 hte l List.mem_cons_self
         have hl2 := (Term.eval_eq_true_iff σ _).1 hneg _ (List.mem_map_of_mem hlJ)
-        simp [Std.Sat.Literal.negate, hl1] at hl2
+        simp [Std.Internal.Sat.Literal.negate, hl1] at hl2
       · exact Or.inr hD₂
     · exact Or.inl hD₁
   | weakenAdd _ hD _ ih =>
@@ -559,10 +559,10 @@ private example :
       [[[((1, 0), false)]], [[((0, 0), false)], [((1, 0), false)]],
         [[((1, 0), true)]], [[((0, 0), true)]]] :=
     h3.cut (J := [((0, 0), false)]) (D₁ := [[((1, 0), false)]]) (D₂ := [])
-      (by simp) (by simp [Std.Sat.Literal.negate]) (by simp)
+      (by simp) (by simp [Std.Internal.Sat.Literal.negate]) (by simp)
   have h5 : ResSIsProof 1 (CNF.pigeonhole 2 1) ls :=
     h4.cut (J := [((1, 0), false)]) (D₁ := []) (D₂ := [])
-      (by simp) (by simp [Std.Sat.Literal.negate]) (by simp)
+      (by simp) (by simp [Std.Internal.Sat.Literal.negate]) (by simp)
   have hproof : ResSIsProof (Nat.clog 2 (ls.map DNF.symbolSize).sum)
       (CNF.pigeonhole 2 1) ls := h5.mono_s (by decide)
   obtain ⟨hsem, hsum⟩ := toSemanticResSRefutation_of_resSIsProof hproof (by simp [ls])

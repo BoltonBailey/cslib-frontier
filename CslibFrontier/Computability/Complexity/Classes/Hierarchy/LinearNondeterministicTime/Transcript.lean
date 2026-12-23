@@ -512,10 +512,10 @@ private lemma simInTape_of_runFrom {raw : List Bool} {m : ℕ} {τ : List (List 
       val_moveInputPos_eq_moveInputPosNat]
     have := (tm.runFrom (tm.initCfg raw) (m - (r + 1))).inputPos.isLt
     cases (tm.tr q _ _).inputTape with
-    | zero => simp only [nextInPos, moveInputPosNat, show (SignType.zero : ℤ) = 0 from rfl]; omega
-    | neg => simp only [nextInPos, moveInputPosNat, show (SignType.neg : ℤ) = -1 from rfl]; omega
-    | pos =>
-      simp only [nextInPos, moveInputPosNat, show (SignType.pos : ℤ) = 1 from rfl]
+    | zero => simp only [nextInPos, moveInputPosNat, SignType.coe_zero]; omega
+    | neg_one => simp only [nextInPos, moveInputPosNat, SignType.coe_neg_one]; omega
+    | one =>
+      simp only [nextInPos, moveInputPosNat, SignType.coe_one]
       by_cases h0 : (tm.runFrom (tm.initCfg raw) (m - (r + 1))).inputPos.val = 0
       · simp only [h0, true_or, ↓reduceIte]; omega
       · simp only [h0, false_or, ↓reduceIte, Option.isSome_iff_ne_none, ne_eq,

@@ -640,6 +640,9 @@ private partial def serializeExpr : Expr → String
     s!"e({serializeName n},{nd},{serializeExpr ty},{serializeExpr val},{serializeExpr body})"
   | .lit (.natVal n) => s!"Ln{n};"
   | .lit (.strVal s) => s!"Ls{s.length}:{s};"
+  | .lit (.byteArrayVal bs) =>
+    let bytes := ",".intercalate (bs.data.toList.map fun b => toString b.toNat)
+    s!"Lb{bs.size}:{bytes};"
   | .mdata d e =>
     let entries := d.entries.map fun (k, v) => s!"{serializeName k}={serializeDataValue v}"
     s!"d([{entries.length}:{String.join entries}],{serializeExpr e})"
@@ -678,7 +681,7 @@ private def serializeNonThmConst : ConstantInfo → String
   | .inductInfo v =>
     let allStr := String.join (v.all.map serializeName)
     let ctorStr := String.join (v.ctors.map serializeName)
-    s!"ind({serializeLevelParams v.levelParams},{v.numParams},{v.numIndices},{v.numNested},{v.isRec},{v.isUnsafe},{v.isReflexive},[{v.all.length}:{allStr}],[{v.ctors.length}:{ctorStr}],{serializeExpr v.type})"
+    s!"ind({serializeLevelParams v.levelParams},{v.numParams},{v.numIndices},{v.numNested},{v.isRec},{v.isUnsafe},{v.isImpredicative},{v.isK},{v.hasProjections},{v.hasEta},{v.hasLargeElim},[{v.all.length}:{allStr}],[{v.ctors.length}:{ctorStr}],{serializeExpr v.type})"
   | .ctorInfo v =>
     s!"ctor({serializeLevelParams v.levelParams},{serializeName v.induct},{v.cidx},{v.numParams},{v.numFields},{v.isUnsafe},{serializeExpr v.type})"
   | .recInfo v =>

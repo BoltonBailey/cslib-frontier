@@ -239,7 +239,8 @@ theorem slack_add_le (c d : PBConstr) (σ : ℕ → Bool) :
   (slack_normalize_le _ σ).trans (slack_append c d σ).le
 
 private theorem lhs_add_lhs_negate (σ : ℕ → Bool) (ts : List (ℕ × Literal ℕ)) :
-    lhs σ ts + lhs σ (ts.map fun t => (t.1, Std.Sat.Literal.negate t.2)) = coeffSum ts := by
+    lhs σ ts + lhs σ (ts.map fun t => (t.1, Std.Internal.Sat.Literal.negate t.2)) =
+      coeffSum ts := by
   induction ts with
   | nil => rfl
   | cons t ts ih => grind [lhs_cons, coeffSum_cons, termVal_add_negate σ t.1 t.2]
@@ -294,7 +295,7 @@ theorem isContradiction_add {c d : PBConstr} (h : ∀ σ, c.slack σ + d.slack �
 
 /-- **The negation of a constraint that every assignment satisfies is a contradiction.** -/
 theorem isContradiction_negate {c : PBConstr} (h : ∀ σ, c.Holds σ) : c.negate.IsContradiction := by
-  have : coeffSum (c.normalize.terms.map fun t => (t.1, Std.Sat.Literal.negate t.2)) =
+  have : coeffSum (c.normalize.terms.map fun t => (t.1, Std.Internal.Sat.Literal.negate t.2)) =
       coeffSum c.normalize.terms := by simp [coeffSum, Function.comp_def]
   grind [IsContradiction, negate, normalize_degree_eq_zero h]
 

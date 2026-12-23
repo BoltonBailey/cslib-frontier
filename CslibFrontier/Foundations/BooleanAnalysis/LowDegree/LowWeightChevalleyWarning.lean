@@ -471,7 +471,7 @@ theorem exists_add_commonSolution_ne_zero (F : κ → MvPolynomial ι (ZMod 2))
   have hle : #A ≤ 2 * #{S : Finset ι | #S ≤ nonlinearDegree F / 2} :=
     calc #A = (1 : Matrix A A (ZMod 2)).rank := by rw [rank_one, Fintype.card_coe]
       _ = (M.submatrix Subtype.val Subtype.val).rank := by rw [hsub]
-      _ ≤ M.rank := rank_submatrix_le _ _ _
+      _ ≤ M.rank := rank_submatrix_le_of_finite_width _ _ _
       _ ≤ 2 * #{S : Finset ι | #S ≤ nonlinearDegree F / 2} :=
           rank_evalCubeHom_addMatrix_le g hg_deg
   exact hcard.not_ge hle

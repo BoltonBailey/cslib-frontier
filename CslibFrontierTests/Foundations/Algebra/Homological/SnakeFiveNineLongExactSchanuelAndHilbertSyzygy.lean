@@ -921,7 +921,10 @@ info: 'Cslib.Algebra.Homological.FiniteFreeResolution' depends on axioms: [prope
 #guard_msgs (whitespace := lax) in
 #print axioms FiniteFreeResolution
 
-/-- info: 'Cslib.Algebra.Homological.FiniteProjResolution' does not depend on any axioms -/
+/--
+info: 'Cslib.Algebra.Homological.FiniteProjResolution' depends on axioms: [propext,
+ Classical.choice, Quot.sound]
+-/
 #guard_msgs (whitespace := lax) in
 #print axioms FiniteProjResolution
 

@@ -612,7 +612,7 @@ theorem mem_hull_add_errBox_of_unit_quadrants (L : LorenzPolygon) {r : ℝ × �
   have h01 := hunit 0 1 le_rfl zero_le_one (zero_add 1)
   intro u
   by_cases hu0 : l1Norm u = 0
-  · rcases (add_eq_zero_iff_of_nonneg (abs_nonneg u.1) (abs_nonneg u.2)).mp hu0 with ⟨h1, h2⟩
+  · rcases (add_eq_zero_iff_of_nonneg_left (abs_nonneg u.1) (abs_nonneg u.2)).mp hu0 with ⟨h1, h2⟩
     simp only [dot2_def, abs_eq_zero.mp h1, abs_eq_zero.mp h2, zero_mul, add_zero, hu0, mul_zero]
     exact Finset.sum_nonneg fun _ _ => le_max_left _ _
   · have hl1 : 0 < l1Norm u :=

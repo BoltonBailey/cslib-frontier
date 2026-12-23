@@ -436,7 +436,7 @@ theorem eval_assignOf_of_solves {ρ : List (Literal ℕ)} {cs : List PBConstr}
   simp only [solves, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at h
   rintro ⟨v, _ | _⟩ hl
   · have := h.1 _ hl
-    grind [Literal.eval, assignOf, Std.Sat.Literal.negate, List.contains_iff_mem]
+    grind [Literal.eval, assignOf, Std.Internal.Sat.Literal.negate, List.contains_iff_mem]
   · simp [Literal.eval, assignOf, hl]
 
 /-- **Every extension of a logged solution is a solution**: if `ρ` solves the constraints `cs`,

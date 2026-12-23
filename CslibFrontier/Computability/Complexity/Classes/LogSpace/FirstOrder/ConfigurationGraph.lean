@@ -164,13 +164,13 @@ theorem realize_inputMoveFormula {lengthFormula : (language L).Formula (Fin 1)} 
   have hx := (x.realize v).isLt
   have hy := (y.realize v).isLt
   cases d with
-  | neg =>
+  | neg_one =>
     simp only [inputMoveFormula, inputMove, Formula.realize_sup, Formula.realize_inf,
       Formula.realize_equal, realize_addEq, realize_one_val, Fin.ext_iff, realize_zero_val]
     omega
   | zero =>
     simp only [inputMoveFormula, inputMove, Formula.realize_equal, Fin.ext_iff]
-  | pos =>
+  | one =>
     have hl (l : Unit → Fin N) :
         (lengthFormula.relabel fun _ => (Sum.inr () : α ⊕ Unit)).Realize (Sum.elim v l) ↔
           n = (l ()).val := by

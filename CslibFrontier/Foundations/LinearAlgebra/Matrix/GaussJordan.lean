@@ -296,7 +296,7 @@ private theorem rank_eq_card_of_isReducedBefore {B : Matrix m (Fin c) K}
     _ = (diagonal fun i : N => B i.val (piv i)).rank := by
         rw [rank_diagonal]
         exact (Fintype.card_congr (Equiv.subtypeUnivEquiv fun i => (hpiv i).1)).symm
-    _ ≤ B.rank := hdiag ▸ rank_submatrix_le B _ _
+    _ ≤ B.rank := hdiag ▸ rank_submatrix_le_of_finite_width B _ _
 
 /-- **Rank by Gauss–Jordan elimination**: the rank of `A` is the number of nonzero rows of
 `reduce A`. Each nonzero row owns a column where every other row is zero

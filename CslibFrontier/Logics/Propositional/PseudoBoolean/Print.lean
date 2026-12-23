@@ -931,7 +931,7 @@ private theorem tokens_clauseBody (cl : Clause ℕ) :
   rw [tokens_ofList (fun _ hc => ne_newline_pct_clauseBody cl hc), clauseBody,
     lexLine_last (List.forall_mem_map.2 fun l _ => isWord_dimacsLit l) (by simp)
       fun _ hc => List.mem_singleton.1 hc ▸ by decide]
-  simp only [List.map_append, List.map_cons, List.map_nil]
+  simp only [List.map_append, List.map_cons, List.map_nil, show String.ofList ['0'] = "0" by decide]
 
 private theorem head?_clauseTokens_ne_c (cl : Clause ℕ) :
     ((cl.map Dimacs.litChars).map String.ofList ++ ["0"]).head? ≠ some "c" := by

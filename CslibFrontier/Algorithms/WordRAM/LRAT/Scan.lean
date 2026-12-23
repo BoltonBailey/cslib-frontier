@@ -96,22 +96,23 @@ variable {w : ℕ}
 theorem litBody_spec (F : Literal ℕ → Bool) (l : Literal ℕ) (st : ScanState) (x : Data 28)
     (hzero : x.regs zero = 0) (hone : x.regs one = 1)
     (hlit : x.mem (x.regs lptr) = litCode l)
-    (hFl : x.mem (x.regs tbase + (litCode (Std.Sat.Literal.negate l) +
-      litCode (Std.Sat.Literal.negate l) + 1)) = x.regs stamp ↔ F l = true)
+    (hFl : x.mem (x.regs tbase + (litCode (Std.Internal.Sat.Literal.negate l) +
+      litCode (Std.Internal.Sat.Literal.negate l) + 1)) = x.regs stamp ↔ F l = true)
     (hhas : x.regs has = st.found.toNat) (hunit : x.regs unit = st.code)
     (hbad : x.regs bad = st.conflict.toNat)
-    (hfit : Fits w (x.regs tbase + (litCode (Std.Sat.Literal.negate l) +
-      litCode (Std.Sat.Literal.negate l) + 1)))
+    (hfit : Fits w (x.regs tbase + (litCode (Std.Internal.Sat.Literal.negate l) +
+      litCode (Std.Internal.Sat.Literal.negate l) + 1)))
     (hfit' : Fits w (x.regs lptr + 1)) :
     ∃ y, ExecWithin w litBody x y 18 ∧ y.mem = x.mem ∧
       y.regs has = (scanStep F st l).found.toNat ∧ y.regs unit = (scanStep F st l).code ∧
       y.regs bad = (scanStep F st l).conflict.toNat ∧ y.regs lptr = x.regs lptr + 1 ∧
       y.regs zero = 0 ∧ y.regs one = 1 ∧ y.regs tbase = x.regs tbase ∧
       y.regs stamp = x.regs stamp ∧ y.regs lend = x.regs lend := by
-  have : litCode l ≤ litCode (Std.Sat.Literal.negate l) + 1 := by
-    simpa only [Std.Sat.Literal.negate, Bool.not_not] using
-      litCodeBy_negate_le _root_.id (Std.Sat.Literal.negate l)
-  have hxor : litCode l ^^^ 1 = litCode (Std.Sat.Literal.negate l) := litCodeBy_xor_one _root_.id l
+  have : litCode l ≤ litCode (Std.Internal.Sat.Literal.negate l) + 1 := by
+    simpa only [Std.Internal.Sat.Literal.negate, Bool.not_not] using
+      litCodeBy_negate_le _root_.id (Std.Internal.Sat.Literal.negate l)
+  have hxor : litCode l ^^^ 1 = litCode (Std.Internal.Sat.Literal.negate l) :=
+    litCodeBy_xor_one _root_.id l
   obtain ⟨h0, u0, b0⟩ := st
   simp only at hhas hunit hbad
   wram_exec * [litBody, hlit, hone, hxor, hhas, hzero, hunit]
@@ -130,8 +131,8 @@ theorem litLoop_spec (F : Literal ℕ → Bool) (ls : List (Literal ℕ)) (st : 
     (hzero : x.regs zero = 0) (hone : x.regs one = 1)
     (hl : HoldsList (x.regs lptr) (ls.map litCode) x.mem)
     (hend : x.regs lend = x.regs lptr + ls.length)
-    (hF : ∀ l ∈ ls, (x.mem (x.regs tbase + (litCode (Std.Sat.Literal.negate l) +
-      litCode (Std.Sat.Literal.negate l) + 1)) = x.regs stamp ↔ F l = true))
+    (hF : ∀ l ∈ ls, (x.mem (x.regs tbase + (litCode (Std.Internal.Sat.Literal.negate l) +
+      litCode (Std.Internal.Sat.Literal.negate l) + 1)) = x.regs stamp ↔ F l = true))
     (hhas : x.regs has = st.found.toNat) (hunit : x.regs unit = st.code)
     (hbad : x.regs bad = st.conflict.toNat)
     (hM : ∀ l ∈ ls, litCode l + 1 ≤ M)
@@ -151,7 +152,8 @@ theorem litLoop_spec (F : Literal ℕ → Bool) (ls : List (Literal ℕ)) (st : 
     have hc : (Cond.lt lptr lend).Holds x := by simp only [Cond.holds_lt, hend]; omega
     obtain ⟨hlit, hrest⟩ := holdsList_cons_iff.mp (by simpa using hl)
     have hMl := hM l (by simp)
-    have hx1 : litCode (Std.Sat.Literal.negate l) ≤ litCode l + 1 := litCodeBy_negate_le _root_.id l
+    have hx1 : litCode (Std.Internal.Sat.Literal.negate l) ≤ litCode l + 1 :=
+      litCodeBy_negate_le _root_.id l
     refine WP.exists_execWithin (WP.loop_iter hc ?_)
     wram_call (litBody_spec (w := w) F l st x hzero hone hlit (hF l (by simp)) hhas hunit hbad
         (by fits) (by fits)) with y ⟨hym, hyh, hyu, hyb, hyp, hy0, hy1, hyt, hys, hye⟩

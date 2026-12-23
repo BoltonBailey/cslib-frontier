@@ -60,7 +60,7 @@ theorem toPCRPoly_pigeonClause (i : Fin m) :
     (CNF.pigeonClause n i).toPCRPoly R = ∏ j : Fin n, X ((i, j), false) := by
   rw [Clause.toPCRPoly_eq_prod, CNF.pigeonClause, List.toFinset_map, List.toFinset_finRange,
     Finset.prod_image]
-  · simp only [Std.Sat.Literal.negate, Bool.not_true]
+  · simp only [Std.Internal.Sat.Literal.negate, Bool.not_true]
   · intro j _ k _ h
     simpa using h
 
@@ -70,7 +70,7 @@ theorem toPCRPoly_negative_pair {V : Type*} [DecidableEq V] {u v : V} (h : u ≠
     Clause.toPCRPoly [(u, false), (v, false)] R = X (u, true) * X (v, true) := by
   rw [Clause.toPCRPoly_cons_of_not_mem (by simp [h]),
     Clause.toPCRPoly_cons_of_not_mem (by simp), Clause.toPCRPoly_nil, mul_one]
-  simp only [Std.Sat.Literal.negate, Bool.not_false]
+  simp only [Std.Internal.Sat.Literal.negate, Bool.not_false]
 
 /-- The squarefree PCR inputs are the negative row products and the shared axioms. -/
 theorem mem_functionalPigeonhole_toPCRPolys_iff :

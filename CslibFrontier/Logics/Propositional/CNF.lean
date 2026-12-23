@@ -8,21 +8,21 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Std.Sat.CNF.Literal
+public import Std.Internal.Sat.CNF.Literal
 
 /-!
 # Conjunctive normal form
 
 Propositional formulas in conjunctive normal form over an arbitrary type of variables `V`, with
-their Boolean semantics. A literal (`Std.Sat.Literal`) is a variable together with the polarity
-under which it is read, a clause is a list of literals read disjunctively, and a formula is a list
-of clauses read conjunctively.
+their Boolean semantics. A literal (`Std.Internal.Sat.Literal`) is a variable together with the
+polarity under which it is read, a clause is a list of literals read disjunctively, and a formula
+is a list of clauses read conjunctively.
 
 Formulas are plain lists so that reductions can build them with list operations and their sizes
-can be read off directly. This is why `Std.Sat.CNF`, an array-based structure built for efficient
-SAT solving in `bv_decide`, is not reused; neither is `Cslib.Logic.PL.Proposition`, whose
-connectives are binary and whose formulas are not in normal form. The names follow `Std.Sat.CNF`
-where they overlap (`relabel`, `eval`).
+can be read off directly. This is why `Std.Internal.Sat.CNF`, an array-based structure built for
+efficient SAT solving in `bv_decide`, is not reused; neither is `Cslib.Logic.PL.Proposition`, whose
+connectives are binary and whose formulas are not in normal form. The names follow
+`Std.Internal.Sat.CNF` where they overlap (`relabel`, `eval`).
 
 Reductions to satisfiability usually build formulas over structured variables (indexed by time
 steps, tape cells, and so on) and relabel them injectively at the end; `CNF.satisfiable_relabel`
@@ -58,7 +58,7 @@ says that this preserves satisfiability.
 namespace Cslib.Logic.PL
 
 /-- A literal: a variable and the polarity under which it is read. -/
-abbrev Literal (V : Type*) : Type _ := Std.Sat.Literal V
+abbrev Literal (V : Type*) : Type _ := Std.Internal.Sat.Literal V
 
 /-- A clause is a disjunction of literals. -/
 abbrev Clause (V : Type*) : Type _ := List (Literal V)
@@ -95,13 +95,13 @@ def CNF.Satisfiable (φ : CNF V) : Prop := ∃ σ : V → Bool, φ.eval σ = tru
 @[simp]
 theorem negate_negate (ℓ : Literal V) : ℓ.negate.negate = ℓ := by
   obtain ⟨v, b⟩ := ℓ
-  simp [Std.Sat.Literal.negate]
+  simp [Std.Internal.Sat.Literal.negate]
 
 /-- Negating a literal negates its value. -/
 @[simp] theorem Literal.eval_negate (σ : V → Bool) (l : Literal V) :
-    Literal.eval σ (Std.Sat.Literal.negate l) = !Literal.eval σ l := by
+    Literal.eval σ (Std.Internal.Sat.Literal.negate l) = !Literal.eval σ l := by
   obtain ⟨v, b⟩ := l
-  cases b <;> simp [Std.Sat.Literal.negate]
+  cases b <;> simp [Std.Internal.Sat.Literal.negate]
 
 /-- A clause holds when some literal does. -/
 theorem Clause.eval_eq_true_iff (σ : V → Bool) (c : Clause V) :
@@ -193,7 +193,7 @@ def CNF.occurrences [DecidableEq V] (φ : CNF V) (v : V) : ℕ :=
 
 /-- The clause `l₁ ∧ ⋯ ∧ lₙ → c` for literals `lᵢ`, that is `¬l₁ ∨ ⋯ ∨ ¬lₙ ∨ c`. -/
 def Clause.impLits (hyps : List (Literal V)) (concl : V) : Clause V :=
-  hyps.map Std.Sat.Literal.negate ++ [(concl, true)]
+  hyps.map Std.Internal.Sat.Literal.negate ++ [(concl, true)]
 
 /-- `Clause.impLits hyps concl` holds under `σ` if and only if `σ concl = true` whenever every
 literal in `hyps` holds. -/
@@ -205,7 +205,7 @@ literal in `hyps` holds. -/
   constructor
   · rintro ⟨l, hl | rfl, hσ⟩ hh
     · obtain ⟨h, hmem, rfl⟩ := hl
-      simp [Std.Sat.Literal.negate, hh h hmem] at hσ
+      simp [Std.Internal.Sat.Literal.negate, hh h hmem] at hσ
     · exact hσ
   · intro himp
     by_cases hall : ∀ l ∈ hyps, σ l.1 = l.2

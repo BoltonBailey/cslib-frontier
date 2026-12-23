@@ -90,7 +90,21 @@ theorem computableInPolyTime_finish {inputCount gateCount gateIndex : α → ℕ
   apply finite_cases
     (branch := fun op a => finish (inputCount a) (gateCount a) (gateIndex a) op) hop
   intro op
-  cases op <;> polytime [finish]
+  cases op with
+  | const _ | not =>
+    change ComputableInPolyTime
+      (fun a => .copy (inputCount a + gateCount a + gateIndex a)) input encNode
+    polytime
+  | and =>
+    change ComputableInPolyTime
+      (fun a => .nand (inputCount a + gateCount a + gateIndex a)
+        (inputCount a + gateCount a + gateIndex a)) input encNode
+    polytime
+  | or =>
+    change ComputableInPolyTime
+      (fun a => .nand (inputCount a + gateCount a + gateIndex a)
+        (inputCount a + 2 * gateCount a + gateIndex a)) input encNode
+    polytime
 
 /-- Generate a preparation layer, charging the complete framed node list. -/
 @[fun_prop]

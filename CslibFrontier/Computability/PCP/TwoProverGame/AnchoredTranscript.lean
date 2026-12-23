@@ -100,7 +100,7 @@ private theorem map_rest_complete_update (S : RepeatedStrategy) (j : Free)
       (completeTranscript C S checked (Function.update u j (Sum.inl none, q))).map
         (restTranscript C j) := by
   simp only [completeTranscript, PMF.map_comp, Function.comp_def, restTranscript,
-    Shared.ofRevealed.eq_1, Revealed.combine]
+    Shared.ofRevealed, Revealed.combine]
   congr 1
   · exact funext fun v => congrArg (Shared.mk checked · v)
       (funext fun i => by simp only [Function.update_of_ne i.property])
@@ -295,7 +295,7 @@ theorem map_restKernel_eq_bind (S : RepeatedStrategy) (j : Free) (q : PairQ) :
         (restTranscript C j)).map (fun r => (restQuestions C j r, r.answers)) =
           finish ⟨checked, Prod.fst ∘ u⟩ (Prod.snd ∘ u) := by
     simp only [completeTranscript, PMF.map_comp, Function.comp_def, restTranscript,
-      Shared.ofRevealed.eq_1, restQuestions, finish, omitMessage, Revealed.combine]
+      Shared.ofRevealed, restQuestions, finish, omitMessage, Revealed.combine]
     congr 1
     · exact funext fun v => congrArg (·, v) (congrArg (RestQuestions.mk checked)
         (funext fun i => by simp only [Function.update_of_ne i.property]))

@@ -312,7 +312,8 @@ theorem mem_MaxTwoSAT_toMaxTwoSAT_iff (φ : CNF ℕ) :
 @[fun_prop]
 theorem computableInPolyTime_toMaxTwoSAT :
     ComputableInPolyTime toMaxTwoSAT encCNF encMaxTwoSAT := by
-  polytime [toMaxTwoSAT, clauseGadget, gadget, doubleLiteral, Std.Sat.Literal.negate, encCNF]
+  polytime [toMaxTwoSAT, clauseGadget, gadget, doubleLiteral,
+    Std.Internal.Sat.Literal.negate, encCNF]
 
 /-- `ExactThreeSAT` reduces to `MaxTwoSAT` in polynomial time via `toMaxTwoSAT`. -/
 theorem polyTimeReducible_ExactThreeSAT_MaxTwoSAT :

@@ -632,7 +632,7 @@ private theorem mem_judge_dups {F : CNF (Fin N)} {Q : List (Lit N)} {k : ℕ} (h
   exact ⟨⟨⟨by omega, by omega⟩, by omega, by omega⟩, hij, h⟩
 
 private theorem mem_judge_negs {F : CNF (Fin N)} {Q : List (Lit N)} {k : ℕ} (hQ : Q.length = k)
-    {i j : ℕ} (hij : i < j) (hj : j < k) (h : Q[i]?.map Std.Sat.Literal.negate = Q[j]?) :
+    {i j : ℕ} (hij : i < j) (hj : j < k) (h : Q[i]?.map Std.Internal.Sat.Literal.negate = Q[j]?) :
     (i, j) ∈ (judge F Q (List.range k)).negs := by
   simp only [judge, Finset.mem_filter, Finset.mem_product, List.mem_toFinset, List.mem_range]
   exact ⟨⟨⟨by omega, by omega⟩, by omega, by omega⟩, hij, h⟩
@@ -694,20 +694,22 @@ theorem exists_eval_of_consistent {k : ℕ} (hk : 2 ≤ k) (hN : 0 < N) {F : CNF
   have hg (j : ℕ) (hj : j < k) (l : Lit N) : p j l (σ 0 l) :=
     hall j hj l _ (hσ j l hj) ▸ hσ j l hj
   -- negation
-  have hneg (l : Lit N) : σ 0 (Std.Sat.Literal.negate l) = !σ 0 l := by
-    have hc := hcons ([l, Std.Sat.Literal.negate l] ++ List.replicate (k - 2) l) (by simp; omega)
-      ([σ 0 l, σ 0 (Std.Sat.Literal.negate l)] ++ List.replicate (k - 2) (σ 0 l)) (by simp; omega)
+  have hneg (l : Lit N) : σ 0 (Std.Internal.Sat.Literal.negate l) = !σ 0 l := by
+    have hc := hcons
+      ([l, Std.Internal.Sat.Literal.negate l] ++ List.replicate (k - 2) l) (by simp; omega)
+      ([σ 0 l, σ 0 (Std.Internal.Sat.Literal.negate l)] ++ List.replicate (k - 2) (σ 0 l))
+      (by simp; omega)
       (fun j hj => by
         rcases j with _ | _ | j
         · simpa using hg 0 hj l
-        · simpa using hg 1 hj (Std.Sat.Literal.negate l)
+        · simpa using hg 1 hj (Std.Internal.Sat.Literal.negate l)
         · rw [List.getElem_append_right (by simp), List.getElem_append_right (by simp)]
           simpa using hg _ hj l)
     simpa using (hc.2.2 (0, 1) (mem_judge_negs (by simp; omega) (by omega) (by omega)
       (by simp))).symm
   have heval (l : Lit N) : σ 0 l = Literal.eval (fun v => σ 0 (v, true)) l := by
     obtain ⟨v, _ | _⟩ := l
-    · simpa [Std.Sat.Literal.negate] using hneg (v, true)
+    · simpa [Std.Internal.Sat.Literal.negate] using hneg (v, true)
     · simp
   refine ⟨fun v => σ 0 (v, true), ?_, fun j hj l b hb => by rw [hall j hj l b hb, heval]⟩
   -- each clause `c`: ask about its distinct literals, padded with a fixed literal

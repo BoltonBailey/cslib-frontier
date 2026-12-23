@@ -41,7 +41,7 @@ variable {V : Type*} [DecidableEq V]
 
 /-- Whether a clause contains complementary literals `l` and `¬l` (making it a tautology). -/
 @[expose] def isTautClause (c : Clause V) : Bool :=
-  c.any fun l => decide (Std.Sat.Literal.negate l ∈ c)
+  c.any fun l => decide (Std.Internal.Sat.Literal.negate l ∈ c)
 
 /-- A tautological clause evaluates to `true` under every assignment. -/
 theorem eval_eq_true_of_isTautClause {c : Clause V} (ht : isTautClause c = true) (σ : V → Bool) :
@@ -51,13 +51,13 @@ theorem eval_eq_true_of_isTautClause {c : Clause V} (ht : isTautClause c = true)
   rw [Clause.eval_eq_true_iff]
   by_cases h : σ v = b
   · exact ⟨(v, b), hl, h⟩
-  · exact ⟨Std.Sat.Literal.negate (v, b), hneg, by
-      cases b <;> cases hσ : σ v <;> simp_all [Std.Sat.Literal.negate]⟩
+  · exact ⟨Std.Internal.Sat.Literal.negate (v, b), hneg, by
+      cases b <;> cases hσ : σ v <;> simp_all [Std.Internal.Sat.Literal.negate]⟩
 
 /-- Deduplicating a non-tautological clause produces distinct variables. -/
 theorem nodup_map_fst_dedup_of_not_isTautClause {c : Clause V} (ht : isTautClause c = false) :
     (c.dedup.map Prod.fst).Nodup := by
-  have hnt (l) (hl : l ∈ c) (hneg : Std.Sat.Literal.negate l ∈ c) : False :=
+  have hnt (l) (hl : l ∈ c) (hneg : Std.Internal.Sat.Literal.negate l ∈ c) : False :=
     Bool.false_ne_true (ht.symm.trans (List.any_eq_true.2 ⟨l, hl, decide_eq_true hneg⟩))
   refine c.nodup_dedup.map_on ?_
   rintro ⟨v₁, b₁⟩ h₁ ⟨v₂, b₂⟩ h₂ (rfl : v₁ = v₂)

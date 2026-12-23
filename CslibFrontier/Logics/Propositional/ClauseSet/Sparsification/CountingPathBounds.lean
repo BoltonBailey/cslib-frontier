@@ -176,7 +176,7 @@ theorem counting_length_le {M : ℕ} (hM : 2 ≤ M)
     (N : ℕ) (ψ : ℕ → ClauseSet V) (c : ℕ → ℕ) (H : ℕ → Finset (Literal V)) (b : ℕ → Bool)
     (hstep : ∀ i < N, ψ (i + 1) = countingChild (ψ i) (c i) (H i) (b i))
     (hchoice : ∀ i < N, Choice (fun r => M ^ r) (ψ i) (c i) (H i)) (hred : Reduced (ψ 0))
-    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C) {k : ℕ}
+    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C) {k : ℕ}
     (hk : ∀ C ∈ ψ 0, C.card ≤ k) (declared : Finset V)
     (hsupport : ∀ C ∈ ψ 0, ∀ l ∈ C, l.1 ∈ declared) :
     N ≤ (4 * ∑ r ∈ range (k - 1), (3 * M) ^ r) * declared.card := by
@@ -196,7 +196,7 @@ theorem mul_card_counting_petalSteps_le_pow {M : ℕ} (hM : 2 ≤ M)
     (N : ℕ) (ψ : ℕ → ClauseSet V) (c : ℕ → ℕ) (H : ℕ → Finset (Literal V)) (b : ℕ → Bool)
     (hstep : ∀ i < N, ψ (i + 1) = countingChild (ψ i) (c i) (H i) (b i))
     (hchoice : ∀ i < N, Choice (fun r => M ^ r) (ψ i) (c i) (H i)) (hred : Reduced (ψ 0))
-    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C)
+    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C)
     (declared : Finset V) (hsupport : ∀ C ∈ ψ 0, ∀ l ∈ C, l.1 ∈ declared)
     {j : ℕ} :
     M * ((range N).filter fun m => b m = true ∧ c m - (H m).card = j).card ≤
@@ -223,7 +223,7 @@ theorem mul_card_counting_B_le {M : ℕ} (hM : 2 ≤ M)
     (N : ℕ) (ψ : ℕ → ClauseSet V) (c : ℕ → ℕ) (H : ℕ → Finset (Literal V)) (b : ℕ → Bool)
     (hstep : ∀ i < N, ψ (i + 1) = countingChild (ψ i) (c i) (H i) (b i))
     (hchoice : ∀ i < N, Choice (fun r => M ^ r) (ψ i) (c i) (H i)) (hred : Reduced (ψ 0))
-    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C) {k : ℕ}
+    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C) {k : ℕ}
     (hk : ∀ C ∈ ψ 0, C.card ≤ k) (declared : Finset V)
     (hsupport : ∀ C ∈ ψ 0, ∀ l ∈ C, l.1 ∈ declared) :
     M * ((range N).filter fun m => b m = true).card ≤
@@ -255,7 +255,7 @@ theorem counting_path_budgets_of_card_le {M : ℕ} (hM : 2 ≤ M)
     (N : ℕ) (ψ : ℕ → ClauseSet V) (c : ℕ → ℕ) (H : ℕ → Finset (Literal V)) (b : ℕ → Bool)
     (hstep : ∀ i < N, ψ (i + 1) = countingChild (ψ i) (c i) (H i) (b i))
     (hchoice : ∀ i < N, Choice (fun r => M ^ r) (ψ i) (c i) (H i)) (hred : Reduced (ψ 0))
-    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C) {k : ℕ}
+    (hnt : ∀ C ∈ ψ 0, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C) {k : ℕ}
     (hk : ∀ C ∈ ψ 0, C.card ≤ k) (declared : Finset V)
     (hsupport : ∀ C ∈ ψ 0, ∀ l ∈ C, l.1 ∈ declared) {n : ℕ} (hn : declared.card ≤ n) :
     N ≤ (4 * ∑ r ∈ range (k - 1), (3 * M) ^ r) * n ∧

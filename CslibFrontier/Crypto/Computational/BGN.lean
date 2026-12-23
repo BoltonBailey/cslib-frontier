@@ -84,9 +84,9 @@ key generation are out of scope. No section or theorem numbers of Boneh, Goh, an
 `a • g` for a fixed exponent `a`, so `h = (a * q₂) • g`. No assumption relates `q₁` and `q₂`
 beyond `q₁ * q₂ = n`: primality and coprimality matter for security, not for the identities below.
 `Literal` and `Clause` are defined locally rather than reusing `Cslib.Logic.PL.Literal`
-(`Std.Sat.Literal`) and `Cslib.Logic.PL.DNF`: `Literal` uses named fields (`var`, `positive`)
-instead of numeric projections, and `Clause` models an exact-width-2 DNF conjunction without
-width-2 invariants (whereas `Cslib.Logic.PL.Clause` is a CNF disjunction).
+(`Std.Internal.Sat.Literal`) and `Cslib.Logic.PL.DNF`: `Literal` uses named fields (`var`,
+`positive`) instead of numeric projections, and `Clause` models an exact-width-2 DNF conjunction
+without width-2 invariants (whereas `Cslib.Logic.PL.Clause` is a CNF disjunction).
 
 ## References
 

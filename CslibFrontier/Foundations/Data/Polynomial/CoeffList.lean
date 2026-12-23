@@ -42,8 +42,7 @@ equal (`Polynomial.ofCoeffList_injective_of_length_eq`).
 * `Polynomial.evalCoeffList_headD_add_tail`: peeling the constant term from `evalCoeffList`.
 * `Polynomial.evalCoeffList_eq_sum_range`, `Polynomial.evalCoeffList_map_eq_sum_range`:
   converting Horner evaluation (and mapped coefficient lists) to a finite sum over lookups.
-* `Polynomial.natDegree_ofCoeffList_le`, `Polynomial.degree_ofCoeffList_lt`: the degree is at most
-  the length of the list less one.
+* `Polynomial.degree_ofCoeffList_lt`: the degree is strictly less than the length of the list.
 * `Polynomial.ofCoeffList_injective_of_length_eq`: lists of equal length are determined by their
   polynomial.
 * `Polynomial.ofCoeffList_eq_sum`: the polynomial as a sum of monomials.
@@ -81,11 +80,6 @@ theorem evalCoeffList_headD_add_tail (z : R) (l : List R) :
 theorem eval_ofCoeffList {R : Type*} [CommSemiring R] (z : R) (l : List R) :
     (ofCoeffList l).eval z = evalCoeffList z l := by
   induction l <;> simp [ofCoeffList_cons, *]
-
-/-- The polynomial with coefficient list `l` has degree at most `l.length - 1`. -/
-theorem natDegree_ofCoeffList_le (l : List R) : (ofCoeffList l).natDegree ≤ l.length - 1 :=
-  natDegree_le_iff_coeff_eq_zero.2 fun _ hN => by
-    rw [coeff_ofCoeffList, List.getD_eq_default _ _ (by omega)]
 
 /-- The polynomial with coefficient list `l` has degree less than `l.length`. -/
 theorem degree_ofCoeffList_lt (l : List R) : (ofCoeffList l).degree < l.length :=

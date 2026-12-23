@@ -179,14 +179,14 @@ theorem count_inl_clause [DecidableEq V] (i : ℕ) (c : Clause V) (hc : c.length
     (clause i c).vars.count (Sum.inl v) = (CNF.vars [c]).count v := by
   rcases c with _ | ⟨p, _ | ⟨q, _ | ⟨r, _ | _⟩⟩⟩ <;>
     simp_all [clause, core, disjunctionClauses, forcePadding, forceFalseClauses, CNF.vars,
-      padding, lift, aux, Std.Sat.Literal.negate, List.count_cons]
+      padding, lift, aux, Std.Internal.Sat.Literal.negate, List.count_cons]
 
 /-- The replacement uses auxiliaries only in its own clause index. -/
 theorem auxiliary_index {i j k : ℕ} {c : Clause V}
     (h : Sum.inr (j, k) ∈ (clause i c).vars) : j = i := by
   rcases c with _ | ⟨p, _ | ⟨q, _ | ⟨r, rest⟩⟩⟩ <;>
     simp [clause, core, disjunctionClauses, forcePadding, forceFalseClauses,
-      padding, lift, aux, CNF.vars, Std.Sat.Literal.negate] at h <;> tauto
+      padding, lift, aux, CNF.vars, Std.Internal.Sat.Literal.negate] at h <;> tauto
 
 /-- No local auxiliary exceeds three occurrences. -/
 theorem count_aux_clause [DecidableEq V] (i j k : ℕ) (c : Clause V) :
@@ -194,7 +194,7 @@ theorem count_aux_clause [DecidableEq V] (i j k : ℕ) (c : Clause V) :
   rcases eq_or_ne j i with rfl | hji
   · rcases c with _ | ⟨p, _ | ⟨q, _ | ⟨r, _⟩⟩⟩ <;>
       simp only [clause, core, disjunctionClauses, forcePadding, forceFalseClauses,
-        padding, lift, aux, CNF.vars, Std.Sat.Literal.negate,
+        padding, lift, aux, CNF.vars, Std.Internal.Sat.Literal.negate,
         List.flatten_cons, List.flatten_nil, List.cons_append, List.nil_append,
         List.map_cons, List.map_nil, List.count_cons, List.count_nil,
         beq_iff_eq, reduceCtorEq, Sum.inr.injEq, Prod.mk.injEq, true_and, ↓reduceIte,
@@ -213,7 +213,7 @@ theorem nodup_clause (i : ℕ) (c : Clause V) :
     ∀ d ∈ clause i c, (d.map Prod.fst).Nodup := by
   rcases c with _ | ⟨p, _ | ⟨q, _ | ⟨r, rest⟩⟩⟩ <;>
     simp [clause, core, disjunctionClauses, forcePadding, forceFalseClauses,
-      padding, lift, aux, Std.Sat.Literal.negate]
+      padding, lift, aux, Std.Internal.Sat.Literal.negate]
 
 /-- Taking variable occurrences commutes with concatenating clause replacements. -/
 theorem vars_formula (φ : CNF V) :
@@ -271,7 +271,7 @@ theorem clause_agree (i : ℕ) (c : Clause V) (σ τ : Variable V → Bool)
       padding, lift, Literal.eval] at hσ hτ
   all_goals
     simp [clause, core, disjunctionClauses, forcePadding, forceFalseClauses, padding, lift,
-      CNF.vars, Std.Sat.Literal.negate, or_imp, forall_and] at hs ⊢
+      CNF.vars, Std.Internal.Sat.Literal.negate, or_imp, forall_and] at hs ⊢
     grind
 
 /-- Satisfying output assignments are determined exactly by their source restrictions. -/

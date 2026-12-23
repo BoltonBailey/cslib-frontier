@@ -113,8 +113,8 @@ theorem character_orthogonality {G K : Type*} [AddCommGroup G] [Fintype G] [Fiel
   classical
   let f : Multiplicative G →* K := (Units.coeHom K).comp (χ / ψ)
   have hequiv : f = 1 ↔ χ = ψ := by
-    simp only [f, DFunLike.ext_iff, MonoidHom.comp_apply, Units.coeHom_apply, MonoidHom.div_apply,
-      MonoidHom.one_apply, Units.val_eq_one, div_eq_one]
+    simp only [f, DFunLike.ext_iff, MonoidHom.comp_apply, Units.coeHom_apply, div_apply,
+      one_apply, Units.val_eq_one, div_eq_one]
   have hlhs : (∑ g : G, (χ (Multiplicative.ofAdd g) : K) * (ψ (Multiplicative.ofAdd (-g)) : K)) =
       ∑ x : Multiplicative G, f x := by
     rw [← Multiplicative.ofAdd.sum_comp f]
@@ -245,7 +245,7 @@ private noncomputable def cyclicCharacter (hζ : IsPrimitiveRoot ζ n) (j : Fin 
 
 private theorem cyclicCharacter_natCast (hζ : IsPrimitiveRoot ζ n) (j : Fin n) (a : ℕ) :
     (cyclicCharacter hζ j (Multiplicative.ofAdd (a : ZMod n)) : K) = ζ ^ (j.val * a) := by
-  simp only [cyclicCharacter, MonoidHom.pow_apply, AddChar.toMonoidHom_apply,
+  simp only [cyclicCharacter, pow_apply, AddChar.toMonoidHom_apply,
     toAdd_ofAdd, AddChar.zmodChar_apply', Units.val_pow_eq_pow_val,
     hζ.val_toRootsOfUnity_coe, ← pow_mul, Nat.mul_comm a j.val]
 

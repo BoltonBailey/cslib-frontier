@@ -295,8 +295,8 @@ private theorem ptrMoveNat_eq {b : ℕ} (hb : 2 ≤ 2 ^ b) (p : Fin (2 ^ b)) (d 
   have h1 : (1 : Fin (2 ^ b)).val = 1 := finOne_val (by omega)
   cases d with
   | zero => simp [ptrMoveNat, ptrMove]
-  | pos => simp [ptrMoveNat, ptrMove, Fin.val_add]
-  | neg =>
+  | one => simp [ptrMoveNat, ptrMove, Fin.val_add]
+  | neg_one =>
     have h10 : (1 : Fin (2 ^ b)) ≠ 0 := fun h => by
       have := congrArg Fin.val h; rw [h1, Fin.val_zero] at this; omega
     have hneg : (-1 : Fin (2 ^ b)).val = 2 ^ b - 1 := by
@@ -675,18 +675,18 @@ private theorem computableInPolyTime_ptrMoveNat {α : Type} {enc : α ↪ List B
     (hp : ComputableInPolyTime p enc encUnary) (d : SignType) :
     ComputableInPolyTime (fun x => ptrMoveNat (W x) (p x) d) enc encUnary := by
   cases d with
-  | neg => exact unary_mod' (unary_add' hp (unary_sub' hW (const 1))) hW
+  | neg_one => exact unary_mod' (unary_add' hp (unary_sub' hW (const 1))) hW
   | zero => exact hp
-  | pos => exact unary_mod' (unary_add' hp (const 1)) hW
+  | one => exact unary_mod' (unary_add' hp (const 1)) hW
 
 private theorem computableInPolyTime_inputMove {α : Type} {enc : α ↪ List Bool}
     {n p : α → ℕ} (hn : ComputableInPolyTime n enc encUnary)
     (hp : ComputableInPolyTime p enc encUnary) (d : SignType) :
     ComputableInPolyTime (fun x => inputMove (n x) (p x) d) enc encUnary := by
   cases d with
-  | neg => exact unary_sub' hp (const 1)
+  | neg_one => exact unary_sub' hp (const 1)
   | zero => exact hp
-  | pos => exact unary_min.comp ((unary_add' hp (const 1)).prod (unary_add' hn (const 1)))
+  | one => exact unary_min.comp ((unary_add' hp (const 1)).prod (unary_add' hn (const 1)))
 
 private theorem computableInPolyTime_evalActionMod {α : Type} {enc : α ↪ List Bool}
     {k : ℕ} {State : Type} [Fintype State]

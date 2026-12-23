@@ -382,8 +382,8 @@ private theorem workHead_of_moveWorkHead (hpv : PosValid cells) (j₁ : Fin cell
     have := r₁.isLt
     omega
   cases dir with
-  | zero => simp [moveWorkHead, SignType.cast, hpos]
-  | pos | neg =>
+  | zero => simp [moveWorkHead, hpos]
+  | one | neg_one =>
     dsimp only [moveWorkHead]
     split_ifs with haway hr hr' hL
     on_goal 2 => have := hnext hr
@@ -396,8 +396,8 @@ private theorem workHead_of_moveWorkHead (hpv : PosValid cells) (j₁ : Fin cell
       refine ⟨hjPos, ?_⟩
     all_goals
       cases neg₁ <;>
-        simp only [slotToInt, SignType.cast, Bool.not_true, Bool.not_false,
-          Bool.false_eq_true, ↓reduceIte] at hpos ⊢ <;>
+        simp only [slotToInt, SignType.coe_one, SignType.coe_neg_one, Bool.not_true,
+          Bool.not_false, Bool.false_eq_true, ↓reduceIte] at hpos ⊢ <;>
         first | omega | simp_all
 
 end HeadMotion

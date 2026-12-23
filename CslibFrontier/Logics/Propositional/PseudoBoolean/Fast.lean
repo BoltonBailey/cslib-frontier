@@ -139,7 +139,7 @@ private def weakenFast (v : ℕ) (c : PBConstr) : PBConstr :=
 /-- `Cslib.Logic.PL.PBConstr.negate` through `Cslib.Logic.PL.PBConstr.normalizeFast`. -/
 private def negateFast (c : PBConstr) : PBConstr :=
   let n := c.normalizeFast
-  ⟨n.terms.map fun t => (t.1, Std.Sat.Literal.negate t.2), coeffSum n.terms + 1 - n.degree⟩
+  ⟨n.terms.map fun t => (t.1, Std.Internal.Sat.Literal.negate t.2), coeffSum n.terms + 1 - n.degree⟩
 
 @[simp] private theorem addFast_eq (c d : PBConstr) : c.addFast d = c.add d := by
   simp [addFast, add]
@@ -197,14 +197,15 @@ private abbrev Trail := Std.HashSet (Literal ℕ)
 
 /-- `Cslib.Logic.PL.VeriPB.slack` on a hashed trail. -/
 private def slackFast (T : Trail) (c : PBConstr) : ℤ :=
-  (coeffSum (c.terms.filter fun t => !T.contains (Std.Sat.Literal.negate t.2)) : ℤ) - c.degree
+  (coeffSum (c.terms.filter fun t =>
+    !T.contains (Std.Internal.Sat.Literal.negate t.2)) : ℤ) - c.degree
 
 /-- `Cslib.Logic.PL.VeriPB.propagate` on a hashed trail, the slack computed once. -/
 private def propagateFast (T : Trail) (c : PBConstr) : Option Trail :=
   let s := slackFast T c
   if s < 0 then none
   else some (c.terms.foldl (fun T' t =>
-    if !T.contains (Std.Sat.Literal.negate t.2) && !T.contains t.2 && decide (s < t.1) then
+    if !T.contains (Std.Internal.Sat.Literal.negate t.2) && !T.contains t.2 && decide (s < t.1) then
       T'.insert t.2
     else T') T)
 

@@ -405,7 +405,11 @@ private theorem twoQueueLoop_correct {α β : Type u}
     (.of_perm (by simpa [← List.append_assoc] using (List.perm_append_singleton m.tree _).symm)
       hT_build)⟩
 termination_by q₁.length + q₂.size
-decreasing_by grind [FifoQueue.size_enqueue, popMin_size_eq hr₁, popMin_size_eq hr₂]
+decreasing_by
+  have h1 := popMin_size_eq hr₁
+  have h2 := popMin_size_eq hr₂
+  rw [FifoQueue.size_enqueue]
+  omega
 
 /-- **Correctness of Two-Queue Huffman Construction** ([VanLeeuwen1976]): on any nonempty symbol
 list `syms` sorted in nondecreasing order of `w` with nonnegative weights,

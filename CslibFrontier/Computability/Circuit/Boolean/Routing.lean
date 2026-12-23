@@ -193,12 +193,7 @@ theorem eval_routeCircuit_header_of_rank {h k o depth width : ℕ}
   List.Perm.apply_ofFn_eq_of_rank (β := Lex (BitString o))
     (routeCircuit_headers_perm key tag order x).symm
     (fun row => toLex (order.eval interpretation row)) (monotone_routeCircuit key tag order x)
-    destination target (fun i h => unique i h) (by
-      convert rank using 1
-      apply congrArg Finset.card
-      ext i
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      rfl)
+    destination target (fun i h => unique i h) (by convert rank using 1)
 
 open scoped Classical in
 /-- At a fixed restored position, destination values are the OR of matching original sources. -/

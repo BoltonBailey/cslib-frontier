@@ -11,6 +11,9 @@ public import CslibFrontier.Crypto.Computational.AdvancedEnc.FunctionalEncryptio
 public import CslibFrontier.Crypto.Computational.AdvancedEnc.IPFE
 public import CslibFrontier.Crypto.Computational.AdvancedEnc.ABE
 public import CslibFrontier.Crypto.Computational.AdvancedEnc.BroadcastAndWitness
+-- `import all` so `#print axioms` resolves Mathlib's private `dist_nonneg'` leaked through
+-- `PseudoMetricSpace.edist` under `backward.privateInPublic` in Lean 4.38.
+import all Mathlib.Topology.MetricSpace.Pseudo.Defs -- shake: keep
 
 /-! # Tests for Functional Encryption, IPFE, KP/CP-ABE, Broadcast & Witness Encryption
 

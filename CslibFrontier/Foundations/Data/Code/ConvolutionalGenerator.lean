@@ -144,7 +144,7 @@ private theorem fullRank_iff_exists_minor (G : Matrix κ ι F) :
     rwa [show r ∘ e.symm = id from e.self_comp_symm] at hdet
   · rintro ⟨f, hf⟩
     exact le_antisymm G.rank_le_card_height
-      ((rank_of_det_ne_zero hf).symm.trans_le (G.rank_submatrix_le id f))
+      ((rank_of_det_ne_zero hf).symm.trans_le (G.rank_submatrix_le_of_finite_width id f))
 
 /-- If every square minor using all the rows is singular, there is a nontrivial linear
 relation among the rows. -/

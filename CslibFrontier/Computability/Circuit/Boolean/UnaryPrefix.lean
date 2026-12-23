@@ -242,9 +242,9 @@ private theorem synthesis_slot (W : Wires n s m) (i : Fin s) :
     obtain ⟨_, ha, rfl⟩ := List.mem_map.mp h
     rw [clauses] at ha
     obtain ⟨⟨⟨b, z⟩, hz⟩, _, rfl⟩ := List.mem_map.mp ha
-    have hn := (Finset.mem_filter.mp hz).2
+    have hn : b.val + (emit z).length ≤ n := (Finset.mem_filter.mp hz).2
     simp only [clause, row, List.length_map, List.length_cons, List.length_append, List.length_ofFn]
-    exact by lia
+    omega
   have hD : ∀ c ∈ D, ∀ l ∈ c, l.1 ∈ inputs m := by
     rintro _ h _ hl
     obtain ⟨_, _, rfl⟩ := List.mem_map.mp h

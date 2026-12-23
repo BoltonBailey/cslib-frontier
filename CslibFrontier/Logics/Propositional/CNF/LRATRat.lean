@@ -149,12 +149,13 @@ def ratWith (lookup : ℕ → Option (Clause ℕ)) (all : (ℕ → Clause ℕ �
     Clause ℕ → List ℕ → List (ℕ × List ℕ) → Bool
   | [], _, _ => false
   | p :: ps, rup, rat =>
-    propagateWith lookup ((p :: ps).map Std.Sat.Literal.negate) rup ||
+    propagateWith lookup ((p :: ps).map Std.Internal.Sat.Literal.negate) rup ||
       all fun n d =>
-        !d.contains (Std.Sat.Literal.negate p) ||
-          let r := (p :: ps) ++ d.filter (· != Std.Sat.Literal.negate p)
+        !d.contains (Std.Internal.Sat.Literal.negate p) ||
+          let r := (p :: ps) ++ d.filter (· != Std.Internal.Sat.Literal.negate p)
           isTautClause r ||
-            propagateWith lookup (r.map Std.Sat.Literal.negate) (rup ++ (rat.lookup n).getD [])
+            propagateWith lookup (r.map Std.Internal.Sat.Literal.negate)
+              (rup ++ (rat.lookup n).getD [])
 
 /-- **Two clause enumerations of one database are equal** if each tells whether `f n d` holds for
 every clause `d` that `lookup` gives the number `n`. The RAT and PR checks (`ratWith`, `prWith`)
@@ -178,13 +179,13 @@ keeps every clause satisfied when every reduced unsatisfied clause has a refuted
 private theorem exists_eval_of_witness {lookup : ℕ → Option (Clause ℕ)} {c w : Clause ℕ}
     {rup : List ℕ} {rat : List (ℕ × List ℕ)} {σ : ℕ → Bool}
     (hσ : ∀ n d, lookup n = some d → d.eval σ = true)
-    (h : propagateWith lookup (c.map Std.Sat.Literal.negate) rup = true ∨
-      ((∃ l ∈ c, l ∈ w) ∧ (∀ l ∈ w, Std.Sat.Literal.negate l ∉ w) ∧
-        ∀ n d, lookup n = some d → (∃ l ∈ d, Std.Sat.Literal.negate l ∈ w) →
+    (h : propagateWith lookup (c.map Std.Internal.Sat.Literal.negate) rup = true ∨
+      ((∃ l ∈ c, l ∈ w) ∧ (∀ l ∈ w, Std.Internal.Sat.Literal.negate l ∉ w) ∧
+        ∀ n d, lookup n = some d → (∃ l ∈ d, Std.Internal.Sat.Literal.negate l ∈ w) →
           (∀ l ∈ d, l ∉ w) →
-          let r := c ++ d.filter (fun l => !w.contains (Std.Sat.Literal.negate l))
+          let r := c ++ d.filter (fun l => !w.contains (Std.Internal.Sat.Literal.negate l))
           isTautClause r = true ∨
-            propagateWith lookup (r.map Std.Sat.Literal.negate)
+            propagateWith lookup (r.map Std.Internal.Sat.Literal.negate)
               (rup ++ (rat.lookup n).getD []) = true)) :
     ∃ τ : ℕ → Bool, (∀ n d, lookup n = some d → d.eval τ = true) ∧ c.eval τ = true := by
   by_cases hc : c.eval σ = true
@@ -193,17 +194,18 @@ private theorem exists_eval_of_witness {lookup : ℕ → Option (Clause ℕ)} {c
   · exact (hc (eval_of_propagateWith hσ h)).elim
   let τ := fun v => if (v, true) ∈ w then true else if (v, false) ∈ w then false else σ v
   have hw {l} (hl : l ∈ w) : Literal.eval τ l = true := by
-    rcases l with ⟨_, _ | _⟩ <;> grind [Literal.eval, Std.Sat.Literal.negate]
-  have hrest {l} (hl : l ∉ w) (hn : Std.Sat.Literal.negate l ∉ w) :
+    rcases l with ⟨_, _ | _⟩ <;> grind [Literal.eval, Std.Internal.Sat.Literal.negate]
+  have hrest {l} (hl : l ∉ w) (hn : Std.Internal.Sat.Literal.negate l ∉ w) :
       Literal.eval τ l = Literal.eval σ l := by
-    rcases l with ⟨_, _ | _⟩ <;> grind [Literal.eval, Std.Sat.Literal.negate]
+    rcases l with ⟨_, _ | _⟩ <;> grind [Literal.eval, Std.Internal.Sat.Literal.negate]
   refine ⟨τ, fun n d hd => by_contra fun hne => ?_, List.any_eq_true.2 ⟨lc, hlc, hw hlcw⟩⟩
   have hs : ∀ l ∈ d, l ∉ w := by grind [Clause.eval, List.any_eq_true]
-  have ht : ∃ l ∈ d, Std.Sat.Literal.negate l ∈ w := by
+  have ht : ∃ l ∈ d, Std.Internal.Sat.Literal.negate l ∈ w := by
     have := hσ n d hd
     grind [Clause.eval, List.any_eq_true]
   have hr :
-      Clause.eval σ (c ++ d.filter (fun l => !w.contains (Std.Sat.Literal.negate l))) = false := by
+      Clause.eval σ (c ++ d.filter (fun l => !w.contains (Std.Internal.Sat.Literal.negate l))) =
+        false := by
     grind [Clause.eval, List.any_eq_false]
   exact (hres n d hd ht hs).elim
     (fun hf => Bool.false_ne_true (hr ▸ eval_eq_true_of_isTautClause hf σ))
@@ -221,13 +223,14 @@ theorem exists_eval_of_ratWith {lookup : ℕ → Option (Clause ℕ)}
     ∃ τ : ℕ → Bool, (∀ n d, lookup n = some d → d.eval τ = true) ∧ c.eval τ = true := by
   obtain _ | ⟨p, ps⟩ := c
   · simp [ratWith] at h
-  have hneg (m : Literal ℕ) : (Std.Sat.Literal.negate m = p) ↔ (m = Std.Sat.Literal.negate p) := by
-    rcases m with ⟨_, _ | _⟩ <;> rcases p with ⟨_, _ | _⟩ <;> simp [Std.Sat.Literal.negate]
+  have hneg (m : Literal ℕ) :
+      (Std.Internal.Sat.Literal.negate m = p) ↔ (m = Std.Internal.Sat.Literal.negate p) := by
+    rcases m with ⟨_, _ | _⟩ <;> rcases p with ⟨_, _ | _⟩ <;> simp [Std.Internal.Sat.Literal.negate]
   refine exists_eval_of_witness (w := [p]) (rup := rup) (rat := rat) hσ
     ((Bool.or_eq_true _ _ ▸ h).imp id fun h => ⟨⟨p, .head _, .head _⟩,
-      fun _ => by rcases p with ⟨_, _ | _⟩ <;> simp_all [Std.Sat.Literal.negate],
+      fun _ => by rcases p with ⟨_, _ | _⟩ <;> simp_all [Std.Internal.Sat.Literal.negate],
       fun n d hd ⟨l, hld, hlw⟩ _ => ?_⟩)
-  rw [List.filter_congr (q := (· != Std.Sat.Literal.negate p)) fun _ _ => by grind]
+  rw [List.filter_congr (q := (· != Std.Internal.Sat.Literal.negate p)) fun _ _ => by grind]
   simpa [(hneg l).1 (List.mem_singleton.1 hlw) ▸ hld] using hall _ h n d hd
 
 /-! ### PR steps -/
@@ -241,13 +244,14 @@ by `w` such that `c ∨ d'` is a tautology or its negation is refuted by unit pr
 `rup` followed by the hints `rat` gives to the number of `d`. -/
 def prWith (lookup : ℕ → Option (Clause ℕ)) (all : (ℕ → Clause ℕ → Bool) → Bool)
     (c : Clause ℕ) (w : List (Literal ℕ)) (rup : List ℕ) (rat : List (ℕ × List ℕ)) : Bool :=
-  propagateWith lookup (c.map Std.Sat.Literal.negate) rup ||
-    (c.any w.contains && w.all (fun l => !w.contains (Std.Sat.Literal.negate l)) &&
+  propagateWith lookup (c.map Std.Internal.Sat.Literal.negate) rup ||
+    (c.any w.contains && w.all (fun l => !w.contains (Std.Internal.Sat.Literal.negate l)) &&
       all fun n d =>
-        !d.any (fun l => w.contains (Std.Sat.Literal.negate l)) || d.any w.contains ||
-          let r := c ++ d.filter (fun l => !w.contains (Std.Sat.Literal.negate l))
+        !d.any (fun l => w.contains (Std.Internal.Sat.Literal.negate l)) || d.any w.contains ||
+          let r := c ++ d.filter (fun l => !w.contains (Std.Internal.Sat.Literal.negate l))
           isTautClause r ||
-            propagateWith lookup (r.map Std.Sat.Literal.negate) (rup ++ (rat.lookup n).getD []))
+            propagateWith lookup (r.map Std.Internal.Sat.Literal.negate)
+              (rup ++ (rat.lookup n).getD []))
 
 /-- **A PR step keeps a database satisfiable**: if the PR check of `c` with the witness `w`
 succeeds and `σ` satisfies every clause that `lookup` returns, some assignment satisfies them and
@@ -302,7 +306,8 @@ def checkLRATRatAux (lpr : Bool) : List (ℕ × Clause ℕ) → List LRAT.IntAct
       prWith (db.lookup ·) (allLookup db) cl w hints.toList [] &&
         checkLRATRatAux lpr ((id, cl) :: db) rest
     | none =>
-      propagateHints db ((Clause.ofDIMACS c.toList).map Std.Sat.Literal.negate) hints.toList &&
+      propagateHints db ((Clause.ofDIMACS c.toList).map Std.Internal.Sat.Literal.negate)
+        hints.toList &&
         checkLRATRatAux lpr ((id, Clause.ofDIMACS c.toList) :: db) rest
   | db, .addRat id c _ rup rat :: rest =>
     match readWitness lpr (Clause.ofDIMACS c.toList) with

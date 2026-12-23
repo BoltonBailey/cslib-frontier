@@ -263,7 +263,7 @@ theorem submatrixMonoDensity_of_publicCoin_ecomplexityFun_le
       r := by
     have hsub : (communicationMatrix K fun (x : A_leaf i) (y : B_leaf i) => g x.val y.val) =
         (communicationMatrix K g).submatrix Subtype.val Subtype.val := rfl
-    exact hsub ▸ Matrix.rank_submatrix_le _ _ _
+    exact hsub ▸ Matrix.rank_submatrix_le_of_finite_width _ _ _
   have hgi_err : 4 * ((communicationMatrix K fun (x : A_leaf i) (y : B_leaf i) =>
         g x.val y.val).rank + 1) *
       #((A_leaf i ×ˢ B_leaf i).filter fun q => g q.1 q.2 ≠ p.leafOutput i) ≤

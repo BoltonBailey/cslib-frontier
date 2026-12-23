@@ -232,8 +232,8 @@ example :
       rcases j with ⟨j, hj⟩
       interval_cases i <;> interval_cases j <;>
         simp [communicationMatrix, threeSquareFun]
-    have h1 := Matrix.rank_submatrix_le (communicationMatrix (ZMod 2) threeSquareFun)
-      Fin.succ Fin.succ
+    have h1 := Matrix.rank_submatrix_le_of_finite_width
+      (communicationMatrix (ZMod 2) threeSquareFun) Fin.succ Fin.succ
     rw [hsub, Matrix.rank_one, Fintype.card_fin] at h1
     exact h1
   have hcard_fam : (intersectionFamily threeSquareCover).card = 7 := by

@@ -198,7 +198,7 @@ theorem exists_zero_rectangle_of_rank_mul_nnz_le {X Y K : Type*}
   let M_A : Matrix A Y K := M.submatrix Subtype.val id
   have hMA_rank : M_Aᵀ.rank ≤ r := by
     rw [Matrix.rank_transpose]
-    exact Matrix.rank_submatrix_le _ _ _
+    exact Matrix.rank_submatrix_le_of_finite_width _ _ _
   obtain ⟨basis, hb_sub, hb_span, hb_li⟩ := exists_linearIndependent K (Set.range M_Aᵀ.col)
   have hbfin : basis.Finite := (Set.finite_range _).subset hb_sub
   let : Fintype basis := hbfin.fintype

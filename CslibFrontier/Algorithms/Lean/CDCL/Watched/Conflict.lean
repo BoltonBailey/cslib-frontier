@@ -331,7 +331,8 @@ private theorem varOrder_inv_afterConflict {S : WExec φ} (hS : S.Inv) {U : XTra
       fun hc => let ⟨y, hy, hy'⟩ := List.mem_map.1 hc
         hvM (hy' ▸ if hyl : y = l then hyl ▸ List.mem_cons_self
           else List.mem_cons_of_mem _
-            (Trail.mem_vars_of_mem_lits (l := Std.Sat.Literal.negate y) (hfalse y hy hyl))))⟩
+            (Trail.mem_vars_of_mem_lits (l := Std.Internal.Sat.Literal.negate y)
+              (hfalse y hy hyl))))⟩
 
 private theorem store_addClause_secondOn {F : List (ℕ × Clause ℕ)} {K : Trail} {S : WatchStore}
     {C : Clause ℕ} {id w : ℕ} {l : Literal ℕ}

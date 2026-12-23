@@ -76,7 +76,7 @@ public section
 
 namespace Cslib.Logic.PL
 
-open Std.Sat (Literal)
+open Std.Internal.Sat (Literal)
 
 namespace PBConstr
 
@@ -85,23 +85,23 @@ namespace PBConstr
 /-- **The implication `⋀ R ⇒ c`** (§2.1 of the paper): each literal `ℓ` of `R` adds the term
 `d ¬ℓ`, for the degree `d` of `c`. A false literal of `R` satisfies it on its own. -/
 @[expose] def impl (R : List (Literal ℕ)) (c : PBConstr) : PBConstr :=
-  ⟨R.map (fun l => (c.degree, Std.Sat.Literal.negate l)) ++ c.terms, c.degree⟩
+  ⟨R.map (fun l => (c.degree, Std.Internal.Sat.Literal.negate l)) ++ c.terms, c.degree⟩
 
 theorem holds_impl (σ : ℕ → Bool) (R : List (Literal ℕ)) (c : PBConstr) :
     (impl R c).Holds σ ↔ ((∀ l ∈ R, Literal.eval σ l = true) → c.Holds σ) := by
   unfold impl Holds
   simp only [lhs_append]
   by_cases h : ∀ l ∈ R, Literal.eval σ l = true
-  · have h0 : lhs σ (R.map fun l => (c.degree, Std.Sat.Literal.negate l)) = 0 :=
+  · have h0 : lhs σ (R.map fun l => (c.degree, Std.Internal.Sat.Literal.negate l)) = 0 :=
       List.sum_eq_zero (List.forall_mem_map.2 <| List.forall_mem_map.2 fun l hl => by
         simp [termVal, h l hl])
     rw [h0, Nat.zero_add]
     exact ⟨fun h' _ => h', (· h)⟩
   · push Not at h
     obtain ⟨l, hl, hf⟩ := h
-    have hle : c.degree ≤ lhs σ (R.map fun l => (c.degree, Std.Sat.Literal.negate l)) := by
+    have hle : c.degree ≤ lhs σ (R.map fun l => (c.degree, Std.Internal.Sat.Literal.negate l)) := by
       simpa [lhs, termVal, hf] using List.le_sum_of_mem (List.mem_map_of_mem (f := termVal σ)
-        (List.mem_map_of_mem (f := fun l => (c.degree, Std.Sat.Literal.negate l)) hl))
+        (List.mem_map_of_mem (f := fun l => (c.degree, Std.Internal.Sat.Literal.negate l)) hl))
     exact ⟨fun _ h' => absurd (h' l hl) hf, fun _ => le_trans hle (Nat.le_add_right _ _)⟩
 
 /-- `c ⇒ z`, as `¬z ⇒ ¬c`. -/
@@ -180,7 +180,8 @@ theorem normalize_degree_of_degree_zero (ts : List (ℕ × Literal ℕ)) :
 
 theorem not_mem_vars_negate {z : ℕ} {c : PBConstr} (h : z ∉ c.vars) : z ∉ c.negate.vars :=
   fun hm => h <| mem_vars_of_mem_vars_normalize <| by
-    simpa [vars, negate, List.map_map, Function.comp_def, termVar, Std.Sat.Literal.negate] using hm
+    simpa [vars, negate, List.map_map, Function.comp_def, termVar,
+      Std.Internal.Sat.Literal.negate] using hm
 
 private theorem find_single (z : ℕ) (w : VeriPB.WVal) (v : ℕ) :
     VeriPB.Witness.find [(z, w)] v = if v = z then some w else none := by
@@ -268,7 +269,7 @@ private theorem bnd_le_nP_neg {c : PBConstr} (hnc : ¬ c.normalize.IsContradicti
     bnd c.normalize ≤ nP (-cf c.terms) := by
   have hnd : (c.negate.terms.map termVar).Nodup := by
     rw [negate, List.map_map,
-      show (termVar ∘ fun t => (t.1, Std.Sat.Literal.negate t.2)) = termVar from
+      show (termVar ∘ fun t => (t.1, Std.Internal.Sat.Literal.negate t.2)) = termVar from
         funext fun ⟨_, _, _⟩ => rfl]
     exact nodup_termVar_normalize c
   have h1 := nP_cf_of_nodup hnd
@@ -294,12 +295,12 @@ private theorem cf_impl_single (l : Literal ℕ) (c : PBConstr) :
     cf (impl [l] c).terms =
       cf c.terms + Finsupp.single l.1 (if l.2 then -(c.degree : ℤ) else c.degree) := by
   obtain ⟨v, b⟩ := l
-  cases b <;> simp [impl, termCoeff, Std.Sat.Literal.negate, add_comm]
+  cases b <;> simp [impl, termCoeff, Std.Internal.Sat.Literal.negate, add_comm]
 
 private theorem bnd_impl_single (l : Literal ℕ) (c : PBConstr) :
     bnd (impl [l] c) = bnd c - (if l.2 then (c.degree : ℤ) else 0) := by
   obtain ⟨v, b⟩ := l
-  cases b <;> simp [bnd, impl, Std.Sat.Literal.negate]
+  cases b <;> simp [bnd, impl, Std.Internal.Sat.Literal.negate]
 
 private theorem nP_impl_single {l : Literal ℕ} {c : PBConstr} (h : l.1 ∉ c.vars) :
     nP (cf (impl [l] c).terms) = nP (cf c.terms) + (if l.2 then c.degree else 0) := by
@@ -442,14 +443,15 @@ implication up to the order of its terms. Here `z` and the variable of `s` are d
 theorem toIneq_resolveGuard_clause {z : ℕ} {s : Literal ℕ} {c : PBConstr} (hz : z ∉ c.vars)
     (hs : s.1 ∉ c.vars) (hsz : s.1 ≠ z) :
     ((impl [(z, true)] c).normalize.add
-        ((Clause.toPB [Std.Sat.Literal.negate s, (z, true)]).normalize.mul c.degree)).toIneq =
+        ((Clause.toPB [Std.Internal.Sat.Literal.negate s, (z, true)]).normalize.mul
+          c.degree)).toIneq =
       (impl [s] c).normalize.toIneq := by
   obtain ⟨v, b⟩ := s
-  rw [toPB_pair (show (Std.Sat.Literal.negate (v, b)).1 ≠ z from hsz),
+  rw [toPB_pair (show (Std.Internal.Sat.Literal.negate (v, b)).1 ≠ z from hsz),
     toIneq_add_mul_of (u := v) (a := if b then -1 else 1) hz hs hsz
       (by cases b <;> simp)
-      (by cases b <;> simp [termCoeff, termVar, termPos, Std.Sat.Literal.negate, add_comm])
-      (by cases b <;> simp [bnd, negSum, termPos, Std.Sat.Literal.negate]),
+      (by cases b <;> simp [termCoeff, termVar, termPos, Std.Internal.Sat.Literal.negate, add_comm])
+      (by cases b <;> simp [bnd, negSum, termPos, Std.Internal.Sat.Literal.negate]),
     toIneq_eq' (impl [(v, b)] c).normalize, cf_normalize, cf_impl_single, bnd_normalize,
     bnd_impl_single, nP_impl_single hs]
   have := nP_cf_le_negSum c.terms
@@ -606,7 +608,7 @@ clause `s ⇒ z` with `K = deg C` derives a constraint with the linear form of `
 the same implication, up to the order of its terms. -/
 theorem runStep_resolveGuard_wrap {db : List (ℕ × PBConstr)} {n a b z : ℕ} {s : Literal ℕ}
     {c : PBConstr} (ha : lookup db a = some (impl [(z, true)] c).normalize)
-    (hb : lookup db b = some (Clause.toPB [Std.Sat.Literal.negate s, (z, true)]).normalize)
+    (hb : lookup db b = some (Clause.toPB [Std.Internal.Sat.Literal.negate s, (z, true)]).normalize)
     (hK : 0 < c.degree) (hz : z ∉ c.vars) (hs : s.1 ∉ c.vars) (hsz : s.1 ≠ z) :
     ∃ d, runStep db n (resolveGuard a b c.degree) = some ((n, d) :: db, n + 1) ∧
       d.toIneq = (impl [s] c).normalize.toIneq ∧ ∀ σ, d.Holds σ ↔ (impl [s] c).Holds σ := by

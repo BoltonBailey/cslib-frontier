@@ -100,7 +100,7 @@ private theorem rankDiag_rank {r n k : ℕ} (hkr : k ≤ r) (hkn : k ≤ n) :
         (by simpa using Matrix.rank_le_card_width (rankDiag r k k)))
     (by simpa [show (rankDiag r n k).submatrix (Fin.castLE hkr) (Fin.castLE hkn) = 1 from
         Matrix.ext fun _ _ => by simp [rankDiag, Matrix.one_apply, Fin.ext_iff]] using
-      Matrix.rank_submatrix_le (rankDiag r n k) (Fin.castLE hkr) (Fin.castLE hkn))
+      Matrix.rank_submatrix_le_of_finite_width (rankDiag r n k) (Fin.castLE hkr) (Fin.castLE hkn))
 
 /-- Two-sided invertible binary rank normal form `P * H * Q = rankDiag r n H.rank`. -/
 private structure RankNormalForm {r n : ℕ} (H : Matrix (Fin r) (Fin n) (ZMod 2)) where

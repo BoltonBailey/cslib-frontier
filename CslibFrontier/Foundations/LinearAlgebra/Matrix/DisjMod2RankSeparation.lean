@@ -102,7 +102,7 @@ theorem rank_hadamard_le {α β K : Type*} [Field K] [Finite β]
     ext i j
     simp only [of_apply, submatrix_apply, kroneckerMap_apply]
   rw [hsub]
-  exact (rank_submatrix_le _ _ _).trans (rank_kronecker_le A B)
+  exact (rank_submatrix_le_of_finite_width _ _ _).trans (rank_kronecker_le A B)
 
 /-! ### Gate and oracle truth-table matrix definitions -/
 
@@ -161,7 +161,8 @@ theorem rank_nandCoord (K : Type*) [Field K] (k : ℕ) (i : Fin k) :
   have h1 : nandCoord K k i = (disj1 K).submatrix (fun x => x i) (fun y => y i) := rfl
   have h2 : disj1 K = (nandCoord K k i).submatrix (fun b _ => b) (fun b _ => b) := rfl
   rw [← rank_disj1 K]
-  exact le_antisymm (h1 ▸ rank_submatrix_le _ _ _) (h2 ▸ rank_submatrix_le _ _ _)
+  exact le_antisymm (h1 ▸ rank_submatrix_le_of_finite_width _ _ _)
+    (h2 ▸ rank_submatrix_le_of_finite_width _ _ _)
 
 /-- Exact binary-`AND` (Hadamard entrywise product) recurrence for `disjPrefix`. -/
 theorem disjPrefix_succ_eq_hadamard (K : Type*) [Field K] {k m : ℕ} (hm : m < k) :
@@ -209,7 +210,8 @@ theorem rank_disjPrefix (K : Type*) [Field K] {k m : ℕ} (hm : m ≤ k) :
           have := h ⟨j.val, lt_of_lt_of_le j.isLt hm⟩ j.isLt
           simpa only [j.isLt, ↓reduceDIte] using this⟩ rfl rfl
   rw [← rank_disj1 K, ← rank_kroneckerPow]
-  exact le_antisymm (h1 ▸ rank_submatrix_le _ _ _) (h2 ▸ rank_submatrix_le _ _ _)
+  exact le_antisymm (h1 ▸ rank_submatrix_le_of_finite_width _ _ _)
+    (h2 ▸ rank_submatrix_le_of_finite_width _ _ _)
 
 /-- Binary `AND` on `disjPrefix` saturates `Cslib.ForMathlib.Matrix.rank_hadamard_le` with exact
 rank doubling. -/
@@ -263,7 +265,7 @@ theorem rank_mod2Matrix_eq_two {k : ℕ} (hk : 1 ≤ k) : (mod2Matrix k).rank = 
       · exact hF
   exact le_antisymm (rank_mod2Matrix_le_two k) <| by
     simpa only [Fintype.card_bool] using
-      hli.rank_matrix.ge.trans (rank_submatrix_le (mod2Matrix k) f f)
+      hli.rank_matrix.ge.trans (rank_submatrix_le_of_finite_width (mod2Matrix k) f f)
 
 /-- Signed `{±1}` fan-in-`2k` `MOD_2` has exact rank `1` over every field `K`. -/
 theorem rank_mod2SignedMatrix (K : Type*) [Field K] (k : ℕ) :
@@ -310,7 +312,7 @@ theorem rank_ipMatrix (k : ℕ) : (ipMatrix k).rank = k := by
     calc k = (1 : Matrix (Fin k) (Fin k) (ZMod 2)).rank := by
           simp only [rank_one, Fintype.card_fin]
       _ = ((ipMatrix k).submatrix e e).rank := by rw [hsub]
-      _ ≤ (ipMatrix k).rank := rank_submatrix_le _ _ _
+      _ ≤ (ipMatrix k).rank := rank_submatrix_le_of_finite_width _ _ _
   exact le_antisymm hle hge
 
 private def had1 (K : Type*) [Field K] : Matrix Bool Bool K :=

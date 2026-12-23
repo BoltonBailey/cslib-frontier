@@ -73,12 +73,12 @@ example :
   have hq₁ : (X ((0 : Fin 3), false) : MvPolynomial (Literal (Fin 3)) (ZMod 3)) ∈
       contraWithLongClauseCNF.toPCRPolys (ZMod 3) := by
     have : Clause.toPCRPoly [(0, true)] (ZMod 3) = X ((0 : Fin 3), false) := by
-      simp [Clause.toPCRPoly_eq_prod, Std.Sat.Literal.negate]
+      simp [Clause.toPCRPoly_eq_prod, Std.Internal.Sat.Literal.negate]
     exact this ▸ CNF.toPCRPoly_mem_toPCRPolys (by simp [contraWithLongClauseCNF])
   have hq₂ : (X ((0 : Fin 3), true) : MvPolynomial (Literal (Fin 3)) (ZMod 3)) ∈
       contraWithLongClauseCNF.toPCRPolys (ZMod 3) := by
     have : Clause.toPCRPoly [(0, false)] (ZMod 3) = X ((0 : Fin 3), true) := by
-      simp [Clause.toPCRPoly_eq_prod, Std.Sat.Literal.negate]
+      simp [Clause.toPCRPoly_eq_prod, Std.Internal.Sat.Literal.negate]
     exact this ▸ CNF.toPCRPoly_mem_toPCRPolys (by simp [contraWithLongClauseCNF])
   exact (pcr_refutableInDegree_one_of_units hq₁ hq₂).of_pcr fun c hc => by
     simp only [contraWithLongClauseCNF, List.mem_cons, List.not_mem_nil, or_false] at hc
@@ -96,12 +96,12 @@ example :
   · have hq₁ : (X ((0 : Fin 1), false) : MvPolynomial (Literal (Fin 1)) (ZMod 3)) ∈
         φ.toPCRPolys (ZMod 3) := by
       have : Clause.toPCRPoly [(0, true)] (ZMod 3) = X ((0 : Fin 1), false) := by
-        simp [Clause.toPCRPoly_eq_prod, Std.Sat.Literal.negate]
+        simp [Clause.toPCRPoly_eq_prod, Std.Internal.Sat.Literal.negate]
       exact this ▸ CNF.toPCRPoly_mem_toPCRPolys (by simp [φ])
     have hq₂ : (X ((0 : Fin 1), true) : MvPolynomial (Literal (Fin 1)) (ZMod 3)) ∈
         φ.toPCRPolys (ZMod 3) := by
       have : Clause.toPCRPoly [(0, false), (0, false)] (ZMod 3) = X ((0 : Fin 1), true) := by
-        simp [Clause.toPCRPoly_eq_prod, Std.Sat.Literal.negate]
+        simp [Clause.toPCRPoly_eq_prod, Std.Internal.Sat.Literal.negate]
       exact this ▸ CNF.toPCRPoly_mem_toPCRPolys (by simp [φ])
     exact pcr_refutableInDegree_one_of_units hq₁ hq₂
   · rintro ⟨ls, hls, h1, hd⟩

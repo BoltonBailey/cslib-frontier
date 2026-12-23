@@ -135,7 +135,8 @@ private theorem distance_one : distance (fun _ : ZMod 1 => (1 : ZMod 3)) = 1 := 
       (hammingDist (fun _ : ZMod 1 => (1 : ZMod 3))
         (0 : ZMod 1 →+ ZMod 3) : ℝ) / Fintype.card (ZMod 1) := by
     convert hh using 1; congr 3
-  simpa [hd] using hh'
+  rw [hd] at hh'
+  simpa using hh'
 
 open Classical in
 /-- A single error on `ZMod 3` gives an exact nonhomomorphic rejection probability. -/

@@ -50,7 +50,7 @@ no arcs, is excluded separately; this proof is the library's own.
 
 namespace Cslib.Logic.PL
 
-open Std.Sat (Literal)
+open Std.Internal.Sat (Literal)
 
 variable {V : Type*}
 
@@ -64,7 +64,7 @@ def CNF.Implies (φ : CNF V) (ℓ ℓ' : Literal V) : Prop :=
 theorem holds_negate (σ : V → Bool) (ℓ : Literal V) :
     σ ℓ.negate.1 = ℓ.negate.2 ↔ ¬ σ ℓ.1 = ℓ.2 := by
   obtain ⟨v, b⟩ := ℓ
-  cases b <;> simp [Std.Sat.Literal.negate]
+  cases b <;> simp [Std.Internal.Sat.Literal.negate]
 
 namespace CNF.Implies
 
@@ -186,7 +186,8 @@ theorem CNF.satisfiable_of_width_le_two {φ : CNF V} (hw : ∀ c ∈ φ, c.lengt
   have hR : ∀ m, R m → σ m.1 = m.2 := by
     rintro ⟨v, b⟩ hm
     cases b
-    · have : ¬ R (v, true) := fun h => hcons _ hm (by simpa [Std.Sat.Literal.negate] using h)
+    · have : ¬ R (v, true) :=
+        fun h => hcons _ hm (by simpa [Std.Internal.Sat.Literal.negate] using h)
       simp [σ, this, hm]
     · simp [σ, hm]
   refine ⟨σ, (CNF.eval_eq_true_iff σ φ).mpr fun c hc => ?_⟩

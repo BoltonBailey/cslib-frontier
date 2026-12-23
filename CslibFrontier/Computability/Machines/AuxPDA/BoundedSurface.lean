@@ -515,8 +515,7 @@ private theorem boundedWorkHeadMove_eq_some_iff {s : ℕ} (u v : Turing.window s
   have hu := Finset.mem_Icc.mp u.property
   have hv := Finset.mem_Icc.mp v.property
   cases step <;>
-    simp only [boundedWorkHeadMove, SignType.zero_eq_zero, SignType.neg_eq_neg_one,
-      SignType.pos_eq_one, SignType.coe_zero, SignType.coe_neg_one, SignType.coe_one] <;>
+    simp only [boundedWorkHeadMove, SignType.coe_zero, SignType.coe_neg_one, SignType.coe_one] <;>
     (try split_ifs) <;> simp only [Option.some.injEq, false_iff] <;> omega
 
 /-- Test the destination head and contents of a single work tape after a fixed action. -/

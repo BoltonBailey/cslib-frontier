@@ -292,8 +292,9 @@ theorem Derivation.findsFalsifiedClause_toDecisionTree (d : φ.Derivation []) :
 omit [DecidableEq V] in
 /-- If the negation of `l` is among `(u, s) :: π` and `l` is not `(u, !s)`, it is among `π`. -/
 theorem _root_.Cslib.Logic.PL.Literal.negate_mem_of_mem_cons {π : List (Literal V)} {u : V}
-    {s : Bool} {l : Literal V} (h : Std.Sat.Literal.negate l ∈ (u, s) :: π) (hne : l ≠ (u, !s)) :
-    Std.Sat.Literal.negate l ∈ π :=
+    {s : Bool} {l : Literal V} (h : Std.Internal.Sat.Literal.negate l ∈ (u, s) :: π)
+    (hne : l ≠ (u, !s)) :
+    Std.Internal.Sat.Literal.negate l ∈ π :=
   (List.mem_cons.1 h).resolve_left fun heq => hne <|
     Prod.ext (congrArg Prod.fst heq : l.1 = u)
       ((Bool.not_not l.2).symm.trans (congrArg Bool.not (congrArg Prod.snd heq : (!l.2) = s)))

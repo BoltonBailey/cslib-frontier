@@ -179,7 +179,7 @@ theorem test_correlatedAgreement_unique_positive :
       u0Corrupt u1Corrupt S hS hclose
   -- Reed–Solomon codewords of dimension `3` agreeing at `3` points are equal.
   have hcard : 3 ≤ (D'.erase 0).card := by
-    have hge := Finset.pred_card_le_card_erase (s := D') (a := (0 : Fin 5))
+    have hge := Finset.card_sub_one_le_card_erase (s := D') (a := (0 : Fin 5))
     simp only [Fintype.card_fin] at hD'
     omega
   have hv₀_eq : v₀ = v0True := by

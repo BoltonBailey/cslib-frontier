@@ -761,20 +761,21 @@ theorem bdWeakQ_forward (M : MultiTapeTM K Bool State) {input : List Bool}
     | none =>
       exact ⟨hnc0, by simpa [moveInputPos_zero, BdWeakQ] using hwk⟩
     | some q' =>
-      have hmv_neg : (moveInputPos pos .neg).val = pos.val - 1 := val_moveInputPos_neg pos
-      have hmv_pos : (moveInputPos pos .pos).val = min (pos.val + 1) (input.length + 1) :=
+      have hmv_neg : (moveInputPos pos (-1)).val = pos.val - 1 := val_moveInputPos_neg pos
+      have hmv_pos : (moveInputPos pos 1).val = min (pos.val + 1) (input.length + 1) :=
         val_moveInputPos_pos pos
       rcases (by omega : bd = 0 ∨ bd = 1 ∨ bd = 2) with rfl | rfl | rfl
       · cases act.inputTape <;>
           simp only [clampInputMove, paddedBoundaryRunNext, Option.getD_some,
-            SignType.zero_eq_zero, moveInputPos_zero, hmv_pos, show (0 : Fin 3) ≠ 2 by decide,
-            show (1 : Fin 3) ≠ 0 by decide, show (1 : Fin 3) ≠ 2 by decide,
-            show (0 : SignType) ≠ .pos by decide,
-            true_and, false_and, reduceCtorEq, ↓reduceIte] at hwk ⊢ <;>
+            SignType.neg_eq_neg_one, SignType.pos_eq_one, moveInputPos_zero, hmv_pos,
+            show (0 : Fin 3) ≠ 2 by decide, show (1 : Fin 3) ≠ 0 by decide,
+            show (1 : Fin 3) ≠ 2 by decide, show (0 : SignType) ≠ 1 by decide,
+            show (0 : SignType) ≠ -1 by decide, show (1 : SignType) ≠ -1 by decide,
+            true_and, false_and, ↓reduceIte] at hwk ⊢ <;>
           exact ⟨⟨fun _ => by decide, fun hp => by omega⟩, by omega⟩
       · cases act.inputTape <;>
           simp only [clampInputMove, paddedBoundaryRunNext, Option.getD_some,
-            SignType.zero_eq_zero, moveInputPos_zero, hmv_neg, hmv_pos,
+            SignType.neg_eq_neg_one, SignType.pos_eq_one, moveInputPos_zero, hmv_neg, hmv_pos,
             show (1 : Fin 3) ≠ 0 by decide, show (1 : Fin 3) ≠ 2 by decide,
             Bool.false_eq_true, false_and, ↓reduceIte] at hwk ⊢
         · exact ⟨hnc0, hwk⟩
@@ -782,10 +783,12 @@ theorem bdWeakQ_forward (M : MultiTapeTM K Bool State) {input : List Bool}
         · exact ⟨⟨fun _ => by decide, fun hp => by omega⟩, by omega⟩
       · cases act.inputTape <;>
           simp only [clampInputMove, paddedBoundaryRunNext, Option.getD_some,
-            SignType.zero_eq_zero, moveInputPos_zero, hmv_neg, show (2 : Fin 3) ≠ 0 by decide,
-            show (1 : Fin 3) ≠ 0 by decide, show (1 : Fin 3) ≠ 2 by decide,
-            show (0 : SignType) ≠ .neg by decide,
-            true_and, false_and, reduceCtorEq, ↓reduceIte] at hwk ⊢ <;>
+            SignType.neg_eq_neg_one, SignType.pos_eq_one, moveInputPos_zero, hmv_neg,
+            show (2 : Fin 3) ≠ 0 by decide, show (1 : Fin 3) ≠ 0 by decide,
+            show (1 : Fin 3) ≠ 2 by decide, show (0 : SignType) ≠ -1 by decide,
+            show (0 : SignType) ≠ 1 by decide, show (-1 : SignType) ≠ 1 by decide,
+            show (1 : SignType) ≠ -1 by decide,
+            true_and, false_and, ↓reduceIte] at hwk ⊢ <;>
           exact ⟨⟨fun hp => by omega, fun _ => by decide⟩, by omega⟩
 
 private theorem backwardSafe_of_noClamp {input : List Bool} {q : PaddedBdState State}
@@ -847,30 +850,32 @@ theorem bdWeakQ_backward (M : MultiTapeTM K Bool State) {input : List Bool}
         simpa [moveInputPos_zero, BdWeakQ] using hwk
     | some q' =>
       rw [hact, Option.getD_some] at hwk
-      have hmv_neg : (moveInputPos pos .neg).val = pos.val - 1 := val_moveInputPos_neg pos
-      have hmv_pos : (moveInputPos pos .pos).val = min (pos.val + 1) (input.length + 1) :=
+      have hmv_neg : (moveInputPos pos (-1)).val = pos.val - 1 := val_moveInputPos_neg pos
+      have hmv_pos : (moveInputPos pos 1).val = min (pos.val + 1) (input.length + 1) :=
         val_moveInputPos_pos pos
       rcases (by omega : bd = 0 ∨ bd = 1 ∨ bd = 2) with rfl | rfl | rfl
       · have hinp : inp = none := by
           simpa [lmtInpOk, Option.isNone_iff_eq_none] using hok
         cases ha : act.inputTape <;>
           simp only [clampInputMove, paddedBoundaryRunNext, BdWeakQ,
+            SignType.neg_eq_neg_one, SignType.pos_eq_one,
             show (0 : Fin 3) ≠ 2 by decide, show (1 : Fin 3) ≠ 0 by decide,
-            show (1 : Fin 3) ≠ 2 by decide, show (0 : SignType) ≠ .pos by decide,
-            true_and, false_and, reduceCtorEq, ↓reduceIte, ha] at hwk ⊢
+            show (1 : Fin 3) ≠ 2 by decide, show (0 : SignType) ≠ 1 by decide,
+            show (0 : SignType) ≠ -1 by decide, show (1 : SignType) ≠ -1 by decide,
+            true_and, false_and, ↓reduceIte, ha] at hwk ⊢
         · exact backwardSafe_of_noClamp hnc0 fun _ => by
             simpa [moveInputPos_zero, BdWeakQ] using hwk
         · exact backwardSafe_of_noClamp hnc0 fun _ => by
             simpa [moveInputPos_zero, BdWeakQ] using hwk
         · refine backwardSafe_of_noClamp ⟨fun hp => by omega, fun hp => by omega⟩ fun hmat => ?_
           have hor := (inputAt_eq_none_iff input _).mp (hmat.trans hinp)
-          have hneg : -(SignType.pos : SignType) = .neg := by decide
-          rw [hneg, hmv_neg] at hor
-          simp only [BdWeakQ, ↓reduceIte, hneg, hmv_neg]
+          rw [hmv_neg] at hor
+          simp only [BdWeakQ, ↓reduceIte, hmv_neg]
           omega
       · obtain ⟨b, rfl⟩ := Option.isSome_iff_exists.mp (by simpa [lmtInpOk] using hok)
         cases ha : act.inputTape <;>
           simp only [clampInputMove, paddedBoundaryRunNext, BdWeakQ,
+            SignType.neg_eq_neg_one, SignType.pos_eq_one,
             show (1 : Fin 3) ≠ 0 by decide, show (1 : Fin 3) ≠ 2 by decide,
             Bool.false_eq_true, false_and, ↓reduceIte, ha] at hwk ⊢
         · exact backwardSafe_of_noClamp hnc0 fun hmat => by
@@ -886,14 +891,16 @@ theorem bdWeakQ_backward (M : MultiTapeTM K Bool State) {input : List Bool}
           simpa [lmtInpOk, show (2 : Fin 3) ≠ 1 by decide, Option.isNone_iff_eq_none] using hok
         cases ha : act.inputTape <;>
           simp only [clampInputMove, paddedBoundaryRunNext, BdWeakQ,
+            SignType.neg_eq_neg_one, SignType.pos_eq_one,
             show (2 : Fin 3) ≠ 0 by decide, show (1 : Fin 3) ≠ 0 by decide,
-            show (1 : Fin 3) ≠ 2 by decide, show (0 : SignType) ≠ .neg by decide,
-            true_and, false_and, reduceCtorEq, ↓reduceIte, ha] at hwk ⊢
+            show (1 : Fin 3) ≠ 2 by decide, show (0 : SignType) ≠ -1 by decide,
+            show (0 : SignType) ≠ 1 by decide, show (-1 : SignType) ≠ 1 by decide,
+            true_and, false_and, ↓reduceIte, ha] at hwk ⊢
         · exact backwardSafe_of_noClamp hnc0 fun _ => by
             simpa [moveInputPos_zero, BdWeakQ, show (2 : Fin 3) ≠ 0 by decide] using hwk
         · refine backwardSafe_of_noClamp ⟨fun hp => by omega, fun hp => by omega⟩ fun hmat => ?_
           have hor := (inputAt_eq_none_iff input _).mp (hmat.trans hinp)
-          have hpos : -(SignType.neg : SignType) = .pos := by decide
+          have hpos : -(-1 : SignType) = 1 := by decide
           rw [hpos, hmv_pos] at hor
           simp only [BdWeakQ, show (2 : Fin 3) ≠ 0 by decide, ↓reduceIte, hpos, hmv_pos]
           omega

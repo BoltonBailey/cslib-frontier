@@ -1155,7 +1155,7 @@ private example : dirichletFirstEig (∅ : Set (EuclideanSpace ℝ (Fin 1))) = 0
 -- Quantitative 1D check: `1 / 4 ≤ dirichletFirstEig (ball 0 1)`.
 private example :
     (1 / 4 : ℝ) ≤ dirichletFirstEig (Metric.ball (0 : EuclideanSpace ℝ (Fin 1)) 1) := by
-  refine le_csInf (dirichletFirstEig_set_nonempty ⟨0, (Metric.isOpen_ball (α := EuclideanSpace ℝ
+  refine le_csInf (dirichletFirstEig_set_nonempty ⟨0, (Metric.isOpen_ball (X := EuclideanSpace ℝ
     (Fin 1))).interior_eq.symm ▸ Metric.mem_ball_self zero_lt_one⟩) ?_
   rintro _ ⟨f, hf_cd, hf_cs, hts, hf_pos, rfl⟩
   let e1 : ℝ ≃ₗᵢ[ℝ] EuclideanSpace ℝ (Fin 1) :=

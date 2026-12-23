@@ -343,7 +343,8 @@ private theorem chooseInterpolantF2Iter_eq (a : ℕ) (vals : List Bool) :
           List.foldl_append, List.foldl_cons, List.foldl_nil, List.map_reverse, List.map_map,
           ← List.map_reverse]
         have hstep : (fun j => diffStepF2^[j] (v :: rest)) ∘ (· + 1) =
-            fun j => diffStepF2^[j] (diffStepF2 (v :: rest)) := funext fun _ => rfl
+            fun j => diffStepF2^[j] (diffStepF2 (v :: rest)) :=
+          funext fun _ => Function.iterate_succ_apply ..
         rw [hstep, ih (diffStepF2 (v :: rest)) (by simpa [diffStepF2] using hl)]
         simp [chooseInterpolantF2]
   unfold chooseInterpolantF2Iter diffTables

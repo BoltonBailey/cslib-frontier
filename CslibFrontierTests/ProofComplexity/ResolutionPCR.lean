@@ -29,7 +29,7 @@ private def repeatedClause (n : ℕ) (b : Bool) : Clause Unit :=
 example (n : ℕ) (b : Bool) :
     (repeatedClause n b).toPCRPoly ℚ = X ((), !b) ∧
     (repeatedClause n b).toPoly ℚ = X ((), !b) ^ (n + 1) := by
-  simp [repeatedClause, Clause.toPCRPoly, Clause.toPoly, Std.Sat.Literal.negate,
+  simp [repeatedClause, Clause.toPCRPoly, Clause.toPoly, Std.Internal.Sat.Literal.negate,
     List.toFinset_replicate_of_ne_zero (Nat.succ_ne_zero n)]
 
 /-- Width, support size, and squarefree degree stay fixed while the old degree grows. -/
@@ -154,7 +154,7 @@ example : ∃ ms, PC.IsProof (sharedLiteralCNF.toPCRPolys ℚ) ms ∧
   obtain ⟨ms, hms, hlines, hs, hd⟩ := sharedLiteral_isProof.exists_pcr (R := ℚ) (w := 2)
     (by decide)
   refine ⟨ms, hms, ?_, by simpa [sharedLiteralProof] using hs, hd⟩
-  simpa [Clause.toPCRPoly, Std.Sat.Literal.negate] using
+  simpa [Clause.toPCRPoly, Std.Internal.Sat.Literal.negate] using
     hlines [(true, true), (true, true)] (by decide)
 
 /-! ### Empty variable type -/

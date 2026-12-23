@@ -271,7 +271,7 @@ private theorem propagate_derivedHints {log : LRATLog φ} {memo : Assign} {τ : 
         refine propagate_derivedHints T (r :: hs) hreasons.tail hdec' hred' fun t hτ hd =>
           propagateHints_cons_unit (l := l) (LRATLog.find?_of_clause? hR)
             (fun z hz hne => (hred l r R List.mem_cons_self hm hR z hz hne).elim (hτ _) fun hm' =>
-              hd _ ((hreasons.reason hR).2 z hz hne) (by simpa [Std.Sat.Literal.negate]))
+              hd _ ((hreasons.reason hR).2 z hz hne) (by simpa [Std.Internal.Sat.Literal.negate]))
             (h _ (fun y hy => List.mem_cons_of_mem _ (hτ y hy)) fun y hy hm' =>
               (mem_lits_cons.1 hy).elim (· ▸ List.mem_cons_self) fun hy =>
                 List.mem_cons_of_mem _ (hd y hy hm'))
@@ -320,11 +320,11 @@ theorem Learned.propagateHints_redundant {T : XTrail} (L : Learned log₀ A (XTr
     let r := redundant log₀ reasonCode inC deep fuel L.lit C memo₀
     propagateHints log₀.db
       ((L.lit :: C.filter fun y => !(y == L.lit) && !r.memo.holds (y.1, true)).map
-        Std.Sat.Literal.negate)
+        Std.Internal.Sat.Literal.negate)
       (derivedHints T r.memo ++ L.hints) = true := by
   intro C r
   let D := L.lit :: C.filter fun y => !(y == L.lit) && !r.memo.holds (y.1, true)
-  change propagateHints log₀.db (D.map Std.Sat.Literal.negate) _ = true
+  change propagateHints log₀.db (D.map Std.Internal.Sat.Literal.negate) _ = true
   have hspec := (redundant_spec (log := log₀) (reasonCode := reasonCode) (inC := inC)
     (deep := deep) (fuel := fuel) (lit := L.lit) (C := C)
     (fun w hw => absurd hw (by simp [hmemo₀ w])) hmemo₀).1
@@ -347,11 +347,12 @@ theorem Learned.propagateHints_redundant {T : XTrail} (L : Learned log₀ A (XTr
       obtain ⟨y, hy, hyz⟩ := hinC z.1 hC
       have hyz' : y = z := negate_inj (eq_of_mem_lits hnd
         (L.false_below y hy fun h => L.undef (h ▸ hyz ▸ Trail.mem_vars_of_negate_mem hzT))
-        hzT (by simpa [Std.Sat.Literal.negate] using hyz))
-      exact hyz' ▸ (hD y hy).imp (List.mem_map_of_mem (f := Std.Sat.Literal.negate)) And.right) .inr
+        hzT (by simpa [Std.Internal.Sat.Literal.negate] using hyz))
+      exact hyz' ▸ (hD y hy).imp
+        (List.mem_map_of_mem (f := Std.Internal.Sat.Literal.negate)) And.right) .inr
   · obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
     exact (hD y hy).elim (fun h' => hτ _ (List.mem_map_of_mem h')) fun ⟨hyl, h'⟩ =>
-      hd _ (L.false_below y hy hyl) (by simpa [Std.Sat.Literal.negate] using h')
+      hd _ (L.false_below y hy hyl) (by simpa [Std.Internal.Sat.Literal.negate] using h')
 
 /-- `derivedHints` of the entries below position `p`, read in one pass from the arrays of the
 trail. -/

@@ -102,9 +102,11 @@ class PublicImportTests(unittest.TestCase):
             # Compile only the checker and the tiny, pinned reference implementation. No Lake
             # build, shared outputs or library compilation is needed for these graph fixtures.
             commands = [
-                ["lean", "-DwarningAsError=true", "-o", str(build / "CheckInitImports.olean"),
+                ["lean", "-DwarningAsError=true", f"--root={ROOT / 'scripts'}",
+                 "-o", str(build / "CheckInitImports.olean"),
                  "scripts/CheckInitImports.lean"],
-                ["lean", "-DwarningAsError=true", "-o", str(closure), str(CLOSURE)],
+                ["lean", "-DwarningAsError=true", f"--root={CLOSURE.parents[2]}",
+                 "-o", str(closure), str(CLOSURE)],
                 ["lean", "-DwarningAsError=true", str(fixture)],
             ]
             for command in commands:
@@ -117,7 +119,8 @@ class PublicImportTests(unittest.TestCase):
             build = Path(temporary)
             env = {**os.environ, "LEAN_PATH": str(build)}
             compiled = subprocess.run(
-                ["lean", "-DwarningAsError=true", "-o", str(build / "CheckInitImports.olean"),
+                ["lean", "-DwarningAsError=true", f"--root={ROOT / 'scripts'}",
+                 "-o", str(build / "CheckInitImports.olean"),
                  "scripts/CheckInitImports.lean"],
                 cwd=ROOT, env=env, text=True, capture_output=True, timeout=60,
             )

@@ -9,6 +9,9 @@ module
 
 import CslibFrontier.Crypto.Computational.GroupAction.CSIDH
 import CslibFrontier.Crypto.Computational.GroupAction.Identification
+-- `import all` so `#print axioms` resolves Mathlib's private `dist_nonneg'` leaked through
+-- `PseudoMetricSpace.edist` under `backward.privateInPublic` in Lean 4.38.
+import all Mathlib.Topology.MetricSpace.Pseudo.Defs -- shake: keep
 
 /-!
 # Non-vacuity, attack witnesses, and sanity checks for group-action cryptography

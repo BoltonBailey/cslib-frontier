@@ -843,7 +843,7 @@ private theorem strictSignChanges_mulVec_lt_of_rank_le {m n r : ℕ}
   have hNdet : N.det = 0 := by_contra fun hne => by
     have hfull := Matrix.rank_of_det_ne_zero hne
     have hNrank : N.rank ≤ r := hNZ ▸ (Matrix.rank_mul_le_left _ _).trans
-      ((Matrix.rank_submatrix_le At idx id).trans hrank)
+      ((Matrix.rank_submatrix_le_of_finite_width At idx id).trans hrank)
     simp only [Fintype.card_fin] at hfull
     omega
   have hsum_zero := sum_alt_mul_det_borderCol_eq_zero ((At *ᵥ x) ∘ idx) W ε₀ hNdet

@@ -131,7 +131,7 @@ theorem vonMangoldtIdeal_eq_zero_iff (K : Type*) [Field K] [NumberField K] {I : 
     obtain ⟨P, k, hP, hk, rfl⟩ := hpp
     rw [vonMangoldtIdeal_pow_of_prime K hP hk] at h
     have hgt1 : 1 < Ideal.absNorm P :=
-      NumberField.HeightOneSpectrum.one_lt_absNorm (HeightOneSpectrum.ofPrime hP)
+      Ideal.one_lt_absNorm hP.ne_zero (Ideal.isPrime_of_prime hP).ne_top
     have hlog : 0 < Real.log (Ideal.absNorm P) := Real.log_pos (Nat.one_lt_cast.mpr hgt1)
     linarith
   · intro h
@@ -243,7 +243,7 @@ theorem tsum_vonMangoldtIdeal_dvd (K : Type*) [Field K] [NumberField K]
   · refine Finset.sum_congr rfl fun P _ ↦ ?_
     rw [Nat.cast_pow, Real.log_pow]
   · exact fun P _ ↦ Nat.cast_ne_zero.mpr
-      (pow_ne_zero _ (NumberField.HeightOneSpectrum.one_lt_absNorm P).bot_lt.ne')
+      (pow_ne_zero _ (Ideal.one_lt_absNorm P.ne_bot P.isPrime.ne_top).bot_lt.ne')
 
 private noncomputable def heightOneUnderPrime (K : Type*) [Field K]
     (P : HeightOneSpectrum (𝓞 K)) : Nat.Primes :=
@@ -365,7 +365,7 @@ private lemma sum_vonMangoldtIdeal_fiber_le (K : Type*) [Field K] [NumberField K
         rw [← map_pow, hPk₁, ← map_pow, hPeq, hPk₂, I₁.property, I₂.property]
       exact Subtype.ext (by
         rw [← hPk₁, ← hPk₂, hPeq, Nat.pow_right_injective
-          (NumberField.HeightOneSpectrum.one_lt_absNorm (HeightOneSpectrum.ofPrime hP₁)) hpow])
+          (Ideal.one_lt_absNorm hP₁.ne_zero (Ideal.isPrime_of_prime hP₁).ne_top) hpow])
     calc
       ∑ I : {I : Ideal (𝓞 K) // Ideal.absNorm I = p ^ m}, vonMangoldtIdeal K I
         = ∑ I ∈ A, vonMangoldtIdeal K I := by
@@ -441,7 +441,7 @@ section LogDeriv
 private lemma norm_idealPrime_cpow_lt_one {K : Type*} [Field K] [NumberField K]
     (P : HeightOneSpectrum (𝓞 K)) {s : ℂ} (hs : 1 < s.re) :
     ‖(Ideal.absNorm P.asIdeal : ℂ) ^ (-s)‖ < 1 := by
-  have hgt : 1 < Ideal.absNorm P.asIdeal := NumberField.HeightOneSpectrum.one_lt_absNorm P
+  have hgt : 1 < Ideal.absNorm P.asIdeal := Ideal.one_lt_absNorm P.ne_bot P.isPrime.ne_top
   have hpos : (0 : ℝ) < Ideal.absNorm P.asIdeal := by positivity
   rw [← Complex.ofReal_natCast, Complex.norm_cpow_eq_rpow_re_of_pos hpos, Complex.neg_re]
   exact Real.rpow_lt_one_of_one_lt_of_neg (Nat.one_lt_cast.mpr hgt) (by linarith)
@@ -722,15 +722,15 @@ theorem norm_dedekindZeta_le_riemannZeta_pow (K : Type*) [Field K] [NumberField 
     intro P
     refine (re_neg_log_one_sub_le_real_neg_log (norm_idealPrime_cpow_lt_one P hs)).trans ?_
     have hP_pos : (0 : ℝ) < Ideal.absNorm P.asIdeal := by
-      exact_mod_cast (NumberField.HeightOneSpectrum.one_lt_absNorm P).bot_lt
+      exact_mod_cast (Ideal.one_lt_absNorm P.ne_bot P.isPrime.ne_top).bot_lt
     let p := heightOneUnderPrime K P
     have hp_pos : (0 : ℝ) < (p : ℝ) := Nat.cast_pos.mpr p.prop.pos
     have hnorm_P : ‖(Ideal.absNorm P.asIdeal : ℂ) ^ (-s)‖ =
         (Ideal.absNorm P.asIdeal : ℝ) ^ (-s.re) := by
       rw [← Complex.ofReal_natCast, Complex.norm_cpow_eq_rpow_re_of_pos hP_pos, Complex.neg_re]
     have hle_norm : (p : ℕ) ≤ Ideal.absNorm P.asIdeal :=
-      Nat.le_of_dvd (NumberField.HeightOneSpectrum.one_lt_absNorm P).bot_lt
-        (Int.absNorm_under_dvd_absNorm P.asIdeal)
+      Nat.le_of_dvd (Ideal.one_lt_absNorm P.ne_bot P.isPrime.ne_top).bot_lt
+        (Ideal.absNorm_dvd_absNorm_of_liesOver _ P.asIdeal)
     have hrpow_le : (Ideal.absNorm P.asIdeal : ℝ) ^ (-s.re) ≤ (p : ℝ) ^ (-s.re) := by
       rw [Real.rpow_neg hP_pos.le, Real.rpow_neg hp_pos.le]
       exact inv_anti₀ (Real.rpow_pos_of_pos hp_pos _)

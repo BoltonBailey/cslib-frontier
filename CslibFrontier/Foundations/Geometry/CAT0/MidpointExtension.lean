@@ -106,7 +106,7 @@ theorem dist_sq_midpoint_slices_of_linked {X J I : Type*} [MetricSpace X] [Compl
   have h0 (s : J → Option A) (t : I → Option A) :
       (∑ j, midpointLinkLength d a b (s j) (s j) ^ 2) = 0 ∧
         (∑ i, midpointLinkLength d a b (t i) (t i) ^ 2) = 0 :=
-    (add_eq_zero_iff_of_nonneg (sum_nonneg fun _ _ => sq_nonneg _)
+    (add_eq_zero_iff_of_nonneg_left (sum_nonneg fun _ _ => sq_nonneg _)
       (sum_nonneg fun _ _ => sq_nonneg _)).mp <| by
         simpa using (hg s s t t (fun _ => .refl _) (fun _ => .refl _)).symm
   have h₁ (s : J → Option A) : dist (g s x) (g s y) ^ 2 = R x y := by

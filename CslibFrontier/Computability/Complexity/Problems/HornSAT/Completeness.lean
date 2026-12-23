@@ -531,7 +531,7 @@ private theorem flipTransducer_run_clauseBits (c : Clause ℕ) (rest : List Bool
   | nil => rfl
   | cons l ls ih =>
     rcases l with ⟨v, b⟩
-    simp only [List.flatMap_cons, List.map_cons, Std.Sat.Literal.negate, List.append_assoc,
+    simp only [List.flatMap_cons, List.map_cons, Std.Internal.Sat.Literal.negate, List.append_assoc,
       flipTransducer_run_literalBits] at ih ⊢
     rw [ih]
 

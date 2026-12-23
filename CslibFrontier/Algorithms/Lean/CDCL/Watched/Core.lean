@@ -379,7 +379,8 @@ theorem Trail.mem_lits_of_mem_vars {M : Trail} {v : ℕ} (h : v ∈ Trail.vars M
 theorem not_mem_vars_of_undef {M : Trail} {l : Literal ℕ} (h₁ : l ∉ Trail.lits M)
     (h₂ : l.negate ∉ Trail.lits M) : l.1 ∉ Trail.vars M := fun hv => by
   obtain ⟨v, b⟩ := l
-  rcases Trail.mem_lits_of_mem_vars hv with h | h <;> cases b <;> simp_all [Std.Sat.Literal.negate]
+  rcases Trail.mem_lits_of_mem_vars hv with h | h <;> cases b <;>
+    simp_all [Std.Internal.Sat.Literal.negate]
 
 /-- The literals below a decision of a trail are on the trail. -/
 theorem lits_below {N M₀ : Trail} {d x : Literal ℕ} (hx : x ∈ Trail.lits M₀) :

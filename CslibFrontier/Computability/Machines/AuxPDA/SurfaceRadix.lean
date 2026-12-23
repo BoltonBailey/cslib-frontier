@@ -270,7 +270,7 @@ private theorem workMoveFits_iff {s : ℕ} (z : Turing.window s) (d : SignType) 
   dsimp only [Turing.window]
   rw [Finset.mem_Icc]
   cases d with
-  | neg =>
+  | neg_one =>
     change decide (0 < (z.val + s).toNat) = true ↔
       -(s : ℤ) ≤ z.val + (-1 : ℤ) ∧ z.val + (-1 : ℤ) ≤ s
     rw [decide_eq_true_eq]
@@ -278,7 +278,7 @@ private theorem workMoveFits_iff {s : ℕ} (z : Turing.window s) (d : SignType) 
   | zero =>
     simp only [workMoveFits, SignType.cast, add_zero, true_iff]
     exact hz
-  | pos =>
+  | one =>
     change decide ((z.val + s).toNat < 2 * s) = true ↔
       -(s : ℤ) ≤ z.val + (1 : ℤ) ∧ z.val + (1 : ℤ) ≤ s
     rw [decide_eq_true_eq]

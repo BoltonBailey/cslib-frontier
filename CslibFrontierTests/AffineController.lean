@@ -89,8 +89,7 @@ example (a₀ : BitString 0 → (BitString 2 →ᵃ[Bool] BitString 2))
 /-! ### Axiom guards -/
 
 /--
-info: 'Cslib.Circuits.Boolean.Iteration.controlledMap_iterate' depends on axioms:
-[propext, Quot.sound]
+info: 'Cslib.Circuits.Boolean.Iteration.controlledMap_iterate' does not depend on any axioms
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms controlledMap_iterate

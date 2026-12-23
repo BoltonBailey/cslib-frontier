@@ -118,7 +118,7 @@ theorem hasDiminishingIncrements [Infinite K] : S.HasDiminishingIncrements := by
     rw [← iSup_labSum _ l, funext hzero, iSup_labSum, iSup_sum]
     change (⨆ i, (both i).map leftMap) ⊔ (⨆ j, (A j).map rightMap) = ⊤
     rw [← Submodule.map_iSup, ← Submodule.map_iSup, hb, hA, Submodule.map_top, Submodule.map_top,
-      LinearMap.sup_range_inl_inr]
+      LinearMap.range_inl, LinearMap.range_inr, Submodule.fst_sup_snd]
   let fBase : (α ⊕ β) ⊕ (α ⊕ γ) → E →ₗ[K] E × E :=
     Sum.elim (fun _ => leftMap) (Sum.elim (fun _ => rightMap) (fun _ => leftMap))
   let gBase : (α ⊕ β) ⊕ (α ⊕ γ) → E →ₗ[K] E × E :=

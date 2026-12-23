@@ -122,7 +122,7 @@ theorem card_le_rank_of_submatrix_eq_diagonal {ι : Type*} [Fintype ι] [Decidab
     (h : M.submatrix r c = diagonal d) : Fintype.card ι ≤ M.rank := by
   classical
   simpa only [h, rank_diagonal, Fintype.card_congr (Equiv.subtypeUnivEquiv hd)] using
-    rank_submatrix_le M r c
+    rank_submatrix_le_of_finite_width M r c
 
 /-- **Rank factorization**: a matrix with finitely many columns is the product of a matrix with
 `A.rank` columns and a matrix with `A.rank` rows. The first factor lists a basis of the column
@@ -218,7 +218,7 @@ theorem rank_map_le_rank_map_of_injective {R L : Type*} [Finite m] [CommRing R] 
     rw [← RingHom.map_det] at h0 ⊢
     rw [hψ (h0.trans ψ.map_zero.symm), map_zero]
   simpa only [Matrix.rank_of_det_ne_zero hdetL, Fintype.card_fin] using
-    Matrix.rank_submatrix_le (M.map ψ) f g
+    Matrix.rank_submatrix_le_of_finite_width (M.map ψ) f g
 
 omit [Finite n] in
 /-- The natural rank of a finite matrix agrees with the cardinal rank of its linear map. -/

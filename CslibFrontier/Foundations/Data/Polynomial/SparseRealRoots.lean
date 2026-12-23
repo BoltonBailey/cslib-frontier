@@ -153,7 +153,7 @@ theorem card_nonzero_roots_toFinset_le (P : Polynomial ℝ) :
 
 private theorem card_roots_toFinset_le_nonzero_add_one (P : Polynomial ℝ) :
     P.roots.toFinset.card ≤ (P.roots.toFinset.filter fun x : ℝ ↦ x ≠ 0).card + 1 := by
-  have h := Finset.pred_card_le_card_erase (s := P.roots.toFinset) (a := 0)
+  have h := Finset.card_sub_one_le_card_erase (s := P.roots.toFinset) (a := 0)
   rw [← Finset.filter_ne'] at h
   omega
 

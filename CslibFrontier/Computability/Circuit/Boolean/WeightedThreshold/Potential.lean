@@ -301,7 +301,7 @@ theorem eq_faceEval_iff (fixed : Finset (Fin g)) (val : Fin g → Bool) (x : Fin
   · rintro ⟨hfix, hfree⟩
     funext i
     induction i using Fin.strong_induction_on with
-    | h i ih =>
+    | ind i ih =>
       by_cases hi : i ∈ fixed
       · rw [hfix i hi, P.faceEval_of_mem hi]
       · rw [hfree i hi, P.faceEval_of_notMem hi, P.score_congr_lt x ih]

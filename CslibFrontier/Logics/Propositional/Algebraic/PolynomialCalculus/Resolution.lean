@@ -79,7 +79,7 @@ private theorem extend_clause {F ls : List (MvPolynomial (Literal V) R)} {c : Cl
       PC.degree ms ≤ max (PC.degree ls) S.card := by
   classical
   obtain ⟨ms, hms, hsub, hp, hs, hd⟩ :=
-    h.exists_prod_mul hc (S \ c.toFinset) Std.Sat.Literal.negate
+    h.exists_prod_mul hc (S \ c.toFinset) Std.Internal.Sat.Literal.negate
   have hcard : (S \ c.toFinset).card + c.width = S.card :=
     Finset.card_sdiff_add_card_eq_card hS
   rw [Clause.toPCRPoly_eq_prod, Finset.prod_sdiff hS] at hp
@@ -128,14 +128,17 @@ theorem PC.IsProof.exists_toPCRPoly_resolvent
   let q : MvPolynomial (Literal V) R := M * PCR.complementAxiom v
   obtain ⟨ms₁, hm₁, hls₁, ha, hs₁, hd₁⟩ := extend_clause h h₁ _ hleft
   have ha' : a ∈ ms₁ := by
-    simpa [Finset.prod_insert hposS, Std.Sat.Literal.negate, a, M, Clause.toPCRPoly, S] using ha
+    simpa [Finset.prod_insert hposS, Std.Internal.Sat.Literal.negate, a, M, Clause.toPCRPoly, S]
+      using ha
   obtain ⟨ms₂, hm₂, hls₂, hb, hs₂, hd₂⟩ := extend_clause hm₁ (hls₁ h₂) _ hright
   have hb' : b ∈ ms₂ := by
-    simpa [Finset.prod_insert hnegS, Std.Sat.Literal.negate, b, M, Clause.toPCRPoly, S] using hb
+    simpa [Finset.prod_insert hnegS, Std.Internal.Sat.Literal.negate, b, M, Clause.toPCRPoly, S]
+      using hb
   let base := PCR.complementAxiom v :: ms₂
   have hbase : PC.IsProof F base := hm₂.mem hcomp
   obtain ⟨ms₃, hm₃, hls₃, hq, hs₃, hd₃⟩ :=
-    hbase.exists_prod_mul (p := PCR.complementAxiom v) List.mem_cons_self S Std.Sat.Literal.negate
+    hbase.exists_prod_mul (p := PCR.complementAxiom v) List.mem_cons_self S
+      Std.Internal.Sat.Literal.negate
   have ha₃ : a ∈ ms₃ := hls₃ (List.mem_cons_of_mem _ (hls₂ ha'))
   have hb₃ : b ∈ ms₃ := hls₃ (List.mem_cons_of_mem _ hb')
   have hsum : PC.IsProof F ((a + b) :: ms₃) := by

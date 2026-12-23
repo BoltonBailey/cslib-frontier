@@ -167,7 +167,7 @@ private lemma mvkpt_closeStep_stage_bound {L : Language.{0, 0}} {α β γ : Type
       p ∈ mvkptCloseStep^[r + 1] S → p ∉ mvkptCloseStep^[r] S →
       p.fst + r + 1 ≤ S.sup Sigma.fst
   | 0, p, hp1, hp0 => by
-    simp only [Function.iterate_zero, id_eq] at hp1 hp0
+    simp only [Function.iterate_succ_apply', Function.iterate_zero, id_eq] at hp1 hp0
     rcases Finset.mem_union.mp hp1 with h | h
     · exact absurd h hp0
     · rcases Finset.mem_biUnion.mp h with ⟨a, haS, hpa⟩

@@ -112,7 +112,7 @@ private theorem pick (k l C : ℕ) (W U : J → Finset (Plane p q ι κ)) (hc : 
   refine ⟨hashMap r, S, hs, fun i hmem => ?_⟩
   have hh : C * excess (W i) r + excess (U i) r < C := lt_of_not_ge fun he => hi i hmem (by grind)
   have : #{v ∈ U i | hashMap r v = 0} - 1 ≤ excess (U i) r :=
-    pred_card_le_card_erase.trans_eq (congrArg card (filter_erase ..).symm)
+    card_sub_one_le_card_erase.trans_eq (congrArg card (filter_erase ..).symm)
   exact ⟨fun v hv he => by_contra fun hn =>
     (show 0 < excess (W i) r from card_pos.mpr ⟨v, by grind⟩).not_ge (by nlinarith), by omega⟩
 

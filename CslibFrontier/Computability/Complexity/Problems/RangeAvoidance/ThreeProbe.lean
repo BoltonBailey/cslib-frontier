@@ -149,6 +149,6 @@ private example :
   have h := hx j f
   rw [heq, hammingDist_self, zero_add,
     show indexedRepairCost 24 50000 = 132770 from by decide] at h
-  omega
+  exact Nat.le_of_add_le_add_right (b := 132770) h
 
 end Cslib.Circuits.Boolean

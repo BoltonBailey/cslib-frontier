@@ -171,8 +171,8 @@ theorem biTape_step (enc : Symbol ↪ List Bool) (action : Option (Option Symbol
         (fun _ => by omega) fun _ => by omega
   cases move with
   | zero => exact hwritten
-  | neg => exact (biTape_moveLeft enc).comp_linear hwritten
-  | pos => exact (biTape_moveRight enc).comp_linear hwritten
+  | neg_one => exact (biTape_moveLeft enc).comp_linear hwritten
+  | one => exact (biTape_moveRight enc).comp_linear hwritten
 
 end Tape
 
@@ -259,26 +259,26 @@ theorem finiteCfg_moveInputPos (move : SignType) : ComputableInOWithOutput
     encFiniteCfg encUnary (fun cfg => ((encFiniteCfg cfg).length + 1) ^ 2)
     (fun cfg => (encFiniteCfg cfg).length) := by
   cases move with
-  | neg =>
+  | neg_one =>
     refine ((unaryPred'.comp_linear finiteCfg_inputPos).of_enc_eq fun cfg =>
       congrArg encUnary ?_).mono 1 (fun _ => by nlinarith) fun _ => by omega
-    have h := val_moveInputPos_eq cfg.inputPos .neg
-    simp only [SignType.cast, Function.comp_def] at h ⊢
+    have h := val_moveInputPos_eq cfg.inputPos (-1)
+    simp only [SignType.coe_neg_one, Function.comp_def] at h ⊢
     lia
   | zero =>
     refine (finiteCfg_inputPos.of_enc_eq fun cfg => congrArg encUnary ?_).mono 1
       (fun _ => by nlinarith) fun _ => by omega
-    have h := val_moveInputPos_eq cfg.inputPos .zero
-    simp only [SignType.cast] at h ⊢
+    have h := val_moveInputPos_eq cfg.inputPos 0
+    simp only [SignType.coe_zero] at h ⊢
     lia
-  | pos =>
+  | one =>
     have hle := unaryLe.comp ((finiteCfg_inputPos (k := k) (State := State)).prod
       (bitsLengthUnary' finiteCfg_input))
     refine ((hle.ite (unarySucc'.comp_linear finiteCfg_inputPos) finiteCfg_inputPos).of_enc_eq
       fun cfg => congrArg encUnary ?_).mono 9 (fun cfg => ?_) fun cfg => ?_
-    · have h := val_moveInputPos_eq cfg.inputPos .pos
+    · have h := val_moveInputPos_eq cfg.inputPos 1
       have hp := cfg.inputPos.isLt
-      simp only [SignType.cast, Function.comp_def] at h ⊢
+      simp only [SignType.coe_one, Function.comp_def] at h ⊢
       split_ifs with hc <;> simp only [decide_eq_true_eq] at hc <;> omega
     all_goals
       have hfields := length_fields_le cfg

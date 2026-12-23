@@ -339,10 +339,10 @@ example : (refinement (w := 8) ⟨0, 2⟩ 1 rfl (by omega)).ExpectedAmortized (f
 
 /-- The operation list has at most two keys per epoch. -/
 theorem bounded : BoundedEpochKeys 2 ops := by
-  rw [BoundedEpochKeys.eq_1]
+  rw [BoundedEpochKeys.eq_def]
   refine ⟨by decide, ?_⟩
   change BoundedEpochKeys 2 ([.eval 0, .eval 1] : List (HashFamily.Op 2))
-  rw [BoundedEpochKeys.eq_1]
+  rw [BoundedEpochKeys.eq_def]
   exact ⟨by decide, trivial⟩
 
 /-- The run from allocation meets the `kWiseSpec` contract on the operation list. -/

@@ -43,7 +43,7 @@ open scoped BigOperators
 example : cornacchia 5 1 2 = some (2, 1) := by
   have hstep : cornacchiaStep 5 2 = (2, 1) := by
     unfold cornacchiaStep
-    rw [cornacchiaLoop.eq_1, dite_eq_right (by decide)]
+    rw [cornacchiaLoop.eq_def, dite_eq_right (by decide)]
   unfold cornacchia
   rw [hstep]
   exact ite_eq_left (by decide)
@@ -51,7 +51,7 @@ example : cornacchia 5 1 2 = some (2, 1) := by
 example : cornacchia 11 2 3 = some (3, 1) := by
   have hstep : cornacchiaStep 11 3 = (3, 1) := by
     unfold cornacchiaStep
-    rw [cornacchiaLoop.eq_1, dite_eq_right (by decide)]
+    rw [cornacchiaLoop.eq_def, dite_eq_right (by decide)]
   unfold cornacchia
   rw [hstep]
   exact ite_eq_left (by decide)
@@ -59,7 +59,7 @@ example : cornacchia 11 2 3 = some (3, 1) := by
 example : cornacchia 7 3 2 = some (2, 1) := by
   have hstep : cornacchiaStep 7 2 = (2, 1) := by
     unfold cornacchiaStep
-    rw [cornacchiaLoop.eq_1, dite_eq_right (by decide)]
+    rw [cornacchiaLoop.eq_def, dite_eq_right (by decide)]
   unfold cornacchia
   rw [hstep]
   exact ite_eq_left (by decide)
@@ -67,7 +67,7 @@ example : cornacchia 7 3 2 = some (2, 1) := by
 example : 2 ^ 2 + 1 * 1 ^ 2 = 5 := by
   have h : cornacchia 5 1 2 = some (2, 1) := by
     unfold cornacchia cornacchiaStep
-    rw [cornacchiaLoop.eq_1, dite_eq_right (by decide)]
+    rw [cornacchiaLoop.eq_def, dite_eq_right (by decide)]
     exact ite_eq_left (by decide)
   exact cornacchia_sound h
 

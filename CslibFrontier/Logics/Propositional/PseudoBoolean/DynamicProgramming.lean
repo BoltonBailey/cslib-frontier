@@ -73,7 +73,7 @@ public section
 
 namespace Cslib.Logic.PL.VeriPB
 
-open Std.Sat (Literal)
+open Std.Internal.Sat (Literal)
 open PBConstr
 
 /-! ### Encodings of maximization problems -/

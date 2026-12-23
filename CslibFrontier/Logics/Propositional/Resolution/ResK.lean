@@ -295,7 +295,7 @@ theorem ResSIsProof.toResK {s : ℕ} {φ : CNF V} {ls : List (DNF V)} (h : ResSI
     exact ⟨_, hpf.andIntro (hmem _ h₁) (hmem _ h₂) ((List.toFinset_card_le _).trans hlen_t),
       by simp only [List.length_cons]; omega, by grind⟩
   · rename_i D₁ D₂ J _ h₁ h₂ _ _
-    have hneg : Term.negate (J.map Std.Sat.Literal.negate) = J :=
+    have hneg : Term.negate (J.map Std.Internal.Sat.Literal.negate) = J :=
       List.map_map.trans (List.map_id'' (fun ⟨_, b⟩ => by cases b <;> rfl) J)
     have hpf1 : ResK.IsProof s φ ((D₂ ++ D₁) :: ls') := hpf.cut (hmem _ h₂) (hneg.symm ▸ hmem _ h₁)
     exact ⟨_, hpf1.weaken (F := D₁ ++ D₂) (.head _) (fun t ht => ⟨t, by grind, fun _ h => h⟩)
@@ -542,7 +542,7 @@ private theorem cnf_subclauses_cut_cons {φ : CNF V} {ls₁ : List (DNF V)} {ls_
         term_eval_eq_head_of_card_le_one ht_w, eq_of_literal_eval_not_false h.1, h.2.2]⟩
     exact ⟨c, hc, fun l hl => (List.mem_append.1 (dnfToClause_append _ _ ▸ hs l hl)).imp
       (fun hm => let ⟨_, hx, h⟩ := List.mem_map.1 (dnfToClause_map_singleton _ ▸ hm)
-        h ▸ congrArg Std.Sat.Literal.negate (eq_of_mem_of_card_le_one ht_w hx (.head _)))
+        h ▸ congrArg Std.Internal.Sat.Literal.negate (eq_of_mem_of_card_le_one ht_w hx (.head _)))
       (dnfToClause_append A B ▸ List.mem_append_right _)⟩
   have hC₀ : (dnfToClause (A ++ B)).eval σ₀ = false := (hC_eval σ₀).trans hσ₀
   if hvb : (v, b) ∈ dnfToClause (A ++ B) then

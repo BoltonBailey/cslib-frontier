@@ -184,7 +184,7 @@ theorem propagate_of_degree_eq_zero {c : PBConstr} (h : c.degree = 0) (ρ : List
 
 /-- The literals of the terms of `c` that the trail does not falsify. -/
 private theorem filter_map_snd (ρ : List (Literal ℕ)) (ts : List (ℕ × Literal ℕ)) :
-    (ts.map (·.2)).filter (fun l => !ρ.contains (Std.Sat.Literal.negate l)) =
+    (ts.map (·.2)).filter (fun l => !ρ.contains (Std.Internal.Sat.Literal.negate l)) =
       (ts.filter fun t => !falsified ρ t).map (·.2) :=
   List.filter_map
 
@@ -247,7 +247,7 @@ end VeriPB
 /-- **A clause without complementary literals normalizes to itself**: its distinct literals, in
 reverse order, with coefficient `1` and degree `1`. -/
 theorem Clause.normalize_toPB_of_not_isTautology {d : Clause ℕ}
-    (hd : ¬ ∃ l ∈ d, Std.Sat.Literal.negate l ∈ d) :
+    (hd : ¬ ∃ l ∈ d, Std.Internal.Sat.Literal.negate l ∈ d) :
     d.toPB.normalize = ⟨(d.dedup.map fun l => (1, l)).reverse, 1⟩ :=
   normalize_of_nodup (by
       simpa only [Clause.toPB, List.map_map, Function.comp_def, termVar] using
@@ -260,7 +260,7 @@ theorem Clause.normalize_toPB_of_not_isTautology {d : Clause ℕ}
 the assignment falsifying every term of the normal form, whose variables are distinct, gives the
 left side `0`. -/
 theorem Clause.degree_normalize_toPB_of_isTautology {d : Clause ℕ}
-    (hd : ∃ l ∈ d, Std.Sat.Literal.negate l ∈ d) :
+    (hd : ∃ l ∈ d, Std.Internal.Sat.Literal.negate l ∈ d) :
     d.toPB.normalize.degree = 0 :=
   normalize_degree_eq_zero fun σ =>
     (Clause.holds_toPB_iff σ d).2
@@ -268,7 +268,7 @@ theorem Clause.degree_normalize_toPB_of_isTautology {d : Clause ℕ}
 
 /-- A clause normalizes to a constraint of degree at most `1`. -/
 theorem Clause.degree_normalize_toPB_le (d : Clause ℕ) : d.toPB.normalize.degree ≤ 1 := by
-  by_cases hd : ∃ l ∈ d, Std.Sat.Literal.negate l ∈ d
+  by_cases hd : ∃ l ∈ d, Std.Internal.Sat.Literal.negate l ∈ d
   · simp [Clause.degree_normalize_toPB_of_isTautology hd]
   · simp [Clause.normalize_toPB_of_not_isTautology hd]
 
@@ -276,7 +276,7 @@ namespace VeriPB
 
 /-- The negation of a tautological clause conflicts at once. -/
 private theorem propagate_nil_negate_toPB_of_isTautology {d : Clause ℕ}
-    (hd : ∃ l ∈ d, Std.Sat.Literal.negate l ∈ d) :
+    (hd : ∃ l ∈ d, Std.Internal.Sat.Literal.negate l ∈ d) :
     propagate [] d.toPB.negate = none := by
   simp [propagate, slack, negate, falsified, coeffSum, Function.comp_def,
     Clause.degree_normalize_toPB_of_isTautology hd]
@@ -284,10 +284,10 @@ private theorem propagate_nil_negate_toPB_of_isTautology {d : Clause ℕ}
 /-- **The negation of a clause without complementary literals** forces the negation of each of
 its literals, starting from the empty trail. -/
 private theorem propagate_nil_negate_toPB {d : Clause ℕ}
-    (hd : ¬ ∃ l ∈ d, Std.Sat.Literal.negate l ∈ d) :
+    (hd : ¬ ∃ l ∈ d, Std.Internal.Sat.Literal.negate l ∈ d) :
     ∃ ρ, propagate [] d.toPB.negate = some ρ ∧
-      ∀ l, l ∈ ρ ↔ l ∈ d.map Std.Sat.Literal.negate :=
-  ⟨(d.dedup.map Std.Sat.Literal.negate).reverse,
+      ∀ l, l ∈ ρ ↔ l ∈ d.map Std.Internal.Sat.Literal.negate :=
+  ⟨(d.dedup.map Std.Internal.Sat.Literal.negate).reverse,
     by simp [propagate, slack, negate, Clause.normalize_toPB_of_not_isTautology hd, coeffSum,
       falsified, List.map_reverse, List.map_map, Function.comp_def, List.filter_map],
     by simp [List.mem_dedup]⟩
@@ -303,7 +303,7 @@ normalizes to degree `0` and propagates nothing; on a consistent trail its resid
 empty, and a literal it is unit on is already on the trail. -/
 theorem propagate_toPB (d : Clause ℕ) {ρ : List (Literal ℕ)} (hρ : TrailConsistent ρ) :
     propagate ρ d.toPB.normalize = d.unitStep ρ := by
-  by_cases hd : ∃ l ∈ d, Std.Sat.Literal.negate l ∈ d
+  by_cases hd : ∃ l ∈ d, Std.Internal.Sat.Literal.negate l ∈ d
   · rw [propagate_of_degree_eq_zero (Clause.degree_normalize_toPB_of_isTautology hd)]
     obtain ⟨x, hx, hnx⟩ := hd
     unfold Clause.unitStep
@@ -314,10 +314,11 @@ theorem propagate_toPB (d : Clause ℕ) {ρ : List (Literal ℕ)} (hρ : TrailCo
       obtain ⟨v, b⟩ := x
       have hl : l ∈ ρ := by
         by_cases hxl : (v, b) = l
-        · exact hxl ▸ by simpa [Std.Sat.Literal.negate] using hall (v, !b) hnx (by simp [← hxl])
+        · exact hxl ▸ by
+            simpa [Std.Internal.Sat.Literal.negate] using hall (v, !b) hnx (by simp [← hxl])
         · by_cases hnl : (v, !b) = l
           · exact hnl ▸ hall (v, b) hx hxl
-          · exact absurd (by simpa [Std.Sat.Literal.negate] using hall (v, !b) hnx hnl)
+          · exact absurd (by simpa [Std.Internal.Sat.Literal.negate] using hall (v, !b) hnx hnl)
               (trailConsistent_iff.1 hρ _ (hall (v, b) hx hxl))
       simp [hl]
     · rfl
@@ -414,7 +415,7 @@ private theorem exists_residual_eq_unit_of_asserting {c : PBConstr}
 normal form has degree `1`, and its asserting term is the one literal not false. -/
 theorem exists_residual_eq_unit_of_asserting_toPB (d : Clause ℕ) {ρ : List (Literal ℕ)}
     (ha : asserting ρ d.toPB.normalize = true) : ∃ l, d.residual ρ = .unit l := by
-  by_cases hd : ∃ l ∈ d, Std.Sat.Literal.negate l ∈ d
+  by_cases hd : ∃ l ∈ d, Std.Internal.Sat.Literal.negate l ∈ d
   · simp [asserting_of_degree_eq_zero (Clause.degree_normalize_toPB_of_isTautology hd)] at ha
   · have hN := Clause.normalize_toPB_of_not_isTautology hd
     rw [Clause.residual_congr_left (c' := d.toPB.normalize.terms.map (·.2))
@@ -534,8 +535,8 @@ private theorem rupHints_renameHints {J : List Entry} (hJ : (J.map Entry.num).No
     · simp at h
 
 private theorem consistent_map_negate {d : Clause ℕ}
-    (hd : ¬ ∃ l ∈ d, Std.Sat.Literal.negate l ∈ d) :
-    TrailConsistent (d.map Std.Sat.Literal.negate) :=
+    (hd : ¬ ∃ l ∈ d, Std.Internal.Sat.Literal.negate l ∈ d) :
+    TrailConsistent (d.map Std.Internal.Sat.Literal.negate) :=
   trailConsistent_iff.2 fun x hx hnx => by
     obtain ⟨l, hl, rfl⟩ := List.mem_map.1 hx
     obtain ⟨m, hm, hml⟩ := List.mem_map.1 hnx
@@ -545,10 +546,11 @@ private theorem consistent_map_negate {d : Clause ℕ}
 kernel conflicts at once, and otherwise it propagates the negated literals, the trail the LRAT
 checker starts from. -/
 private theorem rup_toPB {J : List Entry} (hJ : (J.map Entry.num).Nodup) (d : Clause ℕ)
-    (hs : List ℕ) (h : CNF.propagateHints (lratPart J) (d.map Std.Sat.Literal.negate) hs = true) :
+    (hs : List ℕ)
+    (h : CNF.propagateHints (lratPart J) (d.map Std.Internal.Sat.Literal.negate) hs = true) :
     rup (pbPart J) d.toPB (.neg :: CNF.renameHints (renPart J) hs) = true := by
   simp only [rup, rupHints, resolve]
-  by_cases hd : ∃ l ∈ d, Std.Sat.Literal.negate l ∈ d
+  by_cases hd : ∃ l ∈ d, Std.Internal.Sat.Literal.negate l ∈ d
   · rw [propagate_nil_negate_toPB_of_isTautology hd]
   · obtain ⟨ρ, hρ, hset⟩ := propagate_nil_negate_toPB hd
     rw [hρ]
@@ -675,9 +677,9 @@ private theorem propagateHints_of_rup {J : List Entry} (hJ : (J.map Entry.num).N
     (h0 : ∀ e ∈ J, 0 < e.num) (d : Clause ℕ) (hs : List ℕ)
     (hT : hintsTight (pbPart J) d.toPB.negate (.neg :: CNF.renameHints (renPart J) hs) [] = true)
     (h : rup (pbPart J) d.toPB (.neg :: CNF.renameHints (renPart J) hs) = true) :
-    CNF.propagateHints (lratPart J) (d.map Std.Sat.Literal.negate) hs = true := by
+    CNF.propagateHints (lratPart J) (d.map Std.Internal.Sat.Literal.negate) hs = true := by
   simp only [rup, rupHints, hintsTight, resolve] at h hT
-  by_cases hd : ∃ l ∈ d, Std.Sat.Literal.negate l ∈ d
+  by_cases hd : ∃ l ∈ d, Std.Internal.Sat.Literal.negate l ∈ d
   · simp [propagate_nil_negate_toPB_of_isTautology hd] at hT
   · obtain ⟨ρ, hρ, hset⟩ := propagate_nil_negate_toPB hd
     rw [hρ] at h hT

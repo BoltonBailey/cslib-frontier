@@ -202,7 +202,7 @@ private def unreduced : ClauseSet (Fin 3) :=
   {{(1, true)}, {(0, true), (1, true), (2, true)}}
 
 example :
-    (∀ C ∈ unreduced, ∀ l ∈ C, Std.Sat.Literal.negate l ∉ C) ∧
+    (∀ C ∈ unreduced, ∀ l ∈ C, Std.Internal.Sat.Literal.negate l ∉ C) ∧
     Heavy (fun _ => 1) unreduced 3 {(0, true)} ∧
     ¬ Reduced unreduced ∧
     {(1, true), (2, true)} ∈ intro unreduced 3 {(0, true)} true ∧

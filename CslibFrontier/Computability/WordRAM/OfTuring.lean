@@ -614,10 +614,10 @@ private theorem moveCode_spec {guard : ℕ → Prop} {x : Data (regs k)}
   cases d with
   | zero =>
     refine ⟨x, execWithin_skip.mono (by omega), ?_, fun _ _ _ => rfl, rfl⟩
-    simpa only [SignType.zero_eq_zero, SignType.coe_zero, add_zero, Function.update_eq_self]
+    simpa only [SignType.coe_zero, add_zero, Function.update_eq_self]
       using hT
-  | pos =>
-    simp only [SignType.pos_eq_one, SignType.coe_one] at hfit ⊢
+  | one =>
+    simp only [SignType.coe_one] at hfit ⊢
     unfold moveCode moveRight
     rcases (show 0 ≤ P i ∨ P i = -1 ∨ P i < -1 by omega) with hs | hs | hs
     · have hv := (tapeAddr_succ_of_nonneg (k := k) (n := n) (i := i) hs).symm
@@ -634,8 +634,8 @@ private theorem moveCode_spec {guard : ℕ → Prop} {x : Data (regs k)}
       wram_exec [hsi, hai, hz, hst, hl, hv, sgnOf_eq_zero_iff, tapeAddr_lt_iff, magOf_eq_zero_iff]
       exact ⟨hT.update i _ (by wram_simp [hsi]; unfold sgnOf; split_ifs <;> omega) (by wram_simp)
         (fun d _ _ => by wram_simp) rfl, fun d _ _ => by wram_simp, rfl⟩
-  | neg =>
-    simp only [SignType.neg_eq_neg_one, SignType.coe_neg_one, ← sub_eq_add_neg] at hfit ⊢
+  | neg_one =>
+    simp only [SignType.coe_neg_one, ← sub_eq_add_neg] at hfit ⊢
     unfold moveCode moveLeft
     rcases (show P i = 0 ∨ 0 < P i ∨ P i < 0 by omega) with hs | hs | hs
     · have hv : tapeAddr k n i (P i) + 1 = tapeAddr k n i (P i - 1) := by
@@ -727,20 +727,20 @@ private theorem headCode_spec {x : Data (regs k)} (hc : Consts n m x) {p : Fin (
   cases d with
   | zero =>
     exact ⟨x, execWithin_skip.mono (by omega), by simpa using hp, fun _ _ => rfl, rfl⟩
-  | neg =>
-    have hv : x.regs rHead - x.regs rOne = moveInputPos p .neg := by
-      simp only [SignType.cast] at hmv; rw [hp, hc.one]; omega
+  | neg_one =>
+    have hv : x.regs rHead - x.regs rOne = moveInputPos p (-1) := by
+      simp only [SignType.coe_neg_one] at hmv; rw [hp, hc.one]; omega
     refine ⟨_, (execWithin_sub (hv ▸ by fits)).mono (by omega), ?_, ?_, rfl⟩
     · wram_simp; exact hv
     · intro r hr; wram_simp
-  | pos =>
-    simp only [SignType.cast] at hmv
+  | one =>
+    simp only [SignType.coe_one] at hmv
     by_cases he : (p : ℕ) = n + 1
     · refine ⟨x, (ExecWithin.branch_pos ?_ execWithin_skip).mono (by omega), ?_, fun _ _ => rfl,
         rfl⟩
       · simp only [Cond.holds_eq, hp, hc.fin, he]
       · rw [hp]; omega
-    · have hv : x.regs rHead + x.regs rOne = moveInputPos p .pos := by
+    · have hv : x.regs rHead + x.regs rOne = moveInputPos p 1 := by
         rw [hp, hc.one]; omega
       refine ⟨_, ExecWithin.branch_neg ?_ (execWithin_add (hv ▸ hfit.of_le (by omega))), ?_, ?_,
         rfl⟩

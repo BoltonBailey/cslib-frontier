@@ -663,11 +663,12 @@ theorem satisfies_amplifyIterLabels (fallback : Constraint)
       (fun v => (amplifyIterLabels fallback rotate T q k g labels).getD v defaultSelectedAlphabet)
       e := by
   revert e
-  unfold amplifyIter amplifyIterLabels
+  rw [amplifyIter, amplifyIterLabels]
   induction k generalizing g labels with
   | zero => exact hsat
   | succ k ih =>
-    simp only [Function.iterate_succ_apply]
+    rw [Function.iterate_succ_apply, Function.iterate_succ_apply]
+    dsimp only [amplifyIterStep]
     exact @ih (g.amplify id fallback rotate T q)
       (amplifyLabels fallback rotate T q g labels)
       (satisfies_amplifyLabels fallback family rotate hrotate T q hsat)

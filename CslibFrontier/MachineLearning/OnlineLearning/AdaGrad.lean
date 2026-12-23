@@ -92,7 +92,7 @@ open scoped RealInnerProductSpace
 namespace Cslib.MachineLearning.OnlineLearning.OCO
 
 private theorem eq_zero_of_add_sq_eq_zero {s a : ℝ} (hs : 0 ≤ s) (h0 : s + a ^ 2 = 0) : a = 0 :=
-  sq_eq_zero_iff.mp ((add_eq_zero_iff_of_nonneg hs (sq_nonneg a)).mp h0).2
+  sq_eq_zero_iff.mp ((add_eq_zero_iff_of_nonneg_left hs (sq_nonneg a)).mp h0).2
 
 private theorem eq_zero_of_cumsum_sq_eq_zero {ε : ℝ} {a : ℕ → ℝ} {t : ℕ}
     (hε : 0 ≤ ε) (h0 : ε + ∑ k ∈ range (t + 1), (a k) ^ 2 = 0) : a t = 0 :=

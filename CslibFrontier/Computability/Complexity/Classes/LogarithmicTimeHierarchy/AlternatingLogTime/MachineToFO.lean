@@ -615,11 +615,13 @@ private theorem realize_dirAtFormula (h : WordTerm α) (tr : TraceVar k S B → 
         decide (d = .neg) := by
   cases d <;>
     simp only [dirAtFormula, Formula.realize_inf, Formula.realize_not, realize_packedBit_iff,
-      trBit, trStream, decide_true, Bool.eq_false_iff, ne_eq,
-      show decide (SignType.zero = .pos) = false from rfl,
-      show decide (SignType.zero = .neg) = false from rfl,
-      show decide (SignType.neg = .pos) = false from rfl,
-      show decide (SignType.pos = .neg) = false from rfl]
+      trBit, trStream, Bool.eq_false_iff, ne_eq,
+      show decide ((0 : SignType) = .pos) = false by decide,
+      show decide ((0 : SignType) = .neg) = false by decide,
+      show decide ((-1 : SignType) = .pos) = false by decide,
+      show decide ((-1 : SignType) = .neg) = true by decide,
+      show decide ((1 : SignType) = .pos) = true by decide,
+      show decide ((1 : SignType) = .neg) = false by decide]
 
 private theorem realize_traceAgreeFormula (h tPrev : WordTerm α)
     (tr₁ tr₂ : TraceVar k S B → WordTerm α) (v : α → Fin n) :

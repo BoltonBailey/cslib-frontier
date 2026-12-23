@@ -74,8 +74,7 @@ example :
 /-! ### Axiom guard -/
 
 /--
-info: 'Cslib.Complexity.ValiantVazirani.reduce_mem_UNSAT' depends on axioms:
-[propext, Classical.choice]
+info: 'Cslib.Complexity.ValiantVazirani.reduce_mem_UNSAT' depends on axioms: [propext]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.Complexity.ValiantVazirani.reduce_mem_UNSAT

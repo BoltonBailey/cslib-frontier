@@ -185,12 +185,12 @@ theorem resolve (h : RupHints db C hints) {r : ℕ} {R : Clause ℕ} {l : Litera
     (hR : db.find? (·.1 == r) = some (r, R)) (hRC : ∀ y ∈ R, y ≠ l → C' y)
     (hC : ∀ y, C y → y = l.negate ∨ C' y) : RupHints db C' (r :: hints) := fun t ht =>
   propagateHints_cons_unit hR (fun y hy hne => ht y (hRC y hy hne)) <| h _ fun y hy =>
-    (hC y hy).elim (fun h => h ▸ by simp [Std.Sat.Literal.negate])
+    (hC y hy).elim (fun h => h ▸ by simp [Std.Internal.Sat.Literal.negate])
       fun hy => List.mem_cons_of_mem _ (ht y hy)
 
 /-- Hints refuting the clauses containing `C` refute a clause `D` containing `C` as a RUP step. -/
 theorem propagateHints_eq (h : RupHints db C hints) {D : Clause ℕ} (hD : ∀ y, C y → y ∈ D) :
-    propagateHints db (D.map Std.Sat.Literal.negate) hints = true :=
+    propagateHints db (D.map Std.Internal.Sat.Literal.negate) hints = true :=
   h _ fun y hy => List.mem_map.2 ⟨y, hD y hy, rfl⟩
 
 end RupHints
@@ -293,7 +293,7 @@ theorem lt_next_of_clause? {log : LRATLog φ} {i : ℕ} {c : Clause ℕ} (h : lo
 /-- **Adding a RUP clause**: `c`, over variables of `φ`, under the next number, hinting `hints`,
 given that unit propagation along the hints from the negation of `c` reaches a conflict. -/
 def addRup (log : LRATLog φ) (c : Clause ℕ) (hints : List ℕ)
-    (hprop : propagateHints log.db (c.map Std.Sat.Literal.negate) hints = true)
+    (hprop : propagateHints log.db (c.map Std.Internal.Sat.Literal.negate) hints = true)
     (hvars : ∀ l ∈ c, l.1 ∈ φ.vars) : LRATLog φ where
   steps := .addRup log.next c.toDIMACS hints.toArray :: log.steps
   db := (log.next, c) :: log.db
@@ -326,14 +326,14 @@ def addRup (log : LRATLog φ) (c : Clause ℕ) (hints : List ℕ)
 
 /-- After adding a RUP clause, the new number names it. -/
 theorem clause?_addRup {log : LRATLog φ} {c : Clause ℕ} {hints : List ℕ}
-    {hprop : propagateHints log.db (c.map Std.Sat.Literal.negate) hints = true}
+    {hprop : propagateHints log.db (c.map Std.Internal.Sat.Literal.negate) hints = true}
     {hvars : ∀ l ∈ c, l.1 ∈ φ.vars} :
     (log.addRup c hints hprop hvars).clause? log.next = some c := by
   simp [clause?_eq, addRup]
 
 /-- Adding a RUP clause extends the log. -/
 theorem extends_addRup {log : LRATLog φ} {c : Clause ℕ} {hints : List ℕ}
-    {hprop : propagateHints log.db (c.map Std.Sat.Literal.negate) hints = true}
+    {hprop : propagateHints log.db (c.map Std.Internal.Sat.Literal.negate) hints = true}
     {hvars : ∀ l ∈ c, l.1 ∈ φ.vars} : log.Extends (log.addRup c hints hprop hvars) :=
   fun _ _ h => by simpa [clause?_eq, addRup, (lt_next_of_clause? h).ne'] using h
 

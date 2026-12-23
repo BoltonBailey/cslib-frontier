@@ -114,7 +114,7 @@ theorem IsMinAlg.card_toFinset_sub_one_le_countQueries [DecidableEq α]
       obtain ⟨a, b, hab, -, h⟩ := foundAbove_iff.mp (habove x (List.mem_toFinset.mp hx) hxm)
       exact List.mem_map.mpr ⟨(a, b), hab, by grind⟩
   simp only [List.length_map, Q, LEQuery.length_queriedPairs] at hcard
-  have := Finset.pred_card_le_card_erase (s := xs.toFinset) (a := m)
+  have := Finset.card_sub_one_le_card_erase (s := xs.toFinset) (a := m)
   omega
 
 /-- **Lower bound for the minimum.** Against every oracle implementing a linear order, a correct

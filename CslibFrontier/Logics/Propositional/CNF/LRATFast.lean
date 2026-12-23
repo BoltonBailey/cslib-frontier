@@ -200,7 +200,7 @@ private def propagateFast (db : Array (Option (Clause ℕ))) :
     match db.getD h none with
     | none => (false, unassign asg trail)
     | some c =>
-      match c.filter (fun l => !isTrue asg (Std.Sat.Literal.negate l)) with
+      match c.filter (fun l => !isTrue asg (Std.Internal.Sat.Literal.negate l)) with
       | [] => (true, unassign asg trail)
       | l :: ls =>
         if ls.all (· == l) then propagateFast db (assign asg l) (l :: trail) hs
@@ -219,7 +219,7 @@ private def checkLRATFastAux (lpr : Bool) :
         checkLRATFastAux lpr (setGrow db id none (some cl)) asg rest
     | none =>
       let cl := Clause.ofDIMACS c.toList
-      let neg := cl.map Std.Sat.Literal.negate
+      let neg := cl.map Std.Internal.Sat.Literal.negate
       let r := propagateFast db (assignAll asg neg) neg hints.toList
       r.1 && checkLRATFastAux lpr (setGrow db id none (some cl)) r.2 rest
   | db, asg, .addRat id c _ rup rat :: rest =>

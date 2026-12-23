@@ -92,9 +92,9 @@ theorem disjunctionHolds_canonical_iff (p q r : Bool) :
 are positive, while the second and third source literals are negated. -/
 def disjunctionClauses (p q r : Literal V) (u v w t x : V) : CNF V :=
   [[p, (u, true), (v, true)],
-    [Std.Sat.Literal.negate q, (u, true), (w, true)],
+    [Std.Internal.Sat.Literal.negate q, (u, true), (w, true)],
     [(v, true), (w, true), (t, true)],
-    [Std.Sat.Literal.negate r, (v, true), (x, true)]]
+    [Std.Internal.Sat.Literal.negate r, (v, true), (x, true)]]
 
 /-- A positive three-clause gadget with one true auxiliary and three false variables. The
 first variable is the false terminal and has two internal occurrences. -/

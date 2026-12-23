@@ -20,6 +20,9 @@ import CslibFrontier.Probability.StatisticalDistance.Event
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
+-- `import all` so `#print axioms` resolves Mathlib's private `dist_nonneg'` leaked through
+-- `PseudoMetricSpace.edist` under `backward.privateInPublic` in Lean 4.38.
+import all Mathlib.Topology.MetricSpace.Pseudo.Defs -- shake: keep
 
 /-! Checked `module` clients for Work Package 1 of #7793:
 * `CslibFrontier.Probability.MinEntropy.ChainRule`

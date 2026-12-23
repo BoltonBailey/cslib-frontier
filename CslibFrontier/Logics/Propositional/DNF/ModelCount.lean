@@ -187,7 +187,7 @@ exactly when the term is inconsistent, containing a variable with both signs. -/
   rw [Bool.eq_iff_iff, Bool.not_eq_true', ← Bool.not_eq_true]
   simp only [CNF.isTautClause, Term.negate, Term.consistent, List.any_eq_true, List.mem_map,
     decide_eq_true_eq, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true', beq_eq_false_iff_ne,
-    ne_eq, beq_iff_eq, Std.Sat.Literal.negate, Prod.mk.injEq]
+    ne_eq, beq_iff_eq, Std.Internal.Sat.Literal.negate, Prod.mk.injEq]
   constructor
   · rintro ⟨_, ⟨⟨a₁, a₂⟩, ha, rfl⟩, ⟨b₁, b₂⟩, hb, rfl, hab⟩ h
     rcases h _ hb _ ha with h | h

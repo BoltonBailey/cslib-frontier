@@ -818,7 +818,8 @@ class RealLeanFastLaneTests(unittest.TestCase):
             #    caught directly by Gate 3 (`audit-axioms`)!
             hub.write_text(
                 base_hub
-                + '\nprivate theorem hidden_native : True := by\n'
+                + '\nset_option trustEvalAsAxioms true in\n'
+                + 'private theorem hidden_native : True := by\n'
                 + '  have _ : String := s!"{(let _ : 1 + 1 = 2 := (by native_decide); (0 : Nat))}"\n'
                 + '  trivial\n',
                 encoding="utf-8",

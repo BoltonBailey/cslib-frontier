@@ -333,7 +333,8 @@ theorem solves_solutionOf {vs : List ℕ} {σ : ℕ → Bool} {cs : List PBConst
     (h : ∀ c ∈ cs, c.Holds σ ∧ c.vars ⊆ vs) :
     solves (solutionOf vs σ) cs = true := by
   simp only [solves, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_true_eq]
-  refine ⟨fun ⟨_, _⟩ _ => by simp_all [mem_solutionOf, Std.Sat.Literal.negate], fun c hc => ?_⟩
+  refine ⟨fun ⟨_, _⟩ _ => by simp_all [mem_solutionOf, Std.Internal.Sat.Literal.negate],
+    fun c hc => ?_⟩
   rw [List.filter_congr (q := fun t => Literal.eval σ t.2) fun ⟨_, _, _⟩ ht =>
     contains_solutionOf ((h c hc).2 (List.mem_map_of_mem ht)), ← lhs_eq_coeffSum_filter]
   exact (h c hc).1
