@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalPr
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.CopyBankArgs
+import CslibFrontier.Computability.WordRAM.BankUpdates
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -123,6 +124,15 @@ def select : Code .exact 193 :=
     (mem : ℕ → ℕ) : Data 193 :=
   ((Chronological.initial L o mem).banks (args r k w)).banks
     (Prepare.initial tape r k w 0 0 mem).regs
+
+/-- Reset the physical offset without changing either reader bank. -/
+theorem initial_set_offset (tape : Fetch.ProgramTape.Layout) (L : Layout) (o r k w : ℕ)
+    (mem : ℕ → ℕ) :
+    (initial tape L 0 r k w mem).set 0 o = initial tape L o r k w mem := by
+  have low : (Chronological.initial L 0 mem).set 0 o = Chronological.initial L o mem :=
+    Data.ext (funext fun i => by fin_cases i <;> rfl) rfl
+  change (initial tape L 0 r k w mem).set (Fin.castAdd 175 (Fin.castAdd 5 0)) o = _
+  simp only [initial, Data.banks_set_left, low]
 
 /-- Only active offsets need readable rows. The zero register is retained for the next
 branch. On active offsets the high bank is exactly the

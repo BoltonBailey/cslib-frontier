@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflySelectedDatapath
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyLiveEvent
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyActiveSweep
-import CslibFrontier.Computability.WordRAM.BankUpdates
-import Mathlib.Tactic.FinCases
 
 /-!
 # Check the event fields of a chronological bucket
@@ -92,12 +90,8 @@ theorem eventSweep_exec {h low r k w base m : ℕ} (tape : Fetch.ProgramTape.Lay
     (fun o => List.ofFn (eventPart (now o)) =
       EventOutput.format w (rowPart (before o) .status).val (signals o).action) limit
   intro o
-  have reset : (initial tape L 0 r k w mem).set 0 o.val = initial tape L o.val r k w mem := by
-    have low : (Chronological.initial L 0 mem).set 0 o.val = Chronological.initial L o.val mem :=
-      Data.ext (funext fun i => by fin_cases i <;> rfl) rfl
-    change (initial tape L 0 r k w mem).set (Fin.castAdd 175 (Fin.castAdd 5 0)) o.val = _
-    simp only [initial, Data.banks_set_left, low]
-  rw [show lowReg 0 = Fin.castAdd 41 (Fin.castAdd 1 (0 : Fin 193)) from rfl, liveInput_set, reset]
+  rw [show lowReg 0 = Fin.castAdd 41 (Fin.castAdd 1 (0 : Fin 193)) from rfl, liveInput_set,
+    initial_set_offset]
   obtain ⟨a, run, hm, hz, hb, ha, ready⟩ := selected_exec (base := base) tape control alu p v o
     fixedAt pre ticks start mem out inc (origin o) (fun lo lt => by
       obtain ⟨old, current, prog⟩ := room o ⟨lo, lt⟩

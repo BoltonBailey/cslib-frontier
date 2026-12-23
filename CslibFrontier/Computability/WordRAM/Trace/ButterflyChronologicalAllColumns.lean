@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalOffsetSweep
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalColumnInput
 import CslibFrontier.Computability.WordRAM.Call
+import CslibFrontier.Computability.WordRAM.BankUpdates
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
@@ -134,6 +135,41 @@ theorem initial_mem (r k : ℕ) (input : Data s) (scratch : Data (6 + s)) :
     (initial r k input scratch).mem = input.mem := by
   change (seed r k input).mem = input.mem
   rfl
+
+/-- Location of a live register in the saved copy of the column input. -/
+abbrev saved (i : Fin s) : Fin (4 + (6 + s) + (6 + s)) :=
+  Fin.castAdd (6 + s) (Fin.natAdd 4 (Fin.natAdd 6 i))
+
+/-- The saved register contains the input value before the sweep. -/
+theorem initial_saved (r k : ℕ) (x : Data s) (scratch : Data (6 + s)) (i : Fin s) :
+    (initial r k x scratch).regs (saved i) = x.regs i := by
+  simp only [initial, OffsetSweep.initial, seed, saved, Data.banks,
+    Fin.addCases_left, Fin.addCases_right]
+
+/-- A change of offset in the input is a single write in the saved bank. -/
+theorem initial_set (r k : ℕ) (x : Data s) (scratch : Data (6 + s)) (i : Fin s) (v : ℕ) :
+    (initial r k x scratch).set (saved i) v = initial r k (x.set i v) scratch := by
+  simp only [initial, OffsetSweep.initial, seed, saved, Data.banks_set_left,
+    Data.banks_set_right]
+  rfl
+
+/-- Run a preparation step directly in the saved input before copying any column. -/
+def inSaved (c : Code .exact s) : Code .exact (4 + (6 + s) + (6 + s)) :=
+  ((c.rename (Fin.natAdd 6)).rename (Fin.natAdd 4)).rename (Fin.castAdd (6 + s))
+
+/-- A read-only computation in the saved bank leaves the loop controls intact. -/
+theorem inSaved_exec {m T r k : ℕ} {c : Code .exact s} {x y : Data s}
+    (scratch : Data (6 + s)) (run : ExecWithin m c x y T) (mem : y.mem = x.mem) :
+    ExecWithin m (inSaved c) (initial r k x scratch) (initial r k y scratch) T := by
+  have h : ExecWithin m (c.rename (Fin.natAdd 6)) (seed r k x) (seed r k y) T := by
+    unfold seed
+    rw [mem]
+    exact run.banks_right_of_mem_eq _ rfl mem
+  have hm : (seed r k y).mem = (seed r k x).mem := mem
+  unfold inSaved initial OffsetSweep.initial
+  rw [hm]
+  exact (h.banks_right_of_mem_eq
+    (⟨![0, r + 2, 1, 1], (seed r k x).mem⟩ : Data 4) rfl hm).banks_left scratch.regs
 
 /-- The outer verdict is the conjunction over status, value and all register columns. -/
 theorem exec {m r k T : ℕ} (check : Code .exact s) (result : Fin s)
