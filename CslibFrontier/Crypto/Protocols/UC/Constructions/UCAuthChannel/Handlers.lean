@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Defs
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Activations of the authenticated-channel execution machines
@@ -70,11 +71,8 @@ theorem authRealMachine_init :
     (authRealMachine D κ C).init.eval =
       PMF.pure (({ reg := { secParam := κ } } : AuthChanState),
         ({ signerCorrupt := decide ((0 : Fin 2) ∈ C) } : SigState)) := by
-  change ProbComp.eval ((pure ({ signerCorrupt := decide ((0 : Fin 2) ∈ C) } : SigState) :
-      ProbComp SigState) >>= fun sP =>
-    (pure ({ reg := { secParam := κ } } : AuthChanState) : ProbComp AuthChanState) >>= fun sA =>
-      pure (sA, sP)) = _
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+  simp [authRealMachine, corruptRouter, compose, hybridWrap, authChannelProtocol,
+    IdealFunctionality.toProtocol, fsig, Machine.comp]
 
 /-- Library infrastructure (no cited result): the program of a script of an honest party, run
 against `fsig` behind the routing, computes `SigScript.run`. -/
@@ -86,8 +84,7 @@ private theorem runFrom_sigScript {σ : Type} {i : Fin 2} (hi : i ∉ C) (t : Si
   | done s => rfl
   | call x next ih =>
     rw [SigScript.program]
-    erw [liftParty_bind, liftParty_query, Machine.runFrom_bind, Machine.runFrom_query,
-      fsig_router_party, pure_bind]
+    uc_norm! [fsig_router_party]
     simp only [sigRoutedCall, hi, ↓reduceIte]
     exact ih _ _
 
@@ -97,27 +94,21 @@ private theorem authChannelProtocol_handle_sender (h0 : (0 : Fin 2) ∉ C) (x : 
     ((authChannelProtocol D κ C).handle (.inl (0, x))).run p =
       (fun s' => ((none : Option (List Bool)), s')) <$>
         ((p.clean D κ).onSend D κ x).program 0 := by
-  change (if (0 : Fin 2) ∈ C then _ else _) = _
-  simp only [h0, ↓reduceIte]
-  rfl
+  simp [authChannelProtocol, StateT.run, h0]
 
 /-- Library infrastructure (no cited result): the program of the honest receiver. -/
 private theorem authChannelProtocol_handle_receiver (h1 : (1 : Fin 2) ∉ C) (x : AuthInput)
     (p : AuthChanState) :
     ((authChannelProtocol D κ C).handle (.inl (1, x))).run p =
       pure ((p.clean D κ).output x, p.clean D κ) := by
-  change (if (1 : Fin 2) ∈ C then _ else _) = _
-  simp only [h1, ↓reduceIte]
-  rfl
+  simp [authChannelProtocol, StateT.run, h1]
 
 /-- Library infrastructure (no cited result): the program of a corrupted party is not run. -/
 private theorem authChannelProtocol_handle_inl_of_mem {i : Fin 2} (hi : i ∈ C) (x : AuthInput)
     (p : AuthChanState) :
     ((authChannelProtocol D κ C).handle (.inl (i, x))).run p =
       pure ((none : Option (List Bool)), p) := by
-  change (if i ∈ C then _ else _) = _
-  simp only [hi, ↓reduceIte]
-  rfl
+  simp [authChannelProtocol, StateT.run, hi]
 
 /-- An input for a corrupted party does not reach the protocol. -/
 theorem authRealMachine_handle_inl_of_mem {i : Fin 2} (hi : i ∈ C) (x : AuthInput)
@@ -144,8 +135,7 @@ theorem authRealMachine_handle_sender (h0 : (0 : Fin 2) ∉ C) (x : AuthInput) (
     ((authRealMachine D κ C).handle (.inl (0, x))).run (p, e) =
       pure ((none : Option (List Bool)), authChanSend D κ x (p, e)) := by
   rw [authRealMachine_handle_inl_of_notMem D κ C h0, authChannelProtocol_handle_sender D κ C h0]
-  erw [liftParty_map, Machine.runFrom_map, runFrom_sigScript κ C h0]
-  rfl
+  uc_norm! [runFrom_sigScript κ C h0, authChanSend]
 
 /-- An activation of the honest receiver in the protocol machine returns the accepted message
 and makes no call. -/
@@ -164,12 +154,7 @@ theorem authRealMachine_handle_inr_inl (i : Fin 2) (x : AuthInput) (p : AuthChan
       pure ((Sum.inl none : AuthChanRealR), (p, e)) := by
   by_cases hi : i ∈ C
   · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-    refine (StateT.run_map _ _ _).trans ?_
-    change _ <$> (Equiv.prodAssoc _ _ _ <$>
-      (corruptRouter C (fsig.toProtocol κ C)).runFrom
-        (liftParty (((authChannelProtocol D κ C).handle (.inl (i, x))).run p)) e) = _
-    rw [authChannelProtocol_handle_inl_of_mem D κ C hi]
-    rfl
+    uc_norm! [compose, Machine.comp, hybridWrap, authChannelProtocol_handle_inl_of_mem D κ C hi]
   · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
     rfl
 
@@ -199,17 +184,12 @@ private theorem runFrom_authChannelProtocol_wire (w : AuthWireQ) (p : AuthChanSt
         (liftParty (((authChannelProtocol D κ C).handle (.inr (.inr w))).run p)) e =
       pure (((Sum.inr ((p.clean D κ).wireReply w) : AuthChanNetR),
         (authWireStep D κ C w (p.clean D κ, e)).1), (authWireStep D κ C w (p.clean D κ, e)).2) := by
-  change (corruptRouter C (fsig.toProtocol κ C)).runFrom (liftParty
-    (if w.party ∈ C then
-      pure ((Sum.inr ((p.clean D κ).wireReply w) : AuthChanNetR), p.clean D κ)
-    else (fun s' => ((Sum.inr ((p.clean D κ).wireReply w) : AuthChanNetR), s')) <$>
-      ((p.clean D κ).onWire D κ w).program w.party)) e = _
+  dsimp only [authChannelProtocol, StateT.run]
   by_cases hw : w.party ∈ C
   · simp only [hw, ↓reduceIte, authWireStep]
     rfl
   · simp only [hw, ↓reduceIte, authWireStep]
-    erw [liftParty_map, Machine.runFrom_map, runFrom_sigScript κ C hw]
-    rfl
+    uc_norm! [runFrom_sigScript κ C hw]
 
 /-- A network activation of the protocol machine is `authChanStep`. -/
 theorem authRealMachine_handle_net (a : AuthChanNetQ ⊕ RoutedNetQ 2 SigInput SigBackQ)
@@ -218,24 +198,14 @@ theorem authRealMachine_handle_net (a : AuthChanNetQ ⊕ RoutedNetQ 2 SigInput S
       pure ((Sum.inr (authChanStep D κ C a (p, e)).1 : AuthChanRealR),
         (authChanStep D κ C a (p, e)).2) := by
   rw [corruptRouter_handle_inr_inr]
-  refine (StateT.run_map _ _ _).trans ?_
   rcases a with (q | w) | b
-  · change _ <$> (Equiv.prodAssoc _ _ _ <$>
-      (corruptRouter C (fsig.toProtocol κ C)).runFrom
-        (liftParty ((Sum.inl <$> (authChannelProtocol D κ C).handle (.inr (.inl q))).run p)) e) = _
-    erw [StateT.run_map, liftParty_map, Machine.runFrom_map, runFrom_authChannelProtocol_reg]
-    rfl
-  · change _ <$> (Equiv.prodAssoc _ _ _ <$>
-      (corruptRouter C (fsig.toProtocol κ C)).runFrom
-        (liftParty ((Sum.inl <$> (authChannelProtocol D κ C).handle (.inr (.inr w))).run p)) e) = _
-    erw [StateT.run_map, liftParty_map, Machine.runFrom_map, runFrom_authChannelProtocol_wire]
-    rfl
-  · change _ <$> (Equiv.prodAssoc _ _ _ <$>
-      (corruptRouter C (fsig.toProtocol κ C)).runFrom
-        ((StateT.lift (Sum.inr <$> queryAdv b)).run p) e) = _
-    erw [StateT.run_lift, Machine.runFrom_bind, Machine.runFrom_map, Machine.runFrom_query,
-      fsig_router_net]
-    rfl
+  · uc_norm! [compose, Machine.comp, hybridWrap]
+    uc_norm! [StateT.run]
+    exact (congrArg _ (runFrom_authChannelProtocol_reg D κ C q p e)).trans rfl
+  · uc_norm! [compose, Machine.comp, hybridWrap]
+    uc_norm! [StateT.run]
+    exact (congrArg _ (runFrom_authChannelProtocol_wire D κ C w p e)).trans rfl
+  · uc_norm! [compose, Machine.comp, hybridWrap, StateT.run_lift, fsig_router_net, authChanStep]
 
 end Real
 
@@ -272,11 +242,8 @@ theorem authIdealMachine_init :
       PMF.pure ((({ reg := { secParam := κ } } : AuthChanState),
         ({ signerCorrupt := decide ((0 : Fin 2) ∈ C) } : SigState)),
         ({ secParam := κ } : AuthState)) := by
-  change ProbComp.eval ((pure ({ secParam := κ } : AuthState) : ProbComp AuthState) >>= fun sP =>
-    (pure (({ reg := { secParam := κ } } : AuthChanState),
-      ({ signerCorrupt := decide ((0 : Fin 2) ∈ C) } : SigState)) :
-        ProbComp AuthChanSimState) >>= fun sA => pure (sA, sP)) = _
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+  simp [authIdealMachine, execMachine, Machine.comp, Machine.liftRight, corruptRouter,
+    IdealFunctionality.toProtocol, fauth, liftAdversary, authChannelSim]
 
 /-- A query routed by the adversary to a party in the ideal execution returns `none` and changes
 nothing. -/
@@ -522,21 +489,13 @@ private theorem length_authChanFlush_le (C : Finset (Fin 2)) (s : AuthChanSimSta
 
 /-- Library infrastructure (no cited result): the simulator `authChannelSim` makes at most three
 calls in each activation: one to read the recorded word, and at most two closing calls. -/
-theorem authChannelSim_polyBounded (D : AuthChanDomains) : (authChannelSim D).PolyBounded 3 := by
-  intro κ C
-  refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
-  rcases q with x | a
-  · exact OracleComp.IsCostBounded.pure _ _
-  · have hb : 1 + (2 + 0) ≤ (3 : Polynomial ℕ).eval κ := by
-      rw [Polynomial.eval_ofNat]
-      exact Nat.le_refl 3
-    refine OracleComp.IsCostBounded.mono ?_ hb
-    refine Eq.mpr (congrArg (fun m => OracleComp.IsCostBounded (fun _ => 1) m (1 + (2 + 0)))
-      (authChannelSim_handle_net D κ C a s)) ?_
-    refine ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (OracleComp.IsCostBounded.query _)).bind fun w => ?_
-    exact ((isQueryBounded_queryNetAll
-      (authChanFlush C (authChanStep D κ C a (authChanObserve D κ C w s)).2)).mono
-      (length_authChanFlush_le C _)).bind fun _ => OracleComp.IsCostBounded.pure _ _
+theorem authChannelSim_polyBounded (D : AuthChanDomains) : (authChannelSim D).PolyBounded 3 :=
+  fun κ C => ⟨OracleComp.IsCostBounded.pure _ _, fun q s => by
+    rcases q with _ | a
+    · exact OracleComp.IsCostBounded.pure _ _
+    · refine (((OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (OracleComp.IsCostBounded.query _)).bind fun w =>
+        ((isQueryBounded_queryNetAll _).mono (length_authChanFlush_le C _)).bind fun _ =>
+          OracleComp.IsCostBounded.pure _ 0).mono (by simp)⟩
 
 end Cslib.Crypto.Protocols.UC
