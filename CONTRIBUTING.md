@@ -467,7 +467,8 @@ git config merge.witnessesjson.driver 'python3 scripts/resolve_witnesses_conflic
 
 ## Documentation
 
-[references.bib](references.bib) is the canonical bibliography. Run
+[references.bib](references.bib) is the canonical bibliography. Entries may also go in a `bib/<name>.bib`
+file, which avoids conflicts between concurrent PRs; keys must be unique across all of them. Run
 `python3 scripts/check_bib_sources.py --check` to validate fields and identifiers and cross-check
 the [manual bibliography](manual/sources.md). Use `--report` for an alignment summary or
 `--export-json FILE` for the unified index. Keep one sentence per line in `manual/sources.md` and

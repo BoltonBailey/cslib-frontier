@@ -2720,5 +2720,32 @@ class ModuleDocstringPrChatterTests(unittest.TestCase):
                 self.assertLess(elapsed_ms, 150.0, f"{label} took {elapsed_ms:.2f}ms")
 
 
+
+class BuildApiDocsTests(unittest.TestCase):
+    def test_every_bibliography_file_reaches_docgen(self):
+        """doc-gen4 takes one file, so `bib/*.bib` entries must be joined to `references.bib`."""
+        for shards in ({"a": "@book{A,}", "b": "@book{B,}\n"}, {}):
+            with self.subTest(shards=shards), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "scripts").mkdir()
+                script = shutil.copy(
+                    Path(__file__).with_name("build_api_docs.sh"), root / "scripts")
+                (root / "references.bib").write_text("@book{Main,}")
+                for name, text in shards.items():
+                    (root / "bib").mkdir(exist_ok=True)
+                    (root / f"bib/{name}.bib").write_text(text)
+                stub = root / "stub/lake"
+                stub.parent.mkdir()
+                stub.write_text(
+                    '#!/usr/bin/env bash\n'
+                    'if [[ " $* " == *" bibPrepass "* ]]; then cat "${@: -1}" > received.bib; fi\n')
+                stub.chmod(0o755)
+                env = {**os.environ, "DOCS_ROOT_MODULE": "Example",
+                       "PATH": f"{stub.parent}{os.pathsep}{os.environ['PATH']}"}
+                subprocess.run(["bash", script], env=env, check=True)
+                self.assertEqual((root / "received.bib").read_text().splitlines(),
+                                 ["@book{Main,}", *(text.strip() for text in shards.values())])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -14,6 +14,11 @@ if [ "$root" = CslibFrontierDoc ]; then
   python3 -B scripts/barrel_gen.py --module CslibFrontier --out docbuild/.lake/generated/CslibFrontierDoc.lean
 fi
 lake -d docbuild build "$root:docInfo"
-lake -d docbuild exe doc-gen4 bibPrepass --build "$build" references.bib
+# doc-gen4 reads one bibliography file, so join `references.bib` and the `bib/*.bib` shards.
+bibliography=docbuild/.lake/generated/references.bib
+mkdir -p "${bibliography%/*}"
+shopt -s nullglob
+awk 1 references.bib bib/*.bib > "$bibliography"
+lake -d docbuild exe doc-gen4 bibPrepass --build "$build" "$bibliography"
 lake -d docbuild exe doc-gen4 fromDb --build "$build" --manifest "$build/doc-manifest.json" \
   "$build/api-docs.db" "$root" Init Std Lake Lean

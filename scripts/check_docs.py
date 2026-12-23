@@ -473,7 +473,7 @@ def check_config(*, allow_toolchain_lag=False):
     bibliography = ROOT / "docbuild/docs/references.bib"
     require(not bibliography.exists() and not bibliography.is_symlink(),
             "docbuild/docs/references.bib makes every bibliography change rebuild all documentation "
-            "data; scripts/build_api_docs.sh passes references.bib instead")
+            "data; scripts/build_api_docs.sh passes the bibliography instead")
     check_citation_cff(ROOT)
     # scripts/check_hygiene.py checks the bibliography's keys.
     return lagging
