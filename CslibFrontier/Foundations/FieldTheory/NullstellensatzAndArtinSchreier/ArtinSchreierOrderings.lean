@@ -9,13 +9,13 @@ module
 
 public import CslibFrontier.Init  -- shake: keep
 public import Mathlib.Algebra.Order.Ring.Ordering.Defs
-public import Mathlib.Algebra.Ring.IsFormallyReal
 public import Mathlib.Algebra.Ring.Semireal.Defs
 public import Mathlib.Algebra.Ring.Subsemiring.Order
 public import Mathlib.FieldTheory.RatFunc.Basic
 
 import Mathlib.Algebra.Order.Ring.Cone
 import Mathlib.Algebra.Order.Ring.Ordering.Basic
+import Mathlib.Algebra.Ring.Semireal.Basic
 import Mathlib.Data.Rat.Floor
 import Mathlib.NumberTheory.SumFourSquares
 
@@ -28,8 +28,6 @@ sum-of-squares theorem, and concrete ordering/positivity results on `ℚ` and `R
 
 ## Main results
 
-* `Cslib.FieldTheory.NullstellensatzAndArtinSchreier.isFormallyReal_iff_isSemireal`: equivalence
-  of `IsFormallyReal K` and `IsSemireal K` for every field `K`.
 * `Cslib.FieldTheory.NullstellensatzAndArtinSchreier.exists_le_isOrdering_of_isPreordering`:
   Zorn extension of every field preordering to a field ordering.
 * `Cslib.FieldTheory.NullstellensatzAndArtinSchreier.artin_schreier_exists_isOrdering_iff`:
@@ -58,19 +56,6 @@ assert_not_exists Complex
 namespace Cslib.FieldTheory.NullstellensatzAndArtinSchreier
 
 universe u
-
-/-- For any field `K`, being formally real (`¬ IsSumNonzeroSq 0`) is equivalent to being semireal
-(`-1` is not a sum of squares). -/
-theorem isFormallyReal_iff_isSemireal (K : Type u) [Field K] :
-    IsFormallyReal K ↔ IsSemireal K := by
-  refine ⟨fun _ => ⟨fun {s} hs h1s =>
-      one_ne_zero (IsFormallyReal.eq_zero_of_add_right IsSumSq.one hs h1s)⟩,
-    fun _ => IsFormallyReal.of_eq_zero_of_mul_self_add fun {s a} hs ha => ?_⟩
-  by_contra ha0
-  have hmul : 1 + s * (a⁻¹ * a⁻¹) = 0 := by
-    field_simp [ha0]
-    linear_combination ha
-  exact IsSumSq.one_add_ne_zero (hs.mul (IsSumSq.mul_self a⁻¹)) hmul
 
 private theorem isOrdering_of_isPreordering_of_isSpanning {K : Type u} [Field K]
     {P : Subsemiring K} (hP : P.IsPreordering) (hS : P.IsSpanning) : P.IsOrdering :=
@@ -128,13 +113,9 @@ theorem exists_le_isOrdering_of_isPreordering {K : Type u} [Field K]
 /-- **Artin–Schreier Ordering Criterion (1926, `iff`):** a field `K` admits an ordering if and
 only if `K` is semireal (`-1` is not a sum of squares). -/
 theorem artin_schreier_exists_isOrdering_iff (K : Type u) [Field K] :
-    (∃ P : Subsemiring K, P.IsOrdering) ↔ IsSemireal K := by
-  refine ⟨fun ⟨P, hP⟩ => IsSemireal.of_not_isSumSq_neg_one fun h =>
-      hP.isPreordering.neg_one_notMem (hP.isPreordering.mem_of_isSumSq h), fun _ => ?_⟩
-  obtain ⟨P, _, hP⟩ := exists_le_isOrdering_of_isPreordering
-    (Subsemiring.IsPreordering.of_sumSq_le (R := K) le_rfl
-      (by simpa [Subsemiring.mem_sumSq] using IsSemireal.not_isSumSq_neg_one K))
-  exact ⟨P, hP⟩
+    (∃ P : Subsemiring K, P.IsOrdering) ↔ IsSemireal K :=
+  ⟨fun ⟨_, hP⟩ => hP.isPreordering.isSemireal, fun _ =>
+    let ⟨P, _, hP⟩ := exists_le_isOrdering_of_isPreordering (.sumSq K); ⟨P, hP⟩⟩
 
 /-- **Preordering Intersection Theorem:** in a field `K`, any preordering `T` equals the
 intersection of all field orderings `P ≥ T`. -/
@@ -153,10 +134,7 @@ theorem mem_isPreordering_iff_forall_isOrdering {K : Type u} [Field K]
 element `a : K` belongs to every ordering of `K` iff `a` is a sum of squares in `K`. -/
 theorem artin_totally_positive_iff_isSumSq {K : Type u} [Field K] [IsSemireal K] (a : K) :
     (∀ P : Subsemiring K, P.IsOrdering → a ∈ P) ↔ IsSumSq a := by
-  have hpre : (Subsemiring.sumSq K).IsPreordering :=
-    Subsemiring.IsPreordering.of_sumSq_le le_rfl
-      (by simpa [Subsemiring.mem_sumSq] using IsSemireal.not_isSumSq_neg_one K)
-  rw [← Subsemiring.mem_sumSq, ← mem_isPreordering_iff_forall_isOrdering hpre]
+  rw [← Subsemiring.mem_sumSq, ← mem_isPreordering_iff_forall_isOrdering (.sumSq K)]
   exact ⟨fun h P _ hP => h P hP, fun h P hP => h P hP.isPreordering.sumSq_le hP⟩
 
 private theorem ratFunc_lc_sign_wellDefined {p₁ q₁ p₂ q₂ : Polynomial ℚ}

@@ -622,74 +622,34 @@ theorem hurwitzQuat_left_div (a : HurwitzQuat) {b : HurwitzQuat} (hb : b ≠ 0) 
     ⟨-1, -1, 1, 1, rfl, rfl, rfl⟩, ⟨-1, -1, 1, -1, rfl, rfl, rfl⟩,
     ⟨-1, -1, -1, 1, rfl, rfl, rfl⟩, ⟨-1, -1, -1, -1, rfl, rfl, rfl⟩ }
 
-private def hurwitzCoords (q : HurwitzQuat) : ℤ × ℤ × ℤ × ℤ :=
-  (q.s, q.x, q.y, q.z)
-
-private theorem mem_hurwitzUnits_of_coords {u : HurwitzQuat}
-    (h : hurwitzCoords u ∈ hurwitzUnits.image hurwitzCoords) :
-    u ∈ hurwitzUnits := by
-  rcases Finset.mem_image.mp h with ⟨v, hv, hcoords⟩
-  simp only [hurwitzCoords, Prod.mk.injEq] at hcoords
-  rcases hcoords with ⟨hs, hx, hy, hz⟩
-  rwa [HurwitzQuat.ext hs.symm hx.symm hy.symm hz.symm]
+private def hurwitzUnitCoordsBox : Finset (ℤ × ℤ × ℤ × ℤ) :=
+  let B := Finset.Icc (-2 : ℤ) 2
+  (B ×ˢ B ×ˢ B ×ˢ B).filter fun (s, x, y, z) =>
+    s % 2 = x % 2 ∧ s % 2 = y % 2 ∧ s % 2 = z % 2 ∧ s ^ 2 + x ^ 2 + y ^ 2 + z ^ 2 = 4
 
 /-- Exact cardinality (`24`) and norm-`1` characterization of `hurwitzUnits`. -/
 theorem card_hurwitzUnits_and_mem :
     hurwitzUnits.card = 24 ∧ ∀ u : HurwitzQuat, u ∈ hurwitzUnits ↔ hurwitzNorm u = 1 := by
-  refine ⟨by decide, fun u => ⟨fun hu => ?_, fun hnorm => ?_⟩⟩
-  · have hall : ∀ v ∈ hurwitzUnits, hurwitzNorm v = 1 := by decide
-    exact hall u hu
-  · -- Norm `1` means `s² + x² + y² + z² = 4` with shared parity, leaving 8 Lipschitz + 16 half-int.
-    have h4 := four_mul_hurwitzNorm u
-    rw [hnorm, Nat.cast_one, mul_one] at h4
-    have hs_b : -2 ≤ u.s ∧ u.s ≤ 2 := by
-      constructor <;> nlinarith only [h4, sq_nonneg u.x, sq_nonneg u.y, sq_nonneg u.z]
-    have hx_b : -2 ≤ u.x ∧ u.x ≤ 2 := by
-      constructor <;> nlinarith only [h4, sq_nonneg u.s, sq_nonneg u.y, sq_nonneg u.z]
-    have hy_b : -2 ≤ u.y ∧ u.y ≤ 2 := by
-      constructor <;> nlinarith only [h4, sq_nonneg u.s, sq_nonneg u.x, sq_nonneg u.z]
-    have hz_b : -2 ≤ u.z ∧ u.z ≤ 2 := by
-      constructor <;> nlinarith only [h4, sq_nonneg u.s, sq_nonneg u.x, sq_nonneg u.y]
-    have hpar : u.s % 2 = 0 ∨ u.s % 2 = 1 := by omega
-    rcases hpar with hev | hodd
-    · have hs_c : u.s = -2 ∨ u.s = 0 ∨ u.s = 2 := by omega
-      have hx_c : u.x = -2 ∨ u.x = 0 ∨ u.x = 2 := by
-        have := u.hx
-        omega
-      have hy_c : u.y = -2 ∨ u.y = 0 ∨ u.y = 2 := by
-        have := u.hy
-        omega
-      have hz_c : u.z = -2 ∨ u.z = 0 ∨ u.z = 2 := by
-        have := u.hz
-        omega
-      rcases u with ⟨s, x, y, z, hx, hy, hz⟩
-      dsimp only at h4 hs_c hx_c hy_c hz_c
-      rcases hs_c with rfl | rfl | rfl <;> rcases hx_c with rfl | rfl | rfl <;>
-        rcases hy_c with rfl | rfl | rfl <;> rcases hz_c with rfl | rfl | rfl
-      all_goals first
-        | (apply mem_hurwitzUnits_of_coords
-           dsimp only [hurwitzCoords]
-           decide)
-        | (exfalso
-           norm_num at h4)
-    · have hs_c : u.s = -1 ∨ u.s = 1 := by omega
-      have hx_c : u.x = -1 ∨ u.x = 1 := by
-        have := u.hx
-        omega
-      have hy_c : u.y = -1 ∨ u.y = 1 := by
-        have := u.hy
-        omega
-      have hz_c : u.z = -1 ∨ u.z = 1 := by
-        have := u.hz
-        omega
-      rcases u with ⟨s, x, y, z, hx, hy, hz⟩
-      dsimp only at hs_c hx_c hy_c hz_c
-      rcases hs_c with rfl | rfl <;> rcases hx_c with rfl | rfl <;>
-        rcases hy_c with rfl | rfl <;> rcases hz_c with rfl | rfl
-      all_goals
-        apply mem_hurwitzUnits_of_coords
-        dsimp only [hurwitzCoords]
-        decide
+  have hbox_sub : hurwitzUnitCoordsBox ⊆
+      hurwitzUnits.image (fun q => (q.s, q.x, q.y, q.z)) := by decide
+  have hall_norm : ∀ v ∈ hurwitzUnits, hurwitzNorm v = 1 := by decide
+  refine ⟨by decide, fun u => ⟨hall_norm u, fun hnorm => ?_⟩⟩
+  have h4 : u.s ^ 2 + u.x ^ 2 + u.y ^ 2 + u.z ^ 2 = 4 := by
+    simpa only [hnorm, Nat.cast_one, mul_one] using (four_mul_hurwitzNorm u).symm
+  have hmemB : ∀ t : ℤ, t ^ 2 ≤ 4 → t ∈ Finset.Icc (-2 : ℤ) 2 := fun t ht =>
+    Finset.mem_Icc.mpr ⟨by nlinarith, by nlinarith⟩
+  have hbox : (u.s, u.x, u.y, u.z) ∈ hurwitzUnitCoordsBox := Finset.mem_filter.mpr
+    ⟨Finset.mem_product.mpr
+      ⟨hmemB _ (by nlinarith [sq_nonneg u.x, sq_nonneg u.y, sq_nonneg u.z]),
+       Finset.mem_product.mpr
+        ⟨hmemB _ (by nlinarith [sq_nonneg u.s, sq_nonneg u.y, sq_nonneg u.z]),
+         Finset.mem_product.mpr
+          ⟨hmemB _ (by nlinarith [sq_nonneg u.s, sq_nonneg u.x, sq_nonneg u.z]),
+           hmemB _ (by nlinarith [sq_nonneg u.s, sq_nonneg u.x, sq_nonneg u.y])⟩⟩⟩,
+     u.hx, u.hy, u.hz, h4⟩
+  rcases Finset.mem_image.mp (hbox_sub hbox) with ⟨v, hv, hcoords⟩
+  simp only [Prod.mk.injEq] at hcoords
+  exact HurwitzQuat.ext hcoords.1.symm hcoords.2.1.symm hcoords.2.2.1.symm hcoords.2.2.2.symm ▸ hv
 
 /-- Exactly `8` of the `24` Hurwitz units are Lipschitz integers (`v.s % 2 = 0`). -/
 theorem card_hurwitzUnits_even :

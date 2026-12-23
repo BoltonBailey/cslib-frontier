@@ -13,6 +13,7 @@ public import Mathlib.Data.Set.BooleanAlgebra
 public import Mathlib.Order.FixedPoints
 
 import CslibFrontier.Foundations.Order.FiniteFixedPoint
+import Mathlib.Data.Set.Piecewise
 
 /-!
 # Banach–Cantor–Bernstein–Schröder via `OrderHom.lfp` & Computable Finite CBS
@@ -118,26 +119,22 @@ def cantorBernsteinFinEquiv {f : α → β} {g : β → α}
       Finset.choose (fun a => f a = y) (banachFinPart f g) (banachFin_existsUnique_preF hf hy)
     else g y
   left_inv x := by
-    dsimp only
     by_cases hx : x ∈ banachFinPart f g
     · have hfx : f x ∈ (banachFinPart f g).image f := Finset.mem_image_of_mem f hx
-      rw [dite_eq_left_of_eq_true (eq_true hx), dite_eq_left_of_eq_true (eq_true hfx)]
+      simp only [hx, hfx, ↓reduceDIte]
       exact hf (Finset.choose_property _ _ (banachFin_existsUnique_preF hf hfx))
-    · rw [dite_eq_right_of_eq_false (eq_false hx)]
-      rcases Finset.choose_property _ _ (banachFin_existsUnique_preG hg hx) with ⟨hnotB, hg_eq⟩
-      rw [dite_eq_right_of_eq_false (eq_false hnotB)]
+    · rcases Finset.choose_property _ _ (banachFin_existsUnique_preG hg hx) with ⟨hnotB, hg_eq⟩
+      simp only [hx, hnotB, ↓reduceDIte]
       exact hg_eq
   right_inv y := by
-    dsimp only
     by_cases hy : y ∈ (banachFinPart f g).image f
-    · rw [dite_eq_left_of_eq_true (eq_true hy)]
-      have hspec := Finset.choose_spec _ _ (banachFin_existsUnique_preF hf hy)
-      rw [dite_eq_left_of_eq_true (eq_true hspec.left)]
-      exact hspec.right
+    · have hspec := Finset.choose_spec _ _ (banachFin_existsUnique_preF hf hy)
+      simp only [hy, hspec.1, ↓reduceDIte]
+      exact hspec.2
     · have hgy_notA : g y ∉ banachFinPart f g :=
         fun hmem => ((mem_banachFinPart_iff f g (g y)).mp hmem) ⟨y, hy, rfl⟩
-      rw [dite_eq_right_of_eq_false (eq_false hy), dite_eq_right_of_eq_false (eq_false hgy_notA)]
-      exact hg (Finset.choose_property _ _ (banachFin_existsUnique_preG hg hgy_notA)).right
+      simp only [hy, hgy_notA, ↓reduceDIte]
+      exact hg (Finset.choose_property _ _ (banachFin_existsUnique_preG hg hgy_notA)).2
 
 /-- Piecewise specification of the computable finite Cantor–Bernstein–Schröder equivalence. -/
 theorem cantorBernsteinFinEquiv_spec {f : α → β} {g : β → α}
@@ -157,26 +154,26 @@ theorem cantor_bernstein_schroeder_of_knasterTarski {α : Type u} {β : Type v}
       (∀ x : α, x ∈ banachPartSet f g → h x = f x) ∧
       (∀ x : α, x ∉ banachPartSet f g → g (h x) = x) := by
   classical
-  have hdec := (banach_set_decomposition f g).right
+  rcases isEmpty_or_nonempty β with _ | _
+  · have : IsEmpty α := Function.isEmpty f
+    exact ⟨f, ⟨fun x => (IsEmpty.false x).elim, fun y => (IsEmpty.false y).elim⟩,
+      fun x => (IsEmpty.false x).elim, fun x => (IsEmpty.false x).elim⟩
+  -- `Set.piecewise` construction adapts Mathlib's `Function.Embedding.schroeder_bernstein_of_rel`.
   set A := banachPartSet f g
-  have hex : ∀ x : α, x ∉ A → ∃ y : β, y ∉ f '' A ∧ g y = x := fun x hx =>
-    not_not.mp ((hdec x).not.mp hx)
-  let h : α → β := fun x => if hx : x ∈ A then f x else Classical.choose (hex x hx)
-  have hhA : ∀ x : α, x ∈ A → h x = f x := fun x hx => by
-    simp only [h, hx, ↓reduceDIte]
-  have hhAc : ∀ x : α, (hx : x ∉ A) → h x ∉ f '' A ∧ g (h x) = x := fun x hx => by
-    have hval : h x = Classical.choose (hex x hx) := by simp only [h, hx, ↓reduceDIte]
-    rw [hval]
-    exact Classical.choose_spec (hex x hx)
-  refine ⟨h, ⟨fun x₁ x₂ heq => ?_, fun y => ?_⟩, hhA, fun x hx => (hhAc x hx).right⟩
-  · by_cases hx₁ : x₁ ∈ A <;> by_cases hx₂ : x₂ ∈ A
-    · exact hf ((hhA x₁ hx₁).symm.trans (heq.trans (hhA x₂ hx₂)))
-    · exact ((hhAc x₂ hx₂).left ⟨x₁, hx₁, (hhA x₁ hx₁).symm.trans heq⟩).elim
-    · exact ((hhAc x₁ hx₁).left ⟨x₂, hx₂, (hhA x₂ hx₂).symm.trans heq.symm⟩).elim
-    · rw [← (hhAc x₁ hx₁).right, ← (hhAc x₂ hx₂).right, heq]
-  · by_cases hy : y ∈ f '' A
-    · rcases hy with ⟨x, hxA, rfl⟩
-      exact ⟨x, hhA x hxA⟩
-    · exact ⟨g y, hg (hhAc (g y) fun hgyA => (hdec (g y)).mp hgyA ⟨y, hy, rfl⟩).right⟩
+  have hns : g '' (f '' A)ᶜ = Aᶜ := (banach_set_decomposition f g).1
+  have g'g : Function.LeftInverse (Function.invFun g) g := Function.leftInverse_invFun hg
+  refine ⟨A.piecewise f (Function.invFun g), ⟨(Set.injective_piecewise_iff _).2 ⟨hf.injOn, ?_, ?_⟩,
+      Set.range_eq_univ.mp ?_⟩, fun _ hx => Set.piecewise_eq_of_mem _ _ _ hx, fun x hx => ?_⟩
+  · intro x hx y hy hxy
+    obtain ⟨x', _, rfl⟩ : x ∈ g '' (f '' A)ᶜ := hns.symm ▸ hx
+    obtain ⟨y', _, rfl⟩ : y ∈ g '' (f '' A)ᶜ := hns.symm ▸ hy
+    rw [g'g x', g'g y'] at hxy
+    exact congrArg g hxy
+  · intro x hx y hy hxy
+    obtain ⟨y', hy', rfl⟩ : y ∈ g '' (f '' A)ᶜ := hns.symm ▸ hy
+    exact hy' ⟨x, hx, hxy.trans (g'g y')⟩
+  · rw [Set.range_piecewise, ← hns, g'g.image_image, Set.union_compl_self]
+  · obtain ⟨y, _, rfl⟩ : x ∈ g '' (f '' A)ᶜ := hns.symm ▸ hx
+    rw [Set.piecewise_eq_of_notMem _ _ _ hx, g'g y]
 
 end Cslib.Order.KnasterTarskiAndGoodstein

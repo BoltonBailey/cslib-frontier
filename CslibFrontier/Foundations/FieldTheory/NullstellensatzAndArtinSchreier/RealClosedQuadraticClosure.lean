@@ -14,9 +14,9 @@ public import Mathlib.Algebra.Ring.Subsemiring.Order
 public import Mathlib.FieldTheory.IsAlgClosed.Basic
 public import Mathlib.FieldTheory.IsRealClosed.Basic
 
-import CslibFrontier.Foundations.FieldTheory.NullstellensatzAndArtinSchreier.ArtinSchreierOrderings
 import Mathlib.Algebra.Order.Ring.Cone
 import Mathlib.Algebra.Order.Ring.Ordering.Basic
+import Mathlib.Algebra.Ring.Semireal.Basic
 import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 import Mathlib.RingTheory.MvPolynomial.Symmetric.FundamentalTheorem
@@ -64,15 +64,10 @@ theorem isRealClosed_unique_isOrdering (R : Type u) [Field R] [IsRealClosed R] :
     (Subsemiring.sumSq R).IsOrdering ∧
       (∀ a : R, IsSumSq a ↔ IsSquare a) ∧
       ∀ P : Subsemiring R, P.IsOrdering ↔ P = Subsemiring.sumSq R := by
-  have hFR : IsFormallyReal R := (isFormallyReal_iff_isSemireal R).mpr inferInstance
-  have hpre : (Subsemiring.sumSq R).IsPreordering :=
-    Subsemiring.IsPreordering.of_sumSq_le le_rfl
-      (by simpa [Subsemiring.mem_sumSq] using IsSemireal.not_isSumSq_neg_one R)
-  have hspan : (Subsemiring.sumSq R).IsSpanning := by
-    rw [Subsemiring.isSpanning_def]
-    exact fun a => (IsRealClosed.isSquare_or_isSquare_neg a).imp
-      (fun h => Subsemiring.mem_sumSq.mpr h.isSumSq)
-      (fun h => Subsemiring.mem_sumSq.mpr h.isSumSq)
+  have hpre : (Subsemiring.sumSq R).IsPreordering := .sumSq R
+  have hspan : (Subsemiring.sumSq R).IsSpanning := Subsemiring.isSpanning_def.mpr fun a =>
+    (IsRealClosed.isSquare_or_isSquare_neg a).imp
+      (Subsemiring.mem_sumSq.mpr ·.isSumSq) (Subsemiring.mem_sumSq.mpr ·.isSumSq)
   have hord : (Subsemiring.sumSq R).IsOrdering :=
     ⟨hspan, hpre.support_ne_top, fun h => by
       rcases mul_eq_zero.mp (Subsemiring.isPointed_def.mp hpre.isPointed h.1 h.2) with rfl | rfl <;>
@@ -81,7 +76,7 @@ theorem isRealClosed_unique_isOrdering (R : Type u) [Field R] [IsRealClosed R] :
       (IsFormallyReal.eq_zero_of_isSumSq_of_isSumSq_neg ha h.isSumSq) ▸ IsSquare.zero,
     IsSquare.isSumSq⟩, fun P => ⟨fun hP => ?_, fun h => h ▸ hord⟩⟩
   ext a
-  refine ⟨fun ha => (Subsemiring.isSpanning_def.mp hspan a).elim id fun h =>
+  exact ⟨fun ha => (Subsemiring.isSpanning_def.mp hspan a).elim id fun h =>
       (Subsemiring.isPointed_def.mp hP.isPreordering.isPointed ha
         (hP.isPreordering.sumSq_le h)) ▸ (Subsemiring.sumSq R).zero_mem,
     fun ha => hP.isPreordering.sumSq_le ha⟩

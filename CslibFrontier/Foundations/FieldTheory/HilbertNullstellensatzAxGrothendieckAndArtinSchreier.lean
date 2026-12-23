@@ -26,12 +26,11 @@ Umbrella module re-exporting the strictly zero-`Real` and zero-`Complex`
   Nullstellensatz (`hilbert_weak_nullstellensatz_bezout_iff`), elimination ideal closure and
   hypersurface lifting (`elimination_ideal_closure`, `exists_snoc_root_of_leadingCoeff_ne_zero`),
   and Ax–Grothendieck sharpness counterexamples (`ax_grothendieck_sharpness_counterexamples`).
-* `NullstellensatzAndArtinSchreier.ArtinSchreierOrderings`: `isFormallyReal_iff_isSemireal`,
-  Zorn extension of field preorderings (`exists_le_isOrdering_of_isPreordering`), Artin–Schreier
-  ordering criterion (`artin_schreier_exists_isOrdering_iff`), preordering intersection and
-  Artin's total-positivity theorem (`mem_isPreordering_iff_forall_isOrdering`,
-  `artin_totally_positive_iff_isSumSq`), and concrete orderings on `ℚ` and `RatFunc ℚ`
-  (`rat_and_ratFunc_artin_positivity`).
+* `NullstellensatzAndArtinSchreier.ArtinSchreierOrderings`: Zorn extension of field preorderings
+  (`exists_le_isOrdering_of_isPreordering`), Artin–Schreier ordering criterion
+  (`artin_schreier_exists_isOrdering_iff`), preordering intersection and Artin's total-positivity
+  theorem (`mem_isPreordering_iff_forall_isOrdering`, `artin_totally_positive_iff_isSumSq`), and
+  concrete orderings on `ℚ` and `RatFunc ℚ` (`rat_and_ratFunc_artin_positivity`).
 * `NullstellensatzAndArtinSchreier.RealClosedQuadraticClosure`: unique ordering and canonical
   strictly ordered ring structure on every real-closed field (`isRealClosed_unique_isOrdering`,
   `isRealClosed_exists_linearOrder`) and the Euler–Lagrange–Artin–Schreier closure theorem
