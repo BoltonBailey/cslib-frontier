@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.WordRAM.ListArray
 public import Cslib.Computability.Encoding.Delimit
+import CslibFrontier.Computability.WordRAM.DelimitedBlock
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Foundations.Data.List.Counting
 
 /-!
 # Delimit a block of bits in memory
@@ -92,10 +92,9 @@ private theorem loop_exec {w a d : ℕ} (bs : List Bool) (x : Data 6)
     obtain ⟨y, rest, yd, yz, yo, data, keep⟩ := ih u ua ud un uz uo tail
       (hs.of_le (by omega)) (ht.of_le (by omega)) (by omega)
     refine ⟨y, (ExecWithin.loop_iter (by simp [Cond.holds_lt, hz, hr]) run rest).mono
-      (by omega), by omega, yz, yo, ?_,
+      (by omega), by omega, yz, yo,
+      data.tagged_cons ((keep d (by omega)).trans tag) ((keep (d + 1) (by omega)).trans bit),
       fun i hi => (keep i (by omega)).trans (frame i (by omega))⟩
-    simp only [List.flatMap_cons, List.cons_append, List.nil_append, Block.holdsList_cons_iff]
-    exact ⟨(keep d (by omega)).trans tag, (keep (d + 1) (by omega)).trans bit, data⟩
 
 /-- Copy in either memory order. Earlier writes may overlap cells already read.
 In particular the terminator may overlap
@@ -115,10 +114,6 @@ theorem exec {w a d : ℕ} (bs : List Bool) (x : Data 6)
     with z ⟨next, hz, ho, data, keep⟩
   wram_exec [next, hz, ho]
   wram_simp [length_delimit, Nat.add_assoc]
-  have len : (bs.flatMap fun b => [1, b.toNat]).length = 2 * bs.length := by
-    rw [List.length_flatMap_of_forall_length_eq (k := 2) (by intros; rfl), Nat.mul_comm]
-  refine ⟨?_, fun i hi => by have eq := keep i (by omega); wram_simp [eq]⟩
-  simpa only [delimit, List.map_append, List.map_flatMap, Function.comp_def, List.map_cons,
-    List.map_nil, Bool.toNat_true, Bool.toNat_false, len] using data.append_one 0
+  exact ⟨data.delimit, fun i hi => by have eq := keep i (by omega); wram_simp [eq]⟩
 
 end Cslib.WordRAM.CopyDelimitedBits
