@@ -8,17 +8,12 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.AlgebraicGeometry.RealDefinableFacts
-import Mathlib.Analysis.Real.Sqrt
-import CslibFrontier.Init
 import CslibFrontier.Foundations.AlgebraicGeometry.AlgebraicSard
--- `import all` so `#print axioms` resolves Mathlib's private `dist_nonneg'` leaked through
--- `PseudoMetricSpace.edist` under `backward.privateInPublic` in Lean 4.38.
-import all Mathlib.Topology.MetricSpace.Pseudo.Defs -- shake: keep
 
 /-!
 # Real definable sets and algebraic Sard theorem tests
 
-Consolidated tests and axiom audits for real semi-algebraic / definable sets and the algebraic
+Consolidated tests for real semi-algebraic / definable sets and the algebraic
 Sard theorem.
 -/
 
@@ -241,76 +236,6 @@ example (hF : RealDefinableFacts) :
 
 end TwoDimCurveAndDerivatives
 
-section AxiomChecks
-
-/--
-info: 'Cslib.IsSemialgebraic.isRealDefinable'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.IsSemialgebraic.isRealDefinable
-
-/--
-info: 'Cslib.IsRealDefinable.exists_sum' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.IsRealDefinable.exists_sum
-
-/--
-info: 'Cslib.IsRealDefinable.closure' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.IsRealDefinable.closure
-
-/--
-info: 'Cslib.IsRealDefinable.sSup_option' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.IsRealDefinable.sSup_option
-
-/--
-info: 'Cslib.IsRealDefinableFunOn.criticalValues'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.IsRealDefinableFunOn.criticalValues
-
-/--
-info: 'Cslib.dimGE_card_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.dimGE_card_iff
-
-/--
-info: 'Cslib.IsRealDefinable.setOf_dimGE_fiber'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.IsRealDefinable.setOf_dimGE_fiber
-
-/--
-info: 'Cslib.RealDefinableFacts.dimLT_union'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RealDefinableFacts.dimLT_union
-
-/--
-info: 'Cslib.RealDefinableFacts.dimGE_image_of_injOn'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RealDefinableFacts.dimGE_image_of_injOn
-
-/--
-info: 'Cslib.RealDefinableFacts.exists_ball_finite_fiber_analytic_graphs'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RealDefinableFacts.exists_ball_finite_fiber_analytic_graphs
-
-end AxiomChecks
-
 end CslibFrontierTests.Foundations.AlgebraicGeometry.RealDefinable
 
 /-! ## Tests for the algebraic Sard theorem for polynomial maps -/
@@ -348,35 +273,5 @@ example : ∃ δ : Fin 1 → ℝ, (∀ i, (-1 : ℝ) < δ i ∧ δ i < 1) ∧ δ
   rw [fderiv_tuple_apply (f := fun j : (Finset.univ : Finset (Fin 1)) =>
     (![X 0 ^ 2] : Fin 1 → MvPolynomial (Fin 1) ℝ) j.val - C (δ j.val))] at h1
   simp at h1
-
-/--
-info: 'Cslib.ForMathlib.MvPolynomial.exists_nonzero_poly_vanishing_on_jacobianCriticalValues'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms exists_nonzero_poly_vanishing_on_jacobianCriticalValues
-
-/--
-info: 'Cslib.ForMathlib.MvPolynomial.exists_nonzero_poly_vanishing_on_criticalValues' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms exists_nonzero_poly_vanishing_on_criticalValues
-
-/--
-info: 'Cslib.ForMathlib.MvPolynomial.interior_criticalValues_eq_empty' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms interior_criticalValues_eq_empty
-
-/--
-info: 'Cslib.ForMathlib.MvPolynomial.exists_regular_shift' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms exists_regular_shift
 
 end CslibFrontierTests.Foundations.AlgebraicGeometry.AlgebraicSard

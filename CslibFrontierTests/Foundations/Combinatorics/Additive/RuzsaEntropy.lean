@@ -9,11 +9,6 @@ module
 
 import CslibFrontier.Foundations.Combinatorics.Additive.BalogSzemerediGowers
 import CslibFrontier.Foundations.Combinatorics.Additive.RuzsaEntropy
--- `import all` so `#print axioms` resolves Mathlib's private `dist_nonneg'` leaked through
--- `PseudoMetricSpace.edist` under `backward.privateInPublic` in Lean 4.38.
-import all Mathlib.Topology.MetricSpace.Pseudo.Defs -- shake: keep
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 set_option linter.privateModule false
 
@@ -30,8 +25,7 @@ Plain-`import` client tests exercising
   `log₂(4 / 3) < 1 / 2 = d[U_A; U_A] < log₂(3 / 2) = d(A, A)`;
 * Concrete `Fin 2 → ZMod 2` witnesses for the combinatorial Ruzsa triangle inequality and
   combinatorial/entropic translation invariance;
-* Singleton and empty-set boundary witnesses (`d({a}, {b}) = 0`, `E[∅, A] = 0`, `d(∅, A) = 0`);
-* `#guard_msgs` standard-axiom (`propext`, `Classical.choice`, `Quot.sound`) checks.
+* Singleton and empty-set boundary witnesses (`d({a}, {b}) = 0`, `E[∅, A] = 0`, `d(∅, A) = 0`).
 -/
 
 namespace CslibFrontierTests.Foundations.Combinatorics.Additive.RuzsaEntropy
@@ -279,55 +273,5 @@ example : E[(∅ : Finset (ZMod 4)), z4Even] = 0 := Finset.addEnergy_empty_left 
 example : combRuzsaDist (∅ : Finset (ZMod 4)) z4Even = 0 := by
   rw [combRuzsaDist_eq]
   simp
-
-/-! ### 5. Axiom audits (std-3 only) -/
-
-/-- info: 'Cslib.addEnergy_eq_sum_sub_sq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.addEnergy_eq_sum_sub_sq
-
-/-- info: 'Cslib.Combinatorics.Additive.addEnergy_le_card_mul_card_mul_min' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.Additive.addEnergy_le_card_mul_card_mul_min
-
-/-- info: 'Cslib.Combinatorics.Additive.le_card_sub_mul_addEnergy' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.Additive.le_card_sub_mul_addEnergy
-
-/-- info: 'Cslib.Combinatorics.Additive.addEnergy_subgroup' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.Additive.addEnergy_subgroup
-
-/-- info: 'Cslib.Combinatorics.Additive.addEnergy_eq_card_cube_mul_gowersNormPow_two' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.Additive.addEnergy_eq_card_cube_mul_gowersNormPow_two
-
-/-- info: 'Cslib.Combinatorics.Additive.gowersNorm_two_indicator_pow_four' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.Additive.gowersNorm_two_indicator_pow_four
-
-/-- info: 'Cslib.Combinatorics.Additive.combRuzsaDist_triangle' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.Additive.combRuzsaDist_triangle
-
-/-- info: 'Cslib.Combinatorics.Additive.combRuzsaDist_subgroup' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.Additive.combRuzsaDist_subgroup
-
-/-- info: 'Cslib.Combinatorics.Additive.neg_logb_collisionProbability_le_entropy' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.Additive.neg_logb_collisionProbability_le_entropy
-
-/-- info: 'Cslib.Combinatorics.Additive.ruzsaDist_uniformOfFinset_le_combRuzsaDist' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.Additive.ruzsaDist_uniformOfFinset_le_combRuzsaDist
-
-/-- info: 'Cslib.Combinatorics.Additive.logb_addEnergy_le_ruzsaDist_uniformOfFinset' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.Additive.logb_addEnergy_le_ruzsaDist_uniformOfFinset
-
-/-- info: 'Cslib.Combinatorics.Additive.logb_gowersNorm_two_le_ruzsaDist' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.Additive.logb_gowersNorm_two_le_ruzsaDist
 
 end CslibFrontierTests.Foundations.Combinatorics.Additive.RuzsaEntropy

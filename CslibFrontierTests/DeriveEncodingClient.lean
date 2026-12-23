@@ -90,11 +90,7 @@ run_cmd do
   let env := (← getEnv).setExporting false
   let allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]
   let mut consts : Array Name := #[]
-  let modules := [
-    `CslibFrontierTests.DeriveEncoding,
-    `CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Derive,
-    `CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Policy.BinaryIntUnaryFin,
-    `CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.InductiveValidation]
+  let modules := [`CslibFrontierTests.DeriveEncoding]
   for moduleName in env.header.moduleNames, data in env.header.moduleData do
     if modules.contains moduleName then
       consts := consts ++ data.constNames

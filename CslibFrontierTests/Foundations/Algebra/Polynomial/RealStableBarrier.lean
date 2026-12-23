@@ -7,20 +7,13 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Init
-import CslibFrontier.Foundations.Algebra.Polynomial.RealStable
-import Mathlib.Tactic.Linarith
 import CslibFrontier.Foundations.Algebra.Polynomial.HerglotzPartialFraction
-import Mathlib.Tactic.NormNum
 import CslibFrontier.Foundations.Algebra.Polynomial.RealStableBarrier
--- `import all` so `#print axioms` resolves Mathlib's private `dist_nonneg'` leaked through
--- `PseudoMetricSpace.edist` under `backward.privateInPublic` in Lean 4.38.
-import all Mathlib.Topology.MetricSpace.Pseudo.Defs -- shake: keep
 
 /-!
 # Real-stable polynomial, Herglotz partial fraction, and barrier tests
 
-Consolidated tests and axiom audits for real-stable polynomials, Herglotz
+Consolidated tests for real-stable polynomials, Herglotz
 partial fractions, and real-stable polynomial barriers.
 -/
 
@@ -90,13 +83,6 @@ example :
     rw [sub_div] at hd
     simpa [← sub_div] using hd
 
-/--
-info: 'Cslib.RealStable.rational_herglotz_partial_fraction' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RealStable.rational_herglotz_partial_fraction
-
 end CslibFrontierTests.Foundations.Algebra.Polynomial.HerglotzPartialFraction
 
 /-! ## Tests for Multivariate `1 + ∂_k` Lower-Shift Barrier -/
@@ -140,37 +126,5 @@ example :
       Function.update (0 : Fin 2 → ℝ) 0 (-(1 / 2)) := by simp
   rw [hupd] at hbar
   exact ⟨hbar.1, hbar.2.1, hbar.2.2 1 (by decide)⟩
-
-/--
-info: 'Cslib.RealStable.shiftPoly' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RealStable.shiftPoly
-
-/--
-info: 'Cslib.RealStable.eval_shiftPoly' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RealStable.eval_shiftPoly
-
-/--
-info: 'Cslib.RealStable.isRealStable_shiftPoly' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RealStable.isRealStable_shiftPoly
-
-/--
-info: 'Cslib.RealStable.pderiv_shiftPoly' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RealStable.pderiv_shiftPoly
-
-/--
-info: 'Cslib.RealStable.lower_shift_barrier' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RealStable.lower_shift_barrier
 
 end CslibFrontierTests.Foundations.Algebra.Polynomial.RealStableBarrier

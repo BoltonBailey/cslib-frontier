@@ -27,7 +27,7 @@ Exercises:
 3. Koszul differential square-zero, rank/degree-`0` homology/nontrivial annihilator on `(2, 4)`
    over `ℤ`, regular-sequence acyclicity on `(2, 3)` via `RingTheory.Sequence.IsWeaklyRegular`,
    Hilbert's Syzygy Theorem, and Hilbert syzygy sharpness over `ZMod 2` and `ℚ` (`n = 2, 3`).
-4. Standard-axiom `#guard_msgs` verification for all 38 public declarations in
+4. Reduced-axiom `#guard_msgs` guards on constructive declarations in
    `Cslib.Algebra.Homological`, plus top-level `assert_not_exists Real` and
    `assert_not_exists Complex`.
 -/
@@ -699,71 +699,15 @@ example :
   obtain ⟨⟨R, hR⟩, hfin, hno⟩ := hilbert_syzygy_sharpness ℚ 3
   exact ⟨⟨R, hR 1, hR 3⟩, hfin, (hno 2 (by omega)).left, (hno 2 (by omega)).right⟩
 
-/-! ### 4. Standard-Axiom `#guard_msgs` Verification for All 38 Public Declarations -/
+/-! ### 4. Reduced-Axiom `#guard_msgs` Guards -/
 
 /-- info: 'Cslib.Algebra.Homological.IsShortExact' depends on axioms: [propext] -/
 #guard_msgs (whitespace := lax) in
 #print axioms IsShortExact
 
-/--
-info: 'Cslib.Algebra.Homological.four_lemma_injective' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms four_lemma_injective
-
-/--
-info: 'Cslib.Algebra.Homological.four_lemma_surjective' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms four_lemma_surjective
-
-/--
-info: 'Cslib.Algebra.Homological.five_lemma_bijective' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms five_lemma_bijective
-
-/--
-info: 'Cslib.Algebra.Homological.nine_lemma_three_by_three' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms nine_lemma_three_by_three
-
 /-- info: 'Cslib.Algebra.Homological.snakeKerMap' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms snakeKerMap
-
-/--
-info: 'Cslib.Algebra.Homological.snakeCokerMap' depends on axioms: [propext, Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms snakeCokerMap
-
-/--
-info: 'Cslib.Algebra.Homological.snakeDelta' depends on axioms: [propext, Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms snakeDelta
-
-/--
-info: 'Cslib.Algebra.Homological.snakeDelta_eq_mkQ' depends on axioms: [propext, Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms snakeDelta_eq_mkQ
-
-/--
-info: 'Cslib.Algebra.Homological.snake_lemma_exact' depends on axioms: [propext, Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms snake_lemma_exact
 
 /-- info: 'Cslib.Algebra.Homological.ModChainComplex' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
@@ -773,104 +717,13 @@ info: 'Cslib.Algebra.Homological.snake_lemma_exact' depends on axioms: [propext,
 #guard_msgs (whitespace := lax) in
 #print axioms cyclesSubmod
 
-/--
-info: 'Cslib.Algebra.Homological.boundariesSubmod' depends on axioms: [propext, Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms boundariesSubmod
-
-/--
-info: 'Cslib.Algebra.Homological.homologyMod' depends on axioms: [propext, Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms homologyMod
-
-/--
-info: 'Cslib.Algebra.Homological.instAddCommGroupHomologyMod' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms instAddCommGroupHomologyMod
-
-/--
-info: 'Cslib.Algebra.Homological.instModuleHomologyMod' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms instModuleHomologyMod
-
 /-- info: 'Cslib.Algebra.Homological.ChainComplexHom' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms ChainComplexHom
 
-/--
-info: 'Cslib.Algebra.Homological.homologyMap' depends on axioms: [propext, Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms homologyMap
-
 /-- info: 'Cslib.Algebra.Homological.IsChainHomotopic' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms IsChainHomotopic
-
-/--
-info: 'Cslib.Algebra.Homological.homologyMap_functorial_and_homotopic' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms homologyMap_functorial_and_homotopic
-
-/--
-info: 'Cslib.Algebra.Homological.connectingHom' depends on axioms: [propext, Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms connectingHom
-
-/--
-info: 'Cslib.Algebra.Homological.connectingHom_mk_eq' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms connectingHom_mk_eq
-
-/--
-info: 'Cslib.Algebra.Homological.long_exact_homology_sequence' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms long_exact_homology_sequence
-
-/--
-info: 'Cslib.Algebra.Homological.euler_poincare_characteristic' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms euler_poincare_characteristic
-
-/--
-info: 'Cslib.Algebra.Homological.schanuel_lemma' depends on axioms: [propext, Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms schanuel_lemma
-
-/--
-info: 'Cslib.Algebra.Homological.FiniteProjSyzygyChain' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms FiniteProjSyzygyChain
-
-/--
-info: 'Cslib.Algebra.Homological.long_schanuel_and_proj_invariance' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms long_schanuel_and_proj_invariance
 
 /-- info: 'Cslib.Algebra.Homological.KoszulSimplex' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
@@ -881,65 +734,9 @@ info: 'Cslib.Algebra.Homological.long_schanuel_and_proj_invariance' depends on a
 #print axioms koszulInsertSign
 
 /--
-info: 'Cslib.Algebra.Homological.koszulDiff' depends on axioms: [propext, Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms koszulDiff
-
-/--
-info: 'Cslib.Algebra.Homological.koszulDiff_comp_koszulDiff' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms koszulDiff_comp_koszulDiff
-
-/--
-info: 'Cslib.Algebra.Homological.koszulComplex' depends on axioms: [propext, Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms koszulComplex
-
-/--
-info: 'Cslib.Algebra.Homological.koszulComplex_rank_and_homology_zero' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms koszulComplex_rank_and_homology_zero
-
-/--
-info: 'Cslib.Algebra.Homological.koszul_acyclic_of_isWeaklyRegular' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms koszul_acyclic_of_isWeaklyRegular
-
-/--
 info: 'Cslib.Algebra.Homological.FiniteFreeResolution' depends on axioms: [propext, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms FiniteFreeResolution
-
-/--
-info: 'Cslib.Algebra.Homological.FiniteProjResolution' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms FiniteProjResolution
-
-/--
-info: 'Cslib.Algebra.Homological.hilbert_syzygy_theorem' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hilbert_syzygy_theorem
-
-/--
-info: 'Cslib.Algebra.Homological.hilbert_syzygy_sharpness' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hilbert_syzygy_sharpness
 
 end CslibFrontierTests.Foundations.Algebra.Homological

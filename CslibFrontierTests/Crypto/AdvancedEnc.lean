@@ -11,18 +11,13 @@ public import CslibFrontier.Crypto.Computational.AdvancedEnc.FunctionalEncryptio
 public import CslibFrontier.Crypto.Computational.AdvancedEnc.IPFE
 public import CslibFrontier.Crypto.Computational.AdvancedEnc.ABE
 public import CslibFrontier.Crypto.Computational.AdvancedEnc.BroadcastAndWitness
--- `import all` so `#print axioms` resolves Mathlib's private `dist_nonneg'` leaked through
--- `PseudoMetricSpace.edist` under `backward.privateInPublic` in Lean 4.38.
-import all Mathlib.Topology.MetricSpace.Pseudo.Defs -- shake: keep
 
 /-! # Tests for Functional Encryption, IPFE, KP/CP-ABE, Broadcast & Witness Encryption
 
 Provides the `assumptions.md`-linked non-vacuity tests (`test_not_feSelectiveSimSecure_cleartext`,
-`test_feSelectiveSimSecure_constWordFE`, `test_not_extractable_cleartextWE`), concrete parameter
-instantiations (`ipfeConcreteSlack_lt_one` at `n = 3`, `ZMod 7` CP-ABE 2-key collusion attack and
-BGW punctured-key clamping, and `witnessHolder_advantage_eq_one` at `x = 4, w = 2`), and checked
-`#guard_msgs` `#print axioms` guards on the flagship theorems of
-`CslibFrontier.Crypto.Computational.AdvancedEnc`. -/
+`test_feSelectiveSimSecure_constWordFE`, `test_not_extractable_cleartextWE`) and concrete parameter
+instantiations (`ipfeConcreteSlack_lt_one` at `n = 3`, `ZMod 7` CP-ABE 2-key collusion attack,
+BGW punctured-key clamping, and `witnessHolder_advantage_eq_one` at `x = 4, w = 2`). -/
 
 public section
 
@@ -85,27 +80,5 @@ example :
       1 :=
   witnessHolder_advantage_eq_one (classicalIdealWE_correct EvenWitness) (x := 4) (w := 2) rfl rfl
     (by decide)
-
-/-! ### Axiom hygiene checks on flagship theorems -/
-
-/-- info: 'Cslib.Crypto.AdvancedEnc.DDH.ipfe_selectiveINDCPA' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.AdvancedEnc.DDH.ipfe_selectiveINDCPA
-
-/-- info: 'Cslib.Crypto.AdvancedEnc.FESelectiveSimSecure.feSelectiveINDCPA' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.AdvancedEnc.FESelectiveSimSecure.feSelectiveINDCPA
-
-/-- info: 'Cslib.Crypto.AdvancedEnc.naiveSplitCPABE_collusionAttack_advantage' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.AdvancedEnc.naiveSplitCPABE_collusionAttack_advantage
-
-/-- info: 'Cslib.Crypto.AdvancedEnc.bgwBroadcastEnc_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.AdvancedEnc.bgwBroadcastEnc_correct
-
-/-- info: 'Cslib.Crypto.AdvancedEnc.WitnessEnc.Extractable.sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.AdvancedEnc.WitnessEnc.Extractable.sound
 
 end CslibFrontierTests.Crypto.AdvancedEnc

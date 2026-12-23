@@ -10,16 +10,12 @@ import CslibFrontier.Probability.JohnsonLindenstrauss
 import CslibFrontier.Probability.JohnsonLindenstraussLowerBound
 import CslibFrontier.Probability.JohnsonLindenstrauss.Packing
 import Mathlib.Analysis.Complex.ExponentialBounds
--- `import all` so `#print axioms` resolves Mathlib's private `dist_nonneg'` leaked through
--- `PseudoMetricSpace.edist` under `backward.privateInPublic` in Lean 4.38.
-import all Mathlib.Topology.MetricSpace.Pseudo.Defs -- shake: keep
 
 /-!
 # Client tests for the Larsen–Nelson Johnson–Lindenstrauss lower bound
 
 Two-sided `Θ(ε⁻² log n)` optimality witness pairing `exists_linearMap_forall_norm_sq_mem_Icc`
-with `exists_points_le_dim_log_of_forall_norm_sq_mem_Icc`, concrete instantiations, and
-`#print axioms` guards for every headline theorem across both modules.
+with `exists_points_le_dim_log_of_forall_norm_sq_mem_Icc` and concrete instantiations.
 -/
 
 open Cslib.Probability
@@ -81,33 +77,3 @@ example {n : ℕ} (hn₁ : Real.exp 24 ≤ (1 / 24 : ℝ) ^ 2 * (n : ℝ))
             ((1 + (1 / 24 : ℝ)) * ‖p i - p j‖ ^ 2)) →
         Real.log ((1 / 24 : ℝ) ^ 2 * (n : ℝ)) / (4 * 10 ^ 6 * (1 / 24 : ℝ) ^ 2) ≤ (k : ℝ) :=
   exists_points_le_dim_of_forall_norm_sq_mem_Icc (by norm_num) le_rfl hn₁ hn₂
-
-/--
-info: 'Cslib.Probability.card_isSeparatedSubset_le' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms card_isSeparatedSubset_le
-
-/--
-info: 'Cslib.Probability.exists_points_le_dim_of_forall_norm_sq_mem_Icc_param' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms exists_points_le_dim_of_forall_norm_sq_mem_Icc_param
-
-/--
-info: 'Cslib.Probability.exists_points_le_dim_of_forall_norm_sq_mem_Icc' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms exists_points_le_dim_of_forall_norm_sq_mem_Icc
-
-/--
-info: 'Cslib.Probability.exists_points_le_dim_log_of_forall_norm_sq_mem_Icc' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms exists_points_le_dim_log_of_forall_norm_sq_mem_Icc

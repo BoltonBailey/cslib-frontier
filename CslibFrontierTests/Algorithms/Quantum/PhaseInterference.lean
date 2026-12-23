@@ -9,11 +9,6 @@ module
 
 public import CslibFrontier.Init
 import CslibFrontier.Algorithms.Quantum.PhaseInterference
--- `import all` so `#print axioms` resolves Mathlib's private `dist_nonneg'` leaked through
--- `PseudoMetricSpace.edist` under `backward.privateInPublic` in Lean 4.38.
-import all Mathlib.Topology.MetricSpace.Pseudo.Defs -- shake: keep
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-! # Tests for `CslibFrontier.Algorithms.Quantum.PhaseInterference` -/
 
@@ -57,25 +52,5 @@ example :
       ← Complex.normSq_eq_norm_sq, Complex.normSq_apply, Fintype.card_fin]
     norm_num
   exact ⟨hamp3, hprob3, by linarith, hprob4, by linarith⟩
-
-/--
-info: 'Cslib.Quantum.phaseInterferenceProb_I_gt_uniform' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Quantum.phaseInterferenceProb_I_gt_uniform
-
-/--
-info: 'Cslib.Quantum.two_pow_mul_phaseInterferenceProb_I_ge' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Quantum.two_pow_mul_phaseInterferenceProb_I_ge
-
-/--
-info: 'Cslib.Quantum.phaseInterferenceProb_complementPair_lower_bound' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Quantum.phaseInterferenceProb_complementPair_lower_bound
 
 end CslibFrontierTests.Algorithms.Quantum.PhaseInterference

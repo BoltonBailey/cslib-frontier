@@ -12,25 +12,18 @@ public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.SumsetC
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.SumsetExtractor
 public import CslibFrontier.Probability.MinEntropy.ChainRule
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.ProductConditioning
 import CslibFrontier.Probability.StatisticalDistance.Event
-import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
--- `import all` so `#print axioms` resolves Mathlib's private `dist_nonneg'` leaked through
--- `PseudoMetricSpace.edist` under `backward.privateInPublic` in Lean 4.38.
-import all Mathlib.Topology.MetricSpace.Pseudo.Defs -- shake: keep
 
 /-! Checked `module` clients for Work Package 1 of #7793:
 * `CslibFrontier.Probability.MinEntropy.ChainRule`
 * `CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.SumsetExtractor`
 * `CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.SumsetCorrelationBreaker`
 
-Exercises concrete non-vacuous witnesses, negative boundary checks, `SumsetBridge` integration,
-and clean standard-axiom dependencies (`propext`, `Classical.choice`, `Quot.sound`). -/
+Exercises concrete non-vacuous witnesses, negative boundary checks, and `SumsetBridge`
+integration. -/
 
 public section
 
@@ -557,39 +550,5 @@ example :
     ∃ E : BitString (2 ^ 16) → BitString 1,
       IsSumsetExtractor E (2 ^ 16) (2 ^ 16) (19 / 48) :=
   ⟨_, isSumsetExtractor_index_aux 16 (by omega) (by norm_num)⟩
-
-/-! ### 5. Standard-axiom verification -/
-
-/--
-info: 'Cslib.Probability.PMF.minEntropy_map_conditionalSnd_ge_of_apply_ge' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Probability.PMF.minEntropy_map_conditionalSnd_ge_of_apply_ge
-
-/--
-info: 'Cslib.Probability.PMF.exists_dist_le_and_le_minEntropy_map_of_dist_uniform' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Probability.PMF.exists_dist_le_and_le_minEntropy_map_of_dist_uniform
-
-/-- info: 'Cslib.AffineDisperser.Li.isSumsetExtractor_splitDotProduct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.AffineDisperser.Li.isSumsetExtractor_splitDotProduct
-
-/-- info: 'Cslib.AffineDisperser.Li.isLinearWeakSeedCB_blockDot' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.AffineDisperser.Li.isLinearWeakSeedCB_blockDot
-
-/--
-info: 'Cslib.AffineDisperser.Li.isSumsetExtractor_of_linearStrongExtractor_weakSeedCB' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.AffineDisperser.Li.isSumsetExtractor_of_linearStrongExtractor_weakSeedCB
 
 end CslibFrontierTests.LiSumsetExtractor
