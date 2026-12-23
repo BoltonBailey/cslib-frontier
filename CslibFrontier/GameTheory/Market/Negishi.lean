@@ -9,13 +9,13 @@ module
 
 public import CslibFrontier.GameTheory.Market.HomogeneousFisher
 import CslibFrontier.GameTheory.Market.Welfare
-import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Analysis.Berge
 import CslibFrontier.Foundations.Analysis.Kakutani
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.WeightedGeomMean
 import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
 
@@ -363,7 +363,7 @@ theorem exists_negishi_equilibrium [Nonempty I] [Fintype G]
   set Wmin : ℝ := E.totalSupply gMin
   choose M hM using fun i => (E.isCompact_bbox.image_of_continuousOn
     (((hcont i).mono E.bbox_subset).sub continuousOn_const)).bddAbove
-  obtain ⟨Umax, hUmax⟩ := Finite.exists_le M
+  obtain ⟨Umax, hUmax⟩ : ∃ U, ∀ i, M i ≤ U := (Finite.exists_max M).elim fun i hi => ⟨M i, hi⟩
   have hUmax_le (i : I) {b : G → ℝ} (hb : b ∈ E.bbox) : E.utility i b - E.utility i 0 ≤ Umax :=
     (hM i ⟨b, hb, rfl⟩).trans (hUmax i)
   set B : ℝ := (Umax + 1) / Wmin
@@ -558,12 +558,8 @@ theorem IsNegishiKKT.expenditure_eq_weight [Fintype G] [DecidableEq G] {E : Exch
     (hkkt : E.IsNegishiKKT α x L π lam) {S : Set (G → ℝ)} {i : I}
     (hlog : IsLogHomogeneousOn S (E.utility i)) (hxS : x i ∈ S) :
     expenditure π (x i) = α i := by
-  have heuler := hlog.sum_partial_mul_eq hxS (hkkt.feas.1 i) (hkkt.hasFDeriv i)
-  have hsum : expenditure π (x i) = α i * ∑ g : G, L i (Pi.single g 1) * x i g := by
-    have hpt (g : G) : π g * x i g = α i * L i (Pi.single g 1) * x i g := by
-      linear_combination -(x i g * hkkt.stationarity i g) + hkkt.nonneg_slackness i g
-    sum_ring [expenditure_eq_sum, hpt]
-  rw [hsum, heuler, mul_one]
+  rw [expenditure_eq_mul_of_kkt (hkkt.stationarity i) (hkkt.nonneg_slackness i),
+    hlog.fderivWithin_self_eq hxS (hkkt.feas.1 i) (hkkt.hasFDeriv i), mul_one]
 
 /-- **KKT sufficiency for competitive equilibrium**: if `(x, L, π, lam)` satisfies Negishi KKT
 conditions for strictly positive weights `α > 0` and concave utilities, and every trader's bundle
@@ -575,24 +571,12 @@ theorem IsNegishiKKT.isCompetitiveEquilibrium_of_expenditure_eq_income [Fintype 
     (hα : ∀ i, 0 < α i)
     (hconc : ∀ i, ConcaveOn ℝ {b : G → ℝ | ∀ g, 0 ≤ b g} (E.utility i))
     (hbal : ∀ i, expenditure π (x i) = E.income π i) :
-    E.IsCompetitiveEquilibrium x π := by
-  refine ⟨hkkt.price_nonneg, fun i => E.mem_demandSet.2 <| Market.mem_demandSet.2
-    ⟨⟨hkkt.feas.1 i, (hbal i).le⟩, fun b hb => by
-      have htan := Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt (hconc i).neg
-        (hkkt.feas.1 i) hb.1 (hkkt.hasFDeriv i).neg
-      simp only [Pi.neg_apply, neg_apply] at htan
-      have hαL : α i * L i (b - x i) =
-          (expenditure π b - expenditure π (x i)) - ∑ g : G, lam i g * b g := by
-        have hpt (g : G) : α i * L i (Pi.single g 1) * (b g - x i g) =
-            π g * b g - π g * x i g - lam i g * b g := by
-          linear_combination (b g - x i g) * hkkt.stationarity i g + hkkt.nonneg_slackness i g
-        rw [continuousLinearMap_apply_eq_sum, mul_sum]
-        simp_rw [← mul_assoc]
-        sum_ring [Pi.sub_apply, hpt, expenditure_eq_sum]
-      have hlam_b : 0 ≤ ∑ g : G, lam i g * b g :=
-        sum_nonneg fun g _ => mul_nonneg (hkkt.lam_nonneg i g) (hb.1 g)
-      linarith [nonpos_of_mul_nonpos_right
-        (by linarith [hb.2, hbal i] : α i * L i (b - x i) ≤ 0) (hα i)]⟩,
+    E.IsCompetitiveEquilibrium x π :=
+  ⟨hkkt.price_nonneg, fun i => E.mem_demandSet.2 <| Market.mem_demandSet.2
+    ⟨⟨hkkt.feas.1 i, (hbal i).le⟩, fun _ hb =>
+      le_of_concaveOn_kkt (hconc i) (hkkt.feas.1 i) hb.1 (hkkt.hasFDeriv i) (hα i)
+        (hkkt.lam_nonneg i) hb.1 (hkkt.stationarity i) (hkkt.nonneg_slackness i)
+        ((hbal i).symm ▸ hb.2)⟩,
     fun g => E.excessDemand_eq x g ▸ sub_nonpos.2 (hkkt.feas.2 g), hkkt.supply_slackness⟩
 
 /-- **Unconditional KKT existence for Negishi's convex program via Farkas' lemma**

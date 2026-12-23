@@ -71,6 +71,10 @@ hypothesis:
 * `Cslib.GameTheory.Market.IsHomogeneousDegOne.fderivWithin_self_eq`,
   `Cslib.GameTheory.Market.IsHomogeneousDegOne.sum_partial_mul_eq`: Euler's homogeneous function
   identity on `ℝ_+^G`.
+* `Cslib.GameTheory.Market.kkt_mul_apply_sub`,
+  `Cslib.GameTheory.Market.expenditure_eq_mul_of_kkt`,
+  `Cslib.GameTheory.Market.le_of_concaveOn_kkt`: nonnegative-orthant KKT directional-derivative,
+  expenditure, and concavity optimality helpers shared across Fisher and Negishi KKT proofs.
 * `Cslib.GameTheory.Market.FisherMarket.IsEisenbergKKT.expenditure_eq_budget`,
   `Cslib.GameTheory.Market.FisherMarket.IsEisenbergKKT.isEquilibrium`,
   `Cslib.GameTheory.Market.FisherMarket.IsEisenbergKKT.exists_isEquilibrium_exactClearing`: KKT
@@ -160,6 +164,58 @@ theorem IsHomogeneousDegOne.sum_partial_mul_eq [Fintype G] [DecidableEq G] {u : 
 
 end Euler
 
+section KKT
+
+variable {G : Type*}
+
+/-- Directional-derivative KKT identity for nonnegative-orthant constraints: if
+`c * L (Pi.single g 1) = π g - lam g` and `lam g * x g = 0` for every good `g`, then
+`c * L (b - x) = (expenditure π b - expenditure π x) - ∑ g, lam g * b g`. -/
+theorem kkt_mul_apply_sub [Fintype G] [DecidableEq G] {c : ℝ} {x b π lam : G → ℝ}
+    {L : (G → ℝ) →L[ℝ] ℝ}
+    (hstat : ∀ g : G, c * L (Pi.single g 1) = π g - lam g)
+    (hcs : ∀ g : G, lam g * x g = 0) :
+    c * L (b - x) = (expenditure π b - expenditure π x) - ∑ g : G, lam g * b g := by
+  have hpt (g : G) : c * L (Pi.single g 1) * (b g - x g) =
+      π g * b g - π g * x g - lam g * b g := by
+    linear_combination (b g - x g) * hstat g + hcs g
+  rw [continuousLinearMap_apply_eq_sum, mul_sum]
+  simp_rw [← mul_assoc]
+  sum_ring [Pi.sub_apply, hpt, expenditure_eq_sum]
+
+/-- Expenditure identity from KKT stationarity and nonnegativity complementary slackness (the
+`b = 0` specialization of `kkt_mul_apply_sub`): `expenditure π x = c * L x`. -/
+theorem expenditure_eq_mul_of_kkt [Fintype G] [DecidableEq G] {c : ℝ} {x π lam : G → ℝ}
+    {L : (G → ℝ) →L[ℝ] ℝ}
+    (hstat : ∀ g : G, c * L (Pi.single g 1) = π g - lam g)
+    (hcs : ∀ g : G, lam g * x g = 0) :
+    expenditure π x = c * L x := by
+  have h := kkt_mul_apply_sub (b := 0) hstat hcs
+  simp only [zero_sub, map_neg, mul_neg, expenditure_zero_right, Pi.zero_apply, mul_zero,
+    sum_const_zero, sub_zero] at h
+  linarith
+
+/-- Individual bundle optimality from concavity plus KKT stationarity and nonnegativity
+complementary slackness: if `f` is concave on `S` with Fréchet derivative `L` within `S` at
+`x ∈ S`, `c > 0`, `lam ≥ 0`, `c * L (Pi.single g 1) = π g - lam g`, and `lam g * x g = 0`, then
+every nonnegative bundle `b ∈ S` costing at most `expenditure π x` satisfies `f b ≤ f x`. -/
+theorem le_of_concaveOn_kkt [Fintype G] [DecidableEq G] {S : Set (G → ℝ)} {f : (G → ℝ) → ℝ}
+    {c : ℝ} {x b π lam : G → ℝ} {L : (G → ℝ) →L[ℝ] ℝ}
+    (hconc : ConcaveOn ℝ S f) (hxS : x ∈ S) (hbS : b ∈ S)
+    (hL : HasFDerivWithinAt f L S x) (hc : 0 < c)
+    (hlam : ∀ g : G, 0 ≤ lam g) (hb_nn : ∀ g : G, 0 ≤ b g)
+    (hstat : ∀ g : G, c * L (Pi.single g 1) = π g - lam g)
+    (hcs : ∀ g : G, lam g * x g = 0)
+    (hexp : expenditure π b ≤ expenditure π x) :
+    f b ≤ f x := by
+  have htan := Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt hconc.neg hxS hbS hL.neg
+  simp only [Pi.neg_apply, neg_apply] at htan
+  have hdir := kkt_mul_apply_sub (b := b) hstat hcs
+  have hlam_b : 0 ≤ ∑ g : G, lam g * b g := sum_nonneg fun g _ => mul_nonneg (hlam g) (hb_nn g)
+  linarith [nonpos_of_mul_nonpos_right (by linarith : c * L (b - x) ≤ 0) hc]
+
+end KKT
+
 /-! ### §6.2 Eisenberg's convex program for homogeneous Fisher markets -/
 
 namespace FisherMarket
@@ -231,12 +287,8 @@ theorem IsEisenbergKKT.expenditure_eq_budget [Fintype G] [DecidableEq G] {M : Fi
     {x : I → G → ℝ} {L : I → (G → ℝ) →L[ℝ] ℝ} {π : G → ℝ} {lam : I → G → ℝ}
     (hkkt : M.IsEisenbergKKT x L π lam) (hhom : ∀ i, IsHomogeneousDegOne (M.utility i)) (i : I) :
     expenditure π (x i) = M.budget i := by
-  have hsum : expenditure π (x i) =
-      (M.budget i / M.utility i (x i)) * ∑ g : G, L i (Pi.single g 1) * x i g := by
-    rw [mul_sum, expenditure_eq_sum]
-    exact sum_congr rfl fun g _ => by
-      linear_combination -(x i g * hkkt.stationarity i g) + hkkt.nonneg_slackness i g
-  rw [hsum, (hhom i).sum_partial_mul_eq (hkkt.pos_alloc.1.1 i) (hkkt.hasFDeriv i),
+  rw [expenditure_eq_mul_of_kkt (hkkt.stationarity i) (hkkt.nonneg_slackness i),
+    (hhom i).fderivWithin_self_eq (hkkt.pos_alloc.1.1 i) (hkkt.hasFDeriv i),
     div_mul_cancel₀ _ (hkkt.pos_alloc.2 i).ne']
 
 /-- **Individual demand optimality from Eisenberg KKT** ([CodenottiVaradarajan2007], Section 6.2,
@@ -249,24 +301,10 @@ theorem IsEisenbergKKT.mem_demandSet [Fintype G] [DecidableEq G] {M : FisherMark
     (hhom : ∀ i, IsHomogeneousDegOne (M.utility i)) (i : I) :
     x i ∈ M.demandSet π i := by
   have hexp : expenditure π (x i) = M.budget i := hkkt.expenditure_eq_budget hhom i
-  refine M.mem_demandSet.2 <| Market.mem_demandSet.2
-    ⟨⟨hkkt.pos_alloc.1.1 i, hexp.le⟩, fun y hy => ?_⟩
-  have htan := Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt (hconc i).neg
-    (hkkt.pos_alloc.1.1 i) hy.1 (hkkt.hasFDeriv i).neg
-  simp only [Pi.neg_apply, neg_apply] at htan
-  have hmul : (M.budget i / M.utility i (x i)) * L i (y - x i) =
-      (expenditure π y - expenditure π (x i)) - ∑ g : G, lam i g * y g := by
-    have hpt (g : G) : (M.budget i / M.utility i (x i)) * L i (Pi.single g 1) * (y g - x i g) =
-        π g * y g - π g * x i g - lam i g * y g := by
-      linear_combination (y g - x i g) * hkkt.stationarity i g + hkkt.nonneg_slackness i g
-    rw [continuousLinearMap_apply_eq_sum, mul_sum]
-    simp_rw [← mul_assoc]
-    sum_ring [Pi.sub_apply, expenditure_eq_sum, hpt]
-  linarith [nonpos_of_mul_nonpos_right
-    (by linarith [hy.2, sum_nonneg fun g (_ : g ∈ Finset.univ) =>
-      mul_nonneg (hkkt.lam_nonneg i g) (hy.1 g)] :
-      (M.budget i / M.utility i (x i)) * L i (y - x i) ≤ 0)
-    (div_pos (hbudget i) (hkkt.pos_alloc.2 i))]
+  exact M.mem_demandSet.2 <| Market.mem_demandSet.2 ⟨⟨hkkt.pos_alloc.1.1 i, hexp.le⟩,
+    fun y hy => le_of_concaveOn_kkt (hconc i) (hkkt.pos_alloc.1.1 i) hy.1 (hkkt.hasFDeriv i)
+      (div_pos (hbudget i) (hkkt.pos_alloc.2 i)) (hkkt.lam_nonneg i) hy.1
+      (hkkt.stationarity i) (hkkt.nonneg_slackness i) (hexp ▸ hy.2)⟩
 
 /-- **KKT sufficiency for free-disposal Fisher market equilibrium** ([CodenottiVaradarajan2007],
 Section 6.2, pp. 141–142): any Eisenberg KKT solution `(x, L, π, λ)` for concave homogeneous
