@@ -909,12 +909,6 @@ theorem AGMWMulPubEq.deliverMul_cases {s₁ s₂ : HComMulState} (hp : AGMWMulPu
 
 /-! ### Both-corrupt exact simulation (`0 ∈ C ∧ 1 ∈ C`) -/
 
-private theorem agmw_stepInput_corrupt (i : Fin 2) (x : HComMulInput) (hm : HComMulState) :
-    (hm.stepInput i x).2.corrupt = hm.corrupt := by
-  cases x <;>
-    dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput] <;>
-    repeat' (first | rfl | split)
-
 private theorem agmw_simStepBackdoor_corrupt (q : HComMulBackdoor) (hm : HComMulState) :
     (agmwSimStepBackdoor q hm).2.corrupt = hm.corrupt := by
   cases q <;> dsimp only [agmwSimStepBackdoor] <;> repeat' (first | rfl | split)
@@ -962,7 +956,7 @@ theorem eval_exec_authGMW2_bothCorrupt (cap : ℕ → ℕ) (κ : ℕ) {C : Finse
       exact hcor
     · rw [closeEval_authGMW2Ideal_subNet] at hy
       supp_cases hy
-      simpa only [routedPure_inl, hall i, ↓reduceIte, agmw_stepInput_corrupt] using hcor
+      simpa only [routedPure_inl, hall i, ↓reduceIte, HComMulState.stepInput_corrupt] using hcor
     · rw [closeEval_authGMW2Ideal_subNet] at hy
       supp_cases hy
       exact (agmw_simStepBackdoor_corrupt bq sS.hm).trans hcor

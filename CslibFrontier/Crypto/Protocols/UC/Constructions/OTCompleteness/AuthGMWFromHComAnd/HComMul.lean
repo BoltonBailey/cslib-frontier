@@ -59,6 +59,12 @@ committed-AND operations of `fHComAnd cap`, plus cross-party multiplication sess
 * `Cslib.Crypto.Protocols.UC.fHComMul_isBounded`,
   `Cslib.Crypto.Protocols.UC.fHComMul_polyBounded`: constant call-budget bound `1` (`unifBool` on
   honest `computeMul`, `0` calls everywhere else).
+* `Cslib.Crypto.Protocols.UC.HComMulState.stepInput_corrupt`,
+  `Cslib.Crypto.Protocols.UC.HComMulState.stepInput_queryCommit_snd`,
+  `Cslib.Crypto.Protocols.UC.HComMulState.stepInput_queryOpen_snd`,
+  `Cslib.Crypto.Protocols.UC.HComMulState.stepInput_queryAnd_snd`,
+  `Cslib.Crypto.Protocols.UC.HComMulState.stepInput_queryMul_snd`: corruption-set and read-only
+  query preservation for `HComMulState.stepInput`.
 
 ## References
 
@@ -345,6 +351,39 @@ theorem fHComMul_polyBounded (cap : ℕ → ℕ) :
     (fHComMul cap).toProtocol.PolyBounded 1 := fun κ C => by
   rw [Polynomial.eval_one]
   exact fHComMul_isBounded cap κ C
+
+/-! ### `stepInput` state-preservation lemmas -/
+
+/-- `HComMulState.stepInput` preserves the captured corruption set `corrupt`. -/
+theorem HComMulState.stepInput_corrupt (s : HComMulState) (i : Fin 2) (x : HComMulInput) :
+    (s.stepInput i x).2.corrupt = s.corrupt := by
+  cases x <;>
+    dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput] <;>
+    repeat' (first | rfl | split)
+
+/-- `HComMulState.stepInput` on `.queryCommit` leaves the state unchanged. -/
+theorem HComMulState.stepInput_queryCommit_snd (s : HComMulState) (i : Fin 2) (id : ℕ) :
+    (s.stepInput i (.queryCommit id)).2 = s := by
+  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput]
+  split_ifs <;> rfl
+
+/-- `HComMulState.stepInput` on `.queryOpen` leaves the state unchanged. -/
+theorem HComMulState.stepInput_queryOpen_snd (s : HComMulState) (i : Fin 2) (ids : List ℕ) :
+    (s.stepInput i (.queryOpen ids)).2 = s := by
+  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput]
+  split_ifs <;> rfl
+
+/-- `HComMulState.stepInput` on `.queryAnd` leaves the state unchanged. -/
+theorem HComMulState.stepInput_queryAnd_snd (s : HComMulState) (i : Fin 2) (idA idB idD : ℕ) :
+    (s.stepInput i (.queryAnd idA idB idD)).2 = s := by
+  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput]
+  cases s.hcomAnd.andSlots (1 - i) idD <;> dsimp only <;> split_ifs <;> rfl
+
+/-- `HComMulState.stepInput` on `.queryMul` leaves the state unchanged. -/
+theorem HComMulState.stepInput_queryMul_snd (s : HComMulState) (i : Fin 2) (mId : ℕ) :
+    (s.stepInput i (.queryMul mId)).2 = s := by
+  dsimp only [HComMulState.stepInput]
+  split_ifs <;> cases (s.mulSlots mId).shares <;> rfl
 
 /-! ### Checked boundary witnesses -/
 

@@ -248,8 +248,8 @@ private theorem HMOutSound.setMul {hm : HComMulState} (h : HMOutSound hm) (mId :
   else by simpa [hm'] using h m k (by simpa [hm'] using hk)
 
 attribute [local simp]
-  agmw_stepInput_queryCommit_snd agmw_stepInput_queryOpen_snd
-  agmw_stepInput_queryAnd_snd agmw_stepInput_queryMul_snd
+  HComMulState.stepInput_queryCommit_snd HComMulState.stepInput_queryOpen_snd
+  HComMulState.stepInput_queryAnd_snd HComMulState.stepInput_queryMul_snd
 
 theorem HMOutSound.stepInput {hm : HComMulState} (h : HMOutSound hm)
     (i : Fin 2) (x : HComMulInput) : HMOutSound (hm.stepInput i x).2 := by

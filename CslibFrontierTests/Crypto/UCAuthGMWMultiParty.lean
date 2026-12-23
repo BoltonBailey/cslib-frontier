@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWCollusion
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonest
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSim
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWRealStepEval
 
 /-!
 # External-`module` tests for general `n`-party `authGMWProtocol`
@@ -31,6 +31,8 @@ Exercises the public surface of `AuthGMWMultiParty/` from an external `module` c
 * Concrete witness that `AuthGMWNetQ.sendOpen` is a no-op when another honest party has not yet
   executed `startOpen` for `(w, r)`, and that `authGMWAllOpenStarted` flips to `true` once all
   honest parties have (regardless of corrupted parties' `openStarted` flags).
+* All-corrupt exact simulation (`eval_exec_authGMW_allCorrupt`) for `n = 0` (`C = ∅`) and
+  `n = 3, C = Finset.univ`, against arbitrary environments.
 -/
 
 set_option linter.privateModule false
@@ -185,5 +187,18 @@ private example (κ : ℕ)
       ((congrArg Machine.closeEval (Machine.runFrom_pure M _ subM)).trans
         (Machine.closeEval_pure _))
   exact (congrArg (PMF.map _) hce).trans (PMF.pure_map _ _)
+
+/-- All-corrupt exact simulation witness for `n = 0` (`C = ∅`) and `n = 3, C = Finset.univ`: the
+dummy-adversary execution of `authGMWProtocol n cap` and the execution of `fAuthGMW n cap` with
+simulator `authGMWSim n cap` have equal output distributions for every environment. -/
+private example (cap : ℕ → ℕ) (κ : ℕ) (z : List Bool)
+    (Z₀ : Environment 0 (AuthGMWInput 0) AuthGMWOutput (AuthGMWRealQ 0) (AuthGMWRealR 0))
+    (Z₃ : Environment 3 (AuthGMWInput 3) AuthGMWOutput (AuthGMWRealQ 3) (AuthGMWRealR 3)) :
+    (exec (authGMWProtocol 0 cap) (dummyAdversary 0 _ _) ∅ Z₀ κ z).eval =
+      (exec (fAuthGMW 0 cap).toProtocol (authGMWSim 0 cap) ∅ Z₀ κ z).eval ∧
+    (exec (authGMWProtocol 3 cap) (dummyAdversary 3 _ _) Finset.univ Z₃ κ z).eval =
+      (exec (fAuthGMW 3 cap).toProtocol (authGMWSim 3 cap) Finset.univ Z₃ κ z).eval :=
+  ⟨eval_exec_authGMW_allCorrupt cap κ (fun i => i.elim0) Z₀ z,
+    eval_exec_authGMW_allCorrupt cap κ (fun i => Finset.mem_univ i) Z₃ z⟩
 
 end CslibFrontierTests.Crypto.UCAuthGMWMultiParty

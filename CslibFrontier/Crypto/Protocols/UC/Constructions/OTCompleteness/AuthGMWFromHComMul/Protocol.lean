@@ -762,26 +762,6 @@ theorem authGMW2Protocol_polyBounded (cap : ℕ → ℕ) : (authGMW2Protocol cap
 
 /-! ### Pure single-step semantics of `authGMW2Protocol` -/
 
-theorem agmw_stepInput_queryCommit_snd (i : Fin 2) (id : ℕ) (hm : HComMulState) :
-    (hm.stepInput i (.queryCommit id)).2 = hm := by
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput]
-  split_ifs <;> rfl
-
-theorem agmw_stepInput_queryOpen_snd (i : Fin 2) (ids : List ℕ) (hm : HComMulState) :
-    (hm.stepInput i (.queryOpen ids)).2 = hm := by
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput]
-  split_ifs <;> rfl
-
-theorem agmw_stepInput_queryAnd_snd (i : Fin 2) (idA idB idD : ℕ) (hm : HComMulState) :
-    (hm.stepInput i (.queryAnd idA idB idD)).2 = hm := by
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput]
-  cases hm.hcomAnd.andSlots (1 - i) idD <;> dsimp only <;> split_ifs <;> rfl
-
-theorem agmw_stepInput_queryMul_snd (i : Fin 2) (mId : ℕ) (hm : HComMulState) :
-    (hm.stepInput i (.queryMul mId)).2 = hm := by
-  dsimp only [HComMulState.stepInput]
-  split_ifs <;> cases (hm.mulSlots mId).shares <;> rfl
-
 theorem agmw_extractMulShare_some {hm : HComMulState} {i : Fin 2} {mId : ℕ} {b : Bool}
     (h : agmwExtractMulShare (hm.stepInput i (.queryMul mId)).1 = some b) :
     mId < hm.cap ∧ (hm.mulSlots mId).delivered i = true ∧
@@ -946,13 +926,13 @@ private theorem runFrom_agmwPartyCanFinalize (cap : ℕ → ℕ) (κ : ℕ) {C :
   · dsimp only [agmwCheckPeer, agmwCheckPeerPure]
     cases agmwAsAnd op with
     | some _ =>
-      rw [runFrom_qAGMWSub_bind cap κ hi, agmw_stepInput_queryAnd_snd,
-        runFrom_qAGMWSub_bind cap κ hi, agmw_stepInput_queryOpen_snd]
+      rw [runFrom_qAGMWSub_bind cap κ hi, HComMulState.stepInput_queryAnd_snd,
+        runFrom_qAGMWSub_bind cap κ hi, HComMulState.stepInput_queryOpen_snd]
       rfl
     | none =>
       cases agmwGateOpen (1 - i) w op with
-      | some _ => rw [runFrom_qAGMWSub_bind cap κ hi, agmw_stepInput_queryOpen_snd]; rfl
-      | none => rw [runFrom_qAGMWSub_bind cap κ hi, agmw_stepInput_queryCommit_snd]; rfl
+      | some _ => rw [runFrom_qAGMWSub_bind cap κ hi, HComMulState.stepInput_queryOpen_snd]; rfl
+      | none => rw [runFrom_qAGMWSub_bind cap κ hi, HComMulState.stepInput_queryCommit_snd]; rfl
   · rfl
 
 private theorem runFrom_agmwNetHandle (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -991,8 +971,8 @@ private theorem runFrom_agmwNetHandle (cap : ℕ → ℕ) (κ : ℕ) (C : Finset
     · split_ifs
       · rcases (st i).wireCmd w with _ | (_ | (_ | _ | _ | ⟨_, _⟩))
         all_goals try rfl
-        rw [runFrom_qAGMWSub_bind cap κ hi, agmw_stepInput_queryMul_snd,
-          runFrom_qAGMWSub_bind cap κ hi, agmw_stepInput_queryMul_snd]
+        rw [runFrom_qAGMWSub_bind cap κ hi, HComMulState.stepInput_queryMul_snd,
+          runFrom_qAGMWSub_bind cap κ hi, HComMulState.stepInput_queryMul_snd]
         cases agmwExtractMulShare (hm.stepInput i (.queryMul (agmwMulAB w))).1 <;>
           cases agmwExtractMulShare (hm.stepInput i (.queryMul (agmwMulBA w))).1
         all_goals try rfl
@@ -1015,7 +995,7 @@ private theorem runFrom_agmwNetHandle (cap : ℕ → ℕ) (κ : ℕ) (C : Finset
     by_cases hs : (1 - r) ∈ C <;> simp only [hs, ↓reduceIte]
     · rfl
     · split_ifs
-      · rw [runFrom_qAGMWSub_bind cap κ hs, agmw_stepInput_queryMul_snd]
+      · rw [runFrom_qAGMWSub_bind cap κ hs, HComMulState.stepInput_queryMul_snd]
         cases agmwExtractMulShare (hm.stepInput (1 - r) (.queryMul (agmwMulPad w r))).1 with
         | some _ => rw [runFrom_qAGMWSub_bind cap κ hs]; rfl
         | none => rfl
@@ -1025,8 +1005,8 @@ private theorem runFrom_agmwNetHandle (cap : ℕ → ℕ) (κ : ℕ) (C : Finset
     by_cases hr : r ∈ C <;> simp only [hr, ↓reduceIte]
     · rfl
     · split_ifs
-      · rw [runFrom_qAGMWSub_bind cap κ hr, agmw_stepInput_queryMul_snd,
-          runFrom_qAGMWSub_bind cap κ hr, agmw_stepInput_queryOpen_snd]
+      · rw [runFrom_qAGMWSub_bind cap κ hr, HComMulState.stepInput_queryMul_snd,
+          runFrom_qAGMWSub_bind cap κ hr, HComMulState.stepInput_queryOpen_snd]
         cases agmwExtractMulShare (hm.stepInput r (.queryMul (agmwMulPad w r))).1 <;>
           cases agmwExtractOpened (hm.stepInput r (.queryOpen (agmwLinOpen w r))).1 <;> rfl
       · rfl
