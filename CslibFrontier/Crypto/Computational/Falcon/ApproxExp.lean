@@ -326,17 +326,24 @@ reference-C equivalence at that endpoint is not asserted. -/
     (x63 : ApproxExpExponentInput) (ccs63 : ApproxExpScalingInput) : ℕ :=
   (approxExpRun x63 ccs63).output
 
+private theorem approxExpRun_eq (x63 : ApproxExpExponentInput) (ccs63 : ApproxExpScalingInput) :
+    approxExpRun x63 ccs63 =
+      let r := approxExpHornerRun x63 (approxExpCoefficients.headD 0) approxExpCoefficients.tail
+      ⟨approxExpMulShift63 ccs63.val r.output,
+        r.mulShiftCount + 1, r.subtractionCount,
+        r.randomBits, r.oracleQueries, r.handlerCalls⟩ := by
+  unfold approxExpRun
+  generalize approxExpHornerRun x63 (approxExpCoefficients.headD 0) approxExpCoefficients.tail = r
+  cases r
+  rfl
+
 /-- The rounded fixed-point result stays in `0, ..., 2^63`. -/
 theorem approxExpFixedPoint_le_scale
     (x63 : ApproxExpExponentInput) (ccs63 : ApproxExpScalingInput) :
     approxExpFixedPoint x63 ccs63 ≤ approxExpScale := by
-  have hhorner := approxExpHorner_le_scale x63 _ _ (approxExp_horner_safe x63)
-  simp only [approxExpFixedPoint, approxExpRun]
-  simp only [approxExpHorner] at hhorner
-  rcases hr : approxExpHornerRun x63 (approxExpCoefficients.headD 0)
-    approxExpCoefficients.tail with ⟨_, _, _, _, _, _⟩
-  rw [hr] at hhorner
-  exact (approxExpMulShift63_le_right (Nat.le_of_lt_succ ccs63.isLt)).trans hhorner
+  rw [approxExpFixedPoint, approxExpRun_eq]
+  exact (approxExpMulShift63_le_right (Nat.le_of_lt_succ ccs63.isLt)).trans
+    (approxExpHorner_le_scale x63 _ _ (approxExp_horner_safe x63))
 
 /-- At `x = 0`, Algorithm 13 returns the rounded scaling factor exactly. -/
 @[simp] theorem approxExpFixedPoint_zero_x (ccs63 : ApproxExpScalingInput) :
@@ -348,20 +355,15 @@ theorem approxExpFixedPoint_le_scale
       (approxExpCoefficients.headD 0) approxExpCoefficients.tail = approxExpScale
     rw [approxExpHorner_zero]
     rfl
-  simp only [approxExpFixedPoint, approxExpRun]
-  cases h : approxExpHornerRun ⟨0, by decide⟩
-      (approxExpCoefficients.headD 0) approxExpCoefficients.tail with
-  | mk output _ _ _ _ _ =>
-      rw [h] at hhorner
-      dsimp only at hhorner ⊢
-      rw [hhorner, approxExpMulShift63]
-      exact Nat.mul_div_cancel ccs63.val (by decide)
+  rw [approxExpFixedPoint, approxExpRun_eq]
+  dsimp only
+  rw [hhorner, approxExpMulShift63]
+  exact Nat.mul_div_cancel ccs63.val (by decide)
 
 /-- A zero scaling factor makes the Algorithm 13 result zero. -/
 @[simp] theorem approxExpFixedPoint_zero_ccs (x63 : ApproxExpExponentInput) :
     approxExpFixedPoint x63 0 = 0 := by
-  simp only [approxExpFixedPoint, approxExpRun]
-  cases approxExpHornerRun x63 (approxExpCoefficients.headD 0) approxExpCoefficients.tail
+  rw [approxExpFixedPoint, approxExpRun_eq]
   simp [approxExpMulShift63]
 
 /-- Number of Horner rounds, derived from the single coefficient table. -/
@@ -392,26 +394,18 @@ theorem approxExpFixedPoint_le_scale
 theorem approxExpRun_counts (x63 : ApproxExpExponentInput) (ccs63 : ApproxExpScalingInput) :
     (approxExpRun x63 ccs63).mulShiftCount = approxExpMulShiftCount ∧
       (approxExpRun x63 ccs63).subtractionCount = approxExpSubtractionCount := by
-  have hm := approxExpHornerRun_mulShiftCount x63
-    (approxExpCoefficients.headD 0) approxExpCoefficients.tail
-  have hs := approxExpHornerRun_subtractionCount x63
-    (approxExpCoefficients.headD 0) approxExpCoefficients.tail
-  simp only [approxExpRun]
-  cases h : approxExpHornerRun x63
-      (approxExpCoefficients.headD 0) approxExpCoefficients.tail with
-  | mk _ m s _ _ _ =>
-      rw [h] at hm hs
-      dsimp only at hm hs ⊢
-      rw [hm, hs]
-      exact ⟨rfl, rfl⟩
+  rw [approxExpRun_eq]
+  dsimp only
+  rw [approxExpHornerRun_mulShiftCount, approxExpHornerRun_subtractionCount]
+  exact ⟨rfl, rfl⟩
 
 /-- Every complete Algorithm 13 run records exactly thirteen multiply/shifts and twelve
 subtractions. These are source-operation counts, not native steps or a runtime theorem. -/
 theorem approxExpRun_ledger (x63 : ApproxExpExponentInput) (ccs63 : ApproxExpScalingInput) :
     (approxExpRun x63 ccs63).mulShiftCount = 13 ∧
       (approxExpRun x63 ccs63).subtractionCount = 12 := by
-  simpa only [approxExp_mulShiftCount_eq, approxExp_subtractionCount_eq] using
-    approxExpRun_counts x63 ccs63
+  rw [← approxExp_mulShiftCount_eq, ← approxExp_subtractionCount_eq]
+  exact approxExpRun_counts x63 ccs63
 
 /-- Every complete Algorithm 13 run records zero random bits, external oracle queries and
 external handler calls. These exact source coordinates are separate from a future machine-cost or
@@ -421,14 +415,9 @@ theorem approxExpRun_deterministicResources
     (approxExpRun x63 ccs63).randomBits = 0 ∧
       (approxExpRun x63 ccs63).oracleQueries = 0 ∧
       (approxExpRun x63 ccs63).handlerCalls = 0 := by
-  have hd := approxExpHornerRun_deterministicResources x63
+  rw [approxExpRun_eq]
+  exact approxExpHornerRun_deterministicResources x63
     (approxExpCoefficients.headD 0) approxExpCoefficients.tail
-  simp only [approxExpRun]
-  cases h : approxExpHornerRun x63
-      (approxExpCoefficients.headD 0) approxExpCoefficients.tail with
-  | mk _ _ _ rb oq hc =>
-      rw [h] at hd
-      exact hd
 
 /-- Occurrence-aware retained bits for an encoded control program and installed table copies.
 
