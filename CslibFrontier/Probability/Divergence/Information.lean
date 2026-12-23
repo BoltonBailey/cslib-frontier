@@ -109,8 +109,8 @@ omit [MeasurableSpace.CountableOrCountablyGenerated α β] in
 /-- **Guessing from a short list, without information.** Let every `s` have mass at most `c` under
 `π`. An event of `α × β` that contains at most `K` values of the first coordinate for each value of
 the second one has probability at most `K c` under `π.prod ν`. -/
-theorem measureReal_prod_le_mul [MeasurableSingletonClass α] (ν : Measure β)
-    [IsProbabilityMeasure ν] {A : Set (α × β)} (hA : MeasurableSet A) {K : ℕ}
+theorem measureReal_prod_le_mul (ν : Measure β) [IsProbabilityMeasure ν] {A : Set (α × β)}
+    (hA : MeasurableSet A) {K : ℕ}
     (hK : ∀ y, {s | (s, y) ∈ A}.encard ≤ K) {c : ℝ} (hc : ∀ s, π.real {s} ≤ c) :
     (π.prod ν).real A ≤ K * c := by
   obtain ⟨s₀⟩ := nonempty_of_isProbabilityMeasure π
@@ -126,8 +126,11 @@ theorem measureReal_prod_le_mul [MeasurableSingletonClass α] (ν : Measure β)
   change π {s | (s, y) ∈ A} ≤ _
   rw [← ofReal_measureReal]
   refine ENNReal.ofReal_le_ofReal ?_
-  calc π.real {s | (s, y) ∈ A} = ∑ s ∈ hfin.toFinset, π.real {s} := by
-        rw [sum_measureReal_singleton, hfin.coe_toFinset]
+  calc π.real {s | (s, y) ∈ A} = π.real (⋃ s ∈ hfin.toFinset, {s}) := by
+        congr 1
+        ext s
+        simp
+    _ ≤ ∑ s ∈ hfin.toFinset, π.real {s} := measureReal_biUnion_finset_le _ _
     _ ≤ hfin.toFinset.card * c :=
         (Finset.sum_le_card_nsmul _ _ c fun s _ => hc s).trans_eq (nsmul_eq_mul _ _)
     _ ≤ K * c := by gcongr

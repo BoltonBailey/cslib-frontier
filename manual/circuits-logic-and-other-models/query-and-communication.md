@@ -835,12 +835,6 @@ The [converse examples](https://github.com/cslib-community/cslib-frontier/blob/1
 
 Run `scripts/build.sh --wfail --iofail CslibFrontierTests.BinarySymmetricChannel CslibFrontierTests.BinarySymmetricChannelConverse CslibFrontierTests.BinarySymmetricChannelStrongConverse`.
 
-For a real channel with additive Gaussian noise and feedback, import
-`CslibFrontier.Probability.Coding.GaussianChannel`. The converse
-`Cslib.Probability.GaussianChannel.measureReal_jointLaw_mul_log_le` bounds the probability that a
-decoder finds the message after `n` uses with mean input energy at most `n P`. It counts in nats, and
-it does not say that the bound is attained.
-
 ## Known Limitations
 
 The surveyed lower bounds concern total Boolean functions or explicitly stated relation/promise domains. When applying a bound, identify whether it assumes both-party output, finite distributions, a bounded-round alphabet, or a gadget-size regime. No query/communication bound here supplies a native runtime without a separate compilation/resource theorem.
