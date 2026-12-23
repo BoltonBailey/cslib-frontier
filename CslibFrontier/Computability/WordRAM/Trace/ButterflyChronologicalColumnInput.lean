@@ -148,7 +148,8 @@ theorem exec_row {m r k w base : ℕ} (state pc dest result i : ℕ)
     congrArg (fun rs : Fin r → ℕ => PublicControl.register ⟨(row .value).val, rs⟩ i)
       (funext fun j => Nat.mod_eq_of_lt (row (.reg j)).isLt)
   obtain ⟨a, ha, ham, hav⟩ := Operand.exec_row_with_cap (base := base) (i := i) (cap := k)
-    before (Operand.initial base i r k k mem) (fun _ _ => rfl) indices room width image
+    before (Operand.initial base i r k k mem) (fun _ _ => rfl)
+      (fun hi => indices.of_le (by omega)) room width image
   let args := (ColumnInput.initial r w state pc dest result i 0 mem).regs
   let b := a.banks args
   have runA := ha.banks_left args

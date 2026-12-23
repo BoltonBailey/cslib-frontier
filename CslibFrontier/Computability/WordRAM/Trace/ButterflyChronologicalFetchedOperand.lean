@@ -67,22 +67,24 @@ abbrev opcode : Fin 33 := Fin.castAdd 18 (11 : Fin 15)
 abbrev index : Fin 33 := Fin.natAdd 15 Operand.selector
 
 /-- Execute an operand lookup on the serialized program, including an absent instruction
-and an out-of-range register. Only a fetched record needs address space. -/
+and an out-of-range register. Only a fetched record needs address space.
+The bound on the adjusted selector is needed only if the register exists. -/
 theorem exec_readback {m base r k w : ℕ} (L : Fetch.ProgramTape.Layout)
     (p : List (Jobs.Instruction .exact r)) (i : Fin 3)
     (before : BitString (tickWidth r k w)) (mem : ℕ → ℕ)
-    (indices : Fits m (r + 2)) (room : Fits m (base + (r + 2) * k)) (wide : k ≤ m)
+    (room : Fits m (base + (r + 2) * k)) (wide : k ≤ m)
     (cap : w ≤ m) (img : Fetch.ProgramTape.Image L p mem)
     (image : PackedFieldScan.bits mem base ((r + 2) * k) =
       before ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1)) :
     let row := rowPart before
     let s : Registers r := ⟨(row .value).val, fun j => (row (.reg j)).val % 2 ^ w⟩
     let f := fields p[s.pc]?
+    (field f i % 2 ^ w < r → Fits m (field f i % 2 ^ w + 2)) →
     (s.pc < L.count → Fits m (L.base + 4 * s.pc + 3)) →
     ∃ y, ExecWithin m (code i) (initial L base r k w mem) y (22 * k + 33) ∧
       y.mem = mem ∧ y.regs value = PublicControl.register s (field f i % 2 ^ w) ∧
         y.regs opcode = f.opcode ∧ y.regs index = field f i % 2 ^ w := by
-  intro row s f haddr
+  intro row s f indexFit haddr
   have pc : (BitString.equivFin k (PackedFieldScan.bits mem (base + k) k)).val = s.pc := by
     rw [show PackedFieldScan.bits mem (base + k) k = _ from by
       simpa only [Fin.val_succ, Fin.val_zero, Nat.zero_add, Nat.one_mul] using
@@ -116,7 +118,7 @@ theorem exec_readback {m base r k w : ℕ} (L : Fetch.ProgramTape.Layout)
     rw [Data.comap_set (Fin.natAdd_injective 18 15), h, Operand.initial, Data.set_set]
     rfl
   obtain ⟨d, hd, hdm, hdv⟩ := Operand.exec_row_with_cap (i := n) (cap := w)
-    before (Operand.initial base n r k w mem) (fun _ _ => rfl) indices room wide image
+    before (Operand.initial base n r k w mem) (fun _ _ => rfl) indexFit room wide image
   let y := d.extend read c
   have right (j : Fin 18) : y.regs (read j) = d.regs j :=
     Data.extend_regs_of_eq (Fin.natAdd_injective 18 15) d _ j _ rfl

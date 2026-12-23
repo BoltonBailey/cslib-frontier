@@ -151,10 +151,11 @@ private theorem read_eq {base i r k w cap : ℕ} (before : BitString (tickWidth 
   · simp only [hi, ↓reduceDIte, ↓reduceIte]
 
 /-- Read a predecessor field with an independently chosen value cap. The packed row
-layout continues to use the original public slot width. -/
+layout continues to use the original public slot width. Only an in-range
+selector needs room for the two header fields in its index. -/
 theorem exec_row_with_cap {m base i r k w cap : ℕ} (before : BitString (tickWidth r k w))
     (x : Data 18) (ready : Ready base i r k cap x)
-    (indices : Fits m (r + 2)) (room : Fits m (base + (r + 2) * k)) (wide : k ≤ m)
+    (index : i < r → Fits m (i + 2)) (room : Fits m (base + (r + 2) * k)) (wide : k ≤ m)
     (image : PackedFieldScan.bits x.mem base ((r + 2) * k) =
       before ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1)) :
     let row := rowPart before
@@ -163,7 +164,7 @@ theorem exec_row_with_cap {m base i r k w cap : ℕ} (before : BitString (tickWi
       y.regs value = PublicControl.register s i := by
   intro row s
   obtain ⟨y, hy, hm, hv⟩ := exec_from x ready
-    (fun hi => ⟨indices.of_le (by omega), fits_block room (i + 2) (by omega), wide⟩)
+    (fun hi => ⟨index hi, fits_block room (i + 2) (by omega), wide⟩)
   exact ⟨y, hy, hm, hv.trans (read_eq (cap := cap) before x.mem image)⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.Operand
