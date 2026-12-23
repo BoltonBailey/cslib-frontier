@@ -12,10 +12,18 @@ public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Basic
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.EdgeGeneration
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.InstantaneousReaction
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.SearchCertificate
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Soundness
 import Mathlib.Algebra.Order.Group.Int
+import Mathlib.Algebra.Order.Monoid.Prod
+import Mathlib.Algebra.Field.Rat
+import Mathlib.Algebra.Order.Field.Basic
+import Mathlib.Algebra.Order.Ring.Int
+import Mathlib.Algebra.Order.Ring.Rat
+import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.List.MinMax
 public import Mathlib.Logic.Equiv.Fin.Basic
+import Mathlib.Tactic.FinCases
 
 /-!
 # Morris's back-propagation algorithm for dynamic controllability
@@ -42,6 +50,9 @@ published algorithm.
   semi-reducible negative loop.
 * `STNU.backPropagate_iff`: on a well-formed network, it answers `true` exactly when the network is
   dynamically controllable with instantaneous reaction.
+* `STNU.backPropagate_iff_of_dense`: the same when least durations may be `0`, in dense time.
+* `STNU.backPropagate_iff_isCausallyControllable`: in any time domain, when least durations may
+  be `0`, it answers `true` exactly when the network is causally controllable.
 
 ## Proof
 
@@ -52,8 +63,8 @@ a graph that is fixed where it matters, and the distances are a `STNU.SearchCert
 
 ## Relation to the source
 
-The program is that of [Morris2014][Morris2014], Figure 1, and `STNU.backPropagate_iff` is his
-Theorem 3 for positive least durations. Morris credits the key ideas to Nicola Muscettola.
+The program is that of [Morris2014][Morris2014], Figure 1, and the theorems on strategies are his
+Theorem 3. Morris credits the key ideas to Nicola Muscettola.
 The program and the theorem differ from the source as follows.
 
 * Morris assumes that the network is in normal form: a link is first split into a fixed part and a
@@ -77,9 +88,12 @@ The program and the theorem differ from the source as follows.
   about the running time, which is cubic in the source.
 * Times lie in a linearly ordered commutative group. The first theorem needs only that least
   durations are nonnegative, which is necessary, as an example shows, and that distinct links have
-  distinct contingent time-points. It says nothing about strategies. The second is for positive
-  least durations, as `STNU.isDynamicallyControllable_instantaneous_iff` is. Morris allows `0`, and
-  in normal form every least duration is `0`; for such networks only the first theorem applies.
+  distinct contingent time-points.
+* Morris allows least durations of `0`, and in normal form all of them are.
+  `STNU.backPropagate_iff_of_dense` covers this for dense time. In discrete time it can fail, as the
+  example `overlap` shows. There the theorem is for positive least durations
+  (`STNU.backPropagate_iff`) or for strategies that order the events of one instant
+  (`STNU.backPropagate_iff_isCausallyControllable`): see `InstantaneousReaction`.
 
 ## References
 
@@ -718,6 +732,21 @@ theorem backPropagate_iff (hN : N.WellFormed) :
   (backPropagate_iff_not_hasSRNLoop (fun k => (hN.lower_pos k).le) hN.tgt_injective).trans
     (isDynamicallyControllable_instantaneous_iff hN).symm
 
+/-- **Morris's algorithm is correct in dense time also when least durations may be `0`**
+([Morris2014][Morris2014], Theorem 3, with his bounds on durations). -/
+theorem backPropagate_iff_of_dense [DenselyOrdered G] (hN : N.WeaklyWellFormed) :
+    N.backPropagate = true ↔ N.IsDynamicallyControllable .instantaneous :=
+  (backPropagate_iff_not_hasSRNLoop hN.lower_nonneg hN.tgt_injective).trans
+    (isDynamicallyControllable_instantaneous_iff_of_dense hN).symm
+
+/-- **Morris's algorithm is correct for causal strategies in any time domain**, also when least
+durations may be `0`: on a weakly well-formed network, it answers `true` exactly when the network is
+causally controllable. -/
+theorem backPropagate_iff_isCausallyControllable (hN : N.WeaklyWellFormed) :
+    N.backPropagate = true ↔ N.IsCausallyControllable :=
+  (backPropagate_iff_not_hasSRNLoop hN.lower_nonneg hN.tgt_injective).trans
+    (isCausallyControllable_iff_not_hasSRNLoop hN).symm
+
 /-! ### Examples -/
 
 /-- A link from `0` to `1` of duration `1`, where `0` must come `w` before `1`. -/
@@ -781,10 +810,88 @@ private example : after.IsDynamicallyControllable .instantaneous :=
   (backPropagate_iff ⟨by simp [after], by simp [after], fun _ _ _ => Subsingleton.elim _ _⟩).mp
     (by decide +kernel)
 
-/-- A least duration may be `0` when only loops are asked for. -/
-private example : ¬ together.HasSRNLoop .instantaneous :=
-  (backPropagate_iff_not_hasSRNLoop (by simp [together]) fun _ _ _ => Subsingleton.elim _ _).mp
-    (by decide +kernel)
+/-- A least duration may be `0`. -/
+private example : together.IsCausallyControllable :=
+  (backPropagate_iff_isCausallyControllable ⟨by simp [together], by simp [together],
+    by simp [together], fun _ _ _ => Subsingleton.elim _ _⟩).mp (by decide +kernel)
+
+/-- Two links of duration `0`, each of which starts at the end of the other. -/
+private def cycle : STNU (Fin 2) (Fin 2) ℤ where
+  req _ _ := ⊤
+  act k := k
+  tgt k := k + 1
+  lower _ := 0
+  upper _ := 0
+
+/-- **Greatest durations must not be `0`.** The program accepts this network, which has no
+semi-reducible negative loop. But each link would have to start before the other. -/
+private example : cycle.backPropagate = true ∧ ¬ cycle.IsCausallyControllable := by
+  refine ⟨by decide +kernel, fun ⟨σ, hσ⟩ => ?_⟩
+  have h : cycle.IsSituation 0 := fun _ => ⟨le_rfl, le_rfl⟩
+  have hlt k : σ 0 (cycle.act k) < σ 0 (cycle.tgt k) := by
+    rw [hσ.follows 0 h k]; exact lt_add_of_pos_right _ (rankedDuration_pos le_rfl)
+  exact lt_asymm (hlt 0) (hlt 1)
+
+/-- Links from `1` to `2` and from `0` to `3`, both of duration between 0 and 1. The time-point `0`
+must come at least one unit before `2`, and `2` at most one unit after `3`. -/
+private def overlap (G : Type*) [Ring G] : STNU (Fin 4) (Fin 2) G where
+  req i j := if i = 2 ∧ j = 0 then (-1 : G) else if i = 3 ∧ j = 2 then (1 : G) else ⊤
+  act := ![1, 0]
+  tgt := ![2, 3]
+  lower _ := 0
+  upper _ := 1
+
+private theorem weaklyWellFormed_overlap (G : Type*) [Ring G] [LinearOrder G]
+    [IsStrictOrderedRing G] : (overlap G).WeaklyWellFormed :=
+  ⟨fun _ => le_rfl, fun _ => zero_le_one, fun _ => zero_lt_one, by simp [overlap]⟩
+
+/-- **In discrete time the two definitions of instantaneous reaction differ when a least duration is
+`0`**, even if all greatest durations are positive. The network is not causally controllable. But
+the other definition accepts a strategy that executes `0` at time `0` if both durations are `0`, and
+at time `1` otherwise. The second link then ends with `0`, and this makes the situations differ in
+what is known at time `0`. -/
+private example : (overlap ℤ).IsDynamicallyControllable .instantaneous ∧
+    ¬ (overlap ℤ).IsCausallyControllable := by
+  constructor
+  · have hω {ω} (h : (overlap ℤ).IsSituation ω) : (ω 0 = 0 ∨ ω 0 = 1) ∧ (ω 1 = 0 ∨ ω 1 = 1) := by
+      have h₀ := h 0
+      have h₁ := h 1
+      simp only [overlap] at h₀ h₁
+      omega
+    let start (ω : Fin 2 → ℤ) : ℤ := if ω 0 = 0 ∧ ω 1 = 0 then 0 else 1
+    have hv : (overlap ℤ).IsViable fun ω =>
+        ![start ω, 1 + ω 1, 1 + ω 1 + ω 0, start ω + ω 1] := by
+      refine ⟨fun ω h k => by fin_cases k <;> simp [overlap], fun ω h i j => ?_⟩
+      have h := hω h
+      by_cases h₂ : i = 2 ∧ j = 0
+      · obtain ⟨rfl, rfl⟩ := h₂
+        have : start ω ≤ 1 + ω 1 + ω 0 + -1 := by simp only [start]; split <;> omega
+        exact WithTop.coe_le_coe.mpr this
+      by_cases h₃ : i = 3 ∧ j = 2
+      · obtain ⟨rfl, rfl⟩ := h₃
+        have : 1 + ω 1 + ω 0 ≤ start ω + ω 1 + 1 := by simp only [start]; split <;> omega
+        exact WithTop.coe_le_coe.mpr this
+      · simp [overlap, h₂, h₃]
+    refine ⟨_, hv, fun ω₁ ω₂ h₁ h₂ x hx hist => ?_⟩
+    have key (k : Fin 2) (d : ℤ) := Set.ext_iff.mp hist (k, d)
+    simp only [hv.mem_history h₁, hv.mem_history h₂] at key
+    have k₀ := key 0 0
+    have k₁ := key 1 0
+    have k₂ := key 1 1
+    obtain ⟨a₀ | a₀, a₁ | a₁⟩ := hω h₁ <;> obtain ⟨b₀ | b₀, b₁ | b₁⟩ := hω h₂ <;> fin_cases x <;>
+      first
+      | exact absurd ⟨0, rfl⟩ hx
+      | exact absurd ⟨1, rfl⟩ hx
+      | simp_all [overlap, start]
+  · exact fun h => absurd ((backPropagate_iff_isCausallyControllable
+      (weaklyWellFormed_overlap ℤ)).mpr h) (by decide +kernel)
+
+/-- In dense time the same network is not controllable under either definition. -/
+private example : ¬ (overlap ℚ).IsDynamicallyControllable .instantaneous ∧
+    ¬ (overlap ℚ).IsCausallyControllable := by
+  have h : ¬ (overlap ℚ).IsDynamicallyControllable .instantaneous := fun h =>
+    absurd ((backPropagate_iff_of_dense (weaklyWellFormed_overlap ℚ)).mpr h) (by decide +kernel)
+  exact ⟨h, fun h' => h (h'.isDynamicallyControllable fun _ => le_rfl)⟩
 
 /-- There may be no time-points. -/
 private example : (unlinked 0 0).backPropagate = true := by decide +kernel

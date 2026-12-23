@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.ShortestPaths.Potential
 public import CslibFrontier.Foundations.Computability.WordRewrite
 public import Mathlib.Algebra.Order.Group.Defs
+public import Mathlib.Algebra.Order.Monoid.Lex
 public import Mathlib.Algebra.Order.Monoid.Unbundled.WithTop
 public import Mathlib.Data.Set.Function
 public import Mathlib.Logic.Relation
@@ -52,7 +53,10 @@ a `Reaction`, whose other value lets the agent react at once. They are then thos
 [CairoHunsbergerRizzi2018][CairoHunsbergerRizzi2018], Section 2.1 and Table 1: `<` becomes `≤` in
 `STNU.history`, and the rules have the guard `w < 0` instead of `w ≤ 0` and no conditions on
 endpoints, except that the two links in the cross case differ. That variant is due to
-[Morris2006][Morris2006].
+[Morris2006][Morris2006]. If a link can have duration `0`, an action can then depend on its own
+effect. `STNU.IsCausallyControllable` avoids this by an order of the events at one time, as
+[CairoCominRizzi2016][CairoCominRizzi2016] do for conditional networks. `InstantaneousReaction`
+says when it makes a difference.
 
 ## References
 
@@ -62,6 +66,9 @@ endpoints, except that the two links in the cross case differ. That variant is d
   Networks with Uncertainty*][CairoHunsbergerRizzi2018], Section 2, on instantaneous reaction.
 * [Morris, *A Structural Characterization of Temporal Dynamic Controllability*][Morris2006],
   Section 2.3, on instantaneous reaction.
+* [Cairo, Comin and Rizzi, *Instantaneous Reaction-Time in Dynamic-Consistency Checking of
+  Conditional Simple Temporal Networks*][CairoCominRizzi2016], Definitions 14-16 of the extended
+  version, on the order within an instant.
 -/
 
 @[expose] public section
@@ -97,6 +104,21 @@ structure WellFormed [Zero G] [Preorder G] (N : STNU V K G) : Prop where
   lower_pos : ∀ k, 0 < N.lower k
   lower_le_upper : ∀ k, N.lower k ≤ N.upper k
   tgt_injective : Function.Injective N.tgt
+
+/-- Durations are nonnegative, their bounds are in order, no link has greatest duration `0`, and
+distinct links have distinct contingent time-points. -/
+structure WeaklyWellFormed [Zero G] [Preorder G] (N : STNU V K G) : Prop where
+  lower_nonneg : ∀ k, 0 ≤ N.lower k
+  lower_le_upper : ∀ k, N.lower k ≤ N.upper k
+  upper_pos : ∀ k, 0 < N.upper k
+  tgt_injective : Function.Injective N.tgt
+
+theorem WellFormed.weaklyWellFormed [Zero G] [Preorder G] {N : STNU V K G} (hN : N.WellFormed) :
+    N.WeaklyWellFormed where
+  lower_nonneg k := (hN.lower_pos k).le
+  lower_le_upper := hN.lower_le_upper
+  upper_pos k := (hN.lower_pos k).trans_le (hN.lower_le_upper k)
+  tgt_injective := hN.tgt_injective
 
 /-! ### Dynamic controllability -/
 
@@ -145,6 +167,44 @@ def IsDynamic [Sub G] [LE G] [LT G] (N : STNU V K G) (σ : (K → G) → V → G
 def IsDynamicallyControllable [Add G] [Sub G] [LE G] [LT G] (N : STNU V K G)
     (r : Reaction := .delayed) : Prop :=
   ∃ σ, N.IsViable σ ∧ N.IsDynamic σ r
+
+/-- A duration in ranked time, where the events of one instant have ranks: a duration of `0` takes
+one rank. -/
+def rankedDuration [Zero G] [DecidableEq G] (d : G) : G ×ₗ ℤ := toLex (d, if d = 0 then 1 else 0)
+
+/-- Ranked durations are positive. -/
+theorem rankedDuration_pos [Zero G] [LinearOrder G] {d : G} (h : 0 ≤ d) :
+    0 < rankedDuration d := by
+  rcases h.lt_or_eq with h | rfl
+  · exact Prod.Lex.toLex_lt_toLex.mpr (.inl h)
+  · exact Prod.Lex.toLex_lt_toLex.mpr (.inr ⟨rfl, by simp⟩)
+
+/-- A longer duration has a longer ranked duration. -/
+theorem rankedDuration_mono [Zero G] [LinearOrder G] : Monotone (rankedDuration (G := G)) := by
+  intro a b h
+  rcases h.lt_or_eq with h | rfl
+  · exact Prod.Lex.toLex_le_toLex.mpr (.inl h)
+  · exact le_rfl
+
+/-- A strategy is *causal* if it reacts at once to what happened before. It gives every time-point a
+time and a rank, which orders the events of one instant. -/
+structure IsCausal [AddCommGroup G] [LinearOrder G] (N : STNU V K G)
+    (σ : (K → G) → V → G ×ₗ ℤ) : Prop where
+  /-- A link of duration `0` ends at its activation time, one rank later. Any other link ends with
+  the rank of its activation. -/
+  follows : ∀ ω, N.IsSituation ω → ∀ k, σ ω (N.tgt k) = σ ω (N.act k) + rankedDuration (ω k)
+  /-- Requirements restrict the times only. -/
+  meets : ∀ ω, N.IsSituation ω → ∀ i j,
+    ((ofLex (σ ω j)).1 : WithTop G) ≤ (ofLex (σ ω i)).1 + N.req i j
+  /-- An executable time-point depends on the durations of the links that end before it, at an
+  earlier time or at the same time with a smaller rank. -/
+  dynamic : ∀ ω₁ ω₂, N.IsSituation ω₁ → N.IsSituation ω₂ → ∀ x, ¬ N.IsContingent x →
+    {p : K × G | σ ω₁ (N.tgt p.1) < σ ω₁ x ∧ ω₁ p.1 = p.2} =
+      {p | σ ω₂ (N.tgt p.1) < σ ω₁ x ∧ ω₂ p.1 = p.2} → σ ω₁ x = σ ω₂ x
+
+/-- A network is *causally controllable* if it has a causal strategy. -/
+def IsCausallyControllable [AddCommGroup G] [LinearOrder G] (N : STNU V K G) : Prop :=
+  ∃ σ, N.IsCausal σ
 
 /-! ### The labelled distance graph -/
 

@@ -150,16 +150,17 @@ register_result "morris-stnu-instantaneous-reaction" where
   scope := "Finitely many time-points, with times in any linearly ordered commutative group, and \
     least durations above zero and at most the greatest. Activations may be contingent. Morris \
     takes the least duration at least zero and strictly below the greatest, and states Theorem 1 \
-    after assuming, without loss of generality, that every least duration is zero. A least \
-    duration of zero with a positive greatest one is neither proved nor refuted here. If both are \
-    zero, which Morris excludes, the definition of a dynamic strategy accepts one that anticipates \
-    a duration, as an example in the module shows. What an action may depend on is defined by its \
-    time, as in Cairo, Hunsberger and Rizzi, and not by the time-point as in Morris (2006). The \
-    graph has no ordinary edges for the bounds of a contingent link. The proof reduces to delayed \
-    reaction, by relaxing every requirement by an infinitesimal; it does not follow Morris, who \
-    relies on the correctness of an earlier algorithm. By the same reduction the program for \
-    delayed reaction decides controllability with instantaneous reaction, for networks with \
-    numbered time-points and links. No running-time claim."
+    after assuming, without loss of generality, that every least duration is zero. In discrete \
+    time and with a least duration of zero, this definition can accept a network that is \
+    controllable only by anticipating a duration, as an example shows; see \
+    morris-stnu-zero-durations for that case. What an action may depend on is defined by its time, \
+    as in Cairo, Hunsberger and Rizzi, and not by the time-point as in Morris (2006). The graph \
+    has no ordinary edges for the bounds of a contingent link. The proof reduces to delayed \
+    reaction, by relaxing every requirement by an infinitesimal, as Cairo, Comin and Rizzi \
+    (arXiv:1608.04132v4, Definition 21 and Theorem 6) do by a small number for conditional \
+    networks. It does not follow Morris, who relies on the correctness of an earlier algorithm. By \
+    the same reduction the program for delayed reaction decides controllability with instantaneous \
+    reaction, for networks with numbered time-points and links. No running-time claim."
 
 register_result "morris-stnu-back-propagation" where
   title := "Morris's back-propagation algorithm decides whether a simple temporal network with \
@@ -190,12 +191,89 @@ register_result "morris-stnu-back-propagation" where
     that of Figure 1, with these differences. Morris first brings the network into normal form, \
     where every least duration is zero, and the program takes it as it is. And a time-point has \
     one search for each upper-case edge into it and one for its negative ordinary edges, instead \
-    of being split beforehand. A search starts from negative edges only, while Figure 1 as \
-    printed queues every edge into the time-point: the ordinary ones left out would not change an \
-    answer, but a lower-case one could make the program reject a dynamically controllable \
-    network. Every time-point is searched from. The equivalence with the absence of \
-    semi-reducible negative loops allows least durations of zero. The equivalence with dynamic \
-    controllability is proved for positive ones only. Morris allows zero, and states Theorem 3 \
-    for networks in normal form. The graph has no ordinary edges for the bounds of a contingent \
-    link. The proof that a network accepted by the program has no such loop is not that of \
-    Morris: it reads a certificate off the distances."
+    of being split beforehand. A search starts from negative edges only, while Figure 1 as printed \
+    queues every edge into the time-point: the ordinary ones left out would not change an answer, \
+    but a lower-case one could make the program reject a dynamically controllable network. Every \
+    time-point is searched from. The equivalence with the absence of semi-reducible negative loops \
+    allows least durations of zero. The equivalence with dynamic controllability is for positive \
+    ones only. Morris allows zero, and states Theorem 3 for networks in normal form; see \
+    morris-stnu-back-propagation-zero-durations for that case. The graph has no ordinary edges for \
+    the bounds of a contingent link. The proof that a network accepted by the program has no such \
+    loop is not that of Morris: it reads a certificate off the distances."
+
+register_result "morris-stnu-zero-durations" where
+  title := "The theorem on instantaneous reaction holds for contingent links that can \
+    take no time, in dense time or with an order of the events within an instant (after Morris \
+    2006)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := Morris2006,
+      theorem := "Theorem 1",
+      locator := "Section 3.2, p. 384; Section 3.1, pp. 382-383, for the bounds" },
+    { paper := Morris2014,
+      theorem := "Theorem 2, which restates it",
+      locator := "Section 3; Section 2 for the definition" },
+    { paper := CairoCominRizzi2016,
+      theorem := "Definitions 14-16 and 21 and Theorem 6, for conditional networks (background)",
+      locator := "Section 3 of the extended version, arXiv:1608.04132v4" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.STNU.isDynamicallyControllable_instantaneous_iff_of_dense,
+    Cslib.Algorithms.TemporalNetworks.STNU.isCausallyControllable_iff_not_hasSRNLoop
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.STNU.isCausallyControllable_iff_isDynamicallyControllable,
+    Cslib.Algorithms.TemporalNetworks.STNU.isDynamicallyControllable_slacken_iff_causal,
+    Cslib.Algorithms.TemporalNetworks.STNU.isControllable_slacken_iff_causal
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 32fc57609124f3ccff763f0fea847c529ff6cf70, recorded on \
+    #21165 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21165#issuecomment-7977525439). It \
+    read Morris (2006), Sections 2 and 3, Morris (2014), Sections 2-4 with Figure 1, Cairo, \
+    Hunsberger and Rizzi (2018), Section 2, and the definitions and the reduction in Cairo, Comin \
+    and Rizzi. It did not build the code or check the Lean proofs."
+  scope := "Finitely many time-points, least durations at least zero and at most the greatest, and \
+    greatest durations above zero. This includes the bounds of Morris, who has the least strictly \
+    below the greatest. The first theorem is for times in a densely ordered commutative group, \
+    such as the reals, and the definition of morris-stnu-instantaneous-reaction. The second is for \
+    any linearly ordered commutative group and causal strategies: a strategy gives every \
+    time-point a time and an integer rank, a link of duration zero ends one rank after its \
+    activation, and an action depends on what ends before it in this order. Morris has no such \
+    order. The first theorem defines what is known by the time, as Morris (2014) does, not by the \
+    time-point as in 2006. An example with integer times shows that the first theorem fails in \
+    discrete time. For positive least durations the two definitions agree. The order follows \
+    Cairo, Comin and Rizzi, who show that the same is needed for conditional networks and order \
+    the observations at one time; the definition for contingent links is our own. The reduction to \
+    delayed reaction also has a counterpart there. The other differences from Morris are those of \
+    morris-stnu-instantaneous-reaction. No running-time claim."
+
+register_result "morris-stnu-back-propagation-zero-durations" where
+  title := "Morris's back-propagation algorithm is correct for contingent links that can take no \
+    time, in dense time or with an order of the events within an instant (after Morris 2014)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := Morris2014,
+      theorem := "Theorem 3",
+      locator := "Section 4; Section 2 for the definition and the bounds; Section 3 for the \
+        normal form" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.STNU.backPropagate_iff_of_dense,
+    Cslib.Algorithms.TemporalNetworks.STNU.backPropagate_iff_isCausallyControllable
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 32fc57609124f3ccff763f0fea847c529ff6cf70, recorded on \
+    #21165 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21165#issuecomment-7977525439). It \
+    read Morris (2006), Sections 2 and 3, Morris (2014), Sections 2-4 with Figure 1, Cairo, \
+    Hunsberger and Rizzi (2018), Section 2, and the definitions and the reduction in Cairo, Comin \
+    and Rizzi. It did not build the code or check the Lean proofs."
+  scope := "The program of morris-stnu-back-propagation, with the same differences from Figure 1, \
+    and the strategies, time domains and bounds of morris-stnu-zero-durations. This includes \
+    networks in Morris's normal form, where every least duration is zero. Networks with numbered \
+    time-points and links, and times whose operations and order can be computed. A link that \
+    always takes no time is excluded, as in the source: an example in the module shows that the \
+    program can then accept a network that is not causally controllable. No running-time claim."

@@ -23,12 +23,20 @@ An agent that reacts instantaneously may act at the very time of an observation,
 after it. The fundamental theorem holds for such an agent as well, with the edge-generation rules
 for instantaneous reaction, when the least duration of every link is positive.
 
+If a least duration is `0`, a link can end at the very time when it starts, and an action may then
+depend on its own effect. `STNU.IsDynamicallyControllable .instantaneous` accepts strategies that
+anticipate a duration in this way. In dense time this does not change which networks are
+controllable, and the theorem still holds. In discrete time a network can be controllable in this
+sense only by anticipating a duration. `STNU.IsCausallyControllable` does not allow this: it orders
+the events of one instant, and an action depends only on earlier ones. With this definition the
+theorem holds in every time domain. In both cases greatest durations must be positive.
+
 The proof reduces to delayed reaction. `STNU.slacken` relaxes every requirement by an infinitesimal:
-times become pairs of a time and an integer, in lexicographic order. This is possible because the
-theorem for delayed reaction holds in every linearly ordered commutative group. A strategy for the
-slackened network reacts at once when the integers are forgotten, and slackening makes no loop that
-is not there for instantaneous reaction. So the program for delayed reaction also decides
-controllability with instantaneous reaction.
+times become pairs of a time and an integer, in lexicographic order. A duration of `0` also becomes
+an infinitesimal. This is possible because the theorem for delayed reaction holds in every linearly
+ordered commutative group. In a strategy for the slackened network the integers are the order within
+an instant, and slackening makes no loop that is not there for instantaneous reaction. So the
+program for delayed reaction also decides controllability with instantaneous reaction.
 
 ## Main definitions
 
@@ -38,30 +46,54 @@ controllability with instantaneous reaction.
 
 * `STNU.isDynamicallyControllable_instantaneous_iff`: the fundamental theorem for instantaneous
   reaction.
-* `STNU.isDynamicallyControllable_slacken_iff`: reacting at once is reacting later in the slackened
+* `STNU.isDynamicallyControllable_instantaneous_iff_of_dense`: the same for least durations that may
+  be `0`, in dense time.
+* `STNU.isCausallyControllable_iff_not_hasSRNLoop`: the same for causal strategies, in any time.
+* `STNU.isCausallyControllable_iff_isDynamicallyControllable`: for positive least durations the two
+  notions agree.
+* `STNU.isDynamicallyControllable_slacken_iff_causal` and
+  `STNU.isDynamicallyControllable_slacken_iff`: reacting at once is reacting later in the slackened
   network.
-* `STNU.isControllable_slacken_iff`: the checker for instantaneous reaction.
+* `STNU.isControllable_slacken_iff_causal` and `STNU.isControllable_slacken_iff`:
+  the checker for instantaneous reaction.
 
 ## Relation to the source
 
-The theorem is Theorem 1 of [Morris2006][Morris2006], with the definitions of
-[CairoHunsbergerRizzi2018][CairoHunsbergerRizzi2018] (Section 2.1 and Table 1). It differs from
-Morris's statement as follows, besides the differences listed in `Basic`.
+`STNU.isDynamicallyControllable_instantaneous_iff_of_dense` is Theorem 1 of [Morris2006][Morris2006]
+with his bounds on durations, or Theorem 2 of [Morris2014][Morris2014], which restates it. The other
+two theorems are variants for any time domain. The definitions are those of
+[CairoHunsbergerRizzi2018][CairoHunsbergerRizzi2018] (Section 2.1 and Table 1) or use causal
+strategies. They differ from Morris's statement as follows, besides the differences listed in
+`Basic`.
 
-* Least durations are positive, as in the later paper. Morris takes bounds `0 ≤ x < y` and then
-  assumes, without loss of generality, that every least duration is `0`: he splits a link into a
-  fixed part and one of least duration `0`. So a link with `0 = x < y` is not covered here.
-* A link must not have both bounds `0`. The last example shows that the definition, with `≤` for
-  `<`, is then not adequate: the network has a negative loop, but a strategy that anticipates a
-  duration passes for dynamic. Morris excludes such links.
-* What an action may depend on is defined by its time. This is Hunsberger's correction
-  ([Hunsberger2009][Hunsberger2009]), which [Morris2014][Morris2014], Section 2, adopts for
-  instantaneous reaction. Morris's statement of 2006 defines it by the time-point.
+* Morris takes bounds `0 ≤ x < y` and then assumes, without loss of generality, that every least
+  duration is `0`: he splits a link into a fixed part and one of least duration `0`. The theorems
+  need no such step, and `x = y` is allowed if it is positive.
+* Times are in a linearly ordered commutative group, while Morris's are real. If the group is not
+  densely ordered, the usual definition needs positive least durations, as in
+  [CairoHunsbergerRizzi2018][CairoHunsbergerRizzi2018]: the example `overlap` in `BackPropagation`
+  is within Morris's bounds, with integer times.
+* A link must not have both bounds `0`, which Morris excludes. The example `cycle` there shows that
+  the theorem for causal strategies can then fail. For the usual definition there is only an example
+  with integer times, `canary` below.
+* The order within an instant is not in [Morris2006][Morris2006] or [Morris2014][Morris2014]. For
+  conditional networks, which have observations instead of contingent links,
+  [CairoCominRizzi2016][CairoCominRizzi2016] show that instantaneous reaction without such an order
+  is inadequate, since observations can depend on each other in a circle, and add an order of the
+  observations at one time. `STNU.IsCausallyControllable` is modelled on this. There only
+  observations are ordered, and an action at the time of some of them comes after all of these.
+* What an action may depend on is defined by its time, or its time and rank. The former is
+  Hunsberger's correction ([Hunsberger2009][Hunsberger2009]), which [Morris2014][Morris2014],
+  Section 2, adopts for instantaneous reaction. Morris's statement of 2006 defines it by the
+  time-point.
 * The graph has no ordinary edges for the bounds of a contingent link.
 
 Morris derives the theorem from the correctness of an earlier algorithm, which is stated for delayed
-reaction. The proof here also goes through delayed reaction, but by slackening the network, which is
-not taken from these papers.
+reaction. The proof here also goes through delayed reaction, but by slackening the network. For
+conditional networks, [CairoCominRizzi2016][CairoCominRizzi2016] reduce ordered to delayed reaction
+in the same way (Definition 21 and Theorem 6 of the extended version): they relax every constraint
+by a small rational number, for integer constraints. Here the margin is an infinitesimal, links that
+can take no time are lengthened as well, and the converse goes through loops.
 
 ## References
 
@@ -69,9 +101,13 @@ not taken from these papers.
   Sections 2.2, 2.3, 3.1 and 3.2.
 * [Cairo, Hunsberger and Rizzi, *Faster Dynamic Controllability Checking for Simple Temporal
   Networks with Uncertainty*][CairoHunsbergerRizzi2018], Section 2.
-* [Morris, *Dynamic Controllability and Dispatchability Relationships*][Morris2014], Section 2.
+* [Morris, *Dynamic Controllability and Dispatchability Relationships*][Morris2014], Section 2 and
+  Theorem 2.
 * [Hunsberger, *Fixing the Semantics for Dynamic Controllability and Providing a More Practical
   Characterization of Dynamic Execution Strategies*][Hunsberger2009].
+* [Cairo, Comin and Rizzi, *Instantaneous Reaction-Time in Dynamic-Consistency Checking of
+  Conditional Simple Temporal Networks*][CairoCominRizzi2016], Section 3 of the extended version, on
+  the order within an instant and the reduction to delayed reaction.
 -/
 
 public section
@@ -88,47 +124,46 @@ their first component and then by their second. -/
   req i j := (N.req i j).map fun w => toLex (w, 1)
   act := N.act
   tgt := N.tgt
-  lower k := toLex (N.lower k, 0)
-  upper k := toLex (N.upper k, 0)
+  lower k := rankedDuration (N.lower k)
+  upper k := rankedDuration (N.upper k)
 
 variable {N : STNU V K G}
 
-/-- Slackening keeps a network well-formed. -/
-theorem WellFormed.slacken (hN : N.WellFormed) : N.slacken.WellFormed where
-  lower_pos k := Prod.Lex.toLex_lt_toLex.mpr (.inl (hN.lower_pos k))
-  lower_le_upper k := Prod.Lex.toLex_mono ⟨hN.lower_le_upper k, le_rfl⟩
+/-- Slackening makes a weakly well-formed network well-formed. -/
+theorem WeaklyWellFormed.slacken (hN : N.WeaklyWellFormed) : N.slacken.WellFormed where
+  lower_pos k := rankedDuration_pos (hN.lower_nonneg k)
+  lower_le_upper k := rankedDuration_mono (hN.lower_le_upper k)
   tgt_injective := hN.tgt_injective
 
 /-! ### Strategies -/
 
-/-- Forgetting the infinitesimals makes a strategy that reacts later one that reacts at once. -/
-private theorem isDynamicallyControllable_of_slacken [IsOrderedAddMonoid G] [Finite V]
-    (hN : N.WellFormed) (h : N.slacken.IsDynamicallyControllable) :
-    N.IsDynamicallyControllable .instantaneous := by
+private theorem isSituation_slacken {ω : K → G} (h : N.IsSituation ω) :
+    N.slacken.IsSituation fun k => rankedDuration (ω k) :=
+  fun k => ⟨rankedDuration_mono (h k).1, rankedDuration_mono (h k).2⟩
+
+/-- A strategy that reacts later in the slackened network is one that reacts in the order of the
+ranks. -/
+private theorem isCausallyControllable_of_slacken (h : N.slacken.IsDynamicallyControllable) :
+    N.IsCausallyControllable := by
   obtain ⟨τ, hv, hd⟩ := h
-  let up : (K → G) → K → G ×ₗ ℤ := fun ω k => toLex (ω k, 0)
-  have hup {ω} (h : N.IsSituation ω) : N.slacken.IsSituation (up ω) := fun k =>
-    ⟨Prod.Lex.toLex_mono ⟨(h k).1, le_rfl⟩, Prod.Lex.toLex_mono ⟨(h k).2, le_rfl⟩⟩
-  have hσ : N.IsViable fun ω v => (ofLex (τ (up ω) v)).1 := by
-    refine ⟨fun ω h k => congrArg (fun p => (ofLex p).1) (hv.follows _ (hup h) k),
-      fun ω h i j => ?_⟩
-    have := hv.meets _ (hup h) i j
+  refine ⟨fun ω => τ fun k => rankedDuration (ω k), fun ω h => hv.follows _ (isSituation_slacken h),
+    fun ω h i j => ?_, fun ω₁ ω₂ h₁ h₂ x hx hist => ?_⟩
+  · have := hv.meets _ (isSituation_slacken h) i j
     cases hr : N.req i j with
     | top => simp
     | coe w =>
       simp only [slacken, hr, WithTop.map_coe] at this
       exact_mod_cast Prod.Lex.monotone_fst _ _ (WithTop.coe_le_coe.mp this)
-  refine ⟨_, hσ, fun ω₁ ω₂ h₁ h₂ x hx hist => ?_⟩
-  suffices h : τ (up ω₁) x = τ (up ω₂) x by simp only [h]
-  refine hd.eq_of_not_seen hN.slacken hv (hup h₁) (hup h₂) (fun j hj => ?_) le_rfl hx
-  have hne : ω₁ j ≠ ω₂ j := fun h => hj (by simp [up, h])
-  refine ⟨fun hs => hne ?_, fun hs => hne ?_⟩
-  · have := hist ▸ (hσ.mem_history (r := .instantaneous) h₁).mpr
-      ⟨Prod.Lex.monotone_fst _ _ (le_of_lt hs), rfl⟩
-    exact ((hσ.mem_history h₂).mp this).2.symm
-  · have := hist.symm ▸ (hσ.mem_history (r := .instantaneous) h₂).mpr
-      ⟨Prod.Lex.monotone_fst _ _ (le_of_lt hs), rfl⟩
-    exact ((hσ.mem_history h₁).mp this).2
+  · refine hd _ _ (isSituation_slacken h₁) (isSituation_slacken h₂) x hx ?_
+    ext ⟨j, d⟩
+    rw [hv.mem_history (isSituation_slacken h₁), hv.mem_history (isSituation_slacken h₂)]
+    constructor
+    · rintro ⟨a, rfl⟩
+      obtain ⟨b, hb⟩ := (Set.ext_iff.mp hist (j, ω₁ j)).mp ⟨a, rfl⟩
+      exact ⟨b, congrArg _ hb⟩
+    · rintro ⟨a, rfl⟩
+      obtain ⟨b, hb⟩ := (Set.ext_iff.mp hist (j, ω₂ j)).mpr ⟨a, rfl⟩
+      exact ⟨b, congrArg _ hb⟩
 
 /-! ### Loops -/
 
@@ -146,16 +181,16 @@ private theorem Tight.trans {u v y : V} {w w' : G} (p : N.Tight u v w) (q : N.Ti
   | refl => simpa using q
   | step h _ ih => rw [add_assoc]; exact .step h (ih q)
 
-private theorem Tight.eq_or_neg [IsOrderedAddMonoid G] (hN : N.WellFormed) {u v : V} {w : G}
+private theorem Tight.eq_or_neg [IsOrderedAddMonoid G] (hN : N.WeaklyWellFormed) {u v : V} {w : G}
     (p : N.Tight u v w) : (u = v ∧ w = 0) ∨ w < 0 := by
   induction p with
   | refl => exact .inl ⟨rfl, rfl⟩
   | @step k _ _ _ _ ih =>
-    have := (hN.lower_pos k).trans_le (hN.lower_le_upper k)
+    have := hN.upper_pos k
     right
     rcases ih with ⟨_, rfl⟩ | h <;> grind
 
-private theorem Tight.of_tgt (hN : N.WellFormed) {k : K} {v : V} {w : G}
+private theorem Tight.of_tgt (hN : N.WeaklyWellFormed) {k : K} {v : V} {w : G}
     (p : N.Tight (N.tgt k) v w) (hv : N.tgt k ≠ v) :
     N.lower k = N.upper k ∧ ∃ w', N.Tight (N.act k) v w' ∧ w = -N.upper k + w' := by
   generalize hu : N.tgt k = u at p
@@ -171,19 +206,19 @@ private def Slack (N : STNU V K G) (e : Edge V K (G ×ₗ ℤ)) : Prop :=
   match e.label with
   | .ordinary => 0 < (ofLex e.weight).2 ∨
       (ofLex e.weight).2 = 0 ∧ N.Tight e.src e.dst (ofLex e.weight).1
-  | .lower k => e.src = N.act k ∧ e.dst = N.tgt k ∧ e.weight = toLex (N.lower k, 0)
+  | .lower k => e.src = N.act k ∧ e.dst = N.tgt k ∧ e.weight = rankedDuration (N.lower k)
   | .upper k => e.dst = N.act k ∧ (0 < (ofLex e.weight).2 ∨ (ofLex e.weight).2 = 0 ∧
       ∃ w, N.Tight e.src (N.tgt k) w ∧ (ofLex e.weight).1 = w + -N.upper k)
 
-omit [LinearOrder G] in
-private theorem slack_of_hasEdge {e : Edge V K (G ×ₗ ℤ)} (h : N.slacken.HasEdge e) :
-    N.Slack e := by
+private theorem slack_of_hasEdge (hN : N.WeaklyWellFormed) {e : Edge V K (G ×ₗ ℤ)}
+    (h : N.slacken.HasEdge e) : N.Slack e := by
   cases h with
   | requirement h =>
     obtain ⟨w, -, rfl⟩ := WithTop.map_eq_some_iff.mp h
     exact .inl Int.one_pos
   | lower k => exact ⟨rfl, rfl, rfl⟩
-  | upper k => exact ⟨rfl, .inr ⟨by simp [slacken], 0, .refl _, by simp [slacken]⟩⟩
+  | upper k => exact ⟨rfl, .inr ⟨by simp [slacken, rankedDuration, (hN.upper_pos k).ne'],
+      0, .refl _, by simp [slacken, rankedDuration]⟩⟩
 
 private abbrev forget : Edge V K (G ×ₗ ℤ) → Edge V K G :=
   mapEdge (OrderAddMonoidHom.fstₗ G ℤ : G ×ₗ ℤ →+ G)
@@ -192,7 +227,7 @@ variable [IsOrderedAddMonoid G]
 
 /-- A rule on the slackened network is a rule for instantaneous reaction once the infinitesimals
 are forgotten. -/
-private theorem Slack.rule (hN : N.WellFormed) {es : List (Edge V K (G ×ₗ ℤ))}
+private theorem Slack.rule (hN : N.WeaklyWellFormed) {es : List (Edge V K (G ×ₗ ℤ))}
     {e : Edge V K (G ×ₗ ℤ)} (h : N.slacken.Rule .delayed es e) (hes : ∀ e ∈ es, N.Slack e) :
     N.Slack e ∧ N.Rule .instantaneous (es.map forget) (forget e) := by
   have guard {w : G ×ₗ ℤ} (h : w ≤ 0) : (ofLex w).1 < 0 ∨ (ofLex w).1 = 0 ∧ (ofLex w).2 ≤ 0 :=
@@ -227,11 +262,11 @@ private theorem Slack.rule (hN : N.WellFormed) {es : List (Edge V K (G ×ₗ ℤ
     have hw := guard hw
     simp only [Slack] at h₂
     refine ⟨?_, .lowerCase _ _ _ _ _ _ (?_ : (ofLex w).1 < 0) nofun⟩
-    · simp only [Slack, ofLex_add, Prod.snd_add, Prod.fst_add, ofLex_toLex, zero_add]
+    · simp only [Slack, ofLex_add, Prod.snd_add, Prod.fst_add, rankedDuration, ofLex_toLex]
       rcases h₂ with h₂ | ⟨h₂, p⟩
-      · exact .inl h₂
+      · exact .inl (by split <;> omega)
       · obtain ⟨he, w', q, hw'⟩ := p.of_tgt hN (hf rfl)
-        exact .inr ⟨h₂, by simpa [hw', he] using q⟩
+        exact .inr ⟨by simp [h₂, he, (hN.upper_pos k).ne'], by simpa [hw', he] using q⟩
     · rcases h₂ with h₂ | ⟨h₂, p⟩
       · rcases hw with hw | hw
         · exact hw
@@ -244,16 +279,18 @@ private theorem Slack.rule (hN : N.WellFormed) {es : List (Edge V K (G ×ₗ ℤ
     subst ha hc hx hg
     have hw := guard hw
     refine ⟨?_, .crossCase _ _ _ _ _ _ _ (?_ : (ofLex w).1 < 0) hj nofun⟩
-    · simp only [Slack, ofLex_add, Prod.snd_add, Prod.fst_add, ofLex_toLex, zero_add, true_and]
+    · simp only [Slack, ofLex_add, Prod.snd_add, Prod.fst_add, rankedDuration, ofLex_toLex,
+        true_and]
       rcases h₂ with h₂ | ⟨h₂, u, p, hu⟩
-      · exact .inl h₂
+      · exact .inl (by split <;> omega)
       · obtain ⟨he, w', q, hw'⟩ := p.of_tgt hN (Ne.symm hj)
-        exact .inr ⟨h₂, w', q, by rw [hu, hw', he, add_assoc, add_neg_cancel_left]⟩
+        exact .inr ⟨by simp [h₂, he, (hN.upper_pos k).ne'], w', q,
+          by rw [hu, hw', he, add_assoc, add_neg_cancel_left]⟩
     · rcases h₂ with h₂ | ⟨h₂, u, p, hu⟩
       · rcases hw with hw | hw
         · exact hw
         · omega
-      · have := (hN.lower_pos j).trans_le (hN.lower_le_upper j)
+      · have := hN.upper_pos j
         rcases p.eq_or_neg hN with h | h <;> grind
   | labelRemoval d a z k hz =>
     simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq] at hes
@@ -271,14 +308,14 @@ private theorem Slack.rule (hN : N.WellFormed) {es : List (Edge V K (G ×ₗ ℤ
       exact .inr ⟨h₂, by simpa [hu] using p.trans (.step he (.refl _))⟩
 
 /-- Slackening makes no loop that instantaneous reaction does not have. -/
-private theorem hasSRNLoop_of_slacken (hN : N.WellFormed) (h : N.slacken.HasSRNLoop) :
+private theorem hasSRNLoop_of_slacken (hN : N.WeaklyWellFormed) (h : N.slacken.HasSRNLoop) :
     N.HasSRNLoop .instantaneous := by
   obtain ⟨u, es, hw, ⟨es', ht, hl⟩, hneg⟩ := h
   have key : (∀ e ∈ es', N.Slack e) ∧
       Relation.ReflTransGen (N.Transforms .instantaneous) (es.map forget) (es'.map forget) := by
     clear hl
     induction ht with
-    | refl => exact ⟨fun e he => slack_of_hasEdge (hw.mem e he), .refl⟩
+    | refl => exact ⟨fun e he => slack_of_hasEdge hN (hw.mem e he), .refl⟩
     | tail _ h ih =>
       obtain ⟨i₁, i₂⟩ := ih
       refine ⟨h.forall_mem (fun hr hes => (Slack.rule hN hr hes).1) i₁, i₂.tail ?_⟩
@@ -311,8 +348,10 @@ private theorem hasSRNLoop_of_slacken (hN : N.WellFormed) (h : N.slacken.HasSRNL
           | requirement hr =>
             obtain ⟨w, -, rfl⟩ := WithTop.map_eq_some_iff.mp hr
             exact Int.one_nonneg
-          | lower k => exact le_rfl
-          | upper k => exact le_rfl
+          | lower k =>
+            change (0 : ℤ) ≤ if N.lower k = 0 then 1 else 0
+            split <;> omega
+          | upper k => simp [slacken, rankedDuration, (hN.upper_pos k).ne']
         rw [ArcGraph.walkWeight_cons]
         exact Int.add_nonneg h₂ h₁
     rw [walkWeight_map]
@@ -323,29 +362,75 @@ private theorem hasSRNLoop_of_slacken (hN : N.WellFormed) (h : N.slacken.HasSRNL
 
 /-! ### The theorems -/
 
+private theorem isDynamicallyControllable_slacken [Finite V] (hN : N.WeaklyWellFormed)
+    (h : ¬ N.HasSRNLoop .instantaneous) : N.slacken.IsDynamicallyControllable :=
+  (isDynamicallyControllable_iff_not_hasSRNLoop hN.slacken).mpr
+    fun h' => h (hasSRNLoop_of_slacken hN h')
+
+private theorem isCausallyControllable_of_not_hasSRNLoop [Finite V] (hN : N.WeaklyWellFormed)
+    (h : ¬ N.HasSRNLoop .instantaneous) : N.IsCausallyControllable :=
+  isCausallyControllable_of_slacken (isDynamicallyControllable_slacken hN h)
+
 /-- **The fundamental theorem for instantaneous reaction.** A well-formed network with finitely
 many time-points is dynamically controllable with instantaneous reaction if and only if it has no
 semi-reducible negative loop under the rules for instantaneous reaction. -/
 theorem isDynamicallyControllable_instantaneous_iff [Finite V] (hN : N.WellFormed) :
     N.IsDynamicallyControllable .instantaneous ↔ ¬ N.HasSRNLoop .instantaneous :=
   ⟨fun h h' => not_isDynamicallyControllable_of_hasSRNLoop hN h' h, fun h =>
-    isDynamicallyControllable_of_slacken hN
-      ((isDynamicallyControllable_iff_not_hasSRNLoop hN.slacken).mpr
-        fun h' => h (hasSRNLoop_of_slacken hN h'))⟩
+    (isCausallyControllable_of_not_hasSRNLoop hN.weaklyWellFormed h).isDynamicallyControllable
+      fun k => (hN.lower_pos k).le⟩
+
+/-- **The fundamental theorem for instantaneous reaction in dense time** also allows least durations
+of `0`. The example `overlap` in `BackPropagation` shows that it fails in discrete time. -/
+theorem isDynamicallyControllable_instantaneous_iff_of_dense [Finite V] [DenselyOrdered G]
+    (hN : N.WeaklyWellFormed) :
+    N.IsDynamicallyControllable .instantaneous ↔ ¬ N.HasSRNLoop .instantaneous :=
+  ⟨fun h h' => not_isDynamicallyControllable_of_hasSRNLoop_of_dense hN.lower_nonneg
+    hN.lower_le_upper hN.upper_pos h' h, fun h =>
+    (isCausallyControllable_of_not_hasSRNLoop hN h).isDynamicallyControllable hN.lower_nonneg⟩
+
+/-- **The fundamental theorem for causal strategies**, which allows least durations of `0` in every
+time domain. A weakly well-formed network with finitely many time-points is causally controllable if
+and only if it has no semi-reducible negative loop under the rules for instantaneous reaction. -/
+theorem isCausallyControllable_iff_not_hasSRNLoop [Finite V] (hN : N.WeaklyWellFormed) :
+    N.IsCausallyControllable ↔ ¬ N.HasSRNLoop .instantaneous :=
+  ⟨fun h h' => not_isCausallyControllable_of_hasSRNLoop hN.lower_nonneg hN.lower_le_upper h' h,
+    isCausallyControllable_of_not_hasSRNLoop hN⟩
+
+/-- For positive least durations the two definitions of instantaneous reaction agree. -/
+theorem isCausallyControllable_iff_isDynamicallyControllable [Finite V] (hN : N.WellFormed) :
+    N.IsCausallyControllable ↔ N.IsDynamicallyControllable .instantaneous :=
+  (isCausallyControllable_iff_not_hasSRNLoop hN.weaklyWellFormed).trans
+    (isDynamicallyControllable_instantaneous_iff hN).symm
 
 /-- **Reacting at once is reacting later with infinitesimal slack**: the slackened network is
-dynamically controllable if and only if the network is with instantaneous reaction. -/
+dynamically controllable if and only if the network is causally controllable. -/
+theorem isDynamicallyControllable_slacken_iff_causal [Finite V]
+    (hN : N.WeaklyWellFormed) :
+    N.slacken.IsDynamicallyControllable ↔ N.IsCausallyControllable :=
+  ⟨isCausallyControllable_of_slacken, fun h =>
+    isDynamicallyControllable_slacken hN ((isCausallyControllable_iff_not_hasSRNLoop hN).mp h)⟩
+
+/-- For positive least durations, the slackened network is dynamically controllable if and only if
+the network is with instantaneous reaction. -/
 theorem isDynamicallyControllable_slacken_iff [Finite V] (hN : N.WellFormed) :
     N.slacken.IsDynamicallyControllable ↔ N.IsDynamicallyControllable .instantaneous :=
-  ⟨isDynamicallyControllable_of_slacken hN, fun h =>
-    (isDynamicallyControllable_iff_not_hasSRNLoop hN.slacken).mpr fun h' =>
-      (isDynamicallyControllable_instantaneous_iff hN).mp h (hasSRNLoop_of_slacken hN h')⟩
+  (isDynamicallyControllable_slacken_iff_causal hN.weaklyWellFormed).trans
+    (isCausallyControllable_iff_isDynamicallyControllable hN)
+
+/-- **The checker for causal strategies**: on the slackened network, `isControllable` answers `true`
+exactly when the network is causally controllable. -/
+theorem isControllable_slacken_iff_causal {n m : ℕ} {N : STNU (Fin n) (Fin m) G}
+    (hN : N.WeaklyWellFormed) : N.slacken.isControllable = true ↔ N.IsCausallyControllable :=
+  (isControllable_iff hN.slacken).trans
+    (isDynamicallyControllable_slacken_iff_causal hN)
 
 /-- **The checker for instantaneous reaction**: on the slackened network, `isControllable` answers
 `true` exactly when the network is dynamically controllable with instantaneous reaction. -/
 theorem isControllable_slacken_iff {n m : ℕ} {N : STNU (Fin n) (Fin m) G} (hN : N.WellFormed) :
     N.slacken.isControllable = true ↔ N.IsDynamicallyControllable .instantaneous :=
-  (isControllable_iff hN.slacken).trans (isDynamicallyControllable_slacken_iff hN)
+  (isControllable_slacken_iff_causal hN.weaklyWellFormed).trans
+    (isCausallyControllable_iff_isDynamicallyControllable hN)
 
 /-! ### Examples -/
 
@@ -395,12 +480,14 @@ private def canary : STNU (Fin 4) (Fin 2) ℤ where
   lower := ![1, 0]
   upper := ![2, 0]
 
-/-- **A link must not have both bounds `0`.** The definition accepts a strategy that knows the
+/-- **Without an order within an instant, a strategy can anticipate a duration.** This one knows the
 duration of the first link in advance: the second link ends as soon as `2` is executed, so that the
-two situations already differ in what is known at that time. The network has a negative loop. -/
+two situations already differ in what is known at that time. The network has a semi-reducible
+negative loop, and so it is not causally controllable. -/
 private example : canary.IsDynamicallyControllable .instantaneous ∧
-    canary.HasSRNLoop .instantaneous := by
-  constructor
+    canary.HasSRNLoop .instantaneous ∧ ¬ canary.IsCausallyControllable := by
+  refine and_assoc.mp (and_iff_left_of_imp (fun h => not_isCausallyControllable_of_hasSRNLoop
+    (by decide) (by decide) h.2) |>.mpr ⟨?_, ?_⟩)
   · have hω {ω} (h : canary.IsSituation ω) : (ω 0 = 1 ∨ ω 0 = 2) ∧ ω 1 = 0 := by
       have h₀ := h 0
       have h₁ := h 1
