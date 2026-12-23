@@ -31,9 +31,12 @@ linear-size simulations by syntactically multilinear circuits of Section 10:
 Like `Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_bounds`, both assume the bound of the ports
 case (`Cslib.Circuits.IncidenceCNF.PortsHCBound`) or the dictionary bound of the no-ports case
 (`Cslib.Circuits.NoPortsDictionaryBound`) over an infinite field `K` containing the field of the
-model. These are steps of the proof of Theorem 1 whose proofs remain open under #8623. The
-conclusions also differ from the corollaries: they give some `δ > 0` rather than every `δ` below the
-exponent of Theorem 1, and the probabilistic bound counts units where Corollary 5 counts edges.
+model. These are steps of the proof of Theorem 1. For an infinite field without library field
+ports, the no-ports bound is proved in
+`CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.FieldNoPorts`; the ports case remains open
+under #8623. The conclusions also differ from the corollaries: they
+give some `δ > 0` rather than every `δ` below the exponent of Theorem 1, and the probabilistic bound
+counts units where Corollary 5 counts edges.
 
 ## Main results
 
@@ -57,11 +60,12 @@ open Filter
 [Anonymous][Anonymous2026MonotoneCNF]: it assumes, for an infinite field `K` containing `F`, the
 Hamiltonian cycle bound of the ports case (`Cslib.Circuits.IncidenceCNF.PortsHCBound`) or the
 dictionary bound of the no-ports case (`Cslib.Circuits.NoPortsDictionaryBound`), steps of the proof
-of Theorem 1 whose proofs remain open under #8623, and it gives some `δ > 0` rather than every `δ`
-below the exponent of Theorem 1. From either, for some `δ > 0` and every large `n`, a syntactic
-read-once algebraic branching program over `F` agreeing on the cube with the 2-CNF on
-`N = n + n (n - 1) / 2` bits, with `s` edges, has `2 ^ (N ^ δ) ≤ 2 + 6 s`. Each path may read the
-coordinates in its own order. -/
+of Theorem 1 (the no-ports bound is proved for an infinite field without library field ports in
+`CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.FieldNoPorts`, and the ports case remains
+open under #8623), and it gives some `δ > 0` rather than every `δ` below the exponent of Theorem 1.
+From either, for some `δ > 0` and every large `n`, a syntactic read-once algebraic branching
+program over `F` agreeing on the cube with the 2-CNF on `N = n + n (n - 1) / 2` bits, with `s`
+edges, has `2 ^ (N ^ δ) ≤ 2 + 6 s`. Each path may read the coordinates in its own order. -/
 theorem exists_rpow_le_edgeCount_of_bounds (F K : Type) [Field F] [Field K] [Algebra F K]
     [Infinite K] (h : PortsHCBound K ∨ NoPortsDictionaryBound K) :
     ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ n : ℕ in atTop, ∀ {k : ℕ}
@@ -76,8 +80,10 @@ theorem exists_rpow_le_edgeCount_of_bounds (F K : Type) [Field F] [Field K] [Alg
 [Anonymous][Anonymous2026MonotoneCNF]: it assumes, for an infinite field `K` containing `F`, the
 Hamiltonian cycle bound of the ports case (`Cslib.Circuits.IncidenceCNF.PortsHCBound`) or the
 dictionary bound of the no-ports case (`Cslib.Circuits.NoPortsDictionaryBound`), steps of the proof
-of Theorem 1 whose proofs remain open under #8623; it gives some `δ > 0` rather than every `δ`
-below the exponent of Theorem 1; and it counts units where the corollary counts edges. From either,
+of Theorem 1 (the no-ports bound is proved for an infinite field without library field ports in
+`CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.FieldNoPorts`, and the ports case remains
+open under #8623); it gives some `δ > 0` rather than every `δ` below the exponent of Theorem 1; and
+it counts units where the corollary counts edges. From either,
 for some `δ > 0` and every large `n`, a decomposable probabilistic circuit over `F` with `s` units
 computing on the cube a nonzero multiple `k` of the 2-CNF on `N = n + n (n - 1) / 2` bits has
 `2 ^ (N ^ δ) ≤ 5 s + 2`. The weights may have either sign. The manuscript states it over the reals,

@@ -39,11 +39,17 @@ all legs at `o`, and moving each leg by at most one costs `log 2^h`.
 
 **A step, not Lemma 15.** The prices are those of any `Cslib.PartyTensor.PricedSpace`: a spectral
 point and a scale for each finite placement, with prices invariant under grouping legs and adding
-one-dimensional slots, and wires costing at most their length. The spectral spaces of
-[OpenAI2026HamiltonianPermanent, Section 2.1] give priced spaces, but that construction, and in
-particular the priced cones of the manuscript as priced spaces, is not formalized; so these
-theorems are steps toward Lemma 15, which remains open under #8623. Within them, the sites need
-only be within distance one of a common point, and the rank of `C` is not used.
+one-dimensional slots, and wires costing at most their length. The library's spectral spaces are
+priced spaces (`Cslib.PartyTensor.SpectralSpace.toPricedSpace`), and
+`Cslib.Circuits.exists_vandermonde_minorPrice` applies `exteriorValue_le_weightedPrice_add` to
+them at the unit sites of a site cone. This is the parity correction of the library's no-ports
+route: `CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.ConeSources` uses it
+on the padded cones of lamp sources, whose spectral spaces
+`CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.FieldNoPorts` supplies over a field
+without library field ports. The priced cones of the manuscript are defined with the additive
+spectral points of [OpenAI2026HamiltonianPermanent, Section 2.1]; that they are priced spaces is
+not formalized, so Lemma 15 as stated there remains open under #8623. Within these theorems, the
+sites need only be within distance one of a common point, and the rank of `C` is not used.
 
 ## Main definitions
 
@@ -257,10 +263,11 @@ private theorem price_exteriorSector_le (P : PricedSpace K X) (C : Matrix (Fin k
   exact ⟨_, hz, bound⟩
 
 /-- **A step toward Lemma 15** [Anonymous, Lemma 15][Anonymous2026MonotoneCNF], in priced spaces.
-This is not Lemma 15 itself, which is stated for unit sites of a priced cone: that priced cones are
-priced spaces is not formalized. With the slots of site `i` placed at `u i`, within distance one of
-`o`, and any biases `θ`, the exterior value is at most the weighted price of the minor table plus
-`d log 2`. -/
+This is not Lemma 15 itself, which is stated for unit sites of the manuscript's priced cones: that
+those cones are priced spaces is not formalized. With the slots of site `i` placed at `u i`, within
+distance one of `o`, and any biases `θ`, the exterior value is at most the weighted price of the
+minor table plus `d log 2`. Through `Cslib.PartyTensor.SpectralSpace.toPricedSpace` it applies to
+the library's spectral spaces, as in `Cslib.Circuits.exists_vandermonde_minorPrice`. -/
 theorem exteriorValue_le_weightedPrice_add (P : PricedSpace K X)
     (C : Matrix (Fin k) (Fin (d * a)) K) (u : Fin d → X) (o : X) (hu : ∀ i, dist (u i) o ≤ 1)
     (θ : Fin (d * a) → ℝ) :

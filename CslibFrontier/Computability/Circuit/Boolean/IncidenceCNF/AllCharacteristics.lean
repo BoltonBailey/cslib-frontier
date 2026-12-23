@@ -35,8 +35,11 @@ The exponent is not optimized: the manuscript chooses `d ≈ n / (2 a)` and gets
 `log s = Ω(N ^ (α / (6 + 3 α)))`.
 
 This is not Theorem 1: the bounds of the two cases are steps of its proof taken as hypotheses (see
-`Cslib.Circuits.IncidenceCNF.PortsHCBound` and `Cslib.Circuits.DictionarySources`), whose proofs
-remain open under #8623, and the case split on ports is left to the layer that proves them.
+`Cslib.Circuits.IncidenceCNF.PortsHCBound` and `Cslib.Circuits.DictionarySources`), and the case
+split on ports is left to the layer that proves them. For an infinite field without library field
+ports, the no-ports bound is proved in
+`CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.FieldNoPorts`; the ports case remains open
+under #8623.
 
 ## Main results
 
@@ -288,10 +291,13 @@ private theorem exists_log_le_of_noPortsDictionaryBound (h : NoPortsDictionaryBo
 Theorem 1 of [Anonymous][Anonymous2026MonotoneCNF]: it assumes, for an infinite field `K`, the
 Hamiltonian cycle bound of the ports case (`Cslib.Circuits.IncidenceCNF.PortsHCBound`) or the
 dictionary bound of the no-ports case (`Cslib.Circuits.NoPortsDictionaryBound`, from the sources of
-`Cslib.Circuits.DictionarySources`), steps of its proof whose proofs remain open under #8623. From
-either, for some `δ > 0` and every large `n`, every syntactically multilinear arithmetic circuit
-over a subfield `F` of `K` computing the multilinear representative of the incidence-graph 2-CNF on
-`N = n + n (n - 1) / 2` bits has at least `2 ^ (N ^ δ)` gates. -/
+`Cslib.Circuits.DictionarySources`), steps of its proof. For an infinite field without library
+field ports, the no-ports bound is proved in
+`CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.FieldNoPorts`; the ports case remains open
+under #8623. From either, for some `δ > 0` and every large `n`, every
+syntactically multilinear arithmetic circuit over a subfield `F` of `K` computing the multilinear
+representative of the incidence-graph 2-CNF on `N = n + n (n - 1) / 2` bits has at least
+`2 ^ (N ^ δ)` gates. -/
 theorem exists_rpow_le_size_of_bounds (F K : Type) [Field F] [Field K] [Algebra F K] [Infinite K]
     (h : PortsHCBound K ∨ NoPortsDictionaryBound K) :
     ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ n : ℕ in atTop, ∀ A : Circuit (arithSignature F) (n + n.choose 2) 1,
@@ -309,9 +315,11 @@ theorem exists_rpow_le_size_of_bounds (F K : Type) [Field F] [Field K] [Algebra 
 [Anonymous][Anonymous2026MonotoneCNF]: it assumes, for an infinite field `K` of any characteristic,
 the Hamiltonian cycle bound of the ports case (`Cslib.Circuits.IncidenceCNF.PortsHCBound`) or the
 dictionary bound of the no-ports case (`Cslib.Circuits.NoPortsDictionaryBound`), steps of the proof
-of Theorem 1 whose proofs remain open under #8623. From either, for some `δ > 0` and every large
-`n`, a Boolean deterministic decomposable circuit computing the 2-CNF on `N = n + n (n - 1) / 2`
-bits has at least `2 ^ (N ^ δ) / 4` gates. -/
+of Theorem 1. For an infinite field without library field ports, the no-ports bound is proved in
+`CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.FieldNoPorts`; the ports case remains open
+under #8623. From either, for some `δ > 0` and every large `n`, a Boolean deterministic
+decomposable circuit computing the 2-CNF on `N = n + n (n - 1) / 2` bits has at least
+`2 ^ (N ^ δ) / 4` gates. -/
 theorem exists_rpow_le_size_of_isDeterministicDecomposable_of_bounds (K : Type) [Field K]
     [Infinite K] (h : PortsHCBound K ∨ NoPortsDictionaryBound K) :
     ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ n : ℕ in atTop, ∀ c : Circuit Boolean.signature (n + n.choose 2) 1,
