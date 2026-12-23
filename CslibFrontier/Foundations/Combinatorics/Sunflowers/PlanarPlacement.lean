@@ -9,14 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Sunflowers.WordTransfer
 public import CslibFrontier.Foundations.Geometry.BehrendFreeMeanWidth
-public import Mathlib.Analysis.InnerProductSpace.PiL2
-public import Mathlib.Data.Fin.SuccPred
-import Mathlib.Tactic.DeriveFintype
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # Two-anchor implication rules and planar mean-width placement
@@ -134,15 +126,9 @@ private theorem anchorRules_fin_cases {n : ℕ} {P : Rule (Fin (n + 2)) → Prop
   have sat : ∀ i : Fin (n + 2), i ≠ 0 → i ≠ 1 → ∃ j : Fin n, j.succ.succ = i :=
     Fin.cases (fun h _ => absurd rfl h) (Fin.cases (fun _ h => absurd rfl h) fun j _ _ => ⟨j, rfl⟩)
   cases mem_anchorRules.mp hq with
-  | anchors i hA hB =>
-    obtain ⟨i, rfl⟩ := sat i hA hB
-    exact ab i
-  | left i hA hB =>
-    obtain ⟨i, rfl⟩ := sat i hA hB
-    exact az i
-  | right i hA hB =>
-    obtain ⟨i, rfl⟩ := sat i hA hB
-    exact bz i
+  | anchors i hA hB => exact (sat i hA hB).elim fun i hi => hi ▸ ab i
+  | left i hA hB => exact (sat i hA hB).elim fun i hi => hi ▸ az i
+  | right i hA hB => exact (sat i hA hB).elim fun i hi => hi ▸ bz i
   | satellites i j hA hB hjA hjB hij =>
     obtain ⟨i, rfl⟩ := sat i hA hB
     obtain ⟨j, rfl⟩ := sat j hjA hjB
@@ -211,7 +197,7 @@ abbrev Plane := EuclideanSpace ℝ (Fin 2)
 @[simp, scoped grind =] theorem xy_eq_iff {x y x' y' : ℝ} :
     xy x y = xy x' y' ↔ x = x' ∧ y = y' :=
   ⟨fun h => ⟨congrArg (fun p : Plane => p 0) h, congrArg (fun p : Plane => p 1) h⟩,
-    by rintro ⟨rfl, rfl⟩; rfl⟩
+    fun ⟨hx, hy⟩ => hx ▸ hy ▸ rfl⟩
 
 /-- Coordinatewise addition in `Plane`. -/
 theorem xy_add (x y u v : ℝ) : xy x y + xy u v = xy (x + u) (y + v) := by
@@ -225,9 +211,10 @@ theorem dist_xy (x y u v : ℝ) :
 
 /-- Euclidean norm of a planar vector. -/
 theorem norm_xy (x y : ℝ) : ‖xy x y‖ = Real.sqrt (x ^ 2 + y ^ 2) := by
-  have h := dist_xy x y 0 0
-  have h0 : xy 0 0 = (0 : Plane) := by ext i; fin_cases i <;> rfl
-  simpa [h0, dist_zero_right] using h
+  have h0 : xy 0 0 = (0 : Plane) := by
+    ext i
+    fin_cases i <;> rfl
+  simpa [h0, dist_zero_right] using dist_xy x y 0 0
 
 /-- Horizontal distance between two planar points. -/
 @[simp, scoped grind =] theorem dist_xy_horiz (x u y : ℝ) :
@@ -269,28 +256,22 @@ private theorem coord_mem_of_convex {C : Set Plane} (hC : Convex ℝ C)
     {a x b : ℝ} (ha : a ≤ x) (hb : x ≤ b) {p : ℝ → Plane}
     (haff : ∀ s t : ℝ, s + t = 1 → s • p a + t • p b = p (s * a + t * b))
     (h1 : p a ∈ C) (h2 : p b ∈ C) : p x ∈ C := by
-  have hseg : x ∈ segment ℝ a b := (segment_eq_Icc (ha.trans hb)).symm ▸ ⟨ha, hb⟩
-  obtain ⟨s, t, hs, ht, hst⟩ := hseg
-  obtain ⟨hst, hx⟩ := hst
+  obtain ⟨s, t, hs, ht, hst, hx⟩ : x ∈ segment ℝ a b :=
+    (segment_eq_Icc (ha.trans hb)).symm ▸ ⟨ha, hb⟩
   simp only [smul_eq_mul] at hx
-  have h := hC h1 h2 hs ht hst
-  rwa [haff s t hst, hx] at h
+  simpa only [haff s t hst, hx] using hC h1 h2 hs ht hst
 
 private theorem vertical_mem_of_convex {C : Set Plane} (hC : Convex ℝ C) {x a y b : ℝ}
     (ha : a ≤ y) (hb : y ≤ b) (h1 : xy x a ∈ C) (h2 : xy x b ∈ C) : xy x y ∈ C :=
   coord_mem_of_convex hC ha hb (p := xy x) (fun s t hst => by
     ext i
-    fin_cases i
-    · simp [xy, ← add_mul, hst]
-    · rfl) h1 h2
+    fin_cases i <;> simp [xy, ← add_mul, hst]) h1 h2
 
 private theorem horizontal_mem_of_convex {C : Set Plane} (hC : Convex ℝ C) {a x b y : ℝ}
     (ha : a ≤ x) (hb : x ≤ b) (h1 : xy a y ∈ C) (h2 : xy b y ∈ C) : xy x y ∈ C :=
   coord_mem_of_convex hC ha hb (p := fun u => xy u y) (fun s t hst => by
     ext i
-    fin_cases i
-    · rfl
-    · simp [xy, ← add_mul, hst]) h1 h2
+    fin_cases i <;> simp [xy, ← add_mul, hst]) h1 h2
 
 private theorem xy_mem_hull_vpair [DecidableEq Plane] (x : ℝ) {a y b : ℝ}
     (ha : a ≤ y) (hb : y ≤ b) :
@@ -388,30 +369,16 @@ private theorem sat_ne_one (i : Fin n) : i.succ.succ ≠ (1 : Fin (n + 2)) :=
 
 /-- Group `0` consists of all left anchor sites. -/
 theorem siteFiber_zero : siteFiber (0 : Fin (n + 2)) = Finset.univ.image siteA := by
-  ext s
-  rcases s with j | (j | i)
-  · exact iff_of_true (mem_siteFiber.mpr (siteGroup_a j))
-      (Finset.mem_image.mpr ⟨j, Finset.mem_univ _, rfl⟩)
-  · simp [siteGroup, siteA, (Fin.zero_ne_one (n := n)).symm]
-  · simp [siteGroup, siteA]
+  ext (j | j | i) <;> simp [siteGroup, siteA, (Fin.zero_ne_one (n := n)).symm]
 
 /-- Group `1` consists of all right anchor sites. -/
 theorem siteFiber_one : siteFiber (1 : Fin (n + 2)) = Finset.univ.image siteB := by
-  ext s
-  rcases s with j | (j | i)
-  · simp [siteGroup, siteB]
-  · exact iff_of_true (mem_siteFiber.mpr (siteGroup_b j))
-      (Finset.mem_image.mpr ⟨j, Finset.mem_univ _, rfl⟩)
-  · simp [siteGroup, siteB, sat_ne_one]
+  ext (j | j | i) <;> simp [siteGroup, siteB, sat_ne_one]
 
 /-- Satellite group `i.succ.succ` is the singleton `{siteZ i}`. -/
 @[simp, scoped grind =] theorem siteFiber_satellite (i : Fin n) :
     siteFiber i.succ.succ = {siteZ i} := by
-  ext s
-  rcases s with j | (j | k)
-  · simp [siteGroup, siteZ, (Fin.succ_ne_zero _).symm]
-  · simp [siteGroup, siteZ, (sat_ne_one i).symm]
-  · simp [siteGroup, siteZ]
+  ext (j | j | k) <;> simp [siteGroup, siteZ, (Fin.succ_ne_zero _).symm, (sat_ne_one i).symm]
 
 /-- Every group fiber is nonempty. -/
 theorem siteFiber_nonempty (g : Fin (n + 2)) : (siteFiber g).Nonempty := by
@@ -420,7 +387,7 @@ theorem siteFiber_nonempty (g : Fin (n + 2)) : (siteFiber g).Nonempty := by
 
 /-- `siteGroup` is surjective onto `Fin (n + 2)`. -/
 theorem siteGroup_surjective : Function.Surjective (@siteGroup n) :=
-  fun g => let ⟨s, hs⟩ := siteFiber_nonempty g; ⟨s, mem_siteFiber.mp hs⟩
+  fun g => (siteFiber_nonempty g).elim fun s hs => ⟨s, mem_siteFiber.mp hs⟩
 
 /-- Horizontal offset `1 / (4 * (n + 1))` of the satellite column from the left anchor. -/
 @[expose] noncomputable def placementOffset (n : ℕ) : ℝ := 1 / (4 * ((n : ℝ) + 1))
@@ -441,37 +408,30 @@ theorem siteGroup_surjective : Function.Surjective (@siteGroup n) :=
   simp [placementHeight, show (n : ℝ) + 1 ≠ 0 by positivity]
 
 /-- Anchor heights are nonnegative. -/
-theorem placementHeight_nonneg (j : Fin (n + 2)) : 0 ≤ placementHeight j := by
-  unfold placementHeight; positivity
+theorem placementHeight_nonneg (j : Fin (n + 2)) : 0 ≤ placementHeight j :=
+  div_nonneg (Nat.cast_nonneg _) (by positivity)
 
 /-- Anchor heights are at most `1`. -/
 theorem placementHeight_le_one (j : Fin (n + 2)) : placementHeight j ≤ 1 := by
   rw [placementHeight, div_le_one (by positivity)]
   exact_mod_cast Nat.le_of_lt_succ j.isLt
 
-private theorem placementHeight_injective : Function.Injective (@placementHeight n) := by
-  intro i j h
-  apply Fin.ext
-  have h' := (div_left_inj₀ (by positivity : (n : ℝ) + 1 ≠ 0)).mp h
-  exact_mod_cast h'
+private theorem placementHeight_injective : Function.Injective (@placementHeight n) :=
+  fun _ _ h => Fin.ext (by exact_mod_cast (div_left_inj₀ (by positivity : (n : ℝ) + 1 ≠ 0)).mp h)
 
-private theorem siteInterior_injective : Function.Injective (@siteInterior n) := by
-  intro i j h
-  apply Fin.ext
-  simpa [siteInterior] using congrArg Fin.val h
+private theorem siteInterior_injective : Function.Injective (@siteInterior n) :=
+  fun _ _ h => Fin.ext (by simpa [siteInterior] using congrArg Fin.val h)
 
-private theorem placementOffset_pos (n : ℕ) : 0 < placementOffset n := by
-  unfold placementOffset; positivity
+private theorem placementOffset_pos (n : ℕ) : 0 < placementOffset n :=
+  one_div_pos.mpr (by positivity)
 
 private theorem placementOffset_le_quarter (n : ℕ) : placementOffset n ≤ 1 / 4 := by
   rw [placementOffset, div_le_div_iff₀ (by positivity) (by norm_num)]
-  have hn : (0 : ℝ) ≤ n := by positivity
-  linarith
+  linarith [Nat.cast_nonneg (α := ℝ) n]
 
 private theorem one_lt_placementSpanX (n : ℕ) : 1 < placementSpanX n := by
-  have h := sq_pos_of_pos (placementOffset_pos n)
-  unfold placementSpanX
-  linarith
+  dsimp only [placementSpanX]
+  linarith [sq_pos_of_pos (placementOffset_pos n)]
 
 private theorem placementOffset_lt_spanX (n : ℕ) : placementOffset n < placementSpanX n := by
   linarith [placementOffset_le_quarter n, one_lt_placementSpanX n]
@@ -533,7 +493,7 @@ theorem placementPosition_injective : Function.Injective (@placementPosition n) 
 
 private theorem placementWidth_eq [DecidableEq Plane] (S : Finset (PlacementSite n)) :
     placementWidth S = planarMeanWidth (S.map (placementEmbedding n)) := by
-  unfold placementWidth
+  dsimp only [placementWidth]
   convert rfl
 
 private theorem placementWidth_of_hull [DecidableEq Plane] {S : Finset (PlacementSite n)}
@@ -575,13 +535,11 @@ private theorem image_endsB (n : ℕ) :
 
 private theorem placementWidth_endsA (n : ℕ) : placementWidth (endsA n) = 1 := by
   classical
-  rw [placementWidth_eq, image_endsA, planarMeanWidth.map_pair]
-  simp
+  simp [placementWidth_eq, image_endsA, planarMeanWidth.map_pair]
 
 private theorem placementWidth_endsB (n : ℕ) : placementWidth (endsB n) = 1 := by
   classical
-  rw [placementWidth_eq, image_endsB, planarMeanWidth.map_pair]
-  simp
+  simp [placementWidth_eq, image_endsB, planarMeanWidth.map_pair]
 
 private theorem position_in_rect [DecidableEq Plane] (s : PlacementSite n) :
     placementPosition s ∈ convexHull ℝ (rectangle 0 (placementSpanX n) 0 1 : Set Plane) := by
@@ -601,13 +559,10 @@ private theorem rectangle_eq_ends [DecidableEq Plane] (n : ℕ) :
 theorem placementWidth_of_corners {S : Finset (PlacementSite n)} (h : endsA n ∪ endsB n ⊆ S) :
     placementWidth S = 1 + placementSpanX n := by
   classical
-  have hh : (↑(S.map (placementEmbedding n)) : Set Plane) ⊆
-      convexHull ℝ (rectangle 0 (placementSpanX n) 0 1 : Set Plane) := by
-    intro p hp
-    obtain ⟨s, -, rfl⟩ := Finset.mem_map.mp hp
-    exact position_in_rect s
   rw [placementWidth_of_hull (rectangle_nonempty ..)
-    (rectangle_eq_ends n ▸ Finset.map_subset_map.mpr h) hh, planarMeanWidth_rectangle]
+    (rectangle_eq_ends n ▸ Finset.map_subset_map.mpr h)
+    (fun _ hp => (Finset.mem_map.mp hp).elim fun s hs => hs.2 ▸ position_in_rect s),
+    planarMeanWidth_rectangle]
   simp [abs_of_pos (by linarith [one_lt_placementSpanX n] : 0 < placementSpanX n), add_comm]
 
 /-- The full site set has width `1 + placementSpanX n`. -/
@@ -628,34 +583,29 @@ private theorem placementWidth_fiber_of_anchor (u : Fin (n + 2) → PlacementSit
     rcases Finset.mem_insert.mp hp with rfl | hp
     · simpa only [placementHeight_zero] using he 0
     · simpa only [Finset.mem_singleton.mp hp, placementHeight_top] using he (Fin.last (n + 1))
-  have hh : (↑((Finset.univ.image u).map (placementEmbedding n)) : Set Plane) ⊆
-      convexHull ℝ (↑({xy x 0, xy x 1} : Finset Plane) : Set Plane) := by
-    intro p hp
-    obtain ⟨s, hs, rfl⟩ := Finset.mem_map.mp hp
-    obtain ⟨j, -, rfl⟩ := Finset.mem_image.mp hs
-    rw [coe_placementEmbedding, hu]
-    exact xy_mem_hull_vpair x (placementHeight_nonneg _) (placementHeight_le_one _)
-  rw [placementWidth_of_hull (Finset.insert_nonempty _ _) hsub hh, planarMeanWidth.map_pair]
+  rw [placementWidth_of_hull (Finset.insert_nonempty _ _) hsub fun p hp => by
+      obtain ⟨s, hs, rfl⟩ := Finset.mem_map.mp hp
+      obtain ⟨j, -, rfl⟩ := Finset.mem_image.mp hs
+      rw [coe_placementEmbedding, hu]
+      exact xy_mem_hull_vpair x (placementHeight_nonneg _) (placementHeight_le_one _),
+    planarMeanWidth.map_pair]
   simp
 
 /-- The left anchor fiber has width `1`. -/
 @[simp, scoped grind =] theorem placementWidth_fiber_zero (n : ℕ) :
-    placementWidth (siteFiber (0 : Fin (n + 2))) = 1 := by
-  rw [siteFiber_zero]
-  exact placementWidth_fiber_of_anchor siteA 0 placementPosition_a
+    placementWidth (siteFiber (0 : Fin (n + 2))) = 1 :=
+  siteFiber_zero ▸ placementWidth_fiber_of_anchor siteA 0 placementPosition_a
 
 /-- The right anchor fiber has width `1`. -/
 @[simp, scoped grind =] theorem placementWidth_fiber_one (n : ℕ) :
-    placementWidth (siteFiber (1 : Fin (n + 2))) = 1 := by
-  rw [siteFiber_one]
-  exact placementWidth_fiber_of_anchor siteB (placementSpanX n) placementPosition_b
+    placementWidth (siteFiber (1 : Fin (n + 2))) = 1 :=
+  siteFiber_one ▸ placementWidth_fiber_of_anchor siteB (placementSpanX n) placementPosition_b
 
 /-- Every singleton site has width `0`. -/
 @[simp, scoped grind =] theorem placementWidth_singleton (s : PlacementSite n) :
     placementWidth {s} = 0 := by
   classical
-  rw [placementWidth_eq]
-  simp
+  simp [placementWidth_eq]
 
 /-- The sum of all group fiber widths equals `2`. -/
 theorem placementWidth_groups_sum (n : ℕ) :
@@ -675,17 +625,14 @@ theorem placement_deficit_pos (n : ℕ) :
 theorem placement_bracket_copy (i : Fin n) :
     placementWidth (bracket i ∪ {siteZ i}) = placementWidth (bracket i) := by
   classical
-  let V := (bracket i).map (placementEmbedding n)
-  have hV' : V = {xy 0 (placementHeight (siteInterior i)),
-      xy (placementSpanX n) (placementHeight (siteInterior i))} := by simp [V, bracket]
-  have hh : (↑(({siteZ i} : Finset _).map (placementEmbedding n)) : Set Plane) ⊆
-      convexHull ℝ (V : Set Plane) := by
-    intro p hp
-    have hp' : p = placementPosition (siteZ i) := by simpa using hp
-    rw [hp', placementPosition_z, hV']
-    exact xy_mem_hull_hpair _ (placementOffset_pos n).le (placementOffset_lt_spanX n).le
+  have hV' : (bracket i).map (placementEmbedding n) =
+      {xy 0 (placementHeight (siteInterior i)),
+        xy (placementSpanX n) (placementHeight (siteInterior i))} := by simp [bracket]
   rw [placementWidth_eq, placementWidth_eq, Finset.map_union]
-  exact planarMeanWidth.union_eq_of_subset_convexHull (Finset.insert_nonempty _ _).map hh
+  refine planarMeanWidth.union_eq_of_subset_convexHull (Finset.insert_nonempty _ _).map
+    fun p hp => ?_
+  rw [show p = placementPosition (siteZ i) by simpa using hp, placementPosition_z, hV']
+  exact xy_mem_hull_hpair _ (placementOffset_pos n).le (placementOffset_lt_spanX n).le
 
 private theorem placement_triangle_bound (u : Fin (n + 2) → PlacementSite n) (x : ℝ) (i : Fin n)
     (hu : ∀ j, placementPosition (u j) = xy x (placementHeight j))
@@ -833,7 +780,6 @@ theorem exists_rule_sites (q : Rule (Fin (n + 2))) (hq : q ∈ anchorRules 0 1) 
   · intro i
     refine ⟨⟨{siteA (siteInterior i)}, {siteB (siteInterior i)}, {siteZ i},
         by simp, by simp, by simp, by simp, by simp, by simp⟩, Or.inr ⟨siteZ i, rfl, ?_⟩⟩
-    dsimp only
     rw [Finset.singleton_union]
     simpa only [bracket, Finset.union_singleton] using placement_bracket_copy i
   · intro i
