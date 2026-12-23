@@ -7,9 +7,13 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Crypto.Computational.RLWE.BGV.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.UniformBound
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PPT
 import CslibFrontierTests.Crypto.RLWEZeroSecret
@@ -35,6 +39,12 @@ for `CslibFrontier.Crypto.Computational.RLWE.BGV`:
 4. **Joint-pseudorandomness nonvacuity** (`not_circularSecure_zeroSecretNoise`): proves
    `¬ BGV.CircularSecure` when secret and error are point-mass zero at `d = 1, q = 2`, showing the
    assumption fails on an insecure instance with constant distinguishing advantage `1 / 2`.
+5. **Regime negative and positive witnesses** (`not_leveledParams1_bgvRegime_premise`,
+   `witness_bgvRegime_growing`): refutes the per-`κ` `∀ κ prof, ... → 2 * ε κ prof < 1` (and even
+   eventual) Module-LWE privacy premise on the fixed `leveledParams1` instance via a uniform
+   strict-PPT row-0 ternary distinguisher with advantage `> 1 / 2`, and instantiates
+   `bgvRegime_lt_one_of_margins` on a growing power-of-2 cyclotomic parameter family
+   (`d κ = 2 ^ Nat.log 2 (κ + 4)`, `q₁ κ = 64 * (d κ) ^ 3 + 1`).
 -/
 
 set_option linter.privateModule false
@@ -403,119 +413,613 @@ example (s a : Negacyclic (ZMod 127) 4) (m : Negacyclic (ZMod 2) 4) :
       exact_mod_cast hi) (by norm_num) (by norm_num)
   exact ⟨v', hph', hcast', hv'⟩
 
-/-- Coupled leveled correctness (jointly over ternary secret and ternary error samples) and
-single-ciphertext finite-control privacy (`2 * ε < 1`) on `leveledParams1` (`q₁ = 15001`,
-`q₀ = 127`). -/
-example (m₀ m₁ : Negacyclic (ZMod 2) 4)
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hlwe : let ternaryLaw : PMF (Negacyclic ℤ 4) :=
-        (PMF.uniformOfFintype (Fin 4 → Fin 3)).map fun v =>
-          Negacyclic.ofCoeffs fun i => (v i : ℤ) - 1
+private noncomputable def ternaryLaw (d : ℕ) : PMF (Negacyclic ℤ d) :=
+  (PMF.uniformOfFintype (Fin d → Fin 3)).map fun v =>
+    Negacyclic.ofCoeffs fun i => (v i : ℤ) - 1
+
+private theorem ternaryLaw_support_le (d : ℕ) {s : Negacyclic ℤ d}
+    (hs : s ∈ (ternaryLaw d).support) (i : Fin d) : |s.coeffs i| ≤ (1 : ℕ) := by
+  rw [ternaryLaw, PMF.mem_support_map_iff] at hs
+  obtain ⟨v, -, rfl⟩ := hs
+  have hv := (v i).isLt
+  dsimp only [Negacyclic.ofCoeffs]
+  exact abs_le.mpr ⟨by omega, by omega⟩
+
+private theorem ternaryLaw_tail_zero (d : ℕ) (i : Fin d) :
+    ((ternaryLaw d).toOuterMeasure {e | ((1 : ℕ) : ℤ) < |e.coeffs i|}).toReal ≤ 0 := by
+  rw [PMF.toOuterMeasure_apply]
+  have hzero : ∀ e, {e : Negacyclic ℤ d | ((1 : ℕ) : ℤ) < |e.coeffs i|}.indicator
+      (fun x => ternaryLaw d x) e = 0 := fun e => by
+    by_cases he : e ∈ {e : Negacyclic ℤ d | ((1 : ℕ) : ℤ) < |e.coeffs i|}
+    · rw [Set.indicator_of_mem he]
+      by_contra hne
+      have hbd := ternaryLaw_support_le d ((PMF.mem_support_iff _ _).mpr hne) i
+      exact absurd he (not_lt.mpr hbd)
+    · exact Set.indicator_of_notMem he _
+  simp only [hzero, tsum_zero, ENNReal.toReal_zero, le_rfl]
+
+private def ternaryVals : List ℕ := [15000, 0, 1]
+
+private def ternaryTuples : List (List ℕ) :=
+  ternaryVals.flatMap fun c0 =>
+    ternaryVals.flatMap fun c1 =>
+      ternaryVals.flatMap fun c2 =>
+        ternaryVals.map fun c3 => [c0, c1, c2, c3]
+
+private def ternaryRow0Word (w : List Bool) : Bool :=
+  let p := ModuleLWE.sampleDecoder.decode w
+  let row := (Decoder.nat.list.list.decode p.1).headD []
+  let b0 := p.2.headD 0
+  let a0 := row.headD 0
+  let a1 := row.tail.headD 0
+  let a2 := row.tail.tail.headD 0
+  let a3 := row.tail.tail.tail.headD 0
+  ternaryTuples.any fun cs =>
+    let dot := a0 * cs.headD 0 + a1 * cs.tail.headD 0 +
+      a2 * cs.tail.tail.headD 0 + a3 * cs.tail.tail.tail.headD 0
+    decide ((b0 + 1) % 15001 = dot % 15001) ||
+      decide (b0 % 15001 = dot % 15001) ||
+      decide (b0 % 15001 = (dot + 1) % 15001)
+
+private def ternaryRow0Distinguisher :
+    ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) (fun _ => 4) (fun _ => 15001) :=
+  ModuleLWE.Distinguisher.ofWords fun _ w => pure (ternaryRow0Word w)
+
+private def row0TernaryPred (A : _root_.Matrix (Fin 1) (Fin 1) (Fin 4 → ZMod 15001))
+    (x : ZMod 15001) : Prop :=
+  ∃ v : Fin 4 → Fin 3,
+    let s := ∑ j : Fin 4, Cslib.rotMatrix (A 0 0) 0 j * (((v j : ℤ) - 1 : ℤ) : ZMod 15001)
+    x + 1 = s ∨ x = s ∨ x = s + 1
+
+private theorem computableInPolyTime_ternaryRow0Word :
+    ComputableInPolyTime ternaryRow0Word encBits encBool := by
+  have hdec := ModuleLWE.sampleDecoder.computableInPolyTime
+  have hmat := Decoder.nat.list.list.computableInPolyTime
+  have hconst : ComputableInPolyTime (fun _ : List Bool => ternaryTuples) encBits
+      (encList (encList encNat)) := ComputableInPolyTime.const ternaryTuples
+  have hf1 : ComputableInPolyTime (fun p : List Bool × List ℕ =>
+      (ModuleLWE.sampleDecoder.decode p.1).1) (encProd encBits (encList encNat)) encBits :=
+    (ComputableInPolyTime.fst encBits (encList encNat)).comp
+      (hdec.comp (ComputableInPolyTime.fst encBits (encList encNat)))
+  have hrow : ComputableInPolyTime (fun p : List Bool × List ℕ =>
+      (Decoder.nat.list.list.decode (ModuleLWE.sampleDecoder.decode p.1).1).headD [])
+      (encProd encBits (encList encNat)) (encList encNat) :=
+    (ComputableInPolyTime.headD (encA := encList encNat) []).comp (hmat.comp hf1)
+  have hb0 : ComputableInPolyTime (fun p : List Bool × List ℕ =>
+      (ModuleLWE.sampleDecoder.decode p.1).2.headD 0)
+      (encProd encBits (encList encNat)) encNat :=
+    (ComputableInPolyTime.headD (encA := encNat) 0).comp
+      ((ComputableInPolyTime.snd encBits (encList encNat)).comp
+        (hdec.comp (ComputableInPolyTime.fst encBits (encList encNat))))
+  have hcs : ComputableInPolyTime (fun p : List Bool × List ℕ => p.2)
+      (encProd encBits (encList encNat)) (encList encNat) :=
+    ComputableInPolyTime.snd encBits (encList encNat)
+  have hdot : ComputableInPolyTime (fun p : List Bool × List ℕ =>
+      let row := (Decoder.nat.list.list.decode (ModuleLWE.sampleDecoder.decode p.1).1).headD []
+      row.headD 0 * p.2.headD 0 + row.tail.headD 0 * p.2.tail.headD 0 +
+        row.tail.tail.headD 0 * p.2.tail.tail.headD 0 +
+        row.tail.tail.tail.headD 0 * p.2.tail.tail.tail.headD 0)
+      (encProd encBits (encList encNat)) encNat := by
+    polytime
+  have hm0 : ComputableInPolyTime (fun q : ℕ × ℕ => q.1 % 15001)
+      (encProd encNat encNat) encNat := by polytime
+  have hm1 : ComputableInPolyTime (fun q : ℕ × ℕ => (q.1 + 1) % 15001)
+      (encProd encNat encNat) encNat := by polytime
+  have hn0 : ComputableInPolyTime (fun q : ℕ × ℕ => q.2 % 15001)
+      (encProd encNat encNat) encNat := by polytime
+  have hn1 : ComputableInPolyTime (fun q : ℕ × ℕ => (q.2 + 1) % 15001)
+      (encProd encNat encNat) encNat := by polytime
+  have hcmp : ComputableInPolyTime (fun q : ℕ × ℕ =>
+      decide ((q.1 + 1) % 15001 = q.2 % 15001) ||
+        decide (q.1 % 15001 = q.2 % 15001) ||
+        decide (q.1 % 15001 = (q.2 + 1) % 15001))
+      (encProd encNat encNat) encBool :=
+    ComputableInPolyTime.bool_or.comp
+      ((ComputableInPolyTime.bool_or.comp ((hm1.decide_eq' hn0).prod (hm0.decide_eq' hn0))).prod
+        (hm0.decide_eq' hn1))
+  exact ComputableInPolyTime.anyWithInput hconst (hcmp.comp (hb0.prod hdot))
+
+private theorem ternaryRow0Distinguisher_isPPT : ternaryRow0Distinguisher.IsPPT :=
+  (computableInPolyTime_ternaryRow0Word.comp
+    ((by polytime : ComputableInPolyTime Prod.snd (encProd encUnary encBits) encBits).comp
+      (ComputableInPolyTime.of_eq (f := ModuleLWE.Input.words) fun _ => rfl))).isPPTOn
+
+private theorem encodeMatrix_row0_eq
+    (A : _root_.Matrix (Fin 1) (Fin 1) (Fin 4 → ZMod 15001)) :
+    (Decoder.nat.list.list.decode (ModuleSIS.encodeMatrix A)).headD [] =
+      [(Cslib.rotMatrix (A 0 0) 0 0).val, (Cslib.rotMatrix (A 0 0) 0 1).val,
+        (Cslib.rotMatrix (A 0 0) 0 2).val, (Cslib.rotMatrix (A 0 0) 0 3).val] := by
+  rw [ModuleSIS.encodeMatrix, SIS.encodeMatrix, Decoder.decode_enc]
+  have h (j : Fin 4) : (expandModuleMatrix A ⟨0, by decide⟩ ⟨j.val, by omega⟩).val =
+      (Cslib.rotMatrix (A 0 0) 0 j).val := by
+    have h0 : (⟨0, by decide⟩ : Fin (1 * 4)) = finProdFinEquiv ((0 : Fin 1), (0 : Fin 4)) := by
+      decide
+    have hj : (⟨j.val, by omega⟩ : Fin (1 * 4)) = finProdFinEquiv ((0 : Fin 1), j) := by
+      fin_cases j <;> decide
+    rw [h0, hj, expandModuleMatrix_apply]
+  change (List.ofFn fun i : Fin 4 =>
+      List.ofFn fun j : Fin 4 =>
+        (expandModuleMatrix A ⟨i.val, by omega⟩ ⟨j.val, by omega⟩).val).headD [] = _
+  simp only [List.ofFn_succ, List.ofFn_zero, List.headD_cons, Fin.val_zero, Fin.val_succ,
+    zero_add, Nat.reduceAdd]
+  exact congrArg₂ List.cons (h 0)
+    (congrArg₂ List.cons (h 1) (congrArg₂ List.cons (h 2) (congrArg₂ List.cons (h 3) rfl)))
+
+private theorem mem_ternaryVals_iff {c : ℕ} :
+    c ∈ ternaryVals ↔ ∃ v : Fin 3, (((v : ℤ) - 1 : ℤ) : ZMod 15001).val = c := by
+  constructor
+  · intro hc
+    simp only [ternaryVals, List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl | rfl | rfl
+    · exact ⟨0, by decide⟩
+    · exact ⟨1, by decide⟩
+    · exact ⟨2, by decide⟩
+  · rintro ⟨v, rfl⟩
+    fin_cases v <;> decide
+
+private theorem mem_ternaryTuples_iff {cs : List ℕ} :
+    cs ∈ ternaryTuples ↔ ∃ v : Fin 4 → Fin 3,
+      cs = [(((v 0 : ℤ) - 1 : ℤ) : ZMod 15001).val, (((v 1 : ℤ) - 1 : ℤ) : ZMod 15001).val,
+        (((v 2 : ℤ) - 1 : ℤ) : ZMod 15001).val, (((v 3 : ℤ) - 1 : ℤ) : ZMod 15001).val] := by
+  simp only [ternaryTuples, List.mem_flatMap, List.mem_map, mem_ternaryVals_iff]
+  constructor
+  · rintro ⟨_, ⟨v0, rfl⟩, _, ⟨v1, rfl⟩, _, ⟨v2, rfl⟩, _, ⟨v3, rfl⟩, rfl⟩
+    exact ⟨![v0, v1, v2, v3], rfl⟩
+  · rintro ⟨v, rfl⟩
+    exact ⟨_, ⟨v 0, rfl⟩, _, ⟨v 1, rfl⟩, _, ⟨v 2, rfl⟩, _, ⟨v 3, rfl⟩, rfl⟩
+
+open Classical in
+private theorem ternaryRow0Word_encodeSample
+    (A : _root_.Matrix (Fin 1) (Fin 1) (Fin 4 → ZMod 15001))
+    (b : Fin 1 → Fin 4 → ZMod 15001) :
+    ternaryRow0Word (ModuleLWE.encodeSample (A, b)) =
+      decide (row0TernaryPred A (b 0 0)) := by
+  have hb0 : (ModuleLWE.sampleDecoder.decode (ModuleLWE.encodeSample (A, b))).2.headD 0 =
+      (b 0 0).val := by
+    rw [ModuleLWE.encodeSample, ModuleLWE.sampleDecoder.decode_enc]
+    exact ModuleLWE.flattenPolyVec_headD_zero zero_lt_one (by decide) b
+  have hrow : (Decoder.nat.list.list.decode
+      (ModuleLWE.sampleDecoder.decode (ModuleLWE.encodeSample (A, b))).1).headD [] =
+      [(Cslib.rotMatrix (A 0 0) 0 0).val, (Cslib.rotMatrix (A 0 0) 0 1).val,
+        (Cslib.rotMatrix (A 0 0) 0 2).val, (Cslib.rotMatrix (A 0 0) 0 3).val] := by
+    rw [ModuleLWE.encodeSample, ModuleLWE.sampleDecoder.decode_enc]
+    exact encodeMatrix_row0_eq A
+  have hmod_iff (m n : ℕ) : m % 15001 = n % 15001 ↔ (m : ZMod 15001) = (n : ZMod 15001) :=
+    (ZMod.natCast_eq_natCast_iff' m n 15001).symm
+  have hdot (v : Fin 4 → Fin 3) :
+      (((Cslib.rotMatrix (A 0 0) 0 0).val * (((v 0 : ℤ) - 1 : ℤ) : ZMod 15001).val +
+        (Cslib.rotMatrix (A 0 0) 0 1).val * (((v 1 : ℤ) - 1 : ℤ) : ZMod 15001).val +
+        (Cslib.rotMatrix (A 0 0) 0 2).val * (((v 2 : ℤ) - 1 : ℤ) : ZMod 15001).val +
+        (Cslib.rotMatrix (A 0 0) 0 3).val * (((v 3 : ℤ) - 1 : ℤ) : ZMod 15001).val : ℕ) :
+        ZMod 15001) =
+        ∑ j : Fin 4, Cslib.rotMatrix (A 0 0) 0 j * (((v j : ℤ) - 1 : ℤ) : ZMod 15001) := by
+    rw [Fin.sum_univ_four]
+    simp only [Nat.cast_add, Nat.cast_mul, ZMod.natCast_zmod_val]
+  rw [Bool.eq_iff_iff, decide_eq_true_eq]
+  simp only [ternaryRow0Word, List.any_eq_true, Bool.or_eq_true, decide_eq_true_eq,
+    hb0, hrow, mem_ternaryTuples_iff, row0TernaryPred]
+  constructor
+  · rintro ⟨_, ⟨v, rfl⟩, hcond⟩
+    simp only [List.headD_cons, List.tail_cons, hmod_iff, Nat.cast_add, Nat.cast_one,
+      ZMod.natCast_zmod_val, hdot v] at hcond
+    exact ⟨v, by rcases hcond with (h | h) | h <;> tauto⟩
+  · rintro ⟨v, hv⟩
+    refine ⟨_, ⟨v, rfl⟩, ?_⟩
+    simp only [List.headD_cons, List.tail_cons, hmod_iff, Nat.cast_add, Nat.cast_one,
+      ZMod.natCast_zmod_val, hdot v]
+    rcases hv with h | h | h <;> tauto
+
+private theorem ternaryRow0_realGame_eq_one (κ : ℕ) :
+    ModuleLWE.realGame
+      ((ternaryLaw 4).map fun s _ => (castPoly (q := 15001) s).coeffs)
+      ((ternaryLaw 4).map fun e _ => (castPoly (q := 15001) e).coeffs)
+      (ternaryRow0Distinguisher κ) true = 1 := by
+  classical
+  have htrue (A : _root_.Matrix (Fin 1) (Fin 1) (Fin 4 → ZMod 15001)) (vs ve : Fin 4 → Fin 3) :
+      ternaryRow0Word (ModuleLWE.encodeSample (A,
+        ModuleLWE.sample A
+          (fun _ => (castPoly (q := 15001) (Negacyclic.ofCoeffs fun i => (vs i : ℤ) - 1)).coeffs)
+          (fun _ => (castPoly (q := 15001) (Negacyclic.ofCoeffs fun i => (ve i : ℤ) - 1)).coeffs)))
+        = true := by
+    rw [ternaryRow0Word_encodeSample, decide_eq_true_iff]
+    refine ⟨vs, ?_⟩
+    have hsam : (ModuleLWE.sample A
+        (fun _ => (castPoly (q := 15001) (Negacyclic.ofCoeffs fun i => (vs i : ℤ) - 1)).coeffs)
+        (fun _ => (castPoly (q := 15001) (Negacyclic.ofCoeffs fun i => (ve i : ℤ) - 1)).coeffs))
+        0 0 =
+        (∑ j : Fin 4, Cslib.rotMatrix (A 0 0) 0 j * (((vs j : ℤ) - 1 : ℤ) : ZMod 15001)) +
+          (((ve 0 : ℤ) - 1 : ℤ) : ZMod 15001) := by
+      simp only [ModuleLWE.sample, Pi.add_apply, moduleSISMap, Fin.sum_univ_one,
+        Cslib.negacyclicMul, Matrix.mulVec, dotProduct, castPoly, Negacyclic.coeffs_mapPoly,
+        Int.coe_castRingHom]
+    dsimp only
+    rw [hsam]
+    generalize ve 0 = x
+    fin_cases x
+    · left; simp only [Nat.cast_zero, zero_sub, Int.cast_neg, Int.cast_one]; ring
+    · right; left; simp only [Nat.cast_one, sub_self, Int.cast_zero, add_zero]
+    · right; right; simp only [Nat.cast_ofNat]; norm_num
+  simp only [ModuleLWE.realGame, ModuleLWE.eval_realExperiment, ternaryRow0Distinguisher,
+    ModuleLWE.Distinguisher.ofWords, ternaryLaw, PMF.monad_bind_eq_bind, PMF.bind_map,
+    Function.comp_def, ProbComp.eval_pure, htrue, PMF.bind_const, PMF.pure_apply_self]
+
+open Classical in
+private theorem card_row0TernaryPred_le
+    (A : _root_.Matrix (Fin 1) (Fin 1) (Fin 4 → ZMod 15001)) :
+    (Finset.univ.filter (row0TernaryPred A)).card ≤ 243 := by
+  let f : (Fin 4 → Fin 3) × Fin 3 → ZMod 15001 := fun p =>
+    (∑ j : Fin 4, Cslib.rotMatrix (A 0 0) 0 j * (((p.1 j : ℤ) - 1 : ℤ) : ZMod 15001)) +
+      (((p.2 : ℤ) - 1 : ℤ) : ZMod 15001)
+  have hsub : Finset.univ.filter (row0TernaryPred A) ⊆ Finset.univ.image f := by
+    intro x hx
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx
+    simp only [Finset.mem_image, Finset.mem_univ, true_and]
+    rcases hx with ⟨v, h | h | h⟩
+    · exact ⟨(v, 0), by
+        dsimp only [f]; rw [← h]
+        simp only [Fin.val_zero, Nat.cast_zero, zero_sub, Int.cast_neg, Int.cast_one]; ring⟩
+    · exact ⟨(v, 1), by
+        dsimp only [f]; rw [← h]
+        simp only [Fin.val_one, Nat.cast_one, sub_self, Int.cast_zero, add_zero]⟩
+    · exact ⟨(v, 2), by
+        dsimp only [f]; rw [h]; simp only [Fin.val_two, Nat.cast_ofNat]; norm_num⟩
+  exact (Finset.card_le_card hsub).trans (Finset.card_image_le.trans (by
+    simp only [Finset.card_univ, Fintype.card_prod, Fintype.card_fun, Fintype.card_fin]
+    decide))
+
+private theorem ternaryRow0_randomGame_le (κ : ℕ) :
+    ModuleLWE.randomGame (ternaryRow0Distinguisher κ) true ≤ (243 : ENNReal) / 15001 := by
+  classical
+  have hinner (A : _root_.Matrix (Fin 1) (Fin 1) (Fin 4 → ZMod 15001)) :
+      ((PMF.uniformOfFintype (Fin 1 → Fin 4 → ZMod 15001)).bind fun b =>
+        PMF.pure (ternaryRow0Word (ModuleLWE.encodeSample (A, b)))) true ≤
+        (243 : ENNReal) / 15001 := by
+    simp only [ternaryRow0Word_encodeSample, Cslib.Probability.PMF.bind_pure_decide_apply_true]
+    let e : (Fin 1 → Fin 4 → ZMod 15001) ≃ ZMod 15001 × (Fin 3 → ZMod 15001) :=
+      (Equiv.funUnique (Fin 1) _).trans (Fin.insertNthEquiv (fun _ => ZMod 15001) 0).symm
+    have hset : {b : Fin 1 → Fin 4 → ZMod 15001 | row0TernaryPred A (b 0 0)} =
+        {b | row0TernaryPred A (e b).1} := rfl
+    rw [hset, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_fst e (row0TernaryPred A)]
+    refine Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_div (A := 243) (B := 15001)
+      (by omega) ?_
+    rw [ZMod.card, mul_comm (243 : ℕ)]
+    exact Nat.mul_le_mul_left 15001 (card_row0TernaryPred_le A)
+  rw [ModuleLWE.randomGame_eq, ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.bind_bind,
+    PMF.bind_apply]
+  refine (tsum_le_tsum fun A => mul_le_mul_right (by
+    simpa only [PMF.bind_map, Function.comp_def, ternaryRow0Distinguisher,
+      ModuleLWE.Distinguisher.ofWords, ProbComp.eval_pure] using hinner A) _).trans_eq ?_
+  rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+
+/-- Negative witness on fixed `leveledParams1` (`d = 4, q₁ = 15001`, ternary secret and error):
+no concrete `WithinModuleLWEControl` bound `ε` can satisfy the old per-`κ` `∀ κ prof, ... →
+2 * ε κ prof < 1` premise, or even the eventual `∀ prof, ... → ∀ᶠ κ in Filter.atTop,
+2 * ε κ prof < 1` premise on this constant family, because `ternaryRow0Distinguisher` achieves
+advantage `≥ 1 - 243 / 15001 > 1 / 2` at every `κ`. -/
+theorem not_leveledParams1_bgvRegime_premise :
+    (¬ ∃ ε : ℕ → ControlProfile → ℝ≥0,
+        Game.IndistinguishableWithin
+          (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) (fun _ => 4)
+            (fun _ => 15001)) κ =>
+            ModuleLWE.realGame
+              ((ternaryLaw 4).map fun s _ => (castPoly (q := 15001) s).coeffs)
+              ((ternaryLaw 4).map fun e _ => (castPoly (q := 15001) e).coeffs) (D κ))
+          (fun D κ => ModuleLWE.randomGame (D κ))
+          (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) (fun _ => 4) (fun _ => 15001)) ε ∧
+        (∀ prof, PolynomiallyBounded prof.profile →
+          ∀ᶠ κ in Filter.atTop, 2 * ε κ prof < 1)) ∧
+    (¬ ∃ ε : ℕ → ControlProfile → ℝ≥0,
+        Game.IndistinguishableWithin
+          (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) (fun _ => 4)
+            (fun _ => 15001)) κ =>
+            ModuleLWE.realGame
+              ((ternaryLaw 4).map fun s _ => (castPoly (q := 15001) s).coeffs)
+              ((ternaryLaw 4).map fun e _ => (castPoly (q := 15001) e).coeffs) (D κ))
+          (fun D κ => ModuleLWE.randomGame (D κ))
+          (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) (fun _ => 4) (fun _ => 15001)) ε ∧
+        (∀ κ prof, PolynomiallyBounded prof.profile → 2 * ε κ prof < 1)) := by
+  have hmain : ¬ ∃ ε : ℕ → ControlProfile → ℝ≥0,
       Game.IndistinguishableWithin
         (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) (fun _ => 4)
           (fun _ => 15001)) κ =>
           ModuleLWE.realGame
-            (ternaryLaw.map fun s _ => (castPoly (q := 15001) s).coeffs)
-            (ternaryLaw.map fun e _ => (castPoly (q := 15001) e).coeffs) (D κ))
+            ((ternaryLaw 4).map fun s _ => (castPoly (q := 15001) s).coeffs)
+            ((ternaryLaw 4).map fun e _ => (castPoly (q := 15001) e).coeffs) (D κ))
         (fun D κ => ModuleLWE.randomGame (D κ))
-        (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) (fun _ => 4) (fun _ => 15001)) ε)
-    (hpriv_lt : ∀ κ prof, PolynomiallyBounded prof.profile → 2 * ε κ prof < 1) :
-    let ternaryLaw : PMF (Negacyclic ℤ 4) :=
-      (PMF.uniformOfFintype (Fin 4 → Fin 3)).map fun v =>
-        Negacyclic.ofCoeffs fun i => (v i : ℤ) - 1
-    let rlkFn :
-        Negacyclic ℤ 4 → ∀ j, KeySwitchKey 4 (leveledParams1.q j) (leveledParams1.ksLen j) :=
-      fun s_int j => ⟨fun r =>
-        let s : Negacyclic (ZMod (leveledParams1.q j)) 4 := castPoly s_int
-        let a : Negacyclic (ZMod (leveledParams1.q j)) 4 := castPoly witnessE₂
-        ⟨a, a * s + (2 ^ (r.val * leveledParams1.b j) : ZMod (leveledParams1.q j)) • (s ^ 2) +
-          (2 : ZMod (leveledParams1.q j)) • castPoly (q := leveledParams1.q j) witnessE₁⟩⟩
-    let inputs : Fin 2 → Negacyclic (ZMod 2) 4 := fun idx =>
-      if idx.val = 0 then witnessM₁ else witnessM₂
-    let inputsNat : ℕ → Negacyclic (ZMod 2) 4 := fun idx =>
-      inputs ⟨idx % 2, Nat.mod_lt idx (by decide)⟩
-    (0 < 1 - (2 : ℝ) * 4 * 0) ∧
-      (1 - (2 : ℝ) * 4 * 0 ≤
-        (((ternaryLaw).bind fun s_int =>
-            (Cslib.Probability.PMF.iid ternaryLaw 2).map fun e_vec =>
+        (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) (fun _ => 4) (fun _ => 15001)) ε ∧
+      (∀ prof, PolynomiallyBounded prof.profile →
+        ∀ᶠ κ in Filter.atTop, 2 * ε κ prof < 1) := by
+    rintro ⟨ε, hlwe, hpriv⟩
+    obtain ⟨prof, hpoly, hprof⟩ :=
+      exists_withinControlProfile_of_isPPTOn ternaryRow0Distinguisher_isPPT
+    obtain ⟨κ, hlt⟩ := (hpriv prof hpoly).exists
+    set greal := ModuleLWE.realGame
+      ((ternaryLaw 4).map fun s _ => (castPoly (q := 15001) s).coeffs)
+      ((ternaryLaw 4).map fun e _ => (castPoly (q := 15001) e).coeffs)
+      (ternaryRow0Distinguisher κ)
+    set grand := ModuleLWE.randomGame (ternaryRow0Distinguisher κ)
+    have hbound : Game.advantage greal grand ≤ ε κ prof :=
+      hlwe κ prof ternaryRow0Distinguisher (hprof κ)
+    have hreal : Game.succProbability greal = 1 := by
+      rw [Game.succProbability, ternaryRow0_realGame_eq_one, ENNReal.toNNReal_one]
+    have hrand : Game.succProbability grand ≤ (243 : ℝ≥0) / 15001 := by
+      rw [Game.succProbability]
+      have hle := ENNReal.toNNReal_mono (ENNReal.div_ne_top (by norm_num) (by norm_num))
+        (ternaryRow0_randomGame_le κ)
+      simpa only [ENNReal.toNNReal_div, ENNReal.toNNReal_ofNat] using hle
+    have hr : (Game.succProbability grand : ℝ) ≤ 243 / 15001 := by exact_mod_cast hrand
+    have h1 : (Game.advantage greal grand : ℝ) ≤ (ε κ prof : ℝ) := by exact_mod_cast hbound
+    rw [Game.coe_advantage, hreal, NNReal.coe_one, abs_eq_self.mpr (by linarith)] at h1
+    have hltR : 2 * (ε κ prof : ℝ) < 1 := by exact_mod_cast hlt
+    linarith
+  exact ⟨hmain, fun ⟨ε, hlwe, hall⟩ => hmain ⟨ε, hlwe, fun prof hpoly =>
+    Filter.Eventually.of_forall fun κ => hall κ prof hpoly⟩⟩
+
+/-! ### Positive Witness on a Growing Power-of-2 Cyclotomic BGV Family -/
+
+private def growingExp (κ : ℕ) : ℕ := Nat.log 2 (κ + 4)
+
+private def growingD (κ : ℕ) : ℕ := 2 ^ growingExp κ
+
+private theorem two_le_growingExp (κ : ℕ) : 2 ≤ growingExp κ :=
+  Nat.le_log_of_pow_le one_lt_two (by omega)
+
+private theorem four_le_growingD (κ : ℕ) : 4 ≤ growingD κ :=
+  calc (4 : ℕ) = 2 ^ 2 := by decide
+    _ ≤ 2 ^ growingExp κ := Nat.pow_le_pow_right (by decide) (two_le_growingExp κ)
+
+private theorem growingD_le (κ : ℕ) : growingD κ ≤ κ + 4 :=
+  Nat.pow_log_le_self 2 (by omega)
+
+private theorem lt_two_mul_growingD (κ : ℕ) : κ + 4 < 2 * growingD κ := by
+  have h := Nat.lt_pow_succ_log_self (by decide : 1 < 2) (κ + 4)
+  simpa only [growingD, growingExp, pow_succ, mul_comm] using h
+
+private theorem computableInPolyTime_growingD_unary :
+    ComputableInPolyTime growingD encUnary encUnary :=
+  ComputableInPolyTime.two_pow_unary
+    (ComputableInPolyTime.unary_log_two.comp
+      (ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 4)))
+    (PolyBounded.of_forall_le 4 1 fun κ => by
+      have h := growingD_le κ
+      simp only [encUnary_apply, List.length_replicate, pow_one]
+      change growingD κ ≤ 4 * (κ + 1)
+      omega)
+
+private def growingQ (κ ℓ : ℕ) : ℕ :=
+  if ℓ = 0 then 4 * growingD κ + 5 else 64 * (growingD κ) ^ 3 + 1
+
+private theorem growingQ_pos (κ ℓ : ℕ) (_ : ℓ ≤ 1) : 0 < growingQ κ ℓ := by
+  dsimp only [growingQ]
+  split_ifs
+  · omega
+  · positivity
+
+private theorem growingQ_mono (κ ℓ : ℕ) (hℓ : ℓ < 1) : growingQ κ ℓ ≤ growingQ κ (ℓ + 1) := by
+  interval_cases ℓ
+  dsimp only [growingQ]
+  simp only [↓reduceIte, Nat.add_eq_zero_iff, one_ne_zero, and_false]
+  have hd := four_le_growingD κ
+  have hcube : growingD κ ≤ (growingD κ) ^ 3 := le_self_pow₀ (by omega) (by decide)
+  omega
+
+private theorem growingQ_mod (κ ℓ : ℕ) (hℓ : ℓ < 1) :
+    growingQ κ ℓ ≡ growingQ κ (ℓ + 1) [MOD 2] := by
+  interval_cases ℓ
+  dsimp only [growingQ]
+  simp only [↓reduceIte, Nat.add_eq_zero_iff, one_ne_zero, and_false, Nat.ModEq]
+  omega
+
+private theorem growingQ_decomp (κ ℓ : ℕ) (hℓ : ℓ ≤ 1) :
+    growingQ κ ℓ ≤ 2 ^ ((3 * growingExp κ + 7) * 1) := by
+  have hd := four_le_growingD κ
+  have hcube : growingD κ ≤ (growingD κ) ^ 3 := le_self_pow₀ (by omega) (by decide)
+  set k := 3 * growingExp κ + 6
+  have hpow : 64 * (growingD κ) ^ 3 = 2 ^ k := by
+    rw [growingD, ← pow_mul, show (64 : ℕ) = 2 ^ 6 by decide, ← pow_add,
+      show 6 + growingExp κ * 3 = k by omega]
+  have htop : 64 * (growingD κ) ^ 3 + 1 ≤ 2 ^ ((3 * growingExp κ + 7) * 1) := by
+    rw [show (3 * growingExp κ + 7) * 1 = k + 1 by omega, pow_succ 2 k, mul_two, hpow]
+    exact add_le_add le_rfl Nat.one_le_two_pow
+  dsimp only [growingQ]
+  interval_cases ℓ
+  · simp only [↓reduceIte]
+    exact (by omega : 4 * growingD κ + 5 ≤ 64 * (growingD κ) ^ 3 + 1).trans htop
+  · simpa only [one_ne_zero, ↓reduceIte] using htop
+
+private def growingLeveledParams (κ : ℕ) : LeveledParams (growingD κ) 2 1 where
+  q := growingQ κ
+  b := fun _ => 1
+  ksLen := fun _ => 3 * growingExp κ + 7
+  freshBd := 3
+  kskBd := 1
+  secretBd := 1
+  ht := le_rfl
+  hq_pos := growingQ_pos κ
+  hq_mono := growingQ_mono κ
+  hq_mod := growingQ_mod κ
+  hq_decomp := growingQ_decomp κ
+
+private instance (κ : ℕ) : NeZero ((growingLeveledParams κ).q 1) :=
+  ⟨(growingLeveledParams κ).q_ne_zero le_rfl⟩
+
+private theorem three_mul_exp_add_seven_le (k : ℕ) (hk : 2 ≤ k) : 3 * k + 7 ≤ 4 * 2 ^ k := by
+  induction k, hk using Nat.le_induction with
+  | base => decide
+  | succ m hm ih => rw [pow_succ]; omega
+
+private theorem growingLeveledParams_satisfiesChain (κ : ℕ) :
+    (growingLeveledParams κ).SatisfiesChain 1 (2 * (growingD κ : ℝ) + 2) := by
+  have hdN := four_le_growingD κ
+  have hd : (4 : ℝ) ≤ growingD κ := by exact_mod_cast hdN
+  have hks : (3 * growingExp κ + 7 : ℝ) ≤ 4 * (growingD κ : ℝ) := by
+    exact_mod_cast three_mul_exp_add_seven_le (growingExp κ) (two_le_growingExp κ)
+  refine ⟨by linarith, by dsimp only [growingLeveledParams]; norm_num; linarith,
+    fun j hj => ?_, fun j hj => ?_⟩
+  · interval_cases j
+    dsimp only [growingLeveledParams, growingQ]
+    simp only [↓reduceIte, zero_add, one_ne_zero, Nat.cast_add, Nat.cast_mul, Nat.cast_pow,
+      Nat.cast_ofNat, pow_one, Nat.reduceSub, Nat.cast_one, mul_one, one_mul]
+    rw [show ((2 : ℝ) / 2) * (1 + (growingD κ : ℝ)) = 1 + (growingD κ : ℝ) by ring]
+    have hq1 : (0 : ℝ) < 64 * (growingD κ : ℝ) ^ 3 + 1 := by positivity
+    rw [← le_sub_iff_add_le, div_mul_eq_mul_div, div_le_iff₀ hq1]
+    have hnum : (growingD κ : ℝ) * (2 * (growingD κ : ℝ) + 2) * (2 * (growingD κ : ℝ) + 2) +
+        2 * (3 * (growingExp κ : ℝ) + 7) * (growingD κ : ℝ) ≤
+        (growingD κ : ℝ) * (2 * (growingD κ : ℝ) + 2) * (2 * (growingD κ : ℝ) + 2) +
+        2 * (4 * (growingD κ : ℝ)) * (growingD κ : ℝ) := by
+      gcongr
+    have h1 := mul_le_mul_of_nonneg_left hnum (by positivity : (0 : ℝ) ≤ 4 * growingD κ + 5)
+    nlinarith [sq_nonneg ((growingD κ : ℝ) - 4), sq_nonneg (growingD κ : ℝ)]
+  · interval_cases j
+    dsimp only [growingLeveledParams, growingQ]
+    simp only [↓reduceIte, zero_add, one_ne_zero, Nat.cast_add, Nat.cast_mul, Nat.cast_pow,
+      Nat.cast_ofNat, Nat.cast_one, mul_one, one_mul]
+    have hq1 : (0 : ℝ) < 64 * (growingD κ : ℝ) ^ 3 + 1 := by positivity
+    rw [show ((2 : ℝ) / 2) * (1 + (growingD κ : ℝ)) = 1 + (growingD κ : ℝ) by ring,
+      ← le_sub_iff_add_le, div_mul_eq_mul_div, div_le_iff₀ hq1]
+    nlinarith [sq_nonneg ((growingD κ : ℝ) - 4)]
+
+private theorem coeffResidues_growing_zero (κ : ℕ) :
+    coeffResidues (castPoly (q := (growingLeveledParams κ).q 1)
+      (centerLiftPoly (0 : Negacyclic (ZMod 2) (growingD κ)))) = List.replicate (growingD κ) 0 := by
+  refine List.ext_getElem
+    (by simp only [coeffResidues, List.length_ofFn, one_mul, List.length_replicate])
+    fun i hi _ => ?_
+  simp [coeffResidues, flattenPolyVec, castPoly, centerLiftPoly]
+
+private theorem coeffResidues_growing_one (κ : ℕ) :
+    coeffResidues (castPoly (q := (growingLeveledParams κ).q 1)
+      (centerLiftPoly (1 : Negacyclic (ZMod 2) (growingD κ)))) =
+      1 :: List.replicate (growingD κ - 1) 0 := by
+  have hd := four_le_growingD κ
+  have hcube : growingD κ ≤ (growingD κ) ^ 3 := le_self_pow₀ (by omega) (by decide)
+  have hq : 1 < (growingLeveledParams κ).q 1 := by
+    dsimp only [growingLeveledParams, growingQ]; simp only [one_ne_zero, ↓reduceIte]; omega
+  refine List.ext_getElem
+    (by simp only [coeffResidues, List.length_ofFn, one_mul, List.length_cons,
+      List.length_replicate]; omega) fun i hi _ => ?_
+  have hi' : i < growingD κ := by simpa only [coeffResidues, List.length_ofFn, one_mul] using hi
+  simp only [coeffResidues, flattenPolyVec, Function.comp_apply, Function.uncurry,
+    List.getElem_ofFn, finProdFinEquiv_symm_apply, Fin.modNat, Nat.mod_eq_of_lt hi', castPoly,
+    Negacyclic.coeffs_mapPoly, Int.coe_castRingHom, centerLiftPoly, Negacyclic.coeffs_one]
+  cases i with
+  | zero =>
+    simp only [↓reduceIte, List.getElem_cons_zero]
+    have hv : (1 : ZMod 2).valMinAbs = 1 := by decide
+    rw [hv, Int.cast_one, ZMod.val_one_eq_one_mod, Nat.mod_eq_of_lt hq]
+  | succ j =>
+    simp [ZMod.valMinAbs_zero]
+
+private def growingRlkFn (κ : ℕ) (s_int : Negacyclic ℤ (growingD κ)) (j : ℕ) :
+    KeySwitchKey (growingD κ) ((growingLeveledParams κ).q j) ((growingLeveledParams κ).ksLen j) :=
+  ⟨fun r =>
+    let s : Negacyclic (ZMod ((growingLeveledParams κ).q j)) (growingD κ) := castPoly s_int
+    let a : Negacyclic (ZMod ((growingLeveledParams κ).q j)) (growingD κ) := 1
+    ⟨a, a * s + (2 ^ (r.val * (growingLeveledParams κ).b j) :
+        ZMod ((growingLeveledParams κ).q j)) • (s ^ 2) +
+      (2 : ZMod ((growingLeveledParams κ).q j)) •
+        castPoly (Negacyclic.ofCoeffs fun _ => (1 : ℤ))⟩⟩
+
+/-- Positive witness for `bgvRegime_lt_one_of_margins` on the growing power-of-2 cyclotomic
+parameter family `growingLeveledParams` (`d κ = 2 ^ Nat.log 2 (κ + 4)`, `t = 2`, `L = 1`,
+`q₀ = 4 * d κ + 5`, `q₁ = 64 * (d κ) ^ 3 + 1`, ternary secret and error, nonzero KSK error):
+proves unbounded dimension growth, positive joint leveled evaluation success probability at every
+`κ`, and concrete `IndistinguishableWithin` single-ciphertext privacy whose bound `2 * ε` stays
+eventually `< 1` along every fixed polynomial `ControlProfile`. -/
+theorem witness_bgvRegime_growing {ε : ℕ → ControlProfile → ℝ≥0}
+    (hlwe : Game.IndistinguishableWithin
+      (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) growingD
+        (fun κ => (growingLeveledParams κ).q 1)) κ =>
+        ModuleLWE.realGame
+          ((ternaryLaw (growingD κ)).map fun s _ =>
+            (castPoly (q := (growingLeveledParams κ).q 1) s).coeffs)
+          ((ternaryLaw (growingD κ)).map fun e _ =>
+            (castPoly (q := (growingLeveledParams κ).q 1) e).coeffs) (D κ))
+      (fun D κ => ModuleLWE.randomGame (D κ))
+      (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) growingD
+        (fun κ => (growingLeveledParams κ).q 1)) ε)
+    (hpriv_lt : ∀ prof, PolynomiallyBounded prof.profile →
+      ∀ᶠ κ in Filter.atTop, 2 * ε κ prof < 1) :
+    let inputsNat (κ idx : ℕ) : Negacyclic (ZMod 2) (growingD κ) :=
+      if (⟨idx % 2, Nat.mod_lt idx (by decide)⟩ : Fin 2).val = 0 then 1 else 0
+    (∀ M, ∃ κ, M ≤ growingD κ) ∧
+    (∀ κ, 0 < 1 - (2 : ℝ) * (growingD κ : ℝ) * 0 ∧
+      1 - (2 : ℝ) * (growingD κ : ℝ) * 0 ≤
+        (((ternaryLaw (growingD κ)).bind fun s_int =>
+            (Cslib.Probability.PMF.iid (ternaryLaw (growingD κ)) 2).map fun e_vec =>
               (s_int, e_vec)).toOuterMeasure
-          {p | ∀ c : Circuit 4 2 1 0, c.maxAddFactor ≤ 1 →
-            decrypt 2 (castPoly (q := leveledParams1.q 0) p.1)
-              (c.evalCt leveledParams1 (rlkFn p.1) fun idx =>
-                encrypt 2 (castPoly (q := leveledParams1.q 1) p.1) (castPoly witnessE₂)
-                  (p.2 ⟨idx % 2, Nat.mod_lt idx (by decide)⟩) (inputsNat idx)) =
-              c.evalPlain inputsNat}).toReal) ∧
-      (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-        Game.IndistinguishableWithin
-          (fun W κ => distinguishingGame
-            (encodedEnsemble (fun _ => 4) (fun _ => 15001) (fun _ => 2)
-              (fun _ => ternaryLaw.map (castPoly (q := 15001)))
-              (fun _ => ternaryLaw.map (castPoly (q := 15001)))
-              (fun _ => m₀) κ) (W κ))
-          (fun W κ => distinguishingGame
-            (encodedEnsemble (fun _ => 4) (fun _ => 15001) (fun _ => 2)
-              (fun _ => ternaryLaw.map (castPoly (q := 15001)))
-              (fun _ => ternaryLaw.map (castPoly (q := 15001)))
-              (fun _ => m₁) κ) (W κ))
-          WithinDistinguisherControl
-          (fun κ prof => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof)) ∧
-        (∀ κ prof, PolynomiallyBounded prof.profile →
+          {p | ∀ c : Circuit (growingD κ) 2 1 0, c.maxAddFactor ≤ 1 →
+            decrypt 2 (castPoly (q := (growingLeveledParams κ).q 0) p.1)
+              (c.evalCt (growingLeveledParams κ) (growingRlkFn κ p.1) fun idx =>
+                encrypt 2 (castPoly (q := (growingLeveledParams κ).q 1) p.1) 1
+                  (p.2 ⟨idx % 2, Nat.mod_lt idx (by decide)⟩) (inputsNat κ idx)) =
+              c.evalPlain (inputsNat κ)}).toReal) ∧
+    (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+      Game.IndistinguishableWithin
+        (fun W κ => distinguishingGame
+          (encodedEnsemble growingD (fun k => (growingLeveledParams k).q 1) (fun _ => 2)
+            (fun k => (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
+            (fun k => (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
+            (fun _ => 0) κ) (W κ))
+        (fun W κ => distinguishingGame
+          (encodedEnsemble growingD (fun k => (growingLeveledParams k).q 1) (fun _ => 2)
+            (fun k => (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
+            (fun k => (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
+            (fun _ => 1) κ) (W κ))
+        WithinDistinguisherControl
+        (fun κ prof => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof)) ∧
+      (∀ prof, PolynomiallyBounded prof.profile →
+        ∀ᶠ κ in Filter.atTop,
           2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof) < 1)) := by
-  let ternaryLaw : PMF (Negacyclic ℤ 4) :=
-    (PMF.uniformOfFintype (Fin 4 → Fin 3)).map fun v =>
-      Negacyclic.ofCoeffs fun i => (v i : ℤ) - 1
-  have hs_supp : ∀ s, s ∈ ternaryLaw.support → ∀ i : Fin 4,
-      |s.coeffs i| ≤ leveledParams1.secretBd := by
-    intro s hs i
-    rw [PMF.mem_support_map_iff] at hs
-    obtain ⟨v, -, rfl⟩ := hs
-    have hv := (v i).isLt
-    dsimp only [leveledParams1, Negacyclic.ofCoeffs]
-    exact abs_le.mpr ⟨by omega, by omega⟩
-  have htail : ∀ i : Fin 4,
-      (ternaryLaw.toOuterMeasure {e | ((1 : ℕ) : ℤ) < |e.coeffs i|}).toReal ≤ 0 := fun i => by
-    rw [PMF.toOuterMeasure_apply]
-    have hzero : ∀ e, {e : Negacyclic ℤ 4 | ((1 : ℕ) : ℤ) < |e.coeffs i|}.indicator
-        (fun x => ternaryLaw x) e = 0 := fun e => by
-      by_cases he : e ∈ {e : Negacyclic ℤ 4 | ((1 : ℕ) : ℤ) < |e.coeffs i|}
-      · rw [Set.indicator_of_mem he]
-        by_contra hne
-        have hmem : e ∈ ternaryLaw.support := (PMF.mem_support_iff _ _).mpr hne
-        rw [PMF.mem_support_map_iff] at hmem
-        obtain ⟨v, -, rfl⟩ := hmem
-        have hv := (v i).isLt
-        simp only [Set.mem_ofPred_eq, lt_abs] at he
-        omega
-      · exact Set.indicator_of_notMem he _
-    simp only [hzero, tsum_zero, ENNReal.toReal_zero, le_rfl]
-  have : NeZero (leveledParams1.q 1) := ⟨by decide⟩
+  have hdBin : ComputableInPolyTime growingD encUnary encNat :=
+    ComputableInPolyTime.unary_to_binary.comp computableInPolyTime_growingD_unary
+  have hqF : ComputableInPolyTime (fun κ => (growingLeveledParams κ).q 1) encUnary encNat := by
+    have heq : (fun κ => (growingLeveledParams κ).q 1) = fun κ => 64 * (growingD κ) ^ 3 + 1 :=
+      funext fun κ => by
+        dsimp only [growingLeveledParams, growingQ]; simp only [one_ne_zero, ↓reduceIte]
+    rw [heq]; polytime
+  have hm₀ : ComputableInPolyTime (fun κ => coeffResidues (castPoly
+      (q := (growingLeveledParams κ).q 1) (centerLiftPoly (0 : Negacyclic (ZMod 2) (growingD κ)))))
+      encUnary (encList encNat) := by
+    rw [show (fun κ => coeffResidues (castPoly (q := (growingLeveledParams κ).q 1)
+        (centerLiftPoly (0 : Negacyclic (ZMod 2) (growingD κ))))) =
+        fun κ => List.replicate (growingD κ) 0 from funext coeffResidues_growing_zero]
+    exact ComputableInPolyTime.replicate computableInPolyTime_growingD_unary
+      (ComputableInPolyTime.const 0)
+  have hm₁ : ComputableInPolyTime (fun κ => coeffResidues (castPoly
+      (q := (growingLeveledParams κ).q 1) (centerLiftPoly (1 : Negacyclic (ZMod 2) (growingD κ)))))
+      encUnary (encList encNat) := by
+    rw [show (fun κ => coeffResidues (castPoly (q := (growingLeveledParams κ).q 1)
+        (centerLiftPoly (1 : Negacyclic (ZMod 2) (growingD κ))))) =
+        fun κ => 1 :: List.replicate (growingD κ - 1) 0 from funext coeffResidues_growing_one]
+    exact (ComputableInPolyTime.cons encNat).comp
+      ((ComputableInPolyTime.const 1).prod
+        (ComputableInPolyTime.replicate
+          (ComputableInPolyTime.unary_sub' computableInPolyTime_growingD_unary
+            (ComputableInPolyTime.const 1))
+          (ComputableInPolyTime.const 0)))
   have hreg := bgvRegime_lt_one_of_margins (N := fun _ => 2) (A := fun _ => 1) (B_e := fun _ => 1)
-    (P := fun _ => leveledParams1) (fun _ => ternaryLaw) (fun _ => ternaryLaw)
-    (fun _ => hs_supp)
-    (fun _ s_int j => ⟨fun r =>
-      let s : Negacyclic (ZMod (leveledParams1.q j)) 4 := castPoly s_int
-      let a : Negacyclic (ZMod (leveledParams1.q j)) 4 := castPoly witnessE₂
-      ⟨a, a * s + (2 ^ (r.val * leveledParams1.b j) : ZMod (leveledParams1.q j)) • (s ^ 2) +
-        (2 : ZMod (leveledParams1.q j)) • castPoly (q := leveledParams1.q j) witnessE₁⟩⟩)
-    (fun _ _ _ _ => witnessE₁)
-    (fun _ _ _ => ⟨fun j _ r => by
-        simp only [Ciphertext.phase]
-        rw [castPoly_smul_nat]
-        simp only [Nat.cast_ofNat]
-        abel,
-      fun _ _ _ i => by dsimp only [leveledParams1]; fin_cases i <;> decide⟩)
-    (fun _ => by decide) (fun _ idx => if idx.val = 0 then witnessM₁ else witnessM₂)
-    (fun _ _ => castPoly witnessE₂) (p_coord := fun _ => 0) (B := fun _ => 10)
-    (fun _ => by decide) (fun _ => htail) (fun _ => by norm_num)
-    (fun _ => ⟨by norm_num, by norm_num [leveledParams1],
-      fun j hj => by interval_cases j; norm_num [leveledParams1],
-      fun j hj => by interval_cases j; norm_num [leveledParams1]⟩)
-    (fun _ => by norm_num [leveledParams1])
-    (fun _ => m₀) (fun _ => m₁) (fun _ => by decide)
-    (ComputableInPolyTime.const (leveledParams1.q 1))
-    (ComputableInPolyTime.const 2) (ComputableInPolyTime.const _) (ComputableInPolyTime.const _)
-    hlwe hpriv_lt
-  exact ⟨(hreg.1 0).1, (hreg.1 0).2, hreg.2⟩
+    (P := growingLeveledParams) (fun κ => ternaryLaw (growingD κ))
+    (fun κ => ternaryLaw (growingD κ)) (fun κ _ hs => ternaryLaw_support_le (growingD κ) hs)
+    growingRlkFn (fun κ _ _ _ => Negacyclic.ofCoeffs fun _ => (1 : ℤ))
+    (fun κ _ _ => ⟨fun j _ r => by
+        simp only [Ciphertext.phase, growingRlkFn]
+        rw [castPoly_smul_nat]; simp only [Nat.cast_ofNat]; abel,
+      fun _ _ _ _ => by dsimp only [growingLeveledParams, Negacyclic.ofCoeffs]; decide⟩)
+    (fun _ => by decide) (fun κ idx => if idx.val = 0 then 1 else 0) (fun _ _ => 1)
+    (p_coord := fun _ => 0) (B := fun κ => 2 * (growingD κ : ℝ) + 2)
+    (fun _ => by dsimp only [growingLeveledParams]; decide)
+    (fun κ => ternaryLaw_tail_zero (growingD κ)) (fun _ => by norm_num)
+    growingLeveledParams_satisfiesChain
+    (fun κ => by
+      dsimp only [growingLeveledParams, growingQ]; simp only [↓reduceIte]; push_cast; linarith)
+    (fun _ => 0) (fun _ => 1)
+    (fun κ => by
+      dsimp only [growingLeveledParams, growingQ]
+      simp only [one_ne_zero, ↓reduceIte]
+      exact Nat.coprime_two_left.mpr ⟨32 * (growingD κ) ^ 3, by ring⟩)
+    hqF (ComputableInPolyTime.const 2) hm₀ hm₁ hlwe hpriv_lt
+  exact ⟨fun M => ⟨2 * M, by have h := lt_two_mul_growingD (2 * M); omega⟩, hreg.1, hreg.2⟩
 
 /-- Unconditional concrete finite-control breaks (non-coprime `t, q` under uniform secret and noise,
 zero secret/noise with coprime `(t = 2, q = 3)`, and uniform-secret zero noise with coprime

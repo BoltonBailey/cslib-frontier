@@ -549,16 +549,20 @@ private theorem polyLaw_map_cast_coeffs {d q : ℕ} (law : PMF (Negacyclic ℤ d
 for a parameter family `P κ : LeveledParams (d κ) (t κ) (L κ)` with shared bounded-support integer
 secret law `secretIntLaw κ` and shared integer error law `errorIntLaw κ` at top-level modulus
 `(P κ).q (L κ)`, when `N κ * d κ * p_coord κ < 1`, `(P κ).SatisfiesChain`, `2 * (A κ * B κ) < q 0`,
-`Nat.Coprime (t κ) ((P κ).q (L κ))`, and the rank-1 `ModuleLWE` concrete error `2 * ε` stays `< 1`
-on all polynomial profiles:
+`Nat.Coprime (t κ) ((P κ).q (L κ))`, and for every fixed polynomially bounded `ControlProfile`
+`prof` the rank-1 `ModuleLWE` concrete error satisfies `2 * ε κ prof < 1` for all sufficiently
+large `κ` (`∀ᶠ κ in Filter.atTop`, as implied by negligibility along every polynomial profile;
+fixing `prof` before `κ` avoids collapsing to a per-`κ` statistical TVD bound):
 1. Sampling `s_int ← secretIntLaw κ` and `e_vec ← iid (errorIntLaw κ) (N κ)` jointly gives
    positive probability at least `1 - N κ * d κ * p_coord κ` that all leveled circuits of fan-in
    `≤ A κ` evaluate and decrypt cleanly under `s_int` and compatible relinearization keys
    `rlk κ s_int`.
 2. Every bounded-control distinguisher between single ciphertexts `ct(m₀)` and `ct(m₁)` (without
    published `rlk`) at top-level modulus `(P κ).q (L κ)` under the reduced `(secretIntLaw κ,
-   errorIntLaw κ)` has concrete advantage bound `2 * ε < 1` along every polynomial profile
-   (`evalKey` privacy with `(rlk, autk, ct)` is handled separately in
+   errorIntLaw κ)` obeys the concrete `IndistinguishableWithin` bound
+   `2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof)`, which stays `< 1` for all
+   sufficiently large `κ` along every fixed polynomial profile `prof` (`evalKey` privacy with
+   `(rlk, autk, ct)` is handled separately in
    `evalKeyFixedMessageControlWithin_of_circularSecure`). -/
 theorem bgvRegime_lt_one_of_margins {d t L N A B_e : ℕ → ℕ}
     (P : ∀ κ, LeveledParams (d κ) (t κ) (L κ)) [∀ κ, NeZero ((P κ).q (L κ))]
@@ -595,7 +599,8 @@ theorem bgvRegime_lt_one_of_margins {d t L N A B_e : ℕ → ℕ}
           ((errorIntLaw κ).map fun e _ => (castPoly (q := (P κ).q (L κ)) e).coeffs) (D κ))
       (fun D κ => ModuleLWE.randomGame (D κ))
       (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) d (fun κ => (P κ).q (L κ))) ε)
-    (hpriv_lt : ∀ κ prof, PolynomiallyBounded prof.profile → 2 * ε κ prof < 1) :
+    (hpriv_lt : ∀ prof, PolynomiallyBounded prof.profile →
+      ∀ᶠ κ in Filter.atTop, 2 * ε κ prof < 1) :
     let inputsNat (κ idx : ℕ) : Negacyclic (ZMod (t κ)) (d κ) :=
       inputs κ ⟨idx % N κ, Nat.mod_lt idx (hN κ)⟩
     let ctsOf (κ : ℕ) (s_int : Negacyclic ℤ (d κ))
@@ -625,8 +630,9 @@ theorem bgvRegime_lt_one_of_margins {d t L N A B_e : ℕ → ℕ}
             (fun k => (errorIntLaw k).map (castPoly (q := (P k).q (L k)))) m₁ κ) (W κ))
         WithinDistinguisherControl
         (fun κ prof => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof)) ∧
-      (∀ κ prof, PolynomiallyBounded prof.profile →
-        2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof) < 1)) := by
+      (∀ prof, PolynomiallyBounded prof.profile →
+        ∀ᶠ κ in Filter.atTop,
+          2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof) < 1)) := by
   refine ⟨fun κ => ⟨sub_pos.mpr (hfail_lt κ), ?_⟩, ?_⟩
   · rw [← one_mul (1 - (N κ : ℝ) * (d κ : ℝ) * p_coord κ)]
     refine Cslib.Probability.PMF.toOuterMeasure_bind_ge_mul _ _ (secretIntLaw κ).support _
@@ -644,7 +650,7 @@ theorem bgvRegime_lt_one_of_margins {d t L N A B_e : ℕ → ℕ}
         (fun κ => (errorIntLaw κ).map fun e _ => (castPoly (q := (P κ).q (L κ)) e).coeffs)
         m₀ m₁ hcop hqF htF hm₀ hm₁ hlwe
     exact ⟨kGlue, sGlue, c, dGlue, hc, hd, by simpa only [polyLaw_map_cast_coeffs] using hconc,
-      fun κ prof hprof => hpriv_lt κ _ (polynomiallyBounded_prepareSteps hprof)⟩
+      fun prof hprof => hpriv_lt _ (polynomiallyBounded_prepareSteps hprof)⟩
 
 /-! ### Section 4: Concrete Finite-Control Breaks -/
 
