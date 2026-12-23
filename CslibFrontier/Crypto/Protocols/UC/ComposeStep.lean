@@ -123,14 +123,10 @@ theorem IdealFunctionality.routedStep_run_pure {n : ℕ} {In Out BackQ BackR : T
     (G.routedStep C q).run s = pure (routedPure C onIn onBack q s) := by
   rcases q with ⟨i, x⟩ | q
   · by_cases hi : i ∈ C
-    · simp only [IdealFunctionality.routedStep, routedPure, routeNet, hi, ↓reduceIte]
-      rw [StateT.run_map, hIn, map_pure]
-      rfl
+    · uc_norm! [IdealFunctionality.routedStep, routedPure, routeNet, hi, ↓reduceIte, hIn]
     · simp only [IdealFunctionality.routedStep, routedPure, routeNet, hi, ↓reduceIte]
       rfl
-  · simp only [IdealFunctionality.routedStep, routedPure, routeNet]
-    rw [StateT.run_map, hBack, map_pure]
-    rfl
+  · uc_norm! [IdealFunctionality.routedStep, routedPure, routeNet, hBack]
 
 /-- A party activation of a deterministic functionality behind `corruptRouter` runs `onIn` only for
 honest parties. -/
@@ -142,14 +138,10 @@ theorem IdealFunctionality.corruptRouter_handle_inl_run_pure {n : ℕ} {In Out B
     ((corruptRouter C (G.toProtocol κ C)).handle (.inl (i, x))).run s =
       pure (if i ∈ C then (none, s) else onIn i x s) := by
   by_cases hi : i ∈ C
-  · rw [corruptRouter_handle_inl_of_mem C _ hi]
-    simp only [hi, ↓reduceIte]
-    rfl
+  · uc_norm! [hi, ↓reduceIte, corruptRouter_handle_inl_of_mem C _ hi]
   · rw [corruptRouter_handle_inl_of_notMem C _ hi]
-    simp only [hi, ↓reduceIte]
     change ProbOracleComp.sample ((G.onInput i x).run s) = _
-    rw [hIn]
-    rfl
+    uc_norm! [hi, ↓reduceIte, hIn]
 
 /-- Any network activation of a deterministic functionality behind `corruptRouter` evaluates to
 `routedPure`. -/
@@ -185,10 +177,7 @@ theorem runFrom_liftNet_queryNet_map_pure {n : ℕ} {In Out NetQ NetR β : Type}
     (g : NetR → β) (q : NetQ) (s : R.State) (res : NetR × R.State)
     (hstep : (R.handle (.inr q)).run s = pure res) :
     R.runFrom (liftNet (g <$> queryNet q)) s = pure (g res.1, res.2) := by
-  dsimp only [liftNet]
-  erw [Machine.liftRightProgram_map, Machine.runFrom_map, Machine.liftRightProgram_query,
-    Machine.runFrom_query, hstep]
-  rfl
+  uc_norm! [liftNet, queryNet, hstep]
 
 /-- Running `queryNetAll qs` against a deterministic protocol-port machine folds `(step q s).2` over
 `qs`. -/
@@ -249,7 +238,7 @@ theorem runFrom_corruptRouter_queryParty (C : Finset (Fin n))
     (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     {i : Fin n} (hi : i ∉ C) (x : In) (s : P.State) :
     (corruptRouter C P).runFrom (queryParty i x) s = (P.handle (.inl (i, x))).run s := by
-  erw [Machine.runFrom_query, corruptRouter_handle_inl_of_notMem C P hi x]; rfl
+  uc_norm! [queryParty, corruptRouter_handle_inl_of_notMem C P hi x]
 
 /-- Specialization of `runFrom_corruptRouter_queryParty` for `F.toProtocol` when
 `(F.onInput i x).run s` is pure (`(F.onInput i x).run s = pure res`). -/
@@ -276,14 +265,9 @@ theorem closeEval_corruptRouter_compose_party_pure
       if i ∈ C then PMF.pure (none, (sρ, sσ))
       else PMF.pure (r, (sρ', sσ)) := by
   by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte]
-    erw [corruptRouter_handle_inl_of_mem C _ hi]
-    exact Machine.closeEval_pure _
-  · simp only [hi, ↓reduceIte]
-    erw [corruptRouter_handle_inl_of_notMem C _ hi, Machine.closeEval_comp_handle,
-      hybridWrap_handle_inl, h hi, liftParty_pure, Machine.runFrom_pure, Machine.closeEval_pure,
-      PMF.pure_map]
-    rfl
+  · uc_norm! [hi, ↓reduceIte, corruptRouter_handle_inl_of_mem C _ hi]
+  · uc_norm! [hi, ↓reduceIte, corruptRouter_handle_inl_of_notMem C _ hi,
+      Machine.closeEval_comp_handle, hybridWrap_handle_inl, h hi]
 
 /-- Closed evaluation of `corruptRouter C (compose ρ σ κ C)` on an adversary-routed party query
 `.inr (.inl (i, x))` when `ρ` handles corrupted party inputs purely as `pure (none, sρ)`: always
@@ -297,10 +281,8 @@ theorem closeEval_corruptRouter_compose_routed_party
         (.inr (.inl (i, x)))).run (sρ, sσ)) =
       PMF.pure (.inl none, (sρ, sσ)) := by
   by_cases hi : i ∈ C
-  · erw [closeEval_corruptRouter_inr_inl_mem C _ hi, Machine.closeEval_comp_handle,
-      hybridWrap_handle_inl, h hi, liftParty_pure, Machine.runFrom_pure, Machine.closeEval_pure,
-      PMF.pure_map, PMF.pure_map]
-    rfl
+  · uc_norm! [closeEval_corruptRouter_inr_inl_mem C _ hi, Machine.closeEval_comp_handle,
+      hybridWrap_handle_inl, h hi]
   · exact closeEval_corruptRouter_inr_inl_notMem C _ hi _ _
 
 /-- Closed evaluation of a routed hybrid composition `corruptRouter C ((hybridWrap M).comp P)` on
@@ -320,23 +302,6 @@ theorem closeEval_corruptHybrid_inl (C : Finset (Fin n))
   refine (congrArg (PMF.map _) (closeEval_runFrom_liftParty P _ sP)).trans ?_
   rfl
 
-private theorem closeEval_corruptHybrid_inr_inr_step {α : Type} (C : Finset (Fin n))
-    {M : Machine (partySpec n SubIn SubOut) (protocolSpec n In Out NetQ NetR)}
-    {P : Machine OracleSpec.empty (protocolSpec n SubIn SubOut NQ NR)}
-    (y : NetQ ⊕ NQ) {sA : M.State} {sP : P.State}
-    {μ : PMF α} {f : α → NetR ⊕ NR} {g : α → M.State × P.State}
-    (h : Machine.closeEval (P.runFrom (((hybridWrap (NQ := NQ) (NR := NR) M).handle
-        (.inr y)).run sA) sP) =
-      μ.map fun a => ((f a, (g a).1), (g a).2)) :
-    Machine.closeEval (((corruptRouter C ((hybridWrap (NQ := NQ) (NR := NR) M).comp P)).handle
-      (.inr (.inr y))).run (sA, sP)) =
-      μ.map fun a => ((Sum.inr (f a) : RoutedNetR Out (NetR ⊕ NR)), g a) := by
-  refine (closeEval_corruptRouter_inr_inr C _ y _).trans ?_
-  refine (congrArg (PMF.map _)
-    (Machine.closeEval_comp_handle (hybridWrap M) P (.inr y) sA sP)).trans ?_
-  erw [h, PMF.map_comp, PMF.map_comp]
-  rfl
-
 /-- Closed evaluation of a routed hybrid composition `corruptRouter C ((hybridWrap M).comp P)` on
 an outer network query `.inr (.inr (.inl q))`: `M`'s network handler runs with subroutine calls
 answered by `P`'s party port and wraps the reply in `Sum.inr (Sum.inl _)`. -/
@@ -350,10 +315,8 @@ theorem closeEval_corruptHybrid_inr_inr_inl (C : Finset (Fin n))
         ((M.handle (.inr q)).run sA) sP).map
         fun ((reply, sA'), sP') =>
           ((Sum.inr (Sum.inl reply) : RoutedNetR Out (NetR ⊕ NR)), (sA', sP')) := by
-  refine closeEval_corruptHybrid_inr_inr_step C (.inl q)
-    (f := fun p : (NetR × M.State) × P.State => Sum.inl p.1.1)
-    (g := fun p : (NetR × M.State) × P.State => (p.1.2, p.2)) ?_
-  uc_norm [hybridWrap_handle_inr_inl M q sA, closeEval_runFrom_liftParty]
+  uc_norm! [closeEval_corruptRouter_inr_inr, Machine.closeEval_comp_handle,
+    hybridWrap_handle_inr_inl, closeEval_runFrom_liftParty]
 
 /-- Closed evaluation of a routed hybrid composition `corruptRouter C ((hybridWrap M).comp P)` on
 a subroutine query `.inr (.inr (.inr q))`: forwards `q` directly to `P`'s network port and wraps
@@ -367,10 +330,8 @@ theorem closeEval_corruptHybrid_inr_inr_inr (C : Finset (Fin n))
       (Machine.closeEval ((P.handle (.inr q)).run sP)).map
         fun (reply, sP') =>
           ((Sum.inr (Sum.inr reply) : RoutedNetR Out (NetR ⊕ NR)), (sA, sP')) := by
-  refine closeEval_corruptHybrid_inr_inr_step C (.inr q)
-    (f := fun p : NR × P.State => Sum.inr p.1)
-    (g := fun p : NR × P.State => (sA, p.2)) ?_
-  uc_norm [hybridWrap_handle_inr_inr M q sA]
+  uc_norm! [closeEval_corruptRouter_inr_inr, Machine.closeEval_comp_handle,
+    hybridWrap_handle_inr_inr]
 
 /-- Closed evaluation of `corruptRouter C (compose ρ σ κ C)` on a hybrid-network query
 `.inr (.inr (.inl q))` reduces to `closeEval` of `(ρ κ C).handle (.inr q)` run against
@@ -400,8 +361,7 @@ theorem closeEval_corruptRouter_compose_hybridNet_pure
     Machine.closeEval (((corruptRouter C (compose ρ σ κ C)).handle
         (.inr (.inr (.inl q)))).run (sρ, sσ)) =
       PMF.pure (.inr (.inl r), (sρ', sσ')) := by
-  erw [closeEval_corruptRouter_compose_hybridNet, h]
-  uc_norm
+  uc_norm! [closeEval_corruptRouter_compose_hybridNet, h]
 
 /-- Sample-prefixed specialization of `closeEval_corruptRouter_compose_hybridNet`: marginalizes an
 initial private `ProbComp` draw `p` out via `closeEval_runFrom_liftParty_sample_bind`. -/
@@ -416,8 +376,7 @@ theorem closeEval_corruptRouter_compose_hybridNet_sample_bind
       p.eval.bind fun a =>
         (Machine.closeEval ((corruptRouter C (σ κ C)).runFrom (liftParty (k a)) sσ)).map
           fun ((r, sρ'), sσ') => (.inr (.inl r), (sρ', sσ')) := by
-  erw [closeEval_corruptRouter_compose_hybridNet, h]
-  uc_norm
+  uc_norm! [closeEval_corruptRouter_compose_hybridNet, h]
 
 /-- Closed evaluation of `corruptRouter C (compose ρ σ κ C)` on a direct subroutine-network query
 `.inr (.inr (.inr subQ))` delegates directly to `corruptRouter C (σ κ C)` without modifying
@@ -447,15 +406,8 @@ theorem closeEval_corruptRouter_compose_subNet_routedPure
         (.inr (.inr (.inr subQ)))).run (sρ, sσ)) =
       PMF.pure (.inr (.inr (routedPure C onIn onBack subQ sσ).1),
         (sρ, (routedPure C onIn onBack subQ sσ).2)) := by
-  erw [closeEval_corruptRouter_compose_subNet]
-  rcases subQ with ⟨i, sx⟩ | bq
-  · by_cases hi : i ∈ C
-    · erw [closeEval_corruptRouter_inr_inl_mem C _ hi, closeEval_toProtocol_inl, hIn]
-      uc_norm [routedPure_inl, hi, ↓reduceIte]
-    · erw [closeEval_corruptRouter_inr_inl_notMem C _ hi]
-      uc_norm [routedPure_inl, hi, ↓reduceIte]
-  · erw [closeEval_corruptRouter_inr_inr, closeEval_toProtocol_inr, hBack]
-    uc_norm [routedPure_inr]
+  uc_norm! [closeEval_corruptRouter_compose_subNet,
+    F.corruptRouter_handle_inr_run_pure κ C hIn hBack]
 
 /-! ### Closed-step evaluation for `execMachine F.toProtocol S` -/
 
@@ -503,11 +455,9 @@ theorem closeEval_execMachine_ideal_inl {n : ℕ} {In Out BackQ BackR AdvQ AdvR 
       if i ∈ C then PMF.pure (none, s)
       else ((F.onInput i x).run s.2).eval.map fun p => (p.1, (s.1, p.2)) := by
   by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte, execMachine_handle_inl_of_mem F.toProtocol S κ C hi]
-    exact Machine.closeEval_pure (none, s)
-  · simp only [hi, ↓reduceIte]
-    erw [execMachine_handle_inl_of_notMem F.toProtocol S κ C hi x s, Machine.closeEval_map]
-    exact congrArg (PMF.map _) (Machine.closeEval_sample ((F.onInput i x).run s.2))
+  · uc_norm! [hi, ↓reduceIte, execMachine_handle_inl_of_mem F.toProtocol S κ C hi]
+  · uc_norm! [hi, ↓reduceIte, execMachine_handle_inl_of_notMem F.toProtocol S κ C hi,
+      closeEval_toProtocol_inl]
 
 /-- Corrupted-party specialization of `closeEval_execMachine_ideal_inl`. -/
 theorem closeEval_execMachine_ideal_inl_of_mem {n : ℕ} {In Out BackQ BackR AdvQ AdvR : Type}

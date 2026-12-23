@@ -176,21 +176,6 @@ theorem closeTo_toMachine_init (κ : ℕ) {εP εN : ℝ≥0∞}
   simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] using
     closeTo_toMachine_init_sum P₁ P₂ fP fN κ hP hN
 
-/-- The law of an input activation of the compiled machine. -/
-private theorem closeEval_toMachine_handle_inl (P : DistributedProtocol n In Out NetQ NetR)
-    (κ : ℕ) (i : Fin n) (x : In) (s : DistributedState n P.PartyState P.NetState) :
-    Machine.closeEval (((P.toMachine κ).handle (.inl (i, x))).run s) =
-      ((P.onInput κ i x).run (s.parties i, s.net)).eval.map fun r =>
-        (r.1, ⟨Function.update s.parties i r.2.1, r.2.2⟩) := by
-  uc_norm [DistributedProtocol.toMachine, StateT.run, ← PMF.bind_pure_comp]
-
-/-- The law of a network activation of the compiled machine. -/
-private theorem closeEval_toMachine_handle_inr (P : DistributedProtocol n In Out NetQ NetR)
-    (κ : ℕ) (q : NetQ) (s : DistributedState n P.PartyState P.NetState) :
-    Machine.closeEval (((P.toMachine κ).handle (.inr q)).run s) =
-      ((P.onNet κ q).run s.net).eval.map fun r => (r.1, ⟨s.parties, r.2⟩) := by
-  uc_norm [DistributedProtocol.toMachine, StateT.run, ← PMF.bind_pure_comp]
-
 /-- **Close activations.** If every input activation and every network activation is `ε`-close
 along `fP` and `fN`, then every activation of the compiled machines is `ε`-close along
 `DistributedState.map fP fN`. -/
@@ -205,25 +190,19 @@ theorem closeTo_closeEval_toMachine_handle (κ : ℕ) {ε : ℝ≥0∞}
       ((Machine.closeEval (((P₁.toMachine κ).handle q).run s)).map
         (Prod.map id (DistributedState.map fP fN)))
       (Machine.closeEval (((P₂.toMachine κ).handle q).run (DistributedState.map fP fN s))) ε := by
-  rcases q with ⟨i, x⟩ | q
-  · have key : (((P₁.onInput κ i x).run (s.parties i, s.net)).eval.map fun r =>
-        (r.1, (⟨Function.update s.parties i r.2.1, r.2.2⟩ :
-          DistributedState n P₁.PartyState P₁.NetState))).map
-          (Prod.map id (DistributedState.map fP fN)) =
-        (((P₁.onInput κ i x).run (s.parties i, s.net)).eval.map
-          (Prod.map id (Prod.map fP fN))).map fun r =>
-            (r.1, (⟨Function.update (fun j => fP (s.parties j)) i r.2.1, r.2.2⟩ :
-              DistributedState n P₂.PartyState P₂.NetState)) := by
-      rw [PMF.map_comp, PMF.map_comp]
-      congr 1
-      funext r
-      exact Prod.ext rfl (DistributedState.ext (Function.comp_update fP s.parties i r.2.1) rfl)
-    erw [closeEval_toMachine_handle_inl P₁, closeEval_toMachine_handle_inl P₂, key]
-    exact (hIn i x (s.parties i) s.net).map _
-  · erw [closeEval_toMachine_handle_inr P₁, closeEval_toMachine_handle_inr P₂, PMF.map_comp]
-    have h := (hNet q s.net).map fun r =>
+  rcases q with ⟨i, x⟩ | q <;>
+    uc_norm [DistributedProtocol.toMachine, StateT.run, ← PMF.bind_pure_comp]
+  · have h := (hIn i x (s.parties i) s.net).map fun r =>
+      (r.1, (⟨Function.update (fun j => fP (s.parties j)) i r.2.1, r.2.2⟩ :
+        DistributedState n P₂.PartyState P₂.NetState))
+    rw [PMF.map_comp] at h
+    refine Eq.subst (motive := fun μ => CloseTo μ _ ε) ?_ h
+    refine (PMF.bind_pure_comp _ _).symm.trans (congrArg₂ PMF.map (funext fun r => ?_) rfl)
+    exact Prod.ext rfl (DistributedState.ext (Function.comp_update fP s.parties i r.2.1).symm rfl)
+  · have h := (hNet q s.net).map fun r =>
       (r.1, (⟨fun j => fP (s.parties j), r.2⟩ : DistributedState n P₂.PartyState P₂.NetState))
-    rwa [PMF.map_comp] at h
+    rw [PMF.map_comp] at h
+    exact Eq.subst (motive := fun μ => CloseTo μ _ ε) (PMF.bind_pure_comp _ _).symm h
 
 /-- **External-query-bounded statistical closeness for static `corruptRouter` runs** with
 heterogeneous party initialization errors `εP i`. Counts external queries via
@@ -521,50 +500,6 @@ private theorem mapRouter_recordSnapshot
   funext i
   simp
 
-private theorem closeEval_adaptiveExec_mapViewSim_inl
-    (P : DistributedProtocol n In Out NetQ NetR) {View₂ : Type}
-    (fP : P.PartyState → View₂)
-    (mode : CorruptionMode) (mem : PartyMemory) (κ : ℕ) (C₀ : ℕ → Finset (Fin n))
-    (p : AdaptivePartyQ n In) (u : Unit)
-    (s : (adaptiveRouter mode (P.toAdaptive mem) κ (C₀ κ)).State) :
-    (Machine.closeEval (((adaptiveExecMachine mode (P.toAdaptive mem)
-        (mapViewSim fP C₀) κ).handle (.inl p)).run (u, s))).map
-          (Prod.map id Prod.snd) =
-      Machine.closeEval
-        (((adaptiveRouter mode (P.toAdaptive mem) κ (C₀ κ)).handle (.inl p)).run s) := by
-  change (Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
-    (adaptiveRouter mode (P.toAdaptive mem) κ (C₀ κ)).runFrom
-      ((fun a => (a, u)) <$> ProbOracleComp.query
-        (spec := adaptiveProtocolSpec n In Out NetQ NetR P.PartyState) (.inl p)) s)).map
-      (Prod.map id Prod.snd) = _
-  rw [Machine.runFrom_map, Machine.runFrom_query, Functor.map_map, Machine.closeEval_map,
-    PMF.map_comp]
-  exact PMF.map_id _
-
-private theorem closeEval_adaptiveExec_mapViewSim_inr
-    (P : DistributedProtocol n In Out NetQ NetR) {View₂ : Type}
-    (fP : P.PartyState → View₂)
-    (mode : CorruptionMode) (mem : PartyMemory) (κ : ℕ) (C₀ : ℕ → Finset (Fin n))
-    (nq : AdaptiveNetQ n In NetQ) (u : Unit)
-    (s : (adaptiveRouter mode (P.toAdaptive mem) κ (C₀ κ)).State) :
-    (Machine.closeEval (((adaptiveExecMachine mode (P.toAdaptive mem)
-        (mapViewSim fP C₀) κ).handle (.inr nq)).run (u, s))).map
-          (Prod.map id Prod.snd) =
-      (Machine.closeEval (((adaptiveRouter mode (P.toAdaptive mem) κ (C₀ κ)).handle
-        (.inr nq)).run s)).map (Prod.map (mapAdaptiveNetR fP) id) := by
-  change (Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
-    (adaptiveRouter mode (P.toAdaptive mem) κ (C₀ κ)).runFrom
-      (Machine.liftRightProgram (adaptivePartySpec n In Out)
-        ((StateT.lift (σ := Unit) (mapAdaptiveNetR fP <$>
-          ProbOracleComp.query (spec := netSpec (AdaptiveNetQ n In NetQ)
-            (AdaptiveNetR Out NetR P.PartyState)) nq)).run u)) s)).map
-      (Prod.map id Prod.snd) = _
-  dsimp only [StateT.lift, StateT.run, Machine.liftRightProgram]
-  rw [bind_pure_comp, Functor.map_map, OracleComp.interpret_map, ProbOracleComp.interpret_query,
-    Machine.runFrom_map, Machine.runFrom_query, Functor.map_map, Machine.closeEval_map,
-    PMF.map_comp]
-  rfl
-
 private theorem closeTo_adaptiveRouter_step_snap
     (P₁ P₂ : DistributedProtocol n In Out NetQ NetR)
     (fP : P₁.PartyState → P₂.PartyState) (fN : P₁.NetState → P₂.NetState)
@@ -719,18 +654,11 @@ theorem closeTo_eval_adaptiveExec_mapViewSim
     (adaptiveExecMachine mode (P₁.toAdaptive mem) (mapViewSim fP C₀) κ)
     (adaptiveRouter mode (P₂.toAdaptive mem) κ (C₀ κ))
     (fun t => DistributedState.mapRouter fP fN t.2) hinit (fun q ⟨u, s⟩ => ?_) hN_Z
-  change CloseTo
-    ((Machine.closeEval (((adaptiveExecMachine mode (P₁.toAdaptive mem)
-      (mapViewSim fP C₀) κ).handle q).run (u, s))).map
-        (Prod.map id (DistributedState.mapRouter fP fN) ∘ Prod.map id Prod.snd)) _ ε
-  erw [← PMF.map_comp]
-  rcases q with p | nq
-  · erw [closeEval_adaptiveExec_mapViewSim_inl P₁ fP mode mem κ C₀ p u s]
-    exact closeTo_closeEval_adaptiveRouter_handle P₁ P₂ fP fN mode mem κ (C₀ κ) hCorrupt hIn hNet
-      (.inl p) s
-  · erw [closeEval_adaptiveExec_mapViewSim_inr P₁ fP mode mem κ C₀ nq u s, PMF.map_comp]
-    exact closeTo_closeEval_adaptiveRouter_handle P₁ P₂ fP fN mode mem κ (C₀ κ) hCorrupt hIn hNet
-      (.inr nq) s
+  rcases q with p | nq <;>
+    uc_norm [adaptiveExecMachine, Machine.comp, liftAdaptiveAdversary, Machine.liftRight,
+      mapViewSim, StateT.lift, StateT.run] <;>
+    exact Eq.subst (motive := fun μ => CloseTo μ _ ε) (PMF.bind_pure_comp _ _)
+      (closeTo_closeEval_adaptiveRouter_handle P₁ P₂ fP fN mode mem κ (C₀ κ) hCorrupt hIn hNet _ s)
 
 /-- **`{Resource : Type*}`-general adaptive transfer (external-query count):** for any `mode`,
 `mem`, `Resource`, `Within`, and **external-query** schedule `qZ` (`ProbOracleComp.IsQueryBounded`,

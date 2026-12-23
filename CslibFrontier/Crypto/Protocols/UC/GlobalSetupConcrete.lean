@@ -393,47 +393,38 @@ theorem gAdvantage_within_one_eq_zero_of_handle_fst
     (Z : GlobalEnvironment n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR) GSpec)
     (z : List Bool) (hZ : ProbOracleComp.IsQueryBounded (Z κ z) 1) :
     gAdvantage G π₁ π₂ (gDummyAdversary n _ _ _) (gDummyAdversary n _ _ _) C Z κ z = 0 := by
-  let M₁ := (shareRight (routeCorrupt C (π₁ κ C))).comp (G κ)
-  let M₂ := (shareRight (routeCorrupt C (π₂ κ C))).comp (G κ)
-  have hinit₁ : M₁.init = pure (s₁₀, sG₀) := by
-    simp only [M₁, Machine.comp, shareRight, routeCorrupt, hi₁, hiG, pure_bind]
-  have hinit₂ : M₂.init = pure (s₂₀, sG₀) := by
-    simp only [M₂, Machine.comp, shareRight, routeCorrupt, hi₂, hiG, pure_bind]
-  have h1 : ∀ q,
-      (Machine.closeEval ((M₁.handle q).run (s₁₀, sG₀))).map Prod.fst =
-        (Machine.closeEval ((M₂.handle q).run (s₂₀, sG₀))).map Prod.fst := fun q => by
-    erw [Machine.closeEval_comp_handle, Machine.closeEval_comp_handle, PMF.map_comp, PMF.map_comp]
+  let M (π : GlobalProtocol n In Out NetQ NetR GSpec) :=
+    (shareRight (routeCorrupt C (π κ C))).comp (G κ)
+  have hinit {π : GlobalProtocol n In Out NetQ NetR GSpec} {s₀ : (π κ C).State}
+      (hi : (π κ C).init = pure s₀) : (M π).init = pure (s₀, sG₀) := by
+    change (G κ).init >>= (fun sG => (π κ C).init >>= fun sA => pure (sA, sG)) = _
+    rw [hiG, pure_bind, hi, pure_bind]
+  have h1 (q) : (Machine.closeEval (((M π₁).handle q).run (s₁₀, sG₀))).map Prod.fst =
+      (Machine.closeEval (((M π₂).handle q).run (s₂₀, sG₀))).map Prod.fst := by
+    refine ((congrArg (PMF.map Prod.fst) (Machine.closeEval_comp_handle _ _ q _ _)).trans
+      (PMF.map_comp _ _ _)).trans (Eq.trans ?_
+        ((congrArg (PMF.map Prod.fst) (Machine.closeEval_comp_handle _ _ q _ _)).trans
+          (PMF.map_comp _ _ _)).symm)
     rcases q with ⟨⟨i, x⟩ | ⟨⟨i, x⟩ | u⟩⟩ | g
-    · by_cases hi : i ∈ C
-      · simp only [shareRight, routeCorrupt, hi, ↓reduceIte]
-        erw [StateT.run_pure, StateT.run_pure, Machine.runFrom_pure, Machine.runFrom_pure,
-          Machine.closeEval_pure, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]
-        rfl
-      · simp only [shareRight, routeCorrupt, hi, ↓reduceIte]
-        exact hparty i x
-    · by_cases hi : i ∈ C
-      · simp only [shareRight, routeCorrupt, routeNet, hi, ↓reduceIte]
-        erw [StateT.run_map, StateT.run_map, Machine.runFrom_map, Machine.runFrom_map,
-          Machine.closeEval_map, Machine.closeEval_map]
-        have h' := congrArg (PMF.map (Sum.inl : Option Out → Option Out ⊕ NetR)) (hparty i x)
-        simp only [PMF.map_comp] at h' ⊢
-        erw [h']
-        rfl
-      · simp only [shareRight, routeCorrupt, routeNet, hi, ↓reduceIte]
-        erw [StateT.run_pure, StateT.run_pure, Machine.runFrom_pure, Machine.runFrom_pure,
-          Machine.closeEval_pure, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]
-        rfl
+    · by_cases hi : i ∈ C <;> simp only [shareRight, routeCorrupt, hi, ↓reduceIte]
+      · uc_norm
+      · exact hparty i x
+    · by_cases hi : i ∈ C <;> simp only [shareRight, routeCorrupt, routeNet, hi, ↓reduceIte]
+      · uc_norm
+        exact (PMF.map_comp (Prod.fst ∘ Prod.fst) _ Sum.inl).symm.trans
+          ((congrArg (PMF.map (Sum.inl : Option Out → Option Out ⊕ NetR)) (hparty i x)).trans
+            (PMF.map_comp _ _ _))
+      · uc_norm
     · simp only [shareRight, routeCorrupt, routeNet]
-      erw [StateT.run_map, StateT.run_map, Machine.runFrom_map, Machine.runFrom_map,
-        Machine.closeEval_map, Machine.closeEval_map]
-      have h' := congrArg (PMF.map (Sum.inr : NetR → Option Out ⊕ NetR)) (hnet u)
-      simp only [PMF.map_comp] at h' ⊢
-      erw [h']
-      rfl
+      uc_norm
+      exact (PMF.map_comp (Prod.fst ∘ Prod.fst) _ Sum.inr).symm.trans
+        ((congrArg (PMF.map (Sum.inr : NetR → Option Out ⊕ NetR)) (hnet u)).trans
+          (PMF.map_comp _ _ _))
     · uc_norm [shareRight, StateT.lift, StateT.run]
-  have heq := Machine.eval_run_eq_of_probQueryBounded_one M₁ M₂ (s₁₀, sG₀) (s₂₀, sG₀)
-    hinit₁ hinit₂ h1 hZ
-  erw [gAdvantage, gExec_dummyAdversary, gExec_dummyAdversary, ← Machine.run_comp,
+  have heq := Machine.eval_run_eq_of_probQueryBounded_one (M π₁) (M π₂) (s₁₀, sG₀) (s₂₀, sG₀)
+    (hinit hi₁) (hinit hi₂) h1 hZ
+  dsimp only [M] at heq
+  rw [gAdvantage, gExec_dummyAdversary, gExec_dummyAdversary, ← Machine.run_comp,
     ← Machine.run_comp, heq, Game.advantage_self]
 
 end Cslib.Crypto.Protocols.UC
