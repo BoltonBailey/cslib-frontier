@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
+import CslibFrontier.Algorithms.TemporalNetworks.MinimalDispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
 import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
 
@@ -122,3 +123,42 @@ register_result "morris-stn-dispatchability" where
     when there is a cycle of zero-weight arcs; the module has an example, and its proof goes \
     from (i) to (iv) directly. No running-time claim, and nothing about making a network \
     dispatchable."
+
+register_result "muscettola-morris-tsamardinos-minimal-dispatchability" where
+  title := "Without fixed distances, removing the dominated edges gives a minimum dispatchable \
+    network (after Muscettola, Morris and Tsamardinos 1998)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := MuscettolaMorrisTsamardinos1998,
+      theorem := "After Theorems 2 and 4 with the triangle rule of Theorem 3, and the minimality \
+        claim of Section 5, without fixed distances",
+      locator := "Abstract, p. 444; dispatchability, p. 446; Theorem 2, p. 446; Definition 1 and \
+        Theorems 3 and 4, p. 447; Sections 4 and 5, pp. 448-449; proofs, pp. 449-452" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.isDispatchable_removeDominated,
+    Cslib.Algorithms.TemporalNetworks.isFeasiblePotential_removeDominated_iff,
+    Cslib.Algorithms.TemporalNetworks.eq_removeDominated_of_isDispatchable
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.ncard_removeDominated_le
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 465f23b4de1a32029f3780cfb7962185f5d4bf92, recorded on \
+    #21449 (https://github.com/cslib-community/cslib-frontier/pull/21449#issuecomment-8003059985). \
+    It read a scan of all of the source, and Morris (2016), pp. 244-249, and worked the examples \
+    by hand. It did not check the proofs. The later changes to the definition of domination and \
+    to the assumptions were checked by another such agent at commit \
+    bd4dd6022625a478c27748889f311710b67bfef5 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21449#issuecomment-8003823727)."
+  scope := "Distance matrices over WithTop G for a linearly ordered commutative group G and \
+    finitely many time-points (the source uses the reals and a connected network). No two \
+    time-points may be at a fixed distance from each other, so tasks of fixed duration are not \
+    covered. The source has no such condition; Morris (2016), p. 246, notes that its algorithm \
+    can then give a network that is not equivalent, and the module has examples. Only the \
+    lower bound allows fixed distances. It needs a nontrivial G. That the schedules stay the \
+    same also holds in linearly ordered cancellative commutative monoids. Dispatchability is \
+    that of Morris (2016), not the controller of the source, and domination is the triangle \
+    rule of Theorem 3, not Definition 1; that they agree is not proved. Theorems 2 and 4 are \
+    not stated separately. The proof uses vee-paths. No running-time claim."

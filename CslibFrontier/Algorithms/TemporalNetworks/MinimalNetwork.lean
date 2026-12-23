@@ -128,17 +128,6 @@ end Equivalence
 
 variable [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G]
 
-/-- A matrix closed under the triangle inequality has no negative diagonal entry. -/
-private theorem zero_le_diag {D : V → V → WithTop G} (hD : ∀ i j k, D i j ≤ D i k + D k j)
-    (i : V) : 0 ≤ D i i := by
-  have h := hD i i i
-  cases hi : D i i with
-  | top => exact le_top
-  | coe w =>
-    rw [hi] at h
-    norm_cast at h ⊢
-    exact (le_add_iff_nonneg_left w).mp h
-
 /-- One more time-point: a value for `k` that meets every entry between `k` and `A`. -/
 private theorem exists_value {D : V → V → WithTop G} (hD : ∀ i j k, D i j ≤ D i k + D k j)
     {A : Set V} (hA : A.Finite) {s : V → G}

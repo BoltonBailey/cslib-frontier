@@ -69,8 +69,9 @@ of `x`, `y` and `H` differs from the source's, for the reason given below.
   not be, and (iii) need not imply the other conditions: an example at the end of this file
   satisfies it but is not dispatchable. The proof here goes from (i) to (iv) directly.
 
-There is no claim about running time, or about making a network dispatchable. For networks with
-uncertain durations, `Uncertainty.DispatchableForm` does the latter.
+There is no claim about running time, or about making a network dispatchable. The latter is in
+`MinimalDispatchability` and, for networks with uncertain durations, in
+`Uncertainty.DispatchableForm`.
 
 ## Main definitions
 
@@ -78,6 +79,8 @@ uncertain durations, `Uncertainty.DispatchableForm` does the latter.
 * `Cslib.Algorithms.TemporalNetworks.IsDispatch`: dispatch sequences.
 * `Cslib.Algorithms.TemporalNetworks.IsDispatchable`: every dispatch sequence can be completed.
 * `Cslib.Algorithms.TemporalNetworks.HasVeePaths`: joined time-points are joined by a vee-path.
+* `Cslib.Algorithms.TemporalNetworks.HasVeePath`: two time-points are joined by a vee-path of
+  given weight.
 
 ## Main results
 
@@ -271,6 +274,51 @@ theorem IsDispatchable.exists_isExecution_ge (hD : IsDispatchable D) (h : IsDisp
 
 end Steps
 
+/-! ### Vee-paths -/
+
+section VeePaths
+
+variable [AddCommMonoid G] [LinearOrder G]
+
+/-- `x` and `y` are joined by a vee-path of weight `d x y`. -/
+@[expose] def HasVeePath (D d : V → V → WithTop G) (x y : V) : Prop :=
+  ∃ p q, (distanceGraph D).IsWalk (fun _ => True) x y (p ++ q) ∧
+    (∀ a ∈ p, (distanceGraph D).weight a < 0) ∧ (∀ a ∈ q, 0 ≤ (distanceGraph D).weight a) ∧
+    ((distanceGraph D).walkWeight (p ++ q) : WithTop G) = d x y
+
+/-- A negative arc before a vee-path gives a vee-path. -/
+theorem HasVeePath.cons {D d : V → V → WithTop G} {x x' y : V} (hneg : D x x' < 0)
+    (hv : HasVeePath D d x' y) (h : D x x' + d x' y = d x y) : HasVeePath D d x y := by
+  obtain ⟨p, q, hw, hp, hq, hpq⟩ := hv
+  let a : {e : V × V // D e.1 e.2 ≠ ⊤} := ⟨(x, x'), (hneg.trans_le le_top).ne⟩
+  have ha := coe_distanceGraph_weight D a
+  refine ⟨a :: p, q, ⟨rfl, trivial, hw⟩, ?_, hq, ?_⟩
+  · intro b hb
+    rcases List.mem_cons.mp hb with rfl | hb
+    · exact_mod_cast ha.trans_lt hneg
+    · exact hp b hb
+  · rw [List.cons_append, ArcGraph.walkWeight_cons, WithTop.coe_add, ha, hpq, ← h]
+
+/-- A nonnegative arc after a vee-path gives a vee-path. -/
+theorem HasVeePath.concat {D d : V → V → WithTop G} {x z y : V} (htop : D z y ≠ ⊤)
+    (hnonneg : 0 ≤ D z y) (hv : HasVeePath D d x z) (h : d x z + D z y = d x y) :
+    HasVeePath D d x y := by
+  obtain ⟨p, q, hw, hp, hq, hpq⟩ := hv
+  let a : {e : V × V // D e.1 e.2 ≠ ⊤} := ⟨(z, y), htop⟩
+  have ha := coe_distanceGraph_weight D a
+  refine ⟨p, q ++ [a], ?_, hp, ?_, ?_⟩
+  · rw [← List.append_assoc]
+    exact hw.append ⟨rfl, trivial, rfl⟩
+  · intro b hb
+    rcases List.mem_append.mp hb with hb | hb
+    · exact hq b hb
+    · rw [List.mem_singleton.mp hb]
+      exact_mod_cast hnonneg.trans_eq ha.symm
+  · rw [← List.append_assoc, ArcGraph.walkWeight_append, WithTop.coe_add, hpq, ← h]
+    simp [ha, a]
+
+end VeePaths
+
 variable [AddCommGroup G] [LinearOrder G]
 
 /-! ### Shortest distances -/
@@ -283,22 +331,10 @@ private structure IsDist (D d : V → V → WithTop G) : Prop where
   walk : ∀ i j (w : G), d i j = w → ∃ p, (distanceGraph D).IsWalk (fun _ => True) i j p ∧
     (distanceGraph D).walkWeight p = w
 
-/-- `x` and `y` are joined by a vee-path of weight `d x y`. -/
-private def Vee (D d : V → V → WithTop G) (x y : V) : Prop :=
-  ∃ p q, (distanceGraph D).IsWalk (fun _ => True) x y (p ++ q) ∧
-    (∀ a ∈ p, (distanceGraph D).weight a < 0) ∧ (∀ a ∈ q, 0 ≤ (distanceGraph D).weight a) ∧
-    ((distanceGraph D).walkWeight (p ++ q) : WithTop G) = d x y
-
 private theorem IsDist.le_walkWeight [IsOrderedAddMonoid G] {D d : V → V → WithTop G}
-    (hd : IsDist D d) {y : V} : ∀ {x : V} {p}, (distanceGraph D).IsWalk (fun _ => True) x y p →
-      d x y ≤ ((distanceGraph D).walkWeight p : G)
-  | _, [], h => by
-    obtain rfl : _ = y := h
-    simp [hd.self]
-  | _, a :: p, ⟨h, _, hp⟩ => by
-    subst h
-    rw [ArcGraph.walkWeight_cons, WithTop.coe_add, coe_distanceGraph_weight]
-    exact (hd.tri _ _ _).trans (add_le_add (hd.le _ _) (hd.le_walkWeight hp))
+    (hd : IsDist D d) {x y : V} {p} (h : (distanceGraph D).IsWalk (fun _ => True) x y p) :
+    d x y ≤ ((distanceGraph D).walkWeight p : G) :=
+  le_walkWeight_of_triangle hd.self hd.le hd.tri h
 
 private theorem exists_isDist [IsOrderedAddMonoid G] [Finite V] {D : V → V → WithTop G}
     {s : V → G} (hs : ∀ i j, (s j : WithTop G) ≤ s i + D i j) : ∃ d, IsDist D d := by
@@ -307,27 +343,13 @@ private theorem exists_isDist [IsOrderedAddMonoid G] [Finite V] {D : V → V →
   have hks : ∀ v : V, v ∈ Finset.univ.toList := by simp
   obtain ⟨D', h⟩ := (exists_isFeasiblePotential_iff_close_eq_inr hks).mp
     ⟨s, isFeasiblePotential_distanceGraph_iff.mpr hs⟩
-  have diag : ∀ i, 0 ≤ D' i i := fun i => by
-    cases hw : D' i i with
-    | top => exact le_top
-    | coe w =>
-      obtain ⟨p, hp, rfl⟩ := exists_isWalk_walkWeight_eq_of_close_eq_inr h hw
-      exact_mod_cast (isFeasiblePotential_distanceGraph_iff.mpr hs).walkWeight_nonneg hp
   have tri : ∀ i j k, D' i j ≤ D' i k + D' k j :=
     fun i j k => le_add_of_close_eq_inr h (hks k) i j
-  refine ⟨fun i j => if i = j then 0 else D' i j, by simp, fun i j => ?_, fun i j k => ?_,
-    fun i j w hw => ?_⟩
+  refine ⟨fun i j => if i = j then 0 else D' i j, by simp, fun i j => ?_,
+    triangle_zero_diag tri, fun i j w hw => ?_⟩
   · split_ifs with e
-    · exact e ▸ (diag i).trans (le_of_close_eq_inr h i i)
+    · exact e ▸ (zero_le_diag tri i).trans (le_of_close_eq_inr h i i)
     · exact le_of_close_eq_inr h i j
-  · by_cases hik : i = k
-    · simp [hik]
-    by_cases hkj : k = j
-    · simp [hkj]
-    simp only [hik, hkj, ite_false]
-    split_ifs with e
-    · exact e ▸ (diag i).trans (tri i i k)
-    · exact tri i j k
   · split_ifs at hw with e
     · refine ⟨[], e, ?_⟩
       simpa using WithTop.coe_injective hw
@@ -443,7 +465,7 @@ private theorem timeOrNow_le_of_nonneg (hd : IsDist D d) {s : V → G} {l' : Lis
 /-- In a dispatch sequence, every shortest distance from an executed time-point holds: against the
 executed ones, and against the current time for the others. -/
 private theorem timeOrNow_le_add [Finite V] (hd : IsDist D d)
-    (hv : ∀ i j, d i j ≠ ⊤ → Vee D d i j)
+    (hv : ∀ i j, d i j ≠ ⊤ → HasVeePath D d i j)
     {s : V → G} {l' : List V} {a x : V} (h : IsDispatch D s (l' ++ [a])) (hx : x ∈ l' ++ [a])
     (y : V) : ((timeOrNow s (l' ++ [a]) a y : G) : WithTop G) ≤ s x + d x y := by
   have wf : WellFounded fun v w => d x v < d x w :=
@@ -484,7 +506,8 @@ private theorem exists_earliest (now : G) (t : V → G) (E : V → WithTop G) : 
         | coe b => exact_mod_cast sub_le_iff_le_add.mpr (by exact_mod_cast this)
 
 /-- With vee-paths, a dispatch sequence that is not complete can go on. -/
-private theorem exists_concat [Finite V] (hd : IsDist D d) (hv : ∀ i j, d i j ≠ ⊤ → Vee D d i j)
+private theorem exists_concat [Finite V] (hd : IsDist D d)
+    (hv : ∀ i j, d i j ≠ ⊤ → HasVeePath D d i j)
     {π : V → G} (hπ : ∀ i j, (π j : WithTop G) ≤ π i + D i j) {s : V → G} {l : List V}
     (h : IsDispatch D s l) {v : V} (hvl : v ∉ l) :
     ∃ s' a, (∀ i ∈ l, s' i = s i) ∧ IsDispatch D s' (l ++ [a]) := by
@@ -528,36 +551,6 @@ section Necessary
 
 variable [IsOrderedAddMonoid G] {D d : V → V → WithTop G}
 
-omit [IsOrderedAddMonoid G] in
-private theorem vee_cons {x x' y : V} (hneg : D x x' < 0)
-    (hv : Vee D d x' y) (h : D x x' + d x' y = d x y) : Vee D d x y := by
-  obtain ⟨p, q, hw, hp, hq, hpq⟩ := hv
-  let a : {e : V × V // D e.1 e.2 ≠ ⊤} := ⟨(x, x'), (hneg.trans_le le_top).ne⟩
-  have ha := coe_distanceGraph_weight D a
-  refine ⟨a :: p, q, ⟨rfl, trivial, hw⟩, ?_, hq, ?_⟩
-  · intro b hb
-    rcases List.mem_cons.mp hb with rfl | hb
-    · exact_mod_cast ha.trans_lt hneg
-    · exact hp b hb
-  · rw [List.cons_append, ArcGraph.walkWeight_cons, WithTop.coe_add, ha, hpq, ← h]
-
-omit [IsOrderedAddMonoid G] in
-private theorem vee_concat {x z y : V} (htop : D z y ≠ ⊤)
-    (hnonneg : 0 ≤ D z y) (hv : Vee D d x z) (h : d x z + D z y = d x y) : Vee D d x y := by
-  obtain ⟨p, q, hw, hp, hq, hpq⟩ := hv
-  let a : {e : V × V // D e.1 e.2 ≠ ⊤} := ⟨(z, y), htop⟩
-  have ha := coe_distanceGraph_weight D a
-  refine ⟨p, q ++ [a], ?_, hp, ?_, ?_⟩
-  · rw [← List.append_assoc]
-    exact hw.append ⟨rfl, trivial, rfl⟩
-  · intro b hb
-    rcases List.mem_append.mp hb with hb | hb
-    · exact hq b hb
-    · rw [List.mem_singleton.mp hb]
-      exact_mod_cast hnonneg.trans_eq ha.symm
-  · rw [← List.append_assoc, ArcGraph.walkWeight_append, WithTop.coe_add, hpq, ← h]
-    simp [ha, a]
-
 /-- A tight arc `i → j` on the way from `x`, leaving a time-point outside `H`. -/
 private def Tight (D d : V → V → WithTop G) (H : Set V) (x i j : V) : Prop :=
   i ∉ H ∧ D i j ≠ ⊤ ∧ d x i + D i j = d x j
@@ -566,7 +559,7 @@ private def Tight (D d : V → V → WithTop G) (H : Set V) (x i j : V) : Prop :
 time-point of `H`, and those are due no earlier than `x` and strictly later than `y`. -/
 private structure Blocks (D d : V → V → WithTop G) (H : Set V) (x y : V) : Prop where
   ne_top : d x y ≠ ⊤
-  not_vee : ¬ Vee D d x y
+  not_vee : ¬ HasVeePath D d x y
   notMem : x ∉ H
   finite : ∀ h ∈ H, d x h ≠ ⊤
   nonneg : ∀ h ∈ H, 0 ≤ d x h
@@ -589,12 +582,12 @@ private def afterStart (D d : V → V → WithTop G) (x y : V) : Set V :=
 /-- The time-points just before `y`, or before one that ties with `y`, by a negative arc of a
 shortest path from `x`. -/
 private def beforeEnd (D d : V → V → WithTop G) (x y : V) : Set V :=
-  {z | ∃ b, (d x b = d x y ∧ ¬ Vee D d x b ∧ NoNegStart D d x b) ∧ D z b < 0 ∧
+  {z | ∃ b, (d x b = d x y ∧ ¬ HasVeePath D d x b ∧ NoNegStart D d x b) ∧ D z b < 0 ∧
     d x z + D z b = d x y}
 
 /-- A pair at negative distance is blocked by the time-points just after `x`. -/
 private theorem IsDist.blocks_of_neg (hd : IsDist D d) {x y : V} (htop : d x y ≠ ⊤)
-    (hvee : ¬ Vee D d x y) (hstart : NoNegStart D d x y) (hneg : d x y < 0) :
+    (hvee : ¬ HasVeePath D d x y) (hstart : NoNegStart D d x y) (hneg : d x y < 0) :
     Blocks D d (afterStart D d x y) x y := by
   have hnonneg : ∀ h ∈ afterStart D d x y, 0 ≤ d x h := by
     rintro z ⟨-, h0, hz⟩
@@ -634,8 +627,8 @@ private theorem IsDist.blocks_of_neg (hd : IsDist D d) {x y : V} (htop : d x y �
 /-- A pair at non-negative distance is blocked by the time-points just before `y`, or before
 the time-points that tie with `y`. -/
 private theorem IsDist.blocks_of_nonneg (hd : IsDist D d) {x y : V} (htop : d x y ≠ ⊤)
-    (hvee : ¬ Vee D d x y) (hstart : NoNegStart D d x y) (hnonneg : 0 ≤ d x y)
-    (hmin : ∀ b, d x b ≠ ⊤ → ¬ Vee D d x b → NoNegStart D d x b → d x y ≤ d x b) :
+    (hvee : ¬ HasVeePath D d x y) (hstart : NoNegStart D d x y) (hnonneg : 0 ≤ d x y)
+    (hmin : ∀ b, d x b ≠ ⊤ → ¬ HasVeePath D d x b → NoNegStart D d x b → d x y ≤ d x b) :
     Blocks D d (beforeEnd D d x y) x y := by
   have hlt : ∀ h ∈ beforeEnd D d x y, d x y < d x h := by
     rintro z ⟨b, -, hneg, hz⟩
@@ -651,7 +644,7 @@ private theorem IsDist.blocks_of_nonneg (hd : IsDist D d) {x y : V} (htop : d x 
     exact (ne_top_of_add_eq hz htop).1
   · intro hreach
     suffices ∀ v, Relation.ReflTransGen (Tight D d (beforeEnd D d x y) x) x v →
-        ¬ (d x v = d x y ∧ ¬ Vee D d x v ∧ NoNegStart D d x v) from
+        ¬ (d x v = d x y ∧ ¬ HasVeePath D d x v ∧ NoNegStart D d x v) from
       this y hreach ⟨rfl, hvee, hstart⟩
     intro v hv
     induction hv with
@@ -661,7 +654,7 @@ private theorem IsDist.blocks_of_nonneg (hd : IsDist D d) {x y : V} (htop : d x 
       obtain ⟨hzH, hzt, hz⟩ := hzb
       have h0 : 0 ≤ D z b := not_lt.mp fun hlt => hzH ⟨b, ⟨hb, hbvee, hbstart⟩, hlt, hz.trans hb⟩
       have hztop := (ne_top_of_add_eq (hz.trans hb) htop).1
-      have hzvee : ¬ Vee D d x z := fun h => hbvee (vee_concat hzt h0 h hz)
+      have hzvee : ¬ HasVeePath D d x z := fun h => hbvee (HasVeePath.concat hzt h0 h hz)
       have hzstart : NoNegStart D d x z := fun x' hx' heq => hbstart x' hx' (le_antisymm
         (by
           rw [← hz, ← heq, add_assoc]
@@ -672,18 +665,18 @@ private theorem IsDist.blocks_of_nonneg (hd : IsDist D d) {x y : V} (htop : d x 
 
 private theorem IsDist.exists_blocks [Finite V] (hd : IsDist D d) {π : V → G}
     (hπ : ∀ i j, (π j : WithTop G) ≤ π i + D i j) {x₀ y₀ : V} (htop : d x₀ y₀ ≠ ⊤)
-    (hvee : ¬ Vee D d x₀ y₀) : ∃ H x y, Blocks D d H x y := by
-  obtain ⟨x, ⟨hx, hxv⟩, hxmin⟩ := Set.exists_min_image {x | d x y₀ ≠ ⊤ ∧ ¬ Vee D d x y₀} π
+    (hvee : ¬ HasVeePath D d x₀ y₀) : ∃ H x y, Blocks D d H x y := by
+  obtain ⟨x, ⟨hx, hxv⟩, hxmin⟩ := Set.exists_min_image {x | d x y₀ ≠ ⊤ ∧ ¬ HasVeePath D d x y₀} π
     (Set.toFinite _) ⟨x₀, htop, hvee⟩
   have hstart : NoNegStart D d x y₀ := fun x' hx' heq => by
-    have h₁ := hxmin x' ⟨(ne_top_of_add_eq heq hx).2, fun h => hxv (vee_cons hx' h heq)⟩
+    have h₁ := hxmin x' ⟨(ne_top_of_add_eq heq hx).2, fun h => hxv (HasVeePath.cons hx' h heq)⟩
     have h₂ := hπ x x'
     obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp (hx'.trans_le le_top).ne
     rw [← hw] at h₂ hx'
     have h₃ : π x' ≤ π x + w := by exact_mod_cast h₂
     exact absurd h₁ (not_le.mpr (h₃.trans_lt (add_lt_of_neg_right _ (by exact_mod_cast hx'))))
   obtain ⟨y, ⟨hy, hyv, hys⟩, hymin⟩ := Set.exists_min_image
-    {y | d x y ≠ ⊤ ∧ ¬ Vee D d x y ∧ NoNegStart D d x y} (d x) (Set.toFinite _)
+    {y | d x y ≠ ⊤ ∧ ¬ HasVeePath D d x y ∧ NoNegStart D d x y} (d x) (Set.toFinite _)
     ⟨y₀, hx, hxv, hstart⟩
   rcases lt_or_ge (d x y) 0 with h | h
   · exact ⟨_, x, y, hd.blocks_of_neg hy hyv hys h⟩
@@ -835,7 +828,8 @@ private theorem IsDist.le_add_dist (hd : IsDist D d) {s : V → G}
     exact_mod_cast (isFeasiblePotential_distanceGraph_iff.mpr hs).le_add_walkWeight hp
 
 private theorem IsDispatchable.vee [Finite V] (h : IsDispatchable D) (hd : IsDist D d) {π : V → G}
-    (hπ : ∀ i j, (π j : WithTop G) ≤ π i + D i j) {x y : V} (htop : d x y ≠ ⊤) : Vee D d x y := by
+    (hπ : ∀ i j, (π j : WithTop G) ≤ π i + D i j) {x y : V} (htop : d x y ≠ ⊤) :
+    HasVeePath D d x y := by
   by_contra hvee
   obtain ⟨H, x, y, hb⟩ := hd.exists_blocks hπ htop hvee
   obtain ⟨s, hs, hH, hlt⟩ := hb.exists_times hd hπ
@@ -880,7 +874,7 @@ theorem isDispatchable_iff_hasVeePaths [IsOrderedAddMonoid G] [Finite V]
       | inr D' =>
         exact ⟨_, isFeasiblePotential_distanceGraph_iff.mp (isFeasiblePotential_schedule hks hc)⟩
     obtain ⟨d, hd⟩ := exists_isDist hπ
-    have hv : ∀ i j, d i j ≠ ⊤ → Vee D d i j := fun i j hij => by
+    have hv : ∀ i j, d i j ≠ ⊤ → HasVeePath D d i j := fun i j hij => by
       obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp hij
       obtain ⟨r, hr, hrw⟩ := hd.walk i j w hw.symm
       obtain ⟨p, q, hpq, hp, hq, hmin⟩ := h i j ⟨r, hr⟩
