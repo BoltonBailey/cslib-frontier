@@ -12,8 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHier
 public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AlternatingLogTime.Defs
 import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AlternatingLogTime.Combinators
 import CslibFrontier.Foundations.Data.Nat.Div
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import Mathlib.Basic.Finite.Sum
 
 /-!
 # Direction 2: `LH ⊆ BoundedAltLogTime` via compositional `NNF` compilation

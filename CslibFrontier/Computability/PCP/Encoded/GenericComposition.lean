@@ -11,10 +11,8 @@ public import CslibFrontier.Computability.PCP.Encoded.Constraints
 public import CslibFrontier.Computability.PCP.GenericComposition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Data.List.ProdSigma
+import Mathlib.Basic.Finite.Sum
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.FinCases
 
 /-!
 # Executable composition from a realized assignment tester

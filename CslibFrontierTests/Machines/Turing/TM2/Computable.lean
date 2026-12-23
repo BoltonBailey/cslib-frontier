@@ -6,6 +6,7 @@ Authors: Christian Reitwiessner, Matthew Doty
 
 module
 import CslibFrontier.Computability.Machines.Turing.TM2.Computable
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
 import Mathlib.Computability.Ackermann
 
 /-! Computable functions as multi-tape machines: instances beyond primitive recursion, a run of

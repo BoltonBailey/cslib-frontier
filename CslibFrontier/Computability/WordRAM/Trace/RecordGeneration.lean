@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Circuit.Boolean.CodeTemplate
 -- The timestamp offset uses the polynomial-time rule for binary addition.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # Generating the sorting records of the public memory checker

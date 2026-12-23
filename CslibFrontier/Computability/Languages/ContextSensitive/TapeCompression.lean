@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Languages.ContextSensitive.LinearBoundedAutomaton
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Space
 import CslibFrontier.Tactic.UpdateSimp
+import Mathlib.Basic.Finite.Sum
 
 /-!
 # Linear-bounded automaton tape compression and exact space

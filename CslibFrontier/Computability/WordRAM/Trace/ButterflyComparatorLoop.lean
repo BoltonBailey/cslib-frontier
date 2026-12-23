@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.ButterflyFreeInput
 import CslibFrontier.Computability.WordRAM.Trace.ButterflyComparatorRead
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # Scan the physical comparator rectangle

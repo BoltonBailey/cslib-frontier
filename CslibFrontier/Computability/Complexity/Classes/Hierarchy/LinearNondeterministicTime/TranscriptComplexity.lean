@@ -70,7 +70,6 @@ public section
 namespace Cslib.Complexity.LinearNTIME
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Universal
-open _root_.Turing.MultiTapeTM.Encodings
 
 /-! ### Record encodings for transcript-verification stages -/
 

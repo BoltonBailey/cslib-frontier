@@ -17,16 +17,15 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.Evaluator
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WilliamsSeparation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigOLe
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SpaceInTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FrameMachines
 import CslibFrontier.Foundations.Data.Nat.Log2
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Linarith
 
 /-!
 # Unconditional `DSPACE(n)` lower bounds against uniform `{NOT, AND, OR, XOR}` circuits

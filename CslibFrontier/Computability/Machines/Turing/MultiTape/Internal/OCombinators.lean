@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OPrimitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreePrimitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelAppend
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelAppend
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts

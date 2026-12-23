@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.WorkCursor
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 

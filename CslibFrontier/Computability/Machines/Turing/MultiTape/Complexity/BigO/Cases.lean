@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearCodecPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ConditionalMachine
 
 /-!
 # Case analysis on a component, within given bounds

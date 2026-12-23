@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # Raw torus words for the geometric entry circuit

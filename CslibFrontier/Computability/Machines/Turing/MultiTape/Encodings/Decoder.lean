@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 
 /-!

@@ -12,8 +12,8 @@ public import Cslib.Computability.Encoding.Delimit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Closed
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OrElse
-import Mathlib.Tactic.IntervalCases
 
 /-!
 # Space-preserving delimited-pair projection on fair-coin machines

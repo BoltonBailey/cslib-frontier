@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalArithmetic
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalAction
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # Control and arithmetic for one chronological tick

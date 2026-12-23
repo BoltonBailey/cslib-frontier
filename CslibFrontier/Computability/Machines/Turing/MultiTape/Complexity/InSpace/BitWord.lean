@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Counter
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordMachines
 
 /-!
 # Bit words within a fixed workspace budget

@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.RecordScan
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # Verifying a complete chronological event

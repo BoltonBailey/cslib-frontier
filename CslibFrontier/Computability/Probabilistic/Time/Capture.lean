@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.Time
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExtendTapes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputPrefix
 import CslibFrontier.Computability.Probabilistic.Oracle.Time

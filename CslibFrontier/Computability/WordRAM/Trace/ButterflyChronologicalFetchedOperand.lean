@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalOp
 import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalHeader
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import Mathlib.Tactic.FinCases
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # Operand lookup from a packed predecessor and a program tape

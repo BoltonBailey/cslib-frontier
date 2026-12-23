@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalFe
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalSlot
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyDatapathInstall
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalHeader
-import Mathlib.Tactic.FinCases
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # Evaluate a chronological tick from physical memory

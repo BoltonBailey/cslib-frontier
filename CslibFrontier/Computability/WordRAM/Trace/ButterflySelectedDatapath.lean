@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalGeometry
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # Run the physical datapath behind the chronological window test

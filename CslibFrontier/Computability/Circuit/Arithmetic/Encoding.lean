@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Encoding.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
+public import Mathlib.Basic.Finite.Sum
 
 /-!
 # Encoding arithmetic operations and integer and rational arithmetic circuits

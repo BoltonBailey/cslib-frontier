@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeCo
 public import CslibFrontier.Computability.WordRAM.RegisterBanks
 public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.PackedWords.Checked
 import CslibFrontier.Computability.WordRAM.RegisterFrame
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # A packed column guess before a job controller

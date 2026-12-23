@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalCo
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.BankUpdates
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # Native traversal of every successor column

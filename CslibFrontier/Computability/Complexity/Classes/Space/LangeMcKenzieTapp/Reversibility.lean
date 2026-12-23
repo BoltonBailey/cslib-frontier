@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Space.LangeMcKenzieTapp.Machine
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
 
 /-!
 # Unconditional Global Reversibility of the Lange–McKenzie–Tapp Machine

@@ -11,8 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Fol
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ConditionalMachine
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 
 /-!

@@ -9,10 +9,9 @@ module
 
 import CslibFrontier.Computability.Circuit.Boolean.UnaryPrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer.Copy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderWordMachines
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.UnaryCursorRead
 
 /-! Unary arithmetic/frontend `fun_prop` regressions, bounded unary cursor reads, word/bit-length

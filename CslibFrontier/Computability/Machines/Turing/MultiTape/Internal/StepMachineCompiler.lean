@@ -21,9 +21,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.StepMachine.
 public import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
-import CslibFrontier.Foundations.Data.Fin.Embedding
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelFacts
 
 /-!
 # Step machines with plain resource certificates

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelComp
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelComp
 
 /-!
 # Direct composition at independent resource and output degrees

@@ -6,11 +6,11 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderWordMachines
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Primitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FrameMachines
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderWordMachines
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FrameMachines
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 
 /-! # Direct certificates for total decoder leaves

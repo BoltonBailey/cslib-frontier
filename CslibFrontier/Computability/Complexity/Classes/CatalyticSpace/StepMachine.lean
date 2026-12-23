@@ -11,8 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram
 public import Mathlib.Algebra.Polynomial.Degree.Defs
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OnWords
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes -- shake: keep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant

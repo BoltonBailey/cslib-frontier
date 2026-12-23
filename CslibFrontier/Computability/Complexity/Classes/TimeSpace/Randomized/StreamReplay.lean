@@ -12,12 +12,11 @@ public import Cslib.Computability.Encoding.Delimit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run.FirstStep
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.IntervalCases
 
 /-!
 # Streaming deterministic coin-replay on delimited pairs

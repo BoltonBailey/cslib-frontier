@@ -61,7 +61,6 @@ public section
 namespace Cslib.Complexity.LinearNTIME
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.OneWorkTape
-open _root_.Turing.MultiTapeTM.Encodings
 
 /-! ### Frame-stripping transducer and fixed-width flat list encoding -/
 

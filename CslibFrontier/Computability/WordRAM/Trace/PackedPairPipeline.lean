@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.PairSweepCircuit
 public import CslibFrontier.Computability.WordRAM.Trace.PackedPairOutput
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # One fixed native circuit graph program writes the packed pair tape

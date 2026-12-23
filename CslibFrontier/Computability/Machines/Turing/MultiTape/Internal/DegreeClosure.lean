@@ -7,9 +7,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelAppend
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ConditionalMachine
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Capabilities
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelAppend
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ConditionalMachine
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 
 /-!

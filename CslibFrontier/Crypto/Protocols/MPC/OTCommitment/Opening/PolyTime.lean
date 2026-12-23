@@ -27,7 +27,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.MPC.OTCommitment
 
-open Turing.MultiTapeTM Turing.MultiTapeTM.Encodings
+open Turing.MultiTapeTM
 
 /-- Native polynomial-time verification of explicit openings, including exact-length rejection. -/
 theorem openPairs_polyTime :

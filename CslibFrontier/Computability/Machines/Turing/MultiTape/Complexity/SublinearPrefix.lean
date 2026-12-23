@@ -14,13 +14,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.CopyWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Reader
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
-import Mathlib.Tactic.Ring
 
 /-!
 # Reading a prefix of a pair

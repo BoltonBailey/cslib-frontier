@@ -10,12 +10,13 @@ module
 public import Mathlib.Basic.Finite.Prod
 public import Mathlib.Data.Fintype.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelZeroSpace
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.TransducerDefs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Equivalence
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
-import Mathlib.Tactic.TypeStar
-import Mathlib.Tactic.Lemma
+import Mathlib.Tactic.TypeStar -- shake: keep
+import Mathlib.Tactic.Lemma -- shake: keep
 
 /-! # Finite-state transducers and their machine semantics
 
@@ -25,36 +26,9 @@ formulas. Higher computability-calculus theorems remain in the original facade.
 
 namespace Turing.MultiTapeTM
 
-/-- A transducer with input and output alphabet `Symbol` and states `Q`, which need not be finite.
-In state `q` on the symbol `a` it moves to `(step q a).1` and emits `(step q a).2`; at the end of
-the input it emits `final q`. -/
-public structure Transducer (Symbol Q : Type*) where
-  /-- The initial state. -/
-  q₀ : Q
-  /-- The successor state and the emitted word on reading a symbol. -/
-  step : Q → Symbol → Q × List Symbol
-  /-- The word emitted at the end of the input. -/
-  final : Q → List Symbol
-  /-- At most two symbols are emitted per input symbol. -/
-  length_step_le : ∀ q a, (step q a).2.length ≤ 2
-  /-- At most two symbols are emitted at the end of the input. -/
-  length_final_le : ∀ q, (final q).length ≤ 2
-
 namespace Transducer
 
 variable {Symbol Q : Type*} (τ : Transducer Symbol Q)
-
-/-- The word `τ` emits on `w`, started in state `q`. -/
-@[expose] public def run : Q → List Symbol → List Symbol
-  | q, [] => τ.final q
-  | q, a :: w => (τ.step q a).2 ++ run (τ.step q a).1 w
-
-@[simp]
-public lemma run_nil (q : Q) : τ.run q [] = τ.final q := rfl
-
-@[simp]
-public lemma run_cons (q : Q) (a : Symbol) (w : List Symbol) :
-    τ.run q (a :: w) = (τ.step q a).2 ++ τ.run (τ.step q a).1 w := rfl
 
 /-- `τ` as an explicit transition table without work tapes. Its states are the states of `τ`,
 a pending output symbol, and whether the end of the input has been reached. -/

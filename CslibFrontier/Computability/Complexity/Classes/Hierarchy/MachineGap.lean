@@ -16,14 +16,12 @@ public import Mathlib.Computability.Partrec
 public import Mathlib.Order.Filter.AtTopBot.Defs
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Space
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Time
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelIterateWhile
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BoundedSearch
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelComp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.TotalComputability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolySpace
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential

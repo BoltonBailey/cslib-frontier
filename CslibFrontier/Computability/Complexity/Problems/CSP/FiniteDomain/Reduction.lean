@@ -13,16 +13,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Su
 import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.EqualityContraction
 import CslibFrontier.Computability.PolyTime.CSP.DistinctVars
 import CslibFrontier.Computability.PolyTime.CSP.Gadget
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Polymorphism
-import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Replacement
-import Mathlib.Data.Finset.Lattice.Fold
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.EquivFin
+import Mathlib.Basic.Finite.Sum
 import Mathlib.Data.List.GetD
 import Mathlib.GroupTheory.OrderOfElement
 

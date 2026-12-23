@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.CheckerPins
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.RegisterFrame
+import Cslib.Foundations.Data.Fin.Tuple
 import Mathlib.Tactic.FinCases
 
 /-!

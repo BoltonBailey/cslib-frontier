@@ -12,9 +12,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Equivocation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Data.List.FinRange
 
 /-!
 # Native polynomial-time OT commitment operations
@@ -45,7 +43,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.MPC.OTCommitment
 
-open Turing.MultiTapeTM Turing.MultiTapeTM.Encodings
+open Turing.MultiTapeTM
 
 /-- Single OT receipt `(j, answer)`: the choice index `j : Fin 4` in unary rank
 (`encFinEnum (Fin 4)`) is framed before the unframed received bit `answer : Bool`, with no tag

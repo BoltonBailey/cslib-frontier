@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Tactic.PolyTime.Init
-public import CslibFrontier.Tactic.LogSpace.Init
 
 /-!
 # Runtime certificate and local-call Aesop rule matchers

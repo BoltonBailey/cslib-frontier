@@ -8,11 +8,9 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant
-import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 
 /-!
 # Tests and non-vacuity witnesses for `HopcroftPaulValiant`
@@ -31,7 +29,7 @@ Verifies:
 namespace Cslib.Complexity.HopcroftPaulValiantTests
 
 open Cslib.Pebbling _root_.Turing _root_.Turing.MultiTapeTM
-  _root_.Turing.MultiTapeTM.Encodings _root_.Turing.MultiTapePTM.BlockComputation
+  _root_.Turing.MultiTapePTM.BlockComputation
 
 /-! ### 1. Concrete parameter evaluations and boundary witnesses -/
 

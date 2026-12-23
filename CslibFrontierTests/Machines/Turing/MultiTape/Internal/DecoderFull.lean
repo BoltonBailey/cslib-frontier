@@ -9,7 +9,8 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderWordMachines
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FrameMachines
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 
 /-! # Malformed-word and zero-degree decoder boundary checks -/

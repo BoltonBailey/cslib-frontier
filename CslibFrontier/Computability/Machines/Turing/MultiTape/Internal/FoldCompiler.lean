@@ -6,9 +6,9 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 -- vendored: existing fold assembly from crei/tidy-universal @7f7c0696.
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelIterateWhile
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearCodecPrimitives
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ConditionalMachine
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelIterateWhile
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ConditionalMachine
 
 /-! # The existing fold compiler from supplied machine witnesses -/
 namespace Turing.MultiTapeTM.Internal.FoldCompiler

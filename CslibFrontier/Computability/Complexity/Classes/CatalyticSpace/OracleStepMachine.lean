@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.Oracle
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Loop
 import CslibFrontier.Tactic.UpdateSimp

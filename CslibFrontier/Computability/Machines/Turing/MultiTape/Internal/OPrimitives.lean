@@ -8,12 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Bounds
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelComp
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ConditionalMachine
-
 public import Mathlib.Tactic.FunProp
-import Mathlib.Tactic.TypeStar
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelComp -- shake: keep
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ConditionalMachine
 
 /-!
 # Asymptotic composition with explicit intermediate storage

@@ -35,7 +35,7 @@ public section
 
 namespace CslibFrontierTests.Computability.Machines.Turing.MultiTape.Reversible
 
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Encodings
+open _root_.Turing _root_.Turing.MultiTapeTM
 open Cslib.Complexity
 
 /-! ### 1. Non-constant languages for reversible witnesses -/

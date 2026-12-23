@@ -7,10 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FrameMachines
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
+public import Cslib.Computability.Encoding.Delimit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeComposition
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.TransducerDefs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Primitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FrameMachines
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer -- shake: keep
 
 /-!
 # Degree-one certificates from finite transducers

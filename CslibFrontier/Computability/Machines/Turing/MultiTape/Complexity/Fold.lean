@@ -12,6 +12,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FoldCompiler
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelFacts
 import CslibFrontier.Tactic.EncLen
 
 /-!

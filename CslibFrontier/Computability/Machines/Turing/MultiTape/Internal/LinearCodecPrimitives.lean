@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 -- vendored: codec machines retain crei/tidy-universal @7f7c0696 credit.
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.CodecWordMachines
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeClosure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Capabilities
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.CodecWordMachines
 
 /-! # Direct linear capabilities used by codecs
 

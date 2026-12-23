@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Space
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
 
 /-!
 # Deterministic catalytic space (`CSPACE`, `CL`)

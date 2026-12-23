@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Characterization
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Alternative
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Verdict
+import Mathlib.Basic.Finite.Sum
 
 /-!
 # The native counting-machine characterization of GapP

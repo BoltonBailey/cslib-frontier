@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordStream
-import CslibFrontier.Computability.WordRAM.RegisterFrame
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # Native verification of all processor preorders

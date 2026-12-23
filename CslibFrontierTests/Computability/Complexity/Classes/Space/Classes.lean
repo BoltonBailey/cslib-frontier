@@ -7,13 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Complexity.Classes.LogSpace
 import CslibFrontier.Computability.Complexity.Classes.Space.LangeMcKenzieTapp
 import CslibFrontier.Computability.Complexity.Classes.Space.PolyLogSeparation
 import CslibFrontier.Computability.Complexity.Classes.Space.Randomized
-import CslibFrontier.Computability.Complexity.Classes.Space.Unambiguous
 import CslibFrontier.Computability.Complexity.Classes.Space.UnambiguousRadix
-import Mathlib.Tactic.FinCases
 
 /-!
 # Space-Class Concrete Machine and Boundary Witnesses
@@ -25,7 +22,7 @@ space, and unambiguous space.
 set_option linter.privateModule false
 namespace CslibFrontierTests.Computability.Complexity.Classes.Space.LangeMcKenzieTapp
 
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Encodings
+open _root_.Turing _root_.Turing.MultiTapeTM
 open Cslib.Complexity
 
 /-- Concrete 1-state, 0-work-tape machine halting in 1 step with `[true]` on every input. -/

@@ -15,7 +15,10 @@ public import Cslib.Computability.Encoding.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Guess
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.OutputPrefix
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
+import Mathlib.Basic.Finite.Sum
 
 /-!
 # Native guess-and-verify with explicit clocks

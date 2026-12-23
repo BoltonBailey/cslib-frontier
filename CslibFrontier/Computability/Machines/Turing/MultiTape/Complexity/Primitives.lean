@@ -8,6 +8,7 @@ module
 -- upstream: vendored crei:crei/tidy-universal @7f7c0696 (unsubmitted)
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeUnaryPrimitives
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.TransducerDefs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer.Copy

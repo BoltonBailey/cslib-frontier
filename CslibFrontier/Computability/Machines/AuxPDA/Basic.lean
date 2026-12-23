@@ -12,6 +12,7 @@ public import Cslib.Computability.Machines.Turing.MultiTape.ConfigBound
 public import Cslib.Computability.Machines.Turing.MultiTape.Nondeterministic
 public import Cslib.Computability.Machines.Turing.MultiTape.Space
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
+import Cslib.Computability.Machines.Turing.MultiTape.TapeLemmas
 
 /-!
 # Auxiliary pushdown automata

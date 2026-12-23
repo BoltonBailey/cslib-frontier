@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # The closed device bridge for lowered quantum programs

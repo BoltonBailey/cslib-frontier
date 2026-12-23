@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Signed
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Counting
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Deterministic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
 public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.List.Boole
 import CslibFrontier.Foundations.Data.List.Counting

@@ -65,7 +65,6 @@ open Cslib.ForMathlib.List (flatMap_injective_of_forall_length_eq)
 namespace Cslib.Complexity.LinearNTIME
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.OneWorkTape
-open _root_.Turing.MultiTapeTM.Encodings
 
 /-! ### Fixed-width flat list encoding -/
 

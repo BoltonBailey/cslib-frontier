@@ -8,7 +8,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Primitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordPredicates
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordPredicates
 
 /-!
 # Direct degree certificates for option encoding machines

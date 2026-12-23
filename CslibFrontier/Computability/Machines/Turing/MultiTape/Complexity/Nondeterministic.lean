@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
 
 /-!
 # Deciding problems with nondeterministic machines

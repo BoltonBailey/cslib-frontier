@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public meta import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+public meta import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public meta import CslibFrontier.Tactic.PolyTime.CertificateRules
 public meta import CslibFrontier.Tactic.CertificatePreparation
 
@@ -56,7 +56,7 @@ def Internal.parsePolyTimeStatement? (target : Expr) :
 /-- Composition metadata for applying supplied local `ComputableInPolyTime` certificates. -/
 def Internal.polytimeCallSpec : Cslib.Tactic.KnownCallSpec := {
   predicate := ``ComputableInPolyTime
-  compositionRule := ``ComputableInPolyTime.comp
+  compositionRule := `Turing.MultiTapeTM.ComputableInPolyTime.comp
   argumentBinder := `g
   certificateBinder := `hf
 }

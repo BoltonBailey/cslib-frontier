@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.PackedFieldScan
 public import CslibFrontier.Computability.WordRAM.RegisterBanks
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # Exact native successor-column comparison

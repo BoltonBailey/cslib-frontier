@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.ResetWords
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Branch
 import Mathlib.Tactic.FinCases
 
 /-!

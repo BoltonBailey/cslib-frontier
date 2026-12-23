@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyClock
 public import CslibFrontier.Computability.WordRAM.PackedFieldScan
 public import CslibFrontier.Computability.WordRAM.RegisterBanks
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # Native chronological predecessor header

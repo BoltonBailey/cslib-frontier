@@ -8,10 +8,10 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.UnaryMachines
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordPredicates
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeComposition
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Primitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.UnaryMachines
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordPredicates
 
 /-!
 # Direct unary degree primitives
@@ -20,7 +20,7 @@ Streaming machines implement successor and saturating predecessor with linear co
 growth. No higher tidy computability calculus is used.
 -/
 
-@[expose] public section
+public section
 namespace Turing.MultiTapeTM
 namespace Internal.Unary
 

@@ -12,12 +12,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Ba
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.CodecWordMachines
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelAppend
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ConditionalMachine
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Foundations.Data.List.Fold
-
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 
 /-!
 # Word operations and pairing in logarithmic space

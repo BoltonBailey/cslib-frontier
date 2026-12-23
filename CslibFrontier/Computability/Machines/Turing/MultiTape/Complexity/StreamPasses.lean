@@ -12,12 +12,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.S
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamFold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Tight streaming list-pass combinators in `ComputableInOWithOutput`
@@ -57,8 +53,6 @@ the filtered list in workspace).
 public section
 
 namespace Turing.MultiTapeTM
-
-open Encodings
 
 /-- Framed pair encoding of a state or parameter (`encP`) paired with a framed list of elements
 (`encList encA`): the framed state/parameter word appears first, followed by the framed element

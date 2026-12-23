@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
+import Mathlib.Basic.Finite.Sum
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Size
 

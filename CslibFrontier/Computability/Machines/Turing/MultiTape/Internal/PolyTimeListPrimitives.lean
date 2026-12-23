@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Foundations.Data.List.Fold
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FrameMachines
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.UnaryMachines
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelAppend
 import Mathlib.Data.List.Flatten

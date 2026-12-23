@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Native
-import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Simulation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FrameMachines
 
 /-!
 # Arbitrary-state virtual-input simulation and native framing-machine tests

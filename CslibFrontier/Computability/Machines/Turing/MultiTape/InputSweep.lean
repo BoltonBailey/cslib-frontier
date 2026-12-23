@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
 import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.InputFromTape
+import Mathlib.Basic.Finite.Sum
 
 /-!
 # Nondeterministic machines that sweep their input
