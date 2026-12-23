@@ -13,11 +13,7 @@ public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Data.Finset.Sort
 import CslibFrontier.GameTheory.Mechanism.CriticalValue
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Data.Finset.Max
-import Mathlib.Tactic.Linarith
 
 /-!
 # Single-minded combinatorial auctions and the LOS greedy mechanism
@@ -52,22 +48,31 @@ characterization is distinct from the single-parameter model in
    with shifted fixed payments. Each side condition is shown tight by a counterexample in
    `CslibFrontierTests.GameTheory.SingleMinded`.
 2. **Figure 11.1 payment condition (p. 274):** The displayed box defines `j` as the earliest index
-   with `S_i* ∩ S_j* ≠ ∅` and "for all `k < j, k ≠ i`, `S_k* ∩ S_j* = ∅`", omitting `k ∈ W`.
-   Dropping `k ∈ W` allows a losing earlier bidder `k` to mask `j`, breaking truthfulness.
-   With `k ∈ W` restored, the first such `j` equals the earliest bidder intersecting `S_i*` that
-   wins in the greedy run without `i` (`losPayment_eq_first_blocked`).
-3. **Empty desired bundles (`S* = ∅`) and empty item sets (`m = 0`):** Under Definition 11.3,
-   a bid `(∅, v*)` with `v* > 0` gives `eval ∅ = v* ≠ 0` (not normalized per Definition 11.1,
-   p. 268). In `losScore`, division by `√0 = 0` produces `0`, yet empty-bundle bidders never
-   conflict with any other bid, so they always win in `losWinners` and pay `0` (matching their
-   critical value). Lemma 11.10 assumes `[Nonempty M]` (`m ≥ 1`, so `1 ≤ √m`), which ensures that
-   empty-bundle winners in `OPT` are bounded by `√m` times their own value; when `M` is empty,
-   `√0 = 0` fails the literal bound on a positive bid for `∅`.
+   with `S_i* ∩ S_j* ≠ ∅` and "for all `k < j, k ≠ i`, `S_k* ∩ S_j* = ∅`", omitting two conditions
+   compared to Lehmann–O'Callaghan–Shoham (JACM 2002, §10, Definition 10.1, p. 594): (i) restricting
+   the earlier-comparison check to granted winners `k ∈ W`, and (ii) requiring `j ≠ i` (equivalently
+   `j > i` in the sorted order, since Figure 11.1's `k ≠ i` applies only to `k`; without `j ≠ i`, a
+   lone bidder requesting one item and bidding `5` would select `j = i` and be charged `5`, whereas
+   `losPayment` charges `0`). Dropping `k ∈ W` allows a losing earlier bidder `k` to mask `j`,
+   breaking truthfulness. With both `k ∈ W` and `j ≠ i` (hence `j > i`) restored, the first such `j`
+   equals the earliest bidder intersecting `S_i*` that wins in the greedy run without `i`
+   (`losPayment_eq_first_blocked`, which excludes `i` and proves the blocker follows `i`).
+3. **Normalized bids (`SingleMindedBid.IsValid`) and extended critical values (`ℝ≥0∞`):** Under
+   Definition 11.1 (p. 268), valuations satisfy normalization `v(∅) = 0`; a bid `(∅, v*)` with
+   `v* > 0` violates normalization (`eval ∅ = v* > 0`). All mechanism properties (`IsFeasible`,
+   `IsDSIC`, `IsIR`, `LosersPayZero`, `HasNonnegPayment`, `IsWeakMonotone`, `IsMonotone`,
+   `HasCriticalPayments`) and `losWinners_approx` restrict to valid bids
+   `SingleMindedBid.IsValid` (`bundle.Nonempty ∧ 0 ≤ value`), which guarantees `bid.eval ∅ = 0`,
+   makes `utility` coincide unconditionally with evaluating on the allocated bundle, avoids
+   division by `√0` in `losScore`, and removes the `[Nonempty M]` side condition from Lemma 11.10
+   (`losWinners_approx`). Likewise, `criticalValue` returns `ℝ≥0∞` (`⊤` when a bidder never wins
+   for its desired bundle), avoiding any `Real.sInf ∅ = 0` sentinel collision.
 
 ## Main definitions
 
-* `SingleMindedBid`, `SingleMindedBid.eval`: single-minded bid `(S*, v*)` and induced valuation
-  ([BlumrosenNisan2007], Definition 11.3, p. 270).
+* `SingleMindedBid`, `SingleMindedBid.IsValid`, `SingleMindedBid.eval`: single-minded bid
+  `(S*, v*)`, validity (`S*.Nonempty ∧ 0 ≤ v*`), and induced valuation ([BlumrosenNisan2007],
+  Definition 11.3, p. 270).
 * `IsCompatible`: pairwise-disjoint desired bundles for a winner set `W : Finset N`
   (Definition 11.4, p. 271).
 * `Mechanism`, `Mechanism.utility`, `Mechanism.IsFeasible`, `Mechanism.IsDSIC`, `Mechanism.IsIR`,
@@ -102,14 +107,16 @@ characterization is distinct from the single-parameter model in
 
 public section
 
+open scoped ENNReal
+
 namespace Cslib.GameTheory.CombinatorialAuction.SingleMinded
 
 /-! ### Single-minded bids and winner-set compatibility -/
 
 /-- A single-minded bid `(S*, v*)` on item type `M` ([BlumrosenNisan2007], Definition 11.3,
 p. 270). The bidder desires `bundle` (`S*`) and values any superset of `bundle` at `value` (`v*`),
-and all other bundles at `0`. Nonnegativity (`0 ≤ bid.value`) is passed as a hypothesis on
-profiles. -/
+and all other bundles at `0`. Validity (`SingleMindedBid.IsValid`: `bundle.Nonempty ∧ 0 ≤ value`,
+enforcing normalization `v(∅) = 0` per Definition 11.1) is passed as a hypothesis on profiles. -/
 @[ext]
 structure SingleMindedBid (M : Type*) where
   /-- The desired bundle of items `S*`. -/
@@ -120,6 +127,11 @@ structure SingleMindedBid (M : Type*) where
 namespace SingleMindedBid
 
 variable {M : Type*}
+
+/-- Validity of a single-minded bid: the desired bundle is nonempty (ensuring normalization
+`v(∅) = 0` per [BlumrosenNisan2007], Definition 11.1, p. 268) and the value is nonnegative. -/
+@[expose] def IsValid (bid : SingleMindedBid M) : Prop :=
+  bid.bundle.Nonempty ∧ 0 ≤ bid.value
 
 /-- Valuation `v(S)` induced by a single-minded bid: `bid.value` if `bid.bundle ⊆ S`, and `0`
 otherwise ([BlumrosenNisan2007], Definition 11.3, p. 270). -/
@@ -163,9 +175,9 @@ theorem IsCompatible.sum_card_le {N M : Type*} [Fintype M]
   rw [← Finset.card_biUnion hW]
   exact Finset.card_le_univ _
 
-private theorem update_value_nonneg {N M : Type*} [DecidableEq N] {b : N → SingleMindedBid M}
-    (hb : ∀ j, 0 ≤ (b j).value) (i : N) {bid : SingleMindedBid M} (hbid : 0 ≤ bid.value) :
-    ∀ j, 0 ≤ (Function.update b i bid j).value := fun j => by
+private theorem update_isValid {N M : Type*} [DecidableEq N] {b : N → SingleMindedBid M}
+    (hb : ∀ j, (b j).IsValid) (i : N) {bid : SingleMindedBid M} (hbid : bid.IsValid) :
+    ∀ j, (Function.update b i bid j).IsValid := fun j => by
   by_cases hj : j = i
   · subst hj; simpa only [Function.update_self] using hbid
   · simpa only [Function.update_of_ne hj] using hb j
@@ -186,15 +198,14 @@ namespace Mechanism
 
 variable {N M : Type*}
 
-/-- Feasibility: on every nonnegative bid profile, winners have pairwise disjoint desired bundles.
--/
+/-- Feasibility: on every valid bid profile, winners have pairwise disjoint desired bundles. -/
 @[expose] def IsFeasible (m : Mechanism N M) : Prop :=
-  ∀ b : N → SingleMindedBid M, (∀ i, 0 ≤ (b i).value) → IsCompatible b (m.winners b)
+  ∀ b : N → SingleMindedBid M, (∀ i, (b i).IsValid) → IsCompatible b (m.winners b)
 
 /-- Quasilinear utility of bidder `i` with true bid `trueBid` under reported profile `b`:
 `trueBid.value` if `i ∈ m.winners b` and `trueBid.bundle ⊆ (b i).bundle`, `0` otherwise, minus
-`m.payment b i` ([BlumrosenNisan2007], Definition 11.7, p. 273). For nonempty `trueBid.bundle`
-this agrees with evaluating `trueBid` at the allocated bundle (`(b i).bundle` or `∅`). -/
+`m.payment b i` ([BlumrosenNisan2007], Definition 11.7, p. 273). For every valid (nonempty-bundle)
+`trueBid` this agrees with evaluating `trueBid` at the allocated bundle (`(b i).bundle` or `∅`). -/
 @[expose] def utility [DecidableEq N] [DecidableEq M] (m : Mechanism N M) (i : N)
     (trueBid : SingleMindedBid M) (b : N → SingleMindedBid M) : ℝ :=
   (if i ∈ m.winners b then trueBid.eval (b i).bundle else 0) - m.payment b i
@@ -208,66 +219,68 @@ theorem utility_eq_eval_allocated [DecidableEq N] [DecidableEq M] (m : Mechanism
       trueBid.eval (if i ∈ m.winners b then (b i).bundle else ∅) - m.payment b i := by
   by_cases hi : i ∈ m.winners b <;> simp [utility, hi, trueBid.eval_empty_of_nonempty hne]
 
-/-- Dominant-strategy incentive compatibility (DSIC) on nonnegative single-minded bids
-([BlumrosenNisan2007], Definition 11.7, p. 273): for every bidder `i`, nonnegative reported
-profile `b` (holding both the others' bids `b₋ᵢ` and an arbitrary deviation `b i`), and true
-nonnegative bid `trueBid`, reporting truthfully does not decrease `i`'s utility. -/
+/-- Dominant-strategy incentive compatibility (DSIC) on valid (nonempty-bundle, nonnegative)
+single-minded bids ([BlumrosenNisan2007], Definition 11.7, p. 273): for every bidder `i`, valid
+reported profile `b` (holding both the others' bids `b₋ᵢ` and an arbitrary valid deviation `b i`),
+and true valid bid `trueBid`, reporting truthfully does not decrease `i`'s utility. -/
 @[expose] def IsDSIC [DecidableEq N] [DecidableEq M] (m : Mechanism N M) : Prop :=
   ∀ (i : N) (b : N → SingleMindedBid M) (trueBid : SingleMindedBid M),
-    (∀ j, 0 ≤ (b j).value) → 0 ≤ trueBid.value →
+    (∀ j, (b j).IsValid) → trueBid.IsValid →
     m.utility i trueBid b ≤ m.utility i trueBid (Function.update b i trueBid)
 
-/-- Individual rationality (voluntary participation): a truthful bidder with a nonnegative bid
-receives nonnegative utility. -/
+/-- Individual rationality (voluntary participation): a truthful bidder with a valid bid receives
+nonnegative utility. -/
 @[expose] def IsIR [DecidableEq N] [DecidableEq M] (m : Mechanism N M) : Prop :=
-  ∀ (i : N) (b : N → SingleMindedBid M), (∀ j, 0 ≤ (b j).value) →
+  ∀ (i : N) (b : N → SingleMindedBid M), (∀ j, (b j).IsValid) →
     0 ≤ m.utility i (b i) b
 
-/-- Normalization for losers: on every nonnegative bid profile, losing bidders pay `0`
+/-- Normalization for losers: on every valid bid profile, losing bidders pay `0`
 ([BlumrosenNisan2007], Lemma 11.9, p. 274). -/
 @[expose] def LosersPayZero (m : Mechanism N M) : Prop :=
-  ∀ (b : N → SingleMindedBid M), (∀ j, 0 ≤ (b j).value) →
+  ∀ (b : N → SingleMindedBid M), (∀ j, (b j).IsValid) →
     ∀ i, i ∉ m.winners b → m.payment b i = 0
 
-/-- No positive transfers: on every nonnegative bid profile, every bidder's payment is
-nonnegative. -/
+/-- No positive transfers: on every valid bid profile, every bidder's payment is nonnegative. -/
 @[expose] def HasNonnegPayment (m : Mechanism N M) : Prop :=
-  ∀ (b : N → SingleMindedBid M), (∀ j, 0 ≤ (b j).value) →
+  ∀ (b : N → SingleMindedBid M), (∀ j, (b j).IsValid) →
     ∀ i, 0 ≤ m.payment b i
 
 end Mechanism
 
 /-- Weak (strict-value) monotonicity of a single-minded allocation rule `w`
-([BlumrosenNisan2007], Lemma 11.9(i), p. 274): a bidder who wins with bid `(S*, v*)` continues to
-win for every `S' ⊆ S*` and **strictly greater** `v' > v*`. This is the exact monotonicity
-condition needed and implied by DSIC + `LosersPayZero` (strong `v ≤ v'` fails at critical-value
-ties). -/
+([BlumrosenNisan2007], Lemma 11.9(i), p. 274): a bidder who wins with valid bid `(S*, v*)`
+continues to win for every nonempty `S' ⊆ S*` and **strictly greater** `v' > v*`. This is the exact
+monotonicity condition needed and implied by DSIC + `LosersPayZero` (strong `v ≤ v'` fails at
+critical-value ties). -/
 @[expose] def IsWeakMonotone {N M : Type*} [DecidableEq N]
     (w : (N → SingleMindedBid M) → Finset N) : Prop :=
   ∀ (i : N) (b : N → SingleMindedBid M) (S' : Finset M) (v' : ℝ),
-    (∀ j, 0 ≤ (b j).value) → i ∈ w b → S' ⊆ (b i).bundle → (b i).value < v' →
+    (∀ j, (b j).IsValid) → i ∈ w b → S'.Nonempty → S' ⊆ (b i).bundle → (b i).value < v' →
     i ∈ w (Function.update b i ⟨S', v'⟩)
 
 /-- Strong (non-strict-value) monotonicity of a single-minded allocation rule `w`: a bidder who
-wins with `(S*, v*)` keeps winning for every `S' ⊆ S*` and `v' ≥ v*`. -/
+wins with valid `(S*, v*)` keeps winning for every nonempty `S' ⊆ S*` and `v' ≥ v*`. -/
 @[expose] def IsMonotone {N M : Type*} [DecidableEq N]
     (w : (N → SingleMindedBid M) → Finset N) : Prop :=
   ∀ (i : N) (b : N → SingleMindedBid M) (S' : Finset M) (v' : ℝ),
-    (∀ j, 0 ≤ (b j).value) → i ∈ w b → S' ⊆ (b i).bundle → (b i).value ≤ v' →
+    (∀ j, (b j).IsValid) → i ∈ w b → S'.Nonempty → S' ⊆ (b i).bundle → (b i).value ≤ v' →
     i ∈ w (Function.update b i ⟨S', v'⟩)
 
 /-- Strong monotonicity implies weak monotonicity. -/
 theorem IsMonotone.isWeakMonotone {N M : Type*} [DecidableEq N]
     {w : (N → SingleMindedBid M) → Finset N} (hw : IsMonotone w) :
     IsWeakMonotone w :=
-  fun i b S' v' hb hi hS hlt => hw i b S' v' hb hi hS hlt.le
+  fun i b S' v' hb hi hS'ne hS hlt => hw i b S' v' hb hi hS'ne hS hlt.le
 
-/-- The critical value of bidder `i` for its declared bundle `(b i).bundle` against the other
-bids `b₋ᵢ` ([BlumrosenNisan2007], Lemma 11.9(ii), p. 274): the infimum of all nonnegative values
-`z` at which `i` wins when bidding `((b i).bundle, z)`. Defaults to `0` if the set is empty. -/
+/-- The extended critical value of bidder `i` for its declared bundle `(b i).bundle` against the
+other bids `b₋ᵢ` in `ℝ≥0∞` ([BlumrosenNisan2007], Lemma 11.9(ii), p. 274): the infimum of
+`ENNReal.ofReal z` over all nonnegative values `z` at which `i` wins when bidding
+`((b i).bundle, z)`. Equals `⊤` when `i` never wins for `(b i).bundle`, avoiding `Real.sInf ∅ = 0`
+sentinel collisions. -/
 @[expose] noncomputable def criticalValue {N M : Type*} [DecidableEq N]
-    (w : (N → SingleMindedBid M) → Finset N) (b : N → SingleMindedBid M) (i : N) : ℝ :=
-  sInf {z : ℝ | 0 ≤ z ∧ i ∈ w (Function.update b i ⟨(b i).bundle, z⟩)}
+    (w : (N → SingleMindedBid M) → Finset N) (b : N → SingleMindedBid M) (i : N) : ℝ≥0∞ :=
+  sInf {v : ℝ≥0∞ | ∃ z : ℝ, 0 ≤ z ∧ ENNReal.ofReal z = v ∧
+    i ∈ w (Function.update b i ⟨(b i).bundle, z⟩)}
 
 /-- Changing bidder `i`'s declared value does not change its critical value for the same bundle. -/
 @[simp]
@@ -276,36 +289,43 @@ theorem criticalValue_update_value {N M : Type*} [DecidableEq N]
     criticalValue w (Function.update b i ⟨(b i).bundle, v⟩) i = criticalValue w b i := by
   simp only [criticalValue, Function.update_self, Function.update_idem]
 
+private abbrev NonemptyBundle (M : Type*) := {S : Finset M // S.Nonempty}
+
 private abbrev servedAt {N M : Type*} [DecidableEq N]
     (w : (N → SingleMindedBid M) → Finset N) (b : N → SingleMindedBid M) (i : N) :
-    (Finset M)ᵒᵈ → ℝ → Prop :=
-  fun S z => i ∈ w (Function.update b i ⟨OrderDual.ofDual S, z⟩)
+    (NonemptyBundle M)ᵒᵈ → ℝ → Prop :=
+  fun S z => i ∈ w (Function.update b i ⟨(OrderDual.ofDual S).val, z⟩)
 
 private abbrev payAt {N M : Type*} [DecidableEq N]
     (m : Mechanism N M) (b : N → SingleMindedBid M) (i : N) :
-    (Finset M)ᵒᵈ → ℝ → ℝ :=
-  fun S z => m.payment (Function.update b i ⟨OrderDual.ofDual S, z⟩) i
+    (NonemptyBundle M)ᵒᵈ → ℝ → ℝ :=
+  fun S z => m.payment (Function.update b i ⟨(OrderDual.ofDual S).val, z⟩) i
 
-/-- Every critical value is nonnegative. -/
-theorem criticalValue_nonneg {N M : Type*} [DecidableEq N]
-    (w : (N → SingleMindedBid M) → Finset N) (b : N → SingleMindedBid M) (i : N) :
-    0 ≤ criticalValue w b i :=
-  CriticalValue.criticalVal_nonneg (servedAt w b i) (OrderDual.toDual (b i).bundle)
-
-/-- Any nonnegative winning value for bundle `(b i).bundle` upper-bounds the critical value. -/
+/-- Any nonnegative winning value for bundle `(b i).bundle` upper-bounds the extended critical
+value. -/
 theorem criticalValue_le_of_mem {N M : Type*} [DecidableEq N]
     {w : (N → SingleMindedBid M) → Finset N} {b : N → SingleMindedBid M} {i : N}
     {z : ℝ} (hz : 0 ≤ z) (hwin : i ∈ w (Function.update b i ⟨(b i).bundle, z⟩)) :
-    criticalValue w b i ≤ z :=
-  CriticalValue.criticalVal_le (served := servedAt w b i) (q := OrderDual.toDual (b i).bundle)
-    hz hwin
+    criticalValue w b i ≤ ENNReal.ofReal z :=
+  sInf_le ⟨z, hz, rfl, hwin⟩
 
-/-- A winning bidder's payment equals its critical value for every nonnegative bid profile
-([BlumrosenNisan2007], Lemma 11.9(ii), p. 274). -/
+/-- The extended critical value is `⊤` if and only if bidder `i` never wins for `(b i).bundle` at
+any nonnegative value. -/
+theorem criticalValue_eq_top_iff {N M : Type*} [DecidableEq N]
+    {w : (N → SingleMindedBid M) → Finset N} {b : N → SingleMindedBid M} {i : N} :
+    criticalValue w b i = ⊤ ↔ ∀ z : ℝ, 0 ≤ z → i ∉ w (Function.update b i ⟨(b i).bundle, z⟩) := by
+  simp only [criticalValue, sInf_eq_top, Set.mem_ofPred_eq, forall_exists_index, and_imp]
+  exact ⟨fun h z hz hw => ENNReal.ofReal_ne_top (h _ z hz rfl hw),
+    fun h _ z hz _ hw => (h z hz hw).elim⟩
+
+/-- A winning bidder's payment is nonnegative and equals its extended critical value for every
+valid bid profile ([BlumrosenNisan2007], Lemma 11.9(ii), p. 274). Explicit nonnegativity rules out
+negative payments colliding with `ENNReal.ofReal p = 0`. -/
 @[expose] def Mechanism.HasCriticalPayments {N M : Type*} [DecidableEq N]
     (m : Mechanism N M) : Prop :=
-  ∀ (b : N → SingleMindedBid M), (∀ j, 0 ≤ (b j).value) →
-    ∀ i ∈ m.winners b, m.payment b i = criticalValue m.winners b i
+  ∀ (b : N → SingleMindedBid M), (∀ j, (b j).IsValid) →
+    ∀ i ∈ m.winners b, 0 ≤ m.payment b i ∧
+      ENNReal.ofReal (m.payment b i) = criticalValue m.winners b i
 
 namespace Mechanism
 
@@ -313,72 +333,81 @@ variable {N M : Type*}
 
 private theorem utility_eq_cv [DecidableEq N] [DecidableEq M]
     (m : Mechanism N M) (b : N → SingleMindedBid M) (i : N)
-    (q_true q_rep : (Finset M)ᵒᵈ) (v_true v_rep : ℝ) :
-    m.utility i ⟨OrderDual.ofDual q_true, v_true⟩
-        (Function.update b i ⟨OrderDual.ofDual q_rep, v_rep⟩) =
+    (q_true q_rep : (NonemptyBundle M)ᵒᵈ) (v_true v_rep : ℝ) :
+    m.utility i ⟨(OrderDual.ofDual q_true).val, v_true⟩
+        (Function.update b i ⟨(OrderDual.ofDual q_rep).val, v_rep⟩) =
       CriticalValue.utility (servedAt m.winners b i) (payAt m b i)
         q_true v_true q_rep v_rep := by
   simp only [utility, SingleMindedBid.eval, CriticalValue.utility, servedAt, payAt,
     Function.update_self]
-  by_cases hw : i ∈ m.winners (Function.update b i ⟨OrderDual.ofDual q_rep, v_rep⟩) <;>
-    by_cases hsub : OrderDual.ofDual q_true ⊆ OrderDual.ofDual q_rep
+  by_cases hw : i ∈ m.winners (Function.update b i ⟨(OrderDual.ofDual q_rep).val, v_rep⟩) <;>
+    by_cases hsub : (OrderDual.ofDual q_true).val ⊆ (OrderDual.ofDual q_rep).val
   · simp [hw, hsub, (show q_rep ≤ q_true from hsub)]
   · simp [hw, hsub, (show ¬ q_rep ≤ q_true from hsub)]
   · simp [hw]
   · simp [hw]
 
 private theorem LosersPayZero.cv [DecidableEq N] {m : Mechanism N M} (h0 : m.LosersPayZero)
-    {b : N → SingleMindedBid M} (hb : ∀ j, 0 ≤ (b j).value) (i : N) :
+    {b : N → SingleMindedBid M} (hb : ∀ j, (b j).IsValid) (i : N) :
     CriticalValue.IsLoserZero (servedAt m.winners b i) (payAt m b i) :=
-  fun _ _ hv hlose => h0 _ (update_value_nonneg hb i hv) i hlose
+  fun q _ hv hlose => h0 _ (update_isValid hb i ⟨(OrderDual.ofDual q).property, hv⟩) i hlose
 
 private theorem HasCriticalPayments.cv [DecidableEq N] {m : Mechanism N M}
-    (hcrit : m.HasCriticalPayments) {b : N → SingleMindedBid M} (hb : ∀ j, 0 ≤ (b j).value)
-    (i : N) : CriticalValue.HasCriticalPay (servedAt m.winners b i) (payAt m b i) :=
-  fun _ _ hv hwin => (hcrit _ (update_value_nonneg hb i hv) i hwin).trans <| by
-    simp only [criticalValue, CriticalValue.criticalVal, servedAt, Function.update_self,
+    (hcrit : m.HasCriticalPayments) {b : N → SingleMindedBid M} (hb : ∀ j, (b j).IsValid)
+    (i : N) : CriticalValue.HasCriticalPay (servedAt m.winners b i) (payAt m b i) := by
+  intro q v hv hwin
+  obtain ⟨hnn, hof⟩ := hcrit _ (update_isValid hb i ⟨(OrderDual.ofDual q).property, hv⟩) i hwin
+  have heq : criticalValue m.winners (Function.update b i ⟨(OrderDual.ofDual q).val, v⟩) i =
+      CriticalValue.ecriticalVal (servedAt m.winners b i) q := by
+    simp only [criticalValue, CriticalValue.ecriticalVal, servedAt, Function.update_self,
       Function.update_idem]
+  rw [heq, CriticalValue.ecriticalVal_eq_ofReal ⟨v, hv, hwin⟩] at hof
+  exact (ENNReal.ofReal_eq_ofReal_iff hnn (CriticalValue.criticalVal_nonneg _ _)).mp hof
 
 private theorem IsDSIC.cv [DecidableEq N] [DecidableEq M] {m : Mechanism N M} (hdsic : m.IsDSIC)
-    {b : N → SingleMindedBid M} (hb : ∀ j, 0 ≤ (b j).value) (i : N) :
+    {b : N → SingleMindedBid M} (hb : ∀ j, (b j).IsValid) (i : N) :
     CriticalValue.IsFullDSIC (servedAt m.winners b i) (payAt m b i) := by
   intro q_true q_rep v_true v_rep hvt hvr
   rw [← utility_eq_cv, ← utility_eq_cv]
   simpa only [Function.update_idem] using
-    hdsic i (Function.update b i ⟨OrderDual.ofDual q_rep, v_rep⟩)
-      ⟨OrderDual.ofDual q_true, v_true⟩ (update_value_nonneg hb i hvr) hvt
+    hdsic i (Function.update b i ⟨(OrderDual.ofDual q_rep).val, v_rep⟩)
+      ⟨(OrderDual.ofDual q_true).val, v_true⟩
+      (update_isValid hb i ⟨(OrderDual.ofDual q_rep).property, hvr⟩)
+      ⟨(OrderDual.ofDual q_true).property, hvt⟩
 
 /-- Every normalized mechanism charging winners their critical values has nonnegative payments. -/
 theorem hasNonnegPayment_of_hasCriticalPayments [DecidableEq N] {m : Mechanism N M}
     (h0 : m.LosersPayZero) (hcrit : m.HasCriticalPayments) : m.HasNonnegPayment := fun b hb i => by
-  simpa only [payAt, OrderDual.ofDual_toDual, Function.update_eq_self] using
-    CriticalValue.isNPT_of_hasCriticalPay (h0.cv hb i) (hcrit.cv hb i)
-      (OrderDual.toDual (b i).bundle) (hb i)
+  by_cases hi : i ∈ m.winners b
+  · exact (hcrit b hb i hi).1
+  · exact (h0 b hb i hi).ge
 
 /-- Every normalized mechanism charging winners their critical values is individually rational. -/
 theorem isIR_of_hasCriticalPayments [DecidableEq N] [DecidableEq M] {m : Mechanism N M}
     (h0 : m.LosersPayZero) (hcrit : m.HasCriticalPayments) : m.IsIR := fun i b hb => by
   have hir := CriticalValue.isIR_of_hasCriticalPay (h0.cv hb i) (hcrit.cv hb i)
-    (OrderDual.toDual (b i).bundle) (hb i)
+    (OrderDual.toDual ⟨(b i).bundle, (hb i).1⟩) (hb i).2
   rw [← utility_eq_cv] at hir
   simpa only [OrderDual.ofDual_toDual, Function.update_eq_self] using hir
 
 /-- Sufficiency of [BlumrosenNisan2007], Lemma 11.9 (pp. 274–275): if losers pay `0`, the
 allocation rule is weakly monotone, and winners pay their critical values, then the mechanism is
-DSIC. No boundary assumption is required at the tie `v = criticalValue`. -/
+DSIC. No boundary assumption is required at the tie `ENNReal.ofReal v = criticalValue`. -/
 theorem isDSIC_of_isWeakMonotone [DecidableEq N] [DecidableEq M] {m : Mechanism N M}
     (h0 : m.LosersPayZero) (hmono : IsWeakMonotone m.winners) (hcrit : m.HasCriticalPayments) :
     m.IsDSIC := fun i b trueBid hb ht => by
   have hcm : CriticalValue.IsMonotone (servedAt m.winners b i) :=
     fun q₁ q₂ v₁ v₂ hv₁ hq hlt hw => by
     simpa only [servedAt, Function.update_idem] using
-      hmono i (Function.update b i ⟨OrderDual.ofDual q₁, v₁⟩) (OrderDual.ofDual q₂) v₂
-        (update_value_nonneg hb i hv₁) hw
+      hmono i (Function.update b i ⟨(OrderDual.ofDual q₁).val, v₁⟩) (OrderDual.ofDual q₂).val v₂
+        (update_isValid hb i ⟨(OrderDual.ofDual q₁).property, hv₁⟩) hw
+        (OrderDual.ofDual q₂).property
         (by simpa only [Function.update_self] using
-          (show OrderDual.ofDual q₂ ⊆ OrderDual.ofDual q₁ from hq))
+          (show (OrderDual.ofDual q₂).val ⊆ (OrderDual.ofDual q₁).val from hq))
         (by simpa only [Function.update_self] using hlt)
   have hds := CriticalValue.isFullDSIC_of_isMonotone hcm (h0.cv hb i) (hcrit.cv hb i)
-    (OrderDual.toDual trueBid.bundle) (OrderDual.toDual (b i).bundle) ht (hb i)
+    (OrderDual.toDual ⟨trueBid.bundle, ht.1⟩) (OrderDual.toDual ⟨(b i).bundle, (hb i).1⟩)
+    ht.2 (hb i).2
   rw [← utility_eq_cv, ← utility_eq_cv] at hds
   simpa only [OrderDual.ofDual_toDual, Function.update_eq_self] using hds
 
@@ -387,9 +416,10 @@ mechanism in which losers pay `0` has a weakly monotone allocation rule. Neither
 `HasNonnegPayment` is needed for this implication. -/
 theorem isWeakMonotone_of_isDSIC [DecidableEq N] [DecidableEq M] {m : Mechanism N M}
     (h0 : m.LosersPayZero) (hdsic : m.IsDSIC) : IsWeakMonotone m.winners :=
-  fun i b S' v' hb hwin hsub hlt =>
+  fun i b S' v' hb hwin hS'ne hsub hlt =>
     CriticalValue.isMonotone_of_isFullDSIC (hdsic.cv hb i) (h0.cv hb i)
-      (q₁ := OrderDual.toDual (b i).bundle) (q₂ := OrderDual.toDual S') (hb i) hsub hlt
+      (q₁ := OrderDual.toDual ⟨(b i).bundle, (hb i).1⟩) (q₂ := OrderDual.toDual ⟨S', hS'ne⟩)
+      (hb i).2 hsub hlt
       (by simpa only [servedAt, OrderDual.ofDual_toDual, Function.update_eq_self] using hwin)
 
 /-- Necessity of critical payments in [BlumrosenNisan2007], Lemma 11.9 (p. 274): in a DSIC,
@@ -402,13 +432,17 @@ theorem hasCriticalPayments_of_isDSIC [DecidableEq N] [DecidableEq M] {m : Mecha
   have hir' : CriticalValue.IsIR (servedAt m.winners b i) (payAt m b i) := fun q v hv => by
     rw [← utility_eq_cv]
     simpa only [Function.update_self] using
-      hir i (Function.update b i ⟨OrderDual.ofDual q, v⟩) (update_value_nonneg hb i hv)
+      hir i (Function.update b i ⟨(OrderDual.ofDual q).val, v⟩)
+        (update_isValid hb i ⟨(OrderDual.ofDual q).property, hv⟩)
+  have hwin' : servedAt m.winners b i (OrderDual.toDual ⟨(b i).bundle, (hb i).1⟩) (b i).value := by
+    simpa only [servedAt, OrderDual.ofDual_toDual, Function.update_eq_self] using hwin
   have hcp := CriticalValue.hasCriticalPay_of_isDSIC (hdsic.cv hb i).isDSIC hir'
-    (fun _ _ hv => hnn _ (update_value_nonneg hb i hv) i) (h0.cv hb i)
-    (OrderDual.toDual (b i).bundle) (hb i)
-    (by simpa only [servedAt, OrderDual.ofDual_toDual, Function.update_eq_self] using hwin)
+    (fun q _ hv => hnn _ (update_isValid hb i ⟨(OrderDual.ofDual q).property, hv⟩) i) (h0.cv hb i)
+    (OrderDual.toDual ⟨(b i).bundle, (hb i).1⟩) (hb i).2 hwin'
   rw [payAt, OrderDual.ofDual_toDual, Function.update_eq_self] at hcp
-  exact hcp
+  refine ⟨hnn b hb i, ?_⟩
+  rw [hcp, ← CriticalValue.ecriticalVal_eq_ofReal ⟨(b i).value, (hb i).2, hwin'⟩]
+  rfl
 
 /-- **Characterization of truthful single-minded mechanisms** ([BlumrosenNisan2007], Lemma 11.9,
 pp. 274–275): a mechanism in which losers pay `0` is DSIC, individually rational, and has
@@ -715,11 +749,6 @@ private theorem losWinnersWithout_subset_ne {N M : Type*} [Fintype N] [LinearOrd
     (hj : j ∈ losWinnersWithout b i) : j ≠ i :=
   (Finset.mem_erase.1 ((mem_losSort b _ j).1 (mem_of_mem_greedySelect b hj))).1
 
-/-- An empty-bundle bidder never conflicts with any winner and hence always wins in `losWinners`. -/
-theorem mem_losWinners_of_bundle_empty {N M : Type*} [Fintype N] [LinearOrder N] [DecidableEq M]
-    (b : N → SingleMindedBid M) {i : N} (he : (b i).bundle = ∅) : i ∈ losWinners b :=
-  (mem_losWinners_iff b i).2 fun _ _ _ => by rw [he]; exact Finset.disjoint_empty_left _
-
 private theorem losScore_mono {M : Type*} {S S' : Finset M} {v v' : ℝ}
     (hv : 0 ≤ v) (hvv' : v ≤ v') (hSS' : S' ⊆ S) (hne : S'.Nonempty) :
     losScore ⟨S, v⟩ ≤ losScore ⟨S', v'⟩ := by
@@ -733,28 +762,25 @@ private theorem losScore_mono {M : Type*} {S S' : Finset M} {v v' : ℝ}
         div_le_div_of_nonneg_left (hv.trans hvv') hsq_pos hsq_le
 
 /-- The LOS greedy allocation rule is strongly monotone: lowering a winner's desired bundle to
-`S' ⊆ S` and raising its bid to `v' ≥ v` preserves winning. -/
+any nonempty `S' ⊆ S` and raising its bid to `v' ≥ v` preserves winning. -/
 theorem losWinners_isMonotone {N M : Type*} [Fintype N] [LinearOrder N] [DecidableEq M] :
     IsMonotone (losWinners (N := N) (M := M)) := by
-  intro i b S' v' hb hwin hsub hle
-  by_cases hS' : S' = ∅
-  · exact mem_losWinners_of_bundle_empty _ (by simp [Function.update_self, hS'])
-  · have hne : S'.Nonempty := Finset.ne_empty_iff_nonempty.1 hS'
-    have hscore : losScore (b i) ≤ losScore ⟨S', v'⟩ :=
-      losScore_mono (hb i) hle hsub hne
-    rw [mem_losWinners_iff, losWinnersWithout_update]
-    intro j hj hlt
-    have hjne : j ≠ i := losWinnersWithout_subset_ne b hj
-    simp only [Function.update_self, Function.update_of_ne hjne]
-    have hlt_orig : losLt b j i := by
-      rcases hlt with hs | ⟨es, hij⟩
-      · simp only [Function.update_self, Function.update_of_ne hjne] at hs
-        exact Or.inl (lt_of_le_of_lt hscore hs)
-      · simp only [Function.update_self, Function.update_of_ne hjne] at es
-        rcases lt_or_eq_of_le hscore with hs | hs
-        · exact Or.inl (lt_of_lt_of_eq hs es)
-        · exact Or.inr ⟨hs.trans es, hij⟩
-    exact ((mem_losWinners_iff b i).1 hwin j hj hlt_orig).mono_left hsub
+  intro i b S' v' hb hwin hne hsub hle
+  have hscore : losScore (b i) ≤ losScore ⟨S', v'⟩ :=
+    losScore_mono (hb i).2 hle hsub hne
+  rw [mem_losWinners_iff, losWinnersWithout_update]
+  intro j hj hlt
+  have hjne : j ≠ i := losWinnersWithout_subset_ne b hj
+  simp only [Function.update_self, Function.update_of_ne hjne]
+  have hlt_orig : losLt b j i := by
+    rcases hlt with hs | ⟨es, hij⟩
+    · simp only [Function.update_self, Function.update_of_ne hjne] at hs
+      exact Or.inl (lt_of_le_of_lt hscore hs)
+    · simp only [Function.update_self, Function.update_of_ne hjne] at es
+      rcases lt_or_eq_of_le hscore with hs | hs
+      · exact Or.inl (lt_of_lt_of_eq hs es)
+      · exact Or.inr ⟨hs.trans es, hij⟩
+  exact ((mem_losWinners_iff b i).1 hwin j hj hlt_orig).mono_left hsub
 
 private noncomputable def losBlockers {N M : Type*} [Fintype N] [LinearOrder N] [DecidableEq M]
     (b : N → SingleMindedBid M) (i : N) : Finset N :=
@@ -792,17 +818,11 @@ theorem losMechanism_losersPayZero {N M : Type*} [Fintype N] [LinearOrder N] [De
     (losMechanism (N := N) (M := M)).LosersPayZero :=
   fun _ _ _ hni => ite_eq_right hni
 
-/-- An empty-bundle bidder has zero payment in `losMechanism`. -/
-theorem losPayment_eq_zero_of_bundle_empty {N M : Type*} [Fintype N] [LinearOrder N]
-    [DecidableEq M] (b : N → SingleMindedBid M) {i : N} (he : (b i).bundle = ∅) :
-    losPayment b i = 0 := by
-  unfold losPayment
-  split_ifs <;> simp [he]
-
-/-- Every winning bidder's LOS payment equals its critical value ([BlumrosenNisan2007], p. 274). -/
+/-- Every winning bidder's LOS payment is nonnegative and embeds as its extended critical value
+([BlumrosenNisan2007], p. 274). -/
 theorem losPayment_eq_criticalValue {N M : Type*} [Fintype N] [LinearOrder N] [DecidableEq M]
-    (b : N → SingleMindedBid M) (hb : ∀ j, 0 ≤ (b j).value) {i : N} (hwin : i ∈ losWinners b) :
-    losPayment b i = criticalValue losWinners b i := by
+    (b : N → SingleMindedBid M) (hb : ∀ j, (b j).IsValid) {i : N} (hwin : i ∈ losWinners b) :
+    0 ≤ losPayment b i ∧ ENNReal.ofReal (losPayment b i) = criticalValue losWinners b i := by
   simp only [losPayment, hwin, ↓reduceIte]
   split_ifs with hne
   · set sMax := ((losBlockers b i).image fun j => losScore (b j)).max' (hne.image _)
@@ -811,17 +831,16 @@ theorem losPayment_eq_criticalValue {N M : Type*} [Fintype N] [LinearOrder N] [D
         Finset.max'_mem ((losBlockers b i).image fun j => losScore (b j)) (hne.image _)
     have hnd_ij : ¬ Disjoint (b i).bundle (b jStar).bundle :=
       (Finset.mem_filter.1 hjStar_mem).2
-    have hi_ne : (b i).bundle.Nonempty :=
-      (Finset.not_disjoint_iff_nonempty_inter.1 hnd_ij).mono Finset.inter_subset_left
     have hsq_pos : 0 < Real.sqrt (b i).bundle.card :=
-      Real.sqrt_pos.2 (Nat.cast_pos.2 hi_ne.card_pos)
-    have hsMax_nn : 0 ≤ sMax := hjStar_eq ▸ div_nonneg (hb jStar) (Real.sqrt_nonneg _)
+      Real.sqrt_pos.2 (Nat.cast_pos.2 (hb i).1.card_pos)
+    have hsMax_nn : 0 ≤ sMax := hjStar_eq ▸ div_nonneg (hb jStar).2 (Real.sqrt_nonneg _)
     have ht_nn : 0 ≤ sMax * Real.sqrt (b i).bundle.card :=
       mul_nonneg hsMax_nn hsq_pos.le
+    refine ⟨ht_nn, ?_⟩
     symm
-    refine CriticalValue.criticalVal_eq_of_threshold (served := servedAt losWinners b i)
-      (q := OrderDual.toDual (b i).bundle) ht_nn ?_ ?_
-    · intro z hz
+    refine CriticalValue.ecriticalVal_eq_of_threshold (served := servedAt losWinners b i)
+      (q := OrderDual.toDual ⟨(b i).bundle, (hb i).1⟩) ht_nn ?_ ?_
+    · intro z _ hz
       simp only [servedAt, OrderDual.ofDual_toDual]
       rw [mem_losWinners_iff, losWinnersWithout_update]
       intro j hj hlt
@@ -844,10 +863,11 @@ theorem losPayment_eq_criticalValue {N M : Type*} [Fintype N] [LinearOrder N] [D
       have hdisj := (mem_losWinners_iff _ i).1 hwin_z jStar
         (by rwa [losWinnersWithout_update]) hlt_ji
       exact hnd_ij (by update_simp [hjStar_ne] using hdisj)
-  · symm
-    refine CriticalValue.criticalVal_eq_of_threshold (served := servedAt losWinners b i)
-      (q := OrderDual.toDual (b i).bundle) le_rfl ?_ (fun z hz _ => hz)
-    intro z _
+  · refine ⟨le_rfl, ?_⟩
+    symm
+    refine CriticalValue.ecriticalVal_eq_of_threshold (served := servedAt losWinners b i)
+      (q := OrderDual.toDual ⟨(b i).bundle, (hb i).1⟩) le_rfl ?_ (fun z hz _ => hz)
+    intro z _ _
     simp only [servedAt, OrderDual.ofDual_toDual]
     rw [mem_losWinners_iff, losWinnersWithout_update]
     intro j hj _
@@ -975,7 +995,7 @@ theorem losMechanism_isIR {N M : Type*} [Fintype N] [LinearOrder N] [DecidableEq
   Mechanism.isIR_of_hasCriticalPayments losMechanism_losersPayZero
     (fun b hb _ hi => losPayment_eq_criticalValue b hb hi)
 
-/-- All payments in the LOS greedy mechanism are nonnegative on nonnegative bid profiles. -/
+/-- All payments in the LOS greedy mechanism are nonnegative on valid bid profiles. -/
 theorem losMechanism_hasNonnegPayment {N M : Type*} [Fintype N] [LinearOrder N] [DecidableEq M] :
     (losMechanism (N := N) (M := M)).HasNonnegPayment :=
   Mechanism.hasNonnegPayment_of_hasCriticalPayments losMechanism_losersPayZero
@@ -1046,78 +1066,44 @@ private theorem sum_optBlocked_le {N M : Type*} [LinearOrder N] [Fintype M]
         field_simp
 
 /-- **Approximation ratio of the LOS greedy mechanism** ([BlumrosenNisan2007], Lemma 11.10, p. 275):
-assuming at least one item (`[Nonempty M]`), the social welfare of *every* compatible winner set
-`opt` is at most `√m` times the welfare of the greedy winner set `losWinners b`, where
-`m = Fintype.card M`.
+for every valid single-minded bid profile `b` (each bid having a nonempty desired bundle and
+nonnegative value), the social welfare of *every* compatible winner set `opt` is at most `√m`
+times the welfare of the greedy winner set `losWinners b`, where `m = Fintype.card M`.
 
-Empty desired bundles `S* = ∅` are handled seamlessly via `[Nonempty M]`: every empty-bundle bidder
-enters `losWinners b` directly, contributing `v_i ≤ 1 * v_i ≤ √m * v_i`. When `M` is empty
-(`m = 0`), a single positive bid for `∅` makes the literal inequality `v ≤ 0 * v` false (a witness
-is checked in `CslibFrontierTests.GameTheory.SingleMinded`). -/
+Because valid bids have nonempty desired bundles (`(b i).IsValid`), no `[Nonempty M]` side
+condition is needed: when `M` is empty, no bidder can submit a valid bid, so `opt` and
+`losWinners b` are both empty. -/
 theorem losWinners_approx {N M : Type*} [Fintype N] [LinearOrder N] [Fintype M] [DecidableEq M]
-    [Nonempty M] (b : N → SingleMindedBid M) (hb : ∀ i, 0 ≤ (b i).value)
+    (b : N → SingleMindedBid M) (hb : ∀ i, (b i).IsValid)
     (opt : Finset N) (hopt : IsCompatible b opt) :
     ∑ i ∈ opt, (b i).value ≤ Real.sqrt (Fintype.card M) * ∑ i ∈ losWinners b, (b i).value := by
   classical
   set W := losWinners b
-  set optEmpty := opt.filter fun j => (b j).bundle = ∅
-  set optPos := opt.filter fun j => (b j).bundle.Nonempty
-  set wEmpty := W.filter fun i => (b i).bundle = ∅
-  set wPos := W.filter fun i => (b i).bundle.Nonempty
-  have hsplit : ∀ s : Finset N, ∑ j ∈ s, (b j).value =
-      ∑ j ∈ s.filter (fun j => (b j).bundle = ∅), (b j).value +
-      ∑ j ∈ s.filter (fun j => (b j).bundle.Nonempty), (b j).value := fun s => by
-    rw [← Finset.sum_filter_add_sum_filter_not s (fun j => (b j).bundle = ∅)]
-    simp only [Finset.ne_empty_iff_nonempty]
-  have hsubEmpty : optEmpty ⊆ wEmpty := fun j hj => by
-    rcases Finset.mem_filter.1 hj with ⟨_, he⟩
-    exact Finset.mem_filter.2 ⟨mem_losWinners_of_bundle_empty b he, he⟩
-  have hsumEmpty : ∑ j ∈ optEmpty, (b j).value ≤ ∑ i ∈ wEmpty, (b i).value :=
-    Finset.sum_le_sum_of_subset_of_nonneg hsubEmpty fun i _ _ => hb i
-  have hblock_exists : ∀ j ∈ optPos, ∃ i ∈ wPos,
+  have hblock_exists : ∀ j ∈ opt, ∃ i ∈ W,
       (i = j ∨ losLt b i j) ∧ ¬ Disjoint (b i).bundle (b j).bundle := by
-    intro j hj
-    rcases Finset.mem_filter.1 hj with ⟨_, hjne⟩
+    intro j _
     by_cases hjW : j ∈ W
-    · exact ⟨j, Finset.mem_filter.2 ⟨hjW, hjne⟩, Or.inl rfl,
-        Finset.not_disjoint_iff.2 ⟨hjne.choose, hjne.choose_spec, hjne.choose_spec⟩⟩
+    · exact ⟨j, hjW, Or.inl rfl,
+        Finset.not_disjoint_iff.2 ⟨(hb j).1.choose, (hb j).1.choose_spec, (hb j).1.choose_spec⟩⟩
     · obtain ⟨i, hiW, hilt, hnd⟩ : ∃ i ∈ W, losLt b i j ∧ ¬ Disjoint (b j).bundle (b i).bundle := by
         by_contra! hnone
         exact hjW ((mem_losWinners_iff_earlier_winners b j).2 hnone)
-      have hnd' : ¬ Disjoint (b i).bundle (b j).bundle := fun h => hnd h.symm
-      have hine : (b i).bundle.Nonempty :=
-        (Finset.not_disjoint_iff_nonempty_inter.1 hnd').mono Finset.inter_subset_left
-      exact ⟨i, Finset.mem_filter.2 ⟨hiW, hine⟩, Or.inr hilt, hnd'⟩
-  let owner : N → N := fun j => if hj : j ∈ optPos then (hblock_exists j hj).choose else j
-  have hmaps : ∀ j ∈ optPos, owner j ∈ wPos := fun j hj => by
+      exact ⟨i, hiW, Or.inr hilt, fun h => hnd h.symm⟩
+  let owner : N → N := fun j => if hj : j ∈ opt then (hblock_exists j hj).choose else j
+  have hmaps : ∀ j ∈ opt, owner j ∈ W := fun j hj => by
     simp only [owner, hj, ↓reduceDIte]
     exact (hblock_exists j hj).choose_spec.1
-  have hsumPos : ∑ j ∈ optPos, (b j).value ≤
-      Real.sqrt (Fintype.card M) * ∑ i ∈ wPos, (b i).value := by
-    calc ∑ j ∈ optPos, (b j).value
-        = ∑ i ∈ wPos, ∑ j ∈ optPos with owner j = i, (b j).value :=
-          (Finset.sum_fiberwise_of_maps_to hmaps fun j => (b j).value).symm
-      _ ≤ ∑ i ∈ wPos, (Real.sqrt (Fintype.card M) * (b i).value) := by
-          refine Finset.sum_le_sum fun i hi => sum_optBlocked_le b hb hopt
-            (Finset.mem_filter.1 hi).2
-            ((Finset.filter_subset _ _).trans (Finset.filter_subset _ _)) fun j hj => ?_
-          rcases Finset.mem_filter.1 hj with ⟨hjPos, hown⟩
-          simp only [owner, hjPos, ↓reduceDIte] at hown
-          rw [← hown]
-          exact (hblock_exists j hjPos).choose_spec.2
-      _ = Real.sqrt (Fintype.card M) * ∑ i ∈ wPos, (b i).value :=
-          (Finset.mul_sum _ _ _).symm
-  have h1_le_sqrt : (1 : ℝ) ≤ Real.sqrt (Fintype.card M) :=
-    Real.one_le_sqrt.2 (by exact_mod_cast Fintype.card_pos (α := M))
-  have hwEmpty_nn : 0 ≤ ∑ i ∈ wEmpty, (b i).value := Finset.sum_nonneg fun i _ => hb i
   calc ∑ j ∈ opt, (b j).value
-      = ∑ j ∈ optEmpty, (b j).value + ∑ j ∈ optPos, (b j).value := hsplit opt
-    _ ≤ ∑ i ∈ wEmpty, (b i).value + Real.sqrt (Fintype.card M) * ∑ i ∈ wPos, (b i).value :=
-        add_le_add hsumEmpty hsumPos
-    _ ≤ Real.sqrt (Fintype.card M) * ∑ i ∈ wEmpty, (b i).value +
-        Real.sqrt (Fintype.card M) * ∑ i ∈ wPos, (b i).value := by
-        nlinarith
-    _ = Real.sqrt (Fintype.card M) * ∑ i ∈ W, (b i).value := by
-        rw [← mul_add, ← hsplit W]
+      = ∑ i ∈ W, ∑ j ∈ opt with owner j = i, (b j).value :=
+        (Finset.sum_fiberwise_of_maps_to hmaps fun j => (b j).value).symm
+    _ ≤ ∑ i ∈ W, (Real.sqrt (Fintype.card M) * (b i).value) := by
+        refine Finset.sum_le_sum fun i _ => sum_optBlocked_le b (fun j => (hb j).2) hopt
+          (hb i).1 (Finset.filter_subset _ _) fun j hj => ?_
+        rcases Finset.mem_filter.1 hj with ⟨hjOpt, hown⟩
+        simp only [owner, hjOpt, ↓reduceDIte] at hown
+        rw [← hown]
+        exact (hblock_exists j hjOpt).choose_spec.2
+    _ = Real.sqrt (Fintype.card M) * ∑ i ∈ W, (b i).value :=
+        (Finset.mul_sum _ _ _).symm
 
 end Cslib.GameTheory.CombinatorialAuction.SingleMinded

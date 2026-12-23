@@ -19,16 +19,19 @@ Non-vacuous client examples and boundary counterexamples for
 `CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.SingleMinded`:
 
 * `SingleMindedBid.eval` on supersets, strict subsets, and the non-normalized empty-bundle case
-  (`S* = ∅`, `v* > 0`);
+  (`S* = ∅`, `v* > 0`, which fails `SingleMindedBid.IsValid`);
 * `IsCompatible` positive and negative instances;
 * a four-bidder LOS greedy auction trace verifying `losWinners`, `losWinnersWithout`,
   `losPayment`, and a counterexample showing that the literal printed text of Figure 11.1 in
   [BlumrosenNisan2007] (p. 274, omitting `k ∈ W`) breaks DSIC;
-* non-trivial bundle-size scaling `v_j* / √(|S_j*| / |S_i*|)` and critical-value computation;
+* non-trivial bundle-size scaling `v_j* / √(|S_j*| / |S_i*|)` and extended critical-value
+  computation in `ℝ≥0∞`;
 * deterministic tie-breaking with identical and distinct bundle sizes;
 * exact sharpness of Lemma 11.10 (`4 = √4 · 2`) on `m = 4` items with `4` overlapping `OPT` bids;
-* empty-bundle bidder inside `losMechanism` (always wins, pays `0`) and emptiness witness showing
-  that `[Nonempty M]` in `losWinners_approx` is tight (`m = 0` gives `1 > √0 · 1`);
+* empty-bundle exclusion and extended critical-value sentinel boundary: empty-bundle bids fail
+  `IsValid`, a DSIC+IR+NPT+LosersPayZero mechanism can reject empty-bundle bidders, `neverWinMech`
+  has `criticalValue = ⊤ ≠ 0` (distinct from `alwaysWinCharge 0`), and `losWinners_approx` holds
+  without `[Nonempty M]`;
 * three one-bidder counterexamples showing every side condition of Lemma 11.9 is tight:
   1. `IsDSIC ∧ IsIR ∧ HasNonnegPayment ∧ IsWeakMonotone` yet `¬ IsMonotone` (tie at `v = 1`);
   2. `LosersPayZero ∧ IsDSIC ∧ HasNonnegPayment` yet `¬ HasCriticalPayments` (missing `IsIR`);
@@ -42,6 +45,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.GameTheory.SingleMinded
 
 open Cslib.GameTheory.CombinatorialAuction.SingleMinded
+open scoped ENNReal
 
 /-! ### Single-minded valuations and compatibility (Def. 11.3 & Def. 11.4) -/
 
@@ -107,13 +111,13 @@ private noncomputable def traceBids : Fin 4 → SingleMindedBid (Fin 3)
 private theorem sqrt_four : Real.sqrt 4 = 2 := by
   rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
 
-private theorem traceBids_nonneg : ∀ i, 0 ≤ (traceBids i).value := by
+private theorem traceBids_valid : ∀ i, (traceBids i).IsValid := by
   intro i
   fin_cases i
-  · norm_num [traceBids]
-  · exact mul_nonneg (by norm_num) (Real.sqrt_nonneg _)
-  · norm_num [traceBids]
-  · exact mul_nonneg (by norm_num) (Real.sqrt_nonneg _)
+  · exact ⟨by decide, by norm_num [traceBids]⟩
+  · exact ⟨by decide, mul_nonneg (by norm_num) (Real.sqrt_nonneg _)⟩
+  · exact ⟨by decide, by norm_num [traceBids]⟩
+  · exact ⟨by decide, mul_nonneg (by norm_num) (Real.sqrt_nonneg _)⟩
 
 private theorem traceBids_scores :
     losScore (traceBids 0) = 10 ∧
@@ -189,11 +193,15 @@ example : losPayment traceBids 2 = 7 := by
     · exact hnd (by decide)
     · exact hki rfl
 
-/-- In contrast to the corrected payment `7`, NRTV's literal text in Figure 11.1 (p. 274) omits
-the winner restriction `k ∈ W` and asks for `∀ k < j, k ≠ i, S_k* ∩ S_j* = ∅`. For `traceBids`
-and winner `i = 2`, bidder `3` fails that literal condition because the **losing** bidder `1`
-overlaps `3` on item `1`. A mechanism imposing the literal payment condition assigns `payment = 0`
-to `2`, enabling a bidder with true bid `⟨{2}, 6⟩` to strictly profit by overbidding `⟨{2}, 8⟩`. -/
+/-- In contrast to the corrected payment `7`, NRTV's printed Figure 11.1 (p. 274) omits two
+conditions compared to Lehmann–O'Callaghan–Shoham (JACM 2002, §10, Definition 10.1, p. 594): both
+the winner restriction `k ∈ W` and the requirement `j ≠ i` (equivalently `j > i` in sorted order).
+This four-bidder test isolates the missing winner restriction `k ∈ W`: for `traceBids` and winner
+`i = 2`, bidder `3` fails the condition `∀ k < j, k ≠ i, S_k* ∩ S_j* = ∅` because the **losing**
+bidder `1` overlaps `3` on item `1`. The test mechanism `literalFig11_1` below already excludes
+`j = i` (and delegates to `losPayment` when the remaining test passes), so assigning `payment = 0`
+to `2` when `k ∈ W` is dropped enables a bidder with true bid `⟨{2}, 6⟩` to strictly profit by
+overbidding `⟨{2}, 8⟩`. -/
 example :
     ∃ (k : Fin 4), k ≠ 2 ∧ losLt traceBids k 3 ∧ k ∉ losWinners traceBids ∧
       ¬ Disjoint (traceBids k).bundle (traceBids 3).bundle := by
@@ -216,7 +224,7 @@ private noncomputable def literalFig11_1 : Mechanism (Fin 4) (Fin 3) where
 example : ¬ literalFig11_1.IsDSIC := by
   intro hdsic
   set trueBid : SingleMindedBid (Fin 3) := ⟨{2}, 6⟩
-  have h := hdsic 2 traceBids trueBid traceBids_nonneg (by norm_num [trueBid])
+  have h := hdsic 2 traceBids trueBid traceBids_valid ⟨by decide, by norm_num [trueBid]⟩
   have hpay_dev : literalFig11_1.payment traceBids 2 = 0 := by
     have hno : ¬ ∃ j : Fin 4, j ≠ 2 ∧
         ¬ Disjoint (traceBids 2).bundle (traceBids j).bundle ∧
@@ -257,8 +265,8 @@ example : ¬ literalFig11_1.IsDSIC := by
 
 /-- Bidder `0` pays `9` (set by `1`, whose score is `9`), while losers `1, 3` pay `0`. -/
 example : losPayment traceBids 0 = 9 ∧ losPayment traceBids 1 = 0 ∧ losPayment traceBids 3 = 0 := by
-  refine ⟨?_, losMechanism_losersPayZero traceBids traceBids_nonneg 1 ?_,
-    losMechanism_losersPayZero traceBids traceBids_nonneg 3 ?_⟩
+  refine ⟨?_, losMechanism_losersPayZero traceBids traceBids_valid 1 ?_,
+    losMechanism_losersPayZero traceBids traceBids_valid 3 ?_⟩
   · have hw0 : (0 : Fin 4) ∈ losWinners traceBids := by rw [traceBids_winners]; decide
     rcases losPayment_eq_first_blocked traceBids hw0 with
       ⟨j, hji, hnd, _, _, _, hpay⟩ | ⟨hnone, _⟩
@@ -292,7 +300,7 @@ private noncomputable def scaledBids : Fin 2 → SingleMindedBid (Fin 4)
   | 1 => ⟨{0}, 2⟩
 
 example : losWinners scaledBids = {0} ∧ losPayment scaledBids 0 = 4 ∧
-    criticalValue losWinners scaledBids 0 = 4 := by
+    criticalValue losWinners scaledBids 0 = ENNReal.ofReal 4 := by
   have hc0 : (Finset.univ : Finset (Fin 4)).card = 4 := by decide
   have hs0 : losScore (scaledBids 0) = 3 := by
     simp only [scaledBids, losScore, hc0, Nat.cast_ofNat, sqrt_four]; norm_num
@@ -323,9 +331,10 @@ example : losWinners scaledBids = {0} ∧ losPayment scaledBids 0 = 4 ∧
       obtain ⟨k, hkW, hki, _, _⟩ := hnone 1 (by decide) (by decide)
       rw [hwin] at hkW
       exact hki (Finset.mem_singleton.1 hkW)
-  have hnn : ∀ i, 0 ≤ (scaledBids i).value := fun i => by fin_cases i <;> norm_num [scaledBids]
-  have hcv : criticalValue losWinners scaledBids 0 = 4 := by
-    rw [← losPayment_eq_criticalValue scaledBids hnn (by rw [hwin]; decide), hpay0]
+  have hval : ∀ i, (scaledBids i).IsValid := fun i => by
+    fin_cases i <;> exact ⟨by decide, by norm_num [scaledBids]⟩
+  have hcv : criticalValue losWinners scaledBids 0 = ENNReal.ofReal 4 := by
+    rw [← (losPayment_eq_criticalValue scaledBids hval (by rw [hwin]; decide)).2, hpay0]
   exact ⟨hwin, hpay0, hcv⟩
 
 /-! ### Deterministic tie-breaking across distinct bundle sizes -/
@@ -420,41 +429,87 @@ example :
   rw [hsum_opt, hsum_w, hcard]
   norm_num [sqrt_four]
 
-/-! ### Empty desired bundle edge case & `IsEmpty M` boundary -/
+/-! ### Empty-bundle exclusion and extended critical-value sentinel boundary -/
 
 private noncomputable def emptyBundleBids : Fin 3 → SingleMindedBid (Fin 2)
   | 0 => ⟨∅, 5⟩
   | 1 => ⟨{0}, 3⟩
   | 2 => ⟨{0, 1}, 1⟩
 
-example : (0 : Fin 3) ∈ losWinners emptyBundleBids ∧
-    losPayment emptyBundleBids 0 = 0 ∧
-    criticalValue losWinners emptyBundleBids 0 = 0 := by
-  have hw0 : (0 : Fin 3) ∈ losWinners emptyBundleBids :=
-    mem_losWinners_of_bundle_empty emptyBundleBids (by rfl)
-  have hp0 : losPayment emptyBundleBids 0 = 0 :=
-    losPayment_eq_zero_of_bundle_empty emptyBundleBids (by rfl)
-  have hnn : ∀ i, 0 ≤ (emptyBundleBids i).value := fun i => by
-    fin_cases i <;> norm_num [emptyBundleBids]
-  have hcv : criticalValue losWinners emptyBundleBids 0 = 0 := by
-    rw [← losPayment_eq_criticalValue emptyBundleBids hnn hw0, hp0]
-  exact ⟨hw0, hp0, hcv⟩
+/-- A bid with empty desired bundle `S* = ∅` is rejected by `SingleMindedBid.IsValid`. -/
+example : ¬ (emptyBundleBids 0).IsValid := by
+  intro h
+  exact Finset.not_nonempty_empty h.1
 
-/-- Tightness of `[Nonempty M]` in `losWinners_approx` (Lemma 11.10, p. 275): on `Empty` (`m = 0`),
-a single positive bid `(∅, 1)` yields `∑ OPT = 1` while `√0 * ∑ W = 0`. -/
+/-- Mechanism identical to `losMechanism` on valid profiles, but explicitly excluding empty-bundle
+bidders from the winner set. Restricting `IsDSIC`, `IsIR`, `LosersPayZero`, and
+`HasNonnegPayment` to valid bid profiles (`IsValid`) allows mechanisms to reject non-normalized
+empty-bundle bids without breaking DSIC. -/
+private noncomputable def rejectEmptyLosMech {N M : Type*} [Fintype N] [LinearOrder N]
+    [DecidableEq M] : Mechanism N M where
+  winners b := (losWinners b).filter fun i => (b i).bundle.Nonempty
+  payment b i := if (b i).bundle.Nonempty then losPayment b i else 0
+
 example :
-    let b : Unit → SingleMindedBid Empty := fun _ => ⟨∅, 1⟩
-    IsCompatible b {()} ∧ losWinners b = {()} ∧
-    ¬ (∑ i ∈ ({()} : Finset Unit), (b i).value ≤
-      Real.sqrt (Fintype.card Empty) * ∑ i ∈ losWinners b, (b i).value) := by
+    (rejectEmptyLosMech (N := Fin 3) (M := Fin 2)).LosersPayZero ∧
+    (rejectEmptyLosMech (N := Fin 3) (M := Fin 2)).IsDSIC ∧
+    (rejectEmptyLosMech (N := Fin 3) (M := Fin 2)).IsIR ∧
+    (rejectEmptyLosMech (N := Fin 3) (M := Fin 2)).HasNonnegPayment ∧
+    (0 : Fin 3) ∉ (rejectEmptyLosMech (N := Fin 3) (M := Fin 2)).winners emptyBundleBids := by
+  have hagree_w : ∀ b : Fin 3 → SingleMindedBid (Fin 2), (∀ j, (b j).IsValid) →
+      (rejectEmptyLosMech (N := Fin 3) (M := Fin 2)).winners b = losWinners b := fun b hb =>
+    Finset.filter_true_of_mem fun i _ => (hb i).1
+  have hagree_p : ∀ b : Fin 3 → SingleMindedBid (Fin 2), (∀ j, (b j).IsValid) → ∀ i,
+      (rejectEmptyLosMech (N := Fin 3) (M := Fin 2)).payment b i = losPayment b i :=
+    fun b hb i => by simp only [rejectEmptyLosMech, (hb i).1, ↓reduceIte]
+  have hagree_u : ∀ i (b : Fin 3 → SingleMindedBid (Fin 2)) (tb : SingleMindedBid (Fin 2)),
+      (∀ j, (b j).IsValid) →
+      (rejectEmptyLosMech (N := Fin 3) (M := Fin 2)).utility i tb b =
+        (losMechanism (N := Fin 3) (M := Fin 2)).utility i tb b := fun i b tb hb => by
+    simp only [Mechanism.utility, hagree_w b hb, hagree_p b hb i]
+    rfl
+  refine ⟨fun b hb i hi => ?_, fun i b tb hb htb => ?_, fun i b hb => ?_, fun b hb i => ?_, ?_⟩
+  · rw [hagree_w b hb] at hi
+    rw [hagree_p b hb i]
+    exact losMechanism_losersPayZero b hb i hi
+  · have hupd : ∀ j, (Function.update b i tb j).IsValid := fun j => by
+      by_cases hji : j = i <;> simp [hji, htb, hb j]
+    rw [hagree_u i b tb hb, hagree_u i _ tb hupd]
+    exact losMechanism_isDSIC i b tb hb htb
+  · rw [hagree_u i b (b i) hb]
+    exact losMechanism_isIR i b hb
+  · rw [hagree_p b hb i]
+    exact losMechanism_hasNonnegPayment b hb i
+  · intro h
+    exact Finset.not_nonempty_empty (Finset.mem_filter.1 h).2
+
+/-- On `M = Empty`, `losWinners_approx` requires no `[Nonempty M]` hypothesis because valid bids
+have nonempty bundles. -/
+example (b : Empty → SingleMindedBid Empty) (hb : ∀ i, (b i).IsValid)
+    (opt : Finset Empty) (hopt : IsCompatible b opt) :
+    ∑ i ∈ opt, (b i).value ≤
+      Real.sqrt (Fintype.card Empty) * ∑ i ∈ losWinners b, (b i).value :=
+  losWinners_approx b hb opt hopt
+
+/-- Constant-losing mechanism: its extended critical value is `⊤` (not `0`), separating
+unreachable allocations from zero-price always-winning allocations. -/
+private def neverWinMech : Mechanism Unit Unit where
+  winners _ := ∅
+  payment _ _ := 0
+
+example :
+    let b : Unit → SingleMindedBid Unit := fun _ => ⟨{()}, 5⟩
+    criticalValue neverWinMech.winners b () = ⊤ ∧
+    criticalValue (fun _ : Unit → SingleMindedBid Unit => ({()} : Finset Unit)) b () = 0 ∧
+    criticalValue neverWinMech.winners b () ≠
+      criticalValue (fun _ : Unit → SingleMindedBid Unit => ({()} : Finset Unit)) b () := by
   intro b
-  have hwin : losWinners b = {()} := by
-    ext x
-    cases x
-    simpa using mem_losWinners_of_bundle_empty b rfl
-  refine ⟨fun i _ j _ h => (h (Subsingleton.elim i j)).elim, hwin, ?_⟩
-  rw [hwin]
-  simp [b]
+  have htop : criticalValue neverWinMech.winners b () = ⊤ :=
+    criticalValue_eq_top_iff.2 fun _ _ => Finset.notMem_empty ()
+  have hzero : criticalValue (fun _ : Unit → SingleMindedBid Unit => ({()} : Finset Unit)) b () =
+      0 :=
+    le_antisymm (sInf_le ⟨0, le_rfl, ENNReal.ofReal_zero, Finset.mem_singleton_self ()⟩) zero_le
+  exact ⟨htop, hzero, by rw [htop, hzero]; exact ENNReal.top_ne_zero⟩
 
 /-! ### Lemma 11.9 tightness counterexamples (one bidder each) -/
 
@@ -497,7 +552,7 @@ example :
     simp only [tieBoundaryMech]
     split_ifs with h <;> simp [h]
   have hwm : IsWeakMonotone tieBoundaryMech.winners := by
-    intro i b S' v' _ hwin _ hlt
+    intro i b S' v' _ hwin _ _ hlt
     cases i
     have hv : 1 ≤ (b ()).value := by
       rcases (hwin_iff b).1 hwin with ⟨_, h⟩ | ⟨_, h⟩ <;> linarith
@@ -513,31 +568,35 @@ example :
     have hpay : tieBoundaryMech.payment b () = 1 := by
       simp only [tieBoundaryMech, hcond, ↓reduceIte]
     rw [hpay]
+    refine ⟨by norm_num, ?_⟩
     symm
     apply le_antisymm
-    · rw [← csInf_Ioi (a := (1 : ℝ))]
-      refine csInf_le_csInf ⟨0, fun _ h => h.1⟩ Set.nonempty_Ioi fun z hz => ?_
-      have hz1 : 1 < z := hz
-      refine ⟨by linarith, (hwin_iff _).2 ?_⟩
-      simp only [Function.update_self]
-      by_cases hS : (b ()).bundle = Finset.univ
-      · exact Or.inl ⟨hS, hz1.le⟩
-      · exact Or.inr ⟨hS, hz1⟩
-    · refine le_csInf ⟨2, by norm_num, (hwin_iff _).2 ?_⟩ ?_
-      · simp only [Function.update_self]
+    · refine ENNReal.le_of_forall_pos_le_add fun ε hε _ => ?_
+      have hwin_eps : () ∈ tieBoundaryMech.winners
+          (Function.update b () ⟨(b ()).bundle, 1 + (ε : ℝ)⟩) := by
+        rw [hwin_iff]
+        simp only [Function.update_self]
+        have hpos : (0 : ℝ) < ε := NNReal.coe_pos.2 hε
         by_cases hS : (b ()).bundle = Finset.univ
-        · exact Or.inl ⟨hS, by norm_num⟩
-        · exact Or.inr ⟨hS, by norm_num⟩
-      · rintro z ⟨_, hzwin⟩
-        rcases (hwin_iff _).1 hzwin with ⟨_, h⟩ | ⟨_, h⟩ <;>
-          simp only [Function.update_self] at h <;> linarith
+        · exact Or.inl ⟨hS, by linarith⟩
+        · exact Or.inr ⟨hS, by linarith⟩
+      calc criticalValue tieBoundaryMech.winners b ()
+          ≤ ENNReal.ofReal (1 + (ε : ℝ)) :=
+            criticalValue_le_of_mem (by positivity) hwin_eps
+        _ = ENNReal.ofReal 1 + (ε : ℝ≥0∞) := by
+            rw [ENNReal.ofReal_add (by norm_num) (NNReal.coe_nonneg ε), ENNReal.ofReal_coe_nnreal]
+    · refine le_sInf ?_
+      rintro _ ⟨z, _, rfl, hzwin⟩
+      apply ENNReal.ofReal_le_ofReal
+      rcases (hwin_iff _).1 hzwin with ⟨_, h⟩ | ⟨_, h⟩ <;>
+        simp only [Function.update_self] at h <;> linarith
   have hchar := (Mechanism.isDSIC_and_isIR_and_hasNonnegPayment_iff h0).2 ⟨hwm, hcrit⟩
   refine ⟨h0, hchar.1, hchar.2.1, hchar.2.2, hwm, ?_⟩
   intro hmono
   let b : Unit → SingleMindedBid (Fin 2) := fun _ => ⟨Finset.univ, 1⟩
   have hwin : () ∈ tieBoundaryMech.winners b := (hwin_iff b).2 (Or.inl ⟨rfl, le_rfl⟩)
-  have hkeep := hmono () b {0} 1 (fun _ => by norm_num [b]) hwin
-    (by decide) (by norm_num [b])
+  have hkeep := hmono () b {0} 1 (fun _ => ⟨by decide, by norm_num [b]⟩) hwin
+    (by decide) (by decide) (by norm_num [b])
   rcases (hwin_iff _).1 hkeep with ⟨heq, _⟩ | ⟨_, hlt⟩
   · exact absurd heq (by decide)
   · simp [Function.update_self] at hlt
@@ -555,6 +614,7 @@ private theorem alwaysWinCharge_losersPayZero (c : ℝ) : (alwaysWinCharge c).Lo
 private theorem alwaysWinCharge_isDSIC (c : ℝ) : (alwaysWinCharge c).IsDSIC := by
   intro i b trueBid _ ht
   cases i
+  have htv := ht.2
   simp only [Mechanism.utility, alwaysWinCharge, Finset.mem_singleton_self, ↓reduceIte,
     Function.update_self, SingleMindedBid.eval_self]
   by_cases hsub : trueBid.bundle ⊆ (b ()).bundle
@@ -568,18 +628,24 @@ example :
     ¬ (alwaysWinCharge 10).IsIR ∧
     ¬ (alwaysWinCharge 10).HasCriticalPayments := by
   have hnn : (alwaysWinCharge 10).HasNonnegPayment := fun _ _ _ => by norm_num [alwaysWinCharge]
+  have hval0 : ∀ j : Unit, (⟨{()}, 0⟩ : SingleMindedBid Unit).IsValid :=
+    fun _ => ⟨Finset.singleton_nonempty (), le_rfl⟩
   have hnotIR : ¬ (alwaysWinCharge 10).IsIR := by
     intro hir
-    have h := hir () (fun _ => ⟨∅, 0⟩) (fun _ => le_rfl)
+    have h := hir () (fun _ => ⟨{()}, 0⟩) hval0
     simp [Mechanism.utility, alwaysWinCharge, SingleMindedBid.eval] at h
     linarith
   have hnotCrit : ¬ (alwaysWinCharge 10).HasCriticalPayments := by
     intro hc
-    have h := hc (fun _ => ⟨∅, 0⟩) (fun _ => le_rfl) () (Finset.mem_singleton_self ())
-    have hcv : criticalValue (alwaysWinCharge 10).winners (fun _ => ⟨∅, 0⟩) () ≤ 0 :=
+    have h := (hc (fun _ => ⟨{()}, 0⟩) hval0 () (Finset.mem_singleton_self ())).2
+    have hcv : criticalValue (alwaysWinCharge 10).winners (fun _ => ⟨{()}, 0⟩) () ≤
+        ENNReal.ofReal 0 :=
       criticalValue_le_of_mem le_rfl (Finset.mem_singleton_self ())
-    have hp : (alwaysWinCharge 10).payment (fun _ => ⟨∅, 0⟩) () = 10 := rfl
-    linarith
+    have hp : (alwaysWinCharge 10).payment (fun _ => ⟨{()}, 0⟩) () = 10 := rfl
+    rw [hp] at h
+    have hle : ENNReal.ofReal 10 ≤ ENNReal.ofReal 0 := h.le.trans hcv
+    rw [ENNReal.ofReal_le_ofReal_iff le_rfl] at hle
+    norm_num at hle
   exact ⟨alwaysWinCharge_losersPayZero 10, alwaysWinCharge_isDSIC 10, hnn, hnotIR, hnotCrit⟩
 
 /-- Counterexample 3: constant-win mechanism with negative payment `-5` (positive transfer).
@@ -591,23 +657,23 @@ example :
     (alwaysWinCharge (-5)).IsIR ∧
     ¬ (alwaysWinCharge (-5)).HasNonnegPayment ∧
     ¬ (alwaysWinCharge (-5)).HasCriticalPayments := by
+  have hval0 : ∀ j : Unit, (⟨{()}, 0⟩ : SingleMindedBid Unit).IsValid :=
+    fun _ => ⟨Finset.singleton_nonempty (), le_rfl⟩
   have hir : (alwaysWinCharge (-5)).IsIR := fun i b hb => by
     cases i
-    have h := hb ()
+    have h := (hb ()).2
     simp only [Mechanism.utility, alwaysWinCharge, Finset.mem_singleton_self, ↓reduceIte,
       SingleMindedBid.eval_self]
     linarith
   have hnotNN : ¬ (alwaysWinCharge (-5)).HasNonnegPayment := by
     intro hnn
-    have h := hnn (fun _ => ⟨∅, 0⟩) (fun _ => le_rfl) ()
+    have h := hnn (fun _ => ⟨{()}, 0⟩) hval0 ()
     simp [alwaysWinCharge] at h
     linarith
   have hnotCrit : ¬ (alwaysWinCharge (-5)).HasCriticalPayments := by
     intro hc
-    have h := hc (fun _ => ⟨∅, 0⟩) (fun _ => le_rfl) () (Finset.mem_singleton_self ())
-    have hcv : 0 ≤ criticalValue (alwaysWinCharge (-5)).winners (fun _ => ⟨∅, 0⟩) () :=
-      criticalValue_nonneg _ _ _
-    have hp : (alwaysWinCharge (-5)).payment (fun _ => ⟨∅, 0⟩) () = -5 := rfl
+    have h := (hc (fun _ => ⟨{()}, 0⟩) hval0 () (Finset.mem_singleton_self ())).1
+    have hp : (alwaysWinCharge (-5)).payment (fun _ => ⟨{()}, 0⟩) () = -5 := rfl
     linarith
   exact ⟨alwaysWinCharge_losersPayZero (-5), alwaysWinCharge_isDSIC (-5), hir, hnotNN, hnotCrit⟩
 
@@ -623,8 +689,8 @@ example : ¬ IsWeakMonotone antiMonotoneMech.winners ∧ ¬ antiMonotoneMech.IsD
     intro hm
     let b : Unit → SingleMindedBid Unit := fun _ => ⟨Finset.univ, 1⟩
     have hwin : () ∈ antiMonotoneMech.winners b := by simp [antiMonotoneMech, b]
-    have h2 := hm () b Finset.univ 5 (fun _ => by norm_num [b]) hwin
-      (Finset.Subset.rfl) (by norm_num [b])
+    have h2 := hm () b Finset.univ 5 (fun _ => ⟨Finset.univ_nonempty, by norm_num [b]⟩) hwin
+      Finset.univ_nonempty Finset.Subset.rfl (by norm_num [b])
     simp [antiMonotoneMech] at h2
   exact ⟨hnm, fun hdsic => hnm (Mechanism.isWeakMonotone_of_isDSIC h0 hdsic)⟩
 
