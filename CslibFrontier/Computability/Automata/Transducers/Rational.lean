@@ -27,10 +27,23 @@ CSLib's `Cslib.Automata.Transducer` interface:
   relation, and a `Transducer` instance.
 * Closure under morphisms, inverse morphisms, regular intersections, and composition
   (`ofHom`, `ofPreimage`, `exists_ofInterRegular`, `comp`).
-* **Nivat's theorem** (`exists_nivat_representation`, [Nivat1968]): for every rational transducer
-  `T` over finite alphabets `Σᵢ, Σₒ`, there exist a finite alphabet `E`, morphisms `h : E* → Σᵢ*`,
+* **Nivat's theorem** (`exists_nivat_representation`, [Nivat1968]; [MateescuSalomaa1997], Vol. 1,
+  Ch. 4, §3.2, Theorem 3.8, p. 207; unrestricted iff in `exists_translates_iff_iff`, [Yu1997],
+  Vol. 1, Ch. 2, §2.4, Theorem 2.15, p. 68): for every rational transducer `T` over finite
+  alphabets `Σᵢ, Σₒ`, there exist a finite alphabet `E`, morphisms `h : E* → Σᵢ*`,
   `g : E* → Σₒ*`, and a regular language `R ⊆ E*` such that `T(L) = g(h⁻¹(L) ∩ R)` for every
-  language `L ⊆ Σᵢ*`; moreover, if `T` is `ε`-free, then `g` is `ε`-free (`∀ e, g [e] ≠ []`).
+  language `L ⊆ Σᵢ*`; moreover, if `T` is step-nonerasing (`IsStepNonerasing`), then `g` is
+  `ε`-free (`∀ e, g [e] ≠ []`). In [MateescuSalomaa1997] (Vol. 1, Ch. 4, §3.2, pp. 205–206),
+  a-transducers are defined with single-letter-or-`ε` moves and their `λ`-free predicate on
+  p. 206 is exactly `IsStepNonerasing` for that model; they also distinguish the broader
+  word-move model and explain why normalizing word moves to single-letter moves can lose
+  `λ`-freeness. Because single-letter moves read at most one symbol per step,
+  `IsStepNonerasing` forces `u.length ≤ v.length` (`IsStepNonerasing.length_le`), and the unary
+  boundary witness below (`[(), ()] ↦ [()]`) rules out the `ε`-free Nivat converse for
+  step-nonerasing single-letter moves. For a word-move transducer model, the `ε`-free Nivat
+  converse holds by labeling each edge for `e` of a DFA for `R` with `(h [e], g [e])`; the
+  `ε`-free Nivat converse for word-move transducers remains open here only as a formalization
+  gap (this module formalizes the single-letter move model).
 
 `RationalTransducer` complements CSLib's `Cslib.Automata.NA.εTransducer`: whereas
 `NA.εTransducer` requires `[HasTau]`/`[DecidableEqTau]` instances on its input and output
@@ -45,7 +58,10 @@ and bundles `Finite State` (with a single initial state) as needed for Nivat's t
 * `Cslib.Automata.RationalTransducer`: finite-state rational transducer.
 * `Cslib.Automata.RationalTransducer.IDStep`, `IDSteps`, `Run`: operational semantics.
 * `Cslib.Automata.RationalTransducer.apply`: induced language transformation `T(L)`.
-* `Cslib.Automata.RationalTransducer.IsEpsFree`: predicate for `ε`-free (nonerasing) transducers.
+* `Cslib.Automata.RationalTransducer.IsStepNonerasing`: predicate for step-nonerasing
+  single-letter transducers (every move writes an output letter, matching the `λ`-free predicate
+  of [MateescuSalomaa1997], Vol. 1, Ch. 4, §3.2, p. 206, for single-letter-or-`ε` moves; forces
+  non-length-decreasing runs and is strictly narrower than word-move `ε`-free a-transducers).
 * `Cslib.Automata.RationalTransducer.between`, `inv`, `ofHom`, `ofPreimage`, `comp`: transducer
   combinators.
 
@@ -53,15 +69,17 @@ and bundles `Finite State` (with a single initial state) as needed for Nivat's t
 
 * `Cslib.Automata.RationalTransducer.run_iff_idSteps`: equivalence of `Run` and instantaneous
   description derivations.
+* `Cslib.Automata.RationalTransducer.IsStepNonerasing.length_le`: step-nonerasing single-letter
+  transducers are non-length-decreasing (`u.length ≤ v.length`).
 * `Cslib.Automata.RationalTransducer.apply_ofHom`,
   `Cslib.Automata.RationalTransducer.apply_ofPreimage`,
   `Cslib.Automata.RationalTransducer.exists_ofInterRegular`,
   `Cslib.Automata.RationalTransducer.apply_comp`: rational transduction combinators and composition.
-* `Cslib.Automata.RationalTransducer.exists_nivat_representation`: Nivat's theorem ([Nivat1968],
-  [MateescuSalomaa1997]).
+* `Cslib.Automata.RationalTransducer.exists_nivat_representation`: Nivat's theorem ([Nivat1968];
+  [MateescuSalomaa1997], Vol. 1, Ch. 4, §3.2, Theorem 3.8, p. 207).
 * `Cslib.Automata.RationalTransducer.exists_translates_iff_iff`: a relation is computed by a
   rational transducer iff it is `{(h w, g w) | w ∈ R}` for a regular `R` and morphisms `h`, `g`
-  ([Yu1997], Theorem 2.15).
+  ([Yu1997], Vol. 1, Ch. 2, §2.4, Theorem 2.15, p. 68).
 
 ## References
 
@@ -237,9 +255,41 @@ theorem translates_iff_idSteps {u : List α} {v : List β} :
 @[simp] theorem mem_apply {L : Language α} {v : List β} :
     v ∈ T.apply L ↔ ∃ u ∈ L, Transducer.Translates T u v := Iff.rfl
 
-/-- A rational transducer is `ε`-free if no move writes the empty word [MateescuSalomaa1997]. -/
-@[expose] def IsEpsFree : Prop :=
+/-- A single-letter rational transducer is *step-nonerasing* if every move writes an output letter
+(`m.output.isSome`).
+
+In [MateescuSalomaa1997] (Vol. 1, Ch. 4, §3.2, pp. 205–206), a-transducers are defined with
+single-letter-or-`ε` moves and their `λ`-free predicate on p. 206 is exactly `IsStepNonerasing`
+for that model. Because each `Move` reads at most one input letter and writes at most one output
+letter, every translation of a step-nonerasing `RationalTransducer` is non-length-decreasing
+(`IsStepNonerasing.length_le`). As [MateescuSalomaa1997] (Vol. 1, Ch. 4, §3.2, pp. 205–206) also
+note when distinguishing the broader word-move model (moves in `Σᵢ* × S × S × Σₒ⁺`, which can
+shorten words such as `a^(2n) ↦ a^n`), normalizing word-move transitions to single-letter moves
+can lose `λ`-freeness, so `IsStepNonerasing` is strictly narrower than word-move `ε`-free
+a-transducers. -/
+@[expose] def IsStepNonerasing : Prop :=
   ∀ m ∈ T.moves, m.output.isSome
+
+/-- Every translation accepted by a step-nonerasing single-letter `RationalTransducer` is
+non-length-decreasing (`u.length ≤ v.length`). -/
+theorem IsStepNonerasing.length_le {T : RationalTransducer α β} (hT : T.IsStepNonerasing)
+    {u : List α} {v : List β} (ht : Transducer.Translates T u v) :
+    u.length ≤ v.length := by
+  have hrun_le : ∀ {s s' u v}, T.Run s s' u v → u.length ≤ v.length := by
+    intro s s' u v hrun
+    induction hrun with
+    | refl => exact Nat.le_refl 0
+    | @step _ _ m _ _ hm _ _ ih =>
+      have hout : m.output.toList.length = 1 := by
+        cases ho : m.output with
+        | none => exact absurd (hT _ hm) (by simp [ho])
+        | some _ => simp
+      have hin : m.input.toList.length ≤ 1 := by
+        cases m.input <;> simp
+      simp only [List.length_append]
+      omega
+  obtain ⟨_, -, hrun⟩ := ht
+  exact hrun_le hrun
 
 /-- Restrict `T` to start at state `s` and accept solely at state `s'`. -/
 abbrev between (s s' : T.State) : RationalTransducer α β where
@@ -363,8 +413,15 @@ or emitting letter `i` of `h [a]`. -/
 private abbrev HomState (h : Language.Hom α β) : Type :=
   Option (Σ a : α, Fin (h [a]).length)
 
+/-- Next state after emitting a letter at index `k - 1` of `h [a]`: `some ⟨a, ⟨k, _⟩⟩` if further
+letters remain, otherwise `none`. -/
+private def homNext (h : Language.Hom α β) (a : α) (k : ℕ) : HomState h :=
+  if hk : k < (h [a]).length then some ⟨a, ⟨k, hk⟩⟩ else none
+
 /-- Rational transducer realizing the morphism `h : Language.Hom α β` over a finite input alphabet
-`α` [MateescuSalomaa1997]. -/
+`α` [MateescuSalomaa1997]. When `h [a]` is nonempty, the reading move emits `(h [a])[0]` directly
+(returning to `none` if `(h [a]).length = 1`, otherwise entering `some ⟨a, ⟨1, _⟩⟩`), so `ofHom h`
+is step-nonerasing if and only if `h` is `ε`-free (`isStepNonerasing_ofHom_iff`). -/
 def ofHom [Finite α] (h : Language.Hom α β) : RationalTransducer α β where
   State := HomState h
   finiteState := by
@@ -375,44 +432,37 @@ def ofHom [Finite α] (h : Language.Hom α β) : RationalTransducer α β where
   moves :=
     {m | (∃ a : α, h [a] = [] ∧ m = ⟨some a, none, none, none⟩) ∨
       (∃ (a : α) (hpos : 0 < (h [a]).length),
-        m = ⟨some a, none, some ⟨a, ⟨0, hpos⟩⟩, none⟩) ∨
-      (∃ (a : α) (i : Fin (h [a]).length) (hi : i.val + 1 < (h [a]).length),
-        m = ⟨none, some ⟨a, i⟩, some ⟨a, ⟨i.val + 1, hi⟩⟩, some (h [a])[i]⟩) ∨
-      (∃ (a : α) (i : Fin (h [a]).length), i.val + 1 = (h [a]).length ∧
-        m = ⟨none, some ⟨a, i⟩, none, some (h [a])[i]⟩)}
+        m = ⟨some a, none, homNext h a 1, some (h [a])[0]⟩) ∨
+      (∃ (a : α) (i : Fin (h [a]).length),
+        m = ⟨none, some ⟨a, i⟩, homNext h a (i.val + 1), some (h [a])[i]⟩)}
 
-private theorem ofHom_run_suffix [Finite α] (h : Language.Hom α β) (a : α) :
-    ∀ (k : ℕ) (hk : k < (h [a]).length),
-      (ofHom h).Run (some ⟨a, ⟨k, hk⟩⟩) none [] ((h [a]).drop k) := by
-  intro k hk
-  have hdec : ∀ d (k : ℕ) (hk : k < (h [a]).length), (h [a]).length - k = d →
-      (ofHom h).Run (some ⟨a, ⟨k, hk⟩⟩) none [] ((h [a]).drop k) := by
-    intro d
-    induction d with
-    | zero => intro k hk h0; omega
-    | succ d ih =>
-      intro k hk hd
-      by_cases hlast : k + 1 < (h [a]).length
-      · have hstep : Move.mk none (some ⟨a, ⟨k, hk⟩⟩) (some ⟨a, ⟨k + 1, hlast⟩⟩)
-            (some (h [a])[k]) ∈ (ofHom h).moves :=
-          .inr (.inr (.inl ⟨a, ⟨k, hk⟩, hlast, rfl⟩))
-        have hrest := ih (k + 1) hlast (by omega)
-        have hdrop : (h [a]).drop k = (h [a])[k] :: (h [a]).drop (k + 1) :=
-          List.drop_eq_getElem_cons hk
-        have hrun := MovesRun.step hstep hrest rfl
-        simp only [Option.toList_none, Option.toList_some, List.nil_append,
-          List.singleton_append] at hrun
-        rwa [hdrop]
-      · have heq : k + 1 = (h [a]).length := by omega
-        have hstep : Move.mk none (some ⟨a, ⟨k, hk⟩⟩) none (some (h [a])[k]) ∈ (ofHom h).moves :=
-          .inr (.inr (.inr ⟨a, ⟨k, hk⟩, heq, rfl⟩))
-        have hdrop : (h [a]).drop k = [(h [a])[k]] := by
-          rw [List.drop_eq_getElem_cons hk, List.drop_of_length_le (by omega)]
-        have hrun := MovesRun.step hstep (.refl none) rfl
-        simp only [Option.toList_none, Option.toList_some, List.nil_append,
-          List.singleton_append] at hrun
-        rwa [hdrop]
-  exact hdec ((h [a]).length - k) k hk rfl
+/-- `ofHom h` is step-nonerasing if and only if `h` is `ε`-free (`∀ a, h [a] ≠ []`). -/
+theorem isStepNonerasing_ofHom_iff [Finite α] (h : Language.Hom α β) :
+    (ofHom h).IsStepNonerasing ↔ ∀ a : α, h [a] ≠ [] := by
+  constructor
+  · intro hne a ha
+    have hm : Move.mk (some a) (none : HomState h) none none ∈ (ofHom h).moves :=
+      .inl ⟨a, ha, rfl⟩
+    exact Bool.false_ne_true (hne _ hm)
+  · intro hh m hm
+    rcases hm with ⟨a, ha, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩
+    · exact absurd ha (hh a)
+    · rfl
+    · rfl
+
+private theorem ofHom_run_suffix [Finite α] (h : Language.Hom α β) (a : α) (k : ℕ) :
+    (ofHom h).Run (homNext h a k) none [] ((h [a]).drop k) := by
+  unfold homNext
+  split_ifs with hk
+  · have hstep : Move.mk none (some ⟨a, ⟨k, hk⟩⟩) (homNext h a (k + 1)) (some (h [a])[k]) ∈
+        (ofHom h).moves := .inr (.inr ⟨a, ⟨k, hk⟩, rfl⟩)
+    have hrun := MovesRun.step hstep (ofHom_run_suffix h a (k + 1)) rfl
+    rw [List.drop_eq_getElem_cons hk]
+    simpa only [Option.toList_none, Option.toList_some, List.nil_append, List.singleton_append]
+      using hrun
+  · rw [List.drop_of_length_le (Nat.le_of_not_lt hk)]
+    exact .refl none
+termination_by (h [a]).length - k
 
 private theorem ofHom_run_sound [Finite α] (h : Language.Hom α β) :
     ∀ {s : HomState h} {u : List α} {v : List β},
@@ -420,6 +470,17 @@ private theorem ofHom_run_sound [Finite α] (h : Language.Hom α β) :
         match s with
         | none => v = h u
         | some ⟨a, i⟩ => v = (h [a]).drop i.val ++ h u := by
+  have hnext (a : α) (k : ℕ) (u' : List α) (v' : List β) :
+      (match homNext h a k with
+        | none => v' = h u'
+        | some ⟨a, i⟩ => v' = (h [a]).drop i.val ++ h u') →
+      v' = (h [a]).drop k ++ h u' := by
+    unfold homNext
+    split_ifs with hk
+    · exact id
+    · intro hv
+      rw [List.drop_of_length_le (Nat.le_of_not_lt hk), List.nil_append]
+      exact hv
   intro s u v hrun
   generalize hs' : (none : HomState h) = s' at hrun
   induction hrun with
@@ -429,57 +490,44 @@ private theorem ofHom_run_sound [Finite α] (h : Language.Hom α β) :
   | @step s₁ s₂ m u' v' hm _ hs ih =>
     subst hs
     have ih' := ih hs'
-    rcases hm with ⟨a, ha, rfl⟩ | ⟨a, hpos, rfl⟩ | ⟨a, i, hi, rfl⟩ | ⟨a, i, hi, rfl⟩
-    · simp only [Option.toList_some, Option.toList_none, List.singleton_append, List.nil_append]
-      rw [Language.Hom.map_cons, ha, List.nil_append]
-      exact ih'
-    · simp only [Option.toList_some, Option.toList_none, List.singleton_append, List.nil_append]
-      rw [Language.Hom.map_cons]
-      simpa only [List.drop_zero] using ih'
-    · simp only [Option.toList_none, Option.toList_some, List.nil_append,
-        List.singleton_append] at ih' ⊢
+    rcases hm with ⟨a, ha, rfl⟩ | ⟨a, hpos, rfl⟩ | ⟨a, i, rfl⟩
+    · simpa [Language.Hom.map_cons, ha] using ih'
+    · have hv := hnext a 1 u' v' ih'
+      simp only [Option.toList_some, List.singleton_append]
+      conv_rhs =>
+        rw [Language.Hom.map_cons, ← List.drop_zero (l := h [a]), List.drop_eq_getElem_cons hpos]
+      rw [List.cons_append]
+      exact congrArg _ hv
+    · have hv := hnext a (i.val + 1) u' v' ih'
+      simp only [Option.toList_none, Option.toList_some, List.nil_append, List.singleton_append]
       change (h [a])[i.val] :: v' = (h [a]).drop i.val ++ h u'
-      rw [ih', ← List.cons_append, ← List.drop_eq_getElem_cons i.isLt]
-    · simp only [Option.toList_none, Option.toList_some, List.nil_append,
-        List.singleton_append] at ih' ⊢
-      change (h [a])[i.val] :: v' = (h [a]).drop i.val ++ h u'
-      rw [ih', List.drop_eq_getElem_cons i.isLt, List.drop_of_length_le (by omega),
-        List.cons_append, List.nil_append]
+      rw [hv, ← List.cons_append, ← List.drop_eq_getElem_cons i.isLt]
 
 theorem translates_ofHom_iff [Finite α] (h : Language.Hom α β) {u : List α} {v : List β} :
     Transducer.Translates (ofHom h) u v ↔ h u = v := by
   simp only [translates_iff]
   change (∃ sf ∈ ({none} : Set (HomState h)), (ofHom h).Run none sf u v) ↔ h u = v
   simp only [Set.mem_singleton_iff, exists_eq_left]
-  constructor
-  · intro hrun
-    exact (ofHom_run_sound h hrun).symm
-  · rintro rfl
-    induction u with
-    | nil =>
-      rw [Language.Hom.map_nil]
-      exact MovesRun.refl none
-    | cons a u ih =>
-      rw [Language.Hom.map_cons]
-      rcases hnil : h [a] with _ | ⟨b, rest⟩
-      · have hm : Move.mk (some a) (none : HomState h) none none ∈ (ofHom h).moves :=
-          .inl ⟨a, hnil, rfl⟩
-        have hrun := MovesRun.step hm ih rfl
-        simp only [Option.toList_some, Option.toList_none, List.singleton_append,
-          List.nil_append] at hrun
-        simpa only [List.nil_append] using hrun
-      · have hpos : 0 < (h [a]).length := by simp [hnil]
-        have hm : Move.mk (some a) (none : HomState h) (some ⟨a, ⟨0, hpos⟩⟩) none ∈
-            (ofHom h).moves := .inr (.inl ⟨a, hpos, rfl⟩)
-        have h1 : (ofHom h).Run none none [a] (h [a]) := by
-          have hsuf := ofHom_run_suffix h a 0 hpos
-          have hrun := MovesRun.step hm hsuf rfl
-          simp only [Option.toList_some, Option.toList_none, List.singleton_append,
-            List.nil_append, List.drop_zero] at hrun
-          exact hrun
-        have hcomb := h1.trans ih
-        simp only [List.singleton_append] at hcomb
-        rwa [← hnil]
+  refine ⟨fun hrun => (ofHom_run_sound h hrun).symm, ?_⟩
+  rintro rfl
+  induction u with
+  | nil =>
+    rw [Language.Hom.map_nil]
+    exact .refl none
+  | cons a u ih =>
+    rw [Language.Hom.map_cons]
+    by_cases hnil : h [a] = []
+    · have hm : Move.mk (some a) (none : HomState h) none none ∈ (ofHom h).moves :=
+        .inl ⟨a, hnil, rfl⟩
+      simpa [hnil] using MovesRun.step hm ih rfl
+    · have hpos : 0 < (h [a]).length := List.length_pos_iff.mpr hnil
+      have hm : Move.mk (some a) (none : HomState h) (homNext h a 1) (some (h [a])[0]) ∈
+          (ofHom h).moves := .inr (.inl ⟨a, hpos, rfl⟩)
+      have h1 : (ofHom h).Run none none [a] (h [a]) := by
+        have hrun := MovesRun.step hm (ofHom_run_suffix h a 1) rfl
+        simp only [Option.toList_some, List.singleton_append, List.append_nil] at hrun
+        rwa [← List.drop_eq_getElem_cons hpos, List.drop_zero] at hrun
+      simpa using h1.trans ih
 
 /-- Every morphism over a finite input alphabet is realized by a rational transducer
 [MateescuSalomaa1997]. -/
@@ -686,14 +734,25 @@ private theorem run_iff_exists_validChain (T : RationalTransducer α β)
     | nil s => exact .refl s
     | cons e hs _ ih => exact MovesRun.step e.property ih hs
 
-/-- **Nivat's Theorem** [Nivat1968; MateescuSalomaa1997]: for every rational transducer `T` over
-finite alphabets `α, β`, there exist a finite alphabet `E`, morphisms `h : E* → α*` and
-`g : E* → β*`, and a regular language `R ⊆ E*` such that `T(L) = g(h⁻¹(L) ∩ R)` for every language
-`L ⊆ α*`. Moreover, if `T` is `ε`-free, then `g` is `ε`-free (`∀ e, g [e] ≠ []`). -/
+/-- **Nivat's Theorem** ([Nivat1968]; [MateescuSalomaa1997], Vol. 1, Ch. 4, §3.2, Theorem 3.8,
+p. 207): for every rational transducer `T` over finite alphabets `α, β`, there exist a finite
+alphabet `E`, morphisms `h : E* → α*` and `g : E* → β*`, and a regular language `R ⊆ E*` such
+that `T(L) = g(h⁻¹(L) ∩ R)` for every language `L ⊆ α*`. Moreover, if `T` is step-nonerasing
+(`T.IsStepNonerasing`), then `g` is `ε`-free (`∀ e, g [e] ≠ []`).
+
+In [MateescuSalomaa1997] (Vol. 1, Ch. 4, §3.2, pp. 205–206), a-transducers are defined using
+single-letter-or-`ε` moves, their `λ`-free predicate on p. 206 is exactly `IsStepNonerasing` for
+that model, and they distinguish the broader word-move model and explain why normalizing word
+moves to single-letter moves can lose `λ`-freeness. Accordingly, the `ε`-free converse does not
+hold for `T.IsStepNonerasing` on single-letter `RationalTransducer`s (`T.IsStepNonerasing` forces
+`u.length ≤ v.length` by `IsStepNonerasing.length_le`, whereas Nivat maps with `ε`-free `g` can
+shorten words such as `a^(2n) ↦ a^n`, realized by a word-move `ε`-free a-transducer). For the
+unrestricted iff characterization of rational relations, see `exists_translates_iff_iff`
+([Yu1997], Vol. 1, Ch. 2, §2.4, Theorem 2.15, p. 68). -/
 theorem exists_nivat_representation [Finite α] [Finite β] (T : RationalTransducer α β) :
     ∃ (E : Type) (_ : Finite E) (h : Language.Hom E α) (g : Language.Hom E β) (R : Language E),
       R.IsRegular ∧
-      (T.IsEpsFree → ∀ e : E, g [e] ≠ []) ∧
+      (T.IsStepNonerasing → ∀ e : E, g [e] ≠ []) ∧
       ∀ L : Language α, T.apply L = (L.preimage h ⊓ R).image g := by
   classical
   let E := {m : Move T.State α β // m ∈ T.moves}
@@ -788,6 +847,46 @@ theorem exists_translates_iff_iff [Finite α] [Finite β] (ρ : List α → List
     rw [apply_comp, apply_comp, apply_ofPreimage, hTR, apply_ofHom]
 
 end Nivat
+
+/-! ### Boundary witnesses -/
+
+section Witnesses
+
+/-- Positive witness: `ofHom` of the identity morphism is step-nonerasing. -/
+private example : (ofHom (Language.Hom.lift fun a : Bool => [a])).IsStepNonerasing :=
+  (isStepNonerasing_ofHom_iff _).mpr fun _ => List.cons_ne_nil _ _
+
+/-- Positive witness: `ofHom` of a multi-letter non-erasing morphism is step-nonerasing and
+translates `[true]` to `[true, true]`. -/
+private example :
+    let h : Language.Hom Bool Bool := Language.Hom.lift fun a => [a, a]
+    (ofHom h).IsStepNonerasing ∧ Transducer.Translates (ofHom h) [true] [true, true] :=
+  ⟨(isStepNonerasing_ofHom_iff _).mpr fun _ => List.cons_ne_nil _ _,
+   (translates_ofHom_iff _).mpr rfl⟩
+
+/-- Positive witness: every DFA-intersection transducer `ofDFA M` is step-nonerasing. -/
+private example (M : DFA Bool Unit) : (ofDFA M).IsStepNonerasing := by
+  rintro m ⟨_, _, rfl⟩
+  rfl
+
+/-- Negative witness: `ofHom` of an erasing morphism fails `IsStepNonerasing`. -/
+private example : ¬(ofHom (Language.Hom.lift fun _ : Bool => ([] : List Bool))).IsStepNonerasing :=
+  fun h => (isStepNonerasing_ofHom_iff _).mp h true rfl
+
+/-- Boundary witness: the Nivat map `a^(2n) ↦ a^n` has an `ε`-free output morphism `g` (mapping
+`[(), ()]` to `[()]`), yet no step-nonerasing single-letter `RationalTransducer` can translate
+`[(), ()]` to `[()]`. -/
+private example :
+    (∃ (h g : Language.Hom Unit Unit), (∀ e, g [e] ≠ []) ∧
+      ∃ w, h w = [(), ()] ∧ g w = [()]) ∧
+    ∀ (T : RationalTransducer Unit Unit),
+      T.IsStepNonerasing → ¬Transducer.Translates T [(), ()] [()] := by
+  refine ⟨⟨Language.Hom.lift fun _ => [(), ()], Language.Hom.lift fun _ => [()],
+    fun _ => List.cons_ne_nil _ _, [()], rfl, rfl⟩, fun T hT ht => ?_⟩
+  have hle := hT.length_le ht
+  simp at hle
+
+end Witnesses
 
 end RationalTransducer
 
