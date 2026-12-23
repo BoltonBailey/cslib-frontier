@@ -46,7 +46,8 @@ After *First Steps*, the chapters follow four threads:
   (`ProbComp`, `ppt`, security games, explicit reductions and the assumptions inventory),
   *Universal Composability* (interactive machines, ideal functionalities, dummy adversary and
   composition, strict-PPT emulation, global setup and auditing UC theorems), and *Differential
-  Privacy* (neighboring datasets, randomized response and noisy counts).
+  Privacy* (neighboring datasets, randomized response, noisy counts, composition,
+  private selection and reconstruction).
 * *Algorithms and data structures:* *Verified Algorithms* (pure executable algorithms, exact `FreeM`
   query/comparison bounds and machine-certified Word-RAM specifications), *Unweighted Graph
   Matching*, and *Streaming and Sketching* (the Count-Min sketch).
