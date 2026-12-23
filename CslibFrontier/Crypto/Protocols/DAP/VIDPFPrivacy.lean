@@ -199,13 +199,14 @@ private def vidpfProofPadWord (κ : ℕ) (out : List Bool) : List Bool :=
   (out.drop (3 * κ + 2)).take κ
 
 private def vidpfLevelPayloadsWord (hNode : List Bool → List Bool → List Bool → List Bool)
-    (κ : ℕ) (pref βi outB outO : List Bool) : List Bool :=
+    (κ : ℕ) (pref : List Bool) (ctrlB ctrlO : Bool) (βi outB outO : List Bool) : List Bool :=
   let oB := vidpfOutPadWord κ outB
   let oO := vidpfOutPadWord κ outO
   let pB := vidpfProofPadWord κ outB
   let pO := vidpfProofPadWord κ outO
   List.zipWith xor (List.zipWith xor βi oB) oO ++
-    List.zipWith xor ((hNode pref oB pB).take κ) ((hNode pref oO pO).take κ)
+    List.zipWith xor ((hNode (pref ++ [ctrlB]) oB pB).take κ)
+      ((hNode (pref ++ [ctrlO]) oO pO).take κ)
 
 private def vidpfGenStepWord (generator : List Bool → List Bool)
     (hNode : List Bool → List Bool → List Bool → List Bool)
@@ -221,8 +222,8 @@ private def vidpfGenStepWord (generator : List Bool → List Bool)
   let cw := vidpfCWWordFromOut κ outB outO keep
   let nextB := vidpfTreeStepWordOut κ outB st.1.2 cw keep
   let nextO := vidpfTreeStepWordOut κ outO st.2.1.2 cw keep
-  let payloads := vidpfLevelPayloadsWord hNode κ (α.take (i + 1)) ((βFlat.drop (i * κ)).take κ)
-    (generator nextB.1) (generator nextO.1)
+  let payloads := vidpfLevelPayloadsWord hNode κ (α.take (i + 1)) nextB.2 nextO.2
+    ((βFlat.drop (i * κ)).take κ) (generator nextB.1) (generator nextO.1)
   (nextB, nextO, st.2.2 ++ cw ++ payloads)
 
 private def vidpfGenTailFromWord (generator : List Bool → List Bool)
@@ -251,22 +252,22 @@ private def vidpfAssembleWord (generator : List Bool → List Bool)
     let cw := vidpfCWWordFromOut κ outB prgOut keep
     let nextB := vidpfTreeStepWordOut κ outB b cw keep
     let nextO := vidpfTreeStepWordOut κ prgOut (!b) cw keep
-    let p0 := vidpfLevelPayloadsWord hNode κ (α.take 1) (βFlat.take κ)
+    let p0 := vidpfLevelPayloadsWord hNode κ (α.take 1) nextB.2 nextO.2 (βFlat.take κ)
       (generator nextB.1) (generator nextO.1)
     sB ++ cw ++ p0 ++ vidpfGenTailFromWord generator hNode κ nextB nextO α βFlat 1
   else
     let k := ω - 1
     let curB := vidpfAdvanceWord generator κ sB b α prefixBits ω
     let outB := generator curB.1
-    let payloads := vidpfLevelPayloadsWord hNode κ (α.take ω) ((βFlat.drop (k * κ)).take κ)
-      outB prgOut
+    let payloads := vidpfLevelPayloadsWord hNode κ (α.take ω) curB.2 (!curB.2)
+      ((βFlat.drop (k * κ)).take κ) outB prgOut
     if ω < α.length then
       let keep := α.getD ω false
       let cw := vidpfCWWordFromOut κ outB prgOut keep
       let nextB := vidpfTreeStepWordOut κ outB curB.2 cw keep
       let nextO := vidpfTreeStepWordOut κ prgOut (!curB.2) cw keep
-      let pNext := vidpfLevelPayloadsWord hNode κ (α.take (ω + 1)) ((βFlat.drop (ω * κ)).take κ)
-        (generator nextB.1) (generator nextO.1)
+      let pNext := vidpfLevelPayloadsWord hNode κ (α.take (ω + 1)) nextB.2 nextO.2
+        ((βFlat.drop (ω * κ)).take κ) (generator nextB.1) (generator nextO.1)
       sB ++ prefixBits ++ payloads ++ cw ++ pNext ++
         vidpfGenTailFromWord generator hNode κ nextB nextO α βFlat (ω + 1)
     else
@@ -317,16 +318,16 @@ private theorem length_vidpfCWWordFromOut_le (κ : ℕ) (outB outO : List Bool) 
 
 private theorem length_vidpfLevelPayloadsWord_le
     (hNode : List Bool → List Bool → List Bool → List Bool)
-    (κ : ℕ) (pref βi outB outO : List Bool) :
-    (vidpfLevelPayloadsWord hNode κ pref βi outB outO).length ≤ 2 * κ := by
+    (κ : ℕ) (pref : List Bool) (ctrlB ctrlO : Bool) (βi outB outO : List Bool) :
+    (vidpfLevelPayloadsWord hNode κ pref ctrlB ctrlO βi outB outO).length ≤ 2 * κ := by
   dsimp only [vidpfLevelPayloadsWord, vidpfOutPadWord]
   rw [List.length_append, List.length_zipWith, List.length_zipWith, List.length_zipWith]
   have h1 : min (min βi.length ((outB.drop (2 * κ + 2)).take κ).length)
       ((outO.drop (2 * κ + 2)).take κ).length ≤ κ :=
     le_trans (Nat.min_le_right _ _) (by simp)
-  have h2 : min ((hNode pref ((outB.drop (2 * κ + 2)).take κ)
+  have h2 : min ((hNode (pref ++ [ctrlB]) ((outB.drop (2 * κ + 2)).take κ)
       (vidpfProofPadWord κ outB)).take κ).length
-      ((hNode pref ((outO.drop (2 * κ + 2)).take κ)
+      ((hNode (pref ++ [ctrlO]) ((outO.drop (2 * κ + 2)).take κ)
       (vidpfProofPadWord κ outO)).take κ).length ≤ κ :=
     le_trans (Nat.min_le_left _ _) (by simp)
   omega
@@ -386,7 +387,10 @@ private theorem vidpfGenTailFromWord_polyTime {generator : List Bool → List Bo
       have h3 : cw.length ≤ x.1.1.1 + 2 :=
         length_vidpfCWWordFromOut_le x.1.1.1 (generator st.1.1) (generator st.2.1.1) k
       have h4 := length_vidpfLevelPayloadsWord_le hNode x.1.1.1
-        (x.1.1.2.1.take (x.1.2 + j + 1)) ((x.1.1.2.2.drop ((x.1.2 + j) * x.1.1.1)).take x.1.1.1)
+        (x.1.1.2.1.take (x.1.2 + j + 1))
+        (vidpfTreeStepWordOut x.1.1.1 (generator st.1.1) st.1.2 cw k).2
+        (vidpfTreeStepWordOut x.1.1.1 (generator st.2.1.1) st.2.1.2 cw k).2
+        ((x.1.1.2.2.drop ((x.1.2 + j) * x.1.1.1)).take x.1.1.1)
         (generator (vidpfTreeStepWordOut x.1.1.1 (generator st.1.1) st.1.2 cw k).1)
         (generator (vidpfTreeStepWordOut x.1.1.1 (generator st.2.1.1) st.2.1.2 cw k).1)
       have hb1 : ∀ u : Bool, (encBool u).length = 1 := fun u => by cases u <;> rfl
@@ -531,13 +535,13 @@ private def vidpfFromNext :
       (Fin m → Bool) → (Fin m → BitString κ) → ShiftedTail κ m
   | 0, stB, stO, pref, β₀, _, _ =>
     let outCW := β₀ + prg.outPad stB.seed + prg.outPad stO.seed
-    let proofCW := nodeHash pref (prg.outPad stB.seed) (prg.proofPad stB.seed) +
-      nodeHash pref (prg.outPad stO.seed) (prg.proofPad stO.seed)
+    let proofCW := nodeHash (pref ++ [stB.ctrl]) (prg.outPad stB.seed) (prg.proofPad stB.seed) +
+      nodeHash (pref ++ [stO.ctrl]) (prg.outPad stO.seed) (prg.proofPad stO.seed)
     (outCW, proofCW, Fin.elim0)
   | _ + 1, stB, stO, pref, β₀, αRest, βRest =>
     let outCW := β₀ + prg.outPad stB.seed + prg.outPad stO.seed
-    let proofCW := nodeHash pref (prg.outPad stB.seed) (prg.proofPad stB.seed) +
-      nodeHash pref (prg.outPad stO.seed) (prg.proofPad stO.seed)
+    let proofCW := nodeHash (pref ++ [stB.ctrl]) (prg.outPad stB.seed) (prg.proofPad stB.seed) +
+      nodeHash (pref ++ [stO.ctrl]) (prg.outPad stO.seed) (prg.proofPad stO.seed)
     let cw := dpfCWFromOut prg.tree stB.seed (prg.tree stO.seed) (αRest 0)
     let stB' := dpfStep prg.tree stB cw (αRest 0)
     let stO' := dpfStep prg.tree stO cw (αRest 0)
@@ -644,14 +648,14 @@ private noncomputable def vidpfShiftedStepAdv :
       PRG.Adversary (VIDPFOut κ)
   | 0, _, stB, pref, β₀, _, _, D, prgOut =>
     let outCW := β₀ + prg.outPad stB.seed + prgOut.2.1
-    let proofCW := nodeHash pref (prg.outPad stB.seed) (prg.proofPad stB.seed) +
-      nodeHash pref prgOut.2.1 prgOut.2.2
+    let proofCW := nodeHash (pref ++ [stB.ctrl]) (prg.outPad stB.seed) (prg.proofPad stB.seed) +
+      nodeHash (pref ++ [!stB.ctrl]) prgOut.2.1 prgOut.2.2
     D (outCW, proofCW, Fin.elim0)
   | _ + 1, ω, stB, pref, β₀, αRest, βRest, D, prgOut =>
     Fin.cases
       (let outCW := β₀ + prg.outPad stB.seed + prgOut.2.1
-       let proofCW := nodeHash pref (prg.outPad stB.seed) (prg.proofPad stB.seed) +
-         nodeHash pref prgOut.2.1 prgOut.2.2
+       let proofCW := nodeHash (pref ++ [stB.ctrl]) (prg.outPad stB.seed) (prg.proofPad stB.seed) +
+         nodeHash (pref ++ [!stB.ctrl]) prgOut.2.1 prgOut.2.2
        let cw := dpfCWFromOut prg.tree stB.seed prgOut.1 (αRest 0)
        let stB' := dpfStep prg.tree stB cw (αRest 0)
        let stO' := dpfStepOut prgOut.1 (!stB.ctrl) cw (αRest 0)
@@ -687,9 +691,9 @@ private theorem eval_vidpfShiftedStepAdv_zero_ideal
       right_inv := fun ⟨_, _, _⟩ => Prod.ext rfl (Prod.ext rfl (Subsingleton.elim _ _)) }
   have h2 : (PMF.uniformOfFintype (BitString κ × BitString κ)).map
       (e0 ∘ fun p => (β₀ + prg.outPad stB.seed + p.1,
-        nodeHash pref (prg.outPad stB.seed) (prg.proofPad stB.seed) +
-          nodeHash pref p.1 p.2)) = PMF.uniformOfFintype (ShiftedTail κ 0) := by
-    rw [← PMF.map_comp, uniform_outCW_proofCW nodeHash hUnif pref]
+        nodeHash (pref ++ [stB.ctrl]) (prg.outPad stB.seed) (prg.proofPad stB.seed) +
+          nodeHash (pref ++ [!stB.ctrl]) p.1 p.2)) = PMF.uniformOfFintype (ShiftedTail κ 0) := by
+    rw [← PMF.map_comp, uniform_outCW_proofCW nodeHash hUnif (pref ++ [!stB.ctrl])]
     relabel_uniform e0
   rw [← h2, PMF.bind_map]
   rfl
@@ -716,8 +720,8 @@ private theorem eval_vidpfShiftedStepAdv_succ_zero_ideal {m : ℕ}
           let sub := vidpfFromNext prg nodeHash stB' stO' (pref ++ [αRest 0]) (βRest 0)
             (Fin.tail αRest) (Fin.tail βRest)
           D (β₀ + prg.outPad stB.seed + uOP.1,
-            nodeHash pref (prg.outPad stB.seed) (prg.proofPad stB.seed) +
-              nodeHash pref uOP.1 uOP.2,
+            nodeHash (pref ++ [stB.ctrl]) (prg.outPad stB.seed) (prg.proofPad stB.seed) +
+              nodeHash (pref ++ [!stB.ctrl]) uOP.1 uOP.2,
             Fin.cons ⟨cw, sub.1, sub.2.1⟩ sub.2.2)) =
       (PMF.uniformOfFintype (DPFCW κ × BitString κ)).bind (fun q =>
         (PMF.uniformOfFintype (BitString κ × BitString κ)).bind fun pOP =>
@@ -729,8 +733,9 @@ private theorem eval_vidpfShiftedStepAdv_succ_zero_ideal {m : ℕ}
     obtain ⟨hcw, hnode⟩ := dpfHopEquiv_symm_spec prg.tree stB (αRest 0) q.1 q.2
     simp only [hcw, hnode]
     conv_lhs =>
-      rw [← uniform_outCW_proofCW nodeHash hUnif pref
-        (β₀ + prg.outPad stB.seed) (nodeHash pref (prg.outPad stB.seed) (prg.proofPad stB.seed)),
+      rw [← uniform_outCW_proofCW nodeHash hUnif (pref ++ [!stB.ctrl])
+        (β₀ + prg.outPad stB.seed)
+        (nodeHash (pref ++ [stB.ctrl]) (prg.outPad stB.seed) (prg.proofPad stB.seed)),
         PMF.bind_map]
     rfl
   rw [hstep1, ← PMF.uniformOfFintype_prod]
@@ -1089,12 +1094,13 @@ private theorem vidpfCWWordFromOut_eq {κ : ℕ} (generator : List Bool → List
 private theorem vidpfLevelPayloadsWord_eq {κ : ℕ}
     (hNode : List Bool → List Bool → List Bool → List Bool)
     (hNodeLen : ∀ pref o p, o.length = κ → p.length = κ → (hNode pref o p).length = κ)
-    (pref : List Bool) (βi : BitString κ) (outB outO : BitString (4 * κ + 2)) :
-    vidpfLevelPayloadsWord hNode κ pref (List.ofFn βi) (List.ofFn outB) (List.ofFn outO) =
+    (pref : List Bool) (ctrlB ctrlO : Bool) (βi : BitString κ) (outB outO : BitString (4 * κ + 2)) :
+    vidpfLevelPayloadsWord hNode κ pref ctrlB ctrlO (List.ofFn βi)
+        (List.ofFn outB) (List.ofFn outO) =
       List.ofFn (βi + (vidpfPRGOutEquiv κ outB).2.1 + (vidpfPRGOutEquiv κ outO).2.1) ++
-      List.ofFn (wordVIDPFNodeHash hNode κ pref (vidpfPRGOutEquiv κ outB).2.1
+      List.ofFn (wordVIDPFNodeHash hNode κ (pref ++ [ctrlB]) (vidpfPRGOutEquiv κ outB).2.1
           (vidpfPRGOutEquiv κ outB).2.2 +
-        wordVIDPFNodeHash hNode κ pref (vidpfPRGOutEquiv κ outO).2.1
+        wordVIDPFNodeHash hNode κ (pref ++ [ctrlO]) (vidpfPRGOutEquiv κ outO).2.1
           (vidpfPRGOutEquiv κ outO).2.2) := by
   have ho (u : BitString (4 * κ + 2)) :
       vidpfOutPadWord κ (List.ofFn u) = List.ofFn (vidpfPRGOutEquiv κ u).2.1 :=
@@ -1102,14 +1108,15 @@ private theorem vidpfLevelPayloadsWord_eq {κ : ℕ}
   have hp (u : BitString (4 * κ + 2)) :
       vidpfProofPadWord κ (List.ofFn u) = List.ofFn (vidpfPRGOutEquiv κ u).2.2 :=
     (BitString.ofFn_ofList (by simp [vidpfProofPadWord]; omega)).symm
-  have hh (u : BitString (4 * κ + 2)) :
-      (hNode pref (vidpfOutPadWord κ (List.ofFn u)) (vidpfProofPadWord κ (List.ofFn u))).take κ =
-        List.ofFn (wordVIDPFNodeHash hNode κ pref (vidpfPRGOutEquiv κ u).2.1
+  have hh (c : Bool) (u : BitString (4 * κ + 2)) :
+      (hNode (pref ++ [c]) (vidpfOutPadWord κ (List.ofFn u))
+        (vidpfProofPadWord κ (List.ofFn u))).take κ =
+        List.ofFn (wordVIDPFNodeHash hNode κ (pref ++ [c]) (vidpfPRGOutEquiv κ u).2.1
           (vidpfPRGOutEquiv κ u).2.2) := by
     rw [ho u, hp u, List.take_of_length_le (le_of_eq (hNodeLen _ _ _ (by simp) (by simp)))]
     exact (BitString.ofFn_ofList (hNodeLen _ _ _ (by simp) (by simp))).symm
   dsimp only [vidpfLevelPayloadsWord]
-  rw [hh outB, hh outO, ho outB, ho outO, BitString.ofFn_add, BitString.ofFn_add,
+  rw [hh ctrlB outB, hh ctrlO outO, ho outB, ho outO, BitString.ofFn_add, BitString.ofFn_add,
     BitString.ofFn_add]
 
 private theorem vidpfGenStepWord_foldl_acc (generator : List Bool → List Bool)
@@ -1129,7 +1136,7 @@ private theorem vidpfGenStepWord_foldl_acc (generator : List Bool → List Bool)
     let cw := vidpfCWWordFromOut κ (generator s1.1) (generator s2.1) keep
     let nB := vidpfTreeStepWordOut κ (generator s1.1) s1.2 cw keep
     let nO := vidpfTreeStepWordOut κ (generator s2.1) s2.2 cw keep
-    let pay := vidpfLevelPayloadsWord hNode κ (α.take (start + h + 1))
+    let pay := vidpfLevelPayloadsWord hNode κ (α.take (start + h + 1)) nB.2 nO.2
       ((βFlat.drop ((start + h) * κ)).take κ) (generator nB.1) (generator nO.1)
     have h1 : vidpfGenStepWord generator hNode (κ, α, βFlat) (s1, s2, acc) (start + h) =
         (nB, nO, acc ++ (cw ++ pay)) := by
@@ -1148,8 +1155,8 @@ private theorem vidpfGenTailFromWord_succ (generator : List Bool → List Bool)
     let cw := vidpfCWWordFromOut κ (generator stB.1) (generator stO.1) keep
     let nextB := vidpfTreeStepWordOut κ (generator stB.1) stB.2 cw keep
     let nextO := vidpfTreeStepWordOut κ (generator stO.1) stO.2 cw keep
-    let pay := vidpfLevelPayloadsWord hNode κ (α.take (start + 1)) ((βFlat.drop (start * κ)).take κ)
-      (generator nextB.1) (generator nextO.1)
+    let pay := vidpfLevelPayloadsWord hNode κ (α.take (start + 1)) nextB.2 nextO.2
+      ((βFlat.drop (start * κ)).take κ) (generator nextB.1) (generator nextO.1)
     vidpfGenTailFromWord generator hNode κ stB stO α βFlat start =
       cw ++ pay ++ vidpfGenTailFromWord generator hNode κ nextB nextO α βFlat (start + 1) := by
   intro keep cw nextB nextO pay
@@ -1350,7 +1357,7 @@ private theorem vidpfGenTailFromWord_eq_shifted
     (hα : α.length = start + m + 1) (hβ : βFlat.length = (start + m + 1) * κ) :
     let outB := generator (List.ofFn stB.seed)
     let outO := generator (List.ofFn stO.seed)
-    let p0 := vidpfLevelPayloadsWord hNode κ (α.take (start + 1))
+    let p0 := vidpfLevelPayloadsWord hNode κ (α.take (start + 1)) stB.ctrl stO.ctrl
       ((βFlat.drop (start * κ)).take κ) outB outO
     let sh := vidpfFromNext (wordVIDPFPRG generator κ) (wordVIDPFNodeHash hNode κ)
       stB stO (α.take (start + 1)) (BitString.ofList κ ((βFlat.drop (start * κ)).take κ))
@@ -1366,10 +1373,10 @@ private theorem vidpfGenTailFromWord_eq_shifted
     have hsh12 : sh.1 = BitString.ofList κ ((βFlat.drop (start * κ)).take κ) +
           (wordVIDPFPRG generator κ).outPad stB.seed +
           (wordVIDPFPRG generator κ).outPad stO.seed ∧
-        sh.2.1 = wordVIDPFNodeHash hNode κ (α.take (start + 1))
+        sh.2.1 = wordVIDPFNodeHash hNode κ (α.take (start + 1) ++ [stB.ctrl])
           ((wordVIDPFPRG generator κ).outPad stB.seed)
           ((wordVIDPFPRG generator κ).proofPad stB.seed) +
-          wordVIDPFNodeHash hNode κ (α.take (start + 1))
+          wordVIDPFNodeHash hNode κ (α.take (start + 1) ++ [stO.ctrl])
             ((wordVIDPFPRG generator κ).outPad stO.seed)
             ((wordVIDPFPRG generator κ).proofPad stO.seed) := by
       cases m <;> exact ⟨rfl, rfl⟩
@@ -1400,13 +1407,13 @@ private theorem eval_shifted_bind_eq_succ_zero {m : ℕ}
     (hα : α.length = start + (m + 1) + 1) (hβ : βFlat.length = (start + (m + 1) + 1) * κ)
     (f : List Bool → PMF Bool) (pref : List Bool) :
     let outB := generator (List.ofFn stB.seed)
-    let payloads := vidpfLevelPayloadsWord hNode κ (α.take (start + 1))
+    let payloads := vidpfLevelPayloadsWord hNode κ (α.take (start + 1)) stB.ctrl (!stB.ctrl)
       ((βFlat.drop (start * κ)).take κ) outB (List.ofFn prgOut)
     let keep := α.getD (start + 1) false
     let cw := vidpfCWWordFromOut κ outB (List.ofFn prgOut) keep
     let nextB := vidpfTreeStepWordOut κ outB stB.ctrl cw keep
     let nextO := vidpfTreeStepWordOut κ (List.ofFn prgOut) (!stB.ctrl) cw keep
-    let pNext := vidpfLevelPayloadsWord hNode κ (α.take (start + 2))
+    let pNext := vidpfLevelPayloadsWord hNode κ (α.take (start + 2)) nextB.2 nextO.2
       ((βFlat.drop ((start + 1) * κ)).take κ) (generator nextB.1) (generator nextO.1)
     f (pref ++ payloads ++ cw ++ pNext ++
         vidpfGenTailFromWord generator hNode κ nextB nextO α βFlat (start + 2)) =
@@ -1450,14 +1457,14 @@ private theorem eval_shifted_bind_eq (prgOut : BitString (4 * κ + 2)) :
           (α.drop (start + 1)) shPrefix ω'.val
         let outB := generator curB.1
         let k := start + ω'.val
-        let payloads := vidpfLevelPayloadsWord hNode κ (α.take (k + 1))
+        let payloads := vidpfLevelPayloadsWord hNode κ (α.take (k + 1)) curB.2 (!curB.2)
           ((βFlat.drop (k * κ)).take κ) outB (List.ofFn prgOut)
         if ω'.val < m then
           let keep := α.getD (k + 1) false
           let cw := vidpfCWWordFromOut κ outB (List.ofFn prgOut) keep
           let nextB := vidpfTreeStepWordOut κ outB curB.2 cw keep
           let nextO := vidpfTreeStepWordOut κ (List.ofFn prgOut) (!curB.2) cw keep
-          let pNext := vidpfLevelPayloadsWord hNode κ (α.take (k + 2))
+          let pNext := vidpfLevelPayloadsWord hNode κ (α.take (k + 2)) nextB.2 nextO.2
             ((βFlat.drop ((k + 1) * κ)).take κ) (generator nextB.1) (generator nextO.1)
           f (pref ++ shPrefix ++ payloads ++ cw ++ pNext ++
             vidpfGenTailFromWord generator hNode κ nextB nextO α βFlat (k + 2))

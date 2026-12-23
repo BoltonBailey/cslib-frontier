@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.VDAF.Basic
 public import CslibFrontier.Crypto.Protocols.VDAF.FLP
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Sharing
+import CslibFrontier.Foundations.Data.List.FixedWidth
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
@@ -38,24 +39,55 @@ tracking issue `#18410`):
      reconstructing `pointFn` on the `(i + 1)`-bit prefix (`vidpf_evalLevel_correct_of_seeds`,
      `vidpf_evalLevel_correct`).
    - `vidpfNodeProof` computes party `b`'s per-node verification share
-     `H_node(prefix, outPad, proofPad) ⊕ (if ctrl then proofCW else 0)`, and `vidpfTreeTag`
-     aggregates a query list `Q` via `H_proof`, proving exact honest-key verification completeness
-     (`vidpf_nodeProof_eq_of_honest`, `vidpf_verify_honest`) and exact off-path cancellation
-     under consistent node pads (`vidpf_offPath_zero_of_consistent`).
+     `H_node(prefix ++ [ctrl], outPad, proofPad) ⊕ (if ctrl then proofCW else 0)`, and
+     `vidpfTreeTag` aggregates a query list `Q` via `H_proof`, proving exact honest-key
+     verification completeness (`vidpf_nodeProof_eq_of_honest`, `vidpf_verify_honest`) and exact
+     off-path cancellation under consistent node pads (`vidpf_offPath_zero_of_consistent`,
+     `vidpf_closureQueries_offPath_zero`).
 3. **2-aggregator Mastic VDAF (`masticVDAF`):**
-   - Composes `VIDPF` (for attribute path `α : Fin n → Bool` and weight `β : Fin inputLen → F`)
-     with `Cslib.Crypto.Protocols.VDAF.FLP` (for weight validity `flp.circuit.Valid β`) into a
-     1-round 2-aggregator `Cslib.Crypto.Protocols.VDAF` (`s = 2`) checking both VIDPF `H_proof`
-     tag equality (`tag₀ = tag₁`) and FLP `decide`, proving exact honest-run correctness
-     (`mastic_correct`).
+   - Composes `VIDPF` (for attribute path `α : Fin (n + 1) → Bool` and weight
+     `β : Fin inputLen → F`) with `Cslib.Crypto.Protocols.VDAF.FLP` (for weight validity
+     `flp.circuit.Valid β`) into a 1-round 2-aggregator `Cslib.Crypto.Protocols.VDAF` (`s = 2`)
+     combining three checks in the single preparation round:
+     - VIDPF `H_proof` tag equality over the library-specific ancestor-and-sibling closure
+       `vidpfClosureQueries queries` (always including both level-`0` children and all queried
+       depth-`≥ 1` sibling pairs);
+     - exact parent-child additive weight-conservation residual agreement
+       (`vidpfConservationShare`, a library-specific addition) binding higher-level `outCW`
+       evaluations to the level-`0` root weight share (`vidpfRootWeightShare`), with `d₀ = -d₁` on
+       honest constant-weight reports so each server's received peer list equals its own locally
+       computed list (no `masticVDAF` privacy or zero-knowledge theorem is proved here); and
+     - FLP `decide` on the level-`0` root weight share.
+   - Proves exact honest-run correctness (`mastic_correct`) for arbitrary query lists `queries`.
 
 ## Scope
 
 This module covers the deterministic and probabilistic VIDPF tree specification, incremental
-correctness, `H_proof` verification completeness, and the Mastic (`VIDPF + FLP`) 2-aggregator VDAF
-core (`#18410`); `draft-mouris-cfrg-mastic` is cited as background context (locator not verified)
-and security games, defensive counterexamples, and CRHF/PRG/FLP reductions live in
-`DAP.Games` and `DAP.VIDPFSecurity`.
+correctness, `H_proof` verification completeness, parent-child weight-conservation completeness,
+and the Mastic (`VIDPF + FLP`) 2-aggregator VDAF core (`#18410`); `draft-mouris-cfrg-mastic` is
+cited as background context (locator not verified) and security games, defensive counterexamples,
+and CRHF/PRG/FLP reductions live in `DAP.Games` and `DAP.VIDPFSecurity`.
+
+**Library-specific additions:** `vidpfClosureQueries`, `vidpfConservationShare`,
+`MasticPrepShare.conservationResiduals`, and `MasticPrepMessage.conservationOk` are
+library-specific additions to `masticVDAF` rather than verified `draft-mouris-cfrg-mastic` wire
+fields.
+
+**Scope & computational boundary (`#18410`):**
+`DAP.VIDPFSecurity.vidpf_treeConsistency_negligible_of_crhf` is proved on the separate word-level
+`VIDPFWordSubmission` game and is not yet bridged to typed `masticVDAF` / `vidpfClosureQueries`,
+while `DAP.VIDPFSecurity.mastic_rootConservation_robustness_le` is unconditional in
+`nodeHash`/`proofHash` (it enforces level-`0` FLP validity plus additive parent-child conservation
+without consuming `tagOk = true`). Conditionally on same-control-bit `outPad` consistency over
+`vidpfClosureQueries queries` and at-most-one-active-sibling control bits,
+`vidpf_closureQueries_offPath_zero` and
+`DAP.VIDPFSecurity.mastic_outputs_of_rootConservation_and_closureConsistency` imply that every
+queried output equals `0` or the FLP-valid level-`0` root weight. Because `vidpfNodeProof` binds
+`st.ctrl` into `nodeHash` (`prefix ++ [st.ctrl]`), activating both siblings `L ≠ R` (`ctrl₀ ≠
+ctrl₁` on both children) produces four pairwise-distinct `nodeHash` inputs (`(L, false)`,
+`(L, true)`, `(R, false)`, `(R, true)`), making 4-XOR soundness of `H_node` (strictly stronger
+than plain `CollisionResistant`) the remaining computational boundary for ruling out
+two-active-sibling weight splits (`#18410`).
 
 ## Main definitions
 
@@ -68,8 +100,9 @@ and security games, defensive counterexamples, and CRHF/PRG/FLP reductions live 
   `Cslib.Crypto.Protocols.DAP.vidpfTreeTag`, `Cslib.Crypto.Protocols.DAP.vidpfVerify`:
   VIDPF key generation, incremental tree evaluation, and `H_proof` verification.
 * `Cslib.Crypto.Protocols.DAP.MasticMeasurement`, `Cslib.Crypto.Protocols.DAP.MasticPublicShare`,
-  `Cslib.Crypto.Protocols.DAP.MasticInputShare`, `Cslib.Crypto.Protocols.DAP.masticVDAF`:
-  composed 2-aggregator `VIDPF + FLP` VDAF.
+  `Cslib.Crypto.Protocols.DAP.MasticInputShare`, `Cslib.Crypto.Protocols.DAP.vidpfClosureQueries`,
+  `Cslib.Crypto.Protocols.DAP.vidpfConservationShare`, `Cslib.Crypto.Protocols.DAP.masticVDAF`:
+  composed 2-aggregator `VIDPF + FLP` VDAF with ancestor-sibling closure and weight conservation.
 
 ## Main results
 
@@ -81,8 +114,13 @@ and security games, defensive counterexamples, and CRHF/PRG/FLP reductions live 
 * `Cslib.Crypto.Protocols.DAP.vidpf_nodeProof_eq_of_honest`,
   `Cslib.Crypto.Protocols.DAP.vidpf_verify_honest`: exact `H_proof` tree verification completeness
   on every query list `Q`.
-* `Cslib.Crypto.Protocols.DAP.vidpf_offPath_zero_of_consistent`: equal control bits and equal
-  output pads force exact zero additive output.
+* `Cslib.Crypto.Protocols.DAP.vidpf_offPath_zero_of_consistent`,
+  `Cslib.Crypto.Protocols.DAP.vidpf_closureQueries_offPath_zero`: equal control bits and equal
+  output pads force exact zero additive output, lifting same-control-bit pad consistency on
+  `vidpfClosureQueries` to zero off-path siblings at level `0` and every depth `≥ 1`.
+* `Cslib.Crypto.Protocols.DAP.vidpf_conservationShare_eq_iff`,
+  `Cslib.Crypto.Protocols.DAP.vidpf_conservationShare_honest`: exact equivalence of residual
+  agreement with parent-child additive weight conservation and honest completeness.
 * `Cslib.Crypto.Protocols.DAP.mastic_correct`: exact honest-run correctness (`VDAF.IsCorrect`) of
   `masticVDAF`.
 
@@ -189,8 +227,9 @@ theorem vidpfPrefixBits_eq_iff {n : ℕ} {x y : Fin n → Bool} {k : Fin n} :
     refine List.map_congr_left fun j _ => ?_
     exact h ⟨j.val, Nat.lt_of_lt_of_le j.isLt k.isLt⟩ (Nat.lt_succ_iff.mp j.isLt)
 
-/-- Node-level verification hash interface: maps `(prefixBits, outPad, proofPad)` to a `ν`-bit
-verification tag share. -/
+/-- Node-level verification hash interface: maps `(domainBits, outPad, proofPad)` — where
+`domainBits = prefixBits ++ [ctrl]` binds the node's control bit — to a `ν`-bit verification tag
+share. -/
 abbrev VIDPFNodeHash (κ ν : ℕ) := List Bool → BitString κ → BitString κ → BitString ν
 
 /-! ### 2. VIDPF Key Generation, Incremental Evaluation, and `H_proof` Verification -/
@@ -209,8 +248,9 @@ the current prefix `pref`, producing correction words for the remaining `m` bits
       let pref' := pref ++ [α 0]
       let outCW := dpfCWOut convert ⟨prg.outPad st₀'.seed, st₀'.ctrl⟩
         ⟨prg.outPad st₁'.seed, st₁'.ctrl⟩ (β 0)
-      let proofCW := nodeHash pref' (prg.outPad st₀'.seed) (prg.proofPad st₀'.seed) +
-        nodeHash pref' (prg.outPad st₁'.seed) (prg.proofPad st₁'.seed)
+      let proofCW :=
+        nodeHash (pref' ++ [st₀'.ctrl]) (prg.outPad st₀'.seed) (prg.proofPad st₀'.seed) +
+        nodeHash (pref' ++ [st₁'.ctrl]) (prg.outPad st₁'.seed) (prg.proofPad st₁'.seed)
       let rest := vidpfGenLevels prg convert nodeHash pref' st₀' st₁' (Fin.tail α) (Fin.tail β)
       Fin.cons ⟨cw, outCW, proofCW⟩ rest
 
@@ -249,12 +289,15 @@ along path `x` by delegating directly to `MPC.dpfEvalPrefix`. -/
   dpfLeafShare convert b ⟨prg.outPad st.seed, st.ctrl⟩ (key.pub.levels k).outCW
 
 /-- Evaluate party `b`'s per-node verification proof share `π_b(x, k)` at level `k : Fin n`:
-`H_node(prefix(x, k), outPad(s_b), proofPad(s_b)) ⊕ (if ctrl_b then proofCW_k else 0)`. -/
+`H_node(prefix(x, k) ++ [ctrl_b], outPad(s_b), proofPad(s_b)) ⊕ (if ctrl_b then proofCW_k else 0)`.
+Binding `st.ctrl` into the `nodeHash` input prevents equal-seed / zero-`proofCW` control-bit
+bypasses. -/
 @[expose] def vidpfNodeProof {κ n ν : ℕ} {Out : Type}
     (prg : VIDPFPRG κ) (nodeHash : VIDPFNodeHash κ ν)
     (b : Bool) (key : VIDPFKey κ n Out ν) (q : VIDPFQuery n) : BitString ν :=
   let st := vidpfEvalNode prg b key q.path q.level
-  let h := nodeHash (vidpfPrefixBits q.path q.level) (prg.outPad st.seed) (prg.proofPad st.seed)
+  let h := nodeHash (vidpfPrefixBits q.path q.level ++ [st.ctrl])
+    (prg.outPad st.seed) (prg.proofPad st.seed)
   if st.ctrl then h + (key.pub.levels q.level).proofCW else h
 
 /-- Aggregate a party's per-node verification shares over query list `Q` via `proofHash`
@@ -300,8 +343,10 @@ private theorem vidpfGenLevels_spec {κ ν : ℕ} {Out : Type} [AddCommGroup Out
           (levels k).outCW = dpfCWOut convert ⟨prg.outPad lf₀.seed, lf₀.ctrl⟩
             ⟨prg.outPad lf₁.seed, lf₁.ctrl⟩ (β k) ∧
           (levels k).proofCW =
-            nodeHash (pref ++ vidpfPrefixBits x k) (prg.outPad lf₀.seed) (prg.proofPad lf₀.seed) +
-            nodeHash (pref ++ vidpfPrefixBits x k) (prg.outPad lf₁.seed) (prg.proofPad lf₁.seed)) ∧
+            nodeHash (pref ++ vidpfPrefixBits x k ++ [lf₀.ctrl])
+              (prg.outPad lf₀.seed) (prg.proofPad lf₀.seed) +
+            nodeHash (pref ++ vidpfPrefixBits x k ++ [lf₁.ctrl])
+              (prg.outPad lf₁.seed) (prg.proofPad lf₁.seed)) ∧
         ((∃ i : Fin m, i.val ≤ k.val ∧ x i ≠ α i) → lf₀ = lf₁)
   | 0, _, _, _, _, _, _, _, k => Fin.elim0 k
   | m + 1, pref, st₀, st₁, hctrl, α, x, β, k => by
@@ -368,6 +413,32 @@ theorem vidpf_evalNode_invariant {κ n ν : ℕ} {Out : Type} [AddCommGroup Out]
       ((∃ i : Fin n, i.val ≤ k.val ∧ x i ≠ α i) → lf₀ = lf₁) := by
   have h := vidpfGenLevels_spec prg convert nodeHash [] ⟨s₀, false⟩ ⟨s₁, true⟩ rfl α x β k
   exact ⟨fun ha => (h.1 ha).1, h.2⟩
+
+/-- `vidpfEvalLevel` depends only on the `(k.val + 1)`-bit prefix `x 0, …, x k`. -/
+theorem vidpfEvalLevel_congr {κ n ν : ℕ} {Out : Type} [AddCommGroup Out]
+    (prg : VIDPFPRG κ) (convert : BitString κ → Out) (b : Bool)
+    (key : VIDPFKey κ n Out ν) {x y : Fin n → Bool} {k : Fin n}
+    (h : ∀ i : Fin n, i.val ≤ k.val → x i = y i) :
+    vidpfEvalLevel prg convert b key x k = vidpfEvalLevel prg convert b key y k := by
+  have hdpf : ∀ {m : ℕ} (st : DPFNode κ) (cws : Fin m → DPFCW κ)
+      (u v : Fin m → Bool) (t : ℕ),
+      (∀ i : Fin m, i.val < t → u i = v i) →
+      dpfEvalPrefix prg.tree st cws u t = dpfEvalPrefix prg.tree st cws v t := by
+    intro m
+    induction m with
+    | zero => intro _ _ _ _ t _; cases t <;> rfl
+    | succ m ih =>
+      intro st cws u v t hlt
+      cases t with
+      | zero => rfl
+      | succ t =>
+        have h0 : u 0 = v 0 := hlt 0 (Nat.zero_lt_succ t)
+        simp only [dpfEvalPrefix, h0]
+        exact ih _ _ _ _ t fun i hi => hlt i.succ (Nat.succ_lt_succ hi)
+  have hnode : vidpfEvalNode prg b key x k = vidpfEvalNode prg b key y k :=
+    hdpf ⟨key.initSeed, b⟩ key.pub.dpfCWs x y (k.val + 1)
+      fun i hi => h i (Nat.lt_succ_iff.mp hi)
+  simp only [vidpfEvalLevel, hnode]
 
 /-- **Exact off-path cancellation under consistent pads:** whenever two parties' nodes at level `k`
 have equal control bits and equal `outPad` values, their additive output shares sum to `0`. -/
@@ -449,20 +520,22 @@ theorem vidpf_nodeProof_eq_of_honest {κ n ν : ℕ} {Out : Type} [AddCommGroup 
   set lf₀ := dpfEvalPrefix prg.tree ⟨s₀, false⟩ (fun i => (levels i).dpfCW) q.path (q.level.val + 1)
   set lf₁ := dpfEvalPrefix prg.tree ⟨s₁, true⟩ (fun i => (levels i).dpfCW) q.path (q.level.val + 1)
   change (if lf₀.ctrl then
-      nodeHash (vidpfPrefixBits q.path q.level) (prg.outPad lf₀.seed) (prg.proofPad lf₀.seed) +
-        (levels q.level).proofCW
-    else nodeHash (vidpfPrefixBits q.path q.level) (prg.outPad lf₀.seed) (prg.proofPad lf₀.seed)) =
+      nodeHash (vidpfPrefixBits q.path q.level ++ [lf₀.ctrl])
+        (prg.outPad lf₀.seed) (prg.proofPad lf₀.seed) + (levels q.level).proofCW
+    else nodeHash (vidpfPrefixBits q.path q.level ++ [lf₀.ctrl])
+      (prg.outPad lf₀.seed) (prg.proofPad lf₀.seed)) =
     (if lf₁.ctrl then
-      nodeHash (vidpfPrefixBits q.path q.level) (prg.outPad lf₁.seed) (prg.proofPad lf₁.seed) +
-        (levels q.level).proofCW
-    else nodeHash (vidpfPrefixBits q.path q.level) (prg.outPad lf₁.seed) (prg.proofPad lf₁.seed))
+      nodeHash (vidpfPrefixBits q.path q.level ++ [lf₁.ctrl])
+        (prg.outPad lf₁.seed) (prg.proofPad lf₁.seed) + (levels q.level).proofCW
+    else nodeHash (vidpfPrefixBits q.path q.level ++ [lf₁.ctrl])
+      (prg.outPad lf₁.seed) (prg.proofPad lf₁.seed))
   by_cases hagree : ∀ i : Fin n, i.val ≤ q.level.val → q.path i = α i
   · obtain ⟨hctrl, _, hproofCW⟩ := h.1 hagree
     rw [List.nil_append] at hproofCW
     rw [hproofCW]
-    set h₀ := nodeHash (vidpfPrefixBits q.path q.level)
+    set h₀ := nodeHash (vidpfPrefixBits q.path q.level ++ [lf₀.ctrl])
       (prg.outPad lf₀.seed) (prg.proofPad lf₀.seed)
-    set h₁ := nodeHash (vidpfPrefixBits q.path q.level)
+    set h₁ := nodeHash (vidpfPrefixBits q.path q.level ++ [lf₁.ctrl])
       (prg.outPad lf₁.seed) (prg.proofPad lf₁.seed)
     have hctrl' : xor lf₀.ctrl lf₁.ctrl = true := hctrl
     cases hc0 : lf₀.ctrl <;> cases hc1 : lf₁.ctrl
@@ -512,7 +585,8 @@ structure MasticPublicShare (F : Type) (κ n inputLen ν : ℕ) where
 
 /-- Per-aggregator Mastic private input share pairing its VIDPF root seed with an additive share of
 the FLP proof. The FLP input share is derived directly from the VIDPF key via
-`vidpfRootWeightShare` so FLP verification is cryptographically bound to the VIDPF weight. -/
+`vidpfRootWeightShare`, while `vidpfClosureQueries` and `vidpfConservationShare` bind level-`0`
+siblings and higher-level `outCW` evaluations to that root weight during preparation. -/
 @[ext]
 structure MasticInputShare (F : Type) (κ numMul : ℕ) where
   /-- Private VIDPF root seed `s_b`. -/
@@ -527,6 +601,183 @@ the two depth-`1` child evaluations (`false` and `true`). -/
     (b : Bool) (key : VIDPFKey κ (n + 1) (Fin inputLen → F) ν) : Fin inputLen → F :=
   vidpfEvalLevel prg convert b key (fun _ => false) 0 +
   vidpfEvalLevel prg convert b key (fun _ => true) 0
+
+/-- Library-specific ancestor-and-sibling closure of `queries` for `masticVDAF` VIDPF tree
+verification (not a verified `draft-mouris-cfrg-mastic` wire field): always includes both
+level-`0` children `⟨0, fun _ => false⟩` and `⟨0, fun _ => true⟩` (covering both terms of
+`vidpfRootWeightShare`), plus for every `q ∈ queries` and every ancestor depth `j < q.level` (with
+child level `k' = j + 1`), both direct children `⟨k', Function.update q.path k' false⟩` and
+`⟨k', Function.update q.path k' true⟩` (covering each depth-`≥ 1` ancestor and its sibling). -/
+@[expose] def vidpfClosureQueries {n : ℕ} (queries : List (VIDPFQuery (n + 1))) :
+    List (VIDPFQuery (n + 1)) :=
+  [⟨0, fun _ => false⟩, ⟨0, fun _ => true⟩] ++
+    queries.flatMap fun q =>
+      (List.finRange q.level.val).flatMap fun j =>
+        let k' : Fin (n + 1) := ⟨j.val + 1, Nat.lt_of_le_of_lt j.isLt q.level.isLt⟩
+        [⟨k', Function.update q.path k' false⟩, ⟨k', Function.update q.path k' true⟩]
+
+/-- Both level-`0` child queries belong to `vidpfClosureQueries queries`. -/
+@[simp] theorem mem_vidpfClosureQueries_zero {n : ℕ} (queries : List (VIDPFQuery (n + 1)))
+    (b : Bool) :
+    ⟨0, fun _ => b⟩ ∈ vidpfClosureQueries queries := by
+  cases b <;> simp [vidpfClosureQueries]
+
+/-- For every `q ∈ queries` and every ancestor depth `j < q.level` (`k' = j + 1`), both direct child
+queries belong to `vidpfClosureQueries queries`. -/
+theorem mem_vidpfClosureQueries_child {n : ℕ} {queries : List (VIDPFQuery (n + 1))}
+    {q : VIDPFQuery (n + 1)} (hq : q ∈ queries) (j : Fin q.level.val) (b : Bool) :
+    let k' : Fin (n + 1) := ⟨j.val + 1, Nat.lt_of_le_of_lt j.isLt q.level.isLt⟩
+    ⟨k', Function.update q.path k' b⟩ ∈ vidpfClosureQueries queries := by
+  intro k'
+  simp only [vidpfClosureQueries, List.mem_append, List.mem_flatMap, List.mem_finRange,
+    List.mem_cons, List.not_mem_nil, or_false]
+  right
+  refine ⟨q, hq, j, trivial, ?_⟩
+  cases b <;> simp [k']
+
+/-- **Closure-query off-path cancellation:** whenever same-control-bit `outPad` consistency holds
+across `vidpfClosureQueries queries` and at most one sibling is active (`ctrl₀ = ctrl₁` on at least
+one child) at level `0` and at every checked ancestor step `j < q.level`,
+`vidpf_offPath_zero_of_consistent` forces at least one child to evaluate to `0` at level `0` and at
+every checked depth-`≥ 1` sibling pair. -/
+theorem vidpf_closureQueries_offPath_zero {κ n ν : ℕ} {Out : Type} [AddCommGroup Out]
+    (prg : VIDPFPRG κ) (convert : BitString κ → Out)
+    (k₀ k₁ : VIDPFKey κ (n + 1) Out ν) (hpub : k₀.pub = k₁.pub)
+    (queries : List (VIDPFQuery (n + 1)))
+    (hconsistent : ∀ q ∈ vidpfClosureQueries queries,
+      (vidpfEvalNode prg false k₀ q.path q.level).ctrl =
+        (vidpfEvalNode prg true k₁ q.path q.level).ctrl →
+      prg.outPad (vidpfEvalNode prg false k₀ q.path q.level).seed =
+        prg.outPad (vidpfEvalNode prg true k₁ q.path q.level).seed)
+    (hrootCtrl :
+      (vidpfEvalNode prg false k₀ (fun _ => false) 0).ctrl =
+        (vidpfEvalNode prg true k₁ (fun _ => false) 0).ctrl ∨
+      (vidpfEvalNode prg false k₀ (fun _ => true) 0).ctrl =
+        (vidpfEvalNode prg true k₁ (fun _ => true) 0).ctrl)
+    (hsibCtrl : ∀ q ∈ queries, ∀ j : Fin q.level.val,
+      let k' : Fin (n + 1) := ⟨j.val + 1, Nat.lt_of_le_of_lt j.isLt q.level.isLt⟩
+      (vidpfEvalNode prg false k₀ (Function.update q.path k' false) k').ctrl =
+        (vidpfEvalNode prg true k₁ (Function.update q.path k' false) k').ctrl ∨
+      (vidpfEvalNode prg false k₀ (Function.update q.path k' true) k').ctrl =
+        (vidpfEvalNode prg true k₁ (Function.update q.path k' true) k').ctrl) :
+    (vidpfEvalLevel prg convert false k₀ (fun _ => false) 0 +
+        vidpfEvalLevel prg convert true k₁ (fun _ => false) 0 = 0 ∨
+      vidpfEvalLevel prg convert false k₀ (fun _ => true) 0 +
+        vidpfEvalLevel prg convert true k₁ (fun _ => true) 0 = 0) ∧
+    (∀ q ∈ queries, ∀ j : Fin q.level.val,
+      let k' : Fin (n + 1) := ⟨j.val + 1, Nat.lt_of_le_of_lt j.isLt q.level.isLt⟩
+      vidpfEvalLevel prg convert false k₀ (Function.update q.path k' false) k' +
+        vidpfEvalLevel prg convert true k₁ (Function.update q.path k' false) k' = 0 ∨
+      vidpfEvalLevel prg convert false k₀ (Function.update q.path k' true) k' +
+        vidpfEvalLevel prg convert true k₁ (Function.update q.path k' true) k' = 0) := by
+  refine ⟨hrootCtrl.imp
+    (fun hc => vidpf_offPath_zero_of_consistent prg convert k₀ k₁ hpub _ 0 hc
+      (hconsistent _ (mem_vidpfClosureQueries_zero queries false) hc))
+    (fun hc => vidpf_offPath_zero_of_consistent prg convert k₀ k₁ hpub _ 0 hc
+      (hconsistent _ (mem_vidpfClosureQueries_zero queries true) hc)),
+    fun q hq j => (hsibCtrl q hq j).imp
+      (fun hc => vidpf_offPath_zero_of_consistent prg convert k₀ k₁ hpub _ _ hc
+        (hconsistent _ (mem_vidpfClosureQueries_child hq j false) hc))
+      (fun hc => vidpf_offPath_zero_of_consistent prg convert k₀ k₁ hpub _ _ hc
+        (hconsistent _ (mem_vidpfClosureQueries_child hq j true) hc))⟩
+
+/-- Library-specific signed parent-child additive weight-conservation residuals over `queries` for
+`masticVDAF` (not a verified `draft-mouris-cfrg-mastic` wire field): for each `q ∈ queries` and
+each ancestor depth `j < q.level` (with `k = j`, `k' = j + 1`), emits `if b then -d else d` where
+`d = eval(child_false, k') + eval(child_true, k') - eval(q.path, k)`.
+Equal residual lists across the two servers hold iff
+`E(child_false, k') + E(child_true, k') = E(q.path, k)` on every checked ancestor edge; on honest
+constant-weight reports `d₀ = -d₁` so each server's received peer list equals its own locally
+computed list (`vidpf_conservationShare_honest`; no `masticVDAF` privacy or zero-knowledge theorem
+is proved here). -/
+@[expose] def vidpfConservationShare {κ n inputLen ν : ℕ} {F : Type} [AddCommGroup F]
+    (prg : VIDPFPRG κ) (convert : BitString κ → (Fin inputLen → F))
+    (b : Bool) (key : VIDPFKey κ (n + 1) (Fin inputLen → F) ν)
+    (queries : List (VIDPFQuery (n + 1))) : List (Fin inputLen → F) :=
+  queries.flatMap fun q =>
+    (List.finRange q.level.val).map fun j =>
+      let k : Fin (n + 1) := ⟨j.val, Nat.lt_trans j.isLt q.level.isLt⟩
+      let k' : Fin (n + 1) := ⟨j.val + 1, Nat.lt_of_le_of_lt j.isLt q.level.isLt⟩
+      let d :=
+        vidpfEvalLevel prg convert b key (Function.update q.path k' false) k' +
+        vidpfEvalLevel prg convert b key (Function.update q.path k' true) k' -
+        vidpfEvalLevel prg convert b key q.path k
+      if b then -d else d
+
+/-- **Parent-child weight conservation equivalence:** the two servers' `vidpfConservationShare`
+lists are equal if and only if every checked ancestor edge `(q, j)` along `queries` satisfies exact
+additive weight conservation `E(child_false, k') + E(child_true, k') = E(q.path, k)`. -/
+theorem vidpf_conservationShare_eq_iff {κ n inputLen ν : ℕ} {F : Type} [AddCommGroup F]
+    (prg : VIDPFPRG κ) (convert : BitString κ → (Fin inputLen → F))
+    (k₀ k₁ : VIDPFKey κ (n + 1) (Fin inputLen → F) ν)
+    (queries : List (VIDPFQuery (n + 1))) :
+    vidpfConservationShare prg convert false k₀ queries =
+      vidpfConservationShare prg convert true k₁ queries ↔
+      ∀ q ∈ queries, ∀ j : Fin q.level.val,
+        let k : Fin (n + 1) := ⟨j.val, Nat.lt_trans j.isLt q.level.isLt⟩
+        let k' : Fin (n + 1) := ⟨j.val + 1, Nat.lt_of_le_of_lt j.isLt q.level.isLt⟩
+        (vidpfEvalLevel prg convert false k₀ (Function.update q.path k' false) k' +
+          vidpfEvalLevel prg convert true k₁ (Function.update q.path k' false) k') +
+        (vidpfEvalLevel prg convert false k₀ (Function.update q.path k' true) k' +
+          vidpfEvalLevel prg convert true k₁ (Function.update q.path k' true) k') =
+        vidpfEvalLevel prg convert false k₀ q.path k +
+          vidpfEvalLevel prg convert true k₁ q.path k := by
+  have hedge : ∀ (a₀ b₀ c₀ a₁ b₁ c₁ : Fin inputLen → F),
+      (a₀ + b₀ - c₀ = -(a₁ + b₁ - c₁)) ↔ (a₀ + a₁) + (b₀ + b₁) = c₀ + c₁ := by
+    intro a₀ b₀ c₀ a₁ b₁ c₁
+    have hrearr : (a₀ + b₀ - c₀) + (a₁ + b₁ - c₁) = ((a₀ + a₁) + (b₀ + b₁)) - (c₀ + c₁) := by
+      abel
+    rw [eq_neg_iff_add_eq_zero, hrearr, sub_eq_zero]
+  simp only [vidpfConservationShare, Bool.false_eq_true, ↓reduceIte]
+  rw [Cslib.ForMathlib.List.flatMap_eq_flatMap_iff_of_forall_length_eq
+    (fun q _ => by simp only [List.length_map])]
+  simp only [List.map_eq_map_iff, List.mem_finRange, true_implies, hedge]
+
+/-- **Honest VIDPF parent-child weight conservation:** for any honest key pair encoding a constant
+weight `w` across all levels (`β := fun _ => w`), both servers emit identical conservation residual
+lists on every query list `queries`. -/
+theorem vidpf_conservationShare_honest {κ n inputLen ν : ℕ} {F : Type} [AddCommGroup F]
+    (prg : VIDPFPRG κ) (convert : BitString κ → (Fin inputLen → F))
+    (nodeHash : VIDPFNodeHash κ ν) (s₀ s₁ : BitString κ)
+    (α : Fin (n + 1) → Bool) (w : Fin inputLen → F)
+    (queries : List (VIDPFQuery (n + 1))) :
+    let (k₀, k₁) := vidpfGenOfSeeds prg convert nodeHash s₀ s₁ α (fun _ => w)
+    vidpfConservationShare prg convert false k₀ queries =
+      vidpfConservationShare prg convert true k₁ queries := by
+  dsimp only [vidpfGenOfSeeds]
+  rw [vidpf_conservationShare_eq_iff]
+  intro q _ j
+  dsimp only
+  let k : Fin (n + 1) := ⟨j.val, Nat.lt_trans j.isLt q.level.isLt⟩
+  let k' : Fin (n + 1) := ⟨j.val + 1, Nat.lt_of_le_of_lt j.isLt q.level.isLt⟩
+  have hF := vidpf_evalLevel_correct_of_seeds prg convert nodeHash s₀ s₁ α
+    (Function.update q.path k' false) (fun _ => w) k'
+  have hT := vidpf_evalLevel_correct_of_seeds prg convert nodeHash s₀ s₁ α
+    (Function.update q.path k' true) (fun _ => w) k'
+  have hP := vidpf_evalLevel_correct_of_seeds prg convert nodeHash s₀ s₁ α q.path (fun _ => w) k
+  dsimp only [vidpfGenOfSeeds] at hF hT hP
+  rw [hF, hT, hP]
+  have hchild (b : Bool) :
+      vidpfPrefixBits (Function.update q.path k' b) k' = vidpfPrefixBits α k' ↔
+      (vidpfPrefixBits q.path k = vidpfPrefixBits α k ∧ b = α k') := by
+    have hk : k.val = j.val := rfl
+    have hk' : k'.val = j.val + 1 := rfl
+    rw [vidpfPrefixBits_eq_iff, vidpfPrefixBits_eq_iff]
+    constructor
+    · intro h
+      refine ⟨fun i hi => ?_, ?_⟩
+      · have hne : i ≠ k' := fun heq => by have := congrArg Fin.val heq; omega
+        simpa only [Function.update_of_ne hne] using h i (by omega)
+      · simpa only [Function.update_self] using h k' (le_refl _)
+    · rintro ⟨hp, hb⟩ i hi
+      by_cases hik : i = k'
+      · subst hik; simp only [Function.update_self, hb]
+      · simp only [Function.update_of_ne hik]
+        exact hp i (by have : i.val ≠ k'.val := fun hv => hik (Fin.ext hv); omega)
+  by_cases hp : vidpfPrefixBits q.path k = vidpfPrefixBits α k
+  · cases hα : α k' <;> simp only [pointFn, hchild, hp, hα, Bool.false_eq_true, Bool.true_eq_false,
+      and_true, and_false, ↓reduceIte, add_zero, zero_add]
+  · simp only [pointFn, hchild, hp, false_and, ↓reduceIte, add_zero]
 
 /-- On honest depth-`(n + 1)` VIDPF keys encoding `β 0` at level `0`, the two servers'
 VIDPF-derived root weight shares sum to `β 0`. -/
@@ -553,20 +804,29 @@ structure MasticPrepState (F Tag : Type) (inputLen : ℕ) where
   verifyKey : F
   /-- Local VIDPF `H_proof` verification tag `tag_b`. -/
   localTag : Tag
-  /-- Evaluated per-query VIDPF output shares released if both VIDPF and FLP checks pass. -/
+  /-- Evaluated per-query VIDPF output shares released if all three checks (VIDPF closure tags,
+  weight conservation, and FLP) pass. -/
   queryOutShares : List (Fin inputLen → F)
 
 /-- Per-aggregator Mastic preparation share broadcast during the 1-round preparation phase. -/
-structure MasticPrepShare (F Tag : Type) where
-  /-- Aggregated VIDPF `H_proof` tree verification tag. -/
+structure MasticPrepShare (F Tag : Type) (inputLen : ℕ) where
+  /-- Aggregated VIDPF `H_proof` tree verification tag over `vidpfClosureQueries`. -/
   treeTag : Tag
+  /-- Library-specific signed parent-child additive weight-conservation residuals over queried
+  ancestor edges (not a verified `draft-mouris-cfrg-mastic` wire field). -/
+  conservationResiduals : List (Fin inputLen → F)
   /-- Linear FLP verifier query share. -/
   flpShare : FLPVerifierMsg F
 
-/-- Combined Mastic preparation message checking both VIDPF tag agreement and FLP decision. -/
+/-- Combined Mastic preparation message checking VIDPF closure-tag agreement, parent-child weight
+conservation, and FLP decision. -/
 structure MasticPrepMessage (F : Type) where
-  /-- `true` iff Leader and Helper produced identical VIDPF `H_proof` tags. -/
+  /-- `true` iff Leader and Helper produced identical VIDPF `H_proof` tags over
+  `vidpfClosureQueries`. -/
   vidpfTagsMatch : Bool
+  /-- Library-specific flag: `true` iff Leader and Helper produced identical parent-child
+  weight-conservation residuals (not a verified `draft-mouris-cfrg-mastic` wire field). -/
+  conservationOk : Bool
   /-- Summed linear FLP verifier message. -/
   flpMsg : FLPVerifierMsg F
 
@@ -633,16 +893,20 @@ weight vector `m.weight` on every query matching its attribute prefix. -/
       (vidpfPrefixBits q.path q.level))
 
 /-- Composed 2-aggregator **Mastic VDAF** (`s = 2`, depth `n + 1 ≥ 1`, motivated by
-`draft-mouris-cfrg-mastic`, locator not verified): combines incremental `VIDPF` tree evaluation and
-`H_proof` tag verification with `VDAF.FLP` weight verification bound directly to the VIDPF's
-level-`0` weight share (`vidpfRootWeightShare`) in a single preparation round (`prepRounds = 1`). -/
+`draft-mouris-cfrg-mastic`, locator not verified): combines incremental `VIDPF` tree evaluation,
+`H_proof` tag verification over the library-specific ancestor-and-sibling closure
+`vidpfClosureQueries queries`, library-specific parent-child additive weight-conservation checks
+(`vidpfConservationShare`, `conservationResiduals`, `conservationOk` — not verified
+`draft-mouris-cfrg-mastic` wire fields), and `VDAF.FLP` weight verification bound directly to the
+VIDPF's level-`0` root weight share (`vidpfRootWeightShare`) in a single preparation round
+(`prepRounds = 1`). -/
 @[expose] noncomputable def masticVDAF
     (prg : VIDPFPRG κ) (convert : BitString κ → (Fin inputLen → F))
     (nodeHash : VIDPFNodeHash κ ν) (proofHash : List (BitString ν) → Tag)
     (flp : FLP F inputLen numMul) :
     VDAF 2 (MasticMeasurement F (n + 1) inputLen) (List (VIDPFQuery (n + 1))) flp.Challenge Unit
       (MasticPublicShare F κ (n + 1) inputLen ν) (MasticInputShare F κ numMul)
-      (MasticPrepState F Tag inputLen) (MasticPrepShare F Tag) (MasticPrepMessage F)
+      (MasticPrepState F Tag inputLen) (MasticPrepShare F Tag inputLen) (MasticPrepMessage F)
       (List (Fin inputLen → F)) (List (Fin inputLen → F)) (List (Fin inputLen → F)) where
   prepRounds := 1
   sampleVerifyKey := $ᵗ flp.Challenge
@@ -657,17 +921,19 @@ level-`0` weight share (`vidpfRootWeightShare`) in a single preparation round (`
   prepInit := fun r j queries _ pub sh =>
     let b : Bool := decide (j = 1)
     let key : VIDPFKey κ (n + 1) (Fin inputLen → F) ν := ⟨sh.vidpfSeed, pub.vidpfPub⟩
-    let tag := vidpfTreeTag prg nodeHash proofHash b key queries
+    let tag := vidpfTreeTag prg nodeHash proofHash b key (vidpfClosureQueries queries)
+    let residuals := vidpfConservationShare prg convert b key queries
     let outs := queries.map fun q => vidpfEvalLevel prg convert b key q.path q.level
     let wShare := vidpfRootWeightShare prg convert b key
     let flpQ := flp.query r.val wShare sh.flpProofShare
-    some ⟨⟨r.val, tag, outs⟩, ⟨tag, flpQ⟩⟩
+    some ⟨⟨r.val, tag, outs⟩, ⟨tag, residuals, flpQ⟩⟩
   prepSharesToPrep := fun _ shares =>
     let tagsOk := decide ((shares 0).treeTag = (shares 1).treeTag)
+    let consOk := decide ((shares 0).conservationResiduals = (shares 1).conservationResiduals)
     let msg := (shares 0).flpShare + (shares 1).flpShare
-    some ⟨tagsOk, msg⟩
+    some ⟨tagsOk, consOk, msg⟩
   prepNext := fun st msg =>
-    if msg.vidpfTagsMatch && flp.decide st.verifyKey msg.flpMsg then
+    if msg.vidpfTagsMatch && msg.conservationOk && flp.decide st.verifyKey msg.flpMsg then
       .finish st.queryOutShares
     else
       .reject
@@ -675,8 +941,10 @@ level-`0` weight share (`vidpfRootWeightShare`) in a single preparation round (`
   unshard := fun _ aggShares _ => some (addVecList (aggShares 0) (aggShares 1))
 
 /-- Exact characterization of `masticVDAF.runPrep`: both aggregators simultaneously accept iff the
-VIDPF `H_proof` tags match and `flp.decide` accepts the VIDPF-derived level-`0` total weight
-`vidpfRootWeightShare false k₀ + vidpfRootWeightShare true k₁` under the combined FLP proof. -/
+VIDPF `H_proof` tags match on `vidpfClosureQueries queries`, the parent-child additive
+weight-conservation residuals match on `queries`, and `flp.decide` accepts the VIDPF-derived
+level-`0` total weight `vidpfRootWeightShare false k₀ + vidpfRootWeightShare true k₁` under the
+combined FLP proof. -/
 theorem mastic_runPrep_eq
     (prg : VIDPFPRG κ) (convert : BitString κ → (Fin inputLen → F))
     (nodeHash : VIDPFNodeHash κ ν) (proofHash : List (BitString ν) → Tag)
@@ -687,11 +955,13 @@ theorem mastic_runPrep_eq
     let v := masticVDAF prg convert nodeHash proofHash flp
     let k₀ : VIDPFKey κ (n + 1) (Fin inputLen → F) ν := ⟨(inShares 0).vidpfSeed, pub.vidpfPub⟩
     let k₁ : VIDPFKey κ (n + 1) (Fin inputLen → F) ν := ⟨(inShares 1).vidpfSeed, pub.vidpfPub⟩
-    let tagOk := vidpfVerify prg nodeHash proofHash k₀ k₁ queries
+    let tagOk := vidpfVerify prg nodeHash proofHash k₀ k₁ (vidpfClosureQueries queries)
+    let consOk := decide (vidpfConservationShare prg convert false k₀ queries =
+      vidpfConservationShare prg convert true k₁ queries)
     let w := vidpfRootWeightShare prg convert false k₀ + vidpfRootWeightShare prg convert true k₁
     let msg := flp.query r.val w ((inShares 0).flpProofShare + (inShares 1).flpProofShare)
     (v.runPrep r queries () pub inShares).outShares = fun j =>
-      if tagOk && flp.decide r.val msg then
+      if tagOk && consOk && flp.decide r.val msg then
         let b := decide (j = 1)
         let key : VIDPFKey κ (n + 1) (Fin inputLen → F) ν := ⟨(inShares j).vidpfSeed, pub.vidpfPub⟩
         some (queries.map fun q => vidpfEvalLevel prg convert b key q.path q.level)
@@ -702,7 +972,12 @@ theorem mastic_runPrep_eq
   funext j
   rw [h0b, ← flp.query_add r.val]
   change (if (vidpfVerify prg nodeHash proofHash
-        ⟨(inShares 0).vidpfSeed, pub.vidpfPub⟩ ⟨(inShares 1).vidpfSeed, pub.vidpfPub⟩ queries &&
+        ⟨(inShares 0).vidpfSeed, pub.vidpfPub⟩ ⟨(inShares 1).vidpfSeed, pub.vidpfPub⟩
+        (vidpfClosureQueries queries) &&
+      decide (vidpfConservationShare prg convert false
+          ⟨(inShares 0).vidpfSeed, pub.vidpfPub⟩ queries =
+        vidpfConservationShare prg convert true
+          ⟨(inShares 1).vidpfSeed, pub.vidpfPub⟩ queries) &&
       flp.decide r.val (flp.query r.val
         (vidpfRootWeightShare prg convert false ⟨(inShares 0).vidpfSeed, pub.vidpfPub⟩ +
          vidpfRootWeightShare prg convert true ⟨(inShares 1).vidpfSeed, pub.vidpfPub⟩)
@@ -727,8 +1002,13 @@ private theorem mastic_shard_support_valid
         pointFn (vidpfPrefixBits m.attr q.level) m.weight (vidpfPrefixBits q.path q.level) := by
   supp_cases hsh [masticVDAF, vidpfGen] with ⟨ks, ⟨s₀, s₁, rfl⟩, π, hπ, π₀, rfl⟩
   let gen := vidpfGenOfSeeds prg convert nodeHash s₀ s₁ m.attr (fun _ => m.weight)
-  have htag : vidpfVerify prg nodeHash proofHash gen.1 gen.2 queries = true :=
-    vidpf_verify_honest prg convert nodeHash proofHash s₀ s₁ m.attr (fun _ => m.weight) queries
+  have htag : vidpfVerify prg nodeHash proofHash gen.1 gen.2 (vidpfClosureQueries queries) = true :=
+    vidpf_verify_honest prg convert nodeHash proofHash s₀ s₁ m.attr (fun _ => m.weight)
+      (vidpfClosureQueries queries)
+  have hcons : decide (vidpfConservationShare prg convert false gen.1 queries =
+      vidpfConservationShare prg convert true gen.2 queries) = true :=
+    decide_eq_true (vidpf_conservationShare_honest prg convert nodeHash s₀ s₁ m.attr m.weight
+      queries)
   have hw : vidpfRootWeightShare prg convert false gen.1 +
       vidpfRootWeightShare prg convert true gen.2 = m.weight :=
     vidpf_rootWeightShare_correct prg convert nodeHash s₀ s₁ m.attr (fun _ => m.weight)
@@ -739,11 +1019,13 @@ private theorem mastic_shard_support_valid
     exact flp.decide_query_of_mem_support_prove hm hπ r.val
   have hrun := mastic_runPrep_eq prg convert nodeHash proofHash flp r queries ⟨gen.1.pub⟩
     (Fin.cases ⟨s₀, π₀⟩ (fun _ => ⟨s₁, π - π₀⟩))
-  have hcond : (vidpfVerify prg nodeHash proofHash gen.1 gen.2 queries &&
+  have hcond : (vidpfVerify prg nodeHash proofHash gen.1 gen.2 (vidpfClosureQueries queries) &&
+      decide (vidpfConservationShare prg convert false gen.1 queries =
+        vidpfConservationShare prg convert true gen.2 queries) &&
       flp.decide r.val (flp.query r.val
         (vidpfRootWeightShare prg convert false gen.1 + vidpfRootWeightShare prg convert true gen.2)
         (π₀ + (π - π₀)))) = true := by
-    rw [htag, hdec]; rfl
+    rw [htag, hcons, hdec]; rfl
   have hout (j : Fin 2) :
       ((masticVDAF prg convert nodeHash proofHash flp).runPrep r queries () ⟨gen.1.pub⟩
         (Fin.cases ⟨s₀, π₀⟩ (fun _ => ⟨s₁, π - π₀⟩))).outShares j =
@@ -751,13 +1033,15 @@ private theorem mastic_shard_support_valid
           ⟨(Fin.cases ⟨s₀, π₀⟩ (fun _ => ⟨s₁, π - π₀⟩) j : MasticInputShare F κ numMul).vidpfSeed,
             gen.1.pub⟩ q.path q.level) := by
     rw [hrun]; dsimp only
-    change (if (vidpfVerify prg nodeHash proofHash gen.1 gen.2 queries &&
+    change (if (vidpfVerify prg nodeHash proofHash gen.1 gen.2 (vidpfClosureQueries queries) &&
+      decide (vidpfConservationShare prg convert false gen.1 queries =
+        vidpfConservationShare prg convert true gen.2 queries) &&
       flp.decide r.val (flp.query r.val
         (vidpfRootWeightShare prg convert false gen.1 + vidpfRootWeightShare prg convert true gen.2)
         (π₀ + (π - π₀)))) = true then _ else _) = _
     rw [hcond]; rfl
   refine ⟨_, _, hout 0, hout 1, ?_⟩
-  clear htag hrun hcond hout
+  clear htag hcons hrun hcond hout
   simp only [addVecList]
   induction queries with
   | nil => rfl

@@ -220,7 +220,8 @@ enc_structure encVIDPFWordNode : VIDPFWordNode where
   ⟨[], false, false, [], []⟩
 
 /-- Compute party `b`'s word-level per-node verification proof share `π_b(q)`:
-`hNode kNode (encTripleBits (prefix, outPad, proofPad)) ⊕ (if ctrl then proofCW else 0)`. -/
+`hNode kNode (encTripleBits (prefix ++ [ctrl], outPad, proofPad)) ⊕ (if ctrl then proofCW else 0)`.
+Binding `st.ctrl` into the hashed domain matches `vidpfNodeProof`. -/
 @[expose] def vidpfWordNodeProof (gen : List Bool → List Bool)
     (hNode : List Bool → List Bool → List Bool) (kNode : List Bool) (κ : ℕ)
     (b : Bool) (initSeed : List Bool) (levels : List VIDPFWordLevelCW)
@@ -228,7 +229,7 @@ enc_structure encVIDPFWordNode : VIDPFWordNode where
   let st := vidpfWordEvalNode gen κ b initSeed levels q
   let outPad := vidpfWordOutPad gen κ st.seed
   let proofPad := vidpfWordProofPad gen κ st.seed
-  let h := hNode kNode (encTripleBits (q.path.take q.depth, outPad, proofPad))
+  let h := hNode kNode (encTripleBits (q.path.take q.depth ++ [st.ctrl], outPad, proofPad))
   let cw := levels.getD (q.depth - 1) defaultVIDPFWordLevelCW
   if st.ctrl then List.zipWith xor h cw.proofCW else h
 
@@ -819,7 +820,8 @@ theorem uncheckedVIDPF_offPath_corruption_attack {κ n ν : ℕ} {Out Tag : Type
       let cw0 := (k₀.pub.levels 0).dpfCW
       let stBad := dpfStep prg.tree ⟨s₁, true⟩ { cw0 with seedCW := cw0.seedCW + δ } (x 0)
       let π : DPFNode κ → BitString ν := fun st =>
-        let h := nodeHash (vidpfPrefixBits x 0) (prg.outPad st.seed) (prg.proofPad st.seed)
+        let h := nodeHash (vidpfPrefixBits x 0 ++ [st.ctrl])
+          (prg.outPad st.seed) (prg.proofPad st.seed)
         if st.ctrl then h + (k₀.pub.levels 0).proofCW else h
       proofHash [π stHon] ≠ proofHash [π stBad]) :
     let (k₀, k₁) := vidpfGenOfSeeds prg convert nodeHash s₀ s₁ α β
