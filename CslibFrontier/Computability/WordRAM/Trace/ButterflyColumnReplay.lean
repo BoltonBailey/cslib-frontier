@@ -76,7 +76,8 @@ theorem physical_exec {h low r k w base m : ℕ} (cmp : RowAdjacency.Family) (z 
     let a : Registers r := ⟨(row .value).val, fun j => (row (.reg j)).val⟩
     let state := (row .status).val
     let result := x.comap bank
-    Fits m (r + 2) → Fits m (L.previous o.val + (r + 2) * k) →
+    (k = 0 → Fits m c.index) →
+    Fits m (L.previous o.val + (r + 2) * k) →
     Fits m (2 ^ k) → Fits m (L.current o.val + c.index * k + k) →
     (∀ b i, x.mem (P.outBase b + SlotDirection.ordinal i) = (out b i).toNat) →
     (∀ b i, x.mem (P.incBase b + SlotDirection.ordinal i) = (inc b i).toNat) →
@@ -105,7 +106,7 @@ theorem physical_exec {h low r k w base m : ℕ} (cmp : RowAdjacency.Family) (z 
   obtain ⟨_, image⟩ :=
     fields_read (base := base) v fixedAt pre ticks start x.mem out inc ho hi hf o
   obtain ⟨u, hu, hum, kept, hpc, hOld, hNew⟩ := ColumnInput.FromRow.Caller.exec z c dest
-    (result.regs Datapath.value) before x (arguments bank prev) hr hPrevRoom
+    (result.regs Datapath.value) before x (arguments bank prev) (fun h _ => hr h) hPrevRoom
     (hk.lt_of_pow_le (k := k) le_rfl).le image hCurrent hALU arg
   have front (i : Fin s) : u.regs (Fin.castAdd 30 i) = x.regs i :=
     congrArg (fun d : Data s => d.regs i) kept

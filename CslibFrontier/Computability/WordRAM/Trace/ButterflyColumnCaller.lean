@@ -65,7 +65,8 @@ def read {s : ℕ} (source : Fin 5 → Fin s) : Code .exact (s + 30) :=
 words from the packed predecessor without changing the calling bank or memory. -/
 theorem exec {m base r k w s : ℕ} (z : Signals r) (c : Column r)
     (dest result : ℕ) (before : BitString (tickWidth r k w)) (x : Data s) (source : Fin 5 → Fin s)
-    (indices : Fits m (r + 2)) (room : Fits m (base + (r + 2) * k)) (width : k ≤ m)
+    (indices : k = 0 → registerIndex c < r → Fits m c.index)
+    (room : Fits m (base + (r + 2) * k)) (width : k ≤ m)
     (image : PackedFieldScan.bits x.mem base ((r + 2) * k) =
       before ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1)) :
     let row := rowPart before
