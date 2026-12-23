@@ -58,6 +58,7 @@ how the modules depend on each other and how the library has grown.
 | `Logics/` | [Proof complexity](circuits-logic-and-other-models/proof-systems.md) and [finite-model logic](circuits-logic-and-other-models/finite-model-logic.md), with [fixed-point and transitive-closure examples](../CslibFrontierTests/FOOperators.lean) and [Immerman–Vardi](../CslibFrontier/Computability/Complexity/ImmermanVardi.lean). |
 | `MachineLearning/` | [Learning and property testing](circuits-logic-and-other-models/learning-and-testing.md). |
 | `GameTheory/` | [Strategic games](algorithms-and-memory/strategic-games.md) and [mechanism design](algorithms-and-memory/mechanism-design.md). |
+| `Systems/` | Storage and crash recovery: a [single-byte transaction journal](../CslibFrontier/Systems/Storage/SingleByteJournal.lean), with [checked examples](../CslibFrontierTests/SingleByteJournal.lean). |
 | `Tactic/` | [Proof automation](design-and-assurance/automation.md). |
 | `Foundations/` | [General mathematics](../CslibFrontier/Foundations/) used by the other areas, including combinatorics, Boolean analysis and number theory. |
 
