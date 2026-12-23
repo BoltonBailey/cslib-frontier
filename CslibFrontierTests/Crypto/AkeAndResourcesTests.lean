@@ -8,12 +8,13 @@ module
 -- upstream: local-only (tests)
 
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
-import CslibFrontier.Computability.Interactive.Security.Oracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Concrete
 import CslibFrontier.Crypto.Game.AttackResources
 import CslibFrontier.Crypto.Game.CloseTo.UntilBad
+import CslibFrontier.Crypto.Game.StageControl
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -132,12 +133,29 @@ theorem hardwiredStatic_not_doubleCounted (n : ℕ) :
       (hardwiredStaticResources n).tableBits = 0 := by
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
-/-- A model-specific compiler certificate ties input/output lengths to the compiler and
-compiler-output-copy ledger phases. -/
+/-- Pre-compilation base inventory for `sampleInventory n` (omitting the emitted
+`generatedProgram` entry). -/
+def sampleBaseInventory (n : ℕ) : List Game.InstalledArtifact :=
+  [{ kind := .adversary, bits := n + 1 },
+    { kind := .reducer, bits := 2 * n + 1 },
+    { kind := .program, bits := 3 * n + 1 },
+    { kind := .program, bits := 4 * n + 1 },
+    { kind := .generator, bits := 6 * n + 1 },
+    { kind := .compiler, bits := 7 * n + 1 },
+    { kind := .interpreter, bits := 8 * n + 1 },
+    { kind := .controller, bits := 9 * n + 1 },
+    { kind := .handler, bits := 10 * n + 1 },
+    { kind := .table, bits := 11 * n + 1 }]
+
+/-- A model-specific compiler certificate ties installation mode/size and input/output lengths to
+the compiler and compiler-output-copy ledger phases. -/
 def SampleCompilerCertifies (n : ℕ)
+    (installation : Game.CompilerInstallation)
     (resources : Game.ExecutedCompilerResources)
     (compilerPhase outputCopyPhase : Game.OnlinePhaseResources) : Prop :=
-  resources.inputBits = 2 * n + 1 ∧
+  (installation = .separatelyInstalled (7 * n + 1) ∨
+      installation = .inlinedIntoProgram (12 * n + 2)) ∧
+    resources.inputBits = 2 * n + 1 ∧
     resources.outputBits = 5 * n + 1 ∧
     compilerPhase.time = 18 * (n + 1) ∧
     compilerPhase.workspace = 31 * (n + 1) ∧
@@ -147,15 +165,18 @@ def SampleCompilerCertifies (n : ℕ)
     resources.outputBits ≤ outputCopyPhase.time
 
 /-- Separate compiler installation charges the compiler occurrence and emitted generated-program
-occurrence, and connects every compiler coordinate to the model-specific certificate. -/
+occurrence, and connects installation mode/size and every compiler coordinate to the certificate. -/
 theorem sampleCompiler_accounted (n : ℕ) :
     Game.AttackResources.AccountsForExecutedCompiler SampleCompilerCertifies n
-      (.separatelyInstalled (7 * n + 1)) (sampleResources n) := by
+      (.separatelyInstalled (7 * n + 1)) (sampleBaseInventory n) (sampleResources n) := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · simp [Game.CompilerInstallation.IsInInventory, sampleResources, sampleInventory]
-  · simp [sampleResources, sampleInventory, sampleExecution, sampleCompilerExecution]
+  · simp [Game.CompilerInstallation.IsInInventory, sampleBaseInventory]
+  · change (sampleInventory n).Perm
+      ({ kind := .generatedProgram, bits := 5 * n + 1 } :: sampleBaseInventory n)
+    simp only [sampleInventory, sampleBaseInventory]
+    exact List.perm_middle (l₁ := [_, _, _, _]) (l₂ := [_, _, _, _, _, _])
   · simp only [SampleCompilerCertifies, sampleResources, sampleExecution,
-      sampleCompilerExecution, sampleOnlinePhases, true_and]
+      sampleCompilerExecution, sampleOnlinePhases, true_or, true_and]
     constructor <;> omega
   · change 18 * (n + 1) + 19 * (n + 1) ≤ 299 * n + 299
     omega
@@ -163,6 +184,10 @@ theorem sampleCompiler_accounted (n : ℕ) :
     omega
   · change 32 * (n + 1) ≤ 42 * n + 42
     omega
+
+/-- Pre-compilation base inventory for the inlined-compiler client. -/
+def inlinedBaseInventory (n : ℕ) : List Game.InstalledArtifact :=
+  [{ kind := .program, bits := 12 * n + 2 }]
 
 /-- The same executed compiler may be inlined into one installed main program. No separate
 compiler occurrence is present or charged; the emitted program remains a distinct occurrence. -/
@@ -173,12 +198,13 @@ def inlinedCompilerResources (n : ℕ) : Game.AttackResources :=
 theorem inlinedCompiler_accounted (n : ℕ) :
     (inlinedCompilerResources n).compilerBits = 0 ∧
       Game.AttackResources.AccountsForExecutedCompiler SampleCompilerCertifies n
-        (.inlinedIntoProgram (12 * n + 2)) (inlinedCompilerResources n) := by
+        (.inlinedIntoProgram (12 * n + 2)) (inlinedBaseInventory n)
+        (inlinedCompilerResources n) := by
   refine ⟨rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · simp [Game.CompilerInstallation.IsInInventory, inlinedCompilerResources]
-  · simp [inlinedCompilerResources, sampleExecution, sampleCompilerExecution]
+  · simp [Game.CompilerInstallation.IsInInventory, inlinedBaseInventory]
+  · exact List.Perm.swap _ _ []
   · simp only [SampleCompilerCertifies, inlinedCompilerResources, sampleExecution,
-      sampleCompilerExecution, sampleOnlinePhases, true_and]
+      sampleCompilerExecution, sampleOnlinePhases, or_true, true_and]
     constructor <;> omega
   · change 18 * (n + 1) + 19 * (n + 1) ≤ 299 * n + 299
     omega
@@ -186,6 +212,49 @@ theorem inlinedCompiler_accounted (n : ℕ) :
     omega
   · change 32 * (n + 1) ≤ 42 * n + 42
     omega
+
+/-- Negative witness: replacing the compiler occurrence with a 0-bit dummy entry fails
+`AccountsForExecutedCompiler` because `Certifies` inspects `installation`. -/
+theorem not_sampleCompiler_accounted_zero_bits (n : ℕ) :
+    ¬ Game.AttackResources.AccountsForExecutedCompiler SampleCompilerCertifies n
+        (.separatelyInstalled 0) [{ kind := .compiler, bits := 0 }]
+        ⟨[{ kind := .generatedProgram, bits := 5 * n + 1 }, { kind := .compiler, bits := 0 }],
+          sampleExecution n⟩ := by
+  rintro ⟨_, _, hcert, _⟩
+  rcases hcert.1 with h | h <;> cases h
+
+/-- Negative witness: `.inlinedIntoProgram` is rejected whenever `baseInventory` still contains a
+separate `.compiler` occurrence, even if the `.program` entry, `List.Perm`, certificate, and all
+online phase bounds hold (quantified over arbitrary `Certifies`). -/
+theorem not_sampleCompiler_accounted_inlined_with_compiler (n : ℕ)
+    (Certifies : ℕ → Game.CompilerInstallation → Game.ExecutedCompilerResources →
+      Game.OnlinePhaseResources → Game.OnlinePhaseResources → Prop) :
+    ¬ Game.AttackResources.AccountsForExecutedCompiler Certifies n
+        (.inlinedIntoProgram (12 * n + 2))
+        ({ kind := .compiler, bits := 7 * n + 1 } :: inlinedBaseInventory n)
+        ⟨{ kind := .compiler, bits := 7 * n + 1 } ::
+            (inlinedCompilerResources n).installedArtifacts,
+          sampleExecution n⟩ := by
+  rintro ⟨hinv, _⟩
+  simp [Game.CompilerInstallation.IsInInventory, inlinedBaseInventory] at hinv
+
+/-- Negative witness: when `baseInventory` already stores an offline `(5 * n + 1)`-bit
+`generatedProgram` occurrence, `AccountsForExecutedCompiler` rejects reusing that single entry
+without charging a second occurrence (`generatedProgramBits` must equal `10 * n + 2`). -/
+theorem not_sampleCompiler_accounted_reused_generatedProgram (n : ℕ) :
+    ¬ Game.AttackResources.AccountsForExecutedCompiler SampleCompilerCertifies n
+        (.separatelyInstalled (7 * n + 1)) (sampleInventory n) (sampleResources n) := by
+  intro hacc
+  have hbits := Game.AttackResources.generatedProgramBits_of_accountsForExecutedCompiler hacc
+  have h1 : (sampleResources n).generatedProgramBits = 5 * n + 1 := by
+    simp [Game.AttackResources.generatedProgramBits, Game.AttackResources.artifactBits,
+      Game.InstalledArtifact.installedBits, sampleResources, sampleInventory]
+  have h2 : Game.InstalledArtifact.installedBits (sampleInventory n) .generatedProgram =
+      5 * n + 1 := by
+    simp [Game.InstalledArtifact.installedBits, sampleInventory]
+  rw [h1, h2] at hbits
+  change 5 * n + 1 = (5 * n + 1) + (5 * n + 1) at hbits
+  omega
 
 /-- A model-specific whole-attack certificate connects initial input, emitted output, production
 and output copying to the declared online execution. -/
@@ -450,7 +519,7 @@ def WithinSample (n : ℕ) (budget : Game.AttackResources)
     (_adversary : ℕ → Bool) : Prop :=
   (sampleResources n).Fits budget ∧
     Game.AttackResources.AccountsForExecutedCompiler SampleCompilerCertifies n
-      (.separatelyInstalled (7 * n + 1)) (sampleResources n) ∧
+      (.separatelyInstalled (7 * n + 1)) (sampleBaseInventory n) (sampleResources n) ∧
     Game.AttackResources.AccountsForOnlinePhases SampleAttackCertifies n
       (sampleResources n) ∧
     Game.AttackResources.AccountsForOutput SampleAttackCertifies n (sampleResources n)
@@ -1430,28 +1499,25 @@ private theorem closeTo_rareOracle_nullOracle (n : ℕ) (req : Unit × List Bool
   · rw [PMF.toOuterMeasure_apply_singleton]
     simp [PMF.uniformOfFintype_apply]
 
+private theorem closeTo_rareGame_nullGame {n Q : ℕ}
+    {adversary : ℕ → List Bool → FunctionOracleComp Unit Bool}
+    (hq : (adversary n []).IsQueryBounded Q) :
+    CloseTo (rareGame adversary n) (nullGame adversary n)
+      ((Q * ((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
+  have hrun := ProbOracleComp.closeTo_runWith_of_isQueryBounded
+    (closeTo_rareOracle_nullOracle n) hq ()
+  have hcast : (Q : ℝ≥0∞) * (((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0∞) =
+      ((Q * ((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
+    simp [ENNReal.coe_mul, ENNReal.coe_inv]
+  rw [hcast] at hrun
+  exact hrun.map Prod.fst
+
 /-- Concrete `(t, q, q / 2 ^ n)` security of `rareGame` vs `nullGame`. -/
 theorem indistinguishableWithin_rareGame_nullGame :
     Game.IndistinguishableWithin rareGame nullGame (Game.WithinTimeAndQueries encBool)
       (fun n r => r.2 * ((2 : ℝ≥0) ^ n)⁻¹) := by
   intro n r adversary ⟨_, hq⟩
-  have hstep : ∀ q (s : Unit),
-      CloseTo (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-          (rareOracle n) q s)
-        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-          nullOracle q s)
-        (((Sum.elim (fun _ => 0) (fun _ => 1) q : ℕ) : ℝ≥0∞) * (((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0∞)) := by
-    rintro (m | req) s
-    · simp only [OracleComp.sumHandler, Sum.elim_inl, Nat.cast_zero, zero_mul]
-      exact CloseTo.refl _
-    · simpa only [OracleComp.sumHandler, Sum.elim_inr, Nat.cast_one, one_mul] using
-        closeTo_rareOracle_nullOracle n req s
-  have hrun := hq.closeTo_runWith hstep ()
-  have hcast : (r.2 : ℝ≥0∞) * (((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0∞) =
-      ((r.2 * ((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-    push_cast; rfl
-  rw [hcast] at hrun
-  exact Game.advantage_map_le_of_closeTo hrun Prod.fst
+  exact Game.closeTo_iff_advantage_le.mp (closeTo_rareGame_nullGame hq)
 
 /-- Non-vacuity and sharpness: a concrete `1`-query distinguisher achieves exact advantage
 `((2 : ℝ≥0) ^ n)⁻¹` between `rareGame` and `nullGame` at every parameter `n` (e.g. `1 / 4` at
@@ -1524,16 +1590,167 @@ theorem indistinguishableWithin_compRareGame_compNullGame :
   exact hred.mono fun n r => by simp
 
 /-- Derive asymptotic `IsOraclePPT` indistinguishability of `(compRareGame, compNullGame)` directly
-from its concrete `(t, q, ε)` bound via `Game.Indistinguishable.of_timeAndQueryBounded`. -/
+from its concrete query bound via `Game.Indistinguishable.of_queryBounded`. -/
 theorem indistinguishable_compRareGame_compNullGame :
     Game.Indistinguishable compRareGame compNullGame (IsOraclePPT encBool) := by
-  refine Game.Indistinguishable.of_timeAndQueryBounded
-    (fun n r => r.2 * ((2 : ℝ≥0) ^ n)⁻¹)
-    indistinguishableWithin_compRareGame_compNullGame
-    fun _ Q _ hQ => ?_
+  refine Game.Indistinguishable.of_queryBounded (fun n q => q * ((2 : ℝ≥0) ^ n)⁻¹)
+    (fun n Q adversary hq =>
+      Game.advantage_map_le_of_closeTo (closeTo_rareGame_nullGame hq) Bool.not)
+    fun Q hQ => ?_
   have hgeom : Negligible fun n => ((2 : ℝ≥0) ^ n)⁻¹ := by
     simpa only [inv_pow] using negligible_geometric (ratio := (2 : ℝ≥0)⁻¹) (by norm_num)
   exact hgeom.polynomiallyBounded_mul hQ
+
+/-! ### Finite-control `WithinControlTimeUpTo` and unbounded-control collapse -/
+
+/-- Non-interactive rare-bit game feeding `[decide (coins = allTrue)]` to `adversary n`. -/
+private noncomputable def rareBitSampleGame
+    (adversary : ℕ → List Bool → ProbComp Bool) (n : ℕ) : Game :=
+  (PMF.uniformOfFintype (Fin n → Bool)).bind fun coins =>
+    ProbComp.eval (adversary n [decide (coins = fun _ => true)])
+
+/-- Non-interactive reference game feeding `[false]` to `adversary n`. -/
+private noncomputable def nullBitSampleGame
+    (adversary : ℕ → List Bool → ProbComp Bool) (n : ℕ) : Game :=
+  ProbComp.eval (adversary n [false])
+
+/-- Positive witness: `WithinControlTimeUpTo` bounds `(rareBitSampleGame, nullBitSampleGame)` by
+`2 ^ (-n)` and recovers asymptotic `IsPPT` security via
+`indistinguishable_of_withinControlTimeUpTo`, while a concrete input-reading finite-control
+distinguisher achieves exact advantage `2 ^ (-n)`. -/
+theorem withinControlTimeUpTo_rareBitSample_witness :
+    Game.IndistinguishableWithin rareBitSampleGame nullBitSampleGame
+      (Game.WithinControlTimeUpTo encBool (fun _ => 1)) (fun n _ => ((2 : ℝ≥0) ^ n)⁻¹) ∧
+    Game.Indistinguishable rareBitSampleGame nullBitSampleGame (IsPPT encBool) ∧
+    ∃ D : ℕ → List Bool → ProbComp Bool,
+      (∃ budget : ℕ → StageControlBudget,
+        StageControlBudget.IsPolynomial budget ∧
+        ∀ n, Game.WithinControlTimeUpTo encBool (fun _ => 1) n (budget n) D) ∧
+      ∀ n, Game.advantage (rareBitSampleGame D n) (nullBitSampleGame D n) =
+        ((2 : ℝ≥0) ^ n)⁻¹ := by
+  have hwithin : Game.IndistinguishableWithin rareBitSampleGame nullBitSampleGame
+      (Game.WithinControlTimeUpTo encBool (fun _ => 1)) (fun n _ => ((2 : ℝ≥0) ^ n)⁻¹) := by
+    intro n _ adversary _
+    have hcl : CloseTo (rareBitSampleGame adversary n) (nullBitSampleGame adversary n)
+        ((((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
+      have hnull : nullBitSampleGame adversary n =
+          (PMF.uniformOfFintype (Fin n → Bool)).bind fun _ => ProbComp.eval (adversary n [false]) :=
+        (PMF.bind_const _ _).symm
+      rw [hnull]
+      refine (CloseTo.bind_of_eq_on (PMF.uniformOfFintype (Fin n → Bool)) _ _ {fun _ => true}
+        (fun coins _ hne => by
+          have hne' : coins ≠ fun _ => true := hne
+          rw [decide_eq_false hne'])).mono ?_
+      rw [PMF.toOuterMeasure_apply_singleton]
+      simp [PMF.uniformOfFintype_apply]
+    exact Game.closeTo_iff_advantage_le.mp hcl
+  have hasym : Game.Indistinguishable rareBitSampleGame nullBitSampleGame (IsPPT encBool) :=
+    Game.indistinguishable_of_withinControlTimeUpTo (PolynomiallyBounded.const 1) hwithin
+      fun _ _ => by
+        simpa only [inv_pow] using negligible_geometric (ratio := (2 : ℝ≥0)⁻¹) (by norm_num)
+  let D : ℕ → List Bool → ProbComp Bool := fun _ w => pure (w.headD false)
+  have hD_ppt : IsPPT encBool D := by
+    have hdet : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.headD false)
+        (encProd encUnary encBits) encBool := by
+      have hfn : (fun p : ℕ × List Bool => p.2.headD false) =
+          fun p => p.2.head?.getD false := by
+        funext p; cases p.2 <;> rfl
+      rw [hfn]
+      ppt
+    exact hdet.isPPTOn.isPPT
+  obtain ⟨budget, hpoly, hctrl⟩ :=
+    Game.exists_polyControlSchedule_of_isPPT hD_ppt (PolynomiallyBounded.const 1)
+  refine ⟨hwithin, hasym, D, ⟨budget, hpoly, hctrl⟩, fun n => ?_⟩
+  have hnull : nullBitSampleGame D n = PMF.pure false := by
+    simp [nullBitSampleGame, D]
+  have hrare_true : rareBitSampleGame D n true = ((2 : ℝ≥0∞) ^ n)⁻¹ := by
+    have hrare : rareBitSampleGame D n =
+        (PMF.uniformOfFintype (Fin n → Bool)).map fun coins => decide (coins = fun _ => true) := by
+      simp [rareBitSampleGame, D, PMF.map, Function.comp_def]
+    rw [hrare, PMF.map_apply]
+    simp [PMF.uniformOfFintype_apply]
+  rw [hnull, Game.advantage_pure_false, Game.succProbability, hrare_true]
+  simp [ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
+
+/-- Real PRG experiment feeding `List.ofFn (G n s)` for uniform `s : Fin n → Bool`. -/
+private noncomputable def lengthDoublingPRGRealGame
+    (G : ∀ n, (Fin n → Bool) → (Fin (2 * n) → Bool))
+    (adversary : ℕ → List Bool → ProbComp Bool) (n : ℕ) : Game :=
+  (PMF.uniformOfFintype (Fin n → Bool)).bind fun s =>
+    ProbComp.eval (adversary n (List.ofFn (G n s)))
+
+/-- Ideal PRG experiment feeding a uniform `2 * n`-bit string `List.ofFn y`. -/
+private noncomputable def lengthDoublingPRGIdealGame
+    (adversary : ℕ → List Bool → ProbComp Bool) (n : ℕ) : Game :=
+  (PMF.uniformOfFintype (Fin (2 * n) → Bool)).bind fun y =>
+    ProbComp.eval (adversary n (List.ofFn y))
+
+/-- Negative witness (#5285): `WithinUnboundedControlTimeUpTo` admits a 0-work-tape finite-state
+trie (`almostConstTM`) that hardwires the image of ANY length-doubling generator `G` at `n₀`
+(even a secure PRG) in `4 * n₀ + 6` steps, refuting every concrete bound `ε` with
+`ε n₀ (4 * n₀ + 6) < 1 - 2 ^ (-n₀)`. -/
+theorem not_withinUnboundedControlTimeUpTo_lengthDoublingPRG
+    (G : ∀ n, (Fin n → Bool) → (Fin (2 * n) → Bool)) (n₀ : ℕ) {ε : ℕ → ℕ → ℝ≥0}
+    (hε : ε n₀ (4 * n₀ + 6) < 1 - ((2 : ℝ≥0) ^ n₀)⁻¹) :
+    ¬ Game.IndistinguishableWithin (lengthDoublingPRGRealGame G) lengthDoublingPRGIdealGame
+        (Game.WithinUnboundedControlTimeUpTo encBool (fun n => 2 * n)) ε := by
+  classical
+  let T : Finset (List Bool) :=
+    Finset.univ.image fun s : Fin n₀ → Bool => List.ofFn (G n₀ s)
+  let S : Finset (ℕ × List Bool) := T.image (Prod.mk n₀)
+  let f : ℕ × List Bool → Bool := fun p => decide (p ∈ S)
+  let A : ℕ → List Bool → ProbComp Bool := fun n y => pure (f (n, y))
+  have hcomp : ComputesInTime encBool
+      (fun _ _ => almostConstTime (encProd encUnary encBits) encBool f S (encBool false)) A :=
+    (computableInTimeAndSpace_almostConstTime (encIn := encProd encUnary encBits)
+      (encOut := encBool) f S (encBool false) fun a ha => by simp [f, ha]).computesInTimeOn
+  have htime : almostConstTime (encProd encUnary encBits) encBool f S (encBool false) ≤
+      4 * n₀ + 6 := by
+    unfold almostConstTime
+    have hsup : (S.sup fun a => (encProd encUnary encBits a).length + (encBool (f a)).length) ≤
+        4 * n₀ + 3 := by
+      refine Finset.sup_le fun a ha => ?_
+      rcases Finset.mem_image.mp ha with ⟨w, hw, rfl⟩
+      rcases Finset.mem_image.mp hw with ⟨s, _, rfl⟩
+      simp only [length_encProd, encUnary_apply, encBits_apply, encBool_apply,
+        List.length_replicate, List.length_singleton, List.length_ofFn]
+      omega
+    have hout : (encBool false).length = 1 := by simp [encBool_apply]
+    omega
+  have hw : Game.WithinUnboundedControlTimeUpTo encBool (fun n => 2 * n) n₀ (4 * n₀ + 6) A :=
+    ⟨fun _ _ => almostConstTime (encProd encUnary encBits) encBool f S (encBool false),
+      fun _ _ => htime, hcomp⟩
+  have hreal : lengthDoublingPRGRealGame G A n₀ = PMF.pure true := by
+    have hmem : ∀ s : Fin n₀ → Bool, (n₀, List.ofFn (G n₀ s)) ∈ S := fun s =>
+      Finset.mem_image.mpr ⟨List.ofFn (G n₀ s), Finset.mem_image.mpr ⟨s, Finset.mem_univ s, rfl⟩,
+        rfl⟩
+    simp [lengthDoublingPRGRealGame, A, f, hmem]
+  have hideal : lengthDoublingPRGIdealGame A n₀ true ≤ ((((2 : ℝ≥0) ^ n₀)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
+    have heval : lengthDoublingPRGIdealGame A n₀ =
+        (BitString.uniformList (2 * n₀)).map fun y => decide (y ∈ T) := by
+      simp only [lengthDoublingPRGIdealGame, BitString.uniformList, A, f, PMF.map,
+        PMF.bind_bind, ProbComp.eval_pure]
+      refine congrArg _ (funext fun y => ?_)
+      simp [S]
+    rw [heval, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+    have hpre : (fun y => decide (y ∈ T)) ⁻¹' {true} = (T : Set (List Bool)) := by
+      ext y
+      simp
+    rw [hpre]
+    have hT_card : T.card ≤ 2 ^ n₀ :=
+      Finset.card_image_le.trans (by
+        rw [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin])
+    refine (BitString.toOuterMeasure_uniformList_finset_le (2 * n₀) T).trans ?_
+    calc
+      (T.card : ℝ≥0∞) * (1 / 2 ^ (2 * n₀))
+        ≤ ((2 ^ n₀ : ℕ) : ℝ≥0∞) * (1 / 2 ^ (2 * n₀)) := by gcongr
+      _ = ((((2 : ℝ≥0) ^ n₀)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
+          rw [one_div, two_mul, pow_add, ENNReal.mul_inv (Or.inl (pow_ne_zero _ two_ne_zero))
+            (Or.inl (ENNReal.pow_ne_top ENNReal.ofNat_ne_top)), ← mul_assoc, Nat.cast_pow,
+            Nat.cast_ofNat, ENNReal.mul_inv_cancel (pow_ne_zero _ two_ne_zero)
+            (ENNReal.pow_ne_top ENNReal.ofNat_ne_top), one_mul,
+            ENNReal.coe_inv (pow_ne_zero _ two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat]
+  exact Game.IndistinguishableWithin.not_of_pure_true_and_ideal_le hreal hideal hw hε
 
 end Cslib.Tests.ConcreteSecurity
 

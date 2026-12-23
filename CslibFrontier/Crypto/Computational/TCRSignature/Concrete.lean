@@ -32,9 +32,9 @@ Provides conditional resource-indexed (`Game.SuccWithin`) concrete transfer step
   `(SigWithin, TcrWithin)` rather than deriving concrete machine runtimes and encoded program
   sizes. Asymptotic uniform strict-PPT certificates reside in the base modules. Subject to `#5285`,
   do not instantiate `Within` predicates with asymptotic `IsPPT` / `IsOraclePPT` or with
-  unbounded-control predicates (such as `Game.WithinTime` / `ComputesInTime`, which omit control-
-  state count, work-tape count, and transition-table size); computational instantiations must
-  restrict encoded machine/circuit descriptions.
+  unbounded-control predicates (such as `Game.WithinUnboundedControlTime` / `ComputesInTime`,
+  which omit control-state count, work-tape count, and transition-table size); computational
+  instantiations must restrict encoded machine/circuit descriptions.
 * **Collision-reuse forgery attacks:** `pairReuseIndexedForger` and
   `WordSignatureScheme.fixedPairForger` are explicit 1-query strict oracle-PPT forgers querying
   `m₀` and replaying the signature on `m₁`. For every `S : SignatureScheme` and

@@ -44,7 +44,8 @@ retained artifacts and prove that their executions fit the declared budget.
 * `Cslib.Crypto.Game.CompilerInstallation`: separate or inlined representation of compiler logic.
 * `Cslib.Crypto.Game.AttackResources.Fits`: componentwise finite-budget comparison.
 * `Cslib.Crypto.Game.AttackResources.AccountsForExecutedCompiler`: an online compiler and its
-  emitted installed program are certified and charged without duplicating inlined code.
+  emitted installed program are certified (including installation mode/size) against a base
+  inventory without duplicating inlined code or reusing an existing `generatedProgram` entry.
 * `Cslib.Crypto.Game.AttackResources.AccountsForOnlinePhases`: a model certificate connects the
   ledger to execution and its exact time/workspace aggregates.
 * `Cslib.Crypto.Game.AttackResources.AccountsForOutput`: initial input, emitted output and copying
@@ -120,6 +121,16 @@ theorem installedBits_append (first second : List InstalledArtifact)
   | nil => simp [installedBits]
   | cons artifact first ih =>
       simp only [List.cons_append, installedBits, ih, Nat.add_assoc]
+
+/-- Permuting an installed inventory preserves every per-kind description-bit sum. -/
+theorem installedBits_perm {first second : List InstalledArtifact}
+    (h : first.Perm second) (kind : InstalledArtifactKind) :
+    installedBits first kind = installedBits second kind := by
+  induction h with
+  | nil => rfl
+  | cons _ _ ih => simp only [installedBits, ih]
+  | swap _ _ _ => simp only [installedBits]; omega
+  | trans _ _ ih₁ ih₂ => exact ih₁.trans ih₂
 
 end InstalledArtifact
 
@@ -308,12 +319,20 @@ inductive CompilerInstallation
 
 namespace CompilerInstallation
 
-/-- The installed occurrence selected by a compiler-installation mode. -/
+/-- The installed occurrence selected by a compiler-installation mode. For `.separatelyInstalled
+bits`, a `.compiler` occurrence of exact length `bits` is present in `inventory`. For
+`.inlinedIntoProgram bits`, a `.program` occurrence of exact length `bits` is present and no
+separate `.compiler` occurrence is present in `inventory` (multiple non-compiler `.program`
+occurrences remain permitted; in `AttackResources.AccountsForExecutedCompiler`, `Certifies`
+receives only `installation` and does not inspect `baseInventory`, `resources.installedArtifacts`,
+or other `.program` occurrences). -/
 @[expose] def IsInInventory (installation : CompilerInstallation)
     (inventory : List InstalledArtifact) : Prop :=
   match installation with
   | .separatelyInstalled bits => { kind := .compiler, bits := bits } ∈ inventory
-  | .inlinedIntoProgram bits => { kind := .program, bits := bits } ∈ inventory
+  | .inlinedIntoProgram bits =>
+      { kind := .program, bits := bits } ∈ inventory ∧
+        inventory.countP (fun artifact => artifact.kind == .compiler) = 0
 
 instance (installation : CompilerInstallation) (inventory : List InstalledArtifact) :
     Decidable (installation.IsInInventory inventory) :=
@@ -321,7 +340,9 @@ instance (installation : CompilerInstallation) (inventory : List InstalledArtifa
   | .separatelyInstalled bits =>
       inferInstanceAs (Decidable ({ kind := .compiler, bits := bits } ∈ inventory))
   | .inlinedIntoProgram bits =>
-      inferInstanceAs (Decidable ({ kind := .program, bits := bits } ∈ inventory))
+      inferInstanceAs (Decidable (
+        { kind := .program, bits := bits } ∈ inventory ∧
+          inventory.countP (fun artifact => artifact.kind == .compiler) = 0))
 
 end CompilerInstallation
 
@@ -386,27 +407,49 @@ output views are not added here because their costs already occur in the ledger.
     resources.execution.phases.peakWorkspace = resources.execution.onlineWorkspace
 
 /-- An executed compiler is fully accounted for relative to a model-specific execution
-certificate. The certificate connects compiler input/output and the ledger's compiler and
-compiler-output-copy phases to an actual execution. The installation mode charges either a
-separate compiler or the single main program containing inlined compiler logic. The emitted
-description is a distinct `generatedProgram` occurrence. Phase costs are bounded by, but never
-added again to, the overall online aggregates. -/
+certificate and an explicit pre-compilation `baseInventory`. The certificate receives
+`installation` (not `baseInventory` or `resources.installedArtifacts`) alongside compiler
+input/output lengths and the ledger's compiler and compiler-output-copy phases, tying the
+installation mode and exact encoded length to the actual execution. The installation occurrence
+resides in `baseInventory` (charging either a separate `.compiler` occurrence or a `.program`
+occurrence with no separate `.compiler` entry), and `resources.installedArtifacts` is a permutation
+of `{ kind := .generatedProgram, bits := resources.execution.compiler.outputBits } :: baseInventory`
+(charging the emitted program as a fresh occurrence beyond any existing `.generatedProgram` entries
+in `baseInventory`). Callers must fix or externally certify `baseInventory` as the pre-compilation
+inventory; existentially quantifying `baseInventory` collapses the `Perm` requirement back to bare
+membership `∈`. Phase costs are bounded by, and not added again to, the overall online
+aggregates. -/
 @[expose] def AccountsForExecutedCompiler {Certificate : Type*}
-    (Certifies : Certificate → ExecutedCompilerResources →
+    (Certifies : Certificate → CompilerInstallation → ExecutedCompilerResources →
       OnlinePhaseResources → OnlinePhaseResources → Prop)
     (certificate : Certificate) (installation : CompilerInstallation)
-    (resources : AttackResources) : Prop :=
-  installation.IsInInventory resources.installedArtifacts ∧
-    { kind := .generatedProgram, bits := resources.execution.compiler.outputBits } ∈
-      resources.installedArtifacts ∧
-    Certifies certificate resources.execution.compiler resources.execution.phases.compiler
-      resources.execution.phases.compilerOutputCopy ∧
+    (baseInventory : List InstalledArtifact) (resources : AttackResources) : Prop :=
+  installation.IsInInventory baseInventory ∧
+    resources.installedArtifacts.Perm
+      ({ kind := .generatedProgram, bits := resources.execution.compiler.outputBits } ::
+        baseInventory) ∧
+    Certifies certificate installation resources.execution.compiler
+      resources.execution.phases.compiler resources.execution.phases.compilerOutputCopy ∧
     resources.execution.phases.compiler.time +
         resources.execution.phases.compilerOutputCopy.time ≤
       resources.execution.onlineTime ∧
     resources.execution.phases.compiler.workspace ≤ resources.execution.onlineWorkspace ∧
     resources.execution.phases.compilerOutputCopy.workspace ≤
       resources.execution.onlineWorkspace
+
+/-- Accounting for an executed compiler charges its emitted `outputBits` on top of any
+`generatedProgram` occurrences already stored in `baseInventory`. -/
+theorem generatedProgramBits_of_accountsForExecutedCompiler {Certificate : Type*}
+    {Certifies : Certificate → CompilerInstallation → ExecutedCompilerResources →
+      OnlinePhaseResources → OnlinePhaseResources → Prop}
+    {certificate : Certificate} {installation : CompilerInstallation}
+    {baseInventory : List InstalledArtifact} {resources : AttackResources}
+    (h : AccountsForExecutedCompiler Certifies certificate installation baseInventory resources) :
+    resources.generatedProgramBits =
+      resources.execution.compiler.outputBits +
+        InstalledArtifact.installedBits baseInventory .generatedProgram := by
+  simpa only [generatedProgramBits, artifactBits, InstalledArtifact.installedBits, ↓reduceIte] using
+    InstalledArtifact.installedBits_perm h.2.1 .generatedProgram
 
 /-- The attack's initial input, emitted output and copying are accounted for relative to a
 model-specific execution certificate. This proposition is intended as an explicit part of a

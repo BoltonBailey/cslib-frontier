@@ -35,9 +35,9 @@ over `CslibFrontier.Crypto.Computational.NaorYungUOWHF`.
   runtimes and encoded program sizes. Asymptotic uniform strict-PPT certificates are established via
   `isPPT_naorYungStepInverter`, `isPPT_naorYungCascadeAdversary`, and `isPPT_naorYungHashInverter`.
   Subject to `#5285`, do not instantiate `Within` predicates with asymptotic `IsPPT` / `IsOraclePPT`
-  or with unbounded-control predicates (such as `Game.WithinTime` / `ComputesInTime`, which omit
-  control-state count, work-tape count, and transition-table size); computational instantiations
-  must restrict encoded machine/circuit descriptions.
+  or with unbounded-control predicates (such as `Game.WithinUnboundedControlTime` /
+  `ComputesInTime`, which omit control-state count, work-tape count, and transition-table size);
+  computational instantiations must restrict encoded machine/circuit descriptions.
 * **Negated refutations:** Combine the sharpness lower bounds/equalities below with the generic
   `Game.SuccWithin.not_of_lt` lemma in `CslibFrontier/Crypto/Game/Concrete.lean`.
 

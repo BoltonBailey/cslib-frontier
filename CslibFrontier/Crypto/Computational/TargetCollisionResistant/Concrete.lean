@@ -32,9 +32,10 @@ finite-parameter counterexamples over
   assumption (`hwithin` / `hTarget`) rather than deriving concrete machine runtimes and encoded
   program sizes. Asymptotic uniform strict-PPT certificates reside in the base modules. Subject to
   `#5285`, do not instantiate `Within` predicates with asymptotic `IsPPT` / `IsOraclePPT` or with
-  unbounded-control predicates (such as `Game.WithinTime` / `ComputesInTime`, which omit control-
-  state count, work-tape count, and transition-table size and thus permit per-parameter lookup
-  tables); computational instantiations must restrict encoded machine/circuit descriptions.
+  unbounded-control predicates (such as `Game.WithinUnboundedControlTime` / `ComputesInTime`,
+  which omit control-state count, work-tape count, and transition-table size and thus permit
+  per-parameter lookup tables); computational instantiations must restrict encoded machine/circuit
+  descriptions.
 * **Negated refutations:** Rather than bundling per-attack negated wrappers, combine the exact
   success-probability equalities below with the generic `Game.SuccWithin.not_of_lt` lemma in
   `CslibFrontier/Crypto/Game/Concrete.lean`.

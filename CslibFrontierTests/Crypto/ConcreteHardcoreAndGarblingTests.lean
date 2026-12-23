@@ -17,6 +17,7 @@ import CslibFrontier.Crypto.Primitives.Garbling.Adaptive
 import CslibFrontier.Crypto.Primitives.Garbling.Concrete
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
 
@@ -351,6 +352,36 @@ private theorem controlTime_witness_checks (k : ℕ) :
         encBool encUnit k ⟨⟨2, 4, 100⟩, ⟨2, 0, 1, 1⟩⟩ viewLenSimAdv :=
   ⟨not_twoStageControlWithin_choose_zero_states k 2 100 ⟨2, 4, 1, 1⟩ viewLenSimAdv,
     not_twoStageControlWithin_guess_zero_states k ⟨2, 4, 100⟩ 2 1 1 viewLenSimAdv⟩
+
+/-- Boundary two-stage adversary whose stage-2 output length `2 ^ n` is constant (`1`) at `n = 0`
+but grows exponentially across `n : ℕ`. -/
+private def expGuessTwoStage : ℕ → TwoStage Unit Unit Unit (List Bool) Unit :=
+  fun n => ⟨fun _ => pure ((), ()), fun _ _ => pure (List.replicate (2 ^ n) true)⟩
+
+/-- Boundary witness: because `TwoStageControlWithin` bounds stage 2 globally across all `n : ℕ`
+(independent of `k`), `expGuessTwoStage` is rejected at `k = 0` for every budget. -/
+theorem not_twoStageControlWithin_expGuess_zero (budget : TwoStageControlBudget) :
+    ¬ TwoStageControlWithin encUnit encUnit encUnit encBits encUnit 0 budget expGuessTwoStage := by
+  rintro ⟨_, ⟨T₂, hT₂, hctrl⟩⟩
+  have hpoly : PolynomiallyBounded (fun n =>
+      budget.guess.eval (encProd encUnary (encProd encUnit encUnit) (n, (), ())).length) := by
+    have hlen : ∀ n,
+        (encProd encUnary (encProd encUnit encUnit) (n, (), ())).length = 2 * n + 2 := by
+      intro n
+      simp only [length_encProd, encUnary_apply, show (encUnit ()).length = 0 from rfl,
+        List.length_replicate]
+    simp_rw [hlen, PolyControlBudget.eval]
+    fun_prop
+  obtain ⟨n, hn⟩ := hpoly.eventually_lt_two_pow.exists
+  have hsupp : List.replicate (2 ^ n) true ∈
+      (ProbComp.eval ((expGuessTwoStage n).guess () ())).support := by
+    simp [expGuessTwoStage]
+  have hlen_le := hctrl.computesInTimeOn.length_le (n, (), ()) hsupp
+  have hle : 2 ^ n ≤
+      budget.guess.eval (encProd encUnary (encProd encUnit encUnit) (n, (), ())).length := by
+    have hbits : (encBits (List.replicate (2 ^ n) true)).length = 2 ^ n := by simp
+    exact hbits ▸ hlen_le.trans (hT₂ (n, (), ()))
+  omega
 
 private theorem computesInTimeOn_of_viewLenSimAdv :
     ∃ (states : ℕ) (T : ℕ × Unit × Option PrvView → ℕ),

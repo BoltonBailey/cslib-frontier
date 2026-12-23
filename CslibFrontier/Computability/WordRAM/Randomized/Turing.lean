@@ -23,8 +23,9 @@ import CslibFrontier.Tactic.Negligible
 An original uniform simulation of a fixed randomized word-RAM program `p : WordRAM.Program B r`
 at word size `width`, clocked for `steps` instructions. The resulting configuration can be
 faulted, halted, or still running. The fair-coin multi-tape Turing implementation supplies
-`Cslib.Probability.ComputesInTimeOn`, `IsPPTOn`, `Cslib.Crypto.Game.WithinTime`, and
-`Cslib.Crypto.Game.WithinTimeUpTo` certificates with explicit polynomial overhead:
+`Cslib.Probability.ComputesInTimeOn`, `IsPPTOn`, `Cslib.Crypto.Game.WithinUnboundedControlTime`,
+and `Cslib.Crypto.Game.WithinUnboundedControlTimeUpTo` certificates with explicit polynomial
+overhead:
 
 `O(|encIn a| + Tw a + Te a + Ts a + Tp a + (steps a + 1) * ((|words a| + ...) * (w a + 1) +`
 `prec a + 1) ^ max 3 d)`.
@@ -38,7 +39,8 @@ Two simulation regimes follow from this shared machine construction:
 * **General `unifFin` approximate fair-coin simulation.** For arbitrary `ProbComp.unifFin n`
   ranges, modular sampling at precision `prec a` incurs statistical distance at most
   `R a / 2 ^ prec a` across `R a` executed `rand` calls (`RandCallsBounded`), transferring concrete
-  `Game.WithinTimeUpTo` bounds and asymptotic `Game.IndistinguishableWithin`-to-`Negligible`
+  `Game.WithinUnboundedControlTimeUpTo` bounds and asymptotic
+  `Game.IndistinguishableWithin`-to-`Negligible`
   game advantages (`negligible_game_advantage_of_withinTime_approx`) with an extra
   `2 * steps / 2 ^ n` error when `prec n = n` for single-sample games binding `adv n []` to fixed
   continuations (`hg1`, `hg2`).
@@ -55,14 +57,16 @@ Two simulation regimes follow from this shared machine construction:
   simulations, including `Basis.additive` (exponent `3`) and bit-list inputs with logarithmic
   word size.
 * `Cslib.WordRAM.isPPTOn_of_dyadic_of_polyTime`,
-  `Cslib.WordRAM.withinTime_of_dyadic`: uniform strict PPT and concrete `Game.WithinTime`
+  `Cslib.WordRAM.withinTime_of_dyadic`: uniform strict PPT and concrete
+  `Game.WithinUnboundedControlTime`
   realizations in the exact dyadic regime.
 * `Cslib.WordRAM.exists_sim_computesInTimeOn_and_closeTo_of_hasDegree`,
   `Cslib.WordRAM.exists_sim_computesInTimeOn_and_closeTo_bits`,
   `Cslib.WordRAM.exists_sim_isPPTOn_and_closeTo_of_polyTime`,
   `Cslib.WordRAM.exists_sim_withinTimeUpTo_and_advantage_le`,
   `Cslib.WordRAM.negligible_game_advantage_of_withinTime_approx`: approximate `ComputesInTimeOn`,
-  `IsPPTOn`, `Game.WithinTimeUpTo`, and single-sample game-advantage transfers for general
+  `IsPPTOn`, `Game.WithinUnboundedControlTimeUpTo`, and single-sample game-advantage transfers for
+  general
   `unifFin`.
 
 ## Background references
@@ -571,7 +575,7 @@ theorem isPPTOn_of_dyadic_of_polyTime
     hfits hdyadic hden hext
   exact hcomp.isPPTOn (by growth_poly)
 
-/-- Exact dyadic `Game.WithinTime` realization on empty auxiliary input `[]`. -/
+/-- Exact dyadic `Game.WithinUnboundedControlTime` realization on empty auxiliary input `[]`. -/
 theorem withinTime_of_dyadic
     {N : B.genericModel.NativePrimitives B.encoding} {d : ℕ} (hN : N.HasDegree d)
     {p : Program B r} {words : ℕ × List Bool → List ℕ}
@@ -593,12 +597,12 @@ theorem withinTime_of_dyadic
         (steps (n, aux) + 1) *
           (((words (n, aux)).length + steps (n, aux) + 1) * (width (n, aux) + 1) + 1) ^ max 3 d ≤
         Bnd n aux.length) :
-    ∃ C : ℕ, ∀ n, Crypto.Game.WithinTime encOut n (C * Bnd n 0)
+    ∃ C : ℕ, ∀ n, Crypto.Game.WithinUnboundedControlTime encOut n (C * Bnd n 0)
       (fun n aux => f <$> runRand (width (n, aux)) p (steps (n, aux))
         (.running (State.init (words (n, aux))))) := by
   obtain ⟨C, hcomp⟩ := computesInTimeOn_of_dyadic_of_hasDegree hN hwidth hwords hsteps hfits
     hdyadic hden hext
-  refine ⟨C, fun n => Crypto.Game.withinTime_iff.mpr
+  refine ⟨C, fun n => Crypto.Game.withinUnboundedControlTime_iff.mpr
     ⟨fun k m => C * Bnd k m, le_rfl, hcomp.mono fun a => Nat.mul_le_mul_left C (hBnd a.1 a.2)⟩⟩
 
 end Dyadic
@@ -730,8 +734,8 @@ theorem exists_sim_isPPTOn_and_closeTo_of_polyTime
     hfits hext
   exact ⟨sim, hcomp.isPPTOn (by growth_poly), fun a => closeTo_eval_runRandSim_map (hcalls a) hden⟩
 
-/-- Concrete `Game.WithinTimeUpTo` + `Game.advantage` transfer for approximate `unifFin`
-simulation on `(n, aux)`. -/
+/-- Concrete `Game.WithinUnboundedControlTimeUpTo` + `Game.advantage` transfer for approximate
+`unifFin` simulation on `(n, aux)`. -/
 theorem exists_sim_withinTimeUpTo_and_advantage_le
     {N : B.genericModel.NativePrimitives B.encoding} {d : ℕ} (hN : N.HasDegree d)
     {p : Program B r} {words : ℕ × List Bool → List ℕ}
@@ -756,7 +760,8 @@ theorem exists_sim_withinTimeUpTo_and_advantage_le
           (((words (n, aux)).length + steps (n, aux) + 1) * (width (n, aux) + 1) +
             prec (n, aux) + 1) ^ max 3 d ≤ Bnd n aux.length) :
     ∃ (sim : ℕ → List Bool → ProbComp γ) (C : ℕ),
-      (∀ n, Crypto.Game.WithinTimeUpTo encOut auxLen n (C * Bnd n (auxLen n)) sim) ∧
+      (∀ n, Crypto.Game.WithinUnboundedControlTimeUpTo encOut auxLen n
+        (C * Bnd n (auxLen n)) sim) ∧
       ∀ n aux (ctx : γ → Crypto.Game),
         Crypto.Game.advantage
           ((ProbComp.eval (f <$> runRand (width (n, aux)) p (steps (n, aux))
@@ -774,13 +779,14 @@ theorem exists_sim_withinTimeUpTo_and_advantage_le
 on fair-coin machines to arbitrary randomized word-RAM programs.** Applies to pairs of games
 `(game1, game2)` that each take a single sample from `adv n []` and bind it to fixed continuations
 `ctx1 n` and `ctx2 n` (`hg1`, `hg2`). At precision `prec (n, aux) = n` using `steps` as the
-instruction-call bound, any `WithinTime`-secure `(game1, game2)` pair retains negligible advantage
-against the fixed uniform word-RAM program `p`. -/
+instruction-call bound, any `WithinUnboundedControlTime`-secure `(game1, game2)` pair retains
+negligible advantage against the fixed uniform word-RAM program `p`. -/
 theorem negligible_game_advantage_of_withinTime_approx
     {N : B.genericModel.NativePrimitives B.encoding} {d : ℕ} (hN : N.HasDegree d)
     {game1 game2 : (ℕ → List Bool → ProbComp γ) → ℕ → Crypto.Game}
     {ε : ℕ → ℕ → ℝ≥0}
-    (hsec : Crypto.Game.IndistinguishableWithin game1 game2 (Crypto.Game.WithinTime encOut) ε)
+    (hsec : Crypto.Game.IndistinguishableWithin game1 game2
+      (Crypto.Game.WithinUnboundedControlTime encOut) ε)
     (hneg : ∀ T : ℕ → ℕ, PolynomiallyBounded T → Crypto.Negligible (fun n => ε n (T n)))
     (ctx1 ctx2 : ℕ → γ → Crypto.Game)
     (hg1 : ∀ adv n, game1 adv n = (ProbComp.eval (adv n [])).bind (ctx1 n))
@@ -818,8 +824,8 @@ theorem negligible_game_advantage_of_withinTime_approx
     (fun a => runRand_isQueryBounded_steps (width a) (steps a) p (State.init (words a)))
     hden hext
   let sim : ℕ → List Bool → ProbComp γ := fun n aux => sim0 (n, aux)
-  have hWithin : ∀ n, Crypto.Game.WithinTime encOut n (C * Bnd n 0) sim := fun n =>
-    Crypto.Game.withinTime_iff.mpr ⟨fun k m => C * Bnd k m, le_rfl,
+  have hWithin : ∀ n, Crypto.Game.WithinUnboundedControlTime encOut n (C * Bnd n 0) sim := fun n =>
+    Crypto.Game.withinUnboundedControlTime_iff.mpr ⟨fun k m => C * Bnd k m, le_rfl,
       hcomp.mono fun a => Nat.mul_le_mul_left C (hBnd a.1 a.2)⟩
   have hStepsPoly : PolynomiallyBounded (fun n => steps (n, [])) :=
     hBndPoly.mono (Filter.Eventually.of_forall fun n => by

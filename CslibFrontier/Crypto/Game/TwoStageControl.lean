@@ -27,7 +27,8 @@ asymptotic `TwoStage.IsPPT` security via `twoStage_exists_polyControlSchedule` a
   polynomial-in-input-length (`guess`) finite-control budgets, ordering, and polynomial schedule
   families.
 * `Cslib.Crypto.TwoStageControlWithin`: concrete finite-control admissibility predicate for
-  two-stage adversary families at security parameter `k`.
+  two-stage adversary families, bounding stage 1 at the active security parameter `k` and stage 2
+  globally across all security parameters `n : ℕ`.
 
 ## Main results
 
@@ -67,10 +68,20 @@ structure TwoStageControlBudget where
   a.choose.Le b.choose ∧ a.guess.Le b.guess
 
 /-- Finite-control admissibility for a uniform two-stage adversary `A : ℕ → TwoStage I₁ O₁ I₂ O σ`
-at parameter `k` under budget `budget : TwoStageControlBudget`: stage 1 halts on `(k, i₁)` within
-`budget.choose.steps` steps with at most `budget.choose.tapes` tapes and `budget.choose.states`
-control states; stage 2 halts within `budget.guess.eval |(k, state, i₂)|` steps with at most
-`budget.guess.tapes` tapes and `budget.guess.states` control states. -/
+under budget `budget : TwoStageControlBudget`:
+
+* Stage 1 (`choose`) is bounded at the active security parameter `k` via `StageControlWithin` with
+  `Admit := fun _ _ => True`: a single `(budget.choose.tapes, budget.choose.states)` machine halts
+  on all `(n, i₁)` (with an unconstrained clock for `n ≠ k`) and halts within `budget.choose.steps`
+  steps on `(k, i₁)` uniformly across every `i₁ : I₁`.
+* Stage 2 (`guess`) is bounded **globally across all security parameters `n : ℕ`** (independent of
+  `k`, mirroring `ControlTime.WithinControlProfile`): it halts on every `(n, state, i₂)` within
+  `budget.guess.eval |(n, state, i₂)|` steps with at most `budget.guess.tapes` tapes and
+  `budget.guess.states` control states. In particular, stage 2 must be globally `IsPPTOn`, so any
+  adversary whose stage-2 output length or runtime grows superpolynomially in `n` is rejected even
+  at `k = 0`; when `TwoStageControlWithin` appears in a concluded `Game.IndistinguishableWithin`,
+  the concluded concrete adversary class is correspondingly restricted to globally polynomial-time
+  stage-2 procedures. -/
 @[expose] def TwoStageControlWithin {I₁ O₁ I₂ O σ : Type} (encI₁ : I₁ ↪ List Bool)
     (encO₁ : O₁ ↪ List Bool) (encI₂ : I₂ ↪ List Bool) (encO : O ↪ List Bool) (encσ : σ ↪ List Bool)
     (k : ℕ) (budget : TwoStageControlBudget) (A : ℕ → TwoStage I₁ O₁ I₂ O σ) : Prop :=

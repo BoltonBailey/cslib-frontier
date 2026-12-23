@@ -39,8 +39,9 @@ Original concrete-security infrastructure (`#4088`, not registered textbook theo
    `(kGlue, sGlue, cPrep, dPrep, cPost, dPost)` independent of `adversary`, `n`, and `B` lift
    `WithinSBAdversaryControl` through `appendHashSBControlProfile` to
    `WithinCollisionControl encParam`, recovering asymptotic `StrongBinding` from
-   `CollisionResistantForOn` as an unregistered corollary. Unlike size-unbounded `Game.WithinTime`,
-   `WithinSBAdversaryControl` bounds `(tapes, states, profile)` simultaneously (`#5285`).
+   `CollisionResistantForOn` as an unregistered corollary. Unlike size-unbounded
+   `Game.WithinUnboundedControlTime`, `WithinSBAdversaryControl` bounds `(tapes, states, profile)`
+   simultaneously (`#5285`).
 2. **Concrete `(t, q, ε)` ASIG transfer for `appendHash` (`appendHashASIGForger`,
    `WithinASIGQueries`, `WithinASIGTime`, `WithinASIGTimeAndQueries`,
    `appendHash_asig_succWithin_timeAndQueries`, `appendHash_asig`):**

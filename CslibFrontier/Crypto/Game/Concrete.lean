@@ -30,21 +30,35 @@ This module provides:
 * algebra and game-hopping combinators (`.refl`, `.symm`, `.trans`, `.mono`, `.of_within`,
   `.hybrid`, `.hybrid_const`) and concrete reduction transfer
   (`IndistinguishableWithin.of_reduction`, `SuccWithin.of_reduction`);
-* standard resource predicates `WithinQueries`, `WithinAllQueries`, `WithinTime`, `WithinTimeUpTo`,
-  `WithinOracleTime`, and `WithinTimeAndQueries` built on plain halting `ComputesInTime` and
-  `ComputesOracleInTime`, together with exact equivalences against global step schedules;
+* query resource predicates `WithinQueries` and `WithinAllQueries`, together with unbounded-control
+  halting predicates `WithinUnboundedControlTime`, `WithinUnboundedControlTimeUpTo`,
+  `WithinOracleTime`, `WithinOracleTimeUpTo`, and `WithinTimeAndQueries` built on plain halting
+  `ComputesInTime` and `ComputesOracleInTime` (and exact equivalences against global step
+  schedules);
 * concrete-to-asymptotic bridges (`IndistinguishableWithin.indistinguishable`,
-  `Game.Indistinguishable.of_queryBounded`, `of_queryBounded_real`, `of_queryBounded_reduction`,
-  `of_timeBounded`, and `of_timeAndQueryBounded`) eliminating manual polynomial schedule unpacking.
+  `Game.Indistinguishable.of_queryBounded`, `of_queryBounded_real`, and
+  `of_queryBounded_reduction`) eliminating manual polynomial schedule unpacking.
+
+Warning (#5285): `ComputesInTime` and `ComputesOracleInTime` leave control-state count, work-tape
+count `k`, and encoded description size unbounded. Under pointwise `IndistinguishableWithin` and
+`SuccWithin`, a hardwired lookup/trie machine meets `t` once `t` covers input/query/output I/O,
+collapsing non-trivial computational bounds under `WithinUnboundedControlTime*`,
+`WithinOracleTime*`, and `WithinTimeAndQueries` (statistical and query-only bounds are
+unaffected). For non-oracle computational `(t, ε)` security, use `WithinControlTimeUpTo`,
+`WithinControlCostUpTo`, and `indistinguishable_of_withinControlTimeUpTo` in
+`CslibFrontier.Crypto.Game.StageControl`; finite-control oracle predicates are tracked under #5285.
 
 ## Main definitions
 
 * `Cslib.Crypto.Game.IndistinguishableWithin`: resource-indexed concrete advantage bound.
 * `Cslib.Crypto.Game.SuccWithin`: resource-indexed concrete success-probability bound.
-* `Cslib.Crypto.Game.WithinQueries`, `Cslib.Crypto.Game.WithinAllQueries`,
-  `Cslib.Crypto.Game.WithinTime`, `Cslib.Crypto.Game.WithinTimeUpTo`,
-  `Cslib.Crypto.Game.WithinOracleTime`, `Cslib.Crypto.Game.WithinTimeAndQueries`: concrete
-  query, halting-time, and `(t, q)` adversary predicates.
+* `Cslib.Crypto.Game.WithinQueries`, `Cslib.Crypto.Game.WithinAllQueries`: concrete query-count
+  adversary predicates.
+* `Cslib.Crypto.Game.WithinUnboundedControlTime`,
+  `Cslib.Crypto.Game.WithinUnboundedControlTimeUpTo`,
+  `Cslib.Crypto.Game.WithinOracleTime`, `Cslib.Crypto.Game.WithinOracleTimeUpTo`,
+  `Cslib.Crypto.Game.WithinTimeAndQueries`: unbounded-control halting-time and `(t, q)` adversary
+  predicates (suitable for statistical/query bounds; see #5285 warning above).
 
 ## Main results
 
@@ -64,9 +78,6 @@ This module provides:
   `.of_birthday_queryBounded_real`, `.of_queryBounded_reduction`,
   `.of_succProbability_queryBounded`, `.of_costBounded`: concrete query/cost-bounded security
   implies `IsOraclePPT` asymptotic security.
-* `Cslib.Crypto.Game.Indistinguishable.of_timeBounded`, `.of_timeBounded_upTo`,
-  `.of_timeAndQueryBounded`: concrete `(t, ε)` and `(t, q, ε)` security imply `IsPPT` and
-  `IsOraclePPT` asymptotic security.
 
 ## References
 
@@ -399,32 +410,34 @@ record needing caller-supplied size/execution
 certificates, not a `Within` predicate) and quantum `WithinOracleCircuits` (`Within` predicate
 bounding generated `encOracleCircuitDescription` length, excluding static generator code and
 offline generation). -/
-@[expose] def WithinTimeUpTo {β : Type} (output : β ↪ List Bool) (auxLen : ℕ → ℕ)
+@[expose] def WithinUnboundedControlTimeUpTo {β : Type} (output : β ↪ List Bool) (auxLen : ℕ → ℕ)
     (n t : ℕ) (adversary : ℕ → List Bool → ProbComp β) : Prop :=
   ∃ T : ℕ → ℕ → ℕ, (∀ m ≤ auxLen n, T n m ≤ t) ∧ ComputesInTime output T adversary
 
 /-- At parameter `n` on empty auxiliary input `[]`, `adversary` is realized by a uniform halting
 fair-coin machine taking at most `t` steps.
 
-Warning: like `WithinTimeUpTo`, `ComputesInTime` leaves control-state count, work-tape count `k`,
-and encoded description size unbounded (#5285); a hardwired lookup/trie machine meets `t` once `t`
-covers reading the encoded input, writing output, and halting, collapsing non-trivial computational
-error bounds under `IndistinguishableWithin`/`SuccWithin` (statistical/information-theoretic bounds
-are unaffected). Halting realization is still required on all inputs, but `t` is enforced only at
-`[]` (`T n 0 ≤ t`), leaving `t` unenforced on `z ≠ []` (use `WithinTimeUpTo`). `AttackResources` is
-a budget record needing caller-supplied certificates (not a `Within` predicate); quantum
-`WithinOracleCircuits` is a `Within` predicate bounding generated `encOracleCircuitDescription`
-length (excluding static generator code and offline generation). -/
-abbrev WithinTime {β : Type} (output : β ↪ List Bool) :
+Warning: like `WithinUnboundedControlTimeUpTo`, `ComputesInTime` leaves control-state count,
+work-tape count `k`, and encoded description size unbounded (#5285); a hardwired lookup/trie
+machine meets `t` once `t` covers reading the encoded input, writing output, and halting,
+collapsing non-trivial computational error bounds under `IndistinguishableWithin`/`SuccWithin`
+(statistical/information-theoretic bounds are unaffected). For computational applications use
+`WithinControlTimeUpTo` or `WithinControlCostUpTo` from `Game.StageControl`. Halting realization is
+still required on all inputs, but `t` is enforced only at `[]` (`T n 0 ≤ t`), leaving `t`
+unenforced on `z ≠ []` (use `WithinUnboundedControlTimeUpTo`). `AttackResources` is a budget record
+needing caller-supplied certificates (not a `Within` predicate); quantum `WithinOracleCircuits` is
+a `Within` predicate bounding generated `encOracleCircuitDescription` length (excluding static
+generator code and offline generation). -/
+abbrev WithinUnboundedControlTime {β : Type} (output : β ↪ List Bool) :
     ℕ → ℕ → (ℕ → List Bool → ProbComp β) → Prop :=
-  WithinTimeUpTo output (fun _ => 0)
+  WithinUnboundedControlTimeUpTo output (fun _ => 0)
 
-/-- `WithinTime` unpacks to `T n 0 ≤ t` for a uniform halting schedule `T`. -/
-theorem withinTime_iff {β : Type} {output : β ↪ List Bool} {n t : ℕ}
+/-- `WithinUnboundedControlTime` unpacks to `T n 0 ≤ t` for a uniform halting schedule `T`. -/
+theorem withinUnboundedControlTime_iff {β : Type} {output : β ↪ List Bool} {n t : ℕ}
     {adversary : ℕ → List Bool → ProbComp β} :
-    WithinTime output n t adversary ↔
+    WithinUnboundedControlTime output n t adversary ↔
       ∃ T : ℕ → ℕ → ℕ, T n 0 ≤ t ∧ ComputesInTime output T adversary := by
-  simp [WithinTime, WithinTimeUpTo]
+  simp [WithinUnboundedControlTime, WithinUnboundedControlTimeUpTo]
 
 /-- At parameter `n`, `adversary` is realized by a uniform halting oracle machine taking at most `t`
 steps on all auxiliary inputs of length at most `auxLen n`.
@@ -493,18 +506,18 @@ length (excluding static generator code and offline generation). -/
   WithinOracleTime output n r.1 adversary ∧ (adversary n []).IsQueryBounded r.2
 
 /-- Because `ComputesInTime.mono` holds unconditionally without computability of the padded
-schedule, concrete `(WithinTime, ε)`-security is equivalent to bounding advantage at `T n 0` for
-every `ComputesInTime` schedule `T`. -/
-theorem indistinguishableWithin_withinTime_iff {β : Type} (output : β ↪ List Bool)
+schedule, concrete `(WithinUnboundedControlTime, ε)`-security is equivalent to bounding advantage
+at `T n 0` for every `ComputesInTime` schedule `T`. -/
+theorem indistinguishableWithin_withinUnboundedControlTime_iff {β : Type} (output : β ↪ List Bool)
     (game1 game2 : (ℕ → List Bool → ProbComp β) → ℕ → Game) (ε : ℕ → ℕ → ℝ≥0) :
-    IndistinguishableWithin game1 game2 (WithinTime output) ε ↔
+    IndistinguishableWithin game1 game2 (WithinUnboundedControlTime output) ε ↔
       ∀ T adversary, ComputesInTime output T adversary →
         ∀ n, advantage (game1 adversary n) (game2 adversary n) ≤ ε n (T n 0) := by
   constructor
   · intro h T adversary hT n
-    exact h n (T n 0) adversary (withinTime_iff.mpr ⟨T, le_rfl, hT⟩)
+    exact h n (T n 0) adversary (withinUnboundedControlTime_iff.mpr ⟨T, le_rfl, hT⟩)
   · intro h n t adversary hw
-    obtain ⟨T, hle, hT⟩ := withinTime_iff.mp hw
+    obtain ⟨T, hle, hT⟩ := withinUnboundedControlTime_iff.mp hw
     let T' : ℕ → ℕ → ℕ := fun n' m' => if n' = n ∧ m' = 0 then t else T n' m'
     have hT' : ComputesInTime output T' adversary := hT.mono fun n' m' => by
       dsimp only [T']
@@ -550,7 +563,7 @@ bounding computational runtime. -/
     (n q : ℕ) (adversary : ℕ → List Bool → ProbOracleComp spec α) : Prop :=
   ∀ input : List Bool, (adversary n input).IsQueryBounded q
 
-/-! ### Direct concrete-to-asymptotic bridges for `IsOraclePPT` and `IsPPT` -/
+/-! ### Direct concrete-to-asymptotic bridges for `IsOraclePPT` -/
 
 /-- **Query-bounded concrete-to-asymptotic bridge.** If every `Q`-query execution `adversary n []`
 has advantage at most `ε n Q` and `n ↦ ε n (Q n)` is negligible along every polynomially bounded
@@ -688,62 +701,5 @@ theorem Indistinguishable.of_queryBounded_reduction {SourceAdversary Operation �
   have he := herr Q hQpoly
   refine negligible_of_le ((hsrc.polynomiallyBounded_mul hl).add he) fun n => ?_
   exact hbound adversary Q n (by simpa using (hQbounds n []).1)
-
-/-- **Concrete `(t, ε)` security implies asymptotic `IsPPT` security** on bounded-length auxiliary
-inputs (`auxLen : ℕ → ℕ` polynomially bounded). -/
-theorem Indistinguishable.of_timeBounded_upTo {β : Type} {output : β ↪ List Bool}
-    {game1 game2 : (ℕ → List Bool → ProbComp β) → ℕ → Game}
-    (auxLen : ℕ → ℕ) (haux : PolynomiallyBounded auxLen)
-    (ε : ℕ → ℕ → ℝ≥0)
-    (h : IndistinguishableWithin game1 game2 (WithinTimeUpTo output auxLen) ε)
-    (hneg : ∀ T : ℕ → ℕ, PolynomiallyBounded T → Negligible (fun n => ε n (T n))) :
-    Indistinguishable game1 game2 (IsPPT output) := by
-  refine h.indistinguishable PolynomiallyBounded (fun adversary hadversary => ?_) hneg
-  obtain ⟨T₀, hT₀, hcomp⟩ := isPPT_iff_exists_polyBounded_computesInTime.mp hadversary
-  obtain ⟨c, d, hle⟩ := hT₀.exists_le
-  let B : ℕ → ℕ := fun n => c * (n + auxLen n + 1) ^ d
-  have hB : PolynomiallyBounded B :=
-    (PolynomiallyBounded.const c).mul
-      (((PolynomiallyBounded.id.add haux).add (.const 1)).pow d)
-  refine ⟨B, hB, Filter.Eventually.of_forall fun n => ⟨T₀, fun m hm => ?_, hcomp⟩⟩
-  exact (hle (n, m)).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))
-
-/-- **Concrete `(t, ε)` security implies asymptotic `IsPPT` security** on empty auxiliary input. -/
-theorem Indistinguishable.of_timeBounded {β : Type} {output : β ↪ List Bool}
-    {game1 game2 : (ℕ → List Bool → ProbComp β) → ℕ → Game}
-    (ε : ℕ → ℕ → ℝ≥0)
-    (h : IndistinguishableWithin game1 game2 (WithinTime output) ε)
-    (hneg : ∀ T : ℕ → ℕ, PolynomiallyBounded T → Negligible (fun n => ε n (T n))) :
-    Indistinguishable game1 game2 (IsPPT output) :=
-  Indistinguishable.of_timeBounded_upTo (fun _ => 0) (.const 0) ε h hneg
-
-/-- **Concrete `(t, q, ε)` security implies asymptotic `IsOraclePPT` security.** -/
-theorem Indistinguishable.of_timeAndQueryBounded {Operation β : Type} [DecidableEq Operation]
-    {output : β ↪ List Bool}
-    {game1 game2 : (ℕ → List Bool → FunctionOracleComp Operation β) → ℕ → Game}
-    (ε : ℕ → ℕ × ℕ → ℝ≥0)
-    (h : IndistinguishableWithin game1 game2 (WithinTimeAndQueries output) ε)
-    (hneg : ∀ T Q : ℕ → ℕ, PolynomiallyBounded T → PolynomiallyBounded Q →
-      Negligible (fun n => ε n (T n, Q n))) :
-    Indistinguishable game1 game2 (IsOraclePPT output) := by
-  refine h.indistinguishable
-    (fun r : ℕ → ℕ × ℕ =>
-      PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2))
-    (fun adversary hadversary => ?_)
-    (fun r ⟨hT, hQ⟩ => hneg (fun n => (r n).1) (fun n => (r n).2) hT hQ)
-  obtain ⟨T₀, Q₀, hT₀, hQ₀, hcomp, hqueries⟩ :=
-    isOraclePPT_iff_exists_polyBounded_computesOracleInTimeAndQueries.mp hadversary
-  obtain ⟨ct, dt, hlet⟩ := hT₀.exists_le
-  obtain ⟨cq, dq, hleq⟩ := hQ₀.exists_le
-  let T : ℕ → ℕ := fun n => ct * (n + 1) ^ dt
-  let Q : ℕ → ℕ := fun n => cq * (n + 1) ^ dq
-  have hT : PolynomiallyBounded T :=
-    (PolynomiallyBounded.const ct).mul ((PolynomiallyBounded.id.add (.const 1)).pow dt)
-  have hQ : PolynomiallyBounded Q :=
-    (PolynomiallyBounded.const cq).mul ((PolynomiallyBounded.id.add (.const 1)).pow dq)
-  refine ⟨fun n => (T n, Q n), ⟨hT, hQ⟩, Filter.Eventually.of_forall fun n => ?_⟩
-  refine ⟨withinOracleTime_iff.mpr ⟨T₀, ?_, hcomp⟩, ?_⟩
-  · simpa [T] using hlet (n, 0)
-  · exact (hqueries n []).mono (by simpa [Q] using hleq (n, 0))
 
 end Cslib.Crypto.Game

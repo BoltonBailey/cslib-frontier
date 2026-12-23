@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Game.MultiUser.EncryptThenMAC
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
@@ -45,6 +47,10 @@ This test module provides checked witnesses for `CslibFrontier.Crypto.Game.Multi
      `IsPPT encBool` or `IsOraclePPT encBool` fails for every `G : List Bool → List Bool` against
      uniform `2 * n`-bit strings (including `G s = s ++ s` at `n₀ = 1`, `ε 1 < 1 / 2`) because a
      fixed-`n₀` finite lookup table is PPT.
+4. **Concrete query-bounded multi-user oracle witness and rare-hit `IsOraclePPT` collapse
+   witness** exercising `indistinguishableWithin_muOracleGame_queries` on a rare-hit oracle
+   (`users = 5`, `n = 6`, `q = 2`, error `5 * (2 / 2^6) < 1`) and refuting
+   `Game.IndistinguishableWithError` instantiated with `IsOraclePPT encBool` at every `ε n₀ < 1`.
 -/
 
 public section
@@ -52,7 +58,7 @@ public section
 namespace CslibFrontierTests.Crypto.MultiUser
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open scoped NNReal
+open scoped NNReal ENNReal
 
 /-! ### 1. Non-Trivial PPT and Oracle-PPT Adversary Witnesses -/
 
@@ -747,5 +753,190 @@ theorem concrete_etm_reduction_ppt_witness :
       (etmMUToCPAMUAdversary brokenAcceptMAC (fun _ => 10) brokenCPAMUAttack) :=
   isOraclePPT_etmMUToCPAMUAdversary brokenAcceptMAC
     (ComputableInPolyTime.const 10) isOraclePPT_brokenCPAMUAttack
+
+/-! ### 6. Concrete `WithinQueries` Multi-User Transfer and `IsOraclePPT` Error-Collapse Witness -/
+
+/-- Single-user rare-hit oracle emitting `[true]` with probability `2 ^ (-n)` and `[false]`
+otherwise. -/
+@[expose] noncomputable def rareHitOracle :
+    ℕ → List Bool → Unit × List Bool → ProbComp (List Bool) :=
+  fun n _ _ => (fun bs => [bs.all id]) <$> BitString.sampleList n
+
+/-- Single-user null oracle always emitting `[false]`. -/
+@[expose] def nullBitOracle : ℕ → List Bool → Unit × List Bool → ProbComp (List Bool) :=
+  fun _ _ _ => pure [false]
+
+private theorem list_ofFn_all_id_eq_decide (n : ℕ) (b : BitString n) :
+    (List.ofFn b).all id = decide (b = fun _ => true) := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [List.all_eq_true, List.forall_mem_ofFn_iff, id_eq, decide_eq_true_eq, funext_iff]
+
+private theorem eval_rareHitOracle (n : ℕ) (k : List Bool) (req : Unit × List Bool) :
+    ProbComp.eval (rareHitOracle n k req) =
+      (PMF.uniformOfFintype (BitString n)).map fun b => [decide (b = fun _ => true)] := by
+  simp only [rareHitOracle, ProbComp.eval_map, BitString.eval_sampleList, BitString.uniformList,
+    PMF.map_comp, Function.comp_def, list_ofFn_all_id_eq_decide]
+
+private theorem closeTo_rareHitOracle (n : ℕ) (k : List Bool) (req : Unit × List Bool) :
+    CloseTo (ProbComp.eval (rareHitOracle n k req)) (ProbComp.eval (nullBitOracle n k req))
+      (((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0∞) := by
+  have h1 : ProbComp.eval (rareHitOracle n k req) =
+      (PMF.uniformOfFintype (BitString n)).bind fun b => PMF.pure [decide (b = fun _ => true)] := by
+    simp only [eval_rareHitOracle, PMF.map, Function.comp_def]
+  have h2 : ProbComp.eval (nullBitOracle n k req) =
+      (PMF.uniformOfFintype (BitString n)).bind fun _ => PMF.pure [false] := by
+    simp [nullBitOracle]
+  rw [h1, h2]
+  refine (Cslib.Interactive.CloseTo.bind_of_eq_on (PMF.uniformOfFintype (BitString n)) _ _
+    {fun _ => true} (fun b _ hne => by
+      have hne' : b ≠ fun _ => true := hne
+      rw [decide_eq_false hne'])).mono ?_
+  rw [PMF.toOuterMeasure_apply_singleton]
+  simp [PMF.uniformOfFintype_apply, BitString]
+
+private theorem singleUser_rareHit_withinQueries :
+    Game.IndistinguishableWithin
+      (fun A n => ProbComp.eval (singleUserOracleGame (fun _ => pure []) rareHitOracle A n))
+      (fun A n => ProbComp.eval (singleUserOracleGame (fun _ => pure []) nullBitOracle A n))
+      Game.WithinQueries (fun n q => q * ((2 : ℝ≥0) ^ n)⁻¹) := by
+  intro n q A hq
+  have hcl := ProbOracleComp.closeTo_run_of_isQueryBounded
+    (rareHitOracle n []) (nullBitOracle n []) hq (closeTo_rareHitOracle n [])
+  have hcast : (q : ℝ≥0∞) * (((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0∞) =
+      ((q * ((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
+    simp [ENNReal.coe_mul, ENNReal.coe_inv]
+  rw [hcast] at hcl
+  simpa only [singleUserOracleGame, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] using
+    Game.closeTo_iff_advantage_le.mp hcl
+
+/-- Positive witness: `indistinguishableWithin_muOracleGame_queries` lifts the single-user
+`WithinQueries` bound `q / 2 ^ n` on `rareHitOracle` vs. `nullBitOracle` (with no reply-length cap)
+to a `5`-user concrete bound `5 * (q / 2 ^ n)` with non-trivial concrete evaluation
+`5 * (2 / 2 ^ 6) < 1`. -/
+theorem concrete_muOracle_withinQueries_witness :
+    Game.IndistinguishableWithin
+      (fun A n =>
+        ProbComp.eval (muOracleGame (fun _ => 5) (fun _ => pure []) rareHitOracle A n))
+      (fun A n =>
+        ProbComp.eval (muOracleGame (fun _ => 5) (fun _ => pure []) nullBitOracle A n))
+      Game.WithinQueries (fun n q => ((5 : ℕ) : ℝ≥0) * (q * ((2 : ℝ≥0) ^ n)⁻¹)) ∧
+    ((5 : ℕ) : ℝ≥0) * ((2 : ℕ) * ((2 : ℝ≥0) ^ 6)⁻¹) < 1 :=
+  ⟨indistinguishableWithin_muOracleGame_queries singleUser_rareHit_withinQueries, by norm_num⟩
+
+/-- Constant-`k`-query distinguisher querying `((), [])` `k` times (reading 1 bit per reply) and
+returning `true` iff any reply starts with `true`. -/
+private def repeatHitAttack : ℕ → OracleDistinguisher
+  | 0 => fun _ _ => pure false
+  | k + 1 => fun n aux => do
+      let r ← List.take 1 <$> ProbOracleComp.query ((), [])
+      let rest ← repeatHitAttack k n aux
+      return (r.headD false || rest)
+
+private theorem isOraclePPT_repeatHitAttack (k : ℕ) :
+    IsOraclePPT encBool (repeatHitAttack k) := by
+  induction k with
+  | zero => exact (ComputableInPolyTime.const false).isOraclePPTOn.isOraclePPT
+  | succ k ih =>
+    have hq : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
+        (fun _ : ℕ × List Bool =>
+          List.take 1 <$> ProbOracleComp.query ((), ([] : List Bool))) :=
+      IsOraclePPTOn.query_take () (ComputableInPolyTime.const ([] : List Bool))
+        (ComputableInPolyTime.const 1)
+    have hrest : IsOraclePPTOn (Operation := Unit)
+        (encProd (encProd encUnary encBits) encBits) encBool
+        (fun p : (ℕ × List Bool) × List Bool => repeatHitAttack k p.1.1 p.1.2) :=
+      ih.on.preprocess (ComputableInPolyTime.fst (encProd encUnary encBits) encBits)
+    have hor : ComputableInPolyTime
+        (fun q : ((ℕ × List Bool) × List Bool) × Bool => q.1.2.headD false || q.2)
+        (encProd (encProd (encProd encUnary encBits) encBits) encBool) encBool := by
+      realize_ppt
+    exact IsOraclePPTOn.isOraclePPT (hq.bind_with (hrest.bind_with hor.isOraclePPTOn))
+
+private theorem eval_singleUser_null_repeatHitAttack (k n : ℕ) :
+    ProbComp.eval (singleUserOracleGame (fun _ => pure []) nullBitOracle (repeatHitAttack k) n) =
+      PMF.pure false := by
+  induction k with
+  | zero => simp [singleUserOracleGame, repeatHitAttack]
+  | succ k ih =>
+    simp only [singleUserOracleGame, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] at ih ⊢
+    simp [repeatHitAttack, nullBitOracle, ProbOracleComp.run_bind, ProbOracleComp.run_map,
+      ProbOracleComp.run_query, ih]
+
+private theorem eval_singleUser_rareHit_repeatHitAttack_false (k n : ℕ) :
+    ProbComp.eval (singleUserOracleGame (fun _ => pure []) rareHitOracle (repeatHitAttack k) n)
+        false =
+      (1 - ((2 : ℝ≥0∞) ^ n)⁻¹) ^ k := by
+  induction k with
+  | zero => simp [singleUserOracleGame, repeatHitAttack]
+  | succ k ih =>
+    simp only [singleUserOracleGame, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] at ih ⊢
+    simp only [repeatHitAttack, ProbOracleComp.run_bind, ProbOracleComp.run_map,
+      ProbOracleComp.run_query, ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_map,
+      ProbComp.eval_pure, eval_rareHitOracle, PMF.bind_map, PMF.bind_apply, Function.comp_def]
+    have hsum : ∀ b : BitString n,
+        (∑' a : Bool,
+          (ProbComp.eval ((repeatHitAttack k n []).run (rareHitOracle n []))) a *
+            (PMF.pure (decide (b = fun _ => true) || a)) false) =
+          if b = fun _ => true then 0 else (1 - ((2 : ℝ≥0∞) ^ n)⁻¹) ^ k := by
+      intro b
+      by_cases hb : b = fun _ => true
+      · simp [hb]
+      · simp [hb, ih]
+    simp_rw [List.take_succ_cons, List.take_zero, List.headD_cons, hsum]
+    rw [tsum_fintype]
+    simp_rw [PMF.uniformOfFintype_apply, ← Finset.mul_sum]
+    rw [Finset.sum_ite, Finset.sum_const_zero, zero_add, Finset.sum_const, nsmul_eq_mul]
+    have hcard : (Finset.univ.filter fun b : BitString n => ¬ b = fun _ => true).card =
+        2 ^ n - 1 := by
+      have hfilt : (Finset.univ.filter fun b : BitString n => b = fun _ => true) =
+          {fun _ => true} := by
+        ext b
+        simp
+      rw [Finset.filter_not, hfilt, Finset.card_sdiff, Finset.inter_univ, Finset.card_univ,
+        Finset.card_singleton, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+    rw [hcard, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
+    have hpos : (1 : ℕ) ≤ 2 ^ n := Nat.one_le_two_pow
+    have hmul : ((2 : ℝ≥0∞) ^ n)⁻¹ * (((2 ^ n - 1 : ℕ) : ℝ≥0∞) * (1 - ((2 : ℝ≥0∞) ^ n)⁻¹) ^ k) =
+        (((2 ^ n - 1 : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹) * (1 - ((2 : ℝ≥0∞) ^ n)⁻¹) ^ k := by
+      ring
+    rw [hmul, pow_succ']
+    congr 1
+    refine ENNReal.eq_sub_of_add_eq (ENNReal.inv_ne_top.mpr (pow_ne_zero _ two_ne_zero)) ?_
+    calc
+      ((2 ^ n - 1 : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹ + ((2 : ℝ≥0∞) ^ n)⁻¹
+        = (((2 ^ n - 1 : ℕ) : ℝ≥0∞) + 1) * ((2 : ℝ≥0∞) ^ n)⁻¹ := by ring
+      _ = ((2 ^ n : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹ := by
+          congr 1
+          exact_mod_cast Nat.sub_add_cancel hpos
+      _ = 1 := by
+          rw [Nat.cast_pow, Nat.cast_ofNat,
+            ENNReal.mul_inv_cancel (pow_ne_zero _ two_ne_zero)
+              (ENNReal.pow_ne_top ENNReal.ofNat_ne_top)]
+
+/-- Negative witness: instantiating `Game.IndistinguishableWithError` with `IsOraclePPT encBool`
+collapses even on the `q / 2 ^ n`-statistically-close `rareHitOracle` vs. `nullBitOracle` pair,
+refuting every concrete error bound `ε` with `ε n₀ < 1` at any parameter `n₀`. -/
+theorem not_indistinguishableWithError_singleUser_rareHit_isOraclePPT (n₀ : ℕ) {ε : ℕ → ℝ≥0}
+    (hε : ε n₀ < 1) :
+    ¬ Game.IndistinguishableWithError
+        (fun A n => ProbComp.eval (singleUserOracleGame (fun _ => pure []) rareHitOracle A n))
+        (fun A n => ProbComp.eval (singleUserOracleGame (fun _ => pure []) nullBitOracle A n))
+        (IsOraclePPT encBool) ε := by
+  intro hind
+  have hbase_lt : (1 - ((2 : ℝ≥0) ^ n₀)⁻¹ : ℝ≥0) < 1 :=
+    tsub_lt_self zero_lt_one (inv_pos.mpr (pow_pos two_pos n₀))
+  obtain ⟨k, hk⟩ := exists_pow_lt_of_lt_one (tsub_pos_of_lt hε) hbase_lt
+  have hle := hind (repeatHitAttack k) (isOraclePPT_repeatHitAttack k) n₀
+  dsimp only at hle
+  rw [eval_singleUser_null_repeatHitAttack, Game.advantage_pure_false] at hle
+  have hfail : (1 : ℝ≥0) - ε n₀ ≤ (1 - ((2 : ℝ≥0) ^ n₀)⁻¹) ^ k := by
+    have h1 := tsub_le_tsub_left hle 1
+    rw [← Game.failProbability_eq, Game.failProbability,
+      eval_singleUser_rareHit_repeatHitAttack_false, ENNReal.toNNReal_pow,
+      ENNReal.toNNReal_sub (ENNReal.inv_ne_top.mpr (pow_ne_zero _ two_ne_zero)),
+      ENNReal.toNNReal_one, ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
+      at h1
+    exact h1
+  exact not_lt_of_ge hfail hk
 
 end CslibFrontierTests.Crypto.MultiUser

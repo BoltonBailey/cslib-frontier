@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
+public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Game.MultiUser.Sample
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
@@ -44,7 +45,9 @@ user keys on slots `> slot`:
   `slot`, not uniform in `slot`), preserving query budgets (`isQueryBounded_muToSingleUserAtSlot`),
   and yielding the triangle-inequality sum bound (`advantage_muOracleGame_le_sum`); the untruncated
   fixed-slot hybrid yields the exact `users n * ε n` statistical (unbounded-adversary) transfer of
-  `Game.IndistinguishableWithError` (`indistinguishableWithError_muOracleGame_unbounded`).
+  `Game.IndistinguishableWithError` (`indistinguishableWithError_muOracleGame_unbounded`) and the
+  exact `q -> q` query-bounded statistical transfer
+  (`indistinguishableWithin_muOracleGame_queries`).
 * `muToSingleUserHybrid`: sampled hybrid reduction parameterized by `sampleSlot : ℕ → ProbComp ℕ`,
   certified `IsOraclePPT` (`isOraclePPT_muToSingleUserHybrid`) whenever `sampleSlot` is strict PPT,
   preserving query budgets (`isQueryBounded_muToSingleUserHybrid`). With `muUniformSlot`, it gives
@@ -75,9 +78,10 @@ user keys on slots `> slot`:
   `Cslib.Crypto.advantage_muOracleGame_le_mul_unif`,
   `Cslib.Crypto.advantage_muOracleGame_le_two_mul_dyadic`: concrete `ℝ≥0` hybrid bounds.
 * `Cslib.Crypto.indistinguishableWithError_muOracleGame_unbounded`,
-  `Cslib.Crypto.indistinguishable_muOracleGame`: statistical (unbounded-adversary) concrete error
-  transfer and asymptotic computational multi-user security transfer from single-user
-  indistinguishability.
+  `Cslib.Crypto.indistinguishableWithin_muOracleGame_queries`,
+  `Cslib.Crypto.indistinguishable_muOracleGame`: statistical (unbounded-adversary and
+  query-bounded) concrete transfers and asymptotic computational multi-user security transfer from
+  single-user indistinguishability.
 -/
 
 public section
@@ -208,14 +212,13 @@ def muToSingleUserHybrid {Op : Type} (users : ℕ → ℕ) (sampleSlot : ℕ →
 
 /-! ### Query-Count Preservation -/
 
-/-- The fixed-slot hybrid reduction makes at most as many external queries as `A n []`. -/
-theorem isQueryBounded_muToSingleUserAtSlot {Op : Type} (users : ℕ → ℕ)
+private theorem isQueryBounded_muToSingleUserAtSlotWith {Op : Type} (users : ℕ → ℕ)
     (genReal genIdeal : ℕ → ProbComp (List Bool))
     (realOracle idealOracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool))
-    (replyBound : ℕ → List Bool → ℕ)
+    (cap : ℕ → List Bool → List Bool → List Bool)
     {A : ℕ → List Bool → FunctionOracleComp Op Bool} {n slot budget : ℕ}
     (hA : (A n []).IsQueryBounded budget) :
-    (muToSingleUserAtSlot users genReal genIdeal realOracle idealOracle replyBound A slot n
+    (muToSingleUserAtSlotWith users genReal genIdeal realOracle idealOracle cap A slot n
       []).IsQueryBounded budget := by
   refine ProbOracleComp.isCostBounded_sample_bind fun realKeys =>
     ProbOracleComp.isCostBounded_sample_bind fun idealKeys => ?_
@@ -231,6 +234,18 @@ theorem isQueryBounded_muToSingleUserAtSlot {Op : Type} (users : ℕ → ℕ)
     · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
     · exact (ProbOracleComp.IsQueryBounded.sample _).mono (Nat.zero_le 1)
     · exact OracleComp.IsCostBounded.pure _ 1
+
+/-- The fixed-slot hybrid reduction makes at most as many external queries as `A n []`. -/
+theorem isQueryBounded_muToSingleUserAtSlot {Op : Type} (users : ℕ → ℕ)
+    (genReal genIdeal : ℕ → ProbComp (List Bool))
+    (realOracle idealOracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool))
+    (replyBound : ℕ → List Bool → ℕ)
+    {A : ℕ → List Bool → FunctionOracleComp Op Bool} {n slot budget : ℕ}
+    (hA : (A n []).IsQueryBounded budget) :
+    (muToSingleUserAtSlot users genReal genIdeal realOracle idealOracle replyBound A slot n
+      []).IsQueryBounded budget :=
+  isQueryBounded_muToSingleUserAtSlotWith users genReal genIdeal realOracle idealOracle
+    (fun n w => List.take (replyBound n w)) hA
 
 /-- The sampled hybrid reduction makes at most as many external queries as `A n []`. -/
 theorem isQueryBounded_muToSingleUserHybrid {Op : Type} (users : ℕ → ℕ)
@@ -658,7 +673,7 @@ theorem advantage_muOracleGame_le_two_mul_dyadic {Op : Type} (users : ℕ → �
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
     simp [hzero, muOracleGame]
 
-/-! ### Statistical Concrete-Error and Asymptotic Multi-User Indistinguishability -/
+/-! ### Statistical, Resource-Indexed Concrete, and Asymptotic Multi-User Indistinguishability -/
 
 /-- Exact factor-`users n` statistical (unbounded-adversary) transfer of
 `Game.IndistinguishableWithError` under the multi-user oracle lift.
@@ -688,6 +703,28 @@ theorem indistinguishableWithError_muOracleGame_unbounded {Op : Type} {users : �
   refine (advantage_muOracleGame_le_sum_with users genReal genIdeal realOracle idealOracle
     (fun _ _ => id) A n (fun _ _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl)).trans ?_
   refine (Finset.sum_le_sum fun slot _ => hsingle _ trivial n).trans ?_
+  simp
+
+/-- Exact factor-`users n` statistical `Game.WithinQueries` multi-user transfer (`q -> q`),
+requiring no PPT premises or reply-length bounds on `users`, key generation, or the oracles. -/
+theorem indistinguishableWithin_muOracleGame_queries {Op : Type} {users : ℕ → ℕ}
+    {genReal genIdeal : ℕ → ProbComp (List Bool)}
+    {realOracle idealOracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool)}
+    {ε : ℕ → ℕ → ℝ≥0}
+    (hsingle : Game.IndistinguishableWithin
+      (fun A n => ProbComp.eval (singleUserOracleGame genReal realOracle A n))
+      (fun A n => ProbComp.eval (singleUserOracleGame genIdeal idealOracle A n))
+      Game.WithinQueries ε) :
+    Game.IndistinguishableWithin
+      (fun A n => ProbComp.eval (muOracleGame users genReal realOracle A n))
+      (fun A n => ProbComp.eval (muOracleGame users genIdeal idealOracle A n))
+      Game.WithinQueries (fun n q => (users n : ℝ≥0) * ε n q) := by
+  intro n q A hA
+  refine (advantage_muOracleGame_le_sum_with users genReal genIdeal realOracle idealOracle
+    (fun _ _ => id) A n (fun _ _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl)).trans ?_
+  refine (Finset.sum_le_sum fun slot _ =>
+    hsingle n q _ (isQueryBounded_muToSingleUserAtSlotWith users genReal genIdeal realOracle
+      idealOracle (fun _ _ => id) hA)).trans ?_
   simp
 
 /-- **Asymptotic multi-user oracle hybrid theorem**: single-user indistinguishability implies

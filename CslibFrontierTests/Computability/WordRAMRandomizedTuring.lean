@@ -93,7 +93,8 @@ private theorem mod3Prog_bnd_le (n : ℕ) (aux : List Bool) :
   rw [hmax]
   omega
 
-/-! ## 1. Exact dyadic `rand(1)` simulation (`Basis.additive`, `IsPPTOn`, `Game.WithinTime`) -/
+/-! ## 1. Exact dyadic `rand(1)` simulation (`Basis.additive`, `IsPPTOn`,
+`Game.WithinUnboundedControlTime`) -/
 
 private theorem dyadicCoinProg_dyadic :
     RandDyadicBounds 2 (sampleProg 1) (State.init []) 3 := by
@@ -149,7 +150,7 @@ private theorem dyadicCoinProg_isPPTOn :
     FiniteRandCfg.outputD_denote finiteRandCfg_outputD_degree
 
 private theorem dyadicCoinProg_withinTime :
-    ∃ C : ℕ, ∀ n, Game.WithinTime encNat n (C * (8 * n + 10000))
+    ∃ C : ℕ, ∀ n, Game.WithinUnboundedControlTime encNat n (C * (8 * n + 10000))
       (fun _ _ => RandCfg.outputD <$>
         runRand 2 (sampleProg 1) 3 (.running (State.init []))) := by
   obtain ⟨C, hwithin⟩ := withinTime_of_dyadic Basis.additive.quadraticPrimitives_hasDegree
@@ -180,7 +181,8 @@ private theorem mod3Prog_calls :
 
 private theorem mod3Prog_sim_and_advantage :
     ∃ (sim : ℕ → List Bool → ProbComp ℕ) (C : ℕ),
-      (∀ n, Game.WithinTimeUpTo encNat (fun _ => 0) n (C * (8800 * (n + 1) ^ 3 + 10)) sim) ∧
+      (∀ n, Game.WithinUnboundedControlTimeUpTo encNat (fun _ => 0) n
+        (C * (8800 * (n + 1) ^ 3 + 10)) sim) ∧
       ∀ n aux (ctx : ℕ → Game),
         Game.advantage ((ProbComp.eval (RandCfg.outputD <$>
             runRand 2 (sampleProg 2) 3 (.running (State.init [])))).bind ctx)

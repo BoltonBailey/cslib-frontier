@@ -98,7 +98,7 @@ oracle adversaries. This module supplies concrete resource-indexed counterparts 
   Section 5 endpoint.
 * **`#5285` description-size caveat:** under pointwise `Game.IndistinguishableWithin` and
   `Game.SuccWithin`, do not instantiate `{Within}` predicates with unbounded-description
-  computational classes (`IsPPT`, `IsOraclePPT`, `IsPPTOn`, `Game.WithinTime`,
+  computational classes (`IsPPT`, `IsOraclePPT`, `IsPPTOn`, `Game.WithinUnboundedControlTime`,
   `Game.WithinOracleTime`, `Game.WithinTimeAndQueries`).
 * **LWE modulus and Section 5 deviations (`#5293`):** asymptotic and concrete LWE results here
   use modulus `2 ^ w κ` (prime only when `w κ = 1`), use novel `DecisionLWEWithErrors` for joint

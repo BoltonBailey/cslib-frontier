@@ -14,12 +14,8 @@ import CslibFrontier.Crypto.Computational.LinearSigmaProtocol.Concrete
 import CslibFrontier.Crypto.Computational.ModulusGeneration.Concrete
 import CslibFrontier.Crypto.Computational.SchnorrProofOfKnowledge.Concrete
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Concrete
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Concrete
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Interactive.Concrete
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Concrete
 import CslibFrontier.Tactic.PPT
-import Mathlib.Tactic.NormNum
 
 /-!
 # Concrete Sigma-protocol, Schnorr PoK, and efficient ZK boundary tests
@@ -872,10 +868,10 @@ example :
     Game.IndistinguishableWithin
       (wordTranscriptRealGame paritySigma parityEnc () (x₀ ()) (y₀ ()) false)
       (wordTranscriptSimGame parityWordSim parityEnc () (y₀ ()) false)
-      (Game.WithinTimeUpTo encBool (fun _ => 7)) (fun _ _ => 0) :=
+      (Game.WithinUnboundedControlTimeUpTo encBool (fun _ => 7)) (fun _ _ => 0) :=
   wordTranscript_indistinguishableWithin (specialHVZK_paritySigma ())
     wordSimulatorRealizedBy_parityWordSim rel_x₀ false
-    (Game.WithinTimeUpTo encBool (fun _ => 7)) (fun _ _ => 0) (fun _ _ => le_rfl)
+    (Game.WithinUnboundedControlTimeUpTo encBool (fun _ => 7)) (fun _ _ => 0) (fun _ _ => le_rfl)
 
 example :
     ∃ program : Unit × List Bool × List Bool → ProbComp (List Bool × List Bool),
@@ -883,11 +879,11 @@ example :
       Game.IndistinguishableWithin
         (wordTranscriptRealGame paritySigma parityEnc () (x₀ ()) (y₀ ()) false)
         (wordTranscriptSimGame program parityEnc () (y₀ ()) false)
-        (Game.WithinTimeUpTo encBool (fun _ => 7)) (fun _ _ => 0) := by
+        (Game.WithinUnboundedControlTimeUpTo encBool (fun _ => 7)) (fun _ _ => 0) := by
   obtain ⟨program, hprog, hwithin⟩ := wordTranscript_indistinguishableWithin_of_simulator
     (specialHVZK_paritySigma ()) isPPT_paritySim simulatorRealizedBy_paritySim
   exact ⟨program, hprog, hwithin rel_x₀ false
-    (Game.WithinTimeUpTo encBool (fun _ => 7)) (fun _ _ => 0) (fun _ _ => le_rfl)⟩
+    (Game.WithinUnboundedControlTimeUpTo encBool (fun _ => 7)) (fun _ _ => 0) (fun _ _ => le_rfl)⟩
 
 -- Local concrete halting-step predicate over `(r.1, r.2)` input-length time envelopes for
 -- statistical CHVZK recovery testing (`paritySigma` has `δ = 0`).
@@ -1147,7 +1143,7 @@ example :
     ¬ Game.IndistinguishableWithin
         (wordTranscriptRealGame leakParitySigma parityEnc () (x₀ ()) (y₀ ()) false)
         (wordTranscriptSimGame falseSimWord parityEnc () (y₀ ()) false)
-        (Game.WithinTimeUpTo encBool (fun _ => 7))
+        (Game.WithinUnboundedControlTimeUpTo encBool (fun _ => 7))
         (fun _ _ => (1 / 2 : ℝ≥0)) := by
   have hreal :
       (leakParitySigma ()).transcript (x₀ ()) (y₀ ()) false = PMF.pure (true, (true, false)) := by
@@ -1164,7 +1160,8 @@ example :
   obtain ⟨T, hT, hcomp⟩ := isPPT_iff_exists_polyBounded_computesInTime.mp hppt
   obtain ⟨c, d, hle⟩ := hT.exists_le
   exact not_wordTranscript_indistinguishableWithin_of_eq hreal hsim
-    (Within := Game.WithinTimeUpTo encBool (fun _ => 7)) (κ := 0) (r := c * (0 + 7 + 1) ^ d)
+    (Within := Game.WithinUnboundedControlTimeUpTo encBool (fun _ => 7))
+    (κ := 0) (r := c * (0 + 7 + 1) ^ d)
     ⟨T, fun m hm => (hle (0, m)).trans (Nat.mul_le_mul_left c
       (Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.add_le_add_left hm 0) 1) d)), hcomp⟩
     (by norm_num)
