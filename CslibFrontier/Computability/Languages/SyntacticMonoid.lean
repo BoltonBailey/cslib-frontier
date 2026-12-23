@@ -51,6 +51,8 @@ complementing the nonempty-word `A+` ordered syntactic semigroup API in
   language.
 * `Cslib.ForMathlib.Language.RecognizedByHom`, `Cslib.ForMathlib.Language.RecognizedBy`:
   recognition of a language by a monoid homomorphism or a monoid.
+* `Cslib.ForMathlib.DFA.wordToTransHom`: word evaluation as a surjective monoid morphism onto the
+  transition monoid of a finite DFA.
 
 ## Main results
 
@@ -541,13 +543,16 @@ namespace Cslib.ForMathlib.DFA
 
 open FreeMonoid
 
-private def wordToTransHom {α : Type} {Q : Type*} [Fintype α] [Fintype Q] [DecidableEq Q]
+/-- The word-evaluation map `D.wordToTrans` as a monoid morphism from the free monoid onto the
+transition monoid of `D`. -/
+@[expose] def wordToTransHom {α : Type} {Q : Type*} [Fintype α] [Fintype Q] [DecidableEq Q]
     (D : DFA α Q) : FreeMonoid α →* D.TransMonoid where
   toFun w := D.wordToTrans w.toList
   map_one' := D.wordToTrans_nil
   map_mul' x y := D.wordToTrans_append x.toList y.toList
 
-private theorem wordToTransHom_surjective {α : Type} {Q : Type*} [Fintype α] [Fintype Q]
+/-- `wordToTransHom D` is surjective. -/
+theorem wordToTransHom_surjective {α : Type} {Q : Type*} [Fintype α] [Fintype Q]
     [DecidableEq Q] (D : DFA α Q) : Function.Surjective (wordToTransHom D) := fun f =>
   let ⟨w, hw⟩ := D.wordToTrans_surjective f
   ⟨ofList w, hw⟩

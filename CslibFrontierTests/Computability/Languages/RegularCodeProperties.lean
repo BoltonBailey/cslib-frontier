@@ -11,12 +11,15 @@ import CslibFrontier.Init
 import CslibFrontier.Computability.Languages.Code.RegularFinite
 import CslibFrontier.Computability.Languages.Code.RegularIntercode
 import CslibFrontier.Computability.Languages.Code.RegularSemaphore
+import CslibFrontier.Computability.Languages.Code.RegularSyntacticMonoid
+import CslibFrontier.Computability.Languages.Code.ImplicationalConditions
 meta import CslibFrontier.Computability.Languages.Code.RegularFinite
 meta import CslibFrontier.Computability.Languages.Code.RegularIntercode
 meta import CslibFrontier.Computability.Languages.Code.RegularOutfix
 meta import CslibFrontier.Computability.Languages.Code.RegularPSCodes
 meta import CslibFrontier.Computability.Languages.Code.RegularSemaphore
 meta import CslibFrontier.Computability.Languages.Code.RegularSolid
+meta import CslibFrontier.Computability.Languages.Code.RegularSyntacticMonoid
 
 /-!
 # Executable checks for the regular-language code-property decision procedures
@@ -35,6 +38,12 @@ finite languages runs on `{0, 01, 10}`, a `2`-code that is not a `3`-code (`0·1
 The `2`- and `3`-ps-code procedures run on `0⁺` and `{0, 010}` (not `2`-ps-codes), on `0⁺1⁺` and
 `{0, 01, 10}` (`2`-ps-codes that are not `3`-ps-codes), on `{00, 001, 11, 011}` (a `3`-ps-code
 that is not a `4`-ps-code) and on the prefix code `0*1`.
+
+The procedure of Proposition 8.1(2) (`PointedPredicate.IsInvariant.decidableAccepts`, in
+`RegularSyntacticMonoid`) runs with the implicational conditions `I_i` and `I_solid`: `I_i` holds
+on `{1}` and `{01, 10}` and fails on `{0, 01, 10}` and `0⁺`; `I_solid` holds on `{1}` and fails
+on `{01, 10}`. Its non-erasing hypothesis is discharged by `decide`; the syntactic morphism of
+`0*` erases `0`.
 -/
 
 set_option linter.privateModule false
@@ -212,5 +221,34 @@ instance : DecidablePred (· ∈ threePSWord.accept) :=
 #guard !decide (IsNPSCode 4 threePSWord.accepts)
 #guard decide (IsNPSCode 2 zeroStarOne.accepts)
 #guard decide (IsNPSCode 3 zeroStarOne.accepts)
+
+/-- A DFA for `0*`: state `0` accepts and reads zeros, `1` is a sink. -/
+def zeroStar : DFA Bool (Fin 2) :=
+  ⟨fun q b => if !b ∧ q = 0 then 0 else 1, 0, {0}⟩
+
+instance : DecidablePred (· ∈ zeroStar.accept) :=
+  fun q => inferInstanceAs (Decidable (q = 0))
+
+#guard decide (∀ w, single.accepts.homSyntacticMonoid w = 1 → w = 1)
+#guard decide (∀ w, zeroPlus.accepts.homSyntacticMonoid w = 1 → w = 1)
+#guard !decide (∀ w, zeroStar.accepts.homSyntacticMonoid w = 1 → w = 1)
+
+/-- The condition `I_i` is decidable on finite pointed monoids. -/
+def decInfix (N : Type) [Monoid N] [Fintype N] [DecidableEq N] (A : Set N)
+    [DecidablePred (· ∈ A)] : Decidable (infixCondition N A) :=
+  inferInstanceAs (Decidable (∀ u ∈ A, ∀ x y : N, x * u * y ∈ A → x = 1 ∧ y = 1))
+
+/-- The condition `I_solid` is decidable on finite pointed monoids. -/
+def decSolid (N : Type) [Monoid N] [Fintype N] [DecidableEq N] (A : Set N)
+    [DecidablePred (· ∈ A)] : Decidable (solidCondition N A) :=
+  inferInstanceAs (Decidable ((∀ u ∈ A, ∀ x y : N, x * u * y ∈ A → x = 1 ∧ y = 1) ∧
+    ∀ x y z : N, x * y ∈ A → y * z ∈ A → x = 1 ∨ z = 1 ∨ y = 1))
+
+#guard (isInvariant_infixCondition.decidableAccepts decInfix single (by decide)).decide
+#guard (isInvariant_infixCondition.decidableAccepts decInfix oneTen (by decide)).decide
+#guard !(isInvariant_infixCondition.decidableAccepts decInfix zeroOneTen (by decide)).decide
+#guard !(isInvariant_infixCondition.decidableAccepts decInfix zeroPlus (by decide)).decide
+#guard (isInvariant_solidCondition.decidableAccepts decSolid single (by decide)).decide
+#guard !(isInvariant_solidCondition.decidableAccepts decSolid oneTen (by decide)).decide
 
 end CslibFrontierTests.RegularCodeProperties
