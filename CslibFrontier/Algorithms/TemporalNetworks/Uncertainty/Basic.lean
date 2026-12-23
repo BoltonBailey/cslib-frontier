@@ -264,6 +264,20 @@ theorem Transforms.isWalk {es es' : List (Edge V K G)} (h : N.Transforms r es es
     have := ih h3
     exact ⟨⟨h1, h2, this.1⟩, by simpa using this.2⟩
 
+/-- Any number of transformations preserve the endpoints and the length of a path, and a property of
+its edges that the rules preserve. -/
+theorem isWalk_of_reflTransGen_transforms {P : Edge V K G → Prop}
+    (hP : ∀ {es e}, N.Rule r es e → (∀ e ∈ es, P e) → P e) {es es' : List (Edge V K G)}
+    (h : Relation.ReflTransGen (N.Transforms r) es es') {u v : V}
+    (hw : (edgeGraph V K G).IsWalk P u v es) :
+    (edgeGraph V K G).IsWalk (fun _ => True) u v es' ∧
+      (edgeGraph V K G).walkWeight es' = (edgeGraph V K G).walkWeight es ∧ ∀ e ∈ es', P e := by
+  induction h with
+  | refl => exact ⟨hw.mono fun _ _ => trivial, rfl, fun e he => hw.mem e he⟩
+  | tail _ h ih =>
+    obtain ⟨h₁, h₂, h₃⟩ := ih
+    exact ⟨(h.isWalk h₁).1, (h.isWalk h₁).2.trans h₂, h.forall_mem hP h₃⟩
+
 end
 
 end STNU

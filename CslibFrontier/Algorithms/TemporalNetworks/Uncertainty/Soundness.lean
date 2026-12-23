@@ -372,17 +372,8 @@ theorem not_isDynamicallyControllable_of_hasSRNLoop [Finite V] (hN : N.WellForme
   rintro ⟨σ, hv, hd⟩
   have hp : N.Plays σ r := ⟨hN, hv, hd⟩
   obtain ⟨u, es, hw, ⟨es', hes', hl⟩, hneg⟩ := h
-  have key : (edgeGraph V K G).IsWalk (fun _ => True) u u es' ∧
-      (edgeGraph V K G).walkWeight es' = (edgeGraph V K G).walkWeight es ∧
-      ∀ e ∈ es', N.Holds σ e := by
-    clear hl
-    induction hes' with
-    | refl =>
-      exact ⟨hw.mono fun _ _ => trivial, rfl, fun e he => hp.holds_of_hasEdge (hw.mem e he)⟩
-    | tail _ ht ih =>
-      obtain ⟨i1, i2, i3⟩ := ih
-      have := ht.isWalk i1
-      exact ⟨this.1, this.2.trans i2, ht.forall_mem hp.holds_of_rule i3⟩
+  have key := isWalk_of_reflTransGen_transforms hp.holds_of_rule hes'
+    (hw.mono fun e he => hp.holds_of_hasEdge (hw.mem e he))
   have := hp.le_of_isWalk (key.1.mono fun e he => ⟨key.2.2 e he, hl e he⟩)
   rw [key.2.1] at this
   exact absurd this (not_le.mpr (add_lt_of_neg_right _ hneg))

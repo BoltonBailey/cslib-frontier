@@ -7,6 +7,7 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.TemporalNetworks.Store
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Controllability
 public import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Algebra.Order.Group.Int
@@ -47,7 +48,8 @@ it allows `(K + 1) * N ^ 2 + 1` rounds for `N` time-points and `K` links, the la
 confirms that nothing changes. The bound in the source is `N ^ 2 + N * K + K` (see `table_succ_eq`).
 
 There is no claim about the running time. Nothing is said about networks that are not well-formed.
-For instantaneous reaction, see `STNU.isControllable_slacken_iff` in `InstantaneousReaction`.
+For instantaneous reaction, see `STNU.isControllable_slacken_iff` in `InstantaneousReaction`, which
+uses this program, and Morris's algorithm in `BackPropagation`.
 
 ## References
 
@@ -98,26 +100,6 @@ private theorem table_add_eq {i : ℕ} (h : N.table (i + 1) = N.table i) (n : �
   | succ n ih => rw [← add_assoc, table, ih]; exact h
 
 end Table
-
-/-! ### Stored functions -/
-
-/-- A function stored as an array, along a numbering of its domain. -/
-private def store {α β : Type*} {c : ℕ} (e : α ≃ Fin c) (f : α → β) : Vector β c :=
-  .ofFn fun i => f (e.symm i)
-
-/-- The function that an array stores. -/
-private def fetch {α β : Type*} {c : ℕ} (e : α ≃ Fin c) (v : Vector β c) (a : α) : β :=
-  v[(e a).val]
-
-@[simp]
-private theorem fetch_store {α β : Type*} {c : ℕ} (e : α ≃ Fin c) (f : α → β) :
-    fetch e (store e f) = f := by
-  funext a
-  simp [fetch, store]
-
-private theorem store_injective {α β : Type*} {c : ℕ} (e : α ≃ Fin c) :
-    Function.Injective (store (β := β) e) :=
-  Function.LeftInverse.injective (g := fetch e) (fetch_store e)
 
 /-! ### The program -/
 
