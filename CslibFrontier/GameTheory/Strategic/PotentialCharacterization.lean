@@ -9,14 +9,6 @@ module
 
 public import CslibFrontier.GameTheory.Strategic.Nash
 public import CslibFrontier.GameTheory.Strategic.Potential
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Finset.Sort
-import Mathlib.Data.Fintype.Basic
-import Mathlib.Data.List.Nodup
-import Mathlib.Data.List.Perm.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Characterizations of potential games
@@ -25,11 +17,11 @@ This module completes the structural characterizations of Section 2 of Monderer 
 [MondererShapley1996] for strategic games in cost-minimization form (extending
 `CslibFrontier.GameTheory.Strategic.Potential`):
 
-1. **Weighted potentials and tie-free FIP** ([MondererShapley1996], equation (2.2), p. 127, and
-   Corollary 2.6, p. 130): a `w`-potential with positive weights `w i > 0` induces an ordinal
+1. **Weighted potentials and tie-free FIP** ([MondererShapley1996], equation (2.2) and
+   Corollary 2.6, p. 130): a `w`-potential (with positive weights `0 < w i`) induces an ordinal
    potential (hence the finite improvement property and pure Nash equilibrium existence on finite
-   games), two `w`-potentials for nonzero weights differ by a constant, and a finite game with the
-   FIP and no unilateral cost ties admits an ordinal potential.
+   games), two `w`-potentials for the same positive weights differ by a constant, and a finite game
+   with the FIP and no unilateral cost ties admits an ordinal potential.
 2. **Coordination–dummy decomposition**: a strategic game admits an exact potential if and only if
    it decomposes additively into a coordination (common-cost) game and a dummy game in which no
    player's choice affects its own cost.
@@ -50,7 +42,7 @@ This module completes the structural characterizations of Section 2 of Monderer 
 * `Cslib.GameTheory.CostGame.sweepProfile`, `Cslib.GameTheory.CostGame.sweepCost`: the profile
   and accumulated unilateral cost of a coordinate sweep in a supplied player order.
 * `Cslib.GameTheory.CostGame.IsWeightedPotential`: `w`-potential function ([MondererShapley1996],
-  equation (2.2), p. 127).
+  equation (2.2)).
 * `Cslib.GameTheory.CostGame.IsCoordination`, `Cslib.GameTheory.CostGame.IsDummy`: common-cost
   coordination games and unilateral-independent dummy games.
 * `Cslib.GameTheory.CostGame.IsUnilateralStep`, `Cslib.GameTheory.CostGame.PathStep`,
@@ -96,14 +88,13 @@ section WeightedAndDecomposition
 
 variable {ι : Type*} {S : ι → Type*} [DecidableEq ι] (G : CostGame ι S)
 
-/-- `Φ` is a **`w`-potential** (weighted potential) for `G` with player weights `w : ι → ℝ`
-([MondererShapley1996], equation (2.2), p. 127, written for costs): every unilateral deviation by
-player `i` changes player `i`'s cost by `w i` times the change in `Φ`. (Unlike equation (2.2),
-positivity `0 < w i` is omitted from this predicate so that
-`exists_isWeightedPotential_mixedExtension_iff` holds for arbitrary `w : ι → ℝ`, and is supplied as
-an explicit hypothesis where needed.) -/
+/-- `Φ` is a **`w`-potential** (weighted potential) for `G` with positive player weights
+`w : ι → ℝ` ([MondererShapley1996], equation (2.2), written for costs): every weight is
+strictly positive (`0 < w i`), and every unilateral deviation by player `i` changes player `i`'s
+cost by `w i` times the change in `Φ`. -/
 @[expose] def IsWeightedPotential (w : ι → ℝ) (Φ : (∀ i, S i) → ℝ) : Prop :=
-  ∀ s i (a : S i), G.cost i (update s i a) - G.cost i s = w i * (Φ (update s i a) - Φ s)
+  (∀ i, 0 < w i) ∧
+    ∀ s i (a : S i), G.cost i (update s i a) - G.cost i s = w i * (Φ (update s i a) - Φ s)
 
 /-- `G` is a **coordination (common-cost) game** if all players share the same cost function. -/
 @[expose] def IsCoordination : Prop :=
@@ -118,41 +109,39 @@ variable {G}
 @[simp]
 theorem isWeightedPotential_one_iff {Φ : (∀ i, S i) → ℝ} :
     G.IsWeightedPotential (fun _ => 1) Φ ↔ G.IsExactPotential Φ := by
-  simp only [IsWeightedPotential, IsExactPotential, one_mul]
+  simp only [IsWeightedPotential, IsExactPotential, zero_lt_one, implies_true, true_and, one_mul]
 
-/-- A `w`-potential with positive weights `0 < w i` is an ordinal potential
-([MondererShapley1996], Section 2, pp. 127–128). -/
+/-- Every `w`-potential is an ordinal potential ([MondererShapley1996], Section 2). -/
 theorem IsWeightedPotential.isOrdinalPotential {w : ι → ℝ} {Φ : (∀ i, S i) → ℝ}
-    (hw : ∀ i, 0 < w i) (h : G.IsWeightedPotential w Φ) : G.IsOrdinalPotential Φ :=
+    (h : G.IsWeightedPotential w Φ) : G.IsOrdinalPotential Φ :=
   fun s i a => by
-    rw [← sub_neg, h s i a, mul_neg_iff]
-    simp [(hw i).not_gt, hw i, sub_neg]
+    rw [← sub_neg, h.2 s i a, mul_neg_iff]
+    simp [(h.1 i).not_gt, h.1 i, sub_neg]
 
-/-- A finite game with a positive-weight `w`-potential has the finite improvement property. -/
+/-- A finite game with a `w`-potential has the finite improvement property. -/
 theorem IsWeightedPotential.hasFIP [Finite (∀ i, S i)] {w : ι → ℝ} {Φ : (∀ i, S i) → ℝ}
-    (hw : ∀ i, 0 < w i) (h : G.IsWeightedPotential w Φ) : G.HasFIP :=
-  (h.isOrdinalPotential hw).isGeneralizedOrdinalPotential.hasFIP
+    (h : G.IsWeightedPotential w Φ) : G.HasFIP :=
+  h.isOrdinalPotential.isGeneralizedOrdinalPotential.hasFIP
 
-/-- A finite nonempty game with a positive-weight `w`-potential has a pure Nash equilibrium. -/
+/-- A finite nonempty game with a `w`-potential has a pure Nash equilibrium. -/
 theorem IsWeightedPotential.exists_isPureNash [Finite (∀ i, S i)] [Nonempty (∀ i, S i)]
-    {w : ι → ℝ} {Φ : (∀ i, S i) → ℝ} (hw : ∀ i, 0 < w i) (h : G.IsWeightedPotential w Φ) :
+    {w : ι → ℝ} {Φ : (∀ i, S i) → ℝ} (h : G.IsWeightedPotential w Φ) :
     ∃ s, G.IsPureNash s :=
-  (h.hasFIP hw).exists_isPureNash
+  h.hasFIP.exists_isPureNash
 
-/-- Rescaling each player's cost by `1 / w i` turns a `w`-potential with nonzero weights into an
-exact potential. -/
+/-- Rescaling each player's cost by `1 / w i` turns a `w`-potential into an exact potential. -/
 theorem IsWeightedPotential.isExactPotential_div {w : ι → ℝ} {Φ : (∀ i, S i) → ℝ}
-    (hw : ∀ i, w i ≠ 0) (h : G.IsWeightedPotential w Φ) :
+    (h : G.IsWeightedPotential w Φ) :
     (⟨fun i s => G.cost i s / w i⟩ : CostGame ι S).IsExactPotential Φ := fun s i a => by
   change G.cost i (update s i a) / w i - G.cost i s / w i = _
-  rw [← sub_div, h s i a, mul_div_cancel_left₀ _ (hw i)]
+  rw [← sub_div, h.2 s i a, mul_div_cancel_left₀ _ (h.1 i).ne']
 
-/-- With finitely many players, two `w`-potentials for the same nonzero weights differ by an
+/-- With finitely many players, two `w`-potentials for the same weight vector differ by an
 additive constant (weighted extension of [MondererShapley1996], Lemma 2.7, p. 130). -/
 theorem IsWeightedPotential.sub_eq_sub [Finite ι] {w : ι → ℝ} {Φ Ψ : (∀ i, S i) → ℝ}
-    (hw : ∀ i, w i ≠ 0) (hΦ : G.IsWeightedPotential w Φ) (hΨ : G.IsWeightedPotential w Ψ)
+    (hΦ : G.IsWeightedPotential w Φ) (hΨ : G.IsWeightedPotential w Ψ)
     (s t : ∀ i, S i) : Φ s - Ψ s = Φ t - Ψ t :=
-  (hΦ.isExactPotential_div hw).sub_eq_sub (hΨ.isExactPotential_div hw) s t
+  hΦ.isExactPotential_div.sub_eq_sub hΨ.isExactPotential_div s t
 
 /-- When no player is indifferent between distinct unilateral actions, every generalized ordinal
 potential is an ordinal potential ([MondererShapley1996], proof of Corollary 2.6, p. 130). -/
@@ -527,28 +516,29 @@ theorem IsWeightedPotential.expectedCost_update_sub {G : CostGame ι S} {w : ι 
     ← hq, sum_mul, sum_mul, ← sum_sub_distrib, ← sum_sub_distrib, mul_sum]
   refine sum_congr rfl fun a _ => ?_
   rw [← mul_sub, ← mul_sub, ← sum_sub_distrib, ← sum_sub_distrib, ← mul_assoc, mul_sum, mul_sum]
-  exact sum_congr rfl fun s _ => by linear_combination (q a * productWeight p s) * hΦ s i a
+  exact sum_congr rfl fun s _ => by linear_combination (q a * productWeight p s) * hΦ.2 s i a
 
 /-- If `Φ` is a `w`-potential for `G`, then `fun p => mixedPotential Φ (fun j => (p j).1)` is a
 `w`-potential for `G.mixedExtension` ([MondererShapley1996], equation (2.4), p. 132). -/
 theorem IsWeightedPotential.mixedExtension {G : CostGame ι S} {w : ι → ℝ} {Φ : (∀ i, S i) → ℝ}
     (hΦ : G.IsWeightedPotential w Φ) :
-    G.mixedExtension.IsWeightedPotential w (fun p => mixedPotential Φ (fun j => (p j).val)) := by
-  intro p i q
-  simp only [CostGame.mixedExtension, funext (apply_update (fun _ => Subtype.val) p i q)]
-  exact hΦ.expectedCost_update_sub (fun j => (p j).property.sum_eq_one) i q.property.sum_eq_one
+    G.mixedExtension.IsWeightedPotential w (fun p => mixedPotential Φ (fun j => (p j).val)) :=
+  ⟨hΦ.1, fun p i q => by
+    simp only [CostGame.mixedExtension, funext (apply_update (fun _ => Subtype.val) p i q)]
+    exact hΦ.expectedCost_update_sub (fun j => (p j).property.sum_eq_one) i q.property.sum_eq_one⟩
 
 /-- **[MondererShapley1996], Lemma 2.10 (pp. 131–132)**: a finite game `G` is a `w`-potential game
-if and only if its mixed extension `G.mixedExtension` is a `w`-potential game. -/
+(with positive weights `∀ i, 0 < w i`, as built into `IsWeightedPotential`) if and only if its
+mixed extension `G.mixedExtension` is a `w`-potential game. -/
 theorem exists_isWeightedPotential_mixedExtension_iff {G : CostGame ι S} {w : ι → ℝ} :
     (∃ Ψ, G.mixedExtension.IsWeightedPotential w Ψ) ↔ ∃ Φ, G.IsWeightedPotential w Φ := by
   classical
   refine ⟨fun ⟨Ψ, hΨ⟩ => ?_, fun ⟨Φ, hΦ⟩ => ⟨_, hΦ.mixedExtension⟩⟩
   let f : ∀ j, S j → { q : S j → ℝ // IsMixedStrategy q } :=
     fun _ x => ⟨Pi.single x 1, isMixedStrategy_single x⟩
-  refine ⟨fun s => Ψ fun j => f j (s j), fun s i a => ?_⟩
+  refine ⟨fun s => Ψ fun j => f j (s j), hΨ.1, fun s i a => ?_⟩
   simpa only [mixedExtension, f, ← funext (apply_update f s i a), G.expectedCost_single] using
-    hΨ (fun j => f j (s j)) i (f i a)
+    hΨ.2 (fun j => f j (s j)) i (f i a)
 
 /-- Exact-potential (`w = 1`) specialization of [MondererShapley1996], Lemma 2.10 (pp. 131–132): a
 finite game admits an exact potential if and only if its mixed extension does. -/

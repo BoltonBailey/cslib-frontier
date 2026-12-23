@@ -7,14 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.GameTheory.Polymatrix.Basic
 import CslibFrontier.GameTheory.Polymatrix.Correlation
-import CslibFrontier.GameTheory.Strategic.PotentialCharacterization
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for potential game characterizations and polymatrix games
@@ -31,10 +24,13 @@ Concrete checked witnesses and counterexamples exercising the public API of
    `msCounterexampleG1` has an explicit generalized ordinal potential (hence `HasFIP`), yet admits
    **no** ordinal potential because of a single unilateral cost tie, demonstrating sharpness of
    `exists_isOrdinalPotential_of_hasFIP` (Corollary 2.6, p. 130).
-3. **Theorem 2.8 & Corollary 2.9**: explicit length-`4` simple closed unilateral path on Matching
-   Pennies with nonzero path integral `pathIntegral = 8 ≠ 0` (ruling out any exact potential),
-   plus explicit `potentialOfBase` (`potentialOfBase_self`) and `IsCoordination` + `IsDummy`
-   decomposition on Prisoner's Dilemma ([MondererShapley1996], p. 128).
+3. **Theorem 2.8, Corollary 2.9, and weight positivity**: explicit length-`4` simple closed
+   unilateral path on Matching Pennies with nonzero path integral `pathIntegral = 8 ≠ 0` (ruling
+   out any exact potential), negative weighted-potential boundary witness showing Matching Pennies
+   satisfies the unsigned equation at `w = (1, -1)` yet has no pure Nash equilibrium and admits
+   **no** positive-weight potential (nor does its mixed extension), plus explicit `potentialOfBase`
+   (`potentialOfBase_self`) and `IsCoordination` + `IsDummy` decomposition on Prisoner's Dilemma
+   ([MondererShapley1996], p. 128).
 4. **3-player polymatrix games and `BimatrixGame` embedding**:
    * symmetric 3-player coordination / cut game with exact `edgePotential`, `HasFIP`,
      social-cost-optimal pure Nash equilibrium (`PoS = 1`), and uniform `(1/2, 1/2)` mixed Nash
@@ -75,12 +71,18 @@ theorem playerWeights_pos (b : Bool) : 0 < playerWeights b := by
 
 theorem weightedOnlyGame_isWeightedPotential :
     weightedOnlyGame.IsWeightedPotential playerWeights mismatchPotential := by
-  intro s i a
+  refine ⟨playerWeights_pos, fun s i a => ?_⟩
   have hs_eq : ∃ x y : Bool, s = fun b => cond b y x :=
     ⟨s false, s true, by funext b; cases b <;> rfl⟩
   obtain ⟨x, y, rfl⟩ := hs_eq
   cases i <;> cases a <;> cases x <;> cases y <;>
     norm_num [weightedOnlyGame, mismatchPotential, playerWeights, update]
+
+example : (∃ s, weightedOnlyGame.IsPureNash s) ∧
+    (∃ Ψ, weightedOnlyGame.mixedExtension.IsWeightedPotential playerWeights Ψ) :=
+  ⟨weightedOnlyGame_isWeightedPotential.exists_isPureNash,
+   CostGame.exists_isWeightedPotential_mixedExtension_iff.2
+     ⟨mismatchPotential, weightedOnlyGame_isWeightedPotential⟩⟩
 
 /-- Despite having a `(1, 2)`-weighted potential, `weightedOnlyGame` violates `FourCycleZero` and
 therefore admits **no** exact potential (nor does its mixed extension, by Lemma 2.10). -/
@@ -248,6 +250,44 @@ theorem matchingPennies_not_exactPotential : ¬ ∃ Φ, matchingPenniesCost.IsEx
   have h0 := h4 matchingPenniesFourCycle matchingPenniesFourCycle_isSimpleClosed rfl
   rw [matchingPennies_pathIntegral_eq_eight] at h0
   norm_num at h0
+
+/-- Matching Pennies has no pure Nash equilibrium. -/
+theorem matchingPennies_not_exists_isPureNash : ¬ ∃ s, matchingPenniesCost.IsPureNash s := by
+  rintro ⟨s, hs⟩
+  have hs_eq : ∃ x y : Bool, s = fun b => cond b y x :=
+    ⟨s false, s true, by funext b; cases b <;> rfl⟩
+  obtain ⟨x, y, rfl⟩ := hs_eq
+  cases x <;> cases y
+  · have h := hs true true
+    norm_num [matchingPenniesCost, update] at h
+  · have h := hs false true
+    norm_num [matchingPenniesCost, update] at h
+  · have h := hs false false
+    norm_num [matchingPenniesCost, update] at h
+  · have h := hs true false
+    norm_num [matchingPenniesCost, update] at h
+
+/-- Boundary witness for weight positivity in `IsWeightedPotential`: Matching Pennies satisfies the
+unsigned proportionality equation at `w = (1, -1)` with `Φ = matchingPenniesCost.cost false`, yet
+admits **no** weighted potential (nor does its mixed extension), since positive-weight potential
+games on finite strategy spaces always admit a pure Nash equilibrium. -/
+theorem matchingPennies_not_weightedPotential :
+    (∀ s i (a : Bool),
+      matchingPenniesCost.cost i (update s i a) - matchingPenniesCost.cost i s =
+        (if i then (-1 : ℝ) else 1) *
+          (matchingPenniesCost.cost false (update s i a) - matchingPenniesCost.cost false s)) ∧
+    (¬ ∃ w Φ, matchingPenniesCost.IsWeightedPotential w Φ) ∧
+    (¬ ∃ w Ψ, matchingPenniesCost.mixedExtension.IsWeightedPotential w Ψ) := by
+  have hno : ¬ ∃ w Φ, matchingPenniesCost.IsWeightedPotential w Φ := by
+    rintro ⟨w, Φ, hΦ⟩
+    exact matchingPennies_not_exists_isPureNash hΦ.exists_isPureNash
+  refine ⟨fun s i a => ?_, hno, fun ⟨w, Ψ, hΨ⟩ =>
+    hno ⟨w, CostGame.exists_isWeightedPotential_mixedExtension_iff.1 ⟨Ψ, hΨ⟩⟩⟩
+  have hs_eq : ∃ x y : Bool, s = fun b => cond b y x :=
+    ⟨s false, s true, by funext b; cases b <;> rfl⟩
+  obtain ⟨x, y, rfl⟩ := hs_eq
+  cases i <;> cases a <;> cases x <;> cases y <;>
+    norm_num [matchingPenniesCost, update]
 
 /-- Prisoner's Dilemma of [MondererShapley1996], p. 128, in cost form (`G = [[(1,1),(9,0)],
 [(0,9),(6,6)]]` negated). -/
