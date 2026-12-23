@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BitonicFormula
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BitonicFormulaEquiv.Gadgets
+public import CslibFrontier.Foundations.Data.BitString.FinFlip
 
 /-!
 # Bitonic sorting network and sorted-adjacency CNF equivalence
@@ -26,6 +27,7 @@ public section
 namespace Cslib.Complexity.TimeSpace.BitonicEquiv
 
 open Cslib.Circuits.Boolean.Tableau Cslib.BitonicSort Cslib.Logic.PL
+open Cslib.BitString (finFlip val_finFlip finFlip_finFlip)
 open Cslib.Complexity.TimeSpace Cslib.Complexity.TimeSpace.LinTable
 
 /-! ### Part 1: Bitonic layer-index arithmetic and `TapeRec` bit encoding -/
@@ -81,13 +83,6 @@ private theorem xorBitonicLayer_congr {α κ : Type*} [LinearOrder κ] (key : α
   subst hdir hb
   rfl
 
-private theorem xor_two_pow_lt {L h i : ℕ} (hh : h < L) (hi : i < 2 ^ L) :
-    i ^^^ 2 ^ h < 2 ^ L := by
-  simpa only [Nat.shiftLeft_eq, one_mul] using xor_pow_two_lt hi hh
-
-private theorem xor_two_pow_invol (h i : ℕ) : (i ^^^ 2 ^ h) ^^^ 2 ^ h = i := by
-  rw [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
-
 private theorem bitonicDir_true_eq (stage L u : ℕ) :
     bitonicDir L true stage u = ((stage + 1 == L) || !u.testBit (stage + 1)) := by
   dsimp only [bitonicDir]
@@ -95,7 +90,7 @@ private theorem bitonicDir_true_eq (stage L u : ℕ) :
 
 private theorem xorBitonicLayer_pair_eq {L stage h : ℕ} (hh : h < L)
     (arr : Fin (2 ^ L) → TapeRec L) (i : Fin (2 ^ L)) (hbit0 : i.val.testBit h = false) :
-    let p : Fin (2 ^ L) := ⟨i.val ^^^ 2 ^ h, xor_two_pow_lt hh i.isLt⟩
+    let p : Fin (2 ^ L) := finFlip i ⟨h, hh⟩
     let asc : Bool := (stage + 1 == L) || !i.val.testBit (stage + 1)
     let sw : Bool :=
       if asc then decide (tapeRecKey (arr p) < tapeRecKey (arr i))
@@ -103,15 +98,12 @@ private theorem xorBitonicLayer_pair_eq {L stage h : ℕ} (hh : h < L)
     let out := xorBitonicLayer tapeRecKey L (bitonicDir L true stage) h hh arr
     out i = (if sw then arr p else arr i) ∧ out p = (if sw then arr i else arr p) := by
   intro p asc sw out
-  have hsh : (1 <<< h : ℕ) = 2 ^ h := by rw [Nat.shiftLeft_eq, one_mul]
   have hp1 : p.val.testBit h = true := by
     dsimp only [p]
-    rw [Nat.testBit_xor, hbit0, Nat.testBit_two_pow_self]
+    rw [val_finFlip, Nat.testBit_xor, hbit0, Nat.testBit_two_pow_self]
     rfl
-  have hpart_i : (⟨i.val ^^^ (1 <<< h), xor_pow_two_lt i.isLt hh⟩ : Fin (2 ^ L)) = p :=
-    Fin.ext (congrArg (i.val ^^^ ·) hsh)
-  have hpart_p : (⟨p.val ^^^ (1 <<< h), xor_pow_two_lt p.isLt hh⟩ : Fin (2 ^ L)) = i :=
-    Fin.ext ((congrArg (p.val ^^^ ·) hsh).trans (xor_two_pow_invol h i.val))
+  have hpart_i : finFlip i ⟨h, hh⟩ = p := rfl
+  have hpart_p : finFlip p ⟨h, hh⟩ = i := finFlip_finFlip i ⟨h, hh⟩
   dsimp only [out, xorBitonicLayer]
   simp only [hpart_i, hpart_p, hbit0, hp1, Bool.false_eq_true, ↓reduceIte, bitonicDir_true_eq]
   exact ⟨rfl, rfl⟩
@@ -272,14 +264,15 @@ private theorem sortCl_sound (stage h : ℕ) (htape : tape < tbl.rTape) (hst : s
     exact hdec i.val (i.val ^^^ 2 ^ h) i.val _ fun sub hsub =>
       (sortCl_pair_sound tbl n tape L σ stage h i.val htape hst hh i.isLt hb
         (hcl i.val i.isLt) sub hsub).1
-  · set p : Fin (2 ^ L) := ⟨i.val ^^^ 2 ^ h, xor_two_pow_lt (by omega) i.isLt⟩
+  · set p : Fin (2 ^ L) := finFlip i ⟨h, by omega⟩
     have hp0 : p.val.testBit h = false := by
-      rw [Nat.testBit_xor, Bool.eq_true_of_not_eq_false hb, Nat.testBit_two_pow_self]
+      rw [val_finFlip, Nat.testBit_xor, Bool.eq_true_of_not_eq_false hb,
+        Nat.testBit_two_pow_self]
       rfl
-    have hpinv : p.val ^^^ 2 ^ h = i.val := xor_two_pow_invol h i.val
+    have hpinv : p.val ^^^ 2 ^ h = i.val :=
+      congrArg Fin.val (finFlip_finFlip i ⟨h, by omega⟩)
     have hout := (xorBitonicLayer_pair_eq (stage := stage) (by omega) arr p hp0).2
-    rw [show (⟨p.val ^^^ 2 ^ h, xor_two_pow_lt (by omega) p.isLt⟩ : Fin (2 ^ L)) = i from
-      Fin.ext hpinv] at hout
+    rw [show finFlip p ⟨h, by omega⟩ = i from finFlip_finFlip i ⟨h, by omega⟩] at hout
     rw [hout]
     exact hdec i.val p.val i.val _ fun sub hsub => by
       have hp := (sortCl_pair_sound tbl n tape L σ stage h p.val htape hst hh p.isLt hp0
@@ -372,8 +365,7 @@ theorem adjCl_sound (htape : tape < tbl.rTape)
         let lh := (bitonicLayerParams L)[lay]'(hℓ.trans_eq (length_bitonicLayerParams L).symm)
         let h := lh.1 - lh.2
         if hh : h < L then
-          let p : Fin (2 ^ L) :=
-            ⟨wire ^^^ 2 ^ h, ((Nat.shiftLeft_eq 1 h).trans (one_mul _)) ▸ xor_pow_two_lt hi hh⟩
+          let p : Fin (2 ^ L) := finFlip ⟨wire, hi⟩ ⟨h, hh⟩
           let A := recBit (layers ⟨lay, Nat.lt_succ_of_le hℓ.le⟩ p)
           let B := recBit (layers ⟨lay, Nat.lt_succ_of_le hℓ.le⟩ ⟨wire, hi⟩)
           let asc : Bool := (lh.1 + 1 == L) || !wire.testBit (lh.1 + 1)
@@ -410,7 +402,7 @@ private theorem sortCl_complete (layers : Fin (numBitonicLayers L + 1) → Fin (
   have hget := bitonicLayerParams_getElem_tri (m := L) hst hh
   have hsub_h : stage - (stage - h) = h := Nat.sub_sub_self hh
   let iFin : Fin (2 ^ L) := ⟨i, hi⟩
-  let pFin : Fin (2 ^ L) := ⟨i ^^^ 2 ^ h, xor_two_pow_lt (by omega) hi⟩
+  let pFin : Fin (2 ^ L) := finFlip iFin ⟨h, by omega⟩
   let ℓFin : Fin (numBitonicLayers L + 1) := ⟨ℓ, Nat.lt_succ_of_le hℓ.le⟩
   let ℓNext : Fin (numBitonicLayers L + 1) := ⟨ℓ + 1, Nat.succ_lt_succ hℓ⟩
   let recP := recBit (layers ℓFin pFin)

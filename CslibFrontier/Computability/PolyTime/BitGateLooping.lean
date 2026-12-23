@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.GroupTheory.Perm.Table
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.BitString.FinFlip
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
@@ -75,8 +76,7 @@ theorem bitGateFlipTable_spec {n : ℕ} (i : Fin n) (count : ℕ) :
   dsimp only
   refine ⟨by simp [bitGateFlipTable], fun w hw => ?_⟩
   let x := BitString.equivFin n (fun j => BitString.bitEquiv (w j))
-  let z : Fin (2 ^ n) :=
-    ⟨x.val ^^^ 2 ^ i.val, Nat.xor_lt_two_pow x.isLt (Nat.pow_lt_pow_right one_lt_two i.isLt)⟩
+  let z : Fin (2 ^ n) := BitString.finFlip x i
   rw [bitGateFlipTable, List.getD_eq_getElem _ _ (by simpa using hw)]
   simp only [List.getElem_map, List.getElem_range]
   change z.val = (BitString.equivFin n (fun j => BitString.bitEquiv (flipBit i w j))).val

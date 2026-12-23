@@ -7,20 +7,28 @@ Authors: Vincent Palma, Olivia Daniels
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.BooleanAnalysis.StandardMonomials
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.BooleanQuotient
 
 /-!
 # Clause functions on the cube
 
-Two small facts about the functions on the Boolean cube defined by clause polynomials, used by the
+Small facts about the functions on the Boolean cube defined by clause polynomials, used by the
 degree lower bounds from boundary expansion (`GraphFunctionalPigeonhole.lean`,
-`GraphOrderingDegree.lean`):
+`GraphOrderingDegree.lean`, `GraphPigeonholeDegree.lean`):
 
 * `Cslib.Logic.PL.PC.evalCubeHom_toBoolPoly_apply`: the function of a clause is `0` where the clause
   holds and `1` where it fails.
 * `Cslib.Logic.PL.PC.cubeDerivable_le_cubeDerivableModulo`: derivability on the cube from some
   axioms implies derivability modulo any ideal from more.
+* `Cslib.Logic.PL.PC.restrictOn_evalCubeHom_toBoolPoly_eq_zero` and
+  `Cslib.Logic.PL.PC.restrictOn_evalCubeHom_toBoolPoly_eq_self`: restricting some variables
+  (`restrictOn`) sends the function of a clause to `0` when the clause holds under every
+  assignment that agrees with the restriction, and leaves it unchanged when the clause has the
+  same value under every such assignment. These are the two cases a respectful assignment needs
+  for the background clauses of a clustered representation
+  (`Cslib.Logic.PL.PC.ClusteredAxioms.IsRespectful`).
 -/
 
 public section
@@ -35,6 +43,20 @@ variable {𝕜 : Type*} [CommRing 𝕜]
 theorem evalCubeHom_toBoolPoly_apply {V : Type*} (c : Clause V) (x : V → Bool) :
     evalCubeHom V 𝕜 (c.toBoolPoly 𝕜) x = if c.eval x then 0 else 1 := by
   simp [Clause.eval_toBoolPoly]
+
+/-- A restriction under which a clause holds for every assignment sends its function to `0`. -/
+theorem restrictOn_evalCubeHom_toBoolPoly_eq_zero {V : Type*} [DecidableEq V] {D : Finset V}
+    {b : V → Bool} {c : Clause V} (h : ∀ x, c.eval (D.piecewise b x) = true) :
+    restrictOn 𝕜 D b (evalCubeHom V 𝕜 (c.toBoolPoly 𝕜)) = 0 := by
+  funext x
+  simp [restrictOn_apply, Clause.eval_toBoolPoly, h x]
+
+/-- A restriction under which a clause keeps its value leaves its function unchanged. -/
+theorem restrictOn_evalCubeHom_toBoolPoly_eq_self {V : Type*} [DecidableEq V] {D : Finset V}
+    {b : V → Bool} {c : Clause V} (h : ∀ x, c.eval (D.piecewise b x) = c.eval x) :
+    restrictOn 𝕜 D b (evalCubeHom V 𝕜 (c.toBoolPoly 𝕜)) = evalCubeHom V 𝕜 (c.toBoolPoly 𝕜) := by
+  funext x
+  simp [restrictOn_apply, Clause.eval_toBoolPoly, h x]
 
 /-- Derivability on the cube from some axioms implies derivability modulo any ideal from more. -/
 theorem cubeDerivable_le_cubeDerivableModulo {V : Type*} {I : Ideal ((V → Bool) → 𝕜)}

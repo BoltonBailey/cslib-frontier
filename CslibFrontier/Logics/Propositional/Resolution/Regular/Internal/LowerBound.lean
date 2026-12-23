@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Resolution.Regular.Internal.XorPath
+import CslibFrontier.Foundations.Data.BitString.FinFlip
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Logics.Propositional.Resolution.Regular.Internal.JumpTrace
@@ -460,17 +461,6 @@ private theorem card_nonLayer1 (r : ℕ) (hl1 : 1 < 2 ^ (r - 2) * r + 1) :
     Fintype.card_subtype_compl, Fintype.card_coe, hcard1]
   exact Nat.sub_add_cancel (hcard1 ▸ Finset.card_le_univ layer1)
 
-private def flipBit {q : ℕ} (s : Fin (2 ^ q)) (j : Fin q) : Fin (2 ^ q) :=
-  ⟨s.val ^^^ 2 ^ j.val, Nat.xor_lt_two_pow s.isLt (Nat.pow_lt_pow_right one_lt_two j.isLt)⟩
-
-private theorem flipBit_self {q : ℕ} (s : Fin (2 ^ q)) (j : Fin q) :
-    flipBit (flipBit s j) j = s :=
-  Fin.ext (by simp only [flipBit, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero])
-
-private theorem flipBit_testBit_self {q : ℕ} (s : Fin (2 ^ q)) (j : Fin q) :
-    (flipBit s j).val.testBit j.val = !(s.val.testBit j.val) := by
-  simp only [flipBit, Nat.testBit_xor, Nat.testBit_two_pow, decide_true, Bool.xor_true]
-
 open scoped Classical in
 private noncomputable def GoodCoords (hl1 : 1 < 2 ^ (r - 2) * r + 1) (D : StoneDAG r)
     (π : StoneEmb r) (P : XorPath r) (ρ : StoneColor r) : Finset (GridCol r) :=
@@ -495,7 +485,7 @@ private theorem card_goodCoords_ge (hr10 : 10 ≤ r) (hl1 : 1 < 2 ^ (r - 2) * r 
 open scoped Classical in
 private noncomputable def flipLayer1Coords (hl1 : 1 < 2 ^ (r - 2) * r + 1) (D : StoneDAG r)
     (u : Fin D.size) (π : StoneEmb r) (I : Finset (GridCol r)) : GridCol r → StoneId r := fun w =>
-  if w ∈ I then flipBit (π (.grid ⟨1, hl1⟩ w)) (unusedBit D u (.grid ⟨1, hl1⟩ w))
+  if w ∈ I then BitString.finFlip (π (.grid ⟨1, hl1⟩ w)) (unusedBit D u (.grid ⟨1, hl1⟩ w))
   else π (.grid ⟨1, hl1⟩ w)
 
 open scoped Classical in
@@ -536,7 +526,7 @@ private theorem case1_flipMap_inj_of_ne (hr10 : 10 ≤ r) (hl1 : 1 < 2 ^ (r - 2)
   simp only [σ₂, hdead, ↓reduceIte, stoneAssign_inl, Bool.not_not] at hlit
   have hflip :=
     congrArg (fun s : StoneId r => s.val.testBit (unusedBit D u vStar).val) (congrFun heq w₁)
-  simp [flipLayer1Coords, hw₁_1, hw₁_not2, vStar, flipBit_testBit_self, hlit] at hflip
+  simp [flipLayer1Coords, hw₁_1, hw₁_not2, vStar, hlit] at hflip
 
 open scoped Classical in
 private noncomputable def case1FiberSet (hl1 : 1 < 2 ^ (r - 2) * r + 1) (D : StoneDAG r)
@@ -565,8 +555,9 @@ private theorem case1_fiber_card_le (hr10 : 10 ≤ r) (hl1 : 1 < 2 ^ (r - 2) * r
       by_cases hv : ∃ w, v = .grid ⟨1, hl1⟩ w
       · obtain ⟨w, rfl⟩ := hv
         by_cases hwI : w ∈ I₁ <;>
-          simpa only [flipLayer1Coords, hwI, ↓reduceIte, flipBit_self] using
-            congrArg (fun s => if w ∈ I₁ then flipBit s (unusedBit D u (.grid ⟨1, hl1⟩ w)) else s)
+          simpa only [flipLayer1Coords, hwI, ↓reduceIte, BitString.finFlip_finFlip] using
+            congrArg (fun s =>
+              if w ∈ I₁ then BitString.finFlip s (unusedBit D u (.grid ⟨1, hl1⟩ w)) else s)
               (congrFun heq w)
       · exact congrFun (congrArg DFunLike.coe (h₁.1.1.trans h₂.1.1.symm)) ⟨v, fun w h => hv ⟨w, h⟩⟩
     · obtain ⟨w₁, hw₁_1, hw₁_not2⟩ := Finset.not_subset.1 fun hsub =>

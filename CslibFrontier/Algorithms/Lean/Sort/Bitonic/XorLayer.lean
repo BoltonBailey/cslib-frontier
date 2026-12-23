@@ -10,8 +10,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Layered
+public import CslibFrontier.Foundations.Data.BitString.FinFlip
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
-import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -130,7 +130,7 @@ Matches `Cslib.BitonicSort.compareLayer` verbatim, including descending tie reve
     (d : ℕ) (dir : ℕ → Bool) (b : ℕ) (hb : b < d) (input : Fin (2 ^ d) → α) :
     Fin (2 ^ d) → α :=
   fun r =>
-    let p : Fin (2 ^ d) := ⟨r.val ^^^ (1 <<< b), xor_pow_two_lt r.isLt hb⟩
+    let p : Fin (2 ^ d) := BitString.finFlip r ⟨b, hb⟩
     let isHi := r.val.testBit b
     let lo := if isHi then p else r
     let hi := if isHi then r else p
@@ -194,8 +194,10 @@ private theorem xorBitonicLayer_eq_swapLayer [LinearOrder κ] (key : α → κ)
     (r : Fin (2 ^ d)) :
     swapLayer b (cmpFlag key (dirFn d asc) (stage + 1) b A) A r.val =
       xorBitonicLayer key d (bitonicDir d asc stage) b hb x r := by
-  let p : Fin (2 ^ d) := ⟨r.val ^^^ (1 <<< b), xor_pow_two_lt r.isLt hb⟩
-  have hp_val : p.val = partner b r.val := xor_one_shiftLeft_eq_partner b r.val
+  let p : Fin (2 ^ d) := BitString.finFlip r ⟨b, hb⟩
+  have hp_val : p.val = partner b r.val := by
+    simpa only [p, BitString.val_finFlip, Nat.shiftLeft_eq, one_mul] using
+      xor_one_shiftLeft_eq_partner b r.val
   have hlo_val : (if r.val.testBit b then p else r).val = low b r.val := by
     unfold low
     by_cases htb : r.val.testBit b

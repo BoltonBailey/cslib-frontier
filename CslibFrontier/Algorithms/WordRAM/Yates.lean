@@ -17,6 +17,7 @@ public import CslibFrontier.DataStructure.StateTransition
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.Realization.Signed
+import CslibFrontier.Foundations.Data.BitString.FinFlip
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
@@ -419,8 +420,7 @@ private theorem butterflyProg_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
 private def tablePass {α : Type*} {n : ℕ} (op : α → α → α)
     (t : Fin (2 ^ n) → α) (i : Fin n) (k : Fin (2 ^ n)) : α :=
   if k.val.testBit i.val then
-    op (t k) (t ⟨k.val ^^^ 2 ^ i.val, Nat.xor_lt_two_pow k.isLt
-      (Nat.pow_lt_pow_right (by norm_num) i.isLt)⟩)
+    op (t k) (t (finFlip k i))
   else t k
 
 private theorem tablePass_hom {α β : Type*} {n : ℕ} (f : α → β)
@@ -484,7 +484,7 @@ private theorem passProg_spec {w base n : ℕ}
       simp only [next, tablePass, kHi, hiIdx_testBit_true, ↓reduceIte]
       congr 2
       exact Fin.ext (by
-        simpa only [← hiIdx_eq_block, ← loIdx_eq_block] using
+        simpa only [val_finFlip, ← hiIdx_eq_block, ← loIdx_eq_block] using
           (xor_two_pow_of_block (q := p / 2 ^ i.val) (Nat.mod_lt p (Nat.two_pow_pos i.val))).symm)
     refine ⟨⟨Nat.ne_of_gt (Nat.two_pow_pos i.val), by region_omega, hop_safe⟩, ?_⟩
     unfold passBody
@@ -595,7 +595,7 @@ private theorem foldl_tablePass_eq {M R : Type*} [AddCommMonoid M] [Monoid R]
     simp only [tablePass, yatesPass, ← mem_maskSet, maskSet_maskIndex]
     split_ifs with hS
     · congr 2
-      rw [← maskIndex_maskSet ⟨_, _⟩,
+      rw [← maskIndex_maskSet (finFlip (maskIndex S) i), val_finFlip,
         maskSet_xor_two_pow (mem_maskSet.mp (by rwa [maskSet_maskIndex])), maskSet_maskIndex]
     · rfl
 

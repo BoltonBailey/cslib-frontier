@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Communication.Discrepancy.LinearThreshold
 import CslibFrontier.Computability.Communication.Forster
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Foundations.Data.BitString.Discriminator
+import CslibFrontier.Foundations.Data.BitString.FinFlip
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Tactic.PolyTime
@@ -561,12 +562,11 @@ private theorem card_filter_equiv {α β : Type*} [Fintype α] [Fintype β] (e :
 private theorem card_fin_two_pow_div_mod_zero {k : ℕ} (j : Fin k) :
     #(univ.filter fun a : Fin (2 ^ k) => (a.val / 2 ^ j.val) % 2 = 0) = 2 ^ (k - 1) := by
   let p (a : Fin (2 ^ k)) : Prop := (a.val / 2 ^ j.val) % 2 = 0
-  let flip (a : Fin (2 ^ k)) : Fin (2 ^ k) :=
-    ⟨a.val ^^^ 2 ^ j.val, Nat.xor_lt_two_pow a.isLt (Nat.pow_lt_pow_right one_lt_two j.isLt)⟩
-  have hflip (a : Fin (2 ^ k)) : flip (flip a) = a := Fin.ext (by simp [flip, Nat.xor_assoc])
+  let flip (a : Fin (2 ^ k)) : Fin (2 ^ k) := finFlip a j
+  have hflip (a : Fin (2 ^ k)) : flip (flip a) = a := finFlip_finFlip a j
   have hbit (a : Fin (2 ^ k)) : p a ↔ ¬ p (flip a) := by
     have h : (flip a).val.testBit j.val = !(a.val.testBit j.val) := by
-      simp only [flip, Nat.testBit_xor, Nat.testBit_two_pow_self, Bool.xor_true]
+      simp only [flip, val_finFlip, Nat.testBit_xor, Nat.testBit_two_pow_self, Bool.xor_true]
     rw [Bool.eq_iff_iff, Bool.not_eq_true', Nat.testBit_eq_decide_div_mod_eq,
       Nat.testBit_eq_decide_div_mod_eq, decide_eq_true_eq, decide_eq_false_iff_not] at h
     dsimp only [p]
