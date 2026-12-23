@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpannin
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Group.Nat.Even
 public import Mathlib.Data.Finset.Card
+public import Mathlib.Data.Finset.Sym
 import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.List.Perm
 import CslibFrontier.Foundations.Data.List.SumBounds
@@ -48,7 +49,6 @@ costs keeps all vertex and odd-cut duals integral throughout Edmonds' primal-dua
 
 ## Main definitions
 
-* `Cslib.Algorithms.Lean.Matching.insideSet`: whether an edge has both endpoints in `B`.
 * `Cslib.Algorithms.Lean.Matching.OddSet`: an odd-cardinality subset of `Fin n` with a nonnegative
   dual weight.
 * `Cslib.Algorithms.Lean.Matching.OddSetDual`: vertex potentials and odd-cut dual weights.
@@ -89,34 +89,23 @@ namespace Cslib.Algorithms.Lean.Matching
 
 open Cslib.Algorithms.Lean.VertexCover
 
-/-! ### Cut and interior-edge predicates -/
+/-! ### Cut and interior-edge counting -/
 
 section CutCounting
 
 variable {α : Type*} [DecidableEq α]
 
-/-- Whether an edge `e = (u, v)` has both endpoints inside `B`. -/
-@[expose] def insideSet (B : Finset α) (e : α × α) : Bool :=
-  (decide (e.1 ∈ B)) && (decide (e.2 ∈ B))
-
-theorem insideSet_swap (B : Finset α) (u v : α) :
-    insideSet B (v, u) = insideSet B (u, v) := by
-  simp only [insideSet]
-  by_cases hu : u ∈ B <;> by_cases hv : v ∈ B <;> simp [hu, hv]
-
-theorem insideSet_eq_true_iff (B : Finset α) (e : α × α) :
-    insideSet B e = true ↔ e.1 ∈ B ∧ e.2 ∈ B := by
-  simp [insideSet]
-
 /-- Counting occurrences in `B` among the endpoints of `M` splits into twice the interior edges
 plus the cut edges. -/
 private theorem countP_endpoints_eq_two_mul_inside_add_cut (B : Finset α) (M : List (α × α)) :
     (endpoints M).countP (fun v => decide (v ∈ B)) =
-      2 * M.countP (insideSet B) + M.countP (fun e => SimpleGraph.crossesCut B s(e.1, e.2)) := by
+      2 * M.countP (fun e => decide (s(e.1, e.2) ∈ B.sym2)) +
+        M.countP (fun e => SimpleGraph.crossesCut B s(e.1, e.2)) := by
   induction M with
   | nil => rfl
   | cons e M ih =>
-    simp only [endpoints, List.countP_cons, ih, insideSet, SimpleGraph.crossesCut, Sym2.lift_mk]
+    simp only [endpoints, List.countP_cons, ih, Finset.mk_mem_sym2_iff, SimpleGraph.crossesCut,
+      Sym2.lift_mk]
     by_cases h1 : e.1 ∈ B <;> by_cases h2 : e.2 ∈ B <;> simp [h1, h2] <;> omega
 
 omit [DecidableEq α] in
@@ -137,7 +126,7 @@ variable {n : ℕ}
 `|B| = 2 · |M ∩ E(B)| + |M ∩ δ(B)|`. -/
 theorem card_eq_two_mul_inside_add_cut {M : List (Fin n × Fin n)}
     (hM : (endpoints M).Perm (List.finRange n)) (B : Finset (Fin n)) :
-    B.card = 2 * M.countP (insideSet B) +
+    B.card = 2 * M.countP (fun e => decide (s(e.1, e.2) ∈ B.sym2)) +
       M.countP (fun e => SimpleGraph.crossesCut B s(e.1, e.2)) := by
   have hcard : (List.finRange n).countP (fun v => decide (v ∈ B)) = B.card := by
     rw [List.countP_eq_length_filter]
@@ -150,7 +139,7 @@ theorem odd_countP_crossesCut {M : List (Fin n × Fin n)}
     Odd (M.countP (fun e => SimpleGraph.crossesCut B s(e.1, e.2))) := by
   have h := card_eq_two_mul_inside_add_cut hM B
   obtain ⟨k, hk⟩ := hodd
-  exact ⟨k - M.countP (insideSet B), by omega⟩
+  exact ⟨k - M.countP (fun e => decide (s(e.1, e.2) ∈ B.sym2)), by omega⟩
 
 /-- Every perfect matching on `Fin n` crosses every odd cut at least once. -/
 theorem one_le_countP_crossesCut {M : List (Fin n × Fin n)}
@@ -164,7 +153,7 @@ theorem one_le_countP_crossesCut {M : List (Fin n × Fin n)}
 theorem countP_crossesCut_eq_one_iff {M : List (Fin n × Fin n)}
     (hM : (endpoints M).Perm (List.finRange n)) (B : Finset (Fin n)) :
     M.countP (fun e => SimpleGraph.crossesCut B s(e.1, e.2)) = 1 ↔
-      2 * M.countP (insideSet B) + 1 = B.card := by
+      2 * M.countP (fun e => decide (s(e.1, e.2) ∈ B.sym2)) + 1 = B.card := by
   have h := card_eq_two_mul_inside_add_cut hM B
   omega
 
@@ -235,7 +224,8 @@ private theorem sum_filter_crossesCut_eq (Bs : List (OddSet n)) (u v : Fin n) :
     ((Bs.filter fun B => SimpleGraph.crossesCut B.verts s(u, v)).map fun B => (B.weight : ℤ)).sum =
       ((Bs.filter fun B => decide (u ∈ B.verts)).map fun B => (B.weight : ℤ)).sum +
         ((Bs.filter fun B => decide (v ∈ B.verts)).map fun B => (B.weight : ℤ)).sum -
-        2 * ((Bs.filter fun B => insideSet B.verts (u, v)).map fun B => (B.weight : ℤ)).sum := by
+        2 * ((Bs.filter fun B => decide (s(u, v) ∈ B.verts.sym2)).map
+          fun B => (B.weight : ℤ)).sum := by
   induction Bs with
   | nil => simp
   | cons B Bs ih =>
@@ -244,9 +234,9 @@ private theorem sum_filter_crossesCut_eq (Bs : List (OddSet n)) (u v : Fin n) :
         (if SimpleGraph.crossesCut B.verts s(u, v) = true then (B.weight : ℤ) else 0) =
           (if decide (u ∈ B.verts) = true then (B.weight : ℤ) else 0) +
           (if decide (v ∈ B.verts) = true then (B.weight : ℤ) else 0) -
-          2 * (if insideSet B.verts (u, v) = true then (B.weight : ℤ) else 0) := by
+          2 * (if decide (s(u, v) ∈ B.verts.sym2) = true then (B.weight : ℤ) else 0) := by
       by_cases hu : u ∈ B.verts <;> by_cases hv : v ∈ B.verts <;>
-        simp [SimpleGraph.crossesCut, insideSet, hu, hv]
+        simp [SimpleGraph.crossesCut, hu, hv]
       omega
     split_ifs at hstep ⊢ <;> (try simp only [List.map_cons, List.sum_cons]) <;> omega
 
@@ -255,7 +245,7 @@ private theorem sum_filter_crossesCut_eq (Bs : List (OddSet n)) (u v : Fin n) :
 theorem edgeDual_eq_effPot_add_sub (d : OddSetDual n) (u v : Fin n) :
     d.edgeDual (u, v) =
       d.effPot u + d.effPot v -
-        2 * ((d.oddSets.filter fun B => insideSet B.verts (u, v)).map
+        2 * ((d.oddSets.filter fun B => decide (s(u, v) ∈ B.verts.sym2)).map
           fun B => (B.weight : ℤ)).sum := by
   simp only [edgeDual, effPot, sum_filter_crossesCut_eq]
   omega
