@@ -13,23 +13,24 @@ import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Fibonacci
 /-!
 # Dijkstra's Algorithm with a Fibonacci Heap in `O(m + n (⌊log₂ n⌋ + 1))` Time
 
-The unchanged reachable-vertex and textbook endpoint statements now follow from
-`Cslib.Algorithms.Lean.Dijkstra.Native.Fibonacci.exists_program_state`. One native exact-basis
-flat program and instruction factor precede every graph and word size. The original graph
-encoding, word envelope and shortest-path semantics are unchanged. Its actual input prefix,
-body and halt are charged, and the stronger endpoint retains the complete final source memory
-and frontier. Initialization reserves the input's zero tail without a linear clearing pass.
+This module proves the Fredman–Tarjan running-time bounds (`FibonacciSpecStatement` and
+`FibonacciStatement`) for single-source shortest paths on the exact-basis word RAM
+(`Program .exact r`) via `Cslib.Algorithms.Lean.Dijkstra.Native.Fibonacci.exists_program_state`.
 
-The old `fibDijkstra` implementation and its implementation-specific `fibDijkstra_spec`,
-`fibonacciSpec` and `fibonacciLinearSpec` helpers at coefficient `640` are superseded. That
-coefficient is not asserted for the native witness; the original public statements already
-quantify over one uniform factor. The separate indexed Fibonacci execution core is retained for
-its remaining clients.
+Given a weighted directed multigraph `G : ListInstance` (`n` vertices, `m` edges, maximum weight
+`G.maxWeight`) in compressed-sparse-row adjacency-list form (`G.encode`) and any word width `w`
+satisfying `Fits w (8 * (G.n + G.m + 2) * (G.maxWeight + 2))`, one fixed flat program and uniform
+constant `K` halt within `K * (m + min n (m + 1) * (⌊log₂ n⌋ + 1))` instructions (including input
+parsing and `halt`) and write `encodeDist (G.dist G.source v)` (`0` for `⊤`, `d + 1` for finite
+`d`) to each `G.outAddr v`. Zero-initialized memory past the input yields `O(1)` workspace setup
+and ≤ `min n (m + 1)` extractions; `FibonacciSpec.toLinearSpec` gives `O(m + n (⌊log₂ n⌋ + 1))`.
 
 ## Main results
 
-* `fibonacciSpecStatement`: the original sharper reachable-vertex endpoint.
-* `fibonacciStatement`: the original textbook `O(m + n log n)` endpoint.
+* `Cslib.Algorithms.WordRAM.Dijkstra.fibonacciSpecStatement`: single-source shortest paths in
+  `O(m + min(n, m + 1) (⌊log₂ n⌋ + 1))` instructions.
+* `Cslib.Algorithms.WordRAM.Dijkstra.fibonacciStatement`: single-source shortest paths in
+  `O(m + n (⌊log₂ n⌋ + 1))` instructions.
 
 ## References
 
@@ -45,19 +46,16 @@ public section
 namespace Cslib.Algorithms.WordRAM.Dijkstra
 
 /-- **Reachable-vertex Fibonacci-heap Dijkstra theorem.** -/
-theorem fibonacciSpecStatement : FibonacciSpecStatement := by
-  obtain ⟨r, C, pc, prog, _, he⟩ :=
-    Cslib.Algorithms.Lean.Dijkstra.Native.Fibonacci.exists_program_state
-  refine ⟨r, prog, C, ?_⟩
-  intro G w hw
-  obtain ⟨y, steps, hrun, hhalt, _, htime, hdist⟩ := he G w hw
-  exact ⟨⟨pc, y⟩, steps, hrun, ⟨0, hhalt⟩, htime, hdist⟩
+theorem fibonacciSpecStatement : FibonacciSpecStatement :=
+  let ⟨r, C, pc, p, _, he⟩ := Lean.Dijkstra.Native.Fibonacci.exists_program_state
+  ⟨r, p, C, fun G w hw =>
+    let ⟨y, s, hr, hh, _, ht, hd⟩ := he G w hw
+    ⟨⟨pc, y⟩, s, hr, ⟨0, hh⟩, ht, hd⟩⟩
 
 /-- **Fibonacci-heap Dijkstra main theorem.** Some word-RAM program over the exact basis computes
 all shortest-path distances from the source of a weighted directed graph with `n` vertices and `m`
 edges, given by adjacency lists, within `O(m + n (⌊log₂ n⌋ + 1))` instructions. -/
-theorem fibonacciStatement : FibonacciStatement := by
-  obtain ⟨r, prog, C, h⟩ := fibonacciSpecStatement
-  exact ⟨r, prog, C, h.toLinearSpec⟩
+theorem fibonacciStatement : FibonacciStatement :=
+  fibonacciSpecStatement.imp fun _ h => h.imp fun _ h => h.imp fun _ => FibonacciSpec.toLinearSpec
 
 end Cslib.Algorithms.WordRAM.Dijkstra
