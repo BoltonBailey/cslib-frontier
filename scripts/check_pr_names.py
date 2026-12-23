@@ -274,6 +274,8 @@ IDENT = r"[^\s:({\[⦃⟨,|@]+"
 DECL = re.compile(
     rf"^{MODIFIERS}(theorem|lemma|def|abbrev|instance|axiom|opaque|irreducible_def|"
     rf"class\s+inductive|structure|class|inductive|coinductive|alias)\s+(.*)$")
+ATTR_REG = re.compile(rf"^{MODIFIERS}register_(?:simp|grind|label)_attr\s+({IDENT})")
+AESOP_RULE_SETS = re.compile(rf"^{MODIFIERS}declare_aesop_rule_sets\s*\[(.*)$")
 CUSTOM_DECL_CMD = re.compile(rf"^{MODIFIERS}({CODEC_HEAD})(?:\s+(.*))?$")
 SCOPE_NAME = r"(?:[^ \t«\n]|«[^»\n]*»)+"
 NAMESPACE = re.compile(rf"^\s*namespace(?![\w'!?])\s+({SCOPE_NAME})")
@@ -435,6 +437,25 @@ def parse_source(text: str, decls: Declarations) -> None:
         # Respect the member/body context above before recognizing a command. Generated names
         # need its header, including when only a companion name was searched.
         cmd_line = _strip_attrs(strip_in_prefixes(line))
+        if m := ATTR_REG.match(cmd_line):
+            name = m.group(1)
+            if NAME.match(name):
+                decls.add(full(name))
+            continue
+        if m := AESOP_RULE_SETS.match(cmd_line):
+            chunk = m.group(1)
+            end_idx = chunk.find("]")
+            extra = lineno
+            while end_idx < 0 and extra < len(lines) and extra - lineno < 20:
+                chunk += " " + lines[extra]
+                end_idx = chunk.find("]")
+                extra += 1
+            if end_idx >= 0:
+                for raw_name in chunk[:end_idx].split(","):
+                    name = raw_name.strip()
+                    if name and NAME.match(name):
+                        decls.add(full(name))
+            continue
         if custom := CUSTOM_DECL_CMD.match(cmd_line):
             kind, rest = custom.groups()
             names = codec_names(kind, rest or "", lines, lineno)

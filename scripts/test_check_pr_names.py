@@ -820,6 +820,27 @@ def ordinaryEncoder : Nat := 0
                                        self.root, core=False, fetch_deps=True)
                 self.assertEqual([f.token for f in report.findings], ["missingSlip"])
 
+    def test_indexes_registered_simp_grind_label_attrs_and_aesop_rule_sets(self) -> None:
+        (self.root / "CslibFrontier" / "AttrInit.lean").write_text(
+            "namespace Cslib.Demo\n"
+            "register_simp_attr enc_simps\n"
+            "register_grind_attr demo_grind_attr \"docs\"\n"
+            "register_label_attr demo_label\n"
+            "declare_aesop_rule_sets [OraclePPT, PolyTime] (default := true)\n"
+            "declare_aesop_rule_sets [\n"
+            "  MultiLineRuleA,\n"
+            "  MultiLineRuleB\n"
+            "]\n"
+            "end Cslib.Demo\n",
+            encoding="utf-8",
+        )
+        body = (
+            "Uses `enc_simps`, `Cslib.Demo.enc_simps`, `demo_grind_attr`, `demo_label`, "
+            "`OraclePPT`, `PolyTime`, `MultiLineRuleA`, `MultiLineRuleB`, and `missing_attr`."
+        )
+        report = cpn.check(body, self.root, core=False)
+        self.assertEqual([f.token for f in report.findings], ["missing_attr"])
+
 
 shutil_which = cpn.shutil.which
 
