@@ -43,7 +43,7 @@ A dual step `st.update Δ` modifies only top-level duals:
 Consequently, every vertex in an outer top-level blossom gains `+Δ` in `effPot`, every vertex in
 an inner top-level blossom loses `-Δ`, every free vertex is unchanged, every edge inside any
 top-level blossom is unchanged, and every cross-blossom edge changes by
-`(labelSign l₁ + labelSign l₂) * Δ`.
+`(l₁.sign + l₂.sign) * Δ`.
 
 ## Main definitions
 
@@ -63,8 +63,8 @@ top-level blossom is unchanged, and every cross-blossom edge changes by
 * `DualState.edgeDual_update_same_blossom`: edges inside a top-level blossom are dual-invariant.
 * `DualState.edgeDual_update_diff_blossom`: cross-blossom edges change by `(l₁.sign + l₂.sign) * Δ`.
 * `DualState.isFeasible_update`: feasibility preservation under valid step size `Δ`.
-* `DualState.even_slack_of_same_effPot_parity`, `DualState.effPot_parity_update`: exact integrality
-  of the outer–outer half-slack step under `2 * δ` scaling.
+* `OddSetDual.even_slack_of_same_effPot_parity`, `DualState.effPot_parity_update`: exact
+  integrality of the outer–outer half-slack step under `2 * δ` scaling.
 * `OddSetDual.effPot_eq_of_filter_pos_perm`, `OddSetDual.edgeDual_eq_of_filter_pos_perm`,
   `OddSetDual.isFeasible_iff_of_filter_pos_perm`: dual invariance under zero-weight shells and
   permutations of odd sets.
@@ -323,14 +323,6 @@ private theorem sum_filter_flatMap_oddSets (st : DualState n) (hp : st.IsPartiti
       rw [htail, ih (fun x hx => h x (List.mem_cons_of_mem _ hx))]
   exact haux st.topLevel hp.1
 
-private theorem oddSetEntries_filter_mem_disjoint {b : Blossom n} {v : Fin n}
-    (hv : v ∉ b.verts) :
-    (b.oddSetEntries.filter fun p => decide (v ∈ p.1)) = [] := by
-  rw [List.filter_eq_nil_iff]
-  intro p hp
-  simp only [decide_eq_true_eq]
-  exact fun hvp => hv (Blossom.subset_verts_of_mem_oddSetEntries hp hvp)
-
 private theorem effPot_eq_topLevel_contrib (st : DualState n) (hp : st.IsPartition)
     {lb : LabeledBlossom n} (hlb : lb ∈ st.topLevel) {v : Fin n} (hv : v ∈ lb.blossom.verts) :
     (st.toOddSetDual hp).effPot v =
@@ -345,30 +337,23 @@ private theorem effPot_eq_topLevel_contrib (st : DualState n) (hp : st.IsPartiti
   rw [hsum]
   congr 1
   obtain ⟨l₁, l₂, hsplit⟩ := List.append_of_mem hlb
-  have hdisj : ∀ x ∈ l₁ ++ l₂, v ∉ x.blossom.verts := by
-    intro x hx hxv
-    have hx_mem : x ∈ st.topLevel := by
-      rw [hsplit]; simp only [List.mem_append, List.mem_cons] at hx ⊢; tauto
-    have heq := hp.unique_of_mem hx_mem hlb hxv hv
-    have hp_pw := hp.2.1
-    rw [hsplit, List.pairwise_append] at hp_pw
-    rcases List.mem_append.mp hx with hx1 | hx2
-    · exact Finset.disjoint_left.mp (hp_pw.2.2 x hx1 lb List.mem_cons_self) hxv (heq ▸ hv)
-    · exact Finset.disjoint_left.mp ((List.pairwise_cons.mp hp_pw.2.1).1 x hx2) hv hxv
+  have hp_pw := hp.2.1
+  rw [hsplit, List.pairwise_append] at hp_pw
   have hzero : ∀ l : List (LabeledBlossom n), (∀ x ∈ l, v ∉ x.blossom.verts) →
       (l.map fun x =>
         ((x.blossom.oddSetEntries.filter fun p => decide (v ∈ p.1)).map
-          fun p => (p.2 : ℤ)).sum).sum = 0 := by
-    intro l hl
-    induction l with
-    | nil => rfl
-    | cons x l ih =>
-      simp only [List.map_cons, List.sum_cons,
-        oddSetEntries_filter_mem_disjoint (hl x List.mem_cons_self), List.map_nil, List.sum_nil,
-        zero_add, ih (fun y hy => hl y (List.mem_cons_of_mem _ hy))]
+          fun p => (p.2 : ℤ)).sum).sum = 0 := fun l hl =>
+    List.sum_eq_zero fun y hy => by
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hy
+      have hnil : (x.blossom.oddSetEntries.filter fun p => decide (v ∈ p.1)) = [] :=
+        List.filter_eq_nil_iff.mpr fun p hp_m hvp =>
+          hl x hx (Blossom.subset_verts_of_mem_oddSetEntries hp_m (of_decide_eq_true hvp))
+      simp [hnil]
   rw [hsplit, List.map_append, List.map_cons, List.sum_append, List.sum_cons,
-    hzero l₁ (fun x hx => hdisj x (List.mem_append_left _ hx)),
-    hzero l₂ (fun x hx => hdisj x (List.mem_append_right _ hx))]
+    hzero l₁ (fun x hx hxv =>
+      Finset.disjoint_left.mp (hp_pw.2.2 x hx lb List.mem_cons_self) hxv hv),
+    hzero l₂ (fun x hx hxv =>
+      Finset.disjoint_left.mp ((List.pairwise_cons.mp hp_pw.2.1).1 x hx) hv hxv)]
   omega
 
 /-- **Effective potential update law**: `st.update Δ` shifts `effPot v` by `lb.label.sign * Δ`
@@ -380,44 +365,35 @@ theorem effPot_update {st : DualState n} (hp : st.IsPartition) {Δ : ℕ}
       (st.toOddSetDual hp).effPot v + lb.label.sign * (Δ : ℤ) := by
   have hp' := isPartition_update hp Δ
   let lb' : LabeledBlossom n := ⟨lb.blossom.updateTopWeight lb.label Δ, lb.label⟩
-  have hlb' : lb' ∈ (st.update Δ).topLevel := List.mem_map_of_mem hlb
-  have hv' : v ∈ lb'.blossom.verts := by
-    simpa only [lb', Blossom.verts_updateTopWeight] using hv
-  rw [effPot_eq_topLevel_contrib (st.update Δ) hp' hlb' hv',
+  have hv' : v ∈ lb'.blossom.verts := by simpa only [lb', Blossom.verts_updateTopWeight] using hv
+  rw [effPot_eq_topLevel_contrib (st.update Δ) hp' (List.mem_map_of_mem hlb) hv',
     effPot_eq_topLevel_contrib st hp hlb hv]
   have hfind : st.findTop v = some lb := findTop_eq_some_of_mem hp hlb hv
   rcases lb with ⟨b, lbl⟩
-  have hpot : (st.update Δ).vertexPot v =
-      match b, lbl with
-      | .leaf _, .outer => st.vertexPot v + (Δ : ℤ)
-      | .leaf _, .inner => st.vertexPot v - (Δ : ℤ)
-      | _, _ => st.vertexPot v := by
-    simp only [update, hfind]
-    cases b <;> cases lbl <;> rfl
-  rw [hpot]
+  simp only [update, hfind]
   cases b with
   | leaf u =>
     cases lbl <;>
-      simp only [lb', Blossom.updateTopWeight, Blossom.oddSetEntries_leaf, List.filter_nil,
+      simp only [Blossom.updateTopWeight, Blossom.oddSetEntries_leaf, List.filter_nil,
         List.map_nil, List.sum_nil, add_zero, BlossomLabel.sign, one_mul, neg_mul, zero_mul]
     omega
   | node w head tail =>
     have hv_node : v ∈ (Blossom.node w head tail).verts := hv
-    rw [Blossom.verts_node] at hv_node
+    simp only [Blossom.verts_node, List.map_cons] at hv_node
     cases lbl with
     | outer =>
-      simp only [lb', Blossom.updateTopWeight, Blossom.oddSetEntries_node, Blossom.verts_node,
-        List.filter_cons, hv_node, decide_true, ↓reduceIte, BlossomLabel.sign, one_mul]
-      simp only [List.map_cons, List.sum_cons, Nat.cast_add]
+      simp only [Blossom.updateTopWeight, Blossom.oddSetEntries_node, Blossom.verts_node,
+        List.map_cons, List.filter_cons, hv_node, decide_true, ↓reduceIte, BlossomLabel.sign,
+        one_mul, List.sum_cons, Nat.cast_add]
       omega
     | inner =>
       have hle : Δ ≤ w := hvalid ⟨Blossom.node w head tail, .inner⟩ hlb rfl
-      simp only [lb', Blossom.updateTopWeight, Blossom.oddSetEntries_node, Blossom.verts_node,
-        List.filter_cons, hv_node, decide_true, ↓reduceIte, BlossomLabel.sign, neg_mul, one_mul]
-      simp only [List.map_cons, List.sum_cons, Nat.cast_sub hle]
+      simp only [Blossom.updateTopWeight, Blossom.oddSetEntries_node, Blossom.verts_node,
+        List.map_cons, List.filter_cons, hv_node, decide_true, ↓reduceIte, BlossomLabel.sign,
+        neg_mul, one_mul, List.sum_cons, Nat.cast_sub hle]
       omega
     | free =>
-      simp only [lb', Blossom.updateTopWeight, BlossomLabel.sign, zero_mul, add_zero]
+      simp only [Blossom.updateTopWeight, BlossomLabel.sign, zero_mul, add_zero]
 
 /-- **Cross-blossom edge dual**: for vertices `u, v` in distinct top-level blossoms, no odd set in
 `st` contains both `u` and `v`, so `edgeDual (u, v) = effPot u + effPot v`. -/
@@ -568,15 +544,6 @@ theorem isFeasible_update {st : DualState n} (hp : st.IsPartition) {c : Fin n �
     · omega
     · omega
 
-/-- **Mod-2 slack integrality**: under `2 * δ` scaled costs, if `effPot u` and `effPot v` have
-the same parity, then the slack `2 * δ u v - edgeDual (u, v)` is even, so `slack / 2` is exact. -/
-theorem even_slack_of_same_effPot_parity {d : OddSetDual n} (δ : Fin n → Fin n → ℕ)
-    {u v : Fin n} (hpar : Even (d.effPot u) ↔ Even (d.effPot v)) :
-    Even (2 * (δ u v : ℤ) - d.edgeDual (u, v)) := by
-  have hev : Even (d.edgeDual (u, v)) := (d.even_edgeDual_iff_effPot_parity u v).mpr hpar
-  obtain ⟨k, hk⟩ := hev
-  exact ⟨(δ u v : ℤ) - k, by omega⟩
-
 /-- **Parity preservation under dual update**: if all `outer` and `inner` vertices share a common
 parity `p` of `effPot`, then after `st.update Δ` they still share a common parity of `effPot`. -/
 theorem effPot_parity_update {st : DualState n} (hp : st.IsPartition) {Δ : ℕ}
@@ -634,7 +601,16 @@ end DualState
 
 namespace OddSetDual
 
-private theorem sum_filter_weight_eq_sum_filter_pos {n : ℕ} (Bs : List (OddSet n))
+/-- **Mod-2 slack integrality**: under `2 * δ` scaled costs, if `effPot u` and `effPot v` have
+the same parity, then the slack `2 * δ u v - edgeDual (u, v)` is even, so `slack / 2` is exact. -/
+theorem even_slack_of_same_effPot_parity {d : OddSetDual n} (δ : Fin n → Fin n → ℕ)
+    {u v : Fin n} (hpar : Even (d.effPot u) ↔ Even (d.effPot v)) :
+    Even (2 * (δ u v : ℤ) - d.edgeDual (u, v)) := by
+  have hev : Even (d.edgeDual (u, v)) := (d.even_edgeDual_iff_effPot_parity u v).mpr hpar
+  obtain ⟨k, hk⟩ := hev
+  exact ⟨(δ u v : ℤ) - k, by omega⟩
+
+private theorem sum_filter_weight_eq_sum_filter_pos (Bs : List (OddSet n))
     (p : OddSet n → Bool) :
     ((Bs.filter p).map fun B => (B.weight : ℤ)).sum =
       (((Bs.filter fun B => decide (0 < B.weight)).filter p).map fun B => (B.weight : ℤ)).sum := by
@@ -652,7 +628,7 @@ private theorem sum_filter_weight_eq_sum_filter_pos {n : ℕ} (Bs : List (OddSet
 /-- Two `OddSetDual`s with the same vertex potentials and permuted positive-weight odd sets
 (e.g. after contracting or expanding a zero-weight blossom shell or rerooting a blossom) assign
 identical effective potentials to every vertex. -/
-theorem effPot_eq_of_filter_pos_perm {n : ℕ} {d₁ d₂ : OddSetDual n}
+theorem effPot_eq_of_filter_pos_perm {d₁ d₂ : OddSetDual n}
     (hv : d₁.vertexPot = d₂.vertexPot)
     (hperm : (d₁.oddSets.filter fun B => decide (0 < B.weight)).Perm
       (d₂.oddSets.filter fun B => decide (0 < B.weight))) (v : Fin n) :
@@ -664,7 +640,7 @@ theorem effPot_eq_of_filter_pos_perm {n : ℕ} {d₁ d₂ : OddSetDual n}
 
 /-- Two `OddSetDual`s with the same vertex potentials and permuted positive-weight odd sets assign
 identical `edgeDual` values to every edge. -/
-theorem edgeDual_eq_of_filter_pos_perm {n : ℕ} {d₁ d₂ : OddSetDual n}
+theorem edgeDual_eq_of_filter_pos_perm {d₁ d₂ : OddSetDual n}
     (hv : d₁.vertexPot = d₂.vertexPot)
     (hperm : (d₁.oddSets.filter fun B => decide (0 < B.weight)).Perm
       (d₂.oddSets.filter fun B => decide (0 < B.weight))) (e : Fin n × Fin n) :
@@ -676,7 +652,7 @@ theorem edgeDual_eq_of_filter_pos_perm {n : ℕ} {d₁ d₂ : OddSetDual n}
 
 /-- Dual feasibility is preserved whenever vertex potentials are unchanged and positive-weight odd
 sets are permuted (in particular under zero-weight contraction, expansion, and rerooting). -/
-theorem isFeasible_iff_of_filter_pos_perm {n : ℕ} {d₁ d₂ : OddSetDual n}
+theorem isFeasible_iff_of_filter_pos_perm {d₁ d₂ : OddSetDual n}
     (hv : d₁.vertexPot = d₂.vertexPot)
     (hperm : (d₁.oddSets.filter fun B => decide (0 < B.weight)).Perm
       (d₂.oddSets.filter fun B => decide (0 < B.weight))) (c : Fin n → Fin n → ℤ) :

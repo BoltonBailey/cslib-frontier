@@ -53,6 +53,7 @@ the bases of consecutive sub-blossoms. Consequently:
   `Cslib.Algorithms.Lean.Matching.Blossom.allEdges`: internal matching edges and all cycle edges.
 * `Cslib.Algorithms.Lean.Matching.Blossom.oddSetEntries`,
   `Cslib.Algorithms.Lean.Matching.Blossom.toOddSets`: nested odd-cut duals carried by a blossom.
+* `Cslib.Algorithms.Lean.Matching.Blossom.nonTrivialCount`: count of non-trivial (`node`) blossoms.
 * `Cslib.Algorithms.Lean.Matching.Blossom.StructValid`: structural well-formedness of a blossom.
 * `Cslib.Algorithms.Lean.Matching.Blossom.reroot`: base-shifting (path lifting) through nested
   blossoms.
@@ -66,8 +67,10 @@ the bases of consecutive sub-blossoms. Consequently:
   non-trivial blossoms.
 * `Blossom.countP_crossesCut_eq_one_of_extends`: every nested odd cut in `b` is crossed once by
   any perfect matching extending `b.internalMatching`.
-* `Blossom.verts_reroot`, `Blossom.base_reroot`, `Blossom.structValid_reroot`,
-  `Blossom.oddSetEntries_reroot_perm`, `Blossom.allEdges_reroot_symm`: invariance under `reroot`.
+* `Blossom.verts_reroot`, `Blossom.oddSetEntries_reroot_perm`, `Blossom.allEdges_reroot_symm`:
+  unconditional invariance under `reroot`.
+* `Blossom.structValid_reroot`, `Blossom.base_reroot`: structural validity preservation and base
+  shifting under `reroot`.
 
 ## References
 
@@ -272,6 +275,17 @@ theorem oddSetEntries_node (w : ℕ) (head : BlossomSlot (Blossom n) n)
       1 + ((head :: tail).attach.map fun ⟨s, _hs⟩ => s.sub.nonTrivialCount).sum
 termination_by b => sizeOf b
 decreasing_by simpa only [Blossom.node.sizeOf_spec] using sizeOf_sub_lt_node_of_mem _w head tail _hs
+
+theorem nonTrivialCount_leaf (v : Fin n) : (Blossom.leaf v).nonTrivialCount = 0 := by
+  rw [nonTrivialCount]
+
+theorem nonTrivialCount_node (w : ℕ) (head : BlossomSlot (Blossom n) n)
+    (tail : List (BlossomSlot (Blossom n) n)) :
+    (Blossom.node w head tail).nonTrivialCount =
+      1 + ((head :: tail).map fun s => s.sub.nonTrivialCount).sum := by
+  rw [nonTrivialCount]
+  congr 2
+  rw [List.map_attach_eq_pmap, List.pmap_eq_map]
 
 /-! ### Basic membership and inclusion lemmas -/
 
@@ -656,20 +670,13 @@ private theorem reverseRing_ringAligned {ring : List (BlossomSlot (Blossom n) n)
   intro i hi
   have hlen : (reverseRing ring).length = ring.length := length_reverseRing ring
   have hi' : i < ring.length := hlen ▸ hi
-  have hpos : 0 < ring.length := by omega
-  set L := ring.length
   rw [getElem_reverseRing i hi, getElem_reverseRing ((i + 1) % (reverseRing ring).length)
     (Nat.mod_lt _ (by omega))]
-  have hprev : (L - i - 1) % L < L := Nat.mod_lt _ hpos
-  have halign := h ((L - i - 1) % L) hprev
+  have ha := h ((ring.length - i - 1) % ring.length) (Nat.mod_lt _ (by omega))
   have hmod1 : ((ring.length - i - 1) % ring.length + 1) % ring.length =
       (ring.length - i) % ring.length := by
-    rcases Nat.eq_zero_or_pos i with rfl | hipos
-    · rw [Nat.mod_eq_of_lt (by omega : ring.length - 0 - 1 < ring.length),
-        show ring.length - 0 - 1 + 1 = ring.length by omega, Nat.mod_self, Nat.sub_zero,
-        Nat.mod_self]
-    · rw [Nat.mod_eq_of_lt (by omega : ring.length - i - 1 < ring.length),
-        show ring.length - i - 1 + 1 = ring.length - i by omega]
+    rw [Nat.mod_eq_of_lt (by omega : ring.length - i - 1 < ring.length),
+      show ring.length - i - 1 + 1 = ring.length - i by omega]
   have hmod2 : (ring.length - (i + 1) % ring.length) % ring.length =
       (ring.length - i - 1) % ring.length := by
     by_cases hlast : i + 1 = ring.length
@@ -677,8 +684,7 @@ private theorem reverseRing_ringAligned {ring : List (BlossomSlot (Blossom n) n)
         show ring.length - i - 1 = 0 by omega, Nat.zero_mod]
     · rw [Nat.mod_eq_of_lt (by omega : i + 1 < ring.length),
         show ring.length - (i + 1) = ring.length - i - 1 by omega]
-  exact ⟨by simpa only [L, hmod1] using halign.2,
-    by simpa only [L, hlen, hmod2] using halign.1⟩
+  exact ⟨by simpa only [hmod1] using ha.2, by simpa only [hlen, hmod2] using ha.1⟩
 
 private theorem oddSlotsMatched_iff_getElem {l : List (BlossomSlot (Blossom n) n)} :
     OddSlotsMatched l ↔
@@ -760,14 +766,15 @@ slot's edge aligns with the rerooted bases of `e_{2r}` and `e_{2r+1}`. -/
   | rest => rest
 
 /-- Shift the base of a blossom `b` to any vertex `w ∈ b.verts` by alternating along the odd
-cycle and recursing into the affected sub-blossoms. -/
+cycle and recursing into the affected sub-blossoms. When `w ∉ b.verts`, `b.reroot w = b`. -/
 @[expose] def reroot : Blossom n → Fin n → Blossom n
   | .leaf v, _ => .leaf v
   | .node weight head tail, w =>
       let ring := head :: tail
       let idx := ring.findIdx fun s => decide (w ∈ s.sub.verts)
       let aligned := if idx % 2 = 0 then ring else reverseRing ring
-      let j := aligned.findIdx fun s => decide (w ∈ s.sub.verts)
+      let j := if idx % 2 = 0 then idx
+        else if idx < ring.length then ring.length - idx else ring.length
       let pref := aligned.take j
       let rest := aligned.drop j
       match rest with
@@ -783,508 +790,444 @@ cycle and recursing into the affected sub-blossoms. -/
 termination_by b => b.treeSize
 decreasing_by exact _h
 
-/-! ### Helper lemmas for `reroot` invariance -/
+/-! ### Unconditional invariance of `reroot` -/
 
-private theorem pairwise_disjoint_of_map_sub_perm {l₁ l₂ : List (BlossomSlot (Blossom n) n)}
-    (h : (l₁.map BlossomSlot.sub).Perm (l₂.map BlossomSlot.sub))
-    (hd : l₂.Pairwise fun s₁ s₂ => Disjoint s₁.sub.verts s₂.sub.verts) :
-    l₁.Pairwise fun s₁ s₂ => Disjoint s₁.sub.verts s₂.sub.verts := by
-  have h2 : (l₂.map BlossomSlot.sub).Pairwise fun b₁ b₂ => Disjoint b₁.verts b₂.verts :=
-    (List.pairwise_map (f := BlossomSlot.sub)).mpr hd
-  exact (List.pairwise_map (f := BlossomSlot.sub)).mp
-    (h2.perm h.symm (by intro _ _ hab; exact hab.symm))
+private theorem map_verts_edge_rerootEvenPrefix {rf : Blossom n → Fin n → Blossom n} :
+    ∀ {l : List (BlossomSlot (Blossom n) n)},
+      (∀ s ∈ l, ∀ t, (rf s.sub t).verts = s.sub.verts) →
+      (rerootEvenPrefix rf l).map (fun s => (s.sub.verts, s.edge)) =
+        l.map (fun s => (s.sub.verts, s.edge))
+  | e₁ :: e₂ :: rest, h => by
+    simp only [rerootEvenPrefix, List.map_cons, h e₁ List.mem_cons_self,
+      h e₂ (List.mem_cons_of_mem _ List.mem_cons_self),
+      map_verts_edge_rerootEvenPrefix fun s hs =>
+        h s (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hs))]
+  | [], _ => rfl
+  | [_], _ => rfl
 
-private theorem findIdx_reverseRing_even {ring : List (BlossomSlot (Blossom n) n)}
-    (hodd : Odd ring.length)
-    (hdisj : ring.Pairwise fun s₁ s₂ => Disjoint s₁.sub.verts s₂.sub.verts)
-    {w : Fin n} (hw : ∃ s ∈ ring, w ∈ s.sub.verts)
-    (hidx_odd : (ring.findIdx fun s => decide (w ∈ s.sub.verts)) % 2 ≠ 0) :
-    ((reverseRing ring).findIdx fun s => decide (w ∈ s.sub.verts)) % 2 = 0 := by
-  set L := ring.length
-  have hpos : 0 < L := by obtain ⟨k, hk⟩ := hodd; omega
-  set i := ring.findIdx fun s => decide (w ∈ s.sub.verts)
-  have hi_lt : i < L := List.findIdx_lt_length_of_exists <| by
-    obtain ⟨s, hs, hws⟩ := hw; exact ⟨s, hs, decide_eq_true hws⟩
-  have hwi : w ∈ ring[i].sub.verts := of_decide_eq_true (List.findIdx_getElem (w := hi_lt))
-  set j := L - i
-  have hj_lt : j < (reverseRing ring).length := by rw [length_reverseRing]; omega
-  have hwj : w ∈ (reverseRing ring)[j].sub.verts := by
-    rw [getElem_reverseRing j hj_lt]
-    have hmod : (ring.length - j) % ring.length = i := by
-      rw [show ring.length - j = i by omega, Nat.mod_eq_of_lt hi_lt]
-    simpa only [hmod] using hwi
-  have hrev_disj := pairwise_disjoint_of_map_sub_perm (map_sub_reverseRing_perm ring) hdisj
-  set k := (reverseRing ring).findIdx fun s => decide (w ∈ s.sub.verts)
-  have hk_lt : k < (reverseRing ring).length := List.findIdx_lt_length_of_exists
-    ⟨(reverseRing ring)[j], List.getElem_mem hj_lt, decide_eq_true hwj⟩
-  have hwk : w ∈ (reverseRing ring)[k].sub.verts :=
-    of_decide_eq_true (List.findIdx_getElem (w := hk_lt))
-  have hkj : k = j := by
-    by_contra hne
-    rcases lt_or_gt_of_ne hne with hlt | hgt
-    · exact Finset.disjoint_left.mp
-        ((List.pairwise_iff_getElem.mp hrev_disj) k j hk_lt hj_lt hlt) hwk hwj
-    · exact Finset.disjoint_left.mp
-        ((List.pairwise_iff_getElem.mp hrev_disj) j k hj_lt hk_lt hgt) hwj hwk
-  obtain ⟨q, hq⟩ := hodd
-  omega
+/-- Rerooting unconditionally preserves the blossom's vertex set. -/
+theorem verts_reroot : ∀ (b : Blossom n) (w : Fin n), (b.reroot w).verts = b.verts
+  | .leaf _, _ => by simp [reroot]
+  | .node weight head tail, w => by
+    rw [reroot]
+    dsimp only
+    set ring := head :: tail
+    set idx := ring.findIdx fun s => decide (w ∈ s.sub.verts)
+    set aligned := if idx % 2 = 0 then ring else reverseRing ring
+    set j := if idx % 2 = 0 then idx
+      else if idx < ring.length then ring.length - idx else ring.length
+    have hperm_al : (aligned.map BlossomSlot.sub).Perm (ring.map BlossomSlot.sub) := by
+      dsimp only [aligned]; split_ifs
+      · exact .refl _
+      · exact map_sub_reverseRing_perm ring
+    cases hrest : aligned.drop j with
+    | nil => rfl
+    | cons pivot suff =>
+      have hrot : (pivot :: (suff ++ aligned.take j)).Perm aligned := by
+        rw [← List.cons_append, ← hrest]
+        exact List.perm_append_comm.trans (List.Perm.of_eq (List.take_append_drop j aligned))
+      have hrf_v : ∀ s ∈ aligned, ∀ t,
+          (if _h : s.sub.treeSize < (Blossom.node weight head tail).treeSize then
+            s.sub.reroot t else s.sub).verts = s.sub.verts := fun s hs t => by
+        obtain ⟨u, hu, hus⟩ := List.mem_map.mp (hperm_al.subset (List.mem_map_of_mem hs))
+        have hsz : s.sub.treeSize < (Blossom.node weight head tail).treeSize :=
+          hus ▸ treeSize_sub_lt_node_of_mem weight head tail hu
+        simpa only [dite_eq_left hsz] using verts_reroot s.sub t
+      have hmv_pref := congrArg (List.map Prod.fst) <|
+        map_verts_edge_rerootEvenPrefix
+          (rf := fun sub target =>
+            if _h : sub.treeSize < (Blossom.node weight head tail).treeSize then
+              sub.reroot target else sub)
+          (l := aligned.take j)
+          (fun s hs => hrf_v s (List.mem_of_mem_take hs))
+      simp only [List.map_map, Function.comp_def] at hmv_pref
+      have hvp : ((pivot :: (suff ++ aligned.take j)).map fun s => s.sub.verts).Perm
+          (ring.map fun s => s.sub.verts) := by
+        simpa only [List.map_map, Function.comp_def] using ((hrot.map _).trans hperm_al).map verts
+      rw [verts_node, verts_node]
+      simp only [List.map_cons, List.map_append, hrf_v pivot (hrot.subset List.mem_cons_self) w,
+        hmv_pref]
+      ext v
+      simp only [mem_foldr_union_iff]
+      exact ⟨fun ⟨s, hs, hv⟩ => ⟨s, hvp.subset (by simpa using hs), hv⟩,
+        fun ⟨s, hs, hv⟩ => ⟨s, by simpa using hvp.symm.subset hs, hv⟩⟩
+termination_by b => b.treeSize
+decreasing_by exact hsz
 
-private theorem rerootEvenPrefix_length (rf : Blossom n → Fin n → Blossom n)
-    (l : List (BlossomSlot (Blossom n) n)) :
-    (rerootEvenPrefix rf l).length = l.length := by
-  fun_induction rerootEvenPrefix rf l with
-  | case1 _ _ _ ih => simp [ih]
-  | case2 => rfl
+private theorem oddSetEntries_rerootEvenPrefix_perm {rf : Blossom n → Fin n → Blossom n} :
+    ∀ {l : List (BlossomSlot (Blossom n) n)},
+      (∀ s ∈ l, ∀ t, (rf s.sub t).oddSetEntries.Perm s.sub.oddSetEntries) →
+      ((rerootEvenPrefix rf l).flatMap fun s => s.sub.oddSetEntries).Perm
+        (l.flatMap fun s => s.sub.oddSetEntries)
+  | e₁ :: e₂ :: rest, h => by
+    simp only [rerootEvenPrefix, List.flatMap_cons]
+    exact (h e₁ List.mem_cons_self _).append
+      ((h e₂ (List.mem_cons_of_mem _ List.mem_cons_self) _).append
+        (oddSetEntries_rerootEvenPrefix_perm fun s hs =>
+          h s (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hs))))
+  | [], _ => .nil
+  | [_], _ => .refl _
 
-private def PairTargetsInVerts : List (BlossomSlot (Blossom n) n) → Prop
-  | [] => True
-  | [_] => False
-  | e₁ :: e₂ :: rest =>
-      e₁.edge.exitVert ∈ e₁.sub.verts ∧ e₁.edge.nextEntry ∈ e₂.sub.verts ∧ PairTargetsInVerts rest
+/-- Rerooting unconditionally preserves the multiset of odd-cut duals carried by `b`. -/
+theorem oddSetEntries_reroot_perm :
+    ∀ (b : Blossom n) (w : Fin n), (b.reroot w).oddSetEntries.Perm b.oddSetEntries
+  | .leaf _, _ => by simp [reroot]
+  | .node weight head tail, w => by
+    have hveq := verts_reroot (Blossom.node weight head tail) w
+    rw [reroot] at hveq ⊢
+    dsimp only at hveq ⊢
+    set ring := head :: tail
+    set idx := ring.findIdx fun s => decide (w ∈ s.sub.verts)
+    set aligned := if idx % 2 = 0 then ring else reverseRing ring
+    set j := if idx % 2 = 0 then idx
+      else if idx < ring.length then ring.length - idx else ring.length
+    have hperm_al : (aligned.map BlossomSlot.sub).Perm (ring.map BlossomSlot.sub) := by
+      dsimp only [aligned]; split_ifs
+      · exact .refl _
+      · exact map_sub_reverseRing_perm ring
+    cases hrest : aligned.drop j with
+    | nil => exact .refl _
+    | cons pivot suff =>
+      rw [hrest] at hveq
+      have hrot : (pivot :: (suff ++ aligned.take j)).Perm aligned := by
+        rw [← List.cons_append, ← hrest]
+        exact List.perm_append_comm.trans (List.Perm.of_eq (List.take_append_drop j aligned))
+      have hrf_p : ∀ s ∈ aligned, ∀ t,
+          (if _h : s.sub.treeSize < (Blossom.node weight head tail).treeSize then
+            s.sub.reroot t else s.sub).oddSetEntries.Perm s.sub.oddSetEntries := fun s hs t => by
+        obtain ⟨u, hu, hus⟩ := List.mem_map.mp (hperm_al.subset (List.mem_map_of_mem hs))
+        have hsz : s.sub.treeSize < (Blossom.node weight head tail).treeSize :=
+          hus ▸ treeSize_sub_lt_node_of_mem weight head tail hu
+        simpa only [dite_eq_left hsz] using oddSetEntries_reroot_perm s.sub t
+      rw [oddSetEntries_node, oddSetEntries_node, hveq]
+      refine List.Perm.cons _ (List.Perm.trans ?_ (by
+        simpa only [List.flatMap_map, Function.comp_def] using
+          ((hrot.map _).trans hperm_al).flatMap_right oddSetEntries))
+      simp only [List.flatMap_cons, List.flatMap_append]
+      exact (hrf_p pivot (hrot.subset List.mem_cons_self) w).append
+        ((oddSetEntries_rerootEvenPrefix_perm fun s hs =>
+          hrf_p s (List.mem_of_mem_take hs)).append_left _)
+termination_by b => b.treeSize
+decreasing_by exact hsz
 
-private theorem pairTargetsInVerts_iff_getElem {l : List (BlossomSlot (Blossom n) n)} :
-    PairTargetsInVerts l ↔
-      Even l.length ∧
-      ∀ (k : ℕ) (hk : 2 * k + 1 < l.length),
-        l[2 * k].edge.exitVert ∈ l[2 * k].sub.verts ∧
-        l[2 * k].edge.nextEntry ∈ l[2 * k + 1].sub.verts := by
-  fun_induction PairTargetsInVerts l with
-  | case1 => simp
-  | case2 =>
-    simp only [List.length_singleton, false_iff, not_and]
-    intro hev; exact absurd hev (by decide)
-  | case3 e₁ e₂ rest ih =>
-    rw [ih]
-    constructor
-    · rintro ⟨h1, h2, ⟨k, hk⟩, hall⟩
-      refine ⟨⟨k + 1, by simp [hk]; omega⟩, fun j hj => ?_⟩
-      cases j with
-      | zero => exact ⟨h1, h2⟩
-      | succ j =>
-        have hj' : 2 * j + 1 < rest.length := by simp at hj; omega
-        simpa only [show 2 * (j + 1) = 2 * j + 2 by omega,
-          show 2 * (j + 1) + 1 = (2 * j + 1) + 2 by omega, List.getElem_cons_succ] using hall j hj'
-    · rintro ⟨⟨k, hk⟩, hall⟩
-      have h0 := hall 0 (by simp)
-      refine ⟨h0.1, h0.2, ⟨k - 1, by simp at hk; omega⟩, fun j hj => ?_⟩
-      have hj' : 2 * (j + 1) + 1 < (e₁ :: e₂ :: rest).length := by simp; omega
-      simpa only [show 2 * (j + 1) = 2 * j + 2 by omega,
-        show 2 * (j + 1) + 1 = (2 * j + 1) + 2 by omega, List.getElem_cons_succ] using
-          hall (j + 1) hj'
+private theorem allEdges_rerootEvenPrefix_symm {rf : Blossom n → Fin n → Blossom n}
+    {P : Fin n × Fin n → Prop} :
+    ∀ {l : List (BlossomSlot (Blossom n) n)},
+      (∀ s ∈ l, ∀ e ∈ s.sub.allEdges, P e) →
+      (∀ s ∈ l, ∀ t, ∀ e ∈ (rf s.sub t).allEdges, P e) →
+      ∀ e ∈ (rerootEvenPrefix rf l).flatMap fun s => s.sub.allEdges, P e
+  | e₁ :: e₂ :: rest, hself, h, e, he => by
+    simp only [rerootEvenPrefix, List.flatMap_cons, List.mem_append] at he
+    rcases he with he | he | he
+    · exact h e₁ List.mem_cons_self _ e he
+    · exact h e₂ (List.mem_cons_of_mem _ List.mem_cons_self) _ e he
+    · exact allEdges_rerootEvenPrefix_symm
+        (fun s hs => hself s (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hs)))
+        (fun s hs => h s (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hs))) e he
+  | [], _, _, _, he => by cases he
+  | [s], hself, _, e, he => by
+    simp only [rerootEvenPrefix, List.flatMap_cons, List.flatMap_nil, List.append_nil] at he
+    exact hself s List.mem_cons_self e he
 
-private theorem pairTargetsInVerts_take {ring : List (BlossomSlot (Blossom n) n)}
-    (halign : RingAligned ring) {j : ℕ} (hj_lt : j < ring.length) (hj_even : j % 2 = 0) :
-    PairTargetsInVerts (ring.take j) := by
-  rw [pairTargetsInVerts_iff_getElem]
-  have hlen : (ring.take j).length = j := List.length_take_of_le (Nat.le_of_lt hj_lt)
-  refine ⟨⟨j / 2, by omega⟩, fun k hk => ?_⟩
-  rw [hlen] at hk
-  have ha := halign (2 * k) (by omega)
-  simp only [Nat.mod_eq_of_lt (by omega : 2 * k + 1 < ring.length)] at ha
-  simpa only [List.getElem_take] using ha
+/-- Rerooting unconditionally preserves any symmetric edge property (such as dual tightness) on
+`b.allEdges`. -/
+theorem allEdges_reroot_symm :
+    ∀ (b : Blossom n) (w : Fin n) {P : Fin n × Fin n → Prop},
+      (∀ u v, P (u, v) → P (v, u)) → (∀ e ∈ b.allEdges, P e) →
+      ∀ e ∈ (b.reroot w).allEdges, P e
+  | .leaf _, _, _, _, hP, e, he => by simp only [reroot] at he; exact hP e he
+  | .node weight head tail, w, P, hsymm, hP, e, he => by
+    rw [reroot] at he
+    dsimp only at he
+    set ring := head :: tail
+    set idx := ring.findIdx fun s => decide (w ∈ s.sub.verts)
+    set aligned := if idx % 2 = 0 then ring else reverseRing ring
+    set j := if idx % 2 = 0 then idx
+      else if idx < ring.length then ring.length - idx else ring.length
+    have hperm_al : (aligned.map BlossomSlot.sub).Perm (ring.map BlossomSlot.sub) := by
+      dsimp only [aligned]; split_ifs
+      · exact .refl _
+      · exact map_sub_reverseRing_perm ring
+    have hal_edges : ∀ x ∈ aligned.map (fun s => s.edge.toPair), P x := fun x hx => by
+      dsimp only [aligned] at hx; split_ifs at hx
+      · exact hP x (by rw [allEdges_node]; exact List.mem_append_right _ hx)
+      · exact hsymm x.2 x.1 (hP (x.2, x.1)
+          (by rw [allEdges_node]; exact List.mem_append_right _ (mem_map_edge_reverseRing hx)))
+    have hsub_P : ∀ s ∈ aligned, ∀ x ∈ s.sub.allEdges, P x := fun s hs x hx => by
+      obtain ⟨u, hu, hus⟩ := List.mem_map.mp (hperm_al.subset (List.mem_map_of_mem hs))
+      exact hP x (by
+        rw [allEdges_node]; exact List.mem_append_left _ (List.mem_flatMap.mpr ⟨u, hu, hus ▸ hx⟩))
+    cases hrest : aligned.drop j with
+    | nil => rw [hrest] at he; exact hP e he
+    | cons pivot suff =>
+      rw [hrest, allEdges_node, List.mem_append] at he
+      have hrot : (pivot :: (suff ++ aligned.take j)).Perm aligned := by
+        rw [← List.cons_append, ← hrest]
+        exact List.perm_append_comm.trans (List.Perm.of_eq (List.take_append_drop j aligned))
+      have hrf_P : ∀ s ∈ aligned, ∀ t, ∀ x ∈
+          (if _h : s.sub.treeSize < (Blossom.node weight head tail).treeSize then
+            s.sub.reroot t else s.sub).allEdges, P x := fun s hs t x hx => by
+        obtain ⟨u, hu, hus⟩ := List.mem_map.mp (hperm_al.subset (List.mem_map_of_mem hs))
+        have hsz : s.sub.treeSize < (Blossom.node weight head tail).treeSize :=
+          hus ▸ treeSize_sub_lt_node_of_mem weight head tail hu
+        rw [dite_eq_left hsz] at hx
+        exact allEdges_reroot_symm s.sub t hsymm (hsub_P s hs) x hx
+      rcases he with hsub | hring
+      · simp only [List.flatMap_cons, List.flatMap_append, List.mem_append] at hsub
+        rcases hsub with hpiv | hsuf | hpr
+        · exact hrf_P pivot (hrot.subset List.mem_cons_self) w e hpiv
+        · obtain ⟨s, hs, hse⟩ := List.mem_flatMap.mp hsuf
+          exact hsub_P s (hrot.subset (List.mem_cons_of_mem _ (List.mem_append_left _ hs))) e hse
+        · exact allEdges_rerootEvenPrefix_symm
+            (fun s hs => hsub_P s (List.mem_of_mem_take hs))
+            (fun s hs => hrf_P s (List.mem_of_mem_take hs)) e hpr
+      · have hmap_e : (rerootEvenPrefix (fun sub target =>
+            if _h : sub.treeSize < (Blossom.node weight head tail).treeSize then
+              sub.reroot target else sub) (aligned.take j)).map (fun s => s.edge.toPair) =
+            (aligned.take j).map (fun s => s.edge.toPair) := by
+          have h := congrArg (List.map (CycleEdge.toPair ∘ Prod.snd)) <|
+            map_verts_edge_rerootEvenPrefix (l := aligned.take j)
+              (rf := fun sub target =>
+                if _h : sub.treeSize < (Blossom.node weight head tail).treeSize then
+                  sub.reroot target else sub)
+              (fun s hs t => by
+                obtain ⟨u, hu, hus⟩ := List.mem_map.mp
+                  (hperm_al.subset (List.mem_map_of_mem (List.mem_of_mem_take hs)))
+                have hsz := hus ▸ treeSize_sub_lt_node_of_mem weight head tail hu
+                simpa only [dite_eq_left hsz] using verts_reroot s.sub t)
+          simpa only [List.map_map, Function.comp_def] using h
+        simp only [List.map_cons, List.map_append, hmap_e] at hring
+        simp only [← List.map_append] at hring
+        exact hal_edges e ((hrot.map _).subset hring)
+termination_by b => b.treeSize
+decreasing_by exact hsz
 
-private theorem oddSlotsMatched_drop_even {head : BlossomSlot (Blossom n) n}
-    {tail : List (BlossomSlot (Blossom n) n)} (hodd : OddSlotsMatched tail)
-    {j : ℕ} (hj_even : j % 2 = 0) :
-    OddSlotsMatched ((head :: tail).drop (j + 1)) := by
-  change OddSlotsMatched (tail.drop j)
-  obtain ⟨⟨q, hq⟩, hall⟩ := oddSlotsMatched_iff_getElem.mp hodd
-  rw [oddSlotsMatched_iff_getElem]
-  refine ⟨⟨(tail.length - j) / 2, by rw [List.length_drop]; omega⟩, fun k hk => ?_⟩
-  rw [List.length_drop] at hk
-  have hpair := hall (j / 2 + k) (by omega)
-  simpa only [List.getElem_drop, show j + 2 * k = 2 * (j / 2 + k) by omega,
-    show j + (2 * k + 1) = 2 * (j / 2 + k) + 1 by omega] using hpair
+/-! ### Structural validity and base shifting under `reroot` -/
 
 private theorem ringAligned_rotate_split {ring : List (BlossomSlot (Blossom n) n)}
     (halign : RingAligned ring) {j : ℕ} (hj : j < ring.length) :
     RingAligned (ring.drop j ++ ring.take j) := by
+  have hrot : ring.drop j ++ ring.take j = ring.rotate j := by
+    rw [List.rotate_eq_drop_append_take (Nat.le_of_lt hj)]
+  rw [hrot]
   intro i hi
-  set L := ring.length
-  have hlen : (ring.drop j ++ ring.take j).length = L := by
-    rw [List.length_append, List.length_drop, List.length_take_of_le (Nat.le_of_lt hj)]; omega
-  have hget : ∀ (m : ℕ) (hm : m < (ring.drop j ++ ring.take j).length),
-      (ring.drop j ++ ring.take j)[m]'hm = ring[(j + m) % L]'(Nat.mod_lt _ (by omega)) := by
-    intro m hm
-    have hdrop_len : (ring.drop j).length = L - j := List.length_drop
-    by_cases hlt : m < L - j
-    · rw [List.getElem_append_left (by omega), List.getElem_drop]
-      congr 1; rw [Nat.mod_eq_of_lt (by omega)]
-    · rw [List.getElem_append_right (by omega), List.getElem_take]
-      congr 1
-      have hmL : m < L := hlen ▸ hm
-      have hmod : (j + m) % L = m - (L - j) := by
-        rw [show j + m = L + (m - (L - j)) by omega, Nat.add_mod_left,
-          Nat.mod_eq_of_lt (by omega)]
-      rw [hmod, hdrop_len]
-  rw [hget i hi, hget ((i + 1) % (ring.drop j ++ ring.take j).length) (Nat.mod_lt _ (by omega))]
-  have ha := halign ((j + i) % L) (Nat.mod_lt _ (by omega))
-  have hmod_next : (j + (i + 1) % (ring.drop j ++ ring.take j).length) % L =
-      ((j + i) % L + 1) % L := by
-    rw [hlen, Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, Nat.add_mod ((j + i) % L) 1,
-      Nat.mod_mod, ← Nat.add_mod, show j + (i + 1) = j + i + 1 by omega]
-  simpa only [hmod_next] using ha
+  simp only [List.length_rotate, List.getElem_rotate] at hi ⊢
+  have hmod : ((i + 1) % ring.length + j) % ring.length =
+      ((i + j) % ring.length + 1) % ring.length := by
+    rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, Nat.add_mod ((i + j) % ring.length) 1,
+      Nat.mod_mod, ← Nat.add_mod, show i + 1 + j = i + j + 1 by omega]
+  simpa only [hmod] using halign ((i + j) % ring.length) (Nat.mod_lt _ (by omega))
 
-private theorem ringAligned_of_same_verts_edges {l₁ l₂ : List (BlossomSlot (Blossom n) n)}
-    (halign : RingAligned l₁) (hlen : l₁.length = l₂.length)
-    (hsame : ∀ (i : ℕ) (hi : i < l₁.length),
-      (l₂[i]'(hlen ▸ hi)).sub.verts = l₁[i].sub.verts ∧
-      (l₂[i]'(hlen ▸ hi)).edge = l₁[i].edge) :
-    RingAligned l₂ := by
-  intro i hi
-  have hi₁ : i < l₁.length := hlen ▸ hi
-  have hnext₁ : (i + 1) % l₁.length < l₁.length := Nat.mod_lt _ (by omega)
-  have h1 := hsame i hi₁
-  have h2 := hsame ((i + 1) % l₁.length) hnext₁
-  have ha := halign i hi₁
-  refine ⟨?_, ?_⟩
-  · rw [h1.1, h1.2]; exact ha.1
-  · have hmod_eq : (i + 1) % l₂.length = (i + 1) % l₁.length := by rw [hlen]
-    have hsub : (l₂[(i + 1) % l₂.length]'(Nat.mod_lt _ (by omega))).sub.verts =
-        (l₁[(i + 1) % l₁.length]'hnext₁).sub.verts := by simpa only [hmod_eq] using h2.1
-    rw [h1.2, hsub]; exact ha.2
+private theorem oddSlotsMatched_drop_even {tail : List (BlossomSlot (Blossom n) n)}
+    (hodd : OddSlotsMatched tail) {j : ℕ} (hj_even : j % 2 = 0) :
+    OddSlotsMatched (tail.drop j) := by
+  obtain ⟨⟨q, hq⟩, hall⟩ := oddSlotsMatched_iff_getElem.mp hodd
+  rw [oddSlotsMatched_iff_getElem]
+  refine ⟨⟨(tail.length - j) / 2, by rw [List.length_drop]; omega⟩, fun k hk => ?_⟩
+  rw [List.length_drop] at hk
+  simpa only [List.getElem_drop, show j + 2 * k = 2 * (j / 2 + k) by omega,
+    show j + (2 * k + 1) = 2 * (j / 2 + k) + 1 by omega] using hall (j / 2 + k) (by omega)
 
-private theorem rerootEvenPrefix_props {rf : Blossom n → Fin n → Blossom n}
-    {l : List (BlossomSlot (Blossom n) n)} (htarg : PairTargetsInVerts l)
-    (hrf : ∀ s ∈ l, ∀ target ∈ s.sub.verts,
-      (rf s.sub target).verts = s.sub.verts ∧
-      (rf s.sub target).base = target ∧
-      (rf s.sub target).StructValid ∧
-      (rf s.sub target).oddSetEntries.Perm s.sub.oddSetEntries ∧
-      ∀ x ∈ (rf s.sub target).allEdges, x ∈ s.sub.allEdges ∨ (x.2, x.1) ∈ s.sub.allEdges) :
-    (∀ (k : ℕ) (hk : k < l.length),
-      ((rerootEvenPrefix rf l)[k]'(by rw [rerootEvenPrefix_length]; exact hk)).sub.verts =
-        l[k].sub.verts ∧
-      ((rerootEvenPrefix rf l)[k]'(by rw [rerootEvenPrefix_length]; exact hk)).edge = l[k].edge) ∧
-    (∀ s ∈ rerootEvenPrefix rf l, s.sub.StructValid) ∧
-    OddSlotsMatched (rerootEvenPrefix rf l) ∧
-    ((rerootEvenPrefix rf l).flatMap fun s => s.sub.oddSetEntries).Perm
-      (l.flatMap fun s => s.sub.oddSetEntries) ∧
-    (∀ x ∈ (rerootEvenPrefix rf l).flatMap (fun s => s.sub.allEdges),
-      x ∈ l.flatMap (fun s => s.sub.allEdges) ∨
-        (x.2, x.1) ∈ l.flatMap (fun s => s.sub.allEdges)) ∧
-    (rerootEvenPrefix rf l).map (fun s => s.edge.toPair) = l.map (fun s => s.edge.toPair) := by
-  fun_induction rerootEvenPrefix rf l with
-  | case1 e₁ e₂ rest ih =>
-    obtain ⟨h1v, h2v, hrest⟩ := htarg
-    have hp1 := hrf e₁ List.mem_cons_self e₁.edge.exitVert h1v
-    have hp2 := hrf e₂ (List.mem_cons_of_mem _ List.mem_cons_self) e₁.edge.nextEntry h2v
-    obtain ⟨hget, hval, hodd, hperm, hedges, hmap⟩ :=
-      ih hrest fun s hs => hrf s (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hs))
-    refine ⟨?_, ?_, ⟨hp1.2.1.symm, hp2.2.1.symm, hodd⟩, ?_, ?_,
-      by simp only [rerootEvenPrefix, List.map_cons, hmap]⟩
-    · intro k hk
-      cases k with
-      | zero => exact ⟨hp1.1, rfl⟩
-      | succ k =>
-        cases k with
-        | zero => exact ⟨hp2.1, rfl⟩
-        | succ k =>
-          simpa only [rerootEvenPrefix, List.getElem_cons_succ] using hget k (by simp at hk; omega)
-    · intro s hs
-      simp only [rerootEvenPrefix, List.mem_cons] at hs
-      rcases hs with rfl | rfl | hs
-      · exact hp1.2.2.1
-      · exact hp2.2.2.1
+private theorem rerootEvenPrefix_valid_matched {rf : Blossom n → Fin n → Blossom n} :
+    ∀ {l : List (BlossomSlot (Blossom n) n)},
+      Even l.length →
+      (∀ (k : ℕ) (hk : 2 * k + 1 < l.length),
+        l[2 * k].edge.exitVert ∈ l[2 * k].sub.verts ∧
+        l[2 * k].edge.nextEntry ∈ l[2 * k + 1].sub.verts) →
+      (∀ s ∈ l, ∀ t, (rf s.sub t).StructValid ∧ (t ∈ s.sub.verts → (rf s.sub t).base = t)) →
+      (∀ s ∈ rerootEvenPrefix rf l, s.sub.StructValid) ∧
+        OddSlotsMatched (rerootEvenPrefix rf l)
+  | [], _, _, _ => ⟨(fun _ h => by cases h), trivial⟩
+  | [_], hev, _, _ => by
+    simp only [List.length_singleton] at hev
+    exact absurd hev (by decide)
+  | e₁ :: e₂ :: rest, hev, hpair, hrf => by
+    obtain ⟨h1v, h2v⟩ := hpair 0 (by simp)
+    have hp1 := hrf e₁ List.mem_cons_self e₁.edge.exitVert
+    have hp2 := hrf e₂ (List.mem_cons_of_mem _ List.mem_cons_self) e₁.edge.nextEntry
+    have ⟨hval, hodd⟩ := rerootEvenPrefix_valid_matched (l := rest)
+      (by obtain ⟨q, hq⟩ := hev; exact ⟨q - 1, by simp at hq; omega⟩)
+      (fun k hk => by
+        simpa only [show 2 * (k + 1) = 2 * k + 2 by omega,
+          show 2 * (k + 1) + 1 = (2 * k + 1) + 2 by omega, List.getElem_cons_succ] using
+          hpair (k + 1) (by simp; omega))
+      (fun s hs => hrf s (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hs)))
+    refine ⟨fun s hs => ?_, ⟨(hp1.2 h1v).symm, (hp2.2 h2v).symm, hodd⟩⟩
+    rcases List.mem_cons.mp hs with rfl | hs
+    · exact hp1.1
+    · rcases List.mem_cons.mp hs with rfl | hs
+      · exact hp2.1
       · exact hval s hs
-    · simp only [rerootEvenPrefix, List.flatMap_cons]
-      exact hp1.2.2.2.1.append (hp2.2.2.2.1.append hperm)
-    · intro x hx
-      simp only [rerootEvenPrefix, List.flatMap_cons, List.mem_append] at hx ⊢
-      rcases hx with hx | hx | hx
-      · exact (hp1.2.2.2.2 x hx).imp Or.inl Or.inl
-      · exact (hp2.2.2.2.2 x hx).imp (Or.inr ∘ Or.inl) (Or.inr ∘ Or.inl)
-      · exact (hedges x hx).imp (Or.inr ∘ Or.inr) (Or.inr ∘ Or.inr)
-  | case2 rest hmatch =>
-    cases rest with
-    | nil => simp [rerootEvenPrefix, OddSlotsMatched]
-    | cons e r =>
-      cases r with
-      | nil => exact False.elim htarg
-      | cons e₂ r₂ => exact False.elim (hmatch e e₂ r₂ rfl)
 
-private theorem pairwise_disjoint_of_same_verts {l₁ l₂ : List (BlossomSlot (Blossom n) n)}
-    (hdisj : l₁.Pairwise fun s₁ s₂ => Disjoint s₁.sub.verts s₂.sub.verts)
-    (hlen : l₁.length = l₂.length)
-    (hverts : ∀ (i : ℕ) (hi : i < l₁.length),
-      (l₂[i]'(hlen ▸ hi)).sub.verts = l₁[i].sub.verts) :
-    l₂.Pairwise fun s₁ s₂ => Disjoint s₁.sub.verts s₂.sub.verts := by
-  rw [List.pairwise_iff_getElem] at hdisj ⊢
-  intro i j hi hj hij
-  rw [hverts i (hlen ▸ hi), hverts j (hlen ▸ hj)]
-  exact hdisj i j (hlen ▸ hi) (hlen ▸ hj) hij
-
-private theorem map_verts_eq_of_same {l₁ l₂ : List (BlossomSlot (Blossom n) n)}
-    (hlen : l₁.length = l₂.length)
-    (hverts : ∀ (i : ℕ) (hi : i < l₁.length),
-      (l₂[i]'(hlen ▸ hi)).sub.verts = l₁[i].sub.verts) :
-    (l₂.map fun s => s.sub.verts) = (l₁.map fun s => s.sub.verts) := by
-  rw [List.ext_getElem_iff]
-  refine ⟨by simp [hlen], fun i h1 h2 => ?_⟩
-  simp only [List.getElem_map]
-  exact hverts i (by simpa using h2)
-
-/-- Bundle of structural invariants preserved on a rotated/rerooted cycle. -/
-private theorem reroot_node_combine {weight : ℕ} {head : BlossomSlot (Blossom n) n}
-    {tail : List (BlossomSlot (Blossom n) n)}
-    {aligned : List (BlossomSlot (Blossom n) n)}
-    (haligned_perm : (aligned.map BlossomSlot.sub).Perm ((head :: tail).map BlossomSlot.sub))
-    (haligned_len : aligned.length = (head :: tail).length)
-    (haligned_sub : ∀ s ∈ aligned, s.sub.StructValid)
-    (haligned_disj : aligned.Pairwise fun s₁ s₂ => Disjoint s₁.sub.verts s₂.sub.verts)
-    (haligned_align : RingAligned aligned)
-    (haligned_odd : OddSlotsMatched aligned.tail)
-    (haligned_edges : ∀ x ∈ aligned.map (fun s => s.edge.toPair),
-      x ∈ (head :: tail).map (fun s => s.edge.toPair) ∨
-        (x.2, x.1) ∈ (head :: tail).map (fun s => s.edge.toPair))
-    {j : ℕ} (hj_lt : j < aligned.length) (hj_even : j % 2 = 0)
-    {pivot : BlossomSlot (Blossom n) n} {suff : List (BlossomSlot (Blossom n) n)}
-    (hrest_eq : aligned.drop j = pivot :: suff)
-    {w : Fin n} (hwpivot : w ∈ pivot.sub.verts)
-    {rf : Blossom n → Fin n → Blossom n}
-    (hrf : ∀ s ∈ aligned, ∀ target ∈ s.sub.verts,
-      (rf s.sub target).verts = s.sub.verts ∧
-      (rf s.sub target).base = target ∧
-      (rf s.sub target).StructValid ∧
-      (rf s.sub target).oddSetEntries.Perm s.sub.oddSetEntries ∧
-      ∀ x ∈ (rf s.sub target).allEdges, x ∈ s.sub.allEdges ∨ (x.2, x.1) ∈ s.sub.allEdges)
-    (htail_ge : 2 ≤ tail.length) :
-    let pref := aligned.take j
-    let b' : Blossom n :=
-      .node weight ⟨rf pivot.sub w, pivot.edge⟩ (suff ++ rerootEvenPrefix rf pref)
-    b'.verts = (Blossom.node weight head tail).verts ∧
-    b'.base = w ∧
-    b'.StructValid ∧
-    b'.oddSetEntries.Perm (Blossom.node weight head tail).oddSetEntries ∧
-    ∀ x ∈ b'.allEdges,
-      x ∈ (Blossom.node weight head tail).allEdges ∨
-        (x.2, x.1) ∈ (Blossom.node weight head tail).allEdges := by
-  intro pref b'
-  set newHead : BlossomSlot (Blossom n) n := ⟨rf pivot.sub w, pivot.edge⟩
-  set newTail : List (BlossomSlot (Blossom n) n) := suff ++ rerootEvenPrefix rf pref
-  have hrot_eq : pivot :: (suff ++ pref) = aligned.drop j ++ aligned.take j := by
-    rw [hrest_eq, List.cons_append]
-  have hrot_perm : (pivot :: (suff ++ pref)).Perm aligned :=
-    hrot_eq ▸ List.perm_append_comm.trans (List.Perm.of_eq (List.take_append_drop j aligned))
-  have hpivot_mem : pivot ∈ aligned := hrot_perm.subset List.mem_cons_self
-  have hpivot_spec := hrf pivot hpivot_mem w hwpivot
-  obtain ⟨hpref_get, hpref_val, hpref_odd, hpref_perm, hpref_edges, hpref_map⟩ :=
-    rerootEvenPrefix_props (pairTargetsInVerts_take haligned_align hj_lt hj_even)
-      fun s hs => hrf s (List.mem_of_mem_take hs)
-  have hlen_rot : (pivot :: (suff ++ pref)).length = (newHead :: newTail).length := by
-    simp only [newTail, List.length_cons, List.length_append, rerootEvenPrefix_length]
-  have hsame_ve : ∀ (i : ℕ) (hi : i < (pivot :: (suff ++ pref)).length),
-      ((newHead :: newTail)[i]'(hlen_rot ▸ hi)).sub.verts =
-        (pivot :: (suff ++ pref))[i].sub.verts ∧
-      ((newHead :: newTail)[i]'(hlen_rot ▸ hi)).edge = (pivot :: (suff ++ pref))[i].edge := by
-    intro i hi
-    cases i with
-    | zero => exact ⟨hpivot_spec.1, rfl⟩
-    | succ i =>
-      simp only [List.getElem_cons_succ, newTail]
-      by_cases hsi : i < suff.length
-      · rw [List.getElem_append_left hsi, List.getElem_append_left hsi]
-        exact ⟨rfl, rfl⟩
-      · have hpi : i - suff.length < pref.length := by
-          simp only [List.length_cons, List.length_append] at hi
-          omega
-        rw [List.getElem_append_right (by omega), List.getElem_append_right (by omega)]
-        exact hpref_get (i - suff.length) hpi
-  have hsub_perm : ((pivot :: (suff ++ pref)).map BlossomSlot.sub).Perm
-      ((head :: tail).map BlossomSlot.sub) := (hrot_perm.map _).trans haligned_perm
-  have hverts_eq : b'.verts = (Blossom.node weight head tail).verts := by
-    rw [verts_node, verts_node, map_verts_eq_of_same hlen_rot (fun i hi => (hsame_ve i hi).1)]
-    have hvp : ((pivot :: (suff ++ pref)).map fun s => s.sub.verts).Perm
-        ((head :: tail).map fun s => s.sub.verts) := by
-      simpa only [List.map_map, Function.comp_def] using hsub_perm.map verts
-    ext v
-    simp only [mem_foldr_union_iff]
-    exact ⟨fun ⟨s, hs, hv⟩ => ⟨s, hvp.subset hs, hv⟩,
-      fun ⟨s, hs, hv⟩ => ⟨s, hvp.symm.subset hs, hv⟩⟩
-  have hnew_odd : OddSlotsMatched newTail := by
-    have hsuff_eq : suff = aligned.drop (j + 1) := by
-      have h1 : (aligned.drop j).tail = aligned.drop (j + 1) := by simp [List.tail_drop]
-      rw [← h1, hrest_eq]
-      rfl
-    refine OddSlotsMatched.append (hsuff_eq ▸ ?_) hpref_odd
-    cases aligned with
-    | nil => simp at hj_lt
-    | cons _ _ => exact oddSlotsMatched_drop_even haligned_odd hj_even
-  have hnew_valid : b'.StructValid := by
-    rw [structValid_node_iff]
-    refine ⟨by have h := hlen_rot.symm.trans (hrot_perm.length_eq.trans haligned_len)
-               simp only [List.length_cons] at h
-               change 2 ≤ newTail.length
-               omega,
-      fun s hs => by
-        rcases List.mem_cons.mp hs with rfl | hs
-        · exact hpivot_spec.2.2.1
-        · rcases List.mem_append.mp hs with hs | hp
-          · exact haligned_sub s
-              (hrot_perm.subset (List.mem_cons_of_mem _ (List.mem_append_left _ hs)))
-          · exact hpref_val s hp,
-      pairwise_disjoint_of_same_verts
-        (pairwise_disjoint_of_map_sub_perm (hrot_perm.map _) haligned_disj)
-        hlen_rot (fun i hi => (hsame_ve i hi).1),
-      ringAligned_of_same_verts_edges
-        (hrot_eq ▸ ringAligned_rotate_split haligned_align hj_lt) hlen_rot hsame_ve, hnew_odd⟩
-  have hoddSets : b'.oddSetEntries.Perm (Blossom.node weight head tail).oddSetEntries := by
-    rw [oddSetEntries_node, oddSetEntries_node, hverts_eq]
-    refine List.Perm.cons _ (List.Perm.trans ?_
-      (by simpa only [List.flatMap_map, Function.comp_def] using
-        hsub_perm.flatMap_right oddSetEntries))
-    simp only [List.flatMap_cons, List.flatMap_append]
-    exact hpivot_spec.2.2.2.1.append (hpref_perm.append_left _)
-  have hallEdges : ∀ x ∈ b'.allEdges,
-      x ∈ (Blossom.node weight head tail).allEdges ∨
-        (x.2, x.1) ∈ (Blossom.node weight head tail).allEdges := by
-    intro x hx
-    rw [allEdges_node, List.mem_append] at hx
-    rw [allEdges_node, List.mem_append, List.mem_append]
-    have hlift : ∀ y ∈ aligned.flatMap (fun s => s.sub.allEdges),
-        y ∈ (head :: tail).flatMap (fun s => s.sub.allEdges) := fun y hy => by
-      obtain ⟨s, hs, hys⟩ := List.mem_flatMap.mp hy
-      obtain ⟨t, ht, hts⟩ := List.mem_map.mp (haligned_perm.subset (List.mem_map_of_mem hs))
-      exact List.mem_flatMap.mpr ⟨t, ht, hts ▸ hys⟩
-    rcases hx with hx | hx
-    · simp only [List.flatMap_cons, List.flatMap_append, List.mem_append] at hx
-      have hfm : ∀ y ∈ pref.flatMap (fun s => s.sub.allEdges),
-          y ∈ (head :: tail).flatMap (fun s => s.sub.allEdges) := fun y hy => by
-        obtain ⟨s, hs, hys⟩ := List.mem_flatMap.mp hy
-        exact hlift y (List.mem_flatMap.mpr ⟨s, List.mem_of_mem_take hs, hys⟩)
-      rcases hx with hx | hx | hx
-      · exact (hpivot_spec.2.2.2.2 x hx).imp
-          (fun h => Or.inl (hlift _ (List.mem_flatMap.mpr ⟨pivot, hpivot_mem, h⟩)))
-          (fun h => Or.inl (hlift _ (List.mem_flatMap.mpr ⟨pivot, hpivot_mem, h⟩)))
-      · obtain ⟨s, hs, hxs⟩ := List.mem_flatMap.mp hx
-        exact Or.inl (Or.inl (hlift _ (List.mem_flatMap.mpr
-          ⟨s, hrot_perm.subset (List.mem_cons_of_mem _ (List.mem_append_left _ hs)), hxs⟩)))
-      · exact (hpref_edges x hx).imp (fun h => Or.inl (hfm _ h)) (fun h => Or.inl (hfm _ h))
-    · have hx_rot : x ∈ (pivot :: (suff ++ pref)).map fun s => s.edge.toPair := by
-        simp only [List.map_cons, List.map_append] at hx ⊢
-        rwa [hpref_map] at hx
-      exact (haligned_edges x ((hrot_perm.map _).subset hx_rot)).imp Or.inr Or.inr
-  exact ⟨hverts_eq, by rw [base_node]; exact hpivot_spec.2.1, hnew_valid, hoddSets, hallEdges⟩
-
-/-- Simultaneous structural specification of `Blossom.reroot`. -/
-private theorem reroot_spec :
-    ∀ {b : Blossom n}, b.StructValid → ∀ {w : Fin n}, w ∈ b.verts →
-      (b.reroot w).verts = b.verts ∧
-      (b.reroot w).base = w ∧
-      (b.reroot w).StructValid ∧
-      (b.reroot w).oddSetEntries.Perm b.oddSetEntries ∧
-      ∀ x ∈ (b.reroot w).allEdges, x ∈ b.allEdges ∨ (x.2, x.1) ∈ b.allEdges
-  | .leaf v, _, w, hw => by
-    rw [verts_leaf] at hw
-    obtain rfl : w = v := Finset.mem_singleton.mp hw
-    simp only [reroot, base_leaf, true_and]
-    exact ⟨structValid_leaf _, .refl _, fun _ hx => Or.inl hx⟩
-  | .node weight head tail, hb, w, hw => by
+private theorem reroot_valid_base :
+    ∀ {b : Blossom n}, b.StructValid → ∀ w : Fin n,
+      (b.reroot w).StructValid ∧ (w ∈ b.verts → (b.reroot w).base = w)
+  | .leaf v, _, w => by
+    simp only [reroot]
+    exact ⟨structValid_leaf _, fun hw => by
+      rw [verts_leaf] at hw; simp [base_leaf, Finset.mem_singleton.mp hw]⟩
+  | .node weight head tail, hb, w => by
     obtain ⟨htail_ge, hsub_valid, hdisj, halign, hodd⟩ :=
       (structValid_node_iff weight head tail).mp hb
+    rw [reroot]
+    dsimp only
     set ring := head :: tail
     set idx := ring.findIdx fun s => decide (w ∈ s.sub.verts)
     set aligned := if idx % 2 = 0 then ring else reverseRing ring
-    have hring_odd : Odd ring.length := by
-      obtain ⟨q, hq⟩ := hodd.even_length
-      exact ⟨q, by simp only [ring, List.length_cons, hq]; omega⟩
-    have hw_ring : ∃ s ∈ ring, w ∈ s.sub.verts := mem_verts_node_iff.mp hw
-    have haligned :
-        (aligned.map BlossomSlot.sub).Perm (ring.map BlossomSlot.sub) ∧
-        aligned.length = ring.length ∧
-        RingAligned aligned ∧
-        OddSlotsMatched aligned.tail ∧
-        (∀ x ∈ aligned.map (fun s => s.edge.toPair),
-          x ∈ ring.map (fun s => s.edge.toPair) ∨
-            (x.2, x.1) ∈ ring.map (fun s => s.edge.toPair)) ∧
-        (aligned.findIdx fun s => decide (w ∈ s.sub.verts)) % 2 = 0 := by
-      dsimp only [aligned]
-      split_ifs with h
-      · exact ⟨.refl _, rfl, halign, hodd, fun _ hx => Or.inl hx, h⟩
-      · exact ⟨map_sub_reverseRing_perm ring, length_reverseRing ring,
-          reverseRing_ringAligned halign, reverseRing_oddSlotsMatched hodd,
-          fun _ hx => Or.inr (mem_map_edge_reverseRing hx),
-          findIdx_reverseRing_even hring_odd hdisj hw_ring h⟩
-    obtain ⟨haligned_perm, haligned_len, haligned_align, haligned_odd, haligned_edges, hj_even⟩ :=
-      haligned
-    have haligned_sub : ∀ s ∈ aligned, s.sub.StructValid := fun s hs => by
-      obtain ⟨t, ht, hts⟩ := List.mem_map.mp (haligned_perm.subset (List.mem_map_of_mem hs))
-      exact hts ▸ hsub_valid t ht
-    set j := aligned.findIdx fun s => decide (w ∈ s.sub.verts)
-    have hj_lt : j < aligned.length := List.findIdx_lt_length_of_exists <| by
-      obtain ⟨s, hs, hws⟩ := hw_ring
-      obtain ⟨t, ht, hts⟩ := List.mem_map.mp (haligned_perm.symm.subset (List.mem_map_of_mem hs))
-      exact ⟨t, ht, decide_eq_true (hts ▸ hws)⟩
-    obtain ⟨pivot, suff, hrest_eq⟩ : ∃ pivot suff, aligned.drop j = pivot :: suff :=
-      List.exists_cons_of_ne_nil fun hemp => by
-        have hlen := congrArg List.length hemp
-        simp only [List.length_drop, List.length_nil] at hlen
+    set j := if idx % 2 = 0 then idx
+      else if idx < ring.length then ring.length - idx else ring.length
+    by_cases hw : w ∈ (Blossom.node weight head tail).verts
+    · have hi_lt : idx < ring.length := List.findIdx_lt_length_of_exists <| by
+        obtain ⟨s, hs, hws⟩ := mem_verts_node_iff.mp hw
+        exact ⟨s, hs, decide_eq_true hws⟩
+      have hwi : w ∈ ring[idx].sub.verts := of_decide_eq_true (List.findIdx_getElem (w := hi_lt))
+      have hring_odd : Odd ring.length := by
+        obtain ⟨q, hq⟩ := hodd.even_length
+        exact ⟨q, by simp only [ring, List.length_cons, hq]; omega⟩
+      have hal :
+          (aligned.map BlossomSlot.sub).Perm (ring.map BlossomSlot.sub) ∧
+          aligned.length = ring.length ∧ RingAligned aligned ∧ OddSlotsMatched aligned.tail ∧
+          j < aligned.length ∧ j % 2 = 0 ∧ w ∈ (aligned[j]'(by
+            dsimp only [aligned, j]; split_ifs
+            · exact hi_lt
+            · rw [length_reverseRing]; omega)).sub.verts := by
+        dsimp only [aligned, j]
+        split_ifs with h
+        · exact ⟨.refl _, rfl, halign, hodd, hi_lt, h, hwi⟩
+        · have hj_lt : ring.length - idx < (reverseRing ring).length := by
+            rw [length_reverseRing]; omega
+          refine ⟨map_sub_reverseRing_perm ring, length_reverseRing ring,
+            reverseRing_ringAligned halign, reverseRing_oddSlotsMatched hodd, hj_lt,
+            by obtain ⟨q, hq⟩ := hring_odd; omega, ?_⟩
+          rw [getElem_reverseRing (ring.length - idx) hj_lt]
+          have hmod : (ring.length - (ring.length - idx)) % ring.length = idx := by
+            rw [show ring.length - (ring.length - idx) = idx by omega, Nat.mod_eq_of_lt hi_lt]
+          simpa only [hmod] using hwi
+      obtain ⟨hperm_al, hlen_al, halign_al, hodd_al, hj_lt, hj_ev, hwal⟩ := hal
+      have hsub_al : ∀ s ∈ aligned, s.sub.StructValid := fun s hs => by
+        obtain ⟨t, ht, hts⟩ := List.mem_map.mp (hperm_al.subset (List.mem_map_of_mem hs))
+        exact hts ▸ hsub_valid t ht
+      obtain ⟨pivot, suff, hrest⟩ : ∃ pivot suff, aligned.drop j = pivot :: suff :=
+        List.exists_cons_of_ne_nil fun hemp => by
+          have := congrArg List.length hemp; simp at this; omega
+      rw [hrest]
+      have hrot_eq : pivot :: (suff ++ aligned.take j) = aligned.drop j ++ aligned.take j := by
+        rw [hrest, List.cons_append]
+      have hrot : (pivot :: (suff ++ aligned.take j)).Perm aligned :=
+        hrot_eq ▸ List.perm_append_comm.trans (List.Perm.of_eq (List.take_append_drop j aligned))
+      have hwpiv : w ∈ pivot.sub.verts := by
+        have h0 : (aligned.drop j)[0]'(by rw [hrest]; simp) = aligned[j]'hj_lt := by
+          simp [List.getElem_drop]
+        have hpiv_eq : pivot = aligned[j]'hj_lt := by simpa [hrest] using h0
+        exact hpiv_eq ▸ hwal
+      set rf : Blossom n → Fin n → Blossom n := fun sub target =>
+        if _h : sub.treeSize < (Blossom.node weight head tail).treeSize then
+          sub.reroot target else sub
+      have hrf_vb : ∀ s ∈ aligned, ∀ t,
+          (rf s.sub t).StructValid ∧ (t ∈ s.sub.verts → (rf s.sub t).base = t) := fun s hs t => by
+        obtain ⟨u, hu, hus⟩ := List.mem_map.mp (hperm_al.subset (List.mem_map_of_mem hs))
+        have hsz : s.sub.treeSize < (Blossom.node weight head tail).treeSize :=
+          hus ▸ treeSize_sub_lt_node_of_mem weight head tail hu
+        simpa only [rf, dite_eq_left hsz] using reroot_valid_base (hsub_al s hs) t
+      have hrf_v : ∀ s ∈ aligned, ∀ t, (rf s.sub t).verts = s.sub.verts := fun s hs t => by
+        obtain ⟨u, hu, hus⟩ := List.mem_map.mp (hperm_al.subset (List.mem_map_of_mem hs))
+        have hsz := hus ▸ treeSize_sub_lt_node_of_mem weight head tail hu
+        simpa only [rf, dite_eq_left hsz] using verts_reroot s.sub t
+      set newRing : List (BlossomSlot (Blossom n) n) :=
+        ⟨rf pivot.sub w, pivot.edge⟩ :: (suff ++ rerootEvenPrefix rf (aligned.take j))
+      have hve_eq :
+          (newRing.map fun s => (s.sub.verts, s.edge)) =
+          (pivot :: (suff ++ aligned.take j)).map fun s => (s.sub.verts, s.edge) := by
+        simp only [newRing, List.map_cons, List.map_append,
+          hrf_v pivot (hrot.subset List.mem_cons_self) w,
+          map_verts_edge_rerootEvenPrefix fun s hs => hrf_v s (List.mem_of_mem_take hs)]
+      have ⟨hpref_val, hpref_odd⟩ := rerootEvenPrefix_valid_matched (l := aligned.take j)
+        ⟨j / 2, by rw [List.length_take_of_le (Nat.le_of_lt hj_lt)]; omega⟩
+        (fun k hk => by
+          rw [List.length_take_of_le (Nat.le_of_lt hj_lt)] at hk
+          have ha := halign_al (2 * k) (by omega)
+          simp only [Nat.mod_eq_of_lt (by omega : 2 * k + 1 < aligned.length)] at ha
+          simpa only [List.getElem_take] using ha)
+        (fun s hs => hrf_vb s (List.mem_of_mem_take hs))
+      have hlen_new : (suff ++ rerootEvenPrefix rf (aligned.take j)).length = tail.length := by
+        have h1 := congrArg List.length hve_eq
+        simp only [newRing, List.length_map, List.length_cons] at h1
+        have h2 := hrot.length_eq.trans hlen_al
+        simp only [List.length_cons, ring] at h2
         omega
-    have hwpivot : w ∈ pivot.sub.verts := by
-      have h0 : (aligned.drop j)[0]'(by rw [hrest_eq]; simp) = aligned[j]'hj_lt := by
-        simp [List.getElem_drop]
-      rw [show pivot = aligned[j]'hj_lt by simpa [hrest_eq] using h0]
-      exact of_decide_eq_true (List.findIdx_getElem (w := hj_lt))
-    set rf : Blossom n → Fin n → Blossom n := fun sub target =>
-      if h : sub.treeSize < (Blossom.node weight head tail).treeSize then reroot sub target else sub
-    have hrf_spec : ∀ s ∈ aligned, ∀ target ∈ s.sub.verts,
-        (rf s.sub target).verts = s.sub.verts ∧ (rf s.sub target).base = target ∧
-        (rf s.sub target).StructValid ∧
-        (rf s.sub target).oddSetEntries.Perm s.sub.oddSetEntries ∧
-        ∀ x ∈ (rf s.sub target).allEdges, x ∈ s.sub.allEdges ∨ (x.2, x.1) ∈ s.sub.allEdges := by
-      intro s hs target htarg
-      obtain ⟨t, ht, hts⟩ := List.mem_map.mp (haligned_perm.subset (List.mem_map_of_mem hs))
-      have hsz : s.sub.treeSize < (Blossom.node weight head tail).treeSize :=
-        hts ▸ treeSize_sub_lt_node_of_mem weight head tail ht
-      rw [show rf s.sub target = reroot s.sub target from dite_eq_left hsz]
-      exact reroot_spec (haligned_sub s hs) htarg
-    have hreroot_eq : reroot (Blossom.node weight head tail) w =
-        Blossom.node weight ⟨rf pivot.sub w, pivot.edge⟩
-          (suff ++ rerootEvenPrefix rf (aligned.take j)) := by
-      rw [reroot]
-      change (match aligned.drop j with
-        | [] => Blossom.node weight head tail
-        | pivot :: suff =>
-            Blossom.node weight ⟨rf pivot.sub w, pivot.edge⟩
-              (suff ++ rerootEvenPrefix rf (aligned.take j))) = _
-      rw [hrest_eq]
-    rw [hreroot_eq]
-    exact reroot_node_combine haligned_perm haligned_len haligned_sub
-      (pairwise_disjoint_of_map_sub_perm haligned_perm hdisj) haligned_align
-      haligned_odd haligned_edges hj_lt hj_even hrest_eq hwpivot hrf_spec htail_ge
+      refine ⟨(structValid_node_iff _ _ _).mpr ⟨by omega, ?_, ?_, ?_, ?_⟩,
+        fun _ => by rw [base_node]; exact (hrf_vb pivot (hrot.subset List.mem_cons_self) w).2 hwpiv⟩
+      · intro s hs
+        rcases List.mem_cons.mp hs with rfl | hs
+        · exact (hrf_vb pivot (hrot.subset List.mem_cons_self) w).1
+        · rcases List.mem_append.mp hs with hs | hs
+          · exact hsub_al s (hrot.subset (List.mem_cons_of_mem _ (List.mem_append_left _ hs)))
+          · exact hpref_val s hs
+      · have hpw_rot :
+            ((pivot :: (suff ++ aligned.take j)).map fun s => (s.sub.verts, s.edge)).Pairwise
+            fun a b => Disjoint a.1 b.1 := by
+          have h1 : (ring.map BlossomSlot.sub).Pairwise fun b₁ b₂ => Disjoint b₁.verts b₂.verts :=
+            (List.pairwise_map (f := BlossomSlot.sub)).mpr hdisj
+          have h2 := h1.perm ((hrot.map _).trans hperm_al).symm (fun h => h.symm)
+          simpa only [List.pairwise_map] using h2
+        rw [← hve_eq, List.pairwise_map] at hpw_rot
+        exact hpw_rot
+      · intro i hi
+        have hrot_al := hrot_eq ▸ ringAligned_rotate_split halign_al hj_lt
+        have hlen_l : newRing.length = (pivot :: (suff ++ aligned.take j)).length := by
+          simpa only [List.length_map] using congrArg List.length hve_eq
+        have hget : ∀ (m : ℕ) (hm : m < (pivot :: (suff ++ aligned.take j)).length),
+            (newRing[m]'(hlen_l.symm ▸ hm)).sub.verts =
+              (pivot :: (suff ++ aligned.take j))[m].sub.verts ∧
+            (newRing[m]'(hlen_l.symm ▸ hm)).edge =
+              (pivot :: (suff ++ aligned.take j))[m].edge := by
+          intro m hm
+          have h := congrArg (fun l => l[m]?) hve_eq
+          simp only [List.getElem?_map, List.getElem?_eq_getElem hm,
+            List.getElem?_eq_getElem (hlen_l.symm ▸ hm), Option.map_some, Option.some.injEq,
+            Prod.mk.injEq] at h
+          exact h
+        have hi' : i < (pivot :: (suff ++ aligned.take j)).length := hlen_l ▸ hi
+        have h1 := hget i hi'
+        have h2 := hget ((i + 1) % (pivot :: (suff ++ aligned.take j)).length)
+          (Nat.mod_lt _ (by omega))
+        have ha := hrot_al i hi'
+        have hmod : (i + 1) % newRing.length =
+            (i + 1) % (pivot :: (suff ++ aligned.take j)).length := by rw [hlen_l]
+        have hv2 : (newRing[(i + 1) % newRing.length]'(Nat.mod_lt _ (by omega))).sub.verts =
+            ((pivot :: (suff ++ aligned.take j))[(i + 1) %
+              (pivot :: (suff ++ aligned.take j)).length]'(Nat.mod_lt _ (by omega))).sub.verts := by
+          simpa only [hmod] using h2.1
+        change (newRing[i]'hi).edge.exitVert ∈ (newRing[i]'hi).sub.verts ∧
+          (newRing[i]'hi).edge.nextEntry ∈
+            (newRing[(i + 1) % newRing.length]'(Nat.mod_lt _ (by omega))).sub.verts
+        rw [h1.1, h1.2, hv2]
+        exact ha
+      · have hsuff_eq : suff = aligned.tail.drop j := by
+          have h1 : (aligned.drop j).tail = aligned.tail.drop j := by
+            rw [List.tail_drop, List.drop_tail]
+          rw [← h1, hrest]; rfl
+        exact OddSlotsMatched.append (hsuff_eq ▸ oddSlotsMatched_drop_even hodd_al hj_ev) hpref_odd
+    · have hidx_eq : idx = ring.length := List.findIdx_eq_length.mpr fun s hs =>
+        decide_eq_false fun hws => hw (mem_verts_node_iff.mpr ⟨s, hs, hws⟩)
+      have hj_ge : aligned.length ≤ j := by
+        dsimp only [aligned, j]
+        split_ifs <;> simp [hidx_eq, length_reverseRing]
+        omega
+      rw [List.drop_eq_nil_of_le hj_ge]
+      exact ⟨hb, fun h => absurd h hw⟩
 termination_by b => b.treeSize
 decreasing_by exact hsz
 
-/-- Rerooting preserves the blossom's vertex set. -/
-theorem verts_reroot {b : Blossom n} (hb : b.StructValid) {w : Fin n} (hw : w ∈ b.verts) :
-    (b.reroot w).verts = b.verts :=
-  (reroot_spec hb hw).1
+/-- Rerooting preserves structural validity (unconditionally, even when `w ∉ b.verts`). -/
+theorem structValid_reroot {b : Blossom n} (hb : b.StructValid) (w : Fin n) :
+    (b.reroot w).StructValid :=
+  (reroot_valid_base hb w).1
 
 /-- Rerooting moves the blossom's base to `w`. -/
 theorem base_reroot {b : Blossom n} (hb : b.StructValid) {w : Fin n} (hw : w ∈ b.verts) :
     (b.reroot w).base = w :=
-  (reroot_spec hb hw).2.1
-
-/-- Rerooting preserves structural validity. -/
-theorem structValid_reroot {b : Blossom n} (hb : b.StructValid) {w : Fin n} (hw : w ∈ b.verts) :
-    (b.reroot w).StructValid :=
-  (reroot_spec hb hw).2.2.1
-
-/-- Rerooting preserves the multiset of odd-cut duals carried by `b`. -/
-theorem oddSetEntries_reroot_perm {b : Blossom n} (hb : b.StructValid) {w : Fin n}
-    (hw : w ∈ b.verts) :
-    (b.reroot w).oddSetEntries.Perm b.oddSetEntries :=
-  (reroot_spec hb hw).2.2.2.1
-
-/-- Rerooting preserves any symmetric edge property (such as dual tightness) on `b.allEdges`. -/
-theorem allEdges_reroot_symm {b : Blossom n} (hb : b.StructValid) {w : Fin n} (hw : w ∈ b.verts)
-    {P : Fin n × Fin n → Prop} (hsymm : ∀ u v, P (u, v) → P (v, u))
-    (hP : ∀ e ∈ b.allEdges, P e) :
-    ∀ e ∈ (b.reroot w).allEdges, P e := by
-  intro e he
-  rcases (reroot_spec hb hw).2.2.2.2 e he with h | h
-  · exact hP e h
-  · exact hsymm e.2 e.1 (hP (e.2, e.1) h)
+  (reroot_valid_base hb w).2 hw
 
 /-! ### Non-vacuity witness: rerooting a triangle blossom -/
 
@@ -1316,7 +1259,7 @@ private example :
     rw [verts_node]
     simp only [List.map_cons, List.map_nil, List.foldr_cons, List.foldr_nil, verts_leaf]
     decide
-  exact ⟨hb, base_reroot hb h1, (verts_reroot hb h1).trans hv, structValid_reroot hb h1⟩
+  exact ⟨hb, base_reroot hb h1, (verts_reroot b 1).trans hv, structValid_reroot hb 1⟩
 
 end Blossom
 
