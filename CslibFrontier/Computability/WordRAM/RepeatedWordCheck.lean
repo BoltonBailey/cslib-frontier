@@ -47,8 +47,7 @@ private abbrev span : Fin 9 := 2
 private abbrev firstCopy : Fin 9 := 3
 /-- Register holding the comparison source base. -/
 abbrev finalRow : Fin 9 := 4
-/-- Register holding the unit increment shared with the caller. -/
-abbrev one : Fin 9 := 5
+private abbrev one : Fin 9 := 5
 /-- The carry comparison verdict. -/
 abbrev verdict : Fin 9 := 6
 private abbrev launched : Fin 9 := 7
@@ -65,9 +64,6 @@ private def body : Code .exact 9 :=
 
 /-- Compare a contiguous range against repeated copies of a block of words. -/
 def code : Code .exact 9 := .loop (.lt cursor count) body
-
-/-- The caller can use the unit increment after the check. -/
-theorem preserves_one : code.Preserves one := by decide
 
 /-- Native runtime arguments, with an accepting empty prefix. -/
 @[expose] def initial (length width carry last : ℕ) (mem : ℕ → ℕ) : Data 9 :=

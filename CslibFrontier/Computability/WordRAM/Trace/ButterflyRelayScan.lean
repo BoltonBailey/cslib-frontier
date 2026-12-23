@@ -280,7 +280,7 @@ private theorem exec {w : ℕ} (L : Layout) (V : Valid L w) (mem : ℕ → ℕ) 
     (ho : ∀ b i, i < L.slots → mem (L.outBase b + i) = (out b i).toNat)
     (hn : ∀ b i, i < L.slots → mem (L.incBase b + i) = (inc b i).toNat) :
     ∃ y, ExecWithin w code (initial L mem) y (55 * L.slots + 2) ∧ y.mem = mem ∧
-      (y.regs 19 = 1 ↔ ∀ i < L.slots, slot L out inc i = true) := by
+      y.regs 19 ≤ 1 ∧ (y.regs 19 = 1 ↔ ∀ i < L.slots, slot L out inc i = true) := by
   let f := slot L out inc
   let P := fun i (y : Data 25) => Ready L y ∧ y.mem = mem ∧ y.regs 19 = (allBefore f i).toNat
   obtain ⟨y, run, ⟨_, ym, yv⟩, _⟩ := ExecWithin.loop_count (N := L.slots) (T := 53)
@@ -291,7 +291,8 @@ private theorem exec {w : ℕ} (L : Layout) (V : Valid L w) (mem : ℕ → ℕ) 
         (fun b => zm ▸ ho b _ hlt) (fun b => zm ▸ hn b _ hlt)
       exact ⟨u, hu, ⟨ur, um.trans zm, uv⟩, ui⟩)
     (Nat.zero_le _) ⟨fun _ _ => rfl, rfl, rfl⟩
-  refine ⟨y, run.mono (by change (L.slots - 0) * (53 + 2) + 2 ≤ _; omega), ym, ?_⟩
+  refine ⟨y, run.mono (by change (L.slots - 0) * (53 + 2) + 2 ≤ _; omega), ym,
+    yv ▸ Bool.toNat_le _, ?_⟩
   rw [yv, ← allBefore_iff]
   cases allBefore f L.slots <;> decide
 
@@ -326,7 +327,7 @@ theorem physical_exec {w h low side width base : ℕ} {κ : Type*} [LinearOrder 
     Fits w (base + 4 * L.slots + 2 * (h + low)) →
       (∀ b s, mem (L.outBase b + ordinal s) = (out b s).toNat) →
       (∀ b s, mem (L.incBase b + ordinal s) = (inc b s).toNat) →
-      ∃ y, ExecWithin w code (initial L mem) y (55 * L.slots + 2) ∧ y.mem = mem ∧
+      ∃ y, ExecWithin w code (initial L mem) y (55 * L.slots + 2) ∧ y.mem = mem ∧ y.regs 19 ≤ 1 ∧
         (y.regs 19 = 1 ↔ Butterfly.checks (mask p) (fun _ _ => true) v out inc) := by
   intro L p room ho hn
   obtain ⟨f, hf, _, onto⟩ := ordinal_bijective h low (side + width)
@@ -340,10 +341,10 @@ theorem physical_exec {w h low side width base : ℕ} {κ : Type*} [LinearOrder 
     cases hb : out b s <;> simp [readOut, ho, hb]
   have ei (b s) : readIn b (ordinal s) = inc b s := by
     cases hb : inc b s <;> simp [readIn, hn, hb]
-  obtain ⟨y, run, frame, verdict⟩ := exec L (physical_valid v.1 room) mem readOut readIn
+  obtain ⟨y, run, frame, bit, verdict⟩ := exec L (physical_valid v.1 room) mem readOut readIn
     (fun b i hi => by obtain ⟨s, rfl⟩ := atIndex i hi; rw [eo, ho])
     (fun b i hi => by obtain ⟨s, rfl⟩ := atIndex i hi; rw [ei, hn])
-  refine ⟨y, run, frame, verdict.trans ((Iff.intro ?_ ?_).trans
+  refine ⟨y, run, frame, bit, verdict.trans ((Iff.intro ?_ ?_).trans
     (SlotDirection.checks_iff key v out inc).symm)⟩
   · intro H s
     simpa [slot, selected, physical, L, eo, ei] using H (ordinal s) ((hf s) ▸ (f s).isLt)
