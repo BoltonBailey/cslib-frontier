@@ -16,7 +16,8 @@ import CslibFrontier.GameTheory.PredictionMarket.OrderMatching
 -/
 
 register_result "nrtv-prediction-market-no-trade-agreement" where
-  title := "Aumann agreement, fully revealing REE, and Milgrom–Stokey no-trade theorem"
+  title := "Aumann agreement, fully revealing REE, and risk-neutral zero-sum Milgrom–Stokey \
+    no-trade"
   topic := "game theory"
   sources := [
     { paper := PennockSami2007,
@@ -26,20 +27,26 @@ register_result "nrtv-prediction-market-no-trade-agreement" where
   theorems := [
     Cslib.GameTheory.PredictionMarket.aumann_agreement,
     Cslib.GameTheory.PredictionMarket.aumann_agreement_at,
+    Cslib.GameTheory.PredictionMarket.IsREE.price_eq_of_condExp_eq,
     Cslib.GameTheory.PredictionMarket.condExp_infoWithPrice_eq_omniscient_of_isFullyRevealing,
     Cslib.GameTheory.PredictionMarket.isREE_commonValue_iff_omniscient_of_isFullyRevealing,
     Cslib.GameTheory.PredictionMarket.milgrom_stokey_no_trade
   ]
   scope := "Finite state space Ω with information partitions modeled as Setoid Ω. Aumann's \
-    agreement and Milgrom–Stokey no-trade use a nonnegative common prior together with their \
-    stated positive-probability events or states. The fully revealing conditioning lemma leaves \
-    P unconstrained. IsREE and its common-value characterization additionally require \
-    IsMixedStrategy P, full state-space support ∀ ω, 0 < P ω, and a clearing operator that clears \
-    every unanimous valuation at its agreed price. Pennock–Sami (2007) describe \
-    quantity-dependent supply and demand, whereas the Lean iff starts with an already fully \
-    revealing price in a common-value model and an abstract clearing operator satisfying that \
-    unanimity condition. The finite-agent no-trade theorem covers risk-neutral zero-sum interim \
-    individually rational trades on a common-knowledge event."
+    agreement and risk-neutral no-trade use a nonnegative common prior together with their stated \
+    positive-probability events or states. The fully revealing conditioning lemma leaves P \
+    unconstrained. IsREE and isREE_commonValue_iff_omniscient_of_isFullyRevealing additionally \
+    require [Nonempty ι] (excluding empty trader sets where unanimity is inconsistent), \
+    IsMixedStrategy P, full state-space support ∀ ω, 0 < P ω, and a state-blind pointwise clearing \
+    operator clearPrice : (ι → ℝ) → ℝ depending only on the state-ω posterior valuation vector \
+    (yielding statewise measurability IsREE.price_eq_of_condExp_eq and ruling out state-peeking \
+    sunspot prices on disagreement) that clears every unanimous valuation profile at its agreed \
+    price. Pennock–Sami (2007) describe quantity-dependent supply and demand, whereas the Lean iff \
+    starts with an already fully revealing price in a common-value model and an abstract \
+    state-blind clearing operator satisfying unanimity. The finite-agent no-trade theorem \
+    milgrom_stokey_no_trade formalizes the risk-neutral zero-sum special case (linear expected \
+    monetary payoff E[t_i | π_i] with ∑ i, t i ω = 0 on a common-knowledge event), not general \
+    strictly-concave risk-averse utility over ex-ante Pareto-optimal endowments."
 
 register_result "nrtv-divisible-order-matching-conp-complete" where
   title := "Divisible compound order matching with unlimited base events is coNP-complete"

@@ -11,17 +11,14 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.MixedStrategy
 public import Mathlib.Order.Setoid.Basic
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.Finset.Image
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Information Partitions, Agreement, Rational Expectations, and No-Trade
 
 This module formalizes the partition model of knowledge, common knowledge, rational expectations
-equilibria, Aumann's agreement theorem, and the Milgrom–Stokey no-trade theorem from
-[PennockSami2007, §26.2, pp. 653–657; §26.7, pp. 671–673].
+equilibria, Aumann's agreement theorem, and the risk-neutral zero-sum Milgrom–Stokey no-trade
+theorem from [PennockSami2007, §26.2, pp. 653–657; §26.7, pp. 671–673].
 
 ## Model and conventions
 
@@ -74,16 +71,22 @@ division-by-zero artifacts on null cells).
   `Cslib.GameTheory.PredictionMarket.aumann_agreement_at`: **Aumann's Agreement Theorem** — two
   Bayesian agents with a common prior whose posteriors are common knowledge must agree
   (Aumann 1976; [PennockSami2007, §26.2.2.3 & §26.7, pp. 657, 671]).
+* `Cslib.GameTheory.PredictionMarket.IsREE.price_eq_of_condExp_eq`: statewise measurability of REE
+  prices — because `clearPrice : (ι → ℝ) → ℝ` is state-blind and depends only on the state-`ω`
+  posterior valuation profile, states with identical posterior valuations for all agents must clear
+  at the same price.
 * `Cslib.GameTheory.PredictionMarket.condExp_infoWithPrice_eq_omniscient_of_isFullyRevealing`,
   `Cslib.GameTheory.PredictionMarket.isREE_commonValue_iff_omniscient_of_isFullyRevealing`:
-  in a fully revealing rational expectations equilibrium (`π_{P*} = π̂`), every agent holds the
-  exact omniscient forecast `E[f | π̂(ω)]`, all agents agree, and a unanimous common-value clearing
-  operator clears at the omniscient forecast [PennockSami2007, §26.2.2.3, pp. 656–657].
-* `Cslib.GameTheory.PredictionMarket.milgrom_stokey_no_trade`: **Milgrom–Stokey No-Trade
-  Theorem** — under a common prior, any interim individually rational zero-sum trade on a
-  common-knowledge event gives every agent zero interim expected profit on every
-  positive-probability state (Milgrom–Stokey 1982; [PennockSami2007, §26.2.2.3 & §26.7,
-  pp. 657, 671]).
+  for a nonempty trader set (`[Nonempty ι]`) and a fully revealing rational expectations
+  equilibrium (`π_{P*} = π̂`), every agent holds the exact omniscient forecast `E[f | π̂(ω)]`, all
+  agents agree, and a unanimous state-blind common-value clearing operator clears at the omniscient
+  forecast [PennockSami2007, §26.2.2.3, pp. 656–657].
+* `Cslib.GameTheory.PredictionMarket.milgrom_stokey_no_trade`: **Risk-neutral zero-sum
+  Milgrom–Stokey No-Trade Theorem** — under a common prior, any interim individually rational
+  zero-sum monetary trade (`∑ i, t i ω = 0`) on a common-knowledge event gives every risk-neutral
+  agent zero interim expected profit on every positive-probability state (the risk-neutral special
+  case of Milgrom–Stokey 1982; [PennockSami2007, §26.2.2.3 & §26.7, pp. 657, 671]; does not
+  formalize general strictly-concave risk-averse utility over ex-ante Pareto-optimal endowments).
 * `Cslib.GameTheory.PredictionMarket.exists_strict_zeroSum_trade_of_ne_prior`: sharpness of the
   common-prior assumption — any two distinct priors `P₁ ≠ P₂` admit a zero-sum bet with strictly
   positive expected profit for both agents.
@@ -398,25 +401,38 @@ theorem infoWithPrice_eq_combinedPartition_of_isFullyRevealing {π : ι → Seto
 variable [Fintype Ω]
 
 /-- A pointwise rational expectations equilibrium in the sense of
-[PennockSami2007, Definition 26.2, p. 656]. Here `v i` is agent `i`'s state-contingent
-valuation, `clearPrice` maps the agents' posterior valuations to a market-clearing price, and
-`Pstar` is the proposed price function. The `fixed` field is Definition 26.2's fixed-point
-condition. The added `prior` and `fullSupport` fields make every conditional expectation
-well-defined, while `unanimous` rules out a clearing operator that simply echoes `Pstar` on
-every input. With no agents, `unanimous` at two different constants is contradictory, so this
-structure is unsatisfiable when `ι` is empty. -/
-structure IsREE (P : Ω → ℝ) (π : ι → Setoid Ω) (v : ι → Ω → ℝ)
-    (clearPrice : (ι → Ω → ℝ) → Ω → ℝ) (Pstar : Ω → ℝ) : Prop where
+[PennockSami2007, Definition 26.2, p. 656] over a nonempty trader set (`[Nonempty ι]`). Here `v i`
+is agent `i`'s state-contingent valuation, `clearPrice : (ι → ℝ) → ℝ` is a state-blind pointwise
+clearing operator mapping the state-`ω` vector of agents' posterior valuations to a market-clearing
+price, and `Pstar` is the proposed price function. The `fixed` field is Definition 26.2's
+fixed-point condition; `prior` and `fullSupport` ensure every conditional expectation is
+well-defined; `unanimous` requires a unanimous valuation profile to clear at its agreed value (which
+requires `[Nonempty ι]` for satisfiability); and taking `clearPrice : (ι → ℝ) → ℝ` prevents
+state-peeking clearing operators that depend on `ω` outside the agents' posterior profile
+(`IsREE.price_eq_of_condExp_eq`). -/
+structure IsREE [Nonempty ι] (P : Ω → ℝ) (π : ι → Setoid Ω) (v : ι → Ω → ℝ)
+    (clearPrice : (ι → ℝ) → ℝ) (Pstar : Ω → ℝ) : Prop where
   /-- The prior is a probability distribution. -/
   prior : IsMixedStrategy P
   /-- Every state has positive prior probability (full support on the state space). -/
   fullSupport : ∀ ω, 0 < P ω
-  /-- A unanimous valuation clears at the agreed price. This constrains unanimous profiles only;
-  it does not rule out a clearing operator that echoes `Pstar` on disagreement. -/
-  unanimous : ∀ (g : ι → Ω → ℝ) ω c, (∀ i, g i ω = c) → clearPrice g ω = c
-  /-- Posterior valuations clear at the proposed price. -/
+  /-- A unanimous posterior valuation profile clears at the agreed price. -/
+  unanimous : ∀ (x : ι → ℝ) (c : ℝ), (∀ i, x i = c) → clearPrice x = c
+  /-- At each state `ω`, the state-blind clearing operator maps the agents' state-`ω` posterior
+  valuations to the proposed price `Pstar ω`. -/
   fixed : ∀ ω : Ω,
-    clearPrice (fun i ω' => condExp P (infoCell (infoWithPrice π Pstar i) ω') (v i)) ω = Pstar ω
+    clearPrice (fun i => condExp P (infoCell (infoWithPrice π Pstar i) ω) (v i)) = Pstar ω
+
+/-- **Statewise measurability of REE prices**: because `clearPrice : (ι → ℝ) → ℝ` depends only on
+the agents' state-`ω` posterior valuation vector (and cannot peek at the hidden state `ω`), any two
+states with identical posterior valuations for all agents must have identical equilibrium prices. -/
+theorem IsREE.price_eq_of_condExp_eq [Nonempty ι] {P : Ω → ℝ} {π : ι → Setoid Ω}
+    {v : ι → Ω → ℝ} {clearPrice : (ι → ℝ) → ℝ} {Pstar : Ω → ℝ}
+    (hree : IsREE P π v clearPrice Pstar) {ω₁ ω₂ : Ω}
+    (hpost : ∀ i, condExp P (infoCell (infoWithPrice π Pstar i) ω₁) (v i) =
+      condExp P (infoCell (infoWithPrice π Pstar i) ω₂) (v i)) :
+    Pstar ω₁ = Pstar ω₂ :=
+  (hree.fixed ω₁).symm.trans ((congrArg clearPrice (funext hpost)).trans (hree.fixed ω₂))
 
 /-- **Omniscient forecast and belief agreement under fully revealing prices**
 [PennockSami2007, §26.2.2.3, p. 657]: if `Pstar` is fully revealing, then every agent `i` assigns
@@ -429,30 +445,25 @@ theorem condExp_infoWithPrice_eq_omniscient_of_isFullyRevealing (P : Ω → ℝ)
   rw [infoWithPrice_eq_combinedPartition_of_isFullyRevealing hfr i]
 
 /-- **Strong-form efficient market characterization of a fully revealing REE**
-[PennockSami2007, §26.2.2.3, pp. 656–657]: for a common-value security `f`, a full-support
-common prior, and a clearing operator that outputs `c` whenever all agents value the security at
-`c`, a fully revealing price
-mapping `Pstar` is a rational expectations equilibrium if and only if `Pstar ω` equals the
-omniscient forecast `E[f | π̂(ω)]` in every state `ω`. -/
-theorem isREE_commonValue_iff_omniscient_of_isFullyRevealing {P : Ω → ℝ} {π : ι → Setoid Ω}
-    {f : Ω → ℝ} {clearPrice : (ι → Ω → ℝ) → Ω → ℝ}
+[PennockSami2007, §26.2.2.3, pp. 656–657]: for a nonempty trader set (`[Nonempty ι]`), a
+common-value security `f`, a full-support common prior, and a state-blind pointwise clearing
+operator `clearPrice : (ι → ℝ) → ℝ` that outputs `c` whenever all agents value the security at `c`,
+a fully revealing price mapping `Pstar` is a rational expectations equilibrium if and only if
+`Pstar ω` equals the omniscient forecast `E[f | π̂(ω)]` in every state `ω`. -/
+theorem isREE_commonValue_iff_omniscient_of_isFullyRevealing [Nonempty ι] {P : Ω → ℝ}
+    {π : ι → Setoid Ω} {f : Ω → ℝ} {clearPrice : (ι → ℝ) → ℝ}
     (hprior : IsMixedStrategy P) (hpos : ∀ ω, 0 < P ω)
-    (hunanimous : ∀ (g : ι → Ω → ℝ) (ω : Ω) (c : ℝ), (∀ i, g i ω = c) → clearPrice g ω = c)
+    (hunanimous : ∀ (x : ι → ℝ) (c : ℝ), (∀ i, x i = c) → clearPrice x = c)
     {Pstar : Ω → ℝ} (hfr : IsFullyRevealingPrice π Pstar) :
     IsREE P π (fun _ => f) clearPrice Pstar ↔
       ∀ ω, Pstar ω = condExp P (infoCell (combinedPartition π) ω) f := by
   constructor
   · intro hree ω
-    have hval := hunanimous
-      (fun i ω' => condExp P (infoCell (infoWithPrice π Pstar i) ω') f) ω
-      (condExp P (infoCell (combinedPartition π) ω) f)
-      fun i => condExp_infoWithPrice_eq_omniscient_of_isFullyRevealing P hfr f i ω
-    exact (hree.fixed ω).symm.trans hval
+    exact (hree.fixed ω).symm.trans (hunanimous _ _ fun i =>
+      condExp_infoWithPrice_eq_omniscient_of_isFullyRevealing P hfr f i ω)
   · intro hP
-    refine ⟨hprior, hpos, hunanimous, fun ω => ?_⟩
-    rw [hP ω]
-    exact hunanimous _ ω _ fun i =>
-      condExp_infoWithPrice_eq_omniscient_of_isFullyRevealing P hfr f i ω
+    exact ⟨hprior, hpos, hunanimous, fun ω => (hunanimous _ _ fun i =>
+      condExp_infoWithPrice_eq_omniscient_of_isFullyRevealing P hfr f i ω).trans (hP ω).symm⟩
 
 end REE
 
@@ -462,13 +473,21 @@ section NoTrade
 
 variable {Ω ι : Type*} [Fintype Ω]
 
-/-- **Milgrom–Stokey No-Trade Theorem** (Milgrom–Stokey 1982; [PennockSami2007, §26.2.2.3 &
-§26.7, pp. 657, 671]): suppose finitely many risk-neutral Bayesian agents share a nonnegative
-common prior `P` and execute a trade `t : ι → Ω → ℝ` that is zero-sum on a common-knowledge event
-`E` (`∀ ω ∈ E, ∑ i, t i ω = 0`). If the trade is interim individually rational for every agent
-on positive-probability states of `E` (`∀ i, ∀ ω ∈ E, 0 < P ω → 0 ≤ E[t_i | π_i(ω)]`), then
-every agent has **zero** interim expected gain from trade on every positive-probability state in
-`E`. In particular, no strictly mutually beneficial speculative trade can occur. -/
+/-- **Risk-neutral zero-sum Milgrom–Stokey No-Trade Theorem** (risk-neutral special case of
+Milgrom–Stokey 1982; [PennockSami2007, §26.2.2.3 & §26.7, pp. 657, 671]): suppose finitely many
+risk-neutral Bayesian agents share a nonnegative common prior `P` and execute a trade
+`t : ι → Ω → ℝ` that is zero-sum on a common-knowledge event `E` (`∀ ω ∈ E, ∑ i, t i ω = 0`). If
+the trade is interim individually rational in linear expected payoff for every agent on
+positive-probability states of `E` (`∀ i, ∀ ω ∈ E, 0 < P ω → 0 ≤ E[t_i | π_i(ω)]`), then every
+agent has **zero** interim expected monetary gain from trade on every positive-probability state in
+`E`. In particular, no strictly mutually beneficial speculative trade can occur among risk-neutral
+agents.
+
+*Scope note:* This formalizes the linear-utility (risk-neutral) zero-sum special case rather than
+the full Milgrom–Stokey (1982) theorem for strictly concave risk-averse utilities and ex-ante
+Pareto-optimal initial endowments (under non-Pareto-optimal endowments, risk-averse agents can
+strictly gain in expected utility from a zero-sum risk-sharing trade with zero expected monetary
+transfer). -/
 theorem milgrom_stokey_no_trade [Fintype ι] {P : Ω → ℝ} (hP : ∀ ω, 0 ≤ P ω)
     {π : ι → Setoid Ω} {E : Finset Ω} (hE : IsCommonKnowledgeEvent π E)
     {t : ι → Ω → ℝ} (hzero : ∀ ω ∈ E, ∑ i : ι, t i ω = 0)

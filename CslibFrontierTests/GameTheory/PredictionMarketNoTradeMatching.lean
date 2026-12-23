@@ -8,13 +8,9 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.GameTheory.PredictionMarket.DynamicParimutuel
-import CslibFrontier.GameTheory.PredictionMarket.LMSR
 import CslibFrontier.GameTheory.PredictionMarket.NoTrade
 import CslibFrontier.GameTheory.PredictionMarket.OrderMatching
 import CslibFrontier.GameTheory.PredictionMarket.QSR
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 set_option linter.privateModule false
 
@@ -27,10 +23,14 @@ Ordinary `module` client exercising `NoTrade.lean`, `OrderMatching.lean`, and Ex
 * **Aumann's Agreement Theorem** (`aumann_agreement`, `aumann_agreement_at`) on a 4-state
   product partition model (`Ω = Fin 4`, uniform prior).
 * **Fully Revealing REE** (`isFullyRevealingPrice_of_injective`,
-  `isREE_commonValue_iff_omniscient_of_isFullyRevealing`) on `Fin 4`.
-* **Milgrom–Stokey No-Trade Theorem** (`milgrom_stokey_no_trade`) on `Fin 4`, plus sharpness
-  counterexamples for heterogeneous priors (`exists_strict_zeroSum_trade_of_ne_prior` and an
-  explicit bet) and a subsidized market maker (`∑ i, t i ω > 0`).
+  `IsREE.price_eq_of_condExp_eq`, `isREE_commonValue_iff_omniscient_of_isFullyRevealing`) on
+  `Fin 4`, plus boundary witnesses for `[Nonempty ι]` (unanimity fails on `Empty`) and state-blind
+  clearing (no non-constant sunspot REE price under state-independent valuations).
+* **Risk-neutral zero-sum Milgrom–Stokey No-Trade** (`milgrom_stokey_no_trade`) on `Fin 4`, plus
+  sharpness counterexamples for heterogeneous priors (`exists_strict_zeroSum_trade_of_ne_prior` and
+  an explicit bet), a subsidized market maker (`∑ i, t i ω > 0`), and strictly concave risk-averse
+  utility (where a zero-sum risk-sharing trade with `E[t_i] = 0` strictly improves both agents'
+  expected utility).
 * **Example 26.4** ([PennockSami2007, p. 660]): exact payoff vectors `[0.6, -0.4, -0.4, -0.4]`,
   `[-0.7, -0.7, 0.3, 0.3]`, and auctioneer surplus `[0.1, 1.1, 0.1, 0.1]`, certifying
   `HasIndivisibleMatch` and `HasDivisibleMatch`.
@@ -198,10 +198,11 @@ example : commonKnowledgePartition twoAgentParts = ⊤ :=
   commonKnowledgePartition_twoAgentParts
 
 /-- Fully revealing REE witness on `Fin 4`: injective price `Pstar ω = ω.1` is fully revealing,
-forms an REE for `f ω = ω.1` under average clearing, and equals every agent's posterior. -/
+forms an REE for `f ω = ω.1` under state-blind average clearing, and equals every agent's posterior.
+-/
 example :
     let Pstar : Fin 4 → ℝ := fun ω => (ω.val : ℝ)
-    let clearAvg : (Fin 2 → Fin 4 → ℝ) → Fin 4 → ℝ := fun g ω => (g 0 ω + g 1 ω) / 2
+    let clearAvg : (Fin 2 → ℝ) → ℝ := fun x => (x 0 + x 1) / 2
     IsFullyRevealingPrice twoAgentParts Pstar ∧
       IsREE unif4 twoAgentParts (fun _ => Pstar) clearAvg Pstar := by
   intro Pstar clearAvg
@@ -213,7 +214,7 @@ example :
   refine ⟨hfr, ?_⟩
   rw [isREE_commonValue_iff_omniscient_of_isFullyRevealing
     (isMixedStrategy_iff.mpr ⟨unif4_nonneg, by norm_num [unif4]⟩) unif4_pos
-    (fun g ω c hc => by simp [clearAvg, hc 0, hc 1]) hfr]
+    (fun x c hc => by simp [clearAvg, hc 0, hc 1]) hfr]
   intro ω
   have hcell : infoCell (combinedPartition twoAgentParts) ω = {ω} := by
     rw [combinedPartition_twoAgentParts]
@@ -222,6 +223,52 @@ example :
     exact eq_comm
   rw [hcell, condExp_apply, eventProb_apply, Finset.sum_singleton, Finset.sum_singleton,
     mul_div_cancel_left₀ _ (unif4_pos ω).ne']
+
+/-- Boundary witness for `[Nonempty ι]` in `IsREE`: on an empty trader set `ι = Empty`, the
+unanimity axiom forces `clearPrice Empty.elim = 0` and `= 1`, so no unanimous clearing operator
+exists. -/
+example :
+    ¬ ∃ clearPrice : (Empty → ℝ) → ℝ,
+      ∀ (x : Empty → ℝ) (c : ℝ), (∀ i, x i = c) → clearPrice x = c := by
+  rintro ⟨clearPrice, hunan⟩
+  have h0 : clearPrice Empty.elim = 0 := hunan Empty.elim 0 fun i => i.elim
+  have h1 : clearPrice Empty.elim = 1 := hunan Empty.elim 1 fun i => i.elim
+  linarith
+
+/-- State-blindness / measurability witness (`IsREE.price_eq_of_condExp_eq`): when two traders hold
+state-independent (disagreeing) valuations `v 0 = 0` and `v 1 = 1` across `Ω = Fin 2`, no
+state-blind clearing operator `clearPrice : (Fin 2 → ℝ) → ℝ` can sustain a non-constant sunspot
+price `Pstar = ![0, 1]` as an `IsREE`. -/
+example (π : Fin 2 → Setoid (Fin 2)) (clearPrice : (Fin 2 → ℝ) → ℝ) :
+    ¬ IsREE (fun _ : Fin 2 => (1 / 2 : ℝ)) π ![fun _ => 0, fun _ => 1] clearPrice ![0, 1] := by
+  intro hree
+  have hpost : ∀ i : Fin 2,
+      condExp (fun _ : Fin 2 => (1 / 2 : ℝ))
+          (infoCell (infoWithPrice π ![0, 1] i) 0) (![fun _ => 0, fun _ => 1] i) =
+        condExp (fun _ : Fin 2 => (1 / 2 : ℝ))
+          (infoCell (infoWithPrice π ![0, 1] i) 1) (![fun _ => 0, fun _ => 1] i) := by
+    intro i
+    fin_cases i
+    · dsimp only [Fin.zero_eta, Matrix.cons_val_zero]
+      have hpos0 : 0 < eventProb (fun _ : Fin 2 => (1 / 2 : ℝ))
+          (infoCell (infoWithPrice π ![0, 1] 0) 0) :=
+        eventProb_pos_of_mem (fun _ => by norm_num) (mem_infoCell_self _ 0) (by norm_num)
+      have hpos1 : 0 < eventProb (fun _ : Fin 2 => (1 / 2 : ℝ))
+          (infoCell (infoWithPrice π ![0, 1] 0) 1) :=
+        eventProb_pos_of_mem (fun _ => by norm_num) (mem_infoCell_self _ 1) (by norm_num)
+      rw [condExp_eq_const (fun _ => by norm_num) hpos0 (c := 0) (fun _ _ _ => rfl),
+        condExp_eq_const (fun _ => by norm_num) hpos1 (c := 0) (fun _ _ _ => rfl)]
+    · dsimp only [Fin.mk_one, Matrix.cons_val_one, Matrix.cons_val_zero]
+      have hpos0 : 0 < eventProb (fun _ : Fin 2 => (1 / 2 : ℝ))
+          (infoCell (infoWithPrice π ![0, 1] 1) 0) :=
+        eventProb_pos_of_mem (fun _ => by norm_num) (mem_infoCell_self _ 0) (by norm_num)
+      have hpos1 : 0 < eventProb (fun _ : Fin 2 => (1 / 2 : ℝ))
+          (infoCell (infoWithPrice π ![0, 1] 1) 1) :=
+        eventProb_pos_of_mem (fun _ => by norm_num) (mem_infoCell_self _ 1) (by norm_num)
+      rw [condExp_eq_const (fun _ => by norm_num) hpos0 (c := 1) (fun _ _ _ => rfl),
+        condExp_eq_const (fun _ => by norm_num) hpos1 (c := 1) (fun _ _ _ => rfl)]
+  have h01 := hree.price_eq_of_condExp_eq hpost
+  norm_num at h01
 
 /-- Witness for the Milgrom–Stokey No-Trade Theorem (`milgrom_stokey_no_trade`): on `Fin 4` with
 common uniform prior `unif4` and partitions `twoAgentParts`, any interim individually rational
@@ -276,6 +323,28 @@ example :
     eventProb_pos_of_mem unif4_nonneg (mem_infoCell_self _ ω) (unif4_pos ω)
   rw [condExp_eq_const unif4_nonneg hpos (c := 1 / 4) (fun _ _ _ => rfl)]
   norm_num
+
+/-- Scope witness (c) separating risk-neutral `milgrom_stokey_no_trade` from strictly concave
+risk-averse utility without ex-ante Pareto-optimal endowments: under a common uniform prior on
+`Fin 2` with opposing endowments `e₀ = ![1, -1]`, `e₁ = ![-1, 1]` and strictly concave utility
+`u(x) = -x²`, the zero-sum risk-sharing trade `t₀ = ![-1, 1]`, `t₁ = ![1, -1]` has zero expected
+monetary payoff for both agents yet strictly increases both agents' expected utility from `-1` to
+`0`. -/
+example :
+    let P : Fin 2 → ℝ := fun _ => 1 / 2
+    let u : ℝ → ℝ := fun x => -(x ^ 2)
+    let e : Fin 2 → Fin 2 → ℝ := ![![1, -1], ![-1, 1]]
+    let t : Fin 2 → Fin 2 → ℝ := ![![-1, 1], ![1, -1]]
+    IsMixedStrategy P ∧
+      (∀ ω, t 0 ω + t 1 ω = 0) ∧
+      (∀ i : Fin 2, ∑ ω, P ω * t i ω = 0) ∧
+      (∀ i : Fin 2, ∑ ω, P ω * u (e i ω) < ∑ ω, P ω * u (e i ω + t i ω)) := by
+  intro P u e t
+  refine ⟨isMixedStrategy_iff.mpr ⟨fun _ => by norm_num [P],
+      by norm_num [Fin.sum_univ_two, P]⟩,
+    fun ω => by fin_cases ω <;> norm_num [t],
+    fun i => by fin_cases i <;> simp only [Fin.sum_univ_two, P, t] <;> norm_num,
+    fun i => by fin_cases i <;> simp only [Fin.sum_univ_two, P, u, e, t] <;> norm_num⟩
 
 /-! ### 2. Compound order matching: Example 26.4, boundaries, Farkas certificates, `coNPComplete` -/
 
