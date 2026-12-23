@@ -4,11 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.GameTheory.Strategic.Mixed
-import CslibFrontier.GameTheory.Strategic.Nash
 import CslibFrontier.GameTheory.Strategic.NoRegret
+import CslibFrontier.GameTheory.Strategic.Payoff
 import CslibFrontier.GameTheory.Strategic.Potential
-import CslibFrontier.GameTheory.Strategic.Smooth
 
 /-!
 # Strategic games, mixed Nash equilibria, potentials and coarse correlated equilibria
@@ -198,6 +196,66 @@ example : pd.IsMixedNash (fun _ => Pi.single true 1) ∧
     ¬ pd.IsMixedNash (fun _ => Pi.single false 1) :=
   ⟨pd_isPureNash_defect.isMixedNash, fun h =>
     pd_not_isPureNash_cooperate ((pd.isMixedNash_single_iff fun _ => false).1 h)⟩
+
+/-! ### Coalition-proofness (`PayoffGame.IsCoalitionProofUpTo`) and `CostGame.IsStrongNash` -/
+
+/-- The Prisoner's Dilemma in utility-maximization form (`payoff = -pdCost`). -/
+def pdPayoff : PayoffGame (Fin 2) (fun _ => Bool) := ⟨fun i s => -pdCost i s⟩
+
+/-- In the Prisoner's Dilemma, mutual defection is `1`-coalition-proof (`IsPureNash`), but NOT
+`2`-coalition-proof: the grand coalition `{0, 1}` jointly deviating to mutual cooperation strictly
+improves both players from `1` to `6`. -/
+example : pdPayoff.IsCoalitionProofUpTo 1 (fun _ => true) ∧
+    ¬ pdPayoff.IsCoalitionProofUpTo 2 (fun _ => true) := by
+  refine ⟨pdPayoff.isCoalitionProofUpTo_one_iff_isPureNash.mpr
+      ((pdPayoff.isPureNash_toCostGame_iff).mp ?_), fun h => ?_⟩
+  · intro i a
+    simpa [pd, pdPayoff, PayoffGame.toCostGame] using pd_isPureNash_defect i a
+  · refine h Finset.univ (by decide) (fun _ => false) ⟨fun i _ => ?_, 0, Finset.mem_univ 0, ?_⟩
+    · fin_cases i <;> norm_num [pdPayoff, pdCost, Finset.piecewise_univ]
+    · norm_num [pdPayoff, pdCost, Finset.piecewise_univ]
+
+/-- Two-player game separating Pareto `IsCoalitionProofUpTo` / `CostGame.IsStrongNash` from the
+stronger uniform per-member bound: `(false, false)` yields `(2, 2)`, mismatches yield `(0, 0)`,
+and `(true, true)` yields `(3, 0)` (player `0` gains `2 → 3` only at player `1`'s strict expense
+`2 → 0`). -/
+def sacrificeGame : PayoffGame (Fin 2) (fun _ => Bool) where
+  payoff i s :=
+    match s 0, s 1 with
+    | false, false => 2
+    | true, true => if i = 0 then 3 else 0
+    | _, _ => 0
+
+/-- `(false, false)` in `sacrificeGame` is `2`-coalition-proof and `CostGame.IsStrongNash`, even
+though the sacrificial joint deviation `(true, true)` strictly raises player `0`'s payoff (`2 < 3`)
+while strictly lowering player `1`'s payoff (`0 < 2`). -/
+example :
+    sacrificeGame.IsCoalitionProofUpTo 2 (fun _ => false) ∧
+      sacrificeGame.toCostGame.IsStrongNash (fun _ => false) ∧
+      sacrificeGame.payoff 0 (fun _ => false) < sacrificeGame.payoff 0 (fun _ => true) ∧
+      sacrificeGame.payoff 1 (fun _ => true) < sacrificeGame.payoff 1 (fun _ => false) := by
+  have hcp : sacrificeGame.IsCoalitionProofUpTo 2 (fun _ => false) := by
+    intro C _ t ⟨hle, i, hi, hlt⟩
+    set u : Fin 2 → Bool := C.piecewise t (fun _ => false)
+    have h0 : u 0 = false ∨ (0 : Fin 2) ∈ C := by
+      by_cases h : (0 : Fin 2) ∈ C
+      · exact Or.inr h
+      · exact Or.inl (Finset.piecewise_eq_of_notMem C t (fun _ => false) h)
+    have h1 : u 1 = false ∨ (1 : Fin 2) ∈ C := by
+      by_cases h : (1 : Fin 2) ∈ C
+      · exact Or.inr h
+      · exact Or.inl (Finset.piecewise_eq_of_notMem C t (fun _ => false) h)
+    change sacrificeGame.payoff i (fun _ => false) < sacrificeGame.payoff i u at hlt
+    cases hu0 : u 0 <;> cases hu1 : u 1
+    · fin_cases i <;> simp [sacrificeGame, hu0, hu1] at hlt
+    · fin_cases i <;> norm_num [sacrificeGame, hu0, hu1] at hlt
+    · fin_cases i <;> norm_num [sacrificeGame, hu0, hu1] at hlt
+    · have h1C : (1 : Fin 2) ∈ C := h1.resolve_left (by simp [hu1])
+      have hle1 : sacrificeGame.payoff 1 (fun _ => false) ≤ sacrificeGame.payoff 1 u := hle 1 h1C
+      norm_num [sacrificeGame, hu0, hu1] at hle1
+  refine ⟨hcp, (sacrificeGame.isCoalitionProofUpTo_iff_isStrongNash_toCostGame
+      (by decide)).mp hcp, ?_, ?_⟩ <;>
+    norm_num [sacrificeGame]
 
 /-! ### Scoped `grind` smoke tests for `IsMixedStrategy` and `boolMixedTrue` -/
 

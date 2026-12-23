@@ -46,8 +46,10 @@ them to `Cslib.GameTheory.CostGame` via utility negation (`PayoffGame.toCostGame
 ## Main results
 
 * `Cslib.GameTheory.PayoffGame.isPureNash_toCostGame_iff`,
-  `Cslib.GameTheory.PayoffGame.IsCoalitionProofUpTo.isStrongNash_toCostGame`: bridges to
-  `CostGame` equilibrium notions.
+  `Cslib.GameTheory.PayoffGame.isCoalitionProofUpTo_iff_toCostGame`,
+  `Cslib.GameTheory.PayoffGame.isCoalitionProofUpTo_one_iff_isPureNash`,
+  `Cslib.GameTheory.PayoffGame.isCoalitionProofUpTo_iff_isStrongNash_toCostGame`: bridges to
+  `CostGame` equilibrium notions (`IsPureNash`, `IsBeneficialDeviation`, `IsStrongNash`).
 * `Cslib.GameTheory.PayoffGame.weaklyDominatesOn_iff_toCostGame`,
   `Cslib.GameTheory.PayoffGame.isWeaklyDominatedOn_iff_toCostGame`,
   `Cslib.GameTheory.PayoffGame.idowdsIter_eq_toCostGame_idowdsSeq`: exact correspondence between
@@ -114,28 +116,58 @@ theorem IsStrictPureNash.isPureNash {G : PayoffGame ι S} {s : ∀ i, S i}
     (h : G.IsStrictPureNash s) : G.IsPureNash s :=
   fun i a => (eq_or_ne a (s i)).elim (fun ha => by simp [ha]) fun hne => (h i a hne).le
 
-/-- A profile `s` is **coalition-proof up to size `k`** (`k`-resilient in the strong uniform sense
-that no member of a deviating coalition of size at most `k` strictly gains; compare
-[DodisRabin2007], Section 8.4.1, and [AbrahamDolevGonenHalpern2006]) if for every coalition `C`
-with `C.card ≤ k` and every joint deviation `t`, every member `i ∈ C` has payoff at most
-`G.payoff i s`. -/
+/-- A profile `s` is **coalition-proof up to size `k`** (`k`-strong Nash / Pareto `k`-resilient;
+compare [Roughgarden2013CS364A], Lecture #15, Definition 3.1, and [DodisRabin2007], Sections 8.4.1
+and 8.5.1) if no coalition `C` with `C.card ≤ k` has a Pareto-improving joint deviation `t` under
+which every member weakly improves (`∀ i ∈ C, G.payoff i s ≤ G.payoff i (C.piecewise t s)`) and
+at least one member strictly gains (`∃ i ∈ C, G.payoff i s < G.payoff i (C.piecewise t s)`).
+
+This aligns directly with `CostGame.IsBeneficialDeviation` / `CostGame.IsStrongNash` via
+`G.toCostGame`, coinciding with `G.IsPureNash` at `k = 1` and `G.toCostGame.IsStrongNash` for
+`k ≥ Fintype.card ι`. Unlike a uniform per-member bound `∀ i ∈ C, payoff dev i ≤ payoff s i`, a
+sacrificial deviation that helps one member at another member's strict expense does not block
+`IsCoalitionProofUpTo`. For the weaker strict-all-gain variant (`¬ ∀ i ∈ C, ...`), see
+`CostGame.IsStrongEquilibrium` and `Bayesian.Game.IsInterimKResilientCE`. -/
 @[expose] def IsCoalitionProofUpTo (k : ℕ) (s : ∀ i, S i) : Prop :=
-  ∀ (C : Finset ι), C.card ≤ k → ∀ (t : ∀ i, S i), ∀ i ∈ C,
-    G.payoff i (C.piecewise t s) ≤ G.payoff i s
+  ∀ (C : Finset ι), C.card ≤ k → ∀ (t : ∀ i, S i),
+    ¬ ((∀ i ∈ C, G.payoff i s ≤ G.payoff i (C.piecewise t s)) ∧
+      ∃ i ∈ C, G.payoff i s < G.payoff i (C.piecewise t s))
+
+/-- `PayoffGame.IsCoalitionProofUpTo k s` coincides with having no `CostGame.IsBeneficialDeviation`
+of size at most `k` in `G.toCostGame`. -/
+theorem isCoalitionProofUpTo_iff_toCostGame {k : ℕ} {s : ∀ i, S i} :
+    G.IsCoalitionProofUpTo k s ↔
+      ∀ (C : Finset ι), C.card ≤ k → ∀ t, ¬ G.toCostGame.IsBeneficialDeviation s C t := by
+  simp only [IsCoalitionProofUpTo, CostGame.IsBeneficialDeviation, toCostGame_cost,
+    neg_le_neg_iff, neg_lt_neg_iff]
 
 /-- Coalition-proofness up to `k ≥ 1` implies `IsPureNash` via singleton coalitions. -/
 theorem IsCoalitionProofUpTo.isPureNash {G : PayoffGame ι S} {k : ℕ} {s : ∀ i, S i}
     (h : G.IsCoalitionProofUpTo k s) (hk : 1 ≤ k) : G.IsPureNash s := fun i a => by
-  simpa [Finset.piecewise_singleton] using
-    h {i} (by simp [hk]) (Function.update s i a) i (Finset.mem_singleton_self i)
+  by_contra! hlt
+  exact h {i} (by simpa using hk) (Function.update s i a)
+    ⟨fun j hj => by
+      obtain rfl := Finset.mem_singleton.mp hj
+      simpa [Finset.piecewise_singleton] using hlt.le,
+    i, Finset.mem_singleton_self i, by simpa [Finset.piecewise_singleton] using hlt⟩
 
-/-- Coalition-proofness up to `Fintype.card ι` implies `CostGame.IsStrongNash` on `G.toCostGame`. -/
-theorem IsCoalitionProofUpTo.isStrongNash_toCostGame [Fintype ι] {G : PayoffGame ι S} {k : ℕ}
-    {s : ∀ i, S i} (h : G.IsCoalitionProofUpTo k s) (hk : Fintype.card ι ≤ k) :
-    G.toCostGame.IsStrongNash s := by
-  rintro C t ⟨_, i, hi, hlt⟩
-  simp only [toCostGame_cost, neg_lt_neg_iff] at hlt
-  exact (h C (C.card_le_univ.trans hk) t i hi).not_gt hlt
+/-- Coalition-proofness up to size `1` coincides with `IsPureNash`. -/
+theorem isCoalitionProofUpTo_one_iff_isPureNash {s : ∀ i, S i} :
+    G.IsCoalitionProofUpTo 1 s ↔ G.IsPureNash s := by
+  refine ⟨fun h => h.isPureNash le_rfl, fun h C hC t ⟨_, i, hi, hlt⟩ => ?_⟩
+  have hCi : C = {i} :=
+    Finset.eq_singleton_iff_unique_mem.mpr ⟨hi, fun j hj => Finset.card_le_one.mp hC j hj i hi⟩
+  subst hCi
+  rw [Finset.piecewise_singleton] at hlt
+  exact (h i (t i)).not_gt hlt
+
+/-- Coalition-proofness up to `k ≥ Fintype.card ι` coincides with `CostGame.IsStrongNash` on
+`G.toCostGame`. -/
+theorem isCoalitionProofUpTo_iff_isStrongNash_toCostGame [Fintype ι] {k : ℕ} {s : ∀ i, S i}
+    (hk : Fintype.card ι ≤ k) :
+    G.IsCoalitionProofUpTo k s ↔ G.toCostGame.IsStrongNash s := by
+  rw [isCoalitionProofUpTo_iff_toCostGame, CostGame.IsStrongNash]
+  exact ⟨fun h C t => h C (C.card_le_univ.trans hk) t, fun h C _ t => h C t⟩
 
 /-- Strategy `a` **weakly dominates** strategy `b` for player `i` relative to surviving strategy
 sets `R` ([DodisRabin2007], Definition 8.8; [HalpernTeague2004]): `a` is at least as good as `b`

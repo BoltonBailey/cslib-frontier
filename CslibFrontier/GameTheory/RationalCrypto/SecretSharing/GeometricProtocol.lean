@@ -700,10 +700,10 @@ theorem honestProfile_isJointCoalitionProofUpTo {t : ℕ} (ht : 1 ≤ t)
 against independent per-party deviations. -/
 theorem IsJointCoalitionProofUpTo.toPayoffGame {proto : GeometricProtocol ι Payload Key Share}
     {k : ℕ} (h : proto.IsJointCoalitionProofUpTo k) (hk : k < Fintype.card ι) :
-    proto.toPayoffGame.IsCoalitionProofUpTo k honestProfile := fun C hC τ i hiC =>
-  (proto.payoff_piecewise_le_coalitionPayoff (fun heq => by
+    proto.toPayoffGame.IsCoalitionProofUpTo k honestProfile := fun C hC τ ⟨_, i, hiC, hlt⟩ =>
+  ((proto.payoff_piecewise_le_coalitionPayoff (fun heq => by
     rw [heq, Finset.card_univ] at hC
-    omega) τ hiC).trans (h C hC (CoalitionStrategy.ofProfile C τ) i hiC)
+    omega) τ hiC).trans (h C hC (CoalitionStrategy.ofProfile C τ) i hiC)).not_gt hlt
 
 /-- **Theorem 2 (Cryptographic Geometric-Termination Coalition Resilience)**: when
 `stopProb ≤ prefs.criticalStoppingProb`, no unauthorized coalition `C`
