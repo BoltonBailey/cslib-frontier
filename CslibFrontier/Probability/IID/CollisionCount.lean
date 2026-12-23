@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.Collision
 public import CslibFrontier.Probability.IID.Occurrence
 public import Mathlib.Data.Nat.Choose.Basic
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Data.Nat.Choose.Cast
 
 /-!
@@ -39,6 +40,11 @@ occurrence counts.
 
 ## Main results
 
+* `Cslib.Probability.PMF.collisionCount_cons`: prepending a sample.
+* `Cslib.Probability.PMF.sum_occurrenceCount_sq`: for every sample, the squares of the occurrence
+  counts add up to twice the collision count plus the number of samples.
+* `Cslib.Probability.PMF.sq_le_card_mul_collisionCount`: `k` samples from `n` values collide at
+  least `(k² / n − k) / 2` times.
 * `Cslib.Probability.PMF.sum_iid_mul_collisionCount`: the mean of the collision count.
 * `Cslib.Probability.PMF.sum_iid_mul_collisionCount_sub_sq`: the variance of the collision count.
 * `Cslib.Probability.PMF.sum_iid_mul_occurrenceCount`,
@@ -66,13 +72,43 @@ variable {α : Type*} [Fintype α] [DecidableEq α]
   #{ij : Fin k × Fin k | ij.1 < ij.2 ∧ x ij.1 = x ij.2}
 
 omit [Fintype α] in
-private theorem collisionCount_cons {k : ℕ} (a : α) (x : Fin k → α) :
-    (collisionCount (Fin.cons a x : Fin (k + 1) → α) : ℝ) =
-      (occurrenceCount x a : ℝ) + collisionCount x := by
+/-- Prepending a sample adds its occurrences among the rest to the collision count. -/
+theorem collisionCount_cons {k : ℕ} (a : α) (x : Fin k → α) :
+    collisionCount (Fin.cons a x : Fin (k + 1) → α) = occurrenceCount x a + collisionCount x := by
+  suffices (collisionCount (Fin.cons a x : Fin (k + 1) → α) : ℝ) =
+      occurrenceCount x a + collisionCount x from mod_cast this
   simp only [collisionCount, occurrenceCount_eq_sum, Finset.card_filter, Fintype.sum_prod_type,
     Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ, false_and, ite_false, Fin.succ_pos, true_and,
     Fin.not_lt_zero, Fin.succ_lt_succ_iff, zero_add, eq_comm (a := a), Nat.cast_add, Nat.cast_sum,
     Nat.cast_ite, Nat.cast_one, Nat.cast_zero]
+
+omit [Fintype α] in
+private theorem cast_collisionCount_cons {k : ℕ} (a : α) (x : Fin k → α) :
+    (collisionCount (Fin.cons a x : Fin (k + 1) → α) : ℝ) =
+      (occurrenceCount x a : ℝ) + collisionCount x := mod_cast collisionCount_cons a x
+
+/-- **The squares of the occurrence counts** add up to twice the collision count plus the number
+of samples: a pair of equal samples counts once in each order, and each sample once with itself. -/
+theorem sum_occurrenceCount_sq {k : ℕ} (x : Fin k → α) :
+    ∑ b, occurrenceCount x b ^ 2 = 2 * collisionCount x + k := by
+  suffices (∑ b, (occurrenceCount x b : ℝ) ^ 2) = 2 * collisionCount x + k from mod_cast this
+  induction k with
+  | zero => simp [occurrenceCount_eq_sum, collisionCount]
+  | succ k ih =>
+    rw [← Fin.cons_self_tail x, cast_collisionCount_cons]
+    simp only [occurrenceCount_cons, add_sq, sum_add_distrib, ih (Fin.tail x), Nat.cast_succ]
+    simp only [ite_pow, one_pow, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow,
+      sum_ite_eq, mem_univ, ite_true, mul_ite, mul_one, mul_zero, ite_mul, zero_mul]
+    ring
+
+/-- **Few values force collisions** (Cauchy–Schwarz): `k` samples from `n` values satisfy
+`k² ≤ n (2 C + k)`, where `C` is the collision count; equality holds when every value occurs
+equally often. -/
+theorem sq_le_card_mul_collisionCount {k : ℕ} (x : Fin k → α) :
+    k ^ 2 ≤ Fintype.card α * (2 * collisionCount x + k) := by
+  have e : k ^ 2 = (∑ b, occurrenceCount x b) ^ 2 := by rw [sum_occurrenceCount]
+  rw [e, ← sum_occurrenceCount_sq]
+  simpa using sq_sum_le_card_mul_sum_sq (s := (univ : Finset α)) (f := occurrenceCount x)
 
 section Moments
 
@@ -154,7 +190,7 @@ private theorem ex_collisionCount (k : ℕ) :
   | zero => simp [ex, collisionCount]
   | succ k ih =>
     rw [ex_succ]
-    simp only [collisionCount_cons, ex_add, ex_occ, ih, mul_add, sum_add_distrib, ← sum_mul,
+    simp only [cast_collisionCount_cons, ex_add, ex_occ, ih, mul_add, sum_add_distrib, ← sum_mul,
       sum_toReal, mul_left_comm _ (k : ℝ), ← mul_sum, ← sq]
     push_cast
     ring
@@ -173,7 +209,7 @@ private theorem ex_collisionCount_mul_occ (b : α) (k : ℕ) :
         (if c = b then 1 else 0) * ((occurrenceCount x c : ℝ) + collisionCount x) +
           ((occurrenceCount x c : ℝ) * occurrenceCount x b +
             (collisionCount x : ℝ) * occurrenceCount x b) :=
-      funext fun x => by rw [collisionCount_cons, occurrenceCount_cons]; ring
+      funext fun x => by rw [cast_collisionCount_cons, occurrenceCount_cons]; ring
     have hsq : ∑ a, (μ a).toReal * (k * (k - 1) * (μ a).toReal * (μ b).toReal) =
         k * (k - 1) * (∑ a, (μ a).toReal ^ 2) * (μ b).toReal := by
       sum_ring
@@ -205,7 +241,7 @@ private theorem ex_collisionCount_sq (k : ℕ) :
           (collisionCount (Fin.cons c x : Fin (k + 1) → α) : ℝ) ^ 2) =
           fun x => (occurrenceCount x c : ℝ) * occurrenceCount x c +
             (2 * ((collisionCount x : ℝ) * occurrenceCount x c) + (collisionCount x : ℝ) ^ 2) :=
-        funext fun x => by rw [collisionCount_cons]; ring
+        funext fun x => by rw [cast_collisionCount_cons]; ring
       rw [hfun, ex_add, ex_add, ex_const_mul, ex_occ_mul_occ, ex_collisionCount_mul_occ, ih,
         ite_eq_left rfl]
       ring

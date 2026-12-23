@@ -41,6 +41,8 @@ follow arXiv:1611.03579v1). Each follows from the occurrence-count moments of
 
 * `Cslib.Probability.PMF.crossCollisionCount_eq_sum`: the count as a sum of products of occurrence
   counts.
+* `Cslib.Probability.PMF.collisionCount_append`: the collision count of two samples put end to
+  end, [Kullback, App. G, eq. (9)][Kullback1938].
 * `Cslib.Probability.PMF.sum_sum_iid_mul_crossCollisionCount`: the mean.
 * `Cslib.Probability.PMF.sum_sum_iid_mul_crossCollisionCount_sq`: the second moment.
 * `Cslib.Probability.PMF.sum_sum_iid_mul_collisionCount_mul_crossCollisionCount`,
@@ -51,6 +53,8 @@ follow arXiv:1611.03579v1). Each follows from the occurrence-count moments of
 
 * [I. Diakonikolas, T. Gouleakis, J. Peebles and E. Price, *Collision-based testers are optimal
   for uniformity and closeness*][DiakonikolasGouleakisPeeblesPrice2019]
+* [S. Kullback, *Statistical Methods in Cryptanalysis*][Kullback1938], revised edition, App. G,
+  p. 157
 -/
 
 public section
@@ -64,6 +68,20 @@ variable {α : Type*} [DecidableEq α]
 /-- The number of pairs `(i, j)` of positions with `x i = y j`. -/
 @[expose] def crossCollisionCount {k l : ℕ} (x : Fin k → α) (y : Fin l → α) : ℕ :=
   #{ij : Fin k × Fin l | x ij.1 = y ij.2}
+
+/-- **Collisions of two samples put end to end** are the collisions within each plus the pairs
+across them. This is [Kullback, App. G, eq. (9)][Kullback1938], `φ = φ₁ + φ₂ + 2χ`, where Kullback
+counts each colliding pair in both orders, so that `φ = 2 · collisionCount`. -/
+theorem collisionCount_append {k l : ℕ} (x : Fin k → α) (y : Fin l → α) :
+    collisionCount (Fin.append x y) =
+      collisionCount x + collisionCount y + crossCollisionCount x y := by
+  have h₁ (i : Fin k) (j : Fin l) : (i : ℕ) < k + j := by omega
+  have h₂ (i : Fin k) (j : Fin l) : ¬ k + (j : ℕ) < i := by omega
+  simp only [collisionCount, crossCollisionCount, card_filter, Fintype.sum_prod_type,
+    Fin.sum_univ_add, Fin.append_left, Fin.append_right, Fin.lt_def, Fin.val_castAdd,
+    Fin.val_natAdd, Nat.add_lt_add_iff_left, h₁, h₂, true_and, false_and, ite_false,
+    sum_const_zero, add_zero, sum_add_distrib]
+  ring
 
 variable [Fintype α]
 
