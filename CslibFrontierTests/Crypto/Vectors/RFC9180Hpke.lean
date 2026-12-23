@@ -23,10 +23,12 @@ suite directly invoking canonical `Cslib.Crypto.Protocols.HPKE`, `Cslib.Crypto.C
   `HKDF.hkdfExtractSHA256` / `HKDF.hkdfExpandSHA256` and canonical `HPKESuiteParams`
   (`kem_id = 0x0020`, `kdf_id = 0x0001`, `aead_id = 0x0003`) over
   `ChaCha20Poly1305.chacha20Poly1305Seal` / `chacha20Poly1305Open`.
-* **RFC 9180 Appendix A.2.1 (Base mode, locator not verified):** `DeriveKeyPair`
-  (`ikmE → skEm, pkEm`; `ikmR → skRm, pkRm`) via `labeledExtract`/`labeledExpand` +
-  `Curve25519.x25519KeyGen`, `Encap`/`Decap` DH agreement (`Curve25519.x25519`, with `Decap`
-  derived via `Curve25519.x25519_dh_comm`) and `ExtractAndExpand` (`eae_prk`, `shared_secret`),
+* **RFC 9180 Appendix A.2.1 (Base mode, verified Errata ID 7121):** `DeriveKeyPair`
+  (`ikmE → skEm, pkEm`; `ikmR → skRm, pkRm`, Sections 7.1.2 and 7.1.3) via
+  `labeledExtract`/`labeledExpand`, RFC 7748 Section 5 private-key clamping
+  (`Curve25519.clampScalarBytes`), and `Curve25519.x25519KeyGen`, `Encap`/`Decap` DH agreement
+  (`Curve25519.x25519`, with `Decap` derived via `Curve25519.x25519_dh_comm`) and
+  `ExtractAndExpand` (`eae_prk`, `shared_secret`),
   `keyScheduleContext` and `keySchedule`, multi-message `HPKEContext.seal` and `HPKEContext.open`
   across `seq = 0, 1, 2` plus `computeNonce` carry checks (`seq = 255, 256`), RFC 9180 Section 5.3
   (locator not verified) exporter values (`""`, `0x00`, `"TestContext"`, `L = 32`), and negative
@@ -160,10 +162,10 @@ private def a21IkmE : List Byte :=
    0x74, 0xa6, 0x47, 0xdb, 0x58, 0x3a, 0x90, 0x4b]
 
 private def a21SkEm : List Byte :=
-  [0xf4, 0xec, 0x9b, 0x33, 0xb7, 0x92, 0xc3, 0x72,
+  [0xf0, 0xec, 0x9b, 0x33, 0xb7, 0x92, 0xc3, 0x72,
    0xc1, 0xd2, 0xc2, 0x06, 0x35, 0x07, 0xb6, 0x84,
    0xef, 0x92, 0x5b, 0x8c, 0x75, 0xa4, 0x2d, 0xbc,
-   0xbf, 0x57, 0xd6, 0x3c, 0xcd, 0x38, 0x16, 0x00]
+   0xbf, 0x57, 0xd6, 0x3c, 0xcd, 0x38, 0x16, 0x40]
 
 private def a21PkEm : List Byte :=
   [0x1a, 0xfa, 0x08, 0xd3, 0xde, 0xc0, 0x47, 0xa6,
@@ -181,7 +183,7 @@ private def a21SkRm : List Byte :=
   [0x80, 0x57, 0x99, 0x1e, 0xef, 0x8f, 0x1f, 0x1a,
    0xf1, 0x8f, 0x4a, 0x94, 0x91, 0xd1, 0x6a, 0x1c,
    0xe3, 0x33, 0xf6, 0x95, 0xd4, 0xdb, 0x8e, 0x38,
-   0xda, 0x75, 0x97, 0x5c, 0x44, 0x78, 0xe0, 0xfb]
+   0xda, 0x75, 0x97, 0x5c, 0x44, 0x78, 0xe0, 0x7b]
 
 private def a21PkRm : List Byte :=
   [0x43, 0x10, 0xee, 0x97, 0xd8, 0x8c, 0xc1, 0xf0,
@@ -309,27 +311,36 @@ theorem rfc9180_a2_suite_ids :
       [0x48, 0x50, 0x4b, 0x45, 0x00, 0x20, 0x00, 0x01, 0x00, 0x03] := by
   decide
 
-/-- RFC 9180 Appendix A.2.1 (locator not verified; `DHKEM(X25519, HKDF-SHA256)`):
-`DeriveKeyPair(ikmE)` produces exact `skEm` and `pkEm` via `labeledExtract`/`labeledExpand` and
-`Curve25519.x25519KeyGen`. -/
+/-- RFC 9180 Sections 7.1.2, 7.1.3, and Appendix A.2.1 (verified Errata ID 7121;
+`DHKEM(X25519, HKDF-SHA256)`): `DeriveKeyPair(ikmE)` followed by RFC 7748 Section 5 clamping
+(`SerializePrivateKey` via `Curve25519.clampScalarBytes`) produces exact clamped `skEm` and
+`pkEm` via `labeledExtract`/`labeledExpand` and `Curve25519.x25519KeyGen`. -/
 theorem rfc9180_a21_deriveKeyPair_ephemeral :
     let dkpPrk :=
       labeledExtract HKDF.byteKDFSHA256 x25519KemSuiteId [] (asciiBytes "dkp_prk") a21IkmE
-    labeledExpand HKDF.byteKDFSHA256 x25519KemSuiteId dkpPrk (asciiBytes "sk") [] 32 =
+    (labeledExpand HKDF.byteKDFSHA256 x25519KemSuiteId dkpPrk (asciiBytes "sk") [] 32).map
+        Curve25519.clampScalarBytes =
       some a21SkEm ∧
     Curve25519.x25519KeyGen a21SkEm = a21PkEm := by
   decide +kernel
 
-/-- RFC 9180 Appendix A.2.1 (locator not verified; `DHKEM(X25519, HKDF-SHA256)`):
-`DeriveKeyPair(ikmR)` produces exact `skRm` and `pkRm` via `labeledExtract`/`labeledExpand` and
-`Curve25519.x25519KeyGen`. -/
+/-- RFC 9180 Sections 7.1.2, 7.1.3, and Appendix A.2.1 (verified Errata ID 7121;
+`DHKEM(X25519, HKDF-SHA256)`): `DeriveKeyPair(ikmR)` followed by RFC 7748 Section 5 clamping
+(`SerializePrivateKey` via `Curve25519.clampScalarBytes`) produces exact clamped `skRm` and
+`pkRm` via `labeledExtract`/`labeledExpand` and `Curve25519.x25519KeyGen`. -/
 theorem rfc9180_a21_deriveKeyPair_recipient :
     let dkpPrk :=
       labeledExtract HKDF.byteKDFSHA256 x25519KemSuiteId [] (asciiBytes "dkp_prk") a21IkmR
-    labeledExpand HKDF.byteKDFSHA256 x25519KemSuiteId dkpPrk (asciiBytes "sk") [] 32 =
+    (labeledExpand HKDF.byteKDFSHA256 x25519KemSuiteId dkpPrk (asciiBytes "sk") [] 32).map
+        Curve25519.clampScalarBytes =
       some a21SkRm ∧
     Curve25519.x25519KeyGen a21SkRm = a21PkRm := by
   decide +kernel
+
+private example :
+    Curve25519.clampScalarBytes a21SkEm = a21SkEm ∧
+    Curve25519.clampScalarBytes a21SkRm = a21SkRm := by
+  decide
 
 /-- RFC 9180 Appendix A.2.1 (locator not verified): Base-mode `Encap` / `Decap` DH agreement via
 `Curve25519.x25519` (with `Decap` derived via `Curve25519.x25519_dh_comm`) and `ExtractAndExpand`
