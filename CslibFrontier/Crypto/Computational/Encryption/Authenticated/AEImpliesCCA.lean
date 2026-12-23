@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Reductions
 public import CslibFrontier.Crypto.Game.HiddenBit
-public import CslibFrontier.Crypto.Game.UntilBad
 import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.Encryption.Init
@@ -109,12 +108,8 @@ private theorem guessingAdvantage_guessBit_le_of_advantage_le {e e' : Bool → E
       Experiment.advantage (e' false) (e' true) + 2 * c) :
     (Game.guessingAdvantage (ProbComp.eval (Experiment.guessBit e)) : ℝ) ≤
       Game.guessingAdvantage (ProbComp.eval (Experiment.guessBit e')) + c := by
-  have he : (Experiment.advantage (e false) (e true) : ℝ) =
-      2 * Game.guessingAdvantage (ProbComp.eval (Experiment.guessBit e)) :=
-    mod_cast Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit e
-  have he' : (Experiment.advantage (e' false) (e' true) : ℝ) =
-      2 * Game.guessingAdvantage (ProbComp.eval (Experiment.guessBit e')) :=
-    mod_cast Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit e'
+  simp only [Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit, NNReal.coe_mul,
+    NNReal.coe_ofNat] at h
   linarith
 
 section PolicyGenericEngine
@@ -151,11 +146,10 @@ private theorem run_ccaBadStepOn_map (reveal : Bool) (n : ℕ) (k : List Bool) (
           ((if reveal then E.ccaOracleOn else E.ccaRejectOracleOn) allow n k bit q s))
         program st.queried := by
   refine CCABadState.badLens.runWith_latch_map _ _ CCABadState.queried (fun _ _ => rfl)
-    (fun request s _ => ?_) program st
-  unfold ccaBadStepOn ccaOracleOn ccaRejectOracleOn
-  cases hreq : request.1 <;> cases reveal <;>
-    simp only [hreq, Bool.false_eq_true, ↓reduceIte] <;> split_ifs <;>
-    simp [pmf_norm]
+    (fun ⟨isDec, req⟩ s _ => ?_) program st
+  cases reveal <;> cases isDec <;>
+    simp only [ccaBadStepOn, ccaOracleOn, ccaRejectOracleOn, Bool.false_eq_true, ↓reduceIte] <;>
+    split_ifs <;> simp [pmf_norm]
 
 /-- Games 0 and 1 of Theorem 9.1 agree until `CCABadState.badLens.Bad`. -/
 private theorem identicalUntilBad_ccaBadStepOn (n : ℕ) (k : List Bool) (bit : Bool) :
@@ -163,17 +157,14 @@ private theorem identicalUntilBad_ccaBadStepOn (n : ℕ) (k : List Bool) (bit : 
       (CCABadState.badLens.latch (E.ccaBadStepOn allow false n k bit))
       (CCABadState.badLens.latch (E.ccaBadStepOn allow true n k bit))
       CCABadState.badLens.Bad := by
-  refine CCABadState.badLens.probIdenticalUntilBad_latch _ _ fun request st _ _ s' hs' => ?_
-  unfold ccaBadStepOn
-  cases request.1 <;> simp only [Bool.false_eq_true, ↓reduceIte]
-  split_ifs
+  refine CCABadState.badLens.probIdenticalUntilBad_latch _ _ fun ⟨isDec, req⟩ st _ _ s' hs' => ?_
+  cases isDec
   · rfl
-  · cases hdec : E.decrypt n k request.2
-    · simp
-    · have hne : s' ≠ ⟨st.queried, true⟩ := fun h => by
-        subst h
-        simp at hs'
-      simp [PMF.pure_apply, hne]
+  · simp only [ccaBadStepOn, Bool.false_eq_true, ↓reduceIte]
+    split_ifs
+    · rfl
+    · cases E.decrypt n k req <;>
+        simp [PMF.pure_apply, show s' ≠ ⟨st.queried, true⟩ from fun h => by simp [h] at hs']
 
 /-- Decryption-query union bound for [BonehShoup2023], Theorem 9.1, instantiated directly from
 `ProbOracleComp.toOuterMeasure_bad_le_sum_planted_candidate_of_cost`. -/
@@ -203,17 +194,12 @@ private theorem bad_ccaBadStepOn_le_sum_planted {α : Type}
     (win := fun ct s => !s.contains ct && (E.decrypt n k ct).isSome)
     (fun request s hgd => ?_) (fun _ _ _ hb => hb) hq queried
   rw [CCABadState.badLens.latch_of_false _ _ rfl]
-  unfold ccaBadStepOn ccaRejectOracleOn
   cases hreq : request.1
-  · simp only [Bool.false_eq_true, ↓reduceIte]
+  · dsimp only [ccaBadStepOn, ccaRejectOracleOn]
+    simp only [hreq, Bool.false_eq_true, ↓reduceIte]
     split_ifs <;> simp [pmf_norm]
-  · simp only [hreq, Bool.true_and] at hgd
-    simp only [↓reduceIte]
-    by_cases hmem : s.contains request.2 = true
-    · simp only [hmem, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
-    · have hmem' : s.contains request.2 = false := Bool.eq_false_iff.mpr hmem
-      simp only [hmem', Bool.not_false, Bool.true_and] at hgd
-      simp only [hmem', Bool.false_eq_true, ↓reduceIte, hgd, ProbComp.eval_pure, PMF.pure_map]
+  · cases hmem : s.contains request.2 <;>
+      simp_all [ccaBadStepOn, ccaRejectOracleOn, pmf_norm]
 
 /-- Running `ccaToCIAtIndexAdversary ctBound j bit adversary` in `ciGameOn allow` under key `k`
 has the same winning distribution as `ProbOracleComp.plantedHandler`. -/
@@ -244,15 +230,16 @@ private theorem eval_ciGameOn_ccaToCIAtIndexAdversary_key
     ProbOracleComp.PlantedOracleState.planted
     ProbOracleComp.PlantedOracleState.oracleState
     (fun request state => by
-      unfold ccaToCIHandler ProbOracleComp.plantedHandler ccaRejectOracleOn ciEncryptionOracleOn
-      dsimp only [StateT.run]
+      dsimp only [ccaToCIHandler, ProbOracleComp.plantedHandler, ccaRejectOracleOn,
+        ciEncryptionOracleOn, StateT.run]
       cases state.planted.hasCaptured
       · simp only [Bool.false_eq_true, ↓reduceIte]
         cases request.1
         · dsimp only [StateLens.zoom, ProbOracleComp.PlantedOracleState.oracleStateLens]
           simp only [Bool.false_eq_true, ↓reduceIte, PMF.monad_map_eq_map]
-          by_cases hlenEq : ((undelimit request.2).length == n &&
-              (dropDelimited request.2).length == n) = true
+          cases hlenEq :
+              ((undelimit request.2).length == n && (dropDelimited request.2).length == n)
+          · simp [Bool.and_assoc, hlenEq, runWith_norm, pmf_norm]
           · rw [Bool.and_assoc, hlenEq, Bool.and_true]
             simp only [↓reduceIte, Functor.map_map, runWith_norm]
             obtain ⟨hm0, hm1⟩ := by simpa only [Bool.and_eq_true, beq_iff_eq] using hlenEq
@@ -265,7 +252,6 @@ private theorem eval_ciGameOn_ccaToCIAtIndexAdversary_key
                 id_eq, pmf_norm]
               refine PMF.bind_congr_on_support _ _ _ fun ct hct => ?_
               rw [List.take_of_length_le (hctBound k hk _ hmbLen ct hct)]
-          · simp [Bool.and_assoc, Bool.eq_false_iff.mpr hlenEq, runWith_norm, pmf_norm]
         · simp only [↓reduceIte, pmf_norm]
           split_ifs <;> simp [runWith_norm]
       · simp [runWith_norm])
@@ -284,15 +270,6 @@ private theorem advantage_ccaGameOn_ccaRejectGameOn_le_sum
         (Game.succProbability
           (ProbComp.eval (E.ciGameOn allow (ccaToCIAtIndexAdversary ctBound j bit adversary) n)) :
           ℝ) := by
-  have hrun (reveal : Bool) (k : List Bool) :
-      (ProbOracleComp.runWith
-          (fun q s => ProbComp.eval
-            ((if reveal then E.ccaOracleOn else E.ccaRejectOracleOn) allow n k bit q s))
-          (adversary n []) []).bind (fun out => PMF.pure out.1) =
-        (ProbOracleComp.runWith (CCABadState.badLens.latch (E.ccaBadStepOn allow reveal n k bit))
-          (adversary n []) ⟨[], false⟩).bind (fun out => PMF.pure out.1) := by
-    rw [← E.run_ccaBadStepOn_map allow reveal n k bit (adversary n []) ⟨[], false⟩, PMF.bind_map]
-    rfl
   suffices hclose : CloseTo (ProbComp.eval (E.ccaGameOn allow adversary bit n))
       (ProbComp.eval (E.ccaRejectGameOn allow adversary bit n))
       ↑(∑ j ∈ Finset.range (Qd n), Game.succProbability
@@ -305,13 +282,15 @@ private theorem advantage_ccaGameOn_ccaRejectGameOn_le_sum
         (ccaToCIAtIndexAdversary ctBound j bit adversary n []) []).bind
       fun out => PMF.pure (!out.2.contains out.1 && (E.decrypt n k out.1).isSome)) true)
     (ProbComp.eval (E.keyGen n)) fun k hk => ?_).mono (le_of_eq ?_)
-  · have htrue := hrun true k
-    have hfalse := hrun false k
-    simp only [↓reduceIte, Bool.false_eq_true] at htrue hfalse
-    rw [htrue, hfalse]
+  · have h1 := congrArg (·.bind fun out => PMF.pure out.1)
+      (E.run_ccaBadStepOn_map allow true n k bit (adversary n []) ⟨[], false⟩)
+    have h0 := congrArg (·.bind fun out => PMF.pure out.1)
+      (E.run_ccaBadStepOn_map allow false n k bit (adversary n []) ⟨[], false⟩)
+    simp only [PMF.bind_map, Function.comp_def, ↓reduceIte, Bool.false_eq_true] at h1 h0
+    rw [← h1, ← h0]
     until_bad using identicalUntilBad_ccaBadStepOn E allow n k bit
-    refine (bad_ccaBadStepOn_le_sum_planted E allow n k bit hq []).trans_eq ?_
-    refine Finset.sum_congr rfl fun j _ => ?_
+    refine (bad_ccaBadStepOn_le_sum_planted E allow n k bit hq []).trans_eq
+      (Finset.sum_congr rfl fun j _ => ?_)
     rw [eval_ciGameOn_ccaToCIAtIndexAdversary_key E allow ctBound j bit adversary n k hk hctBound]
   · push_cast
     simp only [ciGameOn, Game.coe_succProbability_ennreal, runWith_norm, pmf_norm, PMF.bind_apply,
@@ -393,12 +372,9 @@ private theorem advantage_ccaGameOn_le :
         (Game.succProbability
           (ProbComp.eval (E.ciGameOn allow (ccaToCIAdversary ctBound Qd true adversary) n)) :
           ℝ) := by
-  have h := E.advantage_ccaGameOn_le_sum allow ctBound Qd adversary n cpa hcpa hq hctBound
-  have hfalse :=
-    E.sum_succProbability_ciGameOn_ccaToCIAtIndexAdversary_le allow ctBound Qd adversary n false
-  have htrue :=
-    E.sum_succProbability_ciGameOn_ccaToCIAtIndexAdversary_le allow ctBound Qd adversary n true
-  linarith
+  linarith [E.advantage_ccaGameOn_le_sum allow ctBound Qd adversary n cpa hcpa hq hctBound,
+    E.sum_succProbability_ciGameOn_ccaToCIAtIndexAdversary_le allow ctBound Qd adversary n false,
+    E.sum_succProbability_ciGameOn_ccaToCIAtIndexAdversary_le allow ctBound Qd adversary n true]
 
 private theorem advantage_ccaGameOn_le_two_mul :
     (Adv[E.ccaGameOn allow adversary false n, E.ccaGameOn allow adversary true n] : ℝ) ≤
@@ -746,10 +722,8 @@ Definition 9.4) also satisfies `OneTimeINDCCA` (`1CCA`, Definition 9.6). -/
 theorem OneTimeAuthenticatedEncryption.oneTimeINDCCA {E : SymmetricCipher}
     (h1AE : E.OneTimeAuthenticatedEncryption) :
     E.OneTimeINDCCA := by
-  unfold OneTimeINDCCA
-  simp only [enc_simps]
-  exact E.indccaOn List.isEmpty E.cpaOneTimeGame h1AE.1 E.eval_cpaOneTimeGame_ccaToCPAAdversary_on
-    fun adversary hadv => by
-      simpa only [enc_simps] using h1AE.2.negligible adversary hadv
+  simpa only [OneTimeINDCCA, enc_simps] using
+    E.indccaOn List.isEmpty E.cpaOneTimeGame h1AE.1 E.eval_cpaOneTimeGame_ccaToCPAAdversary_on
+      fun adversary hadv => by simpa only [enc_simps] using h1AE.2.negligible adversary hadv
 
 end Cslib.Crypto.SymmetricCipher
