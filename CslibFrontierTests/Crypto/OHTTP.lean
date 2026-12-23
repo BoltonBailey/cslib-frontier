@@ -71,9 +71,13 @@ private example :
 
 /-- RFC 9458 request `info` (`"message/bhttp request\0" || hdr`) and Chunked OHTTP request `info`
 (`"message/bhttp chunked request\0" || hdr`) have exact byte lengths `29` and `37` on a 7-byte
-header and are distinct. -/
+header, match the exact Appendix A hex vector of RFC 9458, and are distinct. -/
 private example :
     let hdrBytes : List Byte := [0x01, 0x00, 0x20, 0x00, 0x01, 0x00, 0x01]
+    ohttpRequestInfo hdrBytes =
+      [0x6d, 0x65, 0x73, 0x73, 0x61, 0x67, 0x65, 0x2f, 0x62, 0x68, 0x74, 0x74, 0x70, 0x20,
+       0x72, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x00, 0x01, 0x00, 0x20, 0x00, 0x01, 0x00,
+       0x01] ∧
     (ohttpRequestInfo hdrBytes).length = 29 ∧
     (chunkedRequestInfo hdrBytes).length = 37 ∧
     ohttpRequestInfo hdrBytes ≠ chunkedRequestInfo hdrBytes ∧
@@ -259,12 +263,93 @@ private theorem concrete_dhkem_ohttp_and_chunked_roundTrips :
       decapsulateChunkedResponse testSuite ctx encReq.enc encResp = some respChunks) := by
   refine ⟨?_, ?_⟩
   · exact ohttp_roundTrip testDHKEM testSuite (by decide) taggedByteAead_correct (by decide)
-      testHdr skR7 skE7 (asciiBytes "GET /ohttp") [0x01, 0x23, 0x45, 0x67] (asciiBytes "200 OK")
-      (by decide)
+      testHdr rfl (OHTTPHeader.matchesSuite_ofSuite _ _ _) skR7 skE7 (asciiBytes "GET /ohttp")
+      [0x01, 0x23, 0x45, 0x67] (asciiBytes "200 OK") (by decide)
   · exact chunkedOHTTP_roundTrip testDHKEM testSuite (by decide) taggedByteAead_correct testHdr
       skR7 skE7 [asciiBytes "HDR", asciiBytes "BODY1", asciiBytes "END"]
       [0x01, 0x23, 0x45, 0x67] [asciiBytes "200", asciiBytes "DATA", asciiBytes "FIN"]
       (by decide) (by decide) (by decide) (by decide) (by decide)
+
+/-- Positive round-trip witness executing `encapsulateRequest`, `decapsulateRequest`,
+`encapsulateResponse`, and `decapsulateResponse` on a suite-consistent header (`testHdr`), plus
+symbolic extraction via `encapsulateRequest_consistent_of_eq_some`. -/
+private example :
+    let reqMsg : List Byte := asciiBytes "GET /ohttp"
+    let respMsg : List Byte := asciiBytes "200 OK"
+    let respNonce : List Byte := [0x01, 0x23, 0x45, 0x67]
+    (do
+      let (encReq, sctx) ←
+        encapsulateRequest testDHKEM testSuite testHdr (testDHKEM.pkOfSk skR7) reqMsg skE7
+      let (decReq, rctx) ← decapsulateRequest testDHKEM testSuite testHdr skR7 encReq
+      let encResp ← encapsulateResponse testSuite rctx encReq.enc respNonce respMsg
+      let decResp ← decapsulateResponse testSuite sctx encReq.enc encResp
+      return (decReq == reqMsg && rctx == sctx && decResp == respMsg)) = some true ∧
+    (∀ encReq ctx,
+      encapsulateRequest testDHKEM testSuite testHdr (testDHKEM.pkOfSk skR7) reqMsg skE7 =
+        some (encReq, ctx) →
+      testDHKEM.kemId = testSuite.kemId ∧ testHdr.matchesSuite testSuite = true ∧
+        encReq.header = testHdr.toBytes) := by
+  refine ⟨?_, fun encReq ctx h => encapsulateRequest_consistent_of_eq_some h⟩
+  obtain ⟨encReq, ctx, encResp, hEncReq, hDecReq, hEncResp, hDecResp⟩ :=
+    ohttp_roundTrip testDHKEM testSuite (by decide) taggedByteAead_correct (by decide)
+      testHdr rfl (OHTTPHeader.matchesSuite_ofSuite _ _ _) skR7 skE7
+      (asciiBytes "GET /ohttp") [0x01, 0x23, 0x45, 0x67] (asciiBytes "200 OK") (by decide)
+  simp [hEncReq, hDecReq, hEncResp, hDecResp]
+
+/-- Negative mismatch rejection witnesses (RFC 9458, Section 4.3): `encapsulateRequest` and
+`decapsulateRequest` reject any mismatch in `hdr.aeadId`, `hdr.kdfId`, `hdr.kemId`, or
+`dhkem.kemId` relative to `suite`. -/
+private example :
+    let reqMsg : List Byte := asciiBytes "GET /ohttp"
+    let badAeadHdr : OHTTPHeader := { testHdr with aeadId := 0x0002, aeadId_lt := by decide }
+    let badKdfHdr : OHTTPHeader := { testHdr with kdfId := 0x0002, kdfId_lt := by decide }
+    let badKemHdr : OHTTPHeader := { testHdr with kemId := 0x0010, kemId_lt := by decide }
+    let badDHKEM : DHKEMParams 7 (ZMod 7) :=
+      { testDHKEM with kemId := 0x0010, kemId_lt := by decide }
+    let dummyReq : EncapsulatedRequest := ⟨testHdr.toBytes, [0x01], [0x02]⟩
+    encapsulateRequest testDHKEM testSuite badAeadHdr (testDHKEM.pkOfSk skR7) reqMsg skE7 = none ∧
+    encapsulateRequest testDHKEM testSuite badKdfHdr (testDHKEM.pkOfSk skR7) reqMsg skE7 = none ∧
+    encapsulateRequest testDHKEM testSuite badKemHdr (testDHKEM.pkOfSk skR7) reqMsg skE7 = none ∧
+    encapsulateRequest badDHKEM testSuite testHdr (badDHKEM.pkOfSk skR7) reqMsg skE7 = none ∧
+    decapsulateRequest testDHKEM testSuite badAeadHdr skR7 dummyReq = none ∧
+    decapsulateRequest testDHKEM testSuite badKdfHdr skR7 dummyReq = none ∧
+    decapsulateRequest testDHKEM testSuite badKemHdr skR7 dummyReq = none ∧
+    decapsulateRequest badDHKEM testSuite testHdr skR7 dummyReq = none := by
+  intro reqMsg badAeadHdr badKdfHdr badKemHdr badDHKEM dummyReq
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact encapsulateRequest_eq_none_of_mismatch testDHKEM testSuite badAeadHdr _ reqMsg skE7
+      (Or.inr <| Or.inr <| Or.inr <| by decide)
+  · exact encapsulateRequest_eq_none_of_mismatch testDHKEM testSuite badKdfHdr _ reqMsg skE7
+      (Or.inr <| Or.inr <| Or.inl <| by decide)
+  · exact encapsulateRequest_eq_none_of_mismatch testDHKEM testSuite badKemHdr _ reqMsg skE7
+      (Or.inr <| Or.inl <| by decide)
+  · exact encapsulateRequest_eq_none_of_mismatch badDHKEM testSuite testHdr _ reqMsg skE7
+      (Or.inl <| by decide)
+  · exact decapsulateRequest_eq_none_of_mismatch testDHKEM testSuite badAeadHdr skR7 dummyReq
+      (Or.inr <| Or.inr <| Or.inr <| by decide)
+  · exact decapsulateRequest_eq_none_of_mismatch testDHKEM testSuite badKdfHdr skR7 dummyReq
+      (Or.inr <| Or.inr <| Or.inl <| by decide)
+  · exact decapsulateRequest_eq_none_of_mismatch testDHKEM testSuite badKemHdr skR7 dummyReq
+      (Or.inr <| Or.inl <| by decide)
+  · exact decapsulateRequest_eq_none_of_mismatch badDHKEM testSuite testHdr skR7 dummyReq
+      (Or.inl <| by decide)
+
+/-- Kernel-checked `decide` mismatch witness confirming `encapsulateRequest` evaluates directly to
+`none` on mismatched `aeadId`, `kdfId`, `kemId`, and `dhkem.kemId`. -/
+private example :
+    let reqMsg : List Byte := asciiBytes "GET /ohttp"
+    let badAeadHdr : OHTTPHeader := { testHdr with aeadId := 0x0002, aeadId_lt := by decide }
+    let badKdfHdr : OHTTPHeader := { testHdr with kdfId := 0x0002, kdfId_lt := by decide }
+    let badKemHdr : OHTTPHeader := { testHdr with kemId := 0x0010, kemId_lt := by decide }
+    let badDHKEM : DHKEMParams 7 (ZMod 7) :=
+      { testDHKEM with kemId := 0x0010, kemId_lt := by decide }
+    testHdr.matchesSuite testSuite = true ∧
+    badAeadHdr.matchesSuite testSuite = false ∧
+    encapsulateRequest testDHKEM testSuite badAeadHdr (testDHKEM.pkOfSk skR7) reqMsg skE7 = none ∧
+    encapsulateRequest testDHKEM testSuite badKdfHdr (testDHKEM.pkOfSk skR7) reqMsg skE7 = none ∧
+    encapsulateRequest testDHKEM testSuite badKemHdr (testDHKEM.pkOfSk skR7) reqMsg skE7 = none ∧
+    encapsulateRequest badDHKEM testSuite testHdr (badDHKEM.pkOfSk skR7) reqMsg skE7 = none := by
+  decide
 
 /-- Kernel-checked truncation contrast: truncating a 2-chunk Chunked OHTTP stream `[ct₀, ct₁]` to
 its 1-chunk prefix `[ct₀]` is **rejected** (`none`) under `chunkedOHTTPConfig` (which binds

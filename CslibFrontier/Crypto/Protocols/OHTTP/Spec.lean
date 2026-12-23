@@ -13,18 +13,18 @@ public import CslibFrontier.Crypto.Protocols.HPKE.Spec
 # Oblivious HTTP (RFC 9458): Byte-Level Specification and Functional Correctness
 
 This module formalizes the core byte-level specification of **Oblivious HTTP (OHTTP)**
-(M. Thomson and C. A. Wood, *Oblivious HTTP*, IETF RFC 9458, January 2024, Sections 4.3–4.4;
-locator not verified) directly on top of `CslibFrontier.Crypto.Protocols.HPKE.Spec` (RFC 9180,
-locator not verified), big-endian `I2OSP` ([RFC8017]), and deterministic nonce-based AEAD
+(M. Thomson and C. A. Wood, *Oblivious HTTP*, IETF RFC 9458, January 2024, Sections 4.1–4.4)
+directly on top of `CslibFrontier.Crypto.Protocols.HPKE.Spec` (RFC 9180, Sections 5.1–5.3),
+big-endian `I2OSP` ([RFC8017]), and deterministic nonce-based AEAD
 (`Cslib.Crypto.NonceCipher`, [BonehShoup2023]):
 
 1. **7-byte OHTTP request header (`OHTTPHeader`, `encodeHeader`):**
    `hdr = I2OSP(key_id, 1) || I2OSP(kem_id, 2) || I2OSP(kdf_id, 2) || I2OSP(aead_id, 2)`
-   with exact length `7` and prefix-free injectivity (`encodeHeader_append_inj`,
-   `encodeHeader_injective`).
+   with exact length `7`, prefix-free injectivity (`encodeHeader_append_inj`,
+   `encodeHeader_injective`), and suite consistency checking (`OHTTPHeader.matchesSuite`).
 2. **Domain-separated HPKE request `info` and exporter labels:**
    * Standard RFC 9458 request `info`: `"message/bhttp request" || 0x00 || hdr` (`ohttpRequestInfo`).
-   * Chunked OHTTP (`draft-ietf-ohai-chunked-ohttp`, locator not verified) request `info`:
+   * Chunked OHTTP (`draft-ietf-ohai-chunked-ohttp-08`, Section 6.1) request `info`:
      `"message/bhttp chunked request" || 0x00 || hdr` (`chunkedRequestInfo`).
    * Response exporter labels `"message/bhttp response"` (`ohttpResponseLabel`) and
      `"message/bhttp chunked response"` (`chunkedResponseLabel`), response expand labels `"key"`
@@ -48,8 +48,11 @@ in `RelaySecurity`, `Binding`, and `ChunkedSecurity`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.OHTTP.OHTTPHeader`, `Cslib.Crypto.Protocols.OHTTP.encodeHeader`,
-  `Cslib.Crypto.Protocols.OHTTP.OHTTPHeader.toBytes`: RFC 9458 7-byte request header.
+* `Cslib.Crypto.Protocols.OHTTP.OHTTPHeader`, `Cslib.Crypto.Protocols.OHTTP.OHTTPHeader.ofSuite`,
+  `Cslib.Crypto.Protocols.OHTTP.OHTTPHeader.matchesSuite`,
+  `Cslib.Crypto.Protocols.OHTTP.encodeHeader`,
+  `Cslib.Crypto.Protocols.OHTTP.OHTTPHeader.toBytes`: RFC 9458 7-byte request header and
+  ciphersuite consistency check.
 * `Cslib.Crypto.Protocols.OHTTP.ohttpRequestLabel`,
   `Cslib.Crypto.Protocols.OHTTP.ohttpResponseLabel`,
   `Cslib.Crypto.Protocols.OHTTP.chunkedRequestLabel`,
@@ -82,18 +85,24 @@ in `RelaySecurity`, `Binding`, and `ChunkedSecurity`.
   `Cslib.Crypto.Protocols.OHTTP.responseSalt_injective_of_length_eq`:
   header, request-`info`, cross-mode, and `salt = enc || response_nonce` domain separation.
 * `Cslib.Crypto.Protocols.OHTTP.deriveResponseKeys_lengths`: exact key and nonce lengths.
+* `Cslib.Crypto.Protocols.OHTTP.encapsulateRequest_eq_none_of_mismatch`,
+  `Cslib.Crypto.Protocols.OHTTP.encapsulateRequest_consistent_of_eq_some`,
+  `Cslib.Crypto.Protocols.OHTTP.decapsulateRequest_eq_none_of_mismatch`:
+  RFC 9458 Section 4.3 header-versus-suite and KEM consistency enforcement.
 * `Cslib.Crypto.Protocols.OHTTP.ohttp_decapsulateRequest_encapsulateRequest`,
   `Cslib.Crypto.Protocols.OHTTP.ohttp_decapsulateResponse_encapsulateResponse`,
   `Cslib.Crypto.Protocols.OHTTP.ohttp_roundTrip`: exact honest-run functional correctness.
 
 ## References
 
-* M. Thomson and C. A. Wood, *Oblivious HTTP*, IETF RFC 9458, January 2024, Sections 4.3–4.4
-  (locator not verified).
+* M. Thomson and C. A. Wood, *Oblivious HTTP*, IETF RFC 9458, January 2024, Sections 4.1–4.4 and
+  Appendix A.
 * T. Pauly and M. Thomson, *Chunked Oblivious HTTP Messages*, IETF Internet-Draft
-  `draft-ietf-ohai-chunked-ohttp` (locator not verified).
-* R. Barnes, K. Bhargavan, B. Lipp, and C. Wood, *Hybrid Public Key Encryption*, IETF RFC 9180,
-  February 2022, Sections 5.1–5.3 and 6.1 (locator not verified).
+  `draft-ietf-ohai-chunked-ohttp-08`, February 2026, Sections 4–6.
+* R. Barnes, K. Bhargavan, B. Lipp, and C. Wood, *Hybrid Public Key Encryption*, IRTF RFC 9180,
+  February 2022, Sections 5.1–5.3 and 6.1.
+* M. Thomson and C. A. Wood, *Binary Representation of HTTP Messages*, IETF RFC 9292, August 2022,
+  Section 7 (`"message/bhttp"` media type).
 * [H. Krawczyk and P. Eronen, *HMAC-based Extract-and-Expand Key Derivation Function (HKDF)*,
   RFC 5869, May 2010][RFC5869], Sections 2.2–2.3.
 * [K. Moriarty, B. Kaliski, J. Jonsson, and A. Rusch, *PKCS #1: RSA Cryptography Specifications
@@ -111,7 +120,7 @@ open Cslib.Crypto.Protocols.HPKE
 
 /-! ### 1. RFC 9458 7-byte header and domain-separation labels -/
 
-/-- RFC 9458 Section 4.3 (locator not verified) OHTTP request header identifying the gateway key
+/-- RFC 9458 Sections 4.1 (Figure 4) and 4.3 OHTTP request header identifying the gateway key
 configuration and HPKE ciphersuite `(key_id, kem_id, kdf_id, aead_id)`. -/
 structure OHTTPHeader where
   /-- 8-bit key configuration identifier `key_id`. -/
@@ -137,6 +146,25 @@ structure OHTTPHeader where
     OHTTPHeader :=
   ⟨keyId, hKey, suite.kemId, suite.kemId_lt, suite.kdfId, suite.kdfId_lt,
     suite.aeadId, suite.aeadId_lt⟩
+
+/-- Check whether an `OHTTPHeader` matches the ciphersuite identifiers `(kemId, kdfId, aeadId)` of
+`suite` (RFC 9458, Section 4.3). -/
+@[expose] def OHTTPHeader.matchesSuite (hdr : OHTTPHeader) (suite : HPKESuiteParams) : Bool :=
+  hdr.kemId == suite.kemId && hdr.kdfId == suite.kdfId && hdr.aeadId == suite.aeadId
+
+/-- `hdr.matchesSuite suite` holds if and only if `hdr` carries the exact `(kemId, kdfId, aeadId)`
+identifiers of `suite`. -/
+@[simp, scoped grind =] theorem OHTTPHeader.matchesSuite_iff (hdr : OHTTPHeader)
+    (suite : HPKESuiteParams) :
+    hdr.matchesSuite suite = true ↔
+      hdr.kemId = suite.kemId ∧ hdr.kdfId = suite.kdfId ∧ hdr.aeadId = suite.aeadId := by
+  simp [OHTTPHeader.matchesSuite, and_assoc]
+
+/-- `OHTTPHeader.ofSuite` always satisfies `OHTTPHeader.matchesSuite`. -/
+theorem OHTTPHeader.matchesSuite_ofSuite (keyId : ℕ) (hKey : keyId < 256)
+    (suite : HPKESuiteParams) :
+    (OHTTPHeader.ofSuite keyId hKey suite).matchesSuite suite = true := by
+  grind [OHTTPHeader.ofSuite]
 
 /-- Encode the 7-byte RFC 9458 request header
 `concat(I2OSP(key_id, 1), I2OSP(kem_id, 2), I2OSP(kdf_id, 2), I2OSP(aead_id, 2))`,
@@ -241,48 +269,47 @@ theorem OHTTPHeader.toBytes_injective : Function.Injective OHTTPHeader.toBytes :
   subst hk hm hd ha
   rfl
 
-/-- RFC 9458 Section 4.3 (locator not verified) request media-type label
-`"message/bhttp request"`. -/
+/-- RFC 9458 Section 4.3 request media-type label `"message/bhttp request"` (referencing the
+`"message/bhttp"` media type of RFC 9292 Section 7). -/
 @[expose] def ohttpRequestLabel : List Byte :=
   asciiBytes "message/bhttp request"
 
-/-- RFC 9458 Section 4.4 (locator not verified) response exporter context label
-`"message/bhttp response"`. -/
+/-- RFC 9458 Section 4.4 response exporter context label `"message/bhttp response"`. -/
 @[expose] def ohttpResponseLabel : List Byte :=
   asciiBytes "message/bhttp response"
 
-/-- `draft-ietf-ohai-chunked-ohttp` (locator not verified) chunked request media-type label
+/-- `draft-ietf-ohai-chunked-ohttp-08` Section 6.1 chunked request media-type label
 `"message/bhttp chunked request"`. -/
 @[expose] def chunkedRequestLabel : List Byte :=
   asciiBytes "message/bhttp chunked request"
 
-/-- `draft-ietf-ohai-chunked-ohttp` (locator not verified) chunked response exporter context label
+/-- `draft-ietf-ohai-chunked-ohttp-08` Section 6.2 chunked response exporter context label
 `"message/bhttp chunked response"`. -/
 @[expose] def chunkedResponseLabel : List Byte :=
   asciiBytes "message/bhttp chunked response"
 
-/-- RFC 9458 Section 4.4 (locator not verified) response AEAD key expand label `"key"`. -/
+/-- RFC 9458 Section 4.4 response AEAD key expand label `"key"`. -/
 @[expose] def responseKeyLabel : List Byte :=
   asciiBytes "key"
 
-/-- RFC 9458 Section 4.4 (locator not verified) response AEAD nonce expand label `"nonce"`. -/
+/-- RFC 9458 Section 4.4 response AEAD nonce expand label `"nonce"`. -/
 @[expose] def responseNonceLabel : List Byte :=
   asciiBytes "nonce"
 
-/-- `draft-ietf-ohai-chunked-ohttp` (locator not verified) final-chunk AAD sentinel `"final"`. -/
+/-- `draft-ietf-ohai-chunked-ohttp-08` Sections 6.1–6.2 final-chunk AAD sentinel `"final"`. -/
 @[expose] def chunkFinalAAD : List Byte :=
   asciiBytes "final"
 
-/-- RFC 9180 Section 5.3 (locator not verified) HPKE exporter expand label `"sec"`. -/
+/-- RFC 9180 Section 5.3 HPKE exporter expand label `"sec"`. -/
 @[expose] def hpkeExportLabel : List Byte :=
   asciiBytes "sec"
 
-/-- RFC 9458 Section 4.3 (locator not verified) HPKE request `info` parameter:
+/-- RFC 9458 Section 4.3 HPKE request `info` parameter:
 `"message/bhttp request" || 0x00 || hdr`. -/
 @[expose] def ohttpRequestInfo (hdr : List Byte) : List Byte :=
   ohttpRequestLabel ++ [0x00] ++ hdr
 
-/-- `draft-ietf-ohai-chunked-ohttp` (locator not verified) HPKE chunked request `info` parameter:
+/-- `draft-ietf-ohai-chunked-ohttp-08` Section 6.1 HPKE chunked request `info` parameter:
 `"message/bhttp chunked request" || 0x00 || hdr`. -/
 @[expose] def chunkedRequestInfo (hdr : List Byte) : List Byte :=
   chunkedRequestLabel ++ [0x00] ++ hdr
@@ -340,7 +367,7 @@ theorem hpkeContextExport_length {suite : HPKESuiteParams} {ctx : HPKEContext}
 
 /-! ### 3. RFC 9458 Sections 4.3–4.4 Request and Response Encapsulation -/
 
-/-- RFC 9458 Section 4.3 (locator not verified) encapsulated OHTTP request record:
+/-- RFC 9458 Sections 4.1 (Figure 4) and 4.3 encapsulated OHTTP request record:
 wire format is `header || enc || ciphertext`. -/
 structure EncapsulatedRequest where
   /-- 7-byte header
@@ -357,7 +384,7 @@ structure EncapsulatedRequest where
   r.header ++ r.enc ++ r.ciphertext
 
 /-- Symmetric AEAD key and base nonce `(aead_key, aead_nonce)` derived for an OHTTP response
-(RFC 9458, Section 4.4, locator not verified). -/
+(RFC 9458, Section 4.4). -/
 structure OHTTPResponseKeys where
   /-- Response AEAD key `aead_key` of length `Nk`. -/
   aeadKey : List Byte
@@ -365,7 +392,7 @@ structure OHTTPResponseKeys where
   aeadNonce : List Byte
   deriving DecidableEq
 
-/-- RFC 9458 Section 4.4 (locator not verified) encapsulated OHTTP response record:
+/-- RFC 9458 Sections 4.2 (Figure 6) and 4.4 encapsulated OHTTP response record:
 wire format is `response_nonce || ciphertext`. -/
 structure EncapsulatedResponse where
   /-- Random gateway `response_nonce` of length `max(Nk, Nn)`. -/
@@ -378,7 +405,7 @@ structure EncapsulatedResponse where
 @[expose] def EncapsulatedResponse.toBytes (r : EncapsulatedResponse) : List Byte :=
   r.responseNonce ++ r.ciphertext
 
-/-- RFC 9458 Section 4.4 (locator not verified) response secret and `response_nonce` byte length
+/-- RFC 9458 Sections 4.2 and 4.4 response secret and `response_nonce` byte length
 `max(Nk, Nn)`. -/
 @[expose] def responseSecretLen (suite : HPKESuiteParams) : ℕ :=
   max suite.nK suite.nN
@@ -396,7 +423,7 @@ theorem responseSecretLen_le (suite : HPKESuiteParams) :
     responseSecretLen suite ≤ suite.kdf.maxExpandLen :=
   max_le suite.nK_le suite.nN_le
 
-/-- RFC 9458 Section 4.4 (locator not verified) response HKDF salt `concat(enc, response_nonce)`. -/
+/-- RFC 9458 Section 4.4 response HKDF salt `concat(enc, response_nonce)`. -/
 @[expose] def responseSalt (enc responseNonce : List Byte) : List Byte :=
   enc ++ responseNonce
 
@@ -412,8 +439,9 @@ theorem responseSalt_injective_of_length_eq {enc₁ enc₂ rn₁ rn₂ : List By
     omega
   exact List.append_inj heq hlen
 
-/-- RFC 9458 Section 4.4 (locator not verified) response key derivation parameterized by exporter
-label (`ohttpResponseLabel` for standard OHTTP, `chunkedResponseLabel` for Chunked OHTTP):
+/-- RFC 9458 Section 4.4 response key derivation parameterized by exporter label
+(`ohttpResponseLabel` for standard OHTTP, `chunkedResponseLabel` for Chunked OHTTP per
+`draft-ietf-ohai-chunked-ohttp-08` Section 6.2):
 1. Checks `responseNonce.length = max(Nk, Nn)`.
 2. Exports `secret = ctx.Export(exportLabel, max(Nk, Nn))`.
 3. Computes `salt = enc || responseNonce` and `prk = KDF.Extract(salt, secret)`.
@@ -470,34 +498,82 @@ theorem deriveResponseKeys_lengths {suite : HPKESuiteParams} {ctx : HPKEContext}
     exact ⟨KDF.ByteKDF.length_of_expand_eq_some hak, KDF.ByteKDF.length_of_expand_eq_some han⟩
   · cases h
 
-/-- RFC 9458 Section 4.3 (locator not verified) client request encapsulation:
-constructs `hdr`, sets `info = "message/bhttp request\0" || hdr`, runs HPKE `SetupBaseS` and
-`ctx.Seal("", request)`, and returns the `EncapsulatedRequest` together with the retained HPKE
-sender context for response decapsulation. -/
+/-- RFC 9458 Section 4.3 client request encapsulation:
+verifies that `dhkem.kemId = suite.kemId` and `hdr` matches `(suite.kemId, suite.kdfId,
+suite.aeadId)`, constructs `hdr`, sets `info = "message/bhttp request\0" || hdr`, runs HPKE
+`SetupBaseS` (RFC 9180, Section 5.1.1) and `ctx.Seal("", request)` (RFC 9180, Section 5.2), and
+returns the `EncapsulatedRequest` together with the retained HPKE sender context for response
+decapsulation. -/
 @[expose] def encapsulateRequest {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
     [DecidableEq G] (dhkem : DHKEMParams q G) (suite : HPKESuiteParams) (hdr : OHTTPHeader)
     (pkR request : List Byte) (skE : (ZMod q)ˣ) :
-    Option (EncapsulatedRequest × HPKEContext) := do
-  let hdrBytes := hdr.toBytes
-  let (enc, ctx) ← setupBaseS dhkem suite pkR (ohttpRequestInfo hdrBytes) skE
-  let (ct, ctx') ← ctx.seal suite [] request
-  return (⟨hdrBytes, enc, ct⟩, ctx')
+    Option (EncapsulatedRequest × HPKEContext) :=
+  if dhkem.kemId == suite.kemId && hdr.matchesSuite suite then do
+    let hdrBytes := hdr.toBytes
+    let (enc, ctx) ← setupBaseS dhkem suite pkR (ohttpRequestInfo hdrBytes) skE
+    let (ct, ctx') ← ctx.seal suite [] request
+    return (⟨hdrBytes, enc, ct⟩, ctx')
+  else
+    none
 
-/-- RFC 9458 Section 4.3 (locator not verified) gateway request decapsulation:
-verifies that `req.header` matches `expectedHdr.toBytes`, sets
-`info = "message/bhttp request\0" || req.header`, runs HPKE `SetupBaseR` and `ctx.Open("", ct)`,
-and returns the decrypted request together with the retained HPKE receiver context. -/
+/-- RFC 9458 Section 4.3 gateway request decapsulation:
+verifies that `dhkem.kemId = suite.kemId`, `expectedHdr` matches `(suite.kemId, suite.kdfId,
+suite.aeadId)`, and `req.header` matches `expectedHdr.toBytes`, sets
+`info = "message/bhttp request\0" || req.header`, runs HPKE `SetupBaseR` (RFC 9180, Section 5.1.1)
+and `ctx.Open("", ct)` (RFC 9180, Section 5.2), and returns the decrypted request together with the
+retained HPKE receiver context. -/
 @[expose] def decapsulateRequest {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
     [DecidableEq G] (dhkem : DHKEMParams q G) (suite : HPKESuiteParams) (expectedHdr : OHTTPHeader)
     (skR : (ZMod q)ˣ) (req : EncapsulatedRequest) :
     Option (List Byte × HPKEContext) :=
-  if req.header == expectedHdr.toBytes then do
+  if dhkem.kemId == suite.kemId && expectedHdr.matchesSuite suite &&
+      req.header == expectedHdr.toBytes then do
     let ctx ← setupBaseR dhkem suite req.enc skR (ohttpRequestInfo req.header)
     ctx.open suite [] req.ciphertext
   else
     none
 
-/-- RFC 9458 Section 4.4 (locator not verified) gateway response encapsulation:
+/-- `encapsulateRequest` rejects any call where `dhkem.kemId ≠ suite.kemId` or `hdr` does not match
+`(suite.kemId, suite.kdfId, suite.aeadId)` (RFC 9458, Section 4.3). -/
+theorem encapsulateRequest_eq_none_of_mismatch {q : ℕ} {G : Type*} [AddCommGroup G]
+    [Module (ZMod q) G] [DecidableEq G] (dhkem : DHKEMParams q G) (suite : HPKESuiteParams)
+    (hdr : OHTTPHeader) (pkR request : List Byte) (skE : (ZMod q)ˣ)
+    (h : dhkem.kemId ≠ suite.kemId ∨ hdr.kemId ≠ suite.kemId ∨
+      hdr.kdfId ≠ suite.kdfId ∨ hdr.aeadId ≠ suite.aeadId) :
+    encapsulateRequest dhkem suite hdr pkR request skE = none := by
+  rcases h with h | h | h | h <;>
+    simp [encapsulateRequest, OHTTPHeader.matchesSuite, beq_eq_false_iff_ne.mpr h]
+
+/-- Every successful `encapsulateRequest` enforces `dhkem.kemId = suite.kemId`,
+`hdr.matchesSuite suite = true`, and `req.header = hdr.toBytes` (RFC 9458, Section 4.3). -/
+theorem encapsulateRequest_consistent_of_eq_some {q : ℕ} {G : Type*} [AddCommGroup G]
+    [Module (ZMod q) G] [DecidableEq G] {dhkem : DHKEMParams q G} {suite : HPKESuiteParams}
+    {hdr : OHTTPHeader} {pkR request : List Byte} {skE : (ZMod q)ˣ}
+    {req : EncapsulatedRequest} {ctx : HPKEContext}
+    (h : encapsulateRequest dhkem suite hdr pkR request skE = some (req, ctx)) :
+    dhkem.kemId = suite.kemId ∧ hdr.matchesSuite suite = true ∧ req.header = hdr.toBytes := by
+  unfold encapsulateRequest at h
+  split at h
+  · rename_i hcond
+    simp only [Bool.and_eq_true, beq_iff_eq] at hcond
+    simp only [Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
+      Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨_, _, _, _, rfl, _⟩ := h
+    exact ⟨hcond.1, hcond.2, rfl⟩
+  · cases h
+
+/-- `decapsulateRequest` rejects any call where `dhkem.kemId ≠ suite.kemId` or `expectedHdr` does
+not match `(suite.kemId, suite.kdfId, suite.aeadId)` (RFC 9458, Section 4.3). -/
+theorem decapsulateRequest_eq_none_of_mismatch {q : ℕ} {G : Type*} [AddCommGroup G]
+    [Module (ZMod q) G] [DecidableEq G] (dhkem : DHKEMParams q G) (suite : HPKESuiteParams)
+    (expectedHdr : OHTTPHeader) (skR : (ZMod q)ˣ) (req : EncapsulatedRequest)
+    (h : dhkem.kemId ≠ suite.kemId ∨ expectedHdr.kemId ≠ suite.kemId ∨
+      expectedHdr.kdfId ≠ suite.kdfId ∨ expectedHdr.aeadId ≠ suite.aeadId) :
+    decapsulateRequest dhkem suite expectedHdr skR req = none := by
+  rcases h with h | h | h | h <;>
+    simp [decapsulateRequest, OHTTPHeader.matchesSuite, beq_eq_false_iff_ne.mpr h]
+
+/-- RFC 9458 Section 4.4 gateway response encapsulation:
 derives `(aead_key, aead_nonce)` using `ohttpResponseLabel` and `enc || responseNonce`, and seals
 `response` with empty AAD. -/
 @[expose] def encapsulateResponse (suite : HPKESuiteParams) (ctx : HPKEContext)
@@ -506,7 +582,7 @@ derives `(aead_key, aead_nonce)` using `ohttpResponseLabel` and `enc || response
   let ct := suite.aead.encrypt keys.aeadKey response [] keys.aeadNonce
   return ⟨responseNonce, ct⟩
 
-/-- RFC 9458 Section 4.4 (locator not verified) client response decapsulation:
+/-- RFC 9458 Section 4.4 client response decapsulation:
 derives `(aead_key, aead_nonce)` using `ohttpResponseLabel` and `enc || resp.responseNonce`, and
 opens `resp.ciphertext` with empty AAD. -/
 @[expose] def decapsulateResponse (suite : HPKESuiteParams) (ctx : HPKEContext)
@@ -516,14 +592,17 @@ opens `resp.ciphertext` with empty AAD. -/
 
 /-! ### 4. Honest-run functional correctness (RFC 9458) -/
 
-/-- **RFC 9458 request round-trip correctness (Section 4.3, locator not verified):**
-whenever `dhkem.g ≠ 0`, `suite.aead.Correct`, and `0 < suite.nN`, `encapsulateRequest` succeeds
-with `(req, ctx)` and `decapsulateRequest` recovers the exact plaintext `request` AND the exact
-shared HPKE context `ctx` (including identical `exporterSecret`). -/
+/-- **RFC 9458 request round-trip correctness (Section 4.3):**
+whenever `dhkem.g ≠ 0`, `suite.aead.Correct`, `0 < suite.nN`, `dhkem.kemId = suite.kemId`, and
+`hdr.matchesSuite suite = true`, `encapsulateRequest` succeeds with `(req, ctx)` and
+`decapsulateRequest` recovers the exact plaintext `request` AND the exact shared HPKE context `ctx`
+(including identical `exporterSecret`). -/
 theorem ohttp_decapsulateRequest_encapsulateRequest {q : ℕ} {G : Type*} [AddCommGroup G]
     [Module (ZMod q) G] [DecidableEq G] (dhkem : DHKEMParams q G) (suite : HPKESuiteParams)
     (hg : dhkem.g ≠ 0) (hAead : suite.aead.Correct) (hnN : 0 < suite.nN)
-    (hdr : OHTTPHeader) (skR skE : (ZMod q)ˣ) (request : List Byte) :
+    (hdr : OHTTPHeader) (hKem : dhkem.kemId = suite.kemId)
+    (hHdr : hdr.matchesSuite suite = true)
+    (skR skE : (ZMod q)ˣ) (request : List Byte) :
     ∃ req ctx,
       encapsulateRequest dhkem suite hdr (dhkem.pkOfSk skR) request skE = some (req, ctx) ∧
         decapsulateRequest dhkem suite hdr skR req = some (request, ctx) := by
@@ -538,12 +617,12 @@ theorem ohttp_decapsulateRequest_encapsulateRequest {q : ℕ} {G : Type*} [AddCo
   obtain ⟨ct, ctx', hseal, hopen⟩ := hpkeContext_open_seal suite hAead
     (HPKEContext.ofKeySchedule ks) [] request hseq
   refine ⟨⟨hdr.toBytes, out.enc, ct⟩, ctx', ?_, ?_⟩
-  · simp only [encapsulateRequest, setupBaseS, Option.bind_eq_bind, Option.pure_def, henc, hks,
-      hseal, Option.bind_some]
-  · simp only [decapsulateRequest, beq_self_eq_true, ↓reduceIte, setupBaseR, Option.bind_eq_bind,
-      Option.pure_def, hdec, hks, hopen, Option.bind_some]
+  · simp only [encapsulateRequest, hKem, hHdr, beq_self_eq_true, Bool.and_self, ↓reduceIte,
+      setupBaseS, Option.bind_eq_bind, Option.pure_def, henc, hks, hseal, Option.bind_some]
+  · simp only [decapsulateRequest, hKem, hHdr, beq_self_eq_true, Bool.and_self, ↓reduceIte,
+      setupBaseR, Option.bind_eq_bind, Option.pure_def, hdec, hks, hopen, Option.bind_some]
 
-/-- **RFC 9458 response round-trip correctness (Section 4.4, locator not verified):**
+/-- **RFC 9458 response round-trip correctness (Section 4.4):**
 whenever `suite.aead.Correct` and `responseNonce.length = max(Nk, Nn)`, `encapsulateResponse`
 succeeds with `some resp` and `decapsulateResponse` recovers `some response`. -/
 theorem ohttp_decapsulateResponse_encapsulateResponse (suite : HPKESuiteParams)
@@ -559,14 +638,16 @@ theorem ohttp_decapsulateResponse_encapsulateResponse (suite : HPKESuiteParams)
   · simp only [decapsulateResponse, Option.bind_eq_bind, hkeys, Option.bind_some,
       hAead keys.aeadKey response [] keys.aeadNonce]
 
-/-- **End-to-end RFC 9458 Client–Gateway round-trip correctness (Sections 4.3–4.4, locator not
-verified):** encapsulating a request, decapsulating it at the gateway, encapsulating a response
-with the retained HPKE context, and decapsulating the response at the client recovers both
-`request` and `response` verbatim. -/
+/-- **End-to-end RFC 9458 Client–Gateway round-trip correctness (Sections 4.3–4.4):**
+encapsulating a request, decapsulating it at the gateway, encapsulating a response with the
+retained HPKE context, and decapsulating the response at the client recovers both `request` and
+`response` verbatim. -/
 theorem ohttp_roundTrip {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (dhkem : DHKEMParams q G) (suite : HPKESuiteParams)
     (hg : dhkem.g ≠ 0) (hAead : suite.aead.Correct) (hnN : 0 < suite.nN)
-    (hdr : OHTTPHeader) (skR skE : (ZMod q)ˣ) (request responseNonce response : List Byte)
+    (hdr : OHTTPHeader) (hKem : dhkem.kemId = suite.kemId)
+    (hHdr : hdr.matchesSuite suite = true)
+    (skR skE : (ZMod q)ˣ) (request responseNonce response : List Byte)
     (hrn : responseNonce.length = responseSecretLen suite) :
     ∃ req ctx resp,
       encapsulateRequest dhkem suite hdr (dhkem.pkOfSk skR) request skE = some (req, ctx) ∧
@@ -574,7 +655,8 @@ theorem ohttp_roundTrip {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) 
         encapsulateResponse suite ctx req.enc responseNonce response = some resp ∧
         decapsulateResponse suite ctx req.enc resp = some response := by
   obtain ⟨req, ctx, hEncReq, hDecReq⟩ :=
-    ohttp_decapsulateRequest_encapsulateRequest dhkem suite hg hAead hnN hdr skR skE request
+    ohttp_decapsulateRequest_encapsulateRequest dhkem suite hg hAead hnN hdr hKem hHdr skR skE
+      request
   obtain ⟨resp, hEncResp, hDecResp⟩ :=
     ohttp_decapsulateResponse_encapsulateResponse suite hAead ctx req.enc responseNonce response hrn
   exact ⟨req, ctx, resp, hEncReq, hDecReq, hEncResp, hDecResp⟩
