@@ -140,8 +140,8 @@ shared accounts, post one brief verdict comment (never call agent review human).
 #### Landmark-first work selection
 
 When queue pressure allows new PRs: (1) open PRs; (2) soundness/bug/CI issues; (3)
-[`ROADMAP.md`](../ROADMAP.md#landmark-theorems-in-priority-order) landmarks (#1212, #8364, #891,
-#892, #1213); (4) other `roadmap/*.md` directions and high-ROI hub/dedup refactors—ahead of leaf
+[`ROADMAP.md`](../ROADMAP.md#landmark-theorems-in-priority-order) landmarks (#1212, #891, #892,
+#1213); (4) other `roadmap/*.md` directions and high-ROI hub/dedup refactors—ahead of leaf
 splits or unlinked micro-lemmas.
 
 ## Working on changes
