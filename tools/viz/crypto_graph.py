@@ -21,15 +21,10 @@ embedded-JSON shell and theme tokens, alongside `crypto-graph.js`, `viz.css`, an
 
 from __future__ import annotations
 
-import argparse
 from collections import defaultdict, deque
-import datetime as dt
-import html
 import json
 from pathlib import Path
 import re
-import shutil
-import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -40,11 +35,9 @@ for _p in (str(HERE), str(TOOLS_DIR)):
 
 from _md_links import iter_md_links  # noqa: E402
 import history as h  # noqa: E402
+import page_util as pu  # noqa: E402
+from page_util import DEFAULT_REPO_URL, SITE_AREAS, resolve_repo_root, truncate as _truncate  # noqa: E402
 import repo_meta  # noqa: E402
-
-ASSETS = HERE / "site"
-DEFAULT_REPO_URL = "https://github.com/cslib-community/cslib-frontier"
-SITE_AREAS = [*h.AREAS, h.OTHER]
 
 TIER_ORDER = {
     "assumption": 0,
@@ -192,12 +185,6 @@ _SECURITY_TEST_RE = re.compile(
     r"not_[a-zA-Z0-9_]+_const|broken|counterexample|soundness)",
     re.I,
 )
-
-
-def _truncate(text: str, limit: int) -> str:
-    if len(text) <= limit:
-        return text
-    return text[: limit - 1].rstrip(" ,;:") + "…"
 
 
 def _strip_lean_comments(text: str) -> str:
@@ -1653,28 +1640,6 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
     }
 
 
-def _git_head_meta(repo_root: Path) -> tuple[str, int]:
-    """Return `(head_sha, commit_unix_timestamp)` falling back safely when `.git` is absent."""
-    try:
-        out = subprocess.check_output(
-            ["git", "-C", str(repo_root), "log", "-1", "--format=%H %ct"],
-            stderr=subprocess.DEVNULL,
-            text=True,
-            timeout=5,
-        ).strip()
-        parts = out.split()
-        if len(parts) == 2 and parts[1].isdigit():
-            return parts[0], int(parts[1])
-    except (OSError, subprocess.SubprocessError):
-        pass
-    return "000000000000", int(dt.datetime.now(dt.timezone.utc).timestamp())
-
-
-def _safe_json(obj) -> str:
-    # Escape `<` identically to `tools/viz/pages.py` to prevent `</script>` or `<!--` breakouts.
-    return json.dumps(obj, separators=(",", ":"), sort_keys=False).replace("<", "\\u003c")
-
-
 _INLINE_CSS = """<style>
 .cg-tiles { margin-bottom: 18px; }
 .cg-panel-bar {
@@ -1854,24 +1819,6 @@ and downstream dependents.</p>
   <aside class="card detail" id="cg-detail" aria-live="polite"></aside>
 </div>"""
 
-_SHELL = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title}</title>
-<meta name="description" content="{description}">
-<link rel="stylesheet" href="viz.css">
-{inline_css}
-</head><body>
-<main>
-{body}
-</main>
-<script id="data" type="application/json">{data}</script>
-<script src="viz.js"></script>
-<script src="crypto-graph.js"></script>
-</body></html>
-"""
-
-
 def write_crypto_graph_page(
     out_dir: Path,
     repo_root: Path,
@@ -1885,85 +1832,33 @@ def write_crypto_graph_page(
     stats: bool = False,
 ) -> Path:
     """Generate `crypto-graph.html` in `out_dir` and refresh required static assets."""
-    out_dir = Path(out_dir)
     repo_root = Path(repo_root).resolve()
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    for asset in ("crypto-graph.js", "viz.css", "viz.js"):
-        src = ASSETS / asset
-        if src.is_file():
-            shutil.copyfile(src, out_dir / asset)
-
-    head_sha, head_ts = _git_head_meta(repo_root)
-    meta = {
-        "sha": sha or head_sha,
-        "time": timestamp if timestamp is not None else head_ts,
-        "repoUrl": repo_url,
-        "apiRoot": "../",
-        "libRoot": "CslibFrontier",
-        "areas": SITE_AREAS,
-        "lean": lean,
-        "prs": prs,
-        "agents": agents,
-        "stats": stats,
-    }
-    graph_data = build_crypto_graph_data(repo_root)
-    payload = {"meta": meta, "graph": graph_data}
-
-    out_html = out_dir / "crypto-graph.html"
-    out_html.write_text(
-        _SHELL.format(
-            title=html.escape("Crypto reduction graph · cslib-frontier views"),
-            description=html.escape(
-                "Interactive cryptographic reduction graph tracing standards and protocols "
-                "through primitives to named hardness assumptions, PPT reduction witnesses, "
-                "registered results, and test-vector coverage."
-            ),
-            inline_css=_INLINE_CSS,
-            body=_PAGE_BODY.strip(),
-            data=_safe_json(payload),
+    return pu.write_shell_page(
+        out_dir, repo_root, html_name="crypto-graph.html",
+        assets=("crypto-graph.js", "viz.css", "viz.js"),
+        title="Crypto reduction graph · cslib-frontier views",
+        description=(
+            "Interactive cryptographic reduction graph tracing standards and protocols "
+            "through primitives to named hardness assumptions, PPT reduction witnesses, "
+            "registered results, and test-vector coverage."
         ),
-        encoding="utf-8",
+        inline_css=_INLINE_CSS, body=_PAGE_BODY, script="crypto-graph.js",
+        payload_key="graph", data=build_crypto_graph_data(repo_root),
+        sha=sha, timestamp=timestamp, repo_url=repo_url,
+        lean=lean, prs=prs, agents=agents, stats=stats, fallback_sha="000000000000",
     )
-    return out_html
-
-
-def resolve_repo_root(hint: Path) -> Path:
-    """Resolve the git repository root from a hint path (or fall back to `hint`)."""
-    hint = hint.resolve()
-    try:
-        out = subprocess.check_output(
-            ["git", "-C", str(hint), "rev-parse", "--show-toplevel"],
-            stderr=subprocess.DEVNULL,
-            text=True,
-            timeout=5,
-        ).strip()
-        if out:
-            return Path(out)
-    except (OSError, subprocess.SubprocessError):
-        pass
-    return hint
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(
-        description="Generate the interactive crypto assumption-to-standard reduction graph page."
+    ap = pu.make_page_argparser(
+        "Generate the interactive crypto assumption-to-standard reduction graph page.",
+        "crypto-graph.html",
     )
-    ap.add_argument("--out", type=Path, required=True, help="output directory for crypto-graph.html")
-    ap.add_argument(
-        "--repo",
-        type=Path,
-        default=HERE.parent.parent,
-        help="repository root (defaults to parent of tools/viz)",
-    )
-    ap.add_argument("--repo-url", default=DEFAULT_REPO_URL, help="repository URL for source links")
     args = ap.parse_args(argv)
-
-    repo_root = resolve_repo_root(args.repo)
-    out_path = write_crypto_graph_page(args.out, repo_root, repo_url=args.repo_url)
-    raw = out_path.read_text(encoding="utf-8")
-    m = re.search(r'<script id="data" type="application/json">(.*?)</script>', raw, re.S)
-    summary = json.loads(m.group(1))["graph"]["summary"] if m else {}
+    out_path = write_crypto_graph_page(
+        args.out, resolve_repo_root(args.repo), repo_url=args.repo_url
+    )
+    summary = pu.read_embedded_data(out_path).get("graph", {}).get("summary", {})
     size_kb = out_path.stat().st_size / 1024
     print(
         f"wrote {out_path} ({size_kb:.1f} KB): "

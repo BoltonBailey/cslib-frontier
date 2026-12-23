@@ -18,14 +18,9 @@ Emits `<out>/barriers.html` with CSP/XSS-safe embedded JSON alongside `barriers.
 
 from __future__ import annotations
 
-import argparse
 from collections import Counter
-import datetime as dt
-import json
 from pathlib import Path
 import re
-import shutil
-import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -37,12 +32,11 @@ for _p in (str(HERE), str(TOOLS_DIR), str(SCRIPTS_DIR)):
 
 import history as h  # noqa: E402
 import lean_census as lc  # noqa: E402
+import page_util as pu  # noqa: E402
+from page_util import DEFAULT_REPO_URL, resolve_repo_root, truncate as _truncate  # noqa: E402
 import repo_meta as rm  # noqa: E402
 import results_registry as registry  # noqa: E402
 
-ASSETS = HERE / "site"
-DEFAULT_REPO_URL = "https://github.com/cslib-community/cslib-frontier"
-SITE_AREAS = [*h.AREAS, h.OTHER]
 DATA_PLACEHOLDER = "<!-- CSLIB_BARRIERS_DATA -->"
 _SIG_MAX_CHARS = 480
 _SCOPE_MAX_CHARS = 360
@@ -291,49 +285,6 @@ _NON_BARRIER_IDS = frozenset({
     "middle-slice-lower-bound-mod-two",
     "cai-furer-immerman-linear-width",
 })
-
-
-def _safe_json(obj: object) -> str:
-    return json.dumps(obj, separators=(",", ":")).replace("<", "\\u003c")
-
-
-def _truncate(text: str, limit: int) -> str:
-    cleaned = text.strip()
-    if len(cleaned) <= limit:
-        return cleaned
-    return cleaned[: limit - 1].rstrip(" ,;:") + "…"
-
-
-def _git_head_meta(repo: Path) -> tuple[str, int]:
-    try:
-        out = subprocess.check_output(
-            ["git", "-C", str(repo), "log", "-1", "--format=%H %ct"],
-            stderr=subprocess.DEVNULL,
-            text=True,
-            timeout=5,
-        ).strip()
-        parts = out.split()
-        if len(parts) == 2:
-            return parts[0], int(parts[1])
-    except (OSError, subprocess.SubprocessError, ValueError):
-        pass
-    return "0" * 40, int(dt.datetime.now(dt.timezone.utc).timestamp())
-
-
-def resolve_repo_root(hint: Path) -> Path:
-    hint = hint.resolve()
-    try:
-        out = subprocess.check_output(
-            ["git", "-C", str(hint), "rev-parse", "--show-toplevel"],
-            stderr=subprocess.DEVNULL,
-            text=True,
-            timeout=5,
-        ).strip()
-        if out:
-            return Path(out)
-    except (OSError, subprocess.SubprocessError):
-        pass
-    return hint
 
 
 def classify_barrier_pillar(entry: dict) -> str | None:
@@ -847,80 +798,27 @@ def write_barriers_page(
     emit_json: bool = False,
 ) -> Path:
     """Render `barriers.html` and static assets into `out_dir`."""
-    out_dir = out_dir.resolve()
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    for asset in ("barriers.js", "barriers.css", "viz.css", "viz.js"):
-        src = ASSETS / asset
-        if src.is_file():
-            shutil.copyfile(src, out_dir / asset)
-
-    head_sha, head_ts = _git_head_meta(repo_root)
-    meta = {
-        "sha": sha or head_sha,
-        "time": timestamp if timestamp is not None else head_ts,
-        "repoUrl": repo_url,
-        "apiRoot": "../",
-        "libRoot": "CslibFrontier",
-        "areas": SITE_AREAS,
-        "lean": lean,
-        "prs": prs,
-        "agents": agents,
-        "stats": stats,
-    }
-    barriers_payload = build_barriers_data(
-        repo_root, results_payload=results_payload, ctx=ctx
+    return pu.write_template_page(
+        out_dir, repo_root, html_name="barriers.html",
+        assets=("barriers.js", "barriers.css", "viz.css", "viz.js"),
+        placeholder=DATA_PLACEHOLDER, payload_key="barriers",
+        data=build_barriers_data(repo_root, results_payload=results_payload, ctx=ctx),
+        emit_json_name="barriers-data.json" if emit_json else None,
+        sha=sha, timestamp=timestamp, repo_url=repo_url,
+        lean=lean, prs=prs, agents=agents, stats=stats,
     )
-    payload = {"meta": meta, "barriers": barriers_payload}
-
-    template_path = ASSETS / "barriers.html"
-    template = template_path.read_text(encoding="utf-8")
-    embedded = _safe_json(payload)
-    if DATA_PLACEHOLDER in template:
-        rendered = template.replace(DATA_PLACEHOLDER, embedded, 1)
-    else:
-        rendered = template.replace(
-            '<script id="data" type="application/json">{}</script>',
-            f'<script id="data" type="application/json">{embedded}</script>',
-            1,
-        )
-
-    out_html = out_dir / "barriers.html"
-    out_html.write_text(rendered, encoding="utf-8")
-    if emit_json:
-        (out_dir / "barriers-data.json").write_text(
-            json.dumps(payload, separators=(",", ":")),
-            encoding="utf-8",
-        )
-    return out_html
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(
-        description="Build the Formal Complexity-Barrier Dashboard page."
-    )
-    ap.add_argument("--out", type=Path, required=True, help="output directory for barriers.html")
-    ap.add_argument(
-        "--repo",
-        type=Path,
-        default=HERE.parents[1],
-        help="repository root (defaults to parent of tools/viz)",
-    )
-    ap.add_argument("--repo-url", default=DEFAULT_REPO_URL, help="repository URL for source links")
-    ap.add_argument(
-        "--emit-json",
-        action="store_true",
-        help="also write barriers-data.json alongside barriers.html",
+    ap = pu.make_page_argparser(
+        "Build the Formal Complexity-Barrier Dashboard page.",
+        "barriers.html", emit_json_name="barriers-data.json",
     )
     args = ap.parse_args(argv)
-
-    repo_root = resolve_repo_root(args.repo)
     out_path = write_barriers_page(
-        args.out, repo_root, repo_url=args.repo_url, emit_json=args.emit_json
+        args.out, resolve_repo_root(args.repo), repo_url=args.repo_url, emit_json=args.emit_json
     )
-    raw = out_path.read_text(encoding="utf-8")
-    m = re.search(r'<script id="data" type="application/json">(.*?)</script>', raw, re.S)
-    s = json.loads(m.group(1))["barriers"]["summary"] if m else {}
+    s = pu.read_embedded_data(out_path).get("barriers", {}).get("summary", {})
     size_kb = out_path.stat().st_size / 1024
     by_p = s.get("by_pillar", {})
     print(

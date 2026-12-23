@@ -31,14 +31,9 @@ identically on static hosts (`cslib.io`) and opened from disk.
 
 from __future__ import annotations
 
-import argparse
 from collections import Counter, defaultdict
-import datetime as dt
-import json
 from pathlib import Path
 import re
-import shutil
-import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -50,13 +45,12 @@ for _p in (str(HERE), str(TOOLS_DIR), str(SCRIPTS_DIR)):
 
 import history as h  # noqa: E402
 import lean_census as lc  # noqa: E402
+import page_util as pu  # noqa: E402
+from page_util import DEFAULT_REPO_URL, SITE_AREAS, resolve_repo_root, truncate as _truncate  # noqa: E402
 import repo_meta as rm  # noqa: E402
 import results_registry as registry  # noqa: E402
 import standards as standards_mod  # noqa: E402
 
-ASSETS = HERE / "site"
-DEFAULT_REPO_URL = "https://github.com/cslib-community/cslib-frontier"
-SITE_AREAS = [*h.AREAS, h.OTHER]
 STANDARD_AXIOMS: tuple[str, ...] = ("propext", "Classical.choice", "Quot.sound")
 STANDARD_AXIOM_SET = frozenset(STANDARD_AXIOMS)
 DATA_PLACEHOLDER = "<!-- CSLIB_SEARCH_DATA -->"
@@ -91,54 +85,8 @@ _SIG_MAX_CHARS = 520
 _DOC_MAX_CHARS = 320
 
 
-def _safe_json(obj: object) -> str:
-    """Serialize JSON safely for inline `<script>` embedding."""
-    return json.dumps(obj, separators=(",", ":")).replace("<", "\\u003c")
-
-
-def _truncate(text: str, limit: int) -> str:
-    cleaned = text.strip()
-    if len(cleaned) <= limit:
-        return cleaned
-    return cleaned[: limit - 1].rstrip(" ,;:") + "…"
-
-
 def _line_number(text: str, offset: int) -> int:
     return text.count("\n", 0, offset) + 1
-
-
-def _git_head_meta(repo: Path) -> tuple[str, int]:
-    """Return `(sha, unix_commit_time)` from git HEAD, falling back cleanly."""
-    try:
-        out = subprocess.check_output(
-            ["git", "-C", str(repo), "log", "-1", "--format=%H %ct"],
-            stderr=subprocess.DEVNULL,
-            text=True,
-            timeout=5,
-        ).strip()
-        parts = out.split()
-        if len(parts) == 2:
-            return parts[0], int(parts[1])
-    except (OSError, subprocess.SubprocessError, ValueError):
-        pass
-    return "0" * 40, int(dt.datetime.now(dt.timezone.utc).timestamp())
-
-
-def resolve_repo_root(hint: Path) -> Path:
-    """Resolve the git repository root from a hint path (or fall back to `hint`)."""
-    hint = hint.resolve()
-    try:
-        out = subprocess.check_output(
-            ["git", "-C", str(hint), "rev-parse", "--show-toplevel"],
-            stderr=subprocess.DEVNULL,
-            text=True,
-            timeout=5,
-        ).strip()
-        if out:
-            return Path(out)
-    except (OSError, subprocess.SubprocessError):
-        pass
-    return hint
 
 
 def scan_axiom_guards(repo: Path) -> dict[str, dict]:
@@ -971,96 +919,36 @@ def write_search_page(
     emit_json: bool = False,
 ) -> Path:
     """Render `search.html` and its static assets into `out_dir` (plus `search-data.json` when `emit_json`)."""
-    out_dir = out_dir.resolve()
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    for asset in ("search.js", "trust-card.js", "search.css", "viz.css", "viz.js"):
-        src = ASSETS / asset
-        if src.is_file():
-            shutil.copyfile(src, out_dir / asset)
-
-    head_sha, head_ts = _git_head_meta(repo_root)
-    meta = {
-        "sha": sha or head_sha,
-        "time": timestamp if timestamp is not None else head_ts,
-        "repoUrl": repo_url,
-        "apiRoot": "../",
-        "libRoot": "CslibFrontier",
-        "areas": SITE_AREAS,
-        "lean": lean,
-        "prs": prs,
-        "agents": agents,
-        "stats": stats,
-    }
     search_payload = build_search_data(
-        repo_root,
-        results_payload=results_payload,
-        standards_payload=standards_payload,
-        ctx=ctx,
-        census=census,
-        max_extra_decls=max_extra_decls,
+        repo_root, results_payload=results_payload, standards_payload=standards_payload,
+        ctx=ctx, census=census, max_extra_decls=max_extra_decls,
     )
-    compact = compact_search_payload(search_payload)
-    payload = {"meta": meta, "search": compact}
-
-    template_path = ASSETS / "search.html"
-    template = template_path.read_text(encoding="utf-8")
-    embedded = _safe_json(payload)
-    if DATA_PLACEHOLDER in template:
-        rendered = template.replace(DATA_PLACEHOLDER, embedded, 1)
-    else:
-        rendered = template.replace(
-            '<script id="data" type="application/json">{}</script>',
-            f'<script id="data" type="application/json">{embedded}</script>',
-            1,
-        )
-
-    out_html = out_dir / "search.html"
-    out_html.write_text(rendered, encoding="utf-8")
-    if emit_json:
-        (out_dir / "search-data.json").write_text(
-            json.dumps(payload, separators=(",", ":")),
-            encoding="utf-8",
-        )
-    return out_html
+    return pu.write_template_page(
+        out_dir, repo_root, html_name="search.html",
+        assets=("search.js", "trust-card.js", "search.css", "viz.css", "viz.js"),
+        placeholder=DATA_PLACEHOLDER, payload_key="search",
+        data=compact_search_payload(search_payload),
+        emit_json_name="search-data.json" if emit_json else None,
+        sha=sha, timestamp=timestamp, repo_url=repo_url,
+        lean=lean, prs=prs, agents=agents, stats=stats,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(
-        description="Build the In-Browser Theorem Search & Kernel-Trust Cards page."
+    ap = pu.make_page_argparser(
+        "Build the In-Browser Theorem Search & Kernel-Trust Cards page.",
+        "search.html", emit_json_name="search-data.json",
     )
-    ap.add_argument("--out", type=Path, required=True, help="output directory for search.html")
     ap.add_argument(
-        "--repo",
-        type=Path,
-        default=HERE.parents[1],
-        help="repository root (defaults to parent of tools/viz)",
-    )
-    ap.add_argument("--repo-url", default=DEFAULT_REPO_URL, help="repository URL for source links")
-    ap.add_argument(
-        "--max-extra-decls",
-        type=int,
-        default=1200,
+        "--max-extra-decls", type=int, default=1200,
         help="cap on additional library headline declarations beyond registered results",
     )
-    ap.add_argument(
-        "--emit-json",
-        action="store_true",
-        help="also write search-data.json alongside search.html",
-    )
     args = ap.parse_args(argv)
-
-    repo_root = resolve_repo_root(args.repo)
     out_path = write_search_page(
-        args.out,
-        repo_root,
-        repo_url=args.repo_url,
-        max_extra_decls=args.max_extra_decls,
-        emit_json=args.emit_json,
+        args.out, resolve_repo_root(args.repo), repo_url=args.repo_url,
+        max_extra_decls=args.max_extra_decls, emit_json=args.emit_json,
     )
-    raw = out_path.read_text(encoding="utf-8")
-    m = re.search(r'<script id="data" type="application/json">(.*?)</script>', raw, re.S)
-    s = json.loads(m.group(1))["search"]["summary"] if m else {}
+    s = pu.read_embedded_data(out_path).get("search", {}).get("summary", {})
     size_kb = out_path.stat().st_size / 1024
     print(
         f"wrote {out_path} ({size_kb:.1f} KB): "
