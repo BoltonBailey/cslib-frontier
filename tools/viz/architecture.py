@@ -33,8 +33,6 @@ from collections import Counter, defaultdict
 import datetime as dt
 import json
 from pathlib import Path
-import re
-import subprocess
 import sys
 from typing import Any
 
@@ -48,20 +46,20 @@ for _p in (str(HERE), str(SCRIPTS_DIR)):
 import check_foundations_layering as cfl  # noqa: E402
 import history as h  # noqa: E402
 import proof_lengths as pl  # noqa: E402
+from quality import (  # noqa: E402
+    CAMPAIGN_BASELINE,
+    CAMPAIGN_CHECKPOINTS,
+    INIT_MODULE,
+    MONOLITH_CAP,
+    MONOLITH_WARN,
+    _NULL_SHA,
+    batch_cat_files as _batch_cat_files,
+    read_campaign_commits,
+)
 
-INIT_MODULE = "CslibFrontier.Init"
-MONOLITH_WARN = 1500
-MONOLITH_CAP = 2000  # Strict `lines > 2000` matches `scripts/check_hygiene.py --max-lines 2000`.
 CRITICAL_REACH = 1000  # Unrestricted transitive library import reach tier.
 HIGH_REACH = 500
 MODERATE_REACH = 100
-
-CAMPAIGN_BASELINE = "913c03fc6f"
-CAMPAIGN_CHECKPOINTS = (
-    {"label": "Checkpoint 1", "target": 50_000, "note": "compare approaches across areas"},
-    {"label": "10% goal", "target": 355_397, "note": "10% of 913c03fc6f baseline"},
-    {"label": "20% stretch", "target": 710_793, "note": "20% stretch goal"},
-)
 
 # Deterministic architectural layer assignment (0 = Foundation, 1 = Core, 2 = Applied Domains).
 AREA_TIERS: dict[str, int] = {
@@ -84,11 +82,6 @@ TIER_LABELS: tuple[str, ...] = (
     "Tier 2 · Algorithms, Complexity, Crypto & Domains",
 )
 
-_PR_RE = re.compile(r"\(#(\d+)\)")
-_CAMPAIGN_ISSUE_RE = re.compile(r"#(?:18835|18890)\b")
-_REFACTOR_SUBJECT_RE = re.compile(r'^(?:revert\s+"?)?refactor\b', re.IGNORECASE)
-_NULL_SHA = "0" * 40
-
 
 def short_module(module: str) -> str:
     """Return the `site_data.modules()` short key (without the `CslibFrontier.` prefix)."""
@@ -103,47 +96,6 @@ def _hub_tier(reach_val: int) -> str:
     if reach_val >= MODERATE_REACH:
         return "moderate"
     return "normal"
-
-
-def _batch_cat_files(
-    repo: Path, blob_specs: list[str], *, chunk_size: int = 500
-) -> dict[str, bytes]:
-    """Read git objects via chunked `git cat-file --batch` calls (immune to OS pipe deadlocks)."""
-    unique = list(dict.fromkeys(blob_specs))
-    if not unique:
-        return {}
-    out: dict[str, bytes] = {}
-    for start in range(0, len(unique), chunk_size):
-        chunk = unique[start : start + chunk_size]
-        proc = subprocess.run(
-            ["git", "-C", str(repo), "cat-file", "--batch"],
-            input=("\n".join(chunk) + "\n").encode("utf-8"),
-            capture_output=True,
-            check=False,
-        )
-        buf = proc.stdout
-        pos = 0
-        n = len(buf)
-        for spec in chunk:
-            nl = buf.find(b"\n", pos)
-            if nl < 0:
-                break
-            header = buf[pos:nl].decode("utf-8", errors="replace").strip()
-            pos = nl + 1
-            parts = header.split()
-            if len(parts) >= 2 and parts[1] == "missing":
-                continue
-            if len(parts) < 3:
-                continue
-            try:
-                size = int(parts[2])
-            except ValueError:
-                break
-            if pos + size > n:
-                break
-            out[spec] = buf[pos : pos + size]
-            pos += size + 1  # skip trailing LF
-    return out
 
 
 def _exact_upward_leaks(
@@ -287,62 +239,10 @@ def _campaign_progress(repo: Path, head_sha: str) -> dict[str, Any]:
         "linked_commits": [],
         "top_refactor_commits": [],
     }
-    if not repo.is_dir():
+    parsed = read_campaign_commits(repo, head_sha, CAMPAIGN_BASELINE, include_empty=True)
+    if parsed is None:
         return unavailable
-
-    chk = subprocess.run(
-        ["git", "-C", str(repo), "merge-base", "--is-ancestor", CAMPAIGN_BASELINE, head_sha],
-        capture_output=True,
-    )
-    if chk.returncode != 0:
-        return unavailable
-
-    log_proc = subprocess.run(
-        [
-            "git", "-C", str(repo), "log", "--first-parent", "--diff-merges=first-parent",
-            "--reverse", "--raw", "--no-renames", "--no-abbrev",
-            "--format=%x1eCOMMIT%x1f%H%x1f%ct%x1f%s%x1f%b%x1d",
-            f"{CAMPAIGN_BASELINE}..{head_sha}",
-            "--", "CslibFrontier/",
-        ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    if log_proc.returncode != 0:
-        return unavailable
-
-    commits: list[dict[str, Any]] = []
-    for rec in log_proc.stdout.split("\x1eCOMMIT\x1f"):
-        if not rec or "\x1d" not in rec:
-            continue
-        header, raw_block = rec.split("\x1d", 1)
-        h_parts = header.split("\x1f", 3)
-        if len(h_parts) < 4:
-            continue
-        sha, ct_s, subject, body = h_parts
-        is_linked = bool(_CAMPAIGN_ISSUE_RE.search(subject) or _CAMPAIGN_ISSUE_RE.search(body))
-        is_refactor = bool(_REFACTOR_SUBJECT_RE.match(subject))
-        if not (is_linked or is_refactor):
-            continue
-        changes: list[tuple[str, str, str]] = []
-        for line in raw_block.splitlines():
-            if not line.startswith(":"):
-                continue
-            meta_part, _, path_part = line.partition("\t")
-            parts = meta_part.split()
-            if len(parts) >= 5 and path_part.endswith(".lean"):
-                changes.append((path_part, parts[2], parts[3]))
-        commits.append({
-            "sha": sha,
-            "ct": int(ct_s),
-            "date": dt.datetime.fromtimestamp(int(ct_s), dt.timezone.utc).date().isoformat(),
-            "subject": subject,
-            "is_linked": is_linked,
-            "is_refactor": is_refactor,
-            "changes": changes,
-        })
+    _, commits = parsed
 
     blob_shas: list[str] = []
     for c in commits:
@@ -382,40 +282,34 @@ def _campaign_progress(repo: Path, head_sha: str) -> dict[str, Any]:
         d_ge1500 = 0
         areas_hit: Counter[str] = Counter()
         for path, old_sha, new_sha in c["changes"]:
-            old_p = get_proofs(old_sha, path)
-            new_p = get_proofs(new_sha, path)
-            saved += old_p - new_p
+            saved += get_proofs(old_sha, path) - get_proofs(new_sha, path)
             old_l = get_lines(old_sha)
             new_l = get_lines(new_sha)
             d_gt2k += int(new_l > MONOLITH_CAP) - int(old_l > MONOLITH_CAP)
             d_ge1500 += int(new_l >= MONOLITH_WARN) - int(old_l >= MONOLITH_WARN)
             areas_hit[h.area_of(path)] += 1
 
-        pr_m = _PR_RE.search(c["subject"])
-        area = areas_hit.most_common(1)[0][0] if areas_hit else h.OTHER
         row = {
             "sha": c["sha"][:10],
             "date": c["date"],
-            "pr": int(pr_m.group(1)) if pr_m else None,
-            "area": area,
+            "pr": c["pr"],
+            "area": areas_hit.most_common(1)[0][0] if areas_hit else h.OTHER,
             "subject": c["subject"],
             "proof_saved": saved,
             "gt_2000_delta": d_gt2k,
             "ge_1500_delta": d_ge1500,
             "files": len(c["changes"]),
         }
-        if c["is_linked"]:
-            linked_totals["commits"] += 1
-            linked_totals["proof_saved"] += saved
-            linked_totals["gt_2000_delta"] += d_gt2k
-            linked_totals["ge_1500_delta"] += d_ge1500
-            linked_rows.append(row)
-        if c["is_refactor"]:
-            refactor_totals["commits"] += 1
-            refactor_totals["proof_saved"] += saved
-            refactor_totals["gt_2000_delta"] += d_gt2k
-            refactor_totals["ge_1500_delta"] += d_ge1500
-            refactor_rows.append(row)
+        for active, totals, rows in (
+            (c["is_tagged"], linked_totals, linked_rows),
+            (c["is_refactor"], refactor_totals, refactor_rows),
+        ):
+            if active:
+                totals["commits"] += 1
+                totals["proof_saved"] += saved
+                totals["gt_2000_delta"] += d_gt2k
+                totals["ge_1500_delta"] += d_ge1500
+                rows.append(row)
 
     linked_rows.sort(key=lambda r: (-r["proof_saved"], r["date"]))
     refactor_rows.sort(key=lambda r: (-r["proof_saved"], r["date"]))

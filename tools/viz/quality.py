@@ -47,7 +47,6 @@ import re
 import statistics
 import subprocess
 import sys
-import threading
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
@@ -266,45 +265,42 @@ def _has_git_ref(repo: Path, ref: str) -> bool:
     return r.returncode == 0
 
 
-def _read_blobs_batch(repo: Path, shas: list[str]) -> dict[str, bytes]:
-    """Read many git blobs in a single `git cat-file --batch` invocation."""
-    if not shas:
+def batch_cat_files(
+    repo: Path, blob_specs: list[str], *, chunk_size: int = 500
+) -> dict[str, bytes]:
+    """Read git objects via chunked `git cat-file --batch` calls (immune to OS pipe deadlocks)."""
+    unique = list(dict.fromkeys(blob_specs))
+    if not unique:
         return {}
-    unique = sorted(set(shas))
-    payload = ("\n".join(unique) + "\n").encode("ascii")
     out: dict[str, bytes] = {}
-
-    with subprocess.Popen(
-        ["git", "-C", str(repo), "cat-file", "--batch"],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-    ) as proc:
-        assert proc.stdin is not None and proc.stdout is not None
-
-        def _writer() -> None:
-            try:
-                proc.stdin.write(payload)
-            except BrokenPipeError:
-                pass
-            finally:
-                proc.stdin.close()
-
-        t = threading.Thread(target=_writer, daemon=True)
-        t.start()
-        stdout = proc.stdout
-        for _ in unique:
-            header = stdout.readline()
-            if not header:
+    for start in range(0, len(unique), chunk_size):
+        chunk = unique[start : start + chunk_size]
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "cat-file", "--batch"],
+            input=("\n".join(chunk) + "\n").encode("utf-8"),
+            capture_output=True,
+            check=False,
+        )
+        buf = proc.stdout
+        pos = 0
+        n = len(buf)
+        for spec in chunk:
+            nl = buf.find(b"\n", pos)
+            if nl < 0:
                 break
-            parts = header.decode("ascii", "replace").strip().split()
+            header = buf[pos:nl].decode("utf-8", errors="replace").strip()
+            pos = nl + 1
+            parts = header.split()
             if len(parts) < 3 or parts[1] == "missing":
                 continue
-            sha = parts[0]
-            size = int(parts[2])
-            data = stdout.read(size)
-            stdout.read(1)  # trailing LF
-            out[sha] = data
-        t.join()
+            try:
+                size = int(parts[2])
+            except ValueError:
+                break
+            if pos + size > n:
+                break
+            out[spec] = buf[pos : pos + size]
+            pos += size + 1  # skip trailing LF
     return out
 
 
@@ -335,7 +331,7 @@ def _load_texts(repo: Path, ref: str | None, entries: list[tuple[str, str]]) -> 
     if not entries:
         return []
     if ref is not None and entries[0][1]:
-        blobs = _read_blobs_batch(repo, [sha for _, sha in entries])
+        blobs = batch_cat_files(repo, [sha for _, sha in entries])
         return [
             (path, blobs[sha].decode("utf-8", "replace"))
             for path, sha in entries
@@ -429,6 +425,91 @@ def _cumulative_series(by_date_delta: dict[str, int]) -> dict[str, list]:
     return {"dates": dates, "cumulative_saved": vals}
 
 
+def read_campaign_commits(
+    repo: Path,
+    ref: str | None,
+    baseline_sha: str,
+    *,
+    include_empty: bool = False,
+) -> tuple[int, list[dict[str, Any]]] | None:
+    """Read first-parent `#18835`/`#18890` and `refactor` commits since `baseline_sha`.
+
+    Returns `(total_commits, selected_commits)` or `None` when `baseline_sha` is not an ancestor
+    of `ref`. Uses `--first-parent --diff-merges=first-parent` and `%ct` committer timestamps so
+    squash-merged PRs plot on their landing date and merge commits emit diffs consistently.
+    """
+    if (
+        ref is None
+        or not repo.is_dir()
+        or not _has_git_ref(repo, ref)
+        or not _has_git_ref(repo, baseline_sha)
+    ):
+        return None
+    anc = subprocess.run(
+        ["git", "-C", str(repo), "merge-base", "--is-ancestor", baseline_sha, ref],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    if anc.returncode != 0:
+        return None
+    proc = subprocess.run(
+        [
+            "git", "-C", str(repo), "log", "--first-parent", "--diff-merges=first-parent",
+            "--reverse", "--raw", "--no-renames", "--no-abbrev",
+            "--format=%x1eCOMMIT%x1f%H%x1f%ct%x1f%s%x1f%b%x1d",
+            f"{baseline_sha}..{ref}",
+            "--", "CslibFrontier/",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if proc.returncode != 0:
+        return None
+
+    total_commits = 0
+    selected: list[dict[str, Any]] = []
+    for rec in proc.stdout.split("\x1eCOMMIT\x1f"):
+        if not rec or "\x1d" not in rec:
+            continue
+        hdr, raw_block = rec.split("\x1d", 1)
+        parts = hdr.split("\x1f", 3)
+        if len(parts) < 4:
+            continue
+        sha, ts_s, subject, body = parts
+        subj = subject.strip()
+        total_commits += 1
+        is_refactor = bool(_REFACTOR_SUBJECT_RE.match(subj))
+        is_tagged = bool(_CAMPAIGN_ISSUE_RE.search(subj) or _CAMPAIGN_ISSUE_RE.search(body))
+        if not (is_refactor or is_tagged):
+            continue
+        changes: list[tuple[str, str, str]] = []
+        for line in raw_block.splitlines():
+            if not line.startswith(":"):
+                continue
+            meta, _, path = line.partition("\t")
+            if not path.endswith(".lean") or not path.startswith("CslibFrontier/"):
+                continue
+            cols = meta[1:].split()
+            if len(cols) >= 5:
+                changes.append((path, cols[2], cols[3]))
+        if not changes and not include_empty:
+            continue
+        pr_m = _PR_RE.findall(subj)
+        selected.append({
+            "sha": sha,
+            "ct": int(ts_s),
+            "date": dt.datetime.fromtimestamp(int(ts_s), tz=dt.timezone.utc).strftime("%Y-%m-%d"),
+            "subject": subj,
+            "pr": int(pr_m[-1]) if pr_m else None,
+            "is_refactor": is_refactor,
+            "is_tagged": is_tagged,
+            "changes": changes,
+        })
+    return total_commits, selected
+
+
 def compute_campaign_18835(
     repo: Path,
     ref: str | None,
@@ -455,75 +536,10 @@ def compute_campaign_18835(
         "top_saves": [],
         "campaign_saves": [],
     }
-    if ref is None or not _has_git_ref(repo, ref) or not _has_git_ref(repo, baseline_sha):
+    parsed = read_campaign_commits(repo, ref, baseline_sha)
+    if parsed is None:
         return unavailable
-
-    anc = subprocess.run(
-        ["git", "-C", str(repo), "merge-base", "--is-ancestor", baseline_sha, ref],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    if anc.returncode != 0:
-        return unavailable
-
-    # Single batched first-parent log with merge diffs and committer timestamps (`%ct`).
-    raw = _git_output(
-        repo,
-        "log",
-        "--first-parent",
-        "--diff-merges=first-parent",
-        "--reverse",
-        "--raw",
-        "--no-renames",
-        "--abbrev=40",
-        "--format=__COMMIT__\t%H\t%ct\t%s\t%b__END_HDR__",
-        f"{baseline_sha}..{ref}",
-        "--",
-        "CslibFrontier/",
-    ).decode("utf-8", "replace")
-
-    total_commits = 0
-    selected_commits: list[dict[str, Any]] = []
-
-    blocks = raw.split("__COMMIT__\t")
-    for block in blocks[1:]:
-        hdr, _, rest = block.partition("__END_HDR__")
-        parts = hdr.split("\t", 3)
-        if len(parts) < 3:
-            continue
-        sha, ts_s, subject = parts[0], parts[1], parts[2]
-        body = parts[3] if len(parts) > 3 else ""
-        total_commits += 1
-        is_refactor = bool(_REFACTOR_SUBJECT_RE.match(subject.strip()))
-        is_tagged = bool(_CAMPAIGN_ISSUE_RE.search(subject) or _CAMPAIGN_ISSUE_RE.search(body))
-        if not (is_refactor or is_tagged):
-            continue
-        changes: list[tuple[str, str, str]] = []
-        for line in rest.splitlines():
-            if not line.startswith(":"):
-                continue
-            meta, _, path = line.partition("\t")
-            if not path.endswith(".lean") or not path.startswith("CslibFrontier/"):
-                continue
-            cols = meta[1:].split()
-            if len(cols) < 5:
-                continue
-            old_sha, new_sha = cols[2], cols[3]
-            changes.append((path, old_sha, new_sha))
-        if not changes:
-            continue
-        pr_m = _PR_RE.findall(subject)
-        pr_num = int(pr_m[-1]) if pr_m else None
-        date_iso = dt.datetime.fromtimestamp(int(ts_s), tz=dt.timezone.utc).strftime("%Y-%m-%d")
-        selected_commits.append({
-            "sha": sha,
-            "date": date_iso,
-            "subject": subject.strip(),
-            "pr": pr_num,
-            "is_refactor": is_refactor,
-            "is_tagged": is_tagged,
-            "changes": changes,
-        })
+    total_commits, selected_commits = parsed
 
     if not selected_commits:
         out = dict(unavailable)
@@ -539,7 +555,7 @@ def compute_campaign_18835(
             if new_sha != _NULL_SHA and new_sha not in blob_path:
                 blob_path[new_sha] = path
 
-    blobs = _read_blobs_batch(repo, list(blob_path))
+    blobs = batch_cat_files(repo, list(blob_path))
     scan_items = [
         (sha, blob_path[sha], blobs[sha].decode("utf-8", "replace"))
         for sha in blob_path
