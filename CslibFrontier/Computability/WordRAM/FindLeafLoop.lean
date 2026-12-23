@@ -26,6 +26,7 @@ whole remaining subtree. The result counts leaves and can equal their number.
 
 ## Main results
 
+* `offset_le` bounds the offset by the number of leaves.
 * `exec` computes the offset in at most seventeen ticks per row plus ten.
 -/
 
@@ -42,7 +43,8 @@ the remaining leaves on a right turn. At a leaf, zero precedes the leaf. -/
     else if g ≤ wL + wR then 2 ^ rest.length + offset rest (g - wL)
     else 2 ^ (rest.length + 1)
 
-private theorem offset_le (tbl : List (ℕ × ℕ)) (g : ℕ) :
+/-- The leaf offset is at most the number of leaves, `2 ^ tbl.length`. -/
+theorem offset_le (tbl : List (ℕ × ℕ)) (g : ℕ) :
     offset tbl g ≤ 2 ^ tbl.length := by
   induction tbl generalizing g with
   | nil => simp [offset]; split <;> omega
