@@ -14,6 +14,7 @@ import CslibFrontier.Privacy.DifferentialPrivacy.ExponentialMechanism
 import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingLowerBound
 import CslibFrontier.Privacy.DifferentialPrivacy.InformationBounds
 import CslibFrontier.Privacy.DifferentialPrivacy.Laplace
+import CslibFrontier.Privacy.DifferentialPrivacy.LocalSensitivity
 import CslibFrontier.Privacy.DifferentialPrivacy.PackingCharacterization
 import CslibFrontier.Privacy.DifferentialPrivacy.PrivatePAC
 import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
@@ -1485,3 +1486,149 @@ example :
     simp [privateERMUtility_apply, h1, h2]
 
 end CslibFrontierTests.Privacy.PrivatePAC
+
+/-!
+# Local sensitivity, Propose-Test-Release, and stability-based mode
+
+* Proposition 3.1 tightness witness on a binary query with local sensitivity `1`: at `ε = ln 3`,
+  `δ = 0`, the lower bound evaluates to `3 / 4`, matching randomized response.
+* Proposition 3.2 (`proposeTestRelease`): `(2, 1 / 10)`-DP and exact zero-abort behavior on the
+  globally sensitivity-`1` count query, plus concrete `< 1` abort bound
+  `≤ 1 / 10` when the bad set is sufficiently far away.
+* Proposition 3.3 (`stableValueMechanism`): `(1, 1 / 10)`-DP and exact probability-`1` release on
+  a constant query.
+* Proposition 3.4 (`exists_differentiallyPrivate_mode`): concrete 20-row dataset over the infinite
+  universe `ℕ` whose mode `7` has gap `14 > 4 ⌈ln 10⌉₊ = 12`, released with probability
+  `≥ 1 - 1 / 10`.
+-/
+
+namespace CslibFrontierTests.Privacy.LocalSensitivity
+
+open Cslib Cslib.Privacy
+open scoped ENNReal
+
+example :
+    let q : Bool → ℝ := fun b => if b then 1 else 0
+    localSensitivity (fun _ _ : Bool => True) q true = 1 ∧
+    ∀ M : Bool → PMF ℝ, DifferentiallyPrivate (fun _ _ => True) M (Real.log 3) 0 →
+      ∃ x' : Bool, (M x').toOuterMeasure {y | |y - q x'| < 1 / 2} ≤ 3 / 4 := by
+  intro q
+  have hls : localSensitivity (fun _ _ : Bool => True) q true = 1 := by
+    refine le_antisymm ?_ ?_
+    · rw [← localSensitivityAt_iff_localSensitivity_le ⟨true, trivial⟩]
+      intro y _
+      cases y <;> simp [q]
+    · have := abs_sub_le_localSensitivity (Adj := fun _ _ : Bool => True) (q := q)
+        (x := true) (y := false) trivial
+      simpa [q] using this
+  refine ⟨hls, fun M hM => ?_⟩
+  obtain ⟨x', _, hx'⟩ := hM.localSensitivity_lower_bound q (x := true) trivial
+  rw [hls, Real.exp_log (by norm_num), add_zero] at hx'
+  refine ⟨x', hx'.trans_eq ?_⟩
+  ennreal_to_real
+  norm_num
+
+example :
+    DifferentiallyPrivate HammingAdjacent
+      (proposeTestRelease (CslibFrontierTests.Privacy.DifferentialPrivacy.countTrue (n := 4))
+        1 one_pos 1 one_pos (1 / 10)) 2 (ENNReal.ofReal (1 / 10)) ∧
+    (proposeTestRelease (CslibFrontierTests.Privacy.DifferentialPrivacy.countTrue (n := 4))
+      1 one_pos 1 one_pos (1 / 10) (fun _ => true)).toOuterMeasure {none} = 0 ∧
+    DifferentiallyPrivate HammingAdjacent
+      (stableValueMechanism (fun _ : Fin 4 → ℕ => (42 : ℕ)) 1 one_pos (1 / 10))
+      1 (ENNReal.ofReal (1 / 10)) ∧
+    (stableValueMechanism (fun _ : Fin 4 → ℕ => (42 : ℕ)) 1 one_pos (1 / 10)
+      (fun _ => 0)).toOuterMeasure {some 42} = 1 := by
+  refine ⟨?_, ?_, differentiallyPrivate_stableValueMechanism _ one_pos (by norm_num), ?_⟩
+  · simpa only [mul_one] using differentiallyPrivate_proposeTestRelease
+      (CslibFrontierTests.Privacy.DifferentialPrivacy.countTrue (n := 4))
+      one_pos one_pos (by norm_num : (0 : ℝ) < 1 / 10)
+  · rw [proposeTestRelease_eq_of_sensitivity one_pos one_pos (1 / 10)
+      CslibFrontierTests.Privacy.DifferentialPrivacy.sensitivity_countTrue,
+      PMF.toOuterMeasure_apply_singleton]
+    simp [PMF.map_apply]
+  · rw [stableValueMechanism_eq_pure_of_const 1 one_pos (1 / 10) (fun _ => rfl)]
+    simp
+
+/-- Concrete finite-distance Propose-Test-Release non-abort bound on a threshold query with
+nonempty high-sensitivity region (`countTrue ≤ 1` jumps by `10 > 1`). -/
+example :
+    let q : (Fin 10 → Bool) → ℤ :=
+      fun x => if CslibFrontierTests.Privacy.DifferentialPrivacy.countTrue x ≤ 1 then 10 else 0
+    (proposeTestRelease q 1 one_pos 1 one_pos (1 / 10) (fun _ => true)).toOuterMeasure {none} ≤
+      ENNReal.ofReal (1 / 10) := by
+  intro q
+  have hlog : Real.log (1 / (1 / 10 : ℝ)) / 1 ≤ 3 := by
+    rw [div_one, one_div_one_div, Real.log_le_iff_le_exp (by norm_num)]
+    have h2 : (2.7 : ℝ) < Real.exp 1 := by linarith [Real.exp_one_gt_d9]
+    have hpow : Real.exp 3 = Real.exp 1 ^ 3 := by
+      rw [show (3 : ℝ) = ((3 : ℕ) : ℝ) * 1 by norm_num, Real.exp_natCast_mul]
+    rw [hpow]
+    nlinarith [sq_nonneg (Real.exp 1)]
+  refine proposeTestRelease_toOuterMeasure_none_le q one_pos one_pos (by norm_num) fun x' hx' => ?_
+  have hd : hammingDist (fun _ : Fin 10 => true) x' < 6 := by
+    have : (hammingDist (fun _ : Fin 10 => true) x' : ℝ) < (6 : ℕ) := by push_cast; linarith
+    exact_mod_cast this
+  have hcount : 4 ≤ CslibFrontierTests.Privacy.DifferentialPrivacy.countTrue x' := by
+    have hfalse : (Finset.univ.filter fun i : Fin 10 => x' i ≠ true).card < 6 := by
+      have heq : (Finset.univ.filter fun i : Fin 10 => x' i ≠ true) =
+          (Finset.univ.filter fun i : Fin 10 => true ≠ x' i) := by
+        ext i; simp only [Finset.mem_filter, Finset.mem_univ, true_and, ne_comm]
+      simpa [hammingDist, heq] using hd
+    have htrue : (Finset.univ.filter fun i : Fin 10 => x' i = true).card +
+        (Finset.univ.filter fun i : Fin 10 => x' i ≠ true).card = 10 := by
+      have hunion : (Finset.univ.filter fun i : Fin 10 => x' i = true) ∪
+          (Finset.univ.filter fun i : Fin 10 => x' i ≠ true) = Finset.univ := by
+        ext i; simp
+      have hdisj : Disjoint (Finset.univ.filter fun i : Fin 10 => x' i = true)
+          (Finset.univ.filter fun i : Fin 10 => x' i ≠ true) :=
+        Finset.disjoint_filter.mpr fun _ _ h1 h2 => h2 h1
+      rw [← Finset.card_union_of_disjoint hdisj, hunion, Finset.card_fin]
+    have hct : CslibFrontierTests.Privacy.DifferentialPrivacy.countTrue x' =
+        ((Finset.univ.filter fun i : Fin 10 => x' i = true).card : ℤ) := by
+      simp [CslibFrontierTests.Privacy.DifferentialPrivacy.countTrue, Finset.sum_boole]
+    omega
+  intro y hy
+  have hsens := CslibFrontierTests.Privacy.DifferentialPrivacy.sensitivity_countTrue hy
+  have hy_ge : (3 : ℝ) ≤ (CslibFrontierTests.Privacy.DifferentialPrivacy.countTrue y : ℝ) := by
+    have hx'R : (4 : ℝ) ≤ (CslibFrontierTests.Privacy.DifferentialPrivacy.countTrue x' : ℝ) := by
+      exact_mod_cast hcount
+    linarith [(abs_sub_le_iff.mp hsens).1]
+  have hy_gt : ¬ CslibFrontierTests.Privacy.DifferentialPrivacy.countTrue y ≤ 1 := by
+    intro hle
+    have : (CslibFrontierTests.Privacy.DifferentialPrivacy.countTrue y : ℝ) ≤ 1 := by
+      exact_mod_cast hle
+    linarith
+  have hx_gt : ¬ CslibFrontierTests.Privacy.DifferentialPrivacy.countTrue x' ≤ 1 := by omega
+  simp [q, hx_gt, hy_gt]
+
+example :
+    ∃ M : (Fin 20 → ℕ) → PMF ℕ,
+      DifferentiallyPrivate HammingAdjacent M 1 (ENNReal.ofReal (1 / 10)) ∧
+      1 - ENNReal.ofReal (1 / 10) ≤
+        (M (fun i : Fin 20 => if i.val < 17 then 7 else 0)).toOuterMeasure {7} := by
+  obtain ⟨M, hdp, hacc⟩ := exists_differentiallyPrivate_mode (ι := Fin 20) (X := ℕ)
+    (ε := 1) one_pos (δ := 1 / 10) (by norm_num)
+  refine ⟨M, hdp, hacc _ 7 fun b hb => ?_⟩
+  have hlog : Real.log (1 / (1 / 10 : ℝ)) / 1 ≤ 3 := by
+    rw [div_one, one_div_one_div, Real.log_le_iff_le_exp (by norm_num)]
+    have h2 : (2.7 : ℝ) < Real.exp 1 := by linarith [Real.exp_one_gt_d9]
+    have hpow : Real.exp 3 = Real.exp 1 ^ 3 := by
+      rw [show (3 : ℝ) = ((3 : ℕ) : ℝ) * 1 by norm_num, Real.exp_natCast_mul]
+    rw [hpow]
+    nlinarith [sq_nonneg (Real.exp 1)]
+  have hceil : ⌈Real.log (1 / (1 / 10 : ℝ)) / 1⌉₊ ≤ 3 := Nat.ceil_le.mpr (by exact_mod_cast hlog)
+  have h7 : rowCount (fun i : Fin 20 => if i.val < 17 then 7 else 0) 7 = 17 := by
+    rw [rowCount_apply]; decide
+  have hb_le : rowCount (fun i : Fin 20 => if i.val < 17 then 7 else 0) b ≤ 3 := by
+    rw [rowCount_apply]
+    have hsub : (Finset.univ.filter fun i : Fin 20 => (if i.val < 17 then 7 else 0) = b) ⊆
+        Finset.univ.filter fun i : Fin 20 => ¬ i.val < 17 := fun i hi => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
+      intro hlt
+      rw [ite_eq_left hlt] at hi
+      exact hb hi.symm
+    exact (Finset.card_le_card hsub).trans (by decide)
+  omega
+
+end CslibFrontierTests.Privacy.LocalSensitivity
