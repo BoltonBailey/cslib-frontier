@@ -65,6 +65,7 @@ register_result "precircular-codes-hierarchy" where
     𝒦_−ω. Right decodability is `∃ d, HasDecipheringDelay K d` (Definition 4.4, \
     noiseless channel, η = *) and left decodability is its dual on reversed words. \
     The source routes K₀ through ζ-codes; here K₀ is shown precircular directly. \
-    Not covered: the classes 𝒦_ζ and 𝓛_unif-synch ⊆ 𝒦_ζ, K_ζ ⊆ 𝓛_precirc, the \
-    incomparabilities with 𝒦_ζ, the code of Theorem 4.6, and the properness of \
-    𝓛_rdecodable ⊊ 𝒦_ω, 𝓛_ldecodable ⊊ 𝒦_−ω and of the inclusions of 𝓛_unif-synch."
+    The edges at 𝒦_ζ (𝓛_unif-synch ⊆ 𝒦_ζ, 𝒦_ζ ⊆ 𝓛_precirc and the incomparabilities \
+    with 𝒦_ζ), the code of Theorem 4.6, and the properness of 𝓛_rdecodable ⊊ 𝒦_ω, \
+    𝓛_ldecodable ⊊ 𝒦_−ω and of the inclusions of 𝓛_unif-synch are formalized in \
+    `zeta-codes-hierarchy`."

@@ -30,7 +30,8 @@ Inform. Appl. 26 (1992), p. 372 (the chapter's [21]); the chapter's own referenc
 
 This file proves selected inclusions and incomparabilities of Theorem 7.1 (pp. 558–560,
 Fig. 7.1) among precircular codes, circular codes, ω-codes, (−ω)-codes, and right and left
-decodable codes; it does not treat ζ-codes:
+decodable codes; the edges at ζ-codes are in
+`CslibFrontier.Computability.Languages.Code.ZetaHierarchy`:
 
 * `𝓛_circular ⊆ 𝓛_precirc ⊆ 𝒦_*` (`IsCircularCode.isPrecircularCode`,
   `IsPrecircularCode.isUniquelyDecodable`), both proper (`isPrecircularCode_incomparable`,
@@ -234,7 +235,7 @@ private theorem isPrecircularCode_zeroZero :
   exact IsRotated.refl _
 
 /-- `K₀ = {00}` is not circular: `0 · 00 = 00 · 0`. -/
-private theorem not_isCircularCode_zeroZero :
+theorem not_isCircularCode_zeroZero :
     ¬IsCircularCode ({[false, false]} : Set (List Bool)) :=
   fun h => h [[false, false]] [false, false] []
     (forall_mem_singleton.2 (Set.mem_singleton _)) (Set.mem_singleton _) (by simp) [false]
@@ -498,7 +499,8 @@ private theorem not_isNegOmegaCode_reverse_circularCodeExample :
 
 /-! ### Theorem 7.1: incomparabilities -/
 
-private theorem nil_notMem_circularCodeExample : [] ∉ circularCodeExample := by
+/-- `K₄` does not contain the empty word. -/
+theorem nil_notMem_circularCodeExample : [] ∉ circularCodeExample := by
   rintro (h | ⟨n, -, h⟩) <;> simp at h
 
 private theorem nil_notMem_omegaCodeExample : [] ∉ omegaCodeExample := by

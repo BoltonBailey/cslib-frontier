@@ -289,4 +289,5 @@ register_result "zeta-codes" where
     ζ-codes), and that `{101, 01}` is a ζ-code (Example 3.1(3)). The alphabet is any inhabited \
     type rather than the finite alphabet with at least two letters fixed on p. 522. Not covered: \
     the bounded index sets ≤ζ, noisy channels, Theorem 3.2 for η = ζ, and the other ζ items of \
-    the chapter (Theorem 4.6, Theorem 7.1, Corollary 11.1, Theorem 11.2 for η = ζ)."
+    the chapter (Corollary 11.1, Theorem 11.2 for η = ζ). Theorem 4.6 and the ζ edges of \
+    Theorem 7.1 are formalized in `zeta-codes-hierarchy`."
