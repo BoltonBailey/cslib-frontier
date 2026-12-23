@@ -40,8 +40,9 @@ recording error bound and the Master Single-Slot Compressed-Oracle Stability Lem
 * [M. Zhandry, *How to Record Quantum Queries, and Applications to Quantum
   Indifferentiability*][Zhandry2019], CRYPTO 2019 (locator not verified).
 * [K.-M. Chung, S. Fehr, Y.-H. Huang, T.-N. Liao, *On the Compressed-Oracle Technique, and
-  Post-Quantum Security of Proofs of Sequential Work*][CFHL2021], EUROCRYPT 2021
-  (locator not verified).
+  Post-Quantum Security of Proofs of Sequential Work*][CFHL2021], EUROCRYPT 2021 (full version
+  `arXiv:2010.11658v4`: Section 4.1 (`Comp_x`), PDF p. 9; Section 4.3, Lemma 4.3, Figure 1,
+  and eq. (8), PDF pp. 11-12; Section 5.2.1, Theorem 5.17, PDF p. 17).
 -/
 
 public section

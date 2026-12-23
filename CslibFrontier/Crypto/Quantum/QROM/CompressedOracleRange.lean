@@ -49,8 +49,8 @@ Fourier transform `QromRange.fourierEquiv` and standard instances for `BitString
 * [M. Zhandry, *How to Record Quantum Queries, and Applications to Quantum
   Indifferentiability*][Zhandry2019], CRYPTO 2019 (locator not verified).
 * [K.-M. Chung, S. Fehr, Y.-H. Huang, T.-N. Liao, *On the Compressed-Oracle Technique, and
-  Post-Quantum Security of Proofs of Sequential Work*][CFHL2021], EUROCRYPT 2021
-  (locator not verified).
+  Post-Quantum Security of Proofs of Sequential Work*][CFHL2021], EUROCRYPT 2021 (full version
+  `arXiv:2010.11658v4`: Section 3.2, eq. (5) and `Y ∪ {⊥}` extension, PDF p. 8).
 -/
 
 public section

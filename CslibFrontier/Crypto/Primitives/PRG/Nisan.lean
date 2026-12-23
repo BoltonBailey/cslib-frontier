@@ -39,9 +39,9 @@ read-once branching programs of width `w` (`Cslib.Crypto.PRG.IsReadOnceTest`) wi
 (`Cslib.Crypto.PRG.Nisan.secure_generator`). With `X` the bit strings of length `n` and the
 Toeplitz hash family, seeds of `O(n k)` bits fool programs on `2 ^ k n` bits
 (`CslibFrontier.Crypto.Primitives.PRG.Nisan.Bits`): for width `w`, length `R` and error `ε` this is
-the seed length `O(log (w R / ε) log R)` of Nisan's theorem [Arora and Barak, Theorem
-16.48][AroraBarak07] (locator not verified), [Vadhan, Section 8.2.1][Vadhan2012]; in this
-parametrized form it is the seed length of [Hatami and Hoza, Theorem 3.8][HatamiHoza2024]
+the seed length `O(log (w R / ε) log R)` of Nisan's theorem [Arora and Barak, Section 16.7.4,
+Theorem 16.48, printed p. 313 (PDF p. 329)][AroraBarak07], [Vadhan, Section 8.2.1][Vadhan2012];
+in this parametrized form it is the seed length of [Hatami and Hoza, Theorem 3.8][HatamiHoza2024]
 (locator not verified), which the remark after that theorem attributes to Nisan as well.
 
 ## Main definitions
@@ -69,8 +69,9 @@ parametrized form it is the seed length of [Hatami and Hoza, Theorem 3.8][Hatami
 ## References
 
 * [N. Nisan, *Pseudorandom generators for space-bounded computation*][Nisan1992]
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak07], Section 16.7
-  (locator not verified)
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak07],
+  Section 16.7.4, Theorem 16.48 (printed pp. 313-317, PDF pp. 329-333; statement on printed
+  p. 313 / PDF p. 329)
 * [P. Hatami, W. Hoza, *Paradigms for Unconditional Pseudorandom Generators*][HatamiHoza2024]
 * [S. Vadhan, *Pseudorandomness*][Vadhan2012], Section 8.2.1
 -/

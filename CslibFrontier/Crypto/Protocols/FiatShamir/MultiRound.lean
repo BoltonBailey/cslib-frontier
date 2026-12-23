@@ -92,10 +92,14 @@ consume this interface under #18076.
 
 * [FiatShamir1986]; [BenSassonChiesaSpooner2016] (locator not verified);
   [CanettiCHLRRW2019] (locator not verified);
-  cf. [ChiesaYogev2024], Definitions 23.2.1–23.2.2, Definition 31.1.1, and Theorem 31.2.1
-  (locator not verified; plain-IP specialization of the registered BCS formalization in
+  cf. [ChiesaYogev2024], Version 1.2 (2026-03-25), Section 23.2, Definitions 23.2.1-23.2.2
+  (printed pp. 261-262, PDF pp. 277-278), Section 31.1, Definitions 31.1.1-31.1.2 (printed pp.
+  382-383, PDF pp. 398-399; Definition 31.1.1 for the state function and Definition 31.1.2 on
+  printed p. 383 / PDF p. 399 for round-by-round soundness), and Section 31.2, Theorem 31.2.1
+  (printed p. 388, PDF p. 404; plain-IP specialization of the registered BCS formalization in
   `CslibFrontierResults.Entries.BCSStateRestoration`);
-  [BonehShoup2023], Sections 19.4 and 20.3 (locator not verified);
+  [BonehShoup2023], Version 0.6, Section 19.4 (printed pp. 771-774, PDF pp. 785-788) and
+  Section 20.3 (printed pp. 831-838, PDF pp. 845-852);
   [CMS2019] (locator not verified).
 -/
 
@@ -170,8 +174,8 @@ open Classical in
 
 /-- Plain-IP adaptive state-restoration soundness with error budget `ε_sr : ℕ → ℝ≥0` (adaptive
 plain-IP specialization over deterministic `OracleComp` provers of
-`BCS.IOPStateRestorationSoundness`, cf. [BenSassonChiesaSpooner2016] and [ChiesaYogev2024],
-Definition 23.2.2, locator not verified). -/
+`BCS.IOPStateRestorationSoundness`, cf. [BenSassonChiesaSpooner2016] (locator not verified)
+and [ChiesaYogev2024], Section 23.2, Definition 23.2.2, printed p. 262 / PDF p. 278). -/
 @[expose] def StateRestorationSound [Fintype Chal] [Nonempty Chal]
     (P : MultiRoundProtocol k Witness Statement Msg Chal Resp) (lang : Set Statement)
     (ε_sr : ℕ → ℝ≥0) : Prop :=
@@ -203,8 +207,10 @@ theorem srSoundnessGameProb_le_of_stateRestoration [Fintype Chal] [Nonempty Chal
 
 /-- Plain-IP round-by-round soundness with state predicate `State : Statement → List (Msg × Chal) →
 Prop` (false on doomed prefixes, true on escaped prefixes) and per-round escape probability at most
-`ε_rbr` (plain-IP counterpart of `BCS.IOPRoundByRoundSoundness`, cf. [CanettiCHLRRW2019] and
-[ChiesaYogev2024], Definition 31.1.1, locator not verified). -/
+`ε_rbr` (plain-IP counterpart of `BCS.IOPRoundByRoundSoundness`, cf. [CanettiCHLRRW2019]
+(locator not verified) and [ChiesaYogev2024], Section 31.1, Definitions 31.1.1-31.1.2 (printed pp.
+382-383, PDF pp. 398-399; Definition 31.1.1 for the state function and Definition 31.1.2 on
+printed p. 383 / PDF p. 399 for round-by-round soundness)). -/
 structure RoundByRoundSound [Fintype Chal] [Nonempty Chal]
     (P : MultiRoundProtocol k Witness Statement Msg Chal Resp)
     (lang : Set Statement) (State : Statement → List (Msg × Chal) → Prop) (ε_rbr : ℝ≥0) : Prop where
@@ -260,8 +266,8 @@ private theorem toOuterMeasure_srBad_le [Fintype Chal] [Nonempty Chal]
       Set.mem_ofPred_eq, ite_eq_right hnot] using zero_le
 
 /-- Plain-IP adaptation of the registered `BCS.stateRestorationSoundness_of_roundByRound`
-(`CslibFrontierResults.Entries.BCSStateRestoration`; cf. [ChiesaYogev2024], Theorem 31.2.1,
-locator not verified — not registered as a separate cited headline here):
+(`CslibFrontierResults.Entries.BCSStateRestoration`; cf. [ChiesaYogev2024], Section 31.2,
+Theorem 31.2.1, printed p. 388 / PDF p. 404; not registered as a separate cited headline here):
 `RoundByRoundSound P lang State ε_rbr` implies `StateRestorationSound` with `Q`-query error at
 most `Q * ε_rbr`. -/
 theorem stateRestorationSound_of_roundByRound [Fintype Chal] [Nonempty Chal]

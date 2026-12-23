@@ -46,8 +46,11 @@ This file provides four building blocks in the two-channel BCS lazy random-oracl
 
 These are information-theoretic bounds in the lazy random-oracle model; evaluation cost is tracked
 only by `bcsMTCost` query counts. The framing and overlay lemmas are original supporting results
-for salted-leaf BCS compilation (see [BenSassonChiesaSpooner2016] and [ChiesaYogev2024], Chapter 25;
-exact theorem locators for un-indexed length-separated leaves not verified).
+for salted-leaf BCS compilation (see [BenSassonChiesaSpooner2016] (locator not verified) and
+[ChiesaYogev2024], Chapter 25, Section 25.1 Construction 25.1.1, printed pp. 274-275 / PDF
+pp. 290-291, and Section 25.2 Theorem 25.2.1, printed p. 278 / PDF p. 294, which uses indexed
+Merkle trees `MT_i`; un-indexed length-separated salted-leaf framing is original to this
+library).
 
 ## Main definitions
 
@@ -82,7 +85,9 @@ exact theorem locators for un-indexed length-separated leaves not verified).
 
 * [E. Ben-Sasson, A. Chiesa, N. Spooner, *Interactive Oracle Proofs*][BenSassonChiesaSpooner2016]
 * [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024],
-  Chapter 25 (locator not verified for un-indexed salted-leaf framing).
+  Version 1.2 (2026-03-25), Chapter 25, Section 25.1 Construction 25.1.1 (printed pp. 274-275,
+  PDF pp. 290-291) and Section 25.2 Theorem 25.2.1 (printed p. 278, PDF p. 294; uses indexed
+  Merkle trees `MT_i`, whereas un-indexed salted-leaf framing is a library adaptation).
 -/
 
 public section

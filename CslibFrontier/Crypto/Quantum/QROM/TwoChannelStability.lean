@@ -43,8 +43,9 @@ Recording Lemmas on top of `CslibFrontier.Crypto.Quantum.QROM.TwoChannel` ([Zhan
 * [A. Chiesa, P. Manohar, N. Spooner, *Succinct Arguments in the Quantum Random Oracle
   Model*][CMS2019], TCC 2019 (locator not verified).
 * [K.-M. Chung, S. Fehr, Y.-H. Huang, T.-N. Liao, *On the Compressed-Oracle Technique, and
-  Post-Quantum Security of Proofs of Sequential Work*][CFHL2021], EUROCRYPT 2021
-  (locator not verified).
+  Post-Quantum Security of Proofs of Sequential Work*][CFHL2021], EUROCRYPT 2021 (full version
+  `arXiv:2010.11658v4`: Sections 4.1-4.3, Lemma 4.1 and Lemma 4.3, PDF pp. 9-12; Section 5.1,
+  Lemma 5.6, PDF p. 14).
 -/
 
 public section

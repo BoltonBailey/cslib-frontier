@@ -76,7 +76,9 @@ internal-node length separation, and a non-vacuous `0 < RHS < 1` instantiation o
 * [E. Ben-Sasson, A. Chiesa, N. Spooner, *Interactive Oracle Proofs*][BenSassonChiesaSpooner2016],
   TCC 2016 (locator not verified).
 * [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024],
-  Chapters 25–26 (locator not verified).
+  Version 1.2 (2026-03-25), Chapter 25, Section 25.1 Construction 25.1.1 (printed pp. 274-275,
+  PDF pp. 290-291) and Chapter 26, Section 26.1 Theorem 26.1.1 (printed pp. 288-289, PDF
+  pp. 304-305; direct-approach Lemma 26.1.2 on printed p. 289 / PDF p. 305).
 * [S. Ames, C. Hazay, Y. Ishai, M. Venkitasubramaniam, *Ligero: Lightweight Sublinear Arguments
   Without a Trusted Setup*][AmesHazayIshaiVenkitasubramaniam2017], CCS 2017 (locator not verified).
 -/
@@ -320,8 +322,9 @@ theorem unindexedSaltedIOP_rbr_knowledgeSoundness {F : Type} [Field F] [Decidabl
 
 /-- BCS ROM knowledge-soundness bound for un-indexed, tagless `H(nonce || col)` under any
 length-separated `UnindexedLeafCodec`, with discharged verifier Merkle query cost
-`q_V = (μ + 1 + t) * (d + 1)` (after [BenSassonChiesaSpooner2016] and [ChiesaYogev2024];
-locator not verified). -/
+`q_V = (μ + 1 + t) * (d + 1)` (after [BenSassonChiesaSpooner2016] (locator not verified) and
+[ChiesaYogev2024], Chapter 25 Construction 25.1.1, printed pp. 274-275 / PDF pp. 290-291, and
+Chapter 26 Section 26.1 Theorem 26.1.1, printed pp. 288-289 / PDF pp. 304-305). -/
 theorem unindexedSaltedIOP_bcs_rom_bound {F : Type} [Field F] [DecidableEq F] [Fintype F]
     {μ dSc m nLin nQuad w n k d rRep t e nonceBits σ : ℕ} [NeZero n] {α : Fin n → F}
     (codec : UnindexedLeafCodec F dSc m n rRep nonceBits σ)

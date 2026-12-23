@@ -15,9 +15,10 @@ import CslibFrontier.Tactic.LinarithCast
 /-!
 # Size of the greedy design under the parameters of Arora and Barak
 
-Arora and Barak [Lemma 16.18][AroraBarak07] (locator not verified) build an `(ℓ, n, d)`-design
-(Definition 16.17, locator not verified: blocks of `n` elements of `[ℓ]`, two of them sharing at
-most `d`) with `2 ^ (d / 10)` blocks, for `n > d` and `ℓ > 10 n² / d`, by the greedy algorithm
+Arora and Barak [Section 16.2, Lemma 16.18, printed p. 291 (PDF p. 307); proof on printed
+p. 293 (PDF p. 309)][AroraBarak07] build an `(ℓ, n, d)`-design (Definition 16.17, printed
+p. 291 / PDF p. 307: blocks of `n` elements of `[ℓ]`, two of them sharing at most `d`) with
+`2 ^ (d / 10)` blocks, for `n > d` and `ℓ > 10 n² / d`, by the greedy algorithm
 `Cslib.Crypto.PRG.NisanWigderson.greedyMasks` that scans all subsets of `[ℓ]`. Their proof that
 the greedy algorithm does not get stuck is probabilistic. Here the size follows from the counting
 bound `Cslib.Crypto.PRG.NisanWigderson.choose_le_length_greedyMasks_mul`,
@@ -38,13 +39,15 @@ a real number; the design `Cslib.Crypto.PRG.NisanWigderson.Design.greedy` takes 
 * `Cslib.Crypto.PRG.NisanWigderson.two_pow_succ_le_length_greedyMasks`: at least `2 ^ (d + 1)`
   blocks.
 * `Cslib.Crypto.PRG.NisanWigderson.natCeil_rpow_le_length_greedyMasks`: intermediate size-bound
-  step toward [AroraBarak07], Lemma 16.18 (locator not verified; at least `⌈2 ^ (d / 10)⌉` blocks,
-  omitting the `2 ^ O(ℓ)` running time tracked under #4711).
+  step toward [AroraBarak07], Section 16.2, Lemma 16.18 (printed p. 291 / PDF p. 307; proof on
+  printed p. 293 / PDF p. 309; at least `⌈2 ^ (d / 10)⌉` blocks, omitting the `2 ^ O(ℓ)` running
+  time tracked under #4711).
 
 ## References
 
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak07] (Definition
-  16.17 and Lemma 16.18 locators not verified)
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak07],
+  Section 16.2, Definition 16.17 and Lemma 16.18 (printed p. 291 / PDF p. 307; proof of
+  Lemma 16.18 on printed p. 293 / PDF p. 309)
 -/
 
 public section
@@ -101,8 +104,9 @@ theorem two_pow_succ_le_length_greedyMasks {ℓ n d : ℕ} (hdn : d < n) (hℓ :
   have h := choose_le_length_greedyMasks_mul (a := d) hdn hnℓ
   exact Nat.le_of_mul_le_mul_right (hchoose.trans h) hpos
 
-/-- Size-bound step toward [AroraBarak07], Lemma 16.18 (locator not verified), not the full lemma:
-it omits the `2 ^ O(ℓ)` running-time bound of the greedy algorithm (tracked under #4711). If
+/-- Size-bound step toward [AroraBarak07], Section 16.2, Lemma 16.18 (printed p. 291 / PDF
+p. 307; proof on printed p. 293 / PDF p. 309), not the full lemma: it omits the `2 ^ O(ℓ)`
+running-time bound of the greedy algorithm (tracked under #4711). If
 `d < n` and `10 n² < ℓ d` (that is, `ℓ > 10 n² / d`), the greedy algorithm finds at least
 `⌈2 ^ (d / 10)⌉` blocks, so `Design.greedy ℓ n d ⌈2 ^ (d / 10)⌉ _` is an `(ℓ, n, d)`-design with
 `⌈2 ^ (d / 10)⌉` blocks. -/

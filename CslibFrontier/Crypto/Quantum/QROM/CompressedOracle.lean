@@ -62,8 +62,9 @@ The underlying layers are transitively re-exported via `public import`:
 * [M. Zhandry, *How to Record Quantum Queries, and Applications to Quantum
   Indifferentiability*][Zhandry2019], CRYPTO 2019 (locator not verified).
 * [K.-M. Chung, S. Fehr, Y.-H. Huang, T.-N. Liao, *On the Compressed-Oracle Technique, and
-  Post-Quantum Security of Proofs of Sequential Work*][CFHL2021], EUROCRYPT 2021
-  (locator not verified).
+  Post-Quantum Security of Proofs of Sequential Work*][CFHL2021], EUROCRYPT 2021 (full version
+  `arXiv:2010.11658v4`: Sections 4.1-4.3, PDF pp. 9-12; Section 5.1, Lemma 5.6 and Remark 5.8,
+  PDF pp. 14-15; Section 5.2.1, Theorem 5.17, PDF p. 17).
 -/
 
 public section

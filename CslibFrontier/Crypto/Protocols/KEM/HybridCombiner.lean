@@ -74,7 +74,9 @@ asymptotic word-level security theorems below.
   against Adaptive Chosen Ciphertext Attack*][CramerShoup2003], Section 7.1.2 (locator not
   verified).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Sections 4.4, 8.1, and Exercise 12.5 (locator not verified).
+  Version 0.6][BonehShoup2023], Section 4.4 (printed pp. 132-141, PDF pp. 148-157), Section 8.1
+  (printed pp. 290-291, PDF pp. 306-307), and Section 12.11, Exercise 12.5 (printed pp. 513-514,
+  PDF pp. 529-530; KEM 1CCA definition and part (a) on printed p. 513 / PDF p. 529).
 * F. Giacon, F. Heuer, B. Poettering, *KEM Combiners* (PKC 2018, locator not verified);
   C. Cremers, A. Dax, N. Medinger, *Keeping Up with the KEMs* (USENIX Security 2024, locator not
   verified); M. Barbosa, D. Connolly, J. D. Duarte, A. Kaiser, P. Schwabe, K. Varner,

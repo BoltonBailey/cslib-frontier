@@ -83,8 +83,8 @@ concrete `IdenticalUntilBad` / DLEQ-soundness / ZK-collision bounds live in the 
   verifiable `2HashDH` VOPRF simulation.
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC dummy adversary and simulators.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Sections 19.5.2 and 20.3.5 (locator not verified; Chaum–Pedersen ZK simulation in programmable
-  ROM).
+  Section 19.5.2 (printed pp. 777-778, PDF pp. 791-792) and Sections 20.3.5-20.3.6 (printed
+  pp. 834-838, PDF pp. 848-852; Chaum–Pedersen ZK simulation in the programmable ROM).
 * IETF RFC 9497 (2023), mode `0x01` (VOPRF; locator not verified): protocol background.
 -/
 

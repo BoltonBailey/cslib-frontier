@@ -45,8 +45,9 @@ round-by-round soundness / knowledge soundness ([CMS2019]; [Zhandry2019]; [CFHL2
 * [M. Zhandry, *How to Record Quantum Queries, and Applications to Quantum
   Indifferentiability*][Zhandry2019], CRYPTO 2019 (`ePrint 2018/276`, locator not verified).
 * [K.-M. Chung, S. Fehr, Y.-H. Huang, T.-N. Liao, *On the Compressed-Oracle Technique, and
-  Post-Quantum Security of Proofs of Sequential Work*][CFHL2021], EUROCRYPT 2021
-  (locator not verified).
+  Post-Quantum Security of Proofs of Sequential Work*][CFHL2021], EUROCRYPT 2021 (full version
+  `arXiv:2010.11658v4`: Section 4.2, Corollary 4.2, PDF p. 10; Section 5.1, Definition 5.5,
+  Lemma 5.6, and Theorem 5.7, PDF pp. 14-15).
 -/
 
 public section

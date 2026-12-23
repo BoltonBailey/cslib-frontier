@@ -46,7 +46,8 @@ equalities `G₁ = G₂`.
 step isometries `unitary`, subnormalized initial state `‖A.init‖ ≤ 1`, and a single final
 computational-basis measurement `measureProb`; no intermediate measurements, parallel query rounds,
 or quantum advice). Cited papers credit the underlying techniques formalized in the imported
-modules (`[AHU2019]`, `[Zhandry2019]`, `[CFHL2021]`, `[DFMS2019]`, locators not verified).
+modules (`[CFHL2021]` full version `arXiv:2010.11658v4`, Sections 4.1-4.3 and 5.1-5.2,
+PDF pp. 9-12 and 13-22; `[AHU2019]`, `[Zhandry2019]`, `[DFMS2019]`, locators not verified).
 
 ## Main definitions
 
@@ -101,7 +102,8 @@ modules (`[AHU2019]`, `[Zhandry2019]`, `[CFHL2021]`, `[DFMS2019]`, locators not 
   `Cslib.Crypto.QROM.uniformROGameAt_eq_compOracle`,
   `Cslib.Crypto.QROM.succProbability_compBadDBGame_le`: purified standard-oracle and
   compressed-oracle lazy-sampling `Game` equalities and database bad-event bound ([Zhandry2019],
-  [CFHL2021], locators not verified).
+  locator not verified; [CFHL2021], full version `arXiv:2010.11658v4`, Sections 4.1-4.3, PDF
+  pp. 9-12, and Section 5.1, Lemma 5.6, PDF p. 14).
 * `Cslib.Crypto.QROM.succProbability_measure_and_reprogram`,
   `Cslib.Crypto.QROM.succProbability_fiat_shamir_soundness`: Measure-and-Reprogram and single-round
   non-adaptive Fiat–Shamir soundness hops ([DFMS2019], locator not verified).
@@ -113,8 +115,8 @@ modules (`[AHU2019]`, `[Zhandry2019]`, `[CFHL2021]`, `[DFMS2019]`, locators not 
   CRYPTO 2019 (`ePrint 2018/904`, locator not verified).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section 3.1.
 * [K.-M. Chung, S. Fehr, Y.-H. Huang, T.-N. Liao, *On the Compressed-Oracle Technique, and
-  Post-Quantum Security of Proofs of Sequential Work*][CFHL2021], EUROCRYPT 2021
-  (locator not verified).
+  Post-Quantum Security of Proofs of Sequential Work*][CFHL2021], EUROCRYPT 2021 (full version
+  `arXiv:2010.11658v4`: Sections 4.1-4.3, PDF pp. 9-12, and Sections 5.1-5.2, PDF pp. 13-22).
 * [J. Don, S. Fehr, C. Majenz, C. Schaffner,
   *Security of the Fiat–Shamir Transformation in the Quantum Random-Oracle Model*][DFMS2019],
   CRYPTO 2019 (locator not verified).

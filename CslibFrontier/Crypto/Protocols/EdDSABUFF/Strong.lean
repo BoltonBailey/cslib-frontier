@@ -86,7 +86,8 @@ theorem sufCma_eddsaStrictNativeROMScheme
 * [S. Josefsson and I. Liusvaara, *Edwards-Curve Digital Signature Algorithm (EdDSA)*, RFC 8032,
   January 2017][JosefssonLiusvaara2017], Sections 5.1.6–5.1.7.
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Section 19.6.1, Exercise 19.17(a) (locator not verified).
+  Version 0.6][BonehShoup2023], Section 19.6.1 (printed pp. 784-787, PDF pp. 798-801) and
+  Section 19.12, Exercise 19.17(a) (printed p. 815, PDF p. 829).
 * J. Brendel, C. Cremers, D. Jackson, and M. Zhao, *The Provable Security of Ed25519: Theory and
   Practice*, IEEE S&P 2021 (locator not verified).
 -/

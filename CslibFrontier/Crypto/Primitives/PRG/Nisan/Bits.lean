@@ -29,10 +29,10 @@ read-once branching programs of width `w` on bits with error `(2 ^ k - 1) w / (2
 for width up to `2 ^ a` (`Cslib.Crypto.PRG.Nisan.secure_bitGenerator_of_le`): `O((k + a + d) k)`
 seed bits fool programs of length `2 ^ k n`, width `2 ^ a` and error `2 ^ (-d)`. For width `w`,
 length `R` and error `ε`, this is the seed length `O(log (w R / ε) log R)` of Nisan's generator
-[Nisan1992], [Arora and Barak, Theorem 16.48][AroraBarak07] (locator not verified), [Vadhan,
-Section 8.2.1][Vadhan2012], the parametrized seed length of [Hatami and Hoza, Theorem
-3.8][HatamiHoza2024] (locator not verified), which the remark after that theorem attributes to
-Nisan as well.
+[Nisan1992], [Arora and Barak, Section 16.7.4, Theorem 16.48, printed p. 313 (PDF
+p. 329)][AroraBarak07], [Vadhan, Section 8.2.1][Vadhan2012], the parametrized seed length of
+[Hatami and Hoza, Theorem 3.8][HatamiHoza2024] (locator not verified), which the remark after
+that theorem attributes to Nisan as well.
 
 ## Main definitions
 
@@ -51,8 +51,9 @@ Nisan as well.
 ## References
 
 * [N. Nisan, *Pseudorandom generators for space-bounded computation*][Nisan1992]
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak07], Section 16.7
-  (locator not verified)
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak07],
+  Section 16.7.4, Theorem 16.48 (printed pp. 313-317, PDF pp. 329-333; statement on printed
+  p. 313 / PDF p. 329)
 * [S. Vadhan, *Pseudorandomness*][Vadhan2012], Section 8.2.1
 * [P. Hatami, W. Hoza, *Paradigms for Unconditional Pseudorandom Generators*][HatamiHoza2024]
 -/

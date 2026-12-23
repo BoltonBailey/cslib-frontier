@@ -50,8 +50,10 @@ bounds are proved in `CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.Se
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Theorem 4.7 (`IdenticalUntilBad`), Section 11.6.3, and Section 19.5.2 (locator not verified):
-  background for the until-bad difference framework (no cited theorem is claimed).
+  Section 4.4.3, Theorem 4.7 (Difference Lemma / `IdenticalUntilBad`, printed p. 136, PDF p. 152),
+  Section 11.6.3 (printed pp. 454-456, PDF pp. 470-472), and Section 19.5.2 (printed pp. 777-778,
+  PDF pp. 791-792): background for the until-bad difference framework (no cited theorem is
+  claimed).
 * [S. Jarecki, A. Kiayias, H. Krawczyk, *Round-Optimal Password-Protected Secret Sharing and
   T-PAKE in the Password-Only Model*][JareckiKiayiasKrawczyk2014] (locator not verified):
   verifiable `2HashDH` VOPRF background.

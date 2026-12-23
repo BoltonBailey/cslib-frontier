@@ -79,8 +79,12 @@ compose `IsUniversalHash` directly with
 ## References
 
 * [C. Baum et al., *FAEST v2: Algorithm Specifications*][BaumEtAl2025FAEST] (locator not verified).
-* [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023] (universal
-  and Δ-universal hash families; locator not verified).
+* [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
+  Version 0.6][BonehShoup2023], Section 7.1 (Definition 7.1, Attack Game 7.1, and Definition 7.2,
+  printed pp. 252-254 / PDF pp. 268-270), Section 7.2.1 (polynomial UHF, Lemma 7.2 and
+  Remark 7.1, printed pp. 255-257 / PDF pp. 271-273), and Section 7.4 (difference
+  unpredictability / Carter-Wegman, Attack Game 7.3, Definition 7.5, Remark 7.3, and Lemma 7.8,
+  printed pp. 268-269 / PDF pp. 284-285).
 * `CslibFrontier/Probability/HashFamily/Polynomial.lean`,
   `CslibFrontier/Probability/HashFamily/Collisions.lean`, and
   `CslibFrontier/Crypto/Protocols/VOLE/Basic.lean`.
