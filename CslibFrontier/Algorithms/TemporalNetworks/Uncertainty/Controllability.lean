@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Basic
-import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.EdgeGeneration
+public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.EdgeGeneration
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Soundness
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Set.Card
@@ -678,15 +678,10 @@ private theorem isDynamic_strategy [Finite V] [Finite K] [Nontrivial G] (hB : N.
   · rw [ht, strategy, strategy, h]
   · exact h.symm
 
-/-- **The fundamental theorem of simple temporal networks with uncertainty**
-([Hunsberger2016][Hunsberger2016], Theorem 9, (1) ⇔ (2)): a well-formed network with finitely
-many time-points is dynamically controllable if and only if it has no semi-reducible negative
-loop. Times may lie in any linearly ordered commutative group. -/
-theorem isDynamicallyControllable_iff_not_hasSRNLoop [Finite V] (hN : N.WellFormed) :
-    N.IsDynamicallyControllable ↔ ¬ N.HasSRNLoop := by
+/-- A well-formed network with derived bounds is dynamically controllable. -/
+theorem IsDerivedBound.isDynamicallyControllable [Finite V] (hB : N.IsDerivedBound B)
+    (hN : N.WellFormed) : N.IsDynamicallyControllable := by
   have := Finite.of_injective N.tgt hN.tgt_injective
-  refine ⟨fun h h' => not_isDynamicallyControllable_of_hasSRNLoop hN h' h, fun h => ?_⟩
-  obtain ⟨B, hB⟩ := exists_isDerivedBound hN h
   rcases subsingleton_or_nontrivial G with hG | hG
   · refine ⟨fun _ _ => 0, ⟨fun _ _ _ => Subsingleton.elim _ _, fun _ _ i j => ?_⟩,
       fun _ _ _ _ _ _ _ => rfl⟩
@@ -694,6 +689,16 @@ theorem isDynamicallyControllable_iff_not_hasSRNLoop [Finite V] (hN : N.WellForm
     | top => simp
     | coe w => rw [Subsingleton.elim w 0]; simp
   · exact ⟨N.strategy B, isViable_strategy hB hN, isDynamic_strategy hB hN⟩
+
+/-- **The fundamental theorem of simple temporal networks with uncertainty**
+([Hunsberger2016][Hunsberger2016], Theorem 9, (1) ⇔ (2)): a well-formed network with finitely
+many time-points is dynamically controllable if and only if it has no semi-reducible negative
+loop. Times may lie in any linearly ordered commutative group. -/
+theorem isDynamicallyControllable_iff_not_hasSRNLoop [Finite V] (hN : N.WellFormed) :
+    N.IsDynamicallyControllable ↔ ¬ N.HasSRNLoop := by
+  refine ⟨fun h h' => not_isDynamicallyControllable_of_hasSRNLoop hN h' h, fun h => ?_⟩
+  obtain ⟨B, hB⟩ := exists_isDerivedBound hN h
+  exact hB.isDynamicallyControllable hN
 
 /-! ### Examples
 

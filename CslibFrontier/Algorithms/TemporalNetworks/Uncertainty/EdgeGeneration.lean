@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Basic
 import CslibFrontier.Algorithms.ShortestPaths.Walk
+public import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
 import Mathlib.Data.Fintype.Pigeonhole
 public import Mathlib.Order.Bounds.Defs
 
@@ -16,19 +17,24 @@ public import Mathlib.Order.Bounds.Defs
 # Edge generation in a network without semi-reducible negative loops
 
 If a network has no semi-reducible negative loop, then keeping the shortest edge for each label and
-endpoints, round after round, stops after finitely many rounds (`exists_table_succ_eq`). An edge
-that keeps getting shorter would descend from one with the same label and endpoints, which leaves a
-negative loop.
+endpoints, round after round (`table`), changes nothing after as many rounds as the table has
+entries (`table_succ_eq`). An edge that keeps getting shorter would descend from one with the same
+label and endpoints, which leaves a negative loop.
 
 The edges at the end are closed under the rules only up to shorter edges, and a shorter upper-case
 edge may lose the side condition of label removal. The reduction of a path with a lower-case edge
 (`Path.reduce`) therefore works from the front of the path and uses label removal only on edges of
 positive length, where the side condition is free.
 
-The outcome is stated as an interface for executing the network, `STNU.IsDerivedBound`.
+The outcome is stated as an interface for executing the network, `STNU.IsDerivedBound`. A table that
+a round does not change, and whose shortest edges have no negative closed walk, is enough for it
+(`STNU.exists_isDerivedBound_of_table_succ_eq`). `Checker` tests these two conditions.
 
 ## Main results
 
+* `STNU.table_succ_eq`, `STNU.walkWeight_shortest_nonneg`: without semi-reducible negative loops,
+  edge generation ends, and leaves no negative closed walk.
+* `STNU.exists_isDerivedBound_of_table_succ_eq`: these two conditions give derived bounds.
 * `STNU.exists_isDerivedBound`: a network without semi-reducible negative loops has derived bounds.
 
 ## References
@@ -275,7 +281,7 @@ private theorem LowerPath.nonneg (hN : N.WellFormed) (hS : ¬ N.HasSRNLoop) {u :
 
 section Rounds
 
-variable [Fintype V] [Fintype K]
+variable [Fintype V] [Fintype K] [DecidableEq V] [DecidableEq K]
 
 omit [AddCommGroup G] [IsOrderedAddMonoid G] in
 /-- The least of finitely many lengths is one of them, or there is none. -/
@@ -297,11 +303,12 @@ private theorem exists_of_inf_ite_eq {ι : Type*} [Fintype ι] {p : ι → Prop}
     · exact ⟨i, hi, by simpa [hi] using hg⟩
     · simp [hi] at hg
 
-open Classical in
-/-- One round of edge generation, keeping the shortest edge for each label and endpoints. -/
-private noncomputable def roundAt (N : STNU V K G) (T : Option K × V × V → WithTop G)
-    (l : Option K) (d f : V) : WithTop G :=
-  min (T (l, d, f)) <| min
+/-- One round of edge generation, keeping the shortest edge for each label and endpoints. The label
+`none` is ordinary and `some k` is upper-case. -/
+@[expose] def round (N : STNU V K G) (T : Option K × V × V → WithTop G) :
+    Option K × V × V → WithTop G
+  | (l, d, f) =>
+    min (T (l, d, f)) <| min
       (Finset.univ.inf fun e =>
         if ∀ k, l = some k → d ≠ N.tgt k then T (none, d, e) + T (l, e, f) else ⊤) <| min
       (Finset.univ.inf fun k =>
@@ -311,17 +318,17 @@ private noncomputable def roundAt (N : STNU V K G) (T : Option K × V × V → W
         if l = none ∧ ((-N.lower k : G) : WithTop G) ≤ T (some k, d, f) then T (some k, d, f)
         else ⊤)
 
-@[inherit_doc roundAt]
-private noncomputable def round (N : STNU V K G) (T : Option K × V × V → WithTop G)
-    (s : Option K × V × V) : WithTop G := N.roundAt T s.1 s.2.1 s.2.2
-
-open Classical in
-/-- The shortest edges after `n` rounds, by label and endpoints. -/
-private noncomputable def table (N : STNU V K G) : ℕ → Option K × V × V → WithTop G
+/-- The shortest edges after `n` rounds, by label and endpoints. Lower-case edges are left out: they
+are never generated. -/
+@[expose] def table (N : STNU V K G) : ℕ → Option K × V × V → WithTop G
   | 0 => fun
     | (none, i, j) => N.req i j
     | (some k, i, j) => if i = N.tgt k ∧ j = N.act k then ((-N.upper k : G) : WithTop G) else ⊤
   | n + 1 => N.round (N.table n)
+
+/-- The shortest edge between two time-points in a table, whatever its label. -/
+@[expose] def shortest (T : Option K × V × V → WithTop G) (u v : V) : WithTop G :=
+  Finset.univ.inf fun l => T (l, u, v)
 
 omit [IsOrderedAddMonoid G] in
 private theorem round_le (T : Option K × V × V → WithTop G) (s) : N.round T s ≤ T s :=
@@ -364,9 +371,7 @@ private theorem round_cases {T : Option K × V × V → WithTop G} {l : Option K
     (∃ k, N.act k = d ∧ T (l, N.tgt k, f) ≤ 0 ∧ (∀ j, l = some j → N.tgt j ≠ N.tgt k) ∧
       N.tgt k ≠ f ∧ N.lower k + T (l, N.tgt k, f) = w) ∨
     ∃ k, l = none ∧ ((-N.lower k : G) : WithTop G) ≤ T (some k, d, f) ∧ T (some k, d, f) = w := by
-  classical
-  change N.roundAt T l d f = w at h
-  unfold roundAt at h
+  simp only [round] at h
   rcases min_choice (T (l, d, f)) _ with h' | h' <;> rw [h'] at h
   · exact .inl h
   rcases min_choice (Finset.univ.inf fun e => if ∀ k, l = some k → d ≠ N.tgt k then
@@ -451,10 +456,14 @@ private theorem exists_descends {n : ℕ} {s : Option K × V × V} {w : G}
   · have h₂ := same _ w h ⟨0, 0, .nil _, .nil le_rfl, by simp⟩
     exact (round_unlabel_le _ (by rw [h₂, ← h]; exact hz)).trans h₂.le
 
-/-- **Edge generation ends** (after [Hunsberger2016][Hunsberger2016], Theorem 7, without its bound
-on the number of rounds). -/
-private theorem exists_table_succ_eq (hN : N.WellFormed) (hS : ¬ N.HasSRNLoop) :
-    ∃ n, N.table (n + 1) = N.table n := by
+/-- **Edge generation ends** (after [Hunsberger2016][Hunsberger2016], Theorem 7, p. 123): without
+semi-reducible negative loops, nothing changes after as many rounds as there are entries in the
+table. For `N` time-points and `K` links that is `(K + 1) * N ^ 2`. The source has
+`N ^ 2 + N * K + K`, which is at most that when `N ≥ 2`. The entries here include upper-case edges
+that end elsewhere than at the activation of their link, and there are never any of those. -/
+theorem table_succ_eq (hN : N.WellFormed) (hS : ¬ N.HasSRNLoop) :
+    N.table (Fintype.card (Option K × V × V) + 1) =
+      N.table (Fintype.card (Option K × V × V)) := by
   have chain : ∀ n s, ∀ w : G, N.table (n + 1) s = w → N.table (n + 1) s < N.table n s →
       ∃ (f : ℕ → Option K × V × V) (g : ℕ → G), f n = s ∧ g n = w ∧
         (∀ j ≤ n, N.table (j + 1) (f j) = g j ∧ N.table (j + 1) (f j) < N.table j (f j)) ∧
@@ -486,7 +495,7 @@ private theorem exists_table_succ_eq (hN : N.WellFormed) (hS : ¬ N.HasSRNLoop) 
             simp only [Function.update_self, Function.update_of_ne hj.ne]
             exact ⟨a + a', b' + b, pa.append pa', pb'.append pb, by grind⟩
           · exact refl _ _
-  refine ⟨Fintype.card (Option K × V × V), funext fun s => ?_⟩
+  refine funext fun s => ?_
   by_contra hne
   have hlt := (round_le (N := N) _ s).lt_of_ne hne
   obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp hlt.ne_top
@@ -506,6 +515,28 @@ private theorem exists_table_succ_eq (hN : N.WellFormed) (hS : ¬ N.HasSRNLoop) 
     exact h₁.2.trans_le (table_antitone (by omega) _)
   have := WithTop.coe_lt_coe.mp this
   grind
+
+/-- Without semi-reducible negative loops, the shortest edges after any number of rounds have no
+negative closed walk. -/
+theorem walkWeight_shortest_nonneg (hS : ¬ N.HasSRNLoop) (n : ℕ) {u : V}
+    {arcs : List {e : V × V // shortest (N.table n) e.1 e.2 ≠ ⊤}}
+    (h : (distanceGraph (shortest (N.table n))).IsWalk (fun _ => True) u u arcs) :
+    0 ≤ (distanceGraph (shortest (N.table n))).walkWeight arcs := by
+  have key : ∀ arcs u v, (distanceGraph (shortest (N.table n))).IsWalk (fun _ => True) u v arcs →
+      Path N.Generates Set.univ u v
+        ((distanceGraph (shortest (N.table n))).walkWeight arcs) := by
+    intro arcs
+    induction arcs with
+    | nil => rintro u v rfl; exact .nil le_rfl
+    | cons e arcs ih =>
+      rintro _ v ⟨rfl, -, h⟩
+      obtain ⟨⟨i, j⟩, he⟩ := e
+      obtain h' | ⟨l, hl⟩ := inf_eq_top_or fun l => N.table n (l, i, j)
+      · exact absurd h' he
+      · refine .cons (l := l) (generates_of_table n ?_) (fun _ _ => Set.mem_univ _)
+          (ih _ _ h) le_rfl
+        exact hl.symm.trans (WithTop.coe_untop _ he).symm
+  exact (key _ _ _ h).nonneg hS
 
 end Rounds
 
@@ -593,15 +624,14 @@ structure IsDerivedBound (N : STNU V K G) (B : Set K → V → V → G → Prop)
     B S (N.act k) v (N.lower k + w)
   exists_isLeast {S u v w} : B S u v w → ∃ w, IsLeast {w | B S u v w} w
 
-/-- A network without semi-reducible negative loops has derived bounds. -/
-theorem exists_isDerivedBound [Finite V] (hN : N.WellFormed) (hS : ¬ N.HasSRNLoop) :
+/-- If a round changes nothing and the shortest edges have no negative closed walk, then the network
+has derived bounds: the lengths of paths in the table. -/
+theorem exists_isDerivedBound_of_table_succ_eq [Fintype V] [Fintype K] [DecidableEq V]
+    [DecidableEq K] (hN : N.WellFormed) {n : ℕ} (hn : N.table (n + 1) = N.table n)
+    (hloop : ∀ u arcs, (distanceGraph (shortest (N.table n))).IsWalk (fun _ => True) u u arcs →
+      0 ≤ (distanceGraph (shortest (N.table n))).walkWeight arcs) :
     ∃ B, N.IsDerivedBound B := by
-  have := Finite.of_injective N.tgt hN.tgt_injective
-  have := Fintype.ofFinite V
-  have := Fintype.ofFinite K
-  obtain ⟨n, hn⟩ := exists_table_succ_eq hN hS
   set E : Option K → V → V → G → Prop := fun l u v w => N.table n (l, u, v) = w with hE
-  have gen : ∀ l u v w, E l u v w → N.Generates l u v w := fun l u v w => generates_of_table n
   have le_table : ∀ s, N.table n s ≤ N.table 0 s := table_antitone (Nat.zero_le n)
   have fix : ∀ s, N.round (N.table n) s = N.table n s := fun s => congrFun hn s
   have dom : ∀ {l u v} {w : G}, N.table n (l, u, v) ≤ w → ∃ w' ≤ w, E l u v w' := by
@@ -618,7 +648,22 @@ theorem exists_isDerivedBound [Finite V] (hN : N.WellFormed) (hS : ¬ N.HasSRNLo
       unlabel := fun {k d a z} h hz => dom <| by
         rw [← fix]
         exact (round_unlabel_le _ (by rw [h]; exact_mod_cast hz)).trans h.le }
-  have loop : ∀ {S u w}, Path E S u u w → 0 ≤ w := fun p => (p.mono gen subset_rfl).nonneg hS
+  have walk : ∀ {S u v w}, Path E S u v w → ∃ arcs,
+      (distanceGraph (shortest (N.table n))).IsWalk (fun _ => True) u v arcs ∧
+        (distanceGraph (shortest (N.table n))).walkWeight arcs ≤ w := by
+    intro S u v w p
+    induction p with
+    | nil h => exact ⟨[], rfl, by simpa⟩
+    | @cons l u v y w w' w'' e _ _ hw ih =>
+      obtain ⟨arcs, h, h'⟩ := ih
+      have hle : shortest (N.table n) u v ≤ w := (Finset.inf_le (Finset.mem_univ l)).trans e.le
+      have hne := (hle.trans_lt (WithTop.coe_lt_top w)).ne
+      refine ⟨⟨(u, v), hne⟩ :: arcs, ⟨rfl, trivial, h⟩, ?_⟩
+      rw [ArcGraph.walkWeight_cons]
+      exact (add_le_add ((WithTop.untop_le_iff hne).mpr hle) h').trans hw
+  have loop : ∀ {S u w}, Path E S u u w → 0 ≤ w := fun p =>
+    let ⟨arcs, h, h'⟩ := walk p
+    (hloop _ arcs h).trans h'
   refine ⟨Path E, ?_⟩
   exact
     { refl := fun S u => .nil le_rfl
@@ -635,5 +680,15 @@ theorem exists_isDerivedBound [Finite V] (hN : N.WellFormed) (hS : ¬ N.HasSRNLo
         exact (Path.single e (by simpa using hk)).weaken hw'
       reduce := fun p hk hw hv => p.reduce closed hN loop hk hw hv
       exists_isLeast := Path.exists_isLeast fun _ _ => loop }
+
+/-- A network without semi-reducible negative loops has derived bounds. -/
+theorem exists_isDerivedBound [Finite V] (hN : N.WellFormed) (hS : ¬ N.HasSRNLoop) :
+    ∃ B, N.IsDerivedBound B := by
+  classical
+  have := Finite.of_injective N.tgt hN.tgt_injective
+  have := Fintype.ofFinite V
+  have := Fintype.ofFinite K
+  exact exists_isDerivedBound_of_table_succ_eq hN (table_succ_eq hN hS)
+    fun _ _ => walkWeight_shortest_nonneg hS _
 
 end Cslib.Algorithms.TemporalNetworks.STNU

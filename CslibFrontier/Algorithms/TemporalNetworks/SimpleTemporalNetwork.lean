@@ -50,7 +50,8 @@ established survive.
 * `Cslib.Algorithms.TemporalNetworks.relax`: one Floyd–Warshall round through a time-point; the
   semiring round `fwStep` over `MinTropical (WithTop G)` (`relax_eq_fwStep`).
 * `Cslib.Algorithms.TemporalNetworks.close`: path consistency, stopping at a negative diagonal
-  entry.
+  entry; `Cslib.Algorithms.TemporalNetworks.closeWith` is its loop on any representation of the
+  matrix, such as an array.
 * `Cslib.Algorithms.TemporalNetworks.schedule`: the schedule read off a closed matrix.
 
 ## Main results
@@ -127,12 +128,32 @@ theorem relax_eq_fwStep (D : V → V → WithTop G) (k : V) :
   funext i j
   simp [relax, fwStep, MinTropical.untrop_add]
 
+/-- The loop of path consistency, on any representation `M` of a matrix that has its entries and its
+round given by `entry` and `step`: rounds through the pivots in order, stopping before the round
+through the first pivot whose current diagonal entry is negative. -/
+@[expose] def closeWith {M : Type*} (entry : M → V → V → WithTop G) (step : M → V → M) :
+    M → List V → V ⊕ M
+  | D, [] => .inr D
+  | D, k :: ks => if entry D k k < 0 then .inl k else closeWith entry step (step D k) ks
+
 /-- Path consistency: Floyd–Warshall rounds through the pivots in order, stopping before the round
 through the first pivot whose current diagonal entry is negative. Pivots may come in any order
 and may repeat. -/
-@[expose] def close : (V → V → WithTop G) → List V → V ⊕ (V → V → WithTop G)
-  | D, [] => .inr D
-  | D, k :: ks => if D k k < 0 then .inl k else close (relax D k) ks
+@[expose] def close : (V → V → WithTop G) → List V → V ⊕ (V → V → WithTop G) :=
+  closeWith (fun D => D) relax
+
+/-- If its rounds are those of `relax`, then a representation of a matrix is closed exactly as the
+matrix is. -/
+theorem map_closeWith {M : Type*} {entry : M → V → V → WithTop G} {step : M → V → M}
+    (h : ∀ D k, entry (step D k) = relax (entry D) k) (D : M) (ks : List V) :
+    (closeWith entry step D ks).map id entry = close (entry D) ks := by
+  induction ks generalizing D with
+  | nil => rfl
+  | cons k ks ih =>
+    simp only [close, closeWith]
+    split
+    · rfl
+    · rw [ih, h, close]
 
 /-- The times read off a matrix: each time-point at `0`, or at the least entry into it if that is
 negative. -/
@@ -235,10 +256,10 @@ private theorem close_spec (D₀ : V → V → WithTop G) :
         | .inl k => ∃ arcs, (distanceGraph D₀).IsWalk (fun _ => True) k k arcs ∧
             (distanceGraph D₀).walkWeight arcs < 0
         | .inr D' => (∀ i j, D' i j ≤ D₀ i j) ∧ ∀ k ∈ done ++ ks, Through D' k
-  | [], D, done, _, hle, hdone => by simpa [close] using ⟨hle, hdone⟩
+  | [], D, done, _, hle, hdone => by simpa [close, closeWith] using ⟨hle, hdone⟩
   | k :: ks, D, done, hs, hle, hdone => by
     by_cases hneg : D k k < 0
-    · simp only [close, hneg, ↓reduceIte]
+    · simp only [close, closeWith, hneg, ↓reduceIte]
       obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp (lt_of_lt_of_le hneg le_top).ne
       obtain ⟨arcs, harcs, hweight⟩ := hs k k w hw.symm
       refine ⟨arcs, harcs, hweight.trans_lt ?_⟩
@@ -252,8 +273,8 @@ private theorem close_spec (D₀ : V → V → WithTop G) :
           · exact through_relax_of hk (hdone k' hk')
           · rw [List.mem_singleton.mp hk']
             exact through_relax hk)
-      simp only [close, hneg, ↓reduceIte]
-      simpa using this
+      simp only [close, closeWith, hneg, ↓reduceIte]
+      simpa [close] using this
 
 /-! ### Path consistency decides consistency -/
 

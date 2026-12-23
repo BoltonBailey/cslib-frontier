@@ -104,10 +104,10 @@ private theorem le_add_of_close {D' : V → V → WithTop G} {s : V → G} :
     ∀ {ks : List V} {D : V → V → WithTop G}, close D ks = .inr D' →
       (∀ i j, (s j : WithTop G) ≤ s i + D i j) → ∀ i j, (s j : WithTop G) ≤ s i + D' i j
   | [], D, h, hs => by
-    obtain rfl : D = D' := by simpa [close] using h
+    obtain rfl : D = D' := by simpa [close, closeWith] using h
     exact hs
   | k :: ks, D, h, hs => by
-    rw [close] at h
+    rw [close, closeWith] at h
     split_ifs at h
     exact le_add_of_close h (le_add_relax hs k)
 
@@ -367,7 +367,7 @@ private example [Subsingleton G] : ∃ D M : Fin 2 → Fin 2 → WithTop G,
     close D [0, 1] = .inr D ∧ (∀ s, (distanceGraph D).IsFeasiblePotential (fun _ => True) s →
       (distanceGraph M).IsFeasiblePotential (fun _ => True) s) ∧ ¬ D 0 1 ≤ M 0 1 := by
   refine ⟨fun _ _ => ⊤, fun _ _ => 0, ?_, fun s _ => ?_, ?_⟩
-  · simp [close, funext_iff, relax]
+  · simp [close, closeWith, funext_iff, relax]
   · exact fun _ _ => (Subsingleton.elim _ _).le
   · simp
 
