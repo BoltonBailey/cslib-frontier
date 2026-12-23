@@ -254,7 +254,7 @@ def http(endpoint, directory):
             package_bytes.append(package.stat().st_size)
             result = run(["curl", "--disable", "--config", "-", "--silent", "--show-error",
                  "--fail-with-body", "--proto", "=https", "--connect-timeout", "30",
-                 "--max-time", "360", "--retry", "5", "--retry-max-time", "600",
+                 "--max-time", "360", "--retry", "12", "--retry-max-time", "600",
                  "--max-filesize", str(16 * 1024 * 1024),
                  "--output", str(response), "--write-out", "%{http_code}",
                  "--retry-connrefused", "--header", "Content-Type: " + media_type,

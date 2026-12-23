@@ -220,6 +220,21 @@ class RunSuiteTests(unittest.TestCase):
         self.assertIn("=== FAIL: test_empty (exit 5,", err)
         self.assertIn("Ran 0 tests", err)
 
+    def test_disables_git_background_maintenance_in_subprocesses(self) -> None:
+        self.write(
+            "scripts/test_git_env.py",
+            "import os, subprocess, unittest\n"
+            "class T(unittest.TestCase):\n"
+            "    def test_git_config_without_git_config_env(self):\n"
+            "        self.assertFalse(any(k.startswith('GIT_CONFIG_') for k in os.environ))\n"
+            "        gc = subprocess.check_output(['git', 'config', '--get', 'gc.auto'], text=True).strip()\n"
+            "        maint = subprocess.check_output(['git', 'config', '--get', 'maintenance.auto'], text=True).strip()\n"
+            "        self.assertEqual(gc, '0')\n"
+            "        self.assertEqual(maint, 'false')\n",
+        )
+        code, out, err = self.run_suite(workers=1)
+        self.assertEqual(code, 0, out + err)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -23,6 +23,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from typing import TextIO
 
@@ -81,11 +82,44 @@ def parse_unittest_counts(stderr: str) -> tuple[int | None, int]:
     return int(ran.group(1)), (int(skipped.group(1)) if skipped else 0)
 
 
-def run_module(module: str, start_dir: Path, root: Path) -> ModuleResult:
+def _write_git_no_maintenance_config(xdg_dir: Path, base_env: dict[str, str]) -> Path:
+    """Create an `XDG_CONFIG_HOME/git/config` disabling detached `git gc`/`git maintenance` (#15740).
+
+    Using `XDG_CONFIG_HOME` avoids injecting `GIT_CONFIG_*` environment variables that security
+    tests (e.g., `test_bump_next.py`) verify are absent from clean push environments.
+    """
+    git_dir = xdg_dir / "git"
+    git_dir.mkdir(parents=True, exist_ok=True)
+    cfg = git_dir / "config"
+    existing_xdg = base_env.get("XDG_CONFIG_HOME")
+    prior = (
+        Path(existing_xdg) / "git" / "config"
+        if existing_xdg
+        else Path.home() / ".config" / "git" / "config"
+    )
+    prefix = ""
+    if prior.is_file():
+        try:
+            prefix = prior.read_text(encoding="utf-8", errors="replace").rstrip() + "\n"
+        except OSError:
+            prefix = ""
+    cfg.write_text(prefix + "[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n", encoding="utf-8")
+    return xdg_dir
+
+
+def run_module(
+    module: str,
+    start_dir: Path,
+    root: Path,
+    *,
+    xdg_config_home: Path | None = None,
+) -> ModuleResult:
     """Run one discovered unittest module in an isolated Python subprocess."""
     env = os.environ.copy()
     existing = env.get("PYTHONPATH")
     env["PYTHONPATH"] = f"{start_dir}{os.pathsep}{existing}" if existing else str(start_dir)
+    if xdg_config_home is not None:
+        env["XDG_CONFIG_HOME"] = str(xdg_config_home)
     started = time.monotonic()
     completed = subprocess.run(
         [sys.executable, "-B", "-m", "unittest", module],
@@ -130,26 +164,28 @@ def run_suite(
     max_workers = max(1, min(workers, len(modules)))
     started = time.monotonic()
     results: list[ModuleResult] = []
-    with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        futures = {
-            pool.submit(run_module, module, start_dir, root): module
-            for module, _ in modules
-        }
-        for future in as_completed(futures):
-            result = future.result()
-            results.append(result)
-            if result.returncode == 0:
-                count_str = ""
-                if result.tests is not None:
-                    noun = "test" if result.tests == 1 else "tests"
-                    skip_str = f", {result.skipped} skipped" if result.skipped else ""
-                    count_str = f" ({result.tests} {noun}{skip_str})"
-                out.write(f"ok   {result.duration:6.2f}s  {result.module}{count_str}\n")
-            else:
-                out.write(
-                    f"FAIL {result.duration:6.2f}s  {result.module} (exit {result.returncode})\n"
-                )
-            out.flush()
+    with tempfile.TemporaryDirectory(prefix="cslib-pytests-xdg-") as xdg_tmp:
+        xdg_home = _write_git_no_maintenance_config(Path(xdg_tmp), os.environ)
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futures = {
+                pool.submit(run_module, module, start_dir, root, xdg_config_home=xdg_home): module
+                for module, _ in modules
+            }
+            for future in as_completed(futures):
+                result = future.result()
+                results.append(result)
+                if result.returncode == 0:
+                    count_str = ""
+                    if result.tests is not None:
+                        noun = "test" if result.tests == 1 else "tests"
+                        skip_str = f", {result.skipped} skipped" if result.skipped else ""
+                        count_str = f" ({result.tests} {noun}{skip_str})"
+                    out.write(f"ok   {result.duration:6.2f}s  {result.module}{count_str}\n")
+                else:
+                    out.write(
+                        f"FAIL {result.duration:6.2f}s  {result.module} (exit {result.returncode})\n"
+                    )
+                out.flush()
 
     wall = time.monotonic() - started
     failures = sorted((r for r in results if r.returncode != 0), key=lambda r: r.module)

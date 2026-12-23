@@ -362,14 +362,19 @@ class RealNginxCacheTests(unittest.TestCase):
         revision_a, revision_b = "a" * 40, "b" * 40
         stage_a, body_a, map_a, map_a_bytes = self.publication(revision_a, {1: b"shared", 2: b"old unique"})
         path_a = "/publish/" + revision_a
-        self.assertEqual(self.request("PUT", path_a, body_a)[0], 401)
-        self.assertEqual(self.request("PUT", path_a, body_a, self.user + ":wrong")[0], 401)
+        # Use distinct loopback source IPs for immediate 401/503 probes so nginx's
+        # `lingering_close` after rejecting an unread PUT body cannot trip the per-IP
+        # `limit_conn cache_upload_connections 1` (429) on the next sequential probe.
+        self.assertEqual(self.request("PUT", path_a, body_a, source_ip="127.0.0.5")[0], 401)
+        self.assertEqual(
+            self.request("PUT", path_a, body_a, self.user + ":wrong", source_ip="127.0.0.6")[0], 401
+        )
         credentials = self.user + ":" + self.password
         import fcntl
         with (self.store / "state/lock").open("a+") as lock:
             os.fchmod(lock.fileno(), 0o600)
             fcntl.flock(lock, fcntl.LOCK_EX)
-            busy = self.request("PUT", path_a, body_a, credentials)
+            busy = self.request("PUT", path_a, body_a, credentials, source_ip="127.0.0.7")
             self.assertEqual(busy[0], 503)
             self.assertEqual(busy[2]["Retry-After"], "5")
             fcntl.flock(lock, fcntl.LOCK_UN)

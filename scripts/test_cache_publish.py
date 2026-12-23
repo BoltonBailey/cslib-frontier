@@ -96,6 +96,7 @@ class PublicationTests(unittest.TestCase):
         def inspect_upload(args, **kwargs):
             self.assertEqual(args[0], "curl")
             self.assertIn("--retry", args)
+            self.assertGreaterEqual(int(args[args.index("--retry") + 1]), 12)
             self.assertIn("--fail-with-body", args)
             self.assertEqual(args[-1], "https://cache.example.edu/publish/" + "a" * 40)
             self.assertNotIn(TEST_PASSWORD, " ".join(args))
