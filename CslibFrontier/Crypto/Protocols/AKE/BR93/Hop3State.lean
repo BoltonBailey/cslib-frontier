@@ -47,65 +47,48 @@ theorem isTargetPair_eq_of_mono (iStar jStar : ℕ) (s s' : BR93State) (ht : s.t
       s.bob.any (fun b => b.share1 == a.share1 && b.share2 == a.share2) = true) :
     isTargetPair iStar jStar s' = isTargetPair iStar jStar s := by
   obtain ⟨tsl, htget, htfin⟩ := hTestEx
+  have hFind {l l' : List BR93Slot} (p : BR93Slot → Bool) (target : ℕ)
+      (hany : l.any p = true)
+      (hpref : ∀ k (hk : k < l.length), ∃ hk' : k < l'.length, p l'[k] = p l[k]) :
+      (match l'.zipIdx.find? fun x => p x.1 with | none => false | some x => x.2 == target) =
+        (match l.zipIdx.find? fun x => p x.1 with | none => false | some x => x.2 == target) := by
+    obtain ⟨_, _, hf, _, _, _⟩ := Cslib.List.exists_find?_zipIdx_of_any l p hany
+    have hEq := Cslib.List.find?_zipIdx_map_snd_eq_of_prefix_agree p hpref hf
+    have hm (o : Option (BR93Slot × ℕ)) :
+        (match o with | none => false | some x => x.2 == target) =
+          (o.map Prod.snd == some target) := by cases o <;> rfl
+    rw [hm, hm, hEq, hf, Option.map_some]
   unfold isTargetPair
   rw [ht, hmonoT.1, hmonoT.2.1, hmonoT.2.2]
   simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   cases hr : s.testRole with
   | left =>
     simp only [beq_self_eq_true, ↓reduceIte]
-    by_cases hi : (s.testIdx != iStar) = true
-    · simp [hi]
-    · rw [ite_eq_right hi, ite_eq_right hi]
-      simp only [BR93State.getSlot, BR93State.slots, hr, beq_self_eq_true, ↓reduceIte] at htget
-      have hlt : s.testIdx < s.alice.length := (List.getElem?_eq_some_iff.mp htget).1
-      have hslEq : s.alice[s.testIdx] = tsl :=
-        Option.some.inj ((List.getElem?_eq_getElem hlt).symm.trans htget)
+    split_ifs
+    · rfl
+    · simp only [BR93State.getSlot, BR93State.slots, hr, beq_self_eq_true, ↓reduceIte] at htget
+      obtain ⟨hlt, rfl⟩ := List.getElem?_eq_some_iff.mp htget
       obtain ⟨hlt', hs1, hs2⟩ := hA s.testIdx hlt
-      obtain ⟨hs2', _⟩ := hs2 (by rwa [hslEq])
-      rw [htget, List.getElem?_eq_getElem hlt']
+      rw [List.getElem?_eq_getElem hlt, List.getElem?_eq_getElem hlt']
       dsimp only
-      rw [hs1, hs2', hslEq]
-      obtain ⟨b, j, hf, _, _, _⟩ := Cslib.List.exists_find?_zipIdx_of_any s.bob _
-        (hAliAuth tsl (List.mem_of_getElem? htget) htfin)
-      have hEq := Cslib.List.find?_zipIdx_map_snd_eq_of_prefix_agree
-        (fun b : BR93Slot => b.share1 == tsl.share1 && b.share2 == tsl.share2)
-        (fun k hk => by
-          obtain ⟨hk', h1, h2⟩ := hB k hk
-          exact ⟨hk', by rw [h1, h2]⟩) hf
-      rw [hf]
-      cases hf' : s'.bob.zipIdx.find? (fun p =>
-          p.1.share1 == tsl.share1 && p.1.share2 == tsl.share2) with
-      | none => simp [hf'] at hEq
-      | some p' =>
-        simp only [hf', Option.map_some, Option.some.injEq] at hEq
-        simp [hEq]
+      rw [hs1, (hs2 htfin).1]
+      exact hFind _ jStar (hAliAuth _ (List.getElem_mem hlt) htfin) fun k hk =>
+        let ⟨hk', h1, h2⟩ := hB k hk
+        ⟨hk', by rw [h1, h2]⟩
   | right =>
     simp only [show (Role.right == Role.left) = false from rfl, Bool.false_eq_true, ↓reduceIte]
-    by_cases hj : (s.testIdx != jStar) = true
-    · simp [hj]
-    · rw [ite_eq_right hj, ite_eq_right hj]
-      simp only [BR93State.getSlot, BR93State.slots, hr,
+    split_ifs
+    · rfl
+    · simp only [BR93State.getSlot, BR93State.slots, hr,
         show (Role.right == Role.left) = false from rfl, Bool.false_eq_true, ↓reduceIte] at htget
-      have hlt : s.testIdx < s.bob.length := (List.getElem?_eq_some_iff.mp htget).1
-      have hslEq : s.bob[s.testIdx] = tsl :=
-        Option.some.inj ((List.getElem?_eq_getElem hlt).symm.trans htget)
+      obtain ⟨hlt, rfl⟩ := List.getElem?_eq_some_iff.mp htget
       obtain ⟨hlt', hs1, _⟩ := hB s.testIdx hlt
-      rw [htget, List.getElem?_eq_getElem hlt']
+      rw [List.getElem?_eq_getElem hlt, List.getElem?_eq_getElem hlt']
       dsimp only
-      rw [hs1, hslEq]
-      obtain ⟨a, i, hf, _, _, _⟩ := Cslib.List.exists_find?_zipIdx_of_any s.alice _
-        (hBobAuth tsl (List.mem_of_getElem? htget))
-      have hEq := Cslib.List.find?_zipIdx_map_snd_eq_of_prefix_agree
-        (fun a : BR93Slot => a.share1 == tsl.share1)
-        (fun k hk => by
-          obtain ⟨hk', h1, _⟩ := hA k hk
-          exact ⟨hk', by rw [h1]⟩) hf
-      rw [hf]
-      cases hf' : s'.alice.zipIdx.find? (fun p => p.1.share1 == tsl.share1) with
-      | none => simp [hf'] at hEq
-      | some p' =>
-        simp only [hf', Option.map_some, Option.some.injEq] at hEq
-        simp [hEq]
+      rw [hs1]
+      exact hFind _ iStar (hBobAuth _ (List.getElem_mem hlt)) fun k hk =>
+        let ⟨hk', h1, _⟩ := hA k hk
+        ⟨hk', by rw [h1]⟩
 
 /-! ### Presampled BR93 challenger and shared transition relation -/
 
@@ -208,6 +191,13 @@ private theorem corruptStep_step {uOpt vOpt : Option (List Bool)} {iStar jStar :
       (jStar := jStar) s (decRole.decode req) ht
     cases hr : decRole.decode req <;> simpa [ht, hr] using hc
 
+private theorem revealStep_step {uOpt vOpt : Option (List Bool)} {iStar jStar : ℕ}
+    (s : BR93State) (req : List Bool) :
+    BR93StateStep uOpt vOpt iStar jStar .reveal s (s.revealStep req).2 := by
+  rcases s.revealStep_eq_or_set req with heq | ⟨slot, hget, hfin, hntp, heq⟩ <;> rw [heq]
+  · exact .noop _ _
+  · exact .reveal s _ _ slot hget hfin hntp
+
 /-- Every supported step of `simPreChallenger` satisfies `BR93StateStep`. -/
 theorem simPreChallenger_step (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)
     (n : ℕ) (d : F.Desc) (pkA skA pkB skB : List Bool) (iStar jStar : ℕ) (ideal : Bool)
@@ -232,44 +222,31 @@ theorem simPreChallenger_step (F : PrimeOrderGroupFamily) (S : WordSignatureSche
     simpa [hi] using hx
   | sendRespond =>
     simp only [simPreChallenger] at hm
-    let w := decSignedShareMsg.decode req
-    by_cases h1 : (encSignedShareMsg w == req &&
-        S.verify pkA (encSignedDHAuthPayload (.init pkA pkB w.share)) w.sig) = true
-    · rw [ite_eq_left h1] at hm
-      by_cases h2 : (!(s.alice.any fun a => a.share1 == w.share)) = true
-      · rw [ite_eq_left h2] at hm
-        supp_cases hm
-        exact .noop _ _
-      · rw [ite_eq_right h2] at hm
-        supp_cases hm with ⟨b, hb, sigB, _, rfl, rfl⟩
-        refine .appendBob s _ (by grind) rfl rfl fun hj v hv => hB v hv b ?_
-        simpa [hj] using hb
-    · rw [ite_eq_right h1] at hm
-      supp_cases hm
+    split_ifs at hm with h1 h2 hj
+    · supp_cases hm
+      exact .noop _ _
+    · supp_cases hm with ⟨b, hb, sigB, _, rfl, rfl⟩
+      exact .appendBob s _ (by grind) rfl rfl fun _ v hv =>
+        hB v hv b ((PMF.mem_support_map_iff _ _ _).mpr hb)
+    · supp_cases hm with ⟨b, _, sigB, _, rfl, rfl⟩
+      exact .appendBob s _ (by grind) rfl rfl fun h => absurd (beq_iff_eq.mpr h) hj
+    · supp_cases hm
       exact .noop _ _
   | sendFinish =>
     simp only [simPreChallenger, simBR93Challenger] at hm
-    cases hget : s.alice[(decBR93FinishReq.decode req).sessionIdx]? with
-    | none =>
-      simp only [hget] at hm
-      supp_cases hm
+    cases hget : s.alice[(decBR93FinishReq.decode req).sessionIdx]? <;> simp only [hget] at hm
+    · supp_cases hm
       exact .noop _ _
-    | some slot =>
-      simp only [hget] at hm
-      split_ifs at hm with hrun hver hnof <;> supp_cases hm <;> first
-        | exact .finishAlice s _ slot _ _ _ hget (beq_iff_eq.mp hrun) (by grind)
+    · split_ifs at hm with hrun _ _ <;> supp_cases hm <;> first
+        | exact .finishAlice s _ _ _ _ _ hget (beq_iff_eq.mp hrun) (by grind)
         | exact .noop _ _
   | reveal =>
     simp only [simPreChallenger, simBR93Challenger, PMF.mem_support_pure_iff] at hm
-    have hs' : s' = (s.revealStep req).2 := congrArg Prod.snd hm
-    rw [hs']
-    rcases s.revealStep_eq_or_set req with heq | ⟨slot, hget, hfin, hntp, heq⟩ <;> rw [heq]
-    · exact .noop _ _
-    · exact .reveal s _ _ slot hget hfin hntp
+    rw [show s' = (s.revealStep req).2 from congrArg Prod.snd hm]
+    exact revealStep_step s req
   | corrupt =>
     simp only [simPreChallenger, simBR93Challenger, PMF.mem_support_pure_iff] at hm
-    have hs' : s' = (s.corruptStep false [] [] req).2 := congrArg Prod.snd hm
-    rw [hs']
+    rw [show s' = (s.corruptStep false [] [] req).2 from congrArg Prod.snd hm]
     exact corruptStep_step s req
   | test =>
     simp only [simPreChallenger, simBR93Challenger] at hm
@@ -303,70 +280,31 @@ private theorem ddhSimHandler_step (F : PrimeOrderGroupFamily) (S : WordSignatur
     cases op <;> simp only [beq_iff_eq, reduceCtorEq, ↓reduceIte] at hm
     · supp_cases hm
       exact .noop _ _
-    · split_ifs at hm with hi
-      · supp_cases hm with ⟨sigA, _, rfl, rfl⟩
-        exact .appendAlice ds.st _
+    · split_ifs at hm with hi <;> supp_cases hm
+      · exact .appendAlice ds.st _
           (congrArg SignedShareMsg.share (decSignedShareMsg.decode_enc _)) rfl rfl
           fun _ _ hu => Option.some.inj hu
-      · supp_cases hm with ⟨x, _, sigA, _, rfl, rfl⟩
-        exact .appendAlice ds.st _
+      · exact .appendAlice ds.st _
           (congrArg SignedShareMsg.share (decSignedShareMsg.decode_enc _)) rfl rfl
           fun h => absurd h hi
-    · let w := decSignedShareMsg.decode req
-      by_cases hok : (encSignedShareMsg w == req &&
-          S.verify ctx.pkA (encSignedDHAuthPayload (.init ctx.pkA ctx.pkB w.share)) w.sig &&
-          (ds.st.alice.any fun a => a.share1 == w.share)) = true
-      · rw [ite_eq_left hok] at hm
-        have hAuth : (ds.st.alice.any fun a => a.share1 == w.share) = true := by grind
-        by_cases hj : ds.st.bob.length = ctx.jStar
-        · rw [ite_eq_left hj] at hm
-          supp_cases hm with ⟨sigB, _, rfl, rfl⟩
-          exact .appendBob ds.st _ hAuth rfl rfl fun _ _ hv => Option.some.inj hv
-        · rw [ite_eq_right hj] at hm
-          supp_cases hm with ⟨b, _, sigB, _, rfl, rfl⟩
-          exact .appendBob ds.st _ hAuth rfl rfl fun h => absurd h hj
-      · rw [ite_eq_right hok] at hm
-        supp_cases hm
-        exact .noop _ _
-    · set f := decBR93FinishReq.decode req
-      set w2 := decSignedShareMsg.decode f.message
-      cases hget : ds.st.alice[f.sessionIdx]? with
-      | none =>
+    · split_ifs at hm with hok hj <;> supp_cases hm <;> first
+        | exact .noop _ _
+        | exact .appendBob ds.st _ (by grind) rfl rfl fun _ _ hv => Option.some.inj hv
+        | exact .appendBob ds.st _ (by grind) rfl rfl fun h => absurd h hj
+    · cases hget : ds.st.alice[(decBR93FinishReq.decode req).sessionIdx]? <;>
         simp only [hget] at hm
-        supp_cases hm
+      · supp_cases hm
         exact .noop _ _
-      | some slot =>
-        simp only [hget] at hm
-        by_cases hrun : slot.phase = .running
-        · rw [ite_eq_left hrun] at hm
-          by_cases hok : (encSignedShareMsg w2 == f.message &&
-              S.verify ctx.pkB (encSignedDHAuthPayload (.respond ctx.pkA ctx.pkB
-                (decSignedShareMsg.decode slot.msg1).share w2.share)) w2.sig &&
-              (ds.st.bob.any fun b =>
-                b.share1 == (decSignedShareMsg.decode slot.msg1).share &&
-                b.share2 == w2.share)) = true
-          · rw [ite_eq_left hok] at hm
-            have hAuth : (ds.st.bob.any fun b =>
-                b.share1 == (decSignedShareMsg.decode slot.msg1).share &&
-                b.share2 == w2.share) = true := by grind
-            split_ifs at hm <;> supp_cases hm <;>
-              exact .finishAlice ds.st _ slot _ _ _ hget hrun hAuth
-          · rw [ite_eq_right hok] at hm
-            supp_cases hm
-            exact .noop _ _
-        · rw [ite_eq_right hrun] at hm
-          supp_cases hm
-          exact .noop _ _
+      · split_ifs at hm with hrun hok <;> supp_cases hm <;> first
+          | exact .finishAlice ds.st _ _ _ _ _ hget hrun (by grind)
+          | exact .noop _ _
     · cases hget : ds.st.getSlot (decBR93SessionRef.decode req).role
           (decBR93SessionRef.decode req).sessionIdx <;> simp only [hget] at hm
       · supp_cases hm
         exact .noop _ _
-      · split_ifs at hm <;> supp_cases hm
-        · exact .noop _ _
-        · rcases ds.st.revealStep_eq_or_set req with heq | ⟨sl, hg, hfin, hntp, heq⟩ <;> rw [heq]
-          · exact .noop _ _
-          · exact .reveal ds.st _ _ sl hg hfin hntp
-        · exact .noop _ _
+      · split_ifs at hm <;> supp_cases hm <;> first
+          | exact revealStep_step ds.st req
+          | exact .noop _ _
     · supp_cases hm
       exact corruptStep_step ds.st req
     · cases htc : ds.st.testCheck req with
@@ -559,18 +497,19 @@ private theorem BR93StateStep.getSlot_eq_of_tested {uOpt vOpt : Option (List Boo
   | appendAlice s _ _ _ _ _ =>
     obtain ⟨tsl, hg, hf⟩ := hTest ht
     refine ⟨tsl, ?_, hf, fun _ => hg⟩
-    cases hr : s.testRole
-    · simp only [BR93State.getSlot, BR93State.slots, hr, beq_self_eq_true, ↓reduceIte] at hg ⊢
-      exact (List.getElem?_append_left (List.getElem?_eq_some_iff.mp hg).1).trans hg
-    · simpa [BR93State.getSlot, BR93State.slots, hr] using hg
+    cases hr : s.testRole <;>
+      simp only [BR93State.getSlot, BR93State.slots, hr, beq_self_eq_true,
+        show (Role.right == Role.left) = false from rfl, Bool.false_eq_true, ↓reduceIte] at hg ⊢
+    · exact (List.getElem?_append_left (List.getElem?_eq_some_iff.mp hg).1).trans hg
+    · exact hg
   | appendBob s _ _ _ _ _ =>
     obtain ⟨tsl, hg, hf⟩ := hTest ht
     refine ⟨tsl, ?_, hf, fun _ => hg⟩
-    cases hr : s.testRole
-    · simpa [BR93State.getSlot, BR93State.slots, hr] using hg
-    · simp only [BR93State.getSlot, BR93State.slots, hr,
+    cases hr : s.testRole <;>
+      simp only [BR93State.getSlot, BR93State.slots, hr, beq_self_eq_true,
         show (Role.right == Role.left) = false from rfl, Bool.false_eq_true, ↓reduceIte] at hg ⊢
-      exact (List.getElem?_append_left (List.getElem?_eq_some_iff.mp hg).1).trans hg
+    · exact hg
+    · exact (List.getElem?_append_left (List.getElem?_eq_some_iff.mp hg).1).trans hg
   | finishAlice s idx slot msg2 share2 key hget hRun _ =>
     obtain ⟨_, hbob, hT, hTR, hTI, _⟩ := BR93State.finishSlot_preserves hget msg2 share2 key
     obtain ⟨tsl, hg, hf⟩ := hTest (hT ▸ ht)
@@ -586,12 +525,8 @@ private theorem BR93StateStep.getSlot_eq_of_tested {uOpt vOpt : Option (List Boo
   | reveal s role idx slot hget _ hNotTP =>
     obtain ⟨_, _, hT, hTR, hTI, _, _⟩ := BR93State.setSlot_revealed_preserves hget
     obtain ⟨tsl, hg, hf⟩ := hTest (hT ▸ ht)
-    have hst : s.tested = true := hT ▸ ht
-    simp only [BR93State.isTestedOrPartner, hst, Bool.not_true, Bool.false_eq_true,
-      ↓reduceIte] at hNotTP
     have hne : role = s.testRole → idx ≠ s.testIdx := fun hr => by
-      simp only [hr, beq_self_eq_true, ↓reduceIte, beq_eq_false_iff_ne] at hNotTP
-      exact hNotTP
+      simpa [BR93State.isTestedOrPartner, hT ▸ ht, hr] using hNotTP
     refine ⟨tsl, ?_, hf, fun _ => hg⟩
     rw [hTR, hTI]
     cases role <;> cases hr : s.testRole <;>
@@ -671,16 +606,16 @@ private theorem getElem_append_target {α β : Type*} (f : α → β) {l : List 
     rw [List.getElem_append_right (by omega)]
     simpa [heq] using hNew heq
 
-private theorem list_any_set_reveal_eq_false {l : List BR93Slot} {idx : ℕ} {slot : BR93Slot}
+private theorem list_any_set_reveal_eq_false {l : List BR93Slot} {idx : ℕ} {newSlot : BR93Slot}
     (p : BR93Slot → Bool) (hOld : (l.any fun x => p x && x.revealed) = false)
-    (hNoMatch : p { slot with revealed := true } = false) :
-    ((l.set idx { slot with revealed := true }).any fun x => p x && x.revealed) = false := by
+    (hNoMatch : (p newSlot && newSlot.revealed) = false) :
+    ((l.set idx newSlot).any fun x => p x && x.revealed) = false := by
   simp only [List.any_eq_false] at hOld ⊢
   intro x hx
   rcases List.mem_iff_getElem.mp hx with ⟨k, hk, rfl⟩
   by_cases hki : k = idx
   · subst hki
-    simp [hNoMatch]
+    simpa using hNoMatch
   · rw [List.getElem_set_ne (Ne.symm hki)]
     exact hOld _ (List.getElem_mem (by simpa using hk))
 
@@ -743,16 +678,10 @@ theorem BR93StateStep.br93AuthInv {uWord vWord : List Bool} {iStar jStar : ℕ} 
       · simpa [BR93State.hasPartnerRevealed, hr, hbob] using htnp
       · simp only [BR93State.hasPartnerRevealed, hr,
           show (Role.right == Role.left) = false from rfl, Bool.false_eq_true, ↓reduceIte,
-          List.any_eq_false] at htnp ⊢
-        intro a ha
-        rcases List.mem_iff_getElem.mp ha with ⟨k, hk, rfl⟩
-        by_cases hki : k = idx
-        · rw [(hAt k (hlen ▸ hk)).2.2.2.2 hki]
-          have hsr : slot.revealed = false := Bool.eq_false_iff.mpr fun hc =>
-            absurd (hRun.symm.trans ((hAliA slot (List.mem_of_getElem? hget)).2.1 hc)) (by decide)
-          simp [hsr]
-        · rw [(hAt k (hlen ▸ hk)).2.2.2.1 hki]
-          exact htnp _ (List.getElem_mem (hlen ▸ hk))
+          BR93State.finishSlot] at htnp ⊢
+        have hsr : slot.revealed = false := Bool.eq_false_iff.mpr fun hc =>
+          absurd (hRun.symm.trans ((hAliA slot (List.mem_of_getElem? hget)).2.1 hc)) (by decide)
+        exact list_any_set_reveal_eq_false (fun a => a.matchesPartner tsl) htnp (by simp [hsr])
   | reveal s role idx slot hget hFin hNotTP =>
     obtain ⟨hAl, hBl, hT, hTR, _, hA, hB⟩ := BR93State.setSlot_revealed_preserves hget
     refine ⟨hBase.1, fun sl hsl => ⟨(hBase.2.1 sl hsl).1, ?_, (hBase.2.1 sl hsl).2⟩,
@@ -766,10 +695,8 @@ theorem BR93StateStep.br93AuthInv {uWord vWord : List Bool} {iStar jStar : ℕ} 
       | right => exact (hAliA _ (List.getElem_mem (hAl ▸ hk))).2.1
       | left =>
         by_cases hki : k = idx
-        · have hEq : s.alice[k]'(hAl ▸ hk) = slot := Option.some.inj
-            ((List.getElem?_eq_getElem (hAl ▸ hk)).symm.trans (by
-              simpa [BR93State.getSlot, BR93State.slots, hki] using hget))
-          exact fun _ => (hA k (hAl ▸ hk)).2.2.2.2.1.trans (by rw [hEq, hFin])
+        · subst hki
+          simp [BR93State.setSlot, hFin]
         · simp only [BR93State.setSlot, beq_self_eq_true, ↓reduceIte,
             List.getElem_set_ne (Ne.symm hki)]
           exact (hAliA _ (List.getElem_mem (hAl ▸ hk))).2.1
