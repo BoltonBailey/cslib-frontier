@@ -31,7 +31,7 @@ import CslibFrontier.Tactic.RealizePPT
 
 Provides the shared uniform strict-PPT word-level encoding, total-decoder, adversary-interface,
 and protocol-configuration layer for `Cslib.Crypto.AnonymousToken.MintPresent.commitProveIHAT`,
-reusing `Unlinkability.WordOpeningCommitment`, `Unlinkability.WordProverSystem`,
+reusing `Unlinkability.WordOpeningCommitment`, `MintPresent.WordPresentationSystem`,
 `MintPresent.blindComOfWord`, and `WordSignatureScheme`.
 
 This module is designed as the common foundation for strict-PPT word-level certification of all
@@ -49,12 +49,13 @@ three Commit-and-Prove IHAT security theorems (`OMUF`, `ChallengeBinding`, and `
   `OpenedMsg`, `IHAT.RedeemParams`, `IHAT.OmufRedemption`, `IHAT.OmufOutput`, `WordIhatOmufQuery`,
   `WordIhatIssueRecord`, `WordIhatChalBindQuery`, `IHAT.ClientIssueReply`, `IHAT.ChalBindOutput`,
   `IHAT.ChalBindEntry`, `IHAT.UnlinkNormRecord`, `IHAT.UnlinkChalRecord`, and `IHAT.UnlinkQuery`.
-* **Word protocol interfaces (`WordPresentationSystem`, `WordIhatConfig`, `WordIhatExtractors`)**:
-  extends `Unlinkability.WordProverSystem` with polynomial-time `verify`, bundles the full
-  word-level IHAT configuration with `.toTyped` (`IhatConfig wordIhatCarriers`) and
-  `.toFixedNfTyped` (`IhatConfig (wordIhatCarriersOf (BitString (nfLen n)))`), and separates
-  polynomial-time straight-line extractors (`WordIhatExtractors`) so extraction-failure
-  reductions remain syntactically extractor-independent.
+* **Word protocol interfaces (`WordIhatPublicParams`, `WordIhatConfig`, `WordIhatExtractors`)**:
+  uses the CRS-model `MintPresent.WordPresentationSystem` (with independent honest `(crs, tdExt)`
+  and simulated `(crsSim, tdSim)` setups), bundles public parameters `WordIhatPublicParams`
+  (`ck`, `crsIss`, `crsRed`, excluding all trapdoors), provides `.toTyped`, `.toSimTyped`, and
+  `.toFixedNfTyped`, and separates trapdoored polynomial-time straight-line extractors
+  (`WordIhatExtractors`) so extraction-failure reductions remain syntactically extractor-independent
+  and trapdoor-free.
 * **Reusable polynomial-time helpers**: certifies `Cslib.ForMathlib.List.findLastMatchIdx?`,
   `withinCap`, `IHAT.validAnchorSet`, `checkIhatRedeemRel`, `findBindingCollision`, and
   `decide (xs.Perm ys)` on bit-string lists.
@@ -68,15 +69,19 @@ three Commit-and-Prove IHAT security theorems (`OMUF`, `ChallengeBinding`, and `
   `Cslib.Crypto.AnonymousToken.MintPresent.WordIhatIssueRecord`,
   `Cslib.Crypto.AnonymousToken.MintPresent.WordIhatChalBindQuery`: fixed-type word query and
   issuance-log records independent of anchor count `N`.
-* `Cslib.Crypto.AnonymousToken.MintPresent.WordIhatOmufAdversary`,
+* `Cslib.Crypto.AnonymousToken.MintPresent.WordIhatPublicParams`,
+  `Cslib.Crypto.AnonymousToken.MintPresent.encWordIhatPublicParams`,
+  `Cslib.Crypto.AnonymousToken.MintPresent.wordIhatPublicParamsDecoder`,
+  `Cslib.Crypto.AnonymousToken.MintPresent.WordIhatOmufAdversary`,
   `Cslib.Crypto.AnonymousToken.MintPresent.WordIhatChalBindAdversary`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.WordIhatUnlinkAdversary`: word-level adaptive IHAT
-  adversary interfaces and their `.toTyped` adapters.
+  `Cslib.Crypto.AnonymousToken.MintPresent.WordIhatUnlinkAdversary`: public CRS-model setup
+  parameters, word-level adaptive IHAT adversary interfaces, and their `.toTyped` adapters.
 * `Cslib.Crypto.AnonymousToken.MintPresent.WordIhatConfig`,
+  `Cslib.Crypto.AnonymousToken.MintPresent.encIhatExtractInput`,
   `Cslib.Crypto.AnonymousToken.MintPresent.WordIhatExtractors`,
   `Cslib.Crypto.AnonymousToken.MintPresent.ihatSecretOpeningZKWordOracle`,
-  `Cslib.Crypto.AnonymousToken.MintPresent.ihatSecretOpeningZKWordGame`: word-level IHAT
-  configuration, straight-line extractors, and secret-opening ZK word oracle and game.
+  `Cslib.Crypto.AnonymousToken.MintPresent.ihatSecretOpeningZKWordGame`: word-level CRS-model IHAT
+  configuration, trapdoored straight-line extractors, and secret-opening ZK word oracle and game.
 
 ## Main results
 
@@ -92,8 +97,7 @@ three Commit-and-Prove IHAT security theorems (`OMUF`, `ChallengeBinding`, and `
 namespace Cslib.Crypto.AnonymousToken.MintPresent
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open Cslib.Crypto.AnonymousToken.Unlinkability (WordOpeningCommitment WordProverSystem
-  encSecWordTriple)
+open Cslib.Crypto.AnonymousToken.Unlinkability (WordOpeningCommitment encSecWordTriple)
 
 /-! ### 1. Word-level IHAT carrier bundles -/
 
@@ -539,18 +543,37 @@ def encIhatChalBindReplyFor {N : ℕ} :
   | .clientIssue _ _, r => encSilentOption encIhatClientIssueReply r
   | .clientRedeem _ _ _ _ _ _, r => encSilentOption encIhatRedeemRequest r
 
+/-- Public setup parameters for CRS-model word-level Commit-and-Prove IHAT: commitment key `ck`,
+issuance-proof reference string `crsIss`, and redemption-proof reference string `crsRed`
+(excluding all secret extraction and simulation trapdoors). -/
+structure WordIhatPublicParams where
+  /-- Commitment key `ck ← cfg.com.keyGen n`. -/
+  ck : List Bool
+  /-- Public issuance-proof reference string `crsIss`. -/
+  crsIss : List Bool
+  /-- Public redemption-proof reference string `crsRed`. -/
+  crsRed : List Bool
+  deriving DecidableEq
+
+/-- Word encoding and total decoder for `WordIhatPublicParams`. -/
+dec_structure encWordIhatPublicParams wordIhatPublicParamsDecoder : WordIhatPublicParams where
+  ck : Decoder.bits, crsIss : Decoder.bits, crsRed : Decoder.bits
+
+attribute [fun_prop] encWordIhatPublicParams_ck_polyTime encWordIhatPublicParams_crsIss_polyTime
+  encWordIhatPublicParams_crsRed_polyTime encWordIhatPublicParams_mk_polyTime
+
 /-- Adaptive word-level `IHAT-OMUF` adversary receiving unary `n` and
-`encProd encBits (encList encBits) (ck, pks)`, querying encoded `WordIhatOmufQuery` words on the
-single `Unit` port, receiving `encSilentOption encBits resp?`, and outputting an
+`encProd encWordIhatPublicParams (encList encBits) (pp, pks)`, querying encoded `WordIhatOmufQuery`
+words on the single `Unit` port, receiving `encSilentOption encBits resp?`, and outputting an
 `IHAT.OmufOutput wordIhatTypes`. -/
 abbrev WordIhatOmufAdversary : Type :=
   ℕ → List Bool → FunctionOracleComp Unit (IHAT.OmufOutput wordIhatTypes)
 
-/-- Adapt a `WordIhatOmufAdversary` to a typed `IHAT.OmufAdversary wordIhatTypes N` at `(n, ck)`.
+/-- Adapt a `WordIhatOmufAdversary` to a typed `IHAT.OmufAdversary wordIhatTypes N` at `(n, pp)`.
 Out-of-range anchor queries (`q.anchor ≥ N`) return `encSilentOption encBits none` locally without
 querying any Anchor. -/
-def WordIhatOmufAdversary.toTyped (A : WordIhatOmufAdversary) (n : ℕ) (ck : List Bool) (N : ℕ) :
-    IHAT.OmufAdversary wordIhatTypes N := fun pks =>
+def WordIhatOmufAdversary.toTyped (A : WordIhatOmufAdversary) (n : ℕ)
+    (pp : WordIhatPublicParams) (N : ℕ) : IHAT.OmufAdversary wordIhatTypes N := fun pks =>
   ProbOracleComp.simulate
     (fun req : Unit × List Bool =>
       let q := wordIhatOmufQueryDecoder.decode req.2
@@ -558,18 +581,18 @@ def WordIhatOmufAdversary.toTyped (A : WordIhatOmufAdversary) (n : ℕ) (ck : Li
         encSilentOption encBits <$> ProbOracleComp.query ⟨⟨q.anchor, h⟩, q.req, q.ctxIss⟩
       else
         pure (encSilentOption encBits none))
-    (A n (encProd encBits (encList encBits) (ck, List.ofFn pks)))
+    (A n (encProd encWordIhatPublicParams (encList encBits) (pp, List.ofFn pks)))
 
 /-- Adaptive word-level `IHAT-ChalBind` adversary receiving unary `n` and
-`encProd encBits (encList encBits) (ck, pks)`, querying encoded `WordIhatChalBindQuery` words, and
-outputting an `IHAT.ChalBindOutput wordIhatTypes`. -/
+`encProd encWordIhatPublicParams (encList encBits) (pp, pks)`, querying encoded
+`WordIhatChalBindQuery` words, and outputting an `IHAT.ChalBindOutput wordIhatTypes`. -/
 abbrev WordIhatChalBindAdversary : Type :=
   ℕ → List Bool → FunctionOracleComp Unit (IHAT.ChalBindOutput wordIhatTypes)
 
 /-- Adapt a `WordIhatChalBindAdversary` to a typed `IHAT.ChalBindAdversary wordIhatTypes N` at
-`(n, ck)`. Out-of-range anchor queries return `encSilentOption ... none` locally. -/
-def WordIhatChalBindAdversary.toTyped (A : WordIhatChalBindAdversary) (n : ℕ) (ck : List Bool)
-    (N : ℕ) : IHAT.ChalBindAdversary wordIhatTypes N := fun pks =>
+`(n, pp)`. Out-of-range anchor queries return `encSilentOption ... none` locally. -/
+def WordIhatChalBindAdversary.toTyped (A : WordIhatChalBindAdversary) (n : ℕ)
+    (pp : WordIhatPublicParams) (N : ℕ) : IHAT.ChalBindAdversary wordIhatTypes N := fun pks =>
   ProbOracleComp.simulate
     (fun req : Unit × List Bool =>
       match wordIhatChalBindQueryDecoder.decode req.2 with
@@ -587,22 +610,23 @@ def WordIhatChalBindAdversary.toTyped (A : WordIhatChalBindAdversary) (n : ℕ) 
         encSilentOption encIhatRedeemRequest <$>
           ProbOracleComp.query
             (IHAT.ChalBindQuery.clientRedeem tid anchors ctxRed chal showIndex maxShows))
-    (A n (encProd encBits (encList encBits) (ck, List.ofFn pks)))
+    (A n (encProd encWordIhatPublicParams (encList encBits) (pp, List.ofFn pks)))
 
-/-- Adaptive word-level malicious-Anchor `IHAT-UNLINK` adversary receiving unary `n` and commitment
-key `ck`, querying encoded `IHAT.UnlinkQuery wordIhatTypes` words, and outputting `Bool`. -/
+/-- Adaptive word-level malicious-Anchor `IHAT-UNLINK` adversary receiving unary `n` and encoded
+public setup parameters `encWordIhatPublicParams pp`, querying encoded
+`IHAT.UnlinkQuery wordIhatTypes` words, and outputting `Bool`. -/
 abbrev WordIhatUnlinkAdversary : Type :=
   ℕ → List Bool → FunctionOracleComp Unit Bool
 
-/-- Adapt a `WordIhatUnlinkAdversary` to a typed `IHAT.UnlinkAdversary wordIhatTypes` at `(n, ck)`.
+/-- Adapt a `WordIhatUnlinkAdversary` to a typed `IHAT.UnlinkAdversary wordIhatTypes` at `(n, pp)`.
 -/
-def WordIhatUnlinkAdversary.toTyped (A : WordIhatUnlinkAdversary) (n : ℕ) (ck : List Bool) :
-    IHAT.UnlinkAdversary wordIhatTypes :=
+def WordIhatUnlinkAdversary.toTyped (A : WordIhatUnlinkAdversary) (n : ℕ)
+    (pp : WordIhatPublicParams) : IHAT.UnlinkAdversary wordIhatTypes :=
   ProbOracleComp.simulate
     (fun req : Unit × List Bool =>
       let q := ihatUnlinkQueryDecoder.decode req.2
       encIhatUnlinkReplyFor q <$> ProbOracleComp.query q)
-    (A n ck)
+    (A n (encWordIhatPublicParams pp))
 
 end GameEncodings
 
@@ -713,10 +737,11 @@ def tagHash (cfg : WordIhatConfig) (k : ℕ × List Bool) (w : List Bool) : List
   let p := ihatTagPairDecoder.decode w
   cfg.tag k.1 k.2 p.c p.ctxIss
 
-/-- Typed `IhatConfig wordIhatCarriers` slice of `cfg` at security parameter `n` and commitment
-key `ck`. -/
-def toTyped (cfg : WordIhatConfig) (n : ℕ) (ck : List Bool) : IhatConfig wordIhatCarriers :=
-  let com := ihatBlindComOfWord cfg.com n ck
+/-- Public honest typed `IhatConfig wordIhatCarriers` slice of `cfg` at security parameter `n`
+and public setup parameters `pp = ⟨ck, crsIss, crsRed⟩` (without any trapdoor). -/
+def toTyped (cfg : WordIhatConfig) (n : ℕ) (pp : WordIhatPublicParams) :
+    IhatConfig wordIhatCarriers :=
+  let com := ihatBlindComOfWord cfg.com n pp.ck
   let sig := cfg.sig.toScheme n
   { nfKeyGen := cfg.nfKeyGen n
     deriveNf := cfg.deriveNf n
@@ -725,24 +750,51 @@ def toTyped (cfg : WordIhatConfig) (n : ℕ) (ck : List Bool) : IhatConfig wordI
     maxAnchorsCap := cfg.maxAnchorsCap n
     mint :=
       { com := com
-        tag := cfg.tag n ck
+        tag := cfg.tag n pp.ck
         sig := sig
         issueProof := cfg.issueSys.toPresentationSystem
-          encIhatIssueStmt encIhatIssueWit (IhatIssueRel cfg.proofFreeIssue com) n ck }
+          encIhatIssueStmt encIhatIssueWit (IhatIssueRel cfg.proofFreeIssue com)
+          n pp.ck pp.crsIss }
     redeemSys := cfg.redeemSys.toPresentationSystem
       encIhatRedeemStmt encIhatRedeemWit
       (IhatRedeemRel (cfg.maxShowsCap n) (cfg.maxAnchorsCap n) (cfg.deriveNf n)
-        com (cfg.tag n ck) sig)
-      n ck
+        com (cfg.tag n pp.ck) sig)
+      n pp.ck pp.crsRed
+    issueRel_iff := fun _ _ => Iff.rfl
+    redeemRel_iff := fun _ _ => Iff.rfl }
+
+/-- Trapdoored simulated typed `IhatConfig wordIhatCarriers` slice of `cfg` at `(n, pp)` with
+private simulation trapdoors `tdIss` and `tdRed` encapsulated inside `simProve`. -/
+def toSimTyped (cfg : WordIhatConfig) (n : ℕ) (pp : WordIhatPublicParams)
+    (tdIss tdRed : List Bool) : IhatConfig wordIhatCarriers :=
+  let com := ihatBlindComOfWord cfg.com n pp.ck
+  let sig := cfg.sig.toScheme n
+  { nfKeyGen := cfg.nfKeyGen n
+    deriveNf := cfg.deriveNf n
+    proofFreeIssue := cfg.proofFreeIssue
+    maxShowsCap := cfg.maxShowsCap n
+    maxAnchorsCap := cfg.maxAnchorsCap n
+    mint :=
+      { com := com
+        tag := cfg.tag n pp.ck
+        sig := sig
+        issueProof := cfg.issueSys.toSimPresentationSystem
+          encIhatIssueStmt encIhatIssueWit (IhatIssueRel cfg.proofFreeIssue com)
+          n pp.ck pp.crsIss tdIss }
+    redeemSys := cfg.redeemSys.toSimPresentationSystem
+      encIhatRedeemStmt encIhatRedeemWit
+      (IhatRedeemRel (cfg.maxShowsCap n) (cfg.maxAnchorsCap n) (cfg.deriveNf n)
+        com (cfg.tag n pp.ck) sig)
+      n pp.ck pp.crsRed tdRed
     issueRel_iff := fun _ _ => Iff.rfl
     redeemRel_iff := fun _ _ => Iff.rfl }
 
 /-- Fixed-nullifier-length `IhatConfig (wordIhatCarriersOf (BitString (nfLen n)))` slice of `cfg`
-at `(n, ck)`, providing `[Fintype C.Nullifier] [Nonempty C.Nullifier]` for lazy-PRF unlinkability
+at `(n, pp)`, providing `[Fintype C.Nullifier] [Nonempty C.Nullifier]` for lazy-PRF unlinkability
 and challenge-binding reductions. -/
-def toFixedNfTyped (cfg : WordIhatConfig) (nfLen : ℕ → ℕ) (n : ℕ) (ck : List Bool) :
+def toFixedNfTyped (cfg : WordIhatConfig) (nfLen : ℕ → ℕ) (n : ℕ) (pp : WordIhatPublicParams) :
     IhatConfig (wordIhatCarriersOf (BitString (nfLen n))) :=
-  let com := ihatBlindComOfWord cfg.com n ck
+  let com := ihatBlindComOfWord cfg.com n pp.ck
   let sig := cfg.sig.toScheme n
   let derive := fun k ctxRed idx => BitString.ofList (nfLen n) (cfg.deriveNf n k ctxRed idx)
   let encStmt : IhatRedeemStmt (List Bool) (List Bool) (List Bool) (BitString (nfLen n)) →
@@ -755,82 +807,90 @@ def toFixedNfTyped (cfg : WordIhatConfig) (nfLen : ℕ → ℕ) (n : ℕ) (ck : 
     maxAnchorsCap := cfg.maxAnchorsCap n
     mint :=
       { com := com
-        tag := cfg.tag n ck
+        tag := cfg.tag n pp.ck
         sig := sig
         issueProof := cfg.issueSys.toPresentationSystem
-          encIhatIssueStmt encIhatIssueWit (IhatIssueRel cfg.proofFreeIssue com) n ck }
+          encIhatIssueStmt encIhatIssueWit (IhatIssueRel cfg.proofFreeIssue com)
+          n pp.ck pp.crsIss }
     redeemSys := cfg.redeemSys.toPresentationSystem
       encStmt encIhatRedeemWit
-      (IhatRedeemRel (cfg.maxShowsCap n) (cfg.maxAnchorsCap n) derive com (cfg.tag n ck) sig)
-      n ck
+      (IhatRedeemRel (cfg.maxShowsCap n) (cfg.maxAnchorsCap n) derive com (cfg.tag n pp.ck) sig)
+      n pp.ck pp.crsRed
     issueRel_iff := fun _ _ => Iff.rfl
     redeemRel_iff := fun _ _ => Iff.rfl }
 
-/-- The `proofFreeIssue` flag on `cfg.toTyped n ck` equals `cfg.proofFreeIssue`. -/
+/-- The `proofFreeIssue` flag on `cfg.toTyped n pp` equals `cfg.proofFreeIssue`. -/
 @[simp, scoped grind =]
-theorem toTyped_proofFreeIssue (cfg : WordIhatConfig) (n : ℕ) (ck : List Bool) :
-    (cfg.toTyped n ck).proofFreeIssue = cfg.proofFreeIssue := rfl
+theorem toTyped_proofFreeIssue (cfg : WordIhatConfig) (n : ℕ) (pp : WordIhatPublicParams) :
+    (cfg.toTyped n pp).proofFreeIssue = cfg.proofFreeIssue := rfl
 
-/-- The mint signature scheme on `cfg.toTyped n ck` equals `cfg.sig.toScheme n`. -/
+/-- The mint signature scheme on `cfg.toTyped n pp` equals `cfg.sig.toScheme n`. -/
 @[simp, scoped grind =]
-theorem toTyped_mint_sig (cfg : WordIhatConfig) (n : ℕ) (ck : List Bool) :
-    (cfg.toTyped n ck).mint.sig = cfg.sig.toScheme n := rfl
+theorem toTyped_mint_sig (cfg : WordIhatConfig) (n : ℕ) (pp : WordIhatPublicParams) :
+    (cfg.toTyped n pp).mint.sig = cfg.sig.toScheme n := rfl
 
-/-- The mint blind commitment on `cfg.toTyped n ck` equals `ihatBlindComOfWord cfg.com n ck`. -/
+/-- The mint blind commitment on `cfg.toTyped n pp` equals `ihatBlindComOfWord cfg.com n pp.ck`. -/
 @[simp, scoped grind =]
-theorem toTyped_mint_com (cfg : WordIhatConfig) (n : ℕ) (ck : List Bool) :
-    (cfg.toTyped n ck).mint.com = ihatBlindComOfWord cfg.com n ck := rfl
+theorem toTyped_mint_com (cfg : WordIhatConfig) (n : ℕ) (pp : WordIhatPublicParams) :
+    (cfg.toTyped n pp).mint.com = ihatBlindComOfWord cfg.com n pp.ck := rfl
 
-/-- The mint tag map on `cfg.toTyped n ck` equals `cfg.tag n ck`. -/
+/-- The mint tag map on `cfg.toTyped n pp` equals `cfg.tag n pp.ck`. -/
 @[simp, scoped grind =]
-theorem toTyped_mint_tag (cfg : WordIhatConfig) (n : ℕ) (ck : List Bool) :
-    (cfg.toTyped n ck).mint.tag = cfg.tag n ck := rfl
+theorem toTyped_mint_tag (cfg : WordIhatConfig) (n : ℕ) (pp : WordIhatPublicParams) :
+    (cfg.toTyped n pp).mint.tag = cfg.tag n pp.ck := rfl
 
-/-- The nullifier derivation map on `cfg.toTyped n ck` equals `cfg.deriveNf n`. -/
+/-- The nullifier derivation map on `cfg.toTyped n pp` equals `cfg.deriveNf n`. -/
 @[simp, scoped grind =]
-theorem toTyped_deriveNf (cfg : WordIhatConfig) (n : ℕ) (ck : List Bool) :
-    (cfg.toTyped n ck).deriveNf = cfg.deriveNf n := rfl
+theorem toTyped_deriveNf (cfg : WordIhatConfig) (n : ℕ) (pp : WordIhatPublicParams) :
+    (cfg.toTyped n pp).deriveNf = cfg.deriveNf n := rfl
 
-/-- The maximum show-count cap on `cfg.toTyped n ck` equals `cfg.maxShowsCap n`. -/
+/-- The maximum show-count cap on `cfg.toTyped n pp` equals `cfg.maxShowsCap n`. -/
 @[simp, scoped grind =]
-theorem toTyped_maxShowsCap (cfg : WordIhatConfig) (n : ℕ) (ck : List Bool) :
-    (cfg.toTyped n ck).maxShowsCap = cfg.maxShowsCap n := rfl
+theorem toTyped_maxShowsCap (cfg : WordIhatConfig) (n : ℕ) (pp : WordIhatPublicParams) :
+    (cfg.toTyped n pp).maxShowsCap = cfg.maxShowsCap n := rfl
 
-/-- The maximum anchor-set size cap on `cfg.toTyped n ck` equals `cfg.maxAnchorsCap n`. -/
+/-- The maximum anchor-set size cap on `cfg.toTyped n pp` equals `cfg.maxAnchorsCap n`. -/
 @[simp, scoped grind =]
-theorem toTyped_maxAnchorsCap (cfg : WordIhatConfig) (n : ℕ) (ck : List Bool) :
-    (cfg.toTyped n ck).maxAnchorsCap = cfg.maxAnchorsCap n := rfl
+theorem toTyped_maxAnchorsCap (cfg : WordIhatConfig) (n : ℕ) (pp : WordIhatPublicParams) :
+    (cfg.toTyped n pp).maxAnchorsCap = cfg.maxAnchorsCap n := rfl
 
-/-- Issuance-proof verification on `cfg.toTyped n ck` delegates to `cfg.issueSys.verify`. -/
+/-- Issuance-proof verification on `cfg.toTyped n pp` delegates to `cfg.issueSys.verify`. -/
 @[simp, scoped grind =]
-theorem toTyped_mint_issueProof_verify (cfg : WordIhatConfig) (n : ℕ) (ck : List Bool)
+theorem toTyped_mint_issueProof_verify (cfg : WordIhatConfig) (n : ℕ) (pp : WordIhatPublicParams)
     (stmt : IhatIssueStmt (List Bool) (List Bool)) (pf : List Bool) :
-    (cfg.toTyped n ck).mint.issueProof.verify stmt pf =
-      cfg.issueSys.verify n ck (encIhatIssueStmt stmt) pf := rfl
+    (cfg.toTyped n pp).mint.issueProof.verify stmt pf =
+      cfg.issueSys.verify n pp.ck pp.crsIss (encIhatIssueStmt stmt) pf := rfl
 
 end WordIhatConfig
 
-/-- Polynomial-time straight-line issuance and redemption proof extractors for word-level IHAT,
-kept separate from `WordIhatConfig` so extraction-failure adversaries remain syntactically
-extractor-independent. -/
+/-- Framed input `(n, ck, crs, tdExt, stmt, pf)` for CRS-model trapdoored IHAT proof extractors:
+unary `n`, commitment key `ck`, public CRS `crs`, secret extraction trapdoor `tdExt`, encoded
+statement `stmt`, and proof `pf`. -/
+abbrev encIhatExtractInput {Stmt : Type} (encStmt : Stmt ↪ List Bool) :
+    ℕ × List Bool × List Bool × List Bool × Stmt × List Bool ↪ List Bool :=
+  encProd encUnary (encProd encBits (encProd encBits (encProd encBits (encProd encStmt encBits))))
+
+/-- Polynomial-time trapdoored straight-line issuance and redemption proof extractors for CRS-model
+word-level IHAT, kept separate from `WordIhatConfig` so extraction-failure adversaries remain
+syntactically extractor-independent. Each extractor receives the secret extraction trapdoor `tdExt`
+generated alongside `crs` by `setup`, which is withheld from all adversaries and distinguishers. -/
 structure WordIhatExtractors where
-  /-- Deterministic issuance-proof extractor taking `(n, ck, stmt, pf)`. -/
-  issExtract : ℕ → List Bool → IhatIssueStmt (List Bool) (List Bool) → List Bool →
+  /-- Deterministic issuance-proof extractor taking `(n, ck, crsIss, tdExtIss, stmt, pf)`. -/
+  issExtract : ℕ → List Bool → List Bool → List Bool →
+    IhatIssueStmt (List Bool) (List Bool) → List Bool →
     Option (IhatIssueWit (List Bool) (List Bool))
-  /-- Deterministic redemption-proof extractor taking `(n, ck, stmt, pf)`. -/
-  redExtract : ℕ → List Bool →
+  /-- Deterministic redemption-proof extractor taking `(n, ck, crsRed, tdExtRed, stmt, pf)`. -/
+  redExtract : ℕ → List Bool → List Bool → List Bool →
     IhatRedeemStmt (List Bool) (List Bool) (List Bool) (List Bool) → List Bool →
     Option (IhatRedeemWit (List Bool) (List Bool) (List Bool))
   /-- `issExtract` is computable in plain polynomial time. -/
   issExtract_polyTime : ComputableInPolyTime
-    (fun ⟨n, ck, stmt, pf⟩ => issExtract n ck stmt pf)
-    (encProd encUnary (encProd encBits (encProd encIhatIssueStmt encBits)))
-    (encSilentOption encIhatIssueWit)
+    (fun ⟨n, ck, crs, tdExt, stmt, pf⟩ => issExtract n ck crs tdExt stmt pf)
+    (encIhatExtractInput encIhatIssueStmt) (encSilentOption encIhatIssueWit)
   /-- `redExtract` is computable in plain polynomial time. -/
   redExtract_polyTime : ComputableInPolyTime
-    (fun ⟨n, ck, stmt, pf⟩ => redExtract n ck stmt pf)
-    (encProd encUnary (encProd encBits (encProd encIhatRedeemStmt encBits)))
-    (encSilentOption encIhatRedeemWit)
+    (fun ⟨n, ck, crs, tdExt, stmt, pf⟩ => redExtract n ck crs tdExt stmt pf)
+    (encIhatExtractInput encIhatRedeemStmt) (encSilentOption encIhatRedeemWit)
 
 namespace WordIhatExtractors
 
@@ -839,28 +899,32 @@ attribute [program_certificate] issExtract_polyTime redExtract_polyTime
 /-- Curried polynomial-time certificate for `WordIhatExtractors.issExtract`. -/
 @[program_certificate, fun_prop]
 theorem computableInPolyTime_issExtract_comp (ext : WordIhatExtractors)
-    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {ck pf : γ → List Bool}
+    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {ck crs tdExt pf : γ → List Bool}
     {stmt : γ → IhatIssueStmt (List Bool) (List Bool)}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hck : ComputableInPolyTime ck encIn encBits)
+    (hcrs : ComputableInPolyTime crs encIn encBits)
+    (htd : ComputableInPolyTime tdExt encIn encBits)
     (hstmt : ComputableInPolyTime stmt encIn encIhatIssueStmt)
     (hpf : ComputableInPolyTime pf encIn encBits) :
-    ComputableInPolyTime (fun a => ext.issExtract (n a) (ck a) (stmt a) (pf a))
+    ComputableInPolyTime (fun a => ext.issExtract (n a) (ck a) (crs a) (tdExt a) (stmt a) (pf a))
       encIn (encSilentOption encIhatIssueWit) :=
-  ext.issExtract_polyTime.comp (hn.prod (hck.prod (hstmt.prod hpf)))
+  ext.issExtract_polyTime.comp (hn.prod (hck.prod (hcrs.prod (htd.prod (hstmt.prod hpf)))))
 
 /-- Curried polynomial-time certificate for `WordIhatExtractors.redExtract`. -/
 @[program_certificate, fun_prop]
 theorem computableInPolyTime_redExtract_comp (ext : WordIhatExtractors)
-    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {ck pf : γ → List Bool}
+    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {ck crs tdExt pf : γ → List Bool}
     {stmt : γ → IhatRedeemStmt (List Bool) (List Bool) (List Bool) (List Bool)}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hck : ComputableInPolyTime ck encIn encBits)
+    (hcrs : ComputableInPolyTime crs encIn encBits)
+    (htd : ComputableInPolyTime tdExt encIn encBits)
     (hstmt : ComputableInPolyTime stmt encIn encIhatRedeemStmt)
     (hpf : ComputableInPolyTime pf encIn encBits) :
-    ComputableInPolyTime (fun a => ext.redExtract (n a) (ck a) (stmt a) (pf a))
+    ComputableInPolyTime (fun a => ext.redExtract (n a) (ck a) (crs a) (tdExt a) (stmt a) (pf a))
       encIn (encSilentOption encIhatRedeemWit) :=
-  ext.redExtract_polyTime.comp (hn.prod (hck.prod (hstmt.prod hpf)))
+  ext.redExtract_polyTime.comp (hn.prod (hck.prod (hcrs.prod (htd.prod (hstmt.prod hpf)))))
 
 end WordIhatExtractors
 
@@ -1100,121 +1164,179 @@ theorem computableInPolyTime_decide_perm_bits {γ : Type} {encIn : γ ↪ List B
 
 end PolyTimeHelpers
 
-/-! ### 6. Shared word-level `SecretOpeningZK` oracle and experiment for IHAT -/
+/-! ### 6. Shared word-level CRS `SecretOpeningZK` oracle and experiment for IHAT -/
 
-/-- Stateful word-level `SecretOpeningZK` oracle for `cfg.toTyped n ck` answering decoded
-`WordIhatZKQuery` words with encoded `IhatZKSpec wordIhatCarriers` replies. -/
+/-- Stateful word-level `SecretOpeningZK` oracle for CRS-model IHAT answering decoded
+`WordIhatZKQuery` words with encoded `IhatZKSpec wordIhatCarriers` replies. When `useSim = false`
+the honest slice `cfg.toTyped n pp` is used; when `useSim = true` the trapdoored slice
+`cfg.toSimTyped n pp tdIss tdRed` is used with simulation trapdoors kept inside the oracle. -/
 noncomputable def ihatSecretOpeningZKWordOracle (cfg : WordIhatConfig) (useSim : Bool)
-    (n : ℕ) (ck : List Bool) (req : Unit × List Bool) :
+    (n : ℕ) (pp : WordIhatPublicParams) (tdIss tdRed : List Bool) (req : Unit × List Bool) :
     StateT (List (IhatComMsg (List Bool) (List Bool) × List Bool)) ProbComp (List Bool) :=
-  let q := ihatZKQueryDecoder.decode req.2
-  encIhatZKReplyFor q <$>
-    secretOpeningZKOracle (cfg.toTyped n ck).mint.com (ihatCombinedSys (cfg.toTyped n ck))
-      ihatMkWit useSim q
+  fun st =>
+    let typed := if useSim then cfg.toSimTyped n pp tdIss tdRed else cfg.toTyped n pp
+    let q := ihatZKQueryDecoder.decode req.2
+    (fun p => (encIhatZKReplyFor q p.1, p.2)) <$>
+      (secretOpeningZKOracle typed.mint.com (ihatCombinedSys typed) ihatMkWit useSim q).run st
 
-/-- Word-level multi-instance `SecretOpeningZK` experiment averaged over `ck ← cfg.com.keyGen n`,
-running `D n ck` against `ihatSecretOpeningZKWordOracle cfg useSim n ck`. -/
+/-- Word-level CRS-model multi-instance `SecretOpeningZK` experiment: samples
+`ck ← cfg.com.keyGen n` together with honest CRSes `(crsIss, _), (crsRed, _)` (`useSim = false`)
+or simulated CRSes and trapdoors `(crsIss, tdIss), (crsRed, tdRed)` (`useSim = true`), giving `D`
+only the encoded public parameters `encWordIhatPublicParams ⟨ck, crsIss, crsRed⟩` and keeping all
+trapdoors private. -/
 noncomputable def ihatSecretOpeningZKWordGame (cfg : WordIhatConfig)
     (D : ℕ → List Bool → FunctionOracleComp Unit Bool) (useSim : Bool) (n : ℕ) :
     ProbComp Bool := do
   let ck ← cfg.com.keyGen n
-  Prod.fst <$> ((D n ck).runState (ihatSecretOpeningZKWordOracle cfg useSim n ck)).run []
+  if useSim then
+    let (crsIss, tdIss) ← cfg.issueSys.simSetup n
+    let (crsRed, tdRed) ← cfg.redeemSys.simSetup n
+    let pp : WordIhatPublicParams := ⟨ck, crsIss, crsRed⟩
+    Prod.fst <$> ((D n (encWordIhatPublicParams pp)).runState
+      (ihatSecretOpeningZKWordOracle cfg true n pp tdIss tdRed)).run []
+  else
+    let (crsIss, _) ← cfg.issueSys.setup n
+    let (crsRed, _) ← cfg.redeemSys.setup n
+    let pp : WordIhatPublicParams := ⟨ck, crsIss, crsRed⟩
+    Prod.fst <$> ((D n (encWordIhatPublicParams pp)).runState
+      (ihatSecretOpeningZKWordOracle cfg false n pp [] [])).run []
 
-/-! ### 7. Negative witness for `ihatSecretOpeningZKWordGame` -/
+/-! ### 7. Positive and negative witnesses for `ihatSecretOpeningZKWordGame` -/
+
+private noncomputable def zkWitnessConfig (issSimBit : Bool) : WordIhatConfig where
+  sig :=
+    { keyGen := fun _ => pure ([], [])
+      sign := fun _ _ => pure []
+      verify := fun _ _ _ => true
+      keyGen_ppt := by realize_ppt
+      sign_ppt := by realize_ppt
+      verify_polyTime := by realize_ppt
+      verify_sign := fun _ _ _ _ _ _ _ => rfl }
+  com :=
+    { keyGen := fun _ => pure []
+      openSample := fun _ => pure []
+      eval := fun _ _ _ _ => []
+      keyGen_ppt := by realize_ppt
+      openSample_ppt := by realize_ppt
+      eval_polyTime := by realize_ppt }
+  nfKeyGen := fun _ => pure []
+  deriveNf := fun _ _ _ _ => []
+  tag := fun _ _ _ _ => []
+  proofFreeIssue := false
+  issueSys :=
+    { setup := fun _ => (fun b => ([b], [true])) <$> ProbComp.uniform Bool
+      prove := fun _ _ crs _ _ => pure (true :: crs)
+      verify := fun _ _ _ _ _ => true
+      simSetup := fun _ => (fun b => ([b], [issSimBit])) <$> ProbComp.uniform Bool
+      simulate := fun _ _ crsSim tdSim _ => pure (tdSim ++ crsSim)
+      setup_ppt := by realize_ppt
+      prove_ppt := by realize_ppt
+      verify_polyTime := by realize_ppt
+      simSetup_ppt := by realize_ppt
+      simulate_ppt := by realize_ppt }
+  redeemSys :=
+    { setup := fun _ => (fun b => ([b], [true])) <$> ProbComp.uniform Bool
+      prove := fun _ _ crs _ _ => pure (true :: crs)
+      verify := fun _ _ _ _ _ => true
+      simSetup := fun _ => (fun b => ([b], [true])) <$> ProbComp.uniform Bool
+      simulate := fun _ _ crsSim tdSim _ => pure (tdSim ++ crsSim)
+      setup_ppt := by realize_ppt
+      prove_ppt := by realize_ppt
+      verify_polyTime := by realize_ppt
+      simSetup_ppt := by realize_ppt
+      simulate_ppt := by realize_ppt }
+  nfKeyGen_ppt := by realize_ppt
+  deriveNf_polyTime := by realize_ppt
+  tag_polyTime := by realize_ppt
+  maxShowsCap_polyTime := by realize_ppt
+  maxAnchorsCap_polyTime := by realize_ppt
+
+private example (D : ℕ → List Bool → FunctionOracleComp Unit Bool) (n : ℕ) :
+    Game.advantage (ProbComp.eval (ihatSecretOpeningZKWordGame (zkWitnessConfig true) D false n))
+      (ProbComp.eval (ihatSecretOpeningZKWordGame (zkWitnessConfig true) D true n)) = 0 := by
+  have heq : ProbComp.eval (ihatSecretOpeningZKWordGame (zkWitnessConfig true) D false n) =
+      ProbComp.eval (ihatSecretOpeningZKWordGame (zkWitnessConfig true) D true n) := by
+    simp only [ihatSecretOpeningZKWordGame, zkWitnessConfig, Bool.false_eq_true, ↓reduceIte,
+      ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_map,
+      Function.comp_def]
+    refine congrArg _ (funext fun bIss => congrArg _ (funext fun bRed => ?_))
+    simp only [ProbOracleComp.eval_runState]
+    refine congrArg (PMF.map Prod.fst) (congrArg (fun o => ProbOracleComp.runWith o _ []) ?_)
+    funext req st
+    simp only [ihatSecretOpeningZKWordOracle, Bool.false_eq_true, ↓reduceIte]
+    cases ihatZKQueryDecoder.decode req.2 with
+    | commit _ => rfl
+    | prove handles stmt aux =>
+      dsimp only [StateT.run, secretOpeningZKOracle, ihatCombinedSys, PresentationSystem.sum,
+        WordIhatConfig.toTyped, WordIhatConfig.toSimTyped,
+        WordPresentationSystem.toPresentationSystem,
+        WordPresentationSystem.toSimPresentationSystem, zkWitnessConfig]
+      cases (handles.mapM fun cid => st[cid]?).bind (fun entries => ihatMkWit entries aux) with
+      | none => rfl
+      | some wit =>
+        cases stmt <;> cases wit <;>
+          simp only [Bool.false_eq_true, ↓reduceIte, List.singleton_append]
+  rw [heq, Game.advantage_self]
 
 private example :
-    let cfg : WordIhatConfig :=
-      { sig :=
-          { keyGen := fun _ => pure ([], [])
-            sign := fun _ _ => pure []
-            verify := fun _ _ _ => true
-            keyGen_ppt := by realize_ppt
-            sign_ppt := by realize_ppt
-            verify_polyTime := by realize_ppt
-            verify_sign := fun _ _ _ _ _ _ _ => rfl }
-        com :=
-          { keyGen := fun _ => pure []
-            openSample := fun _ => pure []
-            eval := fun _ _ _ _ => []
-            keyGen_ppt := by realize_ppt
-            openSample_ppt := by realize_ppt
-            eval_polyTime := by realize_ppt }
-        nfKeyGen := fun _ => pure []
-        deriveNf := fun _ _ _ _ => []
-        tag := fun _ _ _ _ => []
-        proofFreeIssue := false
-        issueSys :=
-          { prove := fun _ _ _ _ => pure [true]
-            simulate := fun _ _ _ => pure [false]
-            verify := fun _ _ _ _ => true
-            prove_ppt := by realize_ppt
-            simulate_ppt := by realize_ppt
-            verify_polyTime := by realize_ppt }
-        redeemSys :=
-          { prove := fun _ _ _ _ => pure []
-            simulate := fun _ _ _ => pure []
-            verify := fun _ _ _ _ => true
-            prove_ppt := by realize_ppt
-            simulate_ppt := by realize_ppt
-            verify_polyTime := by realize_ppt }
-        nfKeyGen_ppt := by realize_ppt
-        deriveNf_polyTime := by realize_ppt
-        tag_polyTime := by realize_ppt
-        maxShowsCap_polyTime := by realize_ppt
-        maxAnchorsCap_polyTime := by realize_ppt }
+    let cfg := zkWitnessConfig false
     let qCom : WordIhatZKQuery := .commit ⟨[], []⟩
     let qPrv : WordIhatZKQuery := .prove [0] (.inl ⟨[], []⟩) (.inl ())
-    let D : ℕ → List Bool → FunctionOracleComp Unit Bool := fun _ _ => do
+    let D : ℕ → List Bool → FunctionOracleComp Unit Bool := fun _ ppWord => do
+      let pp := wordIhatPublicParamsDecoder.decode ppWord
       let _ ← ProbOracleComp.query ((), encIhatZKQuery qCom)
       let rep ← ProbOracleComp.query ((), encIhatZKQuery qPrv)
-      return decide (rep = encIhatZKReplyFor qPrv (some (.inl [true])))
+      return decide (rep = encIhatZKReplyFor qPrv (some (.inl (true :: pp.crsIss))))
     Game.advantage (ProbComp.eval (ihatSecretOpeningZKWordGame cfg D false 0))
       (ProbComp.eval (ihatSecretOpeningZKWordGame cfg D true 0)) = 1 := by
   intro cfg qCom qPrv D
-  have hne : encSilentOption encIhatZKProof (some (.inl [false])) ≠
-      encSilentOption encIhatZKProof (some (.inl [true])) := by
-    intro h
-    have h1 := (encSilentOption encIhatZKProof).injective h
-    cases Option.some.inj h1 |> Sum.inl.inj
-  have hcom (useSim : Bool) :
-      ProbComp.eval (ihatSecretOpeningZKWordOracle cfg useSim 0 [] ((), encIhatZKQuery qCom) []) =
+  have hne (b : Bool) : encSilentOption encIhatZKProof (some (.inl [false, b])) ≠
+      encSilentOption encIhatZKProof (some (.inl [true, b])) := fun h => by
+    cases Option.some.inj ((encSilentOption encIhatZKProof).injective h) |> Sum.inl.inj
+  have hcom (useSim : Bool) (pp : WordIhatPublicParams) (tdIss tdRed : List Bool) :
+      ProbComp.eval (ihatSecretOpeningZKWordOracle cfg useSim 0 pp tdIss tdRed
+        ((), encIhatZKQuery qCom) []) =
         PMF.pure (encIhatZKReplyFor qCom (0, []), [(⟨[], []⟩, [])]) := by
-    dsimp only [ihatSecretOpeningZKWordOracle]
-    rw [ihatZKQueryDecoder.decode_enc]
-    change ProbComp.eval ((encIhatZKReplyFor qCom <$>
-      secretOpeningZKOracle (cfg.toTyped 0 []).mint.com (ihatCombinedSys (cfg.toTyped 0 []))
-        ihatMkWit useSim qCom).run []) = _
-    rw [StateT.run_map]
-    simp only [StateT.run, qCom, secretOpeningZKOracle, WordIhatConfig.toTyped,
-      ihatBlindComOfWord, blindComOfWord, cfg, ProbComp.eval_map, ProbComp.eval_pure,
-      PMF.pure_map, List.length_nil, List.nil_append]
-  have hprv (useSim : Bool) :
-      ProbComp.eval (ihatSecretOpeningZKWordOracle cfg useSim 0 [] ((), encIhatZKQuery qPrv)
-          [(⟨[], []⟩, [])]) =
-        PMF.pure (encIhatZKReplyFor qPrv (some (.inl (if useSim then [false] else [true]))),
-          [(⟨[], []⟩, [])]) := by
-    dsimp only [ihatSecretOpeningZKWordOracle]
-    rw [ihatZKQueryDecoder.decode_enc]
-    change ProbComp.eval ((encIhatZKReplyFor qPrv <$>
-      secretOpeningZKOracle (cfg.toTyped 0 []).mint.com (ihatCombinedSys (cfg.toTyped 0 []))
-        ihatMkWit useSim qPrv).run [(⟨[], []⟩, [])]) = _
-    rw [StateT.run_map]
-    cases useSim <;>
-      simp only [StateT.run, qPrv, secretOpeningZKOracle, ihatCombinedSys, PresentationSystem.sum,
-        WordIhatConfig.toTyped, WordPresentationSystem.toPresentationSystem, ihatBlindComOfWord,
-        blindComOfWord, IhatIssueRel, ihatMkWit, cfg, List.mapM_cons, List.mapM_nil,
-        List.getElem?_cons_zero, Option.bind_eq_bind, Option.bind_some, Option.pure_def,
-        Bool.false_eq_true, ↓reduceIte, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+    dsimp only [ihatSecretOpeningZKWordOracle]; rw [ihatZKQueryDecoder.decode_enc]
+    cases useSim <;> simp only [StateT.run, qCom, secretOpeningZKOracle, WordIhatConfig.toTyped,
+      WordIhatConfig.toSimTyped, ihatBlindComOfWord, blindComOfWord, cfg, zkWitnessConfig,
+      Bool.false_eq_true, ↓reduceIte, List.length_nil, List.nil_append, ProbComp.eval_map,
+      ProbComp.eval_pure, PMF.pure_map]
+  have hprv (useSim : Bool) (bIss bRed : Bool) :
+      ProbComp.eval (ihatSecretOpeningZKWordOracle cfg useSim 0 ⟨[], [bIss], [bRed]⟩
+          (if useSim then [false] else []) (if useSim then [true] else [])
+          ((), encIhatZKQuery qPrv) [(⟨[], []⟩, [])]) =
+        PMF.pure (encIhatZKReplyFor qPrv
+          (some (.inl (if useSim then [false, bIss] else [true, bIss]))), [(⟨[], []⟩, [])]) := by
+    dsimp only [ihatSecretOpeningZKWordOracle]; rw [ihatZKQueryDecoder.decode_enc]
+    cases useSim <;> simp only [StateT.run, qPrv, secretOpeningZKOracle, ihatCombinedSys,
+      PresentationSystem.sum, WordIhatConfig.toTyped, WordIhatConfig.toSimTyped,
+      WordPresentationSystem.toPresentationSystem, WordPresentationSystem.toSimPresentationSystem,
+      ihatBlindComOfWord, blindComOfWord, IhatIssueRel, ihatMkWit, cfg, zkWitnessConfig,
+      List.mapM_cons, List.mapM_nil, List.getElem?_cons_zero, Option.bind_eq_bind,
+      Option.bind_some, Option.pure_def, List.singleton_append, Bool.false_eq_true, ↓reduceIte,
+      ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+  have hprvF (b₁ b₂ : Bool) := by simpa only [Bool.false_eq_true, ↓reduceIte] using hprv false b₁ b₂
+  have hprvT (b₁ b₂ : Bool) := by simpa only [↓reduceIte] using hprv true b₁ b₂
+  have hck : (cfg.com.keyGen 0).eval = PMF.pure [] := ProbComp.eval_pure []
+  have hsu (t : Bool) : ((fun b : Bool => ([b], [t])) <$> ProbComp.uniform Bool).eval =
+      (ProbComp.uniform Bool).eval.map (fun b => ([b], [t])) := ProbComp.eval_map _ _
+  have his : (cfg.issueSys.setup 0).eval = _ := hsu true
+  have hisS : (cfg.issueSys.simSetup 0).eval = _ := hsu false
+  have hrd : (cfg.redeemSys.setup 0).eval = _ := hsu true
+  have hrdS : (cfg.redeemSys.simSetup 0).eval = _ := hsu true
   have hreal : ProbComp.eval (ihatSecretOpeningZKWordGame cfg D false 0) = PMF.pure true := by
-    simp only [ihatSecretOpeningZKWordGame, D, ProbOracleComp.eval_runState,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-      cfg, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.pure_bind, PMF.pure_map,
-      hcom, hprv, Bool.false_eq_true, ↓reduceIte, decide_true]
+    simp only [ihatSecretOpeningZKWordGame, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
+      ProbComp.eval_map, ProbOracleComp.eval_runState, D, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+      wordIhatPublicParamsDecoder.decode_enc, hck, his, hrd, PMF.pure_bind, PMF.bind_map,
+      Function.comp_def, hcom false, hprvF, PMF.pure_map, decide_true, PMF.bind_const]
   have hsim : ProbComp.eval (ihatSecretOpeningZKWordGame cfg D true 0) = PMF.pure false := by
-    simp only [ihatSecretOpeningZKWordGame, D, ProbOracleComp.eval_runState,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-      cfg, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.pure_bind, PMF.pure_map,
-      hcom, hprv, qPrv, ↓reduceIte, encIhatZKReplyFor, hne, decide_false]
+    simp only [ihatSecretOpeningZKWordGame, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_map,
+      ProbOracleComp.eval_runState, D, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_pure, wordIhatPublicParamsDecoder.decode_enc, hck, hisS, hrdS,
+      PMF.pure_bind, PMF.bind_map, Function.comp_def, hcom true, hprvT, PMF.pure_map, qPrv,
+      encIhatZKReplyFor, hne, decide_false, PMF.bind_const]
   simp only [hreal, hsim, Game.advantage_pure_false, Game.succProbability, PMF.pure_apply,
     ↓reduceIte, ENNReal.toNNReal_one]
 

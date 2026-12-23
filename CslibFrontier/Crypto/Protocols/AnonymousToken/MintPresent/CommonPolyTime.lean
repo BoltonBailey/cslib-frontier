@@ -42,8 +42,15 @@ an opening `r'` with `Com.eval n ck (m₀ n) r' = c`.
   commitment-binding adversary realizing `blindComInvBindingAdv`.
 * `Cslib.Crypto.AnonymousToken.MintPresent.blindComInversionWordGame`: word-level opening-inversion
   experiment averaged over `ck ← Com.keyGen n`.
-* `Cslib.Crypto.AnonymousToken.MintPresent.WordPresentationSystem`: word-level presentation proof
-  system extending `Unlinkability.WordProverSystem` with a polynomial-time verifier.
+* `Cslib.Crypto.AnonymousToken.MintPresent.encSecWordPair`,
+  `Cslib.Crypto.AnonymousToken.MintPresent.encSecWordQuad`: framed input encodings for CRS-model
+  presentation systems and extraction-failure adversaries.
+* `Cslib.Crypto.AnonymousToken.MintPresent.WordPresentationSystem`: CRS-model word-level
+  presentation proof system with independent PPT honest (`setup`, returning `(crs, tdExt)`) and
+  simulated (`simSetup`, returning `(crsSim, tdSim)`) reference-string generators, prover,
+  deterministic verifier, and trapdoored simulator (aligned with
+  `Cslib.Crypto.Protocols.WordCRSNIZK`, decoupled from trapdoorless
+  `Unlinkability.WordProverSystem`).
 
 ## Main results
 
@@ -74,8 +81,7 @@ public section
 namespace Cslib.Crypto.AnonymousToken.MintPresent
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open Cslib.Crypto.AnonymousToken.Unlinkability (WordOpeningCommitment WordProverSystem
-  encSecWordTriple)
+open Cslib.Crypto.AnonymousToken.Unlinkability (WordOpeningCommitment)
 open scoped NNReal Encryption
 
 /-- Typed keyless `BlindCom` slice of a `WordOpeningCommitment` at fixed `(n, ck)`. -/
@@ -264,64 +270,133 @@ theorem negligible_blindComInversionWordGame_of_hiding_binding
   have hle := fun n => blindComInversionWordGame_succProbability_le Com m₀ m₁ I n (hne n)
   negligible using hle
 
-/-! ### Shared word-level presentation system and list combinator -/
+/-! ### Shared word-level CRS presentation system and list combinator -/
 
-/-- Word-level presentation proof system extending `Unlinkability.WordProverSystem` with a
-deterministic polynomial-time verifier `verify n ck stmtWord pf`. -/
-structure WordPresentationSystem extends WordProverSystem where
-  /-- Deterministic verifier taking `(n, ck, stmtWord, pf)`. -/
-  verify : ℕ → List Bool → List Bool → List Bool → Bool
+/-- Framed encoding of `(n, ck, crs)` with unary security parameter `n`, commitment key `ck`,
+and public proof-system reference string `crs`. -/
+abbrev encSecWordPair : ℕ × List Bool × List Bool ↪ List Bool :=
+  encProd encUnary (encProd encBits encBits)
+
+/-- Framed encoding of `(n, w₁, w₂, w₃, w₄)` with unary security parameter `n` and four bit-string
+words (used for CRS-model presentation system calls `(n, ck, crs, stmt, wit/pf)` and
+`(n, ck, crsSim, tdSim, stmt)`). -/
+abbrev encSecWordQuad : ℕ × List Bool × List Bool × List Bool × List Bool ↪ List Bool :=
+  encProd encUnary (encProd encBits (encProd encBits (encProd encBits encBits)))
+
+/-- CRS-model word-level presentation proof system, decoupled from trapdoorless plain-model
+simulators and aligned with `Cslib.Crypto.Protocols.WordCRSNIZK`. Honest setup `setup n` samples
+`(crs, tdExt)` where `crs` is public and `tdExt` is a secret extraction trapdoor withheld from
+adversaries and distinguishers; simulated setup `simSetup n` samples `(crsSim, tdSim)` where
+`tdSim` is a secret simulation trapdoor passed only to `simulate` inside simulated worlds. -/
+structure WordPresentationSystem where
+  /-- Honest CRS setup sampling `(crs, tdExt)` (public reference string and secret extraction
+  trapdoor). -/
+  setup : ℕ → ProbComp (List Bool × List Bool)
+  /-- Honest prover algorithm taking `(n, ck, crs, stmtWord, witWord)`. -/
+  prove : ℕ → List Bool → List Bool → List Bool → List Bool → ProbComp (List Bool)
+  /-- Deterministic verifier taking `(n, ck, crs, stmtWord, pf)`. -/
+  verify : ℕ → List Bool → List Bool → List Bool → List Bool → Bool
+  /-- Simulated CRS setup sampling `(crsSim, tdSim)` (simulated reference string and secret
+  simulation trapdoor). -/
+  simSetup : ℕ → ProbComp (List Bool × List Bool)
+  /-- Trapdoored zero-knowledge simulator taking `(n, ck, crsSim, tdSim, stmtWord)`. -/
+  simulate : ℕ → List Bool → List Bool → List Bool → List Bool → ProbComp (List Bool)
+  /-- Honest CRS setup is uniform strict PPT. -/
+  setup_ppt : IsPPTOn encUnary (encProd encBits encBits) setup
+  /-- Honest proving is uniform strict PPT. -/
+  prove_ppt : IsPPTOn encSecWordQuad encBits
+    (fun ⟨n, ck, crs, stmtWord, witWord⟩ => prove n ck crs stmtWord witWord)
   /-- Verification is computable in plain polynomial time. -/
   verify_polyTime : ComputableInPolyTime
-    (fun ⟨n, ck, stmtWord, pf⟩ => verify n ck stmtWord pf)
-    encSecWordTriple encBool
+    (fun ⟨n, ck, crs, stmtWord, pf⟩ => verify n ck crs stmtWord pf)
+    encSecWordQuad encBool
+  /-- Simulated CRS setup is uniform strict PPT. -/
+  simSetup_ppt : IsPPTOn encUnary (encProd encBits encBits) simSetup
+  /-- Trapdoored simulation is uniform strict PPT. -/
+  simulate_ppt : IsPPTOn encSecWordQuad encBits
+    (fun ⟨n, ck, crsSim, tdSim, stmtWord⟩ => simulate n ck crsSim tdSim stmtWord)
 
 namespace WordPresentationSystem
 
-attribute [program_certificate] verify_polyTime
+attribute [program_certificate] setup_ppt prove_ppt verify_polyTime simSetup_ppt simulate_ppt
+
+/-- Curried uniform strict-PPT certificate for `WordPresentationSystem.setup`. -/
+@[program_certificate, fun_prop]
+theorem isPPTOn_setup_comp (sys : WordPresentationSystem)
+    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ}
+    (hn : ComputableInPolyTime n encIn encUnary) :
+    IsPPTOn encIn (encProd encBits encBits) (fun a => sys.setup (n a)) :=
+  sys.setup_ppt.preprocess hn
+
+/-- Curried uniform strict-PPT certificate for `WordPresentationSystem.simSetup`. -/
+@[program_certificate, fun_prop]
+theorem isPPTOn_simSetup_comp (sys : WordPresentationSystem)
+    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ}
+    (hn : ComputableInPolyTime n encIn encUnary) :
+    IsPPTOn encIn (encProd encBits encBits) (fun a => sys.simSetup (n a)) :=
+  sys.simSetup_ppt.preprocess hn
 
 /-- Curried polynomial-time composition certificate for `WordPresentationSystem.verify`. -/
 @[program_certificate, fun_prop]
 theorem computableInPolyTime_verify_comp (sys : WordPresentationSystem)
-    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {ck stmtWord pf : γ → List Bool}
+    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {ck crs stmtWord pf : γ → List Bool}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hck : ComputableInPolyTime ck encIn encBits)
+    (hcrs : ComputableInPolyTime crs encIn encBits)
     (hstmt : ComputableInPolyTime stmtWord encIn encBits)
     (hpf : ComputableInPolyTime pf encIn encBits) :
-    ComputableInPolyTime (fun a => sys.verify (n a) (ck a) (stmtWord a) (pf a)) encIn encBool :=
-  sys.verify_polyTime.comp (hn.prod (hck.prod (hstmt.prod hpf)))
+    ComputableInPolyTime (fun a => sys.verify (n a) (ck a) (crs a) (stmtWord a) (pf a))
+      encIn encBool :=
+  sys.verify_polyTime.comp (hn.prod (hck.prod (hcrs.prod (hstmt.prod hpf))))
 
 /-- Curried uniform strict-PPT certificate for `WordPresentationSystem.prove`. -/
 @[program_certificate, fun_prop]
 theorem isPPTOn_prove_comp (sys : WordPresentationSystem)
-    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {ck stmtWord witWord : γ → List Bool}
+    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {ck crs stmtWord witWord : γ → List Bool}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hck : ComputableInPolyTime ck encIn encBits)
+    (hcrs : ComputableInPolyTime crs encIn encBits)
     (hstmt : ComputableInPolyTime stmtWord encIn encBits)
     (hwit : ComputableInPolyTime witWord encIn encBits) :
-    IsPPTOn encIn encBits (fun a => sys.prove (n a) (ck a) (stmtWord a) (witWord a)) :=
-  sys.prove_ppt.preprocess (hn.prod (hck.prod (hstmt.prod hwit)))
+    IsPPTOn encIn encBits (fun a => sys.prove (n a) (ck a) (crs a) (stmtWord a) (witWord a)) :=
+  sys.prove_ppt.preprocess (hn.prod (hck.prod (hcrs.prod (hstmt.prod hwit))))
 
 /-- Curried uniform strict-PPT certificate for `WordPresentationSystem.simulate`. -/
 @[program_certificate, fun_prop]
 theorem isPPTOn_simulate_comp (sys : WordPresentationSystem)
-    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {ck stmtWord : γ → List Bool}
+    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {ck crsSim tdSim stmtWord : γ → List Bool}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hck : ComputableInPolyTime ck encIn encBits)
+    (hcrs : ComputableInPolyTime crsSim encIn encBits)
+    (htd : ComputableInPolyTime tdSim encIn encBits)
     (hstmt : ComputableInPolyTime stmtWord encIn encBits) :
-    IsPPTOn encIn encBits (fun a => sys.simulate (n a) (ck a) (stmtWord a)) :=
-  sys.simulate_ppt.preprocess (hn.prod (hck.prod hstmt))
+    IsPPTOn encIn encBits
+      (fun a => sys.simulate (n a) (ck a) (crsSim a) (tdSim a) (stmtWord a)) :=
+  sys.simulate_ppt.preprocess (hn.prod (hck.prod (hcrs.prod (htd.prod hstmt))))
 
-/-- Typed `PresentationSystem` view at `(n, ck)` using explicit statement/witness encoders and
-target relation `rel`. -/
+/-- Public honest typed `PresentationSystem` view at `(n, ck, crs)` without any trapdoor.
+`simProve` is a dummy placeholder (`fun _ => pure []`) so the simulation trapdoor `tdSim` never
+enters public protocol slices; use `toSimPresentationSystem` for simulated worlds. -/
 @[expose] def toPresentationSystem {Stmt Wit : Type} (sys : WordPresentationSystem)
     (encStmt : Stmt → List Bool) (encWit : Wit → List Bool)
-    (rel : Stmt → Wit → Prop) (n : ℕ) (ck : List Bool) :
+    (rel : Stmt → Wit → Prop) (n : ℕ) (ck crs : List Bool) :
     PresentationSystem Stmt Wit (List Bool) where
   rel := rel
-  prove stmt wit := sys.prove n ck (encStmt stmt) (encWit wit)
-  verify stmt pf := sys.verify n ck (encStmt stmt) pf
-  simProve stmt := sys.simulate n ck (encStmt stmt)
+  prove stmt wit := sys.prove n ck crs (encStmt stmt) (encWit wit)
+  verify stmt pf := sys.verify n ck crs (encStmt stmt) pf
+  simProve _ := pure []
+
+/-- Trapdoored typed `PresentationSystem` view at `(n, ck, crsSim, tdSim)` for simulated worlds
+and simulation-extractability games, encapsulating `tdSim` inside `simProve` while adversaries
+observe only `(n, ck, crsSim)`. -/
+@[expose] def toSimPresentationSystem {Stmt Wit : Type} (sys : WordPresentationSystem)
+    (encStmt : Stmt → List Bool) (encWit : Wit → List Bool)
+    (rel : Stmt → Wit → Prop) (n : ℕ) (ck crsSim tdSim : List Bool) :
+    PresentationSystem Stmt Wit (List Bool) where
+  rel := rel
+  prove stmt wit := sys.prove n ck crsSim (encStmt stmt) (encWit wit)
+  verify stmt pf := sys.verify n ck crsSim (encStmt stmt) pf
+  simProve stmt := sys.simulate n ck crsSim tdSim (encStmt stmt)
 
 end WordPresentationSystem
 
@@ -345,5 +420,104 @@ theorem computableInPolyTime_filterMapWithInput {γ α β : Type}
       (fun x => (list x).flatMap fun a => (f x a).elim [] (fun b => [b])) encIn (encList encB) :=
     ComputableInPolyTime.flatMapWithInput hlist (by realize_ppt)
   exact hflat.of_enc_eq fun x => congrArg (encList encB) (filterMap_eq_flatMap (f x) (list x))
+
+/-! ### Positive and negative witnesses for CRS `WordPresentationSystem` -/
+
+private noncomputable def toyTrapdoorCRSSys : WordPresentationSystem where
+  setup _ := (fun b => ([b], [true])) <$> ProbComp.uniform Bool
+  prove _ _ crs stmt wit := pure (if stmt == [true] && wit == [true] then true :: crs else [])
+  verify _ _ crs stmt pf := (stmt == [true]) && (pf == true :: crs)
+  simSetup _ := (fun b => ([b], [true])) <$> ProbComp.uniform Bool
+  simulate _ _ crsSim tdSim stmt := pure (if stmt == [true] then tdSim ++ crsSim else [])
+  setup_ppt := by realize_ppt
+  prove_ppt := by realize_ppt
+  verify_polyTime := by realize_ppt
+  simSetup_ppt := by realize_ppt
+  simulate_ppt := by realize_ppt
+
+private example (n : ℕ) (ck : List Bool) :
+    let rel : List Bool → List Bool → Prop := fun s w => s = [true] ∧ w = [true]
+    let ext (crs tdExt stmt pf : List Bool) : Option (List Bool) :=
+      if stmt == [true] && pf == tdExt ++ crs then some [true] else none
+    (Prod.fst <$> toyTrapdoorCRSSys.setup n).eval =
+      (Prod.fst <$> toyTrapdoorCRSSys.simSetup n).eval ∧
+    (∀ crs tdExt, (crs, tdExt) ∈ (toyTrapdoorCRSSys.setup n).eval.support →
+      (toyTrapdoorCRSSys.toPresentationSystem id id rel n ck crs).Complete ∧
+      (∀ B, (multiExtractFailExperiment
+        (toyTrapdoorCRSSys.toPresentationSystem id id rel n ck crs)
+        (ext crs tdExt) B).succProbability = 0) ∧
+      (multiExtractFailExperiment
+        (toyTrapdoorCRSSys.toPresentationSystem id id rel n ck crs)
+        (ext crs []) (pure [([true], true :: crs)])).succProbability = 1) := by
+  intro rel ext
+  refine ⟨rfl, fun crs tdExt hmem => ?_⟩
+  simp only [toyTrapdoorCRSSys, ProbComp.eval_map, PMF.mem_support_map_iff, Prod.mk.injEq] at hmem
+  rcases hmem with ⟨b, -, rfl, rfl⟩
+  refine ⟨fun s w ⟨hs, hw⟩ pf hpf => ?_, fun B =>
+    multiExtractFailExperiment_succProbability_eq_zero_of_sound _ _ (fun s p hv => ?_) B,
+    NNReal.eq ?_⟩
+  · simp only [WordPresentationSystem.toPresentationSystem, toyTrapdoorCRSSys, id_eq, hs, hw,
+      beq_self_eq_true, Bool.and_self, ↓reduceIte, ProbComp.eval_pure, PMF.support_pure,
+      Set.mem_singleton_iff] at hpf
+    subst hpf
+    simp only [WordPresentationSystem.toPresentationSystem, toyTrapdoorCRSSys, id_eq, hs,
+      beq_self_eq_true, Bool.and_self]
+  · simp only [WordPresentationSystem.toPresentationSystem, toyTrapdoorCRSSys, id_eq,
+      Bool.and_eq_true, beq_iff_eq] at hv
+    exact ⟨[true], by simp only [ext, hv.1, hv.2, List.singleton_append, beq_self_eq_true,
+      Bool.and_self, ↓reduceIte], hv.1, rfl⟩
+  · simp only [multiExtractFailExperiment, WordPresentationSystem.toPresentationSystem,
+      toyTrapdoorCRSSys, ext, id_eq, Experiment.succProbability, Game.succProbability, pmf_norm,
+      List.any_cons, List.any_nil, List.nil_append, beq_self_eq_true,
+      show ([true, b] == [b]) = false from by cases b <;> rfl, Bool.and_false, Bool.false_eq_true,
+      ↓reduceIte, Bool.and_true, Bool.or_false, PMF.pure_apply_self, ENNReal.toNNReal_one,
+      NNReal.coe_one]
+
+private example (n : ℕ) (ck : List Bool) (b : Bool) :
+    let rel : List Bool → List Bool → Prop := fun s w => s = [true] ∧ w = [true]
+    let PSim := toyTrapdoorCRSSys.toSimPresentationSystem id id rel n ck [b] [true]
+    let com : BlindCom (List Bool) (List Bool) (List Bool) := ⟨pure [], fun m _ => m⟩
+    let mkWit : List (List Bool × List Bool) → Unit → Option (List Bool) :=
+      fun l _ => l.head?.map Prod.fst
+    let extBad : List Bool → List Bool → Option (List Bool) := fun _ _ => none
+    let BReplay :
+        ProbOracleComp (fun _ : List Bool => List Bool) (Option (List Bool × List Bool)) := do
+      let pf ← ProbOracleComp.query [true]
+      return some ([true], pf)
+    let BFalse :
+        ProbOracleComp (fun _ : List Bool => List Bool) (Option (List Bool × List Bool)) :=
+      pure (some ([false], [true, b]))
+    let BFresh :
+        ProbOracleComp (fun _ : List Bool => List Bool) (Option (List Bool × List Bool)) :=
+      pure (some ([true], [true, b]))
+    (∀ D, secretOpeningZKAdvantage com PSim mkWit D = 0) ∧
+    (simExtractFailExperiment PSim extBad BReplay).succProbability = 0 ∧
+    (simExtractFailExperiment PSim extBad BFalse).succProbability = 0 ∧
+    (simExtractFailExperiment PSim extBad BFresh).succProbability = 1 := by
+  intro rel PSim com mkWit extBad BReplay BFalse BFresh
+  refine ⟨fun D => secretOpeningZKAdvantage_eq_zero_of_eval_eq com PSim mkWit
+    (fun s w ⟨hs, hw⟩ => by
+      simp only [PSim, WordPresentationSystem.toSimPresentationSystem, toyTrapdoorCRSSys, id_eq, hs,
+        hw, beq_self_eq_true, Bool.and_self, ↓reduceIte, List.singleton_append]) D,
+    NNReal.eq ?_, NNReal.eq ?_, NNReal.eq ?_⟩
+  · simp only [simExtractFailExperiment, PSim, WordPresentationSystem.toSimPresentationSystem,
+      toyTrapdoorCRSSys, id_eq, extBad, BReplay, Experiment.succProbability, Game.succProbability,
+      ProbOracleComp.runLog, ProbOracleComp.runState_bind, ProbOracleComp.runState_query,
+      ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure]
+    simp only [StateT.run, pmf_norm, List.nil_append, List.map_cons, List.map_nil,
+      List.mem_singleton, not_true_eq_false, decide_false, Bool.false_and, PMF.pure_apply,
+      Bool.true_eq_false, ↓reduceIte, ENNReal.toNNReal_zero, NNReal.coe_zero]
+  · simp only [simExtractFailExperiment, PSim, WordPresentationSystem.toSimPresentationSystem,
+      toyTrapdoorCRSSys, id_eq, extBad, BFalse, Experiment.succProbability, Game.succProbability,
+      ProbOracleComp.runLog, ProbOracleComp.runState_pure, StateT.run_pure]
+    simp only [pmf_norm, show ([false] == [true]) = false from rfl, Bool.false_and,
+      Bool.and_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toNNReal_zero,
+      NNReal.coe_zero]
+  · simp only [simExtractFailExperiment, PSim, WordPresentationSystem.toSimPresentationSystem,
+      toyTrapdoorCRSSys, id_eq, extBad, BFresh, Experiment.succProbability, Game.succProbability,
+      ProbOracleComp.runLog, ProbOracleComp.runState_pure, StateT.run_pure]
+    simp only [pmf_norm, List.map_nil, List.not_mem_nil, not_false_eq_true,
+      decide_true, beq_self_eq_true, Bool.and_self, Bool.and_true, PMF.pure_apply_self,
+      ENNReal.toNNReal_one, NNReal.coe_one]
 
 end Cslib.Crypto.AnonymousToken.MintPresent
