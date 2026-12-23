@@ -23,15 +23,18 @@ Concrete verified boundary tests and malicious-dealer refutations exercising
   tampering at degree `0`, plus `Feldman.interpCoeffCommit` at `L = ∅`.
 * **3-of-4 degree-2 boundary over `ZMod 11`:** under-sized `L' = {3}` failure at the quadratic
   coefficient `k = 2`.
-* **Concrete distinguishers and `PerfectlySecure` refutations:** explicit `JointOutcome` evaluations
-  for `keyConsistencyDistinguisher` and `disagreementDistinguisher`, and advantage-`1`
-  refutations of `PerfectlySecure` under unchecked Phase-2 tampering
-  (`not_perfectlySecure_uncheckedTamper`) and dealer equivocation
-  (`not_perfectlySecure_equivocating`).
+* **Concrete distinguishers and `PerfectlySimulatedBy` refutations:** explicit `JointOutcome`
+  evaluations for `keyConsistencyDistinguisher` and `disagreementDistinguisher`, advantage-`1`
+  refutations of `PerfectlySimulatedBy` for every simulator under unchecked Phase-2 tampering
+  (`not_perfectlySimulatedBy_uncheckedTamper`) and dealer equivocation
+  (`not_perfectlySimulatedBy_equivocating`), plus `leakAllExec` refutations showing that a
+  plaintext-leaking execution fails `PerfectlySimulatedBy` at `g = 0` for every simulator and at
+  `g ≠ 0` for non-DL-inverting simulators (while an unbounded DL-inverting simulator can simulate it
+  when `g ≠ 0`).
 * **Complaint-based disqualification:** a dealer that tampers with its Phase-2 constant
   commitment is not qualified (`tamperPhase2Zero_notMem_qualified`), and the non-rushing,
-  disqualify-on-complaint 2-of-3 `Π_sdkg` step over `ZMod 7` satisfies `PerfectlySecure` via
-  `sdkgNonRushingDisqual_perfectlySecure`.
+  disqualify-on-complaint 2-of-3 `Π_sdkg` step over `ZMod 7` satisfies `PerfectlySimulatedBy` via
+  `sdkgNonRushingDisqual_perfectlySimulatedBy`.
 -/
 
 namespace CslibFrontierTests.DKG
@@ -191,23 +194,25 @@ theorem uncheckedTamper_dkgAdvantage_eq_one [Fintype F] [DecidableEq Party] [Dec
   rw [dkgAdvantage, hreal, idealGame_keyConsistency_eq_pure_true, Game.advantage_pure_false_left]
   simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
 
-/-- Explicit refutation of `PerfectlySecure` when Phase-2 verification is omitted and a corrupt
-dealer `jStar ∈ Q` shifts `phase2 0` by `shift ≠ 0`. -/
-theorem not_perfectlySecure_uncheckedTamper [Fintype F] [DecidableEq Party]
+/-- Explicit refutation of `PerfectlySimulatedBy` (for every simulator `sim`) when Phase-2
+verification is omitted and a corrupt dealer `jStar ∈ Q` shifts `phase2 0` by `shift ≠ 0`. -/
+theorem not_perfectlySimulatedBy_uncheckedTamper [Fintype F] [DecidableEq Party]
     (params : Params F Party) (g h : G) (Q : Finset Party) {jStar iStar : Party}
     (hjStarQ : jStar ∈ Q) (hne : iStar ≠ jStar) (ht : 1 ≤ params.threshold)
-    {shift : G} (hshift : shift ≠ 0) :
-    ¬ PerfectlySecure params.threshold (dlKeyGen params g)
-        (uncheckedTamperRealExec params g h Q jStar shift) := by
+    {shift : G} (hshift : shift ≠ 0)
+    (sim : ∀ (C : Finset Party), C.card ≤ params.threshold →
+      ({j : Party // j ∈ Q ∩ C} → DealerCoins params) →
+      Simulator Party G (Party → G) F (SDKGView params G Q C) C) :
+    ¬ PerfectlySimulatedBy params.threshold (dlKeyGen params g)
+        (uncheckedTamperRealExec params g h Q jStar shift) sim := by
   classical
   intro hsec
   have hcard : ({jStar} : Finset Party).card ≤ params.threshold := by simpa using ht
   let adv : {j : Party // j ∈ Q ∩ {jStar}} → DealerCoins params := fun _ => ⟨0, 0, 0, 0⟩
-  rcases hsec {jStar} hcard adv with ⟨sim, hzero⟩
   have hiNotMem : iStar ∉ ({jStar} : Finset Party) := by simpa [Finset.mem_singleton] using hne
   have h1 := uncheckedTamper_dkgAdvantage_eq_one params g h Q {jStar} hjStarQ
-    (Finset.mem_singleton_self jStar) hshift adv sim ⟨iStar, hiNotMem⟩
-  have h0 := hzero (keyConsistencyDistinguisher g ⟨iStar, hiNotMem⟩)
+    (Finset.mem_singleton_self jStar) hshift adv (sim {jStar} hcard adv) ⟨iStar, hiNotMem⟩
+  have h0 := hsec {jStar} hcard adv (keyConsistencyDistinguisher g ⟨iStar, hiNotMem⟩)
   rw [h0] at h1
   exact zero_ne_one h1
 
@@ -279,20 +284,23 @@ theorem equivocating_dkgAdvantage_eq_one [Fintype F] [DecidableEq G]
   rw [hreal]
   simp [Game.succProbability]
 
-/-- Explicit refutation of `PerfectlySecure` under corrupt-dealer equivocation across two distinct
-honest parties `i₁ ≠ i₂` on `sdkgStaticRealExec params g h Finset.univ`. -/
-theorem not_perfectlySecure_equivocating [Fintype F] [DecidableEq Party]
+/-- Explicit refutation of `PerfectlySimulatedBy` (for every simulator `sim`) under corrupt-dealer
+equivocation across two distinct honest parties `i₁ ≠ i₂` on
+`sdkgStaticRealExec params g h Finset.univ`. -/
+theorem not_perfectlySimulatedBy_equivocating [Fintype F] [DecidableEq Party]
     (params : Params F Party) (g h : G) {jStar i₁ i₂ : Party}
     (h1 : i₁ ≠ jStar) (h2 : i₂ ≠ jStar) (h12 : i₁ ≠ i₂) (ht : 1 ≤ params.threshold)
-    {shift : G} (hshift : shift ≠ 0) :
-    ¬ PerfectlySecure params.threshold (dlKeyGen params g)
-        (equivocatingRealExec (sdkgStaticRealExec params g h Finset.univ) jStar i₂ shift) := by
+    {shift : G} (hshift : shift ≠ 0)
+    (sim : ∀ (C : Finset Party), C.card ≤ params.threshold →
+      ({j : Party // j ∈ Finset.univ ∩ C} → DealerCoins params) →
+      Simulator Party G (Party → G) F (SDKGView params G Finset.univ C) C) :
+    ¬ PerfectlySimulatedBy params.threshold (dlKeyGen params g)
+        (equivocatingRealExec (sdkgStaticRealExec params g h Finset.univ) jStar i₂ shift) sim := by
   classical
   intro hsec
   have hcard : ({jStar} : Finset Party).card ≤ params.threshold := by simpa using ht
   let adv : {j : Party // j ∈ Finset.univ ∩ {jStar}} → DealerCoins params :=
     fun _ => ⟨0, 0, 0, 0⟩
-  rcases hsec {jStar} hcard adv with ⟨sim, hzero⟩
   have hi₁ : i₁ ∉ ({jStar} : Finset Party) := by simpa [Finset.mem_singleton] using h1
   have hi₂ : i₂ ∉ ({jStar} : Finset Party) := by simpa [Finset.mem_singleton] using h2
   have hagree : ∀ outcome ∈ (sdkgStaticRealExec params g h Finset.univ {jStar} adv).support,
@@ -304,10 +312,93 @@ theorem not_perfectlySecure_equivocating [Fintype F] [DecidableEq Party]
       heq hout ⟨i₁, hi₁⟩ ⟨i₂, hi₂⟩).left
   have hone := equivocating_dkgAdvantage_eq_one params g
     (sdkgStaticRealExec params g h Finset.univ) {jStar} (Finset.mem_singleton_self jStar)
-    (i₁ := ⟨i₁, hi₁⟩) (i₂ := ⟨i₂, hi₂⟩) h12 hshift adv sim hagree
-  have h0 := hzero (disagreementDistinguisher ⟨i₁, hi₁⟩ ⟨i₂, hi₂⟩)
+    (i₁ := ⟨i₁, hi₁⟩) (i₂ := ⟨i₂, hi₂⟩) h12 hshift adv (sim {jStar} hcard adv) hagree
+  have h0 := hsec {jStar} hcard adv (disagreementDistinguisher ⟨i₁, hi₁⟩ ⟨i₂, hi₂⟩)
   rw [h0] at hone
   exact zero_ne_one hone
+
+/-- Insecure DKG execution broadcasting the master secret and every honest party's secret share in
+plaintext even for `C = ∅`. -/
+private noncomputable def leakAllExec [Fintype F] (params : Params F Party) (g : G) :
+    RealExecution Party G (Party → G) F (fun _ => Unit) (fun _ => F × (Party → F)) :=
+  fun C _ =>
+    (PMF.uniformOfFintype (F × Randomness params)).map fun pair =>
+      let out := dlKeyGenOf params g pair.fst pair.snd
+      ⟨(pair.fst, out.sk), out.honestOutputs C⟩
+
+/-- At `g = 0`, no simulator (even unbounded) can simulate `leakAllExec`: `corruptView ∅` carries
+zero information about the honest shares, while `leakAllExec` reveals `out.sk i` in plaintext. -/
+theorem not_perfectlySimulatedBy_leakAllExec_g_zero [Fintype F] (params : Params F Party)
+    (i₀ : Party)
+    (sim : ∀ (C : Finset Party), C.card ≤ params.threshold → Unit →
+      Simulator Party G (Party → G) F (F × (Party → F)) C) :
+    ¬ PerfectlySimulatedBy params.threshold (dlKeyGen params (0 : G))
+        (leakAllExec params (0 : G)) sim := by
+  classical
+  intro hsec
+  have heq := (dkgAdvantage_eq_zero_iff (dlKeyGen params (0 : G)) (leakAllExec params (0 : G))
+    ∅ () (sim ∅ (Nat.zero_le _) ())).mp (hsec ∅ (Nat.zero_le _) ())
+  let cv0 : CorruptKeyView Party G (Party → G) F ∅ :=
+    ⟨0, fun _ => 0, fun c => (Finset.notMem_empty c.val c.property).elim⟩
+  have hcv : ∀ s r, (dlKeyGenOf params (0 : G) s r).corruptView ∅ = cv0 := fun s r => by
+    simp only [dlKeyGenOf, KeyGenOutput.corruptView, cv0, smul_zero]
+    congr 1; funext c; exact (Finset.notMem_empty c.val c.property).elim
+  have hsim0 : (0, share params 0 (0 : F)) ∈ (sim ∅ (Nat.zero_le _) () cv0).support := by
+    have h : JointOutcome.mk ((0 : F), share params 0 (0 : F))
+        ((dlKeyGenOf params (0 : G) 0 0).honestOutputs ∅) ∈
+        (idealExecution (dlKeyGen params (0 : G)) ∅ (sim ∅ (Nat.zero_le _) ())).support := by
+      rw [← heq, leakAllExec, PMF.mem_support_map_iff]
+      exact ⟨(0, 0), PMF.mem_support_uniformOfFintype _, rfl⟩
+    rw [idealExecution, PMF.mem_support_bind_iff] at h
+    rcases h with ⟨out, hout, hmap⟩
+    rw [dlKeyGen, PMF.mem_support_map_iff] at hout
+    rcases hout with ⟨⟨s, r⟩, -, rfl⟩
+    rw [PMF.mem_support_map_iff] at hmap
+    rcases hmap with ⟨v, hv, hjeq⟩
+    rw [hcv s r] at hv
+    have hv_eq : v = (0, share params 0 (0 : F)) := congrArg JointOutcome.view hjeq
+    rwa [← hv_eq]
+  have hbad : JointOutcome.mk ((0 : F), share params 0 (0 : F))
+      ((dlKeyGenOf params (0 : G) 1 0).honestOutputs ∅) ∈
+      (leakAllExec params (0 : G) ∅ ()).support := by
+    rw [heq, idealExecution, PMF.mem_support_bind_iff]
+    refine ⟨dlKeyGenOf params (0 : G) 1 0, ?_, ?_⟩
+    · rw [dlKeyGen, PMF.mem_support_map_iff]
+      exact ⟨(1, 0), PMF.mem_support_uniformOfFintype _, rfl⟩
+    · rw [PMF.mem_support_map_iff]
+      exact ⟨(0, share params 0 (0 : F)), by rwa [hcv 1 0], rfl⟩
+  rw [leakAllExec, PMF.mem_support_map_iff] at hbad
+  rcases hbad with ⟨⟨s, r⟩, -, hjeq⟩
+  have hvs : share params r s i₀ = 0 := by
+    have h := congrFun (congrArg (fun o => o.view.2) hjeq) i₀
+    simpa only [dlKeyGenOf, share_zero_randomness] using h
+  have hhon : share params r s i₀ = 1 := by
+    have h := congrArg (fun o => (o.honest ⟨i₀, Finset.notMem_empty i₀⟩).sk) hjeq
+    simpa only [dlKeyGenOf, KeyGenOutput.honestOutputs, share_zero_randomness] using h
+  exact zero_ne_one (hvs.symm.trans hhon)
+
+/-- Even when `g ≠ 0`, `leakAllExec` is NOT simulated by a non-DL-inverting constant simulator
+(whereas an unbounded discrete-log-inverting simulator WOULD simulate `leakAllExec` whenever
+`g ≠ 0`, showing why `PerfectlySimulatedBy` must keep the simulator explicit). -/
+theorem not_perfectlySimulatedBy_leakAllExec_const_sim [Fintype F] (params : Params F Party)
+    (g : G) :
+    ¬ PerfectlySimulatedBy params.threshold (dlKeyGen params g) (leakAllExec params g)
+        (fun _ _ _ _ => PMF.pure (0, fun _ => 0)) := by
+  intro hsec
+  have heq := (dkgAdvantage_eq_zero_iff (dlKeyGen params g) (leakAllExec params g)
+    ∅ () (fun _ => PMF.pure (0, fun _ => 0))).mp (hsec ∅ (Nat.zero_le _) ())
+  have hmem : JointOutcome.mk ((1 : F), share params 0 (1 : F))
+      ((dlKeyGenOf params g 1 0).honestOutputs ∅) ∈
+      (idealExecution (dlKeyGen params g) ∅ (fun _ => PMF.pure (0, fun _ => 0))).support := by
+    rw [← heq, leakAllExec, PMF.mem_support_map_iff]
+    exact ⟨(1, 0), PMF.mem_support_uniformOfFintype _, rfl⟩
+  rw [idealExecution, PMF.mem_support_bind_iff] at hmem
+  rcases hmem with ⟨_, _, hmap⟩
+  rw [PMF.mem_support_map_iff] at hmap
+  rcases hmap with ⟨v, hv, hjeq⟩
+  rw [PMF.mem_support_pure_iff] at hv
+  have h10 : (0 : F) = 1 := congrArg (fun o => o.view.1) (hv ▸ hjeq)
+  exact zero_ne_one h10
 
 end NegativeWitnesses
 
@@ -529,12 +620,30 @@ theorem tamperPhase2Zero_notMem_qualified (params : Params F Party) (g h : G) (C
 
 end Complaints
 
+/-- Explicit honest-dealer selector on `Fin 3` for any static coalition `C` of size `≤ 1`. -/
+private def honestSelector3 (C : Finset (Fin 3)) (hC : C.card ≤ params3.threshold) :
+    {p : Fin 3 // p ∉ C} :=
+  if h0 : (0 : Fin 3) ∉ C then ⟨0, h0⟩
+  else ⟨1, fun h1 => by
+    have hsub : ({0, 1} : Finset (Fin 3)) ⊆ C := by
+      intro x hx
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hx
+      rcases hx with rfl | rfl
+      · exact not_not.mp h0
+      · exact h1
+    have h2 : (2 : ℕ) ≤ C.card := (by decide : ({0, 1} : Finset (Fin 3)).card = 2) ▸
+      Finset.card_le_card hsub
+    exact absurd (h2.trans hC) (by decide)⟩
+
 /-- The non-rushing, disqualify-on-complaint 2-of-3 `Π_sdkg` step over `ZMod 7` (`g = 1`, `h = 3`)
-satisfies `PerfectlySecure` against every static coalition of at most one party, whatever
-non-rushing messages its corrupt dealers send. -/
+satisfies `PerfectlySimulatedBy` via `sdkgNonRushingDisqualSimulator` against every static
+coalition of at most one party, whatever non-rushing messages its corrupt dealers send. -/
 example :
-    PerfectlySecure params3.threshold (dlKeyGen params3 (1 : ZMod 7))
-      (sdkgNonRushingDisqualRealExec params3 (1 : ZMod 7) 3) :=
-  sdkgNonRushingDisqual_perfectlySecure params3 one_ne_zero 3 (by decide)
+    PerfectlySimulatedBy params3.threshold (dlKeyGen params3 (1 : ZMod 7))
+      (sdkgNonRushingDisqualRealExec params3 (1 : ZMod 7) 3)
+      (fun C hC corruptMsgs =>
+        sdkgNonRushingDisqualSimulator params3 (1 : ZMod 7) 3 (honestSelector3 C hC).val
+          corruptMsgs) :=
+  sdkgNonRushingDisqual_perfectlySimulatedBy params3 one_ne_zero 3 (by decide) honestSelector3
 
 end CslibFrontierTests.DKG

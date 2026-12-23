@@ -808,70 +808,83 @@ theorem pedersenVSS_binding_of_discreteLog (F : PrimeOrderGroupFamily)
 
 /-! Non-vacuity witness discharging the `(A, Aword, hrealize, hAword)` realization interface of
 `succProbability_pedersenVSSFamilyEquivocationGame_le_bindingGame` and
-`pedersenVSS_binding_of_discreteLog` for any `PrimeOrderGroupFamily`: `A` reads its input `h` and
-opens `commit := fun _ => h` twice to the valid share `(0, 1)`, while `Aword` reads `hWord` and
-emits the matching `WordEquivocation` in strict polynomial time. -/
+`pedersenVSS_binding_of_discreteLog` for any `PrimeOrderGroupFamily` on a growing party family
+`Fin (min (F.order d - 1) ((F.encDesc d).length + 2))` with `threshold = 1` (`|parties| = 2`)
+whenever `3 ≤ F.order d` (and `threshold = 0`, `|parties| = 1` when `F.order d = 2`): `A` reads `h`
+and opens `commit := fun _ => h` twice, while the explicit sorted `Aword` emits the canonically
+node-ordered `WordEquivocation` in strict polynomial time without `Classical.choice`. -/
 private example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (hDL : F.DiscreteLog setup) :
+    let m : F.Desc → ℕ := fun d => min (F.order d - 1) ((F.encDesc d).length + 2)
+    let hm1 : ∀ d, 1 ≤ m d := fun d =>
+      Nat.le_min.mpr ⟨Nat.le_sub_of_add_le (F.prime_order d).two_le, by omega⟩
     let params : ∀ d, letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-        Shamir.Params (ZMod (F.order d)) (Fin 1) :=
-      fun d =>
-        letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-        { threshold := 0
-          threshold_lt_card := by decide
-          point _ := 1
-          point_injective := fun i j _ => Subsingleton.elim i j
-          point_nonzero := fun _ => one_ne_zero }
+        Shamir.Params (ZMod (F.order d)) (Fin (m d)) := fun d =>
+      letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+      Shamir.zmodShamirParams (t := if 3 ≤ F.order d then 1 else 0) (k := m d)
+        (by
+          have := (F.prime_order d).two_le
+          simp only [m]
+          split_ifs <;> omega)
+        (lt_of_le_of_lt (Nat.min_le_left _ _) (Nat.sub_lt (F.prime_order d).pos one_pos))
     let A : ℕ → ∀ (d : F.Desc), F.Carrier d →
-        PMF (Equivocation (Fin 1) (Fin ((params d).threshold + 1) → F.Carrier d)
-          (Shamir.Pedersen.Share (ZMod (F.order d)))) :=
-      fun _ d h =>
-        letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-        PMF.pure
-          { commit := fun _ => h
-            first := ⟨Finset.univ, fun _ => ⟨0, 1⟩⟩
-            second := ⟨Finset.univ, fun _ => ⟨0, 1⟩⟩ }
-    let Aword : ℕ → F.Desc × List Bool → ProbComp Shamir.Pedersen.WordEquivocation :=
-      fun _ inp =>
-        pure
-          { commitments := [inp.2]
-            first := [{ node := 1, value := 0, blinding := 1 }]
-            second := [{ node := 1, value := 0, blinding := 1 }] }
+        PMF (Equivocation (Fin (m d)) (Fin ((params d).threshold + 1) → F.Carrier d)
+          (Shamir.Pedersen.Share (ZMod (F.order d)))) := fun _ d h =>
+      letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+      let S : Finset (Fin (m d)) := if h3 : 3 ≤ F.order d then
+        {⟨0, hm1 d⟩, ⟨1, Nat.lt_min.mpr ⟨by omega, by omega⟩⟩} else {⟨0, hm1 d⟩}
+      PMF.pure ⟨fun _ => h, ⟨S, fun _ => ⟨0, 1⟩⟩, ⟨S, fun _ => ⟨0, 1⟩⟩⟩
+    let Aword : ℕ → F.Desc × List Bool → ProbComp Shamir.Pedersen.WordEquivocation := fun _ inp =>
+      if 3 ≤ F.order inp.1 then
+        pure ⟨[inp.2, inp.2], [⟨1, 0, 1⟩, ⟨2, 0, 1⟩], [⟨1, 0, 1⟩, ⟨2, 0, 1⟩]⟩
+      else pure ⟨[inp.2], [⟨1, 0, 1⟩], [⟨1, 0, 1⟩]⟩
+    (∀ d, 3 ≤ F.order d → (params d).threshold = 1) ∧
     (∀ n, ∀ d ∈ (setup n).support, letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-      ∀ α : ZMod (F.order d),
-        (A n d (α • F.generator d)).map
-            (fun e => Shamir.Pedersen.encodeEquivocation F d (params d)
-              (toPedersenEquivocation e)) =
-          ProbComp.eval (Aword n (d, F.encode d (α • F.generator d)))) ∧
+      ∀ α : ZMod (F.order d), (A n d (α • F.generator d)).map (fun e =>
+        Shamir.Pedersen.encodeEquivocation F d (params d) (toPedersenEquivocation e)) =
+        ProbComp.eval (Aword n (d, F.encode d (α • F.generator d)))) ∧
     IsPPTOn F.encDiscreteLogInput Shamir.Pedersen.encWordEquivocation
       (fun inp => Aword inp.1 inp.2) ∧
-    (∀ n, Game.succProbability (pedersenVSSFamilyEquivocationGame F setup params A n) ≤
-      Game.succProbability
-        (Shamir.Pedersen.bindingGame F setup (fun d => (params d).threshold) Aword n)) ∧
     Negligible fun n =>
       Game.succProbability (pedersenVSSFamilyEquivocationGame F setup params A n) := by
-  intro params A Aword
+  intro m hm1 params A Aword
   have hrealize : ∀ n, ∀ d ∈ (setup n).support, letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-      ∀ α : ZMod (F.order d),
-        (A n d (α • F.generator d)).map
-            (fun e => Shamir.Pedersen.encodeEquivocation F d (params d)
-              (toPedersenEquivocation e)) =
-          ProbComp.eval (Aword n (d, F.encode d (α • F.generator d))) := by
-    intro n d _ α
+      ∀ α : ZMod (F.order d), (A n d (α • F.generator d)).map (fun e =>
+        Shamir.Pedersen.encodeEquivocation F d (params d) (toPedersenEquivocation e)) =
+        ProbComp.eval (Aword n (d, F.encode d (α • F.generator d))) := fun n d _ α => by
     let _ : Fact (F.order d).Prime := ⟨F.prime_order d⟩
     have : Fact (1 < F.order d) := ⟨(F.prime_order d).one_lt⟩
     have h1 : (1 : ZMod (F.order d)).val = 1 := ZMod.val_one (F.order d)
-    simp only [A, Aword, PMF.pure_map, ProbComp.eval_pure]
-    congr 1
-    simp [Shamir.Pedersen.encodeEquivocation, toPedersenEquivocation, params, h1]
+    let p0 : Fin (m d) := ⟨0, hm1 d⟩
+    by_cases h3 : 3 ≤ F.order d
+    · have h2 : ((1 : ZMod (F.order d)) + 1).val = 2 := by
+        simpa only [Nat.cast_add, Nat.cast_one] using
+          ZMod.val_natCast_of_lt (n := F.order d) (a := 1 + 1) (by omega)
+      let p1 : Fin (m d) := ⟨1, Nat.lt_min.mpr ⟨by omega, by omega⟩⟩
+      simp only [A, Aword, h3, ↓reduceDIte, ↓reduceIte, PMF.pure_map, ProbComp.eval_pure]
+      refine congrArg PMF.pure ?_
+      rw [Shamir.Pedersen.encodeEquivocation_eq_of_pairwise F d (params d) _ [p0, p1] [p0, p1]
+        (by simp [params, p0, p1, h1, h2]) (fun _ => by simp [toPedersenEquivocation, p0, p1])
+        (by simp [params, p0, p1, h1, h2]) (fun _ => by simp [toPedersenEquivocation, p0, p1])]
+      simp [toPedersenEquivocation, params, h3, p0, p1, h1, h2, List.ofFn_succ]
+    · simp only [A, Aword, h3, ↓reduceDIte, ↓reduceIte, PMF.pure_map, ProbComp.eval_pure]
+      refine congrArg PMF.pure ?_
+      rw [Shamir.Pedersen.encodeEquivocation_eq_of_pairwise F d (params d) _ [p0] [p0]
+        (by simp) (fun _ => by simp [toPedersenEquivocation, p0])
+        (by simp) (fun _ => by simp [toPedersenEquivocation, p0])]
+      simp [toPedersenEquivocation, params, h3, p0, h1, List.ofFn_succ]
   have hAword : IsPPTOn F.encDiscreteLogInput Shamir.Pedersen.encWordEquivocation
       (fun inp => Aword inp.1 inp.2) := by
-    open scoped Shamir.Pedersen in
+    have hcond : ComputableInPolyTime
+        (fun inp : ℕ × F.Desc × List Bool => decide (3 ≤ F.order inp.2.1))
+        (encProd encUnary (encProd F.encDesc encBits)) encBool :=
+      ComputableInPolyTime.binary_le' (.const 3)
+        (F.computableInPolyTime_order.comp
+          ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)))
     unfold PrimeOrderGroupFamily.encDiscreteLogInput
     dsimp only [Aword]
-    realize_ppt
-  exact ⟨hrealize, hAword, fun n =>
-    succProbability_pedersenVSSFamilyEquivocationGame_le_bindingGame F setup params A Aword n
-      (hrealize n),
+    exact IsPPTOn.ite hcond (by open scoped Shamir.Pedersen in realize_ppt)
+      (by open scoped Shamir.Pedersen in realize_ppt)
+  exact ⟨fun d h3 => by simp [params, h3], hrealize, hAword,
     pedersenVSS_binding_of_discreteLog F setup hDL params hrealize hAword⟩
 
 end PedersenAsymptoticBridge

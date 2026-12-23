@@ -22,8 +22,8 @@ This module packages the simulation-based DKG security results and non-rushing, 
   `Π_sdkg` (`sdkgStatic_indistinguishableWithin`,
   `sdkgNonRushingDisqual_indistinguishableWithin`)**:
   Game-level `ε = 0` packaging of `sdkgStaticRealExec_eq_idealExecution` /
-  `sdkgStatic_perfectlySecure` and `sdkgNonRushingDisqualRealExec_eq_idealExecution` /
-  `sdkgNonRushingDisqual_perfectlySecure` over arbitrary `{Resource, Within}` (an intermediate
+  `sdkgStatic_perfectlySimulatedBy` and `sdkgNonRushingDisqualRealExec_eq_idealExecution` /
+  `sdkgNonRushingDisqual_perfectlySimulatedBy` over arbitrary `{Resource, Within}` (an intermediate
   non-rushing step toward [BonehShoup2023], Theorem 22.12 tracked in `#5684`, **not** full `Π_sdkg`;
   no runtime or query bounds and no computational/ROM key-extraction bounds are claimed).
 

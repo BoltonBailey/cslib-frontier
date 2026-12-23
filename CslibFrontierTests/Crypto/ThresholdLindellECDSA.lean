@@ -23,15 +23,18 @@ Concrete executable and theorem-level non-vacuity witnesses and negative boundar
   instantiates `lindell2PSign_correct`, `lindell_party1_session_view_stat_sim_le` (`≤ 1 / 20`),
   `lindell_modulus_sizing_bound` (`σ = 4`), and `lindell_malformed_c3_verify_eq_decide`
   separating `x₁_lo = 2 < 4` (`true`) from `x₁_hi = 5 ≥ 4` (`false`).
-* **Elliptic-curve 2-to-1 `rx` symmetry witness**: instantiates
-  `lindell_malformed_c3_verify_eq_decide` on the genuine non-injective 2-to-1 projection
-  `rxSquare a = a ^ 2` (`rxSquare (-a) = rxSquare a`) over `ZMod 7`.
+* **Pointwise 2-to-1 `rx` fiber witnesses**: instantiates `lindell_malformed_c3_verify_eq_decide`
+  on both the non-injective `rxSquare a = a ^ 2` over `ZMod 7` and a wraparound/infinity-colliding
+  map `rxWrap` with a 4-to-1 fiber elsewhere and `rxWrap 0 = rxWrap 3`.
 * **Semi-honest Corrupt-Party-2 hybrid witness**: exercises `lindellParty2RealView`,
   `lindellParty2HybridView`, and `eval_lindellParty2RealView_eq_hybrid` at `q = 7, N = 1189`.
 * **Negative boundaries**:
   - Violating `B_ρ * q + q ^ 2 ≤ N` (`B_ρ = 200` with `ρ = 180`) causes wraparound modulo `1189` so
     `lindell2PSign` disagrees with `ecdsaSign` and fails `ecdsaVerify`.
-  - Degenerate zero-coordinate signatures `(0, s)` and `(r, 0)` are rejected by `ecdsaVerify`.
+  - Degenerate zero-coordinate signatures `(0, s)` and `(r, 0)`, point-at-infinity recovery `X = 0`
+    even when `rx 0 = 1 ≠ 0`, and unvalidated public key `Q = 0` are rejected by `ecdsaVerify`.
+  - Wraparound collision on `q = 5, N = 77` (modeling `E(𝔽_7)` of prime order `5`): when the
+    pointwise 2-to-1 fiber condition fails, `ecdsaVerify` returns `true ≠ decide (3 < 2)`.
 * **Word-level Schnorr-group witness (`(p, q, g) = (23, 11, 2)`, `N = 59 * 61 = 3599`,
   `B_ρ = 300`, `n = 6`)**: exercises concrete executable word signing (`q = 5, N = 11 * 13 = 143`,
   `lindellWordParty1Finish` on `lindellWordScaleAddC3`), `LindellWordSchedule schnorrGroups`,
@@ -129,8 +132,10 @@ theorem witness_lindell_q7_N1189 :
   have hguard : 140 * 7 + 7 ^ 2 ≤ 1189 := by norm_num
   have hcop : (1189 : ℕ).Coprime (1189 : ℕ).totient := coprime_1189_totient
   have hndvd : ¬ (7 : ℕ) ∣ 1189 := by decide
-  have hsym : ∀ a b : ZMod 7, id (a • (1 : ZMod 7)) = id (b • (1 : ZMod 7)) → a = b ∨ a = -b := by
-    intro a b hab
+  have hsym : ∀ a : ZMod 7, a ≠ 0 →
+      id (a • (1 : ZMod 7)) = id (((k₁ * k₂ : (ZMod 7)ˣ) : ZMod 7) • (1 : ZMod 7)) →
+        a = ((k₁ * k₂ : (ZMod 7)ˣ) : ZMod 7) ∨ a = -((k₁ * k₂ : (ZMod 7)ˣ) : ZMod 7) := by
+    intro a _ hab
     exact Or.inl (by simpa only [id_eq, smul_eq_mul, mul_one] using hab)
   have hsig_eq := lindell2PSign_eq_ecdsaSign (B_ρ := 140) hcop hguard
     (1 : ZMod 7) id hc_lo x₂ k₁ k₂ 2 ⟨50, by omega⟩ 1
@@ -142,22 +147,22 @@ theorem witness_lindell_q7_N1189 :
   have hne_neg_hi : 2 * (k₁ : ZMod 7) * (ecdsaSign (1 : ZMod 7) id (x₁_hi * x₂) (k₁ * k₂) 2).2 ≠
       (1189 : ZMod 7) := two_mul_k1_ecdsaSign_ne_1189 id x₁_hi x₂ k₁ (by decide)
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · exact lindell2PSign_correct hcop hguard (1 : ZMod 7) id hc_lo x₂ k₁ k₂ 2 ⟨50, by omega⟩ 1
-      (hsig_eq ▸ hr_ne) (hsig_eq ▸ hs_lo_ne)
+  · exact lindell2PSign_correct hcop hguard (1 : ZMod 7) (by decide) id hc_lo x₂ k₁ k₂ 2
+      ⟨50, by omega⟩ 1 (hsig_eq ▸ hr_ne) (hsig_eq ▸ hs_lo_ne)
   · exact (lindell_party1_session_view_stat_sim_le 1189 140 (1 : ZMod 7) id hcop hguard hc_lo k₁
       2).trans_eq (by norm_num)
   · exact @lindell_modulus_sizing_bound 7 1189 140 4 ⟨by norm_num⟩ hguard (by norm_num)
   · exact (lindell_malformed_c3_verify_eq_decide hcop hndvd (by norm_num)
-      (by decide) (by decide) (1 : ZMod 7) id hsym hc_lo x₂ k₁ k₂ 2 1 hr_ne hs_lo_ne
+      (by decide) (by decide) (1 : ZMod 7) (by decide) id hc_lo x₂ k₁ k₂ 2 1 hsym hr_ne hs_lo_ne
       (by simpa [mul_assoc] using hne_neg_lo)).trans (by decide)
   · exact (lindell_malformed_c3_verify_eq_decide hcop hndvd (by norm_num)
-      (by decide) (by decide) (1 : ZMod 7) id hsym hc_hi x₂ k₁ k₂ 2 1 hr_ne hs_hi_ne
+      (by decide) (by decide) (1 : ZMod 7) (by decide) id hc_hi x₂ k₁ k₂ 2 1 hsym hr_ne hs_hi_ne
       (by simpa [mul_assoc] using hne_neg_hi)).trans (by decide)
 
-/-- Genuine elliptic-curve-style 2-to-1 `x`-coordinate map `a ↦ a ^ 2` on `ZMod 7`: it satisfies
-`rxSquare ((-a) • 1) = rxSquare (a • 1)` (non-injective, matching `(r, s) ↔ (r, -s)` on an odd-order
-curve) while still separating `x₁_lo = 2 < 4` (`true`) from `x₁_hi = 5 ≥ 4` (`false`) under
-`lindell_malformed_c3_verify_eq_decide`. -/
+/-- Non-injective 2-to-1 projection `a ↦ a ^ 2` on `ZMod 7`: it satisfies
+`rxSquare ((-a) • 1) = rxSquare (a • 1)` (matching unreduced affine `x`-coordinate negation
+symmetry, without the `p > q` wraparound collisions of `x mod q`) while separating `x₁_lo = 2 < 4`
+(`true`) from `x₁_hi = 5 ≥ 4` (`false`) under `lindell_malformed_c3_verify_eq_decide`. -/
 theorem witness_lindell_ec_rxSquare_q7_N1189 :
     let rxSquare : ZMod 7 → ZMod 7 := fun a => a ^ 2
     let x₁_lo : (ZMod 7)ˣ := Units.mk0 (2 : ZMod 7) (by decide)
@@ -186,9 +191,10 @@ theorem witness_lindell_ec_rxSquare_q7_N1189 :
   have hc_hi : c_key_hi ∈
       (ProbComp.eval (paillierEncrypt 1189 ((x₁_hi : ZMod 7).val : ZMod 1189))).support :=
     mem_support_paillierEncrypt.2 ⟨1, rfl⟩
-  have hsym : ∀ a b : ZMod 7, rxSquare (a • (1 : ZMod 7)) = rxSquare (b • (1 : ZMod 7)) →
-      a = b ∨ a = -b := by
-    intro a b hab
+  have hsym : ∀ a : ZMod 7, a ≠ 0 →
+      rxSquare (a • (1 : ZMod 7)) = rxSquare (((k₁ * k₂ : (ZMod 7)ˣ) : ZMod 7) • (1 : ZMod 7)) →
+        a = ((k₁ * k₂ : (ZMod 7)ˣ) : ZMod 7) ∨ a = -((k₁ * k₂ : (ZMod 7)ˣ) : ZMod 7) := by
+    intro a _ hab
     simpa [rxSquare, sq_eq_sq_iff_eq_or_eq_neg] using hab
   have hr_ne : (ecdsaSign (1 : ZMod 7) rxSquare (x₁_lo * x₂) (k₁ * k₂) 2).1 ≠ 0 := by decide
   have hs_lo_ne := ecdsaSign_snd_ne_zero_zmod7 rxSquare (x₁_lo * x₂) (k₁ * k₂) 2 (by decide)
@@ -202,11 +208,67 @@ theorem witness_lindell_ec_rxSquare_q7_N1189 :
   refine ⟨fun hinj => absurd (hinj (a₁ := (1 : ZMod 7)) (a₂ := (6 : ZMod 7)) (by decide))
     (by decide), ?_, ?_⟩
   · exact (lindell_malformed_c3_verify_eq_decide coprime_1189_totient (by decide) (by norm_num)
-      (by decide) (by decide) (1 : ZMod 7) rxSquare hsym hc_lo x₂ k₁ k₂ 2 1 hr_ne hs_lo_ne
-      hne_neg_lo).trans (by decide)
+      (by decide) (by decide) (1 : ZMod 7) (by decide) rxSquare hc_lo x₂ k₁ k₂ 2 1 hsym hr_ne
+      hs_lo_ne hne_neg_lo).trans (by decide)
   · exact (lindell_malformed_c3_verify_eq_decide coprime_1189_totient (by decide) (by norm_num)
-      (by decide) (by decide) (1 : ZMod 7) rxSquare hsym hc_hi x₂ k₁ k₂ 2 1 hr_ne hs_hi_ne
-      hne_neg_hi).trans (by decide)
+      (by decide) (by decide) (1 : ZMod 7) (by decide) rxSquare hc_hi x₂ k₁ k₂ 2 1 hsym hr_ne
+      hs_hi_ne hne_neg_hi).trans (by decide)
+
+/-- Positive witness for the weakened pointwise nonzero-scalar fiber hypothesis of
+`lindell_malformed_c3_verify_eq_decide`: `rxWrap` has BOTH a 4-to-1 fiber (`{1, 2, 5, 6} ↦ 1`)
+AND an infinity collision (`rxWrap 0 = rxWrap 3 = 2`), so global 2-to-1 symmetry fails, yet at
+session nonce `k₁ * k₂ = 3` (`r = 2`) the nonzero-scalar fiber `{3, 4}` is 2-to-1 and verification
+still separates `x₁_lo = 1 < 4` (`true`) from `x₁_hi = 5 ≥ 4` (`false`). -/
+theorem witness_lindell_pointwise_fiber_q7_N1189 :
+    let rxWrap : ZMod 7 → ZMod 7 := fun a =>
+      if a = 0 then 2 else if a = 2 ∨ a = 5 then 1 else a ^ 2
+    let x₁_lo : (ZMod 7)ˣ := Units.mk0 (1 : ZMod 7) (by decide)
+    let x₁_hi : (ZMod 7)ˣ := Units.mk0 (5 : ZMod 7) (by decide)
+    let x₂ : (ZMod 7)ˣ := Units.mk0 (3 : ZMod 7) (by decide)
+    let k₁ : (ZMod 7)ˣ := Units.mk0 (1 : ZMod 7) (by decide)
+    let k₂ : (ZMod 7)ˣ := Units.mk0 (3 : ZMod 7) (by decide)
+    let c_key_lo : (ZMod (1189 ^ 2))ˣ :=
+      oneAddPowHom 1189 (.ofAdd ((x₁_lo : ZMod 7).val : ZMod 1189)) * powSelfHom 1189 1
+    let c_key_hi : (ZMod (1189 ^ 2))ˣ :=
+      oneAddPowHom 1189 (.ofAdd ((x₁_hi : ZMod 7).val : ZMod 1189)) * powSelfHom 1189 1
+    let r : ZMod 7 := rxWrap (((k₁ * k₂ : (ZMod 7)ˣ) : ZMod 7) • (1 : ZMod 7))
+    (¬ ∀ a b : ZMod 7, rxWrap (a • (1 : ZMod 7)) = rxWrap (b • (1 : ZMod 7)) →
+      a = b ∨ a = -b) ∧
+    (ecdsaVerify (1 : ZMod 7) rxWrap (lindellJointPublicKey (1 : ZMod 7) x₁_lo x₂) 2
+      (r, lindellParty1Finish 1189 7 (1189 : ℕ).totient k₁
+        (lindellMaliciousC3 1189 7 c_key_lo
+          (lindellMtilde k₂ 2) (lindellVtilde k₂ x₂ r) 4 1)) = true) ∧
+    (ecdsaVerify (1 : ZMod 7) rxWrap (lindellJointPublicKey (1 : ZMod 7) x₁_hi x₂) 2
+      (r, lindellParty1Finish 1189 7 (1189 : ℕ).totient k₁
+        (lindellMaliciousC3 1189 7 c_key_hi
+          (lindellMtilde k₂ 2) (lindellVtilde k₂ x₂ r) 4 1)) = false) := by
+  intro rxWrap x₁_lo x₁_hi x₂ k₁ k₂ c_key_lo c_key_hi r
+  have hc_lo : c_key_lo ∈
+      (ProbComp.eval (paillierEncrypt 1189 ((x₁_lo : ZMod 7).val : ZMod 1189))).support :=
+    mem_support_paillierEncrypt.2 ⟨1, rfl⟩
+  have hc_hi : c_key_hi ∈
+      (ProbComp.eval (paillierEncrypt 1189 ((x₁_hi : ZMod 7).val : ZMod 1189))).support :=
+    mem_support_paillierEncrypt.2 ⟨1, rfl⟩
+  have hsym : ∀ a : ZMod 7, a ≠ 0 →
+      rxWrap (a • (1 : ZMod 7)) = rxWrap (((k₁ * k₂ : (ZMod 7)ˣ) : ZMod 7) • (1 : ZMod 7)) →
+        a = ((k₁ * k₂ : (ZMod 7)ˣ) : ZMod 7) ∨ a = -((k₁ * k₂ : (ZMod 7)ˣ) : ZMod 7) := by
+    decide
+  have hr_ne : (ecdsaSign (1 : ZMod 7) rxWrap (x₁_lo * x₂) (k₁ * k₂) 2).1 ≠ 0 := by decide
+  have hs_lo_ne := ecdsaSign_snd_ne_zero_zmod7 rxWrap (x₁_lo * x₂) (k₁ * k₂) 2 (by decide)
+  have hs_hi_ne := ecdsaSign_snd_ne_zero_zmod7 rxWrap (x₁_hi * x₂) (k₁ * k₂) 2 (by decide)
+  have hne_neg_lo : 2 * (k₁ : ZMod 7) *
+      (ecdsaSign (1 : ZMod 7) rxWrap (x₁_lo * x₂) (k₁ * k₂) 2).2 ≠ (1189 : ZMod 7) :=
+    two_mul_k1_ecdsaSign_ne_1189 rxWrap x₁_lo x₂ k₁ (by decide)
+  have hne_neg_hi : 2 * (k₁ : ZMod 7) *
+      (ecdsaSign (1 : ZMod 7) rxWrap (x₁_hi * x₂) (k₁ * k₂) 2).2 ≠ (1189 : ZMod 7) :=
+    two_mul_k1_ecdsaSign_ne_1189 rxWrap x₁_hi x₂ k₁ (by decide)
+  refine ⟨fun h => absurd (h 1 2 (by decide)) (by decide), ?_, ?_⟩
+  · exact (lindell_malformed_c3_verify_eq_decide coprime_1189_totient (by decide) (by norm_num)
+      (by decide) (by decide) (1 : ZMod 7) (by decide) rxWrap hc_lo x₂ k₁ k₂ 2 1 hsym hr_ne
+      hs_lo_ne hne_neg_lo).trans (by decide)
+  · exact (lindell_malformed_c3_verify_eq_decide coprime_1189_totient (by decide) (by norm_num)
+      (by decide) (by decide) (1 : ZMod 7) (by decide) rxWrap hc_hi x₂ k₁ k₂ 2 1 hsym hr_ne
+      hs_hi_ne hne_neg_hi).trans (by decide)
 
 /-- Concrete non-vacuity witness for semi-honest Section 3B (`lindellParty2RealView`,
 `lindellParty2HybridView`, and `eval_lindellParty2RealView_eq_hybrid`) at `q = 7, N = 1189`: the
@@ -271,7 +333,7 @@ theorem boundary_guard_violation_corrupts_sig :
     revert hmul
     decide
   · rw [Bool.eq_false_iff, ne_eq, ecdsaVerify_eq_true_iff]
-    rintro ⟨_, _, hrx⟩
+    rintro ⟨_, _, _, _, hrx⟩
     rw [ecdsaRecoverNoncePoint, lindellJointPublicKey, ecdsaPublicKey, hr_val, hs_val] at hrx
     simp only [inv_one, id_eq, smul_eq_mul] at hrx
     revert hrx
@@ -284,6 +346,62 @@ theorem boundary_zero_sig_rejected :
     ecdsaVerify (1 : ZMod 7) id Q 2 (0, 1) = false ∧
       ecdsaVerify (1 : ZMod 7) id Q 2 (1, 0) = false := by
   decide
+
+/-- **Negative boundary (point at infinity and zero public key rejected)**: even when
+`rx 0 = 1 ≠ 0`, `ecdsaVerify` rejects `X = ecdsaRecoverNoncePoint g Q m' sig = 0` (both on honest
+`Q = 2, m' = 5` and on `Q = 0, m' = 0`), and rejects unvalidated `Q = 0` even when `X = 1 ≠ 0`. -/
+theorem boundary_infinity_and_zero_pk_rejected :
+    let rxInf : ZMod 7 → ZMod 7 := fun a => if a = 0 then 1 else a
+    ecdsaRecoverNoncePoint (q := 7) (1 : ZMod 7) 2 5 (1, 1) = 0 ∧
+    ecdsaVerify (1 : ZMod 7) rxInf 2 5 (1, 1) = false ∧
+    ecdsaVerify (1 : ZMod 7) rxInf 0 0 (1, 1) = false ∧
+    ecdsaVerify (1 : ZMod 7) rxInf 0 1 (1, 1) = false := by
+  simp only [ecdsaVerify, ecdsaRecoverNoncePoint, inv_one]
+  decide
+
+/-- **Negative boundary (wraparound collision breaks selective-failure characterization)**: on
+`q = 5`, `N = 7 * 11 = 77` with `rxWrap a := if a = 0 then 0 else 1` (modeling `E(𝔽_7)` of prime
+order `5` where all 4 nonzero points satisfy `x mod 5 = 1`), all non-fiber hypotheses of
+`lindell_malformed_c3_verify_eq_decide` hold at `τ = 2, x₁ = 3, x₂ = k₁ = k₂ = 1, m' = 1`, yet the
+forged `s_mal = 2` recovers `R' = 2 ≠ 0` with `rxWrap R' = 1 = r`, so `ecdsaVerify` returns
+`true ≠ decide (3 < 2)`. -/
+theorem boundary_wraparound_breaks_selective_failure_q5_N77 :
+    letI : Fact (Nat.Prime 5) := ⟨by decide⟩
+    let rxWrap : ZMod 5 → ZMod 5 := fun a => if a = 0 then 0 else 1
+    let x₁ : (ZMod 5)ˣ := Units.mk0 (3 : ZMod 5) (by decide)
+    let c_key : (ZMod (77 ^ 2))ˣ :=
+      oneAddPowHom 77 (.ofAdd ((x₁ : ZMod 5).val : ZMod 77)) * powSelfHom 77 1
+    let r : ZMod 5 := rxWrap (((1 * 1 : (ZMod 5)ˣ) : ZMod 5) • (1 : ZMod 5))
+    let c₃_mal := lindellMaliciousC3 77 5 c_key (lindellMtilde (1 : (ZMod 5)ˣ) 1)
+      (lindellVtilde (1 : (ZMod 5)ˣ) 1 r) 2 1
+    let s_mal := lindellParty1Finish 77 5 (77 : ℕ).totient (1 : (ZMod 5)ˣ) c₃_mal
+    (77 : ℕ).Coprime (77 : ℕ).totient ∧ ¬ (5 : ℕ) ∣ 77 ∧ 2 * 5 ^ 2 ≤ 77 ∧
+    ecdsaVerify (1 : ZMod 5) rxWrap (lindellJointPublicKey (1 : ZMod 5) x₁ 1) 1 (r, s_mal) =
+      true ∧
+    decide ((x₁ : ZMod 5).val < 2) = false := by
+  let _ : Fact (Nat.Prime 5) := ⟨by decide⟩
+  intro rxWrap x₁ c_key r c₃_mal s_mal
+  have htot : (77 : ℕ).totient = 60 := by
+    have h77 : (77 : ℕ) = 7 * 11 := by norm_num
+    rw [h77, Nat.totient_mul ((Nat.coprime_primes (by decide) (by decide)).mpr (by decide)),
+      Nat.totient_prime (by decide), Nat.totient_prime (by decide)]
+  have hcop : (77 : ℕ).Coprime (77 : ℕ).totient := by rw [htot]; decide
+  have hc : c_key ∈ (ProbComp.eval (paillierEncrypt 77 ((x₁ : ZMod 5).val : ZMod 77))).support :=
+    mem_support_paillierEncrypt.2 ⟨1, rfl⟩
+  have hdec := paillierDecrypt_lindellEvalC3 hcop 5 (x₁ : ZMod 5).val
+    (lindellMaliciousOffset 77 5 (lindellMtilde (1 : (ZMod 5)ˣ) 1)
+      (lindellVtilde (1 : (ZMod 5)ˣ) 1 r) 2)
+    (lindellVtilde (1 : (ZMod 5)ˣ) 1 r + 5) 0 hc 1
+  have hs : s_mal = 2 := by
+    dsimp only [s_mal, c₃_mal, lindellParty1Finish, lindellMaliciousC3]
+    rw [hdec]
+    simp only [lindellMtilde, lindellVtilde, lindellMaliciousOffset, Units.val_one, inv_one]
+    decide
+  refine ⟨hcop, by decide, by norm_num, ?_, by decide⟩
+  have h2inv : ((2 : ZMod 5)⁻¹) = 3 := inv_eq_of_mul_eq_one_right (by decide)
+  rw [hs, ecdsaVerify_eq_true_iff, ecdsaRecoverNoncePoint, lindellJointPublicKey, ecdsaPublicKey,
+    h2inv]
+  refine ⟨by decide, by decide, by decide, by decide, by decide⟩
 
 end Concrete
 

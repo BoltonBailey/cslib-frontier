@@ -59,7 +59,7 @@ field `F` and `F`-module `G` (written additively):
   interactive broadcast complaints, Phase-2 rushing/recovery, and discrete-log binding.
 * **Standalone interface & no honest outputs / PPT certificate:** `realViewKeyDist` covers the
   adversary's view and joint public key without honest parties' secret shares/outputs, does not
-  instantiate `Threshold.DKG.PerfectlySecure`, and supplies no `IsPPTOn` simulator certificate.
+  instantiate `Threshold.DKG.PerfectlySimulatedBy`, and supplies no `IsPPTOn` simulator certificate.
 
 ## Main definitions
 

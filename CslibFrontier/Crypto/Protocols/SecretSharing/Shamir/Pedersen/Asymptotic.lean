@@ -64,8 +64,8 @@ Every valid typed `Pedersen.Equivocation` from `Shamir.Pedersen.Concrete` encode
   Lagrange reconstruction modulo `q` on natural numbers via `lagrangeWeightNat`.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.Pedersen.WordEquivocation.Valid`: validity predicate
   for word-level Pedersen VSS equivocations.
-* `Cslib.Crypto.Protocols.SecretSharing.Shamir.Pedersen.encodeEquivocation`: wire encoding of a
-  typed `Pedersen.Equivocation`.
+* `Cslib.Crypto.Protocols.SecretSharing.Shamir.Pedersen.encodeEquivocation`: choice-free wire
+  encoding of a typed `Pedersen.Equivocation`, sorting shares by `(params.point i).val`.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.Pedersen.bindingGame`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.Pedersen.vssToDLWord`: the asymptotic word-level
   binding game and the explicit discrete-logarithm reduction.
@@ -74,6 +74,8 @@ Every valid typed `Pedersen.Equivocation` from `Shamir.Pedersen.Concrete` encode
 
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.Pedersen.lagrangeReconstructNat_cast`: `ZMod q`
   characterization of `lagrangeReconstructNat`.
+* `Cslib.Crypto.Protocols.SecretSharing.Shamir.Pedersen.encodeEquivocation_eq_of_pairwise`:
+  explicit share-list characterization of `encodeEquivocation` for point-sorted party lists.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.Pedersen.encodeEquivocation_valid`: valid typed
   `Pedersen.Equivocation` values encode to valid `WordEquivocation` values.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.Pedersen.isPPTOn_vssToDLWord`: explicit uniform
@@ -267,30 +269,104 @@ the commitment words encode `C : Fin (t + 1) → F.Carrier d`, both openings sat
     (lagrangeReconstructNat (F.order d) (e.second.map fun s => (s.node, s.value)) :
       ZMod (F.order d))
 
-/-- Encode a typed `Pedersen.Equivocation` under `params` as a `WordEquivocation`. -/
-@[expose] noncomputable def encodeEquivocation (F : PrimeOrderGroupFamily) (d : F.Desc)
+/-- Encode a typed `Pedersen.Equivocation` under `params` as a `WordEquivocation`, sorting each
+coalition's shares canonically in ascending order of `(params.point i).val` (choice-free). -/
+@[expose] def encodeEquivocation (F : PrimeOrderGroupFamily) (d : F.Desc)
     {Party : Type*} [Fintype Party]
     (params : Params (ZMod (F.order d)) Party)
     (e : Equivocation (ZMod (F.order d)) (F.Carrier d) Party params.threshold) :
-    WordEquivocation where
-  commitments := List.ofFn fun j => F.encode d (e.commitments j)
-  first := e.first.parties.toList.map fun i =>
-    { node := (params.point i).val
-      value := (e.first.value i).val
-      blinding := (e.first.blinding i).val }
-  second := e.second.parties.toList.map fun i =>
-    { node := (params.point i).val
-      value := (e.second.value i).val
-      blinding := (e.second.blinding i).val }
+    WordEquivocation :=
+  letI : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  let r : Party → Party → Prop := fun i j => (params.point i).val ≤ (params.point j).val
+  haveI : IsTrans Party r := ⟨fun _ _ _ => Nat.le_trans⟩
+  haveI : Std.Total r := ⟨fun _ _ => Nat.le_total _ _⟩
+  haveI : Std.Antisymm r := ⟨fun _ _ h₁ h₂ =>
+    params.point_injective (ZMod.val_injective (F.order d) (Nat.le_antisymm h₁ h₂))⟩
+  { commitments := List.ofFn fun j => F.encode d (e.commitments j)
+    first := (e.first.parties.sort r).map fun i =>
+      { node := (params.point i).val
+        value := (e.first.value i).val
+        blinding := (e.first.blinding i).val }
+    second := (e.second.parties.sort r).map fun i =>
+      { node := (params.point i).val
+        value := (e.second.value i).val
+        blinding := (e.second.blinding i).val } }
 
-private noncomputable def encodeOpening (F : PrimeOrderGroupFamily) (d : F.Desc)
+private def sortedParties (F : PrimeOrderGroupFamily) (d : F.Desc)
+    {Party : Type*} [Fintype Party] (params : Params (ZMod (F.order d)) Party) (S : Finset Party) :
+    List Party :=
+  letI : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  let r : Party → Party → Prop := fun i j => (params.point i).val ≤ (params.point j).val
+  haveI : IsTrans Party r := ⟨fun _ _ _ => Nat.le_trans⟩
+  haveI : Std.Total r := ⟨fun _ _ => Nat.le_total _ _⟩
+  haveI : Std.Antisymm r := ⟨fun _ _ h₁ h₂ =>
+    params.point_injective (ZMod.val_injective (F.order d) (Nat.le_antisymm h₁ h₂))⟩
+  S.sort r
+
+private theorem sortedParties_spec (F : PrimeOrderGroupFamily) (d : F.Desc)
+    {Party : Type*} [Fintype Party] (params : Params (ZMod (F.order d)) Party) (S : Finset Party) :
+    (sortedParties F d params S).Nodup ∧
+    (∀ i, i ∈ sortedParties F d params S ↔ i ∈ S) ∧
+    ((sortedParties F d params S : Multiset Party) = S.val) ∧
+    (sortedParties F d params S).Pairwise
+      (fun i j => (params.point i).val ≤ (params.point j).val) := by
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  let r : Party → Party → Prop := fun i j => (params.point i).val ≤ (params.point j).val
+  have : IsTrans Party r := ⟨fun _ _ _ => Nat.le_trans⟩
+  have : Std.Total r := ⟨fun _ _ => Nat.le_total _ _⟩
+  have : Std.Antisymm r := ⟨fun _ _ h₁ h₂ =>
+    params.point_injective (ZMod.val_injective (F.order d) (Nat.le_antisymm h₁ h₂))⟩
+  exact ⟨S.sort_nodup r, fun _ => Finset.mem_sort r, S.sort_eq r, S.pairwise_sort r⟩
+
+private def encodeOpening (F : PrimeOrderGroupFamily) (d : F.Desc)
     {Party : Type*} [Fintype Party]
     (params : Params (ZMod (F.order d)) Party) (o : Opening (ZMod (F.order d)) Party) :
     List WordShare :=
-  o.parties.toList.map fun i =>
+  (sortedParties F d params o.parties).map fun i =>
     { node := (params.point i).val
       value := (o.value i).val
       blinding := (o.blinding i).val }
+
+private theorem sortedParties_eq_of_pairwise (F : PrimeOrderGroupFamily) (d : F.Desc)
+    {Party : Type*} [Fintype Party] (params : Params (ZMod (F.order d)) Party) (S : Finset Party)
+    (l : List Party) (hl : l.Pairwise fun i j => (params.point i).val < (params.point j).val)
+    (hmem : ∀ i, i ∈ l ↔ i ∈ S) :
+    sortedParties F d params S = l := by
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  have : Std.Antisymm (fun i j : Party => (params.point i).val ≤ (params.point j).val) :=
+    ⟨fun _ _ h₁ h₂ =>
+      params.point_injective (ZMod.val_injective (F.order d) (Nat.le_antisymm h₁ h₂))⟩
+  have hspec := sortedParties_spec F d params S
+  have hl_nodup : l.Nodup := hl.imp fun h => by rintro rfl; exact Nat.lt_irrefl _ h
+  have hperm : (sortedParties F d params S).Perm l :=
+    (List.perm_ext_iff_of_nodup hspec.1 hl_nodup).mpr fun i => (hspec.2.1 i).trans (hmem i).symm
+  exact hperm.eq_of_pairwise' hspec.2.2.2 (hl.imp Nat.le_of_lt)
+
+/-- When strictly point-sorted lists `l₁` and `l₂` enumerate `e.first.parties` and
+`e.second.parties`, `encodeEquivocation F d params e` equals the explicit `WordEquivocation` built
+by mapping over `l₁` and `l₂`. -/
+theorem encodeEquivocation_eq_of_pairwise (F : PrimeOrderGroupFamily) (d : F.Desc)
+    {Party : Type*} [Fintype Party]
+    (params : Params (ZMod (F.order d)) Party)
+    (e : Equivocation (ZMod (F.order d)) (F.Carrier d) Party params.threshold)
+    (l₁ l₂ : List Party)
+    (hl₁ : l₁.Pairwise fun i j => (params.point i).val < (params.point j).val)
+    (hmem₁ : ∀ i, i ∈ l₁ ↔ i ∈ e.first.parties)
+    (hl₂ : l₂.Pairwise fun i j => (params.point i).val < (params.point j).val)
+    (hmem₂ : ∀ i, i ∈ l₂ ↔ i ∈ e.second.parties) :
+    encodeEquivocation F d params e =
+      { commitments := List.ofFn fun j => F.encode d (e.commitments j)
+        first := l₁.map fun i =>
+          { node := (params.point i).val
+            value := (e.first.value i).val
+            blinding := (e.first.blinding i).val }
+        second := l₂.map fun i =>
+          { node := (params.point i).val
+            value := (e.second.value i).val
+            blinding := (e.second.blinding i).val } } :=
+  congrArg₂ (WordEquivocation.mk _)
+    (congrArg (List.map _) (sortedParties_eq_of_pairwise F d params e.first.parties l₁ hl₁ hmem₁))
+    (congrArg (List.map _) (sortedParties_eq_of_pairwise F d params e.second.parties l₂ hl₂ hmem₂))
 
 private theorem lagrangeReconstructNat_encodeOpening_eq_secret (F : PrimeOrderGroupFamily)
     (d : F.Desc) {Party : Type*} [Fintype Party]
@@ -299,30 +375,28 @@ private theorem lagrangeReconstructNat_encodeOpening_eq_secret (F : PrimeOrderGr
       ((encodeOpening F d params o).map fun s => (s.node, s.value)) : ZMod (F.order d)) =
         o.secret params := by
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
   let _ : DecidableEq o.parties := Classical.decEq o.parties
   let q := F.order d
-  let nodes := o.parties.toList.map fun j => (params.point j).val
+  have hspec := sortedParties_spec F d params o.parties
+  let nodes := (sortedParties F d params o.parties).map fun j => (params.point j).val
   have hnodup : (nodes.map (Nat.cast : ℕ → ZMod q)).Nodup := by
-    simpa [nodes, List.map_map, Function.comp_def] using
-      (Finset.nodup_toList o.parties).map params.point_injective
+    simpa [nodes, List.map_map, Function.comp_def] using hspec.1.map params.point_injective
   let f : o.parties → ℕ := fun j => (params.point j.val).val
   have hfinj : Function.Injective f := fun _ _ h => Subtype.ext (params.point_injective
     (by simpa [f, ZMod.natCast_zmod_val] using congrArg (Nat.cast : ℕ → ZMod q) h))
-  have htoFinset : (o.parties.toList.map fun j => (params.point j).val).toFinset =
-      (Finset.univ : Finset o.parties).image f := by
+  have htoFinset : nodes.toFinset = (Finset.univ : Finset o.parties).image f := by
     ext x
-    simp [f]
+    simp [nodes, f, hspec.2.1]
   simp only [lagrangeReconstructNat_cast, encodeOpening, List.map_map, Function.comp_def,
     ZMod.natCast_zmod_val, Opening.secret, Shamir.reconstruct,
     Shamir.Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero,
     Shamir.Polynomial.lagrangeWeightAtZero_eq_eval_basis]
-  rw [← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList]
+  rw [← Multiset.sum_coe, ← Multiset.map_coe, hspec.2.2.1]
   change ∑ x ∈ o.parties, _ = _
   rw [← Finset.sum_coe_sort o.parties]
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [mul_comm, PrimeOrderGroupFamily.lagrangeWeightNat_cast_eq_eval_basis hnodup
-    (List.mem_map.mpr ⟨i.val, Finset.mem_toList.mpr i.property, rfl⟩) 0]
+    (List.mem_map.mpr ⟨i.val, (hspec.2.1 i.val).mpr i.property, rfl⟩) 0]
   congr 1
   simp only [Nat.cast_zero, Lagrange.eval_basis]
   rw [htoFinset, show (params.point i.val).val = f i from rfl, ← Finset.image_erase hfinj,
@@ -335,12 +409,11 @@ private theorem wordOpeningVerifies_encodeOpening (F : PrimeOrderGroupFamily) (d
     {o : Opening (ZMod (F.order d)) Party}
     (ho : o.Verifies params (F.generator d) h C) :
     wordOpeningVerifies F d params.threshold h C (encodeOpening F d params o) := by
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  refine ⟨by simpa [encodeOpening, Shamir.authorized] using ho.1, ?_, fun s hs => ?_⟩
-  · simpa [encodeOpening, List.map_map, Function.comp_def] using
-      (Finset.nodup_toList o.parties).map params.point_injective
+  have hspec := sortedParties_spec F d params o.parties
+  refine ⟨by simpa [encodeOpening, Shamir.authorized, sortedParties] using ho.1, ?_, fun s hs => ?_⟩
+  · simpa [encodeOpening, List.map_map, Function.comp_def] using hspec.1.map params.point_injective
   · rcases List.mem_map.mp hs with ⟨i, hi, rfl⟩
-    simpa [verifyShare] using ho.2 i (Finset.mem_toList.mp hi)
+    simpa [verifyShare] using ho.2 i ((hspec.2.1 i).mp hi)
 
 /-- Every valid typed `Pedersen.Equivocation` encodes to a valid `WordEquivocation`. -/
 theorem encodeEquivocation_valid (F : PrimeOrderGroupFamily) (d : F.Desc)

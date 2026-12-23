@@ -28,10 +28,11 @@ represented additively as a `ZMod q`-module (`[Fact q.Prime]`).
 ## Protocol overview
 
 1. **Abstract Prime-Order Group ECDSA**: over `[AddCommGroup G] [Module (ZMod q) G]` with generator
-   `g : G` and projection `rx : G → ZMod q` (representing the curve-point `x`-coordinate map modulo
-   `q`, [JohnsonMenezesVanstone2001]), signing computes `R = k • g`, `r = rx R`,
-   `s = k⁻¹ * (m' + r * x)`; verification checks `r ≠ 0`, `s ≠ 0`, and
-   `rx ((s⁻¹ * m') • g + (s⁻¹ * r) • Q) = r`.
+   `g : G` (`g ≠ 0`) and projection `rx : G → ZMod q` (representing the curve-point `x`-coordinate
+   map modulo `q`, [JohnsonMenezesVanstone2001]), signing computes `R = k • g`, `r = rx R`,
+   `s = k⁻¹ * (m' + r * x)`; verification checks `Q ≠ 0`, `r ≠ 0`, `s ≠ 0`, the recovered nonce
+   point `X = (s⁻¹ * m') • g + (s⁻¹ * r) • Q ≠ 0` (rejecting the point at infinity before reading
+   `rx`), and `rx X = r`.
 2. **Multiplicative Key Shares & Paillier-Assisted 2P Signing**: Parties 1 and 2 hold
    multiplicative key shares `x₁, x₂ ∈ (ZMod q)ˣ` with joint public key `Q = (x₁ * x₂) • g` and
    Paillier encryption `c_key = Enc_N(x₁)`. In signing with multiplicative nonces
@@ -56,8 +57,11 @@ represented additively as a `ZMod q`-module (`[Fact q.Prime]`).
      `lindell_malformed_c3_verify_eq_decide`): omitting ZK well-formedness proofs of `c_key`/`c₃`
      lets a malicious Party 2 craft `lindellMaliciousC3` exploiting Paillier's additive homomorphism
      so that `c₃` wraps around `N` iff `x₁.val ≥ τ`, turning Party 1's verification output (under
-     the elliptic-curve 2-to-1 condition `rx (a • g) = rx (b • g) → a = b ∨ a = -b` and
-     `2 * k₁ * s ≠ N mod q`) into `decide (x₁.val < τ)` (1 bit of `x₁` per query).
+     the pointwise nonzero-scalar 2-to-1 fiber condition at `k = k₁ * k₂`,
+     `∀ a ≠ 0, rx (a • g) = rx (k • g) → a = k ∨ a = -k`, which holds on prime-order curves
+     `E(𝔽_p)` whenever `q > p` or `r.val ≥ p - q` without assuming a global `x mod q` 2-to-1
+     property or `rx 0` behavior, together with `2 * k₁ * s ≠ N mod q`) into `decide (x₁.val < τ)`
+     (1 bit of `x₁` per query).
 
 ## Scope and limitations
 
@@ -171,18 +175,22 @@ with `r = rx (k • g)` and `s = k⁻¹ * (m' + r * x)`. -/
 @[expose] def ecdsaRecoverNoncePoint (g : G) (Q : G) (m' : ZMod q) (sig : ZMod q × ZMod q) : G :=
   (sig.2⁻¹ * m') • g + (sig.2⁻¹ * sig.1) • Q
 
-/-- Abstract prime-order group ECDSA verification: accepts `(r, s)` iff `r ≠ 0`, `s ≠ 0`, and
-`rx ((s⁻¹ * m') • g + (s⁻¹ * r) • Q) = r`. -/
-@[expose] def ecdsaVerify (g : G) (rx : G → ZMod q) (Q : G) (m' : ZMod q)
+/-- Abstract prime-order group ECDSA verification ([JohnsonMenezesVanstone2001]): accepts `(r, s)`
+iff `Q ≠ 0`, `r ≠ 0`, `s ≠ 0`, the recovered nonce point `X = (s⁻¹ * m') • g + (s⁻¹ * r) • Q` is
+nonzero (`X ≠ 0`, rejecting the point at infinity without reading the totalized junk value `rx 0`),
+and `rx X = r`. -/
+@[expose] def ecdsaVerify [DecidableEq G] (g : G) (rx : G → ZMod q) (Q : G) (m' : ZMod q)
     (sig : ZMod q × ZMod q) : Bool :=
-  decide (sig.1 ≠ 0 ∧ sig.2 ≠ 0 ∧ rx (ecdsaRecoverNoncePoint g Q m' sig) = sig.1)
+  let X := ecdsaRecoverNoncePoint g Q m' sig
+  decide (Q ≠ 0 ∧ sig.1 ≠ 0 ∧ sig.2 ≠ 0 ∧ X ≠ 0 ∧ rx X = sig.1)
 
 omit [Fact q.Prime] in
 /-- Characterization of `ecdsaVerify = true`. -/
-theorem ecdsaVerify_eq_true_iff (g : G) (rx : G → ZMod q) (Q : G) (m' : ZMod q)
+theorem ecdsaVerify_eq_true_iff [DecidableEq G] (g : G) (rx : G → ZMod q) (Q : G) (m' : ZMod q)
     (sig : ZMod q × ZMod q) :
     ecdsaVerify g rx Q m' sig = true ↔
-      sig.1 ≠ 0 ∧ sig.2 ≠ 0 ∧ rx (ecdsaRecoverNoncePoint g Q m' sig) = sig.1 := by
+      Q ≠ 0 ∧ sig.1 ≠ 0 ∧ sig.2 ≠ 0 ∧ ecdsaRecoverNoncePoint g Q m' sig ≠ 0 ∧
+        rx (ecdsaRecoverNoncePoint g Q m' sig) = sig.1 := by
   simp [ecdsaVerify]
 
 private theorem ecdsaRecoverNoncePoint_ecdsaSign_cand (g : G) (rx : G → ZMod q)
@@ -202,13 +210,15 @@ theorem ecdsaRecoverNoncePoint_ecdsaSign (g : G) (rx : G → ZMod q) (x k : (ZMo
   rw [ecdsaRecoverNoncePoint_ecdsaSign_cand g rx x k m' _, mul_left_comm, inv_mul_cancel₀ hs,
     mul_one]
 
-/-- **ECDSA correctness**: every signature `(r, s) = ecdsaSign g rx x k m'` with `r ≠ 0` and
-`s ≠ 0` verifies under `Q = x • g`. -/
-theorem ecdsaVerify_ecdsaSign (g : G) (rx : G → ZMod q) (x k : (ZMod q)ˣ) (m' : ZMod q)
+/-- **ECDSA correctness**: for a nonzero generator `g ≠ 0`, every signature
+`(r, s) = ecdsaSign g rx x k m'` with `r ≠ 0` and `s ≠ 0` verifies under `Q = x • g`. -/
+theorem ecdsaVerify_ecdsaSign [DecidableEq G] (g : G) (hg : g ≠ 0) (rx : G → ZMod q)
+    (x k : (ZMod q)ˣ) (m' : ZMod q)
     (hr : (ecdsaSign g rx x k m').1 ≠ 0) (hs : (ecdsaSign g rx x k m').2 ≠ 0) :
     ecdsaVerify g rx (ecdsaPublicKey g x) m' (ecdsaSign g rx x k m') = true := by
   rw [ecdsaVerify_eq_true_iff, ecdsaRecoverNoncePoint_ecdsaSign g rx x k m' hs]
-  exact ⟨hr, hs, rfl⟩
+  exact ⟨fun h => (smul_eq_zero.mp h).elim (Units.ne_zero x) hg, hr, hs,
+    fun h => (smul_eq_zero.mp h).elim (Units.ne_zero k) hg, rfl⟩
 
 /-- Unified single-party ECDSA key-and-signing session sampling uniform `x, k ∈ (ZMod q)ˣ` and
 returning `ECDSASignSession`. Both fixed-instance simulation steps align their ideal worlds with
@@ -318,11 +328,11 @@ theorem lindell2PSign_eq_ecdsaSign {N B_ρ : ℕ} [NeZero N] (hcop : N.Coprime N
     zero_add, ZMod.natCast_zmod_val, Units.val_mul, mul_inv]
   ring
 
-/-- **Two-party ECDSA correctness**: under the no-wraparound guard `B_ρ * q + q ^ 2 ≤ N`, any
-non-degenerate signature `(r, s)` (`r ≠ 0, s ≠ 0`) produced by `lindell2PSign` verifies under the
-joint public key `Q = (x₁ * x₂) • g`. -/
-theorem lindell2PSign_correct {N B_ρ : ℕ} [NeZero N] (hcop : N.Coprime N.totient)
-    (hguard : B_ρ * q + q ^ 2 ≤ N) (g : G) (rx : G → ZMod q) {x₁ : (ZMod q)ˣ}
+/-- **Two-party ECDSA correctness**: for `g ≠ 0` and under the no-wraparound guard
+`B_ρ * q + q ^ 2 ≤ N`, any non-degenerate signature `(r, s)` (`r ≠ 0, s ≠ 0`) produced by
+`lindell2PSign` verifies under the joint public key `Q = (x₁ * x₂) • g`. -/
+theorem lindell2PSign_correct [DecidableEq G] {N B_ρ : ℕ} [NeZero N] (hcop : N.Coprime N.totient)
+    (hguard : B_ρ * q + q ^ 2 ≤ N) (g : G) (hg : g ≠ 0) (rx : G → ZMod q) {x₁ : (ZMod q)ˣ}
     {c_key : (ZMod (N ^ 2))ˣ}
     (hc_key : c_key ∈ (ProbComp.eval (paillierEncrypt N ((x₁ : ZMod q).val : ZMod N))).support)
     (x₂ k₁ k₂ : (ZMod q)ˣ) (m' : ZMod q) (ρ : Fin B_ρ) (r₃ : (ZMod N)ˣ)
@@ -331,7 +341,7 @@ theorem lindell2PSign_correct {N B_ρ : ℕ} [NeZero N] (hcop : N.Coprime N.toti
     ecdsaVerify g rx (lindellJointPublicKey g x₁ x₂) m'
       (lindell2PSign N g rx c_key x₂ k₁ k₂ m' ρ r₃) = true := by
   rw [lindell2PSign_eq_ecdsaSign hcop hguard g rx hc_key] at hr hs ⊢
-  exact ecdsaVerify_ecdsaSign g rx (x₁ * x₂) (k₁ * k₂) m' hr hs
+  exact ecdsaVerify_ecdsaSign g hg rx (x₁ * x₂) (k₁ * k₂) m' hr hs
 
 /-- Rerandomizing `lindellEvalC3` with a uniform unit `r₃ : (ZMod N)ˣ` yields the exact
 distribution of a fresh Paillier encryption of `ρ * q + m̃ + ṽ * x₁_nat` modulo `N`. -/
@@ -701,18 +711,26 @@ theorem lindell_malformed_c3_leakage {N : ℕ} [NeZero N] (hcop : N.Coprime N.to
     exact ⟨hs_eq, fun heq => hndvd ((ZMod.natCast_eq_zero_iff N q).mp
       ((mul_eq_zero.mp (sub_eq_self.mp (hs_eq ▸ heq))).resolve_left (inv_ne_zero hk1)))⟩
 
-/-- **Exact 1-Bit Selective-Failure Oracle**: under the elliptic-curve 2-to-1 `x`-coordinate
-symmetry condition `∀ a b, rx (a • g) = rx (b • g) → a = b ∨ a = -b` (which holds both for
-elliptic-curve `x`-coordinates and injective maps) and `2 * k₁ * s_honest ≠ (N : ZMod q)` (excluding
-the ECDSA `-s_honest` negation collision), Party 1's verification bit on `lindellMaliciousC3` equals
-`decide ((x₁ : ZMod q).val < τ)`, leaking one exact bit of `x₁` via accept/abort. -/
-theorem lindell_malformed_c3_verify_eq_decide {N : ℕ} [NeZero N] (hcop : N.Coprime N.totient)
-    (hndvd : ¬ q ∣ N) (hN : 2 * q ^ 2 ≤ N) {τ : ℕ} (hτ1 : 1 ≤ τ) (hτq : τ < q)
-    (g : G) (rx : G → ZMod q)
-    (hrx_sym : ∀ a b : ZMod q, rx (a • g) = rx (b • g) → a = b ∨ a = -b)
+/-- **Exact 1-Bit Selective-Failure Oracle**: for `g ≠ 0`, under the pointwise nonzero-scalar
+2-to-1 fiber condition at `k = k₁ * k₂` (`∀ a ≠ 0, rx (a • g) = rx (k • g) → a = k ∨ a = -k`) and
+`2 * k₁ * s_honest ≠ (N : ZMod q)` (excluding the ECDSA `-s_honest` negation collision), Party 1's
+verification bit on `lindellMaliciousC3` equals `decide ((x₁ : ZMod q).val < τ)`, leaking one exact
+bit of `x₁` via accept/abort.
+
+Unlike a global `∀ a b, rx (a • g) = rx (b • g) → a = b ∨ a = -b` premise (which holds for
+unreduced affine `x`-coordinates in `𝔽_p`, but fails for `x mod q` on `p > q` curves such as
+secp256k1 and NIST P-256 at `r.val < p - q` and on `q > p` curves with `(0, ±y)` when `rx 0 = 0`),
+this pointwise nonzero-scalar premise holds on all `q > p` prime-order curves regardless of `rx 0`
+and on `p > q` curves whenever `r.val ≥ p - q`. -/
+theorem lindell_malformed_c3_verify_eq_decide [DecidableEq G] {N : ℕ} [NeZero N]
+    (hcop : N.Coprime N.totient) (hndvd : ¬ q ∣ N) (hN : 2 * q ^ 2 ≤ N)
+    {τ : ℕ} (hτ1 : 1 ≤ τ) (hτq : τ < q) (g : G) (hg : g ≠ 0) (rx : G → ZMod q)
     {x₁ : (ZMod q)ˣ} {c_key : (ZMod (N ^ 2))ˣ}
     (hc_key : c_key ∈ (ProbComp.eval (paillierEncrypt N ((x₁ : ZMod q).val : ZMod N))).support)
     (x₂ k₁ k₂ : (ZMod q)ˣ) (m' : ZMod q) (r₃ : (ZMod N)ˣ)
+    (hrx_sym : ∀ a : ZMod q, a ≠ 0 →
+      rx (a • g) = rx (((k₁ * k₂ : (ZMod q)ˣ) : ZMod q) • g) →
+        a = ((k₁ * k₂ : (ZMod q)ˣ) : ZMod q) ∨ a = -((k₁ * k₂ : (ZMod q)ˣ) : ZMod q))
     (hr : (ecdsaSign g rx (x₁ * x₂) (k₁ * k₂) m').1 ≠ 0)
     (hs : (ecdsaSign g rx (x₁ * x₂) (k₁ * k₂) m').2 ≠ 0)
     (hne_neg : 2 * (k₁ : ZMod q) * (ecdsaSign g rx (x₁ * x₂) (k₁ * k₂) m').2 ≠ (N : ZMod q)) :
@@ -726,13 +744,16 @@ theorem lindell_malformed_c3_verify_eq_decide {N : ℕ} [NeZero N] (hcop : N.Cop
   dsimp only at hleak
   by_cases hlt : (x₁ : ZMod q).val < τ
   · rw [decide_eq_true hlt, show s_mal = _ from hleak.1 hlt]
-    exact ecdsaVerify_ecdsaSign g rx (x₁ * x₂) (k₁ * k₂) m' hr hs
+    exact ecdsaVerify_ecdsaSign g hg rx (x₁ * x₂) (k₁ * k₂) m' hr hs
   · rw [decide_eq_false hlt, Bool.eq_false_iff, Ne, ecdsaVerify_eq_true_iff]
-    rintro ⟨_, hsmal0, hrx⟩
+    rintro ⟨_, _, hsmal0, _, hrx⟩
     obtain ⟨hshift, hne⟩ := hleak.2 (Nat.le_of_not_lt hlt)
     rw [lindellJointPublicKey, show (r, s_mal) = ((ecdsaSign g rx (x₁ * x₂) (k₁ * k₂) m').1, s_mal)
       from rfl, ecdsaRecoverNoncePoint_ecdsaSign_cand] at hrx
-    rcases hrx_sym _ _ hrx with h | h <;> field_simp [hsmal0] at h
+    have ha0 : s_mal⁻¹ * (((k₁ * k₂ : (ZMod q)ˣ) : ZMod q) *
+        (ecdsaSign g rx (x₁ * x₂) (k₁ * k₂) m').2) ≠ 0 :=
+      mul_ne_zero (inv_ne_zero hsmal0) (mul_ne_zero (Units.ne_zero (k₁ * k₂)) hs)
+    rcases hrx_sym _ ha0 hrx with h | h <;> field_simp [hsmal0] at h
     · exact hne h.symm
     · rw [show s_mal = _ from hshift] at h
       field_simp [Units.ne_zero k₁] at h
