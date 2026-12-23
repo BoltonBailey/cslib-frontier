@@ -11,18 +11,22 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.PMF.SupportTsum
+import Mathlib.Tactic.Positivity
 
 /-!
-# Black-Box Reduction Taxonomy (`ReingoldTrevisanVadhan2004`)
+# World-Parametric Black-Box Reduction Taxonomy (after `ReingoldTrevisanVadhan2004`)
 
-This module provides the Reingold–Trevisan–Vadhan (`[ReingoldTrevisanVadhan2004]`) taxonomy of
-black-box reductions:
+This module provides a world-parametric over-approximation of the Reingold-Trevisan-Vadhan
+(`[ReingoldTrevisanVadhan2004]`) hierarchy of black-box reductions, designed for **oracle
+separation and impossibility proofs** rather than positive computational reduction certificates:
 
 * Concrete and asymptotic oracle-relativized cryptographic primitives (`OraclePrimitive`,
-  `AsymptoticOraclePrimitive`), their one-sided constructors (`oneSided`), and their
-  oracle-distribution averages (`avg`).
-* Concrete and asymptotic fully black-box (`FullyBlackBoxReduction`,
+  `AsymptoticOraclePrimitive`), their one-sided constructors (`oneSided`), slice-locality
+  (`AsymptoticOraclePrimitive.SliceLocal`), and oracle-distribution averages (`avg`).
+* Concrete and asymptotic world-parametric fully black-box (`FullyBlackBoxReduction`,
   `AsymptoticFullyBlackBoxReduction`), semi-black-box (`SemiBlackBoxReduction`,
   `AsymptoticSemiBlackBoxReduction`), and relativizing reductions (`RelativizingReduction`,
   `AsymptoticRelativizingReduction`), together with the forward inclusion hierarchy
@@ -30,6 +34,32 @@ black-box reductions:
 * Master oracle-separation refutation theorems (`not_relativizingReduction_of_separating_oracle`,
   `not_asymptoticRelativizingReduction_of_separating_oracle`,
   `not_asymptoticFullyBlackBoxReduction_of_separating_distribution`).
+
+## Scope and relationship to `[ReingoldTrevisanVadhan2004]`
+
+Because `Impl` and `Adv` are arbitrary Lean types rather than a fixed oracle-machine model, the
+reduction structures in this file deliberately **over-approximate** the textbook RTV04 classes
+(making every `¬` impossibility theorem strictly stronger, while positive inhabitants do **not**
+certify computable or oracle-machine reductions):
+
+1. `construct : P.Impl → Q.Impl` and `reduce : P.Impl → Q.Adv → P.Adv` are arbitrary (possibly
+   noncomputable, non-black-box) Lean functions constrained only to be independent of the oracle
+   world `w`.
+2. `SemiBlackBoxReduction` and `AsymptoticSemiBlackBoxReduction` transfer security only against
+   `Q.Admissible` adversaries (weakly black-box / WBB shape), matching RTV04 semi-black-box
+   reductions only when `World` itself supplies arbitrary breaking oracles hidden from `Q.Impl`.
+3. Concrete `RelativizingReduction.exists_secure` places `∃ g` inside `∀ w b ε`, allowing `g` to
+   depend on `(b, ε)` as well as `w`.
+4. `AsymptoticOraclePrimitive.avg` samples only slice `O ← μ n` at parameter `n` (since `PMF` is
+   countably supported and cannot represent an uncountable infinite product `∏ k, μ k`), so it
+   requires `P.SliceLocal`, making the result independent of off-slice coordinates `k ≠ n`.
+5. `AsymptoticFullyBlackBoxReduction` expresses full non-negligibility preservation
+   (`Negligible adv_P → Negligible adv_Q` per world `w`, allowing arbitrary polynomial-degree
+   advantage loss `adv_Q ^ k`, world-dependent losses, and security-parameter reindexing
+   `m(n) ≠ n`), and `AsymptoticFullyBlackBoxReduction.toAvgOfOneSided` lifts every such reduction
+   between slice-local one-sided primitives via a per-parameter Markov coupling. Concrete
+   `FullyBlackBoxReduction.toAvgOfOneSided` remains restricted to affine loss curves
+   `fun b x => c b * x + err b`.
 
 ## Main definitions
 
@@ -39,22 +69,31 @@ black-box reductions:
   their oracle-distribution average.
 * `Cslib.Crypto.BlackBoxSeparation.FullyBlackBoxReduction`,
   `Cslib.Crypto.BlackBoxSeparation.SemiBlackBoxReduction`,
-  `Cslib.Crypto.BlackBoxSeparation.RelativizingReduction`: concrete RTV reduction hierarchy.
+  `Cslib.Crypto.BlackBoxSeparation.RelativizingReduction`: concrete world-parametric RTV-style
+  reduction over-approximations.
 * `Cslib.Crypto.BlackBoxSeparation.AsymptoticOraclePrimitive`,
+  `Cslib.Crypto.BlackBoxSeparation.AsymptoticOraclePrimitive.SliceLocal`,
+  `Cslib.Crypto.BlackBoxSeparation.AsymptoticOraclePrimitive.avg`,
   `Cslib.Crypto.BlackBoxSeparation.AsymptoticFullyBlackBoxReduction`,
   `Cslib.Crypto.BlackBoxSeparation.AsymptoticSemiBlackBoxReduction`,
-  `Cslib.Crypto.BlackBoxSeparation.AsymptoticRelativizingReduction`: asymptotic (`Negligible`) RTV
-  reduction hierarchy.
+  `Cslib.Crypto.BlackBoxSeparation.AsymptoticRelativizingReduction`: asymptotic (`Negligible`)
+  world-parametric RTV-style reduction over-approximations.
 
 ## Main results
 
+* `Cslib.Crypto.BlackBoxSeparation.AsymptoticOraclePrimitive.avg_game1_eq`,
+  `Cslib.Crypto.BlackBoxSeparation.AsymptoticOraclePrimitive.avg_game2_eq`: off-slice
+  independence of `AsymptoticOraclePrimitive.avg` for slice-local primitives.
 * `Cslib.Crypto.BlackBoxSeparation.FullyBlackBoxReduction.toSemiBlackBox`,
   `Cslib.Crypto.BlackBoxSeparation.SemiBlackBoxReduction.toRelativizing`,
   `Cslib.Crypto.BlackBoxSeparation.FullyBlackBoxReduction.toRelativizing`,
   `Cslib.Crypto.BlackBoxSeparation.AsymptoticFullyBlackBoxReduction.toSemiBlackBox`,
   `Cslib.Crypto.BlackBoxSeparation.AsymptoticSemiBlackBoxReduction.toRelativizing`,
   `Cslib.Crypto.BlackBoxSeparation.AsymptoticFullyBlackBoxReduction.toRelativizing`: concrete and
-  asymptotic RTV hierarchy inclusions.
+  asymptotic hierarchy inclusions.
+* `Cslib.Crypto.BlackBoxSeparation.FullyBlackBoxReduction.toAvgOfOneSided`,
+  `Cslib.Crypto.BlackBoxSeparation.AsymptoticFullyBlackBoxReduction.toAvgOfOneSided`:
+  single-oracle-to-distribution lifting theorems.
 * `Cslib.Crypto.BlackBoxSeparation.not_relativizingReduction_of_separating_oracle`,
   `Cslib.Crypto.BlackBoxSeparation.not_asymptoticRelativizingReduction_of_separating_oracle`,
   `Cslib.Crypto.BlackBoxSeparation.not_asymptoticFullyBlackBoxReduction_of_separating_distribution`:
@@ -66,7 +105,7 @@ Citations use bibliographic metadata only (`references.bib`); paywalled proceedi
 locally inspected and no paper-internal numbering is claimed:
 
 * [O. Reingold, L. Trevisan, S. Vadhan, *Notions of Reducibility between Cryptographic
-  Primitives*][ReingoldTrevisanVadhan2004], TCC 2004, LNCS 2951, 1–20.
+  Primitives*][ReingoldTrevisanVadhan2004], TCC 2004, LNCS 2951, 1-20.
 -/
 
 public section
@@ -171,15 +210,22 @@ theorem avg_oneSided_advantage {Oracle : Type*} {Impl Adv Budget : Type*}
 
 end OraclePrimitive
 
-/-- A concrete **fully black-box (FBB) reduction** constructing primitive `Q` from primitive `P`
-([ReingoldTrevisanVadhan2004]): a single oracle construction `construct : P.Impl → Q.Impl` and a
-single black-box security reduction `reduce : P.Impl → Q.Adv → P.Adv` transferring advantage through
-`loss` and resource budgets through `mapBudget` uniformly over all oracle worlds `w : World`. -/
+/-- A concrete **world-parametric fully black-box (FBB) reduction** over-approximation from `P` to
+`Q` (after `[ReingoldTrevisanVadhan2004]`), intended for negative separation proofs rather than
+positive computational certificates.
+
+Unlike textbook RTV04 oracle-machine FBB reductions, `construct : P.Impl → Q.Impl` and
+`reduce : P.Impl → Q.Adv → P.Adv` are arbitrary (possibly noncomputable, non-black-box) Lean
+functions constrained only to be independent of the oracle world `w : World`. Every impossibility
+result `¬ Nonempty (FullyBlackBoxReduction ...)` is therefore strictly stronger than ruling out
+oracle-machine FBB reductions alone. -/
 structure FullyBlackBoxReduction {World : Type*} (P Q : OraclePrimitive World)
     (mapBudget : Q.Budget → P.Budget) (loss : Q.Budget → ℝ≥0 → ℝ≥0) where
-  /-- Uniform oracle construction turning any valid `P`-implementation into a `Q`-implementation. -/
+  /-- World-independent construction turning any valid `P`-implementation into a
+  `Q`-implementation (arbitrary Lean function, with no oracle-machine constraint). -/
   construct : P.Impl → Q.Impl
-  /-- Uniform black-box reduction turning any `Q`-adversary into a `P`-adversary. -/
+  /-- World-independent reduction turning any `Q`-adversary into a `P`-adversary (arbitrary Lean
+  function, with no oracle-machine or computability constraint). -/
   reduce : P.Impl → Q.Adv → P.Adv
   /-- Construction preserves validity relative to every oracle world. -/
   valid : ∀ w f, P.Valid w f → Q.Valid w (construct f)
@@ -191,25 +237,35 @@ structure FullyBlackBoxReduction {World : Type*} (P Q : OraclePrimitive World)
   advantage_le : ∀ w f b A, P.Valid w f → Q.Admissible b A →
     Q.advantage w (construct f) A ≤ loss b (P.advantage w f (reduce f A))
 
-/-- A concrete **semi-black-box (SBB) reduction** constructing `Q` from `P`
-([ReingoldTrevisanVadhan2004]): a uniform black-box construction `construct : P.Impl → Q.Impl` whose
-security transfer may depend non-black-box on the oracle world `w` and the breaking adversary. -/
+/-- A concrete **world-parametric semi-black-box (SBB) reduction** over-approximation from `P` to
+`Q` (after `[ReingoldTrevisanVadhan2004]`), intended for separation proofs.
+
+Here `construct : P.Impl → Q.Impl` is an arbitrary world-independent Lean function and `security`
+quantifies only over `Q.Admissible` adversaries (weakly black-box / WBB shape), matching RTV04 SBB
+only when `World` itself carries arbitrary breaking oracles hidden from `Q.Impl`. -/
 structure SemiBlackBoxReduction {World : Type*} (P Q : OraclePrimitive World)
     (mapBudget : Q.Budget → P.Budget) (loss : Q.Budget → ℝ≥0 → ℝ≥0) where
-  /-- Uniform oracle construction turning any valid `P`-implementation into a `Q`-implementation. -/
+  /-- World-independent construction turning any valid `P`-implementation into a
+  `Q`-implementation (arbitrary Lean function, with no oracle-machine constraint). -/
   construct : P.Impl → Q.Impl
   /-- Construction preserves validity relative to every oracle world. -/
   valid : ∀ w f, P.Valid w f → Q.Valid w (construct f)
-  /-- Security of `f` relative to `w` implies security of `construct f` relative to `w`. -/
+  /-- Security of `f` relative to `w` implies security of `construct f` relative to `w` against
+  `Q.Admissible` adversaries. -/
   security : ∀ w f b ε, P.Valid w f →
     P.SecureAt w f (mapBudget b) ε → Q.SecureAt w (construct f) b (loss b ε)
 
-/-- A concrete **relativizing (REL) reduction** from `P` to `Q` ([ReingoldTrevisanVadhan2004]): in
-every oracle world `w`, the existence of a valid secure implementation of `P` implies the existence
-of a valid secure implementation of `Q` (both construction and security proof may depend on `w`). -/
+/-- A concrete **world-parametric relativizing (REL) reduction** over-approximation from `P` to `Q`
+(after `[ReingoldTrevisanVadhan2004]`), intended for separation proofs.
+
+Note that `exists_secure` places `∃ g` inside `∀ w b ε`, so `g` may depend on the budget `b` and
+security bound `ε` as well as the oracle world `w`. This makes negative separations
+`¬ RelativizingReduction ...` strictly stronger than refuting per-`w` profile-uniform reductions,
+while positive inhabitants do not certify a single `(b, ε)`-independent implementation `g`. -/
 structure RelativizingReduction {World : Type*} (P Q : OraclePrimitive World)
     (mapBudget : Q.Budget → P.Budget) (loss : Q.Budget → ℝ≥0 → ℝ≥0) : Prop where
-  /-- Relative to every oracle world `w`, a secure `P` yields a secure `Q`. -/
+  /-- Relative to every oracle world `w` and concrete parameters `(b, ε)`, a secure `P` yields a
+  (possibly `(w, b, ε)`-dependent) secure `Q`. -/
   exists_secure : ∀ w b ε,
     (∃ f, P.Valid w f ∧ P.SecureAt w f (mapBudget b) ε) →
       ∃ g, Q.Valid w g ∧ Q.SecureAt w g b (loss b ε)
@@ -363,7 +419,18 @@ theorem broken_of_const_le {World : ℕ → Type*} {P : AsymptoticOraclePrimitiv
     P.Broken w f :=
   ⟨A, hA, fun hneg => not_negligible_const hc (negligible_of_le hneg hle)⟩
 
-/-- Patch a family of supported oracles from `μ` with a given realization `O` at index `n`. -/
+/-- An asymptotic oracle primitive `P` is **slice-local** when its security experiments at security
+parameter `n` depend only on the `n`-th oracle slice `w n` (not on coordinates `w k` for `k ≠ n`).
+Single-slice distribution averaging (`avg`) requires `SliceLocal` because `PMF` is countably
+supported and cannot represent an uncountable infinite product `∏ k, μ k`. -/
+@[expose] def SliceLocal {World : ℕ → Type*} (P : AsymptoticOraclePrimitive World) : Prop :=
+  ∀ w w' f A n, w n = w' n →
+    P.game1 w f A n = P.game1 w' f A n ∧ P.game2 w f A n = P.game2 w' f A n
+
+/-- Patch a family of supported oracles from `μ` with a given realization `O` at index `n`,
+filling every other index `k ≠ n` with the fixed witness `Classical.choose (μ k).support_nonempty`.
+For a `SliceLocal` primitive `P`, the choice at `k ≠ n` does not affect `P.game1` or `P.game2` at
+parameter `n` (see `avg_game1_eq` and `avg_game2_eq`). -/
 noncomputable def patchOracle {Oracle : ℕ → Type*} (μ : (n : ℕ) → PMF (Oracle n))
     (n : ℕ) (O : Oracle n) (k : ℕ) : Oracle k :=
   if h : k = n then h ▸ O else Classical.choose (μ k).support_nonempty
@@ -374,19 +441,22 @@ theorem patchOracle_self {Oracle : ℕ → Type*} (μ : (n : ℕ) → PMF (Oracl
     (n : ℕ) (O : Oracle n) : patchOracle μ n O n = O := by
   simp [patchOracle]
 
-/-- Every coordinate of `patchOracle μ n O` lies in the support of `μ` when `O ∈ (μ n).support`. -/
-private theorem patchOracle_mem_support {Oracle : ℕ → Type*} (μ : (n : ℕ) → PMF (Oracle n))
-    (n : ℕ) {O : Oracle n} (hO : O ∈ (μ n).support) (k : ℕ) :
-    patchOracle μ n O k ∈ (μ k).support := by
-  unfold patchOracle
-  split_ifs with hk
-  · subst hk
-    exact hO
-  · exact Classical.choose_spec (μ k).support_nonempty
+/-- At indices `k ≠ n`, `patchOracle μ n O k` evaluates to the fixed support witness
+`Classical.choose (μ k).support_nonempty`. -/
+theorem patchOracle_of_ne {Oracle : ℕ → Type*} (μ : (n : ℕ) → PMF (Oracle n))
+    (n : ℕ) (O : Oracle n) {k : ℕ} (hk : k ≠ n) :
+    patchOracle μ n O k = Classical.choose (μ k).support_nonempty := by
+  simp [patchOracle, hk]
 
-/-- Average an asymptotic oracle primitive over a family of oracle distributions
-`μ n : PMF (Oracle n)`. -/
-noncomputable abbrev avg {Oracle : ℕ → Type*} (P : AsymptoticOraclePrimitive Oracle) :
+/-- Average a **slice-local** asymptotic oracle primitive `P` over a family of single-slice oracle
+distributions `μ : (n : ℕ) → PMF (Oracle n)`.
+
+At each security parameter `n`, only slice `O ← μ n` is sampled (since `PMF` is countably supported
+and cannot hold an uncountable product `∏ k, μ k`). Requiring `_hloc : P.SliceLocal` ensures that
+the off-slice coordinates filled by `patchOracle` are irrelevant (see `avg_game1_eq` and
+`avg_game2_eq`). -/
+noncomputable abbrev avg {Oracle : ℕ → Type*} (P : AsymptoticOraclePrimitive Oracle)
+    (_hloc : P.SliceLocal) :
     AsymptoticOraclePrimitive (fun n => PMF (Oracle n)) where
   Impl := P.Impl
   Adv := P.Adv
@@ -395,41 +465,83 @@ noncomputable abbrev avg {Oracle : ℕ → Type*} (P : AsymptoticOraclePrimitive
   game1 μ f A n := (μ n).bind fun O => P.game1 (patchOracle μ n O) f A n
   game2 μ f A n := (μ n).bind fun O => P.game2 (patchOracle μ n O) f A n
 
+/-- For a slice-local primitive `P`, `(P.avg hloc).game1 μ f A n` agrees with binding `O ← μ n`
+into `P.game1 (ext O) f A n` for any extension `ext` satisfying `ext O n = O`, proving independence
+from the `Classical.choose` off-slice filler in `patchOracle`. -/
+theorem avg_game1_eq {Oracle : ℕ → Type*} (P : AsymptoticOraclePrimitive Oracle)
+    (hloc : P.SliceLocal) (μ : (n : ℕ) → PMF (Oracle n)) (f : P.Impl) (A : P.Adv) (n : ℕ)
+    (ext : Oracle n → (k : ℕ) → Oracle k) (hext : ∀ O, ext O n = O) :
+    (P.avg hloc).game1 μ f A n = (μ n).bind fun O => P.game1 (ext O) f A n := by
+  change (μ n).bind (fun O => P.game1 (patchOracle μ n O) f A n) = _
+  congr 1
+  funext O
+  exact (hloc _ _ f A n (by rw [patchOracle_self, hext O])).1
+
+/-- For a slice-local primitive `P`, `(P.avg hloc).game2 μ f A n` agrees with binding `O ← μ n`
+into `P.game2 (ext O) f A n` for any extension `ext` satisfying `ext O n = O`, proving independence
+from the `Classical.choose` off-slice filler in `patchOracle`. -/
+theorem avg_game2_eq {Oracle : ℕ → Type*} (P : AsymptoticOraclePrimitive Oracle)
+    (hloc : P.SliceLocal) (μ : (n : ℕ) → PMF (Oracle n)) (f : P.Impl) (A : P.Adv) (n : ℕ)
+    (ext : Oracle n → (k : ℕ) → Oracle k) (hext : ∀ O, ext O n = O) :
+    (P.avg hloc).game2 μ f A n = (μ n).bind fun O => P.game2 (ext O) f A n := by
+  change (μ n).bind (fun O => P.game2 (patchOracle μ n O) f A n) = _
+  congr 1
+  funext O
+  exact (hloc _ _ f A n (by rw [patchOracle_self, hext O])).2
+
 end AsymptoticOraclePrimitive
 
-/-- An asymptotic **fully black-box reduction** from `P` to `Q` with polynomially bounded
-multiplicative loss and negligible additive error (matching
-`Game.Indistinguishable.of_reduction`). -/
+/-- An asymptotic **world-parametric fully black-box (FBB) reduction** over-approximation from `P`
+to `Q` (after `[ReingoldTrevisanVadhan2004]`), intended for negative separation proofs rather than
+positive computational certificates.
+
+Security transfer is full non-negligibility preservation (`Negligible adv_P → Negligible adv_Q`
+for each oracle family `w`), admitting arbitrary polynomial-degree advantage loss (`adv_Q ^ k`),
+world-dependent losses, and security-parameter reindexing (`m(n) ≠ n`). As in the concrete notion,
+`construct` and `reduce` are arbitrary (possibly noncomputable, non-black-box) world-independent
+Lean functions, so impossibility results `¬ Nonempty (AsymptoticFullyBlackBoxReduction P Q)` are
+strictly stronger than ruling out oracle-machine FBB reductions alone. -/
 structure AsymptoticFullyBlackBoxReduction {World : ℕ → Type*}
     (P Q : AsymptoticOraclePrimitive World) where
-  /-- Uniform oracle construction. -/
+  /-- World-independent construction turning any valid `P`-implementation into a
+  `Q`-implementation (arbitrary Lean function, with no oracle-machine constraint). -/
   construct : P.Impl → Q.Impl
-  /-- Uniform black-box security reduction. -/
+  /-- World-independent security reduction turning any `Q`-adversary into a `P`-adversary
+  (arbitrary Lean function, with no oracle-machine or computability constraint). -/
   reduce : P.Impl → Q.Adv → P.Adv
   /-- Construction preserves validity relative to every oracle family. -/
   valid : ∀ w f, P.Valid w f → Q.Valid w (construct f)
   /-- Reduction preserves admissibility. -/
   admissible : ∀ f A, Q.Admissible A → P.Admissible (reduce f A)
-  /-- Uniform polynomial-loss, negligible-error advantage bound for every admissible adversary. -/
-  advantage_le : ∀ f A, Q.Admissible A →
-    ∃ (loss : ℕ → ℕ) (err : ℕ → ℝ≥0), PolynomiallyBounded loss ∧ Negligible err ∧
-      ∀ w, P.Valid w f → ∀ n,
-        Game.advantage (Q.game1 w (construct f) A n) (Q.game2 w (construct f) A n) ≤
-          loss n * Game.advantage (P.game1 w f (reduce f A) n) (P.game2 w f (reduce f A) n) + err n
+  /-- Non-negligibility preservation relative to every oracle family `w` (contrapositively,
+  negligible `P`-advantage of `reduce f A` implies negligible `Q`-advantage of `A`). -/
+  security : ∀ w f A, P.Valid w f → Q.Admissible A →
+    Negligible (fun n =>
+      Game.advantage (P.game1 w f (reduce f A) n) (P.game2 w f (reduce f A) n)) →
+    Negligible (fun n =>
+      Game.advantage (Q.game1 w (construct f) A n) (Q.game2 w (construct f) A n))
 
-/-- An asymptotic **semi-black-box reduction** from `P` to `Q`: uniform black-box construction
-`construct`, with non-black-box security transfer relative to every oracle family `w`. -/
+/-- An asymptotic **world-parametric semi-black-box (SBB) reduction** over-approximation from `P`
+to `Q` (after `[ReingoldTrevisanVadhan2004]`), intended for separation proofs.
+
+Here `construct : P.Impl → Q.Impl` is an arbitrary world-independent Lean function and `security`
+quantifies only over `Q.Admissible` adversaries (weakly black-box / WBB shape), matching RTV04 SBB
+only when `World` itself supplies arbitrary breaking oracles hidden from `Q.Impl`. -/
 structure AsymptoticSemiBlackBoxReduction {World : ℕ → Type*}
     (P Q : AsymptoticOraclePrimitive World) where
-  /-- Uniform oracle construction. -/
+  /-- World-independent construction turning any valid `P`-implementation into a
+  `Q`-implementation (arbitrary Lean function, with no oracle-machine constraint). -/
   construct : P.Impl → Q.Impl
   /-- Construction preserves validity relative to every oracle family. -/
   valid : ∀ w f, P.Valid w f → Q.Valid w (construct f)
-  /-- Security of `f` relative to `w` implies security of `construct f` relative to `w`. -/
+  /-- Security of `f` relative to `w` implies security of `construct f` relative to `w` against
+  `Q.Admissible` adversaries. -/
   security : ∀ w f, P.Valid w f → P.Secure w f → Q.Secure w (construct f)
 
-/-- An asymptotic **relativizing reduction** from `P` to `Q`: relative to every oracle family `w`,
-existence of a valid secure `P` implies existence of a valid secure `Q`. -/
+/-- An asymptotic **world-parametric relativizing (REL) reduction** over-approximation from `P` to
+`Q` (after `[ReingoldTrevisanVadhan2004]`): relative to every oracle family `w`, existence of a
+valid secure `P` implies existence of a valid secure `Q` (both construction and security proof may
+depend arbitrarily on `w`). -/
 structure AsymptoticRelativizingReduction {World : ℕ → Type*}
     (P Q : AsymptoticOraclePrimitive World) : Prop where
   /-- Relative to every oracle family `w`, a secure `P` yields a secure `Q`. -/
@@ -441,10 +553,8 @@ structure AsymptoticRelativizingReduction {World : ℕ → Type*}
     (R : AsymptoticFullyBlackBoxReduction P Q) : AsymptoticSemiBlackBoxReduction P Q where
   construct := R.construct
   valid := R.valid
-  security w f hf hsec :=
-    Game.Indistinguishable.of_reduction hsec (R.reduce f) (R.admissible f) fun A hA =>
-      let ⟨loss, err, hloss, herr, hle⟩ := R.advantage_le f A hA
-      ⟨loss, err, hloss, herr, hle w hf⟩
+  security w f hf hsec A hA :=
+    R.security w f A hf hA (hsec (R.reduce f A) (R.admissible f A hA))
 
 /-- Every asymptotic semi-black-box reduction induces an asymptotic relativizing reduction. -/
 theorem AsymptoticSemiBlackBoxReduction.toRelativizing {World : ℕ → Type*}
@@ -470,62 +580,378 @@ theorem not_asymptoticRelativizingReduction_of_separating_oracle {World : ℕ �
   obtain ⟨A, hA, hnot⟩ := hbreak g hg
   exact hnot (hgsec A hA)
 
-/-- Lifting a single-oracle asymptotic fully black-box reduction between one-sided primitives to
-their oracle-distribution averages `P.avg` and `Q.avg`. -/
+/-- Reverse-Markov support witness: whenever an event `S` has probability strictly exceeding `c > 0`
+under `ν`, some supported realization `x ∈ ν.support ∩ S` keeps the success probability of `gb x`
+within `(1 / c)` times the `ν`-averaged success probability of `gb`. -/
+private theorem exists_support_le_div_of_lt_measure {α : Type*} (ν : PMF α) (S : Set α)
+    (gb : α → Game) {c : ℝ≥0} (hc : 0 < c) (hS : (c : ℝ≥0∞) < ν.toOuterMeasure S) :
+    ∃ x ∈ ν.support, x ∈ S ∧
+      Game.succProbability (gb x) ≤ (1 / c) * Game.succProbability (ν.bind gb) := by
+  set E : ℝ≥0 := Game.succProbability (ν.bind gb)
+  have hS_supp : ν.toOuterMeasure S = ν.toOuterMeasure (ν.support ∩ S) := by
+    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
+    refine tsum_congr fun x => ?_
+    by_cases hx : x ∈ ν.support
+    · by_cases hxS : x ∈ S <;> simp [hx, hxS]
+    · simp [(PMF.apply_eq_zero_iff ν x).mpr hx]
+  rcases eq_or_ne E 0 with hE0 | hE0
+  · have hne : (ν.support ∩ S).Nonempty := by
+      by_contra h
+      rw [Set.not_nonempty_iff_eq_empty] at h
+      exact not_lt_of_ge (by simp [hS_supp, h] : ν.toOuterMeasure S ≤ c) hS
+    obtain ⟨x, hx_supp, hxS⟩ := hne
+    have hzero : (ν.bind gb) true = 0 := by
+      rw [← Game.coe_succProbability_ennreal]
+      exact congrArg _ hE0
+    rw [PMF.bind_apply, tsum_eq_zero_iff] at hzero
+    have hgx : gb x true = 0 :=
+      (mul_eq_zero.mp (hzero x)).resolve_left ((PMF.mem_support_iff _ _).mp hx_supp)
+    exact ⟨x, hx_supp, hxS, by simp [Game.succProbability, hgx]⟩
+  · let T : Set α := {x | (((1 / c) * E : ℝ≥0) : ℝ≥0∞) ≤ gb x true}
+    have hmarkov := Probability.PMF.mul_toOuterMeasure_le_tsum ν (fun x => gb x true)
+      (((1 / c) * E : ℝ≥0) : ℝ≥0∞)
+    rw [← PMF.bind_apply, ← Game.coe_succProbability_ennreal] at hmarkov
+    have hmul : (E : ℝ≥0∞) * ν.toOuterMeasure T ≤ (E : ℝ≥0∞) * (c : ℝ≥0∞) := by
+      have hcancel : (c : ℝ≥0∞) * (((1 / c) * E : ℝ≥0) : ℝ≥0∞) = (E : ℝ≥0∞) := by
+        rw [← ENNReal.coe_mul, ← mul_assoc, mul_one_div_cancel hc.ne', one_mul]
+      calc (E : ℝ≥0∞) * ν.toOuterMeasure T
+          = (c : ℝ≥0∞) * ((((1 / c) * E : ℝ≥0) : ℝ≥0∞) * ν.toOuterMeasure T) := by
+              rw [← mul_assoc, hcancel]
+        _ ≤ (c : ℝ≥0∞) * (E : ℝ≥0∞) := mul_le_mul_right hmarkov _
+        _ = (E : ℝ≥0∞) * (c : ℝ≥0∞) := mul_comm _ _
+    have hT_le : ν.toOuterMeasure T ≤ (c : ℝ≥0∞) :=
+      (ENNReal.mul_le_mul_iff_right (ENNReal.coe_ne_zero.mpr hE0) ENNReal.coe_ne_top).mp hmul
+    have hnot_sub : ¬ (ν.support ∩ S ⊆ T) := fun hsub =>
+      not_lt_of_ge ((hS_supp.trans_le (ν.toOuterMeasure.mono hsub)).trans hT_le) hS
+    obtain ⟨x, ⟨hx_supp, hxS⟩, hxT⟩ := Set.not_subset.mp hnot_sub
+    have hlt : gb x true < (((1 / c) * E : ℝ≥0) : ℝ≥0∞) := lt_of_not_ge hxT
+    rw [← Game.coe_succProbability_ennreal, ENNReal.coe_lt_coe] at hlt
+    exact ⟨x, hx_supp, hxS, hlt.le⟩
+
+/-- Reverse Markov lower bound for `[0, 1]`-bounded games: if `t ≤ E[ga]`, then the event
+`{x | t / 2 ≤ succProbability (ga x)}` has probability at least `t / 2`. -/
+private theorem half_le_toOuterMeasure_ge_half {α : Type*} (ν : PMF α) (ga : α → Game) {t : ℝ≥0}
+    (hta : t ≤ Game.succProbability (ν.bind ga)) :
+    ((t / 2 : ℝ≥0) : ℝ≥0∞) ≤ ν.toOuterMeasure {x | t / 2 ≤ Game.succProbability (ga x)} := by
+  refine (ENNReal.add_le_add_iff_left (a := ((t / 2 : ℝ≥0) : ℝ≥0∞)) ENNReal.coe_ne_top).mp ?_
+  have hle : (ν.bind ga) true ≤
+      ((t / 2 : ℝ≥0) : ℝ≥0∞) + ν.toOuterMeasure {x | t / 2 ≤ Game.succProbability (ga x)} := by
+    rw [PMF.bind_apply, PMF.toOuterMeasure_apply,
+      ← Probability.PMF.tsum_mul_const ν ((t / 2 : ℝ≥0) : ℝ≥0∞), ← tsum_add]
+    refine tsum_le_tsum fun x => ?_
+    by_cases hx : t / 2 ≤ Game.succProbability (ga x)
+    · rw [Set.indicator_of_mem hx]
+      exact (mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _)).trans le_add_self
+    · rw [Set.indicator_of_notMem hx, add_zero]
+      exact mul_le_mul_right ((Game.coe_succProbability_ennreal _).symm ▸
+        ENNReal.coe_le_coe.mpr (le_of_not_ge hx)) _
+  exact ((ENNReal.coe_add _ _).symm.trans (congrArg _ (add_halves t))).trans_le
+    (((Game.coe_succProbability_ennreal _).symm ▸ ENNReal.coe_le_coe.mpr hta).trans hle)
+
+/-- Advantage of an averaged one-sided asymptotic primitive equals `Game.succProbability` of
+`game1`. -/
+private theorem avg_advantage_of_game2 {Oracle : ℕ → Type*} (P : AsymptoticOraclePrimitive Oracle)
+    (hloc : P.SliceLocal) (hP2 : ∀ w f B n, P.game2 w f B n = PMF.pure false)
+    (μ : (n : ℕ) → PMF (Oracle n)) (f : P.Impl) (A : P.Adv) (n : ℕ) :
+    Game.advantage ((P.avg hloc).game1 μ f A n) ((P.avg hloc).game2 μ f A n) =
+      Game.succProbability ((P.avg hloc).game1 μ f A n) := by
+  change Game.advantage _
+    ((μ n).bind fun O => P.game2 (AsymptoticOraclePrimitive.patchOracle μ n O) f A n) = _
+  have h2 : (fun O => P.game2 (AsymptoticOraclePrimitive.patchOracle μ n O) f A n) =
+      fun _ => PMF.pure false := funext fun _ => hP2 _ f A n
+  rw [h2, PMF.bind_const, Game.advantage_pure_false]
+
+open AsymptoticOraclePrimitive in
+/-- Security transfer proof for `AsymptoticFullyBlackBoxReduction.toAvgOfOneSided`. -/
+private theorem toAvgOfOneSided_security {Oracle : ℕ → Type*}
+    {P Q : AsymptoticOraclePrimitive Oracle} (hP_loc : P.SliceLocal) (hQ_loc : Q.SliceLocal)
+    (hP2 : ∀ w f B n, P.game2 w f B n = PMF.pure false)
+    (hQ2 : ∀ w g A n, Q.game2 w g A n = PMF.pure false)
+    (R : AsymptoticFullyBlackBoxReduction P Q) (μ : (n : ℕ) → PMF (Oracle n)) (f : P.Impl)
+    (A : Q.Adv) (hf : (P.avg hP_loc).Valid μ f) (hA : Q.Admissible A)
+    (hPneg : Negligible (fun n => Game.advantage ((P.avg hP_loc).game1 μ f (R.reduce f A) n)
+      ((P.avg hP_loc).game2 μ f (R.reduce f A) n))) :
+    Negligible (fun n => Game.advantage ((Q.avg hQ_loc).game1 μ (R.construct f) A n)
+      ((Q.avg hQ_loc).game2 μ (R.construct f) A n)) := by
+  by_contra hQnot
+  let g := R.construct f
+  let B := R.reduce f A
+  let q n := Game.succProbability ((Q.avg hQ_loc).game1 μ g A n)
+  have hp_neg : Negligible (fun n => Game.succProbability ((P.avg hP_loc).game1 μ f B n)) :=
+    hPneg.congr fun n => avg_advantage_of_game2 P hP_loc hP2 μ f B n
+  have hq_not : ¬ Negligible q :=
+    fun hq => hQnot (hq.congr fun n => (avg_advantage_of_game2 Q hQ_loc hQ2 μ g A n).symm)
+  simp only [negligible_iff, not_forall, not_exists, not_lt] at hq_not
+  obtain ⟨k, δ₀, hδ₀, hinf⟩ := hq_not
+  let δ : ℝ≥0 := min δ₀ 1
+  have hδ : 0 < δ := lt_min hδ₀ zero_lt_one
+  let t : ℕ → ℝ≥0 := fun n => δ / ((n + 1 : ℕ) : ℝ≥0) ^ k
+  have ht (n : ℕ) : 0 < t n := div_pos hδ (pow_pos (Nat.cast_pos.mpr (Nat.succ_pos n)) k)
+  have hex (n : ℕ) : ∃ O ∈ (μ n).support,
+      (t n ≤ q n → t n / 2 ≤ Game.succProbability (Q.game1 (patchOracle μ n O) g A n)) ∧
+      Game.succProbability (P.game1 (patchOracle μ n O) f B n) ≤
+        (4 / t n) * Game.succProbability ((P.avg hP_loc).game1 μ f B n) := by
+    by_cases h : t n ≤ q n
+    · obtain ⟨O, hO, hOS, hp⟩ := exists_support_le_div_of_lt_measure (μ n) _ _
+        (div_pos (ht n) (by norm_num))
+        ((ENNReal.coe_lt_coe.mpr (div_lt_div_of_pos_left (ht n) (by norm_num)
+          (by norm_num : (2 : ℝ≥0) < 4))).trans_le (half_le_toOuterMeasure_ge_half (μ n) _ h))
+      exact ⟨O, hO, fun _ => hOS, one_div_div (t n) 4 ▸ hp⟩
+    · obtain ⟨O, hO, _, hp⟩ := exists_support_le_div_of_lt_measure (c := t n / 4) (μ n) Set.univ _
+        (div_pos (ht n) (by norm_num)) (by
+          rw [PMF.toOuterMeasure_apply, Set.indicator_univ, (μ n).tsum_coe, ENNReal.coe_lt_one_iff]
+          exact (div_le_div_of_nonneg_right (div_le_one_of_le₀ ((min_le_right δ₀ 1).trans
+            (one_le_pow₀ (Nat.one_le_cast.mpr (Nat.succ_pos n)))) zero_le) (by norm_num)).trans_lt
+            (by norm_num))
+      exact ⟨O, hO, fun h' => absurd h' h, one_div_div (t n) 4 ▸ hp⟩
+  let w : (n : ℕ) → Oracle n := fun n => Classical.choose (hex n)
+  have hw_spec (n : ℕ) := Classical.choose_spec (hex n)
+  have hpoly (c : ℕ) : PolynomiallyBounded (fun n => c * (n + 1) ^ k) :=
+    (PolynomiallyBounded.const c).mul ((PolynomiallyBounded.id.add (.const 1)).pow k)
+  have hP_w : Negligible (fun n => Game.advantage (P.game1 w f B n) (P.game2 w f B n)) := by
+    refine negligible_of_le (hp_neg.polynomiallyBounded_mul (hpoly (Nat.ceil (4 / δ)))) fun n => ?_
+    rw [hP2, Game.advantage_pure_false,
+      (hP_loc w (patchOracle μ n (w n)) f B n (by rw [patchOracle_self])).1]
+    refine (hw_spec n).2.2.trans (mul_le_mul_of_nonneg_right ?_ zero_le)
+    rw [Nat.cast_mul, Nat.cast_pow, show 4 / t n = (4 / δ) * ((n + 1 : ℕ) : ℝ≥0) ^ k by
+      simp only [t, div_div_eq_mul_div, div_mul_eq_mul_div]]
+    exact mul_le_mul_of_nonneg_right (Nat.le_ceil (4 / δ)) zero_le
+  obtain ⟨m, hm⟩ := (negligible_iff _).mp
+    ((R.security w f A (hf w fun n => (hw_spec n).1) hA hP_w).polynomiallyBounded_mul (hpoly 2))
+    0 δ hδ
+  obtain ⟨n, hn, hδ_le⟩ := hinf m
+  have htn_le : t n ≤ q n := by
+    rw [div_le_iff₀ (pow_pos (Nat.cast_pos.mpr (Nat.succ_pos n)) k), mul_comm]
+    exact ((min_le_left δ₀ 1).trans hδ_le).trans (mul_le_mul_of_nonneg_right
+      (pow_le_pow_left (Nat.cast_le.mpr (Nat.le_succ n)) k) zero_le)
+  have hq_lo : t n / 2 ≤ Game.advantage (Q.game1 w g A n) (Q.game2 w g A n) := by
+    rw [hQ2, Game.advantage_pure_false,
+      (hQ_loc w (patchOracle μ n (w n)) g A n (by rw [patchOracle_self])).1]
+    exact (hw_spec n).2.1 htn_le
+  have hge : δ ≤ (2 : ℝ≥0) * ((n + 1 : ℕ) : ℝ≥0) ^ k * (t n / 2) := by
+    simp only [t, div_div, mul_comm (((n + 1 : ℕ) : ℝ≥0) ^ k) 2,
+      mul_div_cancel₀ _ (by positivity : (2 : ℝ≥0) * ((n + 1 : ℕ) : ℝ≥0) ^ k ≠ 0), le_rfl]
+  exact not_lt_of_ge (hge.trans (mul_le_mul_of_nonneg_left hq_lo zero_le)) (by
+    simpa only [pow_zero, one_mul, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_pow] using hm n hn)
+
+/-- Lifting any single-oracle asymptotic fully black-box reduction between slice-local one-sided
+primitives to their single-slice oracle-distribution averages `P.avg hP_loc` and `Q.avg hQ_loc`
+via a per-parameter Markov coupling. -/
 @[expose] def AsymptoticFullyBlackBoxReduction.toAvgOfOneSided {Oracle : ℕ → Type*}
     {P Q : AsymptoticOraclePrimitive Oracle}
+    (hP_loc : P.SliceLocal) (hQ_loc : Q.SliceLocal)
     (hP2 : ∀ w f B n, P.game2 w f B n = PMF.pure false)
     (hQ2 : ∀ w g A n, Q.game2 w g A n = PMF.pure false)
     (R : AsymptoticFullyBlackBoxReduction P Q) :
-    AsymptoticFullyBlackBoxReduction P.avg Q.avg where
+    AsymptoticFullyBlackBoxReduction (P.avg hP_loc) (Q.avg hQ_loc) where
   construct := R.construct
   reduce := R.reduce
   valid μ f hf O hO := R.valid O f (hf O hO)
   admissible := R.admissible
-  advantage_le f A hA := by
-    obtain ⟨loss, err, hloss, herr, hle⟩ := R.advantage_le f A hA
-    refine ⟨loss, err, hloss, herr, fun μ hf n => ?_⟩
-    have hq : Game.advantage (Q.avg.game1 μ (R.construct f) A n)
-        (Q.avg.game2 μ (R.construct f) A n) =
-        Game.succProbability (Q.avg.game1 μ (R.construct f) A n) := by
-      change Game.advantage (Q.avg.game1 μ (R.construct f) A n)
-          ((μ n).bind fun O => Q.game2 (AsymptoticOraclePrimitive.patchOracle μ n O)
-            (R.construct f) A n) = _
-      have h2 : (fun O => Q.game2 (AsymptoticOraclePrimitive.patchOracle μ n O)
-          (R.construct f) A n) = fun _ => PMF.pure false :=
-        funext fun O => hQ2 _ (R.construct f) A n
-      rw [h2, PMF.bind_const, Game.advantage_pure_false]
-    have hp : Game.advantage (P.avg.game1 μ f (R.reduce f A) n)
-        (P.avg.game2 μ f (R.reduce f A) n) =
-        Game.succProbability (P.avg.game1 μ f (R.reduce f A) n) := by
-      change Game.advantage (P.avg.game1 μ f (R.reduce f A) n)
-          ((μ n).bind fun O => P.game2 (AsymptoticOraclePrimitive.patchOracle μ n O) f
-            (R.reduce f A) n) = _
-      have h2 : (fun O => P.game2 (AsymptoticOraclePrimitive.patchOracle μ n O) f
-          (R.reduce f A) n) = fun _ => PMF.pure false :=
-        funext fun O => hP2 _ f (R.reduce f A) n
-      rw [h2, PMF.bind_const, Game.advantage_pure_false]
-    rw [hq, hp]
-    refine succProbability_bind_le_mul_add (μ n) _ _ (loss n) (err n) fun O hO => ?_
-    have hbound := hle (AsymptoticOraclePrimitive.patchOracle μ n O)
-      (hf _ (AsymptoticOraclePrimitive.patchOracle_mem_support μ n hO)) n
-    rw [hQ2, hP2, Game.advantage_pure_false, Game.advantage_pure_false] at hbound
-    exact hbound
+  security μ f A hf hA hPneg := by
+    exact toAvgOfOneSided_security hP_loc hQ_loc hP2 hQ2 R μ f A hf hA hPneg
 
 /-- **Master Asymptotic Oracle-Distribution Refutation Theorem (Single-Oracle FBB)**: an oracle
-distribution family `μ` relative to which one-sided `P.avg` has a valid secure implementation while
-every valid `Q.avg`-implementation is broken refutes every single-oracle asymptotic fully black-box
-reduction from `P` to `Q`. -/
+distribution family `μ` relative to which slice-local one-sided `P.avg hP_loc` has a valid secure
+implementation while every valid `(Q.avg hQ_loc)`-implementation is broken refutes every
+single-oracle world-parametric asymptotic fully black-box reduction from `P` to `Q` (including
+reductions with polynomial-degree advantage loss, world-dependent losses, or security-parameter
+reindexing). -/
 theorem not_asymptoticFullyBlackBoxReduction_of_separating_distribution {Oracle : ℕ → Type*}
     {P Q : AsymptoticOraclePrimitive Oracle}
+    (hP_loc : P.SliceLocal) (hQ_loc : Q.SliceLocal)
     (hP2 : ∀ w f B n, P.game2 w f B n = PMF.pure false)
     (hQ2 : ∀ w g A n, Q.game2 w g A n = PMF.pure false)
     (μ : (n : ℕ) → PMF (Oracle n)) (f : P.Impl)
-    (hf : P.avg.Valid μ f) (hsec : P.avg.Secure μ f)
-    (hbreak : ∀ g, Q.avg.Valid μ g → Q.avg.Broken μ g) :
+    (hf : (P.avg hP_loc).Valid μ f) (hsec : (P.avg hP_loc).Secure μ f)
+    (hbreak : ∀ g, (Q.avg hQ_loc).Valid μ g → (Q.avg hQ_loc).Broken μ g) :
     ¬ Nonempty (AsymptoticFullyBlackBoxReduction P Q) :=
   fun ⟨R⟩ => not_asymptoticRelativizingReduction_of_separating_oracle
-    (World := fun n => PMF (Oracle n)) (P := P.avg) (Q := Q.avg) μ f hf hsec hbreak
-    (R.toAvgOfOneSided hP2 hQ2).toRelativizing
+    (World := fun n => PMF (Oracle n)) (P := P.avg hP_loc) (Q := Q.avg hQ_loc)
+    μ f hf hsec hbreak (R.toAvgOfOneSided hP_loc hQ_loc hP2 hQ2).toRelativizing
+
+/-! ### Private Checked Positive, Negative, and Boundary Witnesses -/
+
+/-- **Positive Slice-Local `avg` Witness**: for a slice-local `Bool` primitive, `avg` under
+`PMF.uniformOfFintype Bool` yields success probability `1 / 2` independently of off-slice values
+via `avg_game1_eq` and `avg_game2_eq`. -/
+private example (n : ℕ) :
+    let P : AsymptoticOraclePrimitive (fun _ => Bool) :=
+      AsymptoticOraclePrimitive.oneSided Unit Unit (fun _ _ => True) (fun _ => True)
+        (fun w _ _ k => PMF.pure (w k))
+    have hloc : P.SliceLocal := fun _ _ _ _ _ h =>
+      ⟨by simp [P, AsymptoticOraclePrimitive.oneSided, h], rfl⟩
+    let μ : (k : ℕ) → PMF Bool := fun _ => PMF.uniformOfFintype Bool
+    Game.advantage ((P.avg hloc).game1 μ () () n) ((P.avg hloc).game2 μ () () n) = 1 / 2 := by
+  intro P hloc μ
+  have h1 := P.avg_game1_eq hloc μ () () n (fun b _ => b) (fun _ => rfl)
+  have h2 := P.avg_game2_eq hloc μ () () n (fun b _ => b) (fun _ => rfl)
+  rw [h1, h2]
+  change Game.advantage ((PMF.uniformOfFintype Bool).bind PMF.pure)
+      ((PMF.uniformOfFintype Bool).bind fun _ => PMF.pure false) = 1 / 2
+  rw [PMF.bind_pure, PMF.bind_const, Game.advantage_pure_false, Game.succProbability]
+  simp [PMF.uniformOfFintype_apply, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
+
+/-- **Negative `SliceLocal` Witness (Shifted Oracle)**: a primitive reading `w (n + 1)` fails
+`SliceLocal` (so `avg` cannot be applied), and patching via `patchOracle` ignores the weights of
+`μ (n + 1)` and collapses the success probability to `0` or `1` rather than `1 / 2`. -/
+private example (n : ℕ) :
+    let P : AsymptoticOraclePrimitive (fun _ => Bool) :=
+      AsymptoticOraclePrimitive.oneSided Unit Unit (fun _ _ => True) (fun _ => True)
+        (fun w _ _ k => PMF.pure (w (k + 1)))
+    let μ : (k : ℕ) → PMF Bool := fun _ => PMF.uniformOfFintype Bool
+    ¬ P.SliceLocal ∧
+    Game.succProbability ((μ n).bind fun O =>
+      P.game1 (AsymptoticOraclePrimitive.patchOracle μ n O) () () n) ≠ 1 / 2 := by
+  intro P μ
+  refine ⟨fun hloc => ?_, ?_⟩
+  · have heq := (hloc (fun _ => false) (fun k => decide (k = 1)) () () 0 rfl).1
+    have htrue := congrArg (fun g : Game => g true) heq
+    simp [P, AsymptoticOraclePrimitive.oneSided] at htrue
+  · have hpatch : (fun O : Bool =>
+        P.game1 (AsymptoticOraclePrimitive.patchOracle μ n O) () () n) =
+        fun _ => PMF.pure (Classical.choose (μ (n + 1)).support_nonempty) := by
+      funext O
+      change PMF.pure (AsymptoticOraclePrimitive.patchOracle μ n O (n + 1)) = _
+      rw [AsymptoticOraclePrimitive.patchOracle_of_ne μ n O (Nat.succ_ne_self n)]
+    rw [hpatch, PMF.bind_const, Game.succProbability]
+    cases Classical.choose (μ (n + 1)).support_nonempty <;> simp
+
+/-- **Positive Non-Affine / Reindexed FBB Witnesses**: `AsymptoticFullyBlackBoxReduction` admits
+both 1-bit security-parameter shifting (`m(n) = n + 1`) and quadratic advantage loss
+(`adv_P = adv_Q ^ 2`). -/
+private example :
+    let P_shift : AsymptoticOraclePrimitive (fun _ => Bool) :=
+      AsymptoticOraclePrimitive.oneSided Unit Unit (fun _ _ => True) (fun _ => True)
+        (fun w _ _ n => PMF.pure (w n))
+    let Q_shift : AsymptoticOraclePrimitive (fun _ => Bool) :=
+      AsymptoticOraclePrimitive.oneSided Unit Unit (fun _ _ => True) (fun _ => True)
+        (fun w _ _ n => PMF.pure (w (n + 1)))
+    let P_quad : AsymptoticOraclePrimitive (fun _ => Game) :=
+      AsymptoticOraclePrimitive.oneSided Unit Unit (fun _ _ => True) (fun _ => True)
+        (fun w _ _ n => (w n).bind fun b₁ => (w n).map fun b₂ => b₁ && b₂)
+    let Q_quad : AsymptoticOraclePrimitive (fun _ => Game) :=
+      AsymptoticOraclePrimitive.oneSided Unit Unit (fun _ _ => True) (fun _ => True)
+        (fun w _ _ n => w n)
+    Nonempty (AsymptoticFullyBlackBoxReduction P_shift Q_shift) ∧
+    Nonempty (AsymptoticFullyBlackBoxReduction P_quad Q_quad) := by
+  intro P_shift Q_shift P_quad Q_quad
+  refine ⟨⟨⟨id, fun _ => id, fun _ _ _ => trivial, fun _ _ _ => trivial,
+      fun w _ _ _ _ h => h.shift 1⟩⟩,
+    ⟨⟨id, fun _ => id, fun _ _ _ => trivial, fun _ _ _ => trivial,
+      fun w _ _ _ _ h => (h.sqrt).congr fun n => ?_⟩⟩⟩
+  have hsq : Game.advantage (P_quad.game1 w () () n) (P_quad.game2 w () () n) =
+      (Game.advantage (Q_quad.game1 w () () n) (Q_quad.game2 w () () n)) ^ 2 := by
+    change Game.advantage ((w n).bind fun b₁ => (w n).map fun b₂ => b₁ && b₂) (PMF.pure false) =
+      (Game.advantage (w n) (PMF.pure false)) ^ 2
+    rw [Game.advantage_pure_false, Game.advantage_pure_false, ← ENNReal.coe_inj,
+      ENNReal.coe_pow, Game.coe_succProbability_ennreal, Game.coe_succProbability_ennreal,
+      PMF.bind_apply, tsum_bool, sq]
+    simp [PMF.map_apply]
+  change NNReal.sqrt (Game.advantage (P_quad.game1 w () () n) (P_quad.game2 w () () n)) =
+    Game.advantage (Q_quad.game1 w () () n) (Q_quad.game2 w () () n)
+  rw [hsq, NNReal.sqrt_sq]
+
+/-- **Negative Affine-Bound Witness**: the quadratic-loss pair `(P_quad, Q_quad)`
+(`adv_P = adv_Q ^ 2`) admits no world-uniform affine advantage bound `loss n * adv_P + err n` with
+polynomially bounded `loss` and negligible `err`, witnessing that `AsymptoticFullyBlackBoxReduction`
+strictly extends the affine same-parameter class. -/
+private example :
+    let P_quad : AsymptoticOraclePrimitive (fun _ => Game) :=
+      AsymptoticOraclePrimitive.oneSided Unit Unit (fun _ _ => True) (fun _ => True)
+        (fun w _ _ n => (w n).bind fun b₁ => (w n).map fun b₂ => b₁ && b₂)
+    let Q_quad : AsymptoticOraclePrimitive (fun _ => Game) :=
+      AsymptoticOraclePrimitive.oneSided Unit Unit (fun _ _ => True) (fun _ => True)
+        (fun w _ _ n => w n)
+    ¬ ∃ (loss : ℕ → ℕ) (err : ℕ → ℝ≥0), PolynomiallyBounded loss ∧ Negligible err ∧
+      ∀ w n, Game.advantage (Q_quad.game1 w () () n) (Q_quad.game2 w () () n) ≤
+        loss n * Game.advantage (P_quad.game1 w () () n) (P_quad.game2 w () () n) + err n := by
+  intro P_quad Q_quad
+  rintro ⟨loss, err, ⟨d, hd⟩, herr, hle⟩
+  obtain ⟨m₁, hm₁⟩ := Filter.eventually_atTop.mp hd
+  obtain ⟨m₂, hm₂⟩ := (negligible_iff _).mp herr (d + 1) (1 / 4) (by norm_num)
+  let n := max (max m₁ m₂) 1
+  have hn1 : (1 : ℝ≥0) ≤ (n : ℝ≥0) := Nat.one_le_cast.mpr (le_max_right _ _)
+  have hn_pos : (0 : ℝ≥0) < (n : ℝ≥0) := lt_of_lt_of_le zero_lt_one hn1
+  let q : ℝ≥0 := 1 / (2 * (n : ℝ≥0) ^ (d + 1))
+  have hq_le : q ≤ 1 := div_le_one_of_le₀
+    (le_trans (by norm_num) (mul_le_mul_of_nonneg_left (one_le_pow₀ hn1) (by norm_num))) zero_le
+  let coin : Game := PMF.ofFintype (fun b : Bool => if b then (q : ℝ≥0∞) else 1 - (q : ℝ≥0∞)) (by
+    rw [Fintype.sum_bool]
+    simp only [↓reduceIte, Bool.false_eq_true]
+    exact add_tsub_cancel_of_le (ENNReal.coe_le_one_iff.mpr hq_le))
+  have hcoin : Game.succProbability coin = q := by simp [coin, Game.succProbability]
+  have hbound := hle (fun _ => coin) n
+  have hP : Game.advantage (P_quad.game1 (fun _ => coin) () () n)
+      (P_quad.game2 (fun _ => coin) () () n) = q ^ 2 := by
+    change Game.advantage (coin.bind fun b₁ => coin.map fun b₂ => b₁ && b₂) (PMF.pure false) = _
+    rw [Game.advantage_pure_false, ← ENNReal.coe_inj, ENNReal.coe_pow,
+      Game.coe_succProbability_ennreal, PMF.bind_apply, tsum_bool, sq, ← hcoin,
+      Game.coe_succProbability_ennreal]
+    simp [PMF.map_apply]
+  have hQ : Game.advantage (Q_quad.game1 (fun _ => coin) () () n)
+      (Q_quad.game2 (fun _ => coin) () () n) = q := by
+    change Game.advantage coin (PMF.pure false) = q
+    rw [Game.advantage_pure_false, hcoin]
+  rw [hP, hQ] at hbound
+  have hloss : (loss n : ℝ≥0) ≤ (n : ℝ≥0) ^ (d + 1) :=
+    (Nat.cast_le.mpr (hm₁ n ((le_max_left _ _).trans (le_max_left _ _)))).trans
+      (by simpa only [Nat.cast_pow] using pow_le_pow_right₀ hn1 (Nat.le_succ d))
+  have hterm1 : (loss n : ℝ≥0) * q ^ 2 ≤ q / 2 := by
+    have hmul : (loss n : ℝ≥0) * q ≤ 1 / 2 := by
+      rw [show q = 1 / (2 * (n : ℝ≥0) ^ (d + 1)) from rfl, mul_one_div,
+        div_le_div_iff₀ (by positivity) (by norm_num : (0 : ℝ≥0) < 2)]
+      calc (loss n : ℝ≥0) * 2 ≤ (n : ℝ≥0) ^ (d + 1) * 2 :=
+            mul_le_mul_of_nonneg_right hloss zero_le
+        _ = 1 * (2 * (n : ℝ≥0) ^ (d + 1)) := by ring
+    calc (loss n : ℝ≥0) * q ^ 2 = ((loss n : ℝ≥0) * q) * q := by ring
+      _ ≤ (1 / 2) * q := mul_le_mul_of_nonneg_right hmul zero_le
+      _ = q / 2 := by ring
+  have hterm2 : err n < q / 2 := by
+    have herrn : (n : ℝ≥0) ^ (d + 1) * err n < 1 / 4 :=
+      hm₂ n ((le_max_right _ _).trans (le_max_left _ _))
+    rw [show q / 2 = 1 / (4 * (n : ℝ≥0) ^ (d + 1)) by
+        dsimp only [q]
+        ring,
+      lt_div_iff₀ (by positivity)]
+    calc err n * (4 * (n : ℝ≥0) ^ (d + 1)) = 4 * ((n : ℝ≥0) ^ (d + 1) * err n) := by ring
+      _ < 4 * (1 / 4) := mul_lt_mul_of_pos_left herrn (by norm_num)
+      _ = 1 := by norm_num
+  have hlt : (loss n : ℝ≥0) * q ^ 2 + err n < q :=
+    (add_lt_add_of_le_of_lt hterm1 hterm2).trans_eq (add_halves q)
+  exact not_lt_of_ge hbound hlt
+
+/-- **Boundary Witness (Concrete `RelativizingReduction` `(b, ε)`-Dependence & Noncomputable
+`reduce`)**: (1) `RelativizingReduction` holds with a budget-dependent implementation `g = b + 1`
+even when no single `g` is `(b, 0)`-secure for all `b`; (2) `FullyBlackBoxReduction` accepts an
+arbitrary noncomputable classical Lean function `reduce`. -/
+private example :
+    let P_rel : OraclePrimitive Unit :=
+      OraclePrimitive.oneSided Unit Unit ℕ (fun _ _ => True) (fun _ _ => True)
+        (fun _ _ _ => PMF.pure false)
+    let Q_rel : OraclePrimitive Unit :=
+      OraclePrimitive.oneSided ℕ ℕ ℕ (fun _ _ => True) (fun b a => a ≤ b)
+        (fun _ g a => PMF.pure (decide (g ≤ a)))
+    let P_nc : OraclePrimitive Bool :=
+      OraclePrimitive.oneSided Unit Bool Unit (fun _ _ => True) (fun _ _ => True)
+        (fun w _ b => PMF.pure (w == b))
+    let Q_nc : OraclePrimitive Bool :=
+      OraclePrimitive.oneSided Unit (ℕ → Bool) Unit (fun _ _ => True) (fun _ _ => True)
+        (fun w _ f => PMF.pure (w == @decide (∃ k, f k = true) (Classical.propDecidable _)))
+    RelativizingReduction P_rel Q_rel id (fun _ x => x) ∧
+    (¬ ∃ g : Q_rel.Impl, ∀ b, Q_rel.SecureAt () g b 0) ∧
+    Nonempty (FullyBlackBoxReduction P_nc Q_nc id (fun _ x => x)) := by
+  intro P_rel Q_rel P_nc Q_nc
+  refine ⟨⟨fun _ (b : ℕ) _ _ => ⟨(b + 1 : ℕ), trivial, fun (a : ℕ) (ha : a ≤ b) => ?_⟩⟩, ?_,
+    ⟨⟨id, fun _ f => @decide (∃ k, f k = true) (Classical.propDecidable _),
+      fun _ _ _ => trivial, fun _ _ _ _ => trivial, fun _ _ _ h => h,
+      fun _ _ _ _ _ _ => le_rfl⟩⟩⟩
+  · have hnot : ¬ b + 1 ≤ a := by omega
+    change Game.advantage (PMF.pure (decide (b + 1 ≤ a))) (PMF.pure false) ≤ _
+    simp [hnot]
+  · rintro ⟨(g : ℕ), hg⟩
+    have hle := hg g g le_rfl
+    change Game.advantage (PMF.pure (decide (g ≤ g))) (PMF.pure false) ≤ 0 at hle
+    simp [Game.succProbability] at hle
 
 end Cslib.Crypto.BlackBoxSeparation

@@ -16,20 +16,21 @@ import Mathlib.Tactic.NormNum
 /-!
 # Black-Box Separations: Simon (1998) `OWF ↛ CRHF`
 
-This module instantiates the Reingold–Trevisan–Vadhan (`[ReingoldTrevisanVadhan2004]`) black-box
-separation framework (`BlackBoxSeparation.Framework`) on Simon's (1998) `OWF ↛ CRHF` separation
-(`[Simon1998]`): combining both halves proved in `BlackBoxSeparation.Simon` (the 1-query `Coll`
-attack against every `2:1`-shrinking unkeyed deterministic `f`-oracle circuit and the
-`(q_f + 3 * q_C * d + 2) / N` adaptive OWF inversion bound relative to `(f, Coll)`), we rule out
-concrete and asymptotic oracle-distribution relativizing (`_avg`) and single-oracle fully
-black-box reductions constructing a `2:1`-shrinking collision-resistant hash function from a
-one-way function:
+This module instantiates the world-parametric black-box separation framework
+(`BlackBoxSeparation.Framework`, after `[ReingoldTrevisanVadhan2004]`) on Simon's (1998)
+`OWF ↛ CRHF` separation (`[Simon1998]`): combining both halves proved in
+`BlackBoxSeparation.Simon` (the 1-query `Coll` attack against every `2:1`-shrinking unkeyed
+deterministic `f`-oracle circuit and the `(q_f + 3 * q_C * d + 2) / N` adaptive OWF inversion
+bound relative to `(f, Coll)`), we rule out concrete and asymptotic oracle-distribution
+relativizing (`_avg`) and single-oracle world-parametric fully black-box reductions constructing a
+`2:1`-shrinking collision-resistant hash function from a one-way function:
 
 * `not_exists_relativizing_owf_to_crhf_avg`,
-  `not_exists_fullyBlackBox_owf_to_crhf` (concrete);
+  `not_exists_fullyBlackBox_owf_to_crhf` (concrete, affine loss curve);
 * `not_exists_relativizing_owf_to_crhf_asymptotic_avg`,
-  `not_exists_fullyBlackBox_owf_to_crhf_asymptotic` (asymptotic, via `Negligible` and
-  `PolynomiallyBounded`).
+  `not_exists_fullyBlackBox_owf_to_crhf_asymptotic` (asymptotic, full non-negligibility
+  preservation via `Negligible` and `PolynomiallyBounded`, including arbitrary polynomial-degree
+  advantage loss, world-dependent losses, and security-parameter reindexing).
 
 Private checked negative attack witnesses and concrete parameter-regime witnesses verify that
 constant functions are inverted in `0` queries (`Game.succProbability = 1`), concrete `0`-query
@@ -189,21 +190,36 @@ families `C n : Fin D_n → Fin R_n`, and admissible adversaries have polynomial
           OracleComp.IsCostBounded (Sum.elim (fun _ => 0) simonWeight) (A n C) (W n))
     (fun w C A n => simonCollisionGame (w n) (C n) (A n (C n)))
 
+/-- `simonAsymptoticOWFPrimitive` is slice-local: at security parameter `n`, its experiments read
+only the `n`-th oracle slice `w n`. -/
+theorem simonAsymptoticOWFPrimitive_sliceLocal : simonAsymptoticOWFPrimitive.SliceLocal :=
+  fun _ _ _ _ _ h =>
+    ⟨by simp [simonAsymptoticOWFPrimitive, AsymptoticOraclePrimitive.oneSided, h], rfl⟩
+
+/-- `simonAsymptoticCRHFPrimitive` is slice-local: at security parameter `n`, its experiments read
+only the `n`-th oracle slice `w n`. -/
+theorem simonAsymptoticCRHFPrimitive_sliceLocal : simonAsymptoticCRHFPrimitive.SliceLocal :=
+  fun _ _ _ _ _ h =>
+    ⟨by simp [simonAsymptoticCRHFPrimitive, AsymptoticOraclePrimitive.oneSided, h], rfl⟩
+
 /-- Relative to `simonOracleDist`, the canonical OWF `()` is asymptotically secure against all
 polynomially `simonWeight`-bounded adversaries. -/
 theorem simonAsymptoticOWF_secure :
-    simonAsymptoticOWFPrimitive.avg.Secure simonOracleDist () := by
+    (simonAsymptoticOWFPrimitive.avg simonAsymptoticOWFPrimitive_sliceLocal).Secure
+      simonOracleDist () := by
   intro A ⟨W, hWpoly, hWbound⟩
   have hpoly2 : PolynomiallyBounded (fun n => W n + 2) := hWpoly.add (.const 2)
   refine negligible_of_le (Cslib.PolynomiallyBounded.negligible_div_two_pow hpoly2) fun n => ?_
-  have hgame : simonAsymptoticOWFPrimitive.avg.game1 simonOracleDist () A n =
+  have hgame : (simonAsymptoticOWFPrimitive.avg simonAsymptoticOWFPrimitive_sliceLocal).game1
+        simonOracleDist () A n =
       simonInversionGame (2 ^ n) (2 ^ n * 2 ^ n) (A n) := by
     change (simonOracleDist n).bind (fun O =>
         simonInversionGameFor (AsymptoticOraclePrimitive.patchOracle simonOracleDist n O n) (A n)) =
       _
     simp only [AsymptoticOraclePrimitive.patchOracle_self]
     rfl
-  have hgame2 : simonAsymptoticOWFPrimitive.avg.game2 simonOracleDist () A n = PMF.pure false := by
+  have hgame2 : (simonAsymptoticOWFPrimitive.avg simonAsymptoticOWFPrimitive_sliceLocal).game2
+      simonOracleDist () A n = PMF.pure false := by
     change (simonOracleDist n).bind (fun _ => PMF.pure false) = _
     exact PMF.bind_const _ _
   rw [hgame, hgame2, Game.advantage_pure_false]
@@ -213,8 +229,10 @@ theorem simonAsymptoticOWF_secure :
 asymptotically broken by the 1-query `Coll` breaker `simonCollBreaker`. -/
 theorem simonAsymptoticCRHF_broken
     (C : (n : ℕ) → OracleCircuit (2 ^ n) (2 ^ n * 2 ^ n))
-    (hC : simonAsymptoticCRHFPrimitive.avg.Valid simonOracleDist C) :
-    simonAsymptoticCRHFPrimitive.avg.Broken simonOracleDist C := by
+    (hC : (simonAsymptoticCRHFPrimitive.avg simonAsymptoticCRHFPrimitive_sliceLocal).Valid
+      simonOracleDist C) :
+    (simonAsymptoticCRHFPrimitive.avg simonAsymptoticCRHFPrimitive_sliceLocal).Broken
+      simonOracleDist C := by
   let w0 : (n : ℕ) → SimonOracle n := fun n => Classical.choose (simonOracleDist n).support_nonempty
   have hw0 : ∀ n, w0 n ∈ (simonOracleDist n).support := fun n =>
     Classical.choose_spec (simonOracleDist n).support_nonempty
@@ -224,40 +242,43 @@ theorem simonAsymptoticCRHF_broken
   · intro D hD
     refine ⟨fun n => 3 * D n, (PolynomiallyBounded.const 3).mul hD, fun n C' hCd =>
       (weight_bounded_simonCollBreaker C').mono (Nat.mul_le_mul_left 3 hCd)⟩
-  · have hgame : simonAsymptoticCRHFPrimitive.avg.game1 simonOracleDist C
-        (fun _ C' => simonCollBreaker C') n =
+  · have hgame : (simonAsymptoticCRHFPrimitive.avg simonAsymptoticCRHFPrimitive_sliceLocal).game1
+          simonOracleDist C (fun _ C' => simonCollBreaker C') n =
         simonAvgCollisionGame (2 ^ n) (2 ^ n * 2 ^ n) (C n) (simonCollBreaker (C n)) := by
       change (simonOracleDist n).bind (fun O =>
           simonCollisionGame (AsymptoticOraclePrimitive.patchOracle simonOracleDist n O n) (C n)
             (simonCollBreaker (C n))) = _
       simp only [AsymptoticOraclePrimitive.patchOracle_self]
       rfl
-    have hgame2 : simonAsymptoticCRHFPrimitive.avg.game2 simonOracleDist C
-        (fun _ C' => simonCollBreaker C') n = PMF.pure false := by
+    have hgame2 : (simonAsymptoticCRHFPrimitive.avg simonAsymptoticCRHFPrimitive_sliceLocal).game2
+        simonOracleDist C (fun _ C' => simonCollBreaker C') n = PMF.pure false := by
       change (simonOracleDist n).bind (fun _ => PMF.pure false) = _
       exact PMF.bind_const _ _
     rw [hgame, hgame2, Game.advantage_pure_false]
     exact simon_coll_breaks_crhf_avg (2 ^ n) (2 ^ n * 2 ^ n) (C n) (hshrink n)
 
 /-- **Simon (1998) Asymptotic Relativizing Separation (`OWF ↛ CRHF`, Oracle-Distribution World)**:
-in the oracle-distribution world `PMF (SimonOracle n)` relative to `(f, Coll)`, there exists no
-asymptotic relativizing reduction constructing an unkeyed deterministic `f`-oracle `2:1`-shrinking
-CRHF circuit family (querying `f` only, not `Coll`) from a one-way function. -/
+in the single-slice oracle-distribution world `PMF (SimonOracle n)` relative to `(f, Coll)`, there
+exists no world-parametric asymptotic relativizing reduction constructing an unkeyed deterministic
+`f`-oracle `2:1`-shrinking CRHF circuit family (querying `f` only, not `Coll`) from a one-way
+function. -/
 theorem not_exists_relativizing_owf_to_crhf_asymptotic_avg :
-    ¬ AsymptoticRelativizingReduction simonAsymptoticOWFPrimitive.avg
-        simonAsymptoticCRHFPrimitive.avg :=
+    ¬ AsymptoticRelativizingReduction
+        (simonAsymptoticOWFPrimitive.avg simonAsymptoticOWFPrimitive_sliceLocal)
+        (simonAsymptoticCRHFPrimitive.avg simonAsymptoticCRHFPrimitive_sliceLocal) :=
   not_asymptoticRelativizingReduction_of_separating_oracle simonOracleDist ()
     (fun _ _ => trivial) simonAsymptoticOWF_secure simonAsymptoticCRHF_broken
 
 /-- **Simon (1998) Asymptotic Fully Black-Box Separation (`OWF ↛ CRHF`)**: no single-oracle
-asymptotic fully black-box reduction with affine/polynomial advantage loss (`loss n * adv_P + err n`
-for polynomially bounded `loss` and negligible `err`) constructs an unkeyed deterministic
-`f`-oracle `2:1`-shrinking CRHF circuit family (querying `f` only, not `Coll`) from a one-way
-function. -/
+world-parametric asymptotic fully black-box reduction (arbitrary non-negligibility preservation,
+including polynomial-degree advantage loss, world-dependent losses, and security-parameter
+reindexing) constructs an unkeyed deterministic `f`-oracle `2:1`-shrinking CRHF circuit family
+(querying `f` only, not `Coll`) from a one-way function. -/
 theorem not_exists_fullyBlackBox_owf_to_crhf_asymptotic :
     ¬ Nonempty (AsymptoticFullyBlackBoxReduction simonAsymptoticOWFPrimitive
         simonAsymptoticCRHFPrimitive) :=
   not_asymptoticFullyBlackBoxReduction_of_separating_distribution
+    simonAsymptoticOWFPrimitive_sliceLocal simonAsymptoticCRHFPrimitive_sliceLocal
     (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl) simonOracleDist ()
     (fun _ _ => trivial) simonAsymptoticOWF_secure simonAsymptoticCRHF_broken
 
