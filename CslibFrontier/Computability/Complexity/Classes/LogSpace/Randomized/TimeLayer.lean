@@ -38,7 +38,8 @@ paired ports or the recursive estimator. In particular it is not a proof of `BPL
 * `Turing.MultiTapePTM.ConfigurationGraph.timeLayer_configMatrix_eq_coinCountWithSymbol`:
   the actual local reader gives each nonzero clocked entry.
 * `Cslib.Complexity.exists_timeLayer_configMatrix_of_mem_BPL`: polynomial-size strict-forward
-  systems with the actual `2/3` versus `1/3` acceptance gap.
+  systems from a log-space clocked machine on its closed reachable view set, with the actual
+  `2/3` versus `1/3` acceptance gap.
 
 ## References
 
@@ -175,35 +176,58 @@ open _root_.Turing Matrix
 
 variable {α : Type} {enc : α ↪ List Bool} {A : Set α}
 
-/-- **A concrete strict-forward matrix system for `BPL`.** Clock the actual ordinary
-configuration matrix up to the existing polynomial halting bound `T`. There are at most
-`(T + 1) * T` clocked views, the terminal reward is zero or one, and the explicitly defined
-potential solves the system, lies in `[0,1]`, and retains the `2/3` versus `1/3` gap.
+open scoped Classical in
+/-- **A concrete strict-forward matrix system for `BPL`.** A `BPL` language admits a single
+logarithmic-space fair-coin machine with a polynomial clock `T = polyClock d n`
+(`Turing.MultiTapePTM.RunsInLogSpace`). On every encoded input, clocking the normalized ordinary
+configuration matrix on the machine's closed, reachable view set `V` gives at most `(T + 1) * T`
+clocked views, row-stochastic base matrix `P *ᵥ 1 = 1`, zero-or-one terminal reward, and an
+explicitly defined potential in `[0,1]` solving the strict-forward system with the actual `2/3`
+versus `1/3` gap.
 
+Exposing `RunsInLogSpace` together with closedness and reachability of `V` pins `V` to the actual
+reachable configuration set and lets callers invoke `timeLayer_configMatrix_acceptance` and
+`timeLayer_configMatrix_eq_coinCountWithSymbol_of_reachable` directly on the returned `(M, V)`.
 The order within a layer is chosen by a finite equivalence; it makes no algorithmic enumeration
-claim. The clocked entries separately have the compact-reader interpretation above. Bounded-ID
-enumeration, whole-input access, paired ports, and a native estimator remain separate. -/
+claim. Bounded-ID enumeration, whole-input access, paired ports, and a native estimator remain
+separate. -/
 theorem exists_timeLayer_configMatrix_of_mem_BPL (h : A ∈ BPL enc) :
-    ∃ (k : ℕ) (State : Type) (_ : Finite State) (M : MultiTapePTM k Bool State) (d : ℕ),
+    ∃ (k : ℕ) (State : Type) (_ : Finite State) (M : MultiTapePTM k Bool State) (c d : ℕ),
+      M.RunsInLogSpace enc c d ∧
       ∀ a,
         let T := polyClock d (enc a).length
         ∃ (V : Finset (FiniteCfg k Bool State)) (hinit : M.toNTM.initView (enc a) ∈ V)
           (order : LinearOrder V),
-          letI := order
           let P := (2 : ℚ)⁻¹ • M.configMatrix ℚ V
           let C := timeLayer T P
           let e := timeLayerReward T (FiniteCfg.acceptVec ℚ V)
           let p := timeLayerPotential T P (FiniteCfg.acceptVec ℚ V)
+          (∀ v ∈ V, ∀ bit, M.viewCoinStep v bit ∈ V) ∧
+          (∀ v ∈ V, Relation.ReflTransGen M.toNTM.ViewStep (M.toNTM.initView (enc a)) v) ∧
           Fintype.card (Lex (Fin (T + 1) × V)) ≤ (T + 1) * T ∧
-          C.IsStrictUpperTriangular ∧ (∀ x y, 0 ≤ C x y) ∧ C *ᵥ 1 ≤ 1 ∧
+          P *ᵥ 1 = 1 ∧
+          (letI := order; C.IsStrictUpperTriangular) ∧ (∀ x y, 0 ≤ C x y) ∧ C *ᵥ 1 ≤ 1 ∧
           (∀ x, e x = 0 ∨ e x = 1) ∧ (1 - C) *ᵥ p = e ∧ (1 - C)⁻¹ *ᵥ e = p ∧
           p ∈ Set.Icc 0 1 ∧
           (a ∈ A → 2 / 3 ≤ p (toLex (0, ⟨_, hinit⟩))) ∧
           (a ∉ A → p (toLex (0, ⟨_, hinit⟩)) ≤ 1 / 3) := by
   classical
-  obtain ⟨k, State, hfin, M, d, hM⟩ := exists_configMatrix_of_mem_BPL h
-  refine ⟨k, State, hfin, M, d, fun a => ?_⟩
-  obtain ⟨V, hinit, hcard, hclosed, hreach, htime, _, hmem, hnot⟩ := hM a
+  obtain ⟨k, State, hfin, M, c, hM⟩ := h
+  set d := MultiTapeNTM.logSpaceClockExponent k State c
+  have hlog : M.RunsInLogSpace enc c d :=
+    ⟨fun a => (hM a).1, fun a => by
+      obtain ⟨hs, t, ht, -, -⟩ := hM a
+      exact (MultiTapeNTM.runsInTime_of_runsInSpace hs ht).mono
+        (MultiTapeNTM.viewCountBound_log_le_polyClock k State c _)⟩
+  refine ⟨k, State, hfin, M, c, d, hlog, fun a => ?_⟩
+  obtain ⟨hs, t, ht, hmem, hnot⟩ := hM a
+  obtain ⟨V, hreach, hclosed, hcard⟩ := M.exists_finset_reachable hs
+  have hinit : M.toNTM.initView (enc a) ∈ V := (hreach _).mpr .refl
+  have hreach' : ∀ v ∈ V,
+      Relation.ReflTransGen M.toNTM.ViewStep (M.toNTM.initView (enc a)) v :=
+    fun _ hv => (hreach _).mp hv
+  have hcard' : V.card ≤ polyClock d (enc a).length :=
+    hcard.trans (MultiTapeNTM.viewCountBound_log_le_polyClock k State c _)
   -- Keep the existing equality decision so the chosen order uses the same matrix powers.
   let decV : DecidableEq V := inferInstance
   let baseOrder : LinearOrder V := LinearOrder.lift' V.equivFin V.equivFin.injective
@@ -213,17 +237,28 @@ theorem exists_timeLayer_configMatrix_of_mem_BPL (h : A ∈ BPL enc) :
       compare := fun a b =>
         @compareOfLessAndEq V a b baseOrder.toLT (baseOrder.toDecidableLT a b) decV
       compare_eq_compareOfLessAndEq := fun _ _ => rfl }
-  refine ⟨V, hinit, order, ?_⟩
+  refine ⟨V, hinit, order, hclosed, hreach', ?_⟩
   have hP0 := M.half_configMatrix_nonneg (R := ℚ) (V := V)
-  have hP1 := (M.half_configMatrix_mulVec_one (R := ℚ) hclosed).le
-  refine ⟨by simpa only [card_timeLayer, Fintype.card_coe] using Nat.mul_le_mul_left _ hcard,
-    timeLayer_isStrictUpperTriangular _ _, timeLayer_nonneg hP0 _,
-    timeLayer_mulVec_one_le hP1 _, fun x => ?_, one_sub_timeLayer_mulVec _ _ _,
-    inv_one_sub_timeLayer_mulVec _ _ _, M.timeLayer_configMatrix_potential_mem_Icc hclosed _, ?_⟩
+  have hP1 := M.half_configMatrix_mulVec_one (R := ℚ) hclosed
+  refine ⟨by simpa only [card_timeLayer, Fintype.card_coe] using Nat.mul_le_mul_left _ hcard',
+    hP1, @timeLayer_isStrictUpperTriangular _ _ order.toLT _ _ _, timeLayer_nonneg hP0 _,
+    timeLayer_mulVec_one_le hP1.le _, fun x => ?_, one_sub_timeLayer_mulVec _ _ _,
+    @inv_one_sub_timeLayer_mulVec _ _ _ order _ _ _ _,
+    M.timeLayer_configMatrix_potential_mem_Icc hclosed _, ?_⟩
   · unfold timeLayerReward FiniteCfg.acceptVec
     split_ifs <;> simp
-  · rw [M.timeLayer_configMatrix_acceptance hclosed hinit,
-      M.acceptCoins_div_eq_inv_mulVec ℚ htime hclosed hreach hinit]
-    exact ⟨hmem, hnot⟩
+  · rw [M.timeLayer_configMatrix_acceptance hclosed hinit]
+    have hT := hlog.runsInTime a
+    refine ⟨fun ha => ?_, fun ha => ?_⟩
+    · rw [div_le_div_iff₀ (by positivity) (by positivity)]
+      have hnat := (M.two_pow_mul_le_iff ht hT 2 3).mp (hmem ha)
+      have hq : (2 * 2 ^ polyClock d (enc a).length : ℚ) ≤
+          3 * M.acceptCoins (enc a) (polyClock d (enc a).length) := by exact_mod_cast hnat
+      simpa only [mul_comm] using hq
+    · rw [div_le_div_iff₀ (by positivity) (by positivity)]
+      have hnat := (M.mul_le_two_pow_iff ht hT 1 3).mp (by simpa only [one_mul] using hnot ha)
+      have hq : (3 * M.acceptCoins (enc a) (polyClock d (enc a).length) : ℚ) ≤
+          1 * 2 ^ polyClock d (enc a).length := by exact_mod_cast hnat
+      simpa only [mul_comm (3 : ℚ)] using hq
 
 end Cslib.Complexity
