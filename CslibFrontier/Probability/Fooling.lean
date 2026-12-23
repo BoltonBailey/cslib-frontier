@@ -58,6 +58,12 @@ two-sided bound of his Main Theorem from the one-sided Lemma 12.
   degree-`k` functions exactly.
 * `Cslib.Probability.IsKWiseIndependentHash.isKWiseIndependent_map`: seeded `k`-wise independent
   families induce `k`-wise independent distributions.
+* `Cslib.Probability.IsKWiseIndependentHash.fools_zero_of_eq_restrict`,
+  `Cslib.Probability.IsKWiseIndependentHash.fools_of_eq_zero_of_restrict_ne`,
+  `Cslib.Probability.IsKWiseIndependentHash.fools_bitVal_forall_eq`: `k`-wise independent families
+  `0`-fool functions depending on at most `k` coordinates, `1 / 2 ^ #T`-fool `[0, 1]`-valued
+  functions supported on a single restriction to `#T ≤ k` coordinates, and `1 / 2 ^ r`-fool
+  arbitrary-arity conjunctions for `r ≤ k`.
 * `Cslib.BitString.isKWiseIndependent_uniformOfFintype`: the uniform distribution is `k`-wise
   independent for every `k`.
 * `Cslib.BitString.fools_bitVal_of_le`: two one-sided bounds fool a Boolean function.
@@ -223,5 +229,68 @@ theorem IsKWiseIndependentHash.isKWiseIndependent_map {ι Seed : Type*} [Fintype
   rw [bias_uniformOfFintype_map]
   simp only [chi_eq_prod_signVal]
   rw [hh.expect_prod hSk fun _ b => signVal b, prod_eq_zero hi hzero, abs_zero]
+
+/-- A `k`-wise independent family on the Boolean cube `0`-fools every real function depending only
+on a set `T` of at most `k` coordinates. -/
+theorem IsKWiseIndependentHash.fools_zero_of_eq_restrict {ι Seed : Type*} [Fintype ι]
+    [DecidableEq ι] [Fintype Seed] [Nonempty Seed] {k : ℕ} {h : Seed → ι → Bool}
+    (hh : IsKWiseIndependentHash k h) {T : Finset ι} (hT : #T ≤ k) {f : (ι → Bool) → ℝ}
+    {F : (T → Bool) → ℝ} (hf : ∀ x, f x = F (T.restrict x)) :
+    Fools ((PMF.uniformOfFintype Seed).map h) 0 f := by
+  rw [Fools, Probability.PMF.sum_uniformOfFintype_map_mul]
+  have hL := hh.expect_restrict (𝕜 := ℝ) hT F
+  have hR := (isKWiseIndependentHash_id (X := ι) (Y := Bool) k).expect_restrict (𝕜 := ℝ) hT F
+  simp only [id_eq] at hR
+  simp only [hf]
+  rw [hL, ← hR, sub_self, abs_zero]
+
+/-- If `f : (ι → Bool) → ℝ` takes values in `[0, 1]` and vanishes whenever `T.restrict x ≠ y` for
+a set `T` of at most `k` coordinates, then any `k`-wise independent family `1 / 2 ^ #T`-fools
+`f`. -/
+theorem IsKWiseIndependentHash.fools_of_eq_zero_of_restrict_ne {ι Seed : Type*} [Fintype ι]
+    [DecidableEq ι] [Fintype Seed] [Nonempty Seed] {k : ℕ} {h : Seed → ι → Bool}
+    (hh : IsKWiseIndependentHash k h) {T : Finset ι} (hT : #T ≤ k) {y : T → Bool}
+    {f : (ι → Bool) → ℝ} (hf0 : ∀ x, 0 ≤ f x) (hf1 : ∀ x, f x ≤ 1)
+    (hsupp : ∀ x, T.restrict x ≠ y → f x = 0) :
+    Fools ((PMF.uniformOfFintype Seed).map h) (1 / (2 : ℝ) ^ #T) f := by
+  have h1 : 𝔼 z : T → Bool, (if z = y then (1 : ℝ) else 0) = 1 / (2 : ℝ) ^ #T := by
+    rw [Fintype.expect_eq_sum_div_card]
+    simp [Fintype.card_bool]
+  have hle (x : ι → Bool) : f x ≤ if T.restrict x = y then (1 : ℝ) else 0 := by
+    split_ifs with hEq
+    · exact hf1 x
+    · exact (hsupp x hEq).le
+  have hL : 𝔼 a, f (h a) ≤ 1 / (2 : ℝ) ^ #T :=
+    (expect_le_expect fun a _ => hle (h a)).trans_eq
+      ((hh.expect_restrict (𝕜 := ℝ) hT _).trans h1)
+  have hR : 𝔼 x, f x ≤ 1 / (2 : ℝ) ^ #T :=
+    (expect_le_expect fun x _ => hle x).trans_eq
+      (((isKWiseIndependentHash_id (X := ι) (Y := Bool) k).expect_restrict (𝕜 := ℝ) hT _).trans
+        h1)
+  rw [Fools, Probability.PMF.sum_uniformOfFintype_map_mul, abs_le]
+  constructor <;> linarith [expect_nonneg (s := univ) fun a _ => hf0 (h a),
+    expect_nonneg (s := univ) fun x _ => hf0 x]
+
+/-- Any `k`-wise independent family on the Boolean cube (`r ≤ k`) `1 / 2 ^ r`-fools every
+conjunction `x ↦ ∀ j, x (w j) = b` over an arbitrary finite family of coordinates `w : κ → ι`. -/
+theorem IsKWiseIndependentHash.fools_bitVal_forall_eq {ι κ Seed : Type*} [Fintype ι]
+    [DecidableEq ι] [Fintype κ] [Fintype Seed] [Nonempty Seed] {k r : ℕ} {h : Seed → ι → Bool}
+    (hh : IsKWiseIndependentHash k h) (hr : r ≤ k) (w : κ → ι) (b : Bool) :
+    Fools ((PMF.uniformOfFintype Seed).map h) (1 / (2 : ℝ) ^ r)
+      fun x => bitVal ℝ (decide (∀ j : κ, x (w j) = b)) := by
+  by_cases hS : #(univ.image w) ≤ r
+  · exact (hh.fools_zero_of_eq_restrict (T := univ.image w) (hS.trans hr)
+      (F := fun y => bitVal ℝ (decide
+        (∀ j : κ, y ⟨w j, mem_image_of_mem w (mem_univ j)⟩ = b)))
+      fun _ => rfl).mono (by positivity)
+  · obtain ⟨T, hTS, hTcard⟩ := exists_subset_card_eq (Nat.le_of_lt (not_le.1 hS))
+    refine hTcard ▸ hh.fools_of_eq_zero_of_restrict_ne (hTcard.le.trans hr) (y := fun _ => b)
+      (fun x => by cases decide (∀ j : κ, x (w j) = b) <;> norm_num [bitVal])
+      (fun x => by cases decide (∀ j : κ, x (w j) = b) <;> norm_num [bitVal]) fun x hne => ?_
+    rw [show decide (∀ j : κ, x (w j) = b) = false from
+      decide_eq_false fun hall => hne (funext fun i => by
+        obtain ⟨j, _, hj⟩ := mem_image.1 (hTS i.property)
+        exact show x i.val = b from hj ▸ hall j)]
+    simp [bitVal]
 
 end Cslib.Probability

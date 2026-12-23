@@ -14,64 +14,75 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.PolyTime.BinaryField
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
+import CslibFrontier.Computability.Circuit.Boolean.FanInTwo
 import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Point
-import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
-import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.Log
-import CslibFrontier.Probability.HashFamily.Polynomial
+import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Probability.KWiseIndependent.Polynomial
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.SmallBias.Fooling
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Explicit Polynomial-Hash Generator for Braverman's `AC⁰` Fooling Theorem
 
 This module provides a shared, polynomial-time computable bit-level implementation of the
-`k`-wise independent polynomial hash generator over `BinaryField w` for Braverman's `AC⁰` fooling
-theorem [Braverman2010], supporting explicit `AC⁰` pseudorandom generator constructions (tracked
-under [#895](https://github.com/cslib-community/cslib-frontier/issues/895), M3):
+`k`-wise independent polynomial hash generator over `BinaryField w` ([Vadhan2012], Section 3.5.5;
+[WegmanCarter1981]) instantiated with Braverman's polylogarithmic independence parameters for
+`AC⁰` circuits [Braverman2010] (tracked under
+[#895](https://github.com/cslib-community/cslib-frontier/issues/895), M3):
 
 * `hornerPolyBits`: Horner evaluation of a polynomial over `BinaryField w` using an explicit
   multiplication table `tab`.
-* `ac0ParamQ`, `ac0Independence`, `ac0FieldWidth`: Braverman's polylogarithmic independence and
-  binary-field width parameters for size-`≤ (m + 1) ^ d`, fan-in-`≤ (m + 1) ^ d`, depth-`≤ Δ`
-  `AC⁰` circuits on `m` inputs.
-* `seedCoeffs`, `polyHashBits`: seed slicing into `k` width-`w` coefficient words and generation
-  of `m` pseudorandom bits, with native `MultiTapeTM` `ComputableInPolyTime` combinators.
-* `polyHashBits_fools`: soundness showing that `polyHashBits` over `k * w` uniform seed bits
-  `1 / 12`-fools every bounded-size, bounded-fan-in, constant-depth `AC⁰` circuit.
+* `ac0ParamQ`, `ac0Independence`, `ac0FieldWidth`, `seedLen`: Braverman's polylogarithmic
+  independence, binary-field width, and total seed length `k * w` for size-`≤ (m + 1) ^ d`,
+  depth-`≤ Δ` unbounded-fan-in `AC⁰` circuits on `m` inputs.
+* `seedCoeffs`, `polyHashBits`, `polyHashPRG`: seed slicing into `k` width-`w` coefficient words
+  and the closed bit-level PRG producing `m` pseudorandom bits (`length_polyHashPRG`), together with
+  native `MultiTapeTM` `ComputableInPolyTime` certificates.
+* `seedLen_le`, `eventually_seedLen_lt`: explicit polylogarithmic seed-length upper bound and
+  eventual nontrivial stretch (`seedLen d Δ m < m`).
+* `polyHashPRG_fools` and `one_div_two_pow_ac0ParamQ_le`: soundness showing that
+  `polyHashPRG d Δ m` over uniform `seedLen d Δ m`-bit seeds fools every unbounded-fan-in `AC⁰`
+  circuit of size at most `(m + 1) ^ d` and depth at most `Δ` (with no explicit fan-in bound) to
+  additive error at most `1 / 2 ^ ac0ParamQ d m ≤ min (1 / 16) (1 / (2 * (m + 1) ^ d))`.
 
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.Braverman.hornerPolyBits`
 * `Cslib.Circuits.Boolean.Braverman.ac0ParamQ`,
   `Cslib.Circuits.Boolean.Braverman.ac0Independence`,
-  `Cslib.Circuits.Boolean.Braverman.ac0FieldWidth`
+  `Cslib.Circuits.Boolean.Braverman.ac0FieldWidth`,
+  `Cslib.Circuits.Boolean.Braverman.seedLen`
 * `Cslib.Circuits.Boolean.Braverman.seedCoeffs`,
-  `Cslib.Circuits.Boolean.Braverman.polyHashBits`
+  `Cslib.Circuits.Boolean.Braverman.polyHashBits`,
+  `Cslib.Circuits.Boolean.Braverman.polyHashPRG`
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.Braverman.computableInPolyTime_ac0Independence`,
-  `Cslib.Circuits.Boolean.Braverman.computableInPolyTime_ac0FieldWidth`,
-  `Cslib.Circuits.Boolean.Braverman.computableInPolyTime_ac0FieldTable`,
-  `Cslib.Circuits.Boolean.Braverman.computableInPolyTime_seedCoeffs'`,
-  `Cslib.Circuits.Boolean.Braverman.computableInPolyTime_polyHashBits'`,
-  `Cslib.Circuits.Boolean.Braverman.computableInPolyTime_polyHashPRG`: native polynomial-time
-  computability of Braverman's parameter maps, seed slicing, and polynomial-hash evaluation.
-* `Cslib.Circuits.Boolean.Braverman.polyHashBits_fools`: `1 / 12`-fooling of `AC⁰` circuits by
-  `polyHashBits` over uniform `k * w`-bit seeds.
+* `Cslib.Circuits.Boolean.Braverman.length_polyHashPRG`: exact `m`-bit output length of
+  `polyHashPRG d Δ m`.
+* `Cslib.Circuits.Boolean.Braverman.seedLen_le`,
+  `Cslib.Circuits.Boolean.Braverman.eventually_seedLen_lt`: explicit polylogarithmic bound on
+  `seedLen d Δ m` and eventual nontrivial stretch `seedLen d Δ m < m`.
+* `Cslib.Circuits.Boolean.Braverman.computableInPolyTime_polyHashPRG`: end-to-end native
+  polynomial-time computability of `polyHashPRG d Δ` from unary output length and seed bits.
+* `Cslib.Circuits.Boolean.Braverman.isKWiseIndependentHash_polyHashPRG`: `ac0Independence d Δ m`-
+  wise independence of the closed bit-level generator `polyHashPRG d Δ m`.
+* `Cslib.Circuits.Boolean.Braverman.polyHashPRG_fools`,
+  `Cslib.Circuits.Boolean.Braverman.one_div_two_pow_ac0ParamQ_le`: inverse-polynomial
+  `1 / 2 ^ ac0ParamQ d m`-fooling of unbounded-fan-in `AC⁰` circuits by `polyHashPRG` over uniform
+  `seedLen d Δ m`-bit seeds.
 
 ## References
 
 * [M. Braverman, *Polylogarithmic independence fools `AC⁰` circuits*][Braverman2010]
+* [S. P. Vadhan, *Pseudorandomness*, Section 3.5.5][Vadhan2012]
+* [M. N. Wegman, J. L. Carter, *New hash functions and their use in authentication and set
+  equality*][WegmanCarter1981]
 -/
 
 public section
@@ -87,19 +98,23 @@ explicit binary field of width `w` using multiplication table `tab`. -/
     (coeffs : List (List Bool)) (x : List Bool) : List Bool :=
   coeffs.reverse.foldl (fun acc ci => BitString.listXor w [ci, fieldMul tab acc x]) []
 
-/-- Error/size parameter `q = max (d · (⌊log₂(m + 1)⌋ + 1) + 1) 4` for `AC⁰` circuits of size and
-fan-in at most `(m + 1) ^ d`. -/
+/-- Error/size parameter `q = max (d · (⌊log₂(m + 1)⌋ + 1) + 1) 4` for `AC⁰` circuits of size at
+most `(m + 1) ^ d`. -/
 @[expose] def ac0ParamQ (d m : ℕ) : ℕ :=
   max (d * (Nat.log 2 (m + 1) + 1) + 1) 4
 
 /-- Braverman independence `k = independence Δ (ac0ParamQ d m)` for depth-`Δ` `AC⁰` circuits of size
-and fan-in at most `(m + 1) ^ d`. -/
+at most `(m + 1) ^ d`. -/
 @[expose] def ac0Independence (d Δ m : ℕ) : ℕ :=
   independence Δ (ac0ParamQ d m)
 
 /-- Binary-field bit width `w = max ⌈log₂(m + 1)⌉ 2` supporting `m` distinct evaluation points. -/
 @[expose] def ac0FieldWidth (m : ℕ) : ℕ :=
   max (Nat.clog 2 (m + 1)) 2
+
+/-- Total seed length `ac0Independence d Δ m * ac0FieldWidth m` (in bits) of `polyHashPRG d Δ m`. -/
+@[expose] def seedLen (d Δ m : ℕ) : ℕ :=
+  ac0Independence d Δ m * ac0FieldWidth m
 
 /-- Slice a seed bitstring into `k` consecutive width-`w` coefficient words. -/
 @[expose] def seedCoeffs (k w : ℕ) (seed : List Bool) : List (List Bool) :=
@@ -110,10 +125,25 @@ and fan-in at most `(m + 1) ^ d`. -/
     (coeffs : List (List Bool)) : List Bool :=
   (List.range m).map fun i => (hornerPolyBits tab w coeffs i.bits).getD 0 false
 
+/-- Closed bit-level Braverman polynomial-hash `AC⁰` pseudorandom generator mapping a seed
+bitstring to `m` pseudorandom bits via Horner evaluation of a degree-`< ac0Independence d Δ m`
+polynomial over `BinaryField (ac0FieldWidth m)` ([Braverman2010]; [Vadhan2012], Section 3.5.5;
+[WegmanCarter1981]). -/
+@[expose] def polyHashPRG (d Δ m : ℕ) (seed : List Bool) : List Bool :=
+  let w := ac0FieldWidth m
+  polyHashBits (fieldTable w) m w (seedCoeffs (ac0Independence d Δ m) w seed)
+
+/-- `polyHashBits` always outputs exactly `m` bits. -/
 @[simp] theorem length_polyHashBits (tab : List (List (List Bool))) (m w : ℕ)
     (coeffs : List (List Bool)) :
     (polyHashBits tab m w coeffs).length = m := by
   simp [polyHashBits]
+
+/-- `polyHashPRG d Δ m seed` always outputs exactly `m` bits, so `BitString.ofList m` neither pads
+nor truncates its output. -/
+@[simp] theorem length_polyHashPRG (d Δ m : ℕ) (seed : List Bool) :
+    (polyHashPRG d Δ m seed).length = m :=
+  length_polyHashBits ..
 
 private theorem fieldOfBits_hornerPolyBits {w : ℕ} (hw : w ≠ 0) (coeffs : List (List Bool))
     (x : List Bool) :
@@ -154,6 +184,13 @@ theorem computableInPolyTime_ac0Independence (d Δ : ℕ) :
 theorem computableInPolyTime_ac0FieldWidth :
     ComputableInPolyTime ac0FieldWidth encUnary encUnary := by
   polytime [ac0FieldWidth]
+
+/-- Native polynomial-time computability of the total seed length `seedLen d Δ` in unary. -/
+theorem computableInPolyTime_seedLen (d Δ : ℕ) :
+    ComputableInPolyTime (seedLen d Δ) encUnary encUnary := by
+  have _ := computableInPolyTime_ac0Independence d Δ
+  have _ := computableInPolyTime_ac0FieldWidth
+  polytime [seedLen]
 
 @[local fun_prop]
 private theorem computableInPolyTime_hornerPolyBits' {α : Type} {encIn : α ↪ List Bool}
@@ -207,13 +244,10 @@ theorem computableInPolyTime_ac0FieldTable :
   computableInPolyTime_fieldTable computableInPolyTime_ac0FieldWidth
     (by growth_poly [pow_ac0FieldWidth_le])
 
-/-- End-to-end native polynomial-time computability of the Braverman PRG from unary output
-length `p.1` and seed bits `p.2`, closing the `fieldTable` table parameter. -/
+/-- End-to-end native polynomial-time computability of `polyHashPRG d Δ` from unary output length
+`p.1` and seed bits `p.2`, closing the `fieldTable` table parameter. -/
 theorem computableInPolyTime_polyHashPRG (d Δ : ℕ) :
-    ComputableInPolyTime
-      (fun p : ℕ × List Bool =>
-        polyHashBits (fieldTable (ac0FieldWidth p.1)) p.1 (ac0FieldWidth p.1)
-          (seedCoeffs (ac0Independence d Δ p.1) (ac0FieldWidth p.1) p.2))
+    ComputableInPolyTime (fun p : ℕ × List Bool => polyHashPRG d Δ p.1 p.2)
       (encProd encUnary encBits) encBits := by
   have _ := computableInPolyTime_ac0FieldTable
   have hw : ComputableInPolyTime (fun p : ℕ × List Bool => ac0FieldWidth p.1)
@@ -230,6 +264,78 @@ theorem computableInPolyTime_polyHashPRG (d Δ : ℕ) :
 theorem ac0Independence_le (d Δ m : ℕ) :
     ac0Independence d Δ m ≤ (64 * ac0ParamQ d m) ^ ((2 * Δ + 3) * (Δ + 7) + 1) :=
   independence_le (le_trans (by decide) (le_max_right _ _)) Δ
+
+/-- `ac0Independence d Δ m` is always at least `4` (and in particular positive). -/
+theorem four_le_ac0Independence (d Δ m : ℕ) : 4 ≤ ac0Independence d Δ m := by
+  set σ := level Δ (ac0ParamQ d m)
+  have : 5 ≤ σ := Nat.le_add_left _ _
+  have := Nat.le_mul_of_pos_right (4 * σ)
+    (Nat.one_le_pow (Δ + 6) (16 * σ + 1) (Nat.succ_pos _))
+  change 4 ≤ 2 * ((ac0ParamQ d m * (8 * ac0ParamQ d m + 16)) ^ Δ +
+    4 * σ * (16 * σ + 1) ^ (Δ + 6))
+  omega
+
+/-- Explicit polylogarithmic upper bound on the PRG seed length `seedLen d Δ m`: for fixed
+`(d, Δ)`, `seedLen d Δ m` grows as `O((log₂(m + 1) + 1) ^ ((2 * Δ + 3) * (Δ + 7) + 2))`. -/
+theorem seedLen_le (d Δ m : ℕ) :
+    seedLen d Δ m ≤
+      2 * (64 * (d + 4)) ^ ((2 * Δ + 3) * (Δ + 7) + 1) *
+        (Nat.log 2 (m + 1) + 1) ^ ((2 * Δ + 3) * (Δ + 7) + 2) := by
+  set E := (2 * Δ + 3) * (Δ + 7) + 1
+  set L := Nat.log 2 (m + 1) + 1
+  have hL : 1 ≤ L := Nat.succ_pos _
+  have hq : ac0ParamQ d m ≤ (d + 4) * L :=
+    max_le (show d * L + 1 ≤ (d + 4) * L by nlinarith) (by nlinarith)
+  have hk : ac0Independence d Δ m ≤ (64 * (d + 4)) ^ E * L ^ E := by
+    calc ac0Independence d Δ m
+        ≤ (64 * ac0ParamQ d m) ^ E := ac0Independence_le d Δ m
+      _ ≤ (64 * ((d + 4) * L)) ^ E := Nat.pow_le_pow_left (Nat.mul_le_mul_left 64 hq) E
+      _ = (64 * (d + 4)) ^ E * L ^ E := by rw [← mul_assoc, mul_pow]
+  have hw : ac0FieldWidth m ≤ 2 * L := by
+    have hcl : Nat.clog 2 (m + 1) ≤ L :=
+      (Nat.clog_le_iff_le_pow Nat.one_lt_two).2
+        (Nat.lt_pow_succ_log_self Nat.one_lt_two (m + 1)).le
+    exact max_le (by omega) (by omega)
+  calc seedLen d Δ m
+      ≤ ((64 * (d + 4)) ^ E * L ^ E) * (2 * L) := Nat.mul_le_mul hk hw
+    _ = 2 * (64 * (d + 4)) ^ E * L ^ (E + 1) := by rw [pow_succ]; ring
+
+/-- Eventual nontrivial stretch of `polyHashPRG`: for every fixed `(d, Δ)`, the seed length
+`seedLen d Δ m` is strictly less than the output length `m` for all sufficiently large `m`. -/
+theorem eventually_seedLen_lt (d Δ : ℕ) :
+    ∀ᶠ m in Filter.atTop, seedLen d Δ m < m := by
+  set E := (2 * Δ + 3) * (Δ + 7) + 1
+  set C := 2 * (64 * (d + 4)) ^ E
+  have hlog := Nat.eventually_mul_log_add_pow_le_rpow (b := 2) Nat.one_lt_two 1 1 (E + 1)
+    (K := (C + 1 : ℝ)) (by positivity) (by norm_num : (0 : ℝ) < 1)
+  filter_upwards [hlog] with m hm
+  have hbase : (1 : ℝ) ≤ ((Nat.log 2 (m + 1) : ℝ) + 1) ^ (E + 1) :=
+    one_le_pow₀ (by linarith [Nat.cast_nonneg (α := ℝ) (Nat.log 2 (m + 1))])
+  have hseed : (seedLen d Δ m : ℝ) ≤ (C : ℝ) * ((Nat.log 2 (m + 1) : ℝ) + 1) ^ (E + 1) := by
+    exact_mod_cast seedLen_le d Δ m
+  simp only [Nat.cast_one, Real.rpow_one, add_mul, one_mul] at hm
+  exact Nat.cast_lt (α := ℝ).mp (by linarith)
+
+private theorem two_mul_succ_pow_le_two_pow_ac0ParamQ (d m : ℕ) :
+    2 * (m + 1) ^ d ≤ 2 ^ ac0ParamQ d m := by
+  have h1 : (m + 1) ^ d ≤ 2 ^ (d * (Nat.log 2 (m + 1) + 1)) := by
+    rw [mul_comm, pow_mul]
+    exact Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self Nat.one_lt_two (m + 1)).le d
+  calc 2 * (m + 1) ^ d
+      ≤ 2 * 2 ^ (d * (Nat.log 2 (m + 1) + 1)) := Nat.mul_le_mul_left 2 h1
+    _ = 2 ^ (d * (Nat.log 2 (m + 1) + 1) + 1) := by rw [pow_succ']
+    _ ≤ 2 ^ ac0ParamQ d m := Nat.pow_le_pow_right Nat.two_pos (le_max_left _ _)
+
+/-- The Braverman fooling error `1 / 2 ^ ac0ParamQ d m` is at most `1 / 16` and decays
+inverse-polynomially as at most `1 / (2 * (m + 1) ^ d)`. -/
+theorem one_div_two_pow_ac0ParamQ_le (d m : ℕ) :
+    1 / (2 : ℝ) ^ ac0ParamQ d m ≤ min (1 / 16) (1 / (2 * ((m + 1 : ℝ) ^ d))) := by
+  refine le_min ?_ ?_
+  · exact one_div_le_one_div_of_le (by norm_num)
+      (by exact_mod_cast (le_trans (by decide : 16 ≤ 2 ^ 4)
+        (Nat.pow_le_pow_right Nat.two_pos (le_max_right _ _))))
+  · exact one_div_le_one_div_of_le (by positivity)
+      (by exact_mod_cast two_mul_succ_pow_le_two_pow_ac0ParamQ d m)
 
 private theorem ofList_polyHashBits_eq_polynomialHash {m k w : ℕ} (hw0 : w ≠ 0)
     (hm_lt_2w : m < 2 ^ w) (seed : BitString (k * w)) :
@@ -284,35 +390,20 @@ private theorem ofList_polyHashBits_eq_polynomialHash {m k w : ℕ} (hw0 : w ≠
   exact congrArg (fun a => bitEquiv ((BinaryField.basis hw0).repr a ⟨0, Nat.pos_of_ne_zero hw0⟩))
     hsum_eq
 
-/-- **Braverman `1 / 12`-fooling bound for `polyHashBits`**: over uniform `(k * w)`-bit seeds
-with `k = ac0Independence d Δ m` and `w = ac0FieldWidth m`, `polyHashBits` `1 / 12`-fools every
-`m`-input `AC⁰` circuit of size at most `(m + 1) ^ d`, fan-in at most `(m + 1) ^ d`, and depth
-at most `Δ` [Braverman2010]. -/
-theorem polyHashBits_fools {d Δ m : ℕ} (c : Circuit Unbounded.signature m 1)
-    (hc : c.size ≤ (m + 1) ^ d ∧ c.depth ≤ Δ ∧ c.FanInAtMost ((m + 1) ^ d)) :
-    let k := ac0Independence d Δ m
-    let w := ac0FieldWidth m
-    |(#{z : BitString (k * w) |
-        c.eval Unbounded.interpretation
-          (BitString.ofList m
-            (polyHashBits (fieldTable w) m w (seedCoeffs k w (List.ofFn z)))) 0 = true} : ℝ) /
-        (2 : ℝ) ^ (k * w) -
-      (c.satCount Unbounded.interpretation : ℝ) / (2 : ℝ) ^ m| ≤ 1 / 12 := by
-  intro k w
-  set q := ac0ParamQ d m
-  have hq4 : 4 ≤ q := le_max_right _ _
-  have hq1 : 1 ≤ q := by omega
+/-- The closed bit-level generator `polyHashPRG d Δ m`, read as a map
+`BitString (seedLen d Δ m) → BitString m`, is an `ac0Independence d Δ m`-wise independent hash
+family ([Vadhan2012], Section 3.5.5; [WegmanCarter1981]). -/
+theorem isKWiseIndependentHash_polyHashPRG (d Δ m : ℕ) :
+    IsKWiseIndependentHash (ac0Independence d Δ m)
+      (fun z : BitString (seedLen d Δ m) =>
+        BitString.ofList m (polyHashPRG d Δ m (List.ofFn z))) := by
+  set k := ac0Independence d Δ m
+  set w := ac0FieldWidth m
   have hw2 : 2 ≤ w := le_max_right _ _
   have hw0 : w ≠ 0 := by omega
   have hm_lt_2w : m < 2 ^ w :=
     (Nat.lt_succ_self m).trans_le ((Nat.le_pow_clog Nat.one_lt_two _).trans
       (Nat.pow_le_pow_right Nat.two_pos (le_max_left _ _)))
-  have hmd_lt_2q : (m + 1) ^ d < 2 ^ q := by
-    have h1 : (m + 1) ^ d ≤ 2 ^ (d * (Nat.log 2 (m + 1) + 1)) := by
-      rw [mul_comm, pow_mul]
-      exact Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self Nat.one_lt_two (m + 1)).le d
-    exact h1.trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two
-      (Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (le_max_left _ _)))
   let ptMap : Fin m → BinaryField w := fun i =>
     (BinaryField.equivFin hw0).symm ⟨i.val, i.isLt.trans hm_lt_2w⟩
   let π0 : BinaryField w →+ ZMod 2 :=
@@ -330,38 +421,88 @@ theorem polyHashBits_fools {d Δ m : ℕ} (c : Circuit Unbounded.signature m 1)
       (fun i j hij => Fin.ext (by simpa only [Fin.mk.injEq] using
         (BinaryField.equivFin hw0).symm.injective hij))).comp_surjective_addMonoidHom
       π0 hπ0_surj).map_equiv bitEquiv.toEquiv).comp_seedEquiv seedEquiv
-  have hFool := fools_of_independence_le hq1 c
-    (hc.2.2.mono (Nat.le_sub_one_of_lt hmd_lt_2q)) (hc.1.trans hmd_lt_2q.le) hc.2.1 le_rfl
-    hHash.isKWiseIndependent_map
+  have hfun : (fun z : BitString (seedLen d Δ m) =>
+      BitString.ofList m (polyHashPRG d Δ m (List.ofFn z))) = hBits :=
+    funext fun z => ofList_polyHashBits_eq_polynomialHash hw0 hm_lt_2w z
+  exact hfun ▸ hHash
+
+private theorem fools_of_size_le_one {m k : ℕ} {ι : Type} [Fintype ι] [Nonempty ι]
+    {h : ι → BitString m} (hh : IsKWiseIndependentHash k h) (hk4 : 4 ≤ k)
+    (c : Circuit Unbounded.signature m 1) (hsize : c.size ≤ 1) :
+    BitString.Fools ((PMF.uniformOfFintype ι).map h) (1 / (2 : ℝ) ^ 4)
+      fun x => bitVal ℝ (c.eval Unbounded.interpretation x 0) := by
+  have h0_le : (0 : ℝ) ≤ 1 / (2 : ℝ) ^ 4 := by positivity
+  rcases c with ⟨prog, outs⟩
+  cases h_out : outs 0 with
+  | input i =>
+    exact (hh.fools_zero_of_eq_restrict (T := {i}) (card_singleton i ▸ (by omega : 1 ≤ k))
+      (F := fun y => bitVal ℝ (y ⟨i, mem_singleton_self i⟩)) fun x => by
+        simp [Circuit.eval, h_out, Program.trace, Finset.restrict]).mono h0_le
+  | gate g =>
+    rcases prog with _ | ⟨_ | ⟨_, _⟩, ⟨op, wires⟩⟩
+    · exact g.elim0
+    · obtain rfl : g = Fin.last 0 := Fin.ext (by omega)
+      let inp : Fin (Unbounded.signature.Arity op) → Fin m := fun a =>
+        match wires a with | .input i => i | .gate j => j.elim0
+      have heval (x : BitString m) :
+          (Circuit.mk (Program.empty.gate ⟨op, wires⟩) outs).eval Unbounded.interpretation x 0 =
+            Unbounded.interpretation op (fun a => x (inp a)) := by
+        simp only [Circuit.eval, Function.comp_apply, h_out, Program.trace, Wire.elim_gate,
+          Program.eval_gate_last, Line.eval]
+        exact congrArg _ (funext fun a => by
+          cases hwa : wires a with | input _ => simp [inp, hwa] | gate j => exact j.elim0)
+      cases op with
+      | not =>
+        exact (hh.fools_zero_of_eq_restrict (T := {inp 0}) (card_singleton _ ▸ (by omega : 1 ≤ k))
+          (F := fun y => bitVal ℝ (!y ⟨inp 0, mem_singleton_self _⟩))
+          fun x => congrArg (bitVal ℝ) (heval x)).mono h0_le
+      | and a =>
+        convert hh.fools_bitVal_forall_eq hk4 inp true using 2 with x
+        exact congrArg (bitVal ℝ)
+          (((heval x).trans (Unbounded.interpretation_and a _)).trans (decide_eq_decide.2 Iff.rfl))
+      | or a =>
+        refine (fools_bitVal_not_iff _).mp ?_
+        convert hh.fools_bitVal_forall_eq hk4 inp false using 2 with x
+        exact congrArg (bitVal ℝ) (by
+          rw [heval, Unbounded.interpretation_or, ← decide_not]
+          exact decide_eq_decide.2 (by simp))
+    · exact absurd hsize (by simp)
+
+/-- **Braverman inverse-polynomial fooling bound for `polyHashPRG`** ([Braverman2010];
+[Vadhan2012], Section 3.5.5; [WegmanCarter1981]): over uniform `seedLen d Δ m`-bit seeds,
+`polyHashPRG d Δ m` fools every `m`-input unbounded-fan-in `AC⁰` circuit of size at most
+`(m + 1) ^ d` and depth at most `Δ` (with no explicit fan-in hypothesis) to additive error at most
+`1 / 2 ^ ac0ParamQ d m ≤ min (1 / 16) (1 / (2 * (m + 1) ^ d))`. -/
+theorem polyHashPRG_fools {d Δ m : ℕ} (c : Circuit Unbounded.signature m 1)
+    (hsize : c.size ≤ (m + 1) ^ d) (hdepth : c.depth ≤ Δ) :
+    |(#{z : BitString (seedLen d Δ m) |
+        c.eval Unbounded.interpretation
+          (BitString.ofList m (polyHashPRG d Δ m (List.ofFn z))) 0 = true} : ℝ) /
+        (2 : ℝ) ^ seedLen d Δ m -
+      (c.satCount Unbounded.interpretation : ℝ) / (2 : ℝ) ^ m| ≤
+      1 / (2 : ℝ) ^ ac0ParamQ d m := by
+  let g : BitString (seedLen d Δ m) → BitString m :=
+    fun z => BitString.ofList m (polyHashPRG d Δ m (List.ofFn z))
+  have hHash := isKWiseIndependentHash_polyHashPRG d Δ m
+  have hFool : BitString.Fools ((PMF.uniformOfFintype (BitString (seedLen d Δ m))).map g)
+      (1 / (2 : ℝ) ^ ac0ParamQ d m) fun x => bitVal ℝ (c.eval Unbounded.interpretation x 0) := by
+    rcases Nat.eq_zero_or_pos d with rfl | hd
+    · simpa only [show ac0ParamQ 0 m = 4 by simp [ac0ParamQ]] using
+        fools_of_size_le_one hHash (four_le_ac0Independence 0 Δ m) c
+          (by simpa only [pow_zero] using hsize)
+    · have hm_le := Nat.le_self_pow hd.ne' (m + 1)
+      have h2q := two_mul_succ_pow_le_two_pow_ac0ParamQ d m
+      simpa only [Unbounded.eval_dedup] using fools_of_independence_le
+        (le_trans (by decide) (le_max_right _ _) : 1 ≤ ac0ParamQ d m) (Unbounded.dedup c)
+        ((Unbounded.fanInAtMost_dedup c).mono (Nat.le_sub_one_of_lt (by omega)))
+        (by rw [Unbounded.size_dedup]; omega) ((Unbounded.depth_dedup_le c).trans hdepth)
+        le_rfl hHash.isKWiseIndependent_map
   have hsum_bitVal : ∀ {β : Type} [Fintype β] (f : β → Bool),
       ∑ x : β, bitVal ℝ (f x) = (#{x : β | f x = true} : ℝ) := fun f => by
-    calc ∑ x, bitVal ℝ (f x) = ∑ x, if f x = true then (1 : ℝ) else 0 :=
-          Finset.sum_congr rfl fun x _ => by cases f x <;> simp [bitVal]
-      _ = (#{x | f x = true} : ℝ) := by rw [Finset.sum_boole]
-  have hExp1 : ∑ x, (((PMF.uniformOfFintype (BitString (k * w))).map hBits) x).toReal *
-      bitVal ℝ (c.eval Unbounded.interpretation x 0) =
-      (#{z : BitString (k * w) | c.eval Unbounded.interpretation (hBits z) 0 = true} : ℝ) /
-        (2 : ℝ) ^ (k * w) := by
-    rw [Cslib.Probability.PMF.sum_uniformOfFintype_map_mul, Fintype.expect_eq_sum_div_card,
-      BitString.card, Nat.cast_pow, Nat.cast_ofNat, hsum_bitVal]
-  have hExp2 : (Finset.expect Finset.univ fun x : BitString m =>
-        bitVal ℝ (c.eval Unbounded.interpretation x 0)) =
-      (c.satCount Unbounded.interpretation : ℝ) / (2 : ℝ) ^ m := by
-    rw [Fintype.expect_eq_sum_div_card, BitString.card, Nat.cast_pow, Nat.cast_ofNat,
-      Circuit.satCount, hsum_bitVal]
-  have h112 : (1 : ℝ) / (2 : ℝ) ^ q ≤ 1 / 12 :=
-    one_div_le_one_div_of_le (by norm_num)
-      (by exact_mod_cast le_trans (by decide : 12 ≤ 2 ^ 4) (Nat.pow_le_pow_right Nat.two_pos hq4))
-  rw [Fools, hExp1, hExp2] at hFool
-  have hcard_eq :
-      #{z : BitString (k * w) |
-          c.eval Unbounded.interpretation
-            (BitString.ofList m
-              (polyHashBits (fieldTable w) m w (seedCoeffs k w (List.ofFn z)))) 0 = true} =
-      #{z : BitString (k * w) | c.eval Unbounded.interpretation (hBits z) 0 = true} :=
-    congrArg Finset.card (Finset.filter_congr fun z _ => by
-      rw [ofList_polyHashBits_eq_polynomialHash hw0 hm_lt_2w z])
-  rw [hcard_eq]
-  exact hFool.trans h112
+    rw [← Finset.sum_boole]
+    exact Finset.sum_congr rfl fun x _ => by cases f x <;> simp [bitVal]
+  simpa only [Fools, Cslib.Probability.PMF.sum_uniformOfFintype_map_mul,
+    Fintype.expect_eq_sum_div_card, BitString.card, Nat.cast_pow, Nat.cast_ofNat,
+    Circuit.satCount, hsum_bitVal] using hFool
 
 end Cslib.Circuits.Boolean.Braverman

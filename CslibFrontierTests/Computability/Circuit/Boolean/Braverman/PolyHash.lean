@@ -9,13 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Braverman.PolyHash
-import CslibFrontier.Computability.Circuit.FanIn
 
 /-!
 # Tests for Braverman polynomial-hash generator
 
-Concrete evaluations, polynomial-time composition checks, and a concrete circuit instantiation of
-`polyHashBits_fools` for `CslibFrontier.Computability.Circuit.Boolean.Braverman.PolyHash`.
+Concrete evaluations, polynomial-time composition checks, output-length/stretch checks, and
+concrete circuit instantiations of `polyHashPRG_fools` and `one_div_two_pow_ac0ParamQ_le` for
+`CslibFrontier.Computability.Circuit.Boolean.Braverman.PolyHash`.
 -/
 
 public section
@@ -65,23 +65,40 @@ example :
   exact computableInPolyTime_polyHashBits' htab hm hw
     (computableInPolyTime_seedCoeffs' hk hw hseed)
 
-/-- Non-vacuous client check of `polyHashBits_fools` on a 2-input AND circuit of size 1, depth 1,
-and fan-in 2. -/
+/-- Non-vacuous client check of `polyHashPRG_fools` on a 2-input AND circuit of size 1 and
+depth 1, with no fan-in hypothesis. -/
 example :
-    let k := ac0Independence 1 1 2
-    let w := ac0FieldWidth 2
     let c : Circuit Unbounded.signature 2 1 := Circuit.oneGate (Unbounded.Op.and 2) id
-    |(#{z : BitString (k * w) |
+    |(#{z : BitString (seedLen 1 1 2) |
         c.eval Unbounded.interpretation
-          (BitString.ofList 2
-            (polyHashBits (fieldTable w) 2 w (seedCoeffs k w (List.ofFn z)))) 0 = true} : ℝ) /
-        (2 : ℝ) ^ (k * w) -
-      (c.satCount Unbounded.interpretation : ℝ) / (2 : ℝ) ^ 2| ≤ 1 / 12 := by
-  intro k w c
+          (BitString.ofList 2 (polyHashPRG 1 1 2 (List.ofFn z))) 0 = true} : ℝ) /
+        (2 : ℝ) ^ seedLen 1 1 2 -
+      (c.satCount Unbounded.interpretation : ℝ) / (2 : ℝ) ^ 2| ≤
+      1 / (2 : ℝ) ^ ac0ParamQ 1 2 := by
+  intro c
   have hsize : c.size ≤ (2 + 1) ^ 1 := by decide
   have hdepth : c.depth ≤ 1 := by decide
-  have hfan : c.FanInAtMost ((2 + 1) ^ 1) :=
-    (Circuit.fanInAtMost_oneGate (σ := Unbounded.signature) (Unbounded.Op.and 2) id _).2 (by decide)
-  exact polyHashBits_fools (d := 1) (Δ := 1) (m := 2) c ⟨hsize, hdepth, hfan⟩
+  exact polyHashPRG_fools (d := 1) (Δ := 1) (m := 2) c hsize hdepth
+
+/-- Boundary check at `d = 0`: `polyHashPRG_fools` and `one_div_two_pow_ac0ParamQ_le` apply to a
+single 4-input AND gate even though its fan-in `4` exceeds `(4 + 1) ^ 0 = 1`. -/
+example :
+    let c : Circuit Unbounded.signature 4 1 := Circuit.oneGate (Unbounded.Op.and 4) id
+    |(#{z : BitString (seedLen 0 1 4) |
+        c.eval Unbounded.interpretation
+          (BitString.ofList 4 (polyHashPRG 0 1 4 (List.ofFn z))) 0 = true} : ℝ) /
+        (2 : ℝ) ^ seedLen 0 1 4 -
+      (c.satCount Unbounded.interpretation : ℝ) / (2 : ℝ) ^ 4| ≤ 1 / 12 := by
+  intro c
+  have hsize : c.size ≤ (4 + 1) ^ 0 := by decide
+  have hdepth : c.depth ≤ 1 := by decide
+  exact (polyHashPRG_fools (d := 0) (Δ := 1) (m := 4) c hsize hdepth).trans
+    ((one_div_two_pow_ac0ParamQ_le 0 4).trans ((min_le_left _ _).trans (by norm_num)))
+
+/-- Exact output length and eventual nontrivial stretch of `polyHashPRG`. -/
+example (seed : List Bool) :
+    (polyHashPRG 1 1 4 seed).length = 4 ∧
+      (∀ᶠ m in Filter.atTop, seedLen 1 1 m < m) :=
+  ⟨length_polyHashPRG 1 1 4 seed, eventually_seedLen_lt 1 1⟩
 
 end CslibFrontierTests.Computability.Circuit.Boolean.Braverman.PolyHash

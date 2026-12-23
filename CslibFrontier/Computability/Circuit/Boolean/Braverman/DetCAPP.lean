@@ -21,8 +21,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Unconditional Deterministic Subexponential `CAPP` for `AC⁰` via Braverman's Theorem
@@ -30,9 +28,11 @@ import Mathlib.Tactic.Ring
 This module proves an unconditional zero-advice deterministic infinitely-often subexponential
 `±1/12`-`CAPP` algorithm for polynomial-size, polynomial-fan-in, constant-depth `AC⁰` circuits
 ([Braverman2010]; [Vadhan2012], Section 3.5.5). Evaluating the `k`-wise independent polynomial
-hash (`Braverman.polyHashBits`) over `BinaryField w` with `k = Braverman.ac0Independence d Δ m`
-and `w = Braverman.ac0FieldWidth m` fools every admitted `AC⁰` circuit to additive error `≤ 1 / 12`
-(`Braverman.polyHashBits_fools`) in quasipolynomial time `2 ^ polylog(m) ≪ 2 ^ Nat.nthRoot r m`.
+hash (`Braverman.polyHashPRG`) over `BinaryField w` with `k = Braverman.ac0Independence d Δ m`,
+`w = Braverman.ac0FieldWidth m`, and seed length `Braverman.seedLen d Δ m` fools every admitted
+`AC⁰` circuit to additive error `≤ 1 / 2 ^ ac0ParamQ d m ≤ 1 / 12` (`Braverman.polyHashPRG_fools`,
+`Braverman.one_div_two_pow_ac0ParamQ_le`) in quasipolynomial time
+`2 ^ polylog(m) ≪ 2 ^ Nat.nthRoot r m`.
 
 ## Main definitions
 
@@ -64,8 +64,8 @@ open Cslib Cslib.BitString Cslib.BinaryField Cslib.Circuits Cslib.Circuits.Boole
   ∀ d Δ : ℕ, HasIOSubexpDetCAPPAt Unbounded.interpretation Unbounded.encOp
     fun m c => c.size ≤ (m + 1) ^ d ∧ c.depth ≤ Δ ∧ c.FanInAtMost ((m + 1) ^ d)
 
-/-- Padded polynomial-time `AC⁰`-`CAPP` estimator enumerating all `2 ^ (k * w)` seeds of the
-Braverman `k`-wise independent polynomial hash over `BinaryField w`. -/
+/-- Padded polynomial-time `AC⁰`-`CAPP` estimator enumerating all `2 ^ Braverman.seedLen d Δ m`
+seeds of the Braverman `k`-wise independent polynomial hash over `BinaryField w`. -/
 private def ac0CappPad (d Δ : ℕ) (p : (Σ n, Circuit Unbounded.signature n 1) × ℕ) : ℚ :=
   let m := p.1.1
   let c := p.1.2
@@ -73,7 +73,7 @@ private def ac0CappPad (d Δ : ℕ) (p : (Σ n, Circuit Unbounded.signature n 1)
   let k := Braverman.ac0Independence d Δ m
   let w := Braverman.ac0FieldWidth m
   let w' := min w N
-  let kw' := min (k * w) N
+  let kw' := min (Braverman.seedLen d Δ m) N
   let tab := fieldTable w'
   let acc := ((BitString.enumList kw').filter fun seed =>
     c.eval Unbounded.interpretation
@@ -143,9 +143,8 @@ private theorem computableInPolyTime_ac0CappPad (d Δ : ℕ) :
       (fun p : In => min (Braverman.ac0FieldWidth p.1.1) (Nat.log 2 p.2)) encIn encUnary :=
     unary_min' hw hN
   have hkw' : ComputableInPolyTime
-      (fun p : In => min (Braverman.ac0Independence d Δ p.1.1 * Braverman.ac0FieldWidth p.1.1)
-        (Nat.log 2 p.2)) encIn encUnary :=
-    unary_min' (unary_mul' hk hw) hN
+      (fun p : In => min (Braverman.seedLen d Δ p.1.1) (Nat.log 2 p.2)) encIn encUnary :=
+    unary_min' ((Braverman.computableInPolyTime_seedLen d Δ).comp hm) hN
   have h2powLog (n : ℕ) : 2 ^ Nat.log 2 n ≤ n + 1 :=
     (Nat.pow_le_pow_right Nat.two_pos (Nat.log_mono_right (Nat.le_succ n))).trans
       (Nat.pow_log_le_self 2 (Nat.succ_ne_zero n))
@@ -197,70 +196,49 @@ private theorem computableInPolyTime_ac0CappPad (d Δ : ℕ) :
 private theorem eventually_ac0_braverman_time {d Δ r C_pad D_pad : ℕ} (hr0 : r ≠ 0)
     {E : ℕ → ℕ} (hE_pb : PolynomiallyBounded E) :
     ∀ᶠ m : ℕ in atTop,
-      C_pad * 2 ^ (D_pad * (Braverman.ac0Independence d Δ m * Braverman.ac0FieldWidth m)) *
+      C_pad * 2 ^ (D_pad * Braverman.seedLen d Δ m) *
         (E m + 1) ^ D_pad ≤ 2 ^ Nat.nthRoot r m := by
   let E_brav : ℕ := (2 * Δ + 3) * (Δ + 7) + 1
   have hkw_qp : QuasipolynomiallyBounded
-      (fun m => 2 ^ (D_pad * (Braverman.ac0Independence d Δ m * Braverman.ac0FieldWidth m))) := by
-    refine ⟨D_pad * (2 * (64 * (d + 5)) ^ E_brav), E_brav + 1, fun m =>
+      (fun m => 2 ^ (D_pad * Braverman.seedLen d Δ m)) := by
+    refine ⟨D_pad * (2 * (64 * (d + 4)) ^ E_brav), E_brav + 1, fun m =>
       Nat.pow_le_pow_right Nat.two_pos ?_⟩
-    have hlog_mono : Nat.log 2 (m + 1) ≤ Nat.log 2 (m + 2) := Nat.log_mono_right (by omega)
-    have hq_le : Braverman.ac0ParamQ d m ≤ (d + 5) * (Nat.log 2 (m + 2) + 1) := by
-      dsimp only [Braverman.ac0ParamQ]
-      have h1 : 1 ≤ Nat.log 2 (m + 2) + 1 := Nat.succ_pos _
-      exact max_le (by nlinarith) (by nlinarith)
-    have hk_le : Braverman.ac0Independence d Δ m ≤
-        (64 * (d + 5)) ^ E_brav * (Nat.log 2 (m + 2) + 1) ^ E_brav := by
-      have h1 := Braverman.independence_le
-        (show 1 ≤ Braverman.ac0ParamQ d m by dsimp only [Braverman.ac0ParamQ]; omega) Δ
-      calc _ ≤ (64 * Braverman.ac0ParamQ d m) ^ E_brav := h1
-        _ ≤ (64 * ((d + 5) * (Nat.log 2 (m + 2) + 1))) ^ E_brav :=
-            Nat.pow_le_pow_left (Nat.mul_le_mul_left 64 hq_le) _
-        _ = (64 * (d + 5)) ^ E_brav * (Nat.log 2 (m + 2) + 1) ^ E_brav := by
-            rw [← mul_assoc, mul_pow]
-    have hw_le : Braverman.ac0FieldWidth m ≤ 2 * (Nat.log 2 (m + 2) + 1) := by
-      dsimp only [Braverman.ac0FieldWidth]
-      have hcl : Nat.clog 2 (m + 1) ≤ Nat.log 2 (m + 1) + 1 :=
-        (Nat.clog_le_iff_le_pow Nat.one_lt_two).2
-          (Nat.lt_pow_succ_log_self Nat.one_lt_two (m + 1)).le
-      omega
-    calc D_pad * (Braverman.ac0Independence d Δ m * Braverman.ac0FieldWidth m)
-        ≤ D_pad * (((64 * (d + 5)) ^ E_brav * (Nat.log 2 (m + 2) + 1) ^ E_brav) *
-            (2 * (Nat.log 2 (m + 2) + 1))) :=
-          Nat.mul_le_mul_left D_pad (Nat.mul_le_mul hk_le hw_le)
-      _ = D_pad * (2 * (64 * (d + 5)) ^ E_brav) * (Nat.log 2 (m + 2) + 1) ^ (E_brav + 1) := by
-          rw [pow_succ]; ring
+    have hlog : Nat.log 2 (m + 1) + 1 ≤ Nat.log 2 (m + 2) + 1 :=
+      Nat.add_le_add_right (Nat.log_mono_right (by omega)) 1
+    calc D_pad * Braverman.seedLen d Δ m
+        ≤ D_pad * (2 * (64 * (d + 4)) ^ E_brav * (Nat.log 2 (m + 1) + 1) ^ (E_brav + 1)) :=
+          Nat.mul_le_mul_left D_pad (Braverman.seedLen_le d Δ m)
+      _ ≤ D_pad * (2 * (64 * (d + 4)) ^ E_brav * (Nat.log 2 (m + 2) + 1) ^ (E_brav + 1)) :=
+          Nat.mul_le_mul_left D_pad (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hlog _))
+      _ = D_pad * (2 * (64 * (d + 4)) ^ E_brav) * (Nat.log 2 (m + 2) + 1) ^ (E_brav + 1) := by
+          ring
   exact (((QuasipolynomiallyBounded.const C_pad).mul hkw_qp).mul
     (.of_polynomiallyBounded (by fun_prop))).eventually_le_two_pow_nthRoot (Nat.pos_of_ne_zero hr0)
 
 /-- Braverman `k`-wise independent polynomial-hash soundness bound for `ac0CappPad`. -/
 private theorem ac0CappPad_err_le_one_twelfth {d Δ m : ℕ} (c : Circuit Unbounded.signature m 1)
-    (hc : c.size ≤ (m + 1) ^ d ∧ c.depth ≤ Δ ∧ c.FanInAtMost ((m + 1) ^ d)) :
-    |ac0CappPad d Δ (⟨m, c⟩, 2 ^ (Braverman.ac0Independence d Δ m * Braverman.ac0FieldWidth m)) -
+    (hc : c.size ≤ (m + 1) ^ d ∧ c.depth ≤ Δ) :
+    |ac0CappPad d Δ (⟨m, c⟩, 2 ^ Braverman.seedLen d Δ m) -
       (c.satCount Unbounded.interpretation : ℚ) / (2 : ℚ) ^ m| ≤ 1 / 12 := by
   set k := Braverman.ac0Independence d Δ m
   set w := Braverman.ac0FieldWidth m
-  have hq1 : 1 ≤ Braverman.ac0ParamQ d m := le_trans (by decide) (le_max_right _ _)
-  have hk1 : 1 ≤ k := by
-    dsimp only [k, Braverman.ac0Independence, Braverman.independence, Braverman.level]
-    exact Nat.mul_pos (by decide)
-      (Nat.add_pos_right _ (Nat.mul_pos (Nat.mul_pos (by decide) (by omega))
-        (Nat.pow_pos (by omega))))
-  have hpad_eq : ac0CappPad d Δ (⟨m, c⟩, 2 ^ (k * w)) =
-      (#{z : BitString (k * w) |
+  have hk1 : 1 ≤ k := (by decide : 1 ≤ 4).trans (Braverman.four_le_ac0Independence d Δ m)
+  have hpad_eq : ac0CappPad d Δ (⟨m, c⟩, 2 ^ Braverman.seedLen d Δ m) =
+      (#{z : BitString (Braverman.seedLen d Δ m) |
           c.eval Unbounded.interpretation
-            (BitString.ofList m
-              (Braverman.polyHashBits (fieldTable w) m w
-                (Braverman.seedCoeffs k w (List.ofFn z)))) 0 = true} : ℚ) /
-        ((2 ^ (k * w) : ℕ) : ℚ) := by
-    dsimp only [ac0CappPad]
+            (BitString.ofList m (Braverman.polyHashPRG d Δ m (List.ofFn z))) 0 = true} : ℚ) /
+        ((2 ^ Braverman.seedLen d Δ m : ℕ) : ℚ) := by
+    dsimp only [ac0CappPad, Braverman.seedLen, Braverman.polyHashPRG]
     rw [Nat.log_pow Nat.one_lt_two _, min_eq_left (Nat.le_mul_of_pos_left w hk1), min_self,
       ← List.countP_eq_length_filter, BitString.countP_enumList]
+    rfl
   rw [hpad_eq]
   exact Rat.cast_le (K := ℝ).1 (by
     simpa only [Rat.cast_abs, Rat.cast_sub, Rat.cast_div, Rat.cast_natCast, Rat.cast_pow,
       Rat.cast_ofNat, Rat.cast_one, Nat.cast_pow, Nat.cast_ofNat] using
-      Braverman.polyHashBits_fools c hc)
+      (Braverman.polyHashPRG_fools c hc.1 hc.2).trans
+        ((Braverman.one_div_two_pow_ac0ParamQ_le d m).trans
+          ((min_le_left _ _).trans (by norm_num))))
 
 /-- **Unconditional zero-advice deterministic infinitely-often subexponential `AC⁰`-`CAPP`**
 ([Braverman2010]; [Vadhan2012], Section 3.5.5).
@@ -276,13 +254,11 @@ theorem hasIOSubexpDetCAPP_AC0_unconditional : HasIOSubexpDetCAPPForAC0 := by
   intro d Δ r hr
   have hr0 : r ≠ 0 := by omega
   let ν (p : Σ n, Circuit Unbounded.signature n 1) : ℕ :=
-    Braverman.ac0Independence d Δ p.1 * Braverman.ac0FieldWidth p.1
-  have hν_pt : ComputableInPolyTime ν (Unbounded.encCircuit 1) encUnary := by
-    have hm := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.signature)
-      Unbounded.encOp 1).fst'
-    have _ := (Braverman.computableInPolyTime_ac0Independence d Δ).comp hm
-    have _ := Braverman.computableInPolyTime_ac0FieldWidth.comp hm
-    polytime [ν]
+    Braverman.seedLen d Δ p.1
+  have hν_pt : ComputableInPolyTime ν (Unbounded.encCircuit 1) encUnary :=
+    (Braverman.computableInPolyTime_seedLen d Δ).comp
+      ((Circuit.computableInPolyTime_arity_code (σ := Unbounded.signature)
+        Unbounded.encOp 1).fst')
   obtain ⟨C_pad, D_pad, hpadO⟩ :=
     (computableInPolyTime_ac0CappPad d Δ).exists_computableInO_pad hν_pt
   let E_ac0 (m : ℕ) : ℕ :=
@@ -295,7 +271,7 @@ theorem hasIOSubexpDetCAPP_AC0_unconditional : HasIOSubexpDetCAPPForAC0 := by
     (Unbounded.length_encCircuit_le_of_fanInAtMost c hc.2.2).trans (Nat.add_le_add_left
       (Nat.mul_le_mul (Nat.mul_le_mul_left _ (by have := hc.1; omega))
         (by have := hc.1; omega)) _)
-  refine ⟨?_, ac0CappPad_err_le_one_twelfth c hc⟩
+  refine ⟨?_, ac0CappPad_err_le_one_twelfth c ⟨hc.1, hc.2.1⟩⟩
   have hstep :=
     (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hclen 1) D_pad)).trans htime_m
   dsimp only [ν] at hstep ⊢; omega
