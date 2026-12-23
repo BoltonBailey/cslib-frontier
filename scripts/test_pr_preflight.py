@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 from pathlib import Path
@@ -790,6 +791,10 @@ class RepoCheckPlanningAndRenderingTests(unittest.TestCase):
         )
         names_manual = [s.name for s in pf.plan_repo_checks(ROOT, snap_manual)]
         self.assertEqual(names_manual, ["operator-manual"])
+        for path in ("results/README.md", "CslibFrontier/Crypto/AGENTS.md"):
+            snap = dataclasses.replace(snap_manual, modified=(path,))
+            self.assertIn("operator-manual",
+                          [s.name for s in pf.plan_repo_checks(ROOT, snap)], path)
 
     def test_plan_repo_checks_under_head_forwards_ref_and_skips_wt_only_scripts(self) -> None:
         snap_head = pf.DiffSnapshot(

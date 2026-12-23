@@ -19,6 +19,9 @@ its own text (markup, lists, reference definitions, links that leave the reposit
 to other frozen pages, and of its place in the book and the link graph. Its links to Lean source
 and to maintained pages are not checked, because edits elsewhere would break them, and
 `--fix-anchors` does not rewrite it. Links from maintained pages into frozen ones are checked.
+
+Local links in `results/*.md` and the `CslibFrontier/**/AGENTS.md` area guides are checked too: the
+linked file and any Markdown heading must exist. Their `File.lean#L<n>` line numbers are not checked.
 """
 from __future__ import annotations
 
@@ -195,7 +198,11 @@ def anchors(text: str) -> set[str]:
     active = prose(text)
     found = set(re.findall(r'<a\s+(?:[^>]*?\s)?id=["\']([^"\']+)', active))
     counts: dict[str, int] = {}
-    for heading in re.findall(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$", active, re.M):
+    # Match headings before removing code: a prose line may start with code such as `## Name`.
+    unfenced = "\n".join(line for _, line, fenced in fenced_lines(text) if not fenced)
+    for heading in re.findall(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$", unfenced, re.M):
+        # Code in a heading is part of its ID; its brackets are not a link, HTML tag or entity.
+        heading = CODE_SPAN.sub(lambda span: re.sub(r"[`<>\[\]()&]", "", span[0]), heading)
         heading = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", heading)
         heading = re.sub(r"<[^>]+>", "", html.unescape(heading)).lower()
         slug = re.sub(r"[^\w\-\s]", "", heading).replace(" ", "-")
@@ -612,6 +619,34 @@ def check(repo: Path, manual: Path | None = None) -> dict:
             "external_links_fetched": False, "historical_revision_checked": False}
 
 
+def check_document_links(repo: Path) -> tuple[int, list[str]]:
+    """Count the local links in the results pages and area guides, and list the broken ones.
+
+    Separate from `check`, which `build_operator_manual.py` also runs: these pages are not in the
+    manuals, so a broken link in one does not stop that script. The PDF workflow runs this file's
+    command first, so it does fail there.
+    """
+    repo = repo.resolve()
+    heading_ids = cache(lambda path: anchors(path.read_text()))
+    checked, errors = 0, []
+    for doc in sorted([*repo.glob("results/*.md"), *repo.glob("CslibFrontier/**/AGENTS.md")]):
+        name = doc.relative_to(repo).as_posix()
+        for url in links(doc.read_text())[0]:
+            parsed = urlsplit(html.unescape(url))
+            if parsed.scheme or parsed.netloc:
+                continue
+            checked += 1
+            target = (doc.parent / unquote(parsed.path)).resolve() if parsed.path else doc
+            fragment = unquote(parsed.fragment)
+            if not within(target, repo):
+                errors.append(f"{name}: local link escapes repository: {url}")
+            elif not target.exists():
+                errors.append(f"{name}: missing local link: {url}")
+            elif fragment and target.suffix == ".md" and fragment not in heading_ids(target):
+                errors.append(f"{name}: missing Markdown anchor: {url}")
+    return checked, errors
+
+
 def fix_anchors(repo: Path, manual: Path | None = None) -> list[dict[str, str]]:
     """Repoint drifted `[Ns.name](File.lean#Ln)` links to the declaration's current header start
     line when uniquely identified.
@@ -691,6 +726,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     fixes = fix_anchors(args.repo, args.manual) if args.fix_anchors else None
     result = check(args.repo, args.manual)
+    result["document_links_checked"], document_errors = check_document_links(args.repo)
+    if document_errors:
+        result["errors"] += document_errors
+        result["status"] = "fail"
     if fixes is not None:
         result["fixed_anchors"] = fixes
     encoded = json.dumps(result, indent=2) + "\n"

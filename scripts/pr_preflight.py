@@ -29,8 +29,8 @@ Run BEFORE `git push` / `gh pr create` to verify:
    `check_foundations_layering.py`, `check_hub_impact.py`, `proof_lengths.py` with explicit
    `>100L` standalone and single-use `private` split-chain highlights,
    `results_registry.py --from-source`, `check_bib_sources.py --check`, and
-   `check_operator_manual.py` when `manual/` files change). With `--with-lean`, also runs
-   `proof_copies.py` plus freshness-gated compiled checks (`parallel_defs.py` for definitions and
+   `check_operator_manual.py` when `manual/`, `results/*.md` or area-guide `AGENTS.md` files
+   change). With `--with-lean`, also runs `proof_copies.py` plus freshness-gated compiled checks (`parallel_defs.py` for definitions and
    `--theorems`, and all four `frontier_lint.py` modes: `tactics`, `dead-code`,
    `dead-code --pure-imports`, `projections`), skipping cleanly whenever `.lake` outputs or
    `.lake/build/bin/frontier_lint` are absent or stale.
@@ -2622,7 +2622,12 @@ def plan_repo_checks(
     ]
     changed_results = [p for p in changed if p.startswith("CslibFrontierResults/")]
     changed_bib = any(is_bib_path(p) or sf.is_sources_path(p) for p in changed)
-    changed_manual = any(p.startswith("manual/") for p in changed)
+    changed_manual = any(
+        p.startswith("manual/")
+        or (p.startswith("results/") and p.endswith(".md"))
+        or is_subtree_agents_md(p)
+        for p in changed
+    )
     changed_enc_base = "scripts/encoding_readability_baseline.json" in changed
     changed_metadata = any(
         p in ("AGENTS.md", "ROADMAP.md")

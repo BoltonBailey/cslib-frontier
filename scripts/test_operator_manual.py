@@ -16,7 +16,8 @@ import build_operator_manual
 from build_operator_manual import main as build_main
 from check_operator_manual import (LABEL_LOCATOR, LIST_AFTER_PARAGRAPH, MISNAMED_SOURCE_ANCHOR,
                                    SOURCES_LINE_FORMAT, STALE_SOURCE_ANCHOR, book_input_errors,
-                                   check, comment_depths, fix_anchors, frozen,
+                                   anchors, check, check_document_links, comment_depths,
+                                   fix_anchors, frozen,
                                    lists_after_paragraphs, main as check_main, source_anchor_error)
 import sources_format
 
@@ -559,6 +560,62 @@ class ManualChecks(unittest.TestCase):
         self.assertEqual([fix["document"] for fix in fixes], ["workflows/first.md"])
         self.assertEqual(page.read_text(), before)
         self.assertEqual(self.errors(), [])
+
+
+class DocumentLinks(unittest.TestCase):
+    """Local links in the results pages and area guides."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix="cslib-frontier-document-links-")
+        self.addCleanup(temp.cleanup)
+        self.repo = Path(temp.name)
+        self.write("results/README.md", "# Results\n\n## Remaining work\n")
+        self.write("CslibFrontier/Area/Basic.lean", "module\n")
+
+    def write(self, name, text):
+        path = self.repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def test_working_links_pass(self):
+        self.write("results/book.md", "# Book\n\n[a](README.md#remaining-work) [b](#book) "
+                   "[c](../CslibFrontier/Area/Basic.lean#L999) [d](https://example.com/x#y)\n\n"
+                   "`[code](absent.md)`\n")
+        self.write("CslibFrontier/Area/AGENTS.md", "[a](Basic.lean) [b](../../results/book.md)\n")
+        self.assertEqual(check_document_links(self.repo), (5, []))
+
+    def test_code_in_a_heading_is_part_of_its_anchor(self):
+        self.write("results/README.md", "## Registered `simp`, `List<Nat>` and `[a](b)` sets\n"
+                   "```\n## Fenced\n```\n")
+        self.write("results/book.md", "[a](README.md#registered-simp-listnat-and-ab-sets) "
+                   "[b](README.md#registered---and--sets) [c](README.md#fenced)\n")
+        self.assertEqual(check_document_links(self.repo)[1], [
+            "results/book.md: missing Markdown anchor: README.md#registered---and--sets",
+            "results/book.md: missing Markdown anchor: README.md#fenced",
+        ])
+
+    def test_prose_starting_with_code_is_not_a_heading(self):
+        text = "`## Inline` starts a prose line.\n\n## Inline\n\n## Using `&lt;T&gt;`\n"
+        self.assertEqual(anchors(text), {"inline", "using-lttgt"})
+
+    def test_broken_links_name_the_document(self):
+        self.write("results/book.md", "[a](README.md#old-heading)\n")
+        self.write("CslibFrontier/Area/Sub/AGENTS.md", "[a](Moved.lean) [b](../../../../x.md)\n")
+        self.assertEqual(check_document_links(self.repo)[1], [
+            "CslibFrontier/Area/Sub/AGENTS.md: missing local link: Moved.lean",
+            "CslibFrontier/Area/Sub/AGENTS.md: local link escapes repository: ../../../../x.md",
+            "results/book.md: missing Markdown anchor: README.md#old-heading",
+        ])
+
+    def test_command_fails_on_a_broken_link(self):
+        clean = {"status": "pass", "errors": []}
+        for target, status in (("README.md", 0), ("absent.md", 1)):
+            self.write("results/book.md", f"[a]({target})\n")
+            output = io.StringIO()
+            with mock.patch("check_operator_manual.check", return_value=dict(clean, errors=[])), \
+                    contextlib.redirect_stdout(output):
+                self.assertEqual(check_main(["--repo", str(self.repo)]), status)
+            self.assertEqual(json.loads(output.getvalue())["status"], "fail" if status else "pass")
 
 
 class SourceLineAnchors(unittest.TestCase):
