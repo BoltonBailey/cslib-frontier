@@ -43,7 +43,7 @@ theorem observed_commands_of_slots (emit : EventOutput.Family)
     (y : BitString (t * rowWidth r (busWidth r w s.pc t))) (z : JobPath r)
     (hz : observed emit addr sel cmp family alu w p t s advice xs y = some z) :
     z.commands = (physicalSlots emit addr sel cmp family alu w p t s advice xs y).filterMap id := by
-  unfold observed at hz
+  unfold observed exteriorPath at hz
   dsimp only at hz
   split_ifs at hz
   obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp hz
