@@ -165,30 +165,6 @@ theorem structValid_updateTopWeight (lbl : BlossomLabel) (Δ : ℕ) {b : Blossom
     rw [structValid_node_iff] at hb
     cases lbl <;> simp only [updateTopWeight, structValid_node_iff] <;> exact hb
 
-/-- Every nested odd set in `b.oddSetEntries` is a subset of `b.verts`. -/
-theorem subset_verts_of_mem_oddSetEntries :
-    ∀ {b : Blossom n} {p : Finset (Fin n) × ℕ}, p ∈ b.oddSetEntries → p.1 ⊆ b.verts
-  | .leaf _, _, hp => by rw [oddSetEntries_leaf] at hp; cases hp
-  | .node w head tail, p, hp => by
-    rw [oddSetEntries_node, List.mem_cons] at hp
-    rcases hp with rfl | hp
-    · exact Finset.Subset.refl _
-    · rw [List.mem_flatMap] at hp
-      obtain ⟨s, hs, hsp⟩ := hp
-      have hsz := sizeOf_sub_lt_node_of_mem w head tail hs
-      have hsub := subset_verts_of_mem_oddSetEntries hsp
-      intro v hv
-      exact mem_verts_node_iff.mpr ⟨s, hs, hsub hv⟩
-termination_by b => sizeOf b
-decreasing_by simpa only [Blossom.node.sizeOf_spec] using hsz
-
-/-- Every nested odd set in `b.toOddSets hb` is a subset of `b.verts`. -/
-theorem subset_verts_of_mem_toOddSets {b : Blossom n} (hb : b.StructValid) {B : OddSet n}
-    (hB : B ∈ b.toOddSets hb) : B.verts ⊆ b.verts := by
-  simp only [toOddSets, List.mem_map, List.mem_attach, true_and, Subtype.exists] at hB
-  obtain ⟨p, hp, rfl⟩ := hB
-  exact subset_verts_of_mem_oddSetEntries hp
-
 end Blossom
 
 namespace DualState
