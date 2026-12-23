@@ -7,14 +7,15 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexHistory
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexIteration
 
 /-!
 # Recovering a block from layout bits
 
 Starting at a fixed level, the layout determines the next numbered route.
 A list of these bits identifies the entire shrinking history and the
-restored level when the refresh parameters are fixed.
+restored level when the refresh parameters are fixed. Listing them block by
+block identifies an iteration of blocks and its terminal level.
 -/
 
 @[expose] public section
@@ -126,5 +127,40 @@ theorem eq_of_layouts {F₁ F₂ : Level (beforeRefresh js n * 2 ^ port) d₀ su
   exact ⟨rfl, HEq.rfl⟩
 
 end BlockVertexHistory
+
+namespace BlockTables.VertexIteration
+
+variable {K D : Type} [Fintype D] {B : BlockTables K D}
+
+/-- The layout bits of every shrinking level of every block, block by block. -/
+def layouts {r t n : ℕ} {L : Level n (2 ^ B.degrees.headD B.port) (B.inputLanes r t)}
+    {F : Level (B.outputBases t n) (2 ^ B.degrees.headD B.port) r} :
+    VertexIteration B r t L F → List (List Bool)
+  | .nil _ => []
+  | .cons block rest => block.layouts :: layouts rest
+
+/-- **An iteration is fixed by its layout bits.** Two iterations from the same level with the
+same layout bits reach the same terminal level and are equal. -/
+theorem eq_of_layouts {r t n : ℕ} {L : Level n (2 ^ B.degrees.headD B.port) (B.inputLanes r t)}
+    {F₁ F₂ : Level (B.outputBases t n) (2 ^ B.degrees.headD B.port) r}
+    (h₁ : VertexIteration B r t L F₁) (h₂ : VertexIteration B r t L F₂)
+    (h : h₁.layouts = h₂.layouts) : F₁ = F₂ ∧ HEq h₁ h₂ := by
+  induction h₁ with
+  | nil L =>
+    cases h₂
+    exact ⟨rfl, HEq.rfl⟩
+  | cons block rest ih =>
+    cases h₂ with
+    | cons block' rest' =>
+      simp only [layouts, List.cons.injEq] at h
+      obtain ⟨same, blocks⟩ := BlockVertexHistory.eq_of_layouts block block' h.1
+      subst same
+      cases eq_of_heq blocks
+      obtain ⟨last, tails⟩ := ih rest' h.2
+      subst last
+      cases eq_of_heq tails
+      exact ⟨rfl, HEq.rfl⟩
+
+end BlockTables.VertexIteration
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
