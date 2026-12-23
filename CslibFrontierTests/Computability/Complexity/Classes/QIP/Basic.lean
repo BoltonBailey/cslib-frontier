@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Complexity.Classes.QIP.IP
 import CslibFrontier.Computability.Complexity.Classes.QIP.MatrixWeightsSDP
 import CslibFrontier.Computability.Complexity.Classes.QIP.MMWUGapSolver
 import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization
+import CslibFrontier.Computability.Complexity.Classes.QIP.PerfectCompleteness
 import CslibFrontier.Computability.Complexity.Classes.QIP.Purification
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Exponential
 import CslibFrontier.Tactic.PolyTime
@@ -593,6 +594,126 @@ example :
       (by simp [hadamardCoinVerifier])
 
 end CslibFrontierTests.Computability.Complexity.Classes.QIP.Parallelization
+
+namespace CslibFrontierTests.Computability.Complexity.Classes.QIP.PerfectCompleteness
+
+open Cslib.Quantum
+open CslibFrontierTests.Computability.Complexity.Classes.QIP.Basic
+
+/-- A 2-qubit `m`-message verifier accepting on the private outcomes in `S` with identity steps. -/
+private noncomputable def constVerifier (m : ℕ) (S : Finset Bool) : QIPVerifier m Bool Bool where
+  v0 := false
+  m0 := false
+  acc := S
+  step _ := 1
+
+private theorem acceptProb_constVerifier_empty {m : ℕ} {PReg : Type*} [Fintype PReg]
+    [DecidableEq PReg] (P : UnitaryProver (constVerifier m ∅) PReg) : P.acceptProb = 0 := by
+  simp [UnitaryProver.acceptProb, acceptProbVec, measureProb, constVerifier]
+
+private theorem acceptProb_constVerifier_univ {m : ℕ} {PReg : Type*} [Fintype PReg]
+    [DecidableEq PReg] (P : UnitaryProver (constVerifier m Finset.univ) PReg) :
+    P.acceptProb = 1 := by
+  have h := measureProb_univ P.finalState
+  rw [show ‖P.finalState‖ = 1 from P.norm_stateAfter _ _, one_pow] at h
+  simpa [UnitaryProver.acceptProb, acceptProbVec, constVerifier] using h
+
+private theorem qipUnitaryValue_constVerifier_empty (m : ℕ) :
+    qipUnitaryValue (constVerifier m ∅) = 0 :=
+  le_antisymm ((qipUnitaryValue_le_iff _).mpr fun _ P => (acceptProb_constVerifier_empty P).le)
+    (qipUnitaryValue_nonneg _)
+
+/-- Boundary `m = 0` through `padZeroToTwo`, and tightness of the soundness bound at `b = 0`:
+padding the always-rejecting `0`-message verifier and applying `toPerfectCompleteness` with
+`a = 1 / 3` gives value exactly `1 - a = 2 / 3`. -/
+example :
+    qipUnitaryValue (toPerfectCompleteness (padZeroToTwo (constVerifier 0 ∅)) (1 / 3)
+      (by norm_num) (by norm_num)) = 2 / 3 := by
+  have hV : qipUnitaryValue (padZeroToTwo (constVerifier 0 ∅)) = 0 := by
+    rw [qipUnitaryValue_padZeroToTwo, qipUnitaryValue_constVerifier_empty]
+  refine le_antisymm ?_ ?_
+  · have h := (toPerfectCompleteness_soundness _ (1 / 3) (by norm_num) (by norm_num) hV.le
+      (by norm_num)).1
+    rw [mul_zero, Real.sqrt_zero, zero_add, sub_zero, mul_one, Real.sq_sqrt (by norm_num)] at h
+    linarith
+  · obtain ⟨Q, hQ⟩ := toPerfectCompleteness_completeness _ (by norm_num) (1 / 3) (by norm_num)
+      (by norm_num) (trivialUnitaryProver (padZeroToTwo (constVerifier 0 ∅))) zero_le_one le_rfl
+    have hp : (trivialUnitaryProver (padZeroToTwo (constVerifier 0 ∅))).acceptProb = 0 :=
+      le_antisymm (hV ▸ acceptProb_le_qipUnitaryValue _ _) (by
+        unfold UnitaryProver.acceptProb acceptProbVec
+        exact measureProb_nonneg _ _)
+    rw [hp, one_mul, mul_zero, Real.sqrt_zero, zero_add, sub_zero, mul_one,
+      Real.sq_sqrt (by norm_num)] at hQ
+    linarith [acceptProb_le_qipUnitaryValue _ Q]
+
+/-- Boundaries `a = 0` (with acceptance probability `0`) and `a = 1` (with acceptance probability
+`1`), and dilution `a = 1 / 2 < 1` at `m = 1`: each admits a prover accepting with probability
+exactly `1`. -/
+example :
+    (∃ Q : UnitaryProver (toPerfectCompleteness (constVerifier 1 ∅) 0 le_rfl zero_le_one) (Fin 1),
+      Q.acceptProb = 1) ∧
+    (∃ Q : UnitaryProver (toPerfectCompleteness (constVerifier 1 Finset.univ) 1 zero_le_one le_rfl)
+      (Fin 1), Q.acceptProb = 1) ∧
+    ∃ Q : UnitaryProver (toPerfectCompleteness (constVerifier 1 Finset.univ) (1 / 2)
+      (by norm_num) (by norm_num)) (Fin 1), Q.acceptProb = 1 :=
+  ⟨toPerfectCompleteness_perfect _ le_rfl 0 _ _ (trivialUnitaryProver _)
+      (acceptProb_constVerifier_empty _).ge,
+    toPerfectCompleteness_perfect _ le_rfl 1 _ _ (trivialUnitaryProver _)
+      (acceptProb_constVerifier_univ _).ge,
+    toPerfectCompleteness_perfect _ le_rfl _ _ _ (trivialUnitaryProver _) (by
+      rw [acceptProb_constVerifier_univ]
+      norm_num)⟩
+
+/-- On the 2-qubit `hadamardCoinVerifier 3` (`qipUnitaryValue = 1 / 2`), `a = 1 / 2` yields perfect
+completeness (`acceptProb = 1`), and `a = 3 / 4` gives value exactly
+`(√(3 / 4 · 1 / 2) + √(1 / 4 · 1 / 2))²` (tightness at an intermediate value). -/
+example :
+    (∃ Q : UnitaryProver (toPerfectCompleteness (hadamardCoinVerifier 3) (1 / 2) (by norm_num)
+      (by norm_num)) (Fin 1), Q.acceptProb = 1) ∧
+    qipUnitaryValue (toPerfectCompleteness (hadamardCoinVerifier 3) (3 / 4) (by norm_num)
+      (by norm_num)) =
+      (Real.sqrt (3 / 4 * (1 / 2)) + Real.sqrt ((1 - 3 / 4) * (1 - 1 / 2))) ^ 2 := by
+  refine ⟨toPerfectCompleteness_perfect _ (by decide) _ _ _ (trivialUnitaryProver _)
+      (acceptProb_hadamardCoinVerifier _).ge, le_antisymm ?_ ?_⟩
+  · exact (toPerfectCompleteness_soundness _ (3 / 4) (by norm_num) (by norm_num)
+      (qipUnitaryValue_hadamardCoinVerifier 3).le (by norm_num)).1
+  · obtain ⟨Q, hQ⟩ := toPerfectCompleteness_completeness _ (by decide) (3 / 4) (by norm_num)
+      (by norm_num) (trivialUnitaryProver (hadamardCoinVerifier 3)) zero_le_one le_rfl
+    rw [acceptProb_hadamardCoinVerifier, one_mul] at hQ
+    exact hQ ▸ acceptProb_le_qipUnitaryValue _ Q
+
+/-- Even `m = 2`: interactive `swapVerifier 2` (`qipUnitaryValue = 1`) achieves completeness `1`
+under `a = 1 / 2`, while `constVerifier 2 ∅` has soundness at most `8 / 9` (`a = 2 / 3, b = 1 / 3`)
+and `35 / 36` (`a = 1 / 2, b = 1 / 3`). -/
+example :
+    (∃ Q : UnitaryProver (toPerfectCompleteness (swapVerifier 2) (1 / 2) (by norm_num)
+      (by norm_num)) (Fin 1), Q.acceptProb = 1) ∧
+    qipUnitaryValue (toPerfectCompleteness (constVerifier 2 ∅) (2 / 3) (by norm_num)
+      (by norm_num)) ≤ 8 / 9 ∧
+    qipUnitaryValue (toPerfectCompleteness (constVerifier 2 ∅) (1 / 2) (by norm_num)
+      (by norm_num)) ≤ 35 / 36 := by
+  have hV : qipUnitaryValue (constVerifier 2 ∅) ≤ 1 / 3 := by
+    rw [qipUnitaryValue_constVerifier_empty]
+    norm_num
+  refine ⟨toPerfectCompleteness_perfect _ (by decide) _ _ _ (honestSwapProver 2) (by
+      rw [acceptProb_honestSwapProver (by decide)]
+      norm_num),
+    (toPerfectCompleteness_soundness _ _ _ _ hV (by norm_num)).2.trans (by norm_num),
+    (toPerfectCompleteness_soundness _ _ _ _ hV (by norm_num)).2.trans (by norm_num)⟩
+
+/-- End-to-end `3`-message reduction: `10` parallel repetitions drive soundness of the rejecting
+`1`-message verifier at `a = 1` to at most `1 / 3`, while `swapVerifier 2` at `a = 1 / 2` keeps a
+prover accepting with probability exactly `1`. -/
+example :
+    qipUnitaryValue (toThreeMessagePerfect (constVerifier 1 ∅) 1 zero_le_one le_rfl 10) ≤ 1 / 3 ∧
+    ∃ (d : ℕ) (Q : UnitaryProver (toThreeMessagePerfect (swapVerifier 2) (1 / 2)
+      (by norm_num) (by norm_num) 10) (Fin 10 → Fin (d + 1))), Q.acceptProb = 1 := by
+  refine ⟨(toThreeMessagePerfect_soundness _ 1 _ _ 10
+    (qipUnitaryValue_constVerifier_empty 1).le zero_le_one).trans (by norm_num), ?_⟩
+  exact (toThreeMessagePerfect_completeness _ (by decide) _ _ _ 10).1
+    ⟨0, honestSwapProver 2, by rw [acceptProb_honestSwapProver (by decide)]; norm_num⟩
+
+end CslibFrontierTests.Computability.Complexity.Classes.QIP.PerfectCompleteness
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.QIP.Purification
 
