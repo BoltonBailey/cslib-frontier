@@ -403,23 +403,29 @@ def processorSlots (program : Desc) (n : ℕ) : List (Bool ⊕ Fin (n / 8)) :=
   let body := pins ++ dataSlots (List.ofFn id) ++ [.inl false]
   body ++ List.replicate (n - body.length) (.inl false)
 
+private theorem dataSlots_length {α : Type} (xs : List α) :
+    (dataSlots xs).length = 2 * xs.length := by
+  simp [dataSlots, List.length_flatMap, Nat.mul_comm]
+
+/-- Wiring the raw chunk bits into the template gives the pinned prefix, the doubled chunk, then
+`false` bits. -/
+theorem processorSlots_map (program : Desc) (n : ℕ) (bits : BitString (n / 8)) :
+    (processorSlots program n).map (Sum.elim id bits) =
+      processorSlotPrefix program n ++ doubled (List.ofFn bits) ++ false ::
+        List.replicate (n - ((processorSlotPrefix program n).length + 2 * (n / 8) + 1)) false := by
+  simp [processorSlots, map_dataSlots, dataSlots_length, List.map_ofFn, Function.comp_def,
+    Nat.add_assoc]
+
 /-- Wiring the raw chunk to the processor template produces its literal signed input word. -/
 theorem processorSlots_eval (program : Desc) (n : ℕ) (bits : BitString (n / 8)) :
     (processorSlots program n).map (Sum.elim id bits) =
       processorWord program n (List.ofFn bits) := by
-  let pre := processorSlotPrefix program n
-  let word : List (Bool ⊕ Fin (n / 8)) :=
-    pre.map Sum.inl ++ dataSlots (List.ofFn id) ++ [.inl false]
-  have hmap : word.map (Sum.elim id bits) = pre ++ doubled (List.ofFn bits) ++ [false] := by
-    simp [word, List.map_append, map_dataSlots, List.map_ofFn, Function.comp_def]
-  have hlen := congrArg List.length hmap
-  rw [List.length_map] at hlen
-  change (word ++ List.replicate (n - word.length) (Sum.inl false)).map (Sum.elim id bits) = _
-  rw [List.map_append, hmap, List.map_replicate, hlen]
-  simp only [processorWord, chunk_bits_append n (List.ofFn bits), delimit_eq_doubled
-    (eChunkInput (processorChunkInput n []) ++ List.ofFn bits), doubled_append, pre,
-    processorSlotPrefix,
-    List.append_assoc, Sum.elim_inl, id_eq]
+  have h : (doubled (List.ofFn bits)).length = 2 * (n / 8) := by
+    simp [doubled, List.length_flatMap, Function.comp_def, Nat.mul_comm]
+  rw [processorSlots_map, processorWord]
+  simp only [chunk_bits_append n (List.ofFn bits), delimit_eq_doubled (_ ++ _), doubled_append,
+    processorSlotPrefix, List.append_assoc, List.length_append, List.cons_append, List.nil_append,
+    List.length_singleton, h, Nat.add_assoc]
 
 /-- The pinned wiring has precisely the number of input slots of its physical processor. -/
 theorem processorSlots_length (program : Desc) (n : ℕ) (hn : 4096 ≤ n)
@@ -429,10 +435,6 @@ theorem processorSlots_length (program : Desc) (n : ℕ) (hn : 4096 ≤ n)
   have h := (congrArg List.length (processorSlots_eval program n bits)).trans
     (processorWord_length program n hn hp (List.ofFn bits) List.length_ofFn)
   simpa only [List.length_map] using h
-
-private theorem dataSlots_length {α : Type} (xs : List α) :
-    (dataSlots xs).length = 2 * xs.length := by
-  simp [dataSlots, List.length_flatMap, Nat.mul_comm]
 
 private theorem dataSlots_getElem?_eq_inr_iff {m j : ℕ} (i : Fin m) :
     (dataSlots (List.ofFn (id : Fin m → Fin m)))[j]? = some (.inr i) ↔ j = 2 * i.val + 1 := by

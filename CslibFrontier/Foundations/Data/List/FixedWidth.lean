@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Logic.Function.Defs
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.RowMajor
 
 /-!
 # Concatenations of blocks of one length
@@ -38,6 +39,8 @@ because a code word may be empty.
   concatenation of self-delimiting code words are equal.
 * `Cslib.ForMathlib.List.flatMap_append_inj_of_length_eq`: the same cancellation also identifies
   a trailing suffix.
+* `Cslib.ForMathlib.List.getElem?_flatMap_of_forall_length_eq`: entry `i` of a concatenation of
+  blocks of length `m` is entry `i % m` of block `i / m`.
 -/
 
 public section
@@ -97,5 +100,26 @@ theorem flatMap_eq_flatMap_iff_of_forall_length_eq {α β : Type*} {l : List α}
     rw [List.flatMap_cons, List.flatMap_cons] at e
     obtain ⟨e1, e2⟩ := List.append_inj e (h a List.mem_cons_self)
     exact List.forall_mem_cons.2 ⟨e1, ih (fun b hb => h b (List.mem_cons_of_mem _ hb)) e2⟩
+
+/-- In a concatenation of blocks of length `m`, entry `i` is entry `i % m` of block `i / m`, and
+there is no entry past the last block. -/
+theorem getElem?_flatMap_of_forall_length_eq {α β : Type*} (xs : List α) (f : α → List β)
+    {m : ℕ} (hf : ∀ x ∈ xs, (f x).length = m) (i : ℕ) :
+    (xs.flatMap f)[i]? = if h : i / m < xs.length then (f xs[i / m])[i % m]? else none := by
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · have hnil : ∀ x ∈ xs, f x = [] := fun x hx => List.eq_nil_of_length_eq_zero (hf x hx)
+    rw [List.flatMap_eq_nil_iff.mpr hnil]
+    split
+    · rw [hnil _ (List.getElem_mem _)]
+      rfl
+    · rfl
+  split
+  next hi =>
+    simpa only [Nat.div_add_mod'] using
+      List.getElem?_flatMap_mul_add xs f m hf hi (Nat.mod_lt i hm)
+  next hi =>
+    apply List.getElem?_eq_none
+    rw [List.length_flatMap_of_forall_length_eq hf]
+    exact (Nat.le_div_iff_mul_le hm).mp (le_of_not_gt hi)
 
 end Cslib.ForMathlib.List
