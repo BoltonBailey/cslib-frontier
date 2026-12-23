@@ -9,10 +9,11 @@ module
 
 import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Affine
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Coincidence
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Hill
 
 /-!
-# The affine and Hill ciphers: keys, known-plaintext attacks and perfect secrecy
+# Classical ciphers: the affine and Hill ciphers, and the coincidences of the Vigenère
 -/
 
 register_result "affine-cipher-keys" where
@@ -234,3 +235,68 @@ register_result "hill-not-perfectly-secret" where
     trivial ring, there is one message and the scheme is perfectly secret. In Shannon's terms the \
     zero block is a residue class of its own; neither Shannon nor Stinson-Paterson says whether \
     the Hill cipher is perfectly secret. No adversary or computational bound."
+
+register_result "vigenere-kappa-test" where
+  title := "The kappa test: a Vigenère cryptogram keeps the plaintext's coincidences at the \
+    multiples of the period and, averaged over keys, has the random rate at every other shift"
+  topic := "cryptography"
+  original := true
+  sources := [
+    { paper := Kullback1938,
+      theorem := "Coincidences between superimposed texts: kept under a common encipherment, \
+        N p on average for N pairs with p the sum of the squared letter probabilities, and the \
+        expected numbers for rows a period apart and for random text (background)",
+      locator := "Revised edition, §24a–f, pp. 81–83; §26b, pp. 84–85" },
+    { paper := Friedman1935,
+      theorem := "The test: repetitions in a column at the true period, and the ratios .066 and \
+        .038 (background)",
+      locator := "p. 11 and its footnote 3" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.collisionCount_eq_sum_coincidencesAt,
+    Cslib.Crypto.Protocols.PerfectSecrecy.sum_iid_mul_coincidencesAt,
+    Cslib.Crypto.Protocols.PerfectSecrecy.coincidencesAt_vigenereWord_of_dvd,
+    Cslib.Crypto.Protocols.PerfectSecrecy.sum_coincidencesAt_vigenereWord,
+    Cslib.Crypto.Protocols.PerfectSecrecy.sum_mul_coincidencesAt_vigenereWord,
+    Cslib.Crypto.Protocols.PerfectSecrecy.sum_collisionCount_vigenereWord]
+  scope := "For a finite additive commutative group G, a keyword Fin p → G with p > 0 and a \
+    message Fin n → G, enciphering cᵢ = mᵢ + k (i mod p). At a shift s that p divides the \
+    cryptogram has exactly the plaintext's coincidences, for every key. At any other shift, \
+    summed over all keys, it has (n − s) |G|^(p − 1), so (n − s) / |G| on average under a \
+    uniformly random key, for every plaintext. Summing over shifts gives the collisions of the \
+    cryptogram over all keys. For n letters drawn independently from a PMF μ, the expected \
+    coincidences at a shift s > 0 are (n − s) ∑ₐ μ(a)². Kullback says that texts enciphered so \
+    that letters the same distance from the start undergo the same encipherment show the same \
+    coincidences as the plaintexts (§24a), the invariance here; that N superimposed pairs give N p \
+    coincidences on average with p the sum of the squared letter probabilities (§24b–f), the \
+    i.i.d. mean here for two independent texts, where for a word against its own shift the pairs \
+    are not independent but the mean is the same; and, for rows of N letters a period apart, the \
+    expected number Np with p = 0.066 for English, and N/26 for random text (§26b). Friedman says \
+    that at the true period the repetitions in a column come from the same secondary alphabet, and \
+    his footnote 3 gives the ratios .066 and .038 from his and Kullback's later analyses. Neither \
+    states the exact counts over all keys for a fixed plaintext, nor the identity between \
+    collisions and coincidences summed over the shifts."
+
+register_result "mutual-index-of-coincidence" where
+  title := "The expected mutual index of coincidence M_g of a shifted column is largest at the \
+    true shift"
+  topic := "cryptography"
+  sources := [
+    { paper := StinsonPaterson2019,
+      theorem := "The mutual index M_g, eq. (2.1), and Exercise 2.22",
+      locator := "4th edition, §2.2.3, p. 47; Exercise 2.22, p. 55" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.sum_iid_mul_mutualIndex,
+    Cslib.Crypto.Protocols.PerfectSecrecy.sum_iid_mul_mutualIndex_le,
+    Cslib.Crypto.Protocols.PerfectSecrecy.sum_iid_mul_mutualIndex_eq_iff]
+  scope := "For a finite additive commutative group G, a PMF μ on G and a column of n > 0 \
+    letters drawn independently from μ and shifted by k, M_g = ∑ₐ μ(a) f_{a+g} / n has expected \
+    value ∑ₐ μ(a) μ(a + g − k), at most the collision probability ∑ₐ μ(a)², with equality \
+    exactly when μ is invariant under the shift by g − k. The book defines M_g over ℤ₂₆ against \
+    English frequencies, says M_g ≈ ∑ pᵢ² = 0.065 when g = kᵢ and usually significantly smaller \
+    otherwise (p. 47), and leaves the justification to Exercise 2.22, whose part (a) is the \
+    rearrangement inequality and part (b) asks why eq. (2.1) is likely to be largest at g = kᵢ. \
+    Here the claims are about the expectation over the column; the equality case is not in the \
+    book."
+

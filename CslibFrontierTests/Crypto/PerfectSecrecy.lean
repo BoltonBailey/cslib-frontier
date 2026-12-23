@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Affine
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Coincidence
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Combination
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Equivocation
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Hill
@@ -41,6 +42,11 @@ Checks for the perfect secrecy characterizations, Shannon ciphers and key equivo
 * the Vigenère cipher: an evaluation of `vigenereWord`; and over `Unit`, with a keyword shorter
   than the message, it is still perfectly secret, so `Nontrivial G` cannot be dropped from
   `vigenereScheme_perfectlySecret_iff`.
+* the Vigenère's coincidences: counts at a shift and collisions of `0101`; at a shift the period
+  does not divide, a cryptogram can lose the plaintext's coincidences, so
+  `coincidencesAt_vigenereWord_of_dvd` needs `p ∣ s`; the count over all keys of period 2 on
+  `ZMod 2`; and under the uniform distribution `M_g` reaches the collision probability at every
+  shift, so the equality case of `sum_iid_mul_mutualIndex_eq_iff` can hold at a wrong shift.
 * the affine cipher: an evaluation of `affine` over `ZMod 26`, and the key `(3, 5)` recovered from
   two letters by `affineSolve`.
 * the Hill cipher: Stinson–Paterson's Example 2.5, `july` enciphered as `DELW`; and with blocks of
@@ -424,6 +430,38 @@ example : (vigenereScheme Unit 2 1).PerfectlySecret := by
   rw [EncScheme.perfectlySecret_iff_ciphertextIndist]
   intro m₀ m₁
   rw [Subsingleton.elim m₀ m₁]
+
+/-! ### Coincidences of the Vigenère cipher -/
+
+/-- `0101` against itself shifted by two agrees in both columns, and shifted by one in none. -/
+example : coincidencesAt 2 (![0, 1, 0, 1] : Fin 4 → ZMod 3) = 2 ∧
+    coincidencesAt 1 (![0, 1, 0, 1] : Fin 4 → ZMod 3) = 0 := by
+  decide
+
+/-- Its collisions are its coincidences over the shifts 1, 2 and 3: `2 + 0 + 0`. -/
+example : collisionCount (![0, 1, 0, 1] : Fin 4 → ZMod 3) = 2 := by
+  decide
+
+/-- Under the key `(0, 1)` the message `000` becomes `010`, with no coincidence at the shift 1
+against the message's two: at a shift the period does not divide, the plaintext's coincidences
+are not kept, so `coincidencesAt_vigenereWord_of_dvd` needs `p ∣ s`. -/
+example : coincidencesAt 1 (vigenereWord (ZMod 2) 3 2 ![0, 1] 0) = 0 ∧
+    coincidencesAt 1 (0 : Fin 3 → ZMod 2) = 2 := by
+  decide
+
+/-- Over the four keys of period 2 on `ZMod 2`, the message `000` has `(3 − 1) · 2 = 4`
+coincidences at the shift 1, as `sum_coincidencesAt_vigenereWord` says. -/
+example : ∑ k : Fin 2 → ZMod 2, coincidencesAt 1 (vigenereWord (ZMod 2) 3 2 k 0) = 4 := by
+  decide
+
+/-- Under the uniform distribution on `ZMod 3` every shift `g` reaches the collision probability,
+so `M_g` can reach it at a wrong shift when `μ` has that symmetry. -/
+example (k g : ZMod 3) :
+    ∑ x, (iid (uniformOfFintype (ZMod 3)) 2 x).toReal *
+        mutualIndex (uniformOfFintype (ZMod 3)) (fun i => x i + k) g =
+      collisionProbability (uniformOfFintype (ZMod 3)) :=
+  (sum_iid_mul_mutualIndex_eq_iff _ two_pos k g).2 fun a => by
+    simp only [uniformOfFintype_apply]
 
 /-! ### The affine cipher -/
 
