@@ -63,24 +63,25 @@ private def label : Option K → Label K
 length `w`. -/
 private def Generates (N : STNU V K G) (l : Option K) (u v : V) (w : G) : Prop :=
   ∃ es, (edgeGraph V K G).IsWalk N.HasEdge u v es ∧
-    Relation.ReflTransGen N.Transforms es [⟨u, label l, w, v⟩]
+    Relation.ReflTransGen (N.Transforms .delayed) es [⟨u, label l, w, v⟩]
 
 variable {N : STNU V K G}
 
 private theorem transforms_append {as as' bs bs' : List (Edge V K G)}
-    (ha : Relation.ReflTransGen N.Transforms as as')
-    (hb : Relation.ReflTransGen N.Transforms bs bs') :
-    Relation.ReflTransGen N.Transforms (as ++ bs) (as' ++ bs') :=
+    (ha : Relation.ReflTransGen (N.Transforms .delayed) as as')
+    (hb : Relation.ReflTransGen (N.Transforms .delayed) bs bs') :
+    Relation.ReflTransGen (N.Transforms .delayed) (as ++ bs) (as' ++ bs') :=
   (PostCorrespondence.reflTransGen_rewrites_append_right ha bs).trans
     (PostCorrespondence.reflTransGen_rewrites_append_left hb as')
 
-private theorem transforms_of_rule {es : List (Edge V K G)} {e : Edge V K G} (h : N.Rule es e) :
-    N.Transforms es [e] :=
+private theorem transforms_of_rule {es : List (Edge V K G)} {e : Edge V K G}
+    (h : N.Rule .delayed es e) :
+    N.Transforms .delayed es [e] :=
   ⟨[], ⟨es, [e]⟩, [], ⟨e, rfl, h⟩, by simp, by simp⟩
 
 private theorem Generates.of_rule₂ {l₁ l₂ l : Option K} {u v y : V} {w₁ w₂ : G}
     (h₁ : N.Generates l₁ u v w₁) (h₂ : N.Generates l₂ v y w₂)
-    (h : N.Rule [⟨u, label l₁, w₁, v⟩, ⟨v, label l₂, w₂, y⟩] ⟨u, label l, w₁ + w₂, y⟩) :
+    (h : N.Rule .delayed [⟨u, label l₁, w₁, v⟩, ⟨v, label l₂, w₂, y⟩] ⟨u, label l, w₁ + w₂, y⟩) :
     N.Generates l u y (w₁ + w₂) := by
   obtain ⟨es₁, p₁, t₁⟩ := h₁
   obtain ⟨es₂, p₂, t₂⟩ := h₂
@@ -99,14 +100,14 @@ private theorem closed_generates : N.Closed N.Generates where
     refine ⟨_, le_rfl, h₁.of_rule₂ h₂ ?_⟩
     cases l with
     | none => exact .noCase ..
-    | some k => exact .upperCase _ _ _ _ _ _ (hd k rfl)
+    | some k => exact .upperCase _ _ _ _ _ _ fun _ => hd k rfl
   lower {l k f w} h hw hl hf := by
     obtain ⟨es, p, t⟩ := h
     refine ⟨_, le_rfl, _ :: es, ⟨rfl, .lower k, p⟩, .tail
       (transforms_append (as := [_]) .refl t) (transforms_of_rule ?_)⟩
     cases l with
-    | none => exact .lowerCase _ _ _ _ _ _ hw hf
-    | some j => exact .crossCase _ _ _ _ _ _ _ hw (hl j rfl) hf
+    | none => exact .lowerCase _ _ _ _ _ _ hw fun _ => hf
+    | some j => exact .crossCase _ _ _ _ _ _ _ hw (hl j rfl) fun _ => hf
   unlabel {k d a z} h hz := by
     obtain ⟨es, p, t⟩ := h
     exact ⟨_, le_rfl, es, p, t.tail (transforms_of_rule (.labelRemoval _ _ _ _ hz))⟩
@@ -151,7 +152,8 @@ private theorem Path.mono {E' : Option K → V → V → G → Prop} {S' : Set K
 private theorem Path.nonneg (hN : ¬ N.HasSRNLoop) {u : V} {w : G}
     (p : Path N.Generates S u u w) : 0 ≤ w := by
   have key : ∀ {u v : V} {w : G}, Path N.Generates S u v w → ∃ es es',
-      (edgeGraph V K G).IsWalk N.HasEdge u v es ∧ Relation.ReflTransGen N.Transforms es es' ∧
+      (edgeGraph V K G).IsWalk N.HasEdge u v es ∧
+      Relation.ReflTransGen (N.Transforms .delayed) es es' ∧
       (∀ e ∈ es', ∀ k, e.label ≠ .lower k) ∧ (edgeGraph V K G).walkWeight es ≤ w := by
     intro u v w p
     induction p with
@@ -160,7 +162,7 @@ private theorem Path.nonneg (hN : ¬ N.HasSRNLoop) {u : V} {w : G}
       obtain ⟨es, p, t⟩ := e
       obtain ⟨fs, fs', q, s, hf, hw'⟩ := ih
       have hes : (edgeGraph V K G).walkWeight es = w := by
-        have : ∀ es', Relation.ReflTransGen N.Transforms es es' →
+        have : ∀ es', Relation.ReflTransGen (N.Transforms .delayed) es es' →
             (edgeGraph V K G).IsWalk (fun _ => True) u v es' ∧
               (edgeGraph V K G).walkWeight es' = (edgeGraph V K G).walkWeight es := by
           intro es' h
@@ -407,7 +409,7 @@ private theorem generates_of_table : ∀ n {l : Option K} {u v : V} {w : G},
       refine (ih ha.symm).of_rule₂ (ih hb.symm) ?_
       cases l with
       | none => exact .noCase ..
-      | some k => exact .upperCase _ _ _ _ _ _ (hd k rfl)
+      | some k => exact .upperCase _ _ _ _ _ _ fun _ => hd k rfl
     · obtain ⟨a, b, ha, hb, rfl⟩ := WithTop.add_eq_coe.mp h
       obtain rfl := WithTop.coe_injective ha
       rw [← hb] at h0
@@ -415,11 +417,11 @@ private theorem generates_of_table : ∀ n {l : Option K} {u v : V} {w : G},
       refine ⟨_ :: es, ⟨rfl, .lower k, p⟩, .tail
         (transforms_append (as := [_]) .refl t) (transforms_of_rule ?_)⟩
       cases l with
-      | none => exact .lowerCase _ _ _ _ _ _ (by exact_mod_cast h0) hf
-      | some j => exact .crossCase _ _ _ _ _ _ _ (by exact_mod_cast h0) (hl j rfl) hf
+      | none => exact .lowerCase _ _ _ _ _ _ (WithTop.coe_le_coe.mp h0) fun _ => hf
+      | some j => exact .crossCase _ _ _ _ _ _ _ (WithTop.coe_le_coe.mp h0) (hl j rfl) fun _ => hf
     · obtain ⟨es, p, t⟩ := ih h
       rw [h] at hz
-      exact ⟨es, p, t.tail 
+      exact ⟨es, p, t.tail
         (transforms_of_rule (.labelRemoval _ _ _ _ (by exact_mod_cast hz)))⟩
 
 /-- The edge `s` of length `w` was generated from the edge `s'` of length `w'`. -/

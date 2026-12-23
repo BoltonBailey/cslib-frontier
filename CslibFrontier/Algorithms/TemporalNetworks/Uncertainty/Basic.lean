@@ -46,13 +46,22 @@ The definitions are those of [Hunsberger2016][Hunsberger2016]: Definition 4 (`ST
   edge in label removal end at the activation of its link. On a path that comes from the graph of
   the network both always hold, since lower-case edges are never generated and a generated
   upper-case edge keeps its target. So this makes no difference to `STNU.HasSRNLoop`.
-* The agent reacts strictly after what it observes, as in the source. Instantaneous reaction, for
-  which the rules have other side conditions, is not treated.
+
+By default the agent reacts strictly after what it observes, as in the source. The definitions take
+a `Reaction`, whose other value lets the agent react at once. They are then those of
+[CairoHunsbergerRizzi2018][CairoHunsbergerRizzi2018], Section 2.1 and Table 1: `<` becomes `≤` in
+`STNU.history`, and the rules have the guard `w < 0` instead of `w ≤ 0` and no conditions on
+endpoints, except that the two links in the cross case differ. That variant is due to
+[Morris2006][Morris2006].
 
 ## References
 
 * [Hunsberger, *Efficient execution of dynamically controllable simple temporal networks with
   uncertainty*][Hunsberger2016], Section 2.
+* [Cairo, Hunsberger and Rizzi, *Faster Dynamic Controllability Checking for Simple Temporal
+  Networks with Uncertainty*][CairoHunsbergerRizzi2018], Section 2, on instantaneous reaction.
+* [Morris, *A Structural Characterization of Temporal Dynamic Controllability*][Morris2006],
+  Section 2.3, on instantaneous reaction.
 -/
 
 @[expose] public section
@@ -91,6 +100,24 @@ structure WellFormed [Zero G] [Preorder G] (N : STNU V K G) : Prop where
 
 /-! ### Dynamic controllability -/
 
+/-- When the agent can act on an observation: strictly after it, or already at the same time. -/
+inductive Reaction
+  /-- Actions depend on what happened strictly before them. -/
+  | delayed
+  /-- Actions depend on what happened before them or at the same time. -/
+  | instantaneous
+
+/-- What happens at time `s` is known to an action at time `t`. -/
+def Reaction.Seen [LE G] [LT G] : Reaction → G → G → Prop
+  | .delayed, s, t => s < t
+  | .instantaneous, s, t => s ≤ t
+
+@[simp] theorem Reaction.seen_delayed [LE G] [LT G] {s t : G} :
+    Reaction.delayed.Seen s t ↔ s < t := Iff.rfl
+
+@[simp] theorem Reaction.seen_instantaneous [LE G] [LT G] {s t : G} :
+    Reaction.instantaneous.Seen s t ↔ s ≤ t := Iff.rfl
+
 /-- A situation gives every contingent link a duration within its bounds. -/
 def IsSituation [LE G] (N : STNU V K G) (ω : K → G) : Prop :=
   ∀ k, N.lower k ≤ ω k ∧ ω k ≤ N.upper k
@@ -101,20 +128,23 @@ structure IsViable [Add G] [LE G] (N : STNU V K G) (σ : (K → G) → V → G) 
   follows : ∀ ω, N.IsSituation ω → ∀ k, σ ω (N.tgt k) = σ ω (N.act k) + ω k
   meets : ∀ ω, N.IsSituation ω → ∀ i j, (σ ω j : WithTop G) ≤ σ ω i + N.req i j
 
-/-- The durations observed before time `t` in a schedule: those of the links that end
-before `t`. -/
-def history [Sub G] [LT G] (N : STNU V K G) (s : V → G) (t : G) : Set (K × G) :=
-  {p | s (N.tgt p.1) < t ∧ s (N.tgt p.1) - s (N.act p.1) = p.2}
+/-- The durations known at time `t` in a schedule: those of the links that end before `t`, or by
+`t` if reaction is instantaneous. -/
+def history [Sub G] [LE G] [LT G] (N : STNU V K G) (s : V → G) (t : G)
+    (r : Reaction := .delayed) : Set (K × G) :=
+  {p | r.Seen (s (N.tgt p.1)) t ∧ s (N.tgt p.1) - s (N.act p.1) = p.2}
 
 /-- A strategy is *dynamic* if the time it gives an executable time-point depends only on the
-durations observed before that time. -/
-def IsDynamic [Sub G] [LE G] [LT G] (N : STNU V K G) (σ : (K → G) → V → G) : Prop :=
+durations known at that time. -/
+def IsDynamic [Sub G] [LE G] [LT G] (N : STNU V K G) (σ : (K → G) → V → G)
+    (r : Reaction := .delayed) : Prop :=
   ∀ ω₁ ω₂, N.IsSituation ω₁ → N.IsSituation ω₂ → ∀ x, ¬ N.IsContingent x →
-    N.history (σ ω₁) (σ ω₁ x) = N.history (σ ω₂) (σ ω₁ x) → σ ω₁ x = σ ω₂ x
+    N.history (σ ω₁) (σ ω₁ x) r = N.history (σ ω₂) (σ ω₁ x) r → σ ω₁ x = σ ω₂ x
 
 /-- A network is *dynamically controllable* if it has a viable dynamic strategy. -/
-def IsDynamicallyControllable [Add G] [Sub G] [LE G] [LT G] (N : STNU V K G) : Prop :=
-  ∃ σ, N.IsViable σ ∧ N.IsDynamic σ
+def IsDynamicallyControllable [Add G] [Sub G] [LE G] [LT G] (N : STNU V K G)
+    (r : Reaction := .delayed) : Prop :=
+  ∃ σ, N.IsViable σ ∧ N.IsDynamic σ r
 
 /-! ### The labelled distance graph -/
 
@@ -149,54 +179,76 @@ inductive HasEdge [Neg G] (N : STNU V K G) : Edge V K G → Prop
   | lower (k : K) : N.HasEdge ⟨N.act k, .lower k, N.lower k, N.tgt k⟩
   | upper (k : K) : N.HasEdge ⟨N.tgt k, .upper k, -N.upper k, N.act k⟩
 
-/-- The edge-generation rules: `N.Rule es e` if the consecutive edges `es` generate `e`. -/
-inductive Rule [AddGroup G] [LE G] (N : STNU V K G) : List (Edge V K G) → Edge V K G → Prop
+/-- The lengths of the edges that a lower-case edge composes with. -/
+def Reaction.Guard [Zero G] [LE G] [LT G] : Reaction → G → Prop
+  | .delayed, w => w ≤ 0
+  | .instantaneous, w => w < 0
+
+/-- The edge-generation rules: `N.Rule r es e` if the consecutive edges `es` generate `e`. -/
+inductive Rule [AddGroup G] [LE G] [LT G] (N : STNU V K G) (r : Reaction) :
+    List (Edge V K G) → Edge V K G → Prop
   | noCase (d e f : V) (v w : G) :
-      N.Rule [⟨d, .ordinary, v, e⟩, ⟨e, .ordinary, w, f⟩] ⟨d, .ordinary, v + w, f⟩
-  | upperCase (d e f : V) (v w : G) (k : K) (hd : d ≠ N.tgt k) :
-      N.Rule [⟨d, .ordinary, v, e⟩, ⟨e, .upper k, w, f⟩] ⟨d, .upper k, v + w, f⟩
-  | lowerCase (a c f : V) (v w : G) (k : K) (hw : w ≤ 0) (hf : c ≠ f) :
-      N.Rule [⟨a, .lower k, v, c⟩, ⟨c, .ordinary, w, f⟩] ⟨a, .ordinary, v + w, f⟩
-  | crossCase (a c f : V) (v w : G) (k j : K) (hw : w ≤ 0) (hj : N.tgt j ≠ c) (hf : c ≠ f) :
-      N.Rule [⟨a, .lower k, v, c⟩, ⟨c, .upper j, w, f⟩] ⟨a, .upper j, v + w, f⟩
+      N.Rule r [⟨d, .ordinary, v, e⟩, ⟨e, .ordinary, w, f⟩] ⟨d, .ordinary, v + w, f⟩
+  | upperCase (d e f : V) (v w : G) (k : K) (hd : r = .delayed → d ≠ N.tgt k) :
+      N.Rule r [⟨d, .ordinary, v, e⟩, ⟨e, .upper k, w, f⟩] ⟨d, .upper k, v + w, f⟩
+  | lowerCase (a c f : V) (v w : G) (k : K) (hw : r.Guard w)
+      (hf : r = .delayed → c ≠ f) :
+      N.Rule r [⟨a, .lower k, v, c⟩, ⟨c, .ordinary, w, f⟩] ⟨a, .ordinary, v + w, f⟩
+  | crossCase (a c f : V) (v w : G) (k j : K) (hw : r.Guard w) (hj : N.tgt j ≠ c)
+      (hf : r = .delayed → c ≠ f) :
+      N.Rule r [⟨a, .lower k, v, c⟩, ⟨c, .upper j, w, f⟩] ⟨a, .upper j, v + w, f⟩
   | labelRemoval (d a : V) (z : G) (k : K) (hz : -N.lower k ≤ z) :
-      N.Rule [⟨d, .upper k, z, a⟩] ⟨d, .ordinary, z, a⟩
+      N.Rule r [⟨d, .upper k, z, a⟩] ⟨d, .ordinary, z, a⟩
 
 /-- One transformation of a path: some consecutive edges are replaced by the edge that they
 generate. This is one step of word rewriting, with the edge-generation rules as its rules. -/
-def Transforms [AddGroup G] [LE G] (N : STNU V K G) :
+def Transforms [AddGroup G] [LE G] [LT G] (N : STNU V K G) (r : Reaction) :
     List (Edge V K G) → List (Edge V K G) → Prop :=
-  PostCorrespondence.Rewrites fun d => ∃ e, d.bottom = [e] ∧ N.Rule d.top e
+  PostCorrespondence.Rewrites fun d => ∃ e, d.bottom = [e] ∧ N.Rule r d.top e
 
 /-- A path is *semi-reducible* if it transforms into a path without lower-case edges. -/
-def IsSemiReducible [AddGroup G] [LE G] (N : STNU V K G) (es : List (Edge V K G)) : Prop :=
-  ∃ es', Relation.ReflTransGen N.Transforms es es' ∧ ∀ e ∈ es', ∀ k, e.label ≠ .lower k
+def IsSemiReducible [AddGroup G] [LE G] [LT G] (N : STNU V K G) (es : List (Edge V K G))
+    (r : Reaction := .delayed) : Prop :=
+  ∃ es', Relation.ReflTransGen (N.Transforms r) es es' ∧ ∀ e ∈ es', ∀ k, e.label ≠ .lower k
 
 /-- The graph of the network has a semi-reducible loop of negative length. -/
-def HasSRNLoop [AddCommGroup G] [LT G] [LE G] (N : STNU V K G) : Prop :=
-  ∃ u es, (edgeGraph V K G).IsWalk N.HasEdge u u es ∧ N.IsSemiReducible es ∧
+def HasSRNLoop [AddCommGroup G] [LE G] [LT G] (N : STNU V K G)
+    (r : Reaction := .delayed) : Prop :=
+  ∃ u es, (edgeGraph V K G).IsWalk N.HasEdge u u es ∧ N.IsSemiReducible es r ∧
     (edgeGraph V K G).walkWeight es < 0
 
 section
 
-variable [AddCommGroup G] [LE G] {N : STNU V K G}
+variable [AddCommGroup G] [LE G] [LT G] {N : STNU V K G} {r : Reaction}
 
 /-- In a viable strategy, the durations observed are those of the situation. -/
-theorem IsViable.mem_history [LT G] {σ : (K → G) → V → G} (h : N.IsViable σ) {ω : K → G}
+theorem IsViable.mem_history {σ : (K → G) → V → G} (h : N.IsViable σ) {ω : K → G}
     (hω : N.IsSituation ω) {k : K} {d t : G} :
-    (k, d) ∈ N.history (σ ω) t ↔ σ ω (N.tgt k) < t ∧ ω k = d := by
+    (k, d) ∈ N.history (σ ω) t r ↔ r.Seen (σ ω (N.tgt k)) t ∧ ω k = d := by
   simp [history, h.follows ω hω k]
 
 /-- Rules preserve the endpoints and the length of a path. -/
-private theorem Rule.isWalk {es : List (Edge V K G)} {e : Edge V K G} (h : N.Rule es e) {u v : V}
+private theorem Rule.isWalk {es : List (Edge V K G)} {e : Edge V K G} (h : N.Rule r es e) {u v : V}
     {bs : List (Edge V K G)} (hw : (edgeGraph V K G).IsWalk (fun _ => True) u v (es ++ bs)) :
     (edgeGraph V K G).IsWalk (fun _ => True) u v (e :: bs) ∧
       (edgeGraph V K G).walkWeight es = e.weight := by
   cases h <;>
     simp_all [ArcGraph.IsWalk, ArcGraph.walkWeight, edgeGraph]
 
+omit [AddCommGroup G] in
+/-- A property of edges that the rules preserve is preserved by transformations. -/
+theorem Transforms.forall_mem [AddGroup G] {P : Edge V K G → Prop}
+    (hP : ∀ {es e}, N.Rule r es e → (∀ e ∈ es, P e) → P e) {es es' : List (Edge V K G)}
+    (h : N.Transforms r es es') (hes : ∀ e ∈ es, P e) : ∀ e ∈ es', P e := by
+  obtain ⟨as, ⟨es, _⟩, bs, ⟨e, rfl, hr⟩, rfl, rfl⟩ := h
+  simp only [List.mem_append, List.mem_singleton] at hes ⊢
+  rintro e' ((he | rfl) | he)
+  · exact hes _ (.inl (.inl he))
+  · exact hP hr fun e he => hes e (.inl (.inr he))
+  · exact hes _ (.inr he)
+
 /-- Transformations preserve the endpoints and the length of a path. -/
-theorem Transforms.isWalk {es es' : List (Edge V K G)} (h : N.Transforms es es') {u v : V}
+theorem Transforms.isWalk {es es' : List (Edge V K G)} (h : N.Transforms r es es') {u v : V}
     (hw : (edgeGraph V K G).IsWalk (fun _ => True) u v es) :
     (edgeGraph V K G).IsWalk (fun _ => True) u v es' ∧
       (edgeGraph V K G).walkWeight es' = (edgeGraph V K G).walkWeight es := by

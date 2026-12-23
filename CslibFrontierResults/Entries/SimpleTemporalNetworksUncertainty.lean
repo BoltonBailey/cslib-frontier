@@ -10,6 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.BaseChange
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Checker
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Controllability
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.InstantaneousReaction
 
 /-! # Dynamic controllability of simple temporal networks with uncertainty -/
 
@@ -116,3 +117,45 @@ register_result "stnu-controllability-checker" where
     rounds, one for each entry of the table, is not that of Theorem 7. No running-time claim. \
     Nothing is claimed for networks that are not well-formed. The agent reacts strictly after \
     what it observes; instantaneous reaction is not treated."
+
+register_result "morris-stnu-instantaneous-reaction" where
+  title := "With instantaneous reaction, a simple temporal network with uncertainty is dynamically \
+    controllable iff it has no semi-reducible negative loop (after Morris 2006)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := Morris2006,
+      theorem := "Theorem 1, for positive least durations",
+      locator := "Section 3.2, p. 384; Sections 2.2 and 2.3, pp. 379-382, for the graph and the \
+        rules; Section 3.1, pp. 382-383, for the bounds and the normal form" },
+    { paper := CairoHunsbergerRizzi2018,
+      theorem := "Definition of dynamic controllability and rules (background)",
+      locator := "Section 2.1 and Table 1" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.STNU.isDynamicallyControllable_instantaneous_iff
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.STNU.isDynamicallyControllable_slacken_iff,
+    Cslib.Algorithms.TemporalNetworks.STNU.isControllable_slacken_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-22, at commit 206ade6fe413b909a67cf875ee50e9339a0c350a, recorded \
+    on #21091 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21091#issuecomment-7974277769). It \
+    read Morris (2006), Sections 2 and 3, Cairo, Hunsberger and Rizzi (2018), Section 2, and the \
+    definitions in Hunsberger (2009, 2016) and Morris (2014). It did not build the code or check \
+    the Lean proofs, and it did not settle the case of a least duration of zero."
+  scope := "Finitely many time-points, with times in any linearly ordered commutative group, and \
+    least durations above zero and at most the greatest. Activations may be contingent. Morris \
+    takes the least duration at least zero and strictly below the greatest, and states Theorem 1 \
+    after assuming, without loss of generality, that every least duration is zero. A least \
+    duration of zero with a positive greatest one is neither proved nor refuted here. If both are \
+    zero, which Morris excludes, the definition of a dynamic strategy accepts one that anticipates \
+    a duration, as an example in the module shows. What an action may depend on is defined by its \
+    time, as in Cairo, Hunsberger and Rizzi, and not by the time-point as in Morris (2006). The \
+    graph has no ordinary edges for the bounds of a contingent link. The proof reduces to delayed \
+    reaction, by relaxing every requirement by an infinitesimal; it does not follow Morris, who \
+    relies on the correctness of an earlier algorithm. By the same reduction the program for \
+    delayed reaction decides controllability with instantaneous reaction, for networks with \
+    numbered time-points and links. No running-time claim."

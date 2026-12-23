@@ -36,7 +36,7 @@ deadline has passed.
 [Hunsberger2016][Hunsberger2016], Theorem 9, states the equivalence of (1) dynamic controllability,
 (2) the absence of semi-reducible negative loops, and two conditions, (3) and (4), on shortest
 semi-reducible paths. The theorem here is the equivalence of (1) and (2). See `Basic` for the
-definitions and how they differ.
+definitions and how they differ, and `InstantaneousReaction` for an agent that reacts at once.
 
 The proof that a network without such loops is controllable differs from that of Theorem 8.
 
@@ -657,9 +657,9 @@ private theorem isDynamic_strategy [Finite V] [Finite K] [Nontrivial G] (hB : N.
   have obs : ∀ k, N.strategy B ω₁ (N.tgt k) < t ∨ N.strategy B ω₂ (N.tgt k) < t →
       ω₁ k = ω₂ k := by
     rintro k (h | h)
-    · have := hist ▸ (hv.mem_history h₁).mpr ⟨h, rfl⟩
+    · have := hist ▸ (hv.mem_history h₁).mpr ⟨Reaction.seen_delayed.mpr h, rfl⟩
       exact ((hv.mem_history h₂).mp this).2.symm
-    · have := hist.symm ▸ (hv.mem_history h₂).mpr ⟨h, rfl⟩
+    · have := hist.symm ▸ (hv.mem_history h₂).mpr ⟨Reaction.seen_delayed.mpr h, rfl⟩
       exact ((hv.mem_history h₁).mp this).2
   have key : ∀ n ≤ Nat.card V, N.run B ω₁ n = N.run B ω₂ n ∨
       (x ∈ (N.run B ω₂ n).done ∧ (N.run B ω₂ n).time x = t) := by
@@ -741,7 +741,7 @@ private example : ¬ (follow 0).IsDynamicallyControllable := by
       rfl, .lower (N := follow 0) (), rfl, .requirement (by simp [follow]), rfl⟩,
     ⟨[⟨2, .ordinary, 0, 1⟩, ⟨1, .upper (), -3, 0⟩, ⟨0, .ordinary, 1 + 0, 2⟩],
       .single ⟨[_, _], ⟨[_, _], [_]⟩, [],
-        ⟨_, rfl, .lowerCase _ _ _ _ _ _ le_rfl (by decide)⟩, rfl, rfl⟩, by simp⟩, ?_⟩
+        ⟨_, rfl, .lowerCase _ _ _ _ _ _ le_rfl fun _ => by decide⟩, rfl, rfl⟩, by simp⟩, ?_⟩
   simp [ArcGraph.walkWeight, edgeGraph]
 
 /-- A link may start at the end of another, and its bounds may agree: `1` comes one unit after `0`,

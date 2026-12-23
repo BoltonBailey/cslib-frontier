@@ -46,8 +46,8 @@ Muscettola (2005), as described there on p. 127. The program here is not a trans
 it allows `(K + 1) * N ^ 2 + 1` rounds for `N` time-points and `K` links, the last of which only
 confirms that nothing changes. The bound in the source is `N ^ 2 + N * K + K` (see `table_succ_eq`).
 
-There is no claim about the running time. Nothing is said about networks that are not well-formed
-or about instantaneous reaction.
+There is no claim about the running time. Nothing is said about networks that are not well-formed.
+For instantaneous reaction, see `STNU.isControllable_slacken_iff` in `InstantaneousReaction`.
 
 ## References
 

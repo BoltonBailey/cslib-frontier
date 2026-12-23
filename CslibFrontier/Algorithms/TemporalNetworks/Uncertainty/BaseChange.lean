@@ -64,7 +64,8 @@ variable {V K G H : Type*} [AddCommGroup G] [LinearOrder G] [AddCommGroup H] [Li
   lower k := f (N.lower k)
   upper k := f (N.upper k)
 
-private def mapEdge (f : G →+ H) (e : Edge V K G) : Edge V K H :=
+/-- An edge with its length read in another group of times. -/
+@[expose] def mapEdge (f : G →+ H) (e : Edge V K G) : Edge V K H :=
   ⟨e.src, e.label, f e.weight, e.dst⟩
 
 variable {f : G →+ H} {N : STNU V K G}
@@ -76,7 +77,8 @@ private theorem mapEdge_injective (hf : Function.Injective f) :
   simpa [mapEdge, hf.eq_iff] using h
 
 omit [LinearOrder G] [LinearOrder H] in
-private theorem hasEdge_map {e : Edge V K G} (h : N.HasEdge e) :
+/-- The edges of a network, read in another group, are edges of its image. -/
+theorem hasEdge_map {e : Edge V K G} (h : N.HasEdge e) :
     (N.map f).HasEdge (mapEdge f e) := by
   cases h with
   | requirement h => exact .requirement (by simp [map, h])
@@ -94,7 +96,7 @@ private theorem exists_of_hasEdge_map {e' : Edge V K H} (h : (N.map f).HasEdge e
   | upper k => exact ⟨_, .upper k, by simp [mapEdge, map]⟩
 
 private theorem rule_map (hf : StrictMono f) {es : List (Edge V K G)} {e : Edge V K G}
-    (h : N.Rule es e) : (N.map f).Rule (es.map (mapEdge f)) (mapEdge f e) := by
+    (h : N.Rule .delayed es e) : (N.map f).Rule .delayed (es.map (mapEdge f)) (mapEdge f e) := by
   have h0 : ∀ {w}, w ≤ 0 → f w ≤ 0 := fun h => by simpa using hf.monotone h
   cases h with
   | noCase => simpa [mapEdge] using .noCase ..
@@ -106,8 +108,8 @@ private theorem rule_map (hf : StrictMono f) {es : List (Edge V K G)} {e : Edge 
     exact .labelRemoval _ _ _ _ (by simpa [map] using hf.monotone hz)
 
 private theorem exists_of_rule_map (hf : StrictMono f) {es : List (Edge V K G)}
-    {es' : List (Edge V K H)} {e' : Edge V K H} (h : (N.map f).Rule es' e')
-    (hes : es.map (mapEdge f) = es') : ∃ e, N.Rule es e ∧ mapEdge f e = e' := by
+    {es' : List (Edge V K H)} {e' : Edge V K H} (h : (N.map f).Rule .delayed es' e')
+    (hes : es.map (mapEdge f) = es') : ∃ e, N.Rule .delayed es e ∧ mapEdge f e = e' := by
   have h0 : ∀ {w}, f w ≤ 0 → w ≤ 0 := fun h => by
     rw [← map_zero f] at h; exact hf.le_iff_le.mp h
   cases h <;>
@@ -142,14 +144,17 @@ private theorem exists_of_rule_map (hf : StrictMono f) {es : List (Edge V K G)}
     simpa [map] using hz
 
 omit [LinearOrder G] [LinearOrder H] in
-private theorem isWalk_map_iff {p : Edge V K H → Prop} {v : V} :
-    ∀ {es : List (Edge V K G)} {u : V}, (edgeGraph V K H).IsWalk p u v (es.map (mapEdge f)) ↔
+/-- A path is a path in another group of times. -/
+theorem isWalk_map_iff {p : Edge V K H → Prop} {v : V} :
+    ∀ {es : List (Edge V K G)} {u : V},
+      (edgeGraph V K H).IsWalk p u v (es.map (mapEdge f)) ↔
       (edgeGraph V K G).IsWalk (fun e => p (mapEdge f e)) u v es
   | [], _ => Iff.rfl
   | _ :: _, _ => and_congr Iff.rfl (and_congr Iff.rfl isWalk_map_iff)
 
 omit [LinearOrder G] [LinearOrder H] in
-private theorem walkWeight_map (es : List (Edge V K G)) :
+/-- The length of a path read in another group of times. -/
+theorem walkWeight_map (es : List (Edge V K G)) :
     (edgeGraph V K H).walkWeight (es.map (mapEdge f)) = f ((edgeGraph V K G).walkWeight es) := by
   induction es with
   | nil => simp
@@ -169,7 +174,8 @@ private theorem hasSRNLoop_map_iff (hf : StrictMono f) :
         obtain ⟨es, rfl⟩ := ih fun e he => this e (List.mem_cons_of_mem _ he)
         obtain ⟨e, _, rfl⟩ := exists_of_hasEdge_map (this e List.mem_cons_self)
         exact ⟨e :: es, rfl⟩
-    have key : ∃ fs, Relation.ReflTransGen N.Transforms es fs ∧ fs.map (mapEdge f) = fs' := by
+    have key : ∃ fs, Relation.ReflTransGen (N.Transforms .delayed) es fs ∧
+        fs.map (mapEdge f) = fs' := by
       clear hl
       induction ht with
       | refl => exact ⟨es, .refl, rfl⟩
