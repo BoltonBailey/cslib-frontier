@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.FDivergence
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Tactic.ENNRealToReal
@@ -43,8 +42,11 @@ divergence* `hockeyStick c p q = ∑' a, (p a - c * q a)` is the total truncated
 * `Cslib.Probability.PMF.hockeyStick_mul_le`: multiplicative triangle inequality across an
   intermediate distribution.
 * `Cslib.Probability.PMF.hockeyStick_bind_pair_le`: adaptive two-stage composition.
+* `Cslib.Probability.PMF.hockeyStick_le_of_one_sub_mul_le`: mixture / conditioning transfer
+  under pointwise `(1 - δ) * p₀ ≤ p` and `(1 - δ) * q₀ ≤ q`.
 * `Cslib.Probability.PMF.exists_subprob_of_hockeyStick_le`: decomposition of a pair with symmetric
-  hockey-stick bound `δ` at `c ≥ 1` into `c`-close sub-probability weights retaining `1 - δ` mass.
+  hockey-stick bound `δ` at `c ≥ 1` into `c`-close sub-probability weights with equal total mass
+  retaining `1 - δ` mass.
 * `Cslib.Probability.tsum_tsub_le_mul_rpow_tsum`,
   `Cslib.Probability.PMF.hockeyStick_le_mul_rpow_tsum`,
   `Cslib.Probability.PMF.hockeyStick_le_sharp_mul_rpow_tsum`: Markov and weighted-AM-GM
@@ -308,6 +310,36 @@ theorem hockeyStick_mul_le (c₁ c₂ : ℝ≥0∞) (p q r : PMF α) :
         gcongr; exact le_add_tsub
     _ = c₁ * c₂ * r a + ((p a - c₁ * q a) + c₁ * (q a - c₂ * r a)) := by ring
 
+/-- **Mixture / conditioning transfer for hockey-stick divergence**: if `(1 - δ) * p₀ ≤ p` and
+`(1 - δ) * q₀ ≤ q` pointwise, then
+`hockeyStick c p q ≤ δ + (1 - δ) * hockeyStick c p₀ q₀`. -/
+theorem hockeyStick_le_of_one_sub_mul_le (c δ : ℝ≥0∞) {p q p₀ q₀ : PMF α}
+    (hp : ∀ a, (1 - δ) * p₀ a ≤ p a) (hq : ∀ a, (1 - δ) * q₀ a ≤ q a) :
+    hockeyStick c p q ≤ δ + (1 - δ) * hockeyStick c p₀ q₀ := by
+  have hrem : ∑' a, (p a - (1 - δ) * p₀ a) ≤ δ := by
+    have hsum : ∑' a, (p a - (1 - δ) * p₀ a) + (1 - δ) = 1 := by
+      calc ∑' a, (p a - (1 - δ) * p₀ a) + (1 - δ)
+          = ∑' a, (p a - (1 - δ) * p₀ a) + ∑' a, (1 - δ) * p₀ a := by
+            rw [ENNReal.tsum_mul_left, p₀.tsum_coe, mul_one]
+        _ = ∑' a, ((p a - (1 - δ) * p₀ a) + (1 - δ) * p₀ a) := tsum_add.symm
+        _ = ∑' a, p a := tsum_congr fun a => tsub_add_cancel_of_le (hp a)
+        _ = 1 := p.tsum_coe
+    have hfin : (1 - δ : ℝ≥0∞) ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top tsub_le_self
+    exact (ENNReal.add_le_add_iff_right hfin).mp (hsum.trans_le le_add_tsub)
+  calc hockeyStick c p q
+      ≤ ∑' a, ((p a - (1 - δ) * p₀ a) + (1 - δ) * (p₀ a - c * q₀ a)) := by
+        refine tsum_le_tsum fun a => tsub_le_iff_left.mpr ?_
+        calc p a = (p a - (1 - δ) * p₀ a) + (1 - δ) * p₀ a := (tsub_add_cancel_of_le (hp a)).symm
+          _ ≤ (p a - (1 - δ) * p₀ a) + (1 - δ) * (c * q₀ a + (p₀ a - c * q₀ a)) := by
+              gcongr; exact le_add_tsub
+          _ = c * ((1 - δ) * q₀ a) +
+                ((p a - (1 - δ) * p₀ a) + (1 - δ) * (p₀ a - c * q₀ a)) := by ring
+          _ ≤ c * q a + ((p a - (1 - δ) * p₀ a) + (1 - δ) * (p₀ a - c * q₀ a)) := by
+              gcongr; exact hq a
+    _ = ∑' a, (p a - (1 - δ) * p₀ a) + (1 - δ) * hockeyStick c p₀ q₀ := by
+        rw [tsum_add, ENNReal.tsum_mul_left, hockeyStick]
+    _ ≤ δ + (1 - δ) * hockeyStick c p₀ q₀ := add_le_add hrem le_rfl
+
 /-- **Adaptive two-stage composition** for hockey-stick divergence: if `K a` and `L a` have
 hockey-stick divergence at most `δ₂` at factor `c₂` for every `a ∈ p.support`, the joint pairs
 `(a, b)` have hockey-stick divergence at most `hockeyStick c₁ p q + δ₂` at factor `c₁ * c₂`. -/
@@ -422,11 +454,11 @@ private theorem exists_mix {P : α → ℝ≥0∞} {c : ℝ≥0∞} (hc : 1 ≤ 
 
 /-- **Sub-probability decomposition**: if both hockey-stick divergences of `P` and `Q` at factor
 `c ≥ 1` are at most `δ`, there exist sub-probability weights `p ≤ P` and `q ≤ Q` whose likelihood
-ratio lies in `[c⁻¹, c]`, with `∑' p ≤ ∑' q` and `1 ≤ ∑' p + δ`. -/
+ratio lies in `[c⁻¹, c]`, with equal total mass `∑' p = ∑' q` and `1 ≤ ∑' p + δ`. -/
 theorem exists_subprob_of_hockeyStick_le (P Q : PMF α) {c : ℝ≥0∞} (hc : 1 ≤ c) {δ : ℝ≥0∞}
     (hPQ : hockeyStick c P Q ≤ δ) (hQP : hockeyStick c Q P ≤ δ) :
     ∃ p q : α → ℝ≥0∞, (∀ a, p a ≤ P a) ∧ (∀ a, q a ≤ Q a) ∧ (∀ a, p a ≤ c * q a) ∧
-      (∀ a, q a ≤ c * p a) ∧ ∑' a, p a ≤ ∑' a, q a ∧ 1 ≤ ∑' a, p a + δ := by
+      (∀ a, q a ≤ c * p a) ∧ ∑' a, p a = ∑' a, q a ∧ 1 ≤ ∑' a, p a + δ := by
   have hmass : ∀ P Q : PMF α, hockeyStick c P Q ≤ δ →
       1 ≤ ∑' a, min (P a) (c * Q a) + δ := fun P Q h => by
     calc (1 : ℝ≥0∞) = ∑' a, P a := P.tsum_coe.symm
@@ -436,13 +468,17 @@ theorem exists_subprob_of_hockeyStick_le (P Q : PMF α) {c : ℝ≥0∞} (hc : 1
       _ ≤ ∑' a, min (P a) (c * Q a) + δ := by rw [add_comm]; gcongr
   have hpq : ∀ a, min (P a) (c * Q a) ≤ c * min (Q a) (c * P a) := fun a => min_le_mul_min hc _ _
   have hqp : ∀ a, min (Q a) (c * P a) ≤ c * min (P a) (c * Q a) := fun a => min_le_mul_min hc _ _
-  rcases le_or_gt (∑' a, min (P a) (c * Q a)) (∑' a, min (Q a) (c * P a)) with hle | hlt
-  · exact ⟨_, _, fun a => min_le_left _ _, fun a => min_le_left _ _, hpq, hqp, hle,
+  rcases lt_trichotomy (∑' a, min (P a) (c * Q a)) (∑' a, min (Q a) (c * P a)) with hlt | heq | hgt
+  · obtain ⟨q, hqQ, hqp', hpq', hsum⟩ := exists_mix hc _ _ (fun a => min_le_left _ _) hqp hpq
+      (ne_top_of_le_ne_top ENNReal.one_ne_top
+        ((tsum_le_tsum fun a => min_le_left _ _).trans Q.tsum_coe.le)) hlt
+    exact ⟨_, q, fun a => min_le_left _ _, hqQ, hpq', hqp', hsum.symm, hmass P Q hPQ⟩
+  · exact ⟨_, _, fun a => min_le_left _ _, fun a => min_le_left _ _, hpq, hqp, heq,
       hmass P Q hPQ⟩
   · obtain ⟨p, hpP, hpq', hqp', hsum⟩ := exists_mix hc _ _ (fun a => min_le_left _ _) hpq hqp
       (ne_top_of_le_ne_top ENNReal.one_ne_top
-        ((tsum_le_tsum fun a => min_le_left _ _).trans P.tsum_coe.le)) hlt
-    exact ⟨p, _, hpP, fun a => min_le_left _ _, hpq', hqp', hsum.le, hsum ▸ hmass Q P hQP⟩
+        ((tsum_le_tsum fun a => min_le_left _ _).trans P.tsum_coe.le)) hgt
+    exact ⟨p, _, hpP, fun a => min_le_left _ _, hpq', hqp', hsum, hsum ▸ hmass Q P hQP⟩
 
 end Subprob
 

@@ -70,6 +70,8 @@ neither an `α → 1` limit theorem nor an `α = ∞` max-divergence endpoint. F
   invariance under injective maps, and single-coordinate product invariance.
 * `Cslib.Probability.PMF.renyiDiv_bind_pair_le`: adaptive two-stage sequential composition
   [Mironov2017, Proposition 1].
+* `Cslib.Probability.PMF.renyiDiv_le_mul_renyiDiv_add`: triangle-like inequality for Rényi
+  divergence [BunSteinke2016, Lemma 5.2, eq. (5)].
 * `Cslib.Probability.PMF.hockeyStick_le_of_renyiDiv_le_sharp`,
   `Cslib.Probability.PMF.hockeyStick_le_of_renyiDiv_le_sharp_eps`,
   `Cslib.Probability.PMF.hockeyStick_le_of_renyiDiv_le`: distribution-level sharp and Markov
@@ -78,6 +80,8 @@ neither an `α → 1` limit theorem nor an `α = ∞` max-divergence endpoint. F
 
 ## References
 
+* [M. Bun and T. Steinke, *Concentrated Differential Privacy: Simplifications, Extensions, and
+  Lower Bounds*][BunSteinke2016]
 * [C. L. Canonne, G. Kamath, and T. Steinke, *The Discrete Gaussian for Differential
   Privacy*][CanonneKamathSteinke2020]
 * [I. Mironov, *Rényi differential privacy*][Mironov2017]
@@ -492,6 +496,103 @@ theorem renyiDiv_bind_pair_le {α : ℝ} (hα : 1 < α) (p q : PMF X) {K L : X �
           ENNReal.ofReal (Real.exp ((α - 1) * ε₂)) := mul_le_mul_left hmom₁ _
     _ = ENNReal.ofReal (Real.exp ((α - 1) * (ε₁ + ε₂))) := by
         rw [← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add, mul_add]
+
+private lemma rpow_triangle_factor {α k a b c : ℝ} (hα : 1 < α) (hk : 1 < k)
+    (ha : 0 < a) (hb : 0 < b) (hc : 0 < c) :
+    a * (a / b) ^ (α - 1) =
+      (a * (a / c) ^ ((k * α - 1) / (k - 1) - 1)) ^ (1 / ((k * α - 1) / (α * (k - 1)))) *
+        (c * (c / b) ^ (k * α - 1)) ^ (1 / ((k * α - 1) / (α - 1))) := by
+  have hα0 : 0 < α := zero_lt_one.trans hα
+  have hk1 : 0 < k - 1 := sub_pos.mpr hk
+  have hkα1 : 0 < k * α - 1 := by nlinarith
+  have hpow (x y t : ℝ) (hx : 0 < x) (hy : 0 < y) : x * (x / y) ^ t = x ^ (1 + t) * y ^ (-t) := by
+    rw [Real.div_rpow hx.le hy.le, Real.rpow_add hx, Real.rpow_one, Real.rpow_neg hy.le,
+      div_eq_mul_inv, mul_assoc]
+  rw [hpow a b (α - 1) ha hb, hpow a c _ ha hc, hpow c b _ hc hb,
+    Real.mul_rpow (Real.rpow_nonneg ha.le _) (Real.rpow_nonneg hc.le _),
+    Real.mul_rpow (Real.rpow_nonneg hc.le _) (Real.rpow_nonneg hb.le _),
+    ← Real.rpow_mul ha.le, ← Real.rpow_mul hc.le, ← Real.rpow_mul hc.le, ← Real.rpow_mul hb.le,
+    mul_assoc, ← mul_assoc (c ^ _), ← Real.rpow_add hc]
+  have h1 : (1 + ((k * α - 1) / (k - 1) - 1)) * (1 / ((k * α - 1) / (α * (k - 1)))) =
+      1 + (α - 1) := by field_simp [hk1.ne', hkα1.ne', hα0.ne']; ring
+  have h2 : -((k * α - 1) / (k - 1) - 1) * (1 / ((k * α - 1) / (α * (k - 1)))) +
+      (1 + (k * α - 1)) * (1 / ((k * α - 1) / (α - 1))) = 0 := by
+    field_simp [hk1.ne', hkα1.ne', hα0.ne']; ring
+  have h3 : -(k * α - 1) * (1 / ((k * α - 1) / (α - 1))) = -(α - 1) := by field_simp [hkα1.ne']
+  rw [h1, h2, h3, Real.rpow_zero, one_mul]
+
+/-- **Triangle-like inequality for Rényi divergence** [BunSteinke2016, Lemma 5.2, eq. (5)]:
+for finite orders `1 < α`, `1 < k`, and distributions `p, q, r : PMF X`,
+`D_α(p ‖ q) ≤ (k * α / (k * α - 1)) * D_{(k * α - 1) / (k - 1)}(p ‖ r) + D_{k * α}(r ‖ q)`. -/
+theorem renyiDiv_le_mul_renyiDiv_add {α k : ℝ} (hα : 1 < α) (hk : 1 < k) (p q r : PMF X) :
+    renyiDiv α p q ≤
+      ENNReal.ofReal (k * α / (k * α - 1)) * renyiDiv ((k * α - 1) / (k - 1)) p r +
+        renyiDiv (k * α) r q := by
+  have hα0 : 0 < α := zero_lt_one.trans hα
+  have hα1 : 0 < α - 1 := sub_pos.mpr hα
+  have hk1 : 0 < k - 1 := sub_pos.mpr hk
+  have hkα : 1 < k * α := by nlinarith
+  have hkα1 : 0 < k * α - 1 := sub_pos.mpr hkα
+  have hβ : 1 < (k * α - 1) / (k - 1) := (one_lt_div hk1).mpr (by nlinarith)
+  have hcoeff : 0 < k * α / (k * α - 1) := div_pos (by positivity) hkα1
+  rcases eq_or_ne (renyiDiv ((k * α - 1) / (k - 1)) p r) ⊤ with hpr_top | hpr_top
+  · simp [hpr_top, ENNReal.mul_top (ENNReal.ofReal_pos.mpr hcoeff).ne']
+  rcases eq_or_ne (renyiDiv (k * α) r q) ⊤ with hrq_top | hrq_top
+  · simp [hrq_top]
+  set pExp : ℝ := (k * α - 1) / (α * (k - 1))
+  set qExp : ℝ := (k * α - 1) / (α - 1)
+  have hconj : pExp.HolderConjugate qExp := Real.holderConjugate_iff.mpr
+    ⟨(one_lt_div (mul_pos hα0 hk1)).mpr (by nlinarith), by
+      dsimp only [pExp, qExp]; field_simp [hkα1.ne']; ring⟩
+  have hmpr := (renyiDiv_le_ofReal_iff hβ p r ENNReal.toReal_nonneg).mp
+    (ENNReal.ofReal_toReal hpr_top).ge
+  have hmrq := (renyiDiv_le_ofReal_iff hkα r q ENNReal.toReal_nonneg).mp
+    (ENNReal.ofReal_toReal hrq_top).ge
+  rw [← ENNReal.ofReal_toReal hpr_top, ← ENNReal.ofReal_toReal hrq_top,
+    ← ENNReal.ofReal_mul hcoeff.le,
+    ← ENNReal.ofReal_add (mul_nonneg hcoeff.le ENNReal.toReal_nonneg) ENNReal.toReal_nonneg,
+    renyiDiv_le_ofReal_iff hα p q
+      (add_nonneg (mul_nonneg hcoeff.le ENNReal.toReal_nonneg) ENNReal.toReal_nonneg)]
+  let f : X → ℝ≥0∞ := fun x => (p x * (p x / r x) ^ ((k * α - 1) / (k - 1) - 1)) ^ (1 / pExp)
+  let g : X → ℝ≥0∞ := fun x => (r x * (r x / q x) ^ (k * α - 1)) ^ (1 / qExp)
+  have hpt (x : X) : p x * (p x / q x) ^ (α - 1) = f x * g x := by
+    rcases eq_or_ne (p x) 0 with hpx | hpx
+    · simp [f, hpx, hconj.pos]
+    have hrx : r x ≠ 0 := fun h => hpx (apply_eq_zero_of_renyiMoment_ne_top hβ
+      ((renyiDiv_eq_top_iff _ p r).not.mp hpr_top) h)
+    have hqx : q x ≠ 0 := fun h => hrx (apply_eq_zero_of_renyiMoment_ne_top hkα
+      ((renyiDiv_eq_top_iff _ r q).not.mp hrq_top) h)
+    have h1 := ENNReal.rpow_ne_top_of_nonneg hα1.le (ENNReal.div_ne_top (p.apply_ne_top x) hqx)
+    have h2 := ENNReal.rpow_ne_top_of_nonneg (sub_pos.mpr hβ).le
+      (ENNReal.div_ne_top (p.apply_ne_top x) hrx)
+    have h3 := ENNReal.rpow_ne_top_of_nonneg hkα1.le (ENNReal.div_ne_top (r.apply_ne_top x) hqx)
+    have hf := ENNReal.rpow_ne_top_of_nonneg (one_div_pos.mpr hconj.pos).le
+      (ENNReal.mul_ne_top (p.apply_ne_top x) h2)
+    have hg := ENNReal.rpow_ne_top_of_nonneg (one_div_pos.mpr hconj.symm.pos).le
+      (ENNReal.mul_ne_top (r.apply_ne_top x) h3)
+    have hreal := rpow_triangle_factor hα hk (ENNReal.toReal_pos hpx (p.apply_ne_top x))
+      (ENNReal.toReal_pos hqx (q.apply_ne_top x)) (ENNReal.toReal_pos hrx (r.apply_ne_top x))
+    dsimp only [f, g] at hf hg ⊢
+    ennreal_to_real using hreal
+  have hholder : renyiMoment α p q ≤
+      renyiMoment ((k * α - 1) / (k - 1)) p r ^ (1 / pExp) *
+        renyiMoment (k * α) r q ^ (1 / qExp) := by
+    rw [renyiMoment, tsum_congr hpt, tsum_eq_iSup_sum]
+    refine iSup_le fun s => (ENNReal.inner_le_Lp_mul_Lq s f g hconj).trans ?_
+    simp_rw [f, g, ← ENNReal.rpow_mul, one_div_mul_cancel hconj.ne_zero,
+      one_div_mul_cancel hconj.symm.ne_zero, ENNReal.rpow_one]
+    exact mul_le_mul' (ENNReal.rpow_le_rpow (sum_le_tsum s) (by positivity))
+      (ENNReal.rpow_le_rpow (sum_le_tsum s) (by positivity))
+  refine hholder.trans ((mul_le_mul' (ENNReal.rpow_le_rpow hmpr (by positivity))
+    (ENNReal.rpow_le_rpow hmrq (by positivity))).trans_eq ?_)
+  rw [ENNReal.ofReal_rpow_of_nonneg (Real.exp_pos _).le (by positivity),
+    ENNReal.ofReal_rpow_of_nonneg (Real.exp_pos _).le (by positivity),
+    ← ENNReal.ofReal_mul (Real.rpow_nonneg (Real.exp_pos _).le _),
+    ← Real.exp_mul, ← Real.exp_mul, ← Real.exp_add]
+  congr 2
+  dsimp only [pExp, qExp]
+  field_simp [hk1.ne', hkα1.ne', hα0.ne', hα1.ne']
+  ring
 
 /-- **Distribution-level sharp Rényi-to-hockey-stick bound** (distribution-level step toward
 [CanonneKamathSteinke2020, Proposition 12, eq. (12)]): if `1 < α`, `0 ≤ τ`, and

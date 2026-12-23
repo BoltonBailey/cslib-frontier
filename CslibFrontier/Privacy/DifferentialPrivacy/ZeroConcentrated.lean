@@ -28,9 +28,11 @@ for all `1 < α` (`ZeroConcentratedDP.iff_forall_renyi`). It inherits monotonici
 (`ZeroConcentratedDP.comp`), constant mechanisms (`ZeroConcentratedDP.const`), post-processing
 (`ZeroConcentratedDP.bind`, `ZeroConcentratedDP.map`, [BunSteinke2016, Lemma 1.8 and Lemma 2.3]),
 additive adaptive sequential composition (`ZeroConcentratedDP.bind_pair`,
-`ZeroConcentratedDP.adaptiveComposition`, [BunSteinke2016, Lemma 1.7 and Lemma 2.3]), and
+`ZeroConcentratedDP.adaptiveComposition`, [BunSteinke2016, Lemma 1.7 and Lemma 2.3]),
 coordinatewise parallel composition for local randomizers under Hamming adjacency
-(`ZeroConcentratedDP.pi`). Pure `(ε, 0)`-DP for a symmetric adjacency relation implies
+(`ZeroConcentratedDP.pi`), and quadratic group privacy (`ZeroConcentratedDP.dist_le`,
+`ZeroConcentratedDP.hammingDist_le`, [BunSteinke2016, Definition 5.1, Proposition 1.9, and
+Proposition 5.3 at `ξ = 0`]). Pure `(ε, 0)`-DP for a symmetric adjacency relation implies
 `(ε ^ 2 / 2)`-zCDP (`DifferentiallyPrivate.zeroConcentratedDP_of_pure`,
 [BunSteinke2016, Proposition 1.4 and Proposition 3.3]). Conversely, `ρ`-zCDP implies approximate
 `(ρ + 2 * √(ρ * log (1 / δ)), δ)`-DP for all `0 < δ`
@@ -63,6 +65,9 @@ Canonne–Kamath–Steinke conversion (`zcdpDelta`,
   `Cslib.Privacy.ZeroConcentratedDP.adaptiveComposition`: adaptive and non-adaptive sequential
   composition [BunSteinke2016, Lemma 1.7 and Lemma 2.3].
 * `Cslib.Privacy.ZeroConcentratedDP.pi`: products of local randomizers under `HammingAdjacent`.
+* `Cslib.Privacy.ZeroConcentratedDP.dist_le`, `Cslib.Privacy.ZeroConcentratedDP.hammingDist_le`:
+  quadratic `(k ^ 2 * ρ)`-zCDP group privacy [BunSteinke2016, Definition 5.1, Proposition 1.9,
+  and Proposition 5.3 at `ξ = 0`].
 * `Cslib.Privacy.DifferentiallyPrivate.zeroConcentratedDP_of_pure`: pure `(ε, 0)`-DP implies
   `(ε ^ 2 / 2)`-zCDP [BunSteinke2016, Proposition 1.4 and Proposition 3.3].
 * `Cslib.Privacy.ZeroConcentratedDP.differentiallyPrivate`: conversion from `ρ`-zCDP to
@@ -73,8 +78,10 @@ Canonne–Kamath–Steinke conversion (`zcdpDelta`,
   [BunSteinke2016, Lemma 3.5].
 * `Cslib.Privacy.ZeroConcentratedDP.differentiallyPrivate_sharp`,
   `Cslib.Privacy.zcdpDelta_mono_left`, `Cslib.Privacy.zcdpDelta_anti_right`,
-  `Cslib.Privacy.zcdpDelta_le_exp_sub_one`, `Cslib.Privacy.zcdpDelta_le_exp_sq`: sharp conversion
-  from `ρ`-zCDP to `(ε, zcdpDelta ρ ε)`-DP [CanonneKamathSteinke2020, Corollary 13, eq. (15)].
+  `Cslib.Privacy.zcdpDelta_le_exp_sub_one`, `Cslib.Privacy.zcdpDelta_le_exp_sq_div`,
+  `Cslib.Privacy.zcdpDelta_le_exp_sq`, `Cslib.Privacy.zcdpDelta_add_two_sqrt_le`: sharp conversion
+  from `ρ`-zCDP to `(ε, zcdpDelta ρ ε)`-DP [CanonneKamathSteinke2020, Corollary 13, eq. (15);
+  BunSteinke2016, Lemmas 3.5 and 3.6].
 
 ## References
 
@@ -201,10 +208,11 @@ private theorem zcdpDelta_self_le_one {ρ : ℝ} (hρ : 0 < ρ) : zcdpDelta ρ �
     _ ≤ (1 + t) * (1 / (1 + t)) := by gcongr
     _ = 1 := mul_one_div_cancel hα0.ne'
 
-/-- For `0 < ρ ≤ ε`, `zcdpDelta ρ ε` is bounded above by (sharpens) the standard Bun–Steinke
-`δ`-form `exp (-(ε - ρ) ^ 2 / (4 * ρ))` [CanonneKamathSteinke2020, eq. (16)]. -/
-theorem zcdpDelta_le_exp_sq {ρ ε : ℝ} (hρ : 0 < ρ) (hρε : ρ ≤ ε) :
-    zcdpDelta ρ ε ≤ ENNReal.ofReal (Real.exp (-((ε - ρ) ^ 2 / (4 * ρ)))) := by
+/-- For `0 < ρ ≤ ε`, `zcdpDelta ρ ε` is bounded above by the second branch of
+[BunSteinke2016, Lemma 3.6], `exp (-(ε - ρ) ^ 2 / (4 * ρ)) / (1 + (ε - ρ) / (2 * ρ))`. -/
+theorem zcdpDelta_le_exp_sq_div {ρ ε : ℝ} (hρ : 0 < ρ) (hρε : ρ ≤ ε) :
+    zcdpDelta ρ ε ≤
+      ENNReal.ofReal (Real.exp (-((ε - ρ) ^ 2 / (4 * ρ))) / (1 + (ε - ρ) / (2 * ρ))) := by
   rcases hρε.eq_or_lt with rfl | hlt
   · simpa using zcdpDelta_self_le_one hρ
   set α := (ε + ρ) / (2 * ρ)
@@ -214,22 +222,53 @@ theorem zcdpDelta_le_exp_sq {ρ ε : ℝ} (hρ : 0 < ρ) (hρε : ρ ≤ ε) :
   have h1α : 0 < 1 - 1 / α := sub_pos.mpr ((div_lt_one hα0).mpr hα)
   refine (zcdpDelta_le hα ρ ε).trans (ENNReal.ofReal_le_ofReal ?_)
   have hexp : (α - 1) * (α * ρ - ε) = -((ε - ρ) ^ 2 / (4 * ρ)) := by
-    dsimp [α]
-    field_simp [hρ.ne']
-    ring
+    dsimp [α]; field_simp [hρ.ne']; ring
+  have hα_eq : α = 1 + (ε - ρ) / (2 * ρ) := by dsimp [α]; field_simp [hρ.ne']; ring
   have hpow : (1 - 1 / α) ^ α = (1 - 1 / α) ^ (α - 1) * (1 - 1 / α) := by
     simpa only [sub_add_cancel] using Real.rpow_add_one h1α.ne' (α - 1)
-  have hfac : 1 / (α - 1) * (1 - 1 / α) ^ α ≤ 1 := by
+  have hfac : 1 / (α - 1) * (1 - 1 / α) ^ α ≤ 1 / α := by
     rw [hpow, show 1 / (α - 1) * ((1 - 1 / α) ^ (α - 1) * (1 - 1 / α)) =
       (1 - 1 / α) ^ (α - 1) * (1 / α) by field_simp [ht.ne', hα0.ne']]
-    calc (1 - 1 / α) ^ (α - 1) * (1 / α)
-        ≤ 1 * 1 := by
-          gcongr
-          · exact Real.rpow_le_one h1α.le (sub_le_self 1 (by positivity)) ht.le
-          · exact (div_le_one hα0).mpr hα.le
-      _ = 1 := one_mul 1
-  rw [hexp, div_eq_mul_one_div, mul_assoc]
-  exact mul_le_of_le_one_right (Real.exp_pos _).le hfac
+    exact mul_le_of_le_one_left (by positivity)
+      (Real.rpow_le_one h1α.le (sub_le_self 1 (by positivity)) ht.le)
+  rw [hexp, ← hα_eq]
+  calc Real.exp (-((ε - ρ) ^ 2 / (4 * ρ))) / (α - 1) * (1 - 1 / α) ^ α
+      = Real.exp (-((ε - ρ) ^ 2 / (4 * ρ))) * (1 / (α - 1) * (1 - 1 / α) ^ α) := by ring
+    _ ≤ Real.exp (-((ε - ρ) ^ 2 / (4 * ρ))) * (1 / α) :=
+        mul_le_mul_of_nonneg_left hfac (Real.exp_pos _).le
+    _ = Real.exp (-((ε - ρ) ^ 2 / (4 * ρ))) / α := by ring
+
+/-- For `0 < ρ ≤ ε`, `zcdpDelta ρ ε` is bounded above by (sharpens) the standard Bun–Steinke
+`δ`-form `exp (-(ε - ρ) ^ 2 / (4 * ρ))` [CanonneKamathSteinke2020, eq. (16)]. -/
+theorem zcdpDelta_le_exp_sq {ρ ε : ℝ} (hρ : 0 < ρ) (hρε : ρ ≤ ε) :
+    zcdpDelta ρ ε ≤ ENNReal.ofReal (Real.exp (-((ε - ρ) ^ 2 / (4 * ρ)))) := by
+  refine (zcdpDelta_le_exp_sq_div hρ hρε).trans (ENNReal.ofReal_le_ofReal ?_)
+  have hden : 1 ≤ 1 + (ε - ρ) / (2 * ρ) := by
+    linarith [div_nonneg (sub_nonneg.mpr hρε) (by positivity : (0 : ℝ) ≤ 2 * ρ)]
+  exact div_le_self (Real.exp_pos _).le hden
+
+/-- For `0 ≤ ρ` and `0 < δ`, `zcdpDelta ρ (ρ + 2 * √(ρ * log (1 / δ))) ≤ ofReal δ`
+[BunSteinke2016, Proposition 1.3 and Lemma 3.5]. -/
+theorem zcdpDelta_add_two_sqrt_le {ρ δ : ℝ} (hρ : 0 ≤ ρ) (hδ : 0 < δ) :
+    zcdpDelta ρ (ρ + 2 * Real.sqrt (ρ * Real.log (1 / δ))) ≤ ENNReal.ofReal δ := by
+  rcases hρ.eq_or_lt with rfl | hρ
+  · set α : ℝ := 1 + 1 / δ
+    have hα : 1 < α := lt_add_of_pos_right 1 (one_div_pos.mpr hδ)
+    have hα0 : 0 < α := zero_lt_one.trans hα
+    have h1α : 0 ≤ 1 - 1 / α := sub_nonneg.mpr ((div_le_one hα0).mpr hα.le)
+    refine (zcdpDelta_le hα 0 _).trans (ENNReal.ofReal_le_ofReal ?_)
+    have hpow : (1 - 1 / α) ^ α ≤ 1 := Real.rpow_le_one h1α (sub_le_self 1 (by positivity)) hα0.le
+    simpa only [zero_mul, Real.sqrt_zero, mul_zero, add_zero, sub_self, Real.exp_zero,
+      show α - 1 = 1 / δ by dsimp [α]; ring, one_div_one_div] using
+      mul_le_of_le_one_right hδ.le hpow
+  refine (zcdpDelta_le_exp_sq hρ (by linarith [Real.sqrt_nonneg (ρ * Real.log (1 / δ))])).trans
+    (ENNReal.ofReal_le_ofReal ((Real.le_log_iff_exp_le hδ).mp ?_))
+  have hsq : ρ * Real.log (1 / δ) ≤ Real.sqrt (ρ * Real.log (1 / δ)) ^ 2 :=
+    (le_total 0 (ρ * Real.log (1 / δ))).elim (fun h => (Real.sq_sqrt h).ge)
+      fun h => h.trans (sq_nonneg _)
+  rw [one_div, Real.log_inv] at hsq ⊢
+  rw [neg_le, le_div_iff₀ (by positivity)]
+  nlinarith
 
 /-- The zCDP budget `ρ = (√(ε + log (1 / δ)) - √(log (1 / δ))) ^ 2` sufficient to guarantee
 `(ε, ofReal δ)`-differential privacy for `0 ≤ ε` and `0 < δ` (and matching exact inverse
@@ -388,6 +427,80 @@ theorem pi {ι X Y : Type*} [Fintype ι] [Finite Y] {M : ι → X → PMF Y} {ρ
 
 end Composition
 
+section GroupPrivacy
+
+variable {D : Type u} {R : Type v} {Adj : D → D → Prop} {M : D → PMF R} {ρ : ℝ}
+
+/-- **Group privacy for `ρ`-zCDP** [BunSteinke2016, Definition 5.1, Proposition 1.9, and
+Proposition 5.3 at `ξ = 0`]: for any `ℕ`-valued distance `dist` whose zero-distance pairs agree
+and whose distance-`(k + 1)` pairs pass through an intermediate dataset at distance at most `k`
+and `Adj`-adjacent to the target, a `ρ`-zCDP mechanism for `Adj` satisfies `(k ^ 2 * ρ)`-zCDP
+for `dist x y ≤ k`. -/
+theorem dist_le {dist : D → D → ℕ}
+    (h0 : ∀ ⦃x y⦄, dist x y = 0 → x = y)
+    (hstep : ∀ ⦃k : ℕ⦄ ⦃x y⦄, dist x y = k + 1 → ∃ z, dist x z ≤ k ∧ Adj z y)
+    (h : ZeroConcentratedDP Adj M ρ) (k : ℕ) :
+    ZeroConcentratedDP (fun x y => dist x y ≤ k) M ((k : ℝ) ^ 2 * ρ) := by
+  induction k with
+  | zero =>
+    refine ⟨by simp, fun x y hxy α _ => ?_⟩
+    obtain rfl := h0 (Nat.le_zero.mp hxy)
+    simp
+  | succ k ih =>
+    have hρ : 0 ≤ ρ := h.nonneg
+    refine ⟨by positivity, fun x y hxy α hα => ?_⟩
+    rcases Nat.lt_or_eq_of_le hxy with hlt | heq
+    · refine (ih.bound (Nat.lt_succ_iff.mp hlt) hα).trans (ENNReal.ofReal_le_ofReal ?_)
+      have hsq : (k : ℝ) ^ 2 ≤ ((k + 1 : ℕ) : ℝ) ^ 2 := by
+        have hk_le : (k : ℝ) ≤ ((k + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.le_succ k
+        nlinarith
+      exact mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hsq hρ)
+        (zero_lt_one.trans hα).le
+    · rcases Nat.eq_zero_or_pos k with rfl | hkpos
+      · obtain ⟨z, hxz, hzy⟩ := hstep heq
+        obtain rfl := h0 (Nat.le_zero.mp hxz)
+        simpa using h.bound hzy hα
+      · have hk1 : (1 : ℝ) < (k + 1 : ℕ) := by exact_mod_cast Nat.succ_lt_succ hkpos
+        obtain ⟨z, hxz, hzy⟩ := hstep heq
+        set m : ℝ := ((k + 1 : ℕ) : ℝ)
+        have hm_sub : m - 1 = (k : ℝ) := by dsimp [m]; push_cast; ring
+        have hmα : 1 < m * α := by nlinarith
+        have hmα1 : 0 < m * α - 1 := sub_pos.mpr hmα
+        have hm1 : 0 < m - 1 := sub_pos.mpr hk1
+        have hβ : 1 < (m * α - 1) / (m - 1) := (one_lt_div hm1).mpr (by nlinarith)
+        have hcoeff : 0 ≤ m * α / (m * α - 1) := div_nonneg (by positivity) hmα1.le
+        calc Probability.PMF.renyiDiv α (M x) (M y)
+            ≤ ENNReal.ofReal (m * α / (m * α - 1)) *
+                Probability.PMF.renyiDiv ((m * α - 1) / (m - 1)) (M x) (M z) +
+                Probability.PMF.renyiDiv (m * α) (M z) (M y) :=
+              Probability.PMF.renyiDiv_le_mul_renyiDiv_add hα hk1 (M x) (M y) (M z)
+          _ ≤ ENNReal.ofReal (m * α / (m * α - 1)) *
+                ENNReal.ofReal (((k : ℝ) ^ 2 * ρ) * ((m * α - 1) / (m - 1))) +
+                ENNReal.ofReal (ρ * (m * α)) :=
+              add_le_add (mul_le_mul_right (ih.bound hxz hβ) _) (h.bound hzy hmα)
+          _ = ENNReal.ofReal (m ^ 2 * ρ * α) := by
+              rw [← ENNReal.ofReal_mul hcoeff,
+                ← ENNReal.ofReal_add (mul_nonneg hcoeff (by positivity)) (by positivity)]
+              congr 1
+              rw [hm_sub]
+              have hk_ne : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hkpos.ne'
+              field_simp [hmα1.ne', hk_ne]
+              have hm_cast : m = (k : ℝ) + 1 := by dsimp [m]; push_cast; rfl
+              rw [hm_cast]
+              ring
+
+/-- **Group privacy for `ρ`-zCDP under Hamming distance** [BunSteinke2016, Definition 5.1,
+Proposition 1.9, and Proposition 5.3 at `ξ = 0`]: a `ρ`-zCDP mechanism for `HammingAdjacent`
+satisfies `(k ^ 2 * ρ)`-zCDP for datasets at Hamming distance at most `k`. -/
+theorem hammingDist_le {ι X : Type*} [Fintype ι] [DecidableEq X]
+    {M : (ι → X) → PMF R} {ρ : ℝ}
+    (h : ZeroConcentratedDP HammingAdjacent M ρ) (k : ℕ) :
+    ZeroConcentratedDP (fun x y => hammingDist x y ≤ k) M ((k : ℝ) ^ 2 * ρ) :=
+  h.dist_le (fun _ _ hxy => hammingDist_eq_zero.mp hxy)
+    (fun _ _ _ hxy => exists_hammingDist_le_and_hammingAdjacent hxy.le) k
+
+end GroupPrivacy
+
 section Conversions
 
 variable {D : Type u} {R : Type v} {Adj : D → D → Prop} {M : D → PMF R} {ρ : ℝ}
@@ -407,20 +520,8 @@ theorem differentiallyPrivate_sharp (ε : ℝ) (h : ZeroConcentratedDP Adj M ρ)
 if `M` is `ρ`-zCDP, then for every `0 < δ`, `M` is
 `(ρ + 2 * √(ρ * log (1 / δ)), ofReal δ)`-differentially private. -/
 theorem differentiallyPrivate {δ : ℝ} (hδ : 0 < δ) (h : ZeroConcentratedDP Adj M ρ) :
-    DifferentiallyPrivate Adj M (ρ + 2 * Real.sqrt (ρ * Real.log (1 / δ))) (ENNReal.ofReal δ) := by
-  rcases h.nonneg.eq_or_lt with rfl | hρ
-  · refine DifferentiallyPrivate.iff_hockeyStick_le.mpr fun x y hxy => ?_
-    rw [h.eq_of_zero hxy]
-    simp [Probability.PMF.hockeyStick_self]
-  refine (h.differentiallyPrivate_sharp _).mono le_rfl
-    ((zcdpDelta_le_exp_sq hρ (by linarith [Real.sqrt_nonneg (ρ * Real.log (1 / δ))])).trans
-      (ENNReal.ofReal_le_ofReal ((Real.le_log_iff_exp_le hδ).mp ?_)))
-  have hsq : ρ * Real.log (1 / δ) ≤ Real.sqrt (ρ * Real.log (1 / δ)) ^ 2 :=
-    (le_total 0 (ρ * Real.log (1 / δ))).elim (fun h => (Real.sq_sqrt h).ge)
-      fun h => h.trans (sq_nonneg _)
-  rw [one_div, Real.log_inv] at hsq ⊢
-  rw [neg_le, le_div_iff₀ (by positivity)]
-  nlinarith
+    DifferentiallyPrivate Adj M (ρ + 2 * Real.sqrt (ρ * Real.log (1 / δ))) (ENNReal.ofReal δ) :=
+  (h.differentiallyPrivate_sharp _).mono le_rfl (zcdpDelta_add_two_sqrt_le h.nonneg hδ)
 
 /-- **Inverse calibration from approximate DP to zCDP** [BunSteinke2016, Lemma 3.5]: for `0 ≤ ε`
 and `0 < δ`, any mechanism satisfying `zcdpBudgetOfApproxDP ε δ`-zCDP is

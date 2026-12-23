@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.MachineLearning.Replicable.BiasEstimation
+import CslibFrontier.Privacy.DifferentialPrivacy.ApproxZeroConcentrated
 import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteGaussian
 import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
 import CslibFrontier.Privacy.DifferentialPrivacy.ZeroConcentrated
@@ -67,6 +68,17 @@ Concrete checked instances for:
    `discreteGaussian_second_moment_le`, `discreteGaussian_toOuterMeasure_Ici_le`,
    `discreteGaussian_toOuterMeasure_abs_ge_le`,
    `addNoise_discreteGaussian_toOuterMeasure_abs_sub_le`).
+5. zCDP group privacy and `Cslib.Privacy.ApproxZeroConcentratedDP`: Rényi triangle-like inequality
+   (`renyiDiv_le_mul_renyiDiv_add`), `zcdpDelta_le_exp_sq_div` (`< 1` witness), quadratic
+   `(k ^ 2 * ρ)`-zCDP Hamming group privacy (`ZeroConcentratedDP.hammingDist_le`), approximate zCDP
+   equivalence with exact zCDP at `δ = 0` (`iff_zeroConcentratedDP_of_zero`) and randomized-event
+   conditioning (`iff_exists_joint_filter`), closure (`map`, `prod`, `adaptiveComposition`),
+   `(ε, δ)`-DP embedding (`DifferentiallyPrivate.approxZeroConcentratedDP`), DP conversions
+   (`differentiallyPrivate_sharp`, `differentiallyPrivate_exp_sq_div`, `differentiallyPrivate`),
+   heterogeneous adaptive DP composition (`adaptiveComposition_approxZCDP`), and a transcript-
+   dependent 2-round `ApproxZeroConcentratedDP.adaptiveComposition` +
+   `differentiallyPrivate_exp_sq_div` witness with nontrivial `δ i > 0` survival failure product
+   and total failure slack `< 1`.
 -/
 
 set_option linter.privateModule false
@@ -931,5 +943,168 @@ example :
   have _heq_int := discreteGaussian_eq_discreteGaussianInt 1 one_pos 0
   have _hici := discreteGaussian_toOuterMeasure_Ici_le (σ := 1) (r := 2) one_pos (by norm_num)
   exact ⟨hmgf, hmean, hvar, htail, hacc⟩
+
+/-! ### zCDP group privacy and approximate zCDP -/
+
+/- Rényi triangle-like inequality, `zcdpDelta_le_exp_sq_div` non-vacuous `< 1` witness, and
+quadratic `(k ^ 2 * ρ)`-zCDP group privacy for a discrete Gaussian sum on `Fin 3 → Bool`. -/
+example :
+    (let q : (Fin 3 → Bool) → ℤ := fun x => ∑ i : Fin 3, if x i then 1 else 0
+     ZeroConcentratedDP (fun x y => hammingDist x y ≤ 2)
+       (addNoise q (discreteGaussian 1 one_pos 0)) 2) ∧
+    zcdpDelta (1 / 2) 2 < 1 := by
+  let q : (Fin 3 → Bool) → ℤ := fun x => ∑ i : Fin 3, if x i then 1 else 0
+  have hsens : Sensitivity HammingAdjacent (fun x => (q x : ℝ)) 1 := by
+    intro x y hxy
+    by_cases h : x = y
+    · simp [h]
+    obtain ⟨i, hi⟩ := Function.ne_iff.mp h
+    have hdiff : ((q x : ℝ) - q y) =
+        ((if x i then (1 : ℝ) else 0) - (if y i then 1 else 0)) := by
+      dsimp only [q]
+      push_cast
+      rw [← Finset.sum_sub_distrib, Finset.sum_eq_single i]
+      · intro j _ hji; rw [hxy.eq_of_ne hi hji, sub_self]
+      · simp
+    rw [hdiff]
+    cases x i <;> cases y i <;> norm_num
+  have hz1 : ZeroConcentratedDP HammingAdjacent (addNoise q (discreteGaussian 1 one_pos 0))
+      (1 / 2) := by
+    simpa only [one_pow, mul_one] using zeroConcentratedDP_addNoise_discreteGaussian one_pos hsens
+  have hz2 : ZeroConcentratedDP (fun x y => hammingDist x y ≤ 2)
+      (addNoise q (discreteGaussian 1 one_pos 0)) 2 := by
+    simpa only [Nat.cast_ofNat, show (2 : ℝ) ^ 2 * (1 / 2) = 2 by norm_num] using
+      hz1.hammingDist_le 2
+  have hdiv : zcdpDelta (1 / 2) 2 ≤ ENNReal.ofReal (Real.exp (-(9 / 8)) / (5 / 2)) := by
+    have h := zcdpDelta_le_exp_sq_div (ρ := 1 / 2) (ε := 2) (by norm_num) (by norm_num)
+    simpa only [show -((2 - (1 / 2 : ℝ)) ^ 2 / (4 * (1 / 2))) = -(9 / 8) by norm_num,
+      show 1 + (2 - (1 / 2 : ℝ)) / (2 * (1 / 2)) = 5 / 2 by norm_num] using h
+  have hlt1 : zcdpDelta (1 / 2) 2 < 1 := by
+    refine hdiv.trans_lt ?_
+    rw [← ENNReal.ofReal_one, ENNReal.ofReal_lt_ofReal_iff zero_lt_one]
+    have hexp : Real.exp (-(9 / 8 : ℝ)) ≤ 1 := Real.exp_le_one_iff.mpr (by norm_num)
+    linarith
+  have _htri := Cslib.Probability.PMF.renyiDiv_le_mul_renyiDiv_add (α := 2) (k := 2)
+    one_lt_two one_lt_two (discreteGaussian 1 one_pos 0) (discreteGaussian 1 one_pos 2)
+    (discreteGaussian 1 one_pos 1)
+  have _hirrefl : ZeroConcentratedDP (fun x y : Bool => (if x = y then 0 else 1) ≤ 1)
+      (fun b => discreteGaussian 1 one_pos (((if b then (1 : ℤ) else 0) : ℤ) : ℝ)) (1 / 2) := by
+    have hz_ne : ZeroConcentratedDP (fun x y : Bool => x ≠ y)
+        (fun b => discreteGaussian 1 one_pos (((if b then (1 : ℤ) else 0) : ℤ) : ℝ)) (1 / 2) := by
+      refine ⟨by norm_num, fun x y _ α hα => ?_⟩
+      refine (renyiDiv_discreteGaussian_int_le one_pos hα
+        (if x then 1 else 0) (if y then 1 else 0)).trans ?_
+      cases x <;> cases y <;> simp
+    simpa only [Nat.cast_one, one_pow, one_mul] using
+      hz_ne.dist_le (dist := fun x y : Bool => if x = y then 0 else 1)
+        (fun x y hxy => if h : x = y then h else by simp [h] at hxy)
+        (fun _ x y hxy => if h : x = y then by simp [h] at hxy else ⟨x, by simp, h⟩) 1
+  exact ⟨hz2, hlt1⟩
+
+/- Approximate zCDP closure, randomized-event equivalence, `(ε, δ)`-DP embedding, and DP
+conversions. -/
+example :
+    ApproxZeroConcentratedDP (fun _ _ : Bool => True)
+      (fun b => discreteGaussian 1 one_pos (((if b then (1 : ℤ) else 0) : ℤ) : ℝ)) (1 / 2) 0 := by
+  have hz_base : ZeroConcentratedDP (fun _ _ : Bool => True)
+      (fun b => discreteGaussian 1 one_pos (((if b then (1 : ℤ) else 0) : ℤ) : ℝ)) (1 / 2) := by
+    refine ⟨by norm_num, fun x y _ α hα => ?_⟩
+    refine (renyiDiv_discreteGaussian_int_le one_pos hα
+      (if x then 1 else 0) (if y then 1 else 0)).trans ?_
+    cases x <;> cases y <;> simp
+  have ha0 : ApproxZeroConcentratedDP (fun _ _ : Bool => True)
+      (fun b => discreteGaussian 1 one_pos (((if b then (1 : ℤ) else 0) : ℤ) : ℝ)) (1 / 2) 0 :=
+    hz_base.approxZeroConcentratedDP (fun _ _ h => h)
+  have _hiff0 := (ApproxZeroConcentratedDP.iff_zeroConcentratedDP_of_zero
+    (Adj := fun _ _ : Bool => True)
+    (M := fun b => discreteGaussian 1 one_pos (((if b then (1 : ℤ) else 0) : ℤ) : ℝ))
+    (ρ := 1 / 2) (fun _ _ h => h)).mp ha0
+  have _hiff_jf := (ApproxZeroConcentratedDP.iff_exists_joint_filter
+    (Adj := fun _ _ : Bool => True)
+    (M := fun b => discreteGaussian 1 one_pos (((if b then (1 : ℤ) else 0) : ℤ) : ℝ))
+    (ρ := 1 / 2) (δ := 0) (by norm_num) zero_lt_one).mp ha0
+  have _hmap := ha0.map (fun z : ℤ => z + 1)
+  have _hprod := ha0.prod ha0
+  have _hsharp := ha0.differentiallyPrivate_sharp 2
+  have _hexp := ha0.differentiallyPrivate_exp_sq_div (ε := 2) (by norm_num) (by norm_num)
+  have _hdp := ha0.differentiallyPrivate (δ' := 1 / 10) (by norm_num)
+  have hdp_const : DifferentiallyPrivate (fun _ _ : Bool => True)
+      (fun _ : Bool => PMF.pure (0 : ℤ)) 1 (1 / 4) := fun _ _ _ S => by
+    have : (1 : ℝ≥0∞) ≤ ENNReal.ofReal (Real.exp 1) :=
+      ENNReal.one_le_ofReal.mpr (Real.one_le_exp zero_le_one)
+    calc (PMF.pure (0 : ℤ)).toOuterMeasure S
+        ≤ ENNReal.ofReal (Real.exp 1) * (PMF.pure (0 : ℤ)).toOuterMeasure S :=
+          le_mul_of_one_le_left' this
+      _ ≤ ENNReal.ofReal (Real.exp 1) * (PMF.pure (0 : ℤ)).toOuterMeasure S + 1 / 4 := le_self_add
+  have _hfrom_dp := hdp_const.approxZeroConcentratedDP (fun _ _ h => h)
+  have _hhet := DifferentiallyPrivate.adaptiveComposition_approxZCDP
+    (Adj := fun _ _ : Bool => True) (M := fun _ _ => PMF.pure (0 : ℤ))
+    (ε := fun _ => 1) (δ := fun _ => 1 / 4) (fun _ _ h => h) 2 (fun _ _ => hdp_const)
+    (δ' := 1 / 10) (by norm_num)
+  exact ha0
+
+/- Transcript-dependent 2-round `ApproxZeroConcentratedDP.adaptiveComposition` +
+`differentiallyPrivate_exp_sq_div` witness with nontrivial `δ i > 0` survival failure product and
+concrete non-vacuous `< 1` total failure slack. -/
+example :
+    (let M : List ℤ → Bool → PMF ℤ := fun h b =>
+        addNoise (fun x : Bool =>
+            if h.headD 0 = 0 then (if x then (1 : ℤ) else 0) else (if x then 0 else 1))
+          (discreteGaussian (if h.length = 0 then 2 else 4) (by split_ifs <;> norm_num) 0) b
+     DifferentiallyPrivate (fun _ _ : Bool => True)
+       (Cslib.Privacy.adaptiveComposition M 2) 2
+       (ENNReal.ofReal (7 / 25) + (1 - ENNReal.ofReal (7 / 25)) *
+         ENNReal.ofReal (Real.exp (-((2 - (5 / 32 : ℝ)) ^ 2 / (4 * (5 / 32)))) /
+           (1 + (2 - (5 / 32 : ℝ)) / (2 * (5 / 32)))))) ∧
+    (ENNReal.ofReal (7 / 25) + (1 - ENNReal.ofReal (7 / 25)) *
+      ENNReal.ofReal (Real.exp (-((2 - (5 / 32 : ℝ)) ^ 2 / (4 * (5 / 32)))) /
+        (1 + (2 - (5 / 32 : ℝ)) / (2 * (5 / 32))))) < 1 := by
+  let M : List ℤ → Bool → PMF ℤ := fun h b =>
+    addNoise (fun x : Bool =>
+        if h.headD 0 = 0 then (if x then (1 : ℤ) else 0) else (if x then 0 else 1))
+      (discreteGaussian (if h.length = 0 then 2 else 4) (by split_ifs <;> norm_num) 0) b
+  let ρf : ℕ → ℝ := fun i => if i = 0 then 1 / 8 else 1 / 32
+  let δf : ℕ → ℝ≥0∞ := fun i => if i = 0 then ENNReal.ofReal (1 / 10) else ENNReal.ofReal (1 / 5)
+  have hround : ∀ h : List ℤ, h.length < 2 →
+      ApproxZeroConcentratedDP (fun _ _ : Bool => True) (M h) (ρf h.length) (δf h.length) := by
+    intro h _
+    have hsens : Sensitivity (fun _ _ : Bool => True)
+        (fun x : Bool => ((if h.headD 0 = 0 then (if x then (1 : ℤ) else 0)
+          else (if x then 0 else 1) : ℤ) : ℝ)) 1 := by
+      intro x y _; split_ifs <;> cases x <;> cases y <;> norm_num
+    have hz := zeroConcentratedDP_addNoise_discreteGaussian
+      (σ := if h.length = 0 then 2 else 4) (by split_ifs <;> norm_num) hsens
+    have hρeq : (1 : ℝ) ^ 2 / (2 * (if h.length = 0 then (2 : ℝ) else 4) ^ 2) = ρf h.length := by
+      dsimp only [ρf]; split_ifs <;> norm_num
+    rw [hρeq] at hz
+    exact (hz.approxZeroConcentratedDP (fun _ _ h => h)).mono le_rfl (bot_le)
+  have hcomp : ApproxZeroConcentratedDP (fun _ _ : Bool => True)
+      (Cslib.Privacy.adaptiveComposition M 2) (5 / 32) (ENNReal.ofReal (7 / 25)) := by
+    have hc := ApproxZeroConcentratedDP.adaptiveComposition (δ := δf) 2
+      (fun i _ => by dsimp only [ρf]; split_ifs <;> norm_num) hround
+    have hsum : ∑ i ∈ Finset.range 2, ρf i = 5 / 32 := by
+      simp only [Finset.sum_range_succ, Finset.sum_range_zero, ρf]; norm_num
+    have hprod : (1 : ℝ≥0∞) - ∏ i ∈ Finset.range 2, (1 - δf i) = ENNReal.ofReal (7 / 25) := by
+      simp only [Finset.prod_range_succ, Finset.prod_range_zero, one_mul, δf, ↓reduceIte,
+        Nat.one_ne_zero]
+      rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by norm_num),
+        ← ENNReal.ofReal_sub _ (by norm_num), ← ENNReal.ofReal_mul (by norm_num),
+        ← ENNReal.ofReal_sub _ (by norm_num)]
+      congr 1; norm_num
+    rwa [hsum, hprod] at hc
+  have hdp2 := hcomp.differentiallyPrivate_exp_sq_div (ε := 2) (by norm_num) (by norm_num)
+  refine ⟨hdp2, ?_⟩
+  set q : ℝ := Real.exp (-((2 - (5 / 32 : ℝ)) ^ 2 / (4 * (5 / 32)))) /
+    (1 + (2 - (5 / 32 : ℝ)) / (2 * (5 / 32)))
+  have hq0 : 0 ≤ q := by dsimp [q]; positivity
+  have hq1 : q < 1 := by
+    have hexp : Real.exp (-((2 - (5 / 32 : ℝ)) ^ 2 / (4 * (5 / 32)))) ≤ 1 :=
+      Real.exp_le_one_iff.mpr (by norm_num)
+    have hden : (2 : ℝ) < 1 + (2 - (5 / 32 : ℝ)) / (2 * (5 / 32)) := by norm_num
+    exact (div_lt_one (by linarith)).mpr (by linarith)
+  rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by norm_num),
+    ← ENNReal.ofReal_mul (by norm_num), ← ENNReal.ofReal_add (by norm_num) (by positivity),
+    ENNReal.ofReal_lt_ofReal_iff zero_lt_one]
+  linarith
 
 end CslibFrontierTests.ProbAzumaRenyi

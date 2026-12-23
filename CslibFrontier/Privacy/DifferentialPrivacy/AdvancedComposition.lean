@@ -357,7 +357,7 @@ private theorem exists_subprob_of_hockeyStick_le_eq (P Q : PMF R) {c : ℝ≥0�
     fun r => (mul_le_mul' le_rfl (hqp r)).trans_eq (mul_left_comm _ _ _), ?_,
     by rw [ENNReal.tsum_mul_left, ENNReal.div_mul_cancel h0 hp_ne_top]⟩
   rw [ENNReal.tsum_mul_left, ENNReal.tsum_mul_left]
-  exact mul_le_mul' le_rfl hsum
+  exact mul_le_mul' le_rfl hsum.le
 
 /-- Union-bound weakening of a survival-product failure probability in `ℝ≥0∞`. -/
 private theorem one_sub_prod_mul_le (δ : ℕ → ℝ≥0∞) (q : ℝ≥0∞) (k : ℕ) :
