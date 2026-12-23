@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Computability.WordRAM.RegisterFrame
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # Sequencing two programs in disjoint register banks
@@ -84,5 +85,22 @@ theorem ExecWithin.followedBy {w T U : ℕ} {a : Code B r} {b : Code B s}
   have h : ExecWithin w b ⟨u.regs, y.mem⟩ v U := by rwa [← hMem]
   exact ⟨_, (hA.banks_left u.regs).seq (h.banks_right y u.regs),
     Data.comap_extend (Fin.natAdd_injective s r) _ _⟩
+
+/-- If the second stage leaves the shared memory intact, retain both output banks
+in the combined state. The first stage may change memory. -/
+theorem ExecWithin.followedBy_banks {m T U : ℕ} {p : Code B r} {q : Code B s}
+    {a a' : Data r} {b b' : Data s}
+    (ha : ExecWithin m p a a' T) (hb : ExecWithin m q b b' U)
+    (hm : b.mem = a'.mem) (hmb : b'.mem = a'.mem) :
+    ExecWithin m (p.followedBy q) (a.banks b.regs) (a'.banks b'.regs) (T + U) := by
+  have h : ExecWithin m q ⟨b.regs, a'.mem⟩ b' U := by rwa [← hm]
+  have frame : b'.extend (Fin.natAdd r) (a'.banks b.regs) = a'.banks b'.regs := by
+    refine Data.ext (funext <| Fin.addCases (fun i => ?_) fun i => ?_)
+      hmb
+    · rw [Data.extend_regs_of_forall_ne b' _ _ fun j => (Fin.castAdd_ne_natAdd i j).symm]
+      simp only [Data.banks, Fin.addCases_left]
+    · rw [Data.extend_regs_of_eq (Fin.natAdd_injective s r) _ _ i _ rfl]
+      simp only [Data.banks, Fin.addCases_right]
+  exact frame ▸ (ha.banks_left b.regs).seq (h.banks_right a' b.regs)
 
 end Cslib.WordRAM
