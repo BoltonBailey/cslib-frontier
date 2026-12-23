@@ -50,8 +50,11 @@ We formalize both the **decryption-based** (`CMTD`-style) collision predicates a
 * `Cslib.Crypto.Protocols.AEAD.Committing.IsCMT3Collision`,
   `Cslib.Crypto.Protocols.AEAD.Committing.isCMT3CollisionBool`,
   `Cslib.Crypto.Protocols.AEAD.Committing.cmt3Experiment`,
-  `Cslib.Crypto.Protocols.AEAD.Committing.CMT3`: context-committing (`CMT-3`) collision predicate,
-  Boolean checker, typed experiment, and uniform strict-PPT word-level security notion.
+  `Cslib.Crypto.Protocols.AEAD.Committing.CMT3`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.cmt3GameFor`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.CMT3For`: context-committing (`CMT-3`) collision
+  predicate, Boolean checker, typed experiment, and unparameterized / setup-parameterized uniform
+  strict-PPT word-level security notions.
 * `Cslib.Crypto.Protocols.AEAD.Committing.CMTEncClaim`,
   `Cslib.Crypto.Protocols.AEAD.Committing.CMTEncCollision`,
   `Cslib.Crypto.Protocols.AEAD.Committing.encCMTEncClaim`,
@@ -79,8 +82,12 @@ We formalize both the **decryption-based** (`CMTD`-style) collision predicates a
   `Cslib.Crypto.Protocols.AEAD.Committing.CMT4.cmt3`,
   `Cslib.Crypto.Protocols.AEAD.Committing.CMT3.cmt1`,
   `Cslib.Crypto.Protocols.AEAD.Committing.CMT3.cmt4`,
-  `Cslib.Crypto.Protocols.AEAD.Committing.cmt4_iff_cmt3`: full decryption-based `CMT-4 ↔ CMT-3 ⇒
-  CMT-1` hierarchy.
+  `Cslib.Crypto.Protocols.AEAD.Committing.cmt4_iff_cmt3`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.CMT4For.cmt3For`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.CMT3For.cmt4For`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.CMT3For.cmt1For`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.cmt4For_iff_cmt3For`: full decryption-based
+  `CMT-4 ↔ CMT-3 ⇒ CMT-1` hierarchy (both unparameterized and with public setup).
 * `Cslib.Crypto.Protocols.AEAD.Committing.succProbability_encCMT1Experiment_le_encCMT3`,
   `Cslib.Crypto.Protocols.AEAD.Committing.succProbability_encCMT3Experiment_le_encCMT4`,
   `Cslib.Crypto.Protocols.AEAD.Committing.isEncCMT4Collision_iff_isEncCMT3Collision_of_correct`,
@@ -308,6 +315,100 @@ theorem cmt4_iff_cmt3
     (validKey validNonce : ℕ → List Bool → Bool) :
     CMT4 E validKey validNonce ↔ CMT3 E validKey validNonce :=
   ⟨CMT4.cmt3, CMT3.cmt4⟩
+
+/-- Setup-parameterized `CMT-3` game: sample public parameter `d ← setup n`, run `adversary n d`,
+and check `IsCMT3Collision` against `E n d`. -/
+@[expose]
+noncomputable def cmt3GameFor {Param : Type} (setup : ℕ → PMF Param)
+    (E : ℕ → Param → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (validKey validNonce : ℕ → List Bool → Bool)
+    (adversary : CMTAdversaryFor Param) (n : ℕ) : Game :=
+  Game.withSetup (setup n) fun d =>
+    cmt3Experiment (E n d) (validKey n) (validNonce n) (adversary n d)
+
+/-- Exact game equality between `cmt3GameFor` and `cmt4GameFor`. -/
+theorem cmt3GameFor_eq_cmt4GameFor {Param : Type} (setup : ℕ → PMF Param)
+    (E : ℕ → Param → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (validKey validNonce : ℕ → List Bool → Bool)
+    (adversary : CMTAdversaryFor Param) (n : ℕ) :
+    cmt3GameFor setup E validKey validNonce adversary n =
+      cmt4GameFor setup E validKey validNonce adversary n := by
+  simp only [cmt3GameFor, cmt4GameFor, cmt3Experiment_eq_cmt4Experiment]
+
+/-- Setup-parameterized context-committing security (`CMT-3`) for a family of word-level
+nonce-based ciphers indexed by a public system parameter `d ← setup n` passed to the adversary.
+This uniform strict-PPT formulation with fixed canonical encoding `encCMTCollision` and domain
+predicates `validKey`, `validNonce` is novel to this library (modeled on `CMT-3` of Bellare and
+Hoang, EUROCRYPT 2022, and RFC 9771, paired with public system parameters as in [BonehShoup2023],
+Definition 8.2; primary-source section/page locators for Bellare and Hoang and RFC 9771 have not
+been verified against the published PDFs). It is equivalent to `NonceCipher.CMT4For`
+(`cmt4For_iff_cmt3For`), implies `NonceCipher.CMT1For` (`CMT3For.cmt1For`), and is achieved by
+`CTX` and `DNDK-GCM` under setup-parameterized collision-resistant hashing. -/
+@[expose]
+def CMT3For {Param : Type} (encParam : Param ↪ List Bool) (setup : ℕ → PMF Param)
+    (E : ℕ → Param → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (validKey validNonce : ℕ → List Bool → Bool) : Prop :=
+  Game.Indistinguishable
+    (cmt3GameFor setup E validKey validNonce)
+    (fun _ _ => PMF.pure false)
+    (fun adversary =>
+      IsPPTOn (encProd encUnary encParam) encCMTCollision (fun p => adversary p.1 p.2))
+
+/-- `CMT3For` yields negligible `cmt3GameFor` winning probability for every strict-PPT adversary. -/
+theorem CMT3For.negligible {Param : Type} {encParam : Param ↪ List Bool} {setup : ℕ → PMF Param}
+    {E : ℕ → Param → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    {validKey validNonce : ℕ → List Bool → Bool}
+    (h : CMT3For encParam setup E validKey validNonce) (A : CMTAdversaryFor Param)
+    (hA : IsPPTOn (encProd encUnary encParam) encCMTCollision (fun p => A p.1 p.2)) :
+    Negligible (fun n => Game.succProbability (cmt3GameFor setup E validKey validNonce A n)) :=
+  Game.Indistinguishable.negligible_succProbability h A hA
+
+/-- Establish `CMT3For` from negligible `cmt3GameFor` winning probability. -/
+theorem CMT3For.of_negligible {Param : Type} {encParam : Param ↪ List Bool} {setup : ℕ → PMF Param}
+    {E : ℕ → Param → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    {validKey validNonce : ℕ → List Bool → Bool}
+    (h : ∀ A : CMTAdversaryFor Param,
+      IsPPTOn (encProd encUnary encParam) encCMTCollision (fun p => A p.1 p.2) →
+      Negligible (fun n => Game.succProbability (cmt3GameFor setup E validKey validNonce A n))) :
+    CMT3For encParam setup E validKey validNonce :=
+  Game.Indistinguishable.of_negligible_succProbability h
+
+/-- Setup-parameterized full context-and-message commitment (`CMT4For`) implies `CMT3For`. -/
+theorem CMT4For.cmt3For {Param : Type} {encParam : Param ↪ List Bool} {setup : ℕ → PMF Param}
+    {E : ℕ → Param → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    {validKey validNonce : ℕ → List Bool → Bool}
+    (h4 : CMT4For encParam setup E validKey validNonce) :
+    CMT3For encParam setup E validKey validNonce := by
+  have heq : cmt3GameFor setup E validKey validNonce = cmt4GameFor setup E validKey validNonce :=
+    funext fun A => funext fun n => cmt3GameFor_eq_cmt4GameFor setup E validKey validNonce A n
+  simpa only [CMT3For, CMT4For, heq] using h4
+
+/-- Setup-parameterized context commitment (`CMT3For`) implies `CMT4For`. -/
+theorem CMT3For.cmt4For {Param : Type} {encParam : Param ↪ List Bool} {setup : ℕ → PMF Param}
+    {E : ℕ → Param → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    {validKey validNonce : ℕ → List Bool → Bool}
+    (h3 : CMT3For encParam setup E validKey validNonce) :
+    CMT4For encParam setup E validKey validNonce := by
+  have heq : cmt3GameFor setup E validKey validNonce = cmt4GameFor setup E validKey validNonce :=
+    funext fun A => funext fun n => cmt3GameFor_eq_cmt4GameFor setup E validKey validNonce A n
+  simpa only [CMT3For, CMT4For, heq] using h3
+
+/-- Setup-parameterized context commitment (`CMT3For`) implies key commitment (`CMT1For`). -/
+theorem CMT3For.cmt1For {Param : Type} {encParam : Param ↪ List Bool} {setup : ℕ → PMF Param}
+    {E : ℕ → Param → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    {validKey validNonce : ℕ → List Bool → Bool}
+    (h3 : CMT3For encParam setup E validKey validNonce) :
+    CMT1For encParam setup E validKey validNonce :=
+  h3.cmt4For.cmt1For
+
+/-- Exact equivalence between `CMT4For` and `CMT3For` for setup-parameterized deterministic
+`NonceCipher` families. -/
+theorem cmt4For_iff_cmt3For {Param : Type} (encParam : Param ↪ List Bool) (setup : ℕ → PMF Param)
+    (E : ℕ → Param → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (validKey validNonce : ℕ → List Bool → Bool) :
+    CMT4For encParam setup E validKey validNonce ↔
+      CMT3For encParam setup E validKey validNonce :=
+  ⟨CMT4For.cmt3For, CMT3For.cmt4For⟩
 
 /-! ### 3. Encryption-based `CMT-1` / `CMT-3` / `CMT-4` and `Correct` / `Tidy` bridges -/
 

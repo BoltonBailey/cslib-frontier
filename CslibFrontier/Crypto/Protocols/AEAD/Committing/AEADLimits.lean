@@ -37,15 +37,20 @@ section and page locators are not verified against a local PDF).
 
 ## Scope and exact models
 
-1. **Usage profiles and explicit CFRG terms (`AEADUsageProfile`):**
+1. **Usage profiles and isolated algebraic bound terms (`AEADUsageProfile`):**
    - `ctrBirthdayTerm q ℓ n := ((q * ℓ).choose 2) / 2^n` (per-user block-cipher PRP/PRF birthday
-     term for `q` messages of at most `ℓ` `n`-bit blocks),
+     term for `q * ℓ` block queries; note this omits GCM's per-message `J_0` mask and per-user
+     `H = E_K(0^128)` block-cipher calls, which total `q * (ℓ + 1) + 1`),
    - `multiUserBirthdayTerm u q ℓ n := u * ctrBirthdayTerm q ℓ n` (`u`-user hybrid birthday sum),
    - `multiUserKeyCollisionTerm u k := u.choose 2 / 2^k` (probability that two of `u` independent
      uniform `k`-bit keys collide),
    - `ghashForgeryTerm v ℓ t := v * (ℓ + 1) / 2^t` and
      `polyvalSivForgeryTerm v ℓ t := v * (2 * (ℓ + 1)) / 2^t` (`v`-attempt polynomial-MAC and
-     RFC 8452 `POLYVAL`-SIV forgery terms, **independent of the user count `u`**).
+     RFC 8452 `POLYVAL`-SIV forgery terms, **independent of the user count `u`**),
+   - `profileBirthdayKeyCollisionTerm` and `profileIdealGhashForgeryTerm`: standalone profile
+     wrappers combining the isolated terms above (unbridged to any full AEAD/GCM game; they omit
+     single-key PRP/offline-query advantages, GCM `J_0`/`H` calls, and, for the GHASH term, key
+     collisions and PRP-to-PRF switching).
 2. **Multi-user key-collision probability (`prob_keys_not_injective_le`):**
    - Exact birthday upper bound `≤ u.choose 2 / |K|` for `u` independent uniform keys (via
      `Cslib.Probability.PMF.toOuterMeasure_not_injective_uniformOfFintype_le`), specialized to
@@ -73,21 +78,33 @@ section and page locators are not verified against a local PDF).
      adaptive adversary making at most `v` verification queries across all `u` users forges with
      probability at most `v * ε` — **independent of `u` and `q`**.
    - Instantiates this directly with coupled nonce-respecting per-user encryption logs for:
-     - Persistent `u`-user `ghash128` verification with ideal OTP-masked tags
-       (`ghashMultiUserEncStep`, `ghashMultiUserCheck`, `uniform_ghash_add_mask`,
-       `succProbability_muGhashVerify_le`: `≤ ghashForgeryTerm v ℓ 128`), and
-     - Persistent `u`-user RFC 8452 `POLYVAL`-SIV tag-input collision verification
-       (`polyvalSivMultiUserEncStep`, `polyvalSivMultiUserCheck`,
-       `succProbability_muPolyvalSivVerify_le`: `≤ polyvalSivForgeryTerm v ℓ 128`).
+     - Same-nonce-only, standalone query-only ideal-PRF-masked persistent `u`-user `ghash128`
+       verification at fixed 128-bit tags (`ghashMultiUserEncStep`,
+       `ghashMultiUserSameNonceCheck`, `uniform_ghash_add_mask`,
+       `succProbability_muGhashSameNonceVerify_le`: `≤ ghashForgeryTerm v ℓ 128`; unlogged/fresh
+       nonces are unconditionally rejected and bridging to a full GCM `NonceCipher` is tracked
+       under `#18414`), and
+     - Same-nonce-only, standalone query-only persistent `u`-user `POLYVAL`-SIV tag-input
+       collision verification (`polyvalSivMultiUserEncStep`, `polyvalSivMultiUserSameNonceCheck`,
+       `succProbability_muPolyvalSivSameNonceVerify_le`: `≤ polyvalSivForgeryTerm v ℓ 128`;
+       unlogged/fresh nonces are unconditionally rejected, encryption logs are nonce-respecting,
+       each user holds a single persistent `POLYVAL` key rather than RFC 8452 Section 4's
+       per-nonce derived key, and bridging to a full AES-GCM-SIV `NonceCipher` is tracked under
+       `#18414`).
    - Also lifts computational single-user nonce-based ciphertext integrity to `u` users via the
      generic certified guessing reduction `MUForgeSpec.muForgeToSingle` (`nonceIntCtxtForgeSpec`,
      `succProbability_muNonceForge_le_mul_unif`, `isOraclePPT_muNonceForgeToSingle`).
-5. **Concrete CFRG numerical safety regimes and defensive saturation theorems:**
-   - Proves concrete `< 2^{-32}` / `< 2^{-43}` / `< 2^{-79}` safety bounds for standard 128-bit
-     and 256-bit AEAD deployment parameters.
-   - Proves defensive limit-violation theorems showing that exceeding the birthday or tag-forgery
-     thresholds saturates `ctrBirthdayTerm ≥ 1/2`, `multiUserKeyCollisionTerm ≥ 1/2`, and
-     `ghashForgeryTerm ≥ 1` (including short 32-bit truncated tags at `v = 2^24, ℓ = 2^8`).
+5. **Pure numerical inequalities on isolated bound terms and defensive saturation checks:**
+   - Evaluates concrete `< 2^{-32}` / `< 2^{-43}` / `< 2^{-79}` arithmetic inequalities on the
+     isolated `ctrBirthdayTerm`, `profileBirthdayKeyCollisionTerm`, and
+     `profileIdealGhashForgeryTerm` formulas (these are pure numerical checks, not end-to-end
+     AES-GCM security theorems; they omit PRP/offline-query advantages, GCM `J_0`/`H` blocks, and,
+     for `ghashForgeryTerm`, key collisions and PRP-to-PRF switching).
+   - Proves defensive limit-violation arithmetic bounds showing that exceeding the birthday or
+     tag-forgery thresholds saturates `ctrBirthdayTerm ≥ 1/2`,
+     `multiUserKeyCollisionTerm ≥ 1/2`, and `ghashForgeryTerm ≥ 1` (including the pure arithmetic
+     check `shortTag32_forgery_saturation` at `t = 32`, `v = 2^24`, `ℓ = 2^8`, whereas
+     `succProbability_muGhashSameNonceVerify_le` is proved at `t = 128` only).
 
 ## Main definitions
 
@@ -97,8 +114,8 @@ section and page locators are not verified against a local PDF).
   `Cslib.Crypto.Protocols.AEAD.Committing.multiUserKeyCollisionTerm`,
   `Cslib.Crypto.Protocols.AEAD.Committing.ghashForgeryTerm`,
   `Cslib.Crypto.Protocols.AEAD.Committing.polyvalSivForgeryTerm`,
-  `Cslib.Crypto.Protocols.AEAD.Committing.cfrgConfidentialityTerm`,
-  `Cslib.Crypto.Protocols.AEAD.Committing.cfrgIntegrityTerm`
+  `Cslib.Crypto.Protocols.AEAD.Committing.profileBirthdayKeyCollisionTerm`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.profileIdealGhashForgeryTerm`
 * `Cslib.Crypto.Protocols.AEAD.Committing.IsPerUserQueryBounded`
 * `Cslib.Crypto.Protocols.AEAD.Committing.MUVerifyState`,
   `Cslib.Crypto.Protocols.AEAD.Committing.muPersistentVerifyOracle`,
@@ -106,9 +123,9 @@ section and page locators are not verified against a local PDF).
   `Cslib.Crypto.Protocols.AEAD.Committing.muShadowVerifyOracle`,
   `Cslib.Crypto.Protocols.AEAD.Committing.IsVerifyQueryBounded`,
   `Cslib.Crypto.Protocols.AEAD.Committing.ghashMultiUserEncStep`,
-  `Cslib.Crypto.Protocols.AEAD.Committing.ghashMultiUserCheck`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.ghashMultiUserSameNonceCheck`,
   `Cslib.Crypto.Protocols.AEAD.Committing.polyvalSivMultiUserEncStep`,
-  `Cslib.Crypto.Protocols.AEAD.Committing.polyvalSivMultiUserCheck`
+  `Cslib.Crypto.Protocols.AEAD.Committing.polyvalSivMultiUserSameNonceCheck`
 * `Cslib.Crypto.Protocols.AEAD.Committing.nonceIntCtxtForgeSpec`
 
 ## Main results
@@ -122,13 +139,11 @@ section and page locators are not verified against a local PDF).
 * `Cslib.Crypto.Protocols.AEAD.Committing.eval_muPersistentVerify_fixedKeys`,
   `Cslib.Crypto.Protocols.AEAD.Committing.succProbability_muPersistentVerify_le_mul_v`,
   `Cslib.Crypto.Protocols.AEAD.Committing.uniform_ghash_add_mask`,
-  `Cslib.Crypto.Protocols.AEAD.Committing.succProbability_muGhashVerify_le`,
-  `Cslib.Crypto.Protocols.AEAD.Committing.succProbability_muPolyvalSivVerify_le`
+  `Cslib.Crypto.Protocols.AEAD.Committing.succProbability_muGhashSameNonceVerify_le`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.succProbability_muPolyvalSivSameNonceVerify_le`
 * `Cslib.Crypto.Protocols.AEAD.Committing.succProbability_muNonceForge_le_mul_unif`,
   `Cslib.Crypto.Protocols.AEAD.Committing.isOraclePPT_muNonceForgeToSingle`
-* `Cslib.Crypto.Protocols.AEAD.Committing.cfrg_aes128_singleUser_safe`,
-  `Cslib.Crypto.Protocols.AEAD.Committing.cfrg_aes256_multiUser_safe`,
-  `Cslib.Crypto.Protocols.AEAD.Committing.ctrBirthdayTerm_ge_half_of_limit_exceeded`,
+* `Cslib.Crypto.Protocols.AEAD.Committing.ctrBirthdayTerm_ge_half_of_limit_exceeded`,
   `Cslib.Crypto.Protocols.AEAD.Committing.multiUserKeyCollisionTerm_ge_half_of_limit_exceeded`,
   `Cslib.Crypto.Protocols.AEAD.Committing.ghashForgeryTerm_ge_one_of_limit_exceeded`
 
@@ -201,16 +216,21 @@ accounting for the 1-bit MSB mask (independent of the user count `u`). -/
 noncomputable def polyvalSivForgeryTerm (v ℓ t : ℕ) : ℝ :=
   (v : ℝ) * (((2 * (ℓ + 1) : ℕ) : ℝ) / (2 : ℝ) ^ t)
 
-/-- Combined multi-user confidentiality usage-limit term for profile `p`: key-collision birthday
-term plus `u`-user block-cipher birthday term. -/
+/-- Standalone sum of the multi-user key-collision birthday term and the `u`-user `q * ℓ`-block
+CTR birthday term for profile `p`. This isolated algebraic expression is not bridged to an
+AEAD/GCM game: it omits single-key PRP/offline-query advantages as well as GCM's per-message `J_0`
+mask and per-user `H = E_K(0^128)` block-cipher calls (`q * (ℓ + 1) + 1` vs `q * ℓ`). -/
 @[expose]
-noncomputable def cfrgConfidentialityTerm (p : AEADUsageProfile) : ℝ :=
+noncomputable def profileBirthdayKeyCollisionTerm (p : AEADUsageProfile) : ℝ :=
   multiUserKeyCollisionTerm p.users p.keyBits +
     multiUserBirthdayTerm p.users p.encQueries p.maxBlocks p.blockBits
 
-/-- Multi-user polynomial-MAC integrity usage-limit term for profile `p`. -/
+/-- Standalone ideal-PRF polynomial-MAC (`GHASH`) forgery term `ghashForgeryTerm p.verifyQueries
+p.maxBlocks p.tagBits` for profile `p`. This isolated algebraic expression ignores `p.users`,
+`p.encQueries`, `p.keyBits`, and `p.blockBits`: it omits multi-user key collisions, PRP-to-PRF
+switching, and PRP/offline-query advantages, and is not bridged to a full AEAD/GCM game. -/
 @[expose]
-noncomputable def cfrgIntegrityTerm (p : AEADUsageProfile) : ℝ :=
+noncomputable def profileIdealGhashForgeryTerm (p : AEADUsageProfile) : ℝ :=
   ghashForgeryTerm p.verifyQueries p.maxBlocks p.tagBits
 
 /-- `ctrBirthdayTerm` is nonnegative. -/
@@ -643,20 +663,23 @@ theorem succProbability_muPersistentVerify_le_mul_v {u : ℕ} {Key EncIn DecIn E
 
 /-! #### Concrete persistent `u`-user `GHASH` and RFC 8452 `POLYVAL`-SIV instantiations -/
 
-/-- **OTP-masking equivalence for ideal-PRP GCM tags**: adding an independent uniform 128-bit
+/-- **OTP-masking equivalence for ideal-PRF GCM tags**: adding an independent uniform 128-bit
 counter mask `E_{K_i}(J_0)` to `ghash128 h x` produces a uniform 128-bit tag independent of `h`.
-This justifies sampling ideal encryption tags independently of the persistent `GHASH` keys
-`H : Fin u → BitString 128` in `ghashMultiUserEncStep` for nonce-respecting queries. -/
+This motivates sampling ideal encryption tags independently of the persistent `GHASH` keys
+`H : Fin u → BitString 128` in `ghashMultiUserEncStep` for nonce-respecting queries (as an
+unbridged ideal-PRF step; no game hop from a GCM `NonceCipher` is proved in this module). -/
 theorem uniform_ghash_add_mask (h : BitString 128) (x : List (BitString 128)) :
     (PMF.uniformOfFintype (BitString 128)).map (fun mask => ghash128 h x + mask) =
       PMF.uniformOfFintype (BitString 128) := by
   relabel_uniform (Equiv.addLeft (ghash128 h x))
 
-/-- Persistent `u`-user nonce-respecting GCM encryption log transition (after PRP-to-PRF
-idealization of the counter pads, justified by `uniform_ghash_add_mask`): on encryption query
+/-- Persistent `u`-user nonce-respecting `ghash128` encryption log transition (an unbridged
+ideal-PRF-masked step, motivated by `uniform_ghash_add_mask`): on encryption query
 `(i, (nonce, ad, ct))` where `(i, nonce)` has not yet been encrypted by user `i` and `(ad, ct)`
-respects GCM length limits (`< 2^64` bits and `≤ ℓ + 1` `gcmHashInput` blocks), samples a uniform
-ideal OTP-masked 128-bit tag, logs `(i, nonce, ad, ct, tag)`, and returns `some tag`. -/
+respects the 64-bit `GHASH` length-block limit (`< 2^64` bits and `≤ ℓ + 1` `gcmHashInput` blocks;
+note NIST SP 800-38D Section 5.2.1.1 caps GCM plaintext/ciphertext at `2^39 - 256` bits and AAD at
+`< 2^64` bits), samples a uniform ideal OTP-masked 128-bit tag, logs `(i, nonce, ad, ct, tag)`,
+and returns `some tag`. -/
 @[expose]
 noncomputable def ghashMultiUserEncStep {u : ℕ} {N : Type} [DecidableEq N] (ℓ : ℕ) :
     Fin u × (N × List Bool × List Bool) →
@@ -670,13 +693,16 @@ noncomputable def ghashMultiUserEncStep {u : ℕ} {N : Type} [DecidableEq N] (�
     else
       PMF.pure (none, log)
 
-/-- Persistent `u`-user `ghash128` verification predicate under user `i`'s persistent hash key
-`h : BitString 128`: looks up user `i`'s logged encryption entry `(nonce, ad, ct, tag)` for the
-queried nonce and accepts iff `(ad', ct') ≠ (ad, ct)` (within GCM length bounds) satisfies the
-exact polynomial-MAC forgery equation
+/-- Same-nonce-only persistent `u`-user `ghash128` verification predicate under user `i`'s
+persistent hash key `h : BitString 128` (fixed 128-bit tags, standalone query-only ideal-PRF step):
+looks up user `i`'s logged encryption entry `(nonce, ad, ct, tag)` for the queried nonce,
+**unconditionally returns `false` on unlogged (fresh) nonces**, and on logged nonces accepts iff
+`(ad', ct') ≠ (ad, ct)`, both `(ad', ct')` and `(ad, ct)` lie within the 64-bit `GHASH`
+length-block limit (`< 2^64` bits; NIST SP 800-38D Section 5.2.1.1 caps GCM ciphertext at
+`2^39 - 256` bits) with `≤ ℓ + 1` `gcmHashInput` blocks, and
 `ghash128 h (gcmHashInput ad' ct') - ghash128 h (gcmHashInput ad ct) = tag' - tag`. -/
 @[expose]
-noncomputable def ghashMultiUserCheck {u : ℕ} {N : Type} [DecidableEq N] (ℓ : ℕ)
+noncomputable def ghashMultiUserSameNonceCheck {u : ℕ} {N : Type} [DecidableEq N] (ℓ : ℕ)
     (h : BitString 128) :
     Fin u × (N × List Bool × List Bool × BitString 128) →
       List (Fin u × N × List Bool × List Bool × BitString 128) → Bool
@@ -701,30 +727,36 @@ private theorem toOuterMeasure_check_le {Key : Type} (μ : PMF Key)
   · push Not at hne
     simp [hne]
 
-/-- **Persistent-key multi-user `ghash128` `v`-attempt forgery bound
-(`draft-irtf-cfrg-aead-limits`)**: with `u` users drawing persistent uniform 128-bit `GHASH` keys
-`H : Fin u → BitString 128` **once** at game start and coupled to the nonce-respecting encryption
-oracle `ghashMultiUserEncStep ℓ`, any adaptive adversary making arbitrarily many encryption queries
-and at most `v` verification queries across all `u` users forges against a logged per-user nonce
-with probability at most `ghashForgeryTerm v ℓ 128 = v * (ℓ + 1) / 2^128` (independent of `u` and
-`q`). -/
-theorem succProbability_muGhashVerify_le {u ℓ v : ℕ} {N α : Type} [DecidableEq N]
+/-- **Same-nonce-only persistent-key multi-user ideal-PRF-masked `ghash128` verification step
+(`t = 128`, standalone query-only bound; GCM `NonceCipher` bridge tracked under `#18414`)**: a
+step of the `draft-irtf-cfrg-aead-limits` multi-user polynomial-MAC forgery analysis that falls
+short of full GCM integrity because (1) verification queries on unlogged (fresh) nonces are
+unconditionally rejected (`none => false` in `ghashMultiUserSameNonceCheck`), (2) tags are fixed
+at `t = 128` bits, and (3) no game hop from a GCM `NonceCipher` (accounting for PRP-to-PRF
+switching and key collisions) is proved here (tracked under `#18414`). With `u` users drawing
+persistent uniform 128-bit `GHASH` keys `H : Fin u → BitString 128` once at game start and coupled
+to `ghashMultiUserEncStep ℓ`, any adaptive adversary making arbitrarily many encryption queries and
+at most `v` verification queries across all `u` users forges against a logged per-user nonce with
+probability at most `ghashForgeryTerm v ℓ 128 = v * (ℓ + 1) / 2^128` (independent of `u` and `q`).
+-/
+theorem succProbability_muGhashSameNonceVerify_le {u ℓ v : ℕ} {N α : Type} [DecidableEq N]
     {A : ProbOracleComp
       (MUVerifySpec u (N × List Bool × List Bool)
         (N × List Bool × List Bool × BitString 128) (Option (BitString 128))) α}
     (hA : IsVerifyQueryBounded A v) :
     (Game.succProbability
         (muPersistentVerifyExperiment (ghashMultiUserEncStep (u := u) (N := N) ℓ)
-          (ghashMultiUserCheck (u := u) (N := N) ℓ) [] A) : ℝ) ≤
+          (ghashMultiUserSameNonceCheck (u := u) (N := N) ℓ) [] A) : ℝ) ≤
       ghashForgeryTerm v ℓ 128 := by
   have hε : (((ℓ + 1 : ℕ) : ℝ≥0∞) / 2 ^ 128).toReal = ((ℓ + 1 : ℕ) : ℝ) / (2 : ℝ) ^ 128 := by
     ennreal_to_real
   rw [ghashForgeryTerm, ← hε]
   refine succProbability_muPersistentVerify_le_mul_v
-    (ghashMultiUserEncStep (u := u) (N := N) ℓ) (ghashMultiUserCheck (u := u) (N := N) ℓ) []
+    (ghashMultiUserEncStep (u := u) (N := N) ℓ)
+    (ghashMultiUserSameNonceCheck (u := u) (N := N) ℓ) []
     (ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (by positivity))
     (fun ⟨i, nonce, ad', ct', tag'⟩ log => ?_) hA
-  simp only [ghashMultiUserCheck]
+  simp only [ghashMultiUserSameNonceCheck]
   cases log.find? fun (j, n, _, _, _) => decide (j = i ∧ n = nonce) with
   | none => simp
   | some e =>
@@ -742,10 +774,12 @@ theorem succProbability_muGhashVerify_le {u ℓ v : ℕ} {N α : Type} [Decidabl
     refine (MeasureTheory.measure_mono fun h hh => (of_decide_eq_true hh).2.2.2.2.2.2.2).trans
       (by simpa [adOf, ctOf] using hduf false true (by decide) (tag' - tag))
 
-/-- Persistent `u`-user nonce-respecting RFC 8452 `POLYVAL`-SIV encryption log transition:
-on encryption query `(i, (nonce, ad, pt))` where `(i, nonce)` has not yet been encrypted by user
-`i` and `(ad, pt)` respects RFC 8452 length limits (`< 2^61` bytes and `≤ ℓ + 1` `gcmSivHashBlocks`
-blocks), samples an ideal uniform 16-byte tag, logs `(i, nonce, ad, pt)`, and returns `some tag`. -/
+/-- Persistent `u`-user nonce-respecting `POLYVAL`-SIV encryption log transition (standalone
+query-only step): on encryption query `(i, (nonce, ad, pt))` where `(i, nonce)` has not yet been
+encrypted by user `i` and `(ad, pt)` respects the 64-bit `POLYVAL` bit-length-block limit
+(`< 2^61` bytes, i.e., `< 2^64` bits, and `≤ ℓ + 1` `gcmSivHashBlocks` blocks; note RFC 8452
+Sections 4–5 cap plaintext and AAD at `2^36` bytes), samples an ideal uniform 16-byte tag, logs
+`(i, nonce, ad, pt)`, and returns `some tag`. -/
 @[expose]
 noncomputable def polyvalSivMultiUserEncStep {u : ℕ} (ℓ : ℕ) :
     Fin u × (FixedBytes 12 × List Byte × List Byte) →
@@ -759,12 +793,16 @@ noncomputable def polyvalSivMultiUserEncStep {u : ℕ} (ℓ : ℕ) :
     else
       PMF.pure (none, log)
 
-/-- Persistent `u`-user RFC 8452 `POLYVAL`-SIV verification predicate under user `i`'s persistent
-`POLYVAL` key `h : FixedBytes 16`: looks up user `i`'s logged `(ad, pt)` entry for `nonce` and
-accepts iff `(ad', pt') ≠ (ad, pt)` (within RFC 8452 length bounds) collides in
-`gcmSivTagInput h nonce`. -/
+/-- Same-nonce-only persistent `u`-user `POLYVAL`-SIV verification predicate under user `i`'s
+single persistent `POLYVAL` key `h : FixedBytes 16` (standalone query-only step; unlike RFC 8452
+Section 4's per-nonce derived authentication key): looks up user `i`'s logged `(ad, pt)` entry for
+`nonce`, **unconditionally returns `false` on unlogged (fresh) nonces**, and on logged nonces
+accepts iff `(ad', pt') ≠ (ad, pt)`, both `(ad', pt')` and `(ad, pt)` lie within the 64-bit
+`POLYVAL` bit-length-block limit (`< 2^61` bytes; RFC 8452 Sections 4–5 cap plaintext and AAD at
+`2^36` bytes) with `≤ ℓ + 1` `gcmSivHashBlocks` blocks, and
+`gcmSivTagInput h nonce ad' pt' = gcmSivTagInput h nonce ad pt`. -/
 @[expose]
-def polyvalSivMultiUserCheck {u : ℕ} (ℓ : ℕ) (h : FixedBytes 16) :
+def polyvalSivMultiUserSameNonceCheck {u : ℕ} (ℓ : ℕ) (h : FixedBytes 16) :
     Fin u × (FixedBytes 12 × List Byte × List Byte) →
       List (Fin u × FixedBytes 12 × List Byte × List Byte) → Bool
   | (i, (nonce, ad', pt')), log =>
@@ -778,20 +816,26 @@ def polyvalSivMultiUserCheck {u : ℕ} (ℓ : ℕ) (h : FixedBytes 16) :
         (gcmSivHashBlocks ad pt).length ≤ ℓ + 1 ∧
         gcmSivTagInput h nonce ad' pt' = gcmSivTagInput h nonce ad pt)
 
-/-- **Persistent-key multi-user RFC 8452 `POLYVAL`-SIV `v`-attempt tag-input collision bound**:
-with `u` users drawing persistent uniform 128-bit `POLYVAL` keys `H : Fin u → FixedBytes 16`
-**once** at game start and coupled to `polyvalSivMultiUserEncStep ℓ`, any adaptive adversary making
-arbitrarily many encryption queries and at most `v` verification queries across all `u` users
-causes a `gcmSivTagInput` collision against a logged per-user nonce with probability at most
+/-- **Same-nonce-only persistent-key multi-user `POLYVAL`-SIV `v`-attempt tag-input collision step
+(`t = 128`, standalone query-only bound; AES-GCM-SIV `NonceCipher` bridge tracked under
+`#18414`)**: a standalone tag-input collision bound that falls short of full RFC 8452 AES-GCM-SIV
+integrity because (1) verification queries on unlogged (fresh) nonces are unconditionally rejected
+(`none => false` in `polyvalSivMultiUserSameNonceCheck`), (2) the coupled encryption log
+(`polyvalSivMultiUserEncStep ℓ`) is nonce-respecting, (3) each user draws a single persistent
+uniform 128-bit `POLYVAL` key `H i : FixedBytes 16` once at game start (unlike RFC 8452 Section 4's
+per-nonce derived authentication key), and (4) no game hop from an AES-GCM-SIV `NonceCipher` is
+proved here (tracked under `#18414`). Against `u` users and arbitrarily many encryption queries,
+any adaptive adversary making at most `v` verification queries across all `u` users causes a
+`gcmSivTagInput` collision against a logged per-user nonce with probability at most
 `polyvalSivForgeryTerm v ℓ 128 = v * (2 * (ℓ + 1)) / 2^128` (independent of `u` and `q`). -/
-theorem succProbability_muPolyvalSivVerify_le {u ℓ v : ℕ} {α : Type}
+theorem succProbability_muPolyvalSivSameNonceVerify_le {u ℓ v : ℕ} {α : Type}
     {A : ProbOracleComp
       (MUVerifySpec u (FixedBytes 12 × List Byte × List Byte)
         (FixedBytes 12 × List Byte × List Byte) (Option (FixedBytes 16))) α}
     (hA : IsVerifyQueryBounded A v) :
     (Game.succProbability
         (muPersistentVerifyExperiment (polyvalSivMultiUserEncStep (u := u) ℓ)
-          (polyvalSivMultiUserCheck (u := u) ℓ) [] A) : ℝ) ≤
+          (polyvalSivMultiUserSameNonceCheck (u := u) ℓ) [] A) : ℝ) ≤
       polyvalSivForgeryTerm v ℓ 128 := by
   have hε : (2 * (((ℓ + 1 : ℕ) : ℝ≥0∞) / 2 ^ 128)).toReal =
       ((2 * (ℓ + 1) : ℕ) : ℝ) / (2 : ℝ) ^ 128 := by
@@ -800,11 +844,11 @@ theorem succProbability_muPolyvalSivVerify_le {u ℓ v : ℕ} {α : Type}
     ring
   rw [polyvalSivForgeryTerm, ← hε]
   refine succProbability_muPersistentVerify_le_mul_v
-    (polyvalSivMultiUserEncStep (u := u) ℓ) (polyvalSivMultiUserCheck (u := u) ℓ) []
+    (polyvalSivMultiUserEncStep (u := u) ℓ) (polyvalSivMultiUserSameNonceCheck (u := u) ℓ) []
     (ENNReal.mul_ne_top ENNReal.ofNat_ne_top
       (ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (by positivity)))
     (fun ⟨i, nonce, ad', pt'⟩ log => ?_) hA
-  simp only [polyvalSivMultiUserCheck]
+  simp only [polyvalSivMultiUserSameNonceCheck]
   cases log.find? fun (j, n, _, _) => decide (j = i ∧ n = nonce) with
   | none => simp
   | some e =>
@@ -950,31 +994,35 @@ theorem isOraclePPT_muNonceForgeToSingle
 
 end MultiUserVerifyIntegrity
 
-/-! ### 5. Concrete CFRG safety regimes & defensive limit-violation saturation theorems -/
+/-! ### 5. Pure numerical inequalities on isolated bound terms and saturation checks -/
 
 section ConcreteRegimesAndLimits
 
-/-- **Concrete single-user CFRG AES-GCM confidentiality safety regime**: at `n = 128` block bits,
-`q = 2^32` encryptions of `ℓ = 2^16` blocks (`2^48` total blocks), the CTR/PRP birthday bound is
-strictly below `2^{-32}`. -/
-theorem cfrg_aes128_singleUser_safe :
+/-- **Numerical inequality on the isolated single-user CTR birthday term**: at `n = 128`,
+`q = 2^32`, `ℓ = 2^16` (`2^48` blocks), `ctrBirthdayTerm (2 ^ 32) (2 ^ 16) 128 < 2^{-32}`. This is
+a pure arithmetic inequality on `ctrBirthdayTerm`, not an AES-128-GCM security theorem (it omits
+key length, PRP/offline-query advantages, and GCM's per-message `J_0` and per-user `H` block
+calls). -/
+theorem ctrBirthdayTerm_singleUser_2pow32_2pow16_lt :
     ctrBirthdayTerm (2 ^ 32) (2 ^ 16) 128 < 1 / (2 : ℝ) ^ 32 := by
   rw [ctrBirthdayTerm, show (2 ^ 32 * 2 ^ 16 : ℕ) = 2 ^ 48 by norm_num, Nat.choose_two_right]
   norm_num
 
-/-- **Concrete multi-user CFRG AES-256-GCM deployment regime**: with `u = 2^20` users, `q = 2^20`
-encryptions per user of `ℓ = 2^12` blocks (`2^32` blocks/user), `v = 2^32` total forgery attempts,
-`k = 256` key bits, and `n = t = 128` block/tag bits:
-* multi-user confidentiality usage-limit term is strictly below `2^{-43}`, and
-* multi-user integrity usage-limit term is strictly below `2^{-79}`. -/
-theorem cfrg_aes256_multiUser_safe :
+/-- **Numerical inequalities on isolated multi-user birthday, key-collision, and ideal-GHASH
+terms**: at `u = 2^20`, `q = 2^20`, `ℓ = 2^12`, `v = 2^32`, `k = 256`, `n = t = 128`:
+* `profileBirthdayKeyCollisionTerm p < 2^{-43}`, and
+* `profileIdealGhashForgeryTerm p < 2^{-79}`.
+These are pure arithmetic inequalities on the isolated terms, not an AES-256-GCM security theorem:
+they omit single-key PRP/offline-query advantages, GCM's per-message `J_0` and per-user `H` block
+calls, and (for the ideal GHASH term) multi-user key collisions and PRP-to-PRF switching. -/
+theorem profileTerms_multiUser_2pow20_lt :
     let p : AEADUsageProfile :=
       { users := 2 ^ 20, encQueries := 2 ^ 20, maxBlocks := 2 ^ 12, verifyQueries := 2 ^ 32,
         keyBits := 256, blockBits := 128, tagBits := 128 }
-    cfrgConfidentialityTerm p < 1 / (2 : ℝ) ^ 43 ∧
-      cfrgIntegrityTerm p < 1 / (2 : ℝ) ^ 79 := by
-  dsimp only [cfrgConfidentialityTerm, cfrgIntegrityTerm, multiUserKeyCollisionTerm,
-    multiUserBirthdayTerm, ctrBirthdayTerm, ghashForgeryTerm]
+    profileBirthdayKeyCollisionTerm p < 1 / (2 : ℝ) ^ 43 ∧
+      profileIdealGhashForgeryTerm p < 1 / (2 : ℝ) ^ 79 := by
+  dsimp only [profileBirthdayKeyCollisionTerm, profileIdealGhashForgeryTerm,
+    multiUserKeyCollisionTerm, multiUserBirthdayTerm, ctrBirthdayTerm, ghashForgeryTerm]
   constructor
   · have hmul : (2 ^ 20 * 2 ^ 12 : ℕ) = 2 ^ 32 := by norm_num
     rw [hmul, Nat.choose_two_right, Nat.choose_two_right]
@@ -1016,9 +1064,10 @@ theorem ghashForgeryTerm_ge_one_of_limit_exceeded {v ℓ t : ℕ} (hlim : 2 ^ t 
   rw [← mul_div_assoc, one_le_div hpos]
   exact_mod_cast hlim
 
-/-- **Defensive short-tag warning (`draft-irtf-cfrg-aead-limits`)**: truncating an AEAD tag to
-`32` bits saturates the `GHASH` forgery bound (`≥ 1`) after only `v = 2^24` verification attempts
-on `ℓ = 2^8`-block ciphertexts. -/
+/-- **Defensive arithmetic short-tag saturation check**: evaluating the algebraic formula
+`ghashForgeryTerm` at `t = 32`, `v = 2^24`, and `ℓ = 2^8` already gives `≥ 1` (pure arithmetic on
+`ghashForgeryTerm`; `succProbability_muGhashSameNonceVerify_le` above is proved for `t = 128`
+only). -/
 theorem shortTag32_forgery_saturation :
     (1 : ℝ) ≤ ghashForgeryTerm (2 ^ 24) (2 ^ 8) 32 :=
   ghashForgeryTerm_ge_one_of_limit_exceeded (by norm_num)

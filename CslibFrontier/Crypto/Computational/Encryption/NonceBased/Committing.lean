@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic
-public import CslibFrontier.Crypto.Game
+public import CslibFrontier.Crypto.Game.Experiment
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.Negligible
@@ -51,6 +52,10 @@ probability inequality (`succProbability_cmt1Experiment_le_cmt4`) and asymptotic
   `Cslib.Crypto.NonceCipher.CMTAdversary`, `Cslib.Crypto.NonceCipher.CMT1`,
   `Cslib.Crypto.NonceCipher.CMT4`: committing AEAD experiments and uniform strict PPT security
   predicates.
+* `Cslib.Crypto.NonceCipher.CMTAdversaryFor`, `Cslib.Crypto.NonceCipher.cmt1GameFor`,
+  `Cslib.Crypto.NonceCipher.cmt4GameFor`, `Cslib.Crypto.NonceCipher.CMT1For`,
+  `Cslib.Crypto.NonceCipher.CMT4For`: setup-parameterized committing AEAD games and security
+  predicates where the adversary receives the public system parameter `d ← setup n`.
 
 ## Main results
 
@@ -61,7 +66,8 @@ probability inequality (`succProbability_cmt1Experiment_le_cmt4`) and asymptotic
   `Cslib.Crypto.NonceCipher.isCMT4Collision_iff_exists_encrypt_eq`: structural characterizations
   relating `CMT-1`, `CMT-4`, encryption collisions, correctness, and tidiness.
 * `Cslib.Crypto.NonceCipher.succProbability_cmt1Experiment_le_cmt4`,
-  `Cslib.Crypto.NonceCipher.CMT4.cmt1`: `CMT-4` implies `CMT-1` concretely and asymptotically.
+  `Cslib.Crypto.NonceCipher.CMT4.cmt1`, `Cslib.Crypto.NonceCipher.CMT4For.cmt1For`: `CMT-4`
+  implies `CMT-1` concretely and asymptotically (both unparameterized and with public setup).
 -/
 
 public section
@@ -368,5 +374,131 @@ theorem CMT4.cmt1
   have hneg := h4.negligible A hA
   negligible using fun n =>
     succProbability_cmt1Experiment_le_cmt4 (E n) (validKey n) (validNonce n) (A n [])
+
+/-! ### Setup-parameterized `CMT-1` / `CMT-4` security -/
+
+/-- A setup-parameterized committing-AEAD adversary receiving `(1^n, d)` for a public system
+parameter `d : Param` and outputting a `CMTCollision`. -/
+abbrev CMTAdversaryFor (Param : Type) : Type :=
+  ℕ → Param → ProbComp (CMTCollision (List Bool) (List Bool) (List Bool) (List Bool))
+
+/-- Setup-parameterized `CMT-1` game: sample public parameter `d ← setup n`, run `adversary n d`,
+and check `IsCMT1Collision` against `E n d`. -/
+@[expose]
+noncomputable def cmt1GameFor {Param : Type} (setup : ℕ → PMF Param)
+    (E : ℕ → Param → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (validKey validNonce : ℕ → List Bool → Bool)
+    (adversary : CMTAdversaryFor Param) (n : ℕ) : Game :=
+  Game.withSetup (setup n) fun d =>
+    (E n d).cmt1Experiment (validKey n) (validNonce n) (adversary n d)
+
+/-- Setup-parameterized `CMT-4` game: sample public parameter `d ← setup n`, run `adversary n d`,
+and check `IsCMT4Collision` against `E n d`. -/
+@[expose]
+noncomputable def cmt4GameFor {Param : Type} (setup : ℕ → PMF Param)
+    (E : ℕ → Param → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (validKey validNonce : ℕ → List Bool → Bool)
+    (adversary : CMTAdversaryFor Param) (n : ℕ) : Game :=
+  Game.withSetup (setup n) fun d =>
+    (E n d).cmt4Experiment (validKey n) (validNonce n) (adversary n d)
+
+/-- Setup-parameterized key-committing security (`CMT-1`) for a family of word-level nonce-based
+ciphers indexed by a public system parameter `d ← setup n` passed to the adversary. This uniform
+strict-PPT formulation with fixed canonical encoding `encCMTCollision` and domain predicates
+`validKey`, `validNonce` is novel to this library (modeled on `CMT-1` of Bellare and Hoang,
+EUROCRYPT 2022, paired with public system parameters as in [BonehShoup2023], Definition 8.2;
+primary-source section/page locators for Bellare and Hoang have not been verified against the
+published PDF). It is implied by `CMT4For` (`CMT4For.cmt1For`) and is plausible for committing
+AEADs built from keyed collision-resistant hash families. -/
+@[expose]
+def CMT1For {Param : Type} (encParam : Param ↪ List Bool) (setup : ℕ → PMF Param)
+    (E : ℕ → Param → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (validKey validNonce : ℕ → List Bool → Bool) : Prop :=
+  Game.Indistinguishable
+    (cmt1GameFor setup E validKey validNonce)
+    (fun _ _ => PMF.pure false)
+    (fun adversary =>
+      IsPPTOn (encProd encUnary encParam) encCMTCollision (fun p => adversary p.1 p.2))
+
+/-- Setup-parameterized context-and-message-committing security (`CMT-4`) for a family of
+word-level nonce-based ciphers indexed by a public system parameter `d ← setup n` passed to the
+adversary. This uniform strict-PPT formulation with fixed canonical encoding `encCMTCollision`
+and domain predicates `validKey`, `validNonce` is novel to this library (modeled on `CMT-4` of
+Bellare and Hoang, EUROCRYPT 2022, paired with public system parameters as in [BonehShoup2023],
+Definition 8.2; primary-source section/page locators for Bellare and Hoang have not been verified
+against the published PDF). It implies `CMT1For` (`CMT4For.cmt1For`) and is plausible for
+committing AEADs (such as `CTX` and `DNDK-GCM`) built from keyed collision-resistant hash families.
+-/
+@[expose]
+def CMT4For {Param : Type} (encParam : Param ↪ List Bool) (setup : ℕ → PMF Param)
+    (E : ℕ → Param → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (validKey validNonce : ℕ → List Bool → Bool) : Prop :=
+  Game.Indistinguishable
+    (cmt4GameFor setup E validKey validNonce)
+    (fun _ _ => PMF.pure false)
+    (fun adversary =>
+      IsPPTOn (encProd encUnary encParam) encCMTCollision (fun p => adversary p.1 p.2))
+
+/-- `CMT1For` yields negligible `cmt1GameFor` winning probability for every strict-PPT adversary. -/
+theorem CMT1For.negligible {Param : Type} {encParam : Param ↪ List Bool} {setup : ℕ → PMF Param}
+    {E : ℕ → Param → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    {validKey validNonce : ℕ → List Bool → Bool}
+    (h : CMT1For encParam setup E validKey validNonce) (A : CMTAdversaryFor Param)
+    (hA : IsPPTOn (encProd encUnary encParam) encCMTCollision (fun p => A p.1 p.2)) :
+    Negligible (fun n => Game.succProbability (cmt1GameFor setup E validKey validNonce A n)) :=
+  Game.Indistinguishable.negligible_succProbability h A hA
+
+/-- Establish `CMT1For` from negligible `cmt1GameFor` winning probability. -/
+theorem CMT1For.of_negligible {Param : Type} {encParam : Param ↪ List Bool} {setup : ℕ → PMF Param}
+    {E : ℕ → Param → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    {validKey validNonce : ℕ → List Bool → Bool}
+    (h : ∀ A : CMTAdversaryFor Param,
+      IsPPTOn (encProd encUnary encParam) encCMTCollision (fun p => A p.1 p.2) →
+      Negligible (fun n => Game.succProbability (cmt1GameFor setup E validKey validNonce A n))) :
+    CMT1For encParam setup E validKey validNonce :=
+  Game.Indistinguishable.of_negligible_succProbability h
+
+/-- `CMT4For` yields negligible `cmt4GameFor` winning probability for every strict-PPT adversary. -/
+theorem CMT4For.negligible {Param : Type} {encParam : Param ↪ List Bool} {setup : ℕ → PMF Param}
+    {E : ℕ → Param → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    {validKey validNonce : ℕ → List Bool → Bool}
+    (h : CMT4For encParam setup E validKey validNonce) (A : CMTAdversaryFor Param)
+    (hA : IsPPTOn (encProd encUnary encParam) encCMTCollision (fun p => A p.1 p.2)) :
+    Negligible (fun n => Game.succProbability (cmt4GameFor setup E validKey validNonce A n)) :=
+  Game.Indistinguishable.negligible_succProbability h A hA
+
+/-- Establish `CMT4For` from negligible `cmt4GameFor` winning probability. -/
+theorem CMT4For.of_negligible {Param : Type} {encParam : Param ↪ List Bool} {setup : ℕ → PMF Param}
+    {E : ℕ → Param → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    {validKey validNonce : ℕ → List Bool → Bool}
+    (h : ∀ A : CMTAdversaryFor Param,
+      IsPPTOn (encProd encUnary encParam) encCMTCollision (fun p => A p.1 p.2) →
+      Negligible (fun n => Game.succProbability (cmt4GameFor setup E validKey validNonce A n))) :
+    CMT4For encParam setup E validKey validNonce :=
+  Game.Indistinguishable.of_negligible_succProbability h
+
+/-- Concrete monotonicity bound: `cmt1GameFor` winning probability is at most `cmt4GameFor`
+winning probability under every public setup distribution. -/
+theorem succProbability_cmt1GameFor_le_cmt4GameFor {Param : Type} (setup : ℕ → PMF Param)
+    (E : ℕ → Param → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (validKey validNonce : ℕ → List Bool → Bool)
+    (adversary : CMTAdversaryFor Param) (n : ℕ) :
+    Game.succProbability (cmt1GameFor setup E validKey validNonce adversary n) ≤
+      Game.succProbability (cmt4GameFor setup E validKey validNonce adversary n) :=
+  Game.succProbability_bind_mono_on_support (setup n) fun d _ =>
+    succProbability_cmt1Experiment_le_cmt4 (E n d) (validKey n) (validNonce n) (adversary n d)
+
+/-- Setup-parameterized full context-and-message commitment (`CMT4For`) implies key commitment
+(`CMT1For`). -/
+theorem CMT4For.cmt1For {Param : Type} {encParam : Param ↪ List Bool} {setup : ℕ → PMF Param}
+    {E : ℕ → Param → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    {validKey validNonce : ℕ → List Bool → Bool}
+    (h4 : CMT4For encParam setup E validKey validNonce) :
+    CMT1For encParam setup E validKey validNonce := by
+  apply CMT1For.of_negligible
+  intro A hA
+  have hneg := h4.negligible A hA
+  negligible using fun n =>
+    succProbability_cmt1GameFor_le_cmt4GameFor setup E validKey validNonce A n
 
 end Cslib.Crypto.NonceCipher
