@@ -181,65 +181,60 @@ def salsaQuarterRoundInv (a b c d : ℕ) : QuarterRoundWords :=
   let b := b ^^^ rotl32 (a + d) 7
   { a, b, c, d }
 
+private theorem salsaQuarterRound_lt_aux (inv : Bool) (a b c d : ℕ) :
+    let q := match inv with
+      | false => salsaQuarterRound a b c d
+      | true => salsaQuarterRoundInv a b c d
+    q.a < 2 ^ 32 ∧ q.b < 2 ^ 32 ∧ q.c < 2 ^ 32 ∧ q.d < 2 ^ 32 := by
+  cases inv <;>
+    exact ⟨Nat.xor_lt_two_pow (Nat.mod_lt _ (by decide)) (rotl32_lt _ _),
+      Nat.xor_lt_two_pow (Nat.mod_lt _ (by decide)) (rotl32_lt _ _),
+      Nat.xor_lt_two_pow (Nat.mod_lt _ (by decide)) (rotl32_lt _ _),
+      Nat.xor_lt_two_pow (Nat.mod_lt _ (by decide)) (rotl32_lt _ _)⟩
+
 /-- All four output words of `salsaQuarterRound` fit in 32 bits. -/
 theorem salsaQuarterRound_lt (a b c d : ℕ) :
     let q := salsaQuarterRound a b c d
-    q.a < 2 ^ 32 ∧ q.b < 2 ^ 32 ∧ q.c < 2 ^ 32 ∧ q.d < 2 ^ 32 := by
-  dsimp only [salsaQuarterRound]
-  have ha : a % 0x100000000 < 2 ^ 32 := Nat.mod_lt _ (by decide)
-  have hb : b % 0x100000000 < 2 ^ 32 := Nat.mod_lt _ (by decide)
-  have hc : c % 0x100000000 < 2 ^ 32 := Nat.mod_lt _ (by decide)
-  have hd : d % 0x100000000 < 2 ^ 32 := Nat.mod_lt _ (by decide)
-  have hb' : (b % 0x100000000) ^^^ rotl32 (a % 0x100000000 + d % 0x100000000) 7 < 2 ^ 32 :=
-    Nat.xor_lt_two_pow hb (rotl32_lt _ _)
-  refine ⟨Nat.xor_lt_two_pow ha (rotl32_lt _ _), hb',
-    Nat.xor_lt_two_pow hc (rotl32_lt _ _), Nat.xor_lt_two_pow hd (rotl32_lt _ _)⟩
+    q.a < 2 ^ 32 ∧ q.b < 2 ^ 32 ∧ q.c < 2 ^ 32 ∧ q.d < 2 ^ 32 :=
+  salsaQuarterRound_lt_aux false a b c d
 
 /-- All four output words of `salsaQuarterRoundInv` fit in 32 bits. -/
 theorem salsaQuarterRoundInv_lt (a b c d : ℕ) :
     let q := salsaQuarterRoundInv a b c d
-    q.a < 2 ^ 32 ∧ q.b < 2 ^ 32 ∧ q.c < 2 ^ 32 ∧ q.d < 2 ^ 32 := by
-  dsimp only [salsaQuarterRoundInv]
-  exact ⟨Nat.xor_lt_two_pow (Nat.mod_lt _ (by decide)) (rotl32_lt _ _),
-    Nat.xor_lt_two_pow (Nat.mod_lt _ (by decide)) (rotl32_lt _ _),
-    Nat.xor_lt_two_pow (Nat.mod_lt _ (by decide)) (rotl32_lt _ _),
-    Nat.xor_lt_two_pow (Nat.mod_lt _ (by decide)) (rotl32_lt _ _)⟩
+    q.a < 2 ^ 32 ∧ q.b < 2 ^ 32 ∧ q.c < 2 ^ 32 ∧ q.d < 2 ^ 32 :=
+  salsaQuarterRound_lt_aux true a b c d
+
+private theorem salsaQuarterRound_cancel (invFirst : Bool) {a b c d : ℕ}
+    (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) (hc : c < 2 ^ 32) (hd : d < 2 ^ 32) :
+    (match invFirst with
+     | false => let q := salsaQuarterRound a b c d; salsaQuarterRoundInv q.a q.b q.c q.d
+     | true => let q := salsaQuarterRoundInv a b c d; salsaQuarterRound q.a q.b q.c q.d) =
+      ⟨a, b, c, d⟩ := by
+  have hlt := salsaQuarterRound_lt_aux invFirst a b c d
+  have ha' : a % 0x100000000 = a := Nat.mod_eq_of_lt ha
+  have hb' : b % 0x100000000 = b := Nat.mod_eq_of_lt hb
+  have hc' : c % 0x100000000 = c := Nat.mod_eq_of_lt hc
+  have hd' : d % 0x100000000 = d := Nat.mod_eq_of_lt hd
+  cases invFirst <;>
+  · dsimp only [salsaQuarterRound, salsaQuarterRoundInv] at hlt ⊢
+    change _ < 0x100000000 ∧ _ < 0x100000000 ∧ _ < 0x100000000 ∧ _ < 0x100000000 at hlt
+    simp only [ha', hb', hc', hd'] at hlt ⊢
+    simp only [Nat.mod_eq_of_lt hlt.1, Nat.mod_eq_of_lt hlt.2.1, Nat.mod_eq_of_lt hlt.2.2.1,
+      Nat.mod_eq_of_lt hlt.2.2.2, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
 
 /-- Left inverse law for `salsaQuarterRound` on 32-bit inputs. -/
 theorem salsaQuarterRoundInv_salsaQuarterRound {a b c d : ℕ}
     (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) (hc : c < 2 ^ 32) (hd : d < 2 ^ 32) :
     let q := salsaQuarterRound a b c d
-    salsaQuarterRoundInv q.a q.b q.c q.d = ⟨a, b, c, d⟩ := by
-  have hlt := salsaQuarterRound_lt a b c d
-  dsimp only [salsaQuarterRound, salsaQuarterRoundInv] at hlt ⊢
-  have ha' : a % 0x100000000 = a := Nat.mod_eq_of_lt ha
-  have hb' : b % 0x100000000 = b := Nat.mod_eq_of_lt hb
-  have hc' : c % 0x100000000 = c := Nat.mod_eq_of_lt hc
-  have hd' : d % 0x100000000 = d := Nat.mod_eq_of_lt hd
-  have h1 : _ % 0x100000000 = _ := Nat.mod_eq_of_lt hlt.1
-  have h2 : _ % 0x100000000 = _ := Nat.mod_eq_of_lt hlt.2.1
-  have h3 : _ % 0x100000000 = _ := Nat.mod_eq_of_lt hlt.2.2.1
-  have h4 : _ % 0x100000000 = _ := Nat.mod_eq_of_lt hlt.2.2.2
-  simp only [ha', hb', hc', hd'] at h1 h2 h3 h4 ⊢
-  simp only [h1, h2, h3, h4, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
+    salsaQuarterRoundInv q.a q.b q.c q.d = ⟨a, b, c, d⟩ :=
+  salsaQuarterRound_cancel false ha hb hc hd
 
 /-- Right inverse law for `salsaQuarterRound` on 32-bit inputs. -/
 theorem salsaQuarterRound_salsaQuarterRoundInv {a b c d : ℕ}
     (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) (hc : c < 2 ^ 32) (hd : d < 2 ^ 32) :
     let q := salsaQuarterRoundInv a b c d
-    salsaQuarterRound q.a q.b q.c q.d = ⟨a, b, c, d⟩ := by
-  have hlt := salsaQuarterRoundInv_lt a b c d
-  dsimp only [salsaQuarterRound, salsaQuarterRoundInv] at hlt ⊢
-  have ha' : a % 0x100000000 = a := Nat.mod_eq_of_lt ha
-  have hb' : b % 0x100000000 = b := Nat.mod_eq_of_lt hb
-  have hc' : c % 0x100000000 = c := Nat.mod_eq_of_lt hc
-  have hd' : d % 0x100000000 = d := Nat.mod_eq_of_lt hd
-  have h1 : _ % 0x100000000 = _ := Nat.mod_eq_of_lt hlt.1
-  have h2 : _ % 0x100000000 = _ := Nat.mod_eq_of_lt hlt.2.1
-  have h3 : _ % 0x100000000 = _ := Nat.mod_eq_of_lt hlt.2.2.1
-  have h4 : _ % 0x100000000 = _ := Nat.mod_eq_of_lt hlt.2.2.2
-  simp only [ha', hb', hc', hd'] at h1 h2 h3 h4 ⊢
-  simp only [h1, h2, h3, h4, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
+    salsaQuarterRound q.a q.b q.c q.d = ⟨a, b, c, d⟩ :=
+  salsaQuarterRound_cancel true ha hb hc hd
 
 /-- Salsa20 column round (four disjoint column quarter rounds; RFC 7914 Section 3). -/
 def salsaColumnRound (s : ChaCha20State) : ChaCha20State :=
@@ -313,49 +308,45 @@ theorem isWord32State_salsaRowRoundInv (s : ChaCha20State) :
   exact ⟨h0.1, h0.2.1, h0.2.2.1, h0.2.2.2, h1.2.2.2, h1.1, h1.2.1, h1.2.2.1,
     h2.2.2.1, h2.2.2.2, h2.1, h2.2.1, h3.2.1, h3.2.2.1, h3.2.2.2, h3.1⟩
 
+private theorem salsaRound_cancel (isRow invFirst : Bool) {s : ChaCha20State}
+    (hs : IsWord32State s) :
+    (match isRow, invFirst with
+     | false, false => salsaColumnRoundInv (salsaColumnRound s)
+     | false, true => salsaColumnRound (salsaColumnRoundInv s)
+     | true, false => salsaRowRoundInv (salsaRowRound s)
+     | true, true => salsaRowRound (salsaRowRoundInv s)) = s := by
+  have hq {a b c d : ℕ} (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) (hc : c < 2 ^ 32) (hd : d < 2 ^ 32) :=
+    salsaQuarterRound_cancel invFirst ha hb hc hd
+  cases s
+  cases isRow
+  · cases invFirst <;>
+      simp only [salsaColumnRoundInv, salsaColumnRound,
+        hq hs.hw0 hs.hw4 hs.hw8 hs.hw12, hq hs.hw5 hs.hw9 hs.hw13 hs.hw1,
+        hq hs.hw10 hs.hw14 hs.hw2 hs.hw6, hq hs.hw15 hs.hw3 hs.hw7 hs.hw11]
+  · cases invFirst <;>
+      simp only [salsaRowRoundInv, salsaRowRound,
+        hq hs.hw0 hs.hw1 hs.hw2 hs.hw3, hq hs.hw5 hs.hw6 hs.hw7 hs.hw4,
+        hq hs.hw10 hs.hw11 hs.hw8 hs.hw9, hq hs.hw15 hs.hw12 hs.hw13 hs.hw14]
+
 /-- Left inverse law for `salsaColumnRound` on 32-bit states. -/
 theorem salsaColumnRoundInv_salsaColumnRound {s : ChaCha20State} (hs : IsWord32State s) :
-    salsaColumnRoundInv (salsaColumnRound s) = s := by
-  have h0 := salsaQuarterRoundInv_salsaQuarterRound hs.hw0 hs.hw4 hs.hw8 hs.hw12
-  have h1 := salsaQuarterRoundInv_salsaQuarterRound hs.hw5 hs.hw9 hs.hw13 hs.hw1
-  have h2 := salsaQuarterRoundInv_salsaQuarterRound hs.hw10 hs.hw14 hs.hw2 hs.hw6
-  have h3 := salsaQuarterRoundInv_salsaQuarterRound hs.hw15 hs.hw3 hs.hw7 hs.hw11
-  cases s
-  dsimp only [salsaColumnRoundInv, salsaColumnRound] at *
-  simp [h0, h1, h2, h3]
+    salsaColumnRoundInv (salsaColumnRound s) = s :=
+  salsaRound_cancel false false hs
 
 /-- Right inverse law for `salsaColumnRound` on 32-bit states. -/
 theorem salsaColumnRound_salsaColumnRoundInv {s : ChaCha20State} (hs : IsWord32State s) :
-    salsaColumnRound (salsaColumnRoundInv s) = s := by
-  have h0 := salsaQuarterRound_salsaQuarterRoundInv hs.hw0 hs.hw4 hs.hw8 hs.hw12
-  have h1 := salsaQuarterRound_salsaQuarterRoundInv hs.hw5 hs.hw9 hs.hw13 hs.hw1
-  have h2 := salsaQuarterRound_salsaQuarterRoundInv hs.hw10 hs.hw14 hs.hw2 hs.hw6
-  have h3 := salsaQuarterRound_salsaQuarterRoundInv hs.hw15 hs.hw3 hs.hw7 hs.hw11
-  cases s
-  dsimp only [salsaColumnRoundInv, salsaColumnRound] at *
-  simp [h0, h1, h2, h3]
+    salsaColumnRound (salsaColumnRoundInv s) = s :=
+  salsaRound_cancel false true hs
 
 /-- Left inverse law for `salsaRowRound` on 32-bit states. -/
 theorem salsaRowRoundInv_salsaRowRound {s : ChaCha20State} (hs : IsWord32State s) :
-    salsaRowRoundInv (salsaRowRound s) = s := by
-  have h0 := salsaQuarterRoundInv_salsaQuarterRound hs.hw0 hs.hw1 hs.hw2 hs.hw3
-  have h1 := salsaQuarterRoundInv_salsaQuarterRound hs.hw5 hs.hw6 hs.hw7 hs.hw4
-  have h2 := salsaQuarterRoundInv_salsaQuarterRound hs.hw10 hs.hw11 hs.hw8 hs.hw9
-  have h3 := salsaQuarterRoundInv_salsaQuarterRound hs.hw15 hs.hw12 hs.hw13 hs.hw14
-  cases s
-  dsimp only [salsaRowRoundInv, salsaRowRound] at *
-  simp [h0, h1, h2, h3]
+    salsaRowRoundInv (salsaRowRound s) = s :=
+  salsaRound_cancel true false hs
 
 /-- Right inverse law for `salsaRowRound` on 32-bit states. -/
 theorem salsaRowRound_salsaRowRoundInv {s : ChaCha20State} (hs : IsWord32State s) :
-    salsaRowRound (salsaRowRoundInv s) = s := by
-  have h0 := salsaQuarterRound_salsaQuarterRoundInv hs.hw0 hs.hw1 hs.hw2 hs.hw3
-  have h1 := salsaQuarterRound_salsaQuarterRoundInv hs.hw5 hs.hw6 hs.hw7 hs.hw4
-  have h2 := salsaQuarterRound_salsaQuarterRoundInv hs.hw10 hs.hw11 hs.hw8 hs.hw9
-  have h3 := salsaQuarterRound_salsaQuarterRoundInv hs.hw15 hs.hw12 hs.hw13 hs.hw14
-  cases s
-  dsimp only [salsaRowRoundInv, salsaRowRound] at *
-  simp [h0, h1, h2, h3]
+    salsaRowRound (salsaRowRoundInv s) = s :=
+  salsaRound_cancel true true hs
 
 /-- Left inverse law for `salsaDoubleRound` on 32-bit states. -/
 theorem salsaDoubleRoundInv_salsaDoubleRound {s : ChaCha20State} (hs : IsWord32State s) :
@@ -496,19 +487,14 @@ theorem length_blockMixWith {H : List Byte → List Byte}
   set blocks := splitBlocks 64 (2 * r) B
   set x0 := blocks.getD (2 * r - 1) (List.replicate 64 0)
   set ys := blockMixLoop H x0 blocks
-  have hmem : ∀ y ∈ evenIndexed ys ++ oddIndexed ys, y.length = 64 := by
-    intro y hy
-    rcases List.mem_append.mp hy with h1 | h2
-    · exact mem_blockMixLoop_length hH x0 blocks y (mem_of_mem_evenIndexed h1)
-    · exact mem_blockMixLoop_length hH x0 blocks y (mem_of_mem_oddIndexed h2)
-  have hmap : (evenIndexed ys ++ oddIndexed ys).map List.length =
-      List.replicate (evenIndexed ys ++ oddIndexed ys).length 64 :=
-    List.eq_replicate_iff.mpr ⟨by simp, fun _ hn => by
+  have hmem : ∀ y ∈ evenIndexed ys ++ oddIndexed ys, y.length = 64 := fun y hy =>
+    mem_blockMixLoop_length hH x0 blocks y <|
+      (List.mem_append.mp hy).elim mem_of_mem_evenIndexed mem_of_mem_oddIndexed
+  rw [List.length_flatten, List.sum_eq_length_nsmul _ _ fun _ hn => by
       rcases List.mem_map.mp hn with ⟨y, hy, rfl⟩
-      exact hmem y hy⟩
-  rw [List.length_flatten, hmap, List.sum_replicate, smul_eq_mul, List.length_append,
-    length_evenIndexed_add_oddIndexed]
-  simp only [ys, blocks, length_blockMixLoop, length_splitBlocks]
+      exact hmem y hy,
+    List.length_map, smul_eq_mul, List.length_append, length_evenIndexed_add_oddIndexed]
+  simp only [blocks, length_blockMixLoop, length_splitBlocks]
   omega
 
 /-- The RFC 7914 Section 4 `scryptBlockMix` function (`blockMixWith salsa20Core8`). -/
@@ -681,25 +667,19 @@ def pbkdf2With (prf : List Byte → List Byte → List Byte) (hLen : ℕ)
     pbkdf2Block prf password salt c (i + 1)
   stream.take dkLen
 
+private theorem length_pbkdf2Stream {prf : List Byte → List Byte → List Byte} {hLen : ℕ}
+    (hprf : ∀ key msg, (prf key msg).length = hLen)
+    (password salt : List Byte) {c : ℕ} (hc : 0 < c) (numBlocks : ℕ) :
+    ((List.range numBlocks).flatMap fun i =>
+      pbkdf2Block prf password salt c (i + 1)).length = numBlocks * hLen := by
+  simp [List.length_flatMap, length_pbkdf2Block hprf password salt hc]
+
 /-- `pbkdf2With` returns exact length `dkLen` whenever `0 < hLen` and `0 < c`. -/
 theorem length_pbkdf2With {prf : List Byte → List Byte → List Byte} {hLen : ℕ}
     (hh : 0 < hLen) (hprf : ∀ key msg, (prf key msg).length = hLen)
     (password salt : List Byte) {c : ℕ} (hc : 0 < c) (dkLen : ℕ) :
     (pbkdf2With prf hLen password salt c dkLen).length = dkLen := by
-  unfold pbkdf2With
-  rw [List.length_take]
-  have hstream :
-      ((List.range (dkLen ⌈/⌉ hLen)).flatMap fun i =>
-        pbkdf2Block prf password salt c (i + 1)).length = (dkLen ⌈/⌉ hLen) * hLen := by
-    rw [List.length_flatMap]
-    have hmap : ((List.range (dkLen ⌈/⌉ hLen)).map fun i =>
-        (pbkdf2Block prf password salt c (i + 1)).length) =
-        List.replicate (dkLen ⌈/⌉ hLen) hLen :=
-      List.eq_replicate_iff.mpr ⟨by simp, fun _ hn => by
-        rcases List.mem_map.mp hn with ⟨i, -, rfl⟩
-        exact length_pbkdf2Block hprf password salt hc (i + 1)⟩
-    rw [hmap, List.sum_replicate, smul_eq_mul]
-  rw [hstream]
+  rw [pbkdf2With, List.length_take, length_pbkdf2Stream hprf password salt hc]
   exact Nat.min_eq_left (Nat.le_ceilDiv_mul hh)
 
 /-- Prefix consistency of `pbkdf2With`: requesting `shorter ≤ longer` bytes yields the exact
@@ -716,19 +696,9 @@ theorem take_pbkdf2With {prf : List Byte → List Byte → List Byte} {hLen : �
     (Nat.ceilDiv_le_iff hh).2 (hle.trans (Nat.le_ceilDiv_mul hh))
   obtain ⟨extra, hextra⟩ := Nat.exists_eq_add_of_le hblocks
   rw [hextra, List.range_add, List.flatMap_append]
-  have hpref_len :
-      shorter ≤ ((List.range (shorter ⌈/⌉ hLen)).flatMap fun i =>
-        pbkdf2Block prf password salt c (i + 1)).length := by
-    rw [List.length_flatMap]
-    have hmap : ((List.range (shorter ⌈/⌉ hLen)).map fun i =>
-        (pbkdf2Block prf password salt c (i + 1)).length) =
-        List.replicate (shorter ⌈/⌉ hLen) hLen :=
-      List.eq_replicate_iff.mpr ⟨by simp, fun _ hn => by
-        rcases List.mem_map.mp hn with ⟨i, -, rfl⟩
-        exact length_pbkdf2Block hprf password salt hc (i + 1)⟩
-    rw [hmap, List.sum_replicate, smul_eq_mul]
-    exact Nat.le_ceilDiv_mul hh
-  exact List.take_append_of_le_length hpref_len
+  refine List.take_append_of_le_length ?_
+  rw [length_pbkdf2Stream hprf password salt hc]
+  exact Nat.le_ceilDiv_mul hh
 
 /-- `PBKDF2-HMAC-SHA-256` built directly atop `Cslib.Crypto.HMAC.hmacSHA256Bytes`
 (RFC 7914, Section 6). -/

@@ -75,7 +75,7 @@ private theorem hB2 (u : List Bool) (hu : u.length = n1 ()) : V1 ((), u) < B2 ()
 example (b : Bool) (y x : List Bool) (hy : y.length = 1) (hx : x.length = 1)
     (h : endOfPotentialLineRel (fun a => n1 a + n1 a + 1) pred succ pot () (b :: (y ++ x))) :
     sinkOfPotentialLineRel n1 P1 S1 V1 () x ∨ endOfLineRel n1 P1 S1 () y :=
-  soplPpad_end (hlenU S1 fun _ => rfl) (hlenU P1 fun _ => rfl) (hlenU S1 fun _ => rfl) hB2 hy hx h
+  soplPpad_end (hlenU P1 fun _ => rfl) (hlenU S1 fun _ => rfl) hB2 hy hx h
 
 /-! ### A relation in `SOPL ∩ PPAD`, hence in `EOPL`
 

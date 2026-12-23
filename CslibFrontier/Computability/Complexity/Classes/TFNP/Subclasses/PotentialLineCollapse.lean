@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.PotentialLine
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 
@@ -183,6 +181,76 @@ private theorem exists_cons_append {k m : ℕ} {w : List Bool} (hw : w.length = 
 
 /-! ### Edges of the combined instance -/
 
+/-- Common `(y ≠ 0, x ≠ 0)` SOPL-layer verification for `soplPpadSuccCore` (`isSucc = true`,
+`b = false`) and `soplPpadPredCore` (`isSucc = false`, `b = true`). -/
+private theorem soplPpad_soplLayer_spec (isSucc : Bool) (hy : y.length = n₂ a)
+    (hBx : V₁ (a, x) < B a) (hy0 : y ≠ zeroVertex (n₂ a)) (hx0 : x ≠ zeroVertex (n₁ a))
+    (h : (if isSucc then soplPpadSuccCore else soplPpadPredCore) n₁ P₁ S₁ V₁ n₂ P₂ S₂ a
+      (!isSucc) y x ≠ (!isSucc) :: (y ++ x)) :
+    let next := (if isSucc then soplPpadSuccCore else soplPpadPredCore) n₁ P₁ S₁ V₁ n₂ P₂ S₂ a
+      (!isSucc) y x
+    (if isSucc then soplPpadPred else soplPpadSucc) n₁ P₁ S₁ V₁ n₂ P₂ S₂ (a, next) =
+        (!isSucc) :: (y ++ x) ∧
+      (isSucc → next ≠ zeroVertex (n₂ a + n₁ a + 1)) ∧
+      (if isSucc then soplPpadPotential V₁ n₂ B (a, (!isSucc) :: (y ++ x)) <
+          soplPpadPotential V₁ n₂ B (a, next)
+       else soplPpadPotential V₁ n₂ B (a, next) <
+          soplPpadPotential V₁ n₂ B (a, (!isSucc) :: (y ++ x))) := by
+  cases hpi : hasPotentialIn n₁ P₁ S₁ V₁ a x
+  · cases hpo : hasPotentialOut n₁ P₁ S₁ V₁ a x
+    · cases isSucc <;>
+        simp only [soplPpadSuccCore, soplPpadPredCore, Bool.not_true, Bool.not_false,
+          Bool.false_eq_true, decide_eq_false hx0, decide_eq_false hy0, hpi, hpo, ↓reduceIte,
+          ne_eq, not_true_eq_false] at h
+    · cases isSucc <;>
+        simp only [soplPpadSuccCore, soplPpadPredCore, soplPpadSucc_cons hy, soplPpadPred_cons hy,
+          soplPpadPotential_cons hy, cons_append_eq_zeroVertex_iff hy, Bool.not_true,
+          Bool.not_false, Bool.false_eq_true, Bool.true_eq_false, decide_eq_false hx0,
+          decide_eq_false hy0, hpi, hpo, ↓reduceIte, ne_eq, not_false_eq_true, false_and,
+          true_and, false_implies, imp_self] <;>
+        omega
+  · obtain ⟨hSP, -, -, hV⟩ := hasPotentialIn_eq_true_iff.mp hpi
+    have hpo' := hasPotentialOut_of_hasPotentialIn hpi
+    cases isSucc <;>
+      simp only [soplPpadSuccCore, soplPpadPredCore, soplPpadSucc_cons hy, soplPpadPred_cons hy,
+        soplPpadPotential_cons hy, cons_append_eq_zeroVertex_iff hy, Bool.not_true, Bool.not_false,
+        Bool.false_eq_true, decide_eq_false hx0, eq_false hy0, decide_false, hpi, hpo', hSP,
+        ↓reduceIte, ne_eq, not_false_eq_true, false_and, and_false, true_and, false_implies,
+        imp_self, eq_self] <;>
+      omega
+
+/-- Common `b = isSucc` forward-step verification for `soplPpadSuccCore` (`isSucc = true`) and
+`soplPpadPredCore` (`isSucc = false`). -/
+private theorem soplPpad_forwardLayer_spec (isSucc : Bool) (hy : y.length = n₂ a)
+    (hBx : V₁ (a, x) < B a)
+    (h : (if isSucc then soplPpadSuccCore else soplPpadPredCore) n₁ P₁ S₁ V₁ n₂ P₂ S₂ a
+      isSucc y x ≠ isSucc :: (y ++ x)) :
+    let next := (if isSucc then soplPpadSuccCore else soplPpadPredCore) n₁ P₁ S₁ V₁ n₂ P₂ S₂ a
+      isSucc y x
+    (if isSucc then soplPpadPred else soplPpadSucc) n₁ P₁ S₁ V₁ n₂ P₂ S₂ (a, next) =
+        isSucc :: (y ++ x) ∧
+      (isSucc → next ≠ zeroVertex (n₂ a + n₁ a + 1)) ∧
+      (if isSucc then soplPpadPotential V₁ n₂ B (a, isSucc :: (y ++ x)) <
+          soplPpadPotential V₁ n₂ B (a, next)
+       else soplPpadPotential V₁ n₂ B (a, next) <
+          soplPpadPotential V₁ n₂ B (a, isSucc :: (y ++ x))) := by
+  by_cases hy0 : y = zeroVertex (n₂ a)
+  · cases isSucc <;>
+      simp only [soplPpadSuccCore, soplPpadPredCore, Bool.false_eq_true, decide_eq_true hy0,
+        ↓reduceIte, ne_eq, not_true_eq_false] at h
+  · cases hpo : hasPotentialOut n₁ P₁ S₁ V₁ a x
+    · cases isSucc <;>
+        simp only [soplPpadSuccCore, soplPpadPredCore, Bool.false_eq_true, decide_eq_false hy0,
+          hpo, ↓reduceIte, ne_eq, not_true_eq_false] at h
+    · obtain ⟨hPS, -, hS0, hV⟩ := hasPotentialOut_eq_true_iff.mp hpo
+      have hpi' := hasPotentialIn_of_hasPotentialOut hpo
+      cases isSucc <;>
+        simp only [soplPpadSuccCore, soplPpadPredCore, soplPpadSucc_cons hy, soplPpadPred_cons hy,
+          soplPpadPotential_cons hy, cons_append_eq_zeroVertex_iff hy, Bool.false_eq_true,
+          Bool.true_eq_false, decide_eq_false hy0, decide_eq_false hS0, hpo, hpi', hPS, ↓reduceIte,
+          ne_eq, not_false_eq_true, false_and, true_and, false_implies, imp_self] <;>
+        omega
+
 /-- The successor of a moved vertex points back, is not `0 ^ N`, and has a larger potential. -/
 private theorem soplPpadSucc_spec (hy : y.length = n₂ a) (hx : x.length = n₁ a)
     (hS₂ : ∀ u, u.length = n₂ a → (S₂ (a, u)).length = n₂ a)
@@ -195,81 +263,32 @@ private theorem soplPpadSucc_spec (hy : y.length = n₂ a) (hx : x.length = n₁
         soplPpadPotential V₁ n₂ B (a, soplPpadSucc n₁ P₁ S₁ V₁ n₂ P₂ S₂ (a, b :: (y ++ x))) := by
   have hBx := hB x hx
   rw [soplPpadSucc_cons hy] at h ⊢
-  rw [soplPpadPotential_cons hy]
   cases b
-  · simp only [soplPpadSuccCore, Bool.false_eq_true, ↓reduceIte] at h ⊢
-    by_cases hx0 : x = zeroVertex (n₁ a)
-    · have hx0' : decide (x = zeroVertex (n₁ a)) = true := decide_eq_true hx0
-      simp only [hx0', ↓reduceIte] at h ⊢
-      cases hout : hasOut n₂ P₂ S₂ a y
+  · by_cases hx0 : x = zeroVertex (n₁ a)
+    · cases hout : hasOut n₂ P₂ S₂ a y
       · cases hc : (!decide (y = zeroVertex (n₂ a)) && !hasIn n₂ P₂ S₂ a y)
-        · simp only [hout, hc, Bool.false_eq_true, ↓reduceIte, ne_eq, not_true_eq_false] at h
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at hc
-          refine ⟨?_, ?_, ?_⟩
-          · rw [soplPpadPred_cons hy]
-            simp [soplPpadPredCore, hc.1, hx0, hc.2, hout]
-          · rw [ne_eq, cons_append_eq_zeroVertex_iff hy]; simp
-          · rw [soplPpadPotential_cons hy]
-            simp only [↓reduceIte]
-            omega
-      · simp only [↓reduceIte]
-        obtain ⟨hPS, hSy, hS0⟩ : P₂ (a, S₂ (a, y)) = y ∧ S₂ (a, y) ≠ y ∧
+        · simp [soplPpadSuccCore, hx0, hout, hc] at h
+        · simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at hc
+          simp [soplPpadSuccCore, soplPpadPred_cons hy, soplPpadPredCore,
+            soplPpadPotential_cons hy, cons_append_eq_zeroVertex_iff hy, hx0, hout, hc.1, hc.2]
+          omega
+      · obtain ⟨hPS, -, hS0⟩ : P₂ (a, S₂ (a, y)) = y ∧ S₂ (a, y) ≠ y ∧
             S₂ (a, y) ≠ zeroVertex (n₂ a) := by
           simpa [hasOut] using hout
-        refine ⟨?_, ?_, ?_⟩
-        · rw [soplPpadPred_cons (hS₂ y hy)]
-          simp [soplPpadPredCore, hS0, hx0, hasIn_of_hasOut hout, hPS]
-        · rw [ne_eq, cons_append_eq_zeroVertex_iff (hS₂ y hy)]; simp
-        · rw [soplPpadPotential_cons (hS₂ y hy)]
-          simp only [↓reduceIte]
-          omega
-    · have hx0' : decide (x = zeroVertex (n₁ a)) = false := decide_eq_false hx0
-      simp only [hx0', Bool.false_eq_true, ↓reduceIte] at h ⊢
-      by_cases hy0 : y = zeroVertex (n₂ a)
-      · simp [hy0] at h
-      · have hy0' : decide (y = zeroVertex (n₂ a)) = false := decide_eq_false hy0
-        simp only [hy0', Bool.false_eq_true, ↓reduceIte] at h ⊢
-        cases hpi : hasPotentialIn n₁ P₁ S₁ V₁ a x
-        · cases hpo : hasPotentialOut n₁ P₁ S₁ V₁ a x
-          · simp [hpi, hpo] at h
-          · simp only [Bool.false_eq_true, ↓reduceIte]
-            refine ⟨?_, ?_, ?_⟩
-            · rw [soplPpadPred_cons hy]
-              simp [soplPpadPredCore, hy0, hx0, hpi, hpo]
-            · rw [ne_eq, cons_append_eq_zeroVertex_iff hy]; simp
-            · rw [soplPpadPotential_cons hy]
-              simp only [↓reduceIte]
-              omega
-        · simp only [↓reduceIte]
-          obtain ⟨hSP, hPx, -, hV⟩ := hasPotentialIn_eq_true_iff.mp hpi
-          refine ⟨?_, ?_, ?_⟩
-          · rw [soplPpadPred_cons hy]
-            simp [soplPpadPredCore, hy0, hasPotentialOut_of_hasPotentialIn hpi, hSP]
-          · rw [ne_eq, cons_append_eq_zeroVertex_iff hy]; simp [hy0]
-          · rw [soplPpadPotential_cons hy]
-            simp only [Bool.false_eq_true, ↓reduceIte]
-            omega
-  · simp only [soplPpadSuccCore, ↓reduceIte] at h ⊢
-    by_cases hy0 : y = zeroVertex (n₂ a)
-    · simp [hy0] at h
-    · have hy0' : decide (y = zeroVertex (n₂ a)) = false := decide_eq_false hy0
-      simp only [hy0', Bool.false_eq_true, ↓reduceIte] at h ⊢
-      cases hpo : hasPotentialOut n₁ P₁ S₁ V₁ a x
-      · simp [hpo] at h
-      · simp only [↓reduceIte]
-        obtain ⟨hPS, hSx, hS0, hV⟩ := hasPotentialOut_eq_true_iff.mp hpo
-        refine ⟨?_, ?_, ?_⟩
-        · rw [soplPpadPred_cons hy]
-          simp [soplPpadPredCore, hy0, hS0, hasPotentialIn_of_hasPotentialOut hpo, hPS]
-        · rw [ne_eq, cons_append_eq_zeroVertex_iff hy]; simp
-        · rw [soplPpadPotential_cons hy]
-          simp only [↓reduceIte]
-          omega
+        have hin' := hasIn_of_hasOut hout
+        simp [soplPpadSuccCore, soplPpadPred_cons (hS₂ y hy), soplPpadPredCore,
+          soplPpadPotential_cons hy, soplPpadPotential_cons (hS₂ y hy),
+          cons_append_eq_zeroVertex_iff (hS₂ y hy), hx0, hout, hS0, hin', hPS]
+        omega
+    · by_cases hy0 : y = zeroVertex (n₂ a)
+      · simp [soplPpadSuccCore, hx0, hy0] at h
+      · obtain ⟨h1, h2, h3⟩ := soplPpad_soplLayer_spec true hy hBx hy0 hx0 h
+        exact ⟨h1, h2 rfl, h3⟩
+  · obtain ⟨h1, h2, h3⟩ := soplPpad_forwardLayer_spec true hy hBx h
+    exact ⟨h1, h2 rfl, h3⟩
 
 /-- The predecessor of a moved vertex points forward and has a smaller potential. -/
 private theorem soplPpadPred_spec (hy : y.length = n₂ a) (hx : x.length = n₁ a)
-    (hS₁ : ∀ u, u.length = n₁ a → (S₁ (a, u)).length = n₁ a)
     (hP₂ : ∀ u, u.length = n₂ a → (P₂ (a, u)).length = n₂ a)
     (hB : ∀ u, u.length = n₁ a → V₁ (a, u) < B a)
     (h : soplPpadPred n₁ P₁ S₁ V₁ n₂ P₂ S₂ (a, b :: (y ++ x)) ≠ b :: (y ++ x)) :
@@ -279,72 +298,28 @@ private theorem soplPpadPred_spec (hy : y.length = n₂ a) (hx : x.length = n₁
         soplPpadPotential V₁ n₂ B (a, b :: (y ++ x)) := by
   have hBx := hB x hx
   rw [soplPpadPred_cons hy] at h ⊢
-  rw [soplPpadPotential_cons hy]
   cases b
-  · simp only [soplPpadPredCore, Bool.false_eq_true, ↓reduceIte] at h ⊢
-    by_cases hy0 : y = zeroVertex (n₂ a)
-    · simp [hy0] at h
-    · have hy0' : decide (y = zeroVertex (n₂ a)) = false := decide_eq_false hy0
-      simp only [hy0', Bool.false_eq_true, ↓reduceIte] at h ⊢
-      cases hpo : hasPotentialOut n₁ P₁ S₁ V₁ a x
-      · simp [hpo] at h
-      · simp only [↓reduceIte]
-        obtain ⟨hPS, hSx, hS0, hV⟩ := hasPotentialOut_eq_true_iff.mp hpo
-        have hBS := hB _ (hS₁ x hx)
-        refine ⟨?_, ?_⟩
-        · rw [soplPpadSucc_cons hy]
-          simp [soplPpadSuccCore, hy0, hS0, hasPotentialIn_of_hasPotentialOut hpo, hPS]
-        · rw [soplPpadPotential_cons hy]
-          simp only [Bool.false_eq_true, ↓reduceIte]
-          omega
-  · simp only [soplPpadPredCore, ↓reduceIte] at h ⊢
-    by_cases hy0 : y = zeroVertex (n₂ a)
-    · simp [hy0] at h
-    · have hy0' : decide (y = zeroVertex (n₂ a)) = false := decide_eq_false hy0
-      simp only [hy0', Bool.false_eq_true, ↓reduceIte] at h ⊢
-      by_cases hx0 : x = zeroVertex (n₁ a)
-      · have hx0' : decide (x = zeroVertex (n₁ a)) = true := decide_eq_true hx0
-        simp only [hx0', ↓reduceIte] at h ⊢
-        cases hin : hasIn n₂ P₂ S₂ a y
+  · obtain ⟨h1, -, h3⟩ := soplPpad_forwardLayer_spec false hy hBx h
+    exact ⟨h1, h3⟩
+  · by_cases hy0 : y = zeroVertex (n₂ a)
+    · simp [soplPpadPredCore, hy0] at h
+    · by_cases hx0 : x = zeroVertex (n₁ a)
+      · cases hin : hasIn n₂ P₂ S₂ a y
         · cases hout : hasOut n₂ P₂ S₂ a y
-          · simp only [Bool.false_eq_true, Bool.not_false, ↓reduceIte]
-            refine ⟨?_, ?_⟩
-            · rw [soplPpadSucc_cons hy]
-              simp [soplPpadSuccCore, hx0, hy0, hin, hout]
-            · rw [soplPpadPotential_cons hy]
-              simp only [Bool.false_eq_true, ↓reduceIte]
-              omega
-          · simp [hin, hout] at h
-        · simp only [↓reduceIte]
-          obtain ⟨hSP, hPy, -⟩ : S₂ (a, P₂ (a, y)) = y ∧ P₂ (a, y) ≠ y ∧
+          · simp [soplPpadPredCore, soplPpadSucc_cons hy, soplPpadSuccCore,
+              soplPpadPotential_cons hy, hx0, hy0, hin, hout]
+            omega
+          · simp [soplPpadPredCore, hx0, hy0, hin, hout] at h
+        · obtain ⟨hSP, -, -⟩ : S₂ (a, P₂ (a, y)) = y ∧ P₂ (a, y) ≠ y ∧
               y ≠ zeroVertex (n₂ a) := by
             simpa [hasIn] using hin
-          refine ⟨?_, ?_⟩
-          · rw [soplPpadSucc_cons (hP₂ y hy)]
-            simp [soplPpadSuccCore, hx0, hasOut_of_hasIn hin, hSP]
-          · rw [soplPpadPotential_cons (hP₂ y hy)]
-            simp only [Bool.false_eq_true, ↓reduceIte]
-            omega
-      · have hx0' : decide (x = zeroVertex (n₁ a)) = false := decide_eq_false hx0
-        simp only [hx0', Bool.false_eq_true, ↓reduceIte] at h ⊢
-        cases hpi : hasPotentialIn n₁ P₁ S₁ V₁ a x
-        · cases hpo : hasPotentialOut n₁ P₁ S₁ V₁ a x
-          · simp [hpi, hpo] at h
-          · simp only [Bool.false_eq_true, ↓reduceIte]
-            refine ⟨?_, ?_⟩
-            · rw [soplPpadSucc_cons hy]
-              simp [soplPpadSuccCore, hy0, hx0, hpi, hpo]
-            · rw [soplPpadPotential_cons hy]
-              simp only [Bool.false_eq_true, ↓reduceIte]
-              omega
-        · simp only [↓reduceIte]
-          obtain ⟨hSP, hPx, -, hV⟩ := hasPotentialIn_eq_true_iff.mp hpi
-          refine ⟨?_, ?_⟩
-          · rw [soplPpadSucc_cons hy]
-            simp [soplPpadSuccCore, hy0, hasPotentialOut_of_hasPotentialIn hpi, hSP]
-          · rw [soplPpadPotential_cons hy]
-            simp only [↓reduceIte]
-            omega
+          have hout' := hasOut_of_hasIn hin
+          simp [soplPpadPredCore, soplPpadSucc_cons (hP₂ y hy), soplPpadSuccCore,
+            soplPpadPotential_cons hy, soplPpadPotential_cons (hP₂ y hy), hx0, hy0, hin, hout',
+            hSP]
+          omega
+      · obtain ⟨h1, -, h3⟩ := soplPpad_soplLayer_spec false hy hBx hy0 hx0 h
+        exact ⟨h1, h3⟩
 
 /-- No edge of the combined instance is pruned: a vertex has a potential-increasing outgoing edge
 iff the successor map moves it. -/
@@ -366,7 +341,6 @@ theorem hasPotentialOut_soplPpad
 /-- No edge of the combined instance is pruned: a vertex has a potential-increasing incoming edge
 iff the predecessor map moves it. -/
 theorem hasPotentialIn_soplPpad
-    (hS₁ : ∀ u, u.length = n₁ a → (S₁ (a, u)).length = n₁ a)
     (hP₂ : ∀ u, u.length = n₂ a → (P₂ (a, u)).length = n₂ a)
     (hB : ∀ u, u.length = n₁ a → V₁ (a, u) < B a) {w : List Bool}
     (hw : w.length = n₂ a + n₁ a + 1) :
@@ -378,7 +352,7 @@ theorem hasPotentialIn_soplPpad
   constructor
   · exact fun h => h.2.1
   · intro h
-    obtain ⟨h₁, h₂⟩ := soplPpadPred_spec hy hx hS₁ hP₂ hB h
+    obtain ⟨h₁, h₂⟩ := soplPpadPred_spec hy hx hP₂ hB h
     refine ⟨h₁, h, ?_, h₂⟩
     rw [ne_eq, cons_append_eq_zeroVertex_iff hy]
     rintro ⟨rfl, rfl, rfl⟩
@@ -389,7 +363,6 @@ theorem hasPotentialIn_soplPpad
 an end `b :: (y ++ x)` of the combined end-of-potential-line instance yields a sink of the
 sink-of-potential-line family at `x` or an end-of-line solution at `y`. -/
 theorem soplPpad_end
-    (hS₁ : ∀ u, u.length = n₁ a → (S₁ (a, u)).length = n₁ a)
     (hP₂ : ∀ u, u.length = n₂ a → (P₂ (a, u)).length = n₂ a)
     (hS₂ : ∀ u, u.length = n₂ a → (S₂ (a, u)).length = n₂ a)
     (hB : ∀ u, u.length = n₁ a → V₁ (a, u) < B a) (hy : y.length = n₂ a) (hx : x.length = n₁ a)
@@ -397,16 +370,12 @@ theorem soplPpad_end
       (soplPpadSucc n₁ P₁ S₁ V₁ n₂ P₂ S₂) (soplPpadPotential V₁ n₂ B) a (b :: (y ++ x))) :
     sinkOfPotentialLineRel n₁ P₁ S₁ V₁ a x ∨ endOfLineRel n₂ P₂ S₂ a y := by
   have hw : (b :: (y ++ x)).length = n₂ a + n₁ a + 1 := by simp [hy, hx]
-  have e_in : hasPotentialIn (fun a => n₂ a + n₁ a + 1) (soplPpadPred n₁ P₁ S₁ V₁ n₂ P₂ S₂)
-      (soplPpadSucc n₁ P₁ S₁ V₁ n₂ P₂ S₂) (soplPpadPotential V₁ n₂ B) a (b :: (y ++ x)) =
-      decide (soplPpadPred n₁ P₁ S₁ V₁ n₂ P₂ S₂ (a, b :: (y ++ x)) ≠ b :: (y ++ x)) := by
-    rw [Bool.eq_iff_iff, decide_eq_true_iff]
-    exact hasPotentialIn_soplPpad hS₁ hP₂ hB hw
-  have e_out : hasPotentialOut (fun a => n₂ a + n₁ a + 1) (soplPpadPred n₁ P₁ S₁ V₁ n₂ P₂ S₂)
-      (soplPpadSucc n₁ P₁ S₁ V₁ n₂ P₂ S₂) (soplPpadPotential V₁ n₂ B) a (b :: (y ++ x)) =
-      decide (soplPpadSucc n₁ P₁ S₁ V₁ n₂ P₂ S₂ (a, b :: (y ++ x)) ≠ b :: (y ++ x)) := by
-    rw [Bool.eq_iff_iff, decide_eq_true_iff]
-    exact hasPotentialOut_soplPpad hS₂ hB hw
+  have e_in := Bool.eq_iff_iff.mpr <|
+    (hasPotentialIn_soplPpad (P₁ := P₁) (S₁ := S₁) (S₂ := S₂) hP₂ hB hw).trans
+      decide_eq_true_iff.symm
+  have e_out := Bool.eq_iff_iff.mpr <|
+    (hasPotentialOut_soplPpad (P₁ := P₁) (S₁ := S₁) (P₂ := P₂) hS₂ hB hw).trans
+      decide_eq_true_iff.symm
   obtain ⟨-, h⟩ := h
   rw [e_in, e_out, soplPpadPred_cons hy, soplPpadSucc_cons hy] at h
   simp only [ne_eq, cons_append_eq_zeroVertex_iff hy] at h
@@ -553,7 +522,7 @@ theorem mem_EOPL_of_sinkOfPotentialLine_endOfLine (hR : R ∈ FNP enc)
     .of_isTotalSearch (isTotalSearch_endOfPotentialLineRel hSucc_len) ComputableInPolyTime.id' hg
       fun a w hw => ?_⟩
   obtain ⟨b, y, x, rfl, hy, hx⟩ := exists_cons_append hw.1
-  have hend := soplPpad_end (hS₁_len a) (hP₂_len a) (hS₂_len a) (hB a) hy hx hw
+  have hend := soplPpad_end (hP₂_len a) (hS₂_len a) (hB a) hy hx hw
   have hgx : g (a, b :: (y ++ x)) =
       if sinkTest (a, b :: (y ++ x)) then g₁ (a, x) else g₂ (a, y) := by
     simp [g, List.take_left' hy, List.drop_left' hy]
