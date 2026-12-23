@@ -7,7 +7,6 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.CellProbe.InformationTransfer
 public import CslibFrontier.DataStructure.CellProbe.Randomized.ObliviousSequence
 public import CslibFrontier.DataStructure.PrefixSums.Spec
@@ -16,9 +15,6 @@ public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
-import Mathlib.Data.ZMod.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Pătraşcu–Demaine `Ω(log n)` lower bound for dynamic partial sums
@@ -165,15 +161,11 @@ theorem length_pdOps {w : ℕ} (k : ℕ) (x : PDInput k w) :
 private theorem mem_pdOpsAlphabet_of_mem_pdSeg {w : ℕ} {k t : ℕ} (x : PDInput k w)
     {o : PrefixSums.Op (ZMod (2 ^ w))} (ho : o ∈ pdSeg k x t) :
     o ∈ pdOpsAlphabet k w := by
-  unfold pdSeg at ho
+  simp only [pdSeg] at ho
   split_ifs at ho with ht
-  · simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
-    rcases ho with rfl | rfl
-    · refine Finset.mem_union_left _ (Finset.mem_image.mpr ?_)
-      exact ⟨(bitRev k t, x ⟨t, ht⟩),
-        Finset.mem_product.mpr ⟨Finset.mem_range.mpr (bitRev_lt k t), Finset.mem_univ _⟩, rfl⟩
-    · refine Finset.mem_union_right _ (Finset.mem_image.mpr ?_)
-      exact ⟨bitRev k t, Finset.mem_range.mpr (bitRev_lt k t), rfl⟩
+  · rcases List.mem_cons.mp ho with rfl | ho'
+    · simp [pdOpsAlphabet, bitRev_lt]
+    · simp [pdOpsAlphabet, List.mem_singleton.mp ho', bitRev_lt]
   · simp at ho
 
 /-- Every operation in `pdOps k x` belongs to the finite alphabet `pdOpsAlphabet k w`. -/
@@ -199,6 +191,13 @@ private theorem length_fst_run_prefixSums {w : ℕ} (s : List (ZMod (2 ^ w)))
   | cons o rest ih =>
     simp only [StateTransitionSpec.run_cons, ih, PrefixSums.length_stepFn]
 
+private theorem length_snd_run_prefixSums {w : ℕ} (s : List (ZMod (2 ^ w)))
+    (ops : List (PrefixSums.Op (ZMod (2 ^ w)))) :
+    ((PrefixSums.spec (ZMod (2 ^ w))).run s ops).2.length = ops.length := by
+  rw [← StateTransitionSpec.canonicalTranscript_labels,
+    StateTransitionSpec.Transcript.length_labels,
+    ← StateTransitionSpec.Transcript.length_ops, StateTransitionSpec.canonicalTranscript_ops]
+
 private theorem list_take_sum_eq_sum_range_getD {α : Type*} [AddCommMonoid α]
     (s : List α) {len : ℕ} (hlen : len ≤ s.length) :
     (s.take len).sum = ∑ i ∈ Finset.range len, s.getD i 0 := by
@@ -208,10 +207,7 @@ private theorem list_take_sum_eq_sum_range_getD {α : Type*} [AddCommMonoid α]
     cases s with
     | nil => simp at hlen
     | cons a rest =>
-      simp only [List.length_cons] at hlen
-      rw [List.take_succ_cons, List.sum_cons, Finset.sum_range_succ']
-      simp only [List.getD_cons_zero, List.getD_cons_succ]
-      rw [ih rest (by omega), add_comm]
+      simp [List.take_succ_cons, Finset.sum_range_succ', ih rest (by simpa using hlen), add_comm]
 
 /-- Exact array entry `i` after executing the first `t` segments of `pdSeg k x` from
 `List.replicate n 0` (when `2 ^ k ≤ n` and `t ≤ 2 ^ k`). -/
@@ -223,46 +219,32 @@ private theorem getD_fst_run_segBlock {n k w t : ℕ} (hn : 2 ^ k ≤ n) (ht : t
         x ⟨bitRev k i, lt_of_lt_of_le h.2 ht⟩
       else 0 := by
   induction t with
-  | zero =>
-    simp only [IndexedScheme.segBlock_zero, StateTransitionSpec.run_nil, Nat.not_lt_zero,
-      and_false, ↓reduceDIte]
-    by_cases hi : i < n
-    · simp [List.getD_eq_getElem?_getD, hi]
-    · simp [List.getD_eq_getElem?_getD, hi]
+  | zero => by_cases hi : i < n <;> simp [List.getD_eq_getElem?_getD, hi]
   | succ t ih =>
     have ht_lt : t < 2 ^ k := by omega
     rw [IndexedScheme.segBlock_append, IndexedScheme.segBlock_one, Nat.zero_add,
       StateTransitionSpec.run_append]
     set s := ((PrefixSums.spec (ZMod (2 ^ w))).run (List.replicate n 0)
       (IndexedScheme.segBlock (pdSeg k x) 0 t)).1 with hs
-    have hslen : s.length = n := by
-      rw [hs, length_fst_run_prefixSums, List.length_replicate]
     have hpos : bitRev k t < s.length := by
-      rw [hslen]
+      rw [hs, length_fst_run_prefixSums, List.length_replicate]
       exact lt_of_lt_of_le (bitRev_lt k t) hn
-    have hstep :
-        ((PrefixSums.spec (ZMod (2 ^ w))).run s (pdSeg k x t)).1 =
-          PrefixSums.addAt s (bitRev k t) (x ⟨t, ht_lt⟩) := by
+    have hstep : ((PrefixSums.spec (ZMod (2 ^ w))).run s (pdSeg k x t)).1 =
+        PrefixSums.addAt s (bitRev k t) (x ⟨t, ht_lt⟩) := by
       simp [pdSeg, ht_lt, StateTransitionSpec.stepFn, PrefixSums.step]
     rw [hstep, PrefixSums.getD_addAt s _ hpos i]
     by_cases hi : i = bitRev k t
     · subst hi
-      have hinv : bitRev k (bitRev k t) = t := bitRev_involutive ht_lt
-      have hcond : bitRev k t < 2 ^ k ∧ bitRev k (bitRev k t) < t + 1 :=
-        ⟨bitRev_lt k t, by omega⟩
+      have hinv := bitRev_involutive ht_lt
       have hprev : s.getD (bitRev k t) 0 = 0 := by
         rw [hs, ih (by omega)]
         simp [hinv]
-      simp only [↓reduceIte, hcond, hprev, zero_add]
-      congr 1
-      exact Fin.ext hinv.symm
+      simp only [↓reduceIte, bitRev_lt k t, hinv, Nat.lt_succ_self, and_self, ↓reduceDIte, hprev,
+        zero_add]
     · simp only [hi, ↓reduceIte]
       rw [hs, ih (by omega)]
       by_cases hcond : i < 2 ^ k ∧ bitRev k i < t + 1
-      · have hne : bitRev k i ≠ t := by
-          intro heq
-          apply hi
-          rw [← heq, bitRev_involutive hcond.1]
+      · have hne : bitRev k i ≠ t := fun heq => hi (by rw [← heq, bitRev_involutive hcond.1])
         have hlt' : i < 2 ^ k ∧ bitRev k i < t := ⟨hcond.1, by omega⟩
         rw [dite_eq_left hlt', dite_eq_left hcond]
       · have hnot : ¬ (i < 2 ^ k ∧ bitRev k i < t) := fun h => hcond ⟨h.1, by omega⟩
@@ -284,59 +266,49 @@ private theorem getElem_snd_run_segBlock {n k w a len u : ℕ} (hn : 2 ^ k ≤ n
             x ⟨bitRev k i, by omega⟩
           else 0⟩ := by
   intro D s₀ pos tr
-  have hsplit : len = u + 1 + (len - (u + 1)) := by omega
   have hblk : IndexedScheme.segBlock (pdSeg k x) a len =
       IndexedScheme.segBlock (pdSeg k x) a u ++
         (pdSeg k x (a + u) ++ IndexedScheme.segBlock (pdSeg k x) (a + u + 1) (len - (u + 1))) := by
-    conv_lhs => rw [hsplit]
+    conv_lhs => rw [show len = u + 1 + (len - (u + 1)) by omega]
     rw [IndexedScheme.segBlock_append, IndexedScheme.segBlock_append, IndexedScheme.segBlock_one,
       List.append_assoc, Nat.add_assoc]
+  have hst₁ :
+      (D.run (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 a)).1
+        (IndexedScheme.segBlock (pdSeg k x) a u)).1 =
+      (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 (a + u))).1 := by
+    rw [IndexedScheme.segBlock_append, Nat.zero_add, StateTransitionSpec.run_append]
   have htr : tr =
       (D.run (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 a)).1
         (IndexedScheme.segBlock (pdSeg k x) a u)).2 ++
-      ((D.run (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 (a + u))).1
-        (pdSeg k x (a + u))).2 ++
+      ((D.run (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 (a + u))).1 (pdSeg k x (a + u))).2 ++
        (D.run (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 (a + u + 1))).1
         (IndexedScheme.segBlock (pdSeg k x) (a + u + 1) (len - (u + 1)))).2) := by
-    dsimp only [tr]
-    rw [hblk, StateTransitionSpec.run_append, StateTransitionSpec.run_append]
-    have hst₁ :
-        (D.run (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 a)).1
-          (IndexedScheme.segBlock (pdSeg k x) a u)).1 =
-          (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 (a + u))).1 := by
-      rw [IndexedScheme.segBlock_append, Nat.zero_add, StateTransitionSpec.run_append]
     have hst₂ :
-        (D.run (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 (a + u))).1
-          (pdSeg k x (a + u))).1 =
-          (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 (a + u + 1))).1 := by
+        (D.run (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 (a + u))).1 (pdSeg k x (a + u))).1 =
+        (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 (a + u + 1))).1 := by
       conv_rhs =>
         rw [IndexedScheme.segBlock_append, IndexedScheme.segBlock_one, Nat.zero_add,
           StateTransitionSpec.run_append]
-    rw [hst₁, hst₂]
+    dsimp only [tr]
+    rw [hblk, StateTransitionSpec.run_append, StateTransitionSpec.run_append, hst₁, hst₂]
   have hlen_pre :
       (D.run (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 a)).1
         (IndexedScheme.segBlock (pdSeg k x) a u)).2.length = 2 * u := by
-    rw [← StateTransitionSpec.canonicalTranscript_labels,
-      StateTransitionSpec.Transcript.length_labels,
-      ← StateTransitionSpec.Transcript.length_ops, StateTransitionSpec.canonicalTranscript_ops,
-      length_segBlock_pdSeg x (by omega)]
-  rw [htr, List.getElem?_append_right (by omega), hlen_pre,
-    show 2 * u + 1 - 2 * u = 1 by omega]
+    rw [length_snd_run_prefixSums, length_segBlock_pdSeg x (by omega)]
+  rw [htr, List.getElem?_append_right (by omega), hlen_pre, show 2 * u + 1 - 2 * u = 1 by omega]
   have hau : a + u < 2 ^ k := by omega
-  have hseg :
-      (D.run (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 (a + u))).1
+  have hnext : (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 (a + u + 1))).1 =
+      PrefixSums.addAt (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 (a + u))).1
+        pos (x ⟨a + u, hau⟩) := by
+    rw [IndexedScheme.segBlock_append, IndexedScheme.segBlock_one, Nat.zero_add,
+      StateTransitionSpec.run_append]
+    simp [D, pdSeg, hau, pos, StateTransitionSpec.stepFn, PrefixSums.step]
+  have hseg : (D.run (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 (a + u))).1
         (pdSeg k x (a + u))).2 =
       [⟨.add pos (x ⟨a + u, hau⟩), ()⟩,
        ⟨.sum (pos + 1),
          ((D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 (a + u + 1))).1.take
            (pos + 1)).sum⟩] := by
-    have hnext :
-        (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 (a + u + 1))).1 =
-          PrefixSums.addAt (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 (a + u))).1
-            pos (x ⟨a + u, hau⟩) := by
-      rw [IndexedScheme.segBlock_append, IndexedScheme.segBlock_one, Nat.zero_add,
-        StateTransitionSpec.run_append]
-      simp [D, pdSeg, hau, pos, StateTransitionSpec.stepFn, PrefixSums.step]
     rw [hnext]
     simp [D, pdSeg, hau, pos, StateTransitionSpec.stepFn, PrefixSums.step]
   rw [hseg]
@@ -345,12 +317,10 @@ private theorem getElem_snd_run_segBlock {n k w a len u : ℕ} (hn : 2 ^ k ≤ n
   have htake_le : pos + 1 ≤
       (D.run s₀ (IndexedScheme.segBlock (pdSeg k x) 0 (a + u + 1))).1.length := by
     rw [length_fst_run_prefixSums, List.length_replicate]
-    have hlt := bitRev_lt k (a + u)
+    have := bitRev_lt k (a + u)
     omega
   rw [list_take_sum_eq_sum_range_getD _ htake_le]
-  congr 1
-  refine Finset.sum_congr rfl fun i _ => ?_
-  exact getD_fst_run_segBlock hn (by omega) x i
+  exact congrArg _ (Finset.sum_congr rfl fun i _ => getD_fst_run_segBlock hn (by omega) x i)
 
 /-! ### Left-child patching, involution averaging, and right-child injectivity -/
 
@@ -368,18 +338,11 @@ private def patchLeft {w : ℕ} (k d j : ℕ) (x : PDInput k w)
 
 private theorem node_right_end_le {k d j : ℕ} (hd : d < k) (hj : j < 2 ^ d) :
     2 * j * 2 ^ (k - d - 1) + 2 ^ (k - d - 1) + 2 ^ (k - d - 1) ≤ 2 ^ k := by
-  have hpow : 2 ^ d * 2 ^ (k - d - 1) = 2 ^ (k - 1) := by
-    rw [← pow_add]
-    exact congrArg (2 ^ ·) (by omega)
-  have h2 : 2 * 2 ^ (k - 1) = 2 ^ k := by
-    rw [← pow_succ']
-    exact congrArg (2 ^ ·) (by omega)
-  have hj1 : 2 * j + 2 ≤ 2 * 2 ^ d := by omega
   calc 2 * j * 2 ^ (k - d - 1) + 2 ^ (k - d - 1) + 2 ^ (k - d - 1)
       = (2 * j + 2) * 2 ^ (k - d - 1) := by ring
-    _ ≤ (2 * 2 ^ d) * 2 ^ (k - d - 1) := Nat.mul_le_mul_right _ hj1
-    _ = 2 * (2 ^ d * 2 ^ (k - d - 1)) := by ring
-    _ = 2 ^ k := by rw [hpow, h2]
+    _ ≤ (2 * 2 ^ d) * 2 ^ (k - d - 1) := Nat.mul_le_mul_right _ (by omega)
+    _ = 2 ^ (d + (k - d - 1) + 1) := by rw [mul_assoc, ← pow_add, ← pow_succ']
+    _ = 2 ^ k := congrArg (2 ^ ·) (by omega)
 
 /-- Extracting the left-child entries of `x` at internal node `(d, j)`. -/
 private def extractLeft {w : ℕ} {k d j : ℕ} (hd : d < k) (hj : j < 2 ^ d) (x : PDInput k w) :
@@ -398,34 +361,23 @@ private theorem sum_patchLeft_eq {w : ℕ} {k d j : ℕ} (hd : d < k) (hj : j < 
     fun p => (patchLeft k d j p.1 p.2, extractLeft hd hj p.1)
   have hinv : Function.Involutive swap := by
     rintro ⟨x, y⟩
-    apply Prod.ext
-    · funext t
-      dsimp only [swap, patchLeft, extractLeft]
+    refine Prod.ext (funext fun t => ?_) (funext fun u => ?_)
+    · dsimp only [swap, patchLeft, extractLeft]
       split_ifs with h
-      · congr 1
-        exact Fin.ext (Nat.add_sub_cancel' h.1)
+      · exact congrArg x (Fin.ext (Nat.add_sub_cancel' h.1))
       · rfl
-    · funext u
-      have hu := u.isLt
+    · have hu := u.isLt
       dsimp only [swap, patchLeft, extractLeft]
-      have hcond : 2 * j * 2 ^ (k - d - 1) ≤ 2 * j * 2 ^ (k - d - 1) + u.val ∧
-          2 * j * 2 ^ (k - d - 1) + u.val < 2 * j * 2 ^ (k - d - 1) + 2 ^ (k - d - 1) := by
-        omega
-      rw [dite_eq_left hcond]
-      congr 1
-      exact Fin.ext (Nat.add_sub_cancel_left _ _)
-  have hsum :
-      ∑ p : PDInput k w × (Fin (2 ^ (k - d - 1)) → ZMod (2 ^ w)), F (swap p).1 =
-        ∑ p : PDInput k w × (Fin (2 ^ (k - d - 1)) → ZMod (2 ^ w)), F p.1 :=
-    Fintype.sum_bijective swap hinv.bijective _ _ (fun _ => rfl)
+      rw [dite_eq_left (by omega)]
+      exact congrArg y (Fin.ext (Nat.add_sub_cancel_left _ _))
+  have hsum := Fintype.sum_bijective swap hinv.bijective (fun p => F (swap p).1)
+    (fun p => F p.1) (fun _ => rfl)
   rw [Fintype.sum_prod_type, Fintype.sum_prod_type] at hsum
-  calc ∑ x : PDInput k w, ∑ y : Fin (2 ^ (k - d - 1)) → ZMod (2 ^ w), F (patchLeft k d j x y)
-      = ∑ x : PDInput k w, ∑ _y : Fin (2 ^ (k - d - 1)) → ZMod (2 ^ w), F x := hsum
-    _ = ∑ x : PDInput k w, (2 ^ w) ^ (2 ^ (k - d - 1)) * F x := by
-        refine Finset.sum_congr rfl fun x _ => ?_
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card,
-          smul_eq_mul]
-    _ = (2 ^ w) ^ (2 ^ (k - d - 1)) * ∑ x : PDInput k w, F x := (Finset.mul_sum ..).symm
+  rw [hsum, Finset.mul_sum]
+  exact Finset.sum_congr rfl fun _ _ => by
+    dsimp only
+    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card,
+      smul_eq_mul]
 
 /-- If two functions `f, g : Fin m → G` into an additive commutative group have equal prefix sums
 for every `q < m`, then `f = g`. -/
@@ -436,37 +388,25 @@ private theorem eq_of_prefix_sum_eq {G : Type*} [AddCommGroup G] {m : ℕ} {f g 
     f = g := by
   funext ⟨q, hq⟩
   cases q with
-  | zero =>
-    have h0 := h ⟨0, hq⟩
-    simpa [hq] using h0
+  | zero => simpa [hq] using h ⟨0, hq⟩
   | succ q =>
     have h1 := h ⟨q + 1, hq⟩
-    have h0 := h ⟨q, by omega⟩
-    dsimp only at h1 h0
-    rw [Finset.sum_range_succ (n := q + 1), Finset.sum_range_succ (n := q + 1), h0] at h1
-    have hadd := add_left_cancel h1
-    simpa [hq] using hadd
+    rw [Finset.sum_range_succ (n := q + 1), Finset.sum_range_succ (n := q + 1),
+      h ⟨q, by omega⟩] at h1
+    simpa [hq] using add_left_cancel h1
 
 private theorem pdSeg_patchLeft_of_lt {w k d j i : ℕ} (x₀ : PDInput k w)
     (y : Fin (2 ^ (k - d - 1)) → ZMod (2 ^ w)) (hi : i < 2 * j * 2 ^ (k - d - 1)) :
     pdSeg k (patchLeft k d j x₀ y) i = pdSeg k x₀ i := by
-  by_cases hilt : i < 2 ^ k
-  · simp only [pdSeg, hilt, ↓reduceDIte, patchLeft]
-    have hnot : ¬ (2 * j * 2 ^ (k - d - 1) ≤ i ∧
-        i < 2 * j * 2 ^ (k - d - 1) + 2 ^ (k - d - 1)) := by omega
-    simp [hnot]
-  · simp [pdSeg, hilt]
+  dsimp only [pdSeg, patchLeft]
+  split_ifs <;> first | rfl | omega
 
 private theorem pdSeg_patchLeft_of_ge {w k d j i : ℕ} (x₀ : PDInput k w)
     (y : Fin (2 ^ (k - d - 1)) → ZMod (2 ^ w))
     (hi : 2 * j * 2 ^ (k - d - 1) + 2 ^ (k - d - 1) ≤ i) :
     pdSeg k (patchLeft k d j x₀ y) i = pdSeg k x₀ i := by
-  by_cases hilt : i < 2 ^ k
-  · simp only [pdSeg, hilt, ↓reduceDIte, patchLeft]
-    have hnot : ¬ (2 * j * 2 ^ (k - d - 1) ≤ i ∧
-        i < 2 * j * 2 ^ (k - d - 1) + 2 ^ (k - d - 1)) := by omega
-    simp [hnot]
-  · simp [pdSeg, hilt]
+  dsimp only [pdSeg, patchLeft]
+  split_ifs <;> first | rfl | omega
 
 private theorem rightChild_transcript_eq_spec {n k S w d j : ℕ}
     (hd : d < k) (hj : j < 2 ^ d)
@@ -494,9 +434,9 @@ private theorem rightChild_transcript_eq_spec {n k S w d j : ℕ}
   let x := patchLeft k d j x₀ y
   have h2m : a + m + m ≤ 2 ^ k := node_right_end_le hd hj
   have hstart_a : IndexedScheme.segStart (pdSeg k x) 0 a = t₀ :=
-    IndexedScheme.segStart_congr 0 fun i hi => pdSeg_patchLeft_of_lt x₀ y hi
+    IndexedScheme.segStart_congr 0 fun _ hi => pdSeg_patchLeft_of_lt x₀ y hi
   have hmem_a : D.segMem (pdSeg k x) 0 D.init a = m₀ :=
-    D.segMem_congr 0 D.init fun i hi => pdSeg_patchLeft_of_lt x₀ y hi
+    D.segMem_congr 0 D.init fun _ hi => pdSeg_patchLeft_of_lt x₀ y hi
   have hstart_am : IndexedScheme.segStart (pdSeg k x) 0 (a + m) = t₀ + 2 * m := by
     rw [← hstart_a, ← IndexedScheme.segStart_add_length_segBlock (pdSeg k x) 0 a m,
       length_segBlock_pdSeg x (le_trans (Nat.le_add_right _ m) h2m)]
@@ -507,31 +447,22 @@ private theorem rightChild_transcript_eq_spec {n k S w d j : ℕ}
       IndexedScheme.segBlock (pdSeg k x) (a + m) m :=
     IndexedScheme.segBlock_congr fun i _ =>
       (pdSeg_patchLeft_of_ge x₀ y (Nat.le_add_right (a + m) i)).symm
-  rw [← hstart_am, ← hmem_am, hblk_r]
-  have hslice := D.runInterval_segBlock_slice (pdSeg k x) 0 D.init (a := a + m) (len := m)
-    (n := 2 ^ k) h2m
-  rw [← hslice]
-  have hfull : (D.runInterval 0 D.init (IndexedScheme.segBlock (pdSeg k x) 0 (2 ^ k))).1 =
-      ((PrefixSums.spec (ZMod (2 ^ w))).run (List.replicate n 0)
-        (IndexedScheme.segBlock (pdSeg k x) 0 (2 ^ k))).2 := by
-    simpa only [IndexedScheme.runSeq, pdOps, IndexedScheme.segBlock_zero_eq_flatMap] using hD x
-  rw [hfull]
+  rw [← hstart_am, ← hmem_am, hblk_r,
+    ← D.runInterval_segBlock_slice (pdSeg k x) 0 D.init (a := a + m) (len := m) (n := 2 ^ k) h2m,
+    show (D.runInterval 0 D.init (IndexedScheme.segBlock (pdSeg k x) 0 (2 ^ k))).1 =
+        ((PrefixSums.spec (ZMod (2 ^ w))).run (List.replicate n 0)
+          (IndexedScheme.segBlock (pdSeg k x) 0 (2 ^ k))).2 by
+      simpa only [IndexedScheme.runSeq, pdOps, IndexedScheme.segBlock_zero_eq_flatMap] using hD x]
   have hseg_split : IndexedScheme.segBlock (pdSeg k x) 0 (2 ^ k) =
       IndexedScheme.segBlock (pdSeg k x) 0 (a + m) ++
         (IndexedScheme.segBlock (pdSeg k x) (a + m) m ++
           IndexedScheme.segBlock (pdSeg k x) (a + m + m) (2 ^ k - (a + m + m))) := by
-    have hsplit : 2 ^ k = (a + m) + (m + (2 ^ k - (a + m + m))) := by omega
-    conv_lhs => rw [hsplit]
+    conv_lhs => rw [show 2 ^ k = (a + m) + (m + (2 ^ k - (a + m + m))) by omega]
     rw [IndexedScheme.segBlock_append, Nat.zero_add, IndexedScheme.segBlock_append (a := a + m)]
-  rw [hseg_split, StateTransitionSpec.run_append, StateTransitionSpec.run_append]
-  have hlen_run (s : List (ZMod (2 ^ w))) (ops : List (PrefixSums.Op (ZMod (2 ^ w)))) :
-      ((PrefixSums.spec (ZMod (2 ^ w))).run s ops).2.length = ops.length := by
-    rw [← StateTransitionSpec.canonicalTranscript_labels,
-      StateTransitionSpec.Transcript.length_labels,
-      ← StateTransitionSpec.Transcript.length_ops, StateTransitionSpec.canonicalTranscript_ops]
-  rw [← hlen_run (List.replicate n 0) (IndexedScheme.segBlock (pdSeg k x) 0 (a + m)),
+  rw [hseg_split, StateTransitionSpec.run_append, StateTransitionSpec.run_append,
+    ← length_snd_run_prefixSums (List.replicate n 0) (IndexedScheme.segBlock (pdSeg k x) 0 (a + m)),
     List.drop_left,
-    ← hlen_run ((PrefixSums.spec (ZMod (2 ^ w))).run (List.replicate n 0)
+    ← length_snd_run_prefixSums ((PrefixSums.spec (ZMod (2 ^ w))).run (List.replicate n 0)
       (IndexedScheme.segBlock (pdSeg k x) 0 (a + m))).1
       (IndexedScheme.segBlock (pdSeg k x) (a + m) m),
     List.take_left]
@@ -571,55 +502,28 @@ private theorem prefix_sum_eq_of_rightChild_spec_eq {n k w d j : ℕ} (hn : 2 ^ 
   have hentry := congrArg (fun l => l[2 * u + 1]?) heq
   rw [getElem_snd_run_segBlock hn h2m hu (patchLeft k d j x₀ y₁),
     getElem_snd_run_segBlock hn h2m hu (patchLeft k d j x₀ y₂)] at hentry
-  have hsig :
-      (⟨PrefixSums.Op.sum (bitRev k (a + m + u) + 1),
-        ∑ i ∈ Finset.range (bitRev k (a + m + u) + 1),
-          if h' : i < 2 ^ k ∧ bitRev k i < a + m + u + 1 then
-            patchLeft k d j x₀ y₁ ⟨bitRev k i, by omega⟩
-          else 0⟩ : Sigma (PrefixSums.Op.Result (ZMod (2 ^ w)))) =
-      ⟨PrefixSums.Op.sum (bitRev k (a + m + u) + 1),
-        ∑ i ∈ Finset.range (bitRev k (a + m + u) + 1),
-          if h' : i < 2 ^ k ∧ bitRev k i < a + m + u + 1 then
-            patchLeft k d j x₀ y₂ ⟨bitRev k i, by omega⟩
-          else 0⟩ := Option.some.inj hentry
-  have hsum_eq :
-      (∑ i ∈ Finset.range (bitRev k (a + m + u) + 1),
-        if h' : i < 2 ^ k ∧ bitRev k i < a + m + u + 1 then
-          patchLeft k d j x₀ y₁ ⟨bitRev k i, by omega⟩
-        else 0) =
-      ∑ i ∈ Finset.range (bitRev k (a + m + u) + 1),
-        if h' : i < 2 ^ k ∧ bitRev k i < a + m + u + 1 then
-          patchLeft k d j x₀ y₂ ⟨bitRev k i, by omega⟩
-        else 0 := eq_of_heq (Sigma.mk.inj hsig).2
-  let diffTerm : ℕ → ZMod (2 ^ w) := fun i =>
-    (if h' : i < 2 ^ k ∧ bitRev k i < a + m + u + 1 then
-      patchLeft k d j x₀ y₁ ⟨bitRev k i, by omega⟩
-    else 0) -
-    (if h' : i < 2 ^ k ∧ bitRev k i < a + m + u + 1 then
-      patchLeft k d j x₀ y₂ ⟨bitRev k i, by omega⟩
-    else 0)
-  have hdiff0 : ∑ i ∈ Finset.range (bitRev k (a + m + u) + 1), diffTerm i = 0 := by
-    dsimp only [diffTerm]
-    rw [Finset.sum_sub_distrib, hsum_eq, sub_self]
+  have hsum_eq := eq_of_heq (Sigma.mk.inj (Option.some.inj hentry)).2
+  let f (y : Fin m → ZMod (2 ^ w)) (i : ℕ) : ZMod (2 ^ w) :=
+    if h' : i < 2 ^ k ∧ bitRev k i < a + m + u + 1 then
+      patchLeft k d j x₀ y ⟨bitRev k i, by omega⟩
+    else 0
   have hpos_eq : bitRev k (a + m + u) = q * 2 ^ (d + 1) + 2 ^ d + bitRev d j := by
-    have ham : a + m + u = (2 * j + 1) * m + u := by ring
-    rw [ham, bitRev_right_child hd hu, bitRev_involutive hq]
-  let g : ℕ → ℕ := fun r => r * 2 ^ (d + 1) + bitRev d j
-  have hg_inj : Function.Injective g := by
-    intro r₁ r₂ hr
-    exact Nat.eq_of_mul_eq_mul_right (Nat.two_pow_pos (d + 1)) (Nat.add_right_cancel hr)
+    rw [show a + m + u = (2 * j + 1) * m + u by ring, bitRev_right_child hd hu,
+      bitRev_involutive hq]
+  let g (r : ℕ) : ℕ := r * 2 ^ (d + 1) + bitRev d j
+  have hg_inj : Function.Injective g := fun _ _ hr =>
+    Nat.eq_of_mul_eq_mul_right (Nat.two_pow_pos (d + 1)) (Nat.add_right_cancel hr)
   have hg_sub : (Finset.range (q + 1)).image g ⊆ Finset.range (bitRev k (a + m + u) + 1) := by
     intro i hi
     obtain ⟨r, hr, rfl⟩ := Finset.mem_image.mp hi
-    have hrq : r ≤ q := Nat.lt_succ_iff.mp (Finset.mem_range.mp hr)
     rw [Finset.mem_range, hpos_eq]
-    have hmul : r * 2 ^ (d + 1) ≤ q * 2 ^ (d + 1) := Nat.mul_le_mul_right _ hrq
+    have := Nat.mul_le_mul_right (2 ^ (d + 1)) (Nat.lt_succ_iff.mp (Finset.mem_range.mp hr))
     dsimp only [g]
     omega
   have hzero_out : ∀ i ∈ Finset.range (bitRev k (a + m + u) + 1),
-      i ∉ (Finset.range (q + 1)).image g → diffTerm i = 0 := by
+      i ∉ (Finset.range (q + 1)).image g → f y₁ i - f y₂ i = 0 := by
     intro i hi hnot
-    dsimp only [diffTerm]
+    dsimp only [f]
     by_cases hcond : i < 2 ^ k ∧ bitRev k i < a + m + u + 1
     · rw [dite_eq_left hcond, dite_eq_left hcond]
       have hnot_left : ¬ (a ≤ bitRev k i ∧ bitRev k i < a + m) := by
@@ -628,61 +532,52 @@ private theorem prefix_sum_eq_of_rightChild_spec_eq {n k w d j : ℕ} (hn : 2 ^ 
         have hv : v < m := by omega
         set r := bitRev h v
         have hi_eq : i = g r := by
-          have hbi : bitRev k i = a + v := by omega
-          have hinv : i = bitRev k (a + v) := by rw [← hbi, bitRev_involutive hcond.1]
+          have hinv : i = bitRev k (a + v) := by
+            rw [show a + v = bitRev k i by omega, bitRev_involutive hcond.1]
           rw [hinv, bitRev_left_child hd hv]
-        have hi_le : i ≤ q * 2 ^ (d + 1) + 2 ^ d + bitRev d j := by
-          have := Finset.mem_range.mp hi
-          omega
         have hr_le : r ≤ q := by
           by_contra hgt
-          have hge : q + 1 ≤ r := by omega
+          have hi_le : i ≤ q * 2 ^ (d + 1) + 2 ^ d + bitRev d j := by
+            have := Finset.mem_range.mp hi
+            omega
           have h2d : 0 < 2 ^ d := Nat.two_pow_pos d
           have hpow_d : 2 ^ (d + 1) = 2 * 2 ^ d := by rw [pow_succ, mul_comm]
-          have hmul : (q + 1) * 2 ^ (d + 1) ≤ r * 2 ^ (d + 1) := Nat.mul_le_mul_right _ hge
+          have hmul : (q + 1) * 2 ^ (d + 1) ≤ r * 2 ^ (d + 1) :=
+            Nat.mul_le_mul_right _ (by omega)
           dsimp only [g] at hi_eq
           linarith
         exact hnot (Finset.mem_image.mpr ⟨r, Finset.mem_range.mpr (by omega), hi_eq.symm⟩)
       dsimp only [patchLeft]
       rw [dite_eq_right hnot_left, dite_eq_right hnot_left, sub_self]
     · rw [dite_eq_right hcond, dite_eq_right hcond, sub_self]
-  have hsum_img : ∑ r ∈ Finset.range (q + 1), diffTerm (g r) = 0 := by
-    rw [← Finset.sum_image (fun r₁ _ r₂ _ h => hg_inj h),
-      Finset.sum_subset hg_sub hzero_out, hdiff0]
   have hterm_g : ∀ r ∈ Finset.range (q + 1),
-      diffTerm (g r) =
-        (if hr : r < m then y₁ ⟨bitRev h r, bitRev_lt h r⟩ else 0) -
-        (if hr : r < m then y₂ ⟨bitRev h r, bitRev_lt h r⟩ else 0) := by
+      f y₁ (g r) - f y₂ (g r) =
+        (if _ : r < m then y₁ ⟨bitRev h r, bitRev_lt h r⟩ else 0) -
+        (if _ : r < m then y₂ ⟨bitRev h r, bitRev_lt h r⟩ else 0) := by
     intro r hr
-    have hrq : r ≤ q := Nat.lt_succ_iff.mp (Finset.mem_range.mp hr)
-    have hrm : r < m := lt_of_le_of_lt hrq hq
+    have hrm : r < m := lt_of_le_of_lt (Nat.lt_succ_iff.mp (Finset.mem_range.mp hr)) hq
     have hbr : bitRev h r < m := bitRev_lt h r
     have hgr_eq : g r = bitRev k (a + bitRev h r) := by
       have hlr := bitRev_left_child hd hbr (j := j)
       rw [bitRev_involutive hrm] at hlr
       exact hlr.symm
-    have hgr_lt : g r < 2 ^ k := by
-      rw [hgr_eq]
-      exact bitRev_lt k _
-    have hinv_gr : bitRev k (g r) = a + bitRev h r := by
-      rw [hgr_eq]
-      exact bitRev_involutive (by omega)
-    have hcond : g r < 2 ^ k ∧ bitRev k (g r) < a + m + u + 1 := ⟨hgr_lt, by omega⟩
+    have hinv_gr : bitRev k (g r) = a + bitRev h r := hgr_eq ▸ bitRev_involutive (by omega)
+    have hcond : g r < 2 ^ k ∧ bitRev k (g r) < a + m + u + 1 :=
+      ⟨hgr_eq ▸ bitRev_lt k _, by omega⟩
     have hleft : a ≤ bitRev k (g r) ∧ bitRev k (g r) < a + m := by omega
-    have hsub_eq : bitRev k (g r) - a = bitRev h r := by
-      rw [hinv_gr, Nat.add_sub_cancel_left]
-    dsimp only [diffTerm]
+    dsimp only [f]
     rw [dite_eq_left hcond, dite_eq_left hcond, dite_eq_left hrm, dite_eq_left hrm]
     dsimp only [patchLeft]
     rw [dite_eq_left hleft, dite_eq_left hleft]
-    congr 2 <;> exact Fin.ext hsub_eq
-  have hsub0 :
-      ∑ r ∈ Finset.range (q + 1),
-        ((if hr : r < m then y₁ ⟨bitRev h r, bitRev_lt h r⟩ else 0) -
-         (if hr : r < m then y₂ ⟨bitRev h r, bitRev_lt h r⟩ else 0)) = 0 := by
-    rw [← Finset.sum_congr rfl hterm_g, hsum_img]
-  rw [Finset.sum_sub_distrib, sub_eq_zero] at hsub0
-  exact hsub0
+    congr 2 <;> exact Fin.ext (show bitRev k (g r) - a = bitRev h r by
+      rw [hinv_gr, Nat.add_sub_cancel_left])
+  have hsub0 : ∑ r ∈ Finset.range (q + 1),
+      ((if _ : r < m then y₁ ⟨bitRev h r, bitRev_lt h r⟩ else 0) -
+       (if _ : r < m then y₂ ⟨bitRev h r, bitRev_lt h r⟩ else 0)) = 0 := by
+    rw [← Finset.sum_congr rfl hterm_g,
+      ← Finset.sum_image (f := fun i => f y₁ i - f y₂ i) (fun _ _ _ _ h => hg_inj h),
+      Finset.sum_subset hg_sub hzero_out, Finset.sum_sub_distrib, hsum_eq, sub_self]
+  rwa [Finset.sum_sub_distrib, sub_eq_zero] at hsub0
 
 /-- Core bit-reversal interleaving injectivity: holding all entries outside the left child of
 internal node `(d, j)` fixed to `x₀`, the right-child transcript of any correct cell-probe scheme
@@ -731,22 +626,15 @@ private theorem two_mul_hamming_le_pow {S c w m : ℕ} (hw : 1 ≤ w) (hm : 1 �
   have hbase : S * (2 ^ w - 1) + 1 ≤ 2 ^ ((c + 1) * w) := by
     have h1 : 1 ≤ 2 ^ w := Nat.two_pow_pos w
     have h2 : 1 ≤ 2 ^ (c * w) := Nat.two_pow_pos (c * w)
-    have hmul : S * (2 ^ w - 1) ≤ 2 ^ (c * w) * (2 ^ w - 1) := Nat.mul_le_mul_right _ hS
-    have hsub : 2 ^ (c * w) * (2 ^ w - 1) + 2 ^ (c * w) = 2 ^ (c * w) * 2 ^ w := by
-      rw [Nat.mul_sub_left_distrib, mul_one]
-      have hle : 2 ^ (c * w) ≤ 2 ^ (c * w) * 2 ^ w := Nat.le_mul_of_pos_right _ h1
-      omega
-    have hexp : 2 ^ (c * w) * 2 ^ w = 2 ^ ((c + 1) * w) := by
-      rw [← pow_add, Nat.add_mul, one_mul]
+    have hmul := Nat.mul_le_mul_right (2 ^ w - 1) hS
+    have hsub : 2 ^ (c * w) * (2 ^ w - 1) + 2 ^ (c * w) = 2 ^ ((c + 1) * w) := by
+      rw [Nat.mul_sub_left_distrib, mul_one,
+        Nat.sub_add_cancel (Nat.le_mul_of_pos_right _ h1), ← pow_add, Nat.add_mul, one_mul]
     omega
   have hexp_le : 1 + (c + 1) * w * r ≤ w * m := by
-    have hr : (c + 1) * r ≤ m - 1 := Nat.mul_div_le (m - 1) (c + 1)
-    have hmul : w * ((c + 1) * r) ≤ w * (m - 1) := Nat.mul_le_mul_left w hr
-    have hwm : w + w * (m - 1) = w * m := by
-      have : 1 + (m - 1) = m := by omega
-      calc w + w * (m - 1) = w * (1 + (m - 1)) := by ring
-        _ = w * m := by rw [this]
-    have hassoc : (c + 1) * w * r = w * ((c + 1) * r) := by ring
+    have : w * ((c + 1) * r) ≤ w * (m - 1) := Nat.mul_le_mul_left w (Nat.mul_div_le (m - 1) (c + 1))
+    have : w + w * (m - 1) = w * m := by rw [← mul_one_add, Nat.add_sub_of_le hm]
+    have : (c + 1) * w * r = w * ((c + 1) * r) := by ring
     omega
   calc 2 * (S * (2 ^ w - 1) + 1) ^ r
       ≤ 2 * (2 ^ ((c + 1) * w)) ^ r := Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left hbase r)
@@ -776,26 +664,20 @@ private theorem node_card_mul_le_sum_infoTransfer {n k S c w d j : ℕ} (hn : 2 
         2 * (c + 1) * ∑ y : Fin m → ZMod (2 ^ w),
           #(D.nodeInfoTransfer (pdSeg k (patchLeft k d j x₀ y)) 0 D.init k d j) := by
     intro x₀
-    have hlen : ∀ y : Fin m → ZMod (2 ^ w),
-        (IndexedScheme.segBlock (pdSeg k (patchLeft k d j x₀ y)) a m).length = 2 * m :=
-      fun y => length_segBlock_pdSeg (patchLeft k d j x₀ y) (by omega)
-    have hcard : 2 * (S * (2 ^ w - 1) + 1) ^ r ≤ Fintype.card (Fin m → ZMod (2 ^ w)) := by
-      rw [hcardX]
-      exact two_mul_hamming_le_pow hw hm_pos hS
     have hit := D.card_mul_le_sum_card_infoTransfer
       (IndexedScheme.segStart (pdSeg k x₀) 0 a) (D.segMem (pdSeg k x₀) 0 D.init a)
       (fun y => IndexedScheme.segBlock (pdSeg k (patchLeft k d j x₀ y)) a m)
-      (IndexedScheme.segBlock (pdSeg k x₀) (a + m) m)
-      (2 * m) hlen (rightChild_transcript_injective hn hd hj D hD x₀) hcard
-    have hcongr : ∀ y : Fin m → ZMod (2 ^ w),
+      (IndexedScheme.segBlock (pdSeg k x₀) (a + m) m) (2 * m)
+      (fun y => length_segBlock_pdSeg (patchLeft k d j x₀ y) (by omega))
+      (rightChild_transcript_injective hn hd hj D hD x₀)
+      (hcardX ▸ two_mul_hamming_le_pow hw hm_pos hS)
+    have hcongr (y : Fin m → ZMod (2 ^ w)) :
         D.infoTransfer (IndexedScheme.segStart (pdSeg k x₀) 0 a)
           (D.segMem (pdSeg k x₀) 0 D.init a)
           (IndexedScheme.segBlock (pdSeg k (patchLeft k d j x₀ y)) a m)
           (IndexedScheme.segBlock (pdSeg k x₀) (a + m) m) =
         D.nodeInfoTransfer (pdSeg k (patchLeft k d j x₀ y)) 0 D.init k d j := by
-      intro y
-      unfold IndexedScheme.nodeInfoTransfer
-      dsimp only
+      dsimp only [IndexedScheme.nodeInfoTransfer]
       rw [IndexedScheme.segStart_congr 0 (fun _ hi => pdSeg_patchLeft_of_lt x₀ y hi),
         D.segMem_congr 0 D.init (fun _ hi => pdSeg_patchLeft_of_lt x₀ y hi),
         IndexedScheme.segBlock_congr (fun i _ =>
@@ -803,7 +685,7 @@ private theorem node_card_mul_le_sum_infoTransfer {n k S c w d j : ℕ} (hn : 2 
     simp_rw [hcongr] at hit
     rw [hcardX] at hit
     have hm_le : m ≤ (c + 1) * (r + 1) := by
-      have hlt : m - 1 < (c + 1) * (r + 1) := by
+      have : m - 1 < (c + 1) * (r + 1) := by
         simpa only [r, Nat.mul_add, mul_one] using Nat.lt_mul_div_succ (m - 1) (Nat.succ_pos c)
       omega
     calc (2 ^ w) ^ m * m
@@ -812,31 +694,15 @@ private theorem node_card_mul_le_sum_infoTransfer {n k S c w d j : ℕ} (hn : 2 
       _ ≤ (c + 1) * (2 * ∑ y : Fin m → ZMod (2 ^ w),
             #(D.nodeInfoTransfer (pdSeg k (patchLeft k d j x₀ y)) 0 D.init k d j)) :=
           Nat.mul_le_mul_left _ hit
-      _ = 2 * (c + 1) * ∑ y : Fin m → ZMod (2 ^ w),
-            #(D.nodeInfoTransfer (pdSeg k (patchLeft k d j x₀ y)) 0 D.init k d j) := by ring
+      _ = _ := by ring
   have hsum_all := Finset.sum_le_sum (s := (Finset.univ : Finset (PDInput k w)))
     fun x₀ _ => hpoint x₀
-  have hpl := sum_patchLeft_eq (w := w) hd hj
-    (fun x => #(D.nodeInfoTransfer (pdSeg k x) 0 D.init k d j))
-  rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, ← Finset.mul_sum] at hsum_all
-  change Fintype.card (PDInput k w) * ((2 ^ w) ^ m * m) ≤
-    2 * (c + 1) *
-      ∑ x : PDInput k w, ∑ y : Fin (2 ^ (k - d - 1)) → ZMod (2 ^ w),
-        #(D.nodeInfoTransfer (pdSeg k (patchLeft k d j x y)) 0 D.init k d j) at hsum_all
-  rw [hpl] at hsum_all
-  have hpos : 0 < (2 ^ w) ^ m := pow_pos (Nat.two_pow_pos w) m
-  have hrearr : (2 ^ w) ^ m * (Fintype.card (PDInput k w) * m) ≤
-      (2 ^ w) ^ m *
-        (2 * (c + 1) * ∑ x : PDInput k w, #(D.nodeInfoTransfer (pdSeg k x) 0 D.init k d j)) := by
-    calc (2 ^ w) ^ m * (Fintype.card (PDInput k w) * m)
-        = Fintype.card (PDInput k w) * ((2 ^ w) ^ m * m) := by ring
-      _ ≤ 2 * (c + 1) * ((2 ^ w) ^ m *
-            ∑ x : PDInput k w, #(D.nodeInfoTransfer (pdSeg k x) 0 D.init k d j)) := hsum_all
-      _ = (2 ^ w) ^ m *
-            (2 * (c + 1) * ∑ x : PDInput k w,
-              #(D.nodeInfoTransfer (pdSeg k x) 0 D.init k d j)) := by
-          ring
-  exact Nat.le_of_mul_le_mul_left hrearr hpos
+  rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, ← Finset.mul_sum,
+    sum_patchLeft_eq (w := w) hd hj
+      (fun x => #(D.nodeInfoTransfer (pdSeg k x) 0 D.init k d j))] at hsum_all
+  exact Nat.le_of_mul_le_mul_left
+    (by linarith : (2 ^ w) ^ m * (Fintype.card (PDInput k w) * m) ≤ _)
+    (pow_pos (Nat.two_pow_pos w) m)
 
 /-- **Pătraşcu–Demaine `Ω(log n)` lower bound (average form)** [PatrascuDemaine2006]:
 any deterministic step-indexed cell-probe scheme with `S ≤ 2 ^ (c * w)` cells of `w ≥ 1` bits
@@ -870,29 +736,24 @@ theorem card_mul_le_sum_seqProbes {n k S c w : ℕ} (hn : 2 ^ k ≤ n) (hw : 1 �
         = 2 ^ d * (Fintype.card (PDInput k w) * 2 ^ (k - d - 1)) := by
             rw [← hpow]
             ring
-      _ ≤ 2 * (c + 1) * ∑ x : PDInput k w, ∑ j ∈ Finset.range (2 ^ d),
-            #(D.nodeInfoTransfer (pdSeg k x) 0 D.init k d j) := hsum_j
+      _ ≤ _ := hsum_j
   have hsum_d := Finset.sum_le_sum hlevel
   rw [Finset.sum_const, Finset.card_range, smul_eq_mul, ← Finset.mul_sum, Finset.sum_comm]
     at hsum_d
-  have htree :
-      ∑ x : PDInput k w, ∑ d ∈ Finset.range k, ∑ j ∈ Finset.range (2 ^ d),
-        #(D.nodeInfoTransfer (pdSeg k x) 0 D.init k d j) ≤
-      ∑ x : PDInput k w, D.seqProbes (pdOps k x) :=
-    Finset.sum_le_sum fun x _ => D.sum_nodeInfoTransfer_le_seqProbes (pdSeg k x) k
+  have htree := Finset.sum_le_sum (s := (Finset.univ : Finset (PDInput k w))) fun x _ =>
+    D.sum_nodeInfoTransfer_le_seqProbes (pdSeg k x) k
   have h2k : 2 * 2 ^ (k - 1) = 2 ^ k := by
     rw [← pow_succ']
     exact congrArg (2 ^ ·) (by omega)
   calc Fintype.card (PDInput k w) * (2 ^ k * k)
-      = Fintype.card (PDInput k w) * (2 * 2 ^ (k - 1) * k) := by
-          rw [h2k]
+      = Fintype.card (PDInput k w) * (2 * 2 ^ (k - 1) * k) :=
+          congrArg (fun t => Fintype.card (PDInput k w) * (t * k)) h2k.symm
     _ = 2 * (k * (Fintype.card (PDInput k w) * 2 ^ (k - 1))) := by ring
     _ ≤ 2 * (2 * (c + 1) * ∑ x : PDInput k w, ∑ d ∈ Finset.range k, ∑ j ∈ Finset.range (2 ^ d),
           #(D.nodeInfoTransfer (pdSeg k x) 0 D.init k d j)) := Nat.mul_le_mul_left 2 hsum_d
     _ = 4 * (c + 1) * ∑ x : PDInput k w, ∑ d ∈ Finset.range k, ∑ j ∈ Finset.range (2 ^ d),
           #(D.nodeInfoTransfer (pdSeg k x) 0 D.init k d j) := by ring
-    _ ≤ 4 * (c + 1) * ∑ x : PDInput k w, D.seqProbes (pdOps k x) :=
-        Nat.mul_le_mul_left _ htree
+    _ ≤ 4 * (c + 1) * ∑ x : PDInput k w, D.seqProbes (pdOps k x) := Nat.mul_le_mul_left _ htree
 
 /-- **Pătraşcu–Demaine `Ω(log n)` lower bound (worst-case existential form)**
 [PatrascuDemaine2006]: some hard input `x : PDInput k w` forces at least
@@ -906,7 +767,8 @@ theorem exists_le_mul_seqProbes {n k S c w : ℕ} (hn : 2 ^ k ≤ n) (hw : 1 ≤
     ∃ x : PDInput k w, 2 ^ k * k ≤ 4 * (c + 1) * D.seqProbes (pdOps k x) := by
   obtain ⟨x, -, hx⟩ := Finset.exists_le_of_card_mul_le_sum Finset.univ_nonempty
     (f := fun x => 4 * (c + 1) * D.seqProbes (pdOps k x)) (c := 2 ^ k * k) <| by
-      rw [Finset.card_univ, ← Finset.mul_sum]; exact card_mul_le_sum_seqProbes hn hw hS D hD
+      rw [Finset.card_univ, ← Finset.mul_sum]
+      exact card_mul_le_sum_seqProbes hn hw hS D hD
   exact ⟨x, hx⟩
 
 /-- **Distributional Pătraşcu–Demaine `Ω(log n)` lower bound in `ℝ≥0∞`** for cell-probe Yao
@@ -921,34 +783,21 @@ theorem tsum_pdHardDist_seqProbes_ge {n k S c w : ℕ} (hn : 2 ^ k ≤ n) (hw : 
       ((4 * (c + 1) : ℕ) : ℝ≥0∞) *
         ∑' ops, pdHardDist k w ops * (D.seqProbes ops : ℝ≥0∞) := by
   rw [pdHardDist, Cslib.Probability.PMF.tsum_map_mul, tsum_fintype]
-  have hcard_pos : (0 : ℝ≥0∞) < (Fintype.card (PDInput k w) : ℝ≥0∞) := by
-    exact_mod_cast Fintype.card_pos (α := PDInput k w)
-  have hcard_ne_zero : (Fintype.card (PDInput k w) : ℝ≥0∞) ≠ 0 := hcard_pos.ne'
-  have hcard_ne_top : (Fintype.card (PDInput k w) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
+  have hcard_ne_zero : (Fintype.card (PDInput k w) : ℝ≥0∞) ≠ 0 := by
+    exact_mod_cast (Fintype.card_pos (α := PDInput k w)).ne'
   have hnat : (Fintype.card (PDInput k w) : ℝ≥0∞) * ((2 ^ k * k : ℕ) : ℝ≥0∞) ≤
       ((4 * (c + 1) : ℕ) : ℝ≥0∞) * ∑ x : PDInput k w, (D.seqProbes (pdOps k x) : ℝ≥0∞) := by
     rw [← Nat.cast_sum, ← Nat.cast_mul, ← Nat.cast_mul]
     exact Nat.cast_le.mpr (card_mul_le_sum_seqProbes hn hw hS D hD)
-  have hsum :
-      ∑ x : PDInput k w,
-          Cslib.Probability.PMF.uniformOfFintype (PDInput k w) x *
-            (D.seqProbes (pdOps k x) : ℝ≥0∞) =
-        (Fintype.card (PDInput k w) : ℝ≥0∞)⁻¹ *
-          ∑ x : PDInput k w, (D.seqProbes (pdOps k x) : ℝ≥0∞) := by
-    simp only [Cslib.Probability.PMF.uniformOfFintype_apply, Finset.mul_sum]
-  rw [hsum]
+  simp only [Cslib.Probability.PMF.uniformOfFintype_apply, ← Finset.mul_sum]
   calc ((2 ^ k * k : ℕ) : ℝ≥0∞)
       = (Fintype.card (PDInput k w) : ℝ≥0∞)⁻¹ *
           ((Fintype.card (PDInput k w) : ℝ≥0∞) * ((2 ^ k * k : ℕ) : ℝ≥0∞)) := by
-          rw [← mul_assoc, ENNReal.inv_mul_cancel hcard_ne_zero hcard_ne_top, one_mul]
+          rw [← mul_assoc, ENNReal.inv_mul_cancel hcard_ne_zero (ENNReal.natCast_ne_top _), one_mul]
     _ ≤ (Fintype.card (PDInput k w) : ℝ≥0∞)⁻¹ *
           (((4 * (c + 1) : ℕ) : ℝ≥0∞) *
-            ∑ x : PDInput k w, (D.seqProbes (pdOps k x) : ℝ≥0∞)) :=
-          mul_le_mul_right hnat _
-    _ = ((4 * (c + 1) : ℕ) : ℝ≥0∞) *
-          ((Fintype.card (PDInput k w) : ℝ≥0∞)⁻¹ *
-            ∑ x : PDInput k w, (D.seqProbes (pdOps k x) : ℝ≥0∞)) := by
-          rw [mul_left_comm]
+            ∑ x : PDInput k w, (D.seqProbes (pdOps k x) : ℝ≥0∞)) := mul_le_mul_right hnat _
+    _ = _ := by rw [mul_left_comm]
 
 /-! ### Amortized cost bounds on `pdOps` -/
 
@@ -966,20 +815,17 @@ private theorem totalCost_pdOps_le {w k tu tq : ℕ}
     | zero => simp
     | succ m ih =>
       rw [IndexedScheme.segBlock_append, IndexedScheme.segBlock_one, Nat.zero_add,
-        StateTransitionSpec.totalCost_append]
+        StateTransitionSpec.totalCost_append, Nat.succ_mul]
       have hm_lt : m < 2 ^ k := by omega
       have hpos : bitRev k m < 2 ^ k := bitRev_lt k m
       set s := ((PrefixSums.spec (ZMod (2 ^ w))).run s₀
         (IndexedScheme.segBlock (pdSeg k x) 0 m)).1
-      have hseg : (PrefixSums.spec (ZMod (2 ^ w))).totalCost charge s (pdSeg k x m) ≤ tu + tq := by
-        simp only [pdSeg, hm_lt, ↓reduceDIte, StateTransitionSpec.totalCost_cons,
-          StateTransitionSpec.totalCost_nil, add_zero]
-        have h1 := htu s (bitRev k m) (x ⟨m, hm_lt⟩) hpos
-        have h2 := htq ((PrefixSums.spec (ZMod (2 ^ w))).stepFn s
-          (.add (bitRev k m) (x ⟨m, hm_lt⟩))).1 (bitRev k m + 1) (by omega) (by omega)
-        omega
-      have hih := ih (by omega)
-      rw [Nat.succ_mul]
+      simp only [pdSeg, hm_lt, ↓reduceDIte, StateTransitionSpec.totalCost_cons,
+        StateTransitionSpec.totalCost_nil, add_zero]
+      have := htu s (bitRev k m) (x ⟨m, hm_lt⟩) hpos
+      have := htq ((PrefixSums.spec (ZMod (2 ^ w))).stepFn s
+        (.add (bitRev k m) (x ⟨m, hm_lt⟩))).1 (bitRev k m + 1) (by omega) (by omega)
+      have := ih (by omega)
       omega
   simpa only [pdOps, IndexedScheme.segBlock_zero_eq_flatMap] using hgen (2 ^ k) le_rfl
 
@@ -996,17 +842,14 @@ private theorem map_charge_pdOps_le {w k tu tq : ℕ}
     | zero => simp
     | succ m ih =>
       rw [IndexedScheme.segBlock_append, IndexedScheme.segBlock_one, Nat.zero_add,
-        List.map_append, List.sum_append]
+        List.map_append, List.sum_append, Nat.succ_mul]
       have hm_lt : m < 2 ^ k := by omega
       have hpos : bitRev k m < 2 ^ k := bitRev_lt k m
-      have hseg : ((pdSeg k x m).map charge).sum ≤ tu + tq := by
-        simp only [pdSeg, hm_lt, ↓reduceDIte, List.map_cons, List.map_nil, List.sum_cons,
-          List.sum_nil, add_zero]
-        have h1 := htu (bitRev k m) (x ⟨m, hm_lt⟩) hpos
-        have h2 := htq (bitRev k m + 1) (by omega) (by omega)
-        omega
-      have hih := ih (by omega)
-      rw [Nat.succ_mul]
+      simp only [pdSeg, hm_lt, ↓reduceDIte, List.map_cons, List.map_nil, List.sum_cons,
+        List.sum_nil, add_zero]
+      have := htu (bitRev k m) (x ⟨m, hm_lt⟩) hpos
+      have := htq (bitRev k m + 1) (by omega) (by omega)
+      have := ih (by omega)
       omega
   simpa only [pdOps, IndexedScheme.segBlock_zero_eq_flatMap] using hgen (2 ^ k) le_rfl
 
