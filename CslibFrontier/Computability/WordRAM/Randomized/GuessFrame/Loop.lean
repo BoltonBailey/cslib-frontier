@@ -7,12 +7,15 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.FrameHeader
 public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame
 public import CslibFrontier.Computability.WordRAM.Trace.BinaryPathCount
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.UpdateSimp
+import Cslib.Foundations.Data.Fin.Tuple
+import CslibFrontier.Computability.WordRAM.RegisterFrame
 
 /-!
 # Fixed-program guess-frame writer reading a table from memory
@@ -33,6 +36,7 @@ of `GuessFrame.Loop.code` is independent of the frame length.
 ## Main results
 
 * `law_and_depth` gives the memory law after writing the length word and counts fair requests.
+* `Header.law_and_depth` loads the frame configuration before running the same loop.
 -/
 
 public section
@@ -321,6 +325,50 @@ theorem law_and_depth {w : ℕ} (pins : List Pin) (x : Data 11)
     atDepth_seq_det hpre hloop.1.execRandWithin hloop.2⟩
 
 end Loop
+
+namespace Header
+
+open RegisterTrace.BinaryChoice
+open scoped Randomized
+
+variable {n : ℕ}
+
+private def inputs (bank : Fin 11 ↪ Fin n) : Fin 3 ↪ Fin n :=
+  (Fin.castAddEmb 8).trans bank
+
+/-- Install a guess frame from a header at an offset in the caller's configuration. -/
+def code (off : ℕ) (bank : Fin 11 ↪ Fin n) : Code .exact (2 + n) :=
+  (FrameHeader.code off (inputs bank)).seq (Loop.code.rename (Fin.natAdd 2 ∘ bank))
+
+/-- Header loading costs nine deterministic steps and leaves the law and draw depth unchanged. -/
+theorem law_and_depth {w addr off dst table : ℕ} (bank : Fin 11 ↪ Fin n) (pins : List Pin)
+    (x : Data (2 + n)) (hp : x.regs (FrameHeader.ptr n) = addr)
+    (header : Block.HoldsList (addr + off) [dst, table, pins.length] x.mem)
+    (hf : Fits w (addr + off + 2))
+    (hbase : Fits w (dst + 1 + pins.length)) (hsep : table + 2 * pins.length ≤ dst)
+    (ht : Loop.Table x.mem table pins) :
+    ExecRandLaw w (code off bank) x (fun y => y.regs (FrameHeader.ptr n) = addr)
+      (14 * pins.length + 17) (choiceCount pins) (·.mem)
+      (memoryLaw pins (Function.update x.mem dst pins.length) (dst + 1)) ∧
+    AtDepth (choiceCount pins) (codeComp w (code off bank) x) := by
+  obtain ⟨y, hy, hyPtr, hb, ht', hl, hm⟩ := FrameHeader.exec (inputs bank) x hp header hf
+  let ρ := Fin.natAdd 2 ∘ bank
+  have inj : Function.Injective ρ := (Fin.natAdd_injective _ _).comp bank.injective
+  change (y.comap ρ).regs Loop.base = dst at hb
+  change (y.comap ρ).regs Loop.ptr = table at ht'
+  have hmem : (y.comap ρ).mem = x.mem := hm
+  have hfit : Fits w 3 := (show Fits 2 3 by decide).mono (hf.lt_of_pow_le (k := 1) (by omega))
+  obtain ⟨law, depth⟩ := Loop.law_and_depth pins (y.comap ρ) hl hfit
+    (by rwa [hb]) (by rwa [hb, ht']) (by rwa [hmem, ht'])
+  refine ⟨?_, Loop.atDepth_seq_det hy (law.execRandWithin.rename inj)
+    (law.execRandWithin.atDepth_rename inj depth)⟩
+  rw [hb, hmem] at law
+  refine (ExecRandLaw.seq_det hy (law.rename inj)).mono ?_ (by omega) le_rfl
+  rintro _ ⟨z, _, rfl⟩
+  exact (Data.extend_regs_of_forall_ne z y (FrameHeader.ptr n)
+    fun _ => (Fin.castAdd_ne_natAdd _ _).symm).trans hyPtr
+
+end Header
 
 end Cslib.WordRAM.GuessFrame
 
