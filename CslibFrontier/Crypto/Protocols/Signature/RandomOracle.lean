@@ -47,9 +47,8 @@ specializing the post-verification acceptance predicate yields:
 * key-only existential unforgeability `ufCma0Game`; and
 * strong (fresh-pair) unforgeability `sufCmaGame` and its key-only companion `sufCma0Game`.
 
-A standard-model scheme `Cslib.Crypto.Signature.Scheme` is a scheme here with `Query := Empty`
-(`Signature.Scheme.toROM` in `CslibFrontier.Crypto.Computational.Signature.RandomOracle`), and
-its forgery experiments are instances of `worldGame`.
+A standard-model scheme `Cslib.Crypto.Signature.Scheme` is a scheme here with `Query := Empty`,
+and its forgery experiments are instances of `worldGame`.
 
 ## Main definitions
 

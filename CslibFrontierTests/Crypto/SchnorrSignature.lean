@@ -29,7 +29,7 @@ Schnorr signature algorithms (`schnorrSigKeyGen`, `schnorrCommitBits`, `schnorrR
 `schnorrSignCoins`, `schnorrSigVerifyBits`, `schnorrRecoverCommitBits`) and their strict-PPT and
 polynomial-time certificates, and checks that the typed Fiat–Shamir random-oracle EUF-CMA game of
 `schnorrROMScheme` over a group of the family rejects a replayed signature. Strict-PPT
-identification is tested separately in `CslibFrontierTests/Crypto/SchnorrEavesdrop.lean`, and
+identification is tested in the next section of this file, and
 EUF-CMA security under discrete log in `CslibFrontierTests/Crypto/SchnorrSecurity.lean`.
 -/
 

@@ -275,7 +275,7 @@ end CslibFrontierTests.GameTheory.MechanismDesign
 /-!
 # Tests for the greedy 1/2-approximate DSIC knapsack auction
 
-Concrete checked witnesses exercising `CslibFrontier.GameTheory.SingleParameter.GreedyKnapsack`:
+Concrete checked witnesses exercising `CslibFrontier.GameTheory.Mechanism.GreedyKnapsack`:
 
 * **Step-3 switch witness (`step3_switch_witness`):** two bidders with capacity `W = 1`, bidder `0`
   having `(b₀, w₀) = (1, 1/4)` (bang-per-buck `4`) and bidder `1` having `(b₁, w₁) = (3, 1)`

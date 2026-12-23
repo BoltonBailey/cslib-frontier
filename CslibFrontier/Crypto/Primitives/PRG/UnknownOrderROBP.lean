@@ -111,7 +111,7 @@ unknown-order ROBP Fourier `ℓ₁` growth theorems
   claim about uniform `MultiTapeTM` evaluation complexity (explicit binary-field arithmetic and
   fixed-point walk discretization).
 * **Why permutation rather than general regular ROBPs:** As formalized in
-  `CslibFrontier.Computability.BranchingProgram.FourierGrowth.exists_regular_not_isRegular_mask`,
+  `Cslib.BranchingPrograms.exists_regular_not_isRegular_mask`,
   general regular ROBPs are not closed under coordinate restrictions, whereas permutation ROBPs
   and general width-2 ROBPs are.
 

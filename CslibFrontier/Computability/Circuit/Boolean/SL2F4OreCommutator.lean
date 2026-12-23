@@ -52,9 +52,8 @@ Barrington-style monoid programs (`MonoidProgram`):
    * Combining self-conjugate commutators with
      `Formula.exists_monoidProgram_computes_of_forall_commutator` extends length-`≤ 4 ^ d`
      Barrington compilation (where `formulaDepth f` is De Morgan formula depth with negations and
-     constants free, `binaryCost`) from `sigmaSL2`
-     (`Cslib.Circuits.Boolean.SL2F4.exists_sl2GF4_program_of_formulaDepth`) to all `44` elements of
-     order `3` or `5` (`exists_sl2GF4_program_of_formulaDepth_of_orderOf_three_or_five`).
+     constants free, `binaryCost`) from `sigmaSL2` to all `44` elements of order `3` or `5`
+     (`exists_sl2GF4_program_of_formulaDepth_of_orderOf_three_or_five`).
    * For any involution `g : GF4.SL2` (`orderOf g = 2`), **no** `MonoidProgram (Fin 2) Bool GF4.SL2`
      of length `≤ 5` with positive-literal involution instructions
      (`I.select false = 1 ∧ (I.select true) ^ 2 = 1`) can `g`-compute `fun x => x 0 && x 1`

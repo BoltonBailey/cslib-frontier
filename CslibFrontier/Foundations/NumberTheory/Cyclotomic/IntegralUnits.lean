@@ -48,9 +48,7 @@ maximal ideals above primes `p ∤ q` (`exists_charP_cyclotomic_reduction`):
   `1 - ζ ^ r` (`1 ≤ r < q`) is a unit.
 
 These properties let ring-level cyclotomic discrete Fourier transforms constructed once over `𝒪_q`
-reduce simultaneously across characteristic `0` and every prime characteristic `p ∤ q`; see
-`CslibFrontier.Computability.Circuit.Arithmetic.CyclotomicInterpolation` for ring-level and
-universal `𝒪_q` unbounded-fan-in arithmetic formula interpolation.
+reduce simultaneously across characteristic `0` and every prime characteristic `p ∤ q`.
 
 ## Main definitions
 

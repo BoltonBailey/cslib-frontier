@@ -73,11 +73,9 @@ abbrev RoundTranscript (m q N : ℕ) : ℕ → Type
 /-- A `d`-round adaptive black-box oracle circuit mapping `BitString m → BitString M` by making
 `q` parallel queries per round to an oracle `G : OracleFn n N`.
 
-Unlike `Cslib.Circuits.Boolean.SpectralLowerBound.AdaptiveOracleCircuit` (which models sequential
-1-bit oracle queries with an explicit non-oracle `B₂` gate-size budget), `StretchOracleCircuit`
-tracks only multi-round adaptive query depth `d` and parallel batch width `q` for an arbitrary
-expanding oracle `G : BitString n → BitString N`, placing no computational bound on the query
-selection or final post-processing maps. -/
+`StretchOracleCircuit` tracks only multi-round adaptive query depth `d` and parallel batch width
+`q` for an arbitrary expanding oracle `G : BitString n → BitString N`, placing no computational
+bound on the query selection or final post-processing maps. -/
 structure StretchOracleCircuit (n N m M d q : ℕ) where
   /-- The `q` parallel queries issued in round `r`, determined by the seed and all oracle answers
   from rounds `0, ..., r - 1`. -/

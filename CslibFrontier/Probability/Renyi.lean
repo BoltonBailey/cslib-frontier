@@ -34,7 +34,7 @@ the Rényi divergence `D_α(p ‖ q) = log (renyiMoment α p q) / (α - 1)` in n
 [Renyi1961, §3, eq. (3.3), p. 554; Mironov2017, Definition 3] (where [Renyi1961] states the finite
 positive-reference formula in `log₂`), taking the value `⊤` when `renyiMoment α p q = ⊤` (matching
 `InformationTheory.klDiv`). `InformationTheory.klDiv` is a separate definition in
-`CslibFrontier.Probability.RelativeEntropy`; this module covers finite orders `1 < α` and supplies
+Mathlib; this module covers finite orders `1 < α` and supplies
 neither an `α → 1` limit theorem nor an `α = ∞` max-divergence endpoint. For `1 < α`,
 `renyiMoment α p q` coincides with the Csiszár `f`-divergence `efDiv (fun t => t ^ α) ⊤ p q`
 (`renyiMoment_eq_efDiv`), routing both nonnegativity (`1 ≤ renyiMoment α p q`,
@@ -175,7 +175,7 @@ distributions `p, q : PMF X` for orders `1 < α`, valued in `ℝ≥0∞` (equal 
 
 This finite-order formula applies to `1 < α`: at `α = 1`, `renyiMoment 1 p q = 1` and division by
 `α - 1 = 0` evaluates to `0`, whereas `InformationTheory.klDiv` in
-`CslibFrontier.Probability.RelativeEntropy` is a separate Kullback–Leibler definition (no `α → 1`
+Mathlib is a separate Kullback–Leibler definition (no `α → 1`
 limit theorem or `α = ∞` max-divergence endpoint is proved here). -/
 noncomputable def renyiDiv (α : ℝ) (p q : PMF X) : ℝ≥0∞ :=
   open Classical in

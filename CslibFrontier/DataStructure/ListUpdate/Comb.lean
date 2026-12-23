@@ -23,8 +23,8 @@ Competitive Analysis*, Chapter 1][BorodinElYaniv1998]) in `ListUpdate.problem α
 ## Algorithm
 
 Before the request sequence begins, `COMB` draws an index uniformly from `Fin 5`: with probability
-`4 / 5` it runs `BIT` (`CslibFrontier.DataStructure.ListUpdate.bit`), and with probability `1 / 5`
-it runs `Timestamp(0)` (`CslibFrontier.DataStructure.ListUpdate.timestamp0`).
+`4 / 5` it runs `BIT` (`Cslib.DataStructure.ListUpdate.bit`), and with probability `1 / 5`
+it runs `Timestamp(0)` (`Cslib.DataStructure.ListUpdate.timestamp0`).
 
 ## Proof outline
 

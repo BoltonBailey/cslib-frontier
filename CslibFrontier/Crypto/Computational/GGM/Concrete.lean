@@ -15,7 +15,7 @@ import CslibFrontier.Tactic.RealizePPT
 # Concrete double-hybrid bounds for the GGM PRF
 
 Quantitative finite-resource bounds for the GGM tree construction
-(`CslibFrontier.Crypto.Computational.GGM.eval`), building on
+(`Cslib.Crypto.GGM.eval`), building on
 `CslibFrontier.Crypto.Computational.GGM.Hybrid` and
 `CslibFrontier.Crypto.Computational.GGM.Reduction`:
 

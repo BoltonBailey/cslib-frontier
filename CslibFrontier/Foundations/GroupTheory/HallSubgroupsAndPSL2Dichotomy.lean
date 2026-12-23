@@ -64,12 +64,10 @@ with zero `Real` or `Complex` dependencies and zero use of the Feit–Thompson o
      `SL₂(F)`, perfectness `commutator (SL₂(F)) = ⊤`, and perfectness `commutator (PSL₂(F)) = ⊤`.
 
 In the Barrington / Barrington–Thérien bounded-width branching-program classification of `NC¹` vs.
-`ACC⁰` ([Barrington1989], [BarringtonTherien1988]; formalized in
+`ACC⁰` ([Barrington1989], [BarringtonTherien1988]; partly formalized in
 `CslibFrontier.Computability.Circuit.Boolean.Barrington`,
-`CslibFrontier.Computability.Circuit.Boolean.SL2F4Barrington`,
-`CslibFrontier.Computability.Circuit.Boolean.BarringtonNonSolvableAndWordMixing`,
-`CslibFrontier.Computability.Circuit.Boolean.BarringtonSolvable`, and
-`CslibFrontier.Computability.Circuit.Boolean.BarringtonTherienACC0`), this dichotomy pinpoints the
+`CslibFrontier.Computability.Circuit.Boolean.SL2F4OreCommutator`, and
+`CslibFrontier.Computability.Circuit.Boolean.BarringtonAperiodic`), this dichotomy pinpoints the
 exact threshold separating finite fields where `SL₂(F)` and `PSL₂(F)` monoid programs collapse into
 `ACC⁰` with full Hall `π`-subgroup systems (`Fintype.card F ≤ 3`, i.e., `𝔽₂` and `𝔽₃`) from those
 capturing all of nonuniform `NC¹` (`4 ≤ Fintype.card F`, generalizing the `GF4` specialization in

@@ -38,7 +38,7 @@ for the Brakerski–Fan–Vercauteren (BFV) scale-invariant Ring-LWE FHE scheme 
 
 All results in this module are deterministic algebraic and `ℓ_∞`-noise-control statements over
 `Negacyclic (ZMod q) d` (no sampled error distributions or security claims; see
-`CslibFrontier.Crypto.Computational.RLWE.BFV.Security` for single-ciphertext symmetric
+`CslibFrontier.Crypto.Computational.RLWE.BFV` for single-ciphertext symmetric
 indistinguishability and circular security). Primary paper PDFs were not locally inspected for
 internal theorem or section locators.
 

@@ -13,7 +13,7 @@ import CslibFrontierTests.RealizablePAC
 1. **Weighted hypercube min-edge inequality (`sum_min_update_le_mul_sum`):** concrete evaluation on
    the uniform weight of `{0, 1}³`, showing `hypercubeEdgeMinSum = 12` exceeds `1 * 8` (because
    `{0, 1}³` shatters sets of size `3 > 1`) while satisfying `12 ≤ 3 * 8`.
-2. **Quantitative sharpening of `CslibFrontierTests/Packing.lean` on `thresholds` (`d = 1`):**
+2. **Quantitative sharpening of Dudley's bound on `thresholds` (`d = 1`):**
    Haussler's bound `e (d + 1) (2 e / ε) ^ d` reduces the `(1 / 2)`-packing bound on thresholds
    from `256` (Dudley) to `59`, and the `(m / 4)`-Hamming net bound from `1024` to `118`, with a
    matching concrete `3`-element `(1 / 2)`-packing on two sample points.
@@ -63,7 +63,7 @@ private theorem eight_mul_exp_one_sq_lt : 8 * Real.exp 1 ^ 2 < 60 := by
 
 /-- **Sharpened threshold packing bound:** `(1 / 2)`-separated labelings of `m` points by
 `thresholds` number at most `59` for every `m` (sharpening `256` from Dudley's bound in
-`CslibFrontierTests/Packing.lean`). -/
+`CslibFrontier.MachineLearning.PACLearning.Packing`). -/
 theorem card_thresholds_half_packing_le_59 {m : ℕ} (x : Fin m → ℕ)
     (P : Finset (Fin m → Bool)) (hPC : ∀ u ∈ P, u ∈ restriction thresholds x)
     (hP : ∀ u ∈ P, ∀ v ∈ P, u ≠ v → (1 / 2 : ℝ) * m ≤ hammingDist u v) :
@@ -80,7 +80,7 @@ theorem card_thresholds_half_packing_le_59 {m : ℕ} (x : Fin m → ℕ)
 
 /-- **Sharpened threshold net bound:** at Hamming scale `m / 4`, the labelings of any `m` points by
 `thresholds` admit a net of at most `118` realized labelings (sharpening `1024` in
-`CslibFrontierTests/Packing.lean`). -/
+`CslibFrontier.MachineLearning.PACLearning.Packing`). -/
 theorem exists_thresholds_quarter_net_le_118 {m : ℕ} (x : Fin m → ℕ) :
     ∃ N : Finset (Fin m → Bool), (∀ u ∈ N, u ∈ restriction thresholds x) ∧ N.card ≤ 118 ∧
       ∀ u ∈ restriction thresholds x, ∃ v ∈ N, hammingDist v u ≤ m / 4 := by
