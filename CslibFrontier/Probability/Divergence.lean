@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.StatisticalDistance
 public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
 import CslibFrontier.Probability.ChangeOfMeasure
+import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Pinsker
 import CslibFrontier.Probability.Product
 import Mathlib.InformationTheory.KullbackLeibler.DataProcessing
@@ -52,6 +53,9 @@ Divergences are in nats and entropies in bits, so the bridges divide by `log 2`.
 * `Cslib.Probability.PMF.entropy_le_sum_mul_surprisal`: entropy is at most cross-entropy.
 * `Cslib.Probability.PMF.entropy_le_logb_card_of_support_subset`: entropy is at most the
   logarithm of the support size.
+* `Cslib.Probability.PMF.entropy_map_le_logb_card_image`,
+  `Cslib.Probability.PMF.exists_entropy_map_eq_logb_card_image`: a statistic has entropy at most
+  the logarithm of the number of values it takes, and some distribution reaches it.
 * `Cslib.Probability.PMF.entropy_eq_logb_card_sub_klDiv`: entropy and divergence from uniform.
 * `Cslib.Probability.PMF.entropy_map_fst_add_entropy_map_snd_sub_entropy`: mutual information.
 * `Cslib.Probability.PMF.entropy_le_entropy_map_fst_add_entropy_map_snd`: subadditivity, with
@@ -237,6 +241,28 @@ theorem entropy_le_logb_card_of_support_subset [Finite α] (p : PMF α) {s : Fin
   exact (entropy_le_sum_mul_surprisal fun b hb =>
     (mem_support_uniformOfFinset_iff hs b).2 (h hb)).trans_eq
     (sum_surprisal_uniformOfFinset p hs h)
+
+/-- A statistic `f` has entropy at most `log₂` of the number of values it takes. -/
+theorem entropy_map_le_logb_card_image [DecidableEq β] [Finite β] (p : PMF α) (f : α → β) :
+    entropy (p.map f) ≤ Real.logb 2 (Finset.univ.image f).card :=
+  entropy_le_logb_card_of_support_subset _ fun b hb => by
+    obtain ⟨a, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).1 hb
+    exact Finset.mem_image_of_mem f (Finset.mem_univ a)
+
+/-- The bound of `entropy_map_le_logb_card_image` is reached: one sample of each value of `f`,
+drawn uniformly, makes `f` uniform. -/
+theorem exists_entropy_map_eq_logb_card_image [Nonempty α] [DecidableEq β] [Finite β]
+    (f : α → β) : ∃ p : PMF α, entropy (p.map f) = Real.logb 2 (Finset.univ.image f).card := by
+  have hs : (Finset.univ.image f).Nonempty := Finset.univ_nonempty.image f
+  classical
+  let g : β → α := fun b => if h : ∃ a, f a = b then h.choose else Classical.arbitrary α
+  refine ⟨(uniformOfFinset _ hs).map g, ?_⟩
+  rw [PMF.map_comp, map_congr_on_support _ (f ∘ g) id fun b hb => ?_, PMF.map_id,
+    entropy_uniformOfFinset]
+  obtain ⟨a, -, rfl⟩ := Finset.mem_image.1 ((mem_support_uniformOfFinset_iff hs b).1 hb)
+  have h : ∃ a', f a' = f a := ⟨a, rfl⟩
+  simp only [Function.comp_apply, g, h, ↓reduceDIte, id]
+  exact h.choose_spec
 
 /-- Entropy is the logarithm of the alphabet size minus the divergence from the uniform
 distribution, converted to bits. -/

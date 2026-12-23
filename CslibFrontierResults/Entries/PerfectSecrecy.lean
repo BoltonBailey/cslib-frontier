@@ -11,6 +11,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Characterization
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Combination
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Equivocation
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Leakage
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Pure
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Vigenere
 
@@ -270,3 +271,125 @@ register_result "vigenere-perfect-secrecy" where
     that the Vigenère, like the Shift and Substitution Ciphers, is not computationally secure \
     against a ciphertext-only attack given enough ciphertext. No adversary or computational \
     bound."
+
+register_result "pure-cipher-leakage-maximum" where
+  title := "The most a pure cipher can leak is reached, and it is perfectly secret exactly when it \
+    has one residue class"
+  topic := "cryptography"
+  original := true
+  sources := [
+    { paper := Shannon1949Secrecy,
+      theorem := "Residue classes, Theorem 3 and Theorem 11 (background)",
+      locator := "§1, p. 659; §7, pp. 675–676; §12, p. 689" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.exists_mutualInfo_jointDist_ofEquiv_eq,
+    Cslib.Crypto.Protocols.PerfectSecrecy.perfectlySecret_ofEquiv_iff]
+  scope := "For a pure family of distinct bijections T : K → (M ≃ C) on finite types with a \
+    uniform key: some prior on messages makes I(M; C) equal log₂ of the number of residue \
+    classes, the bound of EncScheme.mutualInfo_jointDist_ofEquiv_le; and the scheme is perfectly \
+    secret exactly when there is one residue class. Shannon defines the classes and says a \
+    cryptogram specifies only its class (p. 659), which gives the direction from one class to \
+    perfect secrecy informally; he states neither result. Messages are a nonempty finite type. \
+    No adversary or computational bound."
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Shannon 1949, §1, p. \
+    659, §7, pp. 675–676 and §12, p. 689 (agent review, not human review): PASS with notes; the \
+    informal direction from p. 659 and Theorem 11 were added to the entry."
+
+register_result "vigenere-leakage" where
+  title := "The Vigenère cipher leaks exactly the differences mᵢ₊ₚ - mᵢ"
+  topic := "cryptography"
+  original := true
+  sources := [
+    { paper := Shannon1949Secrecy,
+      theorem := "Residue classes of the Caesar and Vigenère ciphers (background)",
+      locator := "§1, p. 659; §7, p. 677" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.vigenereScheme_mutualInfo,
+    Cslib.Crypto.Protocols.PerfectSecrecy.vigenereScheme_mutualInfo_le,
+    Cslib.Crypto.Protocols.PerfectSecrecy.vigenereScheme_mutualInfo_uniform,
+    Cslib.Crypto.Protocols.PerfectSecrecy.caesar_mutualInfo,
+    Cslib.Crypto.Protocols.PerfectSecrecy.caesar_mutualInfo_uniform]
+  scope := "For a finite additive commutative group G, words Fin L → G, a uniformly random \
+    keyword of length p > 0 and any prior on words: I(M; C) is the entropy of the differences \
+    mᵢ₊ₚ - mᵢ (i < L - p), at most (L - p) log₂ |G| bits (L - p truncated at 0), with equality \
+    for uniform words. For \
+    L ≤ p there are no differences and it leaks nothing, which with \
+    perfectlySecret_iff_mutualInfo_eq_zero gives the perfect secrecy of vigenereScheme. The \
+    Caesar cipher is the case p = 1. Shannon says the residue class of the Vigenère of period d \
+    with random key is the set of messages with the same differences of letters d apart, and for \
+    the Caesar the first differences (p. 677), and that a cryptogram reveals only its class \
+    (p. 659); he does not state the information identity or the bound. No adversary or \
+    computational bound."
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Shannon 1949, §1, p. 659 \
+    and §7, p. 677 (agent review, not human review): FAIL on attribution, since Shannon gives \
+    these residue classes on p. 677; after he was credited, a delta re-check passed."
+
+register_result "substitution-leaks-pattern" where
+  title := "A uniformly random simple substitution leaks exactly the pattern of the message"
+  topic := "cryptography"
+  original := true
+  sources := [
+    { paper := Shannon1949Secrecy,
+      theorem := "Residue class of simple substitution (background)",
+      locator := "§1, p. 659; §7, p. 677" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.substitutionCipher_mutualInfo,
+    Cslib.Crypto.Protocols.PerfectSecrecy.substitutionCipher_mutualInfo_le,
+    Cslib.Crypto.Protocols.PerfectSecrecy.exists_substitutionCipher_mutualInfo_eq]
+  scope := "For substitutionCipher on words Fin L → α over a finite alphabet, with a uniformly \
+    random permutation of α and any prior on words: I(M; C) is the entropy of the pattern of the \
+    word (which positions carry the same letter), at most log₂ of the number of patterns that \
+    words Fin L → α realize, and \
+    for a nonempty alphabet some prior reaches that. Shannon says the residue class of simple \
+    substitution with random key is the set of messages with the same pattern of letter \
+    repetitions (p. 659), and that the pattern leaves precisely the information which is \
+    cryptanalytically pertinent (p. 677); he does not state the information identity or the \
+    bound. No adversary or computational bound."
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Shannon 1949, §1, p. 659 \
+    and §7, p. 677 (agent review, not human review): PASS with notes; the p. 677 passage was \
+    added and an unchecked attribution dropped, and a delta re-check passed."
+
+register_result "permutation-cipher-leaks-letter-counts" where
+  title := "A uniformly random Permutation Cipher leaks exactly the letter counts of the message"
+  topic := "cryptography"
+  original := true
+  sources := [
+    { paper := StinsonPaterson2019, theorem := "Cryptosystem 2.6 (background)",
+      locator := "4th edition, §2.1.6, p. 33" },
+    { paper := Shannon1949Secrecy,
+      theorem := "Residue class of transposition; letter frequencies under transposition \
+        (background)",
+      locator := "§7, pp. 677–678; §15, p. 694; §23, p. 708" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.transpositionScheme_mutualInfo,
+    Cslib.Crypto.Protocols.PerfectSecrecy.transpositionScheme_mutualInfo_le,
+    Cslib.Crypto.Protocols.PerfectSecrecy.transpositionScheme_mutualInfo_le_card,
+    Cslib.Crypto.Protocols.PerfectSecrecy.exists_transpositionScheme_mutualInfo_eq]
+  scope := "For words Fin L → α over a finite alphabet α : Type, with a uniformly random \
+    permutation of the positions (the book's Permutation Cipher on one block of m = L letters \
+    over ℤ₂₆, whose key law the book does not specify) and any prior on words: I(M; C) is the \
+    entropy of the letter counts, at most |α| log₂ (L + 1) bits and at most log₂ of the number \
+    of letter-count vectors that words Fin L → α realize, which some prior reaches for a nonempty \
+    alphabet. Shannon says the \
+    residue class of transposition of period d with random key is the arrangements that keep \
+    each letter in its block and letters d apart at distance d, which on one block (L = d) are \
+    all its rearrangements (p. 677), that a cryptogram leaves only its class (p. 678), and that \
+    transposition keeps letter frequencies, which give no information about the key (pp. 694, \
+    708). Neither source states the information identity or the bounds. No adversary or \
+    computational bound."
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Stinson-Paterson, 4th \
+    edition, §2.1.6, p. 33, and Shannon 1949, §7, pp. 677–678, §15, p. 694 and §23, p. 708 \
+    (agent review, not human review): FAIL on attribution, since Shannon gives the residue class \
+    and the frequency facts; after he was credited, two delta re-checks passed."
