@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.AKE.MSKE.DDHPre
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Terminal
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -31,20 +30,31 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
 
 /-! ### Step-coupling primitives and structural projection helpers -/
 
+private noncomputable def mskeDDHDK (F : PrimeOrderGroupFamily) (d : F.Desc)
+    (γ : ZMod (F.order d)) (x y : ℕ) (ideal : Bool) : Option (PMF (List Bool)) :=
+  if ideal then
+    some (PMF.pure (F.encode d ((if ideal then γ else
+      (x : ZMod (F.order d)) * (y : ZMod (F.order d))) • F.generator d)))
+  else none
+
+private def mskeDDHCtx (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+    (pkA skA pkB skB : List Bool) (stage : Fin 2) (x y : ℕ) (γ : ZMod (F.order d))
+    (ideal : Bool) : MSKEDDHSimCtx F :=
+  ⟨n, d, stage, pkA, skA, pkB, skB,
+    F.encode d ((x : ZMod (F.order d)) • F.generator d),
+    F.encode d ((y : ZMod (F.order d)) • F.generator d),
+    F.encode d ((if ideal then γ else
+      (x : ZMod (F.order d)) * (y : ZMod (F.order d))) • F.generator d)⟩
+
 private def mskeDDHStepGoal (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)
     (n : ℕ) (d : F.Desc) (pkA skA pkB skB : List Bool) (stage : Fin 2)
     (x y : ℕ) (γ : ZMod (F.order d)) (ideal : Bool)
     (q : MSKEOp × List Bool) (s : MSKEState) (ds : MSKEDDHSimState) : Prop :=
-  let α : ZMod (F.order d) := (x : ZMod (F.order d))
-  let β : ZMod (F.order d) := (y : ZMod (F.order d))
-  let uWord := F.encode d (α • F.generator d)
-  let vWord := F.encode d (β • F.generator d)
-  let wWord := F.encode d ((if ideal then γ else α * β) • F.generator d)
-  let dK := if ideal then some (PMF.pure wWord) else none
-  let ctx : MSKEDDHSimCtx F := ⟨n, d, stage, pkA, skA, pkB, skB, uWord, vWord, wWord⟩
-  let h1 := mskePreChallenger F S n d pkA skA pkB skB stage (PMF.pure x) (PMF.pure y) dK
+  let h1 := mskePreChallenger F S n d pkA skA pkB skB stage (PMF.pure x) (PMF.pure y)
+    (mskeDDHDK F d γ x y ideal)
   let h2 : MSKEOp × List Bool → StateT MSKEDDHSimState PMF (List Bool) :=
-    fun q ds => ProbComp.eval (mskeDDHHandler F S ctx q ds)
+    fun q ds =>
+      ProbComp.eval (mskeDDHHandler F S (mskeDDHCtx F n d pkA skA pkB skB stage x y γ ideal) q ds)
   (∃ μ : PMF (List Bool × MSKEState × MSKEDDHSimState),
     μ.map (fun z => (z.1, z.2.1)) = h1 q s ∧
     μ.map (fun z => (z.1, z.2.2)) = h2 q ds ∧
@@ -59,21 +69,13 @@ private theorem mskeDDHStep_det {F : PrimeOrderGroupFamily} {S : WordSignatureSc
     {q : MSKEOp × List Bool} {s : MSKEState} {ds : MSKEDDHSimState}
     (a : List Bool) (s' : MSKEState) (ds' : MSKEDDHSimState)
     (hL : mskePreChallenger F S n d pkA skA pkB skB stage (PMF.pure x) (PMF.pure y)
-      (if ideal then some (PMF.pure (F.encode d ((if ideal then γ else
-        (x : ZMod (F.order d)) * (y : ZMod (F.order d))) • F.generator d))) else none)
-      q s = PMF.pure (a, s'))
+      (mskeDDHDK F d γ x y ideal) q s = PMF.pure (a, s'))
     (hR : ProbComp.eval (mskeDDHHandler F S
-      ⟨n, d, stage, pkA, skA, pkB, skB,
-        F.encode d ((x : ZMod (F.order d)) • F.generator d),
-        F.encode d ((y : ZMod (F.order d)) • F.generator d),
-        F.encode d ((if ideal then γ else
-          (x : ZMod (F.order d)) * (y : ZMod (F.order d))) • F.generator d)⟩ q ds) =
-      PMF.pure (a, ds'))
+      (mskeDDHCtx F n d pkA skA pkB skB stage x y γ ideal) q ds) = PMF.pure (a, ds'))
     (hrel' : mskeDDHRel F d stage x y s' ds') :
     mskeDDHStepGoal F S n d pkA skA pkB skB stage x y γ ideal q s ds := by
-  dsimp only [mskeDDHStepGoal]
-  refine Or.inl ⟨PMF.pure (a, s', ds'), by rw [PMF.pure_map, hL], by rw [PMF.pure_map, hR],
-    fun _ _ _ hm => ?_⟩
+  refine Or.inl ⟨PMF.pure (a, s', ds'), by rw [PMF.pure_map, hL],
+    by simp only [PMF.pure_map, hR], fun _ _ _ hm => ?_⟩
   supp_cases hm
   exact Or.inl hrel'
 
@@ -83,26 +85,17 @@ private theorem mskeDDHStep_map {γ' : Type} {F : PrimeOrderGroupFamily} {S : Wo
     {q : MSKEOp × List Bool} {s : MSKEState} {ds : MSKEDDHSimState}
     (μ0 : PMF γ') (fA : γ' → List Bool) (f1 : γ' → MSKEState) (f2 : γ' → MSKEDDHSimState)
     (hL : mskePreChallenger F S n d pkA skA pkB skB stage (PMF.pure x) (PMF.pure y)
-      (if ideal then some (PMF.pure (F.encode d ((if ideal then γ else
-        (x : ZMod (F.order d)) * (y : ZMod (F.order d))) • F.generator d))) else none)
-      q s = μ0.map fun z => (fA z, f1 z))
+      (mskeDDHDK F d γ x y ideal) q s = μ0.map fun z => (fA z, f1 z))
     (hR : ProbComp.eval (mskeDDHHandler F S
-      ⟨n, d, stage, pkA, skA, pkB, skB,
-        F.encode d ((x : ZMod (F.order d)) • F.generator d),
-        F.encode d ((y : ZMod (F.order d)) • F.generator d),
-        F.encode d ((if ideal then γ else
-          (x : ZMod (F.order d)) * (y : ZMod (F.order d))) • F.generator d)⟩ q ds) =
+      (mskeDDHCtx F n d pkA skA pkB skB stage x y γ ideal) q ds) =
       μ0.map fun z => (fA z, f2 z))
     (hrel' : ∀ z ∈ μ0.support, mskeDDHRel F d stage x y (f1 z) (f2 z)) :
     mskeDDHStepGoal F S n d pkA skA pkB skB stage x y γ ideal q s ds := by
-  dsimp only [mskeDDHStepGoal]
-  refine Or.inl ⟨μ0.map fun z => (fA z, f1 z, f2 z), ?_, ?_, fun _ _ _ hm => ?_⟩
-  · rw [hL, PMF.map_comp]
-    rfl
-  · rw [hR, PMF.map_comp]
-    rfl
-  · supp_cases hm
-    exact Or.inl (hrel' _ ‹_›)
+  refine Or.inl ⟨μ0.map fun z => (fA z, f1 z, f2 z),
+    by simp only [hL, PMF.map_comp, Function.comp_def],
+    by simp only [hR, PMF.map_comp, Function.comp_def], fun _ _ _ hm => ?_⟩
+  supp_cases hm
+  exact Or.inl (hrel' _ ‹_›)
 
 private theorem mskeDDHStep_bindMap {γ₁ γ₂ : Type} {F : PrimeOrderGroupFamily}
     {S : WordSignatureScheme} {n : ℕ} {d : F.Desc} {pkA skA pkB skB : List Bool} {stage : Fin 2}
@@ -111,92 +104,65 @@ private theorem mskeDDHStep_bindMap {γ₁ γ₂ : Type} {F : PrimeOrderGroupFam
     (μ1 : PMF γ₁) (μ2 : γ₁ → PMF γ₂)
     (fA : γ₁ → γ₂ → List Bool) (f1 : γ₁ → γ₂ → MSKEState) (f2 : γ₁ → γ₂ → MSKEDDHSimState)
     (hL : mskePreChallenger F S n d pkA skA pkB skB stage (PMF.pure x) (PMF.pure y)
-      (if ideal then some (PMF.pure (F.encode d ((if ideal then γ else
-        (x : ZMod (F.order d)) * (y : ZMod (F.order d))) • F.generator d))) else none)
-      q s = μ1.bind fun z₁ => (μ2 z₁).map fun z₂ => (fA z₁ z₂, f1 z₁ z₂))
+      (mskeDDHDK F d γ x y ideal) q s =
+      μ1.bind fun z₁ => (μ2 z₁).map fun z₂ => (fA z₁ z₂, f1 z₁ z₂))
     (hR : ProbComp.eval (mskeDDHHandler F S
-      ⟨n, d, stage, pkA, skA, pkB, skB,
-        F.encode d ((x : ZMod (F.order d)) • F.generator d),
-        F.encode d ((y : ZMod (F.order d)) • F.generator d),
-        F.encode d ((if ideal then γ else
-          (x : ZMod (F.order d)) * (y : ZMod (F.order d))) • F.generator d)⟩ q ds) =
+      (mskeDDHCtx F n d pkA skA pkB skB stage x y γ ideal) q ds) =
       μ1.bind fun z₁ => (μ2 z₁).map fun z₂ => (fA z₁ z₂, f2 z₁ z₂))
     (hrel' : ∀ z₁ ∈ μ1.support, ∀ z₂ ∈ (μ2 z₁).support,
       mskeDDHRel F d stage x y (f1 z₁ z₂) (f2 z₁ z₂)) :
     mskeDDHStepGoal F S n d pkA skA pkB skB stage x y γ ideal q s ds := by
-  dsimp only [mskeDDHStepGoal]
   refine Or.inl ⟨μ1.bind fun z₁ => (μ2 z₁).map fun z₂ => (fA z₁ z₂, f1 z₁ z₂, f2 z₁ z₂),
-    ?_, ?_, fun _ _ _ hm => ?_⟩
-  · rw [hL, PMF.map_bind]
-    refine congrArg μ1.bind (funext fun z₁ => ?_)
-    rw [PMF.map_comp]
-    rfl
-  · rw [hR, PMF.map_bind]
-    refine congrArg μ1.bind (funext fun z₁ => ?_)
-    rw [PMF.map_comp]
-    rfl
-  · supp_cases hm
-    exact Or.inl (hrel' _ ‹_› _ ‹_›)
+    by simp only [hL, pmf_norm], by simp only [hR, pmf_norm], fun _ _ _ hm => ?_⟩
+  supp_cases hm
+  exact Or.inl (hrel' _ ‹_› _ ‹_›)
 
 private theorem mskeStructInv_setStage {s : MSKEState} {st : Fin 2} {ss : MSKEStageState}
     (hSI : mskeStructInv s)
-    (hfin : (s.stageState st).aFin = true → ss.aFin = true)
-    (hbfin : (s.stageState st).bFin = true → ss.bFin = true)
-    (ha1 : st = 1 → ss.aInit = true → s.stage0.aFin = true)
-    (hb1 : st = 1 → ss.bFin = true → s.stage0.bFin = true) :
+    (hfin : (s.stageState st).aFin = true → ss.aFin = true := by exact id)
+    (hbfin : (s.stageState st).bFin = true → ss.bFin = true := by exact id)
+    (ha1 : st = 1 → ss.aInit = true → s.stage0.aFin = true := by
+      intro h1 ha
+      subst h1
+      exact hSI.2.1 ha)
+    (hb1 : st = 1 → ss.bFin = true → s.stage0.bFin = true := by
+      intro h1 hb
+      subst h1
+      exact hSI.2.2 hb) :
     mskeStructInv (s.setStageState st ss) := by
-  have hst : st = 0 ∨ st = 1 := by fin_cases st <;> simp
   refine ⟨fun ht => ?_, fun ha => ?_, fun hb => ?_⟩
-  · have h1 := hSI.1 (by rcases hst with rfl | rfl <;> exact ht)
+  · have h1 := hSI.1 (by fin_cases st <;> exact ht)
     have hts : s.testStage = 0 ∨ s.testStage = 1 := by
       generalize s.testStage = t
       fin_cases t <;> simp
-    rcases hst with rfl | rfl <;> rcases hts with hts | hts <;> cases hr : s.testRole <;>
+    fin_cases st <;> rcases hts with hts | hts <;> cases hr : s.testRole <;>
       simp_all [MSKEState.setStageState, MSKEState.stageState, MSKEStageState.finOf]
-  · rcases hst with rfl | rfl
+  · fin_cases st
     · exact hfin (hSI.2.1 ha)
     · exact ha1 rfl ha
-  · rcases hst with rfl | rfl
+  · fin_cases st
     · exact hbfin (hSI.2.2 hb)
     · exact hb1 rfl hb
 
-private theorem mskeDDH_eq_setStage {s st2 : MSKEState} {stage st : Fin 2}
-    {ss1 ss2 : MSKEStageState}
-    (heq : st2 = s.setStageState stage
-      { s.stageState stage with
-        aEph := (st2.stageState stage).aEph,
-        aKey := (st2.stageState stage).aKey,
-        bKey := (st2.stageState stage).bKey })
-    (hupd : if st == stage then
-        ss2 = { ss1 with aEph := ss2.aEph, aKey := ss2.aKey, bKey := ss2.bKey }
-      else ss2 = ss1) :
-    st2.setStageState st ss2 = (s.setStageState st ss1).setStageState stage
-      { (s.setStageState st ss1).stageState stage with
-        aEph := ((st2.setStageState st ss2).stageState stage).aEph,
-        aKey := ((st2.setStageState st ss2).stageState stage).aKey,
-        bKey := ((st2.setStageState st ss2).stageState stage).bKey } := by
-  have hst : stage = 0 ∨ stage = 1 := by fin_cases stage <;> simp
-  have hst' : st = 0 ∨ st = 1 := by fin_cases st <;> simp
-  rcases hst with rfl | rfl <;> rcases hst' with rfl | rfl <;>
-    simp only [MSKEState.setStageState, MSKEState.stageState, beq_self_eq_true,
-      show ((1 : Fin 2) == 0) = false from rfl, show ((0 : Fin 2) == 1) = false from rfl,
-      Bool.false_eq_true, ↓reduceIte] at heq hupd ⊢
-  all_goals rw [hupd, heq]
-
-private theorem mskeDDH_eq_setStage_self {s st2 : MSKEState} {stage : Fin 2}
-    {ss1 ss2 : MSKEStageState}
-    (heq : st2 = s.setStageState stage
-      { s.stageState stage with
-        aEph := (st2.stageState stage).aEph,
-        aKey := (st2.stageState stage).aKey,
-        bKey := (st2.stageState stage).bKey })
-    (hupd : ss2 = { ss1 with aEph := ss2.aEph, aKey := ss2.aKey, bKey := ss2.bKey }) :
-    st2.setStageState stage ss2 = (s.setStageState stage ss1).setStageState stage
-      { (s.setStageState stage ss1).stageState stage with
-        aEph := ((st2.setStageState stage ss2).stageState stage).aEph,
-        aKey := ((st2.setStageState stage ss2).stageState stage).aKey,
-        bKey := ((st2.setStageState stage ss2).stageState stage).bKey } :=
-  mskeDDH_eq_setStage heq (by simpa only [beq_self_eq_true, ↓reduceIte] using hupd)
+private structure MSKEDDHProj (s st2 : MSKEState) : Prop where
+  corruptA : st2.corruptA = s.corruptA
+  corruptB : st2.corruptB = s.corruptB
+  tested : st2.tested = s.tested
+  testStage : st2.testStage = s.testStage
+  fresh : mskeFreshBool st2 = mskeFreshBool s
+  initBlocked : ∀ st, mskeInitBlocked st2 st = mskeInitBlocked s st
+  respBlocked : ∀ st, mskeRespBlocked st2 st = mskeRespBlocked s st
+  finBlocked : ∀ st, mskeFinBlocked st2 st = mskeFinBlocked s st
+  bindInit : ∀ st, mskeBindInit st2 st = mskeBindInit s st
+  bindRespA : ∀ st, mskeBindRespA st2 st = mskeBindRespA s st
+  bindRespB : ∀ st, mskeBindRespB st2 st = mskeBindRespB s st
+  bindFinB : ∀ st, mskeBindFinB st2 st = mskeBindFinB s st
+  forgeA : ∀ st sh, mskeForgeCondA st2 st sh = mskeForgeCondA s st sh
+  forgeB : ∀ st sh1 sh2, mskeForgeCondB st2 st sh1 sh2 = mskeForgeCondB s st sh1 sh2
+  aSent : ∀ st, (st2.stageState st).aSent = (s.stageState st).aSent
+  finOf : ∀ st r, (st2.stageState st).finOf r = (s.stageState st).finOf r
+  aCorruptAtAccept : ∀ st, (st2.stageState st).aCorruptAtAccept = (s.stageState st).aCorruptAtAccept
+  bCorruptAtAccept : ∀ st, (st2.stageState st).bCorruptAtAccept = (s.stageState st).bCorruptAtAccept
 
 private theorem mskeDDH_eq_proj {s st2 : MSKEState} {stage : Fin 2}
     (heq : st2 = s.setStageState stage
@@ -204,40 +170,91 @@ private theorem mskeDDH_eq_proj {s st2 : MSKEState} {stage : Fin 2}
         aEph := (st2.stageState stage).aEph,
         aKey := (st2.stageState stage).aKey,
         bKey := (st2.stageState stage).bKey }) :
-    st2.corruptA = s.corruptA ∧ st2.corruptB = s.corruptB ∧
-    st2.tested = s.tested ∧ st2.testRole = s.testRole ∧ st2.testStage = s.testStage ∧
-    mskeFreshBool st2 = mskeFreshBool s ∧
-    (∀ st, mskeInitBlocked st2 st = mskeInitBlocked s st ∧
-      mskeRespBlocked st2 st = mskeRespBlocked s st ∧
-      mskeFinBlocked st2 st = mskeFinBlocked s st ∧
-      mskeBindInit st2 st = mskeBindInit s st ∧
-      mskeBindRespA st2 st = mskeBindRespA s st ∧
-      mskeBindRespB st2 st = mskeBindRespB s st ∧
-      mskeBindFinB st2 st = mskeBindFinB s st ∧
-      (∀ sh, mskeForgeCondA st2 st sh = mskeForgeCondA s st sh) ∧
-      (∀ sh1 sh2, mskeForgeCondB st2 st sh1 sh2 = mskeForgeCondB s st sh1 sh2) ∧
-      (st2.stageState st).aSent = (s.stageState st).aSent ∧
-      (∀ r, (st2.stageState st).finOf r = (s.stageState st).finOf r) ∧
-      (st2.stageState st).aCorruptAtAccept = (s.stageState st).aCorruptAtAccept ∧
-      (st2.stageState st).bCorruptAtAccept = (s.stageState st).bCorruptAtAccept) := by
+    MSKEDDHProj s st2 := by
   rw [heq]
-  have hts : s.testStage = 0 ∨ s.testStage = 1 := by
-    generalize s.testStage = t
-    fin_cases t <;> simp
-  fin_cases stage
-  all_goals refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, fun st => ?_⟩
-  · rcases hts with hts | hts <;>
+  constructor
+  all_goals
+    try (fin_cases stage <;> rfl)
+    try
+      intro st
+      fin_cases stage <;> fin_cases st <;> rfl
+    try
+      intro st _
+      fin_cases stage <;> fin_cases st <;> rfl
+    try
+      intro st _ _
+      fin_cases stage <;> fin_cases st <;> rfl
+  · have hts : s.testStage = 0 ∨ s.testStage = 1 := by
+      generalize s.testStage = t
+      fin_cases t <;> simp
+    fin_cases stage <;> rcases hts with hts | hts <;>
       simp [mskeFreshBool, MSKEStageState.freshBool, MSKEStageState.finOf,
         MSKEState.setStageState, MSKEState.stageState, hts]
-  · fin_cases st <;>
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun _ _ => rfl, rfl,
-        fun _ => rfl, rfl, rfl⟩
-  · rcases hts with hts | hts <;>
-      simp [mskeFreshBool, MSKEStageState.freshBool, MSKEStageState.finOf,
-        MSKEState.setStageState, MSKEState.stageState, hts]
-  · fin_cases st <;>
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun _ _ => rfl, rfl,
-        fun _ => rfl, rfl, rfl⟩
+
+private theorem mskeDDHRel_setStage {F : PrimeOrderGroupFamily} {d : F.Desc} {stage : Fin 2}
+    {x y : ℕ} {s : MSKEState} {ds : MSKEDDHSimState} {st : Fin 2}
+    {ss1 ss2 : MSKEStageState}
+    (hr : mskeDDHRel F d stage x y s ds)
+    (hSI' : mskeStructInv (s.setStageState st ss1))
+    (hupd : if st == stage then
+        ss2 = { ss1 with aEph := ss2.aEph, aKey := ss2.aKey, bKey := ss2.bKey }
+      else ss2 = ss1)
+    (hAInit' : st = stage → ss1.aInit = true →
+      ss1.aEph = encNat x ∧
+        (decSignedShareMsg.decode ss1.aSent).share =
+          F.encode d ((x : ZMod (F.order d)) • F.generator d) := by
+      intro hst ha
+      first
+      | contradiction
+      | try subst hst
+        rcases hr with ⟨_, _, _, hA, _, _⟩
+        simpa using hA ha)
+    (hBFin' : st = stage → ss1.bFin = true →
+      (decSignedShareMsg.decode ss1.bSent).share =
+          F.encode d ((y : ZMod (F.order d)) • F.generator d) ∧
+        ss1.bCorruptAtAccept = false ∧
+        (decSignedShareMsg.decode ss1.bRecv).share =
+          F.encode d ((x : ZMod (F.order d)) • F.generator d) ∧
+        ss1.bKey =
+          F.encode d (((x : ZMod (F.order d)) * (y : ZMod (F.order d))) • F.generator d) := by
+      intro hst hb
+      first
+      | contradiction
+      | try subst hst
+        rcases hr with ⟨_, _, _, _, hB, _⟩
+        simpa using hB hb)
+    (hAFin' : st = stage → ss1.aFin = true → ss1.aCorruptAtAccept = false →
+      ss1.aKey =
+        F.encode d (((x : ZMod (F.order d)) * (y : ZMod (F.order d))) • F.generator d) := by
+      intro hst ha hnc
+      first
+      | contradiction
+      | try subst hst
+        rcases hr with ⟨_, _, _, _, _, hF⟩
+        simpa using hF ha hnc) :
+    mskeDDHRel F d stage x y (s.setStageState st ss1)
+      { ds with st := ds.st.setStageState st ss2 } := by
+  rcases hr with ⟨hab, _, hEq, hAInit, hBFin, hAFin⟩
+  refine ⟨hab, hSI', ?_, ?_, ?_, ?_⟩
+  · have hst : stage = 0 ∨ stage = 1 := by fin_cases stage <;> simp
+    have hst' : st = 0 ∨ st = 1 := by fin_cases st <;> simp
+    rcases hst with rfl | rfl <;> rcases hst' with rfl | rfl <;>
+      simp only [MSKEState.setStageState, MSKEState.stageState, beq_self_eq_true,
+        show ((1 : Fin 2) == 0) = false from rfl, show ((0 : Fin 2) == 1) = false from rfl,
+        Bool.false_eq_true, ↓reduceIte] at hEq hupd ⊢
+    all_goals rw [hupd, hEq]
+  · by_cases hstEq : st = stage
+    · subst hstEq
+      simpa using hAInit' rfl
+    · simpa [MSKEState.stageState_setStageState_ne s hstEq] using hAInit
+  · by_cases hstEq : st = stage
+    · subst hstEq
+      simpa using hBFin' rfl
+    · simpa [MSKEState.stageState_setStageState_ne s hstEq] using hBFin
+  · by_cases hstEq : st = stage
+    · subst hstEq
+      simpa using hAFin' rfl
+    · simpa [MSKEState.stageState_setStageState_ne s hstEq] using hAFin
 
 /-! ### Stage-parameterized per-operation coupling lemmas -/
 
@@ -265,8 +282,7 @@ private theorem mskeDDH_stageOp_eq {F : PrimeOrderGroupFamily} {S : WordSignatur
     (∀ ctx, ProbComp.eval (mskeDDHHandler F S ctx
         (if st == 0 then .sendStage0Finish else .sendStage1Finish, req) ds) =
         ProbComp.eval (mskeDDHFinish F S st ctx req ds)) := by
-  have hst : st = 0 ∨ st = 1 := by fin_cases st <;> simp
-  rcases hst with rfl | rfl <;>
+  fin_cases st <;>
     refine ⟨fun _ _ _ => ?_, fun _ => ?_, fun _ _ _ => ?_, fun _ => ?_, fun _ _ _ => ?_,
       fun _ => ?_⟩ <;>
     simp [mskePreChallenger, mskeSimChallenger, mskeDDHHandler, hab]
@@ -278,25 +294,23 @@ private theorem mskeDDH_couple_init {F : PrimeOrderGroupFamily} {S : WordSignatu
     (hr : mskeDDHRel F d stage x y s ds) :
     mskeDDHStepGoal F S n d pkA skA pkB skB stage x y γ ideal
       (if st == 0 then .sendStage0Init else .sendStage1Init, req) s ds := by
-  obtain ⟨hab, hSI, hEq, hAInit, hBFin, hAFin⟩ := hr
-  have hp := (mskeDDH_eq_proj hEq).2.2.2.2.2.2 st
+  have ⟨hab, hSI, hEq, hAInit, hBFin, hAFin⟩ := hr
+  have hpr := mskeDDH_eq_proj hEq
   obtain ⟨hLOp, hROp, _⟩ := mskeDDH_stageOp_eq (F := F) (S := S) (n := n) (d := d)
     (pkA := pkA) (skA := skA) (pkB := pkB) (skB := skB) (stage := stage) st req s ds hab
   by_cases hblk : mskeInitBlocked s st = true
   · exact mskeDDHStep_det [] s ds
       (by simp only [hLOp, simMSKEInit, hblk, ↓reduceIte])
-      (by simp only [hROp, mskeDDHInit, hp.1, hblk, ↓reduceIte, ProbComp.eval_pure])
-      ⟨hab, hSI, hEq, hAInit, hBFin, hAFin⟩
-  · have hSI' (e msg : List Bool) : mskeStructInv (s.setStageState st
-        { s.stageState st with aInit := true, aEph := e, aSent := msg }) :=
-      mskeStructInv_setStage hSI id id (fun h1 _ => by
+      (by simp only [hROp, mskeDDHInit, hpr.initBlocked st, hblk, ↓reduceIte, ProbComp.eval_pure])
+      hr
+  · have hSI' (e msg : List Bool) := mskeStructInv_setStage hSI (ss :=
+      { s.stageState st with aInit := true, aEph := e, aSent := msg })
+      (ha1 := fun h1 _ => by
         subst h1
         cases h : s.stage0.aFin <;> simp_all [-hEq, mskeInitBlocked])
-        (fun h1 hb => hSI.2.2 (by simpa [h1, MSKEState.stageState] using hb))
     by_cases hstEq : st = stage
     · subst hstEq
       let uW := F.encode d ((x : ZMod (F.order d)) • F.generator d)
-      have hAlpha : F.smul (d, x, F.encode d (F.generator d)) = uW := by simp [uW, F.smul_encode]
       refine mskeDDHStep_map (ProbComp.eval (S.sign skA (encMSKEAuthPayload ⟨mskeInitTag st,
           pkA, pkB, mskeBindInit s st, uW, []⟩)))
         (fun sig => encSignedShareMsg ⟨uW, sig⟩)
@@ -305,15 +319,16 @@ private theorem mskeDDH_couple_init {F : PrimeOrderGroupFamily} {S : WordSignatu
         (fun sig => { ds with st := (ds.st.setStageState st { ds.st.stageState st with
           aInit := true, aSent := encSignedShareMsg ⟨uW, sig⟩ }) })
         (by simp only [hLOp, simMSKEInit, ite_eq_right hblk, beq_self_eq_true, ↓reduceIte,
-          PMF.pure_bind, hAlpha])
-        (by simp only [hROp, mskeDDHInit, hp.1, ite_eq_right hblk, beq_self_eq_true, ↓reduceIte,
-          hp.2.2.2.1, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, Function.comp_def, uW])
-        fun sig _ => ⟨hab, hSI' _ _, mskeDDH_eq_setStage_self hEq
-          (by conv_lhs => rw [hEq, MSKEState.stageState_setStageState_self]),
-          fun _ => ⟨by simp, by simp [uW, -encSignedShareMsg_apply, decSignedShareMsg.decode_enc]⟩,
-          by simpa using hBFin, by simpa using hAFin⟩
+          PMF.pure_bind, uW, F.smul_encode])
+        (by simp only [hROp, mskeDDHInit, hpr.initBlocked st, ite_eq_right hblk, mskeDDHCtx,
+          beq_self_eq_true, ↓reduceIte, hpr.bindInit st, pmf_norm, PMF.map, uW])
+        fun sig _ => mskeDDHRel_setStage hr (hSI' _ _)
+          (by
+            conv_lhs => rw [hEq, MSKEState.stageState_setStageState_self]
+            simp)
+          (hAInit' := fun _ _ =>
+            ⟨by simp, by simp [uW, -encSignedShareMsg_apply, decSignedShareMsg.decode_enc]⟩)
     · have hne : (st == stage) = false := beq_false_of_ne hstEq
-      have hne' : (stage == st) = false := beq_false_of_ne (Ne.symm hstEq)
       have hstSame : ds.st.stageState st = s.stageState st := by
         rw [hEq, MSKEState.stageState_setStageState_ne s (Ne.symm hstEq)]
       let shX (x' : ℕ) := F.smul (d, x', F.encode d (F.generator d))
@@ -327,13 +342,10 @@ private theorem mskeDDH_couple_init {F : PrimeOrderGroupFamily} {S : WordSignatu
           aInit := true, aEph := encNat x', aSent := encSignedShareMsg ⟨shX x', sig⟩ }) })
         (by simp only [hLOp, simMSKEInit, ite_eq_right hblk, hne, Bool.false_eq_true, ↓reduceIte,
           shX])
-        (by simp only [hROp, mskeDDHInit, hp.1, ite_eq_right hblk, hne', Bool.false_eq_true,
-          ↓reduceIte, hp.2.2.2.1, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
-          Function.comp_def, shX])
-        fun x' _ sig _ => ⟨hab, hSI' _ _, mskeDDH_eq_setStage hEq (by simp [hne, hstSame]),
-          by simpa [MSKEState.stageState_setStageState_ne s hstEq] using hAInit,
-          by simpa [MSKEState.stageState_setStageState_ne s hstEq] using hBFin,
-          by simpa [MSKEState.stageState_setStageState_ne s hstEq] using hAFin⟩
+        (by simp only [hROp, mskeDDHInit, hpr.initBlocked st, ite_eq_right hblk, mskeDDHCtx,
+          beq_false_of_ne (Ne.symm hstEq), Bool.false_eq_true, ↓reduceIte, hpr.bindInit st,
+          pmf_norm, PMF.map, shX])
+        fun x' _ sig _ => mskeDDHRel_setStage hr (hSI' _ _) (by simp [hne, hstSame])
 
 private theorem mskeDDH_couple_respond {F : PrimeOrderGroupFamily} {S : WordSignatureScheme}
     {n : ℕ} {d : F.Desc} {pkA skA pkB skB : List Bool} {stage : Fin 2}
@@ -342,49 +354,48 @@ private theorem mskeDDH_couple_respond {F : PrimeOrderGroupFamily} {S : WordSign
     (hr : mskeDDHRel F d stage x y s ds) :
     mskeDDHStepGoal F S n d pkA skA pkB skB stage x y γ ideal
       (if st == 0 then .sendStage0Respond else .sendStage1Respond, req) s ds := by
-  obtain ⟨hab, hSI, hEq, hAInit, hBFin, hAFin⟩ := hr
+  have ⟨hab, hSI, hEq, hAInit, _⟩ := hr
   have hpr := mskeDDH_eq_proj hEq
-  have hp := hpr.2.2.2.2.2.2 st
   obtain ⟨_, _, hLOp, hROp, _⟩ := mskeDDH_stageOp_eq (F := F) (S := S) (n := n) (d := d)
     (pkA := pkA) (skA := skA) (pkB := pkB) (skB := skB) (stage := stage) st req s ds hab
   let w := decSignedShareMsg.decode req
   by_cases hblk : mskeRespBlocked s st = true
   · exact mskeDDHStep_det (encRespondReply ⟨[], false⟩) s ds
       (by simp only [hLOp, simMSKERespond, hblk, ↓reduceIte])
-      (by simp only [hROp, mskeDDHRespond, hp.2.1, hblk, ↓reduceIte, ProbComp.eval_pure])
-      ⟨hab, hSI, hEq, hAInit, hBFin, hAFin⟩
+      (by simp only [hROp, mskeDDHRespond, hpr.respBlocked st, hblk, ↓reduceIte,
+        ProbComp.eval_pure])
+      hr
   · have hblkF := Bool.eq_false_iff.mpr hblk
-    by_cases hv : (encSignedShareMsg (decSignedShareMsg.decode req) == req &&
+    by_cases hv : (encSignedShareMsg w == req &&
         S.verify pkA (encMSKEAuthPayload ⟨mskeInitTag st, pkA, pkB, mskeBindRespA s st,
-          (decSignedShareMsg.decode req).share, []⟩) (decSignedShareMsg.decode req).sig) = true
-    · by_cases hfa : mskeForgeCondA s st (decSignedShareMsg.decode req).share = true
+          w.share, []⟩) w.sig) = true
+    · by_cases hfa : mskeForgeCondA s st w.share = true
       · exact mskeDDHStep_det (encRespondReply ⟨[], false⟩) s ds
           (by simp only [hLOp, simMSKERespond, hblkF, hv, hfa, Bool.true_and, Bool.false_eq_true,
-            ↓reduceIte])
-          (by simp only [hROp, mskeDDHRespond, hp.2.1, hp.2.2.2.2.1, hp.2.2.2.2.2.2.2.1, hblkF, hv,
-            hfa, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure])
-          ⟨hab, hSI, hEq, hAInit, hBFin, hAFin⟩
+            ↓reduceIte, w])
+          (by simp only [hROp, mskeDDHRespond, hpr.respBlocked st, hpr.bindRespA st, hpr.forgeA st,
+            mskeDDHCtx, hblkF, hv, hfa, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, w])
+          hr
       · have hfaF := Bool.eq_false_iff.mpr hfa
         let mkB (s0 : MSKEState) (sh sig k : List Bool) (cor : Bool) := s0.setStageState st
           { s0.stageState st with
             bFin := true, bRecv := req, bSent := encSignedShareMsg ⟨sh, sig⟩, bKey := k,
             bCorruptAtAccept := cor }
         have hSI' (sh sig k : List Bool) (cor : Bool) : mskeStructInv (mkB s sh sig k cor) :=
-          mskeStructInv_setStage hSI id (fun _ => rfl)
-            (fun h1 ha => hSI.2.1 (by simpa [h1, MSKEState.stageState] using ha))
-            (fun h1 _ => by cases h : s.stage0.bFin <;> simp_all [-hEq, mskeRespBlocked])
+          mskeStructInv_setStage hSI (hbfin := fun _ => rfl)
+            (hb1 := fun h1 _ => by cases h : s.stage0.bFin <;> simp_all [-hEq, mskeRespBlocked])
         by_cases hstEq : st = stage
         · subst hstEq
           by_cases hcor : (s.corruptA || s.corruptB) = true
           · refine Or.inr ⟨fun _ _ hm => ?_, fun _ _ hm => ?_⟩
             · have hSI1 := mskeStructInv_pres _ _ _ _ _ _ _ _ _ _ _ _ _ _ hSI _ _ hm
               simp only [hLOp, simMSKERespond, hblkF, hv, hfaF, Bool.true_and, Bool.false_eq_true,
-                beq_self_eq_true, ↓reduceIte, PMF.pure_bind] at hm
+                beq_self_eq_true, ↓reduceIte, PMF.pure_bind, w] at hm
               supp_cases hm
               exact ⟨hSI1, Or.inr (Or.inr (Or.inr (Or.inr ⟨by simp, by simp [hcor]⟩)))⟩
-            · simp only [hROp, mskeDDHRespond, hp.2.1, hp.2.2.2.2.1, hp.2.2.2.2.2.2.2.1, hpr.1,
-                hpr.2.1, hblkF, hv, hfaF, hcor, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte,
-                ProbComp.eval_pure] at hm
+            · simp only [hROp, mskeDDHRespond, hpr.respBlocked st, hpr.bindRespA st, hpr.forgeA st,
+                hpr.corruptA, hpr.corruptB, mskeDDHCtx, hblkF, hv, hfaF, hcor, beq_self_eq_true,
+                Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, w] at hm
               supp_cases hm
               rfl
           · let e (z : ZMod (F.order d)) := F.encode d (z • F.generator d)
@@ -401,22 +412,24 @@ private theorem mskeDDH_couple_respond {F : PrimeOrderGroupFamily} {S : WordSign
                 false) })
               (by
                 simp only [hLOp, simMSKERespond, hblkF, hv, hfaF, Bool.true_and,
-                  Bool.false_eq_true, beq_self_eq_true, ↓reduceIte, PMF.pure_bind]
+                  Bool.false_eq_true, beq_self_eq_true, ↓reduceIte, PMF.pure_bind, w]
                 simp only [show (decSignedShareMsg.decode req).share = e x from hwShare, e,
                   F.smul_encode, smul_smul, mul_comm, Bool.eq_false_iff.mpr hcor, mkB])
-              (by simp only [hROp, mskeDDHRespond, hp.2.1, hp.2.2.2.2.1, hp.2.2.2.2.2.1,
-                hp.2.2.2.2.2.2.2.1, hpr.1, hpr.2.1, hblkF, hv, hfaF, ite_eq_right hcor,
-                beq_self_eq_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-                ProbComp.eval_pure, PMF.map, Function.comp_def, mkB, e])
-              fun sig _ => ⟨hab, hSI' _ _ _ false, mskeDDH_eq_setStage_self hEq
-                (by conv_lhs => rw [hEq, MSKEState.stageState_setStageState_self]),
-                by simpa [mkB] using hAInit,
-                fun _ => ⟨by simp [mkB, e, -encSignedShareMsg_apply, decSignedShareMsg.decode_enc],
-                  by simp [mkB], by simpa [mkB, w, e] using hwShare, by simp [mkB, e]⟩,
-                by simpa [mkB] using hAFin⟩
+              (by simp only [hROp, mskeDDHRespond, hpr.respBlocked st, hpr.bindRespA st,
+                hpr.bindRespB st, hpr.forgeA st, hpr.corruptA, hpr.corruptB, mskeDDHCtx, hblkF, hv,
+                hfaF, ite_eq_right hcor, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte,
+                pmf_norm, PMF.map, mkB, e, w])
+              fun sig _ => mskeDDHRel_setStage hr (hSI' _ _ _ false)
+                (by
+                  dsimp only [mkB]
+                  conv_lhs => rw [hEq, MSKEState.stageState_setStageState_self]
+                  simp)
+                (hBFin' := fun _ _ => ⟨by simp [e, -encSignedShareMsg_apply,
+                  decSignedShareMsg.decode_enc], rfl, by simpa [w, e] using hwShare,
+                  by simp [e]⟩)
         · have hne := beq_false_of_ne hstEq
-          have hstSame : ds.st.stageState st = s.stageState st :=
-            hEq.symm ▸ MSKEState.stageState_setStageState_ne s (Ne.symm hstEq) _
+          have hstSame : ds.st.stageState st = s.stageState st := by
+            rw [hEq, MSKEState.stageState_setStageState_ne s (Ne.symm hstEq)]
           let shY (y' : ℕ) := F.smul (d, y', F.encode d (F.generator d))
           refine mskeDDHStep_bindMap (ProbComp.eval (F.sampleExp n d))
             (fun y' => ProbComp.eval (S.sign skB (encMSKEAuthPayload ⟨mskeRespTag st, pkA, pkB,
@@ -427,20 +440,17 @@ private theorem mskeDDH_couple_respond {F : PrimeOrderGroupFamily} {S : WordSign
               (s.corruptA || s.corruptB)) })
             (by simp only [hLOp, simMSKERespond, hblkF, hv, hfaF, Bool.true_and, hne,
               Bool.false_eq_true, ↓reduceIte, mkB, shY, w])
-            (by simp only [hROp, mskeDDHRespond, hp.2.1, hp.2.2.2.2.1, hp.2.2.2.2.2.1,
-              hp.2.2.2.2.2.2.2.1, hpr.1, hpr.2.1, hblkF, hv, hfaF,
-              beq_false_of_ne (Ne.symm hstEq), Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-              ProbComp.eval_pure, PMF.map, Function.comp_def, mkB, shY, w])
-            fun y' _ sig _ => ⟨hab, hSI' _ _ _ _, mskeDDH_eq_setStage hEq (by simp [hne, hstSame]),
-              by simpa [mkB, MSKEState.stageState_setStageState_ne s hstEq] using hAInit,
-              by simpa [mkB, MSKEState.stageState_setStageState_ne s hstEq] using hBFin,
-              by simpa [mkB, MSKEState.stageState_setStageState_ne s hstEq] using hAFin⟩
+            (by simp only [hROp, mskeDDHRespond, hpr.respBlocked st, hpr.bindRespA st,
+              hpr.bindRespB st, hpr.forgeA st, hpr.corruptA, hpr.corruptB, mskeDDHCtx, hblkF, hv,
+              hfaF, beq_false_of_ne (Ne.symm hstEq), Bool.false_eq_true, ↓reduceIte, pmf_norm,
+              PMF.map, mkB, shY, w])
+            fun y' _ sig _ => mskeDDHRel_setStage hr (hSI' _ _ _ _) (by simp [hne, hstSame])
     · exact mskeDDHStep_det (encRespondReply ⟨[], false⟩) s ds
         (by simp only [hLOp, simMSKERespond, hblkF, Bool.false_eq_true, ite_eq_right hv,
-          ↓reduceIte])
-        (by simp only [hROp, mskeDDHRespond, hp.2.1, hp.2.2.2.2.1, hblkF, Bool.false_eq_true,
-          ite_eq_right hv, ↓reduceIte, ProbComp.eval_pure])
-        ⟨hab, hSI, hEq, hAInit, hBFin, hAFin⟩
+          ↓reduceIte, w])
+        (by simp only [hROp, mskeDDHRespond, hpr.respBlocked st, hpr.bindRespA st, mskeDDHCtx,
+          hblkF, Bool.false_eq_true, ite_eq_right hv, ↓reduceIte, ProbComp.eval_pure, w])
+        hr
 
 private theorem mskeDDH_couple_finish {F : PrimeOrderGroupFamily} {S : WordSignatureScheme}
     {n : ℕ} {d : F.Desc} {pkA skA pkB skB : List Bool} {stage : Fin 2}
@@ -449,44 +459,37 @@ private theorem mskeDDH_couple_finish {F : PrimeOrderGroupFamily} {S : WordSigna
     (hr : mskeDDHRel F d stage x y s ds) :
     mskeDDHStepGoal F S n d pkA skA pkB skB stage x y γ ideal
       (if st == 0 then .sendStage0Finish else .sendStage1Finish, req) s ds := by
-  obtain ⟨hab, hSI, hEq, hAInit, hBFin, hAFin⟩ := hr
+  have ⟨hab, hSI, hEq, hAInit, hBFin, _⟩ := hr
   have hpr := mskeDDH_eq_proj hEq
-  have hp := hpr.2.2.2.2.2.2 st
   obtain ⟨_, _, _, _, hLOp, hROp⟩ := mskeDDH_stageOp_eq (F := F) (S := S) (n := n) (d := d)
     (pkA := pkA) (skA := skA) (pkB := pkB) (skB := skB) (stage := stage) st req s ds hab
+  let w1 := decSignedShareMsg.decode (s.stageState st).aSent
   let w2 := decSignedShareMsg.decode req
   by_cases hblk : mskeFinBlocked s st = true
   · exact mskeDDHStep_det (encBool false) s ds
       (by simp only [hLOp, simMSKEFinish, hblk, ↓reduceIte])
-      (by simp only [hROp, mskeDDHFinish, hp.2.2.1, hblk, ↓reduceIte, ProbComp.eval_pure])
-      ⟨hab, hSI, hEq, hAInit, hBFin, hAFin⟩
+      (by simp only [hROp, mskeDDHFinish, hpr.finBlocked st, hblk, ↓reduceIte, ProbComp.eval_pure])
+      hr
   · have hblkF : mskeFinBlocked s st = false := Bool.eq_false_iff.mpr hblk
-    by_cases hv : (encSignedShareMsg (decSignedShareMsg.decode req) == req &&
+    by_cases hv : (encSignedShareMsg w2 == req &&
         S.verify pkB (encMSKEAuthPayload ⟨mskeRespTag st, pkA, pkB, mskeBindFinB s st,
-          (decSignedShareMsg.decode (s.stageState st).aSent).share,
-          (decSignedShareMsg.decode req).share⟩) (decSignedShareMsg.decode req).sig) = true
-    · by_cases hfb : mskeForgeCondB s st (decSignedShareMsg.decode (s.stageState st).aSent).share
-          (decSignedShareMsg.decode req).share = true
+          w1.share, w2.share⟩) w2.sig) = true
+    · by_cases hfb : mskeForgeCondB s st w1.share w2.share = true
       · exact mskeDDHStep_det (encBool false) s ds
           (by simp only [hLOp, simMSKEFinish, hblkF, hv, hfb, Bool.true_and, Bool.false_eq_true,
-            ↓reduceIte])
-          (by simp only [hROp, mskeDDHFinish, hp.2.2.1, hp.2.2.2.2.2.2.1, hp.2.2.2.2.2.2.2.2.1,
-            hp.2.2.2.2.2.2.2.2.2.1, hblkF, hv, hfb, Bool.false_eq_true, ↓reduceIte,
-            ProbComp.eval_pure])
-          ⟨hab, hSI, hEq, hAInit, hBFin, hAFin⟩
-      · have hfbF : mskeForgeCondB s st (decSignedShareMsg.decode (s.stageState st).aSent).share
-            (decSignedShareMsg.decode req).share = false := Bool.eq_false_iff.mpr hfb
-        have hSI' (k : List Bool) : mskeStructInv (s.setStageState st
-            { s.stageState st with
-              aFin := true, aRecv := req, aKey := k,
-              aCorruptAtAccept := s.corruptA || s.corruptB }) :=
-          mskeStructInv_setStage hSI (fun _ => rfl) id
-            (fun h1 ha => hSI.2.1 (by simpa [h1, MSKEState.stageState] using ha))
-            (fun h1 hb => hSI.2.2 (by simpa [h1, MSKEState.stageState] using hb))
+            ↓reduceIte, w1, w2])
+          (by simp only [hROp, mskeDDHFinish, hpr.finBlocked st, hpr.bindFinB st, hpr.forgeB st,
+            hpr.aSent st, mskeDDHCtx, hblkF, hv, hfb, Bool.false_eq_true, ↓reduceIte,
+            ProbComp.eval_pure, w1, w2])
+          hr
+      · have hfbF := Bool.eq_false_iff.mpr hfb
         let kL := F.smul (d, ofBits (s.stageState st).aEph, w2.share)
         let kR := if stage == st then F.encode d ((if ideal then γ else
             (x : ZMod (F.order d)) * (y : ZMod (F.order d))) • F.generator d)
           else F.smul (d, ofBits (ds.st.stageState st).aEph, w2.share)
+        have hSI' := mskeStructInv_setStage hSI (ss := { s.stageState st with
+          aFin := true, aRecv := req, aKey := kL, aCorruptAtAccept := s.corruptA || s.corruptB })
+          (hfin := fun _ => rfl)
         refine mskeDDHStep_det (encBool true)
           (s.setStageState st { s.stageState st with
             aFin := true, aRecv := req, aKey := kL, aCorruptAtAccept := s.corruptA || s.corruptB })
@@ -494,44 +497,35 @@ private theorem mskeDDH_couple_finish {F : PrimeOrderGroupFamily} {S : WordSigna
             aFin := true, aRecv := req, aKey := kR,
             aCorruptAtAccept := s.corruptA || s.corruptB }) }
           (by simp only [hLOp, simMSKEFinish, hblkF, hv, hfbF, Bool.true_and, Bool.false_eq_true,
-            ↓reduceIte, kL, w2])
-          (by simp only [hROp, mskeDDHFinish, hp.2.2.1, hp.2.2.2.2.2.2.1, hp.2.2.2.2.2.2.2.2.1,
-            hp.2.2.2.2.2.2.2.2.2.1, hpr.1, hpr.2.1, hblkF, hv, hfbF, Bool.false_eq_true, ↓reduceIte,
-            ProbComp.eval_pure, kR, w2])
-          ⟨hab, hSI' kL, ?_, ?_, ?_, ?_⟩
-        · by_cases hstEq : st = stage
-          · subst hstEq
-            exact mskeDDH_eq_setStage_self hEq
-              (by conv_lhs => rw [hEq, MSKEState.stageState_setStageState_self])
-          · have hstSame : ds.st.stageState st = s.stageState st := by
-              rw [hEq, MSKEState.stageState_setStageState_ne s (Ne.symm hstEq)]
-            exact mskeDDH_eq_setStage hEq (by
+            ↓reduceIte, kL, w1, w2])
+          (by simp only [hROp, mskeDDHFinish, hpr.finBlocked st, hpr.bindFinB st, hpr.forgeB st,
+            hpr.aSent st, hpr.corruptA, hpr.corruptB, mskeDDHCtx, hblkF, hv, hfbF,
+            Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, kR, w1, w2])
+          (mskeDDHRel_setStage hr hSI' (by
+            by_cases hstEq : st = stage
+            · subst hstEq
+              conv_lhs => rw [hEq, MSKEState.stageState_setStageState_self]
+              simp [kR]
+            · have hstSame : ds.st.stageState st = s.stageState st := by
+                rw [hEq, MSKEState.stageState_setStageState_ne s (Ne.symm hstEq)]
               simp [beq_false_of_ne hstEq, beq_false_of_ne (Ne.symm hstEq), kL, kR, hstSame])
-        · by_cases hstEq : st = stage
-          · subst hstEq
-            simpa using hAInit
-          · simpa [MSKEState.stageState_setStageState_ne s hstEq] using hAInit
-        · by_cases hstEq : st = stage
-          · subst hstEq
-            simpa using hBFin
-          · simpa [MSKEState.stageState_setStageState_ne s hstEq] using hBFin
-        · by_cases hstEq : st = stage
-          · subst hstEq
-            intro _ hnc
-            have hcB : s.corruptB = false := by cases h : s.corruptB <;> simp_all [-hEq]
-            have hAI : (s.stageState st).aInit = true := by
-              cases h : (s.stageState st).aInit <;> simp_all [-hEq, mskeFinBlocked]
-            simp only [mskeForgeCondB, hcB, Bool.not_false, Bool.true_and, Bool.or_eq_false_iff,
-              Bool.not_eq_false', bne_eq_false_iff_eq] at hfbF
-            simp only [MSKEState.stageState_setStageState_self, kL, (hAInit hAI).1,
-              show ofBits (encNat x) = x from Decoder.nat.decode_enc x, w2, hfbF.2,
-              (hBFin hfbF.1.1.1).1, F.smul_encode, smul_smul]
-          · simpa [MSKEState.stageState_setStageState_ne s hstEq] using hAFin
+            (hAFin' := fun hstEq _ _ => by
+              subst hstEq
+              have hcB : s.corruptB = false := by cases h : s.corruptB <;> simp_all [-hEq]
+              have hAI : (s.stageState st).aInit = true := by
+                cases h : (s.stageState st).aInit <;> simp_all [-hEq, mskeFinBlocked]
+              simp only [mskeForgeCondB, hcB, Bool.not_false, Bool.true_and, Bool.or_eq_false_iff,
+                Bool.not_eq_false', bne_eq_false_iff_eq] at hfbF
+              simp only [kL, (hAInit hAI).1,
+                show ofBits (encNat x) = x from Decoder.nat.decode_enc x,
+                w2, hfbF.2, (hBFin hfbF.1.1.1).1, F.smul_encode, smul_smul]))
     · exact mskeDDHStep_det (encBool false) s ds
-        (by simp only [hLOp, simMSKEFinish, hblkF, Bool.false_eq_true, ite_eq_right hv, ↓reduceIte])
-        (by simp only [hROp, mskeDDHFinish, hp.2.2.1, hp.2.2.2.2.2.2.1, hp.2.2.2.2.2.2.2.2.2.1,
-          hblkF, Bool.false_eq_true, ite_eq_right hv, ↓reduceIte, ProbComp.eval_pure])
-        ⟨hab, hSI, hEq, hAInit, hBFin, hAFin⟩
+        (by simp only [hLOp, simMSKEFinish, hblkF, Bool.false_eq_true, ite_eq_right hv, ↓reduceIte,
+          w1, w2])
+        (by simp only [hROp, mskeDDHFinish, hpr.finBlocked st, hpr.bindFinB st, hpr.aSent st,
+          mskeDDHCtx, hblkF, Bool.false_eq_true, ite_eq_right hv, ↓reduceIte, ProbComp.eval_pure,
+          w1, w2])
+        hr
 
 private theorem mskeDDH_couple_oracle {F : PrimeOrderGroupFamily} {S : WordSignatureScheme}
     {n : ℕ} {d : F.Desc} {pkA skA pkB skB : List Bool} {stage : Fin 2}
@@ -540,15 +534,14 @@ private theorem mskeDDH_couple_oracle {F : PrimeOrderGroupFamily} {S : WordSigna
     (hop : op = .getParams ∨ op = .revealStage ∨ op = .corrupt)
     (hr : mskeDDHRel F d stage x y s ds) :
     mskeDDHStepGoal F S n d pkA skA pkB skB stage x y γ ideal (op, req) s ds := by
-  obtain ⟨hab, hSI, hEq, hAInit, hBFin, hAFin⟩ := hr
+  have ⟨hab, hSI, hEq, hAInit, hBFin, hAFin⟩ := hr
   have hpr := mskeDDH_eq_proj hEq
   cases op with
   | getParams =>
     exact mskeDDHStep_det (encAKEPublic F.Desc F.encDesc ⟨d, pkA, pkB⟩) s ds rfl
-      (by simp [mskeDDHHandler, hab]) ⟨hab, hSI, hEq, hAInit, hBFin, hAFin⟩
+      (by simp [mskeDDHHandler, mskeDDHCtx, hab]) hr
   | revealStage =>
     rcases hsq : decMSKEStageQuery.decode req with ⟨r, st⟩
-    have hp := hpr.2.2.2.2.2.2 st
     by_cases hfin : (s.stageState st).finOf r = true
     · by_cases hstEq : st = stage
       · subst hstEq
@@ -558,53 +551,45 @@ private theorem mskeDDH_couple_oracle {F : PrimeOrderGroupFamily} {S : WordSigna
           supp_cases hm
           refine ⟨hSI1, ?_⟩
           cases r <;> simp [MSKEStageState.markRevealed]
-        · simp only [mskeDDHHandler, mskeDDHOracleHandler, hab, reduceCtorEq, beq_self_eq_true,
-            beq_iff_eq, Bool.false_eq_true, ↓reduceIte, hsq, hp.2.2.2.2.2.2.2.2.2.2.1, hfin,
+        · simp only [mskeDDHHandler, mskeDDHOracleHandler, mskeDDHCtx, hab, reduceCtorEq,
+            beq_self_eq_true, beq_iff_eq, Bool.false_eq_true, ↓reduceIte, hsq, hpr.finOf st, hfin,
             ProbComp.eval_pure] at hm
           supp_cases hm
           rfl
       · have hne' : (stage == st) = false := beq_false_of_ne (Ne.symm hstEq)
         have hstSame : ds.st.stageState st = s.stageState st := by
           rw [hEq, MSKEState.stageState_setStageState_ne s (Ne.symm hstEq)]
-        refine mskeDDHStep_det ((s.stageState st).keyOf r)
+        have hSI' : mskeStructInv (s.setStageState st ((s.stageState st).markRevealed r)) := by
+          cases r <;> exact mskeStructInv_setStage hSI
+        exact mskeDDHStep_det ((s.stageState st).keyOf r)
           (s.setStageState st ((s.stageState st).markRevealed r))
           { ds with st := (ds.st.setStageState st ((ds.st.stageState st).markRevealed r)) }
           (by simp only [mskePreChallenger, mskeSimChallenger, hsq, hfin, ↓reduceIte])
-          (by simp only [mskeDDHHandler, mskeDDHOracleHandler, hab, reduceCtorEq, beq_self_eq_true,
-            beq_iff_eq, Bool.false_eq_true, ↓reduceIte, hsq, hstSame, hfin, hne',
-            ProbComp.eval_pure])
-          ⟨hab, mskeStructInv_setStage hSI (by cases r <;> exact id) (by cases r <;> exact id)
-            (fun h1 ha => by
-              subst h1
-              cases r <;> exact hSI.2.1 ha)
-            (fun h1 hb => by
-              subst h1
-              cases r <;> exact hSI.2.2 hb),
-            mskeDDH_eq_setStage hEq (by simp [beq_false_of_ne hstEq, hstSame]),
-            by simpa [MSKEState.stageState_setStageState_ne s hstEq] using hAInit,
-            by simpa [MSKEState.stageState_setStageState_ne s hstEq] using hBFin,
-            by simpa [MSKEState.stageState_setStageState_ne s hstEq] using hAFin⟩
+          (by simp only [mskeDDHHandler, mskeDDHOracleHandler, mskeDDHCtx, hab, reduceCtorEq,
+            beq_self_eq_true, beq_iff_eq, Bool.false_eq_true, ↓reduceIte, hsq, hstSame, hfin,
+            hne', ProbComp.eval_pure])
+          (mskeDDHRel_setStage hr hSI' (by simp [beq_false_of_ne hstEq, hstSame]))
     · exact mskeDDHStep_det [] s ds
         (by simp only [mskePreChallenger, mskeSimChallenger, hsq, ite_eq_right hfin])
-        (by simp only [mskeDDHHandler, mskeDDHOracleHandler, hab, reduceCtorEq, beq_self_eq_true,
-          beq_iff_eq, Bool.false_eq_true, ↓reduceIte, hsq, hp.2.2.2.2.2.2.2.2.2.2.1,
+        (by simp only [mskeDDHHandler, mskeDDHOracleHandler, mskeDDHCtx, hab, reduceCtorEq,
+          beq_self_eq_true, beq_iff_eq, Bool.false_eq_true, ↓reduceIte, hsq, hpr.finOf st,
           ite_eq_right hfin, ProbComp.eval_pure])
-        ⟨hab, hSI, hEq, hAInit, hBFin, hAFin⟩
+        hr
   | corrupt =>
-    cases hr : decRole.decode req with
+    cases hrole : decRole.decode req with
     | left =>
       refine mskeDDHStep_det skA { s with corruptA := true }
         { ds with st := { ds.st with corruptA := true } }
-        (by simp [mskePreChallenger, mskeSimChallenger, hr])
-        (by simp [mskeDDHHandler, mskeDDHOracleHandler, hab, hr])
+        (by simp [mskePreChallenger, mskeSimChallenger, hrole])
+        (by simp [mskeDDHHandler, mskeDDHOracleHandler, mskeDDHCtx, hab, hrole])
         ⟨hab, hSI, ?_, hAInit, hBFin, hAFin⟩
       rw [hEq]
       fin_cases stage <;> rfl
     | right =>
       refine mskeDDHStep_det skB { s with corruptB := true }
         { ds with st := { ds.st with corruptB := true } }
-        (by simp [mskePreChallenger, mskeSimChallenger, hr])
-        (by simp [mskeDDHHandler, mskeDDHOracleHandler, hab, hr])
+        (by simp [mskePreChallenger, mskeSimChallenger, hrole])
+        (by simp [mskeDDHHandler, mskeDDHOracleHandler, mskeDDHCtx, hab, hrole])
         ⟨hab, hSI, ?_, hAInit, hBFin, hAFin⟩
       rw [hEq]
       fin_cases stage <;> rfl
@@ -616,31 +601,18 @@ private theorem mskeDDH_couple_testStage {F : PrimeOrderGroupFamily} {S : WordSi
     (req : List Bool) (s : MSKEState) (ds : MSKEDDHSimState)
     (hr : mskeDDHRel F d stage x y s ds) :
     mskeDDHStepGoal F S n d pkA skA pkB skB stage x y γ ideal (.testStage, req) s ds := by
-  obtain ⟨hab, hSI, hEq, hAInit, hBFin, hAFin⟩ := hr
+  have ⟨hab, hSI, hEq, hAInit, hBFin, hAFin⟩ := hr
   have hpr := mskeDDH_eq_proj hEq
   rcases hsq : decMSKEStageQuery.decode req with ⟨r, st⟩
-  have hp := hpr.2.2.2.2.2.2 st
   let cAcc := if r == .left then (s.stageState st).aCorruptAtAccept
     else (s.stageState st).bCorruptAtAccept
-  have hROp (uW vW wW : List Bool) : ProbComp.eval (mskeDDHHandler F S
-      ⟨n, d, stage, pkA, skA, pkB, skB, uW, vW, wW⟩ (.testStage, req) ds) =
-      if !s.tested && (s.stageState st).finOf r then
-        if st != stage || cAcc then PMF.pure ([], { ds with aborted := true })
-        else PMF.pure (encSilentOption encBits (some wW),
-          { ds with st := { ds.st with tested := true, testRole := r, testStage := st } })
-      else PMF.pure ([], ds) := by
-    simp only [mskeDDHHandler, mskeDDHOracleHandler, hab, reduceCtorEq, beq_iff_eq, hpr.2.2.1,
-      hsq, hp.2.2.2.2.2.2.2.2.2.2.1, hp.2.2.2.2.2.2.2.2.2.2.2.1, hp.2.2.2.2.2.2.2.2.2.2.2.2,
-      Bool.false_eq_true, ↓reduceIte, cAcc]
-    cases s.tested <;> cases (s.stageState st).finOf r <;>
-      simp [apply_ite ProbComp.eval, ProbComp.eval_pure]
   by_cases hgo : (!s.tested && (s.stageState st).finOf r) = true
   · obtain ⟨ht, hfin⟩ : s.tested = false ∧ (s.stageState st).finOf r = true := by simpa using hgo
     by_cases habT : (st != stage || cAcc) = true
     · refine Or.inr ⟨fun _ _ hm => ?_, fun _ _ hm => ?_⟩
       · have hSI1 := mskeStructInv_pres _ _ _ _ _ _ _ _ _ _ _ _ _ _ hSI _ _ hm
-        simp only [mskePreChallenger, mskeSimChallenger, ht, Bool.false_eq_true, hsq, hfin,
-          ↓reduceIte] at hm
+        simp only [mskePreChallenger, mskeSimChallenger, mskeDDHDK, ht, Bool.false_eq_true, hsq,
+          hfin, ↓reduceIte] at hm
         cases ideal <;> simp only [Bool.false_eq_true, ↓reduceIte] at hm
         all_goals
           supp_cases hm
@@ -650,30 +622,44 @@ private theorem mskeDDH_couple_testStage {F : PrimeOrderGroupFamily} {S : WordSi
             exact Or.inr (by cases r <;> simp_all [-hEq, cAcc, mskeFreshBool,
               MSKEStageState.freshBool, MSKEStageState.finOf, MSKEState.stageState])
           · exact Or.inl hstEq
-      · simp only [hROp, hgo, habT, ↓reduceIte] at hm
+      · simp only [cAcc, beq_iff_eq] at habT
+        simp only [mskeDDHHandler, mskeDDHOracleHandler, mskeDDHCtx, hab, reduceCtorEq, beq_iff_eq,
+          hpr.tested, hsq, hpr.finOf st, hpr.aCorruptAtAccept st, hpr.bCorruptAtAccept st, ht, hfin,
+          Bool.false_eq_true, habT, ↓reduceIte, ProbComp.eval_pure] at hm
         supp_cases hm
         rfl
     · have ⟨hstEq, hcF⟩ : st = stage ∧ cAcc = false := by
         cases h1 : (st != stage) <;> cases h2 : cAcc <;> simp_all [-hEq]
       subst hstEq
+      simp only [cAcc, beq_iff_eq] at hcF
       have hKey : (s.stageState st).keyOf r = F.encode d
           (((x : ZMod (F.order d)) * (y : ZMod (F.order d))) • F.generator d) := by
-        cases r <;> first | exact hAFin hfin (by simpa [cAcc] using hcF) | exact (hBFin hfin).2.2.2
+        cases r
+        · exact hAFin hfin hcF
+        · have ⟨_, _, _, hKeyB⟩ := hBFin hfin
+          exact hKeyB
       refine mskeDDHStep_det (encSilentOption encBits (some (F.encode d ((if ideal then γ else
           (x : ZMod (F.order d)) * (y : ZMod (F.order d))) • F.generator d))))
         { s with tested := true, testRole := r, testStage := st }
         { ds with st := { ds.st with tested := true, testRole := r, testStage := st } }
-        (by cases ideal <;> simp only [mskePreChallenger, mskeSimChallenger, ht,
+        (by cases ideal <;> simp only [mskePreChallenger, mskeSimChallenger, mskeDDHDK, ht,
           Bool.false_eq_true, hsq, hfin, ↓reduceIte, PMF.pure_map, hKey])
-        (by simp only [hROp, hgo, ite_eq_right habT, ↓reduceIte])
-        ⟨hab, ⟨fun _ => hfin, hSI.2.1, hSI.2.2⟩, ?_, hAInit, hBFin, hAFin⟩
-      rw [hEq]
-      fin_cases st <;> rfl
+        (by simp only [mskeDDHHandler, mskeDDHOracleHandler, mskeDDHCtx, hab, reduceCtorEq,
+          beq_iff_eq, hpr.tested, hsq, hpr.finOf st, hpr.aCorruptAtAccept st,
+          hpr.bCorruptAtAccept st, ht, hfin, bne_self_eq_false, Bool.false_or, hcF,
+          Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure])
+        ⟨hab, ⟨fun _ => hfin, hSI.2.1, hSI.2.2⟩,
+          (by
+            rw [hEq]
+            fin_cases st <;> rfl),
+          hAInit, hBFin, hAFin⟩
   · exact mskeDDHStep_det [] s ds
       (by cases h1 : s.tested <;> cases h2 : (s.stageState st).finOf r <;>
         simp_all [-hEq, mskePreChallenger, mskeSimChallenger])
-      (by simp only [hROp, ite_eq_right hgo])
-      ⟨hab, hSI, hEq, hAInit, hBFin, hAFin⟩
+      (by cases h1 : s.tested <;> cases h2 : (s.stageState st).finOf r <;>
+        simp_all [-hEq, mskeDDHHandler, mskeDDHOracleHandler,
+          hpr.tested, hpr.finOf st, ProbComp.eval_pure])
+      hr
 
 /-! ### Relational coupling and Hop 3 bound (`advantage_simMSKEGame_ddh_le`) -/
 
@@ -698,16 +684,11 @@ private theorem mskePreChallenger_couple_ddh (F : PrimeOrderGroupFamily) (S : Wo
       prog {}).map (fun out => out.1 && !out.2.aborted && out.2.st.tested &&
         mskeFreshBool out.2.st && (out.2.st.testStage == stage)) := by
   intro α β uWord vWord wWord dK ctx
-  refine ProbOracleComp.runWith_map_eq_of_rel_dead
-    (mskePreChallenger F S n d pkA skA pkB skB stage (PMF.pure x) (PMF.pure y) dK)
-    (fun q ds => ProbComp.eval (mskeDDHHandler F S ctx q ds)) (mskeDDHRel F d stage x y)
-    (mskeDDHDead1 stage) (fun ds => ds.aborted = true)
-    (fun out => out.1 && out.2.tested && mskeFreshBool out.2 && (out.2.testStage == stage))
-    (fun out => out.1 && !out.2.aborted && out.2.st.tested && mskeFreshBool out.2.st &&
-      (out.2.st.testStage == stage))
+  refine ProbOracleComp.runWith_map_eq_of_rel_dead _ _ (mskeDDHRel F d stage x y)
+    (mskeDDHDead1 stage) (fun ds => ds.aborted = true) _ _
     (fun b s ds ⟨hab, _, hEq, _⟩ => by
-      have hp := mskeDDH_eq_proj hEq
-      simp only [hab, Bool.not_false, Bool.and_true, hp.2.2.1, hp.2.2.2.2.1, hp.2.2.2.2.2.1])
+      have hpr := mskeDDH_eq_proj hEq
+      simp only [hab, Bool.not_false, Bool.and_true, hpr.tested, hpr.testStage, hpr.fresh])
     (fun b s ⟨_, hdead⟩ => by
       by_cases hts : s.testStage = stage
       · rcases hdead with ⟨_, hne | hnf⟩ | h | h | ⟨hf, hc⟩ | ⟨hf, hc⟩ <;>
@@ -721,20 +702,18 @@ private theorem mskePreChallenger_couple_ddh (F : PrimeOrderGroupFamily) (S : Wo
       exact hab)
     (fun ⟨op, req⟩ s ds hr => by
       cases op with
-      | getParams => exact mskeDDH_couple_oracle _ req s ds (.inl rfl) hr
+      | getParams | revealStage | corrupt =>
+        exact mskeDDH_couple_oracle _ req s ds (by decide) hr
       | sendStage0Init => exact mskeDDH_couple_init 0 req s ds hr
       | sendStage0Respond => exact mskeDDH_couple_respond 0 req s ds hr
       | sendStage0Finish => exact mskeDDH_couple_finish 0 req s ds hr
       | sendStage1Init => exact mskeDDH_couple_init 1 req s ds hr
       | sendStage1Respond => exact mskeDDH_couple_respond 1 req s ds hr
       | sendStage1Finish => exact mskeDDH_couple_finish 1 req s ds hr
-      | revealStage | corrupt =>
-        exact mskeDDH_couple_oracle _ req s ds (by decide) hr
       | testStage => exact mskeDDH_couple_testStage req s ds hr)
-    prog {} {} ⟨rfl, ⟨by simp, by simp, by simp⟩, by fin_cases stage <;> rfl,
-      by fin_cases stage <;> simp [MSKEState.stageState],
-      by fin_cases stage <;> simp [MSKEState.stageState],
-      by fin_cases stage <;> simp [MSKEState.stageState]⟩
+    prog {} {} ⟨rfl, by simp [mskeStructInv], by fin_cases stage <;> rfl,
+      by simp [MSKEState.stageState], by simp [MSKEState.stageState],
+      by simp [MSKEState.stageState]⟩
 
 private noncomputable def mskeStageGame (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)
     (setup : ℕ → PMF F.Desc) (adversary : MSKEAdversary) (n : ℕ) (ideal : Bool)
@@ -757,21 +736,16 @@ private theorem simMSKEGame_succProbability_sum (F : PrimeOrderGroupFamily)
   have hENN : simMSKEGame F S setup true true
       (fun d => if ideal then some ((twoStageSignedDH F S).idealKey d) else none)
       adversary n true = ∑ stage : Fin 2, mskeStageGame F S setup adversary n ideal stage true := by
-    simp only [simMSKEGame, mskeStageGame, PMF.bind_apply, PMF.map_apply]
-    rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-    refine tsum_congr fun d => ?_
-    rw [← Finset.mul_sum, ← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-    refine congrArg _ (tsum_congr fun kA => ?_)
-    rw [← Finset.mul_sum, ← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-    refine congrArg _ (tsum_congr fun kB => ?_)
-    rw [← Finset.mul_sum, ← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-    refine congrArg _ (tsum_congr fun ⟨b, s⟩ => ?_)
-    cases hb : b && s.tested && mskeFreshBool s with
-    | false => simp
-    | true =>
-      rw [Finset.sum_eq_single s.testStage (fun st _ hne => by simp [beq_false_of_ne hne.symm])
-        (fun h => (h (Finset.mem_univ _)).elim)]
-      simp
+    simp only [simMSKEGame, mskeStageGame, PMF.bind_apply, PMF.map_apply, Fin.sum_univ_two,
+      ← Summable.tsum_add CompleteLattice.summable CompleteLattice.summable, ← mul_add]
+    refine tsum_congr fun d => congrArg _ (tsum_congr fun kA => congrArg _ (tsum_congr fun kB =>
+      congrArg _ (tsum_congr fun ⟨b, s⟩ => ?_)))
+    have hst : s.testStage = 0 ∨ s.testStage = 1 := by
+      generalize s.testStage = t
+      fin_cases t <;> simp
+    cases hb : b && s.tested && mskeFreshBool s
+    · simp
+    · rcases hst with hst | hst <;> simp [hst]
   have hR := congrArg ENNReal.toReal hENN
   rw [ENNReal.toReal_sum (fun _ _ => PMF.apply_ne_top _ _)] at hR
   simpa only [Game.coe_succProbability] using hR
@@ -799,61 +773,38 @@ private theorem mskeStageGame_advantage_ddh_le (F : PrimeOrderGroupFamily)
       (ProbComp.eval (F.sampleExp n d)).bind fun x =>
         (ProbComp.eval (F.sampleExp n d)).bind fun y =>
           body d (x : ZMod (F.order d)) (y : ZMod (F.order d)) := by
+    simp only [mskeStageGame]
     refine congrArg (PMF.bind (setup n)) (funext fun d => ?_)
-    trans (ProbComp.eval (S.keyGen n)).bind fun ⟨pkA, skA⟩ =>
-      (ProbComp.eval (S.keyGen n)).bind fun ⟨pkB, skB⟩ =>
+    have hSim (pkA skA pkB skB : List Bool) :
+        (ProbOracleComp.runWith (simMSKEChallenger F S n d pkA skA pkB skB true true
+          (if ideal then some ((twoStageSignedDH F S).idealKey d) else none))
+          (adversary n []) {}).map (fun out => out.1 && out.2.tested && mskeFreshBool out.2 &&
+            (out.2.testStage == stage)) =
         (ProbComp.eval (F.sampleExp n d)).bind fun x =>
           (ProbComp.eval (F.sampleExp n d)).bind fun y =>
             (ProbOracleComp.runWith (mskePreChallenger F S n d pkA skA pkB skB stage
               (PMF.pure x) (PMF.pure y)
               (if ideal then some ((twoStageSignedDH F S).idealKey d) else none))
-              (adversary n []) {}).map fun out =>
-                out.1 && out.2.tested && mskeFreshBool out.2 && (out.2.testStage == stage)
-    · refine congrArg (PMF.bind _) (funext fun ⟨pkA, skA⟩ =>
-        congrArg (PMF.bind _) (funext fun ⟨pkB, skB⟩ => ?_))
-      dsimp only
+              (adversary n []) {}).map (fun out => out.1 && out.2.tested && mskeFreshBool out.2 &&
+                (out.2.testStage == stage)) := by
       rw [← mskePreChallenger_eq_sim F S n d pkA skA pkB skB stage,
         mskePreChallenger_presample_x, PMF.map_bind]
-      exact congrArg (PMF.bind _) (funext fun x => by rw [mskePreChallenger_presample_y,
-        PMF.map_bind])
-    · have hSwap (f : List Bool × List Bool → List Bool × List Bool → ℕ → ℕ → Game) :
-          ((ProbComp.eval (S.keyGen n)).bind fun kA => (ProbComp.eval (S.keyGen n)).bind fun kB =>
-            (ProbComp.eval (F.sampleExp n d)).bind fun x =>
-              (ProbComp.eval (F.sampleExp n d)).bind fun y => f kA kB x y) =
-          ((ProbComp.eval (F.sampleExp n d)).bind fun x =>
-            (ProbComp.eval (F.sampleExp n d)).bind fun y =>
-              (ProbComp.eval (S.keyGen n)).bind fun kA =>
-                (ProbComp.eval (S.keyGen n)).bind fun kB => f kA kB x y) := by pmf_swap
-      rw [hSwap]
-      refine congrArg (PMF.bind _) (funext fun x => congrArg (PMF.bind _) (funext fun y => ?_))
-      cases ideal
-      · simp only [body, Bool.false_eq_true, ↓reduceIte, hdist]
-        refine congrArg (PMF.bind _) (funext fun ⟨pkA, skA⟩ =>
-          congrArg (PMF.bind _) (funext fun ⟨pkB, skB⟩ => ?_))
-        simpa only [Bool.false_eq_true, ↓reduceIte] using
-          mskePreChallenger_couple_ddh F S n d pkA skA pkB skB stage x y 0 false (adversary n [])
-      · simp only [body, ↓reduceIte, hdist]
-        have hPreK (pkA skA pkB skB : List Bool) :
-            (ProbOracleComp.runWith (mskePreChallenger F S n d pkA skA pkB skB stage (PMF.pure x)
-              (PMF.pure y) (some ((twoStageSignedDH F S).idealKey d))) (adversary n []) {}).map
-              (fun out => out.1 && out.2.tested && mskeFreshBool out.2 &&
-                (out.2.testStage == stage)) =
-            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun γ =>
-              (ProbOracleComp.runWith (fun q ds => ProbComp.eval (mskeDDHHandler F S
-                ⟨n, d, stage, pkA, skA, pkB, skB,
-                  F.encode d ((x : ZMod (F.order d)) • F.generator d),
-                  F.encode d ((y : ZMod (F.order d)) • F.generator d),
-                  F.encode d (γ • F.generator d)⟩ q ds)) (adversary n []) {}).map
-                (fun out => out.1 && !out.2.aborted && out.2.st.tested &&
-                  mskeFreshBool out.2.st && (out.2.st.testStage == stage)) := by
-          rw [show (twoStageSignedDH F S).idealKey d =
-            (PMF.uniformOfFintype (ZMod (F.order d))).map (fun γ => F.encode d (γ • F.generator d))
-            from rfl, mskePreChallenger_presample_k, PMF.map_bind]
-          refine congrArg (PMF.bind _) (funext fun γ => ?_)
-          simpa only [↓reduceIte] using
-            mskePreChallenger_couple_ddh F S n d pkA skA pkB skB stage x y γ true (adversary n [])
-        simp_rw [hPreK]
-        pmf_swap
+      exact congrArg (PMF.bind _) (funext fun x => by
+        rw [mskePreChallenger_presample_y, PMF.map_bind])
+    simp_rw [hSim]
+    peel_binds x y
+    cases ideal
+    · simp only [body, Bool.false_eq_true, ↓reduceIte, hdist]
+      peel_binds kA kB
+      simpa only [Bool.false_eq_true, ↓reduceIte] using
+        mskePreChallenger_couple_ddh F S n d kA.1 kA.2 kB.1 kB.2 stage x y 0 false (adversary n [])
+    · simp only [body, ↓reduceIte, hdist]
+      simp_rw [show (twoStageSignedDH F S).idealKey d =
+          (PMF.uniformOfFintype (ZMod (F.order d))).map (fun γ => F.encode d (γ • F.generator d))
+          from rfl, mskePreChallenger_presample_k, PMF.map_bind]
+      peel_binds kA kB γ
+      simpa only [↓reduceIte] using
+        mskePreChallenger_couple_ddh F S n d kA.1 kA.2 kB.1 kB.2 stage x y γ true (adversary n [])
   have hR : (if ideal then F.ddhRandomGame setup dist n else F.ddhRealGame setup dist n) =
       (setup n).bind fun d => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β => body d α β := by
@@ -888,25 +839,18 @@ theorem advantage_simMSKEGame_ddh_le (F : PrimeOrderGroupFamily) (S : WordSignat
           (F.ddhRealGame setup (dist stage) n)
           (F.ddhRandomGame setup (dist stage) n) +
       8 / (2 : ℝ≥0) ^ n := by
-  have hNN : Game.advantage
-      (simMSKEGame F S setup true true (fun _ => none) adversary n)
-      (simMSKEGame F S setup true true
-        (fun d => some ((twoStageSignedDH F S).idealKey d)) adversary n) ≤
-      ∑ stage : Fin 2, Game.advantage (mskeStageGame F S setup adversary n false stage)
-        (mskeStageGame F S setup adversary n true stage) := by
-    rw [← NNReal.coe_le_coe, NNReal.coe_sum, Game.coe_advantage]
-    have hF := simMSKEGame_succProbability_sum F S setup adversary n false
-    have hT := simMSKEGame_succProbability_sum F S setup adversary n true
-    simp only [Bool.false_eq_true, ↓reduceIte] at hF
-    simp only [↓reduceIte] at hT
-    rw [hF, hT, ← Finset.sum_sub_distrib]
-    exact (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun _ _ => by
-      rw [Game.coe_advantage])
   calc Game.advantage (simMSKEGame F S setup true true (fun _ => none) adversary n)
         (simMSKEGame F S setup true true
           (fun d => some ((twoStageSignedDH F S).idealKey d)) adversary n)
       ≤ ∑ stage : Fin 2, Game.advantage (mskeStageGame F S setup adversary n false stage)
-          (mskeStageGame F S setup adversary n true stage) := hNN
+          (mskeStageGame F S setup adversary n true stage) := by
+        rw [← NNReal.coe_le_coe, NNReal.coe_sum, Game.coe_advantage]
+        have hF := simMSKEGame_succProbability_sum F S setup adversary n false
+        have hT := simMSKEGame_succProbability_sum F S setup adversary n true
+        simp only [Bool.false_eq_true, ↓reduceIte] at hF hT
+        rw [hF, hT, ← Finset.sum_sub_distrib]
+        exact (Finset.abs_sum_le_sum_abs _ _).trans
+          (Finset.sum_le_sum fun _ _ => (Game.coe_advantage _ _).le)
     _ ≤ ∑ stage : Fin 2,
           (Game.advantage (F.ddhRealGame setup (dist stage) n)
             (F.ddhRandomGame setup (dist stage) n) +
@@ -915,16 +859,15 @@ theorem advantage_simMSKEGame_ddh_le (F : PrimeOrderGroupFamily) (S : WordSignat
           (hdist st)
         have hT := mskeStageGame_advantage_ddh_le F S setup adversary n st true (dist st)
           (hdist st)
-        simp only [Bool.false_eq_true, ↓reduceIte] at hF
-        simp only [↓reduceIte] at hT
+        simp only [Bool.false_eq_true, ↓reduceIte] at hF hT
         game_trans F.ddhRealGame setup (dist st) n,
           F.ddhRandomGame setup (dist st) n using [hF, le_rfl, hT]
     _ = ∑ stage : Fin 2,
           Game.advantage (F.ddhRealGame setup (dist stage) n)
             (F.ddhRandomGame setup (dist stage) n) +
         8 / (2 : ℝ≥0) ^ n := by
-        rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin]
-        simp only [nsmul_eq_mul, Nat.cast_ofNat]
+        simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+          nsmul_eq_mul, Nat.cast_ofNat]
         ring
 
 end Cslib.Crypto.Protocols.AKE
