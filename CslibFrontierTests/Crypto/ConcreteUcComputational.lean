@@ -8,10 +8,15 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
+import CslibFrontier.Crypto.Protocols.UC.EmulationConcrete
 import CslibFrontier.Crypto.Protocols.UC.RuntimeCompositionConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
+import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.StatisticalDistance.BindBad
+import CslibFrontier.Tactic.RealizePPT
 
 set_option linter.privateModule false
 
@@ -25,8 +30,12 @@ parameterized `< 1` sharpness bounds from `exists_sampled_exec_sharpness`,
 `exists_runtime_concreteWitness_sharpness`, and `exists_ppt_concreteWitness_sharpness` (including
 `¬ ConcreteEmulates` and `¬ EmulatesOn` refutations), finite-control zero-state rejection for
 `WithinRuntime`, concrete `PPT/Concrete.lean` dummy-adversary lifting
-(`ConcreteWitness.of_dummy_ppt` → `of_pptBudget_runtime` / `toWitness_pptBudget`), and a concrete
-`< 1` `ROCommitment` runtime bound check.
+(`ConcreteWitness.of_dummy_ppt` → `of_pptBudget_runtime` / `toWitness_pptBudget`), a concrete
+`< 1` `ROCommitment` runtime bound check, and a positive/negative separation witness comparing
+adversary-budgeted `ConcreteProfile.ofFullRuntime` / `toWitness_fullRuntime` /
+`toEmulatesOn_fullRuntime` against environment-only `ConcreteProfile.ofRuntime` on an
+unconditional query-bounded secret-guessing protocol over `Profile.all` with bounded-reply control
+port `unitPort`.
 -/
 
 namespace ConcreteUcComputationalTests
@@ -529,5 +538,417 @@ example {n : ℕ} {I O N₁ R₁ N₂ R₂ Q R : Type}
   obtain ⟨cN, dN, -, -, hW_run⟩ := ConcreteWitness.of_pptBudget_runtime hW_ppt (fun _ => le_rfl)
   exact ⟨minCap, c, d, cN, dN, hpoly,
     ConcreteWitness.toWitness_pptBudget hpoly hW_ppt (hneg c d), hW_run⟩
+
+/-! ### Positive and negative separation witnesses for `ofFullRuntime` vs `ofRuntime` -/
+
+private def crackedNetPort : WordPort (RoutedNetQ 1 Unit (List Bool)) (RoutedNetR Bool Unit) :=
+  WordPort.sum unitPartyPort ⟨encBits, Decoder.bits, encUnit, Decoder.unit⟩
+
+private noncomputable def crackedProto : Protocol 1 Unit Bool (List Bool) Unit := fun κ C =>
+  if C = ∅ then
+    { State := List Bool × Bool
+      init := (fun s => (s, false)) <$> BitString.sampleList κ
+      handle
+        | .inl _ => fun (s, c) => pure (some c, (s, c))
+        | .inr g => fun (s, c) => pure ((), (s, c || decide (g = s))) }
+  else
+    { State := Unit
+      init := pure ()
+      handle
+        | .inl _ => fun () => pure (some false, ())
+        | .inr _ => fun () => pure ((), ()) }
+
+private def silentCrackedProto : Protocol 1 Unit Bool (List Bool) Unit := fun _ _ =>
+  { State := Unit
+    init := pure ()
+    handle
+      | .inl _ => fun () => pure (some false, ())
+      | .inr _ => fun () => pure ((), ()) }
+
+private theorem length_crackedNet_reply_le
+    (q : (Fin 1 × Unit) ⊕ RoutedNetQ 1 Unit (List Bool))
+    (r : execSpec 1 Unit Bool (RoutedNetQ 1 Unit (List Bool)) (RoutedNetR Bool Unit) q) :
+    ((WordInterface.exec unitPartyPort crackedNetPort).reply q r).length ≤ 3 := by
+  rcases q with _ | _
+  · change (unitPartyPort.reply r).length ≤ 3
+    rcases r with _ | _ | _ <;> decide
+  · change (crackedNetPort.reply r).length ≤ 3
+    match r with
+    | .inl none => decide
+    | .inl (some false) => decide
+    | .inl (some true) => decide
+    | .inr () => decide
+
+private theorem closeTo_cracked_runFrom (κ : ℕ) :
+    ∀ {N : ℕ}
+      (prog : ProbOracleComp
+        (execSpec 1 Unit Bool (RoutedNetQ 1 Unit (List Bool)) (RoutedNetR Bool Unit)) Bool),
+      ProbOracleComp.IsQueryBounded prog N →
+      CloseTo
+        ((BitString.uniformList κ).bind fun s =>
+          (Machine.closeEval
+            ((corruptRouter ∅ (crackedProto κ ∅)).runFrom prog (s, false))).map Prod.fst)
+        ((Machine.closeEval
+          ((corruptRouter ∅ (silentCrackedProto κ ∅)).runFrom prog ())).map Prod.fst)
+        ((N : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ κ) := by
+  intro N prog hN
+  induction prog using OracleComp.induction generalizing N with
+  | pure b =>
+    uc_norm
+    dsimp only
+    rw [PMF.bind_const]
+    exact (CloseTo.refl _).mono (zero_le : (0 : ℝ≥0∞) ≤ _)
+  | query_bind q cont ih =>
+    simp only [PFunctor.FreeM.bind_eq_bind] at hN ⊢
+    obtain ⟨hle, hcontN⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hN
+    rcases q with k | q₀
+    · rw [show OracleComp.query (Sum.inl k) = ProbOracleComp.sample (ProbComp.unifFin k) from rfl]
+      uc_norm
+      rw [PMF.bind_comm]
+      exact (CloseTo.bind (CloseTo.refl _) fun a _ => ih a (hcontN a)).mono
+        (by simp only [Sum.elim_inl, Nat.sub_zero, zero_add, le_rfl])
+    · obtain ⟨N', rfl⟩ : ∃ N', N = N' + 1 := ⟨N - 1, (Nat.sub_add_cancel hle).symm⟩
+      rw [show OracleComp.query (Sum.inr q₀) = ProbOracleComp.query q₀ from rfl]
+      uc_norm
+      rcases q₀ with ⟨i, ⟨⟩⟩ | (⟨i, ⟨⟩⟩ | g)
+      · have hstep : ∀ s, Machine.closeEval (((corruptRouter ∅ (crackedProto κ ∅)).handle
+            (.inl (i, ()))).run (s, false)) = PMF.pure (some false, (s, false)) := fun s => by
+          rw [corruptRouter_handle_inl_of_notMem _ _ (Finset.notMem_empty i)]
+          rfl
+        have hstepS : Machine.closeEval (((corruptRouter ∅ (silentCrackedProto κ ∅)).handle
+            (.inl (i, ()))).run ()) = PMF.pure (some false, ()) := by
+          rw [corruptRouter_handle_inl_of_notMem _ _ (Finset.notMem_empty i)]
+          rfl
+        uc_norm! [hstep, hstepS]
+        exact (ih (some false) (by simpa using hcontN (some false))).mono
+          (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.le_succ N')) (zero_le : (0 : ℝ≥0∞) ≤ _))
+      · uc_norm! [corruptRouter_handle_inr_inl_of_notMem _ _ (Finset.notMem_empty i)]
+        exact (ih (.inl none) (by simpa using hcontN (.inl none))).mono
+          (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.le_succ N')) (zero_le : (0 : ℝ≥0∞) ≤ _))
+      · have hL : ∀ s, Machine.closeEval (((corruptRouter ∅ (crackedProto κ ∅)).handle
+            (.inr (.inr g))).run (s, false)) = PMF.pure (.inr (), (s, decide (g = s))) :=
+          fun s => by
+            rw [corruptRouter_handle_inr_inr]
+            rfl
+        have hR : Machine.closeEval (((corruptRouter ∅ (silentCrackedProto κ ∅)).handle
+            (.inr (.inr g))).run ()) = PMF.pure (.inr (), ()) := by
+          rw [corruptRouter_handle_inr_inr]
+          rfl
+        uc_norm! [hL, hR]
+        have hbad : CloseTo
+            ((BitString.uniformList κ).bind fun s =>
+              (Machine.closeEval ((corruptRouter ∅ (crackedProto κ ∅)).runFrom
+                (cont (.inr ())) (s, decide (g = s)))).map Prod.fst)
+            ((BitString.uniformList κ).bind fun s =>
+              (Machine.closeEval ((corruptRouter ∅ (crackedProto κ ∅)).runFrom
+                (cont (.inr ())) (s, false))).map Prod.fst)
+            ((2 : ℝ≥0∞)⁻¹ ^ κ) :=
+          closeTo_bind_uniformList_singleton g (add_zero _).le fun s _ hne => by
+            rw [decide_eq_false (Ne.symm hne)]
+            exact CloseTo.refl _
+        refine (hbad.trans (ih (.inr ()) (by simpa using hcontN (.inr ())))).mono ?_
+        push_cast
+        rw [add_mul, one_mul, add_comm]
+
+private theorem concreteWitness_crackedProto_fullRuntime
+    {A : ExecAdversary 1 Unit Bool (List Bool) Unit Unit Unit}
+    (hA : (Profile.all crackedNetPort).Eligible UCSharpnessInternal.unitPort A) :
+    let p := ConcreteProfile.ofFullRuntime unitPartyPort UCSharpnessInternal.unitPort
+      (Profile.all crackedNetPort) (fun _ => 3)
+    ConcreteWitness p p crackedProto silentCrackedProto A A (fun _ b => b)
+      (fun κ b => ((b.env.steps * (b.adv.steps + 1) : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ) := by
+  intro p
+  refine ⟨hA, fun _ _ _ _ _ ht => ht, fun κ b C Z draw ht => ?_⟩
+  obtain ⟨_, hcapB, ⟨hE, _, haux⟩, hAdv⟩ := ht
+  by_cases hC : C = ∅
+  · subst hC
+    rw [← Game.closeTo_iff_advantage_le, sampled, sampled]
+    refine (CloseTo.bind (CloseTo.refl _) fun z hz => ?_).mono (by rw [zero_add])
+    obtain ⟨Z_abs, hQ, hEq⟩ := exists_queryBounded_exec_of_withinFullRuntime
+      hE hAdv hcapB z (haux z hz)
+    rw [hEq crackedProto (fun _ => True) (fun _ _ => trivial)
+        (fun q _ _ x _ => ⟨length_crackedNet_reply_le q x.1, trivial⟩)
+        (fun _ _ _ _ _ _ => Nat.zero_le _),
+      hEq silentCrackedProto (fun _ => True) (fun _ _ => trivial)
+        (fun q _ _ x _ => ⟨length_crackedNet_reply_le q x.1, trivial⟩)
+        (fun _ _ _ _ _ _ => Nat.zero_le _),
+      Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval]
+    have hinit : (corruptRouter ∅ (crackedProto κ ∅)).init.eval =
+        (BitString.uniformList κ).map
+          (fun s => ((s, false) : (corruptRouter ∅ (crackedProto κ ∅)).State)) := by
+      change ((fun s => (s, false)) <$> BitString.sampleList κ).eval = _
+      rw [ProbComp.eval_map, BitString.eval_sampleList]
+    have hinitS : (corruptRouter ∅ (silentCrackedProto κ ∅)).init.eval = PMF.pure () := rfl
+    uc_norm! [hinit, hinitS]
+    refine (closeTo_cracked_runFrom κ Z_abs hQ).mono (le_of_eq ?_)
+    rw [ENNReal.coe_div (pow_ne_zero κ two_ne_zero), div_eq_mul_inv]
+    push_cast
+    rw [ENNReal.inv_pow]
+  · have hEqProto : crackedProto κ C = silentCrackedProto κ C := by
+      simp only [crackedProto, silentCrackedProto, hC, ↓reduceIte]
+    have hrun : ∀ z, (exec crackedProto A C Z κ z).eval =
+        (exec silentCrackedProto A C Z κ z).eval := fun z => by
+      simp only [exec, execMachine, hEqProto]
+    simp only [sampled, hrun, Game.advantage_self, zero_le]
+
+/-- Positive witness: `WithinAdvControlTime` rejects zero control states, `crackedProto` satisfies
+`ConcreteEmulates` on adversary-budgeted `ConcreteProfile.ofFullRuntime` (with bounded-reply
+control port `unitPort`) with `< 1` concrete error, and `ConcreteEmulates.toEmulatesOn_fullRuntime`
+recovers asymptotic `EmulatesOn` over `Profile.all`. -/
+example :
+    (∀ A : ExecAdversary 1 Unit Bool (List Bool) Unit Unit Unit,
+      ¬ WithinAdvControlTime crackedNetPort UCSharpnessInternal.unitPort 0 3 4 4 ⟨1, 0, 10⟩ A) ∧
+    (((4 * (3 + 1) : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ 10 < 1) ∧
+    ConcreteEmulates
+      (ConcreteProfile.ofFullRuntime unitPartyPort UCSharpnessInternal.unitPort
+        (Profile.all crackedNetPort) (fun _ => 3))
+      (ConcreteProfile.ofFullRuntime unitPartyPort UCSharpnessInternal.unitPort
+        (Profile.all crackedNetPort) (fun _ => 3))
+      crackedProto silentCrackedProto (fun _ b => b)
+      (fun κ b => ((b.env.steps * (b.adv.steps + 1) : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ) ∧
+    EmulatesOn unitPartyPort UCSharpnessInternal.unitPort
+      (Profile.all crackedNetPort) (Profile.all crackedNetPort)
+      crackedProto silentCrackedProto := by
+  refine ⟨fun _ => not_withinAdvControlTime_zero_states, by norm_num,
+    fun A hA => ⟨A, concreteWitness_crackedProto_fullRuntime hA⟩,
+    ConcreteEmulates.toEmulatesOn_fullRuntime (.const 3)
+      (fun A hA => ⟨A, concreteWitness_crackedProto_fullRuntime hA⟩) fun b hb => ?_⟩
+  exact (hb.runtime_poly.env_poly.steps_poly.mul
+    (hb.adv_poly.steps_poly.add (.const 1))).negligible_div_two_pow
+
+private def queryAll :
+    List (List Bool) →
+      ProbOracleComp (netSpec (RoutedNetQ 1 Unit (List Bool)) (RoutedNetR Bool Unit)) Unit
+  | [] => pure ()
+  | g :: gs => do
+    let _ ← ProbOracleComp.query (.inr g)
+    queryAll gs
+
+private theorem queriesSatisfy_queryAll :
+    ∀ gs : List (List Bool),
+      OracleComp.QueriesSatisfy (Sum.elim (· = 1) (fun _ => True)) (queryAll gs)
+  | [] => OracleComp.QueriesSatisfy.pure _
+  | _ :: gs => OracleComp.QueriesSatisfy.bind
+      (OracleComp.QueriesSatisfy.query (by trivial)) fun _ => queriesSatisfy_queryAll gs
+
+private theorem closeEval_runFrom_crackedProto_queryAll (κ : ℕ) :
+    ∀ (gs : List (List Bool)) (s : List Bool) (c : Bool),
+      Machine.closeEval
+        ((corruptRouter ∅ (crackedProto κ ∅)).runFrom (liftNet (queryAll gs)) (s, c)) =
+      PMF.pure ((), (s, c || decide (s ∈ gs)))
+  | [], s, c => by
+    uc_norm [queryAll, liftNet, List.not_mem_nil, decide_false, Bool.or_false]
+  | g :: gs, s, c => by
+    have hstep : Machine.closeEval (((corruptRouter ∅ (crackedProto κ ∅)).handle
+        (.inr (.inr g))).run (s, c)) = PMF.pure (.inr (), (s, c || decide (g = s))) := by
+      rw [corruptRouter_handle_inr_inr]
+      rfl
+    have hbool : ((c || decide (g = s)) || decide (s ∈ gs)) = (c || decide (s ∈ g :: gs)) := by
+      cases c <;> by_cases h1 : g = s <;> by_cases h2 : s ∈ gs <;> simp [h1, h2, eq_comm]
+    uc_norm! [queryAll, liftNet, hstep]
+    rw [closeEval_runFrom_crackedProto_queryAll κ gs s (c || decide (g = s)), hbool]
+
+private def bruteAdv (κ₀ : ℕ) : ExecAdversary 1 Unit Bool (List Bool) Unit Unit Unit :=
+  fun κ _ =>
+    { State := Unit
+      init := pure ()
+      handle := fun () () =>
+        if κ = κ₀ then (fun _ => ((), ())) <$> queryAll (BitString.enumList κ₀) else pure ((), ()) }
+
+private theorem isPPT_bruteAdv (κ₀ : ℕ) :
+    (bruteAdv κ₀).IsPPT crackedNetPort UCSharpnessInternal.unitPort := by
+  let encCall := encHandlerCall (encPPTParam 1)
+    (encFinite (WordInterface.net UCSharpnessInternal.unitPort).Channel) encBits
+  refine ⟨{
+    codec := fun _ _ => punitWordCodec
+    init := (ComputableInPolyTime.const ([] : List Bool)).isPPTOn.congr fun _ => rfl
+    handle := ?_
+    normalize := ComputableInPolyTime.const ([] : List Bool)
+    growth := fun _ _ => 0
+    growth_poly := PolyBounded.const 0
+    preserve := fun _ _ _ res hres => by
+      obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
+      exact Nat.le_refl 0
+  }⟩
+  have hcond : ComputableInPolyTime
+      (fun x : PPTParam 1 × ((WordInterface.net UCSharpnessInternal.unitPort).Channel × List Bool) ×
+          List Bool => decide (x.1.secParam = κ₀)) encCall encBool := by
+    have hsec : ComputableInPolyTime
+        (fun x : PPTParam 1 ×
+            ((WordInterface.net UCSharpnessInternal.unitPort).Channel × List Bool) × List Bool =>
+          x.1.secParam) encCall encUnary := by
+      polytime [encCall, encHandlerCall]
+    exact ComputableInPolyTime.decide_eq' hsec (ComputableInPolyTime.const κ₀)
+  have hprog : OracleComp.QueriesSatisfy (Sum.elim (· = 1) (fun _ => True))
+      ((fun _ => (UCSharpnessInternal.unitPort.reply (), encUnit ())) <$>
+        queryAll (BitString.enumList κ₀)) :=
+    (OracleComp.queriesSatisfy_map_iff _ _).mpr (queriesSatisfy_queryAll (BitString.enumList κ₀))
+  have hyes : IsOraclePPTOn (Operation := Unit) encCall (encProd encBits encBits)
+      (fun x => ProbOracleComp.lowerWith (WordInterface.net crackedNetPort) x.1.replyBound
+        ((fun _ => (UCSharpnessInternal.unitPort.reply (), encUnit ())) <$>
+          queryAll (BitString.enumList κ₀))) :=
+    (crackedNetPort.isOraclePPTOn_lowerWith_of_fairCoins (out := encProd encBits encBits) _
+      hprog).preprocess (by polytime [encCall, encHandlerCall])
+  have hno : IsOraclePPTOn (Operation := Unit) encCall (encProd encBits encBits)
+      (fun x => ProbOracleComp.lowerWith (WordInterface.net crackedNetPort) x.1.replyBound
+        (pure (UCSharpnessInternal.unitPort.reply (), encUnit ()))) :=
+    (crackedNetPort.isOraclePPTOn_lowerWith_of_fairCoins (out := encProd encBits encBits)
+      (pure (UCSharpnessInternal.unitPort.reply (), encUnit ()))
+      (OracleComp.QueriesSatisfy.pure _)).preprocess (by polytime [encCall, encHandlerCall])
+  refine (IsOraclePPTOn.ite hcond hyes hno).congr fun x _ _ _ => ?_
+  rcases x with ⟨⟨κ, rc, C⟩, ⟨⟨⟩, w⟩, st⟩
+  by_cases hκ : κ = κ₀
+  · simp only [wordHandle, bruteAdv, hκ, ↓reduceIte, StateT.run, map_eq_bind_pure_comp,
+      ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure, Function.comp_def, bind_assoc,
+      pure_bind]
+    rfl
+  · simp only [wordHandle, bruteAdv, hκ, ↓reduceIte, StateT.run, map_eq_bind_pure_comp,
+      ProbOracleComp.lowerWith_pure, Function.comp_def, pure_bind]
+    rfl
+
+/-- Direct positive witness exercising `ConcreteWitness.toWitness_fullRuntime` on the concrete
+strict-PPT adversary `bruteAdv 0`. -/
+example :
+    Witness unitPartyPort UCSharpnessInternal.unitPort
+      (Profile.all crackedNetPort) (Profile.all crackedNetPort)
+      crackedProto silentCrackedProto (bruteAdv 0) (bruteAdv 0) :=
+  (concreteWitness_crackedProto_fullRuntime ⟨isPPT_bruteAdv 0, trivial⟩).toWitness_fullRuntime
+    (isPPT_bruteAdv 0) (.const 3) fun _ hb =>
+      (hb.runtime_poly.env_poly.steps_poly.mul
+        (hb.adv_poly.steps_poly.add (.const 1))).negligible_div_two_pow
+
+private theorem isPPT_probeSimEnv :
+    probeSimEnv.IsPPT unitPartyPort UCSharpnessInternal.unitPort := by
+  let iface := WordInterface.exec unitPartyPort UCSharpnessInternal.unitPort
+  have h1 := iface.isOraclePPTOn_lowerWith_query
+    (input := encEnvParam)
+    (query := fun _ : EnvParam => (Sum.inr () : (Fin 1 × Unit) ⊕ Unit))
+    (limit := fun e : EnvParam => e.replyBound)
+    (by
+      change ComputableInPolyTime (fun _ : EnvParam => (Sum.inr () : iface.Channel))
+        encEnvParam (encFinite iface.Channel)
+      realize_ppt)
+    (by
+      change ComputableInPolyTime (fun _ : EnvParam => encUnit ()) encEnvParam encBits
+      realize_ppt)
+    (by realize_ppt)
+  have h2 := iface.isOraclePPTOn_lowerWith_query
+    (input := encProd encEnvParam encBits)
+    (query := fun _ : EnvParam × List Bool =>
+      (Sum.inl ((0 : Fin 1), ()) : (Fin 1 × Unit) ⊕ Unit))
+    (limit := fun p : EnvParam × List Bool => p.1.replyBound)
+    (by
+      change ComputableInPolyTime
+        (fun _ : EnvParam × List Bool => (Sum.inl () : iface.Channel))
+        (encProd encEnvParam encBits) (encFinite iface.Channel)
+      realize_ppt)
+    (by
+      change ComputableInPolyTime
+        (fun _ : EnvParam × List Bool => encProd (encFinEnum (Fin 1)) encUnit ((0 : Fin 1), ()))
+        (encProd encEnvParam encBits) encBits
+      realize_ppt)
+    (by polytime)
+  have hdec : ComputableInPolyTime
+      (fun w : List Bool => decide (unitPartyPort.replyDecoder.decode w = some true))
+      encBits encBool :=
+    ComputableInPolyTime.decide_eq' unitPartyPort.replyDecoder.computableInPolyTime
+      (ComputableInPolyTime.const (some true))
+  refine ((IsOraclePPTOn.bind_with (second := fun e _ =>
+      iface.reply ((.inl ((0 : Fin 1), ()) : (Fin 1 × Unit) ⊕ Unit)) <$>
+        ProbOracleComp.lowerWith iface e.replyBound
+          (ProbOracleComp.query ((.inl ((0 : Fin 1), ()) : (Fin 1 × Unit) ⊕ Unit))))
+      h1 h2).map hdec).congr fun e _ _ _ => ?_
+  have hdecEq : ∀ x,
+      unitPartyPort.replyDecoder.decode (iface.reply (.inl ((0 : Fin 1), ())) x) = x :=
+    unitPartyPort.replyDecoder.decode_enc
+  simp only [probeSimEnv, queryAdv, queryParty, map_eq_bind_pure_comp,
+    ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure, bind_assoc, pure_bind,
+    Function.comp_def, hdecEq]
+  rfl
+
+private theorem exec_crackedProto_bruteAdv (κ₀ : ℕ) (z : List Bool) :
+    (exec crackedProto (bruteAdv κ₀) ∅ probeSimEnv κ₀ z).eval = PMF.pure true := by
+  rw [exec, Machine.eval_run_eq_bind_closeEval]
+  have hinit : (execMachine crackedProto (bruteAdv κ₀) κ₀ ∅).init.eval =
+      (BitString.uniformList κ₀).map
+        (fun s => (((), (s, false)) : (execMachine crackedProto (bruteAdv κ₀) κ₀ ∅).State)) := by
+    change ((fun s => (s, false)) <$> BitString.sampleList κ₀ >>= fun sP =>
+      pure () >>= fun sA => pure (sA, sP)).eval = _
+    simp only [bind_map_left, pure_bind, ProbComp.eval_bind, ProbComp.eval_pure,
+      BitString.eval_sampleList]
+    rfl
+  uc_norm! [hinit]
+  refine (Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun s hs => ?_).trans
+    (PMF.bind_const _ _)
+  have hmem : s ∈ BitString.enumList κ₀ :=
+    BitString.mem_enumList.mpr (BitString.length_of_mem_support_uniformList hs)
+  let s₀ : (execMachine crackedProto (bruteAdv κ₀) κ₀ ∅).State := ((), (s, false))
+  let s₁ : (execMachine crackedProto (bruteAdv κ₀) κ₀ ∅).State := ((), (s, true))
+  have h1 : Machine.closeEval (((execMachine crackedProto (bruteAdv κ₀) κ₀ ∅).handle
+      (.inr ())).run s₀) = PMF.pure ((), s₁) := by
+    rw [execMachine_handle_inr, Machine.closeEval_map]
+    have hstep : ((bruteAdv κ₀ κ₀ ∅).handle ()).run s₀.1 =
+        (fun _ => ((), ())) <$> queryAll (BitString.enumList κ₀) := by
+      simp only [s₀, bruteAdv, StateT.run, ↓reduceIte]
+    rw [hstep]
+    uc_norm! [liftNet, s₀, s₁, closeEval_runFrom_crackedProto_queryAll, hmem]
+  have h2 : Machine.closeEval (((execMachine crackedProto (bruteAdv κ₀) κ₀ ∅).handle
+      (.inl (0, ()))).run s₁) = PMF.pure (some true, s₁) := by
+    rw [execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty 0), Machine.closeEval_map]
+    have hstep : ((crackedProto κ₀ ∅).handle (.inl (0, ()))).run s₁.2 =
+        pure (some true, s₁.2) := rfl
+    uc_norm! [hstep]
+  dsimp only [s₀, s₁] at h1 h2
+  uc_norm! [probeSimEnv, queryAdv, queryParty, h1, h2]
+
+private theorem exec_silentCrackedProto_probeSimEnv
+    (S : ExecAdversary 1 Unit Bool (List Bool) Unit Unit Unit) (κ₀ : ℕ) (z : List Bool) :
+    (exec silentCrackedProto S ∅ probeSimEnv κ₀ z).eval = PMF.pure false := by
+  rw [exec, Machine.eval_run_eq_bind_closeEval]
+  refine (Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun st _ => ?_).trans
+    (PMF.bind_const _ _)
+  uc_norm [probeSimEnv, queryAdv, queryParty]
+  refine (Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨_, st'⟩ _ => ?_).trans
+    (PMF.bind_const _ _)
+  have h2 : Machine.closeEval (((execMachine silentCrackedProto S κ₀ ∅).handle
+      (.inl (0, ()))).run st') = PMF.pure (some false, st') := by
+    rw [execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty 0), Machine.closeEval_map]
+    rcases st' with ⟨sA', ⟨⟩⟩
+    uc_norm [silentCrackedProto, StateT.run]
+  uc_norm! [h2]
+
+/-- Negative witness: over environment-only `ConcreteProfile.ofRuntime` on `Profile.all`, the same
+unconditionally secure `crackedProto` vs `silentCrackedProto` pair cannot satisfy
+`ConcreteEmulates` with any polynomial-budget-negligible `ε`, even though `EmulatesOn` holds and
+`ConcreteEmulates` holds on adversary-budgeted `ConcreteProfile.ofFullRuntime`. -/
+example (minCap minCap' : ℕ → ℕ) (hcap : PolynomiallyBounded minCap)
+    (Φ : ℕ → RuntimeBudget → RuntimeBudget) (ε : ℕ → RuntimeBudget → ℝ≥0)
+    (hneg : ∀ budget : ℕ → RuntimeBudget, RuntimeBudget.IsPolynomial budget →
+      Negligible (fun κ => ε κ (budget κ))) :
+    ¬ ConcreteEmulates
+      (ConcreteProfile.ofRuntime unitPartyPort UCSharpnessInternal.unitPort
+        (Profile.all crackedNetPort) minCap)
+      (ConcreteProfile.ofRuntime unitPartyPort UCSharpnessInternal.unitPort
+        (Profile.all crackedNetPort) minCap')
+      crackedProto silentCrackedProto Φ ε := by
+  intro hCE
+  have hdraw : IsPPTOn encUnary encBits emptySampler :=
+    (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
+  obtain ⟨budget, hpoly, hcapLe, hrun⟩ :=
+    exists_polyRuntimeSchedule isPPT_probeSimEnv hdraw minCap hcap
+  have ht : Filter.Tendsto (fun κ => ε κ (budget κ)) Filter.atTop (nhds 0) := by
+    simpa only [pow_zero, one_mul] using hneg budget hpoly 0
+  obtain ⟨κ₀, hlt⟩ := (ht.eventually_lt_const zero_lt_one).exists
+  obtain ⟨S, _, _, hbound⟩ := hCE (bruteAdv κ₀) ⟨isPPT_bruteAdv κ₀, trivial⟩
+  have hle := hbound κ₀ (budget κ₀) ∅ probeSimEnv emptySampler ⟨trivial, hcapLe κ₀, hrun κ₀⟩
+  have hL : sampled (exec crackedProto (bruteAdv κ₀) ∅ probeSimEnv) emptySampler κ₀ =
+      PMF.pure true := by
+    simp only [sampled, emptySampler, ProbComp.eval_pure, PMF.pure_bind, exec_crackedProto_bruteAdv]
+  have hR : sampled (exec silentCrackedProto S ∅ probeSimEnv) emptySampler κ₀ = PMF.pure false := by
+    simp only [sampled, emptySampler, ProbComp.eval_pure, PMF.pure_bind,
+      exec_silentCrackedProto_probeSimEnv]
+  rw [hL, hR, Game.advantage_comm, Game.advantage_pure_false_left, Game.succProbability,
+    PMF.pure_apply_self] at hle
+  exact not_lt_of_ge (by simpa only [ENNReal.toNNReal_one] using hle) hlt
 
 end ConcreteUcComputationalTests
