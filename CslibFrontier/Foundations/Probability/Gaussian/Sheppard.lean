@@ -74,8 +74,8 @@ public section
 open MeasureTheory Real Set
 open Cslib.ForMathlib.InnerProductGeometry (angle_eq_two_mul_arctan)
 open Cslib.ForMathlib.ProbabilityTheory
-  (integral_Ioi_planarGaussianRadialWeight measureReal_prod_gaussianReal_polar
-    planarGaussianRadialWeight)
+  (gaussianReal_map_sqrt_mul integral_Ioi_planarGaussianRadialWeight
+    measureReal_prod_gaussianReal_polar planarGaussianRadialWeight)
 open scoped NNReal ENNReal RealInnerProductSpace Interval
 
 namespace ProbabilityTheory
@@ -160,12 +160,6 @@ theorem gaussianReal_prod_setOf_abs_le_mul_abs {k : ℝ} (hk : 0 ≤ k) :
   simp only [zero_pow two_ne_zero, neg_zero, zero_div, exp_zero, mul_one]
   field_simp [pi_ne_zero]
   ring
-
-/-- `gaussianReal 0 s` is the image of the standard Gaussian under `x ↦ √s x`. -/
-private theorem gaussianReal_map_sqrt_mul (s : ℝ≥0) :
-    (gaussianReal 0 1).map (fun x => √(s : ℝ) * x) = gaussianReal 0 s := by
-  rw [gaussianReal_map_const_mul, mul_zero]
-  exact congrArg (gaussianReal 0) (NNReal.eq (by simp))
 
 /-- **The planar angle law for any variances.** For independent centered Gaussians `X` and `Y`
 of variances `s ≠ 0` and `r`, the event `|X| ≤ k |Y|` has probability

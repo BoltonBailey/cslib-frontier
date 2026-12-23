@@ -325,36 +325,6 @@ private theorem p3Measure_prod_cross3_eq_zero :
   exact le_antisymm ((stdGaussian_inner_mem_le hw (measurableSet_singleton 0)).trans (by simp))
     bot_le
 
-/-- Planar standard Gaussian probability of the closed disk `{z | z.1 ^ 2 + z.2 ^ 2 ≤ a ^ 2}`
-(`0 < a`). -/
-private theorem measureReal_prod_gaussianReal_disk {a : ℝ} (ha : 0 < a) :
-    ((gaussianReal 0 1).prod (gaussianReal 0 1)).real
-      {z : ℝ × ℝ | z.1 ^ 2 + z.2 ^ 2 ≤ a ^ 2} = 1 - exp (-(a ^ 2) / 2) := by
-  rw [measureReal_prod_gaussianReal_polar (measurableSet_le (by fun_prop) measurable_const)]
-  have hD_iff (r φ : ℝ) (hr : 0 < r) :
-      (r * cos φ, r * sin φ) ∈ {z : ℝ × ℝ | z.1 ^ 2 + z.2 ^ 2 ≤ a ^ 2} ↔ r ≤ a := by
-    change (r * cos φ) ^ 2 + (r * sin φ) ^ 2 ≤ a ^ 2 ↔ r ≤ a
-    rw [mul_pow, mul_pow, ← mul_add, add_comm (cos φ ^ 2), sin_sq_add_cos_sq, mul_one]
-    exact sq_le_sq₀ hr.le ha.le
-  calc
-    _ = ∫ r in Ioi (0 : ℝ), (Iic a).indicator
-        (fun r => planarGaussianRadialWeight r * (2 * π)) r :=
-      setIntegral_congr_fun measurableSet_Ioi fun r hr => by
-        simp only [indicator_apply, hD_iff r _ hr, mem_Iic]
-        by_cases h : r ≤ a
-        · simp only [h, ite_true, setIntegral_const, smul_eq_mul, mul_one, Measure.real,
-            Real.volume_Ioo, ENNReal.toReal_ofReal (by linarith [pi_pos] : 0 ≤ π - -π)]
-          ring
-        · simp [h]
-    _ = _ := by
-      rw [setIntegral_indicator measurableSet_Iic, Ioi_inter_Iic,
-        ← intervalIntegral.integral_of_le ha.le, intervalIntegral.integral_mul_const,
-        ← intervalIntegral.integral_Ioi_sub_Ioi
-          integrable_planarGaussianRadialWeight.integrableOn ha.le,
-        integral_Ioi_planarGaussianRadialWeight, integral_Ioi_planarGaussianRadialWeight]
-      simp only [zero_pow two_ne_zero, neg_zero, zero_div, exp_zero, mul_one]
-      field_simp
-
 /-- Single 3D standard Gaussian double-cone probability:
 `P3Measure.real {x | x ≠ 0 ∧ κ ^ 2 * normSq3 x ≤ (x 0) ^ 2} = 1 - κ` for `0 < κ ≤ 1`. -/
 private theorem p3Measure_cone_eq {κ : ℝ} (hκ0 : 0 < κ) (hκ1 : κ ≤ 1) :
@@ -404,7 +374,7 @@ private theorem p3Measure_cone_eq {κ : ℝ} (hκ0 : 0 < κ) (hκ1 : κ ≤ 1) :
       rw [show Prod.mk x₀ ⁻¹' ConeP = {z : ℝ × ℝ | z.1 ^ 2 + z.2 ^ 2 ≤ (c * |x₀|) ^ 2} by
           ext z
           simp [ConeP, hx₀],
-        ← ofReal_measureReal, measureReal_prod_gaussianReal_disk (mul_pos hc_pos (abs_pos.mpr hx₀))]
+        ← ofReal_measureReal, measureReal_prod_gaussianReal_disk (by positivity)]
     have hexp_le (x₀ : ℝ) : exp (-((c * |x₀|) ^ 2) / 2) ≤ 1 :=
       exp_le_one_iff.mpr (by linarith [sq_nonneg (c * |x₀|)])
     have hexp_int : Integrable (fun x₀ => exp (-((c * |x₀|) ^ 2) / 2)) (gaussianReal 0 1) :=

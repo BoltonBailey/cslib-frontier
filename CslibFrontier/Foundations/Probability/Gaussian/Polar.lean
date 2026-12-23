@@ -20,13 +20,15 @@ The product of two standard Gaussian measures becomes a radial weight
 `r exp (-r² / 2) / (2π)` times Lebesgue measure in the angle. This lets one integrate the angular
 section of a planar event at each radius. Comparing these angular lengths at almost every positive
 radius orders the event probabilities. Integrating the radial weight over a tail gives
-`exp (-a² / 2) / (2π)`.
+`exp (-a² / 2) / (2π)`, so the disk of radius `a` has probability `1 - exp (-a² / 2)`
+(`measureReal_prod_gaussianReal_disk`). Centered Gaussians of other variances are rescaled standard
+ones (`gaussianReal_map_sqrt_mul`).
 -/
 
 public section
 
 open MeasureTheory ProbabilityTheory Real Set Filter
-open scoped ENNReal Topology
+open scoped ENNReal NNReal Topology
 
 namespace Cslib.ForMathlib.ProbabilityTheory
 
@@ -128,6 +130,42 @@ theorem measureReal_prod_gaussianReal_polar {A : Set (ℝ × ℝ)} (hA : Measura
   · exact ((measurable_gaussianPDF 0 1).comp measurable_fst).mul
       ((measurable_gaussianPDF 0 1).comp measurable_snd)
   · exact ae_of_all _ fun _ => ENNReal.mul_lt_top gaussianPDF_lt_top gaussianPDF_lt_top
+
+/-- Planar standard Gaussian probability of the closed disk `{z | z.1 ^ 2 + z.2 ^ 2 ≤ a ^ 2}`
+(`0 ≤ a`). -/
+theorem measureReal_prod_gaussianReal_disk {a : ℝ} (ha : 0 ≤ a) :
+    ((gaussianReal 0 1).prod (gaussianReal 0 1)).real
+      {z : ℝ × ℝ | z.1 ^ 2 + z.2 ^ 2 ≤ a ^ 2} = 1 - exp (-(a ^ 2) / 2) := by
+  rw [measureReal_prod_gaussianReal_polar (measurableSet_le (by fun_prop) measurable_const)]
+  have hD_iff (r φ : ℝ) (hr : 0 < r) :
+      (r * cos φ, r * sin φ) ∈ {z : ℝ × ℝ | z.1 ^ 2 + z.2 ^ 2 ≤ a ^ 2} ↔ r ≤ a := by
+    change (r * cos φ) ^ 2 + (r * sin φ) ^ 2 ≤ a ^ 2 ↔ r ≤ a
+    rw [mul_pow, mul_pow, ← mul_add, add_comm (cos φ ^ 2), sin_sq_add_cos_sq, mul_one]
+    exact sq_le_sq₀ hr.le ha
+  calc
+    _ = ∫ r in Ioi (0 : ℝ), (Iic a).indicator
+        (fun r => planarGaussianRadialWeight r * (2 * π)) r :=
+      setIntegral_congr_fun measurableSet_Ioi fun r hr => by
+        simp only [indicator_apply, hD_iff r _ hr, mem_Iic]
+        by_cases h : r ≤ a
+        · simp only [h, ite_true, setIntegral_const, smul_eq_mul, mul_one, Measure.real,
+            Real.volume_Ioo, ENNReal.toReal_ofReal (by linarith [pi_pos] : 0 ≤ π - -π)]
+          ring
+        · simp [h]
+    _ = _ := by
+      rw [setIntegral_indicator measurableSet_Iic, Ioi_inter_Iic,
+        ← intervalIntegral.integral_of_le ha, intervalIntegral.integral_mul_const,
+        ← intervalIntegral.integral_Ioi_sub_Ioi
+          integrable_planarGaussianRadialWeight.integrableOn ha,
+        integral_Ioi_planarGaussianRadialWeight, integral_Ioi_planarGaussianRadialWeight]
+      simp only [zero_pow two_ne_zero, neg_zero, zero_div, exp_zero, mul_one]
+      field_simp
+
+/-- `gaussianReal 0 s` is the image of the standard Gaussian under `x ↦ √s x`. -/
+theorem gaussianReal_map_sqrt_mul (s : ℝ≥0) :
+    (gaussianReal 0 1).map (fun x => √(s : ℝ) * x) = gaussianReal 0 s := by
+  rw [gaussianReal_map_const_mul, mul_zero]
+  exact congrArg (gaussianReal 0) (NNReal.eq (by simp))
 
 /-- Planar Gaussian event probabilities are ordered by almost-everywhere comparison of angular
 slice lengths. -/

@@ -36,7 +36,8 @@ closed-form norm bounds over an arbitrary normed field (`norm_oslErr_le`,
   closed-form OSL error identities, independent of the error box.
 * `Cslib.Electrical.Reflectometer.correct_oslSolve_eq_smul`: projective Möbius invariance via
   `Cslib.Calibration.inv_smul_smul_eq_smul`.
-* `Cslib.Electrical.Reflectometer.norm_oslErr_le`,
+* `Cslib.Electrical.Reflectometer.norm_oslErr_le_of_linear`,
+  `Cslib.Electrical.Reflectometer.norm_oslErr_le`,
   `Cslib.Electrical.Reflectometer.norm_sub_correct_oslSolve_le`: closed-form norm bounds over a
   normed field.
 -/
@@ -247,6 +248,31 @@ section Bound
 
 variable {𝕜 : Type*} [NormedField 𝕜]
 
+/-- **The OSL error from a bound on its linear part.** If `|∑ εᵢ ℓᵢ(z)| ≤ t`, the definition errors
+satisfy `|εᵢ| ≤ rᵢ` and `Σ rᵢ |κᵢ(z)| < 1`, then `oslErrDen x ε z ≠ 0` and
+`|oslErrNum / oslErrDen| ≤ (t + Σ r (i+1) r (i+2) |κᵢ(z)|) / (1 - Σ rᵢ |κᵢ(z)|)`. -/
+theorem norm_oslErr_le_of_linear {x ε : Fin 3 → 𝕜} {z : 𝕜} {r : Fin 3 → ℝ} {t : ℝ}
+    (hε : ∀ i, ‖ε i‖ ≤ r i) (h1 : ∑ i, r i * ‖nodeFactor x z i‖ < 1)
+    (ht : ‖∑ i, ε i * lagrangeFactor x z i‖ ≤ t) :
+    oslErrDen x ε z ≠ 0 ∧ ‖oslErrNum x ε z / oslErrDen x ε z‖ ≤
+      (t + ∑ i, r (i + 1) * r (i + 2) * ‖nodeFactor x z i‖) /
+        (1 - ∑ i, r i * ‖nodeFactor x z i‖) := by
+  have hs : ‖∑ i, ε i * nodeFactor x z i‖ ≤ ∑ i, r i * ‖nodeFactor x z i‖ :=
+    norm_sum_le_of_le _ fun i _ => norm_mul_le_of_le (hε i) le_rfl
+  have hQ : 1 - ∑ i, r i * ‖nodeFactor x z i‖ ≤ ‖oslErrDen x ε z‖ := by
+    have := norm_sub_norm_le (1 : 𝕜) (∑ i, ε i * nodeFactor x z i)
+    rw [norm_one] at this
+    rw [oslErrDen]
+    linarith
+  have hpos : 0 < 1 - ∑ i, r i * ‖nodeFactor x z i‖ := by linarith
+  have hN : ‖oslErrNum x ε z‖ ≤ t + ∑ i, r (i + 1) * r (i + 2) * ‖nodeFactor x z i‖ := by
+    rw [oslErrNum, Finset.sum_add_distrib]
+    exact norm_add_le_of_le ht (norm_sum_le_of_le _ fun i _ =>
+      norm_mul_le_of_le (norm_mul_le_of_le (hε _) (hε _)) le_rfl)
+  refine ⟨norm_pos_iff.1 (hpos.trans_le hQ), ?_⟩
+  rw [norm_div]
+  exact div_le_div₀ ((norm_nonneg _).trans hN) hN hpos hQ
+
 /-- **Closed-form bound on the OSL error.** Writing `|a|` for the norm: if the definition errors
 satisfy `|εᵢ| ≤ rᵢ` and `Σ rᵢ |κᵢ(z)| < 1`, then `oslErrDen x ε z ≠ 0` and
 `|oslErrNum / oslErrDen| ≤ (Σ (rᵢ |ℓᵢ(z)| + r (i+1) r (i+2) |κᵢ(z)|)) / (1 - Σ rᵢ |κᵢ(z)|)`. -/
@@ -255,31 +281,9 @@ theorem norm_oslErr_le {x ε : Fin 3 → 𝕜} {z : 𝕜} {r : Fin 3 → ℝ} (h
     oslErrDen x ε z ≠ 0 ∧ ‖oslErrNum x ε z / oslErrDen x ε z‖ ≤
       (∑ i, (r i * ‖lagrangeFactor x z i‖ + r (i + 1) * r (i + 2) * ‖nodeFactor x z i‖)) /
         (1 - ∑ i, r i * ‖nodeFactor x z i‖) := by
-  have hr : ∀ i, 0 ≤ r i := fun i => (norm_nonneg _).trans (hε i)
-  have hs : ‖∑ i, ε i * nodeFactor x z i‖ ≤ ∑ i, r i * ‖nodeFactor x z i‖ :=
-    (norm_sum_le _ _).trans (Finset.sum_le_sum fun i _ => by
-      rw [norm_mul]
-      exact mul_le_mul_of_nonneg_right (hε i) (norm_nonneg _))
-  have hQ : 1 - ∑ i, r i * ‖nodeFactor x z i‖ ≤ ‖oslErrDen x ε z‖ := by
-    have := norm_sub_norm_le (1 : 𝕜) (∑ i, ε i * nodeFactor x z i)
-    rw [norm_one] at this
-    rw [oslErrDen]
-    linarith
-  have hpos : 0 < 1 - ∑ i, r i * ‖nodeFactor x z i‖ := by linarith
-  have hN : ‖oslErrNum x ε z‖ ≤
-      ∑ i, (r i * ‖lagrangeFactor x z i‖ + r (i + 1) * r (i + 2) * ‖nodeFactor x z i‖) :=
-    (norm_sum_le _ _).trans (Finset.sum_le_sum fun i _ => (norm_add_le _ _).trans
-      (add_le_add
-        (by
-          rw [norm_mul]
-          exact mul_le_mul_of_nonneg_right (hε i) (norm_nonneg _))
-        (by
-          rw [norm_mul, norm_mul]
-          exact mul_le_mul_of_nonneg_right
-            (mul_le_mul (hε _) (hε _) (norm_nonneg _) (hr _)) (norm_nonneg _))))
-  refine ⟨norm_pos_iff.1 (hpos.trans_le hQ), ?_⟩
-  rw [norm_div]
-  exact div_le_div₀ ((norm_nonneg _).trans hN) hN hpos hQ
+  rw [Finset.sum_add_distrib]
+  exact norm_oslErr_le_of_linear hε h1
+    (norm_sum_le_of_le _ fun i _ => norm_mul_le_of_le (hε i) le_rfl)
 
 /-- **A posteriori bound on the OSL error**: in the setting of `sub_correct_oslSolve`, with the
 definition errors bounded in norm by `rᵢ`, the distance from the corrected value `g` to the
