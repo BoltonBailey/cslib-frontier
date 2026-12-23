@@ -11,81 +11,103 @@ public import CslibFrontier.Crypto.Computational.LogUp.Security
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.StatisticalDistance.UniformMod
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
-# Concrete security, `< 1` regimes, ROM grinding bounds, and word refutations for LogUp
+# Concrete bounds, `< 1` regimes, ROM grinding, and word refutations for explicit LogUp checks
 
-This module packages the word-level interactive verifiers and lazy random-oracle Fiat–Shamir
-constructions in `CslibFrontier.Crypto.Computational.LogUp.Security` into resource-indexed
-`Game.SuccWithin` and `Game.IndistinguishableWithin` bounds, non-vacuous `< 1` parameter
-regimes, adaptive multi-query sharpness bounds, and word-level boundary refutations:
+This module packages the **explicit-input, uncommitted, non-succinct, single-column prime-field**
+word-level identity-check verifiers and lazy random-oracle Fiat-Shamir checkers in
+`CslibFrontier.Crypto.Computational.LogUp.Security` into resource-indexed `Game.SuccWithin` and
+`Game.IndistinguishableWithin` bounds, non-vacuous `< 1` parameter regimes, adaptive multi-query
+sharpness bounds, and word-level boundary refutations.
 
-1. **Word-level games, concrete bounds, and `< 1` regimes (`grandProdWordGame`, `logUpWordGame`):**
-   * `indistinguishableWithin_grandProdWordGame_valid`, `succWithin_grandProdWordGame`: exact `0`
-     completeness error on valid instances and unconditional statistical soundness against all
-     stateful provers `Cslib.Complexity.Prover Unit`.
-   * `indistinguishableWithin_logUpWordGame_honest`, `succWithin_logUpWordGame`: concrete
-     completeness (`|tZ.toFinset| / q + q / 2 ^ coinWidth`) and soundness
+It **falls short of concrete security for Haböck's LogUp polynomial IOP** ([Habock2022], IACR
+ePrint 2022/1530) and **falls short of Bayer and Groth's committed grand-product argument**
+(EUROCRYPT 2012): full committed PIOP / succinct argument security remains open.
+
+1. **Word-level explicit-input check games, concrete bounds, and `< 1` regimes
+   (`grandProdExplicitWordGame`, `logUpExplicitWordGame`):**
+   * `indistinguishableWithin_grandProdExplicitWordGame_valid`,
+     `succWithin_grandProdExplicitWordGame`: exact `0` completeness error on valid explicit
+     instances (for every prover, since the verifier makes zero prover queries) and unconditional
+     statistical soundness against all stateful provers `Cslib.Complexity.Prover Unit`.
+   * `indistinguishableWithin_logUpExplicitWordGame_honest`, `succWithin_logUpExplicitWordGame`:
+     concrete completeness (`|tZ.toFinset| / q + q / 2 ^ coinWidth`) and soundness
      (`(|fZ.toFinset ∪ tZ.toFinset| - 1) / q + q / 2 ^ coinWidth`).
    * `wordError_lt_one`, `wordError_defaultCoinWidth_lt_one`: explicit `< 1` parameter-regime
      thresholds `D < q` and `q ^ 2 < 2 ^ coinWidth` (satisfied automatically by
      `defaultCoinWidth q`).
-2. **Concrete adaptive Fiat–Shamir ROM security (`fsGrandProdROMGame`, `fsLogUpROMGame`):**
-   * `succWithin_fsGrandProdROMGame`, `succWithin_fsLogUpROMGame`: concrete `Q`-query lazy-ROM
-     bounds `(Q + 1) * (D / q)` and `(Q + 1) * ((S - 1) / q)`.
-   * `indistinguishable_fsGrandProdROMGame`, `indistinguishable_fsLogUpROMGame`: asymptotic
-     `Game.Indistinguishable` recovery for all polynomially query-bounded adaptive ROM provers.
-3. **Adaptive multi-query ROM sharpness (`fsGrandProdGrindAdv`, `fsLogUpGrindAdv`):**
-   explicit `Q`-query adaptive provers achieving exact success probability
-   `1 - (1 - 1 / q) ^ (Q + 1)` whenever `Q + 1 ≤ q` (matching `fsGrandProd_sound_rom_le` at
-   `D = 1, Q = 0` and `fsLogUp_sound_rom_le` at `S = 2, Q = 0` with exact `1 / q` equality, and
-   refuting strictly smaller `Q`-query `Game.SuccWithin` thresholds).
+2. **Concrete adaptive lazy-ROM Fiat-Shamir identity-check bounds (`fsGrandProdExplicitROMGame`,
+   `fsLogUpExplicitROMGame`):**
+   * `succWithin_fsGrandProdExplicitROMGame`, `succWithin_fsLogUpExplicitROMGame`: concrete
+     `Q`-query lazy-ROM bounds `(Q + 1) * (D / q)` and `(Q + 1) * ((S - 1) / q)`.
+   * `indistinguishable_fsGrandProdExplicitROMGame`, `indistinguishable_fsLogUpExplicitROMGame`:
+     asymptotic `Game.Indistinguishable` recovery for all polynomially query-bounded adaptive ROM
+     adversaries.
+3. **Adaptive multi-query ROM sharpness (`fsGrandProdExplicitGrindAdv`,
+   `fsLogUpExplicitGrindAdv`):** explicit `Q`-query adaptive adversaries achieving exact success
+   probability `1 - (1 - 1 / q) ^ (Q + 1)` whenever `Q + 1 ≤ q` (matching
+   `fsGrandProdExplicitCheck_sound_rom_le` at `D = 1, Q = 0` and
+   `fsLogUpExplicitCheck_sound_rom_le` at `S = 2, Q = 0` with exact `1 / q` equality, and refuting
+   strictly smaller `Q`-query `Game.SuccWithin` thresholds).
 4. **Word-level necessity refutations:**
-   * `not_succWithin_grandProdWordGame_of_zero_coinWidth`,
-     `not_succWithin_logUpWordGame_of_zero_coinWidth`: `coinWidth = 0` lets invalid prime-modulus
-     instances accept with probability `1`.
-   * `grandProdWordVerifier_composite_exceeds_prime_bound`,
-     `logUpWordVerifier_composite_exceeds_prime_bound`: over composite modulus `q = 8`, both
-     word verifiers accept invalid well-formed instances with probability strictly exceeding the
-     prime-field soundness formula (`Nat.Prime inst.modulus` is essential).
+   * `not_succWithin_grandProdExplicitWordGame_of_zero_coinWidth`,
+     `not_succWithin_logUpExplicitWordGame_of_zero_coinWidth`: `coinWidth = 0` lets invalid
+     prime-modulus instances accept with probability `1`.
+   * `grandProdExplicitWordVerifier_composite_exceeds_prime_bound`,
+     `logUpExplicitWordVerifier_composite_exceeds_prime_bound`: over composite modulus `q = 8`,
+     both explicit-input word verifiers accept invalid well-formed instances with probability
+     strictly exceeding the prime-field soundness formula (`Nat.Prime inst.modulus` is essential).
+
+## Scope
+
+Carrying forward `CslibFrontier.Crypto.Protocols.LogUp` and
+`CslibFrontier.Crypto.Computational.LogUp.Scheme`:
+
+* All wrapped games operate on explicit uncommitted columns in the clear over single-column prime
+  fields `ZMod q` (no polynomial commitments, no PIOP oracles, no post-`β` helper/reciprocal
+  polynomials, no multivariate sumcheck over the boolean hypercube, no succinctness, no
+  zero-knowledge/hiding, and no extension fields; for algebraic multi-column batching see
+  `CslibFrontier.Crypto.Protocols.LogUp.BatchedAndSubtable`).
+* No primary-source `register_result` entry is claimed.
 
 ## Main definitions
 
-* `Cslib.Crypto.LogUp.grandProdWordGame`, `Cslib.Crypto.LogUp.logUpWordGame`: `Game` wrappers for
-  the compiled word-level verifiers.
-* `Cslib.Crypto.LogUp.FSGrandProdAdversary`, `Cslib.Crypto.LogUp.fsGrandProdROMGame`,
-  `Cslib.Crypto.LogUp.FSLogUpAdversary`, `Cslib.Crypto.LogUp.fsLogUpROMGame`: `Game` wrappers for
-  adaptive Fiat–Shamir random-oracle provers.
-* `Cslib.Crypto.LogUp.fsGrandProdGrindAdv`, `Cslib.Crypto.LogUp.fsLogUpGrindAdv`: explicit `Q`-query
-  adaptive random-oracle grinding adversaries.
+* `Cslib.Crypto.LogUp.grandProdExplicitWordGame`, `Cslib.Crypto.LogUp.logUpExplicitWordGame`:
+  `Game` wrappers for the compiled explicit-input word-level check verifiers.
+* `Cslib.Crypto.LogUp.FSGrandProdExplicitAdversary`,
+  `Cslib.Crypto.LogUp.fsGrandProdExplicitROMGame`, `Cslib.Crypto.LogUp.FSLogUpExplicitAdversary`,
+  `Cslib.Crypto.LogUp.fsLogUpExplicitROMGame`: `Game` wrappers for adaptive lazy-ROM Fiat-Shamir
+  explicit-input identity-check adversaries.
+* `Cslib.Crypto.LogUp.fsGrandProdExplicitGrindAdv`, `Cslib.Crypto.LogUp.fsLogUpExplicitGrindAdv`:
+  explicit `Q`-query adaptive random-oracle grinding adversaries.
 
 ## Main results
 
-* `Cslib.Crypto.LogUp.indistinguishableWithin_grandProdWordGame_valid`,
-  `Cslib.Crypto.LogUp.succWithin_grandProdWordGame`,
-  `Cslib.Crypto.LogUp.indistinguishableWithin_logUpWordGame_honest`,
-  `Cslib.Crypto.LogUp.succWithin_logUpWordGame`: concrete word-level completeness and soundness.
+* `Cslib.Crypto.LogUp.indistinguishableWithin_grandProdExplicitWordGame_valid`,
+  `Cslib.Crypto.LogUp.succWithin_grandProdExplicitWordGame`,
+  `Cslib.Crypto.LogUp.indistinguishableWithin_logUpExplicitWordGame_honest`,
+  `Cslib.Crypto.LogUp.succWithin_logUpExplicitWordGame`: concrete explicit-input word-level
+  completeness and soundness.
 * `Cslib.Crypto.LogUp.wordError_lt_one`, `Cslib.Crypto.LogUp.wordError_defaultCoinWidth_lt_one`:
   non-vacuous `< 1` regime thresholds for word-level bounds.
-* `Cslib.Crypto.LogUp.succWithin_fsGrandProdROMGame`,
-  `Cslib.Crypto.LogUp.succWithin_fsLogUpROMGame`,
-  `Cslib.Crypto.LogUp.indistinguishable_fsGrandProdROMGame`,
-  `Cslib.Crypto.LogUp.indistinguishable_fsLogUpROMGame`: concrete and asymptotic lazy-ROM
-  Fiat–Shamir soundness.
-* `Cslib.Crypto.LogUp.succProbability_fsGrandProdROMGame_grind`,
-  `Cslib.Crypto.LogUp.succProbability_fsLogUpROMGame_grind`,
-  `Cslib.Crypto.LogUp.not_succWithin_fsGrandProdROMGame_of_lt`,
-  `Cslib.Crypto.LogUp.not_succWithin_fsLogUpROMGame_of_lt`: exact `1 - (1 - 1 / q) ^ (Q + 1)`
-  adaptive multi-query sharpness and concrete refutations.
-* `Cslib.Crypto.LogUp.not_succWithin_grandProdWordGame_of_zero_coinWidth`,
-  `Cslib.Crypto.LogUp.not_succWithin_logUpWordGame_of_zero_coinWidth`,
-  `Cslib.Crypto.LogUp.grandProdWordVerifier_composite_exceeds_prime_bound`,
-  `Cslib.Crypto.LogUp.logUpWordVerifier_composite_exceeds_prime_bound`: `coinWidth` and
+* `Cslib.Crypto.LogUp.succWithin_fsGrandProdExplicitROMGame`,
+  `Cslib.Crypto.LogUp.succWithin_fsLogUpExplicitROMGame`,
+  `Cslib.Crypto.LogUp.indistinguishable_fsGrandProdExplicitROMGame`,
+  `Cslib.Crypto.LogUp.indistinguishable_fsLogUpExplicitROMGame`: concrete and asymptotic lazy-ROM
+  Fiat-Shamir explicit-input identity-check soundness.
+* `Cslib.Crypto.LogUp.succProbability_fsGrandProdExplicitROMGame_grind`,
+  `Cslib.Crypto.LogUp.succProbability_fsLogUpExplicitROMGame_grind`,
+  `Cslib.Crypto.LogUp.not_succWithin_fsGrandProdExplicitROMGame_of_lt`,
+  `Cslib.Crypto.LogUp.not_succWithin_fsLogUpExplicitROMGame_of_lt`: exact
+  `1 - (1 - 1 / q) ^ (Q + 1)` adaptive multi-query sharpness and concrete refutations.
+* `Cslib.Crypto.LogUp.not_succWithin_grandProdExplicitWordGame_of_zero_coinWidth`,
+  `Cslib.Crypto.LogUp.not_succWithin_logUpExplicitWordGame_of_zero_coinWidth`,
+  `Cslib.Crypto.LogUp.grandProdExplicitWordVerifier_composite_exceeds_prime_bound`,
+  `Cslib.Crypto.LogUp.logUpExplicitWordVerifier_composite_exceeds_prime_bound`: `coinWidth` and
   primality necessity witnesses.
 -/
 
@@ -99,79 +121,84 @@ open scoped BigOperators ENNReal NNReal Cslib.Probability.PMF
 
 /-! ### Word-level games, concrete bounds, and `< 1` regimes -/
 
-/-- Acceptance `Game` for a stateful word prover family `P` interacting with
-`grandProdWordVerifier (coinWidth n) (inst n)`. -/
-@[expose] noncomputable def grandProdWordGame (coinWidth : ℕ → ℕ)
+/-- Acceptance `Game` for a stateful word prover family `P` interacting with the zero-query
+explicit-input check verifier `grandProdExplicitWordVerifier (coinWidth n) (inst n)`. -/
+@[expose] noncomputable def grandProdExplicitWordGame (coinWidth : ℕ → ℕ)
     (inst : ℕ → GrandProdInstance) (P : ℕ → Complexity.Prover Unit) (n : ℕ) : Game :=
-  ((P n).run (grandProdWordVerifier (coinWidth n) (inst n)) (P n).init).map Prod.fst
+  ((P n).run (grandProdExplicitWordVerifier (coinWidth n) (inst n)) (P n).init).map Prod.fst
 
-/-- Acceptance `Game` for a stateful word prover family `P` interacting with
-`logUpWordVerifier (coinWidth n) (inst n)`. -/
-@[expose] noncomputable def logUpWordGame (coinWidth : ℕ → ℕ)
+/-- Acceptance `Game` for a stateful word prover family `P` interacting with the explicit-input
+check verifier `logUpExplicitWordVerifier (coinWidth n) (inst n)`. -/
+@[expose] noncomputable def logUpExplicitWordGame (coinWidth : ℕ → ℕ)
     (inst : ℕ → LogUpInstance) (P : ℕ → Complexity.Prover Unit) (n : ℕ) : Game :=
-  ((P n).run (logUpWordVerifier (coinWidth n) (inst n)) (P n).init).map Prod.fst
+  ((P n).run (logUpExplicitWordVerifier (coinWidth n) (inst n)) (P n).init).map Prod.fst
 
-@[simp] theorem succProbability_grandProdWordGame (coinWidth : ℕ → ℕ)
+@[simp] theorem succProbability_grandProdExplicitWordGame (coinWidth : ℕ → ℕ)
     (inst : ℕ → GrandProdInstance) (P : ℕ → Complexity.Prover Unit) (n : ℕ) :
-    Game.succProbability (grandProdWordGame coinWidth inst P n) =
-      (Complexity.acceptProb (grandProdWordVerifier (coinWidth n) (inst n)) (P n)).toNNReal :=
+    Game.succProbability (grandProdExplicitWordGame coinWidth inst P n) =
+      (Complexity.acceptProb (grandProdExplicitWordVerifier (coinWidth n) (inst n))
+        (P n)).toNNReal :=
   rfl
 
-@[simp] theorem succProbability_logUpWordGame (coinWidth : ℕ → ℕ)
+@[simp] theorem succProbability_logUpExplicitWordGame (coinWidth : ℕ → ℕ)
     (inst : ℕ → LogUpInstance) (P : ℕ → Complexity.Prover Unit) (n : ℕ) :
-    Game.succProbability (logUpWordGame coinWidth inst P n) =
-      (Complexity.acceptProb (logUpWordVerifier (coinWidth n) (inst n)) (P n)).toNNReal :=
+    Game.succProbability (logUpExplicitWordGame coinWidth inst P n) =
+      (Complexity.acceptProb (logUpExplicitWordVerifier (coinWidth n) (inst n)) (P n)).toNNReal :=
   rfl
 
-/-- Concrete `0`-error completeness of `grandProdWordGame` against `PMF.pure true` over any prover
-predicate `Within` when every `inst n` is valid. -/
-theorem indistinguishableWithin_grandProdWordGame_valid {Resource : Type*}
+/-- Concrete `0`-error completeness of the explicit-input game `grandProdExplicitWordGame` against
+`PMF.pure true` over any prover predicate `Within` when every `inst n` is valid (falls short of a
+committed grand-product argument). -/
+theorem indistinguishableWithin_grandProdExplicitWordGame_valid {Resource : Type*}
     (coinWidth : ℕ → ℕ) (inst : ℕ → GrandProdInstance)
     (Within : ℕ → Resource → (ℕ → Complexity.Prover Unit) → Prop)
     (hvalid : ∀ n, (inst n).Valid) :
-    Game.IndistinguishableWithin (grandProdWordGame coinWidth inst)
+    Game.IndistinguishableWithin (grandProdExplicitWordGame coinWidth inst)
       (fun _ _ => _root_.PMF.pure true) Within (fun _ _ => 0) := by
   intro n r P _
-  rw [Game.advantage_pure_true, Game.failProbability_eq, succProbability_grandProdWordGame]
-  have h1 : Complexity.acceptProb (grandProdWordVerifier (coinWidth n) (inst n)) (P n) = 1 :=
-    grandProdWordVerifier_complete (coinWidth n) (inst n) (hvalid n) (P n)
+  rw [Game.advantage_pure_true, Game.failProbability_eq, succProbability_grandProdExplicitWordGame]
+  have h1 :
+      Complexity.acceptProb (grandProdExplicitWordVerifier (coinWidth n) (inst n)) (P n) = 1 :=
+    grandProdExplicitWordVerifier_complete (coinWidth n) (inst n) (hvalid n) (P n)
   simp [h1]
 
-/-- Concrete unconditional statistical soundness of `grandProdWordGame` over prime-modulus invalid
-instances `inst n`, packaged as `Game.SuccWithin`. -/
-theorem succWithin_grandProdWordGame {Resource : Type*} (coinWidth : ℕ → ℕ)
+/-- Concrete unconditional statistical soundness of the explicit-input game
+`grandProdExplicitWordGame` over prime-modulus invalid instances `inst n`, packaged as
+`Game.SuccWithin` (falls short of committed grand-product argument security). -/
+theorem succWithin_grandProdExplicitWordGame {Resource : Type*} (coinWidth : ℕ → ℕ)
     (inst : ℕ → GrandProdInstance) (Within : ℕ → Resource → (ℕ → Complexity.Prover Unit) → Prop)
     (hp : ∀ n, Nat.Prime (inst n).modulus) (hbad : ∀ n, ¬ (inst n).Valid) :
-    Game.SuccWithin (grandProdWordGame coinWidth inst) Within
+    Game.SuccWithin (grandProdExplicitWordGame coinWidth inst) Within
       (fun n _ => (max (inst n).left.length (inst n).right.length : ℝ≥0) /
         ((inst n).modulus : ℝ≥0) + ((inst n).modulus : ℝ≥0) / 2 ^ coinWidth n) := by
   intro n r P _
   have : NeZero (inst n).modulus := ⟨(hp n).ne_zero⟩
-  have hs := grandProdWordVerifier_sound (coinWidth n) (inst n) (hp n) (hbad n) (P n)
-  rw [succProbability_grandProdWordGame]
+  have hs := grandProdExplicitWordVerifier_sound (coinWidth n) (inst n) (hp n) (hbad n) (P n)
+  rw [succProbability_grandProdExplicitWordGame]
   ennreal_to_nnreal [Nat.cast_max] using hs
 
-/-- Concrete statistical completeness of `logUpWordGame` against `PMF.pure true` for any prover
-predicate `Within` whose members run `logUpHonestWordProver`. -/
-theorem indistinguishableWithin_logUpWordGame_honest {Resource : Type*}
+/-- Concrete statistical completeness of the explicit-input game `logUpExplicitWordGame` against
+`PMF.pure true` for any prover predicate `Within` whose members run
+`logUpExplicitHonestWordProver` (falls short of committed LogUp PIOP completeness). -/
+theorem indistinguishableWithin_logUpExplicitWordGame_honest {Resource : Type*}
     (coinWidth : ℕ → ℕ) (inst : ℕ → LogUpInstance)
     (Within : ℕ → Resource → (ℕ → Complexity.Prover Unit) → Prop)
     (hp : ∀ n, Nat.Prime (inst n).modulus) (hvalid : ∀ n, (inst n).Valid)
-    (hprover : ∀ n r P, Within n r P → P n = logUpHonestWordProver (inst n)) :
-    Game.IndistinguishableWithin (logUpWordGame coinWidth inst)
+    (hprover : ∀ n r P, Within n r P → P n = logUpExplicitHonestWordProver (inst n)) :
+    Game.IndistinguishableWithin (logUpExplicitWordGame coinWidth inst)
       (fun _ _ => _root_.PMF.pure true) Within
       (fun n _ =>
         (((inst n).table.map (Nat.cast : ℕ → ZMod (inst n).modulus)).toFinset.card : ℝ≥0) /
           ((inst n).modulus : ℝ≥0) + ((inst n).modulus : ℝ≥0) / 2 ^ coinWidth n) := by
   intro n r P hW
   have : NeZero (inst n).modulus := ⟨(hp n).ne_zero⟩
-  have h1 := logUpWordVerifier_complete (coinWidth n) (inst n) (hp n) (hvalid n)
+  have h1 := logUpExplicitWordVerifier_complete (coinWidth n) (inst n) (hp n) (hvalid n)
   let c : ℝ≥0 :=
     (((inst n).table.map (Nat.cast : ℕ → ZMod (inst n).modulus)).toFinset.card : ℝ≥0) /
       ((inst n).modulus : ℝ≥0) + ((inst n).modulus : ℝ≥0) / 2 ^ coinWidth n
   have h1_sum : (1 : ℝ≥0∞) ≤
-      Complexity.acceptProb (logUpWordVerifier (coinWidth n) (inst n))
-        (logUpHonestWordProver (inst n)) + (c : ℝ≥0∞) := by
+      Complexity.acceptProb (logUpExplicitWordVerifier (coinWidth n) (inst n))
+        (logUpExplicitHonestWordProver (inst n)) + (c : ℝ≥0∞) := by
     have hcoe : (c : ℝ≥0∞) =
         (((inst n).table.map (Nat.cast : ℕ → ZMod (inst n).modulus)).toFinset.card : ℝ≥0∞) /
           (inst n).modulus + ((inst n).modulus : ℝ≥0∞) / 2 ^ coinWidth n := by
@@ -179,29 +206,30 @@ theorem indistinguishableWithin_logUpWordGame_honest {Resource : Type*}
         ENNReal.coe_div (Nat.cast_ne_zero.mpr (hp n).ne_zero)]
     exact tsub_le_iff_right.mp (hcoe ▸ h1)
   have h1_nn : (1 : ℝ≥0) ≤
-      (Complexity.acceptProb (logUpWordVerifier (coinWidth n) (inst n))
-        (logUpHonestWordProver (inst n))).toNNReal + c := by
-    have hp_ne : Complexity.acceptProb (logUpWordVerifier (coinWidth n) (inst n))
-        (logUpHonestWordProver (inst n)) ≠ ⊤ :=
+      (Complexity.acceptProb (logUpExplicitWordVerifier (coinWidth n) (inst n))
+        (logUpExplicitHonestWordProver (inst n))).toNNReal + c := by
+    have hp_ne : Complexity.acceptProb (logUpExplicitWordVerifier (coinWidth n) (inst n))
+        (logUpExplicitHonestWordProver (inst n)) ≠ ⊤ :=
       _root_.PMF.apply_ne_top _ true
     ennreal_to_nnreal [] using h1_sum
-  rw [Game.advantage_pure_true, Game.failProbability_eq, succProbability_logUpWordGame,
+  rw [Game.advantage_pure_true, Game.failProbability_eq, succProbability_logUpExplicitWordGame,
     hprover n r P hW]
   exact tsub_le_iff_left.mpr h1_nn
 
-/-- Concrete unconditional statistical soundness of `logUpWordGame` over prime-modulus invalid
-instances `inst n`, packaged as `Game.SuccWithin`. -/
-theorem succWithin_logUpWordGame {Resource : Type*} (coinWidth : ℕ → ℕ)
+/-- Concrete unconditional statistical soundness of the explicit-input game `logUpExplicitWordGame`
+over prime-modulus invalid instances `inst n`, packaged as `Game.SuccWithin` (falls short of
+committed LogUp PIOP security). -/
+theorem succWithin_logUpExplicitWordGame {Resource : Type*} (coinWidth : ℕ → ℕ)
     (inst : ℕ → LogUpInstance) (Within : ℕ → Resource → (ℕ → Complexity.Prover Unit) → Prop)
     (hp : ∀ n, Nat.Prime (inst n).modulus) (hbad : ∀ n, ¬ (inst n).Valid) :
-    Game.SuccWithin (logUpWordGame coinWidth inst) Within
+    Game.SuccWithin (logUpExplicitWordGame coinWidth inst) Within
       (fun n _ =>
         ((((inst n).witness.map (Nat.cast : ℕ → ZMod (inst n).modulus)).toFinset ∪
           ((inst n).table.map (Nat.cast : ℕ → ZMod (inst n).modulus)).toFinset).card - 1 : ℕ) /
           ((inst n).modulus : ℝ≥0) + ((inst n).modulus : ℝ≥0) / 2 ^ coinWidth n) := by
   intro n r P _
   have : NeZero (inst n).modulus := ⟨(hp n).ne_zero⟩
-  have hs := logUpWordVerifier_sound (coinWidth n) (inst n) (hp n) (hbad n) (P n)
+  have hs := logUpExplicitWordVerifier_sound (coinWidth n) (inst n) (hp n) (hbad n) (P n)
   have hsub_cast : ((((inst n).witness.map (Nat.cast : ℕ → ZMod (inst n).modulus)).toFinset ∪
       ((inst n).table.map (Nat.cast : ℕ → ZMod (inst n).modulus)).toFinset).card - 1 : ℕ) =
       ((((inst n).witness.map (Nat.cast : ℕ → ZMod (inst n).modulus)).toFinset ∪
@@ -209,7 +237,7 @@ theorem succWithin_logUpWordGame {Resource : Type*} (coinWidth : ℕ → ℕ)
     cases (((inst n).witness.map (Nat.cast : ℕ → ZMod (inst n).modulus)).toFinset ∪
       ((inst n).table.map (Nat.cast : ℕ → ZMod (inst n).modulus)).toFinset).card <;> simp
   rw [← hsub_cast] at hs
-  rw [succProbability_logUpWordGame]
+  rw [succProbability_logUpExplicitWordGame]
   ennreal_to_nnreal using hs
 
 /-- Explicit non-vacuity `< 1` regime threshold for word-level soundness and completeness errors:
@@ -245,75 +273,84 @@ theorem wordError_defaultCoinWidth_lt_one {D q : ℕ} (hD : D < q) :
         unfold defaultCoinWidth
         exact Nat.pow_lt_pow_right (by decide) (by omega)
 
-/-! ### Concrete adaptive Fiat–Shamir ROM games, `< 1` regimes, and asymptotic recovery -/
+/-! ### Concrete adaptive lazy-ROM explicit-check games, `< 1` regimes, and asymptotic recovery -/
 
-/-- Family of adaptive probabilistic provers for Fiat–Shamir grand-product proofs in the lazy
-random-oracle model. -/
-abbrev FSGrandProdAdversary (q : ℕ → ℕ) : Type :=
-  ∀ n, ProbOracleComp (fun _ : FSGrandProdQuery (q n) => ZMod (q n)) (FSGrandProdQuery (q n))
+/-- Family of adaptive probabilistic adversaries for the explicit-input Fiat-Shamir
+multiset-product identity check in the lazy random-oracle model. -/
+abbrev FSGrandProdExplicitAdversary (q : ℕ → ℕ) : Type :=
+  ∀ n, ProbOracleComp (fun _ : FSGrandProdExplicitQuery (q n) => ZMod (q n))
+    (FSGrandProdExplicitQuery (q n))
 
-/-- Family of adaptive probabilistic provers for Fiat–Shamir LogUp proofs in the lazy random-oracle
-model. -/
-abbrev FSLogUpAdversary (q : ℕ → ℕ) : Type :=
-  ∀ n, ProbOracleComp (fun _ : FSLogUpQuery (q n) => ZMod (q n)) (FSLogUpQuery (q n))
+/-- Family of adaptive probabilistic adversaries for the explicit-input Fiat-Shamir
+logarithmic-derivative identity check in the lazy random-oracle model. -/
+abbrev FSLogUpExplicitAdversary (q : ℕ → ℕ) : Type :=
+  ∀ n, ProbOracleComp (fun _ : FSLogUpExplicitQuery (q n) => ZMod (q n))
+    (FSLogUpExplicitQuery (q n))
 
-/-- Lazy random-oracle Fiat–Shamir grand-product soundness `Game` at parameter `n`. -/
-@[expose] noncomputable def fsGrandProdROMGame (q D : ℕ → ℕ) [∀ n, NeZero (q n)]
-    (P : FSGrandProdAdversary q) (n : ℕ) : Game :=
+/-- Lazy random-oracle explicit-input Fiat-Shamir multiset-product soundness `Game` at parameter
+`n` (falls short of a committed grand-product argument; zero proof argument). -/
+@[expose] noncomputable def fsGrandProdExplicitROMGame (q D : ℕ → ℕ) [∀ n, NeZero (q n)]
+    (P : FSGrandProdExplicitAdversary q) (n : ℕ) : Game :=
   (ProbOracleComp.runWith
-    (memoize fun _ : FSGrandProdQuery (q n) => PMF.uniformOfFintype (ZMod (q n)))
-    (fsGrandProdGame (q n) (D n) (P n)) []).map Prod.fst
+    (memoize fun _ : FSGrandProdExplicitQuery (q n) => PMF.uniformOfFintype (ZMod (q n)))
+    (fsGrandProdExplicitCheckGame (q n) (D n) (P n)) []).map Prod.fst
 
-/-- Lazy random-oracle Fiat–Shamir LogUp soundness `Game` at parameter `n`. -/
-@[expose] noncomputable def fsLogUpROMGame (q S : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))]
-    (P : FSLogUpAdversary q) (n : ℕ) : Game :=
+/-- Lazy random-oracle explicit-input Fiat-Shamir logarithmic-derivative soundness `Game` at
+parameter `n` (falls short of Fiat-Shamir compiled Haböck LogUp PIOP security). -/
+@[expose] noncomputable def fsLogUpExplicitROMGame (q S : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))]
+    (P : FSLogUpExplicitAdversary q) (n : ℕ) : Game :=
   (ProbOracleComp.runWith
-    (memoize fun _ : FSLogUpQuery (q n) => PMF.uniformOfFintype (ZMod (q n)))
-    (fsLogUpGame (q n) (S n) (P n)) []).map Prod.fst
+    (memoize fun _ : FSLogUpExplicitQuery (q n) => PMF.uniformOfFintype (ZMod (q n)))
+    (fsLogUpExplicitCheckGame (q n) (S n) (P n)) []).map Prod.fst
 
-/-- Concrete adaptive lazy-ROM soundness of Fiat–Shamir grand products, packaged as
-`Game.SuccWithin` over `Q`-query provers. -/
-theorem succWithin_fsGrandProdROMGame (q D : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))] :
-    Game.SuccWithin (fsGrandProdROMGame q D) (fun n Q P => (P n).IsQueryBounded Q)
+/-- Concrete adaptive lazy-ROM soundness for the explicit-input Fiat-Shamir multiset-product
+check, packaged as `Game.SuccWithin` over `Q`-query adversaries (falls short of committed
+grand-product argument security). -/
+theorem succWithin_fsGrandProdExplicitROMGame (q D : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))] :
+    Game.SuccWithin (fsGrandProdExplicitROMGame q D) (fun n Q P => (P n).IsQueryBounded Q)
       (fun n Q => ((Q + 1 : ℕ) : ℝ≥0) * ((D n : ℝ≥0) / (q n : ℝ≥0))) := by
   intro n Q P hQ
   have : NeZero (q n) := ⟨(Fact.out : Nat.Prime (q n)).ne_zero⟩
-  have hs := fsGrandProd_sound_rom_le (q n) (D n) hQ
-  rw [fsGrandProdROMGame, Game.succProbability_map_eq_toOuterMeasure]
+  have hs := fsGrandProdExplicitCheck_sound_rom_le (q n) (D n) hQ
+  rw [fsGrandProdExplicitROMGame, Game.succProbability_map_eq_toOuterMeasure]
   ennreal_to_nnreal [Nat.cast_add, Nat.cast_one] using hs
 
-/-- Concrete adaptive lazy-ROM soundness of Fiat–Shamir LogUp, packaged as `Game.SuccWithin` over
-`Q`-query provers. -/
-theorem succWithin_fsLogUpROMGame (q S : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))] :
-    Game.SuccWithin (fsLogUpROMGame q S) (fun n Q P => (P n).IsQueryBounded Q)
+/-- Concrete adaptive lazy-ROM soundness for the explicit-input Fiat-Shamir logarithmic-derivative
+check, packaged as `Game.SuccWithin` over `Q`-query adversaries (falls short of Fiat-Shamir
+compiled Haböck LogUp PIOP security). -/
+theorem succWithin_fsLogUpExplicitROMGame (q S : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))] :
+    Game.SuccWithin (fsLogUpExplicitROMGame q S) (fun n Q P => (P n).IsQueryBounded Q)
       (fun n Q => ((Q + 1 : ℕ) : ℝ≥0) * (((S n - 1 : ℕ) : ℝ≥0) / (q n : ℝ≥0))) := by
   intro n Q P hQ
   have : NeZero (q n) := ⟨(Fact.out : Nat.Prime (q n)).ne_zero⟩
-  have hs := fsLogUp_sound_rom_le (q n) (S n) hQ
+  have hs := fsLogUpExplicitCheck_sound_rom_le (q n) (S n) hQ
   have hsub : (((S n - 1 : ℕ) : ℝ≥0∞)) = (S n : ℝ≥0∞) - 1 := by
     cases S n <;> simp
   rw [← hsub] at hs
-  rw [fsLogUpROMGame, Game.succProbability_map_eq_toOuterMeasure]
+  rw [fsLogUpExplicitROMGame, Game.succProbability_map_eq_toOuterMeasure]
   ennreal_to_nnreal [Nat.cast_add, Nat.cast_one] using hs
 
-/-- Asymptotic `Game.Indistinguishable` soundness recovery for `fsGrandProdROMGame` over all
-polynomially query-bounded adaptive provers when `(D n : ℝ≥0) / q n` is negligible. -/
-theorem indistinguishable_fsGrandProdROMGame (q D : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))]
+/-- Asymptotic `Game.Indistinguishable` soundness recovery for the explicit-input game
+`fsGrandProdExplicitROMGame` over all polynomially query-bounded adaptive adversaries when
+`(D n : ℝ≥0) / q n` is negligible (falls short of committed grand-product argument security). -/
+theorem indistinguishable_fsGrandProdExplicitROMGame (q D : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))]
     (hneg : Negligible fun n => (D n : ℝ≥0) / (q n : ℝ≥0)) :
-    Game.Indistinguishable (fsGrandProdROMGame q D) (fun _ _ => _root_.PMF.pure false)
+    Game.Indistinguishable (fsGrandProdExplicitROMGame q D) (fun _ _ => _root_.PMF.pure false)
       (fun P => ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧ ∀ n, (P n).IsQueryBounded (Q n)) := by
-  refine (succWithin_fsGrandProdROMGame q D).indistinguishable_pure_false
+  refine (succWithin_fsGrandProdExplicitROMGame q D).indistinguishable_pure_false
     PolynomiallyBounded (fun P ⟨Q, hQ, hbound⟩ => ⟨Q, hQ, hbound⟩) fun Q hQ => ?_
   have hQ1 : PolynomiallyBounded fun n => Q n + 1 := hQ.add (PolynomiallyBounded.const 1)
   simpa only [Nat.cast_add, Nat.cast_one] using hneg.polynomiallyBounded_mul hQ1
 
-/-- Asymptotic `Game.Indistinguishable` soundness recovery for `fsLogUpROMGame` over all
-polynomially query-bounded adaptive provers when `((S n - 1 : ℕ) : ℝ≥0) / q n` is negligible. -/
-theorem indistinguishable_fsLogUpROMGame (q S : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))]
+/-- Asymptotic `Game.Indistinguishable` soundness recovery for the explicit-input game
+`fsLogUpExplicitROMGame` over all polynomially query-bounded adaptive adversaries when
+`((S n - 1 : ℕ) : ℝ≥0) / q n` is negligible (falls short of Fiat-Shamir compiled Haböck LogUp
+PIOP security). -/
+theorem indistinguishable_fsLogUpExplicitROMGame (q S : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))]
     (hneg : Negligible fun n => ((S n - 1 : ℕ) : ℝ≥0) / (q n : ℝ≥0)) :
-    Game.Indistinguishable (fsLogUpROMGame q S) (fun _ _ => _root_.PMF.pure false)
+    Game.Indistinguishable (fsLogUpExplicitROMGame q S) (fun _ _ => _root_.PMF.pure false)
       (fun P => ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧ ∀ n, (P n).IsQueryBounded (Q n)) := by
-  refine (succWithin_fsLogUpROMGame q S).indistinguishable_pure_false
+  refine (succWithin_fsLogUpExplicitROMGame q S).indistinguishable_pure_false
     PolynomiallyBounded (fun P ⟨Q, hQ, hbound⟩ => ⟨Q, hQ, hbound⟩) fun Q hQ => ?_
   have hQ1 : PolynomiallyBounded fun n => Q n + 1 := hQ.add (PolynomiallyBounded.const 1)
   simpa only [Nat.cast_add, Nat.cast_one] using hneg.polynomiallyBounded_mul hQ1
@@ -465,40 +502,40 @@ private theorem succProbability_runWith_fsGrindLoop {Query : Type} [BEq Query] [
     simp
   rw [Game.succProbability, htrue, hcoe, ENNReal.toNNReal_coe]
 
-/-- Explicit `Q`-query adaptive grinding adversary against `fsGrandProdGame`: tries
+/-- Explicit `Q`-query adaptive grinding adversary against `fsGrandProdExplicitCheckGame`: tries
 `([0], []), …, ([Q - 1], [])` and stops as soon as `γ + idx = 1`, else outputs `([Q], [])`. -/
-def fsGrandProdGrindAdv (q Q : ℕ) :
-    ProbOracleComp (fun _ : FSGrandProdQuery q => ZMod q) (FSGrandProdQuery q) :=
+def fsGrandProdExplicitGrindAdv (q Q : ℕ) :
+    ProbOracleComp (fun _ : FSGrandProdExplicitQuery q => ZMod q) (FSGrandProdExplicitQuery q) :=
   fsGrindLoop q (fun idx => ([(idx : ZMod q)], [])) (fun idx => 1 - (idx : ZMod q)) Q 0
 
-/-- `fsGrandProdGrindAdv q Q` makes at most `Q` random-oracle queries. -/
-theorem isQueryBounded_fsGrandProdGrindAdv (q Q : ℕ) :
-    (fsGrandProdGrindAdv q Q).IsQueryBounded Q :=
+/-- `fsGrandProdExplicitGrindAdv q Q` makes at most `Q` random-oracle queries. -/
+theorem isQueryBounded_fsGrandProdExplicitGrindAdv (q Q : ℕ) :
+    (fsGrandProdExplicitGrindAdv q Q).IsQueryBounded Q :=
   isQueryBounded_fsGrindLoop q _ _ Q 0
 
-/-- **Exact adaptive multi-query sharpness for `fsGrandProdROMGame`:** when `1 ≤ D` and
-`Q + 1 ≤ q`, `fsGrandProdGrindAdv q Q` wins with probability `1 - (1 - 1 / q) ^ (Q + 1)`
+/-- **Exact adaptive multi-query sharpness for `fsGrandProdExplicitROMGame`:** when `1 ≤ D` and
+`Q + 1 ≤ q`, `fsGrandProdExplicitGrindAdv q Q` wins with probability `1 - (1 - 1 / q) ^ (Q + 1)`
 (matching `1 / q` with equality at `Q = 0, D = 1`). -/
-theorem succProbability_fsGrandProdROMGame_grind (q D Q : ℕ) [NeZero q] (hD : 1 ≤ D)
+theorem succProbability_fsGrandProdExplicitROMGame_grind (q D Q : ℕ) [NeZero q] (hD : 1 ≤ D)
     (hQ : Q + 1 ≤ q) :
-    Game.succProbability (fsGrandProdROMGame (fun _ => q) (fun _ => D)
-        (fun _ => fsGrandProdGrindAdv q Q) 0) =
+    Game.succProbability (fsGrandProdExplicitROMGame (fun _ => q) (fun _ => D)
+        (fun _ => fsGrandProdExplicitGrindAdv q Q) 0) =
       1 - (1 - 1 / (q : ℝ≥0)) ^ (Q + 1) := by
-  let keyFn : ℕ → FSGrandProdQuery q := fun idx => ([(idx : ZMod q)], [])
+  let keyFn : ℕ → FSGrandProdExplicitQuery q := fun idx => ([(idx : ZMod q)], [])
   let hit : ℕ → ZMod q := fun idx => 1 - (idx : ZMod q)
-  let condb : FSGrandProdQuery q → Bool := fun ab =>
+  let condb : FSGrandProdExplicitQuery q → Bool := fun ab =>
     open Classical in
     decide (Multiset.ofList ab.1 ≠ Multiset.ofList ab.2 ∧ max ab.1.length ab.2.length ≤ D)
-  let check : FSGrandProdQuery q → ZMod q → Bool := fun ab γ =>
+  let check : FSGrandProdExplicitQuery q → ZMod q → Bool := fun ab γ =>
     open Classical in decide ((ab.1.map (γ + ·)).prod = (ab.2.map (γ + ·)).prod)
-  have heq : fsGrandProdGame q D (fsGrandProdGrindAdv q Q) = (do
+  have heq : fsGrandProdExplicitCheckGame q D (fsGrandProdExplicitGrindAdv q Q) = (do
       let key ← fsGrindLoop q keyFn hit Q 0
       let v ← ProbOracleComp.query key
       return condb key && check key v) := by
-    simp only [fsGrandProdGame, fsGrandProdVerifyROM, fsGrandProdGrindAdv, condb, check,
-      bind_assoc, pure_bind]
+    simp only [fsGrandProdExplicitCheckGame, fsGrandProdExplicitCheckROM,
+      fsGrandProdExplicitGrindAdv, condb, check, bind_assoc, pure_bind]
     rfl
-  rw [fsGrandProdROMGame, heq]
+  rw [fsGrandProdExplicitROMGame, heq]
   refine succProbability_runWith_fsGrindLoop q Q keyFn hit condb check ?_ ?_ ?_
   · intro idx
     refine decide_eq_true ⟨?_, by simp [keyFn, hD]⟩
@@ -515,37 +552,39 @@ theorem succProbability_fsGrandProdROMGame_grind (q D Q : ℕ) [NeZero q] (hD : 
     rw [ZMod.val_natCast_of_lt (by omega), ZMod.val_natCast_of_lt (by omega)] at hv
     omega
 
-/-- Concrete `Q`-query sharpness refutation for `fsGrandProdROMGame`: no `Game.SuccWithin` bound
-strictly below `1 - (1 - 1 / q n₀) ^ (Q + 1)` can hold when `1 ≤ D n₀` and `Q + 1 ≤ q n₀`. -/
-theorem not_succWithin_fsGrandProdROMGame_of_lt (q D : ℕ → ℕ) [∀ n, NeZero (q n)]
+/-- Concrete `Q`-query sharpness refutation for `fsGrandProdExplicitROMGame`: no `Game.SuccWithin`
+bound strictly below `1 - (1 - 1 / q n₀) ^ (Q + 1)` can hold when `1 ≤ D n₀` and `Q + 1 ≤ q n₀`.
+-/
+theorem not_succWithin_fsGrandProdExplicitROMGame_of_lt (q D : ℕ → ℕ) [∀ n, NeZero (q n)]
     {n₀ Q : ℕ} (ε : ℕ → ℕ → ℝ≥0) (hD : 1 ≤ D n₀) (hQ : Q + 1 ≤ q n₀)
     (hε : ε n₀ Q < 1 - (1 - 1 / (q n₀ : ℝ≥0)) ^ (Q + 1)) :
-    ¬ Game.SuccWithin (fsGrandProdROMGame q D)
+    ¬ Game.SuccWithin (fsGrandProdExplicitROMGame q D)
         (fun n K P => (P n).IsQueryBounded K) ε := by
-  refine Game.SuccWithin.not_of_lt n₀ Q (fun n => fsGrandProdGrindAdv (q n) Q)
-    (isQueryBounded_fsGrandProdGrindAdv (q n₀) Q) ?_
+  refine Game.SuccWithin.not_of_lt n₀ Q (fun n => fsGrandProdExplicitGrindAdv (q n) Q)
+    (isQueryBounded_fsGrandProdExplicitGrindAdv (q n₀) Q) ?_
   have hprob :
-      Game.succProbability (fsGrandProdROMGame q D (fun n => fsGrandProdGrindAdv (q n) Q) n₀) =
+      Game.succProbability
+          (fsGrandProdExplicitROMGame q D (fun n => fsGrandProdExplicitGrindAdv (q n) Q) n₀) =
         1 - (1 - 1 / (q n₀ : ℝ≥0)) ^ (Q + 1) :=
-    succProbability_fsGrandProdROMGame_grind (q n₀) (D n₀) Q hD hQ
+    succProbability_fsGrandProdExplicitROMGame_grind (q n₀) (D n₀) Q hD hQ
   simpa only [hprob] using hε
 
-/-- Explicit `Q`-query adaptive grinding adversary against `fsLogUpGame`: tries
+/-- Explicit `Q`-query adaptive grinding adversary against `fsLogUpExplicitCheckGame`: tries
 `(([idx + 1, idx + 1], [idx]), [1])` for `idx = 0, …, Q - 1` and stops as soon as `γ = 1 - idx`.
 -/
-def fsLogUpGrindAdv (q Q : ℕ) :
-    ProbOracleComp (fun _ : FSLogUpQuery q => ZMod q) (FSLogUpQuery q) :=
+def fsLogUpExplicitGrindAdv (q Q : ℕ) :
+    ProbOracleComp (fun _ : FSLogUpExplicitQuery q => ZMod q) (FSLogUpExplicitQuery q) :=
   fsGrindLoop q (fun idx => (([(idx + 1 : ZMod q), (idx + 1 : ZMod q)], [(idx : ZMod q)]), [1]))
     (fun idx => 1 - (idx : ZMod q)) Q 0
 
-/-- `fsLogUpGrindAdv q Q` makes at most `Q` random-oracle queries. -/
-theorem isQueryBounded_fsLogUpGrindAdv (q Q : ℕ) :
-    (fsLogUpGrindAdv q Q).IsQueryBounded Q :=
+/-- `fsLogUpExplicitGrindAdv q Q` makes at most `Q` random-oracle queries. -/
+theorem isQueryBounded_fsLogUpExplicitGrindAdv (q Q : ℕ) :
+    (fsLogUpExplicitGrindAdv q Q).IsQueryBounded Q :=
   isQueryBounded_fsGrindLoop q _ _ Q 0
 
-private theorem logUpVerifyCond_grind_iff (q idx : ℕ) [Fact (Nat.Prime q)] (hq : 3 ≤ q)
+private theorem logUpExplicitCheckCond_grind_iff (q idx : ℕ) [Fact (Nat.Prime q)] (hq : 3 ≤ q)
     (γ : ZMod q) :
-    logUpVerifyCond q [(idx + 1 : ZMod q), (idx + 1 : ZMod q)] [(idx : ZMod q)] [1] γ ↔
+    logUpExplicitCheckCond q [(idx + 1 : ZMod q), (idx + 1 : ZMod q)] [(idx : ZMod q)] [1] γ ↔
       γ = 1 - (idx : ZMod q) := by
   have h2ne : (2 : ZMod q) ≠ 0 := fun h =>
     absurd (Nat.le_of_dvd (by decide) ((ZMod.natCast_eq_zero_iff 2 q).mp (by simpa using h)))
@@ -574,29 +613,30 @@ private theorem logUpVerifyCond_grind_iff (q idx : ℕ) [Fact (Nat.Prime q)] (hq
     rw [show 1 - (idx : ZMod q) + (idx : ZMod q) = 1 by ring, ← two_mul, inv_one,
       mul_inv_cancel₀ h2ne]
 
-/-- **Exact adaptive multi-query sharpness for `fsLogUpROMGame`:** when `Nat.Prime q`, `3 ≤ q`,
-`2 ≤ S`, and `Q + 1 ≤ q`, `fsLogUpGrindAdv q Q` wins with probability `1 - (1 - 1 / q) ^ (Q + 1)`
-(matching `1 / q` with equality at `Q = 0, S = 2`). -/
-theorem succProbability_fsLogUpROMGame_grind (q S Q : ℕ) [Fact (Nat.Prime q)]
+/-- **Exact adaptive multi-query sharpness for `fsLogUpExplicitROMGame`:** when `Nat.Prime q`,
+`3 ≤ q`, `2 ≤ S`, and `Q + 1 ≤ q`, `fsLogUpExplicitGrindAdv q Q` wins with probability
+`1 - (1 - 1 / q) ^ (Q + 1)` (matching `1 / q` with equality at `Q = 0, S = 2`). -/
+theorem succProbability_fsLogUpExplicitROMGame_grind (q S Q : ℕ) [Fact (Nat.Prime q)]
     (hq : 3 ≤ q) (hS : 2 ≤ S) (hQ : Q + 1 ≤ q) :
-    Game.succProbability (fsLogUpROMGame (fun _ => q) (fun _ => S)
-        (fun _ => fsLogUpGrindAdv q Q) 0) =
+    Game.succProbability (fsLogUpExplicitROMGame (fun _ => q) (fun _ => S)
+        (fun _ => fsLogUpExplicitGrindAdv q Q) 0) =
       1 - (1 - 1 / (q : ℝ≥0)) ^ (Q + 1) := by
   classical
-  let keyFn : ℕ → FSLogUpQuery q :=
+  let keyFn : ℕ → FSLogUpExplicitQuery q :=
     fun idx => (([(idx + 1 : ZMod q), (idx + 1 : ZMod q)], [(idx : ZMod q)]), [1])
-  let condb : FSLogUpQuery q → Bool := fun ftm =>
+  let condb : FSLogUpExplicitQuery q → Bool := fun ftm =>
     decide (¬ (ftm.1.2.Nodup ∧ ftm.1.1.length < q ∧ ∀ x ∈ ftm.1.1, x ∈ ftm.1.2) ∧
       (ftm.1.1.toFinset ∪ ftm.1.2.toFinset).card ≤ S)
-  let check : FSLogUpQuery q → ZMod q → Bool := fun ftm β =>
-    decide (logUpVerifyCond q ftm.1.1 ftm.1.2 ftm.2 β)
-  have heq : fsLogUpGame q S (fsLogUpGrindAdv q Q) = (do
+  let check : FSLogUpExplicitQuery q → ZMod q → Bool := fun ftm β =>
+    decide (logUpExplicitCheckCond q ftm.1.1 ftm.1.2 ftm.2 β)
+  have heq : fsLogUpExplicitCheckGame q S (fsLogUpExplicitGrindAdv q Q) = (do
       let key ← fsGrindLoop q keyFn (fun idx => 1 - (idx : ZMod q)) Q 0
       let v ← ProbOracleComp.query key
       return condb key && check key v) := by
-    simp only [fsLogUpGame, fsLogUpVerifyROM, fsLogUpGrindAdv, condb, check, bind_assoc, pure_bind]
+    simp only [fsLogUpExplicitCheckGame, fsLogUpExplicitCheckROM, fsLogUpExplicitGrindAdv, condb,
+      check, bind_assoc, pure_bind]
     rfl
-  rw [fsLogUpROMGame, heq]
+  rw [fsLogUpExplicitROMGame, heq]
   refine succProbability_runWith_fsGrindLoop q Q keyFn (fun idx => 1 - (idx : ZMod q)) condb
     check ?_ ?_ ?_
   · intro idx
@@ -609,74 +649,66 @@ theorem succProbability_fsLogUpROMGame_grind (q S Q : ℕ) [Fact (Nat.Prime q)]
         simpa [keyFn] using hx
       exact (Finset.card_le_card hsub).trans (Finset.card_le_two.trans hS)
   · intro idx γ
-    simpa only [check, decide_eq_true_eq] using logUpVerifyCond_grind_iff q idx hq γ
+    simpa only [check, decide_eq_true_eq] using logUpExplicitCheckCond_grind_iff q idx hq γ
   · intro j₁ j₂ hj12 hj2 hkey
     have hv := congrArg ZMod.val
       (List.head_eq_of_cons_eq (Prod.ext_iff.mp (Prod.ext_iff.mp hkey).1).2)
     rw [ZMod.val_natCast_of_lt (by omega), ZMod.val_natCast_of_lt (by omega)] at hv
     omega
 
-/-- Concrete `Q`-query sharpness refutation for `fsLogUpROMGame`: no `Game.SuccWithin` bound
-strictly below `1 - (1 - 1 / q n₀) ^ (Q + 1)` can hold when `Nat.Prime (q n₀)`, `3 ≤ q n₀`,
+/-- Concrete `Q`-query sharpness refutation for `fsLogUpExplicitROMGame`: no `Game.SuccWithin`
+bound strictly below `1 - (1 - 1 / q n₀) ^ (Q + 1)` can hold when `Nat.Prime (q n₀)`, `3 ≤ q n₀`,
 `2 ≤ S n₀`, and `Q + 1 ≤ q n₀`. -/
-theorem not_succWithin_fsLogUpROMGame_of_lt (q S : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))]
+theorem not_succWithin_fsLogUpExplicitROMGame_of_lt (q S : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))]
     {n₀ Q : ℕ} (ε : ℕ → ℕ → ℝ≥0) (hq : 3 ≤ q n₀) (hS : 2 ≤ S n₀) (hQ : Q + 1 ≤ q n₀)
     (hε : ε n₀ Q < 1 - (1 - 1 / (q n₀ : ℝ≥0)) ^ (Q + 1)) :
-    ¬ Game.SuccWithin (fsLogUpROMGame q S)
+    ¬ Game.SuccWithin (fsLogUpExplicitROMGame q S)
         (fun n K P => (P n).IsQueryBounded K) ε := by
-  refine Game.SuccWithin.not_of_lt n₀ Q (fun n => fsLogUpGrindAdv (q n) Q)
-    (isQueryBounded_fsLogUpGrindAdv (q n₀) Q) ?_
+  refine Game.SuccWithin.not_of_lt n₀ Q (fun n => fsLogUpExplicitGrindAdv (q n) Q)
+    (isQueryBounded_fsLogUpExplicitGrindAdv (q n₀) Q) ?_
   have hprob :
-      Game.succProbability (fsLogUpROMGame q S (fun n => fsLogUpGrindAdv (q n) Q) n₀) =
+      Game.succProbability
+          (fsLogUpExplicitROMGame q S (fun n => fsLogUpExplicitGrindAdv (q n) Q) n₀) =
         1 - (1 - 1 / (q n₀ : ℝ≥0)) ^ (Q + 1) :=
-    succProbability_fsLogUpROMGame_grind (q n₀) (S n₀) Q hq hS hQ
+    succProbability_fsLogUpExplicitROMGame_grind (q n₀) (S n₀) Q hq hS hQ
   simpa only [hprob] using hε
 
 /-! ### Word-level `coinWidth` and primality necessity refutations -/
 
-private theorem acceptProb_take_zero_query_const (w r : List Bool) (b : Bool) :
-    Complexity.acceptProb (do
-      let _ ← List.take 0 <$> ProbOracleComp.query ((), w)
-      return b) (Complexity.Prover.const r) = if b = true then 1 else 0 := by
-  simp only [acceptProb, Prover.run_bind, Prover.run_map, Prover.run_query, Prover.run_pure,
-    Prover.const, Prover.stateless, StateT.run, _root_.PMF.bind_map, _root_.PMF.pure_bind,
-    Function.comp_def]
-  cases b <;> simp [_root_.PMF.pure_apply]
-
-/-- **Zero-coinWidth refutation (`grandProdWordGame`):** with `coinWidth = 0`, `sampleModNat 0 q`
-deterministically yields challenge `0`, so the invalid prime-modulus instance `⟨3, [0, 1], [0, 2]⟩`
-is accepted with probability `1` by `Complexity.Prover.const []`. -/
-theorem not_succWithin_grandProdWordGame_of_zero_coinWidth {Resource : Type*}
+/-- **Zero-coinWidth refutation (`grandProdExplicitWordGame`):** with `coinWidth = 0`,
+`sampleModNat 0 q` deterministically yields challenge `0`, so the invalid prime-modulus instance
+`⟨3, [0, 1], [0, 2]⟩` is accepted with probability `1` by `Complexity.Prover.const []`. -/
+theorem not_succWithin_grandProdExplicitWordGame_of_zero_coinWidth {Resource : Type*}
     (Within : ℕ → Resource → (ℕ → Complexity.Prover Unit) → Prop)
     (ε : ℕ → Resource → ℝ≥0) {n₀ : ℕ} {r₀ : Resource}
     (hw : Within n₀ r₀ (fun _ => Complexity.Prover.const [])) (hε : ε n₀ r₀ < 1) :
-    ¬ Game.SuccWithin (grandProdWordGame (fun _ => 0) (fun _ => ⟨3, [0, 1], [0, 2]⟩))
+    ¬ Game.SuccWithin (grandProdExplicitWordGame (fun _ => 0) (fun _ => ⟨3, [0, 1], [0, 2]⟩))
         Within ε := by
   refine Game.SuccWithin.not_of_lt n₀ r₀ (fun _ => Complexity.Prover.const []) hw ?_
   have h1 : Complexity.acceptProb
-      (grandProdWordVerifier 0 ⟨3, [0, 1], [0, 2]⟩) (Complexity.Prover.const []) = 1 := by
+      (grandProdExplicitWordVerifier 0 ⟨3, [0, 1], [0, 2]⟩) (Complexity.Prover.const []) = 1 := by
     have hs : ProbComp.eval (sampleModNat 0 3) = _root_.PMF.pure 0 := by
       simp [sampleModNat, sampleBinaryNat_zero]
     have hchk : grandProdCheckWord 3 0 [0, 1] [0, 2] = true := by decide
-    rw [grandProdWordVerifier, ite_eq_left_iff.mpr (fun h => absurd (by decide) h),
+    rw [grandProdExplicitWordVerifier, ite_eq_left_iff.mpr (fun h => absurd (by decide) h),
       acceptProb_sample_bind, hs]
     simp only [_root_.PMF.pure_apply]
     rw [tsum_eq_single 0]
-    · simp only [↓reduceIte, one_mul]
-      simpa [hchk] using acceptProb_take_zero_query_const (encNat 0) [] true
+    · simp [hchk, acceptProb, Prover.run_pure]
     · intro b hb
       simp [hb]
-  simpa [succProbability_grandProdWordGame, h1] using hε
+  simpa [succProbability_grandProdExplicitWordGame, h1] using hε
 
-/-- **Zero-coinWidth refutation (`logUpWordGame`):** with `coinWidth = 0`, `sampleModNat 0 q`
-deterministically yields challenge `0`, so the invalid well-formed prime-modulus instance
-`⟨3, [1, 1], [2]⟩` is accepted with probability `1` by `Complexity.Prover.const (encNatList [1])`.
--/
-theorem not_succWithin_logUpWordGame_of_zero_coinWidth {Resource : Type*}
+/-- **Zero-coinWidth refutation (`logUpExplicitWordGame`):** with `coinWidth = 0`,
+`sampleModNat 0 q` deterministically yields challenge `0`, so the invalid well-formed prime-modulus
+instance `⟨3, [1, 1], [2]⟩` is accepted with probability `1` by
+`Complexity.Prover.const (encNatList [1])`. -/
+theorem not_succWithin_logUpExplicitWordGame_of_zero_coinWidth {Resource : Type*}
     (Within : ℕ → Resource → (ℕ → Complexity.Prover Unit) → Prop)
     (ε : ℕ → Resource → ℝ≥0) {n₀ : ℕ} {r₀ : Resource}
     (hw : Within n₀ r₀ (fun _ => Complexity.Prover.const (encNatList [1]))) (hε : ε n₀ r₀ < 1) :
-    ¬ Game.SuccWithin (logUpWordGame (fun _ => 0) (fun _ => ⟨3, [1, 1], [2]⟩)) Within ε := by
+    ¬ Game.SuccWithin (logUpExplicitWordGame (fun _ => 0) (fun _ => ⟨3, [1, 1], [2]⟩))
+        Within ε := by
   refine Game.SuccWithin.not_of_lt n₀ r₀
     (fun _ => Complexity.Prover.const (encNatList [1])) hw ?_
   have hp : Nat.Prime 3 := by decide
@@ -709,24 +741,23 @@ theorem not_succWithin_logUpWordGame_of_zero_coinWidth {Resource : Type*}
   have hwf : logUpWellFormedWord ⟨3, [1, 1], [2]⟩ = true := by decide
   have hlim : (encNatList [1]).length ≤ multListLimit 3 [2] := by decide
   have hadm : logUpMultsAdmissibleWord 3 [2] [1] = true := by decide
-  have h1 : Complexity.acceptProb (logUpWordVerifier 0 ⟨3, [1, 1], [2]⟩)
+  have h1 : Complexity.acceptProb (logUpExplicitWordVerifier 0 ⟨3, [1, 1], [2]⟩)
       (Complexity.Prover.const (encNatList [1])) = 1 := by
     have hs : ProbComp.eval (sampleModNat 0 3) = _root_.PMF.pure 0 := by
       simp [sampleModNat, sampleBinaryNat_zero]
-    simp only [logUpWordVerifier, hwf, ↓reduceIte, acceptProb, Prover.run_bind, Prover.run_map,
-      Prover.run_query, Prover.const, Prover.stateless, StateT.run, _root_.PMF.pure_bind,
-      _root_.PMF.bind_map, Function.comp_def, Prod.map_apply, id_eq]
+    simp only [logUpExplicitWordVerifier, hwf, ↓reduceIte, acceptProb, Prover.run_bind,
+      Prover.run_map, Prover.run_query, Prover.const, Prover.stateless, StateT.run,
+      _root_.PMF.pure_bind, _root_.PMF.bind_map, Function.comp_def, Prod.map_apply, id_eq]
     rw [List.take_of_length_le hlim, decodeMultsWord_encList]
     simp only [hadm, ↓reduceIte]
     change Complexity.acceptProb _ (Complexity.Prover.const (encNatList [1])) = 1
     rw [acceptProb_sample_bind, hs]
     simp only [_root_.PMF.pure_apply]
     rw [tsum_eq_single 0]
-    · simp only [↓reduceIte, one_mul]
-      simpa [hchk] using acceptProb_take_zero_query_const (encNat 0) (encNatList [1]) true
+    · simp [hchk, acceptProb, Prover.run_pure]
     · intro b hb
       simp [hb]
-  rw [succProbability_logUpWordGame, h1]
+  rw [succProbability_logUpExplicitWordGame, h1]
   simpa using hε
 
 private theorem sampleModNat_8_four_point_exceeds {coinWidth : ℕ} (S : Finset (ZMod 8))
@@ -734,18 +765,20 @@ private theorem sampleModNat_8_four_point_exceeds {coinWidth : ℕ} (S : Finset 
     (hchk : ∀ γ : ℕ, (γ : ZMod 8) ∈ S → check γ = true) {bound : ℝ≥0}
     (hbound : bound + (8 : ℝ≥0) / 2 ^ coinWidth < 1 / 2) :
     bound + (8 : ℝ≥0) / 2 ^ coinWidth <
-      (Complexity.acceptProb (ProbOracleComp.sample (sampleModNat coinWidth 8) >>= fun γ => do
-        let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat γ)
-        return check γ) (Complexity.Prover.const r)).toNNReal := by
+      (Complexity.acceptProb
+        (ProbOracleComp.sample (sampleModNat coinWidth 8) >>= fun γ => return check γ :
+          FunctionOracleComp Unit Bool)
+        (Complexity.Prover.const r)).toNNReal := by
   have hw3 : 3 ≤ coinWidth := by
     by_contra hlt
     have hlt' : coinWidth < 3 := Nat.lt_of_not_ge hlt
     have hreal : (bound : ℝ) + (8 : ℝ) / 2 ^ coinWidth < 1 / 2 := by exact_mod_cast hbound
     have h0 : (0 : ℝ) ≤ bound := bound.coe_nonneg
     interval_cases coinWidth <;> norm_num at hreal <;> linarith
-  set p := Complexity.acceptProb (ProbOracleComp.sample (sampleModNat coinWidth 8) >>= fun γ => do
-    let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat γ)
-    return check γ) (Complexity.Prover.const r)
+  set p := Complexity.acceptProb
+    (ProbOracleComp.sample (sampleModNat coinWidth 8) >>= fun γ => return check γ :
+      FunctionOracleComp Unit Bool)
+    (Complexity.Prover.const r)
   have hdist0 :
       dist ((ProbComp.eval (sampleModNat coinWidth 8)).map (Nat.cast : ℕ → ZMod 8))
         (PMF.uniformOfFintype (ZMod 8)) = 0 := by
@@ -775,9 +808,7 @@ private theorem sampleModNat_8_four_point_exceeds {coinWidth : ℕ} (S : Finset 
     rw [acceptProb_sample_bind, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply]
     refine tsum_le_tsum fun γ => ?_
     by_cases hmem : (γ : ZMod 8) ∈ S
-    · have hap := acceptProb_take_zero_query_const (encNat γ) r true
-      simp only [Set.mem_preimage, Finset.mem_coe, hmem, Set.indicator_of_mem, hchk γ hmem, hap,
-        ite_true, mul_one, le_rfl]
+    · simp [hmem, hchk γ hmem, acceptProb, Prover.run_pure]
     · simp only [Set.mem_preimage, Finset.mem_coe, hmem, not_false_eq_true,
         Set.indicator_of_notMem, zero_le]
   have hp_top : p ≠ ⊤ := _root_.PMF.apply_ne_top _ true
@@ -791,15 +822,16 @@ private theorem grandProdCheckWord_composite8_even :
       grandProdCheckWord 8 γ.val [0, 4] [0, 0] = true := by
   decide
 
-/-- **Primality necessity (`grandProdWordVerifier`):** over composite modulus `8`, the invalid
-instance `⟨8, [0, 4], [0, 0]⟩` (`max |left| |right| = 2`) matches `grandProdCheckWord` on all
-`4` even residues `{0, 2, 4, 6}` modulo `8`, so for every `coinWidth ≥ 6` its acceptance
+/-- **Primality necessity (`grandProdExplicitWordVerifier`):** over composite modulus `8`, the
+invalid instance `⟨8, [0, 4], [0, 0]⟩` (`max |left| |right| = 2`) matches `grandProdCheckWord` on
+all `4` even residues `{0, 2, 4, 6}` modulo `8`, so for every `coinWidth ≥ 6` its acceptance
 probability (`1 / 2`) strictly exceeds the prime-modulus soundness bound
 `2 / 8 + 8 / 2 ^ coinWidth`. -/
-theorem grandProdWordVerifier_composite_exceeds_prime_bound {coinWidth : ℕ} (hw : 6 ≤ coinWidth) :
+theorem grandProdExplicitWordVerifier_composite_exceeds_prime_bound {coinWidth : ℕ}
+    (hw : 6 ≤ coinWidth) :
     ¬ GrandProdInstance.Valid ⟨8, [0, 4], [0, 0]⟩ ∧
       (2 : ℝ≥0) / 8 + (8 : ℝ≥0) / 2 ^ coinWidth <
-        (Complexity.acceptProb (grandProdWordVerifier coinWidth ⟨8, [0, 4], [0, 0]⟩)
+        (Complexity.acceptProb (grandProdExplicitWordVerifier coinWidth ⟨8, [0, 4], [0, 0]⟩)
           (Complexity.Prover.const [])).toNNReal := by
   refine ⟨?_, ?_⟩
   · intro ⟨_, hmult⟩
@@ -807,7 +839,7 @@ theorem grandProdWordVerifier_composite_exceeds_prime_bound {coinWidth : ℕ} (h
     rw [hmult] at hmem
     revert hmem
     decide
-  · simp only [grandProdWordVerifier, decide_eq_true (by decide : 1 < 8), ↓reduceIte]
+  · simp only [grandProdExplicitWordVerifier, decide_eq_true (by decide : 1 < 8), ↓reduceIte]
     refine sampleModNat_8_four_point_exceeds ({0, 2, 4, 6} : Finset (ZMod 8)) (by decide)
       (fun γ hmem => ?_) <| by
         have hpow : (64 : ℝ) ≤ 2 ^ coinWidth := by
@@ -863,16 +895,17 @@ private theorem logUpFracCheckWord_composite8_odd (β : ℕ)
     hinv1, hinv4, show (8 = 0) = False by decide, ↓reduceIte]
   rcases hodd with h | h | h | h <;> simp [Nat.add_mod, h]
 
-/-- **Primality necessity (`logUpWordVerifier`):** over composite modulus `8`, the well-formed
-invalid instance `⟨8, [0, 0, 4, 4], [0]⟩` (`|(fZ ∪ tZ).toFinset| = 2`) with multiplicity `[4]`
-matches `logUpFracCheckWord` on all `4` odd residues `{1, 3, 5, 7}` modulo `8`, so for every
-`coinWidth ≥ 5` its acceptance probability (`1 / 2`) strictly exceeds the prime-modulus soundness
-bound `((2 - 1 : ℕ) : ℝ≥0) / 8 + 8 / 2 ^ coinWidth`. -/
-theorem logUpWordVerifier_composite_exceeds_prime_bound {coinWidth : ℕ} (hw : 5 ≤ coinWidth) :
+/-- **Primality necessity (`logUpExplicitWordVerifier`):** over composite modulus `8`, the
+well-formed invalid instance `⟨8, [0, 0, 4, 4], [0]⟩` (`|(fZ ∪ tZ).toFinset| = 2`) with
+multiplicity `[4]` matches `logUpFracCheckWord` on all `4` odd residues `{1, 3, 5, 7}` modulo `8`,
+so for every `coinWidth ≥ 5` its acceptance probability (`1 / 2`) strictly exceeds the
+prime-modulus soundness bound `((2 - 1 : ℕ) : ℝ≥0) / 8 + 8 / 2 ^ coinWidth`. -/
+theorem logUpExplicitWordVerifier_composite_exceeds_prime_bound {coinWidth : ℕ}
+    (hw : 5 ≤ coinWidth) :
     (LogUpInstance.WellFormed ⟨8, [0, 0, 4, 4], [0]⟩ ∧
       ¬ LogUpInstance.Valid ⟨8, [0, 0, 4, 4], [0]⟩) ∧
       (((2 - 1 : ℕ) : ℝ≥0) / 8 + (8 : ℝ≥0) / 2 ^ coinWidth <
-        (Complexity.acceptProb (logUpWordVerifier coinWidth ⟨8, [0, 0, 4, 4], [0]⟩)
+        (Complexity.acceptProb (logUpExplicitWordVerifier coinWidth ⟨8, [0, 0, 4, 4], [0]⟩)
           (Complexity.Prover.const (encNatList [4]))).toNNReal) := by
   refine ⟨⟨⟨by decide, by decide, by decide⟩, ?_⟩, ?_⟩
   · intro ⟨_, hsub⟩
@@ -882,9 +915,9 @@ theorem logUpWordVerifier_composite_exceeds_prime_bound {coinWidth : ℕ} (hw : 
   · have hwf : logUpWellFormedWord ⟨8, [0, 0, 4, 4], [0]⟩ = true := by decide
     have hlim : (encNatList [4]).length ≤ multListLimit 8 [0] := by decide
     have hadm : logUpMultsAdmissibleWord 8 [0] [4] = true := by decide
-    simp only [logUpWordVerifier, hwf, ↓reduceIte, acceptProb, Prover.run_bind, Prover.run_map,
-      Prover.run_query, Prover.const, Prover.stateless, StateT.run, _root_.PMF.pure_bind,
-      _root_.PMF.bind_map, Function.comp_def, Prod.map_apply, id_eq]
+    simp only [logUpExplicitWordVerifier, hwf, ↓reduceIte, acceptProb, Prover.run_bind,
+      Prover.run_map, Prover.run_query, Prover.const, Prover.stateless, StateT.run,
+      _root_.PMF.pure_bind, _root_.PMF.bind_map, Function.comp_def, Prod.map_apply, id_eq]
     rw [List.take_of_length_le hlim, decodeMultsWord_encList]
     simp only [hadm, ↓reduceIte]
     change _ < (Complexity.acceptProb _ (Complexity.Prover.const (encNatList [4]))).toNNReal

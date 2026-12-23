@@ -31,63 +31,101 @@ import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.GetD
 
 /-!
-# Soundness, completeness, IP membership, and Fiat–Shamir ROM security for grand products and LogUp
+# Soundness, completeness, IP membership, and lazy-ROM bounds for explicit-input LogUp checks
 
 This module builds on `Cslib.Crypto.Protocols.LogUp` and
-`CslibFrontier.Crypto.Computational.LogUp.Scheme` to prove end-to-end interactive and
-non-interactive security properties:
+`CslibFrontier.Crypto.Computational.LogUp.Scheme` to prove statistical completeness and soundness,
+`IP` membership on explicit-list prime-modulus promise domains, and lazy random-oracle Fiat-Shamir
+bounds for the **explicit-input, uncommitted, non-succinct, single-column prime-field**
+multiset-product and logarithmic-derivative identity-check steps.
 
-1. **Plain-model interactive reductions (`grandProdReduction_complete`,
-   `grandProdReduction_sound_of_ne`, `logUpReduction_complete`,
-   `logUpReduction_sound_of_invalid`):** exact `= 1` completeness and Schwartz–Zippel soundness
-   `max a.length b.length / |F|` for the Bayer–Groth grand-product reduction, plus pole-avoidance
-   completeness (`≥ 1 - |t.toFinset| / q`) and unconditional soundness
-   `((|f.toFinset ∪ t.toFinset| - 1) / q)` for Haböck's LogUp reduction over prime fields
-   `ZMod q`.
+It **falls short of end-to-end security for Haböck's LogUp polynomial IOP** ([Habock2022], IACR
+ePrint 2022/1530) and **falls short of Bayer and Groth's committed grand-product argument**
+(EUROCRYPT 2012): full committed PIOP / succinct argument security remains open.
+
+1. **Plain-model explicit-input identity-check reductions
+   (`grandProdExplicitCheckReduction_complete`, `grandProdExplicitCheckReduction_sound_of_ne`,
+   `logUpExplicitCheckReduction_complete`, `logUpExplicitCheckReduction_sound_of_invalid`):**
+   exact `= 1` completeness and Schwartz-Zippel soundness `max a.length b.length / |F|` for the
+   zero-message explicit multiset-product check, plus pole-avoidance completeness
+   (`≥ 1 - |t.toFinset| / q`) and unconditional soundness `((|f.toFinset ∪ t.toFinset| - 1) / q)`
+   for the explicit single-column prime-field logarithmic-derivative check over `ZMod q`.
 2. **Word-level statistical completeness/soundness, asymptotic `Negligible` soundness, and `IP`
-   membership (`grandProdWordVerifier_complete`, `grandProdWordVerifier_sound`,
-   `grandProdWordVerifier_negligible_sound`, `grandProd_mem_IP`, `logUpWordVerifier_complete`,
-   `logUpWordVerifier_sound`, `logUpWordVerifier_negligible_sound`, `logUp_mem_IP`):** proves
+   membership (`grandProdExplicitWordVerifier_complete`, `grandProdExplicitWordVerifier_sound`,
+   `grandProdExplicitWordVerifier_negligible_sound`, `grandProdExplicitCheck_mem_IP`,
+   `logUpExplicitWordVerifier_complete`, `logUpExplicitWordVerifier_sound`,
+   `logUpExplicitWordVerifier_negligible_sound`, `logUpExplicitCheck_mem_IP`):** proves
    completeness and unconditional statistical soundness against all stateful randomized word
    provers `Cslib.Complexity.Prover Unit`, asymptotic negligible soundness bounds, and `IP`
-   membership on prime-modulus promise domains guarded by `4 * max |left| |right| ≤ q` and
-   `4 * (|witness| + |table|) ≤ q`.
-3. **Fiat–Shamir random-oracle completeness and adaptive soundness (`fsGrandProd_complete_rom`,
-   `fsGrandProd_sound_rom_le`, `fsLogUp_complete_rom`, `fsLogUp_sound_rom_le`):** in the lazy
-   list-memoized random-oracle model, `Q`-query adaptive probabilistic provers fail soundness with
-   probability at most `(Q + 1) * (D / q)` (grand product) and `(Q + 1) * ((S - 1) / q)` (LogUp).
-4. **Negative refutation (`grandProdWordVerifier_le_one_rejects`):** proves that `q ≤ 1` is
+   membership on explicit-list prime-modulus promise domains guarded by
+   `4 * max |left| |right| ≤ q` and `4 * (|witness| + |table|) ≤ q`.
+3. **Explicit-input lazy-ROM Fiat-Shamir completeness and adaptive soundness
+   (`fsGrandProdExplicitCheck_complete_rom`, `fsGrandProdExplicitCheck_sound_rom_le`,
+   `fsLogUpExplicitCheck_complete_rom`, `fsLogUpExplicitCheck_sound_rom_le`):** in the lazy
+   list-memoized random-oracle model, `Q`-query adaptive probabilistic provers win the
+   explicit-input identity-check games with probability at most `(Q + 1) * (D / q)` (multiset
+   product) and `(Q + 1) * ((S - 1) / q)` (logarithmic derivative).
+4. **Negative refutation (`grandProdExplicitWordVerifier_le_one_rejects`):** proves that `q ≤ 1` is
    deterministically rejected with acceptance probability `0`. Concrete boundary counterexamples
    live in `CslibFrontierTests.Crypto.LogUpSecurity`.
 
+## Scope
+
+Carrying forward `CslibFrontier.Crypto.Protocols.LogUp` and
+`CslibFrontier.Crypto.Computational.LogUp.Scheme`:
+
+* All verifiers inspect the full witness/column and table lists in the clear (`OracleSpec.empty`,
+  `witness := Unit`): polynomial commitments, PIOP oracles, post-`β` helper/reciprocal polynomials,
+  multivariate sumcheck over the boolean hypercube (cf. `Cslib.Interactive.Sumcheck`),
+  succinctness, zero-knowledge/hiding, multi-column batching (see
+  `CslibFrontier.Crypto.Protocols.LogUp.BatchedAndSubtable` for algebraic batching), and extension
+  fields are out of scope.
+* `grandProdExplicitWordVerifier` makes zero prover queries
+  (`grandProdExplicitWordVerifier_complete` holds for every prover `P`), and
+  `fsGrandProdExplicitCheckROM` takes `(a, b)` with no proof argument.
+* `logUpExplicitHonestWordProver` and `fsLogUpExplicitProveROM` compute the entire multiplicity
+  vector `m` deterministically in polynomial time directly from the verifier's own public input
+  `(f, t)`. Hence `grandProdExplicitCheck_mem_IP` and `logUpExplicitCheck_mem_IP` place
+  explicit-list prime-modulus promise problems (already decidable in deterministic polynomial time)
+  into `IP` via these identity-check verifiers rather than modeling committed or succinct arguments.
+* No primary-source `register_result` entry is claimed.
+
 ## Main definitions
 
-* `Cslib.Crypto.LogUp.grandProdIPVerifier`, `Cslib.Crypto.LogUp.logUpIPVerifier`:
-  guarded strict oracle-PPT verifiers for `IP` membership on prime-modulus promise domains.
-* `Cslib.Crypto.LogUp.fsGrandProdVerifyROM`, `Cslib.Crypto.LogUp.fsGrandProdGame`:
-  lazy-ROM Fiat–Shamir grand-product verifier and adaptive soundness experiment.
-* `Cslib.Crypto.LogUp.fsLogUpVerifyROM`, `Cslib.Crypto.LogUp.fsLogUpProveROM`,
-  `Cslib.Crypto.LogUp.fsLogUpGame`: lazy-ROM Fiat–Shamir LogUp prover, verifier, and adaptive
-  soundness experiment.
+* `Cslib.Crypto.LogUp.grandProdExplicitIPVerifier`, `Cslib.Crypto.LogUp.logUpExplicitIPVerifier`:
+  guarded strict oracle-PPT verifiers for `IP` membership of the explicit-list prime-modulus
+  promise problems.
+* `Cslib.Crypto.LogUp.fsGrandProdExplicitCheckROM`,
+  `Cslib.Crypto.LogUp.fsGrandProdExplicitCheckGame`: lazy-ROM Fiat-Shamir explicit multiset-product
+  checker (zero proof argument) and adaptive soundness game.
+* `Cslib.Crypto.LogUp.fsLogUpExplicitCheckROM`, `Cslib.Crypto.LogUp.fsLogUpExplicitProveROM`,
+  `Cslib.Crypto.LogUp.fsLogUpExplicitCheckGame`: lazy-ROM Fiat-Shamir explicit
+  logarithmic-derivative multiplicity producer, checker, and adaptive soundness game.
 
 ## Main results
 
-* `Cslib.Crypto.LogUp.grandProdReduction_complete`,
-  `Cslib.Crypto.LogUp.grandProdReduction_sound_of_ne`,
-  `Cslib.Crypto.LogUp.logUpReduction_complete`,
-  `Cslib.Crypto.LogUp.logUpReduction_sound_of_invalid`: plain-model completeness and soundness.
-* `Cslib.Crypto.LogUp.grandProdWordVerifier_complete`,
-  `Cslib.Crypto.LogUp.grandProdWordVerifier_sound`,
-  `Cslib.Crypto.LogUp.grandProdWordVerifier_negligible_sound`,
-  `Cslib.Crypto.LogUp.grandProd_mem_IP`: word-level grand-product security and `IP` membership.
-* `Cslib.Crypto.LogUp.logUpWordVerifier_complete`,
-  `Cslib.Crypto.LogUp.logUpWordVerifier_sound`,
-  `Cslib.Crypto.LogUp.logUpWordVerifier_negligible_sound`,
-  `Cslib.Crypto.LogUp.logUp_mem_IP`: word-level LogUp security and `IP` membership.
-* `Cslib.Crypto.LogUp.fsGrandProd_complete_rom`, `Cslib.Crypto.LogUp.fsGrandProd_sound_rom_le`,
-  `Cslib.Crypto.LogUp.fsLogUp_complete_rom`, `Cslib.Crypto.LogUp.fsLogUp_sound_rom_le`:
-  completeness and adaptive `Q`-query ROM Fiat–Shamir soundness.
-* `Cslib.Crypto.LogUp.grandProdWordVerifier_le_one_rejects`: deterministic rejection for `q ≤ 1`.
+* `Cslib.Crypto.LogUp.grandProdExplicitCheckReduction_complete`,
+  `Cslib.Crypto.LogUp.grandProdExplicitCheckReduction_sound_of_ne`,
+  `Cslib.Crypto.LogUp.logUpExplicitCheckReduction_complete`,
+  `Cslib.Crypto.LogUp.logUpExplicitCheckReduction_sound_of_invalid`: plain-model completeness and
+  soundness for the explicit-input identity-check reductions.
+* `Cslib.Crypto.LogUp.grandProdExplicitWordVerifier_complete`,
+  `Cslib.Crypto.LogUp.grandProdExplicitWordVerifier_sound`,
+  `Cslib.Crypto.LogUp.grandProdExplicitWordVerifier_negligible_sound`,
+  `Cslib.Crypto.LogUp.grandProdExplicitCheck_mem_IP`: word-level explicit grand-product bounds and
+  `IP` membership.
+* `Cslib.Crypto.LogUp.logUpExplicitWordVerifier_complete`,
+  `Cslib.Crypto.LogUp.logUpExplicitWordVerifier_sound`,
+  `Cslib.Crypto.LogUp.logUpExplicitWordVerifier_negligible_sound`,
+  `Cslib.Crypto.LogUp.logUpExplicitCheck_mem_IP`: word-level explicit LogUp bounds and `IP`
+  membership.
+* `Cslib.Crypto.LogUp.fsGrandProdExplicitCheck_complete_rom`,
+  `Cslib.Crypto.LogUp.fsGrandProdExplicitCheck_sound_rom_le`,
+  `Cslib.Crypto.LogUp.fsLogUpExplicitCheck_complete_rom`,
+  `Cslib.Crypto.LogUp.fsLogUpExplicitCheck_sound_rom_le`: completeness and adaptive `Q`-query
+  lazy-ROM Fiat-Shamir identity-check bounds.
+* `Cslib.Crypto.LogUp.grandProdExplicitWordVerifier_le_one_rejects`: deterministic rejection for
+  `q ≤ 1`.
 -/
 
 public section
@@ -105,7 +143,6 @@ private theorem acceptProb_sampleModNat_le (width q : ℕ) [NeZero q]
     (hcheck : ∀ γ : ℕ, check γ = true → (γ : ZMod q) ∈ S) :
     acceptProb (do
       let γ ← ProbOracleComp.sample (sampleModNat width q)
-      let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat γ)
       return check γ) P ≤
       (PMF.uniformOfFintype (ZMod q)).toOuterMeasure S + (q : ℝ≥0∞) / 2 ^ width := by
   rw [acceptProb_sample_bind]
@@ -116,7 +153,7 @@ private theorem acceptProb_sampleModNat_le (width q : ℕ) [NeZero q]
   · simp only [Set.mem_preimage, hmem, Set.indicator_of_mem]
     exact mul_le_of_le_one_right zero_le (_root_.PMF.coe_le_one _ true)
   · have hc : check γ = false := Bool.eq_false_iff.mpr fun h => hmem (hcheck γ h)
-    simp [hc, hmem, acceptProb, Prover.run_map, Prover.run_query]
+    simp [hc, hmem, acceptProb, Prover.run_pure]
 
 private theorem uniform_pole_avoidance_compl_le (q : ℕ) [NeZero q] (t : List (ZMod q)) :
     (PMF.uniformOfFintype (ZMod q)).toOuterMeasure {β : ZMod q | ∀ y ∈ t, β + y ≠ 0}ᶜ ≤
@@ -224,19 +261,19 @@ private theorem defaultCoinWidth_err_le_one_third {a q : ℕ} (hq : 0 < q) (h : 
     exact hpowR
   linarith [show (2 : ℝ)⁻¹ ^ 64 ≤ 1 / 12 by norm_num]
 
-private theorem logUpVerifyCond_honest {q : ℕ} [Fact (Nat.Prime q)] {f t : List (ZMod q)}
+private theorem logUpExplicitCheckCond_honest {q : ℕ} [Fact (Nat.Prime q)] {f t : List (ZMod q)}
     (hnodup : t.Nodup) (hf : f.length < q) (hsub : ∀ x ∈ f, x ∈ t) {β : ZMod q}
     (htβ : ∀ y ∈ t, β + y ≠ 0) :
-    logUpVerifyCond q f t (t.map (fun y => f.count y)) β := by
+    logUpExplicitCheckCond q f t (t.map (fun y => f.count y)) β := by
   have hget (j : Fin t.length) : (t.map (fun y => f.count y)).getD j.val 0 = f.count t[j] := by
     rw [List.getD_eq_getElem _ _ ((List.length_map _).symm ▸ j.isLt)]
     simp
   exact ⟨hnodup, hf, List.length_map _, fun j => hget j ▸ List.count_le_length.trans_lt hf,
     fun x hx => htβ x (hsub x hx), htβ, logUp_complete_eval hnodup hsub hget β⟩
 
-private theorem toOuterMeasure_logUpVerifyCond_le {q : ℕ} [Fact (Nat.Prime q)]
+private theorem toOuterMeasure_logUpExplicitCheckCond_le {q : ℕ} [Fact (Nat.Prime q)]
     {f t : List (ZMod q)} (hbad : ¬ (t.Nodup ∧ f.length < q ∧ ∀ x ∈ f, x ∈ t)) (m : List ℕ) :
-    (PMF.uniformOfFintype (ZMod q)).toOuterMeasure {β : ZMod q | logUpVerifyCond q f t m β} ≤
+    (PMF.uniformOfFintype (ZMod q)).toOuterMeasure {β : ZMod q | logUpExplicitCheckCond q f t m β} ≤
       ((f.toFinset ∪ t.toFinset).card - 1 : ℝ≥0∞) / q := by
   by_cases hpre : t.Nodup ∧ f.length < q ∧ m.length = t.length ∧
       ∀ j : Fin t.length, m.getD j.val 0 < q
@@ -249,39 +286,43 @@ private theorem toOuterMeasure_logUpVerifyCond_le {q : ℕ} [Fact (Nat.Prime q)]
     rw [show (((f.toFinset ∪ t.toFinset).card - 1 : ℕ) : ℝ≥0∞) =
       ((f.toFinset ∪ t.toFinset).card : ℝ≥0∞) - 1 by
       cases (f.toFinset ∪ t.toFinset).card <;> simp] at hU
-    exact (MeasureTheory.OuterMeasure.mono _ (s₁ := {β : ZMod q | logUpVerifyCond q f t m β})
-      fun _ h => h.2.2.2.2).trans hU
+    exact (MeasureTheory.OuterMeasure.mono _
+      (s₁ := {β : ZMod q | logUpExplicitCheckCond q f t m β}) fun _ h => h.2.2.2.2).trans hU
   · rw [Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
-      fun _ _ (h : logUpVerifyCond q f t m _) => hpre ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩]
+      fun _ _ (h : logUpExplicitCheckCond q f t m _) => hpre ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩]
     exact zero_le
 
-private theorem grandProdReduction_outputOn (F : Type) [CommRing F] [Fintype F] [DecidableEq F]
-    (ab : List F × List F) (τ : Spec.Transcript (grandProdSpec F)) :
-    (grandProdReduction F).verifier.outputOn ab τ =
+private theorem grandProdExplicitCheckReduction_outputOn (F : Type) [CommRing F] [Fintype F]
+    [DecidableEq F] (ab : List F × List F) (τ : Spec.Transcript (grandProdExplicitCheckSpec F)) :
+    (grandProdExplicitCheckReduction F).verifier.outputOn ab τ =
       if (ab.1.map (τ.1 + ·)).prod = (ab.2.map (τ.1 + ·)).prod then some () else none := by
-  simp only [Verifier.outputOn, grandProdReduction, grandProdSpec, Spec.Transcript.challenges,
-    OracleComp.interpret_pure]
+  simp only [Verifier.outputOn, grandProdExplicitCheckReduction, grandProdExplicitCheckSpec,
+    Spec.Transcript.challenges, OracleComp.interpret_pure]
   rfl
 
-private theorem logUpReduction_outputOn (q : ℕ) [Fact (Nat.Prime q)]
-    (ft : List (ZMod q) × List (ZMod q)) (τ : Spec.Transcript (logUpSpec q)) :
-    (logUpReduction q).verifier.outputOn ft τ =
-      open Classical in if logUpVerifyCond q ft.1 ft.2 τ.1 τ.2.1 then some () else none := by
+private theorem logUpExplicitCheckReduction_outputOn (q : ℕ) [Fact (Nat.Prime q)]
+    (ft : List (ZMod q) × List (ZMod q)) (τ : Spec.Transcript (logUpExplicitCheckSpec q)) :
+    (logUpExplicitCheckReduction q).verifier.outputOn ft τ =
+      open Classical in
+        if logUpExplicitCheckCond q ft.1 ft.2 τ.1 τ.2.1 then some () else none := by
   classical
-  change (if decide (logUpVerifyCond q ft.1 ft.2 τ.1 τ.2.1) then some () else none) = _
+  change (if decide (logUpExplicitCheckCond q ft.1 ft.2 τ.1 τ.2.1) then some () else none) = _
   simp only [decide_eq_true_eq]
 
-/-! ### Plain-model interactive completeness and soundness -/
+/-! ### Plain-model explicit-input completeness and soundness -/
 
-/-- The plain-model Bayer–Groth grand-product reduction is perfectly complete for multiset
-equality over any finite commutative ring `F`. -/
-theorem grandProdReduction_complete (F : Type) [CommRing F] [Fintype F] [DecidableEq F] :
-    (grandProdReduction F).Complete World.plain
+/-- Completeness for the explicit-input multiset-product identity-check step
+`grandProdExplicitCheckReduction F` (after Bayer-Groth; falls short of Bayer and Groth's committed
+grand-product argument because both lists are public and there are zero prover messages): exact
+`= 1` completeness for multiset equality over any finite commutative ring `F`. -/
+theorem grandProdExplicitCheckReduction_complete (F : Type) [CommRing F] [Fintype F]
+    [DecidableEq F] :
+    (grandProdExplicitCheckReduction F).Complete World.plain
       (fun ab _ => Multiset.ofList ab.1 = Multiset.ofList ab.2) Accept 0 := by
   intro ab _ hab
   rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
-  simp only [grandProdReduction_outputOn]
-  simp only [grandProdReduction, runStrategy, plainLaw_bind, plainLaw_pure,
+  simp only [grandProdExplicitCheckReduction_outputOn]
+  simp only [grandProdExplicitCheckReduction, runStrategy, plainLaw_bind, plainLaw_pure,
     plainLaw_sample, PMF.pure_bind, PMF.toOuterMeasure_bind_apply]
   refine Probability.PMF.tsum_mul_le_of_forall_le _ fun γ => le_of_eq ?_
   have hprod : (ab.1.map fun x : F => γ + x).prod = (ab.2.map fun x : F => γ + x).prod := by
@@ -290,20 +331,23 @@ theorem grandProdReduction_complete (F : Type) [CommRing F] [Fintype F] [Decidab
   refine (PMF.toOuterMeasure_pure_apply _ _).trans (ite_eq_right fun h => h ⟨?_, trivial⟩)
   simp [hprod]
 
-/-- Unconditional per-instance soundness of `grandProdReduction F`: on any distinct multisets over
-a finite integral domain `F`, every prover strategy is accepted with probability at most
-`max ab.1.length ab.2.length / Fintype.card F`. -/
-theorem grandProdReduction_sound_of_ne (F : Type) [CommRing F] [IsDomain F] [Fintype F]
-    [DecidableEq F] {ab : List F × List F} (hne : Multiset.ofList ab.1 ≠ Multiset.ofList ab.2)
+/-- Unconditional per-instance soundness for the explicit-input multiset-product identity-check
+step `grandProdExplicitCheckReduction F` (after Bayer-Groth; falls short of a committed
+grand-product argument): on any distinct multisets over a finite integral domain `F`, every prover
+strategy is accepted with probability at most `max ab.1.length ab.2.length / Fintype.card F`. -/
+theorem grandProdExplicitCheckReduction_sound_of_ne (F : Type) [CommRing F] [IsDomain F]
+    [Fintype F] [DecidableEq F] {ab : List F × List F}
+    (hne : Multiset.ofList ab.1 ≠ Multiset.ofList ab.2)
     {α : Type} (P : ProbOracleComp OracleSpec.empty
-      (ProverStrategy (ProbOracleComp OracleSpec.empty) (grandProdSpec F) α)) :
-    (World.plain.eval ((grandProdReduction F).verifier.execute ab P)).toOuterMeasure
+      (ProverStrategy (ProbOracleComp OracleSpec.empty) (grandProdExplicitCheckSpec F) α)) :
+    (World.plain.eval ((grandProdExplicitCheckReduction F).verifier.execute ab P)).toOuterMeasure
         {r | r.output.isSome} ≤
       (max ab.1.length ab.2.length : ℝ≥0∞) / Fintype.card F := by
   rw [World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
-  simp only [grandProdReduction_outputOn]
-  simp only [grandProdReduction, runStrategy, plainLaw_bind, plainLaw_sample, plainLaw_pure,
-    PMF.pure_bind, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_pure_apply, grandProdSpec]
+  simp only [grandProdExplicitCheckReduction_outputOn]
+  simp only [grandProdExplicitCheckReduction, runStrategy, plainLaw_bind, plainLaw_sample,
+    plainLaw_pure, PMF.pure_bind, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_pure_apply,
+    grandProdExplicitCheckSpec]
   refine Probability.PMF.tsum_mul_le_of_forall_le _ fun strat => ?_
   rw [ProbComp.eval_uniform]
   simp only [Set.mem_preimage, Set.mem_ofPred_eq]
@@ -318,67 +362,72 @@ theorem grandProdReduction_sound_of_ne (F : Type) [CommRing F] [IsDomain F] [Fin
       ← (Monotone.map_max (f := (Nat.cast : ℕ → ℝ≥0∞)) fun _ _ => Nat.cast_le.mpr)]
     exact toOuterMeasure_grandProd_eval_eq_le hne
 
-/-- Completeness of `logUpReduction q` over a prime field `ZMod q`: when `t.Nodup`,
-`f.length < q`, and `∀ x ∈ f, x ∈ t`, the honest prover is rejected only when `β` hits `-y` for
-some `y ∈ t`, giving failure probability at most `t.toFinset.card / q`. -/
-theorem logUpReduction_complete (q : ℕ) [Fact (Nat.Prime q)] {f t : List (ZMod q)}
+/-- Completeness for the explicit-input single-column prime-field logarithmic-derivative check
+step `logUpExplicitCheckReduction q` (after Haböck; falls short of Haböck's committed LogUp PIOP):
+when `t.Nodup`, `f.length < q`, and `∀ x ∈ f, x ∈ t`, the honest prover is rejected only when `β`
+hits `-y` for some `y ∈ t`, giving failure probability at most `t.toFinset.card / q`. -/
+theorem logUpExplicitCheckReduction_complete (q : ℕ) [Fact (Nat.Prime q)] {f t : List (ZMod q)}
     (hnodup : t.Nodup) (hf : f.length < q) (hsub : ∀ x ∈ f, x ∈ t) :
-    (World.plain.eval ((logUpReduction q).run (f, t) ())).toOuterMeasure
+    (World.plain.eval ((logUpExplicitCheckReduction q).run (f, t) ())).toOuterMeasure
         {r | ¬ r.output.isSome} ≤
       (t.toFinset.card : ℝ≥0∞) / q := by
   classical
   rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
-  simp only [logUpReduction_outputOn]
-  simp only [logUpReduction, runStrategy, plainLaw_bind, plainLaw_pure,
+  simp only [logUpExplicitCheckReduction_outputOn]
+  simp only [logUpExplicitCheckReduction, runStrategy, plainLaw_bind, plainLaw_pure,
     plainLaw_sample, PMF.pure_bind, PMF.bind_bind, PMF.toOuterMeasure_bind_apply,
-    PMF.toOuterMeasure_pure_apply, logUpSpec, Set.mem_preimage, Set.mem_ofPred_eq,
+    PMF.toOuterMeasure_pure_apply, logUpExplicitCheckSpec, Set.mem_preimage, Set.mem_ofPred_eq,
     ProbComp.eval_uniform]
   refine (tsum_le_tsum fun β => ?_).trans
     (PMF.toOuterMeasure_apply _ _ ▸ uniform_pole_avoidance_compl_le q t)
   by_cases htβ : ∀ y ∈ t, β + y ≠ 0
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true (logUpVerifyCond_honest hnodup hf hsub htβ))]
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true (logUpExplicitCheckCond_honest hnodup hf hsub htβ))]
     simp
   · exact (mul_le_of_le_one_right zero_le (by split_ifs <;> simp)).trans
       (le_of_eq (by simp [Set.mem_ofPred_eq, htβ]))
 
-/-- Unconditional per-instance soundness of `logUpReduction q`: whenever `(f, t)` fails
+/-- Unconditional per-instance soundness for the explicit-input single-column prime-field
+logarithmic-derivative check step `logUpExplicitCheckReduction q` (after Haböck; falls short of
+Haböck's committed LogUp PIOP): whenever `(f, t)` fails
 `t.Nodup ∧ f.length < q ∧ ∀ x ∈ f, x ∈ t`, every adaptive prover strategy is accepted with
 probability at most `((f.toFinset ∪ t.toFinset).card - 1) / q`. -/
-theorem logUpReduction_sound_of_invalid (q : ℕ) [Fact (Nat.Prime q)]
+theorem logUpExplicitCheckReduction_sound_of_invalid (q : ℕ) [Fact (Nat.Prime q)]
     {f t : List (ZMod q)} (hbad : ¬ (t.Nodup ∧ f.length < q ∧ ∀ x ∈ f, x ∈ t))
     {α : Type} (P : ProbOracleComp OracleSpec.empty
-      (ProverStrategy (ProbOracleComp OracleSpec.empty) (logUpSpec q) α)) :
-    (World.plain.eval ((logUpReduction q).verifier.execute (f, t) P)).toOuterMeasure
+      (ProverStrategy (ProbOracleComp OracleSpec.empty) (logUpExplicitCheckSpec q) α)) :
+    (World.plain.eval ((logUpExplicitCheckReduction q).verifier.execute (f, t) P)).toOuterMeasure
         {r | r.output.isSome} ≤
       ((f.toFinset ∪ t.toFinset).card - 1 : ℝ≥0∞) / q := by
   classical
   rw [World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
-  simp only [logUpReduction_outputOn]
-  simp only [logUpReduction, runStrategy, plainLaw_bind, plainLaw_sample, plainLaw_pure,
-    PMF.bind_bind, PMF.pure_bind, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_pure_apply,
-    logUpSpec, Set.mem_preimage, Set.mem_ofPred_eq, ProbComp.eval_uniform]
+  simp only [logUpExplicitCheckReduction_outputOn]
+  simp only [logUpExplicitCheckReduction, runStrategy, plainLaw_bind, plainLaw_sample,
+    plainLaw_pure, PMF.bind_bind, PMF.pure_bind, PMF.toOuterMeasure_bind_apply,
+    PMF.toOuterMeasure_pure_apply, logUpExplicitCheckSpec, Set.mem_preimage, Set.mem_ofPred_eq,
+    ProbComp.eval_uniform]
   refine Probability.PMF.tsum_mul_le_of_forall_le _ fun _ =>
     Probability.PMF.tsum_mul_le_of_forall_le _ fun ⟨m, cont⟩ => ?_
-  refine (tsum_le_tsum (g := {β : ZMod q | logUpVerifyCond q f t m β}.indicator
+  refine (tsum_le_tsum (g := {β : ZMod q | logUpExplicitCheckCond q f t m β}.indicator
     (PMF.uniformOfFintype (ZMod q))) fun β => ?_).trans
-    (PMF.toOuterMeasure_apply _ _ ▸ toOuterMeasure_logUpVerifyCond_le hbad m)
-  by_cases h : logUpVerifyCond q f t m β
+    (PMF.toOuterMeasure_apply _ _ ▸ toOuterMeasure_logUpExplicitCheckCond_le hbad m)
+  by_cases h : logUpExplicitCheckCond q f t m β
   · rw [Set.indicator_of_mem h]
     exact mul_le_of_le_one_right zero_le
       (Probability.PMF.tsum_mul_le_of_forall_le _ fun _ => by split_ifs <;> simp)
   · simp [h]
 
-/-! ### Word-level completeness, soundness, `Negligible`, and `IP` membership -/
+/-! ### Word-level explicit-input completeness, soundness, `Negligible`, and `IP` membership -/
 
-/-- Exact `= 1` completeness of `grandProdWordVerifier` against every prover `P`. -/
-theorem grandProdWordVerifier_complete (coinWidth : ℕ) (inst : GrandProdInstance)
+/-- Exact `= 1` completeness of the zero-query explicit-input verifier
+`grandProdExplicitWordVerifier` against every prover `P` (falls short of a committed grand-product
+argument because both columns are public and no prover messages are read). -/
+theorem grandProdExplicitWordVerifier_complete (coinWidth : ℕ) (inst : GrandProdInstance)
     (hvalid : inst.Valid) (P : Complexity.Prover Unit) :
-    Complexity.acceptProb (grandProdWordVerifier coinWidth inst) P = 1 := by
+    Complexity.acceptProb (grandProdExplicitWordVerifier coinWidth inst) P = 1 := by
   rcases hvalid with ⟨hq, hmult⟩
-  simp only [grandProdWordVerifier, decide_eq_true hq, ↓reduceIte, acceptProb_sample_bind]
-  suffices ∀ γ, acceptProb (do
-      let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat γ)
-      return grandProdCheckWord inst.modulus γ inst.left inst.right) P = 1 by
+  simp only [grandProdExplicitWordVerifier, decide_eq_true hq, ↓reduceIte, acceptProb_sample_bind]
+  suffices ∀ γ,
+      acceptProb (return grandProdCheckWord inst.modulus γ inst.left inst.right) P = 1 by
     simp only [this, mul_one]
     exact PMF.tsum_coe _
   intro γ
@@ -386,15 +435,14 @@ theorem grandProdWordVerifier_complete (coinWidth : ℕ) (inst : GrandProdInstan
     rw [grandProdCheckWord_iff hq]
     simpa only [Multiset.prod_coe, Multiset.map_coe, List.map_map, Function.comp_def] using
       congrArg (fun s => (Multiset.map ((γ : ZMod inst.modulus) + ·) s).prod) hmult
-  simp only [hcheck, acceptProb, Prover.run_bind, Prover.run_map, Prover.run_query,
-    Prover.run_pure, _root_.PMF.bind_map, _root_.PMF.map_bind, Function.comp_def]
-  simp [PMF.bind_const]
+  simp [hcheck, acceptProb, Prover.run_pure]
 
-/-- Unconditional statistical soundness of `grandProdWordVerifier` against all stateful randomized
-word provers `Cslib.Complexity.Prover Unit`. -/
-theorem grandProdWordVerifier_sound (coinWidth : ℕ) (inst : GrandProdInstance)
+/-- Unconditional statistical soundness of the explicit-input word verifier
+`grandProdExplicitWordVerifier` against all stateful randomized word provers
+`Cslib.Complexity.Prover Unit` (falls short of a committed grand-product argument). -/
+theorem grandProdExplicitWordVerifier_sound (coinWidth : ℕ) (inst : GrandProdInstance)
     (hp : Nat.Prime inst.modulus) (hbad : ¬ inst.Valid) (P : Complexity.Prover Unit) :
-    Complexity.acceptProb (grandProdWordVerifier coinWidth inst) P ≤
+    Complexity.acceptProb (grandProdExplicitWordVerifier coinWidth inst) P ≤
       (max inst.left.length inst.right.length : ℝ≥0∞) / inst.modulus +
         (inst.modulus : ℝ≥0∞) / 2 ^ coinWidth := by
   have : Fact inst.modulus.Prime := ⟨hp⟩
@@ -402,7 +450,7 @@ theorem grandProdWordVerifier_sound (coinWidth : ℕ) (inst : GrandProdInstance)
     (show Multiset.ofList (inst.left.map (Nat.cast : ℕ → ZMod inst.modulus)) ≠
       Multiset.ofList (inst.right.map (Nat.cast : ℕ → ZMod inst.modulus)) from
       fun heq => hbad ⟨hp.one_lt, heq⟩)
-  simp only [grandProdWordVerifier, decide_eq_true hp.one_lt, ↓reduceIte]
+  simp only [grandProdExplicitWordVerifier, decide_eq_true hp.one_lt, ↓reduceIte]
   rw [← (Monotone.map_max (f := (Nat.cast : ℕ → ℝ≥0∞)) fun _ _ => Nat.cast_le.mpr)]
   refine (acceptProb_sampleModNat_le coinWidth inst.modulus
     (fun γ => grandProdCheckWord inst.modulus γ inst.left inst.right) P _ fun γ h => ?_).trans
@@ -410,10 +458,11 @@ theorem grandProdWordVerifier_sound (coinWidth : ℕ) (inst : GrandProdInstance)
   simpa only [Set.mem_ofPred_eq, List.map_map, Function.comp_def] using
     (grandProdCheckWord_iff hp.one_lt inst.left inst.right).mp h
 
-/-- Asymptotic `Negligible` soundness error of `grandProdWordVerifier` for any family of invalid
-prime-modulus instances with polynomially bounded column lengths, whenever `1 / q n` and
-`q n / 2 ^ coinWidth n` are negligible. -/
-theorem grandProdWordVerifier_negligible_sound
+/-- Asymptotic `Negligible` soundness error of the explicit-input word verifier
+`grandProdExplicitWordVerifier` for any family of invalid prime-modulus instances with polynomially
+bounded column lengths, whenever `1 / q n` and `q n / 2 ^ coinWidth n` are negligible (falls short
+of committed argument security). -/
+theorem grandProdExplicitWordVerifier_negligible_sound
     {coinWidth : ℕ → ℕ} {inst : ℕ → GrandProdInstance}
     (hp : ∀ n, Nat.Prime (inst n).modulus) (hbad : ∀ n, ¬ (inst n).Valid)
     (hlen₁ : PolynomiallyBounded fun n => (inst n).left.length)
@@ -422,7 +471,8 @@ theorem grandProdWordVerifier_negligible_sound
     (hwidth_neg : Negligible fun n => ((inst n).modulus : ℝ≥0) / 2 ^ coinWidth n)
     (P : ℕ → Complexity.Prover Unit) :
     Negligible fun n =>
-      (Complexity.acceptProb (grandProdWordVerifier (coinWidth n) (inst n)) (P n)).toNNReal := by
+      (Complexity.acceptProb (grandProdExplicitWordVerifier (coinWidth n) (inst n))
+        (P n)).toNNReal := by
   have hlen : PolynomiallyBounded fun n => (inst n).left.length + (inst n).right.length :=
     hlen₁.add hlen₂
   negligible using fun n => by
@@ -431,56 +481,64 @@ theorem grandProdWordVerifier_negligible_sound
         (((inst n).left.length + (inst n).right.length : ℕ) : ℝ≥0∞) := by
       rw [← (Monotone.map_max (f := (Nat.cast : ℕ → ℝ≥0∞)) fun _ _ => Nat.cast_le.mpr)]
       exact_mod_cast max_le (Nat.le_add_right _ _) (Nat.le_add_left _ _)
-    have hs := (grandProdWordVerifier_sound (coinWidth n) (inst n) (hp n) (hbad n) (P n)).trans
-      (add_le_add (ENNReal.div_le_div_right hmax _) le_rfl)
+    have hs := (grandProdExplicitWordVerifier_sound (coinWidth n) (inst n) (hp n) (hbad n)
+      (P n)).trans (add_le_add (ENNReal.div_le_div_right hmax _) le_rfl)
     refine (?_ : _ ≤ ((inst n).left.length + (inst n).right.length : ℕ) *
       (1 / (inst n).modulus : ℝ≥0) + ((inst n).modulus : ℝ≥0) / 2 ^ coinWidth n)
     rw [mul_one_div]
     ennreal_to_nnreal using hs
 
-/-- Guarded word-level grand-product verifier for `IP` membership on prime-modulus inputs. -/
-@[expose] noncomputable def grandProdIPVerifier (inst : GrandProdInstance) :
+/-- Guarded zero-query explicit-input grand-product verifier for `IP` membership on explicit-list
+prime-modulus inputs. -/
+@[expose] noncomputable def grandProdExplicitIPVerifier (inst : GrandProdInstance) :
     FunctionOracleComp Unit Bool :=
   if decide (4 * max inst.left.length inst.right.length ≤ inst.modulus) then
-    grandProdWordVerifier (defaultCoinWidth inst.modulus) inst
+    grandProdExplicitWordVerifier (defaultCoinWidth inst.modulus) inst
   else
     pure false
 
-/-- `grandProdIPVerifier` runs in strict oracle polynomial time on `encGrandProdInstance`. -/
-theorem isOraclePPTOn_grandProdIPVerifier :
-    IsOraclePPTOn encGrandProdInstance encBool grandProdIPVerifier := by
-  unfold grandProdIPVerifier
-  exact IsOraclePPTOn.cond (by polytime) isOraclePPTOn_grandProdWordVerifier_default
+/-- `grandProdExplicitIPVerifier` runs in strict oracle polynomial time on `encGrandProdInstance`.
+-/
+theorem isOraclePPTOn_grandProdExplicitIPVerifier :
+    IsOraclePPTOn encGrandProdInstance encBool grandProdExplicitIPVerifier := by
+  unfold grandProdExplicitIPVerifier
+  exact IsOraclePPTOn.cond (by polytime) isOraclePPTOn_grandProdExplicitWordVerifier_default
     ((ComputableInPolyTime.const false).isOraclePPTOn)
 
-/-- Verifying grand-product multiset equality (with `4 * max |left| |right| ≤ q`) belongs to
-`Cslib.Complexity.IP` over the prime-modulus promise domain `PrimeGrandProdInstance`. -/
-theorem grandProd_mem_IP :
+/-- Explicit-input multiset-product check step (after Bayer-Groth): falls short of a committed or
+succinct grand-product argument (places the explicit-list prime-modulus multiset-equality promise
+problem, already decidable in deterministic polynomial time, into `Cslib.Complexity.IP` via the
+zero-query verifier `grandProdExplicitIPVerifier`). -/
+theorem grandProdExplicitCheck_mem_IP :
     {a : PrimeGrandProdInstance |
       4 * max a.val.left.length a.val.right.length ≤ a.val.modulus ∧ a.val.Valid} ∈
       IP encPrimeGrandProdInstance := by
-  have hV : IsOraclePPTOn encPrimeGrandProdInstance encBool (fun a => grandProdIPVerifier a.val) :=
-    isOraclePPTOn_grandProdIPVerifier.preprocess
+  have hV : IsOraclePPTOn encPrimeGrandProdInstance encBool
+      (fun a => grandProdExplicitIPVerifier a.val) :=
+    isOraclePPTOn_grandProdExplicitIPVerifier.preprocess
       (ComputableInPolyTime.of_eq (f := Subtype.val) fun _ => rfl)
   refine mem_IP_of hV ⟨fun a ⟨hm, hvalid⟩ => ?_, fun a hnot P => ?_⟩ le_rfl le_rfl
   · refine ⟨Complexity.Prover.const [], ?_⟩
-    simpa [grandProdIPVerifier, hm, grandProdWordVerifier_complete _ _ hvalid] using
+    simpa [grandProdExplicitIPVerifier, hm, grandProdExplicitWordVerifier_complete _ _ hvalid] using
       (ENNReal.div_le_of_le_mul (by norm_num) : (2 / 3 : ℝ≥0∞) ≤ 1)
   · by_cases hm : 4 * max a.val.left.length a.val.right.length ≤ a.val.modulus
-    · have hs := grandProdWordVerifier_sound (defaultCoinWidth a.val.modulus) a.val a.property
-        (fun hv => hnot ⟨hm, hv⟩) P
+    · have hs := grandProdExplicitWordVerifier_sound (defaultCoinWidth a.val.modulus) a.val
+        a.property (fun hv => hnot ⟨hm, hv⟩) P
       rw [← (Monotone.map_max (f := (Nat.cast : ℕ → ℝ≥0∞)) fun _ _ => Nat.cast_le.mpr)] at hs
-      simpa [grandProdIPVerifier, hm] using
+      simpa [grandProdExplicitIPVerifier, hm] using
         hs.trans (defaultCoinWidth_err_le_one_third a.property.pos hm)
-    · simp [grandProdIPVerifier, hm, acceptProb, Prover.run_pure]
+    · simp [grandProdExplicitIPVerifier, hm, acceptProb, Prover.run_pure]
 
-/-- Statistical completeness of `logUpWordVerifier` with the honest polynomial-time word prover
-`logUpHonestWordProver`: failure probability is at most `|tZ.toFinset| / q + q / 2 ^ coinWidth`. -/
-theorem logUpWordVerifier_complete (coinWidth : ℕ) (inst : LogUpInstance)
+/-- Statistical completeness of the explicit-input word verifier `logUpExplicitWordVerifier` with
+the deterministic polytime honest prover `logUpExplicitHonestWordProver` (after Haböck; falls short
+of Haböck's committed LogUp PIOP): failure probability is at most
+`|tZ.toFinset| / q + q / 2 ^ coinWidth`. -/
+theorem logUpExplicitWordVerifier_complete (coinWidth : ℕ) (inst : LogUpInstance)
     (hp : Nat.Prime inst.modulus) (hvalid : inst.Valid) :
     1 - (((inst.table.map (Nat.cast : ℕ → ZMod inst.modulus)).toFinset.card : ℝ≥0∞) /
         inst.modulus + (inst.modulus : ℝ≥0∞) / 2 ^ coinWidth) ≤
-      Complexity.acceptProb (logUpWordVerifier coinWidth inst) (logUpHonestWordProver inst) := by
+      Complexity.acceptProb (logUpExplicitWordVerifier coinWidth inst)
+        (logUpExplicitHonestWordProver inst) := by
   have : Fact inst.modulus.Prime := ⟨hp⟩
   rcases hvalid with ⟨hwf, hsub⟩
   set m := logUpMultsWord inst.modulus inst.witness inst.table
@@ -491,18 +549,17 @@ theorem logUpWordVerifier_complete (coinWidth : ℕ) (inst : LogUpInstance)
     simp only [logUpMultsAdmissibleWord, decide_eq_true hlen, Bool.true_and, List.all_eq_true,
       decide_eq_true_eq]
     exact logUpMultsWord_mem_lt hwf.2.2 _
-  have hacc : Complexity.acceptProb (logUpWordVerifier coinWidth inst)
-      (logUpHonestWordProver inst) =
+  have hacc : Complexity.acceptProb (logUpExplicitWordVerifier coinWidth inst)
+      (logUpExplicitHonestWordProver inst) =
       ((ProbComp.eval (sampleModNat coinWidth inst.modulus)).map
         fun β => logUpFracCheckWord inst.modulus β inst.witness inst.table m) true := by
-    simp only [logUpWordVerifier, (logUpWellFormedWord_iff inst).mpr hwf, ↓reduceIte, acceptProb,
-      Prover.run_bind, Prover.run_map, Prover.run_query, logUpHonestWordProver, Prover.const,
-      Prover.stateless, StateT.run, _root_.PMF.pure_bind, _root_.PMF.bind_map, Function.comp_def,
-      Prod.map_apply, id_eq]
+    simp only [logUpExplicitWordVerifier, (logUpWellFormedWord_iff inst).mpr hwf, ↓reduceIte,
+      acceptProb, Prover.run_bind, Prover.run_map, Prover.run_query,
+      logUpExplicitHonestWordProver, Prover.const, Prover.stateless, StateT.run,
+      _root_.PMF.pure_bind, _root_.PMF.bind_map, Function.comp_def, Prod.map_apply, id_eq]
     rw [List.take_of_length_le hlim, decodeMultsWord_encList]
-    simp only [hadm, ↓reduceIte, Prover.run_bind, Prover.run_sample, Prover.run_map,
-      Prover.run_query, Prover.run_pure, StateT.run, _root_.PMF.bind_bind, _root_.PMF.pure_bind,
-      PMF.map, Function.comp_def]
+    simp only [hadm, ↓reduceIte, Prover.run_bind, Prover.run_sample, Prover.run_pure,
+      _root_.PMF.bind_bind, _root_.PMF.pure_bind, PMF.map, Function.comp_def]
   rw [hacc, Probability.PMF.map_apply_eq_toOuterMeasure]
   refine (Probability.PMF.one_sub_le_toOuterMeasure_of_compl_le _
     {β : ZMod inst.modulus | ∀ y ∈ inst.table.map (Nat.cast : ℕ → ZMod inst.modulus), β + y ≠ 0}
@@ -514,11 +571,12 @@ theorem logUpWordVerifier_complete (coinWidth : ℕ) (inst : LogUpInstance)
         logUp_complete_eval hwf.2.1 (List.forall_mem_map.mpr hsub)
           (logUpMultsWord_getD_eq hp) (β : ZMod inst.modulus)⟩
 
-/-- Unconditional statistical soundness of `logUpWordVerifier` against all stateful randomized
-word provers `Cslib.Complexity.Prover Unit`. -/
-theorem logUpWordVerifier_sound (coinWidth : ℕ) (inst : LogUpInstance)
+/-- Unconditional statistical soundness of the explicit-input word verifier
+`logUpExplicitWordVerifier` against all stateful randomized word provers
+`Cslib.Complexity.Prover Unit` (after Haböck; falls short of Haböck's committed LogUp PIOP). -/
+theorem logUpExplicitWordVerifier_sound (coinWidth : ℕ) (inst : LogUpInstance)
     (hp : Nat.Prime inst.modulus) (hbad : ¬ inst.Valid) (P : Complexity.Prover Unit) :
-    Complexity.acceptProb (logUpWordVerifier coinWidth inst) P ≤
+    Complexity.acceptProb (logUpExplicitWordVerifier coinWidth inst) P ≤
       (((inst.witness.map (Nat.cast : ℕ → ZMod inst.modulus)).toFinset ∪
         (inst.table.map (Nat.cast : ℕ → ZMod inst.modulus)).toFinset).card - 1 : ℝ≥0∞) /
         inst.modulus + (inst.modulus : ℝ≥0∞) / 2 ^ coinWidth := by
@@ -529,8 +587,9 @@ theorem logUpWordVerifier_sound (coinWidth : ℕ) (inst : LogUpInstance)
         ∀ x ∈ inst.witness.map (Nat.cast : ℕ → ZMod inst.modulus),
           x ∈ inst.table.map (Nat.cast : ℕ → ZMod inst.modulus)) := fun ⟨_, _, hsub⟩ =>
       hbad ⟨hwf, fun x hx => hsub _ (List.mem_map.mpr ⟨x, hx, rfl⟩)⟩
-    simp only [logUpWordVerifier, (logUpWellFormedWord_iff inst).mpr hwf, ↓reduceIte, acceptProb,
-      Prover.run_bind, Prover.run_map, Prover.run_query, _root_.PMF.map_bind, _root_.PMF.bind_apply]
+    simp only [logUpExplicitWordVerifier, (logUpWellFormedWord_iff inst).mpr hwf, ↓reduceIte,
+      acceptProb, Prover.run_bind, Prover.run_map, Prover.run_query, _root_.PMF.map_bind,
+      _root_.PMF.bind_apply]
     refine Probability.PMF.tsum_mul_le_of_forall_le _ fun ⟨rawM, s'⟩ => ?_
     set m := decodeMultsWord rawM
     by_cases hadm : logUpMultsAdmissibleWord inst.modulus inst.table m = true
@@ -540,7 +599,7 @@ theorem logUpWordVerifier_sound (coinWidth : ℕ) (inst : LogUpInstance)
       refine (acceptProb_sampleModNat_le coinWidth inst.modulus
         (fun β => logUpFracCheckWord inst.modulus β inst.witness inst.table m)
         { P with init := s' } _ fun β h => ?_).trans
-        (add_le_add (toOuterMeasure_logUpVerifyCond_le hbadZ m) le_rfl)
+        (add_le_add (toOuterMeasure_logUpExplicitCheckCond_le hbadZ m) le_rfl)
       have hf := (logUpFracCheckWord_iff hp hm_parts.1).mp h
       refine ⟨hwf.2.1, by simpa using hwf.2.2, by simpa using hm_parts.1,
         fun j => by
@@ -550,12 +609,13 @@ theorem logUpWordVerifier_sound (coinWidth : ℕ) (inst : LogUpInstance)
     · simp [hadm, Prover.run_pure]
   · have hwf_b : logUpWellFormedWord inst = false :=
       Bool.eq_false_iff.mpr fun h => hwf ((logUpWellFormedWord_iff inst).mp h)
-    simp [logUpWordVerifier, hwf_b, acceptProb, Prover.run_pure]
+    simp [logUpExplicitWordVerifier, hwf_b, acceptProb, Prover.run_pure]
 
-/-- Asymptotic `Negligible` soundness error of `logUpWordVerifier` for any family of invalid
-prime-modulus instances with polynomially bounded witness and table lengths, whenever `1 / q n` and
-`q n / 2 ^ coinWidth n` are negligible. -/
-theorem logUpWordVerifier_negligible_sound
+/-- Asymptotic `Negligible` soundness error of the explicit-input word verifier
+`logUpExplicitWordVerifier` for any family of invalid prime-modulus instances with polynomially
+bounded witness and table lengths, whenever `1 / q n` and `q n / 2 ^ coinWidth n` are negligible
+(falls short of committed LogUp PIOP security). -/
+theorem logUpExplicitWordVerifier_negligible_sound
     {coinWidth : ℕ → ℕ} {inst : ℕ → LogUpInstance}
     (hp : ∀ n, Nat.Prime (inst n).modulus) (hbad : ∀ n, ¬ (inst n).Valid)
     (hlen : PolynomiallyBounded fun n => (inst n).witness.length + (inst n).table.length)
@@ -563,7 +623,8 @@ theorem logUpWordVerifier_negligible_sound
     (hwidth_neg : Negligible fun n => ((inst n).modulus : ℝ≥0) / 2 ^ coinWidth n)
     (P : ℕ → Complexity.Prover Unit) :
     Negligible fun n =>
-      (Complexity.acceptProb (logUpWordVerifier (coinWidth n) (inst n)) (P n)).toNNReal := by
+      (Complexity.acceptProb (logUpExplicitWordVerifier (coinWidth n) (inst n))
+        (P n)).toNNReal := by
   negligible using fun n => by
     have : NeZero (inst n).modulus := ⟨(hp n).ne_zero⟩
     have hcard : ((inst n).witness.map (Nat.cast : ℕ → ZMod (inst n).modulus)).toFinset.card +
@@ -571,7 +632,8 @@ theorem logUpWordVerifier_negligible_sound
         (inst n).witness.length + (inst n).table.length :=
       add_le_add ((List.toFinset_card_le _).trans (by simp))
         ((List.toFinset_card_le _).trans (by simp))
-    have hhs := (logUpWordVerifier_sound (coinWidth n) (inst n) (hp n) (hbad n) (P n)).trans
+    have hhs := (logUpExplicitWordVerifier_sound (coinWidth n) (inst n) (hp n) (hbad n)
+      (P n)).trans
       (add_le_add (ENNReal.div_le_div_right (tsub_le_self.trans
         (Nat.cast_le.mpr ((Finset.card_union_le _ _).trans hcard))) _) le_rfl)
     refine (?_ : _ ≤ ((inst n).witness.length + (inst n).table.length : ℕ) *
@@ -579,32 +641,37 @@ theorem logUpWordVerifier_negligible_sound
     rw [mul_one_div]
     ennreal_to_nnreal using hhs
 
-/-- Guarded word-level LogUp verifier for `IP` membership on prime-modulus inputs. -/
-@[expose] noncomputable def logUpIPVerifier (inst : LogUpInstance) :
+/-- Guarded explicit-input word-level LogUp verifier for `IP` membership on explicit-list
+prime-modulus inputs. -/
+@[expose] noncomputable def logUpExplicitIPVerifier (inst : LogUpInstance) :
     FunctionOracleComp Unit Bool :=
   if decide (4 * (inst.witness.length + inst.table.length) ≤ inst.modulus) then
-    logUpWordVerifier (defaultCoinWidth inst.modulus) inst
+    logUpExplicitWordVerifier (defaultCoinWidth inst.modulus) inst
   else
     pure false
 
-/-- `logUpIPVerifier` runs in strict oracle polynomial time on `encLogUpInstance`. -/
-theorem isOraclePPTOn_logUpIPVerifier :
-    IsOraclePPTOn encLogUpInstance encBool logUpIPVerifier := by
-  unfold logUpIPVerifier
-  exact IsOraclePPTOn.cond (by polytime) isOraclePPTOn_logUpWordVerifier_default
+/-- `logUpExplicitIPVerifier` runs in strict oracle polynomial time on `encLogUpInstance`. -/
+theorem isOraclePPTOn_logUpExplicitIPVerifier :
+    IsOraclePPTOn encLogUpInstance encBool logUpExplicitIPVerifier := by
+  unfold logUpExplicitIPVerifier
+  exact IsOraclePPTOn.cond (by polytime) isOraclePPTOn_logUpExplicitWordVerifier_default
     ((ComputableInPolyTime.const false).isOraclePPTOn)
 
-/-- Verifying LogUp lookup membership (with `4 * (|witness| + |table|) ≤ q`) belongs to
-`Cslib.Complexity.IP` over the prime-modulus promise domain `PrimeLogUpInstance`. -/
-theorem logUp_mem_IP :
+/-- Explicit-input single-column logarithmic-derivative check step (after Haböck): falls short of
+Haböck's committed LogUp PIOP (places the explicit-list prime-modulus lookup-membership promise
+problem, already decidable in deterministic polynomial time, into `Cslib.Complexity.IP` via
+`logUpExplicitIPVerifier`, whose honest multiplicity list is computable in polynomial time from the
+public input). -/
+theorem logUpExplicitCheck_mem_IP :
     {a : PrimeLogUpInstance |
       4 * (a.val.witness.length + a.val.table.length) ≤ a.val.modulus ∧ a.val.Valid} ∈
       IP encPrimeLogUpInstance := by
-  have hV : IsOraclePPTOn encPrimeLogUpInstance encBool (fun a => logUpIPVerifier a.val) :=
-    isOraclePPTOn_logUpIPVerifier.preprocess
+  have hV : IsOraclePPTOn encPrimeLogUpInstance encBool
+      (fun a => logUpExplicitIPVerifier a.val) :=
+    isOraclePPTOn_logUpExplicitIPVerifier.preprocess
       (ComputableInPolyTime.of_eq (f := Subtype.val) fun _ => rfl)
   refine mem_IP_of hV ⟨fun a ⟨hm, hvalid⟩ => ?_, fun a hnot P => ?_⟩ le_rfl le_rfl
-  · refine ⟨logUpHonestWordProver a.val, ?_⟩
+  · refine ⟨logUpExplicitHonestWordProver a.val, ?_⟩
     have htot := (add_le_add (ENNReal.div_le_div_right (Nat.cast_le.mpr
       ((List.toFinset_card_le _).trans (by
         simp : (a.val.table.map (Nat.cast : ℕ → ZMod a.val.modulus)).length ≤
@@ -613,52 +680,58 @@ theorem logUp_mem_IP :
     have h23 : (2 / 3 : ℝ≥0∞) ≤ 1 - 1 / 3 := by
       ennreal_to_real
       norm_num
-    simpa [logUpIPVerifier, hm] using (h23.trans (tsub_le_tsub_left htot 1)).trans
-      (logUpWordVerifier_complete (defaultCoinWidth a.val.modulus) a.val a.property hvalid)
+    simpa [logUpExplicitIPVerifier, hm] using (h23.trans (tsub_le_tsub_left htot 1)).trans
+      (logUpExplicitWordVerifier_complete (defaultCoinWidth a.val.modulus) a.val a.property hvalid)
   · by_cases hm : 4 * (a.val.witness.length + a.val.table.length) ≤ a.val.modulus
     · have hcard : ((a.val.witness.map (Nat.cast : ℕ → ZMod a.val.modulus)).toFinset ∪
           (a.val.table.map (Nat.cast : ℕ → ZMod a.val.modulus)).toFinset).card ≤
           a.val.witness.length + a.val.table.length :=
         (Finset.card_union_le _ _).trans (add_le_add ((List.toFinset_card_le _).trans (by simp))
           ((List.toFinset_card_le _).trans (by simp)))
-      simpa [logUpIPVerifier, hm] using
-        (logUpWordVerifier_sound (defaultCoinWidth a.val.modulus) a.val a.property
+      simpa [logUpExplicitIPVerifier, hm] using
+        (logUpExplicitWordVerifier_sound (defaultCoinWidth a.val.modulus) a.val a.property
           (fun hv => hnot ⟨hm, hv⟩) P).trans
         ((add_le_add (ENNReal.div_le_div_right (tsub_le_self.trans (Nat.cast_le.mpr hcard)) _)
           le_rfl).trans (defaultCoinWidth_err_le_one_third a.property.pos hm))
-    · simp [logUpIPVerifier, hm, acceptProb, Prover.run_pure]
+    · simp [logUpExplicitIPVerifier, hm, acceptProb, Prover.run_pure]
 
-/-! ### Fiat–Shamir non-interactive completeness and adaptive ROM soundness -/
+/-! ### Explicit-input Fiat-Shamir lazy-ROM identity checks -/
 
-/-- Random-oracle query type for non-interactive Fiat–Shamir grand-product proofs. -/
-abbrev FSGrandProdQuery (q : ℕ) : Type :=
+/-- Random-oracle query type for the explicit-input Fiat-Shamir multiset-product identity check:
+explicit pair `(a, b)` with no proof component. -/
+abbrev FSGrandProdExplicitQuery (q : ℕ) : Type :=
   List (ZMod q) × List (ZMod q)
 
-/-- Fiat–Shamir grand-product verifier in the random-oracle model: queries `γ := H(a, b)` and
-tests `∏ (γ + x) = ∏ (γ + y)`. -/
-@[expose] def fsGrandProdVerifyROM (q : ℕ) (a b : List (ZMod q)) :
-    ProbOracleComp (fun _ : FSGrandProdQuery q => ZMod q) Bool := do
+/-- Explicit-input Fiat-Shamir multiset-product checker in the random-oracle model (after
+Bayer-Groth; falls short of a committed Fiat-Shamir grand-product argument because it takes only
+explicit lists `(a, b)` with zero proof argument): queries `γ := H(a, b)` and tests
+`∏ (γ + x) = ∏ (γ + y)`. -/
+@[expose] def fsGrandProdExplicitCheckROM (q : ℕ) (a b : List (ZMod q)) :
+    ProbOracleComp (fun _ : FSGrandProdExplicitQuery q => ZMod q) Bool := do
   let γ ← ProbOracleComp.query (a, b)
   return open Classical in decide ((a.map (γ + ·)).prod = (b.map (γ + ·)).prod)
 
-/-- Soundness experiment for an adaptive probabilistic Fiat–Shamir grand-product prover `P`
-against degree/length cap `D` in the lazy random-oracle model. -/
-@[expose] noncomputable def fsGrandProdGame (q D : ℕ)
-    (P : ProbOracleComp (fun _ : FSGrandProdQuery q => ZMod q) (FSGrandProdQuery q)) :
-    ProbOracleComp (fun _ : FSGrandProdQuery q => ZMod q) Bool := do
+/-- Soundness experiment for an adaptive probabilistic adversary `P` against the explicit-input
+Fiat-Shamir multiset-product checker with degree/length cap `D` in the lazy random-oracle model. -/
+@[expose] noncomputable def fsGrandProdExplicitCheckGame (q D : ℕ)
+    (P : ProbOracleComp (fun _ : FSGrandProdExplicitQuery q => ZMod q)
+      (FSGrandProdExplicitQuery q)) :
+    ProbOracleComp (fun _ : FSGrandProdExplicitQuery q => ZMod q) Bool := do
   let ab ← P
-  let ok ← fsGrandProdVerifyROM q ab.1 ab.2
+  let ok ← fsGrandProdExplicitCheckROM q ab.1 ab.2
   return open Classical in
     decide (Multiset.ofList ab.1 ≠ Multiset.ofList ab.2 ∧ max ab.1.length ab.2.length ≤ D) && ok
 
-/-- Perfect completeness of Fiat–Shamir grand-product verification in the lazy random-oracle
-model when `Multiset.ofList a = Multiset.ofList b`. -/
-theorem fsGrandProd_complete_rom (q : ℕ) [NeZero q] {a b : List (ZMod q)}
-    (hm : Multiset.ofList a = Multiset.ofList b) (cache : List (FSGrandProdQuery q × ZMod q)) :
+/-- Perfect completeness of the explicit-input lazy-ROM Fiat-Shamir multiset-product check
+`fsGrandProdExplicitCheckROM` when `Multiset.ofList a = Multiset.ofList b` (falls short of a
+committed grand-product argument; takes zero proof argument). -/
+theorem fsGrandProdExplicitCheck_complete_rom (q : ℕ) [NeZero q] {a b : List (ZMod q)}
+    (hm : Multiset.ofList a = Multiset.ofList b)
+    (cache : List (FSGrandProdExplicitQuery q × ZMod q)) :
     ((ProbOracleComp.runWith (memoize fun _ => PMF.uniformOfFintype (ZMod q))
-      (fsGrandProdVerifyROM q a b) cache).map Prod.fst) =
+      (fsGrandProdExplicitCheckROM q a b) cache).map Prod.fst) =
       _root_.PMF.pure true := by
-  simp only [fsGrandProdVerifyROM, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+  simp only [fsGrandProdExplicitCheckROM, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
     ProbOracleComp.runWith_pure, _root_.PMF.map_bind]
   refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => _root_.PMF.pure true)
     fun ⟨γ, _⟩ _ => ?_).trans (PMF.bind_const _ _)
@@ -667,17 +740,21 @@ theorem fsGrandProd_complete_rom (q : ℕ) [NeZero q] {a b : List (ZMod q)}
       congrArg (fun s => (Multiset.map (γ + ·) s).prod) hm
   simp [heq]
 
-/-- **Adaptive soundness of Fiat–Shamir grand products in the lazy random-oracle model**: any
-`Q`-query adaptive probabilistic prover wins `fsGrandProdGame q D P` with probability at most
-`(Q + 1) * (D / q)`. -/
-theorem fsGrandProd_sound_rom_le (q D : ℕ) [Fact (Nat.Prime q)]
-    {P : ProbOracleComp (fun _ : FSGrandProdQuery q => ZMod q) (FSGrandProdQuery q)}
+/-- **Explicit-input lazy-ROM Fiat-Shamir multiset-product check step (after Bayer-Groth)**: falls
+short of a committed or succinct Fiat-Shamir grand-product argument (`fsGrandProdExplicitCheckROM`
+inspects explicit lists `(a, b)` in the clear with zero proof argument and no commitments, helper
+polynomials, or hiding). Any `Q`-query adaptive probabilistic adversary wins
+`fsGrandProdExplicitCheckGame q D P` with probability at most `(Q + 1) * (D / q)`. -/
+theorem fsGrandProdExplicitCheck_sound_rom_le (q D : ℕ) [Fact (Nat.Prime q)]
+    {P : ProbOracleComp (fun _ : FSGrandProdExplicitQuery q => ZMod q)
+      (FSGrandProdExplicitQuery q)}
     {Q : ℕ} (hQ : P.IsQueryBounded Q) :
-    (ProbOracleComp.runWith (memoize fun _ : FSGrandProdQuery q => PMF.uniformOfFintype (ZMod q))
-        (fsGrandProdGame q D P) []).toOuterMeasure {r | r.1 = true} ≤
+    (ProbOracleComp.runWith
+        (memoize fun _ : FSGrandProdExplicitQuery q => PMF.uniformOfFintype (ZMod q))
+        (fsGrandProdExplicitCheckGame q D P) []).toOuterMeasure {r | r.1 = true} ≤
       (Q + 1 : ℝ≥0∞) * ((D : ℝ≥0∞) / q) := by
   classical
-  simp only [fsGrandProdGame, fsGrandProdVerifyROM, bind_assoc, pure_bind]
+  simp only [fsGrandProdExplicitCheckGame, fsGrandProdExplicitCheckROM, bind_assoc, pure_bind]
   refine rom_query_game_sound_le q ((D : ℝ≥0∞) / q) P hQ
     (fun ab => Multiset.ofList ab.1 ≠ Multiset.ofList ab.2 ∧ max ab.1.length ab.2.length ≤ D)
     (fun ab γ => decide ((ab.1.map (γ + ·)).prod = (ab.2.map (γ + ·)).prod))
@@ -686,48 +763,55 @@ theorem fsGrandProd_sound_rom_le (q D : ℕ) [Fact (Nat.Prime q)]
   exact (toOuterMeasure_grandProd_eval_eq_le hne).trans
     (by simpa only [ZMod.card q] using ENNReal.div_le_div_right (Nat.cast_le.mpr hcap) _)
 
-/-- Random-oracle query type for non-interactive Fiat–Shamir LogUp proofs: `((f, t), m)`. -/
-abbrev FSLogUpQuery (q : ℕ) : Type :=
+/-- Random-oracle query type for the explicit-input Fiat-Shamir logarithmic-derivative identity
+check: `((f, t), m)` with both lists in the clear and explicit multiplicities `m`. -/
+abbrev FSLogUpExplicitQuery (q : ℕ) : Type :=
   (List (ZMod q) × List (ZMod q)) × List ℕ
 
-/-- Fiat–Shamir LogUp verifier in the random-oracle model: queries `β := H((f, t), m)` and checks
-table distinctness, `f.length < q`, bounded multiplicities, pole avoidance, and equality of the
-logarithmic-derivative sums. -/
-@[expose] def fsLogUpVerifyROM (q : ℕ) [Fact (Nat.Prime q)] (f t : List (ZMod q)) (m : List ℕ) :
-    ProbOracleComp (fun _ : FSLogUpQuery q => ZMod q) Bool := do
+/-- Explicit-input Fiat-Shamir logarithmic-derivative checker in the random-oracle model (after
+Haböck; falls short of Fiat-Shamir compiled LogUp PIOP verification because `(f, t)` are explicit
+uncommitted lists in prime field `ZMod q` with no helper polynomials or sumcheck): queries
+`β := H((f, t), m)` and tests `logUpExplicitCheckCond`. -/
+@[expose] def fsLogUpExplicitCheckROM (q : ℕ) [Fact (Nat.Prime q)] (f t : List (ZMod q))
+    (m : List ℕ) :
+    ProbOracleComp (fun _ : FSLogUpExplicitQuery q => ZMod q) Bool := do
   let β ← ProbOracleComp.query ((f, t), m)
-  return open Classical in decide (logUpVerifyCond q f t m β)
+  return open Classical in decide (logUpExplicitCheckCond q f t m β)
 
-/-- Honest non-interactive Fiat–Shamir LogUp prover returning `m = t.map (f.count ·)` after
-evaluating `H((f, t), m)`. -/
-@[expose] def fsLogUpProveROM (q : ℕ) (f t : List (ZMod q)) :
-    ProbOracleComp (fun _ : FSLogUpQuery q => ZMod q) (List ℕ) := do
+/-- Deterministic honest multiplicity producer for `fsLogUpExplicitCheckROM`: computes
+`m = t.map (f.count ·)` directly from the explicit public lists `(f, t)`, queries `H((f, t), m)`
+(discarding the challenge since there is no post-`β` helper polynomial or sumcheck response), and
+returns `m`. -/
+@[expose] def fsLogUpExplicitProveROM (q : ℕ) (f t : List (ZMod q)) :
+    ProbOracleComp (fun _ : FSLogUpExplicitQuery q => ZMod q) (List ℕ) := do
   let m := t.map (fun y => f.count y)
   let _ ← ProbOracleComp.query ((f, t), m)
   return m
 
-/-- Soundness experiment for an adaptive probabilistic Fiat–Shamir LogUp prover `P` against
-support-union size cap `S` in the lazy random-oracle model. -/
-@[expose] noncomputable def fsLogUpGame (q S : ℕ) [Fact (Nat.Prime q)]
-    (P : ProbOracleComp (fun _ : FSLogUpQuery q => ZMod q) (FSLogUpQuery q)) :
-    ProbOracleComp (fun _ : FSLogUpQuery q => ZMod q) Bool := do
+/-- Soundness experiment for an adaptive probabilistic adversary `P` against the explicit-input
+Fiat-Shamir logarithmic-derivative checker with support-union size cap `S` in the lazy
+random-oracle model. -/
+@[expose] noncomputable def fsLogUpExplicitCheckGame (q S : ℕ) [Fact (Nat.Prime q)]
+    (P : ProbOracleComp (fun _ : FSLogUpExplicitQuery q => ZMod q) (FSLogUpExplicitQuery q)) :
+    ProbOracleComp (fun _ : FSLogUpExplicitQuery q => ZMod q) Bool := do
   let ((f, t), m) ← P
-  let ok ← fsLogUpVerifyROM q f t m
+  let ok ← fsLogUpExplicitCheckROM q f t m
   return open Classical in
     decide (¬ (t.Nodup ∧ f.length < q ∧ ∀ x ∈ f, x ∈ t) ∧
       (f.toFinset ∪ t.toFinset).card ≤ S) && ok
 
-/-- Statistical completeness of non-interactive Fiat–Shamir LogUp in the lazy random-oracle
-model (`≥ 1 - |t.toFinset| / q`). -/
-theorem fsLogUp_complete_rom (q : ℕ) [Fact (Nat.Prime q)] {f t : List (ZMod q)}
+/-- Statistical completeness of the explicit-input lazy-ROM Fiat-Shamir logarithmic-derivative check
+(`≥ 1 - |t.toFinset| / q`; falls short of Fiat-Shamir compiled Haböck LogUp PIOP completeness). -/
+theorem fsLogUpExplicitCheck_complete_rom (q : ℕ) [Fact (Nat.Prime q)] {f t : List (ZMod q)}
     (hnodup : t.Nodup) (hf : f.length < q) (hsub : ∀ x ∈ f, x ∈ t) :
     1 - (t.toFinset.card : ℝ≥0∞) / q ≤
-      (ProbOracleComp.runWith (memoize fun _ : FSLogUpQuery q => PMF.uniformOfFintype (ZMod q))
+      (ProbOracleComp.runWith
+        (memoize fun _ : FSLogUpExplicitQuery q => PMF.uniformOfFintype (ZMod q))
         (do
-          let m ← fsLogUpProveROM q f t
-          fsLogUpVerifyROM q f t m) []).toOuterMeasure {r | r.1 = true} := by
+          let m ← fsLogUpExplicitProveROM q f t
+          fsLogUpExplicitCheckROM q f t m) []).toOuterMeasure {r | r.1 = true} := by
   classical
-  simp only [fsLogUpProveROM, fsLogUpVerifyROM, ProbOracleComp.runWith_bind,
+  simp only [fsLogUpExplicitProveROM, fsLogUpExplicitCheckROM, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, memoize, List.lookup_nil,
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, _root_.PMF.bind_bind,
     _root_.PMF.pure_bind, List.lookup_cons_self]
@@ -736,35 +820,40 @@ theorem fsLogUp_complete_rom (q : ℕ) [Fact (Nat.Prime q)] {f t : List (ZMod q)
   rw [PMF.toOuterMeasure_map_apply]
   refine le_trans ?_ (uniform_pole_avoidance_compl_le q t)
   exact MeasureTheory.OuterMeasure.mono _ fun β hβ htβ =>
-    hβ (decide_eq_true (logUpVerifyCond_honest hnodup hf hsub htβ))
+    hβ (decide_eq_true (logUpExplicitCheckCond_honest hnodup hf hsub htβ))
 
-/-- **Adaptive soundness of Fiat–Shamir LogUp in the lazy random-oracle model**: any `Q`-query
-adaptive probabilistic prover wins `fsLogUpGame q S P` with probability at most
-`(Q + 1) * ((S - 1) / q)`. -/
-theorem fsLogUp_sound_rom_le (q S : ℕ) [Fact (Nat.Prime q)]
-    {P : ProbOracleComp (fun _ : FSLogUpQuery q => ZMod q) (FSLogUpQuery q)}
+/-- **Explicit-input lazy-ROM Fiat-Shamir logarithmic-derivative check step (after Haböck)**: falls
+short of Fiat-Shamir compiled Haböck LogUp PIOP security ([Habock2022]; `fsLogUpExplicitCheckROM`
+inspects explicit uncommitted lists `(f, t)` over prime field `ZMod q` with only explicit
+multiplicities `m` and no commitments/PIOP oracles, post-`β` helper polynomials, sumcheck,
+succinctness, hiding, or extension fields). Any `Q`-query adaptive probabilistic adversary wins
+`fsLogUpExplicitCheckGame q S P` with probability at most `(Q + 1) * ((S - 1) / q)`. -/
+theorem fsLogUpExplicitCheck_sound_rom_le (q S : ℕ) [Fact (Nat.Prime q)]
+    {P : ProbOracleComp (fun _ : FSLogUpExplicitQuery q => ZMod q) (FSLogUpExplicitQuery q)}
     {Q : ℕ} (hQ : P.IsQueryBounded Q) :
-    (ProbOracleComp.runWith (memoize fun _ : FSLogUpQuery q => PMF.uniformOfFintype (ZMod q))
-        (fsLogUpGame q S P) []).toOuterMeasure {r | r.1 = true} ≤
+    (ProbOracleComp.runWith
+        (memoize fun _ : FSLogUpExplicitQuery q => PMF.uniformOfFintype (ZMod q))
+        (fsLogUpExplicitCheckGame q S P) []).toOuterMeasure {r | r.1 = true} ≤
       (Q + 1 : ℝ≥0∞) * (((S : ℝ≥0∞) - 1) / q) := by
   classical
-  simp only [fsLogUpGame, fsLogUpVerifyROM, bind_assoc, pure_bind]
+  simp only [fsLogUpExplicitCheckGame, fsLogUpExplicitCheckROM, bind_assoc, pure_bind]
   refine rom_query_game_sound_le q (((S : ℝ≥0∞) - 1) / q) P hQ
     (fun ftm => ¬ (ftm.1.2.Nodup ∧ ftm.1.1.length < q ∧ ∀ x ∈ ftm.1.1, x ∈ ftm.1.2) ∧
       (ftm.1.1.toFinset ∪ ftm.1.2.toFinset).card ≤ S)
-    (fun ftm β => decide (logUpVerifyCond q ftm.1.1 ftm.1.2 ftm.2 β))
+    (fun ftm β => decide (logUpExplicitCheckCond q ftm.1.1 ftm.1.2 ftm.2 β))
     fun ⟨⟨f, t⟩, m⟩ ⟨hbad, hcap⟩ => ?_
   simp only [decide_eq_true_eq]
-  exact (toOuterMeasure_logUpVerifyCond_le hbad m).trans
+  exact (toOuterMeasure_logUpExplicitCheckCond_le hbad m).trans
     (ENNReal.div_le_div_right (tsub_le_tsub_right (Nat.cast_le.mpr hcap) 1) _)
 
 /-! ### Negative refutation -/
 
-/-- Modulus values `q ≤ 1` are deterministically rejected with acceptance probability `0`. -/
-theorem grandProdWordVerifier_le_one_rejects (coinWidth : ℕ) (inst : GrandProdInstance)
+/-- Modulus values `q ≤ 1` are deterministically rejected by `grandProdExplicitWordVerifier` with
+acceptance probability `0`. -/
+theorem grandProdExplicitWordVerifier_le_one_rejects (coinWidth : ℕ) (inst : GrandProdInstance)
     (hq : inst.modulus ≤ 1) (P : Complexity.Prover Unit) :
-    Complexity.acceptProb (grandProdWordVerifier coinWidth inst) P = 0 := by
+    Complexity.acceptProb (grandProdExplicitWordVerifier coinWidth inst) P = 0 := by
   have hnot : ¬ (1 < inst.modulus) := by omega
-  simp [grandProdWordVerifier, hnot, acceptProb, Prover.run_pure]
+  simp [grandProdExplicitWordVerifier, hnot, acceptProb, Prover.run_pure]
 
 end Cslib.Crypto.LogUp

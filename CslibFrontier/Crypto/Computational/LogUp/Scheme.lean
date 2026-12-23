@@ -21,44 +21,78 @@ import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Word-level algorithms and interactive reductions for Bayer–Groth grand products and LogUp
+# Explicit-input word algorithms and identity-check reductions after Bayer-Groth and LogUp
 
-This module defines binary-encoded word instances, deterministic polynomial-time field arithmetic
-(`ComputableInPolyTime`), public-coin interactive reductions (`Cslib.Interactive.Reduction`),
-and compiled function-oracle verifiers (`Cslib.Probability.FunctionOracleComp`) building directly on
-`Cslib.Crypto.Protocols.LogUp`:
+This module formalizes the **explicit-input, uncommitted, non-succinct, single-column prime-field**
+multiset-product and logarithmic-derivative identity-check steps, with binary-encoded word
+instances, deterministic polynomial-time field arithmetic (`ComputableInPolyTime`), plain-model
+interactive check reductions (`Cslib.Interactive.Reduction`), and compiled function-oracle
+verifiers (`Cslib.Probability.FunctionOracleComp`) building directly on
+`Cslib.Crypto.Protocols.LogUp`.
 
-1. **Bayer–Groth grand-product multiset check (`GrandProdInstance`, `grandProdEvalWord`,
-   `grandProdCheckWord`, `grandProdReduction`, `grandProdWordVerifier`):** tests multiset equality
-   of two binary residue lists `left, right` modulo a binary modulus `modulus` by drawing a scalar
-   challenge `γ` and comparing `∏ (γ + x) mod q`.
-2. **Haböck's LogUp lookup argument (`LogUpInstance`, `logUpMultsWord`, `logUpWitnessEvalWord`,
-   `logUpTableEvalWord`, `logUpReduction`, `logUpWordVerifier`, `logUpHonestWordProver`):** the
+It **falls short of Haböck's LogUp polynomial IOP** ([Habock2022], IACR ePrint 2022/1530) and
+**falls short of Bayer and Groth's committed grand-product argument** (EUROCRYPT 2012): full
+committed PIOP / succinct argument constructions and security remain open.
+
+1. **Explicit-input multiset-product identity-check step after Bayer-Groth (`GrandProdInstance`,
+   `grandProdEvalWord`, `grandProdCheckWord`, `grandProdExplicitCheckReduction`,
+   `grandProdExplicitWordVerifier`):** tests multiset equality of two explicit binary residue lists
+   `left, right` modulo a binary modulus `modulus` by drawing a scalar challenge `γ` and comparing
+   `∏ (γ + x) mod q` directly in the clear (zero prover messages and zero prover queries).
+2. **Explicit-input logarithmic-derivative identity-check step after Haböck (`LogUpInstance`,
+   `logUpMultsWord`, `logUpWitnessEvalWord`, `logUpTableEvalWord`,
+   `logUpExplicitCheckReduction`, `logUpExplicitWordVerifier`,
+   `logUpExplicitHonestWordProver`):** given explicit public columns `witness` and `table`, the
    prover sends binary multiplicities `m` for a deduplicated table `table` (`table.Nodup` mod `q`,
    `witness.length < q`, `∀ j, m[j] < q`), and the verifier draws a challenge `β`, rejects poles
-   `(β + x) % q = 0`, and compares the logarithmic-derivative sums
-   `∑ (β + f_i)⁻¹ = ∑ m_j (β + t_j)⁻¹ (mod q)` via `BinaryGcd.modInv`.
+   `(β + x) % q = 0`, and evaluates both full logarithmic-derivative sums
+   `∑ (β + f_i)⁻¹ = ∑ m_j (β + t_j)⁻¹ (mod q)` directly via `BinaryGcd.modInv`.
 
-Soundness and completeness theorems, Fiat–Shamir random-oracle reductions, `IP` membership on
-prime-modulus promise domains, and boundary refutations live in
-`CslibFrontier.Crypto.Computational.LogUp.Security`.
+Completeness and soundness theorems for these explicit-input checks, lazy-ROM Fiat-Shamir
+identity-check bounds, `IP` membership on explicit-list prime-modulus promise domains, and boundary
+refutations live in `CslibFrontier.Crypto.Computational.LogUp.Security`.
+
+## Scope
+
+Carrying forward the standalone univariate scope of `CslibFrontier.Crypto.Protocols.LogUp`:
+
+* Both `GrandProdInstance` (`left`, `right`) and `LogUpInstance` (`witness`, `table`) hand the
+  full columns to the verifier in the clear (`OracleSpec.empty`, `witness := Unit`): polynomial
+  commitment schemes, PIOP/polynomial oracles, hiding/zero-knowledge blinding, and succinct
+  verification are out of scope (`logUpNodupCheckWord` checks table distinctness quadratically and
+  the verifier evaluates both full rational sums directly).
+* `grandProdExplicitCheckSpec F = [.verifier F]` has zero prover messages and
+  `grandProdExplicitWordVerifier` makes zero prover queries.
+* `logUpExplicitCheckSpec q` carries only a pre-challenge multiplicity vector `m : List ℕ` (which
+  `logUpMultsWord` already computes in deterministic polynomial time directly from the verifier's
+  own public input `LogUpInstance`); post-`β` helper/reciprocal polynomials and multivariate
+  sumcheck over the boolean hypercube (cf. `Cslib.Interactive.Sumcheck`) are out of scope.
+* Single-column prime fields `ZMod q` only: extension fields are out of scope; for algebraic
+  multi-column batching and subtable decomposition see
+  `CslibFrontier.Crypto.Protocols.LogUp.BatchedAndSubtable`.
+* `grandProdExplicitCheckReduction` checks existence of *some* permutation (`Multiset.ofList`
+  equality), not PLONK's prescribed wiring permutation; `logUpExplicitCheckCond` enforces explicit
+  pole avoidance and characteristic guards `f.length < q` and `∀ j, m[j] < q`.
+* No primary-source `register_result` entry is claimed.
 
 ## Main definitions
 
 * `Cslib.Crypto.LogUp.GrandProdInstance`, `Cslib.Crypto.LogUp.PrimeGrandProdInstance`,
   `Cslib.Crypto.LogUp.encGrandProdInstance`, `Cslib.Crypto.LogUp.encPrimeGrandProdInstance`:
-  binary-encoded grand-product instances and prime-modulus promise domain.
+  binary-encoded explicit-input grand-product instances and prime-modulus promise domain.
 * `Cslib.Crypto.LogUp.LogUpInstance`, `Cslib.Crypto.LogUp.PrimeLogUpInstance`,
   `Cslib.Crypto.LogUp.encLogUpInstance`, `Cslib.Crypto.LogUp.encPrimeLogUpInstance`:
-  binary-encoded LogUp instances and prime-modulus promise domain.
+  binary-encoded explicit-input LogUp instances and prime-modulus promise domain.
 * `Cslib.Crypto.LogUp.grandProdCheckWord`, `Cslib.Crypto.LogUp.logUpWellFormedWord`,
   `Cslib.Crypto.LogUp.logUpMultsWord`, `Cslib.Crypto.LogUp.logUpFracCheckWord`:
   deterministic word-level modular evaluators and checkers.
-* `Cslib.Crypto.LogUp.grandProdReduction`, `Cslib.Crypto.LogUp.logUpVerifyCond`,
-  `Cslib.Crypto.LogUp.logUpReduction`: plain-model interactive reductions and LogUp verification
-  predicate.
-* `Cslib.Crypto.LogUp.grandProdWordVerifier`, `Cslib.Crypto.LogUp.logUpWordVerifier`,
-  `Cslib.Crypto.LogUp.logUpHonestWordProver`: compiled function-oracle verifiers and honest prover.
+* `Cslib.Crypto.LogUp.grandProdExplicitCheckReduction`,
+  `Cslib.Crypto.LogUp.logUpExplicitCheckCond`, `Cslib.Crypto.LogUp.logUpExplicitCheckReduction`:
+  plain-model explicit-input identity-check reductions and verification predicate.
+* `Cslib.Crypto.LogUp.grandProdExplicitWordVerifier`,
+  `Cslib.Crypto.LogUp.logUpExplicitWordVerifier`,
+  `Cslib.Crypto.LogUp.logUpExplicitHonestWordProver`: compiled function-oracle explicit-input
+  check verifiers and honest multiplicity prover.
 
 ## Main results
 
@@ -69,11 +103,11 @@ prime-modulus promise domains, and boundary refutations live in
   `Cslib.Crypto.LogUp.computableInPolyTime_logUpMultsWord`,
   `Cslib.Crypto.LogUp.computableInPolyTime_logUpFracCheckWord`: binary polynomial-time
   certificates for the deterministic word algorithms.
-* `Cslib.Crypto.LogUp.isOraclePPTOn_grandProdWordVerifier`,
-  `Cslib.Crypto.LogUp.isOraclePPTOn_grandProdWordVerifier_default`,
-  `Cslib.Crypto.LogUp.isOraclePPTOn_logUpWordVerifier`,
-  `Cslib.Crypto.LogUp.isOraclePPTOn_logUpWordVerifier_default`: strict oracle-PPT verifier
-  certificates.
+* `Cslib.Crypto.LogUp.isOraclePPTOn_grandProdExplicitWordVerifier`,
+  `Cslib.Crypto.LogUp.isOraclePPTOn_grandProdExplicitWordVerifier_default`,
+  `Cslib.Crypto.LogUp.isOraclePPTOn_logUpExplicitWordVerifier`,
+  `Cslib.Crypto.LogUp.isOraclePPTOn_logUpExplicitWordVerifier_default`: strict oracle-PPT
+  certificates for the explicit-input word verifiers.
 -/
 
 public section
@@ -87,8 +121,8 @@ namespace Cslib.Crypto.LogUp
 
 /-! ### Instances and binary encodings -/
 
-/-- Binary-encoded instance for a Bayer–Groth grand-product multiset equality check over
-`ZMod modulus`. -/
+/-- Binary-encoded explicit-input instance for an uncommitted multiset-product equality check over
+`ZMod modulus` (both columns are passed to the verifier in the clear). -/
 structure GrandProdInstance where
   /-- Binary field modulus `q`. -/
   modulus : ℕ
@@ -124,7 +158,9 @@ equal multisets over `ZMod modulus`. -/
     Multiset.ofList (inst.left.map (Nat.cast : ℕ → ZMod inst.modulus)) =
       Multiset.ofList (inst.right.map (Nat.cast : ℕ → ZMod inst.modulus))
 
-/-- Binary-encoded instance for a LogUp lookup argument (`witness ⊆ table` in `ZMod modulus`). -/
+/-- Binary-encoded explicit-input instance for an uncommitted single-column prime-field
+logarithmic-derivative lookup check (`witness ⊆ table` in `ZMod modulus`, both given in the clear).
+-/
 structure LogUpInstance where
   /-- Binary field modulus `q`. -/
   modulus : ℕ
@@ -741,18 +777,22 @@ private theorem computableInPolyTime_logUpTableStep :
   unfold defaultCoinWidth
   polytime
 
-/-! ### Abstract interactive reductions and compiled word-level verifiers -/
+/-! ### Explicit-input interactive check reductions and compiled word-level verifiers -/
 
-/-- Single verifier-challenge round specification for the Bayer–Groth grand-product check. -/
-abbrev grandProdSpec (F : Type) : Spec :=
+/-- Single verifier-challenge round specification (zero prover messages) for the explicit-input
+multiset-product identity-check step after Bayer-Groth. -/
+abbrev grandProdExplicitCheckSpec (F : Type) : Spec :=
   [.verifier F]
 
-/-- Plain-model interactive reduction for Bayer–Groth grand-product multiset equality over a finite
-commutative ring `F`: verifier draws a uniform challenge `γ : F` and compares `∏ (γ + x)`. -/
-@[expose] noncomputable def grandProdReduction (F : Type) [CommRing F] [Fintype F]
+/-- **Explicit-input multiset-product identity-check step (after Bayer-Groth)**: falls short of
+Bayer and Groth's committed grand-product argument (both lists are public explicit inputs with
+`OracleSpec.empty`, `witness := Unit`, zero prover messages, no commitments/PIOP oracles, no
+succinctness, and no zero-knowledge blinding). Verifier draws a uniform challenge `γ : F` and
+directly compares `∏ (γ + x)`. -/
+@[expose] noncomputable def grandProdExplicitCheckReduction (F : Type) [CommRing F] [Fintype F]
     [DecidableEq F] :
-    Reduction OracleSpec.empty OracleSpec.empty (grandProdSpec F) (List F × List F) Unit Unit
-      Unit where
+    Reduction OracleSpec.empty OracleSpec.empty (grandProdExplicitCheckSpec F) (List F × List F)
+      Unit Unit Unit where
   prover _ _ := pure (fun _ => pure ((), ()))
   verifier :=
     { samplers := (ProbComp.uniform F, ())
@@ -761,27 +801,31 @@ commutative ring `F`: verifier draws a uniform challenge `γ : F` and compares `
         pure (if (ab.1.map (fun x : F => γ + x)).prod =
             (ab.2.map (fun x : F => γ + x)).prod then some () else none) }
 
-/-- Interactive protocol specification for LogUp: prover sends multiplicities `m : List ℕ`, then
-verifier samples a scalar challenge `β : ZMod q`. -/
-abbrev logUpSpec (q : ℕ) : Spec :=
+/-- Interactive protocol specification for the explicit-input single-column prime-field
+logarithmic-derivative check step: prover sends explicit multiplicities `m : List ℕ`, then verifier
+samples a scalar challenge `β : ZMod q` (no post-`β` helper polynomials or sumcheck rounds). -/
+abbrev logUpExplicitCheckSpec (q : ℕ) : Spec :=
   [.prover (List ℕ) (OracleInterface.full _), .verifier (ZMod q)]
 
-/-- Verification predicate for Haböck's LogUp lookup argument in prime field `ZMod q`:
-deduplicated table `t`, `f.length < q`, matching multiplicity length with entries `< q`,
-pole avoidance for both `f` and `t`, and equality of the logarithmic-derivative sums. -/
-abbrev logUpVerifyCond (q : ℕ) [Fact (Nat.Prime q)]
+/-- Explicit-input verification predicate for the single-column prime-field logarithmic-derivative
+check step (after Haböck): checks deduplicated table `t`, `f.length < q`, matching multiplicity
+length with entries `< q`, pole avoidance for both `f` and `t`, and direct equality of the
+logarithmic-derivative sums in `ZMod q` (falls short of Haböck's committed LogUp PIOP). -/
+abbrev logUpExplicitCheckCond (q : ℕ) [Fact (Nat.Prime q)]
     (f t : List (ZMod q)) (m : List ℕ) (β : ZMod q) : Prop :=
   t.Nodup ∧ f.length < q ∧ m.length = t.length ∧ (∀ j : Fin t.length, m.getD j.val 0 < q) ∧
     (∀ x ∈ f, β + x ≠ 0) ∧ (∀ y ∈ t, β + y ≠ 0) ∧
     logUpWitnessEval f β = logUpTableEval t (fun j => m.getD j.val 0) β
 
-/-- Plain-model interactive reduction for Haböck's LogUp lookup argument in prime field `ZMod q`:
-honest prover computes multiplicities `t.map (fun y => f.count y)`, verifier validates `t.Nodup`,
-`f.length < q`, `m.length = t.length`, `∀ j, m[j] < q`, samples `β : ZMod q`, avoids poles, and
-checks equality of the logarithmic-derivative sums. -/
-@[expose] noncomputable def logUpReduction (q : ℕ) [Fact (Nat.Prime q)] :
-    Reduction OracleSpec.empty OracleSpec.empty (logUpSpec q) (List (ZMod q) × List (ZMod q))
-      Unit Unit Unit where
+/-- **Explicit-input logarithmic-derivative identity-check step (after Haböck)**: falls short of
+Haböck's LogUp polynomial IOP ([Habock2022]; both `f` and `t` are public explicit lists with
+`OracleSpec.empty` and `witness := Unit`, omitting polynomial commitments/PIOP oracles, post-`β`
+reciprocal/helper polynomials, multivariate sumcheck, succinctness, zero-knowledge blinding,
+multi-column batching, and extension fields). Honest prover sends `t.map (fun y => f.count y)`,
+and verifier validates `logUpExplicitCheckCond` directly in prime field `ZMod q`. -/
+@[expose] noncomputable def logUpExplicitCheckReduction (q : ℕ) [Fact (Nat.Prime q)] :
+    Reduction OracleSpec.empty OracleSpec.empty (logUpExplicitCheckSpec q)
+      (List (ZMod q) × List (ZMod q)) Unit Unit Unit where
   prover ft _ :=
     pure (show ProbOracleComp OracleSpec.empty
         (List ℕ × (ZMod q → ProbOracleComp OracleSpec.empty _)) from
@@ -790,80 +834,83 @@ checks equality of the logarithmic-derivative sums. -/
     { samplers := (ProbComp.uniform (ZMod q), ())
       decide := fun ft r => do
         let m : List ℕ ← OracleComp.query
-          (spec := OracleSpec.empty ⊕ₒ msgSpec (logUpSpec q)) (.inr (.inl ()))
+          (spec := OracleSpec.empty ⊕ₒ msgSpec (logUpExplicitCheckSpec q)) (.inr (.inl ()))
         return open Classical in
-          if decide (logUpVerifyCond q ft.1 ft.2 m r.1) then some () else none }
+          if decide (logUpExplicitCheckCond q ft.1 ft.2 m r.1) then some () else none }
 
-/-- Word-level Bayer–Groth grand-product verifier sampling `γ ← sampleModNat coinWidth q` and
-forwarding `encNat γ` to the untyped prover oracle. -/
-@[expose] noncomputable def grandProdWordVerifier (coinWidth : ℕ) (inst : GrandProdInstance) :
-    FunctionOracleComp Unit Bool := do
+/-- **Explicit-input word-level multiset-product check verifier (after Bayer-Groth)**: falls short
+of a committed or succinct Bayer-Groth grand-product argument (reads both columns in the clear,
+makes zero prover queries, and evaluates both full products directly). Samples
+`γ ← sampleModNat coinWidth q` and checks `grandProdCheckWord`. -/
+@[expose] noncomputable def grandProdExplicitWordVerifier (coinWidth : ℕ)
+    (inst : GrandProdInstance) : FunctionOracleComp Unit Bool := do
   if decide (1 < inst.modulus) then
     let γ ← ProbOracleComp.sample (sampleModNat coinWidth inst.modulus)
-    let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat γ)
     return grandProdCheckWord inst.modulus γ inst.left inst.right
   else
     return false
 
-/-- Word-level LogUp verifier receiving binary-framed multiplicities from the prover, sampling
-`β ← sampleModNat coinWidth q` if admissible, and checking the logarithmic-derivative sums via
-`BinaryGcd.modInv`. -/
-@[expose] noncomputable def logUpWordVerifier (coinWidth : ℕ) (inst : LogUpInstance) :
+/-- **Explicit-input word-level logarithmic-derivative check verifier (after Haböck)**: falls short
+of Haböck's committed LogUp PIOP (reads both `witness` and `table` in the clear, runs the quadratic
+distinctness check `logUpNodupCheckWord`, reads only an explicit pre-challenge multiplicity list `m`
+with no post-`β` helper polynomials or sumcheck, and evaluates both full rational sums directly via
+`BinaryGcd.modInv`). -/
+@[expose] noncomputable def logUpExplicitWordVerifier (coinWidth : ℕ) (inst : LogUpInstance) :
     FunctionOracleComp Unit Bool :=
   if logUpWellFormedWord inst then do
     let rawM ← List.take (multListLimit inst.modulus inst.table) <$> ProbOracleComp.query ((), [])
     let m := decodeMultsWord rawM
     if logUpMultsAdmissibleWord inst.modulus inst.table m then do
       let β ← ProbOracleComp.sample (sampleModNat coinWidth inst.modulus)
-      let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat β)
       return logUpFracCheckWord inst.modulus β inst.witness inst.table m
     else
       return false
   else
     return false
 
-/-- Compiled polynomial-time honest word prover for `logUpWordVerifier`, outputting
-`encList encNat (logUpMultsWord inst.modulus inst.witness inst.table)`. -/
-@[expose] noncomputable def logUpHonestWordProver (inst : LogUpInstance) :
+/-- Compiled deterministic polynomial-time honest word prover for `logUpExplicitWordVerifier`,
+computing `encNatList (logUpMultsWord inst.modulus inst.witness inst.table)` directly from the
+verifier's own public input `inst`. -/
+@[expose] noncomputable def logUpExplicitHonestWordProver (inst : LogUpInstance) :
     Complexity.Prover Unit :=
   Complexity.Prover.const (encNatList (logUpMultsWord inst.modulus inst.witness inst.table))
 
 /-! ### Oracle-PPT verifier certificates -/
 
-/-- `grandProdWordVerifier` runs in strict oracle polynomial time in `(coinWidth, inst)` with
-`coinWidth` encoded in unary and `inst` in binary (`encGrandProdInstance`). -/
-theorem isOraclePPTOn_grandProdWordVerifier :
+/-- `grandProdExplicitWordVerifier` runs in strict oracle polynomial time in `(coinWidth, inst)`
+with `coinWidth` encoded in unary and `inst` in binary (`encGrandProdInstance`). -/
+theorem isOraclePPTOn_grandProdExplicitWordVerifier :
     IsOraclePPTOn (encProd encUnary encGrandProdInstance) encBool
-      (fun p => grandProdWordVerifier p.1 p.2) := by
+      (fun p => grandProdExplicitWordVerifier p.1 p.2) := by
   have _ : IsPPTOn (encProd encUnary encGrandProdInstance) encNat
       (fun p => sampleModNat p.1 p.2.modulus) :=
     isPPTOn_sampleModNat (by polytime) (by polytime)
-  realize_ppt [grandProdWordVerifier]
+  realize_ppt [grandProdExplicitWordVerifier]
 
-/-- Fixed-margin `grandProdWordVerifier (defaultCoinWidth inst.modulus) inst` is strict oracle
-polynomial time in `encGrandProdInstance` alone. -/
-theorem isOraclePPTOn_grandProdWordVerifier_default :
+/-- Fixed-margin `grandProdExplicitWordVerifier (defaultCoinWidth inst.modulus) inst` is strict
+oracle polynomial time in `encGrandProdInstance` alone. -/
+theorem isOraclePPTOn_grandProdExplicitWordVerifier_default :
     IsOraclePPTOn encGrandProdInstance encBool
-      (fun inst => grandProdWordVerifier (defaultCoinWidth inst.modulus) inst) :=
-  isOraclePPTOn_grandProdWordVerifier.preprocess
+      (fun inst => grandProdExplicitWordVerifier (defaultCoinWidth inst.modulus) inst) :=
+  isOraclePPTOn_grandProdExplicitWordVerifier.preprocess
     (prepare := fun inst : GrandProdInstance => (defaultCoinWidth inst.modulus, inst)) (by polytime)
 
-/-- `logUpWordVerifier` runs in strict oracle polynomial time in `(coinWidth, inst)` with
+/-- `logUpExplicitWordVerifier` runs in strict oracle polynomial time in `(coinWidth, inst)` with
 `coinWidth` encoded in unary and `inst` in binary (`encLogUpInstance`). -/
-theorem isOraclePPTOn_logUpWordVerifier :
+theorem isOraclePPTOn_logUpExplicitWordVerifier :
     IsOraclePPTOn (encProd encUnary encLogUpInstance) encBool
-      (fun p => logUpWordVerifier p.1 p.2) := by
+      (fun p => logUpExplicitWordVerifier p.1 p.2) := by
   have _ : IsPPTOn (encProd (encProd encUnary encLogUpInstance) encBits) encNat
       (fun u => sampleModNat u.1.1 u.1.2.modulus) :=
     isPPTOn_sampleModNat (by polytime) (by polytime)
-  realize_ppt [logUpWordVerifier]
+  realize_ppt [logUpExplicitWordVerifier]
 
-/-- Fixed-margin `logUpWordVerifier (defaultCoinWidth inst.modulus) inst` is strict oracle
+/-- Fixed-margin `logUpExplicitWordVerifier (defaultCoinWidth inst.modulus) inst` is strict oracle
 polynomial time in `encLogUpInstance` alone. -/
-theorem isOraclePPTOn_logUpWordVerifier_default :
+theorem isOraclePPTOn_logUpExplicitWordVerifier_default :
     IsOraclePPTOn encLogUpInstance encBool
-      (fun inst => logUpWordVerifier (defaultCoinWidth inst.modulus) inst) :=
-  isOraclePPTOn_logUpWordVerifier.preprocess
+      (fun inst => logUpExplicitWordVerifier (defaultCoinWidth inst.modulus) inst) :=
+  isOraclePPTOn_logUpExplicitWordVerifier.preprocess
     (prepare := fun inst : LogUpInstance => (defaultCoinWidth inst.modulus, inst)) (by polytime)
 
 end Cslib.Crypto.LogUp

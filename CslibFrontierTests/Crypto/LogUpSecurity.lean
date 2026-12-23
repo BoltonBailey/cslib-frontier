@@ -15,12 +15,13 @@ import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.FinCases
 
 /-!
-# Computational security and concrete boundary tests for grand products and LogUp
+# Explicit-input computational check and concrete boundary tests for grand products and LogUp
 
-Exercises the word-level algorithms, interactive reductions, word verifiers, `IP` membership,
-asymptotic `Negligible` soundness bounds, Fiat–Shamir ROM bounds, concrete `Game.SuccWithin` and
-`< 1` regime bounds, adaptive multi-query ROM grinding witnesses, and boundary counterexamples
-defined in `CslibFrontier.Crypto.Computational.LogUp.Scheme`,
+Exercises the explicit-input word-level algorithms, plain-model explicit-input check reductions,
+word verifiers, `IP` membership, asymptotic `Negligible` soundness bounds, lazy-ROM Fiat-Shamir
+identity-check bounds, concrete `Game.SuccWithin` and `< 1` regime bounds, adaptive multi-query
+ROM grinding witnesses, and boundary counterexamples defined in
+`CslibFrontier.Crypto.Computational.LogUp.Scheme`,
 `CslibFrontier.Crypto.Computational.LogUp.Security`,
 `CslibFrontier.Crypto.Computational.LogUp.Concrete`, and
 `CslibFrontier.Crypto.Protocols.LogUp.BatchedAndSubtable`.
@@ -181,8 +182,9 @@ private theorem two_ne_one_zmod_bPrime (n : ℕ) : (2 : ZMod (bPrime n)) ≠ 1 :
 example (P : ℕ → Complexity.Prover Unit) :
     Negligible fun n =>
       (Complexity.acceptProb
-        (grandProdWordVerifier (2 * n + 4) ⟨bPrime n, [0, 1], [0, 2]⟩) (P n)).toNNReal := by
-  refine grandProdWordVerifier_negligible_sound (coinWidth := fun n => 2 * n + 4)
+        (grandProdExplicitWordVerifier (2 * n + 4) ⟨bPrime n, [0, 1], [0, 2]⟩)
+        (P n)).toNNReal := by
+  refine grandProdExplicitWordVerifier_negligible_sound (coinWidth := fun n => 2 * n + 4)
     (inst := fun n => ⟨bPrime n, [0, 1], [0, 2]⟩) bPrime_prime (fun n h => ?_)
     (by dsimp; exact PolynomiallyBounded.const 2) (by dsimp; exact PolynomiallyBounded.const 2)
     inv_bPrime_negligible bPrime_div_width_negligible P
@@ -200,9 +202,9 @@ example (P : ℕ → Complexity.Prover Unit) :
 example (P : ℕ → Complexity.Prover Unit) :
     Negligible fun n =>
       (Complexity.acceptProb
-        (logUpWordVerifier (2 * n + 4) ⟨bPrime n, List.replicate (n + 1) 2, [0, 1]⟩)
+        (logUpExplicitWordVerifier (2 * n + 4) ⟨bPrime n, List.replicate (n + 1) 2, [0, 1]⟩)
         (P n)).toNNReal := by
-  refine logUpWordVerifier_negligible_sound (coinWidth := fun n => 2 * n + 4)
+  refine logUpExplicitWordVerifier_negligible_sound (coinWidth := fun n => 2 * n + 4)
     (inst := fun n => ⟨bPrime n, List.replicate (n + 1) 2, [0, 1]⟩) bPrime_prime
     (fun n h => ?_) ?_ inv_bPrime_negligible bPrime_div_width_negligible P
   · rcases h with ⟨_, hsub⟩
@@ -215,10 +217,82 @@ example (P : ℕ → Complexity.Prover Unit) :
   · simpa [List.length_replicate] using
       (PolynomiallyBounded.id.add (PolynomiallyBounded.const 3))
 
-/-! ### Non-interactive Fiat–Shamir ROM adaptive soundness -/
+/-! ### Explicit-input plain-model reduction positive and negative/boundary witnesses -/
+
+section ExplicitCheckReductionWitnesses
+
+local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
+
+-- Positive witness: `grandProdExplicitCheckReduction` has 0 rejection error on equal multisets,
+-- `grandProdExplicitWordVerifier` accepts with exact probability 1 against any prover (0 queries),
+-- and `logUpExplicitCheckReduction` has rejection error at most `3 / 11 < 1` on a valid lookup.
+example (P : Complexity.Prover Unit) :
+    (World.plain.eval ((grandProdExplicitCheckReduction (ZMod 11)).run
+        ([(1 : ZMod 11), 2, 3], [3, 1, 2]) ())).toOuterMeasure {r | ¬ r.output.isSome} = 0 ∧
+      Complexity.acceptProb (grandProdExplicitWordVerifier 8 ⟨11, [1, 2, 3], [3, 1, 2]⟩) P = 1 ∧
+      (World.plain.eval ((logUpExplicitCheckReduction 11).run
+        ([(1 : ZMod 11), 2, 1], [3, 2, 1]) ())).toOuterMeasure {r | ¬ r.output.isSome} ≤
+        (3 : ℝ≥0∞) / 11 ∧
+      ((3 : ℝ≥0∞) / 11 < 1) := by
+  have hgp :
+      (World.plain.eval ((grandProdExplicitCheckReduction (ZMod 11)).run
+        ([(1 : ZMod 11), 2, 3], [3, 1, 2]) ())).toOuterMeasure {r | ¬ r.output.isSome} = 0 := by
+    have hc := grandProdExplicitCheckReduction_complete (ZMod 11) ([(1 : ZMod 11), 2, 3], [3, 1, 2])
+      () (by decide)
+    exact le_antisymm ((MeasureTheory.OuterMeasure.mono _ fun r hr => by
+      cases h : r.output with
+      | none => simp [h, Accept]
+      | some _ => exact absurd (by simp [h]) hr).trans hc) zero_le
+  have hlu := logUpExplicitCheckReduction_complete 11 (f := [(1 : ZMod 11), 2, 1])
+    (t := [3, 2, 1]) (by decide) (by decide) (by decide)
+  have hcard : [(3 : ZMod 11), 2, 1].toFinset.card = 3 := by decide
+  rw [hcard] at hlu
+  refine ⟨hgp, grandProdExplicitWordVerifier_complete 8 ⟨11, [1, 2, 3], [3, 1, 2]⟩
+    ⟨by decide, by decide⟩ P, by simpa only [Nat.cast_ofNat] using hlu, ?_⟩
+  exact ENNReal.div_lt_of_lt_mul (by norm_num)
+
+-- Negative/boundary witness: distinct multisets over `ZMod 11` accept with probability `≤ 2 / 11`,
+-- an out-of-table witness over `ZMod 11` accepts with probability `≤ 3 / 11`, `q = 1` rejects with
+-- probability `0`, and a non-`Nodup` table rejects with probability `0` for every word prover.
+example {α : Type}
+    (Pgp : ProbOracleComp OracleSpec.empty
+      (ProverStrategy (ProbOracleComp OracleSpec.empty)
+        (grandProdExplicitCheckSpec (ZMod 11)) α))
+    (Plu : ProbOracleComp OracleSpec.empty
+      (ProverStrategy (ProbOracleComp OracleSpec.empty) (logUpExplicitCheckSpec 11) α))
+    (Pw : Complexity.Prover Unit) :
+    (World.plain.eval ((grandProdExplicitCheckReduction (ZMod 11)).verifier.execute
+        ([(1 : ZMod 11), 2], [1, 3]) Pgp)).toOuterMeasure {r | r.output.isSome} ≤
+        (2 : ℝ≥0∞) / 11 ∧
+      (World.plain.eval ((logUpExplicitCheckReduction 11).verifier.execute
+        ([(1 : ZMod 11), 2, 9], [1, 2, 3]) Plu)).toOuterMeasure {r | r.output.isSome} ≤
+        (3 : ℝ≥0∞) / 11 ∧
+      Complexity.acceptProb (grandProdExplicitWordVerifier 8 ⟨1, [0], [0]⟩) Pw = 0 ∧
+      Complexity.acceptProb (logUpExplicitWordVerifier 8 ⟨11, [1], [1, 1]⟩) Pw = 0 := by
+  have hgp := grandProdExplicitCheckReduction_sound_of_ne (ZMod 11)
+    (ab := ([(1 : ZMod 11), 2], [1, 3])) (by decide) Pgp
+  have hlu := logUpExplicitCheckReduction_sound_of_invalid 11
+    (f := [(1 : ZMod 11), 2, 9]) (t := [1, 2, 3]) (fun h => by
+      have h9 := h.2.2 9 (by simp)
+      revert h9
+      decide) Plu
+  have h4 : ([(1 : ZMod 11), 2, 9].toFinset ∪ [1, 2, 3].toFinset).card = 4 := by decide
+  rw [h4] at hlu
+  have h41 : (4 : ℝ≥0∞) - 1 = 3 := by
+    have hsub := ENNReal.add_sub_cancel_right (a := (3 : ℝ≥0∞)) (b := (1 : ℝ≥0∞)) (by norm_num)
+    simpa only [show (3 : ℝ≥0∞) + 1 = 4 by norm_num] using hsub
+  have hwf : logUpWellFormedWord ⟨11, [1], [1, 1]⟩ = false := by decide
+  refine ⟨by simpa [ZMod.card] using hgp, by simpa only [Nat.cast_ofNat, h41] using hlu,
+    grandProdExplicitWordVerifier_le_one_rejects 8 ⟨1, [0], [0]⟩ (by decide) Pw, ?_⟩
+  simp [logUpExplicitWordVerifier, hwf, acceptProb, Prover.run_pure]
+
+end ExplicitCheckReductionWitnesses
+
+/-! ### Non-interactive Fiat-Shamir explicit-check ROM adaptive soundness -/
 
 private noncomputable def adaptiveFSGrandProdAdv :
-    ProbOracleComp (fun _ : FSGrandProdQuery 101 => ZMod 101) (FSGrandProdQuery 101) := do
+    ProbOracleComp (fun _ : FSGrandProdExplicitQuery 101 => ZMod 101)
+      (FSGrandProdExplicitQuery 101) := do
   let r ← ProbOracleComp.query ([(0 : ZMod 101)], [(1 : ZMod 101)])
   let _ ← ProbOracleComp.query ([r, 0], [r, 1])
   return ([r, 0], [r, 1])
@@ -233,12 +307,13 @@ private theorem adaptiveFSGrandProdAdv_bounded : adaptiveFSGrandProdAdv.IsQueryB
 
 example :
     (ProbOracleComp.runWith
-      (memoize fun _ : FSGrandProdQuery 101 => PMF.uniformOfFintype (ZMod 101))
-      (fsGrandProdGame 101 2 adaptiveFSGrandProdAdv) []).toOuterMeasure {r | r.1 = true} ≤
+      (memoize fun _ : FSGrandProdExplicitQuery 101 => PMF.uniformOfFintype (ZMod 101))
+      (fsGrandProdExplicitCheckGame 101 2 adaptiveFSGrandProdAdv) []).toOuterMeasure
+        {r | r.1 = true} ≤
       (3 : ℝ≥0∞) * ((2 : ℝ≥0∞) / 101) := by
   have : Fact (Nat.Prime 101) := ⟨by decide⟩
   simpa only [Nat.cast_ofNat, show ((2 : ℝ≥0∞) + 1) = 3 by norm_num] using
-    fsGrandProd_sound_rom_le 101 2 adaptiveFSGrandProdAdv_bounded
+    fsGrandProdExplicitCheck_sound_rom_le 101 2 adaptiveFSGrandProdAdv_bounded
 
 section Prime101
 
@@ -247,7 +322,7 @@ private theorem nat_prime_101 : Nat.Prime 101 := by decide
 local instance : Fact (Nat.Prime 101) := ⟨nat_prime_101⟩
 
 private noncomputable def adaptiveFSLogUpAdv :
-    ProbOracleComp (fun _ : FSLogUpQuery 101 => ZMod 101) (FSLogUpQuery 101) := do
+    ProbOracleComp (fun _ : FSLogUpExplicitQuery 101 => ZMod 101) (FSLogUpExplicitQuery 101) := do
   let _ ← ProbOracleComp.query (([(1 : ZMod 101), 2], [(1 : ZMod 101)]), [1])
   return (([(1 : ZMod 101), 2], [(1 : ZMod 101)]), [1])
 
@@ -259,10 +334,10 @@ private theorem adaptiveFSLogUpAdv_bounded : adaptiveFSLogUpAdv.IsQueryBounded 1
 
 example :
     (ProbOracleComp.runWith
-      (memoize fun _ : FSLogUpQuery 101 => PMF.uniformOfFintype (ZMod 101))
-      (fsLogUpGame 101 3 adaptiveFSLogUpAdv) []).toOuterMeasure {r | r.1 = true} ≤
+      (memoize fun _ : FSLogUpExplicitQuery 101 => PMF.uniformOfFintype (ZMod 101))
+      (fsLogUpExplicitCheckGame 101 3 adaptiveFSLogUpAdv) []).toOuterMeasure {r | r.1 = true} ≤
       (2 : ℝ≥0∞) * ((2 : ℝ≥0∞) / 101) := by
-  have hs := fsLogUp_sound_rom_le 101 3 adaptiveFSLogUpAdv_bounded
+  have hs := fsLogUpExplicitCheck_sound_rom_le 101 3 adaptiveFSLogUpAdv_bounded
   have h3 : (3 : ℝ≥0∞) - 1 = 2 := by
     have hsub := ENNReal.add_sub_cancel_right (a := (2 : ℝ≥0∞)) (b := (1 : ℝ≥0∞)) (by norm_num)
     simpa only [show (2 : ℝ≥0∞) + 1 = 3 by norm_num] using hsub
@@ -340,42 +415,43 @@ example : (4 : ℝ≥0) / 101 + (101 : ℝ≥0) / 2 ^ defaultCoinWidth 101 < 1 :
   wordError_defaultCoinWidth_lt_one (by decide)
 
 example :
-    Game.IndistinguishableWithin (grandProdWordGame (fun _ => defaultCoinWidth 11)
+    Game.IndistinguishableWithin (grandProdExplicitWordGame (fun _ => defaultCoinWidth 11)
         (fun _ => ⟨11, [1, 2], [2, 1]⟩)) (fun _ _ => _root_.PMF.pure true)
       (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
-  indistinguishableWithin_grandProdWordGame_valid _ _ _ fun _ => ⟨by decide, by decide⟩
+  indistinguishableWithin_grandProdExplicitWordGame_valid _ _ _ fun _ => ⟨by decide, by decide⟩
 
 example :
-    Game.IndistinguishableWithin (logUpWordGame (fun _ => 8) (fun _ => ⟨11, [1, 2, 1], [3, 2, 1]⟩))
+    Game.IndistinguishableWithin (logUpExplicitWordGame (fun _ => 8)
+        (fun _ => ⟨11, [1, 2, 1], [3, 2, 1]⟩))
       (fun _ _ => _root_.PMF.pure true)
-      (fun n (_ : Unit) P => P n = logUpHonestWordProver ⟨11, [1, 2, 1], [3, 2, 1]⟩)
+      (fun n (_ : Unit) P => P n = logUpExplicitHonestWordProver ⟨11, [1, 2, 1], [3, 2, 1]⟩)
       (fun _ _ =>
         ((([3, 2, 1].map (Nat.cast : ℕ → ZMod 11)).toFinset.card : ℝ≥0) / 11) + 11 / 2 ^ 8) ∧
     (4 : ℝ≥0) / 11 + 11 / 2 ^ 8 < 1 := by
-  refine ⟨indistinguishableWithin_logUpWordGame_honest _ _ _ (fun _ => by decide)
+  refine ⟨indistinguishableWithin_logUpExplicitWordGame_honest _ _ _ (fun _ => by decide)
       (fun _ => ⟨⟨by decide, by decide, by decide⟩, fun x hx => ?_⟩) (fun _ _ _ h => h),
     wordError_lt_one (by decide) (by decide)⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
   rcases hx with rfl | rfl | rfl <;> decide
 
 example :
-    Game.SuccWithin (grandProdWordGame (fun _ => defaultCoinWidth 11)
+    Game.SuccWithin (grandProdExplicitWordGame (fun _ => defaultCoinWidth 11)
         (fun _ => ⟨11, [1, 2], [1, 3]⟩)) (fun _ (_ : Unit) _ => True)
       (fun _ _ => (max 2 2 : ℝ≥0) / 11 + 11 / 2 ^ defaultCoinWidth 11) := by
-  refine succWithin_grandProdWordGame _ _ _ (fun _ => by decide) (fun _ h => ?_)
+  refine succWithin_grandProdExplicitWordGame _ _ _ (fun _ => by decide) (fun _ h => ?_)
   have hne : (2 : ZMod 11) ∈ Multiset.ofList ([1, 2].map (Nat.cast : ℕ → ZMod 11)) := by decide
   rw [h.2] at hne
   revert hne
   decide
 
 example :
-    Game.SuccWithin (logUpWordGame (fun _ => defaultCoinWidth 11)
+    Game.SuccWithin (logUpExplicitWordGame (fun _ => defaultCoinWidth 11)
         (fun _ => ⟨11, [1, 2, 9], [1, 2, 3]⟩)) (fun _ (_ : Unit) _ => True)
       (fun _ _ =>
         (((([1, 2, 9].map (Nat.cast : ℕ → ZMod 11)).toFinset ∪
           ([1, 2, 3].map (Nat.cast : ℕ → ZMod 11)).toFinset).card - 1 : ℕ) : ℝ≥0) / 11 +
           11 / 2 ^ defaultCoinWidth 11) := by
-  refine succWithin_logUpWordGame _ _ _ (fun _ => by decide) (fun _ h => ?_)
+  refine succWithin_logUpExplicitWordGame _ _ _ (fun _ => by decide) (fun _ h => ?_)
   have h9 := h.2 9 (by simp)
   revert h9
   decide
@@ -385,17 +461,18 @@ section BPrimeROM
 local instance (n : ℕ) : Fact (Nat.Prime (bPrime n)) := ⟨bPrime_prime n⟩
 
 example :
-    Game.Indistinguishable (fsGrandProdROMGame bPrime (fun _ => 2)) (fun _ _ => PMF.pure false)
+    Game.Indistinguishable (fsGrandProdExplicitROMGame bPrime (fun _ => 2))
+      (fun _ _ => PMF.pure false)
       (fun P => ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧ ∀ n, (P n).IsQueryBounded (Q n)) := by
-  refine indistinguishable_fsGrandProdROMGame bPrime (fun _ => 2) ?_
+  refine indistinguishable_fsGrandProdExplicitROMGame bPrime (fun _ => 2) ?_
   have hneg : Negligible fun n => (2 : ℝ≥0) * (1 / (bPrime n : ℝ≥0)) :=
     inv_bPrime_negligible.polynomiallyBounded_mul (PolynomiallyBounded.const 2)
   simpa only [mul_one_div, Nat.cast_ofNat] using hneg
 
 example :
-    Game.Indistinguishable (fsLogUpROMGame bPrime (fun _ => 3)) (fun _ _ => PMF.pure false)
+    Game.Indistinguishable (fsLogUpExplicitROMGame bPrime (fun _ => 3)) (fun _ _ => PMF.pure false)
       (fun P => ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧ ∀ n, (P n).IsQueryBounded (Q n)) := by
-  refine indistinguishable_fsLogUpROMGame bPrime (fun _ => 3) ?_
+  refine indistinguishable_fsLogUpExplicitROMGame bPrime (fun _ => 3) ?_
   have hneg : Negligible fun n => (2 : ℝ≥0) * (1 / (bPrime n : ℝ≥0)) :=
     inv_bPrime_negligible.polynomiallyBounded_mul (PolynomiallyBounded.const 2)
   simpa only [mul_one_div, show (3 - 1 : ℕ) = 2 by decide, Nat.cast_ofNat] using hneg
@@ -407,31 +484,31 @@ section Prime101Concrete
 local instance : Fact (Nat.Prime 101) := ⟨nat_prime_101⟩
 
 example :
-    Game.SuccWithin (fsGrandProdROMGame (fun _ => 101) (fun _ => 2))
+    Game.SuccWithin (fsGrandProdExplicitROMGame (fun _ => 101) (fun _ => 2))
       (fun n K P => (P n).IsQueryBounded K)
       (fun _ Q => ((Q + 1 : ℕ) : ℝ≥0) * ((2 : ℝ≥0) / 101)) ∧
     ((1 + 1 : ℕ) : ℝ≥0) * ((2 : ℝ≥0) / 101) < 1 :=
-  ⟨succWithin_fsGrandProdROMGame (fun _ => 101) (fun _ => 2), by norm_num⟩
+  ⟨succWithin_fsGrandProdExplicitROMGame (fun _ => 101) (fun _ => 2), by norm_num⟩
 
 example :
-    Game.SuccWithin (fsLogUpROMGame (fun _ => 101) (fun _ => 3))
+    Game.SuccWithin (fsLogUpExplicitROMGame (fun _ => 101) (fun _ => 3))
       (fun n K P => (P n).IsQueryBounded K)
       (fun _ Q => ((Q + 1 : ℕ) : ℝ≥0) * (((3 - 1 : ℕ) : ℝ≥0) / 101)) ∧
     ((1 + 1 : ℕ) : ℝ≥0) * (((3 - 1 : ℕ) : ℝ≥0) / 101) < 1 :=
-  ⟨succWithin_fsLogUpROMGame (fun _ => 101) (fun _ => 3), by norm_num⟩
+  ⟨succWithin_fsLogUpExplicitROMGame (fun _ => 101) (fun _ => 3), by norm_num⟩
 
 example :
-    Game.succProbability (fsGrandProdROMGame (fun _ => 101) (fun _ => 1)
-        (fun _ => fsGrandProdGrindAdv 101 0) 0) = 1 / (101 : ℝ≥0) := by
-  have h := succProbability_fsGrandProdROMGame_grind 101 1 0 (by decide) (by decide)
+    Game.succProbability (fsGrandProdExplicitROMGame (fun _ => 101) (fun _ => 1)
+        (fun _ => fsGrandProdExplicitGrindAdv 101 0) 0) = 1 / (101 : ℝ≥0) := by
+  have h := succProbability_fsGrandProdExplicitROMGame_grind 101 1 0 (by decide) (by decide)
   rw [h, pow_one]
   exact tsub_tsub_cancel_of_le (div_le_self zero_le (by norm_num))
 
 example :
-    ¬ Game.SuccWithin (fsGrandProdROMGame (fun _ => 101) (fun _ => 2))
+    ¬ Game.SuccWithin (fsGrandProdExplicitROMGame (fun _ => 101) (fun _ => 2))
         (fun n K P => (P n).IsQueryBounded K) (fun _ _ => 1 / (101 : ℝ≥0)) := by
-  refine not_succWithin_fsGrandProdROMGame_of_lt (q := fun _ => 101) (D := fun _ => 2) (n₀ := 0)
-    (Q := 3) _ (by decide) (by decide) ?_
+  refine not_succWithin_fsGrandProdExplicitROMGame_of_lt (q := fun _ => 101) (D := fun _ => 2)
+    (n₀ := 0) (Q := 3) _ (by decide) (by decide) ?_
   have hlt : (1 : ℝ) / 101 < 1 - (1 - 1 / 101) ^ 4 := by norm_num
   have h1 : (1 : ℝ≥0) / (101 : ℕ) ≤ 1 := div_le_self zero_le (by norm_num)
   have h4 : (1 - (1 : ℝ≥0) / (101 : ℕ)) ^ (3 + 1) ≤ 1 := pow_le_one₀ (by positivity) tsub_le_self
@@ -439,17 +516,17 @@ example :
   simpa using hlt
 
 example :
-    Game.succProbability (fsLogUpROMGame (fun _ => 101) (fun _ => 2)
-        (fun _ => fsLogUpGrindAdv 101 0) 0) = 1 / (101 : ℝ≥0) := by
-  have h := succProbability_fsLogUpROMGame_grind 101 2 0 (by decide) (by decide) (by decide)
+    Game.succProbability (fsLogUpExplicitROMGame (fun _ => 101) (fun _ => 2)
+        (fun _ => fsLogUpExplicitGrindAdv 101 0) 0) = 1 / (101 : ℝ≥0) := by
+  have h := succProbability_fsLogUpExplicitROMGame_grind 101 2 0 (by decide) (by decide) (by decide)
   rw [h, pow_one]
   exact tsub_tsub_cancel_of_le (div_le_self zero_le (by norm_num))
 
 example :
-    ¬ Game.SuccWithin (fsLogUpROMGame (fun _ => 101) (fun _ => 2))
+    ¬ Game.SuccWithin (fsLogUpExplicitROMGame (fun _ => 101) (fun _ => 2))
         (fun n K P => (P n).IsQueryBounded K) (fun _ _ => 1 / (101 : ℝ≥0)) := by
-  refine not_succWithin_fsLogUpROMGame_of_lt (q := fun _ => 101) (S := fun _ => 2) (n₀ := 0)
-    (Q := 3) _ (by decide) (by decide) (by decide) ?_
+  refine not_succWithin_fsLogUpExplicitROMGame_of_lt (q := fun _ => 101) (S := fun _ => 2)
+    (n₀ := 0) (Q := 3) _ (by decide) (by decide) (by decide) ?_
   have hlt : (1 : ℝ) / 101 < 1 - (1 - 1 / 101) ^ 4 := by norm_num
   have h1 : (1 : ℝ≥0) / (101 : ℕ) ≤ 1 := div_le_self zero_le (by norm_num)
   have h4 : (1 - (1 : ℝ≥0) / (101 : ℕ)) ^ (3 + 1) ≤ 1 := pow_le_one₀ (by positivity) tsub_le_self
@@ -459,20 +536,20 @@ example :
 end Prime101Concrete
 
 example :
-    ¬ Game.SuccWithin (grandProdWordGame (fun _ => 6) (fun _ => ⟨8, [0, 4], [0, 0]⟩))
+    ¬ Game.SuccWithin (grandProdExplicitWordGame (fun _ => 6) (fun _ => ⟨8, [0, 4], [0, 0]⟩))
         (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0) / 8 + 8 / 2 ^ 6) := by
   refine Game.SuccWithin.not_of_lt 0 () (fun _ => Complexity.Prover.const []) trivial ?_
-  simpa [succProbability_grandProdWordGame] using
-    (grandProdWordVerifier_composite_exceeds_prime_bound (coinWidth := 6) (by decide)).2
+  simpa [succProbability_grandProdExplicitWordGame] using
+    (grandProdExplicitWordVerifier_composite_exceeds_prime_bound (coinWidth := 6) (by decide)).2
 
 example :
-    ¬ Game.SuccWithin (logUpWordGame (fun _ => 5) (fun _ => ⟨8, [0, 0, 4, 4], [0]⟩))
+    ¬ Game.SuccWithin (logUpExplicitWordGame (fun _ => 5) (fun _ => ⟨8, [0, 0, 4, 4], [0]⟩))
         (fun _ (_ : Unit) _ => True)
         (fun _ _ => (((2 - 1 : ℕ) : ℝ≥0) / 8 + (8 : ℝ≥0) / 2 ^ 5)) := by
   refine Game.SuccWithin.not_of_lt 0 () (fun _ => Complexity.Prover.const (encNatList [4]))
       trivial ?_
-  simpa [succProbability_logUpWordGame] using
-    (logUpWordVerifier_composite_exceeds_prime_bound (coinWidth := 5) (by decide)).2
+  simpa [succProbability_logUpExplicitWordGame] using
+    (logUpExplicitWordVerifier_composite_exceeds_prime_bound (coinWidth := 5) (by decide)).2
 
 /-! ### Multi-column batched LogUp, subtable-decomposed LogUp, and forged multiplicities -/
 
