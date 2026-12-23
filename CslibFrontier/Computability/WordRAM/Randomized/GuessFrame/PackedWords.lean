@@ -430,14 +430,14 @@ theorem exec (w d base n : ℕ) (mem : ℕ → ℕ) (hd : d ≤ w) (hfit : Fits 
 /-- The generator renamed into the injected register bank `bank` of a larger machine runs as
 one uniform draw of `n` words of `d` bits, using exactly `d * n` binary choices on every branch,
 followed by a function of the drawn array. Each final state has the array installed at `base`
-and keeps every register outside the bank. -/
+and keeps every register outside the bank. Register 3 in the writer remains zero. -/
 theorem exec_rename {r : ℕ} (w d base n : ℕ) (bank : Fin 8 ↪ Fin r) (x : Data r)
     (hd : d ≤ w) (hfit : Fits w (base + n))
     (hx : x.comap bank = initial d base n x.mem) :
     ∃ (draw : ProbComp (Fin n → BitString d)) (state : (Fin n → BitString d) → Data r),
       ExecRand w (code.rename bank) x ((fun bits => (state bits, ticks d n)) <$> draw) ∧
       AtDepth (d * n) draw ∧ draw.eval = PMF.uniformOfFintype (Fin n → BitString d) ∧
-      ∀ bits, (state bits).mem = install x.mem base bits ∧
+      ∀ bits, (state bits).mem = install x.mem base bits ∧ (state bits).regs (bank 3) = 0 ∧
         ∀ i, (∀ j, bank j ≠ i) → (state bits).regs i = x.regs i := by
   let q : State := ⟨base, n, 0, 0, x.mem⟩
   have hRun : ExecRand w code (x.comap bank)
@@ -445,7 +445,9 @@ theorem exec_rename {r : ℕ} (w d base n : ℕ) (bank : Fin 8 ↪ Fin r) (x : D
         replicateFin n (orderedBits d)) := hx ▸ wordsLoop_exec n q hd rfl hfit
   refine ⟨replicateFin n (orderedBits d), fun bits => ((wordsState q bits).data d).extend bank x,
     ?_, replicateFin_depth (orderedBits_depth d) n, replicateFin_eval (orderedBits_eval d) n,
-    fun bits => ⟨wordsState_mem q bits, fun i hi => Data.extend_regs_of_forall_ne _ _ _ hi⟩⟩
+    fun bits => ⟨wordsState_mem q bits,
+      (bank.injective.extend_apply _ x.regs 3).trans rfl,
+      fun i hi => Data.extend_regs_of_forall_ne _ _ _ hi⟩⟩
   simpa only [Functor.map_map, Function.comp_def] using hRun.rename bank.injective
 
 /-- When the binary request word fits, all initialized writer registers fit as well. -/
