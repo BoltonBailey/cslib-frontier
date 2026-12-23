@@ -31,9 +31,18 @@ abbrev ptr (n : ℕ) : Fin (2 + n) := Fin.castAdd n 0
 
 private abbrev tmp (n : ℕ) : Fin (2 + n) := Fin.castAdd n 1
 
-private def load (dst : Fin (2 + n)) (offset : ℕ) : Code .exact (2 + n) :=
+/-- Read one word at a fixed offset from the configuration pointer. -/
+def load (dst : Fin (2 + n)) (offset : ℕ) : Code .exact (2 + n) :=
   .seq (.op (.const (tmp n) offset))
     (.seq (.op (.exactBin .add (tmp n) (ptr n) (tmp n))) (.op (.load dst (tmp n))))
+
+/-- Loading one word takes three instructions and leaves memory intact. -/
+theorem load_exec {w off : ℕ} (dst : Fin (2 + n)) (x : Data (2 + n))
+    (room : Fits w (x.regs (ptr n) + off)) :
+    ∃ y, ExecWithin w (load dst off) x y 3 ∧ y.mem = x.mem ∧
+      y.regs dst = x.mem (x.regs (ptr n) + off) := by
+  wram_exec [load, room, room.of_le (Nat.le_add_left ..)]
+  wram_simp
 
 /-- Location in the selected bank beyond the two loader registers. -/
 abbrev slot (bank : Fin 3 ↪ Fin n) (i : Fin 3) := Fin.natAdd 2 (bank i)
