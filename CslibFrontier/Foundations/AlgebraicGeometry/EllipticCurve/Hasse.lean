@@ -53,6 +53,8 @@ argument on an Artin–Schreier twist bounds both (Chahal, Soomro and Top
 * `Cslib.ForMathlib.WeierstrassCurve.abs_natCard_point_sub_le`: `|#E(F) - (q + 1)| ≤ 2 √q`.
 * `Cslib.ForMathlib.WeierstrassCurve.hasse_bound_zmod`:
   `p + 1 - 2 √p ≤ #E(ZMod p) ≤ p + 1 + 2 √p` for every prime `p`.
+* `Cslib.ForMathlib.WeierstrassCurve.natCard_eq_of_hasse_cofactor_one`: cofactor-1 exact group
+  order from Hasse's bound.
 
 ## References
 
@@ -350,5 +352,33 @@ theorem hasse_bound_zmod {p : ℕ} [Fact p.Prime] (W : WeierstrassCurve (ZMod p)
       (Nat.card W.toAffine.Point : ℝ) ≤ p + 1 + 2 * Real.sqrt p := by
   obtain ⟨h1, h2⟩ := abs_le.1 (ZMod.card p ▸ abs_natCard_point_sub_le W)
   exact ⟨by linarith, by linarith⟩
+
+/-- Exact cofactor-1 group order via Hasse's bound (`hasse_bound`): if an elliptic curve `W` over
+`ZMod p` has a point `G ≠ 0` of prime order `n` and `2 * n` violates Hasse's upper bound, then
+`Nat.card W.toAffine.Point = n`. -/
+theorem natCard_eq_of_hasse_cofactor_one {p n : ℕ} [Fact p.Prime] [Fact n.Prime]
+    (W : WeierstrassCurve (ZMod p)) [W.IsElliptic] {G : W.toAffine.Point}
+    (hG : G ≠ 0) (hord : n • G = 0)
+    (hpos2 : (p : ℤ) + 1 ≤ ((n * 2 : ℕ) : ℤ))
+    (h2 : 4 * (p : ℤ) < (((n * 2 : ℕ) : ℤ) - ((p : ℤ) + 1)) ^ 2) :
+    Nat.card W.toAffine.Point = n := by
+  have hdvd : n ∣ Nat.card W.toAffine.Point :=
+    addOrderOf_eq_prime hord hG ▸ addOrderOf_dvd_natCard G
+  obtain ⟨k, hk⟩ := hdvd
+  have hhasse := hasse_bound W
+  rw [ZMod.card, hk] at hhasse
+  rcases k with _ | _ | k'
+  · simp only [mul_zero, Nat.cast_zero, zero_sub, neg_sq] at hhasse
+    have hp1 : (1 : ℤ) < (p : ℤ) := Nat.one_lt_cast.mpr (Fact.out : p.Prime).one_lt
+    nlinarith
+  · simpa using hk
+  · exfalso
+    have hle : ((n * 2 : ℕ) : ℤ) - ((p : ℤ) + 1) ≤ ((n * (k' + 2) : ℕ) : ℤ) - ((p : ℤ) + 1) := by
+      have : n * 2 ≤ n * (k' + 2) := Nat.mul_le_mul_left n (by omega)
+      omega
+    have hsq : (((n * 2 : ℕ) : ℤ) - ((p : ℤ) + 1)) ^ 2 ≤
+        (((n * (k' + 2) : ℕ) : ℤ) - ((p : ℤ) + 1)) ^ 2 :=
+      sq_le_sq.mpr (by rw [abs_of_nonneg (by omega), abs_of_nonneg (by omega)]; exact hle)
+    exact not_le_of_gt h2 (le_trans hsq hhasse)
 
 end Cslib.ForMathlib.WeierstrassCurve

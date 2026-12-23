@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Primitives.Hash.SHA2
 public import Mathlib.Algebra.Module.ZMod
 public import Mathlib.GroupTheory.OrderOfElement
 import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Hasse
+import CslibFrontier.Foundations.GroupTheory.CofactorTorsion
 import CslibFrontier.Foundations.NumberTheory.Primality.Pratt
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
@@ -40,8 +41,11 @@ and RFC 8032 Ed25519 `keygen`, `sign`, and cofactored `verify` with honest verif
 ## Main results
 
 * `Cslib.Crypto.Ed25519.ell25519_prime`, `Cslib.Crypto.Ed25519.ell25519_smul_basePoint`,
-  `Cslib.Crypto.Ed25519.natCard_ed25519Subgroup`, `Cslib.Crypto.Ed25519.natCard_ed25519Point`:
-  Pratt-certified subgroup primality and exact curve order `8 * ell25519`.
+  `Cslib.Crypto.Ed25519.natCard_ed25519Subgroup`, `Cslib.Crypto.Ed25519.natCard_ed25519Point`,
+  `Cslib.Crypto.Ed25519.mem_ed25519Subgroup_iff`: Pratt-certified subgroup primality, exact curve
+  order `8 * ell25519`, and `ell25519`-torsion characterization of `Ed25519Subgroup`.
+* `Cslib.Crypto.Ed25519.x25519_dh_ne_allZero`: honest clamped X25519 scalars never produce
+  `Curve25519.allZero32` on honest keys.
 * `Cslib.Crypto.Ed25519.decodePoint_encodePoint`,
   `Cslib.Crypto.Ed25519.encodePoint_of_decodePoint_eq_some`: round-trip and canonicality laws for
   RFC 8032 point compression.
@@ -664,5 +668,108 @@ theorem verify_sign (sk msg : List Byte) : verify (keygen sk) msg (sign sk msg) 
       _ = (ell25519 * ((r + k * s) / ell25519) + S) • basePoint := (add_nsmul _ _ _).symm
       _ = (r + k * s) • basePoint := by rw [hdiv]
   rw [hS_base, add_nsmul, mul_nsmul', smul_add]
+
+/-! ### Prime-order subgroup torsion characterization and X25519 non-degeneracy -/
+
+/-- An `Ed25519Point` belongs to `Ed25519Subgroup` if and only if it is annihilated by `ell25519`.
+-/
+theorem mem_ed25519Subgroup_iff (Q : Ed25519Point) :
+    Q ∈ AddSubgroup.zmultiples basePoint ↔ ell25519 • Q = 0 :=
+  Cslib.GroupTheory.mem_iff_nsmul_eq_zero_of_coprime_index (AddSubgroup.zmultiples basePoint)
+    ell25519_prime.ne_zero natCard_ed25519Point natCard_ed25519Subgroup (by decide) Q
+
+/-- RFC 7748 clamped scalars are never divisible by `ell25519`. -/
+theorem not_ell25519_dvd_clampScalar (k : ℕ) : ¬ (ell25519 ∣ clampScalar k) := by
+  obtain ⟨m, hm, hform⟩ := clampScalar_form k
+  have h8 : clampScalar k = 8 * (2 ^ 251 + m) := by
+    rw [hform, show (2 ^ 254 : ℕ) = 8 * 2 ^ 251 by decide]
+    ring
+  rw [h8, ell25519_prime.dvd_mul]
+  rintro (hd8 | hdm)
+  · exact absurd (Nat.le_of_dvd (by decide) hd8) (by decide)
+  · have hpos : 0 < 2 ^ 251 + m := by positivity
+    have hlt : 2 ^ 251 + m < ell25519 := by
+      have : 2 ^ 251 + 2 ^ 251 < ell25519 := by decide
+      omega
+    exact absurd (Nat.le_of_dvd hpos hdm) (by omega)
+
+/-- On `Ed25519Point`, the Montgomery `u`-coordinate vanishes if and only if the point is `0` or
+`order2Point`. -/
+theorem uCoord_toWeierstrass_eq_zero_iff_zero_or_order2 (Q : Ed25519Point) :
+    uCoord (toWeierstrass Q) = 0 ↔ Q = 0 ∨ Q = order2Point := by
+  constructor
+  · intro h
+    by_cases hy : Q.y = 1
+    · left
+      exact Ed25519Point.ext (x_eq_zero_of_y_sq_eq_one (by rw [hy, one_pow])) hy
+    · by_cases hx : Q.x = 0
+      · right
+        have hEq : -Q.x ^ 2 + Q.y ^ 2 = 1 + d25519 * Q.x ^ 2 * Q.y ^ 2 := Q.eq
+        rw [hx, zero_pow two_ne_zero, neg_zero, zero_add, mul_zero, zero_mul, add_zero] at hEq
+        exact Ed25519Point.ext hx ((sq_eq_one_iff.mp hEq).resolve_left hy)
+      · exfalso
+        simp only [toWeierstrass, hy, hx, ↓reduceDIte, uCoord_some, div_eq_zero_iff] at h
+        have hym1 : Q.y = -1 :=
+          eq_neg_of_add_eq_zero_right (h.resolve_right (sub_ne_zero.mpr (Ne.symm hy)))
+        exact hx (x_eq_zero_of_y_sq_eq_one (by rw [hym1, neg_sq, one_pow]))
+  · rintro (rfl | rfl)
+    · change uCoord (toWeierstrassAddEquiv 0) = 0
+      rw [map_zero, uCoord_zero]
+    · have hne : (-1 : Fp25519) ≠ 1 := fun h => two_ne_zero_fp25519 (by linear_combination -h)
+      simp [toWeierstrass, order2Point, hne]
+
+/-- Whenever `uCoord (toWeierstrass Q) ≠ 0`, `Q` has `Q.x ≠ 0`, `Q.y ≠ 1`, and its Montgomery
+`u`-coordinate equals `(1 + Q.y) / (1 - Q.y)`. -/
+theorem uCoord_toWeierstrass_eq_div_of_ne_zero {Q : Ed25519Point}
+    (hu : uCoord (toWeierstrass Q) ≠ 0) :
+    Q.x ≠ 0 ∧ Q.y ≠ 1 ∧ uCoord (toWeierstrass Q) = (1 + Q.y) / (1 - Q.y) := by
+  have h02 := mt (uCoord_toWeierstrass_eq_zero_iff_zero_or_order2 Q).mpr hu
+  have hy1 : Q.y ≠ 1 := fun hy =>
+    h02 (Or.inl (Ed25519Point.ext (x_eq_zero_of_y_sq_eq_one (by rw [hy, one_pow])) hy))
+  have hx0 : Q.x ≠ 0 := fun hx => by
+    have hEq : -Q.x ^ 2 + Q.y ^ 2 = 1 + d25519 * Q.x ^ 2 * Q.y ^ 2 := Q.eq
+    rw [hx] at hEq
+    exact h02 (Or.inr (Ed25519Point.ext hx
+      ((sq_eq_one_iff.mp (by linear_combination hEq)).resolve_left hy1)))
+  refine ⟨hx0, hy1, ?_⟩
+  simp only [toWeierstrass, hy1, hx0, ↓reduceDIte, uCoord_some]
+
+/-- **Honest X25519 shared secrets are never all-zero**: for any two byte-list secret keys
+`aliceSk` and `bobSk`, RFC 7748 clamping guarantees `x25519 aliceSk (x25519KeyGen bobSk)` is
+distinct from `Curve25519.allZero32` ([LangleyHamburgTurner2016], Section 6.1). -/
+theorem x25519_dh_ne_allZero (aliceSk bobSk : List Byte) :
+    x25519 aliceSk (x25519KeyGen bobSk) ≠ allZero32 := by
+  intro hall
+  simp only [x25519KeyGen, x25519, x25519Base, decodeUCoordinate_encodeUCoordinate,
+    montgomeryLadder_mod_u] at hall
+  have hzero := (encodeUCoordinate_eq_allZero32_iff _).mp hall
+  set a := decodeScalar25519 aliceSk
+  set b := decodeScalar25519 bobSk
+  have ha_lt : a < 2 ^ 255 := clampScalar_lt_two_pow_255 _
+  have hb_lt : b < 2 ^ 255 := clampScalar_lt_two_pow_255 _
+  have h9 : (uCoord basePointWeierstrass).val = basePointU := by
+    rw [basePointWeierstrass, uCoord_some, ZMod.val_natCast,
+      Nat.mod_eq_of_lt (by decide : basePointU < p25519)]
+  have hval (k : ℕ) (Q : curve25519.toWeierstrass.toAffine.Point) :
+      montgomeryLadder k (uCoord Q).val = (uCoord ((k % 2 ^ 255) • Q)).val := by
+    have h := congrArg ZMod.val (montgomeryLadder_eq_uCoord Q k)
+    rwa [ZMod.val_natCast, Nat.mod_eq_of_lt (montgomeryLadder_lt _ _)] at h
+  have hu0 : uCoord ((a * b) • basePointWeierstrass) = 0 := by
+    rw [← h9, hval b basePointWeierstrass, hval a _, Nat.mod_eq_of_lt ha_lt,
+      Nat.mod_eq_of_lt hb_lt, ← mul_nsmul', Nat.mod_eq_of_lt (ZMod.val_lt _)] at hzero
+    exact ZMod.val_eq_zero _ |>.mp hzero
+  rw [← toWeierstrass_basePoint, ← map_nsmul] at hu0
+  have hndvd : ¬ (ell25519 ∣ a * b) := by
+    rw [ell25519_prime.dvd_mul]; push Not
+    exact ⟨not_ell25519_dvd_clampScalar _, not_ell25519_dvd_clampScalar _⟩
+  rcases (uCoord_toWeierstrass_eq_zero_iff_zero_or_order2 _).mp hu0 with h0 | h2
+  · exact hndvd (addOrderOf_basePoint ▸ addOrderOf_dvd_of_nsmul_eq_zero h0)
+  · have h20 : (2 * (a * b)) • basePoint = 0 := by
+      rw [mul_nsmul', h2, two_nsmul]
+      ext <;> simp [order2Point]
+    have hdvd2 := addOrderOf_basePoint ▸ addOrderOf_dvd_of_nsmul_eq_zero h20
+    rcases ell25519_prime.dvd_mul.mp hdvd2 with h2' | hab
+    · exact absurd (Nat.le_of_dvd (by decide) h2') (by decide)
+    · exact hndvd hab
 
 end Cslib.Crypto.Ed25519

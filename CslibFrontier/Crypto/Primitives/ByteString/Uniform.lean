@@ -9,14 +9,17 @@ module
 
 public import CslibFrontier.Crypto.Primitives.ByteString
 public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
-public import CslibFrontier.Probability.PMF.UniformPoint
+public import CslibFrontier.Languages.Probabilistic.Vector
+public import CslibFrontier.Probability.PMF.UniformPoint -- shake: keep
 import CslibFrontier.Foundations.Data.Finset.CardFilter
 
 /-!
 # Uniform sampling of fixed-length byte strings
 
-An observation which is true at most once on an `n`-byte space succeeds with probability
-at most `2^(-8n)` on a uniformly random string.
+Provides computable uniform samplers (`Cslib.Crypto.FixedBytes.sample`,
+`Cslib.Crypto.FixedBytes.sampleList`) over `FixedBytes n` via `OracleComp.replicateFin` and
+`ProbComp.unifFin 255`, exact cardinality and rejection-sampling counts, and the observation bound
+that a test true at most once on an `n`-byte space succeeds with probability at most `2^(-8n)`.
 -/
 
 public section
@@ -32,6 +35,25 @@ theorem toList_injective {n : ℕ} : Function.Injective (toList (n := n)) := fun
 /-- There are `2^(8n)` strings of exactly `n` bytes. -/
 theorem card (n : ℕ) : Fintype.card (FixedBytes n) = 2 ^ (8 * n) := by
   rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_fin, ← pow_mul]
+
+/-- Computable uniform sampler for fixed-length byte arrays `FixedBytes n`, built via
+`OracleComp.replicateFin` over `ProbComp.unifFin 255`. -/
+@[expose] def sample (n : ℕ) : ProbComp (FixedBytes n) :=
+  OracleComp.replicateFin n (ProbComp.unifFin 255)
+
+/-- Computable uniform sampler for `n`-byte lists. -/
+@[expose] def sampleList (n : ℕ) : ProbComp (List Byte) :=
+  toList <$> sample n
+
+/-- `sample n` denotes the exact uniform distribution on `FixedBytes n`. -/
+theorem eval_sample (n : ℕ) :
+    ProbComp.eval (sample n) = PMF.uniformOfFintype (FixedBytes n) := by
+  simp only [sample, ProbComp.eval_replicateFin, ProbComp.eval_unifFin, PMF.pi_uniformOfFintype]
+
+/-- `sampleList n` denotes `FixedBytes.toList` mapped over uniform `FixedBytes n`. -/
+theorem eval_sampleList (n : ℕ) :
+    ProbComp.eval (sampleList n) = (PMF.uniformOfFintype (FixedBytes n)).map toList := by
+  rw [sampleList, ProbComp.eval_map, eval_sample]
 
 /-- A test accepting at most one uniform byte string has success at most `2^(-8n)`. -/
 theorem uniform_test_le {n : ℕ} {win : FixedBytes n → Bool}

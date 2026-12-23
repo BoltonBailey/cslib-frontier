@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Primitives.ByteString.LittleEndian
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Montgomery
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.NumberTheory.Primality.Pratt
+import Mathlib.NumberTheory.LegendreSymbol.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
@@ -74,8 +75,9 @@ commutativity (`x25519_dh_comm`).
 * `Cslib.Crypto.Curve25519.montgomeryLadder_eq_uCoord`: the Montgomery ladder computes the exact
   `u`-coordinate of `(k % 2 ^ 255) • P` for every `P : curve25519.toWeierstrass.toAffine.Point`.
 * `Cslib.Crypto.Curve25519.montgomeryLadder_comm_of_point`,
+  `Cslib.Crypto.Curve25519.montgomeryLadder_comm_all`,
   `Cslib.Crypto.Curve25519.x25519_dh_comm`: unconditional Diffie–Hellman commutativity of
-  `montgomeryLadder` and `x25519`.
+  `montgomeryLadder` (on both curve and quadratic twist) and `x25519`.
 
 ## References
 
@@ -674,7 +676,115 @@ scoped grind_pattern montgomeryLadder_lt => montgomeryLadder k u
     (x25519KeyGen sk).length = 32 :=
   length_x25519 _ _
 
-/-! ### Algebraic soundness of the Montgomery ladder -/
+/-- The 32-byte all-zero string rejected by X25519 `ElementToSharedSecret`
+([LangleyHamburgTurner2016], Section 6.1). -/
+@[expose] def allZero32 : List Byte := List.replicate 32 0x00
+
+/-- `encodeUCoordinate u = allZero32` if and only if `u ≡ 0 (mod p25519)`. -/
+theorem encodeUCoordinate_eq_allZero32_iff (u : ℕ) :
+    encodeUCoordinate u = allZero32 ↔ u % p25519 = 0 := by
+  constructor
+  · intro h
+    have hd := congrArg decodeUCoordinate h
+    have hz : decodeUCoordinate allZero32 = 0 := by decide
+    rwa [decodeUCoordinate_encodeUCoordinate, hz] at hd
+  · intro h
+    rw [encodeUCoordinate, h]
+    decide
+
+/-! ### Algebraic soundness of the Montgomery ladder (parameterized over `B ≠ 0`) -/
+
+/-- The quadratic twist `B v² = u³ + 486662 u² + u` of `curve25519` for any `B ≠ 0`. -/
+private def curve25519OfB (B : Fp25519) (hB : B ≠ 0) : MontgomeryCurve Fp25519 where
+  A := (montgomeryA : Fp25519)
+  B := B
+  nondegenerate := mul_ne_zero hB curve25519.discr_ne_zero
+
+/-- The Montgomery `u`-coordinate `M.B * x` on `M.toWeierstrass.toAffine.Point` (sending `0` to
+`0`). For `M = curve25519` (`M.B = 1`), this agrees with `uCoord`. -/
+private def uCoordOf (M : MontgomeryCurve Fp25519) : M.toWeierstrass.toAffine.Point → Fp25519
+  | 0 => 0
+  | .some x _ _ => M.B * x
+
+private theorem uCoordOf_zero (M : MontgomeryCurve Fp25519) : uCoordOf M 0 = 0 := rfl
+
+private theorem uCoordOf_some {M : MontgomeryCurve Fp25519} {x y : Fp25519}
+    (h : M.toWeierstrass.toAffine.Nonsingular x y) : uCoordOf M (.some x y h) = M.B * x := rfl
+
+private theorem uCoordOf_neg {M : MontgomeryCurve Fp25519} (P : M.toWeierstrass.toAffine.Point) :
+    uCoordOf M (-P) = uCoordOf M P := by
+  cases P <;> rfl
+
+/-- Projective `u`-coordinate representation invariant on any Montgomery curve `M` over `Fp25519`:
+`(X : Z)` represents `0` when `X ≠ 0 ∧ Z = 0`, and represents `.some x y h` when
+`Z ≠ 0 ∧ X = (M.B * x) * Z`. -/
+private def RepresentsUOf (M : MontgomeryCurve Fp25519) (X Z : Fp25519) :
+    M.toWeierstrass.toAffine.Point → Prop
+  | 0 => X ≠ 0 ∧ Z = 0
+  | .some x _ _ => Z ≠ 0 ∧ X = (M.B * x) * Z
+
+private theorem mul_inv_eq_uCoordOf {M : MontgomeryCurve Fp25519} {X Z : Fp25519}
+    {Q : M.toWeierstrass.toAffine.Point} (h : RepresentsUOf M X Z Q) :
+    X * Z⁻¹ = uCoordOf M Q := by
+  cases Q with
+  | zero =>
+    change X * Z⁻¹ = uCoordOf M 0
+    simp [uCoordOf_zero, h.2]
+  | some x y hns =>
+    rw [uCoordOf_some, h.2, mul_inv_cancel_right₀ h.1]
+
+private theorem toWeierstrass_negY_ofB (M : MontgomeryCurve Fp25519) (x y : Fp25519) :
+    M.toWeierstrass.toAffine.negY x y = -y := by
+  simp [Affine.negY, M.toWeierstrass_eq_quadraticTwist, quadraticTwist]
+
+private theorem toWeierstrass_addX_ofB (M : MontgomeryCurve Fp25519) (x₁ x₂ lam : Fp25519) :
+    M.toWeierstrass.toAffine.addX x₁ x₂ lam = lam ^ 2 - x₁ - x₂ - M.A / M.B := by
+  simp only [Affine.addX, M.toWeierstrass_eq_quadraticTwist, quadraticTwist,
+    WeierstrassCurve.toAffine, ofCubic_a₁, ofCubic_a₂, zero_mul, add_zero, div_eq_mul_inv]
+  ring
+
+private theorem toWeierstrass_slope_of_ne_ofB (M : MontgomeryCurve Fp25519)
+    {x₁ x₂ y₁ y₂ : Fp25519} (hne : x₁ ≠ x₂) :
+    M.toWeierstrass.toAffine.slope x₁ x₂ y₁ y₂ = (y₂ - y₁) / (x₂ - x₁) := by
+  rw [Affine.slope_of_X_ne hne]
+  field_simp [sub_ne_zero.mpr hne, sub_ne_zero.mpr hne.symm]
+  ring
+
+private theorem toWeierstrass_slope_double_ofB (M : MontgomeryCurve Fp25519)
+    {x y : Fp25519} (hy : y ≠ 0) :
+    M.toWeierstrass.toAffine.slope x x y y =
+      (3 * x ^ 2 + 2 * (M.A / M.B) * x + 1 / M.B ^ 2) / (2 * y) := by
+  have hne : y ≠ M.toWeierstrass.toAffine.negY x y := by
+    rw [toWeierstrass_negY_ofB]
+    exact fun h => mul_ne_zero two_ne_zero_fp25519 hy (by linear_combination h)
+  rw [Affine.slope_of_Y_ne rfl hne]
+  simp only [M.toWeierstrass_eq_quadraticTwist, quadraticTwist, WeierstrassCurve.toAffine,
+    ofCubic_a₁, ofCubic_a₂, ofCubic_a₃, ofCubic_a₄, Affine.negY, zero_mul, sub_zero,
+    div_eq_mul_inv, inv_pow, sub_neg_eq_add, ← two_mul]
+  ring
+
+private theorem toWeierstrass_addX_double_ofB (M : MontgomeryCurve Fp25519) {x y : Fp25519}
+    (heq : M.toWeierstrass.toAffine.Equation x y) (hy : y ≠ 0) :
+    M.B * M.toWeierstrass.toAffine.addX x x (M.toWeierstrass.toAffine.slope x x y y) =
+      ((M.B * x) ^ 2 - 1) ^ 2 / (4 * M.B * (M.B * y) ^ 2) := by
+  have hB : M.B ≠ 0 := M.B_ne_zero
+  have heq' : M.B * (M.B * y) ^ 2 = (M.B * x) ^ 3 + M.A * (M.B * x) ^ 2 + M.B * x :=
+    (M.equation_iff_toWeierstrass x y).mpr heq
+  rw [toWeierstrass_addX_ofB, toWeierstrass_slope_double_ofB M hy]
+  have hden : 4 * M.B * (M.B * y) ^ 2 ≠ 0 :=
+    mul_ne_zero (mul_ne_zero four_ne_zero_fp25519 hB) (pow_ne_zero 2 (mul_ne_zero hB hy))
+  have hslope : (3 * x ^ 2 + 2 * (M.A / M.B) * x + 1 / M.B ^ 2) / (2 * y) =
+      (3 * (M.B * x) ^ 2 + 2 * M.A * (M.B * x) + 1) / (2 * M.B ^ 2 * y) := by
+    field_simp [hB, hy, two_ne_zero_fp25519]
+  rw [hslope, eq_div_iff hden]
+  have hmul : (M.B * (((3 * (M.B * x) ^ 2 + 2 * M.A * (M.B * x) + 1) / (2 * M.B ^ 2 * y)) ^ 2 -
+      x - x - M.A / M.B)) * (4 * M.B * (M.B * y) ^ 2) =
+      (3 * (M.B * x) ^ 2 + 2 * M.A * (M.B * x) + 1) ^ 2 -
+        (8 * (M.B * x) + 4 * M.A) * (M.B * (M.B * y) ^ 2) := by
+    field_simp [hB, hy, two_ne_zero_fp25519]
+    ring
+  rw [hmul, heq']
+  ring
 
 /-- The `u`-coordinate projection on `curve25519.toWeierstrass.toAffine.Point`, sending the point
 at infinity `0` to `0`. -/
@@ -693,9 +803,11 @@ at infinity `0` to `0`. -/
 /-- `uCoord (-P) = uCoord P`. -/
 @[simp, scoped grind =] theorem uCoord_neg (P : curve25519.toWeierstrass.toAffine.Point) :
     uCoord (-P) = uCoord P := by
-  cases P with
-  | zero => rfl
-  | some u v h => rfl
+  cases P <;> rfl
+
+private theorem uCoordOf_curve25519 (P : curve25519.toWeierstrass.toAffine.Point) :
+    uCoordOf curve25519 P = uCoord P := by
+  cases P <;> simp [uCoordOf, uCoord, curve25519]
 
 /-- Projective `u`-coordinate representation invariant for `curve25519.toWeierstrass.toAffine`:
 `(X : Z)` represents `0` when `X ≠ 0 ∧ Z = 0`, and represents `.some u v h` when
@@ -708,17 +820,13 @@ at infinity `0` to `0`. -/
 theorem mul_inv_eq_uCoord_of_representsU {X Z : Fp25519}
     {Q : curve25519.toWeierstrass.toAffine.Point} (h : RepresentsU X Z Q) :
     X * Z⁻¹ = uCoord Q := by
-  cases Q with
-  | zero =>
-    change X * Z⁻¹ = uCoord 0
-    simp [h.2]
-  | some u v hns =>
-    rw [uCoord_some, h.2, mul_inv_cancel_right₀ h.1]
+  rw [← uCoordOf_curve25519]
+  exact mul_inv_eq_uCoordOf (by cases Q <;> simpa [RepresentsUOf, RepresentsU, curve25519] using h)
 
 /-- Negation on `curve25519.toWeierstrass.toAffine` acts as `(u, v) ↦ (u, -v)`. -/
 theorem toWeierstrass_negY (u v : Fp25519) :
-    curve25519.toWeierstrass.toAffine.negY u v = -v := by
-  simp [Affine.negY, toWeierstrass_eq_ofCubic]
+    curve25519.toWeierstrass.toAffine.negY u v = -v :=
+  toWeierstrass_negY_ofB curve25519 u v
 
 /-- Affine equation of `curve25519.toWeierstrass`: `v² = u³ + A u² + u`. -/
 theorem toWeierstrass_equation_iff (u v : Fp25519) :
@@ -731,8 +839,7 @@ theorem toWeierstrass_equation_iff (u v : Fp25519) :
 theorem toWeierstrass_addX (u₁ u₂ lam : Fp25519) :
     curve25519.toWeierstrass.toAffine.addX u₁ u₂ lam =
       lam ^ 2 - u₁ - u₂ - (montgomeryA : Fp25519) := by
-  simp only [Affine.addX, toWeierstrass_eq_ofCubic, ofCubic_a₁, ofCubic_a₂, zero_mul, add_zero]
-  ring
+  simpa [curve25519] using toWeierstrass_addX_ofB curve25519 u₁ u₂ lam
 
 /-- Affine `addY` formula on `curve25519.toWeierstrass`. -/
 theorem toWeierstrass_addY (u₁ u₂ v₁ lam : Fp25519) :
@@ -742,46 +849,35 @@ theorem toWeierstrass_addY (u₁ u₂ v₁ lam : Fp25519) :
 
 /-- Chord slope `(v₂ - v₁) / (u₂ - u₁)` on `curve25519.toWeierstrass` for `u₁ ≠ u₂`. -/
 theorem toWeierstrass_slope_of_ne {u₁ u₂ v₁ v₂ : Fp25519} (hne : u₁ ≠ u₂) :
-    curve25519.toWeierstrass.toAffine.slope u₁ u₂ v₁ v₂ = (v₂ - v₁) / (u₂ - u₁) := by
-  rw [Affine.slope_of_X_ne hne]
-  field_simp [sub_ne_zero.mpr hne, sub_ne_zero.mpr hne.symm]
-  ring
+    curve25519.toWeierstrass.toAffine.slope u₁ u₂ v₁ v₂ = (v₂ - v₁) / (u₂ - u₁) :=
+  toWeierstrass_slope_of_ne_ofB curve25519 hne
 
 /-- Tangent slope `(3 u² + 2 A u + 1) / (2 v)` on `curve25519.toWeierstrass` for `v ≠ 0`. -/
 theorem toWeierstrass_slope_double {u v : Fp25519} (hv : v ≠ 0) :
     curve25519.toWeierstrass.toAffine.slope u u v v =
       (3 * u ^ 2 + 2 * (montgomeryA : Fp25519) * u + 1) / (2 * v) := by
-  have hne : v ≠ curve25519.toWeierstrass.toAffine.negY u v := by
-    rw [toWeierstrass_negY]
-    exact fun h => mul_ne_zero two_ne_zero_fp25519 hv (by linear_combination h)
-  rw [Affine.slope_of_Y_ne rfl hne]
-  simp only [toWeierstrass_eq_ofCubic, ofCubic_a₁, ofCubic_a₂, ofCubic_a₃, ofCubic_a₄,
-    Affine.negY, zero_mul, sub_zero]
-  congr 1
-  ring
+  simpa [curve25519] using toWeierstrass_slope_double_ofB curve25519 hv
 
 /-- Doubling `u`-coordinate formula `(u² - 1)² / (4 v²)` on `curve25519.toWeierstrass`. -/
 theorem toWeierstrass_addX_double {u v : Fp25519}
     (heq : curve25519.toWeierstrass.toAffine.Equation u v) (hv : v ≠ 0) :
     curve25519.toWeierstrass.toAffine.addX u u
       (curve25519.toWeierstrass.toAffine.slope u u v v) = (u ^ 2 - 1) ^ 2 / (4 * v ^ 2) := by
-  have heq' := (toWeierstrass_equation_iff u v).mp heq
-  rw [toWeierstrass_addX, toWeierstrass_slope_double hv]
-  have h4v : 4 * v ^ 2 ≠ 0 := mul_ne_zero four_ne_zero_fp25519 (pow_ne_zero 2 hv)
-  rw [div_pow, show (2 * v) ^ 2 = 4 * v ^ 2 by ring, eq_div_iff h4v, sub_mul, sub_mul, sub_mul,
-    div_mul_cancel₀ _ h4v]
-  linear_combination -(4 * (montgomeryA : Fp25519) + 8 * u) * heq'
+  simpa [curve25519] using toWeierstrass_addX_double_ofB curve25519 heq hv
 
-/-- The Montgomery ladder doubling formula preserves `RepresentsU` for every point `P`. -/
-private lemma ladderDouble_represents {X Z : Fp25519}
-    {P : curve25519.toWeierstrass.toAffine.Point} (hP : RepresentsU X Z P) :
+/-- The Montgomery ladder doubling formula preserves `RepresentsUOf M` for every Montgomery curve
+`M` over `Fp25519` with `M.A = montgomeryA` (covering both `curve25519` and its twist). -/
+private lemma ladderDouble_represents_ofB {M : MontgomeryCurve Fp25519}
+    (hA : M.A = (montgomeryA : Fp25519)) {X Z : Fp25519}
+    {P : M.toWeierstrass.toAffine.Point} (hP : RepresentsUOf M X Z P) :
     let A := X + Z
     let AA := A ^ 2
     let B := X - Z
     let BB := B ^ 2
     let E := AA - BB
-    RepresentsU (AA * BB) (E * (AA + (a24 : Fp25519) * E)) (P + P) := by
+    RepresentsUOf M (AA * BB) (E * (AA + (a24 : Fp25519) * E)) (P + P) := by
   intro A AA B BB E
+  have hB : M.B ≠ 0 := M.B_ne_zero
   have h4a24 : (4 : Fp25519) * (a24 : Fp25519) + 2 = (montgomeryA : Fp25519) := by
     simpa using congrArg (Nat.cast (R := Fp25519)) four_mul_a24_add_two
   have hX' : AA * BB = (X ^ 2 - Z ^ 2) ^ 2 := by dsimp [AA, BB, A, B]; ring
@@ -791,36 +887,78 @@ private lemma ladderDouble_represents {X Z : Fp25519}
     linear_combination 4 * X ^ 2 * Z ^ 2 * h4a24
   cases P with
   | zero =>
-    change RepresentsU (AA * BB) (E * (AA + (a24 : Fp25519) * E)) (0 + 0)
+    change RepresentsUOf M (AA * BB) (E * (AA + (a24 : Fp25519) * E)) (0 + 0)
     rw [add_zero]
     rcases hP with ⟨hX0, rfl⟩
     exact ⟨by rw [hX']; simp [hX0], by rw [hZ']; simp⟩
-  | some u v hns =>
+  | some x y hns =>
     rcases hP with ⟨hZ0, rfl⟩
-    have heq : v ^ 2 = u ^ 3 + (montgomeryA : Fp25519) * u ^ 2 + u :=
-      (toWeierstrass_equation_iff u v).mp hns.1
-    by_cases hv : v = 0
-    · rw [Affine.Point.add_of_Y_eq rfl (by rw [toWeierstrass_negY, hv, neg_zero])]
+    set u := M.B * x
+    have heq : M.B * (M.B * y) ^ 2 = u ^ 3 + (montgomeryA : Fp25519) * u ^ 2 + u := by
+      simpa [MontgomeryCurve.Equation, u, hA] using (M.equation_iff_toWeierstrass x y).mpr hns.1
+    by_cases hy : y = 0
+    · rw [Affine.Point.add_of_Y_eq rfl (by rw [toWeierstrass_negY_ofB, hy, neg_zero])]
       have hcub : u * (u ^ 2 + (montgomeryA : Fp25519) * u + 1) = 0 := by
-        linear_combination -heq + v * hv
+        linear_combination -heq + M.B ^ 3 * y * hy
       refine ⟨?_, by rw [hZ']; linear_combination 4 * Z ^ 4 * hcub⟩
       have hu1 : u ^ 2 - 1 ≠ 0 := fun hu1 => by
-        rcases sq_eq_one_iff.mp (sub_eq_zero.mp hu1) with rfl | rfl
+        rcases sq_eq_one_iff.mp (sub_eq_zero.mp hu1) with hu | hu <;> rw [hu] at hcub
         · exact montgomeryA_add_two_ne_zero (by linear_combination hcub)
         · exact montgomeryA_sub_two_ne_zero (by linear_combination hcub)
       rw [hX', show (u * Z) ^ 2 - Z ^ 2 = (u ^ 2 - 1) * Z ^ 2 by ring]
       exact pow_ne_zero 2 (mul_ne_zero hu1 (pow_ne_zero 2 hZ0))
-    · have hne : v ≠ curve25519.toWeierstrass.toAffine.negY u v := by
-        rw [toWeierstrass_negY]
-        exact fun h => mul_ne_zero two_ne_zero_fp25519 hv (by linear_combination h)
+    · have hne : y ≠ M.toWeierstrass.toAffine.negY x y := by
+        rw [toWeierstrass_negY_ofB]
+        exact fun h => mul_ne_zero two_ne_zero_fp25519 hy (by linear_combination h)
       rw [Affine.Point.add_some (fun ⟨_, h⟩ => hne h)]
-      have hZval : E * (AA + (a24 : Fp25519) * E) = 4 * v ^ 2 * Z ^ 4 := by
+      have hZval : E * (AA + (a24 : Fp25519) * E) = 4 * M.B * (M.B * y) ^ 2 * Z ^ 4 := by
         rw [hZ']
         linear_combination -4 * Z ^ 4 * heq
-      have h4v : 4 * v ^ 2 ≠ 0 := mul_ne_zero four_ne_zero_fp25519 (pow_ne_zero 2 hv)
-      refine ⟨by rw [hZval]; exact mul_ne_zero h4v (pow_ne_zero 4 hZ0), ?_⟩
-      rw [toWeierstrass_addX_double hns.1 hv, hX', hZval]
-      field_simp [h4v, four_ne_zero_fp25519]
+      have hden : 4 * M.B * (M.B * y) ^ 2 ≠ 0 :=
+        mul_ne_zero (mul_ne_zero four_ne_zero_fp25519 hB) (pow_ne_zero 2 (mul_ne_zero hB hy))
+      refine ⟨by rw [hZval]; exact mul_ne_zero hden (pow_ne_zero 4 hZ0), ?_⟩
+      rw [toWeierstrass_addX_double_ofB M hns.1 hy, hX', hZval]
+      field_simp [hden, four_ne_zero_fp25519]
+      dsimp only [u]
+      ring
+
+/-- Differential-addition `u`-coordinate identity on any Montgomery curve `M` over `Fp25519`. -/
+private theorem diffAdd_uCoordOf_identity {M : MontgomeryCurve Fp25519} {x₂ y₂ x₃ y₃ : Fp25519}
+    (h₂ : M.toWeierstrass.toAffine.Nonsingular x₂ y₂)
+    (h₃ : M.toWeierstrass.toAffine.Nonsingular x₃ y₃) (hne : x₂ ≠ x₃) :
+    uCoordOf M (Affine.Point.some x₂ y₂ h₂ + Affine.Point.some x₃ y₃ h₃) *
+      uCoordOf M (Affine.Point.some x₃ y₃ h₃ - Affine.Point.some x₂ y₂ h₂) *
+      (M.B * x₃ - M.B * x₂) ^ 2 = (M.B * x₂ * (M.B * x₃) - 1) ^ 2 := by
+  have hB : M.B ≠ 0 := M.B_ne_zero
+  set u₂ := M.B * x₂
+  set v₂ := M.B * y₂
+  set u₃ := M.B * x₃
+  set v₃ := M.B * y₃
+  have heq₂ : M.B * v₂ ^ 2 = u₂ ^ 3 + M.A * u₂ ^ 2 + u₂ :=
+    (M.equation_iff_toWeierstrass x₂ y₂).mpr h₂.1
+  have heq₃ : M.B * v₃ ^ 2 = u₃ ^ 3 + M.A * u₃ ^ 2 + u₃ :=
+    (M.equation_iff_toWeierstrass x₃ y₃).mpr h₃.1
+  have hu_ne : u₂ ≠ u₃ := fun h => hne (mul_left_cancel₀ hB h)
+  have hplus : uCoordOf M (Affine.Point.some x₂ y₂ h₂ + Affine.Point.some x₃ y₃ h₃) =
+      M.B * ((v₃ - v₂) / (u₃ - u₂)) ^ 2 - u₂ - u₃ - M.A := by
+    rw [Affine.Point.add_some (fun ⟨h, _⟩ => hne h), uCoordOf_some, toWeierstrass_addX_ofB,
+      toWeierstrass_slope_of_ne_ofB M hne]
+    dsimp only [u₂, v₂, u₃, v₃]
+    field_simp [hB, sub_ne_zero.mpr hne, sub_ne_zero.mpr hne.symm]
+  have hminus : uCoordOf M (Affine.Point.some x₃ y₃ h₃ - Affine.Point.some x₂ y₂ h₂) =
+      M.B * ((-v₂ - v₃) / (u₂ - u₃)) ^ 2 - u₃ - u₂ - M.A := by
+    rw [sub_eq_add_neg, Affine.Point.neg_some,
+      Affine.Point.add_some (fun ⟨h, _⟩ => hne.symm h), uCoordOf_some, toWeierstrass_addX_ofB,
+      toWeierstrass_slope_of_ne_ofB M hne.symm, toWeierstrass_negY_ofB]
+    dsimp only [u₂, v₂, u₃, v₃]
+    field_simp [hB, sub_ne_zero.mpr hne, sub_ne_zero.mpr hne.symm]
+  rw [hplus, hminus]
+  field_simp [sub_ne_zero.mpr hu_ne, sub_ne_zero.mpr hu_ne.symm]
+  trans (M.B * v₂ ^ 2 + M.B * v₃ ^ 2 - (M.A + u₂ + u₃) * (u₂ - u₃) ^ 2) ^ 2 -
+      4 * (M.B * v₂ ^ 2) * (M.B * v₃ ^ 2)
+  · ring
+  · rw [heq₂, heq₃]
+    ring
 
 /-- Differential-addition identity on `curve25519.toWeierstrass.toAffine`: for affine points
 `P = (u₂, v₂)` and `Q = (u₃, v₃)` with `u₂ ≠ u₃`,
@@ -832,197 +970,163 @@ theorem diffAdd_uCoord_identity {u₂ v₂ u₃ v₃ : Fp25519}
     uCoord (Affine.Point.some u₂ v₂ h₂ + Affine.Point.some u₃ v₃ h₃) *
       uCoord (Affine.Point.some u₃ v₃ h₃ - Affine.Point.some u₂ v₂ h₂) * (u₃ - u₂) ^ 2 =
       (u₂ * u₃ - 1) ^ 2 := by
-  have heq₂ := (toWeierstrass_equation_iff u₂ v₂).mp h₂.1
-  have heq₃ := (toWeierstrass_equation_iff u₃ v₃).mp h₃.1
-  have hsub_ne : u₃ - u₂ ≠ 0 := sub_ne_zero.mpr hne.symm
-  have hplus : uCoord (Affine.Point.some u₂ v₂ h₂ + Affine.Point.some u₃ v₃ h₃) =
-      ((v₃ - v₂) / (u₃ - u₂)) ^ 2 - u₂ - u₃ - (montgomeryA : Fp25519) := by
-    rw [Affine.Point.add_some (fun ⟨h, _⟩ => hne h), uCoord_some, toWeierstrass_addX,
-      toWeierstrass_slope_of_ne hne]
-  have hminus : uCoord (Affine.Point.some u₃ v₃ h₃ - Affine.Point.some u₂ v₂ h₂) =
-      ((-v₂ - v₃) / (u₂ - u₃)) ^ 2 - u₃ - u₂ - (montgomeryA : Fp25519) := by
-    rw [sub_eq_add_neg, Affine.Point.neg_some,
-      Affine.Point.add_some (fun ⟨h, _⟩ => hne.symm h), uCoord_some, toWeierstrass_addX,
-      toWeierstrass_slope_of_ne hne.symm, toWeierstrass_negY]
-  rw [hplus, hminus]
-  field_simp [hsub_ne, sub_ne_zero.mpr hne]
-  trans (v₂ ^ 2 + v₃ ^ 2 - ((montgomeryA : Fp25519) + u₂ + u₃) * (u₂ - u₃) ^ 2) ^ 2 -
-      4 * v₂ ^ 2 * v₃ ^ 2
-  · ring
-  · rw [heq₂, heq₃]
-    ring
+  rw [← uCoordOf_curve25519, ← uCoordOf_curve25519]
+  have hid := diffAdd_uCoordOf_identity (M := curve25519) h₂ h₃ hne
+  simpa only [show curve25519.B = 1 from rfl, one_mul] using hid
 
-/-- The Montgomery ladder differential-addition formula preserves `RepresentsU` whenever
-`Q - P = ± P₁` for an affine point `P₁ = (u₁, v₁)` with `u₁ ≠ 0`. -/
-private lemma ladderDiffAdd_represents {X₂ Z₂ X₃ Z₃ u₁ v₁ : Fp25519}
-    {P Q : curve25519.toWeierstrass.toAffine.Point}
-    (h₁ : curve25519.toWeierstrass.toAffine.Nonsingular u₁ v₁) (hu₁ : u₁ ≠ 0)
-    (hP : RepresentsU X₂ Z₂ P) (hQ : RepresentsU X₃ Z₃ Q)
-    (hdiff : Q - P = Affine.Point.some u₁ v₁ h₁ ∨ Q - P = -(Affine.Point.some u₁ v₁ h₁)) :
+private lemma ladderDiffAdd_zero_case {M : MontgomeryCurve Fp25519} {Xa Xb Zb u₁ x y : Fp25519}
+    {hns : M.toWeierstrass.toAffine.Nonsingular x y} (hu₁ : u₁ ≠ 0) (hXa : Xa ≠ 0)
+    (hZb : Zb ≠ 0) (hXb : Xb = M.B * x * Zb) (hu : M.B * x = u₁) :
+    RepresentsUOf M (4 * (Xa * Xb - 0 * Zb) ^ 2) (4 * u₁ * (Xa * Zb - 0 * Xb) ^ 2)
+      (.some x y hns) := by
+  dsimp only [RepresentsUOf]
+  rw [hXb, hu]
+  refine ⟨?_, by ring⟩
+  rw [show Xa * Zb - 0 * (u₁ * Zb) = Xa * Zb by ring]
+  exact mul_ne_zero (mul_ne_zero four_ne_zero_fp25519 hu₁) (pow_ne_zero 2 (mul_ne_zero hXa hZb))
+
+private lemma ladderDiffAdd_same_x {M : MontgomeryCurve Fp25519}
+    (hA : M.A = (montgomeryA : Fp25519)) {Z₂ Z₃ u₁ x₂ y₂ y₃ : Fp25519}
+    {h₂ : M.toWeierstrass.toAffine.Nonsingular x₂ y₂}
+    {h₃ : M.toWeierstrass.toAffine.Nonsingular x₂ y₃}
+    (hu₁ : u₁ ≠ 0) (hZ₂ : Z₂ ≠ 0) (hZ₃ : Z₃ ≠ 0)
+    (huDiff : uCoordOf M (.some x₂ y₃ h₃ - .some x₂ y₂ h₂) = u₁) :
+    RepresentsUOf M (4 * (M.B * x₂ * Z₂ * (M.B * x₂ * Z₃) - Z₂ * Z₃) ^ 2)
+      (4 * u₁ * (M.B * x₂ * Z₂ * Z₃ - Z₂ * (M.B * x₂ * Z₃)) ^ 2)
+      (.some x₂ y₂ h₂ + .some x₂ y₃ h₃) := by
+  have hy3 : y₃ ^ 2 = y₂ ^ 2 := mul_left_cancel₀ (pow_ne_zero 3 M.B_ne_zero) <| by
+    have e2 : M.B * (M.B * y₂) ^ 2 = _ := (M.equation_iff_toWeierstrass x₂ y₂).mpr h₂.1
+    have e3 : M.B * (M.B * y₃) ^ 2 = _ := (M.equation_iff_toWeierstrass x₂ y₃).mpr h₃.1
+    linear_combination e3 - e2
+  rcases sq_eq_sq_iff_eq_or_eq_neg.mp hy3 with rfl | rfl
+  · rw [sub_self, uCoordOf_zero] at huDiff; exact absurd huDiff.symm hu₁
+  · rw [Affine.Point.add_of_Y_eq rfl (by rw [toWeierstrass_negY_ofB, neg_neg])]
+    have hu_sq : (M.B * x₂) ^ 2 - 1 ≠ 0 := fun hsq1 => by
+      have hdbl := mul_inv_eq_uCoordOf (ladderDouble_represents_ofB hA (X := M.B * x₂) (Z := 1)
+        (P := .some x₂ y₂ h₂) ⟨one_ne_zero, by ring⟩)
+      have h2P : -((.some x₂ y₂ h₂ : M.toWeierstrass.toAffine.Point) + .some x₂ y₂ h₂) =
+          .some x₂ (-y₂) h₃ - .some x₂ y₂ h₂ := by
+        rw [show (Affine.Point.some x₂ (-y₂) h₃ : M.toWeierstrass.toAffine.Point) =
+          -(.some x₂ y₂ h₂) by simp only [Affine.Point.neg_some, toWeierstrass_negY_ofB]]; abel
+      rw [(uCoordOf_neg _).symm.trans ((congrArg (uCoordOf M) h2P).trans huDiff),
+        show (M.B * x₂ + 1) ^ 2 * (M.B * x₂ - 1) ^ 2 = ((M.B * x₂) ^ 2 - 1) ^ 2 by ring,
+        hsq1, zero_pow two_ne_zero, zero_mul] at hdbl
+      exact hu₁ hdbl.symm
+    refine ⟨?_, by ring⟩
+    rw [show M.B * x₂ * Z₂ * (M.B * x₂ * Z₃) - Z₂ * Z₃ = ((M.B * x₂) ^ 2 - 1) * (Z₂ * Z₃) by ring]
+    exact mul_ne_zero four_ne_zero_fp25519 (pow_ne_zero 2 (mul_ne_zero hu_sq (mul_ne_zero hZ₂ hZ₃)))
+
+/-- The Montgomery ladder differential-addition formula preserves `RepresentsUOf M` whenever
+`Q - P = ± P₁` for an affine point `P₁ = (x₁, y₁)` with `u₁ = M.B * x₁ ≠ 0`. -/
+private lemma ladderDiffAdd_represents_ofB {M : MontgomeryCurve Fp25519}
+    (hA : M.A = (montgomeryA : Fp25519)) {X₂ Z₂ X₃ Z₃ x₁ y₁ : Fp25519}
+    {P Q : M.toWeierstrass.toAffine.Point}
+    (h₁ : M.toWeierstrass.toAffine.Nonsingular x₁ y₁) (hu₁ : M.B * x₁ ≠ 0)
+    (hP : RepresentsUOf M X₂ Z₂ P) (hQ : RepresentsUOf M X₃ Z₃ Q)
+    (hdiff : Q - P = .some x₁ y₁ h₁ ∨ Q - P = -(.some x₁ y₁ h₁)) :
     let A := X₂ + Z₂
     let B := X₂ - Z₂
     let C := X₃ + Z₃
     let D := X₃ - Z₃
     let DA := D * A
     let CB := C * B
-    RepresentsU ((DA + CB) ^ 2) (u₁ * (DA - CB) ^ 2) (P + Q) := by
-  intro A B C D DA CB
-  have hnum : (DA + CB) ^ 2 = 4 * (X₂ * X₃ - Z₂ * Z₃) ^ 2 := by dsimp [DA, CB, A, B, C, D]; ring
-  have hden : u₁ * (DA - CB) ^ 2 = 4 * u₁ * (X₂ * Z₃ - Z₂ * X₃) ^ 2 := by
-    dsimp [DA, CB, A, B, C, D]; ring
-  rw [hnum, hden]
-  have huDiff : uCoord (Q - P) = u₁ := by rcases hdiff with h | h <;> rw [h] <;> simp
-  have hzero_case : ∀ {Xa Xb Zb u v : Fp25519}
-      {hns : curve25519.toWeierstrass.toAffine.Nonsingular u v},
-      Xa ≠ 0 → Zb ≠ 0 → Xb = u * Zb → u = u₁ →
-      RepresentsU (4 * (Xa * Xb - 0 * Zb) ^ 2) (4 * u₁ * (Xa * Zb - 0 * Xb) ^ 2)
-        (.some u v hns) := by
-    intro Xa Xb Zb u v hns hXa hZb hXb hu
-    rcases hu with rfl
-    rw [hXb]
-    refine ⟨?_, by ring⟩
-    rw [show Xa * Zb - 0 * (u * Zb) = Xa * Zb by ring]
-    exact mul_ne_zero (mul_ne_zero four_ne_zero_fp25519 hu₁) (pow_ne_zero 2 (mul_ne_zero hXa hZb))
+    RepresentsUOf M ((DA + CB) ^ 2) ((M.B * x₁) * (DA - CB) ^ 2) (P + Q) := by
+  intro A B C D DA CB; dsimp only [DA, CB, A, B, C, D]
+  rw [show ((X₃ - Z₃) * (X₂ + Z₂) + (X₃ + Z₃) * (X₂ - Z₂)) ^ 2 =
+        4 * (X₂ * X₃ - Z₂ * Z₃) ^ 2 by ring,
+      show (M.B * x₁) * ((X₃ - Z₃) * (X₂ + Z₂) - (X₃ + Z₃) * (X₂ - Z₂)) ^ 2 =
+        4 * (M.B * x₁) * (X₂ * Z₃ - Z₂ * X₃) ^ 2 by ring]
+  have huDiff : uCoordOf M (Q - P) = M.B * x₁ :=
+    hdiff.elim (fun h => h ▸ rfl) fun h => h ▸ uCoordOf_neg _
   cases P with
   | zero =>
-    change RepresentsU _ _ (0 + Q)
-    rw [zero_add]
-    rcases hP with ⟨hX₂, rfl⟩
+    change RepresentsUOf M _ _ (0 + Q); rw [zero_add]; rcases hP with ⟨hX₂, rfl⟩
+    cases Q with
+    | zero => exact absurd ((sub_self (0 : M.toWeierstrass.toAffine.Point) ▸ huDiff).symm) hu₁
+    | some x₃ y₃ h₃ =>
+      exact ladderDiffAdd_zero_case hu₁ hX₂ hQ.1 hQ.2 (by
+        change uCoordOf M (.some x₃ y₃ h₃ - 0) = _ at huDiff
+        rwa [sub_zero, uCoordOf_some] at huDiff)
+  | some x₂ y₂ h₂ =>
     cases Q with
     | zero =>
-      change uCoord (0 - 0) = u₁ at huDiff
-      rw [sub_self, uCoord_zero] at huDiff
-      exact absurd huDiff.symm hu₁
-    | some u₃ v₃ h₃ =>
-      rcases hQ with ⟨hZ₃, hX₃⟩
-      change uCoord (Affine.Point.some u₃ v₃ h₃ - 0) = u₁ at huDiff
-      rw [sub_zero, uCoord_some] at huDiff
-      exact hzero_case hX₂ hZ₃ hX₃ huDiff
-  | some u₂ v₂ h₂ =>
-    cases Q with
-    | zero =>
-      change RepresentsU _ _ (Affine.Point.some u₂ v₂ h₂ + 0)
-      rw [add_zero]
-      rcases hQ with ⟨hX₃, rfl⟩
-      rcases hP with ⟨hZ₂, hX₂⟩
-      have hu2 : u₂ = u₁ := by
-        change uCoord (0 - Affine.Point.some u₂ v₂ h₂) = u₁ at huDiff
-        simpa using huDiff
+      change RepresentsUOf M _ _ (.some x₂ y₂ h₂ + 0); rw [add_zero]; rcases hQ with ⟨hX₃, rfl⟩
       rw [show X₂ * X₃ - Z₂ * 0 = X₃ * X₂ - 0 * Z₂ by ring,
         show (X₂ * 0 - Z₂ * X₃) ^ 2 = (X₃ * Z₂ - 0 * X₂) ^ 2 by ring]
-      exact hzero_case hX₃ hZ₂ hX₂ hu2
-    | some u₃ v₃ h₃ =>
-      rcases hP with ⟨hZ₂, rfl⟩
-      rcases hQ with ⟨hZ₃, rfl⟩
-      by_cases hu23 : u₂ = u₃
-      · have hveq : v₃ = v₂ ∨ v₃ = -v₂ := sq_eq_sq_iff_eq_or_eq_neg.mp (by
-          rw [(toWeierstrass_equation_iff _ _).mp h₃.1, (toWeierstrass_equation_iff _ _).mp h₂.1,
-            hu23])
-        rcases hveq with hve | hvn
-        · exfalso
-          have hPQ : Affine.Point.some u₃ v₃ h₃ = Affine.Point.some u₂ v₂ h₂ := by simp [hu23, hve]
-          rw [hPQ, sub_self, uCoord_zero] at huDiff
-          exact hu₁ huDiff.symm
-        · rw [Affine.Point.add_of_Y_eq hu23 (by rw [toWeierstrass_negY, hvn, neg_neg])]
-          have hQneg : Affine.Point.some u₃ v₃ h₃ = -(Affine.Point.some u₂ v₂ h₂) := by
-            rw [Affine.Point.neg_some, Affine.Point.some.injEq]
-            exact ⟨hu23.symm, by rw [toWeierstrass_negY, hvn]⟩
-          have hu2_sq_ne : u₂ ^ 2 - 1 ≠ 0 := fun hsq1 => by
-            have hdbl := ladderDouble_represents (X := u₂) (Z := 1)
-              (P := Affine.Point.some u₂ v₂ h₂) ⟨one_ne_zero, by ring⟩
-            have h2u : uCoord (Affine.Point.some u₂ v₂ h₂ + Affine.Point.some u₂ v₂ h₂) = u₁ := by
-              have h2P : -(Affine.Point.some u₂ v₂ h₂ + Affine.Point.some u₂ v₂ h₂) =
-                  Affine.Point.some u₃ v₃ h₃ - Affine.Point.some u₂ v₂ h₂ := by rw [hQneg]; abel
-              exact (uCoord_neg _).symm.trans ((congrArg uCoord h2P).trans huDiff)
-            have hmul := mul_inv_eq_uCoord_of_representsU hdbl
-            rw [h2u, show (u₂ + 1) ^ 2 * (u₂ - 1) ^ 2 = (u₂ ^ 2 - 1) ^ 2 by ring,
-              hsq1, zero_pow two_ne_zero, zero_mul] at hmul
-            exact hu₁ hmul.symm
-          refine ⟨?_, by rw [← hu23]; ring⟩
-          rw [← hu23, show u₂ * Z₂ * (u₂ * Z₃) - Z₂ * Z₃ = (u₂ ^ 2 - 1) * (Z₂ * Z₃) by ring]
-          exact mul_ne_zero four_ne_zero_fp25519
-            (pow_ne_zero 2 (mul_ne_zero hu2_sq_ne (mul_ne_zero hZ₂ hZ₃)))
-      · have hid := diffAdd_uCoord_identity h₂ h₃ hu23
-        rw [huDiff] at hid
-        rw [Affine.Point.add_some (fun ⟨h, _⟩ => hu23 h)] at hid ⊢
-        rw [uCoord_some] at hid
-        refine ⟨?_, ?_⟩
-        · rw [show u₂ * Z₂ * Z₃ - Z₂ * (u₃ * Z₃) = (u₂ - u₃) * (Z₂ * Z₃) by ring]
-          exact mul_ne_zero (mul_ne_zero four_ne_zero_fp25519 hu₁)
-            (pow_ne_zero 2 (mul_ne_zero (sub_ne_zero.mpr hu23) (mul_ne_zero hZ₂ hZ₃)))
-        · rw [show (u₂ * Z₂ * (u₃ * Z₃) - Z₂ * Z₃) ^ 2 = (u₂ * u₃ - 1) ^ 2 * (Z₂ * Z₃) ^ 2 by ring,
-            show (u₂ * Z₂ * Z₃ - Z₂ * (u₃ * Z₃)) ^ 2 = (u₃ - u₂) ^ 2 * (Z₂ * Z₃) ^ 2 by ring]
-          linear_combination -4 * (Z₂ * Z₃) ^ 2 * hid
+      exact ladderDiffAdd_zero_case hu₁ hX₃ hP.1 hP.2 (by
+        change uCoordOf M (0 - .some x₂ y₂ h₂) = _ at huDiff
+        rwa [zero_sub, uCoordOf_neg, uCoordOf_some] at huDiff)
+    | some x₃ y₃ h₃ =>
+      rcases hP with ⟨hZ₂, rfl⟩; rcases hQ with ⟨hZ₃, rfl⟩
+      by_cases hx23 : x₂ = x₃
+      · subst hx23; exact ladderDiffAdd_same_x hA hu₁ hZ₂ hZ₃ huDiff
+      · have hid := diffAdd_uCoordOf_identity h₂ h₃ hx23
+        rw [Affine.Point.add_some (fun ⟨h, _⟩ => hx23 h)] at hid ⊢
+        rw [huDiff, uCoordOf_some] at hid
+        refine ⟨?_, by linear_combination -4 * (Z₂ * Z₃) ^ 2 * hid⟩
+        rw [show M.B * x₂ * Z₂ * Z₃ - Z₂ * (M.B * x₃ * Z₃) =
+            (M.B * (x₂ - x₃)) * (Z₂ * Z₃) by ring]
+        exact mul_ne_zero (mul_ne_zero four_ne_zero_fp25519 hu₁)
+          (pow_ne_zero 2 (mul_ne_zero (mul_ne_zero M.B_ne_zero (sub_ne_zero.mpr hx23))
+            (mul_ne_zero hZ₂ hZ₃)))
 
 /-- Unswapped pair of projective points held in a `LadderState` (accounting for `st.swap`). -/
-private def ladderInvariant (P₁ : curve25519.toWeierstrass.toAffine.Point)
+private def ladderInvariantOf (M : MontgomeryCurve Fp25519) (P₁ : M.toWeierstrass.toAffine.Point)
     (m : ℕ) (st : LadderState) : Prop :=
   let s := cswapState st.swap st
-  RepresentsU (s.x2 : Fp25519) (s.z2 : Fp25519) (m • P₁) ∧
-    RepresentsU (s.x3 : Fp25519) (s.z3 : Fp25519) ((m + 1) • P₁)
+  RepresentsUOf M (s.x2 : Fp25519) (s.z2 : Fp25519) (m • P₁) ∧
+    RepresentsUOf M (s.x3 : Fp25519) (s.z3 : Fp25519) ((m + 1) • P₁)
 
-private lemma ladderStep_preserves_invariant {u₁ v₁ : Fp25519}
-    (h₁ : curve25519.toWeierstrass.toAffine.Nonsingular u₁ v₁) (hu₁ : u₁ ≠ 0)
+private lemma ladderStep_preserves_invariant_ofB {M : MontgomeryCurve Fp25519}
+    (hA : M.A = (montgomeryA : Fp25519)) {x₁ y₁ : Fp25519}
+    (h₁ : M.toWeierstrass.toAffine.Nonsingular x₁ y₁) (hu₁ : M.B * x₁ ≠ 0)
     (m : ℕ) (st : LadderState) (kt : Bool)
-    (hinv : ladderInvariant (Affine.Point.some u₁ v₁ h₁) m st) :
-    ladderInvariant (Affine.Point.some u₁ v₁ h₁) (2 * m + kt.toNat)
-      (ladderStep u₁.val st kt) := by
-  set P₁ := Affine.Point.some u₁ v₁ h₁
+    (hinv : ladderInvariantOf M (.some x₁ y₁ h₁) m st) :
+    ladderInvariantOf M (.some x₁ y₁ h₁) (2 * m + kt.toNat)
+      (ladderStep (M.B * x₁).val st kt) := by
   have hcswap : cswapState (st.swap != kt) st = cswapState kt (cswapState st.swap st) := by
     cases st.swap <;> cases kt <;> rfl
   rcases hinv with ⟨hR0, hR1⟩
-  have hcast_u1 : ((u₁.val : ℕ) : Fp25519) = u₁ := ZMod.natCast_zmod_val u₁
-  dsimp only [ladderInvariant, ladderStep]
+  have hcast : (((M.B * x₁).val : ℕ) : Fp25519) = M.B * x₁ := ZMod.natCast_zmod_val _
+  dsimp only [ladderInvariantOf, ladderStep]
   rw [hcswap]
   cases kt
   · simp only [cswapState, Bool.false_eq_true, ↓reduceIte, Bool.toNat_false, add_zero,
-      natCast_fpMul, natCast_fpSq, natCast_fpAdd, natCast_fpSub, hcast_u1]
+      natCast_fpMul, natCast_fpSq, natCast_fpAdd, natCast_fpSub, hcast]
     refine ⟨?_, ?_⟩
     · rw [two_mul, add_nsmul]
-      exact ladderDouble_represents hR0
+      exact ladderDouble_represents_ofB hA hR0
     · rw [show 2 * m + 1 = m + (m + 1) by omega, add_nsmul]
-      exact ladderDiffAdd_represents h₁ hu₁ hR0 hR1
+      exact ladderDiffAdd_represents_ofB hA h₁ hu₁ hR0 hR1
         (Or.inl (by rw [add_nsmul, one_nsmul, add_sub_cancel_left]))
   · simp only [cswapState, ↓reduceIte, Bool.toNat_true, natCast_fpMul, natCast_fpSq,
-      natCast_fpAdd, natCast_fpSub, hcast_u1]
+      natCast_fpAdd, natCast_fpSub, hcast]
     refine ⟨?_, ?_⟩
     · rw [show 2 * m + 1 = (m + 1) + m by omega, add_nsmul]
-      exact ladderDiffAdd_represents h₁ hu₁ hR1 hR0
+      exact ladderDiffAdd_represents_ofB hA h₁ hu₁ hR1 hR0
         (Or.inr (by rw [add_nsmul, one_nsmul, sub_add_cancel_left]))
     · rw [show 2 * m + 1 + 1 = (m + 1) + (m + 1) by omega, add_nsmul]
-      exact ladderDouble_represents hR1
+      exact ladderDouble_represents_ofB hA hR1
 
-private lemma ladderLoop_preserves_invariant {u₁ v₁ : Fp25519}
-    (h₁ : curve25519.toWeierstrass.toAffine.Nonsingular u₁ v₁) (hu₁ : u₁ ≠ 0)
-    (k : ℕ) : ∀ (n m : ℕ) (st : LadderState),
-    ladderInvariant (Affine.Point.some u₁ v₁ h₁) m st →
-    ladderInvariant (Affine.Point.some u₁ v₁ h₁) (m * 2 ^ n + k % 2 ^ n)
-      (ladderLoop u₁.val k n st) := by
-  intro n
-  induction n with
-  | zero =>
-    intro m st hinv
-    simpa [ladderLoop, Nat.mod_one] using hinv
-  | succ t ih =>
-    intro m st hinv
-    rw [ladderLoop]
-    have hstep := ladderStep_preserves_invariant h₁ hu₁ m st (k.testBit t) hinv
-    have hres := ih (2 * m + (k.testBit t).toNat) (ladderStep u₁.val st (k.testBit t)) hstep
-    have hbits : (2 * m + (k.testBit t).toNat) * 2 ^ t + k % 2 ^ t =
+private lemma ladderLoop_preserves_invariant_ofB {M : MontgomeryCurve Fp25519}
+    (hA : M.A = (montgomeryA : Fp25519)) {x₁ y₁ : Fp25519}
+    (h₁ : M.toWeierstrass.toAffine.Nonsingular x₁ y₁) (hu₁ : M.B * x₁ ≠ 0) (k : ℕ) :
+    ∀ (n m : ℕ) (st : LadderState),
+    ladderInvariantOf M (.some x₁ y₁ h₁) m st →
+    ladderInvariantOf M (.some x₁ y₁ h₁) (m * 2 ^ n + k % 2 ^ n)
+      (ladderLoop (M.B * x₁).val k n st)
+  | 0, m, st, hinv => by simpa [ladderLoop, Nat.mod_one] using hinv
+  | t + 1, m, st, hinv => by
+    have htb : (k.testBit t).toNat = k / 2 ^ t % 2 := by
+      rcases Nat.mod_two_eq_zero_or_one (k / 2 ^ t) with h | h <;>
+        simp [Nat.testBit_eq_decide_div_mod_eq, h]
+    have hidx : (2 * m + (k.testBit t).toNat) * 2 ^ t + k % 2 ^ t =
         m * 2 ^ (t + 1) + k % 2 ^ (t + 1) := by
-      have htb : (k.testBit t).toNat = (k / 2 ^ t) % 2 := by
-        rw [Nat.testBit_eq_decide_div_mod_eq]
-        have hlt : k / 2 ^ t % 2 < 2 := Nat.mod_lt _ (by decide)
-        interval_cases h : k / 2 ^ t % 2 <;> simp
-      rw [htb, Nat.pow_succ]
-      have h1 : k % (2 ^ t * 2) / 2 ^ t = k / 2 ^ t % 2 := by
-        rw [Nat.mul_comm, Nat.mod_mul_left_div_self]
-      have h2 : k % (2 ^ t * 2) % 2 ^ t = k % 2 ^ t :=
-        Nat.mod_mod_of_dvd k (dvd_mul_right _ 2)
-      have h3 := Nat.div_add_mod (k % (2 ^ t * 2)) (2 ^ t)
-      rw [h1, h2] at h3
-      nlinarith
-    rwa [hbits] at hres
+      rw [htb, Nat.pow_succ, Nat.mod_mul]
+      ring
+    rw [ladderLoop, ← hidx]
+    exact ladderLoop_preserves_invariant_ofB hA h₁ hu₁ k t _ _
+      (ladderStep_preserves_invariant_ofB hA h₁ hu₁ m st (k.testBit t) hinv)
 
 /-- The Montgomery ladder on `u = 0` always outputs `0` (for every scalar `k : ℕ`). -/
 @[simp, scoped grind =] theorem montgomeryLadder_zero_right (k : ℕ) :
@@ -1094,44 +1198,111 @@ private lemma ladderLoop_preserves_invariant {u₁ v₁ : Fp25519}
   simp only [Nat.zero_mod]
   exact hfinish _ hfinal.1 hfinal.2
 
+/-- Soundness of the RFC 7748 Montgomery ladder on any Montgomery curve `M` over `Fp25519` with
+`M.A = montgomeryA` (covering both `curve25519` and its quadratic twists). -/
+private theorem montgomeryLadder_eq_uCoordOf {M : MontgomeryCurve Fp25519}
+    (hA : M.A = (montgomeryA : Fp25519)) (P : M.toWeierstrass.toAffine.Point) (k : ℕ) :
+    (montgomeryLadder k (uCoordOf M P).val : Fp25519) = uCoordOf M ((k % 2 ^ 255) • P) := by
+  cases P with
+  | zero =>
+    change (montgomeryLadder k (uCoordOf M 0).val : Fp25519) = uCoordOf M ((k % 2 ^ 255) • 0)
+    simp [uCoordOf_zero]
+  | some x₁ y₁ h₁ =>
+    rw [uCoordOf_some]
+    by_cases hu₁ : M.B * x₁ = 0
+    · have hx₁ : x₁ = 0 := (mul_eq_zero.mp hu₁).resolve_left M.B_ne_zero
+      subst hx₁
+      have heq := (M.equation_iff_toWeierstrass 0 y₁).mpr h₁.1
+      change M.B * (M.B * y₁) ^ 2 = _ at heq
+      have hy₁ : y₁ = 0 := by
+        have hby : (M.B * y₁) ^ 2 = 0 :=
+          (mul_eq_zero.mp (by linear_combination heq : M.B * (M.B * y₁) ^ 2 = 0)).resolve_left
+            M.B_ne_zero
+        exact (mul_eq_zero.mp (sq_eq_zero_iff.mp hby)).resolve_left M.B_ne_zero
+      subst hy₁
+      have h2 : (Affine.Point.some 0 0 h₁ : M.toWeierstrass.toAffine.Point) + .some 0 0 h₁ = 0 :=
+        Affine.Point.add_of_Y_eq rfl (by rw [toWeierstrass_negY_ofB]; ring)
+      have hord : ∀ n : ℕ,
+          uCoordOf M (n • (.some 0 0 h₁ : M.toWeierstrass.toAffine.Point)) = 0 := by
+        intro n
+        have hmod : n • (.some 0 0 h₁ : M.toWeierstrass.toAffine.Point) =
+            (n % 2) • (.some 0 0 h₁) := by
+          conv_lhs => rw [← Nat.div_add_mod n 2]
+          rw [add_nsmul, mul_nsmul, two_nsmul, h2, nsmul_zero, zero_add]
+        rw [hmod]
+        rcases Nat.mod_two_eq_zero_or_one n with h | h <;>
+          simp [h, uCoordOf_zero, uCoordOf_some]
+      rw [mul_zero, ZMod.val_zero, montgomeryLadder_zero_right, Nat.cast_zero, hord]
+    · have hinit : ladderInvariantOf M (.some x₁ y₁ h₁) 0 ⟨1, 0, (M.B * x₁).val, 1, false⟩ := by
+        simp only [ladderInvariantOf, cswapState, Bool.false_eq_true, ↓reduceIte, zero_nsmul,
+          zero_add, one_nsmul, RepresentsUOf, Nat.cast_one, Nat.cast_zero, ZMod.natCast_zmod_val,
+          mul_one]
+        exact ⟨⟨one_ne_zero, trivial⟩, ⟨one_ne_zero, trivial⟩⟩
+      have hloop := ladderLoop_preserves_invariant_ofB hA h₁ hu₁ k 255 0 _ hinit
+      simp only [zero_mul, zero_add] at hloop
+      simp only [montgomeryLadder, Nat.mod_eq_of_lt (ZMod.val_lt _), natCast_fpMul, natCast_fpInv]
+      exact mul_inv_eq_uCoordOf hloop.1
+
 /-- **Soundness of the RFC 7748 Montgomery ladder**: for any point
 `P : curve25519.toWeierstrass.toAffine.Point` (including `0` and the 2-torsion point `(0, 0)`) and
 any scalar `k : ℕ`, `montgomeryLadder k (uCoord P).val` computes the exact `u`-coordinate of
 `(k % 2 ^ 255) • P`. -/
 theorem montgomeryLadder_eq_uCoord (P : curve25519.toWeierstrass.toAffine.Point) (k : ℕ) :
     (montgomeryLadder k (uCoord P).val : Fp25519) = uCoord ((k % 2 ^ 255) • P) := by
-  cases P with
-  | zero =>
-    change (montgomeryLadder k (uCoord 0).val : Fp25519) = uCoord ((k % 2 ^ 255) • 0)
-    simp
-  | some u₁ v₁ h₁ =>
-    rw [uCoord_some]
-    by_cases hu₁ : u₁ = 0
-    · subst hu₁
-      have hv₁ : v₁ = 0 :=
-        sq_eq_zero_iff.mp (by rw [(toWeierstrass_equation_iff 0 v₁).mp h₁.1]; ring)
-      subst hv₁
-      have h2 : Affine.Point.some 0 0 h₁ + Affine.Point.some 0 0 h₁ = 0 :=
-        Affine.Point.add_of_Y_eq rfl (by rw [toWeierstrass_negY]; ring)
-      have hord : ∀ n : ℕ, uCoord (n • Affine.Point.some 0 0 h₁) = 0 := by
-        intro n
-        have hmod : n • Affine.Point.some 0 0 h₁ = (n % 2) • Affine.Point.some 0 0 h₁ := by
-          conv_lhs => rw [← Nat.div_add_mod n 2]
-          rw [add_nsmul, mul_nsmul, two_nsmul, h2, nsmul_zero, zero_add]
-        rw [hmod]
-        have hlt : n % 2 < 2 := Nat.mod_lt _ (by decide)
-        interval_cases n % 2 <;> simp
-      rw [ZMod.val_zero, montgomeryLadder_zero_right, Nat.cast_zero, hord]
-    · have hu_mod : u₁.val % p25519 = u₁.val := Nat.mod_eq_of_lt u₁.val_lt
-      have hinit : ladderInvariant (Affine.Point.some u₁ v₁ h₁) 0 ⟨1, 0, u₁.val, 1, false⟩ := by
-        simp only [ladderInvariant, cswapState, Bool.false_eq_true, ↓reduceIte, zero_nsmul,
-          zero_add, one_nsmul, RepresentsU, Nat.cast_one, Nat.cast_zero, ZMod.natCast_zmod_val,
-          mul_one]
-        exact ⟨⟨one_ne_zero, trivial⟩, ⟨one_ne_zero, trivial⟩⟩
-      have hloop := ladderLoop_preserves_invariant h₁ hu₁ k 255 0 ⟨1, 0, u₁.val, 1, false⟩ hinit
-      simp only [zero_mul, zero_add] at hloop
-      simp only [montgomeryLadder, hu_mod, natCast_fpMul, natCast_fpInv]
-      exact mul_inv_eq_uCoord_of_representsU hloop.1
+  simpa only [uCoordOf_curve25519] using montgomeryLadder_eq_uCoordOf (M := curve25519) rfl P k
+
+private theorem isSquare_or_isSquare_div_two (c : Fp25519) : IsSquare c ∨ IsSquare (c / 2) := by
+  by_cases hc : c = 0
+  · left; exact hc ▸ IsSquare.zero
+  · have hdiv : p25519 / 2 = (p25519 - 1) / 2 := by decide
+    have h2e : (2 : Fp25519) ^ ((p25519 - 1) / 2) = -1 :=
+      euler_neg_one_of_powMod (a := 2) (by decide +kernel)
+    have hsq : (c ^ ((p25519 - 1) / 2)) ^ 2 = 1 := by
+      rw [← pow_mul, show (p25519 - 1) / 2 * 2 = p25519 - 1 by decide]
+      exact ZMod.pow_card_sub_one_eq_one hc
+    rcases sq_eq_one_iff.mp hsq with h1 | hm1
+    · left; exact (ZMod.euler_criterion p25519 hc).mpr (by rwa [hdiv])
+    · right
+      have hc2ne : c / 2 ≠ 0 := div_ne_zero hc two_ne_zero_fp25519
+      refine (ZMod.euler_criterion p25519 hc2ne).mpr ?_
+      rw [hdiv, div_pow, hm1, h2e, div_self (neg_ne_zero.mpr one_ne_zero)]
+
+/-- **Unconditional commutativity of the RFC 7748 Montgomery ladder**: for EVERY `u : ℕ` (whether
+on `curve25519` or on its quadratic twist `2 v² = u³ + A u² + u`) and arbitrary scalars `a, b : ℕ`,
+`montgomeryLadder a (montgomeryLadder b u) = montgomeryLadder b (montgomeryLadder a u)`. -/
+theorem montgomeryLadder_comm_all (a b u : ℕ) :
+    montgomeryLadder a (montgomeryLadder b u) = montgomeryLadder b (montgomeryLadder a u) := by
+  have hu : (u : Fp25519).val = u % p25519 := ZMod.val_natCast (n := p25519) u
+  rw [← montgomeryLadder_mod_u b u, ← montgomeryLadder_mod_u a u, ← hu]
+  have hcommOf : ∀ (M : MontgomeryCurve Fp25519), M.A = (montgomeryA : Fp25519) →
+      ∀ P : M.toWeierstrass.toAffine.Point,
+        montgomeryLadder a (montgomeryLadder b (uCoordOf M P).val) =
+          montgomeryLadder b (montgomeryLadder a (uCoordOf M P).val) := fun M hA P => by
+    have hval (k : ℕ) (Q : M.toWeierstrass.toAffine.Point) :
+        montgomeryLadder k (uCoordOf M Q).val = (uCoordOf M ((k % 2 ^ 255) • Q)).val := by
+      have h := congrArg ZMod.val (montgomeryLadder_eq_uCoordOf hA Q k)
+      rwa [ZMod.val_natCast, Nat.mod_eq_of_lt (montgomeryLadder_lt _ _)] at h
+    rw [hval b P, hval a ((b % 2 ^ 255) • P), hval a P, hval b ((a % 2 ^ 255) • P),
+      ← mul_nsmul', ← mul_nsmul', mul_comm]
+  set uF : Fp25519 := (u : Fp25519)
+  rcases isSquare_or_isSquare_div_two (uF ^ 3 + (montgomeryA : Fp25519) * uF ^ 2 + uF) with
+    ⟨v, hv⟩ | ⟨v, hv⟩
+  · have hEq : curve25519.toWeierstrass.toAffine.Equation uF v :=
+      (toWeierstrass_equation_iff uF v).mpr (by rw [sq, hv])
+    have hP : uCoordOf curve25519 (.some uF v (Affine.equation_iff_nonsingular.mp hEq)) = uF := by
+      simp [uCoordOf, curve25519]
+    rw [← hP]
+    exact hcommOf curve25519 rfl _
+  · let tw := curve25519OfB 2 two_ne_zero_fp25519
+    have _ : tw.toWeierstrass.IsElliptic := tw.isElliptic_toWeierstrass two_ne_zero_fp25519
+    have hEq : tw.Equation uF v := by
+      change 2 * v ^ 2 = uF ^ 3 + (montgomeryA : Fp25519) * uF ^ 2 + uF
+      rw [show v ^ 2 = v * v from sq v, ← hv, mul_div_cancel₀ _ two_ne_zero_fp25519]
+    have hP : uCoordOf tw (tw.toWeierstrassEquiv two_ne_zero_fp25519 (.some uF v hEq)) = uF := by
+      rw [MontgomeryCurve.toWeierstrassEquiv_some, uCoordOf_some]
+      exact mul_div_cancel₀ uF two_ne_zero_fp25519
+    rw [← hP]
+    exact hcommOf tw rfl _
 
 /-- **Unconditional Diffie–Hellman commutativity of `montgomeryLadder`**: for every point
 `P : curve25519.toWeierstrass.toAffine.Point` and arbitrary scalars `a, b : ℕ`,
@@ -1139,13 +1310,8 @@ theorem montgomeryLadder_eq_uCoord (P : curve25519.toWeierstrass.toAffine.Point)
 montgomeryLadder b (montgomeryLadder a (uCoord P).val)`. -/
 theorem montgomeryLadder_comm_of_point (P : curve25519.toWeierstrass.toAffine.Point) (a b : ℕ) :
     montgomeryLadder a (montgomeryLadder b (uCoord P).val) =
-      montgomeryLadder b (montgomeryLadder a (uCoord P).val) := by
-  have hval (k : ℕ) (Q : curve25519.toWeierstrass.toAffine.Point) :
-      montgomeryLadder k (uCoord Q).val = (uCoord ((k % 2 ^ 255) • Q)).val := by
-    have h := congrArg ZMod.val (montgomeryLadder_eq_uCoord Q k)
-    rwa [ZMod.val_natCast, Nat.mod_eq_of_lt (montgomeryLadder_lt _ _)] at h
-  rw [hval b P, hval a ((b % 2 ^ 255) • P), hval a P, hval b ((a % 2 ^ 255) • P),
-    ← mul_nsmul', ← mul_nsmul', mul_comm]
+      montgomeryLadder b (montgomeryLadder a (uCoord P).val) :=
+  montgomeryLadder_comm_all a b (uCoord P).val
 
 /-- **Unconditional X25519 Diffie–Hellman commutativity**: for any two byte-list secret keys
 `aliceSk` and `bobSk`, `x25519 aliceSk (x25519KeyGen bobSk) = x25519 bobSk (x25519KeyGen aliceSk)`

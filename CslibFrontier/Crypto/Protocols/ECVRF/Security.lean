@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.DLEQVRF.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
 import CslibFrontier.Crypto.Protocols.EdDSABUFF.Taxonomy
 import CslibFrontier.Foundations.Data.List.SortedAssoc
+import CslibFrontier.Foundations.GroupTheory.CofactorTorsion
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Tactic.ENNRealToReal
@@ -162,64 +163,9 @@ theorem natCard_subgroup : Nat.card G.subgroup = G.q := by
   rw [Nat.card_zmultiples, G.addOrderOf_base]
 
 /-- Exact characterization of `G.subgroup` as the `G.q`-torsion subgroup of `G.E`. -/
-theorem mem_subgroup_iff_q_smul_eq_zero {P : G.E} : P ∈ G.subgroup ↔ G.q • P = 0 := by
-  constructor
-  · intro hP
-    obtain ⟨k, rfl⟩ := AddSubgroup.mem_zmultiples_iff.mp hP
-    rw [smul_comm, G.q_smul_base, smul_zero]
-  · intro hqP
-    by_contra hnot
-    have hPne : P ≠ 0 := fun h0 => hnot (h0 ▸ G.subgroup.zero_mem)
-    have hordP : addOrderOf P = G.q := addOrderOf_eq_prime hqP hPne
-    let L : AddSubgroup G.E := AddSubgroup.zmultiples P
-    have hcardL : Nat.card L = G.q := by rw [Nat.card_zmultiples, hordP]
-    have hdisj : ∀ x : G.E, x ∈ G.subgroup → x ∈ L → x = 0 := by
-      intro x hxK hxL
-      by_contra hxne
-      have hqx : G.q • x = 0 := by
-        obtain ⟨k, rfl⟩ := AddSubgroup.mem_zmultiples_iff.mp hxL
-        rw [smul_comm, hqP, smul_zero]
-      have hordx : addOrderOf x = G.q := addOrderOf_eq_prime hqx hxne
-      have hsub : AddSubgroup.zmultiples x ≤ L := AddSubgroup.zmultiples_le.mpr hxL
-      have : Fintype L := Fintype.ofFinite L
-      have : Fintype (AddSubgroup.zmultiples x) := Fintype.ofFinite _
-      have heqCard : Nat.card (AddSubgroup.zmultiples x) = Nat.card L := by
-        rw [Nat.card_zmultiples, hordx, hcardL]
-      have hEq : AddSubgroup.zmultiples x = L :=
-        AddSubgroup.eq_of_le_of_card_ge hsub (by
-          simpa only [Nat.card_eq_fintype_card] using heqCard.ge)
-      have hPin : P ∈ AddSubgroup.zmultiples x := hEq ▸ AddSubgroup.mem_zmultiples P
-      exact hnot ((AddSubgroup.zmultiples_le.mpr hxK) hPin)
-    let φ : G.subgroup × L →+ G.E :=
-      { toFun := fun p => p.1.val + p.2.val
-        map_zero' := by simp
-        map_add' := fun a b => by
-          simp only [Prod.fst_add, Prod.snd_add, AddSubgroup.coe_add]
-          abel }
-    have hinj : Function.Injective φ := by
-      intro ⟨a₁, b₁⟩ ⟨a₂, b₂⟩ hEq
-      have hdiff : a₁.val - a₂.val = b₂.val - b₁.val := by
-        have h1 : a₁.val + b₁.val = a₂.val + b₂.val := hEq
-        calc a₁.val - a₂.val = (a₁.val + b₁.val) - a₂.val - b₁.val := by abel
-          _ = (a₂.val + b₂.val) - a₂.val - b₁.val := by rw [h1]
-          _ = b₂.val - b₁.val := by abel
-      have hz : a₁.val - a₂.val = 0 :=
-        hdisj _ (G.subgroup.sub_mem a₁.property a₂.property)
-          (hdiff ▸ L.sub_mem b₂.property b₁.property)
-      have ha : a₁ = a₂ := Subtype.ext (sub_eq_zero.mp hz)
-      have hb : b₁ = b₂ := Subtype.ext (sub_eq_zero.mp (hdiff.symm.trans hz)).symm
-      exact Prod.ext ha hb
-    have hcardRange : Nat.card φ.range = G.q * G.q := by
-      change Nat.card (Set.range φ) = G.q * G.q
-      rw [Nat.card_congr (Equiv.ofInjective φ hinj).symm, Nat.card_prod, G.natCard_subgroup, hcardL]
-    have hdvd : Nat.card φ.range ∣ Nat.card G.E :=
-      ⟨φ.range.index, (AddSubgroup.card_mul_index φ.range).symm⟩
-    rw [hcardRange, G.card_E] at hdvd
-    have hqdvd : G.q ∣ G.h := by
-      obtain ⟨k, hk⟩ := hdvd
-      refine ⟨k, Nat.eq_of_mul_eq_mul_right G.q_prime.out.pos ?_⟩
-      linarith
-    exact G.q_prime.out.not_dvd_one (G.coprime_hq.gcd_eq_one ▸ Nat.dvd_gcd hqdvd dvd_rfl)
+theorem mem_subgroup_iff_q_smul_eq_zero {P : G.E} : P ∈ G.subgroup ↔ G.q • P = 0 :=
+  Cslib.GroupTheory.mem_iff_nsmul_eq_zero_of_coprime_index G.subgroup G.q_prime.out.ne_zero
+    G.card_E G.natCard_subgroup G.coprime_hq P
 
 /-- Cofactor clearing `G.h • P` always lands in `G.subgroup` for every (even malicious!) `P : G.E`.
 -/

@@ -43,8 +43,9 @@ rejects out-of-range inputs (`256 ^ len ≤ n`) with `none` and takes the octet 
 * `Cslib.Crypto.i2osp_injective`, `Cslib.Crypto.i2osp_append_inj`,
   `Cslib.Crypto.os2ip_injective_of_length_eq`: injectivity and prefix-freeness of `i2osp` on
   successful outputs, and injectivity of `os2ip` on equal-length byte lists.
-* `Cslib.Crypto.os2ip_natToFixedBytesBE`, `Cslib.Crypto.i2osp_eq_natToFixedBytesBE`: exact
-  agreement between `i2osp` / `os2ip` and `Cslib.Crypto.natToFixedBytesBE`.
+* `Cslib.Crypto.os2ip_natToFixedBytesBE`, `Cslib.Crypto.i2osp_eq_natToFixedBytesBE`,
+  `Cslib.Crypto.bytesToBitsBE_natToFixedBytesBE_eq_iff`: exact agreement between `i2osp` / `os2ip`,
+  big-endian bits, and `Cslib.Crypto.natToFixedBytesBE`.
 
 ## References
 
@@ -251,6 +252,22 @@ theorem i2osp_eq_natToFixedBytesBE {len n : ℕ} (h : n < 256 ^ len) :
   have hos : os2ip (natToFixedBytesBE len n).toList = n := by
     rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt h]
   simpa only [hlen, hos] using i2osp_os2ip (natToFixedBytesBE len n).toList
+
+/-- Big-endian bit serialization of `natToFixedBytesBE byteLen x` equals `z` iff `z` has length
+`8 * byteLen` and `Cslib.BitString.binaryValue z = x` (for `x < 256 ^ byteLen`). -/
+theorem bytesToBitsBE_natToFixedBytesBE_eq_iff {byteLen x : ℕ} (hx : x < 256 ^ byteLen)
+    (z : List Bool) :
+    bytesToBitsBE (natToFixedBytesBE byteLen x).toList = z ↔
+      z.length = 8 * byteLen ∧ binaryValue z = x := by
+  have hx2 : x < 2 ^ (8 * byteLen) := by simpa only [Nat.pow_mul] using hx
+  have hval0 : binaryValue (binaryWord (8 * byteLen) x) = x := by rw [binaryValue_binaryWord]
+  rw [bytesToBitsBE_natToFixedBytesBE, Nat.mod_eq_of_lt hx2]
+  constructor
+  · rintro rfl
+    exact ⟨length_binaryWord hx2, hval0⟩
+  · rintro ⟨hlen, hval⟩
+    exact binaryValue_injective_of_length_eq ((length_binaryWord hx2).trans hlen.symm)
+      (hval0.trans hval.symm)
 
 /-! ### Concrete boundary evaluations -/
 

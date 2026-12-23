@@ -17,7 +17,6 @@ public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Crypto.Primitives.ByteString.Uniform
 import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Hasse
 import CslibFrontier.Foundations.NumberTheory.Primality.Pratt
-import CslibFrontier.Probability.PMF.Map
 
 /-!
 # NIST P-384 (`secp384r1`) Elliptic Curve
@@ -679,54 +678,20 @@ theorem subgroupGenerator_ne_zero : subgroupGenerator ≠ 0 := fun h =>
   G_ne_zero (congrArg Subtype.val h)
 
 /-- Exact group order of `p384Curve` over `Fp384`: `#P384Point = p384N` (cofactor 1), proved via
-Hasse's bound (`Cslib.ForMathlib.WeierstrassCurve.hasse_bound`). -/
-theorem natCard_P384Point : Nat.card P384Point = p384N := by
-  have hdvd : p384N ∣ Nat.card P384Point := by
-    rw [← addOrderOf_G]
-    exact addOrderOf_dvd_natCard G
-  obtain ⟨k, hk⟩ := hdvd
-  have hhasse := Cslib.ForMathlib.WeierstrassCurve.hasse_bound p384Curve
-  rw [ZMod.card, hk] at hhasse
-  have hk_ne_zero : k ≠ 0 := by
-    intro hk0
-    rw [hk0, mul_zero] at hhasse
-    have hbad : ¬ (((0 : ℕ) : ℤ) - ((p384P : ℤ) + 1)) ^ 2 ≤ 4 * (p384P : ℤ) := by decide +kernel
-    exact hbad hhasse
-  have hk_le_one : k ≤ 1 := by
-    by_contra hgt
-    have hk2 : 2 ≤ k := by omega
-    have hdiff : ((p384N * 2 : ℕ) : ℤ) - ((p384P : ℤ) + 1) ≤
-        ((p384N * k : ℕ) : ℤ) - ((p384P : ℤ) + 1) := by
-      have := Nat.mul_le_mul_left p384N hk2
-      omega
-    have hpos2 : (0 : ℤ) ≤ ((p384N * 2 : ℕ) : ℤ) - ((p384P : ℤ) + 1) := by decide +kernel
-    have hsq : (((p384N * 2 : ℕ) : ℤ) - ((p384P : ℤ) + 1)) ^ 2 ≤
-        (((p384N * k : ℕ) : ℤ) - ((p384P : ℤ) + 1)) ^ 2 := by
-      rw [sq, sq]
-      exact mul_le_mul hdiff hdiff hpos2 (le_trans hpos2 hdiff)
-    have hbad : ¬ (((p384N * 2 : ℕ) : ℤ) - ((p384P : ℤ) + 1)) ^ 2 ≤ 4 * (p384P : ℤ) := by
-      decide +kernel
-    exact hbad (le_trans hsq hhasse)
-  have hk1 : k = 1 := by omega
-  rw [hk, hk1, mul_one]
-
-/-- Every point on `p384Curve` belongs to `AddSubgroup.zmultiples G` (cofactor 1). -/
-theorem mem_zmultiples_G (P : P384Point) : P ∈ AddSubgroup.zmultiples G := by
-  have : Finite P384Point :=
-    Nat.finite_of_card_ne_zero (by rw [natCard_P384Point]; exact p384N_prime.ne_zero)
-  have : Fintype P384Point := Fintype.ofFinite P384Point
-  have : Fintype P384Subgroup := Fintype.ofFinite P384Subgroup
-  have hbij : Function.Bijective (Subtype.val : P384Subgroup → P384Point) :=
-    (Fintype.bijective_iff_injective_and_card _).mpr ⟨Subtype.val_injective, by
-      rw [← Nat.card_eq_fintype_card, ← Nat.card_eq_fintype_card, card_P384Subgroup,
-        natCard_P384Point]⟩
-  obtain ⟨⟨Q, hQ⟩, hQP⟩ := hbij.2 P
-  exact hQP ▸ hQ
+Hasse's bound (`Cslib.ForMathlib.WeierstrassCurve.natCard_eq_of_hasse_cofactor_one`). -/
+theorem natCard_P384Point : Nat.card P384Point = p384N :=
+  Cslib.ForMathlib.WeierstrassCurve.natCard_eq_of_hasse_cofactor_one p384Curve
+    G_ne_zero p384N_smul_G (by decide +kernel) (by decide +kernel)
 
 /-- `AddSubgroup.zmultiples G` is the entire NIST P-384 curve group (`cofactor = 1`). -/
-theorem zmultiples_G_eq_top : AddSubgroup.zmultiples G = ⊤ := by
-  ext P
-  exact ⟨fun _ => trivial, fun _ => mem_zmultiples_G P⟩
+theorem zmultiples_G_eq_top : AddSubgroup.zmultiples G = ⊤ :=
+  have _ : Finite P384Subgroup :=
+    Nat.finite_of_card_ne_zero (card_P384Subgroup ▸ p384N_prime.ne_zero)
+  AddSubgroup.eq_top_of_card_eq _ (card_P384Subgroup.trans natCard_P384Point.symm)
+
+/-- Every point on `p384Curve` belongs to `AddSubgroup.zmultiples G` (cofactor 1). -/
+theorem mem_zmultiples_G (P : P384Point) : P ∈ AddSubgroup.zmultiples G :=
+  zmultiples_G_eq_top ▸ AddSubgroup.mem_top P
 
 /-- Every point on `p384Curve` is annihilated by `p384N`. -/
 theorem p384N_smul (P : P384Point) : p384N • P = 0 := by
@@ -803,86 +768,29 @@ encoding, reduced coordinates `< p384P`, and the short-Weierstrass curve equatio
 
 /-- Canonical decoder for `encRawPoint`-encoded `P384Subgroup` elements, rejecting every
 non-canonical or off-curve word. -/
-def decodeSubgroup (_ : Unit) (w : List Bool) : Option P384Subgroup :=
-  if h : isElemSubgroup ((), w) = true then
-    match hraw : decRawPoint.decode w with
-    | none => some 0
-    | some P =>
-      have hcurve : P.x < p384P ∧ P.y < p384P ∧
-          P.y * P.y % p384P = (P.x * P.x * P.x + p384ANat * P.x + p384BNat) % p384P := by
-        simp only [isElemSubgroup, isOnShortWeierstrassRaw, hraw, Bool.and_eq_true,
-          decide_eq_true_eq] at h
-        exact h.2
-      have hEq : P384Affine.Equation (P.x : Fp384) (P.y : Fp384) := by
-        rw [P384Affine_equation_iff, p384Cubic, ← natCast_p384ANat, p384B]
-        have hcast := (ZMod.natCast_eq_natCast_iff' _ _ p384P).mpr hcurve.2.2
-        simpa [pow_two, pow_succ, Nat.cast_add, Nat.cast_mul] using hcast
-      let pt : P384Point :=
-        .some (P.x : Fp384) (P.y : Fp384) ((P384Affine_nonsingular_iff _ _).mpr hEq)
-      some ⟨pt, mem_zmultiples_G pt⟩
-  else none
+def decodeSubgroup : Unit → List Bool → Option P384Subgroup :=
+  decodeCofactorOneSubgroup (p := p384P) (aNat := p384ANat) (bNat := p384BNat)
+    rfl rfl rfl natCast_p384ANat.symm rfl mem_zmultiples_G
 
 /-- `decodeSubgroup` accepts only canonical encodings of `P384Subgroup` elements. -/
 theorem encode_eq_of_decodeSubgroup_eq_some {d : Unit} {w : List Bool} {x : P384Subgroup}
-    (h : decodeSubgroup d w = some x) : w = encodeSubgroup d x := by
-  by_cases he : isElemSubgroup ((), w) = true
-  · simp only [decodeSubgroup, he, ↓reduceDIte] at h
-    split at h
-    · next hraw =>
-      cases h
-      simp only [isElemSubgroup, isOnShortWeierstrassRaw, hraw, Bool.and_eq_true, beq_iff_eq] at he
-      exact he.1.symm
-    · next P hraw =>
-      cases h
-      simp only [isElemSubgroup, isOnShortWeierstrassRaw, hraw, Bool.and_eq_true, beq_iff_eq,
-        decide_eq_true_eq] at he
-      refine he.1.symm.trans (congrArg encRawPoint ?_)
-      simp [toRaw, ZMod.val_natCast_of_lt he.2.1, ZMod.val_natCast_of_lt he.2.2.1]
-  · simp [decodeSubgroup, he] at h
+    (h : decodeSubgroup d w = some x) : w = encodeSubgroup d x :=
+  encode_eq_of_decodeCofactorOneSubgroup_eq_some h
 
 /-- Every encoded `P384Subgroup` element passes `isElemSubgroup`. -/
 theorem isElemSubgroup_encode (d : Unit) (x : P384Subgroup) :
-    isElemSubgroup (d, encodeSubgroup d x) = true := by
-  rcases x with ⟨P, hP⟩
-  cases P with
-  | zero =>
-    change isOnShortWeierstrassRaw p384P p384ANat p384BNat (d, encRawPoint (toRaw 0)) = true
-    have h0 : toRaw (0 : P384Point) = none := rfl
-    simp only [isOnShortWeierstrassRaw, h0, decRawPoint.decode_enc, beq_self_eq_true, Bool.true_and]
-  | some x y hns =>
-    have heq := (P384Affine_equation_iff x y).mp ((P384Affine_nonsingular_iff x y).mp hns)
-    have hmod : y.val * y.val % p384P =
-        (x.val * x.val * x.val + p384ANat * x.val + p384BNat) % p384P := by
-      rw [← ZMod.natCast_eq_natCast_iff']
-      simpa [p384Cubic, pow_two, pow_succ, Nat.cast_add, Nat.cast_mul, ZMod.natCast_zmod_val,
-        natCast_p384ANat, p384B] using heq
-    simp only [isElemSubgroup, isOnShortWeierstrassRaw, encodeSubgroup, decRawPoint.decode_enc,
-      ShortWeierstrassRaw.toRaw_some, beq_self_eq_true, Bool.true_and, decide_eq_true_eq]
-    exact ⟨ZMod.val_lt x, ZMod.val_lt y, hmod⟩
+    isElemSubgroup (d, encodeSubgroup d x) = true :=
+  isOnShortWeierstrassRaw_encode rfl rfl rfl natCast_p384ANat.symm rfl d x.val
 
 /-- Decoding an encoded `P384Subgroup` element recovers it. -/
 theorem decodeSubgroup_encode (d : Unit) (x : P384Subgroup) :
-    decodeSubgroup d (encodeSubgroup d x) = some x := by
-  cases h : decodeSubgroup d (encodeSubgroup d x) with
-  | none =>
-    simp only [decodeSubgroup, isElemSubgroup_encode d x, ↓reduceDIte] at h
-    split at h <;> cases h
-  | some y =>
-    exact congrArg some (encodeSubgroup_injective d (encode_eq_of_decodeSubgroup_eq_some h).symm)
+    decodeSubgroup d (encodeSubgroup d x) = some x :=
+  decodeCofactorOneSubgroup_encode rfl rfl rfl natCast_p384ANat.symm rfl mem_zmultiples_G d x
 
 /-- `(decodeSubgroup d w).isSome` agrees with `isElemSubgroup (d, w)`. -/
 @[simp] theorem isSome_decodeSubgroup_eq_isElemSubgroup (p : Unit × List Bool) :
-    (decodeSubgroup p.1 p.2).isSome = isElemSubgroup p := by
-  by_cases h : isElemSubgroup ((), p.2) = true
-  · cases p with
-    | mk u w =>
-      cases u
-      simp only [decodeSubgroup, h, ↓reduceDIte]
-      split <;> rfl
-  · cases p with
-    | mk u w =>
-      cases u
-      simp [decodeSubgroup, h]
+    (decodeSubgroup p.1 p.2).isSome = isElemSubgroup p :=
+  isSome_decodeCofactorOneSubgroup_eq rfl rfl rfl natCast_p384ANat.symm rfl mem_zmultiples_G p
 
 /-- `isElemSubgroup` is computable in polynomial time. -/
 theorem computableInPolyTime_isElemSubgroup :

@@ -7,10 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Primitives.Curves.ShortWeierstrassRaw
 public import CslibFrontier.Crypto.Primitives.Curves.ShortWeierstrassSEC1
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Module.ZMod
+import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Hasse
 import CslibFrontier.Foundations.NumberTheory.Primality.Pratt
 
 /-!
@@ -33,14 +35,12 @@ Section 6.1, with SEC 1 point serialization):
   (`[0x00]`) point encodings and decoder `decodeSEC1`, using `p256P ≡ 3 (mod 4)` square roots,
   with two-sided round-trip theorems and exact rejection of invalid, non-canonical, and off-curve
   byte strings (`decodeSEC1_eq_some_iff`).
-* `p256GroupFamily : Cslib.Crypto.PrimeOrderGroupFamily` over
-  `P256Subgroup := AddSubgroup.zmultiples G` with exact cardinality `p256N` (derived from
-  `p256N_prime`, `G_ne_zero`, and `p256N_smul_G` without unproven point-counting axioms) and
-  polynomial-time group-operation certificates.
-
-Note: `P256Subgroup` is defined as the cyclic subgroup `AddSubgroup.zmultiples G` of order
-`p256N`; full curve point-counting (`Nat.card P256Point = p256N`, cofactor 1) is not claimed
-here.
+* `p256GroupFamily : Cslib.Crypto.PrimeOrderGroupFamily` and
+  `p256DecodableGroupFamily : Cslib.Crypto.DecodablePrimeOrderGroupFamily` over
+  `P256Subgroup := AddSubgroup.zmultiples G` with exact cofactor-1 group order
+  `Nat.card P256Point = p256N` (derived from `p256N_prime`, `G_ne_zero`, `p256N_smul_G`, and
+  Hasse's bound via `Cslib.ForMathlib.WeierstrassCurve.natCard_eq_of_hasse_cofactor_one`) and
+  polynomial-time group-operation and subgroup-membership certificates.
 
 ## Main definitions
 
@@ -50,10 +50,11 @@ here.
   group, and basepoint.
 * `Cslib.Crypto.P256.AffineNat`, `toRaw`, `rawAdd`, `rawSmul`, `rawSmulAux`: executable
   short-Weierstrass arithmetic in `ℕ` backed by `Cslib.Crypto.ShortWeierstrassRaw`.
-* `Cslib.Crypto.P256.sqrtFp256`, `encodeUncompressed`, `encodeCompressed`, `decodeSEC1`:
-  square-root helper and canonical SEC 1 point serialization.
-* `Cslib.Crypto.P256.P256Subgroup`, `p256GroupFamily`: prime-order cyclic subgroup and
-  `Cslib.Crypto.PrimeOrderGroupFamily` instance.
+* `Cslib.Crypto.P256.sqrtFp256`, `encodeUncompressed`, `encodeCompressed`, `decodeSEC1`,
+  `encodeXCoord`: square-root helper, canonical SEC 1 point serialization, and 32-byte big-endian
+  `x`-coordinate serialization.
+* `Cslib.Crypto.P256.P256Subgroup`, `p256GroupFamily`, `p256DecodableGroupFamily`: prime-order
+  cyclic subgroup and `PrimeOrderGroupFamily` / `DecodablePrimeOrderGroupFamily` instances.
 
 ## Main results
 
@@ -61,9 +62,12 @@ here.
 * `Cslib.Crypto.P256.p256Curve_Δ_ne_zero`: `p256Curve` is an elliptic curve (`IsElliptic`).
 * `Cslib.Crypto.P256.rawAdd_toRaw`, `rawSmul_toRaw`: exact agreement between executable
   arithmetic and Mathlib's `WeierstrassCurve.Affine.Point` group law.
-* `Cslib.Crypto.P256.p256N_smul_G`, `card_P256Subgroup`: exact prime order `p256N` of `G`.
+* `Cslib.Crypto.P256.p256N_smul_G`, `card_P256Subgroup`, `natCard_P256Point`, `mem_zmultiples_G`,
+  `zmultiples_G_eq_top`: exact prime order `p256N` of `G` and cofactor-1 equality
+  `P256Subgroup = ⊤`.
 * `Cslib.Crypto.P256.decodeSEC1_encodeUncompressed`, `decodeSEC1_encodeCompressed`,
-  `decodeSEC1_eq_some_iff`: canonical SEC 1 round-trip and invalid-input rejection theorems.
+  `decodeSEC1_eq_some_iff`, `encodeXCoord_eq_iff`: canonical SEC 1 round-trip, invalid-input
+  rejection, and `{P, -P}` `x`-coordinate fiber theorems.
 
 ## References
 
@@ -469,7 +473,35 @@ theorem decodeSEC1_eq_some_iff (bs : List Byte) (P : P256Point) :
   rw [encodeUncompressed_eq, encodeCompressed_eq]
   exact ShortWeierstrassSEC1.decodeSEC1_eq_some_iff 32 p256P_mod_four p256P_lt_two_pow_256.le bs P
 
-/-! ### Prime-order subgroup and `PrimeOrderGroupFamily` instance -/
+/-- Serialize the `x`-coordinate of a finite NIST P-256 point as 32 big-endian bytes, returning
+`none` for the point at infinity `0`. -/
+@[expose] def encodeXCoord (P : P256Point) : Option (List Byte) :=
+  ShortWeierstrassSEC1.encodeXCoord 32 P
+
+/-- `encodeXCoord 0 = none`. -/
+@[simp, scoped grind =] theorem encodeXCoord_zero : encodeXCoord 0 = none := rfl
+
+/-- `encodeXCoord P` returns `none` if and only if `P` is the point at infinity `0`. -/
+theorem encodeXCoord_eq_none_iff (P : P256Point) : encodeXCoord P = none ↔ P = 0 :=
+  ShortWeierstrassSEC1.encodeXCoord_eq_none_iff 32 P
+
+/-- Every output of `encodeXCoord` has exact length 32 bytes. -/
+theorem length_encodeXCoord {P : P256Point} {bs : List Byte} (h : encodeXCoord P = some bs) :
+    bs.length = 32 :=
+  ShortWeierstrassSEC1.length_encodeXCoord 32 h
+
+/-- Negating a point on `p256Curve` preserves its `x`-coordinate encoding. -/
+@[simp, scoped grind =] theorem encodeXCoord_neg (P : P256Point) :
+    encodeXCoord (-P) = encodeXCoord P :=
+  ShortWeierstrassSEC1.encodeXCoord_neg 32 P
+
+/-- Two NIST P-256 points share the same `x`-coordinate serialization if and only if they are equal
+or additive inverses. -/
+theorem encodeXCoord_eq_iff (P Q : P256Point) :
+    encodeXCoord P = encodeXCoord Q ↔ P = Q ∨ P = -Q :=
+  ShortWeierstrassSEC1.encodeXCoord_eq_iff 32 p256P_lt_two_pow_256.le P Q
+
+/-! ### Prime-order subgroup, `PrimeOrderGroupFamily`, and `DecodablePrimeOrderGroupFamily` -/
 
 /-- The cyclic prime-order subgroup of NIST P-256 generated by the standard basepoint `G`. -/
 abbrev P256Subgroup : Type := AddSubgroup.zmultiples G
@@ -496,6 +528,27 @@ instance : Module (ZMod p256N) P256Subgroup :=
 /-- The canonical generator of `P256Subgroup` is nonzero. -/
 theorem subgroupGenerator_ne_zero : subgroupGenerator ≠ 0 := fun h =>
   G_ne_zero (congrArg Subtype.val h)
+
+/-- Exact group order of `p256Curve` over `Fp256`: `#P256Point = p256N` (cofactor 1), proved via
+Hasse's bound (`Cslib.ForMathlib.WeierstrassCurve.natCard_eq_of_hasse_cofactor_one`). -/
+theorem natCard_P256Point : Nat.card P256Point = p256N :=
+  Cslib.ForMathlib.WeierstrassCurve.natCard_eq_of_hasse_cofactor_one p256Curve
+    G_ne_zero p256N_smul_G (by decide +kernel) (by decide +kernel)
+
+/-- `AddSubgroup.zmultiples G` is the entire NIST P-256 curve group (`cofactor = 1`). -/
+theorem zmultiples_G_eq_top : AddSubgroup.zmultiples G = ⊤ :=
+  have _ : Finite P256Subgroup :=
+    Nat.finite_of_card_ne_zero (card_P256Subgroup ▸ p256N_prime.ne_zero)
+  AddSubgroup.eq_top_of_card_eq _ (card_P256Subgroup.trans natCard_P256Point.symm)
+
+/-- Every point on `p256Curve` belongs to `AddSubgroup.zmultiples G` (cofactor 1). -/
+theorem mem_zmultiples_G (P : P256Point) : P ∈ AddSubgroup.zmultiples G :=
+  zmultiples_G_eq_top ▸ AddSubgroup.mem_top P
+
+/-- Every point on `p256Curve` is annihilated by `p256N`. -/
+theorem p256N_smul (P : P256Point) : p256N • P = 0 := by
+  have h0 := congrArg Subtype.val (nsmul_p256N ⟨P, mem_zmultiples_G P⟩)
+  simpa only [AddSubgroup.coe_nsmul, ZeroMemClass.coe_zero] using h0
 
 /-- Canonical bit-string encoding of `P256Subgroup` elements via `encRawPoint`. -/
 @[expose] def encodeSubgroup (_ : Unit) (P : P256Subgroup) : List Bool :=
@@ -558,5 +611,52 @@ theorem computableInPolyTime_wordSmul :
   computableInPolyTime_generator := .const (encodeSubgroup () subgroupGenerator)
   computableInPolyTime_add := computableInPolyTime_wordAdd
   computableInPolyTime_smul := computableInPolyTime_wordSmul
+
+/-- Polynomial-time membership test for canonical `encRawPoint`-encoded elements of
+`P256Subgroup`: because `p256Curve` has cofactor `1` (`zmultiples_G_eq_top`), verifying canonical
+encoding, reduced coordinates `< p256P`, and the short-Weierstrass curve equation suffices. -/
+@[expose] def isElemSubgroup (p : Unit × List Bool) : Bool :=
+  isOnShortWeierstrassRaw p256P p256ANat p256BNat p
+
+/-- Canonical decoder for `encRawPoint`-encoded `P256Subgroup` elements, rejecting every
+non-canonical or off-curve word. -/
+def decodeSubgroup : Unit → List Bool → Option P256Subgroup :=
+  decodeCofactorOneSubgroup (p := p256P) (aNat := p256ANat) (bNat := p256BNat)
+    rfl rfl rfl natCast_p256ANat.symm rfl mem_zmultiples_G
+
+/-- `decodeSubgroup` accepts only canonical encodings of `P256Subgroup` elements. -/
+theorem encode_eq_of_decodeSubgroup_eq_some {d : Unit} {w : List Bool} {x : P256Subgroup}
+    (h : decodeSubgroup d w = some x) : w = encodeSubgroup d x :=
+  encode_eq_of_decodeCofactorOneSubgroup_eq_some h
+
+/-- Every encoded `P256Subgroup` element passes `isElemSubgroup`. -/
+theorem isElemSubgroup_encode (d : Unit) (x : P256Subgroup) :
+    isElemSubgroup (d, encodeSubgroup d x) = true :=
+  isOnShortWeierstrassRaw_encode rfl rfl rfl natCast_p256ANat.symm rfl d x.val
+
+/-- Decoding an encoded `P256Subgroup` element recovers it. -/
+theorem decodeSubgroup_encode (d : Unit) (x : P256Subgroup) :
+    decodeSubgroup d (encodeSubgroup d x) = some x :=
+  decodeCofactorOneSubgroup_encode rfl rfl rfl natCast_p256ANat.symm rfl mem_zmultiples_G d x
+
+/-- `(decodeSubgroup d w).isSome` agrees with `isElemSubgroup (d, w)`. -/
+@[simp] theorem isSome_decodeSubgroup_eq_isElemSubgroup (p : Unit × List Bool) :
+    (decodeSubgroup p.1 p.2).isSome = isElemSubgroup p :=
+  isSome_decodeCofactorOneSubgroup_eq rfl rfl rfl natCast_p256ANat.symm rfl mem_zmultiples_G p
+
+/-- `isElemSubgroup` is computable in polynomial time. -/
+theorem computableInPolyTime_isElemSubgroup :
+    ComputableInPolyTime isElemSubgroup (encProd encUnit encBits) encBool :=
+  computableInPolyTime_isOnShortWeierstrassRaw p256P p256ANat p256BNat
+
+/-- NIST P-256 (`P256Subgroup`) packaged as a `Cslib.Crypto.DecodablePrimeOrderGroupFamily`. -/
+@[expose] def p256DecodableGroupFamily : Cslib.Crypto.DecodablePrimeOrderGroupFamily where
+  toPrimeOrderGroupFamily := p256GroupFamily
+  decode := decodeSubgroup
+  decode_encode := decodeSubgroup_encode
+  encode_eq_of_decode_eq_some := encode_eq_of_decodeSubgroup_eq_some
+  computableInPolyTime_isElem :=
+    computableInPolyTime_isElemSubgroup.of_enc_eq fun p =>
+      congrArg encBool (isSome_decodeSubgroup_eq_isElemSubgroup p)
 
 end Cslib.Crypto.P256

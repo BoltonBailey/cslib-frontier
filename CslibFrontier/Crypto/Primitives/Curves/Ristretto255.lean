@@ -39,7 +39,8 @@ instantiate both `Cslib.Crypto.PrimeOrderGroupFamily` (`Cslib.Crypto.ristretto25
   RFC 9496 Section 4.3.1 canonical decoding.
 * `Cslib.Crypto.Ristretto255.encodeBits`, `Cslib.Crypto.Ristretto255.decodeBits`,
   `Cslib.Crypto.Ristretto255.isElemBits`, `Cslib.Crypto.Ristretto255.addBits`,
-  `Cslib.Crypto.Ristretto255.smulBits`: 256-bit encodings and polynomial-time group operations.
+  `Cslib.Crypto.Ristretto255.smulBits`, `Cslib.Crypto.Ristretto255.encodeAffineIfSubgroup`:
+  256-bit encodings, polynomial-time group operations, and affine prime-order subgroup encoder.
 * `Cslib.Crypto.ristretto255GroupFamily`, `Cslib.Crypto.ristretto255DecodableGroupFamily`:
   canonical `PrimeOrderGroupFamily` and `DecodablePrimeOrderGroupFamily` instances.
 
@@ -49,10 +50,12 @@ instantiate both `Cslib.Crypto.PrimeOrderGroupFamily` (`Cslib.Crypto.ristretto25
   4-torsion cosets.
 * `Cslib.Crypto.Ristretto255.decode_encode`, `Cslib.Crypto.Ristretto255.encode_of_decode_eq_some`:
   canonical round-trip laws for 32-byte RFC 9496 serialization.
-* `Cslib.Crypto.Ristretto255.computableInPolyTime_isElemBits`,
+* `Cslib.Crypto.Ristretto255.computableInPolyTime_sqrtRatioM1Nat`,
+  `Cslib.Crypto.Ristretto255.computableInPolyTime_isElemBits`,
   `Cslib.Crypto.Ristretto255.computableInPolyTime_addBits`,
-  `Cslib.Crypto.Ristretto255.computableInPolyTime_smulBits`: polynomial-time computability
-  certificates for `ristretto255`.
+  `Cslib.Crypto.Ristretto255.computableInPolyTime_smulBits`,
+  `Cslib.Crypto.Ristretto255.computableInPolyTime_encodeAffineIfSubgroup`: polynomial-time
+  computability certificates for `ristretto255`.
 
 ## References
 
@@ -986,8 +989,9 @@ private lemma pt_isOdd {f : α → ℕ} (hf : ComputableInPolyTime f enc encNat)
 
 end
 
+/-- `sqrtRatioM1Nat` is computable in polynomial time. -/
 @[local fun_prop]
-private lemma computableInPolyTime_sqrtRatioM1Nat :
+theorem computableInPolyTime_sqrtRatioM1Nat :
     ComputableInPolyTime (fun p : ℕ × ℕ => sqrtRatioM1Nat p.1 p.2)
       (encProd encNat encNat) (encProd encBool encNat) := by
   have heqOr_fn : ComputableInPolyTime
@@ -1269,6 +1273,94 @@ theorem computableInPolyTime_smulBits :
   polyTime_smulBits_aux decodeToExt encodeExtNat (extScalarMulLoop 253) extZero
     computableInPolyTime_decodeToExtTuple (computableInPolyTime_extScalarMulLoopTuple 253)
     computableInPolyTime_encodeExtTuple
+
+/-- Given canonical affine coordinates `(x, y)` of a point on `edwards25519`, check prime-order
+subgroup membership `ell25519 • (x, y) = 0` via extended coordinates and return its canonical
+256-bit `ristretto255` encoding if it belongs to `Ed25519Subgroup`, or `none` otherwise. -/
+@[expose] def encodeAffineIfSubgroup (q : ℕ × ℕ) : Option (List Bool) :=
+  let E : ExtPoint := ⟨q.1, q.2, 1, fpMul q.1 q.2⟩
+  if extEq (extScalarMulBits 253 ell25519 E) extZero then
+    some (Cslib.BitString.lowBits 256 (encodeExtNat E))
+  else none
+
+/-- Exact specification of `encodeAffineIfSubgroup` on canonical coordinates `(Q.x.val, Q.y.val)`
+of an affine `Ed25519Point`: succeeds iff `Q ∈ Ed25519Subgroup`, returning
+`encodeBits (ed25519SubgroupEquivRistretto ⟨Q, hQ⟩)`. -/
+theorem encodeAffineIfSubgroup_eq_some_iff (Q : Ed25519Point) (w : List Bool) :
+    encodeAffineIfSubgroup (Q.x.val, Q.y.val) = some w ↔
+      ∃ hQ : Q ∈ AddSubgroup.zmultiples Ed25519.basePoint,
+        w = encodeBits (ed25519SubgroupEquivRistretto ⟨Q, hQ⟩) := by
+  have hrep : (extOfAffine Q).Represents Q := extOfAffine_represents Q
+  have hmul_rep := extScalarMulBits_represents ell25519_lt_two_pow_253 hrep
+  have heq_iff :
+      extEq (extScalarMulBits 253 ell25519 (extOfAffine Q)) extZero = true ↔
+        Q ∈ AddSubgroup.zmultiples Ed25519.basePoint := by
+    rw [extEq_iff_eq hmul_rep extZero_represents, mem_ed25519Subgroup_iff]
+  change (if extEq (extScalarMulBits 253 ell25519 (extOfAffine Q)) extZero = true then
+      some (Cslib.BitString.lowBits 256 (encodeExtNat (extOfAffine Q))) else none) = some w ↔ _
+  split_ifs with hchk
+  · have hQ : Q ∈ AddSubgroup.zmultiples Ed25519.basePoint := heq_iff.mp hchk
+    simp only [Option.some.injEq]
+    constructor
+    · intro hw
+      refine ⟨hQ, hw.symm.trans ?_⟩
+      rw [encodeBits, ed25519SubgroupEquivRistretto_apply, encodeField_quotientMk, encodePointNat]
+    · rintro ⟨_, rfl⟩
+      rw [encodeBits, ed25519SubgroupEquivRistretto_apply, encodeField_quotientMk, encodePointNat]
+  · constructor
+    · intro h
+      cases h
+    · rintro ⟨hQ, _⟩
+      exact absurd (heq_iff.mpr hQ) hchk
+
+private lemma polyTime_encodeAffineIfSubgroup_aux
+    (enc : ExtPoint → ℕ)
+    (loop : ℕ → ExtPoint → ExtPoint → ExtPoint) (z0 : ExtPoint)
+    (hloop : ComputableInPolyTime
+      (fun p : ℕ × ExtTuple × ExtTuple =>
+        extToTuple (loop p.1 (extOfTuple p.2.1) (extOfTuple p.2.2)))
+      (encProd encNat (encProd encExtTuple encExtTuple)) encExtTuple)
+    (henc : ComputableInPolyTime (fun t => enc (extOfTuple t)) encExtTuple encNat) :
+    ComputableInPolyTime
+      (fun q : ℕ × ℕ =>
+        let E : ExtPoint := ⟨q.1, q.2, 1, fpMul q.1 q.2⟩
+        if extEq (loop ell25519 z0 E) z0 then
+          some (Cslib.BitString.lowBits 256 (enc E))
+        else none)
+      (encProd encNat encNat) (encSilentOption encBits) := by
+  have hE : ComputableInPolyTime (fun q : ℕ × ℕ => (q.1, q.2, 1, fpMul q.1 q.2))
+      (encProd encNat encNat) encExtTuple :=
+    pt_extTuple (by polytime) (by polytime) (.const 1) (pt_fpMul (by polytime) (by polytime))
+  have hmul : ComputableInPolyTime
+      (fun q : ℕ × ℕ => extToTuple (loop ell25519 z0 ⟨q.1, q.2, 1, fpMul q.1 q.2⟩))
+      (encProd encNat encNat) encExtTuple :=
+    (hloop.comp ((ComputableInPolyTime.const ell25519).prod
+      ((ComputableInPolyTime.const (extToTuple z0)).prod hE))).of_enc_eq fun q =>
+        congrArg (fun E => encExtTuple (extToTuple E))
+          (congrArg₂ (loop ell25519) (extOfTuple_extToTuple z0).symm rfl)
+  have hchk_fn : ComputableInPolyTime
+      (fun t : ExtTuple =>
+        decide (fpMul t.1 z0.Z = fpMul z0.X t.2.2.1) &&
+          decide (fpMul t.2.1 z0.Z = fpMul z0.Y t.2.2.1))
+      encExtTuple encBool := by polytime [fpMul]
+  have hchk : ComputableInPolyTime
+      (fun q : ℕ × ℕ => extEq (loop ell25519 z0 ⟨q.1, q.2, 1, fpMul q.1 q.2⟩) z0)
+      (encProd encNat encNat) encBool :=
+    (hchk_fn.comp hmul).of_enc_eq fun q => by
+      simp only [Function.comp_apply, extEq, extToTuple, beq_eq_decide]
+  have hbits : ComputableInPolyTime
+      (fun q : ℕ × ℕ => Cslib.BitString.lowBits 256 (enc ⟨q.1, q.2, 1, fpMul q.1 q.2⟩))
+      (encProd encNat encNat) encBits :=
+    (pt_lowBits_const 256 (henc.comp hE)).of_enc_eq fun _ => rfl
+  exact (hchk.ite' ((ComputableInPolyTime.optionSome encBits).comp hbits)
+    (.const none)).of_enc_eq fun _ => rfl
+
+/-- `encodeAffineIfSubgroup` is computable in polynomial time. -/
+theorem computableInPolyTime_encodeAffineIfSubgroup :
+    ComputableInPolyTime encodeAffineIfSubgroup
+      (encProd encNat encNat) (encSilentOption encBits) :=
+  polyTime_encodeAffineIfSubgroup_aux encodeExtNat (extScalarMulLoop 253) extZero
+    (computableInPolyTime_extScalarMulLoopTuple 253) computableInPolyTime_encodeExtTuple
 
 end PolyTime
 

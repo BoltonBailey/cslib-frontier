@@ -30,8 +30,9 @@ equivalence relation `RistrettoRel`, and the prime-order quotient group
   RFC 9496 Sections 4.1–4.2 constant and ratio square-root algorithm.
 * `Cslib.Crypto.Ristretto255.fourTorsion`, `Cslib.Crypto.Ristretto255.evenSubgroup`,
   `Cslib.Crypto.Ristretto255.RistrettoRel`, `Cslib.Crypto.Ristretto255.RistrettoPoint`,
-  `Cslib.Crypto.Ristretto255.generator`: 4-torsion subgroup, even subgroup, equivalence relation,
-  prime-order quotient group, and canonical generator.
+  `Cslib.Crypto.Ristretto255.generator`, `Cslib.Crypto.Ristretto255.ed25519SubgroupEquivRistretto`:
+  4-torsion subgroup, even subgroup, equivalence relation, prime-order quotient group, canonical
+  generator, and explicit isomorphism from `Ed25519.Ed25519Subgroup`.
 
 ## Main results
 
@@ -40,7 +41,9 @@ equivalence relation `RistrettoRel`, and the prime-order quotient group
   with cosets of `fourTorsion`.
 * `Cslib.Crypto.Ristretto255.mem_evenSubgroup_iff_isSquare`: algebraic characterization of
   `evenSubgroup`.
-* `Cslib.Crypto.Ristretto255.natCard_ristrettoPoint`: exact prime cardinality `ell25519`.
+* `Cslib.Crypto.Ristretto255.natCard_ristrettoPoint`,
+  `Cslib.Crypto.Ristretto255.uCoord_toWeierstrass_eq_zero_iff`: exact prime cardinality `ell25519`
+  and coincidence of zero Montgomery `u`-coordinate with the identity on `Ed25519Subgroup`.
 
 ## References
 
@@ -772,5 +775,84 @@ theorem generator_ne_zero : generator ≠ 0 := by
       (by decide)
   · exact absurd (Nat.mod_eq_zero_of_dvd ((ZMod.natCast_eq_zero_iff basePointYNat p25519).mp hy))
       (by decide)
+
+/-! ### Explicit isomorphism `Ed25519Subgroup ≃+ RistrettoPoint` -/
+
+/-- `Ed25519Subgroup` is contained in `evenSubgroup`. -/
+theorem ed25519Subgroup_le_evenSubgroup :
+    AddSubgroup.zmultiples Ed25519.basePoint ≤ evenSubgroup := by
+  rw [AddSubgroup.zmultiples_le]
+  exact basePoint_mem_evenSubgroup
+
+private theorem ed25519Subgroup_inter_fourTorsion {P : Ed25519Point}
+    (hsub : P ∈ AddSubgroup.zmultiples Ed25519.basePoint) (h4 : P ∈ fourTorsion) : P = 0 := by
+  have h4P : 4 • P = 0 := by
+    obtain ⟨k, rfl⟩ := AddSubgroup.mem_zmultiples_iff.mp h4
+    rw [← natCast_zsmul, ← mul_zsmul, mul_comm, mul_zsmul, natCast_zsmul,
+      four_smul_fourTorsionPoint, zsmul_zero]
+  have hellP : ell25519 • P = 0 := (mem_ed25519Subgroup_iff P).mp hsub
+  have hid : ((3 * ell25519 + 1) / 4) * 4 = 3 * ell25519 + 1 := by decide
+  calc P = (3 * ell25519 + 1) • P := by
+        rw [add_nsmul, mul_nsmul', hellP, smul_zero, one_nsmul, zero_add]
+    _ = ((3 * ell25519 + 1) / 4) • (4 • P) := by
+          conv_lhs => rw [← hid, mul_nsmul']
+    _ = 0 := by rw [h4P, smul_zero]
+
+private def ed25519ToRistrettoHom : Ed25519Subgroup →+ RistrettoPoint :=
+  quotientMk.comp (AddSubgroup.inclusion ed25519Subgroup_le_evenSubgroup)
+
+private theorem ed25519ToRistrettoHom_bijective : Function.Bijective ed25519ToRistrettoHom := by
+  have hinj : Function.Injective ed25519ToRistrettoHom := by
+    intro P Q h
+    have hsub : Q.val - P.val ∈ fourTorsion :=
+      (ristrettoRel_iff_sub_mem_fourTorsion _ _).mp
+        ((quotientMk_eq_iff_ristrettoRel _ _).mp h)
+    have h0 := ed25519Subgroup_inter_fourTorsion (sub_mem Q.property P.property) hsub
+    exact Subtype.ext (sub_eq_zero.mp h0).symm
+  have _ : Finite Ed25519Subgroup :=
+    Nat.finite_of_card_ne_zero (by rw [natCard_ed25519Subgroup]; exact ell25519_prime.ne_zero)
+  have _ : Finite RistrettoPoint :=
+    Nat.finite_of_card_ne_zero (by rw [natCard_ristrettoPoint]; exact ell25519_prime.ne_zero)
+  have _ : Fintype Ed25519Subgroup := Fintype.ofFinite Ed25519Subgroup
+  have _ : Fintype RistrettoPoint := Fintype.ofFinite RistrettoPoint
+  have hcard : Fintype.card Ed25519Subgroup = Fintype.card RistrettoPoint := by
+    rw [← Nat.card_eq_fintype_card, ← Nat.card_eq_fintype_card,
+      natCard_ed25519Subgroup, natCard_ristrettoPoint]
+  exact (Fintype.bijective_iff_injective_and_card _).mpr ⟨hinj, hcard⟩
+
+/-- Explicit additive group isomorphism between the Curve25519 prime-order subgroup
+`Ed25519.Ed25519Subgroup` and `Ristretto255.RistrettoPoint`. -/
+noncomputable def ed25519SubgroupEquivRistretto : Ed25519Subgroup ≃+ RistrettoPoint :=
+  AddEquiv.ofBijective ed25519ToRistrettoHom ed25519ToRistrettoHom_bijective
+
+/-- `ed25519SubgroupEquivRistretto` acts as `quotientMk` via `ed25519Subgroup_le_evenSubgroup`. -/
+@[simp, scoped grind =] theorem ed25519SubgroupEquivRistretto_apply (P : Ed25519Subgroup) :
+    ed25519SubgroupEquivRistretto P =
+      quotientMk ⟨P.val, ed25519Subgroup_le_evenSubgroup P.property⟩ := by rfl
+
+/-- `ed25519SubgroupEquivRistretto` maps `Ed25519.basePoint` to `Ristretto255.generator`. -/
+@[scoped grind =] theorem ed25519SubgroupEquivRistretto_basePoint :
+    ed25519SubgroupEquivRistretto ⟨Ed25519.basePoint, AddSubgroup.mem_zmultiples _⟩ =
+      generator := by rfl
+
+/-- On the Curve25519 prime-order subgroup `Ed25519Subgroup`, having zero Montgomery
+`u`-coordinate coincides with being the identity in `RistrettoPoint` (`order2Point` lies outside
+the prime-order subgroup). -/
+theorem uCoord_toWeierstrass_eq_zero_iff (P : Ed25519Subgroup) :
+    uCoord (toWeierstrass P.val) = 0 ↔ ed25519SubgroupEquivRistretto P = 0 := by
+  rw [map_eq_zero_iff ed25519SubgroupEquivRistretto ed25519SubgroupEquivRistretto.injective,
+    uCoord_toWeierstrass_eq_zero_iff_zero_or_order2]
+  constructor
+  · rintro (h0 | h2)
+    · exact Subtype.ext h0
+    · exfalso
+      have hord4 : order2Point ∈ fourTorsion := (mem_fourTorsion_iff order2Point).mpr (Or.inl rfl)
+      have h0 := ed25519Subgroup_inter_fourTorsion (h2 ▸ P.property) hord4
+      have hy := congrArg Ed25519Point.y h0
+      simp only [order2Point, zero_y] at hy
+      exact two_ne_zero_fp25519 (by linear_combination -hy)
+  · intro h
+    left
+    exact congrArg Subtype.val h
 
 end Cslib.Crypto.Ristretto255

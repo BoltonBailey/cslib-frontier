@@ -41,9 +41,10 @@ by pairs of natural numbers for BLS12-381 `E₂`).
 * `Cslib.Crypto.ShortWeierstrassRaw.primeFieldOps`, `primeFieldSpec`, `primeFieldPPT`: canonical
   prime-field instantiation for `ZMod p` in `ℕ`.
 * `Cslib.Crypto.ShortWeierstrassRaw.toRaw`, `rawNorm`, `rawAdd`, `rawSmul`, `rawSmulAux`,
-  `wordAdd`, `wordSmul`, `isOnShortWeierstrassRaw`: generic coordinate extraction, short-Weierstrass
-  point addition, MSB-first and fuel-bounded LSB-first scalar multiplication, word-level group
-  operations, and canonical on-curve membership check.
+  `wordAdd`, `wordSmul`, `isOnShortWeierstrassRaw`, `decodeCofactorOneSubgroup`: generic coordinate
+  extraction, short-Weierstrass point addition, MSB-first and fuel-bounded LSB-first scalar
+  multiplication, word-level group operations, canonical on-curve membership check, and cofactor-1
+  subgroup decoding.
 
 ## Main results
 
@@ -55,8 +56,11 @@ by pairs of natural numbers for BLS12-381 `E₂`).
   `WeierstrassCurve.Affine.Point` group law.
 * `Cslib.Crypto.ShortWeierstrassRaw.length_encRawPoint_of_bounded`, `computableInPolyTime_rawNorm`,
   `computableInPolyTime_rawAdd`, `computableInPolyTime_wordAdd`, `computableInPolyTime_wordSmul`,
-  `computableInPolyTime_isOnShortWeierstrassRaw`: encoded-length bounds and polynomial-time
-  certificates for curve addition, scalar multiplication, and canonical on-curve membership.
+  `computableInPolyTime_isOnShortWeierstrassRaw`,
+  `Cslib.Crypto.ShortWeierstrassRaw.decodeCofactorOneSubgroup_encode`,
+  `Cslib.Crypto.ShortWeierstrassRaw.encode_eq_of_decodeCofactorOneSubgroup_eq_some`: encoded-length
+  bounds, polynomial-time certificates for curve arithmetic and membership, and cofactor-1 subgroup
+  decode round-trip and canonicality laws.
 -/
 
 public section
@@ -827,5 +831,115 @@ theorem computableInPolyTime_isOnShortWeierstrassRaw (p a b : ℕ) :
   have _ := henc
   have _ := hcheck
   realize_ppt [isOnShortWeierstrassRaw]
+
+/-! ### Generic cofactor-1 prime-field short-Weierstrass subgroup decoder -/
+
+/-- Canonical decoder for `encRawPoint`-encoded elements of a cofactor-1 prime-field
+short-Weierstrass curve `y² = x³ + a x + b` over `ZMod p`, rejecting every non-canonical or
+off-curve word. -/
+def decodeCofactorOneSubgroup {p aNat bNat : ℕ} [Fact p.Prime] {W : WeierstrassCurve (ZMod p)}
+    [W.IsElliptic] (ha₁ : W.a₁ = 0) (ha₂ : W.a₂ = 0) (ha₃ : W.a₃ = 0)
+    (ha₄ : W.a₄ = (aNat : ZMod p)) (ha₆ : W.a₆ = (bNat : ZMod p))
+    {G : W.toAffine.Point} (hmem : ∀ P, P ∈ AddSubgroup.zmultiples G)
+    (_ : Unit) (w : List Bool) : Option (AddSubgroup.zmultiples G) :=
+  if h : isOnShortWeierstrassRaw p aNat bNat ((), w) = true then
+    match hraw : (decRawPoint Decoder.nat).decode w with
+    | none => some 0
+    | some P =>
+      have hcurve : P.x < p ∧ P.y < p ∧
+          P.y * P.y % p = (P.x * P.x * P.x + aNat * P.x + bNat) % p := by
+        simp only [isOnShortWeierstrassRaw, hraw, Bool.and_eq_true, decide_eq_true_eq] at h
+        exact h.2
+      have hEq : W.toAffine.Equation (P.x : ZMod p) (P.y : ZMod p) := by
+        rw [WeierstrassCurve.Affine.equation_iff]
+        simp only [WeierstrassCurve.toAffine, ha₁, ha₂, ha₃, ha₄, ha₆, zero_mul, add_zero]
+        have hcast := (ZMod.natCast_eq_natCast_iff' _ _ p).mpr hcurve.2.2
+        simpa [pow_two, pow_succ, Nat.cast_add, Nat.cast_mul] using hcast
+      let pt : W.toAffine.Point :=
+        .some (P.x : ZMod p) (P.y : ZMod p)
+          (WeierstrassCurve.Affine.equation_iff_nonsingular.mp hEq)
+      some ⟨pt, hmem pt⟩
+  else none
+
+/-- `decodeCofactorOneSubgroup` accepts only canonical `encRawPoint` encodings. -/
+theorem encode_eq_of_decodeCofactorOneSubgroup_eq_some {p aNat bNat : ℕ} [Fact p.Prime]
+    {W : WeierstrassCurve (ZMod p)} [W.IsElliptic]
+    {ha₁ : W.a₁ = 0} {ha₂ : W.a₂ = 0} {ha₃ : W.a₃ = 0}
+    {ha₄ : W.a₄ = (aNat : ZMod p)} {ha₆ : W.a₆ = (bNat : ZMod p)}
+    {G : W.toAffine.Point} {hmem : ∀ P, P ∈ AddSubgroup.zmultiples G}
+    {d : Unit} {w : List Bool} {x : AddSubgroup.zmultiples G}
+    (h : decodeCofactorOneSubgroup ha₁ ha₂ ha₃ ha₄ ha₆ hmem d w = some x) :
+    w = encRawPoint ℕ encNat (toRaw ZMod.val x.val) := by
+  by_cases he : isOnShortWeierstrassRaw p aNat bNat ((), w) = true
+  · simp only [decodeCofactorOneSubgroup, he, ↓reduceDIte] at h
+    split at h
+    · next hraw =>
+      cases h
+      simp only [isOnShortWeierstrassRaw, hraw, Bool.and_eq_true, beq_iff_eq] at he
+      exact he.1.symm
+    · next P hraw =>
+      cases h
+      simp only [isOnShortWeierstrassRaw, hraw, Bool.and_eq_true, beq_iff_eq,
+        decide_eq_true_eq] at he
+      refine he.1.symm.trans (congrArg (encRawPoint ℕ encNat) ?_)
+      simp [toRaw, ZMod.val_natCast_of_lt he.2.1, ZMod.val_natCast_of_lt he.2.2.1]
+  · simp [decodeCofactorOneSubgroup, he] at h
+
+/-- Every encoded point on a short-Weierstrass curve over `ZMod p` passes
+`isOnShortWeierstrassRaw`. -/
+theorem isOnShortWeierstrassRaw_encode {p aNat bNat : ℕ} [NeZero p]
+    {W : WeierstrassCurve (ZMod p)} (ha₁ : W.a₁ = 0) (ha₂ : W.a₂ = 0) (ha₃ : W.a₃ = 0)
+    (ha₄ : W.a₄ = (aNat : ZMod p)) (ha₆ : W.a₆ = (bNat : ZMod p))
+    (d : Unit) (P : W.toAffine.Point) :
+    isOnShortWeierstrassRaw p aNat bNat (d, encRawPoint ℕ encNat (toRaw ZMod.val P)) = true := by
+  cases P with
+  | zero =>
+    have h0 : toRaw (W := W) ZMod.val .zero = none := rfl
+    simp only [isOnShortWeierstrassRaw, h0, (decRawPoint Decoder.nat).decode_enc,
+      beq_self_eq_true, Bool.true_and]
+  | some x y hns =>
+    have heq := (WeierstrassCurve.Affine.equation_iff x y).mp hns.1
+    simp only [WeierstrassCurve.toAffine, ha₁, ha₂, ha₃, ha₄, ha₆, zero_mul, add_zero] at heq
+    have hmod : y.val * y.val % p = (x.val * x.val * x.val + aNat * x.val + bNat) % p := by
+      rw [← ZMod.natCast_eq_natCast_iff']
+      simpa [pow_two, pow_succ, Nat.cast_add, Nat.cast_mul, ZMod.natCast_zmod_val] using heq
+    simp only [isOnShortWeierstrassRaw, (decRawPoint Decoder.nat).decode_enc, toRaw_some,
+      beq_self_eq_true, Bool.true_and, decide_eq_true_eq]
+    exact ⟨ZMod.val_lt x, ZMod.val_lt y, hmod⟩
+
+/-- Decoding an encoded subgroup element recovers it. -/
+theorem decodeCofactorOneSubgroup_encode {p aNat bNat : ℕ} [Fact p.Prime]
+    {W : WeierstrassCurve (ZMod p)} [W.IsElliptic]
+    (ha₁ : W.a₁ = 0) (ha₂ : W.a₂ = 0) (ha₃ : W.a₃ = 0)
+    (ha₄ : W.a₄ = (aNat : ZMod p)) (ha₆ : W.a₆ = (bNat : ZMod p))
+    {G : W.toAffine.Point} (hmem : ∀ P, P ∈ AddSubgroup.zmultiples G)
+    (d : Unit) (x : AddSubgroup.zmultiples G) :
+    decodeCofactorOneSubgroup ha₁ ha₂ ha₃ ha₄ ha₆ hmem d
+      (encRawPoint ℕ encNat (toRaw ZMod.val x.val)) = some x := by
+  cases h : decodeCofactorOneSubgroup ha₁ ha₂ ha₃ ha₄ ha₆ hmem d
+      (encRawPoint ℕ encNat (toRaw ZMod.val x.val)) with
+  | none =>
+    simp only [decodeCofactorOneSubgroup,
+      isOnShortWeierstrassRaw_encode ha₁ ha₂ ha₃ ha₄ ha₆ () x.val, ↓reduceDIte] at h
+    split at h <;> cases h
+  | some y =>
+    have henc := encode_eq_of_decodeCofactorOneSubgroup_eq_some h
+    exact congrArg some (Subtype.ext (toRaw_injective (ZMod.val_injective p)
+      ((encRawPoint ℕ encNat).injective henc.symm)))
+
+/-- `(decodeCofactorOneSubgroup ... q.1 q.2).isSome` agrees with
+`isOnShortWeierstrassRaw p aNat bNat q`. -/
+@[simp] theorem isSome_decodeCofactorOneSubgroup_eq {p aNat bNat : ℕ} [Fact p.Prime]
+    {W : WeierstrassCurve (ZMod p)} [W.IsElliptic]
+    (ha₁ : W.a₁ = 0) (ha₂ : W.a₂ = 0) (ha₃ : W.a₃ = 0)
+    (ha₄ : W.a₄ = (aNat : ZMod p)) (ha₆ : W.a₆ = (bNat : ZMod p))
+    {G : W.toAffine.Point} (hmem : ∀ P, P ∈ AddSubgroup.zmultiples G) (q : Unit × List Bool) :
+    (decodeCofactorOneSubgroup ha₁ ha₂ ha₃ ha₄ ha₆ hmem q.1 q.2).isSome =
+      isOnShortWeierstrassRaw p aNat bNat q := by
+  rcases q with ⟨⟨⟩, w⟩
+  by_cases h : isOnShortWeierstrassRaw p aNat bNat ((), w) = true
+  · simp only [decodeCofactorOneSubgroup, h, ↓reduceDIte]
+    split <;> rfl
+  · simp [decodeCofactorOneSubgroup, h]
 
 end Cslib.Crypto.ShortWeierstrassRaw
