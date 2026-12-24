@@ -34,13 +34,18 @@ Kernel-checked (`decide` / `decide +kernel` / `rfl`, zero `native_decide`) test 
      `NoiseXXScheme.honestExec`.
    * Concrete `NK` initiator-key independence (`peerStatic = none`) and concrete interactive
      `writeMessage`/`readMessage` omitted-`MixHash` transcript-binding separation on `Noise_XX`.
-2. **Signal PQXDH (`Spec`)**:
+2. **Signal PQXDH (`Spec`, RFC 7748 Sections 5 and 6.1, RFC 5869 Sections 2.2-2.3, Signal PQXDH
+   Revision 3 Sections 3.3-3.4)**:
    * Canonical framing lengths (`pqxdhCurve25519Prefix`, `pqxdhDefaultSalt`, `pqxdhDefaultInfo`,
      `pqxdhAD`, 160-byte 3-DH and 192-byte 4-DH `pqxdhKeyMaterial`).
    * Exact 32-byte `HKDF-SHA-256` Signal PQXDH shared-secret test vectors (`pqxdhDeriveSK`) for
      both 3-DH and 4-DH modes verified directly in the Lean kernel (`decide +kernel`), plus
      AD identity separation and 1-bit tamper sensitivity on both classical (`OPK_B`) and
      post-quantum (`SS_PQ`) inputs.
+   * End-to-end `pqxdhInitiatorBytes`/`pqxdhResponderBytes` 3-DH and 4-DH agreement (including
+     3-DH `hdr.usedOPK = false` agreement when Bob holds an unused `opkBSk`), `usedOPK` mismatch
+     rejection, RFC 7748 Section 6.1 low-order Curve25519 torsion rejection across all 4 canonical
+     low-order `u`-coordinates, and 32-byte key and `ssPQ` length validation.
 
 3. **Growing-parameter `schnorrGroups` Noise compiler efficiency & boundary witnesses**:
    * Instantiates `NoiseCompilerFamilyCtx schnorrGroups` (zero `ComputableInPolyTime.of_finite`)
@@ -54,15 +59,19 @@ Kernel-checked (`decide` / `decide +kernel` / `rfl`, zero `native_decide`) test 
      `noisePatternIK`.
 4. **Growing-parameter `schnorrGroups` Signal PQXDH efficiency & boundary witnesses**:
    * Instantiates `PQXDHEncCtx schnorrGroups pqxdhSchnorrScheme` (zero
-     `ComputableInPolyTime.of_finite`) and certifies all 10 uniform `(1^n, d)` strict-PPT and
-     strict oracle-PPT PQXDH reduction certificates (including `DDHDistinguisher.IsPPT` with
-     `schnorrGroups.DDH` scoped strictly to the `Negligible` consequence, unary-linear reply cap
-     `p.secParam`, and `OracleCodec.run_functionOracle_toWord`), explicit `min` hybrid security
-     bounds (`pqxdh_hybrid_keyInd_adv_le` for all `useOPK : Bool`), bundle authentication,
-     omitted-signature MITM, and omitted-AD identity-misbinding witnesses.
+     `ComputableInPolyTime.of_finite`) with a compressing 1-bit-tag AEAD and certifies all 10
+     uniform `(1^n, d)` strict-PPT and strict oracle-PPT PQXDH reduction certificates (including
+     `DDHDistinguisher.IsPPT` with `schnorrGroups.DDH` scoped strictly to the `Negligible`
+     consequence, unary-linear reply cap `p.secParam`, and `OracleCodec.run_functionOracle_toWord`),
+     explicit `min` hybrid security bounds (`pqxdh_hybrid_keyInd_adv_le` for all `useOPK : Bool`),
+     bundle authentication, omitted-signature MITM, omitted-AD identity-misbinding + pointwise
+     AEAD rejection, compressing-tag AD collision (`|CT| = 4 < 121 = |AD|`), algebraic `usedOPK`
+     gating, and `ZMod 14` non-zero-`spkB` cofactor-torsion misbinding witnesses.
    * Negative boundary witnesses: fixed-group `ZMod 7` brute-force `IsPPTOn` collapse (paired with
-     constant-group `not_schnorrGroups_ddh_const_d23`) and constant-KDF hybrid
-     key-indistinguishability advantage `1 / 2`.
+     constant-group `not_schnorrGroups_ddh_const_d23`), constant-KDF hybrid and
+     `*InitiatorExperiment` key-indistinguishability advantage `1 / 2`, reject-all `sig.verify`
+     initiator-experiment advantage `1`, and positive distinguishing advantage when `initCiphertext`
+     is exposed alongside `challengeKey`.
 -/
 
 -- This test module exports no public declarations.
@@ -321,6 +330,168 @@ theorem pqxdh_deriveSK_tamper_sensitivity :
     expectedPQXDHSK3DH ≠ expectedPQXDHSK4DH ∧
     pqxdhDeriveSK vecDH1 vecDH2 vecDH3 none vecSSPQFlipped pqxdhDefaultInfo ≠
       expectedPQXDHSK3DH := by
+  decide +kernel
+
+private def rfc7748AliceSk : List Byte :=
+  [0x77, 0x07, 0x6d, 0x0a, 0x73, 0x18, 0xa5, 0x7d,
+    0x3c, 0x16, 0xc1, 0x72, 0x51, 0xb2, 0x66, 0x45,
+    0xdf, 0x4c, 0x2f, 0x87, 0xeb, 0xc0, 0x99, 0x2a,
+    0xb1, 0x77, 0xfb, 0xa5, 0x1d, 0xb9, 0x2c, 0x2a]
+
+private def rfc7748AlicePk : List Byte :=
+  [0x85, 0x20, 0xf0, 0x09, 0x89, 0x30, 0xa7, 0x54,
+    0x74, 0x8b, 0x7d, 0xdc, 0xb4, 0x3e, 0xf7, 0x5a,
+    0x0d, 0xbf, 0x3a, 0x0d, 0x26, 0x38, 0x1a, 0xf4,
+    0xeb, 0xa4, 0xa9, 0x8e, 0xaa, 0x9b, 0x4e, 0x6a]
+
+private def rfc7748BobSk : List Byte :=
+  [0x5d, 0xab, 0x08, 0x7e, 0x62, 0x4a, 0x8a, 0x4b,
+    0x79, 0xe1, 0x7f, 0x8b, 0x83, 0x80, 0x0e, 0xe6,
+    0x6f, 0x3b, 0xb1, 0x29, 0x26, 0x18, 0xb6, 0xfd,
+    0x1c, 0x2f, 0x8b, 0x27, 0xff, 0x88, 0xe0, 0xeb]
+
+private def rfc7748BobPk : List Byte :=
+  [0xde, 0x9e, 0xdb, 0x7d, 0x7b, 0x7d, 0xc1, 0xb4,
+    0xd3, 0x5b, 0x61, 0xc2, 0xec, 0xe4, 0x35, 0x37,
+    0x3f, 0x83, 0x43, 0xc8, 0x5b, 0x78, 0x67, 0x4d,
+    0xad, 0xfc, 0x7e, 0x14, 0x6f, 0x88, 0x2b, 0x4f]
+
+private def expectedRFC7748SK3DH : List Byte :=
+  [0x98, 0x43, 0x73, 0x4c, 0x5f, 0xd4, 0x03, 0x3d,
+    0x1d, 0x50, 0xad, 0x9e, 0xe1, 0x7b, 0x29, 0x29,
+    0x26, 0xb1, 0x8d, 0x3e, 0x52, 0xd3, 0x46, 0x56,
+    0xb1, 0xbe, 0x73, 0x83, 0x3a, 0x4c, 0x6d, 0xbf]
+
+private def expectedRFC7748SK4DH : List Byte :=
+  [0x8b, 0xfa, 0x26, 0x4e, 0xd2, 0xc5, 0x47, 0xa6,
+    0x33, 0xb5, 0x86, 0x6f, 0x7a, 0x45, 0xe7, 0xca,
+    0x64, 0x59, 0xaa, 0x39, 0x1b, 0x5c, 0xa0, 0x39,
+    0xa1, 0x77, 0x1a, 0xb6, 0x7d, 0x52, 0xf3, 0xaf]
+
+private def lowOrderU0 : List Byte := Curve25519.allZero32
+private def lowOrderU1 : List Byte := 0x01 :: List.replicate 31 0x00
+private def lowOrderOrder8A : List Byte :=
+  [0xe0, 0xeb, 0x7a, 0x7c, 0x3b, 0x41, 0xb8, 0xae,
+    0x16, 0x56, 0xe3, 0xfa, 0xf1, 0x9f, 0xc4, 0x6a,
+    0xda, 0x09, 0x8d, 0xeb, 0x9c, 0x32, 0xb1, 0xfd,
+    0x86, 0x62, 0x05, 0x16, 0x5f, 0x49, 0xb8, 0x00]
+private def lowOrderOrder8B : List Byte :=
+  [0x5f, 0x9c, 0x95, 0xbc, 0xa3, 0x50, 0x8c, 0x24,
+    0xb1, 0xd0, 0xb1, 0x55, 0x9c, 0x83, 0xef, 0x5b,
+    0x04, 0x44, 0x5c, 0xc4, 0x58, 0x1c, 0x8e, 0x86,
+    0xd8, 0x22, 0x4e, 0xdd, 0xd0, 0x9f, 0x11, 0x57]
+
+/-- End-to-end 3-DH `pqxdhInitiatorBytes` vector over RFC 7748 Section 6.1 keys
+(`usedOPK = false`). -/
+theorem pqxdhBytes_3dh_initiator_vector :
+    pqxdhInitiatorBytes rfc7748AliceSk rfc7748AliceSk ⟨rfc7748BobPk, rfc7748BobPk, none, ()⟩
+      () vecSSPQ pqxdhDefaultInfo =
+      some (⟨rfc7748AlicePk, rfc7748AlicePk, (), false⟩,
+        ⟨expectedRFC7748SK3DH, pqxdhAD rfc7748AlicePk rfc7748BobPk⟩) := by
+  decide +kernel
+
+/-- End-to-end 3-DH `pqxdhResponderBytes` vector when Bob holds an unused `opkBSk = some ...`
+(`hdr.usedOPK = false`), verifying Bob omits `DH4` and derives `expectedRFC7748SK3DH` rather than
+the 4-DH key `expectedRFC7748SK4DH`. -/
+theorem pqxdhBytes_3dh_responder_unused_opk_vector :
+    expectedRFC7748SK3DH ≠ expectedRFC7748SK4DH ∧
+    pqxdhResponderBytes rfc7748BobSk rfc7748BobSk (some rfc7748BobSk)
+      ⟨rfc7748AlicePk, rfc7748AlicePk, (), false⟩ vecSSPQ pqxdhDefaultInfo =
+      some ⟨expectedRFC7748SK3DH, pqxdhAD rfc7748AlicePk rfc7748BobPk⟩ := by
+  decide +kernel
+
+/-- End-to-end 4-DH `pqxdhResponderBytes` vector (`hdr.usedOPK = true`) and `usedOPK = true`
+rejection when `opkBSk = none`. -/
+theorem pqxdhBytes_4dh_and_missing_opk_rejection_vector :
+    pqxdhResponderBytes rfc7748BobSk rfc7748BobSk none
+      ⟨rfc7748AlicePk, rfc7748AlicePk, (), true⟩ vecSSPQ pqxdhDefaultInfo = none ∧
+    pqxdhResponderBytes rfc7748BobSk rfc7748BobSk (some rfc7748BobSk)
+      ⟨rfc7748AlicePk, rfc7748AlicePk, (), true⟩ vecSSPQ pqxdhDefaultInfo =
+      some ⟨expectedRFC7748SK4DH, pqxdhAD rfc7748AlicePk rfc7748BobPk⟩ := by
+  decide +kernel
+
+/-- Symbolic witness calling `pqxdhBytes_honest_agreement_unused_opk` on concrete 32-byte keys with
+`opkBSk = some rfc7748BobSk`. -/
+theorem pqxdhBytes_unused_opk_agreement_witness :
+    let bundle : PQXDHBytePrekeyBundle Unit :=
+      ⟨Curve25519.x25519KeyGen rfc7748BobSk, Curve25519.x25519KeyGen rfc7748BobSk, none, ()⟩
+    ∃ hdr sess,
+      pqxdhInitiatorBytes rfc7748AliceSk rfc7748AliceSk bundle () vecSSPQ pqxdhDefaultInfo =
+        some (hdr, sess) ∧
+      hdr.usedOPK = false ∧
+      pqxdhResponderBytes rfc7748BobSk rfc7748BobSk (some rfc7748BobSk) hdr vecSSPQ
+        pqxdhDefaultInfo = some sess :=
+  pqxdhBytes_honest_agreement_unused_opk (by decide) (by decide) (by decide) (by decide)
+    (some rfc7748BobSk) () () vecSSPQ (by decide) pqxdhDefaultInfo
+
+/-- RFC 7748 Section 6.1 / Signal PQXDH Sections 3.3-3.4 rejection of all 4 canonical low-order
+Curve25519 `u`-coordinates across initiator prekey bundles and responder initial headers. -/
+theorem pqxdhBytes_low_order_rejection_kernel :
+    let rejectsPoint (bad : List Byte) : Bool :=
+      (pqxdhInitiatorBytes rfc7748AliceSk rfc7748AliceSk ⟨bad, rfc7748BobPk, none, ()⟩ () vecSSPQ
+        pqxdhDefaultInfo).isNone &&
+      (pqxdhInitiatorBytes rfc7748AliceSk rfc7748AliceSk ⟨rfc7748BobPk, bad, none, ()⟩ () vecSSPQ
+        pqxdhDefaultInfo).isNone &&
+      (pqxdhInitiatorBytes rfc7748AliceSk rfc7748AliceSk ⟨rfc7748BobPk, rfc7748BobPk, some bad, ()⟩
+        () vecSSPQ pqxdhDefaultInfo).isNone &&
+      (pqxdhResponderBytes rfc7748BobSk rfc7748BobSk none ⟨bad, rfc7748AlicePk, (), false⟩ vecSSPQ
+        pqxdhDefaultInfo).isNone &&
+      (pqxdhResponderBytes rfc7748BobSk rfc7748BobSk none ⟨rfc7748AlicePk, bad, (), false⟩ vecSSPQ
+        pqxdhDefaultInfo).isNone &&
+      (pqxdhResponderBytes rfc7748BobSk rfc7748BobSk (some rfc7748BobSk)
+        ⟨rfc7748AlicePk, bad, (), true⟩ vecSSPQ pqxdhDefaultInfo).isNone
+    pqxdhX25519 rfc7748AliceSk lowOrderU0 = none ∧
+    rejectsPoint lowOrderU0 = true ∧
+    rejectsPoint lowOrderU1 = true ∧
+    rejectsPoint lowOrderOrder8A = true ∧
+    rejectsPoint lowOrderOrder8B = true := by
+  refine ⟨pqxdhX25519_allZero32_right rfc7748AliceSk, ?_⟩
+  decide +kernel
+
+/-- Rejection of non-32-byte X25519 secret and public keys in `pqxdhInitiatorBytes` and
+`pqxdhResponderBytes`. -/
+theorem pqxdhBytes_invalid_key_length_rejection_kernel :
+    let shortKey := byteRange 0x01 31
+    let longKey := byteRange 0x01 33
+    let bundle3 : PQXDHBytePrekeyBundle Unit := ⟨rfc7748BobPk, rfc7748BobPk, none, ()⟩
+    let hdr3 : PQXDHByteInitialHeader Unit := ⟨rfc7748AlicePk, rfc7748AlicePk, (), false⟩
+    (pqxdhInitiatorBytes shortKey rfc7748AliceSk bundle3 () vecSSPQ pqxdhDefaultInfo).isNone =
+      true ∧
+    (pqxdhInitiatorBytes rfc7748AliceSk longKey bundle3 () vecSSPQ pqxdhDefaultInfo).isNone =
+      true ∧
+    (pqxdhInitiatorBytes rfc7748AliceSk rfc7748AliceSk ⟨shortKey, rfc7748BobPk, none, ()⟩ ()
+      vecSSPQ pqxdhDefaultInfo).isNone = true ∧
+    (pqxdhInitiatorBytes rfc7748AliceSk rfc7748AliceSk ⟨rfc7748BobPk, rfc7748BobPk, some longKey,
+      ()⟩ () vecSSPQ pqxdhDefaultInfo).isNone = true ∧
+    (pqxdhResponderBytes shortKey rfc7748BobSk none hdr3 vecSSPQ pqxdhDefaultInfo).isNone = true ∧
+    (pqxdhResponderBytes rfc7748BobSk longKey none hdr3 vecSSPQ pqxdhDefaultInfo).isNone = true ∧
+    (pqxdhResponderBytes rfc7748BobSk rfc7748BobSk (some shortKey)
+      ⟨rfc7748AlicePk, rfc7748AlicePk, (), true⟩ vecSSPQ pqxdhDefaultInfo).isNone = true ∧
+    (pqxdhResponderBytes rfc7748BobSk rfc7748BobSk none ⟨shortKey, rfc7748AlicePk, (), false⟩
+      vecSSPQ pqxdhDefaultInfo).isNone = true ∧
+    (pqxdhResponderBytes rfc7748BobSk rfc7748BobSk none ⟨rfc7748AlicePk, longKey, (), false⟩
+      vecSSPQ pqxdhDefaultInfo).isNone = true := by
+  decide +kernel
+
+/-- Rejection of empty (`[]`) and non-32-byte `ssPQ` shared secrets in `pqxdhInitiatorBytes` and
+`pqxdhResponderBytes` (preventing empty-`ssPQ` acceptance and 3-DH/4-DH IKM collisions). -/
+theorem pqxdhBytes_invalid_ssPQ_length_rejection_kernel :
+    let shortSS := byteRange 0x40 31
+    let wideSS := byteRange 0x40 64
+    let bundle3 : PQXDHBytePrekeyBundle Unit := ⟨rfc7748BobPk, rfc7748BobPk, none, ()⟩
+    let bundle4 : PQXDHBytePrekeyBundle Unit :=
+      ⟨rfc7748BobPk, rfc7748BobPk, some rfc7748BobPk, ()⟩
+    let hdr3 : PQXDHByteInitialHeader Unit := ⟨rfc7748AlicePk, rfc7748AlicePk, (), false⟩
+    let hdr4 : PQXDHByteInitialHeader Unit := ⟨rfc7748AlicePk, rfc7748AlicePk, (), true⟩
+    pqxdhInitiatorBytes rfc7748AliceSk rfc7748AliceSk bundle3 () [] pqxdhDefaultInfo = none ∧
+    pqxdhInitiatorBytes rfc7748AliceSk rfc7748AliceSk bundle3 () shortSS pqxdhDefaultInfo = none ∧
+    pqxdhInitiatorBytes rfc7748AliceSk rfc7748AliceSk bundle3 () wideSS pqxdhDefaultInfo = none ∧
+    pqxdhInitiatorBytes rfc7748AliceSk rfc7748AliceSk bundle4 () [] pqxdhDefaultInfo = none ∧
+    pqxdhResponderBytes rfc7748BobSk rfc7748BobSk none hdr3 [] pqxdhDefaultInfo = none ∧
+    pqxdhResponderBytes rfc7748BobSk rfc7748BobSk none hdr3 shortSS pqxdhDefaultInfo = none ∧
+    pqxdhResponderBytes rfc7748BobSk rfc7748BobSk none hdr3 wideSS pqxdhDefaultInfo = none ∧
+    pqxdhResponderBytes rfc7748BobSk rfc7748BobSk (some rfc7748BobSk) hdr4 []
+      pqxdhDefaultInfo = none := by
   decide +kernel
 
 /-! ### 3. Growing-parameter `schnorrGroups` Noise compiler witnesses -/
@@ -1026,8 +1197,7 @@ private noncomputable def pqxdhSchnorrScheme (p : SchnorrParam) :
       (BitString p.secParam) (BitString p.secParam) (BitString p.secParam) (BitString p.secParam)
       Unit Unit (Bool × List Bool) Bool (BitString p.secParam) (BitString p.secParam)
       (schnorrGroups.Carrier p.groupParameters × schnorrGroups.Carrier p.groupParameters)
-      (BitString p.secParam ×
-        (schnorrGroups.Carrier p.groupParameters × schnorrGroups.Carrier p.groupParameters)) where
+      (BitString p.secParam × Bool) where
   g := schnorrGroups.generator p.groupParameters
   pqKem :=
     { keyGen := pure (0, 0)
@@ -1040,8 +1210,12 @@ private noncomputable def pqxdhSchnorrScheme (p : SchnorrParam) :
       sign := fun _ m => pure m.1
       verify := fun _ m σ => decide (σ = m.1) }
   aead :=
-    { encrypt := fun k m ad _ => (k + m, ad)
-      decrypt := fun k ct ad _ => if ct.2 = ad then some (k + ct.1) else none }
+    { encrypt := fun k m ad _ =>
+        (k + m, xor ((encBitString p.secParam k).headD false) (decide (ad.1 = 0)))
+      decrypt := fun k ct ad _ =>
+        if ct.2 = xor ((encBitString p.secParam k).headD false) (decide (ad.1 = 0)) then
+          some (k + ct.1)
+        else none }
   encodeAD a b := (a, b)
   encodeSPKMsg x := (false, schnorrGroups.encode p.groupParameters x)
   encodePQPKMsg pk := (true, encBitString p.secParam pk)
@@ -1072,12 +1246,6 @@ private theorem pqxdhSchnorr_sig_correct (p : SchnorrParam) :
 private theorem pqxdhSchnorr_aead_correct (p : SchnorrParam) :
     (pqxdhSchnorrScheme p).aead.Correct :=
   fun _ _ _ _ => by simp [pqxdhSchnorrScheme]
-
-private theorem pqxdhSchnorr_aead_adCheck (p : SchnorrParam) :
-    ∀ k m ad₁ ad₂ n, ad₁ ≠ ad₂ →
-      (pqxdhSchnorrScheme p).aead.decrypt k
-        ((pqxdhSchnorrScheme p).aead.encrypt k m ad₁ n) ad₂ n = none :=
-  fun _ _ _ _ _ hne => by simp [pqxdhSchnorrScheme, hne]
 
 private theorem isPPTOn_pqxdhSchnorrKEMKeyGen :
     IsPPTOn (encHandshakeParam schnorrGroups) encBits
@@ -1459,15 +1627,14 @@ theorem schnorrGroups_pqxdh_security_bounds (p : SchnorrParam) :
       (pqxdhSchnorr_kem_correct p) 1⟩
 
 /-- Growing-parameter protocol-level identity-misbinding witness over `schnorrGroups` (zero
-`ComputableInPolyTime.of_finite`): instantiates `pqxdh_omitted_ad_misbinding_counterexample` on
-`pqxdhSchnorrScheme p` with `ikA₁ = 0`, `ikA₂ = 1`, `spkB = 0`, proving that every supported
-initiator output is accepted under identity re-attribution when `encodeAD` is constant, and
-deterministically rejected (`= none`) under the real AD-binding scheme. -/
+`ComputableInPolyTime.of_finite`): instantiates unconditional
+`pqxdh_omitted_ad_misbinding_counterexample` and pointwise
+`pqxdh_ad_misbinding_rejects_of_aead_reject` on compressing-tag `pqxdhSchnorrScheme p` with
+`ikA₁ = 0`, `ikA₂Pub = g`, `spkB = 0`. -/
 theorem schnorrGroups_pqxdh_omitted_ad_misbinding (p : SchnorrParam) :
     let S := pqxdhSchnorrScheme p
     let g := S.g
     let ikA₁ : ZMod (schnorrGroups.order p.groupParameters) := 0
-    let ikA₂ : ZMod (schnorrGroups.order p.groupParameters) := 1
     let spkB : ZMod (schnorrGroups.order p.groupParameters) := 0
     let ad₀ : schnorrGroups.Carrier p.groupParameters × schnorrGroups.Carrier p.groupParameters :=
       (0, 0)
@@ -1477,21 +1644,175 @@ theorem schnorrGroups_pqxdh_omitted_ad_misbinding (p : SchnorrParam) :
     let SConst := { S with encodeAD := fun _ _ => ad₀ }
     (∀ out ∈ (ProbComp.eval (SConst.pqxdhInitiator ikA₁ 0 bundle 0)).support,
       ∃ msg sk, out = some (msg, sk, ad₀) ∧
-        SConst.pqxdhResponder 0 spkB none 0 { msg with ikAPub := ikA₂ • g } =
+        msg.ikAPub ≠ g ∧
+        SConst.pqxdhResponder 0 spkB none 0 { msg with ikAPub := g } =
           some ⟨sk, ad₀, 0⟩) ∧
     (∀ out ∈ (ProbComp.eval (S.pqxdhInitiator ikA₁ 0 bundle 0)).support,
       ∃ msg sk ad, out = some (msg, sk, ad) ∧
-        S.pqxdhResponder 0 spkB none 0 { msg with ikAPub := ikA₂ • g } = none) :=
-  (pqxdhSchnorrScheme p).pqxdh_omitted_ad_misbinding_counterexample
-    (pqxdhSchnorr_kem_correct p) (pqxdhSchnorr_sig_correct p)
-    (pqxdhSchnorr_aead_correct p) (pqxdhSchnorr_aead_adCheck p)
-    (fun _ _ _ h => (Prod.mk.inj h).1)
-    0 1 0 0 0 none 0 (0, 0)
-    (by simp [pqxdhSchnorrScheme, (schnorrGroups.generator_ne_zero p.groupParameters).symm])
-    (by simp)
-    (pkPQ := 0) (skPQ := 0) (by simp [pqxdhSchnorrScheme])
-    (pkSig := ()) (skSig := ()) (by simp [pqxdhSchnorrScheme])
-    (by simp [pqxdhSchnorrScheme]) (by simp [pqxdhSchnorrScheme])
+        msg.ikAPub ≠ g ∧
+        S.pqxdhResponder 0 spkB none 0 { msg with ikAPub := g } = none) := by
+  have hgNe : schnorrGroups.generator p.groupParameters ≠ 0 :=
+    schnorrGroups.generator_ne_zero p.groupParameters
+  refine ⟨
+    (pqxdhSchnorrScheme p).pqxdh_omitted_ad_misbinding_counterexample
+      (pqxdhSchnorr_kem_correct p) (pqxdhSchnorr_sig_correct p)
+      (pqxdhSchnorr_aead_correct p)
+      0 0 0 0 (pqxdhSchnorrScheme p).g none 0 (0, 0)
+      (by simp only [pqxdhSchnorrScheme, zero_smul]; exact hgNe.symm)
+      (by simp only [zero_smul])
+      (pkPQ := 0) (skPQ := 0) (by simp [pqxdhSchnorrScheme])
+      (pkSig := ()) (skSig := ()) (by simp [pqxdhSchnorrScheme])
+      (by simp [pqxdhSchnorrScheme]) (by simp [pqxdhSchnorrScheme]),
+    (pqxdhSchnorrScheme p).pqxdh_ad_misbinding_rejects_of_aead_reject
+      (pqxdhSchnorr_kem_correct p) (pqxdhSchnorr_sig_correct p)
+      (pqxdhSchnorr_aead_correct p)
+      0 0 0 0 (pqxdhSchnorrScheme p).g none 0
+      (by simp only [zero_smul])
+      (pkPQ := 0) (skPQ := 0) (by simp [pqxdhSchnorrScheme])
+      (pkSig := ()) (skSig := ()) (by simp [pqxdhSchnorrScheme])
+      (by simp [pqxdhSchnorrScheme]) (by simp [pqxdhSchnorrScheme])
+      (fun _ ssPQ _ => by
+        simp only [pqxdhSchnorrScheme, zero_smul, decide_true, decide_eq_false hgNe]
+        cases (encBitString p.secParam _).headD false <;> rfl)⟩
+
+private def pqxdhSchnorrP1 : SchnorrParam := ⟨1, schnorrD23⟩
+
+/-- Boundary witness for compressing-tag AEAD (`|CT| = 4 < 121 = |AD|` on `schnorrD23`, with
+distinct ADs `(1 • g, 0) ≠ (2 • g, 0)` colliding on the 1-bit tag) and algebraic `msg.usedOPK`
+gating (`pqxdh_honest_agreement_unused_opk` vs flipped `usedOPK := true` rejection). -/
+theorem schnorrGroups_pqxdh_compressing_aead_and_unused_opk :
+    (∃ (_ : Fintype (schnorrGroups.Carrier pqxdhSchnorrP1.groupParameters)),
+      Fintype.card (BitString pqxdhSchnorrP1.secParam × Bool) <
+        Fintype.card (schnorrGroups.Carrier pqxdhSchnorrP1.groupParameters ×
+          schnorrGroups.Carrier pqxdhSchnorrP1.groupParameters)) ∧
+    (((1 : ZMod (schnorrGroups.order pqxdhSchnorrP1.groupParameters)) •
+        (pqxdhSchnorrScheme pqxdhSchnorrP1).g,
+      (0 : schnorrGroups.Carrier pqxdhSchnorrP1.groupParameters)) ≠
+     ((2 : ZMod (schnorrGroups.order pqxdhSchnorrP1.groupParameters)) •
+        (pqxdhSchnorrScheme pqxdhSchnorrP1).g,
+      (0 : schnorrGroups.Carrier pqxdhSchnorrP1.groupParameters)) ∧
+     (pqxdhSchnorrScheme pqxdhSchnorrP1).aead.decrypt 0
+       ((pqxdhSchnorrScheme pqxdhSchnorrP1).aead.encrypt 0 0
+         ((1 : ZMod (schnorrGroups.order pqxdhSchnorrP1.groupParameters)) •
+           (pqxdhSchnorrScheme pqxdhSchnorrP1).g, 0) 0)
+       ((2 : ZMod (schnorrGroups.order pqxdhSchnorrP1.groupParameters)) •
+         (pqxdhSchnorrScheme pqxdhSchnorrP1).g, 0) 0 = some 0) ∧
+    (∀ out ∈ (ProbComp.eval ((pqxdhSchnorrScheme pqxdhSchnorrP1).pqxdhInitiator 1 3
+       ⟨(4 : ZMod (schnorrGroups.order pqxdhSchnorrP1.groupParameters)) •
+           (pqxdhSchnorrScheme pqxdhSchnorrP1).g, (),
+         (2 : ZMod (schnorrGroups.order pqxdhSchnorrP1.groupParameters)) •
+           (pqxdhSchnorrScheme pqxdhSchnorrP1).g, false, none, 0, true⟩ 0)).support,
+      ∃ msg sk ad, out = some (msg, sk, ad) ∧
+        (pqxdhSchnorrScheme pqxdhSchnorrP1).pqxdhResponder 4 2 (some 5) 0 msg =
+          some ⟨sk, ad, 0⟩ ∧
+        (pqxdhSchnorrScheme pqxdhSchnorrP1).pqxdhResponder 4 2 none 0
+          { msg with usedOPK := true } = none) := by
+  let _ : Fintype (schnorrGroups.Carrier pqxdhSchnorrP1.groupParameters) :=
+    Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective pqxdhSchnorrP1.groupParameters)
+  have hbi := schnorrGroups.smul_generator_bijective pqxdhSchnorrP1.groupParameters
+  have hord : schnorrGroups.order pqxdhSchnorrP1.groupParameters = 11 := rfl
+  have hcardG : Fintype.card (schnorrGroups.Carrier pqxdhSchnorrP1.groupParameters) = 11 := by
+    rw [← Fintype.card_of_bijective hbi, ZMod.card, hord]
+  have hcardLt : Fintype.card (BitString pqxdhSchnorrP1.secParam × Bool) <
+      Fintype.card (schnorrGroups.Carrier pqxdhSchnorrP1.groupParameters ×
+        schnorrGroups.Carrier pqxdhSchnorrP1.groupParameters) := by
+    have hcb : Fintype.card (BitString pqxdhSchnorrP1.secParam) = 2 := by decide
+    simp only [Fintype.card_prod, hcb, Fintype.card_bool, hcardG]
+    norm_num
+  have h1ne0 : (1 : ZMod (schnorrGroups.order pqxdhSchnorrP1.groupParameters)) •
+      schnorrGroups.generator pqxdhSchnorrP1.groupParameters ≠ 0 := by
+    simpa only [one_smul] using schnorrGroups.generator_ne_zero pqxdhSchnorrP1.groupParameters
+  have h2ne0 : (2 : ZMod (schnorrGroups.order pqxdhSchnorrP1.groupParameters)) •
+      schnorrGroups.generator pqxdhSchnorrP1.groupParameters ≠ 0 := by
+    intro h
+    have h20 : (2 : ZMod (schnorrGroups.order pqxdhSchnorrP1.groupParameters)) = 0 :=
+      hbi.1 (by simpa only [zero_smul] using h)
+    exact (by decide : (2 : ZMod 11) ≠ 0) h20
+  have h12 : (1 : ZMod (schnorrGroups.order pqxdhSchnorrP1.groupParameters)) •
+      (pqxdhSchnorrScheme pqxdhSchnorrP1).g ≠
+      (2 : ZMod (schnorrGroups.order pqxdhSchnorrP1.groupParameters)) •
+      (pqxdhSchnorrScheme pqxdhSchnorrP1).g := fun h => by
+    have h12' : (1 : ZMod (schnorrGroups.order pqxdhSchnorrP1.groupParameters)) = 2 :=
+      hbi.1 (by simpa only [pqxdhSchnorrScheme] using h)
+    exact (by decide : (1 : ZMod 11) ≠ 2) h12'
+  refine ⟨⟨inferInstance, hcardLt⟩, ⟨fun h => h12 (Prod.mk.inj h).1, ?_⟩, fun out hOut => ?_⟩
+  · simp only [pqxdhSchnorrScheme, decide_eq_false h1ne0, decide_eq_false h2ne0,
+      ↓reduceIte, add_zero]
+  · obtain ⟨msg, sk, ad, hEq, hResp⟩ :=
+      (pqxdhSchnorrScheme pqxdhSchnorrP1).pqxdh_honest_agreement_unused_opk
+        (pqxdhSchnorr_kem_correct pqxdhSchnorrP1) (pqxdhSchnorr_sig_correct pqxdhSchnorrP1)
+        (pqxdhSchnorr_aead_correct pqxdhSchnorrP1) 1 3 4 2 (some 5) 0
+        (pkPQ := 0) (skPQ := 0) (by simp [pqxdhSchnorrScheme])
+        (pkSig := ()) (skSig := ()) (by simp [pqxdhSchnorrScheme])
+        (by simp [pqxdhSchnorrScheme]) (by simp [pqxdhSchnorrScheme]) hOut
+    refine ⟨msg, sk, ad, hEq, hResp, ?_⟩
+    simp only [PQXDHScheme.pqxdhResponder, Option.map_none, ↓reduceIte, Bind.bind, Option.bind]
+    cases (pqxdhSchnorrScheme pqxdhSchnorrP1).pqKem.decaps 0 msg.pqct <;> rfl
+
+/-- Non-zero `spkB` cofactor-torsion witness over `G = ZMod 14`, `q = 14`: `g = 2` generates the
+order-7 subgroup, clamped `spkB = 2` has `spkB • g = 4 ≠ 0`, and torsion-shifted
+`ikA₂Pub = (1 : ZMod 14) • 2 + 7 = 9 ∉ ⟨g⟩` satisfies `spkB • (1 • g) = spkB • ikA₂Pub`. -/
+theorem pqxdh_zmod14_cofactor_torsion_misbinding :
+    let S14 : PQXDHScheme (ZMod 14) 14 Bool Bool Bool Bool Unit Unit (Bool × ZMod 14) Bool Bool
+        Bool (ZMod 14 × ZMod 14) (Bool × Bool) :=
+      { g := 2
+        pqKem :=
+          { keyGen := pure (false, false)
+            encaps := fun pk => do
+              let k ← $ᵗ Bool
+              return (xor k pk, k)
+            decaps := fun sk ct => some (xor ct sk) }
+        sig :=
+          { keyGen := pure ((), ())
+            sign := fun _ m => pure m.1
+            verify := fun _ m σ => decide (σ = m.1) }
+        aead :=
+          { encrypt := fun k m ad _ => (xor k m, xor k (decide (ad.1.val % 2 = 0)))
+            decrypt := fun k ct ad _ =>
+              if ct.2 = xor k (decide (ad.1.val % 2 = 0)) then some (xor k ct.1) else none }
+        encodeAD := fun a b => (a, b)
+        encodeSPKMsg := fun x => (false, x)
+        encodePQPKMsg := fun p => (true, if p then (1 : ZMod 14) else 0)
+        hkdfCombine := fun _ _ _ _ ssPQ => ssPQ }
+    let bundle : PQXDHPrekeyBundle (ZMod 14) Bool Unit Bool :=
+      ⟨(3 : ZMod 14) • (2 : ZMod 14), (), (2 : ZMod 14) • (2 : ZMod 14), false, none, false, true⟩
+    let SConst : PQXDHScheme (ZMod 14) 14 Bool Bool Bool Bool Unit Unit (Bool × ZMod 14) Bool Bool
+        Bool (ZMod 14 × ZMod 14) (Bool × Bool) :=
+      { S14 with encodeAD := fun _ _ => ((0 : ZMod 14), (0 : ZMod 14)) }
+    (2 : ZMod 14) • S14.g ≠ 0 ∧
+    (∀ out ∈ (ProbComp.eval (SConst.pqxdhInitiator 1 5 bundle true)).support,
+      ∃ msg sk, out = some (msg, sk, (0, 0)) ∧
+        msg.ikAPub ≠ (9 : ZMod 14) ∧
+        SConst.pqxdhResponder 3 2 none false { msg with ikAPub := 9 } =
+          some ⟨sk, (0, 0), true⟩) ∧
+    (∀ out ∈ (ProbComp.eval (S14.pqxdhInitiator 1 5 bundle true)).support,
+      ∃ msg sk ad, out = some (msg, sk, ad) ∧
+        msg.ikAPub ≠ (9 : ZMod 14) ∧
+        S14.pqxdhResponder 3 2 none false { msg with ikAPub := 9 } = none) := by
+  intro S14 bundle SConst
+  have hKEM14 : S14.pqKem.Correct := by
+    intro ⟨pk, sk⟩ hK ⟨ct, k⟩ hE
+    simp only [S14, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hK
+    obtain ⟨rfl, rfl⟩ := hK
+    simp only [S14, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at hE
+    obtain ⟨r, _, rfl, rfl⟩ := hE
+    simp [S14]
+  have hSig14 : S14.sig.Correct := by
+    intro ⟨_, _⟩ _ m σ hS
+    simp only [S14, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hS
+    simp [S14, hS]
+  have hAEAD14 : S14.aead.Correct := fun _ _ _ _ => by simp [S14]
+  exact ⟨by decide,
+    S14.pqxdh_omitted_ad_misbinding_counterexample hKEM14 hSig14 hAEAD14
+      1 5 3 2 9 none true (0, 0) (by decide) (by decide)
+      (pkPQ := false) (skPQ := false) (by simp [S14])
+      (pkSig := ()) (skSig := ()) (by simp [S14]) (by simp [S14]) (by simp [S14]),
+    S14.pqxdh_ad_misbinding_rejects_of_aead_reject hKEM14 hSig14 hAEAD14
+      1 5 3 2 9 none true (by decide)
+      (pkPQ := false) (skPQ := false) (by simp [S14])
+      (pkSig := ()) (skSig := ()) (by simp [S14]) (by simp [S14]) (by simp [S14])
+      (fun _ ssPQ _ => by cases ssPQ <;> decide)⟩
 
 private def bruteForceZMod7DDH (X Y Z : ZMod 7) : Experiment :=
   pure (decide (X * Y = Z))
@@ -1533,6 +1854,14 @@ theorem fixedParam_zmod7_bruteForce_ddh_isPPTOn :
       Game.failProbability_eq, hRand]
   exact ⟨hPPT, hAdv, by rw [hAdv]; exact tsub_pos_of_lt (by norm_num)⟩
 
+private noncomputable def pqxdhSchnorrZeroScheme (p : SchnorrParam) :
+    PQXDHScheme (schnorrGroups.Carrier p.groupParameters) (schnorrGroups.order p.groupParameters)
+      (BitString p.secParam) (BitString p.secParam) (BitString p.secParam) (BitString p.secParam)
+      Unit Unit (Bool × List Bool) Bool (BitString p.secParam) (BitString p.secParam)
+      (schnorrGroups.Carrier p.groupParameters × schnorrGroups.Carrier p.groupParameters)
+      (BitString p.secParam × Bool) :=
+  { pqxdhSchnorrScheme p with hkdfCombine := fun _ _ _ _ _ => 0 }
+
 /-- Negative non-triviality witness for `pqxdhHybridKeyIndExperiment`: replacing `hkdfCombine` with
 a constant zero key lets the passive input-reading distinguisher `pqxdhInputReadAdv` achieve exact
 distinguishing advantage `1 / 2 > 0` in both 3-DH (`useOPK = false`) and 4-DH (`useOPK = true`)
@@ -1541,39 +1870,36 @@ theorem pqxdh_constKDF_hybridKeyInd_adv_half (useOPK : Bool) :
     let p : SchnorrParam := ⟨1, schnorrD23⟩
     letI : Fintype (schnorrGroups.Carrier p.groupParameters) :=
       Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective p.groupParameters)
-    let SZero : PQXDHScheme (schnorrGroups.Carrier p.groupParameters)
-        (schnorrGroups.order p.groupParameters) (BitString 1) (BitString 1) (BitString 1)
-        (BitString 1) Unit Unit (Bool × List Bool) Bool (BitString 1) (BitString 1)
-        (schnorrGroups.Carrier p.groupParameters × schnorrGroups.Carrier p.groupParameters)
-        (BitString 1 ×
-          (schnorrGroups.Carrier p.groupParameters × schnorrGroups.Carrier p.groupParameters)) :=
-      { pqxdhSchnorrScheme p with hkdfCombine := fun _ _ _ _ _ => 0 }
-    Experiment.advantage (SZero.pqxdhHybridKeyIndExperiment useOPK (pqxdhInputReadAdv p) false)
-      (SZero.pqxdhHybridKeyIndExperiment useOPK (pqxdhInputReadAdv p) true) = (1 / 2 : ℝ≥0) := by
+    Experiment.advantage
+      ((pqxdhSchnorrZeroScheme p).pqxdhHybridKeyIndExperiment useOPK (pqxdhInputReadAdv p) false)
+      ((pqxdhSchnorrZeroScheme p).pqxdhHybridKeyIndExperiment useOPK (pqxdhInputReadAdv p) true) =
+      (1 / 2 : ℝ≥0) := by
   intro p
   let _ : Fintype (schnorrGroups.Carrier p.groupParameters) :=
     Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective p.groupParameters)
-  intro SZero
   have hReal : ProbComp.eval
-      (SZero.pqxdhHybridKeyIndExperiment useOPK (pqxdhInputReadAdv p) false) =
-      PMF.pure true := by
+      ((pqxdhSchnorrZeroScheme p).pqxdhHybridKeyIndExperiment useOPK
+        (pqxdhInputReadAdv p) false) = PMF.pure true := by
     cases useOPK <;>
-      simp only [PQXDHScheme.pqxdhHybridKeyIndExperiment, PQXDHScheme.sampleOptScalar, SZero,
-        pqxdhSchnorrScheme, pqxdhInputReadAdv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-        ProbComp.eval_pure, PMF.pure_bind, decide_true, PMF.bind_const]
+      simp only [PQXDHScheme.pqxdhHybridKeyIndExperiment, PQXDHScheme.sampleOptScalar,
+        pqxdhSchnorrZeroScheme, pqxdhSchnorrScheme, pqxdhInputReadAdv, Bool.false_eq_true,
+        ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, decide_true,
+        PMF.bind_const]
   have hIdeal : Game.succProbability
-      (ProbComp.eval (SZero.pqxdhHybridKeyIndExperiment useOPK (pqxdhInputReadAdv p) true)) =
-      (1 / 2 : ℝ≥0) := by
+      (ProbComp.eval ((pqxdhSchnorrZeroScheme p).pqxdhHybridKeyIndExperiment useOPK
+        (pqxdhInputReadAdv p) true)) = (1 / 2 : ℝ≥0) := by
     have hpmf : ProbComp.eval
-        (SZero.pqxdhHybridKeyIndExperiment useOPK (pqxdhInputReadAdv p) true) =
+        ((pqxdhSchnorrZeroScheme p).pqxdhHybridKeyIndExperiment useOPK
+          (pqxdhInputReadAdv p) true) =
         (PMF.uniformOfFintype (BitString 1)).bind fun k => PMF.pure (decide (k = 0)) := by
       have hdrop : ∀ {α β : Type} (p : PMF α) {f : α → PMF β} {q : PMF β},
           (∀ a, f a = q) → p.bind f = q :=
         fun p _ _ h => (congrArg p.bind (funext h)).trans (PMF.bind_const p _)
       cases useOPK <;>
-        simp only [PQXDHScheme.pqxdhHybridKeyIndExperiment, PQXDHScheme.sampleOptScalar, SZero,
-          pqxdhSchnorrScheme, pqxdhInputReadAdv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-          ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+        simp only [PQXDHScheme.pqxdhHybridKeyIndExperiment, PQXDHScheme.sampleOptScalar,
+          pqxdhSchnorrZeroScheme, pqxdhSchnorrScheme, pqxdhInputReadAdv, Bool.false_eq_true,
+          ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind,
+          PMF.pure_bind]
       · iterate 5 refine hdrop _ fun _ => ?_
         rfl
       · iterate 6 refine hdrop _ fun _ => ?_
@@ -1585,6 +1911,164 @@ theorem pqxdh_constKDF_hybridKeyInd_adv_half (useOPK : Bool) :
         (PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : BitString 1))
   rw [Experiment.advantage, hReal, Game.advantage_pure_true_left, Game.failProbability_eq, hIdeal]
   exact tsub_eq_of_eq_add (by norm_num)
+
+/-- Negative witness for `pqxdhClassicalInitiatorExperiment`: a constant-key combiner achieves
+strictly positive distinguishing advantage (`1 / 2 > 0`). -/
+theorem pqxdh_constKDF_classicalInitiator_adv_pos (useOPK : Bool) :
+    let p : SchnorrParam := ⟨1, schnorrD23⟩
+    letI : Fintype (schnorrGroups.Carrier p.groupParameters) :=
+      Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective p.groupParameters)
+    (0 : ℝ≥0) < Experiment.advantage
+      ((pqxdhSchnorrZeroScheme p).pqxdhClassicalInitiatorExperiment useOPK 0
+        ((pqxdhSchnorrZeroScheme p).pqxdhLiftToClassical (pqxdhInputReadAdv p)) false)
+      ((pqxdhSchnorrZeroScheme p).pqxdhClassicalInitiatorExperiment useOPK 0
+        ((pqxdhSchnorrZeroScheme p).pqxdhLiftToClassical (pqxdhInputReadAdv p)) true) := by
+  intro p
+  let _ : Fintype (schnorrGroups.Carrier p.groupParameters) :=
+    Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective p.groupParameters)
+  rw [Experiment.advantage,
+    (pqxdhSchnorrZeroScheme p).eval_pqxdhClassicalInitiatorExperiment_eq
+      (pqxdhSchnorr_sig_correct p),
+    (pqxdhSchnorrZeroScheme p).eval_pqxdhClassicalInitiatorExperiment_eq
+      (pqxdhSchnorr_sig_correct p)]
+  exact lt_of_lt_of_eq (by norm_num) (pqxdh_constKDF_hybridKeyInd_adv_half useOPK).symm
+
+/-- Negative witness for `pqxdhPQInitiatorExperiment`: a constant-key combiner achieves strictly
+positive distinguishing advantage (`1 / 2 > 0`). -/
+theorem pqxdh_constKDF_pqInitiator_adv_pos (useOPK : Bool) :
+    let p : SchnorrParam := ⟨1, schnorrD23⟩
+    letI : Fintype (schnorrGroups.Carrier p.groupParameters) :=
+      Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective p.groupParameters)
+    (0 : ℝ≥0) < Experiment.advantage
+      ((pqxdhSchnorrZeroScheme p).pqxdhPQInitiatorExperiment useOPK 0
+        ((pqxdhSchnorrZeroScheme p).pqxdhLiftToPQ (pqxdhInputReadAdv p)) false)
+      ((pqxdhSchnorrZeroScheme p).pqxdhPQInitiatorExperiment useOPK 0
+        ((pqxdhSchnorrZeroScheme p).pqxdhLiftToPQ (pqxdhInputReadAdv p)) true) := by
+  intro p
+  let _ : Fintype (schnorrGroups.Carrier p.groupParameters) :=
+    Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective p.groupParameters)
+  rw [Experiment.advantage,
+    (pqxdhSchnorrZeroScheme p).eval_pqxdhPQInitiatorExperiment_eq (pqxdhSchnorr_sig_correct p),
+    (pqxdhSchnorrZeroScheme p).eval_pqxdhPQInitiatorExperiment_eq (pqxdhSchnorr_sig_correct p)]
+  exact lt_of_lt_of_eq (by norm_num) (pqxdh_constKDF_hybridKeyInd_adv_half useOPK).symm
+
+/-- Negative witness for `pqxdhHybridInitiatorExperiment`: a constant-key combiner achieves strictly
+positive distinguishing advantage (`1 / 2 > 0`). -/
+theorem pqxdh_constKDF_hybridInitiator_adv_pos (useOPK : Bool) :
+    let p : SchnorrParam := ⟨1, schnorrD23⟩
+    letI : Fintype (schnorrGroups.Carrier p.groupParameters) :=
+      Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective p.groupParameters)
+    (0 : ℝ≥0) < Experiment.advantage
+      ((pqxdhSchnorrZeroScheme p).pqxdhHybridInitiatorExperiment useOPK 0
+        (pqxdhInputReadAdv p) false)
+      ((pqxdhSchnorrZeroScheme p).pqxdhHybridInitiatorExperiment useOPK 0
+        (pqxdhInputReadAdv p) true) := by
+  intro p
+  let _ : Fintype (schnorrGroups.Carrier p.groupParameters) :=
+    Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective p.groupParameters)
+  rw [Experiment.advantage,
+    (pqxdhSchnorrZeroScheme p).eval_pqxdhHybridInitiatorExperiment_eq (pqxdhSchnorr_sig_correct p),
+    (pqxdhSchnorrZeroScheme p).eval_pqxdhHybridInitiatorExperiment_eq (pqxdhSchnorr_sig_correct p)]
+  exact lt_of_lt_of_eq (by norm_num) (pqxdh_constKDF_hybridKeyInd_adv_half useOPK).symm
+
+private noncomputable def pqxdhSchnorrRejectSigScheme (p : SchnorrParam) :
+    PQXDHScheme (schnorrGroups.Carrier p.groupParameters) (schnorrGroups.order p.groupParameters)
+      (BitString p.secParam) (BitString p.secParam) (BitString p.secParam) (BitString p.secParam)
+      Unit Unit (Bool × List Bool) Bool (BitString p.secParam) (BitString p.secParam)
+      (schnorrGroups.Carrier p.groupParameters × schnorrGroups.Carrier p.groupParameters)
+      (BitString p.secParam × Bool) :=
+  { pqxdhSchnorrScheme p with
+    sig := { (pqxdhSchnorrScheme p).sig with verify := fun _ _ _ => false } }
+
+/-- Negative boundary witness: a reject-all `sig.verify` scheme achieves exact advantage `1`
+(never `0`) against every adversary in all three `*InitiatorExperiment` games. -/
+theorem pqxdh_rejectSig_initiatorExperiments_adv_eq_one (p : SchnorrParam) (useOPK : Bool) :
+    letI : Fintype (schnorrGroups.Carrier p.groupParameters) :=
+      Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective p.groupParameters)
+    let S := pqxdhSchnorrRejectSigScheme p
+    (∀ A, Experiment.advantage
+      (S.pqxdhClassicalInitiatorExperiment useOPK 0 A false)
+      (S.pqxdhClassicalInitiatorExperiment useOPK 0 A true) = 1) ∧
+    (∀ A, Experiment.advantage
+      (S.pqxdhPQInitiatorExperiment useOPK 0 A false)
+      (S.pqxdhPQInitiatorExperiment useOPK 0 A true) = 1) ∧
+    (∀ A, Experiment.advantage
+      (S.pqxdhHybridInitiatorExperiment useOPK 0 A false)
+      (S.pqxdhHybridInitiatorExperiment useOPK 0 A true) = 1) := by
+  let _ : Fintype (schnorrGroups.Carrier p.groupParameters) :=
+    Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective p.groupParameters)
+  have hInit (ikA ekA : ZMod (schnorrGroups.order p.groupParameters)) (b) :
+      (pqxdhSchnorrRejectSigScheme p).pqxdhInitiator ikA ekA b 0 = pure none := by
+    simp only [PQXDHScheme.pqxdhInitiator, PQXDHScheme.pqxdhVerifyBundle,
+      pqxdhSchnorrRejectSigScheme, Bool.and_self, Bool.not_false, ↓reduceIte]
+  have hAdv {e : Bool → Experiment} (he : ∀ b, ProbComp.eval (e b) = PMF.pure b) :
+      Experiment.advantage (e false) (e true) = 1 := by
+    rw [Experiment.advantage, he false, he true, Game.advantage_comm,
+      Game.advantage_pure_true_left, Game.failProbability_eq]
+    simp only [Game.succProbability, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
+      ENNReal.toNNReal_zero, tsub_zero]
+  refine ⟨fun A => hAdv fun b => ?_, fun A => hAdv fun b => ?_, fun A => hAdv fun b => ?_⟩
+  · simp only [PQXDHScheme.pqxdhClassicalInitiatorExperiment, hInit, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.pure_bind, PMF.bind_const]
+  · simp only [PQXDHScheme.pqxdhPQInitiatorExperiment, hInit, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.pure_bind, PMF.bind_const]
+  · simp only [PQXDHScheme.pqxdhHybridInitiatorExperiment, hInit, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.pure_bind, PMF.bind_const]
+
+private noncomputable def pqxdhExposedCtExp (ideal : Bool) : Experiment := do
+  let S := pqxdhSchnorrScheme pqxdhSchnorrP1
+  let bundle : PQXDHPrekeyBundle (schnorrGroups.Carrier pqxdhSchnorrP1.groupParameters)
+      (BitString pqxdhSchnorrP1.secParam) Unit Bool :=
+    ⟨0, (), 0, false, none, 0, true⟩
+  match ← S.pqxdhInitiator 0 0 bundle 0 with
+  | none => return false
+  | some (msg, sk, ad) =>
+    let key ← if ideal then $ᵗ BitString pqxdhSchnorrP1.secParam else pure sk
+    return (S.aead.decrypt key msg.initCiphertext ad 0).isSome
+
+/-- Scope witness for pre-AEAD `PQXDHHybridView`: if `msg.initCiphertext` (encrypted under `SK`)
+were exposed alongside `challengeKey`, `aead.decrypt` would distinguish real from uniform `SK` on
+`pqxdhSchnorrScheme pqxdhSchnorrP1` with advantage `1 / 2 > 0`. -/
+theorem pqxdh_exposed_initCiphertext_distinguish_pos :
+    (0 : ℝ≥0) < Experiment.advantage (pqxdhExposedCtExp false) (pqxdhExposedCtExp true) := by
+  have hReal : ProbComp.eval (pqxdhExposedCtExp false) = PMF.pure true := by
+    simp only [pqxdhExposedCtExp, PQXDHScheme.pqxdhInitiator, PQXDHScheme.pqxdhVerifyBundle,
+      pqxdhSchnorrScheme, Bool.false_eq_true, ↓reduceIte, decide_true, Bool.and_self,
+      Bool.not_true, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
+      Option.isSome_some, PMF.bind_const]
+  have hIdeal : Game.succProbability (ProbComp.eval (pqxdhExposedCtExp true)) = (1 / 2 : ℝ≥0) := by
+    have hEqBit : ∀ a b : BitString 1,
+        ((encBitString 1 a).headD false = (encBitString 1 b).headD false) ↔ a = b := fun a b => by
+      simp only [encBitString_apply, List.ofFn_succ, List.ofFn_zero, List.headD_cons]
+      exact ⟨fun h => funext fun i => by fin_cases i; exact h, fun h => congrFun h 0⟩
+    have hDec : ∀ a b : BitString 1,
+        (if (xor ((encBitString 1 a).headD false) true =
+            xor ((encBitString 1 b).headD false) true) then true else false) =
+          decide (a = b) := fun a b => by
+      have hiff : (xor ((encBitString 1 a).headD false) true =
+          xor ((encBitString 1 b).headD false) true) ↔ a = b := by
+        rw [Bool.xor_true, Bool.xor_true, ← hEqBit]
+        cases (encBitString 1 a).headD false <;> cases (encBitString 1 b).headD false <;> decide
+      by_cases h : a = b <;> simp only [hiff, h, ↓reduceIte, decide_true, decide_false]
+    have hInner : ∀ sk : BitString 1,
+        ((PMF.uniformOfFintype (BitString 1)).bind fun key =>
+          PMF.pure (if (xor ((encBitString 1 sk).headD false) true =
+              xor ((encBitString 1 key).headD false) true) then true else false)) true =
+          (2 : ℝ≥0∞)⁻¹ := fun sk => by
+      have hcard : Fintype.card (BitString 1) = 2 := by decide
+      simpa only [hDec, hcard, Nat.cast_ofNat] using
+        PMF.uniformOfFintype_bind_decide_eq_apply_true sk
+    have hTrue : (ProbComp.eval (pqxdhExposedCtExp true)) true = (2 : ℝ≥0∞)⁻¹ := by
+      simp only [pqxdhExposedCtExp, PQXDHScheme.pqxdhInitiator, PQXDHScheme.pqxdhVerifyBundle,
+        pqxdhSchnorrScheme, ↓reduceIte, decide_true, Bool.and_self, Bool.not_true,
+        Bool.false_eq_true, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+        PMF.bind_bind, PMF.pure_bind, zero_smul]
+      refine Probability.PMF.bind_apply_of_forall _ fun k => ?_
+      simp only [apply_ite Option.isSome, Option.isSome_some, Option.isSome_none]
+      exact hInner _
+    simp only [Game.succProbability, hTrue, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
+  rw [Experiment.advantage, hReal, Game.advantage_pure_true_left, Game.failProbability_eq, hIdeal]
+  norm_num
 
 end SchnorrPQXDHWitness
 
