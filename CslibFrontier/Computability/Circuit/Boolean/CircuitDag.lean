@@ -368,6 +368,14 @@ theorem fold_of_getElem? {i : ℕ} {x : DagNode W S F} (h : D.nodes[i]? = some x
   rw [fold, h]
   exact hstep _ _ fun j hj => by simp [hc j hj]
 
+omit [DagWireMap W] [DagSubstMap S] [DagCodeFamily F] in
+/-- The fold at a present node is `step` of the fold at the earlier nodes, with `junk` for the
+other references. -/
+theorem fold_eq_of_getElem? {i : ℕ} {x : DagNode W S F} (h : D.nodes[i]? = some x) :
+    D.fold step junk i = step x fun j => if j < i then D.fold step junk j else junk := by
+  rw [fold, h]
+  simp only [dite_eq_ite]
+
 end Fold
 
 omit [DagWireMap W] [DagSubstMap S] [DagCodeFamily F] in

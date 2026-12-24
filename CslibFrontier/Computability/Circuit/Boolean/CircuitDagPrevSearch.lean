@@ -52,6 +52,9 @@ children as callbacks, and are proved sound there at the level of codes.
   table, when `i < fuel` and `i ≤ outFuel`.
 * `Dag.prevConsumerWith_sound`: under the same conditions, every `hit` and `miss` of
   `Dag.prevConsumerWith` agrees with `listPrevIdx?` over all consumers of node `i`.
+* `Dag.prevConsumerWith_ne_unknown`: `Dag.prevConsumerWith` answers `hit` or `miss` at cutoff `k`
+  when the output lookup succeeds and the argument slot search does not answer `unknown` at any
+  cutoff up to `k`.
 -/
 
 @[expose] public section
@@ -341,6 +344,27 @@ theorem prevConsumerWith_sound {D : Dag WireExpr SubstExpr F}
     split <;> rename_i hmax <;> rw [hmax]
     · rfl
     · exact args _
+
+/-- `Dag.prevConsumerWith` does not answer `unknown` for wire `w` and cutoff `k` when, with the
+fuels and budgets it passes on, the output lookup `Dag.outPreimagesDesc` of `w` succeeds and the
+argument slot search `Dag.argPrevDesc` of `w` does not answer `unknown` at any cutoff `k' ≤ k`. -/
+theorem prevConsumerWith_ne_unknown {D : Dag WireExpr SubstExpr F} {K : DagCache}
+    {AG : List Bool} {budget rem i w k : ℕ}
+    (hout : (D.outPreimagesDesc K AG D.nodes.length i w).isSome)
+    (harg : ∀ k' ≤ k,
+      (D.argPrevDesc K AG D.nodes.length budget D.nodes.length rem i w k').1 ≠ .unknown) :
+    (D.prevConsumerWith K AG budget rem i w k).1 ≠ .unknown := by
+  obtain ⟨os, hos⟩ := Option.isSome_iff_exists.mp hout
+  unfold prevConsumerWith
+  dsimp only
+  split_ifs with hk
+  · exact harg k le_rfl
+  · exact harg _ (by omega)
+  rw [hos]
+  dsimp only
+  split
+  · simp
+  · exact harg _ (by omega)
 
 -- Node `1` composes a NOT gate (node `0`) with itself, so its argument wires are `[0, 1]` and
 -- its output is wire `2`. The input is last read at slot `0`, the inner gate at slot `1` through

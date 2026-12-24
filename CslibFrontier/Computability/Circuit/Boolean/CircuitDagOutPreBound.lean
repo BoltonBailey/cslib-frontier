@@ -32,6 +32,18 @@ a node from its kind and from bounds at its children.
   `DagCodeFamilyGates.outputsAllGates` certifies that their outputs avoid the input block. A
   balanced node of at least one member is bounded by its own output count.
 
+The lookup itself can fail only at a substitution node, which answers `none` for its two shared
+constant wires, or when the fuel runs out. `Dag.noSubst` tabulates, in one pass like
+`Dag.allGates`, the nodes from which no substitution node can be reached. It is a cheap sufficient
+test, not a necessary one: it also rejects a node whose substitution is never visited. At a node it
+marks, the lookup succeeds whenever its fuel exceeds the node. Under the validity conditions of
+`Dag.outPreimagesDesc_spec`, it answers `some []` there for a wire past the node's inputs and
+gates.
+
+## Main definitions
+
+* `DagNode.noSubstStep`, `Dag.noSubst`: the table of nodes without a substitution below them.
+
 ## Main results
 
 * `Dag.outPreBound_append`: two appended codes have the sum of the bounds of the children.
@@ -49,6 +61,12 @@ a node from its kind and from bounds at its children.
   output and `DagCodeFamilyGates.outputsAllGates` accepts the family.
 * `Dag.outPreBound_balanced`: a balanced node of at least one member is bounded by its output
   count.
+* `Dag.outPreimagesDesc_isSome_of_noSubst`: at a node marked in `Dag.noSubst`, with fuel above the
+  node, the lookup succeeds for every wire and every table `AG`. No order condition on the `Dag`
+  is needed.
+* `Dag.outPreimagesDesc_eq_some_nil_of_noSubst`: on a `Dag` whose children precede their parents
+  and whose wires are bounded, with a valid cache and the `Dag.allGates` table, the lookup at such a
+  node `i < fuel` answers `some []` for every wire `w ≥ D.inputs i + K.size i`.
 -/
 
 public section
@@ -298,3 +316,123 @@ theorem outPreBound_balanced {i n op unit k : ℕ} {fam : F}
   exact ⟨_, rfl, (List.length_filter_le _ _).trans (by simp)⟩
 
 end Cslib.Circuits.Boolean.Dag
+
+/-! ### Nodes without substitutions below them -/
+
+namespace Cslib.Circuits.Boolean
+
+namespace DagNode
+
+variable {W S F : Type*}
+
+/-- One step of `Dag.noSubst`: `false` at a substitution node, `true` at the other nodes without
+children, and the conjunction of the entries `get j` of the children `j` otherwise. -/
+@[expose] def noSubstStep (x : DagNode W S F) (get : ℕ → Bool) : Bool :=
+  match x with
+  | .subst .. => false
+  | .leaf .. | .gen .. | .wire .. | .propagate .. | .pi .. => true
+  | .replicate _ _ c => get c
+  | .append _ a b | .parallel _ _ a b | .comp _ a b | .balanced _ a b _ _ => get a && get b
+
+private theorem noSubstStep_congr (x : DagNode W S F) {g g' : ℕ → Bool}
+    (h : ∀ j ∈ x.children, g j = g' j) : x.noSubstStep g = x.noSubstStep g' := by
+  cases x <;> simp_all [noSubstStep, children]
+
+end DagNode
+
+namespace Dag
+
+/-- Per-node Boolean table: `true` at node `i` when no substitution node can be reached from it.
+Missing nodes, and references to nodes that are not earlier, count as `false`. -/
+@[expose] def noSubst {W S F : Type*} (D : Dag W S F) : List Bool :=
+  D.table DagNode.noSubstStep false
+
+/-- At a present node the entry of `Dag.noSubst` is the step on the children's entries. -/
+theorem ChildrenEarlier.noSubst_eq {W S F : Type*} {D : Dag W S F} (hD : D.ChildrenEarlier)
+    {i : ℕ} {x : DagNode W S F} (hx : D.nodes[i]? = some x) :
+    D.noSubst.getD i false = x.noSubstStep (fun j => D.noSubst.getD j false) := by
+  simp only [noSubst, getD_table]
+  exact D.fold_of_getElem? _ _ hx (fun _ => hD.lt hx) fun _ _ => x.noSubstStep_congr
+
+variable {F : Type*} [DagCodeFamily F] [DagCodeFamilySums F] [DagCodeFamilyPrev F]
+  {D : Dag WireExpr SubstExpr F} {K : DagCache}
+
+/-- `Dag.outPreimagesDesc` succeeds at a node marked in `Dag.noSubst` for every wire, every table
+`AG` and every fuel above the node. The table marks a node only when its children are earlier
+nodes that it marks too, so no order condition on the `Dag` is needed. -/
+theorem outPreimagesDesc_isSome_of_noSubst {AG : List Bool} :
+    ∀ fuel i, i < fuel → D.noSubst.getD i false = true →
+      ∀ w, (D.outPreimagesDesc K AG fuel i w).isSome
+  | 0, i, hi, _, _ => absurd hi (Nat.not_lt_zero i)
+  | fuel + 1, i, hi, hns, w => by
+    rcases hx : D.nodes[i]? with _ | x
+    · simp [outPreimagesDesc, hx]
+    rw [noSubst, getD_table, D.fold_eq_of_getElem? _ _ hx] at hns
+    -- An entry read by the step is `true` only at an earlier node marked in the table.
+    have ih (j : ℕ) (hj : (if j < i then D.fold DagNode.noSubstStep false j else false) = true)
+        (w' : ℕ) : (D.outPreimagesDesc K AG fuel j w').isSome := by
+      split_ifs at hj with hlt
+      exact outPreimagesDesc_isSome_of_noSubst fuel j (by omega) ((D.getD_table _ _ j).trans hj) w'
+    rw [outPreimagesDesc, hx]
+    cases x with simp only [DagNode.noSubstStep, Bool.and_eq_true] at hns
+    | subst => simp at hns
+    | leaf | gen | wire => rfl
+    | propagate | pi =>
+      dsimp only
+      split_ifs <;> rfl
+    | balanced _ op unit k fam =>
+      dsimp only
+      split_ifs
+      · exact ih unit hns.2 w
+      · rfl
+    | replicate n k c =>
+      have hc := ih c hns
+      dsimp only
+      split_ifs <;> simp only [Option.isSome_some, Option.isSome_map, hc]
+    | parallel n p a b =>
+      have ha := ih a hns.1
+      have hb := ih b hns.2
+      dsimp only
+      split_ifs <;> simp only [Option.isSome_map, ha, hb]
+    | append n c d =>
+      obtain ⟨_, hc⟩ := Option.isSome_iff_exists.mp (ih c hns.1 w)
+      have hd := ih d hns.2
+      obtain ⟨_, hw⟩ := Option.isSome_iff_exists.mp (hd w)
+      obtain ⟨_, hs⟩ := Option.isSome_iff_exists.mp (hd (w - K.size c))
+      dsimp only
+      rw [hc, hw, hs]
+      split_ifs <;> rfl
+    | comp n d c =>
+      have hd := ih d hns.1
+      dsimp only
+      split_ifs
+      · exact hd _
+      · rfl
+      · obtain ⟨os, hc⟩ := Option.isSome_iff_exists.mp (ih c hns.2 w)
+        simp only [hc, Option.isSome_map]
+        clear hc
+        induction os with
+        | nil => rfl
+        | cons o rest ihr =>
+          obtain ⟨_, ho⟩ := Option.isSome_iff_exists.mp (hd o)
+          obtain ⟨_, hr⟩ := Option.isSome_iff_exists.mp ihr
+          simp only [outPreimagesCollect, ho, hr, Option.isSome_some]
+
+/-- In a `Dag` whose children precede their parents and whose wires are bounded, with a valid cache
+and the `Dag.allGates` table, the lookup at a node `i < fuel` marked in `Dag.noSubst` answers
+`some []` for every wire `w ≥ D.inputs i + K.size i`. -/
+theorem outPreimagesDesc_eq_some_nil_of_noSubst (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
+    (hK : K.Valid D) {fuel i w : ℕ} (hi : i < fuel) (hns : D.noSubst.getD i false = true)
+    (hw : D.inputs i + K.size i ≤ w) :
+    D.outPreimagesDesc K D.allGates fuel i w = some [] := by
+  obtain ⟨os, hres⟩ :=
+    Option.isSome_iff_exists.mp (outPreimagesDesc_isSome_of_noSubst fuel i hi hns w)
+  refine hres.trans (congrArg some (List.eq_nil_iff_forall_not_mem.mpr fun o ho => ?_))
+  have hspec := (outPreimagesDesc_spec hD hB hK fuel i hi w os hres o).1 ho
+  have hlt := (hB.code i).2 w (List.mem_of_getElem? hspec.2)
+  rw [← (hK i).1] at hlt
+  exact hw.not_gt hlt
+
+end Dag
+
+end Cslib.Circuits.Boolean

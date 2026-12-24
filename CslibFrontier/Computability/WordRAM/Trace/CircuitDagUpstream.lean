@@ -45,6 +45,10 @@ describes. They identify those wires with `circuitWire` through `Dag.consumerWir
   code is that of `C` and with the search run on `D.allGates`, a `some` answer agrees with
   `PairSweep.upstream` or `PairSweep.pairWords` on `circuitConsumerMemory C`; for
   `Dag.upstreamWith_eq` the cutoff `k` must be at most `L.count`.
+* `Dag.pairWordsWith_isSome`: on a `Dag` whose children precede their parents, with a valid cache,
+  `Dag.pairWordsWith` answers `some` at every consumer `k < D.consumerCount i` whose wire gets an
+  upstream port. By `Dag.upstreamWith_isSome_iff`, that port exists when `Dag.prevConsumerWith`
+  does not answer `unknown`.
 -/
 
 @[expose] public section
@@ -120,6 +124,16 @@ def pairWordsWith (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Bool)
       | some u =>
         let vertex := wireCount + k
         (some ![u, 3 * vertex, 3 * vertex + 1, owner], up.2)
+
+/-- `Dag.upstreamWith` answers `some` exactly when `Dag.prevConsumerWith` does not answer
+`unknown`. -/
+theorem upstreamWith_isSome_iff {D : Dag WireExpr SubstExpr F} {K : DagCache} {AG : List Bool}
+    {budget rem i wireCount w k : ℕ} :
+    (D.upstreamWith K AG budget rem i wireCount w k).1.isSome ↔
+      (D.prevConsumerWith K AG budget rem i w k).1 ≠ .unknown := by
+  unfold upstreamWith
+  dsimp only
+  cases (D.prevConsumerWith K AG budget rem i w k).1 <;> simp
 
 /-- Soundness of `Dag.upstreamWith`: for consumers `k ≤ L.count` of a node whose code is that of
 `C`, an answer `some u` equals `PairSweep.upstream` on `circuitConsumerMemory C`. -/
@@ -209,6 +223,22 @@ theorem pairWordsWith_fst {D : Dag WireExpr SubstExpr F} (hD : D.ChildrenEarlier
       · rename_i w h
         rw [h, Option.bind_some]
         cases (D.upstreamWith K AG budget rem i wireCount w k).1 <;> rfl
+
+/-- In a `Dag` whose children precede their parents, with a valid cache, `Dag.pairWordsWith`
+answers `some` at every consumer `k` of node `i` when `Dag.upstreamWith` answers `some` for the
+wire that consumer `k` reads. -/
+theorem pairWordsWith_isSome {D : Dag WireExpr SubstExpr F} (hD : D.ChildrenEarlier)
+    {K : DagCache} (hK : K.Valid D) {AG : List Bool} {budget rem n i wireCount k : ℕ}
+    (hk : k < D.consumerCount i)
+    (hup : ∀ w ∈ D.consumerWire i k, (D.upstreamWith K AG budget rem i wireCount w k).1.isSome) :
+    (D.pairWordsWith K AG budget rem n i wireCount k).1.isSome := by
+  have hwire : (D.consumerWire i k).isSome := by
+    simpa [consumerWire_eq_allWires hD, consumerCount_eq] using hk
+  obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hwire
+  obtain ⟨c, hc, -⟩ := Option.bind_eq_some_iff.mp ((consumerWire_eq_slots hD i k).symm.trans hw)
+  obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp (hup w hw)
+  rw [pairWordsWith_fst hD hK]
+  simp [hc, hw, hu]
 
 /-- Soundness of `Dag.pairWordsWith`: at a node whose code is that of `C`, an answer `some vec` at
 consumer `k` equals `PairSweep.pairWords` on `circuitConsumerMemory C`. Such an answer forces
