@@ -1301,10 +1301,44 @@ private theorem IsIrredundant.size_le_of_nontrivial [Finite V] [Nontrivial G]
   exact this.not_gt (lt_size_of_add_one_eq
     (size_net_erase (N := N.toSTNU) hdiag hne) (size_ne_top N.regularize))
 
+private theorem follows_sub {ω : K → G} {s : V → G}
+    (h : ∀ i j, (s j : WithTop G) ≤ s i + N.projection ω i j) (hω : ∀ k, 0 < ω k) :
+    Follows N.toSTNU ω fun i j => ((s j - s i : G) : WithTop G) where
+  pos := hω
+  act_tgt k := by
+    have := (h _ _).trans (add_le_add_right (projection_act_tgt k) _)
+    norm_cast at this ⊢
+    grind
+  tgt_act k := by
+    have := (h _ _).trans (add_le_add_right (projection_tgt_act k) _)
+    norm_cast at this ⊢
+    grind
+
+/-- **The distance of linked time-points changes with some link.** Two different linked time-points
+have a link `k` such that, if only the duration of `k` may differ between two schedules and the
+time-points are at the same distance in both, then the duration of `k` is the same. -/
+public theorem exists_duration_eq_of_isLinked {x y : V} (ht : Function.Injective N.tgt)
+    (hxy : N.IsLinked x y) (hne : x ≠ y) {ω₀ : K → G} {s₀ : V → G}
+    (h₀ : ∀ i j, (s₀ j : WithTop G) ≤ s₀ i + N.projection ω₀ i j) (hω₀ : ∀ k, 0 < ω₀ k) :
+    ∃ k, ∀ {ω ω' : K → G} {s s' : V → G},
+      (∀ i j, (s j : WithTop G) ≤ s i + N.projection ω i j) →
+      (∀ i j, (s' j : WithTop G) ≤ s' i + N.projection ω' i j) → (∀ k, 0 < ω k) →
+      (∀ k, 0 < ω' k) → (∀ l, l ≠ k → ω' l = ω l) → s y - s x = s' y - s' x → ω' k = ω k := by
+  classical
+  obtain ⟨k, hk⟩ := (follows_sub h₀ hω₀).separate (isRef_sub s₀) ht hxy hne
+  refine ⟨k, fun {ω ω' s s'} h h' hω hω' hl hs => ?_⟩
+  obtain ⟨a, h₁, h₂, h₃, h₄⟩ := (follows_sub h hω).shift (follows_sub h' hω') (isRef_sub s)
+    (isRef_sub s')
+    (f := fun x => if Relation.ReflTransGen (Up N.toSTNU) x (N.tgt k) then ω' k - ω k else 0)
+    ((follows_sub h hω).moved (isRef_sub s) ht hl) hxy
+  norm_cast at h₁ h₂ h₃ h₄
+  split_ifs at h₃ h₄ <;> grind
+
 omit [IsOrderedAddMonoid G] in
-/-- With only one time, the conditions of `IsIrredundant.size_le` leave no room for entries. -/
-public theorem OnlyLinksFix.size_eq_zero [Subsingleton G] (hfix : N.OnlyLinksFix)
-    (hlt : ∀ k, N.lower k < N.upper k) (M : ExtendedSTNU V K G) : M.size = 0 := by
+/-- With only one time, there are no links and at most one time-point if only links fix
+distances. -/
+public theorem OnlyLinksFix.subsingleton [Subsingleton G] (hfix : N.OnlyLinksFix)
+    (hlt : ∀ k, N.lower k < N.upper k) : IsEmpty K ∧ Subsingleton V := by
   have hK : IsEmpty K := ⟨fun k => (hlt k).ne (Subsingleton.elim _ _)⟩
   have hl : ∀ i j, N.IsLinked i j → i = j := fun i j h => by
     induction h with
@@ -1312,9 +1346,15 @@ public theorem OnlyLinksFix.size_eq_zero [Subsingleton G] (hfix : N.OnlyLinksFix
     | refl => rfl
     | symm _ _ _ ih => exact ih.symm
     | trans _ _ _ _ _ ih₁ ih₂ => exact ih₁.trans ih₂
-  have hV : Subsingleton V := ⟨fun i j => by_contra fun hij => by
+  exact ⟨hK, ⟨fun i j => by_contra fun hij => by
     obtain ⟨s, -, hs⟩ := hfix N.lower hK.elim i j (fun h => hij (hl i j h)) 0
-    exact hs (Subsingleton.elim _ _)⟩
+    exact hs (Subsingleton.elim _ _)⟩⟩
+
+omit [IsOrderedAddMonoid G] in
+/-- With only one time, the conditions of `IsIrredundant.size_le` leave no room for entries. -/
+public theorem OnlyLinksFix.size_eq_zero [Subsingleton G] (hfix : N.OnlyLinksFix)
+    (hlt : ∀ k, N.lower k < N.upper k) (M : ExtendedSTNU V K G) : M.size = 0 := by
+  obtain ⟨hK, hV⟩ := hfix.subsingleton hlt
   have h₁ : {p : V × V | p.1 ≠ p.2 ∧ M.req p.1 p.2 ≠ ⊤} = ∅ := by
     ext p
     simp [Subsingleton.elim p.1 p.2]

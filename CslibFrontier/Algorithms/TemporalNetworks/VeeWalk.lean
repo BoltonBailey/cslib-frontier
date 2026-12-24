@@ -107,10 +107,24 @@ theorem Walk.le (h : Walk C R x y w) (hd : IsRef d) (hC : ∀ i j, d i j ≤ C i
   | cons hc _ _ ih => exact hd.le_add ((hC _ _).trans_eq hc) ih
 
 /-- A walk of negative arcs is empty or has negative weight. -/
-private theorem Walk.neg (h : Walk C (· < 0) x y w) : x = y ∧ w = 0 ∨ w < 0 := by
+theorem Walk.neg (h : Walk C (· < 0) x y w) : x = y ∧ w = 0 ∨ w < 0 := by
   induction h with
   | nil => simp
   | cons _ hR _ ih => right; rcases ih with ⟨-, h⟩ | h <;> grind
+
+omit [LinearOrder G] [IsOrderedAddMonoid G] in
+/-- A walk along the reversed arcs, read backwards. -/
+theorem Walk.unflip (h : Walk (fun i j => C j i) R y x w) : Walk C R x y w := by
+  induction h with
+  | nil => exact .nil _
+  | cons hc hR _ ih =>
+    have := ih.append (.cons hc hR (.nil _))
+    rwa [add_zero, add_comm] at this
+
+/-- The differences of the times of a schedule are distances. -/
+theorem isRef_sub (s : V → G) : IsRef fun i j => ((s j - s i : G) : WithTop G) where
+  self i := by simp
+  tri i j k := by exact_mod_cast (by grind : s j - s i ≤ s k - s i + (s j - s k))
 
 /-- A walk of nonnegative arcs has nonnegative weight. -/
 theorem Walk.nonneg (h : Walk C (0 ≤ ·) x y w) : 0 ≤ w := by
@@ -164,6 +178,12 @@ theorem Vee.mono_right (h : Vee C x y a) (hab : a ≤ b) : Vee C x y b := by
 omit [IsOrderedAddMonoid G] in
 /-- The empty vee-path. -/
 theorem Vee.nil (x : V) : Vee C x x 0 := ⟨x, 0, 0, .nil _, .nil _, by simp⟩
+
+/-- A vee-path after a negative arc. -/
+theorem Vee.cons (hc : C x z = c) (h0 : c < 0) (h : Vee C z y w) : Vee C x y (c + w) := by
+  obtain ⟨m, a, b, ha, hb, hab⟩ := h
+  exact ⟨m, c + a, b, .cons hc h0 ha, hb, by
+    rw [add_assoc]; exact add_le_add_right hab c⟩
 
 /-- What a vee-path looks like that needs the arc from `i` to `j`. -/
 theorem Vee.cut (h : Vee C x y w) (hc : C i j = c) (hd : IsRef d)

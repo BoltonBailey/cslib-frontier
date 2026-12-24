@@ -116,7 +116,8 @@ variable [IsOrderedAddMonoid G] {N : ExtendedSTNU V K G} {ω : K → G} {C d : V
 /-! ### Signs -/
 
 omit [IsOrderedAddMonoid G] in
-private theorem nonnegPart_eq (h : N.nonnegPart x z = c) :
+/-- An entry of the nonnegative part is one for the greatest durations. -/
+public theorem nonnegPart_eq (h : N.nonnegPart x z = c) :
     N.projection N.upper x z = c ∧ 0 ≤ c := by
   unfold nonnegPart at h
   split_ifs at h with h0
@@ -124,31 +125,35 @@ private theorem nonnegPart_eq (h : N.nonnegPart x z = c) :
   · simp at h
 
 omit [IsOrderedAddMonoid G] in
-private theorem negPart_eq (h : N.negPart x z = c) : N.projection N.lower x z = c ∧ c < 0 := by
+/-- An entry of the negative part is one for the least durations. -/
+public theorem negPart_eq (h : N.negPart x z = c) : N.projection N.lower x z = c ∧ c < 0 := by
   unfold negPart at h
   split_ifs at h with h0
   · exact ⟨h, by rw [h] at h0; exact_mod_cast h0⟩
   · simp at h
 
 omit [IsOrderedAddMonoid G] in
-private theorem zero_le_nonnegPart (x z : V) : 0 ≤ N.nonnegPart x z := by
+/-- The entries of the nonnegative part are nonnegative. -/
+public theorem zero_le_nonnegPart (x z : V) : 0 ≤ N.nonnegPart x z := by
   unfold nonnegPart; split_ifs with h
   · exact h
   · exact le_top
 
 /-- What is needed of the durations in all that follows. -/
-private structure Good (N : ExtendedSTNU V K G) (ω : K → G) : Prop where
+public structure Good (N : ExtendedSTNU V K G) (ω : K → G) : Prop where
   low : ∀ k, 0 < N.lower k
   situation : N.IsSituation ω
 
 omit [Fintype K] [DecidableEq V] [IsOrderedAddMonoid G] in
-private theorem Good.pos (h : Good N ω) (k : K) : 0 < ω k := (h.low k).trans_le (h.situation k).1
+/-- The durations are positive. -/
+public theorem Good.pos (h : Good N ω) (k : K) : 0 < ω k := (h.low k).trans_le (h.situation k).1
 
 omit [Fintype K] [DecidableEq V] [IsOrderedAddMonoid G] in
 private theorem Good.upper (h : Good N ω) (k : K) : 0 < N.upper k :=
   (h.pos k).trans_le (h.situation k).2
 
-private theorem Good.nonnegPart (h : Good N ω) (hc : N.nonnegPart x z = c) :
+/-- An entry of the nonnegative part bounds one for the durations `ω`, which is nonnegative too. -/
+public theorem Good.nonnegPart (h : Good N ω) (hc : N.nonnegPart x z = c) :
     ∃ c' ≤ c, 0 ≤ c' ∧ N.projection ω x z = (c' : G) := by
   obtain ⟨h₁, h₂⟩ := nonnegPart_eq hc
   have h3 : 0 ≤ N.projection N.upper x z := by rw [h₁]; exact_mod_cast h₂
@@ -180,7 +185,8 @@ private theorem projection_le_of_neg {ω₀ : K → G} (hc : N.projection ω₀ 
     · exact .inl ⟨ht, hk.trans h'⟩
     · exact .inr ((sup_le_sup_left (by exact_mod_cast hk) _).trans h')
 
-private theorem Good.negPart (h : Good N ω) (hc : N.negPart x z = c) :
+/-- An entry of the negative part bounds one for the durations `ω`, which is negative too. -/
+public theorem Good.negPart (h : Good N ω) (hc : N.negPart x z = c) :
     ∃ c' ≤ c, c' < 0 ∧ N.projection ω x z = (c' : G) := by
   obtain ⟨h₁, h₂⟩ := negPart_eq hc
   have : N.projection ω x z ≤ c :=
@@ -190,14 +196,8 @@ private theorem Good.negPart (h : Good N ω) (hc : N.negPart x z = c) :
 
 /-! ### Soundness -/
 
-omit [Fintype K] [DecidableEq V] in
-private theorem Vee.cons (hc : C x z = c) (h0 : c < 0) (h : Vee C z y w) : Vee C x y (c + w) := by
-  obtain ⟨m, a, b, ha, hb, hab⟩ := h
-  exact ⟨m, c + a, b, .cons hc h0 ha, hb, by
-    rw [add_assoc]; exact add_le_add_right hab c⟩
-
 /-- A walk along nonnegative entries for the greatest durations. -/
-private theorem exists_walk_of_nonnegDist (h : N.nonnegDist ks x y ≤ (w : WithTop G)) :
+public theorem exists_walk_of_nonnegDist (h : N.nonnegDist ks x y ≤ (w : WithTop G)) :
     ∃ b ≤ w, Walk (fun i j => N.nonnegPart j i) (0 ≤ ·) y x b := by
   unfold nonnegDist at h
   split_ifs at h with hxy
@@ -213,7 +213,8 @@ private theorem exists_walk_of_nonnegDist (h : N.nonnegDist ks x y ≤ (w : With
       rw [← coe_distanceGraph_weight N.nonnegPart a] at this
       exact_mod_cast this
 
-private theorem Good.walk (h : Good N ω) (hw : Walk (fun i j => N.nonnegPart j i) (0 ≤ ·) y x b) :
+/-- A walk along the nonnegative part is one for the durations `ω`, with at most the same weight. -/
+public theorem Good.walk (h : Good N ω) (hw : Walk (fun i j => N.nonnegPart j i) (0 ≤ ·) y x b) :
     ∃ b' ≤ b, Walk (fun i j => N.projection ω j i) (0 ≤ ·) y x b' := by
   induction hw with
   | nil => exact ⟨0, le_rfl, .nil _⟩
@@ -223,7 +224,8 @@ private theorem Good.walk (h : Good N ω) (hw : Walk (fun i j => N.nonnegPart j 
     exact ⟨_, add_le_add hc' hb', .cons he h0 ih⟩
 
 omit [Fintype K] [DecidableEq V] in
-private theorem exists_of_add_le {u v : WithTop G} (h : u + v ≤ (w : G)) :
+/-- Both parts of a finite sum are finite. -/
+public theorem exists_of_add_le {u v : WithTop G} (h : u + v ≤ (w : G)) :
     ∃ a b : G, u = a ∧ v = b ∧ a + b ≤ w := by
   cases u with
   | top => simp at h
@@ -232,10 +234,46 @@ private theorem exists_of_add_le {u v : WithTop G} (h : u + v ≤ (w : G)) :
     | coe b => exact ⟨a, b, rfl, rfl, by exact_mod_cast h⟩
 
 omit [Fintype K] [DecidableEq V] [IsOrderedAddMonoid G] in
-private theorem WellFormed.good (hN : N.WellFormed) (hω : N.IsSituation ω) : Good N ω :=
+/-- Every situation of a well-formed network is good. -/
+public theorem WellFormed.good (hN : N.WellFormed) (hω : N.IsSituation ω) : Good N ω :=
   ⟨hN.lower_pos, hω⟩
 
-private theorem vee_of_iterate [Fintype V] (hN : N.WellFormed) (hω : N.IsSituation ω)
+omit [IsOrderedAddMonoid G] [Fintype K] [DecidableEq V] in
+/-- The entries of waits are negative. -/
+public theorem WellFormed.neg_of_wait (hN : N.WellFormed) (hq : N.wait x k = c) : c < 0 := by
+  have := hN.wait_neg x k (by simp [hq])
+  rw [hq] at this
+  exact_mod_cast this
+
+/-- How a vee-path goes on at a wait. -/
+public theorem vee_of_wait (hN : N.WellFormed) (hω : N.IsSituation ω) (hd : IsRef d)
+    (hC : ∀ i j, d i j ≤ N.projection ω i j) (hq : N.wait x k = c)
+    (h₁ : c ≤ -ω k → ∃ b ≤ w, Walk (fun i j => N.nonnegPart j i) (0 ≤ ·) y (N.tgt k) b)
+    (h₂ : -ω k < c → ∃ e, c + e ≤ w ∧ Vee (N.projection ω) (N.act k) y e) :
+    Vee (N.projection ω) x y w := by
+  have good := hN.good hω
+  have hp := projection_wait (N := N) (ω := ω) x k
+  rw [hq, ← WithTop.coe_max] at hp
+  obtain ⟨e, he, heq⟩ := WithTop.le_coe_iff.mp hp
+  have hpos := good.pos k
+  have hc0 := hN.neg_of_wait hq
+  have he0 : e < 0 := by grind
+  by_cases hqk : c ≤ -ω k
+  · obtain ⟨b, hb, g⟩ := h₁ hqk
+    obtain ⟨b', hb', g⟩ := good.walk g
+    obtain ⟨l, hl', hlk⟩ := WithTop.le_coe_iff.mp (projection_act_tgt (N := N) (ω := ω) k)
+    have hl0 : 0 ≤ l := by
+      have h₁ := (hC _ _).trans_eq hl'
+      have h₂ := (hC (N.tgt k) (N.act k)).trans (projection_tgt_act k)
+      have := hd.nonneg_add h₁ h₂
+      grind
+    exact ⟨N.act k, e + 0, b' + (l + 0), .cons he he0 (.nil _),
+      g.append (.cons hl' hl0 (.nil _)), by grind⟩
+  · obtain ⟨f, hf, hv⟩ := h₂ (not_le.mp hqk)
+    exact (Vee.cons he he0 hv).mono_right (by grind)
+
+/-- Every bound that the rounds find is reached by a vee-path. -/
+public theorem vee_of_iterate [Fintype V] (hN : N.WellFormed) (hω : N.IsSituation ω)
     (hd : IsRef d) (hC : ∀ i j, d i j ≤ N.projection ω i j) (n : ℕ) :
     ∀ x (w : G), (N.worstStep fun z => N.nonnegDist ks z y)^[n]
       (fun z => N.nonnegDist ks z y) x ≤ w → Vee (N.projection ω) x y w := by
@@ -257,27 +295,9 @@ private theorem vee_of_iterate [Fintype V] (hN : N.WellFormed) (hω : N.IsSituat
       exact (Vee.cons hp h0 (ih z e he.le)).mono_right (by grind)
     · obtain ⟨h₁, h₂⟩ := sup_le_iff.mp h
       obtain ⟨q, e, hq, he, hqe⟩ := exists_of_add_le h₂
-      have hp := projection_wait (N := N) (ω := ω) x k
-      rw [hq, ← WithTop.coe_max] at hp
-      obtain ⟨c, hc, hcq⟩ := WithTop.le_coe_iff.mp hp
-      have hpos := good.pos k
-      have hq0 : q < 0 := by
-        have := hN.wait_neg x k (by simp [hq])
-        rw [hq] at this
-        exact_mod_cast this
-      have hc0 : c < 0 := by grind
-      by_cases hqk : q ≤ -ω k
-      · obtain ⟨b, hb, g⟩ := exists_walk_of_nonnegDist h₁
-        obtain ⟨b', hb', g⟩ := good.walk g
-        obtain ⟨l, hl', hlk⟩ := WithTop.le_coe_iff.mp (projection_act_tgt (N := N) (ω := ω) k)
-        have hl0 : 0 ≤ l := by
-          have h₁ := (hC _ _).trans_eq hl'
-          have h₂ := (hC (N.tgt k) (N.act k)).trans (projection_tgt_act k)
-          have := hd.nonneg_add h₁ h₂
-          grind
-        exact ⟨N.act k, c + 0, b' + (l + 0), .cons hc hc0 (.nil _),
-          g.append (.cons hl' hl0 (.nil _)), by grind⟩
-      · exact (Vee.cons hc hc0 (ih _ e he.le)).mono_right (by grind)
+      exact vee_of_wait hN hω hd hC hq
+        (fun _ => (exists_walk_of_nonnegDist h₁).imp fun _ h => ⟨h.1, h.2⟩)
+        fun _ => ⟨e, hqe, ih _ e he.le⟩
 
 /-! ### One situation is the worst for all starting points -/
 
@@ -486,15 +506,6 @@ private theorem exists_worst [Finite V] (D : N.Dists dd) (hN : N.WellFormed) (y 
 
 /-! ### Exactness -/
 
-omit [LinearOrder G] [IsOrderedAddMonoid G] [Fintype K] [DecidableEq V] in
-private theorem Walk.unflip {R : G → Prop} (h : Walk (fun i j => C j i) R y x b) :
-    Walk C R x y b := by
-  induction h with
-  | nil => exact .nil _
-  | cons hc hR _ ih =>
-    have := ih.append (.cons hc hR (.nil _))
-    rwa [add_zero, add_comm] at this
-
 /-- Between the two time-points there is a walk of negative entries. -/
 private def Below (N : ExtendedSTNU V K G) : V → V → Prop :=
   Relation.TransGen fun x z => N.projection N.lower x z < 0
@@ -643,7 +654,8 @@ section Iterate
 variable [Fintype V]
 
 omit [IsOrderedAddMonoid G] in
-private theorem iterate_le (p : V → WithTop G) (n : ℕ) (x : V) :
+/-- The rounds only lower the bounds. -/
+public theorem iterate_worstStep_le (p : V → WithTop G) (n : ℕ) (x : V) :
     (N.worstStep p)^[n] p x ≤ p x := by
   induction n with
   | zero => exact le_rfl
@@ -677,7 +689,7 @@ private theorem iterate_le_worst_step (D : N.Dists dd) (hN : N.WellFormed) (hks 
     grind
   obtain ⟨w, hw, hwf⟩ := WithTop.le_coe_iff.mp ((hmax ω' P.situation x).trans_eq hf)
   obtain ⟨z, a, b, ha, hb, hab⟩ := D.vees ω' P.situation x y w hw
-  have base := N.iterate_le (fun z => N.nonnegDist ks z y) n x
+  have base := N.iterate_worstStep_le (fun z => N.nonnegDist ks z y) n x
   rcases P.forward hN hks hd' hC' hF (hd.self y) hx (Walk.unflip hb) with
     ⟨h₁, h₂⟩ | ⟨k, hk, p, b', hp, rfl, h₁, h₂⟩
   · dsimp only at h₁ h₂
