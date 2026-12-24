@@ -417,10 +417,37 @@ theorem btreeInsert_subtree_spec {fpBits W_val tMin : ℕ} {sl : BTreeSlice}
           (tMin - 2) * (sl.alloc - 1) + 2 * T.potential tMin + 2 ∧
         ValidSubtree true fpBits W_val tMin sl'.alloc sl'.nodes 0 (2 ^ fpBits - 1)
           (Function.update mapFn q (some val)) T' := by
+  have hsl' : btreeInsert fpBits W_val tMin sl q val =
+      let sl1 := splitRootIfFull fpBits W_val tMin sl
+      let p := descendSplitToLeaf fpBits W_val tMin hMaxBTree sl1 sl1.root q
+      finishLeafInsert fpBits W_val tMin p.1 p.2 q val :=
+    congrArg (fun sl0 =>
+      let sl1 := splitRootIfFull fpBits W_val tMin sl0
+      let p := descendSplitToLeaf fpBits W_val tMin hMaxBTree sl1 sl1.root q
+      finishLeafInsert fpBits W_val tMin p.1 p.2 q val)
+      (ite_eq_right (by omega) : ensureRootSlice sl = sl)
+  suffices ∀ (fuel : ℕ) (sl' : BTreeSlice),
+      sl' = (let sl1 := splitRootIfFull fpBits W_val tMin sl
+        let p := descendSplitToLeaf fpBits W_val tMin fuel sl1 sl1.root q
+        finishLeafInsert fpBits W_val tMin p.1 p.2 q val) →
+      sl.alloc + fuel + 2 < 2 ^ W_val →
+      T.height < fuel →
+      1 ≤ sl'.alloc ∧
+        sl'.alloc ≤ sl.alloc + fuel + 2 ∧
+        ∃ T' : BTreeTree,
+          T'.rootIdx = sl'.root ∧
+          T'.height ≤ T.height + 1 ∧
+          (tMin - 2) * (sl'.alloc - 1) + 2 * T'.potential tMin ≤
+            (tMin - 2) * (sl.alloc - 1) + 2 * T.potential tMin + 2 ∧
+          ValidSubtree true fpBits W_val tMin sl'.alloc sl'.nodes 0 (2 ^ fpBits - 1)
+            (Function.update mapFn q (some val)) T' from
+    this hMaxBTree (btreeInsert fpBits W_val tMin sl q val) hsl' halloc_val hht_lt
+  intro fuel sl' hdef halloc_val' hht_lt'
+  subst hdef
   obtain ⟨ha1_pos, ha1_le, -, T1, hT1_rt, hT1_nf, hT1_ht, hT1_pot, hv1⟩ :=
     splitRootIfFull_spec ht3 halloc_pos (by omega) hroot hv
   obtain ⟨halloc_le2, hrt2, -, T', hT'_rt, hT'_ht, -, hpot2, hv'⟩ :=
-    finishLeafInsert_descendSplitToLeaf_spec (fuel := hMaxBTree) (by omega) hcap hval
+    finishLeafInsert_descendSplitToLeaf_spec (fuel := fuel) (by omega) hcap hval
       (Nat.sub_lt (Nat.two_pow_pos fpBits) Nat.one_pos) (Nat.zero_le q) (by omega) hv1
       (by rwa [hT1_rt]) (by omega) (by omega)
   let rec hstep_alloc : ∀ f cur (s : BTreeSlice),
@@ -429,14 +456,17 @@ theorem btreeInsert_subtree_spec {fpBits W_val tMin : ℕ} {sl : BTreeSlice}
     | f + 1, cur, s => by
       simp only [descendSplitToLeaf]
       split_ifs <;> first | exact Nat.le_add_right _ _ | exact (hstep_alloc f _ _).trans (by grind)
-  simp only [btreeInsert, show ensureRootSlice sl = sl from ite_eq_right (by omega), ← hT1_rt]
   set sl1 := splitRootIfFull fpBits W_val tMin sl
-  have hp := hstep_alloc hMaxBTree T1.rootIdx sl1
-  set p := descendSplitToLeaf fpBits W_val tMin hMaxBTree sl1 T1.rootIdx q
-  set sl' := finishLeafInsert fpBits W_val tMin p.1 p.2 q val
-  have hfin : sl'.alloc = p.1.alloc := by grind [finishLeafInsert]
+  have hp := hstep_alloc fuel T1.rootIdx sl1
+  dsimp only
+  rw [← hT1_rt]
+  set p := descendSplitToLeaf fpBits W_val tMin fuel sl1 T1.rootIdx q
+  set sl'' := finishLeafInsert fpBits W_val tMin p.1 p.2 q val
+  have hfin : sl''.alloc = p.1.alloc := by
+    dsimp only [sl'', finishLeafInsert]
+    split_ifs <;> rfl
   refine ⟨by omega, by omega, T', hT'_rt.trans (hT1_rt.trans hrt2.symm), by omega, ?_, hv'⟩
-  rw [show sl'.alloc - 1 = (sl'.alloc - sl1.alloc) + (sl1.alloc - 1) by omega, Nat.mul_add]
+  rw [show sl''.alloc - 1 = (sl''.alloc - sl1.alloc) + (sl1.alloc - 1) by omega, Nat.mul_add]
   omega
 
 /-- Every node inside a `ValidSubtree` automatically satisfies the packed bit-width bounds whenever
