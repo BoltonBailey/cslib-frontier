@@ -113,38 +113,74 @@ namespace Expr
 /-! ### `SELECT` lists and `WHERE` on rows -/
 
 /-- Evaluate a `SELECT` list on a row, from left to right: the row of results, or the first
-error. -/
-def evalRow : {k : ℕ} → (Fin k → Expr n) → Row n → Except EvalError (Row k)
-  | 0, _, _ => .ok ![]
-  | _ + 1, es, r => do
-    let d ← (es 0).eval r
-    let ds ← evalRow (fun i => es i.succ) r
-    return Matrix.vecCons d ds
+error. The result row is backed by a flat vector so column lookup is `O(1)` rather than
+exponential in `k`. -/
+def evalRow (es : Fin k → Expr n) (r : Row n) : Except EvalError (Row k) := do
+  let ds ← go (fun i => (es i).eval r) k (Array.emptyWithCapacity k)
+    (by simp only [Array.emptyWithCapacity_eq, List.size_toArray, List.length_nil, Nat.zero_add])
+  return fun i => ds[i]
+where
+  /-- Evaluate `f ⟨acc.size, _⟩, …, f ⟨k - 1, _⟩` from left to right into `acc`, returning the
+  filled vector or the first error. -/
+  go {k : ℕ} (f : Fin k → Except EvalError Datum) :
+      (rem : ℕ) → (acc : Array Datum) → acc.size + rem = k → Except EvalError (Vector Datum k)
+    | 0, acc, h => .ok ⟨acc, by omega⟩
+    | rem + 1, acc, h => do
+      let d ← f ⟨acc.size, by omega⟩
+      go f rem (acc.push d) (by simp only [Array.size_push]; omega)
 
 /-- Keep the rows on which the predicate is `TRUE`, in order, as `WHERE` and `ON` do. The predicate
 is evaluated on every row, and the first error fails the whole filter. -/
 def filterRows (p : Expr n) (rs : List (Row n)) : Except EvalError (List (Row n)) :=
   rs.filterMapM fun r => do return if (← p.evalTruth r).isTrue then some r else none
 
+private theorem evalRow_go_eq_ok_iff {k : ℕ} {f : Fin k → Except EvalError Datum}
+    {rem : ℕ} {acc : Array Datum} {h : acc.size + rem = k} {v : Vector Datum k} :
+    evalRow.go f rem acc h = .ok v ↔
+      (∀ j (hj : j < acc.size), v[j]'(by omega) = acc[j]) ∧
+      (∀ j, acc.size ≤ j → ∀ hj₂ : j < k, f ⟨j, hj₂⟩ = .ok v[j]) := by
+  induction rem generalizing acc with
+  | zero =>
+    simp only [evalRow.go, Except.ok.injEq, Vector.ext_iff, Vector.getElem_mk]
+    exact ⟨fun hEq => ⟨fun j hj => (hEq j (by omega)).symm, fun _ _ _ => by omega⟩,
+      fun ⟨hacc, _⟩ j hj => (hacc j (by omega)).symm⟩
+  | succ rem ih =>
+    simp only [evalRow.go, Except.bind_eq_ok, ih]
+    constructor
+    · rintro ⟨d, hd, hacc, hrest⟩
+      refine ⟨fun j hj => ?_, fun j hj₁ hj₂ => ?_⟩
+      · have hj' := hacc j (by simp only [Array.size_push]; omega)
+        simpa only [Array.getElem_push_lt hj] using hj'
+      · by_cases hEq : j = acc.size
+        · subst hEq
+          have hj' := hacc acc.size (by simp only [Array.size_push]; omega)
+          rw [Array.getElem_push_eq] at hj'
+          exact hj'.symm ▸ hd
+        · exact hrest j (by simp only [Array.size_push]; omega) hj₂
+    · rintro ⟨hacc, hrest⟩
+      refine ⟨v[acc.size]'(by omega), hrest acc.size le_rfl (by omega), fun j hj => ?_,
+        fun j hj₁ hj₂ => hrest j (by simp only [Array.size_push] at hj₁; omega) hj₂⟩
+      rw [Array.getElem_push]
+      split_ifs with hlt
+      · exact hacc j hlt
+      · have hEq : j = acc.size := by simp only [Array.size_push] at hj; omega
+        subst hEq
+        rfl
+
 /-- A `SELECT` list succeeds with the row `d` exactly when each expression succeeds with its cell
 of `d`. -/
 theorem evalRow_eq_ok_iff {es : Fin k → Expr n} {r : Row n} {d : Row k} :
     evalRow es r = .ok d ↔ ∀ i, (es i).eval r = .ok (d i) := by
-  induction k with
-  | zero =>
-    simp only [evalRow, Except.ok.injEq, IsEmpty.forall_iff, iff_true]
-    exact Subsingleton.elim _ _
-  | succ k ih =>
-    simp only [evalRow, Fin.forall_fin_succ]
-    constructor
-    · intro h
-      obtain ⟨d₀, h₀, h⟩ := Except.bind_eq_ok.mp h
-      obtain ⟨ds, hds, h⟩ := Except.bind_eq_ok.mp h
-      cases h
-      exact ⟨h₀, ih.mp hds⟩
-    · rintro ⟨h₀, hs⟩
-      rw [h₀, Except.ok_bind, ih.mpr hs, Except.ok_bind]
-      exact congrArg Except.ok (Matrix.cons_head_tail d)
+  simp only [evalRow, Except.bind_eq_ok, Except.pure_eq_ok, Except.ok.injEq, evalRow_go_eq_ok_iff,
+    Array.emptyWithCapacity_eq, List.size_toArray, List.length_nil, Nat.not_lt_zero,
+    IsEmpty.forall_iff, forall_const, true_and, Nat.zero_le]
+  constructor
+  · rintro ⟨v, hv, rfl⟩ i
+    exact hv i.val i.isLt
+  · intro h
+    refine ⟨Vector.ofFn d, fun j hj => ?_,
+      funext fun i => by simp only [Fin.getElem_fin, Vector.getElem_ofFn]⟩
+    simpa only [Vector.getElem_ofFn] using h ⟨j, hj⟩
 
 /-- A `SELECT` list succeeds exactly when each of its expressions does. -/
 theorem exists_evalRow_eq_ok_iff {es : Fin k → Expr n} {r : Row n} :
@@ -152,20 +188,29 @@ theorem exists_evalRow_eq_ok_iff {es : Fin k → Expr n} {r : Row n} :
   simp only [evalRow_eq_ok_iff]
   exact (Classical.skolem (p := fun i d => (es i).eval r = .ok d)).symm
 
+private theorem exists_eq_error_of_evalRow_go_eq_error {k : ℕ}
+    {f : Fin k → Except EvalError Datum} {rem : ℕ} {acc : Array Datum} {h : acc.size + rem = k}
+    {e : EvalError} (he : evalRow.go f rem acc h = .error e) : ∃ i, f i = .error e := by
+  induction rem generalizing acc with
+  | zero => cases he
+  | succ rem ih =>
+    rcases h₀ : f ⟨acc.size, by omega⟩ with e₀ | d₀
+    · simp only [evalRow.go, h₀, Except.error_bind, Except.error.injEq] at he
+      exact ⟨⟨acc.size, by omega⟩, he ▸ h₀⟩
+    · simp only [evalRow.go, h₀, Except.ok_bind] at he
+      exact ih he
+
 /-- When a `SELECT` list fails, one of its expressions fails with that error. -/
 theorem exists_eval_eq_error_of_evalRow_eq_error {es : Fin k → Expr n} {r : Row n}
     {e : EvalError} (h : evalRow es r = .error e) : ∃ i, (es i).eval r = .error e := by
-  induction k with
-  | zero => simp [evalRow] at h
-  | succ k ih =>
-    rcases h₀ : (es 0).eval r with e₀ | d₀
-    · simp only [evalRow, h₀, Except.error_bind, Except.error.injEq] at h
-      exact ⟨0, h ▸ h₀⟩
-    · rcases hs : evalRow (fun i => es i.succ) r with e' | ds
-      · simp only [evalRow, h₀, hs, Except.ok_bind, Except.error_bind, Except.error.injEq] at h
-        obtain ⟨i, hi⟩ := ih (h ▸ hs)
-        exact ⟨i.succ, hi⟩
-      · simp [evalRow, h₀, hs] at h
+  unfold evalRow at h
+  rcases hgo : evalRow.go (fun i => (es i).eval r) k (Array.emptyWithCapacity k)
+      (by simp only [Array.emptyWithCapacity_eq, List.size_toArray, List.length_nil,
+        Nat.zero_add]) with e' | ds
+  · rw [hgo, Except.error_bind] at h
+    exact exists_eq_error_of_evalRow_go_eq_error (Except.error.inj h ▸ hgo)
+  · rw [hgo, Except.ok_bind, Except.pure_eq_ok] at h
+    cases h
 
 /-- `SELECT` lists whose expressions have the same observations on a row have the same
 observation on it. -/

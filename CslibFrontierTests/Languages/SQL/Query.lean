@@ -216,4 +216,35 @@ example (q q' : Query S 2) (h : Equiv .bag q q') :
     Equiv .bag (distinct (select isOne q)) (distinct (select isOne q')) :=
   (h.select isOne).distinct
 
+/-! ### Wide projections and error order -/
+
+-- A 32-column `SELECT` evaluates and reads its last column in linear time (whereas nested
+-- `Fin.cons` took `O(2^k)` steps per lookup).
+example :
+    let q : Query S 32 := project (fun i : Fin 32 => binary (.arith .add) (col 1) (int i.val))
+      (select isAnn emp)
+    (q.eval D).toOption.map (fun rs => rs.map fun r => (r 0, r ⟨31, by omega⟩)) =
+      some [(some (.int 1), some (.int 32)), (some (.int 1), some (.int 32))] := by
+  decide
+
+-- Boundary case: a 0-column projection preserves row multiplicity without failing.
+example : ((project ![] emp).eval D).toOption.map List.length = some 4 := by
+  decide
+
+-- Left-to-right error order: when two projected columns fail with different errors, the leftmost
+-- error wins.
+example :
+    (project ![binary (.arith .add) (col 0) (int 1), binary (.arith .div) (col 1) (int 0)]
+      emp).eval D = .error .typeMismatch := rfl
+
+example :
+    (project ![binary (.arith .div) (col 1) (int 0), binary (.arith .add) (col 0) (int 1)]
+      emp).eval D = .error .divisionByZero := rfl
+
+-- Negative wide-projection witness: an error in the 32nd column fails the whole query.
+example :
+    (project (fun i : Fin 32 =>
+        if i.val = 31 then binary (.arith .div) (col 1) (int 0) else col 1) emp).eval D =
+      .error .divisionByZero := rfl
+
 end CslibFrontierTests.SQL.Query

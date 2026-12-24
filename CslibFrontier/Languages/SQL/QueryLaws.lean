@@ -130,9 +130,7 @@ theorem toOption_filterRows_append (p : Expr n) (rs ss : List (Row n)) :
 /-- A `SELECT` list depends on the row only through the results of its expressions. -/
 theorem evalRow_congr {es : Fin k → Expr n} {es' : Fin k → Expr m} {r : Row n} {r' : Row m}
     (h : ∀ i, (es i).eval r = (es' i).eval r') : evalRow es r = evalRow es' r' := by
-  induction k with
-  | zero => rfl
-  | succ k ih => simp only [evalRow, h 0, ih fun i => h i.succ]
+  simp only [evalRow, h]
 
 /-- A `SELECT` list of column references reindexes the row. -/
 theorem evalRow_col_comp (ρ : Fin k → Fin n) (r : Row n) :
