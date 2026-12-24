@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.SubstExprPolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.WireExprSupport
+import CslibFrontier.Computability.Circuit.Boolean.WireExprCandsPolyTime
 import CslibFrontier.Computability.Circuit.Boolean.WireExprRangePolyTime
 import CslibFrontier.Computability.Circuit.Boolean.WireExprSupportPolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
@@ -20,7 +22,7 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Polynomial-time input images of substitution expressions
+# Polynomial-time input images and preimages of substitution expressions
 
 `SubstExpr.inputImage s m lo hi` is a conservative interval containing every input below `m` at
 which `s` reads an input in `[lo, hi)`. It is computed here on the preorder tokens of `s`
@@ -36,12 +38,35 @@ Both machines halt within three steps per token. A step of the range machine rai
 bound by a quadratic in the encoded length of the tokens (`wireRangeBound_size_le`), so a step of
 the image machine raises it by a cubic, and the image is polynomial-time.
 
+`SubstExpr.preimages s y n` lists the outputs below `n` reading input `y`. A third machine, in the
+style of the `WireExpr.cands` machine of
+`CslibFrontier.Computability.Circuit.Boolean.WireExprCandsPolyTime`, lists the candidates
+`SubstExpr.cands s y n` with every list capped at `cap` entries. A command lists the candidates of
+the subtree at a token position; an `inp` leaf calls `wireCandsBounded`, a `cond` node appends
+the shifted candidates of its high branch to those of its low branch, and a `bind s t` node lists
+the candidates under `t` below the range bound of `s` and expands each of them under `s`. For a
+non-degenerate `s` no list on the stack is longer than `s.candFanout`, a variant of
+`SubstExpr.fanout` that counts the leaves without inputs as `1`, so once `s.candFanout ≤ cap` the
+machine halts within `3 * |tokens| * cap` steps with the exact candidates. With `cap` in unary its
+lists stay polynomial in length and bit size, and filtering them gives the preimages in polynomial
+time.
+
+## Main definitions
+
+* `Cslib.Circuits.Boolean.SubstExpr.candFanout`: the cap under which the candidate machine is
+  exact.
+* `Cslib.Circuits.Boolean.substPreimagesBounded`: the preimages among the capped candidates.
+
 ## Main results
 
 * `Cslib.Circuits.Boolean.substExpr_inputImage_polyTime`: `SubstExpr.inputImage` is
   polynomial-time under `eSubstExpr` and binary `m`, `lo` and `hi`, with binary endpoints.
 * `Cslib.Circuits.Boolean.substInputImage_endpoints_le`: the lower endpoint of an image has bit
   size at most `lo`'s plus the encoded length of the expression, and the upper one is at most `m`.
+* `Cslib.Circuits.Boolean.substPreimagesBounded_eq`: for a non-degenerate `s` with
+  `s.candFanout ≤ cap`, the capped preimages are `s.preimages`.
+* `Cslib.Circuits.Boolean.substPreimagesBounded_polyTime`: they are polynomial-time under
+  `eSubstExpr`, a unary cap and binary `y` and `n`.
 -/
 
 public section
@@ -444,5 +469,344 @@ theorem substInputImage_endpoints_le (s : SubstExpr) (m lo hi : ℕ) :
     have hs := ihS m (t.inputImage (s.rangeBound m) lo hi).1 (t.inputImage (s.rangeBound m) lo hi).2
     simp only [SubstExpr.inputImage]
     exact ⟨by omega, hs.2⟩
+
+/-! ### The candidate machine -/
+
+/-- `SubstExpr.fanout`, except that a leaf without an input counts `1` instead of `0`. For a
+non-degenerate `s` it bounds the length of the candidate list of every subtree of `s`, which
+`SubstExpr.fanout` does not: `(SubstExpr.bind s t).fanout` is `0` when `s.fanout = 0`, for
+instance when `s` has no `inp` leaf, whatever the candidates of `t`. -/
+@[expose] def SubstExpr.candFanout : SubstExpr → ℕ
+  | .inp f => f.fanout
+  | .const _ | .bit .. | .adv .. | .bitLsb .. | .advLsb .. => 1
+  | .cond _ _ lo hi => lo.candFanout + hi.candFanout
+  | .bind s t => t.candFanout * s.candFanout
+
+private theorem SubstExpr.candFanout_pos (s : SubstExpr) : 0 < s.candFanout := by
+  induction s with
+  | inp f => exact f.fanout_pos
+  | const _ | bit _ _ _ | adv _ _ _ _ _ | bitLsb _ _ | advLsb _ _ _ _ =>
+    exact Nat.one_pos
+  | cond _ _ _ _ ih₁ ih₂ => exact Nat.add_pos_left ih₁ _
+  | bind _ _ ih₁ ih₂ => exact Nat.mul_pos ih₂ ih₁
+
+/-- `SubstExpr.candFanout` bounds `SubstExpr.fanout`. -/
+theorem SubstExpr.fanout_le_candFanout (s : SubstExpr) : s.fanout ≤ s.candFanout := by
+  induction s with
+  | inp _ => exact le_rfl
+  | const _ | bit _ _ _ | adv _ _ _ _ _ | bitLsb _ _ | advLsb _ _ _ _ => exact Nat.zero_le _
+  | cond _ _ _ _ ih₁ ih₂ => exact Nat.add_le_add ih₁ ih₂
+  | bind _ _ ih₁ ih₂ => exact Nat.mul_le_mul ih₂ ih₁
+
+attribute [local fun_prop] wireCandsBounded_polyTime substExpr_eval_polyTime
+
+/-- Command of the candidate machine: `.inl (pos, y, n)` lists the candidates of `y` below `n`
+under the subtree at token `pos`, `.inr (.inl c)` appends the top list, shifted by `c`, to the one
+below it, and `.inr (.inr (pos, n))` replaces the top list by the candidates below `n` under the
+subtree at `pos` of each of its entries, appended. -/
+private abbrev SCandCmd := (ℕ × ℕ × ℕ) ⊕ (ℕ ⊕ (ℕ × ℕ))
+
+/-- Encoding of `SCandCmd`: token positions in unary, everything else in binary. -/
+private abbrev eSCandCmd : SCandCmd ↪ List Bool :=
+  encSum (encProd encUnary (encProd encNat encNat)) (encSum encNat (encProd encUnary encNat))
+
+/-- The step of `.inl (pos, y, n)` once the token at `pos` is read. An `inp` token pushes its
+capped candidates and the other leaves push the empty list. A `cond` token schedules its two
+children and the command that joins them. A `bind` token schedules the candidates under its second
+child, with inputs below the range bound of its first child, and the command that expands them
+under its first child. -/
+private def sCandTok (toks : List SubstTok) (cap pos y n : ℕ) (cs : List SCandCmd)
+    (vs : List (List ℕ)) : SubstTok → List SCandCmd × List (List ℕ)
+  | .inp f => (cs, wireCandsBounded f cap y n :: vs)
+  | .cond _ c loSz =>
+    (.inl (pos + 1, y, n) :: .inl (pos + 1 + loSz, y, n) :: .inr (.inl c) :: cs, vs)
+  | .bind sSz =>
+    (.inl (pos + 1 + sSz, y, sRangeRun toks (pos + 1) n) :: .inr (.inr (pos + 1, n)) :: cs, vs)
+  | _ => (cs, [] :: vs)
+
+/-- One step of the candidate machine on the token list `toks`, capping lists at `cap` entries.
+A missing token has no candidates, and a command that needs more lists than the stack holds only
+pops itself. The expansion of `.inr (.inr (pos, n))` pushes an empty list and accumulates the
+candidates of each entry onto it with shift-`0` appends. -/
+private def sCandStep (toks : List SubstTok) (cap : ℕ) :
+    List SCandCmd × List (List ℕ) → List SCandCmd × List (List ℕ)
+  | ([], vs) => ([], vs)
+  | (.inl (pos, y, n) :: cs, vs) => toks[pos]?.elim (cs, [] :: vs) (sCandTok toks cap pos y n cs vs)
+  | (.inr (.inl c) :: cs, vs) =>
+    (cs, vs.tail.head?.elim vs fun l => (l ++ (vs.headD []).map (· + c)).take cap :: vs.tail.tail)
+  | (.inr (.inr (pos, n)) :: cs, vs) => vs.head?.elim (cs, []) fun zs =>
+    (((zs.take cap).flatMap fun z => [.inl (pos, z, n), .inr (.inl 0)]) ++ cs, [] :: vs.tail)
+
+/-- The candidate machine: `3 * toks.length * cap` steps from listing the candidates of `y` below
+`n` under the tokens from position `0`, then the top list (`[]` if there is none). -/
+private def sCandRun (toks : List SubstTok) (cap y n : ℕ) : List ℕ :=
+  (((sCandStep toks cap)^[3 * toks.length * cap] ([.inl (0, y, n)], [])).2).headD []
+
+/-- The preimages of `y` below `n` under `s` among the candidates that the candidate machine lists
+with lists capped at `cap` entries, without repetition. They are `s.preimages y n` when `s` is
+non-degenerate and `s.candFanout ≤ cap` (`substPreimagesBounded_eq`). -/
+def substPreimagesBounded (s : SubstExpr) (cap y n : ℕ) : List ℕ :=
+  ((sCandRun (substToFlat s) cap y n).filter fun j => decide (j < n ∧ s.eval j = .inl y)).dedup
+
+/-- Positions are at most `P`, and targets, input bounds and shifts have bit size at most `B`. -/
+private def sCandCmdOk (P B : ℕ) : SCandCmd → Prop
+  | .inl (pos, y, n) => pos ≤ P ∧ y.size ≤ B ∧ n.size ≤ B
+  | .inr (.inl c) => c.size ≤ B
+  | .inr (.inr (pos, n)) => pos ≤ P ∧ n.size ≤ B
+
+private theorem sCandTok_ok {toks : List SubstTok} {cap C V P B L M pos y n : ℕ} {tok : SubstTok}
+    {rest : List SCandCmd} {vs : List (List ℕ)} (hL : (encList eSubstTok toks).length + 1 = L)
+    (hM : L + 4 * L * (cap + 1) * (L + 7) + 3 * L * (3 * L * (L + 6)) ≤ M)
+    (htok : tok ∈ toks) (hcmd : pos ≤ P ∧ y.size ≤ B ∧ n.size ≤ B)
+    (hC : rest.length + 1 ≤ C) (hV : vs.length ≤ V)
+    (hrest : ∀ d ∈ rest, sCandCmdOk (P + L) (B + M) d)
+    (hvs' : ∀ v ∈ vs, v.length ≤ cap ∧ ∀ u ∈ v, u.size ≤ B + M)
+    (push : ∀ v : List ℕ, (v.length ≤ cap ∧ ∀ u ∈ v, u.size ≤ B + M) →
+      StackBounds (C + (2 * cap + 2)) (V + 1) (sCandCmdOk (P + L) (B + M))
+        (fun xs => xs.length ≤ cap ∧ ∀ u ∈ xs, u.size ≤ B + M) (rest, v :: vs)) :
+    StackBounds (C + (2 * cap + 2)) (V + 1) (sCandCmdOk (P + L) (B + M))
+      (fun xs => xs.length ≤ cap ∧ ∀ u ∈ xs, u.size ≤ B + M)
+      (sCandTok toks cap pos y n rest vs tok) := by
+  subst hL
+  have htb := substTokBound_mem_le htok
+  cases tok with simp only [substTokBound, sCandTok] at htb ⊢
+  | inp f =>
+    refine push _ ⟨length_wireCandsBounded_le f cap y n, fun u hu => ?_⟩
+    have := size_le_of_mem_wireCandsBounded hu
+    have : 4 * (eWireExpr f).length * (cap + 1) * ((eWireExpr f).length + 7) ≤
+        4 * ((encList eSubstTok toks).length + 1) * (cap + 1) *
+          ((encList eSubstTok toks).length + 1 + 7) := by
+      gcongr <;> omega
+    omega
+  | cond _ c loSz =>
+    exact StackBounds.pushCmds (cmds := [_, _, _]) hC
+      (by simp) hV
+      (List.forall_iff_forall_mem.1 ⟨⟨by omega, by omega, by omega⟩,
+        ⟨by omega, by omega, by omega⟩, show c.size ≤ B + M by omega⟩) hrest hvs'
+  | bind sSz =>
+    have hr := sRangeRun_size_le toks (pos + 1) n
+    dsimp only at hr
+    exact StackBounds.pushCmds (cmds := [_, _]) hC
+      (by simp) hV
+      (List.forall_iff_forall_mem.1 ⟨⟨by omega, by omega, by omega⟩,
+        show pos + 1 ≤ _ ∧ n.size ≤ B + M from ⟨by omega, by omega⟩⟩) hrest hvs'
+  | _ => exact push [] ⟨Nat.zero_le _, by simp⟩
+
+private theorem sCandStep_ok (toks : List SubstTok) (cap : ℕ) {C V P B : ℕ}
+    {st : List SCandCmd × List (List ℕ)}
+    (h : StackBounds C V (sCandCmdOk P B) (fun xs => xs.length ≤ cap ∧ ∀ u ∈ xs, u.size ≤ B) st) :
+    let L := (encList eSubstTok toks).length + 1
+    let M := L + 4 * L * (cap + 1) * (L + 7) + 3 * L * (3 * L * (L + 6))
+    StackBounds (C + (2 * cap + 2)) (V + 1) (sCandCmdOk (P + L) (B + M))
+      (fun xs => xs.length ≤ cap ∧ ∀ u ∈ xs, u.size ≤ B + M) (sCandStep toks cap st) := by
+  set L := (encList eSubstTok toks).length + 1
+  set M := L + 4 * L * (cap + 1) * (L + 7) + 3 * L * (3 * L * (L + 6))
+  have hLM : 1 ≤ M := by omega
+  refine h.step (Nat.le_add_right ..) (fun c hc => ?_)
+    (fun _ hv => ⟨hv.1, fun u h => (hv.2 u h).trans (Nat.le_add_right ..)⟩) (fun _ => rfl) ?_
+  · rcases c with ⟨pos, y, n⟩ | c | ⟨pos, n⟩ <;> simp only [sCandCmdOk] at hc ⊢ <;> omega
+  intro cmd rest vs hcmd hC hV hrest hvs hvs' pop push
+  rcases cmd with ⟨pos, y, n⟩ | c | ⟨pos, n⟩ <;> simp only [sCandCmdOk] at hcmd
+  · simp only [sCandStep]
+    cases htok : toks[pos]? with
+    | none => exact push [] ⟨Nat.zero_le _, by simp⟩
+    | some tok =>
+      exact sCandTok_ok rfl le_rfl (List.mem_of_getElem? htok) hcmd hC hV hrest hvs' push
+  · -- `.inr (.inl c)`: append the shifted top list to the one below it
+    exact StackBounds.binVal (fun l r => (l ++ r.map (· + c)).take cap)
+      (fun l => sCandStep toks cap (.inr (.inl c) :: rest, l)) hC (Nat.le_add_right ..) hV
+      hrest hvs hvs' fun l r hl hr => ⟨by simp, fun u hu => by
+        rcases List.mem_append.mp (List.mem_of_mem_take hu) with hu | hu
+        · exact (hl.2 u hu).trans (Nat.le_add_right ..)
+        · obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hu
+          have := hr.2 v hv
+          have := Nat.size_add_le_max v c
+          omega⟩
+  · -- `.inr (.inr (pos, n))`: expand each entry of the top list
+    cases vs with
+    | nil => exact pop
+    | cons zs vs' =>
+      simp only [sCandStep]
+      refine StackBounds.pushCmds hC ?_ (by simpa using hV) (fun cm hcm => ?_) hrest
+        (List.forall_mem_cons.mpr ⟨⟨Nat.zero_le _, by simp⟩, (List.forall_mem_cons.mp hvs').2⟩)
+      · simp only [List.length_flatMap, List.length_cons, List.length_nil, List.map_const',
+          List.sum_replicate, smul_eq_mul, List.length_take]
+        omega
+      · obtain ⟨z, hz, hcm⟩ := List.mem_flatMap.mp hcm
+        have := (hvs zs List.mem_cons_self).2 z (List.mem_of_mem_take hz)
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hcm
+        rcases hcm with rfl | rfl
+        · exact ⟨by omega, by omega, by omega⟩
+        · simp [sCandCmdOk]
+
+private theorem sCandStep_polyTime :
+    ComputableInPolyTime
+      (fun q : (List SubstTok × ℕ) × List SCandCmd × List (List ℕ) => sCandStep q.1.1 q.1.2 q.2)
+      (encProd (encProd (encList eSubstTok) encUnary) (encStackPair eSCandCmd (encList encNat)))
+      (encStackPair eSCandCmd (encList encNat)) := by
+  let encS :=
+    encProd (encProd (encList eSubstTok) encUnary) (encStackPair eSCandCmd (encList encNat))
+  let encOut := encStackPair eSCandCmd (encList encNat)
+  refine sumStackStep_polyTime (fun p : List SubstTok × ℕ => sCandStep p.1 p.2) (fun _ _ => rfl)
+    ?_ ?_
+  · -- `.inl (pos, y, n)`: read the token at `pos`, then dispatch on it
+    let encP := encProd encS (encProd encUnary (encProd encNat encNat))
+    refine (optionElimWithInput (encA := encP) (encB := eSubstTok) (encC := encOut)
+      (listGetElem?_binary_with (by polytime) (unary_to_binary.comp (by polytime))) (by polytime)
+      (substTok_cases_polyTime (encIn := encProd encP eSubstTok) (t := Prod.snd)
+        (F := fun q t => sCandTok q.1.1.1.1 q.1.1.1.2 q.1.2.1 q.1.2.2.1 q.1.2.2.2
+          q.1.1.2.1 q.1.1.2.2 t)
+        (by polytime) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_)).of_enc_eq fun _ => rfl
+    all_goals polytime [sCandTok]
+  let encR := encProd encS (encSum encNat (encProd encUnary encNat))
+  refine (sumElimWithInput (eg := encR) (ed := encOut) (value := fun p => p.2)
+    (left := fun p c => sCandStep p.1.1.1 p.1.1.2 (.inr (.inl c) :: p.1.2.1, p.1.2.2))
+    (right := fun p c => sCandStep p.1.1.1 p.1.1.2 (.inr (.inr c) :: p.1.2.1, p.1.2.2))
+    (by polytime) ?_ ?_).of_enc_eq fun ⟨_, c⟩ => by cases c <;> rfl
+  · -- `.inr (.inl c)`: append the shifted top list to the one below it
+    simp only [sCandStep]
+    exact prod (by polytime) (optionElimWithInput (encB := encList encNat) (by polytime)
+      (by polytime) (by polytime))
+  · -- `.inr (.inr (pos, n))`: expand each entry of the top list
+    simp only [sCandStep]
+    exact optionElimWithInput (encB := encList encNat) (by polytime) (by polytime) (by polytime)
+
+private theorem sCandRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {toks : γ → List SubstTok} {cap y n : γ → ℕ}
+    (ht : ComputableInPolyTime toks encIn (encList eSubstTok))
+    (hcap : ComputableInPolyTime cap encIn encUnary)
+    (hy : ComputableInPolyTime y encIn encNat) (hn : ComputableInPolyTime n encIn encNat) :
+    ComputableInPolyTime (fun x => sCandRun (toks x) (cap x) (y x) (n x)) encIn
+      (encList encNat) := by
+  have hL := ht.polyBounded_length.add (.const 1)
+  have hK := hcap.polyBounded
+  refine boundedStackRun_polyTime (fun p : List SubstTok × ℕ => sCandStep p.1 p.2) (ht.prod hcap)
+    (by polytime : ComputableInPolyTime (fun x => 3 * (toks x).length * cap x) encIn encUnary)
+    (start := fun x => (.inl (0, y x, n x) : SCandCmd)) (by polytime) sCandStep_polyTime
+    (fun _ => sCandCmdOk) (fun x B xs => xs.length ≤ cap x ∧ ∀ u ∈ xs, u.size ≤ B)
+    [] 5 (by growth_poly [hK]) (.mul (.const 2) hK) hK (.const 0) (hy.prod hn).polyBounded_length
+    hL (by growth_poly [hL, hK]) (.const 6)
+    (fun _ => by enc_len [sCandCmdOk, length_encNat_eq_size]) ?_ ?_
+    (fun x => sCandStep_ok (toks x) (cap x))
+  · intro x P B c hc
+    rcases c with ⟨pos, y, n⟩ | c | ⟨pos, n⟩ <;>
+      enc_len [sCandCmdOk, length_encNat_eq_size] at hc ⊢
+  · intro x B xs hxs
+    refine (length_encList_le encNat xs (b := B) fun v hv => ?_).trans ?_
+    · rw [length_encNat_eq_size]
+      exact hxs.2 v hv
+    · have := Nat.mul_le_mul_right (2 * B + 1) hxs.1
+      linarith
+
+/-- `substPreimagesBounded` is polynomial-time under `eSubstExpr`, a unary cap and binary `y` and
+`n`. -/
+theorem substPreimagesBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {s : γ → SubstExpr} {cap y n : γ → ℕ}
+    (hs : ComputableInPolyTime s encIn eSubstExpr)
+    (hcap : ComputableInPolyTime cap encIn encUnary)
+    (hy : ComputableInPolyTime y encIn encNat)
+    (hn : ComputableInPolyTime n encIn encNat) :
+    ComputableInPolyTime (fun x => substPreimagesBounded (s x) (cap x) (y x) (n x))
+      encIn (encList encNat) :=
+  (filterWithInput (sCandRun_polyTime (substToFlat_polyTime hs) hcap hy hn) (by polytime)).dedup
+
+/-- Started at token `pos` on the subtree `s`, the candidate machine lists `s.cands y n` within
+`3 * |substToFlat s| * s.candFanout` steps when `s` is non-degenerate and `s.candFanout ≤ cap`. -/
+private def SCandRuns (toks : List SubstTok) (cap : ℕ) (s : SubstExpr) : Prop :=
+  ∀ pos, substToFlat s <+: toks.drop pos → s.Nondeg → s.candFanout ≤ cap →
+    ∀ y n (cs : List SCandCmd) (vs : List (List ℕ)),
+      ∃ steps ≤ 3 * (substToFlat s).length * s.candFanout,
+        (sCandStep toks cap)^[steps] (.inl (pos, y, n) :: cs, vs) = (cs, s.cands y n :: vs)
+
+open Cslib.ForMathlib.List in
+private theorem sCandRuns_cond {toks : List SubstTok} {cap R c : ℕ} {lo hi : SubstExpr}
+    (ihLo : SCandRuns toks cap lo) (ihHi : SCandRuns toks cap hi) :
+    SCandRuns toks cap (.cond R c lo hi) := by
+  intro pos hsub hnd hcap y n cs vs
+  obtain ⟨h0, hlo, hhi⟩ := prefix_drop_cons_append hsub
+  have hlen : (lo.cands y n ++ (hi.cands y n).map (· + c)).length ≤ cap := by
+    simpa [SubstExpr.cands] using ((SubstExpr.cond R c lo hi).length_cands_le hnd y n).trans
+      ((SubstExpr.fanout_le_candFanout _).trans hcap)
+  simp only [SubstExpr.candFanout] at hcap
+  obtain ⟨s1, hs1, hr1⟩ := ihLo (pos + 1) hlo hnd.1 (by omega) y n
+    (.inl (pos + 1 + (substToFlat lo).length, y, n) :: .inr (.inl c) :: cs) vs
+  obtain ⟨s2, hs2, hr2⟩ := ihHi (pos + 1 + (substToFlat lo).length) hhi hnd.2 (by omega) y n
+    (.inr (.inl c) :: cs) (lo.cands y n :: vs)
+  refine ⟨1 + (s2 + (s1 + 1)), ?_, ?_⟩
+  · have := lo.candFanout_pos
+    have := hi.candFanout_pos
+    simp only [substToFlat, List.length_cons, List.length_append, SubstExpr.candFanout]
+    nlinarith
+  · simp only [Function.iterate_add_apply, Function.iterate_one, sCandStep, h0, Option.elim,
+      sCandTok]
+    rw [hr1, hr2]
+    simp only [List.tail_cons, List.head?_cons, List.headD_cons, List.take_of_length_le hlen,
+      SubstExpr.cands]
+
+open Cslib.ForMathlib.List in
+private theorem sCandRuns_bind {toks : List SubstTok} {cap : ℕ} {s t : SubstExpr}
+    (ihS : SCandRuns toks cap s) (ihT : SCandRuns toks cap t) :
+    SCandRuns toks cap (.bind s t) := by
+  intro pos hsub hnd hcap y n cs vs
+  obtain ⟨h0, hs, ht⟩ := prefix_drop_cons_append hsub
+  have hlenAll := ((SubstExpr.bind s t).length_cands_le hnd y n).trans
+    ((SubstExpr.fanout_le_candFanout _).trans hcap)
+  simp only [SubstExpr.candFanout] at hcap
+  have hcapS : s.candFanout ≤ cap := (Nat.le_mul_of_pos_left _ t.candFanout_pos).trans hcap
+  have hcapT : t.candFanout ≤ cap := (Nat.le_mul_of_pos_right _ s.candFanout_pos).trans hcap
+  obtain ⟨s1, hs1, hr1⟩ := ihT (pos + 1 + (substToFlat s).length) ht hnd.2 hcapT y
+    (s.rangeBound n) (.inr (.inr (pos + 1, n)) :: cs) vs
+  set zs := t.cands y (s.rangeBound n)
+  have hzs : zs.length ≤ t.candFanout :=
+    (t.length_cands_le hnd.2 y _).trans t.fanout_le_candFanout
+  obtain ⟨s2, hs2, hr2⟩ := stackRun_flatMap (sCandStep toks cap) cap zs
+    (fun z => [.inl (pos + 1, z, n), .inr (.inl 0)]) (fun z => s.cands z n)
+    (3 * (substToFlat s).length * s.candFanout + 1)
+    (fun z _ cs' acc vs' hacc => by
+      obtain ⟨sg, hsg, hrg⟩ := ihS (pos + 1) hs hnd.1 hcapS z n (.inr (.inl 0) :: cs')
+        (acc :: vs')
+      refine ⟨1 + sg, by omega, ?_⟩
+      simp [Function.iterate_add_apply, hrg, sCandStep, List.take_of_length_le hacc])
+    cs [] vs (by simpa [SubstExpr.cands, zs] using hlenAll)
+  refine ⟨s2 + (1 + (s1 + 1)), ?_, ?_⟩
+  · have hs2' := hs2.trans (Nat.mul_le_mul_right _ hzs)
+    simp only [substToFlat, List.length_cons, List.length_append, SubstExpr.candFanout]
+    nlinarith [s.candFanout_pos, t.candFanout_pos]
+  · simp only [Function.iterate_add_apply, Function.iterate_one, sCandStep, h0, Option.elim,
+      sCandTok, sRangeRun_eq hs]
+    rw [hr1]
+    simpa [sCandStep, SubstExpr.cands, zs, List.take_of_length_le (hzs.trans hcapT)] using hr2
+
+open Cslib.ForMathlib.List in
+private theorem sCandRuns_all (toks : List SubstTok) (cap : ℕ) (s : SubstExpr) :
+    SCandRuns toks cap s := by
+  induction s with
+  | inp f =>
+    intro pos hsub hnd hcap y n cs vs
+    have h0 := (prefix_drop_cons_append (l₁ := []) (l₂ := []) hsub).1
+    refine ⟨1, ?_, ?_⟩
+    · have := f.fanout_pos
+      simp only [substToFlat, List.length_singleton, SubstExpr.candFanout]
+      omega
+    · simp only [SubstExpr.Nondeg, SubstExpr.candFanout] at hnd hcap
+      simp [sCandStep, sCandTok, h0, SubstExpr.cands, wireCandsBounded_eq hnd hcap]
+  | const _ | bit _ _ _ | adv _ _ _ _ _ | bitLsb _ _ | advLsb _ _ _ _ =>
+    intro pos hsub _ _ y n cs vs
+    have h0 := (prefix_drop_cons_append (l₁ := []) (l₂ := []) hsub).1
+    exact ⟨1, by simp [substToFlat, SubstExpr.candFanout],
+      by simp [sCandStep, sCandTok, h0, SubstExpr.cands]⟩
+  | cond R c lo hi ihLo ihHi => exact sCandRuns_cond ihLo ihHi
+  | bind s t ihS ihT => exact sCandRuns_bind ihS ihT
+
+/-- For a non-degenerate `s` with `s.candFanout ≤ cap`, the capped preimages are
+`s.preimages`. -/
+theorem substPreimagesBounded_eq {s : SubstExpr} (hnd : s.Nondeg) {cap : ℕ}
+    (hcap : s.candFanout ≤ cap) (y n : ℕ) :
+    substPreimagesBounded s cap y n = s.preimages y n := by
+  have hrun : sCandRun (substToFlat s) cap y n = s.cands y n :=
+    headD_iterate_of_run (sCandStep (substToFlat s) cap)
+      (sCandRuns_all (substToFlat s) cap s 0 (by simp) hnd hcap y n [] [])
+      (Nat.mul_le_mul_left _ hcap) rfl
+  simp only [substPreimagesBounded, SubstExpr.preimages, hrun]
 
 end Cslib.Circuits.Boolean
