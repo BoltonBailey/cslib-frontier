@@ -167,6 +167,11 @@ theorem word_le_busWidth (r w pc t : ℕ) : w ≤ busWidth r w pc t := by
 def initialRow {r : ℕ} (k : ℕ) (s : Registers r) : Row r k :=
   fun c => Fin.ofNat _ (c.observe (some (.next s)))
 
+/-- Each word of `initialRow k s` is the observed word of `s`, reduced modulo `2 ^ k`. -/
+theorem initialRow_val {r : ℕ} (k : ℕ) (s : Registers r) (c : Column r) :
+    (initialRow k s c).val = c.observe (some (.next s)) % 2 ^ k := by
+  rw [initialRow, Fin.val_ofNat]
+
 /-- Decoding the encoded initial state at the explicit clock width restores all native words. -/
 theorem read_initialRow {r : ℕ} (w t : ℕ) (s : Registers r)
     (hs : ∀ i, Fits w (s.regs i)) :
