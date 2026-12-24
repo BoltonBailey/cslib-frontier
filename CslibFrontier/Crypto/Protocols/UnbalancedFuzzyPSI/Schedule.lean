@@ -217,26 +217,18 @@ variable {d P : ℕ} {K : Type}
 
 /-! ### 3. Round Schedule with Mandatory Dummy Padding -/
 
-/-- Explicit enumeration of all `2 ^ d` Boolean selectors `Fin d → Bool`. -/
-@[expose] def cubeList : (d : ℕ) → List (Fin d → Bool)
-  | 0 => [Fin.elim0]
-  | d + 1 => (cubeList d).flatMap fun s => [Fin.cons false s, Fin.cons true s]
+/-- Explicit enumeration of all `2 ^ d` Boolean selectors `Fin d → Bool`, indexed by little-endian
+bitmasks `0 ≤ mask < 2 ^ d` so coordinate lookup is `O(1)` rather than traversing `d`-deep
+`Fin.cons` closures. -/
+@[expose] def cubeList (d : ℕ) : List (Fin d → Bool) :=
+  (List.range (2 ^ d)).map fun mask i => mask.testBit i.val
 
-private theorem mem_cubeList : ∀ {d : ℕ} (s : Fin d → Bool), s ∈ cubeList d
-  | 0, s => by
-    simp only [cubeList, List.mem_singleton]
-    funext i
-    exact i.elim0
-  | d + 1, s => by
-    simp only [cubeList, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false]
-    refine ⟨Fin.tail s, mem_cubeList _, ?_⟩
-    rw [← Fin.cons_self_tail s]
-    cases s 0 <;> simp
-
-private theorem length_cubeList : ∀ d : ℕ, (cubeList d).length = 2 ^ d
-  | 0 => rfl
-  | d + 1 => by
-    simp [cubeList, List.length_flatMap, pow_succ, length_cubeList d]
+private theorem mem_cubeList {d : ℕ} (s : Fin d → Bool) : s ∈ cubeList d := by
+  rw [cubeList, List.mem_map]
+  refine ⟨(BitVec.ofBoolListLE (List.ofFn s)).toNat, ?_, funext fun i => ?_⟩
+  · simpa using (BitVec.ofBoolListLE (List.ofFn s)).isLt
+  · rw [BitVec.testBit_toNat, BitVec.getLsbD_ofBoolListLE]
+    simp
 
 variable [DecidableEq K]
 
@@ -255,7 +247,7 @@ theorem mem_clientKeys_iff (pp : UFPSIParams d P K) {n : ℕ} (Y : Fin n → Fin
 theorem length_clientKeys_le (pp : UFPSIParams d P K) {n : ℕ} (Y : Fin n → Fin d → ℤ) :
     (clientKeys pp Y).length ≤ n * 2 ^ d := by
   refine (List.dedup_sublist _).length_le.trans_eq ?_
-  simp [List.length_flatMap, length_cubeList]
+  simp [cubeList, List.length_flatMap]
 
 /-- Client keys falling into partition `c`, in schedule order. -/
 @[expose] def keysOfColor (pp : UFPSIParams d P K) {n : ℕ} (Y : Fin n → Fin d → ℤ) (c : Fin P) :
@@ -429,5 +421,66 @@ private example :
   exact ⟨hsep, by decide, hfaith, by decide, by decide, hcol,
     fun j hr hc => scheduleIdx_eq_dummy wParams Y j (by rw [hcol (slotColor j) hc, hr]),
     fun k hk => exists_slotKey_of_mem wParams (hload _) hk⟩
+
+/- Bitmask `cubeList` positive and boundary/negative witnesses (`d = 0, 2, 14` and overloaded
+`R = 1` schedule): checks `d = 0` singleton selector, exact little-endian order at `d = 2`,
+completeness, duplicate-freedom, and `O(1)` top-coordinate lookup at `d = 14`, off-by-one bitmask
+truncation omitting `fun _ => true` at `d = 14`, and dropped client keys when `R = 1` overloads
+partition `0` (`hload` boundary of `exists_slotKey_of_mem`). -/
+private example :
+    let last14 : Fin 14 := ⟨13, by decide⟩
+    let ppOver : UFPSIParams 2 4 WKey := { wParams with R := 1 }
+    let Y : Fin 2 → Fin 2 → ℤ := ![![1, 1], ![2, 2]]
+    (cubeList 0).length = 1 ∧
+      (cubeList 2).map List.ofFn =
+        [[false, false], [true, false], [false, true], [true, true]] ∧
+      (cubeList 14).length = 16384 ∧
+      (cubeList 14).Nodup ∧
+      (∀ s : Fin 14 → Bool, s ∈ cubeList 14) ∧
+      ((cubeList 14)[8191]'(by simp [cubeList])) last14 = false ∧
+      ((cubeList 14)[8192]'(by simp [cubeList])) last14 = true ∧
+      ((cubeList 14)[16383]'(by simp [cubeList])) = (fun _ => true) ∧
+      (fun _ : Fin 14 => true) ∉
+        (List.range (2 ^ 14 - 1)).map (fun mask (i : Fin 14) => mask.testBit i.val) ∧
+      ppOver.R < (keysOfColor ppOver Y 0).length ∧
+      (∃ k ∈ clientKeys ppOver Y, ∀ j, slotKey ppOver Y j ≠ some k) := by
+  intro last14 ppOver Y
+  have hnodup : (cubeList 14).Nodup := by
+    rw [cubeList, List.nodup_map_iff_inj_on List.nodup_range]
+    intro a ha b hb hab
+    rw [List.mem_range] at ha hb
+    apply Nat.eq_of_testBit_eq
+    intro k
+    by_cases hk : k < 14
+    · exact congrFun hab ⟨k, hk⟩
+    · rw [Nat.testBit_lt_two_pow (ha.trans_le (Nat.pow_le_pow_right (by decide) (by omega))),
+        Nat.testBit_lt_two_pow (hb.trans_le (Nat.pow_le_pow_right (by decide) (by omega)))]
+  have hget (d k : ℕ) (hk : k < (cubeList d).length) (i : Fin d) :
+      ((cubeList d)[k]'hk) i = k.testBit i.val := by
+    unfold cubeList at hk ⊢
+    rw [List.getElem_map, List.getElem_range]
+  have hallTrue : ((cubeList 14)[16383]'(by simp [cubeList])) = (fun _ => true) := by
+    funext i
+    rw [hget 14 16383, show (16383 : ℕ) = 2 ^ 14 - 1 by decide, Nat.testBit_two_pow_sub_one]
+    simp [i.isLt]
+  have hnotTrunc : (fun _ : Fin 14 => true) ∉
+      (List.range (2 ^ 14 - 1)).map (fun mask (i : Fin 14) => mask.testBit i.val) := by
+    rw [List.mem_map]
+    rintro ⟨mask, hmask, hfn⟩
+    rw [List.mem_range] at hmask
+    have hall : ∀ i < 14, mask.testBit i = true := fun i hi => congrFun hfn ⟨i, hi⟩
+    have hge : 2 ^ 14 - 1 ≤ mask := by
+      have hmod : mask % 2 ^ 14 = 2 ^ 14 - 1 := by
+        apply Nat.eq_of_testBit_eq
+        intro i
+        rw [Nat.testBit_mod_two_pow, Nat.testBit_two_pow_sub_one]
+        by_cases hi : i < 14
+        · simp [hi, hall i hi]
+        · simp [hi]
+      exact hmod ▸ Nat.mod_le mask (2 ^ 14)
+    omega
+  refine ⟨by decide, by decide, by simp [cubeList], hnodup, fun s => mem_cubeList s,
+    (hget 14 8191 _ last14).trans (by decide), (hget 14 8192 _ last14).trans (by decide),
+    hallTrue, hnotTrunc, by decide, by decide⟩
 
 end Cslib.Crypto.Protocols.UnbalancedFuzzyPSI
