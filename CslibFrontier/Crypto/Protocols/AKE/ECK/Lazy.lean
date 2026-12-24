@@ -567,7 +567,9 @@ private theorem eckPreChallenger_eq_eckChallenger (F : DecodablePrimeOrderGroupF
   | sendInit =>
     simp only [eckChallenger, eckPreChallenger, splitDH, dPair, Fp, ProbComp.eval_bind,
       ProbComp.eval_pure]
-    split_ifs <;> simp [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+    split_ifs
+    · rfl
+    · simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, decECKExpPair.decode_enc]
   | sendRespond =>
     simp only [eckChallenger, eckPreChallenger, eckValidShare, splitDH, dPair, Fp]
     cases s.bobResponded <;> try rfl
@@ -577,16 +579,16 @@ private theorem eckPreChallenger_eq_eckChallenger (F : DecodablePrimeOrderGroupF
     · simp only [hv, pkA, skB, g, Bool.false_eq_true, ↓reduceIte, decECKSharePair.decode_enc,
         decECKExpPair.decode_enc, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, PMF.bind_bind,
         PMF.pure_bind, Function.comp_def]
-    · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
+    · simp only [hv, Bool.false_eq_true, ↓reduceIte, PMF.map, Function.comp_def, PMF.bind_const]
   | sendFinish =>
-    simp only [eckChallenger, eckPreChallenger, eckValidShare, splitDH, Fp]
+    simp only [eckChallenger, eckPreChallenger, eckValidShare, splitDH]
     cases (!s.aliceInit || s.aliceFinished) <;> try rfl
     by_cases hv : (encECKSharePair (decECKSharePair.decode req) == req &&
         F.isElem (d, (decECKSharePair.decode req).fst) &&
         F.isElem (d, (decECKSharePair.decode req).snd)) = true
     · simp only [hv, pkB, skA, g, Bool.false_eq_true, ↓reduceIte, decECKSharePair.decode_enc,
-        decECKExpPair.decode_enc, ProbComp.eval_pure, PMF.pure_map]
-    · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
+        decECKExpPair.decode_enc]
+    · simp only [hv, Bool.false_eq_true, ↓reduceIte]
   | test =>
     simp only [eckChallenger, eckPreChallenger, splitDH, Fp]
     cases s.tested <;> try rfl

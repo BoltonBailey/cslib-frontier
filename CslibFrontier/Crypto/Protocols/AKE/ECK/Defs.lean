@@ -36,9 +36,13 @@ Authenticated Key Exchange*, ProvSec 2007; compare [BonehShoup2023], §21.9, pp.
 `eckRealGame`, `eckIdealGame`, and `SingleSessionECKSecure` model a **single-session-pair** active
 experiment between two honest identities (Alice `.left` and Bob `.right`) with static keys
 `(pkA, skA)` and `(pkB, skB)`, arbitrary active share injection (`sendRespond`, `sendFinish`),
-long-term `corrupt`, ephemeral-state `ephemeralReveal` (both before and after `test`), and a single
+long-term `corrupt`, ephemeral-key `ephemeralReveal` (both before and after `test`), and a single
 `test` challenge masked by `eckFreshBool` across all 16 combinations of
-`(corruptA, ephRevealA, corruptB, ephRevealB)`, with **no `SessionKeyReveal` oracle**. Restricting
+`(corruptA, ephRevealA, corruptB, ephRevealB)`, with **no `SessionKeyReveal` oracle**. To match
+LaMacchia-Lauter-Mityagin (2007) `EphemeralKeyReveal`, `eckChallenger` samples each activated
+session's full ephemeral secret key (`eskA` / `eskB`) via `P.sampleEph`, runs deterministic
+`P.init`, `P.respond`, and `P.finish` on that sampled secret key, and returns `eskA` / `eskB`
+verbatim on `ephemeralReveal`. Restricting
 to a single session pair without cross-session `SessionKeyReveal` reflects that raw group-element
 Diffie–Hellman combinations without a hash/PRF over the full transcript do not hide static-DH
 components across unrelated revealed sessions; under this model, `splitDH F` achieves concrete and
@@ -79,20 +83,24 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
 
 /-! ### Active single-session-pair eCK security game -/
 
-/-- Two-message static+ephemeral AKE protocol parameterized by public parameters `Desc`. -/
+/-- Two-message static+ephemeral AKE protocol parameterized by public parameters `Desc`, with
+explicit per-session ephemeral secret key sampling `sampleEph` and deterministic flow functions
+`init`, `respond`, and `finish`. -/
 structure ECKProtocol (Desc : Type) where
   /-- Generate a party's long-term static key pair `(pk, sk)`. -/
   staticKeyGen : ℕ → Desc → ProbComp (List Bool × List Bool)
-  /-- Initiator flow 1: given `(n, d, pkA, pkB)`, output `(ephA, shareA)`. -/
-  init : ℕ → Desc → List Bool → List Bool → ProbComp (List Bool × List Bool)
-  /-- Responder flow 2: given `(n, d, pkA, pkB, skB, inShareA)`, output
-  `(ephB, shareB, keyB, accepted)`. -/
-  respond : ℕ → Desc → List Bool → List Bool → List Bool → List Bool →
-    ProbComp (List Bool × List Bool × List Bool × Bool)
-  /-- Initiator completion: given `(n, d, pkA, pkB, skA, ephA, inShareB)`, output
+  /-- Sample a session's ephemeral secret key (all per-session randomness) given `(n, d)`. -/
+  sampleEph : ℕ → Desc → ProbComp (List Bool)
+  /-- Deterministic initiator flow 1: given `(n, d, pkA, pkB, eskA)`, output `shareA`. -/
+  init : ℕ → Desc → List Bool → List Bool → List Bool → List Bool
+  /-- Deterministic responder flow 2: given `(n, d, pkA, pkB, skB, eskB, inShareA)`, output
+  `(shareB, keyB, accepted)`. -/
+  respond : ℕ → Desc → List Bool → List Bool → List Bool → List Bool → List Bool →
+    List Bool × List Bool × Bool
+  /-- Deterministic initiator completion: given `(n, d, pkA, pkB, skA, eskA, inShareB)`, output
   `(keyA, accepted)`. -/
   finish : ℕ → Desc → List Bool → List Bool → List Bool → List Bool → List Bool →
-    ProbComp (List Bool × Bool)
+    List Bool × Bool
   /-- Ideal uniform session-key distribution for parameters `d`. -/
   idealKey : Desc → PMF (List Bool)
 
@@ -111,7 +119,8 @@ inductive ECKOp where
   | sendFinish
   /-- Corrupt Alice (`.left`) or Bob (`.right`) and obtain their long-term static secret key. -/
   | corrupt
-  /-- Reveal the ephemeral secret state of Alice (`.left`) or Bob (`.right`) once activated. -/
+  /-- Reveal the challenger-sampled ephemeral secret key of Alice (`.left`) or Bob (`.right`) once
+  activated. -/
   | ephemeralReveal
   /-- Issue the single challenge `Test` query against Alice (`.left`) or Bob (`.right`). -/
   | test
@@ -201,17 +210,19 @@ sample from `P.idealKey d`). -/
     | .sendInit =>
       if s.aliceInit then PMF.pure ([], s)
       else
-        (ProbComp.eval (P.init n d pkA pkB)).map fun (ephA, shareA) =>
-          (shareA, { s with aliceInit := true, aliceEph := ephA, aliceShare := shareA })
+        (ProbComp.eval (P.sampleEph n d)).map fun eskA =>
+          let shareA := P.init n d pkA pkB eskA
+          (shareA, { s with aliceInit := true, aliceEph := eskA, aliceShare := shareA })
     | .sendRespond =>
       if s.bobResponded then PMF.pure (encRespondReply ⟨[], false⟩, s)
       else
-        (ProbComp.eval (P.respond n d pkA pkB skB req)).map fun (ephB, shareB, keyB, ok) =>
+        (ProbComp.eval (P.sampleEph n d)).map fun eskB =>
+          let (shareB, keyB, ok) := P.respond n d pkA pkB skB eskB req
           if ok then
             (encRespondReply ⟨shareB, true⟩,
               { s with
                 bobResponded := true
-                bobEph := ephB
+                bobEph := eskB
                 bobPeerShare := req
                 bobShare := shareB
                 bobKey := keyB })
@@ -219,11 +230,11 @@ sample from `P.idealKey d`). -/
     | .sendFinish =>
       if !s.aliceInit || s.aliceFinished then PMF.pure (encBool false, s)
       else
-        (ProbComp.eval (P.finish n d pkA pkB skA s.aliceEph req)).map fun (keyA, ok) =>
-          if ok then
-            (encBool true,
-              { s with aliceFinished := true, alicePeerShare := req, aliceKey := keyA })
-          else (encBool false, s)
+        let (keyA, ok) := P.finish n d pkA pkB skA s.aliceEph req
+        if ok then
+          PMF.pure (encBool true,
+            { s with aliceFinished := true, alicePeerShare := req, aliceKey := keyA })
+        else PMF.pure (encBool false, s)
     | .corrupt =>
       match decRole.decode req with
       | .left => PMF.pure (skA, { s with corruptA := true })
@@ -326,64 +337,71 @@ peer shares with `F.isElem`, and derives the 4-term shared group element
     let e2 ← F.toPrimeOrderGroupFamily.sampleExp n d
     let g := F.encode d (F.generator d)
     pure (encECKSharePair ⟨F.smul (d, e1, g), F.smul (d, e2, g)⟩, encECKExpPair ⟨e1, e2⟩)
-  init n d _ _ := do
+  sampleEph n d := do
     let e1 ← F.toPrimeOrderGroupFamily.sampleExp n d
     let e2 ← F.toPrimeOrderGroupFamily.sampleExp n d
+    pure (encECKExpPair ⟨e1, e2⟩)
+  init _ d _ _ eskA :=
+    let ephAp := decECKExpPair.decode eskA
     let g := F.encode d (F.generator d)
-    pure (encECKExpPair ⟨e1, e2⟩, encECKSharePair ⟨F.smul (d, e1, g), F.smul (d, e2, g)⟩)
-  respond n d pkA _ skB inShareA := do
+    encECKSharePair ⟨F.smul (d, ephAp.exp1, g), F.smul (d, ephAp.exp2, g)⟩
+  respond _ d pkA _ skB eskB inShareA :=
     let shA := decECKSharePair.decode inShareA
     if encECKSharePair shA == inShareA && F.isElem (d, shA.fst) && F.isElem (d, shA.snd) then
       let pkAp := decECKSharePair.decode pkA
       let skBp := decECKExpPair.decode skB
-      let y1 ← F.toPrimeOrderGroupFamily.sampleExp n d
-      let y2 ← F.toPrimeOrderGroupFamily.sampleExp n d
+      let ephBp := decECKExpPair.decode eskB
       let g := F.encode d (F.generator d)
-      let shareB := encECKSharePair ⟨F.smul (d, y1, g), F.smul (d, y2, g)⟩
+      let shareB := encECKSharePair ⟨F.smul (d, ephBp.exp1, g), F.smul (d, ephBp.exp2, g)⟩
       let keyB := combineFour F.toPrimeOrderGroupFamily d
         (F.smul (d, skBp.exp1, pkAp.fst)) (F.smul (d, skBp.exp2, shA.fst))
-        (F.smul (d, y1, pkAp.snd)) (F.smul (d, y2, shA.snd))
-      pure (encECKExpPair ⟨y1, y2⟩, shareB, keyB, true)
+        (F.smul (d, ephBp.exp1, pkAp.snd)) (F.smul (d, ephBp.exp2, shA.snd))
+      (shareB, keyB, true)
     else
-      pure ([], [], [], false)
-  finish _ d _ pkB skA ephA inShareB := do
+      ([], [], false)
+  finish _ d _ pkB skA eskA inShareB :=
     let shB := decECKSharePair.decode inShareB
     if encECKSharePair shB == inShareB && F.isElem (d, shB.fst) && F.isElem (d, shB.snd) then
       let pkBp := decECKSharePair.decode pkB
       let skAp := decECKExpPair.decode skA
-      let ephAp := decECKExpPair.decode ephA
+      let ephAp := decECKExpPair.decode eskA
       let keyA := combineFour F.toPrimeOrderGroupFamily d
         (F.smul (d, skAp.exp1, pkBp.fst)) (F.smul (d, ephAp.exp1, pkBp.snd))
         (F.smul (d, skAp.exp2, shB.fst)) (F.smul (d, ephAp.exp2, shB.snd))
-      pure (keyA, true)
+      (keyA, true)
     else
-      pure ([], false)
+      ([], false)
   idealKey d :=
     (PMF.uniformOfFintype (ZMod (F.order d))).map fun γ => F.encode d (γ • F.generator d)
 
 /-- **Correctness of `splitDH`**: on any honest execution with static key pairs `(pkA, skA)`,
-`(pkB, skB)` and honestly exchanged shares, both parties accept and derive the identical group
-element key. -/
+`(pkB, skB)` and sampled ephemeral secret keys `eskA`, `eskB`, both parties accept and derive the
+identical group element key. -/
 theorem splitDH_correct (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
-    {pkA skA pkB skB ephA shareA ephB shareB keyB keyA : List Bool} {okB okA : Bool}
+    {pkA skA pkB skB eskA shareA eskB shareB keyB keyA : List Bool} {okB okA : Bool}
     (hKA : (pkA, skA) ∈ (ProbComp.eval ((splitDH F).staticKeyGen n d)).support)
     (hKB : (pkB, skB) ∈ (ProbComp.eval ((splitDH F).staticKeyGen n d)).support)
-    (hI : (ephA, shareA) ∈ (ProbComp.eval ((splitDH F).init n d pkA pkB)).support)
-    (hR : (ephB, shareB, keyB, okB) ∈
-      (ProbComp.eval ((splitDH F).respond n d pkA pkB skB shareA)).support)
-    (hF : (keyA, okA) ∈
-      (ProbComp.eval ((splitDH F).finish n d pkA pkB skA ephA shareB)).support) :
+    (hEA : eskA ∈ (ProbComp.eval ((splitDH F).sampleEph n d)).support)
+    (hEB : eskB ∈ (ProbComp.eval ((splitDH F).sampleEph n d)).support)
+    (hI : (splitDH F).init n d pkA pkB eskA = shareA)
+    (hR : (splitDH F).respond n d pkA pkB skB eskB shareA = (shareB, keyB, okB))
+    (hF : (splitDH F).finish n d pkA pkB skA eskA shareB = (keyA, okA)) :
     okB = true ∧ okA = true ∧ keyA = keyB := by
-  simp only [splitDH] at hKA hKB hI
+  simp only [splitDH] at hKA hKB hEA hEB
   supp_cases hKA
   supp_cases hKB
-  supp_cases hI
+  supp_cases hEA
+  supp_cases hEB
+  simp only [splitDH, decECKExpPair.decode_enc] at hI
+  subst hI
   simp only [splitDH, decECKSharePair.decode_enc, decECKExpPair.decode_enc,
-    F.smul_encode, F.isElem_encode, beq_self_eq_true, Bool.true_and, ↓reduceIte] at hR
-  supp_cases hR
+    F.smul_encode, F.isElem_encode, beq_self_eq_true, Bool.true_and, ↓reduceIte,
+    Prod.mk.injEq] at hR
+  obtain ⟨rfl, rfl, rfl⟩ := hR
   simp only [splitDH, decECKSharePair.decode_enc, decECKExpPair.decode_enc,
-    F.smul_encode, F.isElem_encode, beq_self_eq_true, Bool.true_and, ↓reduceIte] at hF
-  supp_cases hF
+    F.smul_encode, F.isElem_encode, beq_self_eq_true, Bool.true_and, ↓reduceIte,
+    Prod.mk.injEq] at hF
+  obtain ⟨rfl, rfl⟩ := hF
   refine ⟨rfl, rfl, ?_⟩
   simp only [combineFour, F.add_encode, smul_smul, mul_comm]
 

@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.AKE.BR93
@@ -14,6 +15,7 @@ import CslibFrontier.Crypto.Protocols.AKE.ECK
 import CslibFrontier.Crypto.Protocols.AKE.MSKE
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -35,8 +37,11 @@ Includes:
   BR93 reductions (`signedDHToEUFCMAA`, `signedDHToEUFCMAB`, `signedDHToDDH`),
   `br93Advantage_signedDH_le`, and `br93Secure_signedDH`;
 * zero-query `< 1` non-vacuity, active slot-3 weak-PFS falsifiability witness (`10 / 11 ≥ 1 / 2`
-  and `¬ SingleSessionECKSecure` on `constKeyECK`), and external-`module` usability checks for
-  `splitDH_correct`, `splitDHToDDH`, `isPPT_splitDHToDDH`, `advantage_eckRealGame_splitDH_le`, and
+  and `¬ SingleSessionECKSecure` on `constKeyECK`), active slot-0 dual-`ephemeralReveal`
+  falsifiability witness (`10 / 11 ≥ 1 / 2` and `¬ SingleSessionECKSecure` on the honestly correct
+  3-term DH protocol `noStaticStaticDH` omitting the static-static term), concrete positive
+  correctness of `splitDH` on `d23`, and external-`module` usability checks for `splitDH_correct`,
+  `splitDHToDDH`, `isPPT_splitDHToDDH`, `advantage_eckRealGame_splitDH_le`, and
   `singleSessionECKSecure_splitDH`;
 * concrete 2-stage correctness witness, zero-query `< 1` non-vacuity, active post-acceptance
   dual-corruption plus complementary-stage reveal falsifiability witness (`constKeyMSKE`, exact
@@ -268,9 +273,10 @@ private theorem advantage_pure_true_of_hit_one_eleventh (G : Game)
 /-- Insecure constant-key eCK protocol outputting `[]` against `constIdealKey`. -/
 private noncomputable def constKeyECK : ECKProtocol schnorrF.Desc where
   staticKeyGen _ _ := pure ([], [])
-  init _ _ _ _ := pure ([], [])
-  respond _ _ _ _ _ _ := pure ([], [], [], true)
-  finish _ _ _ _ _ _ _ := pure ([], true)
+  sampleEph _ _ := pure []
+  init _ _ _ _ _ := []
+  respond _ _ _ _ _ _ _ := ([], [], true)
+  finish _ _ _ _ _ _ _ := ([], true)
   idealKey := constIdealKey
 
 /-- Active 6-query eCK adversary exercising slot 3 (weak-PFS dual static corruption) before `test`.
@@ -335,18 +341,331 @@ example (n : ℕ) :
     ((hsec eckWeakPfsAttackAdv isOraclePPT_eckWeakPfsAttackAdv).congr
       advantage_eckRealGame_constKeyECK)
 
+/-- Honestly correct 3-term DH eCK protocol identical to `splitDH`, except omitting the
+static-static term `a₁•B₁ = b₁•A₁` from the derived session key. -/
+private noncomputable def noStaticStaticDH (F : DecodablePrimeOrderGroupFamily) :
+    ECKProtocol F.Desc where
+  staticKeyGen := (splitDH F).staticKeyGen
+  sampleEph := (splitDH F).sampleEph
+  init := (splitDH F).init
+  respond _ d pkA _ skB eskB inShareA :=
+    let shA := decECKSharePair.decode inShareA
+    if encECKSharePair shA == inShareA && F.isElem (d, shA.fst) && F.isElem (d, shA.snd) then
+      let pkAp := decECKSharePair.decode pkA
+      let skBp := decECKExpPair.decode skB
+      let ephBp := decECKExpPair.decode eskB
+      let g := F.encode d (F.generator d)
+      let shareB := encECKSharePair ⟨F.smul (d, ephBp.exp1, g), F.smul (d, ephBp.exp2, g)⟩
+      let keyB := F.add (d, F.smul (d, skBp.exp2, shA.fst),
+        F.add (d, F.smul (d, ephBp.exp1, pkAp.snd), F.smul (d, ephBp.exp2, shA.snd)))
+      (shareB, keyB, true)
+    else
+      ([], [], false)
+  finish _ d _ pkB skA eskA inShareB :=
+    let shB := decECKSharePair.decode inShareB
+    if encECKSharePair shB == inShareB && F.isElem (d, shB.fst) && F.isElem (d, shB.snd) then
+      let pkBp := decECKSharePair.decode pkB
+      let skAp := decECKExpPair.decode skA
+      let ephAp := decECKExpPair.decode eskA
+      let keyA := F.add (d, F.smul (d, ephAp.exp1, pkBp.snd),
+        F.add (d, F.smul (d, skAp.exp2, shB.fst), F.smul (d, ephAp.exp2, shB.snd)))
+      (keyA, true)
+    else
+      ([], false)
+  idealKey := (splitDH F).idealKey
+
+private theorem schnorrAdd_d23_encode (x y : schnorrF.Carrier d23) :
+    SchnorrGroup.add (d23, schnorrF.encode d23 x, schnorrF.encode d23 y) =
+      schnorrF.encode d23 (x + y) :=
+  schnorrF.add_encode d23 x y
+
+private theorem schnorrSmul_d23_encode (e : ℕ) (x : schnorrF.Carrier d23) :
+    SchnorrGroup.smul (d23, e, schnorrF.encode d23 x) =
+      schnorrF.encode d23 ((e : ZMod (schnorrF.order d23)) • x) :=
+  schnorrF.smul_encode d23 e x
+
+/-- Active 7-query eCK adversary with zero static corruptions calling `.ephemeralReveal` on both
+`.left` and `.right` to recover the 3-term DH key `x₁•B₂ + y₁•A₂ + x₂•Y₂` on `d23`. -/
+private def eckEphRevealAttackAdv : ECKAdversary := fun _ _ => do
+  let shareA ← List.take 64 <$> ProbOracleComp.query (.sendInit, [])
+  let resp ← List.take 128 <$> ProbOracleComp.query (.sendRespond, shareA)
+  let shareB := undelimit resp
+  let _ ← List.take 0 <$> ProbOracleComp.query (.sendFinish, shareB)
+  let shB2 := (decECKSharePair.decode shareB).snd
+  let params ← List.take 256 <$> ProbOracleComp.query (.getParams, [])
+  let pks := dropDelimited params
+  let pkA2 := (decECKSharePair.decode (undelimit pks)).snd
+  let pkB2 := (decECKSharePair.decode (dropDelimited pks)).snd
+  let eskA ← List.take 64 <$> ProbOracleComp.query (.ephemeralReveal, encRole .left)
+  let ephAp := decECKExpPair.decode eskA
+  let t13 := SchnorrGroup.add (d23, SchnorrGroup.smul (d23, ephAp.exp1, pkB2),
+    SchnorrGroup.smul (d23, ephAp.exp2, shB2))
+  let eskB ← List.take 64 <$> ProbOracleComp.query (.ephemeralReveal, encRole .right)
+  let guess := SchnorrGroup.add (d23, t13,
+    SchnorrGroup.smul (d23, (decECKExpPair.decode eskB).exp1, pkA2))
+  let chall ← List.take 32 <$> ProbOracleComp.query (.test, encRole .left)
+  return (chall == encSilentOption encBits (some guess))
+
+private theorem isOraclePPT_eckEphRevealAttackAdv :
+    IsOraclePPT encBool eckEphRevealAttackAdv := by
+  have _ : ComputableInPolyTime (fun p : List Bool × List Bool => SchnorrGroup.add (d23, p.1, p.2))
+      (encProd encBits encBits) encBits :=
+    SchnorrGroup.computableInPolyTime_add.comp
+      ((ComputableInPolyTime.const d23).prod ComputableInPolyTime.id')
+  have _ : ComputableInPolyTime (fun p : ℕ × List Bool => SchnorrGroup.smul (d23, p.1, p.2))
+      (encProd encNat encBits) encBits :=
+    SchnorrGroup.computableInPolyTime_smul.comp
+      ((ComputableInPolyTime.const d23).prod ComputableInPolyTime.id')
+  realize_ppt [eckEphRevealAttackAdv]
+
+private theorem d23_encode_len_le (x : schnorrF.Carrier d23) :
+    (schnorrF.encode d23 x).length ≤ 5 := by
+  have : NeZero d23.modulus := ⟨d23.prime_modulus.ne_zero⟩
+  have hlt : ((((Additive.toMul x : Subgroup.zpowers (SchnorrGroup.generatorUnit d23)) :
+      (ZMod d23.modulus)ˣ) : ZMod d23.modulus).val) < 23 := ZMod.val_lt _
+  have hbits : ∀ m < 23, m.bits.length ≤ 5 := fun m hm => by interval_cases m <;> decide
+  exact hbits _ hlt
+
+private theorem d23_sampleExp_len_le {n e : ℕ}
+    (he : e ∈ (ProbComp.eval (schnorrF.sampleExp n d23)).support) :
+    (encNat e).length ≤ 4 := by
+  have hlt : e < 11 := schnorrF.lt_order_of_mem_support_sampleExp he
+  have hbits : ∀ m < 11, (encNat m).length ≤ 4 := fun m hm => by interval_cases m <;> decide
+  exact hbits e hlt
+
+private theorem d23_take_option_encode_eq (x : schnorrF.Carrier d23) :
+    List.take 32 (encSilentOption encBits (some (schnorrF.encode d23 x))) =
+      encSilentOption encBits (some (schnorrF.encode d23 x)) :=
+  List.take_of_length_le <| by
+    have := d23_encode_len_le x
+    simp only [encSilentOption_some, encBits_apply, List.length_cons]
+    omega
+
+private theorem d23_idealKey_hit (δ : ZMod (schnorrF.order d23)) :
+    ((PMF.uniformOfFintype (ZMod (schnorrF.order d23))).bind fun γ =>
+      PMF.pure (List.take 32 (encSilentOption encBits (some (schnorrF.encode d23
+        (γ • schnorrF.generator d23)))) ==
+        encSilentOption encBits (some (schnorrF.encode d23 (δ • schnorrF.generator d23))))) true =
+      (1 : ENNReal) / 11 := by
+  have h0 : ∀ γ : ZMod (schnorrF.order d23),
+      (List.take 32 (encSilentOption encBits (some (schnorrF.encode d23
+        (γ • schnorrF.generator d23)))) ==
+        encSilentOption encBits (some (schnorrF.encode d23 (δ • schnorrF.generator d23)))) =
+      decide (γ = δ) := by
+    intro γ
+    rw [d23_take_option_encode_eq]
+    by_cases hγ : γ = δ
+    · subst hγ
+      simp
+    · simp only [hγ, decide_false, beq_eq_false_iff_ne]
+      intro heq
+      have h1 : schnorrF.encode d23 (γ • schnorrF.generator d23) =
+          schnorrF.encode d23 (δ • schnorrF.generator d23) := by
+        simpa [encSilentOption_some, encBits_apply] using heq
+      exact hγ (schnorrF.smul_generator_injective d23 (schnorrF.encode_injective d23 h1))
+  rw [PMF.bind_apply]
+  simp_rw [h0]
+  rw [tsum_eq_single δ]
+  · have hcard : Fintype.card (ZMod (schnorrF.order d23)) = 11 := ZMod.card 11
+    simp [PMF.uniformOfFintype_apply, hcard]
+  · intro γ hγ
+    simp [hγ]
+
+private theorem pmf_bind_true_of_support {α : Type} (p : PMF α) (f : α → Game) (c : ENNReal)
+    (hf : ∀ x ∈ p.support, f x true = c) : (p.bind f) true = c := by
+  rw [PMF.bind_apply]
+  calc ∑' x, p x * f x true
+    _ = ∑' x, p x * c := tsum_congr fun x => by
+        by_cases hx : p x = 0
+        · simp [hx]
+        · rw [hf x ((PMF.mem_support_iff p x).mpr hx)]
+    _ = (∑' x, p x) * c := ENNReal.tsum_mul_right
+    _ = c := by rw [p.tsum_coe, one_mul]
+
+private theorem d23_take_params_eq (a₁ a₂ b₁ b₂ : schnorrF.Carrier d23) :
+    let pkA := encECKSharePair ⟨schnorrF.encode d23 a₁, schnorrF.encode d23 a₂⟩
+    let pkB := encECKSharePair ⟨schnorrF.encode d23 b₁, schnorrF.encode d23 b₂⟩
+    List.take 256 (encAKEPublic schnorrF.Desc schnorrF.encDesc ⟨d23, pkA, pkB⟩) =
+      encAKEPublic schnorrF.Desc schnorrF.encDesc ⟨d23, pkA, pkB⟩ :=
+  List.take_of_length_le <| by
+    have hd : (SchnorrGroup.encDesc d23).length ≤ 64 := by decide
+    have hd' : (schnorrF.encDesc d23).length ≤ 64 := hd
+    have := d23_encode_len_le a₁
+    have := d23_encode_len_le a₂
+    have := d23_encode_len_le b₁
+    have := d23_encode_len_le b₂
+    simp only [encAKEPublic_apply, encECKSharePair_apply, length_encProd, encBits_apply]
+    omega
+
+private theorem d23_take_share_and_resp_eq (x₁ x₂ : schnorrF.Carrier d23) :
+    let sh := encECKSharePair ⟨schnorrF.encode d23 x₁, schnorrF.encode d23 x₂⟩
+    List.take 64 sh = sh ∧
+      List.take 128 (encRespondReply ⟨sh, true⟩) = encRespondReply ⟨sh, true⟩ := by
+  have := d23_encode_len_le x₁
+  have := d23_encode_len_le x₂
+  have hb : (encBool true).length = 1 := rfl
+  refine ⟨List.take_of_length_le ?_, List.take_of_length_le ?_⟩ <;>
+    (simp only [encRespondReply_apply, encECKSharePair_apply, length_encProd, encBits_apply, hb];
+      omega)
+
+private theorem d23_take_expPair_eq {n e₁ e₂ : ℕ}
+    (h1 : e₁ ∈ (ProbComp.eval (schnorrF.sampleExp n d23)).support)
+    (h2 : e₂ ∈ (ProbComp.eval (schnorrF.sampleExp n d23)).support) :
+    List.take 64 (encECKExpPair ⟨e₁, e₂⟩) = encECKExpPair ⟨e₁, e₂⟩ :=
+  List.take_of_length_le <| by
+    have := d23_sampleExp_len_le h1
+    have := d23_sampleExp_len_le h2
+    simp only [encECKExpPair_apply, length_encProd]
+    omega
+
+private theorem eckGame_noStaticStaticDH_true (ideal : Bool) (n : ℕ) :
+    eckGame schnorrF (noStaticStaticDH schnorrDecodableGroups) setup23 ideal eckEphRevealAttackAdv n
+      true = if ideal then (1 : ENNReal) / 11 else 1 := by
+  simp only [eckGame, setup23, noStaticStaticDH, splitDH, PMF.pure_bind, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.bind_bind]
+  refine pmf_bind_true_of_support _ _ _ fun a₁ _ => pmf_bind_true_of_support _ _ _ fun a₂ _ =>
+    pmf_bind_true_of_support _ _ _ fun b₁ _ => pmf_bind_true_of_support _ _ _ fun b₂ _ => ?_
+  simp only [eckEphRevealAttackAdv, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, eckChallenger, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, Prod.map,
+    id_eq, Bool.false_eq_true, ↓reduceIte]
+  refine pmf_bind_true_of_support _ _ _ fun x₁ hx₁ =>
+    pmf_bind_true_of_support _ _ _ fun x₂ hx₂ => ?_
+  simp only [decECKExpPair.decode_enc, schnorrF.smul_encode,
+    (d23_take_share_and_resp_eq _ _).1, decECKSharePair.decode_enc,
+    schnorrDecodableGroups.isElem_encode, beq_self_eq_true, Bool.true_and, ↓reduceIte]
+  refine pmf_bind_true_of_support _ _ _ fun y₁ hy₁ =>
+    pmf_bind_true_of_support _ _ _ fun y₂ hy₂ => ?_
+  have heskA := d23_take_expPair_eq hx₁ hx₂
+  have heskB := d23_take_expPair_eq hy₁ hy₂
+  simp only [(d23_take_share_and_resp_eq _ _).2, d23_take_params_eq, Bool.not_true, Bool.false_or,
+    Bool.false_eq_true, ↓reduceIte]
+  simp only [encRespondReply_apply, encAKEPublic_apply, encProd_apply, encBits_apply,
+    undelimit_delimit_append, dropDelimited_delimit_append, decECKSharePair.decode_enc,
+    schnorrDecodableGroups.isElem_encode, beq_self_eq_true, Bool.true_and, Bool.false_eq_true,
+    ↓reduceIte, decRole_encRole, schnorrF.smul_encode, schnorrF.add_encode, schnorrAdd_d23_encode,
+    schnorrSmul_d23_encode, PMF.pure_bind]
+  cases ideal with
+  | false =>
+    have hEq : (x₁ : ZMod (schnorrF.order d23)) * b₂ + (a₂ * y₁ + x₂ * y₂) =
+        (x₁ * b₂ + x₂ * y₂) + y₁ * a₂ := by ring
+    simp only [Bool.false_eq_true, ↓reduceIte, PMF.pure_bind, heskA, heskB,
+      decECKExpPair.decode_enc, eckFreshBool, beq_self_eq_true, Bool.and_true, Bool.not_false,
+      d23_take_option_encode_eq, smul_smul, ← add_smul, hEq, PMF.pure_apply_self]
+  | true =>
+    simp only [↓reduceIte, PMF.bind_bind, PMF.pure_bind, heskA, heskB, decECKExpPair.decode_enc,
+      eckFreshBool, beq_self_eq_true, Bool.and_true, Bool.not_false, smul_smul, ← add_smul]
+    exact d23_idealKey_hit (((x₁ : ZMod (schnorrF.order d23)) * b₂ +
+      (x₂ : ZMod (schnorrF.order d23)) * y₂) + (y₁ : ZMod (schnorrF.order d23)) * a₂)
+
+private theorem advantage_eckRealGame_noStaticStaticDH (n : ℕ) :
+    Game.advantage
+      (eckRealGame schnorrF (noStaticStaticDH schnorrDecodableGroups) setup23
+        eckEphRevealAttackAdv n)
+      (eckIdealGame schnorrF (noStaticStaticDH schnorrDecodableGroups) setup23
+        eckEphRevealAttackAdv n) = (10 : ℝ≥0) / 11 := by
+  apply NNReal.eq
+  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, eckRealGame,
+    eckIdealGame, eckGame_noStaticStaticDH_true false n, eckGame_noStaticStaticDH_true true n]
+  norm_num
+
+-- Negative falsifiability & dual-`ephemeralReveal` witness: the honestly correct 3-term DH protocol
+-- `noStaticStaticDH` (omitting the static-static term) is broken in slot 0 (zero static
+-- corruptions, both `.ephemeralReveal .left` and `.ephemeralReveal .right` queried) with exact
+-- advantage `10 / 11 ≥ 1 / 2` and is not `SingleSessionECKSecure`.
+example (n : ℕ) :
+    (∃ pkA skA pkB skB eskA shareA eskB shareB keyB keyA : List Bool, ∃ okB okA : Bool,
+      (pkA, skA) ∈
+        (ProbComp.eval ((noStaticStaticDH schnorrDecodableGroups).staticKeyGen n d23)).support ∧
+      (pkB, skB) ∈
+        (ProbComp.eval ((noStaticStaticDH schnorrDecodableGroups).staticKeyGen n d23)).support ∧
+      eskA ∈ (ProbComp.eval ((noStaticStaticDH schnorrDecodableGroups).sampleEph n d23)).support ∧
+      eskB ∈ (ProbComp.eval ((noStaticStaticDH schnorrDecodableGroups).sampleEph n d23)).support ∧
+      (noStaticStaticDH schnorrDecodableGroups).init n d23 pkA pkB eskA = shareA ∧
+      (noStaticStaticDH schnorrDecodableGroups).respond n d23 pkA pkB skB eskB shareA =
+        (shareB, keyB, okB) ∧
+      (noStaticStaticDH schnorrDecodableGroups).finish n d23 pkA pkB skA eskA shareB = (keyA, okA) ∧
+      okB = true ∧ okA = true ∧ keyA = keyB) ∧
+    Game.advantage
+      (eckRealGame schnorrF (noStaticStaticDH schnorrDecodableGroups) setup23
+        eckEphRevealAttackAdv n)
+      (eckIdealGame schnorrF (noStaticStaticDH schnorrDecodableGroups) setup23
+        eckEphRevealAttackAdv n) = (10 : ℝ≥0) / 11 ∧
+    (1 : ℝ≥0) / 2 ≤ Game.advantage
+      (eckRealGame schnorrF (noStaticStaticDH schnorrDecodableGroups) setup23
+        eckEphRevealAttackAdv n)
+      (eckIdealGame schnorrF (noStaticStaticDH schnorrDecodableGroups) setup23
+        eckEphRevealAttackAdv n) ∧
+    IsOraclePPT encBool eckEphRevealAttackAdv ∧
+    ¬ SingleSessionECKSecure schnorrF (noStaticStaticDH schnorrDecodableGroups) setup23 := by
+  refine ⟨?_, advantage_eckRealGame_noStaticStaticDH n, by
+      rw [advantage_eckRealGame_noStaticStaticDH]
+      exact_mod_cast (by norm_num : (1 : ℝ) / 2 ≤ 10 / 11),
+    isOraclePPT_eckEphRevealAttackAdv, fun hsec =>
+      not_negligible_const (c := (10 : ℝ≥0) / 11) (by norm_num)
+        ((hsec eckEphRevealAttackAdv isOraclePPT_eckEphRevealAttackAdv).congr
+          advantage_eckRealGame_noStaticStaticDH)⟩
+  let P := noStaticStaticDH schnorrDecodableGroups
+  obtain ⟨⟨pkA, skA⟩, hKA⟩ := PMF.support_nonempty (ProbComp.eval (P.staticKeyGen n d23))
+  obtain ⟨⟨pkB, skB⟩, hKB⟩ := PMF.support_nonempty (ProbComp.eval (P.staticKeyGen n d23))
+  obtain ⟨eskA, hEA⟩ := PMF.support_nonempty (ProbComp.eval (P.sampleEph n d23))
+  obtain ⟨eskB, hEB⟩ := PMF.support_nonempty (ProbComp.eval (P.sampleEph n d23))
+  let shareA := P.init n d23 pkA pkB eskA
+  rcases hR : P.respond n d23 pkA pkB skB eskB shareA with ⟨shareB, keyB, okB⟩
+  rcases hF : P.finish n d23 pkA pkB skA eskA shareB with ⟨keyA, okA⟩
+  refine ⟨pkA, skA, pkB, skB, eskA, shareA, eskB, shareB, keyB, keyA, okB, okA,
+    hKA, hKB, hEA, hEB, rfl, hR, hF, ?_⟩
+  simp only [P, noStaticStaticDH, splitDH] at hKA hKB hEA hEB
+  supp_cases hKA
+  supp_cases hKB
+  supp_cases hEA
+  supp_cases hEB
+  simp only [shareA, P, noStaticStaticDH, splitDH, decECKExpPair.decode_enc] at hR
+  simp only [decECKSharePair.decode_enc, schnorrF.smul_encode, schnorrDecodableGroups.isElem_encode,
+    beq_self_eq_true, Bool.true_and, ↓reduceIte, Prod.mk.injEq] at hR
+  obtain ⟨rfl, rfl, rfl⟩ := hR
+  simp only [P, noStaticStaticDH, splitDH, decECKSharePair.decode_enc, decECKExpPair.decode_enc,
+    schnorrF.smul_encode, schnorrDecodableGroups.isElem_encode, beq_self_eq_true, Bool.true_and,
+    ↓reduceIte, Prod.mk.injEq] at hF
+  obtain ⟨rfl, rfl⟩ := hF
+  simp only [schnorrF.add_encode, smul_smul, mul_comm, and_self]
+
+-- Concrete positive correctness witness for `splitDH` on `d23` (non-vacuous inhabited execution).
+example (n : ℕ) :
+    ∃ pkA skA pkB skB eskA shareA eskB shareB keyB keyA : List Bool, ∃ okB okA : Bool,
+      (pkA, skA) ∈ (ProbComp.eval ((splitDH schnorrDecodableGroups).staticKeyGen n d23)).support ∧
+      (pkB, skB) ∈ (ProbComp.eval ((splitDH schnorrDecodableGroups).staticKeyGen n d23)).support ∧
+      eskA ∈ (ProbComp.eval ((splitDH schnorrDecodableGroups).sampleEph n d23)).support ∧
+      eskB ∈ (ProbComp.eval ((splitDH schnorrDecodableGroups).sampleEph n d23)).support ∧
+      (splitDH schnorrDecodableGroups).init n d23 pkA pkB eskA = shareA ∧
+      (splitDH schnorrDecodableGroups).respond n d23 pkA pkB skB eskB shareA =
+        (shareB, keyB, okB) ∧
+      (splitDH schnorrDecodableGroups).finish n d23 pkA pkB skA eskA shareB = (keyA, okA) ∧
+      okB = true ∧ okA = true ∧ keyA = keyB := by
+  let P := splitDH schnorrDecodableGroups
+  obtain ⟨⟨pkA, skA⟩, hKA⟩ := PMF.support_nonempty (ProbComp.eval (P.staticKeyGen n d23))
+  obtain ⟨⟨pkB, skB⟩, hKB⟩ := PMF.support_nonempty (ProbComp.eval (P.staticKeyGen n d23))
+  obtain ⟨eskA, hEA⟩ := PMF.support_nonempty (ProbComp.eval (P.sampleEph n d23))
+  obtain ⟨eskB, hEB⟩ := PMF.support_nonempty (ProbComp.eval (P.sampleEph n d23))
+  let shareA := P.init n d23 pkA pkB eskA
+  rcases hR : P.respond n d23 pkA pkB skB eskB shareA with ⟨shareB, keyB, okB⟩
+  rcases hF : P.finish n d23 pkA pkB skA eskA shareB with ⟨keyA, okA⟩
+  exact ⟨pkA, skA, pkB, skB, eskA, shareA, eskB, shareB, keyB, keyA, okB, okA,
+    hKA, hKB, hEA, hEB, rfl, hR, hF,
+    splitDH_correct schnorrDecodableGroups n d23 hKA hKB hEA hEB rfl hR hF⟩
+
 -- External-module usability checks for `splitDH_correct`, `splitDHToDDH`, `isPPT_splitDHToDDH`,
 -- `advantage_eckRealGame_splitDH_le`, and `singleSessionECKSecure_splitDH` (without `import all`).
 example (F : DecodablePrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
     (adversary : ECKAdversary) (n : ℕ) (d : F.Desc)
-    {pkA skA pkB skB ephA shareA ephB shareB keyB keyA : List Bool} {okB okA : Bool}
+    {pkA skA pkB skB eskA shareA eskB shareB keyB keyA : List Bool} {okB okA : Bool}
     (hKA : (pkA, skA) ∈ (ProbComp.eval ((splitDH F).staticKeyGen n d)).support)
     (hKB : (pkB, skB) ∈ (ProbComp.eval ((splitDH F).staticKeyGen n d)).support)
-    (hI : (ephA, shareA) ∈ (ProbComp.eval ((splitDH F).init n d pkA pkB)).support)
-    (hR : (ephB, shareB, keyB, okB) ∈
-      (ProbComp.eval ((splitDH F).respond n d pkA pkB skB shareA)).support)
-    (hF : (keyA, okA) ∈
-      (ProbComp.eval ((splitDH F).finish n d pkA pkB skA ephA shareB)).support)
+    (hEA : eskA ∈ (ProbComp.eval ((splitDH F).sampleEph n d)).support)
+    (hEB : eskB ∈ (ProbComp.eval ((splitDH F).sampleEph n d)).support)
+    (hI : (splitDH F).init n d pkA pkB eskA = shareA)
+    (hR : (splitDH F).respond n d pkA pkB skB eskB shareA = (shareB, keyB, okB))
+    (hF : (splitDH F).finish n d pkA pkB skA eskA shareB = (keyA, okA))
     (hadv : IsOraclePPT encBool adversary) (hDDH : F.toPrimeOrderGroupFamily.DDH setup) :
     (okB = true ∧ okA = true ∧ keyA = keyB) ∧
     (∀ slot : Fin 4, (splitDHToDDH F slot adversary).IsPPT) ∧
@@ -359,7 +678,7 @@ example (F : DecodablePrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
           (F.toPrimeOrderGroupFamily.ddhRandomGame setup (splitDHToDDH F slot adversary) n) +
       16 / (2 : ℝ≥0) ^ n) ∧
     SingleSessionECKSecure F.toPrimeOrderGroupFamily (splitDH F) setup :=
-  ⟨splitDH_correct F n d hKA hKB hI hR hF,
+  ⟨splitDH_correct F n d hKA hKB hEA hEB hI hR hF,
    fun slot => isPPT_splitDHToDDH F slot adversary hadv,
    advantage_eckRealGame_splitDH_le F setup adversary n,
    singleSessionECKSecure_splitDH F setup hDDH⟩
