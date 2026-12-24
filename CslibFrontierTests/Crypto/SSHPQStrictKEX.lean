@@ -49,7 +49,8 @@ non-vacuity witnesses for:
    `HybridKEXSecurity` (`advantage_sshHybridKex_le_pq`, `advantage_sshHybridKex_le_cl`,
    `sshHybridKexSecure_of_pq`, `sshHybridKexSecure_of_cl`, `sshHybridKexSecure_bestOfBothWorlds`,
    `sshHybridKexSecure_of_pq_or_ddh`, `not_sshHybridKexSecure_constKdf`,
-   `not_sshHybridKexSecure_clOnlyCombiner`), `LengthHidingIntegrity`
+   `not_sshHybridKexSecure_clOnlyCombiner`, plus negative combiner regression guards
+   `not_dualPRF_unrestricted` and `witness_expandingCombiner_not_prfOn_id`), `LengthHidingIntegrity`
    (`not_ciphertextIntegrity_unauthenticatedLength`, `sshLengthHiding_ciphertextIntegrity` on a
    concrete PRF-tagged `NonceCipher`, `sshLengthHiding_intCtxt`,
    `sshLengthHidingCipher_decrypt_encrypt`), and `LengthHidingSecurity` (`sshLengthHiding_indcpaAD`,
@@ -1254,6 +1255,20 @@ theorem witness_expandingCombiner_not_prfOn_id :
   have hlen := hPRF.length_eq [false] [true] rfl
   simp at hlen
 
+/-- Negative regression guard: no combiner `combine : List Bool → List Bool → List Bool` can
+satisfy both left and right unrestricted `PseudorandomFunctionOn (fun _ _ => true) id`
+simultaneously, because `(combine [] [false]).length` cannot equal both `0` and `1`. Restricting
+the combiner PRF domain to `n`-bit queries (`fun n q => q.length == n`) resolves this
+obstruction. -/
+theorem not_dualPRF_unrestricted (combine : List Bool → List Bool → List Bool) :
+    ¬ (PseudorandomFunctionOn (fun _ _ => true) id combine ∧
+      PseudorandomFunctionOn (fun _ _ => true) id (fun k q => combine q k)) := by
+  rintro ⟨hL, hR⟩
+  have h0 := hL.length_eq [] [false] rfl
+  have h1 := hR.length_eq [false] [] rfl
+  simp only [List.length_nil, List.length_cons, id_eq] at h0 h1
+  omega
+
 /-- Unconditional concrete non-vacuity witness for both 3-hop concrete bounds
 `advantage_sshHybridKex_le_pq` and `advantage_sshHybridKex_le_cl` on the single fixed dual-PRF
 scheme `witnessXorDualScheme`. -/
@@ -1413,8 +1428,12 @@ theorem witness_sshHybridKexSecure_of_dualPRF
     hpqLen hclLen hKdf
     (hKEM.imp (fun hPQ => ⟨hPQ, hCombL⟩) (fun hCL => ⟨hCL, hCombR⟩))
 
-/-- Conditional joint-satisfiability witness for `sshHybridKexSecure_of_pq_or_ddh` on the
-fixed-width combiner PRF domain `fun n q => q.length == n`. -/
+/-- Conditional joint-satisfiability witness for `sshHybridKexSecure_of_pq_or_ddh` under a
+**conjunctive** dual-PRF hypothesis `hCombL ∧ hCombR` on a single fixed combiner `combine` over
+the fixed-width domain `fun n q => q.length == n`, deriving `SSHHybridKexSecure` from the pure
+hardness disjunction `KEMINDCPA id pqKeyGen pqEncaps ∨ (F.DDH ∧ F.SecureKDF)` (see
+`witness_xorDualScheme_joint_dualPRF_laws` for concrete joint satisfiability of the non-crypto
+efficiency and dual-length laws). -/
 theorem witness_sshHybridKexSecure_of_pq_or_ddh
     {F : PrimeOrderGroupFamily} {H : F.Desc × List Bool → List Bool} {d : ℕ → F.Desc}
     {pqKeyGen : ℕ → ProbComp (List Bool × List Bool)}
@@ -1428,13 +1447,12 @@ theorem witness_sshHybridKexSecure_of_pq_or_ddh
     (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
     (hHLen : ∀ n (g : F.Carrier (d n)), (H (d n, F.encode (d n) g)).length = n)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
+    (hCombL : PseudorandomFunctionOn (fun n q => q.length == n) id combine)
+    (hCombR : PseudorandomFunctionOn (fun n q => q.length == n) id (fun k q => combine q k))
     (hKdf : PseudorandomFunctionOn (fun _ _ => true) id sessionKDF)
     (hEither :
-      (Encryption.KEMINDCPA id pqKeyGen pqEncaps ∧
-        PseudorandomFunctionOn (fun n q => q.length == n) id combine) ∨
-      (F.DDH (fun n => PMF.pure (d n)) ∧
-        F.SecureKDF (fun n => PMF.pure (d n)) H id ∧
-        PseudorandomFunctionOn (fun n q => q.length == n) id (fun k q => combine q k))) :
+      Encryption.KEMINDCPA id pqKeyGen pqEncaps ∨
+      (F.DDH (fun n => PMF.pure (d n)) ∧ F.SecureKDF (fun n => PMF.pure (d n)) H id)) :
     SSHHybridKexSecure
       { pqKeyGen := pqKeyGen
         pqEncaps := pqEncaps
@@ -1445,7 +1463,8 @@ theorem witness_sshHybridKexSecure_of_pq_or_ddh
         context := fun _ => []
         skLen := id } :=
   sshHybridKexSecure_of_pq_or_ddh hpqKeyGen hpqEncaps hpqLen hH hHLen hd
-    (by realize_ppt) hKdf hEither
+    (by realize_ppt) hKdf
+    (hEither.imp (fun hPQ => ⟨hPQ, hCombL⟩) (fun ⟨hDDH, hGroupKDF⟩ => ⟨hDDH, hGroupKDF, hCombR⟩))
 
 /-- Non-vacuity witness for `not_ciphertextIntegrity_unauthenticatedLength`: all hypotheses are
 jointly satisfied on `witnessIdCipher` at `lenBits := 32`. -/
