@@ -21,6 +21,13 @@ cardinality specifies the target set size), `Ordered.IndependentSet`, `Ordered.C
 `FO.sizedGraph.IndependentSet`, `FO.sizedGraph.Clique`, and `FO.sizedGraph.VertexCover` on
 universes `Fin n` with `2 ≤ n`.
 
+Matching the unordered definitions in `CslibFrontier.Logics.FirstOrder.Problems.SizedGraph`, the
+binary relation `adj` is not required to be symmetric or irreflexive, and self-loops are ignored:
+an independent set has no `adj` edge between any two distinct vertices in either direction, a
+clique has `adj` edges between any two distinct vertices in both directions, and a vertex cover
+contains at least one endpoint of every `adj` edge between distinct vertices. On simple (loopless,
+symmetric) `FO.sizedGraph` structures these coincide with the standard undirected graph problems.
+
 All six pairwise reductions among the three problems are certified **quantifier-free projections**
 (`QFProjectionReduces`, `≤_qfp`, without `BIT`) of dimension `1`:
 * `complementEdgesInterpretation` branches on the numeric equality guard `x = y` (emitting `false`
@@ -94,21 +101,24 @@ open FirstOrder Language Structure CategoryTheory
         cases r <;> rfl }
 
 /-- **Canonical ordered independent set**: an ordered `sizedGraph` structure belongs to
-`IndependentSet` when it has an independent set of cardinality `|size|`. -/
+`IndependentSet` when it has a set of `|size|` vertices with no `adj` edge between distinct
+vertices in either direction. Self-loops are ignored and `adj` need not be symmetric. -/
 @[expose] def IndependentSet : Query FO.sizedGraph :=
   {M | ∃ s : Set M,
     s.ncard = {x : M | RelMap FO.sizedGraph.size ![x]}.ncard ∧
       s.Pairwise fun x y => ¬ RelMap FO.sizedGraph.adj ![x, y]}
 
 /-- **Canonical ordered clique**: an ordered `sizedGraph` structure belongs to `Clique` when it has
-a clique of cardinality `|size|`. -/
+a set of `|size|` vertices with `adj` edges between distinct vertices in both directions.
+Self-loops are ignored and `adj` need not be symmetric. -/
 @[expose] def Clique : Query FO.sizedGraph :=
   {M | ∃ s : Set M,
     s.ncard = {x : M | RelMap FO.sizedGraph.size ![x]}.ncard ∧
       s.Pairwise fun x y => RelMap FO.sizedGraph.adj ![x, y]}
 
 /-- **Canonical ordered vertex cover**: an ordered `sizedGraph` structure belongs to `VertexCover`
-when it has a vertex cover of cardinality `|size|`. -/
+when it has a set of `|size|` vertices containing an endpoint of every `adj` edge between distinct
+vertices. Self-loops are ignored and `adj` need not be symmetric. -/
 @[expose] def VertexCover : Query FO.sizedGraph :=
   {M | ∃ s : Set M,
     s.ncard = {x : M | RelMap FO.sizedGraph.size ![x]}.ncard ∧

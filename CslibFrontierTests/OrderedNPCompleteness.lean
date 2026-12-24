@@ -415,4 +415,65 @@ example :
     change ((0 : Fin 2) == 0 && (1 : Fin 2) == 0) = true at h01
     exact absurd h01 (by decide)
 
+/-- Concrete `n = 2` verification that `satToIndependentSetInterpretation` emits an irreflexive,
+symmetric (simple) graph on both satisfiable (`twoFourLitSat`) and unsatisfiable (`twoUnsatUnits`)
+inputs. -/
+example :
+    let hI := satToIndependentSetInterpretation.admissible_toDomainInterpretation (by decide)
+    let Gpos := satToIndependentSetInterpretation.toDomainInterpretation.map hI twoFourLitSat
+    let Gneg := satToIndependentSetInterpretation.toDomainInterpretation.map hI twoUnsatUnits
+    (∀ x : Gpos, ¬ RelMap FO.sizedGraph.adj ![x, x]) ∧
+    (∀ x y : Gpos, RelMap FO.sizedGraph.adj ![x, y] → RelMap FO.sizedGraph.adj ![y, x]) ∧
+    (∀ x : Gneg, ¬ RelMap FO.sizedGraph.adj ![x, x]) ∧
+    (∀ x y : Gneg, RelMap FO.sizedGraph.adj ![x, y] → RelMap FO.sizedGraph.adj ![y, x]) :=
+  ⟨irrefl_adj_satToIndependentSetInterpretation twoFourLitSat,
+    fun _ _ h => symm_adj_satToIndependentSetInterpretation twoFourLitSat h,
+    irrefl_adj_satToIndependentSetInterpretation twoUnsatUnits,
+    fun _ _ h => symm_adj_satToIndependentSetInterpretation twoUnsatUnits h⟩
+
+private def oneWayArcOne : Ordered.Structure FO.sizedGraph :=
+  mkOrderedSizedGraph 2 (by decide) (fun x y => x == 0 && y == 1) (fun x => x == 0)
+
+private def oneWayArcFull : Ordered.Structure FO.sizedGraph :=
+  mkOrderedSizedGraph 2 (by decide) (fun x y => x == 0 && y == 1) (fun _ => true)
+
+private def loopAndArcOne : Ordered.Structure FO.sizedGraph :=
+  mkOrderedSizedGraph 2 (by decide) (fun x y => x == 0) (fun x => x == 0)
+
+/-- Boundary witness for the non-symmetric, loop-ignoring `FO.sizedGraph` convention:
+`Ordered.IndependentSet` accepts non-symmetric graphs and vertices with self-loops when
+`|size| = 1`, while a single one-way arc still prevents `{0, 1}` from being either an independent
+set or a clique when `|size| = 2`. -/
+example :
+    RelMap (M := oneWayArcOne) FO.sizedGraph.adj ![(0 : Fin 2), 1] ∧
+    ¬ RelMap (M := oneWayArcOne) FO.sizedGraph.adj ![(1 : Fin 2), 0] ∧
+    RelMap (M := loopAndArcOne) FO.sizedGraph.adj ![(0 : Fin 2), 0] ∧
+    oneWayArcOne ∈ Ordered.IndependentSet ∧
+    loopAndArcOne ∈ Ordered.IndependentSet ∧
+    oneWayArcFull ∉ Ordered.IndependentSet ∧
+    oneWayArcFull ∉ Ordered.Clique := by
+  have hszOne (M : Ordered.Structure FO.sizedGraph)
+      (hM : ∀ x : M, RelMap FO.sizedGraph.size ![x] ↔ x = (0 : Fin M.size)) :
+      {x : M | RelMap FO.sizedGraph.size ![x]} = {(0 : Fin M.size)} := by
+    ext x
+    exact hM x
+  have hszFull : {x : oneWayArcFull | RelMap FO.sizedGraph.size ![x]} = Set.univ := by
+    ext x; simp only [Set.mem_ofPred_eq, Set.mem_univ, iff_true]; rfl
+  refine ⟨rfl, Bool.false_ne_true, rfl,
+    ⟨{(0 : Fin 2)}, congrArg Set.ncard (hszOne oneWayArcOne (fun _ => beq_iff_eq)).symm,
+      Set.pairwise_singleton _ _⟩,
+    ⟨{(0 : Fin 2)}, congrArg Set.ncard (hszOne loopAndArcOne (fun _ => beq_iff_eq)).symm,
+      Set.pairwise_singleton _ _⟩,
+    ?_, ?_⟩
+  · rintro ⟨s, hs, hind⟩
+    have hcard : s.ncard = 2 := by
+      rw [hs, hszFull, Set.ncard_univ, Nat.card_eq_fintype_card]; decide
+    obtain ⟨h0, h1⟩ := mem_zero_and_one_of_ncard_two hcard
+    exact hind h0 h1 (by decide : (0 : Fin 2) ≠ (1 : Fin 2)) rfl
+  · rintro ⟨s, hs, hclq⟩
+    have hcard : s.ncard = 2 := by
+      rw [hs, hszFull, Set.ncard_univ, Nat.card_eq_fintype_card]; decide
+    obtain ⟨h0, h1⟩ := mem_zero_and_one_of_ncard_two hcard
+    exact Bool.false_ne_true (hclq h1 h0 (by decide : (1 : Fin 2) ≠ (0 : Fin 2)))
+
 end CslibFrontierTests.OrderedNPCompleteness
