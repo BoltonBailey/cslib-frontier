@@ -7,10 +7,14 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Computational.LinkableRingSig.Anonymity
 import CslibFrontier.Crypto.Computational.LinkableRingSig.Concrete
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Crypto.Primitives.Curves.P256
+import CslibFrontier.Crypto.Primitives.Curves.P384
+import CslibFrontier.Crypto.Primitives.Curves.Ristretto255
 import CslibFrontier.Tactic.PPT
 import Mathlib.Tactic.NormNum.Prime
 
@@ -197,54 +201,388 @@ example :
     gcongr
   exact hmain.trans_lt (by norm_num)
 
--- Concrete `d23` schedule and concrete `1`-query adversary instantiation for
--- `WithinDiscreteLogControl` transfer theorems.
-example {εDL : ℕ → ControlProfile → ℝ≥0}
-    (hdlog : Game.SuccWithin (schnorrDecodableGroups.discreteLogGame fun _ => PMF.pure d23)
-      (PrimeOrderGroupFamily.WithinDiscreteLogControl
-        schnorrDecodableGroups.toPrimeOrderGroupFamily) εDL) :
-    (∃ (B : ControlProfile) (Q_real ringMaxReal Q_adv ringMax : ℕ → ℕ),
-      PolynomiallyBounded B.profile ∧
-      ComputableInPolyTime Q_real encUnary encUnary ∧
-      ComputableInPolyTime ringMaxReal encUnary encUnary ∧
-      ComputableInPolyTime Q_adv encUnary encUnary ∧
-      ComputableInPolyTime ringMax encUnary encUnary ∧
-      ∀ n : ℕ,
-        (Game.succProbability (schnorrDecodableGroups.lsagEufCmaGame (fun _ => PMF.pure d23)
-          (fun _ => 3) (fun _ => 3)
-          (schnorrDecodableGroups.lsagSmallOrderForge (fun _ => 3) 11) n) : ℝ) ≤
-          DecodablePrimeOrderGroupFamily.lsagConcreteError n 3 3
-            (Q_real n) (ringMaxReal n) (Q_adv n) (ringMax n) (εDL n B : ℝ)) ∧
-    (∃ (B : ControlProfile) (Q_real ringMaxReal Q_adv ringMax : ℕ → ℕ),
-      PolynomiallyBounded B.profile ∧
-      ComputableInPolyTime Q_real encUnary encUnary ∧
-      ComputableInPolyTime ringMaxReal encUnary encUnary ∧
-      ComputableInPolyTime Q_adv encUnary encUnary ∧
-      ComputableInPolyTime ringMax encUnary encUnary ∧
-      ∀ n : ℕ,
-        (Game.succProbability (schnorrDecodableGroups.lsagLinkabilityGame (fun _ => PMF.pure d23)
-          (fun _ => 3) (fun _ => 3)
-          (schnorrDecodableGroups.lsagSmallOrderLinkAdv (fun _ => 3) 11) n) : ℝ) ≤
-          DecodablePrimeOrderGroupFamily.lsagConcreteError n 3 3
-            (Q_real n) (ringMaxReal n) (Q_adv n) (ringMax n) (εDL n B : ℝ)) := by
-  have hord : ∀ _n : ℕ, ∀ d ∈ (PMF.pure d23).support,
-      2 ^ 3 ≤ schnorrDecodableGroups.order d := fun _ d hd => by
+-- Growing-order concrete `< 1` bounds via `exists_lsagEufCma_succWithin_of_machine`,
+-- `exists_lsagLinkability_succWithin_of_machine`, and the zero-existential transfers
+-- `lsagEufCma_succWithin_of_withinDiscreteLogControl` and
+-- `lsagLinkability_succWithin_of_withinDiscreteLogControl` on `schnorrDecodableGroups`, paired
+-- with inhabited input-reading `LSAGWithinMachineBudget` adversaries (`firstBitForgeProg`,
+-- `lsagSmallOrderForge`, `lsagSmallOrderLinkAdv`) and fixed-curve asymptotic refutations.
+
+/-- Input-reading deterministic `0`-work-tape machine reading the first encoded input symbol `b`
+and emitting `encWordLSAGForge ⟨[], [b], ⟨[], [], []⟩⟩` (or `⟨[], [], ⟨[], [], []⟩⟩` on `[]`)
+in at most `8` steps (`c = 8, dm = 0`). -/
+private def firstBitForgeTr (s : Fin 8) (inp : Option Bool) (_ : Fin 0 → Option Bool) :
+    Turing.Action 0 Bool (Fin 8) :=
+  match s with
+  | 0 => match inp with
+    | some true => ⟨0, Fin.elim0, some false, some 1⟩
+    | some false => ⟨0, Fin.elim0, some false, some 2⟩
+    | none => ⟨0, Fin.elim0, some false, some 5⟩
+  | 1 => ⟨0, Fin.elim0, some true, some 3⟩
+  | 2 => ⟨0, Fin.elim0, some true, some 4⟩
+  | 3 => ⟨0, Fin.elim0, some true, some 5⟩
+  | 4 => ⟨0, Fin.elim0, some false, some 5⟩
+  | 5 => ⟨0, Fin.elim0, some false, some 6⟩
+  | 6 => ⟨0, Fin.elim0, some false, some 7⟩
+  | 7 => ⟨0, Fin.elim0, some false, none⟩
+
+private def firstBitForgeTM : Turing.MultiTapeTM 0 Bool (Fin 8) :=
+  Turing.MultiTapeTM.ofTr 0 firstBitForgeTr
+
+private def firstBitForgeProg (F : DecodablePrimeOrderGroupFamily)
+    (a : ℕ × WordLSAGPublicInput F) : FunctionOracleComp Bool WordLSAGForge :=
+  match (encProd encUnary (encWordLSAGPublicInput F) a).head? with
+  | some b => pure ⟨[], [b], ⟨[], [], []⟩⟩
+  | none => pure ⟨[], [], ⟨[], [], []⟩⟩
+
+private theorem firstBitForgeTM_step {w : List Bool} {q : Fin 8}
+    {c : Turing.Cfg 0 Bool (Fin 8) w} (hq : c.state = some q) :
+    firstBitForgeTM.step c =
+      ⟨(firstBitForgeTr q c.inputSymbol c.workTapeSymbols).state, c.inputPos, c.workTapes,
+        c.workTapePos,
+        c.output ++ (firstBitForgeTr q c.inputSymbol c.workTapeSymbols).output.toList⟩ := by
+  rw [Turing.MultiTapeTM.step_of_state hq, firstBitForgeTM, Turing.MultiTapeTM.tr_ofTr]
+  have h0 : (firstBitForgeTr q c.inputSymbol c.workTapeSymbols).inputTape = 0 := by
+    fin_cases q <;> cases c.inputSymbol <;> try cases ‹Bool›
+    all_goals rfl
+  refine Turing.Cfg.ext rfl ?_ (Subsingleton.elim _ _) (Subsingleton.elim _ _) ?_
+  · simp [Turing.Action.apply, h0]
+  · simp [Turing.Action.apply]
+
+private theorem firstBitForgeTM_run (w : List Bool) :
+    (firstBitForgeTM.runFrom (firstBitForgeTM.initCfg w) 8).output =
+      match w.head? with
+      | some b => encWordLSAGForge ⟨[], [b], ⟨[], [], []⟩⟩
+      | none => encWordLSAGForge ⟨[], [], ⟨[], [], []⟩⟩ := by
+  have hsym : (firstBitForgeTM.initCfg w).inputSymbol = w.head? := by
+    cases w with
+    | nil => exact Turing.inputSymbol_eq_none_of_boundary (.inr rfl)
+    | cons b tl => simp [Turing.MultiTapeNTM.initCfg, Turing.Cfg.init, Turing.Cfg.inputSymbol]
+  have h3 (o : List Bool) (p : Fin (w.length + 2)) (wt wp) :
+      firstBitForgeTM.runFrom ⟨some 5, p, wt, wp, o⟩ 3 =
+        ⟨none, p, wt, wp, o ++ [false, false, false]⟩ := by
+    rw [Turing.MultiTapeTM.runFrom, Function.iterate_succ_apply, firstBitForgeTM_step (q := 5) rfl]
+    dsimp only [firstBitForgeTr, Option.toList]
+    rw [Function.iterate_succ_apply, firstBitForgeTM_step (q := 6) rfl]
+    dsimp only [firstBitForgeTr, Option.toList]
+    rw [Function.iterate_succ_apply, firstBitForgeTM_step (q := 7) rfl]
+    simp [firstBitForgeTr]
+  have h5 (t : ℕ) (ht : 3 ≤ t) (o : List Bool) (p : Fin (w.length + 2)) (wt wp) :
+      (firstBitForgeTM.runFrom ⟨some 5, p, wt, wp, o⟩ t).output = o ++ [false, false, false] := by
+    rw [Turing.MultiTapeTM.runFrom_eq_of_halt firstBitForgeTM _ ht (by rw [h3]), h3]
+  rw [Turing.MultiTapeTM.runFrom, Function.iterate_succ_apply,
+    firstBitForgeTM_step (q := 0) rfl, hsym]
+  rcases w with _ | ⟨_ | _, tl⟩
+  · simpa [Turing.MultiTapeTM.runFrom, firstBitForgeTr, encWordLSAGForge_apply,
+      encWordLSAGSig_apply] using h5 7 (by decide) [false] _ _ _
+  · dsimp only [firstBitForgeTr, Option.toList]
+    rw [Function.iterate_succ_apply, firstBitForgeTM_step (q := 2) rfl]
+    dsimp only [firstBitForgeTr, Option.toList]
+    rw [Function.iterate_succ_apply, firstBitForgeTM_step (q := 4) rfl]
+    simpa [Turing.MultiTapeTM.runFrom, firstBitForgeTr, encWordLSAGForge_apply,
+      encWordLSAGSig_apply] using h5 5 (by decide) [false, true, false] _ _ _
+  · dsimp only [firstBitForgeTr, Option.toList]
+    rw [Function.iterate_succ_apply, firstBitForgeTM_step (q := 1) rfl]
+    dsimp only [firstBitForgeTr, Option.toList]
+    rw [Function.iterate_succ_apply, firstBitForgeTM_step (q := 3) rfl]
+    simpa [Turing.MultiTapeTM.runFrom, firstBitForgeTr, encWordLSAGForge_apply,
+      encWordLSAGSig_apply] using h5 5 (by decide) [false, true, true] _ _ _
+
+private theorem withinMachineBudget_firstBitForge (F : DecodablePrimeOrderGroupFamily)
+    (setup : ℕ → PMF F.Desc) (pubC pubD n : ℕ) :
+    F.LSAGWithinMachineBudget encWordLSAGForge setup
+      (Turing.MultiTapePTM.ofDeterministic firstBitForgeTM) 8 0 pubC pubD n (0, 0)
+      (firstBitForgeProg F) := by
+  refine ⟨fun a _ _ Store oracle s => ?_,
+    fun _ _ _ _ _ => ⟨by unfold firstBitForgeProg; split <;> exact .pure _ 0,
+      by unfold firstBitForgeProg; split <;> exact .pure _⟩⟩
+  rw [Turing.MultiTapePTM.run_interpret_runOracle_ofDeterministic]
+  simp only [pow_zero, mul_one, firstBitForgeTM_run, firstBitForgeProg]
+  cases (encProd encUnary (encWordLSAGPublicInput F) a).head? with
+  | none => simp [ProbOracleComp.runWith_pure]
+  | some b => simp [ProbOracleComp.runWith_pure]
+
+private theorem eventually_lt_two_pow_of_poly {p : ℕ → ℕ} (hp : PolynomiallyBounded p) :
+    ∀ᶠ n : ℕ in Filter.atTop, p n < 2 ^ n := by
+  have ht : Filter.Tendsto (fun n => ((p n : ℝ≥0) / 2 ^ n)) Filter.atTop (nhds 0) := by
+    simpa only [pow_zero, one_mul] using hp.negligible_div_two_pow 0
+  filter_upwards [ht.eventually_lt_const zero_lt_one] with n hn
+  have hlt : (p n : ℝ≥0) < (2 ^ n : ℝ≥0) := (div_lt_one (by positivity)).mp hn
+  exact_mod_cast hlt
+
+private theorem lsagConcreteError_eventually_lt_one
+    {ringSize Q_real ringMaxReal Q_adv ringMax : ℕ → ℕ} {εDL : ℕ → ℝ≥0}
+    (hring : PolynomiallyBounded ringSize) (hQr : PolynomiallyBounded Q_real)
+    (hRm : PolynomiallyBounded ringMaxReal) (hQa : PolynomiallyBounded Q_adv)
+    (hRma : PolynomiallyBounded ringMax) (hε : Negligible εDL) :
+    ∀ᶠ n : ℕ in Filter.atTop,
+      DecodablePrimeOrderGroupFamily.lsagConcreteError n (ringSize n) n
+        (Q_real n) (ringMaxReal n) (Q_adv n) (ringMax n) (εDL n : ℝ) < 1 := by
+  have h1 : ∀ᶠ n in Filter.atTop,
+      4 * (1 + ringSize n + Q_real n * (ringMaxReal n + 1)) < 2 ^ n :=
+    eventually_lt_two_pow_of_poly (by fun_prop)
+  have h2 : ∀ᶠ n in Filter.atTop,
+      4 * (Q_real n * (ringMaxReal n * (Q_real n * (1 + ringMaxReal n) + ringMaxReal n)) +
+        dyadicSize (Q_adv n) * dyadicSize (Q_adv n + Q_adv n + 1) * (Q_adv n + Q_adv n + 1)) <
+        2 ^ n :=
+    eventually_lt_two_pow_of_poly (by fun_prop)
+  have hneg_fork : Negligible (fun n =>
+      ((4 * (dyadicSize (Q_adv n) * dyadicSize (Q_adv n + Q_adv n + 1)) ^ 2 *
+        ((Q_adv n + Q_adv n + 1) * dyadicSize (ringSize n)) : ℕ) : ℝ≥0) *
+      (εDL n + ((1 + ringSize n + Q_adv n * ringMax n : ℕ) : ℝ≥0) / 2 ^ n)) := by
+    have hpoly : PolynomiallyBounded (fun n => 1 + ringSize n + Q_adv n * ringMax n) := by fun_prop
+    exact (hε.add hpoly.negligible_div_two_pow).polynomiallyBounded_mul (by fun_prop)
+  have ht3 : Filter.Tendsto (fun n =>
+      ((4 * (dyadicSize (Q_adv n) * dyadicSize (Q_adv n + Q_adv n + 1)) ^ 2 *
+        ((Q_adv n + Q_adv n + 1) * dyadicSize (ringSize n)) : ℕ) : ℝ≥0) *
+      (εDL n + ((1 + ringSize n + Q_adv n * ringMax n : ℕ) : ℝ≥0) / 2 ^ n))
+      Filter.atTop (nhds 0) := by
+    simpa only [pow_zero, one_mul] using hneg_fork 0
+  have h3 : ∀ᶠ n in Filter.atTop,
+      ((4 * (dyadicSize (Q_adv n) * dyadicSize (Q_adv n + Q_adv n + 1)) ^ 2 *
+        ((Q_adv n + Q_adv n + 1) * dyadicSize (ringSize n)) : ℕ) : ℝ≥0) *
+      (εDL n + ((1 + ringSize n + Q_adv n * ringMax n : ℕ) : ℝ≥0) / 2 ^ n) < 1 :=
+    ht3.eventually_lt_const zero_lt_one
+  filter_upwards [h1, h2, h3] with n hn1 hn2 hn3
+  have hchal :
+      4 * (Q_real n * (ringMaxReal n * (Q_real n * max 1 (ringMaxReal n) + ringMaxReal n)) +
+        dyadicSize (Q_adv n) * dyadicSize (Q_adv n + Q_adv n + 1) * (Q_adv n + Q_adv n + 1)) ≤
+        2 ^ n := by
+    have hmax : max 1 (ringMaxReal n) ≤ 1 + ringMaxReal n := max_le (by omega) (by omega)
+    exact le_trans (by gcongr) hn2.le
+  refine DecodablePrimeOrderGroupFamily.lsagConcreteError_lt_one hn1 hchal ?_
+  have h3r : ((((4 * (dyadicSize (Q_adv n) * dyadicSize (Q_adv n + Q_adv n + 1)) ^ 2 *
+      ((Q_adv n + Q_adv n + 1) * dyadicSize (ringSize n)) : ℕ) : ℝ≥0) *
+      (εDL n + ((1 + ringSize n + Q_adv n * ringMax n : ℕ) : ℝ≥0) / 2 ^ n) : ℝ≥0) : ℝ) < 1 := by
+    exact_mod_cast hn3
+  push_cast at h3r ⊢
+  linarith
+
+private theorem exists_withinMachineBudget_of_isOraclePPTOn {Out : Type} {encOut : Out ↪ List Bool}
+    (F : DecodablePrimeOrderGroupFamily)
+    {program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out}
+    (hppt : IsOraclePPTOn (encProd encUnary (encWordLSAGPublicInput F)) encOut program)
+    (q r : ℕ) (hqb : ∀ a, (program a).IsQueryBounded q)
+    (hqs : ∀ a, (program a).QueriesSatisfy
+      (fun qry => qry.1 = false → (decoderWordLSAGSignReq.decode qry.2).ring.length ≤ r)) :
+    ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
+      (machine : Turing.MultiTapePTM k Bool Control Bool) (c dm : ℕ),
+      ∀ (setup : ℕ → PMF F.Desc) (pubC pubD n : ℕ),
+        F.LSAGWithinMachineBudget encOut setup machine c dm pubC pubD n (q, r) program := by
+  obtain ⟨t, ht, hcomp⟩ := isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp hppt
+  obtain ⟨c, dm, htle⟩ := ht.exists_le
+  obtain ⟨_, k, Control, hfin, machine, hmach⟩ := hcomp.mono htle
+  exact ⟨k, Control, hfin, machine, c, dm, fun _ _ _ _ =>
+    ⟨fun a _ _ Store oracle s => (hmach a Store oracle s).1,
+      fun _ _ _ _ _ => ⟨hqb _, hqs _⟩⟩⟩
+
+private theorem schnorr_growing_setup_bounds (description : ℕ → schnorrDecodableGroups.Desc)
+    (hchal_ord : ∀ n, 2 ^ n ≤ schnorrDecodableGroups.order (description n))
+    (hdesc : ∃ c k, ∀ n,
+      (schnorrDecodableGroups.encDesc (description n)).length ≤ c * (n + 1) ^ k) :
+    (∀ n, ∀ d ∈ (PMF.pure (description n)).support,
+      2 ^ id n ≤ schnorrDecodableGroups.order d) ∧
+    (∃ c k, ∀ n, ∀ d ∈ (PMF.pure (description n)).support,
+      (schnorrDecodableGroups.encDesc d).length ≤ c * (n + 1) ^ k) ∧
+    (∃ pubC pubD : ℕ, ∀ n, ∀ d ∈ (PMF.pure (description n)).support,
+      ∀ (beta : ZMod (schnorrDecodableGroups.order d))
+        (sks : Fin (n + 1) → ZMod (schnorrDecodableGroups.order d)),
+        (encProd encUnary (encWordLSAGPublicInput schnorrDecodableGroups)
+          (n, ⟨d, schnorrDecodableGroups.encode d (beta • schnorrDecodableGroups.generator d),
+            List.ofFn fun i =>
+              schnorrDecodableGroups.encode d (sks i • schnorrDecodableGroups.generator d)⟩)).length
+          ≤ pubC * (n + 1) ^ pubD) := by
+  have hord : ∀ n, ∀ d ∈ (PMF.pure (description n)).support,
+      2 ^ id n ≤ schnorrDecodableGroups.order d := fun n d hd => by
     simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
     subst hd
-    decide
-  have hdesc : ∃ c k, ∀ _n : ℕ, ∀ d ∈ (PMF.pure d23).support,
-      (schnorrDecodableGroups.encDesc d).length ≤ c * (_n + 1) ^ k :=
-    ⟨(schnorrDecodableGroups.encDesc d23).length, 0, fun _ d hd => by
+    exact hchal_ord n
+  have hdesc' : ∃ c k, ∀ n, ∀ d ∈ (PMF.pure (description n)).support,
+      (schnorrDecodableGroups.encDesc d).length ≤ c * (n + 1) ^ k :=
+    let ⟨c, k, h⟩ := hdesc
+    ⟨c, k, fun n d hd => by
       simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
       subst hd
-      simp⟩
-  exact ⟨schnorrDecodableGroups.lsagEufCmaGame_succProb_le_of_controlWithin hdlog
-      (ComputableInPolyTime.const 3) (ComputableInPolyTime.const 3) hord hdesc
-      (schnorrDecodableGroups.isOraclePPTOn_lsagSmallOrderForge (ComputableInPolyTime.const 3) 11),
-    schnorrDecodableGroups.lsagLinkabilityGame_succProb_le_of_controlWithin hdlog
-      (ComputableInPolyTime.const 3) (ComputableInPolyTime.const 3) hord hdesc
-      (schnorrDecodableGroups.isOraclePPTOn_lsagSmallOrderLinkAdv
-        (ComputableInPolyTime.const 3) 11)⟩
+      exact h n⟩
+  obtain ⟨pubC, pubD, -, hlenIdeal⟩ :=
+    schnorrDecodableGroups.exists_length_encWordLSAGPublicInput_both_le
+      (fun n => PMF.pure (description n)) hdesc' (by fun_prop : ComputableInPolyTime
+        (fun n : ℕ => n + 1) encUnary encUnary)
+  exact ⟨hord, hdesc', pubC, pubD, hlenIdeal⟩
+
+-- Positive growing-order theorem-level `< 1` witnesses via the hoisted transfers
+-- `exists_lsagEufCma_succWithin_of_machine` (on explicit deterministic input-reading
+-- `firstBitForgeTM`, `c = 8, dm = 0`, budget `(0, 0)`) and
+-- `exists_lsagLinkability_succWithin_of_machine` (on the `1`-query input-reading
+-- `lsagSmallOrderLinkAdv id 11`, budget `(1, 0)`) over `schnorrDecodableGroups` with
+-- `ringSize := fun n => n + 1` and `chalBits := id`.
+example (description : ℕ → schnorrDecodableGroups.Desc) {εDL : ℕ → ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin
+      (schnorrDecodableGroups.discreteLogGame fun n => PMF.pure (description n))
+      (PrimeOrderGroupFamily.WithinDiscreteLogControl
+        schnorrDecodableGroups.toPrimeOrderGroupFamily) εDL)
+    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εDL n B)
+    (hchal_ord : ∀ n, 2 ^ n ≤ schnorrDecodableGroups.order (description n))
+    (hdesc : ∃ c k, ∀ n,
+      (schnorrDecodableGroups.encDesc (description n)).length ≤ c * (n + 1) ^ k) :
+    (∀ᶠ n in Filter.atTop,
+      Game.succProbability (schnorrDecodableGroups.lsagEufCmaGame
+        (fun n => PMF.pure (description n)) (fun n => n + 1) id
+        (firstBitForgeProg schnorrDecodableGroups) n) < 1) ∧
+    (∀ᶠ n in Filter.atTop,
+      Game.succProbability (schnorrDecodableGroups.lsagLinkabilityGame
+        (fun n => PMF.pure (description n)) (fun n => n + 1) id
+        (schnorrDecodableGroups.lsagSmallOrderLinkAdv id 11) n) < 1) := by
+  obtain ⟨hord, -, pubC, pubD, hlenIdeal⟩ :=
+    schnorr_growing_setup_bounds description hchal_ord hdesc
+  have hring : ComputableInPolyTime (fun n : ℕ => n + 1) encUnary encUnary := by fun_prop
+  have hchal : ComputableInPolyTime (id : ℕ → ℕ) encUnary encUnary := by fun_prop
+  obtain ⟨B₁, hB₁p, -, hEuf⟩ := schnorrDecodableGroups.exists_lsagEufCma_succWithin_of_machine
+    hring hchal (Turing.MultiTapePTM.ofDeterministic firstBitForgeTM) 8 0 pubC pubD
+  obtain ⟨k, Control, hfin, machine, c, dm, hLinkBud⟩ :=
+    exists_withinMachineBudget_of_isOraclePPTOn schnorrDecodableGroups
+      (schnorrDecodableGroups.isOraclePPTOn_lsagSmallOrderLinkAdv hchal 11) 1 0
+      (schnorrDecodableGroups.isQueryBounded_lsagSmallOrderLinkAdv id 11)
+      (fun a => schnorrDecodableGroups.queriesSatisfy_lsagSmallOrderLinkAdv id 11 a (by simp))
+  obtain ⟨B₂, hB₂p, -, hLink⟩ := schnorrDecodableGroups.exists_lsagLinkability_succWithin_of_machine
+    hring hchal machine c dm pubC pubD
+  have hEufSucc := hEuf (fun n => PMF.pure (description n)) hdlog hord hlenIdeal
+  have hLinkSucc := hLink (fun n => PMF.pure (description n)) hdlog hord hlenIdeal
+  have hEufErr := lsagConcreteError_eventually_lt_one (ringSize := fun n => n + 1)
+    (Q_real := fun _ => 0) (ringMaxReal := fun _ => 0)
+    (Q_adv := fun m => 8 * (pubC * (m + 1) ^ pubD + 1) ^ 0)
+    (ringMax := fun m => 8 * (pubC * (m + 1) ^ pubD + 1) ^ 0 + 1)
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (hneg B₁ hB₁p)
+  have hLinkErr := lsagConcreteError_eventually_lt_one (ringSize := fun n => n + 1)
+    (Q_real := fun _ => 1) (ringMaxReal := fun _ => 0)
+    (Q_adv := fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm)
+    (ringMax := fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm + 1)
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (hneg B₂ hB₂p)
+  refine ⟨hEufErr.mono fun n hlt => lt_of_le_of_lt
+      (hEufSucc n (0, 0) _ (withinMachineBudget_firstBitForge _ _ pubC pubD n)) ?_,
+    hLinkErr.mono fun n hlt => lt_of_le_of_lt
+      (hLinkSucc n (1, 0) _ (hLinkBud _ pubC pubD n)) ?_⟩
+  · rw [← NNReal.coe_lt_coe,
+      Real.coe_toNNReal _ (DecodablePrimeOrderGroupFamily.lsagConcreteError_nonneg ..)]
+    exact hlt
+  · rw [← NNReal.coe_lt_coe,
+      Real.coe_toNNReal _ (DecodablePrimeOrderGroupFamily.lsagConcreteError_nonneg ..)]
+    exact hlt
+
+-- Positive growing-order theorem-level `< 1` witnesses calling the zero-existential transfers
+-- `lsagEufCma_succWithin_of_withinDiscreteLogControl` and
+-- `lsagLinkability_succWithin_of_withinDiscreteLogControl` directly (using profiles from
+-- `exists_withinDiscreteLogControl_lsagGenericDLAdversary`) on the `1`-query input-reading
+-- adversaries `lsagSmallOrderForge id 11` and `lsagSmallOrderLinkAdv id 11`.
+example (description : ℕ → schnorrDecodableGroups.Desc) {εDL : ℕ → ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin
+      (schnorrDecodableGroups.discreteLogGame fun n => PMF.pure (description n))
+      (PrimeOrderGroupFamily.WithinDiscreteLogControl
+        schnorrDecodableGroups.toPrimeOrderGroupFamily) εDL)
+    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εDL n B)
+    (hchal_ord : ∀ n, 2 ^ n ≤ schnorrDecodableGroups.order (description n))
+    (hdesc : ∃ c k, ∀ n,
+      (schnorrDecodableGroups.encDesc (description n)).length ≤ c * (n + 1) ^ k) :
+    (∀ᶠ n in Filter.atTop,
+      Game.succProbability (schnorrDecodableGroups.lsagEufCmaGame
+        (fun n => PMF.pure (description n)) (fun n => n + 1) id
+        (schnorrDecodableGroups.lsagSmallOrderForge id 11) n) < 1) ∧
+    (∀ᶠ n in Filter.atTop,
+      Game.succProbability (schnorrDecodableGroups.lsagLinkabilityGame
+        (fun n => PMF.pure (description n)) (fun n => n + 1) id
+        (schnorrDecodableGroups.lsagSmallOrderLinkAdv id 11) n) < 1) := by
+  obtain ⟨hord, -, pubC, pubD, hlenIdeal⟩ :=
+    schnorr_growing_setup_bounds description hchal_ord hdesc
+  have hring : ComputableInPolyTime (fun n : ℕ => n + 1) encUnary encUnary := by fun_prop
+  have hchal : ComputableInPolyTime (id : ℕ → ℕ) encUnary encUnary := by fun_prop
+  obtain ⟨k₁, C₁, hfin₁, m₁, c₁, dm₁, hEufBud⟩ :=
+    exists_withinMachineBudget_of_isOraclePPTOn schnorrDecodableGroups
+      (schnorrDecodableGroups.isOraclePPTOn_lsagSmallOrderForge hchal 11) 1 0
+      (schnorrDecodableGroups.isQueryBounded_lsagSmallOrderForge id 11)
+      (fun a => schnorrDecodableGroups.queriesSatisfy_lsagSmallOrderForge id 11 a (by simp))
+  obtain ⟨k₂, C₂, hfin₂, m₂, c₂, dm₂, hLinkBud⟩ :=
+    exists_withinMachineBudget_of_isOraclePPTOn schnorrDecodableGroups
+      (schnorrDecodableGroups.isOraclePPTOn_lsagSmallOrderLinkAdv hchal 11) 1 0
+      (schnorrDecodableGroups.isQueryBounded_lsagSmallOrderLinkAdv id 11)
+      (fun a => schnorrDecodableGroups.queriesSatisfy_lsagSmallOrderLinkAdv id 11 a (by simp))
+  obtain ⟨B₁, hB₁p, hB₁⟩ :=
+    schnorrDecodableGroups.exists_withinDiscreteLogControl_lsagGenericDLAdversary false
+      hring hchal m₁ c₁ dm₁ pubC pubD
+  obtain ⟨B₂, hB₂p, hB₂⟩ :=
+    schnorrDecodableGroups.exists_withinDiscreteLogControl_lsagGenericDLAdversary true
+      hring hchal m₂ c₂ dm₂ pubC pubD
+  have hEufSucc := schnorrDecodableGroups.lsagEufCma_succWithin_of_withinDiscreteLogControl
+    m₁ c₁ dm₁ pubC pubD hdlog hB₁ hord hlenIdeal
+  have hLinkSucc := schnorrDecodableGroups.lsagLinkability_succWithin_of_withinDiscreteLogControl
+    m₂ c₂ dm₂ pubC pubD hdlog hB₂ hord hlenIdeal
+  have hEufErr := lsagConcreteError_eventually_lt_one (ringSize := fun n => n + 1)
+    (Q_real := fun _ => 1) (ringMaxReal := fun _ => 0)
+    (Q_adv := fun m => c₁ * (pubC * (m + 1) ^ pubD + 1) ^ dm₁)
+    (ringMax := fun m => c₁ * (pubC * (m + 1) ^ pubD + 1) ^ dm₁ + 1)
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (hneg B₁ hB₁p)
+  have hLinkErr := lsagConcreteError_eventually_lt_one (ringSize := fun n => n + 1)
+    (Q_real := fun _ => 1) (ringMaxReal := fun _ => 0)
+    (Q_adv := fun m => c₂ * (pubC * (m + 1) ^ pubD + 1) ^ dm₂)
+    (ringMax := fun m => c₂ * (pubC * (m + 1) ^ pubD + 1) ^ dm₂ + 1)
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (hneg B₂ hB₂p)
+  refine ⟨hEufErr.mono fun n hlt => lt_of_le_of_lt
+      (hEufSucc n (1, 0) _ (hEufBud _ pubC pubD n)) ?_,
+    hLinkErr.mono fun n hlt => lt_of_le_of_lt
+      (hLinkSucc n (1, 0) _ (hLinkBud _ pubC pubD n)) ?_⟩
+  · rw [← NNReal.coe_lt_coe,
+      Real.coe_toNNReal _ (DecodablePrimeOrderGroupFamily.lsagConcreteError_nonneg ..)]
+    exact hlt
+  · rw [← NNReal.coe_lt_coe,
+      Real.coe_toNNReal _ (DecodablePrimeOrderGroupFamily.lsagConcreteError_nonneg ..)]
+    exact hlt
+
+-- Negative boundary witness: on every fixed standardized curve (`ristretto255`, `P-256`, `P-384`),
+-- asymptotic `Negligible` LSAG security (`LSAGFixedBaseHonestRingEufCmaSecure`,
+-- `LSAGFixedBaseWitnessedLinkableSecure`) and `DDH` are provably `False`, separating fixed-order
+-- curves from the growing-order concrete `< 1` and asymptotic recovery witnesses above and below.
+private theorem not_asymptotic_lsag_const (F : DecodablePrimeOrderGroupFamily) (d₀ : F.Desc)
+    {ringSize chalBits : ℕ → ℕ}
+    (hchal : ComputableInPolyTime chalBits encUnary encUnary)
+    (hring : ∀ᶠ n in Filter.atTop, 1 ≤ ringSize n)
+    (hord : ∀ n, 2 ^ chalBits n ≤ F.order d₀) :
+    ¬ F.LSAGFixedBaseHonestRingEufCmaSecure (fun _ => PMF.pure d₀) ringSize chalBits ∧
+    ¬ F.LSAGFixedBaseWitnessedLinkableSecure (fun _ => PMF.pure d₀) ringSize chalBits ∧
+    ¬ F.toPrimeOrderGroupFamily.DDH (fun _ => PMF.pure d₀) := by
+  have hpos : (0 : ℝ≥0) < (F.order d₀ : ℝ≥0)⁻¹ :=
+    inv_pos.mpr (Nat.cast_pos.mpr (F.prime_order d₀).pos)
+  have hnotneg : ¬ Negligible fun n => (1 / 2 ^ chalBits n : ℝ≥0) := fun hneg =>
+    not_negligible_const hpos.ne' (negligible_of_le hneg fun n => by
+      rw [one_div]
+      exact inv_anti₀ (by positivity) (by exact_mod_cast hord n))
+  refine ⟨F.not_lsagFixedBaseHonestRingEufCmaSecure_of_zeroQueryChallenge _ hchal hring hnotneg,
+    F.not_lsagFixedBaseWitnessedLinkableSecure_of_zeroQueryChallenge _ hchal hring hnotneg,
+    fun hDDH => not_negligible_const hpos.ne'
+      ((PrimeOrderGroupFamily.DDH.negligible_expected_inv_order hDDH).congr fun _ => by
+        rw [tsum_eq_single d₀ (fun d hd => by simp [PMF.pure_apply, hd])]
+        simp [ENNReal.toNNReal_inv])⟩
+
+example :
+    (¬ ristretto255DecodableGroupFamily.LSAGFixedBaseHonestRingEufCmaSecure
+        (fun _ => PMF.pure ()) (fun _ => 3) (fun _ => 252) ∧
+     ¬ ristretto255DecodableGroupFamily.LSAGFixedBaseWitnessedLinkableSecure
+        (fun _ => PMF.pure ()) (fun _ => 3) (fun _ => 252) ∧
+     ¬ ristretto255GroupFamily.DDH (fun _ => PMF.pure ())) ∧
+    (¬ P256.p256DecodableGroupFamily.LSAGFixedBaseHonestRingEufCmaSecure
+        (fun _ => PMF.pure ()) (fun _ => 3) (fun _ => 252) ∧
+     ¬ P256.p256DecodableGroupFamily.LSAGFixedBaseWitnessedLinkableSecure
+        (fun _ => PMF.pure ()) (fun _ => 3) (fun _ => 252) ∧
+     ¬ P256.p256GroupFamily.DDH (fun _ => PMF.pure ())) ∧
+    (¬ P384.p384DecodableGroupFamily.LSAGFixedBaseHonestRingEufCmaSecure
+        (fun _ => PMF.pure ()) (fun _ => 3) (fun _ => 252) ∧
+     ¬ P384.p384DecodableGroupFamily.LSAGFixedBaseWitnessedLinkableSecure
+        (fun _ => PMF.pure ()) (fun _ => 3) (fun _ => 252) ∧
+     ¬ P384.p384GroupFamily.DDH (fun _ => PMF.pure ())) :=
+  ⟨not_asymptotic_lsag_const ristretto255DecodableGroupFamily () (ComputableInPolyTime.const 252)
+      (.of_forall fun _ => by decide) (fun _ => by decide +kernel),
+   not_asymptotic_lsag_const P256.p256DecodableGroupFamily () (ComputableInPolyTime.const 252)
+      (.of_forall fun _ => by decide) (fun _ => by decide +kernel),
+   not_asymptotic_lsag_const P384.p384DecodableGroupFamily () (ComputableInPolyTime.const 252)
+      (.of_forall fun _ => by decide) (fun _ => by decide +kernel)⟩
 
 -- Concrete `(ringSize := fun n => n + 1, chalBits := id)` schedule for asymptotic recovery from
 -- `WithinDiscreteLogControl`.
@@ -261,18 +599,7 @@ example (description : ℕ → schnorrDecodableGroups.Desc) {εDL : ℕ → Cont
       (fun n => PMF.pure (description n)) (fun n => n + 1) id ∧
     schnorrDecodableGroups.LSAGFixedBaseWitnessedLinkableSecure
       (fun n => PMF.pure (description n)) (fun n => n + 1) id := by
-  have hord : ∀ n, ∀ d ∈ (PMF.pure (description n)).support,
-      2 ^ id n ≤ schnorrDecodableGroups.order d := fun n d hd => by
-    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
-    subst hd
-    exact hchal_ord n
-  have hdesc' : ∃ c k, ∀ n, ∀ d ∈ (PMF.pure (description n)).support,
-      (schnorrDecodableGroups.encDesc d).length ≤ c * (n + 1) ^ k :=
-    let ⟨c, k, h⟩ := hdesc
-    ⟨c, k, fun n d hd => by
-      simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
-      subst hd
-      exact h n⟩
+  obtain ⟨hord, hdesc', -⟩ := schnorr_growing_setup_bounds description hchal_ord hdesc
   have hring : ComputableInPolyTime (fun n => n + 1) encUnary encUnary := by fun_prop
   have hchal : ComputableInPolyTime id encUnary encUnary := by fun_prop
   exact ⟨schnorrDecodableGroups.lsagFixedBaseHonestRingEufCmaSecure_of_controlWithin hdlog hneg

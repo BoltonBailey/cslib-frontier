@@ -55,10 +55,14 @@ Diffie–Hellman assumption `PrimeOrderGroupFamily.DDH` in the fixed-tag-base, n
 
 ## References
 
-This formalization provides an intermediate word-level signer anonymity theorem toward Liu, Wei,
-and Wong (ACISP 2004, tracked in `#5293`, `#640`) in the fixed setup tag-base (`h` vs. `H₂(ring)`),
-no-`Corrupt` model under `PrimeOrderGroupFamily.DDH`, without registering additional assumptions or
-bibliographic entries.
+This formalization provides an intermediate asymptotic word-level signer anonymity theorem toward
+Liu, Wei, and Wong (ACISP 2004, tracked in `#5293`, `#640`) in the fixed setup tag-base (`h` vs.
+`H₂(ring)`), no-`Corrupt` model under `PrimeOrderGroupFamily.DDH`, without registering additional
+assumptions or bibliographic entries. Because `DDH` implies `Negligible` expected inverse group
+order (`DDH.negligible_expected_inv_order`), this asymptotic theorem requires a growing-order
+`DecodablePrimeOrderGroupFamily` (such as `schnorrDecodableGroups`); `DDH` is refuted on any
+fixed-order curve (`ristretto255`, `P-256`, `P-384`), where signer anonymity requires a
+non-asymptotic concrete security model rather than `Negligible` bounds.
 -/
 
 public section
@@ -108,11 +112,16 @@ namespace PrimeOrderGroupFamily
 
 open DecodablePrimeOrderGroupFamily
 
-/-- **Intermediate step toward Liu–Wei–Wong (ACISP 2004, `#5293`, `#640`): word-level LSAG
-signer anonymity under `DDH`** in the fixed-tag-base (`h` vs. `H₂(ring)`), no-`Corrupt` shared
+/-- **Intermediate step toward Liu-Wei-Wong (ACISP 2004, `#5293`, `#640`): asymptotic word-level
+LSAG signer anonymity under `DDH`** in the fixed-tag-base (`h` vs. `H₂(ring)`), no-`Corrupt` shared
 random-oracle model. Any uniform strict oracle-PPT two-stage adversary making adaptive `Hash` and
 `Sign` queries (without an adaptive `Corrupt` oracle) wins `lsagAnonGame` with negligible
-distinguishing advantage between `bit = false` and `bit = true`. -/
+distinguishing advantage between `bit = false` and `bit = true`.
+
+Requires a growing-order `DecodablePrimeOrderGroupFamily` because `DDH` implies negligible expected
+inverse group order (`DDH.negligible_expected_inv_order`), refuting `DDH` on any fixed-order curve
+(`ristretto255`, `P-256`, `P-384`); fixed-curve signer anonymity requires a non-asymptotic concrete
+security model. -/
 theorem DDH.lsagFixedBaseNoCorruptAnonSecure {F : DecodablePrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} (hDDH : F.toPrimeOrderGroupFamily.DDH setup)
     {ringSize chalBits : ℕ → ℕ}

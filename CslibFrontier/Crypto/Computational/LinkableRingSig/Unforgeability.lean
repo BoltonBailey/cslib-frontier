@@ -49,6 +49,30 @@ reduction over `LSAGGameSpec`, and proves both non-asymptotic bounds
 (`lsagEufCmaGame_succProb_le`, `lsagLinkabilityGame_succProb_le`) and asymptotic security under
 `DiscreteLog` (`DiscreteLog.lsagFixedBaseHonestRingEufCmaSecure`,
 `DiscreteLog.lsagFixedBaseWitnessedLinkableSecure`).
+
+## Scope and fixed-order groups
+
+* **Growing-order requirement for asymptotic theorems:**
+  `DiscreteLog.lsagFixedBaseHonestRingEufCmaSecure` and
+  `DiscreteLog.lsagFixedBaseWitnessedLinkableSecure` are asymptotic (`Negligible`) theorems over
+  a growing-order `DecodablePrimeOrderGroupFamily` (such as `schnorrDecodableGroups` with
+  `2 ^ chalBits n ≤ F.order d` and `Negligible (1 / 2 ^ chalBits n)`). On any fixed-order curve
+  (`setup := fun _ => PMF.pure d₀`, including `ristretto255DecodableGroupFamily`,
+  `P256.p256DecodableGroupFamily`, and `P384.p384DecodableGroupFamily`), `DiscreteLog`,
+  `hchal_ord ∧ hchal_neg`, and both asymptotic `Negligible` conclusions are provably `False` (see
+  `not_lsagFixedBaseHonestRingEufCmaSecure_of_smallOrder` and
+  `not_lsagFixedBaseHonestRingEufCmaSecure_of_zeroQueryChallenge` in
+  `CslibFrontier.Crypto.Computational.LinkableRingSig.Concrete`).
+* **Non-asymptotic reductions and fixed-curve scope:** Pointwise non-asymptotic reductions are
+  given by `lsagEufCmaGame_succProb_le` and `lsagLinkabilityGame_succProb_le`, lifted in
+  `CslibFrontier.Crypto.Computational.LinkableRingSig.Concrete` to zero-existential
+  `Game.SuccWithin` transfers (`lsagEufCma_succWithin_of_withinDiscreteLogControl`,
+  `lsagLinkability_succWithin_of_withinDiscreteLogControl`) taking an explicit `ControlProfile` `B`
+  and to hoisted growing-family transfers (`exists_lsagEufCma_succWithin_of_machine`,
+  `exists_lsagLinkability_succWithin_of_machine`). Obtaining non-vacuous `< 1` concrete security on
+  fixed-order curves requires explicit quantitative bounds on `B` strictly below `F.order ()`
+  (tracked in `#5285`) or a bounded-width concrete model, rather than an unquantified existential
+  `PolynomiallyBounded B.profile`.
 -/
 
 public section
@@ -1365,11 +1389,18 @@ namespace PrimeOrderGroupFamily
 
 open DecodablePrimeOrderGroupFamily
 
-/-- **Intermediate step toward Liu–Wei–Wong (ACISP 2004, `#5293`, `#640`): word-level LSAG
-signatures are honest-ring, fixed-tag-base EUF-CMA secure in the random-oracle model under
-`DiscreteLog`.** Any uniform oracle-PPT forger making adaptive `Hash` and `Sign` queries against
-`lsagKeysGen` and fixed `lsagTagBaseGen` (without a `Corrupt` oracle) produces a fresh forgery
-over a ring of honest setup keys `pkList` with negligible probability. -/
+/-- **Intermediate step toward Liu-Wei-Wong (ACISP 2004, `#5293`, `#640`): asymptotic word-level
+LSAG honest-ring, fixed-tag-base EUF-CMA security in the random-oracle model under `DiscreteLog`.**
+Any uniform oracle-PPT forger making adaptive `Hash` and `Sign` queries against `lsagKeysGen` and
+fixed `lsagTagBaseGen` (without a `Corrupt` oracle) produces a fresh forgery over a ring of honest
+setup keys `pkList` with negligible probability.
+
+Requires a growing-order `DecodablePrimeOrderGroupFamily` so that `DiscreteLog`, `hchal_ord`, and
+`hchal_neg` are jointly satisfiable; on any fixed-order curve (`ristretto255`, `P-256`, `P-384`),
+both premises and asymptotic conclusion are refuted, and fixed-curve `< 1` security requires
+explicit quantitative profile bounds strictly below `F.order ()` supplied to
+`lsagEufCma_succWithin_of_withinDiscreteLogControl` (or `lsagEufCmaGame_succProb_le`) or a
+bounded-width concrete model. -/
 theorem DiscreteLog.lsagFixedBaseHonestRingEufCmaSecure {F : DecodablePrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} (hDL : F.toPrimeOrderGroupFamily.DiscreteLog setup)
     {ringSize chalBits : ℕ → ℕ}
@@ -1384,12 +1415,19 @@ theorem DiscreteLog.lsagFixedBaseHonestRingEufCmaSecure {F : DecodablePrimeOrder
     F.discreteLog_lsagGenericSecure F.lsagEufCmaSpec setup hDL hring hchal hchal_ord hchal_neg
       hdesc hprog
 
-/-- **Intermediate step toward Liu–Wei–Wong (ACISP 2004, `#5293`, `#640`): word-level LSAG
-signatures are fixed-tag-base computationally `t`-linkable against adversary-supplied witnessed
-`(pk, sk)` pairs in the random-oracle model under `DiscreteLog`.** Any uniform oracle-PPT adversary
-returning valid witnessed `(pk, sk)` pairs chosen at game end (`lsagValidCorruptPairs`) and strictly
-more valid pairwise-unlinked signatures over `pkList ∪ corruptPks` than `#corrupt + #signedHonest`
-succeeds with negligible probability (against fixed setup tag base `h` vs. `H₂(ring)`). -/
+/-- **Intermediate step toward Liu-Wei-Wong (ACISP 2004, `#5293`, `#640`): asymptotic word-level
+LSAG fixed-tag-base computational `t`-linkability against adversary-supplied witnessed `(pk, sk)`
+pairs in the random-oracle model under `DiscreteLog`.** Any uniform oracle-PPT adversary returning
+valid witnessed `(pk, sk)` pairs chosen at game end (`lsagValidCorruptPairs`) and strictly more
+valid pairwise-unlinked signatures over `pkList ∪ corruptPks` than `#corrupt + #signedHonest`
+succeeds with negligible probability (against fixed setup tag base `h` vs. `H₂(ring)`).
+
+Requires a growing-order `DecodablePrimeOrderGroupFamily` so that `DiscreteLog`, `hchal_ord`, and
+`hchal_neg` are jointly satisfiable; on any fixed-order curve (`ristretto255`, `P-256`, `P-384`),
+both premises and asymptotic conclusion are refuted, and fixed-curve `< 1` security requires
+explicit quantitative profile bounds strictly below `F.order ()` supplied to
+`lsagLinkability_succWithin_of_withinDiscreteLogControl` (or `lsagLinkabilityGame_succProb_le`) or
+a bounded-width concrete model. -/
 theorem DiscreteLog.lsagFixedBaseWitnessedLinkableSecure {F : DecodablePrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} (hDL : F.toPrimeOrderGroupFamily.DiscreteLog setup)
     {ringSize chalBits : ℕ → ℕ}
