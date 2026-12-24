@@ -236,8 +236,9 @@ Serializable. -/
 theorem ssi_implies_serializable [DecidableEq T] {H : TxnHistory T K V}
     (hwf : H.WellFormed) (hsi : IsSnapshotIsolation H)
     (hno : ¬ HasDangerousStructure H) : IsSerializable H := by
-  have ⟨hno1a, hnoUnc, hno1b, hno1c⟩ := hsi.toReadCommitted hwf
-  exact ⟨hno1a, hnoUnc, hno1b, hno1c, fun hcyc => hno (si_cycle_has_consecutive_rw hwf hsi hcyc)⟩
+  have ⟨hryow, hno1a, hnoUnc, hno1b, hno1c⟩ := hsi.toReadCommitted hwf
+  exact ⟨hryow, hno1a, hnoUnc, hno1b, hno1c,
+    fun hcyc => hno (si_cycle_has_consecutive_rw hwf hsi hcyc)⟩
 
 /-! ### 2. Strong Strict / Rigorous Two-Phase Locking (`IsS2PL`) -/
 
@@ -352,13 +353,14 @@ end IsS2PL
 
 /-- **Strong Strict / Rigorous `2PL` (`IsS2PL`) implies item-level Strict Serializability**
 (intermediate step toward locking theory in [Gray1978], locking sections locator not verified):
-in any well-formed `IsS2PL` history, `G1a`, uncommitted reads, and `G1b` cannot occur and
-`commitRank` strictly increases along every edge of `DSGEdge ∪ RealTimeOrder`. -/
+in any well-formed `IsS2PL` history, `ReadYourOwnWrites` holds, `G1a`, uncommitted reads, and `G1b`
+cannot occur, and `commitRank` strictly increases along every edge of `DSGEdge ∪ RealTimeOrder`. -/
 theorem s2pl_implies_strictSerializable [DecidableEq T] {H : TxnHistory T K V}
     (hwf : H.WellFormed) (hs2pl : IsS2PL H) : IsStrictSerializable H := by
   have ⟨hno1a, hnoUnc, hno1b⟩ :=
     noDirtyOrIntermediateReads_of_read_from_committed hwf hs2pl.read_from_committed
-  refine ⟨hno1a, hnoUnc, hno1b, acyclic_of_rank (f := H.commitRank) fun t₁ t₂ he => ?_⟩
+  refine ⟨hs2pl.read_own_write, hno1a, hnoUnc, hno1b,
+    acyclic_of_rank (f := H.commitRank) fun t₁ t₂ he => ?_⟩
   rcases he with hdsg | hrt
   · obtain ⟨c₁, c₂, hc₁, hc₂, hlt⟩ := hs2pl.commitPos_lt_of_dsgEdge hwf hdsg
     rw [commitRank_of_commitPos hc₁, commitRank_of_commitPos hc₂]

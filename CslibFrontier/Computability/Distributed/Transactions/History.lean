@@ -32,7 +32,10 @@ of a key agree, and that `verOrder` is a strict order on versions that is minima
 total on committed writers of each key. Multiple writes by the same transaction to the same key
 are permitted so that intermediate reads (`G1b`) are genuinely representable; `FinalWriteVal`
 identifies a transaction's last write to a key, and `ReadYourOwnWrites` specifies intra-transaction
-read-your-own-writes consistency.
+read-your-own-writes consistency. `WellFormed` intentionally keeps `ReadYourOwnWrites` separate so
+that well-formed histories exhibiting stale or overwritten self-reads remain representable as
+negative witnesses; the isolation levels (`IsReadCommitted`, `IsSnapshotIsolation`,
+`IsSerializable`, `IsStrictSerializable`) and `IsS2PL` enforce `ReadYourOwnWrites`.
 
 ## Main definitions
 
@@ -408,7 +411,12 @@ theorem commitRank_lt_of_realTimeOrder [DecidableEq T] {H : TxnHistory T K V} {t
 3. All `.init` reads of the same key observe the same initial value.
 4. For each key `k`, `verOrder k` is irreflexive and transitive, places `.init` strictly below
    every committed write version of `k` (with nothing below `.init`), and is total on distinct
-   committed writers of `k`. -/
+   committed writers of `k`.
+
+`WellFormed` intentionally leaves intra-transaction `ReadYourOwnWrites` as a separate predicate
+(enforced by `IsReadCommitted`, `SnapshotIsolationWitness`, `IsSerializable`,
+`IsStrictSerializable`, and `IsS2PL`) so that well-formed histories violating read-your-own-writes
+remain representable as negative witnesses. -/
 structure WellFormed (H : TxnHistory T K V) : Prop where
   /-- No event belonging to `tx` occurs strictly after a `.commit tx` event. -/
   no_event_after_commit :

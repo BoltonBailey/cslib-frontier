@@ -23,6 +23,13 @@ verified) together with Berenson et al.'s operational Snapshot Isolation specifi
 
 ## Scope and model conventions
 
+* **Well-formedness precondition (`H.WellFormed`):** The isolation predicates
+  (`IsReadUncommitted`, `IsReadCommitted`, `IsSnapshotIsolation`, `IsSerializable`,
+  `IsStrictSerializable`) do not bundle `H.WellFormed`; callers must supply `H.WellFormed`
+  alongside them when stating or invoking hierarchy implications and protocol soundness theorems.
+  Conversely, `H.ReadYourOwnWrites` is kept separate from `TxnHistory.WellFormed` and enforced
+  directly by `IsReadCommitted`, `SnapshotIsolationWitness`, `IsSerializable`, and
+  `IsStrictSerializable`.
 * **Direct immediate-successor DSG edges:** The three Adya item-level dependency relations
   `WWEdge`, `WREdge`, and `RWEdge` relate distinct committed transactions (`t₁ ≠ t₂`). Both
   `WWEdge` and `RWEdge` use immediate version succession (`ImmediateNextVersion`) among committed
@@ -30,15 +37,17 @@ verified) together with Berenson et al.'s operational Snapshot Isolation specifi
 * **Item-level scope (`G2-item`, not full predicate-level `PL-3`):** Predicate-level dependencies
   (phantom reads, predicate `G2`) are outside this item-level module. Accordingly, `IsSerializable`
   formalizes item-level serializability
-  (`¬ HasG1a ∧ ¬ HasUncommittedRead ∧ ¬ HasG1b ∧ ¬ HasG1c ∧ ¬ HasG2Item`, corresponding to Adya's
-  item-only `PL-2.99` / `G1 + G2-item`-free level rather than full predicate-level `PL-3`), which
-  is equivalent to forbidding `G1a`, uncommitted reads, `G1b`, and all `DSGEdge` cycles
+  (`H.ReadYourOwnWrites ∧ ¬ HasG1a ∧ ¬ HasUncommittedRead ∧ ¬ HasG1b ∧ ¬ HasG1c ∧ ¬ HasG2Item`,
+  corresponding to Adya's item-only `PL-2.99` / `G1 + G2-item`-free level with intra-transaction
+  read-your-own-writes rather than full predicate-level `PL-3`), which is equivalent to requiring
+  `ReadYourOwnWrites` and forbidding `G1a`, uncommitted reads, `G1b`, and all `DSGEdge` cycles
   (`isSerializable_iff_acyclic`). `IsStrictSerializable` additionally requires acyclicity of
   `DSGEdge ∪ RealTimeOrder`.
-* **Incomplete histories (`HasUncommittedRead`):** Because `TxnHistory.WellFormed` permits
-  incomplete (in-flight) transactions that neither commit nor abort, `IsReadCommitted`,
-  `IsSerializable`, and `IsStrictSerializable` forbid both aborted reads (`HasG1a`) and reads from
-  any non-committed transaction (`HasUncommittedRead`).
+* **Incomplete histories (`HasUncommittedRead`) and `ReadYourOwnWrites`:** Because
+  `TxnHistory.WellFormed` permits incomplete (in-flight) transactions that neither commit nor abort
+  and does not force intra-transaction read-your-own-writes, `IsReadCommitted`, `IsSerializable`,
+  and `IsStrictSerializable` require `H.ReadYourOwnWrites` and forbid both aborted reads (`HasG1a`)
+  and reads from any non-committed transaction (`HasUncommittedRead`).
 * **Operational Snapshot Isolation (`IsSnapshotIsolation`):** Specified via a snapshot-position
   witness `SnapshotIsolationWitness H snapPos` requiring: each committed transaction takes its
   snapshot at one of its own event positions at or before all of its reads, satisfies
@@ -72,7 +81,8 @@ verified) together with Berenson et al.'s operational Snapshot Isolation specifi
   `Cslib.Distributed.Transactions.not_hasG1c_and_not_hasG2Item_iff_acyclic`: exact equivalence
   between forbidding both `G1c` and `G2-item` and acyclicity of `DSGEdge`.
 * `Cslib.Distributed.Transactions.isSerializable_iff_acyclic`: item-level Serializability
-  (`PL-2.99`) is equivalent to forbidding `G1a`, uncommitted reads, `G1b`, and all `DSGEdge` cycles.
+  (`PL-2.99`) is equivalent to `ReadYourOwnWrites` plus forbidding `G1a`, uncommitted reads, `G1b`,
+  and all `DSGEdge` cycles.
 * `Cslib.Distributed.Transactions.noDirtyOrIntermediateReads_of_read_from_committed`: shared
   elimination of `HasG1a`, `HasUncommittedRead`, and `HasG1b` from committed-read visibility.
 * `Cslib.Distributed.Transactions.IsStrictSerializable.toSerializable`: Strict Serializability
@@ -80,7 +90,8 @@ verified) together with Berenson et al.'s operational Snapshot Isolation specifi
 * `Cslib.Distributed.Transactions.IsSerializable.toReadCommitted`: item-level Serializability
   implies Read Committed.
 * `Cslib.Distributed.Transactions.IsSnapshotIsolation.toReadCommitted`: operational Snapshot
-  Isolation forbids `G1a`, uncommitted reads, `G1b`, and `G1c` (`IsReadCommitted`).
+  Isolation satisfies `ReadYourOwnWrites` and forbids `G1a`, uncommitted reads, `G1b`, and `G1c`
+  (`IsReadCommitted`).
 * `Cslib.Distributed.Transactions.IsSnapshotIsolation.toNoGSingle`: operational Snapshot
   Isolation forbids every single-anti-dependency cycle (`G-single`).
 * `Cslib.Distributed.Transactions.IsReadCommitted.toReadUncommitted`: Read Committed implies Read
@@ -320,10 +331,11 @@ forbids write cycles (`G0`). -/
   ¬ HasG0 H
 
 /-- **Read Committed (`PL-2`)** (intermediate step toward [Adya1999], §3.2.2, PL-2, pp. 47-49):
-forbids aborted reads (`G1a`), uncommitted reads on incomplete histories (`HasUncommittedRead`),
-intermediate reads (`G1b`), and circular information flow (`G1c`). -/
+requires intra-transaction `ReadYourOwnWrites` and forbids aborted reads (`G1a`), uncommitted reads
+on incomplete histories (`HasUncommittedRead`), intermediate reads (`G1b`), and circular
+information flow (`G1c`). -/
 @[expose] def IsReadCommitted (H : TxnHistory T K V) : Prop :=
-  ¬ HasG1a H ∧ ¬ HasUncommittedRead H ∧ ¬ HasG1b H ∧ ¬ HasG1c H
+  H.ReadYourOwnWrites ∧ ¬ HasG1a H ∧ ¬ HasUncommittedRead H ∧ ¬ HasG1b H ∧ ¬ HasG1c H
 
 /-- Operational **Snapshot Isolation** witness (intermediate step toward [BerensonEtAl1995], §4.2,
 p. 7; [FeketeEtAl2005], locator not verified) certifying that `snapPos : T → ℕ` assigns each
@@ -372,26 +384,31 @@ exists a snapshot position assignment `snapPos` satisfying `SnapshotIsolationWit
   ∃ snapPos : T → ℕ, SnapshotIsolationWitness H snapPos
 
 /-- **Item-level Serializability (`PL-2.99` / item-only `G1 + G2-item`-free)** (intermediate step
-toward [Adya1999], §3.2.4, PL-2.99, pp. 52-53; Figure 3-6, p. 53): forbids aborted reads (`G1a`),
-uncommitted reads, intermediate reads (`G1b`), circular information flow (`G1c`), and item
-anti-dependency cycles (`G2-item`), which is equivalent to forbidding `G1a`, uncommitted reads,
-`G1b`, and all `DSGEdge` cycles (`isSerializable_iff_acyclic`). Predicate-level phantom cycles
-(`G2` of full `PL-3`) are out of scope of this item-level history model. -/
+toward [Adya1999], §3.2.4, PL-2.99, pp. 52-53; Figure 3-6, p. 53): requires intra-transaction
+`ReadYourOwnWrites` and forbids aborted reads (`G1a`), uncommitted reads, intermediate reads
+(`G1b`), circular information flow (`G1c`), and item anti-dependency cycles (`G2-item`), which is
+equivalent to `ReadYourOwnWrites` together with forbidding `G1a`, uncommitted reads, `G1b`, and
+all `DSGEdge` cycles (`isSerializable_iff_acyclic`). Predicate-level phantom cycles (`G2` of full
+`PL-3`) are out of scope of this item-level history model. -/
 @[expose] def IsSerializable (H : TxnHistory T K V) : Prop :=
-  ¬ HasG1a H ∧ ¬ HasUncommittedRead H ∧ ¬ HasG1b H ∧ ¬ HasG1c H ∧ ¬ HasG2Item H
+  H.ReadYourOwnWrites ∧ ¬ HasG1a H ∧ ¬ HasUncommittedRead H ∧ ¬ HasG1b H ∧ ¬ HasG1c H ∧
+    ¬ HasG2Item H
 
-/-- Item-level Serializability (`PL-2.99`: `G1 + G2-item`-free plus no uncommitted reads) is
-equivalent to forbidding `G1a`, uncommitted reads, `G1b`, and all `DSGEdge` cycles
-([Adya1999], §3.2.4, pp. 52-53). -/
+/-- Item-level Serializability (`PL-2.99`: `G1 + G2-item`-free plus `ReadYourOwnWrites` and no
+uncommitted reads) is equivalent to `ReadYourOwnWrites` together with forbidding `G1a`, uncommitted
+reads, `G1b`, and all `DSGEdge` cycles ([Adya1999], §3.2.4, pp. 52-53). -/
 theorem isSerializable_iff_acyclic {H : TxnHistory T K V} :
     IsSerializable H ↔
-      ¬ HasG1a H ∧ ¬ HasUncommittedRead H ∧ ¬ HasG1b H ∧ Acyclic (DSGEdge H) := by
+      H.ReadYourOwnWrites ∧ ¬ HasG1a H ∧ ¬ HasUncommittedRead H ∧ ¬ HasG1b H ∧
+        Acyclic (DSGEdge H) := by
   simp only [IsSerializable, not_hasG1c_and_not_hasG2Item_iff_acyclic]
 
 /-- **Item-level Strict Serializability** (item-level serializability respecting real-time order):
-forbids `G1a`, uncommitted reads, `G1b`, and any cycle in `DSGEdge ∪ RealTimeOrder`. -/
+requires `ReadYourOwnWrites` and forbids `G1a`, uncommitted reads, `G1b`, and any cycle in
+`DSGEdge ∪ RealTimeOrder`. -/
 @[expose] def IsStrictSerializable [DecidableEq T] (H : TxnHistory T K V) : Prop :=
-  ¬ HasG1a H ∧ ¬ HasUncommittedRead H ∧ ¬ HasG1b H ∧ Acyclic (StrictDSGEdge H)
+  H.ReadYourOwnWrites ∧ ¬ HasG1a H ∧ ¬ HasUncommittedRead H ∧ ¬ HasG1b H ∧
+    Acyclic (StrictDSGEdge H)
 
 /-! ### Snapshot Isolation edge-ordering lemmas -/
 
@@ -504,27 +521,27 @@ end SnapshotIsolationWitness
 /-- **Item-level Strict Serializability implies item-level Serializability.** -/
 theorem IsStrictSerializable.toSerializable [DecidableEq T] {H : TxnHistory T K V}
     (h : IsStrictSerializable H) : IsSerializable H := by
-  rcases h with ⟨h1a, hunc, h1b, hacyc⟩
-  refine isSerializable_iff_acyclic.mpr ⟨h1a, hunc, h1b, ⟨fun t ht => ?_⟩⟩
+  rcases h with ⟨hryow, h1a, hunc, h1b, hacyc⟩
+  refine isSerializable_iff_acyclic.mpr ⟨hryow, h1a, hunc, h1b, ⟨fun t ht => ?_⟩⟩
   exact hacyc.irrefl t (TransGen.mono (fun _ _ => Or.inl) t t ht)
 
 /-- **Item-level Serializability implies Read Committed** (intermediate step toward [Adya1999],
 §3.2.4-§3.2.5, pp. 52-53). -/
 theorem IsSerializable.toReadCommitted {H : TxnHistory T K V} (h : IsSerializable H) :
     IsReadCommitted H :=
-  let ⟨h1a, hunc, h1b, hg1c, _⟩ := h
-  ⟨h1a, hunc, h1b, hg1c⟩
+  let ⟨hryow, h1a, hunc, h1b, hg1c, _⟩ := h
+  ⟨hryow, h1a, hunc, h1b, hg1c⟩
 
 /-- **Read Committed implies Read Uncommitted** (intermediate step toward [Adya1999],
 §3.2.1-§3.2.2, pp. 46-49). -/
 theorem IsReadCommitted.toReadUncommitted {H : TxnHistory T K V} (h : IsReadCommitted H) :
     IsReadUncommitted H :=
-  let ⟨_, _, _, hg1c⟩ := h
+  let ⟨_, _, _, _, hg1c⟩ := h
   fun hg0 => hg1c (hasG0_imp_hasG1c hg0)
 
-/-- **Operational Snapshot Isolation implies Read Committed (`G1`-free and uncommitted-read-free)**
-(intermediate step toward [Adya1999], §3.2.2, pp. 47-49; [BerensonEtAl1995], §4.2, Remark 8,
-p. 8). -/
+/-- **Operational Snapshot Isolation implies Read Committed (`ReadYourOwnWrites`, `G1`-free, and
+uncommitted-read-free)** (intermediate step toward [Adya1999], §3.2.2, pp. 47-49;
+[BerensonEtAl1995], §4.2, Remark 8, p. 8). -/
 theorem IsSnapshotIsolation.toReadCommitted [DecidableEq T] {H : TxnHistory T K V}
     (hsi : IsSnapshotIsolation H) (hwf : H.WellFormed) : IsReadCommitted H := by
   rcases hsi with ⟨snapPos, hw⟩
@@ -533,7 +550,7 @@ theorem IsSnapshotIsolation.toReadCommitted [DecidableEq T] {H : TxnHistory T K 
       obtain ⟨c_w, hc_w, hlt, hfin⟩ := hw.read_from_committed t r k w v hcom hr hne
       have hsr : snapPos t ≤ r := hw.snap_le_read t r k (.written w) v hcom hr
       exact ⟨c_w, hc_w, Nat.lt_of_lt_of_le hlt hsr, hfin⟩
-  refine ⟨hno1a, hnoUnc, hno1b, ?_⟩
+  refine ⟨hw.read_own_write, hno1a, hnoUnc, hno1b, ?_⟩
   rw [not_hasG1c_iff_acyclic]
   refine acyclic_of_rank (f := H.commitRank) fun t₁ t₂ he => ?_
   obtain ⟨c₁, c₂, hc₁, hc₂, hlt⟩ := hw.commitPos_lt_commitPos_of_ww_wr hwf he

@@ -280,7 +280,7 @@ theorem exists_g1c_not_hasG2Item :
       H.WellFormed ∧ HasG0 H ∧ HasG1c H ∧ ¬ HasG2Item H ∧ ¬ IsSerializable H :=
   have hg1c : HasG1c dirtyWriteHistory := hasG0_imp_hasG1c dirtyWriteHistory_hasG0
   ⟨dirtyWriteHistory, dirtyWriteHistory_wellFormed, dirtyWriteHistory_hasG0, hg1c,
-    dirtyWriteHistory_not_hasG2Item, fun hser => hser.2.2.2.1 hg1c⟩
+    dirtyWriteHistory_not_hasG2Item, fun ⟨_, _, _, _, hno1c, _⟩ => hno1c hg1c⟩
 
 /-! ### 1. Lost Update (`P4`): Read Committed but not Snapshot Isolation -/
 
@@ -302,8 +302,8 @@ theorem lostUpdateHistory_wellFormed : lostUpdateHistory.WellFormed :=
 
 /-- `lostUpdateHistory` satisfies Read Committed. -/
 theorem lostUpdateHistory_readCommitted : IsReadCommitted lostUpdateHistory := by
-  refine ⟨not_hasG1a_of_all (by decide), not_hasUncommittedRead_of_all (by decide),
-    not_hasG1b_of_all (by decide), ?_⟩
+  refine ⟨ReadYourOwnWrites.of_check (by decide), not_hasG1a_of_all (by decide),
+    not_hasUncommittedRead_of_all (by decide), not_hasG1b_of_all (by decide), ?_⟩
   rw [not_hasG1c_iff_acyclic]
   refine acyclic_of_rank (f := Fin.val) fun t₁ t₂ he => ?_
   rcases he with ⟨_, _, _, _, _, _, himm⟩ | hwr
@@ -400,7 +400,7 @@ theorem exists_snapshotIsolation_not_serializable_writeSkew :
   obtain ⟨h01, h10⟩ := writeSkewHistory_rw_cycle
   refine ⟨writeSkewHistory, writeSkewHistory_wellFormed, writeSkewHistory_snapshotIsolation,
     fun _ ⟨hw₀, hw₁⟩ => writeSkewHistory_disjoint_writes (by decide) hw₀ hw₁,
-    h01, h10, fun ⟨_, _, _, _, h2item⟩ =>
+    h01, h10, fun ⟨_, _, _, _, _, h2item⟩ =>
       h2item ⟨0, 1, h01, TransGen.single (Or.inr (Or.inr h10))⟩⟩
 
 /-! ### 3. Fekete Read-Only Anomaly under Snapshot Isolation -/
@@ -496,7 +496,7 @@ theorem exists_snapshotIsolation_readOnlyAnomaly :
     TransGen.head (Or.inr (Or.inr hrw21)) hpath12
   exact ⟨readOnlyAnomalyHistory, 2, readOnlyAnomalyHistory_wellFormed,
     readOnlyAnomalyHistory_snapshotIsolation, hcom2, readOnlyAnomalyHistory_readOnly,
-    hcyc, fun ⟨_, _, _, _, h2item⟩ => h2item ⟨2, 1, hrw21, hpath12⟩⟩
+    hcyc, fun ⟨_, _, _, _, _, h2item⟩ => h2item ⟨2, 1, hrw21, hpath12⟩⟩
 
 /-! ### 4. Serializable but not Strict Serializable -/
 
@@ -518,8 +518,9 @@ theorem nonStrictSerializableHistory_wellFormed : nonStrictSerializableHistory.W
 /-- `nonStrictSerializableHistory` is item-level Serializable (`DSGEdge` has only `1 → 0`). -/
 theorem nonStrictSerializableHistory_serializable :
     IsSerializable nonStrictSerializableHistory := by
-  refine isSerializable_iff_acyclic.mpr ⟨not_hasG1a_of_all (by decide),
-    not_hasUncommittedRead_of_all (by decide), not_hasG1b_of_all (by decide), ?_⟩
+  refine isSerializable_iff_acyclic.mpr ⟨ReadYourOwnWrites.of_check (by decide),
+    not_hasG1a_of_all (by decide), not_hasUncommittedRead_of_all (by decide),
+    not_hasG1b_of_all (by decide), ?_⟩
   refine acyclic_of_rank (f := fun t : Fin 2 => 1 - t.val) fun t₁ t₂ he => ?_
   rcases he with ⟨_, _, hne, k, hw₁, hw₂, _⟩ | hwr | ⟨_, _, _, k, ver, hr, hw, _⟩
   · exact (disjoint_writes_of_all (by decide) hne hw₁ hw₂).elim
@@ -552,7 +553,7 @@ theorem exists_serializable_not_strictSerializable :
     ⟨⟨3, rfl⟩, ⟨1, rfl⟩, by decide, 0, .init, ⟨2, 0, rfl⟩, ⟨0, 1, rfl⟩,
       immediateNextVersion_fin_succ rfl⟩
   refine ⟨nonStrictSerializableHistory, nonStrictSerializableHistory_wellFormed,
-    nonStrictSerializableHistory_serializable, fun ⟨_, _, _, hacyc⟩ => ?_⟩
+    nonStrictSerializableHistory_serializable, fun ⟨_, _, _, _, hacyc⟩ => ?_⟩
   exact hacyc.irrefl 0
     (TransGen.head (Or.inr hrt) (TransGen.single (Or.inl (Or.inr (Or.inr hrw)))))
 

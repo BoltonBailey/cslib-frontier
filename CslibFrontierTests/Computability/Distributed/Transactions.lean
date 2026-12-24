@@ -17,9 +17,10 @@ import CslibFrontier.Foundations.Semantics.LTS.PartialStep
    `si_cycle_has_consecutive_rw` and `SnapshotIsolationWitness.dangerousStructure_concurrent` on
    Write-Skew.
 2. Non-vacuity and boundary witnesses for `HasG0` (dirty write cycle), `HasG1a` (aborted read),
-   `HasUncommittedRead` on an incomplete history, `HasG1b` (intermediate read), and an
-   intra-transaction `ReadYourOwnWrites` violation refuting both `IsSnapshotIsolation` and
-   `IsS2PL`.
+   `HasUncommittedRead` on an incomplete history, `HasG1b` (intermediate read), and
+   intra-transaction `ReadYourOwnWrites` violations (both stale `.init` self-read and overwritten
+   self-write) refuting `IsReadCommitted`, `IsSnapshotIsolation`, `IsSerializable`,
+   `IsStrictSerializable`, and `IsS2PL` while remaining `WellFormed`.
 3. Concrete Serializable Snapshot Isolation (`SSI`) traces — including a strictly serial
    3-transaction chain with two consecutive direct `RWEdge`s that does not trigger
    `HasDangerousStructure` — discharging item-level `IsSerializable` via
@@ -97,7 +98,7 @@ example :
   have hg1c := hasG0_imp_hasG1c dirtyWriteHistory_hasG0
   exact ⟨by decide, dirtyWriteHistory_wellFormed, dirtyWriteHistory_hasG0, hg1c,
     dirtyWriteHistory_not_hasG2Item, fun hru => hru dirtyWriteHistory_hasG0,
-    fun hser => hser.2.2.2.1 hg1c⟩
+    fun ⟨_, _, _, _, hno1c, _⟩ => hno1c hg1c⟩
 
 private def abortedReadHistory : TxnHistory (Fin 2) (Fin 1) ℕ where
   events :=
@@ -111,7 +112,7 @@ example :
     abortedReadHistory.WellFormed ∧ HasG1a abortedReadHistory ∧
       ¬ IsReadCommitted abortedReadHistory := by
   have hg1a : HasG1a abortedReadHistory := ⟨0, 1, 0, ⟨3, rfl⟩, ⟨2, rfl⟩, ⟨1, 1, rfl⟩⟩
-  exact ⟨WellFormed.of_checkTraceWF_fin (by decide), hg1a, fun hrc => hrc.1 hg1a⟩
+  exact ⟨WellFormed.of_checkTraceWF_fin (by decide), hg1a, fun hrc => hrc.2.1 hg1a⟩
 
 /-- Incomplete-history dirty read: transaction `0` writes and neither commits nor aborts while
 committed transaction `1` reads `0`'s write. Refutes `IsReadCommitted`, `IsSerializable`, and
@@ -145,7 +146,7 @@ example :
   have hunc : HasUncommittedRead incompleteDirtyReadHistory :=
     ⟨0, 1, 0, ⟨2, rfl⟩, hnc0, ⟨1, 1, rfl⟩⟩
   exact ⟨WellFormed.of_checkTraceWF_fin (by decide), hnoG1a, hunc,
-    fun hrc => hrc.2.1 hunc, fun hser => hser.2.1 hunc, fun hss => hss.2.1 hunc⟩
+    fun hrc => hrc.2.2.1 hunc, fun hser => hser.2.2.1 hunc, fun hss => hss.2.2.1 hunc⟩
 
 private def intermediateReadHistory : TxnHistory (Fin 2) (Fin 1) ℕ where
   events :=
@@ -161,11 +162,13 @@ example :
       ¬ IsReadCommitted intermediateReadHistory := by
   have hg1b : HasG1b intermediateReadHistory :=
     ⟨0, 1, 0, 1, 1, ⟨4, rfl⟩, by decide, rfl, Or.inr ⟨2, 2, by omega, rfl⟩⟩
-  exact ⟨WellFormed.of_checkTraceWF_fin (by decide), hg1b, fun ⟨_, _, hno1b, _⟩ => hno1b hg1b⟩
+  exact ⟨WellFormed.of_checkTraceWF_fin (by decide), hg1b,
+    fun ⟨_, _, _, hno1b, _⟩ => hno1b hg1b⟩
 
-/-- Intra-transaction read-your-own-writes violation: transaction `0` writes `1` to key `0` and
-subsequently reads `.init` (`0`) on the same key before committing. Rejected by both
-`IsSnapshotIsolation` and `IsS2PL`. -/
+/-- Intra-transaction read-your-own-writes violation (stale `.init` self-read): transaction `0`
+writes `1` to key `0` and subsequently reads `.init` (`0`) on the same key before committing.
+Well-formed yet rejected by `IsReadCommitted`, `IsSnapshotIsolation`, `IsSerializable`,
+`IsStrictSerializable`, and `IsS2PL`. -/
 private def staleSelfReadHistory : TxnHistory (Fin 1) (Fin 1) ℕ where
   events :=
     [ .write 0 0 1,
@@ -175,15 +178,58 @@ private def staleSelfReadHistory : TxnHistory (Fin 1) (Fin 1) ℕ where
 
 example :
     staleSelfReadHistory.WellFormed ∧
+      checkReadYourOwnWrites staleSelfReadHistory.events = false ∧
       ¬ staleSelfReadHistory.ReadYourOwnWrites ∧
+      ¬ IsReadCommitted staleSelfReadHistory ∧
       ¬ IsSnapshotIsolation staleSelfReadHistory ∧
+      ¬ IsSerializable staleSelfReadHistory ∧
+      ¬ IsStrictSerializable staleSelfReadHistory ∧
       ¬ IsS2PL staleSelfReadHistory := by
   have hnoRYOW : ¬ staleSelfReadHistory.ReadYourOwnWrites := by
     intro hryow
     have h := (hryow 0 0 1 0 .init 0 1 ⟨2, rfl⟩ rfl (by omega) rfl).1
     cases h
-  exact ⟨WellFormed.of_checkTraceWF_fin (by decide), hnoRYOW,
+  exact ⟨WellFormed.of_checkTraceWF_fin (by decide), by decide, hnoRYOW,
+    fun hrc => hnoRYOW hrc.1,
     fun ⟨_, hsw⟩ => hnoRYOW hsw.read_own_write,
+    fun hser => hnoRYOW hser.1,
+    fun hss => hnoRYOW hss.1,
+    fun hs2pl => hnoRYOW hs2pl.read_own_write⟩
+
+/-- Intra-transaction read-your-own-writes violation (overwritten self-write): transaction `0`
+writes `1`, overwrites key `0` with `2`, and then reads `.written 0` with stale value `1` before
+committing. Well-formed yet rejected by `IsReadCommitted`, `IsSnapshotIsolation`, `IsSerializable`,
+`IsStrictSerializable`, and `IsS2PL`. -/
+private def overwrittenSelfReadHistory : TxnHistory (Fin 1) (Fin 1) ℕ where
+  events :=
+    [ .write 0 0 1,
+      .write 0 0 2,
+      .read 0 0 (.written 0) 1,
+      .commit 0 ]
+  verOrder := finVerOrder
+
+example :
+    overwrittenSelfReadHistory.WellFormed ∧
+      checkReadYourOwnWrites overwrittenSelfReadHistory.events = false ∧
+      ¬ overwrittenSelfReadHistory.ReadYourOwnWrites ∧
+      ¬ IsReadCommitted overwrittenSelfReadHistory ∧
+      ¬ IsSnapshotIsolation overwrittenSelfReadHistory ∧
+      ¬ IsSerializable overwrittenSelfReadHistory ∧
+      ¬ IsStrictSerializable overwrittenSelfReadHistory ∧
+      ¬ IsS2PL overwrittenSelfReadHistory := by
+  have hnoRYOW : ¬ overwrittenSelfReadHistory.ReadYourOwnWrites := by
+    intro hryow
+    obtain ⟨_, w', _, hw'lt, hw'ev, hlatest⟩ :=
+      hryow 0 0 2 0 (.written 0) 1 1 ⟨3, rfl⟩ rfl (by omega) rfl
+    match w' with
+    | 0 => exact hlatest 1 2 (by omega) (by omega) rfl
+    | 1 => cases hw'ev
+    | _ + 2 => omega
+  exact ⟨WellFormed.of_checkTraceWF_fin (by decide), by decide, hnoRYOW,
+    fun hrc => hnoRYOW hrc.1,
+    fun ⟨_, hsw⟩ => hnoRYOW hsw.read_own_write,
+    fun hser => hnoRYOW hser.1,
+    fun hss => hnoRYOW hss.1,
     fun hs2pl => hnoRYOW hs2pl.read_own_write⟩
 
 /-! ### 3. Serializable Snapshot Isolation (`SSI`) traces -/
