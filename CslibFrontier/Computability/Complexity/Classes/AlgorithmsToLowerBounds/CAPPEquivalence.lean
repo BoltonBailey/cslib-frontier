@@ -31,23 +31,40 @@ import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Ring
 
 /-!
-# `NEXP` lower bounds and infinitely-often nondeterministic additive CAPP
+# `NEXP` lower bounds and infinitely-often nondeterministic additive `CAPP` with non-uniform advice
 
 Proves the exact two-way derandomization-versus-circuit-lower-bound equivalences characterizing
 `NEXP` lower bounds across `P/poly`, `TC⁰`, `NCᵏ` (`k ≥ 1`), and `NC/poly = ⋃ k, NC k`
-([ImpagliazzoKabanetsWigderson2002]; [Williams2016]). Successful nondeterministic branches need only
-return accurate `±1/12` estimates and are not required to be single-valued.
+([ImpagliazzoKabanetsWigderson2002]; [Williams2016]) in terms of infinitely-often subexponential
+nondeterministic `CAPP` with sublinear non-uniform advice: for every `r ≥ 1`, time
+`O(2^{⌊m^{1/r}⌋})` with `≤ ⌊m^{1/r}⌋` bits of non-uniform advice and `±1/12` additive error.
+
+* **Quantifiers and non-uniform advice:** In each `HasIOSubexpNondetCAPPFor*` predicate, the
+  verifier `V`, non-uniform advice sequence `α : ℕ → List Bool` (`|α m| ≤ ⌊m^{1/r}⌋`, not required
+  to be computable), and infinitely-often arity set (`∃ᶠ m in atTop`) are chosen per `(d, r)` (for
+  `P/poly`), per `(d, Δ, r)` (for `TC⁰`), or per `(d, c_d, r)` (for `NCᵏ`). Successful
+  nondeterministic branches need only return `±1/12`-accurate rational estimates and need not be
+  single-valued or clamped to `[0, 1]`.
+* **`TC⁰` circuit model:** `HasIOSubexpNondetCAPPForTC0` quantifies over polynomial-fan-in
+  unweighted-majority `TC⁰` circuits (constant depth, polynomial gate count, and polynomial
+  per-gate fan-in over `Unbounded.extSignature` with `Unbounded.extInterpretation majority`), not
+  Muroga-normalized weighted linear threshold circuits.
 
 ## Main results
 
 * `Cslib.Complexity.not_NEXP_subset_PPoly_iff_ioSubexpNondetCAPP`:
-  `NEXP ⊄ P/poly ↔ HasIOSubexpNondetCAPPForPPoly`.
+  `NEXP ⊄ P/poly ↔ HasIOSubexpNondetCAPPForPPoly` (for every `d` and `r ≥ 1`, time
+  `O(2^{⌊m^{1/r}⌋})` with `≤ ⌊m^{1/r}⌋` bits of non-uniform advice and `±1/12` additive error).
 * `Cslib.Complexity.not_NEXP_subset_TC0_iff_ioSubexpNondetCAPP`:
-  `NEXP ⊄ TC⁰ ↔ HasIOSubexpNondetCAPPForTC0`.
+  `NEXP ⊄ TC⁰ ↔ HasIOSubexpNondetCAPPForTC0` (over polynomial-fan-in unweighted-majority `TC⁰`
+  circuits, with `≤ ⌊m^{1/r}⌋` bits of non-uniform advice and `±1/12` additive error for every
+  `r ≥ 1`).
 * `Cslib.Complexity.not_NEXP_subset_NC_iff_ioSubexpNondetCAPP`:
-  `NEXP ⊄ NCᵏ ↔ HasIOSubexpNondetCAPPForNC k` for all `k ≥ 1`.
+  `NEXP ⊄ NCᵏ ↔ HasIOSubexpNondetCAPPForNC k` for all `k ≥ 1` (with `≤ ⌊m^{1/r}⌋` bits of
+  non-uniform advice and `±1/12` additive error for every `r ≥ 1`).
 * `Cslib.Complexity.not_NEXP_subset_iUnion_NC_iff_forall_ioSubexpNondetCAPP`:
-  `NEXP ⊄ ⋃ k, NC k ↔ ∀ k ≥ 1, HasIOSubexpNondetCAPPForNC k`.
+  `NEXP ⊄ ⋃ k, NC k ↔ ∀ k ≥ 1, HasIOSubexpNondetCAPPForNC k` (with `≤ ⌊m^{1/r}⌋` bits of
+  non-uniform advice and `±1/12` additive error for every `r ≥ 1`).
 
 ## References
 
@@ -217,9 +234,11 @@ private theorem hasIOSubexpNondetCAPP_NC_of_PPoly (k : ℕ)
   ⟨V, T, S, α, C₀, hVO, hα, hfreq.mono fun _ hm c hc => hm c hc.1⟩
 
 /-- **Exact two-way `NEXP ⊄ P/poly` equivalence** ([ImpagliazzoKabanetsWigderson2002];
-[Williams2016]): `NEXP` fails to have polynomial-size Boolean circuits if and only if `P/poly`
-admits infinitely-often subexponential nondeterministic `±1/12`-`CAPP` with
-`≤ m^{1/r}` bits of advice. -/
+[Williams2016]): `NEXP` fails to have polynomial-size Boolean circuits if and only if
+polynomial-size De Morgan circuits admit infinitely-often subexponential nondeterministic `CAPP`
+with sublinear non-uniform advice: for every `d` and every `r ≥ 1`, time `O(2^{⌊m^{1/r}⌋})` with
+`≤ ⌊m^{1/r}⌋` bits of non-uniform advice and `±1/12` additive error (choosing `(V, α)` and `∃ᶠ m`
+per `(d, r)`). -/
 theorem not_NEXP_subset_PPoly_iff_ioSubexpNondetCAPP :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ↔
       HasIOSubexpNondetCAPPForPPoly := by
@@ -242,8 +261,11 @@ private theorem not_NEXP_subset_of_det_or_PPoly {C : Set (Language Bool)} {P : P
     exact hPP (not_NEXP_subset_PPoly_iff_ioSubexpNondetCAPP.1 hPPoly)
 
 /-- **Exact two-way `NEXP ⊄ TC⁰` equivalence** ([Williams2016]): `NEXP` fails to lie in `TC⁰` if
-and only if Muroga-normalized `TC⁰` circuits admit infinitely-often subexponential
-nondeterministic `±1/12`-`CAPP` with `≤ m^{1/r}` bits of advice. -/
+and only if polynomial-fan-in unweighted-majority `TC⁰` circuits (constant depth, polynomial gate
+count, and polynomial per-gate fan-in over `Unbounded.extSignature`) admit infinitely-often
+subexponential nondeterministic `CAPP` with sublinear non-uniform advice: for every `(d, Δ)` and
+every `r ≥ 1`, time `O(2^{⌊m^{1/r}⌋})` with `≤ ⌊m^{1/r}⌋` bits of non-uniform advice and `±1/12`
+additive error (choosing `(V, α)` and `∃ᶠ m` per `(d, Δ, r)`). -/
 theorem not_NEXP_subset_TC0_iff_ioSubexpNondetCAPP :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ TC0) ↔
       HasIOSubexpNondetCAPPForTC0 :=
@@ -252,8 +274,10 @@ theorem not_NEXP_subset_TC0_iff_ioSubexpNondetCAPP :
     hasIOSubexpNondetCAPP_TC0_of_PPoly, exists_mem_NEXP_notMem_TC0_of_ioSubexpNondetCAPP⟩
 
 /-- **Exact two-way `NEXP ⊄ NCᵏ` equivalence** (`k ≥ 1`, [Williams2016]): `NEXP` fails to lie in
-`NCᵏ` if and only if `NCᵏ` circuits admit infinitely-often subexponential
-nondeterministic `±1/12`-`CAPP` with `≤ m^{1/r}` bits of advice. -/
+`NCᵏ` if and only if `NCᵏ` De Morgan circuits admit infinitely-often subexponential
+nondeterministic `CAPP` with sublinear non-uniform advice: for every `(d, c_d)` and every `r ≥ 1`,
+time `O(2^{⌊m^{1/r}⌋})` with `≤ ⌊m^{1/r}⌋` bits of non-uniform advice and `±1/12` additive error
+(choosing `(V, α)` and `∃ᶠ m` per `(d, c_d, r)`). -/
 theorem not_NEXP_subset_NC_iff_ioSubexpNondetCAPP {k : ℕ} (hk : 1 ≤ k) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ NC k) ↔
       HasIOSubexpNondetCAPPForNC k :=
@@ -263,7 +287,9 @@ theorem not_NEXP_subset_NC_iff_ioSubexpNondetCAPP {k : ℕ} (hk : 1 ≤ k) :
 
 /-- **Exact two-way `NEXP ⊄ NC/poly` (`⋃ k, NC k`) equivalence** ([Williams2016]): `NEXP` fails to
 lie in `⋃ k, NC k` if and only if every level `NCᵏ` (`k ≥ 1`) admits infinitely-often
-subexponential nondeterministic `CAPP`. -/
+subexponential nondeterministic `CAPP` with sublinear non-uniform advice: for every `(d, c_d)` and
+every `r ≥ 1`, time `O(2^{⌊m^{1/r}⌋})` with `≤ ⌊m^{1/r}⌋` bits of non-uniform advice and `±1/12`
+additive error (choosing `(V, α)` and `∃ᶠ m` per `(d, c_d, r)`). -/
 theorem not_NEXP_subset_iUnion_NC_iff_forall_ioSubexpNondetCAPP :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ ⋃ k, NC k) ↔
       ∀ k : ℕ, 1 ≤ k → HasIOSubexpNondetCAPPForNC k := by

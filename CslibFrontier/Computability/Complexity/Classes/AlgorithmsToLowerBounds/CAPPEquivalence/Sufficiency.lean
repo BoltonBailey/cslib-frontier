@@ -30,11 +30,14 @@ import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 
 /-!
-# Sufficiency `(⟸)` for `NEXP` lower bounds from nondeterministic `CAPP`
+# Sufficiency `(⟸)` for `NEXP` lower bounds from nondeterministic `CAPP` with non-uniform advice
 
-Proves that infinitely-often subexponential nondeterministic `±1/12`-`CAPP` with sublinear advice
-for `P/poly`, `NCᵏ` (`k ≥ 1`), or `TC⁰` implies `NEXP ⊄ P/poly`, `NEXP ⊄ NCᵏ`, or `NEXP ⊄ TC⁰`,
-respectively, by instantiating `MABucketSetup.false_of_rawCertPair`.
+Proves that infinitely-often subexponential nondeterministic `±1/12`-`CAPP` with sublinear
+non-uniform advice (for every `r ≥ 1`, time `O(2^{⌊m^{1/r}⌋})` with `≤ ⌊m^{1/r}⌋` bits of
+non-uniform advice and `±1/12` additive error) for polynomial-size De Morgan circuits (`P/poly`),
+`NCᵏ` De Morgan circuits (`k ≥ 1`), or polynomial-fan-in unweighted-majority `TC⁰` circuits implies
+`NEXP ⊄ P/poly`, `NEXP ⊄ NCᵏ`, or `NEXP ⊄ TC⁰`, respectively, by instantiating
+`MABucketSetup.false_of_rawCertPair`.
 -/
 
 public section
@@ -94,7 +97,8 @@ private theorem polylog_add_le {k n m cE eB : ℕ} (hk : 1 ≤ k) (hnm : n ≤ m
   nlinarith only [h1pow, hpow, hlog1]
 
 /-- **Sufficiency for `P/poly`**: infinitely-often subexponential nondeterministic `CAPP` for
-polynomial-size De Morgan circuits implies `NEXP ⊄ P/poly`. -/
+polynomial-size De Morgan circuits (for every `d` and every `r ≥ 1`, time `O(2^{⌊m^{1/r}⌋})` with
+`≤ ⌊m^{1/r}⌋` bits of non-uniform advice and `±1/12` additive error) implies `NEXP ⊄ P/poly`. -/
 theorem exists_mem_NEXP_notMem_PPoly_of_ioSubexpNondetCAPP
     (hCAPP : HasIOSubexpNondetCAPPForPPoly) :
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly := by
@@ -146,7 +150,8 @@ private theorem circuitEvalLanguage_mem_NEXP :
   EXP_subset_NEXP (E_subset_EXP (P_subset_E circuitEvalLanguage_mem_P))
 
 /-- **Sufficiency for `NCᵏ` (`k ≥ 1`)**: infinitely-often subexponential nondeterministic `CAPP`
-for `NCᵏ` circuits implies `NEXP ⊄ NCᵏ`. -/
+for `NCᵏ` De Morgan circuits (for every `(d, c_d)` and every `r ≥ 1`, time `O(2^{⌊m^{1/r}⌋})` with
+`≤ ⌊m^{1/r}⌋` bits of non-uniform advice and `±1/12` additive error) implies `NEXP ⊄ NCᵏ`. -/
 theorem exists_mem_NEXP_notMem_NC_of_ioSubexpNondetCAPP {k : ℕ} (hk : 1 ≤ k)
     (hCAPP : HasIOSubexpNondetCAPPForNC k) :
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ NC k := by
@@ -385,7 +390,10 @@ private theorem computableInPolyTime_extCertPair
     · rfl
 
 /-- **Sufficiency for `TC⁰`**: infinitely-often subexponential nondeterministic `CAPP` for
-Muroga-normalized `TC⁰` circuits implies `NEXP ⊄ TC⁰`. -/
+polynomial-fan-in unweighted-majority `TC⁰` circuits (constant depth, polynomial gate count, and
+polynomial per-gate fan-in over `Unbounded.extSignature`; for every `(d, Δ)` and every `r ≥ 1`,
+time `O(2^{⌊m^{1/r}⌋})` with `≤ ⌊m^{1/r}⌋` bits of non-uniform advice and `±1/12` additive error)
+implies `NEXP ⊄ TC⁰`. -/
 theorem exists_mem_NEXP_notMem_TC0_of_ioSubexpNondetCAPP
     (hCAPP : HasIOSubexpNondetCAPPForTC0) :
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ TC0 := by
