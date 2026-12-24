@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Fourier.FourierTransform
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import CslibFrontier.Foundations.Analysis.Fourier.CoefficientUniqueness
-import CslibFrontier.Foundations.Analysis.Lattice.Fourier
+import CslibFrontier.Foundations.Analysis.Fourier.PeriodicSum
 
 /-!
 # Nyquist's criterion for zero intersymbol interference
@@ -58,6 +58,8 @@ open scoped FourierTransform
 
 namespace Cslib.Nyquist
 
+open ForMathlib.PeriodicSum
+
 /-- The pulse `x` is one at time zero and zero at every other multiple of the symbol period `T`. -/
 def IsNyquistPulse (T : ℝ) (x : ℝ → ℂ) : Prop :=
   ∀ k : ℤ, x (k * T) = if k = 0 then 1 else 0
@@ -79,94 +81,6 @@ theorem isNyquistPulse_iff_forall_sum {x : ℝ → ℂ} :
   · have := h (.single 0 1) n
     rw [Finsupp.sum_single_index (zero_mul _)] at this
     simpa [Finsupp.single_apply, eq_comm] using this
-
-private theorem periodic_tsum (X : ℝ → ℂ) (P : ℝ) :
-    Function.Periodic (fun f => ∑' m : ℤ, X (f + m * P)) P := by
-  intro f
-  beta_reduce
-  rw [← (Equiv.addRight (1 : ℤ)).tsum_eq fun m : ℤ => X (f + m * P)]
-  refine tsum_congr fun m => congrArg X ?_
-  rw [Equiv.coe_addRight]
-  push_cast
-  ring
-
-/-- The integers, as the lattice of multiples of `P`. -/
-private noncomputable def multiples (hP : 0 < P) : ℤ ≃ Submodule.span ℤ {P} :=
-  Equiv.ofBijective (fun m => ⟨m • P, Submodule.mem_span_singleton.mpr ⟨m, rfl⟩⟩)
-    ⟨fun _ _ h => (zsmul_left_strictMono hP).injective (congrArg Subtype.val h), fun ⟨_, h⟩ =>
-      (Submodule.mem_span_singleton.mp h).imp fun _ h => Subtype.ext h⟩
-
-private theorem coe_multiples (hP : 0 < P) (m : ℤ) : (multiples hP m : ℝ) = m * P :=
-  zsmul_eq_mul P m
-
-private theorem countable_multiples (hP : 0 < P) : Countable (Submodule.span ℤ {P}) :=
-  (multiples hP).symm.injective.countable
-
-private theorem isAddFundamentalDomain (hP : 0 < P) :
-    IsAddFundamentalDomain (Submodule.span ℤ {P}) (Ioc 0 P) volume := by
-  refine .mk' measurableSet_Ioc.nullMeasurableSet fun x => ?_
-  rw [← (multiples hP).existsUnique_congr_right]
-  have := existsUnique_add_zsmul_mem_Ioc hP x 0
-  simpa only [Submodule.vadd_def, vadd_eq_add, coe_multiples, zsmul_eq_mul, zero_add,
-    add_comm x] using this
-
-/-- The Fourier coefficients of a sum of translates are samples of the Fourier transform. -/
-private theorem fourierCoeff_lift [hP : Fact (0 < P)] (hX : Integrable X) (n : ℤ) :
-    AddCircle.fourierCoeff (periodic_tsum X P).lift n = P⁻¹ * 𝓕 X (n / P) := by
-  have := countable_multiples hP.out
-  have hP' := hP.out.ne'
-  have dual : (n / P : ℝ) ∈ LinearMap.BilinForm.dualSubmodule (innerₗ ℝ)
-      (Submodule.span ℤ {P}) := by
-    rw [LinearMap.BilinForm.mem_dualSubmodule]
-    intro y hy
-    obtain ⟨m, rfl⟩ := Submodule.mem_span_singleton.mp hy
-    refine Submodule.mem_one.mpr ⟨m * n, ?_⟩
-    simp only [algebraMap_int_eq, eq_intCast, Int.cast_mul, zsmul_eq_mul, innerₗ_apply_apply,
-      RCLike.inner_apply, map_div₀, map_intCast, conj_trivial]
-    field_simp
-  rw [← Cslib.ForMathlib.ZLattice.integral_fourierChar_tsum_translate
-    (isAddFundamentalDomain hP.out) hX dual, AddCircle.fourierCoeff_eq_intervalIntegral _ n 0,
-    zero_add, intervalIntegral.integral_of_le hP.out.le, one_div, Complex.real_smul,
-    Complex.ofReal_inv]
-  congr 1
-  refine integral_congr_ae (ae_of_all _ fun f => ?_)
-  beta_reduce
-  rw [← (multiples hP.out).tsum_eq, Function.Periodic.lift_coe, smul_eq_mul,
-    AddCircle.fourier_coe_apply, Real.fourierChar_apply]
-  simp only [coe_multiples]
-  congr 2
-  simp only [Int.cast_neg, mul_neg, neg_mul, RCLike.inner_apply, conj_trivial, Complex.ofReal_neg,
-    Complex.ofReal_mul, Complex.ofReal_ofNat, Complex.ofReal_div, Complex.ofReal_intCast]
-  field_simp
-
-private theorem integrable_tsum {F : ℤ → ℝ → ℂ} {μ : Measure ℝ} (hF : ∀ m, Integrable (F m) μ)
-    (fin : ∫⁻ f, ∑' m, ‖F m f‖ₑ ∂μ < ⊤) : Integrable (fun f => ∑' m, F m f) μ := by
-  have sum : ∀ᵐ f ∂μ, Summable fun m => F m f := by
-    filter_upwards [ae_lt_top' (by fun_prop) fin.ne] with f hf
-    exact .of_norm (NNReal.summable_coe.mpr (ENNReal.tsum_coe_ne_top_iff_summable.mp hf.ne))
-  refine ⟨aestronglyMeasurable_of_tendsto_ae atTop
-    (f := fun (s : Finset ℤ) f => ∑ m ∈ s, F m f)
-    (fun s => (integrable_finsetSum s fun m _ => hF m).1) ?_, lt_of_le_of_lt ?_ fin⟩
-  · filter_upwards [sum] with f hf using hf.hasSum
-  · exact lintegral_mono fun f => eNorm_tsum_le_tsum_eNorm
-
-/-- The sum of translates is integrable over one period. -/
-private theorem integrableOn_tsum (hP : 0 < P) (hX : Integrable X) :
-    IntegrableOn (fun f => ∑' m : ℤ, X (f + m * P)) (Ioc 0 P) := by
-  have fin : ∫⁻ f in Ioc 0 P, ∑' m : ℤ, ‖X (f + m * P)‖ₑ < ⊤ := by
-    have := countable_multiples hP
-    have : VAddInvariantMeasure (Submodule.span ℤ {P}) ℝ volume :=
-      inferInstanceAs (VAddInvariantMeasure (Submodule.span ℤ {P}).toAddSubgroup ℝ volume)
-    have h := (isAddFundamentalDomain hP).lintegral_eq_tsum'' (‖X ·‖ₑ)
-    rw [← (multiples hP).tsum_eq] at h
-    simp only [Submodule.vadd_def, vadd_eq_add, coe_multiples, add_comm (_ * P)] at h
-    rw [lintegral_tsum fun m => ?_, ← h]
-    · exact hX.2
-    · exact (((measurePreserving_add_right volume (m * P)).integrable_comp_of_integrable
-        hX).1.eNorm).restrict
-  have int (m : ℤ) : Integrable (fun f => X (f + m * P)) (volume.restrict (Ioc 0 P)) :=
-    ((measurePreserving_add_right volume (m * P)).integrable_comp_of_integrable hX).restrict
-  exact integrable_tsum int fin
 
 /-- What holds almost everywhere on the circle holds almost everywhere on the line. -/
 private theorem ae_coe [hP : Fact (0 < P)] {p : AddCircle P → Prop}
@@ -206,8 +120,8 @@ theorem isNyquistPulse_fourierInv_iff (hX : Integrable X) (hT : 0 < T) :
   · have int : Integrable B AddCircle.haarAddCircle := by
       have : MemLp (fun f => ∑' m : ℤ, X (f + m * T⁻¹)) 1
           (volume.restrict (Ioc 0 (0 + T⁻¹))) := by
-        rw [memLp_one_iff_integrable, zero_add]
-        exact integrableOn_tsum hP.out hX
+        rw [memLp_one_iff_integrable]
+        exact integrableOn_tsum hP.out hX 0
       have := this.memLp_liftIoc.haarAddCircle
       rwa [memLp_one_iff_integrable, AddCircle.liftIoc_eq_periodicLift (periodic_tsum X _)] at this
     have zero := Cslib.ForMathlib.AddCircle.ae_eq_zero_of_fourierCoeff_eq_zero

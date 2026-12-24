@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Analysis.Fourier.DiscreteTime
 public import Mathlib.Analysis.Convolution
 public import Mathlib.Analysis.Fourier.FourierTransform
+import CslibFrontier.Foundations.Analysis.Fourier.InverseIntegral
 import Mathlib.Analysis.Calculus.BumpFunction.FiniteDimension
 import Mathlib.Analysis.Distribution.SchwartzSpace.Fourier
 import Mathlib.Analysis.PSeries
@@ -68,6 +69,8 @@ open MeasureTheory ContinuousLinearMap
 
 namespace Cslib.DiscreteTime
 
+open ForMathlib.Analysis.Fourier
+
 /-- The samples of the signal `u` at the multiples of the sampling period `T`. -/
 def sample (T : ℝ) (u : ℝ → ℂ) (n : ℤ) : ℂ := u (n * T)
 
@@ -75,17 +78,6 @@ def sample (T : ℝ) (u : ℝ → ℂ) (n : ℤ) : ℂ := u (n * T)
 noncomputable def shiftDown (f₀ : ℝ) (u : ℝ → ℂ) (t : ℝ) : ℂ := 𝐞 (-(f₀ * t)) * u t
 
 variable {h : ℤ → ℂ} {g X : ℝ → ℂ} {T f₀ : ℝ}
-
-private theorem fourierInv_apply (X : ℝ → ℂ) (t : ℝ) : 𝓕⁻ X t = ∫ f, 𝐞 (f * t) * X f := by
-  rw [Real.fourierInv_eq]
-  refine integral_congr_ae (ae_of_all _ fun f => ?_)
-  simp [Circle.smul_def, mul_comm]
-
-private theorem integrable_char_mul (hX : Integrable X) (t : ℝ) :
-    Integrable fun f => (𝐞 (f * t) : ℂ) * X f := by
-  refine hX.bdd_mul (c := 1) ?_ (ae_of_all _ fun f => (Circle.norm_coe _).le)
-  have := Real.continuous_fourierChar
-  exact (by fun_prop : Continuous fun f : ℝ => (𝐞 (f * t) : ℂ)).aestronglyMeasurable
 
 /-- Lowering every frequency of a signal by `f₀` shifts its spectrum. -/
 theorem shiftDown_fourierInv (f₀ : ℝ) (X : ℝ → ℂ) :
@@ -112,7 +104,8 @@ theorem convolution_sample_fourierInv (hh : Summable h) (hX : Integrable X) (T :
   have norm (k : ℤ) : ∫ f, ‖h k * (𝐞 (f * ((n - k : ℤ) * T)) * X f)‖ = ‖h k‖ * ∫ f, ‖X f‖ := by
     simp only [norm_mul, Circle.norm_coe, one_mul, integral_const_mul]
   rw [convolution_apply, tsum_congr term, fourierInv_apply,
-    integral_tsum_of_summable_integral_norm (fun k => (integrable_char_mul hX _).const_mul _)
+    integral_tsum_of_summable_integral_norm (fun k =>
+      (integrable_fourierChar_mul hX (by fun_prop)).const_mul _)
       (by simpa only [norm] using hh.norm.mul_right _)]
   refine integral_congr_ae (ae_of_all _ fun f => ?_)
   beta_reduce
@@ -126,7 +119,8 @@ theorem convolution_sample_fourierInv (hh : Summable h) (hX : Integrable X) (T :
 private theorem convolution_fourierInv (hg : Integrable g) (hX : Integrable X) (t : ℝ) :
     (g ⋆[mul ℂ ℂ] 𝓕⁻ X) t = 𝓕⁻ (fun f => 𝓕 g f * X f) t := by
   have flip := VectorFourier.integral_fourierIntegral_smul_eq_flip (L := innerₗ ℝ)
-    Real.continuous_fourierChar continuous_inner hg (integrable_char_mul hX t)
+    Real.continuous_fourierChar continuous_inner hg
+    (integrable_fourierChar_mul hX (by fun_prop : Measurable fun f => f * t))
   rw [fourierInv_apply, convolution_def]
   refine Eq.trans ?_ (flip.symm.trans ?_)
   · refine integral_congr_ae (ae_of_all _ fun s => ?_)
@@ -358,7 +352,8 @@ theorem norm_decimate_convolution_sample_sub_le (hh : Summable h) (hg : Integrab
   rw [decimate, shiftDown_fourierInv, convolution_sample_fourierInv hh hX', sample,
     convolution_fourierInv hg hX', show ((M * n : ℤ) : ℝ) * T = n * (M * T) by push_cast; ring,
     fourierInv_apply, fourierInv_apply,
-    ← integral_sub (integrable_char_mul int₁ _) (integrable_char_mul int₂ _)]
+    ← integral_sub (integrable_fourierChar_mul int₁ (by fun_prop))
+      (integrable_fourierChar_mul int₂ (by fun_prop))]
   refine (norm_integral_le_integral_norm _).trans_eq ?_
   refine integral_congr_ae (ae_of_all _ fun f => ?_)
   beta_reduce

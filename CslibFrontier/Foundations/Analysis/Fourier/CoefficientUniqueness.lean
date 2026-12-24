@@ -23,6 +23,8 @@ coefficients still determine it almost everywhere.
 
 * `Cslib.ForMathlib.AddCircle.ae_eq_zero_of_fourierCoeff_eq_zero`: an integrable function whose
   Fourier coefficients all vanish is zero almost everywhere.
+* `Cslib.ForMathlib.AddCircle.memLp_two_of_summable_sq_fourierCoeff`: an integrable function whose
+  Fourier coefficients are square summable is square integrable.
 
 ## References
 
@@ -94,5 +96,25 @@ theorem ae_eq_zero_of_fourierCoeff_eq_zero {P : ℝ} [hP : Fact (0 < P)] {f : Ad
       exact this.mul_const (f x)
   · refine tendsto_const_nhds.congr fun n => (zero ⟨fun x => ((hs.apprSeq n x : ℝ) : ℂ), ?_⟩).symm
     fun_prop
+
+/-- An integrable function on a circle whose Fourier coefficients are square summable is square
+integrable. -/
+theorem memLp_two_of_summable_sq_fourierCoeff {P : ℝ} [hP : Fact (0 < P)] {f : AddCircle P → ℂ}
+    (hf : Integrable f AddCircle.haarAddCircle)
+    (h : Summable fun n => ‖AddCircle.fourierCoeff f n‖ ^ 2) :
+    MemLp f 2 AddCircle.haarAddCircle := by
+  have mem : Memℓp (AddCircle.fourierCoeff f) 2 := memℓp_gen (by simpa using h)
+  set g := (AddCircle.fourierBasis (T := P)).repr.symm ⟨_, mem⟩ with hg
+  have coeff (n : ℤ) : AddCircle.fourierCoeff g n = AddCircle.fourierCoeff f n := by
+    rw [← AddCircle.fourierBasis_repr, hg, LinearIsometryEquiv.apply_symm_apply]
+    rfl
+  have int : Integrable g AddCircle.haarAddCircle := (Lp.memLp g).integrable one_le_two
+  have zero := ae_eq_zero_of_fourierCoeff_eq_zero (hf.sub int) fun n => by
+    have := coeff n
+    rw [AddCircle.fourierCoeff, AddCircle.fourierCoeff] at this
+    rw [AddCircle.fourierCoeff]
+    simp only [Pi.sub_apply, smul_sub]
+    rw [integral_sub (hf.fourier_smul _) (int.fourier_smul _), this, sub_self]
+  exact (Lp.memLp g).ae_eq (zero.mono fun x hx => (sub_eq_zero.mp hx).symm)
 
 end Cslib.ForMathlib.AddCircle

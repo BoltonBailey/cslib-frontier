@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Fourier.FourierTransform
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Sinc
 public import Mathlib.MeasureTheory.Function.LpSeminorm.Basic
 import CslibFrontier.Foundations.Analysis.Fourier.ContinuousEntropicUncertainty
+import CslibFrontier.Foundations.Analysis.Fourier.InverseIntegral
 
 /-!
 # The sampling theorem
@@ -61,15 +62,12 @@ open scoped FourierTransform ComplexConjugate Topology Real
 
 namespace Cslib.SamplingTheorem
 
+open ForMathlib.Analysis.Fourier
+
 variable {X Y : ℝ → ℂ} {T : ℝ}
 
-private theorem fourierInv_apply (X : ℝ → ℂ) (t : ℝ) : 𝓕⁻ X t = ∫ f, 𝐞 (f * t) * X f := by
-  rw [Real.fourierInv_eq]
-  refine integral_congr_ae (ae_of_all _ fun f => ?_)
-  simp [Circle.smul_def, mul_comm]
-
 /-- A square-integrable spectrum that vanishes outside a band is integrable. -/
-private theorem integrable_of_band {W : ℝ} (hX : MemLp X 2) (band : ∀ᵐ f, W < |f| → X f = 0) :
+theorem integrable_of_band {W : ℝ} (hX : MemLp X 2) (band : ∀ᵐ f, W < |f| → X f = 0) :
     Integrable X := by
   refine IntegrableOn.integrable_of_ae_notMem_eq_zero (s := Icc (-W) W)
     ((hX.restrict _).integrable one_le_two) (band.mono fun f h hf => h ?_)
@@ -168,7 +166,6 @@ private theorem hasSum_mul_conj_spectrum (hT : 0 < T) (hX : MemLp X 2) (hY : Mem
 private theorem integral_fourierInv_mul_conj (hX₁ : Integrable X) (hX : MemLp X 2)
     (hY₁ : Integrable Y) (hY : MemLp Y 2) :
     ∫ t, 𝓕⁻ X t * conj (𝓕⁻ Y t) = ∫ f, X f * conj (Y f) := by
-  open ForMathlib.Analysis.Fourier in
   have h : inner ℂ (𝓕⁻ (hY.toLp Y)) (𝓕⁻ (hX.toLp X)) = inner ℂ (hY.toLp Y) (hX.toLp X) := by
     rw [← Lp.inner_fourier_eq, FourierTransform.fourier_fourierInv_eq,
       FourierTransform.fourier_fourierInv_eq]
@@ -279,17 +276,14 @@ theorem hasSum_sample_mul_sinc (hT : 0 < T) (hX : MemLp X 2)
 private theorem fourierInv_sub_sum (hT : 0 < T) (hX : Integrable X) (c : ℤ → ℂ) (s : Finset ℤ)
     (t : ℝ) : 𝓕⁻ (fun f => X f - ∑ n ∈ s, c n * (T * tone T (n * T) f)) t =
       𝓕⁻ X t - ∑ n ∈ s, c n * Real.sinc (π * (t / T - n)) := by
-  have char {Z : ℝ → ℂ} (hZ : Integrable Z) : Integrable fun f => (𝐞 (f * t) : ℂ) * Z f := by
-    have := Real.continuous_fourierChar
-    exact hZ.bdd_mul (c := 1) (by fun_prop : Continuous fun f : ℝ =>
-      (𝐞 (f * t) : ℂ)).aestronglyMeasurable (ae_of_all _ fun f => (Circle.norm_coe _).le)
-  have ht (n : ℤ) := char (integrable_of_band (memLp_tone T (n * T))
-    (ae_of_all _ fun f => tone_band T _))
+  have ht (n : ℤ) := integrable_fourierChar_mul (integrable_of_band (memLp_tone T (n * T))
+    (ae_of_all _ fun f => tone_band T _)) (by fun_prop : Measurable fun f => f * t)
   simp only [fourierInv_apply, mul_sub, Finset.mul_sum]
   have e (n : ℤ) (f : ℝ) : (𝐞 (f * t) : ℂ) * (c n * (T * tone T (n * T) f)) =
       c n * T * (𝐞 (f * t) * tone T (n * T) f) := by ring
   simp only [e]
-  rw [integral_sub (char hX) (integrable_finsetSum _ fun n _ => (ht n).const_mul _),
+  rw [integral_sub (integrable_fourierChar_mul hX (by fun_prop))
+      (integrable_finsetSum _ fun n _ => (ht n).const_mul _),
     integral_finsetSum _ fun n _ => (ht n).const_mul _]
   congr 1
   refine Finset.sum_congr rfl fun n _ => ?_
