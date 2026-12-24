@@ -69,12 +69,14 @@ discrete-Gaussian sampler is left to follow-up work toward `#1213`. Dyadic rotat
   `Cslib.Quantum.computableInPolyTime_coherentAffineQFTCodes`: well-formedness and
   polynomial-time uniformity.
 * `Cslib.Quantum.norm_eval_coherentAffineQFTCodes_sub_good`,
-  `Cslib.Quantum.norm_eval_coherentAffineQFTCodes_sub_normalized_le`: exact and normalized `L²`
-  error of the pipeline.
+  `Cslib.Quantum.norm_eval_coherentAffineQFTCodes_sub_normalized_le`,
+  `Cslib.Quantum.norm_eval_coherentAffineQFTCodes_sub_of_injOn`: exact, normalized, and
+  injective-domain `√2` partial-failure `L²` error bounds of the pipeline.
 * `Cslib.Quantum.closeTo_measureOut_coherentAffineQFTCodes`: `CloseTo` bound on measured readouts
   via `Cslib.Probability.closeTo_measureOut_of_norm_sub_le`.
-* `Cslib.Quantum.exists_coherentAffineQFTCodes`: uniform polynomial-time well-formed family for
-  polynomial-time instances and decoders, with the exact `L²` identity.
+* `Cslib.Quantum.exists_affineShiftUncomputeCodes`,
+  `Cslib.Quantum.exists_coherentAffineQFTCodes`: uniform polynomial-time classical
+  forward/uncomputation `GateCode` pairs and the assembled well-formed `DyadicGateCode` family.
 
 ## References
 
@@ -341,16 +343,16 @@ private theorem ofFn_zero_bitString (ℓ : ℕ) :
 
 /-- Unitarity reduction: the pipeline output distance to `c •` the QFT of the relocated ideal state
 equals the distance after `F` and `G` to `c •` the clean ideal state `|0⟩|enc (f x)⟩|0⟩`. -/
-private theorem norm_eval_coherentAffineQFTCodes_sub {t r ℓ W : ℕ} {F G : List GateCode}
-    (hℓ : r * t ≤ ℓ) (hW : ℓ + r * t ≤ W) (f : BitString ℓ → Fin r → ZMod (2 ^ t))
-    (ψ : Qubits W) (S : Finset (BitString ℓ)) (α : BitString ℓ → ℂ) (c : ℂ) :
+private theorem norm_eval_coherentAffineQFTCodes_sub {ι : Type*} {t r ℓ W : ℕ}
+    {F G : List GateCode} (hℓ : r * t ≤ ℓ) (hW : ℓ + r * t ≤ W)
+    (f : ι → Fin r → ZMod (2 ^ t)) (ψ : Qubits W) (S : Finset ι) (α : ι → ℂ) (c : ℂ) :
     ‖(Circuit.ofDyadicCodes W (coherentAffineQFTCodes t r ℓ F G)).eval ψ -
         c • (Circuit.ofDyadicCodes W (qftNDCodes t r)).eval
           (∑ x ∈ S, α x • ket (inputState W (List.ofFn ((bitsEquivZModVec t r).symm (f x)))))‖ =
       ‖(Circuit.ofCodes W F ++ Circuit.ofCodes W G).eval ψ -
         c • ∑ x ∈ S, α x • ket (inputState W (List.ofFn (0 : BitString ℓ) ++
           List.ofFn (BitString.ofList (r * t) (encodeVecModPow2 (f x)))))‖ := by
-  have hR (x : BitString ℓ) : (Circuit.ofCodes W (relocateRevCodes t r ℓ)).eval
+  have hR (x : ι) : (Circuit.ofCodes W (relocateRevCodes t r ℓ)).eval
       (ket (inputState W (List.ofFn (0 : BitString ℓ) ++
         List.ofFn (BitString.ofList (r * t) (encodeVecModPow2 (f x)))))) =
       ket (inputState W (List.ofFn ((bitsEquivZModVec t r).symm (f x)))) := by
@@ -412,6 +414,85 @@ theorem norm_eval_coherentAffineQFTCodes_sub_normalized_le {t r ℓ W : ℕ} {F 
   rw [norm_eval_coherentAffineQFTCodes_sub hℓ hW f _ S α]
   exact norm_eval_uncompute_sub_normalized_le hW hF hG S hinv α hunit hpos
 
+/-- **Partial-failure `L²` error on an injective domain**: for any index set `B : Finset ι` and
+input encoding `enc : ι → BitString ℓ` (take `enc = id` for raw bit strings), if `i ↦ f (enc i)` is
+injective on `B` and `g` inverts `encodeVecModPow2 ∘ f` on `enc '' S`, then the uncomputation error
+vectors `(|enc i + g (f' i)⟩ - |0⟩) ⊗ |f' i⟩` are pairwise orthogonal across distinct `i ∈ B` with
+squared norm `2` where `g (f' i) ≠ enc i` and `0` otherwise, so the pipeline output lies within
+`√2 * √(∑ i ∈ B \ S, ‖α i‖²)` of `qftNDCodes t r` applied to the full `B`-branch ideal state. -/
+theorem norm_eval_coherentAffineQFTCodes_sub_of_injOn {ι : Type*} [DecidableEq ι]
+    {t r ℓ W : ℕ} {F G : List GateCode} (hℓ : r * t ≤ ℓ) (hW : ℓ + r * t ≤ W)
+    {f : BitString ℓ → Fin r → ZMod (2 ^ t)} {g : BitString (r * t) → BitString ℓ}
+    (hF : ∀ x y, (Circuit.ofCodes W F).eval (ket (inputState W (List.ofFn x ++ List.ofFn y))) =
+      ket (inputState W (List.ofFn x ++
+        List.ofFn (y + BitString.ofList (r * t) (encodeVecModPow2 (f x))))))
+    (hG : ∀ u v, (Circuit.ofCodes W G).eval (ket (inputState W (List.ofFn u ++ List.ofFn v))) =
+      ket (inputState W (List.ofFn (u + g v) ++ List.ofFn v)))
+    (enc : ι → BitString ℓ) (B S : Finset ι) (hf_inj : Set.InjOn (fun i => f (enc i)) B)
+    (hinv : ∀ i ∈ S, g (BitString.ofList (r * t) (encodeVecModPow2 (f (enc i)))) = enc i)
+    (α : ι → ℂ) :
+    ‖(Circuit.ofDyadicCodes W (coherentAffineQFTCodes t r ℓ F G)).eval
+        (∑ i ∈ B, α i • ket (inputState W (List.ofFn (enc i) ++
+          List.ofFn (0 : BitString (r * t))))) -
+      (Circuit.ofDyadicCodes W (qftNDCodes t r)).eval
+        (∑ i ∈ B, α i • ket (inputState W (List.ofFn
+          ((bitsEquivZModVec t r).symm (f (enc i))))))‖ ≤
+      Real.sqrt 2 * Real.sqrt (∑ i ∈ B \ S, ‖α i‖ ^ 2) := by
+  let f' (i : ι) : BitString (r * t) :=
+    BitString.ofList (r * t) (encodeVecModPow2 (f (enc i)))
+  have hred := norm_eval_coherentAffineQFTCodes_sub (F := F) (G := G) hℓ hW (fun i => f (enc i))
+    (∑ i ∈ B, α i • ket (inputState W (List.ofFn (enc i) ++ List.ofFn (0 : BitString (r * t)))))
+    B α 1
+  rw [one_smul, one_smul] at hred
+  rw [hred, map_sum, ← Finset.sum_sub_distrib]
+  let D : Finset ι := B.filter fun i => g (f' i) ≠ enc i
+  let b (q : ι × Bool) : BitString W :=
+    inputState W (List.ofFn (if q.2 then enc q.1 + g (f' q.1) else 0) ++ List.ofFn (f' q.1))
+  let c (q : ι × Bool) : ℂ := if q.2 then α q.1 else -α q.1
+  have hsum : (∑ i ∈ B, ((Circuit.ofCodes W F ++ Circuit.ofCodes W G).eval
+        (α i • ket (inputState W (List.ofFn (enc i) ++ List.ofFn (0 : BitString (r * t))))) -
+      α i • ket (inputState W (List.ofFn (0 : BitString ℓ) ++ List.ofFn (f' i))))) =
+      ∑ q ∈ D ×ˢ (Finset.univ : Finset Bool), c q • ket (b q) := by
+    rw [Finset.sum_product, ← Finset.sum_filter_add_sum_filter_not B (fun i => g (f' i) ≠ enc i),
+      Finset.sum_eq_zero (s := B.filter fun i => ¬g (f' i) ≠ enc i) (fun i hi => by
+        rw [map_smul, eval_uncompute_of_inverse hF hG (not_not.mp (Finset.mem_filter.mp hi).2),
+          sub_self]), add_zero]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [map_smul, eval_compose_reversibleXor_ket hF hG (enc i), Fintype.sum_bool]
+    simp only [c, b, ↓reduceIte, Bool.false_eq_true, neg_smul, sub_eq_add_neg, f']
+  have hbinj : Set.InjOn b ((D ×ˢ (Finset.univ : Finset Bool) : Finset _) : Set _) := by
+    rintro ⟨i₁, s₁⟩ h₁ ⟨i₂, s₂⟩ h₂ heq
+    obtain ⟨hi₁B, hi₁ne⟩ := Finset.mem_filter.mp (Finset.mem_product.mp h₁).1
+    have hi₂B := (Finset.mem_filter.mp (Finset.mem_product.mp h₂).1).1
+    have hlist := List.append_inj (inputState_inj (by simp) (by simp [hW]) heq) (by simp)
+    have hlen (v : Fin r → ZMod (2 ^ t)) : (encodeVecModPow2 v).length = r * t := by simp
+    have henc : encodeVecModPow2 (f (enc i₁)) = encodeVecModPow2 (f (enc i₂)) := by
+      simpa only [f', BitString.ofFn_ofList (hlen _)] using hlist.2
+    have hfeq : f (enc i₁) = f (enc i₂) := funext fun j => by
+      simpa only [encodeVecModPow2, Cslib.Matrix.ofBinary_toBinary, Matrix.of_apply] using
+        congrArg (fun w => Cslib.Matrix.ofBinary r 1 t w j 0) henc
+    have hi : i₁ = i₂ := hf_inj hi₁B hi₂B hfeq
+    subst hi
+    have hfst := List.ofFn_injective hlist.1
+    have hne0 : enc i₁ + g (f' i₁) ≠ 0 := fun h0 => hi₁ne <| by
+      have h := congrArg (enc i₁ + ·) h0
+      rwa [← add_assoc, BitString.add_self, zero_add, add_zero] at h
+    cases s₁ <;> cases s₂
+    · rfl
+    · exact absurd hfst.symm hne0
+    · exact absurd hfst hne0
+    · rfl
+  rw [hsum, norm_sum_smul_ket_of_injOn hbinj c, Finset.sum_product, ← Real.sqrt_mul zero_le_two]
+  refine Real.sqrt_le_sqrt ?_
+  have htwo : (∑ i ∈ D, ∑ s : Bool, ‖c (i, s)‖ ^ 2) = 2 * ∑ i ∈ D, ‖α i‖ ^ 2 := by
+    rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun i _ => by simp [c, two_mul]
+  rw [htwo]
+  refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum_of_subset_of_nonneg (fun i hi => ?_)
+    fun _ _ _ => sq_nonneg _) zero_le_two
+  obtain ⟨hiB, hine⟩ := Finset.mem_filter.mp hi
+  exact Finset.mem_sdiff.mpr ⟨hiB, fun hiS => hine (hinv i hiS)⟩
+
 /-! ### Measurement: total-variation bound on the readout distribution -/
 
 private theorem injOn_inputState_append_zero {ℓ m W : ℕ} (hW : ℓ + m ≤ W)
@@ -470,6 +551,62 @@ theorem closeTo_measureOut_coherentAffineQFTCodes {β : Type*} {t r ℓ W : ℕ}
 
 /-! ### Uniform polynomial-time family -/
 
+/-- **Uniform polynomial-time forward and uncomputation `GateCode` families**: for polynomial-time
+instance parameters `inst a = (t, M, B₀)` and any polynomial-time classical decoder
+`dec : α × List Bool → List Bool`, produces polynomial-time uniform classical `GateCode` families
+`F a` (forward XOR of `affineShiftModPow2Bits (inst a)`) and `G a` (swapped XOR of `dec (a, ·)`)
+sharing a unary register width `w a ≥ (c + r) * t + r * t` and restoring all ancillas to `|0⟩`. -/
+theorem exists_affineShiftUncomputeCodes {α : Type} {enc : α ↪ List Bool}
+    {inst : α → AffineShiftInstance} {dec : α × List Bool → List Bool}
+    (hinst : ComputableInPolyTime inst enc encAffineShiftInstance)
+    (hdec : ComputableInPolyTime dec (encProd enc encBits) encBits) :
+    ∃ (w : α → ℕ) (F G : α → List GateCode),
+      ComputableInPolyTime w enc encUnary ∧
+      ComputableInPolyTime F enc (encList encGateCode) ∧
+      ComputableInPolyTime G enc (encList encGateCode) ∧
+      (∀ a, ((inst a).basis.numCols + (inst a).basis.numRows) * (inst a).bitWidth +
+        (inst a).basis.numRows * (inst a).bitWidth ≤ w a) ∧
+      (∀ a, IsClassical (w a) (F a)) ∧
+      (∀ a, IsClassical (w a) (G a)) ∧
+      (∀ a W, w a ≤ W →
+        ∀ (x : BitString (((inst a).basis.numCols + (inst a).basis.numRows) * (inst a).bitWidth))
+          (y : BitString ((inst a).basis.numRows * (inst a).bitWidth)),
+          (Circuit.ofCodes W (F a)).eval (ket (inputState W (List.ofFn x ++ List.ofFn y))) =
+            ket (inputState W (List.ofFn x ++
+              List.ofFn (y + BitString.ofList _
+                (affineShiftModPow2Bits (inst a) (List.ofFn x)))))) ∧
+      (∀ a W, w a ≤ W →
+        ∀ (u : BitString (((inst a).basis.numCols + (inst a).basis.numRows) * (inst a).bitWidth))
+          (v : BitString ((inst a).basis.numRows * (inst a).bitWidth)),
+          (Circuit.ofCodes W (G a)).eval (ket (inputState W (List.ofFn u ++ List.ofFn v))) =
+            ket (inputState W (List.ofFn (u + BitString.ofList _ (dec (a, List.ofFn v))) ++
+              List.ofFn v))) := by
+  have hℓ : ComputableInPolyTime
+      (fun a => ((inst a).basis.numCols + (inst a).basis.numRows) * (inst a).bitWidth)
+      enc encUnary := by polytime
+  have hm : ComputableInPolyTime (fun a => (inst a).basis.numRows * (inst a).bitWidth)
+      enc encUnary := by polytime
+  obtain ⟨wF, F, -, hwF, hF, hleF, -, hclsF, hFket⟩ := exists_reversibleXorFamily_param hℓ hm
+    (F := fun p => affineShiftModPow2Bits (inst p.1) p.2)
+    (computableInPolyTime_affineShiftModPow2Bits.comp (ComputableInPolyTime.prod
+      (hinst.comp (ComputableInPolyTime.fst enc encBits)) (ComputableInPolyTime.snd enc encBits)))
+  obtain ⟨circ, hcode, hsem⟩ :=
+    Cslib.Complexity.CircuitValue.exists_uniformCircuitFamily hm hℓ hdec
+  refine ⟨fun a => wF a + bennettXorWidth _ _ (circ a).code, F,
+    fun a => bennettXorCodesSwapped _ _ (circ a).code,
+    by
+      have := computableInPolyTime_bennettXorWidth hm hℓ hcode
+      polytime,
+    hF, computableInPolyTime_bennettXorCodesSwapped hℓ hm hcode,
+    fun a => (hleF a).trans (Nat.le_add_right _ _),
+    fun a => (hclsF a).mono (Nat.le_add_right _ _),
+    fun a => (isClassical_bennettXorCodesSwapped le_rfl).mono (Nat.le_add_left _ _),
+    fun a W hW => hFket a W ((Nat.le_add_right _ _).trans hW),
+    fun a W hW u v => ?_⟩
+  have hg : (circ a).eval interpretation = fun v => BitString.ofList _ (dec (a, List.ofFn v)) :=
+    funext fun v => funext (hsem a v)
+  simpa only [hg] using eval_reversibleXorSwapped_ket (circ a) ((Nat.le_add_left _ _).trans hW) u v
+
 /-- **Uniform polynomial-time coherent affine-shift QFT family (`exists_coherentAffineQFTCodes`)**:
 for polynomial-time instance parameters `inst a = (t, M, B₀)` and any polynomial-time classical
 decoder `dec : α × List Bool → List Bool` (meant to recover the `(u, z)` register word from the
@@ -504,39 +641,16 @@ theorem exists_coherentAffineQFTCodes {α : Type} {enc : α ↪ List Bool}
                 ((bitsEquivZModVec (inst a).bitWidth (inst a).basis.numRows).symm
                   (affineShiftVec (inst a) (List.ofFn x))))))‖ =
             Real.sqrt (∑ x ∈ Sᶜ, ‖amp x‖ ^ 2) := by
-  have hℓ : ComputableInPolyTime
-      (fun a => ((inst a).basis.numCols + (inst a).basis.numRows) * (inst a).bitWidth)
-      enc encUnary := by polytime
-  have hm : ComputableInPolyTime (fun a => (inst a).basis.numRows * (inst a).bitWidth)
-      enc encUnary := by polytime
-  obtain ⟨wF, F, -, hwF, hF, hleF, -, hclsF, hFket⟩ := exists_reversibleXorFamily_param hℓ hm
-    (F := fun p => affineShiftModPow2Bits (inst p.1) p.2)
-    (computableInPolyTime_affineShiftModPow2Bits.comp (ComputableInPolyTime.prod
-      (hinst.comp (ComputableInPolyTime.fst enc encBits)) (ComputableInPolyTime.snd enc encBits)))
-  obtain ⟨circ, hcode, hsem⟩ :=
-    Cslib.Complexity.CircuitValue.exists_uniformCircuitFamily hm hℓ hdec
-  refine ⟨fun a => wF a + bennettXorWidth _ _ (circ a).code,
-    fun a => coherentAffineQFTCodes (inst a).bitWidth (inst a).basis.numRows _ (F a)
-      (bennettXorCodesSwapped _ _ (circ a).code),
-    by
-      have := computableInPolyTime_bennettXorWidth hm hℓ hcode
-      polytime,
-    computableInPolyTime_coherentAffineQFTCodes (by polytime) (by polytime) hℓ hF
-      (computableInPolyTime_bennettXorCodesSwapped hℓ hm hcode),
-    fun a => (hleF a).trans (Nat.le_add_right _ _),
-    fun a => wellFormed_coherentAffineQFTCodes (Nat.mul_le_mul_right _ (Nat.le_add_left _ _))
-      ((hleF a).trans (Nat.le_add_right _ _)) ((hclsF a).mono (Nat.le_add_right _ _))
-      ((isClassical_bennettXorCodesSwapped le_rfl).mono (Nat.le_add_left _ _)),
-    fun a W hW S amp hinv => ?_⟩
-  have hWF : wF a ≤ W := (Nat.le_add_right _ _).trans hW
-  have hWG : bennettXorWidth _ _ (circ a).code ≤ W := (Nat.le_add_left _ _).trans hW
-  have hg : (circ a).eval interpretation = fun v => BitString.ofList _ (dec (a, List.ofFn v)) :=
-    funext fun v => funext (hsem a v)
+  obtain ⟨w, F, G, hw, hF, hG, hle, hclsF, hclsG, hFket, hGket⟩ :=
+    exists_affineShiftUncomputeCodes hinst hdec
+  refine ⟨w, fun a => coherentAffineQFTCodes (inst a).bitWidth (inst a).basis.numRows _ (F a) (G a),
+    hw, computableInPolyTime_coherentAffineQFTCodes (by polytime) (by polytime) (by polytime) hF hG,
+    hle, fun a => wellFormed_coherentAffineQFTCodes (Nat.mul_le_mul_right _ (Nat.le_add_left _ _))
+      (hle a) (hclsF a) (hclsG a), fun a W hW S amp hinv => ?_⟩
   refine norm_eval_coherentAffineQFTCodes_sub_good
-    (Nat.mul_le_mul_right _ (Nat.le_add_left _ _)) ((hleF a).trans hWF)
-    (fun x y => by simpa only [encodeVecModPow2_affineShiftVec] using hFket a W hWF x y)
-    (fun u v => by simpa only [hg] using eval_reversibleXorSwapped_ket (circ a) hWG u v) S
-    (fun x hx => ?_) amp
+    (Nat.mul_le_mul_right _ (Nat.le_add_left _ _)) ((hle a).trans hW)
+    (fun x y => by simpa only [encodeVecModPow2_affineShiftVec] using hFket a W hW x y)
+    (hGket a W hW) S (fun x hx => ?_) amp
   simpa only [encodeVecModPow2_affineShiftVec,
     BitString.ofFn_ofList (length_affineShiftModPow2Bits _ _)] using hinv x hx
 

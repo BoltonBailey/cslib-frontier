@@ -59,6 +59,7 @@ ball `‖u‖ ≤ Ru, ‖z‖ ≤ M * d`.
 * `Cslib.Crypto.finite_truncatedGaussianBall`,
   `Cslib.Crypto.truncatedLatticeGaussianVec_eq_sum_ket`,
   `Cslib.Crypto.truncatedLatticeGaussianVec_ne_zero`,
+  `Cslib.Crypto.le_sum_sq_truncatedGaussianBall`,
   `Cslib.Crypto.le_norm_sq_truncatedLatticeGaussianVec`
 * `Cslib.Crypto.norm_normalize_truncatedLatticeGaussianVec_sub_le`,
   `Cslib.Crypto.norm_normalize_truncatedLatticeGaussianVec_sub_le_exp`,
@@ -289,14 +290,16 @@ private theorem sum_gaussianWeight_intVec_ball_ge {r R : ℝ} (hr : 0 < r) (hR :
   simp only [emb, sub_zero] at hball
   linarith
 
-/-- Diagonal lower bound on the squared `ℓ²` norm of `truncatedLatticeGaussianVec`. -/
-theorem le_norm_sq_truncatedLatticeGaussianVec (B : Matrix (Fin n) (Fin n) ℤ) {M : ℕ} (k : ℕ)
-    (hM : 0 < M) {T s Ru d : ℝ} (hT : 0 < T) (hs : 0 < s) (hRu : 0 ≤ Ru) (hd : 0 ≤ d) :
+/-- Basis-free diagonal lower bound on the squared-weight sum over the truncation ball
+`‖u‖ ≤ Ru, ‖z‖ ≤ M * d`. -/
+theorem le_sum_sq_truncatedGaussianBall {M : ℕ} (hM : 0 < M) {T s Ru d : ℝ}
+    (hT : 0 < T) (hs : 0 < s) (hRu : 0 ≤ Ru) (hd : 0 ≤ d) :
     gaussianMass (intLattice (1 : Matrix (Fin n) (Fin n) ℤ)) (T / √2) 0 *
         gaussianMass (intLattice (1 : Matrix (Fin n) (Fin n) ℤ)) ((M : ℝ) * s / √2) 0 *
         (1 - (2 : ℝ) ^ n * Real.exp (-3 * π * Ru ^ 2 / (2 * T ^ 2)) -
           (2 : ℝ) ^ n * Real.exp (-3 * π * d ^ 2 / (2 * s ^ 2))) ≤
-      ‖truncatedLatticeGaussianVec B M k T s Ru d‖ ^ 2 := by
+      ∑ p ∈ (finite_truncatedGaussianBall (n := n) M Ru d).toFinset,
+        (gaussianWeight T (toVecℤ p.1) * gaussianWeight ((M : ℝ) * s) (toVecℤ p.2)) ^ 2 := by
   have h2 : 0 < √2 := Real.sqrt_pos.mpr two_pos
   have hMR : (0 : ℝ) < M := Nat.cast_pos.mpr hM
   have hMs : 0 < (M : ℝ) * s := mul_pos hMR hs
@@ -309,16 +312,19 @@ theorem le_norm_sq_truncatedLatticeGaussianVec (B : Matrix (Fin n) (Fin n) ℤ) 
   by_cases h1 : du + dz ≤ 1
   · let Su := (finite_intVec_ball (n := n) Ru).toFinset
     let Sz := (finite_intVec_ball (n := n) ((M : ℝ) * d)).toFinset
-    have hS (p : (Fin n → ℤ) × (Fin n → ℤ)) :
-        p ∈ Su ×ˢ Sz ↔ ‖toVecℤ p.1‖ ≤ Ru ∧ ‖toVecℤ p.2‖ ≤ (M : ℝ) * d := by
-      simp [Su, Sz, Finset.mem_product]
+    have hS : Su ×ˢ Sz = (finite_truncatedGaussianBall (n := n) M Ru d).toFinset :=
+      Finset.ext fun p => by
+        dsimp only [Su, Sz]
+        rw [Finset.mem_product, (finite_intVec_ball (n := n) Ru).mem_toFinset,
+          (finite_intVec_ball (n := n) ((M : ℝ) * d)).mem_toFinset,
+          (finite_truncatedGaussianBall (n := n) M Ru d).mem_toFinset]
+        rfl
     have hbu := sum_gaussianWeight_intVec_ball_ge (n := n) hT hRu
     have hbz := sum_gaussianWeight_intVec_ball_ge (n := n) hMs (mul_nonneg hMR.le hd)
     rw [show -3 * π * ((M : ℝ) * d) ^ 2 / (2 * ((M : ℝ) * s) ^ 2) =
         -3 * π * d ^ 2 / (2 * s ^ 2) by field_simp [hMR.ne']] at hbz
     let w (p : (Fin n → ℤ) × (Fin n → ℤ)) : ℝ :=
       gaussianWeight T (toVecℤ p.1) * gaussianWeight ((M : ℝ) * s) (toVecℤ p.2)
-    have hw (p) : 0 ≤ w p := mul_nonneg (gaussianWeight_pos _ _).le (gaussianWeight_pos _ _).le
     have hstep : Zu * Zz * (1 - du - dz) ≤ (Zu * (1 - du)) * (Zz * (1 - dz)) := by
       linarith [show 0 ≤ Zu * Zz * (du * dz) by positivity,
         show (Zu * (1 - du)) * (Zz * (1 - dz)) = Zu * Zz * (1 - du - dz) + Zu * Zz * (du * dz) by
@@ -333,26 +339,41 @@ theorem le_norm_sq_truncatedLatticeGaussianVec (B : Matrix (Fin n) (Fin n) ℤ) 
         Real.sq_sqrt zero_le_two]
       congr 1
       ring
-    let g (x : Fin (n * k) → Bool) (p : (Fin n → ℤ) × (Fin n → ℤ)) : ℝ :=
-      if affineLatticeShift B M (2 ^ k) p.1 p.2 = bitsEquivZModVec k n x then w p else 0
-    have hg (x p) : 0 ≤ g x p := by
-      dsimp only [g]
-      split_ifs <;> simp [hw p]
-    refine (hstep.trans (hmul.trans_eq hprod)).trans ?_
-    rw [EuclideanSpace.norm_sq_eq]
-    calc (∑ p ∈ Su ×ˢ Sz, w p ^ 2)
-        = ∑ x : Fin (n * k) → Bool, ∑ p ∈ Su ×ˢ Sz, g x p ^ 2 := by
-            rw [Finset.sum_comm]
-            refine Finset.sum_congr rfl fun _ _ => ?_
-            simp_rw [g, ← Equiv.symm_apply_eq, apply_ite (· ^ 2), zero_pow two_ne_zero,
-              Finset.sum_ite_eq, Finset.mem_univ, ite_true]
-      _ ≤ _ := Finset.sum_le_sum fun x _ => by
-            simp only [truncatedLatticeGaussianVec, Complex.norm_real, Real.norm_eq_abs, sq_abs,
-              truncated_tsum_eq_sum B M k T s Ru d (Su ×ˢ Sz) hS]
-            rw [sq (∑ p ∈ Su ×ˢ Sz, g x p), Finset.sum_mul]
-            exact Finset.sum_le_sum fun p hp => (sq (g x p)).trans_le
-              (mul_le_mul_of_nonneg_left (Finset.single_le_sum (fun q _ => hg x q) hp) (hg x p))
-  · exact (mul_nonpos_of_nonneg_of_nonpos (mul_pos hZu hZz).le (by linarith)).trans (sq_nonneg _)
+    exact (hstep.trans (hmul.trans_eq hprod)).trans_eq (by rw [hS])
+  · exact (mul_nonpos_of_nonneg_of_nonpos (mul_pos hZu hZz).le (by linarith)).trans
+      (Finset.sum_nonneg fun _ _ => sq_nonneg _)
+
+/-- Diagonal lower bound on the squared `ℓ²` norm of `truncatedLatticeGaussianVec`. -/
+theorem le_norm_sq_truncatedLatticeGaussianVec (B : Matrix (Fin n) (Fin n) ℤ) {M : ℕ} (k : ℕ)
+    (hM : 0 < M) {T s Ru d : ℝ} (hT : 0 < T) (hs : 0 < s) (hRu : 0 ≤ Ru) (hd : 0 ≤ d) :
+    gaussianMass (intLattice (1 : Matrix (Fin n) (Fin n) ℤ)) (T / √2) 0 *
+        gaussianMass (intLattice (1 : Matrix (Fin n) (Fin n) ℤ)) ((M : ℝ) * s / √2) 0 *
+        (1 - (2 : ℝ) ^ n * Real.exp (-3 * π * Ru ^ 2 / (2 * T ^ 2)) -
+          (2 : ℝ) ^ n * Real.exp (-3 * π * d ^ 2 / (2 * s ^ 2))) ≤
+      ‖truncatedLatticeGaussianVec B M k T s Ru d‖ ^ 2 := by
+  let hfin := finite_truncatedGaussianBall (n := n) M Ru d
+  let w (p : (Fin n → ℤ) × (Fin n → ℤ)) : ℝ :=
+    gaussianWeight T (toVecℤ p.1) * gaussianWeight ((M : ℝ) * s) (toVecℤ p.2)
+  have hw (p) : 0 ≤ w p := mul_nonneg (gaussianWeight_pos _ _).le (gaussianWeight_pos _ _).le
+  let g (x : Fin (n * k) → Bool) (p : (Fin n → ℤ) × (Fin n → ℤ)) : ℝ :=
+    if affineLatticeShift B M (2 ^ k) p.1 p.2 = bitsEquivZModVec k n x then w p else 0
+  have hg (x p) : 0 ≤ g x p := by
+    dsimp only [g]
+    split_ifs <;> simp [hw p]
+  refine (le_sum_sq_truncatedGaussianBall hM hT hs hRu hd).trans ?_
+  rw [EuclideanSpace.norm_sq_eq]
+  calc (∑ p ∈ hfin.toFinset, w p ^ 2)
+      = ∑ x : Fin (n * k) → Bool, ∑ p ∈ hfin.toFinset, g x p ^ 2 := by
+          rw [Finset.sum_comm]
+          refine Finset.sum_congr rfl fun _ _ => ?_
+          simp_rw [g, ← Equiv.symm_apply_eq, apply_ite (· ^ 2), zero_pow two_ne_zero,
+            Finset.sum_ite_eq, Finset.mem_univ, ite_true]
+    _ ≤ _ := Finset.sum_le_sum fun x _ => by
+          simp only [truncatedLatticeGaussianVec, Complex.norm_real, Real.norm_eq_abs, sq_abs,
+            truncated_tsum_eq_sum B M k T s Ru d hfin.toFinset (fun _ => hfin.mem_toFinset)]
+          rw [sq (∑ p ∈ hfin.toFinset, g x p), Finset.sum_mul]
+          exact Finset.sum_le_sum fun p hp => (sq (g x p)).trans_le
+            (mul_le_mul_of_nonneg_left (Finset.single_le_sum (fun q _ => hg x q) hp) (hg x p))
 
 /-- Explicit `ℓ²` truncation error bound between the normalized ball-truncated and full
 Gaussian-windowed lattice-coset states. -/

@@ -110,9 +110,14 @@ quantum BDD-to-DGS step over unbounded-precision `Cslib.Quantum.DyadicGateCode`.
   `Cslib.Crypto.computableInPolyTime_bddUncomputeBits`: pointwise inversion and poly-time bound.
 * `Cslib.Crypto.qftDualDecodeCoordsBits_ofMatrix`,
   `Cslib.Crypto.computableInPolyTime_qftDualDecodeCoordsBits`: exact readout and poly-time bound.
-* `Cslib.Crypto.norm_productGaussianInputState`: unconditional unit norm.
-* `Cslib.Crypto.closeTo_measureOut_coherentAffineQFTCodes_of_bdd`: explicit-circuit dual-lattice
-  `CloseTo` bound using `qftTruncationError` and `qftDualSamplingError`.
+* `Cslib.Crypto.norm_productGaussianInputState`,
+  `Cslib.Crypto.norm_run_sub_productGaussian_widen`,
+  `Cslib.Crypto.norm_productGaussianInputState_sub_normalize_ball_le`: unconditional unit norm,
+  register-widening invariance, and non-wrapping ball-restriction `ℓ²` bound.
+* `Cslib.Crypto.closeTo_measureOut_qftDualDecode_of_norm_sub_le`,
+  `Cslib.Crypto.closeTo_measureOut_coherentAffineQFTCodes_of_bdd`: `ℓ²`-to-dual-`CloseTo` bridge
+  and explicit-circuit dual-lattice `CloseTo` bound using `qftTruncationError` and
+  `qftDualSamplingError`.
 * `Cslib.Crypto.exists_regevQuantumStepCoreCodes`,
   `Cslib.Crypto.exists_regevQuantumStepCodes_of_prep`: uniform poly-time `DyadicGateCode` families
   (core and `prep`-composed) with exponential dual-lattice `CloseTo` bounds.
@@ -171,7 +176,9 @@ private theorem buildBinary_emod_eq_encodeVecModPow2 {n t : ℕ} (f : ℕ → �
   ext i j
   simp only [Matrix.of_apply, ZMod.toNat_emod_eq_val, ZMod.natCast_zmod_val]
 
-private theorem affineShiftVec_ofMatrix_intCast {n : ℕ} (B₀ : Matrix (Fin n) (Fin n) ℤ)
+/-- On encoded integer-vector pairs `(u, z)`, `affineShiftVec` for `⟨t, M, RowTable.ofMatrix B₀⟩`
+equals `affineLatticeShift B₀ M (2 ^ t) u z`. -/
+theorem affineShiftVec_ofMatrix_intCast {n : ℕ} (B₀ : Matrix (Fin n) (Fin n) ℤ)
     (M t : ℕ) (u z : Fin n → ℤ) :
     affineShiftVec ⟨t, (M : ℤ), RowTable.ofMatrix B₀⟩
         (encodeVecModPow2 (fun i => (u i : ZMod (2 ^ t))) ++
@@ -586,7 +593,9 @@ private theorem wellFormed_mono {w W : ℕ} (h : w ≤ W) {g : DyadicGateCode} (
   have hg' := hg.shift (by omega : 0 + w ≤ W)
   rwa [DyadicGateCode.shift_zero] at hg'
 
-private theorem norm_run_sub_productGaussian_widen {n t w W : ℕ} {prep : List DyadicGateCode}
+/-- Widening a well-formed `w`-qubit dyadic state-preparation circuit to `W ≥ w` qubits (with
+`(n + n) * t ≤ w`) preserves its `ℓ²` distance from `productGaussianInputState`. -/
+theorem norm_run_sub_productGaussian_widen {n t w W : ℕ} {prep : List DyadicGateCode}
     (hWF : ∀ g ∈ prep, g.WellFormed w) (hnt : (n + n) * t ≤ w) (hw : w ≤ W) (T rZ : ℝ) :
     ‖(Circuit.ofDyadicCodes W prep).run (inputState W []) -
         productGaussianInputState n t W T rZ‖ =
@@ -614,7 +623,8 @@ private theorem norm_run_sub_productGaussian_widen {n t w W : ℕ} {prep : List 
     rw [map_smul, embedState_blockEmb_zero_inputState h0 (by simpa [Nat.add_mul] using hnt)]
   rw [hrun, hstate, ← map_sub, LinearIsometry.norm_map]
 
-private theorem one_le_norm_matR_of_det_ne_zero {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ}
+/-- Every nonsingular integer matrix of positive dimension has `L²` operator norm at least `1`. -/
+theorem one_le_norm_matR_of_det_ne_zero {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ}
     (hB : B.det ≠ 0) (i : Fin n) : (1 : ℝ) ≤ ‖matR B‖ := by
   let e : Fin n → ℤ := Pi.single i 1
   have he0 : e ≠ 0 := fun h => (one_ne_zero : (1 : ℤ) ≠ 0) (by simpa [e] using congrFun h i)
@@ -637,6 +647,31 @@ private theorem one_le_norm_matR_of_det_ne_zero {n : ℕ} {B : Matrix (Fin n) (F
   rw [hne, mul_one] at hmul
   exact h1.trans hmul
 
+private theorem valMinAbs_intCast_of_norm_le {n t : ℕ} {v : Fin n → ℤ} {r : ℝ}
+    (hv : ‖toVecℤ v‖ ≤ r) (hr : 2 * r < ((2 ^ t : ℕ) : ℝ)) (i : Fin n) :
+    (v i : ZMod (2 ^ t)).valMinAbs = v i := by
+  refine Cslib.ForMathlib.ZMod.valMinAbs_intCast_of_two_mul_abs_lt ?_
+  have hi : |(v i : ℝ)| ≤ ‖toVecℤ v‖ := by
+    simpa only [Real.norm_eq_abs] using PiLp.norm_apply_le (toVecℤ v) i
+  exact_mod_cast (by linarith : 2 * |(v i : ℝ)| < ((2 ^ t : ℕ) : ℝ))
+
+private def encIntPair (n t : ℕ) (p : (Fin n → ℤ) × (Fin n → ℤ)) : BitString ((n + n) * t) :=
+  vecPairEquiv n t (fun i => (p.1 i : ZMod (2 ^ t)), fun i => (p.2 i : ZMod (2 ^ t)))
+
+private theorem injOn_encIntPair_of_lt {n M t : ℕ} {Ru d : ℝ}
+    (hRuW : 2 * Ru < ((2 ^ t : ℕ) : ℝ)) (hdW : 2 * (M : ℝ) * d < ((2 ^ t : ℕ) : ℝ)) :
+    Set.InjOn (encIntPair n t) (finite_truncatedGaussianBall (n := n) M Ru d).toFinset := by
+  intro p₁ h₁ p₂ h₂ heq
+  obtain ⟨hu₁, hz₁⟩ := (finite_truncatedGaussianBall M Ru d).mem_toFinset.mp h₁
+  obtain ⟨hu₂, hz₂⟩ := (finite_truncatedGaussianBall M Ru d).mem_toFinset.mp h₂
+  have hp := (vecPairEquiv n t).injective heq
+  refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
+  · rw [← valMinAbs_intCast_of_norm_le hu₁ hRuW i, ← valMinAbs_intCast_of_norm_le hu₂ hRuW i]
+    exact congrArg ZMod.valMinAbs (congrFun (congrArg Prod.fst hp) i)
+  · rw [← valMinAbs_intCast_of_norm_le hz₁ (by linarith) i,
+      ← valMinAbs_intCast_of_norm_le hz₂ (by linarith) i]
+    exact congrArg ZMod.valMinAbs (congrFun (congrArg Prod.snd hp) i)
+
 private theorem valMinAbs_intCast_of_mem_ball {n M t : ℕ} {B₀ : Matrix (Fin n) (Fin n) ℤ}
     (hB₀ : B₀.det ≠ 0) (hM : 0 < M) {Ru d : ℝ}
     (hnoWrap : 2 * (M : ℝ) * (‖matR B₀‖ * Ru + d) < ((2 ^ t : ℕ) : ℝ))
@@ -646,19 +681,12 @@ private theorem valMinAbs_intCast_of_mem_ball {n M t : ℕ} {B₀ : Matrix (Fin 
   have hM1 : (1 : ℝ) ≤ (M : ℝ) := by exact_mod_cast hM
   have hRu0 : 0 ≤ Ru := (norm_nonneg _).trans hu
   have hMd0 : 0 ≤ (M : ℝ) * d := (norm_nonneg _).trans hz
-  constructor <;> intro i <;> refine Cslib.ForMathlib.ZMod.valMinAbs_intCast_of_two_mul_abs_lt ?_
-  · have hB1 : (1 : ℝ) ≤ ‖matR B₀‖ := one_le_norm_matR_of_det_ne_zero hB₀ i
-    have hi : |(u i : ℝ)| ≤ ‖toVecℤ u‖ := by
-      simpa only [Real.norm_eq_abs] using PiLp.norm_apply_le (toVecℤ u) i
-    have hBRu : Ru ≤ ‖matR B₀‖ * Ru := le_mul_of_one_le_left hRu0 hB1
-    have hlt : 2 * |(u i : ℝ)| < ((2 ^ t : ℕ) : ℝ) := by
-      nlinarith [mul_le_mul_of_nonneg_right hM1 (hRu0.trans hBRu)]
-    exact_mod_cast hlt
-  · have hi : |(z i : ℝ)| ≤ ‖toVecℤ z‖ := by
-      simpa only [Real.norm_eq_abs] using PiLp.norm_apply_le (toVecℤ z) i
-    have hlt : 2 * |(z i : ℝ)| < ((2 ^ t : ℕ) : ℝ) := by
-      nlinarith [mul_nonneg (norm_nonneg (matR B₀)) hRu0]
-    exact_mod_cast hlt
+  refine ⟨fun i => valMinAbs_intCast_of_norm_le hu ?_ i,
+    fun i => valMinAbs_intCast_of_norm_le hz ?_ i⟩
+  · have hBRu : Ru ≤ ‖matR B₀‖ * Ru :=
+      le_mul_of_one_le_left hRu0 (one_le_norm_matR_of_det_ne_zero hB₀ i)
+    nlinarith [mul_le_mul_of_nonneg_right hM1 (hRu0.trans hBRu)]
+  · nlinarith [mul_nonneg (norm_nonneg (matR B₀)) hRu0]
 
 private theorem sum_zmod_gaussianWeight_sq_le (n t : ℕ) {r : ℝ} (hr : 0 < r) :
     (∑ v : Fin n → ZMod (2 ^ t),
@@ -693,9 +721,6 @@ private theorem zmodPairNorm_sq_le_gaussianMass (n t : ℕ) {T rZ : ℝ} (hT : 0
     (Finset.sum_nonneg fun _ _ => sq_nonneg _)
     (gaussianMass_pos _ _ (div_pos hT (Real.sqrt_pos.mpr two_pos)) 0).le
 
-private def encIntPair (n t : ℕ) (p : (Fin n → ℤ) × (Fin n → ℤ)) : BitString ((n + n) * t) :=
-  vecPairEquiv n t (fun i => (p.1 i : ZMod (2 ^ t)), fun i => (p.2 i : ZMod (2 ^ t)))
-
 private noncomputable def encodedGaussianBall (n t M : ℕ) (Ru d : ℝ) :
     Finset (BitString ((n + n) * t)) :=
   (finite_truncatedGaussianBall (n := n) M Ru d).toFinset.image (encIntPair n t)
@@ -706,15 +731,16 @@ private theorem injOn_encIntPair_ball {n M t : ℕ} {B₀ : Matrix (Fin n) (Fin 
     Set.InjOn (encIntPair n t) (finite_truncatedGaussianBall (n := n) M Ru d).toFinset := by
   intro p₁ hp₁ p₂ hp₂ heq
   obtain ⟨hu₁, hz₁⟩ := (finite_truncatedGaussianBall M Ru d).mem_toFinset.mp hp₁
-  obtain ⟨hu₂, hz₂⟩ := (finite_truncatedGaussianBall M Ru d).mem_toFinset.mp hp₂
-  obtain ⟨hvu₁, hvz₁⟩ := valMinAbs_intCast_of_mem_ball hB₀ hM hnoWrap hu₁ hz₁
-  obtain ⟨hvu₂, hvz₂⟩ := valMinAbs_intCast_of_mem_ball hB₀ hM hnoWrap hu₂ hz₂
-  have hp := (vecPairEquiv n t).injective heq
-  refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
-  · rw [← hvu₁ i, ← hvu₂ i]
-    exact congrArg ZMod.valMinAbs (congrFun (congrArg Prod.fst hp) i)
-  · rw [← hvz₁ i, ← hvz₂ i]
-    exact congrArg ZMod.valMinAbs (congrFun (congrArg Prod.snd hp) i)
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · exact Prod.ext (funext fun i => i.elim0) (funext fun i => i.elim0)
+  · have hM1 : (1 : ℝ) ≤ (M : ℝ) := by exact_mod_cast hM
+    have hRu0 : 0 ≤ Ru := (norm_nonneg _).trans hu₁
+    have hMd0 : 0 ≤ (M : ℝ) * d := (norm_nonneg _).trans hz₁
+    have hBRu : Ru ≤ ‖matR B₀‖ * Ru :=
+      le_mul_of_one_le_left hRu0 (one_le_norm_matR_of_det_ne_zero hB₀ ⟨0, hn⟩)
+    exact injOn_encIntPair_of_lt
+      (by nlinarith [mul_le_mul_of_nonneg_right hM1 (hRu0.trans hBRu)])
+      (by nlinarith [mul_nonneg (norm_nonneg (matR B₀)) hRu0]) hp₁ hp₂ heq
 
 private theorem sum_encodedGaussianBall_eq_embed_truncated {n M t W : ℕ}
     {B₀ : Matrix (Fin n) (Fin n) ℤ} (hB₀ : B₀.det ≠ 0) (hM : 0 < M) (hnt : 0 + n * t ≤ W)
@@ -769,6 +795,34 @@ private theorem sum_norm_sq_encodedGaussianBall {n M t : ℕ} {B₀ : Matrix (Fi
   simp only [productGaussianAmp, encIntPair, Equiv.symm_apply_apply, zmodPairWeight, hvu, hvz,
     Complex.norm_real, Real.norm_eq_abs, sq_abs, div_pow]
 
+private theorem sum_norm_sq_encodedGaussianBall_compl_le_of_le {n M t : ℕ} (hM : 0 < M)
+    {T s Ru d : ℝ} (hT : 0 < T) (hs : 0 < s)
+    (hbound : gaussianMass (intLattice (1 : Matrix (Fin n) (Fin n) ℤ)) (T / √2) 0 *
+        gaussianMass (intLattice (1 : Matrix (Fin n) (Fin n) ℤ)) ((M : ℝ) * s / √2) 0 *
+        (1 - (2 : ℝ) ^ n * Real.exp (-3 * π * Ru ^ 2 / (2 * T ^ 2)) -
+          (2 : ℝ) ^ n * Real.exp (-3 * π * d ^ 2 / (2 * s ^ 2))) ≤
+      (∑ x ∈ encodedGaussianBall n t M Ru d,
+        ‖productGaussianAmp n t T ((M : ℝ) * s) x‖ ^ 2) * zmodPairNorm n t T ((M : ℝ) * s) ^ 2) :
+    ∑ x ∈ (encodedGaussianBall n t M Ru d)ᶜ,
+        ‖productGaussianAmp n t T ((M : ℝ) * s) x‖ ^ 2 ≤
+      (2 : ℝ) ^ n * Real.exp (-3 * π * Ru ^ 2 / (2 * T ^ 2)) +
+        (2 : ℝ) ^ n * Real.exp (-3 * π * d ^ 2 / (2 * s ^ 2)) := by
+  have h2 : 0 < √2 := Real.sqrt_pos.mpr two_pos
+  have hMs : 0 < (M : ℝ) * s := mul_pos (Nat.cast_pos.mpr hM) hs
+  have hZ₀ : 0 < gaussianMass (intLattice (1 : Matrix (Fin n) (Fin n) ℤ)) (T / √2) 0 *
+      gaussianMass (intLattice (1 : Matrix (Fin n) (Fin n) ℤ)) ((M : ℝ) * s / √2) 0 :=
+    mul_pos (gaussianMass_pos _ _ (div_pos hT h2) 0) (gaussianMass_pos _ _ (div_pos hMs h2) 0)
+  have hZb : 0 < zmodPairNorm n t T ((M : ℝ) * s) ^ 2 :=
+    sq_pos_of_pos (zmodPairNorm_pos n t T ((M : ℝ) * s))
+  have hdiv := ((le_div_iff₀' hZ₀).mpr hbound).trans
+    (div_le_div_of_nonneg_left (mul_nonneg (Finset.sum_nonneg fun _ _ => sq_nonneg _) hZb.le)
+      hZb (zmodPairNorm_sq_le_gaussianMass n t hT hMs))
+  rw [mul_div_cancel_right₀ _ hZb.ne'] at hdiv
+  have htot := Finset.sum_add_sum_compl (encodedGaussianBall n t M Ru d)
+    (fun x => ‖productGaussianAmp n t T ((M : ℝ) * s) x‖ ^ 2)
+  rw [sum_norm_sq_productGaussianAmp] at htot
+  linarith
+
 private theorem sum_norm_sq_encodedGaussianBall_compl_le {n M t : ℕ}
     {B₀ : Matrix (Fin n) (Fin n) ℤ} (hB₀ : B₀.det ≠ 0) (hM : 0 < M)
     {T s Ru d : ℝ} (hT : 0 < T) (hs : 0 < s) (hRu : 0 ≤ Ru) (hd0 : 0 ≤ d)
@@ -778,28 +832,11 @@ private theorem sum_norm_sq_encodedGaussianBall_compl_le {n M t : ℕ}
         ‖productGaussianAmp n t T ((M : ℝ) * s) x‖ ^ 2 ≤
       (2 : ℝ) ^ n * Real.exp (-3 * π * Ru ^ 2 / (2 * T ^ 2)) +
         (2 : ℝ) ^ n * Real.exp (-3 * π * d ^ 2 / (2 * s ^ 2)) := by
-  have h2 : 0 < √2 := Real.sqrt_pos.mpr two_pos
-  have hMs : 0 < (M : ℝ) * s := mul_pos (Nat.cast_pos.mpr hM) hs
-  set Z₀ := gaussianMass (intLattice (1 : Matrix (Fin n) (Fin n) ℤ)) (T / √2) 0 *
-    gaussianMass (intLattice (1 : Matrix (Fin n) (Fin n) ℤ)) ((M : ℝ) * s / √2) 0
-  have hZ₀ : 0 < Z₀ :=
-    mul_pos (gaussianMass_pos _ _ (div_pos hT h2) 0) (gaussianMass_pos _ _ (div_pos hMs h2) 0)
-  have hZbox_pos : 0 < zmodPairNorm n t T ((M : ℝ) * s) ^ 2 :=
+  refine sum_norm_sq_encodedGaussianBall_compl_le_of_le hM hT hs ?_
+  have hZb : 0 < zmodPairNorm n t T ((M : ℝ) * s) ^ 2 :=
     sq_pos_of_pos (zmodPairNorm_pos n t T ((M : ℝ) * s))
-  have hZbox_le : zmodPairNorm n t T ((M : ℝ) * s) ^ 2 ≤ Z₀ :=
-    zmodPairNorm_sq_le_gaussianMass n t hT hMs
-  have hΨ_ge := le_norm_sq_truncatedLatticeGaussianVec B₀ t hM hT hs hRu hd0
-  have hdiv : 1 - (2 : ℝ) ^ n * Real.exp (-3 * π * Ru ^ 2 / (2 * T ^ 2)) -
-        (2 : ℝ) ^ n * Real.exp (-3 * π * d ^ 2 / (2 * s ^ 2)) ≤
-      ‖truncatedLatticeGaussianVec B₀ M t T s Ru d‖ ^ 2 /
-        zmodPairNorm n t T ((M : ℝ) * s) ^ 2 :=
-    ((le_div_iff₀' hZ₀).mpr hΨ_ge).trans
-      (div_le_div_of_nonneg_left (sq_nonneg _) hZbox_pos hZbox_le)
-  have htot := Finset.sum_add_sum_compl (encodedGaussianBall n t M Ru d)
-    (fun x => ‖productGaussianAmp n t T ((M : ℝ) * s) x‖ ^ 2)
-  rw [sum_norm_sq_productGaussianAmp, sum_norm_sq_encodedGaussianBall hB₀ hM hd hnoWrap,
-    div_pow] at htot
-  linarith
+  rw [sum_norm_sq_encodedGaussianBall hB₀ hM hd hnoWrap, div_pow, div_mul_cancel₀ _ hZb.ne']
+  exact le_norm_sq_truncatedLatticeGaussianVec B₀ t hM hT hs hRu hd0
 
 private theorem bddUncomputeBits_inv_on_ball {n M t : ℕ}
     {B₀ : Matrix (Fin n) (Fin n) ℤ} (hB₀ : B₀.det ≠ 0) (hM : 0 < M) {Ru d : ℝ}
@@ -862,13 +899,90 @@ private theorem norm_sub_inv_sqrt_smul_le {W : ℕ} {u v : Qubits W} {q p : ℝ}
   refine (norm_sub_le_norm_sub_add_norm_sub u v _).trans ?_
   nlinarith [Real.sq_sqrt hq.le, Real.sq_sqrt hp, Real.sqrt_nonneg p]
 
+/-- `ℓ²` distance between `productGaussianInputState n t W T (M * s)` and its normalized restriction
+to the truncation ball `‖u‖ ≤ Ru, ‖z‖ ≤ M * d` whenever neither `u` nor `z` wraps modulo `2 ^ t`
+(`2 * Ru < 2 ^ t` and `2 * M * d < 2 ^ t`). -/
+theorem norm_productGaussianInputState_sub_normalize_ball_le {n M t W : ℕ}
+    (hM : 0 < M) (hW : (n + n) * t ≤ W) {T s Ru d : ℝ}
+    (hT : 0 < T) (hs : 0 < s) (hRu : 0 ≤ Ru) (hd0 : 0 ≤ d)
+    (hRuW : 2 * Ru < ((2 ^ t : ℕ) : ℝ)) (hdW : 2 * (M : ℝ) * d < ((2 ^ t : ℕ) : ℝ)) :
+    ‖productGaussianInputState n t W T ((M : ℝ) * s) -
+        normalize (∑ p ∈ (finite_truncatedGaussianBall (n := n) M Ru d).toFinset,
+          ((gaussianWeight T (toVecℤ p.1) *
+            gaussianWeight ((M : ℝ) * s) (toVecℤ p.2) : ℝ) : ℂ) •
+            ket (inputState W
+              (encodeVecModPow2 (fun i => (p.1 i : ZMod (2 ^ t))) ++
+                encodeVecModPow2 (fun i => (p.2 i : ZMod (2 ^ t))))))‖ ≤
+      2 * √((2 : ℝ) ^ n * Real.exp (-3 * π * Ru ^ 2 / (2 * T ^ 2)) +
+        (2 : ℝ) ^ n * Real.exp (-3 * π * d ^ 2 / (2 * s ^ 2))) := by
+  let hfin := finite_truncatedGaussianBall (n := n) M Ru d
+  let wt (p : (Fin n → ℤ) × (Fin n → ℤ)) : ℝ :=
+    gaussianWeight T (toVecℤ p.1) * gaussianWeight ((M : ℝ) * s) (toVecℤ p.2)
+  have hval := @valMinAbs_intCast_of_norm_le n t
+  have henc_inj := injOn_encIntPair_of_lt (n := n) hRuW hdW
+  set S := encodedGaussianBall n t M Ru d
+  set amp := productGaussianAmp n t T ((M : ℝ) * s)
+  set Zb := zmodPairNorm n t T ((M : ℝ) * s)
+  have hZb : 0 < Zb := zmodPairNorm_pos n t T ((M : ℝ) * s)
+  let bIn (x : BitString ((n + n) * t)) : BitString W :=
+    inputState W (List.ofFn x ++ List.ofFn (0 : BitString (n * t)))
+  have hbIn_eq (x : BitString ((n + n) * t)) : bIn x = inputState W (List.ofFn x) := by
+    simp only [bIn, show List.ofFn (0 : BitString (n * t)) = List.replicate (n * t) false from
+      List.ofFn_const _ false, inputState_append_replicate_false]
+  have hbIn_inj : Function.Injective bIn := fun x₁ x₂ h => List.ofFn_injective
+    (inputState_inj (by simp) (by simpa using hW) (by rwa [← hbIn_eq, ← hbIn_eq]))
+  have hamp_eq (p) (hp : p ∈ hfin.toFinset) : amp (encIntPair n t p) = ((wt p / Zb : ℝ) : ℂ) := by
+    obtain ⟨hu, hz⟩ := hfin.mem_toFinset.mp hp
+    simp only [amp, productGaussianAmp, encIntPair, Equiv.symm_apply_apply, zmodPairWeight,
+      hval hu hRuW, hval hz (by linarith), wt, Zb]
+  set vRaw : Qubits W := ∑ p ∈ hfin.toFinset, ((wt p : ℝ) : ℂ) •
+    ket (inputState W (encodeVecModPow2 (fun i => (p.1 i : ZMod (2 ^ t))) ++
+      encodeVecModPow2 (fun i => (p.2 i : ZMod (2 ^ t)))))
+  set v : Qubits W := ∑ x ∈ S, amp x • ket (bIn x)
+  have hv_eq : v = Zb⁻¹ • vRaw := by
+    rw [← Complex.coe_smul, Finset.smul_sum, show v = _ from Finset.sum_image henc_inj]
+    exact Finset.sum_congr rfl fun p hp => by
+      rw [hamp_eq p hp, hbIn_eq, encIntPair, ofFn_vecPairEquiv, smul_smul, ← Complex.ofReal_mul,
+        inv_mul_eq_div]
+  have hq_eq : ∑ x ∈ S, ‖amp x‖ ^ 2 = (∑ p ∈ hfin.toFinset, wt p ^ 2) / Zb ^ 2 := by
+    rw [show S = hfin.toFinset.image (encIntPair n t) from rfl, Finset.sum_image henc_inj,
+      Finset.sum_div]
+    exact Finset.sum_congr rfl fun p hp => by simp [hamp_eq p hp, div_pow]
+  have hq_pos : 0 < ∑ x ∈ S, ‖amp x‖ ^ 2 := hq_eq ▸ div_pos
+    (Finset.sum_pos' (fun _ _ => sq_nonneg _) ⟨(0, 0), hfin.mem_toFinset.mpr
+      (by simp [show toVecℤ (0 : Fin n → ℤ) = 0 from PiLp.ext fun _ => Int.cast_zero, hRu,
+        mul_nonneg (Nat.cast_nonneg M) hd0]),
+      sq_pos_of_pos (mul_pos (gaussianWeight_pos _ _) (gaussianWeight_pos _ _))⟩)
+    (sq_pos_of_pos hZb)
+  have hv_norm : ‖v‖ = √(∑ x ∈ S, ‖amp x‖ ^ 2) := norm_sum_smul_ket_of_injOn hbIn_inj.injOn amp
+  have hnorm_eq : (((√(∑ x ∈ S, ‖amp x‖ ^ 2))⁻¹ : ℝ) : ℂ) • v = normalize vRaw := by
+    rw [Complex.coe_smul, ← hv_norm, ← NormedSpace.normalize_smul_of_pos (inv_pos.mpr hZb) vRaw,
+      ← hv_eq, NormedSpace.normalize]
+  have huv : ‖productGaussianInputState n t W T ((M : ℝ) * s) - v‖ ≤ √(∑ x ∈ Sᶜ, ‖amp x‖ ^ 2) := by
+    rw [productGaussianInputState_eq_sum_amp hW,
+      ← Finset.sum_add_sum_compl S (fun x => amp x • ket (bIn x)), add_sub_cancel_left,
+      norm_sum_smul_ket_of_injOn hbIn_inj.injOn amp]
+  have hqp : ∑ x ∈ S, ‖amp x‖ ^ 2 + ∑ x ∈ Sᶜ, ‖amp x‖ ^ 2 = 1 :=
+    (Finset.sum_add_sum_compl S _).trans (sum_norm_sq_productGaussianAmp n t T ((M : ℝ) * s))
+  rw [← hnorm_eq]
+  refine (norm_sub_inv_sqrt_smul_le hq_pos (Finset.sum_nonneg fun _ _ => sq_nonneg _) hqp hv_norm
+    huv).trans (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt ?_) zero_le_two)
+  refine sum_norm_sq_encodedGaussianBall_compl_le_of_le hM hT hs ?_
+  rw [hq_eq, div_mul_cancel₀ _ (sq_pos_of_pos hZb).ne']
+  exact le_sum_sq_truncatedGaussianBall hM hT hs hRu hd0
+
 private theorem measure_congr_state {W : ℕ} {φ₁ φ₂ : Qubits W}
     (h₁ : ‖φ₁‖ = 1) (h₂ : ‖φ₂‖ = 1) (h : φ₁ = φ₂) :
     Quantum.measure φ₁ h₁ = Quantum.measure φ₂ h₂ := by
   subst h
   rfl
 
-private theorem closeTo_dual_of_core_unc {n M t W : ℕ}
+/-- `ℓ²`-to-dual-lattice `CloseTo` transfer: if a `W`-qubit circuit `C` sends
+`productGaussianInputState n t W T (M * s)` within `η` of `qftNDCodes t n` applied to the embedded
+normalized `truncatedLatticeGaussianVec`, then running `C` on any unit state `ψ` and decoding the
+first `n * t` qubits via `qftDualDecode` is close to
+`ZLattice.discreteGaussian (intLattice B₀)* (1 / (√2 * s)) _ 0`. -/
+theorem closeTo_measureOut_qftDualDecode_of_norm_sub_le {n M t W : ℕ}
     {B₀ : Matrix (Fin n) (Fin n) ℤ} (hB₀ : B₀.det ≠ 0) (hnt : 0 + n * t ≤ W)
     {C : Circuit W} {T s Ru d R δ η : ℝ} (hT : 0 < T) (hs : 0 < s) (hRu : 0 ≤ Ru) (hd0 : 0 ≤ d)
     (hR : 0 ≤ R) (hδ0 : 0 ≤ δ) (hδ1 : δ < 1 / 2)
@@ -1029,7 +1143,7 @@ theorem closeTo_measureOut_coherentAffineQFTCodes_of_bdd {n M t W : ℕ}
     have heL := gaussianMass_zero_sub_one_nonneg (intLattice B₀) (√2 * s) (by positivity)
     have hew := qftWrapError_nonneg B₀ hMpos (Nat.two_pow_pos t) T hs
     linarith [sum_norm_sq_encodedGaussianBall_compl_le hB₀ hMpos hT hs hRu hd0 hd hnoWrap]
-  refine (closeTo_dual_of_core_unc hB₀ hnt hT hs hRu hd0 hR hδ0 hδ1 hM
+  refine (closeTo_measureOut_qftDualDecode_of_norm_sub_le hB₀ hnt hT hs hRu hd0 hR hδ0 hδ1 hM
     (hunc.trans htail) hψ).mono (ENNReal.ofReal_le_ofReal ?_)
   linarith [norm_normalize_truncatedLatticeGaussianVec_sub_le hB₀ t hMpos hT hs hRu hd0]
 
@@ -1130,7 +1244,7 @@ theorem exists_regevQuantumStepCoreCodes {α : Type} {enc : α ↪ List Bool}
       have h2 : 0 ≤ 4 * (2 * √2) ^ n * Real.exp (-3 * π * ((2 ^ t : ℕ) : ℝ) ^ 2 /
           (64 * max s (T * ‖matR B₀‖) ^ 2 * (M : ℝ) ^ 2)) := by positivity
       linarith [sum_norm_sq_encodedGaussianBall_compl_le hB₀ hMpos hT hs hRu hd0 hd hnoWrap]
-    refine (closeTo_dual_of_core_unc hB₀ hnt hT hs hRu hd0 hR hδ0 hδ1 hM
+    refine (closeTo_measureOut_qftDualDecode_of_norm_sub_le hB₀ hnt hT hs hRu hd0 hR hδ0 hδ1 hM
       (hren.trans htail) hψ).mono (ENNReal.ofReal_le_ofReal ?_)
     linarith [norm_normalize_truncatedLatticeGaussianVec_sub_le_exp hB₀ t hMpos hT hs hRu hd0 hd.le,
       qftDualSamplingError_le_expBound hB₀ hMpos (Nat.two_pow_pos t) hT hs hR hδ0 hbd]

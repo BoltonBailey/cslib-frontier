@@ -364,6 +364,14 @@ theorem wellFormed_compileDyadicCodes {m k W : ℕ} {gs : List DyadicGateCode}
   obtain ⟨g, hg, hmem⟩ := List.mem_flatMap.mp hgc
   exact wellFormed_compileDyadicGate (hgs g hg) hW gc hmem
 
+/-- Every gate emitted by `compileDyadicCodesInvEps` for well-formed dyadic codes on `m` qubits is
+well formed on `W ≥ dyadicCompileWidth m (dyadicCompilePrec invEps gs.length)` qubits. -/
+theorem wellFormed_compileDyadicCodesInvEps {m invEps W : ℕ} {gs : List DyadicGateCode}
+    (hgs : ∀ g ∈ gs, g.WellFormed m)
+    (hW : dyadicCompileWidth m (dyadicCompilePrec invEps gs.length) ≤ W) :
+    ∀ gc ∈ compileDyadicCodesInvEps m invEps gs, gc.WellFormed W :=
+  wellFormed_compileDyadicCodes hgs hW
+
 /-- Per-gate length bound for `compileDyadicGate`: at most `132 * (k + 1) * 2 ^ k + 24` native
 gates. -/
 theorem length_compileDyadicGate_le (m k : ℕ) (g : DyadicGateCode) :
