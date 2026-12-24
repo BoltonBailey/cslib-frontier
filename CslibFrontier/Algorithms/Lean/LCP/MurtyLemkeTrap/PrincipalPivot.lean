@@ -55,21 +55,58 @@ inductive PrincipalOutcome (n : ℕ) where
   deriving DecidableEq
 
 /-- Single-coordinate principal pivoting runner for a unit upper-triangular matrix `M` with fuel
-`f`: evaluates basic values via backward substitution (`upperBasicVal M q B`), stops with
-`.solved B` when all basic values are nonnegative, returns `.stuck B` if `rule` returns `none` at
-an infeasible basis, and otherwise flips the coordinate chosen by `rule`. -/
+`f`: evaluates basic values via materialized backward substitution (`upperBasicValOfVec`), stops
+with `.solved B` when all basic values are nonnegative, returns `.stuck B` if `rule` returns `none`
+at an infeasible basis, and otherwise flips the coordinate chosen by `rule` in a materialized
+`Vector Bool n`. -/
 @[expose] def upperPrincipalRun {n : ℕ} {K : Type*} [Ring K] [LinearOrder K]
     (rule : (Fin n → K) → Option (Fin n)) (M : Matrix (Fin n) (Fin n) K)
     (q : Fin n → K) (B : Fin n → Bool) : ℕ → PrincipalOutcome n
   | 0 =>
-    let x := upperBasicVal M q B
-    if ∀ i : Fin n, 0 ≤ x i then .solved B else .outOfFuel B
+    have x : Vector K n := upperBasicValOfVec M q (Vector.ofFn B)
+    if ∀ i : Fin n, 0 ≤ x[i] then .solved B else .outOfFuel B
   | f + 1 =>
-    let x := upperBasicVal M q B
-    if ∀ i : Fin n, 0 ≤ x i then .solved B
-    else match rule x with
+    have bCur : Vector Bool n := Vector.ofFn B
+    have x : Vector K n := upperBasicValOfVec M q bCur
+    if ∀ i : Fin n, 0 ≤ x[i] then .solved B
+    else match rule (fun i => x[i]) with
       | none => .stuck B
-      | some j => upperPrincipalRun rule M q (Function.update B j (!B j)) f
+      | some j =>
+        have bVec : Vector Bool n := bCur.set j.val (!bCur[j]) j.isLt
+        upperPrincipalRun rule M q (fun i => bVec[i]) f
+
+/-- Base step of `upperPrincipalRun` at fuel `0`. -/
+theorem upperPrincipalRun_zero {n : ℕ} {K : Type*} [Ring K] [LinearOrder K]
+    (rule : (Fin n → K) → Option (Fin n)) (M : Matrix (Fin n) (Fin n) K)
+    (q : Fin n → K) (B : Fin n → Bool) :
+    upperPrincipalRun rule M q B 0 =
+      if ∀ i : Fin n, 0 ≤ upperBasicVal M q B i then .solved B else .outOfFuel B :=
+  rfl
+
+/-- One-step unfolding of `upperPrincipalRun` in terms of `upperBasicVal` and `Function.update`. -/
+theorem upperPrincipalRun_succ {n : ℕ} {K : Type*} [Ring K] [LinearOrder K]
+    (rule : (Fin n → K) → Option (Fin n)) (M : Matrix (Fin n) (Fin n) K)
+    (q : Fin n → K) (B : Fin n → Bool) (f : ℕ) :
+    upperPrincipalRun rule M q B (f + 1) =
+      let x := upperBasicVal M q B
+      if ∀ i : Fin n, 0 ≤ x i then .solved B
+      else match rule x with
+        | none => .stuck B
+        | some j => upperPrincipalRun rule M q (Function.update B j (!B j)) f := by
+  rw [upperPrincipalRun]
+  dsimp only [upperBasicVal]
+  split_ifs
+  · rfl
+  · cases rule (fun i => (upperBasicValOfVec M q (Vector.ofFn B))[i]) with
+    | none => rfl
+    | some j =>
+      dsimp only
+      congr 1
+      funext i
+      by_cases hij : i = j
+      · subst hij
+        simp
+      · simp [Function.update_of_ne hij, show j.val ≠ i.val from fun h => hij (Fin.ext h.symm)]
 
 private theorem upperRun_sound_of_step {n : ℕ} {K : Type*} [Ring K] [LinearOrder K]
     {M : Matrix (Fin n) (Fin n) K}
@@ -105,7 +142,7 @@ theorem upperPrincipalRun_sound {n : ℕ} {K : Type*} [Ring K] [LinearOrder K]
     ∃ s : LCPSolution ⟨M, q⟩,
       s.w = compW B' (upperBasicVal M q B') ∧ s.z = compZ B' (upperBasicVal M q B') :=
   upperRun_sound_of_step hdiag hupper (fun _ => rfl) (fun B f h => by
-    rw [upperPrincipalRun] at h
+    rw [upperPrincipalRun_succ] at h
     dsimp only at h
     split_ifs at h with hfeas
     · cases h
@@ -130,18 +167,42 @@ minimizing `x i` among all violated coordinates `x i < 0`. -/
 /-! ### 2. Kostreva Simultaneous Block Principal Pivoting (`n` Steps) -/
 
 /-- Kostreva's simultaneous all-switches block principal pivoting runner for a unit upper-triangular
-matrix `M` (Kostreva, 1978): evaluates basic values via backward substitution (`upperBasicVal`) and
-flips every coordinate `i` with `upperBasicVal M q B i < 0` simultaneously in a single block
-step. -/
+matrix `M` (Kostreva, 1978): evaluates basic values via materialized backward substitution
+(`upperBasicValOfVec`) and flips every coordinate `i` with `upperBasicVal M q B i < 0`
+simultaneously into a materialized `Vector Bool n` in a single block step. -/
 @[expose] def upperKostrevaBlockRun {n : ℕ} {K : Type*} [Ring K] [LinearOrder K]
     (M : Matrix (Fin n) (Fin n) K) (q : Fin n → K) (B : Fin n → Bool) : ℕ → PrincipalOutcome n
   | 0 =>
-    let x := upperBasicVal M q B
-    if ∀ i : Fin n, 0 ≤ x i then .solved B else .outOfFuel B
+    have x : Vector K n := upperBasicValOfVec M q (Vector.ofFn B)
+    if ∀ i : Fin n, 0 ≤ x[i] then .solved B else .outOfFuel B
   | f + 1 =>
-    let x := upperBasicVal M q B
-    if ∀ i : Fin n, 0 ≤ x i then .solved B
-    else upperKostrevaBlockRun M q (fun i => if x i < 0 then !B i else B i) f
+    have bCur : Vector Bool n := Vector.ofFn B
+    have x : Vector K n := upperBasicValOfVec M q bCur
+    if ∀ i : Fin n, 0 ≤ x[i] then .solved B
+    else
+      have bVec : Vector Bool n :=
+        Vector.ofFn fun i => if x[i] < 0 then !bCur[i] else bCur[i]
+      upperKostrevaBlockRun M q (fun i => bVec[i]) f
+
+private theorem upperKostrevaBlockRun_zero {n : ℕ} {K : Type*} [Ring K] [LinearOrder K]
+    (M : Matrix (Fin n) (Fin n) K) (q : Fin n → K) (B : Fin n → Bool) :
+    upperKostrevaBlockRun M q B 0 =
+      if ∀ i : Fin n, 0 ≤ upperBasicVal M q B i then .solved B else .outOfFuel B :=
+  rfl
+
+private theorem upperKostrevaBlockRun_succ {n : ℕ} {K : Type*} [Ring K] [LinearOrder K]
+    (M : Matrix (Fin n) (Fin n) K) (q : Fin n → K) (B : Fin n → Bool) (f : ℕ) :
+    upperKostrevaBlockRun M q B (f + 1) =
+      let x := upperBasicVal M q B
+      if ∀ i : Fin n, 0 ≤ x i then .solved B
+      else upperKostrevaBlockRun M q (fun i => if x i < 0 then !B i else B i) f := by
+  rw [upperKostrevaBlockRun]
+  dsimp only [upperBasicVal]
+  split_ifs
+  · rfl
+  · congr 1
+    funext i
+    simp
 
 /-- **Soundness of `upperKostrevaBlockRun`:** if `upperKostrevaBlockRun` terminates with
 `.solved B'` on a unit upper-triangular matrix `M`, then `(compW B' x, compZ B' x)` at
@@ -154,7 +215,7 @@ theorem upperKostrevaBlockRun_sound {n : ℕ} {K : Type*} [Ring K] [LinearOrder 
     ∃ s : LCPSolution ⟨M, q⟩,
       s.w = compW B' (upperBasicVal M q B') ∧ s.z = compZ B' (upperBasicVal M q B') :=
   upperRun_sound_of_step hdiag hupper (fun _ => rfl) (fun B f h => by
-    rw [upperKostrevaBlockRun] at h
+    rw [upperKostrevaBlockRun_succ] at h
     dsimp only at h
     split_ifs at h with hfeas
     · cases h
@@ -267,7 +328,10 @@ private theorem kostrevaBlockRun_gray_spec {K : Type*} [Field K] [LinearOrder K]
       Bool.false_ne_true (((murtyBasicVal_gray_neg_iff hα hN i).mp hlt).symm.trans
         (htop i.val (by omega) i.isLt))
     obtain rfl := (murtyBasicVal_nonneg_iff_top hα hN).mp hall
-    exact ⟨fun h => by omega, fun _ => by cases rem <;> simp [upperKostrevaBlockRun, hall]⟩
+    exact ⟨fun h => by omega, fun _ => by
+      cases rem with
+      | zero => simp [upperKostrevaBlockRun_zero, hall]
+      | succ rem => simp [upperKostrevaBlockRun_succ, hall]⟩
   · have hklt : k < n := by omega
     have hnot : ¬∀ i : Fin n, 0 ≤ upperBasicVal (murtyUpperMatrix α n) (murtyScaledRhs α n)
         (grayBasis n N) i := fun h => not_lt.mpr (h ⟨n - 1 - k, by omega⟩)
@@ -275,7 +339,7 @@ private theorem kostrevaBlockRun_gray_spec {K : Type*} [Field K] [LinearOrder K]
     have hNne : N ≠ 2 ^ n - 1 := (murtyBasicVal_nonneg_iff_top hα hN).not.mp hnot
     cases rem with
     | zero =>
-      exact ⟨fun _ => ⟨N, by omega, by simp [upperKostrevaBlockRun, hnot]⟩, fun h => by omega⟩
+      exact ⟨fun _ => ⟨N, by omega, by simp [upperKostrevaBlockRun_zero, hnot]⟩, fun h => by omega⟩
     | succ rem =>
       have hstep : (fun i : Fin n =>
           if upperBasicVal (murtyUpperMatrix α n) (murtyScaledRhs α n) (grayBasis n N) i < 0
@@ -285,7 +349,7 @@ private theorem kostrevaBlockRun_gray_spec {K : Type*} [Field K] [LinearOrder K]
       obtain ⟨htop', hnext'⟩ := kostrevaNext_invariant hN hklt htop (hnext hklt)
       have hrec := kostrevaBlockRun_gray_spec hα rem (k + 1) (kostrevaNext n N) (by omega)
         (kostrevaNext_lt n N) htop' hnext'
-      simp only [upperKostrevaBlockRun, hnot, ↓reduceIte, hstep]
+      simp only [upperKostrevaBlockRun_succ, hnot, ↓reduceIte, hstep]
       exact ⟨fun hlt => hrec.1 (by omega), fun hge => hrec.2 (by omega)⟩
 
 end KostrevaPrivate

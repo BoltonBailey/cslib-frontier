@@ -27,7 +27,8 @@ cone value formula along `q_2 + t • 1` for Murty's parametric unit upper-trian
   `Cslib.Algorithms.Lean.LCP.IsPMatrix`, `Cslib.Algorithms.Lean.LCP.murtyUpperMatrix`,
   `Cslib.Algorithms.Lean.LCP.murtyScaledRhs`, `Cslib.Algorithms.Lean.LCP.murtyLCP`,
   `Cslib.Algorithms.Lean.LCP.murtyUniqueSolution`, `Cslib.Algorithms.Lean.LCP.compW`,
-  `Cslib.Algorithms.Lean.LCP.compZ`, `Cslib.Algorithms.Lean.LCP.upperBasicVal`,
+  `Cslib.Algorithms.Lean.LCP.compZ`, `Cslib.Algorithms.Lean.LCP.upperBasicValOfVec`,
+  `Cslib.Algorithms.Lean.LCP.upperBasicVal`,
   `Cslib.Algorithms.Lean.LCP.upperBasicSolution`, `Cslib.Algorithms.Lean.LCP.grayBasis`.
 
 ## Main results
@@ -157,53 +158,98 @@ values `x : Fin n → K`. -/
 @[expose] def compZ {n : ℕ} {K : Type*} [Zero K] (B : Fin n → Bool) (x : Fin n → K) : Fin n → K :=
   fun i => if B i then x i else 0
 
+/-- Materialized backward-substitution vector `x : Vector K n` solving
+`compW B x - M *ᵥ compZ B x = q` for a unit upper-triangular matrix `M` and materialized
+complementary basis `bVec : Vector Bool n`, computed from `n - 1` down to `0` into a single
+`Vector K n` so previously solved coordinates are read directly (no running-time bound is
+proved). -/
+@[expose] def upperBasicValOfVec {n : ℕ} {K : Type*} [Ring K] (M : Matrix (Fin n) (Fin n) K)
+    (q : Fin n → K) (bVec : Vector Bool n) : Vector K n :=
+  Fin.foldl n (fun acc k =>
+    let i : Fin n := ⟨n - 1 - k.val, by omega⟩
+    let s : K :=
+      Fin.foldl k.val (fun sum r =>
+        let j : Fin n := ⟨n - 1 - r.val, by omega⟩
+        if bVec[j] then sum + M i j * acc[j] else sum) 0
+    let t := q i + s
+    acc.set i.val (if bVec[i] then -t else t) i.isLt) (Vector.replicate n 0)
+
 /-- The unique complementary basic value vector `x` solving `compW B x - M *ᵥ compZ B x = q` for a
-unit upper-triangular matrix `M`, computed by backward substitution from `n - 1` down to `0`. -/
-@[expose] def upperBasicVal {n : ℕ} {K : Type*} [Ring K] (M : Matrix (Fin n) (Fin n) K)
-    (q : Fin n → K) (B : Fin n → Bool) : Fin n → K :=
-  (List.range n).foldl
-    (fun prev k i =>
-      if n - 1 - i.val = k then
-        let t := q i + ∑ j : Fin n,
-          if i.val < j.val then M i j * (if B j then prev j else 0) else 0
-        if B i then -t else t
-      else prev i)
-    (fun _ => 0)
+unit upper-triangular matrix `M`, computed by materialized backward substitution from `n - 1` down
+to `0` (`upperBasicValOfVec`). -/
+@[expose, macro_inline] def upperBasicVal {n : ℕ} {K : Type*} [Ring K]
+    (M : Matrix (Fin n) (Fin n) K) (q : Fin n → K) (B : Fin n → Bool) : Fin n → K :=
+  have x : Vector K n := upperBasicValOfVec M q (Vector.ofFn B)
+  fun i => x[i]
 
 section BackwardSub
 
 variable {n : ℕ} {K : Type*} [Ring K]
+
+private theorem upperBasicValOfVec_inner_sum (M : Matrix (Fin n) (Fin n) K) (B : Fin n → Bool)
+    (acc : Vector K n) (i : Fin n) {m : ℕ} (hm : m ≤ n) :
+    Fin.foldl m (fun sum r =>
+        if B ⟨n - 1 - r.val, by omega⟩ then
+          sum + M i ⟨n - 1 - r.val, by omega⟩ * acc[n - 1 - r.val]
+        else sum) (0 : K) =
+      ∑ j : Fin n, if n - m ≤ j.val then M i j * (if B j then acc[j] else 0) else 0 := by
+  induction m with
+  | zero => simp [fun j : Fin n => not_le.mpr j.isLt]
+  | succ m ih =>
+    set j₀ : Fin n := ⟨n - 1 - m, by omega⟩
+    rw [Fin.foldl_succ_last]
+    simp only [Fin.val_castSucc, Fin.val_last]
+    rw [ih (Nat.le_of_succ_le hm), ← Finset.add_sum_erase _ _ (Finset.mem_univ j₀),
+      ← Finset.add_sum_erase (s := Finset.univ) _ (Finset.mem_univ j₀),
+      ite_eq_right (show ¬(n - m ≤ j₀.val) by dsimp only [j₀]; omega), zero_add,
+      ite_eq_left (show n - (m + 1) ≤ j₀.val by dsimp only [j₀]; omega),
+      Finset.sum_congr rfl (fun j hj => by
+        have hne : j.val ≠ n - 1 - m := fun h => Finset.ne_of_mem_erase hj (Fin.ext h)
+        exact if_congr (by omega : n - m ≤ j.val ↔ n - (m + 1) ≤ j.val) rfl rfl)]
+    cases hB : B j₀ <;> simp [hB, j₀, add_comm]
 
 private theorem upperBasicVal_eq (M : Matrix (Fin n) (Fin n) K) (q : Fin n → K) (B : Fin n → Bool)
     (i : Fin n) :
     let t := q i + ∑ j : Fin n,
       if i.val < j.val then M i j * (if B j then upperBasicVal M q B j else 0) else 0
     upperBasicVal M q B i = if B i then -t else t := by
-  let step : (Fin n → K) → ℕ → Fin n → K := fun prev r idx =>
-    if n - 1 - idx.val = r then
-      let t := q idx + ∑ j : Fin n,
-        if idx.val < j.val then M idx j * (if B j then prev j else 0) else 0
-      if B idx then -t else t
-    else prev idx
-  let pref (k : ℕ) : Fin n → K := (List.range k).foldl step (fun _ => 0)
-  have hsucc (k : ℕ) (idx : Fin n) : pref (k + 1) idx = step (pref k) k idx := by
-    simp only [pref, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  have hstable : ∀ {k m : ℕ}, k ≤ m → ∀ {idx : Fin n}, n - 1 - idx.val < k →
-      pref m idx = pref k idx := fun {k m} hkm {idx} hidx =>
-    Nat.le_induction rfl (fun m _ ih => by
-      rw [hsucc, show step (pref m) m idx = pref m idx by
-        simp [step, show n - 1 - idx.val ≠ m by omega]]
-      exact ih) m hkm
-  change pref n i = _
+  let bVec : Vector Bool n := Vector.ofFn B
+  let step (acc : Vector K n) (r : Fin n) : Vector K n :=
+    let idx : Fin n := ⟨n - 1 - r.val, by omega⟩
+    let s : K := Fin.foldl r.val (fun sum u =>
+      let j : Fin n := ⟨n - 1 - u.val, by omega⟩
+      if bVec[j] then sum + M idx j * acc[j] else sum) 0
+    let t := q idx + s
+    acc.set idx.val (if bVec[idx] then -t else t) idx.isLt
+  let pref (m : ℕ) (hm : m ≤ n) : Vector K n :=
+    Fin.foldl m (fun acc r => step acc ⟨r.val, by omega⟩) (Vector.replicate n 0)
+  have hstable : ∀ {k m : ℕ} (hk : k ≤ n) (hm : m ≤ n), k ≤ m → ∀ {idx : Fin n},
+      n - 1 - idx.val < k → (pref m hm)[idx] = (pref k hk)[idx] := by
+    intro k m hk hm hkm idx hidx
+    induction m, hkm using Nat.le_induction with
+    | base => rfl
+    | succ m _ ih =>
+      rw [show pref (m + 1) hm = step (pref m (by omega)) ⟨m, by omega⟩ from Fin.foldl_succ_last ..]
+      simp only [step, Fin.getElem_fin, Vector.getElem_set]
+      rw [ite_eq_right (by omega : n - 1 - m ≠ idx.val)]
+      exact ih (by omega)
+  change (pref n le_rfl)[i] = _
   set k := n - 1 - i.val
-  rw [hstable (show k + 1 ≤ n by omega) (Nat.lt_succ_self k), hsucc]
-  simp only [step, show n - 1 - i.val = k from rfl, ↓reduceIte]
+  have hi : (⟨n - 1 - k, by omega⟩ : Fin n) = i := Fin.ext (by dsimp only; omega)
+  rw [hstable (show k + 1 ≤ n by omega) le_rfl (by omega) (Nat.lt_succ_self k),
+    show pref (k + 1) (by omega) = step (pref k (by omega)) ⟨k, by omega⟩ from
+      Fin.foldl_succ_last ..]
+  simp only [step, hi, Fin.getElem_fin, Vector.getElem_set, bVec, Vector.getElem_ofFn]
+  rw [ite_eq_left (by omega : n - 1 - k = i.val),
+    upperBasicValOfVec_inner_sum M B (pref k (by omega)) i (by omega)]
   have hsum :
-      (∑ j : Fin n, if i.val < j.val then M i j * (if B j then pref k j else 0) else 0) =
-      (∑ j : Fin n, if i.val < j.val then M i j * (if B j then pref n j else 0) else 0) :=
+      (∑ j : Fin n, if n - k ≤ j.val then M i j * (if B j then (pref k (by omega))[j] else 0)
+        else 0) =
+      ∑ j : Fin n, if i.val < j.val then M i j * (if B j then (pref n le_rfl)[j] else 0) else 0 :=
     Finset.sum_congr rfl fun j _ => by
+      simp only [show (n - k ≤ j.val) ↔ i.val < j.val by omega]
       split_ifs <;>
-        first | rfl | rw [hstable (show k ≤ n by omega) (show n - 1 - j.val < k by omega)]
+        first | rfl | rw [hstable (by omega) le_rfl (by omega) (show n - 1 - j.val < k by omega)]
   rw [hsum]
   rfl
 

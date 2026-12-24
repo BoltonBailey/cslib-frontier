@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Algorithms.Lean.LCP.MurtyLemkeTrap
 import Mathlib.Algebra.Field.ZMod
+meta import CslibFrontier.Algorithms.Lean.LCP.MurtyLemkeTrap
 
 /-!
 # Concrete tests for `CslibFrontier.Algorithms.Lean.LCP.MurtyLemkeTrap`
@@ -30,7 +31,17 @@ Exercises:
 3. External-module unfolding check for `@[expose] def lemkeBasis`.
 4. Fidelity checks for weakened hypotheses, characteristic-`2` `lemkeConeVal_eq`, and guarded
    `lemkeRun` / `lemkeRun_sound`.
+5. Degenerate `z₀` minimum-ratio tie-break and genuine ray termination witnesses.
+6. Non-vacuous runtime regression checks (`#guard`) exercising materialized `upperBasicVal`,
+   `upperBasicValOfVec`, `upperKostrevaBlockRun`, and `upperPrincipalRun` at dimensions
+   (`n = 26, 50` for back-substitution, `n = 10, 20` for block pivoting, and `127` sequential
+   pivots for single-coordinate principal pivoting) where unmaterialized closures blow up.
 -/
+
+-- The `#guard` checks in section 6 evaluate compiled materialized definitions at dimensions
+-- (`n = 10, 20, 26, 50`) beyond kernel unrolling; this test module has no public exports.
+set_option linter.hashCommand false
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Algorithms.Lean.LCP.MurtyLemkeTrap
 
@@ -224,5 +235,83 @@ example :
   have hnonneg : (0 : ℚ) ≤ s.w 0 + s.z 0 := add_nonneg (s.nonneg_w 0) (s.nonneg_z 0)
   rw [heq] at hnonneg
   exact absurd hnonneg (by decide)
+
+/-! ### 6. Materialized back-substitution and pivoting runtime regression checks -/
+
+-- Non-vacuous runtime checks for materialized `upperBasicVal` / `upperBasicValOfVec` at `n = 0`,
+-- `n = 1`, `n = 26`, and `n = 50`, including full-vector reflected-Gray closed-form verification
+-- at `n = 26` and multi-output `List.ofFn`, `mostNegativeRule`, `decide (∀ i, ...)`, and `compZ`
+-- evaluation directly on `upperBasicVal` at `n = 50`.
+#guard (upperBasicValOfVec (murtyUpperMatrix (2 : ℚ) 0) (murtyScaledRhs (2 : ℚ) 0)
+    (Vector.ofFn fun _ => true)).size = 0
+#guard upperBasicVal (murtyUpperMatrix (2 : ℚ) 1) (murtyScaledRhs (2 : ℚ) 1)
+    (fun _ => true) ⟨0, by decide⟩ = 1
+#guard upperBasicVal (murtyUpperMatrix (2 : ℚ) 26) (murtyScaledRhs (2 : ℚ) 26)
+    (fun _ => true) ⟨0, by decide⟩ = -(2 : ℚ) ^ 25
+#guard upperBasicVal (murtyUpperMatrix (2 : ℚ) 50) (murtyScaledRhs (2 : ℚ) 50)
+    (fun _ => true) ⟨0, by decide⟩ = -(2 : ℚ) ^ 49
+#guard
+  let M := murtyUpperMatrix (2 : ℚ) 26
+  let q := murtyScaledRhs (2 : ℚ) 26
+  let B := grayBasis 26 42000000
+  let x := upperBasicValOfVec M q (Vector.ofFn B)
+  (List.finRange 26).all fun i =>
+    x[i] == (-KleeMinty.bitSign (K := ℚ) 42000000 i.val) * (2 : ℚ) ^ (25 - i.val)
+#guard
+  let M := murtyUpperMatrix (2 : ℚ) 50
+  let q := murtyScaledRhs (2 : ℚ) 50
+  let N := 2 ^ 19 - 1
+  let B := grayBasis 50 N
+  let Btop := grayBasis 50 (2 ^ 50 - 1)
+  let xTop := upperBasicVal M q Btop
+  List.ofFn (upperBasicVal M q B) ==
+    List.ofFn (fun i : Fin 50 => (-KleeMinty.bitSign (K := ℚ) N i.val) * (2 : ℚ) ^ (49 - i.val)) &&
+  mostNegativeRule (upperBasicVal M q B) == some ⟨19, by decide⟩ &&
+  decide (∀ i : Fin 50, 0 ≤ xTop i) &&
+  List.ofFn (compZ Btop xTop) == List.ofFn (fun i : Fin 50 => if i.val = 49 then (1 : ℚ) else 0)
+
+-- Non-vacuous runtime checks for materialized `upperKostrevaBlockRun` at `n = 10` and `n = 20`:
+-- exact `n`-step termination and full-basis recovery `grayBasis n (2 ^ n - 1)`.
+#guard
+  let M := murtyUpperMatrix (2 : ℚ) 10
+  let q := murtyScaledRhs (2 : ℚ) 10
+  let out9 := upperKostrevaBlockRun M q (fun _ => false) 9
+  let out10 := upperKostrevaBlockRun M q (fun _ => false) 10
+  (match out9 with | .outOfFuel _ => true | _ => false) &&
+  (match out10 with
+   | .solved B => List.ofFn B == List.ofFn (grayBasis 10 (2 ^ 10 - 1))
+   | _ => false)
+#guard
+  let M := murtyUpperMatrix (2 : ℚ) 20
+  let q := murtyScaledRhs (2 : ℚ) 20
+  let out19 := upperKostrevaBlockRun M q (fun _ => false) 19
+  let out20 := upperKostrevaBlockRun M q (fun _ => false) 20
+  (match out19 with | .outOfFuel _ => true | _ => false) &&
+  (match out20 with
+   | .solved B => List.ofFn B == List.ofFn (grayBasis 20 (2 ^ 20 - 1))
+   | _ => false)
+
+-- Non-vacuous runtime checks for materialized `upperPrincipalRun`: `127` sequential Bard pivots
+-- at `n = 7` and `63` sequential most-negative pivots at `n = 6` (`α = 1`).
+#guard
+  let M := murtyUpperMatrix (2 : ℚ) 7
+  let q := murtyScaledRhs (2 : ℚ) 7
+  let out126 := upperPrincipalRun bardRule M q (fun _ => false) 126
+  let out127 := upperPrincipalRun bardRule M q (fun _ => false) 127
+  (match out126 with
+   | .outOfFuel B => List.ofFn B == List.ofFn (grayBasis 7 126)
+   | _ => false) &&
+  (match out127 with
+   | .solved B => List.ofFn B == List.ofFn (grayBasis 7 127)
+   | _ => false)
+#guard
+  let M := murtyUpperMatrix (1 : ℚ) 6
+  let q := murtyScaledRhs (1 : ℚ) 6
+  let out62 := upperPrincipalRun mostNegativeRule M q (fun _ => false) 62
+  let out63 := upperPrincipalRun mostNegativeRule M q (fun _ => false) 63
+  (match out62 with | .outOfFuel _ => true | _ => false) &&
+  (match out63 with
+   | .solved B => List.ofFn B == List.ofFn (grayBasis 6 63)
+   | _ => false)
 
 end CslibFrontierTests.Algorithms.Lean.LCP.MurtyLemkeTrap
