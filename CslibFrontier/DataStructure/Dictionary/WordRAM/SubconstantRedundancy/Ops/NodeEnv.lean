@@ -40,7 +40,8 @@ Word-RAM environment builders and canonical split-leaf staging specialization (`
 * `canonical_workTmpHdr_bounds`, `realizes_buildNodeInnerEnvGen`,
   `buildNodeInnerEnvGenProg_framedTriple`, `buildNodeInnerEnv_canonical_spec`,
   `realizes_buildNodeWaitEnvGen`, `buildNodeWaitEnvGenProg_framedTriple`,
-  `buildNodeWaitEnv_canonical_spec`, `stageLeaf_canonical_spec`
+  `buildNodeWaitEnv_canonical_spec`, `canonical_leaf_stage_bounds`, `stageLeaf_canonical_spec`,
+  `exists_validRegime_three_le_depth`
 
 ## Implementation notes
 Helper `_state_and_cost` lemmas support downstream callers of `buildNodeInnerEnvGenProg` and
@@ -741,17 +742,17 @@ theorem buildNodeWaitEnv_canonical_spec {U V n R p_min q_min p_max q_max w base 
 
 private theorem canonical_leaf_sub_pre {U V n R p_min q_min p_max q_max w base : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w)
-    {s : Memory.State} (hfr : base + totalSpaceWords h w ≤ s.frontier)
-    (hcl : ClmulTabRep (canonicalTreeLayout h w base).dfs.sc.clmulBase
-      (clmulChunkBits (canonicalSchedule h).cap) w s.mem)
+    (s : Memory.State)
     (u : Fin ((canonicalSchedule h).numNodes (canonicalSchedule h).depth)) :
     LeafSubBitOffPre w ((canonicalTreeLayout h w base).leafStageEnv, u.val) s := by
   let P := canonicalSchedule h
   let tl := canonicalTreeLayout h w base
-  have hrdy := canonical_seedEvalReady_forest h hU hfr hcl
+  have hn2 := h.two_le_n
+  have h2nU := h.two_mul_n_le_univ
   have h2w : 2 ≤ w :=
-    (Nat.le_mul_of_pos_right 2 (clmulChunkBits_pos P.cap)).trans hrdy.h2bTri_lt.le
-  have hfit_fbo := hrdy.hfit_tb
+    (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp (show 2 ^ 2 ≤ 2 ^ w by omega)
+  obtain ⟨_, _, hfbo_lt⟩ := forestBitOff_slack_and_lt h
+  have hfit_fbo : Fits w (forestBitOffOf P) := hfbo_lt.trans_le hU
   have hsub_fbo : leafSubBitOff tl.leafStageEnv u.val ≤ forestBitOffOf P :=
     (Nat.le_add_right _ _).trans
       ((canonical_leafSub_bounds (w := w) (base := base) h u).trans
@@ -761,13 +762,12 @@ private theorem canonical_leaf_sub_pre {U V n R p_min q_min p_max q_max w base :
     rw [ite_eq_left hlt3] at hsub_fbo
     fits
   · have h3 : 3 ≤ P.depth := Nat.le_of_not_lt hge3
+    have hnn_lt : 2 ^ P.cumBranchBits P.depth < 2 ^ w :=
+      ((P.numNodes_le_cap le_rfl).trans_eq (canonicalSchedule_cap h)).trans_lt (by omega)
     have hcb_w : tl.dl.cumBranchBitsDepth - tl.dfs.cumBranchBits3 < w :=
-      Nat.lt_of_le_of_lt (Nat.sub_le _ _)
-        ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp hrdy.hnumNodes_fit)
+      Nat.lt_of_le_of_lt (Nat.sub_le _ _) ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp hnn_lt)
     have hnode_le_w : tl.wl.idSeedBitsDepth + tl.mmRep.subBits ≤ w := by
       have h_tot := canonical_sub3TotalBits_add_idBits3_le h h3
-      have hn2 := h.two_le_n
-      have h2nU := h.two_mul_n_le_univ
       have hL_le : Nat.log 2 n ≤ w := (Nat.log_lt_of_lt_pow (by omega) (by omega)).le
       have hrel := sub3RelOff_add_level_le_total P (leafSubBitsOf P) h3 le_rfl
       have h1m := Nat.mul_le_mul_right (sub3NodeBits P (leafSubBitsOf P) P.depth)
@@ -787,15 +787,12 @@ private theorem canonical_leaf_sub_pre {U V n R p_min q_min p_max q_max w base :
     exact ⟨P.cumBranchBits_mono h3, hcb_w, hnode_le_w.trans_lt Nat.lt_two_pow_self,
       hsub_fbo.trans_lt hfit_fbo⟩
 
-private theorem canonical_leaf_stage_bounds {U V n R p_min q_min p_max q_max w base : ℕ}
+/-- Canonical split-leaf header width, pre-forest offset bounds (for `leafSubBitOff`,
+`leafSpillHdrBitOff`, and the `powK` table prefix), and `LeafSubBitOffPre` for leaf `u` and any
+memory state `s` under `U ≤ 2 ^ w`. -/
+theorem canonical_leaf_stage_bounds {U V n R p_min q_min p_max q_max w base : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w)
-    {s : Memory.State} (hfr : base + totalSpaceWords h w ≤ s.frontier)
-    {scheme : DynamicMatching.Scheme (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
-      ((canonicalSchedule h).nLow (canonicalSchedule h).depth)}
-    (htab : MinimapTablesRep (canonicalTreeLayout h w base).mm (leafX (canonicalSchedule h))
-      scheme s.mem)
-    (hcl : ClmulTabRep (canonicalTreeLayout h w base).dfs.sc.clmulBase
-      (clmulChunkBits (canonicalSchedule h).cap) w s.mem)
+    (s : Memory.State)
     (u : Fin ((canonicalSchedule h).numNodes (canonicalSchedule h).depth)) :
     let P := canonicalSchedule h
     let tl := canonicalTreeLayout h w base
@@ -823,10 +820,10 @@ private theorem canonical_leaf_stage_bounds {U V n R p_min q_min p_max q_max w b
     omega
   have hwth_lt : workTmpHdrOffOf P < forestBitOffOf P :=
     (Nat.le_add_right _ _).trans_lt (canonical_workTmpHdr_bounds h).1
-  exact ⟨hsp_le.trans htab.hdrBits_le_w,
+  exact ⟨hsp_le.trans (canonicalMinimapEnv_valid h hU tl.mm.streamBase).hdrBits_le_w,
     (canonical_leafSub_bounds (w := w) (base := base) h u).trans_lt hwth_lt,
     hsp_wth.trans_lt hwth_lt, htab_wth.trans_lt hwth_lt,
-    canonical_leaf_sub_pre h hU hfr hcl u⟩
+    canonical_leaf_sub_pre h hU s u⟩
 
 /-- Reusable canonical specification for `Layout.stageLeafHdrGenProg (tl.leafStageEnv, u.val)`,
 establishing `LeafMinimapRep` at
@@ -859,7 +856,7 @@ theorem stageLeaf_canonical_spec {U V n R p_min q_min p_max q_max w base padCard
   have hwth_fbo : tl.wl.workTmpHdrOff + tl.mm.hdrBits < forestBitOffOf P :=
     (canonical_workTmpHdr_bounds h).1
   obtain ⟨hsp_w, hsub_end, hsp_end, htab_end, hl_pre⟩ :=
-    canonical_leaf_stage_bounds h hU hfr hrep.mmTabRep hrep.clmulRep u
+    canonical_leaf_stage_bounds (base := base) h hU s u
   have hpre : StageLeafHdrPre w (tl.leafStageEnv, u.val) s :=
     ⟨forestBitOffOf P, rfl,
       (canonicalMinimapReplaceLayout_valid h hU tl.mm.streamBase).subBits_le_w,
@@ -991,6 +988,14 @@ private theorem witnessRegime_depth : 3 ≤ (canonicalSchedule witnessRegime).de
   rw [show treeDepth (2 ^ (2 * witnessLogN)) r = 2 by omega, hit2] at hle
   have := witness_n0_ge
   omega
+
+/-- Closed existence witness of a `ValidRegime` with `U = 2 ^ (2 * L)`, `V = 2`, and
+`n = R = 2 ^ L` whose canonical schedule satisfies `3 ≤ depth`, for non-vacuity checks over inner
+levels `2 ≤ ℓ < depth`. -/
+theorem exists_validRegime_three_le_depth :
+    ∃ (L : ℕ) (h : ValidRegime (2 ^ (2 * L)) 2 (2 ^ L) (2 ^ L) 1 1 1 1),
+      3 ≤ (canonicalSchedule h).depth :=
+  ⟨witnessLogN, witnessRegime, witnessRegime_depth⟩
 
 /-- Closed non-vacuity check instantiating `buildNodeInnerEnv_canonical_spec`,
 `buildNodeWaitEnv_canonical_spec`, and `stageLeaf_canonical_spec` under `TreeMemRep`. -/
