@@ -32,15 +32,17 @@ A `ContinuousTimeSystem encIn encOut D` solves a function `f : α → β` (or de
    polynomially many binary-encoded rational input parameters `params a : Fin (paramDim k) → ℚ`.
    The vector field `field k` satisfies `IsElementaryFamily` and obeys the uniformity discipline
    `D`.
-2. **Uniform amplitude, rate, Jacobian `ℓ₁`, and precision bounds.** Together with
-   `IsElementaryFamily`, a system satisfies uniform bounds on parameter magnitude
+2. **Uniform amplitude, rate, Jacobian `ℓ₁`, precision, and readout-margin bounds.** Together
+   with `IsElementaryFamily`, a system satisfies uniform bounds on parameter magnitude
    (`exists_paramBound`), trajectory state amplitude (`exists_stateBound`), trajectory speed
    (`exists_speedBound`), trajectory Jacobian `ℓ₁` operator norm (`exists_jacobianL1Bound`),
    Jacobian spectral radius at every attractor (`exists_spectralBound`), and a uniform positive
-   lower bound on the precision radius (`exists_precisionLowerBound`).
+   lower bound on the precision radius (`exists_precisionLowerBound`), while `ComputesFun`
+   requires a uniform positive readout margin `η > 0` beyond `haltingRegion a`.
    These exclude unbounded absolute speeds, state magnitudes, attractor spectral radii, gated
    state-sum fast clocks `(w + δ) * G(K(x) z)`, high-gain feedforward readouts
-   `r' = (∑ x_j) * z - r`, and exponentially small `2^{-poly(L)}` threshold margins around `1 / 2`.
+   `r' = (∑ x_j) * z - r`, and exponentially small `2^{-poly(L)}` threshold margins around
+   `1 / 2`.
    A family with a vanishing rate can still accelerate up to a constant rate. Global positive
    scalar rescaling preserves normalized time (`normalizedHaltingTime_rescale_invariant`).
 3. **Uniform initialization.** The rational initial state `init a : Fin (dim k) → ℚ` is
@@ -51,8 +53,10 @@ A `ContinuousTimeSystem encIn encOut D` solves a function `f : α → β` (or de
    `trajectory a` is a forward integral curve (`IsIntegralCurveOn ... (Set.Ici 0)`) starting from
    `init a` inside a forward-invariant exponentially attracting basin `region a` containing an open
    neighborhood of `attractor a`, whose Jacobian is `Cslib.ForMathlib.Matrix.IsHurwitz` on every
-   instance. Precision radii satisfy `ε₀ ≤ precision a < 1 / 2` for a uniform constant `ε₀ > 0`.
-   Output extraction thresholds coordinates at `1 / 2` (`thresholdBits`) and applies a
+   instance. Precision radii satisfy `ε₀ ≤ precision a < 1 / 2` for a uniform constant `ε₀ > 0`,
+   and `ComputesFun` requires the quantized readout to agree with the target output on a uniform
+   `η`-thickening `Metric.closedBall (attractor a) (precision a + η)` (`η > 0`) of the halting
+   region. Output extraction thresholds coordinates at `1 / 2` (`thresholdBits`) and applies a
    `D.paramClass`-uniform discrete decoder `decode`, ruling out uncomputable readout collapse
    (`countable_CP`, `CP_ne_univ`).
 5. **Characteristic-time normalization.** A fixed reference instance `ref : α` fixes the strictly
@@ -134,8 +138,9 @@ theorem normalizedHaltingTime_rescale_invariant {d dRef : ℕ}
     characteristicTime_smul hdRef hc, div_div_div_cancel_right₀ hc.ne']
 
 /-- Per-coordinate `1 / 2`-threshold observation of a real state vector, extracting `1` bit per
-coordinate. Paired with `ContinuousTimeSystem.exists_precisionLowerBound`, this prevents resolving
-arbitrarily small margins around `1 / 2` in constant time. -/
+coordinate. Paired with `ContinuousTimeSystem.exists_precisionLowerBound` and the uniform readout
+margin in `ContinuousTimeSystem.ComputesFun`, this prevents resolving arbitrarily small margins
+around `1 / 2` in constant time. -/
 @[expose] noncomputable def thresholdBits {d : ℕ} (x : Fin d → ℝ) : List Bool :=
   List.ofFn fun i => decide (1 / 2 ≤ x i)
 
@@ -190,17 +195,15 @@ structure ContinuousTimeSystem {α β : Type} (encIn : α ↪ List Bool) (encOut
   attracts : ∀ a, AttractsExponentiallyOn (evalField (field (shape a)) (params a))
     (region a) (attractor a)
   /-- Certificate radius defining the halting neighborhood around `attractor a`. Carries no
-  uniformity requirement, and is uniformly bounded between a positive constant `ε₀`
-  (`exists_precisionLowerBound`) and `1 / 2` (`precision_lt_half`), preventing both coarse error
-  radii `≥ 1 / 2` and `2^{-poly(L)}`-resolution threshold readouts near `1 / 2` in constant
-  time. -/
+  uniformity requirement, stays strictly below `1 / 2` (`precision_lt_half`), and satisfies a
+  uniform positive lower bound `ε₀` (`exists_precisionLowerBound`). Together with the uniform
+  positive readout margin `η` in `ComputesFun`, this excludes both coarse error radii `≥ 1 / 2`
+  and `2^{-poly(L)}`-resolution threshold readouts near `1 / 2` in constant time. -/
   precision : α → ℝ
-  /-- Precision radius stays below the `1 / 2` threshold margin (excluding coarse error radii
-  `≥ 1 / 2`). -/
+  /-- Precision radius stays strictly below `1 / 2` (excluding coarse error radii `≥ 1 / 2`). -/
   precision_lt_half : ∀ a, precision a < 1 / 2
   /-- Uniform positive lower bound on the precision radius across all instances (preventing
-  `2^{-poly(L)}`-precision threshold readouts near `1 / 2` in `O(1)` time without paying
-  `log (1 / precision a)`). -/
+  vanishing halting radii that shrink toward `0` without paying `log (1 / precision a)`). -/
   exists_precisionLowerBound : ∃ ε₀ : ℝ, 0 < ε₀ ∧ ∀ a, ε₀ ≤ precision a
   /-- Designated forward ODE trajectory starting at `init a`. -/
   trajectory : ∀ a, ℝ → (Fin (dim (shape a)) → ℝ)
@@ -345,23 +348,31 @@ theorem worstCaseNormalizedTime_le_iff (S : ContinuousTimeSystem encIn encOut D)
       exact h a
     · exact hB L
 
-/-- `S` computes `f : α → β` when the quantized readout `S.readout` returns `f a` throughout the
-entire precision neighborhood `Metric.closedBall (S.attractor a) (S.precision a)` on every
-instance `a`. -/
+/-- `S` computes `f : α → β` when there is a uniform positive readout margin `η > 0` such that
+the quantized readout `S.readout` returns `f a` throughout the buffered neighborhood
+`Metric.closedBall (S.attractor a) (S.precision a + η)` around the halting region on every
+instance `a`. The uniform buffer `η > 0` prevents resolving arbitrarily small margins around
+the `1 / 2` readout threshold in constant time, whether by letting `S.precision a` approach
+`1 / 2` or by shifting `S.attractor a` toward `1 / 2 ± S.precision a`. -/
 @[expose] def ComputesFun (S : ContinuousTimeSystem encIn encOut D) (f : α → β) : Prop :=
-  ∀ a, ∀ x ∈ S.haltingRegion a, S.readout x = f a
+  ∃ η : ℝ, 0 < η ∧
+    ∀ a, ∀ x ∈ Metric.closedBall (S.attractor a) (S.precision a + η), S.readout x = f a
 
 /-- At the attractor itself, the readout returns `f a`. -/
 theorem ComputesFun.readout_attractor_eq {S : ContinuousTimeSystem encIn encOut D} {f : α → β}
     (hS : S.ComputesFun f) (a : α) :
-    S.readout (S.attractor a) = f a :=
-  hS a (S.attractor a) (Metric.mem_closedBall_self (S.precision_pos a).le)
+    S.readout (S.attractor a) = f a := by
+  obtain ⟨η, hη, hread⟩ := hS
+  exact hread a (S.attractor a) (Metric.mem_closedBall_self (by linarith [S.precision_pos a]))
 
 /-- Once `t ≥ S.haltingTimeAt a`, the readout of `S.trajectory a t` equals `f a`. -/
 theorem ComputesFun.readout_trajectory_eq {S : ContinuousTimeSystem encIn encOut D} {f : α → β}
     (hS : S.ComputesFun f) (a : α) {t : ℝ} (ht : S.haltingTimeAt a ≤ t) :
-    S.readout (S.trajectory a t) = f a :=
-  hS a _ ((S.entersAndStays_haltingTimeAt a).2 t ht)
+    S.readout (S.trajectory a t) = f a := by
+  obtain ⟨η, hη, hread⟩ := hS
+  have hmem : S.trajectory a t ∈ Metric.closedBall (S.attractor a) (S.precision a) :=
+    (S.entersAndStays_haltingTimeAt a).2 t ht
+  exact hread a _ (Metric.closedBall_subset_closedBall (by linarith) hmem)
 
 private def toNC1 (S : ContinuousTimeSystem encIn encOut ac0Discipline) :
     ContinuousTimeSystem encIn encOut nc1Discipline where

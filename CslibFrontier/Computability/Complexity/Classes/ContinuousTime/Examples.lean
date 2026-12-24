@@ -41,8 +41,11 @@ This module exercises the continuous-time model of
    parameter-speedup variants), unbounded attractor spectral rates, gated state-sum / high-gain
    feedforward readout clocks `r' = (∑ x_j) z - r` (via `exists_jacobianL1Bound`, even when all
    attractor eigenvalues equal `-1`), `AC⁰` initialization loading of `PARITY` (via
-   `ac0Discipline.initClass = LogspaceUniformAC 0`), coarse precision radii `≥ 1 / 2`, and
-   vanishing precision radii `≤ 1 / 2 ^ (L + 3)` (via `exists_precisionLowerBound`).
+   `ac0Discipline.initClass = LogspaceUniformAC 0`), coarse precision radii `≥ 1 / 2`, vanishing
+   precision radii `≤ 1 / 2 ^ (L + 3)` (via `exists_precisionLowerBound`), and vanishing
+   threshold-readout margins (both `precision w = 1 / 2 - 1 / 2 ^ (L + 3)` with `{0, 1}` attractors
+   and constant `precision w = 1 / 4` with attractors at `1 / 2 ± (1 / 4 + 1 / 2 ^ (L + 3))`, via
+   the uniform readout buffer in `ComputesFun`).
 
 3. **The maximum-finding (`MAX`) replicator flow.**
    For an instance `a : MaxInstance` (a list of `m ≥ 2` positive integers with a unique maximum
@@ -83,8 +86,9 @@ This module exercises the continuous-time model of
   `not_isElementaryFamily_sizeScaledFirstBitField`, `no_system_with_exp_auxClock`,
   `no_system_with_exp_paramClock`, `no_system_with_unbounded_spectralRate`,
   `no_system_with_gated_readoutClock`, `no_ac0_system_with_parity_init`,
-  `no_system_with_unbounded_precision`, `no_system_with_vanishing_precision`: negative
-  anti-fast-clock, uniformity, and precision checks.
+  `no_system_with_unbounded_precision`, `no_system_with_vanishing_precision`,
+  `no_system_with_vanishing_precisionMargin`, `no_system_with_vanishing_attractorMargin`: negative
+  anti-fast-clock, uniformity, precision, and readout-margin checks.
 * `Cslib.Complexity.ContinuousTime.isElementaryFamily_maxVectorField`,
   `hasFormulaDepth_ac0_maxVectorField`, `isIntegralCurveOn_maxFlow`,
   `attractsExponentiallyOn_maxBasin`, `jacobianMatrix_max`, `isHurwitz_maxJacobian`,
@@ -373,29 +377,31 @@ private noncomputable def firstBitSystem : ContinuousTimeSystem encBits encBool 
     fun w₁ w₂ h => by cases w₁ <;> cases w₂ <;> simp_all
   ref := [true]
 
+private theorem firstBit_readout_eq_of_mem_closedBall (w : List Bool) {r : ℝ} (hr : r < 1 / 2)
+    {x : Fin 1 → ℝ} (hx : x ∈ Metric.closedBall (firstBitAttractor w) r) :
+    (thresholdBits x).headD false = indicator firstBitLang w := by
+  rw [Metric.mem_closedBall, dist_eq_norm] at hx
+  have hr0 : 0 ≤ r := (norm_nonneg _).trans hx
+  have hx0 := (pi_norm_le_iff_of_nonneg hr0).mp hx 0
+  simp only [Pi.sub_apply, firstBitAttractor, firstBitParams, Real.norm_eq_abs, abs_le] at hx0
+  have hind : indicator firstBitLang w = w.headD false := by simp [indicator, firstBitLang]
+  rw [hind]
+  simp only [thresholdBits, List.ofFn_succ, List.ofFn_zero, List.headD_cons, Fin.isValue]
+  cases hb : w.headD false
+  · simp only [hb, Bool.false_eq_true, ↓reduceIte, Rat.cast_zero, sub_zero] at hx0
+    exact decide_eq_false (by linarith)
+  · simp only [hb, ↓reduceIte, Rat.cast_one] at hx0
+    exact decide_eq_true (by linarith)
+
 /-- **`firstBitLang ∈ CLOGAC0 encBits`**: the concrete 1D relaxation flow witnesses non-vacuity
 and input-reading membership in the §7 `AC⁰`-uniform logarithmic class. -/
 theorem firstBitLang_mem_CLOGAC0 : firstBitLang ∈ CLOGAC0 encBits := by
   have htau : firstBitSystem.refCharacteristicTime = 1 := by
     dsimp only [ContinuousTimeSystem.refCharacteristicTime, firstBitSystem]
     rw [jacobianMatrix_firstBitField, characteristicTime_fin_one, inv_one]
-  refine ⟨firstBitSystem, 1, 0, zero_le_one, le_rfl, ?_, ?_⟩
-  · intro w
-    dsimp only [ContinuousTimeSystem.haltingRegion, firstBitSystem]
-    intro x hx
-    have hx' : x ∈ Metric.closedBall (firstBitAttractor w) (1 / 4) := hx
-    rw [Metric.mem_closedBall, dist_eq_norm] at hx'
-    have hx0 := (pi_norm_le_iff_of_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 4)).mp hx' 0
-    simp only [Pi.sub_apply, firstBitAttractor, firstBitParams, Real.norm_eq_abs, abs_le] at hx0
-    change (thresholdBits x).headD false = indicator firstBitLang w
-    have hind : indicator firstBitLang w = w.headD false := by simp [indicator, firstBitLang]
-    rw [hind]
-    simp only [thresholdBits, List.ofFn_succ, List.ofFn_zero, List.headD_cons, Fin.isValue]
-    cases hb : w.headD false
-    · simp only [hb, Bool.false_eq_true, ↓reduceIte, Rat.cast_zero, sub_zero] at hx0
-      exact decide_eq_false (by linarith)
-    · simp only [hb, ↓reduceIte, Rat.cast_one] at hx0
-      exact decide_eq_true (by linarith)
+  refine ⟨firstBitSystem, 1, 0, zero_le_one, le_rfl, ⟨1 / 8, by norm_num, ?_⟩, ?_⟩
+  · intro w x hx
+    exact firstBit_readout_eq_of_mem_closedBall w (by norm_num : (1 / 4 : ℝ) + 1 / 8 < 1 / 2) hx
   · intro w
     rw [ContinuousTimeSystem.normalizedHaltingTime, htau, div_one, one_mul, add_zero]
     have hlog2 : Real.log 2 ≤ Real.log (((encBits w).length : ℝ) + 2) :=
@@ -695,6 +701,20 @@ theorem no_system_with_unbounded_precision (D : UniformityDiscipline) :
   norm_num at h1
   linarith
 
+private theorem exists_inv_two_pow_add_three_lt {ε : ℝ} (hε : 0 < ε) :
+    ∃ n : ℕ, 1 / (2 : ℝ) ^ (n + 3) < ε := by
+  obtain ⟨n, hn⟩ := exists_nat_gt ε⁻¹
+  refine ⟨n, ?_⟩
+  have hlt : (n : ℝ) < (2 : ℝ) ^ (n + 3) := by
+    have hnat : n < 2 ^ (n + 3) := lt_trans Nat.lt_two_pow_self
+      (Nat.pow_lt_pow_right (by omega) (by omega))
+    exact_mod_cast hnat
+  have hpos : (0 : ℝ) < (2 : ℝ) ^ (n + 3) := by positivity
+  rw [div_lt_iff₀ hpos]
+  have hmul : 1 < ε * (n : ℝ) := by
+    simpa [mul_inv_cancel₀ hε.ne'] using mul_lt_mul_of_pos_left hn hε
+  nlinarith
+
 /-- Semantic precision-floor check: no `ContinuousTimeSystem` can shrink its precision radius
 exponentially (`precision w ≤ 1 / 2 ^ (w.length + 3)`), because `exists_precisionLowerBound`
 enforces a uniform positive radius floor `ε₀ > 0`. -/
@@ -703,21 +723,125 @@ theorem no_system_with_vanishing_precision (D : UniformityDiscipline) :
       ∀ w : List Bool, S.precision w ≤ 1 / (2 : ℝ) ^ (w.length + 3) := by
   rintro ⟨S, hprec⟩
   obtain ⟨ε₀, hε₀, hlo⟩ := S.exists_precisionLowerBound
-  obtain ⟨n, hn⟩ := exists_nat_gt ε₀⁻¹
+  obtain ⟨n, hinv⟩ := exists_inv_two_pow_add_three_lt hε₀
   have h1 := hlo (List.replicate n true)
   have h2 := hprec (List.replicate n true)
   rw [List.length_replicate] at h2
-  have hlt : (n : ℝ) < (2 : ℝ) ^ (n + 3) := by
-    have hnat : n < 2 ^ (n + 3) := lt_trans Nat.lt_two_pow_self
-      (Nat.pow_lt_pow_right (by omega) (by omega))
-    exact_mod_cast hnat
-  have hpos : (0 : ℝ) < (2 : ℝ) ^ (n + 3) := by positivity
-  have hinv : 1 / (2 : ℝ) ^ (n + 3) < ε₀ := by
-    rw [div_lt_iff₀ hpos]
-    have hmul : 1 < ε₀ * (n : ℝ) := by
-      simpa [mul_inv_cancel₀ hε₀.ne'] using mul_lt_mul_of_pos_left hn hε₀
-    nlinarith
   linarith
+
+private theorem not_computesFun_of_vanishing_coord0_margin {D : UniformityDiscipline}
+    (S : ContinuousTimeSystem encBits encBool D) (f : List Bool → Bool)
+    (hdec : S.decode = fun bs => bs.headD false)
+    (hgap : ∀ w : List Bool,
+      (if f w then S.attractor w ⟨0, S.dim_pos _⟩ - 1 / 2
+        else 1 / 2 - S.attractor w ⟨0, S.dim_pos _⟩) - S.precision w ≤
+        1 / (2 : ℝ) ^ (w.length + 3)) :
+    ¬ S.ComputesFun f := by
+  rintro ⟨η, hη, hread⟩
+  obtain ⟨n, hinv⟩ := exists_inv_two_pow_add_three_lt hη
+  let w : List Bool := List.replicate n true
+  let i0 : Fin (S.dim (S.shape w)) := ⟨0, S.dim_pos _⟩
+  have hgw := hgap w
+  rw [List.length_replicate] at hgw
+  have hrad : 0 ≤ S.precision w + η := by linarith [S.precision_pos w]
+  have hhead (x : Fin (S.dim (S.shape w)) → ℝ) : S.readout x = decide (1 / 2 ≤ x i0) := by
+    rw [ContinuousTimeSystem.readout, hdec]
+    dsimp only
+    rw [List.headD_eq_head?, List.head?_eq_getElem?, thresholdBits, List.getElem?_ofFn,
+      dite_eq_left (S.dim_pos _), Option.getD_some]
+  have hball (v : ℝ) (hv : |v - S.attractor w i0| ≤ S.precision w + η) :
+      Function.update (S.attractor w) i0 v ∈
+        Metric.closedBall (S.attractor w) (S.precision w + η) := by
+    rw [Metric.mem_closedBall, dist_eq_norm, pi_norm_le_iff_of_nonneg hrad]
+    intro i
+    by_cases hi : i = i0
+    · subst hi
+      simpa [Real.norm_eq_abs] using hv
+    · simp [Function.update_of_ne hi, hrad]
+  cases hf : f w
+  · simp only [hf, Bool.false_eq_true, ↓reduceIte] at hgw
+    let x := Function.update (S.attractor w) i0 (S.attractor w i0 + (S.precision w + η))
+    have hrx : S.readout x = false := by
+      rw [← hf]
+      exact hread w x (hball _ (by rw [add_sub_cancel_left, abs_of_nonneg hrad]))
+    have htrue : S.readout x = true := by
+      rw [hhead]
+      refine decide_eq_true ?_
+      simp only [x, Function.update_self]
+      linarith
+    exact Bool.false_ne_true (hrx.symm.trans htrue)
+  · simp only [hf, ↓reduceIte] at hgw
+    let x := Function.update (S.attractor w) i0 (S.attractor w i0 - (S.precision w + η))
+    have hrx : S.readout x = true := by
+      rw [← hf]
+      exact hread w x (hball _ (by rw [sub_sub_cancel_left, abs_neg, abs_of_nonneg hrad]))
+    have hfalse : S.readout x = false := by
+      rw [hhead]
+      refine decide_eq_false ?_
+      simp only [x, Function.update_self]
+      linarith
+    exact Bool.false_ne_true (hfalse.symm.trans hrx)
+
+/-- Semantic threshold-margin check 1: no `ContinuousTimeSystem` with coordinate-0 threshold
+readout and `{0, 1}`-valued attractors can let its precision radius approach `1 / 2` as
+`1 / 2 - 1 / 2 ^ (w.length + 3)` and still satisfy `ComputesFun`. -/
+theorem no_system_with_vanishing_precisionMargin (D : UniformityDiscipline)
+    (f : List Bool → Bool) :
+    ¬ ∃ S : ContinuousTimeSystem encBits encBool D,
+      S.decode = (fun bs => bs.headD false) ∧
+      (∀ w, S.attractor w ⟨0, S.dim_pos _⟩ = if f w then 1 else 0) ∧
+      (∀ w, S.precision w = 1 / 2 - 1 / (2 : ℝ) ^ (w.length + 3)) ∧
+      S.ComputesFun f := by
+  rintro ⟨S, hdec, hatt, hprec, hcomp⟩
+  refine not_computesFun_of_vanishing_coord0_margin S f hdec (fun w => ?_) hcomp
+  rw [hatt w, hprec w]
+  cases f w <;> norm_num
+
+/-- Semantic threshold-margin check 2: even with constant precision `1 / 4`, no
+`ContinuousTimeSystem` with coordinate-0 threshold readout can place its coordinate-0 attractors at
+`1 / 2 ± (1 / 4 + 1 / 2 ^ (w.length + 3))` and still satisfy `ComputesFun`. -/
+theorem no_system_with_vanishing_attractorMargin (D : UniformityDiscipline)
+    (f : List Bool → Bool) :
+    ¬ ∃ S : ContinuousTimeSystem encBits encBool D,
+      S.decode = (fun bs => bs.headD false) ∧
+      (∀ w, S.precision w = 1 / 4) ∧
+      (∀ w, S.attractor w ⟨0, S.dim_pos _⟩ =
+        if f w then 1 / 2 + (1 / 4 + 1 / (2 : ℝ) ^ (w.length + 3))
+        else 1 / 2 - (1 / 4 + 1 / (2 : ℝ) ^ (w.length + 3))) ∧
+      S.ComputesFun f := by
+  rintro ⟨S, hdec, hprec, hatt, hcomp⟩
+  refine not_computesFun_of_vanishing_coord0_margin S f hdec (fun w => ?_) hcomp
+  rw [hatt w, hprec w]
+  cases f w <;> norm_num
+
+/-- Concrete separation witness for `ComputesFun`'s uniform readout margin: modifying
+`firstBitSystem` to set `precision w = 1 / 2 - 1 / 2 ^ (w.length + 3)` yields a valid
+`ContinuousTimeSystem` whose readout agrees with `indicator firstBitLang` on every
+`haltingRegion w`, yet which fails `ComputesFun (indicator firstBitLang)`. -/
+private example :
+    ∃ S : ContinuousTimeSystem encBits encBool ac0Discipline,
+      (∀ w, ∀ x ∈ S.haltingRegion w, S.readout x = indicator firstBitLang w) ∧
+      ¬ S.ComputesFun (indicator firstBitLang) := by
+  let S : ContinuousTimeSystem encBits encBool ac0Discipline :=
+    { firstBitSystem with
+      precision := fun w => 1 / 2 - 1 / (2 : ℝ) ^ (w.length + 3)
+      precision_lt_half := fun w => by
+        have hpos : (0 : ℝ) < 1 / (2 : ℝ) ^ (w.length + 3) := by positivity
+        linarith
+      exists_precisionLowerBound := ⟨3 / 8, by norm_num, fun w => by
+        have hpow : (8 : ℝ) ≤ (2 : ℝ) ^ (w.length + 3) := by
+          exact_mod_cast (show 2 ^ 3 ≤ 2 ^ (w.length + 3) from
+            Nat.pow_le_pow_right (by omega) (by omega))
+        have hdiv : 1 / (2 : ℝ) ^ (w.length + 3) ≤ 1 / 8 :=
+          one_div_le_one_div_of_le (by norm_num) hpow
+        linarith⟩ }
+  refine ⟨S, fun w x hx => ?_, ?_⟩
+  · exact firstBit_readout_eq_of_mem_closedBall w (S.precision_lt_half w) hx
+  · exact not_computesFun_of_vanishing_coord0_margin S (indicator firstBitLang) rfl fun w => by
+      have hind : indicator firstBitLang w = w.headD false := by simp [indicator, firstBitLang]
+      rw [hind]
+      dsimp only [S, firstBitSystem, firstBitAttractor, firstBitParams]
+      cases w.headD false <;> norm_num
 
 /-! ### Part 3: The `MAX` replicator flow -/
 
@@ -1467,18 +1591,21 @@ matching `ContinuousTimeSystem.readout` with decoder `List.findIdx id`. -/
 @[expose] noncomputable def maxReadout {m : ℕ} (x : Fin m → ℝ) : ℕ :=
   (thresholdBits x).findIdx id
 
-/-- On the `1 / 4`-precision neighborhood of `Pi.single k 1`, `maxReadout` recovers `k.val`. -/
-theorem maxReadout_eq_of_mem_closedBall {m : ℕ} (k : Fin m) {x : Fin m → ℝ}
-    (hx : x ∈ Metric.closedBall (Pi.single (M := fun _ => ℝ) k (1 : ℝ)) (1 / 4)) :
+/-- On any closed ball of radius `r < 1 / 2` around `Pi.single k 1`, `maxReadout` recovers
+`k.val`. -/
+theorem maxReadout_eq_of_mem_closedBall {m : ℕ} (k : Fin m) {r : ℝ} (hr : r < 1 / 2)
+    {x : Fin m → ℝ}
+    (hx : x ∈ Metric.closedBall (Pi.single (M := fun _ => ℝ) k (1 : ℝ)) r) :
     maxReadout x = k.val := by
   rw [Metric.mem_closedBall, dist_eq_norm] at hx
-  have hcoord (i : Fin m) : |x i - Pi.single (M := fun _ => ℝ) k (1 : ℝ) i| ≤ 1 / 4 := by
-    simpa [Real.norm_eq_abs] using
-      (pi_norm_le_iff_of_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 4)).mp hx i
+  have hr0 : 0 ≤ r := (norm_nonneg _).trans hx
+  have hcoord (i : Fin m) : |x i - Pi.single (M := fun _ => ℝ) k (1 : ℝ) i| ≤ r := by
+    simpa [Real.norm_eq_abs] using (pi_norm_le_iff_of_nonneg hr0).mp hx i
   have hk_true : decide (1 / 2 ≤ x k) = true :=
     decide_eq_true (by linarith [(abs_le.mp (by simpa using hcoord k)).1])
   have hother (j : Fin m) (hjk : j ≠ k) : decide (1 / 2 ≤ x j) = false :=
-    decide_eq_false (by linarith [(abs_le.mp (by simpa [Pi.single_eq_of_ne hjk] using hcoord j)).2])
+    decide_eq_false (by
+      linarith [(abs_le.mp (by simpa [Pi.single_eq_of_ne hjk] using hcoord j)).2])
   unfold maxReadout thresholdBits
   rw [List.findIdx_eq (by simp [k.isLt])]
   refine ⟨by simpa using hk_true, fun j hj => ?_⟩
@@ -1606,12 +1733,12 @@ private theorem max_cast_integralCurve (a : MaxInstance) (c : Fin a.entries.leng
   exact isIntegralCurveOn_maxTrajectory a.two_le_length c
 
 private theorem max_cast_readout (a : MaxInstance) {n : ℕ} (hn : n = a.entries.length)
-    (x : Fin n → ℝ)
+    {r : ℝ} (hr : r < 1 / 2) (x : Fin n → ℝ)
     (hx : x ∈ Metric.closedBall
-      (fun i : Fin n => Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast hn i)) (1 / 4)) :
+      (fun i : Fin n => Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast hn i)) r) :
     maxReadout x = a.maxIdx.val := by
   subst hn
-  exact maxReadout_eq_of_mem_closedBall a.maxIdx hx
+  exact maxReadout_eq_of_mem_closedBall a.maxIdx hr hx
 
 private theorem max_cast_haltingTime (a : MaxInstance) (c : Fin a.entries.length → ℚ)
     (hc_gap : ∀ j ≠ a.maxIdx, c j + 1 ≤ c a.maxIdx) {n : ℕ} (hn : n = a.entries.length) :
@@ -1789,14 +1916,15 @@ private noncomputable def maxSystemCore {β : Type} {encOut : β ↪ List Bool}
     maxShape_uniform maxIndicatorParams_uniform maxInit_uniform maxRefInstance decode hdec
 
 private theorem maxZero_readout (a : MaxInstance) {n : ℕ} (hn : n = a.entries.length)
-    (x : Fin n → ℝ)
+    {r : ℝ} (hr : r < 1 / 2) (x : Fin n → ℝ)
     (hx : x ∈ Metric.closedBall
-      (fun i : Fin n => Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast hn i)) (1 / 4)) :
+      (fun i : Fin n => Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast hn i)) r) :
     (thresholdBits x).headD false = indicator maxZeroLang a := by
   subst hn
   have h0 : 0 < a.entries.length := by have := a.two_le_length; omega
   rw [Metric.mem_closedBall, dist_eq_norm] at hx
-  have hx0 := (pi_norm_le_iff_of_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 4)).mp hx ⟨0, h0⟩
+  have hr0 : 0 ≤ r := (norm_nonneg _).trans hx
+  have hx0 := (pi_norm_le_iff_of_nonneg hr0).mp hx ⟨0, h0⟩
   simp only [Pi.sub_apply, Fin.cast_refl, id_eq, Real.norm_eq_abs, abs_le] at hx0
   have hhead : (thresholdBits x).headD false = decide (1 / 2 ≤ x ⟨0, h0⟩) := by
     rw [List.headD_eq_head?, List.head?_eq_getElem?, thresholdBits, List.getElem?_ofFn,
@@ -1834,11 +1962,13 @@ private theorem max_normalizedHaltingTime_le {α β : Type} {encIn : α ↪ List
 private theorem mkMaxSystem_mem_FCLOG {α β : Type} {encIn : α ↪ List Bool}
     {encOut : β ↪ List Bool} (S : ContinuousTimeSystem encIn encOut nc1Discipline)
     (toMax : α → MaxInstance) (f : α → β) (htau : S.refCharacteristicTime = 1)
-    (hread : ∀ a x, x ∈ S.haltingRegion a → S.readout x = f a)
+    (hread : ∀ a x, x ∈ Metric.closedBall (S.attractor a) (S.precision a + 1 / 8) →
+      S.readout x = f a)
     (hhalt : ∀ a, S.haltingTimeAt a ≤ Real.log (4 * ((toMax a).entries.length : ℝ)))
     (hlen : ∀ a, (toMax a).entries.length ≤ (encIn a).length) :
     f ∈ FCLOG encIn encOut :=
-  ⟨S, 1, Real.log 4, zero_le_one, Real.log_nonneg (by norm_num), hread, fun a =>
+  ⟨S, 1, Real.log 4, zero_le_one, Real.log_nonneg (by norm_num),
+    ⟨1 / 8, by norm_num, hread⟩, fun a =>
     max_normalizedHaltingTime_le S a (toMax a).entries.length
       (by have := (toMax a).two_le_length; omega) htau (hhalt a) (hlen a)⟩
 
@@ -1851,7 +1981,8 @@ theorem boundedMaxIndex_mem_FCLOG (B : ℕ) (hB : 2 ≤ B) :
     boundedMaxIndexFun B ∈ FCLOG (encBoundedMaxInstance B) encNat :=
   mkMaxSystem_mem_FCLOG (boundedMaxSystemCore B hB (fun bs => bs.findIdx id) maxDecode_uniform)
     BoundedMaxInstance.toMaxInstance (boundedMaxIndexFun B) characteristicTime_maxRefJacobian
-    (fun a x hx => max_cast_readout a.toMaxInstance (max_length_eq a.toMaxInstance) x hx)
+    (fun a x hx => max_cast_readout a.toMaxInstance (max_length_eq a.toMaxInstance)
+      (by norm_num : (1 / 4 : ℝ) + 1 / 8 < 1 / 2) x hx)
     (fun a => max_cast_haltingTime a.toMaxInstance (maxParams a.toMaxInstance)
       (maxParams_hcGap a.toMaxInstance) (max_length_eq a.toMaxInstance))
     (fun a => Turing.MultiTapeTM.length_le_length_encList encIntBin a.entries)
@@ -1866,7 +1997,8 @@ theorem boundedMaxZeroLang_mem_CLOG (B : ℕ) (hB : 2 ≤ B) :
     (fun a x hx => by
       have hind : indicator (boundedMaxZeroLang B) a = indicator maxZeroLang a.toMaxInstance := by
         by_cases h : a.maxIdx.val = 0 <;> simp [indicator, boundedMaxZeroLang, maxZeroLang, h]
-      exact (maxZero_readout a.toMaxInstance (max_length_eq a.toMaxInstance) x hx).trans hind.symm)
+      exact (maxZero_readout a.toMaxInstance (max_length_eq a.toMaxInstance)
+        (by norm_num : (1 / 4 : ℝ) + 1 / 8 < 1 / 2) x hx).trans hind.symm)
     (fun a => max_cast_haltingTime a.toMaxInstance (maxParams a.toMaxInstance)
       (maxParams_hcGap a.toMaxInstance) (max_length_eq a.toMaxInstance))
     (fun a => Turing.MultiTapeTM.length_le_length_encList encIntBin a.entries)
@@ -1880,7 +2012,8 @@ halting time `O(log (L + 2))`) and places `maxIndexFun` unconditionally in
 theorem maxIndex_mem_FCLOG : maxIndexFun ∈ FCLOG encMaxInstance encNat :=
   mkMaxSystem_mem_FCLOG (maxSystemCore (fun bs => bs.findIdx id) maxDecode_uniform)
     id maxIndexFun characteristicTime_maxRefIndicatorJacobian
-    (fun a x hx => max_cast_readout a (max_length_eq a) x hx)
+    (fun a x hx => max_cast_readout a (max_length_eq a)
+      (by norm_num : (1 / 4 : ℝ) + 1 / 8 < 1 / 2) x hx)
     (fun a => max_cast_haltingTime a (maxIndicatorParams a) (indicator_hcGap a)
       (max_length_eq a))
     (fun a => Turing.MultiTapeTM.length_le_length_encList encIntBin a.entries)
@@ -1892,7 +2025,8 @@ unique-maximum indicator in `nc1Discipline.paramClass = LogspaceUniformNC 1`. -/
 theorem maxZeroLang_mem_CLOG : maxZeroLang ∈ CLOG encMaxInstance :=
   mkMaxSystem_mem_FCLOG (maxSystemCore (fun bs => bs.headD false) maxHead_uniform)
     id (indicator maxZeroLang) characteristicTime_maxRefIndicatorJacobian
-    (fun a x hx => maxZero_readout a (max_length_eq a) x hx)
+    (fun a x hx => maxZero_readout a (max_length_eq a)
+      (by norm_num : (1 / 4 : ℝ) + 1 / 8 < 1 / 2) x hx)
     (fun a => max_cast_haltingTime a (maxIndicatorParams a) (indicator_hcGap a)
       (max_length_eq a))
     (fun a => Turing.MultiTapeTM.length_le_length_encList encIntBin a.entries)
