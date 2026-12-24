@@ -30,14 +30,19 @@ non-vacuity witnesses exercising all six modules under
 1. **L1 RFC 10024 / RFC 9954 wire framing & ordering**: exact group codepoints (`0x11EC`, `0x11EB`,
    `0x11ED`), exact hybrid share lengths (`1216`/`1120`/`64`, `1249`/`1153`/`64`,
    `1665`/`1665`/`80`), `encodeClientKeyShare`/`decodeClientKeyShare` and
-   `encodeServerKeyShare`/`decodeServerKeyShare` round-trips and wrong-length rejection, and
-   `combineSharedSecret` PQ-first (`X25519MLKEM768`) vs Trad-first (`SecP256r1MLKEM768`) ordering.
+   `encodeServerKeyShare`/`decodeServerKeyShare` round-trips and wrong-length rejection, RFC 8446
+   §4.2.8 `encodeKeyShareEntry` `1..65535` length bounds (rejecting empty and 65536-byte shares),
+   and `combineSharedSecret` PQ-first (`X25519MLKEM768`) vs Trad-first (`SecP256r1MLKEM768`)
+   ordering.
 2. **L1 SHA-256 TLS 1.3 hybrid key-schedule vectors**: exact RFC 8448 empty-transcript hash,
-   early secret, and derived early secret, `tls13ExpandLabelSHA256` boundary checks (`L = 0` and
-   `L = 8160` vs over-limit `L = 8161` and `L = 8224`), `tls13HybridKeyScheduleSHA256` rejection
-   on 256-byte transcript hashes, plus full 10-secret `tls13HybridKeyScheduleSHA256` vectors for
-   both `X25519MLKEM768` and `SecP256r1MLKEM768`, together with 1-bit tamper checks on `ssPQ`,
-   `ssTrad`, `thHs`, and `thAp`.
+   early secret, and derived early secret, RFC 8446 §7.1 `encodeHkdfLabel` /
+   `tls13DeriveSecretSHA256` empty-label and 32-byte digest checks, `tls13ExpandLabelSHA256`
+   boundary checks (`L = 0` and `L = 8160` vs over-limit `L = 8161` and `L = 8224`),
+   `tls13HybridKeyScheduleSHA256` rejection on empty/off-length shared secrets, cross-component
+   boundary shifts, cross-group length confusion, and non-32-byte transcript hashes, plus full
+   10-secret `tls13HybridKeyScheduleSHA256` vectors for `X25519MLKEM768` and `SecP256r1MLKEM768`,
+   positive `SecP384r1MLKEM1024` (48-byte traditional secret) and non-empty PSK acceptance, and
+   1-bit tamper checks on `ssPQ`, `ssTrad`, `thHs`, and `thAp`.
 3. **L1 `CertificateVerify` role separation and custom identity-bound contexts**: RFC 8446 §4.4.3
    `roleCertVerifyInput` server compatibility and client/server separation, plus library-defined
    custom `encodeRoleBoundContext` and `encodeExternalPskContext` anti-reflection checks.
@@ -119,12 +124,43 @@ theorem rfc10024_keyShareEntry_framing :
       some [0x11, 0xEC, 0x00, 0x04, 0xDE, 0xAD, 0xBE, 0xEF] := by
   decide +kernel
 
+/-- RFC 8446 §4.2.8 `KeyShareEntry` length bounds (`opaque key_exchange<1..2^16-1>`): empty shares
+are rejected for every hybrid group, 1-byte and 65535-byte shares succeed, and 65536-byte shares
+are rejected. -/
+theorem rfc8446_keyShareEntry_length_bounds :
+    (∀ g : HybridNamedGroup, encodeKeyShareEntry g [] = none) ∧
+    encodeKeyShareEntry .x25519MLKEM768 [0x01] = some [0x11, 0xEC, 0x00, 0x01, 0x01] ∧
+    (encodeKeyShareEntry .x25519MLKEM768 (List.replicate 65535 0)).isSome = true ∧
+    encodeKeyShareEntry .x25519MLKEM768 (List.replicate 65536 0) = none := by
+  refine ⟨fun g => by cases g <;> decide +kernel, by decide +kernel, ?_, ?_⟩
+  · exact (encodeKeyShareEntry_isSome_iff .x25519MLKEM768 (List.replicate 65535 0)).mpr
+      (by simp only [List.length_replicate]; decide)
+  · exact Option.not_isSome_iff_eq_none.mp fun h => by
+      have := (encodeKeyShareEntry_isSome_iff .x25519MLKEM768 (List.replicate 65536 0)).mp h
+      simp only [List.length_replicate] at this
+      omega
+
 /-! ## 2. L1 RFC 8446 / RFC 9954 / RFC 10024 SHA-256 Hybrid Key-Schedule Vectors -/
 
 theorem rfc8446_hkdfLabel_derived :
     encodeHkdfLabel 32 (asciiBytes "derived") [] =
       some [0x00, 0x20, 0x0d, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20,
         0x64, 0x65, 0x72, 0x69, 0x76, 0x65, 0x64, 0x00] := by
+  decide +kernel
+
+/-- RFC 8446 §7.1 `HkdfLabel` (`opaque label<7..255>`) and `Derive-Secret` (`HashLen = 32`)
+bounds: empty labels and non-32-byte transcript hashes are rejected, while a 1-byte label encodes
+with wire length `7`. -/
+theorem rfc8446_hkdfLabel_and_deriveSecret_bounds :
+    encodeHkdfLabel 32 [] [] = none ∧
+    encodeHkdfLabel 32 [0x61] [] =
+      some [0x00, 0x20, 0x07, 0x74, 0x6c, 0x73, 0x31, 0x33, 0x20, 0x61, 0x00] ∧
+    tls13ExpandLabelSHA256 (List.replicate 32 0) [] (List.replicate 32 0) 32 = none ∧
+    tls13DeriveSecretSHA256 (List.replicate 32 0) (asciiBytes "derived") [] = none ∧
+    tls13DeriveSecretSHA256 (List.replicate 32 0) (asciiBytes "derived") (List.replicate 31 0) =
+      none ∧
+    tls13DeriveSecretSHA256 (List.replicate 32 0) (asciiBytes "derived") (List.replicate 33 0) =
+      none := by
   decide +kernel
 
 private def vecEmptyHash : List Byte :=
@@ -250,6 +286,71 @@ theorem tls13HybridKeySchedule_tamper_checks :
     (tls13HybridKeyScheduleSHA256 .x25519MLKEM768 [] vecSsPQ vecSsTrad vecThHs thAp').map
         (fun ks => ks.clientAppTrafficSecret != vecX25519CATS) = some true := by
   decide +kernel
+
+/-- Regression tests for RFC 9954 §3.3 / RFC 10024 / RFC 8446 §7.1 length validation in
+`tls13HybridKeyScheduleSHA256`: rejects empty inputs, cross-component boundary shifts, off-length
+transcripts, and cross-group `SecP256r1MLKEM768` / `SecP384r1MLKEM1024` length confusion, while
+accepting canonical `SecP384r1MLKEM1024` (`32B` PQ + `48B` traditional) and non-empty PSKs and
+preserving fixed-group shared-secret injectivity on accepted inputs. -/
+theorem tls13HybridKeySchedule_length_validation :
+    (∀ g : HybridNamedGroup, tls13HybridKeyScheduleSHA256 g [] [] [] [] [] = none) ∧
+    (∀ (g : HybridNamedGroup) (psk ssPQ ssTrad thHs thAp : List Byte),
+      tls13HybridKeyScheduleSHA256 g psk (combineSharedSecret g ssPQ ssTrad) [] thHs thAp = none ∧
+      tls13HybridKeyScheduleSHA256 g psk [] (combineSharedSecret g ssPQ ssTrad) thHs thAp =
+        none) ∧
+    (∀ (psk a b thHs thAp : List Byte),
+      ¬ ((tls13HybridKeyScheduleSHA256 .secP256r1MLKEM768 psk a b thHs thAp).isSome ∧
+        (tls13HybridKeyScheduleSHA256 .secP384r1MLKEM1024 psk a b thHs thAp).isSome)) ∧
+    (∀ (g : HybridNamedGroup) (psk pq₁ trad₁ pq₂ trad₂ thHs thAp : List Byte)
+      (ks₁ ks₂ : TLS13KeySchedule (List Byte)),
+      tls13HybridKeyScheduleSHA256 g psk pq₁ trad₁ thHs thAp = some ks₁ →
+      tls13HybridKeyScheduleSHA256 g psk pq₂ trad₂ thHs thAp = some ks₂ →
+      combineSharedSecret g pq₁ trad₁ = combineSharedSecret g pq₂ trad₂ →
+      pq₁ = pq₂ ∧ trad₁ = trad₂) ∧
+    (tls13HybridKeyScheduleSHA256 .x25519MLKEM768 [] [] (vecSsPQ ++ vecSsTrad) vecThHs vecThAp =
+        none ∧
+      tls13HybridKeyScheduleSHA256 .x25519MLKEM768 [] (vecSsPQ ++ vecSsTrad) [] vecThHs vecThAp =
+        none ∧
+      tls13HybridKeyScheduleSHA256 .x25519MLKEM768 [] (List.replicate 31 0x11)
+        (List.replicate 33 0x22) vecThHs vecThAp = none ∧
+      tls13HybridKeyScheduleSHA256 .x25519MLKEM768 [] vecSsPQ vecSsTrad
+        (List.replicate 31 0xAA) vecThAp = none ∧
+      tls13HybridKeyScheduleSHA256 .x25519MLKEM768 [] vecSsPQ vecSsTrad vecThHs
+        (List.replicate 33 0xBB) = none ∧
+      tls13HybridKeyScheduleSHA256 .secP384r1MLKEM1024 [] vecSsPQ vecSsTrad vecThHs vecThAp =
+        none ∧
+      tls13HybridKeyScheduleSHA256 .secP256r1MLKEM768 [] vecSsPQ (List.replicate 48 0x22)
+        vecThHs vecThAp = none ∧
+      tls13HybridKeyScheduleSHA256 .x25519MLKEM768 [] vecSsPQ (List.replicate 48 0x22)
+        vecThHs vecThAp = none) ∧
+    ((tls13HybridKeyScheduleSHA256 .secP384r1MLKEM1024 [] vecSsPQ (List.replicate 48 0x22)
+        vecThHs vecThAp).map (fun ks => ks.handshakeSecret.length) = some 32 ∧
+      (tls13HybridKeyScheduleSHA256 .secP384r1MLKEM1024 [0x42] vecSsPQ (List.replicate 48 0x22)
+        vecThHs vecThAp).isSome = true) := by
+  refine ⟨?_, ?_, ?_, ?_, by decide +kernel, ?_⟩
+  · intro g
+    cases g <;> decide +kernel
+  · intro g psk ssPQ ssTrad thHs thAp
+    constructor <;> exact Option.not_isSome_iff_eq_none.mp fun h => by
+      have h' := (tls13HybridKeyScheduleSHA256_isSome_iff ..).mp h
+      cases g <;> simp [HybridNamedGroup.pqSsLen, HybridNamedGroup.tradSsLen] at h'
+  · rintro psk a b thHs thAp ⟨h1, h2⟩
+    have h1' := (tls13HybridKeyScheduleSHA256_isSome_iff ..).mp h1
+    have h2' := (tls13HybridKeyScheduleSHA256_isSome_iff ..).mp h2
+    simp only [HybridNamedGroup.tradSsLen] at h1' h2'
+    omega
+  · intro g psk pq₁ trad₁ pq₂ trad₂ thHs thAp ks₁ ks₂ h₁ h₂ hcomb
+    have h₁' := (tls13HybridKeyScheduleSHA256_isSome_iff g psk pq₁ trad₁ thHs thAp).mp
+      (Option.isSome_iff_exists.mpr ⟨ks₁, h₁⟩)
+    have h₂' := (tls13HybridKeyScheduleSHA256_isSome_iff g psk pq₂ trad₂ thHs thAp).mp
+      (Option.isSome_iff_exists.mpr ⟨ks₂, h₂⟩)
+    exact combineSharedSecret_injective (h₁'.1.trans h₂'.1.symm) (h₁'.2.1.trans h₂'.2.1.symm) hcomb
+  · refine ⟨?_, ?_⟩
+    · simp [HybridNamedGroup.pqSsLen, HybridNamedGroup.tradSsLen, vecSsPQ, vecThHs, vecThAp]
+    · exact (tls13HybridKeyScheduleSHA256_isSome_iff ..).mpr
+        ⟨by simp [vecSsPQ, HybridNamedGroup.pqSsLen],
+          by simp [HybridNamedGroup.tradSsLen],
+          by simp [vecThHs], by simp [vecThAp]⟩
 
 /-! ## 3. L1 `CertificateVerify` Role Separation and Custom Context Checks (kernel-checked) -/
 
