@@ -35,12 +35,16 @@ Concrete positive, negative, and boundary witnesses verifying:
      produces 32-byte epoch secrets, differs from XOR on `joinerSecret`, and separates distinct
      `GroupContext` epochs on both `joinerSecret` and `applicationSecret` (kernel-checked via
      `decide +kernel`).
-4. **Double Ratchet `chainKDF` exercise:**
+4. **Double Ratchet `chainKDF` and `pcsKeyRecoveryExperiment` liveness checks:**
    * `DoubleRatchetScheme.asymmetricStep` genuinely invokes `chainKDF` (advancing `chainKey`,
      deriving `senderMsgKey`, setting `msgIndex := 1`, and synchronizing with subsequent
      `symmetricChain` steps), and two schemes differing only in `chainKDF` yield distinct outputs.
    * Both `wordFSRealGame` and `wordPCSRealGame` genuinely invoke `chainKDF`: changing only
      `chainKDF` flips the game output from `PMF.pure true` to `PMF.pure false`.
+   * `pcsKeyRecoveryExperiment` awards probability `1` against a reject-all `DoubleRatchetScheme`
+     (`eval_pcsKeyRecoveryExperiment_of_receive_none`) while evaluating honestly on a correct KEM
+     Double Ratchet (`eval_pcsKeyRecoveryExperiment_ofKEM`), where a wrong guess yields
+     `PMF.pure false`.
 -/
 
 -- This module checks the exported Messaging API and exports no test fixtures.
@@ -431,5 +435,36 @@ theorem wordFS_wordPCS_realGames_depend_on_chainKDF :
   refine ⟨?_, ?_, ?_, ?_⟩ <;>
     simp [wordFSRealGame, wordPCSRealGame, wordChainKDF, detKeyGen, detEncaps,
       checkHeadTrueFS, checkHeadTruePCS, pmf_norm, PMF.map, PMF.bind_const]
+
+/-- External-caller liveness and soundness witness for `pcsKeyRecoveryExperiment`: a reject-all
+Double Ratchet awards `PMF.pure true` (`Game.succProbability = 1`) to every adversary, whereas on
+a correct KEM Double Ratchet an incorrect guess yields `PMF.pure false` (`Game.succProbability = 0`)
+and the matching guess yields `PMF.pure true`. -/
+theorem pcsKeyRecoveryExperiment_rejectAll_and_correctKEM
+    (A : PCSLeakage Unit Unit Unit (List Bool) (List Bool) → ProbComp (List Bool)) :
+    let rejectAll : DoubleRatchetScheme Unit Unit Unit Unit (List Bool) (List Bool) (List Bool) :=
+      ⟨⟨pure ((), ()), fun _ => pure ((), (), ()), fun _ _ => none⟩,
+        pure [], pure [], fun _ _ => ⟨[], []⟩, fun _ => ([], [])⟩
+    let drKEM : KEM Bool Bool Bool Bool :=
+      ⟨pure (true, true), fun pk => pure (pk, true),
+        fun sk ct => if sk = ct then some true else none⟩
+    let honestKEM := DoubleRatchetScheme.ofKEM drKEM (pure false) (pure false)
+      (fun _ k => ⟨k, k⟩) (fun ck => (ck, ck))
+    ProbComp.eval (pcsKeyRecoveryExperiment rejectAll A) = PMF.pure true ∧
+    Game.succProbability (ProbComp.eval (pcsKeyRecoveryExperiment rejectAll A)) = 1 ∧
+    ProbComp.eval (pcsKeyRecoveryExperiment honestKEM (fun _ => pure false)) = PMF.pure false ∧
+    ProbComp.eval (pcsKeyRecoveryExperiment honestKEM (fun _ => pure true)) = PMF.pure true := by
+  intro rejectAll drKEM honestKEM
+  have hrej : ProbComp.eval (pcsKeyRecoveryExperiment rejectAll A) = PMF.pure true :=
+    eval_pcsKeyRecoveryExperiment_of_receive_none (fun _ _ => rfl) A
+  have hkem : drKEM.Correct := fun ⟨_, _⟩ hks ⟨_, _⟩ hck => by
+    supp_cases hks [drKEM]
+    supp_cases hck [drKEM]
+    rfl
+  refine ⟨hrej, by rw [hrej, Game.succProbability]; simp, ?_, ?_⟩
+  · rw [eval_pcsKeyRecoveryExperiment_ofKEM hkem]
+    simp only [drKEM, pmf_norm, Bool.false_eq_true, decide_false]
+  · rw [eval_pcsKeyRecoveryExperiment_ofKEM hkem]
+    simp only [drKEM, pmf_norm, decide_true]
 
 end CslibFrontierTests.Crypto.Messaging
