@@ -118,15 +118,18 @@ def srch (ℓ : Polynomial ℕ) (f : Str × Str → Str) (D : α → Str → Boo
     (a : α) : Str :=
   (fun s : Str => s ++ [!D a (f (xof a, s ++ [false]))])^[ℓ.eval (xof a).length] []
 
+/-- The prefix built by `k` steps of a search, which appends the negation of the answer, has
+length `k`. -/
+theorem length_iterate_snoc (d : Str → Bool) (k : ℕ) :
+    ((fun s : Str => s ++ [!d s])^[k] []).length = k := by
+  induction k with
+  | zero => rfl
+  | succ k ih => rw [Function.iterate_succ_apply', List.length_append, ih]; rfl
+
 /-- The result of the search has the length of a witness. -/
 theorem length_srch (ℓ : Polynomial ℕ) (f : Str × Str → Str) (D : α → Str → Bool)
-    (xof : α → Str) (a : α) : (srch ℓ f D xof a).length = ℓ.eval (xof a).length := by
-  have key : ∀ k, ((fun s : Str => s ++ [!D a (f (xof a, s ++ [false]))])^[k] []).length = k := by
-    intro k
-    induction k with
-    | zero => rfl
-    | succ k ih => rw [Function.iterate_succ_apply', List.length_append, ih]; rfl
-  exact key _
+    (xof : α → Str) (a : α) : (srch ℓ f D xof a).length = ℓ.eval (xof a).length :=
+  length_iterate_snoc (fun s => D a (f (xof a, s ++ [false]))) _
 
 variable {W : Set (Str × Str)} {ℓ : Polynomial ℕ} {f : Str × Str → Str}
 
