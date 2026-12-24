@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SaltConc
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SlotPayloadProg
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Init
 import CslibFrontier.Tactic.Realize
@@ -70,9 +69,10 @@ large-capacity quotiented `k`-kick tree (`kickThreshold c ≤ n_max`,
   identity, and exact `evalSingleSeed` specs for `evalSaltedAtProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.offAuxRegion_mono`, `offAuxRegion_add`,
   `offAuxRegion_succ_le`, `offAuxRegion_32_le_totalSpace`, `aux27_cap_fit`,
-  `levelTabsRep_congr_mem`, `slotRecordAt_congr_mem`,
+  `frp_allRegion_bounds_mkSlotPayloadCtx`, `levelTabsRep_congr_mem`, `slotRecordAt_congr_mem`,
   `slotDecodeInvs_of_outside_aux27`: auxiliary-region offset arithmetic, `AuxRegion 27` fit,
-  reusable memory-congruence lemmas, and cross-region invariant preservation.
+  Four-Russians footprint bounds, reusable memory-congruence lemmas, and cross-region invariant
+  preservation.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.SaltBuildEnv.exists_init_witness`: initialized
   large-regime arena witness at `c = 1`, `U = V = n_max = kickThreshold 1`,
   `w = 2 * bMinKick 1 + 100`, `k = 1`, and `base = 0` preserving a given initial memory outside
@@ -973,7 +973,9 @@ private theorem ltp_region_bounds_mkSlotPayloadCtx {c U V w k n_max base a : ℕ
     rw [← Nat.one_mul (auxRegionWords w n_max), offAuxRegion_add]
   omega
 
-private theorem frp_allRegion_bounds_mkSlotPayloadCtx {c w n_max base a : ℕ}
+/-- Every word in `(mkFRTablesParams c w n_max base).allRegion` lies inside `AuxRegion 0` or
+`AuxRegions 2..3`. -/
+theorem frp_allRegion_bounds_mkSlotPayloadCtx {c w n_max base a : ℕ}
     (hth : kickThreshold c ≤ n_max) (hn : n_max < 2 ^ w)
     (ha : a ∈ (mkFRTablesParams c w n_max base).allRegion) :
     (base + offAuxRegion c w n_max 0 ≤ a ∧ a < base + offAuxRegion c w n_max 1) ∨
