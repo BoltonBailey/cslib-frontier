@@ -48,8 +48,11 @@ smoothing-parameter and mod-`q` residue-uniformity helpers live in
 * Only the reduction's simulator preimage sampler `gpvSampleZVec` carries `IsPPTOn`.
 * `gpvMPTrapdoorIdeal_correct` proves correctness for stateless `gpvIBE`, whereas the IND-ID-CPA
   bounds target `gpvIBEGame` (`IBESim.lean`), whose `gpvIBEHandler` memoizes `Extract(id)` in
-  `kCache`; reconciliation and source-checked `CslibFrontierResults/` registration remain tracked in
-  `#13801` item 3.
+  `kCache`. This object mismatch remains open: `KeyGenReconciliation.lean` proves equivalence only
+  for distinct-`Extract` adversaries or deterministic `samplePre`, proves the reverse client-side
+  deduplication identity, and separates unrestricted `gpvIBEStatelessGame` from `gpvIBEGame`
+  (including a repeated-`Extract` IND-ID-CPA break). Source-checked `CslibFrontierResults/`
+  registration remains tracked in `#13801` item 3.
 * Only bibliographic metadata was checked locally for `[MicciancioPeikert2012]` and
   `[GentryPeikertVaikuntanathan2008]`.
 -/
@@ -378,12 +381,14 @@ on `gpvMPTrapdoorIdeal`.
 Scope and limitations (`#13801`, `#6861`, `#1213`, `#640`):
 * `gpvMPTrapdoorIdeal` is `noncomputable` (rejection-truncated ideal `SampleD` quantized over a
   lookup table of size `N`), and `gpvIBELWEProb` on the right-hand side is noncomputable without an
-  `IsPPT` distinguisher certificate (PPT reduction lives in
-  `gpvMPTrapdoorIdeal_advantage_le_of_lweControlWithin` and
+  `IsPPT` distinguisher certificate (PPT reduction steps live in
+  `exists_controlProfile_gpvMPTrapdoorIdeal_advantage_le_of_lweControlWithin` and
   `gpvMPTrapdoorIdeal_negligible_of_decisionLWE`).
-* `gpvIBEGame` answers `Extract(id)` queries through `gpvIBEHandler`, which memoizes keys in
-  `kCache`, whereas `gpvMPTrapdoorIdeal_correct` certifies stateless `gpvIBE.keyGen`; reconciliation
-  and `CslibFrontierResults/` registration remain tracked in `#13801` item 3. -/
+* Object mismatch (open): `gpvIBEGame` answers `Extract(id)` queries through `gpvIBEHandler`,
+  which memoizes keys in `kCache`, whereas `gpvMPTrapdoorIdeal_correct` certifies stateless
+  `gpvIBE.keyGen`; unrestricted `gpvIBEStatelessGame` is broken by repeated `Extract` queries
+  (`KeyGenReconciliation.lean`), and `CslibFrontierResults/` registration remains tracked in
+  `#13801` item 3. -/
 theorem gpvMPTrapdoorIdeal_advantage_le_concreteError {n mbar w η_R bound N η q₁ q₂ : ℕ}
     (hN : 0 < N) (s : ℝ) (hs : 0 < s) (hηR : 1 ≤ η_R)
     (hbound : max 1 (n * w * η_R) ≤ bound)
@@ -451,17 +456,26 @@ theorem gpvIntGaussian_closeTo_gpvSampleZVec (m : ℕ) (inp : SampleZInput) (hce
   refine (CloseTo.piFin fun _ => hcoord).mono (le_of_eq ?_)
   rw [ENNReal.ofReal_eq_coe_nnreal hcoord_nn, Real.toNNReal_of_nonneg hcoord_nn]
 
-/-- Finite-control word-level IND-ID-CPA advantage bound on `gpvMPTrapdoorIdeal` and strict-PPT
-`gpvSampleZVec`.
+/-- Per-adversary existential finite-control intermediate step after
+[GentryPeikertVaikuntanathan2008] / [MicciancioPeikert2012] on `gpvMPTrapdoorIdeal` and strict-PPT
+`gpvSampleZVec`: NOT a concrete finite-budget bound and NOT the cited PPT IND-ID-CPA security
+theorem (`#13801`, `#5285`, `#6861`, `#1213`, `#640`).
 
-Scope and limitations (`#13801`, `#6861`, `#1213`, `#640`):
+Scope and limitations:
+* Post-adversary existential `B`: `B : ControlProfile` is hoisted before `∀ εLWE, hLWE →` (so `B`
+  cannot depend on `εLWE`) and explicitly certified to satisfy `LWE.WithinLWEControl` for
+  `gpvWordLWEDistinguisher`, but `B` is still chosen existentially after `adv` and `inp` without an
+  explicit overhead map from an adversary control profile (`#5285`).
 * Only the reduction's simulator preimage sampler `gpvSampleZVec` and the constructed LWE
   distinguisher carry `IsPPTOn` / `IsPPT` certificates; `gpvMPTrapdoorIdeal` itself remains
   `noncomputable` (rejection-truncated ideal `SampleD` quantized by a table of size `N`).
-* `gpvIBEGame` serves `Extract(id)` queries through `gpvIBEHandler` (which memoizes keys in
-  `kCache`), whereas `gpvMPTrapdoorIdeal_correct` certifies stateless `gpvIBE.keyGen`;
-  reconciliation and `CslibFrontierResults/` registration remain tracked in `#13801` item 3. -/
-theorem gpvMPTrapdoorIdeal_advantage_le_of_lweControlWithin {n mbar w η η_R bound N q₁ q₂ : ℕ → ℕ}
+* Object mismatch (open): `gpvIBEGame` serves `Extract(id)` queries through `gpvIBEHandler` (which
+  memoizes keys in `kCache`), whereas `gpvMPTrapdoorIdeal_correct` certifies stateless
+  `gpvIBE.keyGen`; unrestricted `gpvIBEStatelessGame` is broken by repeated `Extract` queries
+  (`KeyGenReconciliation.lean`), and `CslibFrontierResults/` registration remains tracked in
+  `#13801` item 3. -/
+theorem exists_controlProfile_gpvMPTrapdoorIdeal_advantage_le_of_lweControlWithin
+    {n mbar w η η_R bound N q₁ q₂ : ℕ → ℕ}
     (hN : ∀ κ, 0 < N κ) {inp : ℕ → SampleZInput} (hn : ComputableInPolyTime n encUnary encUnary)
     (hmbar : ComputableInPolyTime mbar encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary)
@@ -486,32 +500,36 @@ theorem gpvMPTrapdoorIdeal_advantage_le_of_lweControlWithin {n mbar w η η_R bo
     (adv : GPVWordAdversaryFamily) (hadv : adv.IsPPT)
     (hqb : ∀ κ, (GPVWordAdversary.toTyped (n κ) (mbar κ + n κ * w κ) (w κ)
       (gpvEncodePre (mbar κ + n κ * w κ)) (gpvEncodeSyndrome (n κ) (w κ))
-      (adv.atParam κ)).QueryBounded (q₁ κ) (q₂ κ))
-    {εLWE : ℕ → ControlTime.ControlProfile → NNReal}
-    (hLWE : Game.IndistinguishableWithin (fun DLWE κ => LWE.realGame
-        (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
-        (PMF.pi fun _ => LWE.noiseLaw (w κ) (η κ)) (DLWE κ))
-      (fun DLWE κ => LWE.randomGame (DLWE κ))
-      (LWE.WithinLWEControl n (fun κ => mbar κ + n κ * w κ + 1) w) εLWE) :
-    ∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧ ∀ κ,
-      Game.advantage (gpvIBEGame (gpvMPTrapdoorIdeal (n κ) (mbar κ) (w κ) (η_R κ) (bound κ)
-            (N κ) (hN κ) (Real.sqrt ((inp κ).sSq : ℝ))
-            (Real.sqrt_pos.mpr (by exact_mod_cast hsSq κ))) (η κ)
-          (GPVWordAdversary.toTyped (n κ) (mbar κ + n κ * w κ) (w κ)
-            (gpvEncodePre (mbar κ + n κ * w κ)) (gpvEncodeSyndrome (n κ) (w κ))
-            (adv.atParam κ)) false)
-        (gpvIBEGame (gpvMPTrapdoorIdeal (n κ) (mbar κ) (w κ) (η_R κ) (bound κ) (N κ) (hN κ)
-            (Real.sqrt ((inp κ).sSq : ℝ)) (Real.sqrt_pos.mpr (by exact_mod_cast hsSq κ))) (η κ)
-          (GPVWordAdversary.toTyped (n κ) (mbar κ + n κ * w κ) (w κ)
-            (gpvEncodePre (mbar κ + n κ * w κ)) (gpvEncodeSyndrome (n κ) (w κ))
-            (adv.atParam κ)) true) ≤
-        2 * lhlBound (n κ) (mbar κ) (w κ) + 2 * ↑(q₁ κ + q₂ κ) * gpvMPPreimageError (n κ) (mbar κ)
-          (w κ) (bound κ) (N κ) (ε κ) +
-          2 * ↑(2 * q₁ κ + q₂ κ + 2) * gpvMPSyndromeError (n κ) (mbar κ) (w κ) (ε_even κ) +
-          4 * ↑(q₁ κ + 1) * ↑(q₁ κ + q₂ κ) *
-            (↑(mbar κ + n κ * w κ) * gpvSampleZCoordError (inp κ) (ε_z κ)) +
-          4 * ↑(q₁ κ + 2) * εLWE κ B :=
-  gpvIBE_advantage_le_of_lweControlWithin _ _ _ adv hn (by fun_prop) hw hq₁
+      (adv.atParam κ)).QueryBounded (q₁ κ) (q₂ κ)) :
+    ∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      (∀ κ, LWE.WithinLWEControl n (fun κ => mbar κ + n κ * w κ + 1) w κ B
+        (gpvWordLWEDistinguisher n (fun κ => mbar κ + n κ * w κ) w
+          (fun κ => gpvSampleZVec (mbar κ + n κ * w κ) (inp κ)) q₁ adv)) ∧
+      ∀ {εLWE : ℕ → ControlTime.ControlProfile → NNReal},
+        Game.IndistinguishableWithin (fun DLWE κ => LWE.realGame
+            (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
+            (PMF.pi fun _ => LWE.noiseLaw (w κ) (η κ)) (DLWE κ))
+          (fun DLWE κ => LWE.randomGame (DLWE κ))
+          (LWE.WithinLWEControl n (fun κ => mbar κ + n κ * w κ + 1) w) εLWE →
+        ∀ κ,
+          Game.advantage (gpvIBEGame (gpvMPTrapdoorIdeal (n κ) (mbar κ) (w κ) (η_R κ) (bound κ)
+                (N κ) (hN κ) (Real.sqrt ((inp κ).sSq : ℝ))
+                (Real.sqrt_pos.mpr (by exact_mod_cast hsSq κ))) (η κ)
+              (GPVWordAdversary.toTyped (n κ) (mbar κ + n κ * w κ) (w κ)
+                (gpvEncodePre (mbar κ + n κ * w κ)) (gpvEncodeSyndrome (n κ) (w κ))
+                (adv.atParam κ)) false)
+            (gpvIBEGame (gpvMPTrapdoorIdeal (n κ) (mbar κ) (w κ) (η_R κ) (bound κ) (N κ) (hN κ)
+                (Real.sqrt ((inp κ).sSq : ℝ)) (Real.sqrt_pos.mpr (by exact_mod_cast hsSq κ))) (η κ)
+              (GPVWordAdversary.toTyped (n κ) (mbar κ + n κ * w κ) (w κ)
+                (gpvEncodePre (mbar κ + n κ * w κ)) (gpvEncodeSyndrome (n κ) (w κ))
+                (adv.atParam κ)) true) ≤
+            2 * lhlBound (n κ) (mbar κ) (w κ) + 2 * ↑(q₁ κ + q₂ κ) * gpvMPPreimageError (n κ)
+              (mbar κ) (w κ) (bound κ) (N κ) (ε κ) +
+              2 * ↑(2 * q₁ κ + q₂ κ + 2) * gpvMPSyndromeError (n κ) (mbar κ) (w κ) (ε_even κ) +
+              4 * ↑(q₁ κ + 1) * ↑(q₁ κ + q₂ κ) *
+                (↑(mbar κ + n κ * w κ) * gpvSampleZCoordError (inp κ) (ε_z κ)) +
+              4 * ↑(q₁ κ + 2) * εLWE κ B :=
+  exists_controlProfile_gpvIBE_advantage_le_of_lweControlWithin _ _ _ adv hn (by fun_prop) hw hq₁
     (isPPTOn_gpvSampleZVec (by fun_prop) hinp) hadv hqb
     (fun κ => gpvMPTrapdoorIdeal_publicMatrix_closeTo_uniform (n κ) (mbar κ) (w κ) (η_R κ)
       (bound κ) (N κ) (hN κ) _ _ (hηR κ))
@@ -524,7 +542,7 @@ theorem gpvMPTrapdoorIdeal_advantage_le_of_lweControlWithin {n mbar w η η_R bo
         have hhalf := ForMathlib.ZLattice.half_le_smoothingParameter_intLatticeReal
           (hεe0 κ) (hεe1 κ).le
         linarith only [hhalf, hη2 κ])
-      (ht κ) (hεz0 κ) (hεz_le κ) (hηz κ) (hprec κ)) hLWE
+      (ht κ) (hεz0 κ) (hεz_le κ) (hηz κ) (hprec κ))
 
 private theorem smoothingParameter_intLatticeReal_sixteenth_le_three_halves :
     ZLattice.smoothingParameter ZLattice.intLatticeReal (1 / 16 : ℝ) ≤ 3 / 2 := by
@@ -745,9 +763,13 @@ Scope and limitations (`#13801`, `#6861`, `#1213`, `#640`):
   distinguisher carry `IsPPTOn` / `IsPPT` certificates; `gpvMPTrapdoorIdeal` itself remains
   `noncomputable` (rejection-truncated ideal `SampleD` quantized by a table of size `N`) and
   `hquant` requires exponential quantization precision `N κ ≥ 2 ^ κ * (2 * bound κ + 1) ^ m`.
-* `gpvIBEGame` answers `Extract(id)` queries through `gpvIBEHandler` (which memoizes keys in
-  `kCache`), whereas `gpvMPTrapdoorIdeal_correct` certifies stateless `gpvIBE.keyGen`;
-  reconciliation and `CslibFrontierResults/` registration remain tracked in `#13801` item 3. -/
+* Object mismatch (open): `gpvIBEGame` answers `Extract(id)` queries through `gpvIBEHandler`
+  (which memoizes keys in `kCache`), whereas `gpvMPTrapdoorIdeal_correct` certifies stateless
+  `gpvIBE.keyGen`; unrestricted `gpvIBEStatelessGame` is broken by repeated `Extract` queries
+  (`KeyGenReconciliation.lean`), and `CslibFrontierResults/` registration remains tracked in
+  `#13801` item 3.
+* Power-of-two centered-binomial `DecisionLWE` (`hLWE`) is assumed here (not proved); valid
+  instantiations require a polynomial-modulus schedule `w κ = O(log κ)` rather than linear `w κ`. -/
 theorem gpvMPTrapdoorIdeal_negligible_of_decisionLWE {n mbar w η η_R bound N : ℕ → ℕ}
     (hN : ∀ κ, 0 < N κ) {inp : ℕ → SampleZInput} (hn : ComputableInPolyTime n encUnary encUnary)
     (hmbar : ComputableInPolyTime mbar encUnary encUnary)

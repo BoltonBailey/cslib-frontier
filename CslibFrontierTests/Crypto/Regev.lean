@@ -13,6 +13,8 @@ import CslibFrontier.Crypto.Computational.LWE.Regev.RoundedGaussian
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor.SamplePre
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -1214,12 +1216,110 @@ private theorem witness_gpvIBE_refutations :
     subst hk
     simpa using hs
 
+/-- Single-row mod-4 strict-PPT LWE distinguisher at `(n = 1, m = 37, w = 8)`: accepts when
+`A 0 0 ≡ 0 (mod 4)` and `b 0 ≢ 2 (mod 4)`. Under `η = 1` (`e 0 ∈ {-1, 0, 1}`),
+`A 0 0 ≡ 0 (mod 4)` forces `b 0 = A 0 0 * s 0 + e 0 ≡ e 0 ≢ 2 (mod 4)`, giving exact success
+probability `1 / 4` in the real game versus `3 / 16` in the random game (advantage `1 / 16`). -/
+private def lweFixedMod4Dist : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8) :=
+  fun _ A b => pure (decide ((A 0 0).val % 4 = 0) && !decide ((b 0).val % 4 = 2))
+
+private theorem isPPT_lweFixedMod4Dist : lweFixedMod4Dist.IsPPT := by
+  have hword := LWE.computableInPolyTime_augmentedWord
+    (n := fun _ => 1) (m := fun _ => 37) (w := fun _ => 8)
+  have hpair : ComputableInPolyTime (fun x : LWE.Input (fun _ => 1) (fun _ => 37) (fun _ => 8) =>
+      let w := Cslib.Matrix.toBinary (LWE.augmentedMatrix x.matrix x.target)
+      (Cslib.Matrix.binaryEntry 2 8 w 0 1, Cslib.Matrix.binaryEntry 2 8 w 0 0))
+      (LWE.encInput (fun _ => 1) (fun _ => 37) (fun _ => 8)) (encProd encNat encNat) := by fun_prop
+  refine (IsPPTOn.preprocess (by realize_ppt :
+      IsPPTOn (encProd encNat encNat) encBool
+        (fun p : ℕ × ℕ => pure (decide (p.1 % 4 = 0) && !decide (p.2 % 4 = 2)))) hpair).congr
+    fun x => ?_
+  have hval (j : ℕ) (hj : j < 2) : Cslib.Matrix.binaryEntry 2 8
+      (Cslib.Matrix.toBinary (LWE.augmentedMatrix x.matrix x.target)) 0 j =
+      (LWE.augmentedMatrix x.matrix x.target 0 ⟨j, hj⟩).val := by
+    rw [← ZMod.val_natCast_of_lt (Cslib.Matrix.binaryEntry_lt 2 8 _ 0 j)]
+    exact congrArg ZMod.val (Cslib.Matrix.binaryEntry_toBinary _ 0 ⟨j, hj⟩)
+  simp (disch := omega) only [lweFixedMod4Dist, hval, LWE.augmentedMatrix]
+  rfl
+
+/-- Negative witness refuting the fixed-parameter `εLWE = 1 / 100` `IndistinguishableWithin`
+hypothesis at `(n = 1, m = 37, w = 8, η = 1)` via the strict-PPT single-row mod-4 distinguisher
+`lweFixedMod4Dist` (`Pr_real = 1 / 4`, `Pr_rand = 3 / 16`, `advantage = 1 / 16 > 1 / 100`). -/
+private example :
+    ¬ Game.IndistinguishableWithin
+        (fun (DLWE : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
+          LWE.realGame (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 8)))
+            (PMF.pi fun _ : Fin 37 => LWE.noiseLaw 8 1) (DLWE κ))
+        (fun (DLWE : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
+          LWE.randomGame (DLWE κ))
+        (LWE.WithinLWEControl (fun _ => 1) (fun _ => 37) (fun _ => 8))
+        (fun _ _ => (1 / 100 : ℝ≥0)) := by
+  obtain ⟨B, -, hB⟩ := exists_withinControlProfile_of_isPPTOn isPPT_lweFixedMod4Dist
+  let φ : ZMod (2 ^ 8) →+* ZMod 4 := ZMod.castHom (by decide) (ZMod 4)
+  have hφ (z : ZMod (2 ^ 8)) {r : ℕ} (hr : r < 4) : z.val % 4 = r ↔ φ z = (r : ZMod 4) := by
+    conv_rhs => rw [← ZMod.natCast_zmod_val z, map_natCast]
+    rw [ZMod.natCast_eq_natCast_iff', Nat.mod_eq_of_lt hr]
+  have hprojA : (PMF.uniformOfFintype (_root_.Matrix (Fin 37) (Fin 1) (ZMod (2 ^ 8)))).map
+      (fun A => φ (A 0 0)) = PMF.uniformOfFintype (ZMod 4) :=
+    Probability.PMF.uniformOfFintype_map_addHom
+      (⟨⟨fun A => φ (A 0 0), by simp⟩, fun _ _ => by simp⟩ : _root_.Matrix _ _ _ →+ _)
+      fun y => ⟨fun i _ => if i = 0 then (y.val : ZMod (2 ^ 8)) else 0, by simp⟩
+  have hprojB : (PMF.uniformOfFintype (Fin 37 → ZMod (2 ^ 8))).map (fun b => φ (b 0)) =
+      PMF.uniformOfFintype (ZMod 4) :=
+    Probability.PMF.uniformOfFintype_map_addHom
+      (⟨⟨fun b => φ (b 0), by simp⟩, fun _ _ => by simp⟩ : (Fin 37 → ZMod (2 ^ 8)) →+ _)
+      fun y => ⟨fun i => if i = 0 then (y.val : ZMod (2 ^ 8)) else 0, by simp⟩
+  have hreal_eq : LWE.realGame (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 8)))
+      (PMF.pi fun _ : Fin 37 => LWE.noiseLaw 8 1) (lweFixedMod4Dist 0) true = (4 : ℝ≥0∞)⁻¹ := by
+    rw [show LWE.realGame (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 8)))
+        (PMF.pi fun _ : Fin 37 => LWE.noiseLaw 8 1) (lweFixedMod4Dist 0) =
+        (PMF.uniformOfFintype (ZMod 4)).map (fun a => decide (a = 0)) by
+      simp only [LWE.realGame, LWE.eval_realExperiment, lweFixedMod4Dist, pmf_norm]
+      refine (PMF.bind_congr_on_support _ _ _ fun s _ =>
+        (PMF.bind_congr_on_support _ _ _ fun e he => ?_).trans (PMF.bind_const _ _)).trans
+          (PMF.bind_const _ _)
+      obtain ⟨k, hk, hke⟩ := (PMF.mem_support_map_iff _ _ _).mp
+        ((PMF.mem_support_pi_iff _ _).mp he 0)
+      have hkab := (ProbComp.mem_support_sampleCenteredBinomial_iff 1 k).mp hk
+      rw [← hprojA, PMF.map_comp, PMF.map]
+      refine PMF.bind_congr_on_support _ _ _ fun A _ => congrArg PMF.pure ?_
+      simp only [Function.comp_apply, hφ _ (by decide : 0 < 4), hφ _ (by decide : 2 < 4),
+        Nat.cast_zero, Nat.cast_ofNat]
+      by_cases h0 : φ (A 0 0) = 0
+      · have hne : φ ((A *ᵥ s + e) 0) ≠ 2 := by
+          simp only [Pi.add_apply, _root_.Matrix.mulVec, dotProduct, Fin.sum_univ_one, ← hke,
+            map_add, map_mul, h0, zero_mul, zero_add, map_intCast]
+          rcases (by omega : k = 0 ∨ k = 1 ∨ k = -1) with rfl | rfl | rfl <;> decide
+        simp only [h0, decide_true, Bool.true_and, decide_eq_false hne, Bool.not_false]
+      · simp [h0], PMF.map_apply, tsum_eq_single (0 : ZMod 4) (fun b hb => by simp [hb])]
+    simp [PMF.uniformOfFintype_apply]
+  have hrand_eq : LWE.randomGame (lweFixedMod4Dist 0) true =
+      (4 : ℝ≥0∞)⁻¹ * (3 * (4 : ℝ≥0∞)⁻¹) := by
+    rw [show LWE.randomGame (lweFixedMod4Dist 0) = (PMF.uniformOfFintype (ZMod 4)).bind fun a =>
+        (PMF.uniformOfFintype (ZMod 4)).map fun b => decide (a = 0) && !decide (b = 2) by
+      simp only [LWE.randomGame, LWE.eval_randomExperiment, lweFixedMod4Dist, ProbComp.eval_pure,
+        pmf_norm, hφ _ (by decide : 0 < 4), hφ _ (by decide : 2 < 4), Nat.cast_zero, Nat.cast_ofNat]
+      nth_rw 1 [← hprojA]
+      rw [PMF.bind_map]
+      exact PMF.bind_congr_on_support _ _ _ fun A _ => by
+        rw [Function.comp_apply, ← hprojB, PMF.map_comp]
+        rfl, PMF.bind_apply, tsum_eq_single (0 : ZMod 4) (fun a ha => by simp [ha]),
+      PMF.uniformOfFintype_apply, PMF.map_apply, tsum_fintype]
+    simp only [PMF.uniformOfFintype_apply, ZMod.card, Nat.cast_ofNat, decide_true, Bool.true_and,
+      Bool.true_eq, Bool.not_eq_true', decide_eq_false_iff_not, ← Finset.sum_filter,
+      Finset.sum_const, nsmul_eq_mul,
+      show (Finset.univ.filter fun b : ZMod 4 => b ≠ 2).card = 3 by decide]
+  refine Game.IndistinguishableWithin.not_of_lt 0 B lweFixedMod4Dist (hB 0) ?_
+  rw [← NNReal.coe_lt_coe, Game.coe_advantage, Game.succProbability, Game.succProbability,
+    ENNReal.coe_toNNReal_eq_toReal, ENNReal.coe_toNNReal_eq_toReal, hreal_eq, hrand_eq]
+  simp [ENNReal.toReal_mul]
+  norm_num
+
 /-- Concrete `0`-free-parameter witness for `#13801` item 1: input-reading
 `GPVWordAdversaryFamily.IsPPT`, computable `(gpvWordLWEDistinguisher ...).IsPPT`, dyadic LWE
 advantage identity/bound against `concreteIBED` via a PPT `BitString.sampleList 36` sampler
-(`δ_D = 0`), `< 1` operating-regime bound via `gpvIBE_advantage_le_of_lweControlWithin` at
-`(δ_D = 0, εLWE = 1 / 100)`, and asymptotic `gpvIBE_negligible_of_decisionLWE` typechecking on
-the growing `GPVMPTrapdoorData` family of `gpvMPTrapdoorIdeal`. -/
+(`δ_D = 0`), paired with the negative witness refuting constant `εLWE = 1 / 100` at fixed
+`(1, 37, 8, 1)`. -/
 private theorem witness_gpvIBE_wordPPT :
     let advFam : GPVWordAdversaryFamily :=
       { choose := fun _ A => do
@@ -1231,11 +1331,6 @@ private theorem witness_gpvIBE_wordPPT :
       (fun bs : List Bool => bs.map fun b => if b then (1 : ℤ) else 0) <$> BitString.sampleList 36
     let q₁ : ℕ → ℕ := fun _ => 1
     let advT0 := (advFam.atParam 0).toTyped 1 36 8 (gpvEncodePre 36) (gpvEncodeSyndrome 1 8)
-    let concreteErr (εLWE : ℝ≥0) : ℝ≥0 :=
-      2 * (1 / 128 : ℝ≥0) + 2 * ((1 + 0 : ℕ) : ℝ≥0) * 0 +
-        2 * ((2 * 1 + 0 + 2 : ℕ) : ℝ≥0) * (1 / 32768 : ℝ≥0) +
-        4 * ((1 + 1 : ℕ) : ℝ≥0) * ((1 + 0 : ℕ) : ℝ≥0) * 0 +
-        4 * ((1 + 2 : ℕ) : ℝ≥0) * εLWE
     advFam.IsPPT ∧
       (gpvWordLWEDistinguisher (fun _ => 1) (fun _ => 36) (fun _ => 8) D_prog q₁ advFam).IsPPT ∧
       (ProbComp.eval (D_prog 0)).map (gpvVecOfList 36) = concreteIBED ∧
@@ -1247,34 +1342,7 @@ private theorem witness_gpvIBE_wordPPT :
       ((q₁ 0 + 1 : ℕ) : ℝ≥0) * gpvIBELWEProb 1 1 concreteIBED advT0 ≤
         2 * ((q₁ 0 + 2 : ℕ) : ℝ≥0) * LWE.advantage (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 8)))
           (PMF.pi fun _ : Fin 37 => LWE.noiseLaw 8 1)
-          (gpvWordLWEDistinguisher (fun _ => 1) (fun _ => 36) (fun _ => 8) D_prog q₁ advFam 0) ∧
-      concreteErr (1 / 100) < 1 ∧
-      (Game.IndistinguishableWithin
-          (fun (DLWE : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
-            LWE.realGame (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 8)))
-              (PMF.pi fun _ : Fin 37 => LWE.noiseLaw 8 1) (DLWE κ))
-          (fun (DLWE : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
-            LWE.randomGame (DLWE κ))
-          (LWE.WithinLWEControl (fun _ => 1) (fun _ => 37) (fun _ => 8))
-          (fun _ _ => (1 / 100 : ℝ≥0)) →
-        ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧ ∀ κ : ℕ,
-          Game.advantage
-              (gpvIBEGame concreteIBETrapdoor 1
-                ((advFam.atParam κ).toTyped 1 36 8 (gpvEncodePre 36) (gpvEncodeSyndrome 1 8))
-                false)
-              (gpvIBEGame concreteIBETrapdoor 1
-                ((advFam.atParam κ).toTyped 1 36 8 (gpvEncodePre 36) (gpvEncodeSyndrome 1 8))
-                true) ≤
-            concreteErr (1 / 100)) ∧
-      ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧ ∀ κ : ℕ,
-        Game.advantage
-            (gpvIBEGame concreteIBETrapdoor 1
-              ((advFam.atParam κ).toTyped 1 36 8 (gpvEncodePre 36) (gpvEncodeSyndrome 1 8))
-              false)
-            (gpvIBEGame concreteIBETrapdoor 1
-              ((advFam.atParam κ).toTyped 1 36 8 (gpvEncodePre 36) (gpvEncodeSyndrome 1 8))
-              true) ≤
-          concreteErr 1 := by
+          (gpvWordLWEDistinguisher (fun _ => 1) (fun _ => 36) (fun _ => 8) D_prog q₁ advFam 0) := by
   let advFam : GPVWordAdversaryFamily :=
     { choose := fun _ A => do
         let r ← List.take 1 <$>
@@ -1291,7 +1359,7 @@ private theorem witness_gpvIBE_wordPPT :
     fun_prop
   have hLWE_ppt := isPPT_gpvWordLWEDistinguisher
     (hconst_poly 1) (hconst_poly 36) (hconst_poly 8) (hconst_poly 1) hD_ppt hadv_ppt
-  have hD_eq (κ : ℕ) : (ProbComp.eval (D_prog κ)).map (gpvVecOfList 36) = concreteIBED := by
+  have hD_eq : (ProbComp.eval (D_prog 0)).map (gpvVecOfList 36) = concreteIBED := by
     simp only [D_prog, ProbComp.eval_map, BitString.eval_sampleList, BitString.uniformList,
       PMF.map_comp, Function.comp_def, concreteIBED]
     refine congrArg (PMF.map · (PMF.uniformOfFintype (Fin 36 → Bool)))
@@ -1301,75 +1369,100 @@ private theorem witness_gpvIBE_wordPPT :
       List.getElem?_map, List.getElem?_eq_getElem hi, List.getElem_ofFn, Option.map_some,
       Option.getD_some]
     cases b i <;> rfl
-  have hstep : ∀ q : Bool × List Bool, ProbOracleComp.IsQueryBounded
-      (if q.1 then gpvEncodeSyndrome 1 8 <$>
-          ProbOracleComp.query (spec := GPVIBEOracleSpec 1 36 8 (List Bool)) (Sum.inr q.2)
-       else gpvEncodePre 36 <$>
-          ProbOracleComp.query (spec := GPVIBEOracleSpec 1 36 8 (List Bool)) (Sum.inl q.2))
-      1 := fun ⟨isH, _⟩ => by
-    cases isH <;> exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.query _)
-  have hqb : ∀ κ : ℕ, ((advFam.atParam κ).toTyped 1 36 8 (gpvEncodePre 36)
-      (gpvEncodeSyndrome 1 8)).QueryBounded 1 0 := fun κ =>
-    ⟨fun A => ProbOracleComp.IsQueryBounded.simulate hstep (by
+  exact ⟨hadv_ppt, hLWE_ppt, hD_eq,
+    hD_eq ▸ gpvIBELWEProb_eq_dyadic_mul_advantage (fun _ => 1) (fun _ => 36) (fun _ => 8)
+      (fun _ => 1) (fun _ => 1) D_prog advFam 0,
+    hD_eq ▸ mul_gpvIBELWEProb_le_advantage (fun _ => 1) (fun _ => 36) (fun _ => 8)
+      (fun _ => 1) (fun _ => 1) D_prog advFam 0⟩
+
+private def regevSchedN (κ : ℕ) : ℕ := κ + 1
+private def regevSchedW (κ : ℕ) : ℕ := 16 + 8 * Nat.log 2 (κ + 2)
+private def regevSchedM (κ : ℕ) : ℕ := 2 * regevSchedN κ * regevSchedW κ + 2 * κ
+
+/-- Positive witness exercising `exists_controlProfile_gpvIBE_advantage_le_of_lweControlWithin` on a
+growing polynomial-modulus schedule (`n κ = κ + 1`, `w κ = 16 + 8 * Nat.log 2 (κ + 2)`,
+`m κ = 2 * n κ * w κ + 2 * κ`, `η κ = κ + 1`), hoisting `∃ B` (with certified `WithinLWEControl`)
+ahead of a profile-dependent `εLWE : ℕ → ControlProfile → ℝ≥0` (concrete trapdoor discharge lives
+in `GPVSamplePre.lean`). -/
+private example
+    {Trapdoor : ℕ → Type}
+    (T : ∀ κ, GPVTrapdoor (regevSchedN κ) (regevSchedM κ) (regevSchedW κ) (Trapdoor κ))
+    {ε_keyGen ε_pre ε_syn : ℕ → ℝ≥0} :
+    let advFam : GPVWordAdversaryFamily :=
+      { choose := fun _ A => do
+          let r ← List.take 1 <$>
+            ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (true, A)
+          return ⟨A, false, true, A ++ r⟩
+        guess := fun _ st ct => pure (st.headD false ^^ ct.headD false) }
+    let D_prog : ℕ → ProbComp (List ℤ) := fun κ =>
+      (fun bs : List Bool => bs.map fun b => if b then (1 : ℤ) else 0) <$>
+        BitString.sampleList (regevSchedM κ)
+    let D : ∀ κ, PMF (Fin (regevSchedM κ) → ℤ) :=
+      fun κ => (ProbComp.eval (D_prog κ)).map (gpvVecOfList (regevSchedM κ))
+    (∀ κ, CloseTo ((ProbComp.eval (T κ).trapGen).map Prod.fst)
+      (PMF.uniformOfFintype
+        (_root_.Matrix (Fin (regevSchedM κ)) (Fin (regevSchedN κ)) (ZMod (2 ^ regevSchedW κ))))
+      (ε_keyGen κ)) →
+    (∀ κ, ∀ keys ∈ (ProbComp.eval (T κ).trapGen).support,
+      ∀ u ∈ (gpvSyndromeDist (w := regevSchedW κ) (D κ) keys.1).support,
+        CloseTo (ProbComp.eval ((T κ).samplePre keys.2 u))
+          (gpvCondPre (w := regevSchedW κ) (D κ) keys.1 u) (ε_pre κ)) →
+    (∀ κ, CloseTo
+      ((PMF.uniformOfFintype (_root_.Matrix (Fin (regevSchedM κ)) (Fin (regevSchedN κ))
+          (ZMod (2 ^ regevSchedW κ)))).bind
+        fun A => (PMF.uniformOfFintype (Fin (regevSchedN κ) → ZMod (2 ^ regevSchedW κ))).map
+          (A, ·))
+      ((PMF.uniformOfFintype (_root_.Matrix (Fin (regevSchedM κ)) (Fin (regevSchedN κ))
+          (ZMod (2 ^ regevSchedW κ)))).bind
+        fun A => (gpvSyndromeDist (w := regevSchedW κ) (D κ) A).map (A, ·)) (ε_syn κ)) →
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      (∀ κ, LWE.WithinLWEControl regevSchedN (fun κ => regevSchedM κ + 1) regevSchedW κ B
+        (gpvWordLWEDistinguisher regevSchedN regevSchedM regevSchedW D_prog (fun _ => 1) advFam)) ∧
+      ∀ {εLWE : ℕ → ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin
+          (fun (DLWE : LWE.Distinguisher regevSchedN (fun κ => regevSchedM κ + 1) regevSchedW) κ =>
+            LWE.realGame (PMF.uniformOfFintype (Fin (regevSchedN κ) → ZMod (2 ^ regevSchedW κ)))
+              (PMF.pi fun _ : Fin (regevSchedM κ + 1) => LWE.noiseLaw (regevSchedW κ) (κ + 1))
+              (DLWE κ))
+          (fun (DLWE : LWE.Distinguisher regevSchedN (fun κ => regevSchedM κ + 1) regevSchedW) κ =>
+            LWE.randomGame (DLWE κ))
+          (LWE.WithinLWEControl regevSchedN (fun κ => regevSchedM κ + 1) regevSchedW) εLWE →
+        ∀ κ,
+          Game.advantage
+              (gpvIBEGame (T κ) (κ + 1) ((advFam.atParam κ).toTyped (regevSchedN κ) (regevSchedM κ)
+                (regevSchedW κ) (gpvEncodePre (regevSchedM κ))
+                (gpvEncodeSyndrome (regevSchedN κ) (regevSchedW κ))) false)
+              (gpvIBEGame (T κ) (κ + 1) ((advFam.atParam κ).toTyped (regevSchedN κ) (regevSchedM κ)
+                (regevSchedW κ) (gpvEncodePre (regevSchedM κ))
+                (gpvEncodeSyndrome (regevSchedN κ) (regevSchedW κ))) true) ≤
+            2 * ε_keyGen κ + 2 * ((1 + 0 : ℕ) : ℝ≥0) * ε_pre κ +
+              2 * ((2 * 1 + 0 + 2 : ℕ) : ℝ≥0) * ε_syn κ +
+              4 * ((1 + 1 : ℕ) : ℝ≥0) * ((1 + 0 : ℕ) : ℝ≥0) * 0 +
+              4 * ((1 + 2 : ℕ) : ℝ≥0) * εLWE κ B := by
+  intro advFam D_prog D hkey hpre hsyn
+  have hn : ComputableInPolyTime regevSchedN encUnary encUnary := by unfold regevSchedN; fun_prop
+  have hw : ComputableInPolyTime regevSchedW encUnary encUnary := by unfold regevSchedW; fun_prop
+  have hm : ComputableInPolyTime regevSchedM encUnary encUnary := by unfold regevSchedM; fun_prop
+  have hadv_ppt : advFam.IsPPT := by
+    refine ⟨?_, ?_⟩ <;> dsimp only [advFam] <;> realize_ppt
+  have hD_ppt : IsPPTOn encUnary (encList encIntBin) D_prog := by
+    dsimp only [D_prog]; realize_ppt
+  have hqb : ∀ κ : ℕ, ((advFam.atParam κ).toTyped (regevSchedN κ) (regevSchedM κ) (regevSchedW κ)
+      (gpvEncodePre (regevSchedM κ))
+      (gpvEncodeSyndrome (regevSchedN κ) (regevSchedW κ))).QueryBounded 1 0 := fun κ =>
+    ⟨fun A => ProbOracleComp.IsQueryBounded.simulate (fun ⟨isH, _⟩ => by
+        cases isH <;> exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          (ProbOracleComp.IsQueryBounded.query _)) (by
       simpa only [advFam, GPVWordAdversaryFamily.atParam, Nat.add_zero] using
         ((OracleComp.isCostBounded_map_iff _ _ _).mpr
           (ProbOracleComp.isCostBounded_query (fun _ => 1)
             (true, Cslib.Matrix.toBinary A))).bind fun _ => .pure _ 0),
-     fun _ _ => ProbOracleComp.IsQueryBounded.simulate hstep (.pure _ 0)⟩
-  have hD_close : ∀ κ : ℕ,
-      CloseTo concreteIBED ((ProbComp.eval (D_prog κ)).map (gpvVecOfList 36))
-        ((0 : ℝ≥0) : ℝ≥0∞) := fun κ => by
-    rw [hD_eq κ]; exact CloseTo.refl _
-  have hlt : 2 * (1 / 128 : ℝ≥0) + 2 * ((1 + 0 : ℕ) : ℝ≥0) * 0 +
-      2 * ((2 * 1 + 0 + 2 : ℕ) : ℝ≥0) * (1 / 32768 : ℝ≥0) +
-      4 * ((1 + 1 : ℕ) : ℝ≥0) * ((1 + 0 : ℕ) : ℝ≥0) * 0 +
-      4 * ((1 + 2 : ℕ) : ℝ≥0) * (1 / 100 : ℝ≥0) < 1 := by
-    norm_num
-  have hLWE : Game.IndistinguishableWithin
-      (fun (D : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
-        LWE.realGame (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 8)))
-          (PMF.pi fun _ : Fin 37 => LWE.noiseLaw 8 1) (D κ))
-      (fun (D : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
-        LWE.randomGame (D κ))
-      (LWE.WithinLWEControl (fun _ => 1) (fun _ => 37) (fun _ => 8)) (fun _ _ => (1 : ℝ≥0)) :=
-    fun _ _ _ _ => Game.advantage_le_one _ _
-  have hcond : Game.IndistinguishableWithin
-      (fun (DLWE : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
-        LWE.realGame (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 8)))
-          (PMF.pi fun _ : Fin 37 => LWE.noiseLaw 8 1) (DLWE κ))
-      (fun (DLWE : LWE.Distinguisher (fun _ => 1) (fun _ => 37) (fun _ => 8)) κ =>
-        LWE.randomGame (DLWE κ))
-      (LWE.WithinLWEControl (fun _ => 1) (fun _ => 37) (fun _ => 8))
-      (fun _ _ => (1 / 100 : ℝ≥0)) →
-      ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧ ∀ κ : ℕ,
-        Game.advantage
-            (gpvIBEGame concreteIBETrapdoor 1
-              ((advFam.atParam κ).toTyped 1 36 8 (gpvEncodePre 36) (gpvEncodeSyndrome 1 8))
-              false)
-            (gpvIBEGame concreteIBETrapdoor 1
-              ((advFam.atParam κ).toTyped 1 36 8 (gpvEncodePre 36) (gpvEncodeSyndrome 1 8))
-              true) ≤
-          2 * (1 / 128 : ℝ≥0) + 2 * ((1 + 0 : ℕ) : ℝ≥0) * 0 +
-            2 * ((2 * 1 + 0 + 2 : ℕ) : ℝ≥0) * (1 / 32768 : ℝ≥0) +
-            4 * ((1 + 1 : ℕ) : ℝ≥0) * ((1 + 0 : ℕ) : ℝ≥0) * 0 +
-            4 * ((1 + 2 : ℕ) : ℝ≥0) * (1 / 100 : ℝ≥0) := fun hLWE100 =>
-    gpvIBE_advantage_le_of_lweControlWithin
-      (fun _ => concreteIBETrapdoor) (fun _ => concreteIBED) D_prog advFam
-      (hconst_poly 1) (hconst_poly 36) (hconst_poly 8) (hconst_poly 1) hD_ppt hadv_ppt hqb
-      (fun _ => concreteIBE_hkey) (fun _ => concreteIBE_hpre) (fun _ => concreteIBE_hsyn)
-      hD_close hLWE100
-  obtain ⟨B, hBpoly, hB⟩ := gpvIBE_advantage_le_of_lweControlWithin
-    (fun _ => concreteIBETrapdoor) (fun _ => concreteIBED) D_prog advFam
-    (hconst_poly 1) (hconst_poly 36) (hconst_poly 8) (hconst_poly 1) hD_ppt hadv_ppt hqb
-    (fun _ => concreteIBE_hkey) (fun _ => concreteIBE_hpre) (fun _ => concreteIBE_hsyn)
-    hD_close hLWE
-  exact ⟨hadv_ppt, hLWE_ppt, hD_eq 0,
-    hD_eq 0 ▸ gpvIBELWEProb_eq_dyadic_mul_advantage (fun _ => 1) (fun _ => 36) (fun _ => 8)
-      (fun _ => 1) (fun _ => 1) D_prog advFam 0,
-    hD_eq 0 ▸ mul_gpvIBELWEProb_le_advantage (fun _ => 1) (fun _ => 36) (fun _ => 8)
-      (fun _ => 1) (fun _ => 1) D_prog advFam 0,
-    hlt, hcond, B, hBpoly, hB⟩
+     fun _ _ => ProbOracleComp.IsQueryBounded.simulate (fun ⟨isH, _⟩ => by
+        cases isH <;> exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          (ProbOracleComp.IsQueryBounded.query _)) (.pure _ 0)⟩
+  exact exists_controlProfile_gpvIBE_advantage_le_of_lweControlWithin (η := fun κ => κ + 1)
+    T D D_prog advFam hn hm hw (by fun_prop) hD_ppt hadv_ppt hqb hkey hpre hsyn
+    (fun _ => CloseTo.refl _)
 
 /-- Hypothesis-threaded typecheck regression witness exercising
 `gpvIBE_negligible_of_decisionLWE` on a `κ`-dependent
