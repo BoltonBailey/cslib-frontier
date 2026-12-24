@@ -28,8 +28,9 @@ This module defines the machine-grounded arithmetical sentence representations u
 * bounded contradiction search `hasBoundedRefutation` and recursive enumerability of `¬ Pi1True`;
 * syntactic `Π₁⁰`/`Π₂⁰` checkers `noFalseEmit` and `emitsFalseStep1` with polynomial-time
   certificates and `Universal.hardwire` invariance;
-* reusable `ComputesBool`, compiled `Pi1Form`/`Sigma2Form` constructors (`hardwirePi1Family`,
-  `compileSigma2Form`), and bounded-range `IsComputable` combinators.
+* reusable `ComputesBool` combinators (`ComputesBool.hardwire`, `ComputesBool.hardwire_nil`),
+  extensional `Classical.choose` existence witnesses (`hardwirePi1Family`, `compileSigma2Form`),
+  and bounded-range `IsComputable` combinators.
 -/
 
 public section
@@ -151,18 +152,19 @@ theorem ComputesBool.hardwire {α β : Type} {encA : α ↪ List Bool} {encB : �
         ⟨T₀, hT₀ T₀ le_rfl⟩
       ⟨T, fun _ ht => Universal.runBool_mono ht hT⟩⟩
 
-/-- Every computable Boolean predicate `f : ℕ → Bool` is computed by a non-empty-table `Pi1Form`
-retaining pointwise `Universal.runBool` soundness and eventual completeness, whose `Pi1True`
-semantics is equivalent to `∀ n, f n = true`. -/
-theorem exists_pi1Form_ne_nil_of_isComputable {f : ℕ → Bool}
-    (hf : IsComputable f encNat encBool) :
-    ∃ d : Pi1Form, d.table ≠ [] ∧
-      (∀ n t b, Universal.runBool d (encNat n) t = some b → b = f n) ∧
-      (∀ n, ∃ T, ∀ t ≥ T, Universal.runBool d (encNat n) t = some (f n)) ∧
-      (Pi1True d ↔ ∀ n : ℕ, f n = true) := by
-  obtain ⟨d, hsound, hcomp⟩ := hf.exists_runBool
-  have hd : ComputesBool encNat d f := ⟨hsound, hcomp⟩
-  exact ⟨d, hd.table_ne_nil, hsound, hcomp, hd.pi1True_iff⟩
+/-- Hardwiring the empty prefix `[]` into a description computing `f` yields a distinct description
+computing the same function `f` under `enc`. -/
+theorem ComputesBool.hardwire_nil {α : Type} {enc : α ↪ List Bool}
+    {f : α → Bool} {d : Universal.Desc} (hd : ComputesBool enc d f) :
+    ComputesBool enc (Universal.hardwire d []) f :=
+  ⟨fun a t r hrun =>
+      let ⟨t', ht'⟩ := (exists_runBool_hardwire_iff d [] (enc a) r).mp ⟨t, hrun⟩
+      hd.1 a t' r ht',
+    fun a =>
+      let ⟨T₀, hT₀⟩ := hd.2 a
+      let ⟨T, hT⟩ := (exists_runBool_hardwire_iff d [] (enc a) (f a)).mpr
+        ⟨T₀, hT₀ T₀ le_rfl⟩
+      ⟨T, fun _ ht => Universal.runBool_mono ht hT⟩⟩
 
 /-- The `c`-th `Π₁⁰` fiber description of a uniform `s : Sigma2Form`, obtained computably by
 hardwiring the delimited binary prefix `delimit (encNat c)` into `s.desc` via
@@ -190,25 +192,13 @@ theorem ComputesBool.fiberTrue_iff {s : Sigma2Form} {f : ℕ × ℕ → Bool}
     s.FiberTrue c ↔ ∀ n : ℕ, f (c, n) = true :=
   (s.pi1True_fiber_iff c).symm.trans (hs.hardwire c).pi1True_iff
 
-/-- Every computable binary Boolean predicate `f : ℕ × ℕ → Bool` is computed by a uniform
-non-empty-table `Sigma2Form` retaining pointwise `Universal.runBool` soundness and eventual
-completeness on `encProd encNat encNat`, whose fibers satisfy `s.FiberTrue c ↔ ∀ n, f (c, n) = true`
-and whose truth satisfies `s.Holds ↔ ∃ c, ∀ n, f (c, n) = true`. -/
-theorem exists_sigma2Form_ne_nil_of_isComputable {f : ℕ × ℕ → Bool}
-    (hf : IsComputable f (encProd encNat encNat) encBool) :
-    ∃ s : Sigma2Form, s.desc.table ≠ [] ∧
-      (∀ p t b, Universal.runBool s.desc (encProd encNat encNat p) t = some b → b = f p) ∧
-      (∀ p, ∃ T, ∀ t ≥ T, Universal.runBool s.desc (encProd encNat encNat p) t = some (f p)) ∧
-      (∀ c : ℕ, s.FiberTrue c ↔ ∀ n : ℕ, f (c, n) = true) ∧
-      (s.Holds ↔ ∃ c : ℕ, ∀ n : ℕ, f (c, n) = true) := by
-  obtain ⟨d, hsound, hcomp⟩ := hf.exists_runBool
-  have hd : ComputesBool (encProd encNat encNat) d f := ⟨hsound, hcomp⟩
-  have hfib : ∀ c : ℕ, (⟨d⟩ : Sigma2Form).FiberTrue c ↔ ∀ n : ℕ, f (c, n) = true :=
-    hd.fiberTrue_iff
-  exact ⟨⟨d⟩, hd.table_ne_nil, hsound, hcomp, hfib, exists_congr hfib⟩
+/-- Extensional semantic existence witness: chooses (via `Classical.choose`) a non-empty-table
+`Sigma2Form` computing `f : ℕ × ℕ → Bool` under `encProd encNat encNat`.
 
-/-- Compile a computable binary checker `f : ℕ × ℕ → Bool` into a non-empty-table `Sigma2Form`
-retaining pointwise `Universal.runBool` soundness and completeness. -/
+Because `IsComputable` is extensional (`Prop`-valued) and `Classical.choose` fixes no canonical or
+provably-total machine syntax, use this only for extensional semantic existence; intensional
+first-order `PA`/`ZFC` bridge statements should be parameterized over caller-supplied
+`ComputesBool` descriptions. -/
 noncomputable def compileSigma2Form {f : ℕ × ℕ → Bool}
     (hf : IsComputable f (encProd encNat encNat) encBool) : Sigma2Form :=
   ⟨hf.exists_runBool.choose⟩
@@ -220,8 +210,13 @@ theorem runBool_compileSigma2Form_spec {f : ℕ × ℕ → Bool}
       ComputesBool (encProd encNat encNat) (compileSigma2Form hf).desc f :=
   ⟨ComputesBool.table_ne_nil hf.exists_runBool.choose_spec, hf.exists_runBool.choose_spec⟩
 
-/-- Compile a computable family `f : ℕ × ℕ → Bool` into a polynomial-time family of non-empty-table
-`Pi1Form` sentences by hardwiring `M` into a single universal checker for `f`. -/
+/-- Extensional semantic existence witness: chooses (via `Classical.choose`) a single universal
+checker for `f : ℕ × ℕ → Bool` and hardwires `M` into it, yielding a polynomial-time family of
+non-empty-table `Pi1Form` sentences.
+
+As with `compileSigma2Form`, this produces an opaque `Classical.choose` witness suitable for
+extensional semantic existence; intensional first-order `PA`/`ZFC` bridge statements should take
+caller-supplied `ComputesBool` families. -/
 noncomputable def hardwirePi1Family {f : ℕ × ℕ → Bool}
     (hf : IsComputable f (encProd encNat encNat) encBool) (M : ℕ) : Pi1Form :=
   Universal.hardwire hf.exists_runBool.choose (delimit (encNat M))

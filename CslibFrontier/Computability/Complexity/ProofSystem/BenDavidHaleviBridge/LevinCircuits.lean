@@ -112,9 +112,10 @@ theorem forall_levinSatCheck_eq_true_iff (c : ℕ) :
     · exact Or.inl rfl
     · exact Or.inr (hsat _ ⟨SAT.assignment _ _, hv⟩)
 
-/-- Uniform machine-grounded `Σ₂⁰` sentence for `SAT ∈ P encCNF`: compiled from `levinSatCheck` via
-`exists_sigma2Form_ne_nil_of_isComputable`, retaining pointwise `Universal.runBool` soundness and
-eventual completeness. -/
+/-- Extensional semantic `Σ₂⁰` witness for `SAT ∈ P encCNF`: chosen from `levinSatCheck` via
+`compileSigma2Form` (`Classical.choose`), retaining pointwise `Universal.runBool` soundness and
+eventual completeness. First-order `PA`/`ZFC` instantiation requires a canonical,
+`T`-provably-total/sound description rather than this `Classical.choose` witness. -/
 noncomputable def levinSatForm : Sigma2Form :=
   compileSigma2Form isComputable_levinSatCheck
 
@@ -125,23 +126,28 @@ theorem runBool_levinSatForm_spec :
       ComputesBool (encProd encNat encNat) levinSatForm.desc levinSatCheck :=
   runBool_compileSigma2Form_spec isComputable_levinSatCheck
 
-/-- Fiber truth characterization for `levinSatForm`: `levinSatForm.FiberTrue c` holds iff every
-`φ ∈ SAT` is solved by `SAT.levinStage` within stage budget `c * (|encCNF φ| + 1) ^ c`. -/
-theorem levinSatForm_fiberTrue_iff (c : ℕ) :
-    levinSatForm.FiberTrue c ↔
+/-- Fiber truth characterization for any `Sigma2Form` computing `levinSatCheck`: `s.FiberTrue c`
+holds iff every `φ ∈ SAT` is solved by `SAT.levinStage` within stage budget
+`c * (|encCNF φ| + 1) ^ c`. -/
+theorem levinSat_fiberTrue_iff {s : Sigma2Form}
+    (hs : ComputesBool (encProd encNat encNat) s.desc levinSatCheck) (c : ℕ) :
+    s.FiberTrue c ↔
       ∀ φ ∈ SAT, (SAT.levinStage φ (c * ((encCNF φ).length + 1) ^ c)).isSome = true :=
-  (runBool_levinSatForm_spec.2.fiberTrue_iff c).trans (forall_levinSatCheck_eq_true_iff c)
+  (hs.fiberTrue_iff c).trans (forall_levinSatCheck_eq_true_iff c)
 
-/-- Uniform `Σ₂⁰` characterization of `SAT ∈ P encCNF`: `levinSatForm.Holds ↔ SAT ∈ P encCNF`. -/
-theorem levinSatForm_holds_iff_SAT_mem_P : levinSatForm.Holds ↔ SAT ∈ P encCNF := by
+/-- Uniform `Σ₂⁰` characterization of `SAT ∈ P encCNF` for any `Sigma2Form` computing
+`levinSatCheck`: `s.Holds ↔ SAT ∈ P encCNF`. -/
+theorem levinSat_holds_iff_SAT_mem_P {s : Sigma2Form}
+    (hs : ComputesBool (encProd encNat encNat) s.desc levinSatCheck) :
+    s.Holds ↔ SAT ∈ P encCNF := by
   rw [SAT_mem_P_iff, ← SAT.exists_poly_levinStage_iff]
   refine ⟨fun ⟨c, hc⟩ => ?_, fun ⟨p, hp⟩ => ?_⟩
-  · rw [levinSatForm_fiberTrue_iff] at hc
+  · rw [levinSat_fiberTrue_iff hs] at hc
     refine ⟨Polynomial.C c * (Polynomial.X + 1) ^ c, fun φ hφ => ?_⟩
     simpa only [Polynomial.eval_mul, Polynomial.eval_pow, Polynomial.eval_add,
       Polynomial.eval_C, Polynomial.eval_X, Polynomial.eval_one] using hc φ hφ
   · obtain ⟨c₀, d₀, hle⟩ := polynomiallyBounded_iff_le.mp (PolynomiallyBounded.polynomial_eval p)
-    refine ⟨max c₀ d₀, (levinSatForm_fiberTrue_iff _).mpr fun φ hφ => isSome_levinStage_mono ?_
+    refine ⟨max c₀ d₀, (levinSat_fiberTrue_iff hs _).mpr fun φ hφ => isSome_levinStage_mono ?_
       (hp φ hφ)⟩
     exact (hle _).trans (Nat.mul_le_mul (le_max_left c₀ d₀)
       (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right c₀ d₀)))
@@ -255,10 +261,11 @@ theorem satBlockHardCheck_eq_true_iff (d_H : Universal.Desc) (htot : IsTotalGrow
         hmin_of hhi_le, hlo_le, hhi_le, decide_true, hw_ver, hst, Bool.not_false, Bool.and_self]
   · simp [satBlockHardCheck, hk]
 
-/-- Machine-grounded `Π₁⁰` interval-hardness sentence for `SAT`: obtained uniformly and in
-polynomial time in `M` by hardwiring `delimit (encNat M)` into a single universal checker for
-`satBlockHardCheck d_H htot`, retaining pointwise `Universal.runBool` soundness and eventual
-completeness. -/
+/-- Extensional semantic `Π₁⁰` interval-hardness witness for `SAT`: obtained uniformly and in
+polynomial time in `M` via `hardwirePi1Family` (`Classical.choose`), retaining pointwise
+`Universal.runBool` soundness and eventual completeness. First-order `PA`/`ZFC` instantiation
+requires a canonical, `T`-provably-total/sound family rather than this `Classical.choose` witness.
+-/
 noncomputable def satBlockHardPi1 (d_H : Universal.Desc) (htot : IsTotalGrowthDesc d_H)
     (M : ℕ) : Pi1Form :=
   hardwirePi1Family (isComputable_satBlockHardCheck_pair d_H htot) M
@@ -277,36 +284,34 @@ theorem runBool_satBlockHardPi1_spec (d_H : Universal.Desc) (htot : IsTotalGrowt
       ComputesBool encNat (satBlockHardPi1 d_H htot M) (satBlockHardCheck d_H htot M) :=
   runBool_hardwirePi1Family_spec (isComputable_satBlockHardCheck_pair d_H htot) M
 
-/-- `satBlockHardPi1 d_H htot M` has a non-empty transition table. -/
-theorem satBlockHardPi1_table_ne_nil (d_H : Universal.Desc) (htot : IsTotalGrowthDesc d_H)
-    (M : ℕ) : (satBlockHardPi1 d_H htot M).table ≠ [] :=
-  (runBool_satBlockHardPi1_spec d_H htot M).1
-
-/-- `Pi1True (satBlockHardPi1 d_H htot M)` holds iff for every `k ≥ M`, some `φ ∈ SAT` with
-`|encCNF φ| ∈ [H̃ k, H̃ (H̃ k)]` defeats stage `k * (|encCNF φ| + 1) ^ k` of `SAT.levinStage`. -/
-theorem pi1True_satBlockHardPi1_iff (d_H : Universal.Desc) (htot : IsTotalGrowthDesc d_H)
-    (M : ℕ) :
-    Pi1True (satBlockHardPi1 d_H htot M) ↔
-      ∀ k ≥ M, ∃ φ ∈ SAT,
-        clockedGrowth d_H htot k ≤ (encCNF φ).length ∧
-        (encCNF φ).length ≤ clockedGrowth d_H htot (clockedGrowth d_H htot k) ∧
-        (SAT.levinStage φ (k * ((encCNF φ).length + 1) ^ k)).isSome = false :=
-  (runBool_satBlockHardPi1_spec d_H htot M).2.pi1True_iff.trans
-    (forall_congr' fun k => satBlockHardCheck_eq_true_iff d_H htot M k)
+/-- For any `φ : Pi1Form` computing `satBlockHardCheck d_H htot M`, `Pi1True φ` holds iff for
+every `k ≥ M`, some `ψ ∈ SAT` with `|encCNF ψ| ∈ [H̃ k, H̃ (H̃ k)]` defeats stage
+`k * (|encCNF ψ| + 1) ^ k` of `SAT.levinStage`. -/
+theorem pi1True_satBlockHard_iff {d_H : Universal.Desc} {htot : IsTotalGrowthDesc d_H}
+    {M : ℕ} {φ : Pi1Form} (hφ : ComputesBool encNat φ (satBlockHardCheck d_H htot M)) :
+    Pi1True φ ↔
+      ∀ k ≥ M, ∃ ψ ∈ SAT,
+        clockedGrowth d_H htot k ≤ (encCNF ψ).length ∧
+        (encCNF ψ).length ≤ clockedGrowth d_H htot (clockedGrowth d_H htot k) ∧
+        (SAT.levinStage ψ (k * ((encCNF ψ).length + 1) ^ k)).isSome = false :=
+  hφ.pi1True_iff.trans (forall_congr' fun k => satBlockHardCheck_eq_true_iff d_H htot M k)
 
 /-- Semantic soundness of the `SAT` interval-hardness step (after Ben-David and Halevi 1992,
-unrefereed Technion TR 714, locator not verified): `Pi1True (satBlockHardPi1 d_H htot M)`
-unconditionally implies `Pi2NegHolds levinSatForm` in `ℕ`. -/
-theorem pi2NegHolds_levinSatForm_of_pi1True_satBlockHard (d_H : Universal.Desc)
-    (htot : IsTotalGrowthDesc d_H) (M : ℕ)
-    (hHard : Pi1True (satBlockHardPi1 d_H htot M)) :
-    Pi2NegHolds levinSatForm := fun c hc => by
-  rw [levinSatForm_fiberTrue_iff] at hc
-  obtain ⟨φ, hφ, -, -, hfail⟩ :=
-    (pi1True_satBlockHardPi1_iff d_H htot M).mp hHard (max c M) (le_max_right c M)
-  have hle : c * ((encCNF φ).length + 1) ^ c ≤ max c M * ((encCNF φ).length + 1) ^ max c M :=
+unrefereed Technion TR 714, locator not verified): for any `φ` computing
+`satBlockHardCheck d_H htot M` and any `s` computing `levinSatCheck`, `Pi1True φ` unconditionally
+implies `Pi2NegHolds s` in `ℕ`. -/
+theorem pi2NegHolds_of_pi1True_satBlockHard {d_H : Universal.Desc}
+    {htot : IsTotalGrowthDesc d_H} {M : ℕ} {φ : Pi1Form} {s : Sigma2Form}
+    (hφ : ComputesBool encNat φ (satBlockHardCheck d_H htot M))
+    (hs : ComputesBool (encProd encNat encNat) s.desc levinSatCheck)
+    (hHard : Pi1True φ) :
+    Pi2NegHolds s := fun c hc => by
+  rw [levinSat_fiberTrue_iff hs] at hc
+  obtain ⟨ψ, hψ, -, -, hfail⟩ :=
+    (pi1True_satBlockHard_iff hφ).mp hHard (max c M) (le_max_right c M)
+  have hle : c * ((encCNF ψ).length + 1) ^ c ≤ max c M * ((encCNF ψ).length + 1) ^ max c M :=
     Nat.mul_le_mul (le_max_left c M) (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left c M))
-  exact absurd (isSome_levinStage_mono hle (hc φ hφ)) (by simp [hfail])
+  exact absurd (isSome_levinStage_mono hle (hc ψ hψ)) (by simp [hfail])
 
 private theorem levin_padding_time_bound (C₀ D h m : ℕ) (hm : 1 ≤ m) :
     C₀ * 2 ^ (D * ((h + 1) * Nat.size (m + 1))) * (m + 1) ^ D ≤
@@ -394,32 +399,33 @@ theorem SAT_mem_blockIO_DTIME
     exact Nat.mul_le_mul (by grind) (Nat.pow_le_pow_right (Nat.succ_pos _) hk_lt.le)).trans
       (polynomialPaddingPower_bounds (slowInverse d_H (encCNF φ).length + 1) _).1
 
-/-- Formula-level corollary of `SAT_mem_blockIO_DTIME`: if every `satBlockHardPi1 d_H htot M` fails
-in `ℕ`, then `SAT` admits a zero-false-positive (`B ⊆ SAT`) native
-`DTIME((n + 1) ^ (C * (slowInverse d_H n + 1)))` decider agreeing with `SAT` on infinitely many
-inhabited intervals `[H̃ k, H̃ (H̃ k)]`. -/
+/-- Formula-level corollary of `SAT_mem_blockIO_DTIME`: for any caller-supplied family
+`φ : ℕ → Pi1Form` computing `satBlockHardCheck d_H htot`, if every `φ M` fails in `ℕ`, then `SAT`
+admits a zero-false-positive (`B ⊆ SAT`) native `DTIME((n + 1) ^ (C * (slowInverse d_H n + 1)))`
+decider agreeing with `SAT` on infinitely many inhabited intervals `[H̃ k, H̃ (H̃ k)]`. -/
 theorem SAT_mem_blockIO_DTIME_of_forall_not_pi1True_satBlockHard
     (d_H : Universal.Desc) (htot : IsTotalGrowthDesc d_H)
-    (hNot : ∀ M : ℕ, ¬ Pi1True (satBlockHardPi1 d_H htot M)) :
+    {φ : ℕ → Pi1Form} (hφ : ∀ M, ComputesBool encNat (φ M) (satBlockHardCheck d_H htot M))
+    (hNot : ∀ M : ℕ, ¬ Pi1True (φ M)) :
     ∃ (C : ℕ) (B : Set (CNF ℕ)),
       B ⊆ SAT ∧
       B ∈ DTIME encCNF (fun n => (n + 1) ^ (C * (slowInverse d_H n + 1))) ∧
       (∀ M : ℕ, ∃ k ≥ M,
         M ≤ clockedGrowth d_H htot k ∧
-        (∃ φ : CNF ℕ, clockedGrowth d_H htot k ≤ (encCNF φ).length ∧
-          (encCNF φ).length ≤ clockedGrowth d_H htot (clockedGrowth d_H htot k)) ∧
-        ∀ φ : CNF ℕ,
-          clockedGrowth d_H htot k ≤ (encCNF φ).length →
-          (encCNF φ).length ≤ clockedGrowth d_H htot (clockedGrowth d_H htot k) →
-          (φ ∈ SAT ↔ φ ∈ B)) ∧
+        (∃ ψ : CNF ℕ, clockedGrowth d_H htot k ≤ (encCNF ψ).length ∧
+          (encCNF ψ).length ≤ clockedGrowth d_H htot (clockedGrowth d_H htot k)) ∧
+        ∀ ψ : CNF ℕ,
+          clockedGrowth d_H htot k ≤ (encCNF ψ).length →
+          (encCNF ψ).length ≤ clockedGrowth d_H htot (clockedGrowth d_H htot k) →
+          (ψ ∈ SAT ↔ ψ ∈ B)) ∧
       SAT ∈ BlockInfinitelyOften encCNF (clockedGrowth d_H htot)
         (DTIME encCNF (fun n => (n + 1) ^ (C * (slowInverse d_H n + 1)))) := by
   refine SAT_mem_blockIO_DTIME d_H htot fun M => ?_
   have hM := hNot M
-  rw [pi1True_satBlockHardPi1_iff] at hM
+  rw [pi1True_satBlockHard_iff (hφ M)] at hM
   push Not at hM
   obtain ⟨k, hk, hall⟩ := hM
-  exact ⟨k, hk, fun φ hφ hlo hhi => Bool.eq_true_of_not_eq_false (hall φ hφ hlo hhi)⟩
+  exact ⟨k, hk, fun ψ hψ hlo hhi => Bool.eq_true_of_not_eq_false (hall ψ hψ hlo hhi)⟩
 
 /-! ### Non-uniform circuit `Σ₂⁰` / `Π₁⁰` encodings via `MCSP ∈ NP ⊆ EXP` -/
 
@@ -498,9 +504,10 @@ private theorem isComputable_circuitEasyCheck (L : Language Bool)
   exact funext fun ⟨c, n⟩ => Bool.eq_iff_iff.mpr
     ((circuitEasyCheck_eq_true_iff L c n).trans (hg_spec n (c * (n + 1) ^ c)).symm)
 
-/-- Uniform machine-grounded `Σ₂⁰` sentence for `L ∈ P/poly`: compiled from `circuitEasyCheck L`
-via `exists_sigma2Form_ne_nil_of_isComputable`, retaining pointwise `Universal.runBool` soundness
-and eventual completeness. -/
+/-- Extensional semantic `Σ₂⁰` witness for `L ∈ P/poly`: chosen from `circuitEasyCheck L` via
+`compileSigma2Form` (`Classical.choose`), retaining pointwise `Universal.runBool` soundness and
+eventual completeness. First-order `PA`/`ZFC` instantiation requires a canonical,
+`T`-provably-total/sound description rather than this `Classical.choose` witness. -/
 noncomputable def circuitEasyForm (L : Language Bool) (hDec : IsDecidable L encBits) :
     Sigma2Form :=
   compileSigma2Form (isComputable_circuitEasyCheck L hDec)
@@ -512,18 +519,19 @@ theorem runBool_circuitEasyForm_spec (L : Language Bool) (hDec : IsDecidable L e
       ComputesBool (encProd encNat encNat) (circuitEasyForm L hDec).desc (circuitEasyCheck L) :=
   runBool_compileSigma2Form_spec (isComputable_circuitEasyCheck L hDec)
 
-/-- Fiber truth characterization for `circuitEasyForm L hDec`. -/
-theorem circuitEasyForm_fiberTrue_iff (L : Language Bool) (hDec : IsDecidable L encBits)
-    (c : ℕ) :
-    (circuitEasyForm L hDec).FiberTrue c ↔
+/-- Fiber truth characterization for any `Sigma2Form` computing `circuitEasyCheck L`. -/
+theorem circuitEasy_fiberTrue_iff {L : Language Bool} {s : Sigma2Form}
+    (hs : ComputesBool (encProd encNat encNat) s.desc (circuitEasyCheck L)) (c : ℕ) :
+    s.FiberTrue c ↔
       ∀ n : ℕ, complexity Boolean.interpretation (single (L.slice n)) ≤ c * (n + 1) ^ c :=
-  ((runBool_circuitEasyForm_spec L hDec).2.fiberTrue_iff c).trans
-    (forall_congr' fun n => circuitEasyCheck_eq_true_iff L c n)
+  (hs.fiberTrue_iff c).trans (forall_congr' fun n => circuitEasyCheck_eq_true_iff L c n)
 
-/-- Uniform `Σ₂⁰` characterization of `L ∈ P/poly`. -/
-theorem circuitEasyForm_holds_iff_mem_PPoly (L : Language Bool) (hDec : IsDecidable L encBits) :
-    (circuitEasyForm L hDec).Holds ↔ L ∈ Boolean.PPoly :=
-  (exists_congr fun c => circuitEasyForm_fiberTrue_iff L hDec c).trans
+/-- Uniform `Σ₂⁰` characterization of `L ∈ P/poly` for any `Sigma2Form` computing
+`circuitEasyCheck L`. -/
+theorem circuitEasy_holds_iff_mem_PPoly {L : Language Bool} {s : Sigma2Form}
+    (hs : ComputesBool (encProd encNat encNat) s.desc (circuitEasyCheck L)) :
+    s.Holds ↔ L ∈ Boolean.PPoly :=
+  (exists_congr fun c => circuitEasy_fiberTrue_iff hs c).trans
     Boolean.mem_PPoly_iff_exists_mem_SIZE.symm
 
 /-- Explicit Boolean checker for non-uniform circuit interval hardness of `L` at threshold `M` and
@@ -578,10 +586,11 @@ private theorem isComputable_circuitBlockHardCheck_pair (d_H : Universal.Desc)
   exact funext fun ⟨M, k⟩ => by
     simp only [circuitBlockHardCheck, circuitEasyCheck, ← _root_.decide_not, not_le]
 
-/-- Machine-grounded `Π₁⁰` interval-hardness sentence for `L ∉ P/poly`: obtained uniformly and in
-polynomial time in `M` by hardwiring `delimit (encNat M)` into a single universal checker for
-`circuitBlockHardCheck d_H htot L`, retaining pointwise `Universal.runBool` soundness and eventual
-completeness. -/
+/-- Extensional semantic `Π₁⁰` interval-hardness witness for `L ∉ P/poly`: obtained uniformly and
+in polynomial time in `M` via `hardwirePi1Family` (`Classical.choose`), retaining pointwise
+`Universal.runBool` soundness and eventual completeness. First-order `PA`/`ZFC` instantiation
+requires a canonical, `T`-provably-total/sound family rather than this `Classical.choose` witness.
+-/
 noncomputable def circuitBlockHardPi1 (d_H : Universal.Desc) (htot : IsTotalGrowthDesc d_H)
     (L : Language Bool) (hDec : IsDecidable L encBits) (M : ℕ) : Pi1Form :=
   hardwirePi1Family (isComputable_circuitBlockHardCheck_pair d_H htot L hDec) M
@@ -601,53 +610,52 @@ theorem runBool_circuitBlockHardPi1_spec (d_H : Universal.Desc) (htot : IsTotalG
         (circuitBlockHardCheck d_H htot L M) :=
   runBool_hardwirePi1Family_spec (isComputable_circuitBlockHardCheck_pair d_H htot L hDec) M
 
-/-- `circuitBlockHardPi1 d_H htot L hDec M` has a non-empty transition table. -/
-theorem circuitBlockHardPi1_table_ne_nil (d_H : Universal.Desc) (htot : IsTotalGrowthDesc d_H)
-    (L : Language Bool) (hDec : IsDecidable L encBits) (M : ℕ) :
-    (circuitBlockHardPi1 d_H htot L hDec M).table ≠ [] :=
-  (runBool_circuitBlockHardPi1_spec d_H htot L hDec M).1
-
-/-- `Pi1True (circuitBlockHardPi1 d_H htot L hDec M)` holds iff for every `k ≥ M`, some slice
-`n ∈ [H̃ k, H̃ (H̃ k)]` of `L` requires strictly more than `k * (n + 1) ^ k` De Morgan gates. -/
-theorem pi1True_circuitBlockHardPi1_iff (d_H : Universal.Desc) (htot : IsTotalGrowthDesc d_H)
-    (L : Language Bool) (hDec : IsDecidable L encBits) (M : ℕ) :
-    Pi1True (circuitBlockHardPi1 d_H htot L hDec M) ↔
+/-- For any `φ : Pi1Form` computing `circuitBlockHardCheck d_H htot L M`, `Pi1True φ` holds iff
+for every `k ≥ M`, some slice `n ∈ [H̃ k, H̃ (H̃ k)]` of `L` requires strictly more than
+`k * (n + 1) ^ k` De Morgan gates. -/
+theorem pi1True_circuitBlockHard_iff {d_H : Universal.Desc} {htot : IsTotalGrowthDesc d_H}
+    {L : Language Bool} {M : ℕ} {φ : Pi1Form}
+    (hφ : ComputesBool encNat φ (circuitBlockHardCheck d_H htot L M)) :
+    Pi1True φ ↔
       ∀ k ≥ M, ∃ n : ℕ,
         clockedGrowth d_H htot k ≤ n ∧
         n ≤ clockedGrowth d_H htot (clockedGrowth d_H htot k) ∧
         k * (n + 1) ^ k < complexity Boolean.interpretation (single (L.slice n)) :=
-  (runBool_circuitBlockHardPi1_spec d_H htot L hDec M).2.pi1True_iff.trans
-    (forall_congr' fun k => circuitBlockHardCheck_eq_true_iff d_H htot L M k)
+  hφ.pi1True_iff.trans (forall_congr' fun k => circuitBlockHardCheck_eq_true_iff d_H htot L M k)
 
 /-- Semantic soundness of the circuit interval-hardness step (after Ben-David and Halevi 1992,
-unrefereed Technion TR 714, locator not verified): `Pi1True (circuitBlockHardPi1 ...)`
-unconditionally implies `Pi2NegHolds (circuitEasyForm L hDec)` (`L ∉ P/poly`). -/
-theorem pi2NegHolds_circuitEasyForm_of_pi1True_circuitBlockHard (d_H : Universal.Desc)
-    (htot : IsTotalGrowthDesc d_H) (L : Language Bool) (hDec : IsDecidable L encBits) (M : ℕ)
-    (hHard : Pi1True (circuitBlockHardPi1 d_H htot L hDec M)) :
-    Pi2NegHolds (circuitEasyForm L hDec) := fun c hc => by
-  rw [circuitEasyForm_fiberTrue_iff] at hc
+unrefereed Technion TR 714, locator not verified): for any `φ` computing
+`circuitBlockHardCheck d_H htot L M` and any `s` computing `circuitEasyCheck L`, `Pi1True φ`
+unconditionally implies `Pi2NegHolds s` (`L ∉ P/poly`). -/
+theorem pi2NegHolds_of_pi1True_circuitBlockHard {d_H : Universal.Desc}
+    {htot : IsTotalGrowthDesc d_H} {L : Language Bool} {M : ℕ} {φ : Pi1Form} {s : Sigma2Form}
+    (hφ : ComputesBool encNat φ (circuitBlockHardCheck d_H htot L M))
+    (hs : ComputesBool (encProd encNat encNat) s.desc (circuitEasyCheck L))
+    (hHard : Pi1True φ) :
+    Pi2NegHolds s := fun c hc => by
+  rw [circuitEasy_fiberTrue_iff hs] at hc
   obtain ⟨n, -, -, hlt⟩ :=
-    (pi1True_circuitBlockHardPi1_iff d_H htot L hDec M).mp hHard (max c M) (le_max_right c M)
+    (pi1True_circuitBlockHard_iff hφ).mp hHard (max c M) (le_max_right c M)
   exact Nat.not_lt_of_ge ((hc n).trans (Nat.mul_le_mul (le_max_left c M)
     (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left c M)))) hlt
 
 /-- Formula-level circuit core (mirroring
-`SAT_mem_blockIO_DTIME_of_forall_not_pi1True_satBlockHard`):
-if every `circuitBlockHardPi1 d_H htot L hDec M` fails in `ℕ`, then on infinitely many massive
-intervals `[H̃ k, H̃ (H̃ k)]`, every slice `L.slice n` has De Morgan circuit complexity at most
-`slowInverse d_H n * (n + 1) ^ (slowInverse d_H n)`. -/
+`SAT_mem_blockIO_DTIME_of_forall_not_pi1True_satBlockHard`): for any caller-supplied family
+`φ : ℕ → Pi1Form` computing `circuitBlockHardCheck d_H htot L`, if every `φ M` fails in `ℕ`, then
+on infinitely many massive intervals `[H̃ k, H̃ (H̃ k)]`, every slice `L.slice n` has De Morgan
+circuit complexity at most `slowInverse d_H n * (n + 1) ^ (slowInverse d_H n)`. -/
 theorem circuit_blockIO_SIZE_of_forall_not_pi1True_circuitBlockHard
-    (d_H : Universal.Desc) (htot : IsTotalGrowthDesc d_H)
-    (L : Language Bool) (hDec : IsDecidable L encBits)
-    (hNot : ∀ M : ℕ, ¬ Pi1True (circuitBlockHardPi1 d_H htot L hDec M)) :
+    (d_H : Universal.Desc) (htot : IsTotalGrowthDesc d_H) (L : Language Bool)
+    {φ : ℕ → Pi1Form} (hφ : ∀ M, ComputesBool encNat (φ M) (circuitBlockHardCheck d_H htot L M))
+    (hNot : ∀ M : ℕ, ¬ Pi1True (φ M)) :
     ∀ M : ℕ, ∃ k ≥ M, ∀ n : ℕ,
       clockedGrowth d_H htot k ≤ n →
       n ≤ clockedGrowth d_H htot (clockedGrowth d_H htot k) →
       complexity Boolean.interpretation (single (L.slice n)) ≤
         slowInverse d_H n * (n + 1) ^ (slowInverse d_H n) := fun M => by
   have hM := hNot M
-  rw [pi1True_circuitBlockHardPi1_iff] at hM; push Not at hM
+  rw [pi1True_circuitBlockHard_iff (hφ M)] at hM
+  push Not at hM
   obtain ⟨k, hk, hall⟩ := hM
   refine ⟨k, hk, fun n hlo hhi => ?_⟩
   have hk_le : k ≤ slowInverse d_H n := by grind
@@ -658,9 +666,9 @@ theorem circuit_blockIO_SIZE_of_forall_not_pi1True_circuitBlockHard
 directly in `BlockInfinitelyOften encBits (clockedGrowth d_H htot)` on
 `Cslib.Circuits.Boolean.SIZE`. -/
 theorem circuit_mem_blockIO_SIZE_of_forall_not_pi1True_circuitBlockHard
-    (d_H : Universal.Desc) (htot : IsTotalGrowthDesc d_H)
-    (L : Language Bool) (hDec : IsDecidable L encBits)
-    (hNot : ∀ M : ℕ, ¬ Pi1True (circuitBlockHardPi1 d_H htot L hDec M)) :
+    (d_H : Universal.Desc) (htot : IsTotalGrowthDesc d_H) (L : Language Bool)
+    {φ : ℕ → Pi1Form} (hφ : ∀ M, ComputesBool encNat (φ M) (circuitBlockHardCheck d_H htot L M))
+    (hNot : ∀ M : ℕ, ¬ Pi1True (φ M)) :
     (L : Set (List Bool)) ∈ BlockInfinitelyOften encBits (clockedGrowth d_H htot)
       (Boolean.SIZE (fun n => slowInverse d_H n * (n + 1) ^ (slowInverse d_H n) + 1)) := by
   classical
@@ -669,12 +677,13 @@ theorem circuit_mem_blockIO_SIZE_of_forall_not_pi1True_circuitBlockHard
     if complexity Boolean.interpretation (single (L.slice n)) ≤ s n
     then L.slice n else fun _ => false
   refine ⟨B, fun n => by
-      rw [Language.slice_ofSlices]; split_ifs with h
+      rw [Language.slice_ofSlices]
+      split_ifs with h
       · exact h.trans (Nat.le_succ _)
       · exact (Synthesis.const false).complexity_le.trans (Nat.le_add_left 1 (s n)),
     fun M => ?_⟩
   obtain ⟨k, hk, hblk⟩ :=
-    circuit_blockIO_SIZE_of_forall_not_pi1True_circuitBlockHard d_H htot L hDec hNot M
+    circuit_blockIO_SIZE_of_forall_not_pi1True_circuitBlockHard d_H htot L hφ hNot M
   refine ⟨k, hk, by grind,
     ⟨List.replicate (clockedGrowth d_H htot k) false, by simp,
       by simp [clockedGrowth_le_self_comp]⟩, fun w hlo hhi => ?_⟩
@@ -685,14 +694,15 @@ theorem circuit_mem_blockIO_SIZE_of_forall_not_pi1True_circuitBlockHard
     rw [Language.slice_eq_true_iff, List.ofFn_getElem]
   exact (hmem L).trans (hslice ▸ (hmem B).symm)
 
-/-- Formula-level Natural Proofs usefulness incompatibility across massive intervals: if every
-`circuitBlockHardPi1 d_H htot L hDec M` fails in `ℕ` and a Boolean-function property `C` is useful
-against `SIZE (fun n => slowInverse d_H n * (n + 1) ^ (slowInverse d_H n) + 1)`, then
+/-- Formula-level Natural Proofs usefulness incompatibility across massive intervals: for any
+caller-supplied family `φ : ℕ → Pi1Form` computing `circuitBlockHardCheck d_H htot L`, if every
+`φ M` fails in `ℕ` and a Boolean-function property `C` is useful against
+`SIZE (fun n => slowInverse d_H n * (n + 1) ^ (slowInverse d_H n) + 1)`, then
 `L.slice n ∉ C n` across infinitely many massive intervals `[H̃ k, H̃ (H̃ k)]`. -/
 theorem not_eventually_mem_useful_of_forall_not_pi1True_circuitBlockHard
-    (d_H : Universal.Desc) (htot : IsTotalGrowthDesc d_H)
-    (L : Language Bool) (hDec : IsDecidable L encBits)
-    (hNot : ∀ M : ℕ, ¬ Pi1True (circuitBlockHardPi1 d_H htot L hDec M))
+    (d_H : Universal.Desc) (htot : IsTotalGrowthDesc d_H) (L : Language Bool)
+    {φ : ℕ → Pi1Form} (hφ : ∀ M, ComputesBool encNat (φ M) (circuitBlockHardCheck d_H htot L M))
+    (hNot : ∀ M : ℕ, ¬ Pi1True (φ M))
     {C : ∀ n, Set (Cslib.BooleanFunction n)}
     (hUse : Boolean.NaturalProof.IsUseful
       (Boolean.SIZE (fun n => slowInverse d_H n * (n + 1) ^ (slowInverse d_H n) + 1)) C) :
@@ -705,8 +715,10 @@ theorem not_eventually_mem_useful_of_forall_not_pi1True_circuitBlockHard
     subset_rfl fun _ => Nat.le_add_left 1 _)
   intro M
   obtain ⟨k, hk, hblk⟩ :=
-    circuit_blockIO_SIZE_of_forall_not_pi1True_circuitBlockHard d_H htot L hDec hNot (max M N₀)
-  exact ⟨k, by grind, fun n hlo hhi hmem =>
-    by have := hN₀ n (by grind) (L.slice n) hmem; have := hblk n hlo hhi; omega⟩
+    circuit_blockIO_SIZE_of_forall_not_pi1True_circuitBlockHard d_H htot L hφ hNot (max M N₀)
+  refine ⟨k, by grind, fun n hlo hhi hmem => ?_⟩
+  have := hN₀ n (by grind) (L.slice n) hmem
+  have := hblk n hlo hhi
+  omega
 
 end Cslib.Complexity.Independence

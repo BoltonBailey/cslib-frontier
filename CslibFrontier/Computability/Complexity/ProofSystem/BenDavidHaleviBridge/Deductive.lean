@@ -26,8 +26,8 @@ This module formalizes:
 * the streamlined `ArithDeductiveSystem` interface, its `True(Π₁⁰)` extension `pi1TrueExtension`,
   and unconditional r.e. incompleteness for `Π₁⁰`, `Σ₂⁰`, and `T + True(Π₁⁰)` on `Π₂⁰`
   (`not_isRE_pi1True`, `not_isRE_sigma2Holds`, `exists_pi2NegHolds_not_pi1TrueDetaches_of_isRE`);
-* the sound, `Σ₁`-complete r.e. deductive system constructor `reArithSystem`, concrete r.e.
-  `SAT` and circuit bridge axiom schemas (`satBlockBridgeAx`, `circuitBlockBridgeAx`), and a
+* the sound, `Σ₁`-complete r.e. deductive system constructor `reArithSystem`, caller-parameterized
+  r.e. bridge axiom schema (`singleTargetBridgeAx`, `isRE_singleTargetBridgeAx`), and a
   nontrivial non-collapsing r.e. witness (`exists_sigma1Complete_unprovable_true_Sigma2`).
 -/
 
@@ -57,51 +57,65 @@ theorem pi1TrueDetaches_iff_holds {ProvesPi1ImpSigma2 : Pi1Form → Sigma2Form �
   ⟨fun ⟨φ, hφ, hp⟩ => hSound φ s hp hφ,
     fun ⟨c, hc⟩ => ⟨s.fiber c, (s.pi1True_fiber_iff c).mpr hc, hExists s c⟩⟩
 
-/-- Minimal-hypothesis equivalence between `SAT ∉ P encCNF` and unprovability of `levinSatForm`
-under `Pi1TrueDetaches ProvesPi1ImpSigma2` (after Aaronson 2003, unrefereed *Bull. EATCS* 81 survey
+/-- Minimal-hypothesis equivalence between `SAT ∉ P encCNF` and unprovability of any
+caller-supplied `s : Sigma2Form` computing `levinSatCheck` under
+`Pi1TrueDetaches ProvesPi1ImpSigma2` (after Aaronson 2003, unrefereed *Bull. EATCS* 81 survey
 column, §5, pp. 14-15 of author PDF). -/
 theorem SAT_notMem_P_iff_not_pi1TrueDetaches {ProvesPi1ImpSigma2 : Pi1Form → Sigma2Form → Prop}
     (hSound : ∀ φ s, ProvesPi1ImpSigma2 φ s → Pi1True φ → s.Holds)
-    (hExists : ∀ (s : Sigma2Form) (c : ℕ), ProvesPi1ImpSigma2 (s.fiber c) s) :
-    SAT ∉ P encCNF ↔ ¬ Pi1TrueDetaches ProvesPi1ImpSigma2 levinSatForm :=
-  (not_congr levinSatForm_holds_iff_SAT_mem_P.symm).trans
-    (not_congr (pi1TrueDetaches_iff_holds hSound hExists levinSatForm).symm)
+    (hExists : ∀ (s : Sigma2Form) (c : ℕ), ProvesPi1ImpSigma2 (s.fiber c) s)
+    {s : Sigma2Form} (hs : ComputesBool (encProd encNat encNat) s.desc levinSatCheck) :
+    SAT ∉ P encCNF ↔ ¬ Pi1TrueDetaches ProvesPi1ImpSigma2 s :=
+  (not_congr (levinSat_holds_iff_SAT_mem_P hs).symm).trans
+    (not_congr (pi1TrueDetaches_iff_holds hSound hExists s).symm)
 
-/-- Minimal-hypothesis equivalence between `L ∉ PPoly` and unprovability of `circuitEasyForm L hDec`
-under `Pi1TrueDetaches ProvesPi1ImpSigma2` (after Aaronson 2003, unrefereed *Bull. EATCS* 81 survey
-column, §5, pp. 14-15 of author PDF). -/
+/-- Minimal-hypothesis equivalence between `L ∉ PPoly` and unprovability of any caller-supplied
+`s : Sigma2Form` computing `circuitEasyCheck L` under `Pi1TrueDetaches ProvesPi1ImpSigma2`
+(after Aaronson 2003, unrefereed *Bull. EATCS* 81 survey column, §5, pp. 14-15 of author PDF). -/
 theorem notMem_PPoly_iff_not_pi1TrueDetaches {ProvesPi1ImpSigma2 : Pi1Form → Sigma2Form → Prop}
     (hSound : ∀ φ s, ProvesPi1ImpSigma2 φ s → Pi1True φ → s.Holds)
     (hExists : ∀ (s : Sigma2Form) (c : ℕ), ProvesPi1ImpSigma2 (s.fiber c) s)
-    (L : Language Bool) (hDec : IsDecidable L encBits) :
-    L ∉ Boolean.PPoly ↔ ¬ Pi1TrueDetaches ProvesPi1ImpSigma2 (circuitEasyForm L hDec) :=
-  (not_congr (circuitEasyForm_holds_iff_mem_PPoly L hDec).symm).trans
-    (not_congr (pi1TrueDetaches_iff_holds hSound hExists (circuitEasyForm L hDec)).symm)
+    (L : Language Bool) {s : Sigma2Form}
+    (hs : ComputesBool (encProd encNat encNat) s.desc (circuitEasyCheck L)) :
+    L ∉ Boolean.PPoly ↔ ¬ Pi1TrueDetaches ProvesPi1ImpSigma2 s :=
+  (not_congr (circuitEasy_holds_iff_mem_PPoly hs).symm).trans
+    (not_congr (pi1TrueDetaches_iff_holds hSound hExists s).symm)
 
-/-- Explicit proof-theoretic bridge hypothesis for the uniform `SAT` deduction step: for every `M`,
-`ProvesPi1ImpPi2` relates `satBlockHardPi1 H.desc H.total M` to `levinSatForm` (in first-order
-`PA`/`ZFC`, this obligation corresponds to internal provable totality of `H̃ ∘ H̃` and monotonicity
-of `SAT.levinStage`, which is assumed here). -/
+/-- Explicit proof-theoretic bridge hypothesis for the uniform `SAT` deduction step: `φ` and `s`
+are caller-supplied `Π₁⁰`/`Σ₂⁰` machine descriptions computing `satBlockHardCheck H.desc H.total`
+and `levinSatCheck`, and `ProvesPi1ImpPi2` relates `φ M` to `s` for every `M`.
+
+First-order `PA`/`ZFC` instantiation requires canonical, `T`-provably-total and `T`-provably-sound
+descriptions `φ` and `s` rather than `Classical.choose` witnesses such as `satBlockHardPi1` or
+`levinSatForm`, because first-order provability of `¬ s` is intensional and not invariant under
+extensional `ComputesBool` equivalence. -/
 @[expose] def ProvesSatBlockImpliesHard (ProvesPi1ImpPi2 : Pi1Form → Sigma2Form → Prop)
-    (H : TotalGrowthDesc) : Prop :=
-  ∀ M : ℕ, ProvesPi1ImpPi2 (satBlockHardPi1 H.desc H.total M) levinSatForm
+    (H : TotalGrowthDesc) (φ : ℕ → Pi1Form) (s : Sigma2Form) : Prop :=
+  (∀ M : ℕ, ComputesBool encNat (φ M) (satBlockHardCheck H.desc H.total M)) ∧
+  ComputesBool (encProd encNat encNat) s.desc levinSatCheck ∧
+  ∀ M : ℕ, ProvesPi1ImpPi2 (φ M) s
 
-/-- Explicit proof-theoretic bridge hypothesis for the non-uniform circuit deduction step: for
-every `M`, `ProvesPi1ImpPi2` relates `circuitBlockHardPi1 H.desc H.total L hDec M` to
-`circuitEasyForm L hDec` (abstract bridge assumption without first-order `PA`/`ZFC`
-instantiation). -/
+/-- Explicit proof-theoretic bridge hypothesis for the non-uniform circuit deduction step: `φ` and
+`s` are caller-supplied `Π₁⁰`/`Σ₂⁰` machine descriptions computing
+`circuitBlockHardCheck H.desc H.total L` and `circuitEasyCheck L`, and `ProvesPi1ImpPi2` relates
+`φ M` to `s` for every `M`.
+
+First-order `PA`/`ZFC` instantiation requires canonical, `T`-provably-total/sound descriptions `φ`
+and `s` rather than `Classical.choose` witnesses such as `circuitBlockHardPi1` or
+`circuitEasyForm`. -/
 @[expose] def ProvesCircuitBlockImpliesHard (ProvesPi1ImpPi2 : Pi1Form → Sigma2Form → Prop)
-    (H : TotalGrowthDesc) (L : Language Bool) (hDec : IsDecidable L encBits) : Prop :=
-  ∀ M : ℕ, ProvesPi1ImpPi2 (circuitBlockHardPi1 H.desc H.total L hDec M)
-    (circuitEasyForm L hDec)
+    (H : TotalGrowthDesc) (L : Language Bool) (φ : ℕ → Pi1Form) (s : Sigma2Form) : Prop :=
+  (∀ M : ℕ, ComputesBool encNat (φ M) (circuitBlockHardCheck H.desc H.total L M)) ∧
+  ComputesBool (encProd encNat encNat) s.desc (circuitEasyCheck L) ∧
+  ∀ M : ℕ, ProvesPi1ImpPi2 (φ M) s
 
 /-- Minimal-hypothesis predicate-level conditional deduction step for `SAT` (after Ben-David and
 Halevi 1992, unrefereed Technion TR 714, locator not verified, and Aaronson 2003, unrefereed survey
 column, §5, pp. 14-15, Lemma 3, p. 15 of author PDF; single-relation contrapositive over
 `Pi1TrueDetaches`, not the full first-order `PA`/`ZFC` theorem; see `SAT_mem_blockIO_DTIME` for the
-unconditional algorithmic core): if `ProvesSatBlockImpliesHard ProvesPi1ImpPi2 H` holds and
-`Pi1TrueDetaches ProvesPi1ImpPi2` fails to derive `levinSatForm`, then every
-`satBlockHardPi1 H.desc H.total M` is false and `SAT` admits a zero-false-positive (`B ⊆ SAT`)
+unconditional algorithmic core): for caller-supplied descriptions `φ` and `s`, if
+`ProvesSatBlockImpliesHard ProvesPi1ImpPi2 H φ s` holds and `Pi1TrueDetaches ProvesPi1ImpPi2`
+fails to derive `s`, then every `φ M` is false and `SAT` admits a zero-false-positive (`B ⊆ SAT`)
 native Levin-search decider in
 `DTIME encCNF (fun n => (n + 1) ^ (C * (slowInverse H.desc n + 1)))` agreeing with `SAT` on
 infinitely many inhabited intervals `[H̃ k, H̃ (H̃ k)]`. Applies directly to `T.ProvesPi1ImpPi2` for
@@ -109,57 +123,59 @@ any `T : ArithDeductiveSystem` since `(pi1TrueExtension T).ProvesPi2 = Pi1TrueDe
 T.ProvesPi1ImpPi2`. -/
 theorem SAT_mem_blockIO_DTIME_of_provesSatBlockImpliesHard
     {ProvesPi1ImpPi2 : Pi1Form → Sigma2Form → Prop} (H : TotalGrowthDesc)
-    (hBridge : ProvesSatBlockImpliesHard ProvesPi1ImpPi2 H)
-    (hUnprov : ¬ Pi1TrueDetaches ProvesPi1ImpPi2 levinSatForm) :
+    {φ : ℕ → Pi1Form} {s : Sigma2Form}
+    (hBridge : ProvesSatBlockImpliesHard ProvesPi1ImpPi2 H φ s)
+    (hUnprov : ¬ Pi1TrueDetaches ProvesPi1ImpPi2 s) :
     ∃ (C : ℕ) (B : Set (CNF ℕ)),
       B ⊆ SAT ∧
       B ∈ DTIME encCNF (fun n => (n + 1) ^ (C * (slowInverse H.desc n + 1))) ∧
       (∀ M : ℕ, ∃ k ≥ M,
         M ≤ H.clockedGrowth k ∧
-        (∃ φ : CNF ℕ, H.clockedGrowth k ≤ (encCNF φ).length ∧
-          (encCNF φ).length ≤ H.clockedGrowth (H.clockedGrowth k)) ∧
-        ∀ φ : CNF ℕ,
-          H.clockedGrowth k ≤ (encCNF φ).length →
-          (encCNF φ).length ≤ H.clockedGrowth (H.clockedGrowth k) →
-          (φ ∈ SAT ↔ φ ∈ B)) ∧
+        (∃ ψ : CNF ℕ, H.clockedGrowth k ≤ (encCNF ψ).length ∧
+          (encCNF ψ).length ≤ H.clockedGrowth (H.clockedGrowth k)) ∧
+        ∀ ψ : CNF ℕ,
+          H.clockedGrowth k ≤ (encCNF ψ).length →
+          (encCNF ψ).length ≤ H.clockedGrowth (H.clockedGrowth k) →
+          (ψ ∈ SAT ↔ ψ ∈ B)) ∧
       SAT ∈ BlockInfinitelyOften encCNF H.clockedGrowth
         (DTIME encCNF (fun n => (n + 1) ^ (C * (slowInverse H.desc n + 1)))) :=
-  SAT_mem_blockIO_DTIME_of_forall_not_pi1True_satBlockHard H.desc H.total
-    fun M hTrue => hUnprov ⟨satBlockHardPi1 H.desc H.total M, hTrue, hBridge M⟩
+  SAT_mem_blockIO_DTIME_of_forall_not_pi1True_satBlockHard H.desc H.total hBridge.1
+    fun M hTrue => hUnprov ⟨φ M, hTrue, hBridge.2.2 M⟩
 
 /-- Minimal-hypothesis predicate-level conditional deduction step for non-uniform Boolean circuits
 (after Ben-David and Halevi 1992, unrefereed Technion TR 714, locator not verified, and Aaronson
 2003, unrefereed survey column, §5, pp. 14-15, Lemma 3, p. 15 of author PDF; single-relation
 contrapositive over `Pi1TrueDetaches`, without first-order `PA`/`ZFC` instantiation; see
 `circuit_blockIO_SIZE_of_forall_not_pi1True_circuitBlockHard` for the unconditional formula-level
-core): if `ProvesCircuitBlockImpliesHard ProvesPi1ImpPi2 H L hDec` holds and
-`Pi1TrueDetaches ProvesPi1ImpPi2` fails to derive `circuitEasyForm L hDec`, then on infinitely many
-massive intervals `[H̃ k, H̃ (H̃ k)]`, every slice `L.slice n` has De Morgan circuit complexity at
-most `slowInverse H.desc n * (n + 1) ^ (slowInverse H.desc n)`. -/
+core): for caller-supplied descriptions `φ` and `s`, if
+`ProvesCircuitBlockImpliesHard ProvesPi1ImpPi2 H L φ s` holds and `Pi1TrueDetaches ProvesPi1ImpPi2`
+fails to derive `s`, then on infinitely many massive intervals `[H̃ k, H̃ (H̃ k)]`, every slice
+`L.slice n` has De Morgan circuit complexity at most
+`slowInverse H.desc n * (n + 1) ^ (slowInverse H.desc n)`. -/
 theorem circuit_blockIO_SIZE_of_provesCircuitBlockImpliesHard
     {ProvesPi1ImpPi2 : Pi1Form → Sigma2Form → Prop} (H : TotalGrowthDesc)
-    (L : Language Bool) (hDec : IsDecidable L encBits)
-    (hBridge : ProvesCircuitBlockImpliesHard ProvesPi1ImpPi2 H L hDec)
-    (hUnprov : ¬ Pi1TrueDetaches ProvesPi1ImpPi2 (circuitEasyForm L hDec)) :
+    (L : Language Bool) {φ : ℕ → Pi1Form} {s : Sigma2Form}
+    (hBridge : ProvesCircuitBlockImpliesHard ProvesPi1ImpPi2 H L φ s)
+    (hUnprov : ¬ Pi1TrueDetaches ProvesPi1ImpPi2 s) :
     ∀ M : ℕ, ∃ k ≥ M, ∀ n : ℕ,
       H.clockedGrowth k ≤ n → n ≤ H.clockedGrowth (H.clockedGrowth k) →
       complexity Boolean.interpretation (single (L.slice n)) ≤
         slowInverse H.desc n * (n + 1) ^ (slowInverse H.desc n) :=
-  circuit_blockIO_SIZE_of_forall_not_pi1True_circuitBlockHard H.desc H.total L hDec
-    fun M hTrue => hUnprov ⟨circuitBlockHardPi1 H.desc H.total L hDec M, hTrue, hBridge M⟩
+  circuit_blockIO_SIZE_of_forall_not_pi1True_circuitBlockHard H.desc H.total L hBridge.1
+    fun M hTrue => hUnprov ⟨φ M, hTrue, hBridge.2.2 M⟩
 
 /-- Minimal-hypothesis predicate-level conditional step phrasing
 `circuit_blockIO_SIZE_of_provesCircuitBlockImpliesHard` directly in
 `BlockInfinitelyOften encBits H.clockedGrowth` on `Cslib.Circuits.Boolean.SIZE`. -/
 theorem circuit_mem_blockIO_SIZE_of_provesCircuitBlockImpliesHard
     {ProvesPi1ImpPi2 : Pi1Form → Sigma2Form → Prop} (H : TotalGrowthDesc)
-    (L : Language Bool) (hDec : IsDecidable L encBits)
-    (hBridge : ProvesCircuitBlockImpliesHard ProvesPi1ImpPi2 H L hDec)
-    (hUnprov : ¬ Pi1TrueDetaches ProvesPi1ImpPi2 (circuitEasyForm L hDec)) :
+    (L : Language Bool) {φ : ℕ → Pi1Form} {s : Sigma2Form}
+    (hBridge : ProvesCircuitBlockImpliesHard ProvesPi1ImpPi2 H L φ s)
+    (hUnprov : ¬ Pi1TrueDetaches ProvesPi1ImpPi2 s) :
     (L : Set (List Bool)) ∈ BlockInfinitelyOften encBits H.clockedGrowth
       (Boolean.SIZE (fun n => slowInverse H.desc n * (n + 1) ^ (slowInverse H.desc n) + 1)) :=
-  circuit_mem_blockIO_SIZE_of_forall_not_pi1True_circuitBlockHard H.desc H.total L hDec
-    fun M hTrue => hUnprov ⟨circuitBlockHardPi1 H.desc H.total L hDec M, hTrue, hBridge M⟩
+  circuit_mem_blockIO_SIZE_of_forall_not_pi1True_circuitBlockHard H.desc H.total L hBridge.1
+    fun M hTrue => hUnprov ⟨φ M, hTrue, hBridge.2.2 M⟩
 
 /-- Auxiliary observation on [RazborovRudich1997]: for any language `L : Language Bool`, the
 singleton slice property `fun n => {L.slice n}` has cardinality `1` at each `n` and therefore fails
@@ -175,23 +191,23 @@ theorem not_isLarge_singleton_slices (L : Language Bool) :
 
 /-- Minimal-hypothesis conditional step on Natural Proofs usefulness across massive intervals (after
 Ben-David and Halevi 1992, unrefereed Technion TR 714, locator not verified, and
-[RazborovRudich1997]): if `C` is useful against
+[RazborovRudich1997]): for caller-supplied descriptions `φ` and `s`, if `C` is useful against
 `SIZE (fun n => slowInverse H.desc n * (n + 1) ^ (slowInverse H.desc n) + 1)`,
-`ProvesCircuitBlockImpliesHard ProvesPi1ImpPi2 H L hDec` holds, and
-`Pi1TrueDetaches ProvesPi1ImpPi2` fails to derive `circuitEasyForm L hDec`, then `L.slice n ∉ C n`
-across infinitely many massive intervals `[H̃ k, H̃ (H̃ k)]`. -/
+`ProvesCircuitBlockImpliesHard ProvesPi1ImpPi2 H L φ s` holds, and
+`Pi1TrueDetaches ProvesPi1ImpPi2` fails to derive `s`, then `L.slice n ∉ C n` across infinitely
+many massive intervals `[H̃ k, H̃ (H̃ k)]`. -/
 theorem not_eventually_mem_useful_of_provesCircuitBlockImpliesHard
     {ProvesPi1ImpPi2 : Pi1Form → Sigma2Form → Prop} (H : TotalGrowthDesc)
-    (L : Language Bool) (hDec : IsDecidable L encBits)
-    (hBridge : ProvesCircuitBlockImpliesHard ProvesPi1ImpPi2 H L hDec)
-    (hUnprov : ¬ Pi1TrueDetaches ProvesPi1ImpPi2 (circuitEasyForm L hDec))
+    (L : Language Bool) {φ : ℕ → Pi1Form} {s : Sigma2Form}
+    (hBridge : ProvesCircuitBlockImpliesHard ProvesPi1ImpPi2 H L φ s)
+    (hUnprov : ¬ Pi1TrueDetaches ProvesPi1ImpPi2 s)
     {C : ∀ n, Set (Cslib.BooleanFunction n)}
     (hUse : Boolean.NaturalProof.IsUseful
       (Boolean.SIZE (fun n => slowInverse H.desc n * (n + 1) ^ (slowInverse H.desc n) + 1)) C) :
     ∀ M : ℕ, ∃ k ≥ M, ∀ n : ℕ,
       H.clockedGrowth k ≤ n → n ≤ H.clockedGrowth (H.clockedGrowth k) → L.slice n ∉ C n :=
-  not_eventually_mem_useful_of_forall_not_pi1True_circuitBlockHard H.desc H.total L hDec
-    (fun M hTrue => hUnprov ⟨circuitBlockHardPi1 H.desc H.total L hDec M, hTrue, hBridge M⟩) hUse
+  not_eventually_mem_useful_of_forall_not_pi1True_circuitBlockHard H.desc H.total L hBridge.1
+    (fun M hTrue => hUnprov ⟨φ M, hTrue, hBridge.2.2 M⟩) hUse
 
 /-! ### `ArithDeductiveSystem` and its `True(Π₁⁰)` extension -/
 
@@ -645,9 +661,17 @@ theorem reArithSystem_isRE {Ax : Pi1Form → Sigma2Form → Prop}
     isRE_union isRE_fiber_graph (isRE_preimage_of_computableInPolyTime (by polytime) hSigma2),
     isRE_union hAxRE (isRE_preimage_of_computableInPolyTime (by polytime) hPi2)⟩
 
-private theorem isRE_singleTarget_schema {f : ℕ → Pi1Form}
+/-- Single-target bridge axiom schema `{(f M, s₀) | M : ℕ}` for a caller-supplied family of `Π₁⁰`
+premises `f : ℕ → Pi1Form` and a target `Σ₂⁰` sentence `s₀`. -/
+@[expose] def singleTargetBridgeAx (f : ℕ → Pi1Form) (s₀ : Sigma2Form) :
+    Pi1Form → Sigma2Form → Prop :=
+  fun φ s => s = s₀ ∧ ∃ M : ℕ, φ = f M
+
+/-- Whenever `f : ℕ → Pi1Form` is computable in polynomial time, `singleTargetBridgeAx f s₀` is
+recursively enumerable (`IsRE`) under `encProd Universal.eDesc encSigma2Form`. -/
+theorem isRE_singleTargetBridgeAx {f : ℕ → Pi1Form}
     (hf : ComputableInPolyTime f encNat Universal.eDesc) (s₀ : Sigma2Form) :
-    IsRE {p : Pi1Form × Sigma2Form | p.2 = s₀ ∧ ∃ M : ℕ, p.1 = f M}
+    IsRE {p : Pi1Form × Sigma2Form | singleTargetBridgeAx f s₀ p.1 p.2}
       (encProd Universal.eDesc encSigma2Form) := by
   let encPair := encProd Universal.eDesc encSigma2Form
   have _ : ComputableInPolyTime (fun q : (Pi1Form × Sigma2Form) × ℕ => encSigma2Form q.1.2)
@@ -656,12 +680,12 @@ private theorem isRE_singleTarget_schema {f : ℕ → Pi1Form}
       (encProd encPair encUnary) encBits := encoding_comp (by polytime)
   have _ : ComputableInPolyTime (fun q : (Pi1Form × Sigma2Form) × ℕ => Universal.eDesc (f q.2))
       (encProd encPair encUnary) encBits := encoding_comp (by polytime)
-  have hEq : {p : Pi1Form × Sigma2Form | p.2 = s₀ ∧ ∃ M : ℕ, p.1 = f M} =
+  have hEq : {p : Pi1Form × Sigma2Form | singleTargetBridgeAx f s₀ p.1 p.2} =
       {p : Pi1Form × Sigma2Form | ∃ M : ℕ,
         (decide (encSigma2Form p.2 = encSigma2Form s₀) &&
           decide (Universal.eDesc p.1 = Universal.eDesc (f M))) = true} := by
     ext ⟨φ, s⟩
-    simp only [Set.mem_ofPred_eq, Bool.and_eq_true, decide_eq_true_eq,
+    simp only [Set.mem_ofPred_eq, singleTargetBridgeAx, Bool.and_eq_true, decide_eq_true_eq,
       encSigma2Form.injective.eq_iff, Universal.eDesc.injective.eq_iff, exists_and_left]
   exact hEq ▸ isRE_setOf_exists (by polytime : ComputableInPolyTime
     (fun q : (Pi1Form × Sigma2Form) × ℕ =>
@@ -669,63 +693,26 @@ private theorem isRE_singleTarget_schema {f : ℕ → Pi1Form}
         decide (Universal.eDesc q.1.1 = Universal.eDesc (f q.2)))
     (encProd encPair encUnary) encBool)
 
-/-- Concrete r.e. `SAT` interval-hardness bridge axiom schema for `H : TotalGrowthDesc`:
-`{(satBlockHardPi1 H.desc H.total M, levinSatForm) | M : ℕ}`. -/
-@[expose] def satBlockBridgeAx (H : TotalGrowthDesc) : Pi1Form → Sigma2Form → Prop :=
-  fun φ s => s = levinSatForm ∧ ∃ M : ℕ, φ = satBlockHardPi1 H.desc H.total M
-
-/-- Soundness of `satBlockBridgeAx H`. -/
-theorem satBlockBridgeAx_sound (H : TotalGrowthDesc) (φ : Pi1Form) (s : Sigma2Form)
-    (hAx : satBlockBridgeAx H φ s) (hφ : Pi1True φ) : Pi2NegHolds s := by
+/-- Soundness of `singleTargetBridgeAx φ s` for any caller-supplied `SAT` interval-hardness family
+`φ` and `SAT ∈ P` sentence `s`. -/
+theorem singleTargetBridgeAx_sat_sound (H : TotalGrowthDesc) {φ : ℕ → Pi1Form} {s : Sigma2Form}
+    (hφ : ∀ M, ComputesBool encNat (φ M) (satBlockHardCheck H.desc H.total M))
+    (hs : ComputesBool (encProd encNat encNat) s.desc levinSatCheck)
+    (ψ : Pi1Form) (t : Sigma2Form) (hAx : singleTargetBridgeAx φ s ψ t) (hψ : Pi1True ψ) :
+    Pi2NegHolds t := by
   obtain ⟨rfl, M, rfl⟩ := hAx
-  exact pi2NegHolds_levinSatForm_of_pi1True_satBlockHard H.desc H.total M hφ
+  exact pi2NegHolds_of_pi1True_satBlockHard (hφ M) hs hψ
 
-/-- `satBlockBridgeAx H` is recursively enumerable (`IsRE`) under
-`encProd Universal.eDesc encSigma2Form`. -/
-theorem isRE_satBlockBridgeAx (H : TotalGrowthDesc) :
-    IsRE {p : Pi1Form × Sigma2Form | satBlockBridgeAx H p.1 p.2}
-      (encProd Universal.eDesc encSigma2Form) :=
-  isRE_singleTarget_schema (computableInPolyTime_satBlockHardPi1 H.desc H.total) levinSatForm
-
-/-- `reArithSystem (satBlockBridgeAx H) (satBlockBridgeAx_sound H)` satisfies
-`ProvesSatBlockImpliesHard`. -/
-theorem reArithSystem_satBlockBridgeAx_provesSatBlockImpliesHard (H : TotalGrowthDesc) :
-    ProvesSatBlockImpliesHard
-      (reArithSystem (satBlockBridgeAx H) (satBlockBridgeAx_sound H)).ProvesPi1ImpPi2 H :=
-  fun M => Or.inl ⟨rfl, M, rfl⟩
-
-/-- Concrete r.e. circuit interval-hardness bridge axiom schema for `H : TotalGrowthDesc` and a
-decidable language `L`:
-`{(circuitBlockHardPi1 H.desc H.total L hDec M, circuitEasyForm L hDec) | M : ℕ}`. -/
-@[expose] def circuitBlockBridgeAx (H : TotalGrowthDesc) (L : Language Bool)
-    (hDec : IsDecidable L encBits) : Pi1Form → Sigma2Form → Prop :=
-  fun φ s => s = circuitEasyForm L hDec ∧ ∃ M : ℕ, φ = circuitBlockHardPi1 H.desc H.total L hDec M
-
-/-- Soundness of `circuitBlockBridgeAx H L hDec`. -/
-theorem circuitBlockBridgeAx_sound (H : TotalGrowthDesc) (L : Language Bool)
-    (hDec : IsDecidable L encBits) (φ : Pi1Form) (s : Sigma2Form)
-    (hAx : circuitBlockBridgeAx H L hDec φ s) (hφ : Pi1True φ) : Pi2NegHolds s := by
+/-- Soundness of `singleTargetBridgeAx φ s` for any caller-supplied circuit interval-hardness
+family `φ` and `L ∈ P/poly` sentence `s`. -/
+theorem singleTargetBridgeAx_circuit_sound (H : TotalGrowthDesc) (L : Language Bool)
+    {φ : ℕ → Pi1Form} {s : Sigma2Form}
+    (hφ : ∀ M, ComputesBool encNat (φ M) (circuitBlockHardCheck H.desc H.total L M))
+    (hs : ComputesBool (encProd encNat encNat) s.desc (circuitEasyCheck L))
+    (ψ : Pi1Form) (t : Sigma2Form) (hAx : singleTargetBridgeAx φ s ψ t) (hψ : Pi1True ψ) :
+    Pi2NegHolds t := by
   obtain ⟨rfl, M, rfl⟩ := hAx
-  exact pi2NegHolds_circuitEasyForm_of_pi1True_circuitBlockHard H.desc H.total L hDec M hφ
-
-/-- `circuitBlockBridgeAx H L hDec` is recursively enumerable (`IsRE`) under
-`encProd Universal.eDesc encSigma2Form`. -/
-theorem isRE_circuitBlockBridgeAx (H : TotalGrowthDesc) (L : Language Bool)
-    (hDec : IsDecidable L encBits) :
-    IsRE {p : Pi1Form × Sigma2Form | circuitBlockBridgeAx H L hDec p.1 p.2}
-      (encProd Universal.eDesc encSigma2Form) :=
-  isRE_singleTarget_schema
-    (computableInPolyTime_circuitBlockHardPi1 H.desc H.total L hDec)
-    (circuitEasyForm L hDec)
-
-/-- `reArithSystem (circuitBlockBridgeAx H L hDec) (circuitBlockBridgeAx_sound H L hDec)` satisfies
-`ProvesCircuitBlockImpliesHard`. -/
-theorem reArithSystem_circuitBlockBridgeAx_provesCircuitBlockImpliesHard (H : TotalGrowthDesc)
-    (L : Language Bool) (hDec : IsDecidable L encBits) :
-    ProvesCircuitBlockImpliesHard
-      (reArithSystem (circuitBlockBridgeAx H L hDec)
-        (circuitBlockBridgeAx_sound H L hDec)).ProvesPi1ImpPi2 H L hDec :=
-  fun M => Or.inl ⟨rfl, M, rfl⟩
+  exact pi2NegHolds_of_pi1True_circuitBlockHard (hφ M) hs hψ
 
 /-! ### Nontrivial r.e. witness on `ArithDeductiveSystem` -/
 
@@ -782,18 +769,18 @@ theorem exists_sigma1Complete_unprovable_true_Sigma2 :
         (pi1TrueExtension T).ProvesSigma2 S) ∧
       (∃ S : Sigma2Form, Pi2NegHolds S ∧ ¬ (pi1TrueExtension T).ProvesPi2 S) := by
   let S₂ : Sigma2Form := ⟨pi2DelayedFalseDesc⟩
-  let Ax : Pi1Form → Sigma2Form → Prop := fun φ s => s = S₂ ∧ ∃ _ : ℕ, φ = pi1UnreachableFalse
+  let Ax := singleTargetBridgeAx (fun _ => pi1UnreachableFalse) S₂
   have hSound : ∀ φ s, Ax φ s → Pi1True φ → Pi2NegHolds s := by
     rintro _ _ ⟨rfl, _, rfl⟩ _ _ hc
     exact hc 0 2 (runBool_pi2DelayedFalseDesc_two _)
   let T := reArithSystem Ax hSound
   have hRE : T.IsRE := reArithSystem_isRE hSound
-    (isRE_singleTarget_schema (.const pi1UnreachableFalse) S₂)
+    (isRE_singleTargetBridgeAx (.const pi1UnreachableFalse) S₂)
   have hnf_true : noFalseEmit pi1NonEmptyTrue = true := by decide
   have hNotPi2 : ¬ T.ProvesPi2 S₂ := by
     rintro (h1 | ⟨φ, hnf, -, _, rfl⟩)
     · exact absurd h1 (by decide)
-    · exact absurd hnf (by decide)
+    · exact absurd (by simpa only using hnf : noFalseEmit pi1UnreachableFalse = true) (by decide)
   exact ⟨T, hRE, reArithSystem_isSigma1Complete Ax hSound,
     ⟨pi1NonEmptyTrue, by simp [pi1NonEmptyTrue], hnf_true⟩,
     ⟨⟨pi1NonEmptyTrue⟩, by simp [pi1NonEmptyTrue], hnf_true⟩,
