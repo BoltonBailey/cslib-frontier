@@ -1149,10 +1149,10 @@ theorem measurable_myersonSlotAlloc {μ : Fin k → ℝ} {β : ι → ℝ} {φ :
 theorem myersonSlotMechanism_isDSIC {μ : Fin k → ℝ} {β : ι → ℝ}
     {ν : ι → Measure ℝ} {f : ι → ℝ → NNReal} {h : ι → ℝ}
     (hμ : Antitone μ) (hμ_nonneg : ∀ i, 0 ≤ μ i) (hβ : ∀ j, 0 ≤ β j)
-    (hν : ∀ j, HasValueDensity (ν j) (f j) (h j)) (hreg : ∀ j, IsRegular (ν j) (f j) (h j)) :
+    (hreg : ∀ j, IsRegular (ν j) (f j) (h j)) :
     (myerson (myersonSlotAlloc μ β fun j => virtualValue (ν j) (f j))).IsDSIC :=
   myerson_isDSIC (isMonotone_myersonSlotAlloc hμ hμ_nonneg hβ
-    fun j => (hreg j |>.strictMonoOn_Ioi (hν j)).monotoneOn)
+    fun j => (hreg j).strictMonoOn_Ioi.monotoneOn)
 
 /-- `myerson (myersonSlotAlloc ...)` is individually rational for nonnegative CTRs. -/
 theorem myersonSlotMechanism_isIR {μ : Fin k → ℝ} {β : ι → ℝ} {φ : ι → ℝ → ℝ}

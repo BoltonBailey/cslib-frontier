@@ -294,7 +294,7 @@ reserve `r = reservePrice (fun z => virtualValue μ f z - v₀)` maximizes expec
 all DSIC, IR (possibly randomized) single-item mechanisms in `singleItemSimplex`. -/
 theorem integral_profit_le_sellerReserve {ι : Type*} [Fintype ι] [LinearOrder ι]
     {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal} {h v₀ : ℝ}
-    (hμ : HasValueDensity μ f h) (hreg : IsRegular μ f h) (hv₀ : 0 ≤ v₀)
+    (hreg : IsRegular μ f h) (hv₀ : 0 ≤ v₀)
     {M : Mechanism ι} (hM : M.IsDSIC) (hIR : M.IsIR)
     (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemSimplex)
     (hMm : ∀ i, Measurable fun v => M.allocation v i) :
@@ -303,9 +303,10 @@ theorem integral_profit_le_sellerReserve {ι : Type*} [Fintype ι] [LinearOrder 
           reserveAllocation (fun z => virtualValue μ f z - v₀) v i) -
         v₀ * ∑ i, reserveAllocation (fun z => virtualValue μ f z - v₀) v i)
         ∂Measure.pi (fun _ : ι => μ) := by
+  have hμ := hreg.hasValueDensity
   set φ₀ : ℝ → ℝ := fun z => virtualValue μ f z - v₀
   have hφ₀_mono : MonotoneOn φ₀ (Ioi 0) := fun _ ha _ hb hab =>
-    sub_le_sub_right ((hreg.strictMonoOn_Ioi hμ).monotoneOn ha hb hab) v₀
+    sub_le_sub_right (hreg.strictMonoOn_Ioi.monotoneOn ha hb hab) v₀
   have hφ₀_zero : φ₀ 0 ≤ 0 := by linarith [virtualValue_le μ f 0]
   have hthresh : IsReserveThreshold φ₀ (reservePrice φ₀) :=
     isReserveThreshold_reservePrice hφ₀_mono ⟨max h 1 + v₀, by positivity, by
@@ -362,12 +363,14 @@ structure IsMonopolyPrice (μ : Measure ℝ) (pStar : ℝ) : Prop where
 
 /-- For a regular distribution with density `f` on `[0, h]`, `reservePrice (virtualValue μ f)` is a
 monopoly sale price ([HartlineKarlin2007], Example 13.16 and Theorem 13.18, p. 338). -/
-theorem IsRegular.isMonopolyPrice_reservePrice {μ : Measure ℝ} [IsFiniteMeasure μ] {f : ℝ → NNReal}
-    {h : ℝ} (hreg : IsRegular μ f h) (hμ : HasValueDensity μ f h) :
+theorem IsRegular.isMonopolyPrice_reservePrice {μ : Measure ℝ} {f : ℝ → NNReal}
+    {h : ℝ} (hreg : IsRegular μ f h) :
     IsMonopolyPrice μ (reservePrice (virtualValue μ f)) := by
+  have hμ := hreg.hasValueDensity
+  have := hμ.isFiniteMeasure
   have hnull := hμ.nullSingletonClass
   set r := reservePrice (virtualValue μ f)
-  have hr : IsReserveThreshold (virtualValue μ f) r := hreg.isReserveThreshold hμ
+  have hr : IsReserveThreshold (virtualValue μ f) r := hreg.isReserveThreshold
   refine ⟨inferInstance, hr.1, fun p hp => ?_⟩
   rw [measureReal_congr (Ioi_ae_eq_Ici (μ := μ) (a := p)).symm,
     measureReal_congr (Ioi_ae_eq_Ici (μ := μ) (a := r)).symm,

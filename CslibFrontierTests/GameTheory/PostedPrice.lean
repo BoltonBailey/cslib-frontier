@@ -9,14 +9,6 @@ module
 
 import CslibFrontier.GameTheory.Mechanism.Online.SecretaryAuction
 import CslibFrontier.GameTheory.Mechanism.PostedPrice
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Finiteness
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 set_option linter.privateModule false
 
@@ -194,7 +186,7 @@ instance : IsProbabilityMeasure unif :=
   ⟨by rw [Measure.restrict_apply_univ, Real.volume_Icc, sub_zero, ENNReal.ofReal_one]⟩
 
 theorem unifVirtualValue_monotoneOn : MonotoneOn unifVirtualValue (Ioi 0) :=
-  (isRegular_uniform.strictMonoOn_Ioi hasValueDensity_uniform).monotoneOn
+  isRegular_uniform.strictMonoOn_Ioi.monotoneOn
 
 /-- Constant density `1/2` on `[0, 2]`. -/
 noncomputable def unif2Density (_ : ℝ) : ℝ≥0 := 1 / 2
@@ -206,11 +198,6 @@ noncomputable def unif2 : Measure ℝ :=
 /-- Virtual valuation of `Uniform[0, 2]`. -/
 noncomputable abbrev unif2VirtualValue : ℝ → ℝ := virtualValue unif2 unif2Density
 
-theorem hasValueDensity_unif2 : HasValueDensity unif2 unif2Density 2 where
-  measurable := measurable_const
-  eq_withDensity := rfl
-  pos := fun _ _ => by dsimp only [unif2Density]; positivity
-
 instance : IsProbabilityMeasure unif2 := by
   refine ⟨?_⟩
   rw [unif2, withDensity_apply _ MeasurableSet.univ, Measure.restrict_univ]
@@ -218,6 +205,12 @@ instance : IsProbabilityMeasure unif2 := by
     funext fun _ => by simp only [unif2Density, ← ENNReal.ofReal_coe_nnreal]; norm_num
   rw [hconst, setLIntegral_const, Real.volume_Icc, ← ENNReal.ofReal_mul (by norm_num)]
   norm_num
+
+theorem hasValueDensity_unif2 : HasValueDensity unif2 unif2Density 2 where
+  isFiniteMeasure := inferInstance
+  measurable := measurable_const
+  eq_withDensity := rfl
+  pos := fun _ _ => by dsimp only [unif2Density]; positivity
 
 theorem unif2_real_Ioi {v : ℝ} (hv0 : 0 ≤ v) (hv2 : v ≤ 2) :
     unif2.real (Ioi v) = (2 - v) / 2 := by
@@ -239,11 +232,13 @@ theorem virtualValue_unif2 {v : ℝ} (hv0 : 0 ≤ v) (hv2 : v ≤ 2) :
   norm_num
   ring
 
-theorem isRegular_unif2 : IsRegular unif2 unif2Density 2 := by
-  intro a ha b hb hab
-  change unif2VirtualValue a < unif2VirtualValue b
-  rw [virtualValue_unif2 ha.1.le ha.2.le, virtualValue_unif2 hb.1.le hb.2.le]
-  linarith
+theorem isRegular_unif2 : IsRegular unif2 unif2Density 2 where
+  hasValueDensity := hasValueDensity_unif2
+  h_pos := by norm_num
+  strictMonoOn a ha b hb hab := by
+    change unif2VirtualValue a < unif2VirtualValue b
+    rw [virtualValue_unif2 ha.1.le ha.2.le, virtualValue_unif2 hb.1.le hb.2.le]
+    linarith
 
 /-- Asymmetric two-bidder environment: bidder `0` is `Uniform[0, 1]` and bidder `1` is
 `Uniform[0, 2]`. -/
@@ -276,15 +271,15 @@ environment, the sequential posted-price mechanism `postedPrice (virtualPostedPr
 IR, and achieves at least `1/2` of the expected revenue of the Vickrey auction (and of every DSIC,
 IR single-item mechanism). -/
 example :
-    (postedPrice (virtualPostedPrices asymMeasure asymDensity)).IsDSIC ∧
-    (postedPrice (virtualPostedPrices asymMeasure asymDensity)).IsIR ∧
+    (postedPrice (virtualPostedPrices isRegular_asym)).IsDSIC ∧
+    (postedPrice (virtualPostedPrices isRegular_asym)).IsIR ∧
     ∫ v, ∑ i : Fin 2, (SingleParameter.Vickrey.mechanism (ι := Fin 2)).payment v i
         ∂Measure.pi asymMeasure ≤
       2 * ∫ v, ∑ i : Fin 2,
-        (postedPrice (virtualPostedPrices asymMeasure asymDensity)).payment v i
+        (postedPrice (virtualPostedPrices isRegular_asym)).payment v i
         ∂Measure.pi asymMeasure :=
   ⟨postedPrice_isDSIC _, postedPrice_isIR _,
-    integral_sum_payment_le_two_mul_virtualPostedPrices hasValueDensity_asym isRegular_asym
+    integral_sum_payment_le_two_mul_virtualPostedPrices isRegular_asym
       SingleParameter.Vickrey.mechanism_isDSIC SingleParameter.Vickrey.mechanism_isIR
       (fun v _ => SingleParameter.Vickrey.allocation_mem_singleItemFeasible v)
       SingleParameter.Vickrey.measurable_allocation⟩
@@ -299,7 +294,7 @@ example :
           v i ∂Measure.pi (fun _ : Fin 1 => unif) ≤
       ∫ v, ∑ j : Fin 2, (SingleParameter.Vickrey.mechanism (ι := Fin 2)).payment v j
         ∂Measure.pi (fun _ : Fin 2 => unif) :=
-  Vickrey.integral_sum_payment_le_vickrey_succ hasValueDensity_uniform isRegular_uniform
+  Vickrey.integral_sum_payment_le_vickrey_succ isRegular_uniform
     (myerson_isDSIC
       (SingleParameter.Vickrey.isMonotone_reserveAllocation unifVirtualValue_monotoneOn))
     (myerson_isIR fun v _ => SingleParameter.Vickrey.reserveAllocation_nonneg _ v)
@@ -316,9 +311,9 @@ example :
           unif2VirtualValue)).payment v i ∂Measure.pi (fun _ : Fin 2 => unif2) ≤
       ∫ v, ∑ j : Fin 3, (SingleParameter.Vickrey.mechanism (ι := Fin 3)).payment v j
         ∂Measure.pi (fun _ : Fin 3 => unif2) :=
-  Vickrey.integral_sum_payment_le_vickrey_succ hasValueDensity_unif2 isRegular_unif2
+  Vickrey.integral_sum_payment_le_vickrey_succ isRegular_unif2
     (myerson_isDSIC (SingleParameter.Vickrey.isMonotone_reserveAllocation
-      (isRegular_unif2.strictMonoOn_Ioi hasValueDensity_unif2).monotoneOn))
+      isRegular_unif2.strictMonoOn_Ioi.monotoneOn))
     (myerson_isIR fun v _ => SingleParameter.Vickrey.reserveAllocation_nonneg _ v)
     (fun v _ => SingleParameter.Vickrey.singleItemFeasible_subset_singleItemSimplex
       (SingleParameter.Vickrey.reserveAllocation_mem_singleItemFeasible _ v))

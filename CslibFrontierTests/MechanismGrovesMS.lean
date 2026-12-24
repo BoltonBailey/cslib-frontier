@@ -281,7 +281,7 @@ example (n : ℕ) :
         ∂Measure.pi (fun _ : Fin n => unif) ≤
       ∫ v, ∑ i : Fin (n + 1), (Vickrey.mechanism (ι := Fin (n + 1))).payment v i
         ∂Measure.pi (fun _ : Fin (n + 1) => unif) :=
-  Vickrey.integral_sum_payment_reserve_le_vickrey_succ hasValueDensity_uniform isRegular_uniform n
+  Vickrey.integral_sum_payment_reserve_le_vickrey_succ isRegular_uniform n
 
 /-- Concrete `n = 1` check: for `1` uniform bidder, Myerson's optimal auction (posted price `1/2`)
 has expected revenue `1/4 ≤ 1/3`, the expected revenue of `2`-bidder Vickrey without reserve. -/
@@ -289,7 +289,7 @@ example :
     ∫ v, ∑ i : Fin 1,
         (myerson (Vickrey.reserveAllocation (virtualValue unif fun _ => 1))).payment v i
         ∂Measure.pi (fun _ : Fin 1 => unif) ≤ 1 / 3 := by
-  have hBK := Vickrey.integral_sum_payment_reserve_le_vickrey_succ hasValueDensity_uniform
+  have hBK := Vickrey.integral_sum_payment_reserve_le_vickrey_succ
     isRegular_uniform 1
   have hV : ∫ v, ∑ i : Fin 2, (Vickrey.mechanism (ι := Fin 2)).payment v i
       ∂Measure.pi (fun _ : Fin 2 => unif) = 1 / 3 := by
@@ -319,7 +319,7 @@ example :
     (Vickrey.measurable_allocation i).comp
       (measurable_pi_iff.2 fun j =>
         (FirstPrice.measurable_uniformBid 2).comp (measurable_pi_apply j))
-  exact Vickrey.integral_sum_payment_le_vickrey_succ_of_interimOptimal hasValueDensity_uniform
+  exact Vickrey.integral_sum_payment_le_vickrey_succ_of_interimOptimal
     isRegular_uniform hBN h0
     (fun b _ => Vickrey.singleItemFeasible_subset_singleItemSimplex
       (Vickrey.allocation_mem_singleItemFeasible b)) hp hx

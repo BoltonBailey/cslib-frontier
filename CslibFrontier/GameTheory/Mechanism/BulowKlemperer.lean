@@ -70,7 +70,7 @@ namespace Cslib.GameTheory.SingleParameter
 /-- **Expected virtual valuation is zero**: applying the one-dimensional revenue identity
 `HasValueDensity.integral_payment_eq_integral_virtualValue_mul` to the constant curve `g = 1`
 gives `E[φ(v)] = E[v − ∫₀ᵛ 1] = 0`. -/
-theorem HasValueDensity.integral_virtualValue_eq_zero {μ : Measure ℝ} [IsFiniteMeasure μ]
+theorem HasValueDensity.integral_virtualValue_eq_zero {μ : Measure ℝ}
     {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) :
     ∫ v, virtualValue μ f v ∂μ = 0 := by
   simpa [intervalIntegral.integral_const] using
@@ -107,11 +107,12 @@ Myerson's optimal `n`-bidder reserve auction is at most the expected revenue of 
 Vickrey auction with no reserve price. -/
 theorem integral_sum_payment_reserve_le_vickrey_succ
     {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal} {h : ℝ}
-    (hμ : HasValueDensity μ f h) (hreg : IsRegular μ f h) (n : ℕ) :
+    (hreg : IsRegular μ f h) (n : ℕ) :
     ∫ v, ∑ i : Fin n, (myerson (reserveAllocation (virtualValue μ f))).payment v i
         ∂Measure.pi (fun _ : Fin n => μ) ≤
       ∫ v, ∑ i : Fin (n + 1), (Vickrey.mechanism (ι := Fin (n + 1))).payment v i
         ∂Measure.pi (fun _ : Fin (n + 1) => μ) := by
+  have hμ := hreg.hasValueDensity
   set φ := virtualValue μ f
   set ν := Measure.pi (fun _ : Fin n => μ)
   set e := MeasurableEquiv.piFinSuccAbove (fun _ : Fin (n + 1) => ℝ) (Fin.last n)
@@ -152,7 +153,7 @@ theorem integral_sum_payment_reserve_le_vickrey_succ
   obtain ⟨w, hw⟩ := exists_wins v
   have hle (i : Fin (n + 1)) : φ (v i) ≤ φ (v w) :=
     (eq_or_ne i w).elim (· ▸ le_rfl) fun hi =>
-      (hreg.strictMonoOn_Ioi hμ).monotoneOn (hv i) (hv w) (hw i hi).1
+      hreg.strictMonoOn_Ioi.monotoneOn (hv i) (hv w) (hw i hi).1
   have hr : 0 ≤ 1 - ∑ j : Fin n, reserveAllocation φ p.2 j :=
     sub_nonneg.2 (reserveAllocation_mem_singleItemFeasible φ p.2).2
   calc (∑ j : Fin n, φ (p.2 j) * reserveAllocation φ p.2 j) +
@@ -178,15 +179,15 @@ randomize its allocation in `singleItemSimplex`) has expected revenue at most th
 `(n + 1)`-bidder Vickrey auction with no reserve price. -/
 theorem integral_sum_payment_le_vickrey_succ
     {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal} {h : ℝ}
-    (hμ : HasValueDensity μ f h) (hreg : IsRegular μ f h) {n : ℕ}
+    (hreg : IsRegular μ f h) {n : ℕ}
     {M : Mechanism (Fin n)} (hM : M.IsDSIC) (hIR : M.IsIR)
     (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemSimplex)
     (hMm : ∀ i, Measurable fun v => M.allocation v i) :
     ∫ v, ∑ i : Fin n, M.payment v i ∂Measure.pi (fun _ : Fin n => μ) ≤
       ∫ v, ∑ i : Fin (n + 1), (Vickrey.mechanism (ι := Fin (n + 1))).payment v i
         ∂Measure.pi (fun _ : Fin (n + 1) => μ) :=
-  (integral_sum_payment_le_reserve hμ hreg hM hIR hMX hMm).trans
-    (integral_sum_payment_reserve_le_vickrey_succ hμ hreg n)
+  (integral_sum_payment_le_reserve hreg hM hIR hMX hMm).trans
+    (integral_sum_payment_reserve_le_vickrey_succ hreg n)
 
 /-- **Bulow–Klemperer theorem (Bayes–Nash / BIC form)** ([BulowKlemperer1996], Corollary on p. 189;
 [Hartline2021], Theorem 5.2.1, p. 165): for i.i.d. regular bidders drawn from `μ`, every
@@ -196,7 +197,7 @@ payments, measurable composed allocations, and jointly integrable payments under
 expected revenue at most that of the `(n + 1)`-bidder Vickrey auction with no reserve price. -/
 theorem integral_sum_payment_le_vickrey_succ_of_interimOptimal
     {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal} {h : ℝ}
-    (hμ : HasValueDensity μ f h) (hreg : IsRegular μ f h) {n : ℕ}
+    (hreg : IsRegular μ f h) {n : ℕ}
     {M : Mechanism (Fin n)} {β : Fin n → ℝ → ℝ}
     (hBN : M.InterimOptimal (fun _ => μ) (fun _ => h) β)
     (h0 : ∀ i, M.interimPayment (fun _ => μ) β i (β i 0) ≤ 0)
@@ -207,11 +208,12 @@ theorem integral_sum_payment_le_vickrey_succ_of_interimOptimal
     ∫ v, ∑ i : Fin n, M.payment (fun j => β j (v j)) i ∂Measure.pi (fun _ : Fin n => μ) ≤
       ∫ v, ∑ i : Fin (n + 1), (Vickrey.mechanism (ι := Fin (n + 1))).payment v i
         ∂Measure.pi (fun _ : Fin (n + 1) => μ) := by
+  have hμ := hreg.hasValueDensity
   have hB : ∀ b : Fin n → ℝ, 0 ≤ b → ∀ i, |M.allocation b i| ≤ 1 :=
     fun b hb => abs_le_one_of_mem_singleItemSimplex (hMX b hb)
   obtain ⟨hres_eq, hres_int⟩ := reserve_myerson_eq_and_integrable hμ n
   have hmax := isVirtualWelfareMaximizing_reserveAllocation (ι := Fin n)
-    (hreg.strictMonoOn_Ioi hμ).monotoneOn (virtualValue_le μ f 0)
+    hreg.strictMonoOn_Ioi.monotoneOn (virtualValue_le μ f 0)
   have hvw_le : ∫ v, ∑ i : Fin n, virtualValue μ f (v i) * M.allocation (fun j => β j (v j)) i
         ∂Measure.pi (fun _ : Fin n => μ) ≤
       ∫ v, ∑ i : Fin n, (myerson (reserveAllocation (virtualValue μ f))).payment v i
@@ -229,7 +231,7 @@ theorem integral_sum_payment_le_vickrey_succ_of_interimOptimal
         (hmax v fun j => (hv j).1).2 _ (hMX _ fun j => hBN.nonneg (hv j)))
   linarith [hBN.integral_sum_payment_eq (fun _ => hμ) hp hx hB,
     Finset.sum_nonpos (s := Finset.univ) fun i _ => h0 i,
-    integral_sum_payment_reserve_le_vickrey_succ hμ hreg n]
+    integral_sum_payment_reserve_le_vickrey_succ hreg n]
 
 end Vickrey
 

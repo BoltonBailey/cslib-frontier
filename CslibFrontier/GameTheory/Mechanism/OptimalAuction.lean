@@ -204,12 +204,12 @@ theorem HasValueDensity.exists_virtualValue_nonneg {μ : Measure ℝ} {f : ℝ �
     rw [hμ.virtualValue_eq_self (le_max_left _ _)]
     exact zero_le_one.trans (le_max_right _ _)⟩
 
-/-- A regular distribution with a density has a reserve threshold, its reserve price. -/
+/-- A regular distribution has a reserve threshold, its reserve price. -/
 theorem IsRegular.isReserveThreshold {μ : Measure ℝ} {f : ℝ → NNReal} {h : ℝ}
-    (hreg : IsRegular μ f h) (hμ : HasValueDensity μ f h) :
+    (hreg : IsRegular μ f h) :
     IsReserveThreshold (virtualValue μ f) (reservePrice (virtualValue μ f)) :=
-  isReserveThreshold_reservePrice (hreg.strictMonoOn_Ioi hμ).monotoneOn
-    hμ.exists_virtualValue_nonneg
+  isReserveThreshold_reservePrice hreg.strictMonoOn_Ioi.monotoneOn
+    hreg.hasValueDensity.exists_virtualValue_nonneg
 
 /-- For the uniform distribution on `[0, 1]`, the reserve threshold is `1/2`
 ([Roughgarden2013CS364A], Lecture 5, §3.1). -/
@@ -225,7 +225,7 @@ theorem isReserveThreshold_uniform :
 /-- The reserve price for the uniform distribution on `[0, 1]` is `1/2`. -/
 theorem reservePrice_uniform :
     reservePrice (virtualValue (volume.restrict (Icc 0 1)) (fun _ => 1)) = 1 / 2 :=
-  (isRegular_uniform.isReserveThreshold hasValueDensity_uniform).unique isReserveThreshold_uniform
+  isRegular_uniform.isReserveThreshold.unique isReserveThreshold_uniform
 
 /-! ### A single item: the Vickrey auction with a reserve price -/
 
@@ -364,17 +364,18 @@ the Vickrey auction with reserve price `reservePrice (virtualValue μ f)`. As in
 `integral_sum_payment_le_myerson`, if `fun v => ∑ i, M.payment v i` is not integrable, the Bochner
 integral on the left is `0` by `MeasureTheory.integral_undef` and the bound still holds. -/
 theorem integral_sum_payment_le_reserve {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal}
-    {h : ℝ} (hμ : HasValueDensity μ f h) (hreg : IsRegular μ f h) {M : Mechanism ι}
+    {h : ℝ} (hreg : IsRegular μ f h) {M : Mechanism ι}
     (hM : M.IsDSIC) (hIR : M.IsIR) (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemSimplex)
     (hMm : ∀ i, Measurable fun v => M.allocation v i) :
     ∫ v, ∑ i, M.payment v i ∂Measure.pi (fun _ : ι => μ) ≤
       ∫ v, ∑ i, (myerson (reserveAllocation (virtualValue μ f))).payment v i
         ∂Measure.pi (fun _ : ι => μ) :=
-  integral_sum_payment_le_myerson (X := singleItemSimplex) (fun _ => hμ)
+  integral_sum_payment_le_myerson (X := singleItemSimplex) (fun _ => hreg.hasValueDensity)
     (fun _ hy i => ⟨hy.1 i, (abs_le.1 (abs_le_one_of_mem_singleItemSimplex hy i)).2⟩)
-    (isVirtualWelfareMaximizing_reserveAllocation (hreg.strictMonoOn_Ioi hμ).monotoneOn
+    (isVirtualWelfareMaximizing_reserveAllocation hreg.strictMonoOn_Ioi.monotoneOn
       (virtualValue_le μ f 0))
-    (fun i => measurable_reserveAllocation hμ.measurable_virtualValue i) hM hIR hMX hMm
+    (fun i => measurable_reserveAllocation hreg.hasValueDensity.measurable_virtualValue i)
+    hM hIR hMX hMm
 
 /-- With reserve threshold `r`, bidder `i`'s critical bid is `max(r, highest other bid)`. -/
 theorem criticalBid_reserveAllocation {φ : ℝ → ℝ} {r : ℝ} (hr : IsReserveThreshold φ r)
@@ -408,7 +409,7 @@ positive with nonnegative virtual valuation, at price `max(r, highest other bid)
 `integral_sum_payment_le_myerson`, if `fun v => ∑ i, M.payment v i` is not integrable, the Bochner
 integral on the left is `0` by `MeasureTheory.integral_undef` and the bound still holds. -/
 theorem integral_sum_payment_le_secondPriceReserve {μ : Measure ℝ} [IsProbabilityMeasure μ]
-    {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) (hreg : IsRegular μ f h)
+    {f : ℝ → NNReal} {h : ℝ} (hreg : IsRegular μ f h)
     {M : Mechanism ι} (hM : M.IsDSIC) (hIR : M.IsIR)
     (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemSimplex)
     (hMm : ∀ i, Measurable fun v => M.allocation v i) :
@@ -416,10 +417,10 @@ theorem integral_sum_payment_le_secondPriceReserve {μ : Measure ℝ} [IsProbabi
       ∫ v, ∑ i, max (reservePrice (virtualValue μ f))
         (highestOtherBid v i) *
         reserveAllocation (virtualValue μ f) v i ∂Measure.pi (fun _ : ι => μ) := by
-  refine (integral_sum_payment_le_reserve hμ hreg hM hIR hMX hMm).trans_eq (integral_congr_ae ?_)
-  filter_upwards [ae_nonneg fun _ : ι => hμ] with v hv
+  refine (integral_sum_payment_le_reserve hreg hM hIR hMX hMm).trans_eq (integral_congr_ae ?_)
+  filter_upwards [ae_nonneg fun _ : ι => hreg.hasValueDensity] with v hv
   exact Finset.sum_congr rfl fun i _ => myersonPayment_reserveAllocation
-    (hreg.strictMonoOn_Ioi hμ).monotoneOn (hreg.isReserveThreshold hμ) hv i
+    hreg.strictMonoOn_Ioi.monotoneOn hreg.isReserveThreshold hv i
 
 /-- The highest other bid is measurable in the bid profile. -/
 theorem measurable_highestOtherBid (i : ι) :
@@ -513,7 +514,7 @@ theorem integral_sum_payment_secondPriceReserve_uniform :
       (fun i => measurable_reserveAllocation hφm i) hB]
     exact integral_congr_ae ((ae_nonneg fun _ : ι => hasValueDensity_uniform).mono fun v hv =>
       Finset.sum_congr rfl fun i _ => (myersonPayment_reserveAllocation
-        (isRegular_uniform.strictMonoOn_Ioi hasValueDensity_uniform).monotoneOn
+        isRegular_uniform.strictMonoOn_Ioi.monotoneOn
         isReserveThreshold_uniform hv i).symm)
   rw [hpay]
   rcases isEmpty_or_nonempty ι with hι | hι
@@ -591,5 +592,26 @@ theorem integral_sum_payment_secondPriceReserve_uniform_two :
   norm_num
 
 end Vickrey
+
+/-! ### Regression witnesses for reserve threshold guards -/
+
+/-- Negative regression witness: the non-integrable pole density `fPole(v) = v⁻¹` on `[0, 1]` and
+the zero density `f = 0` are both rejected by `IsRegular`, so `IsRegular.isReserveThreshold` cannot
+certify a zero reserve via `ENNReal.toReal ⊤ = 0` or `a / 0 = 0`. -/
+private example :
+    let fPole : ℝ → NNReal := fun v => Real.toNNReal v⁻¹
+    let μPole : Measure ℝ :=
+      (volume.restrict (Icc (0 : ℝ) 1)).withDensity fun v => (fPole v : ENNReal)
+    ¬ IsRegular μPole fPole 1 ∧
+      ¬ IsRegular (volume.restrict (Icc (0 : ℝ) 1)) (fun _ => 0) 1 := by
+  intro fPole μPole
+  refine ⟨fun hreg => ?_, fun hzero =>
+    absurd (hzero.hasValueDensity.pos (1 / 2) (by norm_num)) (lt_irrefl _)⟩
+  have hint : IntervalIntegrable (fun v : ℝ => v⁻¹) volume 0 1 :=
+    (intervalIntegrable_iff_integrableOn_Ioc_of_le zero_le_one).2 <|
+      (hreg.hasValueDensity.integrableOn_density.mono_set Ioc_subset_Icc_self).congr_fun
+        (fun v hv => Real.coe_toNNReal _ (inv_nonneg.2 hv.1.le)) measurableSet_Ioc
+  exact (by simp [intervalIntegrable_inv_iff] : ¬ IntervalIntegrable (fun v : ℝ => v⁻¹) volume 0 1)
+    hint
 
 end Cslib.GameTheory.SingleParameter

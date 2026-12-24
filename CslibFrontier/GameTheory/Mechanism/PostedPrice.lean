@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.BulowKlemperer
 public import CslibFrontier.Probability.OptimalStopping.ProphetSample
+public import Mathlib.MeasureTheory.Integral.Average
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.MeasureTheory.Integral.Pi
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Sequential posted-price mechanisms and prophet auctions
@@ -751,9 +750,9 @@ private theorem integrable_fold_max {ν : Measure (ι → ℝ)} (s : Finset ι) 
       exact (hg a (Finset.mem_insert_self a s)).sup
         (ih fun i hi => hg i (Finset.mem_insert_of_mem hi))
 
-theorem integrable_posVirtualSurplus [∀ i, IsProbabilityMeasure (μ i)]
-    (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) :
+theorem integrable_posVirtualSurplus (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) :
     Integrable (posVirtualSurplus μ f) (Measure.pi μ) :=
+  have := fun i => (hμ i).isFiniteMeasure
   integrable_fold_max Finset.univ (integrable_zero _ _ _) fun i _ =>
     integrable_comp_eval (hμ i).integrable_virtualValue
 
@@ -771,41 +770,62 @@ theorem sum_virtualValue_mul_le_posVirtualSurplus (v : ι → ℝ) {y : ι → �
         mul_le_mul_of_nonneg_left hy.2 (posVirtualSurplus_nonneg μ f v)
     _ = posVirtualSurplus μ f v := mul_one _
 
-/-- **Chawla–Hartline / Roughgarden posted prices** ([ChawlaHartlineMalecSivan2010], Appendix D.2,
-p. 19; [Roughgarden2013CS364A], Lecture 6, §3, pp. 4–5): set target virtual threshold
-`t = E[posVirtualSurplus] / 2` and offer bidder `i` the inverse virtual price
-`reservePrice (fun z => φᵢ(z) − t)`. -/
-noncomputable def virtualPostedPrices (μ : ι → Measure ℝ) (f : ι → ℝ → NNReal) : ι → ℝ :=
-  let t := (∫ v, posVirtualSurplus μ f v ∂Measure.pi μ) / 2
-  fun i => reservePrice fun z => virtualValue (μ i) (f i) z - t
-
-theorem isReserveThreshold_virtualPostedPrices (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
+private theorem isReserveThreshold_reservePrice_virtualPosted
     (hreg : ∀ i, IsRegular (μ i) (f i) (h i)) (i : ι) :
-    let t := (∫ v, posVirtualSurplus μ f v ∂Measure.pi μ) / 2
-    IsReserveThreshold (fun z => virtualValue (μ i) (f i) z - t) (virtualPostedPrices μ f i) := by
+    let t := (⨍ v, posVirtualSurplus μ f v ∂Measure.pi μ) / 2
+    IsReserveThreshold (fun z => virtualValue (μ i) (f i) z - t)
+      (reservePrice fun z => virtualValue (μ i) (f i) z - t) := by
   intro t
-  have ht0 : 0 ≤ t := div_nonneg
-    (integral_nonneg fun v => posVirtualSurplus_nonneg μ f v) (by norm_num)
+  have ht0 : 0 ≤ t :=
+    div_nonneg (average_nonneg fun v => posVirtualSurplus_nonneg μ f v) (by norm_num)
   refine isReserveThreshold_reservePrice ?_ ?_
   · intro a ha b hb hab
-    exact sub_le_sub_right (((hreg i).strictMonoOn_Ioi (hμ i)).monotoneOn ha hb hab) t
+    exact sub_le_sub_right ((hreg i).strictMonoOn_Ioi.monotoneOn ha hb hab) t
   · refine ⟨max (h i) (t + 1), lt_of_lt_of_le (by linarith) (le_max_right _ _), ?_⟩
-    rw [(hμ i).virtualValue_eq_self (le_max_left _ _)]
+    rw [(hreg i).hasValueDensity.virtualValue_eq_self (le_max_left _ _)]
     linarith [le_max_right (h i) (t + 1)]
 
-theorem virtualPostedPrices_nonneg (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
-    (hreg : ∀ i, IsRegular (μ i) (f i) (h i)) :
-    0 ≤ virtualPostedPrices μ f :=
-  fun i => (isReserveThreshold_virtualPostedPrices hμ hreg i).1
+private theorem exists_virtualPostedPrice (hreg : ∀ i, IsRegular (μ i) (f i) (h i)) (i : ι) :
+    let t := (⨍ v, posVirtualSurplus μ f v ∂Measure.pi μ) / 2
+    ∃ r, IsReserveThreshold (fun z => virtualValue (μ i) (f i) z - t) r :=
+  ⟨_, isReserveThreshold_reservePrice_virtualPosted hreg i⟩
+
+/-- **Chawla-Hartline / Roughgarden posted prices** ([ChawlaHartlineMalecSivan2010], Appendix D.2,
+p. 19; [Roughgarden2013CS364A], Lecture 6, §3, pp. 4-5): given independent regular valuation
+distributions `(μ i, f i, h i)` (`IsRegular`), set target virtual threshold
+`t = (⨍ v, posVirtualSurplus μ f v ∂Measure.pi μ) / 2` (which equals `E[posVirtualSurplus] / 2`
+for probability measures and is guaranteed integrable because `IsRegular` bundles finite
+densities) and offer bidder `i` the inverse virtual price `reservePrice (fun z => φᵢ(z) - t)`. -/
+noncomputable def virtualPostedPrices (hreg : ∀ i, IsRegular (μ i) (f i) (h i)) : ι → ℝ :=
+  fun i => Classical.choose (exists_virtualPostedPrice hreg i)
+
+theorem isReserveThreshold_virtualPostedPrices
+    (hreg : ∀ i, IsRegular (μ i) (f i) (h i)) (i : ι) :
+    let t := (⨍ v, posVirtualSurplus μ f v ∂Measure.pi μ) / 2
+    IsReserveThreshold (fun z => virtualValue (μ i) (f i) z - t) (virtualPostedPrices hreg i) :=
+  Classical.choose_spec (exists_virtualPostedPrice hreg i)
+
+/-- The virtual posted price for bidder `i` equals `reservePrice (fun z => φᵢ(z) - t)` for the
+scale-invariant threshold `t = (⨍ v, posVirtualSurplus μ f v ∂Measure.pi μ) / 2`. -/
+theorem virtualPostedPrices_eq_reservePrice
+    (hreg : ∀ i, IsRegular (μ i) (f i) (h i)) (i : ι) :
+    let t := (⨍ v, posVirtualSurplus μ f v ∂Measure.pi μ) / 2
+    virtualPostedPrices hreg i = reservePrice fun z => virtualValue (μ i) (f i) z - t :=
+  (isReserveThreshold_virtualPostedPrices hreg i).unique
+    (isReserveThreshold_reservePrice_virtualPosted hreg i)
+
+theorem virtualPostedPrices_nonneg (hreg : ∀ i, IsRegular (μ i) (f i) (h i)) :
+    0 ≤ virtualPostedPrices hreg :=
+  fun i => (isReserveThreshold_virtualPostedPrices hreg i).1
 
 /-- **Non-i.i.d. regular single-item revenue `1/2`-approximation by sequential posted pricing**
 ([ChawlaHartlineMalecSivan2010], Theorem 10 (`k = 1`), p. 9, and Appendix D.2, p. 19;
-[Roughgarden2013CS364A], Lecture 6, §3, pp. 4–5).
+[Roughgarden2013CS364A], Lecture 6, §3, pp. 4-5).
 
 Setting: bidders `i : ι` have independent (not necessarily identical) regular distributions `μ i`
 with densities `f i` on `[0, h i]`.
 
-Conclusion: the sequential posted-price mechanism `postedPrice (virtualPostedPrices μ f)` (which is
+Conclusion: the sequential posted-price mechanism `postedPrice (virtualPostedPrices hreg)` (which is
 DSIC, individually rational, normalized, and group strategy-proof) collects expected revenue at
 least `1/2` of `∫ posVirtualSurplus`, and hence at least `1/2` of the expected revenue of *every*
 DSIC, individually rational, measurable single-item mechanism `M` (in any fixed arrival order).
@@ -816,14 +836,14 @@ non-integrable negative subsidy), the Bochner integral on the left is `0` by
 nonnegative and integrable. -/
 theorem integral_sum_payment_le_two_mul_virtualPostedPrices [LinearOrder ι]
     [∀ i, IsProbabilityMeasure (μ i)]
-    (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
     (hreg : ∀ i, IsRegular (μ i) (f i) (h i))
     {M : Mechanism ι} (hM : M.IsDSIC) (hIR : M.IsIR)
     (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ Vickrey.singleItemFeasible)
     (hMm : ∀ i, Measurable fun v => M.allocation v i) :
     ∫ v, ∑ i, M.payment v i ∂Measure.pi μ ≤
-      2 * ∫ v, ∑ i, (postedPrice (virtualPostedPrices μ f)).payment v i ∂Measure.pi μ := by
+      2 * ∫ v, ∑ i, (postedPrice (virtualPostedPrices hreg)).payment v i ∂Measure.pi μ := by
   classical
+  have hμ : ∀ i, HasValueDensity (μ i) (f i) (h i) := fun i => (hreg i).hasValueDensity
   have hfeas_abs : ∀ {y : ι → ℝ}, y ∈ Vickrey.singleItemFeasible → ∀ i, |y i| ≤ 1 :=
     fun hy i => by rcases hy.1 i with h | h <;> simp [h]
   -- Step 1: Bound `Rev(M)` by `E_opt := ∫ v, posVirtualSurplus μ f v ∂Measure.pi μ`.
@@ -838,7 +858,7 @@ theorem integral_sum_payment_le_two_mul_virtualPostedPrices [LinearOrder ι]
     filter_upwards [ae_nonneg hμ] with v hv
     exact sum_virtualValue_mul_le_posVirtualSurplus v (hMX v hv)
   -- Step 2: Express `Rev(postedPrice p)` as expected virtual welfare via Myerson's identity.
-  let p := virtualPostedPrices μ f
+  let p := virtualPostedPrices hreg
   let E_opt := ∫ v, posVirtualSurplus μ f v ∂Measure.pi μ
   let t := E_opt / 2
   have hpB : ∀ v, 0 ≤ v → ∀ i, |(postedPrice p).allocation v i| ≤ 1 :=
@@ -846,13 +866,11 @@ theorem integral_sum_payment_le_two_mul_virtualPostedPrices [LinearOrder ι]
   have hrev_eq : ∫ v, ∑ i, (postedPrice p).payment v i ∂Measure.pi μ =
       ∫ v, ∑ i, virtualValue (μ i) (f i) (v i) * (postedPrice p).allocation v i ∂Measure.pi μ :=
     (postedPrice_isDSIC p).integral_sum_payment_eq
-      (postedPrice_isNormalized (virtualPostedPrices_nonneg hμ hreg)) hμ
+      (postedPrice_isNormalized (virtualPostedPrices_nonneg hreg)) hμ
       (measurable_postedPrice_allocation p) hpB
   suffices hhalf : E_opt ≤
       2 * ∫ v, ∑ i, virtualValue (μ i) (f i) (v i) * (postedPrice p).allocation v i
-        ∂Measure.pi μ by
-    rw [hrev_eq]
-    exact hM_le_opt.trans hhalf
+        ∂Measure.pi μ from hrev_eq ▸ hM_le_opt.trans hhalf
   -- Step 3: Decompose virtual welfare via Roughgarden Lecture 6, eqs. (2)–(5).
   have ht0 : 0 ≤ t := div_nonneg
     (integral_nonneg fun v => posVirtualSurplus_nonneg μ f v) (by norm_num)
@@ -891,8 +909,8 @@ theorem integral_sum_payment_le_two_mul_virtualPostedPrices [LinearOrder ι]
       simp only [allReject, ← Finset.mul_sum]; ring
     rw [h1, ← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun i _ => ?_
-    have hthr : IsReserveThreshold (fun z => virtualValue (μ i) (f i) z - t) (p i) :=
-      isReserveThreshold_virtualPostedPrices hμ hreg i
+    have hthr : IsReserveThreshold (fun z => virtualValue (μ i) (f i) z - t) (p i) := by
+      simpa only [t, E_opt, average_eq_integral] using isReserveThreshold_virtualPostedPrices hreg i
     dsimp only [postedPrice, acceptMechanism, priorReject, excess]
     split_ifs with hprev
     · by_cases hpi : p i ≤ v i
@@ -993,6 +1011,91 @@ theorem integral_sum_payment_le_two_mul_virtualPostedPrices [LinearOrder ι]
   nlinarith
 
 end NonIIDRevenue
+
+/-! ### Regression witnesses for virtual posted-price guards -/
+
+/-- Positive regression witness: for one `Uniform[0, 1]` bidder, `E[posVirtualSurplus] = 1 / 4`,
+so the target threshold is `t = 1 / 8` and `virtualPostedPrices` equals `9 / 16` (matching
+`reservePrice` via `virtualPostedPrices_eq_reservePrice`). -/
+private example :
+    let unif : Measure ℝ := volume.restrict (Icc (0 : ℝ) 1)
+    let t := (⨍ v : Fin 1 → ℝ,
+      posVirtualSurplus (fun _ : Fin 1 => unif) (fun _ => fun _ => 1) v
+      ∂Measure.pi (fun _ : Fin 1 => unif)) / 2
+    virtualPostedPrices (fun _ : Fin 1 => isRegular_uniform) 0 = 9 / 16 ∧
+      reservePrice (fun z => virtualValue unif (fun _ => 1) z - t) = 9 / 16 := by
+  let unif : Measure ℝ := volume.restrict (Icc (0 : ℝ) 1)
+  have hunif : IsProbabilityMeasure unif :=
+    ⟨by rw [Measure.restrict_apply_univ, Real.volume_Icc, sub_zero, ENNReal.ofReal_one]⟩
+  let g : ℝ → ℝ := fun z => max (virtualValue unif (fun _ => 1) z) 0
+  have hfold : ∀ v : Fin 1 → ℝ,
+      posVirtualSurplus (fun _ : Fin 1 => unif) (fun _ => fun _ => 1) v = g (v 0) := fun v => by
+    simp only [posVirtualSurplus, g, Finset.univ_unique, Fin.default_eq_zero, Finset.fold_singleton]
+  have hE : (⨍ v : Fin 1 → ℝ,
+        posVirtualSurplus (fun _ : Fin 1 => unif) (fun _ => fun _ => 1) v
+        ∂Measure.pi (fun _ : Fin 1 => unif)) = 1 / 4 := by
+    rw [average_eq_integral, integral_congr_ae (ae_of_all _ hfold),
+      integral_comp_eval (μ := fun _ : Fin 1 => unif) (i := (0 : Fin 1)) (f := g)
+        (hasValueDensity_uniform.measurable_virtualValue.max measurable_const).aestronglyMeasurable]
+    have hae : ∀ z ∈ Icc (0 : ℝ) 1,
+        g z = (Ici (1 / 2 : ℝ)).indicator (fun z : ℝ => 2 * z - 1) z := fun z hz => by
+      dsimp only [g, unif]
+      rw [virtualValue_uniform hz]
+      simp only [Set.indicator, mem_Ici]
+      split_ifs with hz2
+      · exact max_eq_left (by linarith)
+      · exact max_eq_right (by linarith)
+    rw [integral_congr_ae ((ae_restrict_mem measurableSet_Icc).mono hae),
+      setIntegral_indicator measurableSet_Ici,
+      show Icc (0 : ℝ) 1 ∩ Ici (1 / 2 : ℝ) = Icc (1 / 2) 1 by ext; grind,
+      integral_Icc_eq_integral_Ioc,
+      ← intervalIntegral.integral_of_le (by norm_num : (1 / 2 : ℝ) ≤ 1),
+      intervalIntegral.integral_sub
+        (Continuous.intervalIntegrable (by fun_prop) _ _)
+        (Continuous.intervalIntegrable (by fun_prop) _ _),
+      intervalIntegral.integral_const_mul, integral_id, intervalIntegral.integral_const,
+      smul_eq_mul]
+    norm_num
+  have hvp : virtualPostedPrices (fun _ : Fin 1 => isRegular_uniform) 0 = 9 / 16 := by
+    have hthr := isReserveThreshold_virtualPostedPrices (fun _ : Fin 1 => isRegular_uniform) 0
+    dsimp only at hthr
+    rw [hE] at hthr
+    refine hthr.unique ⟨by norm_num, fun v hv => ?_, fun v hv0 hv => ?_⟩
+    · dsimp only
+      rcases le_total v 1 with hv1 | hv1
+      · rw [virtualValue_uniform ⟨by linarith, hv1⟩]
+        linarith
+      · rw [hasValueDensity_uniform.virtualValue_eq_self hv1]
+        linarith
+    · dsimp only at hv
+      rcases le_total v 1 with hv1 | hv1
+      · rw [virtualValue_uniform ⟨hv0.le, hv1⟩] at hv
+        linarith
+      · linarith
+  exact ⟨hvp,
+    (virtualPostedPrices_eq_reservePrice (fun _ : Fin 1 => isRegular_uniform) 0).symm.trans hvp⟩
+
+/-- Negative regression witness: an asymmetric two-bidder profile pairing `Uniform[0, 1]` with
+the non-integrable pole `v⁻¹` on `[0, 2]`, a zero density `f = 0`, and a degenerate `h = 0` bound
+all fail `∀ i, IsRegular ...` and cannot instantiate `virtualPostedPrices`. -/
+private example :
+    let unif : Measure ℝ := volume.restrict (Icc (0 : ℝ) 1)
+    let fPole2 : ℝ → NNReal := fun v => Real.toNNReal v⁻¹
+    let μPole2 : Measure ℝ :=
+      (volume.restrict (Icc (0 : ℝ) 2)).withDensity fun v => (fPole2 v : ENNReal)
+    (¬ ∀ i : Fin 2, IsRegular (![unif, μPole2] i) (![fun _ => 1, fPole2] i) (![1, 2] i)) ∧
+      (¬ ∀ _ : Fin 1, IsRegular unif (fun _ => 0) 1) ∧
+      (¬ ∀ _ : Fin 1, IsRegular (0 : Measure ℝ) (fun _ => 0) 0) := by
+  intro unif fPole2 μPole2
+  refine ⟨fun h => ?_,
+    fun h => absurd ((h 0).hasValueDensity.pos (1 / 2) (by norm_num)) (lt_irrefl _),
+    fun h => lt_irrefl _ (h 0).h_pos⟩
+  have hint : IntervalIntegrable (fun v : ℝ => v⁻¹) volume 0 2 :=
+    (intervalIntegrable_iff_integrableOn_Ioc_of_le (by norm_num)).2 <|
+      ((h 1).hasValueDensity.integrableOn_density.mono_set Ioc_subset_Icc_self).congr_fun
+        (fun v hv => Real.coe_toNNReal _ (inv_nonneg.2 hv.1.le)) measurableSet_Ioc
+  exact (by simp [intervalIntegrable_inv_iff] : ¬ IntervalIntegrable (fun v : ℝ => v⁻¹) volume 0 2)
+    hint
 
 end PostedPrice
 

@@ -62,7 +62,7 @@ example : ¬ IsReserveThreshold unifVirtualValue 0 := by
 /-! ### Vickrey with reserve price `1/2` -/
 
 theorem unifVirtualValue_monotoneOn : MonotoneOn unifVirtualValue (Ioi 0) :=
-  (isRegular_uniform.strictMonoOn_Ioi hasValueDensity_uniform).monotoneOn
+  isRegular_uniform.strictMonoOn_Ioi.monotoneOn
 
 /-- Bids `(0.3, 0.4)` are both below the reserve, so the item is not sold. -/
 example : reserveAllocation unifVirtualValue ![(3 / 10 : ℝ), 2 / 5] 0 = 0 ∧
@@ -148,7 +148,7 @@ expected revenue at most that of the Vickrey auction with reserve price `1/2`. T
 example : ∫ v, ∑ i, (mechanism (ι := Fin 2)).payment v i ∂Measure.pi (fun _ => unif) ≤
     ∫ v, ∑ i, (myerson (reserveAllocation (ι := Fin 2) unifVirtualValue)).payment v i
       ∂Measure.pi (fun _ => unif) :=
-  integral_sum_payment_le_reserve hasValueDensity_uniform isRegular_uniform mechanism_isDSIC
+  integral_sum_payment_le_reserve isRegular_uniform mechanism_isDSIC
     mechanism_isIR
     (fun v _ => singleItemFeasible_subset_singleItemSimplex (allocation_mem_singleItemFeasible v))
     measurable_allocation
@@ -216,11 +216,6 @@ theorem rising_real_Ioi {v : ℝ} (hv0 : 0 ≤ v) (hv1 : v ≤ 1) :
     rising.real (Ioi v) = 1 - v ^ 2 := by
   rw [measureReal_def, rising_Ioi hv0 hv1, ENNReal.toReal_ofReal (by nlinarith)]
 
-theorem hasValueDensity_rising : HasValueDensity rising risingDensity 1 where
-  measurable := (measurable_const.mul measurable_id).real_toNNReal
-  eq_withDensity := rfl
-  pos := fun _ hv => Real.toNNReal_pos.2 (by linarith [hv.1])
-
 instance : IsProbabilityMeasure rising := by
   refine ⟨?_⟩
   have hIoc : Ioi (0 : ℝ) ∩ Icc 0 1 = Ioc 0 1 := by
@@ -234,6 +229,12 @@ instance : IsProbabilityMeasure rising := by
     ← setLIntegral_congr Ioc_ae_eq_Icc, h0]
   norm_num
 
+theorem hasValueDensity_rising : HasValueDensity rising risingDensity 1 where
+  isFiniteMeasure := inferInstance
+  measurable := (measurable_const.mul measurable_id).real_toNNReal
+  eq_withDensity := rfl
+  pos := fun _ hv => Real.toNNReal_pos.2 (by linarith [hv.1])
+
 /-- On `(0, 1]`, the virtual valuation of `rising` is `(3v² − 1) / (2v)`. -/
 theorem virtualValue_rising {v : ℝ} (hv0 : 0 < v) (hv1 : v ≤ 1) :
     risingVirtualValue v = (3 * v ^ 2 - 1) / (2 * v) := by
@@ -244,14 +245,16 @@ theorem virtualValue_rising {v : ℝ} (hv0 : 0 < v) (hv1 : v ≤ 1) :
 
 /-- The rising density `2v` on `[0, 1]` is regular: `φ(v) = (3v² − 1) / (2v)` is strictly
 increasing on `(0, 1)`. -/
-theorem isRegular_rising : IsRegular rising risingDensity 1 := by
-  intro a ha b hb hab
-  rw [show virtualValue rising risingDensity a = (3 * a ^ 2 - 1) / (2 * a) from
-      virtualValue_rising ha.1 ha.2.le,
-    show virtualValue rising risingDensity b = (3 * b ^ 2 - 1) / (2 * b) from
-      virtualValue_rising hb.1 hb.2.le,
-    div_lt_div_iff₀ (by linarith [ha.1]) (by linarith [hb.1])]
-  nlinarith [mul_pos ha.1 hb.1]
+theorem isRegular_rising : IsRegular rising risingDensity 1 where
+  hasValueDensity := hasValueDensity_rising
+  h_pos := zero_lt_one
+  strictMonoOn a ha b hb hab := by
+    rw [show virtualValue rising risingDensity a = (3 * a ^ 2 - 1) / (2 * a) from
+        virtualValue_rising ha.1 ha.2.le,
+      show virtualValue rising risingDensity b = (3 * b ^ 2 - 1) / (2 * b) from
+        virtualValue_rising hb.1 hb.2.le,
+      div_lt_div_iff₀ (by linarith [ha.1]) (by linarith [hb.1])]
+    nlinarith [mul_pos ha.1 hb.1]
 
 /-- The reserve threshold of `rising` is `1 / √3`. -/
 theorem isReserveThreshold_rising : IsReserveThreshold risingVirtualValue (1 / Real.sqrt 3) := by
@@ -277,7 +280,7 @@ theorem isReserveThreshold_rising : IsReserveThreshold risingVirtualValue (1 / R
 theorem reservePrice_rising :
     reservePrice risingVirtualValue =
       1 / Real.sqrt 3 :=
-  (isRegular_rising.isReserveThreshold hasValueDensity_rising).unique isReserveThreshold_rising
+  isRegular_rising.isReserveThreshold.unique isReserveThreshold_rising
 
 /-- Boundary check at `v = 0`: Lean's `/ 0 = 0` makes `risingVirtualValue 0 = 0` although
 `risingVirtualValue (1/2) = -1/4 < 0`. On the all-zero profile, bidder `0` wins the tie with
@@ -297,7 +300,7 @@ example : risingVirtualValue 0 = 0 ∧ risingVirtualValue (1 / 2) = -1 / 4 ∧
     reserveAllocation_eq_zero_iff.2 fun h => by norm_num at h,
     reserveAllocation_eq_zero_iff.2 fun h => by norm_num at h,
     myerson_isDSIC (isMonotone_reserveAllocation
-      (isRegular_rising.strictMonoOn_Ioi hasValueDensity_rising).monotoneOn),
+      isRegular_rising.strictMonoOn_Ioi.monotoneOn),
     myerson_isIR fun _ _ => reserveAllocation_nonneg _ _⟩
   · rw [virtualValue_rising (by norm_num) (by norm_num)]
     norm_num
@@ -312,7 +315,7 @@ example : ∫ v, ∑ i, (mechanism (ι := Fin 2)).payment v i ∂Measure.pi (fun
     ∫ v, ∑ i : Fin 2, max (1 / Real.sqrt 3) (highestOtherBid v i) *
       reserveAllocation risingVirtualValue v i ∂Measure.pi (fun _ => rising) := by
   rw [← reservePrice_rising]
-  exact integral_sum_payment_le_secondPriceReserve hasValueDensity_rising isRegular_rising
+  exact integral_sum_payment_le_secondPriceReserve isRegular_rising
     mechanism_isDSIC mechanism_isIR
     (fun v _ => singleItemFeasible_subset_singleItemSimplex (allocation_mem_singleItemFeasible v))
     measurable_allocation
@@ -329,7 +332,7 @@ example :
           (reservePrice unifVirtualValue)
           (highestOtherBid v i) *
           reserveAllocation unifVirtualValue v i ∂Measure.pi (fun _ => unif) := by
-  refine ⟨fun h => ?_, integral_sum_payment_le_secondPriceReserve hasValueDensity_uniform
+  refine ⟨fun h => ?_, integral_sum_payment_le_secondPriceReserve
     isRegular_uniform (fun _ _ _ _ _ => le_rfl)
     (fun i b hb => by
       simp only [Mechanism.utility, sub_zero]; exact mul_nonneg (hb i) (by norm_num))

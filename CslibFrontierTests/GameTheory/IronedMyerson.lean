@@ -364,11 +364,6 @@ theorem bimodalDensityReal_pos (v : ℝ) : 0 < bimodalDensityReal v := by
 theorem continuous_bimodalDensity : Continuous bimodalDensity :=
   continuous_real_toNNReal.comp continuous_bimodalDensityReal
 
-theorem hasValueDensity_bimodal : HasValueDensity bimodal bimodalDensity 3 where
-  measurable := continuous_bimodalDensity.measurable
-  eq_withDensity := rfl
-  pos v _ := Real.toNNReal_pos.2 (bimodalDensityReal_pos v)
-
 private theorem bimodalDensityReal_of_le_one {v : ℝ} (hv : v ≤ 1) :
     bimodalDensityReal v = 2 / 3 := by
   unfold bimodalDensityReal
@@ -493,6 +488,12 @@ instance : IsProbabilityMeasure bimodal := by
     ← setLIntegral_congr Ioc_ae_eq_Icc, h0]
   norm_num
 
+theorem hasValueDensity_bimodal : HasValueDensity bimodal bimodalDensity 3 where
+  isFiniteMeasure := inferInstance
+  measurable := continuous_bimodalDensity.measurable
+  eq_withDensity := rfl
+  pos v _ := Real.toNNReal_pos.2 (bimodalDensityReal_pos v)
+
 theorem bimodal_real_Ioi {v : ℝ} (hv0 : 0 ≤ v) (hv3 : v ≤ 3) :
     bimodal.real (Ioi v) =
       if v ≤ 1 then 1 - (2 / 3) * v
@@ -518,8 +519,8 @@ theorem virtualValue_bimodal_three_halves :
 /-- **Irregularity witness:** `bimodal` is **not** regular (`φ(1) = 1/2 > 7/16 = φ(3/2)`). -/
 theorem not_isRegular_bimodal : ¬ IsRegular bimodal bimodalDensity 3 := by
   intro hreg
-  have hlt := hreg (show (1 : ℝ) ∈ Ioo 0 3 by norm_num) (show (3 / 2 : ℝ) ∈ Ioo 0 3 by norm_num)
-    (by norm_num)
+  have hlt := hreg.strictMonoOn (show (1 : ℝ) ∈ Ioo 0 3 by norm_num)
+    (show (3 / 2 : ℝ) ∈ Ioo 0 3 by norm_num) (by norm_num)
   rw [virtualValue_bimodal_one, virtualValue_bimodal_three_halves] at hlt
   norm_num at hlt
 
@@ -911,8 +912,7 @@ instance : IsProbabilityMeasure unif :=
 /-- Regular monopoly price witness: `opt(U[0, 1]) = 1 / 2` via
 `IsRegular.isMonopolyPrice_reservePrice`. -/
 example : IsMonopolyPrice unif (1 / 2) := by
-  simpa only [reservePrice_uniform] using
-    isRegular_uniform.isMonopolyPrice_reservePrice hasValueDensity_uniform
+  simpa only [reservePrice_uniform] using isRegular_uniform.isMonopolyPrice_reservePrice
 
 /-- **Exercise 13.1 witness on `U[0, 1]` with seller value `v₀ = 1 / 3`:** the shifted virtual
 reserve `φ⁻¹(1/3)` equals `2 / 3`, and `VA_{2/3}` dominates reserve-free Vickrey in expected seller
@@ -930,8 +930,7 @@ example :
           ∂Measure.pi (fun _ => unif) := by
   set φ₀ : ℝ → ℝ := fun z => virtualValue unif (fun _ => 1) z - 1 / 3
   have hmono : MonotoneOn φ₀ (Ioi 0) := fun a ha b hb hab =>
-    sub_le_sub_right ((isRegular_uniform.strictMonoOn_Ioi hasValueDensity_uniform).monotoneOn
-      ha hb hab) (1 / 3)
+    sub_le_sub_right (isRegular_uniform.strictMonoOn_Ioi.monotoneOn ha hb hab) (1 / 3)
   have hthresh23 : IsReserveThreshold φ₀ (2 / 3) := by
     have hiff : ∀ v : ℝ, 0 ≤ v → (0 ≤ φ₀ v ↔ 2 / 3 ≤ v) := fun v hv => by
       rcases le_total v 1 with hv1 | hv1
@@ -946,7 +945,7 @@ example :
   have hr : reservePrice φ₀ = 2 / 3 :=
     (isReserveThreshold_reservePrice hmono ⟨2, by norm_num, hthresh23.2.1 2 (by norm_num)⟩).unique
       hthresh23
-  exact ⟨hr, Vickrey.integral_profit_le_sellerReserve (ι := Fin 2) hasValueDensity_uniform
+  exact ⟨hr, Vickrey.integral_profit_le_sellerReserve (ι := Fin 2)
     isRegular_uniform (by norm_num) mechanism_isDSIC mechanism_isIR
     (fun v _ => singleItemFeasible_subset_singleItemSimplex (allocation_mem_singleItemFeasible v))
     measurable_allocation⟩
@@ -1181,7 +1180,7 @@ example :
       hbn hiir hsimplex hpay_int hm,
     Vickrey.InterimOptimal.integral_profit_le_ironed_sellerReserve
       (fun _ => hasValueDensity_uniform) (1 / 3) hbn hiir hsimplex hpay_int hm,
-    Vickrey.integral_profit_le_sellerReserve (ι := Fin 1) hasValueDensity_uniform
+    Vickrey.integral_profit_le_sellerReserve (ι := Fin 1)
       isRegular_uniform (by norm_num) hdsic hir hsimplex hm⟩
 
 /-! ### 4. Empirical Myerson: `DOP` (Example 13.23) and single-item `EM` (Exercise 13.4) -/

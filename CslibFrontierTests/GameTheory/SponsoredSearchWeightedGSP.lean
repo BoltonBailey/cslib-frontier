@@ -8,11 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.WeightedGSP
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Tests and boundary witnesses for separable-CTR sponsored search and Myerson's slot auction
@@ -357,7 +352,7 @@ example :
     ⟨by rw [Measure.restrict_apply_univ, Real.volume_Icc, sub_zero, ENNReal.ofReal_one]⟩
   let φ : ℝ → ℝ := virtualValue unif (fun _ => 1)
   have hφ_strict : StrictMonoOn φ (Ioi 0) :=
-    isRegular_uniform.strictMonoOn_Ioi hasValueDensity_uniform
+    isRegular_uniform.strictMonoOn_Ioi
   have hres : IsReserveThreshold φ (1 / 2) := isReserveThreshold_uniform
   let b₁ : Fin 3 → ℝ := ![4 / 5, 3 / 5, 1 / 4]
   let b₂ : Fin 3 → ℝ := ![4 / 5, 1 / 3, 1 / 4]
@@ -433,7 +428,7 @@ example (M : Cslib.GameTheory.SingleParameter.Mechanism (Fin 3))
   have : IsProbabilityMeasure unif :=
     ⟨by rw [Measure.restrict_apply_univ, Real.volume_Icc, sub_zero, ENNReal.ofReal_one]⟩
   refine ⟨myersonSlotMechanism_isDSIC μ2_strictAnti.antitone (fun i => (μ2_pos i).le)
-      (fun _ => zero_le_one) (fun _ => hasValueDensity_uniform) (fun _ => isRegular_uniform),
+      (fun _ => zero_le_one) (fun _ => isRegular_uniform),
     myersonSlotMechanism_isIR (fun i => (μ2_pos i).le) (fun _ => zero_le_one),
     integral_sum_payment_le_myersonSlot μ2_strictAnti.antitone
       (fun i => by fin_cases i <;> norm_num [μ2])

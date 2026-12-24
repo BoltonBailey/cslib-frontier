@@ -64,9 +64,10 @@ theorem ae_pos (hμ : HasValueDensity μ f h) : ∀ᵐ v ∂μ, 0 < v := by
   exact lt_of_le_of_ne hv.1 hv0.symm
 
 /-- **Bulow–Roberts tail identity:** `∫_{z > p} φ(z) dμ(z) = p · μ((p, ∞))` for `p ≥ 0`. -/
-theorem setIntegral_Ioi_virtualValue_eq [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+theorem setIntegral_Ioi_virtualValue_eq (hμ : HasValueDensity μ f h)
     {p : ℝ} (hp : 0 ≤ p) :
     ∫ z in Ioi p, virtualValue μ f z ∂μ = p * μ.real (Ioi p) := by
+  have := hμ.isFiniteMeasure
   set g : ℝ → ℝ := (Ioi p).indicator fun _ => (1 : ℝ) with hg_def
   have hid := hμ.integral_payment_eq_integral_virtualValue_mul (g := g)
     (measurable_const.indicator measurableSet_Ioi) (B := 1) fun v _ => by
@@ -165,14 +166,14 @@ structure IsIronedVirtualValue (μ : Measure ℝ) (f : ℝ → NNReal) (h : ℝ)
       ∃ δ > 0, ∀ z ∈ Ioc 0 h, |z - v| < δ → φBar z = φBar v
 
 /-- Every regular distribution is already ironed. -/
-theorem IsRegular.isIronedVirtualValue {μ : Measure ℝ} [IsFiniteMeasure μ] {f : ℝ → NNReal}
-    {h : ℝ} (hreg : IsRegular μ f h) (hμ : HasValueDensity μ f h) :
+theorem IsRegular.isIronedVirtualValue {μ : Measure ℝ} {f : ℝ → NNReal}
+    {h : ℝ} (hreg : IsRegular μ f h) :
     IsIronedVirtualValue μ f h (virtualValue μ f) where
-  isFiniteMeasure := inferInstance
-  integrable_virtualValue := hμ.integrable_virtualValue
-  measurable := hμ.measurable_virtualValue
-  integrable := hμ.integrable_virtualValue
-  monotoneOn := (hreg.strictMonoOn_Ioi hμ).monotoneOn.mono Ioc_subset_Ioi_self
+  isFiniteMeasure := hreg.hasValueDensity.isFiniteMeasure
+  integrable_virtualValue := hreg.hasValueDensity.integrable_virtualValue
+  measurable := hreg.hasValueDensity.measurable_virtualValue
+  integrable := hreg.hasValueDensity.integrable_virtualValue
+  monotoneOn := hreg.strictMonoOn_Ioi.monotoneOn.mono Ioc_subset_Ioi_self
   setIntegral_Ioi_le _ _ := le_rfl
   integral_eq := rfl
   locallyConstant_of_lt _ _ hlt := absurd hlt (lt_irrefl _)
@@ -484,10 +485,8 @@ private theorem not_integrableOn_inv_one_sub :
 
 private example :
     IsIronedVirtualValue (volume.restrict (Icc (0 : ℝ) 1)) (fun _ => 1) 1
-      (virtualValue (volume.restrict (Icc 0 1)) (fun _ => 1)) := by
-  have : IsFiniteMeasure (volume.restrict (Icc (0 : ℝ) 1)) :=
-    isFiniteMeasure_restrict.2 measure_Icc_lt_top.ne
-  exact isRegular_uniform.isIronedVirtualValue hasValueDensity_uniform
+      (virtualValue (volume.restrict (Icc 0 1)) (fun _ => 1)) :=
+  isRegular_uniform.isIronedVirtualValue
 
 private example (φBar : ℝ → ℝ) :
     let μU : Measure ℝ := volume.restrict (Icc 0 1)
@@ -527,28 +526,30 @@ private example (φBar : ℝ → ℝ) :
 private example (φBar : ℝ → ℝ) :
     let f₂ : ℝ → NNReal := fun z => (1 - z)⁻¹.toNNReal
     let μ₂ : Measure ℝ := (volume.restrict (Icc 0 1)).withDensity fun z => (f₂ z : ENNReal)
-    HasValueDensity μ₂ f₂ 1 ∧ ¬ IsIronedVirtualValue μ₂ f₂ 1 φBar := by
+    μ₂ univ = ⊤ ∧ ¬ HasValueDensity μ₂ f₂ 1 ∧ ¬ IsIronedVirtualValue μ₂ f₂ 1 φBar := by
   dsimp only
   set f₂ : ℝ → NNReal := fun z => (1 - z)⁻¹.toNNReal
   set μ₂ : Measure ℝ := (volume.restrict (Icc 0 1)).withDensity fun z => (f₂ z : ENNReal)
-  refine ⟨⟨(measurable_const.sub measurable_id).inv.real_toNNReal, rfl, fun _ hv =>
-    Real.toNNReal_pos.2 (inv_pos.2 (sub_pos.2 hv.2))⟩, fun hφ => ?_⟩
-  have hfin : ∫⁻ z in Icc (0 : ℝ) 1, (f₂ z : ENNReal) ∂volume < ⊤ := by
-    simpa only [μ₂, withDensity_apply _ MeasurableSet.univ, Measure.restrict_univ] using
-      hφ.isFiniteMeasure.measure_univ_lt_top
-  refine not_integrableOn_inv_one_sub
-    ⟨(measurable_const.sub measurable_id).inv.aestronglyMeasurable, ?_⟩
-  have hle : ∫⁻ z in Ioc (0 : ℝ) 1, ‖(1 - z)⁻¹‖ₑ ∂volume ≤
-      ∫⁻ z in Icc (0 : ℝ) 1, (f₂ z : ENNReal) ∂volume := by
-    have heq : ∫⁻ z in Ioc (0 : ℝ) 1, ‖(1 - z)⁻¹‖ₑ ∂volume =
-        ∫⁻ z in Ioc (0 : ℝ) 1, (f₂ z : ENNReal) ∂volume := by
-      refine setLIntegral_congr_fun measurableSet_Ioc fun z hz => ?_
-      rcases lt_or_eq_of_le hz.2 with hz1 | rfl
-      · rw [Real.eNorm_eq_ofReal (inv_nonneg.2 (sub_pos.2 hz1).le)]
-        rfl
-      · simp only [sub_self, inv_zero, eNorm_zero, f₂, Real.toNNReal_zero, ENNReal.coe_zero]
-    rw [heq]
-    exact lintegral_mono' (Measure.restrict_mono Ioc_subset_Icc_self le_rfl) le_rfl
-  exact hle.trans_lt hfin
+  have htop : μ₂ univ = ⊤ := by
+    by_contra hne
+    have hfin : ∫⁻ z in Icc (0 : ℝ) 1, (f₂ z : ENNReal) ∂volume < ⊤ := by
+      simpa only [μ₂, withDensity_apply _ MeasurableSet.univ, Measure.restrict_univ] using
+        lt_top_iff_ne_top.2 hne
+    refine not_integrableOn_inv_one_sub
+      ⟨(measurable_const.sub measurable_id).inv.aestronglyMeasurable, ?_⟩
+    have hle : ∫⁻ z in Ioc (0 : ℝ) 1, ‖(1 - z)⁻¹‖ₑ ∂volume ≤
+        ∫⁻ z in Icc (0 : ℝ) 1, (f₂ z : ENNReal) ∂volume := by
+      have heq : ∫⁻ z in Ioc (0 : ℝ) 1, ‖(1 - z)⁻¹‖ₑ ∂volume =
+          ∫⁻ z in Ioc (0 : ℝ) 1, (f₂ z : ENNReal) ∂volume := by
+        refine setLIntegral_congr_fun measurableSet_Ioc fun z hz => ?_
+        rcases lt_or_eq_of_le hz.2 with hz1 | rfl
+        · rw [Real.eNorm_eq_ofReal (inv_nonneg.2 (sub_pos.2 hz1).le)]
+          rfl
+        · simp only [sub_self, inv_zero, eNorm_zero, f₂, Real.toNNReal_zero, ENNReal.coe_zero]
+      rw [heq]
+      exact lintegral_mono' (Measure.restrict_mono Ioc_subset_Icc_self le_rfl) le_rfl
+    exact hle.trans_lt hfin
+  exact ⟨htop, fun hμ => hμ.isFiniteMeasure.measure_univ_lt_top.ne htop,
+    fun hφ => hφ.isFiniteMeasure.measure_univ_lt_top.ne htop⟩
 
 end Cslib.GameTheory.SingleParameter

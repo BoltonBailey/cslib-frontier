@@ -33,7 +33,7 @@ Bayes–Nash equilibria (`InterimOptimal`, including Bayesian incentive-compatib
    Lebesgue integral of its antitone right slope `rightSlope R̂ M`.
 2. **Constructive continuous Myerson ironing** (`quantileValue`, `revenueCurve`, `revenueEnvelope`,
    `ironedVirtualValue`, `HasValueDensity.isIronedVirtualValue_ironedVirtualValue`):
-   for an arbitrary `HasValueDensity μ f h` (`[IsFiniteMeasure μ]`, `0 < h`), with no regularity or
+   for an arbitrary `HasValueDensity μ f h` (`0 < h`), with no regularity or
    bounded-density hypotheses, the survival-quantile map `v ↦ μ.real (Ioi v)` pushes `μ` forward to
    `volume.restrict (Icc 0 (μ.real univ))` (`HasValueDensity.measurePreserving_measureReal_Ioi`).
    Pulling back the right slope of the upper concave envelope of the Bulow–Roberts revenue curve
@@ -413,15 +413,17 @@ private theorem measure_Ioo_pos (hμ : HasValueDensity μ f h) {a b : ℝ}
 
 /-- If `μ` has a value density on `[0, h]` with `0 < h`, then `μ` has strictly positive total
 mass `0 < μ.real univ`. -/
-theorem measureReal_univ_pos [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 < h) :
+theorem measureReal_univ_pos (hμ : HasValueDensity μ f h) (hh : 0 < h) :
     0 < μ.real univ :=
+  have := hμ.isFiniteMeasure
   ENNReal.toReal_pos
     ((hμ.measure_Ioo_pos le_rfl le_rfl hh).trans_le (measure_mono (subset_univ _))).ne'
     (measure_ne_top μ univ)
 
 /-- The survival tail `v ↦ μ.real (Ioi v)` is strictly decreasing on `[0, h]`. -/
-theorem strictAntiOn_measureReal_Ioi [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) :
+theorem strictAntiOn_measureReal_Ioi (hμ : HasValueDensity μ f h) :
     StrictAntiOn (fun v => μ.real (Ioi v)) (Icc 0 h) := fun v₁ hv₁ v₂ hv₂ h12 => by
+  have := hμ.isFiniteMeasure
   have hpos : 0 < μ.real (Ioc v₁ v₂) := ENNReal.toReal_pos
     ((hμ.measure_Ioo_pos hv₁.1 hv₂.2 h12).trans_le (measure_mono Ioo_subset_Ioc_self)).ne'
     (measure_ne_top μ _)
@@ -430,8 +432,9 @@ theorem strictAntiOn_measureReal_Ioi [IsFiniteMeasure μ] (hμ : HasValueDensity
   linarith
 
 /-- The survival tail `v ↦ μ.real (Ioi v)` is continuous everywhere on `ℝ`. -/
-theorem continuous_measureReal_Ioi [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) :
+theorem continuous_measureReal_Ioi (hμ : HasValueDensity μ f h) :
     Continuous fun v => μ.real (Ioi v) := by
+  have := hμ.isFiniteMeasure
   have := hμ.nullSingletonClass
   refine continuous_iff_continuousAt.2 fun v => ?_
   simpa only [setIntegral_const, smul_eq_mul, mul_one] using
@@ -446,7 +449,7 @@ theorem measureReal_Ioi_of_ge (hμ : HasValueDensity μ f h) {v : ℝ}
     (hv : h ≤ v) : μ.real (Ioi v) = 0 := by
   rw [measureReal_def, hμ.measure_Ioi_eq_zero hv, ENNReal.toReal_zero]
 
-private theorem quantileValue_spec [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 ≤ h)
+private theorem quantileValue_spec (hμ : HasValueDensity μ f h) (hh : 0 ≤ h)
     {q : ℝ} (hq : q ∈ Icc 0 (μ.real univ)) :
     quantileValue μ h q ∈ Icc 0 h ∧ μ.real (Ioi (quantileValue μ h q)) = q := by
   obtain ⟨v₀, hv₀, hv₀_eq⟩ := intermediate_value_Icc' hh hμ.continuous_measureReal_Ioi.continuousOn
@@ -460,35 +463,36 @@ private theorem quantileValue_spec [IsFiniteMeasure μ] (hμ : HasValueDensity �
   rw [quantileValue, hset, csInf_Icc hv₀.2]
   exact ⟨hv₀, hv₀_eq⟩
 
-theorem quantileValue_mem_Icc [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 ≤ h)
+theorem quantileValue_mem_Icc (hμ : HasValueDensity μ f h) (hh : 0 ≤ h)
     {q : ℝ} (hq : q ∈ Icc 0 (μ.real univ)) : quantileValue μ h q ∈ Icc 0 h :=
   (hμ.quantileValue_spec hh hq).1
 
-theorem measureReal_Ioi_quantileValue [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 ≤ h)
+theorem measureReal_Ioi_quantileValue (hμ : HasValueDensity μ f h) (hh : 0 ≤ h)
     {q : ℝ} (hq : q ∈ Icc 0 (μ.real univ)) : μ.real (Ioi (quantileValue μ h q)) = q :=
   (hμ.quantileValue_spec hh hq).2
 
-theorem quantileValue_measureReal_Ioi [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+theorem quantileValue_measureReal_Ioi (hμ : HasValueDensity μ f h)
     {v : ℝ} (hv : v ∈ Icc 0 h) : quantileValue μ h (μ.real (Ioi v)) = v :=
+  have := hμ.isFiniteMeasure
   have hq : μ.real (Ioi v) ∈ Icc 0 (μ.real univ) :=
     ⟨measureReal_nonneg, measureReal_mono (subset_univ _)⟩
   hμ.strictAntiOn_measureReal_Ioi.injOn (hμ.quantileValue_mem_Icc (hv.1.trans hv.2) hq) hv
     (hμ.measureReal_Ioi_quantileValue (hv.1.trans hv.2) hq)
 
-private theorem revenueCurve_measureReal_Ioi [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+private theorem revenueCurve_measureReal_Ioi (hμ : HasValueDensity μ f h)
     {v : ℝ} (hv : v ∈ Icc 0 h) : v * μ.real (Ioi v) = revenueCurve μ h (μ.real (Ioi v)) := by
   rw [revenueCurve, hμ.quantileValue_measureReal_Ioi hv, mul_comm]
 
-theorem quantileValue_zero [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
+theorem quantileValue_zero (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
     quantileValue μ h 0 = h := by
   simpa only [hμ.measureReal_Ioi_of_ge le_rfl] using
     hμ.quantileValue_measureReal_Ioi ⟨hh, le_rfl⟩
 
-theorem quantileValue_total [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
+theorem quantileValue_total (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
     quantileValue μ h (μ.real univ) = 0 := by
   simpa only [hμ.measureReal_Ioi_zero] using hμ.quantileValue_measureReal_Ioi ⟨le_rfl, hh⟩
 
-theorem strictAntiOn_quantileValue [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
+theorem strictAntiOn_quantileValue (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
     StrictAntiOn (quantileValue μ h) (Icc 0 (μ.real univ)) := fun q₁ hq₁ q₂ hq₂ h12 =>
   lt_of_not_ge fun hge => h12.not_ge <| by
     simpa only [hμ.measureReal_Ioi_quantileValue hh hq₁,
@@ -496,15 +500,16 @@ theorem strictAntiOn_quantileValue [IsFiniteMeasure μ] (hμ : HasValueDensity �
       hμ.strictAntiOn_measureReal_Ioi.antitoneOn (hμ.quantileValue_mem_Icc hh hq₁)
         (hμ.quantileValue_mem_Icc hh hq₂) hge
 
-private theorem quantileValue_mem_Ioo [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+private theorem quantileValue_mem_Ioo (hμ : HasValueDensity μ f h)
     (hh : 0 ≤ h) {q : ℝ} (hq : q ∈ Ioo 0 (μ.real univ)) : quantileValue μ h q ∈ Ioo 0 h :=
   ⟨hμ.quantileValue_total hh ▸
       hμ.strictAntiOn_quantileValue hh (Ioo_subset_Icc_self hq) ⟨(hq.1.trans hq.2).le, le_rfl⟩ hq.2,
     (hμ.strictAntiOn_quantileValue hh ⟨le_rfl, (hq.1.trans hq.2).le⟩ (Ioo_subset_Icc_self hq)
       hq.1).trans_eq (hμ.quantileValue_zero hh)⟩
 
-theorem continuousOn_quantileValue [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
+theorem continuousOn_quantileValue (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
     ContinuousOn (quantileValue μ h) (Icc 0 (μ.real univ)) := by
+  have := hμ.isFiniteMeasure
   let e : Icc 0 h ≃ Icc 0 (μ.real univ) :=
     { toFun := fun v => ⟨μ.real (Ioi v.val), measureReal_nonneg, measureReal_mono (subset_univ _)⟩
       invFun := fun q => ⟨quantileValue μ h q.val, hμ.quantileValue_mem_Icc hh q.property⟩
@@ -518,9 +523,10 @@ theorem continuousOn_quantileValue [IsFiniteMeasure μ] (hμ : HasValueDensity �
 
 /-- **Quantile pushforward identity:** the survival-quantile map `v ↦ μ.real (Ioi v)` pushes `μ`
 forward to Lebesgue measure restricted to `[0, μ(ℝ)]`. -/
-theorem measurePreserving_measureReal_Ioi [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+theorem measurePreserving_measureReal_Ioi (hμ : HasValueDensity μ f h)
     (hh : 0 ≤ h) :
     MeasurePreserving (fun v => μ.real (Ioi v)) μ (volume.restrict (Icc 0 (μ.real univ))) := by
+  have := hμ.isFiniteMeasure
   have hmeas : Measurable fun v => μ.real (Ioi v) := hμ.continuous_measureReal_Ioi.measurable
   refine ⟨hmeas, Measure.ext_of_Iic _ _ fun q => ?_⟩
   have hnull := hμ.nullSingletonClass
@@ -544,7 +550,7 @@ theorem measurePreserving_measureReal_Ioi [IsFiniteMeasure μ] (hμ : HasValueDe
           eq_univ_of_forall fun _ => (measureReal_mono (subset_univ _)).trans hqM.le,
         inf_eq_right.2 hqM.le, measureReal_def, ENNReal.ofReal_toReal (measure_ne_top μ _)]
 
-private theorem revenueCurve_props [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
+private theorem revenueCurve_props (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
     ContinuousOn (revenueCurve μ h) (Icc 0 (μ.real univ)) ∧
       revenueCurve μ h 0 = 0 ∧ revenueCurve μ h (μ.real univ) = 0 ∧
       (∀ q ∈ Icc 0 (μ.real univ), 0 ≤ revenueCurve μ h q) ∧
@@ -559,14 +565,14 @@ private theorem revenueCurve_props [IsFiniteMeasure μ] (hμ : HasValueDensity �
     fun q hq => mul_le_mul hq.2 (hμ.quantileValue_mem_Icc hh hq).2
       (hμ.quantileValue_mem_Icc hh hq).1 measureReal_nonneg⟩
 
-private theorem measureReal_Ioi_mem_Ioo [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+private theorem measureReal_Ioi_mem_Ioo (hμ : HasValueDensity μ f h)
     {v : ℝ} (hv : v ∈ Ioo 0 h) : μ.real (Ioi v) ∈ Ioo 0 (μ.real univ) :=
   ⟨hμ.measureReal_Ioi_of_ge le_rfl ▸
       hμ.strictAntiOn_measureReal_Ioi (Ioo_subset_Icc_self hv) ⟨(hv.1.trans hv.2).le, le_rfl⟩ hv.2,
     hμ.measureReal_Ioi_zero ▸
       hμ.strictAntiOn_measureReal_Ioi ⟨le_rfl, (hv.1.trans hv.2).le⟩ (Ioo_subset_Icc_self hv) hv.1⟩
 
-private theorem revenueEnvelope_props [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+private theorem revenueEnvelope_props (hμ : HasValueDensity μ f h)
     (hh : 0 < h) :
     0 < μ.real univ ∧ ConcaveOn ℝ (Icc 0 (μ.real univ)) (revenueEnvelope μ h) ∧
       ContinuousOn (revenueEnvelope μ h) (Icc 0 (μ.real univ)) ∧
@@ -589,7 +595,7 @@ private theorem revenueEnvelope_props [IsFiniteMeasure μ] (hμ : HasValueDensit
     (upperConcaveEnvelope_right_of_continuous hM hcont hRM hRnn hRB).1, hEnv_le, hr_int, hr_set⟩
 
 /-- The constructed `ironedVirtualValue μ h` is nondecreasing on `(0, ∞)`. -/
-theorem monotoneOn_ironedVirtualValue_Ioi [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+theorem monotoneOn_ironedVirtualValue_Ioi (hμ : HasValueDensity μ f h)
     (hh : 0 < h) : MonotoneOn (ironedVirtualValue μ h) (Ioi 0) := by
   obtain ⟨_, hconc, _, hEnv0, _, hEnv_le, _, _⟩ := hμ.revenueEnvelope_props hh
   intro v₁ hv₁ v₂ hv₂ h12
@@ -603,10 +609,11 @@ theorem monotoneOn_ironedVirtualValue_Ioi [IsFiniteMeasure μ] (hμ : HasValueDe
   · linarith
   · exact h12
 
-private theorem setIntegral_Ioi_eq_setIntegral_Ioo_quantile [IsFiniteMeasure μ]
+private theorem setIntegral_Ioi_eq_setIntegral_Ioo_quantile
     (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) {g ψ : ℝ → ℝ} (hψ_meas : Measurable ψ)
     (hmatch : ∀ z ∈ Ioo 0 h, g z = ψ (μ.real (Ioi z))) {w : ℝ} (hw : w ∈ Icc 0 h) :
     ∫ z in Ioi w, g z ∂μ = ∫ t in Ioo 0 (μ.real (Ioi w)), ψ t := by
+  have := hμ.isFiniteMeasure
   have hmp := hμ.measurePreserving_measureReal_Ioi hh
   have hnull := hμ.nullSingletonClass
   have hae : (Ioi w).indicator g =ᵐ[μ] fun z =>
@@ -627,9 +634,10 @@ private theorem setIntegral_Ioi_eq_setIntegral_Ioo_quantile [IsFiniteMeasure μ]
 
 /-- Tail integral of `ironedVirtualValue μ h` over `(v, ∞)` equals the upper concave envelope
 `revenueEnvelope μ h (μ.real (Ioi v))`. -/
-theorem setIntegral_Ioi_ironedVirtualValue_eq [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+theorem setIntegral_Ioi_ironedVirtualValue_eq (hμ : HasValueDensity μ f h)
     (hh : 0 < h) {v : ℝ} (hv : v ∈ Icc 0 h) :
     ∫ z in Ioi v, ironedVirtualValue μ h z ∂μ = revenueEnvelope μ h (μ.real (Ioi v)) := by
+  have := hμ.isFiniteMeasure
   obtain ⟨_, hconc, _, _, _, _, _, hr_set⟩ := hμ.revenueEnvelope_props hh
   rw [hμ.setIntegral_Ioi_eq_setIntegral_Ioo_quantile hh.le (measurable_rightSlope_Ioo hconc)
     (fun z hz => by simp only [ironedVirtualValue, not_le.2 hz.1, hz.2, ↓reduceIte,
@@ -647,8 +655,9 @@ private theorem setIntegral_Ioi_zero (hμ : HasValueDensity μ f h) (g : ℝ →
 §13.2.2, p. 337): for **every** finite measure `μ` with density `f` on `[0, h]` (`0 < h`),
 with no regularity or bounded-density assumptions, `ironedVirtualValue μ h` satisfies
 `IsIronedVirtualValue μ f h (ironedVirtualValue μ h)`. -/
-theorem isIronedVirtualValue_ironedVirtualValue [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+theorem isIronedVirtualValue_ironedVirtualValue (hμ : HasValueDensity μ f h)
     (hh : 0 < h) : IsIronedVirtualValue μ f h (ironedVirtualValue μ h) := by
+  have := hμ.isFiniteMeasure
   obtain ⟨hcont, hR0, hRM, _, _, hRB⟩ := hμ.revenueCurve_props hh.le
   obtain ⟨_, hconc, hcontEnv, hEnv0, hEnvM, _, hr_int, _⟩ := hμ.revenueEnvelope_props hh
   set ψ : ℝ → ℝ := (Ioo 0 (μ.real univ)).indicator (rightSlope (revenueEnvelope μ h) (μ.real univ))
