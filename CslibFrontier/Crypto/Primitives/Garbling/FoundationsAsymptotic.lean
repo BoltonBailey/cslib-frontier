@@ -41,9 +41,9 @@ values (the paper's `2 Pr[·] - 1` up to sign) or `Experiment.succProbability` f
 function/side-information types carry explicit encodings `encFn` and `encΛ`.
 `Scheme.IsEfficient` requires polynomial-time length readers `f.n`, `f.m` rather than the source's
 linear-time ones. `Scheme.AutSecure` also corresponds to the authenticity definition of
-[BonehShoup2023] (version 0.6, §23.3.5, Definition 23.3, pp. 1026–1027). The obliviousness
-definition there (Definition 23.2, same pages) fixes one circuit with two inputs, so it corresponds
-to `Scheme.ObvIndSecure` at the side information `SideInfo.circ`, not for arbitrary `Φ`.
+[BonehShoup2023] (version 0.6, §23.3.5, Definition 23.3, p. 1028). The obliviousness definition
+there (Definition 23.2, p. 1027) fixes one circuit with two inputs, so it corresponds to
+`Scheme.ObvIndSecure` at the side information `SideInfo.circ`, not for arbitrary `Φ`.
 
 The `*Universal` conclusions (`∃ S ∀ B`) strengthen Propositions 2 and 3 as stated (`∀ B ∃ S`):
 the source's proofs define the simulator from the inverter `M` before the adversary `B`
@@ -114,7 +114,7 @@ negligible in the security parameter. -/
 for every uniform strict PPT two-stage adversary `A` choosing a pair of queries encoded by
 `encMessagePair (encQuery Fn encFn)` and receiving `(F, X)` (or `⊥`), its `obv.ind` advantage is
 negligible in the security parameter. At the side information `SideInfo.circ` it is the
-obliviousness of [BonehShoup2023] (version 0.6, §23.3.5, Definition 23.2, pp. 1026–1027), which
+obliviousness of [BonehShoup2023] (version 0.6, §23.3.5, Definition 23.2, p. 1027), which
 fixes one circuit with two inputs. -/
 @[expose] def Scheme.ObvIndSecure [DecidableEq Λ] (G : Scheme Fn) (Φ : SideInfo Fn Λ)
     (encFn : Fn ↪ List Bool) : Prop :=
@@ -167,7 +167,7 @@ theorem Scheme.ObvSimSecureUniversal.obvSimSecure {G : Scheme Fn} {Φ : SideInfo
   fun σ encσ B hB => ⟨S, hS, hneg σ encσ B hB⟩
 
 /-- **Authenticity** `aut` of [BellareHoangRogaway2012], §3.6 (p. 10) and [BonehShoup2023]
-(version 0.6, §23.3.5, Definition 23.3, pp. 1026–1027): for every uniform strict PPT two-stage
+(version 0.6, §23.3.5, Definition 23.3, p. 1028): for every uniform strict PPT two-stage
 adversary `A` choosing a query encoded by `encQuery Fn encFn` and receiving `(F, X)`, its
 probability of producing a valid forgery differing from `Ev(F, X)` is negligible in the security
 parameter. -/
