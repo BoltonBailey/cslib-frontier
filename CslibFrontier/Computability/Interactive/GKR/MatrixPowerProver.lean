@@ -41,8 +41,11 @@ This module constructs a computable, division-free, deterministic honest prover
    the exact same `F.IsPolyTime encI` efficiency hypothesis used by the verifier, each reply is
    computable in native multi-tape `ComputableInOWithOutput` time and space
    `C * 2 ^ (D * F.dim a.index) * (|encReplyInput| + 1) ^ D`
-   (`MatrixPower.exists_computableInO_honestReply`), and total prover work summed over all rounds
-   of any interaction is `C_tot * 2 ^ (D_tot * F.dim a.index) * (|encInstance| + 1) ^ D_tot`
+   (`MatrixPower.exists_computableInO_honestReply`), meaning each reply runs in native multi-tape
+   time `c * (time + 1)` for an existential constant `c`, and total prover work summed with the
+   per-round `+ 1` across all rounds of any interaction satisfies
+   `∑ k, (time ... + 1) ≤ C_tot * 2 ^ (D_tot * F.dim a.index) * (|encInstance| + 1) ^ D_tot`, so
+   total TM runtime is at most `c` times this bound
    (`MatrixPower.exists_proverTime_honestReply`, `MatrixPower.exists_doublyEfficient_wordVerifier`).
 
 These results are original intermediate steps towards interactive proofs for bounded-space
@@ -866,9 +869,10 @@ theorem exists_computableInO_honestReply (F : Family I) {encI : I ↪ List Bool}
   exact (honestReplyWithSize_pt F hF).exists_computableInO_pad hν
 
 /-- **Complete `2 ^ O(m)`-time honest prover certificate**: combines perfect completeness,
-per-message `ComputableInOWithOutput` runtime, reply-length bound, and total prover time summed over
-all
-rounds of every execution against `wordVerifier F`. -/
+per-message `ComputableInOWithOutput` runtime (`c * (time + 1)` for an existential constant `c`),
+reply-length bound, and total per-round prover work `∑ k, (time ... + 1)` summed over all rounds
+of every execution against `wordVerifier F` (so total TM runtime is at most `c` times the stated
+`C_tot * 2 ^ (D_tot * F.dim a.index) * (|encInstance| + 1) ^ D_tot` bound). -/
 theorem exists_proverTime_honestReply (F : Family I) {encI : I ↪ List Bool}
     (hF : F.IsPolyTime encI) :
     ∃ (time : Instance I × (History × List Bool) → ℕ) (C D C_tot D_tot : ℕ),
@@ -883,7 +887,7 @@ theorem exists_proverTime_honestReply (F : Family I) {encI : I ↪ List Bool}
       (∀ (a : Instance I) (out : Bool × History),
         out ∈ ((honestProver F a).run (wordVerifier F a) []).support →
         out.2.length ≤ 2 * F.steps a.index * (F.dim a.index + 1) ∧
-        (∑ k : Fin out.2.length, time (a, out.2.take k.val, (out.2[k.val]).1)) ≤
+        (∑ k : Fin out.2.length, (time (a, out.2.take k.val, (out.2[k.val]).1) + 1)) ≤
           C_tot * 2 ^ (D_tot * F.dim a.index) * ((encInstance I encI a).length + 1) ^ D_tot) ∧
       (∀ a : Instance I, a.Holds F → acceptProb (wordVerifier F a) (honestProver F a) = 1) := by
   obtain ⟨C, D, hcomp⟩ := exists_computableInO_honestReply F hF
@@ -904,20 +908,28 @@ theorem exists_proverTime_honestReply (F : Family I) {encI : I ↪ List Bool}
           (2 * F.dim a.index + 3) * elemWidth (modulus F a.index)) + 1)) + 1 +
       (encNat (modulus F a.index)).length + 1
   obtain ⟨C_tot, D_tot, hC_tot⟩ := (show PolyBounded (fun a => (E a).length)
-      (fun a => 2 * F.steps a.index * (F.dim a.index + 1) * (C * (B_in a) ^ D))
+      (fun a => 2 * F.steps a.index * (F.dim a.index + 1) * ((C + 1) * (B_in a) ^ D))
     by growth_poly).exists_le
   refine ⟨time, C, D, C_tot, max D D_tot, hcomp,
     fun a h msg => ⟨le_rfl, length_honestReply_le F a h msg⟩, fun a out hout => ?_,
     fun a ha => acceptProb_wordVerifier_honestReply F a ha⟩
   obtain ⟨hlen, he⟩ := support_run_wordVerifier_honestProver_bounds F a hout
-  refine ⟨hlen, ((Finset.sum_le_sum fun k _ => Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
-    (Nat.add_le_add_right (Interaction.length_encReplyInput_take_le E a hlen he k) 1) D)).trans <|
-    (by simp : (∑ _ : Fin out.2.length, C * 2 ^ (D * F.dim a.index) * (B_in a) ^ D) =
-      out.2.length * (C * 2 ^ (D * F.dim a.index) * (B_in a) ^ D)).trans_le <|
+  have h1_le : C * 2 ^ (D * F.dim a.index) * (B_in a) ^ D + 1 ≤
+      (C + 1) * 2 ^ (D * F.dim a.index) * (B_in a) ^ D := by
+    have hpos : 1 ≤ 2 ^ (D * F.dim a.index) * (B_in a) ^ D :=
+      Nat.mul_pos Nat.one_le_two_pow (Nat.pow_pos (by dsimp only [B_in]; omega))
+    rw [Nat.add_mul C 1, Nat.one_mul, Nat.add_mul]
+    omega
+  refine ⟨hlen, ((Finset.sum_le_sum fun k _ => (Nat.add_le_add_right
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
+      (Nat.add_le_add_right (Interaction.length_encReplyInput_take_le E a hlen he k) 1) D)) 1).trans
+    h1_le).trans <|
+    (by simp : (∑ _ : Fin out.2.length, (C + 1) * 2 ^ (D * F.dim a.index) * (B_in a) ^ D) =
+      out.2.length * ((C + 1) * 2 ^ (D * F.dim a.index) * (B_in a) ^ D)).trans_le <|
     (Nat.mul_le_mul_right _ hlen).trans <|
-    (by rw [mul_comm C (2 ^ (D * F.dim a.index)), mul_assoc (2 ^ (D * F.dim a.index)),
+    (by rw [mul_comm (C + 1) (2 ^ (D * F.dim a.index)), mul_assoc (2 ^ (D * F.dim a.index)),
       mul_left_comm _ (2 ^ (D * F.dim a.index))] : _ = 2 ^ (D * F.dim a.index) *
-      (2 * F.steps a.index * (F.dim a.index + 1) * (C * (B_in a) ^ D))).trans_le <|
+      (2 * F.steps a.index * (F.dim a.index + 1) * ((C + 1) * (B_in a) ^ D))).trans_le <|
     (Nat.mul_le_mul_left _ (hC_tot a)).trans_eq (by rw [mul_left_comm, mul_assoc])).trans <|
     Nat.mul_le_mul (Nat.mul_le_mul_left _
       (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (le_max_left _ _))))
@@ -927,8 +939,9 @@ theorem exists_proverTime_honestReply (F : Family I) {encI : I ↪ List Bool}
 sums at most `1` satisfying `F.IsPolyTime encI`, `wordVerifier F` is strict oracle-polynomial-time,
 achieves soundness at most `1 / 4` against all stateful provers on false claims, and achieves
 completeness `1` on true claims with the explicit deterministic honest prover `honestProver F`
-whose per-message and total-interaction native multi-tape runtimes are `2 ^ O(F.dim a.index)`
-times a polynomial in the encoded input length. -/
+whose per-message `ComputableInOWithOutput` runtime (`c * (time + 1)` for an existential constant
+`c`) and total-interaction sum `∑ k, (time ... + 1)` are `2 ^ O(F.dim a.index)` times a polynomial
+in the encoded input length (so actual total TM runtime is at most `c` times the stated bound). -/
 theorem exists_doublyEfficient_wordVerifier (F : Family I) {encI : I ↪ List Bool}
     (hF : F.IsPolyTime encI) (hrow : ∀ ι u, ∑ v, F.matrix ι u v ≤ 1) :
     IsOraclePPTOn (encInstance I encI) encBool (wordVerifier F) ∧
@@ -946,7 +959,7 @@ theorem exists_doublyEfficient_wordVerifier (F : Family I) {encI : I ↪ List Bo
         (∀ (a : Instance I) (out : Bool × History),
           out ∈ ((honestProver F a).run (wordVerifier F a) []).support →
           out.2.length ≤ 2 * F.steps a.index * (F.dim a.index + 1) ∧
-          (∑ k : Fin out.2.length, time (a, out.2.take k.val, (out.2[k.val]).1)) ≤
+          (∑ k : Fin out.2.length, (time (a, out.2.take k.val, (out.2[k.val]).1) + 1)) ≤
             C_tot * 2 ^ (D_tot * F.dim a.index) * ((encInstance I encI a).length + 1) ^ D_tot) ∧
         (∀ a : Instance I, a.Holds F →
           acceptProb (wordVerifier F a) (honestProver F a) = 1) :=

@@ -971,8 +971,8 @@ example :
         ∀ n (out : Bool × Interaction.History),
           out ∈ ((honestProver idFamily ⟨n, [false], [false]⟩).run
             (wordVerifier idFamily ⟨n, [false], [false]⟩) []).support →
-          (∑ k : Fin out.2.length, time (⟨n, [false], [false]⟩, out.2.take k.val,
-              (out.2[k.val]).1)) ≤
+          (∑ k : Fin out.2.length, (time (⟨n, [false], [false]⟩, out.2.take k.val,
+              (out.2[k.val]).1) + 1)) ≤
             C_tot * 2 ^ (D_tot * idFamily.dim n) *
               ((MatrixPower.encInstance ℕ encUnary ⟨n, [false], [false]⟩).length + 1) ^ D_tot := by
   obtain ⟨hPPT, hsound, time, C, D, C_tot, D_tot, hcomp, hmsg, htot, hcomp1⟩ :=
@@ -980,6 +980,28 @@ example :
   exact ⟨hPPT, fun n P => hsound _ (idFamily_holds n).2 P, time, C, D, C_tot, D_tot, hcomp,
     fun a h msg => (hmsg a h msg).1, fun n => hcomp1 _ (idFamily_holds n).1,
     fun n out hout => (htot _ out hout).2⟩
+
+-- Genuine `∑ k, c * (time + 1)` total TM runtime bound derived directly from `C_tot, D_tot`.
+example :
+    ∃ (time : MatrixPower.Instance ℕ × (Interaction.History × List Bool) → ℕ)
+      (c C_tot D_tot : ℕ),
+      ComputableInTimeAndSpace
+        (fun x : MatrixPower.Instance ℕ × (Interaction.History × List Bool) =>
+          honestReply idFamily x.1 x.2.1 x.2.2)
+        (Interaction.encReplyInput (MatrixPower.encInstance ℕ encUnary)) encBits
+        (fun x => c * (time x + 1)) (fun x => c * (time x + 1)) ∧
+      ∀ n (out : Bool × Interaction.History),
+        out ∈ ((honestProver idFamily ⟨n, [false], [false]⟩).run
+          (wordVerifier idFamily ⟨n, [false], [false]⟩) []).support →
+        (∑ k : Fin out.2.length, c * (time (⟨n, [false], [false]⟩, out.2.take k.val,
+            (out.2[k.val]).1) + 1)) ≤
+          c * (C_tot * 2 ^ (D_tot * idFamily.dim n) *
+            ((MatrixPower.encInstance ℕ encUnary ⟨n, [false], [false]⟩).length + 1) ^ D_tot) := by
+  obtain ⟨_, _, time, _, _, C_tot, D_tot, ⟨c, hTS, _⟩, _, htot, _⟩ :=
+    exists_doublyEfficient_wordVerifier idFamily idFamily_isPolyTime idFamily_rowSum
+  refine ⟨time, c, C_tot, D_tot, hTS, fun n out hout => ?_⟩
+  rw [← Finset.mul_sum]
+  exact Nat.mul_le_mul_left c (htot ⟨n, [false], [false]⟩ out hout).2
 
 end MatrixPowerWitness
 
@@ -1165,7 +1187,8 @@ example :
         (fun p => C * 2 ^ (D * p.1.length.size) * ((encProd encBits encBits p).length + 1) ^ D)
         (fun p => C * 2 ^ (D * p.1.length.size) * ((encProd encBits encBits p).length + 1) ^ D) ∧
       (∀ w msg, msg.length ≤ tV w →
-        tV w * (C * 2 ^ (D * w.length.size) * ((encProd encBits encBits (w, msg)).length + 1) ^ D) ≤
+        tV w * (C * 2 ^ (D * w.length.size) *
+            ((encProd encBits encBits (w, msg)).length + 1) ^ D + 1) ≤
           C_tot * 2 ^ (D_tot * (w.length.size + Nat.log2 (w.length + 2)))) ∧
       acceptProb (V [true]) (Prover.stateless fun q => answer [true] q.2) = 1 ∧
       (∀ P : Prover Unit, acceptProb (V [false]) P ≤ 1 / 3) ∧
@@ -1490,7 +1513,7 @@ example :
           e.1.length ≤ Q (w.length + 2).log2 ∧ e.2.length ≤ Q (w.length + 2).log2) ∧
         (out.2.map fun e => e.1.length + e.2.length).sum ≤
           ((deCircuit w.length).depth + 1) * Q (w.length + 2).log2 ∧
-        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+        (∑ k : Fin out.2.length, (pTime (w, out.2.take k.val, (out.2[k.val]).1) + 1)) ≤
           P_tot (w.length + 2)) ∧
       (∀ suffix : List Bool,
         acceptProb (V (true :: suffix))
@@ -1520,6 +1543,41 @@ example :
     rw [deCircuit_correct_iff]
     have : Fact p.Prime := ⟨hp⟩
     simp [zero_pow (Nat.two_pow_pos _).ne']
+
+-- Genuine `∑ k, c * (pTime + 1)` total TM runtime bound on a `≥ 1`-query supported execution,
+-- derived directly from the returned `P_tot` and `ComputableInOWithOutput` constant `c`.
+example :
+    ∃ (V : List Bool → FunctionOracleComp Unit Bool)
+      (reply : List Bool → Interaction.History → List Bool → List Bool)
+      (pTime : List Bool × (Interaction.History × List Bool) → ℕ)
+      (P_tot : ℕ → ℕ) (c : ℕ),
+      ComputableInTimeAndSpace (fun ⟨w, h, msg⟩ => reply w h msg)
+        (Interaction.encReplyInput encBits) encBits
+        (fun x => c * (pTime x + 1)) (fun x => c * (pTime x + 1)) ∧
+      ∃ out ∈ ((Prover.ofHistoryFun (reply [true])).run (V [true]) []).support,
+        1 ≤ out.2.length ∧
+        (∑ k : Fin out.2.length, c * (pTime ([true], out.2.take k.val, (out.2[k.val]).1) + 1)) ≤
+          c * P_tot 3 := by
+  open ComputableInPolyTime in
+  have hd : ComputableInPolyTime (fun n => (deCircuit n).depth) encNat encNat :=
+    binary_add' id' (const 1)
+  have hw : ComputableInPolyTime (fun q : ℕ × ℕ => (deCircuit q.1).width q.2)
+      (encProd encNat encNat) encUnary :=
+    ite_decide (decide_eq' (snd _ _) (const 0)) (const 1) (const 0)
+  obtain ⟨_, _, pTime, _, P_tot, _, _, _, _, _, _, _, _, ⟨c, hTS, _⟩, _, htot, _, _⟩ :=
+    exists_doublyEfficientGKR_of_paddedWiring deCircuit hd hw (by intros; simp [deCircuit])
+      depthWiring_space.computableInPolyTime deWiring_correct (const ([] : List ℕ)) (fun n => n + 2)
+      (fun n => by omega) (fun n => by simp [deCircuit])
+      (fun n i _ => by dsimp only [deCircuit]; split_ifs <;> omega) deLineProver
+  let V := primeGKRVerifier deCircuit
+    (LineEquation.withMessages encNat deLineProver.verifier deLineProver.limit) (fun _ => [])
+  let reply := primeHistoryReply deCircuit depthWiring deLineProver (fun _ => [])
+  obtain ⟨out, hout⟩ :=
+    PMF.support_nonempty ((Prover.ofHistoryFun (reply [true])).run (V [true]) [])
+  refine ⟨V, reply, pTime, P_tot, c, hTS, out, hout,
+    one_le_length_support_run_primeGKRVerifier _ _ _ _ _ hout, ?_⟩
+  rw [← Finset.mul_sum]
+  exact Nat.mul_le_mul_left c (htot [true] out hout).2.2.2.2
 
 -- Non-trivial `p`-dependent input prefixes (`[1, p - 1]` complete, `[0, 1, p - 1]` sound).
 example :
@@ -1623,7 +1681,7 @@ example :
           e.1.length ≤ Q (w.length + 2).log2 ∧ e.2.length ≤ Q (w.length + 2).log2) ∧
         (out.2.map fun e => e.1.length + e.2.length).sum ≤
           ((parCircuit w.length).depth + 1) * Q (w.length + 2).log2 ∧
-        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+        (∑ k : Fin out.2.length, (pTime (w, out.2.take k.val, (out.2[k.val]).1) + 1)) ≤
           P_tot (w.length + 2)) ∧
       acceptProb (V [true]) (Prover.ofHistoryFun (reply [true])) = 1 ∧
       (∀ suffix : List Bool,
@@ -1744,7 +1802,7 @@ example :
           e.1.length ≤ Q (depthSize w.length).log2 ∧ e.2.length ≤ Q (depthSize w.length).log2) ∧
         (out.2.map fun e => e.1.length + e.2.length).sum ≤
           ((depthCircuit w.length).depth + 1) * Q (depthSize w.length).log2 ∧
-        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+        (∑ k : Fin out.2.length, (pTime (w, out.2.take k.val, (out.2[k.val]).1) + 1)) ≤
           P_tot (depthSize w.length)) ∧
       ∀ w : List Bool, acceptProb (V w) (Prover.ofHistoryFun (reply w)) = 1) ∧
     (∃ (V : List Bool → FunctionOracleComp Unit Bool) (vTime : List Bool → ℕ) (Q : ℕ → ℕ),
@@ -1894,7 +1952,7 @@ example :
         (∀ e ∈ out.2,
           e.1.length ≤ Q (S w.length).log2 ∧ e.2.length ≤ Q (S w.length).log2) ∧
         (out.2.map fun e => e.1.length + e.2.length).sum ≤ 2 * Q (S w.length).log2 ∧
-        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+        (∑ k : Fin out.2.length, (pTime (w, out.2.take k.val, (out.2[k.val]).1) + 1)) ≤
           P_tot (S w.length)) ∧
       (∀ suffix : List Bool,
         acceptProb (V (true :: true :: suffix))
@@ -1945,7 +2003,7 @@ example :
         (∀ e ∈ out.2,
           e.1.length ≤ Q w.length.log2 ∧ e.2.length ≤ Q w.length.log2) ∧
         (out.2.map fun e => e.1.length + e.2.length).sum ≤ 2 * Q w.length.log2 ∧
-        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+        (∑ k : Fin out.2.length, (pTime (w, out.2.take k.val, (out.2[k.val]).1) + 1)) ≤
           P_tot w.length) ∧
       acceptProb (V [true, true]) (Prover.ofHistoryFun (reply [true, true])) = 1 ∧
       ∀ P : Prover Unit, acceptProb (V [false]) P ≤ 1 / 3 := by
@@ -1985,7 +2043,7 @@ example :
         (∀ e ∈ out.2,
           e.1.length ≤ Q w.length.log2 ∧ e.2.length ≤ Q w.length.log2) ∧
         (out.2.map fun e => e.1.length + e.2.length).sum ≤ Q w.length.log2 ∧
-        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+        (∑ k : Fin out.2.length, (pTime (w, out.2.take k.val, (out.2[k.val]).1) + 1)) ≤
           P_tot w.length) ∧
       (∀ suffix : List Bool,
         acceptProb (V (true :: true :: suffix))

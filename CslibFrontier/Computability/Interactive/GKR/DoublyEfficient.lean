@@ -59,10 +59,11 @@ for log-space-uniform families via `WiringSpace` (`lineSpaceBound`) and `DSPACE`
    the same `((C w.length).depth + 1) * Q ((S w.length).log2)` round-count and total two-way
    transcript communication bounds on every supported honest-prover execution (with every
    verifier and prover message having bit-length at most `Q ((S w.length).log2)`),
-   deterministic honest prover per-round `ComputableInOWithOutput` time
-   `P_prov (S w.length + |encReplyInput|)` and total transcript time
-   `∑ k, pTime (w, out.2.take k, (out.2[k]).1) ≤ P_tot (S w.length)` on every supported execution
-   (up to the existential constant factor of `ComputableInOWithOutput`), perfect completeness
+   deterministic honest prover per-round `ComputableInOWithOutput` time `c * (pTime x + 1)` (for an
+   existential constant `c`, with `pTime x ≤ P_prov (S w.length + |encReplyInput|)`) and total
+   transcript work `∑ k, (pTime (w, out.2.take k, (out.2[k]).1) + 1) ≤ P_tot (S w.length)` on every
+   supported execution (so actual total TM runtime across all rounds is
+   `≤ c * P_tot (S w.length)`), perfect completeness
    (`acceptProb = 1`) at `honestPrime C w.length`, and soundness `≤ 1 / 3` against every
    unbounded randomized stateful `Complexity.Prover Unit` when `[1]` fails at every prime in
    `[4 * layerCost (C w.length), 8 * layerCost (C w.length)]`.
@@ -1138,6 +1139,48 @@ private theorem support_runWith_ofHistoryFun_bounds {α : Type}
             exact ⟨hmB, hrep h m hmB⟩) hout
       exact ⟨by simp only [List.length_append, List.length_singleton] at hlen; omega, hall⟩
 
+private theorem length_le_support_runWith_ofHistoryFun {α : Type}
+    (reply : Interaction.History → List Bool → List Bool)
+    (comp : FunctionOracleComp Unit α) :
+    ∀ (h : Interaction.History) {out : α × Interaction.History},
+      out ∈ (ProbOracleComp.runWith (Complexity.Prover.ofHistoryFun reply).respond
+        comp h).support → h.length ≤ out.2.length := by
+  induction comp with
+  | pure a =>
+    intro h out hout
+    simp only [ProbOracleComp.runWith, OracleComp.runWith, PFunctor.FreeM.foldFreeM,
+      PMF.mem_support_pure_iff] at hout
+    subst hout
+    exact le_rfl
+  | liftBind q next ih =>
+    intro h out hout
+    rcases q with m | ⟨⟨⟩, m⟩
+    · simp only [ProbOracleComp.runWith, OracleComp.runWith, PFunctor.FreeM.foldFreeM,
+        OracleComp.sumHandler, PMF.bind_map, Function.comp_def, PMF.mem_support_bind_iff] at hout
+      rcases hout with ⟨x, _, hout⟩
+      exact ih x h hout
+    · simp only [ProbOracleComp.runWith, OracleComp.runWith, PFunctor.FreeM.foldFreeM,
+        OracleComp.sumHandler, Complexity.Prover.ofHistoryFun, PMF.pure_bind] at hout
+      have hlen := ih (reply h m) (h ++ [(m, reply h m)]) hout
+      simp only [List.length_append, List.length_singleton] at hlen
+      omega
+
+/-- Every execution of `primeGKRVerifier` against a history-based prover makes at least one
+query (the opening prime-selection query in `primeOpenInst`). -/
+theorem one_le_length_support_run_primeGKRVerifier (C : ℕ → LayeredCircuit)
+    (check : LineEquation ℕ → FunctionOracleComp Unit Bool) (prefixInput : ℕ → List ℕ)
+    (reply : Interaction.History → List Bool → List Bool) (w : List Bool)
+    {out : Bool × Interaction.History}
+    (hout : out ∈ ((Complexity.Prover.ofHistoryFun reply).run
+      (primeGKRVerifier C check prefixInput w) []).support) :
+    1 ≤ out.2.length := by
+  simp only [Complexity.Prover.run, primeGKRVerifier, primeOpenInst, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, Complexity.Prover.ofHistoryFun,
+    PMF.pure_map, Prod.map, id_eq, PMF.pure_bind, List.nil_append] at hout
+  split_ifs at hout <;>
+    simp only [ProbOracleComp.runWith_pure, PMF.pure_bind] at hout <;>
+    exact length_le_support_runWith_ofHistoryFun reply _ _ hout
+
 private theorem totalTime_primeHistoryProver_le {C : ℕ → LayeredCircuit} {S : ℕ → ℕ}
     {vTime : List Bool → ℕ} {Q : ℕ → ℕ}
     {pTime : List Bool × (Interaction.History × List Bool) → ℕ} {P_prov R : ℕ → ℕ}
@@ -1155,13 +1198,13 @@ private theorem totalTime_primeHistoryProver_le {C : ℕ → LayeredCircuit} {S 
       ∀ (w : List Bool) (out : Bool × Interaction.History),
         out ∈ ((Complexity.Prover.ofHistoryFun (reply w)).run (V w) []).support →
         out.2.length ≤ vTime w ∧
-        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+        (∑ k : Fin out.2.length, (pTime (w, out.2.take k.val, (out.2[k.val]).1) + 1)) ≤
           P_tot (S w.length) := by
   obtain ⟨cQ, dQ, hQle⟩ := (PolyBounded.of_polynomiallyBounded id hQ).exists_le
   let Vt (s : ℕ) : ℕ := (2 * s + 1) * (cQ * (s + 1) ^ dQ)
   let EntryMax (s : ℕ) : ℕ := 2 * Vt s + 1 + R (s + Vt s)
   let EncMax (s : ℕ) : ℕ := 2 * s + 1 + (2 * (Vt s * (2 * EntryMax s + 1)) + 1 + Vt s)
-  let P_tot (s : ℕ) : ℕ := Vt s * P_prov (s + EncMax s)
+  let P_tot (s : ℕ) : ℕ := Vt s * (P_prov (s + EncMax s) + 1)
   refine ⟨P_tot, by dsimp only [P_tot, EncMax, EntryMax, Vt]; fun_prop, fun w out hout => ?_⟩
   set s := S w.length
   have hwn := hn w.length
@@ -1175,8 +1218,9 @@ private theorem totalTime_primeHistoryProver_le {C : ℕ → LayeredCircuit} {S 
     (V w) hcnt hmsg [] (by simp) hout
   rw [List.length_nil, zero_add] at hlen
   refine ⟨hlen, (Finset.sum_le_sum fun k _ => ?_).trans <|
-    (by simp : (∑ _ : Fin out.2.length, P_prov (s + EncMax s)) =
-      out.2.length * P_prov (s + EncMax s)).trans_le (Nat.mul_le_mul_right _ (hlen.trans hv_le))⟩
+    (by simp : (∑ _ : Fin out.2.length, (P_prov (s + EncMax s) + 1)) =
+      out.2.length * (P_prov (s + EncMax s) + 1)).trans_le
+      (Nat.mul_le_mul_right _ (hlen.trans hv_le))⟩
   have hhenc := length_encList_le_mul (encProd encBits encBits)
     (show (out.2.take k.val).length ≤ Vt s by rw [List.length_take]; omega)
     (b := EntryMax s) fun e he => by
@@ -1184,9 +1228,9 @@ private theorem totalTime_primeHistoryProver_le {C : ℕ → LayeredCircuit} {S 
       simp only [EntryMax, length_encProd, encBits_apply]
       omega
   have := (hall _ (List.getElem_mem k.isLt)).1
-  exact (hpTime _).trans (hmPprov (Nat.add_le_add_left (by
+  exact Nat.add_le_add_right ((hpTime _).trans (hmPprov (Nat.add_le_add_left (by
     simp only [Interaction.encReplyInput, EncMax, length_encProd, encBits_apply]
-    omega) s))
+    omega) s))) 1
 
 /-! ### Intermediate padded doubly-efficient GKR theorem (delegated line oracle) -/
 
@@ -1252,10 +1296,11 @@ paired with `primeHistoryProver` achieves for a single `PolynomiallyBounded Q`:
 2. round count `((C w.length).depth + 1) * Q ((S w.length).log2)` and per-query message
    bit-length `Q ((S w.length).log2)` against every stateful `Complexity.Prover Unit` (no factor
    linear in `w.length`; `w.length` enters via `(C w.length).depth` and `(S w.length).log2`),
-3. deterministic honest prover per-round `ComputableInOWithOutput` time
-   `pTime x ≤ P_prov (S |w| + |enc x|)`,
-4. total deterministic prover time across all rounds of every execution transcript bounded by
-   `P_tot (S |w|)` (with at most `vTime w` rounds), together with honest-prover round count
+3. deterministic honest prover per-round `ComputableInOWithOutput` time `c * (pTime x + 1)` (for
+   an existential constant `c`, with `pTime x ≤ P_prov (S |w| + |enc x|)`),
+4. total deterministic prover work `∑ k, (pTime ... + 1)` across all rounds of every execution
+   transcript bounded by `P_tot (S |w|)` (so actual total TM runtime is `≤ c * P_tot (S |w|)`, with
+   at most `vTime w` rounds), together with honest-prover round count
    `((C w.length).depth + 1) * Q ((S w.length).log2)`, per-message bit-length
    `Q ((S w.length).log2)`, and total two-way transcript communication
    `((C w.length).depth + 1) * Q ((S w.length).log2)` (no factor linear in `w.length`),
@@ -1300,7 +1345,7 @@ theorem exists_doublyEfficientGKR_of_paddedWiring (C : ℕ → LayeredCircuit)
           e.1.length ≤ Q (S w.length).log2 ∧ e.2.length ≤ Q (S w.length).log2) ∧
         (out.2.map fun e => e.1.length + e.2.length).sum ≤
           ((C w.length).depth + 1) * Q (S w.length).log2 ∧
-        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+        (∑ k : Fin out.2.length, (pTime (w, out.2.take k.val, (out.2[k.val]).1) + 1)) ≤
           P_tot (S w.length)) ∧
       (∀ w,
         (⟨w.length, honestPrime C w.length,
@@ -1514,9 +1559,10 @@ produces uniform verifier `V` and deterministic prover `reply` for fixed target 
 2. round count `((C w.length).depth + 1) * Q ((S w.length).log2)` and per-query message
    bit-length `Q ((S w.length).log2)` against every stateful `Complexity.Prover Unit` (no factor
    linear in `w.length`; `w.length` enters via `(C w.length).depth` and `(S w.length).log2`),
-3. honest prover per-round `ComputableInOWithOutput` time `pTime x ≤ P_prov (S |w| + |enc x|)`,
-4. total honest prover transcript work on `pTime` (up to `ComputableInOWithOutput`'s existential
-   constant factor) bounded by `P_tot (S |w|)` across at most `vTime w` rounds, together with
+3. honest prover per-round `ComputableInOWithOutput` time `c * (pTime x + 1)` (for an existential
+   constant `c`, with `pTime x ≤ P_prov (S |w| + |enc x|)`),
+4. total honest prover transcript work `∑ k, (pTime ... + 1) ≤ P_tot (S |w|)` across at most
+   `vTime w` rounds (so actual total TM runtime is `≤ c * P_tot (S |w|)`), together with
    honest-prover round count `((C w.length).depth + 1) * Q ((S w.length).log2)`, per-message
    bit-length `Q ((S w.length).log2)`, and total two-way transcript communication
    `((C w.length).depth + 1) * Q ((S w.length).log2)` (no factor linear in `w.length`),
@@ -1567,7 +1613,7 @@ theorem exists_doublyEfficientGKR_of_paddedLogSpaceWiring (C : ℕ → LayeredCi
           e.1.length ≤ Q (S w.length).log2 ∧ e.2.length ≤ Q (S w.length).log2) ∧
         (out.2.map fun e => e.1.length + e.2.length).sum ≤
           ((C w.length).depth + 1) * Q (S w.length).log2 ∧
-        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+        (∑ k : Fin out.2.length, (pTime (w, out.2.take k.val, (out.2[k.val]).1) + 1)) ≤
           P_tot (S w.length)) ∧
       (∀ w,
         (⟨w.length, honestPrime C w.length,

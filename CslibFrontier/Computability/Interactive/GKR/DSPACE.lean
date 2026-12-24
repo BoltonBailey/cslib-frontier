@@ -48,8 +48,10 @@ verifier-workspace endpoint:
   `O(r a * (s + log n) ^ 5 * log(s + log n))` honest-prover two-way transcript communication
   (`OracleComp.withTranscript`);
 * `s` is assumed unary-computable in `poly(n, s n)` time rather than general space-constructibility;
-* total honest-prover work across `≤ tV a` queries is bounded against `tV a` times the per-message
-  `ComputableInOWithOutput` bound (up to its existential constant factor).
+* total honest-prover work across `≤ tV a` queries (with query count and query lengths bounded by
+  `ComputesOracleInTimeOn.query_bounds`) is bounded against `tV a * (T + 1)`, so every per-message
+  `ComputableInOWithOutput` witness `c * (T + 1)` sums across `≤ tV a` queries to at most `c` times
+  the stated total bound.
 
 Instantiating the doubly-efficient repeated-squaring matrix-power protocol
 (`Cslib.Interactive.GKR.MatrixPower.exists_doublyEfficient_wordVerifier`) on the bit-local
@@ -1136,13 +1138,13 @@ private theorem totalProverTime_bound {α : Type} {enc : α ↪ List Bool}
     {s r tV : α → ℕ} {CV DV C D : ℕ}
     (htV : ∀ a, tV a ≤ CV * ((enc a).length + s a + r a + 1) ^ DV) :
     ∃ C_tot D_tot : ℕ, ∀ a (msg : List Bool), msg.length ≤ tV a →
-      tV a * (C * 2 ^ (D * s a) * ((encProd enc encBits (a, msg)).length + 1) ^ D) ≤
+      tV a * (C * 2 ^ (D * s a) * ((encProd enc encBits (a, msg)).length + 1) ^ D + 1) ≤
         C_tot * 2 ^ (D_tot * (s a + Nat.log2 ((enc a).length + 2))) * (r a + 1) ^ D_tot := by
   let K := 2 + CV
   let E := max 1 DV
   let E_tot := E + D * E
   let D_tot := D + E_tot
-  let C_tot := CV * C * (K + 1) ^ D * 2 ^ E_tot
+  let C_tot := CV * (C + 1) * (K + 1) ^ D * 2 ^ E_tot
   refine ⟨C_tot, D_tot, fun a msg hmsg => ?_⟩
   let B := (enc a).length + s a + r a + 1
   have hB : B ≤ 2 ^ s a * ((enc a).length + 1) * (r a + 1) := by
@@ -1166,13 +1168,19 @@ private theorem totalProverTime_bound {α : Type} {enc : α ↪ List Bool}
     refine (Nat.pow_le_pow_left hB E_tot).trans ?_
     rw [Nat.mul_pow, Nat.mul_pow, ← pow_mul, Nat.mul_comm (s a) E_tot]
     exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (add_one_pow_le_two_pow_log2 _ _))
-  calc tV a * (C * 2 ^ (D * s a) * ((encProd enc encBits (a, msg)).length + 1) ^ D)
-      ≤ (CV * B ^ E) * (C * 2 ^ (D * s a) * ((K + 1) * B ^ E) ^ D) :=
+  have h1_le : 1 ≤ 2 ^ (D * s a) * ((encProd enc encBits (a, msg)).length + 1) ^ D :=
+    Nat.mul_pos Nat.one_le_two_pow (Nat.pow_pos (Nat.succ_pos _))
+  calc tV a * (C * 2 ^ (D * s a) * ((encProd enc encBits (a, msg)).length + 1) ^ D + 1)
+      ≤ tV a * ((C + 1) * 2 ^ (D * s a) * ((encProd enc encBits (a, msg)).length + 1) ^ D) := by
+        refine Nat.mul_le_mul_left _ ?_
+        rw [Nat.add_mul C 1, Nat.one_mul, Nat.add_mul]
+        omega
+    _ ≤ (CV * B ^ E) * ((C + 1) * 2 ^ (D * s a) * ((K + 1) * B ^ E) ^ D) :=
         Nat.mul_le_mul htV' (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hlen D))
-    _ = (CV * C * (K + 1) ^ D) * 2 ^ (D * s a) * B ^ E_tot := by
+    _ = (CV * (C + 1) * (K + 1) ^ D) * 2 ^ (D * s a) * B ^ E_tot := by
         simp only [Nat.mul_pow, ← pow_mul, E_tot, pow_add]
         ring
-    _ ≤ (CV * C * (K + 1) ^ D) * 2 ^ (D * s a) *
+    _ ≤ (CV * (C + 1) * (K + 1) ^ D) * 2 ^ (D * s a) *
           (2 ^ (E_tot * s a) * (2 ^ E_tot * 2 ^ (E_tot * Nat.log2 ((enc a).length + 2))) *
             (r a + 1) ^ E_tot) := Nat.mul_le_mul_left _ hpowB
     _ = C_tot * (2 ^ (D_tot * s a) * 2 ^ (E_tot * Nat.log2 ((enc a).length + 2))) *
@@ -1277,11 +1285,15 @@ end RuntimeComposition
 /-- **Doubly-efficient interactive proof step for bounded deterministic space with sequential
 amplification, round/communication bounds, and stateless honest prover (input-indexed form)**:
 intermediate `poly(|enc a|, s a, r a)`-verifier-time step (see module docstring for scope).
-Certifies `ComputesOracleInTimeOn` verifier time, `O(r · (s + log n) ^ 2)` rounds
+Certifies `ComputesOracleInTimeOn` verifier time (whose query count and query bit-length are also
+bounded by `ComputesOracleInTimeOn.query_bounds`), `O(r · (s + log n) ^ 2)` rounds
 (`IsQueryBounded`), `O((s + log n) ^ 3 * log(s + log n))` verifier query length
 (`QueriesSatisfy`), `O((s + log n) log(s + log n))` reply bound `limit`, logged honest-prover
-two-way communication `O(r · (s + log n) ^ 5 * log(s + log n))`, `2 ^ O(s + log n)` stateless
-prover runtime, completeness `1`, and soundness `≤ (1 / 3) ^ r a`. -/
+two-way communication `O(r · (s + log n) ^ 5 * log(s + log n))`, stateless prover per-message
+`ComputableInOWithOutput` runtime `c * (T + 1)` (for an existential constant `c`) with total
+prover work `tV a * (T + 1) ≤ C_tot * 2 ^ (D_tot * (s a + log₂(|enc a| + 2))) * (r a + 1) ^ D_tot`
+(giving total TM runtime across `≤ tV a` queries at most `c` times this bound), completeness `1`,
+and soundness `≤ (1 / 3) ^ r a`. -/
 theorem exists_stateless_doublyEfficient_of_computableInSpace {α : Type} {enc : α ↪ List Bool}
     {A : Set α} {s r : α → ℕ}
     (hA : ∃ dec : α → Bool,
@@ -1324,7 +1336,7 @@ theorem exists_stateless_doublyEfficient_of_computableInSpace {α : Type} {enc :
         (fun p => C * 2 ^ (D * s p.1) * ((encProd enc encBits p).length + 1) ^ D)
         (fun p => C * 2 ^ (D * s p.1) * ((encProd enc encBits p).length + 1) ^ D) ∧
       (∀ a msg, msg.length ≤ tV a →
-        tV a * (C * 2 ^ (D * s a) * ((encProd enc encBits (a, msg)).length + 1) ^ D) ≤
+        tV a * (C * 2 ^ (D * s a) * ((encProd enc encBits (a, msg)).length + 1) ^ D + 1) ≤
           C_tot * 2 ^ (D_tot * (s a + Nat.log2 ((enc a).length + 2))) * (r a + 1) ^ D_tot) ∧
       (∀ a ∈ A, acceptProb (V a) (Complexity.Prover.stateless fun q => answer a q.2) = 1) ∧
       (∀ a ∉ A, ∀ P : Complexity.Prover Unit, acceptProb (V a) P ≤ (1 / 3 : ℝ≥0∞) ^ r a) := by
@@ -1360,8 +1372,8 @@ theorem exists_stateless_doublyEfficient_of_computableInSpace {α : Type} {enc :
 a `poly(|enc a|, s, r)`-verifier-time step matching the stateless-prover interface of
 `Cslib.Interactive.GKR.exists_statelessLineVerifier` while additionally certifying
 `O(r a * (s a + log₂(|enc a| + 2) + 1) ^ 2)` round-count, `poly(s + log n)` message-length and
-two-way communication bounds, and `2 ^ O(s a)` per-message honest prover runtime via
-`ComputableInOWithOutput` (see module docstring for resource scope). -/
+two-way communication bounds, and `2 ^ O(s a) * poly(|enc a|, |msg|)` per-message honest prover
+runtime via `ComputableInOWithOutput` (see module docstring for resource scope). -/
 theorem exists_stateless_doublyEfficient_of_computableInSpace_polyTime {α : Type}
     {enc : α ↪ List Bool} {A : Set α} {s r : α → ℕ}
     (hA : ∃ dec : α → Bool,
@@ -1479,8 +1491,11 @@ theorem computableInO_comp_length {α : Type} {enc : α ↪ List Bool}
 `poly(n, s n)` time has a perfectly complete interactive proof with `poly(|enc a|, s |enc a|)`
 verifier time, `O((s + log n) ^ 2)` rounds (`IsQueryBounded`), `O((s + log n) ^ 3 * log(s + log n))`
 verifier query length (`QueriesSatisfy`), `O((s + log n) log(s + log n))` reply bound `limit`,
-`O((s + log n) ^ 5 * log(s + log n))` logged honest-prover two-way communication, `2 ^ O(s + log n)`
-stateless honest prover runtime, completeness `1`, and soundness `≤ 1 / 3`. -/
+`O((s + log n) ^ 5 * log(s + log n))` logged honest-prover two-way communication, stateless honest
+prover per-message `ComputableInOWithOutput` runtime `c * (T + 1)` (for an existential constant `c`)
+with total work `tV a * (T + 1) ≤ C_tot * 2 ^ (D_tot * (s |enc a| + log₂(|enc a| + 2)))` (giving
+actual total TM runtime across `≤ tV a` queries at most `c` times this bound), completeness `1`,
+and soundness `≤ 1 / 3`. -/
 theorem exists_doublyEfficient_of_mem_DSPACE {α : Type} {enc : α ↪ List Bool}
     {A : Set α} {s : ℕ → ℕ} (hA : A ∈ DSPACE enc s)
     (hs : ∃ d, ComputableInO s encUnary encUnary
@@ -1520,7 +1535,8 @@ theorem exists_doublyEfficient_of_mem_DSPACE {α : Type} {enc : α ↪ List Bool
         (fun p => C * 2 ^ (D * s (enc p.1).length) * ((encProd enc encBits p).length + 1) ^ D)
         (fun p => C * 2 ^ (D * s (enc p.1).length) * ((encProd enc encBits p).length + 1) ^ D) ∧
       (∀ a msg, msg.length ≤ tV a →
-        tV a * (C * 2 ^ (D * s (enc a).length) * ((encProd enc encBits (a, msg)).length + 1) ^ D) ≤
+        tV a *
+            (C * 2 ^ (D * s (enc a).length) * ((encProd enc encBits (a, msg)).length + 1) ^ D + 1) ≤
           C_tot * 2 ^ (D_tot * (s (enc a).length + Nat.log2 ((enc a).length + 2)))) ∧
       (∀ a ∈ A, acceptProb (V a) (Complexity.Prover.stateless fun q => answer a q.2) = 1) ∧
       (∀ a ∉ A, ∀ P : Complexity.Prover Unit, acceptProb (V a) P ≤ 1 / 3) := by

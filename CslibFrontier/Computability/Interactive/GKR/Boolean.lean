@@ -193,11 +193,13 @@ depth bound `D n`, and polynomial size bound `S n ≥ n + D n + (C n).size` for 
    per-query verifier message bit-length `Q (S w.length).log2` (`ProbOracleComp.QueriesSatisfy`)
    against every stateful `Complexity.Prover Unit` (no factor linear in `w.length`; `w.length`
    enters via `D w.length` and `(S w.length).log2`),
-3. deterministic honest prover per-round runtime `pTime x ≤ P_prov (S |w| + |enc input|)` and, on
-   every supported execution transcript, round count at most both `vTime w` and
+3. deterministic honest prover per-round `ComputableInOWithOutput` time `c * (pTime x + 1)` (for
+   an existential constant `c`, with `pTime x ≤ P_prov (S |w| + |enc input|)`) and, on every
+   supported execution transcript, round count at most both `vTime w` and
    `(D w.length + 1) * Q (S w.length).log2`, per-message verifier and prover bit-length at most
    `Q (S w.length).log2`, total two-way transcript communication at most
-   `(D w.length + 1) * Q (S w.length).log2`, and total prover work bounded by `P_tot (S w.length)`,
+   `(D w.length + 1) * Q (S w.length).log2`, and total prover work
+   `∑ k, (pTime ... + 1) ≤ P_tot (S w.length)` (giving total TM runtime `≤ c * P_tot (S w.length)`),
 4. exact completeness `1` when `(C w.length).eval Boolean.interpretation (fun i => w[i.val]) 0` is
    `true`, and soundness `≤ 1 / 3` against every stateful `Complexity.Prover Unit` when `false`. -/
 theorem exists_doublyEfficientGKR_of_isLogspaceUniform
@@ -232,7 +234,7 @@ theorem exists_doublyEfficientGKR_of_isLogspaceUniform
           e.1.length ≤ Q (S w.length).log2 ∧ e.2.length ≤ Q (S w.length).log2) ∧
         (out.2.map fun e => e.1.length + e.2.length).sum ≤
           (D w.length + 1) * Q (S w.length).log2 ∧
-        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+        (∑ k : Fin out.2.length, (pTime (w, out.2.take k.val, (out.2[k.val]).1) + 1)) ≤
           P_tot (S w.length)) ∧
       (∀ w : List Bool,
         (C w.length).eval Boolean.interpretation (fun i => w[i.val]) 0 = true →
@@ -296,7 +298,8 @@ circuit family of depth `O(D n)` (with binary-computable `ComputableInPolyTime` 
 `O(n.size)`-space `D`) has an interactive proof with verifier time
 `(w.length + D w.length + 1) * Q w.length.log2`, round count and honest-prover two-way
 communication `(D w.length + 1) * Q w.length.log2`, per-message bit-length `Q w.length.log2`, and
-deterministic `poly(w.length)` prover work. -/
+deterministic `poly(w.length)` prover work `∑ k, (pTime ... + 1) ≤ P_tot w.length` (so actual total
+TM runtime with `ComputableInOWithOutput`'s existential constant `c` is `≤ c * P_tot w.length`). -/
 theorem exists_doublyEfficientGKR_of_mem_LogspaceUniformDepthClass
     {lang : Language Bool} (D : ℕ → ℕ)
     (hlang : lang ∈ Boolean.LogspaceUniformDepthClass Boolean.interpretation Boolean.encOp D)
@@ -325,7 +328,7 @@ theorem exists_doublyEfficientGKR_of_mem_LogspaceUniformDepthClass
           e.1.length ≤ Q w.length.log2 ∧ e.2.length ≤ Q w.length.log2) ∧
         (out.2.map fun e => e.1.length + e.2.length).sum ≤
           (D w.length + 1) * Q w.length.log2 ∧
-        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+        (∑ k : Fin out.2.length, (pTime (w, out.2.take k.val, (out.2[k.val]).1) + 1)) ≤
           P_tot w.length) ∧
       (∀ w ∈ lang, acceptProb (V w) (Complexity.Prover.ofHistoryFun (reply w)) = 1) ∧
       (∀ w ∉ lang, ∀ P : Complexity.Prover Unit, acceptProb (V w) P ≤ 1 / 3) := by
@@ -371,10 +374,12 @@ space or public-coin transcripts).
 Every language in logspace-uniform `NC` admits a single word verifier `V` running in near-linear
 time `(w.length + 1) * Q w.length.log2` with `Q w.length.log2` (`polylog w.length`) rounds and
 per-query verifier message bit-length against every stateful `Complexity.Prover Unit`, and a
-deterministic honest prover `reply` running in `poly(w.length + |enc input|)` per round and
-`poly(w.length)` total work across transcripts of length, per-message bit-length, and total
-two-way communication at most `Q w.length.log2`, with completeness `1` on `w ∈ lang` and soundness
-`≤ 1 / 3` on `w ∉ lang` against every stateful `Complexity.Prover Unit`. -/
+deterministic honest prover `reply` running in `ComputableInOWithOutput` time `c * (pTime x + 1)`
+(`pTime x ≤ poly(w.length + |enc input|)`) per round and `∑ k, (pTime ... + 1) ≤ P_tot w.length`
+(`poly(w.length)`, giving total TM runtime `≤ c * P_tot w.length`) across transcripts of length,
+per-message bit-length, and total two-way communication at most `Q w.length.log2`, with completeness
+`1` on `w ∈ lang` and soundness `≤ 1 / 3` on `w ∉ lang` against every stateful
+`Complexity.Prover Unit`. -/
 theorem exists_doublyEfficientGKR_of_mem_LogspaceUniformNCAll
     {lang : Language Bool} (hlang : lang ∈ Boolean.LogspaceUniformNCAll) :
     ∃ (V : List Bool → FunctionOracleComp Unit Bool)
@@ -399,7 +404,7 @@ theorem exists_doublyEfficientGKR_of_mem_LogspaceUniformNCAll
         (∀ e ∈ out.2,
           e.1.length ≤ Q w.length.log2 ∧ e.2.length ≤ Q w.length.log2) ∧
         (out.2.map fun e => e.1.length + e.2.length).sum ≤ Q w.length.log2 ∧
-        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+        (∑ k : Fin out.2.length, (pTime (w, out.2.take k.val, (out.2[k.val]).1) + 1)) ≤
           P_tot w.length) ∧
       (∀ w ∈ lang, acceptProb (V w) (Complexity.Prover.ofHistoryFun (reply w)) = 1) ∧
       (∀ w ∉ lang, ∀ P : Complexity.Prover Unit, acceptProb (V w) P ≤ 1 / 3) := by
