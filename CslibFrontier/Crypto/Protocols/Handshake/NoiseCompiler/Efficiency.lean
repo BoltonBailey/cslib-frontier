@@ -643,14 +643,8 @@ private theorem isOraclePPTOn_bindQueryWord {Op α γ : Type} [DecidableEq Op] [
       (c (param a)).queryWord (fun _ => replyCap (param a)) (fun _ => decR (param a)) (q a) >>=
         cont a) := by
   have hEncQa := hEncQ.comp (encParamInput_mk_polyTime F _ _ hp hq)
-  have hQuery : IsOraclePPTOn encIn encBits (fun a =>
-      encR (param a) <$>
-        (c (param a)).queryWord (fun _ => replyCap (param a)) (fun _ => decR (param a)) (q a)) := by
-    simpa only [OracleCodec.queryWord, Functor.map_map, Function.comp_def] using
-      (IsOraclePPTOn.query_take_with hEncQa.fst' hEncQa.snd' (hReplyCap.comp hp)).map_with
-        (f := fun a w => encR (param a) (decR (param a) w))
-        (hDecR.comp ((hp.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _)))
-  exact IsOraclePPTOn.dbind hQuery hcont
+  exact IsOraclePPTOn.dbind
+    (IsOraclePPTOn.queryWord_family param q hp c hEncQa decR hDecR replyCap hReplyCap) hcont
 
 private abbrev TwoExpState (F : PrimeOrderGroupFamily) :=
   Σ x : Σ p : HandshakeParam F, ZMod (F.order p.groupParameters), ZMod (F.order x.1.groupParameters)

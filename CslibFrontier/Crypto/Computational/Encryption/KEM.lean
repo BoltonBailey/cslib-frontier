@@ -36,7 +36,14 @@ the distinguisher are stated on top of this experiment.
   KEM adversary.
 * `Cslib.Crypto.KEM`: a key encapsulation mechanism with typed keys and ciphertexts.
 * `Cslib.Crypto.KEM.Correct`: decapsulation recovers every honestly encapsulated key.
+* `Cslib.Crypto.KEM.decapsFailExperiment`, `Cslib.Crypto.KEM.DeltaCorrect`: honest decapsulation
+  failure experiment and `δ`-correctness predicate for typed KEMs.
 * `Cslib.Crypto.KEM.cpaExperiment`: the chosen-plaintext indistinguishability experiment.
+
+## Main results
+
+* `Cslib.Crypto.KEM.DeltaCorrect.mono`: monotonicity of `KEM.DeltaCorrect` in the failure bound.
+* `Cslib.Crypto.KEM.Correct.deltaCorrect_zero`: exact `KEM.Correct` implies `KEM.DeltaCorrect 0`.
 
 ## References
 
@@ -76,6 +83,8 @@ structure KEM (PK SK CT K : Type) where
 
 namespace KEM
 
+open scoped NNReal
+
 variable {PK SK CT K : Type}
 
 /-- A KEM is correct when decapsulation recovers every honestly encapsulated key: for every key
@@ -84,6 +93,41 @@ public key can output, decapsulation of the ciphertext with the secret key retur
 def Correct (E : KEM PK SK CT K) : Prop :=
   ∀ keys ∈ (ProbComp.eval E.keyGen).support,
     ∀ ck ∈ (ProbComp.eval (E.encaps keys.1)).support, E.decaps keys.2 ck.1 = some ck.2
+
+/-- Honest decapsulation-failure experiment for a typed KEM: draws `(pk, sk) ← E.keyGen` and
+`(ct, ss) ← E.encaps pk`, returning `true` iff `E.decaps sk ct ≠ some ss`. -/
+def decapsFailExperiment [DecidableEq K] (E : KEM PK SK CT K) : Experiment := do
+  let (pk, sk) ← E.keyGen
+  let (ct, ss) ← E.encaps pk
+  return decide (E.decaps sk ct ≠ some ss)
+
+/-- **`δ`-correctness for a typed KEM**: honest decapsulation fails with probability at most `δ`
+over `(pk, sk) ← E.keyGen` and `(ct, ss) ← E.encaps pk`. Accommodates lattice KEMs with nonzero
+decapsulation failure probability (such as FIPS 203 ML-KEM-768/1024) and specializes to exact
+`KEM.Correct` at `δ = 0`. -/
+def DeltaCorrect [DecidableEq K] (E : KEM PK SK CT K) (δ : ℝ≥0) : Prop :=
+  Experiment.succProbability E.decapsFailExperiment ≤ δ
+
+/-- Monotonicity of `KEM.DeltaCorrect` in the failure bound `δ`. -/
+theorem DeltaCorrect.mono [DecidableEq K] {E : KEM PK SK CT K} {δ₁ δ₂ : ℝ≥0}
+    (h : E.DeltaCorrect δ₁) (hle : δ₁ ≤ δ₂) : E.DeltaCorrect δ₂ :=
+  h.trans hle
+
+/-- Exact zero-error KEM completeness (`KEM.Correct`) implies `0`-correctness (`DeltaCorrect 0`). -/
+theorem Correct.deltaCorrect_zero [DecidableEq K] {E : KEM PK SK CT K} (h : E.Correct) :
+    E.DeltaCorrect 0 := by
+  have hzero : ProbComp.eval E.decapsFailExperiment true = 0 := by
+    simp only [decapsFailExperiment, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_apply,
+      tsum_eq_zero_iff, mul_eq_zero]
+    intro keys
+    by_cases hkeys : ProbComp.eval E.keyGen keys = 0
+    · exact Or.inl hkeys
+    · refine Or.inr fun ck => ?_
+      by_cases hck : ProbComp.eval (E.encaps keys.1) ck = 0
+      · exact Or.inl hck
+      · exact Or.inr (by simp [h keys hkeys ck hck])
+  simp only [DeltaCorrect, Experiment.succProbability, Game.succProbability, hzero,
+    ENNReal.toNNReal_zero, le_rfl]
 
 /-- The chosen-plaintext indistinguishability experiment of the KEM `E` with random keys drawn
 from `sampleKey`: the attack game of [CramerShoup2003], Section 7.1.2, restricted to adversaries

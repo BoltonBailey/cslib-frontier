@@ -43,8 +43,9 @@ clock. The three DDH reductions directly discharge `PrimeOrderGroupFamily.DDHDis
 * `Cslib.Crypto.Protocols.Handshake.HandshakeParam`,
   `Cslib.Crypto.Protocols.Handshake.encHandshakeParam`,
   `Cslib.Crypto.Protocols.Handshake.ParamInput`,
-  `Cslib.Crypto.Protocols.Handshake.encParamInput`: uniform `(1^n, d)` parameter and dependent
-  input encodings over a `PrimeOrderGroupFamily`.
+  `Cslib.Crypto.Protocols.Handshake.encParamInput`,
+  `Cslib.Crypto.Protocols.Handshake.tls13NonceDraws`: uniform `(1^n, d)` parameter and dependent
+  input encodings plus shared exponent/nonce draw helper over a `PrimeOrderGroupFamily`.
 * `Cslib.Crypto.Protocols.Handshake.TLS13EncCtx`: uniform `(1^n, d)`-indexed encoding and
   primitive-PPT context for a family of `TLS13Scheme` instances.
 * `Cslib.Crypto.Protocols.Handshake.NoiseXXEncCtx`: uniform `(1^n, d)`-indexed encoding and
@@ -238,34 +239,6 @@ private theorem computable_paramInput_val {F : PrimeOrderGroupFamily}
       (encParamInput F V encV) encBits :=
   encParamInput_val_polyTime F V encV ComputableInPolyTime.id'
 
-private theorem IsPPTOn.dbind_param {F : PrimeOrderGroupFamily} {α γ : Type}
-    {B : HandshakeParam F → Type} {encA : α ↪ List Bool} {encB : ∀ p, B p ↪ List Bool}
-    {encC : γ ↪ List Bool} {p : α → HandshakeParam F}
-    {first : ∀ p, ProbComp (B p)} {second : ∀ a, B (p a) → ProbComp γ}
-    (hp : ComputableInPolyTime p encA (encHandshakeParam F))
-    (hfirst : IsPPTOn (encHandshakeParam F) encBits (fun q => encB q <$> first q))
-    (hsecond : ComputableInPolyTime (Sigma.fst (β := fun a => B (p a)))
-        (encSigma encA (fun a => encB (p a))) encA →
-      ComputableInPolyTime (fun x : Σ a, B (p a) => encB (p x.1) x.2)
-        (encSigma encA (fun a => encB (p a))) encBits →
-      IsPPTOn (encSigma encA (fun a => encB (p a))) encC (fun x => second x.1 x.2)) :
-    IsPPTOn encA encC (fun a => first (p a) >>= second a) :=
-  IsPPTOn.dbind (hfirst.preprocess hp) hsecond
-
-private theorem IsOraclePPTOn.dsample_param {F : PrimeOrderGroupFamily} {Op α γ : Type}
-    [DecidableEq Op] {B : HandshakeParam F → Type} {encA : α ↪ List Bool}
-    {encB : ∀ p, B p ↪ List Bool} {encC : γ ↪ List Bool} {p : α → HandshakeParam F}
-    {first : ∀ p, ProbComp (B p)} {second : ∀ a, B (p a) → FunctionOracleComp Op γ}
-    (hp : ComputableInPolyTime p encA (encHandshakeParam F))
-    (hfirst : IsPPTOn (encHandshakeParam F) encBits (fun q => encB q <$> first q))
-    (hsecond : ComputableInPolyTime (Sigma.fst (β := fun a => B (p a)))
-        (encSigma encA (fun a => encB (p a))) encA →
-      ComputableInPolyTime (fun x : Σ a, B (p a) => encB (p x.1) x.2)
-        (encSigma encA (fun a => encB (p a))) encBits →
-      IsOraclePPTOn (encSigma encA (fun a => encB (p a))) encC (fun x => second x.1 x.2)) :
-    IsOraclePPTOn encA encC (fun a => ProbOracleComp.sample (first (p a)) >>= second a) :=
-  IsOraclePPTOn.dsample (hfirst.preprocess hp) hsecond
-
 private theorem ComputableInPolyTime.of_paramInput {F : PrimeOrderGroupFamily}
     {V : HandshakeParam F → Type} {γ : Type}
     {encV : ∀ p, V p ↪ List Bool} {encC : γ ↪ List Bool}
@@ -291,35 +264,6 @@ private theorem computable_ddhInput_param (F : PrimeOrderGroupFamily) :
     (F.encDDHInput_secParam_polyTime ComputableInPolyTime.id')
     (F.encDDHInput_groupParameters_polyTime ComputableInPolyTime.id')
 
-private theorem isOraclePPTOn_queryWord_family {F : PrimeOrderGroupFamily}
-    {Op : Type} [DecidableEq Op] [Finite Op] {opEncoding : Op ↪ List Bool}
-    {Q Out : HandshakeParam F → Type}
-    {encQ : ∀ p, Q p ↪ List Bool} {encOut : ∀ p, Out p ↪ List Bool}
-    (c : ∀ p, OracleCodec Op (Q p) fun _ => Out p)
-    (hEncQ : ComputableInPolyTime (fun x : ParamInput F Q => (c x.param).encodeQuery x.val)
-      (encParamInput F Q encQ) (encProd opEncoding encBits))
-    (decOut : ∀ p, List Bool → Out p)
-    (hDecOut : ComputableInPolyTime
-      (fun x : HandshakeParam F × List Bool => encOut x.1 (decOut x.1 x.2))
-      (encProd (encHandshakeParam F) encBits) encBits)
-    (maxReply : HandshakeParam F → ℕ)
-    (hMaxReply : ComputableInPolyTime maxReply (encHandshakeParam F) encUnary) :
-    IsOraclePPTOn (encParamInput F Q encQ) encBits (fun x =>
-      encOut x.param <$>
-        (c x.param).queryWord (fun _ => maxReply x.param) (fun _ => decOut x.param) x.val) := by
-  have hq : IsOraclePPTOn (encParamInput F Q encQ) encBits (fun x =>
-      List.take (maxReply x.param) <$>
-        ProbOracleComp.query (spec := fun _ : Op × List Bool => List Bool)
-          ((c x.param).encodeQuery x.val)) :=
-    IsOraclePPTOn.query_take_with hEncQ.fst' hEncQ.snd' (hMaxReply.comp sparam)
-  have hmap := hq.map_with (f := fun x w => encOut x.param (decOut x.param w)) (by
-    have hpair : ComputableInPolyTime (fun z : ParamInput F Q × List Bool => (z.1.param, z.2))
-        (encProd (encParamInput F Q encQ) encBits)
-        (encProd (encHandshakeParam F) encBits) := by
-      realize_ppt
-    exact hDecOut.comp hpair)
-  simpa only [OracleCodec.queryWord, Functor.map_map] using hmap
-
 private theorem computable_encParamInput_mk {F : PrimeOrderGroupFamily} {α : Type}
     {V : HandshakeParam F → Type} {enc : α ↪ List Bool} {encV : ∀ p, V p ↪ List Bool}
     {p : α → HandshakeParam F} {v : ∀ a, V (p a)}
@@ -328,6 +272,39 @@ private theorem computable_encParamInput_mk {F : PrimeOrderGroupFamily} {α : Ty
     ComputableInPolyTime (fun a => ParamInput.mk (V := V) (p a) (v a)) enc
       (encParamInput F V encV) :=
   encParamInput_mk_polyTime F V encV hp hv
+
+/-- Draw two fair-coin DH exponents `(x, y)` via `F.familySampleExp` and two uniform handshake
+nonces `(rC, rS)` over `R p`. -/
+@[expose] noncomputable def tls13NonceDraws
+    (F : PrimeOrderGroupFamily) (R : HandshakeParam F → Type) [∀ p, Fintype (R p)]
+    [∀ p, Nonempty (R p)] (p : HandshakeParam F) :
+    ProbComp (ZMod (F.order p.groupParameters) × ZMod (F.order p.groupParameters) ×
+      R p × R p) := do
+  let x ← F.familySampleExp p.secParam p.groupParameters
+  let y ← F.familySampleExp p.secParam p.groupParameters
+  let rC ← $ᵗ R p
+  let rS ← $ᵗ R p
+  return (x, y, rC, rS)
+
+/-- Uniform strict-PPT certificate for `tls13NonceDraws`. -/
+theorem isPPTOn_tls13NonceDraws (F : PrimeOrderGroupFamily) {R : HandshakeParam F → Type}
+    [∀ p, Fintype (R p)] [∀ p, Nonempty (R p)] (encR : ∀ p, R p ↪ List Bool)
+    (hUnifR : IsPPTOn (encHandshakeParam F) encBits
+      (fun p => encR p <$> ProbComp.uniform (R p))) :
+    IsPPTOn (encHandshakeParam F) encBits (fun p =>
+      encProd (F.encScalar p.groupParameters)
+        (encProd (F.encScalar p.groupParameters) (encProd (encR p) (encR p))) <$>
+        tls13NonceDraws F R p) := by
+  have hs := F.isPPTOn_familySampleExp computable_param_sec computable_param_desc
+  unfold tls13NonceDraws
+  simp only [map_bind, map_pure]
+  refine IsPPTOn.dbind_param ComputableInPolyTime.id' hs fun s1 hx => ?_
+  refine IsPPTOn.dbind_param s1 hs fun s2 hy => ?_
+  refine IsPPTOn.dbind_param (s1.comp s2) hUnifR fun s3 hrC => ?_
+  refine IsPPTOn.dbind_param (s1.comp (s2.comp s3)) hUnifR fun s4 hrS => ?_
+  exact (encProd_mk (hx.comp (s2.comp (s3.comp s4)))
+    (encProd_mk (hy.comp (s3.comp s4))
+      (encProd_mk (hrC.comp s4) hrS))).isPPTOn
 
 end DependentCombinators
 
@@ -589,17 +566,6 @@ private abbrev encStage (p : HandshakeParam F) :=
 private abbrev encDraws (p : HandshakeParam F) :=
   encTLS13BaseDraws (ctx.encExp p) (ctx.encR p) (ctx.encPK p) (ctx.encSK p)
 
-private noncomputable def tls13NonceDraws
-    (F : PrimeOrderGroupFamily) (R : HandshakeParam F → Type) [∀ p, Fintype (R p)]
-    [∀ p, Nonempty (R p)] (p : HandshakeParam F) :
-    ProbComp (ZMod (F.order p.groupParameters) × ZMod (F.order p.groupParameters) ×
-      R p × R p) := do
-  let x ← F.familySampleExp p.secParam p.groupParameters
-  let y ← F.familySampleExp p.secParam p.groupParameters
-  let rC ← $ᵗ R p
-  let rS ← $ᵗ R p
-  return (x, y, rC, rS)
-
 private noncomputable def tls13BaseDraws
     (S : ∀ p : HandshakeParam F,
       TLS13Scheme (F.Carrier p.groupParameters) (F.order p.groupParameters)
@@ -622,21 +588,6 @@ private theorem computable_tls13GenSmul {α : Type} {enc : α ↪ List Bool}
     (computable_param_desc.comp hp) hk).of_enc_eq fun a => by
     rw [ctx.hGen]; rfl
 
-private theorem isPPTOn_tls13NonceDraws :
-    IsPPTOn (encHandshakeParam F) encBits (fun p =>
-      encProd (ctx.encExp p) (encProd (ctx.encExp p) (encProd (ctx.encR p) (ctx.encR p))) <$>
-        tls13NonceDraws F R p) := by
-  have hs := F.isPPTOn_familySampleExp computable_param_sec computable_param_desc
-  unfold tls13NonceDraws
-  simp only [map_bind, map_pure]
-  refine IsPPTOn.dbind_param ComputableInPolyTime.id' hs fun s1 hx => ?_
-  refine IsPPTOn.dbind_param s1 hs fun s2 hy => ?_
-  refine IsPPTOn.dbind_param (s1.comp s2) ctx.hUnifR fun s3 hrC => ?_
-  refine IsPPTOn.dbind_param (s1.comp (s2.comp s3)) ctx.hUnifR fun s4 hrS => ?_
-  exact (encProd_mk (hx.comp (s2.comp (s3.comp s4)))
-    (encProd_mk (hy.comp (s3.comp s4))
-      (encProd_mk (hrC.comp s4) hrS))).isPPTOn
-
 private theorem isPPTOn_tls13BaseDraws :
     IsPPTOn (encHandshakeParam F) encBits (fun p => encDraws ctx p <$> tls13BaseDraws S p) := by
   have hProg : IsPPTOn (encHandshakeParam F) encBits (fun p => do
@@ -644,7 +595,7 @@ private theorem isPPTOn_tls13BaseDraws :
       let (x, y, rC, rS) ← tls13NonceDraws F R p
       return encDraws ctx p ⟨pk, sk, x, y, rC, rS⟩) := by
     refine IsPPTOn.dbind_param ComputableInPolyTime.id' ctx.hSigKeyGen fun s1 hkeys => ?_
-    refine IsPPTOn.dbind_param s1 (isPPTOn_tls13NonceDraws ctx) fun s2 hnr => ?_
+    refine IsPPTOn.dbind_param s1 (isPPTOn_tls13NonceDraws F ctx.encR ctx.hUnifR) fun s2 hnr => ?_
     have hkeys' := hkeys.comp s2
     exact ((encProd_mk (encProd_fst hkeys')
       (encProd_mk (encProd_snd hkeys') hnr)).of_enc_eq fun _ => rfl).isPPTOn
@@ -1294,7 +1245,8 @@ theorem isOraclePPTOn_tls13ToHsExpandPRF
       (c p).toWord (fun _ => maxReply p) (fun _ => decK p)
         ((S p).tls13ToHsExpandPRF
           (F.familySampleExp p.secParam p.groupParameters) (M p) (cont p))) := by
-  have hQ := isOraclePPTOn_queryWord_family c hEncQ decK hDecK maxReply hMaxReply
+  have hQ := IsOraclePPTOn.queryWord_family ParamInput.param ParamInput.val sparam
+    c hEncQ decK hDecK maxReply hMaxReply
   have hProg : IsOraclePPTOn (encHandshakeParam F) encBool (fun p => do
       let b ← ProbOracleComp.sample (tls13BaseDraws S p)
       let X := b.x • (S p).g
@@ -1410,7 +1362,8 @@ theorem isOraclePPTOn_tls13FSToApExpandPRF
     IsOraclePPTOn (encHandshakeParam F) encBool (fun p =>
       (c p).toWord (fun _ => maxReply p) (fun _ => decK p)
         ((S p).tls13FSToApExpandPRF (F.familySampleExp p.secParam p.groupParameters) (A p))) := by
-  have hQ := isOraclePPTOn_queryWord_family c hEncQ decK hDecK maxReply hMaxReply
+  have hQ := IsOraclePPTOn.queryWord_family ParamInput.param ParamInput.val sparam
+    c hEncQ decK hDecK maxReply hMaxReply
   let qW p := (c p).queryWord (fun _ => maxReply p) (fun _ => decK p)
   let tail p (inp : TLS13Scheme.TLS13MatchedInput (F.Carrier p.groupParameters) _ _ _ _ _ _) :=
     if inp.sigValid && decide (inp.clientTranscript.finished =
@@ -1496,7 +1449,8 @@ theorem isOraclePPTOn_tls13ToSigForger
         (c x.param).toWord (fun _ => maxReply x.param) (fun _ => decSig x.param)
           ((S x.param).tls13ToSigForger
             (F.familySampleExp x.param.secParam x.param.groupParameters) (M x.param) x.val)) := by
-  have hQ := isOraclePPTOn_queryWord_family c hEncQ decSig hDecSig maxReply hMaxReply
+  have hQ := IsOraclePPTOn.queryWord_family ParamInput.param ParamInput.val sparam
+    c hEncQ decSig hDecSig maxReply hMaxReply
   have hProg : IsOraclePPTOn ctx.encPKIn encBits (fun x => do
       let (xe, ye, rC, rS) ← ProbOracleComp.sample (tls13NonceDraws F R x.param)
       let ch : TLS13ClientHello _ _ := ⟨rC, xe • (S x.param).g⟩
@@ -1514,7 +1468,8 @@ theorem isOraclePPTOn_tls13ToSigForger
       return encProd encByteList (ctx.encSig x.param)
         ((S x.param).cvSignMsg ⟨ch, flightC.sh, flightC.ee, flightC.cert⟩,
           flightC.certVerify)) := by
-    refine IsOraclePPTOn.dsample_param sparam (isPPTOn_tls13NonceDraws ctx) fun s1 hv1 => ?_
+    refine IsOraclePPTOn.dsample_param sparam
+      (isPPTOn_tls13NonceDraws F ctx.encR ctx.hUnifR) fun s1 hv1 => ?_
     have hp1 := (sparam (F := F) (encV := ctx.encPK)).comp s1
     have hx1 := encProd_fst hv1
     have hr1 := encProd_snd hv1
@@ -2409,7 +2364,8 @@ theorem isOraclePPTOn_noiseXXFSToEsPRF
     IsOraclePPTOn (encHandshakeParam F) encBool (fun p =>
       (c p).toWord (fun _ => maxReply p) (fun _ => decKK p)
         ((S p).noiseXXFSToEsPRF (F.familySampleExp p.secParam p.groupParameters) (A p) ideal)) := by
-  have hQ := isOraclePPTOn_queryWord_family c hEncQ decKK hDecKK maxReply hMaxReply
+  have hQ := IsOraclePPTOn.queryWord_family ParamInput.param ParamInput.val sparam
+    c hEncQ decKK hDecKK maxReply hMaxReply
   have hProg : IsOraclePPTOn (encHandshakeParam F) encBool (fun p => do
       let e ← ProbOracleComp.sample (noiseXX4Exps F p)
       let kEE ← ProbOracleComp.sample ($ᵗ K p)
@@ -2461,7 +2417,8 @@ theorem isOraclePPTOn_noiseXXFSToSePRF
     IsOraclePPTOn (encHandshakeParam F) encBool (fun p =>
       (c p).toWord (fun _ => maxReply p) (fun _ => decKK p)
         ((S p).noiseXXFSToSePRF (F.familySampleExp p.secParam p.groupParameters) (A p) ideal)) := by
-  have hQ := isOraclePPTOn_queryWord_family c hEncQ decKK hDecKK maxReply hMaxReply
+  have hQ := IsOraclePPTOn.queryWord_family ParamInput.param ParamInput.val sparam
+    c hEncQ decKK hDecKK maxReply hMaxReply
   have hProg : IsOraclePPTOn (encHandshakeParam F) encBool (fun p => do
       let e ← ProbOracleComp.sample (noiseXX4Exps F p)
       let kEE ← ProbOracleComp.sample ($ᵗ K p)
@@ -2665,7 +2622,8 @@ theorem isOraclePPTOn_noiseXXKCIToDualPRF [∀ d, DecidableEq (F.Carrier d)]
     IsOraclePPTOn (encHandshakeParam F) encBool (fun p =>
       (c p).toWord (fun _ => maxReply p) (fun _ => decKK p)
         ((S p).noiseXXKCIToDualPRF (F.familySampleExp p.secParam p.groupParameters) (A p))) := by
-  have hQ := isOraclePPTOn_queryWord_family c hEncQ decKK hDecKK maxReply hMaxReply
+  have hQ := IsOraclePPTOn.queryWord_family ParamInput.param ParamInput.val sparam
+    c hEncQ decKK hDecKK maxReply hMaxReply
   have hProg : IsOraclePPTOn (encHandshakeParam F) encBool (fun p => do
       let (sI, st₆, kES, msg₃) ← ProbOracleComp.sample (noiseXXKCIPrefix S A p)
       if decide ((S p).aeadStatic.decrypt kES msg₃.encStatic st₆.handshakeHash 1 =

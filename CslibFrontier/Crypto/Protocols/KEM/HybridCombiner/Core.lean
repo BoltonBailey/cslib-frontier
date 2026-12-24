@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.KEMDEM
 public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 public import CslibFrontier.Crypto.Protocols.KEM.MLKEM
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.UniformGuess
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
@@ -39,8 +40,9 @@ verified) for `Cslib.Crypto.KEM` and downstream hybrid protocol integrations (tr
   All advantages and success probabilities are stated directly with `Experiment.advantage` and
   `Experiment.succProbability`.
 * **Typed QSF / X-Wing / `MLKEMTransform` combiners**: `qsfHybridKEM`, `xWingHybridKEM`,
-  `mlkemTransformKEM`, exact correctness (`qsfHybridKEM_correct`, `xWingHybridKEM_correct`,
-  `qsfHybridKEM_kemdem_correct`, `mlkemTransformKEM_correct`, `xWingMLKEM_correct`), and
+  `mlkemTransformKEM`, exact and `δ`-approximate correctness (`qsfHybridKEM_correct`,
+  `xWingHybridKEM_correct`, `qsfHybridKEM_kemdem_correct`, `mlkemTransformKEM_correct`,
+  `mlkemTransformKEM_deltaCorrect`, `xWingMLKEM_correct`), and
   deterministic, byte-level, and probabilistic `MAL-BIND-K-CT` / `BIND-K-CT` collision reductions.
 * **Checked negative attack witnesses**: dropping ciphertexts (`naiveHybridKEM`) against any
   malleable classical component (`addMalleableTag`) yields exact CCA key-recovery success
@@ -463,6 +465,37 @@ theorem mlkemTransformKEM_correct {PK SK M R CT Hk Z K : Type} [DecidableEq CT]
     rw [hpk, hhash]
     exact hpke (keys.1, keys.2.sk) hpkeKey m hm
   simpa only [hpk, hhash] using MLKEMTransform.decapsWith_encT pke G J keys.2 m hdec
+
+/-- **`δ`-correctness of `mlkemTransformKEM`**: whenever the underlying explicit-coin PKE fails to
+decrypt derived encryptions `Enc(pk, m; (G(m, H(pk))).2)` with probability at most `δ` over
+`(pk, sk) ← pke.keyGen` and `m ← sampleMsg`, `mlkemTransformKEM` satisfies `KEM.DeltaCorrect δ`. -/
+theorem mlkemTransformKEM_deltaCorrect
+    {PK SK M R CT Hk Z K : Type} [DecidableEq CT] [DecidableEq M] [DecidableEq K]
+    (pke : ExplicitCoinPKE PK SK M R CT) (sampleMsg : ProbComp M)
+    (sampleSeed : ProbComp Z) (G : M × Hk → K × R) (H : PK → Hk) (J : Z × CT → K)
+    {δ : ℝ≥0}
+    (hpke : Experiment.succProbability (do
+        let (pk, sk) ← pke.keyGen
+        let m ← sampleMsg
+        return decide (pke.dec sk (pke.encDet pk m (G (m, H pk)).2) ≠ some m)) ≤ δ) :
+    (mlkemTransformKEM pke sampleMsg sampleSeed G H J).DeltaCorrect δ := by
+  refine le_trans ?_ hpke
+  simp only [Experiment.succProbability, KEM.decapsFailExperiment,
+    mlkemTransformKEM, MLKEMTransform.keyGenWith, MLKEMTransform.encapsWith,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  refine Game.succProbability_bind_mono_on_support _ fun keys _ => ?_
+  rw [PMF.bind_comm]
+  refine Game.succProbability_bind_mono_on_support _ fun m _ => ?_
+  rw [← PMF.bind_const (ProbComp.eval sampleSeed)
+    (PMF.pure (decide (pke.dec keys.2 (pke.encDet keys.1 m (G (m, H keys.1)).2) ≠ some m)))]
+  refine Game.succProbability_bind_mono_on_support _ fun z _ => ?_
+  by_cases hdec : pke.dec keys.2 (pke.encDet keys.1 m (G (m, H keys.1)).2) = some m
+  · have hok := MLKEMTransform.decapsWith_encT pke G J
+      { sk := keys.2, pk := keys.1, pkHash := H keys.1, seed := z } m hdec
+    simp [hok, hdec]
+  · simp only [hdec, ne_eq, not_false_eq_true, decide_true, Game.succProbability,
+      PMF.pure_apply_self, ENNReal.toNNReal_one]
+    exact Game.succProbability_le_one _
 
 /-- **Concrete `MLKEMTransform` × classical X-Wing correctness hook**. -/
 theorem xWingMLKEM_correct {PK SK M R CT Hk Z K₁ PK₂ SK₂ CT₂ K₂ K : Type} [DecidableEq CT]

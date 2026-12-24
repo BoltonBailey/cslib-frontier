@@ -30,27 +30,32 @@ indistinguishability for passive TLS 1.3 PQ/T hybrid key exchange (combining a p
 traffic secrets `(cTS, sTS)`):
 
 * **PQ-secure leg (`tls13HybridWord_indistinguishable_of_pq`)**: key indistinguishability holds
-  under `Encryption.KEMINDCPA id pqKeyGen pqEncaps`, left-slot `PseudorandomFunction extract`, and
-  `PseudorandomFunctionOver (fun n => thLen n + 1) outLen expand` — even if the traditional KEM is
-  completely broken.
+  under `Encryption.KEMINDCPA id pqKeyGen pqEncaps`, left-slot
+  `PseudorandomFunctionOver tradLen id extract`, and
+  `PseudorandomFunctionOver (fun n => thLen n + 1) outLen expand`, even if the traditional KEM is
+  completely broken or has fixed-width shared secrets (e.g., `tradLen = fun _ => 256`).
 * **Traditional-secure leg (`tls13HybridWord_indistinguishable_of_trad`)**: key indistinguishability
   holds under `Encryption.KEMINDCPA id tradKeyGen tradEncaps`, right-slot
-  `PseudorandomFunction (Function.swap extract)`, and
-  `PseudorandomFunctionOver (fun n => thLen n + 1) outLen expand` — even if the PQ KEM is completely
-  broken.
+  `PseudorandomFunctionOver pqLen id (Function.swap extract)`, and
+  `PseudorandomFunctionOver (fun n => thLen n + 1) outLen expand`, even if the PQ KEM is completely
+  broken or has fixed-width shared secrets (e.g., `pqLen = fun _ => 256` for FIPS 203 ML-KEM).
 * **Best-of-Both-Worlds (`tls13HybridWord_bestOfBothWorlds_indistinguishable`)**: disjunctive
-  security whenever either leg holds.
+  security whenever either leg holds, with independent shared-secret length schedules `pqLen` and
+  `tradLen`.
 * **Concrete ECDHE + PQ KEM instantiation (`tls13HybridWord_ecdhePQ_bestOfBothWorlds`)**: plugs in
   `PrimeOrderGroupFamily.elGamalKeyGenProb d` and `PrimeOrderGroupFamily.hashedElGamalEncapsProb H
   d` via `PrimeOrderGroupFamily.DDH.kemINDCPA_hashedElGamalEncapsProb`, proving uniform PPT hybrid
   key indistinguishability whenever either `(PQ KEM IND-CPA ∧ Left-Slot PRF)` or
-  `(DDH ∧ SecureKDF ∧ Right-Slot PRF)` holds alongside `expand` PRF security.
+  `(DDH ∧ SecureKDF ∧ Right-Slot PRF)` holds alongside `expand` PRF security. Fixed-curve group
+  families (finite `F.Desc`, such as P-256 with constant `tradLen`) instantiate the PQ branch
+  cleanly; the classical DDH branch requires a growing prime-order group family.
 
 ## Scope
 
 Passive word-level key-indistinguishability model (no active MITM transcript rewriting or server
-signing oracle; active 1-RTT MITM forward secrecy and transcript binding are proved at fixed
-parameters in `HybridKEX.lean` with strict-PPT reduction certificates in `Efficiency.lean`).
+signing oracle; active 1-RTT MITM forward secrecy and transcript binding with `δ_pq`-correct PQ
+KEMs are proved in `HybridKEX.lean`, with uniform parameterized-family strict-PPT reduction
+certificates in `Efficiency.lean`).
 
 ## Main definitions
 
@@ -483,10 +488,10 @@ private theorem advantage_tls13HybridWord_le_leg
     {tradKeyGen : ℕ → ProbComp (List Bool × List Bool)}
     {tradEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {transcriptHash : ℕ → List Bool → List Bool}
-    {thLen outLen : ℕ → ℕ} {extract extractF expand : List Bool → List Bool → List Bool}
+    {inLen thLen outLen : ℕ → ℕ} {extract extractF expand : List Bool → List Bool → List Bool}
     {kemReal kemIdeal : Game}
     (hThLen : ∀ n tr, (transcriptHash n (encHybridPublicTranscript tr)).length = thLen n)
-    (hExtLen : ∀ k q, q.length = k.length → (extractF k q).length = k.length)
+    (hExtLen : ∀ k q, q.length = inLen k.length → (extractF k q).length = k.length)
     (hExpLen : ∀ k q, q.length = thLen k.length + 1 → (expand k q).length = outLen k.length)
     (A : Distinguisher) (n : ℕ)
     (qFn : (List Bool × List Bool) → (List Bool × List Bool) → List Bool)
@@ -494,7 +499,7 @@ private theorem advantage_tls13HybridWord_le_leg
       ∀ pqEnc ∈ (ProbComp.eval (pqEncaps n pqKeys.1)).support,
         ∀ tradKeys ∈ (ProbComp.eval (tradKeyGen n)).support,
           ∀ tradEnc ∈ (ProbComp.eval (tradEncaps n tradKeys.1)).support,
-            (qFn pqEnc tradEnc).length = n)
+            (qFn pqEnc tradEnc).length = inLen n)
     (hReal : ProbComp.eval (tls13HybridWordRealGame pqKeyGen pqEncaps tradKeyGen tradEncaps
       transcriptHash extract expand A n) = kemReal)
     (hIdeal : kemIdeal =
@@ -525,8 +530,8 @@ private theorem advantage_tls13HybridWord_le_leg
         (ProbComp.eval (tls13HybridWordIdealGame pqKeyGen pqEncaps tradKeyGen tradEncaps
           outLen A n)) ≤
       Game.advantage kemReal kemIdeal +
-      Game.advantage (ProbComp.eval (prfRealGame id extractF dualAdv n))
-        (ProbComp.eval (prfIdealGame id id dualAdv n)) +
+      Game.advantage (ProbComp.eval (prfRealGame inLen extractF dualAdv n))
+        (ProbComp.eval (prfIdealGame inLen id dualAdv n)) +
       Game.advantage
         (ProbComp.eval (prfRealGame (fun m => thLen m + 1) expand
           (hybridWordToExpandPRF pqKeyGen pqEncaps tradKeyGen tradEncaps
@@ -535,25 +540,25 @@ private theorem advantage_tls13HybridWord_le_leg
           (hybridWordToExpandPRF pqKeyGen pqEncaps tradKeyGen tradEncaps
             transcriptHash outLen A) n)) := by
   intro dualAdv
-  have h1 : kemIdeal = ProbComp.eval (prfRealGame id extractF dualAdv n) := by
+  have h1 : kemIdeal = ProbComp.eval (prfRealGame inLen extractF dualAdv n) := by
     rw [hIdeal]
-    simp only [prfRealGame, dualAdv, id_eq, runWith_norm, pmf_norm]
+    simp only [prfRealGame, dualAdv, runWith_norm, pmf_norm]
     peel_binds pqKeys pqEnc tradKeys tradEnc k
     have hk : k.length = n :=
       BitString.length_of_mem_support_uniformList (BitString.eval_sampleList _ ▸ k_mem)
-    have hq : (qFn pqEnc tradEnc).length = n :=
+    have hq : (qFn pqEnc tradEnc).length = inLen n :=
       hqLen pqKeys pqKeys_mem pqEnc pqEnc_mem tradKeys tradKeys_mem tradEnc tradEnc_mem
     have hout : (extractF k (qFn pqEnc tradEnc)).length = n := by
       simpa only [hk] using hExtLen k (qFn pqEnc tradEnc) (by rw [hq, hk])
     simp only [prfOracle, hq, ↓reduceIte, List.take_of_length_le hout.le]
-  have h2 : ProbComp.eval (prfIdealGame id id dualAdv n) =
+  have h2 : ProbComp.eval (prfIdealGame inLen id dualAdv n) =
       ProbComp.eval (prfRealGame (fun m => thLen m + 1) expand
         (hybridWordToExpandPRF pqKeyGen pqEncaps tradKeyGen tradEncaps
           transcriptHash outLen A) n) := by
     rw [eval_prfReal_expand_eq_ideal_dual hThLen hExpLen A n]
     simp only [prfIdealGame, dualAdv, id_eq, ProbComp.eval_uniform, runWith_norm, pmf_norm]
     peel_binds pqKeys pqEnc tradKeys tradEnc
-    have hq : (qFn pqEnc tradEnc).length = n :=
+    have hq : (qFn pqEnc tradEnc).length = inLen n :=
       hqLen pqKeys pqKeys_mem pqEnc pqEnc_mem tradKeys tradKeys_mem tradEnc tradEnc_mem
     simp_rw [fun t => take_randomFunctionOracle t hq]
     exact eval_uniform_table_one (qFn pqEnc tradEnc) hq fun hs =>
@@ -561,23 +566,24 @@ private theorem advantage_tls13HybridWord_le_leg
       let th := transcriptHash n (encHybridPublicTranscript tr)
       A n (encHybridWordChallenge ⟨tr, expand hs (false :: th), expand hs (true :: th)⟩)
   rw [hReal, ← eval_prfIdeal_expand_eq_idealGame hThLen A n]
-  game_trans [kemIdeal, ProbComp.eval (prfIdealGame id id dualAdv n)]
+  game_trans [kemIdeal, ProbComp.eval (prfIdealGame inLen id dualAdv n)]
     using [le_rfl, (by rw [h1]), (by rw [h2])]
 
 /-- **Concrete per-parameter PQ-leg advantage bound (`advantage_tls13HybridWord_le_pq`)**: bounds
 word-level hybrid key-indistinguishability advantage by PQ KEM IND-CPA + Left-Slot Dual-PRF
-`extract` + `expand` PRF, with no security assumption on the traditional KEM. -/
+`extract` + `expand` PRF, with no security assumption on the traditional KEM and an arbitrary
+traditional shared-secret length schedule `tradLen`. -/
 theorem advantage_tls13HybridWord_le_pq
     {pqKeyGen : ℕ → ProbComp (List Bool × List Bool)}
     {pqEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {tradKeyGen : ℕ → ProbComp (List Bool × List Bool)}
     {tradEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {transcriptHash : ℕ → List Bool → List Bool}
-    {thLen outLen : ℕ → ℕ} {extract expand : List Bool → List Bool → List Bool}
+    {tradLen thLen outLen : ℕ → ℕ} {extract expand : List Bool → List Bool → List Bool}
     (hTradLen : ∀ n, ∀ keys ∈ (ProbComp.eval (tradKeyGen n)).support,
-      ∀ enc ∈ (ProbComp.eval (tradEncaps n keys.1)).support, enc.1.length = n)
+      ∀ enc ∈ (ProbComp.eval (tradEncaps n keys.1)).support, enc.1.length = tradLen n)
     (hThLen : ∀ n tr, (transcriptHash n (encHybridPublicTranscript tr)).length = thLen n)
-    (hExtLen : ∀ k q, q.length = k.length → (extract k q).length = k.length)
+    (hExtLen : ∀ k q, q.length = tradLen k.length → (extract k q).length = k.length)
     (hExpLen : ∀ k q, q.length = thLen k.length + 1 → (expand k q).length = outLen k.length)
     (A : Distinguisher) (n : ℕ) :
     Game.advantage
@@ -591,10 +597,10 @@ theorem advantage_tls13HybridWord_le_pq
         (ProbComp.eval (kemIdealGame id pqKeyGen pqEncaps
           (hybridWordToPQKEM tradKeyGen tradEncaps transcriptHash extract expand A) n)) +
       Game.advantage
-        (ProbComp.eval (prfRealGame id extract
+        (ProbComp.eval (prfRealGame tradLen extract
           (hybridWordToDualPRFLeft pqKeyGen pqEncaps tradKeyGen tradEncaps
             transcriptHash expand A) n))
-        (ProbComp.eval (prfIdealGame id id
+        (ProbComp.eval (prfIdealGame tradLen id
           (hybridWordToDualPRFLeft pqKeyGen pqEncaps tradKeyGen tradEncaps
             transcriptHash expand A) n)) +
       Game.advantage
@@ -616,18 +622,19 @@ theorem advantage_tls13HybridWord_le_pq
 
 /-- **Concrete per-parameter traditional-leg advantage bound**: bounds word-level hybrid
 key-indistinguishability advantage by Traditional KEM IND-CPA + Right-Slot Dual-PRF
-`Function.swap extract` + `expand` PRF, with no security assumption on the PQ KEM. -/
+`Function.swap extract` + `expand` PRF, with no security assumption on the PQ KEM and an arbitrary
+PQ shared-secret length schedule `pqLen` (e.g., constant `256` for FIPS 203 ML-KEM). -/
 theorem advantage_tls13HybridWord_le_trad
     {pqKeyGen : ℕ → ProbComp (List Bool × List Bool)}
     {pqEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {tradKeyGen : ℕ → ProbComp (List Bool × List Bool)}
     {tradEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {transcriptHash : ℕ → List Bool → List Bool}
-    {thLen outLen : ℕ → ℕ} {extract expand : List Bool → List Bool → List Bool}
+    {pqLen thLen outLen : ℕ → ℕ} {extract expand : List Bool → List Bool → List Bool}
     (hPQLen : ∀ n, ∀ keys ∈ (ProbComp.eval (pqKeyGen n)).support,
-      ∀ enc ∈ (ProbComp.eval (pqEncaps n keys.1)).support, enc.1.length = n)
+      ∀ enc ∈ (ProbComp.eval (pqEncaps n keys.1)).support, enc.1.length = pqLen n)
     (hThLen : ∀ n tr, (transcriptHash n (encHybridPublicTranscript tr)).length = thLen n)
-    (hExtRLen : ∀ k q, q.length = k.length → (Function.swap extract k q).length = k.length)
+    (hExtRLen : ∀ k q, q.length = pqLen k.length → (Function.swap extract k q).length = k.length)
     (hExpLen : ∀ k q, q.length = thLen k.length + 1 → (expand k q).length = outLen k.length)
     (A : Distinguisher) (n : ℕ) :
     Game.advantage
@@ -641,10 +648,10 @@ theorem advantage_tls13HybridWord_le_trad
         (ProbComp.eval (kemIdealGame id tradKeyGen tradEncaps
           (hybridWordToTradKEM pqKeyGen pqEncaps transcriptHash extract expand A) n)) +
       Game.advantage
-        (ProbComp.eval (prfRealGame id (Function.swap extract)
+        (ProbComp.eval (prfRealGame pqLen (Function.swap extract)
           (hybridWordToDualPRFRight pqKeyGen pqEncaps tradKeyGen tradEncaps
             transcriptHash expand A) n))
-        (ProbComp.eval (prfIdealGame id id
+        (ProbComp.eval (prfIdealGame pqLen id
           (hybridWordToDualPRFRight pqKeyGen pqEncaps tradKeyGen tradEncaps
             transcriptHash expand A) n)) +
       Game.advantage
@@ -668,17 +675,18 @@ theorem advantage_tls13HybridWord_le_trad
 /-! ### 4. Uniform Asymptotic Best-of-Both-Worlds Security Theorems -/
 
 /-- **PQ-leg asymptotic security (`tls13HybridWord_indistinguishable_of_pq`)**: uniform strict-PPT
-key indistinguishability under PQ KEM IND-CPA, left-slot `PseudorandomFunction extract`, and
-`expand` PRF security — with zero security requirement on the traditional KEM. -/
+key indistinguishability under PQ KEM IND-CPA, left-slot
+`PseudorandomFunctionOver tradLen id extract`, and `expand` PRF security, with zero security
+requirement on the traditional KEM and arbitrary traditional secret length schedule `tradLen`. -/
 theorem tls13HybridWord_indistinguishable_of_pq
     {pqKeyGen : ℕ → ProbComp (List Bool × List Bool)}
     {pqEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {tradKeyGen : ℕ → ProbComp (List Bool × List Bool)}
     {tradEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {transcriptHash : ℕ → List Bool → List Bool}
-    {thLen outLen : ℕ → ℕ} {extract expand : List Bool → List Bool → List Bool}
+    {tradLen thLen outLen : ℕ → ℕ} {extract expand : List Bool → List Bool → List Bool}
     (hPQ : Encryption.KEMINDCPA id pqKeyGen pqEncaps)
-    (hExt : PseudorandomFunction extract)
+    (hExt : PseudorandomFunctionOver tradLen id extract)
     (hExp : PseudorandomFunctionOver (fun n => thLen n + 1) outLen expand)
     (hPQKG : IsPPTOn encUnary (encProd encBits encBits) pqKeyGen)
     (hPQEnc : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
@@ -690,7 +698,7 @@ theorem tls13HybridWord_indistinguishable_of_pq
       (encProd encUnary encBits) encBits)
     (hOutLen : ComputableInPolyTime outLen encUnary encUnary)
     (hTradLen : ∀ n, ∀ keys ∈ (ProbComp.eval (tradKeyGen n)).support,
-      ∀ enc ∈ (ProbComp.eval (tradEncaps n keys.1)).support, enc.1.length = n)
+      ∀ enc ∈ (ProbComp.eval (tradEncaps n keys.1)).support, enc.1.length = tradLen n)
     (hThLen : ∀ n tr, (transcriptHash n (encHybridPublicTranscript tr)).length = thLen n) :
     Game.Indistinguishable
       (fun A n => ProbComp.eval (tls13HybridWordRealGame pqKeyGen pqEncaps tradKeyGen tradEncaps
@@ -708,17 +716,18 @@ theorem tls13HybridWord_indistinguishable_of_pq
 
 /-- **Traditional-leg asymptotic security (`tls13HybridWord_indistinguishable_of_trad`)**: uniform
 strict-PPT key indistinguishability under Traditional KEM IND-CPA, right-slot
-`PseudorandomFunction (Function.swap extract)`, and `expand` PRF security — with zero security
-requirement on the PQ KEM. -/
+`PseudorandomFunctionOver pqLen id (Function.swap extract)`, and `expand` PRF security, with zero
+security requirement on the PQ KEM and arbitrary PQ secret length schedule `pqLen` (e.g., constant
+`256` for FIPS 203 ML-KEM). -/
 theorem tls13HybridWord_indistinguishable_of_trad
     {pqKeyGen : ℕ → ProbComp (List Bool × List Bool)}
     {pqEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {tradKeyGen : ℕ → ProbComp (List Bool × List Bool)}
     {tradEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {transcriptHash : ℕ → List Bool → List Bool}
-    {thLen outLen : ℕ → ℕ} {extract expand : List Bool → List Bool → List Bool}
+    {pqLen thLen outLen : ℕ → ℕ} {extract expand : List Bool → List Bool → List Bool}
     (hTrad : Encryption.KEMINDCPA id tradKeyGen tradEncaps)
-    (hExtR : PseudorandomFunction (Function.swap extract))
+    (hExtR : PseudorandomFunctionOver pqLen id (Function.swap extract))
     (hExp : PseudorandomFunctionOver (fun n => thLen n + 1) outLen expand)
     (hPQKG : IsPPTOn encUnary (encProd encBits encBits) pqKeyGen)
     (hPQEnc : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
@@ -730,7 +739,7 @@ theorem tls13HybridWord_indistinguishable_of_trad
       (encProd encUnary encBits) encBits)
     (hOutLen : ComputableInPolyTime outLen encUnary encUnary)
     (hPQLen : ∀ n, ∀ keys ∈ (ProbComp.eval (pqKeyGen n)).support,
-      ∀ enc ∈ (ProbComp.eval (pqEncaps n keys.1)).support, enc.1.length = n)
+      ∀ enc ∈ (ProbComp.eval (pqEncaps n keys.1)).support, enc.1.length = pqLen n)
     (hThLen : ∀ n tr, (transcriptHash n (encHybridPublicTranscript tr)).length = thLen n) :
     Game.Indistinguishable
       (fun A n => ProbComp.eval (tls13HybridWordRealGame pqKeyGen pqEncaps tradKeyGen tradEncaps
@@ -753,19 +762,22 @@ theorem tls13HybridWord_indistinguishable_of_trad
 
 /-- **Best-of-Both-Worlds asymptotic Dual-PRF + transcript-hash hybrid key indistinguishability**:
 uniform strict-PPT security holds whenever **either** the PQ KEM is IND-CPA with left-slot
-`extract` a PRF **or** the traditional KEM is IND-CPA with right-slot `Function.swap extract` a
-PRF (alongside `expand` PRF security). -/
+`extract` a `PseudorandomFunctionOver tradLen id` **or** the traditional KEM is IND-CPA with
+right-slot `Function.swap extract` a `PseudorandomFunctionOver pqLen id` (alongside `expand` PRF
+security). Decoupled `pqLen` and `tradLen` allow constant-width KEMs (such as 256-bit ML-KEM or
+fixed-curve ECDHE) on the non-active branch without contradicting the security parameter. -/
 theorem tls13HybridWord_bestOfBothWorlds_indistinguishable
     {pqKeyGen : ℕ → ProbComp (List Bool × List Bool)}
     {pqEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {tradKeyGen : ℕ → ProbComp (List Bool × List Bool)}
     {tradEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {transcriptHash : ℕ → List Bool → List Bool}
-    {thLen outLen : ℕ → ℕ} {extract expand : List Bool → List Bool → List Bool}
+    {pqLen tradLen thLen outLen : ℕ → ℕ} {extract expand : List Bool → List Bool → List Bool}
     (hEither :
-      (Encryption.KEMINDCPA id pqKeyGen pqEncaps ∧ PseudorandomFunction extract) ∨
+      (Encryption.KEMINDCPA id pqKeyGen pqEncaps ∧
+        PseudorandomFunctionOver tradLen id extract) ∨
       (Encryption.KEMINDCPA id tradKeyGen tradEncaps ∧
-        PseudorandomFunction (Function.swap extract)))
+        PseudorandomFunctionOver pqLen id (Function.swap extract)))
     (hExp : PseudorandomFunctionOver (fun n => thLen n + 1) outLen expand)
     (hPQKG : IsPPTOn encUnary (encProd encBits encBits) pqKeyGen)
     (hPQEnc : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
@@ -777,9 +789,9 @@ theorem tls13HybridWord_bestOfBothWorlds_indistinguishable
       (encProd encUnary encBits) encBits)
     (hOutLen : ComputableInPolyTime outLen encUnary encUnary)
     (hPQLen : ∀ n, ∀ keys ∈ (ProbComp.eval (pqKeyGen n)).support,
-      ∀ enc ∈ (ProbComp.eval (pqEncaps n keys.1)).support, enc.1.length = n)
+      ∀ enc ∈ (ProbComp.eval (pqEncaps n keys.1)).support, enc.1.length = pqLen n)
     (hTradLen : ∀ n, ∀ keys ∈ (ProbComp.eval (tradKeyGen n)).support,
-      ∀ enc ∈ (ProbComp.eval (tradEncaps n keys.1)).support, enc.1.length = n)
+      ∀ enc ∈ (ProbComp.eval (tradEncaps n keys.1)).support, enc.1.length = tradLen n)
     (hThLen : ∀ n tr, (transcriptHash n (encHybridPublicTranscript tr)).length = thLen n) :
     Game.Indistinguishable
       (fun A n => ProbComp.eval (tls13HybridWordRealGame pqKeyGen pqEncaps tradKeyGen tradEncaps
@@ -797,29 +809,34 @@ theorem tls13HybridWord_bestOfBothWorlds_indistinguishable
 the traditional component with `PrimeOrderGroupFamily.elGamalKeyGenProb d` and
 `PrimeOrderGroupFamily.hashedElGamalEncapsProb H d`, proving uniform strict-PPT hybrid key
 indistinguishability whenever either `(PQ KEM IND-CPA ∧ Left-Slot PRF)` or
-`(F.DDH ∧ F.SecureKDF ∧ Right-Slot PRF)` holds alongside `expand` PRF security. -/
+`(F.DDH ∧ F.SecureKDF ∧ Right-Slot PRF)` holds alongside `expand` PRF security. With independent
+length schedules `pqLen` and `tradLen`, fixed finite-`Desc` curves (such as P-256 with constant
+`tradLen = fun _ => 256`) instantiate the PQ branch cleanly, while constant-secret PQ KEMs (such
+as 256-bit ML-KEM with `pqLen = fun _ => 256`) instantiate the classical branch over any growing
+DDH group family. -/
 theorem tls13HybridWord_ecdhePQ_bestOfBothWorlds
     {F : PrimeOrderGroupFamily} {H : F.Desc × List Bool → List Bool} {d : ℕ → F.Desc}
     {pqKeyGen : ℕ → ProbComp (List Bool × List Bool)}
     {pqEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {transcriptHash : ℕ → List Bool → List Bool}
-    {thLen outLen : ℕ → ℕ} {extract expand : List Bool → List Bool → List Bool}
+    {pqLen tradLen thLen outLen : ℕ → ℕ} {extract expand : List Bool → List Bool → List Bool}
     (hEither :
-      (Encryption.KEMINDCPA id pqKeyGen pqEncaps ∧ PseudorandomFunction extract) ∨
+      (Encryption.KEMINDCPA id pqKeyGen pqEncaps ∧
+        PseudorandomFunctionOver tradLen id extract) ∨
       (F.DDH (fun n => PMF.pure (d n)) ∧ F.SecureKDF (fun n => PMF.pure (d n)) H id ∧
-        PseudorandomFunction (Function.swap extract)))
+        PseudorandomFunctionOver pqLen id (Function.swap extract)))
     (hExp : PseudorandomFunctionOver (fun n => thLen n + 1) outLen expand)
     (hPQKG : IsPPTOn encUnary (encProd encBits encBits) pqKeyGen)
     (hPQEnc : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => pqEncaps p.1 p.2))
     (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
-    (hHLen : ∀ n w, (H (d n, w)).length = n)
+    (hHLen : ∀ n w, (H (d n, w)).length = tradLen n)
     (hTh : ComputableInPolyTime (fun p : ℕ × List Bool => transcriptHash p.1 p.2)
       (encProd encUnary encBits) encBits)
     (hOutLen : ComputableInPolyTime outLen encUnary encUnary)
     (hPQLen : ∀ n, ∀ keys ∈ (ProbComp.eval (pqKeyGen n)).support,
-      ∀ enc ∈ (ProbComp.eval (pqEncaps n keys.1)).support, enc.1.length = n)
+      ∀ enc ∈ (ProbComp.eval (pqEncaps n keys.1)).support, enc.1.length = pqLen n)
     (hThLen : ∀ n tr, (transcriptHash n (encHybridPublicTranscript tr)).length = thLen n) :
     Game.Indistinguishable
       (fun A n => ProbComp.eval (tls13HybridWordRealGame pqKeyGen pqEncaps
@@ -831,7 +848,7 @@ theorem tls13HybridWord_ecdhePQ_bestOfBothWorlds
       (IsPPT encBool) := by
   have hTradLen : ∀ n, ∀ keys ∈ (ProbComp.eval (F.elGamalKeyGenProb d n)).support,
       ∀ enc ∈ (ProbComp.eval (F.hashedElGamalEncapsProb H d n keys.1)).support,
-        enc.1.length = n := by
+        enc.1.length = tradLen n := by
     intro n keys _ enc henc
     supp_cases henc [PrimeOrderGroupFamily.hashedElGamalEncapsProb] with ⟨_, _, rfl⟩
     exact hHLen n _

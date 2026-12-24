@@ -26,12 +26,13 @@ to `IsPPTOn.bind_with` and `IsOraclePPTOn.bind_with`, together with optional-fib
 
 ## Main results
 
-* `Cslib.Probability.IsPPTOn.dbind`: dependent-fiber captured-input bind for closed strict PPT
-  programs.
+* `Cslib.Probability.IsPPTOn.dbind`, `Cslib.Probability.IsPPTOn.dbind_param`: dependent-fiber
+  captured-input bind (and parameter-projected specialization) for closed strict PPT programs.
 * `Cslib.Probability.IsOraclePPTOn.dbind`: dependent-fiber captured-input bind for strict oracle
   PPT programs.
-* `Cslib.Probability.IsOraclePPTOn.dsample`: sample a dependent-fiber closed strict PPT program
-  inside a strict oracle PPT program.
+* `Cslib.Probability.IsOraclePPTOn.dsample`, `Cslib.Probability.IsOraclePPTOn.dsample_param`:
+  sample a dependent-fiber (or parameter-projected) closed strict PPT program inside a strict
+  oracle PPT program.
 * `Cslib.Probability.IsPPTOn.dbind_option`: branch on a dependent-fiber optional closed strict PPT
   program while retaining the caller's input.
 * `Cslib.Probability.IsOraclePPTOn.dsample_option`: sample and branch on a dependent-fiber optional
@@ -62,6 +63,22 @@ theorem IsPPTOn.dbind {α γ : Type} {β : α → Type}
     ComputableInPolyTime.sigmaSnd)).congr fun a => ?_
   simp only [ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map]
   rfl
+
+/-- Parameter-projected dependent-fiber captured-input bind for closed strict PPT programs: lifts a
+parameter-indexed first stage along a polynomial-time projection `p : α → P`. -/
+theorem IsPPTOn.dbind_param {P α γ : Type} {encP : P ↪ List Bool}
+    {B : P → Type} {encA : α ↪ List Bool} {encB : ∀ p, B p ↪ List Bool}
+    {encC : γ ↪ List Bool} {p : α → P}
+    {first : ∀ q, ProbComp (B q)} {second : ∀ a, B (p a) → ProbComp γ}
+    (hp : ComputableInPolyTime p encA encP)
+    (hfirst : IsPPTOn encP encBits (fun q => encB q <$> first q))
+    (hsecond : ComputableInPolyTime (Sigma.fst (β := fun a => B (p a)))
+        (encSigma encA (fun a => encB (p a))) encA →
+      ComputableInPolyTime (fun x : Σ a, B (p a) => encB (p x.1) x.2)
+        (encSigma encA (fun a => encB (p a))) encBits →
+      IsPPTOn (encSigma encA (fun a => encB (p a))) encC (fun x => second x.1 x.2)) :
+    IsPPTOn encA encC (fun a => first (p a) >>= second a) :=
+  IsPPTOn.dbind (hfirst.preprocess hp) hsecond
 
 /-- Dependent-fiber captured-input bind for strict oracle PPT programs. -/
 theorem IsOraclePPTOn.dbind {Op α γ : Type} [DecidableEq Op] {β : α → Type}
@@ -98,6 +115,22 @@ theorem IsOraclePPTOn.dsample {Op α γ : Type} [DecidableEq Op] {β : α → Ty
         ComputableInPolyTime.sigmaSnd).finite_operations
       simpa only [ProbOracleComp.sample_map] using hfirst.isOraclePPTOn (Operation := Op))
     hsecond
+
+/-- Sample a parameter-projected dependent-fiber closed strict PPT program along `p : α → P` and
+bind into a strict oracle PPT continuation. -/
+theorem IsOraclePPTOn.dsample_param {P Op α γ : Type} [DecidableEq Op] {encP : P ↪ List Bool}
+    {B : P → Type} {encA : α ↪ List Bool} {encB : ∀ p, B p ↪ List Bool}
+    {encC : γ ↪ List Bool} {p : α → P}
+    {first : ∀ q, ProbComp (B q)} {second : ∀ a, B (p a) → FunctionOracleComp Op γ}
+    (hp : ComputableInPolyTime p encA encP)
+    (hfirst : IsPPTOn encP encBits (fun q => encB q <$> first q))
+    (hsecond : ComputableInPolyTime (Sigma.fst (β := fun a => B (p a)))
+        (encSigma encA (fun a => encB (p a))) encA →
+      ComputableInPolyTime (fun x : Σ a, B (p a) => encB (p x.1) x.2)
+        (encSigma encA (fun a => encB (p a))) encBits →
+      IsOraclePPTOn (encSigma encA (fun a => encB (p a))) encC (fun x => second x.1 x.2)) :
+    IsOraclePPTOn encA encC (fun a => ProbOracleComp.sample (first (p a)) >>= second a) :=
+  IsOraclePPTOn.dsample (hfirst.preprocess hp) hsecond
 
 /-- Branch on a dependent-fiber optional closed strict PPT program, retaining the caller's input. -/
 theorem IsPPTOn.dbind_option {α γ : Type} {β : α → Type}

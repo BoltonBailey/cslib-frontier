@@ -55,6 +55,10 @@ avoiding repeated `ENNReal.toNNReal_mono` / `PMF.apply_ne_top` / `PMF.bind_apply
   preserves `Game.advantage` when both games agree on accepting while `bad` holds.
 * `Cslib.Crypto.Game.advantage_bind_le_succProbability_bind_on_support`: pointwise bounds
   `advantage (g₁ x) (g₂ x) ≤ succProbability (e x)` over `μ.support` lift across `PMF.bind`.
+* `Cslib.Crypto.Game.advantage_bind_le_bad_add`: pointwise signed-gap difference bounds
+  `|(f₀ a - f₁ a) - (g₀ a - g₁ a)| ≤ succProbability (e a)` over `μ.support` lift across
+  `PMF.bind` into `advantage (μ.bind f₀) (μ.bind f₁) ≤`
+  `succProbability (μ.bind e) + advantage (μ.bind g₀) (μ.bind g₁)`.
 -/
 
 public section
@@ -292,5 +296,32 @@ theorem advantage_bind_le_succProbability_bind_on_support {α : Type*} (μ : PMF
       fun x hx => by
         simpa only [zero_add, one_mul, coe_succProbability_ennreal] using
           ENNReal.coe_le_coe.mpr (hle x hx)
+
+/-- Pointwise signed-gap difference bounds
+`|(f₀ a - f₁ a) - (g₀ a - g₁ a)| ≤ succProbability (e a)` over `μ.support` lift across `PMF.bind`
+to `advantage (μ.bind f₀) (μ.bind f₁) ≤`
+`succProbability (μ.bind e) + advantage (μ.bind g₀) (μ.bind g₁)`. -/
+theorem advantage_bind_le_bad_add {α : Type*} (μ : PMF α) (f₀ f₁ g₀ g₁ e : α → Game)
+    (hpt : ∀ a ∈ μ.support,
+      |(succProbability (f₀ a) : ℝ) - succProbability (f₁ a) -
+        ((succProbability (g₀ a) : ℝ) - succProbability (g₁ a))| ≤
+      succProbability (e a)) :
+    advantage (μ.bind f₀) (μ.bind f₁) ≤
+      succProbability (μ.bind e) + advantage (μ.bind g₀) (μ.bind g₁) := by
+  have hSide (u₀ u₁ v₀ v₁ : α → Game) (hu : ∀ a ∈ μ.support,
+      (succProbability (u₀ a) : ℝ) + succProbability (v₁ a) ≤
+        succProbability (u₁ a) + succProbability (v₀ a) + succProbability (e a)) :
+      (succProbability (μ.bind u₀) : ℝ) + succProbability (μ.bind v₁) ≤
+        succProbability (μ.bind u₁) + succProbability (μ.bind v₀) +
+          succProbability (μ.bind e) := by
+    simp only [← NNReal.coe_add, NNReal.coe_le_coe, ← ENNReal.coe_le_coe, ENNReal.coe_add,
+      coe_succProbability_ennreal, PMF.bind_apply, ← tsum_add] at hu ⊢
+    exact tsum_le_tsum fun a => if ha : μ a = 0 then by simp [ha] else by
+      simpa only [mul_add] using mul_le_mul' le_rfl (hu a ((PMF.mem_support_iff μ a).mpr ha))
+  have h1 := hSide f₀ f₁ g₀ g₁ fun a ha => by linarith [(abs_le.mp (hpt a ha)).2]
+  have h2 := hSide f₁ f₀ g₁ g₀ fun a ha => by linarith [(abs_le.mp (hpt a ha)).1]
+  rw [← NNReal.coe_le_coe, NNReal.coe_add, coe_advantage, coe_advantage, abs_le]
+  exact ⟨by linarith [neg_le_abs ((succProbability (μ.bind g₀) : ℝ) - succProbability (μ.bind g₁))],
+    by linarith [le_abs_self ((succProbability (μ.bind g₀) : ℝ) - succProbability (μ.bind g₁))]⟩
 
 end Cslib.Crypto.Game

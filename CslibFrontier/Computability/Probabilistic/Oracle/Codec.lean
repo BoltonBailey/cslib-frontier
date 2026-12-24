@@ -64,6 +64,7 @@ programs `FunctionOracleComp Op α` to typed oracles via `OracleCodec.adapt` and
   encoding-length bounds for polynomial-time `OracleCodec` coders and `PolyCodec` bundles.
 * `Cslib.Probability.IsOraclePPTOn.queryWord`,
   `Cslib.Probability.IsOraclePPTOn.queryWord_const`,
+  `Cslib.Probability.IsOraclePPTOn.queryWord_family`,
   `Cslib.Probability.IsOraclePPTOn.functionOracle_state`,
   `Cslib.Probability.IsOraclePPTOn.run_functionOracle_open`,
   `Cslib.Probability.IsOraclePPTOn.run_polyCodec_open_of_bounded_growth`: strict `IsOraclePPTOn`
@@ -401,6 +402,38 @@ theorem IsOraclePPTOn.queryWord_const {Op Q R : Type} [DecidableEq Op] [Finite O
     IsOraclePPTOn encQ encR (c.queryWord (fun _ => maxReply) (fun _ => decR)) :=
   IsOraclePPTOn.queryWord c (opEncoding := opEncoding) hEncQ
     (ComputableInPolyTime.const maxReply) (by realize_ppt)
+
+/-- Performing a parameter-indexed typed query `(c (paramOf x)).queryWord` across a family of
+oracle codecs is strict oracle PPT whenever the parameter projection, query encoder, reply
+decoder, and unary reply cap are computable in polynomial time. -/
+theorem IsOraclePPTOn.queryWord_family {P QIn Op : Type} [DecidableEq Op] [Finite Op]
+    {encP : P ↪ List Bool} {encQIn : QIn ↪ List Bool} {opEncoding : Op ↪ List Bool}
+    {Q Out : P → Type} {encOut : ∀ p, Out p ↪ List Bool}
+    (paramOf : QIn → P) (valOf : ∀ x, Q (paramOf x))
+    (hParam : ComputableInPolyTime paramOf encQIn encP)
+    (c : ∀ p, OracleCodec Op (Q p) fun _ => Out p)
+    (hEncQ : ComputableInPolyTime (fun x => (c (paramOf x)).encodeQuery (valOf x))
+      encQIn (encProd opEncoding encBits))
+    (decOut : ∀ p, List Bool → Out p)
+    (hDecOut : ComputableInPolyTime (fun z : P × List Bool => encOut z.1 (decOut z.1 z.2))
+      (encProd encP encBits) encBits)
+    (maxReply : P → ℕ)
+    (hMaxReply : ComputableInPolyTime maxReply encP encUnary) :
+    IsOraclePPTOn encQIn encBits (fun x =>
+      encOut (paramOf x) <$>
+        (c (paramOf x)).queryWord (fun _ => maxReply (paramOf x))
+          (fun _ => decOut (paramOf x)) (valOf x)) := by
+  have hQ : IsOraclePPTOn encQIn encBits (fun x =>
+      List.take (maxReply (paramOf x)) <$>
+        ProbOracleComp.query (spec := fun _ : Op × List Bool => List Bool)
+          ((c (paramOf x)).encodeQuery (valOf x))) :=
+    IsOraclePPTOn.query_take_with hEncQ.fst' hEncQ.snd' (hMaxReply.comp hParam)
+  have hPair : ComputableInPolyTime (fun z : QIn × List Bool => (paramOf z.1, z.2))
+      (encProd encQIn encBits) (encProd encP encBits) :=
+    (hParam.comp (ComputableInPolyTime.fst encQIn encBits)).prod
+      (ComputableInPolyTime.snd encQIn encBits)
+  simpa only [OracleCodec.queryWord, Functor.map_map] using
+    hQ.map_with (f := fun x w => encOut (paramOf x) (decOut (paramOf x) w)) (hDecOut.comp hPair)
 
 /-- Framed tuple encoding of a stateful oracle call `(caller, query, state)`. -/
 abbrev encStatefulQuery {Caller Q State : Type} (encCaller : Caller ↪ List Bool)
