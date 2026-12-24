@@ -400,7 +400,8 @@ register_result "morris-stnu-dispatchable-controllable" where
     is not covered. He states Theorem 4 after assuming, without loss of generality, that \
     networks are in normal form, where every least duration is zero; here networks are taken as \
     they are. He has the least duration strictly below the greatest; here they may be equal. The \
-    additional theorem says that the strategy respects the waits. The proof makes the source's \
+    strategy respects the waits (via ExtendedSTNU.IsViable), and the additional theorem states \
+    this directly in terms of the projections. The proof makes the source's \
     dispatching execution explicit: the agent plans its next action as if every running link \
     took its greatest duration, and plans again when a link ends. No running-time claim."
 
@@ -443,7 +444,8 @@ register_result "morris-stnu-dispatchable-form" where
     7, that it is enough to look at projections with at most one greatest duration. As stated \
     that theorem needs a further hypothesis: the module has an example in normal form. The proof \
     here follows the sketch in Morris (2016) instead. That the result has the same viable dynamic \
-    strategies is not stated in the source. The bounds of a link may be equal. Dispatchability \
+    strategies (including the new waits, via ExtendedSTNU.IsViable) is not stated in the source. \
+    The bounds of a link may be equal. Dispatchability \
     for known durations is that of Morris (2016). No running-time claim, and the result need not \
     be minimal."
 

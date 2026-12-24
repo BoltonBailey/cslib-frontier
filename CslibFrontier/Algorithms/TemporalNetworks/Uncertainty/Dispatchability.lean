@@ -43,9 +43,10 @@ before the link has ended. The conditions on the agent (`ExtendedSTNU.MayExecute
   dispatchable exactly when every run of the execution algorithm succeeds, whatever the durations
   turn out to be.
 * `Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsDispatchable.isDynamicallyControllable`: so a
-  dispatchable network is dynamically controllable, with instantaneous reaction.
+  dispatchable network is dynamically controllable, with instantaneous reaction, respecting its
+  waits (`ExtendedSTNU.IsViable`).
 * `Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsDispatchable.exists_isDynamic`: the strategy
-  also respects the waits.
+  meets every entry of the projections directly.
 
 ## The proof
 
@@ -130,6 +131,20 @@ namespace ExtendedSTNU
 structure WellFormed [Zero G] [Preorder G] (N : ExtendedSTNU V K G) : Prop
     extends N.toSTNU.WellFormed where
   wait_neg : ∀ x k, N.wait x k ≠ ⊤ → N.wait x k < 0
+
+/-- A strategy is *viable* for a network with waits if its schedules give every contingent link its
+duration, meet every requirement, and respect every wait: each time-point comes at least the wait
+after the link's activation, or not before the link ends. -/
+structure IsViable [Add G] [LE G] (N : ExtendedSTNU V K G) (σ : (K → G) → V → G) : Prop
+    extends N.toSTNU.IsViable σ where
+  /-- Each wait is met by time, or its link has ended by then. -/
+  waits : ∀ ω, N.IsSituation ω → ∀ x k,
+    (σ ω (N.act k) : WithTop G) ≤ σ ω x + N.wait x k ∨ σ ω (N.tgt k) ≤ σ ω x
+
+/-- A network with waits is *dynamically controllable* if it has a viable dynamic strategy. -/
+@[expose] def IsDynamicallyControllable [Add G] [Sub G] [LE G] [LT G]
+    (N : ExtendedSTNU V K G) (r : STNU.Reaction := .delayed) : Prop :=
+  ∃ σ, N.IsViable σ ∧ N.IsDynamic σ r
 
 section Definitions
 
@@ -312,6 +327,34 @@ private theorem end_eq {k : K}
   have h₂ := h₂.trans (add_le_add_right (projection_tgt_act k) _)
   norm_cast at h₁ h₂
   exact le_antisymm h₁ (by rwa [← sub_eq_add_neg, le_sub_iff_add_le] at h₂)
+
+/-- A strategy is viable for a network with waits exactly when its schedules meet every entry of
+every projection. -/
+theorem isViable_iff_le_projection {σ : (K → G) → V → G} :
+    N.IsViable σ ↔
+      ∀ ω, N.IsSituation ω → ∀ i j, (σ ω j : WithTop G) ≤ σ ω i + N.projection ω i j := by
+  refine ⟨fun h ω hω i j => ?_, fun h => ?_⟩
+  · rw [coe_le_coe_add_iff, le_projection_iff]
+    refine ⟨coe_le_coe_add_iff.mp (h.meets ω hω i j), fun k => ⟨?_, ?_⟩⟩
+    · rintro rfl rfl
+      rw [h.follows ω hω k, add_sub_cancel_left]
+    · rintro rfl
+      refine ⟨?_, le_sup_iff.mpr ?_⟩
+      · rintro rfl
+        rw [h.follows ω hω k, sub_add_cancel_left]
+      · exact (h.waits ω hω i k).imp coe_le_coe_add_iff.mp fun hle => by
+          have hf := h.follows ω hω k
+          exact_mod_cast (by grind : σ ω (N.act k) - σ ω i ≤ -ω k)
+  · have hfol : ∀ ω, N.IsSituation ω → ∀ k, σ ω (N.tgt k) = σ ω (N.act k) + ω k :=
+      fun ω hω k => end_eq (h ω hω _ _) (h ω hω _ _)
+    refine ⟨⟨hfol, fun ω hω i j =>
+      (h ω hω i j).trans (add_le_add_right (projection_le_req i j) _)⟩, fun ω hω x k => ?_⟩
+    have hw := (h ω hω x (N.act k)).trans (add_le_add_right (projection_wait x k) _)
+    rw [coe_le_coe_add_iff, le_sup_iff] at hw
+    exact hw.imp coe_le_coe_add_iff.mpr fun hle => by
+      have hf := hfol ω hω k
+      have hle : σ ω (N.act k) - σ ω x ≤ -ω k := by exact_mod_cast hle
+      grind
 
 /-- A wait on a link that has not ended is over by time. -/
 private theorem le_wait_of_lt_end {x : V} {k : K}
@@ -1037,15 +1080,15 @@ theorem IsDispatchable.exists_isDynamic [IsOrderedAddMonoid G] [Finite V] [Finty
     obtain ⟨σ, hσ⟩ := hR.exists_isOutcome hω (state_spec hN hR hω c le_rfl).1
     rw [← hσ.eq i (hfin ω hω i), ← hσ.eq j (hfin ω hω j)]
     exact hσ.le_add i j
-  have hv : N.IsViable fun ω => (N.state ω c).1 :=
-    ⟨fun ω hω k => end_eq (hle ω hω _ _) (hle ω hω _ _), fun ω hω i j =>
-      (hle ω hω i j).trans (add_le_add_right (projection_le_req i j) _)⟩
+  have hv : N.IsViable fun ω => (N.state ω c).1 := isViable_iff_le_projection.mpr hle
   refine ⟨_, hv, fun ω₁ ω₂ hω₁ hω₂ x _ hist => ?_, hle⟩
   set T := (N.state ω₁ c).1 x
   have hist₁ : ∀ k, (N.state ω₁ c).1 (N.tgt k) ≤ T → ω₁ k = ω₂ k := fun k hk => Eq.symm
-    ((hv.mem_history hω₂).mp (hist ▸ (hv.mem_history (r := .instantaneous) hω₁).mpr ⟨hk, rfl⟩)).2
+    ((hv.toIsViable.mem_history hω₂).mp
+      (hist ▸ (hv.toIsViable.mem_history (r := .instantaneous) hω₁).mpr ⟨hk, rfl⟩)).2
   have hist₂ : ∀ k, (N.state ω₂ c).1 (N.tgt k) ≤ T → ω₁ k = ω₂ k := fun k hk =>
-    ((hv.mem_history hω₁).mp (hist ▸ (hv.mem_history (r := .instantaneous) hω₂).mpr ⟨hk, rfl⟩)).2
+    ((hv.toIsViable.mem_history hω₁).mp
+      (hist ▸ (hv.toIsViable.mem_history (r := .instantaneous) hω₂).mpr ⟨hk, rfl⟩)).2
   -- As long as `x` has not been executed, the next event is by time `T`.
   have step : ∀ n < c, x ∉ (N.state ω₁ n).2 → N.state ω₁ n = N.state ω₂ n →
       N.state ω₁ (n + 1) = N.state ω₂ (n + 1) := by
@@ -1086,7 +1129,8 @@ theorem IsDispatchable.exists_isDynamic [IsOrderedAddMonoid G] [Finite V] [Finty
   exact (inv c le_rfl).1 (hfin ω₁ hω₁ x)
 
 /-- **A dispatchable network is dynamically controllable** ([Morris2014], Theorem 4), by an agent
-that reacts at once. Least durations are positive here; the source also allows `0`. -/
+that reacts at once, with a strategy that respects the waits. Least durations are positive here;
+the source also allows `0`. -/
 theorem IsDispatchable.isDynamicallyControllable [IsOrderedAddMonoid G] [Finite V] [Fintype K]
     [DecidableEq V] (hN : N.WellFormed) (h : N.IsDispatchable) :
     N.IsDynamicallyControllable .instantaneous :=
@@ -1183,6 +1227,68 @@ private example : (meet ((-5 : ℤ) : WithTop ℤ)).IsDispatchable := by
     | exact ⟨[xa], [], by decide, by decide, by decide, by decide⟩
     | exact ⟨[ca], [ax], by decide, by decide, by decide, by decide⟩
     | exact ⟨[xa], [ac], by decide, by decide, by decide, by decide⟩
+
+/-- The strategy `![0, ω 0, 1]` is viable and dynamic for the underlying `STNU` of `meet w`. -/
+private theorem meet_toSTNU_isViable_isDynamic (w : WithTop ℤ) :
+    (meet w).toSTNU.IsViable (fun ω => ![0, ω 0, 1]) ∧
+    (meet w).toSTNU.IsDynamic (fun ω => ![0, ω 0, 1]) .instantaneous := by
+  refine ⟨⟨fun ω _ k => by rw [Fin.eq_zero k]; simp [meet], fun ω hω i j => ?_⟩,
+    fun _ _ _ _ x hx _ => ?_⟩
+  · have h : ω = (fun _ => 1) ∨ ω = (fun _ => 2) := by
+      have h0 : 1 ≤ ω 0 ∧ ω 0 ≤ 2 := hω 0
+      rcases (by omega : ω 0 = 1 ∨ ω 0 = 2) with h | h
+      · exact .inl (funext fun k => by rw [Fin.eq_zero k, h])
+      · exact .inr (funext fun k => by rw [Fin.eq_zero k, h])
+    rcases h with rfl | rfl <;> (dsimp only [meet]; revert i j; decide)
+  · fin_cases x
+    · rfl
+    · exact absurd ⟨0, rfl⟩ hx
+    · rfl
+
+/-- Positive witness: with a wait of `1`, the strategy `![0, ω 0, 1]` is viable for `meet (-1)`
+and dynamically controllable with instantaneous reaction. -/
+private example :
+    (meet ((-1 : ℤ) : WithTop ℤ)).IsViable (fun ω => ![0, ω 0, 1]) ∧
+    (meet ((-1 : ℤ) : WithTop ℤ)).IsDynamicallyControllable .instantaneous := by
+  obtain ⟨hv₀, hd⟩ := meet_toSTNU_isViable_isDynamic ((-1 : ℤ) : WithTop ℤ)
+  have hv : (meet ((-1 : ℤ) : WithTop ℤ)).IsViable (fun ω => ![0, ω 0, 1]) :=
+    ⟨hv₀, fun _ _ x _ => by
+      left
+      match x with
+      | 0 | 1 => simp [meet]
+      | 2 =>
+        change ((0 : ℤ) : WithTop ℤ) ≤ (1 : ℤ) + ((-1 : ℤ) : WithTop ℤ)
+        exact_mod_cast (by decide : (0 : ℤ) ≤ 1 + -1)⟩
+  exact ⟨hv, _, hv, hd⟩
+
+/-- Negative witness: with a wait of `2`, the same strategy is still viable for the underlying
+`STNU`, but fails `ExtendedSTNU.IsViable` when the link takes duration `2`. -/
+private example :
+    (meet ((-2 : ℤ) : WithTop ℤ)).toSTNU.IsViable (fun ω => ![0, ω 0, 1]) ∧
+    ¬ (meet ((-2 : ℤ) : WithTop ℤ)).IsViable (fun ω => ![0, ω 0, 1]) := by
+  refine ⟨(meet_toSTNU_isViable_isDynamic _).1, fun hv => ?_⟩
+  have hw := hv.waits (fun _ => 2) (by simp [STNU.IsSituation, meet]) 2 0
+  revert hw
+  decide
+
+/-- Boundary witness: an infeasible wait makes an `ExtendedSTNU` not dynamically controllable even
+though its underlying `STNU` is. -/
+private example :
+    let M : ExtendedSTNU (Fin 3) (Fin 1) ℤ := { meet ⊤ with wait := fun _ _ => (-1 : ℤ) }
+    M.toSTNU.IsDynamicallyControllable .instantaneous ∧
+      ¬ M.IsDynamicallyControllable .instantaneous := by
+  obtain ⟨hv₀, hd⟩ := meet_toSTNU_isViable_isDynamic ⊤
+  refine ⟨⟨_, hv₀, hd⟩, ?_⟩
+  rintro ⟨σ, hv, -⟩
+  have hω : ({ meet ⊤ with wait := fun _ _ => (-1 : ℤ) } : ExtendedSTNU (Fin 3) (Fin 1) ℤ)
+      |>.IsSituation (fun _ => 1) := by simp [STNU.IsSituation, meet]
+  have hfol := hv.follows (fun _ => 1) hω 0
+  have hw := hv.waits (fun _ => 1) hω 0 0
+  simp only [meet] at hfol hw
+  rcases hw with h | h
+  · have : σ (fun _ => 1) 0 ≤ σ (fun _ => 1) 0 + (-1 : ℤ) := by exact_mod_cast h
+    omega
+  · omega
 
 end ExtendedSTNU
 

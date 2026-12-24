@@ -33,8 +33,9 @@ the algorithm was given.
 * `STNU.isSome_dispatchableForm_iff`: there is an answer exactly when the network is dynamically
   controllable, with instantaneous reaction.
 * `STNU.isDispatchable_of_dispatchableForm`: the answer is dispatchable.
-* `STNU.isViable_iff_of_dispatchableForm`: the answer has the same viable dynamic strategies.
-* `STNU.le_projection_of_dispatchableForm`: these strategies also respect the new waits.
+* `STNU.isViable_iff_of_dispatchableForm`: the answer has the same viable dynamic strategies
+  (including the new waits, via `ExtendedSTNU.IsViable`).
+* `STNU.le_projection_of_dispatchableForm`: these strategies meet every entry of the projections.
 
 ## The proof
 
@@ -296,7 +297,7 @@ theorem le_projection_of_dispatchableForm (hN : N.WellFormed) (h : N.dispatchabl
       rcases IsDynamic.wait_of_generates hd hN hv (hD _ _ _ w hw'.symm) hω with h | h <;> grind
     · simp at hw
 
-/-- **The answer has the same viable dynamic strategies as the network.** -/
+/-- **The answer has the same viable dynamic strategies as the network**, including the waits. -/
 theorem isViable_iff_of_dispatchableForm (hN : N.WellFormed) (h : N.dispatchableForm = some M) :
     M.IsViable σ ∧ M.IsDynamic σ .instantaneous ↔
       N.IsViable σ ∧ N.IsDynamic σ .instantaneous := by
@@ -304,8 +305,8 @@ theorem isViable_iff_of_dispatchableForm (hN : N.WellFormed) (h : N.dispatchable
   obtain ⟨-, -, -, -, hr⟩ := links_of_dispatchableForm h fun k => (hN.lower_pos k).le
   obtain ⟨F, hs, rfl⟩ := Option.map_eq_some_iff.mp h
   refine ⟨fun ⟨hv, hd⟩ => ⟨⟨hv.follows, fun ω hω i j => (hv.meets ω hω i j).trans
-    (add_le_add_right (hr i j) _)⟩, hd⟩, fun ⟨hv, hd⟩ => ⟨⟨hv.follows, fun ω hω i j =>
-    (key hv hd hω i j).trans (add_le_add_right (le_projection_iff.mp le_rfl).1 _)⟩, hd⟩⟩
+    (add_le_add_right (hr i j) _)⟩, hd⟩,
+    fun ⟨hv, hd⟩ => ⟨isViable_iff_le_projection.mpr fun ω hω => key hv hd hω, hd⟩⟩
 
 end STNU
 
@@ -531,6 +532,45 @@ private example : (∀ ω ∈ [![0, 0], ![3, 0], ![0, 1]],
       simp [ha, hb]
     · obtain ⟨-, -, -, rfl⟩ := by simpa using hqr
       exact absurd rfl hr
+
+/-- Positive and negative witness for `isViable_iff_of_dispatchableForm`: the returned network
+keeps the strategy `![0, ω 0, 1]` viable (including its waits), while an overly strict wait `-2`
+with the same underlying `STNU` violates the equivalence. -/
+private example :
+    let N : STNU (Fin 3) (Fin 1) ℤ :=
+      { req := ![![⊤, ⊤, 3], ![⊤, ⊤, ⊤], ![⊤, 1, ⊤]]
+        act := fun _ => 0, tgt := fun _ => 1, lower := fun _ => 1, upper := fun _ => 2 }
+    let σ : (Fin 1 → ℤ) → Fin 3 → ℤ := fun ω => ![0, ω 0, 1]
+    let M' : ExtendedSTNU (Fin 3) (Fin 1) ℤ :=
+      { N with wait := fun x _ => if x = 2 then (-2 : ℤ) else ⊤ }
+    (∃ M, N.dispatchableForm = some M ∧ M.IsViable σ ∧ M.IsDynamic σ .instantaneous) ∧
+      M'.toSTNU = N ∧
+      ¬ (M'.IsViable σ ∧ M'.IsDynamic σ .instantaneous ↔
+          N.IsViable σ ∧ N.IsDynamic σ .instantaneous) := by
+  intro N σ M'
+  have hN : N.WellFormed := ⟨by decide, by decide, by decide⟩
+  have hvN : N.IsViable σ := by
+    refine ⟨fun ω _ k => by rw [Fin.eq_zero k]; simp [N, σ], fun ω hω i j => ?_⟩
+    have h : ω = (fun _ => 1) ∨ ω = (fun _ => 2) := by
+      have h0 : 1 ≤ ω 0 ∧ ω 0 ≤ 2 := hω 0
+      rcases (by omega : ω 0 = 1 ∨ ω 0 = 2) with h | h
+      · exact .inl (funext fun k => by rw [Fin.eq_zero k, h])
+      · exact .inr (funext fun k => by rw [Fin.eq_zero k, h])
+    rcases h with rfl | rfl <;> revert i j <;> decide
+  have hdN : N.IsDynamic σ .instantaneous := by
+    intro _ _ _ _ x hx _
+    match x with
+    | 0 => rfl
+    | 1 => exact absurd ⟨0, rfl⟩ hx
+    | 2 => rfl
+  have hsome : N.dispatchableForm.isSome = true :=
+    (STNU.isSome_dispatchableForm_iff hN).mpr ⟨σ, hvN, hdN⟩
+  obtain ⟨M, hM⟩ := Option.isSome_iff_exists.mp hsome
+  refine ⟨⟨M, hM, (STNU.isViable_iff_of_dispatchableForm hN hM).mpr ⟨hvN, hdN⟩⟩, rfl,
+    fun hiff => ?_⟩
+  have hw := (hiff.mpr ⟨hvN, hdN⟩).1.waits (fun _ => 2) (by simp [STNU.IsSituation, M', N]) 2 0
+  revert hw
+  decide
 
 end Examples
 
