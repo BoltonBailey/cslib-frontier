@@ -26,8 +26,12 @@ This module proves Weil's (1948) sharp `2 √|F|` bound for Kloosterman sums ove
 ## Main results
 
 * `Cslib.NumberTheory.exists_kloosterman_frobenius_roots`: for every `a ≠ 0`, exhibits complex
-  Frobenius eigenvalues `α, β` satisfying `α + β = -K(1, a; traceAddChar p F)` and `α * β = |F|`
-  with `‖α‖ = ‖β‖ = √|F|`.
+  Frobenius eigenvalues `α, β` satisfying the Vieta equations
+  `α + β = -K(1, a; traceAddChar p F)` and `α * β = |F|` together with the extension-field
+  power-sum identity
+  `K(1, algebraMap F E a; traceAddChar p E) = -(α ^ Module.finrank F E + β ^ Module.finrank F E)`
+  for every finite field extension `E / F` ([Carlitz1969], §5, (5.2) and (5.5), p. 187), and
+  additionally satisfying Weil's root-norm equalities `‖α‖ = ‖β‖ = √|F|`.
 * `Cslib.NumberTheory.norm_kloostermanSum_le_two_mul_sqrt`: Weil's sharp bound
   `‖kloostermanSum ψ a b‖ ≤ 2 * √|F|` and `(kloostermanSum ψ a b).re ^ 2 ≤ 4 * |F|` for every
   nontrivial `ψ : AddChar F ℂ` and `(a, b) ≠ (0, 0)`.
@@ -35,7 +39,8 @@ This module proves Weil's (1948) sharp `2 √|F|` bound for Kloosterman sums ove
 ## References
 
 * A. Weil, *On some exponential sums*, Proc. Nat. Acad. Sci. USA 34 (1948), 204–207.
-* L. Carlitz, *Kloosterman sums and finite field extensions*, Acta Arith. 16 (1969), 179–194.
+* [L. Carlitz, *Kloosterman sums and finite field extensions*][Carlitz1969], Acta Arith. 16
+  (1969), 179–194 (§5, (5.2) and (5.5), p. 187).
 -/
 
 public section
@@ -113,16 +118,79 @@ private theorem kloosterman_carlitz_monicDegSum_eq {p : ℕ} [Fact p.Prime]
     simp only [ι₀.map_sub, ι₀.map_neg, ι₀.map_mul, map_inv₀]
     linear_combination hsum1
 
+private theorem kloostermanSum_of_carlitz_S_seq {p r m : ℕ} [Fact p.Prime]
+    {a₀ : GaloisField p r} {S_seq : ℕ → ℂ} {α_vec : Fin 2 → ℂ}
+    (hS_ext : ∀ (m : ℕ), 1 ≤ m →
+      ∀ [Fintype (GaloisField p (r * m))] [DecidableEq (GaloisField p (r * m))]
+        (θ_m : GaloisField p (r * m) → GaloisField p (r * m)),
+        (∀ x : GaloisField p (r * m), false = true ∨ x ≠ 0 →
+          galoisFieldLift p r m (θ_m x) = galoisFieldLift p r m x +
+            algebraMap (GaloisField p r) (AlgebraicClosure (GaloisField p r)) a₀ *
+              (galoisFieldLift p r m x)⁻¹) →
+        S_seq m = ∑ x : GaloisField p (r * m),
+          if false = false ∧ x = 0 then (0 : ℂ) else traceAddChar p (GaloisField p (r * m)) (θ_m x))
+    (hpower_sum : ∀ m : ℕ, 1 ≤ m → S_seq m = -∑ i : Fin 2, α_vec i ^ m)
+    (hm : 1 ≤ m) [Fintype (GaloisField p (r * m))] [DecidableEq (GaloisField p (r * m))]
+    (a_m : GaloisField p (r * m))
+    (ha_m : galoisFieldLift p r m a_m =
+      algebraMap (GaloisField p r) (AlgebraicClosure (GaloisField p r)) a₀) :
+    kloostermanSum (traceAddChar p (GaloisField p (r * m))) 1 a_m =
+      -(α_vec 0 ^ m + α_vec 1 ^ m) := by
+  rw [show α_vec 0 ^ m + α_vec 1 ^ m = ∑ i : Fin 2, α_vec i ^ m from
+      (Fin.sum_univ_two fun i => α_vec i ^ m).symm, ← hpower_sum m hm,
+    hS_ext m hm (fun x => x + a_m * x⁻¹) fun x _ => by
+      simp only [map_add, map_mul, map_inv₀, ha_m]]
+  simpa only [true_and] using (kloostermanSum_one_eq_sum_ite (traceAddChar p _) a_m).symm
+
+private theorem kloostermanSum_ext_eq_galoisField_lift {p : ℕ} [Fact p.Prime]
+    {F E : Type u} [Field F] [Fintype F] [Algebra (ZMod p) F]
+    [Field E] [Fintype E] [DecidableEq E] [Algebra (ZMod p) E] [Algebra F E]
+    [IsScalarTower (ZMod p) F E]
+    (hcard_F : Fintype.card F = p ^ Module.finrank (ZMod p) F)
+    (e₀ : F ≃ₐ[ZMod p] GaloisField p (Module.finrank (ZMod p) F))
+    {a : F} {a_m : GaloisField p (Module.finrank (ZMod p) F * Module.finrank F E)}
+    [Fintype (GaloisField p (Module.finrank (ZMod p) F * Module.finrank F E))]
+    [DecidableEq (GaloisField p (Module.finrank (ZMod p) F * Module.finrank F E))]
+    (ha_m : galoisFieldLift p (Module.finrank (ZMod p) F) (Module.finrank F E) a_m =
+      algebraMap (GaloisField p (Module.finrank (ZMod p) F))
+        (AlgebraicClosure (GaloisField p (Module.finrank (ZMod p) F))) (e₀ a)) :
+    kloostermanSum (traceAddChar p E) 1 (algebraMap F E a) =
+      kloostermanSum (traceAddChar p _) 1 a_m := by
+  let d := Module.finrank (ZMod p) F * Module.finrank F E
+  let F₀ := GaloisField p (Module.finrank (ZMod p) F)
+  let e₁ := GaloisField.algEquivGaloisFieldOfFintype p d
+    (by rw [Module.card_eq_pow_finrank (K := F) (V := E), hcard_F, ← pow_mul])
+  have hmin : minpoly (ZMod p) a_m = minpoly (ZMod p) (e₁ (algebraMap F E a)) := by
+    rw [minpoly.algEquiv_eq, minpoly.algebraMap_eq (algebraMap F E).injective,
+      ← minpoly.algEquiv_eq e₀,
+      ← minpoly.algebraMap_eq (algebraMap F₀ (AlgebraicClosure F₀)).injective, ← ha_m,
+      minpoly.algHom_eq (galoisFieldLift p _ _) (galoisFieldLift p _ _).injective]
+  have : Normal (ZMod p) (GaloisField p d) := by
+    change Normal (ZMod p) (X ^ p ^ d - X : (ZMod p)[X]).SplittingField
+    exact Normal.of_isSplittingField (X ^ p ^ d - X : (ZMod p)[X])
+  obtain ⟨ψ, (hψ : ψ _ = a_m)⟩ := (Normal.minpoly_eq_iff_mem_orbit (GaloisField p d)).mp hmin
+  rw [kloostermanSum_trace_algEquiv (e₁.trans ψ) (algebraMap F E a), AlgEquiv.trans_apply, hψ]
+
 variable (F : Type u) [Field F] [Fintype F] [DecidableEq F]
 
-/-- Carlitz–Weil exact Frobenius eigenvalue factorization of Kloosterman sums over extensions:
-for every `a ≠ 0`, there exist `α, β : ℂ` with `α + β = -K(1, a; traceAddChar p F)` and
-`α * β = |F|` satisfying `‖α‖ = ‖β‖ = √|F|`. -/
+/-- Frobenius eigenvalue factorization of Kloosterman sums over finite field extensions:
+for every `a ≠ 0`, there exist `α, β : ℂ` satisfying the Vieta equations
+`α + β = -K(1, a; traceAddChar p F)` and `α * β = |F|` together with the degree-`n`
+extension-field power-sum formula
+`K(1, algebraMap F E a; traceAddChar p E) = -(α ^ Module.finrank F E + β ^ Module.finrank F E)`
+for every finite field extension `E / F` ([Carlitz1969], §5, (5.2) and (5.5), p. 187), and
+additionally satisfying Weil's root-norm equalities `‖α‖ = ‖β‖ = √|F|` (Weil 1948, deduced here
+from the Stepanov extension-tower bound and pole blowup rather than from Carlitz's power-sum
+recurrence alone). -/
 theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZMod p) F]
     {a : F} (ha : a ≠ 0) :
     ∃ α β : ℂ, α + β = -kloostermanSum (traceAddChar p F) 1 a ∧
       α * β = (Fintype.card F : ℂ) ∧
-      ‖α‖ = Real.sqrt (Fintype.card F) ∧ ‖β‖ = Real.sqrt (Fintype.card F) := by
+      ‖α‖ = Real.sqrt (Fintype.card F) ∧ ‖β‖ = Real.sqrt (Fintype.card F) ∧
+      ∀ (E : Type u) [Field E] [Fintype E] [DecidableEq E] [Algebra (ZMod p) E]
+        [Algebra F E] [IsScalarTower (ZMod p) F E],
+        kloostermanSum (traceAddChar p E) 1 (algebraMap F E a) =
+          -(α ^ Module.finrank F E + β ^ Module.finrank F E) := by
   classical
   obtain ⟨hcard_F, hr_pos⟩ := card_eq_pow_finrank_and_pos p F
   let F₀ := GaloisField p (Module.finrank (ZMod p) F)
@@ -137,7 +205,6 @@ theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZM
     carlitz_frobenius_recurrence hr_pos false (fun z => z + ι₀ a₀ * z⁻¹) fun z => by
       rw [add_pow_char_pow, mul_pow, inv_pow, ← map_pow, ← hcard_F, Fintype.card_congr e₀.toEquiv,
         FiniteField.pow_card]
-  have hM0 : monicDegSum Φ 0 = 1 := by simp [hΦ_one]
   have hM1 : monicDegSum Φ 1 = kloostermanSum (traceAddChar p F₀) 1 a₀ := by
     rw [kloosterman_carlitz_monicDegSum_eq a₀ Φ hΦ_spec le_rfl, ← kloostermanSum_one_eq_sum_ite]
     refine Fintype.sum_equiv ((Equiv.funUnique (Fin 1) F₀).trans (Equiv.neg F₀)) _ _ fun c => ?_
@@ -167,10 +234,8 @@ theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZM
     rw [kloosterman_carlitz_monicDegSum_eq a₀ Φ hΦ_spec (by omega),
       ← (Equiv.piSplitAt ⟨n - 1, by omega⟩ fun _ : Fin n => F₀).symm.sum_comp,
       Fintype.sum_prod_type, sum_comm]
-    have h0_ne : (⟨0, by omega⟩ : Fin n) ≠ ⟨n - 1, by omega⟩ :=
-      Fin.ne_of_val_ne (show 0 ≠ n - 1 by omega)
-    have h1_ne : (⟨1, by omega⟩ : Fin n) ≠ ⟨n - 1, by omega⟩ :=
-      Fin.ne_of_val_ne (show 1 ≠ n - 1 by omega)
+    have h0_ne : (⟨0, by omega⟩ : Fin n) ≠ ⟨n - 1, by omega⟩ := mt Fin.mk.inj (by omega)
+    have h1_ne : (⟨1, by omega⟩ : Fin n) ≠ ⟨n - 1, by omega⟩ := mt Fin.mk.inj (by omega)
     refine sum_eq_zero fun cr _ => ?_
     by_cases hc0 : cr ⟨⟨0, by omega⟩, h0_ne⟩ = 0
     · exact sum_eq_zero fun _ _ => by simp [Equiv.piSplitAt, h0_ne, hc0]
@@ -184,8 +249,8 @@ theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZM
         exact congrArg (traceAddChar p F₀) (by ring),
         ← mul_sum, sum_addChar_mul_left_eq_zero (traceAddChar_ne_one p F₀)
           (neg_ne_zero.mpr one_ne_zero), mul_zero]
-  obtain ⟨α_vec, hPL_fac, hpower_sum⟩ :=
-    exists_frobenius_roots_of_finite_L_poly (D := 2) (monicDegSum Φ) S_seq hM0 hM_ge3 hS_rec
+  obtain ⟨α_vec, hPL_fac, hpower_sum⟩ := exists_frobenius_roots_of_finite_L_poly (D := 2)
+    (monicDegSum Φ) S_seq (by simp [hΦ_one]) hM_ge3 hS_rec
   rw [show (Ico 1 (2 + 1) : Finset ℕ) = {1, 2} by decide, sum_pair (by decide), pow_one,
     Nat.sub_self, pow_zero, mul_one, ← add_assoc, Fin.prod_univ_two] at hPL_fac
   have hvieta_prod : α_vec 0 * α_vec 1 = monicDegSum Φ 2 := by
@@ -201,12 +266,9 @@ theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZM
       let E_m := GaloisField p (Module.finrank (ZMod p) F * m)
       let _ : Fintype E_m := Fintype.ofFinite E_m
       obtain ⟨hcard_Em, hsub_Em⟩ := galoisField_ext_embed_props (p := p) hr_pos (m := m) (by omega)
-      let a_m : E_m := (hsub_Em a₀).choose
-      have ha_m : galoisFieldLift p _ m a_m = ι₀ a₀ := (hsub_Em a₀).choose_spec
-      rw [← norm_neg, ← hpower_sum m (by omega),
-        (hS_ext m (by omega) (fun x => x + a_m * x⁻¹) fun x _ => by
-          simp only [map_add, map_mul, map_inv₀, ha_m]).trans
-          (by simpa only [true_and] using kloostermanSum_one_eq_sum_ite (traceAddChar p E_m) a_m),
+      obtain ⟨a_m, ha_m⟩ := hsub_Em a₀
+      rw [← norm_neg, Fin.sum_univ_two,
+        ← kloostermanSum_of_carlitz_S_seq hS_ext hpower_sum (by omega) a_m ha_m,
         ← show Real.sqrt (Fintype.card E_m) = Real.sqrt (Fintype.card F₀) ^ m by
           rw [Real.sqrt_eq_iff_eq_sq (Nat.cast_nonneg _) (pow_nonneg (Real.sqrt_nonneg _) _),
             hcard_Em, Nat.cast_pow, ← pow_mul, mul_comm m, pow_mul,
@@ -218,8 +280,14 @@ theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZM
     rw [← norm_mul, hvieta_prod, hM2, Complex.norm_natCast, Real.sq_sqrt (Nat.cast_nonneg _)]
   have hα_eq : ‖α_vec 0‖ = Real.sqrt (Fintype.card F₀) := le_antisymm (hall_le 0) <|
     by_contra fun h => by nlinarith only [h, hall_le 1, norm_nonneg (α_vec 0), hprod_norm]
-  exact ⟨α_vec 0, α_vec 1, hvieta_sum.trans (congrArg Neg.neg hM1), hvieta_prod.trans hM2,
-    hα_eq, by nlinarith only [hα_eq, hprod_norm, hsqrt_pos]⟩
+  refine ⟨α_vec 0, α_vec 1, hvieta_sum.trans (congrArg Neg.neg hM1), hvieta_prod.trans hM2,
+    hα_eq, by nlinarith only [hα_eq, hprod_norm, hsqrt_pos], fun E _ _ _ _ _ _ => ?_⟩
+  let _ : Fintype (GaloisField p (Module.finrank (ZMod p) F * Module.finrank F E)) :=
+    Fintype.ofFinite _
+  obtain ⟨a_m, ha_m⟩ := (galoisField_ext_embed_props (p := p) hr_pos
+    (m := Module.finrank F E) Module.finrank_pos).2 a₀
+  rw [kloostermanSum_ext_eq_galoisField_lift hcard_F e₀ ha_m]
+  exact kloostermanSum_of_carlitz_S_seq hS_ext hpower_sum Module.finrank_pos a_m ha_m
 
 /-- Weil's (1948) sharp Kloosterman sum bound `‖K(a, b; F)‖ ≤ 2 √|F|` and `(re K) ^ 2 ≤ 4 |F|`
 over every finite field `F` (including characteristic `2`). -/
@@ -258,7 +326,7 @@ theorem norm_kloostermanSum_le_two_mul_sqrt
             rw [AddChar.mulShift_apply, Units.val_mul, mul_inv_rev, Units.val_mul,
               Units.val_inv_eq_inv_val, Units.val_inv_eq_inv_val, inv_inv, Units.val_mk0]
             exact congrArg (traceAddChar p F) (by field_simp [hu_ne, ha0])).symm
-        obtain ⟨α, β, hsum, _, hα, hβ⟩ := exists_kloosterman_frobenius_roots F (p := p) hc_ne
+        obtain ⟨α, β, hsum, _, hα, hβ, _⟩ := exists_kloosterman_frobenius_roots F (p := p) hc_ne
         rw [hscale, show kloostermanSum (traceAddChar p F) 1 (u ^ 2 * a * b) = -(α + β) by
           linear_combination hsum, norm_neg]
         refine (norm_add_le α β).trans_eq ?_
@@ -270,5 +338,53 @@ theorem norm_kloostermanSum_le_two_mul_sqrt
   linarith
 
 end KloostermanWeil
+
+private example :
+    kloostermanSum (traceAddChar 2 (ZMod 2)) 1 (1 : ZMod 2) = 1 ∧
+      ∀ [Fintype (GaloisField 2 2)] [DecidableEq (GaloisField 2 2)],
+        kloostermanSum (traceAddChar 2 (GaloisField 2 2)) 1
+          (algebraMap (ZMod 2) (GaloisField 2 2) 1) = 3 := by
+  have hK1 : kloostermanSum (traceAddChar 2 (ZMod 2)) 1 (1 : ZMod 2) = 1 := by
+    have hunit : ∀ y : ZMod 2, y ≠ 0 → y = 1 := by decide
+    rw [kloostermanSum, Fintype.sum_eq_single (1 : (ZMod 2)ˣ) fun x hx =>
+      absurd (Units.ext (hunit x x.ne_zero)) hx]
+    have h0 : (1 : ZMod 2) * (1 : (ZMod 2)ˣ) + 1 * ((1⁻¹ : (ZMod 2)ˣ) : ZMod 2) = 0 := by decide
+    rw [h0, (traceAddChar 2 (ZMod 2)).map_zero_eq_one]
+  refine ⟨hK1, fun [Fintype (GaloisField 2 2)] [DecidableEq (GaloisField 2 2)] => ?_⟩
+  obtain ⟨α, β, hsum, hprod, _, _, hext⟩ :=
+    exists_kloosterman_frobenius_roots (ZMod 2) (p := 2) (one_ne_zero : (1 : ZMod 2) ≠ 0)
+  have hK2 := hext (GaloisField 2 2)
+  rw [GaloisField.finrank 2 two_ne_zero] at hK2
+  rw [hK1] at hsum
+  simp only [ZMod.card, Nat.cast_ofNat] at hprod
+  linear_combination hK2 - (α + β - 1) * hsum + 2 * hprod
+
+private example :
+    kloostermanSum (traceAddChar 2 (ZMod 2)) 1 (0 : ZMod 2) = -1 ∧
+      ∀ [Fintype (GaloisField 2 2)] [DecidableEq (GaloisField 2 2)],
+        kloostermanSum (traceAddChar 2 (GaloisField 2 2)) 1
+          (algebraMap (ZMod 2) (GaloisField 2 2) 0) = -1 ∧
+        ¬ ∃ α β : ℂ,
+          α + β = -kloostermanSum (traceAddChar 2 (ZMod 2)) 1 (0 : ZMod 2) ∧
+          α * β = (Fintype.card (ZMod 2) : ℂ) ∧
+          kloostermanSum (traceAddChar 2 (GaloisField 2 2)) 1
+            (algebraMap (ZMod 2) (GaloisField 2 2) 0) =
+            -(α ^ Module.finrank (ZMod 2) (GaloisField 2 2) +
+              β ^ Module.finrank (ZMod 2) (GaloisField 2 2)) := by
+  have hK1 : kloostermanSum (traceAddChar 2 (ZMod 2)) 1 (0 : ZMod 2) = -1 := by
+    rw [kloostermanSum_comm]
+    exact kloostermanSum_zero_left (ZMod 2) (traceAddChar_ne_one 2 (ZMod 2)) one_ne_zero
+  refine ⟨hK1, fun [Fintype (GaloisField 2 2)] [DecidableEq (GaloisField 2 2)] => ?_⟩
+  have hK2 : kloostermanSum (traceAddChar 2 (GaloisField 2 2)) 1
+      (algebraMap (ZMod 2) (GaloisField 2 2) 0) = -1 := by
+    rw [map_zero, kloostermanSum_comm]
+    exact kloostermanSum_zero_left (GaloisField 2 2) (traceAddChar_ne_one 2 (GaloisField 2 2))
+      one_ne_zero
+  refine ⟨hK2, fun ⟨α, β, hsum, hprod, hext⟩ => ?_⟩
+  rw [hK1] at hsum
+  rw [hK2, GaloisField.finrank 2 two_ne_zero] at hext
+  simp only [ZMod.card, Nat.cast_ofNat] at hprod
+  have h4 : (-1 : ℂ) = 3 := by linear_combination hext - (α + β + 1) * hsum + 2 * hprod
+  norm_num at h4
 
 end Cslib.NumberTheory
