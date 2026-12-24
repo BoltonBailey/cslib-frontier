@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Pairing.BDN.Forking
+public import CslibFrontier.Crypto.Computational.Pairing.BDN.Security
 public import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
@@ -29,17 +30,41 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Word-level plain-PK BDN game and strict-PPT two-pass forking co-CDH adversary
 
-This module defines the native word-level plain-public-key BDN multi-signature EUF-CMA game
-(`plainWordEufCmaGame`, `PlainWordEUFCMA`) and the explicit uniform strict-PPT two-pass Coron +
-forking co-CDH reduction (`bdnForkCoCDHAdversary`, `isPPT_bdnForkCoCDHAdversary`) certifying
-`Cslib.Crypto.BDN.forkCoCDHReduction`. The exact `PMF` law equality connecting
-`bdnForkCoCDHAdversary` to `BDN.forkCoCDHReduction` and the asymptotic `CoCDH` security theorem
-live in `CslibFrontier.Crypto.Computational.Pairing.BDN.ForkingSecurity`.
+This module defines the native word-level plain-public-key BDN multi-signature verifier
+(`plainWordAggKey`, `plainWordVerify`), EUF-CMA game (`plainWordEufCmaGame`, `PlainWordEUFCMA`)
+against uniform strict oracle-PPT forgers receiving `(1ⁿ, d, pk)` (`PlainWordForger`,
+`PlainWordForger.IsOraclePPT`, reusing `KoskWordInput` / `encKoskWordInput`), and the explicit
+uniform strict-PPT two-pass Coron + forking co-CDH reduction (`bdnForkCoCDHAdversary`,
+`isPPT_bdnForkCoCDHAdversary`) certifying `Cslib.Crypto.BDN.forkCoCDHReduction`. The exact `PMF`
+law equality connecting `bdnForkCoCDHAdversary` to `BDN.forkCoCDHReduction` and the asymptotic
+`CoCDH` security theorem live in
+`CslibFrontier.Crypto.Computational.Pairing.BDN.ForkingSecurity`.
+
+## Model scope and deviations
+
+This is an unregistered intermediate model step after [BonehDrijversNeven2018], Section 3.1:
+
+* **Duplicate-free key lists**: `plainWordVerify` (like `plainMultiVerify` in `BDN.Wins`) requires
+  `forged.pks` to be non-empty and duplicate-free (`!forged.pks.isEmpty` and `forged.pks.Nodup`)
+  and to consist of canonical `G₁` encodings, in addition to canonical `G₀` membership of
+  `forged.sig` and the pairing equation (whereas the raw algebraic equation `BDN.multiVerify` does
+  not check `L ≠ []` or `L.Nodup`).
+* **Ordered-list `H₁` with full `ZMod q` weights**: `plainWordHandler` keys `H₁` by the ordered
+  list of decoded `G₁` elements and draws weights uniformly from `ZMod (P.G₀.order d)` (including
+  `0`), rather than [BonehDrijversNeven2018]'s short `l₁`-bit weights or set-keyed hash.
+* **Deterministic group schedule**: `PlainWordEUFCMA` fixes a deterministic per-parameter group
+  description schedule `description : ℕ → P.G₀.Desc` (`PMF.pure (description n)`) rather than a
+  randomized group-generation setup algorithm.
 
 ## Main definitions
 
 * `Cslib.Crypto.BDN.WordPlainForgery`, `Cslib.Crypto.BDN.encWordPlainForgery`,
   `Cslib.Crypto.BDN.decWordPlainForgery`: word-level candidate plain-PK BDN forgery.
+* `Cslib.Crypto.BDN.PlainWordForger`, `Cslib.Crypto.BDN.PlainWordForger.IsOraclePPT`: uniform
+  strict oracle-PPT word-level plain-PK BDN forger interface receiving `(1ⁿ, d, pk)` via
+  `encKoskWordInput`.
+* `Cslib.Crypto.BDN.plainWordAggKey`, `Cslib.Crypto.BDN.plainWordVerify`: standalone word-level
+  plain-PK BDN multi-signature key aggregation and verification.
 * `Cslib.Crypto.BDN.plainWordQuery`, `Cslib.Crypto.BDN.plainWordHandler`,
   `Cslib.Crypto.BDN.plainWordEufCmaGame`, `Cslib.Crypto.BDN.PlainWordEUFCMA`: word-level
   plain-public-key BDN EUF-CMA game and asymptotic security notion.
@@ -49,6 +74,8 @@ live in `CslibFrontier.Crypto.Computational.Pairing.BDN.ForkingSecurity`.
 
 ## Main results
 
+* `Cslib.Crypto.BDN.plainWordVerify_eq_true_iff`, `Cslib.Crypto.BDN.plainWordVerify_honest`:
+  exact characterization and honest correctness of `plainWordVerify`.
 * `Cslib.Crypto.BDN.isPPT_bdnForkCoCDHAdversary`: uniform strict-PPT certificate for
   `bdnForkCoCDHAdversary`.
 
@@ -88,6 +115,110 @@ dec_structure encWordPlainForgery decWordPlainForgery : WordPlainForgery where
   msg : Decoder.bits,
   sig : Decoder.bits
 
+/-- A word-level plain-public-key BDN multi-signature forger receiving `(n, d, pk)`, querying the
+native plain-PK BDN channels (`false` = `Sign`, `(true, false :: m)` = `H₀`,
+`(true, true :: req)` = `H₁`), and outputting a `WordPlainForgery`. -/
+abbrev PlainWordForger (P : PairingGroupFamily) : Type :=
+  ℕ → (d : P.G₀.Desc) → List Bool → FunctionOracleComp Bool WordPlainForgery
+
+/-- A word-level plain-PK BDN forger is uniform strict oracle-PPT when one oracle-PPT program
+handles `encKoskWordInput P` (framing `(1ⁿ, d, pk)`) and outputs `encWordPlainForgery`. -/
+@[expose] def PlainWordForger.IsOraclePPT {P : PairingGroupFamily} (A : PlainWordForger P) :
+    Prop :=
+  IsOraclePPTOn (encKoskWordInput P) encWordPlainForgery
+    (fun x => A x.secParam x.groupParameters x.signerPK)
+
+/-- Encoded weighted aggregate key `∑ᵢ w(pkᵢ) • pkᵢ` in `G₁` computed from encoded `G₁` words via
+`P.G₁.smul` and `P.G₁.add`, using the weight map `w : P.G₁.Carrier d → ZMod (P.G₀.order d)` on
+decoded keys. -/
+@[expose] def plainWordAggKey (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (w : P.G₁.Carrier d → ZMod (P.G₀.order d)) : List (List Bool) → List Bool
+  | [] => P.G₁.encode d 0
+  | pkW :: rest =>
+      let weight := (w ((P.decode₁ d pkW).getD 0)).val
+      P.G₁.add (d, P.G₁.smul (d, weight, pkW), plainWordAggKey P d w rest)
+
+private theorem plainWordAggKey_map_encode (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (w : P.G₁.Carrier d → ZMod (P.G₀.order d)) (L : List (P.G₁.Carrier d)) :
+    plainWordAggKey P d w (L.map (P.G₁.encode d)) =
+      P.G₁.encode d (keyAgg (fun pk' _ => w pk') L) := by
+  have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
+  induction L with
+  | nil => simp [plainWordAggKey, keyAgg]
+  | cons u rest ih =>
+      simp only [List.map_cons, plainWordAggKey, P.decode₁_encode, Option.getD_some,
+        P.G₁.smul_encode, ZMod.natCast_zmod_val, ih, P.G₁.add_encode, keyAgg, List.sum_cons]
+
+/-- Standalone word-level plain-public-key BDN multi-signature verifier for a candidate forgery
+`forged`, given group parameters `d`, key-aggregation weight map `w` (representing `H₁(L)`), and
+encoded digest `hWord = P.G₀.encode d h`: checks that `forged.pks` is non-empty, duplicate-free,
+and consists of canonical `G₁` encodings, that `forged.sig` is a canonical `G₀` encoding, and that
+the encoded pairing equation `e(σ, g₁) = e(h, plainWordAggKey P d w forged.pks)` holds. -/
+@[expose] def plainWordVerify (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (w : P.G₁.Carrier d → ZMod (P.G₀.order d)) (hWord : List Bool)
+    (forged : WordPlainForgery) : Bool :=
+  !forged.pks.isEmpty && decide forged.pks.Nodup &&
+    forged.pks.all (fun u => P.isElem₁ (d, u)) &&
+    P.isElem₀ (d, forged.sig) &&
+    decide (P.pairEncoded (d, forged.sig, P.G₁.encode d (P.G₁.generator d)) =
+      P.pairEncoded (d, hWord, plainWordAggKey P d w forged.pks))
+
+/-- Exact characterization of `plainWordVerify` on a canonical digest encoding: it accepts if and
+only if `forged.pks` is the canonical encoding of some `L : List (P.G₁.Carrier d)`, `forged.sig`
+decodes canonically to some `σ ∈ G₀`, and `plainMultiVerify` holds for `(L, h, σ)` under `w`. -/
+theorem plainWordVerify_eq_true_iff (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (w : P.G₁.Carrier d → ZMod (P.G₀.order d)) (h : P.G₀.Carrier d)
+    (forged : WordPlainForgery) :
+    plainWordVerify P d w (P.G₀.encode d h) forged = true ↔
+      ∃ (L : List (P.G₁.Carrier d)) (σ : P.G₀.Carrier d),
+        forged.pks = L.map (P.G₁.encode d) ∧ P.decode₀ d forged.sig = some σ ∧
+          plainMultiVerify (P.pair d) (P.G₁.generator d) (fun pk' _ => w pk') L h σ := by
+  simp only [plainWordVerify, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff,
+    decide_eq_true_eq]
+  constructor
+  · rintro ⟨⟨⟨⟨hne, hnd⟩, hall⟩, helem₀⟩, hpair⟩
+    set L := forged.pks.map fun u => (P.decode₁ d u).getD 0
+    have hmapEnc : L.map (P.G₁.encode d) = forged.pks := by
+      rw [List.map_map]
+      exact (List.map_congr_left fun u hu =>
+        (P.G₁Dec.encode_decode_getD d u (0 : P.G₁.Carrier d)).trans
+          (ite_eq_left (List.all_eq_true.mp hall u hu))).trans (List.map_id forged.pks)
+    obtain ⟨σ, hdec, henc⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem helem₀
+    change P.G₀.Carrier d at σ
+    change P.decode₀ d forged.sig = some σ at hdec
+    change P.G₀.encode d σ = forged.sig at henc
+    rw [← henc, ← hmapEnc, plainWordAggKey_map_encode, P.pairEncoded_encode, P.pairEncoded_encode,
+      (P.GT.encode_injective d).eq_iff] at hpair
+    exact ⟨L, σ, hmapEnc.symm, hdec, by simpa [L] using hne,
+      List.Nodup.of_map (P.G₁.encode d) (hmapEnc.symm ▸ hnd), hpair⟩
+  · rintro ⟨L, σ, hpks, hdec, hne, hnd, hver⟩
+    have henc : forged.sig = P.G₀.encode d σ := P.encode_eq_of_decode₀_eq_some hdec
+    refine ⟨⟨⟨⟨by simp [hpks, hne], hpks ▸ hnd.map (P.G₁.encode_injective d)⟩,
+      List.all_eq_true.mpr fun u hu => ?_⟩, ?_⟩, ?_⟩
+    · rcases List.mem_map.mp (hpks ▸ hu) with ⟨x, _, rfl⟩
+      exact P.G₁Dec.isElem_encode d x
+    · rw [henc]
+      exact P.toDecodableG₀.isElem_encode d σ
+    · rw [henc, hpks, plainWordAggKey_map_encode, P.pairEncoded_encode, P.pairEncoded_encode]
+      exact congrArg (P.GT.encode d) hver
+
+/-- **Correctness of `plainWordVerify`**: an honest weighted BDN multi-signature for a non-empty
+list `sks` with duplicate-free public keys `L = sks.map (· • P.G₁.generator d)` is accepted by
+`plainWordVerify`. -/
+theorem plainWordVerify_honest (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (w : P.G₁.Carrier d → ZMod (P.G₀.order d)) (sks : List (ZMod (P.G₀.order d)))
+    (msg : List Bool) (h : P.G₀.Carrier d)
+    (hne : sks ≠ []) (hnd : (sks.map (· • P.G₁.generator d)).Nodup) :
+    let L := sks.map (· • P.G₁.generator d)
+    plainWordVerify P d w (P.G₀.encode d h)
+      ⟨L.map (P.G₁.encode d), msg,
+        P.G₀.encode d
+          (sks.map fun sk => sign (fun pk' _ => w pk') sk (sk • P.G₁.generator d) L h).sum⟩ =
+      true := by
+  rw [plainWordVerify_eq_true_iff]
+  exact ⟨_, _, rfl, P.decode₀_encode d _,
+    plainMultiVerify_honest (P.pair d) (P.G₁.generator d) (fun pk' _ => w pk') sks h hne hnd⟩
+
 /-- Route a native two-channel word query `(op, word)` into the typed plain-PK BDN oracle
 `BDN.Spec`: channel `false` calls `Sign(word)`, `(true, false :: m)` calls `H₀(m)`,
 `(true, true :: req)` decodes `(pkW, L_ws)` and returns `encNat (H₁(L)(pk')).val`, and
@@ -126,38 +257,38 @@ signing key word `sk` and shared lazy uniform random oracles `H₀` and `H₁`. 
       return (encNat (w.1 pk').val, ⟨st.tab₀, w.2, st.signed⟩)
 
 /-- Word-level plain-public-key BDN multi-signature EUF-CMA game in the random-oracle model:
-samples `(pk, sk)` via `P.G₁.toFamily.schnorrSigKeyGen n d`, runs `forger pk` against
+samples `(pk, sk)` via `P.G₁.toFamily.schnorrSigKeyGen n d`, runs `forger d pk` against
 `plainWordHandler`, evaluates `H₀(forged.msg)` and `H₁(forged.pks)` on the same caches, and
-accepts iff `forged.pks` is duplicate-free, contains `pk`, consists of canonical `G₁` encodings,
-`forged.msg` was never signed, `forged.sig` is a canonical `G₀` encoding, and `multiVerify` holds.
--/
+accepts iff `pk ∈ forged.pks`, `forged.msg` was never signed, and `plainWordVerify` accepts
+`forged` (enforcing non-empty duplicate-free canonical `G₁` keys, canonical `G₀` signature, and
+the pairing equation). -/
 @[expose] noncomputable def plainWordEufCmaGame (P : BiDecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] [Fintype (P.G₁.Carrier d)]
-    (forger : List Bool → FunctionOracleComp Bool WordPlainForgery) : Game := do
+    (forger : P.G₀.Desc → List Bool → FunctionOracleComp Bool WordPlainForgery) : Game := do
   let (pk, sk) ← ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)
-  let (forged, st) ← ProbOracleComp.runWith (plainWordHandler P d sk) (forger pk) ⟨[], [], []⟩
+  let (forged, st) ← ProbOracleComp.runWith (plainWordHandler P d sk) (forger d pk) ⟨[], [], []⟩
   let (hStar, _) ← (ROMSignature.oracle (P.G₀.Carrier d) forged.msg).run st.tab₀
   let typedPks := forged.pks.map fun w => (P.decode₁ d w).getD 0
   let (wStar, _) ←
     (ROMSignature.oracle (P.G₁.Carrier d → ZMod (P.G₀.order d)) typedPks).run st.tab₁
-  return decide forged.pks.Nodup && decide (pk ∈ forged.pks) &&
-    decide (forged.msg ∉ st.signed) &&
-    forged.pks.all (fun w => P.isElem₁ (d, w)) &&
-    P.isElem₀ (d, forged.sig) &&
-    decide (multiVerify (P.pair d) (P.G₁.generator d) (fun pk' _ => wStar pk')
-      typedPks hStar ((P.decode₀ d forged.sig).getD 0))
+  return decide (pk ∈ forged.pks) && decide (forged.msg ∉ st.signed) &&
+    plainWordVerify P d wStar (P.G₀.encode d hStar) forged
 
 /-- **Asymptotic plain-public-key unforgeability of word-level BDN multi-signatures** in the
-random-oracle model against uniform strict oracle-PPT forgers (`IsOraclePPT encWordPlainForgery`),
-over a deterministic per-parameter group schedule `description`. -/
+random-oracle model against uniform strict oracle-PPT forgers receiving `(1ⁿ, d, pk)`
+(`PlainWordForger.IsOraclePPT`, framed via `encKoskWordInput`), over a deterministic per-parameter
+group schedule `description`. Unregistered intermediate step after [BonehDrijversNeven2018],
+Section 3.1: `plainWordVerify` enforces `forged.pks ≠ []` and `forged.pks.Nodup`, `H₁` is keyed by
+the ordered list of decoded `G₁` elements with full `ZMod (P.G₀.order d)` weights (including `0`),
+and `description` is deterministic rather than sampled by a randomized setup algorithm. -/
 @[expose] def PlainWordEUFCMA (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
     [∀ n, Fintype (P.G₀.Carrier (description n))] [∀ n, Fintype (P.G₁.Carrier (description n))] :
     Prop :=
   Game.Indistinguishable
-    (fun (forger : ℕ → List Bool → FunctionOracleComp Bool WordPlainForgery) n =>
+    (fun (forger : PlainWordForger P.toPairingGroupFamily) n =>
       plainWordEufCmaGame P n (description n) (forger n))
     (fun _ _ => PMF.pure false)
-    (IsOraclePPT encWordPlainForgery)
+    PlainWordForger.IsOraclePPT
 
 /-! ### Bridging word-level plain-PK BDN to typed `BDN.eufCmaGame` -/
 
@@ -168,7 +299,9 @@ over a deterministic per-parameter group schedule `description`. -/
   msg := forged.msg
   sig := (P.decode₀ d forged.sig).getD 0
 
-/-- Typed explicit-coin plain-PK BDN forger wrapping a compiled saved-coin native machine. -/
+/-- Typed explicit-coin plain-PK BDN forger wrapping a compiled saved-coin native machine whose
+public input is `encProd P.G₀.encDesc encBits (d, P.G₁.encode d u)` (matching `encKoskWordInput`).
+-/
 @[expose] noncomputable def savedCoinPlainForger (P : BiDecodablePairingGroupFamily)
     (d : P.G₀.Desc) {k : ℕ} {Control : Type}
     (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD n : ℕ) :
@@ -180,7 +313,7 @@ over a deterministic per-parameter group schedule `description`. -/
       OracleComp.interpret (fun req => plainWordQuery P d req.1 req.2)
         (savedRawWordReplay machine
           (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
-          c e keyC keyD (n, P.G₁.encode d u, s))
+          c e keyC keyD (n, encProd P.G₀.encDesc encBits (d, P.G₁.encode d u), s))
 
 private theorem isQueryBounded_plainWordQuery (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (op : Bool) (word : List Bool) :
@@ -205,7 +338,8 @@ theorem callBounded_savedCoinPlainForger (P : BiDecodablePairingGroupFamily)
       (savedCoinBudget c e keyC keyD n) := by
   intro u s
   have hraw := isQueryBounded_savedRawWordReplay machine (plainWordQuery P d)
-    (isQueryBounded_plainWordQuery P d) c e keyC keyD n (P.G₁.encode d u) s
+    (isQueryBounded_plainWordQuery P d) c e keyC keyD n
+    (encProd P.G₀.encDesc encBits (d, P.G₁.encode d u)) s
   rw [savedRawWordReplay_eq_interpret] at hraw
   refine ⟨(isCostBounded_map_iff _ _ _).mpr (hraw.of_le fun q => by
       rcases q with _ | _ | _ <;> simp [signCost]),
@@ -245,33 +379,30 @@ private theorem plainWordHandler_encScalar_eq (P : BiDecodablePairingGroupFamily
 theorem succProbability_plainWordEufCmaGame_le_eufCmaGame
     (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)] [Fintype (P.G₁.Carrier d)]
-    (A : ℕ → List Bool → FunctionOracleComp Bool WordPlainForgery)
+    (A : PlainWordForger P.toPairingGroupFamily)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
     (c e keyC keyD : ℕ)
-    (hkey : ∀ u : P.G₁.Carrier d, (P.G₁.encode d u).length ≤ keyC * (n + 1) ^ keyD)
-    (hrun : ∀ pk, pk.length ≤ keyC * (n + 1) ^ keyD →
+    (hkey : ∀ u : P.G₁.Carrier d,
+      (encProd P.G₀.encDesc encBits (d, P.G₁.encode d u)).length ≤ keyC * (n + 1) ^ keyD)
+    (hrun : ∀ pk, (encProd P.G₀.encDesc encBits (d, pk)).length ≤ keyC * (n + 1) ^ keyD →
       ∀ (Store : Type) (handler : Bool × List Bool → StateT Store PMF (List Bool)) (s : Store),
-        ProbOracleComp.runWith handler (encWordPlainForgery <$> A n pk) s =
+        ProbOracleComp.runWith handler (encWordPlainForgery <$> A n d pk) s =
           (BitString.uniformList (savedCoinBudget c e keyC keyD n)).bind fun coins =>
             ProbOracleComp.runWith handler
               (savedRawWordReplay machine (fun op word => ProbOracleComp.query (op, word))
-                c e keyC keyD (n, pk, coins)) s) :
+                c e keyC keyD (n, encProd P.G₀.encDesc encBits (d, pk), coins)) s) :
     (Game.succProbability (plainWordEufCmaGame P n d (A n)) : ℝ) ≤
       (Game.succProbability (eufCmaGame P.toPairingGroupFamily d
         (savedCoinPlainForger P d machine c e keyC keyD n)) : ℝ) + 1 / 2 ^ n := by
   let body (pkSk : List Bool × List Bool) : Game := do
     let (forged, st) ←
-      ProbOracleComp.runWith (plainWordHandler P d pkSk.2) (A n pkSk.1) ⟨[], [], []⟩
+      ProbOracleComp.runWith (plainWordHandler P d pkSk.2) (A n d pkSk.1) ⟨[], [], []⟩
     let (hStar, _) ← (ROMSignature.oracle (P.G₀.Carrier d) forged.msg).run st.tab₀
     let typedPks := forged.pks.map fun w => (P.decode₁ d w).getD 0
     let (wStar, _) ←
       (ROMSignature.oracle (P.G₁.Carrier d → ZMod (P.G₀.order d)) typedPks).run st.tab₁
-    return decide forged.pks.Nodup && decide (pkSk.1 ∈ forged.pks) &&
-      decide (forged.msg ∉ st.signed) &&
-      forged.pks.all (fun w => P.isElem₁ (d, w)) &&
-      P.isElem₀ (d, forged.sig) &&
-      decide (multiVerify (P.pair d) (P.G₁.generator d) (fun pk' _ => wStar pk')
-        typedPks hStar ((P.decode₀ d forged.sig).getD 0))
+    return decide (pkSk.1 ∈ forged.pks) && decide (forged.msg ∉ st.signed) &&
+      plainWordVerify P d wStar (P.G₀.encode d hStar) forged
   have hclose : CloseTo (plainWordEufCmaGame P n d (A n))
       ((P.G₁.toFamily.schnorrIdealKeyGen d).bind body) ((1 : ℝ≥0) / 2 ^ n : ℝ≥0) :=
     (P.G₁.toFamily.closeTo_schnorrSigKeyGen n d).symm.bind_left body
@@ -312,18 +443,16 @@ theorem succProbability_plainWordEufCmaGame_le_eufCmaGame
       apply h2
       have hwin := h1.symm
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hwin
-      obtain ⟨⟨⟨⟨⟨hnd, hmem⟩, hfresh⟩, hall⟩, _⟩, hver⟩ := hwin
-      have hmapEnc :
-          (forged.pks.map fun w => (P.decode₁ d w).getD 0).map (P.G₁.encode d) = forged.pks := by
-        rw [List.map_map]
-        exact (List.map_congr_left fun w hw =>
-          (P.G₁Dec.encode_decode_getD d w (0 : P.G₁.Carrier d)).trans
-            (ite_eq_left (List.all_eq_true.mp hall w hw))).trans (List.map_id forged.pks)
-      have hmemT : pk ∈ forged.pks.map fun w => (P.decode₁ d w).getD 0 := by
-        rcases List.mem_map.mp (hmapEnc ▸ hmem) with ⟨u, hu, heq⟩
+      obtain ⟨⟨hmem, hfresh⟩, hver⟩ := hwin
+      obtain ⟨L, σ, hpks, hdec, hplain⟩ :=
+        (plainWordVerify_eq_true_iff P d wStar hStar forged).mp hver
+      have htyped : (forged.pks.map fun w => (P.decode₁ d w).getD 0) = L := by
+        simp [hpks, Function.comp_def, P.decode₁_encode]
+      have hmemT : pk ∈ L := by
+        rcases List.mem_map.mp (hpks ▸ hmem) with ⟨u, hu, heq⟩
         exact P.G₁.encode_injective d heq ▸ hu
-      exact (decide_eq_true (⟨List.Nodup.of_map (P.G₁.encode d) (hmapEnc.symm ▸ hnd),
-        hmemT, hfresh, hver⟩ :
+      exact (decide_eq_true (⟨by simpa [decodePlainForgery, htyped] using hmemT, hfresh,
+        by simpa [decodePlainForgery, htyped, hdec] using hplain⟩ :
         Wins (P := P.toPairingGroupFamily) (d := d) pk
           ⟨decodePlainForgery P d forged, hStar, wStar⟩ st.signed)).symm
     all_goals exact zero_le
@@ -676,14 +805,16 @@ theorem cleanG₁_eq_encode (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc
       ⟨st.tab₀, tab₁', st.signed, st.aborted,
         st.count + 1, nq', st.remBank.tail, remAns', wtCache'⟩)
 
-/-- Run the guarded saved-coin native forger against `bdnForkWordStep`. -/
+/-- Run the guarded saved-coin native forger (receiving `(d, pk)` via `encProd P.G₀.encDesc
+encBits`) against `bdnForkWordStep`. -/
 @[expose] noncomputable def bdnForkReplayPass (P : BiDecodablePairingGroupFamily)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
     (c e keyC keyD : ℕ) (caller : BDNForkCaller P.toPairingGroupFamily) :
     ProbComp (List Bool × BDNForkPassState) :=
+  let forgerInput := encProd P.G₀.encDesc encBits (caller.groupParameters, caller.leftOneWord)
   let replayProg : FunctionOracleComp Bool (List Bool) :=
     savedRawWordReplay machine (fun op word => ProbOracleComp.query (op, word))
-      c e keyC keyD (caller.secParam, caller.leftOneWord, caller.forgerCoins)
+      c e keyC keyD (caller.secParam, forgerInput, caller.forgerCoins)
   (replayProg.runState (bdnForkWordStep P caller)).run
     ⟨[], [], [], false, 0, 0, caller.bank, caller.ans, caller.initWtCache⟩
 
@@ -1098,21 +1229,21 @@ private theorem isPPTOn_bdnForkReplayPass (P : BiDecodablePairingGroupFamily)
       (bdnForkReplayPass P machine c e keyC keyD) := by
   unfold bdnForkReplayPass
   let Caller := BDNForkCaller P.toPairingGroupFamily
-  let bankMax (c : Caller) : ℕ :=
+  let bankMax (c : Caller) :=
     (encList encBLSBankSample c.bank).length + (encBLSBankSample ⟨false, 0⟩).length
-  let qLen (c : Caller) : ℕ := (encNat (P.G₀.order c.groupParameters)).length + 1
-  let e₁Len (c : Caller) : ℕ := P.G₁.toFamily.elemLenBound c.groupParameters
+  let qLen (c : Caller) := (encNat (P.G₀.order c.groupParameters)).length + 1
+  let e₁Len (c : Caller) := P.G₁.toFamily.elemLenBound c.groupParameters
   obtain ⟨cS, dS, hlenS⟩ := (show ComputableInPolyTime
       (fun p : P.G₀.Desc × List Bool × List Bool × BLSBankSample =>
         let e := makeTab₀Entry P.toPairingGroupFamily p.1 p.2.1 p.2.2.1 [] p.2.2.2
         (e.hashWord, e.sigWord))
       (encProd P.G₀.encDesc (encProd encBits (encProd encBits encBLSBankSample)))
       (encProd encBits encBits) by realize_ppt [makeTab₀Entry]).polyBounded_length.exists_le
-  let entry₀Bound (c : Caller) : ℕ := cS * (2 * (P.G₀.encDesc c.groupParameters).length +
+  let entry₀Bound (c : Caller) := cS * (2 * (P.G₀.encDesc c.groupParameters).length +
     2 * c.leftZeroWord.length + 2 * c.rightZeroWord.length + bankMax c + 65) ^ dS +
     P.G₀.elemLenBound c.groupParameters + 16
-  let wtValMax (c : Caller) : ℕ := qLen c + (encList encBDNWtEntry c.initWtCache).length
-  let resFinal (c : Caller) (req : List Bool) : ℕ :=
+  let wtValMax (c : Caller) := qLen c + (encList encBDNWtEntry c.initWtCache).length
+  let resFinal (c : Caller) (req : List Bool) :=
     64 * (req.length * (2 * e₁Len c + 4)) + 64 * req.length + 64 * entry₀Bound c + 64 * e₁Len c +
       64 * wtValMax c + 64 * bankMax c + 64 * (encNat c.bank.length).length +
       64 * (encNat c.ans.length).length + 512
@@ -1122,8 +1253,12 @@ private theorem isPPTOn_bdnForkReplayPass (P : BiDecodablePairingGroupFamily)
     (encList encBLSBankSample st.remBank).length ≤ (encList encBLSBankSample c.bank).length ∧
     (encList encNat st.remAns).length ≤ (encList encNat c.ans).length ∧
     (∀ e ∈ st.wtCache, (encNat e.val).length ≤ wtValMax c)
+  let inp (c : Caller) := encProd P.G₀.encDesc encBits (c.groupParameters, c.leftOneWord)
+  have _ : ComputableInPolyTime inp (encBDNForkCaller P.toPairingGroupFamily) encBits :=
+    (show ComputableInPolyTime (fun c : Caller => (c.groupParameters, c.leftOneWord)) _
+      (encProd P.G₀.encDesc encBits) by realize_ppt).encoding_comp
   refine IsOraclePPTOn.isPPTOn_runState (isOraclePPTOn_savedRawWordReplay machine c e keyC keyD)
-    (prepare := fun c : Caller => (c.secParam, c.leftOneWord, c.forgerCoins))
+    (prepare := fun c : Caller => (c.secParam, inp c, c.forgerCoins))
     (by realize_ppt [encReplayInput]) (isPPTOn_bdnForkWordStep P)
     (initial := fun c : Caller => ⟨[], [], [], false, 0, 0, c.bank, c.ans, c.initWtCache⟩)
     (by realize_ppt) invFinal
@@ -1137,18 +1272,16 @@ private theorem isPPTOn_bdnForkReplayPass (P : BiDecodablePairingGroupFamily)
   have hcountStep := length_encNat_add_le state.count 1
   have hsampleLen : (encBLSBankSample (state.remBank.headD ⟨false, 0⟩)).length ≤ bankMax caller :=
     (length_encBLSBankSample_headD_le state.remBank).trans (Nat.add_le_add_right hinv.2.2.1 _)
+  have htab₀Step (m : List Bool) := bdnStepTab₀_bounds P.toPairingGroupFamily
+    caller.groupParameters caller.leftZeroWord caller.rightZeroWord m state.tab₀
+    (state.remBank.headD ⟨false, 0⟩) hlenS hsampleLen hinv.1
   rcases request with ⟨false | true, word⟩
   · simp only [bdnForkWordStep, Bool.not_false, ↓reduceIte] at hres
     supp_cases hres
-    obtain ⟨he, hti, htl⟩ := bdnStepTab₀_bounds P.toPairingGroupFamily caller.groupParameters
-      caller.leftZeroWord caller.rightZeroWord word state.tab₀ (state.remBank.headD ⟨false, 0⟩)
-      hlenS hsampleLen hinv.1
-    have hsigLen : (encList encBits (word :: state.signed)).length ≤
-        (encList encBits state.signed).length + 2 * word.length + 1 := by
-      enc_len [encList_cons, length_delimit]
-    refine ⟨⟨hti, hinv.2.1, htailBank.trans hinv.2.2.1, hinv.2.2.2.1, hinv.2.2.2.2⟩,
+    obtain ⟨he, hti, htl⟩ := htab₀Step word
+    exact ⟨⟨hti, hinv.2.1, htailBank.trans hinv.2.2.1, hinv.2.2.2.1, hinv.2.2.2.2⟩,
       by enc_len [resFinal, entry₀Bound] at he ⊢,
-      by enc_len [encBDNForkPassState_apply, resFinal, entry₀Bound] at htl ⊢⟩
+      by enc_len [encBDNForkPassState_apply, resFinal, entry₀Bound, encList_cons] at htl ⊢⟩
   · rcases word with _ | ⟨false | true, rest⟩
     · simp only [bdnForkWordStep, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
         List.isEmpty_nil] at hres
@@ -1157,10 +1290,8 @@ private theorem isPPTOn_bdnForkReplayPass (P : BiDecodablePairingGroupFamily)
     · simp only [bdnForkWordStep, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
         List.isEmpty_cons, List.headD_cons, Bool.not_false, List.tail_cons] at hres
       supp_cases hres
-      obtain ⟨he, hti, htl⟩ := bdnStepTab₀_bounds P.toPairingGroupFamily caller.groupParameters
-        caller.leftZeroWord caller.rightZeroWord rest state.tab₀ (state.remBank.headD ⟨false, 0⟩)
-        hlenS hsampleLen hinv.1
-      refine ⟨⟨hti, hinv.2.1, htailBank.trans hinv.2.2.1, hinv.2.2.2.1, hinv.2.2.2.2⟩,
+      obtain ⟨he, hti, htl⟩ := htab₀Step rest
+      exact ⟨⟨hti, hinv.2.1, htailBank.trans hinv.2.2.1, hinv.2.2.2.1, hinv.2.2.2.2⟩,
         by enc_len [resFinal, entry₀Bound] at he ⊢,
         by enc_len [encBDNForkPassState_apply, resFinal, entry₀Bound] at htl ⊢⟩
     · simp only [bdnForkWordStep, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
@@ -1168,18 +1299,18 @@ private theorem isPPTOn_bdnForkReplayPass (P : BiDecodablePairingGroupFamily)
       supp_cases hres with ⟨⟨w, wtCache'⟩, hwt, rfl⟩
       have hLLen : (encList encBits (((Decoder.bits.pair Decoder.bits.list).decode rest).2.map
             (cleanG₁ P caller.groupParameters))).length ≤ rest.length * (2 * e₁Len caller + 4) :=
-        (length_encList_le_mul encBits (b := e₁Len caller) (by
-            simpa [Decoder.pair] using
-              (length_decode_list_le (dropDelimited rest)).trans (length_dropDelimited_le rest))
+        (length_encList_le_mul encBits (b := e₁Len caller)
+          (by simpa [Decoder.pair] using
+            (length_decode_list_le (dropDelimited rest)).trans (length_dropDelimited_le rest))
           fun _ hx => (List.mem_map.mp hx).elim fun _ ⟨_, h⟩ => h ▸ length_cleanG₁_le P _ _
         ).trans (Nat.mul_le_mul_left _ (by omega))
       obtain ⟨htab₁Inv, hforkLen, htab₁L, hnqL, hremAnsL⟩ := bdnStepTab₁_bounds caller.leftOneWord
         (P.G₀.order caller.groupParameters) caller.bank.length caller.ans.length
         (P.G₀.prime_order caller.groupParameters).pos _ state hinv.2.1
       obtain ⟨hwL, hwtInv, hwtL⟩ := mem_support_lookupOrSampleWt_bounds P caller.secParam
-        caller.groupParameters caller.leftOneWord caller.bank.length _
-        (cleanG₁ P caller.groupParameters _) state.wtCache hwt (Nat.le_add_right (qLen caller) _)
-        (hforkLen.trans (Nat.le_add_right _ _)) hinv.2.2.2.2 (length_cleanG₁_le P _ _)
+        caller.groupParameters caller.leftOneWord caller.bank.length _ _ state.wtCache hwt
+        (Nat.le_add_right (qLen caller) _) (hforkLen.trans (Nat.le_add_right _ _))
+        hinv.2.2.2.2 (length_cleanG₁_le P _ _)
       have hmulL := Nat.mul_le_mul_right (2 * e₁Len caller + 4) (Nat.le_add_right rest.length 1)
       refine ⟨⟨hinv.1, htab₁Inv, htailBank.trans hinv.2.2.1, hremAnsL.trans hinv.2.2.2.1, hwtInv⟩,
         by enc_len [resFinal, wtValMax, qLen] at hwL ⊢, ?_⟩

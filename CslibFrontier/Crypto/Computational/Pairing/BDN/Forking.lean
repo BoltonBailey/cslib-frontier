@@ -40,10 +40,11 @@ certification and asymptotic plain-public-key unforgeability step live in
 `isPPT_bdnForkCoCDHAdversary`, `CoCDH.plainWordEufCma_bdn`).
 
 In `eufCmaGame`, the adversary receives `pk* = α • g₁` and queries three shared oracles:
-`Sign(m) = α • H₀(m)`, the message hash `H₀ : {0,1}* → G₀`, and the key-aggregation hash
-`H₁ : List G₁ → (G₁ → ZMod q)` (giving weights `a(pk, L) = H₁(L)(pk)`). The adversary wins when
-it outputs a duplicate-free key list `L ∋ pk*`, a fresh message `m* ∉ signed`, and a valid
-multi-signature `σ` (`Wins`).
+`Sign(m) = α • H₀(m)`, the message hash `H₀ : {0,1}* → G₀`, and the ordered-list key-aggregation
+hash `H₁ : List G₁ → (G₁ → ZMod q)` (giving full `ZMod q` weights `a(pk, L) = H₁(L)(pk)`,
+including `0`). The adversary wins when it outputs a key list `L ∋ pk*`, a fresh message
+`m* ∉ signed`, and a multi-signature `σ` accepted by `plainMultiVerify` (which enforces `L ≠ []`,
+`L.Nodup`, and `multiVerify`; `Wins`).
 
 ## Main definitions
 
@@ -162,18 +163,19 @@ structure RunOutput where
   let w ← OracleComp.query (spec := Spec P d) (.inr (.inr forged.pks))
   return ⟨forged, h, w⟩
 
-/-- Winning condition for challenge key `pk` and signed messages `signed`: `forged.pks` is
-duplicate-free and contains `pk`, `forged.msg` was never signed, and `forged.sig` verifies on
-`msgHash` under weights `weights`. -/
+/-- Winning condition for challenge key `pk` and signed messages `signed`: `forged.pks` contains
+`pk`, `forged.msg` was never signed, and `plainMultiVerify` accepts `(forged.pks, msgHash,
+forged.sig)` under weights `weights` (enforcing `forged.pks ≠ []`, `forged.pks.Nodup`, and
+`multiVerify`). -/
 @[expose] def Wins (pk : P.G₁.Carrier d) (out : RunOutput P d) (signed : List (List Bool)) :
     Prop :=
-  out.forged.pks.Nodup ∧ pk ∈ out.forged.pks ∧ out.forged.msg ∉ signed ∧
-    multiVerify (P.pair d) (P.G₁.generator d) (fun pk' _ => out.weights pk')
+  pk ∈ out.forged.pks ∧ out.forged.msg ∉ signed ∧
+    plainMultiVerify (P.pair d) (P.G₁.generator d) (fun pk' _ => out.weights pk')
       out.forged.pks out.msgHash out.forged.sig
 
 instance (pk : P.G₁.Carrier d) (out : RunOutput P d) (signed : List (List Bool)) :
     Decidable (Wins pk out signed) :=
-  inferInstanceAs (Decidable (_ ∧ _ ∧ _ ∧ _))
+  inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 
 variable (P d) in
 /-- State of the plain-public-key BDN ROM game: `H₀` table, `H₁` table, and signed-message log. -/
@@ -892,7 +894,7 @@ private theorem named_data (A : Forger P d) (u₀ : P.G₀.Carrier d) (u₁ : P.
   rw [he] at he'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj he')
   rw [htab] at hw
-  obtain ⟨hn, hm, -, hv⟩ := hwin
+  obtain ⟨hm, -, -, hn, hv⟩ := hwin
   refine ⟨_, w, e.exp, R.1.1, hq, rfl, Option.some.inj hw, hn, hm, hr, ?_, ?_⟩
   · rw [← hev, hh]; exact hv
   · rw [ho, Option.some.inj hw]; simp
@@ -1378,7 +1380,7 @@ private theorem named_of_good (A : Forger P d) (α : Scalar P d) (v₀ : P.G₀.
   have hr0 : eP.exp ≠ 0 := fun h0 => hne (by rw [← hE.1, hr, h0, zero_smul])
   obtain ⟨-, htab⟩ := runAns_bdnRun_final A pk c (ForkCoreState.init, tP) ans
   obtain ⟨-, hlogI, htabI⟩ := logInv_runAns pk (bdnRun A pk c) tP ans
-  obtain ⟨j, hj⟩ := Option.isSome_iff_exists.mp (htabI _ hwin.2.1 (by rw [htab]; rfl))
+  obtain ⟨j, hj⟩ := Option.isSome_iff_exists.mp (htabI _ hwin.1 (by rw [htab]; rfl))
   obtain ⟨w, hqj, -⟩ := hlogI _ _ hj
   change R.1.2.1.log.lookup R.1.1.forged.pks = some j at hj
   change R.2[j]? = some (R.1.1.forged.pks, w) at hqj
@@ -1418,7 +1420,7 @@ private theorem coron_le (pk : P.G₁.Carrier d) {K Qs : ℕ} (coin : PMF Bool) 
     obtain ⟨m, hm, ⟨e', j⟩, hl', rfl⟩ := hmem
     have hm_eq : m = out.forged.msg :=
       hinj _ (List.mem_of_lookup_eq_some hl') _ (List.mem_of_lookup_eq_some hl) rfl
-    exact hW.2.2.1 (hm_eq ▸ hm)
+    exact hW.2.1 (hm_eq ▸ hm)
   have hsub : {v : Fin K → Bool | v ⟨i, hiK⟩ = true ∧ ∀ j ∈ R, v j = false} ⊆
       {cs | Good pk (csF cs) out s.1} := by
     rintro v ⟨hv, hR'⟩

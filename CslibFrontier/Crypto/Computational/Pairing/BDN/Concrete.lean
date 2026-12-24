@@ -24,11 +24,12 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Concrete security, finite-control recovery, and refutations for `Pairing.BDN`
+# Existential finite-control KOSK step, recovery, and concrete refutations for `Pairing.BDN`
 
-Provides existential finite-control saved-coin co-CDH bounds, asymptotic KOSK recovery via
-`Pairing.ControlConcrete`, and `0`-query concrete bounds and `Game.SuccWithin` refutations for the
-intermediate BDN multi-signature models in `CslibFrontier.Crypto.Computational.Pairing.BDN`,
+Provides an intermediate existential finite-control saved-coin co-CDH step, asymptotic KOSK
+recovery via `Pairing.ControlConcrete`, and `0`-query concrete lower bounds and `Game.SuccWithin`
+refutations for the intermediate BDN multi-signature models in
+`CslibFrontier.Crypto.Computational.Pairing.BDN`,
 `CslibFrontier.Crypto.Computational.Pairing.BDN.Security`, and
 `CslibFrontier.Crypto.Computational.Pairing.BDN.Forking`:
 
@@ -44,14 +45,18 @@ intermediate BDN multi-signature models in `CslibFrontier.Crypto.Computational.P
     `CslibFrontier/Crypto/Computational/Pairing/BDN/ForkingSecurity.lean`
     (`bdnForkCoCDHAdversary`, `coCdhGame_bdnForkCoCDHAdversary_eq`, `CoCDH.plainWordEufCma_bdn`),
     while finite-control extraction for plain-public-key BDN is not included here.
-  - `exists_koskWordGame_concrete_le_coCdh` assumes asymptotic `A.IsOraclePPT`, derives the
-    saved-coin native machine budget `savedCoinBudget c e keyC keyD n` and pointwise Coron
-    inequality (with factor `5.44 * (budget + 1)` and `2 ^ (-n)` sampling slack) from
-    `DecodablePairingGroupFamily.exists_wordEufCmaGame_blsNativeROMScheme_le_coCdh` in
+  - `exists_koskWordGame_savedCoin_le_coCdh_of_isOraclePPT` is an intermediate existential step
+    falling short of a concrete `(t, Qs, Qro) ↦ (t', ε')` bound: it assumes asymptotic
+    `A.IsOraclePPT`, derives the saved-coin native machine `(k, Control, machine)`, polynomial
+    parameters `(c, e, keyC, keyD)` (hence `budget := savedCoinBudget c e keyC keyD n`), and
+    pointwise Coron inequality (with factor `5.44 * (budget + 1)` and `2 ^ (-n)` sampling slack)
+    from `DecodablePairingGroupFamily.exists_wordEufCmaGame_blsNativeROMScheme_le_coCdh` in
     `CslibFrontier/Crypto/Computational/Pairing/BLSSecurity.lean`, and extracts a finite-control
-    `ControlProfile` `B` existentially *after* `A` and `description` via
-    `exists_withinControlProfile_of_isPPTOn`; an explicit `(t, q) ↦ B` overhead map from an
-    adversary's finite control/query budget remains open under `#4088` and `#5285`.
+    `ControlProfile` `B` via `exists_withinControlProfile_of_isPPTOn`. Both `(c, e, keyC, keyD)`
+    and `B` are existentially chosen *after* `A` and `description` with no adversary-independent
+    bound from `A`'s runtime, control size, or query counts, so this step cannot yield a fixed-`n`
+    bound or transfer `Game.SuccWithin` from `coCdhGame` to `koskWordGame`; an explicit
+    `(t, Qs, Qro) ↦ (B, budget)` overhead map remains open under `#4088` and `#5285`.
   - `koskWordUnforgeable_of_controlWithin` recovers asymptotic `KoskWordUnforgeable` from concrete
     `PairingGroupFamily.WithinCoCDHControl` hardness via
     `PairingGroupFamily.cocdh_of_controlWithin`.
@@ -77,9 +82,9 @@ intermediate BDN multi-signature models in `CslibFrontier.Crypto.Computational.P
 
 ## Main results
 
-* `Cslib.Crypto.BDN.exists_koskWordGame_concrete_le_coCdh`,
-  `Cslib.Crypto.BDN.koskWordUnforgeable_of_controlWithin`: existential finite-control saved-coin
-  KOSK bound and asymptotic recovery under `PairingGroupFamily.WithinCoCDHControl`.
+* `Cslib.Crypto.BDN.exists_koskWordGame_savedCoin_le_coCdh_of_isOraclePPT`,
+  `Cslib.Crypto.BDN.koskWordUnforgeable_of_controlWithin`: intermediate existential finite-control
+  saved-coin KOSK step and asymptotic recovery under `PairingGroupFamily.WithinCoCDHControl`.
 * `Cslib.Crypto.BDN.isOraclePPT_koskZeroSigWordForger`,
   `Cslib.Crypto.BDN.isQueryBounded_koskZeroSigWordForger`,
   `Cslib.Crypto.BDN.succProbability_koskWordGame_zeroSig_ge`,
@@ -110,17 +115,21 @@ open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.ROMSignature
 open Turing Turing.MultiTapeTM
 open scoped ENNReal NNReal Cslib.Probability.PMF
 
-/-! ### Word-level KOSK concrete saved-coin bound and finite-control recovery -/
+/-! ### Existential finite-control saved-coin KOSK step and asymptotic recovery -/
 
-/-- **Existential finite-control saved-coin KOSK bound**: for every uniform strict oracle-PPT
-word-level KOSK forger `A` and deterministic polynomial-time group description schedule
-`description`, there exist a compiled saved-coin native machine `(k, Control, machine)`, polynomial
-parameters `(c, e, keyC, keyD)`, and a polynomially bounded `ControlProfile` `B` (extracted
-existentially after `A` and `description`) such that `P.blsBankedCoCDHAdversary machine c e keyC
-keyD` satisfies `WithinCoCDHControl P.toPairingGroupFamily n B` at every `n`, and `koskWordGame`
-obeys the pointwise saved-coin Coron bound with factor `5.44 * (budget + 1)` and `2 ^ (-n)`
-sampling slack (`budget := savedCoinBudget c e keyC keyD n`). -/
-theorem exists_koskWordGame_concrete_le_coCdh (P : DecodablePairingGroupFamily)
+/-- **Intermediate existential step (falling short of a concrete `(t, Qs, Qro) ↦ (t', ε')` bound;
+open under `#4088` and `#5285`)**: for every uniform strict oracle-PPT word-level KOSK forger `A`
+and deterministic polynomial-time group description schedule `description`, there exist a compiled
+saved-coin native machine `(k, Control, machine)`, polynomial parameters `(c, e, keyC, keyD)`, and
+a polynomially bounded `ControlProfile` `B` (all existentially chosen *after* both `A` and
+`description`, with no adversary-independent bound from `A`'s running time, control size, or query
+counts) such that `P.blsBankedCoCDHAdversary machine c e keyC keyD` satisfies
+`WithinCoCDHControl P.toPairingGroupFamily n B` at every `n`, and `koskWordGame` obeys the
+pointwise saved-coin Coron inequality with factor `5.44 * (budget + 1)` and `2 ^ (-n)` sampling
+slack (`budget := savedCoinBudget c e keyC keyD n`). Because `(c, e, keyC, keyD)` and `B` depend
+existentially on `A`, this step cannot yield a fixed-`n` concrete bound or transfer
+`Game.SuccWithin` from `coCdhGame` to `koskWordGame`. -/
+theorem exists_koskWordGame_savedCoin_le_coCdh_of_isOraclePPT (P : DecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc} [∀ n, Fintype (P.G₀.Carrier (description n))]
     (hdesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
     {A : KoskWordForger P.toPairingGroupFamily} (hA : A.IsOraclePPT) :
@@ -298,10 +307,11 @@ theorem succProbability_bdnEufCmaGame_zeroSig_eq (P : PairingGroupFamily) (d : P
   have hwin_iff (α γ : ZMod q) (w : P.G₁.Carrier d → ZMod q) :
       Wins (α • P.G₁.generator d) ⟨⟨[α • P.G₁.generator d], [], 0⟩, e₀ γ, w⟩ [] ↔
         α = 0 ∨ γ = 0 ∨ w (α • P.G₁.generator d) = 0 := by
-    simp only [Wins, List.nodup_singleton, List.mem_singleton, List.not_mem_nil, not_false_eq_true,
-      true_and, multiVerify, keyAgg, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
-      add_zero, map_zero, LinearMap.zero_apply, e₀, Equiv.ofBijective_apply, map_smul,
-      LinearMap.smul_apply, P.pair_generator, smul_smul]
+    simp only [Wins, plainMultiVerify, ne_eq, List.cons_ne_nil, List.nodup_singleton,
+      List.mem_singleton, List.not_mem_nil, not_false_eq_true, true_and, multiVerify, keyAgg,
+      List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, map_zero,
+      LinearMap.zero_apply, e₀, Equiv.ofBijective_apply, map_smul, LinearMap.smul_apply,
+      P.pair_generator, smul_smul]
     rw [eq_comm, ← zero_smul (ZMod q) (P.GT.generator d),
       (P.GT.toFamily.smul_generator_injective d).eq_iff, mul_eq_zero, mul_eq_zero]
     tauto

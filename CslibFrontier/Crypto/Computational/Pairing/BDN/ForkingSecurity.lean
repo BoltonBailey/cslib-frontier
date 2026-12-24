@@ -20,6 +20,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.StatisticalDistance.Product
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.SuppCases
@@ -38,14 +39,34 @@ uniform exponents using the lazy weight-oracle representation
 step `CoCDH.plainWordEufCma_bdn` under `PrimeOrderGroupFamily.CoCDH` ([BonehShoup2023], Attack
 Game 15.1 and Definition 15.3, p. 628; after [BonehDrijversNeven2018], Section 3.1).
 
+## Model scope and deviations
+
+`CoCDH.plainWordEufCma_bdn` is an unregistered intermediate asymptotic step after
+[BonehDrijversNeven2018], Section 3.1, and [BonehShoup2023], Sections 13.4.1 and 15.5.1:
+
+* **Forger input**: uniform strict oracle-PPT word forgers (`PlainWordForger.IsOraclePPT`) receive
+  `(1ⁿ, d, pk)` framed via `encKoskWordInput` (matching `bdnForkCoCDHAdversary`, which receives `d`
+  in `CoCDHInput.groupParameters`).
+* **Duplicate-free key lists**: `plainWordVerify` (and typed `plainMultiVerify` in `BDN.Wins`)
+  enforces `forged.pks ≠ []` and `forged.pks.Nodup` in addition to canonical `G₁`/`G₀` membership
+  and the pairing equation, whereas the raw algebraic equation `BDN.multiVerify` alone does not
+  check `L ≠ []` or `L.Nodup`.
+* **Ordered-list `H₁` with full `ZMod q` weights**: `H₁` is keyed by the ordered list of decoded
+  `G₁` elements with full `ZMod (P.G₀.order d)` codomain (including `0`), rather than
+  [BonehDrijversNeven2018]'s short `l₁`-bit weights or set-keyed hash.
+* **Deterministic group schedule**: fixes a deterministic per-parameter group description schedule
+  `description : ℕ → P.G₀.Desc` (`PMF.pure (description n)`) with polynomially bounded encoding
+  lengths, rather than a randomized group-generation setup algorithm.
+
 ## Main results
 
 * `Cslib.Crypto.BDN.coCdhGame_bdnForkCoCDHAdversary_eq`: exact `PMF` law equality equating
   `P.G₀.coCdhGame` on `bdnForkCoCDHAdversary` with `BDN.forkCoCDHReduction` on
   `savedCoinPlainForger` under `sampleDyadicCoin` and `P.G₀.sampleExp`.
 * `Cslib.Crypto.BDN.CoCDH.plainWordEufCma_bdn`: intermediate asymptotic plain-public-key BDN
-  multi-signature unforgeability step (`PlainWordEUFCMA`) under `PrimeOrderGroupFamily.CoCDH`
-  for any deterministic group-description schedule with polynomially bounded encoding lengths.
+  multi-signature unforgeability step (`PlainWordEUFCMA`) against `(1ⁿ, d, pk)`-aware word forgers
+  under `PrimeOrderGroupFamily.CoCDH` for any deterministic group-description schedule with
+  polynomially bounded encoding lengths.
 
 ## References
 
@@ -273,9 +294,9 @@ private def bdnPassGateCond (P : PairingGroupFamily) (d : P.G₀.Desc)
     decide (msgEntry.exp % P.G₀.order d ≠ 0)
 
 private abbrev bdnReplayProg {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
-    (c e keyC keyD n : ℕ) (u₁Word s : List Bool) : OracleComp RawWordSpec (List Bool) :=
+    (c e keyC keyD n : ℕ) (forgerInput s : List Bool) : OracleComp RawWordSpec (List Bool) :=
   savedRawWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
-    c e keyC keyD (n, u₁Word, s)
+    c e keyC keyD (n, forgerInput, s)
 
 private def bdnPassWeightOracle (P : BiDecodablePairingGroupFamily)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
@@ -283,7 +304,8 @@ private def bdnPassWeightOracle (P : BiDecodablePairingGroupFamily)
     (s : List Bool) (bank : List BLSBankSample) (ans : List ℕ)
     (K Q : ℕ) : OracleComp (WtNatSpec P.toPairingGroupFamily d K) BDNForkPureOut := do
   let (rawOut, st₁) ← (OracleComp.interpret (bdnStepWeightOracle P d K Q u₀Word u₁Word v₀Word)
-    (bdnReplayProg machine c e keyC keyD n u₁Word s)).run
+    (bdnReplayProg machine c e keyC keyD n
+      (encProd P.G₀.encDesc encBits (d, u₁Word)) s)).run
       ⟨[], [], [], false, 0, 0, bank, ans⟩
   let q := P.G₀.order d
   let forged := decWordPlainForgery.decode rawOut
@@ -348,7 +370,7 @@ private theorem isQueryBounded_bdnPassWeightOracle (P : BiDecodablePairingGroupF
       IsCostBounded.pure _ 0).mono (by omega)
   refine (IsCostBounded.run_interpret (cost := fun _ => 1) hstep
     (isQueryBounded_savedRawWordReplay machine _ (fun _ _ => IsCostBounded.query _)
-      c e keyC keyD n u₁Word s) _).bind fun ⟨rawOut, st₁⟩ => ?_
+      c e keyC keyD n (encProd P.G₀.encDesc encBits (d, u₁Word)) s) _).bind fun ⟨rawOut, st₁⟩ => ?_
   dsimp only
   split
   · exact (IsCostBounded.pure _ 0).mono (Nat.zero_le _)
@@ -485,7 +507,8 @@ private theorem eval_bdnForkPass_eq_memoize (P : BiDecodablePairingGroupFamily)
     (wtKeyMap P.toPairingGroupFamily caller.groupParameters caller.bank.length key)
   let hPure := bdnStepWeightOracle P caller.groupParameters caller.bank.length caller.ans.length
     caller.leftZeroWord caller.leftOneWord caller.rightZeroWord
-  let prog := bdnReplayProg machine c e keyC keyD caller.secParam caller.leftOneWord
+  let prog := bdnReplayProg machine c e keyC keyD caller.secParam
+    (encProd P.G₀.encDesc encBits (caller.groupParameters, caller.leftOneWord))
     caller.forgerCoins
   have hrri := OracleComp.run_interpret_run_interpret hPure hMemo prog
     ⟨[], [], [], false, 0, 0, caller.bank, caller.ans⟩ (toWtCache caller.initWtCache)
@@ -1098,22 +1121,22 @@ private theorem interpret_pure_bdnPass_post_eq (P : BiDecodablePairingGroupFamil
             beq_iff_eq, (P.GT.encode_injective d).eq_iff] at hver
         · have hfinT : fin = (some j, ⟨wT u₁, eT.exp, (P.decode₀ d forged.sig).getD 0⟩) := by
             simp only [fin, forkFinish, hdec, hlook₀, hlogSome]
-            exact ite_eq_left ⟨⟨hnd, hmem, hfresh, hver⟩, habF, hhash, hexp'⟩
+            exact ite_eq_left ⟨⟨hmem, hfresh, List.ne_nil_of_mem hmem, hnd, hver⟩,
+              habF, hhash, hexp'⟩
           refine ⟨_, OracleComp.interpret_pure _ _,
             by simp [alg, hfinT, validIndex, hjQs, hjQ], fun _ _ => ?_⟩
           simp only [alg, hfinT]
           exact ⟨hpkW, hmsgRel.2.2.2, P.elem₀OrZero_eq_encode d _⟩
         · have halg : alg.1 = none := by
             simp only [alg, fin, forkFinish, hdec, hlook₀, hlogSome]
-            rw [ite_eq_right fun hc => hver hc.1.2.2.2]
+            rw [ite_eq_right fun hc => hver hc.1.2.2.2.2]
             rfl
           exact ⟨_, OracleComp.interpret_pure _ _, by simp [halg], fun _ hj => by simp [halg] at hj⟩
       · have halg : alg.1 = none := by
-          simp only [alg, fin, forkFinish, hdec, hlook₀, hlogSome]
+          simp only [alg, fin, forkFinish, hdec, hlook₀, hlogSome, validIndex]
           split_ifs with hf
-          · simp only [validIndex, Option.bind_some]
-            exact dite_eq_right fun hv => hcond (hcondIff.mpr
-              ⟨hv.2, hv.1, hf.1.1, hf.1.2.1, hf.1.2.2.1, hf.2.1, hf.2.2.1, hf.2.2.2⟩)
+          · exact dite_eq_right fun hv => hcond (hcondIff.mpr
+              ⟨hv.2, hv.1, hf.1.2.2.2.1, hf.1.1, hf.1.2.1, hf.2.1, hf.2.2.1, hf.2.2.2⟩)
           · rfl
         exact ⟨_, OracleComp.interpret_pure _ _, by simp [halg], fun _ hj => by simp [halg] at hj⟩
 
@@ -1146,11 +1169,12 @@ private theorem interpret_pure_bdnPassWeightOracle_eq (P : BiDecodablePairingGro
         oW.sigWord = P.G₀.encode d alg.2.1.2.sig) := by
   intro K Q x h alg
   let budget := savedCoinBudget c e keyC keyD n
+  let inp := encProd P.G₀.encDesc encBits (d, P.G₁.encode d u₁)
   let hT := withSampleList (forkDefaultEntry (d := d)) (forkCoreStep u₁)
   let ansT : List (ZMod (P.G₀.order d)) := ans.map Nat.cast
   obtain ⟨st₁W, hrepEq, hc₁, hnq₁, hrel₁⟩ := passRel_run P d K Q u₀ v₀ u₁ bank ans hbank table
     _ (isQueryBounded_savedRawWordReplay machine _ (fun _ _ => IsCostBounded.query _)
-      c e keyC keyD n (P.G₁.encode d u₁) s)
+      c e keyC keyD n inp s)
     ⟨[], [], [], false, 0, 0, bank, ans⟩ ForkCoreState.init
     (List.ofFn fun t : Fin K => forkProgEntry u₀ v₀ (x t)) []
     (by dsimp only [K, forkK, budget]; omega) (by dsimp only [Q, forkQ, budget]; omega)
@@ -1158,10 +1182,10 @@ private theorem interpret_pure_bdnPassWeightOracle_eq (P : BiDecodablePairingGro
   simp only [List.length_nil, List.drop_zero] at hrepEq
   set r₀ := runWithAnswers (0 : ZMod (P.G₀.order d))
     ((OracleComp.interpret hT (OracleComp.interpret (fun req => plainWordQuery P d req.1 req.2)
-      (bdnReplayProg machine c e keyC keyD n (P.G₁.encode d u₁) s))).run
+      (bdnReplayProg machine c e keyC keyD n inp s))).run
       (ForkCoreState.init, List.ofFn fun t : Fin K => forkProgEntry u₀ v₀ (x t))) ansT
   have hrawLen : r₀.1.1.length ≤ budget :=
-    length_output_savedRawWordReplay_uncond machine c e keyC keyD n (P.G₁.encode d u₁) s _ (by
+    length_output_savedRawWordReplay_uncond machine c e keyC keyD n inp s _ (by
       rw [(OracleComp.map_run_interpret
         (OracleComp.isMonadHom_evalWith (h := fun k => PMF.pure (table k).val)) ..).symm.trans
         (by simpa only [← OracleComp.evalWith_eq_interpret] using hrepEq), PMF.support_pure]
@@ -1188,8 +1212,7 @@ private theorem interpret_pure_bdnPassWeightOracle_eq (P : BiDecodablePairingGro
     (typedPks.map (P.G₁.encode d)) st₂W
   obtain ⟨_, hnq₂, hql₂, hsig₂, hab₂, _, _, _, htab₀₂, _⟩ := hstep₁.2
   have hlook₂ := htab₀₂ forged.msg
-  rw [show lookupTab₀ st₂W.tab₀ forged.msg = some tab0Res.1 from lookupTab₀_bdnStepTab₀_self ..]
-    at hlook₂
+  rw [lookupTab₀_bdnStepTab₀_self] at hlook₂
   rcases htr : r₂.1.2.1.tab₀.lookup forged.msg with _ | ⟨eT, iT⟩ <;> rw [htr] at hlook₂
   · exact hlook₂.elim
   · let fin := forkFinish u₁ v₀ (⟨decodePlainForgery P d forged, r₁.1.1, r₂.1.1⟩, r₂.1.2.1)
@@ -1197,7 +1220,7 @@ private theorem interpret_pure_bdnPassWeightOracle_eq (P : BiDecodablePairingGro
         (forkProgram (savedCoinPlainForger P d machine c e keyC keyD n) u₀ u₁ v₀ (s, x)) ansT =
         (fin, r₀.2 ++ r₁.2 ++ r₂.2) := by
       dsimp only [forkProgram, forkCoreRun, bdnRun, savedCoinPlainForger,
-        fin, r₂, r₁, forged, typedPks, r₀, hT, bdnReplayProg]
+        fin, r₂, r₁, forged, typedPks, r₀, inp, hT, bdnReplayProg]
       rw [runWithAnswers_map, OracleComp.interpret_bind, StateT.run_bind, runWithAnswers_bind,
         OracleComp.interpret_map, StateT.run_map, runWithAnswers_map]
       simp only [interp_norm, StateT.run_bind, StateT.run_pure, runWithAnswers_bind,
@@ -1209,9 +1232,9 @@ private theorem interpret_pure_bdnPassWeightOracle_eq (P : BiDecodablePairingGro
       rw [List.ofFn_getD_eq_map_of_length (f := (Nat.cast : ℕ → ZMod (P.G₀.order d))) 0 hans,
         hrunAlg]
     rw [halg]
+    clear_value r₀
     exact interpret_pure_bdnPass_post_eq P d K budget pksRes.2.2.1 (r₀.2 ++ r₁.2 ++ r₂.2).length
-      u₁ v₀ table forged tab0Res.1 pksRes.1 st₂W r₂.1.2.1 eT iT r₁.1.1 r₂.1.1
-      (r₀.2 ++ r₁.2 ++ r₂.2)
+      u₁ v₀ table forged tab0Res.1 pksRes.1 st₂W r₂.1.2.1 eT iT r₁.1.1 r₂.1.1 _
       (by simpa only [List.length_map] using
         (decWordPlainForgery_pks_length_le r₀.1.1).trans hrawLen)
       (hnq₂.trans hql₂) rfl hsig₂ hab₂ htr hlook₂
@@ -1518,15 +1541,38 @@ private theorem closeTo_coCdhGame_bdnForkCoCDHAdversary_uniform
 
 /-! ### Asymptotic plain-public-key BDN unforgeability from co-CDH -/
 
+private theorem exists_descKeyLenBound_G₁ (P : PairingGroupFamily) (description : ℕ → P.G₀.Desc)
+    (hdescription : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length) :
+    ∃ keyC keyD : ℕ, ∀ n (u : P.G₁.Carrier (description n)),
+      (encProd P.G₀.encDesc encBits (description n, P.G₁.encode (description n) u)).length ≤
+        keyC * (n + 1) ^ keyD := by
+  obtain ⟨c₁, d₁, hpk⟩ := exists_keyLenBound_G₁ P description hdescription
+  obtain ⟨c₀, d₀, hdesc⟩ := polynomiallyBounded_iff_le.mp hdescription
+  obtain ⟨keyC, keyD, hbound⟩ := polynomiallyBounded_iff_le.mp
+    (show PolynomiallyBounded fun n => 2 * (c₀ * (n + 1) ^ d₀) + 2 + c₁ * (n + 1) ^ d₁ by fun_prop)
+  exact ⟨keyC, keyD, fun n u =>
+    (by have := hdesc n; have := hpk n u; enc_len :
+      (encProd P.G₀.encDesc encBits (description n, P.G₁.encode (description n) u)).length ≤
+        2 * (c₀ * (n + 1) ^ d₀) + 2 + c₁ * (n + 1) ^ d₁).trans (hbound n)⟩
+
 /-- Intermediate asymptotic step toward plain-public-key BDN multi-signature unforgeability from
 co-CDH (unregistered step after [BonehDrijversNeven2018], Section 3.1, and [BonehShoup2023],
 Sections 13.4.1 and 15.5.1): over any `BiDecodablePairingGroupFamily`, if
 `P.G₀.CoCDH P.G₁ (fun n => PMF.pure (description n))` holds for a deterministic group schedule
 with polynomially bounded encoding lengths, then `PlainWordEUFCMA P description` holds against
-every uniform strict oracle-PPT word forger. Proved via the certified strict-PPT two-pass Coron +
-forking co-CDH adversary `bdnForkCoCDHAdversary` (`isPPT_bdnForkCoCDHAdversary`), exact `PMF` law
-equality `coCdhGame_bdnForkCoCDHAdversary_eq` with `BDN.forkCoCDHReduction`, and
-`BDN.succProbability_eufCmaGame_le_coCdh_of_coin`. -/
+every uniform strict oracle-PPT word forger receiving `(1ⁿ, d, pk)` via `encKoskWordInput`.
+Proved via the certified strict-PPT two-pass Coron + forking co-CDH adversary
+`bdnForkCoCDHAdversary` (`isPPT_bdnForkCoCDHAdversary`), exact `PMF` law equality
+`coCdhGame_bdnForkCoCDHAdversary_eq` with `BDN.forkCoCDHReduction`, and
+`BDN.succProbability_eufCmaGame_le_coCdh_of_coin`.
+
+Model scope and deviations from [BonehDrijversNeven2018], Section 3.1:
+1. `plainWordVerify` (and typed `plainMultiVerify` in `BDN.Wins`) enforces `forged.pks ≠ []` and
+   `forged.pks.Nodup` (whereas raw `BDN.multiVerify` does not).
+2. `H₁` is keyed by the ordered list of decoded `G₁` elements with full `ZMod (P.G₀.order d)`
+   weights (including `0`), rather than short `l₁`-bit weights or set-keyed hashing.
+3. The group description is a deterministic schedule `PMF.pure (description n)` rather than a
+   randomized group-generation setup algorithm. -/
 theorem CoCDH.plainWordEufCma_bdn (P : BiDecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc}
     [∀ n, Fintype (P.G₀.Carrier (description n))]
@@ -1534,12 +1580,12 @@ theorem CoCDH.plainWordEufCma_bdn (P : BiDecodablePairingGroupFamily)
     (hCoCDH : P.G₀.CoCDH P.G₁ fun n => PMF.pure (description n))
     (hdescription : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length) :
     PlainWordEUFCMA P description := by
-  obtain ⟨keyC, keyD, hkey⟩ := exists_keyLenBound_G₁ P.toPairingGroupFamily description hdescription
+  obtain ⟨keyC, keyD, hkey⟩ :=
+    exists_descKeyLenBound_G₁ P.toPairingGroupFamily description hdescription
   let invOrd (n : ℕ) : ℝ≥0 := (P.G₀.order (description n) : ℝ≥0)⁻¹
   have hinvOrder : Negligible invOrd := hCoCDH.cdh.negligible_inv_order
   refine Game.Indistinguishable.of_negligible_succProbability fun A hA => ?_
-  obtain ⟨k, Control, _, machine, c, e, _, _, hrun⟩ :=
-    hA.exists_savedCoins_of_length_le keyC keyD
+  obtain ⟨k, Control, _, machine, c, e, -, hrun⟩ := hA.exists_savedCoins
   let pAdv (n : ℕ) : ℝ≥0 := Game.succProbability
     (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m))
       (bdnForkCoCDHAdversary P machine c e keyC keyD) n)
@@ -1558,9 +1604,12 @@ theorem CoCDH.plainWordEufCma_bdn (P : BiDecodablePairingGroupFamily)
     let coin := ProbComp.eval (ProbComp.sampleDyadicCoin (budget n) 1)
     have hword := succProbability_plainWordEufCmaGame_le_eufCmaGame P n d A machine c e keyC keyD
       (hkey n) (fun pk hpk Store handler s => by
-        rw [hrun n pk hpk Store handler s]
+        rw [show (encWordPlainForgery <$> A n d pk) = _ from rfl, hrun ⟨n, d, pk⟩ Store handler s,
+          show encKoskWordInput P.toPairingGroupFamily ⟨n, d, pk⟩ =
+            encProd encUnary encBits (n, encProd P.G₀.encDesc encBits (d, pk)) from rfl,
+          ← BitString.uniformList_take (clock_le_savedCoinBudget c e keyC keyD n hpk), PMF.bind_map]
         exact PMF.bind_congr_on_support _ _ _ fun coins _ => by
-          simp only [savedRawWordReplay, ite_eq_left hpk])
+          simp only [savedRawWordReplay, ite_eq_left hpk, Function.comp_def])
     have hfork := succProbability_eufCmaGame_le_coCdh_of_coin
       (savedCoinPlainForger P d machine c e keyC keyD n)
       (callBounded_savedCoinPlainForger P d machine c e keyC keyD n)

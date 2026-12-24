@@ -43,8 +43,9 @@ the algebraic scheme is:
 ## Main definitions
 
 * `Cslib.Crypto.BDN.keyAgg`, `Cslib.Crypto.BDN.sign`, `Cslib.Crypto.BDN.aggregateWeighted`,
-  `Cslib.Crypto.BDN.multiVerify`: algebraic BDN key aggregation, share signing, weighted
-  aggregation, and verification.
+  `Cslib.Crypto.BDN.multiVerify`, `Cslib.Crypto.BDN.plainMultiVerify`: algebraic BDN key
+  aggregation, share signing, weighted aggregation, raw pairing verification, and standalone
+  plain-public-key verification (requiring `L ≠ []` and `L.Nodup`).
 * `Cslib.Crypto.BDN.KoskOutput`, `Cslib.Crypto.BDN.KoskForger`,
   `Cslib.Crypto.BDN.KoskForger.CallBounded`, `Cslib.Crypto.BDN.koskKeys`,
   `Cslib.Crypto.BDN.KoskWins`, `Cslib.Crypto.BDN.koskGame`, `Cslib.Crypto.BDN.koskToBls`:
@@ -53,10 +54,14 @@ the algebraic scheme is:
 
 ## Main results
 
-* `Cslib.Crypto.BDN.multiVerify_honest`, `Cslib.Crypto.BDN.multiVerify_weighted_of_verify`:
-  correctness of honest share aggregation and of weighted aggregation of valid plain signatures.
-* `Cslib.Crypto.BDN.keyAgg_perm`, `Cslib.Crypto.BDN.multiVerify_perm`: permutation invariance of
-  key aggregation and verification.
+* `Cslib.Crypto.BDN.multiVerify_honest`, `Cslib.Crypto.BDN.multiVerify_weighted_of_verify`,
+  `Cslib.Crypto.BDN.plainMultiVerify_honest`,
+  `Cslib.Crypto.BDN.plainMultiVerify_weighted_of_verify`: correctness of honest share aggregation
+  and of weighted aggregation of valid plain signatures for both `multiVerify` and
+  `plainMultiVerify`.
+* `Cslib.Crypto.BDN.keyAgg_perm`, `Cslib.Crypto.BDN.multiVerify_perm`,
+  `Cslib.Crypto.BDN.plainMultiVerify_perm`: permutation invariance of key aggregation and
+  verification.
 * `Cslib.Crypto.BDN.unweighted_rogueKey_attack`: with constant weight `1`, the rogue key
   `pk₂ := β • g₁ - pk₁` makes `β • h` verify for `[pk₁, pk₂]`.
 * `Cslib.Crypto.BDN.uniform_keyAgg`: in a prime-order group `G` of order `q`, for any
@@ -107,7 +112,11 @@ variable {F G₀ G₁ GT : Type*} [CommSemiring F] [AddCommMonoid G₀] [AddComm
 @[expose] def aggregateWeighted (a : G₁ → List G₁ → F) (L : List G₁) (sigs : List G₀) : G₀ :=
   (List.zipWith (fun pk σ => a pk L • σ) L sigs).sum
 
-/-- BDN multi-signature verification for key list `L`: `e(σ, g₁) = e(h, keyAgg a L)`. -/
+/-- Raw algebraic BDN multi-signature pairing equation for key list `L`:
+`e(σ, g₁) = e(h, keyAgg a L)`. This raw equation does **not** check `L ≠ []` or `L.Nodup`
+(it is intentionally shared with `KoskWins`, where `koskKeys` repeats `pk` `mult` times, and is
+trivially satisfied by `L = []` or `L = List.replicate q pk` with `σ = 0`). For standalone
+plain-public-key BDN verification enforcing `L ≠ [] ∧ L.Nodup`, use `plainMultiVerify`. -/
 @[expose] def multiVerify (e : G₀ →ₗ[F] G₁ →ₗ[F] GT) (g₁ : G₁) (a : G₁ → List G₁ → F)
     (L : List G₁) (h σ : G₀) : Prop :=
   e σ g₁ = e h (keyAgg a L)
@@ -115,6 +124,18 @@ variable {F G₀ G₁ GT : Type*} [CommSemiring F] [AddCommMonoid G₀] [AddComm
 instance [DecidableEq GT] (e : G₀ →ₗ[F] G₁ →ₗ[F] GT) (g₁ : G₁) (a : G₁ → List G₁ → F)
     (L : List G₁) (h σ : G₀) : Decidable (multiVerify e g₁ a L h σ) :=
   inferInstanceAs (Decidable (e σ g₁ = e h (keyAgg a L)))
+
+/-- Standalone plain-public-key BDN multi-signature verifier for key list `L`: requires `L` to be
+non-empty and duplicate-free (`L ≠ [] ∧ L.Nodup`) in addition to the raw pairing equation
+`multiVerify e g₁ a L h σ`. -/
+@[expose] def plainMultiVerify (e : G₀ →ₗ[F] G₁ →ₗ[F] GT) (g₁ : G₁) (a : G₁ → List G₁ → F)
+    (L : List G₁) (h σ : G₀) : Prop :=
+  L ≠ [] ∧ L.Nodup ∧ multiVerify e g₁ a L h σ
+
+instance [DecidableEq G₁] [DecidableEq GT] (e : G₀ →ₗ[F] G₁ →ₗ[F] GT) (g₁ : G₁)
+    (a : G₁ → List G₁ → F) (L : List G₁) (h σ : G₀) :
+    Decidable (plainMultiVerify e g₁ a L h σ) :=
+  inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 
 variable (e : G₀ →ₗ[F] G₁ →ₗ[F] GT) (g₁ : G₁)
 
@@ -135,6 +156,15 @@ theorem multiVerify_honest (a : G₁ → List G₁ → F) (sks : List F) (h : G�
     multiVerify e g₁ a (sks.map (· • g₁)) h
       (sks.map fun sk => sign a sk (sk • g₁) (sks.map (· • g₁)) h).sum :=
   pair_sum_honest e g₁ a _ h sks
+
+/-- **Correctness of `plainMultiVerify`** (after [BonehDrijversNeven2018]): honest BDN signature
+shares for a non-empty list `sks` with duplicate-free public keys `sks.map (· • g₁)` satisfy
+`plainMultiVerify`. -/
+theorem plainMultiVerify_honest (a : G₁ → List G₁ → F) (sks : List F) (h : G₀)
+    (hne : sks ≠ []) (hnd : (sks.map (· • g₁)).Nodup) :
+    plainMultiVerify e g₁ a (sks.map (· • g₁)) h
+      (sks.map fun sk => sign a sk (sk • g₁) (sks.map (· • g₁)) h).sum :=
+  ⟨by simpa using hne, hnd, multiVerify_honest e g₁ a sks h⟩
 
 /-- Weighted sums of individually valid signatures pair like the weighted keys. -/
 private theorem pair_sum_weighted (h : G₀) (w : G₁ → F) :
@@ -162,6 +192,16 @@ theorem multiVerify_weighted_of_verify (a : G₁ → List G₁ → F) (L : List 
     multiVerify e g₁ a L h (aggregateWeighted a L sigs) :=
   pair_sum_weighted e g₁ h (fun pk => a pk L) L sigs hlen hv
 
+/-- **Correctness of weighted aggregation for `plainMultiVerify`** (after
+[BonehDrijversNeven2018]): individually valid plain BLS signatures for a non-empty duplicate-free
+key list `L` combine with weights `a(pkᵢ, L)` into a multi-signature accepted by
+`plainMultiVerify`. -/
+theorem plainMultiVerify_weighted_of_verify (a : G₁ → List G₁ → F) (L : List G₁) (h : G₀)
+    (sigs : List G₀) (hne : L ≠ []) (hnd : L.Nodup) (hlen : L.length = sigs.length)
+    (hv : ∀ i (h₁ : i < sigs.length) (h₂ : i < L.length), e sigs[i] g₁ = e h L[i]) :
+    plainMultiVerify e g₁ a L h (aggregateWeighted a L sigs) :=
+  ⟨hne, hnd, multiVerify_weighted_of_verify e g₁ a L h sigs hlen hv⟩
+
 /-- **Order invariance of key aggregation**: permuting `L₁` to `L₂` preserves `keyAgg`, provided
 the weights agree on every key in `L₁`. -/
 theorem keyAgg_perm {a : G₁ → List G₁ → F} {L₁ L₂ : List G₁} (hp : L₁.Perm L₂)
@@ -177,6 +217,16 @@ theorem multiVerify_perm {a : G₁ → List G₁ → F} {L₁ L₂ : List G₁} 
     multiVerify e g₁ a L₁ h σ ↔ multiVerify e g₁ a L₂ h σ := by
   unfold multiVerify
   rw [keyAgg_perm hp ha]
+
+/-- **Order invariance of `plainMultiVerify`**: permuting `L₁` to `L₂` preserves
+`plainMultiVerify` when the weights agree on every key in `L₁`. -/
+theorem plainMultiVerify_perm {a : G₁ → List G₁ → F} {L₁ L₂ : List G₁} (hp : L₁.Perm L₂)
+    (ha : ∀ pk ∈ L₁, a pk L₁ = a pk L₂) (h σ : G₀) :
+    plainMultiVerify e g₁ a L₁ h σ ↔ plainMultiVerify e g₁ a L₂ h σ := by
+  unfold plainMultiVerify
+  have hnil : L₁ ≠ [] ↔ L₂ ≠ [] := by
+    simp only [ne_eq, ← List.length_eq_zero_iff, hp.length_eq]
+  rw [hnil, hp.nodup_iff, multiVerify_perm e g₁ hp ha h σ]
 
 end Algebraic
 
