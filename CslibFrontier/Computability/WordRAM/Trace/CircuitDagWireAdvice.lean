@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.WireExpr
 public import CslibFrontier.Computability.WordRAM.Trace.AdviceRecords
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # The advice substitution of the memory checker as an arithmetic description
@@ -42,6 +43,12 @@ evaluates. `DagWires.adviceSubstSliceExpr` is the substitution for any such slic
   `Probe.adviceTraceCheck`.
 * `DagWires.adviceSubstSliceExpr_inl_lt`: whatever the slice, the substitution reads only input
   wires of the live rows.
+* `DagWires.adviceSubstSliceExpr_eval_eq_of_covered`: if the record of an output lies before the
+  advice rows, after them, or at an advice entry inside a slice, the substitution of that slice
+  agrees there with the substitution of the whole lists.
+* `DagWires.adviceSubstSliceExpr_eval_eq_of_not_advice_row`: if the record of an output lies before
+  or after the advice rows, any two slices agree there.
+* `DagWires.adviceSubstSliceExpr_eval_diff_inr`: where two slices disagree, both give constants.
 -/
 
 @[expose] public section
@@ -221,5 +228,118 @@ theorem adviceSubstSliceExpr_inl_lt (a w adviceLen n base : ℕ) (addrs vals : L
     dsimp only [d] at hmul hx
     omega
   · cases he
+
+/-! ### Moving the slice -/
+
+private theorem recordExpr_inl_div {d a w o p : ℕ} (he : (recordExpr d a w).eval o = .inl p) :
+    p / ((a + w) + 1) = o / ((a + d) + ((a + (w + w)) + 1)) := by
+  dsimp only [recordExpr] at he
+  set RW := (a + d) + ((a + (w + w)) + 1)
+  set raw := (a + w) + 1
+  have hmod : o % RW < RW := Nat.mod_lt o (by omega)
+  rw [← Nat.mod_add_div o RW] at he
+  simp (disch := omega) only [SubstExpr.eval_cond_add_mul, SubstExpr.eval_inp,
+    SubstExpr.eval_bit, SubstExpr.eval_const, eval_digits_add_mul, eval_affine, one_mul,
+    zero_mul] at he
+  split_ifs at he <;> cases he <;> stride_omega
+
+/-- Two slices can differ only where output `o` reads an advice address or value of the raw row
+`o / RW`. A relation that holds on those reads, and on equal values, holds at `o`. -/
+private theorem adviceSubstSliceExpr_eval_rel {a w adviceLen n base₁ base₂ o : ℕ}
+    {addrs₁ vals₁ addrs₂ vals₂ : List ℕ} (R : ℕ ⊕ Bool → ℕ ⊕ Bool → Prop)
+    (same : ∀ x, R x x)
+    (read :
+      let d := Nat.clog 2 (adviceLen + n)
+      let RW := (a + d) + ((a + (w + w)) + 1)
+      let Z := 2 ^ d - (adviceLen + n)
+      let row := o / RW
+      Z ≤ row → row < Z + adviceLen →
+      ∀ (f : WireExpr) (c : ℕ) (g : WireExpr) (j : ℕ), f.eval j = row - Z →
+        R ((SubstExpr.adv base₁ addrs₁ f c g).eval j) ((SubstExpr.adv base₂ addrs₂ f c g).eval j) ∧
+        R ((SubstExpr.adv base₁ vals₁ f c g).eval j) ((SubstExpr.adv base₂ vals₂ f c g).eval j)) :
+    R ((adviceSubstSliceExpr a w adviceLen n base₁ addrs₁ vals₁).eval o)
+      ((adviceSubstSliceExpr a w adviceLen n base₂ addrs₂ vals₂).eval o) := by
+  set d := Nat.clog 2 (adviceLen + n)
+  set RW := (a + d) + ((a + (w + w)) + 1)
+  set raw := (a + w) + 1
+  set Z := 2 ^ d - (adviceLen + n)
+  have hraw : 0 < raw := Nat.succ_pos _
+  simp only [adviceSubstSliceExpr, SubstExpr.eval_bind]
+  cases hr : (recordExpr d a w).eval o with
+  | inr b => exact same _
+  | inl p =>
+    have hdiv : p / raw = o / RW := recordExpr_inl_div hr
+    simp only [Sum.elim_inl, advicePrefixExpr, SubstExpr.eval_cond 0, Nat.mod_zero]
+    split_ifs with h₁ h₂
+    · exact same _
+    · have hlo : Z ≤ o / RW := hdiv ▸ (Nat.le_div_iff_mul_le hraw).2 (le_of_not_gt h₂)
+      have hhi : o / RW < Z + adviceLen := hdiv ▸ (Nat.div_lt_iff_lt_mul hraw).2 h₁
+      set j := p - Z * raw
+      have idx (b : ℕ) (hb : b < raw) :
+          (divE raw).eval (b + raw * (j / raw)) = o / RW - Z := by
+        rw [divE, eval_digits_add_mul hb]
+        simp only [eval_affine, zero_mul, one_mul, Nat.add_zero, j, Nat.mul_comm Z raw,
+          Nat.sub_mul_div, hdiv]
+      have hj := Nat.mod_lt j hraw
+      rw [← Nat.mod_add_div j raw]
+      dsimp only [raw] at hj ⊢
+      simp (disch := omega) only [SubstExpr.eval_cond_add_mul]
+      split_ifs
+      · exact same _
+      · exact (read hlo hhi _ _ _ _ (idx _ (by omega))).1
+      · exact (read hlo hhi _ _ _ _ (idx _ (by omega))).2
+    · exact same _
+
+/-- Let `d = Nat.clog 2 (adviceLen + n)`, let `RW = (a + d) + ((a + (w + w)) + 1)` be the record
+width and `Z = 2 ^ d - (adviceLen + n)` the number of padding rows. Output `o` belongs to record
+`o / RW`, whose input wires all lie in raw row `o / RW`. If that row lies before the advice rows
+(`o / RW < Z`), after them (`Z + adviceLen ≤ o / RW`), or at an advice entry `o / RW - Z` in
+`[base, base + len)`, then output `o` is the same whether the substitution reads the whole advice
+lists or their slice of length `len` from `base`. -/
+theorem adviceSubstSliceExpr_eval_eq_of_covered {a w adviceLen n base len o : ℕ}
+    {addrs vals : List ℕ}
+    (hcov :
+      let d := Nat.clog 2 (adviceLen + n)
+      let RW := (a + d) + ((a + (w + w)) + 1)
+      let Z := 2 ^ d - (adviceLen + n)
+      let row := o / RW
+      row < Z ∨ Z + adviceLen ≤ row ∨ (base ≤ row - Z ∧ row - Z < base + len)) :
+    (adviceSubstSliceExpr a w adviceLen n base
+        ((addrs.drop base).take len) ((vals.drop base).take len)).eval o =
+      (adviceSubstSliceExpr a w adviceLen n 0 addrs vals).eval o := by
+  refine adviceSubstSliceExpr_eval_rel Eq (fun _ => rfl) ?_
+  intro d RW Z row hlo hhi f c g j hj
+  have hidx := (hcov.resolve_left (not_lt.mpr hlo)).resolve_left (not_le.mpr hhi)
+  rw [← hj] at hidx
+  exact ⟨SubstExpr.eval_adv_slice hidx.1 hidx.2, SubstExpr.eval_adv_slice hidx.1 hidx.2⟩
+
+/-- With `d`, `RW` and `Z` as in `adviceSubstSliceExpr_eval_eq_of_covered`, an output `o` whose
+record `o / RW` lies before the advice rows (`o / RW < Z`) or after them
+(`Z + adviceLen ≤ o / RW`) is the same for any two slices. -/
+theorem adviceSubstSliceExpr_eval_eq_of_not_advice_row {a w adviceLen n base₁ base₂ o : ℕ}
+    {addrs₁ vals₁ addrs₂ vals₂ : List ℕ}
+    (hout :
+      let d := Nat.clog 2 (adviceLen + n)
+      let RW := (a + d) + ((a + (w + w)) + 1)
+      let Z := 2 ^ d - (adviceLen + n)
+      let row := o / RW
+      row < Z ∨ Z + adviceLen ≤ row) :
+    (adviceSubstSliceExpr a w adviceLen n base₁ addrs₁ vals₁).eval o =
+      (adviceSubstSliceExpr a w adviceLen n base₂ addrs₂ vals₂).eval o := by
+  refine adviceSubstSliceExpr_eval_rel Eq (fun _ => rfl) ?_
+  intro _ _ _ _ hlo hhi
+  exact hout.elim (fun h => absurd hlo (not_le.mpr h)) fun h => absurd h (not_le.mpr hhi)
+
+/-- If two slices give different values at output `o`, both values are constants. -/
+theorem adviceSubstSliceExpr_eval_diff_inr {a w adviceLen n base₁ base₂ o : ℕ}
+    {addrs₁ vals₁ addrs₂ vals₂ : List ℕ}
+    (hne : (adviceSubstSliceExpr a w adviceLen n base₁ addrs₁ vals₁).eval o ≠
+      (adviceSubstSliceExpr a w adviceLen n base₂ addrs₂ vals₂).eval o) :
+    (∃ b₁, (adviceSubstSliceExpr a w adviceLen n base₁ addrs₁ vals₁).eval o = .inr b₁) ∧
+      ∃ b₂, (adviceSubstSliceExpr a w adviceLen n base₂ addrs₂ vals₂).eval o = .inr b₂ := by
+  refine adviceSubstSliceExpr_eval_rel
+    (fun x y => x ≠ y → (∃ b, x = .inr b) ∧ ∃ b, y = .inr b) (fun _ h => (h rfl).elim) ?_ hne
+  intro _ _ _ _ _ _ _ _ _ _ _
+  exact ⟨fun _ => ⟨⟨_, rfl⟩, _, rfl⟩, fun _ => ⟨⟨_, rfl⟩, _, rfl⟩⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.DagWires

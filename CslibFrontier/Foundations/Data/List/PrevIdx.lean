@@ -22,6 +22,8 @@ searches for multiple keys.
 * `listPrevIdx?_eq_some_iff` characterizes a hit by maximality.
 * `listPrevIdx?_append` reduces a concatenation to its two blocks.
 * `listPrevIdx?_any_mem` combines searches for individual keys.
+* `listPrevIdx?_eq_of_forall_hit_le`: two searches before the same cutoff agree if each match
+  before the cutoff in one list is followed, before the cutoff, by a match in the other.
 * `listPrevIdx?_flatMap_range` searches selected blocks and translates their indices.
 * `listPrevIdx?_append_beq` and `listPrevIdx?_map_beq` search for a key in a concatenation and
   through a renaming.
@@ -140,6 +142,24 @@ theorem listPrevIdx?_congr {l : List α} {P Q : α → Bool} {k : ℕ}
   simp only [exists_mem_listPrevIdx?_iff]
   exact exists_congr fun j => and_congr_right fun _ => and_congr_right fun _ =>
     exists_congr fun w => and_congr_right fun hw => by rw [h w (List.mem_of_getElem? hw)]
+
+/-- Two searches before the same cutoff have the same answer if each match before the cutoff in
+one list is followed, before the cutoff, by a match in the other. -/
+theorem listPrevIdx?_eq_of_forall_hit_le {l₁ l₂ : List α} {P₁ P₂ : α → Bool} {k : ℕ}
+    (h₁₂ : ∀ j < k, (∃ x, l₁[j]? = some x ∧ P₁ x = true) →
+      ∃ i, j ≤ i ∧ i < k ∧ ∃ y, l₂[i]? = some y ∧ P₂ y = true)
+    (h₂₁ : ∀ j < k, (∃ y, l₂[j]? = some y ∧ P₂ y = true) →
+      ∃ i, j ≤ i ∧ i < k ∧ ∃ x, l₁[i]? = some x ∧ P₁ x = true) :
+    listPrevIdx? l₁ P₁ k = listPrevIdx? l₂ P₂ k := by
+  refine ForMathlib.Option.eq_of_exists_mem_ge_iff fun a => ?_
+  simp only [exists_mem_listPrevIdx?_iff]
+  constructor
+  · rintro ⟨j, haj, hj, hit⟩
+    obtain ⟨i, hji, hi, hit⟩ := h₁₂ j hj hit
+    exact ⟨i, haj.trans hji, hi, hit⟩
+  · rintro ⟨j, haj, hj, hit⟩
+    obtain ⟨i, hji, hi, hit⟩ := h₂₁ j hj hit
+    exact ⟨i, haj.trans hji, hi, hit⟩
 
 /-- Searching a mapped list is searching the original list for the pulled-back predicate. -/
 theorem listPrevIdx?_map {β : Type*} (f : α → β) (l : List α) (P : β → Bool) (k : ℕ) :

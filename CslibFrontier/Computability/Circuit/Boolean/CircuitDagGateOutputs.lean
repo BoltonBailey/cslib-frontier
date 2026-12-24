@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagCache
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagRealizes
 import CslibFrontier.Computability.Circuit.Boolean.BalancedLookup
 
@@ -19,6 +20,10 @@ lets an input search skip the outputs of the certified subcircuit. A false entry
 `Dag.allGates_spec` uses topological order and the arity agreements of the combining nodes.
 For raw codes it proves only the lower bound on output indices. A separate upper bound is
 needed to conclude that each output names an existing gate.
+
+Neither `Dag.allGates` nor the counts of `Dag.cache` read the map or the input count of a
+substitution node: `Dag.cache_allGates_eq_of_subst_diff` compares two DAGs whose nodes agree except
+at one index, where both hold substitutions with the same number of outputs.
 -/
 
 @[expose] public section
@@ -223,6 +228,36 @@ theorem allGates_spec {D : Dag W S F}
           exact ih' op (by simp [DagNode.children]) h
       | propagate count =>
         simp [DagNode.eval, dagPropagateCode, DagNode.inputs, two_mul]
+
+/-! ### Tables that ignore substitution maps -/
+
+omit [DagWireMap W] [DagSubstMap S] [DagCodeFamily F] [DagCodeFamilyGates F] in
+private theorem table_eq_of_subst_diff {α : Type*} {D₁ D₂ : Dag W S F}
+    (step : DagNode W S F → (ℕ → α) → α) (junk : α) {i n₁ n₂ m : ℕ} {ρ₁ ρ₂ : S}
+    (hne : ∀ j, j ≠ i → D₁.nodes[j]? = D₂.nodes[j]?)
+    (h₁ : D₁.nodes[i]? = some (.subst n₁ m ρ₁)) (h₂ : D₂.nodes[i]? = some (.subst n₂ m ρ₂))
+    (hstep : step (.subst n₁ m ρ₁) = step (.subst n₂ m ρ₂)) :
+    D₁.table step junk = D₂.table step junk := by
+  have same : D₁.nodes.map step = D₂.nodes.map step := by
+    refine List.ext_getElem? fun j => ?_
+    rw [List.getElem?_map, List.getElem?_map]
+    by_cases hj : j = i
+    · rw [hj, h₁, h₂, Option.map_some, Option.map_some, hstep]
+    · rw [hne j hj]
+  rw [table_eq_foldl, table_eq_foldl, same]
+
+omit [DagWireMap W] [DagSubstMap S] in
+/-- Two DAGs whose nodes agree except at node `i`, where both hold substitutions with the same
+number of outputs, have the same cached counts and the same all-gates table. The substitution maps
+and input counts at `i` may differ. -/
+theorem cache_allGates_eq_of_subst_diff [DagCodeFamilySums F] {D₁ D₂ : Dag W S F}
+    {i n₁ n₂ m : ℕ} {ρ₁ ρ₂ : S} (hne : ∀ j, j ≠ i → D₁.nodes[j]? = D₂.nodes[j]?)
+    (h₁ : D₁.nodes[i]? = some (.subst n₁ m ρ₁)) (h₂ : D₂.nodes[i]? = some (.subst n₂ m ρ₂)) :
+    D₁.cache = D₂.cache ∧ D₁.allGates = D₂.allGates := by
+  refine ⟨?_, table_eq_of_subst_diff _ false hne h₁ h₂ rfl⟩
+  rw [cache, cache, table_eq_of_subst_diff DagNode.sizeStepFast 0 hne h₁ h₂ rfl,
+    table_eq_of_subst_diff DagNode.outputsStepFast 0 hne h₁ h₂ rfl,
+    table_eq_of_subst_diff DagNode.aritySumStepFast 0 hne h₁ h₂ rfl]
 
 end Dag
 
