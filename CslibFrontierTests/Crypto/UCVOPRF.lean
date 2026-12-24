@@ -22,10 +22,12 @@ Concrete boundary and non-vacuity witnesses on the Schnorr prime-order group `d2
    `deliver` no-op, post-registration agreement with `offlineEval`
    (`fvoprf_ready_agrees_with_eval`), multi-step `fvoprf_key_commitment_invariant` witness, and
    `C = {1}` ticket exhaustion (`fvoprf_ticket_conservation`).
-3. `voprfHybridHandle` and DLEQ protocol checks: concrete honest-run correctness
-   (`voprfHonestRun_eval`, `voprfHonestRun_eq_serverEval`), invalid-DLEQ rejection
-   (`voprf_rejects_bad_proof`), identity-element `(1 : ℕ).bits` rejection in `deliverToServer`, and
-   invalid-element rejection in `deliverToClient`.
+3. `voprfHybridHandle` and DLEQ protocol checks: concrete single- and multi-evaluation honest-run
+   correctness (`voprfHonestRun_runWith`, `voprfHonestRun_eval`, `voprfHonestRun_eq_serverEval`),
+   invalid-DLEQ rejection (`voprf_rejects_bad_proof`), `C = ∅` implicit authenticated-channel
+   (`authOk`) tampered/replayed delivery no-ops vs. corrupted-sender admission, identity-element
+   `(1 : ℕ).bits` rejection in `deliverToServer`, and invalid-element rejection in
+   `deliverToClient`.
 4. Concrete UC security bounds and non-vacuity witnesses on `d23`: `prob_isForgingChal_le`,
    `prob_zkCollision_le`, `eval_exec_voprf_of_bothCorrupt`, `advantage_voprf_le_bad`,
    `advantage_voprf_corruptServer_le` (`≤ 1 / 11 < 1`), and
@@ -201,10 +203,81 @@ example :
       (ProbOracleComp.runWith (fixedVOPRFRO schnorrDecodableGroups H₁ H₂ Hchal)
         (voprfHybridHandle schnorrDecodableGroups ∅ (.inl (0, .serverEval [true])) s0) ()).map
         (fun ((out, _), _) => out) :=
-  ⟨voprfHonestRun_eval schnorrDecodableGroups _ _ _ [true] _ rfl (by decide)
+  ⟨voprfHonestRun_eval schnorrDecodableGroups _ _ _ [true] _ (Or.inl rfl) (by decide)
       (schnorrDecodableGroups.generator_ne_zero d23) rfl rfl (by decide),
-    voprfHonestRun_eq_serverEval schnorrDecodableGroups _ _ _ [true] _ rfl (by decide)
+    voprfHonestRun_eq_serverEval schnorrDecodableGroups _ _ _ [true] _ (Or.inl rfl) (by decide)
       (schnorrDecodableGroups.generator_ne_zero d23) rfl rfl (by decide)⟩
+
+-- Positive multi-eval honest-run witness on `d23`: chaining two consecutive `voprfHonestRun`
+-- evaluations (`[true]` from `pubKey := none`, then `[false, true]` from the already-published
+-- `pubKey := some (16 • g)`) yields both expected VOPRF digests with probability `1`.
+example :
+    let H₁ : (d : schnorrDecodableGroups.Desc) → List Bool → schnorrDecodableGroups.Carrier d :=
+      fun d _ => schnorrDecodableGroups.generator d
+    let H₂ : List Bool → List Bool → ℕ := fun x w => x.length + w.length
+    let Hchal : (d : schnorrDecodableGroups.Desc) → DLEQTranscript →
+        ZMod (schnorrDecodableGroups.order d) := fun _ _ => 3
+    let s0 : VOPRFProtoState schnorrDecodableGroups :=
+      { desc := d23, key := 16, pubKey := none, allowed := 0 }
+    let twoRuns := do
+      let (out1, s1) ← voprfHonestRun schnorrDecodableGroups [true] s0
+      let (out2, _) ← voprfHonestRun schnorrDecodableGroups [false, true] s1
+      return (out1, out2)
+    let y1 := H₂ [true] (schnorrDecodableGroups.smul (d23, 16,
+      schnorrDecodableGroups.encode d23 (H₁ d23 [true])))
+    let y2 := H₂ [false, true] (schnorrDecodableGroups.smul (d23, 16,
+      schnorrDecodableGroups.encode d23 (H₁ d23 [false, true])))
+    (ProbOracleComp.runWith (fixedVOPRFRO schnorrDecodableGroups H₁ H₂ Hchal) twoRuns ()).map
+        (fun (res, _) => res) =
+      PMF.pure (some (.value y1), some (.value y2)) := by
+  intro H₁ H₂ Hchal s0 twoRuns y1 y2
+  have h1 := voprfHonestRun_runWith schnorrDecodableGroups H₁ H₂ Hchal [true] s0
+    (Or.inl rfl) (by decide) (schnorrDecodableGroups.generator_ne_zero d23) rfl rfl (by decide)
+  simp only [twoRuns, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, h1, PMF.pure_bind]
+  rw [voprfHonestRun_runWith schnorrDecodableGroups H₁ H₂ Hchal [false, true] _
+    (Or.inr rfl) (by decide) (schnorrDecodableGroups.generator_ne_zero d23) rfl rfl (by decide)]
+  simp only [PMF.pure_bind, PMF.pure_map, s0, y1, y2]
+
+-- Negative/boundary `C = ∅` implicit authenticated-channel witness: valid non-identity tampered
+-- wire messages (`deliverToServer (4 : ℕ).bits` when `blindedMsg = (2 : ℕ).bits`, and
+-- `deliverToClient altResp` when `serverResp = some dummyResp`) as well as single-in-flight replay
+-- (`deliverToServer (2 : ℕ).bits` while `serverResp = some dummyResp`) are silent pure no-ops
+-- under `C = ∅` before querying `H_chal`, whereas the same messages pass admission when the
+-- respective sender is corrupted (`C = {1}` or `C = {0}`).
+example :
+    let sess : ClientSession :=
+      { input := [true], blind := UnitScalar.ofUnit u3, blindedMsg := (2 : ℕ).bits }
+    let altResp : VOPRFServerResp :=
+      { evalElem := (8 : ℕ).bits, proof := { chal := 2, resp := 3 } }
+    let sA : VOPRFProtoState schnorrDecodableGroups :=
+      { desc := d23, key := 5, pubKey := some (2 : ℕ).bits, allowed := 1, used := 0,
+        serverResp := none, clientPending := some sess }
+    let sB : VOPRFProtoState schnorrDecodableGroups :=
+      { sA with serverResp := some dummyResp }
+    voprfHybridHandle schnorrDecodableGroups ∅ (.inr (.deliverToServer (4 : ℕ).bits)) sA =
+      pure (.ack, sA) ∧
+    voprfHybridHandle schnorrDecodableGroups ∅ (.inr (.deliverToClient altResp)) sB =
+      pure (.ack, sB) ∧
+    voprfHybridHandle schnorrDecodableGroups ∅ (.inr (.deliverToServer (2 : ℕ).bits)) sB =
+      pure (.ack, sB) ∧
+    allowVDeliverToServer schnorrDecodableGroups {1} d23 0 1 none
+      (some (2 : ℕ).bits) (4 : ℕ).bits = true ∧
+    allowVDeliverToClient schnorrDecodableGroups {0} d23 (some dummyResp) altResp = true := by
+  have h4 : schnorrDecodableGroups.isElem (d23, (4 : ℕ).bits) = true := by
+    rw [schnorrDecodableGroups_isElem]; decide
+  have h8 : schnorrDecodableGroups.isElem (d23, (8 : ℕ).bits) = true := by
+    rw [schnorrDecodableGroups_isElem]; decide
+  have hne4 : (4 : ℕ).bits ≠ schnorrDecodableGroups.encode d23 0 := by
+    change (4 : ℕ).bits ≠ (1 : ℕ).bits; decide
+  have hne8 : (8 : ℕ).bits ≠ schnorrDecodableGroups.encode d23 0 := by
+    change (8 : ℕ).bits ≠ (1 : ℕ).bits; decide
+  refine ⟨by simp [voprfHybridHandle, allowVDeliverToServer],
+    by simp [voprfHybridHandle, allowVDeliverToClient, dummyResp],
+    by simp [voprfHybridHandle, allowVDeliverToServer],
+    by simp [allowVDeliverToServer, h4, bne_iff_ne.mpr hne4],
+    by simp [allowVDeliverToClient, h8, bne_iff_ne.mpr hne8,
+      show 2 < schnorrDecodableGroups.order d23 by decide,
+      show 3 < schnorrDecodableGroups.order d23 by decide]⟩
 
 -- Concrete invalid-DLEQ rejection instantiating `voprf_rejects_bad_proof`: when `H_chal` returns
 -- `3 ≠ dummyResp.proof.chal = 1`, `deliverToClient dummyResp` leaves state unchanged (`C = {0}`).
@@ -382,11 +455,15 @@ example :
       (Polynomial.C 0 + Polynomial.C 1) ∧
     (voprfReal schnorrDecodableGroups d23Gen out8).PolyBounded
       ((Polynomial.C 0 + Polynomial.C 2 + 1) * (1 + 1) + 1) ∧
+    (voprfHybrid schnorrDecodableGroups d23Gen).PolyBounded
+      (Polynomial.X ^ 2 + Polynomial.C 2) ∧
     (voprfSim schnorrDecodableGroups out8).PolyBounded (Polynomial.C 5) :=
   ⟨fvoprf_polyBounded (Key := List Bool) (outBits := out8) (pGen := Polynomial.C 0)
       (fun _ => by rw [Polynomial.eval_C]; exact .pure _ 0),
     voprfReal_polyBounded schnorrDecodableGroups out8 (pGen := Polynomial.C 0)
       (fun _ => by rw [Polynomial.eval_C]; exact .pure _ 0),
+    voprfHybrid_polyBounded schnorrDecodableGroups (pGen := Polynomial.X ^ 2)
+      (fun _ => .pure _ _),
     voprfSim_polyBounded schnorrDecodableGroups out8⟩
 
 end CslibFrontierTests.Crypto.UCVOPRF

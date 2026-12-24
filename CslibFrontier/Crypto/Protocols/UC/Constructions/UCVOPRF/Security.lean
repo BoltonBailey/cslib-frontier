@@ -15,7 +15,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Concrete UC Security Bounds for Verifiable `2HashDH` VOPRF (RFC 9497 Mode `0x01`)
+# Concrete UC Security Bounds for Verifiable `2HashDH` VOPRF (Adapting RFC 9497 Mode `0x01`)
 
 This module provides **original local-model concrete security bounds** (no cited theorem is
 claimed) instantiating `CslibFrontier.Crypto.Protocols.UC.ConcreteCalls`
@@ -63,6 +63,20 @@ simulator `voprfSim` (`CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.S
   (DH `H₂` / one-more DH queries; DLEQ proofs are simulated faithfully under the simulator's
   registered honest key without `H_chal` programming); computational PPT DH reductions for
   honest-server `2HashDH` remain tracked in `#17987` (Milestones 2 and 5) and `#5293`.
+* **Implicit setup/channels, fixed two-party scope, and RFC 9497 mode `0x01` deviations
+  (see `CslibFrontier/Crypto/Protocols/UC/Constructions/UCVOPRF/Protocol.lean`).**
+  `voprfHybrid` operates in the `fro`-hybrid model with implicit trusted group setup `gen κ` (not
+  `fcrs`), shared non-equivocating write-once `pubKey` (not `freg`), implicit authenticated,
+  single-in-flight, no-replay point-to-point channels when the sender is honest (baked into
+  `allowVDeliverToServer` and `allowVDeliverToClient` rather than `fauth`; under `0 ∈ C` the
+  server-to-client channel is unauthenticated because `authOk = true`), fixed `Fin 2`
+  single-client/single-pending-slot scope (no concurrent honest and corrupted clients sharing a
+  server), and `serverEval` permitted prior to `publishPK`. Material deviations from RFC 9497 mode
+  `0x01`: unbatched single-element DLEQ without `ComputeComposites` or domain-separation tags
+  (DSTs), `hashOut` omitting `desc`/context, and failed DLEQ verification silently dropping while
+  preserving `clientPending` instead of aborting with `VerifyError` (under `0 ∈ C`, allowing
+  retries strengthens a corrupted server and each `deliverToClient` attempt is counted by
+  `voprfChalCost`).
 
 ## Main definitions
 
