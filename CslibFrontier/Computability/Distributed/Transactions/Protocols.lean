@@ -45,18 +45,22 @@ register-state Two-Phase Commit (`2PC`) step
    version order, and committed latest-version reads (intermediate step toward locking theory in
    [Gray1978], locking sections locator not verified). Every `DSGEdge` strictly increases
    `commitPos` and respects `RealTimeOrder`, establishing item-level `IsStrictSerializable H`.
-3. **Fail-Stop Distributed `2PC` + Per-Shard `S2PL` Interface Step (`DistributedTwoPCS2PL`,
-   `distributed_2pc_s2pl_strictSerializable_failStop`):**
-   Over a finite type of shards `Shard` partitioning keys via `shardOf : K → Shard`, each
-   transaction runs an instance of the fail-stop register-state `twoPCLts` from
-   `Cslib.Distributed.AtomicCommit` (directly reusing `twoPC_agreement_failStop`,
-   `twoPC_coord_committed_of_committed_failStop`, and `twoPC_abort_of_vote_no_failStop`, tracking
-   #7289 rather than crash-recovery log replay). Each shard enforces `LocalShardS2PL` against the
-   global interleaved trace `H` (a global-`commitPos` coupling assumption modelling locks held
-   through the `2PC` uncertain phase until the global commit point) and gates local read visibility
-   on its own `2PC` `.commit` decision; `twoPC_coord_committed_of_committed_failStop` derives
-   coordinator commitment from `TwoPCReachable`, lifting per-shard `LocalShardS2PL` to global
-   `IsS2PL` and hence `IsStrictSerializable`.
+3. **Global-Commit-Coupled `2PC` + Per-Shard `SS2PL` Interface Step (`LocalShardS2PL`,
+   `DistributedTwoPCS2PL`, `nonempty_distributedTwoPCS2PL_iff_isS2PL`,
+   `isStrictSerializable_of_globalCommitCoupledShardSS2PL`):**
+   This section is an intermediate global-commit-coupled interface step that falls short of
+   interleaved multi-shard `2PC` + `SS2PL` composition (tracking #7289; not crash-recovery log
+   replay and not an interleaved lock-release / `recvVerdict` composition). Over a finite shard
+   type `Shard`, `DistributedTwoPCS2PL` attaches an independent static `TwoPCReachable` snapshot
+   from `twoPCStart Shard` to each transaction (resetting `alive = Finset.univ` per transaction,
+   leaving `H.Aborted` and `votes` uncoupled from `twoPCState`, and encoding no lock-release or
+   `recvVerdict` timestamps in `H`), while five fields of `LocalShardS2PL` are
+   `shardOf k = s →`-guarded copies of global `IsS2PL` against `H.commitPos` / `H.Committed` and
+   the sixth directly assumes `∀ c_w, H.commitPos w = some c_w → c_w < r`. Consequently, for any
+   `[Nonempty Shard]`, `Nonempty (DistributedTwoPCS2PL Shard H) ↔ IsS2PL H`
+   (`nonempty_distributedTwoPCS2PL_iff_isS2PL`), and
+   `isStrictSerializable_of_globalCommitCoupledShardSS2PL` factors directly through
+   `DistributedTwoPCS2PL.toIsS2PL` and `s2pl_implies_strictSerializable`.
 
 ## Main definitions
 
@@ -64,12 +68,14 @@ register-state Two-Phase Commit (`2PC`) step
   anti-dependency edges `t₁ —rw→ t₂ —rw→ t₃` with commit-order guard `c₃ < c₂ ∧ c₃ ≤ c₁`.
 * `Cslib.Distributed.Transactions.IsS2PL`: Strong Strict / Rigorous Two-Phase Locking protocol
   predicate on a multi-version history.
-* `Cslib.Distributed.Transactions.LocalShardS2PL`: per-shard local Rigorous `2PL` invariant
-  coupled to the global `commitPos` of `H` and gating reads on the shard's `2PC` `.commit`
-  decision.
-* `Cslib.Distributed.Transactions.DistributedTwoPCS2PL`: abstract fail-stop multi-shard
-  `2PC + per-shard S2PL` interface configuration parameterized by
-  `Cslib.Distributed.AtomicCommit.TwoPCReachable`.
+* `Cslib.Distributed.Transactions.LocalShardS2PL`: global-commit-coupled per-shard `SS2PL`
+  interface predicate (not an interleaved lock-release / `recvVerdict` model) guarding global
+  `IsS2PL` clauses on `shardOf k = s` and gating reads on
+  `(twoPCState w).decision s = some .commit`.
+* `Cslib.Distributed.Transactions.DistributedTwoPCS2PL`: global-commit-coupled interface pairing
+  `LocalShardS2PL` with static per-transaction `TwoPCReachable` snapshots (not interleaved
+  multi-shard `2PC` + `SS2PL` composition; logically equivalent to `IsS2PL H` when `Shard` is
+  nonempty).
 
 ## Main results
 
@@ -84,8 +90,12 @@ register-state Two-Phase Commit (`2PC`) step
 * `Cslib.Distributed.Transactions.DistributedTwoPCS2PL.uniformAgreement`,
   `Cslib.Distributed.Transactions.DistributedTwoPCS2PL.not_committed_of_vote_no`: direct atomic
   commitment guarantees inherited from `Cslib.Distributed.AtomicCommit.TwoPhaseCommit`.
-* `Cslib.Distributed.Transactions.distributed_2pc_s2pl_strictSerializable_failStop`: fail-stop
-  multi-shard `2PC + per-shard S2PL` histories satisfy `IsStrictSerializable`.
+* `Cslib.Distributed.Transactions.nonempty_distributedTwoPCS2PL_iff_isS2PL`: exact collapse
+  characterization showing `Nonempty (DistributedTwoPCS2PL Shard H) ↔ IsS2PL H` for any nonempty
+  finite shard type `Shard`.
+* `Cslib.Distributed.Transactions.isStrictSerializable_of_globalCommitCoupledShardSS2PL`:
+  intermediate global-commit-coupled interface step deriving `IsStrictSerializable H` from
+  `DistributedTwoPCS2PL Shard H` via `toIsS2PL` and `s2pl_implies_strictSerializable`.
 
 ## References
 
@@ -355,19 +365,21 @@ theorem s2pl_implies_strictSerializable [DecidableEq T] {H : TxnHistory T K V}
     exact hlt
   · exact commitRank_lt_of_realTimeOrder hrt
 
-/-! ### 3. Fail-Stop Distributed `2PC` + Per-Shard `S2PL` Interface Step -/
+/-! ### 3. Global-Commit-Coupled `2PC` + Per-Shard `SS2PL` Interface Step -/
 
-/-- Local per-shard Strong Strict / Rigorous Two-Phase Locking invariant on shard `s : Shard`:
-* **Global-`commitPos` coupling assumption:** lock intervals on keys owned by `s` (`shardOf k = s`)
-  are stated against the single global `H.commitPos` of the interleaved trace `H` (modelling locks
-  held through the `2PC` uncertain phase until the global commit point, rather than independent
-  per-shard asynchronous commit clocks),
-* intra-transaction read-your-own-writes holds on keys owned by `s`,
-* version order on `s`'s keys respects exclusive-lock handover,
-* a committed transaction reading key `k` (`shardOf k = s`) from `.written w` (`w ≠ t`) observes
-  only writes for which shard `s` locally reached `2PC` decision `.commit`
-  (`(twoPCState w).decision s = some .commit`), with lock release before `r` and final value `v`,
-* non-self reads on `s` see the latest committed version prior to the read. -/
+/-- Global-commit-coupled per-shard `SS2PL` interface predicate (an intermediate interface step
+that falls short of interleaved multi-shard `2PC` + `SS2PL` composition; no lock-release or
+`recvVerdict` timestamps are modeled in `H`):
+* Five of the six fields (`ww_lock_disjoint`, `rw_lock_disjoint`, `local_read_own_write`,
+  `verOrder_of_lock_handover`, `local_read_latest`) are `shardOf k = s →`-guarded copies of the
+  corresponding global `IsS2PL` clauses evaluated directly against `H.commitPos` and `H.Committed`.
+* The sixth field (`local_read_from_shard_committed`) pairs
+  `(twoPCState w).decision s = some .commit` with the direct global-commit ordering hypothesis
+  `∀ c_w, H.commitPos w = some c_w → c_w < r` and `H.FinalWriteVal w k v`.
+
+Consequently, combining `LocalShardS2PL` across shards with static per-transaction `TwoPCReachable`
+snapshots in `DistributedTwoPCS2PL` is logically equivalent to global `IsS2PL H` whenever `Shard`
+is nonempty (`nonempty_distributedTwoPCS2PL_iff_isS2PL`). -/
 structure LocalShardS2PL {Shard : Type*} [DecidableEq T] (H : TxnHistory T K V)
     (shardOf : K → Shard) (twoPCState : T → TwoPCState Shard) (s : Shard) : Prop where
   /-- Exclusive write locks on shard `s` are held until commit and mutually exclusive. -/
@@ -394,9 +406,10 @@ structure LocalShardS2PL {Shard : Type*} [DecidableEq T] (H : TxnHistory T K V)
       H.WritesKey t₁ k → H.commitPos t₁ = some c₁ →
       H.events[w₂]? = some (.write t₂ k v₂) → H.Committed t₂ →
       c₁ < w₂ → H.verOrder k (.written t₁) (.written t₂)
-  /-- Local read visibility on shard `s`: a committed transaction reading `.written w` (`w ≠ t`)
-  on a key of shard `s` only sees `w` after shard `s` locally decided `.commit` in `2PC`, with
-  any global commit of `w` preceding `r` and observing `w`'s final write value. -/
+  /-- Global-commit-coupled read visibility on shard `s`: a committed transaction reading
+  `.written w` (`w ≠ t`) on a key of shard `s` requires `(twoPCState w).decision s = some .commit`,
+  directly assumes `∀ c_w, H.commitPos w = some c_w → c_w < r`, and observes
+  `H.FinalWriteVal w k v`. -/
   local_read_from_shard_committed :
     ∀ (t : T) (r : ℕ) (k : K) (w : T) (v : V),
       shardOf k = s → H.Committed t →
@@ -411,29 +424,34 @@ structure LocalShardS2PL {Shard : Type*} [DecidableEq T] (H : TxnHistory T K V)
       H.WritesKey w k → H.commitPos w = some c_w → c_w < r →
       ¬ H.verOrder k ver (.written w)
 
-/-- Abstract fail-stop distributed `2PC` + per-shard `S2PL` interface step (tracking #7289;
-not crash-recovery log replay) over a finite set of shards `Shard`: each transaction runs a
-fail-stop `twoPCLts` instance from `Cslib.Distributed.AtomicCommit`, the global history commits a
-transaction iff its `2PC` coordinator decided `.commit`, and every shard enforces `LocalShardS2PL`
-holding locks through the `2PC` uncertain phase. Coordinator commitment upon any shard's local
-`.commit` is derived directly from `twoPC_reachable` via
-`twoPC_coord_committed_of_committed_failStop`. -/
+/-- Global-commit-coupled `2PC` + per-shard `SS2PL` interface step (falls short of interleaved
+multi-shard `2PC` + `SS2PL` composition; tracking #7289, not crash-recovery log replay).
+
+Over a finite shard type `Shard`, this structure attaches an un-interleaved static `TwoPCReachable`
+snapshot `twoPCState t` from `twoPCStart Shard` to each transaction `t` (resetting
+`alive = Finset.univ` per transaction, leaving `H.Aborted` and `votes` uncoupled from `twoPCState`,
+and recording no lock-release or `recvVerdict` timestamps in `H`), couples `H.Committed t` to
+`(twoPCState t).decision (coord t) = some .commit`, and asks for `LocalShardS2PL` on each shard.
+For any nonempty finite `Shard`, `Nonempty (DistributedTwoPCS2PL Shard H) ↔ IsS2PL H`
+(`nonempty_distributedTwoPCS2PL_iff_isS2PL`). -/
 structure DistributedTwoPCS2PL (Shard : Type*) [DecidableEq Shard] [Fintype Shard]
     [DecidableEq T] (H : TxnHistory T K V) where
   /-- Key-to-shard partition map. -/
   shardOf : K → Shard
   /-- Designated `2PC` coordinator shard for each transaction. -/
   coord : T → Shard
-  /-- Initial `2PC` shard vote profile for each transaction. -/
+  /-- Initial `2PC` shard vote profile for each transaction (uncoupled from `H.Aborted`). -/
   votes : T → Shard → Vote
-  /-- Reachable `2PC` protocol state for each transaction. -/
+  /-- Independent static per-transaction `2PC` protocol snapshot (each starting from
+  `twoPCStart Shard` with `alive = Finset.univ`). -/
   twoPCState : T → TwoPCState Shard
-  /-- Each transaction's `2PC` state is reachable in `twoPCLts`. -/
+  /-- Each transaction's static `2PC` snapshot is reachable in `twoPCLts` from
+  `twoPCStart Shard`. -/
   twoPC_reachable : ∀ t, TwoPCReachable (coord t) (votes t) (twoPCState t)
-  /-- Global transaction commitment in `H` coincides with coordinator `.commit` in `2PC`. -/
+  /-- Global transaction commitment in `H` coincides with coordinator `.commit` in `twoPCState`. -/
   committed_iff_coord_commit :
     ∀ t, H.Committed t ↔ (twoPCState t).decision (coord t) = some .commit
-  /-- Every shard enforces local `S2PL` holding locks until the `2PC` commit point. -/
+  /-- Every shard satisfies the global-commit-coupled `LocalShardS2PL` predicate. -/
   shard_s2pl : ∀ s : Shard, LocalShardS2PL H shardOf twoPCState s
 
 namespace DistributedTwoPCS2PL
@@ -455,8 +473,10 @@ theorem not_committed_of_vote_no (cfg : DistributedTwoPCS2PL Shard H) {t : T}
   exact twoPC_abort_of_vote_no_failStop (cfg.twoPC_reachable t) hno (cfg.coord t)
     ((cfg.committed_iff_coord_commit t).mp hcom)
 
-/-- Coordinator-commit propagation (`twoPC_coord_committed_of_committed_failStop`) across reachable
-fail-stop `2PC` states lifts per-shard `LocalShardS2PL` to global `IsS2PL H`. -/
+/-- Intermediate global-commit-coupled interface step (not an interleaved multi-shard `2PC` +
+`SS2PL` composition): combining `twoPC_coord_committed_of_committed_failStop` with the
+global-`commitPos` fields of `LocalShardS2PL` recovers global `IsS2PL H`. See
+`nonempty_distributedTwoPCS2PL_iff_isS2PL` for the exact converse when `Shard` is nonempty. -/
 theorem toIsS2PL (cfg : DistributedTwoPCS2PL Shard H) : IsS2PL H where
   ww_lock_disjoint k t₁ t₂ w₁ w₂ v₁ v₂ c₁ c₂ :=
     (cfg.shard_s2pl (cfg.shardOf k)).ww_lock_disjoint k t₁ t₂ w₁ w₂ v₁ v₂ c₁ c₂ rfl
@@ -479,12 +499,62 @@ theorem toIsS2PL (cfg : DistributedTwoPCS2PL Shard H) : IsS2PL H where
 
 end DistributedTwoPCS2PL
 
-/-- **Fail-stop Distributed `2PC` + Per-Shard `S2PL` Strict Serializability** (abstract fail-stop
-interface step tracking #7289, not crash-recovery log replay): if keys are partitioned across
-shards running fail-stop `twoPCLts` (`Cslib.Distributed.AtomicCommit.TwoPhaseCommit`) and every
-shard enforces `LocalShardS2PL` coupled to the global commit point, then the composed multi-shard
-history satisfies item-level `IsStrictSerializable`. -/
-theorem distributed_2pc_s2pl_strictSerializable_failStop {Shard : Type*} [DecidableEq Shard]
+/-- Exact collapse characterization of the global-commit-coupled `DistributedTwoPCS2PL` interface:
+for any nonempty finite shard type `Shard`, `Nonempty (DistributedTwoPCS2PL Shard H)` is logically
+equivalent to global `IsS2PL H`.
+
+In particular, `DistributedTwoPCS2PL` imposes no constraint on `H` beyond single-history
+`IsS2PL H`: given `IsS2PL H`, every committed transaction can be paired with a fault-free
+all-`.yes` committing `2PC` snapshot (`twoPC_failureFree_commit_failStop`) and every uncommitted
+transaction with `twoPCStart Shard` (resetting `alive = Finset.univ` per transaction and leaving
+`H.Aborted` and `votes` uncoupled). -/
+theorem nonempty_distributedTwoPCS2PL_iff_isS2PL {Shard : Type*} [DecidableEq Shard]
+    [Fintype Shard] [Nonempty Shard] [DecidableEq T] {H : TxnHistory T K V} :
+    Nonempty (DistributedTwoPCS2PL Shard H) ↔ IsS2PL H := by
+  classical
+  refine ⟨fun ⟨cfg⟩ => cfg.toIsS2PL, fun hs2pl => ?_⟩
+  let s₀ : Shard := Classical.arbitrary Shard
+  obtain ⟨trCom, stCom, -, hmtrCom, hallCom, -, -⟩ :=
+    twoPC_failureFree_commit_failStop (P := Shard) (votes := fun _ => .yes) s₀ (fun _ => rfl)
+  refine ⟨{
+    shardOf := fun _ => s₀
+    coord := fun _ => s₀
+    votes := fun _ _ => .yes
+    twoPCState := fun t => if H.Committed t then stCom else twoPCStart Shard
+    twoPC_reachable := fun t => by
+      split_ifs
+      · exact ⟨trCom, hmtrCom⟩
+      · exact ⟨[], .refl⟩
+    committed_iff_coord_commit := fun t => by
+      split_ifs with hcom
+      · exact iff_of_true hcom (hallCom s₀)
+      · exact iff_of_false hcom (by simp [twoPCStart, TwoPCState.decision])
+    shard_s2pl := fun s => {
+      ww_lock_disjoint := fun k t₁ t₂ w₁ w₂ v₁ v₂ c₁ c₂ _ =>
+        hs2pl.ww_lock_disjoint k t₁ t₂ w₁ w₂ v₁ v₂ c₁ c₂
+      rw_lock_disjoint := fun k t₁ t₂ r₁ w₂ ver v₁ v₂ c₁ c₂ _ =>
+        hs2pl.rw_lock_disjoint k t₁ t₂ r₁ w₂ ver v₁ v₂ c₁ c₂
+      local_read_own_write := fun k _ => hs2pl.read_own_write k
+      verOrder_of_lock_handover := fun k t₁ t₂ w₂ v₂ c₁ _ =>
+        hs2pl.verOrder_of_lock_handover k t₁ t₂ w₂ v₂ c₁
+      local_read_from_shard_committed := fun t r k w v _ hcom hr hne => by
+        obtain ⟨c_w, hc_w, hlt, hfin⟩ := hs2pl.read_from_committed t r k w v hcom hr hne
+        have hw : H.Committed w := exists_commitPos_iff.mp ⟨c_w, hc_w⟩
+        refine ⟨?_, fun c_w' hc_w' => ?_, hfin⟩
+        · simp only [hw, ↓reduceIte]
+          exact hallCom s
+        · rw [hc_w, Option.some.injEq] at hc_w'
+          exact hc_w' ▸ hlt
+      local_read_latest := fun t r k ver v w c_w _ =>
+        hs2pl.read_latest t r k ver v w c_w } }⟩
+
+/-- Intermediate global-commit-coupled interface step (not an interleaved multi-shard `2PC` +
+`SS2PL` composition and not crash-recovery log replay; tracking #7289): if `H` is well-formed and
+admits a global-commit-coupled `DistributedTwoPCS2PL Shard H` witness (logically equivalent to
+`IsS2PL H` for nonempty `Shard` by `nonempty_distributedTwoPCS2PL_iff_isS2PL`), then `H` satisfies
+item-level `IsStrictSerializable H` via `DistributedTwoPCS2PL.toIsS2PL` and
+`s2pl_implies_strictSerializable`. -/
+theorem isStrictSerializable_of_globalCommitCoupledShardSS2PL {Shard : Type*} [DecidableEq Shard]
     [Fintype Shard] [DecidableEq T] {H : TxnHistory T K V}
     (hwf : H.WellFormed) (cfg : DistributedTwoPCS2PL Shard H) :
     IsStrictSerializable H :=
