@@ -24,20 +24,23 @@ This module provides uniform deterministic polynomial-time (`ComputableInPolyTim
 fair-coin probabilistic polynomial-time (`IsPPTOn`) word-level implementations of the prime-order
 group and batched Chaum–Pedersen DLEQ operations of IRTF RFC 9497 (*Oblivious Pseudorandom Functions
 (OPRFs) Using Prime-Order Groups*, Davidson, Faz-Hernandez, Sullivan, and Wood, December 2023,
-Sections 2.1, 2.2.1-2.2.2, 3.1, and 3.3.1-3.3.3) over a `DecodablePrimeOrderGroupFamily`:
+Sections 2.1, 2.2.1-2.2.2, 3.1, 3.2, and 3.3.1-3.3.3) over a `DecodablePrimeOrderGroupFamily`:
 
-* **Nonzero canonical element validation (`wordCheckNonzero`):** checks both canonical group
-  membership (`F.isElem (d, w)`) and identity-element rejection (`w ≠ F.encode d 0`), realizing
-  RFC 9497's `DeserializeElement` identity check on bit strings.
+* **Nonzero canonical element and server key-pair validation (`wordCheckNonzero`,
+  `wordCheckKeyPair`):** `wordCheckNonzero` checks both canonical group membership
+  (`F.isElem (d, w)`) and identity-element rejection (`w ≠ F.encode d 0`), realizing RFC 9497's
+  `DeserializeElement` identity check on bit strings; `wordCheckKeyPair` (over any
+  `PrimeOrderGroupFamily`) checks that the server secret scalar is nonzero modulo `F.order d` and
+  that `pkWord` matches the canonical public key `sk • g` (IRTF RFC 9497, Sections 2.1 and 3.2).
 * **OPRF / VOPRF blinding, blind evaluation, and unblinding (`wordBlind`, `wordBlindEvaluate`,
   `wordUnblind`):** reuses `Cslib.Crypto.Protocols.OPRF.oprfBlind1Word`, `oprfUnblind1Word`, and
-  `PrimeOrderGroupFamily.sampleNonzeroExp` while enforcing nonzero canonical element checks and
-  nonzero blinding-scalar inversion guards, with exact end-to-end word correctness
-  (`wordUnblind_wordBlindEvaluate_wordBlind`).
+  `PrimeOrderGroupFamily.sampleNonzeroExp` while enforcing nonzero canonical element checks,
+  nonzero server-key validation (`sk % F.order d ≠ 0`), and nonzero blinding-scalar inversion
+  guards, with exact end-to-end word correctness (`wordUnblind_wordBlindEvaluate_wordBlind`).
 * **POPRF tweaked keys and evaluation (`wordPoprfTweakedKey`, `wordPoprfTweakedPK`,
   `wordPoprfBlindEvaluate`):** computes `(sk + h3) % q`, `pk + h3 • g`, and
-  `(sk + h3)⁻¹ • blinded` with explicit zero-tweak (`(sk + h3) % q = 0`) and identity-element
-  abort guards (`none`), proved algebraically faithful
+  `(sk + h3)⁻¹ • blinded` with explicit zero-key (`sk % F.order d = 0`), zero-tweak
+  (`(sk + h3) % q = 0`), and identity-element abort guards (`none`), proved algebraically faithful
   (`wordUnblind_wordPoprfBlindEvaluate_wordBlind`).
 * **Batched Chaum–Pedersen DLEQ word operations (`wordComputeComposites`, `wordDleqCommit`,
   `wordDleqRespond`, `wordDleqReconstruct`, `wordDleqVerify`, `wordDleqSimulate`):** computes
@@ -65,8 +68,9 @@ are tracked separately under `#17987`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.OPRF.RFC9497.WordPPT.wordCheckNonzero`: canonical nonzero group-element
-  membership test on `(d, w)`.
+* `Cslib.Crypto.Protocols.OPRF.RFC9497.WordPPT.wordCheckNonzero`,
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.WordPPT.wordCheckKeyPair`: canonical nonzero group-element
+  membership test and RFC 9497 server key-pair validation (`sk ≠ 0 mod q` and `pkWord = sk • g`).
 * `Cslib.Crypto.Protocols.OPRF.RFC9497.WordPPT.wordBlind`,
   `Cslib.Crypto.Protocols.OPRF.RFC9497.WordPPT.wordBlindEvaluate`,
   `Cslib.Crypto.Protocols.OPRF.RFC9497.WordPPT.wordUnblind`: RFC 9497 `OPRF`/`VOPRF` word-level
@@ -95,8 +99,11 @@ are tracked separately under `#17987`.
 ## Main results
 
 * `Cslib.Crypto.Protocols.OPRF.RFC9497.WordPPT.wordCheckNonzero_eq_true_iff`,
-  `Cslib.Crypto.Protocols.OPRF.RFC9497.WordPPT.computableInPolyTime_wordCheckNonzero`:
-  characterization and polynomial-time certificate for nonzero group-element validation.
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.WordPPT.computableInPolyTime_wordCheckNonzero`,
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.WordPPT.wordCheckKeyPair_eq_true_iff`,
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.WordPPT.computableInPolyTime_wordCheckKeyPair`:
+  characterizations and polynomial-time certificates for nonzero group-element and server key-pair
+  validation.
 * `Cslib.Crypto.Protocols.OPRF.RFC9497.WordPPT.wordUnblind_wordBlindEvaluate_wordBlind`,
   `Cslib.Crypto.Protocols.OPRF.RFC9497.WordPPT.isPPTOn_wordBlind`,
   `Cslib.Crypto.Protocols.OPRF.RFC9497.WordPPT.computableInPolyTime_wordBlindEvaluate`,
@@ -135,8 +142,9 @@ are tracked separately under `#17987`.
 
 * A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
   (OPRFs) Using Prime-Order Groups*, IRTF RFC 9497, December 2023, Section 2.1 (Prime-Order Group),
-  Sections 2.2.1-2.2.2 (Proof Generation and Verification), Section 3.1 (Configuration), and
-  Sections 3.3.1-3.3.3 (OPRF, VOPRF, and POPRF Protocols).
+  Sections 2.2.1-2.2.2 (Proof Generation and Verification), Section 3.1 (Configuration), Section
+  3.2 (Key Generation and Context Setup), and Sections 3.3.1-3.3.3 (OPRF, VOPRF, and POPRF
+  Protocols).
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 11.6.3 (pp. 454–456) and Section 19.5.2 (pp. 777–778):
   background for Diffie–Hellman OPRF and Chaum–Pedersen DLEQ (formalized in
@@ -192,6 +200,42 @@ theorem computableInPolyTime_wordCheckNonzero {F : DecodablePrimeOrderGroupFamil
     PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd
   polytime [wordCheckNonzero]
 
+private theorem mod_order_eq_zero_iff (F : PrimeOrderGroupFamily) (d : F.Desc) (k : ℕ) :
+    k % F.order d = 0 ↔ (k : ZMod (F.order d)) = 0 := by
+  rw [← Nat.dvd_iff_mod_eq_zero, ZMod.natCast_eq_zero_iff]
+
+/-- Check whether `(sk, pkWord)` is a valid RFC 9497 server key pair: `sk % F.order d ≠ 0` and
+`pkWord` equals the canonical encoding `F.smul (d, sk, F.encode d (F.generator d))` (IRTF RFC
+9497, Sections 2.1 and 3.2). Since `F.order d` is prime and `F.generator d ≠ 0`, for any
+`DecodablePrimeOrderGroupFamily` `F'`, `wordCheckKeyPair F'.toPrimeOrderGroupFamily d sk pkWord`
+being `true` automatically implies `wordCheckNonzero F' d pkWord = true`. -/
+@[expose] def wordCheckKeyPair (F : PrimeOrderGroupFamily) (d : F.Desc) (sk : ℕ)
+    (pkWord : List Bool) : Bool :=
+  decide (sk % F.order d ≠ 0) && decide (pkWord = F.smul (d, sk, F.encode d (F.generator d)))
+
+/-- `wordCheckKeyPair F d sk pkWord = true` if and only if `(sk : ZMod (F.order d)) ≠ 0` and
+`pkWord = F.encode d ((sk : ZMod (F.order d)) • F.generator d)`. -/
+@[simp]
+theorem wordCheckKeyPair_eq_true_iff (F : PrimeOrderGroupFamily) (d : F.Desc)
+    (sk : ℕ) (pkWord : List Bool) :
+    wordCheckKeyPair F d sk pkWord = true ↔
+      (sk : ZMod (F.order d)) ≠ 0 ∧
+        pkWord = F.encode d ((sk : ZMod (F.order d)) • F.generator d) := by
+  simp only [wordCheckKeyPair, Bool.and_eq_true, decide_eq_true_eq, F.smul_encode, ne_eq,
+    mod_order_eq_zero_iff]
+
+/-- `wordCheckKeyPair` is uniformly computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_wordCheckKeyPair {F : PrimeOrderGroupFamily}
+    {γ : Type} {encIn : γ ↪ List Bool} {d : γ → F.Desc} {sk : γ → ℕ}
+    {pkWord : γ → List Bool}
+    (hd : ComputableInPolyTime d encIn F.encDesc)
+    (hsk : ComputableInPolyTime sk encIn encNat)
+    (hpk : ComputableInPolyTime pkWord encIn encBits) :
+    ComputableInPolyTime (fun a => wordCheckKeyPair F (d a) (sk a) (pkWord a))
+      encIn encBool := by
+  polytime [wordCheckKeyPair]
+
 /-! ### OPRF / VOPRF blinding, blind evaluation, and unblinding -/
 
 /-- Fair-coin word-level RFC 9497 `Blind` (shared across `OPRF`, `VOPRF`, and `POPRF`; IRTF
@@ -225,33 +269,40 @@ theorem isPPTOn_wordBlind {F : DecodablePrimeOrderGroupFamily} {γ : Type} {encI
   ppt [wordBlind]
 
 /-- Word-level RFC 9497 `OPRF.BlindEvaluate` (`mode = 0x00`, and the evaluation step of `VOPRF`
-`mode = 0x01`; IRTF RFC 9497, Sections 3.1 and 3.3.1-3.3.2): reject
-invalid or identity words via `wordCheckNonzero`, and otherwise return
-`some (F.smul (d, sk, blindedWord))`. -/
+`mode = 0x01`; IRTF RFC 9497, Sections 2.1, 3.1, 3.2, and 3.3.1-3.3.2): reject zero server keys
+(`sk % F.order d = 0`) and invalid or identity element words via `wordCheckNonzero`, and otherwise
+return `some (F.smul (d, sk, blindedWord))`. -/
 @[expose] def wordBlindEvaluate (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (sk : ℕ)
     (blindedWord : List Bool) : Option (List Bool) :=
-  if wordCheckNonzero F d blindedWord then
+  if decide (sk % F.order d ≠ 0) && wordCheckNonzero F d blindedWord then
     some (F.smul (d, sk, blindedWord))
   else
     none
 
-/-- `wordBlindEvaluate` aborts with `none` if and only if `wordCheckNonzero F d blindedWord =
-false`. -/
+/-- `wordBlindEvaluate` aborts with `none` if and only if `sk % F.order d = 0` or
+`wordCheckNonzero F d blindedWord = false`. -/
 @[simp, scoped grind =]
 theorem wordBlindEvaluate_eq_none_iff (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (sk : ℕ)
     (blindedWord : List Bool) :
-    wordBlindEvaluate F d sk blindedWord = none ↔ wordCheckNonzero F d blindedWord = false := by
+    wordBlindEvaluate F d sk blindedWord = none ↔
+      sk % F.order d = 0 ∨ wordCheckNonzero F d blindedWord = false := by
   unfold wordBlindEvaluate
-  cases wordCheckNonzero F d blindedWord <;> simp
+  by_cases hsk : sk % F.order d = 0 <;> cases wordCheckNonzero F d blindedWord <;> simp [hsk]
 
-/-- On a canonically encoded element `F.encode d x`, `wordBlindEvaluate` rejects `x = 0` with
-`none` and otherwise encodes `(sk : ZMod (F.order d)) • x`. -/
+/-- On a canonically encoded element `F.encode d x`, `wordBlindEvaluate` rejects
+`(sk : ZMod (F.order d)) = 0` or `x = 0` with `none` and otherwise encodes
+`(sk : ZMod (F.order d)) • x`. -/
 @[simp, scoped grind =]
 theorem wordBlindEvaluate_encode (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (sk : ℕ)
     (x : F.Carrier d) :
     wordBlindEvaluate F d sk (F.encode d x) =
-      if x = 0 then none else some (F.encode d ((sk : ZMod (F.order d)) • x)) := by
-  by_cases hx : x = 0 <;> simp [wordBlindEvaluate, hx, F.smul_encode]
+      if (sk : ZMod (F.order d)) = 0 ∨ x = 0 then none
+      else some (F.encode d ((sk : ZMod (F.order d)) • x)) := by
+  by_cases hsk : (sk : ZMod (F.order d)) = 0
+  · simp [wordBlindEvaluate, (mod_order_eq_zero_iff F.toPrimeOrderGroupFamily d sk).mpr hsk, hsk]
+  · have hmodne : sk % F.order d ≠ 0 :=
+      mt (mod_order_eq_zero_iff F.toPrimeOrderGroupFamily d sk).mp hsk
+    by_cases hx : x = 0 <;> simp [wordBlindEvaluate, hmodne, hsk, hx, F.smul_encode]
 
 /-- `wordBlindEvaluate` is uniformly computable in polynomial time. -/
 @[fun_prop]
@@ -298,8 +349,7 @@ theorem wordUnblind_encode (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (bl
     wordUnblind F d blind (F.encode d y) =
       if (blind : ZMod (F.order d)) = 0 then none
       else some (F.encode d ((blind : ZMod (F.order d))⁻¹ • y)) := by
-  have hmod : blind % F.order d = 0 ↔ (blind : ZMod (F.order d)) = 0 := by
-    rw [← Nat.dvd_iff_mod_eq_zero, ZMod.natCast_eq_zero_iff]
+  have hmod := mod_order_eq_zero_iff F.toPrimeOrderGroupFamily d blind
   by_cases hb : (blind : ZMod (F.order d)) = 0
   · simp [wordUnblind, hmod.mpr hb, hb]
   · have hmodne : blind % F.order d ≠ 0 := mt hmod.mp hb
@@ -336,11 +386,12 @@ theorem exists_of_mem_support_wordBlind {F : DecodablePrimeOrderGroupFamily} {n 
     by simp [F.smul_encode]⟩
 
 /-- **End-to-end word-level correctness of RFC 9497 `OPRF`/`VOPRF` blinding, blind evaluation, and
-unblinding**: for any nonzero hashed element `h ≠ 0` and any key `sk`, every supported outcome of
-`wordBlind F n d (F.encode d h)` succeeds through `wordBlindEvaluate` and `wordUnblind` to recover
-`F.encode d ((sk : ZMod (F.order d)) • h)`. -/
+unblinding**: for any nonzero server key `(sk : ZMod (F.order d)) ≠ 0` and any nonzero hashed
+element `h ≠ 0`, every supported outcome of `wordBlind F n d (F.encode d h)` succeeds through
+`wordBlindEvaluate` and `wordUnblind` to recover `F.encode d ((sk : ZMod (F.order d)) • h)`. -/
 theorem wordUnblind_wordBlindEvaluate_wordBlind (F : DecodablePrimeOrderGroupFamily)
-    {n : ℕ} {d : F.Desc} (sk : ℕ) {h : F.Carrier d} (hh : h ≠ 0)
+    {n : ℕ} {d : F.Desc} {sk : ℕ} (hsk : (sk : ZMod (F.order d)) ≠ 0)
+    {h : F.Carrier d} (hh : h ≠ 0)
     {opt : Option OPRF1BlindState}
     (hopt : opt ∈ (ProbComp.eval (wordBlind F n d (F.encode d h))).support) :
     (do
@@ -350,8 +401,8 @@ theorem wordUnblind_wordBlindEvaluate_wordBlind (F : DecodablePrimeOrderGroupFam
       some (F.encode d ((sk : ZMod (F.order d)) • h)) := by
   obtain ⟨ρ, -, -, hρne, rfl⟩ := exists_of_mem_support_wordBlind hh hopt
   have hρh : (ρ : ZMod (F.order d)) • h ≠ 0 := smul_ne_zero hρne hh
-  simp only [Option.bind_eq_bind, Option.bind_some, wordBlindEvaluate_encode, ite_eq_right hρh,
-    wordUnblind_encode, ite_eq_right hρne, smul_smul]
+  simp only [Option.bind_eq_bind, Option.bind_some, wordBlindEvaluate_encode, hsk, hρh,
+    or_self, ↓reduceIte, wordUnblind_encode, ite_eq_right hρne, smul_smul]
   congr 2
   rw [mul_comm (ρ : ZMod (F.order d))⁻¹, mul_assoc, mul_inv_cancel₀ hρne, mul_one]
 
@@ -435,53 +486,63 @@ theorem computableInPolyTime_wordPoprfTweakedPK {F : PrimeOrderGroupFamily}
     ComputableInPolyTime (fun a => wordPoprfTweakedPK F (d a) (pkWord a) (h3 a)) encIn encBits := by
   polytime [wordPoprfTweakedPK]
 
-/-- Word-level RFC 9497 `POPRF.BlindEvaluate` (`mode = 0x02`; IRTF RFC 9497, Sections 3.1 and
-3.3.3): compute `tk = (sk + h3) % F.order d`, return `none` on zero
-tweak (`tk = 0`) or invalid/identity `blindedWord`, and otherwise return
-`some (tk⁻¹ • blindedWord)`. -/
+/-- Word-level RFC 9497 `POPRF.BlindEvaluate` (`mode = 0x02`; IRTF RFC 9497, Sections 2.1, 3.1,
+3.2, and 3.3.3): compute `tk = (sk + h3) % F.order d`, return `none` on zero server key
+(`sk % F.order d = 0`), zero tweak (`tk = 0`), or invalid/identity `blindedWord`, and otherwise
+return `some (tk⁻¹ • blindedWord)`. -/
 @[expose] def wordPoprfBlindEvaluate (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (sk h3 : ℕ) (blindedWord : List Bool) : Option (List Bool) :=
   let tk := wordPoprfTweakedKey F.toPrimeOrderGroupFamily d sk h3
-  if decide (tk ≠ 0) && wordCheckNonzero F d blindedWord then
+  if decide (sk % F.order d ≠ 0) && decide (tk ≠ 0) && wordCheckNonzero F d blindedWord then
     some (F.smul (d, invExpNat F.toPrimeOrderGroupFamily d tk, blindedWord))
   else
     none
 
-/-- `wordPoprfBlindEvaluate` returns `none` if and only if the tweaked key is zero or
-`blindedWord` fails `wordCheckNonzero`. -/
+/-- `wordPoprfBlindEvaluate` returns `none` if and only if the server key is zero modulo
+`F.order d`, the tweaked key is zero, or `blindedWord` fails `wordCheckNonzero`. -/
 @[simp, scoped grind =]
 theorem wordPoprfBlindEvaluate_eq_none_iff (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (sk h3 : ℕ) (blindedWord : List Bool) :
     wordPoprfBlindEvaluate F d sk h3 blindedWord = none ↔
-      wordPoprfTweakedKey F.toPrimeOrderGroupFamily d sk h3 = 0 ∨
+      sk % F.order d = 0 ∨ wordPoprfTweakedKey F.toPrimeOrderGroupFamily d sk h3 = 0 ∨
         wordCheckNonzero F d blindedWord = false := by
   unfold wordPoprfBlindEvaluate
-  by_cases htk : wordPoprfTweakedKey F.toPrimeOrderGroupFamily d sk h3 = 0 <;>
-    cases wordCheckNonzero F d blindedWord <;> simp [htk]
+  by_cases hsk : sk % F.order d = 0 <;>
+    by_cases htk : wordPoprfTweakedKey F.toPrimeOrderGroupFamily d sk h3 = 0 <;>
+    cases wordCheckNonzero F d blindedWord <;>
+    simp [hsk, htk]
 
 /-- On a canonically encoded element `F.encode d x`, `wordPoprfBlindEvaluate` returns `none` when
-`(sk : ZMod q) + h3 = 0` or `x = 0`, and otherwise encodes `((sk : ZMod q) + h3)⁻¹ • x`. -/
+`(sk : ZMod q) = 0`, `(sk : ZMod q) + h3 = 0`, or `x = 0`, and otherwise encodes
+`((sk : ZMod q) + h3)⁻¹ • x`. -/
 @[simp, scoped grind =]
 theorem wordPoprfBlindEvaluate_encode (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (sk h3 : ℕ) (x : F.Carrier d) :
     wordPoprfBlindEvaluate F d sk h3 (F.encode d x) =
-      if (sk : ZMod (F.order d)) + (h3 : ZMod (F.order d)) = 0 ∨ x = 0 then none
+      if (sk : ZMod (F.order d)) = 0 ∨ (sk : ZMod (F.order d)) + (h3 : ZMod (F.order d)) = 0 ∨
+          x = 0 then none
       else some (F.encode d (((sk : ZMod (F.order d)) + (h3 : ZMod (F.order d)))⁻¹ • x)) := by
   have htk_iff :
       wordPoprfTweakedKey F.toPrimeOrderGroupFamily d sk h3 = 0 ↔
         (sk : ZMod (F.order d)) + (h3 : ZMod (F.order d)) = 0 := by
-    rw [wordPoprfTweakedKey, ← Nat.dvd_iff_mod_eq_zero, ← ZMod.natCast_eq_zero_iff, Nat.cast_add]
-  by_cases htk : (sk : ZMod (F.order d)) + (h3 : ZMod (F.order d)) = 0
-  · simp [wordPoprfBlindEvaluate, htk_iff.mpr htk, htk]
-  · have htk_nat : wordPoprfTweakedKey F.toPrimeOrderGroupFamily d sk h3 ≠ 0 := mt htk_iff.mp htk
-    have htk_cast :
-        ((wordPoprfTweakedKey F.toPrimeOrderGroupFamily d sk h3 : ℕ) : ZMod (F.order d)) ≠ 0 := by
-      rwa [wordPoprfTweakedKey_cast]
-    by_cases hx : x = 0
-    · simp [wordPoprfBlindEvaluate, hx]
-    · simp only [wordPoprfBlindEvaluate, htk_nat, ne_eq, not_false_eq_true, decide_true,
-        wordCheckNonzero_encode, hx, Bool.and_self, ↓reduceIte, F.smul_encode,
-        natCast_invExpNat htk_cast, wordPoprfTweakedKey_cast, htk, or_self]
+    rw [wordPoprfTweakedKey, mod_order_eq_zero_iff, Nat.cast_add]
+  by_cases hsk : (sk : ZMod (F.order d)) = 0
+  · simp [wordPoprfBlindEvaluate, (mod_order_eq_zero_iff F.toPrimeOrderGroupFamily d sk).mpr hsk,
+      hsk]
+  · have hsk_nat : sk % F.order d ≠ 0 :=
+      mt (mod_order_eq_zero_iff F.toPrimeOrderGroupFamily d sk).mp hsk
+    by_cases htk : (sk : ZMod (F.order d)) + (h3 : ZMod (F.order d)) = 0
+    · simp [wordPoprfBlindEvaluate, htk_iff.mpr htk, htk]
+    · have htk_nat : wordPoprfTweakedKey F.toPrimeOrderGroupFamily d sk h3 ≠ 0 :=
+        mt htk_iff.mp htk
+      have htk_cast :
+          ((wordPoprfTweakedKey F.toPrimeOrderGroupFamily d sk h3 : ℕ) : ZMod (F.order d)) ≠ 0 := by
+        rwa [wordPoprfTweakedKey_cast]
+      by_cases hx : x = 0
+      · simp [wordPoprfBlindEvaluate, hx]
+      · simp only [wordPoprfBlindEvaluate, hsk_nat, htk_nat, ne_eq, not_false_eq_true, decide_true,
+          wordCheckNonzero_encode, hx, Bool.and_self, ↓reduceIte, F.smul_encode,
+          natCast_invExpNat htk_cast, wordPoprfTweakedKey_cast, hsk, htk, or_self]
 
 /-- `wordPoprfBlindEvaluate` is uniformly computable in polynomial time. -/
 @[fun_prop]
@@ -498,11 +559,12 @@ theorem computableInPolyTime_wordPoprfBlindEvaluate {F : DecodablePrimeOrderGrou
   polytime [wordPoprfBlindEvaluate]
 
 /-- **End-to-end word-level correctness of RFC 9497 `POPRF` (`mode = 0x02`) blinding, tweaked
-evaluation, and unblinding**: whenever `h ≠ 0` and `(sk : ZMod q) + h3 ≠ 0`, every supported
-outcome of `wordBlind F n d (F.encode d h)` succeeds through `wordPoprfBlindEvaluate` and
-`wordUnblind` to recover `F.encode d (((sk : ZMod q) + h3)⁻¹ • h)`. -/
+evaluation, and unblinding**: whenever `(sk : ZMod q) ≠ 0`, `(sk : ZMod q) + h3 ≠ 0`, and
+`h ≠ 0`, every supported outcome of `wordBlind F n d (F.encode d h)` succeeds through
+`wordPoprfBlindEvaluate` and `wordUnblind` to recover `F.encode d (((sk : ZMod q) + h3)⁻¹ • h)`. -/
 theorem wordUnblind_wordPoprfBlindEvaluate_wordBlind (F : DecodablePrimeOrderGroupFamily)
     {n : ℕ} {d : F.Desc} {sk h3 : ℕ}
+    (hsk : (sk : ZMod (F.order d)) ≠ 0)
     (htk : (sk : ZMod (F.order d)) + (h3 : ZMod (F.order d)) ≠ 0)
     {h : F.Carrier d} (hh : h ≠ 0)
     {opt : Option OPRF1BlindState}
@@ -515,7 +577,7 @@ theorem wordUnblind_wordPoprfBlindEvaluate_wordBlind (F : DecodablePrimeOrderGro
   obtain ⟨ρ, -, -, hρne, rfl⟩ := exists_of_mem_support_wordBlind hh hopt
   have hρh : (ρ : ZMod (F.order d)) • h ≠ 0 := smul_ne_zero hρne hh
   simp only [Option.bind_eq_bind, Option.bind_some, wordPoprfBlindEvaluate_encode,
-    htk, hρh, or_self, ↓reduceIte, wordUnblind_encode, ite_eq_right hρne, smul_smul]
+    hsk, htk, hρh, or_self, ↓reduceIte, wordUnblind_encode, ite_eq_right hρne, smul_smul]
   congr 2
   rw [mul_comm (ρ : ZMod (F.order d))⁻¹, mul_assoc, mul_inv_cancel₀ hρne, mul_one]
 

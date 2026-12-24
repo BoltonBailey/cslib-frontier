@@ -32,10 +32,10 @@ Exercises `CslibFrontier.Crypto.Protocols.OPRF.Scheme`,
   `OPRF1` (`includePK = false`) and `OPRF2` (`includePK = true`), confirming the computational CDH
   premise is load-bearing.
 * Concrete `d23` executable checks and uniform `IsPPTOn` / `ComputableInPolyTime` client pipelines
-  for `CslibFrontier.Crypto.Protocols.OPRF.RFC9497.WordPPT` (`wordCheckNonzero`, `wordBlind`,
-  `wordBlindEvaluate`, `wordUnblind`, `wordPoprfTweakedKey`, `wordPoprfTweakedPK`,
-  `wordPoprfBlindEvaluate`, `wordComputeComposites`, `wordDleqCommit`, `wordDleqRespond`,
-  `wordDleqReconstruct`, `wordDleqVerify`, `wordDleqSimulate`).
+  for `CslibFrontier.Crypto.Protocols.OPRF.RFC9497.WordPPT` (`wordCheckNonzero`,
+  `wordCheckKeyPair`, `wordBlind`, `wordBlindEvaluate`, `wordUnblind`, `wordPoprfTweakedKey`,
+  `wordPoprfTweakedPK`, `wordPoprfBlindEvaluate`, `wordComputeComposites`, `wordDleqCommit`,
+  `wordDleqRespond`, `wordDleqReconstruct`, `wordDleqVerify`, `wordDleqSimulate`).
 -/
 
 -- Regression client module exercising ordinary imports; exports no test fixtures.
@@ -464,8 +464,11 @@ private theorem modInv_5_11 : BinaryGcd.modInv 5 11 = 9 :=
 private theorem modInv_7_11 : BinaryGcd.modInv 7 11 = 8 :=
   modInv_11 (by decide) (by decide) (by decide)
 
--- Nonzero canonical element check: accepts `2 = 1•g` and `8 = 3•g`; rejects identity `1 = 0•g`,
--- empty `[]`, non-subgroup `5`, unreduced `24`, and non-canonical `(2 : ℕ).bits ++ [false]`.
+-- Nonzero canonical element check and server key-pair check: accepts `2 = 1•g` and `8 = 3•g`;
+-- rejects identity `1 = 0•g`, empty `[]`, non-subgroup `5`, unreduced `24`, and non-canonical
+-- `(2 : ℕ).bits ++ [false]`; `wordCheckKeyPair` accepts `(3, 8)` and `(14, 8)`, and rejects zero
+-- keys (`sk = 0`, `sk = 11`), mismatched nonzero keys (`(3, 2)`), identity PKs (`(3, 1)`), and
+-- malformed PKs (`(3, [])`).
 example :
     wordCheckNonzero schnorrDecodableGroups d23 (2 : ℕ).bits = true ∧
     wordCheckNonzero schnorrDecodableGroups d23 (8 : ℕ).bits = true ∧
@@ -473,17 +476,30 @@ example :
     wordCheckNonzero schnorrDecodableGroups d23 [] = false ∧
     wordCheckNonzero schnorrDecodableGroups d23 (5 : ℕ).bits = false ∧
     wordCheckNonzero schnorrDecodableGroups d23 (24 : ℕ).bits = false ∧
-    wordCheckNonzero schnorrDecodableGroups d23 ((2 : ℕ).bits ++ [false]) = false := by
-  simp only [wordCheckNonzero, schnorrDecodableGroups_isElem]
+    wordCheckNonzero schnorrDecodableGroups d23 ((2 : ℕ).bits ++ [false]) = false ∧
+    wordCheckKeyPair schnorrDecodableGroups.toPrimeOrderGroupFamily d23 3 (8 : ℕ).bits = true ∧
+    wordCheckKeyPair schnorrDecodableGroups.toPrimeOrderGroupFamily d23 14 (8 : ℕ).bits = true ∧
+    wordCheckKeyPair schnorrDecodableGroups.toPrimeOrderGroupFamily d23 0 (1 : ℕ).bits = false ∧
+    wordCheckKeyPair schnorrDecodableGroups.toPrimeOrderGroupFamily d23 11 (1 : ℕ).bits = false ∧
+    wordCheckKeyPair schnorrDecodableGroups.toPrimeOrderGroupFamily d23 3 (2 : ℕ).bits = false ∧
+    wordCheckKeyPair schnorrDecodableGroups.toPrimeOrderGroupFamily d23 3 (1 : ℕ).bits = false ∧
+    wordCheckKeyPair schnorrDecodableGroups.toPrimeOrderGroupFamily d23 3 [] = false := by
+  simp only [wordCheckNonzero, wordCheckKeyPair, schnorrDecodableGroups_isElem,
+    schnorr_encode_gen_d23]
+  simp only [schnorrDecodableGroups, schnorrGroups, SchnorrGroup.smul, d23]
   decide
 
 -- OPRF/VOPRF honest run (`sk = 3`, `blind = 5`, `h = 2`):
 -- `blinded = 5•2 = 9`, `evaluated = 3•9 = 16`, `unblinded = 5⁻¹•16 = 8 = 3•2`,
--- plus identity/malformed-word and zero-blind rejections.
+-- plus zero-key/order-multiple (`sk = 0, 11, 22`), identity/malformed-word, and zero-blind
+-- rejections.
 example :
     (do
       let evalWord ← wordBlindEvaluate schnorrDecodableGroups d23 3 (9 : ℕ).bits
       wordUnblind schnorrDecodableGroups d23 5 evalWord) = some (8 : ℕ).bits ∧
+    wordBlindEvaluate schnorrDecodableGroups d23 0 (9 : ℕ).bits = none ∧
+    wordBlindEvaluate schnorrDecodableGroups d23 11 (9 : ℕ).bits = none ∧
+    wordBlindEvaluate schnorrDecodableGroups d23 22 (9 : ℕ).bits = none ∧
     wordBlindEvaluate schnorrDecodableGroups d23 3 (1 : ℕ).bits = none ∧
     wordBlindEvaluate schnorrDecodableGroups d23 3 (5 : ℕ).bits = none ∧
     wordUnblind schnorrDecodableGroups d23 0 (16 : ℕ).bits = none ∧
@@ -502,8 +518,9 @@ example :
 
 -- POPRF honest run (`sk = 3`, `h3 = 4`, `tk = 7`, `tweakedPK = 13`, `blind = 5`, `blinded = 9`):
 -- `evaluated = 7⁻¹•9 = 13`, `unblinded = 5⁻¹•13 = 3 = 7⁻¹•2`;
+-- zero-key/order-multiple abort (`sk = 0, 11` even when `tk = 4 ≠ 0`);
 -- zero-tweak abort (`sk = 3`, `h3 = 8`, `tk = 0`, `tweakedPK = 1`);
--- and identity-input abort (`blinded = 1`) even when the tweak is nonzero.
+-- and identity-input abort (`blinded = 1`) even when the key and tweak are nonzero.
 example :
     wordPoprfTweakedKey schnorrDecodableGroups.toPrimeOrderGroupFamily d23 3 4 = 7 ∧
     wordPoprfTweakedPK schnorrDecodableGroups.toPrimeOrderGroupFamily d23 (8 : ℕ).bits 4 =
@@ -511,6 +528,8 @@ example :
     (do
       let evalWord ← wordPoprfBlindEvaluate schnorrDecodableGroups d23 3 4 (9 : ℕ).bits
       wordUnblind schnorrDecodableGroups d23 5 evalWord) = some (3 : ℕ).bits ∧
+    wordPoprfBlindEvaluate schnorrDecodableGroups d23 0 4 (9 : ℕ).bits = none ∧
+    wordPoprfBlindEvaluate schnorrDecodableGroups d23 11 4 (9 : ℕ).bits = none ∧
     wordPoprfTweakedKey schnorrDecodableGroups.toPrimeOrderGroupFamily d23 3 8 = 0 ∧
     wordPoprfTweakedPK schnorrDecodableGroups.toPrimeOrderGroupFamily d23 (8 : ℕ).bits 8 =
       (1 : ℕ).bits ∧
@@ -589,15 +608,17 @@ private structure OprfPipelineOutput where
   tweakedKey : ℕ
   tweakedPK : List Bool
   tweakedPKNonzero : Bool
+  keyPairValid : Bool
 
 /-- Encoding of `OprfPipelineOutput`. -/
 private enc_structure encOprfPipelineOutput : OprfPipelineOutput where
   oprfOut : (encOption encBits), poprfOut : (encOption encBits),
-  tweakedKey : encNat, tweakedPK : encBits, tweakedPKNonzero : encBool
+  tweakedKey : encNat, tweakedPK : encBits, tweakedPKNonzero : encBool,
+  keyPairValid : encBool
 
 /-- Combined client/server `OPRF` + `POPRF` word-level pipeline exercising `wordCheckNonzero`,
-`wordBlind`, `wordBlindEvaluate`, `wordUnblind`, `wordPoprfTweakedKey`, `wordPoprfTweakedPK`, and
-`wordPoprfBlindEvaluate` in uniform strict PPT over an arbitrary
+`wordCheckKeyPair`, `wordBlind`, `wordBlindEvaluate`, `wordUnblind`, `wordPoprfTweakedKey`,
+`wordPoprfTweakedPK`, and `wordPoprfBlindEvaluate` in uniform strict PPT over an arbitrary
 `DecodablePrimeOrderGroupFamily`. -/
 example (F : DecodablePrimeOrderGroupFamily) :
     IsPPTOn (encOprfPipelineInput F) encOprfPipelineOutput
@@ -610,7 +631,8 @@ example (F : DecodablePrimeOrderGroupFamily) :
         let poprfOut := wordUnblind F p.desc st.blindExp (poprfEvalOpt.getD [])
         let tk := wordPoprfTweakedKey F.toPrimeOrderGroupFamily p.desc p.sk p.h3
         let tpk := wordPoprfTweakedPK F.toPrimeOrderGroupFamily p.desc p.pkWord p.h3
-        return ⟨oprfOut, poprfOut, tk, tpk, wordCheckNonzero F p.desc tpk⟩) := by
+        return ⟨oprfOut, poprfOut, tk, tpk, wordCheckNonzero F p.desc tpk,
+          wordCheckKeyPair F.toPrimeOrderGroupFamily p.desc p.sk p.pkWord⟩) := by
   ppt
 
 /-- Test input record for the combined batched DLEQ prover/verifier/simulator pipeline. -/

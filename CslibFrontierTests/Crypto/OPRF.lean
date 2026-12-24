@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Crypto.Protocols.OPRF.DiffieHellman
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
+import CslibFrontier.Crypto.Primitives.Curves.Ristretto255
 import CslibFrontier.Crypto.Protocols.OPRF.RFC9497.Protocol
 
 /-!
@@ -46,8 +47,10 @@ batched Fiat–Shamir Chaum–Pedersen DLEQ proofs, and ROM bounds):
   * Concrete three-mode `.oprf`/`.voprf`/`.poprf` honest correctness (including oversized `info` and
     `H.hash` seed lengths in `.oprf`, and oversized `info` in `.voprf`), singleton
     `wordProtocolFinalizeBatch` equivalence, `Spec` bridges, request blindness, and abort boundaries
-    (identity `hashToGroup`, zero-tweak `.poprf` on empty batches, identity
-    `st.requestWord`/`evalWord`/`pkWord`/`tpk`, and missing/bad DLEQ proofs).
+    (identity `hashToGroup`, zero/order-multiple server keys across all three modes including empty
+    batches, mismatched/identity `pkWord` in `.voprf`/`.poprf` single and batch evaluation,
+    zero-tweak `.poprf` on empty batches, identity `st.requestWord`/`evalWord`/`pkWord`/`tpk`,
+    missing/bad DLEQ proofs, and concrete `ristretto255-SHA512` key-pair validation regressions).
   * Concrete `d23` batch collision bounds (`1 / 11`), `wireChallengeTranscript` injectivity,
     lazy-ROM completeness (`wordDleqRomVerify_complete`) and forged-proof rejection,
     `SigmaProtocol.chaumPedersen` equivalence, and the `schnorrGroups` / `d23` uniform-weight
@@ -559,9 +562,9 @@ example :
       schnorrDecodableGroups.encode d23 ((8 : ZMod 11) • schnorrDecodableGroups.generator d23)
     wordProtocolBlind schnorrDecodableGroups 4 d23 (d23Cfg .oprf) d23HId [1] = pure none ∧
       wordProtocolBlindEvaluate schnorrDecodableGroups 4 d23 (d23Cfg .poprf) d23H 8
-        [false, true] [false, true] [1, 2] = pure none ∧
+        tpkZeroPk [false, true] [1, 2] = pure none ∧
       wordProtocolBlindEvaluateBatch schnorrDecodableGroups 4 d23 (d23Cfg .poprf) d23H 8
-        [false, true] [] [1, 2] = pure none ∧
+        tpkZeroPk [] [1, 2] = pure none ∧
       wordProtocolFinalize schnorrDecodableGroups d23 (d23Cfg .oprf) d23H [false, true] [1] []
         idSt [false, true] none = none ∧
       wordProtocolFinalizeBatch schnorrDecodableGroups d23 (d23Cfg .oprf) d23H [false, true] [[1]]
@@ -706,9 +709,186 @@ example :
         let finIn ← Wire.poprfFinalizeInput [1] [1, 2] evalB
         pure (d23H.hash finIn)) :=
   ⟨wordProtocolEvaluate_eq_specEvaluate schnorrDecodableGroups d23 (d23Cfg .voprf) (by decide)
-    d23H 3 (fun _ => schnorrDecodableGroups.generator d23) [1] [] (d23H_group_eq_gen _ _),
+    d23H 3 (by decide) (fun _ => schnorrDecodableGroups.generator d23) [1] []
+    (d23H_group_eq_gen _ _),
    wordProtocolEvaluate_poprf_eq_specPoprfEvaluate schnorrDecodableGroups d23 (d23Cfg .poprf)
-    rfl d23H 3 (fun _ => schnorrDecodableGroups.generator d23) [1] [1, 2] (d23H_group_eq_gen _ _)⟩
+    rfl d23H 3 (by decide) (fun _ => schnorrDecodableGroups.generator d23) [1] [1, 2]
+    (d23H_group_eq_gen _ _)⟩
+
+/-- Concrete `d23` server key-pair regression probes: valid nonzero key pair `(3, 3•g)` succeeds
+in `wordCheckKeyPair` and `wordProtocolEvaluate`; zero and order-multiple keys (`sk = 0, 11`) are
+rejected across `.oprf`, `.voprf`, and `.poprf` (including empty batches and `wordProtocolEvaluate`,
+matching `wordProtocolFinalize`); and mismatched nonzero or identity `pkWord` are rejected in
+`.voprf` and `.poprf` (single and empty-batch evaluation). -/
+example :
+    let g := schnorrDecodableGroups.generator d23
+    let pk3 := schnorrDecodableGroups.encode d23 ((3 : ZMod 11) • g)
+    let pkBad := schnorrDecodableGroups.encode d23 ((2 : ZMod 11) • g)
+    let idW := schnorrDecodableGroups.encode d23 0
+    let genW := schnorrDecodableGroups.encode d23 g
+    WordPPT.wordCheckKeyPair schnorrDecodableGroups.toPrimeOrderGroupFamily d23 3 pk3 = true ∧
+      (wordProtocolEvaluate schnorrDecodableGroups d23 (d23Cfg .oprf) d23H 3 [1] []).isSome ∧
+      (wordProtocolEvaluate schnorrDecodableGroups d23 (d23Cfg .voprf) d23H 3 [1] []).isSome ∧
+      (wordProtocolEvaluate schnorrDecodableGroups d23 (d23Cfg .poprf) d23H 3 [1] [1, 2]).isSome ∧
+      wordProtocolBlindEvaluate schnorrDecodableGroups 4 d23 (d23Cfg .oprf) d23H 0 idW genW [] =
+        pure none ∧
+      wordProtocolBlindEvaluate schnorrDecodableGroups 4 d23 (d23Cfg .voprf) d23H 0 idW genW [] =
+        pure none ∧
+      wordProtocolBlindEvaluate schnorrDecodableGroups 4 d23 (d23Cfg .poprf) d23H 11 idW genW
+        [1, 2] = pure none ∧
+      wordProtocolBlindEvaluateBatch schnorrDecodableGroups 4 d23 (d23Cfg .oprf) d23H 0 idW [] [] =
+        pure none ∧
+      wordProtocolBlindEvaluateBatch schnorrDecodableGroups 4 d23 (d23Cfg .voprf) d23H 0 idW [] [] =
+        pure none ∧
+      wordProtocolBlindEvaluateBatch schnorrDecodableGroups 4 d23 (d23Cfg .poprf) d23H 11 idW []
+        [1, 2] = pure none ∧
+      wordProtocolEvaluate schnorrDecodableGroups d23 (d23Cfg .oprf) d23H 0 [1] [] = none ∧
+      wordProtocolEvaluate schnorrDecodableGroups d23 (d23Cfg .voprf) d23H 11 [1] [] = none ∧
+      wordProtocolEvaluate schnorrDecodableGroups d23 (d23Cfg .poprf) d23H 0 [1] [1, 2] = none ∧
+      wordProtocolBlindEvaluate schnorrDecodableGroups 4 d23 (d23Cfg .voprf) d23H 3 pkBad genW [] =
+        pure none ∧
+      wordProtocolBlindEvaluateBatch schnorrDecodableGroups 4 d23 (d23Cfg .voprf) d23H 3 pkBad []
+        [] = pure none ∧
+      wordProtocolBlindEvaluate schnorrDecodableGroups 4 d23 (d23Cfg .poprf) d23H 3 pkBad genW
+        [1, 2] = pure none ∧
+      wordProtocolBlindEvaluateBatch schnorrDecodableGroups 4 d23 (d23Cfg .poprf) d23H 3 idW []
+        [1, 2] = pure none := by
+  intro g pk3 pkBad idW genW
+  let F := schnorrDecodableGroups.toPrimeOrderGroupFamily
+  have hgNe : g ≠ 0 := schnorrDecodableGroups.generator_ne_zero d23
+  have hbadPk : WordPPT.wordCheckKeyPair F d23 3 pkBad = false :=
+    Bool.eq_false_iff.mpr fun h => by
+      obtain ⟨-, heq⟩ := (WordPPT.wordCheckKeyPair_eq_true_iff F d23 3 pkBad).mp h
+      have hEq := schnorrDecodableGroups.encode_injective d23 heq
+      exact absurd (schnorrDecodableGroups.smul_generator_injective d23 hEq)
+        (show (2 : ZMod 11) ≠ 3 by decide)
+  have hbadId : WordPPT.wordCheckKeyPair F d23 3 idW = false :=
+    Bool.eq_false_iff.mpr fun h => by
+      obtain ⟨-, heq⟩ := (WordPPT.wordCheckKeyPair_eq_true_iff F d23 3 idW).mp h
+      have hEq := schnorrDecodableGroups.encode_injective d23 heq
+      rw [← zero_smul (ZMod 11) g] at hEq
+      exact absurd (schnorrDecodableGroups.smul_generator_injective d23 hEq)
+        (show (0 : ZMod 11) ≠ 3 by decide)
+  have hposNePoprf (m : Mode) (hm : m ≠ .poprf) :
+      (wordProtocolEvaluate schnorrDecodableGroups d23 (d23Cfg m) d23H 3 [1] []).isSome := by
+    obtain ⟨unbB, hSerOut, hLen⟩ := d23_hSer m ((3 : ZMod 11) • g)
+    obtain ⟨_, hFin⟩ := Option.isSome_iff_exists.mp
+      ((@Wire.finalizeInput_isSome_iff [1] unbB).mpr ⟨by decide, hLen⟩)
+    rw [wordProtocolEvaluate_eq_specEvaluate schnorrDecodableGroups d23 (d23Cfg m) hm d23H 3
+      (by decide) (fun _ => g) [1] [] (d23H_group_eq_gen _ _)]
+    simp only [evaluate, ite_eq_right hgNe, Option.bind_eq_bind, Option.bind_some, Nat.cast_ofNat]
+    change (((d23Cfg m).serializeElem (schnorrDecodableGroups.encode d23 ((3 : ZMod 11) • g))).bind
+      fun evalB => (Wire.finalizeInput [1] evalB).bind fun finIn => some (d23H.hash finIn)).isSome =
+      true
+    simp [hSerOut, hFin]
+  refine ⟨(WordPPT.wordCheckKeyPair_eq_true_iff ..).mpr ⟨by decide, rfl⟩,
+    hposNePoprf .oprf (by decide),
+    hposNePoprf .voprf (by decide),
+    by
+      obtain ⟨unbB, hSerOut, hLen⟩ := d23_hSer .poprf (((3 + 3 : ZMod 11)⁻¹) • g)
+      obtain ⟨_, hFin⟩ := Option.isSome_iff_exists.mp
+        ((@Wire.poprfFinalizeInput_isSome_iff [1] [1, 2] unbB).mpr ⟨by decide, by decide, hLen⟩)
+      have hInfo : Wire.framedInfo [1, 2] = some (asciiBytes "Info" ++ [0, 2, 1, 2]) := rfl
+      rw [wordProtocolEvaluate_poprf_eq_specPoprfEvaluate schnorrDecodableGroups d23 (d23Cfg .poprf)
+        rfl d23H 3 (by decide) (fun _ => g) [1] [1, 2] (d23H_group_eq_gen _ _)]
+      have htkNe : (3 : ZMod 11) + 3 ≠ 0 := by decide
+      simp only [hInfo, Option.bind_eq_bind, Option.bind_some, poprfEvaluate, tweakedKey,
+        Nat.cast_ofNat]
+      change (((if g = 0 ∨ (3 : ZMod 11) + 3 = 0 then none
+          else some (((3 + 3 : ZMod 11)⁻¹) • g)).bind fun evalElem => _)).isSome = true
+      simp [hgNe, htkNe, hSerOut, hFin],
+    wordProtocolBlindEvaluate_eq_pure_none_of_zero_key 4 _ _ (by decide) _ _ _,
+    wordProtocolBlindEvaluate_eq_pure_none_of_zero_key 4 _ _ (by decide) _ _ _,
+    wordProtocolBlindEvaluate_eq_pure_none_of_zero_key 4 _ _ (by decide) _ _ _,
+    wordProtocolBlindEvaluateBatch_eq_pure_none_of_zero_key 4 _ _ (by decide) _ _ _,
+    wordProtocolBlindEvaluateBatch_eq_pure_none_of_zero_key 4 _ _ (by decide) _ _ _,
+    wordProtocolBlindEvaluateBatch_eq_pure_none_of_zero_key 4 _ _ (by decide) _ _ _,
+    wordProtocolEvaluate_eq_none_of_zero_key _ _ (by decide) _ _,
+    wordProtocolEvaluate_eq_none_of_zero_key _ _ (by decide) _ _,
+    wordProtocolEvaluate_eq_none_of_zero_key _ _ (by decide) _ _,
+    wordProtocolBlindEvaluate_eq_pure_none_of_bad_keyPair 4 (by decide) _ _ _ _ _ hbadPk,
+    wordProtocolBlindEvaluateBatch_eq_pure_none_of_bad_keyPair 4 (by decide) _ _ _ _ _ hbadPk,
+    wordProtocolBlindEvaluate_eq_pure_none_of_bad_keyPair 4 (by decide) _ _ _ _ _ hbadPk,
+    wordProtocolBlindEvaluateBatch_eq_pure_none_of_bad_keyPair 4 (by decide) _ _ _ _ _ hbadId⟩
+
+/-- Concrete standardized RFC 9497 curve (`ristretto255-SHA512`) regression witness:
+positive evaluation at `sk = 1` with matching `pk1 = 1 • g`, and rejection of zero/order-multiple
+keys (`sk = 0, ell25519`) and mismatched nonzero public key (`pkBad = 2 • g ≠ 1 • g`) across
+`wordBlindEvaluate`, `wordCheckKeyPair`, `wordProtocolBlindEvaluate`,
+`wordProtocolBlindEvaluateBatch`, and `wordProtocolEvaluate`. -/
+example (cfg : GroupWireConfig ristretto255DecodableGroupFamily ()) (hmode : cfg.mode = .voprf)
+    (H : HashOracles) :
+    let gWord := Ristretto255.encodeBits Ristretto255.generator
+    let zeroWord := Ristretto255.encodeBits 0
+    let pk1 := Ristretto255.smulBits ((), 1, gWord)
+    let pkBad := Ristretto255.smulBits ((), 2, gWord)
+    WordPPT.wordCheckKeyPair ristretto255DecodableGroupFamily.toPrimeOrderGroupFamily () 1 pk1 =
+        true ∧
+      WordPPT.wordBlindEvaluate ristretto255DecodableGroupFamily () 1 gWord = some gWord ∧
+      WordPPT.wordBlindEvaluate ristretto255DecodableGroupFamily () 0 gWord = none ∧
+      WordPPT.wordBlindEvaluate ristretto255DecodableGroupFamily () Ed25519.ell25519 gWord = none ∧
+      WordPPT.wordCheckKeyPair ristretto255DecodableGroupFamily.toPrimeOrderGroupFamily () 0
+        zeroWord = false ∧
+      WordPPT.wordCheckKeyPair ristretto255DecodableGroupFamily.toPrimeOrderGroupFamily () 1 pkBad =
+        false ∧
+      wordProtocolBlindEvaluate ristretto255DecodableGroupFamily 1 () cfg H 0 zeroWord gWord [] =
+        pure none ∧
+      wordProtocolBlindEvaluate ristretto255DecodableGroupFamily 1 () cfg H 1 pkBad gWord [] =
+        pure none ∧
+      wordProtocolBlindEvaluateBatch ristretto255DecodableGroupFamily 1 () cfg H 0 zeroWord [] [] =
+        pure none ∧
+      wordProtocolBlindEvaluateBatch ristretto255DecodableGroupFamily 1 () cfg H 1 pkBad [] [] =
+        pure none ∧
+      wordProtocolEvaluate ristretto255DecodableGroupFamily () cfg H 0 [] [] = none ∧
+      wordProtocolEvaluate ristretto255DecodableGroupFamily () cfg H Ed25519.ell25519 [] [] =
+        none := by
+  intro gWord zeroWord pk1 pkBad
+  have h1ne : (1 : ZMod Ed25519.ell25519) ≠ 0 := by
+    intro h
+    have hdvd : Ed25519.ell25519 ∣ 1 := (ZMod.natCast_eq_zero_iff 1 Ed25519.ell25519).mp h
+    exact absurd (Nat.le_of_dvd Nat.one_pos hdvd) (by decide)
+  have h2ne1 : (2 : ZMod Ed25519.ell25519) ≠ 1 := fun h => h1ne (by linear_combination h)
+  have hpk1 :
+      pk1 = Ristretto255.encodeBits ((1 : ZMod Ed25519.ell25519) • Ristretto255.generator) :=
+    ristretto255DecodableGroupFamily.smul_encode () 1 Ristretto255.generator
+  have hpkBad :
+      pkBad = Ristretto255.encodeBits ((2 : ZMod Ed25519.ell25519) • Ristretto255.generator) :=
+    ristretto255DecodableGroupFamily.smul_encode () 2 Ristretto255.generator
+  have hbadKp :
+      WordPPT.wordCheckKeyPair ristretto255DecodableGroupFamily.toPrimeOrderGroupFamily () 1
+        pkBad = false :=
+    Bool.eq_false_iff.mpr fun h => by
+      obtain ⟨-, heq⟩ := (WordPPT.wordCheckKeyPair_eq_true_iff ..).mp h
+      have hEq := ristretto255DecodableGroupFamily.encode_injective () (hpkBad.symm.trans heq)
+      exact h2ne1 (ristretto255DecodableGroupFamily.smul_generator_injective () hEq)
+  have hposEval :
+      WordPPT.wordBlindEvaluate ristretto255DecodableGroupFamily () 1 gWord = some gWord := by
+    have h1mod : 1 % ristretto255DecodableGroupFamily.order () ≠ 0 := by
+      change 1 % Ed25519.ell25519 ≠ 0
+      decide
+    have hnz : WordPPT.wordCheckNonzero ristretto255DecodableGroupFamily () gWord = true :=
+      (WordPPT.wordCheckNonzero_eq_true_iff ristretto255DecodableGroupFamily () gWord).mpr
+        ⟨Ristretto255.generator, ristretto255DecodableGroupFamily.generator_ne_zero (), rfl⟩
+    have hsmul : ristretto255DecodableGroupFamily.smul ((), 1, gWord) = gWord :=
+      (ristretto255DecodableGroupFamily.smul_encode () 1 Ristretto255.generator).trans
+        (congrArg Ristretto255.encodeBits (one_smul (ZMod Ed25519.ell25519) _))
+    simp only [WordPPT.wordBlindEvaluate, h1mod, ne_eq, not_false_eq_true, decide_true, hnz,
+      Bool.and_self, ↓reduceIte, hsmul]
+  have hneOprf : cfg.mode ≠ .oprf := by simp [hmode]
+  have hmodQ : Ed25519.ell25519 % ristretto255DecodableGroupFamily.order () = 0 :=
+    Nat.mod_self Ed25519.ell25519
+  refine ⟨(WordPPT.wordCheckKeyPair_eq_true_iff ..).mpr ⟨h1ne, hpk1⟩,
+    hposEval,
+    (WordPPT.wordBlindEvaluate_eq_none_iff ..).mpr (Or.inl (Nat.zero_mod _)),
+    (WordPPT.wordBlindEvaluate_eq_none_iff ..).mpr (Or.inl hmodQ),
+    by simp [WordPPT.wordCheckKeyPair],
+    hbadKp,
+    wordProtocolBlindEvaluate_eq_pure_none_of_zero_key 1 _ _ (Nat.zero_mod _) _ _ _,
+    wordProtocolBlindEvaluate_eq_pure_none_of_bad_keyPair 1 hneOprf _ _ _ _ _ hbadKp,
+    wordProtocolBlindEvaluateBatch_eq_pure_none_of_zero_key 1 _ _ (Nat.zero_mod _) _ _ _,
+    wordProtocolBlindEvaluateBatch_eq_pure_none_of_bad_keyPair 1 hneOprf _ _ _ _ _ hbadKp,
+    wordProtocolEvaluate_eq_none_of_zero_key _ _ (Nat.zero_mod _) _ _,
+    wordProtocolEvaluate_eq_none_of_zero_key _ _ hmodQ _ _⟩
 
 example :
     CloseTo
