@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Algorithms.WordRAM.TrimmedYates
 import CslibFrontier.Algorithms.ThreeSum.SubsetConv.Parameters
+meta import CslibFrontier.Algorithms.Lean.TrimmedYates
 
 /-!
 # Tests for the trimmed Yates passes (pure and Word-RAM)
@@ -16,7 +17,9 @@ import CslibFrontier.Algorithms.ThreeSum.SubsetConv.Parameters
 Concrete checks on both `CslibFrontier.Algorithms.Lean.TrimmedYates` and
 `CslibFrontier.Algorithms.WordRAM.TrimmedYates` as an encapsulated downstream `module` client:
 
-* pure `solve` on `Fin 4` with ranked inputs (`t = 1`, `s = 1`) and `solve_eq_subsetConvolution`;
+* pure `solve` on `Fin 4` with ranked inputs (`t = 1`, `s = 1` and `s = 3 > 2t`) and
+  `solve_eq_subsetConvolution`, plus unranked `#C < s` short-query (`[]`, `[0, 1]`), out-of-domain
+  boundary, and compiled `n ≥ 3` stage-materialization checks;
 * separation between `coveringProduct` and `subsetConvolution` on unranked inputs;
 * concrete `ExecutesList` witnesses for `WordRAM.TrimmedYates.program` on positive-weight,
   negative/duplicate-entry, empty-universe, and short-query (`#C < s`) boundary instances;
@@ -25,6 +28,7 @@ Concrete checks on both `CslibFrontier.Algorithms.Lean.TrimmedYates` and
 -/
 
 set_option linter.privateModule false
+set_option linter.hashCommand false
 
 namespace CslibFrontierTests.Algorithms.Lean.TrimmedYates
 
@@ -59,8 +63,7 @@ example : solve (List.finRange 4) 1 f g queries = [10, 21, 0] := by decide +kern
 
 /-- The same answers equal the subset convolutions by `solve_eq_subsetConvolution`. -/
 example : queries.map (subsetConvolution f g) = [10, 21, 0] := by
-  rw [← solve_eq_subsetConvolution (List.nodup_finRange 4) f_ranked g_ranked queries_ok
-    (by decide : 1 ≤ 1 + 1)]
+  rw [← solve_eq_subsetConvolution (s := 1) (List.nodup_finRange 4) f_ranked g_ranked queries_ok]
   decide +kernel
 
 /-- Unranked inputs: with `f = g = 1` on all sets, the covering product at `{0}` counts the three
@@ -68,6 +71,72 @@ covers `(∅, {0}), ({0}, ∅), ({0}, {0})`, while the subset convolution counts
 example : coveringProduct (fun _ => (1 : ℤ)) (fun _ => 1) ({0} : Finset (Fin 1)) = 3 ∧
     subsetConvolution (fun _ => (1 : ℤ)) (fun _ => 1) ({0} : Finset (Fin 1)) = 2 := by
   decide +kernel
+
+/-! ### Pure `#C < s` short-query, boundary, and stage-materialization checks -/
+
+/-- Left unranked weight function on `{0, 1}` for mixed short/long query testing at `s = 1`. -/
+def f01 : Finset ℕ → ℤ :=
+  fun A => if A = ∅ then 1 else if A = {0} then -2 else if A = {1} then 5 else 0
+
+/-- Right unranked weight function on `{0, 1}` for mixed short/long query testing at `s = 1`. -/
+def g01 : Finset ℕ → ℤ :=
+  fun B => if B = ∅ then -4 else if B = {0} then 3 else if B = {0, 1} then 2 else 0
+
+/-- Pure `#C < s` short-query checks:
+1. Empty coordinate list `[]` with `s = 3 > #∅ = 0` reads `7 * 11 = 77` from the preprocessed
+   table rather than returning `0` from an empty high domain.
+2. Mixed low and high queries `[∅, {0}, {1}, {0, 1}]` on `[0, 1]` at `s = 1` return
+   `[-4, 5, -20, 23]` and agree with `solve_eq_coveringProduct`.
+3. Ranked queries on `Fin 4` with threshold `s = 3 > 1 + 1` return `[10, 21, 0]` via
+   `solve_eq_subsetConvolution`. -/
+example :
+    solve ([] : List ℕ) 3 (fun _ => (7 : ℤ)) (fun _ => 11) [∅] = [77] ∧
+    solve [0, 1] 1 f01 g01 [∅, {0}, {1}, {0, 1}] = [-4, 5, -20, 23] ∧
+    solve (List.finRange 4) 3 f g queries = [10, 21, 0] := by
+  refine ⟨by decide +kernel, by decide +kernel, ?_⟩
+  rw [solve_eq_subsetConvolution (List.nodup_finRange 4) f_ranked g_ranked queries_ok]
+  decide +kernel
+
+/-- Theorem-level check of `query_preprocess` and `solve_eq_coveringProduct` when `#C < s`. -/
+example :
+    query ([] : List ℕ) 3 (preprocess [] 3 (fun _ => (7 : ℤ)) (fun _ => 11))
+        (fun _ => 7) (fun _ => 11) ∅ = 77 ∧
+    solve [0, 1] 1 f01 g01 [∅, {0}, {1}, {0, 1}] =
+        ([∅, {0}, {1}, {0, 1}] : List (Finset ℕ)).map (coveringProduct f01 g01) := by
+  refine ⟨?_, solve_eq_coveringProduct (by decide) f01 g01 (by decide)⟩
+  rw [query_preprocess List.nodup_nil _ _ (Finset.empty_subset _)]
+  decide +kernel
+
+/-- Boundary separation showing `C ⊆ l.toFinset` in `query_preprocess` is necessary: querying
+`C = {2} ⊈ ([0, 1] : List ℕ).toFinset` at `s = 2` misses the preprocessed domain and returns `0`,
+whereas `coveringProduct (fun _ => 3) (fun _ => 5) {2} = 45`. -/
+example :
+    query [0, 1] 2 (preprocess [0, 1] 2 (fun _ => (3 : ℤ)) (fun _ => 5))
+        (fun _ => 3) (fun _ => 5) {2} = 0 ∧
+    coveringProduct (fun _ => (3 : ℤ)) (fun _ => 5) ({2} : Finset ℕ) = 45 := by
+  decide +kernel
+
+-- Compiled `@[csimp]` checks on `#C < s`, `n = 3`, and `n = 6` (the `n = 3` and `n = 6` runs
+-- exercise materialized coordinate tries across stages and hang without `@[csimp]`).
+#guard solve ([] : List ℕ) 3 (fun _ => (7 : ℤ)) (fun _ => 11) [∅] == [77]
+#guard
+  let f2 : Finset ℕ → ℤ :=
+    fun A => if A = ∅ then 1 else if A = {0} then -2 else if A = {1} then 5 else 0
+  let g2 : Finset ℕ → ℤ :=
+    fun B => if B = ∅ then -4 else if B = {0} then 3 else if B = {0, 1} then 2 else 0
+  solve [0, 1] 1 f2 g2 [∅, {0}, {1}, {0, 1}] == [-4, 5, -20, 23]
+#guard (stages (1 : ℕ) 0 (layers (List.range 6) 0 6) (List.range 6) []
+    (fun X => (X.card : ℤ) + 1)).getD 6 0 (Finset.range 6) == 256
+#guard solve [0, 1, 2] 3 (fun X => (X.card : ℤ) + 1) (fun X => (X.card : ℤ) + 2)
+    [∅, {0}, {0, 1}, {0, 1, 2}] == [2, 13, 68, 315]
+#guard solve [0, 1, 2] 1 (fun X => (X.card : ℤ) + 1) (fun X => (X.card : ℤ) + 2)
+    [∅, {0}, {0, 1}, {0, 1, 2}] == [2, 13, 68, 315]
+#guard
+  let f6 : Finset ℕ → ℤ := fun X => (X.card : ℤ) + 1
+  let g6 : Finset ℕ → ℤ := fun X => 2 * (X.card : ℤ) + 1
+  let qs6 : List (Finset ℕ) := [∅, {0, 2}, {1, 3, 5}, Finset.range 6]
+  solve (List.range 6) 3 f6 g6 qs6 == [1, 73, 387, 31833] ∧
+    solve (List.range 6) 3 f6 g6 qs6 == qs6.map (coveringProduct f6 g6)
 
 /-- Sparse Word-RAM instance corresponding to `f`, `g`, and `queries` on `Fin 4`. -/
 def inst4 : Instance where
