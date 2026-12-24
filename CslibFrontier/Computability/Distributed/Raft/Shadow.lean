@@ -359,7 +359,7 @@ theorem shadowStep_currentTerm_le (sh : RaftShadow P V) (act : RaftAction P V) (
     | becomeLeader _ | clientRequest _ _ | advanceCommitIndex _ _ =>
       cases hq
       simp [raftStepCore, ServerState.becomeLeaderStep, ServerState.clientRequestStep]
-    | sendAppendEntries _ _ | drop _ | stutter => cases hq
+    | sendAppendEntries _ _ _ | drop _ | stutter => cases hq
   · rw [shadowStep_servers_ne sh act hq]
 
 /-! ### Shared `shadowStep` field and message characterizations -/
@@ -405,7 +405,7 @@ theorem shadowStep_log_eq_or (sh : RaftShadow P V) (act : RaftAction P V) (q : P
       cases hq
       exact Or.inl (by simp [raftStepCore, ServerState.startElectionStep,
         ServerState.becomeLeaderStep])
-    | sendAppendEntries _ _ | drop _ | stutter => cases hq
+    | sendAppendEntries _ _ _ | drop _ | stutter => cases hq
   · exact Or.inl (by rw [shadowStep_servers_ne sh act hq])
 
 /-- Only `.advanceCommitIndex q k` and an accepting `.recvAppendEntries q ...` ever alter server
@@ -450,7 +450,7 @@ theorem shadowStep_commitIndex_eq_or (sh : RaftShadow P V) (act : RaftAction P V
       cases hq
       exact Or.inl (by simp [raftStepCore, ServerState.startElectionStep,
         ServerState.becomeLeaderStep, ServerState.clientRequestStep])
-    | sendAppendEntries _ _ | drop _ | stutter => cases hq
+    | sendAppendEntries _ _ _ | drop _ | stutter => cases hq
   · exact Or.inl (by rw [shadowStep_servers_ne sh act hq])
 
 /-- If server `v`'s `currentTerm` did not change across `shadowStep`, then `votedFor` is unchanged
@@ -490,7 +490,7 @@ theorem shadowStep_votedFor_of_same_term {sh : RaftShadow P V} {act : RaftAction
       cases hq
       exact Or.inl (by simp [raftStepCore, ServerState.becomeLeaderStep,
         ServerState.clientRequestStep])
-    | sendAppendEntries _ _ | drop _ | stutter => cases hq
+    | sendAppendEntries _ _ _ | drop _ | stutter => cases hq
   · exact Or.inl (by rw [shadowStep_servers_ne sh act hq])
 
 /-- Characterization of `((shadowStep sh act).state.servers v).votedFor = some c`. -/
@@ -551,7 +551,7 @@ theorem shadowStep_votedFor_eq_some {sh : RaftShadow P V} {act : RaftAction P V}
         ↓reduceIte] at h
       exact hkeep (by
         simp [raftStepCore, ServerState.becomeLeaderStep, ServerState.clientRequestStep]) h
-    | sendAppendEntries _ _ | drop _ | stutter => cases hq
+    | sendAppendEntries _ _ _ | drop _ | stutter => cases hq
   · have heq := shadowStep_servers_ne sh act hq
     exact Or.inr (Or.inr ⟨by rw [heq], heq ▸ h⟩)
 
@@ -576,7 +576,7 @@ theorem shadowStep_mem_requestVote {sh : RaftShadow P V} {act : RaftAction P V}
     · rw [recvRequestVoteStep_def] at h
       split_ifs at h
     · exact Or.inl hold
-  | sendAppendEntries _ _ =>
+  | sendAppendEntries _ _ _ =>
     dsimp only [raftStepCore, ServerState.makeAppendEntries] at hm
     rcases Finset.mem_insert.mp hm with h | hold
     · cases h
@@ -612,7 +612,7 @@ theorem shadowStep_mem_requestVoteReply_true {sh : RaftShadow P V} {act : RaftAc
   | startElection _ =>
     dsimp only [raftStepCore, ServerState.startElectionStep] at hm
     exact Or.inl ((Finset.mem_insert.mp hm).resolve_left (by intro h; cases h))
-  | sendAppendEntries _ _ =>
+  | sendAppendEntries _ _ _ =>
     dsimp only [raftStepCore, ServerState.makeAppendEntries] at hm
     exact Or.inl ((Finset.mem_insert.mp hm).resolve_left (by intro h; cases h))
   | recvAppendEntries _ _ _ _ _ _ _ =>
@@ -628,19 +628,19 @@ theorem shadowStep_mem_appendEntries {sh : RaftShadow P V} {act : RaftAction P V
     {t : ℕ} {l : P} {pi pt : ℕ} {es : List (LogEntry V)} {lc : ℕ}
     (hm : RaftMsg.appendEntries t l pi pt es lc ∈ (shadowStep sh act).state.msgs) :
     RaftMsg.appendEntries t l pi pt es lc ∈ sh.state.msgs ∨
-      ∃ dst, act = .sendAppendEntries l dst ∧
+      ∃ dst count, act = .sendAppendEntries l dst count ∧
         t = (sh.state.servers l).currentTerm ∧
         pi = min ((sh.state.servers l).nextIndex dst - 1) (sh.state.servers l).log.length ∧
         pt = logTerm (sh.state.servers l).log pi ∧
-        es = (sh.state.servers l).log.drop pi ∧
+        es = ((sh.state.servers l).log.drop pi).take count ∧
         lc = (sh.state.servers l).commitIndex := by
   rw [shadowStep_state] at hm
   cases act with
-  | sendAppendEntries p dst =>
+  | sendAppendEntries p dst count =>
     dsimp only [raftStepCore, ServerState.makeAppendEntries] at hm
     rcases Finset.mem_insert.mp hm with h | hold
     · cases h
-      exact Or.inr ⟨dst, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact Or.inr ⟨dst, count, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · exact Or.inl hold
   | startElection _ =>
     dsimp only [raftStepCore, ServerState.startElectionStep] at hm
@@ -691,7 +691,7 @@ theorem shadowStep_mem_appendEntriesReply_true {sh : RaftShadow P V} {act : Raft
     · rw [recvRequestVoteStep_def] at h
       split_ifs at h
     · exact Or.inl hold
-  | sendAppendEntries _ _ =>
+  | sendAppendEntries _ _ _ =>
     dsimp only [raftStepCore, ServerState.makeAppendEntries] at hm
     exact Or.inl ((Finset.mem_insert.mp hm).resolve_left (by intro h; cases h))
   | _ => exact Or.inl hm
@@ -806,7 +806,7 @@ private lemma shadowStep_nonfollower_cases {sh : RaftShadow P V} {act : RaftActi
       refine Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ?_))))
       rw [shadowStep_state]
       simp [raftStepCore]
-    | sendAppendEntries _ _ | drop _ | stutter => cases hq
+    | sendAppendEntries _ _ _ | drop _ | stutter => cases hq
   · exact nonFollowerStep_of_eq (raftStepCore_servers_ne false sh.state act hq)
 
 /-- Characterization of a server `c` having role `.candidate` after an enabled `shadowStep`. -/

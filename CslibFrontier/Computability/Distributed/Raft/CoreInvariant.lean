@@ -293,7 +293,7 @@ private lemma ae_commit_source_step {sh : RaftShadow P V}
     {i : ℕ} (hi1 : 1 ≤ i) (hilc : i ≤ lc) :
     ∃ t_c k L_c, t_c ≤ t ∧ TermCommitted (shadowStep sh act) t_c k ∧ i ≤ k ∧
       (shadowStep sh act).leaderLog t_c = some L_c ∧ L.take i = L_c.take i := by
-  rcases shadowStep_mem_appendEntries hm with hold | ⟨dst, rfl, rfl, _, _, _, rfl⟩
+  rcases shadowStep_mem_appendEntries hm with hold | ⟨dst, _, rfl, rfl, _, _, _, rfl⟩
   · obtain ⟨_, L₀, hL₀, _, _, _⟩ := hl.ae_msg_inv t l pi pt es lc hold
     obtain ⟨t_c, k, L_c, h1, h2, h3, h4, h5⟩ :=
       hcm.ae_commit_source t l pi pt es lc L₀ hold hL₀ i hi1 hilc

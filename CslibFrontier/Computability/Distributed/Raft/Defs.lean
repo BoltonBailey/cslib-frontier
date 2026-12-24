@@ -466,8 +466,9 @@ inductive RaftAction (P V : Type*) where
   | becomeLeader (p : P)
   /-- Leader `p` appends a new client command `cmd` at its current term. -/
   | clientRequest (p : P) (cmd : V)
-  /-- Leader `p` sends an `AppendEntries` RPC to follower `dst` starting at `nextIndex dst`. -/
-  | sendAppendEntries (p dst : P)
+  /-- Leader `p` sends an `AppendEntries` RPC to follower `dst` starting at `nextIndex dst`
+  carrying up to `count` entries (`count = 0` emits an empty heartbeat). -/
+  | sendAppendEntries (p dst : P) (count : ℕ)
   /-- Server `p` handles an `AppendEntries` RPC from `leaderId`. -/
   | recvAppendEntries (p : P) (term : ℕ) (leaderId : P) (prevLogIndex prevLogTerm : ℕ)
       (entries : List (LogEntry V)) (leaderCommit : ℕ)
@@ -532,12 +533,13 @@ inductive RaftAction (P V : Type*) where
     log := st.log ++ [⟨st.currentTerm, cmd⟩]
     matchIndex := fun q => if q = p then st.log.length + 1 else st.matchIndex q }
 
-/-- Outgoing `AppendEntries` packet constructed by leader `p` for follower `dst`. -/
+/-- Outgoing `AppendEntries` packet constructed by leader `p` for follower `dst`, carrying up to
+`count` log entries starting after `prevIdx` (`count = 0` produces an empty heartbeat). -/
 @[expose] def ServerState.makeAppendEntries {P V : Type*}
-    (st : ServerState P V) (p dst : P) : RaftMsg P V :=
+    (st : ServerState P V) (p dst : P) (count : ℕ) : RaftMsg P V :=
   let prevIdx := min (st.nextIndex dst - 1) st.log.length
   .appendEntries st.currentTerm p prevIdx (logTerm st.log prevIdx)
-    (st.log.drop prevIdx) st.commitIndex
+    ((st.log.drop prevIdx).take count) st.commitIndex
 
 /-- Local transition for `recvAppendEntries` at server `p` (Figure 2, AppendEntries RPC). -/
 @[expose] def ServerState.recvAppendEntriesStep {P V : Type*}
@@ -595,7 +597,7 @@ state space and strengthening all safety invariants. -/
   | .becomeLeader p =>
     (s.servers p).role = .candidate ∧ Fintype.card P < 2 * (s.servers p).votesGranted.card
   | .clientRequest p _ => (s.servers p).role = .leader
-  | .sendAppendEntries p dst => (s.servers p).role = .leader ∧ p ≠ dst
+  | .sendAppendEntries p dst _ => (s.servers p).role = .leader ∧ p ≠ dst
   | .recvAppendEntries p term leader prevIdx prevTerm entries leaderCommit =>
     p ≠ leader ∧
       RaftMsg.appendEntries term leader prevIdx prevTerm entries leaderCommit ∈ s.msgs
@@ -613,7 +615,7 @@ instance instDecidableRaftEnabledCore {P V : Type*} [Fintype P] [DecidableEq P] 
   | .recvRequestVoteReply _ _ _ _ => inferInstanceAs (Decidable (_ ∈ _))
   | .becomeLeader _ => inferInstanceAs (Decidable (_ ∧ _))
   | .clientRequest _ _ => inferInstanceAs (Decidable (_ = _))
-  | .sendAppendEntries _ _ => inferInstanceAs (Decidable (_ ∧ _))
+  | .sendAppendEntries _ _ _ => inferInstanceAs (Decidable (_ ∧ _))
   | .recvAppendEntries _ _ _ _ _ _ _ => inferInstanceAs (Decidable (_ ∧ _))
   | .recvAppendEntriesReply _ _ _ _ _ => inferInstanceAs (Decidable (_ ∈ _))
   | .advanceCommitIndex p k => instDecidableCanAdvanceCommitCore req (s.servers p) k
@@ -651,8 +653,8 @@ instance instDecidableRaftEnabled {P V : Type*} [Fintype P] [DecidableEq P] [Dec
   | .clientRequest p cmd =>
     { s with
       servers := fun q => if q = p then (s.servers p).clientRequestStep p cmd else s.servers q }
-  | .sendAppendEntries p dst =>
-    { s with msgs := insert ((s.servers p).makeAppendEntries p dst) s.msgs }
+  | .sendAppendEntries p dst count =>
+    { s with msgs := insert ((s.servers p).makeAppendEntries p dst count) s.msgs }
   | .recvAppendEntries p term leader prevIdx prevTerm entries leaderCommit =>
     let res := (s.servers p).recvAppendEntriesStep p term leader prevIdx prevTerm entries
       leaderCommit
@@ -677,7 +679,7 @@ server states unchanged. -/
   | .startElection p | .recvRequestVote p _ _ _ _ | .recvRequestVoteReply p _ _ _
   | .becomeLeader p | .clientRequest p _ | .recvAppendEntries p _ _ _ _ _ _
   | .recvAppendEntriesReply p _ _ _ _ | .advanceCommitIndex p _ => some p
-  | .sendAppendEntries _ _ | .drop _ | .stutter => none
+  | .sendAppendEntries _ _ _ | .drop _ | .stutter => none
 
 /-- Any transition whose `target?` is not `some q` leaves server `q`'s local state unchanged. -/
 theorem raftStepCore_servers_ne {P V : Type*} [DecidableEq P] [DecidableEq V]
@@ -685,7 +687,7 @@ theorem raftStepCore_servers_ne {P V : Type*} [DecidableEq P] [DecidableEq V]
     (hq : act.target? ≠ some q) :
     (raftStepCore dropErases s act).servers q = s.servers q := by
   cases act with
-  | sendAppendEntries _ _ | stutter => rfl
+  | sendAppendEntries _ _ _ | stutter => rfl
   | drop _ =>
     dsimp only [raftStepCore]
     split_ifs <;> rfl

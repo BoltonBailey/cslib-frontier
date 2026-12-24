@@ -168,12 +168,15 @@ private lemma send_recv_appendEntries_reach {s : RaftState P V} {L p : P} {t : �
       s₂.servers p = ((s.servers p).recvAppendEntriesStep p t L pi pt es lc).1 ∧
       ((s.servers p).recvAppendEntriesStep p t L pi pt es lc).2 ∈ s₂.msgs := by
   intro pi pt es lc
-  let s₂ := raftStep (raftStep s (.sendAppendEntries L p))
+  let count := (s.servers L).log.length
+  let s₂ := raftStep (raftStep s (.sendAppendEntries L p count))
     (.recvAppendEntries p t L pi pt es lc)
   have hae : RaftMsg.appendEntries t L pi pt es lc ∈
-      (raftStep s (.sendAppendEntries L p)).msgs := by
-    simp [raftStep, raftStepCore, ServerState.makeAppendEntries, hL_ct, pi, pt, es, lc]
-  refine ⟨s₂, raftCanReach_trans (canReach_step (.sendAppendEntries L p) ⟨hL_r, hpL.symm⟩)
+      (raftStep s (.sendAppendEntries L p count)).msgs := by
+    have htake : ((s.servers L).log.drop pi).take count = es :=
+      List.take_of_length_le (by simp [count])
+    simp [raftStep, raftStepCore, ServerState.makeAppendEntries, hL_ct, pi, pt, lc, htake]
+  refine ⟨s₂, raftCanReach_trans (canReach_step (.sendAppendEntries L p count) ⟨hL_r, hpL.symm⟩)
       (canReach_step (.recvAppendEntries p t L pi pt es lc) ⟨hpL, hae⟩),
     fun q hq => raftStep_servers_ne _ _ (by simp [RaftAction.target?, hq.symm]),
     by simp [s₂, raftStep, raftStepCore],

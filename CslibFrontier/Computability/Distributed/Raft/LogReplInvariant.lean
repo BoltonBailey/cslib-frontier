@@ -171,7 +171,7 @@ private lemma ae_msg_inv_step {sh : RaftShadow P V} (ht : RaftTermInv sh) (hl : 
     (shadowStep sh act).elected t = some l ∧
       ∃ L, (shadowStep sh act).leaderLog t = some L ∧ pi + es.length ≤ L.length ∧
         pt = logTerm L pi ∧ es = (L.drop pi).take es.length := by
-  rcases shadowStep_mem_appendEntries hm with hold | ⟨dst, rfl, rfl, hpi, rfl, rfl, _⟩
+  rcases shadowStep_mem_appendEntries hm with hold | ⟨dst, count, rfl, rfl, hpi, rfl, rfl, _⟩
   · obtain ⟨h1, L, hL, hlen, hpt, hent⟩ := hl.ae_msg_inv t l pi pt es lc hold
     obtain ⟨L', hL', ⟨r, rfl⟩⟩ := shadowStep_leaderLog_mono ht hen hL
     refine ⟨shadowStep_elected_mono ht hen h1, L ++ r, hL', by grind, by grind, ?_⟩
@@ -179,8 +179,9 @@ private lemma ae_msg_inv_step {sh : RaftShadow P V} (ht : RaftTermInv sh) (hl : 
     rw [List.drop_append_of_le_length (by omega),
       List.take_append_of_le_length (by simp; omega)]
   · obtain ⟨_, hel, hL, _⟩ := ht.leader_inv l hen.1
-    exact ⟨hel, (sh.state.servers l).log, hL, by simp [hpi], rfl,
-      by rw [List.take_of_length_le (le_refl _)]⟩
+    refine ⟨hel, (sh.state.servers l).log, hL,
+      by simp only [List.length_take, List.length_drop, hpi]; omega, rfl, ?_⟩
+    rw [List.length_take, ← List.take_take, List.take_length]
 
 private lemma ae_reply_inv_step {sh : RaftShadow P V} (ht : RaftTermInv sh) (hl : RaftLogInv sh)
     {act : RaftAction P V} (hen : raftEnabled sh.state act) {t m : ℕ} {f l : P}
