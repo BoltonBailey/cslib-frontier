@@ -47,13 +47,17 @@ lowers the program by `ProbOracleComp.simulate`, one typed call at a time.
 * `Elementary`, `CodeDenotes`: elementary gates, and a code denoting a gate at given positions.
 * `refGateCode`, `gateCodeAt`: the code of a gate, at reference and at given positions.
 * `measureBits`, `lowerOp`: one device operation as device words.
-* `qLowerQuery`, `qLowerWith`: the lowering of a typed quantum program.
+* `encPortCall`, `qLowerQuery`, `qLowerWith`: the lowered port-call encoding and lowering of a
+  typed quantum program.
 * `IsElementaryReq`: the side condition of the semantic bridge.
 
 ## Main results
 
 * `qLowerWith_pure`, `qLowerWith_sample`, `qLowerWith_bind`, `qLowerWith_option_elim`,
   `qLowerWith_ite`, `support_qLowerWith_subset`: as `ProbOracleComp.lowerWith_*`.
+* `qLowerWith_map_query_inr`, `qLowerWith_run_lift_map_query_inr`: lower a mapped typed port
+  call (directly or lifted into `StateT`) to a single truncated channel query mapped through
+  the reply transform.
 * `Elementary.exists_codeDenotes`, `CodeDenotes.exists_toPlacedGate?`: elementary gates at any
   distinct positions, decoded on any register containing them.
 * `codeDenotes_gateCodeAt`, `lowerOp_unitary`: an elementary unitary is lowered to the gate request
@@ -243,6 +247,11 @@ theorem lentPositions_frame_inr {O Λ : Type} (own : WirePos O) {L : ℕ}
     lentPositions (WirePos.frame own L lend) lend Function.Embedding.inr = List.range L := by
   apply List.ext_getElem <;> simp [lentPositions]
 
+/-- Encoding of a lowered quantum port call: the classical request word paired with the list of
+lent wire positions in unary. -/
+abbrev encPortCall : (List Bool × List ℕ) ↪ List Bool :=
+  encProd encBits (encList encUnary)
+
 /-- Lower one typed call of a quantum program: a device operation by `lowerOp`; a port call by its
 channel request, carrying the query word and the lent positions in unary, in the lending order,
 with the reply truncated to `limit` bits and decoded. -/
@@ -255,8 +264,7 @@ noncomputable def qLowerQuery {ιI V : Type} {LI I : ιI → Type} (iI : WordInt
   | .inr ⟨i, e⟩ => iI.decodeReply i <$> (List.take limit <$>
       ProbOracleComp.query (spec := fun _ : (DeviceOperation ⊕ iI.Channel) × List Bool =>
         List Bool)
-        (.inr (iI.channel i),
-          encProd encBits (encList encUnary) (iI.request i, lentPositions pos (lend i) e)))
+        (.inr (iI.channel i), encPortCall (iI.request i, lentPositions pos (lend i) e)))
 
 /-- Library construction (no cited definition): lower a typed quantum program on the register
 placed at `pos` to a word program over the device channels and `iI.Channel`, via
@@ -335,8 +343,7 @@ theorem qLowerWith_query_inr {ιI V : Type} {LI I : ιI → Type} (iI : WordInte
       iI.decodeReply i <$> (List.take limit <$>
         ProbOracleComp.query (spec := fun _ : (DeviceOperation ⊕ iI.Channel) × List Bool =>
           List Bool)
-          (.inr (iI.channel i),
-            encProd encBits (encList encUnary) (iI.request i, lentPositions pos (lend i) e))) :=
+          (.inr (iI.channel i), encPortCall (iI.request i, lentPositions pos (lend i) e))) :=
   ProbOracleComp.simulate_query _ _
 
 -- In a four-wire register, lend wire 3 before wire 1. The port sees [3, 1] even though the
@@ -361,6 +368,40 @@ theorem qLowerWith_map {ιJ V α β : Type} {LJ J : ιJ → Type} (iJ : WordInte
     (f : α → β) (program : ProbOracleComp (QPorts V LJ J) α) :
     qLowerWith iJ lend pos limit (f <$> program) = f <$> qLowerWith iJ lend pos limit program :=
   ProbOracleComp.simulate_map _ _ _
+
+/-- Lowering a mapped typed port call queries the channel with the encoded request and lent wire
+positions, truncating, decoding, and mapping the reply. -/
+theorem qLowerWith_map_query_inr {ιI V β : Type} {LI I : ιI → Type}
+    (iI : WordInterface I) {lendCard : ιI → ℕ} (lend : ∀ i, LI i ≃ Fin (lendCard i))
+    (pos : WirePos V) (limit : ℕ) (i : ιI) (e : LI i ↪ V) (f : I i → β) :
+    qLowerWith iI lend pos limit
+        (f <$> ProbOracleComp.query (spec := QPorts V LI I) (.inr ⟨i, e⟩)) =
+      (fun w : List Bool => f (iI.decodeReply i (w.take limit))) <$>
+        ProbOracleComp.query
+          (spec := fun _ : (DeviceOperation ⊕ iI.Channel) × List Bool => List Bool)
+          (.inr (iI.channel i), encPortCall (iI.request i, lentPositions pos (lend i) e)) :=
+  (qLowerWith_map iI lend pos limit f _).trans
+    ((congrArg _ (qLowerWith_query_inr iI lend pos limit i e)).trans
+      ((Functor.map_map (f := FunctionOracleComp _) _ _ _).trans
+        (Functor.map_map (f := FunctionOracleComp _) _ _ _)))
+
+/-- Lowering a mapped typed port call lifted into `StateT` queries the channel with the encoded
+request and lent wire positions, truncating, decoding, and mapping the reply while leaving the
+state unchanged. -/
+-- game-spelling: exempt[raw-statet-lift] (lowering lemma for StateT-lifted port queries)
+theorem qLowerWith_run_lift_map_query_inr {ιI V σ β : Type} {LI I : ιI → Type}
+    (iI : WordInterface I) {lendCard : ιI → ℕ} (lend : ∀ i, LI i ≃ Fin (lendCard i))
+    (pos : WirePos V) (limit : ℕ) (i : ιI) (e : LI i ↪ V) (f : I i → β) (s : σ) :
+    qLowerWith iI lend pos limit
+        ((StateT.lift (m := ProbOracleComp (QPorts V LI I)) (σ := σ)
+          (f <$> ProbOracleComp.query (spec := QPorts V LI I) (.inr ⟨i, e⟩))).run s) =
+      (fun w : List Bool => (f (iI.decodeReply i (w.take limit)), s)) <$>
+        ProbOracleComp.query
+          (spec := fun _ : (DeviceOperation ⊕ iI.Channel) × List Bool => List Bool)
+          (.inr (iI.channel i), encPortCall (iI.request i, lentPositions pos (lend i) e)) :=
+  (congrArg (qLowerWith iI lend pos limit)
+    (((StateT.run_lift _ _).trans (bind_pure_comp _ _)).trans (Functor.map_map _ _ _))).trans
+    (qLowerWith_map_query_inr iI lend pos limit i e (fun r => (f r, s)))
 
 /-- The side condition of the semantic bridge, the parallel of `hfit`: every unitary that the
 program applies is elementary. Samples and port calls are unconstrained. -/

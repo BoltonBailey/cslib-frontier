@@ -137,17 +137,6 @@ private theorem hybridWrap_handle_inr_inl_run (κ : ℕ) (C : Finset (Fin n)) (q
     (StateT.run_map (m := ProbOracleComp _) Sum.inl ((ρ κ C).handle (.inr q)) s)).trans
     (ProbOracleComp.simulate_map _ _ _)
 
-private theorem hybridWrap_handle_inr_inr_run (κ : ℕ) (C : Finset (Fin n)) (q : NQ)
-    (s : (wrap (NR := NR) ρ LNQ κ C).State) :
-    ((wrap (NR := NR) ρ LNQ κ C).handle (.inr (.inr q))).run s =
-      (fun r : NR =>
-          ((Sum.inr r : protocolSpec n In Out (NetQ ⊕ NQ) (NetR ⊕ NR) (.inr (.inr q))), s)) <$>
-        ProbOracleComp.query
-          (spec := QPorts (O κ ⊕ Sum.elim (LP κ) (Sum.elim (LN κ) (LNQ κ)) (.inr (.inr q)))
-            (Sum.elim (LS κ) (LNQ κ)) (protocolSpec n SubIn SubOut NQ NR))
-          (.inr ⟨.inr q, Function.Embedding.inr⟩) :=
-  ((StateT.run_lift _ _).trans (bind_pure_comp _ _)).trans (Functor.map_map _ _ _)
-
 private theorem qLowerWith_hybridWrap_inr_inl (κ cap : ℕ) (C : Finset (Fin n)) (q : NetQ)
     (pos : WirePos (O κ ⊕ Sum.elim (LP κ) (Sum.elim (LN κ) (LNQ κ)) (.inr (.inl q))))
     (s : (wrap (NR := NR) ρ LNQ κ C).State) :
@@ -168,18 +157,16 @@ private theorem qLowerWith_hybridWrap_inr_inr (κ cap : ℕ) (C : Finset (Fin n)
     (s : (wrap (NR := NR) ρ LNQ κ C).State) :
     qLowerWith (WordInterface.protocol subParty nq) (lendSum lendS lendNQ κ) pos cap
         (((wrap (NR := NR) ρ LNQ κ C).handle (.inr (.inr q))).run s) =
-      (fun r : NR =>
-          ((Sum.inr r : protocolSpec n In Out (NetQ ⊕ NQ) (NetR ⊕ NR) (.inr (.inr q))), s)) <$>
-        (nq.replyDecoder.decode <$> (List.take cap <$>
-          ProbOracleComp.query
-            (spec := fun _ : (DeviceOperation ⊕ (Unit ⊕ Unit)) × List Bool => List Bool)
-            (.inr (.inr ()), encProd encBits (encList encUnary)
-              (nq.query q, lentPositions (L := LNQ κ q) pos (lendNQ κ q)
-                Function.Embedding.inr)))) :=
-  (congrArg (qLowerWith _ _ pos cap) (hybridWrap_handle_inr_inr_run κ C q s)).trans
-    ((qLowerWith_map _ _ pos cap _ _).trans
-      (congrArg (_ <$> ·) (qLowerWith_query_inr (WordInterface.protocol subParty nq)
-        (lendSum lendS lendNQ κ) pos cap (.inr q) Function.Embedding.inr)))
+      (fun w : List Bool =>
+          ((Sum.inr (nq.replyDecoder.decode (w.take cap)) :
+              protocolSpec n In Out (NetQ ⊕ NQ) (NetR ⊕ NR) (.inr (.inr q))), s)) <$>
+        ProbOracleComp.query
+          (spec := fun _ : (DeviceOperation ⊕ (Unit ⊕ Unit)) × List Bool => List Bool)
+          (.inr (.inr ()), encPortCall
+            (nq.query q, lentPositions (L := LNQ κ q) pos (lendNQ κ q)
+              Function.Embedding.inr)) :=
+  qLowerWith_run_lift_map_query_inr (WordInterface.protocol subParty nq)
+    (lendSum lendS lendNQ κ) pos cap (.inr q) Function.Embedding.inr Sum.inr s
 
 private theorem step_eq (p : PPTParam n) (ch : Unit ⊕ Unit) (w s : List Bool) :
     step cert nq lendNQ p ch w s =
@@ -201,10 +188,8 @@ private theorem step_eq (p : PPTParam n) (ch : Unit ⊕ Unit) (w s : List Bool) 
   · rw [ite_eq_left (rfl : true = true), wrapWord_forward _ _ _ _ _ _ _ _ hb]
     refine (congrArg _ (qLowerWith_hybridWrap_inr_inr nq lendNQ p.secParam p.replyBound
       p.corrupted _ _ _)).trans ?_
-    simp only [Sum.elim_inr, lendSum, qpt_simps]
-    exact (Functor.map_map (f := FunctionOracleComp (DeviceOperation ⊕ (Unit ⊕ Unit)))
-      _ _ _).trans
-      (Functor.map_map (f := FunctionOracleComp (DeviceOperation ⊕ (Unit ⊕ Unit))) _ _ _)
+    simp only [Functor.map_map, Sum.elim_inr, lendSum, qpt_simps]
+    rfl
 
 end Hybrid
 
@@ -282,7 +267,8 @@ theorem QHybridProtocol.IsQPT.hybridWrap {nq : WordPort NQ NR}
       exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
         (queriesSatisfy_simulate_forward (handler := liftSub) (cert.elementary κ C (.inr q) s)
           (fun _ => rfl) fun _ _ => ProbOracleComp.QueriesSatisfy.query trivial)
-    · rw [hybridWrap_handle_inr_inr_run]
+    · simp only [QMachine.hybridWrap, StateT.run, StateT.lift, bind_pure_comp]
+      refine (OracleComp.queriesSatisfy_map_iff _ _).mpr ?_
       exact (OracleComp.queriesSatisfy_map_iff _ _).mpr (OracleComp.QueriesSatisfy.query trivial)
 
 end

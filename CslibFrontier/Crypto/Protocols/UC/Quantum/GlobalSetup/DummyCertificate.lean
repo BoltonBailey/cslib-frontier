@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.ComputationalDummy
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalDummyCertificate
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentAbsorb
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftCert
 import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
@@ -25,6 +26,8 @@ Its controller uses the local forwarder with every imported channel tagged on th
 ## Main results
 
 * `exists_dummyCertificate` gives a strict-QPT certificate with zero encoded state length.
+* `dummyAdversary_replyBounded` bounds supported dummy replies by a polynomial in the
+  encoded parameter (including `PPTParam.replyBound`) via uniform reply normalization.
 * `Profile.eligible_all_dummy` admits the dummy under `Profile.all`, so an emulation
   hypothesis can be applied to it. Only the routed network needs polynomial-time
   normalization of requests and replies and polynomial-time unary loan counts.
@@ -130,6 +133,36 @@ theorem exists_dummyCertificate (w : RoutedPort B N)
   rw [routed_dummy]
   obtain ⟨c, _, h⟩ := exists_forwardCertificate (lend := w.lend) hnorm hcard
   exact ⟨leftCertificate (g := d.port.words) (lg := d.port.lend) c, h⟩
+
+/-- The authenticated dummy returns a normalized prefix of the incoming network word, so
+its supported replies have length polynomial in the encoded parameter (including
+`p.replyBound`), without any constant bound on the reply type. -/
+theorem dummyAdversary_replyBounded (w : RoutedPort B N)
+    (hnorm : w.words.UniformNormalization) :
+    QMachine.IsDepReplyBounded (Adversary.routed (dummyAdversary (d := d) w))
+      (w.words.sum d.port.words) w.words (lendSum w.lend d.port.lend) := by
+  rw [routed_dummy]
+  obtain ⟨bound, hpoly, fits⟩ := hnorm.exists_reply_take_bound n
+  refine ⟨bound, hpoly, fun p q pos s x hx => ?_⟩
+  let L := Sum.elim (B.partyLend p.secParam p.secParam) (N.lend p.secParam p.secParam)
+  let S := netSpec (RoutedNetQ n (B.input p.secParam) (N.query p.secParam))
+    (RoutedNetR (B.output p.secParam) (N.reply p.secParam))
+  have hrun : (((QMachine.forward L S).handle q).run s) =
+      (fun r => (r, s)) <$> ProbOracleComp.query (spec := QPorts (Empty ⊕ L q) L S)
+        (.inr ⟨q, Function.Embedding.inr⟩) :=
+    (StateT.run_lift _ _).trans (bind_pure_comp _ _)
+  have hlow := (congrArg (qLowerWith ((w.words.sum d.port.words).atParam p.secParam)
+        (lendSum w.lend d.port.lend p.secParam) pos p.replyBound)
+      ((congrArg (ProbOracleComp.simulate (GlobalPort.reindex
+        (Sum.elim L (Stamped (d.position p.secParam) (d.lend p.secParam p.secParam)))
+        (S ⊕ₒ Stamped (d.position p.secParam) (d.reply p.secParam)) Sum.inl)) hrun).trans
+        ((ProbOracleComp.simulate_map _ _ _).trans
+          (congrArg _ (ProbOracleComp.simulate_query _ _))))).trans
+      (qLowerWith_map_query_inr ((w.words.sum d.port.words).atParam p.secParam)
+        (lendSum w.lend d.port.lend p.secParam) pos p.replyBound
+        (.inl q) Function.Embedding.inr (fun r => (r, s)))
+  obtain ⟨v, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (hlow ▸ hx)
+  exact fits p q v
 
 /-- The authenticated dummy is eligible under `Profile.all` given only efficient network
 normalization and unary loan counts. No bound on the network reply width is required. -/

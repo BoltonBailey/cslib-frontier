@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.QPT.Relay
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLift
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentAbsorb
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftCert
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -29,6 +30,8 @@ and also when the child has additional imports such as a global setup.
 
 ## Main results
 
+* `ReplacementQPT.exists_outerNorm_take_bound` bounds normalized outer replies on a bounded
+  prefix by a polynomial in the encoded parameters.
 * `ReplacementQPT.routeWord_ppt` certifies the word handler uniformly in the reply cap.
 * `ReplacementQPT.routeWord_preserve` bounds state growth by the child's allowance.
 -/
@@ -60,6 +63,23 @@ theorem reply_outerReply (r : List Bool) :
       (outerReply ((party.sum (net.sum b)).replyDecoder.decode r)) = outerNorm party net a r := by
   rcases r with _ | ⟨_ | _, _ | ⟨_ | _, t⟩⟩ <;> rfl
 
+/-- Normalized outer replies on a bounded prefix have polynomially bounded length. -/
+theorem exists_outerNorm_take_bound
+    (a : WordPort (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)) :
+    ∃ f : PPTParam n → ℕ, PolyBounded (fun p => (encPPTParam n p).length) f ∧
+      ∀ (p : PPTParam n) (w : List Bool),
+        (outerNorm party net a (w.take p.replyBound)).length ≤ f p := by
+  obtain ⟨f, hf, hu⟩ :=
+    (UniformNormalization.const
+      (WordInterface.net (party.sum (net.sum a)))).exists_reply_take_bound n
+  refine ⟨fun p => f p + (false :: party.reply none).length, hf.add (.const _), fun p w => ?_⟩
+  have ht : ((WordInterface.net (party.sum (net.sum a))).replyNormalize ()
+      (w.take p.replyBound)).length ≤ f p :=
+    hu p (Sum.inl (party.queryDecoder.decode [])) w
+  unfold outerNorm
+  split
+  · exact Nat.le_add_left _ _
+  · exact ht.trans (Nat.le_add_right _ _)
 
 end
 

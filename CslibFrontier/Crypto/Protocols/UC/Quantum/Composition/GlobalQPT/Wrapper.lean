@@ -9,9 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Live.Machines
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Certificate
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.LinkSemantics
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentAbsorb
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.HybridWord
 import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
@@ -28,12 +31,18 @@ already in place.
 
 * `LiveQPT.wrapCert` preserves uniform strict QPT when the child network has an efficient
   lending count. It uses the same word handler as `QHybridProtocol.IsQPT.hybridWrap`.
+
+## Main results
+
+* `LiveQPT.wrap_replyBounded` preserves a polynomial bound on supported exported replies,
+  bounding forwarded child-network replies by normalization after truncation to
+  `PPTParam.replyBound`.
 -/
 
 public noncomputable section
 namespace Cslib.Crypto.Protocols.UC.Quantum.LiveQPT
 
-open Cslib.Quantum Cslib.Probability DepWordInterface DepLift Hybrid
+open Cslib.Quantum Cslib.Probability Turing.MultiTapeTM DepWordInterface DepLift Hybrid
 open scoped Cslib.OracleSpec
 
 variable {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type} {O : ℕ → Type}
@@ -128,11 +137,7 @@ private theorem step_eq (p : PPTParam n) (ch : Unit ⊕ Unit) (w s : List Bool) 
     rfl
   · rw [ite_eq_left (rfl : true = true),
       wrapWord_forward cert nq tags (.inl (.inr ())) cardNQ p w s hb]
-    refine (congrArg _ (congrArg (qLowerWith _ _ _ _)
-      (((StateT.run_lift _ _).trans (bind_pure_comp _ _)).trans
-        (Functor.map_map _ _ _)))).trans ?_
-    refine (congrArg _ ((qLowerWith_map _ _ _ _ _ _).trans
-      (congrArg _ (qLowerWith_query_inr _ _ _ _ _ _)))).trans ?_
+    refine (congrArg _ (qLowerWith_run_lift_map_query_inr _ _ _ _ _ _ _ _)).trans ?_
     simp only [Functor.map_map, lendSum, Sum.elim_inr, Sum.elim_inl, qpt_simps]
     rfl
 
@@ -174,6 +179,48 @@ def wrapCert (hcard : HasLendCard n (.const (WordInterface.net nq)) cardNQ) :
         ?_ (fun _ => rfl) ?_
       · first | exact cert.elementary κ C (.inl x) s | exact cert.elementary κ C (.inr x) s
       · rintro (x | x) e <;> exact ProbOracleComp.QueriesSatisfy.query trivial
+
+/-- Wrapping preserves a polynomial bound on supported exported replies. Original
+network replies gain one tag bit, and forwarded child-network replies are normalized
+after truncation to `p.replyBound`. -/
+theorem wrap_replyBounded
+    (nq : WordPort (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR))
+    (lendNQ : ∀ κ q, LNQ κ q ≃ Fin (cardNQ κ q))
+    (h : QMachine.IsDepReplyBounded (L := fun κ => Sum.elim (LP κ) (LN κ)) ρ
+      ((DepWordInterface.const (WordInterface.net subParty)).sum iG)
+      (.const (WordInterface.protocol party net)) (lendSum lendS lG)) :
+    QMachine.IsDepReplyBounded
+      (LI := fun κ => Sum.elim (Sum.elim (LS κ) (LNQ κ)) (LG κ))
+      (L := fun κ => Sum.elim (LP κ) (Sum.elim (LN κ) (LNQ κ)))
+      (fun κ C => Live.wrap (LNQ κ) NR (LG κ) (GS κ) id (ρ κ C))
+      ((DepWordInterface.const (WordInterface.protocol subParty nq)).sum iG)
+      (.const (WordInterface.protocol party (WordPort.sum net nq)))
+      (lendSum (lendSum lendS lendNQ) lG) := by
+  obtain ⟨g, hg, hb⟩ := h
+  obtain ⟨f, hf, hu⟩ :=
+    (UniformNormalization.const (WordInterface.net nq)).exists_reply_take_bound n
+  refine ⟨fun p => g p + f p + 1, (hg.add hf).add (.const _), fun p q pos s x hx => ?_⟩
+  rcases q with t | y | j
+  · have hx' := lower_feed subParty nq lendS lendNQ (lG := lG) (iG := iG)
+      p.secParam pos p.replyBound (((ρ p.secParam p.corrupted).handle (.inl t)).run s) ▸ hx
+    exact (hb p (.inl t) pos s x (ProbOracleComp.support_simulate_subset _ _ hx')).trans
+      ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
+  · have hlow := (qLowerWith_map (((DepWordInterface.const (WordInterface.protocol subParty nq)).sum
+        iG).atParam p.secParam) (lendSum (lendSum lendS lendNQ) lG p.secParam) pos p.replyBound
+        (fun v : NetR × (ρ p.secParam p.corrupted).State =>
+          ((Sum.inl v.1 : NetR ⊕ RoutedNetR SubOut NR), v.2)) _).trans
+      (congrArg _ (lower_feed subParty nq lendS lendNQ (lG := lG) (iG := iG)
+        p.secParam pos p.replyBound (((ρ p.secParam p.corrupted).handle (.inr y)).run s)))
+    obtain ⟨v, hv, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (hlow ▸ hx)
+    have h1 := hb p (.inr y) pos s v (ProbOracleComp.support_simulate_subset _ _ hv)
+    exact Nat.succ_le_succ (h1.trans (Nat.le_add_right _ _))
+  · have hlow := qLowerWith_run_lift_map_query_inr
+      (((DepWordInterface.const (WordInterface.protocol subParty nq)).sum iG).atParam p.secParam)
+      (lendSum (lendSum lendS lendNQ) lG p.secParam) pos p.replyBound
+      (.inl (.inr j)) Function.Embedding.inr
+      (Sum.inr : RoutedNetR SubOut NR → NetR ⊕ RoutedNetR SubOut NR) s
+    obtain ⟨v, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (hlow ▸ hx)
+    exact Nat.succ_le_succ ((hu p j v).trans (Nat.le_add_left _ _))
 
 end Cslib.Crypto.Protocols.UC.Quantum.LiveQPT
 end

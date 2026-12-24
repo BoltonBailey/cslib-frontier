@@ -106,10 +106,7 @@ private theorem step_eq (hz : b.replyDecoder.decode [] = .inl none)
   case inr.inr =>
     exact (hb ((decode_child_iff party net a w j).mp hq).1).elim
   all_goals
-    simp only [Live.controller, StateT.run_lift, bind_pure_comp, qLowerWith_map,
-      Functor.map_map]
-    refine (congrArg _ ((qLowerWith_map _ _ _ _ _ _).trans
-      (congrArg _ (qLowerWith_query_inr _ _ _ _ _ _)))).trans ?_
+    refine (congrArg _ (qLowerWith_run_lift_map_query_inr _ _ _ _ _ _ _ _)).trans ?_
     simp only [Functor.map_map, lendSum, Sum.elim_inl, Sum.elim_inr]
     first | rw [lentPositions_frame_inr (cert.own p.secParam) (lp p.secParam x)]
           | rw [lentPositions_frame_inr (cert.own p.secParam) (ln p.secParam x)]

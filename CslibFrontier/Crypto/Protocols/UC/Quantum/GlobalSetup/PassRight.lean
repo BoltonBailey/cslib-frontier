@@ -120,8 +120,7 @@ theorem QMachine.IsDepReplyBounded.passRight
   refine ⟨fun p => b p + g p, hb.add hg, fun p q pos s x hx => ?_⟩
   rcases q with j | j
   · exact Nat.le_add_right_of_le (hfit p j pos s x hx)
-  · rw [QMachine.passRight_handle_inr, qLowerWith_map] at hx
-    erw [qLowerWith_query_inr] at hx
+  · erw [QMachine.passRight_handle_inr, qLowerWith_map_query_inr] at hx
     supp_cases hx [DepWordInterface.atParam, WordInterface.sum, OracleSpec.sum]
     exact Nat.le_add_left_of_le (hnorm p j _)
 

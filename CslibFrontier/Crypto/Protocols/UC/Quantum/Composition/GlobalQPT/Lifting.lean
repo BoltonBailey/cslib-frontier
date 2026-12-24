@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.GlobalQPT.Te
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentComp
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.GlobalQPT.Certificate
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.GlobalQPT.Lowering
+import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.QPT.Handler
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 
 /-!
@@ -23,6 +24,8 @@ changing the simulator state. Shared setup calls keep their authenticated origin
 * `LiveQPT.liftCore` adapts the child simulator to the composite dummy boundary.
 * `LiveQPT.exists_liftCore_cert` transports a strict-QPT certificate with the same
   state threshold. In particular, a polynomial bound on that threshold still applies.
+* `LiveQPT.liftCore_replyBounded` transports a polynomial bound on supported child
+  simulator replies to the lifted controller without a constant width bound on replies.
 -/
 
 public noncomputable section
@@ -90,6 +93,49 @@ theorem exists_liftCore_cert
     simp only [Live.controller, StateT.run, StateT.lift, bind_pure_comp, qLowerWith_map] at h
     obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp h
     exact le_max_right _ _
+
+/-- Lifting a child simulator preserves a polynomial bound on supported replies. Child
+replies gain two routing tags, and forwarded outer party or network replies are normalized
+after truncation to `p.replyBound` (or replaced by a fixed party refusal). -/
+theorem liftCore_replyBounded
+    (hD : QMachine.IsDepReplyBounded (Global.Adversary.routed D)
+      ((y.routed a b).words.sum d.port.words) (y.routed a a).words
+      (lendSum (y.routed a b).lend d.port.lend))
+    (hz : (y.sum b).word.replyDecoder.decode [] = .inl none) :
+    let original := m.sum (y.sum a)
+    let target := x.routed original (m.sum (y.sum b))
+    let source := x.routed original original
+    QMachine.IsDepReplyBounded (Global.Adversary.routed (liftCore E x m b D))
+      (target.words.sum d.port.words) source.words
+      (lendSum target.lend d.port.lend) := by
+  rw [routed_liftCore]
+  obtain ⟨g, hg, hb⟩ := hD
+  obtain ⟨f, hf, hr⟩ := ReplacementQPT.exists_outerNorm_take_bound x.word m.word (y.sum a).word
+  refine ⟨fun p => g p + 2 + f p, (hg.add (.const _)).add hf, fun p q pos s out hout => ?_⟩
+  rcases q with qp | qm | j
+  case inr.inr =>
+    have hlow := (qLowerWith_map (((DepWordInterface.const (WordInterface.net
+        (x.word.sum (m.word.sum (y.sum b).word)))).sum d.port.words).atParam p.secParam)
+        (lendSum (lendSum x.lend (lendSum m.lend (y.sum b).lend)) d.port.lend p.secParam)
+        pos p.replyBound
+        (fun r : RoutedNetR SubOut R × (Global.Adversary.routed D p.secParam p.corrupted).State =>
+          ((Sum.inr (Sum.inr r.1) : RoutedNetR Out (NR ⊕ RoutedNetR SubOut R)), r.2)) _).trans
+      (congrArg _ (lower_child x.word m.word (y.sum b).word x.lend m.lend (y.sum b).lend
+        (iG := d.port.words) (lG := d.port.lend) hz p.secParam pos p.replyBound
+        (((Global.Adversary.routed D p.secParam p.corrupted).handle j).run s)))
+    obtain ⟨r, hr', rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (hlow ▸ hout)
+    have ht := hb p j pos s r (ProbOracleComp.support_simulate_subset _ _ hr')
+    exact (Nat.succ_le_succ (Nat.succ_le_succ ht)).trans (Nat.le_add_right _ _)
+  all_goals
+    have hlow := qLowerWith_run_lift_map_query_inr
+      (((x.routed (m.sum (y.sum a)) (m.sum (y.sum b))).words.sum d.port.words).atParam p.secParam)
+      (lendSum (x.routed (m.sum (y.sum a)) (m.sum (y.sum b))).lend d.port.lend p.secParam)
+      pos p.replyBound (by first | exact .inl (.inl qp) | exact .inl (.inr (.inl qm)))
+      Function.Embedding.inr (outerReply (OuterR₁ := RoutedNetR SubOut R)) s
+    obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (hlow ▸ hout)
+    exact (congrArg List.length (ReplacementQPT.reply_outerReply x.word m.word
+      (b := (y.sum b).word) (w.take p.replyBound))).trans_le
+      ((hr p w).trans (Nat.le_add_left _ _))
 
 end Cslib.Crypto.Protocols.UC.Quantum.LiveQPT
 end

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Simulator
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentComp
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.QPT.Handler
-import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentAbsorb
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
 import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -88,24 +87,6 @@ private theorem step_at (p : PPTParam n) (w s : List Bool)
   subst q
   rfl
 
-private theorem lower_outer {α : Type} {j₂ : Fin n × In ⊕ NetQ ⊕ RoutedNetQ n SubIn NQ₂}
-    (p : PPTParam n) (s' : α)
-    (pos' : WirePos (D p.secParam ⊕
-      Sum.elim (LP p.secParam) (Sum.elim (LN p.secParam) (L₂ p.secParam)) j₂)) :
-    qLowerWith (WordInterface.net (party.sum (net.sum b)))
-        (lendSum lp (lendSum ln l₂) p.secParam) pos' p.replyBound
-        ((fun r => (outerReply (OuterR₁ := RoutedNetR SubOut NR₁) r, s')) <$>
-          ProbOracleComp.query (Sum.inr (Sigma.mk j₂ Function.Embedding.inr))) =
-      (fun w => (outerReply (OuterR₁ := RoutedNetR SubOut NR₁)
-          ((party.sum (net.sum b)).replyDecoder.decode (w.take p.replyBound)), s')) <$>
-        ProbOracleComp.query (.inr (), encProd encBits (encList encUnary)
-          ((party.sum (net.sum b)).query j₂,
-            lentPositions pos' (lendSum lp (lendSum ln l₂) p.secParam j₂)
-              Function.Embedding.inr)) :=
-  ((qLowerWith_map _ _ _ _ _ _).trans (congrArg _ (qLowerWith_query_inr _ _ _ _ _ _))).trans
-    ((Functor.map_map (f := FunctionOracleComp _) _ _ _).trans
-      (Functor.map_map (f := FunctionOracleComp _) _ _ _))
-
 private theorem step_eq (hz : b.replyDecoder.decode [] = .inl none)
     (p : PPTParam n) (w s : List Bool) :
     step party net lp ln cert p w s = routeWord party net cert () cp cn p w s := by
@@ -125,14 +106,16 @@ private theorem step_eq (hz : b.replyDecoder.decode [] = .inl none)
   all_goals
     dsimp only [Sum.elim, lendSum]
     first
-      | have hq' := (congrArg _ (qHybridSimMachine_handle_party x _)).trans
-          (lower_outer party net lp ln (l₂ := l₂) (b := b) (D := D) (NR₁ := NR₁)
-            (j₂ := .inl x) p ((cert.codec p.secParam p.corrupted).decode s)
-            ((cert.own p.secParam).frame (cp p.secParam x) (lp p.secParam x)))
-      | have hq' := (congrArg _ (qHybridSimMachine_handle_net x _)).trans
-          (lower_outer party net lp ln (l₂ := l₂) (b := b) (D := D) (NR₁ := NR₁)
-            (j₂ := .inr (.inl x)) p ((cert.codec p.secParam p.corrupted).decode s)
-            ((cert.own p.secParam).frame (cn p.secParam x) (ln p.secParam x)))
+      | have hq' := (congrArg (qLowerWith (WordInterface.net (party.sum (net.sum b)))
+            (lendSum lp (lendSum ln l₂) p.secParam)
+            ((cert.own p.secParam).frame (cp p.secParam x) (lp p.secParam x)) p.replyBound)
+            (qHybridSimMachine_handle_party x ((cert.codec p.secParam p.corrupted).decode s))).trans
+          (qLowerWith_map_query_inr _ _ _ _ _ _ _)
+      | have hq' := (congrArg (qLowerWith (WordInterface.net (party.sum (net.sum b)))
+            (lendSum lp (lendSum ln l₂) p.secParam)
+            ((cert.own p.secParam).frame (cn p.secParam x) (ln p.secParam x)) p.replyBound)
+            (qHybridSimMachine_handle_net x ((cert.codec p.secParam p.corrupted).decode s))).trans
+          (qLowerWith_map_query_inr _ _ _ _ _ _ _)
     refine (congrArg ((fun r : _ × (S p.secParam p.corrupted).State =>
       ((party.sum (net.sum a)).reply r.1,
         (cert.codec p.secParam p.corrupted).enc r.2)) <$> ·) hq').trans ?_
@@ -203,22 +186,9 @@ theorem lift_reply (hz : b.replyDecoder.decode [] = .inl none)
       (WordInterface.net (party.sum (net.sum b))) (WordInterface.net (party.sum (net.sum a)))
       (lendSum lp (lendSum ln l₂)) := by
   obtain ⟨g, hg, hb⟩ := h
-  obtain ⟨f, hf, hu⟩ :=
-    (UniformNormalization.const
-      (WordInterface.net (party.sum (net.sum a)))).exists_reply_take_bound n
-  refine ⟨fun p => g p + 2 + f p + (party.reply none).length + 1,
-    (((hg.add (.const _)).add hf).add (.const _)).add (.const _), fun p q pos s x hx => ?_⟩
+  obtain ⟨f, hf, hr⟩ := exists_outerNorm_take_bound party net a
+  refine ⟨fun p => g p + 2 + f p, (hg.add (.const _)).add hf, fun p q pos s x hx => ?_⟩
   change (S p.secParam p.corrupted).State at s
-  have hr (w : List Bool) :
-      (outerNorm party net a (w.take p.replyBound)).length ≤
-        g p + 2 + f p + (party.reply none).length + 1 := by
-    have ht : ((WordInterface.net (party.sum (net.sum a))).replyNormalize ()
-        (w.take p.replyBound)).length ≤ f p := hu p q w
-    unfold outerNorm
-    split
-    · rw [List.length_cons]
-      omega
-    · omega
   rcases q with y | q | j
   case inr.inr =>
     dsimp only [qHybridSimMachine, Sum.elim] at pos x hx
@@ -230,18 +200,17 @@ theorem lift_reply (hz : b.replyDecoder.decode [] = .inl none)
         (((S p.secParam p.corrupted).handle j).run s)))
     obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (hq ▸ hx)
     have ht := hb p j pos s y (ProbOracleComp.support_simulate_subset _ _ hy)
-    exact (Nat.succ_le_succ (Nat.succ_le_succ ht)).trans (by grind)
+    exact (Nat.succ_le_succ (Nat.succ_le_succ ht)).trans (Nat.le_add_right _ _)
   all_goals
     dsimp only [qHybridSimMachine, Sum.elim] at pos x hx
-    first
-      | have hq' := (congrArg _ (qHybridSimMachine_handle_party y s)).trans
-          (lower_outer party net lp ln (l₂ := l₂) (b := b) (D := D) (NR₁ := NR₁) (j₂ := .inl y)
-            p s pos)
-      | have hq' := (congrArg _ (qHybridSimMachine_handle_net q s)).trans
-          (lower_outer party net lp ln (l₂ := l₂) (b := b) (D := D) (NR₁ := NR₁)
-            (j₂ := .inr (.inl q)) p s pos)
+    have hq' := (congrArg (qLowerWith (WordInterface.net (party.sum (net.sum b)))
+          (lendSum lp (lendSum ln l₂) p.secParam) pos p.replyBound)
+        (by first | exact qHybridSimMachine_handle_party y s
+                  | exact qHybridSimMachine_handle_net q s)).trans
+      (qLowerWith_map_query_inr _ _ _ _ _ _ _)
     obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (hq' ▸ hx)
-    simpa only [← reply_outerReply party net (b := b), WordInterface.net] using hr w
+    simpa only [← reply_outerReply party net (b := b), WordInterface.net] using
+      (hr p w).trans (Nat.le_add_left _ _)
 
 end ReplacementQPT
 

@@ -25,7 +25,8 @@ of polynomial-length auxiliary words.
 
 ## Main definitions
 
-* `childProfile` requires a polynomial state threshold on the child adversary and simulator.
+* `childProfile` requires a polynomial reply bound and a polynomial state threshold on
+  the child adversary and simulator.
 * `CallerFamily.deploy` connects the caller to a child on the chosen network.
 
 ## Main results
@@ -42,13 +43,16 @@ namespace Cslib.Crypto.Protocols.UC.Quantum.LiveQPT
 
 open Cslib.Quantum Turing.MultiTapeTM DepWordInterface Computational
 
-/-- Keep the testers of `Global.Profile.all`. Require a strict-QPT certificate
-whose state encoding admits a polynomial threshold. Each supported transition
-stays at or below the threshold or does not increase the encoded state length. -/
+/-- Keep the testers of `Global.Profile.all`. Require a polynomial bound on supported
+exported replies and a strict-QPT certificate whose state encoding admits a polynomial
+threshold. Each supported transition stays at or below the threshold or does not increase
+the encoded state length. -/
 @[expose] def childProfile {n : ℕ} {B : Boundary n} {N : Network}
     (d : Global.Deployment n) (w : RoutedPort B N) : Global.Profile d B N where
   network := w
   adversary A :=
+    QMachine.IsDepReplyBounded (Global.Adversary.routed A)
+      (w.words.sum d.port.words) B.control.words (lendSum w.lend d.port.lend) ∧
     ∃ cert : DepQPTCertificate (Global.Adversary.routed A)
       (w.words.sum d.port.words) B.control.words (lendSum w.lend d.port.lend) B.control.lend,
     ∃ size : PPTParam n → ℕ, PolyBounded (fun p => (encPPTParam n p).length) size ∧
@@ -80,30 +84,37 @@ variable
     ((DepWordInterface.const (WordInterface.net y.word)).sum d.port.words)
     (.const (WordInterface.protocol x.word m.word))
     (lendSum y.lend d.port.lend) (lendSum x.lend m.lend))
+  (hρR : QMachine.IsDepReplyBounded
+    (L := fun k => Sum.elim (x.wires k) (m.wires k)) ρ.stamped
+    ((DepWordInterface.const (WordInterface.net y.word)).sum d.port.words)
+    (.const (WordInterface.protocol x.word m.word))
+    (lendSum y.lend d.port.lend))
   (hd : ∀ k, Disjoint (d.held k) (E k))
   (hp : ComputableInPolyTime (fun w => (x.word.queryDecoder.decode w).1)
     encBits (encFinite (Fin n)))
   (hn : d.port.words.UniformNormalization) (hc : HasLendCard n d.port.words d.port.card)
-  (bound : ℕ) (hb : ∀ r, ((x.sum (m.sum (y.sum a))).word.reply r).length ≤ bound)
   {G : Global.Setup d}
   {X : Global.Family d (y.boundary a) (Network.const a.wires R)}
   {F : Global.Family d (y.boundary a) (Network.const b.wires R')}
 
-include hρ hd hp hn hc hb
+include hρ hρR hd hp hn hc
 
 /-- Replace a child given a dummy comparison for a single simulator. The same
 simulator must work for every corruption set, admitted tester and auxiliary input.
 Its strict-QPT certificate fixes the state encoding. Each supported successor fits
-the larger of the original encoded length and a polynomial threshold.
+the larger of the original encoded length and a polynomial threshold, and its
+supported replies are polynomially bounded in the encoded activation parameter (`hD`).
 
-The caller is strict QPT with efficient party-index decoding. Its setup
-positions are disjoint from the child's. The certificate gives simulator eligibility
-and both profiles admit the same testers, so a separate `Global.Witness` is unnecessary.
+The caller is strict QPT with efficient party-index decoding and polynomially bounded
+supported replies (`hρR`). Its setup positions are disjoint from the child's. The
+certificate gives simulator eligibility and both profiles admit the same testers, so a
+separate `Global.Witness` is unnecessary.
 
-The ideal child port must decode the empty routed reply as rejection. The real
-composite's routed replies have a constant width bound, including tags. External
-control replies have a separate polynomial width bound. Setup access requires
-uniform normalization and efficient computation of wire counts in unary.
+The ideal child port must decode the empty routed reply as rejection. No type-wide
+constant bound on fixed-port reply encodings is required, so variable-length classical
+reply types such as `List Bool` are supported whenever supported replies stay polynomial
+in `p`. External control replies have a separate polynomial width bound. Setup access
+requires uniform normalization and efficient computation of wire counts in unary.
 
 The conclusion covers all outer adversaries admitted by `Global.Profile.all` on the given
 control presentation. It does not assert that every presentation admits one. -/
@@ -118,6 +129,9 @@ theorem compose_dummy
       (lendSum (y.routed a b).lend d.port.lend) (y.routed a a).lend)
     (size : PPTParam n → ℕ) (hsize : PolyBounded (fun p => (encPPTParam n p).length) size)
     (hs : sim.StateThreshold size)
+    (hD : QMachine.IsDepReplyBounded (Global.Adversary.routed D)
+      ((y.routed a b).words.sum d.port.words) (y.routed a a).words
+      (lendSum (y.routed a b).lend d.port.lend))
     (hz : (y.sum b).word.replyDecoder.decode [] = .inl none)
     (p : Polynomial ℕ) (hcontrol : ∀ k q r, (w.words.reply k q r).length ≤ p.eval k) :
     let real := m.sum (y.sum a)
@@ -139,23 +153,21 @@ theorem compose_dummy
     (party.netSum (counts.of_sum_right.netSum hw))
   refine Global.EmulatesOn.of_dummy_all (D := liftCore E x m b D) ?_
     (UniformNormalization.const (WordInterface.net x.word)) hn party hc
-    cert size hsize hcert (.of_length (Polynomial.C bound) ?_) p hcontrol
-  · refine ⟨⟨⟨cert⟩, trivial⟩, fun _ _ h => ⟨h.1, trivial⟩, ?_⟩
-    intro C Z hZ
-    refine (congrArg₂ AdviceClose ?_ ?_).mpr
-      (child C (ρ.absorb hd C Z) (ρ.tests_absorb hρ hd hp hn hc hw bound hb hZ))
-    · funext k z
-      exact Live.exec_deploy_dummy (hd k) (G k) (ρ.prog k) (X.protocol k) C (Z k) k z
-    · funext k z
-      exact Live.exec_deploy_lifted (hd k) (G k) (ρ.prog k) (F.protocol k) (D k) C (Z k) k z
-  · intro k q v
-    rw [Polynomial.eval_C]
-    exact hb v
+    cert size hsize hcert (liftCore_replyBounded E x m b D hD hz) p hcontrol
+  refine ⟨⟨⟨cert⟩, trivial⟩, fun _ _ h => ⟨h.1, trivial⟩, ?_⟩
+  intro C Z hZ
+  refine (congrArg₂ AdviceClose ?_ ?_).mpr
+    (child C (ρ.absorb hd C Z) (ρ.tests_absorb hρ hρR hd hp hn hc hw hZ))
+  · funext k z
+    exact Live.exec_deploy_dummy (hd k) (G k) (ρ.prog k) (X.protocol k) C (Z k) k z
+  · funext k z
+    exact Live.exec_deploy_lifted (hd k) (G k) (ρ.prog k) (F.protocol k) (D k) C (Z k) k z
 
 /-- Replace one child using emulation under `childProfile`. Efficient unary wire
 counts on the real routed child port suffice to admit the dummy, whose encoded
-state has length zero. The same caller, setup, decoding and reply bounds as in
-`compose_dummy` suffice for the outer emulation under `Global.Profile.all`. -/
+state has length zero and whose forwarded replies are bounded via uniform normalization.
+The same caller, setup, decoding and reply bounds as in `compose_dummy` suffice for the
+outer emulation under `Global.Profile.all`. -/
 theorem compose
     (hw : HasLendCard n (.const (WordInterface.net (y.sum a).word)) (y.sum a).count)
     (child : Global.EmulatesOn G (childProfile d (y.routed a a))
@@ -170,15 +182,17 @@ theorem compose
       (Global.Profile.all
         (RoutedPort.withControl (L := u.lend) x.word x.lend w ideal.word ideal.lend))
       (ρ.deploy u w a X) (ρ.deploy u w b F) := by
-  obtain ⟨dummy, hzero⟩ := Global.exists_dummyCertificate (d := d) (y.routed a a)
-    (UniformNormalization.const (WordInterface.net (y.sum a).word)) hw
+  have hnorm : (y.routed a a).words.UniformNormalization :=
+    UniformNormalization.const (WordInterface.net (y.sum a).word)
+  obtain ⟨dummy, hzero⟩ := Global.exists_dummyCertificate (d := d) (y.routed a a) hnorm hw
   have threshold : dummy.StateThreshold (fun _ => 0) := by
     intro param _ _ _ out _
     exact (hzero param.secParam param.corrupted out.2).le.trans (Nat.zero_le _)
   obtain ⟨D, hD⟩ := child (Global.dummyAdversary (y.routed a a))
-    ⟨⟨dummy⟩, dummy, fun _ => 0, PolyBounded.const 0, threshold⟩
-  obtain ⟨cert, size, hsize, hs⟩ := hD.eligible.2
-  exact ρ.compose_dummy u w hρ hd hp hn hc bound hb hD.close cert size hsize hs hz p hcontrol
+    ⟨⟨dummy⟩, Global.dummyAdversary_replyBounded (d := d) (y.routed a a) hnorm,
+      dummy, fun _ => 0, PolyBounded.const 0, threshold⟩
+  obtain ⟨hDreply, cert, size, hsize, hs⟩ := hD.eligible.2
+  exact ρ.compose_dummy u w hρ hρR hd hp hn hc hD.close cert size hsize hs hDreply hz p hcontrol
 
 end CallerFamily
 end Cslib.Crypto.Protocols.UC.Quantum.LiveQPT

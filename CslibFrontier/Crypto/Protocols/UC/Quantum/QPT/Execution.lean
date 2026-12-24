@@ -25,7 +25,8 @@ linked tester talks to the protocol after static corruption routing.
 ## Main results
 
 * `qExec_eq_run_qAbsorbAdversary` identifies the native output law after this reassociation.
-* `QMachine.IsReplyBounded.routeCorrupt` transports a reply bound through static routing.
+* `QMachine.IsDepReplyBounded.routeCorrupt` and `QMachine.IsReplyBounded.routeCorrupt` transport
+  a reply bound through static routing.
 * `isQPT_exec` certifies the native law from strict QPT participants, efficient party-index
   decoding and global reply bounds on the original protocol and adversary.
 -/
@@ -56,15 +57,16 @@ theorem qExec_eq_run_qAbsorbAdversary [∀ κ, Wires (O κ)]
         ((qAbsorbAdversary C A Z).init κ z) :=
   QMachine.run_comp _ _ _ _
 
-/-- Routing adds at most one tag bit and can also answer a party call with `none`. -/
-theorem QMachine.IsReplyBounded.routeCorrupt {ιI : Type} {LI : ℕ → ιI → Type} {I : ιI → Type}
-    {iI : WordInterface I} {cardI : ℕ → ιI → ℕ} {lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i)}
+/-- Static corruption routing preserves a dependent-import reply bound on a fixed protocol export,
+adding at most one tag bit and optionally answering a party call with `none`. -/
+theorem QMachine.IsDepReplyBounded.routeCorrupt {ιI : ℕ → Type} {LI I : (κ : ℕ) → ιI κ → Type}
+    {iI : DepWordInterface I} {cardI : ∀ κ, ιI κ → ℕ} {lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i)}
     {party : WordPort (Fin n × In) (Option Out)} {netPort : WordPort NetQ NetR}
     {M : (κ : ℕ) → Finset (Fin n) →
-      QMachine (O κ) (LI κ) I (Sum.elim (LP κ) (LN κ)) (protocolSpec n In Out NetQ NetR)}
-    (h : QMachine.IsReplyBounded M iI (WordInterface.protocol party netPort) lendI) :
-    QMachine.IsReplyBounded (fun κ C => (M κ C).routeCorrupt C)
-      iI (WordInterface.protocol party (WordPort.sum party netPort)) lendI := by
+      QMachine (O κ) (LI κ) (I κ) (Sum.elim (LP κ) (LN κ)) (protocolSpec n In Out NetQ NetR)}
+    (h : QMachine.IsDepReplyBounded M iI (.const (WordInterface.protocol party netPort)) lendI) :
+    QMachine.IsDepReplyBounded (fun κ C => (M κ C).routeCorrupt C)
+      iI (.const (WordInterface.protocol party (WordPort.sum party netPort))) lendI := by
   obtain ⟨bound, hpoly, hle⟩ := h
   refine ⟨fun p => bound p + (party.reply none).length + 1, (hpoly.add (.const _)).add (.const _),
     fun p q => ?_⟩
@@ -86,6 +88,17 @@ theorem QMachine.IsReplyBounded.routeCorrupt {ιI : Type} {LI : ℕ → ιI → 
   · simp only [qpt_simps] at hx
     obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
     exact Nat.succ_le_succ ((hle p (.inr nq) pos s y hy).trans (Nat.le_add_right _ _))
+
+/-- Routing adds at most one tag bit and can also answer a party call with `none`. -/
+theorem QMachine.IsReplyBounded.routeCorrupt {ιI : Type} {LI : ℕ → ιI → Type} {I : ιI → Type}
+    {iI : WordInterface I} {cardI : ℕ → ιI → ℕ} {lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i)}
+    {party : WordPort (Fin n × In) (Option Out)} {netPort : WordPort NetQ NetR}
+    {M : (κ : ℕ) → Finset (Fin n) →
+      QMachine (O κ) (LI κ) I (Sum.elim (LP κ) (LN κ)) (protocolSpec n In Out NetQ NetR)}
+    (h : QMachine.IsReplyBounded M iI (WordInterface.protocol party netPort) lendI) :
+    QMachine.IsReplyBounded (fun κ C => (M κ C).routeCorrupt C)
+      iI (WordInterface.protocol party (WordPort.sum party netPort)) lendI :=
+  QMachine.IsDepReplyBounded.routeCorrupt h
 
 variable {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}
   {adv : WordPort AdvQ AdvR} {cardP : ℕ → Fin n × In → ℕ} {lendP : ∀ κ x, LP κ x ≃ Fin (cardP κ x)}

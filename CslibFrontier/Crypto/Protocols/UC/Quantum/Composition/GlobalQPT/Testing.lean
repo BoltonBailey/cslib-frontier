@@ -26,9 +26,9 @@ preserves its authenticated origins and those of the original tester.
   security parameter and request.
 * `CallerFamily.absorb` runs the caller with fresh zero wires alongside the original advice.
 * `CallerFamily.tests_absorb` proves admission under `Computational.Global.Profile.all`.
-  All replies on the composite routed port have a common constant width bound.
-  The setup needs uniform request and reply normalization. Forwarded setup replies
-  are normalized after truncation at the caller's cap, so their full width can grow.
+  It requires a runtime-support polynomial reply bound (`QMachine.IsDepReplyBounded`) on
+  the caller's stamped machine; forwarded child-network and setup replies are normalized
+  after truncation at the caller's cap, so variable-length reply types can grow with `k`.
 -/
 
 public noncomputable section
@@ -119,21 +119,25 @@ private theorem stamped_absorb (hd : ∀ k, Disjoint (d.held k) (E k)) (C : Corr
     (fun M => ((QMachine.routeCorrupt C M).passRight.host ((Z k).Reg k)).link _) h.symm
 
 /-- Every admitted composite dummy test gives an admitted child dummy test.
-The caller has one strict-QPT controller for all parameters and corruption sets.
-Only the routed protocol replies must fit the constant `bound`. The bound is on
-their original tagged encoding and is independent of the tester. -/
+The caller has one strict-QPT controller for all parameters and corruption sets, and its
+supported replies are polynomially bounded in the encoded activation parameter (`hρR`).
+Forwarded child-network and setup replies are normalized after truncation at `p.replyBound`. -/
 theorem tests_absorb
     (hρ : QMachine.IsDepQPTFamily
       (LE := fun k => Sum.elim (x.wires k) (m.wires k)) ρ.stamped
       ((DepWordInterface.const (WordInterface.net y.word)).sum d.port.words)
       (.const (WordInterface.protocol x.word m.word))
       (lendSum y.lend d.port.lend) (lendSum x.lend m.lend))
+    (hρR : QMachine.IsDepReplyBounded
+      (L := fun k => Sum.elim (x.wires k) (m.wires k)) ρ.stamped
+      ((DepWordInterface.const (WordInterface.net y.word)).sum d.port.words)
+      (.const (WordInterface.protocol x.word m.word))
+      (lendSum y.lend d.port.lend))
     (hd : ∀ k, Disjoint (d.held k) (E k))
     (hp : ComputableInPolyTime (fun w => (x.word.queryDecoder.decode w).1)
       encBits (encFinite (Fin n)))
     (hn : d.port.words.UniformNormalization) (hc : HasLendCard n d.port.words d.port.card)
     (hw : HasLendCard n (.const (WordInterface.net (y.sum a).word)) (y.sum a).count)
-    (bound : ℕ) (hb : ∀ r, ((x.sum (m.sum (y.sum a))).word.reply r).length ≤ bound)
     {C : Corruptions n} {Z : Global.Tester (reserve d E) (x.boundary (m.sum (y.sum a))) C}
     (hz : let outer := m.sum (y.sum a)
       let w := x.routed outer outer
@@ -143,12 +147,8 @@ theorem tests_absorb
   refine ⟨?_, trivial⟩
   rw [Global.Tester.IsQPTWithAdvice, stamped_absorb]
   have h := testerLayer_isQPT (lendNQ := (y.sum a).lend) hρ hp hn hc hw
-  refine hz.1.link_of_reachable h C (DepReplyCap.of_global _ _ ?_)
-  refine testerLayer_replyBounded hn (Polynomial.C bound) ?_
-  rintro k (j | j) v <;> rw [Polynomial.eval_C]
-  · -- The routed reply adds a tag bit to the original party reply.
-    exact (Nat.le_succ _).trans (hb (.inl v))
-  · exact hb v
+  exact hz.1.link_of_reachable h C
+    (DepReplyCap.of_global _ _ (testerLayer_replyBounded (lendNQ := (y.sum a).lend) hρR hn))
 
 end CallerFamily
 end Cslib.Crypto.Protocols.UC.Quantum.LiveQPT

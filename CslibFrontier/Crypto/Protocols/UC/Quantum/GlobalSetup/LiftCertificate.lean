@@ -138,14 +138,14 @@ theorem QMachine.IsDepReplyBounded.gLiftAdversary
   refine ⟨fun p => a p + b p + g p, (hapoly.add hb).add hgpoly, fun p q pos s x hx => ?_⟩
   change (M p.secParam p.corrupted).State at s
   rcases q with (j | j) | j
-  · erw [QMachine.gLiftAdversary_handle_party, qLowerWith_map, qLowerWith_query_inr] at hx
+  · erw [QMachine.gLiftAdversary_handle_party, qLowerWith_map_query_inr] at hx
     supp_cases hx [DepWordInterface.atParam, WordInterface.sum, OracleSpec.sum]
     exact Nat.le_add_right_of_le (Nat.le_add_right_of_le (hp p j _))
   · erw [QMachine.gLiftAdversary_handle_adv,
       lower_imports (iP := iP) (iN := iN) (iG := iG) (lP := lP) (lN := lN) (lG := lG)] at hx
     exact Nat.le_add_right_of_le (Nat.le_add_left_of_le
       (hfit p j pos s x (ProbOracleComp.support_simulate_subset _ _ hx)))
-  · erw [QMachine.gLiftAdversary_handle_setup, qLowerWith_map, qLowerWith_query_inr] at hx
+  · erw [QMachine.gLiftAdversary_handle_setup, qLowerWith_map_query_inr] at hx
     supp_cases hx [DepWordInterface.atParam, WordInterface.sum, OracleSpec.sum]
     exact Nat.le_add_left_of_le (hg p j _)
 

@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentPorts
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.LinkSemantics
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.GlobalQPT.Wrapper
 import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.PassRight
-import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentComp
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Execution
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Routing
 
 /-!
@@ -32,8 +32,10 @@ The tester can also send requests directly to that setup.
 
 * `LiveQPT.testerLayer_isQPT` certifies a single controller across all parameters and
   corruption sets.
-* `LiveQPT.testerLayer_replyBounded` bounds ordinary replies by their encoding and
-  setup replies by normalization after truncation.
+* `LiveQPT.testerLayer_replyBounded` transports a runtime-support reply bound on the outer
+  protocol through wrapping, static corruption routing, and setup pass-through, bounding
+  forwarded child-network and setup replies by normalization after truncation to
+  `PPTParam.replyBound`.
 -/
 
 public noncomputable section
@@ -90,20 +92,21 @@ theorem testerLayer_isQPT
   exact ⟨DepQPTCertificate.passRight (DepQPTCertificate.routeCorrupt _
     (wrapCert cert nq lendNQ hw) (DepRoute.Encoding.fixed party (net.sum nq) hp)) hn hc⟩
 
-/-- A width bound for every typed party and routed network reply suffices. These
-ports are fixed, so a constant bound works whenever the replies have bounded width.
-A direct setup reply is normalized after truncation to the caller's cap and needs
-no fixed width bound. -/
+/-- A polynomial bound on the outer protocol's supported exported replies transports through
+the routed tester layer. Forwarded child-network replies and direct setup replies are
+normalized after truncation to `p.replyBound`, so variable-length classical reply types
+such as `List Bool` need no type-wide constant bound. -/
 theorem testerLayer_replyBounded
-    (hn : iG.UniformNormalization)
-    (b : Polynomial ℕ)
-    (hb : ∀ k q r, ((WordInterface.protocol party (party.sum (net.sum nq))).reply q r).length ≤
-      b.eval k) :
+    (hρ : QMachine.IsDepReplyBounded (L := fun k => Sum.elim (LP k) (LN k)) ρ
+      ((DepWordInterface.const (WordInterface.net subParty)).sum iG)
+      (.const (WordInterface.protocol party net)) (lendSum lendS lG))
+    (hn : iG.UniformNormalization) :
     QMachine.IsDepReplyBounded (testerLayer LNQ NR ρ)
       ((DepWordInterface.const (WordInterface.protocol subParty nq)).sum iG)
       ((DepWordInterface.const (WordInterface.protocol party (party.sum (net.sum nq)))).sum iG)
       (lendSum (lendSum lendS lendNQ) lG) :=
-  QMachine.IsDepReplyBounded.passRight (QMachine.IsDepReplyBounded.of_length b hb) hn
+  QMachine.IsDepReplyBounded.passRight
+    (QMachine.IsDepReplyBounded.routeCorrupt (wrap_replyBounded nq lendNQ hρ)) hn
 
 end Cslib.Crypto.Protocols.UC.Quantum.LiveQPT
 end
