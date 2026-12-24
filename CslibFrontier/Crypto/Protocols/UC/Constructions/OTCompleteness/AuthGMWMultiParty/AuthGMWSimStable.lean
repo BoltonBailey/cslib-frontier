@@ -1174,7 +1174,7 @@ theorem PivotStable.mkRealMH_bank0_bits_eq (hS : PivotStable κ c C (pivot C hH)
     ((mkRealMH κ c C (pivot C hH) s' sF' ω').bank (pivot C hH)).bits =
       ((mkRealMH κ c C (pivot C hH) s sF ω).bank (pivot C hH)).bits := by
   funext id
-  dsimp only [mkRealMH]
+  dsimp only [mkRealMH, liftMH]
   simp only [Function.update_self, hb0]
   cases hb : (s.mh.bank (pivot C hH)).bits id with
   | none => rfl
@@ -1188,8 +1188,8 @@ theorem PivotStable.mkRealMH_eq_of_eq (hS : PivotStable κ c C (pivot C hH) s s'
   refine MultiHComState.ext (funext fun k => ?_)
   by_cases hk : k = pivot C hH
   · subst hk
-    refine MultiHComBank.ext ?_ hb0 ?_ ?_ ?_ ?_ <;> simp [mkRealMH, hmh]
-  · simp [mkRealMH, Function.update_of_ne hk, hmh]
+    refine MultiHComBank.ext ?_ hb0 ?_ ?_ ?_ ?_ <;> simp [mkRealMH, liftMH, hmh]
+  · simp [mkRealMH, liftMH, Function.update_of_ne hk, hmh]
 
 /-- `mkRealMH` after `mhSetOpened` on any party `k`. -/
 theorem PivotStable.mkRealMH_setOpened (hS : PivotStable κ c C (pivot C hH) s s' sF sF' ω ω')
@@ -1202,11 +1202,11 @@ theorem PivotStable.mkRealMH_setOpened (hS : PivotStable κ c C (pivot C hH) s s
   by_cases hj : j = pivot C hH
   · subst hj
     refine MultiHComBank.ext ?_ (by rw [hb0, mhSetOpened_bits]) ?_ ?_ ?_ ?_ <;>
-      (by_cases hk : pivot C hH = k <;> simp [mkRealMH, mhSetOpened, hmh, hk])
+      (by_cases hk : pivot C hH = k <;> simp [mkRealMH, liftMH, mhSetOpened, hmh, hk])
   · by_cases hjk : j = k
     · subst hjk
-      simp [mkRealMH, mhSetOpened, hmh, hj]
-    · simp [mkRealMH, mhSetOpened, hmh, hj, hjk]
+      simp [mkRealMH, liftMH, mhSetOpened, hmh, hj]
+    · simp [mkRealMH, liftMH, mhSetOpened, hmh, hj, hjk]
 
 /-- `mkRealMH` after changing only a non-pivot bank `k ≠ h₀`. -/
 theorem PivotStable.mkRealMH_upd_other (hS : PivotStable κ c C (pivot C hH) s s' sF sF' ω ω')
@@ -1219,11 +1219,11 @@ theorem PivotStable.mkRealMH_upd_other (hS : PivotStable κ c C (pivot C hH) s s
   by_cases hj : j = pivot C hH
   · subst hj
     refine MultiHComBank.ext ?_ (by simpa [Function.update_of_ne hk.symm] using hb0) ?_ ?_ ?_ ?_ <;>
-      simp [mkRealMH, hmh, Function.update_of_ne hk.symm]
+      simp [mkRealMH, liftMH, hmh, Function.update_of_ne hk.symm]
   · by_cases hjk : j = k
     · subst hjk
-      simp [mkRealMH, hmh, hk]
-    · simp [mkRealMH, hmh, hj, hjk]
+      simp [mkRealMH, liftMH, hmh, hk]
+    · simp [mkRealMH, liftMH, hmh, hj, hjk]
 
 /-- Reconstructing an unchanged pivot pairwise-bank slot at `(s', sF', ω')` matches `mkRealHMEdge`
 at `(s, sF, ω)`. -/
@@ -1233,7 +1233,7 @@ theorem PivotStable.map_pairBit0_eq (hS : PivotStable κ c C (pivot C hH) s s' s
     (((s.hm e).hcomAnd.hcom.bank r0).bits id).map
         (fun _ => realPairBit0 κ c C (pivot C hH) s' sF' ω' e r0 id) =
       ((mkRealHMEdge κ c C (pivot C hH) s sF ω e).hcomAnd.hcom.bank r0).bits id := by
-  simp only [mkRealHMEdge, hpi, ↓reduceIte]
+  simp only [mkRealHMEdge, liftEdge, hpi, ↓reduceIte]
   cases hb : ((s.hm e).hcomAnd.hcom.bank r0).bits id with
   | none => rfl
   | some _ =>
@@ -1251,7 +1251,7 @@ theorem PivotStable.map_peerPairBit_eq
        (realPeerPairBit κ c (pivot C hH) s' sF' ω' (edgeParty e (1 - r0)) id)) =
       ((mkRealHMEdge κ c C (pivot C hH) s sF ω e).hcomAnd.hcom.bank (1 - r0)).bits id := by
   have hne : (1 - r0 : Fin 2) ≠ r0 := by fin_cases r0 <;> decide
-  simp only [mkRealHMEdge, hpi, hne, ↓reduceIte]
+  simp only [mkRealHMEdge, liftEdge, hpi, hne, ↓reduceIte]
   by_cases hkC : edgeParty e (1 - r0) ∈ C
   · simp [hkC]
   · simp only [hkC, ↓reduceIte]
@@ -1265,7 +1265,7 @@ theorem PivotStable.map_peerPairBit_eq
 theorem PivotStable.mkRealHMEdge_eq_of_eq (hS : PivotStable κ c C (pivot C hH) s s' sF sF' ω ω')
     (hI : Inv κ c C hH s sF) {e : Fin (pairCount n)} (he : s'.hm e = s.hm e) :
     mkRealHMEdge κ c C (pivot C hH) s' sF' ω' e = mkRealHMEdge κ c C (pivot C hH) s sF ω e := by
-  dsimp only [mkRealHMEdge]
+  dsimp only [mkRealHMEdge, liftEdge]
   cases hpi : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) (pivot C hH) with
   | none => exact he
   | some r0 =>
@@ -1278,7 +1278,8 @@ theorem PivotStable.mkRealHMEdge_eq_of_eq (hS : PivotStable κ c C (pivot C hH) 
       · subst hrr
         simp only [↓reduceIte]
         exact HComState.ext rfl
-          (funext fun id => by simpa [mkRealHMEdge, hpi] using hS.map_pairBit0_eq hI hpi id)
+          (funext fun id => by
+            simpa [mkRealHMEdge, liftEdge, hpi] using hS.map_pairBit0_eq hI hpi id)
           rfl rfl rfl rfl
       · have hro : r = 1 - r0 := by fin_cases r <;> fin_cases r0 <;> simp_all
         subst hro
@@ -1286,7 +1287,7 @@ theorem PivotStable.mkRealHMEdge_eq_of_eq (hS : PivotStable κ c C (pivot C hH) 
         · simp [hrr, hkC]
         · simp only [hrr, hkC, ↓reduceIte]
           exact HComState.ext rfl (funext fun id => by
-            simpa [mkRealHMEdge, hpi, hrr, hkC] using hS.map_peerPairBit_eq hI hpi id)
+            simpa [mkRealHMEdge, liftEdge, hpi, hrr, hkC] using hS.map_peerPairBit_eq hI hpi id)
             rfl rfl rfl rfl
     · dsimp only
       refine MulSlot.ext (by simp [he]) ?_ (by simp [he]) (by simp [he]) (by simp [he])
@@ -1342,7 +1343,7 @@ theorem PivotStable.mkRealHMEdge_of_bank_mul
         (target.mulSlots mId).shares) :
     mkRealHMEdge κ c C (pivot C hH) s' sF' ω' e = target := by
   have hr0 : edgeParty e r0 = pivot C hH := pairEmb_of_pairIndex_eq_some hpi
-  dsimp only [mkRealHMEdge]
+  dsimp only [mkRealHMEdge, liftEdge]
   rw [hpi]
   refine HComMulState.ext hcor ?_ (funext fun mId => ?_)
   · dsimp only
@@ -1361,7 +1362,7 @@ theorem PivotStable.mkRealHMEdge_of_bank_mul
     refine MulSlot.ext hq ?_ hoc hd ha
     by_cases hse : ((s'.hm e).mulSlots mId).shares = ((s.hm e).mulSlots mId).shares
     · rw [hmulSh mId hse]
-      dsimp only [mkRealHMEdge]
+      dsimp only [mkRealHMEdge, liftEdge]
       rw [hpi]
       dsimp only
       rw [hse]
@@ -1404,11 +1405,11 @@ private theorem PivotStable.mkRealHMEdge_of_bank_upd
     mkRealHMEdge κ c C (pivot C hH) s' sF' ω' e = { eR with hcomAnd := { eR.hcomAnd with
       hcom := ⟨Function.update bR role (fReal (bR role))⟩ } } := by
   cases hpi : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) (pivot C hH) with
-  | none => simp [mkRealHMEdge, hpi, he, hnone hpi]
+  | none => simp [mkRealHMEdge, liftEdge, hpi, he, hnone hpi]
   | some r0 =>
-    refine hS.mkRealHMEdge_of_bank_mul hI hpi (by simp [he, mkRealHMEdge, hpi])
-      (by simp [he, mkRealHMEdge, hpi]) (fun r => ?_) (fun id => ?_) (fun id => ?_)
-      (fun _ => by simp [he, mkRealHMEdge, hpi]) (fun _ _ => rfl)
+    refine hS.mkRealHMEdge_of_bank_mul hI hpi (by simp [he, mkRealHMEdge, liftEdge, hpi])
+      (by simp [he, mkRealHMEdge, liftEdge, hpi]) (fun r => ?_) (fun id => ?_) (fun id => ?_)
+      (fun _ => by simp [he, mkRealHMEdge, liftEdge, hpi]) (fun _ _ => rfl)
       (fun _ hne => absurd (by simp [he]) hne)
     · obtain ⟨hc, hcd, hop, hod, hab, _⟩ :=
         (mkRealHMEdge_meta κ c C (pivot C hH) s sF ω e).2.2.2.1 r
@@ -1489,11 +1490,11 @@ theorem PivotStable.mkRealHMEdge_setMul_meta (hS : PivotStable κ c C (pivot C h
       (mkRealHMEdge κ c C (pivot C hH) s sF ω e).setMul mId
         (f ((mkRealHMEdge κ c C (pivot C hH) s sF ω e).mulSlots mId)) := by
   cases hpi : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) (pivot C hH) with
-  | none => simp [mkRealHMEdge, hpi, he]
+  | none => simp [mkRealHMEdge, liftEdge, hpi, he]
   | some r0 =>
     refine hS.mkRealHMEdge_of_bank_mul hI hpi
-      (by simp [he, HComMulState.setMul, mkRealHMEdge, hpi])
-      (by simp [he, HComMulState.setMul, mkRealHMEdge, hpi])
+      (by simp [he, HComMulState.setMul, mkRealHMEdge, liftEdge, hpi])
+      (by simp [he, HComMulState.setMul, mkRealHMEdge, liftEdge, hpi])
       (fun r => by
         obtain ⟨_, _, _, hbm, _⟩ := mkRealHMEdge_meta κ c C (pivot C hH) s sF ω e
         obtain ⟨hc, hcd, hop, hod, hab, _⟩ := hbm r
@@ -1508,9 +1509,10 @@ theorem PivotStable.mkRealHMEdge_setMul_meta (hS : PivotStable κ c C (pivot C h
         by_cases hm : m = mId
         · subst hm
           simp only [he, HComMulState.setMul, Function.update_self]
-          exact hfMeta _ _ (by simp [mkRealHMEdge, hpi]) (by simp [mkRealHMEdge, hpi])
-            (by simp [mkRealHMEdge, hpi]) (by simp [mkRealHMEdge, hpi])
-        · simp [he, HComMulState.setMul, Function.update_of_ne hm, mkRealHMEdge, hpi])
+          exact hfMeta _ _ (by simp [mkRealHMEdge, liftEdge, hpi])
+            (by simp [mkRealHMEdge, liftEdge, hpi]) (by simp [mkRealHMEdge, liftEdge, hpi])
+            (by simp [mkRealHMEdge, liftEdge, hpi])
+        · simp [he, HComMulState.setMul, Function.update_of_ne hm, mkRealHMEdge, liftEdge, hpi])
       (fun m _ => by
         by_cases hm : m = mId
         · subst hm

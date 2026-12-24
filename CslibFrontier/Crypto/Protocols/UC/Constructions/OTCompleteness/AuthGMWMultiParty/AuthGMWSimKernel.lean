@@ -24,8 +24,9 @@ and invariant-free reply/occupancy congruence lemmas for `mkRealSnap`.
 * `Cslib.Crypto.Protocols.UC.AuthGMWSim.decodeSyncKind`, `decodeMultiSlot`, `decodePairSlot`,
   `decodeMulId`, `mulIdOutSlot`: exact inverses of the `AuthGMWLayout` encoders.
 * `Cslib.Crypto.Protocols.UC.AuthGMWSim.CoinKey`, `Coins`: finite lazy-coin index and table.
-* `Cslib.Crypto.Protocols.UC.AuthGMWSim.mkRealSnap`, `mkReal`, `authGMWKernel`: single-pivot
-  real-state reconstruction and uniform-coin coupling kernel.
+* `Cslib.Crypto.Protocols.UC.AuthGMWSim.liftMH`, `liftEdge`, `mkRealSnap`, `mkReal`,
+  `authGMWKernel`: fixed-state reconstruction lifters, single-pivot real-state reconstruction, and
+  uniform-coin coupling kernel.
 
 ## Main results
 
@@ -752,17 +753,17 @@ to `false` if uncomputed. -/
       openVote := fun wr => sF.openVote wr.1 wr.2 i
       opened := fun w => if sF.opened w i then sF.wires w else none }
 
-/-- Reconstructed `fMultiHCom n` state (replaces only the pivot's committed bit values). -/
-@[expose] def mkRealMH (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n) (s : AuthGMWSimState n)
-    (sF : AuthGMWState n) (ω : Coins n κ c) : MultiHComState n :=
-  let bk0 := s.mh.bank h₀
-  { bank := Function.update s.mh.bank h₀
+/-- Fixed-state `fMultiHCom` reconstruction map parameterized by an arbitrary `mh`. -/
+@[expose] def liftMH (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n) (s : AuthGMWSimState n)
+    (sF : AuthGMWState n) (ω : Coins n κ c) (mh : MultiHComState n) : MultiHComState n :=
+  let bk0 := mh.bank h₀
+  { bank := Function.update mh.bank h₀
       { bk0 with bits := fun id => (bk0.bits id).map fun _ => realMHBit0 κ c C h₀ s sF ω id } }
 
-/-- Reconstructed pairwise `fHComMul` state on edge `e`. -/
-@[expose] def mkRealHMEdge (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n) (s : AuthGMWSimState n)
-    (sF : AuthGMWState n) (ω : Coins n κ c) (e : Fin (pairCount n)) : HComMulState :=
-  let hs := s.hm e
+/-- Fixed-state pairwise `fHComMul` reconstruction map parameterized by an arbitrary `hs`. -/
+@[expose] def liftEdge (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n) (s : AuthGMWSimState n)
+    (sF : AuthGMWState n) (ω : Coins n κ c) (e : Fin (pairCount n)) (hs : HComMulState) :
+    HComMulState :=
   match pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) h₀ with
   | none => hs
   | some r0 =>
@@ -781,6 +782,16 @@ to `false` if uncomputed. -/
     { hs with
       hcomAnd := { hs.hcomAnd with hcom := { bank := bank' } }
       mulSlots := mul' }
+
+/-- Reconstructed `fMultiHCom n` state (replaces only the pivot's committed bit values). -/
+@[expose] def mkRealMH (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n) (s : AuthGMWSimState n)
+    (sF : AuthGMWState n) (ω : Coins n κ c) : MultiHComState n :=
+  liftMH κ c C h₀ s sF ω s.mh
+
+/-- Reconstructed pairwise `fHComMul` state on edge `e`. -/
+@[expose] def mkRealHMEdge (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n) (s : AuthGMWSimState n)
+    (sF : AuthGMWState n) (ω : Coins n κ c) (e : Fin (pairCount n)) : HComMulState :=
+  liftEdge κ c C h₀ s sF ω e (s.hm e)
 
 /-- Reconstructed unpacked real-world snapshot. -/
 @[expose] def mkRealSnap (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n) (s : AuthGMWSimState n)
@@ -817,13 +828,13 @@ theorem mkRealSnap_init (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n) (ω : C
       · rw [ite_eq_right h0]
         apply AuthGMWPartyState.ext <;> rfl
   · refine MultiHComState.ext (funext fun k => ?_)
-    dsimp only [mkRealSnap, mkRealMH]
+    dsimp only [mkRealSnap, mkRealMH, liftMH]
     by_cases hk : k = h₀
     · subst hk
       rw [Function.update_self]
       exact MultiHComBank.ext rfl (funext fun _ => rfl) rfl rfl rfl rfl
     · exact Function.update_of_ne hk _ _
-  · dsimp only [mkRealSnap, mkRealHMEdge]
+  · dsimp only [mkRealSnap, mkRealHMEdge, liftEdge]
     cases pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) h₀ with
     | none => rfl
     | some r0 =>
@@ -856,14 +867,33 @@ theorem mkRealMH_bank_of_ne (κ c : ℕ) (C : Finset (Fin n)) {h₀ k : Fin n} (
     (mkRealMH κ c C h₀ s sF ω).bank k = s.mh.bank k :=
   Function.update_of_ne hk _ _
 
-/-- `mkRealMH` preserves `bits.isSome` on every bank and slot. -/
-theorem mkRealMH_bits_isSome (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
-    (s : AuthGMWSimState n) (sF : AuthGMWState n) (ω : Coins n κ c) (k : Fin n) (id : ℕ) :
-    (((mkRealMH κ c C h₀ s sF ω).bank k).bits id).isSome = ((s.mh.bank k).bits id).isSome := by
-  dsimp only [mkRealMH]
+/-- `liftMH` preserves `bits.isSome` on every bank and slot. -/
+theorem liftMH_bits_isSome (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n) (s : AuthGMWSimState n)
+    (sF : AuthGMWState n) (ω : Coins n κ c) (mh : MultiHComState n) (k : Fin n) (id : ℕ) :
+    (((liftMH κ c C h₀ s sF ω mh).bank k).bits id).isSome = ((mh.bank k).bits id).isSome := by
+  dsimp only [liftMH]
   by_cases hk : k = h₀
   · subst hk
     simp [Option.isSome_map]
+  · simp [Function.update_of_ne hk]
+
+/-- `mkRealMH` preserves `bits.isSome` on every bank and slot. -/
+theorem mkRealMH_bits_isSome (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
+    (s : AuthGMWSimState n) (sF : AuthGMWState n) (ω : Coins n κ c) (k : Fin n) (id : ℕ) :
+    (((mkRealMH κ c C h₀ s sF ω).bank k).bits id).isSome = ((s.mh.bank k).bits id).isSome :=
+  liftMH_bits_isSome κ c C h₀ s sF ω s.mh k id
+
+/-- `liftMH` preserves all non-`bits` fields of every bank. -/
+theorem liftMH_meta (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n) (s : AuthGMWSimState n)
+    (sF : AuthGMWState n) (ω : Coins n κ c) (mh : MultiHComState n) (k : Fin n) :
+    let bk := (liftMH κ c C h₀ s sF ω mh).bank k
+    bk.cap = (mh.bank k).cap ∧ bk.comDelivered = (mh.bank k).comDelivered ∧
+      bk.opened = (mh.bank k).opened ∧ bk.openDelivered = (mh.bank k).openDelivered ∧
+      bk.aborted = (mh.bank k).aborted := by
+  dsimp only [liftMH]
+  by_cases hk : k = h₀
+  · subst hk
+    simp
   · simp [Function.update_of_ne hk]
 
 /-- `mkRealMH` preserves all non-`bits` fields of every bank. -/
@@ -872,12 +902,8 @@ theorem mkRealMH_meta (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
     let bk := (mkRealMH κ c C h₀ s sF ω).bank k
     bk.cap = (s.mh.bank k).cap ∧ bk.comDelivered = (s.mh.bank k).comDelivered ∧
       bk.opened = (s.mh.bank k).opened ∧ bk.openDelivered = (s.mh.bank k).openDelivered ∧
-      bk.aborted = (s.mh.bank k).aborted := by
-  dsimp only [mkRealMH]
-  by_cases hk : k = h₀
-  · subst hk
-    simp
-  · simp [Function.update_of_ne hk]
+      bk.aborted = (s.mh.bank k).aborted :=
+  liftMH_meta κ c C h₀ s sF ω s.mh k
 
 /-- `mhReply` on `mkRealMH` equals `mhReply` on `s.mh` for every input. -/
 theorem mhReply_mkRealMH (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
@@ -906,6 +932,37 @@ theorem collectPeerMHOpen_mkRealMH (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin
     collectPeerMHOpen (mkRealMH κ c C h₀ s sF ω) i ids = collectPeerMHOpen s.mh i ids :=
   foldOptXorPeers_congr i fun j _ => by rw [mhReply_mkRealMH]
 
+/-- `liftEdge` preserves `corrupt`, `andSlots`, and every bank's non-`bits` fields. -/
+theorem liftEdge_meta (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n) (s : AuthGMWSimState n)
+    (sF : AuthGMWState n) (ω : Coins n κ c) (e : Fin (pairCount n)) (hs₀ : HComMulState) :
+    let hs := liftEdge κ c C h₀ s sF ω e hs₀
+    hs.corrupt = hs₀.corrupt ∧
+      hs.cap = hs₀.cap ∧
+      hs.hcomAnd.andSlots = hs₀.hcomAnd.andSlots ∧
+      (∀ r, (hs.hcomAnd.hcom.bank r).cap = (hs₀.hcomAnd.hcom.bank r).cap ∧
+        (hs.hcomAnd.hcom.bank r).comDelivered = (hs₀.hcomAnd.hcom.bank r).comDelivered ∧
+        (hs.hcomAnd.hcom.bank r).opened = (hs₀.hcomAnd.hcom.bank r).opened ∧
+        (hs.hcomAnd.hcom.bank r).openDelivered = (hs₀.hcomAnd.hcom.bank r).openDelivered ∧
+        (hs.hcomAnd.hcom.bank r).aborted = (hs₀.hcomAnd.hcom.bank r).aborted ∧
+        ∀ id, ((hs.hcomAnd.hcom.bank r).bits id).isSome =
+          ((hs₀.hcomAnd.hcom.bank r).bits id).isSome) ∧
+      (∀ mId, (hs.mulSlots mId).req = (hs₀.mulSlots mId).req ∧
+        (hs.mulSlots mId).shares.isSome = (hs₀.mulSlots mId).shares.isSome ∧
+        (hs.mulSlots mId).outCommitted = (hs₀.mulSlots mId).outCommitted ∧
+        (hs.mulSlots mId).delivered = (hs₀.mulSlots mId).delivered ∧
+        (hs.mulSlots mId).aborted = (hs₀.mulSlots mId).aborted) := by
+  dsimp only [liftEdge]
+  cases pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) h₀ with
+  | none =>
+    exact ⟨rfl, rfl, rfl, fun _ => ⟨rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩,
+      fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+  | some r0 =>
+    refine ⟨rfl, ?_, rfl, fun r => ?_, fun mId => ⟨rfl, Option.isSome_map, rfl, rfl, rfl⟩⟩
+    · dsimp only [HComMulState.cap]
+      split_ifs <;> rfl
+    · dsimp only
+      split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ => by simp⟩
+
 /-- `mkRealHMEdge` preserves `corrupt`, `andSlots`, and every bank's non-`bits` fields. -/
 theorem mkRealHMEdge_meta (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
     (s : AuthGMWSimState n) (sF : AuthGMWState n) (ω : Coins n κ c) (e : Fin (pairCount n)) :
@@ -924,25 +981,15 @@ theorem mkRealHMEdge_meta (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
         (hs.mulSlots mId).shares.isSome = ((s.hm e).mulSlots mId).shares.isSome ∧
         (hs.mulSlots mId).outCommitted = ((s.hm e).mulSlots mId).outCommitted ∧
         (hs.mulSlots mId).delivered = ((s.hm e).mulSlots mId).delivered ∧
-        (hs.mulSlots mId).aborted = ((s.hm e).mulSlots mId).aborted) := by
-  dsimp only [mkRealHMEdge]
-  cases pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) h₀ with
-  | none =>
-    exact ⟨rfl, rfl, rfl, fun _ => ⟨rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩,
-      fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
-  | some r0 =>
-    refine ⟨rfl, ?_, rfl, fun r => ?_, fun mId => ⟨rfl, Option.isSome_map, rfl, rfl, rfl⟩⟩
-    · dsimp only [HComMulState.cap]
-      split_ifs <;> rfl
-    · dsimp only
-      split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ => by simp⟩
+        (hs.mulSlots mId).aborted = ((s.hm e).mulSlots mId).aborted) :=
+  liftEdge_meta κ c C h₀ s sF ω e (s.hm e)
 
 /-- `mkRealHMEdge` leaves edges not containing `h₀` unchanged. -/
 private theorem mkRealHMEdge_of_not_incident (κ c : ℕ) (C : Finset (Fin n)) {h₀ : Fin n}
     (s : AuthGMWSimState n) (sF : AuthGMWState n) (ω : Coins n κ c) {e : Fin (pairCount n)}
     (h0 : h₀ ≠ pair0 e) (h1 : h₀ ≠ pair1 e) :
     mkRealHMEdge κ c C h₀ s sF ω e = s.hm e := by
-  simp [mkRealHMEdge, pairIndex_of_ne (pair0_ne_pair1 e) h0 h1]
+  simp [mkRealHMEdge, liftEdge, pairIndex_of_ne (pair0_ne_pair1 e) h0 h1]
 
 /-- `pairReply` on `mkRealHMEdge` matches `s.hm` for every non-`queryMul` input. -/
 theorem pairReply_mkRealHM_ne_mul (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
@@ -1041,7 +1088,7 @@ theorem pairMulShare_mkRealHM_pivot (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fi
     {k : Fin n} (hne : h₀ ≠ k) (mId : ℕ) :
     pairMulShare (mkRealHMEdge κ c C h₀ s sF ω) h₀ k hne mId =
       realMulShare0 κ c C h₀ s sF ω hne mId := by
-  dsimp only [pairMulShare, mkRealHMEdge, realMulShare0, realEdgeMulShare0]
+  dsimp only [pairMulShare, mkRealHMEdge, liftEdge, realMulShare0, realEdgeMulShare0]
   rw [pairIndex_findPair_self hne]
   dsimp only
   cases ((s.hm (findPair h₀ k hne)).mulSlots mId).shares <;> rfl
@@ -1073,7 +1120,7 @@ theorem pairMulShare_mkRealHM_peer_eq (κ c : ℕ) (C : Finset (Fin n)) {h₀ k 
     pairMulShare (mkRealHMEdge κ c C h₀ s sF ω) k h₀ hne mId = pairMulShare s.hm k h₀ hne mId := by
   have hfp : findPair k h₀ hne = findPair h₀ k hne.symm := findPair_comm hne.symm
   have hr : pairRoleOf k h₀ = 1 - pairRoleOf h₀ k := pairRoleOf_comm hne.symm
-  dsimp only [pairMulShare, mkRealHMEdge]
+  dsimp only [pairMulShare, mkRealHMEdge, liftEdge]
   rw [hfp, pairIndex_findPair_self hne.symm, hr]
   dsimp only
   cases hs : ((s.hm (findPair h₀ k hne.symm)).mulSlots mId).shares with

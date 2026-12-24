@@ -237,11 +237,11 @@ private theorem mkRealHMEdge_setShares' {c : ℕ} (hI : Inv κ c C hH s sF) (e :
     mkRealHMEdge κ c C (pivot C hH) { s with hm := Function.update s.hm e hs' } sF ω' e =
       rhs.setMul mId { rhs.mulSlots mId with shares := some uvReal } := by
   cases hpi : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) (pivot C hH) with
-  | none => simp [mkRealHMEdge, hpi, hvalNone hpi]
+  | none => simp [mkRealHMEdge, liftEdge, hpi, hvalNone hpi]
   | some r0 =>
     refine hS.mkRealHMEdge_of_bank_mul hI hpi
-      (by simp [HComMulState.setMul, mkRealHMEdge, hpi])
-      (by simp [HComMulState.setMul, mkRealHMEdge, hpi])
+      (by simp [HComMulState.setMul, mkRealHMEdge, liftEdge, hpi])
+      (by simp [HComMulState.setMul, mkRealHMEdge, liftEdge, hpi])
       (fun r => by
         obtain ⟨_, _, _, hbm, _⟩ := mkRealHMEdge_meta κ c C (pivot C hH) s sF ω e
         obtain ⟨a, b, c', d, f, _⟩ := hbm r
@@ -252,7 +252,9 @@ private theorem mkRealHMEdge_setShares' {c : ℕ} (hI : Inv κ c C hH s sF) (e :
       (fun id => by
         simp only [Function.update_self, HComMulState.setMul]
         exact hS.map_peerPairBit_eq hI hpi id)
-      (fun m => by by_cases hm : m = mId <;> simp [HComMulState.setMul, hm, mkRealHMEdge, hpi])
+      (fun m => by
+        by_cases hm : m = mId <;>
+          simp [HComMulState.setMul, hm, mkRealHMEdge, liftEdge, hpi])
       (fun m hse => by
         by_cases hm : m = mId
         · subst hm
@@ -282,7 +284,7 @@ private theorem computeMul_real_inputs (hI : Inv κ (cap κ) C hH s sF) (e : Fin
           realMulInputBit0 κ (cap κ) (pivot C hH) s sF ω (if r0 = 0 then sp.idA else sp.idB) ∧
         (if r0 = 0 then bR else aR) = (if r0 = 0 then b else a)) ∧
       (pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) (pivot C hH) = none → aR = a ∧ bR = b) := by
-  dsimp only [mkRealHMEdge]
+  dsimp only [mkRealHMEdge, liftEdge]
   cases hpi : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) (pivot C hH) with
   | none => exact ⟨a, b, ha, hb, (fun _ h => by cases h), fun _ => ⟨rfl, rfl⟩⟩
   | some r0 =>
@@ -736,8 +738,8 @@ private theorem commitMulOut_edge (hI : Inv κ (cap κ) C hH s sF) (e : Fin (pai
   obtain ⟨_, _, _, hbmR, _⟩ := mkRealHMEdge_meta κ (cap κ) C (pivot C hH) s sF ω e
   dsimp only [rhs, uvR]
   refine hS.mkRealHMEdge_of_bank_mul hI hpi
-    (by simp [HComMulState.setBankBit, HComMulState.setMul, mkRealHMEdge, hpi])
-    (by simp [HComMulState.setBankBit, HComMulState.setMul, mkRealHMEdge, hpi])
+    (by simp [HComMulState.setBankBit, HComMulState.setMul, mkRealHMEdge, liftEdge, hpi])
+    (by simp [HComMulState.setBankBit, HComMulState.setMul, mkRealHMEdge, liftEdge, hpi])
     (fun r => by
       obtain ⟨a, b, c', d, f, _⟩ := hbmR r
       by_cases hr : r = role
@@ -774,7 +776,7 @@ private theorem commitMulOut_edge (hI : Inv κ (cap κ) C hH s sF) (e : Fin (pai
         exact hS.map_peerPairBit_eq hI hpi id')
     (fun m => by
       by_cases hm : m = mId <;>
-        simp [HComMulState.setBankBit, HComMulState.setMul, hm, mkRealHMEdge, hpi])
+        simp [HComMulState.setBankBit, HComMulState.setMul, hm, mkRealHMEdge, liftEdge, hpi])
     (fun m _ => by
       by_cases hm : m = mId <;> simp [HComMulState.setBankBit, HComMulState.setMul, hm])
     (fun m hne => absurd (by
@@ -827,13 +829,13 @@ private theorem step_sub_pair_commitMulOut (hI : Inv κ (cap κ) C hH s sF) (e :
       (fun _ _ _ => rfl) (fun _ _ _ _ _ => rfl) ω
     cases hpi : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) (pivot C hH) with
     | none =>
-      simp only [realPairRouted, HComMulState.stepBackdoor, mkRealHMEdge, hpi, hlt, hnab, hq0,
-        huv, hnone, ↓reduceIte, pure_bind, ProbComp.eval_pure, Function.update_self, hs']
+      simp only [realPairRouted, HComMulState.stepBackdoor, mkRealHMEdge, liftEdge, hpi, hlt, hnab,
+        hq0, huv, hnone, ↓reduceIte, pure_bind, ProbComp.eval_pure, Function.update_self, hs']
     | some r0 =>
       let uvR := realMulShares κ (cap κ) C (pivot C hH) s sF ω e r0 mId
         ((s.hm e).mulSlots mId) (u, v)
       have huvR : ((mkRealHMEdge κ (cap κ) C (pivot C hH) s sF ω e).mulSlots mId).shares =
-          some (uvR.1, uvR.2) := by simp [mkRealHMEdge, hpi, huv, uvR]
+          some (uvR.1, uvR.2) := by simp [mkRealHMEdge, liftEdge, hpi, huv, uvR]
       rw [commitMulOut_edge hI e role ω hq0 huv hpi hS]
       simp only [realPairRouted, HComMulState.stepBackdoor, hcapR, hlt, (hmulR mId).2.2.2.2,
         hnab, (hmulR mId).1, hq0, huvR, hnoneR, ↓reduceIte, pure_bind, ProbComp.eval_pure,
@@ -872,13 +874,13 @@ private theorem deliverMul_guard_iff (hI : Inv κ (cap κ) C hH s sF) (e : Fin (
           (if r = 0 then sp.idU else sp.idV) = some (roleShare r (u, v))) := fun r hor => by
     cases hpi : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) (pivot C hH) with
     | none =>
-      have : (u, v) = (uR, vR) := by simpa [mkRealHMEdge, hpi, huv] using huvR
-      simp [mkRealHMEdge, hpi, this]
+      have : (u, v) = (uR, vR) := by simpa [mkRealHMEdge, liftEdge, hpi, huv] using huvR
+      simp [mkRealHMEdge, liftEdge, hpi, this]
     | some r0 =>
       have hr0 : edgeParty e r0 = pivot C hH := pairEmb_of_pairIndex_eq_some hpi
       have huvEq : realMulShares κ (cap κ) C (pivot C hH) s sF ω e r0 mId
           ((s.hm e).mulSlots mId) (u, v) = (uR, vR) := by
-        simpa [mkRealHMEdge, hpi, huv] using huvR
+        simpa [mkRealHMEdge, liftEdge, hpi, huv] using huvR
       by_cases hrC : edgeParty e r ∈ C
       · have hne : r ≠ r0 := fun h => pivot_notMem hH (hr0 ▸ h ▸ hrC)
         have hro : 1 - r0 = r := by
@@ -887,7 +889,7 @@ private theorem deliverMul_guard_iff (hI : Inv κ (cap κ) C hH s sF) (e : Fin (
           rw [← huvEq, ← hro]
           simp only [realMulShares, show edgeParty e (1 - r0) ∈ C from hro.symm ▸ hrC,
             not_true_eq_false, ↓reduceIte, roleShare_mkRolePair_other]
-        simp [mkRealHMEdge, hpi, hne, hro, hrC, hshEq]
+        simp [mkRealHMEdge, liftEdge, hpi, hne, hro, hrC, hshEq]
       · have hoc : ((s.hm e).mulSlots mId).outCommitted r = true :=
           hor.resolve_left (by rwa [hI.hm.corrupt e, mem_edgeCorrupt])
         have hbS := hI.hm.outComSound e mId r hoc sp (u, v) hq0 huv
@@ -896,13 +898,14 @@ private theorem deliverMul_guard_iff (hI : Inv κ (cap κ) C hH s sF) (e : Fin (
         rw [hbS, iff_true_right rfl]
         by_cases hrr : r = r0
         · subst hrr
-          simp only [mkRealHMEdge, hpi, ↓reduceIte, hbS, Option.map_some, Option.some.injEq]
+          simp only [mkRealHMEdge, liftEdge, hpi, ↓reduceIte, hbS, Option.map_some,
+            Option.some.injEq]
           rw [hid, realPairBit0_mulOut _ _ _ _ _ _ _ _ _ _ hib, henc]
           simp [realEdgeMulShare0, huv, huvEq]
         · have hro : r = 1 - r0 := by
             fin_cases r <;> fin_cases r0 <;> first | rfl | exact absurd rfl hrr
           subst hro
-          simp only [mkRealHMEdge, hpi, hrr, hrC, ↓reduceIte, hbS, Option.map_some,
+          simp only [mkRealHMEdge, liftEdge, hpi, hrr, hrC, ↓reduceIte, hbS, Option.map_some,
             Option.some.injEq]
           rw [hid, realPeerPairBit_mulOut s sF ω hrC hib ((s.hm e).mulSlots mId) (u, v),
             henc, huvEq]

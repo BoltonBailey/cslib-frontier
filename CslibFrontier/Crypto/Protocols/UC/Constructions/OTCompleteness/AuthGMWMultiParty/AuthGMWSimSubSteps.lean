@@ -347,12 +347,12 @@ private theorem mkRealMH_upd_meta {c : ℕ} (hI : Inv κ c C hH s sF)
     · subst hks
       obtain ⟨c1, c2, c3, c4, c5⟩ := hfm _ _ hc hcd hop hod hab
       refine MultiHComBank.ext ?_ ?_ ?_ ?_ ?_ ?_
-      · simpa [mkRealMH, hmh] using c1
+      · simpa [mkRealMH, liftMH, hmh] using c1
       · simp only [Function.update_self, hfb, ← hb0]
-      · simpa [mkRealMH, hmh] using c2
-      · simpa [mkRealMH, hmh] using c3
-      · simpa [mkRealMH, hmh] using c4
-      · simpa [mkRealMH, hmh] using c5
+      · simpa [mkRealMH, liftMH, hmh] using c2
+      · simpa [mkRealMH, liftMH, hmh] using c3
+      · simpa [mkRealMH, liftMH, hmh] using c4
+      · simpa [mkRealMH, liftMH, hmh] using c5
     · obtain ⟨hc', hcd', hop', hod', hab'⟩ :=
         mkRealMH_meta κ c C (pivot C hH) { s with mh := mh' } sF ω (pivot C hH)
       have hbk0 : s.mh.bank (pivot C hH) = ({ s with mh := mh' }.mh.bank (pivot C hH)) := by
@@ -370,9 +370,9 @@ private theorem mkRealMH_upd_meta {c : ℕ} (hI : Inv κ c C hH s sF)
         ((hab.trans (congrArg MultiHComBank.aborted hbk0)).trans hab'.symm)
   · by_cases hks : k = sd
     · subst hks
-      dsimp only [mkRealMH]
+      dsimp only [mkRealMH, liftMH]
       update_simp [hmh, hk0]
-    · dsimp only [mkRealMH]
+    · dsimp only [mkRealMH, liftMH]
       simp only [hmh, Function.update_of_ne hk0, Function.update_of_ne hks]
 
 private theorem step_sub_mh_finish (hI : Inv κ (cap κ) C hH s sF)
@@ -790,17 +790,18 @@ private theorem mkRealHMEdge_eq_of_hcom_meta {c : ℕ} (hI : Inv κ c C hH s sF)
   dsimp only
   cases hpi : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) (pivot C hH) with
   | none =>
-    refine HComMulState.ext (by simp [mkRealHMEdge, hpi, hcor])
+    refine HComMulState.ext (by simp [mkRealHMEdge, liftEdge, hpi, hcor])
       (congrArg₂ HComAndState.mk (congrArg HCom2State.mk (funext fun r => ?_))
-        (by simp [mkRealHMEdge, hpi, hand]))
-      (by simp [mkRealHMEdge, hpi, hmulS])
+        (by simp [mkRealHMEdge, liftEdge, hpi, hand]))
+      (by simp [mkRealHMEdge, liftEdge, hpi, hmulS])
     obtain ⟨c1, c2, c3, c4, c5⟩ := hbm r
-    simp only [mkRealHMEdge, hpi, Function.update_self]
-    exact HComState.ext c1 (by simpa [mkRealHMEdge, hpi, hbitsS r] using hbitsR r) c2 c3 c4 c5
+    simp only [mkRealHMEdge, liftEdge, hpi, Function.update_self]
+    exact HComState.ext c1
+      (by simpa [mkRealHMEdge, liftEdge, hpi, hbitsS r] using hbitsR r) c2 c3 c4 c5
   | some r0 =>
     refine (hS.mkRealHMEdge_of_bank_mul hI hpi
       (target := { mkRealHMEdge κ c C (pivot C hH) s sF ω e with hcomAnd := rhsAnd })
-      (by simp [mkRealHMEdge, hpi, hcor]) (by simp [hand])
+      (by simp [mkRealHMEdge, liftEdge, hpi, hcor]) (by simp [hand])
       (fun r => by
         simpa only [Function.update_self] using
           ⟨(hbm r).1.symm, (hbm r).2.1.symm, (hbm r).2.2.1.symm,
@@ -811,7 +812,7 @@ private theorem mkRealHMEdge_eq_of_hcom_meta {c : ℕ} (hI : Inv κ c C hH s sF)
       (fun id => by
         simpa only [Function.update_self, hbitsS (1 - r0), hbitsR (1 - r0)] using
           hS.map_peerPairBit_eq hI hpi id)
-      (fun m => by simp [hmulS, mkRealHMEdge, hpi]) (fun _ _ => rfl)
+      (fun m => by simp [hmulS, mkRealHMEdge, liftEdge, hpi]) (fun _ _ => rfl)
       fun m hne => absurd (by simp [hmulS]) hne).symm
 
 private theorem step_pair_corrupt_det (hI : Inv κ (cap κ) C hH s sF) (e : Fin (pairCount n))
@@ -869,7 +870,7 @@ private theorem mkRealHMEdge_bank_of_corrupt {c : ℕ} (s : AuthGMWSimState n) (
     (hC : edgeParty e role ∈ C) (h0 : edgeParty e role ≠ pivot C hH) :
     (mkRealHMEdge κ c C (pivot C hH) s sF ω e).hcomAnd.hcom.bank role =
       (s.hm e).hcomAnd.hcom.bank role := by
-  dsimp only [mkRealHMEdge]
+  dsimp only [mkRealHMEdge, liftEdge]
   cases hpi : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) (pivot C hH) with
   | none => rfl
   | some r0 =>
@@ -1023,7 +1024,7 @@ private theorem step_sub_pair_corrupt_queryMul (hI : Inv κ (cap κ) C hH s sF)
   rw [hcap, hdel, hab]
   cases huv : ((s.hm e).mulSlots mId).shares with
   | none =>
-    dsimp only [mkRealHMEdge]
+    dsimp only [mkRealHMEdge, liftEdge]
     cases hpi : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) (pivot C hH) with
     | none => simp [huv]
     | some _ =>
@@ -1031,7 +1032,7 @@ private theorem step_sub_pair_corrupt_queryMul (hI : Inv κ (cap κ) C hH s sF)
       split_ifs <;> rfl
   | some uv =>
     rcases uv with ⟨u, v⟩
-    dsimp only [mkRealHMEdge]
+    dsimp only [mkRealHMEdge, liftEdge]
     cases hpi : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) (pivot C hH) with
     | none => simp [huv]
     | some r0 =>

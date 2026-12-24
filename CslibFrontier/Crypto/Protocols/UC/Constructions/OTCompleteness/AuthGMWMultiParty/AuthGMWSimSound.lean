@@ -626,7 +626,7 @@ theorem mkRealHM_hon_bit (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
       some (if edgeParty e r = h₀ then realPairBit0 κ c C h₀ s sF ω e r id
         else if edgeParty e (1 - r) = h₀ then realPeerPairBit κ c h₀ s sF ω (edgeParty e r) id b
         else b) := by
-  dsimp only [mkRealHMEdge]
+  dsimp only [mkRealHMEdge, liftEdge]
   cases hpi : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) h₀ with
   | none =>
     have h1 : edgeParty e r ≠ h₀ := fun h => by
