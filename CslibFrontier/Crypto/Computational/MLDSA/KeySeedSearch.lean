@@ -130,20 +130,20 @@ private theorem decode_rekey {s : Level} (sk : PrivateKey s) (rhoLen : sk.rho.le
   rw [sk.length_encode rhoLen keyLen trLen,
     PrivateKey.length_encode {sk with key := K.toList} rhoLen (FixedBytes.length_toList K) trLen]
   simp only [guard,
-    ↓reduceIte, Option.pure_def, Option.bind_eq_bind, Option.bind_some, Option.map_some,
+    ↓reduceIte, Option.pure_def, Option.bind_eq_bind, Option.bind_some,
     PrivateKey.encode, List.drop_left' rhoLen, List.drop_left' keyLen,
     List.drop_left' (FixedBytes.length_toList K), List.take_left' rhoLen, List.take_left' keyLen,
     List.take_left' (FixedBytes.length_toList K), List.take_left' trLen, List.drop_left' trLen]
+  split_ifs <;> rfl
 
 private theorem decoded_tr {s : Level} (sk v : PrivateKey s) (rhoLen : sk.rho.length = 32)
     (keyLen : sk.key.length = 32) (trLen : sk.tr.length = 64)
     (hv : decodePrivate s sk.encode = some v) : v.tr = sk.tr := by
-  dsimp only [decodePrivate] at hv
-  rw [sk.length_encode rhoLen keyLen trLen] at hv
-  simp only [guard, ↓reduceIte,
-    Option.pure_def, Option.bind_eq_bind, Option.bind_some, Option.some.injEq] at hv
-  simpa only [PrivateKey.encode, List.drop_left' rhoLen, List.drop_left' keyLen,
-    List.take_left' trLen] using congrArg PrivateKey.tr hv.symm
+  simp only [decodePrivate, sk.length_encode rhoLen keyLen trLen, Option.bind_eq_bind,
+    Option.bind_eq_some_iff, Option.guard_eq_some', Option.pure_def, Option.some.injEq] at hv
+  obtain ⟨_, _, _, _, rfl⟩ := hv
+  simp only [PrivateKey.encode, List.drop_left' rhoLen, List.drop_left' keyLen,
+    List.take_left' trLen]
 
 private def signDecoded (H : Xofs) (s : Level) (m : List Bool) (r : MaskSeedRow)
     (v : PrivateKey s) : Option (List Byte) := do

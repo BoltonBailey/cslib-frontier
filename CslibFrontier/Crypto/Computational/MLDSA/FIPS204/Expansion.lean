@@ -395,18 +395,12 @@ theorem privateKey_of_keyGen {H : Xofs} {s : Level} {seed : FixedBytes 32} {keys
   have mat : (fun i => ((Vector.ofFn fun i => Vector.ofFn ((moduleSISMap A a + b) i)).get i).get) =
       sk.publicKey.t :=
     funext₂ fun i j => by simp only [Vector.get_ofFn, ht]
-  have toOffset {z : ZMod 8380417} (hz : |z.valMinAbs| ≤ s.params.η) :
-      0 ≤ (s.params.η : ℤ) - z.valMinAbs ∧
-        (s.params.η : ℤ) - z.valMinAbs < (2 ^ ((2 * s.params.η).log2 + 1) : ℕ) := by
-    have hsmall : 2 * s.params.η < 2 ^ ((2 * s.params.η).log2 + 1) := by cases s <;> decide
-    obtain ⟨_, _⟩ := abs_le.mp hz
-    omega
   -- Reconstruct the decoded private key via `decodePrivate_encode`.
   refine ⟨rho, sk, hrho ▸ ha, by rw [hrho, mat], ?_, sa, sb, ?_⟩
   · rw [hrho, mat]
     simp only [Xofs.expandKeySeed, hh, Vector.get_ofFn, ht]
-    exact decodePrivate_encode _ hr (by simp [hex]) (H.h256.length_read ..)
-      (fun i j => toOffset (sa i j)) (fun i j => toOffset (sb i j)) low
+    exact decodePrivate_encode _ hr (by simp only [hex, List.length_drop])
+      (H.h256.length_read ..) sa sb low
   · simp [Xofs.expandKeySeed, hh, Xofs.expandS, h₁, h₂, sk]
 
 /-- The encoded public key from Algorithm 6. -/

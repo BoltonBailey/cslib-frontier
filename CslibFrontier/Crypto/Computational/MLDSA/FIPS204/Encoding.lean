@@ -45,7 +45,8 @@ commitment input encodings ([NISTFIPS204]).
 ## Main results
 
 * `Cslib.Crypto.MLDSA.FIPS204.unpackSigned_packSigned`: fixed-width signed-coefficient round trip.
-* `Cslib.Crypto.MLDSA.FIPS204.decodePrivate_encode`: Algorithm 24/25 private-key round trip.
+* `Cslib.Crypto.MLDSA.FIPS204.short_of_decodePrivate`, `decodePrivate_encode`: Algorithm 24/25
+  private-key secret-shortness soundness and round trip.
 * `Cslib.Crypto.MLDSA.FIPS204.decode_encodePublic`, `highTerm_publicKey`: Algorithm 22
   public-key decoding recovers the dilated high vector `2^13 t₁` and is invariant under rounding.
 * `Cslib.Crypto.MLDSA.FIPS204.eq_of_sigDecode`, `sigDecode_encodeSignature`: canonical
@@ -276,7 +277,9 @@ structure PrivateKey (s : Level) where
   /-- The low public vector from Power2Round. -/
   t₀ : Fin s.params.k → Poly
 
-/-- Algorithm 25 decodes the stored private-key fields from their fixed-width encodings. -/
+/-- Algorithm 25 decodes the stored private-key fields from their fixed-width encodings,
+enforcing total byte length and the Table 1 / Section 7.1 `[-η, η]` coefficient bounds on `s₁`
+and `s₂`. -/
 @[expose] def decodePrivate (s : Level) (bytes : List Byte) : Option (PrivateKey s) := do
   let width := (2 * s.params.η).log2 + 1
   let len₁ := 32 * width * s.params.ℓ
@@ -287,9 +290,11 @@ structure PrivateKey (s : Level) where
   let first := tr.drop 64
   let second := first.drop len₁
   let low := second.drop len₂
-  return ⟨bytes.take 32, key.take 32, tr.take 64,
-    ringVectorCoeffs (unpackSigned _ width s.params.η first),
-    ringVectorCoeffs (unpackSigned _ width s.params.η second),
+  let s₁ := ringVectorCoeffs (unpackSigned _ width s.params.η first)
+  let s₂ := ringVectorCoeffs (unpackSigned _ width s.params.η second)
+  guard ((∀ i j, |(s₁ i j).valMinAbs| ≤ s.params.η) ∧
+    (∀ i j, |(s₂ i j).valMinAbs| ≤ s.params.η))
+  return ⟨bytes.take 32, key.take 32, tr.take 64, s₁, s₂,
     ringVectorCoeffs (unpackSigned _ 13 4096 low)⟩
 
 /-- Unpack the 10-bit rounded public coefficient `(i, j)` from an encoded public key. -/
@@ -374,41 +379,63 @@ theorem PrivateKey.length_encode {s : Level} (w : PrivateKey s)
 theorem lengths_of_decodePrivate {s : Level} {sk : PrivateKey s} {key : List Byte}
     (hd : decodePrivate s key = some sk) :
     sk.rho.length ≤ 32 ∧ sk.key.length ≤ 32 ∧ sk.tr.length ≤ 64 := by
-  simp only [decodePrivate, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-    Option.some.injEq] at hd
-  obtain ⟨_, _, rfl⟩ := hd
-  simp
+  simp only [decodePrivate, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.guard_eq_some',
+    Option.pure_def, Option.some.injEq] at hd
+  obtain ⟨_, _, _, _, rfl⟩ := hd
+  simp only [List.length_take, inf_le_left, and_self]
 
-/-- Algorithms 24 and 25 round-trip every private key with valid seed/hash lengths and
-secret, error, and low public-vector offsets within their fixed-width ranges. -/
+/-- Every private key accepted by `decodePrivate` has `η`-short secret vectors `s₁` and `s₂`
+(FIPS 204 Table 1 and Section 7.1). -/
+theorem short_of_decodePrivate {s : Level} {sk : PrivateKey s} {bytes : List Byte}
+    (hd : decodePrivate s bytes = some sk) :
+    (∀ i j, |(sk.s₁ i j).valMinAbs| ≤ s.params.η) ∧
+      (∀ i j, |(sk.s₂ i j).valMinAbs| ≤ s.params.η) := by
+  simp only [decodePrivate, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.guard_eq_some',
+    Option.pure_def, Option.some.injEq] at hd
+  obtain ⟨_, _, _, hshort, rfl⟩ := hd
+  exact hshort
+
+/-- Algorithms 24 and 25 round-trip every private key with valid seed/hash lengths, `η`-short
+secret and error vectors `s₁` and `s₂`, and `Power2Round` low public vector `t₀`. -/
 theorem decodePrivate_encode {s : Level} (v : PrivateKey s) (hr : v.rho.length = 32)
     (hk : v.key.length = 32) (ht : v.tr.length = 64)
-    (h₁ : ∀ i j, 0 ≤ (s.params.η : ℤ) - (v.s₁ i j).valMinAbs ∧
-      (s.params.η : ℤ) - (v.s₁ i j).valMinAbs < (2 ^ ((2 * s.params.η).log2 + 1) : ℕ))
-    (h₂ : ∀ i j, 0 ≤ (s.params.η : ℤ) - (v.s₂ i j).valMinAbs ∧
-      (s.params.η : ℤ) - (v.s₂ i j).valMinAbs < (2 ^ ((2 * s.params.η).log2 + 1) : ℕ))
+    (h₁ : ∀ i j, |(v.s₁ i j).valMinAbs| ≤ s.params.η)
+    (h₂ : ∀ i j, |(v.s₂ i j).valMinAbs| ≤ s.params.η)
     (h₀ : ∀ i j, -4096 < (v.t₀ i j).valMinAbs ∧ (v.t₀ i j).valMinAbs ≤ 4096) :
     decodePrivate s v.encode = some v := by
+  let w := (2 * s.params.η).log2 + 1
+  have hsmall : 2 * s.params.η < 2 ^ w := by cases s <;> decide
+  have toOffset {z : ZMod 8380417} (hz : |z.valMinAbs| ≤ s.params.η) :
+      0 ≤ (s.params.η : ℤ) - z.valMinAbs ∧ (s.params.η : ℤ) - z.valMinAbs < (2 ^ w : ℕ) := by
+    obtain ⟨_, _⟩ := abs_le.mp hz
+    omega
   have hfirst := List.drop_left'
-    (l₂ := packSigned ((2 * s.params.η).log2 + 1) s.params.η v.s₂ ++ packSigned 13 4096 v.t₀)
-    (length_packSigned ((2 * s.params.η).log2 + 1) s.params.η v.s₁)
+    (l₂ := packSigned w s.params.η v.s₂ ++ packSigned 13 4096 v.t₀)
+    (length_packSigned w s.params.η v.s₁)
   have hsecond := List.drop_left'
     (l₂ := packSigned 13 4096 v.t₀)
-    (length_packSigned ((2 * s.params.η).log2 + 1) s.params.η v.s₂)
+    (length_packSigned w s.params.η v.s₂)
+  have hs₁ : ringVectorCoeffs (unpackSigned s.params.ℓ w s.params.η
+      (packSigned w s.params.η v.s₁ ++
+        (packSigned w s.params.η v.s₂ ++ packSigned 13 4096 v.t₀))) = v.s₁ :=
+    funext₂ fun i j => unpackSigned_packSigned _ _ (fun i j => toOffset (h₁ i j)) i j
+  have hs₂ : ringVectorCoeffs (unpackSigned s.params.k w s.params.η
+      (packSigned w s.params.η v.s₂ ++ packSigned 13 4096 v.t₀)) = v.s₂ :=
+    funext₂ fun i j => unpackSigned_packSigned _ _ (fun i j => toOffset (h₂ i j)) i j
+  have ht₀ : ringVectorCoeffs (unpackSigned s.params.k 13 4096 (packSigned 13 4096 v.t₀)) =
+      v.t₀ :=
+    funext₂ fun i j => by
+      simpa only [List.append_nil, ringVectorCoeffs] using
+        unpackSigned_packSigned (width := 13) (upper := 4096) v.t₀ [] (fun i j => by
+          have := h₀ i j
+          omega) i j
   simp only [decodePrivate, v.length_encode hr hk ht, guard, ↓reduceIte, Option.pure_def,
     Option.bind_eq_bind, Option.bind_some]
   rw [PrivateKey.encode, List.take_left' hr, List.drop_left' hr, List.take_left' hk,
     List.drop_left' hk, List.take_left' ht, List.drop_left' ht, hfirst, hsecond]
-  obtain ⟨rho, key, tr, a, b, c⟩ := v
-  dsimp only at h₁ h₂ h₀
-  congr 2
-  · exact funext₂ fun i j => unpackSigned_packSigned _ _ h₁ i j
-  · exact funext₂ fun i j => unpackSigned_packSigned _ _ h₂ i j
-  · refine funext₂ fun i j => ?_
-    simpa only [List.append_nil, ringVectorCoeffs] using
-      unpackSigned_packSigned (width := 13) (upper := 4096) c [] (fun i j => by
-        have := h₀ i j
-        omega) i j
+  dsimp only [w] at hs₁ hs₂
+  rw [hs₁, hs₂, ht₀]
+  simp only [h₁, h₂, implies_true, and_self, ↓reduceIte, Option.bind_some]
 
 /-! ### Hints and signature encoding (Algorithms 20, 21, 26, and 27) -/
 
