@@ -8,16 +8,20 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.MPC.InputConsistency
-import CslibFrontier.Crypto.Protocols.MPC.Sacrifice
+import CslibFrontier.Crypto.Protocols.MPC.Sacrifice.Concrete
 
 /-!
 # Tests for Beaver triple sacrificing and two-party input consistency
 
 Concrete evaluations, boundary checks, and negative witnesses for:
-1. `CslibFrontier.Crypto.Protocols.MPC.Sacrifice` over `ZMod 7`: unique accepting challenges for
-   corrupted triples (`t = 0` against a valid auxiliary triple vs `t = 3` against a corrupted one,
-   batch `k = 2`), and 3-party SPDZ `AuthShare` lifting (`authSacrificeTau`) with nonzero
-   `delta = 2` preserving `Valid 5` and reconstructing `secret = 0`.
+1. `CslibFrontier.Crypto.Protocols.MPC.Sacrifice` and `Sacrifice.Concrete` over `ZMod 7`: unique
+   accepting challenges for corrupted triples (`t = 0` against a valid auxiliary triple vs `t = 3`
+   against a corrupted one, batch `k = 2`), 3-party SPDZ `AuthShare` lifting (`authSacrificeTau`)
+   with nonzero `delta = 2` preserving `Valid 5` and reconstructing `secret = 0`, positive
+   `m = 2, q = 7` coalition-view `authSacrificeGame` witnesses (valid completeness `= 1`,
+   `≤ 3 / 7` soundness against `ρ`-shifting, and exact `7⁻¹` non-vacuity), and negative boundary
+   witnesses (all-corrupt `m = 1` key exposure `= 1`, non-randomized `α`-leaking share forgery for
+   all `α`, and unchecked `ρ`-shift passing `Valid α ∧ secret = 0` for all `α`).
 2. `CslibFrontier.Crypto.Protocols.MPC.InputConsistency` (absorbed from `MPCInputConsistency`):
    `δ = 0` vs `δ = 1` shift attack in `ZMod 5`, characteristic-2 collapse in `ZMod 2`, two-party
    SPDZ MAC tampering detection vs valid shift repair (`mkAuthShare2` / `tamperParty`), and
@@ -32,6 +36,7 @@ open Cslib Cslib.Crypto
 open Cslib.Crypto.Protocols.MPC Cslib.Crypto.Protocols.MPC.Beaver
 open Cslib.Crypto.Protocols.MPC.InputConsistency
 open Cslib.Crypto.Protocols.MPC.SPDZ Cslib.Crypto.Protocols.MPC.Sacrifice
+open scoped NNReal
 
 private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
@@ -85,6 +90,66 @@ example (q k : ℕ) [NeZero q] (a b c f g h t : ZMod q) (fs gs hs : Fin k → ZM
           let rs ← ProbComp.uniform (ZMod q × ZMod q)
           return (rs, 0))) :=
   ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Positive witnesses for `authSacrificeGame` at `m = 2, q = 7, I = {0}` with randomized
+authenticated sharing: valid triples `(2, 3, 6)` and `(4, 5, 6)` accept with probability `1`; on
+invalid `(0, 1, 1)` against valid `(0, 1, 0)`, any adversary (including a `ρ`-shifting adversary)
+succeeds with probability at most `3 / 7`, while honest execution survives with exact probability
+`7⁻¹`. -/
+example :
+    let q : ℕ → ℕ := fun _ => 7
+    let m : ℕ → ℕ := fun _ => 2
+    let I : ∀ n, Finset (Fin (m n)) := fun _ => {0}
+    let rhoShiftAdv : ∀ n, ProbComp (AuthSacrificeAdversary (q n) (m n) (I n)) := fun _ =>
+      pure { openShift := fun _ => (1, 0), tauShift := fun _ _ => 0, macShift := fun _ _ _ => 0 }
+    Game.succProbability (authSacrificeGame q m I (fun _ => 2) (fun _ => 3) (fun _ => 6)
+        (fun _ => 4) (fun _ => 5) (fun _ => 6) (authSacrificeHonestAdv q m I) 0) = 1 ∧
+      Game.succProbability (authSacrificeGame q m I (fun _ => 0) (fun _ => 1) (fun _ => 1)
+        (fun _ => 0) (fun _ => 1) (fun _ => 0) rhoShiftAdv 0) ≤ (3 : ℝ≥0) / 7 ∧
+      Game.succProbability (authSacrificeGame q m I (fun _ => 0) (fun _ => 1) (fun _ => 1)
+        (fun _ => 0) (fun _ => 1) (fun _ => 0) (authSacrificeHonestAdv q m I) 0) =
+        (7 : ℝ≥0)⁻¹ := by
+  refine ⟨?_, ?_, ?_⟩
+  · exact succProbability_authSacrificeGame_honest_of_valid (fun _ => 7) (fun _ => 2)
+      (fun _ => {0}) (fun _ => 2) (fun _ => 3) (fun _ => 6) (fun _ => 4) (fun _ => 5) (fun _ => 6)
+      (by decide) (by decide)
+  · exact authSacrifice_succWithin (Resource := Unit) (fun _ => 7) (fun _ => 2) (fun _ => {0})
+      (fun _ => by decide) (fun _ => 0) (fun _ => 1) (fun _ => 1) (fun _ => 0) (fun _ => 1)
+      (fun _ => 0) (fun _ => by decide) (fun _ _ _ => True) 0 () _ trivial
+  · exact succProbability_authSacrificeGame_honest_of_invalid (fun _ => 7) (fun _ => 2)
+      (fun _ => {0}) (fun _ => 0) (fun _ => 1) (fun _ => 1) (fun _ => 0) (fun _ => 1) (fun _ => 0)
+      (by decide)
+
+/-- Negative boundary witnesses over `ZMod 7`:
+1. Dropping the honest-party requirement (`m = 1, I = Finset.univ`) enables deterministic
+   probability-`1` forgery on invalid `(0, 1, 1)` via `authSacrificeKeyExposureAdv`.
+2. Non-randomized `α`-leaking shares at `m = 2` satisfy `Valid α` for every `α` while leaking `α`
+   in party `0`'s MAC share, letting a share-seeing adversary forge `(1, (sc α).macShares 0)` on
+   `authSacrificeTau 1 0 0` for every `α : ZMod 7`.
+3. Without joint `MACCheck` on opened `(ρ, σ)`, shifting `ρ` from honest `0` to `1` on invalid
+   `(0, 1, 1)` vs valid `(0, 1, 0)` at `t = 1` turns `secret = 1 ≠ 0` into `secret = 0` while
+   preserving `Valid α` for every `α : ZMod 7`. -/
+example :
+    Game.succProbability (authSacrificeGame (fun _ => 7) (fun _ => 1) (fun _ => Finset.univ)
+        (fun _ => 0) (fun _ => 1) (fun _ => 1) (fun _ => 0) (fun _ => 1) (fun _ => 0)
+        (authSacrificeKeyExposureAdv (fun _ => 7)) 0) = 1 ∧
+      (∀ alpha : ZMod 7,
+        let sc : AuthShare 7 2 := ⟨0, ![1, 0], ![alpha, 0]⟩
+        let s0 : AuthShare 7 2 := ⟨0, ![0, 0], ![0, 0]⟩
+        let tauShare := authSacrificeTau 1 0 0 sc s0 s0 s0
+        sc.Valid alpha ∧ s0.Valid alpha ∧ (1 : ZMod 7) ≠ 0 ∧
+          (tauShare.tamperParty 0 1 (sc.macShares 0)).Valid alpha) ∧
+      (∀ alpha : ZMod 7,
+        let sc : AuthShare 7 2 := ⟨0, ![1, 0], ![0, alpha]⟩
+        let sf : AuthShare 7 2 := ⟨0, ![0, 0], ![0, 0]⟩
+        let sg : AuthShare 7 2 := ⟨0, ![0, 1], ![0, alpha]⟩
+        let sh : AuthShare 7 2 := ⟨0, ![0, 0], ![0, 0]⟩
+        (authSacrificeTau 1 0 0 sc sf sg sh).secret = 1 ∧
+          (authSacrificeTau 1 1 0 sc sf sg sh).secret = 0 ∧
+          (authSacrificeTau 1 1 0 sc sf sg sh).Valid alpha) :=
+  ⟨succProbability_authSacrificeGame_fullCoalition (fun _ => 7) (fun _ => 0) (fun _ => 1)
+      (fun _ => 1) (fun _ => 0) (fun _ => 1) (fun _ => 0) 0,
+    by decide, by decide⟩
 
 /-! ### 2. Two-party input consistency: shift attack (`ZMod 5`), char-2 collapse, and MAC repair -/
 
