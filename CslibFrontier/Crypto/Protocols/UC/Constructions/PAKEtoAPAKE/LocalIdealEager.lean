@@ -48,15 +48,15 @@ theorem eval_idealLocal_eq_idealEager (saltLen outLen keyLen kcLen : ℕ → ℕ
     (ProbOracleComp.runWith
       (idealEagerStep saltLen outLen keyLen kcLen κ C)
       (Z κ z) eagerIdealInit).map Prod.fst := by
-  have hstep : ∀ q st, IdealLocalInv κ C st →
+  have hstep (q st) (hinv : IdealLocalInv κ C st) :
       (∀ a st', (a, st') ∈ (idealLocalStep false saltLen outLen keyLen kcLen κ C q st).support →
         IdealLocalInv κ C st') ∧
       (idealLocalStep false saltLen outLen keyLen kcLen κ C q st).bind
           (fun (a, st') => (eagerRelate saltLen outLen κ st').map (a, ·)) =
         (eagerRelate saltLen outLen κ st).bind
           (idealEagerStep saltLen outLen keyLen kcLen κ C q) := by
-    intro q ⟨s, f⟩ hinv
-    rcases q with ⟨i, x⟩ | aq
+    rcases st with ⟨s, f⟩
+    rcases q with ⟨i, x⟩ | ⟨⟨_, _⟩ | ⟨nq | ⟨j, sq⟩⟩⟩
     · by_cases hiC : i ∈ C
       · simp only [idealLocalStep, hiC, ↓reduceIte]
         exact eagerRelate_pure_noop hinv fun _ _ => by simp [idealEagerStep, hiC]
@@ -68,59 +68,49 @@ theorem eval_idealLocal_eq_idealEager (saltLen outLen keyLen kcLen : ℕ → ℕ
         | compromiseFile _ =>
           simp only [idealLocalStep, hiC, ↓reduceIte, fapakeStaticOnInput]
           exact eagerRelate_pure_noop hinv fun _ _ => by simp [idealEagerStep, hiC]
-        | poll sid =>
+        | poll _ =>
           simp only [idealLocalStep, hiC, ↓reduceIte, fapakeStaticOnInput, fapakeOnInput,
             hinv.isCorrupt_eq_false hiC, Bool.false_eq_true]
           exact eagerRelate_pure_noop hinv fun _ _ => by simp [idealEagerStep, hiC, buildEagerState]
-    · rcases aq with ⟨i, x⟩ | lq
-      · dsimp only [idealLocalStep, pakeToApakeSim, StateT.run]
-        simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
-        exact eagerRelate_pure_noop hinv fun _ _ => rfl
-      · rcases lq with nq | ⟨j, sq⟩
-        · cases nq with
-          | readPwdFile uid =>
-            exact idealLocalStep_sim_outerRead _ _ _ _ _ _ _ (.inl ⟨uid, rfl⟩) _ _ hinv
-          | readServerSalt sid =>
-            exact idealLocalStep_sim_outerRead _ _ _ _ _ _ _ (.inr (.inl ⟨sid, rfl⟩)) _ _ hinv
-          | readServerConfirm sid =>
-            exact idealLocalStep_sim_outerRead _ _ _ _ _ _ _ (.inr (.inr (.inl ⟨sid, rfl⟩)))
-              _ _ hinv
-          | readClientConfirm sid =>
-            exact idealLocalStep_sim_outerRead _ _ _ _ _ _ _ (.inr (.inr (.inr ⟨sid, rfl⟩)))
-              _ _ hinv
-          | deliverSalt sid salt => exact idealLocalStep_sim_deliverSalt _ _ _ _ _ _ _ _ _ _ hinv
-          | deliverServerConfirm sid tagS =>
-            exact idealLocalStep_sim_deliverServerConfirm _ _ _ _ _ _ _ _ _ _ hinv
-          | deliverClientConfirm sid tagC =>
-            exact idealLocalStep_sim_deliverClientConfirm _ _ _ _ _ _ _ _ _ _ hinv
-        · fin_cases j
-          · rcases sq with ⟨i, px⟩ | bq
-            · dsimp only [idealLocalStep, pakeToApakeSim, StateT.run]
-              simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
-              exact eagerRelate_pure_noop hinv fun _ _ => rfl
-            · cases bq with
-              | listSessions =>
-                exact idealLocalStep_sim_pakeRead _ _ _ _ _ _ _ (.inl rfl) _ _ hinv
-              | readSession sid p =>
-                exact idealLocalStep_sim_pakeRead _ _ _ _ _ _ _ (.inr ⟨sid, p, rfl⟩) _ _ hinv
-              | testPwd sid p rwGuess =>
-                by_cases hp0 : p = 0
-                · subst hp0
-                  exact idealLocalStep_sim_pakeTestPwdServer _ _ _ _ _ _ _ _ _ _ hinv
-                · exact idealLocalStep_sim_pakeTestPwdClient _ _ _ _ _ _ _ _ hp0 _ _ _ hinv
-              | newKey sid p chosen? =>
-                exact idealLocalStep_sim_pakeNewKey _ _ _ _ _ _ _ _ _ _ _ hinv
-          · exact idealLocalStep_sim_ro _ _ _ _ _ _ _ _ _ hinv
-  have hsim := ProbOracleComp.runWith_map_fst_simulation_of_invariant
-    (idealLocalStep false saltLen outLen keyLen kcLen κ C)
-    (idealEagerStep saltLen outLen keyLen kcLen κ C)
-    (eagerRelate saltLen outLen κ) (IdealLocalInv κ C)
-    (fun q st hinv => (hstep q st hinv).1) (fun q st hinv => (hstep q st hinv).2)
-    (Z κ z) (idealLocalInit κ C) (idealLocalInit_inv κ C)
+    · simp only [idealLocalStep, pakeToApakeSim, StateT.run, ProbOracleComp.runWith_pure,
+        PMF.pure_map]
+      exact eagerRelate_pure_noop hinv fun _ _ => rfl
+    · cases nq with
+      | readPwdFile u => exact idealLocalStep_sim_outerRead _ _ _ _ _ _ _ (.inl ⟨u, rfl⟩) _ _ hinv
+      | readServerSalt u =>
+        exact idealLocalStep_sim_outerRead _ _ _ _ _ _ _ (.inr (.inl ⟨u, rfl⟩)) _ _ hinv
+      | readServerConfirm u =>
+        exact idealLocalStep_sim_outerRead _ _ _ _ _ _ _ (.inr (.inr (.inl ⟨u, rfl⟩))) _ _ hinv
+      | readClientConfirm u =>
+        exact idealLocalStep_sim_outerRead _ _ _ _ _ _ _ (.inr (.inr (.inr ⟨u, rfl⟩))) _ _ hinv
+      | deliverSalt _ _ => exact idealLocalStep_sim_deliverSalt _ _ _ _ _ _ _ _ _ _ hinv
+      | deliverServerConfirm _ _ =>
+        exact idealLocalStep_sim_deliverServerConfirm _ _ _ _ _ _ _ _ _ _ hinv
+      | deliverClientConfirm _ _ =>
+        exact idealLocalStep_sim_deliverClientConfirm _ _ _ _ _ _ _ _ _ _ hinv
+    · fin_cases j
+      · rcases sq with ⟨_, _⟩ | bq
+        · simp only [idealLocalStep, pakeToApakeSim, StateT.run, ProbOracleComp.runWith_pure,
+            PMF.pure_map]
+          exact eagerRelate_pure_noop hinv fun _ _ => rfl
+        · cases bq with
+          | listSessions => exact idealLocalStep_sim_pakeRead _ _ _ _ _ _ _ (.inl rfl) _ _ hinv
+          | readSession s' p =>
+            exact idealLocalStep_sim_pakeRead _ _ _ _ _ _ _ (.inr ⟨s', p, rfl⟩) _ _ hinv
+          | testPwd _ p _ =>
+            rcases eq_or_ne p 0 with rfl | hp0
+            · exact idealLocalStep_sim_pakeTestPwdServer _ _ _ _ _ _ _ _ _ _ hinv
+            · exact idealLocalStep_sim_pakeTestPwdClient _ _ _ _ _ _ _ _ hp0 _ _ _ hinv
+          | newKey _ _ _ => exact idealLocalStep_sim_pakeNewKey _ _ _ _ _ _ _ _ _ _ _ hinv
+      · exact idealLocalStep_sim_ro _ _ _ _ _ _ _ _ _ hinv
   have hinit : eagerRelate saltLen outLen κ (idealLocalInit κ C) = PMF.pure eagerIdealInit := by
     simp only [eagerRelate, idealLocalInit, List.map_nil, List.filter_nil, sampleMissingFiles,
       PMF.pure_map]
     rfl
-  simpa only [hinit, PMF.pure_bind] using hsim
+  simpa only [hinit, PMF.pure_bind] using ProbOracleComp.runWith_map_fst_simulation_of_invariant
+    (idealLocalStep false saltLen outLen keyLen kcLen κ C)
+    (idealEagerStep saltLen outLen keyLen kcLen κ C) (eagerRelate saltLen outLen κ)
+    (IdealLocalInv κ C) (fun q st hinv => (hstep q st hinv).1)
+    (fun q st hinv => (hstep q st hinv).2) (Z κ z) (idealLocalInit κ C) (idealLocalInit_inv κ C)
 
 end Cslib.Crypto.Protocols.UC.PAKEtoAPAKE

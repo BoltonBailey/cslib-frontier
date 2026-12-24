@@ -96,25 +96,17 @@ private theorem pakeToApakeLocalDummyError_le_poly_div_two_pow
       ((7 * (q * q) + 3 * q : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ := by
   have hch : q.choose 2 ≤ q * q :=
     Nat.choose_two_right q ▸ (Nat.div_le_self _ 2).trans (Nat.mul_le_mul_left q (Nat.sub_le q 1))
-  have hpow : ∀ n, κ ≤ n → (2 : ℝ≥0) ^ κ ≤ (2 : ℝ≥0) ^ n := fun n hn =>
-    pow_le_pow_right₀ (by norm_num : (1 : ℝ≥0) ≤ 2) hn
-  have h2pos : (0 : ℝ≥0) < (2 : ℝ≥0) ^ κ := by positivity
-  have h1 : ((3 * q.choose 2 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ saltLen κ ≤
-      ((3 * (q * q) : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ :=
-    div_le_div₀ (by positivity) (by exact_mod_cast Nat.mul_le_mul_left 3 hch) h2pos (hpow _ hS)
-  have h2 : ((3 * q.choose 2 + q : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ outLen κ ≤
-      ((3 * (q * q) + q : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ :=
-    div_le_div₀ (by positivity)
-      (by exact_mod_cast Nat.add_le_add_right (Nat.mul_le_mul_left 3 hch) q) h2pos (hpow _ hO)
-  have h3 : ((q.choose 2 + 2 * q : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ kcLen κ ≤
-      ((q * q + 2 * q : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ :=
-    div_le_div₀ (by positivity) (by exact_mod_cast Nat.add_le_add_right hch (2 * q)) h2pos
-      (hpow _ hK)
+  have hdiv {a b n : ℕ} (hab : a ≤ b) (hn : κ ≤ n) :
+      (a : ℝ≥0) / (2 : ℝ≥0) ^ n ≤ (b : ℝ≥0) / (2 : ℝ≥0) ^ κ :=
+    div_le_div₀ (by positivity) (by exact_mod_cast hab) (by positivity)
+      (pow_le_pow_right₀ (by norm_num) hn)
   dsimp only [pakeToApakeLocalDummyError]
   calc _ ≤ ((3 * (q * q) : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ +
             ((3 * (q * q) + q : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ +
             ((q * q + 2 * q : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ :=
-        add_le_add (add_le_add h1 h2) h3
+        add_le_add (add_le_add (hdiv (Nat.mul_le_mul_left 3 hch) hS)
+          (hdiv (Nat.add_le_add_right (Nat.mul_le_mul_left 3 hch) q) hO))
+          (hdiv (Nat.add_le_add_right hch (2 * q)) hK)
     _ = ((7 * (q * q) + 3 * q : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ := by
         rw [← add_div, ← add_div]
         congr 1
@@ -318,30 +310,29 @@ theorem eval_exec_pakeToApakeLocal_honest_complete (allowEnvCompromise : Bool)
   unfold pakeToApakeHonestCompleteEnv
   set step := realLocalStep allowEnvCompromise saltLen outLen keyLen kcLen κ ∅
   set st0 : RealLocalState := realLocalInit κ ∅
+  have hbind {α : Type} (d : PMF α) {f : α → PMF Bool} (h : ∀ x, f x = PMF.pure true) :
+      d.bind f = PMF.pure true := by rw [funext h, PMF.bind_const]
   have hstep1 : step (.inl (1, .storePwdFile uid pw)) st0 =
       (BitString.uniformList (saltLen κ)).bind fun salt =>
         (BitString.uniformList (outLen κ)).map fun rw =>
-          (none,
-            ⟨st0.proto.setFile uid { salt := salt, rw := rw, compromised := false },
-              st0.pake, [({ uid := uid, salt := salt, pw := pw }, rw)]⟩) := by
+          (none, ⟨st0.proto.setFile uid { salt, rw, compromised := false },
+            st0.pake, [({ uid, salt, pw }, rw)]⟩) := by
     simp only [step, realLocalStep, realLocalStepParty, Finset.notMem_empty, ↓reduceIte, st0,
       realLocalInit, PAKEtoAPAKEState.getFile, List.lookup_nil, memoize, decide_false,
       PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map]
     rfl
   rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep1, PMF.bind_bind,
     PMF.map_bind]
-  refine (congrArg (PMF.bind (BitString.uniformList (saltLen κ))) ?_).trans (PMF.bind_const _ _)
-  funext salt
+  refine hbind _ fun salt => ?_
   rw [PMF.bind_map, PMF.map_bind]
-  refine (congrArg (PMF.bind (BitString.uniformList (outLen κ))) ?_).trans (PMF.bind_const _ _)
-  funext rw
-  let hq : PAKEtoAPAKEHashQuery := { uid := uid, salt := salt, pw := pw }
+  refine hbind _ fun rw => ?_
+  let hq : PAKEtoAPAKEHashQuery := { uid, salt, pw }
   let mk (p : PAKEtoAPAKEState) (pk : PAKEState PAKEKeyBundle) : RealLocalState :=
     ⟨p, pk, [(hq, rw)]⟩
-  let p1 := st0.proto.setFile uid { salt := salt, rw := rw, compromised := false }
-  let p2 := p1.setServer sid { uid := uid, salt := salt }
-  let p3 := p2.setClient sid { uid := uid, pw := pw }
-  let p4 := p3.setClient sid { uid := uid, pw := pw, salt := some salt }
+  let p1 := st0.proto.setFile uid { salt, rw, compromised := false }
+  let p2 := p1.setServer sid { uid, salt }
+  let p3 := p2.setClient sid { uid, pw }
+  let p4 := p3.setClient sid { uid, pw, salt := some salt }
   let pk1 := st0.pake.setRecord 0 sid { password := rw, status := .fresh, key := none }
   let pk2 := pk1.setRecord 1 sid { password := rw, status := .fresh, key := none }
   have hst1 : step (.inl (0, .serverSession sid uid)) (mk p1 st0.pake) =
@@ -369,45 +360,20 @@ theorem eval_exec_pakeToApakeLocal_honest_complete (allowEnvCompromise : Bool)
   change (ProbOracleComp.runWith step _ (mk p1 st0.pake)).map Prod.fst = PMF.pure true
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hst1, hst2, hst3, hst4,
     hst5, PMF.pure_bind, PMF.bind_map, PMF.map_bind, Function.comp_def]
-  refine (congrArg (PMF.bind (sampleKeyBundle keyLen kcLen κ).eval) ?_).trans (PMF.bind_const _ _)
-  funext b
+  refine hbind _ fun b => ?_
   let pk3 := pk2.setRecord 0 sid { password := rw, status := .fresh, key := some b }
   let pk4 := pk3.setRecord 1 sid { password := rw, status := .fresh, key := some b }
-  let p5 := p4.setClient sid
-    { uid := uid, pw := pw, salt := some salt, outcome := some (.key b.key) }
-  let p6 := p5.setServer sid { uid := uid, salt := salt, outcome := some (.key b.key) }
   have hc4 : ∀ p, pk4.isCorrupt p = false := fun p => by fin_cases p <;> rfl
   have hst6 : step (.inr (.inr (.sub 0 (.inr (.newKey sid 1 none))))) (mk p4 pk3) =
       PMF.pure (.inr (.inr ⟨0, .inr (.keyDelivered
         (some { status := .fresh, completed := true }))⟩), mk p4 pk4) := by
     simp [step, realLocalStep, realLocalStepSub, mk, pk4, pk3, pk2, fpakeOnBackdoor,
       PAKEState.freshPartnerKey, partner, show pk3.isCorrupt 0 = false from rfl]
-  have hst7 : step (.inr (.inr (.outer (.readServerConfirm sid)))) (mk p4 pk4) =
-      PMF.pure (.inr (.inl (.confirmTag (some b.kcS))), mk p4 pk4) := by
-    simp [step, realLocalStep, realLocalStepOuterNet, mk, p4, p3, p2, pk4, pk3, fpakeOnInput, hc4,
-      extractBundle, PAKEtoAPAKEState.getServer, PAKEtoAPAKEState.setClient,
-      PAKEtoAPAKEState.setServer, ForMathlib.List.lookup_upsertAssoc]
-  have hst8 : step (.inr (.inr (.outer (.readClientConfirm sid)))) (mk p4 pk4) =
-      PMF.pure (.inr (.inl (.confirmTag (some b.kcC))), mk p4 pk4) := by
-    simp [step, realLocalStep, realLocalStepOuterNet, mk, p4, pk4, fpakeOnInput, hc4, extractBundle]
-  have hst9 : step (.inr (.inr (.outer (.deliverServerConfirm sid b.kcS)))) (mk p4 pk4) =
-      PMF.pure (.inr (.inl (.ack true)), mk p5 pk4) := by
-    simp [step, realLocalStep, realLocalStepOuterNet, mk, p5, p4, pk4, fpakeOnInput, hc4,
-      extractBundle]
-  have hst10 : step (.inr (.inr (.outer (.deliverClientConfirm sid b.kcC)))) (mk p5 pk4) =
-      PMF.pure (.inr (.inl (.ack true)), mk p6 pk4) := by
-    simp [step, realLocalStep, realLocalStepOuterNet, mk, p6, p5, p4, p3, p2, pk4, pk3,
-      fpakeOnInput, hc4, extractBundle, PAKEtoAPAKEState.getServer, PAKEtoAPAKEState.setClient,
-      PAKEtoAPAKEState.setServer, ForMathlib.List.lookup_upsertAssoc]
-  have hst11 : step (.inl (0, .poll sid)) (mk p6 pk4) =
-      PMF.pure (some (.key b.key), mk p6 pk4) := by
-    simp [step, realLocalStep, realLocalStepParty, mk, p6]
-  have hst12 : step (.inl (1, .poll sid)) (mk p6 pk4) =
-      PMF.pure (some (.key b.key), mk p6 pk4) := by
-    simp [step, realLocalStep, realLocalStepParty, mk, p6, p5, PAKEtoAPAKEState.getClient,
-      PAKEtoAPAKEState.setServer, PAKEtoAPAKEState.setClient, ForMathlib.List.lookup_upsertAssoc]
   change (step _ (mk p4 pk3)).bind _ = PMF.pure true
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-    hst6, hst7, hst8, hst9, hst10, hst11, hst12, PMF.pure_bind, PMF.pure_map, decide_true]
+  rw [hst6, PMF.pure_bind]
+  simp [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    step, realLocalStep, realLocalStepOuterNet, realLocalStepParty, mk, p4, p3, p2, pk4, pk3,
+    fpakeOnInput, hc4, extractBundle, PAKEtoAPAKEState.getServer, PAKEtoAPAKEState.getClient,
+    PAKEtoAPAKEState.setClient, PAKEtoAPAKEState.setServer, ForMathlib.List.lookup_upsertAssoc]
 
 end Cslib.Crypto.Protocols.UC.PAKEtoAPAKE

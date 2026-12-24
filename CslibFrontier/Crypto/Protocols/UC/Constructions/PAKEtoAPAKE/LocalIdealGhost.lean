@@ -107,14 +107,13 @@ private theorem confirm_nextE_roCache_eq (keyLen : ℕ → ℕ) (κ : ℕ) (C : 
         if accept = true then eMarked.applyNewKey keyLen κ C sid p none
         else PMF.pure (eMarked.applyAbort sid p)).support) :
     e'.roCache = eMarked.roCache := by
-  cases st <;> dsimp only at he' <;>
-    first
-    | (split_ifs at he'
-       · exact applyNewKey_roCache_eq_local keyLen κ C sid p _ eMarked e' he'
-       · supp_cases he'
-         exact applyAbort_roCache_eq_local eMarked sid p)
-    | (supp_cases he'
-       exact applyAbort_roCache_eq_local eMarked sid p)
+  cases st <;> dsimp only at he'
+  all_goals
+    try split_ifs at he'
+    all_goals first
+      | exact applyNewKey_roCache_eq_local keyLen κ C sid p _ eMarked e' he'
+      | supp_cases he'
+        exact applyAbort_roCache_eq_local eMarked sid p
 
 /-! ### 2. `GhostState` size measures and unified one-step support properties -/
 
@@ -148,13 +147,8 @@ private structure GhostQueryProps
 
 private theorem ghostQueryProps_of_eq
     {q : (Fin 2 × APAKEInput) ⊕ RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ} (g : GhostState) :
-    GhostQueryProps q g g where
-  roLe := Nat.le_succ _
-  bgLe := Nat.le_succ _
-  tagLe := Nat.le_succ _
-  roCollEq _ _ := rfl
-  blindEq _ := rfl
-  tagEq _ := rfl
+    GhostQueryProps q g g :=
+  ⟨Nat.le_succ _, Nat.le_succ _, Nat.le_succ _, fun _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
 
 private theorem ghostStep_inl_saltBad_eq (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (i : Fin 2) (x : APAKEInput) (g : GhostState)
@@ -175,15 +169,13 @@ private theorem ghostEvalRO_support_props (outLen : ℕ → ℕ) (κ : ℕ) (C :
   have hfilt : (g.honestKeys.filter (· != hq)).length ≤ g.honestKeys.length :=
     List.length_filter_le _ _
   dsimp only [ghostEvalRO] at hm
-  repeat'
-    focus
-      first
-      | supp_cases hm
-        refine ⟨?_, Nat.le_succ _, Nat.le_succ _,
-          fun _ hn => absurd rfl (hn _), fun hn => absurd rfl (hn _), fun _ => rfl⟩
-        simp only [ghostROSize, List.length_cons]
-        omega
-      | split at hm
+  repeat' focus first
+    | supp_cases hm
+      refine ⟨?_, Nat.le_succ _, Nat.le_succ _,
+        fun _ hn => absurd rfl (hn _), fun hn => absurd rfl (hn _), fun _ => rfl⟩
+      simp only [ghostROSize, List.length_cons]
+      omega
+    | split at hm
 
 private theorem ghostStep_outer_support_props (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ) (g : GhostState)
@@ -193,27 +185,24 @@ private theorem ghostStep_outer_support_props (saltLen outLen keyLen kcLen : ℕ
     GhostQueryProps (.inr (.inr (.outer nq))) g g' := by
   cases nq <;> dsimp only [ghostStep] at hm
   all_goals
-    repeat'
-      focus
-        first
-        | rw [PMF.mem_support_map_iff] at hm
-          rcases hm with ⟨e', he', heq⟩
-          cases heq
-          refine ⟨?_, Nat.le_succ _, ?_, fun _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
-          · simp only [ghostROSize, confirm_nextE_roCache_eq keyLen κ C _ _ _ _ _ _ _ e' he']
-            exact Nat.le_succ _
-          · simp only [ghostTagSize]
+    repeat' focus first
+      | rw [PMF.mem_support_map_iff] at hm
+        rcases hm with ⟨e', he', heq⟩
+        cases heq
+        refine ⟨?_, Nat.le_succ _, ?_, fun _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+        · simp only [ghostROSize, confirm_nextE_roCache_eq keyLen κ C _ _ _ _ _ _ _ e' he']
+          exact Nat.le_succ _
+        · simp only [ghostTagSize]
+          split_ifs <;> simp
+          omega
+      | supp_cases hm
+        all_goals first
+          | exact ghostQueryProps_of_eq _
+          | refine ⟨?_, Nat.le_succ _, Nat.le_succ _, fun _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+            simp only [ghostROSize]
             split_ifs <;> simp
             omega
-        | supp_cases hm
-          all_goals
-            first
-            | exact ghostQueryProps_of_eq _
-            | refine ⟨?_, Nat.le_succ _, Nat.le_succ _, fun _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
-              simp only [ghostROSize]
-              split_ifs <;> simp
-              omega
-        | split at hm
+      | split at hm
 
 private theorem ghostStep_support_props (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2))
@@ -238,9 +227,8 @@ private theorem ghostStep_support_props (saltLen outLen keyLen kcLen : ℕ → �
       dsimp only [ghostStep] at hm
       repeat' focus first
         | supp_cases hm
-          all_goals
-            exact ⟨Nat.le_succ _, Nat.le_succ _, Nat.le_succ _,
-              fun _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+          all_goals exact ⟨Nat.le_succ _, Nat.le_succ _, Nat.le_succ _,
+            fun _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
         | split at hm
   · supp_cases hm [ghostStep]
     exact ghostQueryProps_of_eq _
@@ -256,10 +244,10 @@ private theorem ghostStep_support_props (saltLen outLen keyLen kcLen : ℕ → �
             | supp_cases hm
               all_goals first
                 | exact ghostQueryProps_of_eq _
-                | refine ⟨?_, ?_, Nat.le_succ _, fun _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
-                  · simp [ghostROSize, applyTestPwd_roCache_eq_local,
-                      applyImpersonate_roCache_eq_local]
-                  · split_ifs <;> simp
+                | refine ⟨by simp [ghostROSize, applyTestPwd_roCache_eq_local,
+                      applyImpersonate_roCache_eq_local],
+                    by split_ifs <;> simp, Nat.le_succ _, fun _ _ => rfl, fun _ => rfl,
+                    fun _ => rfl⟩
             | split at hm
         | newKey sid p chosen? =>
           dsimp only [ghostStep] at hm
@@ -272,8 +260,8 @@ private theorem ghostStep_support_props (saltLen outLen keyLen kcLen : ℕ → �
             | supp_cases hm
               all_goals exact ghostQueryProps_of_eq _
             | split at hm
-    · rcases sq with ⟨i, hq⟩ | hq <;>
-      · dsimp only [ghostStep] at hm
+    · rcases sq with ⟨i, hq⟩ | hq <;> dsimp only [ghostStep] at hm
+      all_goals
         try split at hm
         all_goals first
           | rw [PMF.mem_support_map_iff] at hm
@@ -288,116 +276,89 @@ private theorem ghostStep_preserves_goodInv (saltLen outLen keyLen kcLen : ℕ �
     (q : (Fin 2 × APAKEInput) ⊕ RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ) (g : GhostState)
     (h : g.saltBad = false → GhostInv C g) (a : PAKEtoAPAKELocalExecSpec q) (g' : GhostState)
     (hm : (a, g') ∈ (ghostStep saltLen outLen keyLen kcLen κ C q g).support) :
-    g'.saltBad = false → GhostInv C g' := by
-  intro hg'
-  have hg : g.saltBad = false := by
-    cases hb : g.saltBad with
-    | false => rfl
-    | true =>
-      exfalso
-      have hbad := ghostStep_saltBad_monotone saltLen outLen keyLen kcLen κ C q g hb (a, g') hm
-      rw [hg'] at hbad
-      cases hbad
-  exact ghostStep_preserves_ghostInv saltLen outLen keyLen kcLen κ C q g (h hg) a g' hm hg'
+    g'.saltBad = false → GhostInv C g' := fun hg' =>
+  ghostStep_preserves_ghostInv saltLen outLen keyLen kcLen κ C q g
+    (h (by
+      cases hb : g.saltBad
+      · rfl
+      · exact absurd (hg' ▸ ghostStep_saltBad_monotone saltLen outLen keyLen kcLen κ C q g hb
+          (a, g') hm) Bool.false_ne_true)) a g' hm hg'
 
 /-! ### 3. Eager bad-event bounds in `G₂` -/
 
-private theorem toOuterMeasure_ghostEvalRO_le (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+private theorem toOuterMeasure_ghostEvalRO_mem_le (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (hq : PAKEtoAPAKEHashQuery) (g : GhostState) (pred : GhostState → Bool)
-    (hnb : pred g = false) (bound : ℝ≥0∞)
+    (hnb : pred g = false) (targets : List (List Bool))
     (hpure : ∀ v : List Bool,
       pred { g with
         e := { g.e with roCache := (hq, v) :: g.e.roCache }
         fixedRO := Function.update g.fixedRO hq none
         honestKeys := g.honestKeys.filter (· != hq) } = false)
-    (hdraw : ((BitString.uniformList (outLen κ)).map fun v =>
-        (v, { g with
-          e := { g.e with roCache := (hq, v) :: g.e.roCache }
-          fixedRO := Function.update g.fixedRO hq none
-          honestKeys := g.honestKeys.filter (· != hq)
-          eagerROColl := g.eagerROColl || decide (v ∈ g.knownROOutputs)
-          eagerBlindHit :=
-            g.eagerBlindHit ||
-              g.blindGuesses.any (fun p => p.1 == hq && p.2 == v) })).toOuterMeasure
-        {x | pred x.2 = true} ≤ bound) :
-    (ghostEvalRO outLen κ C hq g).toOuterMeasure {x | pred x.2 = true} ≤ bound := by
+    (hsub : ∀ v,
+      pred { g with
+        e := { g.e with roCache := (hq, v) :: g.e.roCache }
+        fixedRO := Function.update g.fixedRO hq none
+        honestKeys := g.honestKeys.filter (· != hq)
+        eagerROColl := g.eagerROColl || decide (v ∈ g.knownROOutputs)
+        eagerBlindHit :=
+          g.eagerBlindHit ||
+            g.blindGuesses.any (fun p => p.1 == hq && p.2 == v) } = true → v ∈ targets) :
+    (ghostEvalRO outLen κ C hq g).toOuterMeasure {x | pred x.2 = true} ≤
+      (targets.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ outLen κ) := by
+  have hdraw : ((BitString.uniformList (outLen κ)).map fun v =>
+      (v, { g with
+        e := { g.e with roCache := (hq, v) :: g.e.roCache }
+        fixedRO := Function.update g.fixedRO hq none
+        honestKeys := g.honestKeys.filter (· != hq)
+        eagerROColl := g.eagerROColl || decide (v ∈ g.knownROOutputs)
+        eagerBlindHit :=
+          g.eagerBlindHit ||
+            g.blindGuesses.any (fun p => p.1 == hq && p.2 == v) })).toOuterMeasure
+      {x | pred x.2 = true} ≤ (targets.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ outLen κ) := by
+    rw [PMF.toOuterMeasure_map_apply]
+    exact ((BitString.uniformList (outLen κ)).toOuterMeasure.mono fun v hv => hsub v hv).trans
+      (PMF.toOuterMeasure_uniformList_mem_list_le (outLen κ) targets)
   dsimp only [ghostEvalRO]
-  cases hlk : g.e.roCache.lookup hq with
+  cases g.e.roCache.lookup hq with
   | some _ => simp [hnb]
   | none =>
-    by_cases h0 : (0 : Fin 2) ∈ C
-    · cases hgf : g.e.files hq.uid with
-      | none =>
-        simp only [h0, ↓reduceIte]
-        exact hdraw
-      | some x =>
-        rcases x with ⟨pwReg, sf⟩
-        by_cases hcond : sf.salt = hq.salt ∧ hq.pw = pwReg
-        · simp [h0, hcond, hpure]
-        · simp only [h0, hcond, ↓reduceIte]
-          exact hdraw
-    · simp only [h0, ↓reduceIte]
-      exact hdraw
+    by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, ↓reduceIte]
+    · rcases g.e.files hq.uid with _ | ⟨pwReg, sf⟩
+      · exact hdraw
+      · by_cases hcond : sf.salt = hq.salt ∧ hq.pw = pwReg
+        · simp [hcond, hpure]
+        · simpa only [hcond, ↓reduceIte] using hdraw
+    · exact hdraw
 
 private theorem toOuterMeasure_ghostEvalRO_eagerROColl_le (outLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (hq : PAKEtoAPAKEHashQuery) (g : GhostState)
     (hnb : g.eagerROColl = false) :
     (ghostEvalRO outLen κ C hq g).toOuterMeasure {x | x.2.eagerROColl = true} ≤
       (ghostROSize g : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ outLen κ) := by
-  have hk_le : g.knownROOutputs.length ≤ ghostROSize g := by
-    have := ghostROSize_known_add_pending g
-    omega
-  refine toOuterMeasure_ghostEvalRO_le outLen κ C hq g GhostState.eagerROColl hnb _
-    (fun _ => hnb) ?_
-  rw [PMF.toOuterMeasure_map_apply]
-  have hpre : (fun v => (v, { g with
-        e := { g.e with roCache := (hq, v) :: g.e.roCache }
-        fixedRO := Function.update g.fixedRO hq none
-        honestKeys := g.honestKeys.filter (· != hq)
-        eagerROColl := g.eagerROColl || decide (v ∈ g.knownROOutputs)
-        eagerBlindHit :=
-          g.eagerBlindHit || g.blindGuesses.any (fun p => p.1 == hq && p.2 == v) })) ⁻¹'
-      {x | x.2.eagerROColl = true} = {v | v ∈ g.knownROOutputs} := by
-    ext v
-    simp [hnb]
-  rw [hpre]
-  refine (PMF.toOuterMeasure_uniformList_mem_list_le (outLen κ) g.knownROOutputs).trans ?_
+  refine (toOuterMeasure_ghostEvalRO_mem_le outLen κ C hq g GhostState.eagerROColl hnb
+    g.knownROOutputs (fun _ => hnb) fun v hv => by simpa [hnb] using hv).trans ?_
   gcongr
+  have := ghostROSize_known_add_pending g
+  omega
 
 private theorem toOuterMeasure_ghostEvalRO_eagerBlindHit_le (outLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (hq : PAKEtoAPAKEHashQuery) (g : GhostState)
     (hnb : g.eagerBlindHit = false) :
     (ghostEvalRO outLen κ C hq g).toOuterMeasure {x | x.2.eagerBlindHit = true} ≤
       (g.blindGuesses.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ outLen κ) := by
-  refine toOuterMeasure_ghostEvalRO_le outLen κ C hq g GhostState.eagerBlindHit hnb _
-    (fun _ => hnb) ?_
-  rw [PMF.toOuterMeasure_map_apply]
-  have hsub : (fun v => (v, { g with
-        e := { g.e with roCache := (hq, v) :: g.e.roCache }
-        fixedRO := Function.update g.fixedRO hq none
-        honestKeys := g.honestKeys.filter (· != hq)
-        eagerROColl := g.eagerROColl || decide (v ∈ g.knownROOutputs)
-        eagerBlindHit :=
-          g.eagerBlindHit || g.blindGuesses.any (fun p => p.1 == hq && p.2 == v) })) ⁻¹'
-      {x | x.2.eagerBlindHit = true} ⊆ {v | v ∈ g.blindGuesses.map Prod.snd} := by
-    intro v hv
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq, hnb, Bool.false_or, List.any_eq_true,
-      Bool.and_eq_true, beq_iff_eq] at hv
-    rcases hv with ⟨⟨q', w'⟩, hmem, _, rfl⟩
-    exact List.mem_map.mpr ⟨(q', w'), hmem, rfl⟩
-  refine ((BitString.uniformList (outLen κ)).toOuterMeasure.mono hsub).trans ?_
-  change (BitString.uniformList (outLen κ)).toOuterMeasure {v | v ∈ g.blindGuesses.map Prod.snd} ≤ _
   simpa only [List.length_map] using
-    PMF.toOuterMeasure_uniformList_mem_list_le (outLen κ) (g.blindGuesses.map Prod.snd)
+    toOuterMeasure_ghostEvalRO_mem_le outLen κ C hq g GhostState.eagerBlindHit hnb
+      (g.blindGuesses.map Prod.snd) (fun _ => hnb) fun v hv => by
+        simp only [hnb, Bool.false_or, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at hv
+        rcases hv with ⟨⟨q', w'⟩, hmem, _, rfl⟩
+        exact List.mem_map.mpr ⟨(q', w'), hmem, rfl⟩
 
 private theorem toOuterMeasure_eq_zero_of_flag_eq {α : Type} (μ : PMF (α × GhostState))
     (flag : GhostState → Bool) {g : GhostState} (hnb : flag g = false)
     (heq : ∀ x ∈ μ.support, flag x.2 = flag g) :
     μ.toOuterMeasure {x | flag x.2 = true} = 0 :=
-  PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun x hx hb => by
-    dsimp only [Set.mem_ofPred_eq] at hb
-    rw [heq x hx, hnb] at hb
-    cases hb
+  PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun x hx hb =>
+    Bool.false_ne_true (hnb ▸ heq x hx ▸ hb)
 
 private theorem toOuterMeasure_sub1_le (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (sq : _) (g : GhostState) (flag : GhostState → Bool)
@@ -405,56 +366,64 @@ private theorem toOuterMeasure_sub1_le (saltLen outLen keyLen kcLen : ℕ → �
     (hro : ∀ hq', (ghostEvalRO outLen κ C hq' g).toOuterMeasure {x | flag x.2 = true} ≤ bound) :
     (ghostStep saltLen outLen keyLen kcLen κ C (.inr (.inr (.sub 1 sq))) g).toOuterMeasure
       {x | flag x.2 = true} ≤ bound := by
-  rcases sq with ⟨i, hq'⟩ | hq'
-  · dsimp only [ghostStep]
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte, PMF.toOuterMeasure_map_apply]
-      exact hro hq'
-    · simp [hi, hnb]
-  · dsimp only [ghostStep]
-    rw [PMF.toOuterMeasure_map_apply]
+  rcases sq with ⟨i, hq'⟩ | hq' <;> dsimp only [ghostStep]
+  · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte, PMF.toOuterMeasure_map_apply]
+    · exact hro hq'
+    · simp [hnb]
+  · rw [PMF.toOuterMeasure_map_apply]
     exact hro hq'
 
 private theorem toOuterMeasure_union4_le {α : Type} (μ : PMF α) {E A B C D : Set α}
     (hsub : E ⊆ (A ∪ B) ∪ (C ∪ D)) :
     μ.toOuterMeasure E ≤
-      μ.toOuterMeasure A + μ.toOuterMeasure B + μ.toOuterMeasure C + μ.toOuterMeasure D := by
-  calc μ.toOuterMeasure E
-      ≤ μ.toOuterMeasure ((A ∪ B) ∪ (C ∪ D)) := μ.toOuterMeasure.mono hsub
-    _ ≤ μ.toOuterMeasure (A ∪ B) + μ.toOuterMeasure (C ∪ D) := measure_union_le _ _
-    _ ≤ (μ.toOuterMeasure A + μ.toOuterMeasure B) + (μ.toOuterMeasure C + μ.toOuterMeasure D) :=
-        add_le_add (measure_union_le _ _) (measure_union_le _ _)
-    _ = _ := by ring
+      μ.toOuterMeasure A + μ.toOuterMeasure B + μ.toOuterMeasure C + μ.toOuterMeasure D :=
+  le_trans (b := μ.toOuterMeasure ((A ∪ B) ∪ (C ∪ D))) (μ.toOuterMeasure.mono hsub)
+    ((measure_union_le (A ∪ B) (C ∪ D)).trans
+      ((add_le_add (measure_union_le A B) (measure_union_le C D)).trans_eq (add_assoc _ _ _).symm))
+
+private theorem g2_choose_two_flag_prob_le (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin 2)) {α : Type} (prog : ProbOracleComp PAKEtoAPAKELocalExecSpec α)
+    {qZ : ℕ} (hq : prog.IsQueryBounded qZ)
+    (flag : GhostState → Bool) (meas : GhostState → ℕ) (p : ℝ≥0∞)
+    (hflag0 : flag ghostInit = false) (hmeas0 : meas ghostInit = 0)
+    (hstep : ∀ q g, flag g = false →
+      (ghostStep saltLen outLen keyLen kcLen κ C q g).toOuterMeasure {x | flag x.2 = true} ≤
+        (meas g : ℝ≥0∞) * p)
+    (hinc : ∀ q g a g', (a, g') ∈ (ghostStep saltLen outLen keyLen kcLen κ C q g).support →
+      meas g' ≤ meas g + 1) :
+    (ProbOracleComp.runWith (ghostStep saltLen outLen keyLen kcLen κ C) prog
+      ghostInit).toOuterMeasure {x | flag x.2 = true} ≤ (qZ.choose 2 : ℝ≥0∞) * p := by
+  have h := ProbOracleComp.toOuterMeasure_bad_choose_two_le
+    (handler := ghostStep saltLen outLen keyLen kcLen κ C)
+    (bad := fun g : GhostState => flag g = true) meas p
+    (fun q g hnb => hstep q g (Bool.eq_false_iff.mpr hnb))
+    (fun q g _ x hx _ => hinc q g x.1 x.2 hx)
+    hq (s := ghostInit) (by simp [hflag0])
+  simpa only [hmeas0, Nat.cast_zero, zero_mul, mul_zero, zero_add] using h
 
 private theorem g2_saltBad_prob_le (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) {α : Type} (prog : ProbOracleComp PAKEtoAPAKELocalExecSpec α)
     {qZ : ℕ} (hq : prog.IsQueryBounded qZ) :
     (ProbOracleComp.runWith (ghostStep saltLen outLen keyLen kcLen κ C) prog
       ghostInit).toOuterMeasure {x | x.2.saltBad = true} ≤
-      (qZ.choose 2 : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ saltLen κ) := by
-  have h := ProbOracleComp.toOuterMeasure_bad_choose_two_le
-    (handler := ghostStep saltLen outLen keyLen kcLen κ C)
-    (bad := fun g : GhostState => g.saltBad = true) ghostROSize ((1 : ℝ≥0∞) / 2 ^ saltLen κ)
-    (fun q g hnb => by
-      have hnbF : g.saltBad = false := Bool.eq_false_iff.mpr hnb
+      (qZ.choose 2 : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ saltLen κ) :=
+  g2_choose_two_flag_prob_le saltLen outLen keyLen kcLen κ C prog hq GhostState.saltBad
+    ghostROSize ((1 : ℝ≥0∞) / 2 ^ saltLen κ) rfl rfl
+    (fun q g hnbF => by
       by_cases hsp : ∃ i uid pw, q = .inl (i, .storePwdFile uid pw)
       · rcases hsp with ⟨i, uid, pw, rfl⟩
         dsimp only [ghostStep]
-        by_cases hi : i ∈ C
-        · simp [hi, hnbF]
-        · simp only [hi, ↓reduceIte]
-          cases hgf : g.e.files uid with
+        by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+        · simp [hnbF]
+        · cases g.e.files uid with
           | some _ => simp [hnbF]
           | none =>
             refine (PMF.toOuterMeasure_bind_failure_le (BitString.uniformList (saltLen κ)) _
               {s | s ∉ g.allROSalts} _ 0 fun salt _ hns => by
                 rw [PMF.toOuterMeasure_map_apply]
-                exact (PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun _ _ hbad => by
-                  simp only [Set.mem_preimage, Set.mem_ofPred_eq, hnbF, Bool.false_or,
-                    decide_eq_true_eq] at hbad
-                  exact hns hbad).le).trans ?_
-            simp only [Set.compl_ofPred, not_not, add_zero]
-            simpa only [ghostROSize_allROSalts] using
+                exact (PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun _ _ hbad =>
+                  hns (by simpa [hnbF] using hbad)).le).trans ?_
+            simpa only [Set.compl_ofPred, not_not, add_zero, ghostROSize_allROSalts] using
               PMF.toOuterMeasure_uniformList_mem_list_le (saltLen κ) g.allROSalts
       · exact (toOuterMeasure_eq_zero_of_flag_eq _ GhostState.saltBad hnbF fun x hx => by
           rcases q with ⟨i, xi⟩ | rq
@@ -462,45 +431,35 @@ private theorem g2_saltBad_prob_le (saltLen outLen keyLen kcLen : ℕ → ℕ) (
               (fun u pw hq' => hsp ⟨i, u, pw, congrArg (Sum.inl ∘ Prod.mk i) hq'⟩) x.1 x.2 hx
           · exact ghostStep_inr_saltBad_eq saltLen outLen keyLen kcLen κ C rq g x.1 x.2
               hx).le.trans zero_le)
-    (fun q g _ x hx _ => (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g x.1 x.2
-      hx).roLe)
-    hq (s := ghostInit) (by simp [ghostInit])
-  simpa only [ghostROSize, ghostInit, eagerIdealInit, List.length_nil, add_zero, mul_zero,
-    zero_add] using h
+    fun q g a g' hx => (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g a g' hx).roLe
 
 private theorem g2_eagerROColl_prob_le (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) {α : Type} (prog : ProbOracleComp PAKEtoAPAKELocalExecSpec α)
     {qZ : ℕ} (hq : prog.IsQueryBounded qZ) :
     (ProbOracleComp.runWith (ghostStep saltLen outLen keyLen kcLen κ C) prog
       ghostInit).toOuterMeasure {x | x.2.eagerROColl = true} ≤
-      (qZ.choose 2 : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ outLen κ) := by
-  have h := ProbOracleComp.toOuterMeasure_bad_choose_two_le
-    (handler := ghostStep saltLen outLen keyLen kcLen κ C)
-    (bad := fun g : GhostState => g.eagerROColl = true) ghostROSize ((1 : ℝ≥0∞) / 2 ^ outLen κ)
-    (fun q g hnb => by
-      have hnbF : g.eagerROColl = false := Bool.eq_false_iff.mpr hnb
-      have hk_le : g.knownROOutputs.length ≤ ghostROSize g := by
-        have := ghostROSize_known_add_pending g
-        omega
+      (qZ.choose 2 : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ outLen κ) :=
+  g2_choose_two_flag_prob_le saltLen outLen keyLen kcLen κ C prog hq GhostState.eagerROColl
+    ghostROSize ((1 : ℝ≥0∞) / 2 ^ outLen κ) rfl rfl
+    (fun q g hnbF => by
       by_cases hsp : ∃ i uid pw, q = .inl (i, .storePwdFile uid pw)
       · rcases hsp with ⟨i, uid, pw, rfl⟩
         dsimp only [ghostStep]
-        by_cases hi : i ∈ C
-        · simp [hi, hnbF]
-        · simp only [hi, ↓reduceIte]
-          cases hgf : g.e.files uid with
+        by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+        · simp [hnbF]
+        · cases g.e.files uid with
           | some _ => simp [hnbF]
           | none =>
             refine (PMF.toOuterMeasure_bind_le (BitString.uniformList (saltLen κ)) _ _
               (error := (BitString.uniformList (outLen κ)).toOuterMeasure
                 {rw | rw ∈ g.knownROOutputs}) fun _ => by
                 rw [PMF.toOuterMeasure_map_apply]
-                refine (BitString.uniformList (outLen κ)).toOuterMeasure.mono fun rw hbad => ?_
-                simp only [Set.mem_preimage, Set.mem_ofPred_eq, hnbF, Bool.false_or,
-                  Bool.and_eq_true, decide_eq_true_eq] at hbad
-                exact hbad.2).trans ?_
+                exact (BitString.uniformList (outLen κ)).toOuterMeasure.mono fun rw hbad =>
+                  (by simpa [hnbF] using hbad : _ ∧ rw ∈ g.knownROOutputs).2).trans ?_
             refine (PMF.toOuterMeasure_uniformList_mem_list_le (outLen κ) g.knownROOutputs).trans ?_
             gcongr
+            have := ghostROSize_known_add_pending g
+            omega
       · by_cases hsub1 : ∃ sq, q = .inr (.inr (.sub 1 sq))
         · rcases hsub1 with ⟨sq, rfl⟩
           exact toOuterMeasure_sub1_le saltLen outLen keyLen kcLen κ C sq g GhostState.eagerROColl
@@ -509,24 +468,17 @@ private theorem g2_eagerROColl_prob_le (saltLen outLen keyLen kcLen : ℕ → �
             (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g x.1 x.2 hx).roCollEq
               (fun i u pw hq' => hsp ⟨i, u, pw, hq'⟩) (fun sq hq' => hsub1 ⟨sq, hq'⟩)).le.trans
               zero_le)
-    (fun q g _ x hx _ => (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g x.1 x.2
-      hx).roLe)
-    hq (s := ghostInit) (by simp [ghostInit])
-  simpa only [ghostROSize, ghostInit, eagerIdealInit, List.length_nil, add_zero, mul_zero,
-    zero_add] using h
+    fun q g a g' hx => (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g a g' hx).roLe
 
 private theorem g2_eagerBlindHit_prob_le (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) {α : Type} (prog : ProbOracleComp PAKEtoAPAKELocalExecSpec α)
     {qZ : ℕ} (hq : prog.IsQueryBounded qZ) :
     (ProbOracleComp.runWith (ghostStep saltLen outLen keyLen kcLen κ C) prog
       ghostInit).toOuterMeasure {x | x.2.eagerBlindHit = true} ≤
-      (qZ.choose 2 : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ outLen κ) := by
-  have h := ProbOracleComp.toOuterMeasure_bad_choose_two_le
-    (handler := ghostStep saltLen outLen keyLen kcLen κ C)
-    (bad := fun g : GhostState => g.eagerBlindHit = true)
-    (fun g => g.blindGuesses.length) ((1 : ℝ≥0∞) / 2 ^ outLen κ)
-    (fun q g hnb => by
-      have hnbF : g.eagerBlindHit = false := Bool.eq_false_iff.mpr hnb
+      (qZ.choose 2 : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ outLen κ) :=
+  g2_choose_two_flag_prob_le saltLen outLen keyLen kcLen κ C prog hq GhostState.eagerBlindHit
+    (fun g => g.blindGuesses.length) ((1 : ℝ≥0∞) / 2 ^ outLen κ) rfl rfl
+    (fun q g hnbF => by
       by_cases hsub1 : ∃ sq, q = .inr (.inr (.sub 1 sq))
       · rcases hsub1 with ⟨sq, rfl⟩
         exact toOuterMeasure_sub1_le saltLen outLen keyLen kcLen κ C sq g GhostState.eagerBlindHit
@@ -534,10 +486,7 @@ private theorem g2_eagerBlindHit_prob_le (saltLen outLen keyLen kcLen : ℕ → 
       · exact (toOuterMeasure_eq_zero_of_flag_eq _ GhostState.eagerBlindHit hnbF fun x hx =>
           (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g x.1 x.2 hx).blindEq
             (fun sq hq' => hsub1 ⟨sq, hq'⟩)).le.trans zero_le)
-    (fun q g _ x hx _ =>
-      (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g x.1 x.2 hx).bgLe)
-    hq (s := ghostInit) (by simp [ghostInit])
-  simpa only [ghostInit, List.length_nil, mul_zero, zero_add] using h
+    fun q g a g' hx => (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g a g' hx).bgLe
 
 private theorem toOuterMeasure_newKey_eagerTagHit_le {α : Type} (keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (sid : PAKESessionId) (st : PAKEStatus) (chosen? : Option PAKEKeyBundle)
@@ -551,87 +500,61 @@ private theorem toOuterMeasure_newKey_eagerTagHit_le {α : Type} (keyLen kcLen :
         | _, _ => (sampleKeyBundle keyLen kcLen κ).eval).map f).toOuterMeasure
         {x | x.2.eagerTagHit = true} ≤
       (tags.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ kcLen κ) := by
-  have hnonComp : st ≠ .compromised →
-      ((sampleKeyBundle keyLen kcLen κ).eval.map f).toOuterMeasure {x | x.2.eagerTagHit = true} ≤
-        (tags.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ kcLen κ) := fun hnc => by
-    rw [PMF.toOuterMeasure_map_apply]
-    have hst : (st != .compromised) = true := bne_iff_ne.mpr hnc
-    have hsub : f ⁻¹' {x | x.2.eagerTagHit = true} ⊆
-        proj ⁻¹' {t | t ∈ tags.map Prod.snd} := by
-      intro b hb
-      simp only [Set.mem_preimage, Set.mem_ofPred_eq, hf b, hst, Bool.true_and,
-        List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at hb
-      rcases hb with ⟨⟨s', t'⟩, hmem, _, ht⟩
-      exact List.mem_map.mpr ⟨(s', t'), hmem, ht⟩
-    refine ((sampleKeyBundle keyLen kcLen κ).eval.toOuterMeasure.mono hsub).trans ?_
-    have hmap := PMF.toOuterMeasure_map_apply proj (sampleKeyBundle keyLen kcLen κ).eval
-      {t | t ∈ tags.map Prod.snd}
-    change (sampleKeyBundle keyLen kcLen κ).eval.toOuterMeasure
-        (proj ⁻¹' {t | t ∈ tags.map Prod.snd}) ≤ _
-    rw [← hmap, hproj]
-    simpa only [List.length_map] using
-      PMF.toOuterMeasure_uniformList_mem_list_le (kcLen κ) (tags.map Prod.snd)
   cases hst : st with
   | compromised =>
     cases chosen? <;>
     · rw [PMF.toOuterMeasure_map_apply]
       exact (PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun b _ hb => by
         simp [hf b, hst] at hb).le.trans zero_le
-  | interrupted => exact hnonComp (by simp [hst])
-  | fresh => exact hnonComp (by simp [hst])
+  | interrupted | fresh =>
+    rw [PMF.toOuterMeasure_map_apply]
+    refine le_trans (b := (sampleKeyBundle keyLen kcLen κ).eval.toOuterMeasure
+        (proj ⁻¹' {t | t ∈ tags.map Prod.snd}))
+      ((sampleKeyBundle keyLen kcLen κ).eval.toOuterMeasure.mono fun b hb => by
+        simp only [Set.mem_preimage, Set.mem_ofPred_eq, hf b, show (st != .compromised) = true by
+          simp [hst], Bool.true_and, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at hb
+        rcases hb with ⟨⟨s', t'⟩, hmem, _, ht⟩
+        exact List.mem_map.mpr ⟨(s', t'), hmem, ht⟩) ?_
+    rw [← PMF.toOuterMeasure_map_apply proj (sampleKeyBundle keyLen kcLen κ).eval
+      {t | t ∈ tags.map Prod.snd}, hproj]
+    simpa only [List.length_map] using
+      PMF.toOuterMeasure_uniformList_mem_list_le (kcLen κ) (tags.map Prod.snd)
 
 private theorem g2_eagerTagHit_prob_le (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) {α : Type} (prog : ProbOracleComp PAKEtoAPAKELocalExecSpec α)
     {qZ : ℕ} (hq : prog.IsQueryBounded qZ) :
     (ProbOracleComp.runWith (ghostStep saltLen outLen keyLen kcLen κ C) prog
       ghostInit).toOuterMeasure {x | x.2.eagerTagHit = true} ≤
-      (qZ.choose 2 : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ kcLen κ) := by
-  have h := ProbOracleComp.toOuterMeasure_bad_choose_two_le
-    (handler := ghostStep saltLen outLen keyLen kcLen κ C)
-    (bad := fun g : GhostState => g.eagerTagHit = true)
-    ghostTagSize ((1 : ℝ≥0∞) / 2 ^ kcLen κ)
-    (fun q g hnb => by
-      have hnbF : g.eagerTagHit = false := Bool.eq_false_iff.mpr hnb
+      (qZ.choose 2 : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ kcLen κ) :=
+  g2_choose_two_flag_prob_le saltLen outLen keyLen kcLen κ C prog hq GhostState.eagerTagHit
+    ghostTagSize ((1 : ℝ≥0∞) / 2 ^ kcLen κ) rfl rfl
+    (fun q g hnbF => by
       by_cases hnk : ∃ sid p c, q = .inr (.inr (.sub 0 (.inr (.newKey sid p c))))
       · rcases hnk with ⟨sid, p, chosen?, rfl⟩
         dsimp only [ghostStep]
-        by_cases hp : p = 0
-        · simp only [hp, ↓reduceIte]
-          by_cases h0 : (0 : Fin 2) ∈ C
-          · simp [h0, hnbF]
-          · simp only [h0, ↓reduceIte]
-            cases hss : g.e.simServers sid with
-            | none => simp [hnbF]
-            | some sv =>
-              dsimp only
-              by_cases hsome : sv.pakeBundle.isSome
-              · simp [hsome, hnbF]
-              · simp only [hsome, Bool.false_eq_true, ↓reduceIte]
-                refine (toOuterMeasure_newKey_eagerTagHit_le keyLen kcLen κ sid sv.pakeStatus
-                  chosen? g.blindTagS PAKEKeyBundle.kcS (map_kcS_sampleKeyBundle keyLen kcLen κ) _
-                  (fun b => by simp [hnbF])).trans ?_
-                gcongr
-                exact_mod_cast Nat.le_add_right g.blindTagS.length g.blindTagC.length
-        · simp only [hp, ↓reduceIte]
-          cases hsc : g.e.simClients sid with
-          | none => simp [hnbF]
-          | some cl =>
-            dsimp only
-            by_cases hsome : cl.pakeBundle.isSome
-            · simp [hsome, hnbF]
-            · simp only [hsome, Bool.false_eq_true, ↓reduceIte]
-              refine (toOuterMeasure_newKey_eagerTagHit_le keyLen kcLen κ sid cl.pakeStatus
-                chosen? g.blindTagC PAKEKeyBundle.kcC (map_kcC_sampleKeyBundle keyLen kcLen κ) _
-                (fun b => by simp [hnbF])).trans ?_
+        by_cases hp : p = 0 <;> simp only [hp, ↓reduceIte]
+        · by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, ↓reduceIte]
+          · simp [hnbF]
+          · rcases g.e.simServers sid with _ | ⟨_, _, st, _ | _, _⟩
+            on_goal 2 =>
+              refine (toOuterMeasure_newKey_eagerTagHit_le keyLen kcLen κ sid st chosen? g.blindTagS
+                PAKEKeyBundle.kcS (map_kcS_sampleKeyBundle keyLen kcLen κ) _
+                (fun _ => by simp [hnbF])).trans ?_
               gcongr
-              exact_mod_cast Nat.le_add_left g.blindTagC.length g.blindTagS.length
+              exact_mod_cast Nat.le_add_right g.blindTagS.length g.blindTagC.length
+            all_goals simp [hnbF]
+        · rcases g.e.simClients sid with _ | ⟨_, _, st, _ | _, _⟩
+          on_goal 2 =>
+            refine (toOuterMeasure_newKey_eagerTagHit_le keyLen kcLen κ sid st chosen? g.blindTagC
+              PAKEKeyBundle.kcC (map_kcC_sampleKeyBundle keyLen kcLen κ) _
+              (fun _ => by simp [hnbF])).trans ?_
+            gcongr
+            exact_mod_cast Nat.le_add_left g.blindTagC.length g.blindTagS.length
+          all_goals simp [hnbF]
       · exact (toOuterMeasure_eq_zero_of_flag_eq _ GhostState.eagerTagHit hnbF fun x hx =>
           (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g x.1 x.2 hx).tagEq
             (fun sid p c hq' => hnk ⟨sid, p, c, hq'⟩)).le.trans zero_le)
-    (fun q g _ x hx _ =>
-      (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g x.1 x.2 hx).tagLe)
-    hq (s := ghostInit) (by simp [ghostInit])
-  simpa only [ghostTagSize, ghostInit, List.length_nil, add_zero, mul_zero, zero_add] using h
+    fun q g a g' hx => (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g a g' hx).tagLe
 
 /-! ### 4. Deferred bad-event bounds under `g2Relate` on good `GhostInv` states -/
 
@@ -643,59 +566,31 @@ private theorem samplePendingRO_notNodup_prob_le (outLen : ℕ → ℕ) (κ : �
         ((qs.length * known.length + qs.length.choose 2 : ℕ) : ℝ≥0∞) *
           ((1 : ℝ≥0∞) / 2 ^ outLen κ) := by
   induction qs with
-  | nil =>
-    intro known hkn
-    simp only [samplePendingRO, List.filterMap_nil, List.append_nil, List.length_nil, zero_mul,
-      Nat.choose_zero_succ, zero_add, Nat.cast_zero, PMF.toOuterMeasure_pure_apply]
-    simp [hkn]
+  | nil => exact fun _ hkn => by simp [samplePendingRO, hkn]
   | cons hd tl ih =>
     intro known hkn
     simp only [List.nodup_cons] at hnd
     dsimp only [samplePendingRO]
-    have hsplit : ((BitString.uniformList (outLen κ)).bind fun v =>
-        (samplePendingRO outLen κ tl).map fun f => Function.update f hd (some v)).toOuterMeasure
-          {roFn | ¬(known ++ (hd :: tl).filterMap roFn).Nodup} ≤
-        (BitString.uniformList (outLen κ)).toOuterMeasure {v | v ∈ known} +
-          ((tl.length * (known.length + 1) + tl.length.choose 2 : ℕ) : ℝ≥0∞) *
-            ((1 : ℝ≥0∞) / 2 ^ outLen κ) := by
-      have hfail := PMF.toOuterMeasure_bind_failure_le
-        (BitString.uniformList (outLen κ))
-        (fun v => (samplePendingRO outLen κ tl).map fun f => Function.update f hd (some v))
-        {v | v ∉ known} {roFn | ¬(known ++ (hd :: tl).filterMap roFn).Nodup}
-        (((tl.length * (known.length + 1) + tl.length.choose 2 : ℕ) : ℝ≥0∞) *
-          ((1 : ℝ≥0∞) / 2 ^ outLen κ))
-        fun v _ hv => by
-          rw [PMF.toOuterMeasure_map_apply]
-          have hpre : (fun f => Function.update f hd (some v)) ⁻¹'
-              {roFn | ¬(known ++ (hd :: tl).filterMap roFn).Nodup} =
-              {f | ¬((v :: known) ++ tl.filterMap f).Nodup} := by
-            ext f
-            have hfm : tl.filterMap (Function.update f hd (some v)) = tl.filterMap f := by
-              refine List.filterMap_congr rfl fun q hq => ?_
-              exact Function.update_of_ne (fun (heq : q = hd) => hnd.1 (heq ▸ hq)) _ _
-            have hperm : List.Perm (known ++ v :: tl.filterMap f)
-                ((v :: known) ++ tl.filterMap f) := by
-              simpa only [List.cons_append] using List.perm_middle
-            simp only [Set.mem_preimage, Set.mem_ofPred_eq, List.filterMap_cons,
-              Function.update_self, hfm, hperm.nodup_iff]
-          rw [hpre]
-          simpa only [List.length_cons] using ih hnd.2 (v :: known) (List.nodup_cons.mpr ⟨hv, hkn⟩)
-      simpa only [Set.compl_ofPred, not_not] using hfail
-    refine hsplit.trans ?_
+    refine (PMF.toOuterMeasure_bind_failure_le (BitString.uniformList (outLen κ)) _
+      {v | v ∉ known} _
+      (((tl.length * (known.length + 1) + tl.length.choose 2 : ℕ) : ℝ≥0∞) *
+        ((1 : ℝ≥0∞) / 2 ^ outLen κ)) fun v _ hv => by
+        rw [PMF.toOuterMeasure_map_apply, show (fun f => Function.update f hd (some v)) ⁻¹'
+            {roFn | ¬(known ++ (hd :: tl).filterMap roFn).Nodup} =
+            {f | ¬((v :: known) ++ tl.filterMap f).Nodup} from Set.ext fun f => by
+          simpa only [Set.mem_preimage, Set.mem_ofPred_eq, List.filterMap_cons,
+            Function.update_self, List.filterMap_congr rfl fun q hq =>
+              Function.update_of_ne (f := f) (fun (heq : q = hd) => hnd.1 (heq ▸ hq)) (some v),
+            List.cons_append] using not_congr List.perm_middle.nodup_iff]
+        simpa only [List.length_cons] using ih hnd.2 (v :: known) (List.nodup_cons.mpr ⟨hv, hkn⟩)
+      ).trans ?_
+    simp only [Set.compl_ofPred, not_not]
     refine (add_le_add (PMF.toOuterMeasure_uniformList_mem_list_le (outLen κ) known)
       le_rfl).trans ?_
-    rw [← add_mul]
-    have hch : (tl.length + 1).choose 2 = tl.length.choose 2 + tl.length := by
-      simpa [Nat.choose_one_right, add_comm] using Nat.choose_succ_succ tl.length 1
-    have hnat : known.length + (tl.length * (known.length + 1) + tl.length.choose 2) =
-        (hd :: tl).length * known.length + (hd :: tl).length.choose 2 := by
-      simp only [List.length_cons, hch]
-      have h1 : (tl.length + 1) * known.length = tl.length * known.length + known.length :=
-        Nat.add_one_mul _ _
-      have h2 : tl.length * (known.length + 1) = tl.length * known.length + tl.length :=
-        Nat.mul_add_one _ _
-      omega
-    rw [← Nat.cast_add, hnat]
+    rw [← add_mul, ← Nat.cast_add]
+    exact le_of_eq (congrArg (fun n : ℕ => (n : ℝ≥0∞) * _) (by
+      simp only [List.length_cons, Nat.choose_succ_succ tl.length 1, Nat.choose_one_right]
+      ring))
 
 private theorem g2Relate_roColl_prob_le (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (g : GhostState) (hinv : GhostInv C g) (hnc : g.eagerROColl = false) :
@@ -712,8 +607,8 @@ private theorem g2Relate_roColl_prob_le (outLen keyLen kcLen : ℕ → ℕ) (κ 
   refine (samplePendingRO_notNodup_prob_le outLen κ g.pendingRO (hinv.nodupHonest.filter _)
     g.knownROOutputs (hinv.knownNodup hnc)).trans ?_
   gcongr
-  have hle : ∀ p, p * g.knownROOutputs.length + p.choose 2 ≤
-      (g.knownROOutputs.length + p).choose 2 := fun p => by
+  have hle (p : ℕ) : p * g.knownROOutputs.length + p.choose 2 ≤
+      (g.knownROOutputs.length + p).choose 2 := by
     induction p with
     | zero => simp
     | succ p ih =>
@@ -776,38 +671,33 @@ private theorem g2Relate_tagHit_list_prob_le (outLen keyLen kcLen : ℕ → ℕ)
       (tags.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ kcLen κ) := by
   refine PMF.toOuterMeasure_any_le _ tags
     (fun p (m : MidState) => match getBundle m p.1 with | some b => proj b == p.2 | none => false)
-    fun ⟨sid, tag⟩ hmem => ?_
-  dsimp only [g2Relate]
-  refine PMF.toOuterMeasure_bind_le _ _ _ fun roFn => ?_
+    fun ⟨sid, tag⟩ hmem => PMF.toOuterMeasure_bind_le _ _ _ fun roFn => ?_
   by_cases hfm : g.isFreshMatch C sid = true
   · refine (PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun m hm hhit => ?_).le.trans
       zero_le
     supp_cases hm
     exact hmiss sid tag hmem hfm roFn _ hhit
   · have hfmF : g.isFreshMatch C sid = false := Bool.eq_false_iff.mpr hfm
-    rw [sampleSessionExtras_pull keyLen kcLen κ g.activeSids sid (hact sid tag hmem)]
-    have hpull : (sampleKeyBundle keyLen kcLen κ).eval.bind (fun ex0 =>
-        (sampleKeyBundle keyLen kcLen κ).eval.bind fun ex1 =>
-          (sampleSessionExtras keyLen kcLen κ (g.activeSids.filter (· != sid))).map fun fRest =>
-            Function.update fRest sid (ex0, ex1)) =
-        (sampleKeyBundle keyLen kcLen κ).eval.bind fun exKeep =>
-          (sampleKeyBundle keyLen kcLen κ).eval.bind fun exDrop =>
+    rw [sampleSessionExtras_pull keyLen kcLen κ g.activeSids sid (hact sid tag hmem),
+      show ((sampleKeyBundle keyLen kcLen κ).eval.bind fun ex0 =>
+          (sampleKeyBundle keyLen kcLen κ).eval.bind fun ex1 =>
             (sampleSessionExtras keyLen kcLen κ (g.activeSids.filter (· != sid))).map fun fRest =>
-              Function.update fRest sid
-                (if useSnd then (exDrop, exKeep) else (exKeep, exDrop)) := by
-      cases useSnd
-      · rfl
-      · exact PMF.bind_comm _ _ _
-    rw [hpull, PMF.map_bind]
+              Function.update fRest sid (ex0, ex1)) =
+          (sampleKeyBundle keyLen kcLen κ).eval.bind fun exKeep =>
+            (sampleKeyBundle keyLen kcLen κ).eval.bind fun exDrop =>
+              (sampleSessionExtras keyLen kcLen κ (g.activeSids.filter (· != sid))).map fun fRest =>
+                Function.update fRest sid
+                  (if useSnd then (exDrop, exKeep) else (exKeep, exDrop)) from
+        match useSnd with | false => rfl | true => PMF.bind_comm _ _ _, PMF.map_bind]
     refine (PMF.toOuterMeasure_bind_failure_le (sampleKeyBundle keyLen kcLen κ).eval _
       {exKeep | proj exKeep ≠ tag} _ 0 fun exKeep _ hne =>
         (PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun m hm hhit => by
           supp_cases hm
-          simp only [Set.mem_ofPred_eq, hdet sid tag hmem hfmF roFn exKeep _ _,
-            beq_iff_eq] at hhit
-          exact hne hhit).le).trans ?_
-    have hmap := PMF.toOuterMeasure_map_apply proj (sampleKeyBundle keyLen kcLen κ).eval
-      {t | t = tag}
+          exact hne (beq_iff_eq.mp (by
+            simpa only [Set.mem_ofPred_eq, hdet sid tag hmem hfmF roFn exKeep _ _] using hhit))).le
+      ).trans ?_
+    have hmap :=
+      PMF.toOuterMeasure_map_apply proj (sampleKeyBundle keyLen kcLen κ).eval {t | t = tag}
     rw [Set.preimage_ofPred_eq, hproj, Set.ofPred_eq_eq_singleton,
       PMF.toOuterMeasure_apply_singleton] at hmap
     simpa only [Set.compl_ofPred, not_not, add_zero, ← hmap] using
@@ -828,24 +718,18 @@ private theorem g2Relate_tagSHit_prob_le (outLen keyLen kcLen : ℕ → ℕ) (κ
     (fun sid tagS hmem hfmF roFn ex1 ex0 fRest => ?_)
   · obtain ⟨_, ⟨cl, hsc, hcb_s, hnc⟩, hmiss⟩ := hinv.blindTagSInv sid tagS hmem
     rcases Option.isSome_iff_exists.mp hcb_s with ⟨b₁, hcb⟩
-    obtain ⟨_, ⟨rec1, _, hfs1, _⟩, _⟩ := hinv.simCl sid cl hsc
+    obtain ⟨_, ⟨_, _, hfs1, _⟩, _⟩ := hinv.simCl sid cl hsc
     obtain ⟨⟨sv, hss, _, hsb_s⟩, _⟩ := isFreshMatch_status hfm
     rcases Option.isSome_iff_exists.mp hsb_s with ⟨b₀, hsb⟩
-    have hne : tagS ≠ b₀.kcS := hmiss hnt hfm sv b₀ hss hsb
-    dsimp only [buildMidState] at h
-    simp only [hfs1, hsc, hcb, hfm, hss, hsb, Option.map_some, Option.bind_some, Option.elim_some,
-      ↓reduceIte] at h
+    simp only [buildMidState, hfs1, hsc, hcb, hfm, hss, hsb, Option.map_some, Option.bind_some,
+      Option.elim_some, ↓reduceIte] at h
     cases hst : cl.pakeStatus with
     | compromised => exact absurd hst hnc
-    | interrupted | fresh =>
-      simp only [beq_iff_eq] at h
-      exact hne h.symm
+    | interrupted | fresh => exact hmiss hnt hfm sv b₀ hss hsb (beq_iff_eq.mp h).symm
   · obtain ⟨_, ⟨cl, hsc, hcb_s, _⟩, _⟩ := hinv.blindTagSInv sid tagS hmem
     rcases Option.isSome_iff_exists.mp hcb_s with ⟨b₁, hcb⟩
-    obtain ⟨_, ⟨rec1, _, hfs1, _⟩, _⟩ := hinv.simCl sid cl hsc
-    dsimp only [buildMidState]
-    simp only [hfs1, hsc, hcb, hfmF, Bool.false_eq_true, ↓reduceIte, Function.update_self,
-      Option.map_some, Option.bind_some]
+    obtain ⟨_, ⟨_, _, hfs1, _⟩, _⟩ := hinv.simCl sid cl hsc
+    simp [buildMidState, hfs1, hsc, hcb, hfmF]
 
 private theorem g2Relate_tagCHit_prob_le (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (g : GhostState) (hinv : GhostInv C g) (hnt : g.eagerTagHit = false) :
@@ -864,20 +748,14 @@ private theorem g2Relate_tagCHit_prob_le (outLen keyLen kcLen : ℕ → ℕ) (κ
     rcases Option.isSome_iff_exists.mp hsb_s with ⟨b₀, hsb⟩
     obtain ⟨_, ⟨cl, hsc, _, hcb_s⟩⟩ := isFreshMatch_status hfm
     rcases Option.isSome_iff_exists.mp hcb_s with ⟨b₁, hcb⟩
-    have hne : tagC ≠ b₁.kcC := hmiss hnt hfm cl b₁ hsc hcb
-    dsimp only [buildMidState] at h
-    simp only [hss, hsb, hfm, hsc, hcb, Option.map_some, Option.bind_some, Option.elim_some,
-      ↓reduceIte] at h
+    simp only [buildMidState, hss, hsb, hfm, hsc, hcb, Option.map_some, Option.bind_some,
+      Option.elim_some, ↓reduceIte] at h
     cases hst : sv.pakeStatus with
     | compromised => exact absurd hst hnc
-    | interrupted | fresh =>
-      simp only [beq_iff_eq] at h
-      exact hne h.symm
+    | interrupted | fresh => exact hmiss hnt hfm cl b₁ hsc hcb (beq_iff_eq.mp h).symm
   · obtain ⟨_, ⟨sv, hss, hsb_s, _⟩, _⟩ := hinv.blindTagCInv sid tagC hmem
     rcases Option.isSome_iff_exists.mp hsb_s with ⟨b₀, hsb⟩
-    dsimp only [buildMidState]
-    simp only [hss, hsb, hfmF, Bool.false_eq_true, ↓reduceIte, Function.update_self,
-      Option.map_some, Option.bind_some]
+    simp [buildMidState, hss, hsb, hfmF]
 
 private theorem g2Relate_bad_prob_le_of_good (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (g : GhostState) (hinv : GhostInv C g)
@@ -891,22 +769,19 @@ private theorem g2Relate_bad_prob_le_of_good (outLen keyLen kcLen : ℕ → ℕ)
   rw [PMF.toOuterMeasure_congr_on_support _ (s := {m | m.bad = true})
     (t := {m | m.bad = true} ∩ (g2Relate outLen keyLen kcLen κ C g).support)
     (fun _ hm => ⟨fun h => ⟨h, hm⟩, fun h => h.1⟩)]
-  have hbound := add_le_add (add_le_add (add_le_add
-    (g2Relate_roColl_prob_le outLen keyLen kcLen κ C g hinv hnc)
-    (g2Relate_blindHit_prob_le outLen keyLen kcLen κ C g hinv hnb))
-    (g2Relate_tagSHit_prob_le outLen keyLen kcLen κ C g hinv hnt))
-    (g2Relate_tagCHit_prob_le outLen keyLen kcLen κ C g hinv hnt)
-  refine le_trans ?_ hbound
+  refine le_trans ?_
+    (add_le_add (add_le_add (add_le_add
+      (g2Relate_roColl_prob_le outLen keyLen kcLen κ C g hinv hnc)
+      (g2Relate_blindHit_prob_le outLen keyLen kcLen κ C g hinv hnb))
+      (g2Relate_tagSHit_prob_le outLen keyLen kcLen κ C g hinv hnt))
+      (g2Relate_tagCHit_prob_le outLen keyLen kcLen κ C g hinv hnt))
   refine toOuterMeasure_union4_le _ fun m ⟨hbad, hsupp⟩ => ?_
   supp_cases hsupp [g2Relate]
   dsimp only [Set.mem_ofPred_eq] at hbad
   rw [buildMidState_bad_eq C g hinv _ _, hns] at hbad
   simp only [Bool.false_or, Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at hbad
-  rcases hbad with (((h1 | h2) | h3) | h4)
-  · exact Or.inl (Or.inl h1)
-  · exact Or.inl (Or.inr h2)
-  · exact Or.inr (Or.inl h3)
-  · exact Or.inr (Or.inr h4)
+  exact hbad.elim (fun h => h.elim (fun h => h.elim (fun h => .inl (.inl h))
+    (fun h => .inl (.inr h))) (fun h => .inr (.inl h))) (fun h => .inr (.inr h))
 
 /-! ### 5. Concrete error bound and end-to-end `CloseTo` theorem -/
 
@@ -940,57 +815,42 @@ private theorem g2_relate_bad_prob_le (saltLen outLen keyLen kcLen : ℕ → ℕ
     (qZ : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ kcLen κ)
   have hfail := PMF.toOuterMeasure_bind_failure_le runG2
     (fun (v, g') => (g2Relate outLen keyLen kcLen κ C g').map (v, ·))
-    good {x | x.2.bad = true} defErr fun ⟨v, g'⟩ hsupp hgood => by
-    rcases hgood with ⟨hns, hnc, hnb, hnt⟩
+    good {x | x.2.bad = true} defErr fun ⟨v, g'⟩ hsupp ⟨hns, hnc, hnb, hnt⟩ => by
     have hinv' : GhostInv C g' := ProbOracleComp.runWith_invariant
       (ghostStep saltLen outLen keyLen kcLen κ C) (fun g => g.saltBad = false → GhostInv C g)
       (ghostStep_preserves_goodInv saltLen outLen keyLen kcLen κ C) prog ghostInit
       (fun _ => ghostInv_init C) v g' hsupp hns
-    have hmeas : ∀ (m : GhostState → ℕ), m ghostInit = 0 →
-        (∀ q g a st, (a, st) ∈ (ghostStep saltLen outLen keyLen kcLen κ C q g).support →
-          m st ≤ m g + 1) → m g' ≤ qZ := fun m h0 hst => by
-      simpa only [h0, zero_add] using
-        ProbOracleComp.IsCostBounded.measure_runWith_le hq
-          (ghostStep saltLen outLen keyLen kcLen κ C) m hst hsupp
-    have hroSz : ghostROSize g' ≤ qZ := hmeas ghostROSize rfl fun q g a st hm =>
-      (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g a st hm).roLe
-    have hbgSz : g'.blindGuesses.length ≤ qZ :=
-      hmeas (fun g => g.blindGuesses.length) rfl fun q g a st hm =>
-        (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g a st hm).bgLe
-    have htagSz : ghostTagSize g' ≤ qZ := hmeas ghostTagSize rfl fun q g a st hm =>
+    have hmeas (m : GhostState → ℕ) (h0 : m ghostInit = 0)
+        (hst : ∀ q g a st, (a, st) ∈ (ghostStep saltLen outLen keyLen kcLen κ C q g).support →
+          m st ≤ m g + 1) : m g' ≤ qZ := by
+      simpa only [h0, zero_add] using ProbOracleComp.IsCostBounded.measure_runWith_le hq
+        (ghostStep saltLen outLen keyLen kcLen κ C) m hst hsupp
+    have htagSz := hmeas ghostTagSize rfl fun q g a st hm =>
       (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g a st hm).tagLe
     rw [PMF.toOuterMeasure_map_apply]
     refine (g2Relate_bad_prob_le_of_good outLen keyLen kcLen κ C g' hinv' hns hnc hnb hnt).trans ?_
-    have hch : (ghostROSize g').choose 2 ≤ qZ.choose 2 := Nat.choose_le_choose 2 hroSz
+    have hch := Nat.choose_le_choose 2 (hmeas ghostROSize rfl fun q g a st hm =>
+      (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g a st hm).roLe)
+    have hbgSz := hmeas (fun g => g.blindGuesses.length) rfl fun q g a st hm =>
+      (ghostStep_support_props saltLen outLen keyLen kcLen κ C q g a st hm).bgLe
     have hts : g'.blindTagS.length ≤ qZ := (Nat.le_add_right _ _).trans htagSz
     have htc : g'.blindTagC.length ≤ qZ := (Nat.le_add_left _ _).trans htagSz
     dsimp only [defErr]
     gcongr
-  have hcompl : runG2.toOuterMeasure goodᶜ ≤
-      runG2.toOuterMeasure {x | x.2.saltBad = true} +
-      runG2.toOuterMeasure {x | x.2.eagerROColl = true} +
-      runG2.toOuterMeasure {x | x.2.eagerBlindHit = true} +
-      runG2.toOuterMeasure {x | x.2.eagerTagHit = true} :=
-    toOuterMeasure_union4_le runG2 fun x hx => by
-      by_contra hnot
-      apply hx
-      simp only [Set.mem_union, Set.mem_ofPred_eq, not_or] at hnot
-      exact ⟨Bool.eq_false_iff.mpr hnot.1.1, Bool.eq_false_iff.mpr hnot.1.2,
-        Bool.eq_false_iff.mpr hnot.2.1, Bool.eq_false_iff.mpr hnot.2.2⟩
-  refine hfail.trans ((add_le_add hcompl le_rfl).trans ?_)
-  have hs := g2_saltBad_prob_le saltLen outLen keyLen kcLen κ C prog hq
-  have hc := g2_eagerROColl_prob_le saltLen outLen keyLen kcLen κ C prog hq
-  have hb := g2_eagerBlindHit_prob_le saltLen outLen keyLen kcLen κ C prog hq
-  have ht := g2_eagerTagHit_prob_le saltLen outLen keyLen kcLen κ C prog hq
-  calc _ ≤ (((qZ.choose 2 : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ saltLen κ) +
-              (qZ.choose 2 : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ outLen κ)) +
-              (qZ.choose 2 : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ outLen κ)) +
-              (qZ.choose 2 : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ kcLen κ) + defErr :=
-        add_le_add (add_le_add (add_le_add (add_le_add hs hc) hb) ht) le_rfl
-    _ = _ := by
-        dsimp only [defErr]
-        push_cast
-        ring
+  refine hfail.trans ((add_le_add (toOuterMeasure_union4_le runG2 (E := goodᶜ)
+      (A := {x | x.2.saltBad = true}) (B := {x | x.2.eagerROColl = true})
+      (C := {x | x.2.eagerBlindHit = true}) (D := {x | x.2.eagerTagHit = true}) fun x hx => by
+        by_contra hnot
+        simp only [Set.mem_union, Set.mem_ofPred_eq, not_or, Bool.not_eq_true] at hnot
+        exact hx ⟨hnot.1.1, hnot.1.2, hnot.2.1, hnot.2.2⟩) le_rfl).trans
+    ((add_le_add (add_le_add (add_le_add (add_le_add
+      (g2_saltBad_prob_le saltLen outLen keyLen kcLen κ C prog hq)
+      (g2_eagerROColl_prob_le saltLen outLen keyLen kcLen κ C prog hq))
+      (g2_eagerBlindHit_prob_le saltLen outLen keyLen kcLen κ C prog hq))
+      (g2_eagerTagHit_prob_le saltLen outLen keyLen kcLen κ C prog hq)) le_rfl).trans_eq (by
+      dsimp only [defErr]
+      push_cast
+      ring)))
 
 private theorem ofNNReal_pakeToApakeLocalDummyError (saltLen outLen kcLen : ℕ → ℕ)
     (qZ κ : ℕ) :
@@ -998,12 +858,10 @@ private theorem ofNNReal_pakeToApakeLocalDummyError (saltLen outLen kcLen : ℕ 
       ((3 * qZ.choose 2 : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ saltLen κ) +
       ((3 * qZ.choose 2 + qZ : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ outLen κ) +
       ((qZ.choose 2 + 2 * qZ : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ kcLen κ) := by
-  dsimp only [pakeToApakeLocalDummyError]
-  have hdiv : ∀ (m n : ℕ), ((((m : ℝ≥0) / (2 : ℝ≥0) ^ n) : ℝ≥0) : ℝ≥0∞) =
-      (m : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) := fun m n => by
-    rw [ENNReal.coe_div (pow_ne_zero n (by norm_num : (2 : ℝ≥0) ≠ 0)), div_eq_mul_inv, one_div]
-    simp [ENNReal.coe_pow]
-  simp only [ENNReal.coe_add, hdiv]
+  simp only [pakeToApakeLocalDummyError, ENNReal.coe_add,
+    show ∀ m n : ℕ, ((((m : ℝ≥0) / (2 : ℝ≥0) ^ n) : ℝ≥0) : ℝ≥0∞) =
+        (m : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) from fun m n => by
+      simp [div_eq_mul_inv]]
 
 /-- End-to-end concrete dummy-adversary distinguishing advantage bound between
 `pakeToApakeStaticProtocol` and `fapakeStaticUniform` (with `pakeToApakeSim`) across every static
@@ -1021,36 +879,20 @@ theorem advantage_pakeToApakeStatic_dummy_le (saltLen outLen keyLen kcLen : ℕ 
       (pakeToApakeSim saltLen outLen keyLen kcLen) C Z κ z ≤
       pakeToApakeLocalDummyError saltLen outLen kcLen qZ κ := by
   refine Crypto.Game.closeTo_iff_advantage_le.mp ?_
-  have hreal : (exec (pakeToApakeStaticProtocol saltLen outLen keyLen kcLen)
-      (dummyAdversary 2 (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
-        (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR)) C Z κ z).eval =
-      (ProbOracleComp.runWith (midStep true saltLen outLen keyLen kcLen κ C)
-        (Z κ z) midInit).map Prod.fst := by
-    change (exec (composeHetFamily (pakeToApakeLocalHybrid false saltLen)
-      (pakeToApakeSubProtocols outLen keyLen kcLen)) _ C Z κ z).eval = _
-    rw [eval_exec_pakeToApakeLocal_eq_runWith false, eval_realLocal_eq_g0]
-  have hideal : (exec (fapakeStaticUniform keyLen).toProtocol
-      (pakeToApakeSim saltLen outLen keyLen kcLen) C Z κ z).eval =
-      (ProbOracleComp.runWith (idealEagerStep saltLen outLen keyLen kcLen κ C)
-        (Z κ z) eagerIdealInit).map Prod.fst := by
-    change (exec (selectFapake false keyLen).toProtocol _ C Z κ z).eval = _
-    rw [eval_exec_fapake_sim_eq_runWith false, eval_idealLocal_eq_idealEager]
-  rw [hreal, hideal]
-  have h01 := closeTo_g0_g1 saltLen outLen keyLen kcLen C Z κ z
-  have h12 := closeTo_g1_idealEager saltLen outLen keyLen kcLen C Z κ z
-  refine (h01.trans h12).mono ?_
-  have hbad1 := g1_bad_le_g2 saltLen outLen keyLen kcLen C Z κ z
-  have hbad2 := g2_relate_bad_prob_le saltLen outLen keyLen kcLen κ C (Z κ z) hq
+  change CloseTo
+    (exec (composeHetFamily (pakeToApakeLocalHybrid false saltLen)
+      (pakeToApakeSubProtocols outLen keyLen kcLen)) _ C Z κ z).eval
+    (exec (selectFapake false keyLen).toProtocol _ C Z κ z).eval _
+  rw [eval_exec_pakeToApakeLocal_eq_runWith false, eval_realLocal_eq_g0,
+    eval_exec_fapake_sim_eq_runWith false, eval_idealLocal_eq_idealEager]
+  refine ((closeTo_g0_g1 saltLen outLen keyLen kcLen C Z κ z).trans
+    (closeTo_g1_idealEager saltLen outLen keyLen kcLen C Z κ z)).mono ?_
   have hsalt := g2_saltBad_prob_le saltLen outLen keyLen kcLen κ C (Z κ z) hq
   rw [ofNNReal_pakeToApakeLocalDummyError]
-  calc _ ≤ (((qZ.choose 2 : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ saltLen κ) +
-              ((3 * qZ.choose 2 + qZ : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ outLen κ) +
-              ((qZ.choose 2 + 2 * qZ : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ kcLen κ)) +
-              (qZ.choose 2 : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ saltLen κ)) +
-              (qZ.choose 2 : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ saltLen κ) :=
-        add_le_add (hbad1.trans (add_le_add hbad2 hsalt)) hsalt
-    _ = _ := by
-        push_cast
-        ring
+  refine (add_le_add ((g1_bad_le_g2 saltLen outLen keyLen kcLen C Z κ z).trans
+    (add_le_add (g2_relate_bad_prob_le saltLen outLen keyLen kcLen κ C (Z κ z) hq) hsalt))
+    hsalt).trans_eq ?_
+  push_cast
+  ring
 
 end Cslib.Crypto.Protocols.UC.PAKEtoAPAKE
