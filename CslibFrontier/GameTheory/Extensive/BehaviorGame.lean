@@ -7,7 +7,7 @@ Authors: Richard Dodson
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Extensive.SequenceFormLP
+public import CslibFrontier.GameTheory.Extensive.MappedNash
 
 /-!
 # The strategic game of behavior strategies
@@ -22,7 +22,6 @@ profiles of behavior strategies. Its pure Nash equilibria are the behavioral Nas
 
 ## Main definitions
 
-* `Cslib.GameTheory.Extensive.BehaviorStrategy`: a behavior strategy of one player, bundled.
 * `Cslib.GameTheory.Extensive.ExtensiveTree.toBehaviorGame`: the strategic game whose strategies
   are behavior strategies.
 
@@ -37,12 +36,6 @@ profiles of behavior strategies. Its pure Nash equilibria are the behavioral Nas
 namespace Cslib.GameTheory.Extensive
 
 variable {ι : Type*} {H : ι → Type*} {Act : ∀ i, H i → Type} [∀ i h, Fintype (Act i h)]
-
-/-- A behavior strategy of player `i`, bundled: weights `β : ∀ h : H i, Act i h → ℝ` with
-`IsBehaviorStrategy β`. -/
-abbrev BehaviorStrategy (H : ι → Type*) (Act : ∀ i, H i → Type) [∀ i h, Fintype (Act i h)]
-    (i : ι) : Type _ :=
-  {β : ∀ h : H i, Act i h → ℝ // IsBehaviorStrategy β}
 
 /-- The strategic game in cost-minimization form whose strategies are the behavior strategies of
 `T`: player `i` chooses a `BehaviorStrategy H Act i` and pays minus its expected payoff under the

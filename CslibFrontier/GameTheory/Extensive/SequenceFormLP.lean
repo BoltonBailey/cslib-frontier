@@ -7,13 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.GameTheory.Extensive.MappedNash
 public import CslibFrontier.GameTheory.Extensive.RestrictInfoSet
 public import CslibFrontier.GameTheory.Extensive.SequenceForm
 public import Mathlib.Order.Bounds.Defs
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
-import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -39,9 +38,8 @@ extensive-form games with perfect recall ([vonStengel2007], Sections 3.10–3.11
   recall for both players, mixed Nash equilibria of `T.toCostGame` and behavioral Nash equilibria
   (`IsBehaviorNash`) match bilinear sequence-form equilibria (`IsSeqNash`) without requiring
   positive chance probabilities. Under perfect recall, behavioral Nash equilibria exist for
-  finitely many players and information-set types of any size (`exists_isBehaviorNash`): the
-  occurring information sets are finite, and restricting to them preserves the equilibria
-  (`ExtensiveTree.isBehaviorNash_restrictInfoSet_iff`).
+  player and information-set types of any size (`exists_isBehaviorNash`). This
+  is the identity case of `exists_isBehaviorNash_map`.
 * **Two-player zero-sum sequence-form LP minimax theorem**
   (`ExtensiveTree.IsZeroSum.exists_seq_lp_minimax`, [vonStengel2007], Theorem 3.13, Section 3.11,
   p. 73): in a two-player zero-sum extensive-form game with perfect recall, applying
@@ -56,7 +54,6 @@ extensive-form games with perfect recall ([vonStengel2007], Sections 3.10–3.11
   `Cslib.GameTheory.Extensive.ExtensiveTree.IsSeqBestResponseTrue`: best-response realization
   plans in a two-player extensive game.
 * `Cslib.GameTheory.Extensive.ExtensiveTree.IsSeqNash`: two-player sequence-form Nash equilibrium.
-* `Cslib.GameTheory.Extensive.ExtensiveTree.IsBehaviorNash`: behavioral Nash equilibrium.
 * `Cslib.GameTheory.Extensive.ExtensiveTree.IsZeroSum`: two-player extensive games whose leaf
   payoffs sum to zero.
 
@@ -371,15 +368,6 @@ section BehaviorNash
 
 variable {ι : Type u} {H : ι → Type v} {Act : ∀ i, H i → Type}
 
-/-- A behavioral strategy profile `β` is a **behavioral Nash equilibrium** if every player plays
-a valid behavior strategy and no unilateral deviation to another behavior strategy strictly
-increases expected payoff. -/
-@[expose] def ExtensiveTree.IsBehaviorNash [DecidableEq ι] [∀ i h, Fintype (Act i h)]
-    (T : ExtensiveTree ι H Act) (β : ∀ i, ∀ h : H i, Act i h → ℝ) : Prop :=
-  (∀ i, IsBehaviorStrategy (β i)) ∧
-    ∀ i (β' : ∀ h : H i, Act i h → ℝ), IsBehaviorStrategy β' →
-      T.evalBehavior (Function.update β i β') i ≤ T.evalBehavior β i
-
 /-- A profile is a behavior Nash equilibrium of `T` iff it is a behavior profile at every
 information set and its restriction is a behavior Nash equilibrium of `T.restrictInfoSet P hP`. -/
 theorem ExtensiveTree.isBehaviorNash_restrictInfoSet_iff [DecidableEq ι]
@@ -408,78 +396,17 @@ theorem ExtensiveTree.isBehaviorNash_restrictInfoSet_iff [DecidableEq ι]
   · rw [← T.evalBehavior_restrictInfoSet hP, ← T.evalBehavior_restrictInfoSet hP, hupd]
     exact hN.2 i _ fun h => hγ h.val
 
-/-- Existence of a behavioral Nash equilibrium in a finite extensive game with perfect recall and
-finite information-set types (via Nash's theorem on `T.toCostGame` and Kuhn's theorem). -/
-private theorem exists_isBehaviorNash_of_finite [Finite ι] [DecidableEq ι] [∀ i, Finite (H i)]
-    [∀ i h, Fintype (Act i h)] [∀ i h, Nonempty (Act i h)] {T : ExtensiveTree ι H Act}
-    (hpr : ∀ i, T.PerfectRecall i) :
-    ∃ β : ∀ i, ∀ h : H i, Act i h → ℝ, T.IsBehaviorNash β := by
-  classical
-  let _ : Fintype ι := Fintype.ofFinite ι
-  let _ : ∀ i, Fintype (H i) := fun i => Fintype.ofFinite (H i)
-  obtain ⟨μ, hμ⟩ := CostGame.exists_isMixedNash (G := T.toCostGame)
-  let β : ∀ i, ∀ h : H i, Act i h → ℝ := fun i =>
-    T.realizationPlanToBehavior i (hpr i) (T.mixedToRealizationPlan i (μ i))
-  have hplan (i : ι) : T.IsRealizationPlan i (T.mixedToRealizationPlan i (μ i)) :=
-    isRealizationPlan_mixedToRealizationPlan (hpr i) (hμ.1 i)
-  have hbeh (i : ι) : IsBehaviorStrategy (β i) :=
-    isBehaviorStrategy_realizationPlanToBehavior (hpr i) (hplan i)
-  have hreal (i : ι) (z : Terminal T) :
-      realizationProbBehavior (β i) (z.seq i) = realizationProbMixed (μ i) (z.seq i) := by
-    have heq := congrFun (behaviorToRealizationPlan_realizationPlanToBehavior (hpr i) (hplan i))
-      ⟨z.seq i, z, List.prefix_rfl⟩
-    simpa [β, ExtensiveTree.behaviorToRealizationPlan_apply,
-      ExtensiveTree.mixedToRealizationPlan_def] using heq
-  have heval (k : ι) : T.evalBehavior β k = T.evalMixed μ k := by
-    rw [T.evalBehavior_eq_sum_terminal, T.evalMixed_eq_sum_terminal]
-    refine sum_congr rfl fun z _ => ?_
-    rw [terminalProbBehavior_eq, terminalProbMixed_eq]
-    congr 2
-    exact prod_congr rfl fun j _ => hreal j z
-  refine ⟨β, hbeh, fun i β' hβ' => ?_⟩
-  have hdev_eq : T.evalBehavior (Function.update β i β') i =
-      T.evalMixed (Function.update μ i (behaviorToMixed β')) i := by
-    rw [T.evalBehavior_eq_sum_terminal, T.evalMixed_eq_sum_terminal]
-    refine sum_congr rfl fun z _ => ?_
-    rw [terminalProbBehavior_eq, terminalProbMixed_eq]
-    congr 2
-    refine prod_congr rfl fun j _ => ?_
-    by_cases hji : j = i
-    · subst hji
-      simp only [Function.update_self]
-      exact (realizationProbMixed_behaviorToMixed hβ' ((hpr j).noRepeatedInfoSet z)).symm
-    · simp only [Function.update_of_ne hji]
-      exact hreal j z
-  rw [hdev_eq, heval i]
-  have hcost :=
-    CostGame.IsMixedNash.expectedCost_le_update hμ i (isMixedStrategy_behaviorToMixed hβ')
-  rw [T.toCostGame_expectedCost, T.toCostGame_expectedCost] at hcost
-  linarith
-
-/-- Existence of a behavioral Nash equilibrium in any finite extensive game with perfect recall,
-for information-set types of any size. Only finitely many information sets occur
-(`ExtensiveTree.finite_occursInfoSet`); on the tree restricted to them the equilibrium comes from
-Nash's theorem on `toCostGame` and Kuhn's theorem, and it extends to `T` by any behavior strategy
-at the other information sets (`ExtensiveTree.isBehaviorNash_restrictInfoSet_iff`). -/
-theorem exists_isBehaviorNash [Finite ι] [DecidableEq ι] [∀ i h, Fintype (Act i h)]
+/-- Existence of a behavioral Nash equilibrium in any extensive game on a finite tree with perfect
+recall. Neither the player type nor the information-set types need be finite: only finitely many
+players move and only finitely many information sets occur. This is `exists_isBehaviorNash_map`
+for the identity map. The proof uses Nash's theorem on a finite game of the players who move,
+with pure strategies on the information sets that occur on terminal paths, and Kuhn's theorem. -/
+theorem exists_isBehaviorNash [DecidableEq ι] [∀ i h, Fintype (Act i h)]
     [∀ i h, Nonempty (Act i h)] {T : ExtensiveTree ι H Act} (hpr : ∀ i, T.PerfectRecall i) :
     ∃ β : ∀ i, ∀ h : H i, Act i h → ℝ, T.IsBehaviorNash β := by
-  classical
-  have := T.finite_occursInfoSet
-  obtain ⟨β', hβ'⟩ := exists_isBehaviorNash_of_finite
-    (T := T.restrictInfoSet T.OccursInfoSet fun _ _ h => h) fun i => (hpr i).restrictInfoSet
-  let β : ∀ i, ∀ h : H i, Act i h → ℝ := fun i h =>
-    if hh : T.OccursInfoSet i h then β' i ⟨h, hh⟩
-    else pureToBehavior (fun _ => Classical.arbitrary _) h
-  have hrestr : (fun i (h : {h : H i // T.OccursInfoSet i h}) => β i h.val) = β' := by
-    funext i h
-    simp [β, h.property]
-  have hbeh (i : ι) : IsBehaviorStrategy (β i) := fun h => by
-    by_cases hh : T.OccursInfoSet i h
-    · simpa [β, hh] using hβ'.1 i ⟨h, hh⟩
-    · simpa [β, hh] using isBehaviorStrategy_pureToBehavior (fun _ => Classical.arbitrary _) h
-  exact ⟨β, (ExtensiveTree.isBehaviorNash_restrictInfoSet_iff fun _ _ h => h).2
-    ⟨hbeh, hrestr ▸ hβ'⟩⟩
+  obtain ⟨β, hβ⟩ := exists_isBehaviorNash_map hpr (fun _ => id)
+    (fun _ _ _ _ _ _ h => h) (fun _ _ _ => le_rfl)
+  exact ⟨fun i => (β i).val, hβ⟩
 
 end BehaviorNash
 

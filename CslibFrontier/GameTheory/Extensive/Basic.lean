@@ -591,24 +591,41 @@ theorem terminalProbPure_eq [Fintype ι] [DecidableEq ι] [∀ i h, DecidableEq 
       prod_congr rfl hother, Terminal.seq_decision_self]
     by_cases hsa : s j h = a <;> simp [hsa, matchesSeq_cons]
 
+/-- The terminal probability factors over any finite set of players containing all those
+who move on the path. Players with empty sequences contribute a factor of one. -/
+theorem terminalProbBehavior_eq_prod [DecidableEq ι] (P : Finset ι)
+    (β : ∀ i, ∀ h : H i, Act i h → ℝ) :
+    ∀ {T : ExtensiveTree ι H Act} (z : Terminal T), (∀ i ∉ P, z.seq i = []) →
+      terminalProbBehavior β z =
+        z.chanceWeight * ∏ i ∈ P, realizationProbBehavior (β i) (z.seq i)
+  | .leaf _, .leaf, _ => by simp
+  | @ExtensiveTree.chance _ _ _ _ _ prob _ _, .chance c sub, hz => by
+    simp [terminalProbBehavior_chance, terminalProbBehavior_eq_prod P β sub hz, mul_assoc]
+  | .decision j h _, .decision a sub, hz => by
+    have hj : j ∈ P := by
+      by_contra hn
+      simpa using hz j hn
+    have hs : ∀ i ∉ P, sub.seq i = [] := by
+      intro i hi
+      have hji : j ≠ i := fun h => hi (h ▸ hj)
+      simpa only [Terminal.seq_decision_ne hji] using hz i hi
+    have hother (k : ι) (hk : k ∈ P.erase j) :
+        realizationProbBehavior (β k) ((Terminal.decision a sub).seq k) =
+          realizationProbBehavior (β k) (sub.seq k) := by simp [(ne_of_mem_erase hk).symm]
+    rw [terminalProbBehavior, terminalProbBehavior_eq_prod P β sub hs, Terminal.chanceWeight,
+      ← mul_prod_erase P _ hj, ← mul_prod_erase P (fun k =>
+        realizationProbBehavior (β k) ((Terminal.decision a sub).seq k)) hj,
+      prod_congr rfl hother, Terminal.seq_decision_self, realizationProbBehavior_cons]
+    ring
+
 /-- Sequence-factor decomposition of `terminalProbBehavior`. -/
 theorem terminalProbBehavior_eq [Fintype ι] [DecidableEq ι]
     (β : ∀ i, ∀ h : H i, Act i h → ℝ) :
     ∀ {T : ExtensiveTree ι H Act} (z : Terminal T),
       terminalProbBehavior β z =
-        z.chanceWeight * ∏ i, realizationProbBehavior (β i) (z.seq i)
-  | .leaf _, .leaf => by simp
-  | @ExtensiveTree.chance _ _ _ _ _ prob _ _, .chance c sub => by
-    simp [terminalProbBehavior_chance, terminalProbBehavior_eq β sub, mul_assoc]
-  | .decision j h _, .decision a sub => by
-    have hother (k : ι) (hk : k ∈ univ.erase j) :
-        realizationProbBehavior (β k) ((Terminal.decision a sub).seq k) =
-          realizationProbBehavior (β k) (sub.seq k) := by simp [(ne_of_mem_erase hk).symm]
-    rw [terminalProbBehavior, terminalProbBehavior_eq β sub, Terminal.chanceWeight,
-      ← mul_prod_erase univ _ (mem_univ j), ← mul_prod_erase univ (fun k =>
-        realizationProbBehavior (β k) ((Terminal.decision a sub).seq k)) (mem_univ j),
-      prod_congr rfl hother, Terminal.seq_decision_self, realizationProbBehavior_cons]
-    ring
+        z.chanceWeight * ∏ i, realizationProbBehavior (β i) (z.seq i) := by
+  intro T z
+  exact terminalProbBehavior_eq_prod univ β z (by simp)
 
 /-- Sequence-factor decomposition of `terminalProbMixed`. -/
 theorem terminalProbMixed_eq [Fintype ι] [DecidableEq ι] [∀ i, Fintype (H i)]

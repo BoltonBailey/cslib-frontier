@@ -67,7 +67,7 @@ of perfect matchings) enter only through the truth of `x_i`:
 eight-variable graph `witness8` meets the hypotheses with `r = 1` and `L = 4`. A closed
 instance shows that all the hypotheses of the headline hold together.
 
-The transport results start from an equilibrium. For finitely many players,
+The transport results start from an equilibrium.
 `Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_add_le_one` obtains one
 from `Extensive.exists_isBehaviorNash` and bounds the sum of the two reporting probabilities.
 
@@ -983,7 +983,7 @@ here. The deviations of `Protocol.exists_iso_target_subtrees` and of
 The theorem starts from an equilibrium and returns one with the same report probabilities at
 every target except `¬x_i`, where the reports take the input's distribution after `x_i`. The
 caller supplies the particular equilibrium whose report probabilities are to be preserved.
-The theorem applies to any type of players. With finitely many players,
+The theorem applies to any type of players.
 `Extensive.exists_isBehaviorNash` supplies an equilibrium. The example with `askOnce` on
 `witness8` below gives an explicit equilibrium and shows that the hypotheses hold together. -/
 theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq [Fintype κ] {r L : ℕ}
@@ -1014,9 +1014,10 @@ Sections 3.3 and 3.6): under the hypotheses of
 users ask `x_i`, from a behavior Nash equilibrium there is a behavior Nash equilibrium at which the
 distribution of reports after `¬x_i` is the distribution after `x_i`. This is the form in which the
 source ends Section 3.3. If users never ask `x_i`, the strategies after `¬x_i` are carried to the
-subtree after `x_i`, which then carries no weight. This result takes an equilibrium as input
-because it allows any type of players, and `Extensive.exists_isBehaviorNash` requires finitely
-many. -/
+subtree after `x_i`, which then carries no weight. This result takes an equilibrium as input,
+as `Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq` does;
+`Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_add_le_one` supplies one from
+`Extensive.exists_isBehaviorNash`. -/
 theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_false_eq_true [Fintype κ]
     {r L : ℕ} (hr : 1 ≤ r)
     (h1 : ∀ C : Finset κ, #C ≤ r → #(parityBoundary (fun c => {i | G c i}) C) ≠ 1)
@@ -1149,7 +1150,7 @@ theorem det_parityCoeffMatrix_ne_zero_iff_odd {V : Type*} [Fintype V] [Decidable
   simp only [hterm]
 
 
-/-! ### A numerical bound for finite player sets -/
+/-! ### A numerical bound -/
 
 /-- A step toward #17396 for a given graph. Under the two boundary conditions, a perfect
 information protocol using at most `L` arguments after `x_i` (including the target) has a behavior
@@ -1157,7 +1158,7 @@ Nash equilibrium with identical report laws after the two opposite targets. At t
 the probability of reporting `1` after `x_i` and that of reporting `0` after its negation sum to
 at most one. The claim about the reports does not require that the all-true solution be unique. -/
 theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_add_le_one
-    [Fintype κ] [Finite ι] {r L : ℕ} (hr : 1 ≤ r)
+    [Fintype κ] {r L : ℕ} (hr : 1 ≤ r)
     (h1 : ∀ C : Finset κ, #C ≤ r → #(parityBoundary (fun c => {i | G c i}) C) ≠ 1)
     (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(parityBoundary (fun c => {i | G c i}) C))
     {P : Protocol ι Msg Str}
@@ -1185,7 +1186,7 @@ theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_add_le_on
 /-! ### The eight-variable witness -/
 
 -- With a unique all-true solution the two terms are probabilities of correct answers.
-example [Finite ι] {P : Protocol ι Msg Str}
+example {P : Protocol ι Msg Str}
     (hP : P.IsPerfectInformation) {i : Fin 8}
     (hlen : ∀ z : Terminal (P.treeFrom (parityCNF witness8 true) P.depth
         (rootState (some (i, true)))),

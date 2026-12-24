@@ -38,7 +38,7 @@ information and chance nodes ([vonStengel2007], Section 3.8, pp. 68–69):
 * **Existence of subgame-perfect equilibria** (`exists_isBehaviorSPE`; a step after Selten's
   theorem, [vonStengel2007], §3.8 & §3.12, not checked against the source, #7789): every finite
   extensive-form game with perfect recall admits a behavioral subgame-perfect equilibrium, for
-  information-set types of any size.
+  player and information-set types of any size.
 * **Perfect-information specialization** (`PerfectInfoTree.toExtensiveTree_isSubgameRoot`,
   `PerfectInfoTree.isBehaviorSPE_iff_toExtensiveTree_isBehaviorSPE`, [vonStengel2007], §3.8, p. 69):
   every node of an embedded `PerfectInfoTree` is a subgame root, and `ExtensiveTree.IsBehaviorSPE`
@@ -1246,8 +1246,8 @@ theorem ExtensiveTree.isBehaviorSPE_subgamePerfectSolve [DecidableEq ι] [∀ i 
 (Selten 1975; [vonStengel2007], Section 3.8, Algorithm 3.9, pp. 68–69), not registered as that
 result: this statement has not been checked against the sources (#7789). Every finite
 extensive-form game with perfect recall admits a behavioral subgame-perfect equilibrium, for
-information-set types of any size. -/
-theorem ExtensiveTree.exists_isBehaviorSPE [Finite ι] [DecidableEq ι]
+player and information-set types of any size. -/
+theorem ExtensiveTree.exists_isBehaviorSPE [DecidableEq ι]
     [∀ i h, Fintype (Act i h)] [∀ i h, Nonempty (Act i h)]
     {T : ExtensiveTree ι H Act} (hpr : ∀ i, T.PerfectRecall i) :
     ∃ β : ∀ i, ∀ h : H i, Act i h → ℝ, T.IsBehaviorSPE β := by
