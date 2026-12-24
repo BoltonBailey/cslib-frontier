@@ -62,7 +62,8 @@ namespace Cslib.Incidence
 /-! ### `d`-dimensional affine hyperplanes and pure-math `SatisfiesIncidenceBound` -/
 
 /-- Affine hyperplane `{x : Fin d → ℝ | ∑ c, normal c * x c = rhs}` in `ℝ^d`
-(note: degenerate `normal = 0` tuples are permitted by this representation). -/
+(note: this raw pair representation permits degenerate `normal = 0` tuples and does not identify
+nonzero scalar multiples `(c • normal, c * rhs)` defining the same geometric hyperplane). -/
 structure AffineHyperplane (d : ℕ) where
   /-- Normal vector in `ℝ^d`. -/
   normal : Fin d → ℝ
@@ -99,6 +100,20 @@ theorem AffineLineR2.toHyperplane_injective : Function.Injective AffineLineR2.to
       simpa [toHyperplane] using congrFun (congrArg AffineHyperplane.normal h) 1
     exact absurd h1 zero_ne_one
   · exact congrArg AffineLineR2.vert (congrArg AffineHyperplane.rhs h)
+
+/-- Every embedded `AffineLineR2` has a nonzero hyperplane normal vector. -/
+theorem AffineLineR2.toHyperplane_normal_ne_zero (ℓ : AffineLineR2) :
+    ℓ.toHyperplane.normal ≠ 0 := by
+  cases ℓ with
+  | nonvert m c =>
+    intro h
+    exact one_ne_zero (by
+      simpa only [toHyperplane, Matrix.cons_val_one, Matrix.cons_val_zero, Pi.zero_apply] using
+        congrFun h 1)
+  | vert x₀ =>
+    intro h
+    exact one_ne_zero (by
+      simpa only [toHyperplane, Matrix.cons_val_zero, Pi.zero_apply] using congrFun h 0)
 
 /-- Hyperplane containment under `toHyperplane` and `toR2Vec` matches `AffineLineR2.Contains`. -/
 theorem AffineLineR2.toHyperplane_contains_iff (ℓ : AffineLineR2) (p : ℝ × ℝ) :

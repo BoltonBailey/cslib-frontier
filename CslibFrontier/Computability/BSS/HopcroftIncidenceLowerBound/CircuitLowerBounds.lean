@@ -15,8 +15,6 @@ public import CslibFrontier.Computability.Circuit.SumOfTerms.Coverage
 public import CslibFrontier.Computability.BSS.HopcroftIncidenceLowerBound.IncidenceGeometry
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Combinatorics.SimpleGraph.Acyclic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -31,7 +29,8 @@ circuit models:
    `lineSemigroupRange_tradeoff_r2`):** converts any `SatisfiesIncidenceBound` premise in `ℝ^d`
    into a space–query lower bound under `SumOfTerms.supportInterpretation` (distinct from
    orthogonal range searching), yielding unconditional `s * q ^ 3 = Ω(n ^ 2)` in `ℝ²` (with
-   `(P, H)` chosen after `(n, q)`).
+   `n`-point configuration `P : Fin n ↪ ℝ × ℝ` and `m`-line family `L : Fin m ↪ AffineLineR2`
+   chosen after `(n, q)`, `m ≤ n ^ 2`, and every line meeting `P`).
 2. **Unbounded-depth `Cslib.Circuits.Monotone` OR-circuit lower bounds (`andCost = 0`):**
    `monotone_orCost_ge_of_k22Free`, `monotone_orCost_ge_incidence_sub_lines`, and
    `monotone_orCost_ge_elekes` show that every AND-free (rectifier) monotone circuit computing a
@@ -397,19 +396,23 @@ theorem hyperplaneSemigroupRange_tradeoff_of_incidenceBound {d n m s B : ℕ}
 
 /-- **Unconditional `s * q ^ 3 = Ω(n ^ 2)` Point-on-Line Incidence Semigroup Space–Query Tradeoff
 in `ℝ²`:** for every `n, q : ℕ` with `1 ≤ q` and `2 * (1024 * q) ^ 2 ≤ n`, there exists an
-explicit `n`-point configuration `P` and `m`-line family `H` in `ℝ²` (chosen after `(n, q)`) such
-that every faithful `s`-cell, `q`-query `SumOfTerms.supportInterpretation` scheme computing each
-line's incident point set (point-on-line incidence queries, not orthogonal range searching)
-satisfies `n ^ 2 ≤ 512 * 1024 ^ 3 * s * q ^ 3`. -/
+explicit `n`-point configuration `P : Fin n ↪ ℝ × ℝ` and `m`-line family `L : Fin m ↪ AffineLineR2`
+(genuine, geometrically distinct planar lines, chosen after `(n, q)`) satisfying `m ≤ n ^ 2` and
+non-empty point incidence `∀ j, ∃ i, (L j).Contains (P i)` such that every faithful `s`-cell,
+`q`-query `SumOfTerms.supportInterpretation` scheme computing each line's incident point set
+(point-on-line incidence queries, not orthogonal range searching) satisfies
+`n ^ 2 ≤ 512 * 1024 ^ 3 * s * q ^ 3`. -/
 theorem lineSemigroupRange_tradeoff_r2 {n q : ℕ} (hq : 1 ≤ q) (hn : 2 * (1024 * q) ^ 2 ≤ n) :
-    ∃ (P : Fin n ↪ Fin 2 → ℝ) (m : ℕ) (H : Fin m ↪ AffineHyperplane 2),
+    ∃ (P : Fin n ↪ ℝ × ℝ) (m : ℕ) (L : Fin m ↪ AffineLineR2),
+      m ≤ n ^ 2 ∧
+      (∀ j : Fin m, ∃ i : Fin n, (L j).Contains (P i)) ∧
       ∀ (s : ℕ) (cells : Fin s → Finset (Fin n))
         (queries : Fin m → Circuit (SumOfTerms.signature (Fin s)) 0 1),
         (∀ j : Fin m, (queries j).program.cost SumOfTerms.termCost ≤ q) →
         (∀ j : Fin m,
           (queries j).Computes (SumOfTerms.supportInterpretation cells)
             (fun _ _ => open scoped Classical in
-              Finset.univ.filter fun i : Fin n => (H j).Contains (P i))) →
+              Finset.univ.filter fun i : Fin n => (L j).Contains (P i))) →
         n ^ 2 ≤ 512 * 1024 ^ 3 * s * q ^ 3 := by
   classical
   set a := 1024 * q
@@ -420,11 +423,9 @@ theorem lineSemigroupRange_tradeoff_r2 {n q : ℕ} (hq : 1 ≤ q) (hn : 2 * (102
   have hcore_le : 2 * a ^ 2 * b ≤ n := Nat.mul_div_le n (2 * a ^ 2)
   have hn_le : n ≤ 4 * a ^ 2 * b := by
     have hlt : n < 2 * a ^ 2 * (b + 1) := by
-      have h1 := Nat.lt_mul_div_succ n ha2_pos
-      simpa only [mul_comm (n / (2 * a ^ 2) + 1)] using h1
+      simpa only [mul_comm (n / (2 * a ^ 2) + 1)] using Nat.lt_mul_div_succ n ha2_pos
     have hb1 : b + 1 ≤ 2 * b := by omega
     nlinarith
-  -- Phase 1: Embed `elekesRectPoints a b` padded to `n` points and `elekesRectLines a b`
   let ptR2 : Fin n → ℝ × ℝ := fun i =>
     if hi : i.val < 2 * a ^ 2 * b then elekesRectPointsEmb a b ⟨i.val, hi⟩
     else ((-1 : ℝ), ((a * b + (i.val - 2 * a ^ 2 * b) : ℕ) : ℝ))
@@ -432,37 +433,17 @@ theorem lineSemigroupRange_tradeoff_r2 {n q : ℕ} (hq : 1 ≤ q) (hn : 2 * (102
     intro i₁ i₂ heq
     dsimp only [ptR2] at heq
     split_ifs at heq with h1 h2 h2
-    · have hfin := (elekesRectPointsEmb a b).injective heq
-      exact Fin.ext (Fin.mk.inj hfin)
-    · exfalso
-      have hx := (Prod.ext_iff.mp heq).left
+    · exact Fin.ext (Fin.mk.inj ((elekesRectPointsEmb a b).injective heq))
+    · have hx := (Prod.ext_iff.mp heq).left
       have hnn : (0 : ℝ) ≤ (elekesRectPointsEmb a b ⟨i₁.val, h1⟩).fst := Nat.cast_nonneg _
       linarith
-    · exfalso
-      have hx := (Prod.ext_iff.mp heq).left
+    · have hx := (Prod.ext_iff.mp heq).left
       have hnn : (0 : ℝ) ≤ (elekesRectPointsEmb a b ⟨i₂.val, h2⟩).fst := Nat.cast_nonneg _
       linarith
-    · rcases Prod.ext_iff.mp heq with ⟨_, hy⟩
-      have hy' := Nat.cast_injective hy
+    · have hy' := Nat.cast_injective (Prod.ext_iff.mp heq).right
       exact Fin.ext (by omega)
-  let P : Fin n ↪ Fin 2 → ℝ :=
-    ⟨fun i => toR2Vec (ptR2 i), toR2Vec_injective.comp hptR2_inj⟩
+  let ptEmb : Fin n ↪ ℝ × ℝ := ⟨ptR2, hptR2_inj⟩
   let lineR2 : Fin (a * b ^ 2) ↪ AffineLineR2 := elekesRectLinesEmb a b
-  let H : Fin (a * b ^ 2) ↪ AffineHyperplane 2 :=
-    ⟨fun j => (lineR2 j).toHyperplane, AffineLineR2.toHyperplane_injective.comp lineR2.injective⟩
-  refine ⟨P, a * b ^ 2, H, ?_⟩
-  intro s cells queries hq_bound hcomp
-  -- Phase 2: Verify `SatisfiesIncidenceBound`, line degree `= a`, and total incidences
-  have hP_img : Finset.univ.map P = (Finset.univ.image ptR2).image toR2Vec := by
-    ext x
-    simp [P]
-  have hH_img : Finset.univ.map H = (Finset.univ.image lineR2).image AffineLineR2.toHyperplane := by
-    ext h
-    simp [H]
-  have hinc_bound : SatisfiesIncidenceBound (Finset.univ.map P) (Finset.univ.map H)
-      (2 / 3 : ℝ) (2 / 3 : ℝ) 4 := by
-    rw [hP_img, hH_img]
-    exact satisfiesIncidenceBound_r2_of_szemerediTrotter _ _
   have hpad_miss : ∀ (i : Fin n) (j : Fin (a * b ^ 2)), ¬ (i.val < 2 * a ^ 2 * b) →
       ¬ (lineR2 j).Contains (ptR2 i) := by
     intro i j hi hcont
@@ -471,34 +452,26 @@ theorem lineSemigroupRange_tradeoff_r2 {n q : ℕ} (hq : 1 ≤ q) (hn : 2 * (102
     set uv := finProdFinEquiv.symm (j.cast (by ring : a * b ^ 2 = b * (a * b)))
     change (AffineLineR2.nonvert (uv.fst.val : ℝ) (uv.snd.val : ℝ)).Contains _ at hcont
     rw [AffineLineR2.contains_nonvert_iff] at hcont
-    have hu_nn : (0 : ℝ) ≤ (uv.fst.val : ℝ) := Nat.cast_nonneg _
-    have hv_r : (uv.snd.val : ℝ) < ((a * b : ℕ) : ℝ) := Nat.cast_lt.mpr uv.snd.isLt
-    have hy_ge : ((a * b : ℕ) : ℝ) ≤ ((a * b + (i.val - 2 * a ^ 2 * b) : ℕ) : ℝ) :=
-      Nat.cast_le.mpr (Nat.le_add_right _ _)
-    linarith
-  have hline_mem_rect : ∀ j : Fin (a * b ^ 2), lineR2 j ∈ elekesRectLines a b := fun j => by
-    rw [← map_elekesRectLinesEmb a b]
-    exact Finset.mem_map.mpr ⟨j, Finset.mem_univ j, rfl⟩
+    linarith [(Nat.cast_nonneg _ : (0 : ℝ) ≤ (uv.fst.val : ℝ)),
+      (Nat.cast_lt.mpr uv.snd.isLt : (uv.snd.val : ℝ) < ((a * b : ℕ) : ℝ)),
+      (Nat.cast_le.mpr (Nat.le_add_right _ _) :
+        ((a * b : ℕ) : ℝ) ≤ ((a * b + (i.val - 2 * a ^ 2 * b) : ℕ) : ℝ))]
   have hline_card_eq : ∀ j : Fin (a * b ^ 2),
-      (Finset.univ.filter fun i : Fin n => (H j).Contains (P i)).card = a := by
+      (Finset.univ.filter fun i : Fin n => (lineR2 j).Contains (ptEmb i)).card = a := by
     intro j
-    have hbij : (Finset.univ.filter fun i : Fin n => (H j).Contains (P i)).card =
+    have hbij : (Finset.univ.filter fun i : Fin n => (lineR2 j).Contains (ptR2 i)).card =
         ((elekesRectPoints a b).filter fun p => (lineR2 j).Contains p).card := by
-      refine Finset.card_bij (fun i _ => ptR2 i) ?_ ?_ ?_
+      refine Finset.card_bij (fun i _ => ptR2 i) ?_ (fun _ _ _ _ h => hptR2_inj h) ?_
       · intro i hi
         rw [Finset.mem_filter] at hi ⊢
-        have hcont : (lineR2 j).Contains (ptR2 i) :=
-          (AffineLineR2.toHyperplane_contains_iff (lineR2 j) (ptR2 i)).mp hi.right
         have hlt : i.val < 2 * a ^ 2 * b := by
           by_contra hge
-          exact hpad_miss i j hge hcont
-        refine ⟨?_, hcont⟩
+          exact hpad_miss i j hge hi.right
+        refine ⟨?_, hi.right⟩
         rw [← map_elekesRectPointsEmb a b]
         dsimp only [ptR2]
         rw [dite_eq_left_of_eq_true (eq_true hlt)]
         exact Finset.mem_map.mpr ⟨⟨i.val, hlt⟩, Finset.mem_univ _, rfl⟩
-      · intro _ _ _ _ h
-        exact hptR2_inj h
       · intro p hp
         rw [Finset.mem_filter, ← map_elekesRectPointsEmb a b] at hp
         rcases Finset.mem_map.mp hp.left with ⟨idx, _, rfl⟩
@@ -506,60 +479,75 @@ theorem lineSemigroupRange_tradeoff_r2 {n q : ℕ} (hq : 1 ≤ q) (hn : 2 * (102
         have hpt : ptR2 i = elekesRectPointsEmb a b idx := by
           dsimp only [ptR2, i]
           rw [dite_eq_left_of_eq_true (eq_true idx.isLt)]
-        refine ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, hpt⟩
-        change (lineR2 j).toHyperplane.Contains (toR2Vec (ptR2 i))
-        rw [AffineLineR2.toHyperplane_contains_iff, hpt]
-        exact hp.right
-    rw [hbij, elekesRect_line_card a b (hline_mem_rect j)]
+        exact ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hpt.symm ▸ hp.right⟩, hpt⟩
+    exact hbij.trans (elekesRect_line_card a b <| by
+      rw [← map_elekesRectLinesEmb a b]
+      exact Finset.mem_map.mpr ⟨j, Finset.mem_univ j, rfl⟩)
+  have hm_le : a * b ^ 2 ≤ n ^ 2 :=
+    calc a * b ^ 2 = 1 * (a * b ^ 2) := (one_mul _).symm
+      _ ≤ 4 * a ^ 3 * (a * b ^ 2) :=
+        Nat.mul_le_mul_right _ (by have := Nat.one_le_pow 3 a ha_pos; omega)
+      _ = (2 * a ^ 2 * b) ^ 2 := by ring
+      _ ≤ n ^ 2 := Nat.pow_le_pow_left hcore_le 2
+  have hnonempty : ∀ j : Fin (a * b ^ 2), ∃ i : Fin n, (lineR2 j).Contains (ptEmb i) := fun j =>
+    let ⟨i, hi⟩ := Finset.card_pos.mp
+      ((hline_card_eq j).symm ▸ Nat.lt_of_lt_of_le Nat.zero_lt_one ha_pos)
+    ⟨i, (Finset.mem_filter.mp hi).2⟩
+  refine ⟨ptEmb, a * b ^ 2, lineR2, hm_le, hnonempty, ?_⟩
+  intro s cells queries hq_bound hcomp
+  let P : Fin n ↪ Fin 2 → ℝ := ⟨fun i => toR2Vec (ptR2 i), toR2Vec_injective.comp hptR2_inj⟩
+  let H : Fin (a * b ^ 2) ↪ AffineHyperplane 2 :=
+    ⟨fun j => (lineR2 j).toHyperplane, AffineLineR2.toHyperplane_injective.comp lineR2.injective⟩
+  have hcontains : ∀ (j : Fin (a * b ^ 2)) (i : Fin n),
+      (H j).Contains (P i) ↔ (lineR2 j).Contains (ptEmb i) :=
+    fun j i => AffineLineR2.toHyperplane_contains_iff (lineR2 j) (ptR2 i)
+  have hinc_bound : SatisfiesIncidenceBound (Finset.univ.map P) (Finset.univ.map H)
+      (2 / 3 : ℝ) (2 / 3 : ℝ) 4 := by
+    have hP_img : Finset.univ.map P = (Finset.univ.image ptR2).image toR2Vec := by
+      rw [Finset.image_image, Finset.map_eq_image]
+      rfl
+    have hH_img : Finset.univ.map H =
+        (Finset.univ.image lineR2).image AffineLineR2.toHyperplane := by
+      rw [Finset.image_image, Finset.map_eq_image]
+      rfl
+    rw [hP_img, hH_img]
+    exact satisfiesIncidenceBound_r2_of_szemerediTrotter _ _
+  have hline_card_H : ∀ j : Fin (a * b ^ 2),
+      (Finset.univ.filter fun i : Fin n => (H j).Contains (P i)).card = a := fun j => by
+    simpa only [hcontains] using hline_card_eq j
   have hinc_eq : incidenceIdxCount P H = a ^ 2 * b ^ 2 := by
     unfold incidenceIdxCount
     rw [Finset.card_filter, Finset.sum_product, Finset.sum_comm]
     have h1 : ∑ j : Fin (a * b ^ 2), ∑ i : Fin n, (if (H j).Contains (P i) then 1 else 0) =
-        ∑ _j : Fin (a * b ^ 2), a := by
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [← Finset.card_filter, hline_card_eq j]
+        ∑ _j : Fin (a * b ^ 2), a :=
+      Finset.sum_congr rfl fun j _ => by rw [← Finset.card_filter, hline_card_H j]
     rw [h1, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
     ring
-  -- Phase 3: Apply the general semigroup tradeoff and solve for `s * q ^ 3`
   have htrade := hyperplaneSemigroupRange_tradeoff_of_incidenceBound (B := a)
     (by norm_num : (2 / 3 : ℝ) < 1) (by norm_num : (2 / 3 : ℝ) < 1)
-    (by norm_num : (0 : ℝ) < 4) hinc_bound (fun j => (hline_card_eq j).le) cells queries hcomp
+    (by norm_num : (0 : ℝ) < 4) hinc_bound (fun j => (hline_card_H j).le) cells queries
+    (fun j => by simpa only [hcontains] using hcomp j)
   rw [hinc_eq] at htrade
-  have hpow : (2 * (4 : ℝ)) ^ (1 / (1 - (2 / 3 : ℝ))) = 512 := by
-    calc (2 * (4 : ℝ)) ^ (1 / (1 - (2 / 3 : ℝ)))
-        = (2 * (4 : ℝ)) ^ ((3 : ℕ) : ℝ) := by norm_num
-      _ = (2 * (4 : ℝ)) ^ (3 : ℕ) := Real.rpow_natCast _ 3
-      _ = 512 := by norm_num
   have hmax : max (4 * (4 : ℝ)) ((2 * (4 : ℝ)) ^ (1 / (1 - (2 / 3 : ℝ)))) = 512 := by
-    rw [hpow]
+    rw [show (1 / (1 - (2 / 3 : ℝ))) = ((3 : ℕ) : ℝ) by norm_num, Real.rpow_natCast]
     norm_num
   rw [hmax] at htrade
   have hsum_q : ∑ j : Fin (a * b ^ 2), (queries j).program.cost SumOfTerms.termCost ≤
-      a * b ^ 2 * q := by
-    calc ∑ j : Fin (a * b ^ 2), (queries j).program.cost SumOfTerms.termCost
-        ≤ ∑ _j : Fin (a * b ^ 2), q := Finset.sum_le_sum fun j _ => hq_bound j
-      _ = a * b ^ 2 * q := by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-  have hsum_qr : ((∑ j : Fin (a * b ^ 2),
-      (queries j).program.cost SumOfTerms.termCost : ℕ) : ℝ) ≤ (a * b ^ 2 * q : ℕ) :=
-    Nat.cast_le.mpr hsum_q
-  have hineq_r : ((a ^ 2 * b ^ 2 : ℕ) : ℝ) ≤
-      16 * (a : ℝ) * (s : ℝ) + 512 * ((a * b ^ 2 * q : ℕ) : ℝ) := by linarith
+      a * b ^ 2 * q :=
+    (Finset.sum_le_sum fun j _ => hq_bound j).trans (by
+      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul])
   have hineq_nat : a ^ 2 * b ^ 2 ≤ 16 * a * s + 512 * (a * b ^ 2 * q) := by
-    exact_mod_cast hineq_r
-  have hhalf : 512 * (a * b ^ 2 * q) * 2 = a ^ 2 * b ^ 2 := by
-    dsimp only [a]
-    ring
-  have hab2_le : a * b ^ 2 ≤ 32 * s := by
-    have h1 : a * (a * b ^ 2) ≤ a * (32 * s) := by nlinarith
-    exact Nat.le_of_mul_le_mul_left h1 (by omega)
-  calc n ^ 2
-      ≤ (4 * a ^ 2 * b) ^ 2 := Nat.pow_le_pow_left hn_le 2
+    exact_mod_cast (by linarith [Nat.cast_le (α := ℝ).mpr hsum_q] :
+      ((a ^ 2 * b ^ 2 : ℕ) : ℝ) ≤ 16 * (a : ℝ) * (s : ℝ) + 512 * ((a * b ^ 2 * q : ℕ) : ℝ))
+  have hhalf : 512 * (a * b ^ 2 * q) * 2 = a ^ 2 * b ^ 2 :=
+    show 512 * (1024 * q * b ^ 2 * q) * 2 = (1024 * q) ^ 2 * b ^ 2 by ring
+  have hab2_le : a * b ^ 2 ≤ 32 * s :=
+    Nat.le_of_mul_le_mul_left (by nlinarith : a * (a * b ^ 2) ≤ a * (32 * s)) (by omega)
+  calc n ^ 2 ≤ (4 * a ^ 2 * b) ^ 2 := Nat.pow_le_pow_left hn_le 2
     _ = 16 * a ^ 3 * (a * b ^ 2) := by ring
     _ ≤ 16 * a ^ 3 * (32 * s) := Nat.mul_le_mul_left _ hab2_le
-    _ = 512 * 1024 ^ 3 * s * q ^ 3 := by
-        dsimp only [a]
-        ring
+    _ = 512 * 1024 ^ 3 * s * q ^ 3 :=
+      show 16 * (1024 * q) ^ 3 * (32 * s) = 512 * 1024 ^ 3 * s * q ^ 3 by ring
 
 /-! ### Section 2: Unbounded-depth canonical `Monotone` OR-circuit lower bound (`andCost = 0`) -/
 

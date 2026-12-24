@@ -419,4 +419,70 @@ theorem monotone_orCost_sharp_witness :
   refine ⟨P, L, c, hand, hor, ?_, hlb, hcomp⟩
   rw [hinc2]
 
+/-- Non-vacuity witness for `lineSemigroupRange_tradeoff_r2` at `q = 1`, `n = 2 * 1024 ^ 2`:
+certifies the singleton-per-line `s = m` `SumOfTerms.supportInterpretation` scheme satisfies
+`8 ≤ s`, `m ≤ n ^ 2`, every line meets `P`, and all lines are distinct and non-degenerate. -/
+theorem lineSemigroupRange_tradeoff_r2_nonvacuous_witness :
+    ∃ (P : Fin (2 * 1024 ^ 2) ↪ ℝ × ℝ) (m : ℕ) (L : Fin m ↪ AffineLineR2),
+      8 ≤ m ∧
+      m ≤ (2 * 1024 ^ 2) ^ 2 ∧
+      (∀ j : Fin m, ∃ i : Fin (2 * 1024 ^ 2), (L j).Contains (P i)) ∧
+      (∀ j : Fin m, (L j).toHyperplane.normal ≠ 0) ∧
+      Function.Injective (fun j : Fin m => (L j).toHyperplane) := by
+  classical
+  obtain ⟨P, m, L, hm_le, hnonempty, htrade⟩ :=
+    lineSemigroupRange_tradeoff_r2 (n := 2 * 1024 ^ 2) (q := 1) le_rfl (by norm_num)
+  let cells : Fin m → Finset (Fin (2 * 1024 ^ 2)) :=
+    fun j => Finset.univ.filter fun i : Fin (2 * 1024 ^ 2) => (L j).Contains (P i)
+  let queries : Fin m → Cslib.Circuits.Circuit
+      (Cslib.Circuits.SumOfTerms.signature (Fin m)) 0 1 :=
+    fun j => ⟨Cslib.Circuits.Program.empty.gate ⟨.term j, Fin.elim0⟩, fun _ => .gate 0⟩
+  have hq_bound : ∀ j : Fin m,
+      (queries j).program.cost Cslib.Circuits.SumOfTerms.termCost ≤ 1 := fun _ => le_rfl
+  have hcomp : ∀ j : Fin m,
+      (queries j).Computes (Cslib.Circuits.SumOfTerms.supportInterpretation cells)
+        (fun _ _ => open scoped Classical in
+          Finset.univ.filter fun i : Fin (2 * 1024 ^ 2) => (L j).Contains (P i)) := by
+    intro j _
+    funext o
+    fin_cases o
+    rfl
+  have hlb := htrade m cells queries hq_bound hcomp
+  have hm8 : 8 ≤ m := by omega
+  exact ⟨P, m, L, hm8, hm_le, hnonempty,
+    fun j => (L j).toHyperplane_normal_ne_zero,
+    AffineLineR2.toHyperplane_injective.comp L.injective⟩
+
+/-- Negative boundary witness: both the degenerate zero-normal hyperplane `⟨![0, 0], 0⟩` and the
+non-normalized scalar multiple `⟨![0, 2], 0⟩` are excluded from
+`Set.range AffineLineR2.toHyperplane`. -/
+theorem degenerate_and_scaled_hyperplanes_notMem_range_toHyperplane :
+    (⟨![0, 0], 0⟩ : AffineHyperplane 2) ∉ Set.range AffineLineR2.toHyperplane ∧
+    (⟨![0, 2], 0⟩ : AffineHyperplane 2) ∉ Set.range AffineLineR2.toHyperplane := by
+  constructor
+  · rintro ⟨ℓ, hℓ⟩
+    cases ℓ with
+    | nonvert m c =>
+      have h1 : (1 : ℝ) = 0 := by
+        simpa only [AffineLineR2.toHyperplane, Matrix.cons_val_one, Matrix.cons_val_zero] using
+          congrFun (congrArg AffineHyperplane.normal hℓ) 1
+      norm_num at h1
+    | vert x₀ =>
+      have h0 : (1 : ℝ) = 0 := by
+        simpa only [AffineLineR2.toHyperplane, Matrix.cons_val_zero] using
+          congrFun (congrArg AffineHyperplane.normal hℓ) 0
+      norm_num at h0
+  · rintro ⟨ℓ, hℓ⟩
+    cases ℓ with
+    | nonvert m c =>
+      have h1 : (1 : ℝ) = 2 := by
+        simpa only [AffineLineR2.toHyperplane, Matrix.cons_val_one, Matrix.cons_val_zero] using
+          congrFun (congrArg AffineHyperplane.normal hℓ) 1
+      norm_num at h1
+    | vert x₀ =>
+      have h0 : (1 : ℝ) = 0 := by
+        simpa only [AffineLineR2.toHyperplane, Matrix.cons_val_zero] using
+          congrFun (congrArg AffineHyperplane.normal hℓ) 0
+      norm_num at h0
+
 end ConcreteWitnesses
