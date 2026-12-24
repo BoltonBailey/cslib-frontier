@@ -9,9 +9,12 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
+import CslibFrontier.Computability.Probabilistic.PPT.Dependent
+import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Protocols.Handshake.NoiseCompiler.Efficiency
+import CslibFrontier.Crypto.Protocols.Handshake.PQXDH.Efficiency
 import CslibFrontier.Crypto.Protocols.Handshake.PQXDH.Spec
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
@@ -49,10 +52,17 @@ Kernel-checked (`decide` / `decide +kernel` / `rfl`, zero `native_decide`) test 
    * Negative boundary witnesses: constant-group `¬ schnorrGroups.DDH` refutation via
      `PrimeOrderGroupFixture.not_ddh_const`, and fixed-group `IsPPTOn` brute-force collapse on
      `noisePatternIK`.
-
-Concrete odd-prime (`G = ZMod 7`) non-vacuity instantiations of the PQXDH security reductions and
-strict-PPT certificates live in
-`CslibFrontier.Crypto.Protocols.Handshake.PQXDH.Efficiency`.
+4. **Growing-parameter `schnorrGroups` Signal PQXDH efficiency & boundary witnesses**:
+   * Instantiates `PQXDHEncCtx schnorrGroups pqxdhSchnorrScheme` (zero
+     `ComputableInPolyTime.of_finite`) and certifies all 10 uniform `(1^n, d)` strict-PPT and
+     strict oracle-PPT PQXDH reduction certificates (including `DDHDistinguisher.IsPPT` with
+     `schnorrGroups.DDH` scoped strictly to the `Negligible` consequence, unary-linear reply cap
+     `p.secParam`, and `OracleCodec.run_functionOracle_toWord`), explicit `min` hybrid security
+     bounds (`pqxdh_hybrid_keyInd_adv_le` for all `useOPK : Bool`), bundle authentication,
+     omitted-signature MITM, and omitted-AD identity-misbinding witnesses.
+   * Negative boundary witnesses: fixed-group `ZMod 7` brute-force `IsPPTOn` collapse (paired with
+     constant-group `not_schnorrGroups_ddh_const_d23`) and constant-KDF hybrid
+     key-indistinguishability advantage `1 / 2`.
 -/
 
 -- This test module exports no public declarations.
@@ -1001,5 +1011,581 @@ theorem fixedGroup_ik_bruteForce_collapse (p : SchnorrParam) :
     hReal, hIdeal]
 
 end SchnorrNoiseWitness
+
+/-! ### 4. Growing-parameter `schnorrGroups` PQXDH efficiency and boundary witnesses -/
+
+section SchnorrPQXDHWitness
+
+open Cslib.Probability Turing.MultiTapeTM
+open Turing.MultiTapeTM.ComputableInPolyTime (encProd_mk encProd_fst encProd_snd
+  encSilentOption_some decide_eq_of_enc)
+open scoped ENNReal NNReal
+
+private noncomputable def pqxdhSchnorrScheme (p : SchnorrParam) :
+    PQXDHScheme (schnorrGroups.Carrier p.groupParameters) (schnorrGroups.order p.groupParameters)
+      (BitString p.secParam) (BitString p.secParam) (BitString p.secParam) (BitString p.secParam)
+      Unit Unit (Bool × List Bool) Bool (BitString p.secParam) (BitString p.secParam)
+      (schnorrGroups.Carrier p.groupParameters × schnorrGroups.Carrier p.groupParameters)
+      (BitString p.secParam ×
+        (schnorrGroups.Carrier p.groupParameters × schnorrGroups.Carrier p.groupParameters)) where
+  g := schnorrGroups.generator p.groupParameters
+  pqKem :=
+    { keyGen := pure (0, 0)
+      encaps := fun pk => do
+        let k ← $ᵗ BitString p.secParam
+        return (k + pk, k)
+      decaps := fun sk ct => some (ct + sk) }
+  sig :=
+    { keyGen := pure ((), ())
+      sign := fun _ m => pure m.1
+      verify := fun _ m σ => decide (σ = m.1) }
+  aead :=
+    { encrypt := fun k m ad _ => (k + m, ad)
+      decrypt := fun k ct ad _ => if ct.2 = ad then some (k + ct.1) else none }
+  encodeAD a b := (a, b)
+  encodeSPKMsg x := (false, schnorrGroups.encode p.groupParameters x)
+  encodePQPKMsg pk := (true, encBitString p.secParam pk)
+  hkdfCombine dh1 dh2 dh3 dh4 ssPQ :=
+    BitString.ofList p.secParam (schnorrGroups.encode p.groupParameters dh1) +
+    BitString.ofList p.secParam (schnorrGroups.encode p.groupParameters dh2) +
+    BitString.ofList p.secParam (schnorrGroups.encode p.groupParameters dh3) +
+    BitString.ofList p.secParam
+      (encSilentOption (schnorrGroups.encodeEmbedding p.groupParameters) dh4) +
+    ssPQ
+
+private theorem pqxdhSchnorr_kem_correct (p : SchnorrParam) :
+    (pqxdhSchnorrScheme p).pqKem.Correct := by
+  intro ⟨pk, sk⟩ hK ⟨ct, k⟩ hE
+  simp only [pqxdhSchnorrScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hK
+  obtain ⟨rfl, rfl⟩ := hK
+  simp only [pqxdhSchnorrScheme, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.mem_support_pure_iff, Prod.mk.injEq] at hE
+  obtain ⟨r, _, rfl, rfl⟩ := hE
+  simp [pqxdhSchnorrScheme]
+
+private theorem pqxdhSchnorr_sig_correct (p : SchnorrParam) :
+    (pqxdhSchnorrScheme p).sig.Correct := by
+  intro ⟨_, _⟩ _ m σ hS
+  simp only [pqxdhSchnorrScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hS
+  simp [pqxdhSchnorrScheme, hS]
+
+private theorem pqxdhSchnorr_aead_correct (p : SchnorrParam) :
+    (pqxdhSchnorrScheme p).aead.Correct :=
+  fun _ _ _ _ => by simp [pqxdhSchnorrScheme]
+
+private theorem pqxdhSchnorr_aead_adCheck (p : SchnorrParam) :
+    ∀ k m ad₁ ad₂ n, ad₁ ≠ ad₂ →
+      (pqxdhSchnorrScheme p).aead.decrypt k
+        ((pqxdhSchnorrScheme p).aead.encrypt k m ad₁ n) ad₂ n = none :=
+  fun _ _ _ _ _ hne => by simp [pqxdhSchnorrScheme, hne]
+
+private theorem isPPTOn_pqxdhSchnorrKEMKeyGen :
+    IsPPTOn (encHandshakeParam schnorrGroups) encBits
+      (fun p => encProd (encBitString p.secParam) (encBitString p.secParam) <$>
+        (pqxdhSchnorrScheme p).pqKem.keyGen) := by
+  have hzero : ComputableInPolyTime
+      (fun p : SchnorrParam => encBitString p.secParam (0 : BitString p.secParam))
+      (encHandshakeParam schnorrGroups) encBits :=
+    ((ComputableInPolyTime.bitsReplicate false).comp
+      (encHandshakeParam_secParam_polyTime schnorrGroups .id')).of_enc_eq fun p => by
+        change List.ofFn (fun _ : Fin p.secParam => false) = List.replicate p.secParam false
+        exact List.ofFn_const _ _
+  exact (encProd_mk hzero hzero).isPPTOn.congr fun _ => by
+    simp only [pqxdhSchnorrScheme, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+
+private theorem isPPTOn_pqxdhSchnorrKEMEncaps :
+    IsPPTOn (encParamInput schnorrGroups (fun p => BitString p.secParam)
+        (fun p => encBitString p.secParam)) encBits
+      (fun x => encProd (encBitString x.param.secParam) (encBitString x.param.secParam) <$>
+        (pqxdhSchnorrScheme x.param).pqKem.encaps x.val) := by
+  have hp0 := encParamInput_param_polyTime schnorrGroups (fun p => BitString p.secParam)
+    (fun p => encBitString p.secParam) .id'
+  have hpk0 := encParamInput_val_polyTime schnorrGroups (fun p => BitString p.secParam)
+    (fun p => encBitString p.secParam) .id'
+  have hunif : IsPPTOn (encParamInput schnorrGroups (fun p => BitString p.secParam)
+      (fun p => encBitString p.secParam)) encBits
+      (fun x => encBitString x.param.secParam <$> ProbComp.uniform (BitString x.param.secParam)) :=
+    (ComputableInPolyTime.uniformBitString
+      (encHandshakeParam_secParam_polyTime schnorrGroups .id')).preprocess hp0
+  refine (IsPPTOn.dbind (second := fun x k =>
+      pure (encProd (encBitString x.param.secParam) (encBitString x.param.secParam)
+        (k + x.val, k))) hunif fun s1 hk =>
+    (encProd_mk ((ComputableInPolyTime.bitsZipWithInput Bool.xor hk (hpk0.comp s1)).of_enc_eq
+      fun _ => by
+        simp only [encBits_apply, encBitString_apply, Function.comp_apply,
+          Cslib.BitString.ofFn_add])
+      hk).isPPTOn).congr fun _ => ?_
+  simp only [pqxdhSchnorrScheme, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.map_bind, PMF.pure_map]
+
+private theorem computable_pqxdhSchnorrKEMDecaps :
+    ComputableInPolyTime
+      (fun x : ParamInput schnorrGroups (fun p => BitString p.secParam × BitString p.secParam) =>
+        encSilentOption (encBitString x.param.secParam)
+          ((pqxdhSchnorrScheme x.param).pqKem.decaps x.val.1 x.val.2))
+      (encParamInput schnorrGroups (fun p => BitString p.secParam × BitString p.secParam)
+        (fun p => encProd (encBitString p.secParam) (encBitString p.secParam)))
+      encBits := by
+  have hv := encParamInput_val_polyTime schnorrGroups
+    (fun p => BitString p.secParam × BitString p.secParam)
+    (fun p => encProd (encBitString p.secParam) (encBitString p.secParam)) .id'
+  exact encSilentOption_some ((ComputableInPolyTime.bitsZipWithInput Bool.xor
+    (encProd_snd hv) (encProd_fst hv)).of_enc_eq fun _ => by
+      simp only [encBits_apply, encBitString_apply, Cslib.BitString.ofFn_add])
+
+private theorem computable_pqxdhSchnorrHKDF :
+    ComputableInPolyTime
+      (fun x : ParamInput schnorrGroups (fun p =>
+        schnorrGroups.Carrier p.groupParameters × schnorrGroups.Carrier p.groupParameters ×
+          schnorrGroups.Carrier p.groupParameters ×
+          Option (schnorrGroups.Carrier p.groupParameters) × BitString p.secParam) =>
+        encBitString x.param.secParam
+          ((pqxdhSchnorrScheme x.param).hkdfCombine
+            x.val.1 x.val.2.1 x.val.2.2.1 x.val.2.2.2.1 x.val.2.2.2.2))
+      (encParamInput schnorrGroups _ (fun p =>
+        encProd (schnorrGroups.encodeEmbedding p.groupParameters)
+          (encProd (schnorrGroups.encodeEmbedding p.groupParameters)
+            (encProd (schnorrGroups.encodeEmbedding p.groupParameters)
+              (encProd (encSilentOption (schnorrGroups.encodeEmbedding p.groupParameters))
+                (encBitString p.secParam))))))
+      encBits := by
+  let V : SchnorrParam → Type := fun p =>
+    schnorrGroups.Carrier p.groupParameters × schnorrGroups.Carrier p.groupParameters ×
+      schnorrGroups.Carrier p.groupParameters ×
+      Option (schnorrGroups.Carrier p.groupParameters) × BitString p.secParam
+  let encV : ∀ p, V p ↪ List Bool := fun p =>
+    encProd (schnorrGroups.encodeEmbedding p.groupParameters)
+      (encProd (schnorrGroups.encodeEmbedding p.groupParameters)
+        (encProd (schnorrGroups.encodeEmbedding p.groupParameters)
+          (encProd (encSilentOption (schnorrGroups.encodeEmbedding p.groupParameters))
+            (encBitString p.secParam))))
+  have hp := encParamInput_param_polyTime schnorrGroups V encV .id'
+  have hv := encParamInput_val_polyTime schnorrGroups V encV .id'
+  have hn := encHandshakeParam_secParam_polyTime schnorrGroups hp
+  let ofL {w : ParamInput schnorrGroups V → List Bool}
+      (hw : ComputableInPolyTime w (encParamInput schnorrGroups V encV) encBits) :
+      ComputableInPolyTime (fun x => encBitString x.param.secParam
+        (BitString.ofList x.param.secParam (w x))) (encParamInput schnorrGroups V encV) encBits :=
+    (ComputableInPolyTime.bitsTakeWithInput
+      (ComputableInPolyTime.bitsAppend hw ((ComputableInPolyTime.bitsReplicate false).comp hn))
+      hn).of_enc_eq fun _ => by
+        simp only [encBits_apply, encBitString_apply, Function.comp_apply,
+          Cslib.BitString.ofFn_ofList_eq_take]
+  let xorB {u v : ∀ x : ParamInput schnorrGroups V, BitString x.param.secParam}
+      (hu : ComputableInPolyTime (fun x => encBitString x.param.secParam (u x))
+        (encParamInput schnorrGroups V encV) encBits)
+      (hv' : ComputableInPolyTime (fun x => encBitString x.param.secParam (v x))
+        (encParamInput schnorrGroups V encV) encBits) :
+      ComputableInPolyTime (fun x => encBitString x.param.secParam (u x + v x))
+        (encParamInput schnorrGroups V encV) encBits :=
+    (ComputableInPolyTime.bitsZipWithInput Bool.xor hu hv').of_enc_eq fun _ => by
+      simp only [encBits_apply, encBitString_apply, Cslib.BitString.ofFn_add]
+  have r1 := encProd_snd hv
+  have r2 := encProd_snd r1
+  have r3 := encProd_snd r2
+  exact xorB (xorB (xorB (xorB (ofL (encProd_fst hv)) (ofL (encProd_fst r1)))
+    (ofL (encProd_fst r2))) (ofL (encProd_fst r3))) (encProd_snd r3)
+
+private noncomputable def pqxdhSchnorrCtx :
+    PQXDHEncCtx schnorrGroups pqxdhSchnorrScheme where
+  hGen _ := rfl
+  encPKPQ p := encBitString p.secParam
+  encSKPQ p := encBitString p.secParam
+  encCTPQ p := encBitString p.secParam
+  encKPQ p := encBitString p.secParam
+  encPKSig _ := encUnit
+  encMsgSig _ := encProd encBool encBits
+  encSig _ := encBool
+  encK p := encBitString p.secParam
+  hKEMKeyGen := isPPTOn_pqxdhSchnorrKEMKeyGen
+  hKEMEncaps := isPPTOn_pqxdhSchnorrKEMEncaps
+  hKEMDecaps := computable_pqxdhSchnorrKEMDecaps
+  hHKDFCombine := computable_pqxdhSchnorrHKDF
+  hEncodeSPK := (encProd_mk (ComputableInPolyTime.const (encBool false))
+    (encParamInput_val_polyTime schnorrGroups (fun p => schnorrGroups.Carrier p.groupParameters)
+      (fun p => schnorrGroups.encodeEmbedding p.groupParameters) .id')).of_enc_eq fun _ => rfl
+  hEncodePQPK := (encProd_mk (ComputableInPolyTime.const (encBool true))
+    (encParamInput_val_polyTime schnorrGroups (fun p => BitString p.secParam)
+      (fun p => encBitString p.secParam) .id')).of_enc_eq fun _ => rfl
+
+private theorem encCodec_decode_iff {Q : Type} (enc : Q ↪ List Bool) (req : Unit × List Bool)
+    (q : Q) :
+    (@dite _ (∃ y, enc y = req.2) (Classical.propDecidable _)
+      (fun h => some h.choose) (fun _ => none)) = some q ↔ ((), enc q) = req := by
+  rcases req with ⟨⟨⟩, w⟩
+  constructor
+  · intro h
+    split_ifs at h with hex
+    · obtain rfl := Option.some.inj h
+      exact Prod.ext rfl hex.choose_spec
+  · intro h
+    obtain ⟨_, rfl⟩ := Prod.mk.inj h
+    have hex : ∃ y, enc y = enc q := ⟨q, rfl⟩
+    simp only [hex, ↓reduceDIte, Option.some.injEq]
+    exact enc.injective hex.choose_spec
+
+private noncomputable def encOracleCodec {Q Out : Type}
+    (encQ : Q ↪ List Bool) (encOut : Out ↪ List Bool) :
+    OracleCodec Unit Q fun _ => Out where
+  encodeQuery q := ((), encQ q)
+  decodeQuery req :=
+    @dite _ (∃ y, encQ y = req.2) (Classical.propDecidable _)
+      (fun h => some h.choose) (fun _ => none)
+  decodeQuery_eq_some_iff := encCodec_decode_iff encQ
+  encodeReply _ := encOut
+
+private def pqxdhInputReadAdv (p : SchnorrParam) :
+    PQXDHScheme.PQXDHHybridAdversary (schnorrGroups.Carrier p.groupParameters)
+      (BitString p.secParam) (BitString p.secParam) (BitString p.secParam) :=
+  fun v => pure (decide (v.challengeKey = 0))
+
+private theorem isPPTOn_pqxdhInputReadAdv :
+    IsPPTOn pqxdhSchnorrCtx.encHybridViewIn encBool (fun x => pqxdhInputReadAdv x.param x.val) := by
+  have hp := encParamInput_param_polyTime schnorrGroups _ pqxdhSchnorrCtx.encHybridView .id'
+  have hv := (encParamInput_val_polyTime schnorrGroups _
+    pqxdhSchnorrCtx.encHybridView .id').of_enc_eq fun _ => rfl
+  have hkey := encProd_snd (encProd_snd (encProd_snd (encProd_snd
+    (encProd_snd (encProd_snd (encProd_snd hv))))))
+  have hzero : ComputableInPolyTime
+      (fun x : ParamInput schnorrGroups _ =>
+        pqxdhSchnorrCtx.encK x.param (0 : BitString x.param.secParam))
+      pqxdhSchnorrCtx.encHybridViewIn encBits :=
+    ((ComputableInPolyTime.bitsReplicate false).comp
+      (encHandshakeParam_secParam_polyTime schnorrGroups hp)).of_enc_eq fun x => by
+        change List.ofFn (fun _ : Fin x.param.secParam => false) =
+          List.replicate x.param.secParam false
+        exact List.ofFn_const _ _
+  exact (decide_eq_of_enc hkey hzero).isPPTOn
+
+private def pqxdhBundleAdv (p : SchnorrParam) :
+    PQXDHScheme.PQXDHBundleAuthAdversary (schnorrGroups.Carrier p.groupParameters)
+      (BitString p.secParam) Unit Bool :=
+  fun _ spk s1 pqpk s2 => pure (spk, s1, pqpk, s2)
+
+private def decBoolWord (w : List Bool) : Bool := w.getD 0 false
+
+private theorem computable_decBitString :
+    ComputableInPolyTime
+      (fun x : SchnorrParam × List Bool =>
+        pqxdhSchnorrCtx.encK x.1 (BitString.ofList x.1.secParam x.2))
+      (encProd (encHandshakeParam schnorrGroups) encBits) encBits := by
+  have hn := (encHandshakeParam_secParam_polyTime schnorrGroups .id').comp
+    (ComputableInPolyTime.fst _ encBits)
+  exact (ComputableInPolyTime.bitsTakeWithInput
+    (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.snd _ encBits)
+      ((ComputableInPolyTime.bitsReplicate false).comp hn))
+    hn).of_enc_eq fun x => by
+      change List.ofFn (BitString.ofList x.1.secParam x.2) =
+        List.take x.1.secParam (x.2 ++ List.replicate x.1.secParam false)
+      exact Cslib.BitString.ofFn_ofList_eq_take x.1.secParam x.2
+
+private theorem isPPTOn_pqxdhBundleAdv :
+    IsPPTOn pqxdhSchnorrCtx.encBundleAuthIn encBits (fun x =>
+      let (pkSig, spk, s1, pqpk, s2) := x.val
+      pqxdhSchnorrCtx.encBundleAuthOut x.param <$>
+        pqxdhBundleAdv x.param pkSig spk s1 pqpk s2) := by
+  have hv := encParamInput_val_polyTime schnorrGroups
+    (fun p => Unit × schnorrGroups.Carrier p.groupParameters × Bool × BitString p.secParam × Bool)
+    (fun p => encProd encUnit (pqxdhSchnorrCtx.encBundleAuthOut p)) .id'
+  exact (encProd_snd hv).isPPTOn.congr fun _ => by
+    simp only [pqxdhBundleAdv, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+
+private theorem computable_decBoolWord :
+    ComputableInPolyTime
+      (fun x : SchnorrParam × List Bool => pqxdhSchnorrCtx.encSig x.1 (decBoolWord x.2))
+      (encProd (encHandshakeParam schnorrGroups) encBits) encBits := by
+  have hbit : ComputableInPolyTime decBoolWord encBits encBool :=
+    ((ComputableInPolyTime.bitsTakeWithInput .id' (.const 1)).decide_eq'
+      (.const [true])).of_enc_eq fun w => by cases w with
+      | nil => rfl
+      | cons b _ => cases b <;> rfl
+  exact (hbit.comp (ComputableInPolyTime.snd _ encBits)).of_enc_eq fun _ => rfl
+
+/-- Growing-parameter positive witness over `schnorrGroups` (zero `ComputableInPolyTime.of_finite`):
+unconditionally instantiates `PQXDHEncCtx` and all 10 uniform `(1^n, d)` strict-PPT and strict
+oracle-PPT PQXDH reduction certificates (including `isPPTOn_sampleOptScalar`,
+`isPPTOn_pqxdhLiftToClassical`, `isPPTOn_pqxdhLiftToPQ`,
+`PrimeOrderGroupFamily.DDHDistinguisher.IsPPT`, unary-linear reply cap `p.secParam`, and
+`OracleCodec.run_functionOracle_toWord` soundness) on input-reading adversaries, and scopes
+`schnorrGroups.DDH` strictly to the asymptotic `Negligible` consequence. -/
+theorem schnorrGroups_pqxdh_efficiency_nonvacuity (p : SchnorrParam) :
+    let clAdv := fun q => (pqxdhSchnorrScheme q).pqxdhLiftToClassical (pqxdhInputReadAdv q)
+    let pqAdv := fun q => (pqxdhSchnorrScheme q).pqxdhLiftToPQ (pqxdhInputReadAdv q)
+    let clCodec := fun q => encOracleCodec
+      (encProd (pqxdhSchnorrCtx.encG q) (encProd (pqxdhSchnorrCtx.encG q)
+        (encProd (encSilentOption (pqxdhSchnorrCtx.encG q)) (encBitString q.secParam))))
+      (encBitString q.secParam)
+    let pqCodec := fun q => encOracleCodec
+      (encProd (pqxdhSchnorrCtx.encG q) (encProd (pqxdhSchnorrCtx.encG q)
+        (encProd (pqxdhSchnorrCtx.encG q) (encSilentOption (pqxdhSchnorrCtx.encG q)))))
+      (encBitString q.secParam)
+    let sigCodec := fun _ : SchnorrParam => encOracleCodec (encProd encBool encBits) encBool
+    (∀ useOPK : Bool, IsPPTOn (encHandshakeParam schnorrGroups) encBits (fun q =>
+      encSilentOption (schnorrGroups.encScalar q.groupParameters) <$>
+        PQXDHScheme.sampleOptScalar
+          (schnorrGroups.familySampleExp q.secParam q.groupParameters) useOPK)) ∧
+    IsPPTOn pqxdhSchnorrCtx.encClassicalViewIn encBool (fun x => clAdv x.param x.val) ∧
+    IsPPTOn pqxdhSchnorrCtx.encPQViewIn encBool (fun x => pqAdv x.param x.val) ∧
+    PrimeOrderGroupFamily.DDHDistinguisher.IsPPT (F := schnorrGroups)
+      (fun n d X Y Z => (pqxdhSchnorrScheme ⟨n, d⟩).pqxdhClassicalToDDH
+        (schnorrGroups.familySampleExp n d) true (clAdv ⟨n, d⟩) X Y Z) ∧
+    (∀ (setup : ℕ → PMF schnorrGroups.Desc), schnorrGroups.DDH setup →
+      Negligible (fun n => Game.advantage
+        (schnorrGroups.ddhRealGame setup (fun n d X Y Z =>
+          (pqxdhSchnorrScheme ⟨n, d⟩).pqxdhClassicalToDDH
+            (schnorrGroups.familySampleExp n d) true (clAdv ⟨n, d⟩) X Y Z) n)
+        (schnorrGroups.ddhRandomGame setup (fun n d X Y Z =>
+          (pqxdhSchnorrScheme ⟨n, d⟩).pqxdhClassicalToDDH
+            (schnorrGroups.familySampleExp n d) true (clAdv ⟨n, d⟩) X Y Z) n))) ∧
+    IsPPTOn pqxdhSchnorrCtx.encKEMChallengeIn encBool
+      (fun x => (pqxdhSchnorrScheme x.param).pqxdhPQToKEMCPA
+        (schnorrGroups.familySampleExp x.param.secParam x.param.groupParameters)
+        true (pqAdv x.param) x.val) ∧
+    IsOraclePPTOn (encHandshakeParam schnorrGroups) encBool (fun q =>
+      (clCodec q).toWord (fun _ => q.secParam) (fun _ w => BitString.ofList q.secParam w)
+        ((pqxdhSchnorrScheme q).pqxdhClassicalToDualPRF
+          (schnorrGroups.familySampleExp q.secParam q.groupParameters) true (clAdv q))) ∧
+    IsOraclePPTOn (encHandshakeParam schnorrGroups) encBool (fun q =>
+      (pqCodec q).toWord (fun _ => q.secParam) (fun _ w => BitString.ofList q.secParam w)
+        ((pqxdhSchnorrScheme q).pqxdhPQToDualPRF
+          (schnorrGroups.familySampleExp q.secParam q.groupParameters) true (pqAdv q))) ∧
+    IsOraclePPTOn pqxdhSchnorrCtx.encPKSigIn encBits (fun x =>
+      pqxdhSchnorrCtx.encForgeOut x.param <$>
+        (sigCodec x.param).toWord (fun _ => 1) (fun _ => decBoolWord)
+          ((pqxdhSchnorrScheme x.param).pqxdhBundleAuthToEUFCMA
+            (schnorrGroups.familySampleExp x.param.secParam x.param.groupParameters)
+            (pqxdhBundleAdv x.param) x.val)) ∧
+    IsPPTOn pqxdhSchnorrCtx.encScalarIn encBits (fun x =>
+      pqxdhSchnorrCtx.encMITMPhase1Out x.param <$>
+        (pqxdhSchnorrScheme x.param).pqxdhUnverifiedMITMPhase1 x.val) ∧
+    IsPPTOn pqxdhSchnorrCtx.encMITMPhase2In encBool (fun x =>
+      let (spkM, skM, ikA, ekA, pqct, ikB, k) := x.val
+      (pqxdhSchnorrScheme x.param).pqxdhUnverifiedMITMPhase2 spkM skM ikA ekA pqct ikB k) ∧
+    (∀ oracle : _ → ProbComp (BitString p.secParam),
+      ProbComp.eval (((clCodec p).toWord (fun _ => p.secParam)
+        (fun _ w => BitString.ofList p.secParam w)
+        ((pqxdhSchnorrScheme p).pqxdhClassicalToDualPRF
+          (schnorrGroups.familySampleExp p.secParam p.groupParameters) true (clAdv p))).run
+        ((clCodec p).functionOracle oracle)) =
+      ProbComp.eval (((pqxdhSchnorrScheme p).pqxdhClassicalToDualPRF
+        (schnorrGroups.familySampleExp p.secParam p.groupParameters) true (clAdv p)).run
+        oracle)) := by
+  intro clAdv pqAdv clCodec pqCodec sigCodec
+  have hCl := isPPTOn_pqxdhLiftToClassical pqxdhSchnorrCtx pqxdhInputReadAdv
+    isPPTOn_pqxdhInputReadAdv
+  have hPQ := isPPTOn_pqxdhLiftToPQ pqxdhSchnorrCtx pqxdhInputReadAdv isPPTOn_pqxdhInputReadAdv
+  have hDDH := isPPT_pqxdhClassicalToDDH pqxdhSchnorrCtx true clAdv hCl
+  have hSec := encHandshakeParam_secParam_polyTime schnorrGroups .id'
+  let encUnitQuery {V : SchnorrParam → Type} (encV : ∀ q, V q ↪ List Bool) :
+      ComputableInPolyTime (fun x : ParamInput schnorrGroups V => ((), encV x.param x.val))
+        (encParamInput schnorrGroups V encV) (encProd encUnit encBits) :=
+    (ComputableInPolyTime.const ()).prod (encParamInput_val_polyTime schnorrGroups V encV .id')
+  refine ⟨fun useOPK => isPPTOn_sampleOptScalar schnorrGroups useOPK, hCl, hPQ, hDDH,
+    fun _ hddh => hddh _ hDDH,
+    isPPTOn_pqxdhPQToKEMCPA pqxdhSchnorrCtx true pqAdv hPQ,
+    isOraclePPTOn_pqxdhClassicalToDualPRF pqxdhSchnorrCtx true clAdv hCl encUnit clCodec
+      (encUnitQuery fun q => encProd (pqxdhSchnorrCtx.encG q) (encProd (pqxdhSchnorrCtx.encG q)
+        (encProd (encSilentOption (pqxdhSchnorrCtx.encG q)) (encBitString q.secParam))))
+      (fun q w => BitString.ofList q.secParam w) computable_decBitString (fun q => q.secParam) hSec,
+    isOraclePPTOn_pqxdhPQToDualPRF pqxdhSchnorrCtx true pqAdv hPQ encUnit pqCodec
+      (encUnitQuery fun q => encProd (pqxdhSchnorrCtx.encG q) (encProd (pqxdhSchnorrCtx.encG q)
+        (encProd (pqxdhSchnorrCtx.encG q) (encSilentOption (pqxdhSchnorrCtx.encG q)))))
+      (fun q w => BitString.ofList q.secParam w) computable_decBitString (fun q => q.secParam) hSec,
+    isOraclePPTOn_pqxdhBundleAuthToEUFCMA pqxdhSchnorrCtx pqxdhBundleAdv isPPTOn_pqxdhBundleAdv
+      encUnit sigCodec (encUnitQuery pqxdhSchnorrCtx.encMsgSig) (fun _ => decBoolWord)
+      computable_decBoolWord (fun _ => 1) (.const 1),
+    isPPTOn_pqxdhUnverifiedMITMPhase1 pqxdhSchnorrCtx,
+    isPPTOn_pqxdhUnverifiedMITMPhase2 pqxdhSchnorrCtx,
+    fun oracle => (clCodec p).run_functionOracle_toWord oracle
+      (fun _ k _ => by change (List.ofFn k).length ≤ p.secParam; rw [List.length_ofFn])
+      (fun _ k => by
+        change BitString.ofList p.secParam (List.ofFn k) = k
+        exact BitString.ofList_ofFn k)
+      _⟩
+
+/-- Growing-parameter security-bound and defensive-counterexample witness over `schnorrGroups`:
+connects `familySampleExp` with explicit sampling-loss term `δ = 1 / 2 ^ p.secParam` (`10 * δ < 1`
+for `p.secParam ≥ 4`) to the explicit `min` hybrid reduction bound `pqxdh_hybrid_keyInd_adv_le`
+(both 3-DH and 4-DH via `useOPK : Bool`), `pqxdh_active_bundleAuth_adv_le`, and
+`pqxdh_omitted_sigCheck_mitm_counterexample`. See also `schnorrGroups_pqxdh_omitted_ad_misbinding`
+for `pqxdh_omitted_ad_misbinding_counterexample`. -/
+theorem schnorrGroups_pqxdh_security_bounds (p : SchnorrParam) :
+    letI : Fintype (schnorrGroups.Carrier p.groupParameters) :=
+      Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective p.groupParameters)
+    let S := pqxdhSchnorrScheme p
+    let samp := schnorrGroups.familySampleExp p.secParam p.groupParameters
+    let δ : ℝ≥0 := 1 / 2 ^ p.secParam
+    (∀ useOPK : Bool,
+      Experiment.advantage (S.pqxdhHybridKeyIndExperiment useOPK (pqxdhInputReadAdv p) false)
+        (S.pqxdhHybridKeyIndExperiment useOPK (pqxdhInputReadAdv p) true) ≤
+        min
+          (ddhAdvantage (schnorrGroups.order p.groupParameters) S.g
+             (S.pqxdhClassicalToDDH samp useOPK
+               (S.pqxdhLiftToClassical (pqxdhInputReadAdv p))) +
+           PRF.advantage S.pqxdhClassicalDualPRFFn
+             (S.pqxdhClassicalToDualPRF samp useOPK
+               (S.pqxdhLiftToClassical (pqxdhInputReadAdv p))) +
+           (if useOPK then 10 else 8) * δ)
+          (Experiment.advantage
+             (S.pqKem.cpaExperiment ($ᵗ BitString p.secParam)
+               (S.pqxdhPQToKEMCPA samp useOPK (S.pqxdhLiftToPQ (pqxdhInputReadAdv p))) false)
+             (S.pqKem.cpaExperiment ($ᵗ BitString p.secParam)
+               (S.pqxdhPQToKEMCPA samp useOPK (S.pqxdhLiftToPQ (pqxdhInputReadAdv p))) true) +
+           PRF.advantage S.pqxdhPQDualPRFFn
+             (S.pqxdhPQToDualPRF samp useOPK (S.pqxdhLiftToPQ (pqxdhInputReadAdv p))) +
+           (if useOPK then 10 else 8) * δ)) ∧
+    (Experiment.succProbability (S.pqxdhBundleAuthExperiment (pqxdhBundleAdv p)) ≤
+      Experiment.succProbability
+        (S.sig.eufCmaExperiment (S.pqxdhBundleAuthToEUFCMA samp (pqxdhBundleAdv p))) + δ) ∧
+    Experiment.advantage
+      (S.pqxdhUnverifiedKeyIndExperiment (S.pqxdhUnverifiedMITMAdversary 1) false)
+      (S.pqxdhUnverifiedKeyIndExperiment (S.pqxdhUnverifiedMITMAdversary 1) true) =
+      1 - (Fintype.card (BitString p.secParam) : ℝ≥0)⁻¹ := by
+  let _ : Fintype (schnorrGroups.Carrier p.groupParameters) :=
+    Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective p.groupParameters)
+  have hbi := schnorrGroups.smul_generator_bijective p.groupParameters
+  have hExp := schnorrGroups.closeTo_uniform_familySampleExp p.secParam p.groupParameters
+  have hDomSep : ∀ x y, (pqxdhSchnorrScheme p).encodeSPKMsg x ≠
+      (pqxdhSchnorrScheme p).encodePQPKMsg y :=
+    fun _ _ h => Bool.noConfusion (Prod.mk.inj h).1
+  have hSPKInj : Function.Injective (pqxdhSchnorrScheme p).encodeSPKMsg :=
+    fun _ _ h => schnorrGroups.encode_injective p.groupParameters (Prod.mk.inj h).2
+  have hPQInj : Function.Injective (pqxdhSchnorrScheme p).encodePQPKMsg :=
+    fun _ _ h => (encBitString p.secParam).injective (Prod.mk.inj h).2
+  exact ⟨
+    fun useOPK => (pqxdhSchnorrScheme p).pqxdh_hybrid_keyInd_adv_le hbi _ hExp useOPK _,
+    (pqxdhSchnorrScheme p).pqxdh_active_bundleAuth_adv_le hDomSep hSPKInj hPQInj _ hExp _,
+    (pqxdhSchnorrScheme p).pqxdh_omitted_sigCheck_mitm_counterexample
+      (pqxdhSchnorr_kem_correct p) 1⟩
+
+/-- Growing-parameter protocol-level identity-misbinding witness over `schnorrGroups` (zero
+`ComputableInPolyTime.of_finite`): instantiates `pqxdh_omitted_ad_misbinding_counterexample` on
+`pqxdhSchnorrScheme p` with `ikA₁ = 0`, `ikA₂ = 1`, `spkB = 0`, proving that every supported
+initiator output is accepted under identity re-attribution when `encodeAD` is constant, and
+deterministically rejected (`= none`) under the real AD-binding scheme. -/
+theorem schnorrGroups_pqxdh_omitted_ad_misbinding (p : SchnorrParam) :
+    let S := pqxdhSchnorrScheme p
+    let g := S.g
+    let ikA₁ : ZMod (schnorrGroups.order p.groupParameters) := 0
+    let ikA₂ : ZMod (schnorrGroups.order p.groupParameters) := 1
+    let spkB : ZMod (schnorrGroups.order p.groupParameters) := 0
+    let ad₀ : schnorrGroups.Carrier p.groupParameters × schnorrGroups.Carrier p.groupParameters :=
+      (0, 0)
+    let bundle : PQXDHPrekeyBundle (schnorrGroups.Carrier p.groupParameters)
+        (BitString p.secParam) Unit Bool :=
+      ⟨(0 : ZMod (schnorrGroups.order p.groupParameters)) • g, (), spkB • g, false, none, 0, true⟩
+    let SConst := { S with encodeAD := fun _ _ => ad₀ }
+    (∀ out ∈ (ProbComp.eval (SConst.pqxdhInitiator ikA₁ 0 bundle 0)).support,
+      ∃ msg sk, out = some (msg, sk, ad₀) ∧
+        SConst.pqxdhResponder 0 spkB none 0 { msg with ikAPub := ikA₂ • g } =
+          some ⟨sk, ad₀, 0⟩) ∧
+    (∀ out ∈ (ProbComp.eval (S.pqxdhInitiator ikA₁ 0 bundle 0)).support,
+      ∃ msg sk ad, out = some (msg, sk, ad) ∧
+        S.pqxdhResponder 0 spkB none 0 { msg with ikAPub := ikA₂ • g } = none) :=
+  (pqxdhSchnorrScheme p).pqxdh_omitted_ad_misbinding_counterexample
+    (pqxdhSchnorr_kem_correct p) (pqxdhSchnorr_sig_correct p)
+    (pqxdhSchnorr_aead_correct p) (pqxdhSchnorr_aead_adCheck p)
+    (fun _ _ _ h => (Prod.mk.inj h).1)
+    0 1 0 0 0 none 0 (0, 0)
+    (by simp [pqxdhSchnorrScheme, (schnorrGroups.generator_ne_zero p.groupParameters).symm])
+    (by simp)
+    (pkPQ := 0) (skPQ := 0) (by simp [pqxdhSchnorrScheme])
+    (pkSig := ()) (skSig := ()) (by simp [pqxdhSchnorrScheme])
+    (by simp [pqxdhSchnorrScheme]) (by simp [pqxdhSchnorrScheme])
+
+private def bruteForceZMod7DDH (X Y Z : ZMod 7) : Experiment :=
+  pure (decide (X * Y = Z))
+
+/-- Negative boundary witness for the fixed-parameter PPT collapse: on a fixed finite group
+`G = ZMod 7`, a brute-force discrete-logarithm DDH solver (`decide (X * Y = Z)`) is accepted by
+fixed-parameter `IsPPTOn (encDDHTriple encZMod7) encBool` via `ComputableInPolyTime.of_finite`
+while achieving exact `ddhAdvantage = 1 - 7⁻¹ > 0`, whereas uniform `PrimeOrderGroupFamily.DDH`
+rejects any fixed constant group (`not_schnorrGroups_ddh_const_d23`). -/
+theorem fixedParam_zmod7_bruteForce_ddh_isPPTOn :
+    let encZMod7 : ZMod 7 ↪ List Bool :=
+      ⟨fun a => encNat a.val, encNat.injective.comp (ZMod.val_injective 7)⟩
+    IsPPTOn (encDDHTriple encZMod7) encBool (fun (X, Y, Z) => bruteForceZMod7DDH X Y Z) ∧
+    ddhAdvantage 7 (1 : ZMod 7) bruteForceZMod7DDH = 1 - (7 : ℝ≥0)⁻¹ ∧
+    (0 : ℝ≥0) < ddhAdvantage 7 (1 : ZMod 7) bruteForceZMod7DDH := by
+  intro encZMod7
+  have hPPT : IsPPTOn (encDDHTriple encZMod7) encBool
+      (fun (X, Y, Z) => bruteForceZMod7DDH X Y Z) :=
+    (ComputableInPolyTime.of_finite (encIn := encDDHTriple encZMod7) (encOut := encBool)
+      (fun p : ZMod 7 × ZMod 7 × ZMod 7 => decide (p.1 * p.2.1 = p.2.2))).isPPTOn
+  have hReal : ProbComp.eval (ddhRealExperiment 7 (1 : ZMod 7) bruteForceZMod7DDH) =
+      PMF.pure true := by
+    simp only [eval_ddhRealExperiment, bruteForceZMod7DDH, smul_eq_mul, mul_one, decide_true,
+      ProbComp.eval_pure, PMF.bind_const]
+  have hRand : Game.succProbability
+      (ProbComp.eval (ddhRandomExperiment 7 (1 : ZMod 7) bruteForceZMod7DDH)) =
+      (7 : ℝ≥0)⁻¹ := by
+    simp only [eval_ddhRandomExperiment, bruteForceZMod7DDH, smul_eq_mul, mul_one,
+      ProbComp.eval_pure, Game.succProbability]
+    have hinner : ∀ a b : ZMod 7,
+        ((PMF.uniformOfFintype (ZMod 7)).bind fun c => PMF.pure (decide (a * b = c))) true =
+          (7 : ℝ≥0∞)⁻¹ := fun a b => by
+      simpa only [eq_comm, ZMod.card, Nat.cast_ofNat] using
+        PMF.uniformOfFintype_bind_decide_eq_apply_true (a * b)
+    simp only [PMF.bind_apply, hinner, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
+      ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
+  have hAdv : ddhAdvantage 7 (1 : ZMod 7) bruteForceZMod7DDH = 1 - (7 : ℝ≥0)⁻¹ := by
+    rw [ddhAdvantage, Experiment.advantage, hReal, Game.advantage_pure_true_left,
+      Game.failProbability_eq, hRand]
+  exact ⟨hPPT, hAdv, by rw [hAdv]; exact tsub_pos_of_lt (by norm_num)⟩
+
+/-- Negative non-triviality witness for `pqxdhHybridKeyIndExperiment`: replacing `hkdfCombine` with
+a constant zero key lets the passive input-reading distinguisher `pqxdhInputReadAdv` achieve exact
+distinguishing advantage `1 / 2 > 0` in both 3-DH (`useOPK = false`) and 4-DH (`useOPK = true`)
+modes. -/
+theorem pqxdh_constKDF_hybridKeyInd_adv_half (useOPK : Bool) :
+    let p : SchnorrParam := ⟨1, schnorrD23⟩
+    letI : Fintype (schnorrGroups.Carrier p.groupParameters) :=
+      Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective p.groupParameters)
+    let SZero : PQXDHScheme (schnorrGroups.Carrier p.groupParameters)
+        (schnorrGroups.order p.groupParameters) (BitString 1) (BitString 1) (BitString 1)
+        (BitString 1) Unit Unit (Bool × List Bool) Bool (BitString 1) (BitString 1)
+        (schnorrGroups.Carrier p.groupParameters × schnorrGroups.Carrier p.groupParameters)
+        (BitString 1 ×
+          (schnorrGroups.Carrier p.groupParameters × schnorrGroups.Carrier p.groupParameters)) :=
+      { pqxdhSchnorrScheme p with hkdfCombine := fun _ _ _ _ _ => 0 }
+    Experiment.advantage (SZero.pqxdhHybridKeyIndExperiment useOPK (pqxdhInputReadAdv p) false)
+      (SZero.pqxdhHybridKeyIndExperiment useOPK (pqxdhInputReadAdv p) true) = (1 / 2 : ℝ≥0) := by
+  intro p
+  let _ : Fintype (schnorrGroups.Carrier p.groupParameters) :=
+    Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective p.groupParameters)
+  intro SZero
+  have hReal : ProbComp.eval
+      (SZero.pqxdhHybridKeyIndExperiment useOPK (pqxdhInputReadAdv p) false) =
+      PMF.pure true := by
+    cases useOPK <;>
+      simp only [PQXDHScheme.pqxdhHybridKeyIndExperiment, PQXDHScheme.sampleOptScalar, SZero,
+        pqxdhSchnorrScheme, pqxdhInputReadAdv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
+        ProbComp.eval_pure, PMF.pure_bind, decide_true, PMF.bind_const]
+  have hIdeal : Game.succProbability
+      (ProbComp.eval (SZero.pqxdhHybridKeyIndExperiment useOPK (pqxdhInputReadAdv p) true)) =
+      (1 / 2 : ℝ≥0) := by
+    have hpmf : ProbComp.eval
+        (SZero.pqxdhHybridKeyIndExperiment useOPK (pqxdhInputReadAdv p) true) =
+        (PMF.uniformOfFintype (BitString 1)).bind fun k => PMF.pure (decide (k = 0)) := by
+      have hdrop : ∀ {α β : Type} (p : PMF α) {f : α → PMF β} {q : PMF β},
+          (∀ a, f a = q) → p.bind f = q :=
+        fun p _ _ h => (congrArg p.bind (funext h)).trans (PMF.bind_const p _)
+      cases useOPK <;>
+        simp only [PQXDHScheme.pqxdhHybridKeyIndExperiment, PQXDHScheme.sampleOptScalar, SZero,
+          pqxdhSchnorrScheme, pqxdhInputReadAdv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
+          ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+      · iterate 5 refine hdrop _ fun _ => ?_
+        rfl
+      · iterate 6 refine hdrop _ fun _ => ?_
+        rfl
+    rw [Game.succProbability, hpmf]
+    have hcard : Fintype.card (BitString 1) = 2 := by decide
+    simpa only [eq_comm, hcard, Nat.cast_ofNat, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat,
+      one_div] using congrArg ENNReal.toNNReal
+        (PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : BitString 1))
+  rw [Experiment.advantage, hReal, Game.advantage_pure_true_left, Game.failProbability_eq, hIdeal]
+  exact tsub_eq_of_eq_add (by norm_num)
+
+end SchnorrPQXDHWitness
 
 end CslibFrontierTests.Crypto.NoiseCompilerPQXDH

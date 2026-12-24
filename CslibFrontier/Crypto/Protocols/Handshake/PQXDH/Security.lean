@@ -72,10 +72,11 @@ Fixed-parameter algebraic security formalization of Signal **PQXDH** over a `ZMo
 ## Model scope
 
 Reductions are concrete `ℝ≥0` bounds in the algebraic fixed-group model parameterized by a
-fair-coin exponent sampler `sampleExp` (`CloseTo ($ᵗ ZMod q) sampleExp δ`); strict-PPT /
-strict oracle-PPT certificates for every reduction live in
-`CslibFrontier.Crypto.Protocols.Handshake.PQXDH.Efficiency`. This models single-session PQXDH
-initial key agreement (not multi-session Double Ratchet continuation or key-server equivocation).
+fair-coin exponent sampler `sampleExp` (`CloseTo ($ᵗ ZMod q) sampleExp δ`); uniform
+`(1^n, d)`-indexed strict-PPT and strict oracle-PPT efficiency certificates for every reduction
+over `PrimeOrderGroupFamily` live in `CslibFrontier.Crypto.Protocols.Handshake.PQXDH.Efficiency`.
+This models single-session PQXDH initial key agreement (not multi-session Double Ratchet
+continuation or key-server equivocation).
 
 ## References
 
@@ -417,11 +418,12 @@ noncomputable abbrev pqxdhClassicalBound
   (if useOPK then 10 else 8) * δ
 
 omit [Nonempty K_PQ] in
-/-- **Headline Theorem (`pqxdh_classical_keyInd_adv_le`) — Classical PQXDH Key Indistinguishability
-(Even Under Full PQKEM + Long-Term Identity Compromise)**: even when `skPQ`, `ikA`, `ikB`, and
-`opkB` are all exposed, distinguishing real `SK` from uniform `$ᵗ K` reduces to DDH on
-`(ekA, spkB)`, Dual-PRF security of `hkdfCombine` keyed by `dh3`, and
-`(if useOPK then 10 else 8) * δ` exponent-sampling transfer. -/
+/-- Concrete classical-leg reduction bound (`pqxdh_classical_keyInd_adv_le`, fixed-parameter
+algebraic reduction lemma): even when `skPQ`, `ikA`, `ikB`, and `opkB` are all exposed,
+distinguishing real `SK` from uniform `$ᵗ K` reduces to DDH on `(ekA, spkB)`, Dual-PRF security
+of `hkdfCombine` keyed by `dh3`, and `(if useOPK then 10 else 8) * δ` exponent-sampling transfer.
+Uniform `(1^n, d)` strict-PPT certificates for the reductions live in
+`CslibFrontier.Crypto.Protocols.Handshake.PQXDH.Efficiency`. -/
 theorem pqxdh_classical_keyInd_adv_le
     (hg : Function.Bijective fun c : ZMod q => c • S.g)
     (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
@@ -548,11 +550,13 @@ uniform `ssPQ ∈ K_PQ`), making a single oracle query at `(DH1, DH2, DH3, DH4)`
   ProbOracleComp.sample (A ⟨ikA, ekA, ikB, spkB, opkB, pkPQ, pqct, key⟩)
 
 omit [DecidableEq K_PQ] in
-/-- **Headline Theorem (`pqxdh_pq_keyInd_adv_le`) — Post-Quantum PQXDH Key Indistinguishability
-(Zero Classical DH Assumptions)**: even when *all* classical Diffie–Hellman private scalars
+/-- Concrete post-quantum-leg reduction bound (`pqxdh_pq_keyInd_adv_le`, fixed-parameter algebraic
+reduction lemma): even when *all* classical Diffie-Hellman private scalars
 `(ikA, ekA, ikB, spkB, opkB)` are exposed, distinguishing real `SK` from uniform `$ᵗ K` reduces
 purely to `KEM.cpaExperiment` on `pqKem`, Dual-PRF security of `hkdfCombine` keyed by `ssPQ`, and
-`(if useOPK then 10 else 8) * δ` exponent-sampling transfer. -/
+`(if useOPK then 10 else 8) * δ` exponent-sampling transfer. Uniform `(1^n, d)` strict-PPT
+certificates for the reductions live in
+`CslibFrontier.Crypto.Protocols.Handshake.PQXDH.Efficiency`. -/
 theorem pqxdh_pq_keyInd_adv_le
     (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
     (hExp : CloseTo (PMF.uniformOfFintype (ZMod q)) (ProbComp.eval sampleExp) δ)
@@ -650,11 +654,12 @@ classical keys from the exposed scalars). -/
   A ⟨v.ikAPriv • S.g, v.ekAPriv • S.g, v.ikBPriv • S.g, v.spkBPriv • S.g,
     v.opkBPriv.map (· • S.g), v.pkPQ, v.pqct, v.challengeKey⟩
 
-/-- **Headline Theorem (`pqxdh_hybrid_keyInd_adv_le`) — Best-of-Both-Worlds Hybrid PQXDH Security**:
-for any passive distinguisher `A` against Signal PQXDH (in either 3-DH or 4-DH mode), the
-distinguishing advantage is bounded by the *minimum* of the classical (DDH + classical Dual-PRF)
-bound and the post-quantum (KEM-CPA + PQ Dual-PRF) bound. Thus PQXDH remains secure whenever
-*either* the classical X25519 leg *or* the post-quantum ML-KEM leg is secure. -/
+/-- Concrete best-of-both-worlds hybrid reduction bound (`pqxdh_hybrid_keyInd_adv_le`,
+fixed-parameter algebraic reduction lemma): for any passive distinguisher `A` against Signal PQXDH
+(in either 3-DH or 4-DH mode), the distinguishing advantage is bounded by the *minimum* of the
+classical (DDH + classical Dual-PRF) bound and the post-quantum (KEM-CPA + PQ Dual-PRF) bound.
+Uniform `(1^n, d)` strict-PPT certificates for the reductions live in
+`CslibFrontier.Crypto.Protocols.Handshake.PQXDH.Efficiency`. -/
 theorem pqxdh_hybrid_keyInd_adv_le
     (hg : Function.Bijective fun c : ZMod q => c • S.g)
     (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
@@ -729,10 +734,12 @@ of Alice's signature checks while substituting `SPK_B' ≠ SPK_B` or `PQPK_B' �
   else
     return (S.encodePQPKMsg pqpk', sigPQPK')
 
-/-- **Headline Theorem (`pqxdh_active_bundleAuth_adv_le`) — EUF-CMA Prekey-Bundle Authentication**:
-under domain separation (`encodeSPKMsg x ≠ encodePQPKMsg y`) and injectivity of both message
-encoders, the probability that an active server tricks Alice into accepting a substituted
-`SPK_B' ≠ SPK_B` or `PQPK_B' ≠ PQPK_B` is bounded by `S.sig.eufCmaExperiment` plus `δ`. -/
+/-- Concrete active prekey-bundle authentication reduction bound (`pqxdh_active_bundleAuth_adv_le`,
+fixed-parameter algebraic reduction lemma): under domain separation
+(`encodeSPKMsg x ≠ encodePQPKMsg y`) and injectivity of both message encoders, the probability that
+an active server tricks Alice into accepting a substituted `SPK_B' ≠ SPK_B` or `PQPK_B' ≠ PQPK_B`
+is bounded by `S.sig.eufCmaExperiment` plus `δ`. Uniform `(1^n, d)` strict oracle-PPT certificates
+for the reduction live in `CslibFrontier.Crypto.Protocols.Handshake.PQXDH.Efficiency`. -/
 theorem pqxdh_active_bundleAuth_adv_le
     (hDomSep : ∀ x y, S.encodeSPKMsg x ≠ S.encodePQPKMsg y)
     (hSPKInj : Function.Injective S.encodeSPKMsg)
