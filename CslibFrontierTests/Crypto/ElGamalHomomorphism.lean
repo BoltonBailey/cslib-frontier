@@ -11,14 +11,11 @@ import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Computational.ElGamal.Homomorphism
 import CslibFrontierTests.Crypto.PrimeOrderGroupFixture
 import Mathlib.Tactic.NormNum.Prime
-import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Computational.CramerShoup.Reductions
 import CslibFrontier.Crypto.Computational.ElGamal.Malleability
 import CslibFrontier.Crypto.Computational.ElGamal.OneWay
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Crypto.Protocols.ElGamalMixnet
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Logic.Equiv.Fin.Rotate
 import CslibFrontier.Crypto.Computational.ElGamal.Concrete
 
 /-!
@@ -130,24 +127,66 @@ open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Encryption
 def d23 : schnorrGroups.Desc :=
   ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
--- For every polynomial-time group family, bit ElGamal is IND-CPA secure under DDH but fails both
--- 1CCA security and interleaved multi-challenge CCA security.
+-- For every polynomial-time group family, bit ElGamal is IND-CPA secure under DDH but fails
+-- canonical bit-encryption `INDCCA2` and `INDCCA2Interleaved` under `elGamalBitDecryptOpt`.
 example {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) (hDDH : F.DDH (fun n => PMF.pure (d n))) :
     INDCPA (F.elGamalKeyGenProb d) (F.elGamalEncryptProb F.encodeBit d) ∧
-      ¬ INDCCA2Of encBool encBits (F.elGamalKeyGenProb d) (F.elGamalEncryptProb F.encodeBit d)
-        (F.elGamalDecryptOpt d) ∧
-      ¬ INDCCA2InterleavedOf encBool encBits (F.elGamalKeyGenProb d)
-        (F.elGamalEncryptProb F.encodeBit d) (F.elGamalDecryptOpt d) :=
-  ⟨hDDH.indcpa_elGamalBitEncryptProb, F.not_indcca2Of_elGamalBitEncryptProb hd,
-    F.not_indcca2InterleavedOf_elGamalBitEncryptProb hd⟩
+      ¬ INDCCA2 (F.elGamalKeyGenProb d) (F.elGamalEncryptProb F.encodeBit d)
+        (F.elGamalBitDecryptOpt d) ∧
+      ¬ INDCCA2Interleaved (F.elGamalKeyGenProb d) (F.elGamalEncryptProb F.encodeBit d)
+        (F.elGamalBitDecryptOpt d) :=
+  ⟨hDDH.indcpa_elGamalBitEncryptProb, F.not_indcca2_elGamalBitEncryptProb hd,
+    F.not_indcca2Interleaved_elGamalBitEncryptProb hd⟩
 
--- The hypotheses hold for the constant Schnorr family `fun _ => d23`.
+-- Canonical bit-ElGamal `¬ INDCCA2`, `¬ INDCCA2Interleaved`, polynomial-time bit decryptor,
+-- PPT rerandomization adversary, exact world laws, and 1CCA advantage `1` on `fun _ => d23`.
 example :
-    ¬ INDCCA2Of encBool encBits (schnorrGroups.elGamalKeyGenProb fun _ => d23)
+    ¬ INDCCA2 (schnorrGroups.elGamalKeyGenProb fun _ => d23)
       (schnorrGroups.elGamalEncryptProb schnorrGroups.encodeBit fun _ => d23)
-      (schnorrGroups.elGamalDecryptOpt fun _ => d23) :=
-  schnorrGroups.not_indcca2Of_elGamalBitEncryptProb (.const d23)
+      (schnorrGroups.elGamalBitDecryptOpt fun _ => d23) ∧
+    ¬ INDCCA2Interleaved (schnorrGroups.elGamalKeyGenProb fun _ => d23)
+      (schnorrGroups.elGamalEncryptProb schnorrGroups.encodeBit fun _ => d23)
+      (schnorrGroups.elGamalBitDecryptOpt fun _ => d23) ∧
+    ComputableInPolyTime
+      (fun ⟨n, sk, ct⟩ => schnorrGroups.elGamalBitDecryptOpt (fun _ => d23) n sk ct)
+      (encKeyedInput encBits) (encSilentOption encBool) ∧
+    (schnorrGroups.elGamalBitRerandAdversary fun _ => d23).IsPPT :=
+  ⟨schnorrGroups.not_indcca2_elGamalBitEncryptProb (.const d23),
+   schnorrGroups.not_indcca2Interleaved_elGamalBitEncryptProb (.const d23),
+   schnorrGroups.computableInPolyTime_elGamalBitDecryptOpt (.const d23),
+   schnorrGroups.isPPT_elGamalBitRerandAdversary (.const d23)⟩
+
+example (n : ℕ) :
+    let game (bit : Bool) := ProbComp.eval (cca2Game encBool
+      (schnorrGroups.elGamalKeyGenProb fun _ => d23)
+      (schnorrGroups.elGamalEncryptProb schnorrGroups.encodeBit fun _ => d23)
+      (schnorrGroups.elGamalBitDecryptOpt fun _ => d23)
+      (schnorrGroups.elGamalBitRerandAdversary fun _ => d23) bit n)
+    (∀ bit, game bit = PMF.pure bit) ∧ Game.advantage (game false) (game true) = 1 :=
+  let hcorr := fun _ hkeys b _ hct =>
+    schnorrGroups.elGamalBitDecryptOpt_elGamalEncryptProb (fun _ => d23) n hkeys b hct
+  ⟨fun bit => schnorrGroups.eval_cca2Game_elGamalBitRerandAdversary hcorr bit,
+   schnorrGroups.advantage_cca2Game_elGamalBitRerandAdversary hcorr⟩
+
+-- Concrete `elGamalBitDecryptOpt` checks on `d23`: honest encryptions of `false` (`0 = 1 mod 23`)
+-- and `true` (`g = 2 mod 23`) decrypt to `some false` and `some true`, while the mauled ciphertext
+-- encrypting `2 • g = 4 mod 23` is rejected (`none`), and the rerandomized encryption of `true`
+-- still decrypts to `some true`.
+example :
+    let pk := schnorrGroups.encodeElGamalPublicKey (d23, 3)
+    let ctFalse := encProd encBits encBits
+      (schnorrGroups.encodeElGamalEncrypt (d23, pk, schnorrGroups.encodeBit d23 false, 5))
+    let ctTrue := encProd encBits encBits
+      (schnorrGroups.encodeElGamalEncrypt (d23, pk, schnorrGroups.encodeBit d23 true, 5))
+    let pkFramed := encProd schnorrGroups.encDesc encBits (d23, pk)
+    schnorrGroups.elGamalBitDecryptOpt (fun _ => d23) 0 (encNat 3) ctFalse = some false ∧
+      schnorrGroups.elGamalBitDecryptOpt (fun _ => d23) 0 (encNat 3) ctTrue = some true ∧
+      schnorrGroups.elGamalBitDecryptOpt (fun _ => d23) 0 (encNat 3)
+        (schnorrGroups.elGamalMaulCiphertext d23 ctTrue) = none ∧
+      schnorrGroups.elGamalBitDecryptOpt (fun _ => d23) 0 (encNat 3)
+        (schnorrGroups.elGamalRerandCiphertext d23 pkFramed ctTrue) = some true := by
+  decide
 
 -- On `d23`, the malleability adversary with messages `false` and `true` is strict oracle PPT and
 -- has 1CCA advantage exactly `1` at every security parameter.
@@ -446,6 +485,223 @@ private theorem concrete_hybrid_constKdf_refutation_d23 :
   obtain ⟨B, _, _, hw⟩ := (isPPT_constKdfHybridAdversary 4).exists_withinStageControl
   exact schnorrDecodableGroups.toPrimeOrderGroupFamily.not_indcpaControlWithin_hybrid_constKdf
     (fun _ => d23) B (hw 6) (by norm_num)
+
+-- Positive hoisted-quantifier witness: `indcpaControlWithin_elGamalBitEncryptProb` fixes a single
+-- `F`-only `(kGlue, sGlue, c, d)` before `(desc, n, B, δ)` are chosen; for any polynomially
+-- bounded `B`, the wrapper profile `W` is polynomially bounded, and gating `ε` on all
+-- finite-control dimensions at `k = n` recovers `≤ 2 * δ + 4 / 2 ^ n < 1` whenever `4 ≤ n` and
+-- `δ ≤ 1 / 4`.
+open scoped Classical in
+example (F : PrimeOrderGroupFamily) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ (desc : ℕ → F.Desc) (n : ℕ) (B : StageControlProfile) (δ : ℝ≥0),
+        4 ≤ n →
+        PolynomiallyBounded B.choose.profile →
+        PolynomiallyBounded B.guess.profile →
+        δ ≤ 1 / 4 →
+        let W := twoStageWrapperControlProfile kGlue sGlue c d B
+        let ε : ℕ → ControlProfile → ℝ≥0 := fun k b =>
+          if k = n ∧ b.tapes ≤ W.tapes ∧ b.states ≤ W.states ∧
+              ∀ m, b.profile m ≤ W.profile m then δ else 1
+        Game.IndistinguishableWithin (F.ddhRealGame fun m => PMF.pure (desc m))
+            (F.ddhRandomGame fun m => PMF.pure (desc m)) (WithinDDHControl F) ε →
+          PolynomiallyBounded W.profile ∧
+            ∀ adversary, WithinStageControl encBool n B adversary →
+              Game.advantage
+                  (ProbComp.eval (game (F.elGamalKeyGenProb desc)
+                    (F.elGamalEncryptProb F.encodeBit desc) adversary false n))
+                  (ProbComp.eval (game (F.elGamalKeyGenProb desc)
+                    (F.elGamalEncryptProb F.encodeBit desc) adversary true n)) ≤
+                2 * δ + 4 / 2 ^ n ∧
+              Game.advantage
+                  (ProbComp.eval (game (F.elGamalKeyGenProb desc)
+                    (F.elGamalEncryptProb F.encodeBit desc) adversary false n))
+                  (ProbComp.eval (game (F.elGamalKeyGenProb desc)
+                    (F.elGamalEncryptProb F.encodeBit desc) adversary true n)) < 1 := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hbit⟩ := F.indcpaControlWithin_elGamalBitEncryptProb
+  refine ⟨kGlue, sGlue, c, d, hc, hd, ?_⟩
+  intro desc n B δ hn hBc hBg hδ W ε hDDH
+  refine ⟨polynomiallyBounded_twoStageWrapperSteps hBc hBg, fun adversary hA => ?_⟩
+  have hle := hbit hDDH n B adversary hA
+  have hε : ε n W = δ :=
+    ite_eq_left_iff.mpr fun h => absurd ⟨rfl, le_rfl, le_rfl, fun _ => le_rfl⟩ h
+  change Game.advantage _ _ ≤ 2 * ε n W + 4 / 2 ^ n at hle
+  rw [hε] at hle
+  have hpow : (4 : ℝ≥0) / 2 ^ n ≤ (4 : ℝ≥0) / 2 ^ 4 :=
+    div_le_div_of_nonneg_left (by norm_num) (by positivity) (pow_le_pow_right₀ (by norm_num) hn)
+  refine ⟨hle, hle.trans_lt ?_⟩
+  have h2δ : 2 * δ ≤ 1 / 2 := (mul_le_mul_of_nonneg_left hδ (by norm_num)).trans_eq (by norm_num)
+  exact (add_lt_add_of_le_of_lt h2δ
+    (hpow.trans_lt (by norm_num : (4 : ℝ≥0) / 2 ^ 4 < 1 / 2))).trans_eq (by norm_num)
+
+-- Length-preserving variable-length OTP DEM: XORs `m` with the `min m.length k.length` prefix of
+-- `k`. Preserves length on every `m` with `m.length ≤ k.length` (truncating `m` to `k.length`
+-- when `m.length > k.length`), is unconditionally `0`-advantage secure under Attack Game 2.1's
+-- equal-length rule, and fails unrestricted `demKeyGame` on `([], [false])` with exact advantage
+-- `1`.
+private def lenPreservingOtpSym (_ : ℕ) (k m : List Bool) : ProbComp (List Bool) :=
+  pure (BitString.listXor (if m.length ≤ k.length then m.length else k.length) [k, m])
+
+private theorem isPPTOn_lenPreservingOtpSym :
+    IsPPTOn (encKeyedInput encBits) encBits (fun ⟨n, k, m⟩ => lenPreservingOtpSym n k m) := by
+  realize_ppt [lenPreservingOtpSym]
+
+-- Negative witness for unrestricted `demKeyGame`: `([], [false])` distinguishes
+-- `lenPreservingOtpSym` with exact advantage `1`, refuting any bound `< 1`.
+example :
+    ∀ {ε : ℝ≥0}, ε < 1 →
+      ¬ Game.IndistinguishableWithin
+          (fun A n => ProbComp.eval (demKeyGame (fun m => m + 1) lenPreservingOtpSym A false n))
+          (fun A n => ProbComp.eval (demKeyGame (fun m => m + 1) lenPreservingOtpSym A true n))
+          (WithinStageControl encBits) (fun _ _ => ε) := by
+  intro ε hε
+  let adv : WordAdversary :=
+    ⟨fun _ _ => pure ⟨⟨[], [false]⟩, []⟩, fun _ _ ct => pure (ct.length == 1)⟩
+  have hadv : adv.IsPPT := ⟨by realize_ppt [adv], by realize_ppt [adv]⟩
+  obtain ⟨B, _, _, hw⟩ := hadv.exists_withinStageControl
+  refine Game.IndistinguishableWithin.not_of_lt 0 B adv (hw 0) ?_
+  have hfalse : ProbComp.eval
+      (demKeyGame (fun m => m + 1) lenPreservingOtpSym adv false 0) = PMF.pure false := by
+    simp only [demKeyGame, demKeyGameOn, lenPreservingOtpSym, adv,
+      BitString.eval_sampleList, ↓reduceIte, Bool.false_eq_true, List.length_nil, Nat.zero_le,
+      BitString.length_listXor, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+      show ((0 : ℕ) == 1) = false from rfl, PMF.bind_const]
+  have htrue : ProbComp.eval
+      (demKeyGame (fun m => m + 1) lenPreservingOtpSym adv true 0) = PMF.pure true := by
+    simp only [demKeyGame, demKeyGameOn, lenPreservingOtpSym, adv,
+      BitString.eval_sampleList, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+    refine (PMF.map_congr_on_support _ _ (fun _ => true) fun k hk => ?_).trans (PMF.map_const _ _)
+    have hkl : k.length = 1 := BitString.length_of_mem_support_uniformList hk
+    simp only [List.length_singleton, hkl, le_refl, ↓reduceIte, BitString.length_listXor,
+      beq_self_eq_true]
+  rw [hfalse, htrue, Game.advantage_pure_false_left]
+  simpa only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] using hε
+
+private theorem map_lenPreservingOtpSym_uniformList (len : ℕ) (m : List Bool) :
+    (BitString.uniformList len).map
+        (fun k => BitString.listXor (if m.length ≤ k.length then m.length else k.length) [k, m]) =
+      BitString.uniformList (if m.length ≤ len then m.length else len) := by
+  let L := if m.length ≤ len then m.length else len
+  have hL : L ≤ len := by dsimp only [L]; split_ifs <;> omega
+  have hcongr : (BitString.uniformList len).map
+      (fun k => BitString.listXor (if m.length ≤ k.length then m.length else k.length) [k, m]) =
+      (BitString.uniformList len).map (fun k => BitString.listXor L [k.take L, m]) := by
+    refine PMF.map_congr_on_support _ _ _ fun k hk => ?_
+    have hkl : k.length = len := BitString.length_of_mem_support_uniformList hk
+    simp only [hkl, L, BitString.listXor_pair]
+    congr 2
+    funext i
+    simp [BitString.ofList, List.getD_eq_getElem?_getD, List.getElem?_take_of_lt i.isLt]
+  rw [hcongr]
+  change PMF.map ((fun k' => BitString.listXor L [k', m]) ∘ List.take L)
+      (BitString.uniformList len) = BitString.uniformList L
+  rw [← PMF.map_comp, BitString.uniformList_take hL]
+  exact BitString.uniformList_map_listXor L m
+
+private theorem demKeyGameOn_eqLen_lenPreservingOtpSym_zero :
+    Game.IndistinguishableWithin
+      (fun A n => ProbComp.eval
+        (demKeyGameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) (fun m => m + 1)
+          lenPreservingOtpSym A false n))
+      (fun A n => ProbComp.eval
+        (demKeyGameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) (fun m => m + 1)
+          lenPreservingOtpSym A true n))
+      (WithinStageControl encBits) (fun _ _ => 0) := by
+  intro n _ adversary _
+  have heq : ProbComp.eval (demKeyGameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) (fun m => m + 1)
+        lenPreservingOtpSym adversary false n) =
+      ProbComp.eval (demKeyGameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) (fun m => m + 1)
+        lenPreservingOtpSym adversary true n) := by
+    simp only [demKeyGameOn, lenPreservingOtpSym, BitString.eval_sampleList,
+      apply_ite ProbComp.eval, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+      Bool.false_eq_true, ↓reduceIte]
+    rw [PMF.bind_comm]
+    nth_rw 2 [PMF.bind_comm]
+    refine congrArg (PMF.bind _) (funext fun choice => ?_)
+    by_cases hlen : choice.msg₀.length = choice.msg₁.length
+    · have hbeq : (choice.msg₀.length == choice.msg₁.length) = true := beq_iff_eq.mpr hlen
+      simp only [hbeq, ↓reduceIte]
+      have hpad (msg : List Bool) :
+          (BitString.uniformList (n + 1)).bind
+              (fun k => ProbComp.eval (adversary.guess n choice.state
+                (BitString.listXor (if msg.length ≤ k.length then msg.length else k.length)
+                  [k, msg]))) =
+            (BitString.uniformList (if msg.length ≤ n + 1 then msg.length else n + 1)).bind
+              (fun ct => ProbComp.eval (adversary.guess n choice.state ct)) := by
+        simpa only [PMF.bind_map, Function.comp_def] using
+          congrArg (fun law : PMF (List Bool) =>
+            law.bind (ProbComp.eval ∘ adversary.guess n choice.state))
+            (map_lenPreservingOtpSym_uniformList (n + 1) msg)
+      rw [hpad choice.msg₀, hpad choice.msg₁, hlen]
+    · have hbeq : (choice.msg₀.length == choice.msg₁.length) = false := beq_false_of_ne hlen
+      simp only [hbeq, Bool.false_eq_true, ↓reduceIte]
+  dsimp only
+  rw [heq, Game.advantage_self]
+
+-- Positive hoisted-quantifier witness for `wordIndcpaControlWithin_hybrid_hashedElGamal` on the
+-- length-preserving equal-length DEM `lenPreservingOtpSym`: one overhead tuple extracted before
+-- `(n, B, δD, δK)` yields polynomially bounded profiles `WD`, `WK` for every polynomially bounded
+-- `B`, and gating `εDDH`/`εKDF` on all finite-control dimensions at `k = n` recovers
+-- `≤ 2 * δD + 2 * δK + 8 / 2 ^ n < 1` whenever `5 ≤ n` and `δD + δK ≤ 1 / 4`.
+open scoped Classical in
+example {F : PrimeOrderGroupFamily} {H : F.Desc × List Bool → List Bool} {desc : ℕ → F.Desc}
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    (hdesc : ComputableInPolyTime desc encUnary F.encDesc) :
+    ∃ (kD sD cD dD kK sK cK dK kT sT cT dT : ℕ),
+      1 ≤ cD ∧ 1 ≤ dD ∧ 1 ≤ cK ∧ 1 ≤ dK ∧ 1 ≤ cT ∧ 1 ≤ dT ∧
+      ∀ (n : ℕ) (B : StageControlProfile) (δD δK : ℝ≥0),
+        5 ≤ n →
+        PolynomiallyBounded B.choose.profile →
+        PolynomiallyBounded B.guess.profile →
+        δD + δK ≤ 1 / 4 →
+        let WD := prepareControlProfile kD sD cD dD (twoStageWrapperControlProfile kT sT cT dT B)
+        let WK := prepareControlProfile kK sK cK dK (twoStageWrapperControlProfile kT sT cT dT B)
+        let εDDH : ℕ → ControlProfile → ℝ≥0 := fun k b =>
+          if k = n ∧ b.tapes ≤ WD.tapes ∧ b.states ≤ WD.states ∧
+              ∀ m, b.profile m ≤ WD.profile m then δD else 1
+        let εKDF : ℕ → ControlProfile → ℝ≥0 := fun k b =>
+          if k = n ∧ b.tapes ≤ WK.tapes ∧ b.states ≤ WK.states ∧
+              ∀ m, b.profile m ≤ WK.profile m then δK else 1
+        Game.IndistinguishableWithin (F.ddhRealGame fun m => PMF.pure (desc m))
+            (F.ddhRandomGame fun m => PMF.pure (desc m)) (WithinDDHControl F) εDDH →
+          Game.IndistinguishableWithin (F.kdfRealGame (fun m => PMF.pure (desc m)) H)
+            (F.kdfIdealGame (fun m => PMF.pure (desc m)) (fun m => m + 1)) (WithinKDFControl F)
+            εKDF →
+          PolynomiallyBounded WD.profile ∧ PolynomiallyBounded WK.profile ∧
+            ∀ adversary, WithinStageControl encBits n B adversary →
+              let adv := Game.advantage
+                (ProbComp.eval (gameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length)
+                  (F.elGamalKeyGenProb desc)
+                  (hybridEncrypt (F.hashedElGamalEncapsProb H desc) lenPreservingOtpSym)
+                  adversary false n))
+                (ProbComp.eval (gameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length)
+                  (F.elGamalKeyGenProb desc)
+                  (hybridEncrypt (F.hashedElGamalEncapsProb H desc) lenPreservingOtpSym)
+                  adversary true n))
+              adv ≤ 2 * δD + 2 * δK + 8 / 2 ^ n ∧ adv < 1 := by
+  obtain ⟨kD, sD, cD, dD, kK, sK, cK, dK, kT, sT, cT, dT, _, _, _, _, _, _, _, _,
+      hcD, hdD, hcK, hdK, hcT, hdT, -, -, -, -, hword⟩ :=
+    wordIndcpaControlWithin_hybrid_hashedElGamal hH hdesc isPPTOn_lenPreservingOtpSym
+  refine ⟨kD, sD, cD, dD, kK, sK, cK, dK, kT, sT, cT, dT, hcD, hdD, hcK, hdK, hcT, hdT, ?_⟩
+  intro n B δD δK hn hBc hBg hδ WD WK εDDH εKDF hDDH hKDF
+  have hT := polynomiallyBounded_twoStageWrapperSteps (c := cT) (d := dT) hBc hBg
+  refine ⟨polynomiallyBounded_prepareSteps hT, polynomiallyBounded_prepareSteps hT,
+    fun adversary hA => ?_⟩
+  have hle := hword hDDH hKDF demKeyGameOn_eqLen_lenPreservingOtpSym_zero n B adversary hA
+  have hD : εDDH n WD = δD :=
+    ite_eq_left_iff.mpr fun h => absurd ⟨rfl, le_rfl, le_rfl, fun _ => le_rfl⟩ h
+  have hK : εKDF n WK = δK :=
+    ite_eq_left_iff.mpr fun h => absurd ⟨rfl, le_rfl, le_rfl, fun _ => le_rfl⟩ h
+  change Game.advantage _ _ ≤ 2 * εDDH n WD + 2 * εKDF n WK + 0 + 8 / 2 ^ n at hle
+  rw [hD, hK, add_zero] at hle
+  have hpow : (8 : ℝ≥0) / 2 ^ n ≤ (8 : ℝ≥0) / 2 ^ 5 :=
+    div_le_div_of_nonneg_left (by norm_num) (by positivity) (pow_le_pow_right₀ (by norm_num) hn)
+  refine ⟨hle, hle.trans_lt ?_⟩
+  have hsum : 2 * δD + 2 * δK ≤ 1 / 2 :=
+    ((mul_add 2 δD δK).symm.trans_le (mul_le_mul_of_nonneg_left hδ (by norm_num))).trans_eq
+      (by norm_num)
+  exact (add_lt_add_of_le_of_lt hsum
+    (hpow.trans_lt (by norm_num : (8 : ℝ≥0) / 2 ^ 5 < 1 / 2))).trans_eq (by norm_num)
 
 end CslibFrontierTests.Crypto.ElGamalConcrete
 
