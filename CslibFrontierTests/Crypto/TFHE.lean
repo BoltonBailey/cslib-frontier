@@ -7,10 +7,9 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.TFHEVariance
+meta import CslibFrontier.Crypto.Computational.RLWE.TFHE.Automorphic
 import CslibFrontier.Crypto.Computational.RLWE.TFHE.Concrete
-import CslibFrontier.Crypto.Computational.RLWE.TFHE.Noise
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
@@ -38,14 +37,20 @@ External-module tests and multi-premise non-vacuity witnesses for
 4. **Concrete noise-margin, boundary, and circular-security nonvacuity (`section Concrete`)**:
    exercises iterated `pbs_iter_correct`, `< 1` and `= 1` `pbsDecodeErrorGame` bounds,
    `ZMod.modulusSwitch_halfStep_ne_zero`, concrete odd-modulus `n = 0` (`adv = 1`) and
-   zero-noise refutations `not_lweCircularSecure_zeroNoise` / `not_rlweCircularSecure_zeroNoise`
-   without `import all`.
+   zero-noise refutations `not_lweCircularSecure_zeroNoise` / `not_rlweCircularSecure_zeroNoise`,
+   and hoisted-overhead finite-control transfers (`lweCt_controlWithin_of_moduleLWE`,
+   `rlweTestPoly_controlWithin_of_moduleLWE`) sharing one overhead tuple across distinct secret
+   laws alongside zero-dimension and zero-noise refutations without `import all`.
 5. **Blind-rotation additive variance and Chebyshev PBS decoding bounds (`section
    BlindRotateVariance`)**: exercises `variance_rgswExtNoise_le`, `variance_blindRotateNoise_le`,
    `blindRotateNoise_chebyshev_coeff_le`,
    `succProbability_pbsDecodeErrorGame_le_of_blindRotateVariance` (`< 1 / 50` at `q = 2048`), and
    `succProbability_pbsDecodeErrorGame_le_of_variance` (`< 1` at `q = 65536`) under Rademacher
    (`±1`, variance `1`) RGSW errors.
+6. **Materialized automorphic blind-rotation regression and boundary witnesses (`section
+   Automorphic`)**: verifies compiled polynomial-time execution of `autBlindRotate` at
+   `m = 2, 3, 4` (`d = 4, 8, 16`) and `autPBS` at `m = 3` (`d = 8`), plus a negative witness
+   showing an even nonzero mask entry breaks the phase identity.
 -/
 
 set_option linter.privateModule false
@@ -568,6 +573,149 @@ example :
         (fun _ => PMF.pure 0) (fun κ => (((2 * κ + 3) / 2 : ℕ) : ZMod (2 * κ + 3)))) :=
   not_lweCt_indistinguishable_zeroDim (fun _ => PMF.pure Fin.elim0) (fun κ => by omega)
 
+private theorem moduleLWE_uniformError_controlWithin {m d n q : ℕ → ℕ} [∀ κ, NeZero (q κ)]
+    (sLaw : (κ : ℕ) → PMF (Fin (d κ) → Fin (n κ) → ZMod (q κ)))
+    (ε : ℕ → ControlTime.ControlProfile → ℝ≥0) :
+    Game.IndistinguishableWithin
+      (fun D κ => ModuleLWE.realGame (sLaw κ)
+        (PMF.uniformOfFintype (Fin (m κ) → Fin (n κ) → ZMod (q κ))) (D κ))
+      (fun D κ => ModuleLWE.randomGame (D κ))
+      (WithinModuleLWEControl m d n q) ε := by
+  intro κ _ D _
+  have hreal :
+      ModuleLWE.realGame (sLaw κ)
+          (PMF.uniformOfFintype (Fin (m κ) → Fin (n κ) → ZMod (q κ))) (D κ) =
+        ModuleLWE.randomGame (D κ) := by
+    rw [ModuleLWE.realGame_eq_uniform_bind, ModuleLWE.randomGame, ModuleLWE.eval_randomExperiment]
+    refine congrArg (PMF.uniformOfFintype _).bind (funext fun A => ?_)
+    have hshift (s : Fin (d κ) → Fin (n κ) → ZMod (q κ)) :
+        ((PMF.uniformOfFintype (Fin (m κ) → Fin (n κ) → ZMod (q κ))).bind fun e =>
+          ProbComp.eval (D κ A (ModuleLWE.sample A s e))) =
+        (PMF.uniformOfFintype (Fin (m κ) → Fin (n κ) → ZMod (q κ))).bind fun b =>
+          ProbComp.eval (D κ A b) := by
+      have hmap := Probability.PMF.uniformOfFintype_map_equiv (Equiv.addLeft (moduleSISMap A s))
+      conv_rhs => rw [← hmap, PMF.bind_map]
+      rfl
+    simp_rw [hshift, PMF.bind_const]
+  dsimp only
+  rw [hreal, Game.advantage_self]
+  exact zero_le
+
+private theorem lweErrorLaw_uniform {q : ℕ} [NeZero q] :
+    lweErrorLaw (PMF.uniformOfFintype (ZMod q)) =
+      PMF.uniformOfFintype (Fin 1 → Fin 1 → ZMod q) := by
+  let eEquiv : ZMod q ≃ (Fin 1 → Fin 1 → ZMod q) :=
+    { toFun := fun e _ _ => e
+      invFun := fun f => f 0 0
+      left_inv := fun _ => rfl
+      right_inv := fun f => funext fun i => funext fun j => by
+        simp only [Fin.eq_zero i, Fin.eq_zero j] }
+  exact Probability.PMF.uniformOfFintype_map_equiv eEquiv
+
+/-- Positive + negative hoisted-overhead witness for `lweCt_controlWithin_of_moduleLWE`:
+one existentially obtained overhead tuple instantiates across two distinct secret laws and two
+dimensions (`n = 1` vs `n = 2`) under uniform noise with a nontrivial profile-dependent `< 1`
+bound, while zero-dimension and zero-noise binary instances refute `< 1` and `< 1 / 2` bounds. -/
+example :
+    let ε : ℕ → ControlTime.ControlProfile → ℝ≥0 :=
+      fun _ B => ((B.tapes + B.states + B.profile 0 + 3 : ℕ) : ℝ≥0)⁻¹
+    (∃ k₀ s₀ c₀ d₀ k₁ s₁ c₁ d₁ : ℕ,
+      1 ≤ c₀ ∧ 1 ≤ d₀ ∧ 1 ≤ c₁ ∧ 1 ≤ d₁ ∧
+      Game.IndistinguishableWithin
+        (fun W κ => distinguishingGame
+          (lweCtEnsemble (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure (fun _ => 0))
+            (fun _ => PMF.uniformOfFintype (ZMod 2)) (fun _ => 0) κ) (W κ))
+        (fun W κ => distinguishingGame
+          (lweCtEnsemble (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure (fun _ => 0))
+            (fun _ => PMF.uniformOfFintype (ZMod 2)) (fun _ => 1) κ) (W κ))
+        WithinDistinguisherControl
+        (fun κ B =>
+          ε κ (ControlTime.prepareControlProfile k₀ s₀ c₀ d₀ B) +
+          ε κ (ControlTime.prepareControlProfile k₁ s₁ c₁ d₁ B)) ∧
+      Game.IndistinguishableWithin
+        (fun W κ => distinguishingGame
+          (lweCtEnsemble (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure (fun _ => 1))
+            (fun _ => PMF.uniformOfFintype (ZMod 2)) (fun _ => 0) κ) (W κ))
+        (fun W κ => distinguishingGame
+          (lweCtEnsemble (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure (fun _ => 1))
+            (fun _ => PMF.uniformOfFintype (ZMod 2)) (fun _ => 1) κ) (W κ))
+        WithinDistinguisherControl
+        (fun κ B =>
+          ε κ (ControlTime.prepareControlProfile k₀ s₀ c₀ d₀ B) +
+          ε κ (ControlTime.prepareControlProfile k₁ s₁ c₁ d₁ B))) ∧
+    (¬ Game.IndistinguishableWithin
+      (fun W κ => distinguishingGame
+        (lweCtEnsemble (fun _ => 0) (fun _ => 2) (fun _ => PMF.pure Fin.elim0)
+          (fun _ => PMF.pure 0) (fun _ => 0) κ) (W κ))
+      (fun W κ => distinguishingGame
+        (lweCtEnsemble (fun _ => 0) (fun _ => 2) (fun _ => PMF.pure Fin.elim0)
+          (fun _ => PMF.pure 0) (fun _ => ((2 / 2 : ℕ) : ZMod 2)) κ) (W κ))
+      WithinDistinguisherControl (fun _ _ => (1 / 2 : ℝ≥0))) ∧
+    (¬ Game.IndistinguishableWithin
+      (fun W κ => distinguishingGame
+        (lweCtEnsemble (fun _ => 1) (fun _ => 2) (fun _ => uniformBinarySecretLaw 1 2)
+          (fun _ => PMF.pure 0) (fun _ => 0) κ) (W κ))
+      (fun W κ => distinguishingGame
+        (lweCtEnsemble (fun _ => 1) (fun _ => 2) (fun _ => uniformBinarySecretLaw 1 2)
+          (fun _ => PMF.pure 0) (fun _ => 1) κ) (W κ))
+      WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0))) := by
+  intro ε
+  refine ⟨?_, ?_, ?_⟩
+  · obtain ⟨k₀, s₀, c₀, d₀, k₁, s₁, c₁, d₁, hc₀, hd₀, hc₁, hd₁, htr⟩ :=
+      lweCt_controlWithin_of_moduleLWE (q := fun _ => 2) (m₀ := fun _ => 0) (m₁ := fun _ => 1)
+        (ComputableInPolyTime.const 2) (ComputableInPolyTime.const [0])
+        (ComputableInPolyTime.const [1])
+    have hLWE₁ := moduleLWE_uniformError_controlWithin (m := fun _ => 1) (d := fun _ => 1)
+      (n := fun _ => 1) (q := fun _ => 2) (fun _ => lweSecretLaw (PMF.pure (fun _ => 0))) ε
+    have hLWE₂ := moduleLWE_uniformError_controlWithin (m := fun _ => 1) (d := fun _ => 2)
+      (n := fun _ => 1) (q := fun _ => 2) (fun _ => lweSecretLaw (PMF.pure (fun _ => 1))) ε
+    simp only [← lweErrorLaw_uniform] at hLWE₁ hLWE₂
+    exact ⟨k₀, s₀, c₀, d₀, k₁, s₁, c₁, d₁, hc₀, hd₀, hc₁, hd₁, htr hLWE₁, htr hLWE₂⟩
+  · exact not_lweCt_controlWithin_zeroDim (q := fun _ => 2) (fun _ => PMF.pure Fin.elim0)
+      (κ := 0) le_rfl (fun _ _ => by norm_num)
+  · exact not_lweCt_controlWithin_zeroNoiseBinary (κ := 0) (fun _ _ => by norm_num)
+
+/-- Positive hoisted-overhead witness for `rlweTestPoly_controlWithin_of_moduleLWE`: one
+existentially obtained overhead tuple instantiates across two distinct RLWE secret laws under
+uniform noise with a nontrivial profile-dependent `< 1` bound. -/
+example :
+    let ε : ℕ → ControlTime.ControlProfile → ℝ≥0 :=
+      fun _ B => ((B.tapes + B.states + B.profile 0 + 3 : ℕ) : ℝ≥0)⁻¹
+    ∃ k₀ s₀ c₀ d₀ k₁ s₁ c₁ d₁ : ℕ,
+      1 ≤ c₀ ∧ 1 ≤ d₀ ∧ 1 ≤ c₁ ∧ 1 ≤ d₁ ∧
+      Game.IndistinguishableWithin
+        (fun W κ => distinguishingGame
+          (rlweTestPolyEnsemble (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0)
+            (fun _ => PMF.uniformOfFintype _) (fun _ _ => 0) κ) (W κ))
+        (fun W κ => distinguishingGame
+          (rlweTestPolyEnsemble (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0)
+            (fun _ => PMF.uniformOfFintype _) (fun _ _ => 1) κ) (W κ))
+        WithinDistinguisherControl
+        (fun κ B =>
+          ε κ (ControlTime.prepareControlProfile k₀ s₀ c₀ d₀ B) +
+          ε κ (ControlTime.prepareControlProfile k₁ s₁ c₁ d₁ B)) ∧
+      Game.IndistinguishableWithin
+        (fun W κ => distinguishingGame
+          (rlweTestPolyEnsemble (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure (fun _ _ => 1))
+            (fun _ => PMF.uniformOfFintype _) (fun _ _ => 0) κ) (W κ))
+        (fun W κ => distinguishingGame
+          (rlweTestPolyEnsemble (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure (fun _ _ => 1))
+            (fun _ => PMF.uniformOfFintype _) (fun _ _ => 1) κ) (W κ))
+        WithinDistinguisherControl
+        (fun κ B =>
+          ε κ (ControlTime.prepareControlProfile k₀ s₀ c₀ d₀ B) +
+          ε κ (ControlTime.prepareControlProfile k₁ s₁ c₁ d₁ B)) := by
+  intro ε
+  obtain ⟨k₀, s₀, c₀, d₀, k₁, s₁, c₁, d₁, hc₀, hd₀, hc₁, hd₁, htr⟩ :=
+    rlweTestPoly_controlWithin_of_moduleLWE (d := fun _ => 2) (q := fun _ => 2)
+      (f₀ := fun _ _ => 0) (f₁ := fun _ _ => 1) (ComputableInPolyTime.const 2)
+      (ComputableInPolyTime.const [0, 0]) (ComputableInPolyTime.const [1, 1])
+  have hLWE₁ := moduleLWE_uniformError_controlWithin (m := fun _ => 1) (d := fun _ => 1)
+    (n := fun _ => 2) (q := fun _ => 2) (fun _ => PMF.pure 0) ε
+  have hLWE₂ := moduleLWE_uniformError_controlWithin (m := fun _ => 1) (d := fun _ => 1)
+    (n := fun _ => 2) (q := fun _ => 2) (fun _ => PMF.pure (fun _ _ => 1)) ε
+  exact ⟨k₀, s₀, c₀, d₀, k₁, s₁, c₁, d₁, hc₀, hd₀, hc₁, hd₁, htr hLWE₁, htr hLWE₂⟩
+
 section BlindRotateVariance
 
 open Cslib.Crypto.RLWE.CKKSAndTFHE
@@ -705,5 +853,65 @@ example
   norm_num
 
 end BlindRotateVariance
+
+section Automorphic
+
+private meta def mkTestKSK (d q ℓ b : ℕ) (S S_in : Negacyclic (ZMod q) d) : KeySwitchKey d q ℓ where
+  entries j :=
+    ⟨1 + negacyclicX, (1 + negacyclicX) * S + (2 ^ (j.val * b) : ZMod q) • S_in⟩
+
+private meta def mkTestABK (m q ℓ_g ℓ_ak n b_g b_ak : ℕ)
+    (S : Negacyclic (ZMod q) (2 ^ m)) (s_in : Fin n → ℤ) : AutBootKey m q ℓ_g ℓ_ak n where
+  bk i := rgswEncrypt b_g S (negacyclicMonomial (s_in i : ZMod (2 * 2 ^ m)).val)
+    (fun _ => 1 + negacyclicX) (fun _ => 1) (fun _ => 0) (fun _ => 0)
+  ak5 := mkTestKSK (2 ^ m) q ℓ_ak b_ak S (galoisAutomorph 5 odd_five S)
+  akNeg := mkTestKSK (2 ^ m) q ℓ_ak b_ak S
+    (galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) S)
+
+private meta def checkAutBlindRotate (m q ℓ n b : ℕ) : Bool :=
+  let S : Negacyclic (ZMod q) (2 ^ m) := 1 + negacyclicX
+  let s_in : Fin n → ℤ := fun i => if i.val % 2 = 0 then 1 else -1
+  let a : Fin n → ZMod (2 * 2 ^ m) := fun i => ((2 * i.val + 1 : ℕ) : ZMod (2 * 2 ^ m))
+  let body : ZMod (2 * 2 ^ m) := 3
+  let tv : Negacyclic (ZMod q) (2 ^ m) := Negacyclic.ofCoeffs fun i => ((i.val + 1 : ℕ) : ZMod q)
+  let abk := mkTestABK m q ℓ ℓ n b b S s_in
+  let ct := autBlindRotate b b abk a body tv
+  let rot := body - ∑ i : Fin n, a i * (s_in i : ZMod (2 * 2 ^ m))
+  let expected := negacyclicMonomial (2 * 2 ^ m - rot.val) * tv
+  decide (ct.phase S = expected)
+
+private meta def checkAutPBS_m3 : ZMod 3 :=
+  let q := 16383
+  let S : Negacyclic (ZMod q) (2 ^ 3) := 1 + negacyclicX
+  let s_in : Fin 3 → ℤ := ![1, -1, 0]
+  let abk := mkTestABK 3 q 14 14 3 1 1 S s_in
+  let ksk : LWEKeySwitchKey (2 ^ 3) 3 q 14 :=
+    ⟨fun j r => ⟨![1, 1, 1], (![1, 1, 1] : Fin 3 → ZMod q) ⬝ᵥ (fun i => (s_in i : ZMod q)) +
+      (2 ^ (r.val * 1) : ZMod q) * S.coeffs j⟩⟩
+  let f : ZMod (2 * 2 ^ 3) → ZMod q := fun k => if k.val < 8 then 5461 else -5461
+  let ct_in : LWECiphertext 3 q :=
+    ⟨![1, 1, 1], (![1, 1, 1] : Fin 3 → ZMod q) ⬝ᵥ (fun i => (s_in i : ZMod q)) +
+      ((4093 : ℤ) : ZMod q)⟩
+  ZMod.modulusSwitch 3 ((autPBS 1 1 1 abk ksk f ct_in).phase (fun i => (s_in i : ZMod q)))
+
+private meta def checkAutBlindRotateEvenSkip : Bool :=
+  let S : Negacyclic (ZMod 17) (2 ^ 2) := 1 + negacyclicX
+  let s_in : Fin 1 → ℤ := ![1]
+  let a : Fin 1 → ZMod (2 * 2 ^ 2) := ![2]
+  let tv : Negacyclic (ZMod 17) (2 ^ 2) := Negacyclic.ofCoeffs fun i => ((i.val + 1 : ℕ) : ZMod 17)
+  let abk := mkTestABK 2 17 2 2 1 3 3 S s_in
+  let ct := autBlindRotate 3 3 abk a 0 tv
+  let expected := negacyclicMonomial (2 * 2 ^ 2 - (0 - a 0 * (s_in 0 : ZMod _)).val) * tv
+  decide (ct.phase S ≠ expected)
+
+/-- info: (true, true, true, 1, true) -/
+#guard_msgs in
+#eval (checkAutBlindRotate 2 17 2 2 3,
+  checkAutBlindRotate 3 17 3 3 2,
+  checkAutBlindRotate 4 17 4 4 2,
+  checkAutPBS_m3,
+  checkAutBlindRotateEvenSkip)
+
+end Automorphic
 
 end Concrete
