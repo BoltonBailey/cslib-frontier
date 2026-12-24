@@ -12,9 +12,9 @@ public import CslibFrontier.Algorithms.Lean.Matching.Blossom.State
 /-!
 # Alternating-Forest Root Paths and LCA Decomposition
 
-This module implements deterministic root-path tracing (`ancestorsOf`, `rootPath`) and longest
-common prefix / LCA splitting (`splitCommonPrefix`) for Edmonds' weighted blossom algorithm
-([Edmonds1965]; [KorteVygen2018], Chapter 11).
+This module implements deterministic root-path tracing (`rootPath`) and longest common prefix /
+LCA splitting (`splitCommonPrefix`) for Edmonds' weighted blossom algorithm ([Edmonds1965];
+[KorteVygen2018], Chapter 11).
 
 This is part of Milestone 3 (`#20970`) toward Edmonds' polynomial-time weighted blossom algorithm
 and polynomial-time Christofides `3/2`-approximation for metric TSP.
@@ -22,9 +22,9 @@ and polynomial-time Christofides `3/2`-approximation for metric TSP.
 ## Main definitions
 
 * `Cslib.Algorithms.Lean.Matching.splitCommonPrefix`: split two lists into their longest common
-  prefix and disjoint remainders.
-* `Cslib.Algorithms.Lean.Matching.PhaseState.ancestorsOf`, `PhaseState.rootPath`: trace ancestor
-  indices from a forest entry back to its exposed root.
+  prefix and remainders with distinct leading elements.
+* `Cslib.Algorithms.Lean.Matching.PhaseState.rootPath`: trace ancestor indices from an exposed root
+  down to a forest entry.
 * `Cslib.Algorithms.Lean.Matching.PhaseState.RootPathSpec`: alternating-path invariant along a
   root path.
 
@@ -36,7 +36,9 @@ and polynomial-time Christofides `3/2`-approximation for metric TSP.
 * `Cslib.Algorithms.Lean.Matching.PhaseState.rootPath_disjoint_of_ne_head`: root paths from
   distinct roots are disjoint.
 * `Cslib.Algorithms.Lean.Matching.PhaseState.lca_spec`: two distinct `outer` entries sharing a
-  root have an `outer` LCA and disjoint even-length suffixes forming an odd cycle.
+  root split into a non-empty odd-length common prefix ending at an `outer` LCA and disjoint
+  even-length suffixes that, together with a closing edge between the two `outer` entries, form an
+  odd cycle.
 
 ## References
 
@@ -95,7 +97,7 @@ namespace PhaseState
 
 /-- Trace strict ancestor indices of `entries[i]` back to its exposed root, returning a strictly
 decreasing list `[i, p₁, …, root]`. -/
-@[expose] def ancestorsOf (entries : List (ForestEntry n)) (i : ℕ) : List ℕ :=
+private def ancestorsOf (entries : List (ForestEntry n)) (i : ℕ) : List ℕ :=
   if hi : i < entries.length then
     match entries[i].parentEdge with
     | none => [i]
@@ -107,7 +109,7 @@ decreasing list `[i, p₁, …, root]`. -/
 termination_by i
 
 /-- Root-to-node ancestor path `[root, …, i]` of `entries[i]`. -/
-@[expose] def rootPath (entries : List (ForestEntry n)) (i : ℕ) : List ℕ :=
+def rootPath (entries : List (ForestEntry n)) (i : ℕ) : List ℕ :=
   (ancestorsOf entries i).reverse
 
 /-- Specification of a valid alternating root path `p` in `st`. -/
@@ -160,6 +162,25 @@ private theorem findIdx_verts_eq {st : PhaseState n} {δ : Fin n → Fin n → �
       u ∈ st.entries[st.entries.findIdx fun fe => decide (u ∈ fe.blossom.verts)].blossom.verts :=
     of_decide_eq_true (List.findIdx_getElem (w := hlt))
   exact hv.unique_entry_idx hlt hj hmem hu
+
+/-- For a root entry (`parentEdge = none`), `rootPath` is the singleton `[i]`. -/
+theorem rootPath_eq_singleton_of_none {entries : List (ForestEntry n)} {i : ℕ}
+    (hi : i < entries.length) (hpar : entries[i].parentEdge = none) :
+    rootPath entries i = [i] := by
+  simp [rootPath, ancestorsOf, hi, hpar]
+
+/-- For a non-root entry `i` in a valid state whose parent edge `(u, v)` has `u` in an earlier
+entry `j < i`, `rootPath` appends `i` to the parent's root path. -/
+theorem rootPath_eq_append_singleton_of_parent {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
+    (hv : st.Valid δ) {i j : ℕ} (hi : i < st.entries.length) (hj_lt : j < i)
+    {u v : Fin n} (hpar : st.entries[i].parentEdge = some (u, v))
+    (hu : u ∈ st.entries[j].blossom.verts) :
+    rootPath st.entries i = rootPath st.entries j ++ [i] := by
+  have hfind : (st.entries.findIdx fun fe => decide (u ∈ fe.blossom.verts)) = j :=
+    findIdx_verts_eq hv (by omega) hu
+  rw [rootPath, ancestorsOf]
+  simp only [hi, hpar, hfind, hj_lt, ↓reduceDIte, List.reverse_cons]
+  rfl
 
 private theorem rootPathSpec_append_singleton {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     (hv : st.Valid δ) {i j : ℕ} (hi : i < st.entries.length) (hj_lt : j < i)
@@ -263,7 +284,7 @@ private theorem rootPath_spec_aux {st : PhaseState n} {δ : Fin n → Fin n → 
     | outer =>
       cases hpar : st.entries[i].parentEdge with
       | none =>
-        have hrp : rootPath st.entries i = [i] := by simp [rootPath, ancestorsOf, hi, hpar]
+        have hrp : rootPath st.entries i = [i] := rootPath_eq_singleton_of_none hi hpar
         rw [hrp]
         refine ⟨⟨by simp, by simpa using hi, by simp,
           fun _ => by simpa using hlbl,
@@ -283,16 +304,11 @@ private theorem rootPath_spec_aux {st : PhaseState n} {δ : Fin n → Fin n → 
       | some p =>
         obtain ⟨j, hj_lt, hj_in, hp_eq, hpm⟩ := hv.outerChildSpec i hi hlbl p hpar
         rcases p with ⟨pu, pv⟩
-        have hj_len : j < st.entries.length := by omega
-        have hfind : (st.entries.findIdx fun fe => decide (pu ∈ fe.blossom.verts)) = j := by
-          rw [(Prod.mk.inj hp_eq).1]
-          exact findIdx_verts_eq hv hj_len (Blossom.base_mem_verts _)
-        have hrp_eq : rootPath st.entries i = rootPath st.entries j ++ [i] := by
-          rw [rootPath, ancestorsOf]
-          simp only [hi, hpar, hfind, hj_lt, ↓reduceDIte, List.reverse_cons]
-          rfl
+        have hrp_eq : rootPath st.entries i = rootPath st.entries j ++ [i] :=
+          rootPath_eq_append_singleton_of_parent hv hi hj_lt hpar
+            ((Prod.mk.inj hp_eq).1 ▸ Blossom.base_mem_verts _)
         obtain ⟨hspec_j, hlast_j, _, hj_even_len⟩ :=
-          rootPath_spec_aux hv j hj_len (by simp [hj_in])
+          rootPath_spec_aux hv j (by omega) (by simp [hj_in])
         have hj_ev : (rootPath st.entries j).length % 2 = 0 := hj_even_len hj_in
         have hj_pos := List.length_pos_of_ne_nil hspec_j.nonempty
         refine ⟨rootPathSpec_append_singleton hv hi hj_lt hrp_eq hspec_j hlast_j
@@ -302,15 +318,10 @@ private theorem rootPath_spec_aux {st : PhaseState n} {δ : Fin n → Fin n → 
     | inner =>
       obtain ⟨⟨p, hpar, j, hj_lt, hj_out, hp1, hp2, htp⟩, _⟩ := hv.innerSpec i hi hlbl
       rcases p with ⟨pu, pv⟩
-      have hj_len : j < st.entries.length := by omega
-      have hfind : (st.entries.findIdx fun fe => decide (pu ∈ fe.blossom.verts)) = j :=
-        findIdx_verts_eq hv hj_len hp1
-      have hrp_eq : rootPath st.entries i = rootPath st.entries j ++ [i] := by
-        rw [rootPath, ancestorsOf]
-        simp only [hi, hpar, hfind, hj_lt, ↓reduceDIte, List.reverse_cons]
-        rfl
+      have hrp_eq : rootPath st.entries i = rootPath st.entries j ++ [i] :=
+        rootPath_eq_append_singleton_of_parent hv hi hj_lt hpar hp1
       obtain ⟨hspec_j, hlast_j, hj_odd_len, _⟩ :=
-        rootPath_spec_aux hv j hj_len (by simp [hj_out])
+        rootPath_spec_aux hv j (by omega) (by simp [hj_out])
       have hj_odd : (rootPath st.entries j).length % 2 = 1 := hj_odd_len hj_out
       have hj_pos := List.length_pos_of_ne_nil hspec_j.nonempty
       refine ⟨rootPathSpec_append_singleton hv hi hj_lt hrp_eq hspec_j hlast_j
