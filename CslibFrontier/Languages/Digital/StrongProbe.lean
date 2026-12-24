@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Digital.GlitchCone
+import CslibFrontier.Languages.Digital.Fault
 public import CslibFrontier.Probability.CountLaw
 
 /-!
@@ -108,6 +109,11 @@ theorem stableVal_input (u : BitString N.inputs) (x : BitString N.regs) (i : Fin
 theorem stableVal_reg (u : BitString N.inputs) (x : BitString N.regs) (i : Fin N.regs) :
     N.stableVal u x (N.inputs + i) = x i := by
   simp [stableVal, i.isLt]
+
+/-- A stable signal is one of the signals of the cycle. -/
+theorem getD_signals_stable (u : BitString N.inputs) (x : BitString N.regs) {k : ℕ}
+    (hk : k < N.inputs + N.regs) : (N.signals u x).getD k false = N.stableVal u x k := by
+  rw [← faultySignals_id, N.getD_faultySignals_of_lt _ u x hk, stableVal]
 
 /-- Equal views agree at every signal of the set. -/
 theorem stableVal_eq_of_view_eq {S : List ℕ} {u u' : BitString N.inputs}

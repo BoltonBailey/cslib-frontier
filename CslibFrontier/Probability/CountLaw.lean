@@ -36,6 +36,7 @@ Everything is a statement about natural numbers, so a law of a small view can be
 * `Cslib.Probability.lawCount_comp_equiv`: precomposing with a bijection keeps the counts.
 * `Cslib.Probability.LawIndep.map`, `Cslib.Probability.LawIndep.prod`: functions and independent
   pairs of families with secret-independent laws.
+* `Cslib.Probability.LawIndep.of_pair`: fixing an observed part of the randomness.
 -/
 
 @[expose] public section
@@ -165,6 +166,21 @@ theorem LawIndep.prod {σ₁ σ₂ R₁ R₂ α β : Type*} [Fintype R₁] [Fint
     LawIndep fun (s : σ₁ × σ₂) (r : R₁ × R₂) => (V₁ s.1 r.1, V₂ s.2 r.2) := by
   rintro s s' ⟨a, b⟩
   rw [lawCount_prodMap, lawCount_prodMap, h₁ s.1 s'.1 a, h₂ s.2 s'.2 b]
+
+/-- **Fixing an observed part of the randomness**: if the view together with the part `p` of the
+randomness has a secret-independent law, then the view has one for every fixed value of `p`. -/
+theorem LawIndep.of_pair {σ R P α : Type*} [Fintype R] [Fintype P] [DecidableEq α] [DecidableEq P]
+    {V : σ → R × P → α} (h : LawIndep fun s (x : R × P) => (V s x, x.2)) (p : P) :
+    LawIndep fun s r => V s (r, p) := by
+  have e : ∀ s a, lawCount (fun r => V s (r, p)) a =
+      lawCount (fun x : R × P => (V s x, x.2)) (a, p) := fun s a => by
+    rw [lawCount_eq_sum, lawCount_eq_sum, Fintype.sum_prod_type]
+    refine Finset.sum_congr rfl fun r _ => ?_
+    rw [Finset.sum_eq_single p (fun q _ hq => by simp [hq]) (by simp)]
+    simp
+  intro s s' a
+  rw [e, e]
+  exact h s s' (a, p)
 
 /-- **A function of two independent parts** with secret-independent laws has a secret-independent
 law. -/
