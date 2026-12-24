@@ -11,17 +11,16 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bi
 public import CslibFrontier.Crypto.Computational.DesignatedVerifierSig.Scheme
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Extract
 import CslibFrontier.Computability.Interactive.Security.Oracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.DesignatedVerifierSig.ForkPass
 import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.ForkingReduction.ModChallenge
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Computational ROM security of designated-verifier signatures under discrete log
@@ -372,29 +371,12 @@ theorem ofBits_dvsForkOutput_extract (F : PrimeOrderGroupFamily) (d : F.Desc) (w
 theorem bad_dvsChallenge_le (q w : ℕ) [NeZero q] (r : ZMod q) :
     (PMF.map (fun c' => decide (r = (ofBits (List.ofFn c') : ZMod q)))
       (PMF.uniformOfFintype (BitString w))) true ≤ (1 / q + 1 / 2 ^ w : ℝ≥0∞) := by
-  have : NeZero (2 ^ w) := ⟨pow_ne_zero w two_ne_zero⟩
-  have heq : (PMF.map (fun c' => decide (r = (ofBits (List.ofFn c') : ZMod q)))
-      (PMF.uniformOfFintype (BitString w))) true =
-      ((PMF.uniformOfFintype (Fin (2 ^ w))).map fun x => (x.val : ZMod q)) r := by
-    trans ((PMF.uniformOfFintype (BitString w)).map fun c' => (ofBits (List.ofFn c') : ZMod q)) r
-    · simp only [PMF.map_apply, eq_comm (a := true), decide_eq_true_eq]
-      exact tsum_congr fun a => by split_ifs <;> rfl
-    · congr 1
-      relabel_uniform (BitString.equivFin w) with c'
-      simp [ofBits_ofFn]
-  rw [heq]
-  have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne q)
-  have h2w0 : (2 ^ w : ℝ≥0∞) ≠ 0 := pow_ne_zero w two_ne_zero
-  ennreal_to_real
-  rw [Probability.PMF.toReal_map_natCast_apply (2 ^ w) q r]
-  have hdiv : ((2 ^ w / q : ℕ) : ℝ) ≤ (2 ^ w : ℝ) / q := by
-    simpa using (Nat.cast_div_le : ((2 ^ w / q : ℕ) : ℝ) ≤ ((2 ^ w : ℕ) : ℝ) / q)
-  have hite : (if r.val < 2 ^ w % q then (1 : ℝ) else 0) ≤ 1 := by split_ifs <;> norm_num
-  calc ((2 ^ w / q + if r.val < 2 ^ w % q then 1 else 0 : ℕ) : ℝ) / (2 ^ w : ℕ)
-      ≤ ((2 ^ w : ℝ) / q + 1) / (2 ^ w : ℝ) := by
-        push_cast
-        gcongr
-    _ = 1 / (q : ℝ) + 1 / (2 ^ w : ℝ) := by field_simp
+  have h := (ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)).symm.trans_le
+    (ENNReal.coe_le_coe.mpr (ForkingReduction.uniform_bitString_mod_collision_le q w r))
+  have hq0 : (q : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne q)
+  have h2w0 : (2 ^ w : ℝ≥0) ≠ 0 := pow_ne_zero w two_ne_zero
+  simpa only [ENNReal.coe_add, ENNReal.coe_inv hq0, ENNReal.coe_inv h2w0,
+    ENNReal.coe_natCast, ENNReal.coe_pow, ENNReal.coe_ofNat, one_div] using h
 
 private noncomputable def dvsBranchGame (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
     {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control Bool)
@@ -610,14 +592,6 @@ private theorem fork_isSome_le_dvsBranchGame (F : PrimeOrderGroupFamily) (d : F.
           Bool.true_eq_false, ↓reduceIte, zero_le]
   exact hsplit.trans (add_le_add hGood hBad)
 
-private theorem negligible_inv_order_of_discreteLog (F : PrimeOrderGroupFamily)
-    (description : ℕ → F.Desc) (hDL : F.DiscreteLog fun n => PMF.pure (description n)) :
-    Negligible fun n => (1 / F.order (description n) : ℝ≥0) := by
-  refine negligible_of_le (hDL F.dlogZeroGuesser F.isPPTOn_dlogZeroGuesser) fun n => ?_
-  simpa [one_div] using F.inv_le_succProbability_discreteLogGame_zeroGuesser
-    (fun k => PMF.pure (description k)) (n := n) (M := F.order (description n))
-    fun d hd => by simp only [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; rfl
-
 /-- Polynomial public-key length bound for `dvsNativeKeyGen` under a polynomial-length
 `description` schedule. -/
 theorem exists_dvsNativeKeyGen_length_bound (F : PrimeOrderGroupFamily)
@@ -711,7 +685,8 @@ theorem DiscreteLog.eufCma_dvsNativeROMScheme {F : PrimeOrderGroupFamily}
     ROMSignature.exists_eufCmaGame_savedCoinForger hkeyLen hprogram
   have hadv := F.isPPTOn_dvsForkingAdversary machine c e keyC keyD hWidth
   have hbreak := hDL _ hadv
-  have hinv := F.negligible_inv_order_of_discreteLog description hDL
+  have hinv : Negligible fun n => (1 / F.order (description n) : ℝ≥0) :=
+    hDL.negligible_inv_order.congr fun _ => (one_div _).symm
   have hbudget := polynomiallyBounded_savedCoinBudget c e keyC keyD
   have hbound : ∀ n, (Game.succProbability (ROMSignature.wordEufCmaGame (encBitString (width n))
       (F.dvsNativeROMScheme n (description n) (width n)) (program n)) : ℝ) ≤ _ := fun n => by

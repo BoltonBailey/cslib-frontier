@@ -82,6 +82,17 @@ theorem inv_le_succProbability_discreteLogGame_zeroGuesser (setup : ℕ → PMF 
   simpa [PMF.uniformOfFintype_apply, ZMod.card] using
     ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hM d hd))
 
+/-- Along a deterministic group-parameter schedule `description : ℕ → F.Desc`, `F.DiscreteLog`
+implies that `(F.order (description n) : ℝ≥0)⁻¹` is negligible (via `F.dlogZeroGuesser`). -/
+theorem DiscreteLog.negligible_inv_order {F : PrimeOrderGroupFamily}
+    {description : ℕ → F.Desc} (hDL : F.DiscreteLog fun n => PMF.pure (description n)) :
+    Negligible fun n => (F.order (description n) : ℝ≥0)⁻¹ :=
+  negligible_of_le (hDL F.dlogZeroGuesser F.isPPTOn_dlogZeroGuesser) fun n =>
+    F.inv_le_succProbability_discreteLogGame_zeroGuesser (fun k => PMF.pure (description k))
+      fun d hd => by
+        simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+        rw [hd]
+
 /-- A discrete-logarithm solver over `F` runs within finite-control profile `B` on
 `F.encDiscreteLogInput`. -/
 abbrev WithinDiscreteLogControl (n : ℕ) (B : ControlProfile)

@@ -83,20 +83,22 @@ theorem closeTo_runWith_schnorrEncodedROMScheme
       CloseTo.refl (handler (F.schnorrEncodedROMScheme d m keyLaw
         (PMF.uniformOfFintype (ZMod (F.order d)))) sk (Sum.inr word) state)
 
-/-- The actual key and nonce distributions of the native scheme cost at most one key error plus
-one error per signing call. The final verification uses the same cache; repeated signing requests
-remain allowed. The right side is the existing canonical word game, with total outer signature
-decoding. -/
-theorem closeTo_eufCmaGame_schnorrNativeROMScheme
+/-- Replacing any key law `keyLaw` within statistical distance `δkey` of `F.schnorrIdealKeyGen d`
+and replacing `F.sampleExp n d` by uniform nonces in `schnorrEncodedROMScheme` costs at most
+`δkey + Qs / 2 ^ n` in the adaptive EUF-CMA game, targeting `F.schnorrWordROMScheme d m`. -/
+theorem closeTo_eufCmaGame_schnorrEncodedROMScheme_of_closeTo
+    (keyLaw : PMF (List Bool × List Bool)) {δkey : ℝ≥0}
+    (hkey : CloseTo keyLaw (F.schnorrIdealKeyGen d) ↑δkey)
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString m))
     {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro) :
-    CloseTo (eufCmaGame (F.schnorrNativeROMScheme n d m) A)
+    CloseTo
+      (eufCmaGame (F.schnorrEncodedROMScheme d m keyLaw
+        ((ProbComp.eval (F.sampleExp n d)).map Nat.cast)) A)
       (eufCmaGame (F.schnorrWordROMScheme d m) (F.schnorrDecodedForger d A))
-      ((Qs + 1 : ℕ) * (1 / 2 ^ n : ℝ≥0)) := by
-  unfold schnorrNativeROMScheme
+      ↑(δkey + Qs * (1 / 2 ^ n : ℝ≥0)) := by
   rw [← F.eufCmaGame_schnorrEncodedROMScheme_eq d A]
   have hhandler (sk : List Bool) :
-      handler (F.schnorrEncodedROMScheme d m (ProbComp.eval (F.schnorrSigKeyGen n d))
+      handler (F.schnorrEncodedROMScheme d m keyLaw
         ((ProbComp.eval (F.sampleExp n d)).map Nat.cast)) sk =
       handler (F.schnorrEncodedROMScheme d m (F.schnorrIdealKeyGen d)
         ((ProbComp.eval (F.sampleExp n d)).map Nat.cast)) sk :=
@@ -107,9 +109,9 @@ theorem closeTo_eufCmaGame_schnorrNativeROMScheme
   unfold eufCmaGame
   simp only [PMF.monad_bind_eq_bind, hhandler, hcontains]
   simpa only [schnorrEncodedROMScheme, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm,
+    ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast,
     OracleComp.runWith_eq_run_interpret] using
-    (F.closeTo_schnorrSigKeyGen n d).symm.bind (δ := Qs * (1 / 2 ^ n : ℝ≥0)) fun keys _ =>
+    hkey.bind (δ := Qs * (1 / 2 ^ n : ℝ≥0)) fun keys _ =>
       CloseTo.bind_right A.coins fun coins _ =>
         (F.closeTo_runWith_schnorrEncodedROMScheme d n m (F.schnorrIdealKeyGen d) keys.2
           (A.forge keys.1 coins) (hA keys.1 coins).1 ([], [])).bind_left fun forged => do
@@ -118,6 +120,22 @@ theorem closeTo_eufCmaGame_schnorrNativeROMScheme
                 (PMF.uniformOfFintype (ZMod (F.order d)))).verify
                   keys.1 forged.1.1 forged.1.2) forged.2.1
             return verified.1 && !(forged.2.2.contains forged.1.1)
+
+/-- The actual key and nonce distributions of the native scheme cost at most one key error plus
+one error per signing call. The final verification uses the same cache; repeated signing requests
+remain allowed. The right side is the existing canonical word game, with total outer signature
+decoding. -/
+theorem closeTo_eufCmaGame_schnorrNativeROMScheme
+    (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString m))
+    {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro) :
+    CloseTo (eufCmaGame (F.schnorrNativeROMScheme n d m) A)
+      (eufCmaGame (F.schnorrWordROMScheme d m) (F.schnorrDecodedForger d A))
+      ((Qs + 1 : ℕ) * (1 / 2 ^ n : ℝ≥0)) := by
+  have h := F.closeTo_eufCmaGame_schnorrEncodedROMScheme_of_closeTo d n m
+    (ProbComp.eval (F.schnorrSigKeyGen n d)) (F.closeTo_schnorrSigKeyGen n d).symm A hA
+  unfold schnorrNativeROMScheme
+  simpa only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast, Nat.cast_add, Nat.cast_one,
+    add_mul, one_mul, add_comm] using h
 
 /-- An actual native forger gets one efficient replay and one parameter-only polynomial query
 budget from actual key-generation support. Descriptions here are a fixed deterministic family whose
