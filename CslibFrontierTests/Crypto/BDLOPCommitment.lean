@@ -9,11 +9,13 @@ module
 
 import CslibFrontier.Crypto.Computational.Commitment.BDLOP
 import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Concrete
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.RealizePPT
 
 set_option linter.privateModule false
 
 open Cslib Cslib.Crypto
-open scoped _root_.Matrix
+open scoped _root_.Matrix Encryption
 
 private def sampleA1Right : Matrix (Fin 1) (Fin (1 + 1)) (Fin 1 → ZMod 65537) :=
   fun _ j _ => if j.val = 0 then 40 else 1600
@@ -1015,3 +1017,175 @@ example
       (Or.inl rfl) rfl (by have : Fact (1 < 65537) := ⟨by omega⟩; exact one_ne_zero),
     advantage_bdlopParityAtOneDistinguisher_eq_quarter (fun _ => 1) (fun _ => 1) (fun _ => 2)
       (fun _ => 4) r₁Law r₃Law 0 Nat.zero_lt_one (by omega) (by omega)⟩
+
+/-- Input-reading, key-dependent two-stage BDLOP adaptive hiding adversary for
+`n_b = l = k_s = d = 1, q = 65537`: `choose` decodes `key.A₂ 0 2 0` (the `A₂_right` entry) from
+`encodeBDLOPKey key`, outputs `m₀ = [[a]]`, `m₁ = [[(a + 1) % 65537]]`, and saves
+`encNat ((a + 1) % 65537)` in state; `guess` decodes `com.t₂ 0 0` from `encodeBDLOPCom com` and
+tests equality with the saved target. -/
+private def keyDependentAdaptiveAdversary : Encryption.AdversaryOf (List (List ℕ)) where
+  choose _ keyWord :=
+    let keyPair := (Turing.MultiTapeTM.Decoder.pair Turing.MultiTapeTM.Decoder.bits
+      Turing.MultiTapeTM.Decoder.bits).decode keyWord
+    let a₂Entries := ModuleLWE.entryResidues 1 3 1
+      ((Turing.MultiTapeTM.Decoder.list (Turing.MultiTapeTM.Decoder.list
+        Turing.MultiTapeTM.Decoder.nat)).decode keyPair.2)
+    let a := ((a₂Entries.getD 0 []).getD 2 []).getD 0 0
+    let target := (a + 1) % 65537
+    pure ⟨⟨[[a]], [[target]]⟩, Turing.MultiTapeTM.encNat target⟩
+  guess _ state comWord :=
+    let target := Turing.MultiTapeTM.Decoder.nat.decode state
+    let comPair := (Turing.MultiTapeTM.Decoder.pair
+      (Turing.MultiTapeTM.Decoder.list (Turing.MultiTapeTM.Decoder.list
+        Turing.MultiTapeTM.Decoder.nat))
+      (Turing.MultiTapeTM.Decoder.list (Turing.MultiTapeTM.Decoder.list
+        Turing.MultiTapeTM.Decoder.nat))).decode comWord
+    pure (((comPair.2.getD 0 []).getD 0 0) == target)
+
+private theorem isPPT_keyDependentAdaptiveAdversary :
+    keyDependentAdaptiveAdversary.IsPPT encPolyVecResidues := by
+  have _ := (Turing.MultiTapeTM.Decoder.pair Turing.MultiTapeTM.Decoder.bits
+    Turing.MultiTapeTM.Decoder.bits).computableInPolyTime
+  have _ := (Turing.MultiTapeTM.Decoder.list (Turing.MultiTapeTM.Decoder.list
+    Turing.MultiTapeTM.Decoder.nat)).computableInPolyTime
+  have _ := Turing.MultiTapeTM.Decoder.nat.computableInPolyTime
+  have _ := (Turing.MultiTapeTM.Decoder.pair
+    (Turing.MultiTapeTM.Decoder.list (Turing.MultiTapeTM.Decoder.list
+      Turing.MultiTapeTM.Decoder.nat))
+    (Turing.MultiTapeTM.Decoder.list (Turing.MultiTapeTM.Decoder.list
+      Turing.MultiTapeTM.Decoder.nat))).computableInPolyTime
+  exact ⟨by realize_ppt [keyDependentAdaptiveAdversary],
+    by realize_ppt [keyDependentAdaptiveAdversary]⟩
+
+private theorem keyDependentAdaptiveAdversary_choose_encode (κ : ℕ)
+    (A₁_right : Matrix (Fin 1) (Fin (1 + 1)) (Fin 1 → ZMod 65537))
+    (A₂_right : Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 65537)) :
+    keyDependentAdaptiveAdversary.choose κ
+        (encodeBDLOPKey (bdlopSystematicKey A₁_right A₂_right)) =
+      pure ⟨⟨[[(A₂_right 0 0 0).val]], [[((A₂_right 0 0 0).val + 1) % 65537]]⟩,
+        Turing.MultiTapeTM.encNat (((A₂_right 0 0 0).val + 1) % 65537)⟩ := by
+  simp only [keyDependentAdaptiveAdversary, encodeBDLOPKey, Turing.MultiTapeTM.Decoder.decode_enc,
+    ModuleLWE.entryResidues_encodeMatrix, polyVecResidues, polyResidues]
+  have ha : (bdlopSystematicKey A₁_right A₂_right).A₂ 0 2 0 = A₂_right 0 0 0 := rfl
+  simp [ha]
+
+/-- Positive non-vacuity and key-dependence witness for `bdlop_adaptive_hiding`:
+`keyDependentAdaptiveAdversary` satisfies `Encryption.AdversaryOf.IsPPT encPolyVecResidues`,
+produces distinct key-dependent challenge pairs on `sampleKey` (`7` vs `8`) and the zero-`A₂_right`
+key (`0` vs `1`), round-trips through `bdlopMsgOfResidues`, and instantiates `bdlop_adaptive_hiding`
+under `DecisionModuleLWEWith`. -/
+example
+    (r₁Law : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod 65537))
+    (r₂Law : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod 65537))
+    (r₃Law : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod 65537))
+    (hMLWE : DecisionModuleLWEWith (fun _ => 1 + 1) (fun _ => 1) (fun _ => 1) (fun _ => 65537)
+      r₃Law (fun κ => bdlopCombineError (r₁Law κ) (r₂Law κ))) :
+    keyDependentAdaptiveAdversary.IsPPT encPolyVecResidues ∧
+      keyDependentAdaptiveAdversary.choose 0 (encodeBDLOPKey sampleKey) ≠
+        keyDependentAdaptiveAdversary.choose 0
+          (encodeBDLOPKey (bdlopSystematicKey sampleA1Right 0)) ∧
+      bdlopMsgOfResidues 1 1 65537
+        (polyVecResidues (fun (_ : Fin 1) (_ : Fin 1) => (7 : ZMod 65537))) 0 0 = 7 ∧
+      Negligible fun κ =>
+        Game.advantage
+          (bdlopAdaptiveHidingGame (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+            (fun _ => 65537) r₁Law r₂Law r₃Law keyDependentAdaptiveAdversary false κ)
+          (bdlopAdaptiveHidingGame (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+            (fun _ => 65537) r₁Law r₂Law r₃Law keyDependentAdaptiveAdversary true κ) := by
+  refine ⟨isPPT_keyDependentAdaptiveAdversary, ?_, ?_, ?_⟩
+  · rw [sampleKey, keyDependentAdaptiveAdversary_choose_encode,
+      keyDependentAdaptiveAdversary_choose_encode]
+    intro h
+    injection h with hmem
+    have hval := congrArg (fun c => c.msg₀) hmem
+    simp only [sampleA2Right] at hval
+    revert hval
+    decide
+  · simp [bdlopMsgOfResidues_polyVecResidues]
+  · exact bdlop_adaptive_hiding (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+      (fun _ => 65537) r₁Law r₂Law r₃Law
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 65537)
+      hMLWE keyDependentAdaptiveAdversary isPPT_keyDependentAdaptiveAdversary
+
+/-- Negative boundary witness for `bdlopAdaptiveHidingGame`: when `r₂ = 0` and `r₃ = 0` (regardless
+of `r₁Law`), the key-dependent two-stage PPT adversary `keyDependentAdaptiveAdversary` achieves
+advantage `1` at every `κ`, refuting adaptive computational hiding. -/
+example (r₁Law : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod 65537)) :
+    (∀ κ, Game.advantage
+        (bdlopAdaptiveHidingGame (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => 65537) r₁Law (fun _ => PMF.pure 0) (fun _ => PMF.pure 0)
+          keyDependentAdaptiveAdversary false κ)
+        (bdlopAdaptiveHidingGame (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => 65537) r₁Law (fun _ => PMF.pure 0) (fun _ => PMF.pure 0)
+          keyDependentAdaptiveAdversary true κ) = 1) ∧
+    ¬ Game.Indistinguishable
+        (fun A κ => bdlopAdaptiveHidingGame (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => 65537) r₁Law (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) A false κ)
+        (fun A κ => bdlopAdaptiveHidingGame (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => 65537) r₁Law (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) A true κ)
+        (Encryption.AdversaryOf.IsPPT encPolyVecResidues) := by
+  have hzero (A₁_right : Matrix (Fin 1) (Fin (1 + 1)) (Fin 1 → ZMod 65537))
+      (A₂_right : Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 65537))
+      (r₁ : Fin 1 → Fin 1 → ZMod 65537) :
+      moduleSISMap (bdlopSystematicKey A₁_right A₂_right).A₂
+        (Fin.append r₁ (Fin.append (0 : Fin 1 → Fin 1 → ZMod 65537)
+          (0 : Fin 1 → Fin 1 → ZMod 65537))) 0 0 = 0 := by
+    rw [moduleSISMap_vec3]
+    have h0 : (bdlopSystematicKey A₁_right A₂_right).A₂ 0 0 0 = 0 := rfl
+    have h1 : Fin.append r₁ (Fin.append (0 : Fin 1 → Fin 1 → ZMod 65537)
+        (0 : Fin 1 → Fin 1 → ZMod 65537)) 1 0 = 0 := rfl
+    have h2 : Fin.append r₁ (Fin.append (0 : Fin 1 → Fin 1 → ZMod 65537)
+        (0 : Fin 1 → Fin 1 → ZMod 65537)) 2 0 = 0 := rfl
+    rw [h0, h1, h2]
+    ring
+  have heval (bit : Bool) (κ : ℕ) :
+      bdlopAdaptiveHidingGame (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 65537)
+          r₁Law (fun _ => PMF.pure 0) (fun _ => PMF.pure 0)
+          keyDependentAdaptiveAdversary bit κ = PMF.pure bit := by
+    unfold bdlopAdaptiveHidingGame bdlopSystematicKeyLaw
+    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def,
+      keyDependentAdaptiveAdversary_choose_encode, ProbComp.eval_pure, PMF.pure_bind]
+    have hinner (A₁_right : Matrix (Fin 1) (Fin (1 + 1)) (Fin 1 → ZMod 65537))
+        (A₂_right : Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 65537))
+        (r₁ : Fin 1 → Fin 1 → ZMod 65537) :
+        ProbComp.eval (keyDependentAdaptiveAdversary.guess κ
+          (Turing.MultiTapeTM.encNat (((A₂_right 0 0 0).val + 1) % 65537))
+          (encodeBDLOPCom (bdlopCommit (bdlopSystematicKey A₁_right A₂_right)
+            (Fin.append r₁ (Fin.append 0 0))
+            (bdlopMsgOfResidues 1 1 65537
+              (({ msg₀ := [[(A₂_right 0 0 0).val]],
+                  msg₁ := [[((A₂_right 0 0 0).val + 1) % 65537]] } :
+                MessagePair (List (List ℕ))).select bit))))) = PMF.pure bit := by
+      simp only [keyDependentAdaptiveAdversary, encodeBDLOPCom,
+        Turing.MultiTapeTM.Decoder.decode_enc, ProbComp.eval_pure,
+        bdlopCommit, Pi.add_apply, List.ofFn_succ, List.ofFn_zero, List.getD_cons_zero,
+        hzero, zero_add]
+      have hlt : (A₂_right 0 0 0).val < 65537 := ZMod.val_lt _
+      cases bit
+      · simp only [MessagePair.select_false, bdlopMsgOfResidues, List.getD_cons_zero,
+          Fin.val_zero, ZMod.val_natCast]
+        have hne : (A₂_right 0 0 0).val % 65537 ≠ ((A₂_right 0 0 0).val + 1) % 65537 := by omega
+        rw [beq_eq_false_iff_ne.mpr hne]
+      · simp only [MessagePair.select_true, bdlopMsgOfResidues, List.getD_cons_zero,
+          Fin.val_zero, ZMod.val_natCast, Nat.mod_mod, beq_self_eq_true]
+    simp_rw [hinner, PMF.bind_const]
+  have hadv (κ : ℕ) :
+      Game.advantage
+          (bdlopAdaptiveHidingGame (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+            (fun _ => 65537) r₁Law (fun _ => PMF.pure 0) (fun _ => PMF.pure 0)
+            keyDependentAdaptiveAdversary false κ)
+          (bdlopAdaptiveHidingGame (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+            (fun _ => 65537) r₁Law (fun _ => PMF.pure 0) (fun _ => PMF.pure 0)
+            keyDependentAdaptiveAdversary true κ) = 1 := by
+    rw [heval false κ, heval true κ]
+    apply NNReal.eq
+    rw [Game.coe_advantage]
+    simp
+  refine ⟨hadv, fun hind => ?_⟩
+  have hneg := hind keyDependentAdaptiveAdversary isPPT_keyDependentAdaptiveAdversary
+  simp_rw [hadv] at hneg
+  exact not_negligible_const one_ne_zero hneg

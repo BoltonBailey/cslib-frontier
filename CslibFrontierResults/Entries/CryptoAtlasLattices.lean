@@ -531,14 +531,23 @@ register_result "bdlop-commitment-hiding-module-lwe" where
   theorems := [
     Cslib.Crypto.bdlop_hiding_advantage_le_moduleLWE,
     Cslib.Crypto.bdlop_hiding_indistinguishable_uniform,
-    Cslib.Crypto.bdlop_hiding_indistinguishable
+    Cslib.Crypto.bdlop_hiding_indistinguishable,
+    Cslib.Crypto.isPPT_bdlopAdaptiveHidingDistinguisher,
+    Cslib.Crypto.bdlop_adaptive_hiding
   ]
   review := .recorded
-  scope := "Proves exact concrete game-equivalence hiding (bdlop_hiding_advantage_le_moduleLWE) \
-    and asymptotic non-adaptive hiding for fixed polynomial-time computable message families (from \
-    uniform in bdlop_hiding_indistinguishable_uniform, and between any two fixed poly-time message \
-    families m₀, m₁ in bdlop_hiding_indistinguishable) under DecisionModuleLWEWith via a certified \
-    uniform strict-PPT word processor bdlopHidingWordProc."
+  scope := "Under DecisionModuleLWEWith, proves asymptotic two-stage adaptive chosen-message \
+    computational hiding (bdlop_adaptive_hiding) against uniform strict-PPT \
+    Encryption.AdversaryOf (List (List ℕ)) adversaries via the certified uniform strict-PPT \
+    distinguisher bdlopAdaptiveHidingDistinguisher (isPPT_bdlopAdaptiveHidingDistinguisher) and \
+    uniform-translation invariance of t₂ from bdlop_hiding_indistinguishable_uniform at m = 0, \
+    alongside non-adaptive asymptotic hiding for fixed deterministic poly-time message families \
+    (bdlop_hiding_indistinguishable_uniform and bdlop_hiding_indistinguishable via \
+    BDLOP.bdlopHidingWordProc) and a concrete <= hiding bound \
+    (bdlop_hiding_advantage_le_moduleLWE, proved from exact game equalities using an uncertified \
+    ProbComp.uniform reduction over ZMod q). All hiding games and ensembles draw systematic keys \
+    from exact-uniform bdlopSystematicKeyLaw and arbitrary randomness laws (r₁Law, r₂Law, r₃Law) \
+    without fair-coin PPT KeyGen or Commit samplers."
 
 register_result "labrador-one-round-coordinate-star-extraction" where
   title := "Generic 1-round LaBRADOR coordinate-star relaxed extraction and JL soundness"

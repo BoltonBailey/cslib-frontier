@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Basic
+public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Computational.LWE.Module
 public import CslibFrontier.Crypto.Computational.SIS.Native
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
+import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Binding
 import CslibFrontier.Crypto.Computational.LWE.Module.Native
 import CslibFrontier.Crypto.Computational.SIS.Module.ApproximateSampling
@@ -25,35 +27,71 @@ import CslibFrontier.Tactic.UniformRelabel
 /-!
 # BDLOP Computational Hiding from Decision Module-LWE
 
-Proves both concrete and asymptotic computational hiding for systematic BDLOP commitments under
-`DecisionModuleLWEWith`:
+Proves concrete, non-adaptive fixed-family, and two-stage adaptive chosen-message computational
+hiding for systematic BDLOP commitments under `DecisionModuleLWEWith`:
 
-* `bdlop_hiding_advantage_le_moduleLWE`: exact game-equivalence reduction bounding the concrete
-  hiding advantage between `bdlopHidingGame` and `bdlopUniformGame` by `ModuleLWE.advantage` via
-  `bdlopFromLWESample`.
-* `bdlop_hiding_indistinguishable_uniform`: asymptotic indistinguishability of encoded real BDLOP
-  commitments (`bdlopHidingEnsemble`) from independent uniform commitments (`bdlopUniformEnsemble`)
-  via the uniform strict-PPT word processor `bdlopHidingWordProc`.
-* `bdlop_hiding_indistinguishable`: asymptotic indistinguishability between any two poly-time
-  message families `m₀` and `m₁`.
+* `bdlop_hiding_advantage_le_moduleLWE`: concrete `≤` hiding bound between `bdlopHidingGame` and
+  `bdlopUniformGame` from `ModuleLWE.advantage` via `bdlopFromLWESample` (proved from two exact
+  game equalities, using an uncertified `ProbComp.uniform` sampler for `A₁₁`).
+* `bdlop_hiding_indistinguishable_uniform`: asymptotic non-adaptive indistinguishability of
+  encoded real BDLOP commitments (`bdlopHidingEnsemble`) for a fixed poly-time message family `m`
+  from independent uniform commitments (`bdlopUniformEnsemble`) via the certified uniform
+  strict-PPT word processor `BDLOP.bdlopHidingWordProc`.
+* `bdlop_hiding_indistinguishable`: asymptotic non-adaptive pair indistinguishability between any
+  two fixed deterministic poly-time message families `m₀` and `m₁`.
+* `bdlop_adaptive_hiding`: asymptotic two-stage adaptive chosen-message computational hiding
+  (`bdlopAdaptiveHidingGame`) against uniform strict-PPT `Encryption.AdversaryOf (List (List ℕ))`
+  adversaries, derived from `bdlop_hiding_indistinguishable_uniform` at `m = 0` via the certified
+  uniform strict-PPT distinguisher `bdlopAdaptiveHidingDistinguisher` and uniform-translation
+  invariance of `t₂`.
+
+## Scope
+
+* **Adaptive vs. non-adaptive formulations**: `bdlop_adaptive_hiding` gives two-stage adaptive
+  chosen-message computational hiding where a uniform strict-PPT adversary receives
+  `encodeBDLOPKey key` before adaptively selecting two message residue lists and saving state
+  (interpreted in `R_q^l` via `bdlopMsgOfResidues`, which inverts `polyVecResidues` on all
+  canonical messages). `bdlopHidingGame`, `bdlop_hiding_indistinguishable_uniform`, and
+  `bdlop_hiding_indistinguishable` are non-adaptive formulations for pre-key fixed messages
+  (deterministic poly-time message families in the asymptotic theorems).
+* **Exact key law and honest samplers**: all hiding games and ensembles draw systematic keys from
+  exact uniform `bdlopSystematicKeyLaw` (`PMF.uniformOfFintype` over `ZMod q`) and universally
+  quantify over arbitrary randomness laws `(r₁Law, r₂Law, r₃Law)` matching `DecisionModuleLWEWith`.
+  Fair-coin PPT KeyGen and Commit samplers (and sampling-distance bridges for non-power-of-two `q`)
+  are not formalized here.
+* **Concrete reduction certification**: `bdlop_hiding_advantage_le_moduleLWE` exports a `≤`
+  advantage bound (derived from exact game equalities via `le_rfl`) whose concrete reduction draws
+  `A₁₁` via uncertified exact `ProbComp.uniform` over `ZMod q` (not strict fair-coin PPT for
+  general `q`). The certified strict-PPT modular-sampling reductions are
+  `BDLOP.bdlopHidingWordProc` (fixed-message) and `bdlopAdaptiveHidingDistinguisher` (adaptive).
+* **Reference attribution**: `[BaumDLOP2018]` is cited only as background for the commitment
+  construction; the primary PDF was not locally opened, so no internal theorem, section, or lemma
+  locators are attributed here.
 
 ## Main definitions
 
-* `Cslib.Crypto.bdlopHidingGame`, `Cslib.Crypto.bdlopUniformGame`: concrete hiding and ideal
-  uniform games under `bdlopSystematicKeyLaw`.
+* `Cslib.Crypto.bdlopHidingGame`, `Cslib.Crypto.bdlopUniformGame`: concrete non-adaptive hiding
+  and ideal uniform games under `bdlopSystematicKeyLaw`.
 * `Cslib.Crypto.polyMatMul`, `Cslib.Crypto.bdlopCombineError`, `Cslib.Crypto.bdlopFromLWESample`:
   polynomial matrix multiplication, joint error law, and the explicit Module-LWE-to-BDLOP sample
   embedding.
 * `Cslib.Crypto.bdlopHidingEnsemble`, `Cslib.Crypto.bdlopUniformEnsemble`: asymptotic encoded
-  real and uniform `(key, com)` ensembles.
+  real (fixed-message) and uniform `(key, com)` ensembles.
+* `Cslib.Crypto.bdlopMsgOfResidues`, `Cslib.Crypto.bdlopAdaptiveHidingGame`,
+  `Cslib.Crypto.bdlopAdaptiveHidingDistinguisher`: message-residue decoding, two-stage adaptive
+  chosen-message hiding game, and explicit adaptive-to-uniform distinguisher reduction.
 
 ## Main results
 
-* `Cslib.Crypto.bdlop_hiding_advantage_le_moduleLWE`: concrete hiding bound from Module-LWE.
-* `Cslib.Crypto.bdlop_hiding_indistinguishable_uniform`: asymptotic uniform hiding from
-  `DecisionModuleLWEWith`.
-* `Cslib.Crypto.bdlop_hiding_indistinguishable`: asymptotic message-pair hiding from
-  `DecisionModuleLWEWith`.
+* `Cslib.Crypto.bdlop_hiding_advantage_le_moduleLWE`: concrete non-adaptive `≤` hiding bound from
+  Module-LWE (uncertified `ProbComp.uniform` reduction).
+* `Cslib.Crypto.bdlop_hiding_indistinguishable_uniform`: asymptotic non-adaptive uniform hiding
+  from `DecisionModuleLWEWith` for a fixed poly-time message family.
+* `Cslib.Crypto.bdlop_hiding_indistinguishable`: asymptotic non-adaptive message-pair hiding from
+  `DecisionModuleLWEWith` for two fixed deterministic poly-time message families.
+* `Cslib.Crypto.isPPT_bdlopAdaptiveHidingDistinguisher`, `Cslib.Crypto.bdlop_adaptive_hiding`:
+  uniform strict-PPT efficiency witness and asymptotic two-stage adaptive chosen-message
+  computational hiding from `DecisionModuleLWEWith`.
 
 ## Implementation notes
 
@@ -61,8 +99,8 @@ Proves both concrete and asymptotic computational hiding for systematic BDLOP co
   the concrete game hop (`bdlop_hiding_advantage_le_moduleLWE`) and the asymptotic word-level
   encoding proof (`bdlopMkView`), avoiding duplicated `let A_top / A_bot / b₁ / b₂ / A₁_right`
   blocks in theorem statements.
-* The concrete and ensemble equivalences rely on three explicit bijections
-  (`bdlopRightSplitEquiv`, `bdlopRealEquiv`, `bdlopTargetEquiv`) applied via `relabel_uniform`
+* The concrete and ensemble equivalences rely on explicit bijections (`bdlopRightSplitEquiv`,
+  `bdlopRealEquiv`, `bdlopTargetEquiv`, and `bdlopComShiftEquiv`) applied via `relabel_uniform`
   and `pmf_swap`.
 
 ## References
@@ -78,7 +116,7 @@ public section
 namespace Cslib.Crypto
 
 open Cslib Cslib.Probability Turing.MultiTapeTM
-open scoped _root_.Matrix ENNReal NNReal
+open scoped _root_.Matrix ENNReal NNReal Encryption
 
 /-! ### Concrete Hiding Games and Module-LWE Reduction -/
 
@@ -86,9 +124,11 @@ section ConcreteHiding
 
 variable {n_b l k_s d q : ℕ}
 
-/-- BDLOP computational hiding game under the systematic key distribution `bdlopSystematicKeyLaw`:
-draw uniform `(A₁_right, A₂_right)`, build `key = bdlopSystematicKey A₁_right A₂_right`, draw
-randomness `(r₁, r₂, r₃)` from `(r₁Law, r₂Law, r₃Law)`, and run `D` on `(key, commit key r m)`. -/
+/-- Non-adaptive (pre-key fixed-message) BDLOP computational hiding game under the exact-uniform
+systematic key distribution `bdlopSystematicKeyLaw`: draw uniform `(A₁_right, A₂_right)`, build
+`key = bdlopSystematicKey A₁_right A₂_right`, draw randomness `(r₁, r₂, r₃)` from
+`(r₁Law, r₂Law, r₃Law)`, and run `D` on `(key, commit key r m)`. For two-stage adaptive
+chosen-message hiding, see `bdlopAdaptiveHidingGame`. -/
 @[expose] noncomputable def bdlopHidingGame [NeZero q]
     (r₁Law : PMF (Fin n_b → Fin d → ZMod q))
     (r₂Law : PMF (Fin l → Fin d → ZMod q))
@@ -370,9 +410,12 @@ private theorem bdlopUniformGame_eq_moduleLWE_randomGame [NeZero q]
   conv_rhs => rw [huni]
   pmf_swap
 
-/-- **Concrete BDLOP Hiding Advantage Bound from Decision Module-LWE**: for any distinguisher `D`
-and message `m`, the hiding advantage under `bdlopSystematicKeyLaw` between `bdlopHidingGame`
-and `bdlopUniformGame` is bounded by `ModuleLWE.advantage`. -/
+/-- **Concrete Non-Adaptive BDLOP Hiding Advantage Bound from Decision Module-LWE**: for any
+distinguisher `D` and pre-key fixed message `m`, the hiding advantage under exact-uniform
+`bdlopSystematicKeyLaw` between `bdlopHidingGame` and `bdlopUniformGame` is at most
+`ModuleLWE.advantage`. The bound is proved from two exact game equalities (`le_rfl`), and the
+reduction calls uncertified exact `ProbComp.uniform` over `ZMod q` (not strict fair-coin PPT for
+general `q`; see `BDLOP.bdlopHidingWordProc` for the certified modular-sampling reduction). -/
 theorem bdlop_hiding_advantage_le_moduleLWE [NeZero q]
     (r₁Law : PMF (Fin n_b → Fin d → ZMod q))
     (r₂Law : PMF (Fin l → Fin d → ZMod q))
@@ -860,11 +903,13 @@ private theorem bdlop_hiding_closeTo_uniform
     fun κ => ?_⟩
   simpa using bdlop_hiding_closeTo_uniform_at n_b l k_s d q m κ
 
-/-- **Asymptotic BDLOP Computational Hiding (Uniform Indistinguishability)**: under
+/-- **Asymptotic Non-Adaptive BDLOP Uniform Hiding (Fixed-Message Family)**: under
 `DecisionModuleLWEWith` on `(n_b + l) × k_s` over `R_q` with secret law `r₃Law` and joint error law
-`r₁Law ⊗ r₂Law`, for any poly-time parameter schedules and poly-time message `m`, the real encoded
-BDLOP commitment ensemble `bdlopHidingEnsemble` is computationally indistinguishable from the
-message-independent uniform ensemble `bdlopUniformEnsemble`. -/
+`r₁Law ⊗ r₂Law`, for any poly-time parameter schedules and any fixed deterministic poly-time
+message family `m`, the real encoded BDLOP commitment ensemble `bdlopHidingEnsemble` (under
+exact-uniform `bdlopSystematicKeyLaw`) is computationally indistinguishable from the
+message-independent uniform ensemble `bdlopUniformEnsemble`. See `bdlop_adaptive_hiding` for
+two-stage adaptive chosen-message computational hiding. -/
 theorem bdlop_hiding_indistinguishable_uniform
     (r₁Law : (κ : ℕ) → PMF (Fin (n_b κ) → Fin (d κ) → ZMod (q κ)))
     (r₂Law : (κ : ℕ) → PMF (Fin (l κ) → Fin (d κ) → ZMod (q κ)))
@@ -887,9 +932,11 @@ theorem bdlop_hiding_indistinguishable_uniform
     hd).computationallyIndistinguishable.trans (hMLWE.encoded.bind hproc)).trans
     (bdlop_hiding_closeTo_uniform n_b l k_s d q m hn_b hl hd).computationallyIndistinguishable
 
-/-- **Asymptotic BDLOP Computational Hiding (Pair Indistinguishability)**: under
-`DecisionModuleLWEWith`, any two poly-time computable message families `m₀` and `m₁` yield
-computationally indistinguishable encoded BDLOP `(key, com)` ensembles. -/
+/-- **Asymptotic Non-Adaptive BDLOP Computational Hiding (Deterministic-Family Pair
+Indistinguishability)**: under `DecisionModuleLWEWith`, any two pre-key fixed deterministic
+poly-time computable message families `m₀` and `m₁` yield computationally indistinguishable encoded
+BDLOP `(key, com)` ensembles under exact-uniform `bdlopSystematicKeyLaw`. See
+`bdlop_adaptive_hiding` for two-stage adaptive chosen-message computational hiding. -/
 theorem bdlop_hiding_indistinguishable
     (r₁Law : (κ : ℕ) → PMF (Fin (n_b κ) → Fin (d κ) → ZMod (q κ)))
     (r₂Law : (κ : ℕ) → PMF (Fin (l κ) → Fin (d κ) → ZMod (q κ)))
@@ -912,6 +959,255 @@ theorem bdlop_hiding_indistinguishable
       hn_b hl hks hd hq hm₀ hMLWE).trans
     (bdlop_hiding_indistinguishable_uniform n_b l k_s d q r₁Law r₂Law r₃Law m₁
       hn_b hl hks hd hq hm₁ hMLWE).symm
+
+/-! ### Two-Stage Adaptive Chosen-Message Computational Hiding -/
+
+/-- Interpret a nested residue list `mRes : List (List ℕ)` as a BDLOP message vector in `R_q^l`
+(`Fin l → Fin d → ZMod q`), zero-padding missing entries and reducing coefficients modulo `q`.
+Inverts `polyVecResidues` (`bdlopMsgOfResidues_polyVecResidues`). -/
+@[expose] def bdlopMsgOfResidues (l d q : ℕ) (mRes : List (List ℕ)) :
+    Fin l → Fin d → ZMod q :=
+  fun j i => ((mRes.getD j.val []).getD i.val 0 : ZMod q)
+
+/-- `bdlopMsgOfResidues` recovers any BDLOP message vector from its canonical residue list
+`polyVecResidues m`. -/
+@[simp] theorem bdlopMsgOfResidues_polyVecResidues {l d q : ℕ} [NeZero q]
+    (m : Fin l → Fin d → ZMod q) :
+    bdlopMsgOfResidues l d q (polyVecResidues m) = m := by
+  funext j i
+  simp only [bdlopMsgOfResidues, polyVecResidues, polyResidues, List.getD_ofFn,
+    ZMod.natCast_zmod_val]
+
+/-- Two-stage adaptive BDLOP chosen-message hiding game under the exact-uniform systematic key
+distribution `bdlopSystematicKeyLaw`: draw `key ← bdlopSystematicKeyLaw`, run `A.choose κ` on
+`encodeBDLOPKey key` to obtain two chosen message residue lists and saved state `choice.state`,
+commit to `bdlopMsgOfResidues (l κ) (d κ) (q κ) (choice.toMessagePair.select bit)` with fresh
+randomness from `(r₁Law κ, r₂Law κ, r₃Law κ)`, and return
+`A.guess κ choice.state (encodeBDLOPCom com)`. -/
+@[expose] noncomputable def bdlopAdaptiveHidingGame
+    (r₁Law : (κ : ℕ) → PMF (Fin (n_b κ) → Fin (d κ) → ZMod (q κ)))
+    (r₂Law : (κ : ℕ) → PMF (Fin (l κ) → Fin (d κ) → ZMod (q κ)))
+    (r₃Law : (κ : ℕ) → PMF (Fin (k_s κ) → Fin (d κ) → ZMod (q κ)))
+    (A : Encryption.AdversaryOf (List (List ℕ))) (bit : Bool) (κ : ℕ) : Game :=
+  (bdlopSystematicKeyLaw (n_b κ) (l κ) (k_s κ) (d κ) (q κ)).bind fun key =>
+    (ProbComp.eval (A.choose κ (encodeBDLOPKey key))).bind fun choice =>
+      let m := bdlopMsgOfResidues (l κ) (d κ) (q κ) (choice.toMessagePair.select bit)
+      (r₁Law κ).bind fun r₁ =>
+        (r₂Law κ).bind fun r₂ =>
+          (r₃Law κ).bind fun r₃ =>
+            ProbComp.eval (A.guess κ choice.state
+              (encodeBDLOPCom (bdlopCommit key (Fin.append r₁ (Fin.append r₂ r₃)) m)))
+
+private def bdlopShiftComWord (ll dd qq : ℕ) (mRes : List (List ℕ)) (comWord : List Bool) :
+    List Bool :=
+  let comPair := (Decoder.pair (Decoder.list (Decoder.list Decoder.nat))
+    (Decoder.list (Decoder.list Decoder.nat))).decode comWord
+  let t₂' := (List.range ll).map fun j =>
+    (List.range dd).map fun i =>
+      ((comPair.2.getD j []).getD i 0 + (mRes.getD j []).getD i 0) % qq
+  encProd encPolyVecResidues encPolyVecResidues (comPair.1, t₂')
+
+@[fun_prop]
+private theorem computableInPolyTime_bdlopShiftComWord {α : Type} {encIn : α ↪ List Bool}
+    {ll dd qq : α → ℕ} {mRes : α → List (List ℕ)} {comWord : α → List Bool}
+    (hll : ComputableInPolyTime ll encIn encUnary)
+    (hdd : ComputableInPolyTime dd encIn encUnary)
+    (hqq : ComputableInPolyTime qq encIn encNat)
+    (hm : ComputableInPolyTime mRes encIn encPolyVecResidues)
+    (hc : ComputableInPolyTime comWord encIn encBits) :
+    ComputableInPolyTime
+      (fun x => bdlopShiftComWord (ll x) (dd x) (qq x) (mRes x) (comWord x)) encIn encBits := by
+  have _ := (Decoder.pair (Decoder.list (Decoder.list Decoder.nat))
+    (Decoder.list (Decoder.list Decoder.nat))).computableInPolyTime
+  realize_ppt [bdlopShiftComWord]
+
+private theorem bdlopShiftComWord_encodeBDLOPCom {n_b' l' d' q' : ℕ} [NeZero q']
+    (mRes : List (List ℕ)) (com : BDLOPCommitment d' q' n_b' l') :
+    bdlopShiftComWord l' d' q' mRes (encodeBDLOPCom com) =
+      encodeBDLOPCom ⟨com.t₁, com.t₂ + bdlopMsgOfResidues l' d' q' mRes⟩ := by
+  unfold bdlopShiftComWord encodeBDLOPCom
+  have hdec : (Decoder.pair (Decoder.list (Decoder.list Decoder.nat))
+      (Decoder.list (Decoder.list Decoder.nat))).decode
+      (encProd (encList (encList encNat)) (encList (encList encNat))
+        (List.ofFn fun j => List.ofFn fun i => (com.t₁ j i).val,
+         List.ofFn fun j => List.ofFn fun i => (com.t₂ j i).val)) =
+      (List.ofFn fun j => List.ofFn fun i => (com.t₁ j i).val,
+       List.ofFn fun j => List.ofFn fun i => (com.t₂ j i).val) :=
+    Decoder.decode_enc _ _
+  rw [hdec]
+  dsimp only
+  congr 1
+  refine Prod.ext rfl ?_
+  apply List.ext_getElem (by simp) fun j hj _ => ?_
+  have hj' : j < l' := by simpa using hj
+  apply List.ext_getElem (by simp) fun i hi _ => ?_
+  have hi' : i < d' := by simpa using hi
+  simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn,
+    List.getD_ofFn_of_lt _ hj', List.getD_ofFn_of_lt _ hi', Pi.add_apply, bdlopMsgOfResidues,
+    ZMod.val_add, ZMod.val_natCast, Nat.add_mod_mod]
+
+/-- Explicit uniform strict-PPT distinguisher reducing two-stage adaptive BDLOP hiding for
+adversary `A` and challenge bit `bit` to distinguishing `bdlopHidingEnsemble ... 0` from
+`bdlopUniformEnsemble`. Given an encoded `(key, com)` word, it runs `A.choose κ key`, shifts
+`com.t₂` modulo `q κ` by `choice.toMessagePair.select bit`, and runs `A.guess κ choice.state` on
+the shifted commitment word. -/
+noncomputable def bdlopAdaptiveHidingDistinguisher (l d q : ℕ → ℕ)
+    (A : Encryption.AdversaryOf (List (List ℕ))) (bit : Bool) : Distinguisher :=
+  fun κ w => do
+    let outer := (Decoder.pair Decoder.bits Decoder.bits).decode w
+    let choice ← A.choose κ outer.1
+    let mRes := choice.toMessagePair.select bit
+    A.guess κ choice.state (bdlopShiftComWord (l κ) (d κ) (q κ) mRes outer.2)
+
+/-- Uniform strict-PPT efficiency witness for `bdlopAdaptiveHidingDistinguisher`. -/
+theorem isPPT_bdlopAdaptiveHidingDistinguisher (l d q : ℕ → ℕ)
+    (hl : ComputableInPolyTime l encUnary encUnary)
+    (hd : ComputableInPolyTime d encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encNat)
+    {A : Encryption.AdversaryOf (List (List ℕ))}
+    (hA : A.IsPPT encPolyVecResidues) (bit : Bool) :
+    IsPPT encBool (bdlopAdaptiveHidingDistinguisher l d q A bit) := by
+  have _ := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
+  have hchoose : IsPPTOn (encProd encUnary encBits) (Encryption.encChoiceOut encPolyVecResidues)
+      (fun x : ℕ × List Bool =>
+        A.choose x.1 ((Decoder.pair Decoder.bits Decoder.bits).decode x.2).1) :=
+    hA.choose.on.preprocess
+      (prepare := fun x : ℕ × List Bool =>
+        (x.1, ((Decoder.pair Decoder.bits Decoder.bits).decode x.2).1)) (by realize_ppt)
+  have hsel : ComputableInPolyTime
+      (fun p : (ℕ × List Bool) × Encryption.ChoiceOut (List (List ℕ)) =>
+        p.2.toMessagePair.select bit)
+      (encProd (encProd encUnary encBits) (Encryption.encChoiceOut encPolyVecResidues))
+      encPolyVecResidues := by
+    cases bit <;> simp only [MessagePair.select_false, MessagePair.select_true] <;> realize_ppt
+  have hguess : IsPPTOn
+      (encProd (encProd encUnary encBits) (Encryption.encChoiceOut encPolyVecResidues)) encBool
+      (fun p : (ℕ × List Bool) × Encryption.ChoiceOut (List (List ℕ)) =>
+        A.guess p.1.1 p.2.state
+          (bdlopShiftComWord (l p.1.1) (d p.1.1) (q p.1.1)
+            (p.2.toMessagePair.select bit)
+            ((Decoder.pair Decoder.bits Decoder.bits).decode p.1.2).2)) :=
+    hA.guess.preprocess
+      (prepare := fun p : (ℕ × List Bool) × Encryption.ChoiceOut (List (List ℕ)) =>
+        (p.1.1, p.2.state,
+          bdlopShiftComWord (l p.1.1) (d p.1.1) (q p.1.1)
+            (p.2.toMessagePair.select bit)
+            ((Decoder.pair Decoder.bits Decoder.bits).decode p.1.2).2)) (by realize_ppt)
+  exact hchoose.bind_pair hguess
+
+private def bdlopComShiftEquiv {d' q' n_b' l' : ℕ} (m : Fin l' → Fin d' → ZMod q') :
+    BDLOPCommitment d' q' n_b' l' ≃ BDLOPCommitment d' q' n_b' l' where
+  toFun com := ⟨com.t₁, com.t₂ + m⟩
+  invFun com := ⟨com.t₁, com.t₂ - m⟩
+  left_inv com := by ext i c <;> simp
+  right_inv com := by ext i c <;> simp
+
+private theorem uniform_bdlopComShift_bind {d' q' n_b' l' : ℕ} [NeZero q'] {γ : Type*}
+    (m : Fin l' → Fin d' → ZMod q') (f : BDLOPCommitment d' q' n_b' l' → PMF γ) :
+    (PMF.uniformOfFintype (BDLOPCommitment d' q' n_b' l')).bind (fun com =>
+      f (bdlopComShiftEquiv m com)) =
+      (PMF.uniformOfFintype (BDLOPCommitment d' q' n_b' l')).bind f := by
+  relabel_uniform (bdlopComShiftEquiv m)
+
+private noncomputable def bdlopAdaptiveUniformGame
+    (A : Encryption.AdversaryOf (List (List ℕ))) (κ : ℕ) : Game :=
+  (bdlopSystematicKeyLaw (n_b κ) (l κ) (k_s κ) (d κ) (q κ)).bind fun key =>
+    (ProbComp.eval (A.choose κ (encodeBDLOPKey key))).bind fun choice =>
+      (PMF.uniformOfFintype (BDLOPCommitment (d κ) (q κ) (n_b κ) (l κ))).bind fun com =>
+        ProbComp.eval (A.guess κ choice.state (encodeBDLOPCom com))
+
+private theorem distinguishingGame_bdlopHidingEnsemble_zero_adaptive
+    (r₁Law : (κ : ℕ) → PMF (Fin (n_b κ) → Fin (d κ) → ZMod (q κ)))
+    (r₂Law : (κ : ℕ) → PMF (Fin (l κ) → Fin (d κ) → ZMod (q κ)))
+    (r₃Law : (κ : ℕ) → PMF (Fin (k_s κ) → Fin (d κ) → ZMod (q κ)))
+    (A : Encryption.AdversaryOf (List (List ℕ))) (bit : Bool) (κ : ℕ) :
+    distinguishingGame (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law 0 κ)
+        (bdlopAdaptiveHidingDistinguisher l d q A bit κ) =
+      bdlopAdaptiveHidingGame n_b l k_s d q r₁Law r₂Law r₃Law A bit κ := by
+  unfold bdlopHidingEnsemble bdlopAdaptiveHidingDistinguisher bdlopAdaptiveHidingGame
+  rw [distinguishingGame_eq_bind]
+  simp only [pmf_norm, Function.comp_def, Decoder.decode_enc, bdlopShiftComWord_encodeBDLOPCom,
+    Pi.zero_apply]
+  refine congrArg _ (funext fun key => ?_)
+  pmf_swap
+  have hcom (r : Fin (n_b κ + (l κ + k_s κ)) → Fin (d κ) → ZMod (q κ))
+      (m : Fin (l κ) → Fin (d κ) → ZMod (q κ)) :
+      BDLOPCommitment.mk (bdlopCommit key r 0).t₁ ((bdlopCommit key r 0).t₂ + m) =
+        bdlopCommit key r m := by
+    ext i c
+    · rfl
+    · simp only [bdlopCommit, Pi.add_apply, add_zero]
+  rw [hcom]
+
+private theorem distinguishingGame_bdlopUniformEnsemble_adaptive
+    (A : Encryption.AdversaryOf (List (List ℕ))) (bit : Bool) (κ : ℕ) :
+    distinguishingGame (bdlopUniformEnsemble n_b l k_s d q κ)
+        (bdlopAdaptiveHidingDistinguisher l d q A bit κ) =
+      bdlopAdaptiveUniformGame n_b l k_s d q A κ := by
+  unfold bdlopUniformEnsemble bdlopAdaptiveHidingDistinguisher bdlopAdaptiveUniformGame
+  rw [distinguishingGame_eq_bind]
+  simp only [pmf_norm, Function.comp_def, Decoder.decode_enc, bdlopShiftComWord_encodeBDLOPCom]
+  refine congrArg _ (funext fun key => ?_)
+  rw [PMF.bind_comm]
+  refine congrArg _ (funext fun choice => ?_)
+  exact uniform_bdlopComShift_bind
+    (bdlopMsgOfResidues (l κ) (d κ) (q κ) (choice.toMessagePair.select bit))
+    (fun com => ProbComp.eval (A.guess κ choice.state (encodeBDLOPCom com)))
+
+/-- **Asymptotic Two-Stage Adaptive BDLOP Computational Hiding**: under `DecisionModuleLWEWith` on
+`(n_b + l) × k_s` over `R_q` with secret law `r₃Law` and joint error law `r₁Law ⊗ r₂Law`, for any
+poly-time parameter schedules, no uniform strict-PPT two-stage adversary
+`A : Encryption.AdversaryOf (List (List ℕ))` (receiving `encodeBDLOPKey key` before adaptively
+choosing two messages and saving state) can distinguish commitments to its first and second chosen
+messages in `bdlopAdaptiveHidingGame`. -/
+theorem bdlop_adaptive_hiding
+    (r₁Law : (κ : ℕ) → PMF (Fin (n_b κ) → Fin (d κ) → ZMod (q κ)))
+    (r₂Law : (κ : ℕ) → PMF (Fin (l κ) → Fin (d κ) → ZMod (q κ)))
+    (r₃Law : (κ : ℕ) → PMF (Fin (k_s κ) → Fin (d κ) → ZMod (q κ)))
+    (hn_b : ComputableInPolyTime n_b encUnary encUnary)
+    (hl : ComputableInPolyTime l encUnary encUnary)
+    (hks : ComputableInPolyTime k_s encUnary encUnary)
+    (hd : ComputableInPolyTime d encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encNat)
+    (hMLWE : DecisionModuleLWEWith (fun κ => n_b κ + l κ) k_s d q r₃Law
+      (fun κ => bdlopCombineError (r₁Law κ) (r₂Law κ))) :
+    Game.Indistinguishable
+      (fun A κ => bdlopAdaptiveHidingGame n_b l k_s d q r₁Law r₂Law r₃Law A false κ)
+      (fun A κ => bdlopAdaptiveHidingGame n_b l k_s d q r₁Law r₂Law r₃Law A true κ)
+      (Encryption.AdversaryOf.IsPPT encPolyVecResidues) := by
+  have hm0 : ComputableInPolyTime
+      (fun κ => List.ofFn fun j : Fin (l κ) => List.ofFn fun i : Fin (d κ) =>
+        ((0 : Fin (l κ) → Fin (d κ) → ZMod (q κ)) j i).val)
+      encUnary encPolyVecResidues := by
+    have heq : (fun κ => List.ofFn fun j : Fin (l κ) => List.ofFn fun i : Fin (d κ) =>
+        ((0 : Fin (l κ) → Fin (d κ) → ZMod (q κ)) j i).val) =
+        fun κ => List.replicate (l κ) (List.replicate (d κ) 0) := by
+      funext κ
+      simp [List.ofFn_const]
+    rw [heq]
+    realize_ppt
+  have h0 := bdlop_hiding_indistinguishable_uniform n_b l k_s d q r₁Law r₂Law r₃Law 0
+    hn_b hl hks hd hq hm0 hMLWE
+  intro A hA
+  have hfalse : Negligible fun κ =>
+      Game.advantage
+        (bdlopAdaptiveHidingGame n_b l k_s d q r₁Law r₂Law r₃Law A false κ)
+        (bdlopAdaptiveUniformGame n_b l k_s d q A κ) := by
+    simpa only [distinguishingGame_bdlopHidingEnsemble_zero_adaptive,
+      distinguishingGame_bdlopUniformEnsemble_adaptive] using
+      h0 (bdlopAdaptiveHidingDistinguisher l d q A false)
+        (isPPT_bdlopAdaptiveHidingDistinguisher l d q hl hd hq hA false)
+  have htrue : Negligible fun κ =>
+      Game.advantage
+        (bdlopAdaptiveHidingGame n_b l k_s d q r₁Law r₂Law r₃Law A true κ)
+        (bdlopAdaptiveUniformGame n_b l k_s d q A κ) := by
+    simpa only [distinguishingGame_bdlopHidingEnsemble_zero_adaptive,
+      distinguishingGame_bdlopUniformEnsemble_adaptive] using
+      h0 (bdlopAdaptiveHidingDistinguisher l d q A true)
+        (isPPT_bdlopAdaptiveHidingDistinguisher l d q hl hd hq hA true)
+  exact negligible_of_le (hfalse.add htrue) fun κ =>
+    (Game.advantage_triangle _ (bdlopAdaptiveUniformGame n_b l k_s d q A κ) _).trans
+      (by rw [Game.advantage_comm (bdlopAdaptiveUniformGame n_b l k_s d q A κ)]; exact le_rfl)
 
 end AsymptoticHiding
 

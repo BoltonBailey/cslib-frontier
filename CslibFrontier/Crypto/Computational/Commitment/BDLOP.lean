@@ -31,9 +31,10 @@ The development is organized into four cohesive sub-modules:
 2. `BDLOP.Binding`: uniform strict-PPT binding reduction (`bdlopBindingToHermiteSIS`,
    `isPPT_bdlopBindingToHermiteSIS`) bounding `bdlopBindingExperiment` by
    `ModuleSIS.hermiteExperiment` plus `(l * k_s * d) / 2 ^ prec` from modular sampling.
-3. `BDLOP.Hiding`: concrete and asymptotic computational hiding from `DecisionModuleLWEWith`
-   (`bdlop_hiding_advantage_le_moduleLWE`, `bdlop_hiding_indistinguishable_uniform`,
-   `bdlop_hiding_indistinguishable`).
+3. `BDLOP.Hiding`: concrete non-adaptive hiding bound (`bdlop_hiding_advantage_le_moduleLWE`),
+   asymptotic non-adaptive fixed-family hiding (`bdlop_hiding_indistinguishable_uniform`,
+   `bdlop_hiding_indistinguishable`), and two-stage adaptive chosen-message computational hiding
+   (`bdlop_adaptive_hiding`) from `DecisionModuleLWEWith`.
 4. `BDLOP.SigmaProofs`: non-ZK completeness, 2- or 3-challenge relaxed soundness extraction, and
    algebraic transcript simulation (`bdlopLinSim`, `bdlopMulSim`) for exact openings,
    hidden-message openings, linear relations `m₃ = α * m₁ + β * m₂ + γ`, and auxiliary-commitment
@@ -51,6 +52,14 @@ The development is organized into four cohesive sub-modules:
   asymptotic `ModuleSIS` (`CslibFrontier.Crypto.Computational.SIS.Module`) only for unstructured
   uniform matrices and has no asymptotic Hermite Module-SIS assumption; bridging uniform and
   Hermite `ModuleSIS` requires invertible-subblock probabilities (not proved here).
+* **Hiding scope**: `bdlop_adaptive_hiding` proves asymptotic two-stage adaptive chosen-message
+  computational hiding against uniform strict-PPT `Encryption.AdversaryOf (List (List ℕ))`
+  adversaries via the certified distinguisher `bdlopAdaptiveHidingDistinguisher`;
+  `bdlopHidingGame`, `bdlop_hiding_indistinguishable_uniform`, and `bdlop_hiding_indistinguishable`
+  are non-adaptive fixed-message formulations. All hiding games and ensembles use exact-uniform
+  `bdlopSystematicKeyLaw` and arbitrary randomness laws matching `DecisionModuleLWEWith`, without
+  fair-coin PPT KeyGen/Commit samplers; `bdlop_hiding_advantage_le_moduleLWE` exports a `≤` bound
+  (from exact game equalities) with an uncertified `ProbComp.uniform` reduction over `ZMod q`.
 * **Reference attribution**: `[BaumDLOP2018]` is cited only as background for the commitment and
   masked-product construction; the primary PDF was not locally opened, so no internal theorem,
   section, or lemma locators are attributed here.
@@ -65,8 +74,10 @@ The development is organized into four cohesive sub-modules:
   relaxed opening verification, and shared systematic key distribution.
 * `Cslib.Crypto.bdlopBindingExperiment`, `Cslib.Crypto.bdlopBindingToHermiteSIS`,
   `Cslib.Crypto.bdlopHidingGame`, `Cslib.Crypto.bdlopFromLWESample`,
-  `Cslib.Crypto.bdlopHidingEnsemble`, `Cslib.Crypto.bdlopUniformEnsemble`: binding/hiding games,
-  Module-LWE sample embedding, and asymptotic ensembles.
+  `Cslib.Crypto.bdlopHidingEnsemble`, `Cslib.Crypto.bdlopUniformEnsemble`,
+  `Cslib.Crypto.bdlopMsgOfResidues`, `Cslib.Crypto.bdlopAdaptiveHidingGame`,
+  `Cslib.Crypto.bdlopAdaptiveHidingDistinguisher`: binding/hiding games, Module-LWE sample
+  embedding, asymptotic ensembles, and adaptive hiding reduction.
 * `Cslib.Crypto.BDLOPOpeningVerify`, `Cslib.Crypto.BDLOPHiddenOpeningVerify`,
   `Cslib.Crypto.bdlopExtractedOpening`, `Cslib.Crypto.BDLOPTripleRelaxedExtraction`,
   `Cslib.Crypto.bdlopAugmentedMatrix`, `Cslib.Crypto.BDLOPLinCommit`,
@@ -81,7 +92,9 @@ The development is organized into four cohesive sub-modules:
   `Cslib.Crypto.bdlop_binding_succProbability_le_hermiteExperiment`.
 * `Cslib.Crypto.bdlop_hiding_advantage_le_moduleLWE`,
   `Cslib.Crypto.bdlop_hiding_indistinguishable_uniform`,
-  `Cslib.Crypto.bdlop_hiding_indistinguishable`.
+  `Cslib.Crypto.bdlop_hiding_indistinguishable`,
+  `Cslib.Crypto.isPPT_bdlopAdaptiveHidingDistinguisher`,
+  `Cslib.Crypto.bdlop_adaptive_hiding`.
 * `Cslib.Crypto.bdlop_openingProof_complete`, `Cslib.Crypto.bdlop_openingProof_specialSound`,
   `Cslib.Crypto.bdlop_hiddenOpeningProof_specialSound`,
   `Cslib.Crypto.bdlop_relaxedOpening_of_augmentedSolution`,
