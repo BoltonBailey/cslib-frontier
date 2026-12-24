@@ -72,13 +72,14 @@ register_result "f2-low-degree-hsg-almost-optimal-density" where
     f2LowDegreeHSGWord, f2LowDegreeHSGWord_eq_ofFn, and f2LowDegreeHSGWord_polyTime."
 
 register_result "large-field-low-degree-hsg-almost-optimal-density" where
-  title := "Elementary large-field low-degree polynomial HSG with (1 - 2⁻ᵗ)(1 - d/|F|) density"
+  title := "Elementary large-field low-degree polynomial HSG with almost optimal density"
   topic := "pseudorandomness and derandomization"
   original := true
   sources := []
   theorems := [
     Cslib.Circuits.Arithmetic.exists_largeField_density_le,
     Cslib.Circuits.Arithmetic.largeFieldLinearGen_density_ge,
+    Cslib.Circuits.Arithmetic.isHittingSet_image_largeFieldLinearGen,
     Cslib.Circuits.Arithmetic.largeFieldLowDegreeHSG_density_ge,
     Cslib.Circuits.Arithmetic.card_largeFieldLowDegreeHittingSet_le,
     Cslib.Circuits.Arithmetic.isHittingSet_largeFieldLowDegreeHittingSet,
@@ -88,15 +89,19 @@ register_result "large-field-low-degree-hsg-almost-optimal-density" where
   scope := "Self-contained elementary clean-room construction (without algebraic-geometry codes) \
     inspired by the public ECCC TR26-267 abstract (Yankovitz2026; primary report PDF not locally \
     inspected, registered with original := true and no claimed source locators). Over any finite \
-    field F with d < |F|, proves the Schwartz–Zippel 1 - d/|F| optimality barrier and defines the \
-    named noncomputable algebraic generator largeFieldLowDegreeHSG (instantiating \
-    largeFieldLinearGen via GaloisField existence and Fintype.equivOfCardEq) and hitting set \
-    largeFieldLowDegreeHittingSet. Achieves exact density ≥ (1 - 2^(-t)) * (1 - d/|F|) \
-    (approaching 1 - d/|F| as t → ∞, losing multiplicative factor 1 - 2^(-t) at finite t) with \
-    seed length largeFieldSeedExp q n d t = (4 * q / (q - d) + 1) * (d + t) * \
-    (2 * max 1 ⌈log_q(2n)⌉ + 1) field elements — carrying an explicit (d + t) / (1 - d/q) factor \
+    field F with d < |F|, proves the Schwartz-Zippel 1 - d/|F| optimality barrier, proves the \
+    explicit algebraic density bound largeFieldLinearGen_density_ge and direct hitting-set \
+    theorem isHittingSet_image_largeFieldLinearGen on the computable map largeFieldLinearGen for \
+    any caller-supplied finite extension K / F with 2 * n ≤ |K| and nonzero τ : K →ₗ[F] F, and \
+    wraps them into the noncomputable generator largeFieldLowDegreeHSG and hitting set \
+    largeFieldLowDegreeHittingSet via Classical.choose on exists_finField_extension and \
+    Fintype.equivOfCardEq (not a computable explicit generator on raw F-seeds). Achieves exact \
+    density ≥ (1 - 2^(-t)) * (1 - d/|F|), which is trivial (= 0) at t = 0 and nontrivial only for \
+    t ≥ 1 (approaching 1 - d/|F| as t → ∞, instantiated at t = 1 for the hitting sets), with seed \
+    length largeFieldSeedExp q n d t = (4 * q / (q - d) + 1) * (d + t) * \
+    (2 * max 1 ⌈log_q(2n)⌉ + 1) field elements (carrying an explicit (d + t) / (1 - d/q) factor \
     in q, d, t while remaining O_{q,d,t}(log_q n) in n and beating B^n for every B ≥ 2 and \
-    sufficiently large n. Machine-level polynomial-time evaluation complexity is not certified."
+    sufficiently large n). Machine-level polynomial-time evaluation complexity is not certified."
 
 register_result "mod-composite-low-degree-fourier-growth" where
   title := "Level-k Fourier L₁ growth bounds for low-degree modular polynomials"

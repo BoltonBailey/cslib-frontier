@@ -59,12 +59,13 @@ theorem or section locators are claimed):
 * **Elementary trace-powering linear-subspace generator (no AG codes)** →
   `Cslib.Circuits.Arithmetic.largeFieldExtDeg`, `Cslib.Circuits.Arithmetic.largeFieldStepBlock`,
   `Cslib.Circuits.Arithmetic.largeFieldNumDirs`, `Cslib.Circuits.Arithmetic.largeFieldSeedExp`,
-  `Cslib.Circuits.Arithmetic.largeFieldLinearGen`, and
-  `Cslib.Circuits.Arithmetic.largeFieldLinearGen_density_ge` (explicit algebraic density bound
-  `(1 - (1 / 2) ^ t) * (1 - d / |F|)` over any extension `K / F` with `2 * n ≤ |K|` and nonzero
-  `τ : K →ₗ[F] F`).
-* **Explicit finite-field HSG, canonical `IsHittingSet` bridge, and sub-exponential cardinality
-  win** →
+  `Cslib.Circuits.Arithmetic.largeFieldLinearGen`,
+  `Cslib.Circuits.Arithmetic.largeFieldLinearGen_density_ge`, and
+  `Cslib.Circuits.Arithmetic.isHittingSet_image_largeFieldLinearGen` (computable explicit algebraic
+  density bound `(1 - (1 / 2) ^ t) * (1 - d / |F|)` and direct `IsHittingSet` theorem over any
+  caller-supplied extension `K / F` with `2 * n ≤ |K|` and nonzero `τ : K →ₗ[F] F`).
+* **Noncomputable finite-field HSG wrapper, canonical `IsHittingSet` bridge, and sub-exponential
+  cardinality win** →
   `Cslib.Circuits.Arithmetic.largeFieldLowDegreeHSG`,
   `Cslib.Circuits.Arithmetic.largeFieldLowDegreeHSG_density_ge`,
   `Cslib.Circuits.Arithmetic.largeFieldLowDegreeHittingSet`,
@@ -72,15 +73,19 @@ theorem or section locators are claimed):
   `Cslib.Circuits.Arithmetic.isHittingSet_largeFieldLowDegreeHittingSet`, and
   `Cslib.Circuits.Arithmetic.exists_n_largeField_beats_pow`.
 * **Modeling choices and scope limits:** Requires the large-field condition `d < Fintype.card F`.
-  `largeFieldLinearGen` is an explicit algebraic formula over any `K / F` and `τ : K →ₗ[F] F`,
-  while `largeFieldLowDegreeHSG` instantiates it as a named `noncomputable` generator on
-  `Fin (largeFieldSeedExp |F| n d t) → F` via `GaloisField` existence (`exists_finField_extension`)
-  and `Fintype.equivOfCardEq`. Machine-level `ComputableInPolyTime` / `WordRAM` evaluation
-  complexity is not certified here. The proved density `(1 - 2 ^ (-t)) * (1 - d / |F|)` approaches
-  the Schwartz–Zippel bound `1 - d / |F|` as `t → ∞` (trivial at `t = 0`, strictly positive for
-  `t ≥ 1`, instantiated at `t = 1` in `largeFieldLowDegreeHittingSet`), and the seed length
-  `largeFieldSeedExp q n d t` carries the explicit `(4 * q / (q - d) + 1) * (d + t)` factor
-  (scaling as `(d + t) / (1 - d / q)`).
+  `largeFieldLinearGen` is a computable explicit algebraic formula over any caller-supplied finite
+  extension `K / F` (`2 * n ≤ |K|`) and nonzero `τ : K →ₗ[F] F`, certified directly by
+  `largeFieldLinearGen_density_ge` and `isHittingSet_image_largeFieldLinearGen`. By contrast,
+  `largeFieldLowDegreeHSG` and `largeFieldLowDegreeHittingSet` are `noncomputable` wrappers
+  instantiating `largeFieldLinearGen` on `Fin (largeFieldSeedExp |F| n d t) → F` via
+  `Classical.choose` on `Cslib.exists_finField_extension` / `exists_nonzero_linearForm` and
+  `Fintype.equivOfCardEq`, rather than computable explicit generators on raw `F`-seeds.
+  Machine-level `ComputableInPolyTime` / `WordRAM` evaluation complexity is not certified here. The
+  proved density `(1 - 2 ^ (-t)) * (1 - d / |F|)` is trivial (`= 0`) at `t = 0` and nontrivial
+  (strictly positive) only for `t ≥ 1` (approaching the Schwartz–Zippel bound `1 - d / |F|` as
+  `t → ∞`, instantiated at `t = 1` in `isHittingSet_image_largeFieldLinearGen` and
+  `largeFieldLowDegreeHittingSet`), and the seed length `largeFieldSeedExp q n d t` carries the
+  explicit `(4 * q / (q - d) + 1) * (d + t)` factor (scaling as `(d + t) / (1 - d / q)`).
 
 ## Mathematical overview
 
@@ -97,7 +102,8 @@ theorem or section locators are claimed):
    vanishing at `0`, whose leading coefficient is a `p ^ t`-th power of a nonzero `F`-linear form.
    Scaling `v` by `Fˣ` gives `Pr_{(u, v)}[mvDiffDir (w u v) P ≠ 0] ≥ (1 - d / |F|) / 2`.
 3. **Iterative linear-subspace HSG and `IsHittingSet` bridge** (`largeFieldLinearGen`,
-   `largeFieldLinearGen_density_ge`, `largeFieldLowDegreeHSG`, `largeFieldLowDegreeHSG_density_ge`,
+   `largeFieldLinearGen_density_ge`, `isHittingSet_image_largeFieldLinearGen`,
+   `largeFieldLowDegreeHSG`, `largeFieldLowDegreeHSG_density_ge`,
    `largeFieldLowDegreeHittingSet`, `card_largeFieldLowDegreeHittingSet_le`,
    `isHittingSet_largeFieldLowDegreeHittingSet`, `exists_n_largeField_beats_pow`): combining the
    single-step drop with `Cslib.BitString.prob_pos_iterState_le` (`C = 2`), an alternating-sum
@@ -118,18 +124,23 @@ theorem or section locators are claimed):
 * `Cslib.Circuits.Arithmetic.largeFieldLinearGen`: linear-subspace trace-powering generator.
 * `Cslib.Circuits.Arithmetic.largeFieldLowDegreeHSG`: named `noncomputable` large-field HSG on
   `Fin (largeFieldSeedExp |F| n d t) → F` instantiating `largeFieldLinearGen`.
-* `Cslib.Circuits.Arithmetic.largeFieldLowDegreeHittingSet`: explicit finite hitting set obtained
-  as the image of `largeFieldLowDegreeHSG F n d 1`.
+* `Cslib.Circuits.Arithmetic.largeFieldLowDegreeHittingSet`: `noncomputable` finite hitting set
+  obtained as the image of `largeFieldLowDegreeHSG F n d 1`.
 
 ## Main results
 
 * `Cslib.Circuits.Arithmetic.exists_largeField_density_le`: exact `1 - d / |F|` optimality barrier
   over any finite field `F`.
 * `Cslib.Circuits.Arithmetic.largeFieldLinearGen_density_ge`: explicit density lower bound for
-  `largeFieldLinearGen` over any extension `K / F` with `2 * n ≤ |K|` and nonzero `τ : K →ₗ[F] F`.
-* `Cslib.Circuits.Arithmetic.largeFieldLowDegreeHSG_density_ge`: explicit density lower bound
-  `(1 - (1 / 2) ^ t) * (1 - d / |F|)` directly on `largeFieldLowDegreeHSG F n d t` over every
-  finite field `F` with `d < |F|` and seed length `largeFieldSeedExp (Fintype.card F) n d t`.
+  `largeFieldLinearGen` over any caller-supplied extension `K / F` with `2 * n ≤ |K|` and nonzero
+  `τ : K →ₗ[F] F`.
+* `Cslib.Circuits.Arithmetic.isHittingSet_image_largeFieldLinearGen`: direct `IsHittingSet` theorem
+  for `Finset.univ.image (largeFieldLinearGen τ)` at `t = 1` over any caller-supplied extension
+  `K / F` with `2 * n ≤ |K|`, `τ ≠ 0`, and `d < |F|`.
+* `Cslib.Circuits.Arithmetic.largeFieldLowDegreeHSG_density_ge`: density lower bound
+  `(1 - (1 / 2) ^ t) * (1 - d / |F|)` on the `noncomputable` wrapper
+  `largeFieldLowDegreeHSG F n d t` over every finite field `F` with `d < |F|` and seed length
+  `largeFieldSeedExp (Fintype.card F) n d t`.
 * `Cslib.Circuits.Arithmetic.card_largeFieldLowDegreeHittingSet_le` and
   `Cslib.Circuits.Arithmetic.isHittingSet_largeFieldLowDegreeHittingSet`: cardinality bound and
   direct bridge to `Cslib.Circuits.Arithmetic.IsHittingSet` on `largeFieldLowDegreeHittingSet`.
@@ -1205,6 +1216,39 @@ theorem largeFieldLinearGen_density_ge {F K : Type*} [Field F] [Fintype F] [Deci
           card_filter_eval_linearSpan_ne_zero_ge hP hP0 hdq (fun j => w (s j)) (mem_filter.1 hs).2
     _ ≤ _ := Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.cast_nonneg _
 
+/-- **Direct `IsHittingSet` theorem for `largeFieldLinearGen`**: over any finite field `F`, any
+caller-supplied finite extension `K / F` with `2 * n ≤ |K|`, and any nonzero `F`-linear functional
+`τ : K →ₗ[F] F`, the image `Finset.univ.image (largeFieldLinearGen τ)` at `t = 1`
+(`k = largeFieldNumDirs |F| d 1` directions) is a hitting set
+(`Cslib.Circuits.Arithmetic.IsHittingSet`) for all `n`-variate polynomials of total degree at
+most `d < |F|`. Unlike `largeFieldLowDegreeHittingSet`, this acts directly on the computable
+explicit algebraic generator `largeFieldLinearGen τ` without `Classical.choose` or
+`Fintype.equivOfCardEq`. -/
+theorem isHittingSet_image_largeFieldLinearGen {F K : Type*} [Field F] [Fintype F] [DecidableEq F]
+    [Field K] [Fintype K] [Algebra F K]
+    {τ : K →ₗ[F] F} (hτ : τ ≠ 0) {n d : ℕ} (hK_ge : 2 * n ≤ Fintype.card K)
+    (hdq : d < Fintype.card F) :
+    IsHittingSet
+      (univ.image
+        (largeFieldLinearGen (n := n) (k := largeFieldNumDirs (Fintype.card F) d 1) τ))
+      {P : MvPolynomial (Fin n) F | P.totalDegree ≤ d} := by
+  intro P hP hP0
+  have hq_pos : (0 : ℝ) < Fintype.card F := Nat.cast_pos.2 Fintype.card_pos
+  have hpos : (0 : ℝ) < (1 - (1 / 2 : ℝ) ^ 1) * (1 - (d : ℝ) / Fintype.card F) :=
+    mul_pos (by norm_num) (sub_pos.2 ((div_lt_one hq_pos).2 (Nat.cast_lt.2 hdq)))
+  have hden_pos : (0 : ℝ) <
+      (Fintype.card (K × K) : ℝ) ^ largeFieldNumDirs (Fintype.card F) d 1 *
+        (Fintype.card F : ℝ) ^ largeFieldNumDirs (Fintype.card F) d 1 :=
+    mul_pos (pow_pos (Nat.cast_pos.2 Fintype.card_pos) _) (pow_pos hq_pos _)
+  have hcard_pos : (0 : ℝ) <
+      (#{p : (Fin (largeFieldNumDirs (Fintype.card F) d 1) → K × K) ×
+            (Fin (largeFieldNumDirs (Fintype.card F) d 1) → F) |
+        MvPolynomial.eval (largeFieldLinearGen τ p) P ≠ 0} : ℝ) :=
+    (div_pos_iff_of_pos_right hden_pos).1
+      (hpos.trans_le (largeFieldLinearGen_density_ge (t := 1) hτ hK_ge hdq hP hP0))
+  obtain ⟨p, hp⟩ := Finset.card_pos.1 (Nat.cast_pos.1 hcard_pos)
+  exact ⟨largeFieldLinearGen τ p, mem_image_of_mem _ (mem_univ p), (mem_filter.1 hp).2⟩
+
 /-! ### Section 7: Headline Elementary Large-Field HSG, `IsHittingSet` Bridge, and Seed Bounds -/
 
 private theorem largeFieldExtDeg_pos (q n : ℕ) : 0 < largeFieldExtDeg q n :=
@@ -1222,14 +1266,19 @@ private theorem largeFieldSeedExp_card_eq (F K : Type*) [Fintype F] [Fintype K]
   congr 1
   ring
 
-/-- **Explicit algebraic large-field low-degree hitting set generator** (clean-room construction
+/-- **Noncomputable large-field low-degree hitting set generator wrapper** (clean-room construction
 inspired by [Yankovitz2026], without algebraic-geometry codes): for any finite field `F` and
-parameters `n, d, t : ℕ`, instantiates `largeFieldLinearGen` on a degree-`largeFieldExtDeg |F| n`
-finite field extension `K / F` with a nonzero `F`-linear functional `τ : K →ₗ[F] F`, reindexing
-seeds from `Fin (largeFieldSeedExp |F| n d t) → F` via `Fintype.equivOfCardEq`.
+parameters `n, d, t : ℕ`, wraps the computable algebraic formula `largeFieldLinearGen` by choosing
+a degree-`largeFieldExtDeg |F| n` finite field extension `K / F` via
+`Cslib.exists_finField_extension` and a nonzero `F`-linear functional `τ : K →ₗ[F] F` via
+`exists_nonzero_linearForm`, then reindexing seeds from `Fin (largeFieldSeedExp |F| n d t) → F`
+via `Fintype.equivOfCardEq`.
 
-This is a `noncomputable` algebraic construction (`exists_finField_extension` and
-`Fintype.equivOfCardEq`); machine-level `ComputableInPolyTime` evaluation is not certified here. -/
+Because of `Classical.choose` and `Fintype.equivOfCardEq`, this is a `noncomputable` wrapper
+rather than a computable explicit generator on raw `F`-seeds; for a computable explicit map on a
+caller-supplied `(K, τ)`, use `largeFieldLinearGen`, `largeFieldLinearGen_density_ge`, and
+`isHittingSet_image_largeFieldLinearGen`. Machine-level `ComputableInPolyTime` evaluation is not
+certified here. -/
 noncomputable def largeFieldLowDegreeHSG (F : Type*) [Field F] [Fintype F] (n d t : ℕ)
     (s : Fin (largeFieldSeedExp (Fintype.card F) n d t) → F) : Fin n → F :=
   let hExt := Cslib.exists_finField_extension F (largeFieldExtDeg_pos (Fintype.card F) n)
@@ -1298,8 +1347,10 @@ theorem largeFieldLowDegreeHSG_density_ge (F : Type*) [Field F] [Fintype F] [Dec
   rw [hcard_hits, ← hdenom]
   exact largeFieldLinearGen_density_ge (t := t) hτ hK_ge hdq hP hP0
 
-/-- Explicit finite hitting set for `n`-variate degree-`≤ d` polynomials over `F`, given by the
-image of `largeFieldLowDegreeHSG F n d 1`. -/
+/-- Noncomputable finite hitting set for `n`-variate degree-`≤ d` polynomials over `F`, given by
+the image of `largeFieldLowDegreeHSG F n d 1` (wrapping `largeFieldLinearGen` via `Classical.choose`
+and `Fintype.equivOfCardEq`; for the direct computable image on a caller-supplied `(K, τ)`, see
+`isHittingSet_image_largeFieldLinearGen`). -/
 noncomputable def largeFieldLowDegreeHittingSet (F : Type*) [Field F] [Fintype F] (n d : ℕ) :
     Finset (Fin n → F) :=
   open scoped Classical in

@@ -12,6 +12,7 @@ import CslibFrontier.Computability.PolyTime.BitString.LowDegreeHSG
 import CslibFrontier.Probability.Fooling.LowDegreeHSG
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.MvPolynomial.CommRing
+import Mathlib.FieldTheory.Finite.GaloisField
 
 set_option linter.privateModule false
 
@@ -432,7 +433,8 @@ end CslibFrontierTests.Probability.Fooling.LowDegreeHSG.F2HSG
 
 Concrete checks on `largeFieldExtDeg`, `largeFieldStepBlock`, `largeFieldNumDirs`,
 `largeFieldSeedExp`, `largeFieldLinearGen`, `exists_largeField_density_le`,
-`largeFieldLinearGen_density_ge`, `largeFieldLowDegreeHSG`, `largeFieldLowDegreeHSG_density_ge`,
+`largeFieldLinearGen_density_ge`, `isHittingSet_image_largeFieldLinearGen`,
+`largeFieldLowDegreeHSG`, `largeFieldLowDegreeHSG_density_ge`,
 `largeFieldLowDegreeHittingSet`, `card_largeFieldLowDegreeHittingSet_le`,
 `isHittingSet_largeFieldLowDegreeHittingSet`, and `exists_n_largeField_beats_pow`.
 -/
@@ -553,5 +555,73 @@ example :
     hhit (MvPolynomial.X 0) (MvPolynomial.totalDegree_X 0).le (MvPolynomial.X_ne_zero 0),
     exists_n_largeField_beats_pow (q := 5) (d := 1) (t := 1) (B := 2)
       (by decide) (by decide) (by decide)⟩
+
+/-- Positive witness on a nontrivial proper field extension `K ≠ F` (`F = ZMod 3`,
+`K = GaloisField 3 2`, `e = 2`, `|K| = 9`, `n = 2`, `2 * n = 4 > 3 = |F|`, `d = 1`): exercises
+both `largeFieldLinearGen_density_ge` (density `≥ 1 / 3` at `t = 1`) and the direct hitting-set
+theorem `isHittingSet_image_largeFieldLinearGen` on `X 0 - X 1`, alongside the `t = 0` boundary
+where `(1 - (1 / 2) ^ 0) * (1 - 1 / 3) = 0`. -/
+example :
+    let _ : Fact (Nat.Prime 3) := ⟨by decide⟩
+    let _ : Fintype (GaloisField 3 2) := Fintype.ofFinite (GaloisField 3 2)
+    let b := Module.finBasis (ZMod 3) (GaloisField 3 2)
+    let τ : GaloisField 3 2 →ₗ[ZMod 3] ZMod 3 :=
+      b.coord ⟨0, by rw [GaloisField.finrank 3 (by decide)]; decide⟩
+    let P : MvPolynomial (Fin 2) (ZMod 3) := MvPolynomial.X 0 - MvPolynomial.X 1
+    Fintype.card (ZMod 3) < 2 * 2 ∧
+      2 * 2 ≤ Fintype.card (GaloisField 3 2) ∧
+      (1 / 3 : ℝ) ≤
+        (#{p : (Fin (largeFieldNumDirs (Fintype.card (ZMod 3)) 1 1) →
+              GaloisField 3 2 × GaloisField 3 2) ×
+            (Fin (largeFieldNumDirs (Fintype.card (ZMod 3)) 1 1) → ZMod 3) |
+          MvPolynomial.eval (largeFieldLinearGen τ p) P ≠ 0} : ℝ) /
+          ((Fintype.card (GaloisField 3 2 × GaloisField 3 2) : ℝ) ^
+              largeFieldNumDirs (Fintype.card (ZMod 3)) 1 1 *
+            (Fintype.card (ZMod 3) : ℝ) ^ largeFieldNumDirs (Fintype.card (ZMod 3)) 1 1) ∧
+      IsHittingSet
+        (univ.image
+          (largeFieldLinearGen (n := 2) (k := largeFieldNumDirs (Fintype.card (ZMod 3)) 1 1) τ))
+        {Q : MvPolynomial (Fin 2) (ZMod 3) | Q.totalDegree ≤ 1} ∧
+      (∃ x ∈ univ.image
+          (largeFieldLinearGen (n := 2) (k := largeFieldNumDirs (Fintype.card (ZMod 3)) 1 1) τ),
+        MvPolynomial.eval x P ≠ 0) ∧
+      (1 - (1 / 2 : ℝ) ^ 0) * (1 - (1 : ℝ) / Fintype.card (ZMod 3)) = 0 ∧
+      (0 : ℝ) ≤
+        (#{p : (Fin (largeFieldNumDirs (Fintype.card (ZMod 3)) 1 0) →
+              GaloisField 3 2 × GaloisField 3 2) ×
+            (Fin (largeFieldNumDirs (Fintype.card (ZMod 3)) 1 0) → ZMod 3) |
+          MvPolynomial.eval (largeFieldLinearGen τ p) P ≠ 0} : ℝ) /
+          ((Fintype.card (GaloisField 3 2 × GaloisField 3 2) : ℝ) ^
+              largeFieldNumDirs (Fintype.card (ZMod 3)) 1 0 *
+            (Fintype.card (ZMod 3) : ℝ) ^ largeFieldNumDirs (Fintype.card (ZMod 3)) 1 0) := by
+  intro _ _ b τ P
+  have hK : Fintype.card (GaloisField 3 2) = 9 := by
+    rw [Fintype.card_eq_nat_card, GaloisField.card 3 2 (by decide)]
+    norm_num
+  have hτ : τ ≠ 0 := by
+    intro h0
+    have h1 := congrArg (fun f : GaloisField 3 2 →ₗ[ZMod 3] ZMod 3 =>
+      f (b ⟨0, by rw [GaloisField.finrank 3 (by decide)]; decide⟩)) h0
+    simp only [τ, Module.Basis.coord_apply, Module.Basis.repr_self, Finsupp.single_eq_same,
+      LinearMap.zero_apply, one_ne_zero] at h1
+  have hPdeg : P.totalDegree ≤ 1 := by
+    refine (MvPolynomial.totalDegree_sub _ _).trans (max_le ?_ ?_)
+    · exact (MvPolynomial.totalDegree_X (0 : Fin 2)).le
+    · exact (MvPolynomial.totalDegree_X (1 : Fin 2)).le
+  have hPne : P ≠ 0 := fun h0 => by
+    have hev := congrArg (MvPolynomial.eval ![1, 0]) h0
+    simp only [P, map_sub, MvPolynomial.eval_X, Matrix.cons_val_zero, Matrix.cons_val_one,
+      sub_zero, map_zero, one_ne_zero] at hev
+  have hdq : 1 < Fintype.card (ZMod 3) := by rw [ZMod.card]; decide
+  have hK_ge : 2 * 2 ≤ Fintype.card (GaloisField 3 2) := by omega
+  have hdens1 := largeFieldLinearGen_density_ge (t := 1) hτ hK_ge hdq hPdeg hPne
+  have hdens0 := largeFieldLinearGen_density_ge (t := 0) hτ hK_ge hdq hPdeg hPne
+  have hhit := isHittingSet_image_largeFieldLinearGen hτ hK_ge hdq
+  have ht0 : (1 - (1 / 2 : ℝ) ^ 0) * (1 - (1 : ℝ) / Fintype.card (ZMod 3)) = 0 := by norm_num
+  refine ⟨by rw [ZMod.card]; decide, hK_ge, ?_, hhit, hhit P hPdeg hPne, ht0,
+    le_trans (by norm_num) hdens0⟩
+  refine le_trans ?_ hdens1
+  rw [ZMod.card]
+  norm_num
 
 end CslibFrontierTests.Probability.Fooling.LowDegreeHSG.LargeFieldHSG
