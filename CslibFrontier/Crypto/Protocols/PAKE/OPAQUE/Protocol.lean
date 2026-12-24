@@ -43,8 +43,9 @@ This module models the RFC 9807 Sections 5–6 protocol over an abstract prime-o
   `Hash`) and TLS-syntax wire serialization (`Preamble`, `CredResponse`, `KE1`/`KE2`/`KE3`) are
   abstracted as typed fields and functions on `OPAQUEParams`.
 * `EnvelopeParams.deriveClientSk` outputs a unit `(ZMod q)ˣ` directly (abstracting the nonzero
-  scalar check / `DeriveKeyPairError` in RFC 9807 Section 4.1.1), while `deriveOprfKey` returns
-  `0 : ZMod q` to signal `DeriveKeyPairError` (rejected by `createRegistrationResponse` and
+  scalar check / `DeriveDiffieHellmanKeyPair` failure in RFC 9807 Sections 4.1.2-4.1.3 and
+  6.4.1), while `deriveOprfKey` returns `0 : ZMod q` to signal `DeriveKeyPairError` (RFC 9807
+  Section 5.2.2 and RFC 9497 Section 3.2.1; rejected by `createRegistrationResponse` and
   `generateKE2`).
 * Response masking is modeled in an abstract `AddCommGroup Mask` (`pad + encodeMasked serverPk env`
   and `-pad + maskedResponse`), generalizing RFC 9807's bytewise XOR (where `-pad = pad`).
@@ -121,12 +122,14 @@ This module models the RFC 9807 Sections 5–6 protocol over an abstract prime-o
 
 * [D. Bourdrez, H. Krawczyk, K. Lewi, and C. A. Wood, *The OPAQUE Augmented
   Password-Authenticated Key Exchange (aPAKE) Protocol*, IRTF RFC 9807, July 2025]
-  [BourdrezKrawczykLewiWood2025], Sections 5 ("Registration"), 6 ("Online Authenticated Key
-  Exchange"), and 10.7 ("Input Validation").
+  [BourdrezKrawczykLewiWood2025], Sections 4.1.2-4.1.3 ("Envelope Creation" / "Envelope
+  Recovery"), 5 ("Registration"), 6 ("Online Authenticated Key Exchange", including Section
+  6.4.1), and 10.7 ("Input Validation").
 * [A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
   (OPRFs) Using Prime-Order Groups*, IRTF RFC 9497, December 2023]
   [DavidsonFazHernandezSullivanWood2023], Section 2.1 (`HashToGroup`), Section 3.1
-  (`modeOPRF = 0x00`), and Section 3.3.1 (`OPRF Protocol`: `Blind` and `Finalize`).
+  (`modeOPRF = 0x00`), Section 3.2.1 (`DeriveKeyPair`), and Section 3.3.1 (`OPRF Protocol`:
+  `Blind` and `Finalize`).
 * [S. Jarecki, H. Krawczyk, and J. Xu, *OPAQUE: An Asymmetric PAKE Protocol Secure Against
   Pre-Computation Attacks*, Cryptology ePrint Archive, Paper 2018/163][JareckiKrawczykXu2018]
   (locator not verified).

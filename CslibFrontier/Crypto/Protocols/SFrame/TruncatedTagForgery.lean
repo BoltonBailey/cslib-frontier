@@ -166,7 +166,7 @@ structure SFrameEtMScheme (u fullBits τ : ℕ)
   splitKey : KeyOut → EncKey × AuthKey
   /-- Extract `Nn`-byte salt from expanded salt material. -/
   toSalt : KeyOut → Salt
-  /-- Salt-XOR counter nonce derivation `salt ⊕ I2OSP(ctr, Nn)` (RFC 9605 Section 4.4.1). -/
+  /-- Salt-XOR counter nonce derivation `salt ⊕ I2OSP(ctr, Nn)` (RFC 9605 Section 4.4.3). -/
   deriveNonce : Salt → CTR → Nonce
   /-- Deterministic symmetric encryption (e.g. `AES-128-CTR`). -/
   enc : EncKey → Nonce → PT → CT

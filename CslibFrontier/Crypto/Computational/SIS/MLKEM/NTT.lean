@@ -16,9 +16,10 @@ import Mathlib.Tactic.NormNum.Prime
 # ML-KEM Number-Theoretic Transform (FIPS 203 Algorithms 9-12)
 
 This module formalizes the FIPS 203 Number-Theoretic Transform `ntt` (Algorithm 9, Equations
-(4.9)-(4.10)), its inverse `invNtt` (Algorithm 10), and coordinatewise NTT multiplication `mulNTTs`
-(Algorithms 11-12, `MultiplyNTTs` / `BaseCaseMultiply`) over `R_q = ℤ_3329[X] / (X^256 + 1)` with
-primitive 256th root of unity `ζ = 17` and 7-bit reversal `Cslib.Radix.bitRev 7`:
+(4.11)-(4.13)), its inverse `invNtt` (Algorithm 10), and coordinatewise NTT multiplication
+`mulNTTs` (Algorithms 11-12, `MultiplyNTTs` / `BaseCaseMultiply`) over
+`R_q = ℤ_3329[X] / (X^256 + 1)` with primitive 256th root of unity `ζ = 17` and 7-bit reversal
+`Cslib.Radix.bitRev 7`:
 
 * **Bijection (`invNtt_ntt`, `ntt_invNtt`)**: `ntt` and `invNtt` are exact two-sided inverses on
   `Fin 256 → ZMod 3329`.
@@ -61,7 +62,7 @@ primitive 256th root of unity `ζ = 17` and 7-bit reversal `Cslib.Radix.bitRev 7
 ## References
 
 * [NIST, *Module-Lattice-Based Key-Encapsulation Mechanism Standard*, Section 4.3, Equations
-  (4.9)-(4.10) and Algorithms 9-12][NISTFIPS203].
+  (4.9)-(4.13) and Algorithms 9-12][NISTFIPS203].
 -/
 
 public section
@@ -180,7 +181,7 @@ private theorem sum_nttRoot_mul_nttRootInv (j₁ j₂ : Fin 128) :
 
 /-! ### FIPS 203 Algorithms 9-12: `ntt`, `invNtt`, and `mulNTTs` -/
 
-/-- FIPS 203 Algorithm 9 (`NTT`, Equations (4.9)-(4.10)): maps `f ∈ R_q` (`Fin 256 → ZMod 3329`)
+/-- FIPS 203 Algorithm 9 (`NTT`, Equations (4.11)-(4.13)): maps `f ∈ R_q` (`Fin 256 → ZMod 3329`)
 to its NTT representation `f̂ ∈ T_q`. -/
 @[expose] def ntt (f : Fin 256 → ZMod 3329) : Fin 256 → ZMod 3329 := fun idx =>
   ∑ j : Fin 128,

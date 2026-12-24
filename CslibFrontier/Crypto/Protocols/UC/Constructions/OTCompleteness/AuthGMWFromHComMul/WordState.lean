@@ -50,7 +50,10 @@ model (`CslibFrontier.Crypto.Protocols.UC.WordInterface`, `PPT`, `PPT.Wrappers`,
 
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Section 4.
 * [O. Goldreich, *Foundations of Cryptography, Volume 2: Basic Applications*][Goldreich2004],
-  Section 7.5.2.3 (pp. 705–707): malicious Boolean-circuit evaluation from authenticated shares.
+  Section 7.5.2.3 (pp. 705-706, Construction 7.5.10): semi-honest multi-party Boolean-circuit
+  evaluation background; Sections 7.5.3-7.5.4 treat malicious security via the GMW zero-knowledge
+  compiler (this construction instead evaluates Boolean circuits via committed authenticated
+  shares).
 -/
 
 public section

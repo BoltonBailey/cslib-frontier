@@ -263,7 +263,7 @@ structure SFrameAeadScheme (u : ℕ)
   toAeadKey : KeyOut → AEADKey
   /-- Extract the `Nn`-byte salt from expanded salt material. -/
   toSalt : KeyOut → Salt
-  /-- Salt-XOR counter nonce derivation `salt ⊕ I2OSP(ctr, Nn)` (RFC 9605 Section 4.4.1). -/
+  /-- Salt-XOR counter nonce derivation `salt ⊕ I2OSP(ctr, Nn)` (RFC 9605 Section 4.4.3). -/
   deriveNonce : Salt → CTR → Nonce
   /-- Underlying deterministic nonce-based AEAD cipher. -/
   baseAead : NonceCipher AEADKey PT AAD CT Nonce

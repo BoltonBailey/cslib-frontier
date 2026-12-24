@@ -592,7 +592,7 @@ theorem deserializeSignatureValue_eq_some_iff (alg : Algorithm)
 
 /-- Compute the Ed25519 component signature over the RFC 10073 message representative `M'`
 (`RFC 10073`, Section 3.2 Step 4 and Section 4 for `id-MLDSA44-Ed25519-SHA512` and
-`id-MLDSA65-Ed25519-SHA512`; `RFC 8032`, Section 5.1.5). Returns `none` if `alg` is not an Ed25519
+`id-MLDSA65-Ed25519-SHA512`; `RFC 8032`, Section 5.1.6). Returns `none` if `alg` is not an Ed25519
 composite algorithm (`!alg.isEd25519`), if `tradSK.length ≠ 32`, or if `ctx.length > 255`. -/
 @[expose] def signEd25519Component (alg : Algorithm) (tradSK msg ctx : List Byte) :
     Option (List Byte) := do
