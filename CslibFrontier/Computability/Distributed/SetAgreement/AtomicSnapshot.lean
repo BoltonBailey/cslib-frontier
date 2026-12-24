@@ -56,11 +56,14 @@ register write (`readyToWrite`) with `.doneUpdate`.
     against the canonical single-writer snapshot sequential specification (`Figure 1`).
 * **Wait-Free `O(n²)` Step Complexity (`Lemma 3.4`):**
   - Because `#moved` strictly increases on every unsuccessful double-collect iteration and is
-    bounded by `n = Fintype.card P`, at most `n + 1` iterations occur. The per-process potential
-    `remainingSteps` is at most `(2n + 2)(n + 1) + 1 = 2n² + 4n + 3` (`O(n²)`, with at most
-    `2n(n + 1)` shared-register reads and at most `1` shared-register write), strictly decreases on
-    every step of `i`, and is invariant under all steps of `j ≠ i`, yielding unconditional solo and
-    concurrent wait-free termination (`exists_solo_completion`).
+    bounded by `n = Fintype.card P`, at most `n + 1` iterations occur. In every reachable state
+    (`rem_length_le_of_reachable`), `remainingSteps` is at most `(2n + 2)(n + 1) + 1 = 2n² + 4n + 3`
+    (`remainingSteps_le_quad_of_reachable`), with at most `2n(n + 1)` shared-register reads and at
+    most `1` shared-register write (`remainingRegReads_writes_invokeScan`,
+    `remainingRegReads_writes_invokeUpdate`), strictly decreases on every step of `i`, and is
+    invariant under all steps of `j ≠ i`, yielding both solo completion (`exists_solo_completion`)
+    and concurrent interleaved wait-free bounds and termination (`interleaved_step_bounds`,
+    `interleaved_step_count_le_quad_of_reachable`, `snapshotProgressSystem_isWaitFree`).
 
 ### Scope note
 
@@ -90,8 +93,16 @@ constructions remain open in `#7504`.
   `Cslib.Distributed.SetAgreement.SnapshotLinearizable`: sequential canonical single-writer
   snapshot semantics and Herlihy–Wing linearizability.
 * `Cslib.Distributed.SetAgreement.remainingSteps`,
-  `Cslib.Distributed.SetAgreement.remainingRegOps`: per-process wait-free step and shared-register
-  operation potentials (`O(n²)`).
+  `Cslib.Distributed.SetAgreement.remainingRegOps`,
+  `Cslib.Distributed.SetAgreement.remainingRegReads`,
+  `Cslib.Distributed.SetAgreement.remainingRegWrites`,
+  `Cslib.Distributed.SetAgreement.isRegAccessStep`,
+  `Cslib.Distributed.SetAgreement.isRegReadStep`,
+  `Cslib.Distributed.SetAgreement.isRegWriteStep`,
+  `Cslib.Distributed.SetAgreement.SnapshotEvent.isStepOf`,
+  `Cslib.Distributed.SetAgreement.countMatchingSteps`,
+  `Cslib.Distributed.SetAgreement.snapshotProgressSystem`: per-process wait-free step and
+  shared-register operation potentials (`O(n²)`), trace counters, and `ProgressSystem` bridge.
 
 ## Main results
 
@@ -101,13 +112,22 @@ constructions remain open in `#7504`.
   snapshot step (after Lemmas 3.2–3.3).
 * `Cslib.Distributed.SetAgreement.unbounded_snapshotLinearizable_of_reachable`: unbounded
   single-writer snapshot linearizability step (after Theorem 1).
-* `Cslib.Distributed.SetAgreement.remainingSteps_le_quad`,
+* `Cslib.Distributed.SetAgreement.rem_length_le_of_reachable`,
+  `Cslib.Distributed.SetAgreement.remainingSteps_le_quad`,
+  `Cslib.Distributed.SetAgreement.remainingSteps_le_quad_of_reachable`,
+  `Cslib.Distributed.SetAgreement.remainingSteps_invokeScan`,
+  `Cslib.Distributed.SetAgreement.remainingSteps_invokeUpdate`,
   `Cslib.Distributed.SetAgreement.remainingRegOps_invokeScan`,
   `Cslib.Distributed.SetAgreement.remainingRegOps_invokeUpdate`,
+  `Cslib.Distributed.SetAgreement.remainingRegReads_writes_invokeScan`,
+  `Cslib.Distributed.SetAgreement.remainingRegReads_writes_invokeUpdate`,
   `Cslib.Distributed.SetAgreement.remainingSteps_lt_of_step`,
   `Cslib.Distributed.SetAgreement.remainingSteps_eq_of_other`,
-  `Cslib.Distributed.SetAgreement.exists_solo_completion`: wait-free `O(n²)` step and
-  register-access bounds (after Lemma 3.4).
+  `Cslib.Distributed.SetAgreement.exists_solo_completion`,
+  `Cslib.Distributed.SetAgreement.interleaved_step_bounds`,
+  `Cslib.Distributed.SetAgreement.interleaved_step_count_le_quad_of_reachable`,
+  `Cslib.Distributed.SetAgreement.snapshotProgressSystem_isWaitFree`: wait-free `O(n²)` solo and
+  concurrent step, read, and write bounds (after Lemma 3.4).
 
 ## References
 

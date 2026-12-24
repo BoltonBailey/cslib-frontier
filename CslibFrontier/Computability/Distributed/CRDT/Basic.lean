@@ -28,7 +28,9 @@ Types** and **Strong Eventual Consistency (`SEC`)** (after Shapiro, Preguiça, B
   `bssLTS` (`CmRDT.bss_strong_convergence`, `CmRDT.bss_quiescent_convergence`), and
   `CmRDT.evalCausalSet` / `deliverableEvents`.
 * `CslibFrontier.Computability.Distributed.CRDT.Emulation`: bidirectional `CvRDT.toCmRDT` and
-  `CmRDT.toCvRDT` emulations.
+  prepared-event `CmRDT.toCvRDT` emulations (including `deliverablePrepared`, source-step
+  evaluation, out-of-order `toCvRDT_query_eq`, and `gossipLTS` simulation; `evalCausalSet` uses
+  `Classical.choose` and garbage collection remains open under #7502).
 
 ## Model scope relative to primary sources
 
@@ -50,7 +52,8 @@ DAGs), `Treedoc`, and Wuu–Bernstein vector-clock garbage collection remain ope
   `Cslib.Distributed.CRDT.ConcurrentCommute`, `Cslib.Distributed.CRDT.IsCausallyClosed`,
   `Cslib.Distributed.CRDT.IsCausalLinearization`, `Cslib.Distributed.CRDT.CmRDT.bssReplicaState`.
 * `Cslib.Distributed.CRDT.CvRDT.toCmRDT`, `Cslib.Distributed.CRDT.deliverableEvents`,
-  `Cslib.Distributed.CRDT.CmRDT.evalCausalSet`, `Cslib.Distributed.CRDT.CmRDT.toCvRDT`.
+  `Cslib.Distributed.CRDT.CmRDT.evalCausalSet`, `Cslib.Distributed.CRDT.PreparedEvent`,
+  `Cslib.Distributed.CRDT.deliverablePrepared`, `Cslib.Distributed.CRDT.CmRDT.toCvRDT`.
 
 ## Main results
 
@@ -66,7 +69,11 @@ DAGs), `Treedoc`, and Wuu–Bernstein vector-clock garbage collection remain ope
   `Cslib.Distributed.CRDT.exists_causalLinearization`,
   `Cslib.Distributed.CRDT.CmRDT.evalCausalSet_eq_foldl`,
   `Cslib.Distributed.CRDT.CmRDT.evalCausalSet_insert_max`,
-  `Cslib.Distributed.CRDT.CmRDT.toCvRDT_query_eq`.
+  `Cslib.Distributed.CRDT.deliverableEvents_deps_closed`,
+  `Cslib.Distributed.CRDT.deliverableEvents_isCausallyClosed`,
+  `Cslib.Distributed.CRDT.CmRDT.toCvRDT_query_eq`,
+  `Cslib.Distributed.CRDT.CmRDT.toCvRDT_source_step`,
+  `Cslib.Distributed.CRDT.CmRDT.toCvRDT_gossip_simulation`.
 
 ## References
 

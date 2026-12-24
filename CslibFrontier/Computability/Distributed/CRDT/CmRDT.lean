@@ -33,8 +33,8 @@ and [ShapiroPreguicaBaqueroZawirski2011R], §§2.2.2, 2.3.2 & 2.4.2, Proposition
 * `Cslib.Distributed.CRDT.CmRDT.bssReplicaState`: `CmRDT` replica state induced by the `delivered`
   log of `Cslib.Distributed.CausalBroadcast.BSSState`.
 * `Cslib.Distributed.CRDT.CmRDT.evalCausalSet`, `Cslib.Distributed.CRDT.deliverableIter`,
-  `Cslib.Distributed.CRDT.deliverableEvents`: causal-set evaluation and maximal `deps`-closed
-  deliverable subset computation.
+  `Cslib.Distributed.CRDT.deliverableEvents`: causal-set evaluation and least causal-readiness
+  fixpoint computation.
 
 ## Main results
 
@@ -47,7 +47,12 @@ and [ShapiroPreguicaBaqueroZawirski2011R], §§2.2.2, 2.3.2 & 2.4.2, Proposition
 * `Cslib.Distributed.CRDT.exists_causalLinearization`,
   `Cslib.Distributed.CRDT.CmRDT.evalCausalSet_eq_foldl`,
   `Cslib.Distributed.CRDT.CmRDT.evalCausalSet_insert_max`,
-  `Cslib.Distributed.CRDT.deliverableEvents_eq_self_of_closed`: causal evaluation and deliverability
+  `Cslib.Distributed.CRDT.deliverableEvents_subset`,
+  `Cslib.Distributed.CRDT.deliverableEvents_mono`,
+  `Cslib.Distributed.CRDT.deliverableEvents_deps_closed`,
+  `Cslib.Distributed.CRDT.deliverableEvents_isCausallyClosed`,
+  `Cslib.Distributed.CRDT.deliverableEvents_eq_self_of_closed`,
+  `Cslib.Distributed.CRDT.deliverableEvents_insert_fresh`: causal evaluation and deliverability
   characterizations.
 
 ## References
@@ -432,96 +437,223 @@ theorem CmRDT.evalCausalSet_insert_max {S Op Eff Q Ev : Type*} [DecidableEq Ev]
     List.foldl_nil, ← C.evalCausalSet_eq_foldl prec effOf hcomm_H hl]
 
 /-- Iterated causal-readiness step starting from `∅`: after `n` rounds against known-event pool
-`M` and explicit dependency map `deps : Ev → Finset Ev`, returns the subset of events in `M` whose
-transitive `deps` chains of depth `< n` all lie inside `M` ([ShapiroPreguicaBaqueroZawirski2011],
-§3.2.2 Theorem 3.2, pp. 9–10; [ShapiroPreguicaBaqueroZawirski2011R], §2.4.2 Specification 4,
-p. 13). -/
+`M`, key projection `key : Ev → K`, and explicit dependency map `deps : Ev → Finset K`, returns the
+subset of events in `M` whose transitive `deps` chains of depth `< n` are all satisfied inside
+`M.image key` ([ShapiroPreguicaBaqueroZawirski2011], §3.2.2 Theorem 3.2, pp. 9–10;
+[ShapiroPreguicaBaqueroZawirski2011R], §2.4.2 Specification 4, p. 13). -/
 @[expose]
-def deliverableIter {Ev : Type*} [DecidableEq Ev] (deps : Ev → Finset Ev)
-    (M : Finset Ev) : ℕ → Finset Ev
+def deliverableIter {Ev K : Type*} [DecidableEq Ev] [DecidableEq K]
+    (key : Ev → K) (deps : Ev → Finset K) (M : Finset Ev) : ℕ → Finset Ev
   | 0 => ∅
   | n + 1 =>
-      let D := deliverableIter deps M n
-      D ∪ M.filter (fun e => deps e ⊆ D)
+      let D := deliverableIter key deps M n
+      D ∪ M.filter (fun e => deps e ⊆ D.image key)
 
-/-- Maximal `deps`-closed subset `D ⊆ M` of causally deliverable events in `M`, computed in
-`M.card` iterations of `deliverableIter`. -/
+/-- Least causal-readiness fixpoint of a known-event pool `M` under key projection `key` and
+dependency map `deps`, computed in `M.card` iterations of `deliverableIter` (strictly smaller than
+`M` when `M` contains self- or cyclic dependencies; e.g. `∅` on `{e}` with `key e ∈ deps e`). -/
 @[expose]
-def deliverableEvents {Ev : Type*} [DecidableEq Ev] (deps : Ev → Finset Ev)
-    (M : Finset Ev) : Finset Ev :=
-  deliverableIter deps M M.card
+def deliverableEvents {Ev K : Type*} [DecidableEq Ev] [DecidableEq K]
+    (key : Ev → K) (deps : Ev → Finset K) (M : Finset Ev) : Finset Ev :=
+  deliverableIter key deps M M.card
 
-private theorem deliverableIter_subset {Ev : Type*} [DecidableEq Ev] (deps : Ev → Finset Ev)
-    (M : Finset Ev) : ∀ n, deliverableIter deps M n ⊆ M
+private theorem deliverableIter_subset {Ev K : Type*} [DecidableEq Ev] [DecidableEq K]
+    (key : Ev → K) (deps : Ev → Finset K) (M : Finset Ev) :
+    ∀ n, deliverableIter key deps M n ⊆ M
   | 0 => Finset.empty_subset M
-  | n + 1 => Finset.union_subset (deliverableIter_subset deps M n) (Finset.filter_subset _ M)
+  | n + 1 => Finset.union_subset (deliverableIter_subset key deps M n) (Finset.filter_subset _ M)
 
-private theorem deliverableIter_step_mono {Ev : Type*} [DecidableEq Ev] (deps : Ev → Finset Ev)
-    (M : Finset Ev) (n : ℕ) : deliverableIter deps M n ⊆ deliverableIter deps M (n + 1) :=
+private theorem deliverableIter_step_mono {Ev K : Type*} [DecidableEq Ev] [DecidableEq K]
+    (key : Ev → K) (deps : Ev → Finset K) (M : Finset Ev) (n : ℕ) :
+    deliverableIter key deps M n ⊆ deliverableIter key deps M (n + 1) :=
   Finset.subset_union_left
 
-private theorem deliverableIter_mono_nat {Ev : Type*} [DecidableEq Ev] (deps : Ev → Finset Ev)
-    (M : Finset Ev) {m n : ℕ} (hmn : m ≤ n) :
-    deliverableIter deps M m ⊆ deliverableIter deps M n := by
+private theorem deliverableIter_mono_nat {Ev K : Type*} [DecidableEq Ev] [DecidableEq K]
+    (key : Ev → K) (deps : Ev → Finset K) (M : Finset Ev) {m n : ℕ} (hmn : m ≤ n) :
+    deliverableIter key deps M m ⊆ deliverableIter key deps M n := by
   obtain ⟨k, rfl⟩ : ∃ k, n = m + k := ⟨n - m, by omega⟩
   induction k with
   | zero => exact Finset.Subset.refl _
   | succ k ih =>
-    exact Finset.Subset.trans (ih (Nat.le_add_right m k)) (deliverableIter_step_mono deps M (m + k))
+    exact Finset.Subset.trans (ih (Nat.le_add_right m k))
+      (deliverableIter_step_mono key deps M (m + k))
 
-private theorem deliverableIter_mono_pool {Ev : Type*} [DecidableEq Ev] (deps : Ev → Finset Ev)
-    {M₁ M₂ : Finset Ev} (hM : M₁ ⊆ M₂) :
-    ∀ n, deliverableIter deps M₁ n ⊆ deliverableIter deps M₂ n
+private theorem deliverableIter_mono_pool {Ev K : Type*} [DecidableEq Ev] [DecidableEq K]
+    (key : Ev → K) (deps : Ev → Finset K) {M₁ M₂ : Finset Ev} (hM : M₁ ⊆ M₂) :
+    ∀ n, deliverableIter key deps M₁ n ⊆ deliverableIter key deps M₂ n
   | 0 => Finset.Subset.refl _
-  | n + 1 => Finset.union_subset_union (deliverableIter_mono_pool deps hM n) fun _ he =>
+  | n + 1 => Finset.union_subset_union (deliverableIter_mono_pool key deps hM n) fun _ he =>
     Finset.mem_filter.mpr ⟨hM (Finset.mem_filter.mp he).1,
-      (Finset.mem_filter.mp he).2.trans (deliverableIter_mono_pool deps hM n)⟩
+      (Finset.mem_filter.mp he).2.trans
+        (Finset.image_subset_image (deliverableIter_mono_pool key deps hM n))⟩
 
-theorem deliverableEvents_subset {Ev : Type*} [DecidableEq Ev] (deps : Ev → Finset Ev)
-    (M : Finset Ev) : deliverableEvents deps M ⊆ M :=
-  deliverableIter_subset deps M M.card
+private theorem deliverableIter_deps_closed {Ev K : Type*} [DecidableEq Ev] [DecidableEq K]
+    (key : Ev → K) (deps : Ev → Finset K) (M : Finset Ev) :
+    ∀ n e, e ∈ deliverableIter key deps M n →
+      deps e ⊆ (deliverableIter key deps M n).image key
+  | 0, _, he => absurd he (Finset.notMem_empty _)
+  | n + 1, e, he => by
+      simp only [deliverableIter, Finset.mem_union, Finset.mem_filter] at he ⊢
+      rcases he with hD | ⟨_, hdeps⟩
+      · exact (deliverableIter_deps_closed key deps M n e hD).trans
+          (Finset.image_subset_image Finset.subset_union_left)
+      · exact hdeps.trans (Finset.image_subset_image Finset.subset_union_left)
+
+private theorem deliverableIter_fixpoint {Ev K : Type*} [DecidableEq Ev] [DecidableEq K]
+    (key : Ev → K) (deps : Ev → Finset K) (M : Finset Ev) :
+    deliverableIter key deps M (M.card + 1) = deliverableEvents key deps M := by
+  have hstab : ∀ k, deliverableIter key deps M (k + 1) = deliverableIter key deps M k →
+      ∀ j, deliverableIter key deps M (k + j) = deliverableIter key deps M k := by
+    intro k hk j
+    induction j with
+    | zero => rfl
+    | succ j ih =>
+      rw [← Nat.add_assoc, deliverableIter, ih, ← deliverableIter, hk]
+  by_cases hfp : ∃ k ≤ M.card, deliverableIter key deps M (k + 1) = deliverableIter key deps M k
+  · obtain ⟨k, hk_le, hk_eq⟩ := hfp
+    have h1 := hstab k hk_eq (M.card + 1 - k)
+    have h2 := hstab k hk_eq (M.card - k)
+    rw [show k + (M.card + 1 - k) = M.card + 1 by omega] at h1
+    rw [show k + (M.card - k) = M.card by omega] at h2
+    exact h1.trans h2.symm
+  · exfalso
+    have hlt : ∀ k ≤ M.card + 1, k ≤ (deliverableIter key deps M k).card := by
+      intro k hk
+      induction k with
+      | zero => exact Nat.zero_le _
+      | succ k ih =>
+        have hne : deliverableIter key deps M (k + 1) ≠ deliverableIter key deps M k :=
+          fun heq => hfp ⟨k, by omega, heq⟩
+        have hss : deliverableIter key deps M k ⊂ deliverableIter key deps M (k + 1) :=
+          Finset.ssubset_iff_subset_ne.mpr ⟨Finset.subset_union_left, hne.symm⟩
+        exact Nat.succ_le_of_lt ((ih (by omega)).trans_lt (Finset.card_lt_card hss))
+    exact Nat.not_succ_le_self M.card
+      ((hlt (M.card + 1) le_rfl).trans
+        (Finset.card_le_card (deliverableIter_subset key deps M (M.card + 1))))
+
+/-- Every causally deliverable event belongs to the known-event pool `M`. -/
+theorem deliverableEvents_subset {Ev K : Type*} [DecidableEq Ev] [DecidableEq K]
+    (key : Ev → K) (deps : Ev → Finset K) (M : Finset Ev) :
+    deliverableEvents key deps M ⊆ M :=
+  deliverableIter_subset key deps M M.card
 
 /-- Monotonicity of `deliverableEvents`: growing the known-event pool `M₁ ⊆ M₂` monotonically
 grows the causally deliverable subset. -/
-theorem deliverableEvents_mono {Ev : Type*} [DecidableEq Ev] (deps : Ev → Finset Ev)
-    {M₁ M₂ : Finset Ev} (hM : M₁ ⊆ M₂) :
-    deliverableEvents deps M₁ ⊆ deliverableEvents deps M₂ :=
+theorem deliverableEvents_mono {Ev K : Type*} [DecidableEq Ev] [DecidableEq K]
+    (key : Ev → K) (deps : Ev → Finset K) {M₁ M₂ : Finset Ev} (hM : M₁ ⊆ M₂) :
+    deliverableEvents key deps M₁ ⊆ deliverableEvents key deps M₂ :=
   Finset.Subset.trans
-    (deliverableIter_mono_pool deps hM M₁.card)
-    (deliverableIter_mono_nat deps M₂ (Finset.card_le_card hM))
+    (deliverableIter_mono_pool key deps hM M₁.card)
+    (deliverableIter_mono_nat key deps M₂ (Finset.card_le_card hM))
 
-/-- When `M` is already closed under `deps` (`∀ e ∈ M, deps e ⊆ M`) and `prec` is a strict partial
-order with `∀ e x, x ∈ deps e → prec x e`, every event in `M` becomes causally deliverable within
-`M.card` steps (`deliverableEvents deps M = M`). -/
-theorem deliverableEvents_eq_self_of_closed {Ev : Type*} [DecidableEq Ev]
+/-- On any (possibly out-of-order) known-event pool `M`, every event in
+`deliverableEvents key deps M` has all of its `deps` satisfied inside
+`(deliverableEvents key deps M).image key`. -/
+theorem deliverableEvents_deps_closed {Ev K : Type*} [DecidableEq Ev] [DecidableEq K]
+    (key : Ev → K) (deps : Ev → Finset K) (M : Finset Ev) :
+    ∀ e ∈ deliverableEvents key deps M, deps e ⊆ (deliverableEvents key deps M).image key :=
+  deliverableIter_deps_closed key deps M M.card
+
+/-- Under `deps` completeness (`prec x e → Relation.TransGen (fun a b => a ∈ deps b) x e`),
+`deliverableEvents id deps M` is causally closed with respect to `prec` on every (including
+out-of-order) known-event pool `M`. -/
+theorem deliverableEvents_isCausallyClosed {Ev : Type*} [DecidableEq Ev]
+    (prec : Ev → Ev → Prop) (deps : Ev → Finset Ev)
+    (hcomplete : ∀ x e, prec x e → Relation.TransGen (fun a b => a ∈ deps b) x e)
+    (M : Finset Ev) :
+    IsCausallyClosed prec (deliverableEvents id deps M) := by
+  intro e he x hprec
+  have hstep : ∀ {a b}, Relation.TransGen (fun u v => u ∈ deps v) a b →
+      b ∈ deliverableEvents id deps M → a ∈ deliverableEvents id deps M := by
+    intro a b htr
+    induction htr with
+    | single hab =>
+      exact fun hb => by
+        simpa only [Finset.image_id] using deliverableEvents_deps_closed id deps M _ hb hab
+    | tail _ hbc ih =>
+      exact fun hc => ih (by
+        simpa only [Finset.image_id] using deliverableEvents_deps_closed id deps M _ hc hbc)
+  exact hstep (hcomplete x e hprec) he
+
+/-- When `M` is already closed under `deps` (`∀ e ∈ M, deps e ⊆ M.image key`) and `prec` is a
+strict partial order satisfying `key e₁ ∈ deps e₂ → prec e₁ e₂` on `M`, every event in `M` becomes
+causally deliverable within `M.card` steps (`deliverableEvents key deps M = M`). -/
+theorem deliverableEvents_eq_self_of_closed {Ev K : Type*} [DecidableEq Ev] [DecidableEq K]
     (prec : Ev → Ev → Prop) [IsStrictOrder Ev prec]
-    (deps : Ev → Finset Ev) (hdeps_prec : ∀ e x, x ∈ deps e → prec x e)
-    {M : Finset Ev} (hclosed : ∀ e ∈ M, deps e ⊆ M) :
-    deliverableEvents deps M = M := by
-  apply Finset.Subset.antisymm (deliverableEvents_subset deps M)
+    (key : Ev → K) (deps : Ev → Finset K) {M : Finset Ev}
+    (hclosed : ∀ e ∈ M, deps e ⊆ M.image key)
+    (hdeps_prec : ∀ e₁ ∈ M, ∀ e₂ ∈ M, key e₁ ∈ deps e₂ → prec e₁ e₂) :
+    deliverableEvents key deps M = M := by
+  apply Finset.Subset.antisymm (deliverableEvents_subset key deps M)
   by_contra hnot_sub
-  have hcard_ge : ∀ k ≤ M.card, k ≤ (deliverableIter deps M k).card := by
+  have hcard_ge : ∀ k ≤ M.card, k ≤ (deliverableIter key deps M k).card := by
     intro k hk
     induction k with
     | zero => exact Nat.zero_le _
     | succ k ih =>
-      set D := deliverableIter deps M k
+      set D := deliverableIter key deps M k
       have hnot_D : ¬ M ⊆ D := fun hsub =>
-        hnot_sub (Finset.Subset.trans hsub (deliverableIter_mono_nat deps M (Nat.le_of_succ_le hk)))
+        hnot_sub (Finset.Subset.trans hsub
+          (deliverableIter_mono_nat key deps M (Nat.le_of_succ_le hk)))
       obtain ⟨m, hm_sdiff, hm_min⟩ :=
         exists_minimal_mem (of_trans_irrefl (r := prec))
           (Finset.sdiff_nonempty.mpr hnot_D)
       obtain ⟨hmM, hmNotD⟩ := Finset.mem_sdiff.mp hm_sdiff
-      have hm_in_next : m ∈ deliverableIter deps M (k + 1) :=
-        Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hmM, fun y hy => by
+      have hm_in_next : m ∈ deliverableIter key deps M (k + 1) :=
+        Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hmM, fun u hu => by
+          obtain ⟨y, hyM, rfl⟩ := Finset.mem_image.mp (hclosed m hmM hu)
+          refine Finset.mem_image.mpr ⟨y, ?_, rfl⟩
           by_contra hyNotD
-          exact hm_min y (Finset.mem_sdiff.mpr ⟨hclosed m hmM hy, hyNotD⟩)
-            (.single (hdeps_prec m y hy))⟩)
+          exact hm_min y (Finset.mem_sdiff.mpr ⟨hyM, hyNotD⟩)
+            (.single (hdeps_prec y hyM m hmM hu))⟩)
       exact Nat.succ_le_of_lt ((ih (Nat.le_of_succ_le hk)).trans_lt (Finset.card_lt_card
-        ((Finset.ssubset_iff_of_subset (deliverableIter_step_mono deps M k)).mpr
+        ((Finset.ssubset_iff_of_subset (deliverableIter_step_mono key deps M k)).mpr
           ⟨m, hm_in_next, hmNotD⟩)))
-  have hge_full : M.card ≤ (deliverableEvents deps M).card := hcard_ge M.card le_rfl
-  exact hnot_sub (Finset.eq_of_subset_of_card_le (deliverableEvents_subset deps M) hge_full).ge
+  have hge_full : M.card ≤ (deliverableEvents key deps M).card := hcard_ge M.card le_rfl
+  exact hnot_sub
+    (Finset.eq_of_subset_of_card_le (deliverableEvents_subset key deps M) hge_full).ge
+
+/-- Inserting an event `e` whose `deps` are already satisfied inside
+`(deliverableEvents key deps M).image key` and whose key `key e` does not appear in `deps x` for
+any `x ∈ M` delivers `e` immediately without unlocking any other previously held-back event. -/
+theorem deliverableEvents_insert_fresh {Ev K : Type*} [DecidableEq Ev] [DecidableEq K]
+    (key : Ev → K) (deps : Ev → Finset K) {M : Finset Ev} {e : Ev}
+    (he_deps : deps e ⊆ (deliverableEvents key deps M).image key)
+    (hfresh : ∀ x ∈ M, key e ∉ deps x) :
+    deliverableEvents key deps (insert e M) = insert e (deliverableEvents key deps M) := by
+  by_cases heM : e ∈ M
+  · rw [Finset.insert_eq_of_mem heM]
+    symm
+    apply Finset.insert_eq_of_mem
+    rw [← deliverableIter_fixpoint key deps M, deliverableIter]
+    exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨heM, he_deps⟩)
+  · have hcard : (insert e M).card = M.card + 1 := Finset.card_insert_of_notMem heM
+    apply Finset.Subset.antisymm
+    · have hiter : ∀ n, deliverableIter key deps (insert e M) n ⊆
+          insert e (deliverableIter key deps M n) := by
+        intro n
+        induction n with
+        | zero => exact Finset.empty_subset _
+        | succ n ih =>
+          intro x hx
+          simp only [deliverableIter, Finset.mem_union, Finset.mem_filter] at hx
+          rcases hx with hprev | ⟨hx_ins, hx_deps⟩
+          · rcases Finset.mem_insert.mp (ih hprev) with rfl | hx_M
+            · exact Finset.mem_insert_self _ _
+            · exact Finset.mem_insert_of_mem (Finset.mem_union_left _ hx_M)
+          · rcases Finset.mem_insert.mp hx_ins with rfl | hx_M
+            · exact Finset.mem_insert_self _ _
+            · refine Finset.mem_insert_of_mem (Finset.mem_union_right _ (Finset.mem_filter.mpr
+                ⟨hx_M, fun u hu => ?_⟩))
+              have hu' := Finset.image_subset_image ih (hx_deps hu)
+              rw [Finset.image_insert] at hu'
+              exact (Finset.mem_insert.mp hu').resolve_left (fun h => hfresh x hx_M (h ▸ hu))
+      simpa only [deliverableEvents, hcard, deliverableIter_fixpoint] using hiter (M.card + 1)
+    · refine Finset.insert_subset ?_ (deliverableEvents_mono key deps (Finset.subset_insert e M))
+      rw [deliverableEvents, hcard, deliverableIter]
+      refine Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_insert_self _ _, ?_⟩)
+      exact he_deps.trans (Finset.image_subset_image
+        (deliverableIter_mono_pool key deps (Finset.subset_insert e M) M.card))
 
 end CausalEval
 

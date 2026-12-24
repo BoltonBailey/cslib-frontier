@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Distributed.Paxos.Liveness
 checks on `Fin 3` (`t = 1`), computable `decide`-checked execution traces for (a) single-ballot
 consensus with packet loss, duplicate redelivery, and an acceptor crash, (b) mid-flight ballot
 preemption `b₁ < b₂` where quorum intersection forces proposer `1` to carry proposer `0`'s chosen
-value forward into `b₂`, (c) a 2-round (22-step) finite prefix of duelling proposers, and (d)
+value forward into `b₂`, (c) a 2-round (37-step) finite prefix of duelling proposers, and (d)
 Flexible Paxos on `Fin 4` with separate prepare/accept quorums (`fourQuorums` with disjoint accept
 quorums surviving two acceptor crashes, `gridQuorums`, and `exists_thresholdQuorums_iff`
 impossibility for `qPrepare = qAccept = 2`), alongside crash-stop safety checks
@@ -216,22 +216,36 @@ example :
     · decide
     · rw [Finset.mem_singleton.mp ha2]; decide
 
-/-! ### Trace (c): Finite 2-round prefix of duelling proposers -/
+/-! ### Trace (c): Finite 2-round prefix of duelling proposers and livelock regression checks -/
 
 def testDuellingCycle (k : ℕ) : List (SynodAction (Fin 2) (Fin 3) Unit Bool) :=
   let b₀ : Ballot (Fin 2) := ⟨k, 0⟩
   let b₁ : Ballot (Fin 2) := ⟨k, 1⟩
+  let prev2a : List (SynodAction (Fin 2) (Fin 3) Unit Bool) :=
+    match k with
+    | 0 => []
+    | k' + 1 =>
+      [ .recvPhase2a 0 ⟨k', 1⟩ false
+      , .recvPhase2a 1 ⟨k', 1⟩ false
+      , .recvPhase2a 2 ⟨k', 1⟩ false ]
   [ .prepare 0 k
   , .recvPhase1a 0 b₀
   , .recvPhase1a 1 b₀
-  , .recvPhase1b 0 0 b₀ none
+  , .recvPhase1a 2 b₀ ] ++
+  prev2a ++
+  [ .recvPhase1b 0 0 b₀ none
   , .recvPhase1b 0 1 b₀ none
+  , .recvPhase1b 0 2 b₀ none
   , .prepare 1 k
   , .recvPhase1a 0 b₁
   , .recvPhase1a 1 b₁
+  , .recvPhase1a 2 b₁
   , .recvPhase2a 0 b₀ true
+  , .recvPhase2a 1 b₀ true
+  , .recvPhase2a 2 b₀ true
   , .recvPhase1b 1 0 b₁ none
-  , .recvPhase1b 1 1 b₁ none ]
+  , .recvPhase1b 1 1 b₁ none
+  , .recvPhase1b 1 2 b₁ none ]
 
 def duellingPrefixActions : List (SynodAction (Fin 2) (Fin 3) Unit Bool) :=
   testDuellingCycle 0 ++ testDuellingCycle 1
@@ -245,7 +259,7 @@ theorem duellingPrefix_valid :
   decide
 
 theorem duellingPrefix_no_decision :
-    duellingPrefixActions.length = 22 ∧
+    duellingPrefixActions.length = 37 ∧
       Msg.phase2a ⟨0, 0⟩ true ∈ duellingPrefixEnd.msgs ∧
       Msg.phase2a ⟨0, 1⟩ false ∈ duellingPrefixEnd.msgs ∧
       Msg.phase2a ⟨1, 0⟩ true ∈ duellingPrefixEnd.msgs ∧
@@ -254,8 +268,50 @@ theorem duellingPrefix_no_decision :
       (duellingPrefixEnd.acceptors 0).maxVoted = none ∧
       (duellingPrefixEnd.acceptors 1).maxBal = some ⟨1, 1⟩ ∧
       (duellingPrefixEnd.acceptors 1).maxVoted = none ∧
+      (duellingPrefixEnd.acceptors 2).maxBal = some ⟨1, 1⟩ ∧
       (duellingPrefixEnd.acceptors 2).maxVoted = none ∧
       (duellingPrefixEnd.learners ()).learned = none := by
+  decide
+
+/-- Positive client check extracting crash-freedom (action- and state-level across proposers,
+acceptors, and learners) and at-least-once delivery for every emitted
+`Phase1a`/`Phase1b`/`Phase2a`/`Phase2b` packet from `exists_duelling_proposers_livelock`. -/
+theorem duelling_livelock_crashFree_and_delivered :
+    ∃ (ss : Cslib.ωSequence (SynodState (Fin 2) (Fin 3) Unit Bool))
+      (xs : Cslib.ωSequence (SynodAction (Fin 2) (Fin 3) Unit Bool)),
+      (∀ n, (∀ p, xs n ≠ .crashProposer p) ∧ (∀ a, xs n ≠ .crashAcceptor a) ∧
+        (∀ l, xs n ≠ .crashLearner l)) ∧
+      ((∀ n p, ((ss n).proposers p).crashed = false) ∧
+        (∀ n a, ((ss n).acceptors a).crashed = false) ∧
+        (∀ n l, ((ss n).learners l).crashed = false)) ∧
+      ((∀ n b, Msg.phase1a b ∈ (ss n).msgs → ∀ a : Fin 3, ∃ j, xs j = .recvPhase1a a b) ∧
+        (∀ n a b mv, Msg.phase1b a b mv ∈ (ss n).msgs →
+          ∃ j, xs j = .recvPhase1b b.proposer a b mv) ∧
+        (∀ n b v, Msg.phase2a b v ∈ (ss n).msgs →
+          ∀ a : Fin 3, ∃ j, xs j = .recvPhase2a a b v) ∧
+        (∀ n a b v, Msg.phase2b a b v ∈ (ss n).msgs →
+          ∀ l : Unit, ∃ j, xs j = .recvPhase2b l a b v)) := by
+  obtain ⟨_, ss, xs, _, _, _, hclean, hlive, _, hdel, _, _⟩ :=
+    exists_duelling_proposers_livelock (Learner := Unit) (V := Bool)
+  exact ⟨ss, xs, fun n => (hclean n).2.2, hlive, hdel⟩
+
+/-- 10-step `Phase2a`-starving cycle that prepares and emits `Phase2a` packets without ever
+delivering them. -/
+def starvingCycle0 : List (SynodAction (Fin 2) (Fin 3) Unit Bool) :=
+  [ .prepare 0 0, .recvPhase1a 0 ⟨0, 0⟩, .recvPhase1a 1 ⟨0, 0⟩,
+    .recvPhase1b 0 0 ⟨0, 0⟩ none, .recvPhase1b 0 1 ⟨0, 0⟩ none,
+    .prepare 1 0, .recvPhase1a 0 ⟨0, 1⟩, .recvPhase1a 1 ⟨0, 1⟩,
+    .recvPhase1b 1 0 ⟨0, 1⟩ none, .recvPhase1b 1 1 ⟨0, 1⟩ none ]
+
+/-- Negative regression witness: executing `starvingCycle0` via `synodStep` is a valid trace that
+emits `Msg.phase2a ⟨0, 0⟩ true` while never executing `.recvPhase2a 0 ⟨0, 0⟩ true`. -/
+theorem starvingCycle0_emits_undelivered_phase2a :
+    validTrace majorityQuorumsFin3 (initState (Learner := Unit) preemptInputs) starvingCycle0 =
+      true ∧
+    Msg.phase2a ⟨0, 0⟩ true ∈
+      (runTrace majorityQuorumsFin3 (initState (Learner := Unit) preemptInputs)
+        starvingCycle0).msgs ∧
+    .recvPhase2a 0 ⟨0, 0⟩ true ∉ starvingCycle0 := by
   decide
 
 /-! ### Flexible Paxos: separate prepare/accept quorums and grid quorums -/

@@ -33,9 +33,12 @@ and sequential round-robin FIFO waves preserving rotational uniformity (steps to
 
 * `Cslib.Distributed.RingElection.AnonAsyncProtocol.exec_shift_eq`: cyclic shift equivariance of
   asynchronous FIFO schedules.
-* `Cslib.Distributed.RingElection.AnonAsyncProtocol.mtr_rotWave_uniform`: sequential FIFO waves
-  preserve rotational uniformity and form valid `LTS.MTr` traces whenever the directional queues
-  are nonempty.
+* `Cslib.Distributed.RingElection.AnonAsyncProtocol.mtr_clockwiseWave_uniform`,
+  `Cslib.Distributed.RingElection.AnonAsyncProtocol.mtr_counterWave_uniform`,
+  `Cslib.Distributed.RingElection.AnonAsyncProtocol.enabled_step_of_ne`: sequential FIFO waves
+  preserve rotational uniformity with explicit head-popping formulas and form valid `LTS.MTr`
+  traces whenever directional queues are nonempty, while executing any distinct event preserves
+  enabledness.
 
 ## References
 
@@ -199,12 +202,52 @@ private theorem exec_cons {n : ℕ} [NeZero n] (cfg : AnonAsyncConfig n S M) (e 
     (es : List (AnonEvent n)) :
     P.exec cfg (e :: es) = P.exec (P.step e cfg) es := rfl
 
-private theorem exec_map_eq_self {n : ℕ} [NeZero n] {α : Type*} {f : α → AnonEvent n}
-    {c : AnonAsyncConfig n S M} (h : ∀ a, P.step (f a) c = c) (xs : List α) :
-    P.exec c (xs.map f) = c := by
-  induction xs with
-  | nil => rfl
-  | cons a as ih => rwa [List.map_cons, exec_cons, h]
+/-- Executing any delivery event `e' ≠ e` preserves enabledness of `e`, because `step` pops only
+from `e'`'s incoming queue and only appends to other queues. -/
+theorem enabled_step_of_ne {n : ℕ} [NeZero n] {cfg : AnonAsyncConfig n S M}
+    {e e' : AnonEvent n} (hne : e' ≠ e) (hen : cfg.Enabled e) :
+    (P.step e' cfg).Enabled e := by
+  rcases e with ⟨dir, t⟩
+  rcases e' with ⟨dir', t'⟩
+  cases dir' with
+  | clockwise =>
+    dsimp only [step]
+    cases hq : cfg.chanSucc (t' - 1) with
+    | nil => exact hen
+    | cons m rest =>
+      cases dir with
+      | clockwise =>
+        have ht : t' ≠ t := fun h => hne (by subst h; rfl)
+        have hsub : t - 1 ≠ t' - 1 := fun h => ht (sub_left_inj.mp h).symm
+        simp only [AnonAsyncConfig.Enabled, Function.update_apply, hsub, ↓reduceIte] at hen ⊢
+        split_ifs with h1 h2
+        · exact absurd (h1.trans h2) hsub
+        · exact fun h => hen (h1 ▸ (List.append_eq_nil_iff.mp h).1)
+        · exact hen
+      | counter =>
+        simp only [AnonAsyncConfig.Enabled, Function.update_apply] at hen ⊢
+        split_ifs with h1
+        · exact fun h => hen (h1 ▸ (List.append_eq_nil_iff.mp h).1)
+        · exact hen
+  | counter =>
+    dsimp only [step]
+    cases hq : cfg.chanPred (t' + 1) with
+    | nil => exact hen
+    | cons m rest =>
+      cases dir with
+      | clockwise =>
+        simp only [AnonAsyncConfig.Enabled, Function.update_apply] at hen ⊢
+        split_ifs with h1
+        · exact fun h => hen (h1 ▸ (List.append_eq_nil_iff.mp h).1)
+        · exact hen
+      | counter =>
+        have ht : t' ≠ t := fun h => hne (by subst h; rfl)
+        have hadd : t + 1 ≠ t' + 1 := fun h => ht (add_right_cancel h).symm
+        simp only [AnonAsyncConfig.Enabled, Function.update_apply, hadd, ↓reduceIte] at hen ⊢
+        split_ifs with h1 h2
+        · exact absurd (h1.trans h2) hadd
+        · exact fun h => hen (h1 ▸ (List.append_eq_nil_iff.mp h).1)
+        · exact hen
 
 /-- Labelled transition system of enabled single-message FIFO deliveries on `Fin n`. -/
 @[expose] def lts (n : ℕ) [NeZero n] : LTS (AnonAsyncConfig n S M) (AnonEvent n) where
@@ -289,66 +332,79 @@ private theorem step_clockwise_of_cons {n : ℕ} [NeZero n] {c : AnonAsyncConfig
   · simp only [step, hq, Function.update_apply, ↓reduceIte]
   · simp only [step, hq, Function.update_apply, hit, ↓reduceIte, List.append_nil]
 
-private theorem mtr_clockwiseWave_uniform {n : ℕ} [NeZero n] {cfg : AnonAsyncConfig n S M}
+private theorem clockwiseWave_prefix_inv {n : ℕ} [NeZero n] {cfg : AnonAsyncConfig n S M}
+    {s : S} {m : M} {ms cp : List M} (huni : cfg.IsUniform s (m :: ms) cp) :
+    let out := P.recvFromPred s m
+    ∀ k ≤ n, (P.lts n).MTr cfg ((clockwiseWave n).take k)
+        (P.exec cfg ((clockwiseWave n).take k)) ∧
+      ClockWaveInv s out.nextState m ms out.toSucc cp out.toPred k
+        (P.exec cfg ((clockwiseWave n).take k)) := by
+  intro out k hk
+  have htake_map (j : ℕ) : (clockwiseWave n).take j =
+      ((List.finRange n).take j).map (AnonEvent.mk .clockwise) := by
+    simp [clockwiseWave, List.map_take]
+  induction k with
+  | zero =>
+    refine ⟨LTS.MTr.refl, fun i => by simp [exec, huni.1 i],
+      fun i => by simp [exec, huni.2.2 i], fun i => by simp [exec, huni.2.1 i]⟩
+  | succ k ih =>
+    obtain ⟨hmtr, hInode, hIpred, hIsucc⟩ := ih (Nat.le_of_succ_le hk)
+    let t : Fin n := ⟨k, hk⟩
+    have htake : (List.finRange n).take (k + 1) = (List.finRange n).take k ++ [t] := by
+      rw [List.take_add_one, List.getElem?_eq_getElem (by simpa using Nat.lt_of_succ_le hk)]
+      simp [t]
+    have hpref_succ : (clockwiseWave n).take (k + 1) =
+        (clockwiseWave n).take k ++ [⟨.clockwise, t⟩] := by
+      rw [htake_map, htake_map, htake, List.map_append, List.map_cons, List.map_nil]
+    have hexec_succ :
+        P.exec cfg ((clockwiseWave n).take (k + 1)) =
+          P.step ⟨.clockwise, t⟩ (P.exec cfg ((clockwiseWave n).take k)) := by
+      simp [hpref_succ, exec]
+    have hc_node : (P.exec cfg ((clockwiseWave n).take k)).node t = s := by simpa [t] using hInode t
+    have hc_pred : (P.exec cfg ((clockwiseWave n).take k)).chanPred t = cp := by
+      simpa [t] using hIpred t
+    have hc_succ : (P.exec cfg ((clockwiseWave n).take k)).chanSucc (t - 1) =
+        m :: (ms ++ if (t - 1).val < k then out.toSucc else []) := by
+      simpa [sub_add_cancel, t] using hIsucc (t - 1)
+    have hen : (P.exec cfg ((clockwiseWave n).take k)).Enabled ⟨.clockwise, t⟩ := by
+      simp [AnonAsyncConfig.Enabled, hc_succ]
+    obtain ⟨hsn, hsp, hss⟩ := P.step_clockwise_of_cons hc_succ
+    refine ⟨hexec_succ ▸ hpref_succ ▸ hmtr.stepR (P.lts n) ⟨hen, rfl⟩,
+      fun i => ?_, fun i => ?_, fun i => ?_⟩
+    · simp only [hexec_succ, hsn i, hc_node, hInode i, Fin.ext_iff, t]
+      split_ifs <;> first | rfl | omega
+    · simp only [hexec_succ, hsp i, hc_node, hc_pred, hIpred i, Fin.ext_iff, t]
+      split_ifs <;> first | rfl | omega
+    · rw [hexec_succ, hss i, hc_node, hIsucc i]
+      have hpop : (if i = t - 1 then ms ++ if (t - 1).val < k then out.toSucc else []
+          else (if (i + 1).val < k then ms else m :: ms) ++
+            if i.val < k then out.toSucc else []) =
+          (if (i + 1).val < k + 1 then ms else m :: ms) ++
+            if i.val < k then out.toSucc else [] := by
+        rcases eq_or_ne i (t - 1) with rfl | hne
+        · simp only [↓reduceIte, sub_add_cancel, t, Nat.lt_add_one]
+        · have hne' : (i + 1).val ≠ k := fun h => hne (eq_sub_of_add_eq (Fin.ext h))
+          simp only [hne, ↓reduceIte, Nat.lt_succ_iff_lt_or_eq, hne', or_false]
+      rw [hpop, List.append_assoc]
+      congr 1
+      by_cases hit : i = t
+      · simp [hit, t, out]
+      · have hne' : i.val ≠ k := fun h => hit (Fin.ext h)
+        simp [hit, Nat.lt_succ_iff_lt_or_eq, hne']
+
+/-- Executing `clockwiseWave n` from a uniform configuration with clockwise queue `m :: ms` is a
+valid multi-step `LTS.MTr` trace that pops `m` from every clockwise queue and appends the handler
+outputs uniformly. -/
+theorem mtr_clockwiseWave_uniform {n : ℕ} [NeZero n] {cfg : AnonAsyncConfig n S M}
     {s : S} {m : M} {ms cp : List M} (huni : cfg.IsUniform s (m :: ms) cp) :
     (P.lts n).MTr cfg (clockwiseWave n) (P.exec cfg (clockwiseWave n)) ∧
       (P.exec cfg (clockwiseWave n)).IsUniform
         (P.recvFromPred s m).nextState
         (ms ++ (P.recvFromPred s m).toSucc)
         (cp ++ (P.recvFromPred s m).toPred) := by
-  let out := P.recvFromPred s m
-  let pref (k : ℕ) : List (AnonEvent n) := ((List.finRange n).take k).map (AnonEvent.mk .clockwise)
-  have hinv : ∀ k ≤ n, (P.lts n).MTr cfg (pref k) (P.exec cfg (pref k)) ∧
-      ClockWaveInv s out.nextState m ms out.toSucc cp out.toPred k (P.exec cfg (pref k)) := by
-    intro k hk
-    induction k with
-    | zero =>
-      refine ⟨LTS.MTr.refl, fun i => by simp [pref, exec, huni.1 i],
-        fun i => by simp [pref, exec, huni.2.2 i], fun i => by simp [pref, exec, huni.2.1 i]⟩
-    | succ k ih =>
-      obtain ⟨hmtr, hInode, hIpred, hIsucc⟩ := ih (Nat.le_of_succ_le hk)
-      let t : Fin n := ⟨k, hk⟩
-      have htake : (List.finRange n).take (k + 1) = (List.finRange n).take k ++ [t] := by
-        rw [List.take_add_one, List.getElem?_eq_getElem (by simpa using Nat.lt_of_succ_le hk)]
-        simp [t]
-      have hpref_succ : pref (k + 1) = pref k ++ [⟨.clockwise, t⟩] := by
-        simp only [pref, htake, List.map_append, List.map]
-      have hexec_succ :
-          P.exec cfg (pref (k + 1)) = P.step ⟨.clockwise, t⟩ (P.exec cfg (pref k)) := by
-        simp [hpref_succ, exec]
-      have hc_node : (P.exec cfg (pref k)).node t = s := by simpa [t] using hInode t
-      have hc_pred : (P.exec cfg (pref k)).chanPred t = cp := by simpa [t] using hIpred t
-      have hc_succ : (P.exec cfg (pref k)).chanSucc (t - 1) =
-          m :: (ms ++ if (t - 1).val < k then out.toSucc else []) := by
-        simpa [sub_add_cancel, t] using hIsucc (t - 1)
-      have hen : (P.exec cfg (pref k)).Enabled ⟨.clockwise, t⟩ := by
-        simp [AnonAsyncConfig.Enabled, hc_succ]
-      obtain ⟨hsn, hsp, hss⟩ := P.step_clockwise_of_cons hc_succ
-      refine ⟨hexec_succ ▸ hpref_succ ▸ hmtr.stepR (P.lts n) ⟨hen, rfl⟩,
-        fun i => ?_, fun i => ?_, fun i => ?_⟩
-      · simp only [hexec_succ, hsn i, hc_node, hInode i, Fin.ext_iff, t]
-        split_ifs <;> first | rfl | omega
-      · simp only [hexec_succ, hsp i, hc_node, hc_pred, hIpred i, Fin.ext_iff, t]
-        split_ifs <;> first | rfl | omega
-      · rw [hexec_succ, hss i, hc_node, hIsucc i]
-        have hpop : (if i = t - 1 then ms ++ if (t - 1).val < k then out.toSucc else []
-            else (if (i + 1).val < k then ms else m :: ms) ++
-              if i.val < k then out.toSucc else []) =
-            (if (i + 1).val < k + 1 then ms else m :: ms) ++
-              if i.val < k then out.toSucc else [] := by
-          rcases eq_or_ne i (t - 1) with rfl | hne
-          · simp only [↓reduceIte, sub_add_cancel, t, Nat.lt_add_one]
-          · have hne' : (i + 1).val ≠ k := fun h => hne (eq_sub_of_add_eq (Fin.ext h))
-            simp only [hne, ↓reduceIte, Nat.lt_succ_iff_lt_or_eq, hne', or_false]
-        rw [hpop, List.append_assoc]
-        congr 1
-        by_cases hit : i = t
-        · simp [hit, t, out]
-        · have hne' : i.val ≠ k := fun h => hit (Fin.ext h)
-          simp [hit, Nat.lt_succ_iff_lt_or_eq, hne']
-  have hwave : pref n = clockwiseWave n := by
-    simp only [pref, clockwiseWave, List.take_of_length_le (by simp : (List.finRange n).length ≤ n)]
-  obtain ⟨hmtr, hInode, hIpred, hIsucc⟩ := hinv n le_rfl
+  have hwave : (clockwiseWave n).take n = clockwiseWave n :=
+    List.take_of_length_le (by simp [clockwiseWave])
+  obtain ⟨hmtr, hInode, hIpred, hIsucc⟩ := P.clockwiseWave_prefix_inv huni n le_rfl
   rw [hwave] at hmtr hInode hIpred hIsucc
   exact ⟨hmtr, fun i => by simpa [i.isLt] using hInode i,
     fun i => by simpa [(i + 1).isLt, i.isLt] using hIsucc i,
@@ -423,21 +479,17 @@ private theorem mtr_reflect_counter {n : ℕ} [NeZero n] {xs : List (Fin n)}
       exact hen
     · rw [P.step_counter_eq_dual (-i) (reflectConfig c₁), neg_neg, reflectConfig_involutive]
 
-private theorem exec_counterWave_eq_dual {n : ℕ} [NeZero n] (cfg : AnonAsyncConfig n S M) :
-    P.exec cfg (counterWave n) =
-      reflectConfig (P.dual.exec (reflectConfig cfg) (clockwiseWave n)) := by
-  suffices ∀ (xs : List (Fin n)) (c : AnonAsyncConfig n S M),
-      P.exec c (xs.map fun i => ⟨.counter, -i⟩) =
-        reflectConfig (P.dual.exec (reflectConfig c) (xs.map (AnonEvent.mk .clockwise))) from
-    this (List.finRange n) cfg
-  intro xs c
-  induction xs generalizing c with
-  | nil => exact (reflectConfig_involutive c).symm
-  | cons i is ih =>
-    rw [List.map_cons, List.map_cons, exec_cons, exec_cons, P.step_counter_eq_dual (-i) c,
-      neg_neg, ih, reflectConfig_involutive]
+private theorem eq_exec_of_mtr {n : ℕ} [NeZero n] {c₁ c₂ : AnonAsyncConfig n S M}
+    {sched : List (AnonEvent n)} (hmtr : (P.lts n).MTr c₁ sched c₂) :
+    c₂ = P.exec c₁ sched := by
+  induction hmtr with
+  | refl => rfl
+  | stepL htr _ ih => exact ih.trans (by rw [exec_cons, htr.2])
 
-private theorem mtr_counterWave_uniform {n : ℕ} [NeZero n] {cfg : AnonAsyncConfig n S M}
+/-- Executing `counterWave n` from a uniform configuration with counter-clockwise queue `m :: mp`
+is a valid multi-step `LTS.MTr` trace that pops `m` from every counter-clockwise queue and appends
+the handler outputs uniformly. -/
+theorem mtr_counterWave_uniform {n : ℕ} [NeZero n] {cfg : AnonAsyncConfig n S M}
     {s : S} {m : M} {cs mp : List M} (huni : cfg.IsUniform s cs (m :: mp)) :
     (P.lts n).MTr cfg (counterWave n) (P.exec cfg (counterWave n)) ∧
       (P.exec cfg (counterWave n)).IsUniform
@@ -447,42 +499,12 @@ private theorem mtr_counterWave_uniform {n : ℕ} [NeZero n] {cfg : AnonAsyncCon
   have hrefl : (reflectConfig cfg).IsUniform s (m :: mp) cs :=
     ⟨fun i => huni.1 (-i), fun i => huni.2.2 (-i), fun i => huni.2.1 (-i)⟩
   obtain ⟨hmtr_d, huni_d⟩ := P.dual.mtr_clockwiseWave_uniform hrefl
-  refine ⟨?_, ?_⟩
-  · have htr := P.mtr_reflect_counter hmtr_d
-    rwa [reflectConfig_involutive, ← P.exec_counterWave_eq_dual cfg] at htr
-  · rw [P.exec_counterWave_eq_dual cfg]
-    exact ⟨fun i => huni_d.1 (-i), fun i => huni_d.2.2 (-i), fun i => huni_d.2.1 (-i)⟩
-
-/-- Helper step for sequential FIFO waves on `Fin n`: from any uniform configuration, executing a
-clockwise wave (when clockwise queues are nonempty) or a counter-clockwise wave (when
-counter-clockwise queues are nonempty) is a valid multi-step `LTS.MTr` trace that leaves the ring
-in a uniform configuration. -/
-theorem mtr_rotWave_uniform {n : ℕ} [NeZero n] {cfg : AnonAsyncConfig n S M}
-    {s : S} {cs cp : List M} (huni : cfg.IsUniform s cs cp) (d : RingDir) :
-    (match d with
-      | .clockwise => cs ≠ [] → (P.lts n).MTr cfg (clockwiseWave n) (P.exec cfg (clockwiseWave n))
-      | .counter => cp ≠ [] → (P.lts n).MTr cfg (counterWave n) (P.exec cfg (counterWave n))) ∧
-    ∃ s' cs' cp',
-      (P.exec cfg
-        (match d with | .clockwise => clockwiseWave n | .counter => counterWave n)).IsUniform
-        s' cs' cp' := by
-  cases d with
-  | clockwise =>
-    cases cs with
-    | nil =>
-      refine ⟨fun h => absurd rfl h, s, [], cp, ?_⟩
-      rwa [clockwiseWave, P.exec_map_eq_self fun i => by simp only [step, huni.2.1 (i - 1)]]
-    | cons m ms =>
-      obtain ⟨hmtr, huni'⟩ := P.mtr_clockwiseWave_uniform huni
-      exact ⟨fun _ => hmtr, _, _, _, huni'⟩
-  | counter =>
-    cases cp with
-    | nil =>
-      refine ⟨fun h => absurd rfl h, s, cs, [], ?_⟩
-      rwa [counterWave, P.exec_map_eq_self fun i => by simp only [step, huni.2.2 (-i + 1)]]
-    | cons m mp =>
-      obtain ⟨hmtr, huni'⟩ := P.mtr_counterWave_uniform huni
-      exact ⟨fun _ => hmtr, _, _, _, huni'⟩
+  have hmtr : (P.lts n).MTr cfg (counterWave n)
+      (reflectConfig (P.dual.exec (reflectConfig cfg) (clockwiseWave n))) := by
+    simpa only [counterWave, reflectConfig_involutive] using P.mtr_reflect_counter hmtr_d
+  have hexec := P.eq_exec_of_mtr hmtr
+  refine ⟨hexec ▸ hmtr, hexec ▸ ?_⟩
+  exact ⟨fun i => huni_d.1 (-i), fun i => huni_d.2.2 (-i), fun i => huni_d.2.1 (-i)⟩
 
 end AnonAsyncProtocol
 

@@ -28,9 +28,12 @@ theorem motivating quorum intersection:
 1. **Duelling-Proposers Livelock (`exists_duelling_proposers_livelock`):** Crash-free livelock
    witness after the two-proposer scenario of [Lamport2001] §2.4 (and [Lamport1998] §2.4): on
    `Fin 3` acceptors (`t = 1` majority quorums) and `Fin 2` proposers with distinct inputs
-   (`inputs 0 ≠ inputs 1`), an explicit crash-free, drop-free, stutter-free infinite execution
-   alternates `Phase1a` prepares so each proposer's `Phase2a` accept request is preempted before
-   `Phase2b` can fire, preventing any acceptor from voting and any learner from deciding.
+   (`inputs 0 ≠ inputs 1`), an explicit crash-free, drop-free, stutter-free infinite execution with
+   at-least-once eventual delivery (`∃ j`, unlike the repeated delivery of `LiveAndLossless`:
+   `Phase1a`/`Phase2a` to all three acceptors, `Phase1b` to `b.proposer`, and vacuously `Phase2b`
+   to learners) alternates `Phase1a` prepares so each proposer's `Phase2a` accept request is
+   delivered and rejected before `Phase2b` can fire, preventing any acceptor from voting and any
+   learner from deciding.
 2. **Conditional Sole-Leader Progress Step (`paxos_liveness_of_sole_leader_crashStop`):**
    Conditional crash-stop 4-phase progress step towards [Lamport2001] §2.4 and [Lamport1998] §2.1
    Theorem 2 / §2.4 (and **not** a complete leader-election or timeout-based liveness result): from

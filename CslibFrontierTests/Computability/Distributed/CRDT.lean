@@ -7,8 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Distributed.CRDT.Basic
-import CslibFrontier.Computability.Distributed.CRDT.DataTypes
 import CslibFrontier.Computability.Distributed.CRDT.DeltaCRDT
 import CslibFrontier.Computability.Distributed.CRDT.Monotonicity
 import CslibFrontier.Computability.Distributed.CRDT.RGA
@@ -220,38 +218,178 @@ theorem bss_pncounter_bridge_instantiated :
     simp [or_comm]
   exact pnCm3.bss_strong_convergence hmtr hcomm hsame
 
-/-- Out-of-order causal holdback in `deliverableEvents` (used by `CmRDT.toCvRDT`): when event `2`
-depends on `1` and `1` depends on `0`, receiving `{1, 2}` without `0` yields `∅`, receiving
-`{0, 2}` yields `{0}`, and receiving `{0, 1, 2}` unlocks `{0, 1, 2}`. -/
+/-- Out-of-order causal holdback in `deliverableEvents`: when event `2` depends on `1` and `1`
+depends on `0`, receiving `{1, 2}` without `0` yields `∅`, receiving `{0, 2}` yields `{0}`, and
+receiving `{0, 1, 2}` unlocks `{0, 1, 2}`. -/
 def chainDeps : Fin 3 → Finset (Fin 3)
   | 0 => ∅
   | 1 => {0}
   | 2 => {1}
 
 example :
-    deliverableEvents chainDeps ({1, 2} : Finset (Fin 3)) = ∅ ∧
-    deliverableEvents chainDeps ({0, 2} : Finset (Fin 3)) = {0} ∧
-    deliverableEvents chainDeps ({0, 1, 2} : Finset (Fin 3)) = {0, 1, 2} := by
+    deliverableEvents id chainDeps ({1, 2} : Finset (Fin 3)) = ∅ ∧
+    deliverableEvents id chainDeps ({0, 2} : Finset (Fin 3)) = {0} ∧
+    deliverableEvents id chainDeps ({0, 1, 2} : Finset (Fin 3)) = {0, 1, 2} := by
   decide
 
-/-- Check `CvRDT.toCmRDT` and `CmRDT.toCvRDT_query_eq` emulation theorems on `gc3` and `pnCm3`. -/
+/-- Positive & negative checks for `CvRDT.toCmRDT`, `deliverableEvents_isCausallyClosed` (vs.
+incomplete `deps := fun _ => ∅`), out-of-order `deliverablePrepared` holdback on `orsetCmRDT`,
+and `C.prepare`-sensitivity under `CmRDT.toCvRDT.update`. -/
 theorem cvrdt_cmrdt_emulations_checked :
     EffectsCommute gc3.toCmRDT.effect ∧
     gc3.toCmRDT.effect (gc3.toCmRDT.prepare 0 gc3.init) gc3.init = gc3.update 0 gc3.init ∧
-    (pnCm3.toCvRDT (· < ·) chainDeps
-        (fun i : Fin 3 => if i = 1 then .dec 1 else .inc i)).query {0, 1, 2} = 1 := by
-  refine ⟨gc3.toCmRDT_effectsCommute, gc3.toCmRDT_source_step 0 gc3.init, ?_⟩
-  have hdeps_prec : ∀ e x : Fin 3, x ∈ chainDeps e → x < e := by decide
-  have hclosed : ∀ e ∈ ({0, 1, 2} : Finset (Fin 3)), chainDeps e ⊆ {0, 1, 2} := by decide
-  have hcomm := PNCounter.cmrdt_effectsCommute.concurrentCommute (· < ·)
-    (fun i : Fin 3 => if i = 1 then PNCounterOp.dec 1 else PNCounterOp.inc i)
-    (({0, 1, 2} : Finset (Fin 3)) : Set (Fin 3))
-  have hl : IsCausalLinearization (· < ·) ({0, 1, 2} : Finset (Fin 3)) [0, 1, 2] := by
-    refine ⟨by decide, by decide, ?_⟩
-    intro e₁ _ e₂ _ hlt
-    fin_cases e₁ <;> fin_cases e₂ <;> revert hlt <;> decide
-  rw [pnCm3.toCvRDT_query_eq (· < ·) chainDeps hdeps_prec _ hclosed hcomm hl]
-  decide
+    IsCausallyClosed (· < ·) (deliverableEvents id chainDeps ({0, 2} : Finset (Fin 3))) ∧
+    ¬ IsCausallyClosed (· < ·)
+        (deliverableEvents id (fun _ : Fin 2 => (∅ : Finset (Fin 2))) ({1} : Finset (Fin 2))) ∧
+    (let C := orsetCmRDT (Fin 2) ℕ
+     let E := C.toCvRDT (UId := ℕ)
+     let e0 : PreparedEvent ℕ (ORSetEff (Fin 2) ℕ) := ⟨0, ∅, .addTag ⟨7, 0, 0⟩⟩
+     let e2 : PreparedEvent ℕ (ORSetEff (Fin 2) ℕ) := ⟨2, {0, 1}, .removeTags {⟨7, 0, 0⟩}⟩
+     deliverablePrepared ({e0, e2} : Finset _) = {e0} ∧ E.query {e0, e2} = {7}) ∧
+    (let C : CmRDT (List ℕ) ℕ ℕ (List ℕ) :=
+       { init := [], query := id, prepare := fun _ _ => 999, effect := List.cons }
+     (C.toCvRDT (UId := ℕ)).query ((C.toCvRDT (UId := ℕ)).update (1, 0) ∅) = [999]) := by
+  refine ⟨gc3.toCmRDT_effectsCommute, gc3.toCmRDT_source_step 0 gc3.init, ?_, ?_, ?_, ?_⟩
+  · refine deliverableEvents_isCausallyClosed (· < ·) chainDeps ?_ {0, 2}
+    intro x e hlt
+    fin_cases x <;> fin_cases e <;> simp at hlt
+    · exact .single (by decide)
+    · exact .tail (b := (1 : Fin 3)) (.single (by decide)) (by decide)
+    · exact .single (by decide)
+  · intro hcl
+    have h0 : (0 : Fin 2) ∈ deliverableEvents id (fun _ : Fin 2 => (∅ : Finset (Fin 2))) {1} :=
+      hcl 1 (by decide) 0 (by decide)
+    revert h0; decide
+  · intro C E e0 e2
+    have hD : deliverablePrepared ({e0, e2} : Finset _) = {e0} := by decide
+    refine ⟨hD, (C.toCvRDT_query_eq (l := [e0]) ?_ ?_).trans (by decide)⟩
+    · intro a ha b hb hne
+      simp only [Finset.mem_coe, hD, Finset.mem_singleton] at ha hb
+      exact absurd (ha.trans hb.symm) hne
+    · refine ⟨List.nodup_singleton _, fun _ => by simp [hD], fun a ha b hb h => ?_⟩
+      simp only [List.mem_singleton] at ha hb
+      exact absurd (ha ▸ hb ▸ h) (irrefl _)
+  · intro C
+    rw [C.toCvRDT_source_step (by simp) (fun a ha b hb hne => by
+      have hD : deliverablePrepared ((C.toCvRDT (UId := ℕ)).update (1, 0) ∅) =
+          {⟨1, ∅, 999⟩} := by
+        simp only [CmRDT.toCvRDT, deliverablePrepared, deliverableEvents, deliverableIter,
+          Finset.card_empty, Finset.image_empty, C]
+        decide
+      simp only [Finset.mem_coe, hD, Finset.mem_singleton] at ha hb
+      exact absurd (ha.trans hb.symm) hne)]
+    simp [C, deliverablePrepared, deliverableEvents, deliverableIter]
+
+/-- Positive `prepare`-sensitive `OR-Set` emulation witness: `update (1, .remove 7)` observes the
+tag `⟨7, 0, 0⟩` inserted by `update (0, .add 0 0 7)` via `C.prepare`, clearing `7` locally, while
+merging a concurrent `update (2, .add 1 0 7)` restores `7` (add-wins). -/
+theorem orset_toCvRDT_prepare_and_merge_checked :
+    let C := orsetCmRDT (Fin 2) ℕ
+    let E := C.toCvRDT (UId := ℕ)
+    let m1 := E.update (0, .add 0 0 7) E.init
+    let m2 := E.update (1, .remove 7) m1
+    let m3 := E.update (2, .add 1 0 7) E.init
+    E.query m1 = {7} ∧ E.query m2 = ∅ ∧ E.query (m2 ∪ m3) = {7} := by
+  intro C E m1 m2 m3
+  let e0 : PreparedEvent ℕ (ORSetEff (Fin 2) ℕ) := ⟨0, ∅, .addTag ⟨7, 0, 0⟩⟩
+  let e1 : PreparedEvent ℕ (ORSetEff (Fin 2) ℕ) := ⟨1, {0}, .removeTags {⟨7, 0, 0⟩}⟩
+  let e2 : PreparedEvent ℕ (ORSetEff (Fin 2) ℕ) := ⟨2, ∅, .addTag ⟨7, 1, 0⟩⟩
+  have hm1 : m1 = {e0} := by
+    simp [m1, E, C, CmRDT.toCvRDT, deliverablePrepared, deliverableEvents, deliverableIter,
+      orsetCmRDT, e0]
+  have hs1 : C.evalCausalSet PreparedEvent.prec PreparedEvent.eff (deliverablePrepared {e0}) =
+      {⟨7, 0, 0⟩} := by
+    have hD1 : deliverablePrepared ({e0} : Finset _) = {e0} := by decide
+    rw [hD1, C.evalCausalSet_eq_foldl PreparedEvent.prec PreparedEvent.eff
+      (fun a ha b hb hne => by
+        simp only [Finset.mem_coe, Finset.mem_singleton] at ha hb
+        exact absurd (ha.trans hb.symm) hne)
+      ⟨List.nodup_singleton e0, fun _ => by simp, fun _ h₁ _ h₂ h =>
+        absurd (List.mem_singleton.mp h₁ ▸ List.mem_singleton.mp h₂ ▸ h) (irrefl _)⟩]
+    decide
+  have hm2 : m2 = {e1, e0} := by
+    change insert ⟨1, (deliverablePrepared m1).image PreparedEvent.uid,
+      C.prepare (.remove 7) (C.evalCausalSet PreparedEvent.prec PreparedEvent.eff
+        (deliverablePrepared m1))⟩ m1 = _
+    rw [hm1, hs1]
+    decide
+  have hm3 : m3 = {e2} := by
+    simp [m3, E, C, CmRDT.toCvRDT, deliverablePrepared, deliverableEvents, deliverableIter,
+      orsetCmRDT, e2]
+  rw [hm1, hm2, hm3]
+  refine ⟨?_, ?_, ?_⟩
+  · change C.query _ = _
+    rw [hs1]
+    decide
+  · have hD2 : deliverablePrepared ({e1, e0} : Finset _) = {e1, e0} := by decide
+    refine (C.toCvRDT_query_eq (l := [e0, e1]) ?_ ?_).trans (by decide)
+    · intro a ha b hb hne hnab hnba
+      simp only [Finset.mem_coe, hD2, Finset.mem_insert, Finset.mem_singleton] at ha hb
+      rcases ha with rfl | rfl <;> rcases hb with rfl | rfl
+      · exact absurd rfl hne
+      · exact absurd ⟨by decide, by decide⟩ hnba
+      · exact absurd ⟨by decide, by decide⟩ hnab
+      · exact absurd rfl hne
+    · refine ⟨by decide, fun x => by simp [hD2, or_comm], fun a ha b hb hprec => ?_⟩
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at ha hb
+      rcases ha with rfl | rfl <;> rcases hb with rfl | rfl <;>
+        first | exact absurd hprec (irrefl _) | exact absurd hprec.1 (by decide) | decide
+  · have hun : ({e1, e0} : Finset _) ∪ {e2} = {e1, e0, e2} := by decide
+    have hD23 : deliverablePrepared ({e1, e0, e2} : Finset _) = {e1, e0, e2} := by decide
+    rw [hun]
+    refine (C.toCvRDT_query_eq (l := [e0, e1, e2]) ?_ ?_).trans (by decide)
+    · intro a ha b hb hne hnab hnba st
+      simp only [Finset.mem_coe, hD23, Finset.mem_insert, Finset.mem_singleton] at ha hb
+      rcases ha with rfl | rfl | rfl <;> rcases hb with rfl | rfl | rfl <;>
+        first | exact absurd rfl hne | exact absurd ⟨by decide, by decide⟩ hnab
+              | exact absurd ⟨by decide, by decide⟩ hnba
+              | solve | simp [C, orsetCmRDT, orsetEffect, e0, e2, Finset.insert_comm]
+              | (dsimp only [C, orsetCmRDT, e1, e2, orsetEffect]
+                 ext t
+                 simp only [Finset.mem_sdiff, Finset.mem_insert, Finset.mem_singleton]
+                 grind)
+    · refine ⟨by decide, fun x => by simp [hD23, or_left_comm, or_comm], fun a ha b hb hprec => ?_⟩
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at ha hb
+      rcases ha with rfl | rfl | rfl <;> rcases hb with rfl | rfl | rfl <;>
+        first | exact absurd hprec (irrefl _) | exact absurd hprec.1 (by decide) | decide
+
+/-- Direct `CvRDT.gossipLTS` client instantiation of `CmRDT.toCvRDT_gossip_simulation` on
+`pnCm3` along `[.update 0 10 (10, .inc 0), .send 0 1]`. -/
+theorem toCvRDT_gossip_simulation_checked :
+    let E := pnCm3.toCvRDT (UId := ℕ)
+    let xl : List (GossipAction (Fin 3) ℕ (ℕ × PNCounterOp (Fin 3))
+        (Finset (PreparedEvent ℕ (PNCounterOp (Fin 3))))) :=
+      [.update 0 10 (10, .inc 0), .send 0 1]
+    let sEnd := E.gossipRun E.gossipInit xl
+    ∃ pool : Finset (PreparedEvent ℕ (PNCounterOp (Fin 3))),
+      (∀ p : Fin 3, sEnd.replica p ⊆ pool) ∧
+      (∀ p : Fin 3, deliverablePrepared (sEnd.replica p) = sEnd.replica p) ∧
+      (∀ p : Fin 3, (sEnd.replica p).image PreparedEvent.uid = sEnd.history p) ∧
+      (∀ e₁ ∈ pool, ∀ e₂ ∈ pool, PreparedEvent.prec e₁ e₂ ↔ e₁.uid ∈ e₂.deps) ∧
+      (∀ e ∈ pool, ∃ p op, GossipAction.update p e.uid (e.uid, op) ∈ xl) ∧
+      ∀ p l, IsCausalLinearization PreparedEvent.prec (deliverablePrepared (sEnd.replica p)) l →
+        E.query (sEnd.replica p) =
+          pnCm3.query (l.foldl (fun st e => pnCm3.effect e.eff st) pnCm3.init) := by
+  intro E xl sEnd
+  have htr1 : (E.gossipLTS ringGraph3).Tr E.gossipInit (.update 0 10 (10, .inc 0))
+      (E.gossipStep E.gossipInit (.update 0 10 (10, .inc 0))) :=
+    ⟨by simp [CvRDT.GossipEnabled, CvRDT.gossipInit], rfl⟩
+  have htr2 : (E.gossipLTS ringGraph3).Tr (E.gossipStep E.gossipInit (.update 0 10 (10, .inc 0)))
+      (.send 0 1) sEnd :=
+    ⟨by simp [CvRDT.GossipEnabled, ringGraph3], rfl⟩
+  have hmtr : (E.gossipLTS ringGraph3).MTr E.gossipInit xl sEnd :=
+    LTS.MTr.stepL htr1 (LTS.MTr.stepL htr2 .refl)
+  have hmatch : ∀ p uid u' op, GossipAction.update p uid (u', op) ∈ xl → u' = uid := by
+    intro p uid u' op hmem
+    simp only [xl, List.mem_cons, List.not_mem_nil, or_false] at hmem
+    rcases hmem with ⟨_, rfl, rfl, _⟩ | h
+    · rfl
+    · nomatch h
+  obtain ⟨pool, hrep, hdel, hhist, _, hprec, horig, _, hq⟩ :=
+    pnCm3.toCvRDT_gossip_simulation hmtr hmatch
+  exact ⟨pool, hrep, hdel, hhist, hprec,
+    fun e he => let ⟨p, op, _, hmem, _⟩ := horig e he; ⟨p, op, hmem⟩,
+    hq (PNCounter.cmrdt_effectsCommute.concurrentCommute _ _ _)⟩
 
 /-! ### 3. `GCounter`, `PNCounter`, `TwoPhaseSet`, `ORSet` (Add-Wins), & Untagged Impossibility -/
 

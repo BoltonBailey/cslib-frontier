@@ -101,11 +101,53 @@ example (sched : List (AnonEvent 3)) (k : Fin 3) :
   anonAsync3Proto.exec_shift_eq (anonAsync3Proto.initConfig 3) k sched
 
 example (W : ℕ) :
-    ∃ sched cfg,
-      (anonAsync3Proto.lts 3).MTr (anonAsync3Proto.initConfig 3) sched cfg ∧
-      (W * 3 ≤ sched.length ∨ (anonAsync3Proto.lts 3).IsTerminal cfg) ∧
+    ∃ dirs cfg,
+      (anonAsync3Proto.lts 3).MTr (anonAsync3Proto.initConfig 3) (rotSchedule 3 dirs) cfg ∧
+      (dirs.length = W ∨ (anonAsync3Proto.lts 3).IsTerminal cfg) ∧
+      (∃ s cs cp, cfg.IsUniform s cs cp) ∧
       (anonAsync3Proto.configLeaders cfg).card ≠ 1 :=
   anonAsync3Proto.exists_rotWave_trace_leaders_card_ne_one (by decide) W
+
+example : ¬ anonAsync3Proto.ElectsUniqueLeaderFair 3 :=
+  anonAsync3Proto.not_electsUniqueLeaderFair_of_two_le (by decide)
+
+/-- Protocol whose clockwise queue perpetually self-replenishes until `chanPred` is served:
+a clockwise-only scheduler starves `chanPred` forever, whereas the alternating fair wave schedule
+serves both directions and terminates quiescently after `[.clockwise, .counter, .clockwise]`. -/
+def anonAsyncDrainBothProto : AnonAsyncProtocol Bool Unit where
+  init := false
+  initToPred := [()]
+  initToSucc := [()]
+  recvFromPred s _ := ⟨s, [], if s then [] else [()]⟩
+  recvFromSucc _ _ := ⟨true, [], []⟩
+  isLeader _ := false
+
+example :
+    let cfg := anonAsyncDrainBothProto.exec (anonAsyncDrainBothProto.initConfig 3)
+      (rotSchedule 3 [.clockwise, .counter, .clockwise])
+    (∀ i, cfg.node i = true) ∧ (∀ i, cfg.chanSucc i = []) ∧ (∀ i, cfg.chanPred i = []) ∧
+      ¬ anonAsyncDrainBothProto.ElectsUniqueLeaderFair 3 :=
+  ⟨by decide, by decide, by decide,
+    anonAsyncDrainBothProto.not_electsUniqueLeaderFair_of_two_le (by decide)⟩
+
+/-- Negative sharpness witness for `2 ≤ n`: on `n = 1`, an anonymous asynchronous protocol elects
+a unique leader across every fair maximal run (`ElectsUniqueLeaderFair 1`). -/
+def anonAsyncTrivialOne : AnonAsyncProtocol Unit Unit where
+  init := ()
+  initToPred := []
+  initToSucc := []
+  recvFromPred _ _ := ⟨(), [], []⟩
+  recvFromSucc _ _ := ⟨(), [], []⟩
+  isLeader _ := true
+
+example : anonAsyncTrivialOne.ElectsUniqueLeaderFair 1 := by
+  have hne : ∀ (ev : AnonEvent 1), ¬ (anonAsyncTrivialOne.initConfig 1).Enabled ev := by
+    rintro ⟨dir, _⟩; cases dir <;> exact fun h => h rfl
+  refine ⟨fun sched cfg hmtr _ => ?_, fun ss xs ⟨hinit, hexec, _⟩ => ?_⟩
+  · cases hmtr with
+    | refl => decide
+    | stepL htr _ => exact absurd htr.1 (hne _)
+  · exact absurd (hinit ▸ (hexec 0).1) (hne _)
 
 /-! ### 2. All-initiator unidirectional FIFO ring election: `n(n + 1)/2`, `2n - 1`, and `n H_n` -/
 
