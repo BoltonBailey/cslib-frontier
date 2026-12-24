@@ -432,8 +432,8 @@ theorem bcs_qrom_deterministic_rbr_knowledge_soundness [DecidableEq Chal]
     hfs_inv hmt_leaf hmt_node hK
   have hcounts := bcsVerifyAugment_schedCounts (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc
     fsEnc A
-  obtain ⟨hmarg, hfail⟩ := bcs_readout_qrom_knowledge_soundness R_FS hks hε0 hε R A_aug
-    (by rwa [norm_bcsVerifyAugment_init]) A_aug.sched.length fun H₁ H₂ e hnz _ =>
+  obtain ⟨hmarg, hfail⟩ := bcs_readout_qrom_deterministic_rbr_knowledge_soundness R_FS hks hε0
+    hε R A_aug (by rwa [norm_bcsVerifyAugment_init]) A_aug.sched.length fun H₁ H₂ e hnz _ =>
       let hs := bcsVerifyAugment_hsupp K x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A H₁ H₂ e hnz
       ⟨hs.1, fun m _ => hs.2 m⟩
   rw [hcounts.1, hcounts.2] at hfail
