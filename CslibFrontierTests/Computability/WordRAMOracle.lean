@@ -19,10 +19,16 @@ import CslibFrontier.Computability.WordRAM.Oracle
   reply words, oversized reply lengths, `decodeRep = none`, and request/reply slice address
   overflow (`w = 2, base = 3, len = 2`); `FunctionOracleCodec.packed` tests malformed request
   truncation (`[3, 1]` and `[1]`) and `3`-bit replies at `w = 2`; successful calls charge
-  `1 + reqLen + repLen` ticks (`1` atomic step plus `reqLen + repLen` idle `.marshalling` ticks).
+  `1 + reqLen + repLen` ticks (`reqLen` pre-query `.marshallingReq` ticks, `1` query tick, and
+  `repLen` post-query `.marshallingRep` ticks).
 * **T3 (Stateful packed `runOracle` query):** exercises `runOracle` with `ProbOracleComp.runWith`
   on a stateful handler, checking the observed operation and non-empty encoded request, handler
   state update, reply words written in RAM, and halted output.
+* **T4 (Pre-query request-marshalling clock enforcement):** verifies on a `reqLen = 2 ^ w - 1`
+  request (`w = 4`) that neither `runOracleWords` at `T = 2` nor `runOracle` at `T = 3` emits the
+  query before tick `1 + reqLen` (leaving stateful oracle handlers untouched), that the call
+  completes cleanly at `1 + reqLen + rep.length`, and exercises `isCostBounded_runOracleWords` and
+  `isCostBounded_runOracle`.
 -/
 
 set_option linter.privateModule false
@@ -71,19 +77,19 @@ private theorem retConst_evals :
 /-! ### T2: Clean faulting, slice overflow, packing bounds, and marshalling clock -/
 
 private theorem finishOracleStep_faults_on_non_w_bit_word :
-    finishOracleStep 4 (State.init (r := 2) []) 1 0 1 (some [16]) = .faulted := by
+    finishOracleStep 4 (State.init (r := 2) []) 0 1 (some [16]) = .faulted := by
   simp [finishOracleStep, OracleReplyValid, Fits]
 
 private theorem finishOracleStep_faults_on_length_overflow :
-    finishOracleStep 1 (State.init (r := 2) []) 1 0 1 (some [0, 0]) = .faulted := by
+    finishOracleStep 1 (State.init (r := 2) []) 0 1 (some [0, 0]) = .faulted := by
   simp [finishOracleStep, OracleReplyValid, Fits]
 
 private theorem finishOracleStep_faults_on_none :
-    finishOracleStep 4 (State.init (r := 2) []) 1 0 1 none = .faulted := rfl
+    finishOracleStep 4 (State.init (r := 2) []) 0 1 none = .faulted := rfl
 
 private theorem finishOracleStep_faults_on_rep_slice_overflow :
     let s : State 2 := ⟨0, (Data.init (r := 2) []).set 0 3⟩
-    finishOracleStep 2 s 1 0 1 (some [0, 0]) = .faulted := by
+    finishOracleStep 2 s 0 1 (some [0, 0]) = .faulted := by
   simp [finishOracleStep, OracleReplyValid, SliceInBounds, Fits, Data.set_regs]
 
 private theorem stepOracleWith_faults_on_req_slice_overflow :
@@ -122,8 +128,8 @@ private theorem packed_req_boundaries_at_width_two :
 private theorem packed_three_bit_reply_at_width_two :
     ∃ next,
       let s : State 3 := ⟨0, (Data.init (r := 3) []).set 0 1⟩
-      finishOracleStep 2 s 1 0 1 ((FunctionOracleCodec.packed 2).decodeRep [true, false, true]) =
-        .marshalling 3 next := by
+      finishOracleStep 2 s 0 1 ((FunctionOracleCodec.packed 2).decodeRep [true, false, true]) =
+        .marshallingRep 2 next := by
   have hw2 : 0 < (2 : ℕ) := by decide
   have hdec : (FunctionOracleCodec.packed 2).decodeRep [true, false, true] = some [3, 1, 1] := by
     rw [FunctionOracleCodec.packed_decodeRep_eq hw2, List.length_cons, List.length_cons,
@@ -138,7 +144,8 @@ private theorem packed_three_bit_reply_at_width_two :
   exact ⟨_, rfl⟩
 
 private theorem finishOracleStep_charges_marshalling_ticks :
-    ∃ next, finishOracleStep 4 (State.init (r := 2) []) 1 0 1 (some [3]) = .marshalling 1 next := by
+    ∃ next, finishOracleStep 4 (State.init (r := 2) []) 0 1 (some [3]) =
+      .marshallingRep 0 next := by
   simp [finishOracleStep, OracleReplyValid, SliceInBounds, Fits, State.init, Data.init]
 
 private theorem runOracleWith_charges_three_ticks :
@@ -236,18 +243,19 @@ private theorem packedStateful_observes_request_state_and_reply :
   have hpref :
       runOracle 3 packedStatefulProg 10 (.running (.init [2, 5])) = (do
         let rep ← ProbOracleComp.query (OracleTestOp.beta, [true, false])
-        runOracleWith 3 packedStatefulProg (queryWithCodec (.packed 3)) 6
-          (finishOracleStep 3 ⟨3, d3⟩ 2 2 3 ((FunctionOracleCodec.packed 3).decodeRep rep))) := by
+        runOracleWith 3 packedStatefulProg (queryWithCodec (.packed 3)) 4
+          (finishOracleStep 3 ⟨3, d3⟩ 2 3 ((FunctionOracleCodec.packed 3).decodeRep rep))) := by
     change runOracleWith 3 packedStatefulProg (queryWithCodec (.packed 3)) 10 (.running ⟨0, d0⟩) = _
-    rw [show (10 : ℕ) = 1 + (1 + (1 + (1 + 6))) by omega]
+    rw [show (10 : ℕ) = ((((1 + d3.regs 1) + 4) + 1) + 1) + 1 by
+      simp [d3, d2, d1, Data.set_regs]]
     rw [runOracleWith_succ, stepOracleWith_op (x := d1) rfl h1, pure_bind]
     rw [runOracleWith_succ, stepOracleWith_op (x := d2) rfl h2, pure_bind]
     rw [runOracleWith_succ, stepOracleWith_op (x := d3) rfl h3, pure_bind]
-    rw [runOracleWith_succ,
-      stepOracleWith_oracle (op := .beta) (reqPtr := 0) (reqLen := 1) (repPtr := 2)
-        (repLenDst := 3) rfl hreq, hread]
+    dsimp only
+    rw [runOracleWith_add,
+      runOracleWith_oracle_query (s := ⟨3, d3⟩) (op := .beta) (reqPtr := 0) (reqLen := 1)
+        (repPtr := 2) (repLenDst := 3) rfl hreq, hread]
     simp only [queryWithCodec, henc, ← bind_pure_comp, bind_assoc, pure_bind]
-    rfl
   have hmem4 : d4.mem 4 = 3 := by simp [d4, writeSlice]
   have hmem5 : d4.mem 5 = 5 := by simp [d4, writeSlice]
   have hreg2 : d4.regs 2 = 4 := by simp [d4, d3, d2, d1, Data.set_regs]
@@ -257,13 +265,129 @@ private theorem packedStateful_observes_request_state_and_reply :
   refine ⟨d5, ?_, by simp [d5, hmem4], by simp [d5, hmem5], by simp [d5, d4, Data.set_regs]⟩
   rw [hpref, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
   change (PMF.pure ([true, false, true], [(OracleTestOp.beta, [true, false])])).bind _ = _
-  rw [PMF.pure_bind, hdec, show (6 : ℕ) = (2 + [3, 5].length) + 2 by decide,
-    runOracleWith_add, runOracleWith_finishOracleStep hval, pure_bind]
+  rw [PMF.pure_bind, hdec]
+  change ProbOracleComp.runWith packedEchoHandler
+      (runOracleWith 3 packedStatefulProg (queryWithCodec (.packed 3)) ([3, 5].length + 2)
+        (finishOracleStep 3 ⟨3, d3⟩ 2 3 (some [3, 5])))
+      [(OracleTestOp.beta, [true, false])] = _
+  rw [runOracleWith_add, runOracleWith_finishOracleStep hval, pure_bind]
   change ProbOracleComp.runWith packedEchoHandler
       (runOracleWith 3 packedStatefulProg (queryWithCodec (.packed 3)) 2 (.running ⟨4, d4⟩))
       [(OracleTestOp.beta, [true, false])] = _
   rw [runOracleWith_succ, stepOracleWith_op (x := d5) rfl hload, pure_bind,
     runOracleWith_succ, stepOracleWith_halt rfl, pure_bind, runOracleWith_zero,
     ProbOracleComp.runWith_pure, hreg4]
+
+/-! ### T4: Pre-query request-marshalling clock enforcement -/
+
+/-- Negative witness (`runOracleWords`, `w = 4`, `reqLen = 2 ^ 4 - 1 = 15`): at `T = 2` (and for
+every tick budget `1 + t` with `1 ≤ t ≤ 15`), the large request has not finished marshalling, so
+`runOracleWords` returns a pure `.marshallingReq` configuration and leaves stateful oracle handlers
+untouched (`state = 0`). -/
+theorem runOracleWords_largeReq_not_emitted_before_marshalling :
+    let p : OracleProgram .standard 2 Unit :=
+      [.base (.op (.const 0 15)), .oracle () 1 0 1 0]
+    let handler : Unit × List ℕ → StateT ℕ PMF (List ℕ) :=
+      fun (_, q) st => PMF.pure ([7], st + q.length)
+    let s₁ : State 2 := ⟨1, (Data.init (r := 2) []).set 0 15⟩
+    ProbOracleComp.runWith handler (runOracleWords 4 p 2 (.running (.init []))) 0 =
+      PMF.pure (.marshallingReq 14 s₁, 0) ∧
+    (∀ t, 1 ≤ t → t ≤ 15 →
+      ProbOracleComp.runWith handler (runOracleWords 4 p (1 + t) (.running (.init []))) 0 =
+        PMF.pure (.marshallingReq (15 - t) s₁, 0)) := by
+  intro p handler s₁
+  have h1 : Op.eval (B := .standard) 4 (.const 0 15) (Data.init (r := 2) []) = some s₁.data :=
+    Data.put_of_fits (by decide : Fits 4 15)
+  have hreq : SliceInBounds 4 (s₁.data.regs 1) (s₁.data.regs 0) := by
+    simp [s₁, SliceInBounds, Data.set_regs, Data.init]
+  have hstep : ∀ t, 1 ≤ t → t ≤ 15 →
+      runOracleWords 4 p (1 + t) (.running (.init [])) =
+        pure (.marshallingReq (15 - t) s₁) := fun t ht1 ht15 => by
+    change runOracleWith 4 p queryWordSlice (1 + t) (.running ⟨0, Data.init []⟩) = _
+    rw [show 1 + t = t + 1 by omega, runOracleWith_succ, stepOracleWith_op (x := s₁.data) rfl h1,
+      pure_bind]
+    simpa [s₁, Data.set_regs] using
+      runOracleWith_oracle_of_le (doQuery := queryWordSlice) (p := p) (s := s₁)
+        rfl hreq (by omega) (by simp [s₁, Data.set_regs]; omega)
+  refine ⟨?_, fun t ht1 ht15 => ?_⟩
+  · change ProbOracleComp.runWith handler (runOracleWords 4 p (1 + 1) (.running (.init []))) 0 = _
+    rw [hstep 1 le_rfl (by decide), ProbOracleComp.runWith_pure]
+  · rw [hstep t ht1 ht15, ProbOracleComp.runWith_pure]
+
+/-- Negative witness (`runOracle` with `packed 4`, `reqLen = 15`): at `T = 3` (after `const 0 15`
+and `store 1 0`), `runOracle` is still in `.marshallingReq 14` and leaves the oracle handler state
+at `0` rather than observing `15` uncharged request bits. -/
+theorem runOracle_packed_largeReq_not_emitted_at_tick_three :
+    let p' : OracleProgram .standard 2 Unit :=
+      [.base (.op (.const 0 15)), .base (.op (.store 1 0)), .oracle () 1 0 1 0]
+    let handler : Unit × List Bool → StateT ℕ PMF (List Bool) :=
+      fun (_, q) st => PMF.pure ([], st + q.length)
+    ProbOracleComp.runWith handler
+        (OracleCfg.result? <$> runOracle 4 p' 3 (.running (.init []))) 0 =
+      PMF.pure (none, 0) := by
+  intro p' handler
+  let d1 : Data 2 := (Data.init (r := 2) []).set 0 15
+  let d2 : Data 2 := d1.write 0 15
+  have h1 : Op.eval (B := .standard) 4 (.const 0 15) (Data.init (r := 2) []) = some d1 :=
+    Data.put_of_fits (by decide : Fits 4 15)
+  have h2 : Op.eval (B := .standard) 4 (.store 1 0) d1 = some d2 := by
+    simp [Op.eval, d1, d2, Data.set_regs, Data.init]
+  have hreq : SliceInBounds 4 (d2.regs 1) (d2.regs 0) := by
+    simp [SliceInBounds, d2, d1, Data.write, Data.set_regs, Data.init]
+  have hrun : runOracle 4 p' 3 (.running (.init [])) = pure (.marshallingReq 14 ⟨2, d2⟩) := by
+    change runOracleWith 4 p' (queryWithCodec (.packed 4)) (((0 + 1) + 1) + 1)
+      (.running ⟨0, Data.init []⟩) = _
+    rw [runOracleWith_succ, stepOracleWith_op (x := d1) rfl h1, pure_bind,
+      runOracleWith_succ, stepOracleWith_op (x := d2) rfl h2, pure_bind,
+      runOracleWith_succ,
+      stepOracleWith_oracle_succ (s := ⟨2, d2⟩) (k := 14) rfl hreq
+        (by simp [d2, d1, Data.write, Data.set_regs]),
+      pure_bind, runOracleWith_zero]
+  rw [hrun, map_pure, ProbOracleComp.runWith_pure]
+  rfl
+
+/-- Positive witness (`runOracleWords`, `w = 4`, `reqLen = 15`, `rep.length = 1`): after the 1-tick
+setup (`const 0 15`), the oracle call completes cleanly at `1 + 15 + 1 = 17` ticks (`T = 18`),
+updating the oracle handler state to `15`, writing the reply word `7`, and obeying
+`isCostBounded_runOracleWords` and `isCostBounded_runOracle`. -/
+theorem runOracleWords_largeReq_completes_and_costBounded :
+    let p : OracleProgram .standard 2 Unit :=
+      [.base (.op (.const 0 15)), .oracle () 1 0 1 0]
+    let handler : Unit × List ℕ → StateT ℕ PMF (List ℕ) :=
+      fun (_, q) st => PMF.pure ([7], st + q.length)
+    let s₁ : State 2 := ⟨1, (Data.init (r := 2) []).set 0 15⟩
+    let d₂ : Data 2 := (writeSlice s₁.data 0 [7]).set 0 1
+    ProbOracleComp.runWith handler (runOracleWords 4 p 18 (.running (.init []))) 0 =
+      PMF.pure (.running ⟨2, d₂⟩, 15) ∧
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun q : Unit × List ℕ => 1 + q.2.length)
+      (runOracleWords 4 p 2 (.running (.init []))) 2 ∧
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun q : Unit × List Bool => 1 + q.2.length)
+      (runOracle 4 p 3 (.running (.init []))) 12 := by
+  intro p handler s₁ d₂
+  have h1 : Op.eval (B := .standard) 4 (.const 0 15) (Data.init (r := 2) []) = some s₁.data :=
+    Data.put_of_fits (by decide : Fits 4 15)
+  have hreq : SliceInBounds 4 (s₁.data.regs 1) (s₁.data.regs 0) := by
+    simp [s₁, SliceInBounds, Data.set_regs, Data.init]
+  have hval : OracleReplyValid 4 s₁ 1 [7] := by
+    simp [s₁, OracleReplyValid, SliceInBounds, Fits, Data.set_regs, Data.init]
+  refine ⟨?_, isCostBounded_runOracleWords 4 p 2 (.init []),
+    isCostBounded_runOracle 4 p 3 (.init [])⟩
+  change ProbOracleComp.runWith handler
+      (runOracleWith 4 p queryWordSlice 18 (.running ⟨0, Data.init []⟩)) 0 = _
+  rw [show (18 : ℕ) = ((1 + s₁.data.regs 0) + 1) + 1 by simp [s₁, Data.set_regs],
+    runOracleWith_succ, stepOracleWith_op (x := s₁.data) rfl h1, pure_bind,
+    runOracleWith_add, runOracleWith_oracle_query (s := s₁) rfl hreq]
+  simp only [queryWordSlice, ← bind_pure_comp, bind_assoc, pure_bind]
+  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
+  let req := readMemSlice s₁.data.mem (s₁.data.regs 1) (s₁.data.regs 0)
+  change (PMF.pure ([7], 0 + req.length)).bind _ = _
+  rw [PMF.pure_bind, show req.length = s₁.data.regs 0 from length_readMemSlice ..]
+  have hregs0 : s₁.data.regs 0 = 15 := by simp [s₁, Data.set_regs]
+  rw [hregs0]
+  change ProbOracleComp.runWith handler
+      (runOracleWith 4 p queryWordSlice ([7] : List ℕ).length
+        (finishOracleStep 4 s₁ 1 0 (some [7]))) (0 + 15) = _
+  rw [runOracleWith_finishOracleStep hval, ProbOracleComp.runWith_pure]
+  simp [d₂, s₁]
 
 end CslibFrontierTests.WordRAMOracle
