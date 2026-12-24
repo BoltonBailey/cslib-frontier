@@ -61,6 +61,9 @@ out of range and the code does not decode. If neither polarity condition holds, 
 
 ## Main results
 
+* `Cslib.Logic.PL.MonotoneInterpolant.isCodeFrom_resolventGates`,
+  `Cslib.Logic.PL.MonotoneInterpolant.isMonotoneInterpolantAt_resolventGates`: well-formedness and
+  invariant preservation of a two-gate monotone resolution step.
 * `Cslib.Logic.PL.MonotoneInterpolant.length_gates`,
   `Cslib.Logic.PL.MonotoneInterpolant.isCodeFrom_gates`: the code has two gates per line and is well
   formed.
@@ -171,7 +174,9 @@ theorem positive_eq_true_iff {A : CNF (X ⊕ Y)} :
   · cases pos <;> rfl
   all_goals rfl
 
-private theorem isCodeFrom_resolventGates {m w₁ w₂ : ℕ} {v : ℕ ⊕ (Y ⊕ Z)}
+/-- The two gates of a monotone resolution step are well formed when premise wires are in range and
+any shared pivot variable is below `n`. -/
+theorem isCodeFrom_resolventGates {m w₁ w₂ : ℕ} {v : ℕ ⊕ (Y ⊕ Z)}
     (h₁ : w₁ < n + m) (h₂ : w₂ < n + m) (hv : ∀ i, v = .inl i → i < n) :
     Program.IsCodeFrom Monotone.signature n m (resolventGates pos (n + m) w₁ w₂ v) := by
   rcases v with i | _ | _
@@ -237,6 +242,33 @@ theorem isCodeFrom_gates (hvars : ∀ d ∈ lines, ∀ i b, (.inl i, b) ∈ d �
   Interpolant.isCodeFrom_gatesOf (by decide) (fun _ => rfl) length_resolventGates
     isCodeFrom_resolventGates hvars
 
+/-- Appending `resolventGates pos` at wire `n + G.length` advances `CNF.IsMonotoneInterpolantAt`
+across `c₁.resolvent c₂ v` on the block's output wire `n + G.length + 1`. -/
+theorem isMonotoneInterpolantAt_resolventGates
+    {G : List (Monotone.Op × List ℕ)} {w₁ w₂ : ℕ}
+    {c₁ c₂ : Clause (ℕ ⊕ (Y ⊕ Z))} {v : ℕ ⊕ (Y ⊕ Z)}
+    (hw₁ : w₁ < n + G.length) (hw₂ : w₂ < n + G.length) (hv : ∀ i, v = .inl i → i < n)
+    (hcode : Program.IsCodeFrom Monotone.signature n 0
+      (G ++ resolventGates pos (n + G.length) w₁ w₂ v))
+    (hg₁ : A.IsMonotoneInterpolantAt B pos c₁
+      (Interpolant.wireValue Monotone.interpretation n G w₁))
+    (hg₂ : A.IsMonotoneInterpolantAt B pos c₂
+      (Interpolant.wireValue Monotone.interpretation n G w₂)) :
+    A.IsMonotoneInterpolantAt B pos (c₁.resolvent c₂ v)
+      (Interpolant.wireValue Monotone.interpretation n
+        (G ++ resolventGates pos (n + G.length) w₁ w₂ v) (n + G.length + 1)) := by
+  rcases v with i | j | k
+  · have hi := hv i rfl
+    cases pos
+    · convert hg₁.resolvent_inl_false i hg₂ using 1
+      exact funext fun a => wireValue_twoGates hi hw₂ hw₁ .and .or hcode a
+    · convert hg₁.resolvent_inl_true i hg₂ using 1
+      exact funext fun a => wireValue_twoGates hi hw₁ hw₂ .or .and hcode a
+  · convert hg₁.resolvent_inr_inl j hg₂ using 1
+    exact funext (Interpolant.wireValue_block_two Monotone.interpretation 1 .or hcode rfl hw₁ hw₂)
+  · convert hg₁.resolvent_inr_inr k hg₂ using 1
+    exact funext (Interpolant.wireValue_block_two Monotone.interpretation 1 .and hcode rfl hw₁ hw₂)
+
 end MonotoneInterpolant
 
 variable {Y Z : Type*} [DecidableEq Y] [DecidableEq Z]
@@ -263,25 +295,14 @@ theorem CNF.IsProof.ofCode_monotoneInterpolantCode {n : ℕ} {A : CNF (ℕ ⊕ Y
     hpol.resolve_left fun h' => by
       rw [← MonotoneInterpolant.positive_eq_true_iff, ← hpos_def, hp] at h'
       exact Bool.false_ne_true h'
-  refine Interpolant.ofCode_gatesOf (Inv := A.IsMonotoneInterpolantAt B pos) (by decide)
+  exact Interpolant.ofCode_gatesOf (Inv := A.IsMonotoneInterpolantAt B pos) (by decide)
     (fun _ => rfl) (fun _ _ => rfl) MonotoneInterpolant.length_resolventGates
     MonotoneInterpolant.isCodeFrom_resolventGates
     (fun hd => CNF.isMonotoneInterpolantAt_relabel_inl hpos hd)
     (fun hd => CNF.isMonotoneInterpolantAt_relabel_inr hneg hd)
-    (fun h0 => h0.isInterpolant) ?_ h hnil hA hB
-  intro G w₁ w₂ c₁ c₂ v hw₁ hw₂ hv hcode hg₁ hg₂
-  rcases v with i | j | k
-  · have hi := hv i rfl
-    clear hpos hneg hpos_def
-    clear_value pos
-    cases pos
-    · convert hg₁.resolvent_inl_false i hg₂ using 1
-      exact funext fun a => MonotoneInterpolant.wireValue_twoGates hi hw₂ hw₁ .and .or hcode a
-    · convert hg₁.resolvent_inl_true i hg₂ using 1
-      exact funext fun a => MonotoneInterpolant.wireValue_twoGates hi hw₁ hw₂ .or .and hcode a
-  · convert hg₁.resolvent_inr_inl j hg₂ using 1
-    exact funext (Interpolant.wireValue_block_two Monotone.interpretation 1 .or hcode rfl hw₁ hw₂)
-  · convert hg₁.resolvent_inr_inr k hg₂ using 1
-    exact funext (Interpolant.wireValue_block_two Monotone.interpretation 1 .and hcode rfl hw₁ hw₂)
+    (fun h0 => h0.isInterpolant)
+    (fun hw₁ hw₂ hv hcode hg₁ hg₂ =>
+      MonotoneInterpolant.isMonotoneInterpolantAt_resolventGates hw₁ hw₂ hv hcode hg₁ hg₂)
+    h hnil hA hB
 
 end Cslib.Logic.PL

@@ -7,6 +7,7 @@ Authors: Karn Seth, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Complexity.ProofSystem.ResolutionReflection
 import CslibFrontier.Logics.Propositional.ExtendedFrege.Pigeonhole
 import CslibFrontier.Logics.Propositional.Frege.Basis
 import CslibFrontier.Logics.Propositional.Frege.ExtendedResolutionAndCircuitFrege
@@ -765,4 +766,78 @@ example {f : ℕ → ℕ}
   EF.two_pow_le_of_forall_refutableInSize_pigeonhole hf
 
 end CslibFrontierTests.ExtendedFregePigeonhole
+end
+
+/-! ## Logics/Propositional/ExtendedFrege/Reflection.lean -/
+
+section
+namespace CslibFrontierTests.ExtendedFregeReflection
+
+open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity Cslib.Logic.PL
+
+/-- Positive witness: `EF.resVerifierCircuitFamily` is an explicit `EF.VerifierCircuitFamily` for
+`Resolution.proofSystem` admitting polynomial-size `EF` reflection proofs. -/
+example : EF.HasPolyReflection EF.resVerifierCircuitFamily :=
+  EF.hasPolyReflection_resVerifierCircuitFamily
+
+private noncomputable def replaceZeroSliceCircuit {P : ProofSystem encCNF UNSAT}
+    (V : EF.VerifierCircuitFamily P) (n m L : ℕ) :
+    Circuit Boolean.signature (2 * m * n + L) 1 :=
+  match m with
+  | 0 => Circuit.oneGate (Boolean.Op.const false) Fin.elim0
+  | m' + 1 => V.circuit n (m' + 1) L
+
+private theorem replaceZeroSlice_size_le {P : ProofSystem encCNF UNSAT}
+    (V : EF.VerifierCircuitFamily P) (n m L : ℕ) :
+    (replaceZeroSliceCircuit V n m L).size ≤ (V.sizePoly + 1).eval (n + m + L) := by
+  cases m with
+  | zero =>
+    simp [replaceZeroSliceCircuit, Circuit.oneGate]
+  | succ m' =>
+    have h := V.size_le n (m' + 1) L
+    simp only [replaceZeroSliceCircuit, Polynomial.eval_add, Polynomial.eval_one]
+    omega
+
+private theorem replaceZeroSlice_sound {P : ProofSystem encCNF UNSAT}
+    (V : EF.VerifierCircuitFamily P) (n m L : ℕ) :
+    EF.IsSoundVerifierCircuit n m L (replaceZeroSliceCircuit V n m L) := by
+  cases m with
+  | zero =>
+    intro _ _ h
+    simp [replaceZeroSliceCircuit, Circuit.eval_oneGate, Boolean.interpretation] at h
+  | succ m' => exact V.sound n (m' + 1) L
+
+private theorem replaceZeroSlice_complete {P : ProofSystem encCNF UNSAT}
+    (V : EF.VerifierCircuitFamily P) (n m : ℕ) (π : List Bool)
+    (hlen : (P π).compact.length = m) (hvars : ∀ v ∈ (P π).compact.vars, v < n) :
+    ∃ (L : ℕ) (w : Cslib.BitString L), L ≤ V.witnessPoly.eval (n + m + π.length) ∧
+      (replaceZeroSliceCircuit V n m L).eval Boolean.interpretation
+        (Fin.append (EF.cnfMatrixBits n m (P π).compact) w) 0 = true := by
+  cases m with
+  | zero =>
+    exfalso
+    refine (CNF.satisfiable_compact (P π)).not.2 (P.mem π) ⟨fun _ => false, ?_⟩
+    rw [List.length_eq_zero_iff.1 hlen]
+    rfl
+  | succ m' => exact V.complete n (m' + 1) π hlen hvars
+
+/-- Boundary witness for `EF.VerifierCircuitFamily`: replacing the `m = 0` slice of any
+`V : EF.VerifierCircuitFamily P` by the constant-`false` single-gate circuit
+`Circuit.oneGate (.const false) Fin.elim0` preserves `EF.VerifierCircuitFamily P`, demonstrating
+that `VerifierCircuitFamily.complete` leaves `m = 0` unconstrained. -/
+private noncomputable def replaceZeroSlice {P : ProofSystem encCNF UNSAT}
+    (V : EF.VerifierCircuitFamily P) : EF.VerifierCircuitFamily P where
+  circuit := replaceZeroSliceCircuit V
+  sizePoly := V.sizePoly + 1
+  witnessPoly := V.witnessPoly
+  size_le := replaceZeroSlice_size_le V
+  sound := replaceZeroSlice_sound V
+  complete := replaceZeroSlice_complete V
+
+example (n L : ℕ) :
+    (replaceZeroSlice EF.resVerifierCircuitFamily).circuit n 0 L =
+      Circuit.oneGate (Boolean.Op.const false) Fin.elim0 :=
+  rfl
+
+end CslibFrontierTests.ExtendedFregeReflection
 end

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.Resolution.Interpolation.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Complexity.ProofSystem.Resolution
 
 /-!
 # Tests: extracting interpolants from resolution refutations
@@ -261,5 +261,124 @@ example : ComputableInPolyTime
       (encList (encClause (encSum encNat (encSum encNat encNat))))))
     Monotone.encCode :=
   CNF.computableInPolyTime_monotoneInterpolantCode encNat encNat
+
+/-! ### Deduplicated `ProofCert` monotone extraction vs. duplicate-literal `Clause.resolvent` -/
+
+section DeduplicatedProofCert
+
+open Cslib.Complexity Cslib.Complexity.SplitCNFInstance
+
+/-- `A(x) = x`, with shared variable `x = .inl 0` occurring positively. -/
+private def dupA : CNF (ℕ ⊕ ℕ) := [[(.inl 0, true)]]
+
+/-- `B(x, z) = (¬x ∨ z) ∧ (¬x ∨ ¬z)`, whose raw resolvent on `z` duplicates `¬x`. -/
+private def dupB : CNF (ℕ ⊕ ℕ) :=
+  [[(.inl 0, false), (.inr 0, true)], [(.inl 0, false), (.inr 0, false)]]
+
+private def dupInst : SplitCNFInstance := ⟨1, dupA, dupB⟩
+
+/-- Five-line deduplicated `Resolution.ProofCert` refuting `dupInst.toCNF`: resolving `(¬x ∨ z)`
+and `(¬x ∨ ¬z)` on `z` (encoded variable `3`) deduplicates `[(0, false), (0, false)]` via
+`List.eraseDups` to `[(0, false)]`, then resolves with `[(0, true)]` on `0` to `[]`. -/
+private def dupCert : Resolution.ProofCert where
+  formula := [[(0, true)], [(0, false), (3, true)], [(0, false), (3, false)]]
+  lines := [
+    ⟨[(0, true)], none⟩,
+    ⟨[(0, false), (3, true)], none⟩,
+    ⟨[(0, false), (3, false)], none⟩,
+    ⟨[(0, false)], some ⟨1, 2, 3⟩⟩,
+    ⟨[], some ⟨0, 3, 0⟩⟩
+  ]
+
+/-- Positive check: `dupCert` passes `Resolution.checkCert` for `dupInst.toCNF`, and
+`Resolution.certMonotoneInterpolantCode` emits `10` monotone gates decoding to a circuit that
+computes the exact monotone interpolant `x`. -/
+example :
+    Resolution.checkCert dupCert = true ∧
+    dupCert.formula = dupInst.toCNF ∧
+    (Resolution.certMonotoneInterpolantCode dupInst dupCert).1.length = 10 ∧
+    (Circuit.ofCode 1 1 (Resolution.certMonotoneInterpolantCode dupInst dupCert) :
+      Option (Circuit Monotone.signature 1 1)).isSome ∧
+    ∀ b : Bool,
+      monotoneValue [b] (Resolution.certMonotoneInterpolantCode dupInst dupCert) 10 = b := by
+  decide
+
+/-- Positive theorem instantiation: `Resolution.length_certMonotoneInterpolantCode`,
+`Resolution.ofCode_certMonotoneInterpolantCode`, and
+`Resolution.exists_polyTime_monotoneInterpolant_proofSystem` on `(dupInst, dupCert)` (plus the
+rejected-certificate `2`-gate fallback). -/
+example :
+    (Resolution.certMonotoneInterpolantCode dupInst dupCert).1.length = 10 ∧
+    (Resolution.certMonotoneInterpolantCode dupInst { dupCert with lines := [] }).1.length = 2 := by
+  rw [Resolution.length_certMonotoneInterpolantCode, Resolution.length_certMonotoneInterpolantCode]
+  decide
+
+example :
+    ∃ C : Circuit Monotone.signature 1 1,
+      Circuit.ofCode 1 1 (Resolution.certMonotoneInterpolantCode dupInst dupCert) = some C ∧
+      C.size = 10 ∧
+      dupA.IsInterpolant dupB fun a => C.eval Monotone.interpretation (fun i => a i) 0 :=
+  Resolution.ofCode_certMonotoneInterpolantCode (I := dupInst) (cert := dupCert)
+    (by simp [SplitCNFInstance.SharedBounded, dupInst, dupA, dupB])
+    (Or.inl (by simp [dupInst, dupA])) (by decide) (by decide)
+
+example :
+    ∃ extract : SplitCNFInstance × List Bool → List (Monotone.Op × List ℕ) × List ℕ,
+      ComputableInPolyTime extract (encProd encSplitCNF encBits) Monotone.encCode ∧
+      ∃ C : Circuit Monotone.signature 1 1,
+        Circuit.ofCode 1 1 (extract (dupInst, Resolution.encProofCert dupCert)) = some C ∧
+        dupA.IsInterpolant dupB fun a => C.eval Monotone.interpretation (fun i => a i) 0 := by
+  obtain ⟨extract, hpoly, hextract⟩ := Resolution.exists_polyTime_monotoneInterpolant_proofSystem
+  refine ⟨extract, hpoly, hextract dupInst (Resolution.encProofCert dupCert)
+    (by simp [SplitCNFInstance.SharedBounded, dupInst, dupA, dupB])
+    (Or.inl (by simp [dupInst, dupA])) ?_⟩
+  rw [Resolution.proofSystem_apply, Resolution.evalCert, Resolution.proofCertDecoder.decode_enc]
+  decide
+
+/-- Dual `Or.inr` (negative-in-`B`) polarity check on a deduplicated `Resolution.ProofCert`: adding
+`¬x₁ ∨ x₀` to `dupA` breaks positive-in-`A` polarity (`MonotoneInterpolant.positive = false`) while
+shared variables still occur only negatively in `dupB`, exercising Pudlák's dual gate
+`(x₀ ∧ c₂) ∨ c₁` and `Resolution.computableInPolyTime_certMonotoneInterpolantCode`. -/
+private def dupDualInst : SplitCNFInstance :=
+  ⟨2, dupA ++ [[(.inl 1, false), (.inl 0, true)]], dupB⟩
+
+private def dupDualCert : Resolution.ProofCert :=
+  { dupCert with formula := dupDualInst.toCNF }
+
+example :
+    ComputableInPolyTime
+      (fun p : SplitCNFInstance × Resolution.ProofCert =>
+        Resolution.certMonotoneInterpolantCode p.1 p.2)
+      (encProd encSplitCNF Resolution.encProofCert) Monotone.encCode ∧
+    MonotoneInterpolant.positive dupDualInst.left = false ∧
+    (∃ C : Circuit Monotone.signature 2 1,
+      Circuit.ofCode 2 1 (Resolution.certMonotoneInterpolantCode dupDualInst dupDualCert) =
+        some C ∧
+      C.size = 10 ∧
+      dupDualInst.left.IsInterpolant dupDualInst.right
+        fun a => C.eval Monotone.interpretation (fun i => a i) 0) :=
+  ⟨Resolution.computableInPolyTime_certMonotoneInterpolantCode, by decide,
+    Resolution.ofCode_certMonotoneInterpolantCode (I := dupDualInst) (cert := dupDualCert)
+      (by simp [SplitCNFInstance.SharedBounded, dupDualInst, dupA, dupB]; omega)
+      (Or.inr (by simp [dupDualInst, dupB])) (by decide) rfl⟩
+
+/-- Regression test documenting the duplicate-literal `Clause.resolvent` mismatch on raw clause
+lists: resolving `[(x, false), (z, true)]` and `[(x, false), (z, false)]` on `z` produces
+`[(x, false), (x, false)]` rather than `[(x, false)]`, so `Interpolant.findStep` returns `none` on
+the deduplicated clause `[(x, false)]` and `CNF.monotoneInterpolantCode` on the deduplicated line
+list outputs `false` even at `x = true` (where `dupA` is satisfied). -/
+example :
+    Clause.resolvent ([(x, false), (z, true)] : Clause (ℕ ⊕ (Unit ⊕ Unit)))
+      [(x, false), (z, false)] z = [(x, false), (x, false)] ∧
+    Interpolant.findStep
+      [[(x, true)], [(x, false), (z, true)], [(x, false), (z, false)]] [(x, false)] = none ∧
+    monotoneValue [true]
+      (CNF.monotoneInterpolantCode 1 [[(.inl 0, true)]]
+        [[(.inl 0, false), (.inr (), true)], [(.inl 0, false), (.inr (), false)]]
+        [[], [(x, false)], [(x, false), (z, false)], [(x, false), (z, true)], [(x, true)]])
+      10 = false := by
+  decide
+
+end DeduplicatedProofCert
 
 end CslibFrontierTests.ProofComplexity.InterpolationExtraction

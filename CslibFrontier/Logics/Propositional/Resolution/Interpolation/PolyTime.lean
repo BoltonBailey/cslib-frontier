@@ -22,36 +22,48 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # Extracting interpolants in polynomial time
 
-The extraction of interpolant circuits from resolution refutations
-(`Cslib.Logic.PL.CNF.interpolantCode`) runs in polynomial time
-(`Cslib.Logic.PL.CNF.computableInPolyTime_interpolantCode`). Its input is the number `n` of
-inputs of the circuit in unary, as in `Cslib.Circuits.Boolean.encCircuit`, then the two formulas
-and the lines; a variable is a shared variable in binary or a private variable in any encoding with
-decidable equality, and clauses and formulas are encoded as lists, as in
-`CslibFrontier.Logics.Propositional.CNF.PolyTime`. Its output is the code of the circuit in the
-binary encoding `Cslib.Circuits.Boolean.encCode`.
+This module proves polymorphic raw-clause-list polynomial-time bounds
+(`Cslib.Logic.PL.CNF.computableInPolyTime_interpolantCode`,
+`Cslib.Logic.PL.CNF.computableInPolyTime_monotoneInterpolantCode`) for the fixed-stride De Morgan
+and monotone Resolution interpolant code builders (`Cslib.Logic.PL.CNF.interpolantCode`,
+`Cslib.Logic.PL.CNF.monotoneInterpolantCode`).
 
-Together with `Cslib.Logic.PL.CNF.IsProof.ofCode_interpolantCode`, this is the effective form of
-feasible interpolation [Krajíček, Theorem 6.1][Krajicek1997], [Pudlák, Theorem 1][Pudlak1997]:
-the interpolant circuit of a refutation whose shared variables are below `n` is computed from its
-lines in polynomial time. The bound is not explicit; each line is justified by scanning all pairs
-of earlier lines and all literals of the first, so the running time is polynomial in the number of
-lines and their widths.
+## Raw clause-list steps vs. deduplicated `ProofCert` extraction
 
-The same holds for the monotone interpolant (`Cslib.Logic.PL.CNF.monotoneInterpolantCode`), from
-the same input, with its output in the binary encoding of monotone circuits
-`Cslib.Circuits.Monotone.encCode`
-(`Cslib.Logic.PL.CNF.computableInPolyTime_monotoneInterpolantCode`), sharing the polynomial-time
-line search and fixed-stride code assembly of `Cslib.Logic.PL.Interpolant.gatesOf`.
-Together with `Cslib.Logic.PL.CNF.IsProof.ofCode_monotoneInterpolantCode`, this is the effective
-form of monotone feasible interpolation [Pudlák, Theorem 2][Pudlak1997].
+* **Raw clause-list steps (`CNF.interpolantCode`, `CNF.monotoneInterpolantCode`):** Because
+  `Cslib.Logic.PL.Clause.resolvent` concatenates filtered literal lists without deduplication,
+  `CNF.IsProof.resolvent` and `Interpolant.findStep` require exact list equality
+  `t.left.resolvent t.right t.pivot = c`, and `encClause` encodes raw literal lists with
+  multiplicity, `Cslib.Logic.PL.CNF.computableInPolyTime_interpolantCode` and
+  `Cslib.Logic.PL.CNF.computableInPolyTime_monotoneInterpolantCode` bound running time only by a
+  polynomial in `n + |enc A| + |enc B| + |enc ls|` (counting raw literal occurrences including
+  duplicates and variable-encoding lengths, **not** `ls.length` and `Clause.width`, which counts
+  distinct literals `c.toFinset.card`). Along `s`-line DAG derivations in `CNF.RefutableInSize s`,
+  repeated resolution can double duplicate literals up to `2 ^ s` times so raw `|enc ls|` is not
+  bounded by `poly(s, |enc A|, |enc B|)`, and `Interpolant.findStep` rejects `List.eraseDups`
+  clause lists.
+* **Deduplicated `ProofCert` extraction**
+  (`CslibFrontier.Computability.Complexity.ProofSystem.Resolution`):
+  Deduplicated non-monotone feasible interpolation ([Krajíček, Theorem 6.1][Krajicek1997];
+  [Pudlák, Theorem 1][Pudlak1997]) is proved in
+  `Cslib.Logic.PL.Resolution.proofSystem_hasPolyTimeInterpolation`, and deduplicated monotone
+  feasible interpolation ([Pudlák, Theorem 2][Pudlak1997]) is proved in
+  `Cslib.Logic.PL.Resolution.computableInPolyTime_certMonotoneInterpolantCode`,
+  `Cslib.Logic.PL.Resolution.ofCode_certMonotoneInterpolantCode`, and
+  `Cslib.Logic.PL.Resolution.exists_polyTime_monotoneInterpolant_proofSystem`, operating on
+  `List.eraseDups`-deduplicated `Cslib.Logic.PL.Resolution.ProofCert` certificates. Because
+  `Cslib.Logic.PL.Resolution.exists_checkCert_of_isProof` and
+  `Cslib.Logic.PL.Resolution.exists_proof_of_refutableInSize` compile any `s`-line `CNF.IsProof`
+  refutation (`I.toCNF.RefutableInSize s`) into an accepted deduplicated `ProofCert` of bit-length
+  `O(s * (|encCNF I.toCNF| + log s))`, those `ProofCert` extractors run in time polynomial in `s`
+  and the formula encoding length without duplicate-literal blowup.
 
 ## Main results
 
-* `Cslib.Logic.PL.CNF.computableInPolyTime_interpolantCode`: the extraction runs in polynomial
-  time.
-* `Cslib.Logic.PL.CNF.computableInPolyTime_monotoneInterpolantCode`: so does the extraction of the
-  monotone interpolant.
+* `Cslib.Logic.PL.CNF.computableInPolyTime_interpolantCode`,
+  `Cslib.Logic.PL.CNF.computableInPolyTime_monotoneInterpolantCode`: raw-clause-list
+  polynomial-time steps in `n + |enc A| + |enc B| + |enc ls|` (counting duplicate literal
+  occurrences).
 
 ## References
 
@@ -286,13 +298,17 @@ end Interpolant
 
 variable [DecidableEq Y] [DecidableEq Z]
 
-/-- **Extracting interpolants in polynomial time.** The code of the interpolant circuit of a
-resolution refutation (`Cslib.Logic.PL.CNF.interpolantCode`) is computed in polynomial time from
-the number of inputs in unary, the two formulas and the lines of the refutation. Shared variables
-are written in binary, private variables in any encodings `encY` and `encZ`, and the circuit code
-in the binary encoding `Cslib.Circuits.Boolean.encCode`. On a refutation whose shared variables
-are below the number of inputs, the code is that of a circuit computing an interpolant
-(`Cslib.Logic.PL.CNF.IsProof.ofCode_interpolantCode`). -/
+/-- **Raw-clause-list polynomial-time step for De Morgan interpolant extraction** (after
+[Krajíček, Theorem 6.1][Krajicek1997] and [Pudlák, Theorem 1][Pudlak1997]; falls short of
+polynomial-time extraction in `CNF.RefutableInSize s` or `Clause.width` on DAG proofs). Computes
+`Cslib.Logic.PL.CNF.interpolantCode` in time polynomial in `n + |enc A| + |enc B| + |enc ls|`,
+where `n` is in unary, shared variables are in binary, private variables use `encY` and `encZ`, and
+`|enc ls|` counts raw literal occurrences *including duplicates* (not `Clause.width`, which counts
+distinct literals). Because `Clause.resolvent` does not deduplicate literals and
+`Interpolant.findStep` requires exact list equality, DAG refutations in `CNF.RefutableInSize s` can
+suffer exponential duplicate-literal blowup in `|enc ls|` and deduplicated clause lists are
+rejected; for deduplicated `ProofCert` polynomial-time extraction without duplicate blowup, see
+`Cslib.Logic.PL.Resolution.proofSystem_hasPolyTimeInterpolation`. -/
 theorem CNF.computableInPolyTime_interpolantCode (encY : Y ↪ List Bool) (encZ : Z ↪ List Bool) :
     ComputableInPolyTime (fun ((n, (A, B), ls) : ℕ × (CNF (ℕ ⊕ Y) × CNF (ℕ ⊕ Z)) ×
         List (Clause (ℕ ⊕ (Y ⊕ Z)))) => CNF.interpolantCode n A B ls)
@@ -348,14 +364,17 @@ private theorem resolventGates_polyTime :
 
 end MonotoneInterpolant
 
-/-- **Extracting monotone interpolants in polynomial time.** The code of the monotone interpolant
-circuit of a resolution refutation (`Cslib.Logic.PL.CNF.monotoneInterpolantCode`) is computed in
-polynomial time from the number of inputs in unary, the two formulas and the lines of the
-refutation, encoded as for `Cslib.Logic.PL.CNF.computableInPolyTime_interpolantCode`; the circuit
-code is written in the binary encoding `Cslib.Circuits.Monotone.encCode`. On a refutation whose
-shared variables are below the number of inputs and occur only positively in `A` or only
-negatively in `B`, the code is that of a monotone circuit computing an interpolant
-(`Cslib.Logic.PL.CNF.IsProof.ofCode_monotoneInterpolantCode`). -/
+/-- **Raw-clause-list polynomial-time step for monotone interpolant extraction** (after
+[Pudlák, Theorem 2][Pudlak1997]; falls short of polynomial-time extraction in
+`CNF.RefutableInSize s` or `Clause.width` on DAG proofs). Computes
+`Cslib.Logic.PL.CNF.monotoneInterpolantCode` in `Cslib.Circuits.Monotone.encCode` in time
+polynomial in `n + |enc A| + |enc B| + |enc ls|`, counting raw literal occurrences *including
+duplicates* (not `Clause.width`). Because `Clause.resolvent` does not deduplicate literals and
+`Interpolant.findStep` rejects deduplicated clause lists, DAG refutations in
+`CNF.RefutableInSize s` can suffer exponential duplicate-literal blowup in `|enc ls|`; for
+`List.eraseDups`-deduplicated `ProofCert` polynomial-time monotone extraction, use
+`Cslib.Logic.PL.Resolution.computableInPolyTime_certMonotoneInterpolantCode` and
+`Cslib.Logic.PL.Resolution.exists_polyTime_monotoneInterpolant_proofSystem`. -/
 theorem CNF.computableInPolyTime_monotoneInterpolantCode (encY : Y ↪ List Bool)
     (encZ : Z ↪ List Bool) :
     ComputableInPolyTime (fun ((n, (A, B), ls) : ℕ × (CNF (ℕ ⊕ Y) × CNF (ℕ ⊕ Z)) ×

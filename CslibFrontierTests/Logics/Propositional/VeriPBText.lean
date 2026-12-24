@@ -503,6 +503,27 @@ open Cslib.Logic.PL Cslib.Logic.PL.VeriPB Cslib.Logic.PL.VeriPB.Text
 #guard (parseOPB "min: +1 x1 ;\nmin: +1 x1 ;\n").isNone
 -- A constraint needs a relation.
 #guard (parseOPB "+1 x1 1 ;\n").isNone
+-- Every literal needs an explicit integer coefficient; bare literals and non-linear product terms
+-- `a l1 l2` are rejected in both constraints and objectives.
+#guard (parseOPB "+1 x1 +1 x2 >= 1;\n").isSome
+#guard (parseOPB "-1 x1 +1 x2 >= 0 ;\n").isSome
+#guard parseOPB "+1 x1 x2 >= 1;\n" == none
+#guard parseOPB "-1 x1 x2 >= 0 ;\n" == none
+#guard parseOPB "x1 >= 1 ;\n" == none
+#guard parseOPB "~x1 >= 1;\n" == none
+#guard parseOPB "min: 1 x1 x2 ;\n" == none
+#guard parseOPB "min: +2 x1 x2;\n" == none
+#guard parseOPBWith (opbNames "+1 x1 +1 x2 >= 1;\n") "+1 x1 x2 >= 1;\n" == none
+-- `%` is rejected in OPB and inline DIMACS lines (only `*` / `c` start comments, and SATLIB `%`
+-- marks end-of-formula on its own line in DIMACS), while `%` comments remain valid in `.pbp`
+-- proofs.
+#guard parseOPB "+1 x1 >= 1;\n% +1 ~x1 >= 1;\n" == none
+#guard parseOPB "+1 x1 >= 1; % comment\n" == none
+#guard (parseOPB "* % comment\n+1 x1 >= 1;\n").isSome
+#guard parseDIMACS "p cnf 1 1\n1 % -1\n0\n" == none
+#guard parseDIMACS "p cnf 1 1\n1 0 % comment\n" == none
+#guard parseDIMACS "c % comment\np cnf 1 2\n1 0\n-1 0\n%\n0\n" ==
+  some [[(0, true)], [(0, false)]]
 
 -- DIMACS clauses may span lines; the variable `v + 1` is `v`.
 #guard parseDIMACS "c comment\np cnf 2 2\n1 -2 0\n2\n0\n" ==
@@ -523,6 +544,7 @@ end pseudo-Boolean proof;
 "
 
 #guard checkOPB php32 php32Proof == some (.unsat 12)
+#guard checkOPB php32 (php32Proof.replace "f 9;" "f 9; % inline proof comment") == some (.unsat 12)
 
 -- The conclusion must name the contradiction.
 #guard (checkOPB php32 (php32Proof.replace "UNSAT : 12" "UNSAT : 11")).isNone

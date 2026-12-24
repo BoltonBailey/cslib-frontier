@@ -61,8 +61,9 @@ wire is out of range and the code does not decode.
 
 ## Main results
 
-* `Cslib.Logic.PL.Interpolant.ofCode_gatesOf`: signature- and stride-polymorphic soundness and
-  decoding theorem for fixed-stride interpolant code builders.
+* `Cslib.Logic.PL.Interpolant.ofCode_outputWireOf`,
+  `Cslib.Logic.PL.Interpolant.ofCode_gatesOf`: signature- and stride-polymorphic soundness and
+  decoding theorems for fixed-stride interpolant code builders.
 * `Cslib.Logic.PL.Interpolant.length_gates`, `Cslib.Logic.PL.Interpolant.isCodeFrom_gates`: the
   code has four gates per line and is well formed.
 * `Cslib.Logic.PL.CNF.IsProof.ofCode_interpolantCode`: on a refutation, the code decodes to a
@@ -390,7 +391,9 @@ theorem wireValue_block_two (I : Interpretation σ Bool) (j : ℕ) (op : σ.Op) 
     | 1 => wireValue_append_of_lt hw₂ a
     | _ + 2 => rfl
 
-private theorem wireValue_replicate_const {I : Interpretation σ Bool} {s n : ℕ}
+/-- The last wire of an appended block of `s > 0` replicated constant gates evaluates to that
+constant. -/
+theorem wireValue_replicate_const {I : Interpretation σ Bool} {s n : ℕ}
     {constOp : Bool → σ.Op} {G : List (σ.Op × List ℕ)} (hs : 0 < s)
     (hconst_eval : ∀ b f, I (constOp b) f = b) (b : Bool)
     (hcode : Program.IsCodeFrom σ n 0 (G ++ List.replicate s (constOp b, []))) :
@@ -399,6 +402,38 @@ private theorem wireValue_replicate_const {I : Interpretation σ Bool} {s n : �
   funext fun a => by
     rw [wireValue_block I hcode (op := constOp b) (args := [])
         (by simp [Nat.sub_lt hs Nat.one_pos]), hconst_eval]
+
+omit [DecidableEq Y] [DecidableEq Z] in
+/-- Decoding a well-formed fixed-stride gate list `G` of length `s * clauses.length` at
+`outputWireOf s n clauses` when `[] ∈ clauses` yields a circuit of size `s * clauses.length`
+computing an interpolant from any clause-level invariant `Inv`. -/
+theorem ofCode_outputWireOf {I : Interpretation σ Bool} {s n : ℕ}
+    {A : CNF (ℕ ⊕ Y)} {B : CNF (ℕ ⊕ Z)} {clauses : List (Clause V)}
+    {G : List (σ.Op × List ℕ)} {Inv : Clause V → ((ℕ → Bool) → Bool) → Prop}
+    (hs : 0 < s) (hlen : G.length = s * clauses.length)
+    (hwf : Program.IsCodeFrom σ n 0 G) (hnil : [] ∈ clauses)
+    (hInv_empty : ∀ {f}, Inv [] f → A.IsInterpolant B f)
+    (hinv : ∀ k (hk : k < clauses.length),
+      Inv clauses[k] (wireValue I n G (n + s * k + (s - 1)))) :
+    ∃ C : Circuit σ n 1,
+      Circuit.ofCode n 1 (G, [outputWireOf s n clauses]) = some C ∧
+      C.size = s * clauses.length ∧
+      A.IsInterpolant B fun a => C.eval I (fun i => a i) 0 := by
+  have hk := List.idxOf_lt_length_of_mem
+    ((List.mem_map (f := List.isEmpty)).2 ⟨[], hnil, List.isEmpty_nil⟩)
+  have hk' := List.length_map (f := List.isEmpty) ▸ hk
+  obtain ⟨C, hC⟩ := Option.isSome_iff_exists.1 <| (Circuit.isSome_ofCode_iff (σ := σ) (n := n)
+    (m := 1) (code := (G, [outputWireOf s n clauses]))).2 ⟨hwf, rfl, by
+      simpa only [outputWireOf, List.mem_singleton, forall_eq, hlen] using wire_lt_of_lt hs hk'⟩
+  have hCcode := Circuit.code_of_ofCode_eq_some hC
+  have hout : (C.outputs 0).toNat = outputWireOf s n clauses :=
+    (List.cons.inj (congrArg Prod.snd hCcode)).1
+  exact ⟨C, hC, by simpa only [hCcode, hlen] using C.length_code_fst.symm,
+    (funext fun (a : ℕ → Bool) => by
+      simpa only [hout, outputWireOf, hCcode, wireValue] using
+        C.eval_eq_getD I false (fun i => a i) 0).symm ▸
+      hInv_empty ((List.isEmpty_iff.1 ((List.getElem_map _).symm.trans (List.getElem_idxOf hk))) ▸
+        hinv _ hk')⟩
 
 /-- **Polymorphic soundness and decoding for fixed-stride interpolant code builders.** Given a
 clause-level invariant `Inv` preserved by `step` on resolution steps, `gatesOf` and `outputWireOf`
@@ -475,22 +510,9 @@ theorem ofCode_gatesOf {I : Interpretation σ Bool} {s n : ℕ} {constOp : Bool 
         List.find?_eq_none.1 hnone ⟨c₁, k₁, c₂, k₂, v⟩
           (mem_candidates_iff.2 ⟨hk₁, hk₂, hc₁, hc₂, true, hv₁⟩)
           (by simpa only [decide_eq_true_eq] using ⟨hv₁, hv₂, trivial⟩)
-  have hk := List.idxOf_lt_length_of_mem
-    ((List.mem_map (f := List.isEmpty)).2 ⟨[], List.mem_reverse.2 hnil, List.isEmpty_nil⟩)
-  have hk' := List.length_map (f := List.isEmpty) ▸ hk
-  have hlen := length_gatesOf constOp hstep_len n A B ls.reverse
-  obtain ⟨C, hC⟩ := Option.isSome_iff_exists.1 <| (Circuit.isSome_ofCode_iff (σ := σ) (n := n)
-    (m := 1) (code := (G ls.reverse, [outputWireOf s n ls.reverse]))).2 ⟨hwf h, rfl, by
-      simpa only [G, outputWireOf, List.mem_singleton, forall_eq, hlen] using wire_lt_of_lt hs hk'⟩
-  have hCcode := Circuit.code_of_ofCode_eq_some hC
-  have hout : (C.outputs 0).toNat = outputWireOf s n ls.reverse :=
-    (List.cons.inj (congrArg Prod.snd hCcode)).1
-  exact ⟨C, hC, by simpa only [G, hCcode, hlen, List.length_reverse] using C.length_code_fst.symm,
-    (funext fun (a : ℕ → Bool) => by
-      simpa only [hout, outputWireOf, hCcode, wireValue] using
-        C.eval_eq_getD I false (fun i => a i) 0).symm ▸
-      hInv_empty ((List.isEmpty_iff.1 ((List.getElem_map _).symm.trans (List.getElem_idxOf hk))) ▸
-        hinv_ls h _ hk')⟩
+  simpa only [List.length_reverse] using
+    ofCode_outputWireOf hs (length_gatesOf constOp hstep_len n A B ls.reverse) (hwf h)
+      (List.mem_reverse.2 hnil) hInv_empty (hinv_ls h)
 
 end Polymorphic
 

@@ -26,8 +26,10 @@ import Mathlib.Tactic.Ring
 /-!
 # Propositional Reflection Principles, Consistency, and Reflection-Implies-Simulation for `EF`
 
-This module formalizes **propositional reflection principles** `RFN(P)` and **consistency
-principles** `CON(P)` for arbitrary Cook–Reckhow propositional proof systems
+This module formalizes circuit-specific **propositional reflection principles** `RFN(V)`
+(`rfnFormula V`) and **consistency principles** `CON(V)` (`conFormula V`) for explicit De Morgan
+verifier circuits `V`, introduces a non-uniform, one-sided simulating sound verifier interface
+`VerifierCircuitFamily P` for Cook–Reckhow propositional proof systems
 `P : Cslib.Complexity.ProofSystem encCNF UNSAT`, and proves the Cook / Krajíček–Pudlák
 non-uniform **reflection-implies-simulation theorem** for Extended Frege (`EF`) ([Cook1975];
 [CookReckhow1979]; [KrajicekPudlak1989]; [Krajicek1995]; [Krajicek2019]):
@@ -44,9 +46,9 @@ non-uniform **reflection-implies-simulation theorem** for Extended Frege (`EF`) 
    - Encodes an `m`-clause CNF over `< n` variables as a `2 * m * n`-bit signed-literal matrix
      (`cnfMatrixBits`, `matrixBitsToCNF`), paired with `cnfSatFormula n m L` asserting that a truth
      assignment `α : Fin n → Bool` satisfies every clause.
-   - `exists_verifierCircuitFamily_of_proofSystem`: unconditionally extracts a polynomial-size
-     sound De Morgan verifier circuit family `VerifierCircuitFamily P` for **every** Cook–Reckhow
-     proof system `P : ProofSystem encCNF UNSAT` via `CNF.isPolyTime_compact`,
+   - `exists_verifierCircuitFamily_of_proofSystem`: unconditionally extracts
+     `Nonempty (VerifierCircuitFamily P)` for **every** Cook–Reckhow proof system
+     `P : ProofSystem encCNF UNSAT` from extensional `P.toFun` via `CNF.isPolyTime_compact`,
      `Cslib.Circuits.Boolean.PPoly.exists_of_polyTime`, and
      `Cslib.Circuits.Boolean.complexity_substitute_le`.
    - `rfnFormula V`: the propositional reflection tautology
@@ -66,14 +68,33 @@ non-uniform **reflection-implies-simulation theorem** for Extended Frege (`EF`) 
 
 This module proves the non-uniform reflection-implies-simulation direction (`HasPolyReflection V` ⇒
 `EF.proofSystem.Simulates P`) for arbitrary `P : ProofSystem encCNF UNSAT` and the linear-size
-reduction `RFN → CON`. Optimality consequences live in
+reduction `RFN(V) → CON(V)`. Specifically:
+
+* **Circuit-specific `RFN(V)` and `CON(V)`:** `rfnFormula V` and `conFormula V` formalize
+  propositional reflection and consistency for a *given* De Morgan circuit `V`, not canonical
+  intensional `RFN(P)` or `CON(P)` of a proof system `P`.
+* **Non-uniform simulating verifier interface:** `VerifierCircuitFamily P` is intentionally kept as
+  a loose, non-uniform, one-sided simulating sound verifier interface so that hypothesis-position
+  theorems (`proofSystem_simulates_of_hasPolyReflection` and
+  `ExtendedFregeOptimal.proofSystem_isOptimal_of_forall_hasPolyReflection`) stay maximally general.
+  It requires `UNSAT`-soundness on `matrixBitsToCNF n m mbits` rather than exact `P`-proof
+  validity, imposes no circuit uniformity or functional relation between `π` and the accepted
+  witness `w`, and leaves the `m = 0` slice `V.circuit n 0 L` unconstrained by `complete` (because
+  `(P π).compact ≠ []` for every sound `P`). Consequently, neither `∃ V, HasPolyReflection V` nor
+  `∀ V, HasPolyReflection V` expresses canonical `EF ⊢_poly RFN(P)` (nor is `EF.Simulates P` a
+  direct converse in this interface), and `exists_verifierCircuitFamily_of_proofSystem` (which
+  returns `Nonempty (VerifierCircuitFamily P)` from extensional `P.toFun`, identically `false` at
+  `m = 0`) does not yield a canonical `CON(P)` (which requires a fixed uniform or
+  Turing-machine-tableau circuit for `P`'s intensional verifier).
+
+Optimality consequences live in
 `CslibFrontier.Computability.Complexity.ProofSystem.ExtendedFregeOptimal`; an explicit checked
-`HasPolyReflection` instance for `Resolution.proofSystem` is proved in the Resolution reflection
-modules. The converse direction (`EF.Simulates P` ⇒ polynomial-size `EF` proofs of `RFN(P)`),
-uniform `PSimulates` via `PV`-provable soundness, and explicit `RFN(CP*)` / `RFN(Frege)` instances
-are left to future work. Paper citations ([Cook1975]; [CookReckhow1979]; [KrajicekPudlak1989];
-[Krajicek1995]; [Krajicek2019]) identify the classical sources of these results; specific
-theorem-level locators in those texts were not directly consulted.
+`HasPolyReflection` instance (`EF.resVerifierCircuitFamily`) for `Resolution.proofSystem` is proved
+in the Resolution reflection modules. Canonical uniform/tableau `RFN(P)` / `CON(P)`, the uniform
+`EF.PSimulates P` converse via `PV`-provable soundness, and explicit `RFN(CP*)` / `RFN(Frege)`
+instances are left to future work. Paper citations ([Cook1975]; [CookReckhow1979];
+[KrajicekPudlak1989]; [Krajicek1995]; [Krajicek2019]) identify the classical sources of these
+results; specific theorem-level locators in those texts were not directly consulted.
 
 ## Main definitions
 
@@ -82,7 +103,8 @@ theorem-level locators in those texts were not directly consulted.
   CNF representation and propositional satisfiability formula.
 * `Cslib.Logic.PL.EF.IsSoundVerifierCircuit`, `Cslib.Logic.PL.EF.VerifierCircuitFamily`,
   `Cslib.Logic.PL.EF.rfnFormula`, `Cslib.Logic.PL.EF.HasPolyReflection`,
-  `Cslib.Logic.PL.EF.conFormula`: propositional reflection and consistency principles.
+  `Cslib.Logic.PL.EF.conFormula`: non-uniform simulating sound verifier interface and
+  circuit-specific propositional reflection and consistency principles `RFN(V)` / `CON(V)`.
 
 ## Main results
 
@@ -516,12 +538,17 @@ CNF `matrixBitsToCNF n m mbits` is unsatisfiable. -/
     V.eval Boolean.interpretation (Fin.append mbits π) 0 = true →
       ¬ (matrixBitsToCNF n m mbits).Satisfiable
 
-/-- A **polynomial-size sound verifier circuit family** for a Cook–Reckhow proof system
-`P : ProofSystem encCNF UNSAT` ([Cook1975]; [KrajicekPudlak1989]): for every `(n, m, L)`, provides
-a sound De Morgan circuit `circuit n m L` of size bounded by a fixed polynomial `sizePoly` in
-`n + m + L`, together with a polynomial witness-length bound `witnessPoly` such that every
-`P`-proof `π` of a CNF whose compacted form has `m` clauses and variables `< n` admits an accepted
-witness bitstring `w : BitString L` with `L ≤ witnessPoly.eval (n + m + π.length)`. -/
+/-- A **non-uniform, one-sided simulating sound verifier circuit family** for a Cook–Reckhow proof
+system `P : ProofSystem encCNF UNSAT` ([Cook1975]; [KrajicekPudlak1989]): for every `(n, m, L)`,
+provides an `UNSAT`-sound De Morgan circuit `circuit n m L` of size bounded by a fixed polynomial
+`sizePoly` in `n + m + L`, together with a polynomial witness-length bound `witnessPoly` such that
+every `P`-proof `π` of a CNF whose compacted form has `m` clauses and variables `< n` admits some
+accepted witness bitstring `w : BitString L` with `L ≤ witnessPoly.eval (n + m + π.length)`.
+
+This interface intentionally omits circuit uniformity, exact `P`-proof recognition, and any link
+between `π` and `w` so hypothesis-position theorems (`proofSystem_simulates_of_hasPolyReflection`)
+remain maximally general; note that `complete` is vacuous at `m = 0` because `(P π).compact ≠ []`
+for every sound `P`, leaving `circuit n 0 L` unconstrained beyond `size_le` and `sound`. -/
 structure VerifierCircuitFamily (P : ProofSystem encCNF UNSAT) where
   /-- The verifier circuit for `m`-clause CNFs over `n` variables and length-`L` witnesses. -/
   circuit (n m L : ℕ) : Circuit Boolean.signature (2 * m * n + L) 1
@@ -594,9 +621,10 @@ theorem eval_rfnFormula_eq_true {n m L : ℕ} {V : Circuit Boolean.signature (2 
     · left; exact Bool.eq_false_iff.2 hOut
   · left; exact Bool.eq_false_iff.2 hExt
 
-/-- **`EF` has polynomial-size proofs of reflection** for a verifier circuit family `V` if
+/-- **`EF` has polynomial-size proofs of reflection** for a specific verifier circuit family `V` if
 `rfnFormula (V.circuit n m L)` has an `EF` proof of symbol size bounded by a polynomial in
-`n + m + L`. -/
+`n + m + L`. Because `VerifierCircuitFamily P` is non-uniform and unconstrained by `complete` at
+`m = 0`, `HasPolyReflection V` is relative to `V` rather than canonical intensional `RFN(P)`. -/
 @[expose] def HasPolyReflection {P : ProofSystem encCNF UNSAT} (V : VerifierCircuitFamily P) :
     Prop :=
   ∃ p : Polynomial ℕ, ∀ n m L : ℕ,
@@ -610,8 +638,9 @@ private abbrev CheckMatIn := (ℕ × ℕ) × (List Bool × List Bool)
 private abbrev checkMatEnc :=
   encProd (encProd encUnary encUnary) (encProd encBits encBits)
 
-/-- Pure Boolean verifier checking that `(P π).compact` has `m` clauses and agrees clause-by-clause
-with the `2 * m * n`-bit signed-literal matrix `mbits`. -/
+/-- Pure Boolean verifier checking that `(P π).compact` has `m` clauses and agrees on variables
+`< n` clause-by-clause with the `2 * m * n`-bit signed-literal matrix `mbits` (literals on
+variables `≥ n` are ignored, which only strengthens clauses and preserves `UNSAT`-soundness). -/
 private def checkCompactMatrix (P : ProofSystem encCNF UNSAT) (p : CheckMatIn) : Bool :=
   let φ := (P.toFun p.2.2).compact
   (φ.length == p.1.2) &&
@@ -686,10 +715,13 @@ private theorem checkCompactMatrix_complete (P : ProofSystem encCNF UNSAT) (n m 
     simpa [Option.getD_some, List.getElem_ofFn] using
       (cnfMatrixBits_neg (P (List.ofFn π)).compact ⟨j, hjm⟩ ⟨i, hin⟩).symm
 
-/-- **Unconditional polynomial-size sound verifier circuits for every Cook–Reckhow proof system**:
-every `P : ProofSystem encCNF UNSAT` admits a `VerifierCircuitFamily P` via
-`Cslib.Circuits.Boolean.PPoly.exists_of_polyTime` and
-`Cslib.Circuits.Boolean.complexity_substitute_le`. -/
+/-- **Unconditional non-uniform simulating sound verifier circuits for every Cook–Reckhow proof
+system**: every `P : ProofSystem encCNF UNSAT` admits a `VerifierCircuitFamily P` from extensional
+`P.toFun` via `Cslib.Circuits.Boolean.PPoly.exists_of_polyTime` and
+`Cslib.Circuits.Boolean.complexity_substitute_le`. Because `(P π).compact ≠ []` for every sound `P`,
+the underlying extensional check is identically `false` at `m = 0`, so this existential witness
+establishes non-vacuity of `VerifierCircuitFamily P` rather than a canonical intensional `CON(P)`
+circuit. -/
 theorem exists_verifierCircuitFamily_of_proofSystem (P : ProofSystem encCNF UNSAT) :
     Nonempty (VerifierCircuitFamily P) := by
   classical
@@ -1176,8 +1208,10 @@ theorem proofSystem_simulates_of_hasPolyReflection {P : ProofSystem encCNF UNSAT
 /-! ### Part 3: Propositional Consistency `conFormula` and Linear-Size `RFN → CON` -/
 
 /-- **Propositional consistency principle `conFormula V`** (`CON(V)`, specializing `rfnFormula` to
-the empty CNF `m = 0`): asserts that no truth assignment satisfies `V`'s circuit wire extensions
-while making `V`'s output wire `true` on the trivially satisfiable empty CNF `[]`. -/
+the empty CNF `m = 0` for a given circuit `V`): asserts that no truth assignment satisfies `V`'s
+circuit wire extensions while making `V`'s output wire `true` on the trivially satisfiable empty CNF
+`[]`. Note that in a general `W : VerifierCircuitFamily P`, the `m = 0` slice `W.circuit n 0 L` is
+unconstrained by `VerifierCircuitFamily.complete`. -/
 @[expose] def conFormula {n L : ℕ} (V : Circuit Boolean.signature (2 * 0 * n + L) 1) :
     Formula (RFNVar n 0 L) :=
   imp (andList (circuitExtLines (rfnWire (n := n) (m := 0) (L := L) (g := V.size)) V.program))

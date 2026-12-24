@@ -241,6 +241,13 @@ private theorem isInterpolant_of_good {f : (X → Bool) → Bool} (h : Good ρA 
   ⟨fun a y hA => Bool.eq_true_of_not_eq_false fun hf => by simpa [Satisfies] using h.1 a y hA hf,
    fun a z hB => Bool.eq_false_iff.2 fun hf => by simpa [Satisfies] using h.2 a z hB hf⟩
 
+/-- Extending the literal set of a clause preserves `Good`. -/
+private theorem Good.of_subset {c₁ c₂ : Clause (X ⊕ (Y ⊕ Z))} {f : (X → Bool) → Bool}
+    (h : Good ρA ρB A B c₁ f) (hsub : ∀ l ∈ c₁, l ∈ c₂) :
+    Good ρA ρB A B c₂ f :=
+  ⟨fun a y hA hf => let ⟨l, hl, hρ⟩ := h.1 a y hA hf; ⟨l, hsub l hl, hρ⟩,
+   fun a z hB hf => let ⟨l, hl, hρ⟩ := h.2 a z hB hf; ⟨l, hsub l hl, hρ⟩⟩
+
 /-- A clause of `A` gets the constant `false`, if `ρA a y` satisfies every literal of it true at
 `(a, y)`. -/
 private theorem good_false {d : Clause (X ⊕ Y)} (hd : d ∈ A)
@@ -317,6 +324,13 @@ def CNF.IsMonotoneInterpolantAt (A : CNF (X ⊕ Y)) (B : CNF (X ⊕ Z)) (pos : B
 theorem CNF.IsMonotoneInterpolantAt.isInterpolant {pos : Bool} {f : (X → Bool) → Bool}
     (h : A.IsMonotoneInterpolantAt B pos [] f) : A.IsInterpolant B f := by
   cases pos <;> exact isInterpolant_of_good h
+
+/-- Any clause `c₂` containing every literal of `c₁` (such as `c₁.eraseDups`) preserves
+`CNF.IsMonotoneInterpolantAt`. -/
+theorem CNF.IsMonotoneInterpolantAt.of_subset {pos : Bool} {c₁ c₂ : Clause (X ⊕ (Y ⊕ Z))}
+    {f : (X → Bool) → Bool} (h : A.IsMonotoneInterpolantAt B pos c₁ f)
+    (hsub : ∀ l ∈ c₁, l ∈ c₂) : A.IsMonotoneInterpolantAt B pos c₂ f := by
+  cases pos <;> exact Good.of_subset h hsub
 
 /-- A clause of `A` has the monotone interpolant `false`, if the shared variables occur only
 positively in `A` when `pos = true`. -/
