@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
@@ -52,13 +53,16 @@ non-transferability bounds and bias witnesses complementing
   - `dvsZeroQueryForger` (`0` queries) wins with probability at least `(2 ^ w)⁻¹` (exact when
     `2 ^ w ≤ F.order d`), refuting `ROMSignature.EUFCMA` whenever `(2 ^ width ·)⁻¹` is not
     negligible (`not_wordEUFCMA_dvsNative_of_not_negligible`).
-  - `dvsZeroKeyForger` (`1` external hash query) exploits degenerate `skS = 0 ∨ skV = 0`
-    keys, winning with probability at least `(2 * q - 1) / q ^ 2` under ideal keys and
-    `(2 * q - 1) / q ^ 2 - 2 / 2 ^ n` against `dvsNativeROMScheme`, strictly beating the
-    `0`-query upper bound `q⁻¹ + (2 ^ w)⁻¹` whenever `2 * q < 2 ^ w` and `n` is large enough.
-  - `dvsBruteForger` (`1` external hash query) recovers `skS` via `findExpAux` when
-    `F.order (description n) ≤ M`, winning with probability `1` under ideal keys and at least
-    `1 - 2 / 2 ^ n` against `dvsNativeROMScheme`.
+  - `dvsZeroKeyForger` (`1` external hash query) reads `d` from `DVSPublicKey.descWord` via
+    `decodeDesc` and exploits degenerate `skS = 0 ∨ skV = 0` keys, winning with probability at
+    least `(2 * q - 1) / q ^ 2` under ideal keys and `(2 * q - 1) / q ^ 2 - 2 / 2 ^ n` against
+    `dvsNativeROMScheme`, strictly beating the `0`-query upper bound `q⁻¹ + (2 ^ w)⁻¹` whenever
+    `2 * q < 2 ^ w` and `n` is large enough.
+  - `dvsBruteForger` (`1` external hash query) reads `d` from `DVSPublicKey.descWord` via
+    `decodeDesc` and recovers `skS` via `findExpAux` when `F.order (description n) ≤ M`, winning
+    with probability `1` under ideal keys and at least `1 - 2 / 2 ^ n` against
+    `dvsNativeROMScheme`, refuting `ROMSignature.EUFCMA` on any bounded-order schedule without
+    assuming `ComputableInPolyTime description` (`not_wordEUFCMA_dvsNative_of_bounded_order`).
 * **Concrete adaptive interactive non-transferability (`dvsSignOrROOracle`):**
   - `dvsNonTransfer_indistinguishableWithin_of_signQueries` packages
     `advantage_dvsROMSign_simSign_le` as `Game.IndistinguishableWithin` with concrete error
@@ -93,7 +97,8 @@ non-transferability bounds and bias witnesses complementing
   `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_wordEufCmaGame_dvsIdeal_dvsZeroKeyForger_ge`,
   `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_wordEufCmaGame_dvsNative_dvsZeroKeyForger_ge`,
   `Cslib.Crypto.PrimeOrderGroupFamily.wordEufCmaGame_dvsIdeal_dvsBruteForger_eq_pure_true`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_wordEufCmaGame_dvsNative_dvsBruteForger_ge`
+  `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_wordEufCmaGame_dvsNative_dvsBruteForger_ge`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.not_wordEUFCMA_dvsNative_of_bounded_order`
 * `Cslib.Crypto.PrimeOrderGroupFamily.dvsNonTransfer_indistinguishableWithin_of_signQueries`,
   `Cslib.Crypto.PrimeOrderGroupFamily.advantage_dvsNonTransfer_oneSignZeroS1_eq`,
   `Cslib.Crypto.PrimeOrderGroupFamily.advantage_dvsNonTransfer_oneSignZeroS1_pos`
@@ -149,13 +154,14 @@ theorem dvsConcreteError_lt_one {budget n w order : ℕ} {εDL : ℝ}
   linarith
 
 /-- **Existential finite-control concrete EUF-CMA bound for `dvsNativeROMScheme`:** for every
-uniform strict oracle-PPT word forger `A`, polynomial-length group schedule `description`, and
+uniform strict oracle-PPT word forger `A` (receiving `F.encDesc (description n)` in
+`DVSPublicKey.descWord`), polynomial-length deterministic group schedule `description`, and
 polynomial-time challenge width `width`, unpacking `A` gives a compiled saved-coin native machine
 and budget `savedCoinBudget c e keyC keyD` and extracts a polynomially bounded `ControlProfile` `B`
 (existentially after `A` and `description`, independent of `εDL`; an explicit `(t, q) ↦ B`
 overhead map remains open under `#4088` and `#5285`) bounding `wordEufCmaGame` at every `n` by
 `dvsConcreteError` for every `WithinDiscreteLogControl` bound `εDL` (with no
-`2 ^ width n ≤ F.order (description n)` assumption). -/
+`2 ^ width n ≤ F.order (description n)` assumption). Randomized setups are out of scope. -/
 theorem exists_wordEufCmaGame_dvsNative_le_of_controlWithin
     {description : ℕ → F.Desc}
     (hDesc : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
@@ -187,8 +193,10 @@ theorem exists_wordEufCmaGame_dvsNative_le_of_controlWithin
   gcongr
 
 /-- **Asymptotic EUF-CMA recovery from finite-control `WithinDiscreteLogControl` bounds:**
-if `F.discreteLogGame` obeys a concrete `Game.SuccWithin` bound `εDL` that is negligible for every
-polynomially bounded `ControlProfile`, then `dvsNativeROMScheme` satisfies `ROMSignature.EUFCMA`. -/
+if `F.discreteLogGame` on the deterministic setup `PMF.pure (description n)` obeys a concrete
+`Game.SuccWithin` bound `εDL` that is negligible for every polynomially bounded `ControlProfile`,
+then `dvsNativeROMScheme` (embedding `F.encDesc (description n)` in `DVSPublicKey.descWord`)
+satisfies `ROMSignature.EUFCMA`. Randomized setups are out of scope. -/
 theorem eufCma_dvsNativeROMScheme_of_controlWithin
     {description : ℕ → F.Desc}
     (hDesc : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
@@ -344,12 +352,13 @@ theorem not_wordEUFCMA_dvsNative_of_not_negligible (description : ℕ → F.Desc
 /-! ### 3. `1`-query weak-key attack and bounded-order brute-force refutations -/
 
 /-- Explicit `1`-hash-query (`0`-signing-query) weak-key forger exploiting degenerate `skS = 0` or
-`skV = 0` keys from `dvsNativeKeyGen` by setting commitments `(R₁, R₂) = (0 • g, 0 • g)` and
-signing the resulting challenge on whichever public key equals `F.encode d (0 • g)`. -/
-@[expose] def dvsZeroKeyForger (description : ℕ → F.Desc) (width : ℕ → ℕ) (n : ℕ)
+`skV = 0` keys from `dvsNativeKeyGen` by decoding `d` from `DVSPublicKey.descWord`, setting
+commitments `(R₁, R₂) = (0 • g, 0 • g)`, and signing the resulting challenge on whichever public
+key equals `F.encode d (0 • g)`. -/
+@[expose] def dvsZeroKeyForger (decodeDesc : List Bool → F.Desc) (width : ℕ → ℕ) (n : ℕ)
     (pkWord : List Bool) : FunctionOracleComp Bool (List Bool × List Bool) := do
-  let d := description n
   let pk := dvsPKDecoder.decode pkWord
+  let d := decodeDesc pk.descWord
   let zeroPk := F.schnorrCommitBits (d, [])
   let c ← List.take (width n) <$>
     ProbOracleComp.query (true, encDVSHashQuery ⟨pk.pkSWord, pk.pkVWord, zeroPk, zeroPk, []⟩)
@@ -359,15 +368,18 @@ signing the resulting challenge on whichever public key equals `F.encode d (0 �
   else
     return ([], encDVSSigWord ⟨[], [], cWord, []⟩)
 
-/-- Encoding the zero commitment `F.schnorrCommitBits (description p.1, [])` is computable in
-polynomial time. -/
-private theorem computableInPolyTime_schnorrCommitZero {description : ℕ → F.Desc}
-    (hDesc : ComputableInPolyTime description encUnary F.encDesc) :
-    ComputableInPolyTime (fun p : ℕ × List Bool => F.schnorrCommitBits (description p.1, []))
+/-- Encoding the zero commitment `F.schnorrCommitBits (decodeDesc pk.descWord, [])` is computable
+in polynomial time. -/
+private theorem computableInPolyTime_schnorrCommitZero {decodeDesc : List Bool → F.Desc}
+    (hDesc : ComputableInPolyTime decodeDesc encBits F.encDesc) :
+    ComputableInPolyTime
+      (fun p : ℕ × List Bool =>
+        F.schnorrCommitBits (decodeDesc (dvsPKDecoder.decode p.2).descWord, []))
       (encProd encUnary encBits) encBits := by
-  have hfst : ComputableInPolyTime (fun p : ℕ × List Bool => description p.1)
+  have hd : ComputableInPolyTime
+      (fun p : ℕ × List Bool => decodeDesc (dvsPKDecoder.decode p.2).descWord)
       (encProd encUnary encBits) F.encDesc :=
-    hDesc.comp (ComputableInPolyTime.fst encUnary encBits)
+    hDesc.comp (by fun_prop)
   fun_prop
 
 private theorem schnorrCommitBits_nil_eq_zero (d : F.Desc) :
@@ -377,19 +389,23 @@ private theorem schnorrCommitBits_nil_eq_zero (d : F.Desc) :
     simp [PrimeOrderGroupFamily.encScalar, encNat]
   rw [h0, F.schnorrCommitBits_encScalar]
 
-/-- `dvsZeroKeyForger` is uniform strict oracle-PPT whenever `description` and `width` are
-computable in polynomial time. -/
-theorem isOraclePPT_dvsZeroKeyForger {description : ℕ → F.Desc}
-    (hDesc : ComputableInPolyTime description encUnary F.encDesc)
+/-- `dvsZeroKeyForger` is uniform strict oracle-PPT whenever `decodeDesc` and `width` are
+computable in polynomial time (without assuming the group schedule is computable). -/
+theorem isOraclePPT_dvsZeroKeyForger {decodeDesc : List Bool → F.Desc}
+    (hDesc : ComputableInPolyTime decodeDesc encBits F.encDesc)
     {width : ℕ → ℕ} (hWidth : ComputableInPolyTime width encUnary encUnary) :
-    IsOraclePPT (encProd encBits encBits) (F.dvsZeroKeyForger description width) := by
+    IsOraclePPT (encProd encBits encBits) (F.dvsZeroKeyForger decodeDesc width) := by
+  have hd : ComputableInPolyTime
+      (fun p : ℕ × List Bool => decodeDesc (dvsPKDecoder.decode p.2).descWord)
+      (encProd encUnary encBits) F.encDesc :=
+    hDesc.comp (by fun_prop)
   have hcom := F.computableInPolyTime_schnorrCommitZero hDesc
   realize_ppt [dvsZeroKeyForger]
 
 /-- `dvsZeroKeyForger` makes at most `1` external query on every `pk`. -/
-theorem isQueryBounded_dvsZeroKeyForger (description : ℕ → F.Desc) (width : ℕ → ℕ)
+theorem isQueryBounded_dvsZeroKeyForger (decodeDesc : List Bool → F.Desc) (width : ℕ → ℕ)
     (n : ℕ) (pk : List Bool) :
-    (F.dvsZeroKeyForger description width n pk).IsQueryBounded 1 := by
+    (F.dvsZeroKeyForger decodeDesc width n pk).IsQueryBounded 1 := by
   unfold dvsZeroKeyForger
   dsimp only
   change OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) _ (1 + 0)
@@ -414,7 +430,7 @@ private theorem eufCma_oneHash_world_eq_one (d : F.Desc) (w : ℕ)
     (hcom : ∀ c : List Bool, F.dvsCommitWords d pkS pkV (dvsSigWordDecoder.decode (mkSig c)) =
       (F.schnorrCommitBits (d, []), F.schnorrCommitBits (d, [])))
     (hver : ∀ c : BitString w, F.dvsVerifyBits d (mkSig (List.ofFn c)) (List.ofFn c) = true) :
-    let pkWord := encDVSPublicKey ⟨pkS, pkV⟩
+    let pkWord := encDVSPublicKey ⟨F.encDesc d, pkS, pkV⟩
     let zeroPk := F.schnorrCommitBits (d, [])
     let pt := encDVSHashQuery ⟨pkS, pkV, zeroPk, zeroPk, []⟩
     let prog : FunctionOracleComp Bool (List Bool × List Bool) := do
@@ -449,16 +465,17 @@ private theorem eufCma_oneHash_world_eq_one (d : F.Desc) (w : ℕ)
   simp only [Functor.map, StateT.map, hor1, pmf_norm, PMF.pure_bind,
     List.contains_nil, Bool.not_false, Bool.and_true, hver c]
 
-/-- **`1`-query weak-key attack lower bound (ideal keys):** under `dvsIdealKeyGen`,
-`dvsZeroKeyForger` wins `wordEufCmaGame` with probability at least `(2 * q - 1) / q ^ 2` across
-every `n, description, width` (`q := F.order (description n)`). -/
+/-- **`1`-query weak-key attack lower bound (ideal keys):** under `dvsIdealKeyGen`, when
+`decodeDesc (F.encDesc (description n)) = description n`, `dvsZeroKeyForger` wins `wordEufCmaGame`
+with probability at least `(2 * q - 1) / q ^ 2` (`q := F.order (description n)`). -/
 theorem succProbability_wordEufCmaGame_dvsIdeal_dvsZeroKeyForger_ge
-    (description : ℕ → F.Desc) (width : ℕ → ℕ) (n : ℕ) :
+    (decodeDesc : List Bool → F.Desc) (description : ℕ → F.Desc) (width : ℕ → ℕ) (n : ℕ)
+    (hDec : decodeDesc (F.encDesc (description n)) = description n) :
     (2 * (F.order (description n) : ℝ≥0) - 1) / (F.order (description n) : ℝ≥0) ^ 2 ≤
       Game.succProbability (wordEufCmaGame (encBitString (width n))
         (F.dvsEncodedROMScheme (description n) (width n) (F.dvsIdealKeyGen (description n))
           (F.dvsSampledRand n (description n)))
-        (F.dvsZeroKeyForger description width n)) := by
+        (F.dvsZeroKeyForger decodeDesc width n)) := by
   let d := description n
   let q := F.order d
   let w := width n
@@ -510,7 +527,7 @@ theorem succProbability_wordEufCmaGame_dvsIdeal_dvsZeroKeyForger_ge
       by_cases hs : skS = 0 <;> simp [hs, sigB]
     dsimp only [dvsZeroKeyForger]
     dsimp only [d, q] at hbranch
-    rw [dvsPKDecoder.decode_enc, hpk]
+    rw [dvsPKDecoder.decode_enc, hDec, hpk]
     simp_rw [hbranch]
     rw [F.eufCma_oneHash_world_eq_one d w _ (F.dvsSampledRand n d)
       (F.encode d (skS • F.generator d)) (F.encode d (skV • F.generator d)) _ sigB hcom hver]
@@ -518,30 +535,32 @@ theorem succProbability_wordEufCmaGame_dvsIdeal_dvsZeroKeyForger_ge
   · simp [h0]
 
 /-- **`1`-query weak-key attack lower bound (`dvsNativeROMScheme`):** via
-`closeTo_dvsNativeKeyGen`, `dvsZeroKeyForger` wins `wordEufCmaGame` against `dvsNativeROMScheme`
-with probability at least `(2 * q - 1) / q ^ 2 - 2 / 2 ^ n`. -/
+`closeTo_dvsNativeKeyGen`, when `decodeDesc (F.encDesc (description n)) = description n`,
+`dvsZeroKeyForger` wins `wordEufCmaGame` against `dvsNativeROMScheme` with probability at least
+`(2 * q - 1) / q ^ 2 - 2 / 2 ^ n`. -/
 theorem succProbability_wordEufCmaGame_dvsNative_dvsZeroKeyForger_ge
-    (description : ℕ → F.Desc) (width : ℕ → ℕ) (n : ℕ) :
+    (decodeDesc : List Bool → F.Desc) (description : ℕ → F.Desc) (width : ℕ → ℕ) (n : ℕ)
+    (hDec : decodeDesc (F.encDesc (description n)) = description n) :
     (2 * (F.order (description n) : ℝ≥0) - 1) / (F.order (description n) : ℝ≥0) ^ 2 -
         2 / 2 ^ n ≤
       Game.succProbability (wordEufCmaGame (encBitString (width n))
         (F.dvsNativeROMScheme n (description n) (width n))
-        (F.dvsZeroKeyForger description width n)) := by
+        (F.dvsZeroKeyForger decodeDesc width n)) := by
   have hclose := F.closeTo_wordEufCmaGame_dvsIdeal_dvsNative n (description n) (width n)
-    (F.dvsZeroKeyForger description width n) {true}
+    (F.dvsZeroKeyForger decodeDesc width n) {true}
   rw [PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton] at hclose
   ennreal_to_nnreal at hclose
   exact (tsub_le_iff_right.mpr hclose).trans'
     (tsub_le_tsub_right (F.succProbability_wordEufCmaGame_dvsIdeal_dvsZeroKeyForger_ge
-      description width n) _)
+      decodeDesc description width n hDec) _)
 
-/-- Explicit `1`-hash-query (`0`-signing-query) brute-force discrete-logarithm forger recovering
-`skS` via `F.findExpAux` on `pkS` up to bound `M`, querying `(pkS, pkV, 0 • g, 0 • g, [])`
-once, and emitting a valid `c₁`-branch forgery. -/
-@[expose] def dvsBruteForger (M : ℕ) (description : ℕ → F.Desc) (width : ℕ → ℕ) (n : ℕ)
+/-- Explicit `1`-hash-query (`0`-signing-query) brute-force discrete-logarithm forger decoding `d`
+from `DVSPublicKey.descWord`, recovering `skS` via `F.findExpAux` on `pkS` up to bound `M`,
+querying `(pkS, pkV, 0 • g, 0 • g, [])` once, and emitting a valid `c₁`-branch forgery. -/
+@[expose] def dvsBruteForger (M : ℕ) (decodeDesc : List Bool → F.Desc) (width : ℕ → ℕ) (n : ℕ)
     (pkWord : List Bool) : FunctionOracleComp Bool (List Bool × List Bool) := do
-  let d := description n
   let pk := dvsPKDecoder.decode pkWord
+  let d := decodeDesc pk.descWord
   let skWords := F.findExpAux d pk.pkSWord M
   let zeroPk := F.schnorrCommitBits (d, [])
   let c ← List.take (width n) <$>
@@ -550,32 +569,39 @@ once, and emitting a valid `c₁`-branch forgery. -/
   let sWord := F.schnorrRespondBits (d, skWords, [], cWord)
   return ([], encDVSSigWord ⟨cWord, sWord, [], []⟩)
 
-/-- `dvsBruteForger` is uniform strict oracle-PPT for each fixed bound `M` when `description`
-and `width` are computable in polynomial time. -/
-theorem isOraclePPT_dvsBruteForger (M : ℕ) {description : ℕ → F.Desc}
-    (hDesc : ComputableInPolyTime description encUnary F.encDesc)
+/-- `dvsBruteForger` is uniform strict oracle-PPT for each fixed bound `M` whenever `decodeDesc`
+and `width` are computable in polynomial time (without assuming the group schedule is
+computable). -/
+theorem isOraclePPT_dvsBruteForger (M : ℕ) {decodeDesc : List Bool → F.Desc}
+    (hDesc : ComputableInPolyTime decodeDesc encBits F.encDesc)
     {width : ℕ → ℕ} (hWidth : ComputableInPolyTime width encUnary encUnary) :
-    IsOraclePPT (encProd encBits encBits) (F.dvsBruteForger M description width) := by
+    IsOraclePPT (encProd encBits encBits) (F.dvsBruteForger M decodeDesc width) := by
+  have hd : ComputableInPolyTime
+      (fun p : ℕ × List Bool => decodeDesc (dvsPKDecoder.decode p.2).descWord)
+      (encProd encUnary encBits) F.encDesc :=
+    hDesc.comp (by fun_prop)
   have hcom := F.computableInPolyTime_schnorrCommitZero hDesc
   realize_ppt [dvsBruteForger]
 
 /-- `dvsBruteForger` makes at most `1` external query on every public key. -/
-theorem isQueryBounded_dvsBruteForger (M : ℕ) (description : ℕ → F.Desc) (width : ℕ → ℕ)
+theorem isQueryBounded_dvsBruteForger (M : ℕ) (decodeDesc : List Bool → F.Desc) (width : ℕ → ℕ)
     (n : ℕ) (pk : List Bool) :
-    (F.dvsBruteForger M description width n pk).IsQueryBounded 1 := by
+    (F.dvsBruteForger M decodeDesc width n pk).IsQueryBounded 1 := by
   unfold dvsBruteForger
   exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
     (ProbOracleComp.isCostBounded_query _ _)).bind fun _ => .pure _ 0
 
-/-- **Bounded-order EUF-CMA break (ideal keys):** whenever `F.order (description n) ≤ M`,
-`dvsBruteForger` wins `wordEufCmaGame` under `dvsIdealKeyGen` with probability `1`
-(`PMF.pure true`). -/
-theorem wordEufCmaGame_dvsIdeal_dvsBruteForger_eq_pure_true (M : ℕ) (description : ℕ → F.Desc)
-    (width : ℕ → ℕ) (n : ℕ) (hM : F.order (description n) ≤ M) :
+/-- **Bounded-order EUF-CMA break (ideal keys):** whenever `decodeDesc` recovers `description n`
+from `F.encDesc (description n)` and `F.order (description n) ≤ M`, `dvsBruteForger` wins
+`wordEufCmaGame` under `dvsIdealKeyGen` with probability `1` (`PMF.pure true`). -/
+theorem wordEufCmaGame_dvsIdeal_dvsBruteForger_eq_pure_true (M : ℕ)
+    (decodeDesc : List Bool → F.Desc) (description : ℕ → F.Desc) (width : ℕ → ℕ) (n : ℕ)
+    (hDec : decodeDesc (F.encDesc (description n)) = description n)
+    (hM : F.order (description n) ≤ M) :
     wordEufCmaGame (encBitString (width n))
         (F.dvsEncodedROMScheme (description n) (width n) (F.dvsIdealKeyGen (description n))
           (F.dvsSampledRand n (description n)))
-        (F.dvsBruteForger M description width n) = PMF.pure true := by
+        (F.dvsBruteForger M decodeDesc width n) = PMF.pure true := by
   let d := description n
   let q := F.order d
   let w := width n
@@ -606,26 +632,64 @@ theorem wordEufCmaGame_dvsIdeal_dvsBruteForger_eq_pure_true (M : ℕ) (descripti
     rw [dvsVerifyBits, dvsSigWordDecoder.decode_enc]
     simp only [ofBits_bits, show ofBits [] = 0 from ofBits_replicate_false 0, add_zero,
       Nat.mod_mod, beq_self_eq_true, q]
-  simp only [dvsBruteForger, dvsPKDecoder.decode_enc]
+  dsimp only [dvsBruteForger]
+  rw [dvsPKDecoder.decode_enc, hDec]
   exact F.eufCma_oneHash_world_eq_one d w (F.dvsIdealKeyGen d) (F.dvsSampledRand n d)
     _ _ _ mkSig hcom hver
 
-/-- **Bounded-order EUF-CMA break (`dvsNativeROMScheme`):** whenever `F.order (description n) ≤ M`,
+/-- **Bounded-order EUF-CMA break (`dvsNativeROMScheme`):** whenever `decodeDesc` recovers
+`description n` from `F.encDesc (description n)` and `F.order (description n) ≤ M`,
 `dvsBruteForger` wins `wordEufCmaGame` against `dvsNativeROMScheme` with probability at least
 `1 - 2 / 2 ^ n`. -/
 theorem succProbability_wordEufCmaGame_dvsNative_dvsBruteForger_ge (M : ℕ)
-    (description : ℕ → F.Desc) (width : ℕ → ℕ) (n : ℕ) (hM : F.order (description n) ≤ M) :
+    (decodeDesc : List Bool → F.Desc) (description : ℕ → F.Desc) (width : ℕ → ℕ) (n : ℕ)
+    (hDec : decodeDesc (F.encDesc (description n)) = description n)
+    (hM : F.order (description n) ≤ M) :
     1 - 2 / 2 ^ n ≤
       Game.succProbability (wordEufCmaGame (encBitString (width n))
         (F.dvsNativeROMScheme n (description n) (width n))
-        (F.dvsBruteForger M description width n)) := by
+        (F.dvsBruteForger M decodeDesc width n)) := by
   have hclose := F.closeTo_wordEufCmaGame_dvsIdeal_dvsNative n (description n) (width n)
-    (F.dvsBruteForger M description width n) {true}
-  rw [F.wordEufCmaGame_dvsIdeal_dvsBruteForger_eq_pure_true M description width n hM,
+    (F.dvsBruteForger M decodeDesc width n) {true}
+  rw [F.wordEufCmaGame_dvsIdeal_dvsBruteForger_eq_pure_true M decodeDesc description width n hDec
+      hM,
     PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton,
     PMF.pure_apply] at hclose
   ennreal_to_nnreal at hclose
   simpa [Game.succProbability] using tsub_le_iff_right.mpr hclose
+
+/-- **Bounded-order EUF-CMA refutation without computable schedule:** whenever `decodeDesc`
+inverts `F.encDesc` in polynomial time on a bounded-order schedule `description` (which need not
+be polynomial-time computable) and `width` is polynomial-time computable in unary,
+`dvsBruteForger` breaks `ROMSignature.EUFCMA` on `dvsNativeROMScheme`. -/
+theorem not_wordEUFCMA_dvsNative_of_bounded_order (M : ℕ) {decodeDesc : List Bool → F.Desc}
+    (hDesc : ComputableInPolyTime decodeDesc encBits F.encDesc)
+    (description : ℕ → F.Desc)
+    (hDec : ∀ n, decodeDesc (F.encDesc (description n)) = description n)
+    (hM : ∀ n, F.order (description n) ≤ M)
+    {width : ℕ → ℕ} (hWidth : ComputableInPolyTime width encUnary encUnary) :
+    ¬ ROMSignature.EUFCMA (fun n => encBitString (width n))
+      (fun n => F.dvsNativeROMScheme n (description n) (width n)) := by
+  intro hsec
+  refine not_negligible_of_eventually_ge (c := (1 / 2 : ℝ≥0)) (by norm_num) ?_
+    (hsec.negligible (F.dvsBruteForger M decodeDesc width)
+      (F.isOraclePPT_dvsBruteForger M hDesc hWidth))
+  filter_upwards [Filter.eventually_ge_atTop 2] with n hn
+  refine le_trans ?_
+    (F.succProbability_wordEufCmaGame_dvsNative_dvsBruteForger_ge M decodeDesc description width n
+      (hDec n) (hM n))
+  have hpow : (4 : ℝ) ≤ 2 ^ n := by
+    exact_mod_cast (show 2 ^ 2 ≤ 2 ^ n from Nat.pow_le_pow_right (by norm_num) hn)
+  rw [← NNReal.coe_le_coe]
+  have hle : (2 / 2 ^ n : ℝ≥0) ≤ 1 := by
+    rw [div_le_one (by positivity)]
+    exact_mod_cast (by linarith : (2 : ℝ) ≤ 2 ^ n)
+  rw [NNReal.coe_sub hle]
+  push_cast
+  have hdiv : (2 : ℝ) / 2 ^ n ≤ 1 / 2 := by
+    rw [div_le_div_iff₀ (by positivity) (by norm_num)]
+    linarith
+  linarith
 
 /-! ### 4. Concrete adaptive interactive non-transferability and `sampleExp` bias witness -/
 
@@ -648,7 +712,8 @@ backed by `dvsROMSimSign` using `skV`). -/
     (reply : List Bool → StateT Store PMF (BitString w)) (st₀ : Store)
     (D : ProbOracleComp (ForgerSpec (List Bool) (List Bool) (List Bool) (BitString w)) Bool) :
     Game :=
-  let pkWord := encDVSPublicKey ⟨F.encode d (skS • F.generator d), F.encode d (skV • F.generator d)⟩
+  let pkWord := encDVSPublicKey ⟨F.encDesc d, F.encode d (skS • F.generator d),
+    F.encode d (skV • F.generator d)⟩
   (ProbOracleComp.runWith
     (dvsSignOrROOracle w reply (F.dvsROMSimSign n d w (F.encScalar d skV) pkWord)) D st₀).map
     Prod.fst

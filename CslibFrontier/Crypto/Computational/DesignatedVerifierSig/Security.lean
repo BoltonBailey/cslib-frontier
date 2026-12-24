@@ -87,10 +87,15 @@ theorem DiscreteLog.eufCma_dvsNativeROMScheme
 
 This module is an unregistered step extending `Cslib.Crypto.Protocols.DesignatedVerifierSig` to a
 word-level ROM scheme (`dvsNativeROMScheme`) with discrete-log EUF-CMA security and adaptive
-interactive non-transferability. Because `dvsROMVerify` is publicly verifiable (taking only
-`pkWord`, not `skV`), `dvsROMSimSign` and `advantage_dvsROMSign_simSign_le` establish statistical
-non-transferability (source-hiding) even when `skV` is exposed, rather than Strong DVS (SDVS)
-private verification, which is out of scope.
+interactive non-transferability. Every public key emitted by `dvsNativeKeyGen` embeds
+`F.encDesc (description n)` in `DVSPublicKey.descWord`, so uniform oracle-PPT word forgers in
+`ROMSignature.EUFCMA` receive the public group parameters even when `description` is not
+polynomial-time computable. Group setup is restricted to a deterministic point mass
+`PMF.pure (description n)`; randomized setups `setup : ℕ → PMF F.Desc` are out of scope because
+`dvsNativeROMScheme` fixes `d` externally. Because `dvsROMVerify` is publicly verifiable (taking
+only `pkWord`, not `skV`), `dvsROMSimSign` and `advantage_dvsROMSign_simSign_le` establish
+statistical non-transferability (source-hiding) even when `skV` is exposed, rather than Strong DVS
+(SDVS) private verification, which is out of scope.
 
 ## References
 
@@ -294,7 +299,7 @@ noncomputable def dvsForkingAdversary (F : PrimeOrderGroupFamily) {k : ℕ} {Con
   let otherPk := F.schnorrCommitBits (d, (otherSk % F.order d).bits)
   let pkS := if side then otherPk else pkU
   let pkV := if side then pkU else otherPk
-  let pkWord := encDVSPublicKey ⟨pkS, pkV⟩
+  let pkWord := encDVSPublicKey ⟨F.encDesc d, pkS, pkV⟩
   let coins ← BitString.sampleList budget
   let trs ← OracleComp.replicate (budget + budget) (dvsSimulatedTranscript F n d pkS pkV w)
   let ans₁ ← OracleComp.replicate (budget + 1) (BitString.sampleList w)
@@ -666,10 +671,11 @@ theorem eufCma_dvsNative_pointwise_le (F : PrimeOrderGroupFamily)
   cast_linarith
 
 /-- **EUF-CMA security of `dvsNativeROMScheme` under `DiscreteLog`.**
-Every uniform oracle-PPT word forger (without `skV`) against `dvsNativeROMScheme` succeeds with
-only negligible probability when `F.DiscreteLog` holds on `description`, the group description
-length is polynomially bounded, `width` is polynomial-time computable in unary, and
-`1 / 2 ^ width n` is negligible. -/
+Every uniform oracle-PPT word forger (without `skV`, receiving `F.encDesc (description n)` in
+`DVSPublicKey.descWord`) against `dvsNativeROMScheme` succeeds with only negligible probability
+when `F.DiscreteLog` holds on the deterministic setup `PMF.pure (description n)`, the group
+description length is polynomially bounded, `width` is polynomial-time computable in unary, and
+`1 / 2 ^ width n` is negligible. Randomized group setups are out of scope. -/
 theorem DiscreteLog.eufCma_dvsNativeROMScheme {F : PrimeOrderGroupFamily}
     {description : ℕ → F.Desc}
     (hDL : F.DiscreteLog fun n => PMF.pure (description n))
@@ -735,7 +741,7 @@ theorem advantage_dvsROMSign_simSign_le (n : ℕ) (d : F.Desc) (w Q : ℕ)
       (Sum.elim (fun _ => 0) (signingCost (M := List Bool) (Query := List Bool))) D Q) :
     let pkSWord := F.encode d (skS • F.generator d)
     let pkVWord := F.encode d (skV • F.generator d)
-    let pkWord := encDVSPublicKey ⟨pkSWord, pkVWord⟩
+    let pkWord := encDVSPublicKey ⟨F.encDesc d, pkSWord, pkVWord⟩
     let skWord := encDVSSecretKey ⟨F.encScalar d skS, pkSWord, pkVWord⟩
     let realOracle := dvsSignOrROOracle w reply (F.dvsROMSign n d w skWord)
     let simOracle := dvsSignOrROOracle w reply (F.dvsROMSimSign n d w (F.encScalar d skV) pkWord)

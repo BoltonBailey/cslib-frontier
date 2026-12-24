@@ -188,7 +188,7 @@ theorem eval_dvsForkPass {m k : ℕ} {Control : Type}
     (answers : Fin (savedCoinBudget c e keyC keyD n + 1) → BitString m) (default : BitString m) :
     let pkS := F.encode d y.1
     let pkV := F.encode d y.2
-    let pkWord := encDVSPublicKey ⟨pkS, pkV⟩
+    let pkWord := encDVSPublicKey ⟨F.encDesc d, pkS, pkV⟩
     ProbComp.eval (F.dvsForkPass machine c e keyC keyD d
         ⟨n, pkWord, coins, ⟨pkS, pkV, trs.map dvsTranscriptToWord,
           (List.ofFn answers).map List.ofFn⟩⟩) =
@@ -200,7 +200,7 @@ theorem eval_dvsForkPass {m k : ℕ} {Control : Type}
   dsimp only
   let pkS := F.encode d y.1
   let pkV := F.encode d y.2
-  let pkWord := encDVSPublicKey ⟨pkS, pkV⟩
+  let pkWord := encDVSPublicKey ⟨F.encDesc d, pkS, pkV⟩
   let decodeSig : List Bool → DVSCommitWord × List Bool := fun sigWord =>
     let r := F.dvsCommitWords d pkS pkV (dvsSigWordDecoder.decode sigWord)
     (⟨pkS, pkV, r.1, r.2⟩, sigWord)

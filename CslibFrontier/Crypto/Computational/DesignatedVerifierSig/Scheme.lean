@@ -36,7 +36,8 @@ defined algebraically in `CslibFrontier.Crypto.Protocols.DesignatedVerifierSig`.
   encodings (`encDVSPublicKey`, `encDVSSecretKey`, `encDVSSigWord`, `encDVSHashQuery`) and total
   polynomial-time decoders (`dvsPKDecoder`, `dvsSKDecoder`, `dvsSigWordDecoder`).
 * `Cslib.Crypto.PrimeOrderGroupFamily.dvsNativeKeyGen`, `dvsIdealKeyGen`: fair-coin `sampleExp`
-  and ideal uniform key generators producing `(encDVSPublicKey ⟨pkS, pkV⟩, encDVSSecretKey ...)`.
+  and ideal uniform key generators producing
+  `(encDVSPublicKey ⟨F.encDesc d, pkS, pkV⟩, encDVSSecretKey ...)`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.dvsROMSign`, `dvsROMSimSign`, `dvsROMVerify`: native
   signing (using `skS`), designated-verifier simulation (using `skV`), and verification against
   a shared `BitString w`-valued random oracle on `encDVSHashQuery`.
@@ -86,16 +87,19 @@ open scoped ENNReal NNReal
 
 /-! ### 1. Word structures, `enc_structure` encodings, and total decoders -/
 
-/-- Word-level DVS public key `(pkSWord, pkVWord)`. -/
+/-- Word-level DVS public key `(descWord, pkSWord, pkVWord)` carrying the encoded public group
+parameters `F.encDesc d` alongside the signer and designated-verifier public keys. -/
 @[ext] structure DVSPublicKey where
+  /-- Encoded public group parameters `F.encDesc d`. -/
+  descWord : List Bool
   /-- Encoded signer public key `pkS`. -/
   pkSWord : List Bool
   /-- Encoded designated-verifier public key `pkV`. -/
   pkVWord : List Bool
 
-/-- Encoding of `DVSPublicKey` as framed `(pkSWord, pkVWord)`. -/
+/-- Encoding of `DVSPublicKey` as framed `(descWord, pkSWord, pkVWord)`. -/
 enc_structure encDVSPublicKey : DVSPublicKey where
-  pkSWord : encBits, pkVWord : encBits
+  descWord : encBits, pkSWord : encBits, pkVWord : encBits
 
 /-- Word-level DVS signing secret key `(skSWord, pkSWord, pkVWord)`. -/
 @[ext] structure DVSSecretKey where
@@ -144,11 +148,11 @@ enc_structure encDVSHashQuery : DVSHashQuery where
 
 /-- Total polynomial-time decoder for `encDVSPublicKey`. -/
 def dvsPKDecoder : Decoder encDVSPublicKey :=
-  (Decoder.bits.pair Decoder.bits).map
-    (fun (pkS, pkV) => ⟨pkS, pkV⟩)
-    (fun pk => (pk.pkSWord, pk.pkVWord))
-    (fun ⟨_, _⟩ => rfl)
-    (fun ⟨_, _⟩ => rfl)
+  (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).map
+    (fun (desc, pkS, pkV) => ⟨desc, pkS, pkV⟩)
+    (fun pk => (pk.descWord, pk.pkSWord, pk.pkVWord))
+    (fun ⟨_, _, _⟩ => rfl)
+    (fun ⟨_, _, _⟩ => rfl)
 
 /-- Total polynomial-time decoder for `encDVSSecretKey`. -/
 def dvsSKDecoder : Decoder encDVSSecretKey :=
@@ -231,7 +235,8 @@ theorem computableInPolyTime_dvsCommitWords {α : Type} {enc : α ↪ List Bool}
 /-! ### 3. Key generation, signing, verifier simulation, and verification -/
 
 /-- Fair-coin DVS key generation at parameter `n` and description `d`: draws `skS, skV` via
-`F.sampleExp n d`, normalizes modulo `q`, and returns `(encDVSPublicKey, encDVSSecretKey)`. -/
+`F.sampleExp n d`, normalizes modulo `q`, and returns `(encDVSPublicKey, encDVSSecretKey)` with
+`F.encDesc d` embedded in `DVSPublicKey.descWord`. -/
 noncomputable def dvsNativeKeyGen (n : ℕ) (d : F.Desc) : ProbComp (List Bool × List Bool) := do
   let skS ← F.sampleExp n d
   let skV ← F.sampleExp n d
@@ -239,16 +244,17 @@ noncomputable def dvsNativeKeyGen (n : ℕ) (d : F.Desc) : ProbComp (List Bool �
   let skV' := (skV % F.order d).bits
   let pkS := F.schnorrCommitBits (d, skS')
   let pkV := F.schnorrCommitBits (d, skV')
-  return (encDVSPublicKey ⟨pkS, pkV⟩, encDVSSecretKey ⟨skS', pkS, pkV⟩)
+  return (encDVSPublicKey ⟨F.encDesc d, pkS, pkV⟩, encDVSSecretKey ⟨skS', pkS, pkV⟩)
 
 /-- Ideal uniform DVS key generation for description `d`: samples uniform `(skS, skV) : (ZMod q)²`
-and outputs the encoded `(pkWord, skWord)` pair. -/
+and outputs the encoded `(pkWord, skWord)` pair with `F.encDesc d` embedded in
+`DVSPublicKey.descWord`. -/
 @[expose] noncomputable def dvsIdealKeyGen (d : F.Desc) : PMF (List Bool × List Bool) :=
   (PMF.uniformOfFintype (ZMod (F.order d))).bind fun skS =>
     (PMF.uniformOfFintype (ZMod (F.order d))).map fun skV =>
       let pkS := F.encode d (skS • F.generator d)
       let pkV := F.encode d (skV • F.generator d)
-      (encDVSPublicKey ⟨pkS, pkV⟩, encDVSSecretKey ⟨F.encScalar d skS, pkS, pkV⟩)
+      (encDVSPublicKey ⟨F.encDesc d, pkS, pkV⟩, encDVSSecretKey ⟨F.encScalar d skS, pkS, pkV⟩)
 
 /-- Output distribution of `dvsNativeKeyGen` in terms of `F.sampleExp n d`. -/
 private theorem eval_dvsNativeKeyGen (n : ℕ) (d : F.Desc) :
@@ -257,7 +263,8 @@ private theorem eval_dvsNativeKeyGen (n : ℕ) (d : F.Desc) :
         ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map fun skV =>
           let pkS := F.encode d (skS • F.generator d)
           let pkV := F.encode d (skV • F.generator d)
-          (encDVSPublicKey ⟨pkS, pkV⟩, encDVSSecretKey ⟨F.encScalar d skS, pkS, pkV⟩) := by
+          (encDVSPublicKey ⟨F.encDesc d, pkS, pkV⟩,
+            encDVSSecretKey ⟨F.encScalar d skS, pkS, pkV⟩) := by
   have hbits (k : ℕ) : (k % F.order d).bits = F.encScalar d (k : ZMod (F.order d)) := by
     simp [encScalar, ZMod.val_natCast]
   simp only [dvsNativeKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map, PMF.map_comp,
@@ -266,6 +273,16 @@ private theorem eval_dvsNativeKeyGen (n : ℕ) (d : F.Desc) :
   rw [← PMF.bind_pure_comp]
   rfl
 
+/-- Every public key emitted by `dvsNativeKeyGen n d` embeds `F.encDesc d` in `descWord`. -/
+theorem descWord_of_mem_support_dvsNativeKeyGen {n : ℕ} {d : F.Desc}
+    {keys : List Bool × List Bool}
+    (hkeys : keys ∈ (ProbComp.eval (F.dvsNativeKeyGen n d)).support) :
+    (dvsPKDecoder.decode keys.1).descWord = F.encDesc d := by
+  rw [eval_dvsNativeKeyGen] at hkeys
+  simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hkeys
+  rcases hkeys with ⟨_, _, _, _, rfl⟩
+  rw [dvsPKDecoder.decode_enc]
+
 /-- `dvsNativeKeyGen n d` is within statistical distance `2 / 2 ^ n` of `dvsIdealKeyGen d`. -/
 theorem closeTo_dvsNativeKeyGen (n : ℕ) (d : F.Desc) :
     CloseTo (F.dvsIdealKeyGen d) (ProbComp.eval (F.dvsNativeKeyGen n d)) (2 / 2 ^ n : ℝ≥0) := by
@@ -273,11 +290,13 @@ theorem closeTo_dvsNativeKeyGen (n : ℕ) (d : F.Desc) :
   have h1 := F.closeTo_uniform_sampleExp n d
   have h2 : ∀ skS : ZMod (F.order d), CloseTo
       ((PMF.uniformOfFintype (ZMod (F.order d))).map fun skV =>
-        (encDVSPublicKey ⟨F.encode d (skS • F.generator d), F.encode d (skV • F.generator d)⟩,
+        (encDVSPublicKey ⟨F.encDesc d, F.encode d (skS • F.generator d),
+            F.encode d (skV • F.generator d)⟩,
           encDVSSecretKey ⟨F.encScalar d skS, F.encode d (skS • F.generator d),
             F.encode d (skV • F.generator d)⟩))
       (((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map fun skV =>
-        (encDVSPublicKey ⟨F.encode d (skS • F.generator d), F.encode d (skV • F.generator d)⟩,
+        (encDVSPublicKey ⟨F.encDesc d, F.encode d (skS • F.generator d),
+            F.encode d (skV • F.generator d)⟩,
           encDVSSecretKey ⟨F.encScalar d skS, F.encode d (skS • F.generator d),
             F.encode d (skV • F.generator d)⟩))
       (1 / 2 ^ n : ℝ≥0) := fun skS => h1.map _
@@ -754,9 +773,9 @@ theorem dvsROMSimSign_correct (n : ℕ) (d : F.Desc) (w : ℕ) (pkS : F.Carrier 
       (fun (q : Unit × List Bool) st => (oracle (BitString w) q.2 st).map (Prod.map List.ofFn id))
       (do
         let sig ← F.dvsROMSimSign n d w (F.encScalar d skV)
-          (encDVSPublicKey ⟨F.encode d pkS, F.encode d (skV • F.generator d)⟩) msg
+          (encDVSPublicKey ⟨F.encDesc d, F.encode d pkS, F.encode d (skV • F.generator d)⟩) msg
         F.dvsROMVerify d w
-          (encDVSPublicKey ⟨F.encode d pkS, F.encode d (skV • F.generator d)⟩) msg sig)
+          (encDVSPublicKey ⟨F.encDesc d, F.encode d pkS, F.encode d (skV • F.generator d)⟩) msg sig)
       state).bind (fun res => PMF.pure res.1) true = 1 := by
   rw [ProbOracleComp.runWith_bind, runWith_dvsROMSimSign]
   simp only [PMF.bind_bind]
@@ -808,12 +827,13 @@ theorem runWith_dvsSign_ideal_eq_simSign_ideal (d : F.Desc) (w : ℕ)
       ((PMF.uniformOfFintype (Rand (F.order d))).bind fun rand =>
         OracleComp.runWith reply
           (F.dvsSimSignIdeal d w (F.encScalar d skV)
-            (encDVSPublicKey ⟨F.encode d (skS • F.generator d), F.encode d (skV • F.generator d)⟩)
+            (encDVSPublicKey ⟨F.encDesc d, F.encode d (skS • F.generator d),
+              F.encode d (skV • F.generator d)⟩)
             msg rand) state) := by
   let pkSWord := F.encode d (skS • F.generator d)
   let pkVWord := F.encode d (skV • F.generator d)
   let skWord := encDVSSecretKey ⟨F.encScalar d skS, pkSWord, pkVWord⟩
-  let pkWord := encDVSPublicKey ⟨pkSWord, pkVWord⟩
+  let pkWord := encDVSPublicKey ⟨F.encDesc d, pkSWord, pkVWord⟩
   let eL : (ZMod (F.order d) × ZMod (F.order d)) × ZMod (F.order d) ≃ Rand (F.order d) :=
     { toFun := fun ((r₁, r₂), cSim) => ⟨r₁, cSim, r₂ + cSim * skV⟩
       invFun := fun rand => ((rand.r, rand.sSim - rand.cSim * skV), rand.cSim)
@@ -884,7 +904,7 @@ theorem closeTo_runWith_dvsROMSign_dvsROMSimSign (n : ℕ) (d : F.Desc) (w : ℕ
       (ProbOracleComp.runWith
         (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
         (F.dvsROMSimSign n d w (F.encScalar d skV)
-          (encDVSPublicKey ⟨F.encode d (skS • F.generator d),
+          (encDVSPublicKey ⟨F.encDesc d, F.encode d (skS • F.generator d),
             F.encode d (skV • F.generator d)⟩) msg) state)
       (6 / 2 ^ n : ℝ≥0) := by
   rw [F.runWith_dvsROMSign n d w (PMF.pure ([], [])), F.runWith_dvsROMSimSign]
@@ -904,12 +924,12 @@ theorem closeTo_runWith_dvsROMSign_dvsROMSimSign (n : ℕ) (d : F.Desc) (w : ℕ
       ((PMF.uniformOfFintype (Rand (F.order d))).bind fun rand =>
         OracleComp.runWith reply
           (F.dvsSimSignIdeal d w (F.encScalar d skV)
-            (encDVSPublicKey ⟨F.encode d (skS • F.generator d),
+            (encDVSPublicKey ⟨F.encDesc d, F.encode d (skS • F.generator d),
               F.encode d (skV • F.generator d)⟩) msg rand) state)
       ((F.dvsSampledRand n d).bind fun rand =>
         OracleComp.runWith reply
           (F.dvsSimSignIdeal d w (F.encScalar d skV)
-            (encDVSPublicKey ⟨F.encode d (skS • F.generator d),
+            (encDVSPublicKey ⟨F.encDesc d, F.encode d (skS • F.generator d),
               F.encode d (skV • F.generator d)⟩) msg rand) state)
       (3 / 2 ^ n : ℝ≥0) := (F.closeTo_dvsSampledRand n d).bind_left _
   rw [← F.runWith_dvsSign_ideal_eq_simSign_ideal d w skS skV msg reply state] at hR
@@ -1094,7 +1114,7 @@ prefix via `Prod.snd`, and the forged signature word is paired with its decoded 
   forge y coins :=
     let pkSWord := F.encode d y.1
     let pkVWord := F.encode d y.2
-    let raw := A.forge (encDVSPublicKey ⟨pkSWord, pkVWord⟩) coins
+    let raw := A.forge (encDVSPublicKey ⟨F.encDesc d, pkSWord, pkVWord⟩) coins
     Prod.map id (fun sigWord =>
       let r := F.dvsCommitWords d pkSWord pkVWord (dvsSigWordDecoder.decode sigWord)
       (⟨pkSWord, pkVWord, r.1, r.2⟩, sigWord)) <$>
@@ -1118,7 +1138,7 @@ theorem callBounded_dvsDecodedForger (d : F.Desc) {Digest : Type}
     cases q with
     | inl _ => exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
     | inr _ => exact OracleComp.IsCostBounded.query _
-  let pk := encDVSPublicKey ⟨F.encode d y.1, F.encode d y.2⟩
+  let pk := encDVSPublicKey ⟨F.encDesc d, F.encode d y.1, F.encode d y.2⟩
   exact ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr
       (OracleComp.IsCostBounded.interpret (hroute signingCost) (hA pk coins).1),
     (OracleComp.isCostBounded_map_iff _ _ _).mpr
@@ -1132,7 +1152,7 @@ theorem eufCmaGame_dvsEncoded_eq_wordROMScheme (d : F.Desc) (w : ℕ)
       eufCmaGame (F.dvsWordROMScheme d w) (F.dvsDecodedForger d A) := by
   have hkg : (F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d) (PMF.uniformOfFintype _)).keyGen =
       (F.dvsWordROMScheme d w).keyGen.map fun (y, skS, _) =>
-        (encDVSPublicKey ⟨F.encode d y.1, F.encode d y.2⟩,
+        (encDVSPublicKey ⟨F.encDesc d, F.encode d y.1, F.encode d y.2⟩,
           encDVSSecretKey ⟨F.encScalar d skS, F.encode d y.1, F.encode d y.2⟩) := by
     simp only [dvsEncodedROMScheme, dvsIdealKeyGen, dvsWordROMScheme, fiatShamir,
       dvsIdealWitnessKeyGen, PMF.map_bind, PMF.map_comp, Function.comp_def]
@@ -1153,7 +1173,8 @@ theorem eufCmaGame_dvsEncoded_eq_wordROMScheme (d : F.Desc) (w : ℕ)
       (OracleComp.runWith
         (handler (F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d) (PMF.uniformOfFintype _))
           (encDVSSecretKey ⟨F.encScalar d skS, F.encode d y.1, F.encode d y.2⟩))
-        (A.forge (encDVSPublicKey ⟨F.encode d y.1, F.encode d y.2⟩) coins) ([], [])).map
+        (A.forge (encDVSPublicKey ⟨F.encDesc d, F.encode d y.1, F.encode d y.2⟩) coins)
+          ([], [])).map
         (Prod.map (Prod.map id fun sigWord =>
           let r := F.dvsCommitWords d (F.encode d y.1) (F.encode d y.2)
             (dvsSigWordDecoder.decode sigWord)
