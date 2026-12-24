@@ -155,7 +155,7 @@ theorem dotProduct_query_eq_epochAnswer {B d' m_col d : ℕ} (q p : ℕ)
 
 /-- Rounding one SimplePIR row: switching `(h, a)` from modulus `q` to `q'` keeps the phase under
 the integer secret `epochSecret s k` within `(1 + ‖s‖₁) / 2` of the scaled integer phase `e`. -/
-private theorem roundRow_phase {d q q' : ℕ} (hq : 0 < q) (hq' : 0 < q') (s_int : Negacyclic ℤ d)
+private theorem roundRow_phase {d q q' : ℕ} (hq : 0 < q) (s_int : Negacyclic ℤ d)
     (k : Fin d) (h : Fin d → ZMod q) (a : ZMod q) (e : ℤ)
     (he : (e : ZMod q) = a - h ⬝ᵥ epochSecret (castPoly (q := q) s_int) k) :
     ∃ e' : ℤ, ZMod.modulusSwitch q' a - (fun t => ZMod.modulusSwitch q' (h t)) ⬝ᵥ
@@ -169,7 +169,7 @@ private theorem roundRow_phase {d q q' : ℕ} (hq : 0 < q) (hq' : 0 < q') (s_int
       innerPoly (fun t (_ : Fin 1) => v t) (fun t l => (s t l : ZMod n)) 0 =
         v ⬝ᵥ epochSecret (castPoly (q := n) s_int) k := by
     simp [innerPoly, negacyclicMul, rotMatrix, Matrix.mulVec, dotProduct, s, hcast]
-  obtain ⟨e', hph, hbd, -⟩ := exists_moduleLWEModulusSwitch_phase_of_intCast (p := q') hq hq'
+  obtain ⟨e', hph, hbd, -⟩ := exists_moduleLWEModulusSwitch_phase_of_intCast (p := q') hq
     ((fun t _ => h t, fun _ => a) : ModuleLWECiphertext d 1 q) s (fun _ => e) (by
       funext l
       obtain rfl : l = 0 := Subsingleton.elim _ _
@@ -221,7 +221,7 @@ theorem hintRounding_error_le {B d' m_col d r q p B_De : ℕ} [NeZero q]
   have hlift : ∀ b i, ∃ e' : ℤ, ans' b i - H' b i ⬝ᵥ epochSecret s_q' k = (e' : ZMod q') ∧
       |(e' : ℚ) - Δ' * (D b i j).val - (∑ c : Fin m_col, ((D b i c).val : ℤ) * e_k c : ℚ) / 2 ^ r|
         ≤ (1 + ∑ t : Fin d, (|s_int.coeffs t| : ℚ)) / 2 := fun b i => by
-    obtain ⟨e', hmod, hbd⟩ := roundRow_phase (q' := q') hq_pos hq'_pos s_int k (H b i)
+    obtain ⟨e', hmod, hbd⟩ := roundRow_phase (q' := q') hq_pos s_int k (H b i)
       (epochAnswer q p s_int D H e_k j k b i)
       (∑ c : Fin m_col, ((D b i c).val : ℤ) * e_k c + 2 ^ r * Δ' * (D b i j).val)
       (by

@@ -330,7 +330,7 @@ theorem circuitBootstrap_modSwitch_lt_d {n d q B_in : ℕ} [NeZero d]
     cases bit <;> simp only [sign, μ_q, Bool.false_eq_true, ↓reduceIte, one_mul, neg_mul,
       Int.cast_add, Int.cast_neg, Int.cast_natCast]
   obtain ⟨μ_ms, hms_ph, hms_bd⟩ :=
-    phase_lweModSwitch_error_le hq (Nat.mul_pos two_pos hd) s_in ct μ_q hcast
+    phase_lweModSwitch_error_le hq s_in ct μ_q hcast
   have hZ : |2 * (q : ℤ) * μ_ms - 4 * (d : ℤ) * μ_q| ≤ (q : ℤ) * (1 + BitString.weight s_in) := by
     have hq0 : (q : ℚ) ≠ 0 := by positivity
     have hq2 : (0 : ℚ) < 2 * q := by positivity

@@ -252,37 +252,29 @@ theorem rescale_phase_error_le {d q q' : ℕ} [NeZero q] (hd : d ≠ 0)
       (∀ j : Fin (d / 2),
         ‖canonicalEmbed d hd (mapPoly Complex.ofRealHom e_rs) j‖ ≤
           (d : ℝ) * ((1 + ∑ l : Fin d, |(s.coeffs l : ℝ)|) / 2)) := by
-  by_cases hq' : q' = 0
-  · subst hq'
-    have h0 (p : Negacyclic (ZMod q) d) :
-        Negacyclic.ofCoeffs (fun i => ZMod.modulusSwitch 0 (p.coeffs i)) = 0 :=
-      Negacyclic.ext (funext fun i => by simp [ZMod.modulusSwitch])
-    have hnn : 0 ≤ (1 + ∑ l : Fin d, |(s.coeffs l : ℝ)|) / 2 := by positivity
-    exact ⟨0, 0, by simp [Ciphertext.phase, rescale, h0], by simp, fun _ => by simpa using hnn,
-      fun _ => by simpa using mul_nonneg (Nat.cast_nonneg d) hnn⟩
-  · have hc {q₀} (p : Negacyclic ℤ d) :
-        (castPoly (q := q₀) p).coeffs = fun l => (p.coeffs l : ZMod q₀) :=
-      funext fun _ => by simp [castPoly]
-    obtain ⟨e', he'_ph, he'_near, _⟩ := exists_moduleLWEModulusSwitch_phase_of_intCast
-      (NeZero.pos q) (Nat.pos_of_ne_zero hq') (fun _ : Fin 1 => ct.mask.coeffs, ct.body.coeffs)
-      (fun _ : Fin 1 => s.coeffs) v.coeffs (funext fun i => by
-        simpa only [Ciphertext.phase, Negacyclic.coeffs_sub, Negacyclic.coeffs_mul, Pi.sub_apply,
-          hc, innerPoly, Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton] using
-          congrArg (fun p : Negacyclic (ZMod q) d => p.coeffs i) hph.symm)
-    let e_rs : Negacyclic ℝ d := mapPoly (Int.castRingHom ℝ) (Negacyclic.ofCoeffs e') -
-      ((q' : ℝ) / (q : ℝ)) • mapPoly (Int.castRingHom ℝ) v
-    have he_coeff (i : Fin d) : |e_rs.coeffs i| ≤ (1 + ∑ l : Fin d, |(s.coeffs l : ℝ)|) / 2 := by
-      have hq := he'_near i
-      simp only [Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton] at hq
-      rw [show e_rs.coeffs i = (((e' i : ℚ) - (q' : ℚ) / (q : ℚ) * (v.coeffs i : ℚ) : ℚ) : ℝ)
-        by simp [e_rs], ← Rat.cast_abs]
-      exact_mod_cast hq
-    refine ⟨Negacyclic.ofCoeffs e', e_rs, Negacyclic.ext (funext fun i => by
-      simpa only [moduleLWEModulusSwitch, rescale, Ciphertext.phase, Negacyclic.coeffs_sub,
-        Negacyclic.coeffs_mul, Pi.sub_apply, hc, innerPoly, Finset.univ_unique,
-        Fin.default_eq_zero, Finset.sum_singleton] using congrFun he'_ph i),
-      by simp [e_rs], he_coeff,
-      fun j => norm_canonicalEmbed_le d hd _ (fun k => by simpa using he_coeff k) j⟩
+  have hc {q₀} (p : Negacyclic ℤ d) :
+      (castPoly (q := q₀) p).coeffs = fun l => (p.coeffs l : ZMod q₀) :=
+    funext fun _ => by simp [castPoly]
+  obtain ⟨e', he'_ph, he'_near, _⟩ := exists_moduleLWEModulusSwitch_phase_of_intCast
+    (p := q') (NeZero.pos q) (fun _ : Fin 1 => ct.mask.coeffs, ct.body.coeffs)
+    (fun _ : Fin 1 => s.coeffs) v.coeffs (funext fun i => by
+      simpa only [Ciphertext.phase, Negacyclic.coeffs_sub, Negacyclic.coeffs_mul, Pi.sub_apply,
+        hc, innerPoly, Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton] using
+        congrArg (fun p : Negacyclic (ZMod q) d => p.coeffs i) hph.symm)
+  let e_rs : Negacyclic ℝ d := mapPoly (Int.castRingHom ℝ) (Negacyclic.ofCoeffs e') -
+    ((q' : ℝ) / (q : ℝ)) • mapPoly (Int.castRingHom ℝ) v
+  have he_coeff (i : Fin d) : |e_rs.coeffs i| ≤ (1 + ∑ l : Fin d, |(s.coeffs l : ℝ)|) / 2 := by
+    have hq := he'_near i
+    simp only [Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton] at hq
+    rw [show e_rs.coeffs i = (((e' i : ℚ) - (q' : ℚ) / (q : ℚ) * (v.coeffs i : ℚ) : ℚ) : ℝ)
+      by simp [e_rs], ← Rat.cast_abs]
+    exact_mod_cast hq
+  refine ⟨Negacyclic.ofCoeffs e', e_rs, Negacyclic.ext (funext fun i => by
+    simpa only [moduleLWEModulusSwitch, rescale, Ciphertext.phase, Negacyclic.coeffs_sub,
+      Negacyclic.coeffs_mul, Pi.sub_apply, hc, innerPoly, Finset.univ_unique,
+      Fin.default_eq_zero, Finset.sum_singleton] using congrFun he'_ph i),
+    by simp [e_rs], he_coeff,
+    fun j => norm_canonicalEmbed_le d hd _ (fun k => by simpa using he_coeff k) j⟩
 
 /-- CKKS cyclic 1-slot homomorphic rotation via `automorphKeySwitch` with `k = 5`. -/
 def rotate {d q : ℕ} (b ℓ : ℕ)

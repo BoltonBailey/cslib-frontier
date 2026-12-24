@@ -1037,7 +1037,7 @@ private theorem pbs_modSwitch_lut_eq {d q n : ℕ} [NeZero d] [NeZero q]
           (binarySecret (2 * d) s_in) = (μ_ms : ZMod (2 * d)) ∧
       f (μ_ms : ZMod (2 * d)) = f m := by
   obtain ⟨μ_ms, hms_ph, hms_bd⟩ :=
-    phase_lweModSwitch_error_le (NeZero.pos q) (Nat.mul_pos Nat.two_pos (NeZero.pos d)) s_in
+    phase_lweModSwitch_error_le (NeZero.pos q) s_in
       (lweEncrypt (binarySecret q s_in) a_in ↑(↑m.val * ↑(q / (2 * d)) + e_in))
       ((m.val : ℤ) * (q / (2 * d) : ℕ) + e_in) (phase_lweEncrypt _ _ _)
   refine ⟨μ_ms, hms_ph, ?_⟩

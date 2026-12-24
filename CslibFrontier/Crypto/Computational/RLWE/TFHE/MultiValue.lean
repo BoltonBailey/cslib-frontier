@@ -259,7 +259,7 @@ extracts and key-switches each output. Under direct call-by-value evaluation, sa
 
 /-- Phase and noise bound for the single shared `mvBlindRotate`, returning one mod-switched integer
 phase `μ_ms` and one blind-rotation noise polynomial `e_br`. -/
-theorem mvBlindRotate_phase {d q ℓ n : ℕ} [NeZero d] [NeZero q] (b_g B_rgsw : ℕ)
+theorem mvBlindRotate_phase {d q ℓ n : ℕ} [NeZero q] (b_g B_rgsw : ℕ)
     (hq_g : q ≤ 2 ^ (ℓ * b_g)) (S : Negacyclic (ZMod q) d) (s_in : Fin n → Bool)
     (bk : Fin n → RGSWCiphertext d q ℓ) (e₀ e₁ : Fin n → Fin ℓ → Negacyclic ℤ d)
     (hbk : IsBootstrappingKey b_g S s_in bk e₀ e₁)
@@ -274,8 +274,7 @@ theorem mvBlindRotate_phase {d q ℓ n : ℕ} [NeZero d] [NeZero q] (b_g B_rgsw 
         negacyclicMonomial (2 * d - (μ_ms : ZMod (2 * d)).val) * mvInitPoly d q scale +
           castPoly e_br ∧
       ∀ i : Fin d, |e_br.coeffs i| ≤ n * (2 * ℓ * d * (2 ^ b_g - 1 : ℕ) * B_rgsw) := by
-  obtain ⟨μ_ms, hms_ph, hms_bd⟩ := phase_lweModSwitch_error_le (NeZero.pos q)
-    (Nat.mul_pos two_pos (NeZero.pos d)) s_in ct_in μ_q hct
+  obtain ⟨μ_ms, hms_ph, hms_bd⟩ := phase_lweModSwitch_error_le (NeZero.pos q) s_in ct_in μ_q hct
   set ct_ms := lweModSwitch (2 * d) ct_in
   obtain ⟨e_br, hbr_ph, hbr_bd⟩ := phase_blindRotate b_g B_rgsw hq_g S s_in bk e₀ e₁ hbk he₀ he₁
     ct_ms.mask ct_ms.body (mvInitPoly d q scale)

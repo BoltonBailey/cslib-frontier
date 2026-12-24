@@ -229,7 +229,7 @@ private theorem signLUT_modSwitch_eq {d n q : ℕ} (hq8 : 8 ∣ q)
   have : NeZero (2 * d) := ⟨by omega⟩
   obtain ⟨Δ, hΔ⟩ := hq8
   rw [show q / 8 = Δ by omega] at hct
-  obtain ⟨μ, hμ_ph, hμ⟩ := phase_lweModSwitch_error_le hq (by omega : 0 < 2 * d) s ct _ hct
+  obtain ⟨μ, hμ_ph, hμ⟩ := phase_lweModSwitch_error_le hq s ct _ hct
   rw [hμ_ph]
   -- Clearing denominators in `hμ` places `4 * μ` within `rad * d` of `k * d`.
   have hwin : |4 * μ - (k : ℤ) * d| < (rad : ℤ) * d := by

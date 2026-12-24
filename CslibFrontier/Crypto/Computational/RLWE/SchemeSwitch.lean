@@ -500,8 +500,8 @@ theorem lweEvalLUT_phase_and_error_le {d q ℓ_g ℓ_ks n : ℕ} [NeZero d] [NeZ
       Int.cast_sub]
   have hks_bd : |(e_ks : ℝ)| ≤ ((d * ℓ_ks * (2 ^ b_ks - 1 : ℕ) * B_lweks : ℕ) : ℝ) := by
     exact_mod_cast abs_lweKSNoise_le b_ks B_lweks ct.mask e_ksk he_ksk
-  obtain ⟨μ_ms, hms_ph, hms_bd⟩ := phase_lweModSwitch_error_le (NeZero.pos q)
-    (Nat.mul_pos two_pos (NeZero.pos d)) s_in ct_in (μ_q - e_ks) hks_ph
+  obtain ⟨μ_ms, hms_ph, hms_bd⟩ :=
+    phase_lweModSwitch_error_le (NeZero.pos q) s_in ct_in (μ_q - e_ks) hks_ph
   have hms_real : |(μ_ms : ℝ) - (2 * d : ℝ) / q * ((μ_q : ℝ) - (e_ks : ℝ))| ≤
       (1 + (BitString.weight s_in : ℝ)) / 2 := by
     have hq_cast : ((μ_ms : ℚ) - (2 * d : ℚ) / q * ((μ_q - e_ks : ℤ) : ℚ)) =

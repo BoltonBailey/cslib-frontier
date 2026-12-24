@@ -36,9 +36,10 @@ public section
 namespace Cslib.Crypto
 
 /-- Construct a bounded target error relative to the target message encoding. The scale mismatch
-between the two integer message locations is explicit; neither modulus is assumed even. -/
+between the two integer message locations is explicit; neither modulus is assumed even, and any
+target modulus `p : ℕ` (including `p = 0`) is covered. -/
 theorem exists_moduleLWEModulusSwitch_error {k n q p Bq Bp : ℕ}
-    (hq : 0 < q) (hp : 0 < p) (ct : ModuleLWECiphertext k n q)
+    (hq : 0 < q) (ct : ModuleLWECiphertext k n q)
     (s : Fin k → Fin n → ℤ) (m : Fin n → Bool) (err : Fin n → ℤ)
     (hphase : ct.2 - innerPoly ct.1 (fun j i => (s j i : ZMod q)) =
       encodePolyMsg q m + fun i => (err i : ZMod q))
@@ -60,7 +61,7 @@ theorem exists_moduleLWEModulusSwitch_error {k n q p Bq Bp : ℕ}
     simp only [e, a, Pi.add_apply, Int.cast_add, encodePolyMsg]
     split_ifs <;> simp only [Int.cast_natCast, Int.cast_zero]
   obtain ⟨e', hphase', hnear, _⟩ :=
-    exists_moduleLWEModulusSwitch_phase_of_intCast hq hp ct s e he
+    exists_moduleLWEModulusSwitch_phase_of_intCast hq ct s e he
   let err' : Fin n → ℤ := e' - b
   refine ⟨err', ?_, ?_⟩
   · rw [hphase']
@@ -110,7 +111,7 @@ theorem moduleLWEDecrypt_modulusSwitch_eq {k n q p Bq Bp : ℕ}
       |(p : ℚ) / q * (q / 2 : ℕ) - (p / 2 : ℕ)| ≤ Bp) :
     moduleLWEDecrypt (fun j i => (s j i : ZMod p)) (moduleLWEModulusSwitch p ct) = m := by
   obtain ⟨err', hphase', herr'⟩ := exists_moduleLWEModulusSwitch_error
-    hq (by omega) ct s m err hphase herr hbudget
+    hq ct s m err hphase herr hbudget
   rw [moduleLWEDecrypt, hphase']
   exact decodePolyMsg_encodePolyMsg_add_noise_of_abs_le hp m herr'
 

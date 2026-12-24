@@ -300,8 +300,8 @@ theorem fullDomainPBS_correct {n d q ℓ_br ℓ_ks ℓ_pf : ℕ} [NeZero d]
         f m + (e_out : ZMod q) ∧
       |e_out| ≤ (fullDomainPBSNoiseBound
         n d b_br ℓ_br B_br B_S b_ks ℓ_ks B_ks b_pf ℓ_pf B_pf b_out ℓ_out : ℕ) := by
-  obtain ⟨μ_ms, hms_ph, hms_bd⟩ := phase_lweModSwitch_error_le hq_odd.pos
-    (Nat.mul_pos two_pos (NeZero.pos d)) s_in ct μ_q hct
+  obtain ⟨μ_ms, hms_ph, hms_bd⟩ :=
+    phase_lweModSwitch_error_le (q' := 2 * d) hq_odd.pos s_in ct μ_q hct
   obtain ⟨e_out, hph, hbd⟩ := fullDomainPBS_phase b_br b_ks b_pf b_out ℓ_out B_br B_S B_ks B_pf
     hq_odd hq_br hq_ks hq_pf hq_out s_in S hS cbk e_br0 e_br1 em0 em1 eb0 eb1 hcbk he_br0 he_br1
     hem0 heb0 hem1 heb1 ksk e_ksk hksk he_ksk f ct hmargin

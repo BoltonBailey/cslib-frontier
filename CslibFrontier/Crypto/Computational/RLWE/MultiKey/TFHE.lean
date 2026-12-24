@@ -470,8 +470,8 @@ theorem mkPBS_correct {k d q ℓ n b B_s B_r B_b B_d B_f : ℕ}
     exact Fintype.sum_equiv finProdFinEquiv.symm _ _ fun _ => rfl
   let ct_flat : TFHE.LWECiphertext (k * n) q :=
     ⟨fun t => a_lwe (finProdFinEquiv.symm t).1 (finProdFinEquiv.symm t).2, b_lwe⟩
-  obtain ⟨μ_ms, hms_ph, hms_bd⟩ := TFHE.phase_lweModSwitch_error_le (NeZero.pos q)
-    (Nat.mul_pos two_pos (NeZero.pos d)) s_flat ct_flat μ_q (by
+  obtain ⟨μ_ms, hms_ph, hms_bd⟩ := TFHE.phase_lweModSwitch_error_le (q' := 2 * d) (NeZero.pos q)
+    s_flat ct_flat μ_q (by
       simpa only [TFHE.LWECiphertext.phase, ct_flat, hflat_dot, mkLWEPhase] using hct)
   have hwt : BitString.weight s_flat = ∑ i, BitString.weight (s_in i) := by
     simp only [BitString.weight_eq_sum_toNat, s_flat]
