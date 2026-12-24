@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
-import Mathlib.Algebra.Order.Group.Int
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Set.Finite.Lemmas
 
@@ -213,10 +212,10 @@ private theorem le_walkWeight (tri : ∀ i j k, D i j ≤ D i k + D k j)
     (hp : (distanceGraph E).IsWalk (fun _ => True) i j p) (hij : i ≠ j) :
     D i j ≤ ((distanceGraph E).walkWeight p : G) := by
   classical
-  have := le_walkWeight_of_triangle (d := fun i j => if i = j then 0 else D i j) (by simp)
-    (fun i j => ?_) (triangle_zero_diag tri) hp
-  · simpa [hij] using this
-  · split_ifs with h
+  have := (isDistanceMatrix_zeroDiag tri).le_walkWeight (fun i j => ?_) hp
+  · simpa [zeroDiag, hij] using this
+  · unfold zeroDiag
+    split_ifs with h
     · subst h
       have := isFeasiblePotential_distanceGraph_iff.mp hs i i
       refine WithTop.le_of_add_le_add_left (WithTop.coe_ne_top (a := s i)) ?_

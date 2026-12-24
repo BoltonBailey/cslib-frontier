@@ -25,6 +25,7 @@ in `O(n M)` for `n` time-points and numbers of the network up to `M` (`fw_bound`
 namespace Cslib.Algorithms.WordRAM.EntryRemoval
 open Cslib.Algorithms.TemporalNetworks
 open Cslib.WordRAM.Signed (encode)
+open Cslib.Algorithms.ShortestPaths (zeroDiag)
 open Cslib.Algorithms.WordRAM.BellmanFord (encodeDist encodeDist_top encodeDist_coe)
 
 variable {n m : ℕ}
@@ -114,9 +115,6 @@ theorem fw_succ (E : Fin n → Fin n → WithTop ℤ) {k : ℕ} (hk : k < n) :
 private theorem fw_all (E : Fin n → Fin n → WithTop ℤ) :
     fw E n = (List.finRange n).foldl relax E := by
   unfold fw; rw [List.take_of_length_le (by simp)]
-
-/-- `E` with zeros on the diagonal. -/
-def zeroDiag (E : Fin n → Fin n → WithTop ℤ) (x y : Fin n) : WithTop ℤ := if x = y then 0 else E x y
 
 private theorem relax_nonneg {E : Fin n → Fin n → WithTop ℤ} (h : ∀ x y, 0 ≤ E x y)
     (k x y : Fin n) : 0 ≤ relax E k x y := le_min (h x y) (add_nonneg (h x k) (h k y))

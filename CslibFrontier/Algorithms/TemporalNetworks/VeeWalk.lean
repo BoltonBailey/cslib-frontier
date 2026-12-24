@@ -22,8 +22,6 @@ alike.
 ## Main definitions
 
 * `VeeWalk.Walk`, `VeeWalk.Vee`: walks and vee-paths, with their weights.
-* `VeeWalk.IsRef`: what is needed of distances. They are not tied to one matrix, because the same
-  distances are used for several.
 * `VeeWalk.HasVees`: every finite distance is reached by a vee-path. If `d` holds the shortest
   distances of `C`, this is `HasVeePaths C`, for walks given by their weights.
 
@@ -37,7 +35,8 @@ alike.
 * `VeeWalk.HasVees.of_not_hasVees`: otherwise the entry is a shortest path, and the only vee-path.
 * `VeeWalk.Vee.transfer`: how much longer a vee-path gets if the negative entries into one
   time-point and the nonnegative ones out of it do.
-* `VeeWalk.isDispatchable_of_hasVees`, `VeeWalk.exists_ref`: the connection with dispatchability.
+* `VeeWalk.isDispatchable_of_hasVees`, `VeeWalk.exists_isDistanceMatrix`: the connection with
+  dispatchability.
 
 ## References
 
@@ -48,6 +47,8 @@ alike.
 public section
 
 namespace Cslib.Algorithms.TemporalNetworks.VeeWalk
+
+open ShortestPaths
 
 variable {V G : Type*} [AddCommGroup G] [LinearOrder G]
 
@@ -63,11 +64,6 @@ inductive Walk (C : V → V → WithTop G) (R : G → Prop) : V → V → G → 
 @[expose] def Vee (C : V → V → WithTop G) (x y : V) (w : G) : Prop :=
   ∃ z a b, Walk C (· < 0) x z a ∧ Walk (fun i j => C j i) (0 ≤ ·) y z b ∧ a + b ≤ w
 
-/-- What is needed of shortest distances: `0` on the diagonal and the triangle inequality. -/
-structure IsRef (d : V → V → WithTop G) : Prop where
-  self : ∀ i, d i i = 0
-  tri : ∀ i j k, d i j ≤ d i k + d k j
-
 /-- Every finite distance is reached by a vee-path of at most that weight. If the distances are
 below `C`, the weight is the same. -/
 @[expose] def HasVees (C d : V → V → WithTop G) : Prop := ∀ x y w, d x y = (w : G) → Vee C x y w
@@ -82,25 +78,8 @@ theorem Walk.append (h₁ : Walk C R x z a) (h₂ : Walk C R z y b) : Walk C R x
   | nil => simpa using h₂
   | cons hc hR _ ih => rw [add_assoc]; exact .cons hc hR (ih h₂)
 
-omit [IsOrderedAddMonoid G] in
-/-- Distances read backwards are distances. -/
-private theorem IsRef.flip (hd : IsRef d) : IsRef fun i j => d j i :=
-  ⟨hd.self, fun i j k => (hd.tri j i k).trans_eq (add_comm _ _)⟩
-
-/-- The triangle inequality for bounds. -/
-theorem IsRef.le_add (hd : IsRef d) (h₁ : d x z ≤ (a : WithTop G))
-    (h₂ : d z y ≤ (b : WithTop G)) : d x y ≤ ((a + b : G) : WithTop G) :=
-  (hd.tri x y z).trans (by rw [WithTop.coe_add]; exact add_le_add h₁ h₂)
-
-/-- There is no negative way back. -/
-theorem IsRef.nonneg_add (hd : IsRef d) (h₁ : d x y ≤ (a : WithTop G))
-    (h₂ : d y x ≤ (b : WithTop G)) : 0 ≤ a + b := by
-  have := hd.le_add h₁ h₂
-  rw [hd.self] at this
-  exact_mod_cast this
-
 /-- No walk is shorter than the distance. -/
-theorem Walk.le (h : Walk C R x y w) (hd : IsRef d) (hC : ∀ i j, d i j ≤ C i j) :
+theorem Walk.le (h : Walk C R x y w) (hd : IsDistanceMatrix d) (hC : ∀ i j, d i j ≤ C i j) :
     d x y ≤ (w : WithTop G) := by
   induction h with
   | nil => simp [hd.self]
@@ -121,11 +100,6 @@ theorem Walk.unflip (h : Walk (fun i j => C j i) R y x w) : Walk C R x y w := by
     have := ih.append (.cons hc hR (.nil _))
     rwa [add_zero, add_comm] at this
 
-/-- The differences of the times of a schedule are distances. -/
-theorem isRef_sub (s : V → G) : IsRef fun i j => ((s j - s i : G) : WithTop G) where
-  self i := by simp
-  tri i j k := by exact_mod_cast (by grind : s j - s i ≤ s k - s i + (s j - s k))
-
 /-- A walk of nonnegative arcs has nonnegative weight. -/
 theorem Walk.nonneg (h : Walk C (0 ≤ ·) x y w) : 0 ≤ w := by
   induction h with
@@ -133,7 +107,8 @@ theorem Walk.nonneg (h : Walk C (0 ≤ ·) x y w) : 0 ≤ w := by
   | cons _ hR _ ih => exact add_nonneg hR ih
 
 /-- A shortest walk stays a walk if entries get smaller, but not less than the distances. -/
-private theorem Walk.mono (h : Walk C R x y w) (hd : IsRef d) (hC : ∀ i j, C' i j ≤ C i j)
+private theorem Walk.mono (h : Walk C R x y w) (hd : IsDistanceMatrix d)
+    (hC : ∀ i j, C' i j ≤ C i j)
     (hC' : ∀ i j, d i j ≤ C' i j) (hw : (w : WithTop G) ≤ d x y) : Walk C' R x y w := by
   induction h with
   | nil => exact .nil _
@@ -147,7 +122,7 @@ private theorem Walk.mono (h : Walk C R x y w) (hd : IsRef d) (hC : ∀ i j, C' 
     exact .cons hu hR (ih (by rw [hv]; exact_mod_cast (by grind : w ≤ v)))
 
 /-- A walk avoids an arc, or it can be cut at its first and last use of it. -/
-private theorem Walk.cut (h : Walk C R x y w) (hc : C i j = c) (hd : IsRef d)
+private theorem Walk.cut (h : Walk C R x y w) (hc : C i j = c) (hd : IsDistanceMatrix d)
     (hC : ∀ i j, d i j ≤ C i j) (hC' : ∀ x y, ¬ (x = i ∧ y = j) → C' x y = C x y)
     (hdC' : ∀ i j, d i j ≤ C' i j) :
     Walk C' R x y w ∨ R c ∧ ∃ a b, Walk C' R x i a ∧ Walk C' R j y b ∧ a + c + b ≤ w := by
@@ -186,7 +161,7 @@ theorem Vee.cons (hc : C x z = c) (h0 : c < 0) (h : Vee C z y w) : Vee C x y (c 
     rw [add_assoc]; exact add_le_add_right hab c⟩
 
 /-- What a vee-path looks like that needs the arc from `i` to `j`. -/
-theorem Vee.cut (h : Vee C x y w) (hc : C i j = c) (hd : IsRef d)
+theorem Vee.cut (h : Vee C x y w) (hc : C i j = c) (hd : IsDistanceMatrix d)
     (hC : ∀ i j, d i j ≤ C i j) (hC' : ∀ x y, ¬ (x = i ∧ y = j) → C' x y = C x y)
     (hdC' : ∀ i j, d i j ≤ C' i j) :
     Vee C' x y w ∨
@@ -205,7 +180,7 @@ theorem Vee.cut (h : Vee C x y w) (hc : C i j = c) (hd : IsRef d)
   · exact absurd hc₁ (not_lt.mpr hc₂)
 
 /-- The same with distances in place of the pieces. -/
-theorem Vee.cut_le (h : Vee C x y w) (hc : C i j = c) (hd : IsRef d)
+theorem Vee.cut_le (h : Vee C x y w) (hc : C i j = c) (hd : IsDistanceMatrix d)
     (hC : ∀ i j, d i j ≤ C i j) (hC' : ∀ x y, ¬ (x = i ∧ y = j) → C' x y = C x y)
     (hdC' : ∀ i j, d i j ≤ C' i j) :
     Vee C' x y w ∨ ∃ a b : G, d x i ≤ (a : WithTop G) ∧ d j y ≤ (b : WithTop G) ∧ a + c + b ≤ w ∧
@@ -222,7 +197,7 @@ theorem Vee.cut_le (h : Vee C x y w) (hc : C i j = c) (hd : IsRef d)
       fun _ => hb.nonneg⟩
 
 /-- **An arc can go if another vee-path does its work.** -/
-theorem HasVees.of_vee (h : HasVees C d) (hc : C i j = c) (hd : IsRef d)
+theorem HasVees.of_vee (h : HasVees C d) (hc : C i j = c) (hd : IsDistanceMatrix d)
     (hC : ∀ i j, d i j ≤ C i j) (hC' : ∀ x y, ¬ (x = i ∧ y = j) → C' x y = C x y)
     (hdC' : ∀ i j, d i j ≤ C' i j)
     (hv : Vee C' i j c) : HasVees C' d := by
@@ -259,7 +234,7 @@ theorem HasVees.of_vee (h : HasVees C d) (hc : C i j = c) (hd : IsRef d)
       grind
 
 /-- If an arc cannot go, it is a shortest path, and the only vee-path of its weight. -/
-theorem HasVees.of_not_hasVees (h : HasVees C d) (hc : C i j = c) (hd : IsRef d)
+theorem HasVees.of_not_hasVees (h : HasVees C d) (hc : C i j = c) (hd : IsDistanceMatrix d)
     (hC : ∀ i j, d i j ≤ C i j) (hC' : ∀ x y, ¬ (x = i ∧ y = j) → C' x y = C x y)
     (hdC' : ∀ i j, d i j ≤ C' i j) (hn : ¬ HasVees C' d) : d i j = c ∧ ¬ Vee C' i j c := by
   have hv : ¬ Vee C' i j c := fun hv => hn (h.of_vee hc hd hC hC' hdC' hv)
@@ -273,7 +248,7 @@ theorem HasVees.of_not_hasVees (h : HasVees C d) (hc : C i j = c) (hd : IsRef d)
     rw [hv', show v = c by grind]
 
 /-- Vee-paths remain if entries get smaller, but not less than the distances. -/
-theorem HasVees.mono (h : HasVees C d) (hd : IsRef d) (hC : ∀ i j, C' i j ≤ C i j)
+theorem HasVees.mono (h : HasVees C d) (hd : IsDistanceMatrix d) (hC : ∀ i j, C' i j ≤ C i j)
     (hC' : ∀ i j, d i j ≤ C' i j) : HasVees C' d := by
   intro x y w hw
   obtain ⟨z, a, b, ha, hb, hab⟩ := h x y w hw
@@ -292,7 +267,7 @@ theorem HasVees.mono (h : HasVees C d) (hd : IsRef d) (hC : ∀ i j, C' i j ≤ 
 /-! ### Changing one duration -/
 
 /-- If arcs into `t` may get longer by `δ`, so may a walk: it can be cut at its last visit. -/
-private theorem Walk.transfer {t : V} {δ : G} (hd : IsRef d) (hC : ∀ i j, d i j ≤ C i j)
+private theorem Walk.transfer {t : V} {δ : G} (hd : IsDistanceMatrix d) (hC : ∀ i j, d i j ≤ C i j)
     (hC' : ∀ x z (c : G), C x z = c → R c → ∃ c' : G, C' x z = c' ∧ R c' ∧
       (c' ≤ c ∨ z = t ∧ c' ≤ c + δ)) (h : Walk C R x y w) :
     (∃ w' ≤ w, Walk C' R x y w') ∨ (∃ w' ≤ w + δ, Walk C' R x y w') ∧
@@ -315,7 +290,7 @@ private theorem Walk.transfer {t : V} {δ : G} (hd : IsRef d) (hC : ∀ i j, d i
 
 /-- How much longer a vee-path gets if negative arcs into `t` do, by at most `δ₁`, and nonnegative
 arcs out of `t`, by at most `δ₂`. -/
-theorem Vee.transfer {t : V} {δ₁ δ₂ : G} (h₁ : 0 ≤ δ₁) (h₂ : 0 ≤ δ₂) (hd : IsRef d)
+theorem Vee.transfer {t : V} {δ₁ δ₂ : G} (h₁ : 0 ≤ δ₁) (h₂ : 0 ≤ δ₂) (hd : IsDistanceMatrix d)
     (hC : ∀ i j, d i j ≤ C i j)
     (hneg : ∀ x z (c : G), C x z = c → c < 0 → ∃ c' : G, C' x z = c' ∧ c' < 0 ∧
       (c' ≤ c ∨ z = t ∧ c' ≤ c + δ₁))
@@ -339,7 +314,7 @@ theorem Vee.transfer {t : V} {δ₁ δ₂ : G} (h₁ : 0 ≤ δ₁) (h₂ : 0 �
 /-! ### Dispatchable networks -/
 
 section Dispatchable
-open ShortestPaths
+
 variable {D : V → V → WithTop G}
 
 omit [IsOrderedAddMonoid G] [LinearOrder G] in
@@ -392,12 +367,12 @@ theorem walk_of_arcs : ∀ {x : V} {p}, (distanceGraph D).IsWalk (fun _ => True)
     rwa [add_zero, add_comm] at this
 
 /-- A network with a vee-path for every distance is dispatchable. -/
-theorem isDispatchable_of_hasVees [Finite V] (hd : IsRef d) (hle : ∀ i j, d i j ≤ D i j)
+theorem isDispatchable_of_hasVees [Finite V] (hd : IsDistanceMatrix d) (hle : ∀ i j, d i j ≤ D i j)
     (h : HasVees D d) : IsDispatchable D := by
   rw [isDispatchable_iff_hasVeePaths]
   rintro i j ⟨p, hp⟩
   have low : ∀ {r}, (distanceGraph D).IsWalk (fun _ => True) i j r → d i j ≤ _ := fun hr =>
-    le_walkWeight_of_triangle hd.self hle hd.tri hr
+    hd.le_walkWeight hle hr
   obtain ⟨w, hw, -⟩ := WithTop.le_coe_iff.mp (low hp)
   obtain ⟨z, a, b, ha, hb, hab⟩ := h i j w hw
   obtain ⟨p, p₁, p₂, rfl⟩ := ha.exists_arcs
@@ -432,7 +407,7 @@ theorem finite_of_isDispatchable (h : IsDispatchable D) : Finite V := by
 
 /-- A dispatchable network has shortest distances. They are below every matrix that all its
 schedules respect. -/
-theorem exists_ref [Nontrivial G] (h : IsDispatchable D) : ∃ d, IsRef d ∧
+theorem exists_isDistanceMatrix [Nontrivial G] (h : IsDispatchable D) : ∃ d, IsDistanceMatrix d ∧
     (∀ i j, d i j ≤ D i j) ∧ HasVees D d ∧ ∀ E : V → V → WithTop G,
       (∀ s : V → G, (∀ i j, (s j : WithTop G) ≤ s i + D i j) →
         ∀ i j, (s j : WithTop G) ≤ s i + E i j) → ∀ i j, d i j ≤ E i j := by
@@ -440,7 +415,7 @@ theorem exists_ref [Nontrivial G] (h : IsDispatchable D) : ∃ d, IsRef d ∧
   have := finite_of_isDispatchable h
   obtain ⟨s, l, -, hs, hl⟩ := h (fun _ => 0) [] ⟨⟨by simp, by simp, by simp, by simp⟩, by simp⟩
   have hs : ∀ i j, (s j : WithTop G) ≤ s i + D i j := fun i j => hs.le_add i (hl i) j (hl j)
-  obtain ⟨d, hd⟩ := exists_isDist hs
+  obtain ⟨d, hd⟩ := exists_isShortestDistanceMatrix hs
   refine ⟨d, ⟨hd.self, hd.tri⟩, hd.le, fun x y w hw => ?_, fun E hE i j => ?_⟩
   · obtain ⟨r, hr, rfl⟩ := hd.walk x y w hw
     obtain ⟨p, q, hpq, hp, hq, hmin⟩ := isDispatchable_iff_hasVeePaths.mp h x y ⟨r, hr⟩

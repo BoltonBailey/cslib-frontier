@@ -27,7 +27,7 @@ public section
 
 namespace Cslib.Algorithms.TemporalNetworks.ExtendedSTNU
 
-open VeeWalk
+open ShortestPaths VeeWalk
 
 variable {V K G : Type*} [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G] [Fintype K]
   [DecidableEq V] {M : ExtendedSTNU V K G} {ω ω' : K → G} {d : V → V → WithTop G} {x y : V}
@@ -51,7 +51,8 @@ theorem projection_neg_iff (hω : ∀ k, 0 < ω k) (hω' : ∀ k, 0 < ω' k) :
 
 /-- Vee-paths after one duration has changed. -/
 theorem vee_projection (hω : ∀ k, 0 < ω k) (hω' : ∀ k, 0 < ω' k)
-    (hk : ∀ l, l ≠ k → ω' l = ω l) (hd : IsRef d) (hC : ∀ i j, d i j ≤ M.projection ω' i j)
+    (hk : ∀ l, l ≠ k → ω' l = ω l) (hd : IsDistanceMatrix d)
+    (hC : ∀ i j, d i j ≤ M.projection ω' i j)
     (h : Vee (M.projection ω') x y w) :
     Vee (M.projection ω) x y (w + |ω' k - ω k|) ∧
       (y = M.act k → ω' k ≤ ω k → Vee (M.projection ω) x y w) := by

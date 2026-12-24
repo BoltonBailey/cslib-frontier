@@ -7,6 +7,7 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.ShortestPaths.DistanceMatrix
 public import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
@@ -94,7 +95,7 @@ public section
 namespace Cslib.Complexity
 
 open Turing.MultiTapeTM Relation ForMathlib.Digraph
-open Algorithms.TemporalNetworks
+open Algorithms.ShortestPaths Algorithms.TemporalNetworks
 
 /-- A constraint of a simple temporal network. -/
 structure TemporalConstraint where

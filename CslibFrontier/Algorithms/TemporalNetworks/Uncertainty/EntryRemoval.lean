@@ -65,7 +65,7 @@ Algorithm 1. This is another algorithm.
 
 namespace Cslib.Algorithms.TemporalNetworks.ExtendedSTNU
 
-open VeeWalk
+open ShortestPaths VeeWalk
 
 variable {V K G : Type*} [AddCommGroup G] [LinearOrder G] [Fintype K] [DecidableEq V]
 
@@ -161,12 +161,12 @@ omit [DecidableEq K] in
 private theorem IsPart.between [Finite V] [Nontrivial G] {B : ExtendedSTNU V K G} (h₁ : M.IsPart B)
     (h₂ : B.IsPart N) (h : N.IsEquivalent M) (hN : N.IsDispatchable) (hM : M.IsDispatchable) :
     N.IsEquivalent B ∧ B.IsDispatchable := by
-  have key : ∀ ω, N.IsSituation ω → ∃ d, IsRef d ∧ (∀ i j, d i j ≤ N.projection ω i j) ∧
+  have key : ∀ ω, N.IsSituation ω → ∃ d, IsDistanceMatrix d ∧ (∀ i j, d i j ≤ N.projection ω i j) ∧
       HasVees (N.projection ω) d ∧ HasVees (B.projection ω) d := by
     intro ω hω
-    obtain ⟨d, g₁, g₂, g₃, g₄⟩ := exists_ref (hN ω hω)
+    obtain ⟨d, g₁, g₂, g₃, g₄⟩ := exists_isDistanceMatrix (hN ω hω)
     obtain ⟨d', k₁, k₂, k₃, k₄⟩ :=
-      exists_ref (hM ω ((h₁.isSituation.trans h₂.isSituation).mpr hω))
+      exists_isDistanceMatrix (hM ω ((h₁.isSituation.trans h₂.isSituation).mpr hω))
     have hs := h.schedules ω hω
     obtain rfl : d = d' := funext₂ fun i j => le_antisymm
       (g₄ d' (fun s hs' => (k₃.meets_iff k₂).mp ((hs s).mpr hs')) i j)

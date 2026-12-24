@@ -127,30 +127,15 @@ omit [DecidableEq V] in
 variable [IsOrderedAddMonoid G] {z : V} {owner : V → ι} {ks : List V}
   {D E E₀ E' : V → V → WithTop G}
 
-/-- Distances, with `0` on the diagonal. -/
-private def ref (E : V → V → WithTop G) (x y : V) : WithTop G := if x = y then 0 else E x y
-
 /-- A path through `z` of weight at most `w`. -/
 private def Via (z : V) (E : V → V → WithTop G) (x y : V) (w : G) : Prop :=
-  ∃ a b : G, ref E x z ≤ a ∧ ref E z y ≤ b ∧ a + b ≤ w
+  ∃ a b : G, zeroDiag E x z ≤ a ∧ zeroDiag E z y ≤ b ∧ a + b ≤ w
 
 /-- What holds for all matrices of a run. -/
 private structure Inv (z : V) (D E : V → V → WithTop G) : Prop where
   tri : ∀ i j k, E i j ≤ E i k + E k j
   le : ∀ i j, E i j ≤ D i j
   walk : ∀ x y w, E x y = (w : G) → (∃ v ≤ w, Walk D (fun _ => True) x y v) ∨ Via z E x y w
-
-omit [LinearOrder G] [IsOrderedAddMonoid G] in
-private theorem ref_of_ne {x y : V} (h : x ≠ y) : ref E x y = E x y := by simp [ref, h]
-
-private theorem isRef (tri : ∀ i j k, E i j ≤ E i k + E k j) : IsRef (ref E) :=
-  ⟨fun i => by simp [ref], fun i j k => triangle_zero_diag tri i j k⟩
-
-private theorem ref_le (tri : ∀ i j k, E i j ≤ E i k + E k j) (x y : V) : ref E x y ≤ E x y := by
-  unfold ref
-  split_ifs with h
-  · exact h ▸ zero_le_diag tri x
-  · exact le_rfl
 
 /-- The distances of `D` satisfy the invariant. -/
 private theorem inv_close (hks : ∀ v, v ∈ ks) (h : close D ks = .inr E) : Inv z D E where
@@ -168,14 +153,14 @@ private theorem Inv.step (hks : ∀ v, v ∈ ks) (h : Inv z D E) {i j : V} {a b 
     le_add_of_close_eq_inr hs.close_eq (hks k) i j
   have hF := le_of_close_eq_inr hs.close_eq
   have hE : ∀ x y, E' x y ≤ E x y := fun x y => (hF x y).trans ((lowerRef_le E i j a b).1 x y)
-  have hd := isRef tri
-  have hr : ∀ x y, ref E' x y ≤ ref E x y := fun x y => by
-    unfold ref
+  have hd := isDistanceMatrix_zeroDiag tri
+  have hr : ∀ x y, zeroDiag E' x y ≤ zeroDiag E x y := fun x y => by
+    unfold zeroDiag
     split_ifs
     · exact le_rfl
     · exact hE x y
-  have hrF : ∀ x y, ref E' x y ≤ lowerRef z E i j a b x y := fun x y =>
-    (ref_le tri x y).trans (hF x y)
+  have hrF : ∀ x y, zeroDiag E' x y ≤ lowerRef z E i j a b x y := fun x y =>
+    (zeroDiag_le tri x y).trans (hF x y)
   refine ⟨tri, fun x y => (hE x y).trans (h.le x y), fun x y w hw => ?_⟩
   obtain ⟨p, hp, rfl⟩ := exists_isWalk_walkWeight_eq_of_close_eq_inr hs.close_eq hw
   have hW := (walk_of_arcs (R := fun _ => True) hp fun _ _ => trivial).1
@@ -185,7 +170,7 @@ private theorem Inv.step (hks : ∀ v, v ∈ ks) (h : Inv z D E) {i j : V} {a b 
   | nil x => exact .inl ⟨0, le_rfl, .nil x⟩
   | @cons x u y c w hc hR hw ih =>
     have dw := hw.le hd hrF
-    have dc : ref E' x u ≤ (c : WithTop G) := (hrF x u).trans_eq hc
+    have dc : zeroDiag E' x u ≤ (c : WithTop G) := (hrF x u).trans_eq hc
     by_cases hx : x = z
     · subst hx
       exact .inr ⟨0, c + w, by simp [hd.self], hd.le_add dc dw, by simp⟩
@@ -204,15 +189,15 @@ another at `z` or by a tight edge. So its shortfall is at most `Z` if that of ti
 private theorem Inv.via (h : Inv z D E) {Z : G} (hZ : 0 ≤ Z)
     (hS : ∀ i j, ¬ IsLocalPair z owner i j → E i j = D i j →
       E i z + E z j ≤ D i j + Z) {x y : V} {v : G}
-    (hw : Walk D (fun _ => True) x y v) (hv : (v : WithTop G) ≤ ref E x y)
+    (hw : Walk D (fun _ => True) x y v) (hv : (v : WithTop G) ≤ zeroDiag E x y)
     (hxy : ¬ IsLocalPair z owner x y) : Via z E x y (v + Z) := by
-  have hd := isRef h.tri
-  have hD : ∀ x y, ref E x y ≤ D x y := fun x y => (ref_le h.tri x y).trans (h.le x y)
+  have hd := isDistanceMatrix_zeroDiag h.tri
+  have hD : ∀ x y, zeroDiag E x y ≤ D x y := fun x y => (zeroDiag_le h.tri x y).trans (h.le x y)
   induction hw with
   | nil x => exact absurd (.inr (.inr rfl)) hxy
   | @cons x u y c w hc _ hw ih =>
     have dw := hw.le hd hD
-    have dc : ref E x u ≤ (c : WithTop G) := (hD x u).trans_eq hc
+    have dc : zeroDiag E x u ≤ (c : WithTop G) := (hD x u).trans_eq hc
     by_cases hu : u = z
     · subst hu
       exact ⟨c, w, dc, dw, le_add_of_nonneg_right hZ⟩
@@ -221,7 +206,7 @@ private theorem Inv.via (h : Inv z D E) {Z : G} (hZ : 0 ≤ Z)
     · have huy : ¬ IsLocalPair z owner u y := by
         rintro (e | e | e)
         exacts [hu e, hy e, hxy (.inr (.inr (ho.trans e)))]
-      have : (w : WithTop G) ≤ ref E u y := by
+      have : (w : WithTop G) ≤ zeroDiag E u y := by
         have := hv.trans ((hd.tri x y u).trans (add_le_add_left dc _))
         rw [WithTop.coe_add] at this
         exact WithTop.le_of_add_le_add_left WithTop.coe_ne_top this
@@ -233,15 +218,15 @@ private theorem Inv.via (h : Inv z D E) {Z : G} (hZ : 0 ≤ Z)
       have hne := (ne_of_not_isLocalPair hxu).2.2
       have ht : (c : WithTop G) ≤ E x u := by
         have := hv.trans ((hd.tri x y u).trans (add_le_add_right dw _))
-        rw [WithTop.coe_add, ref_of_ne hne] at this
+        rw [WithTop.coe_add, zeroDiag_of_ne _ hne] at this
         exact WithTop.le_of_add_le_add_right WithTop.coe_ne_top this
       have := hS x u hxu (le_antisymm (h.le x u) (hc ▸ ht))
       rw [hc, ← WithTop.coe_add] at this
       obtain ⟨a, b, ha, hb, hab⟩ := WithTop.add_eq_coe.mp
         (WithTop.le_coe_iff.mp this).choose_spec.1
       have hab' := (WithTop.le_coe_iff.mp this).choose_spec.2
-      exact ⟨a, b + w, by rw [ref_of_ne hx, ha], hd.le_add (by rw [ref_of_ne (Ne.symm hu), hb]) dw,
-        by grind⟩
+      exact ⟨a, b + w, by rw [zeroDiag_of_ne _ hx, ha],
+        hd.le_add (by rw [zeroDiag_of_ne _ (Ne.symm hu), hb]) dw, by grind⟩
 
 /-- It is enough to look at tight edges, as in Lemma 14. -/
 private theorem Inv.add_le (h : Inv z D E) {Z : G} (hZ : 0 ≤ Z)
@@ -255,12 +240,12 @@ private theorem Inv.add_le (h : Inv z D E) {Z : G} (hZ : 0 ≤ Z)
   | coe w =>
     suffices Via z E i j (w + Z) by
       obtain ⟨a, b, ha, hb, hab⟩ := this
-      rw [ref_of_ne hi] at ha
-      rw [ref_of_ne hj.symm] at hb
+      rw [zeroDiag_of_ne _ hi] at ha
+      rw [zeroDiag_of_ne _ hj.symm] at hb
       exact (add_le_add ha hb).trans (by exact_mod_cast hab)
     rcases h.walk i j w hw with ⟨v, hv, hW⟩ | ⟨a, b, ha, hb, hab⟩
     · obtain ⟨a, b, ha, hb, hab⟩ := h.via hZ hS hW
-        (by rw [ref_of_ne hne, hw]; exact_mod_cast hv) hij
+        (by rw [zeroDiag_of_ne _ hne, hw]; exact_mod_cast hv) hij
       exact ⟨a, b, ha, hb, hab.trans (add_le_add_left hv _)⟩
     · exact ⟨a, b, ha, hb, hab.trans (le_add_of_nonneg_right hZ)⟩
 

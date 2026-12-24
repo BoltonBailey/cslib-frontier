@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.EntryRemoval
 import CslibFrontier.Foundations.Algebra.Order.WithTop
-import Mathlib.Data.Fin.VecNotation
 
 /-!
 # A quicker test for removing entries from networks with uncertain durations
@@ -48,7 +47,7 @@ the result needs that assumption, and that every link can take different duratio
 -/
 
 namespace Cslib.Algorithms.TemporalNetworks.ExtendedSTNU
-open VeeWalk
+open ShortestPaths VeeWalk
 variable {V K G : Type*} [AddCommGroup G] [LinearOrder G] [Fintype K] [DecidableEq V]
 
 /-- One round for `waitDist`. -/
@@ -106,7 +105,7 @@ private theorem eq_of_entry (hC' : ∀ x y, ¬ (x = i ∧ y = j) → C' x y = C 
 
 omit [Fintype K] [DecidableEq V] in
 /-- A negative entry can be replaced if there is a negative step onto a shortest path. -/
-private theorem vee_of_neg_step (h : HasVees C d) (hc : C i j = c) (hd : IsRef d)
+private theorem vee_of_neg_step (h : HasVees C d) (hc : C i j = c) (hd : IsDistanceMatrix d)
     (hC : ∀ i j, d i j ≤ C i j) (hC' : ∀ x y, ¬ (x = i ∧ y = j) → C' x y = C x y)
     (hdC' : ∀ i j, d i j ≤ C' i j) (hc0 : c < 0) (ha : C' i m = a) (ha0 : a < 0)
     (hb : d m j ≤ (b : WithTop G)) (hab : a + b ≤ c) : Vee C' i j c := by
@@ -120,7 +119,7 @@ private theorem vee_of_neg_step (h : HasVees C d) (hc : C i j = c) (hd : IsRef d
 omit [Fintype K] [DecidableEq V] in
 /-- A nonnegative entry can be replaced if a shortest path goes through `m`, and the way from there
 does not need the entry. -/
-private theorem vee_of_nonneg_step (h : HasVees C d) (hc : C i j = c) (hd : IsRef d)
+private theorem vee_of_nonneg_step (h : HasVees C d) (hc : C i j = c) (hd : IsDistanceMatrix d)
     (hC : ∀ i j, d i j ≤ C i j) (hC' : ∀ x y, ¬ (x = i ∧ y = j) → C' x y = C x y)
     (hdC' : ∀ i j, d i j ≤ C' i j) (hc0 : 0 ≤ c)
     (hz : ∀ u, Walk (fun i j => C' j i) (0 ≤ ·) u j 0 → Walk (fun i j => C' j i) (0 ≤ ·) j u 0 →
@@ -419,7 +418,7 @@ omit [DecidableEq K] in
 private theorem Sched.walk {s : V → G} (h : N.Sched ω s) (hω : Good N ω)
     (hw : Walk (fun i j => N.nonnegPart j i) (0 ≤ ·) y x b) : s y ≤ s x + b := by
   obtain ⟨b', hb', hw⟩ := hω.walk hw
-  have := hw.unflip.le (isRef_sub s) h.sub_le
+  have := hw.unflip.le (isDistanceMatrix_sub s) h.sub_le
   norm_cast at this
   grind
 
@@ -773,9 +772,9 @@ private theorem Tables.dist_of_iterate [Fintype V] (h : N.Tables T Q) (hN : N.We
     (hw : (N.worstStep fun z => N.nonnegDist ks z y)^[n] (fun z => N.nonnegDist ks z y) x ≤ w) :
     T x y ≤ w := by
   refine h.dist.mpr fun ω hω s hs => ?_
-  obtain ⟨z, a, b, ha, hb, hab⟩ := vee_of_iterate hN hω (isRef_sub s) hs.sub_le n x w hw
-  have h₁ := ha.le (isRef_sub s) hs.sub_le
-  have h₂ := hb.unflip.le (isRef_sub s) hs.sub_le
+  obtain ⟨z, a, b, ha, hb, hab⟩ := vee_of_iterate hN hω (isDistanceMatrix_sub s) hs.sub_le n x w hw
+  have h₁ := ha.le (isDistanceMatrix_sub s) hs.sub_le
+  have h₂ := hb.unflip.le (isDistanceMatrix_sub s) hs.sub_le
   norm_cast at h₁ h₂
   grind
 

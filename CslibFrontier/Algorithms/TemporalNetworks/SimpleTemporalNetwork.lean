@@ -7,6 +7,7 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.ShortestPaths.DistanceMatrix
 public import CslibFrontier.Algorithms.ShortestPaths.Potential
 public import CslibFrontier.Algorithms.ShortestPaths.TightenArc
 public import CslibFrontier.Algorithms.ShortestPaths.Semiring
@@ -48,7 +49,6 @@ established survive.
 
 ## Main definitions
 
-* `Cslib.Algorithms.TemporalNetworks.distanceGraph`: the distance graph of a distance matrix.
 * `Cslib.Algorithms.TemporalNetworks.relax`: one Floyd–Warshall round through a time-point; the
   semiring round `fwStep` over `MinTropical (WithTop G)` (`relax_eq_fwStep`).
 * `Cslib.Algorithms.TemporalNetworks.close`: path consistency, stopping at a negative diagonal
@@ -84,80 +84,7 @@ open Cslib.Algorithms.ShortestPaths
 
 variable {V G : Type*} [AddCommMonoid G] [LinearOrder G]
 
-/-! ### Distance matrices and their graphs -/
-
-/-- The distance graph of a distance matrix: an arc `i → j` of weight `w` for each finite entry
-`D i j = w`, read as the constraint `t j ≤ t i + w`. -/
-@[expose] def distanceGraph (D : V → V → WithTop G) :
-    ArcGraph V {e : V × V // D e.1 e.2 ≠ ⊤} G where
-  src e := e.val.1
-  dst e := e.val.2
-  weight e := (D e.val.1 e.val.2).untop e.property
-
-omit [LinearOrder G] [AddCommMonoid G] in
-/-- The weight of an arc is the entry of the matrix. -/
-theorem coe_distanceGraph_weight (D : V → V → WithTop G) (e : {e : V × V // D e.1 e.2 ≠ ⊤}) :
-    ((distanceGraph D).weight e : WithTop G) = D e.val.1 e.val.2 :=
-  WithTop.coe_untop _ _
-
-/-- A matrix closed under the triangle inequality has no negative diagonal entry. -/
-theorem zero_le_diag [IsOrderedCancelAddMonoid G] {D : V → V → WithTop G}
-    (hD : ∀ i j k, D i j ≤ D i k + D k j) (i : V) : 0 ≤ D i i := by
-  have h := hD i i i
-  cases hi : D i i with
-  | top => exact le_top
-  | coe w =>
-    rw [hi] at h
-    norm_cast at h ⊢
-    exact (le_add_iff_nonneg_left w).mp h
-
-/-- The triangle inequality survives setting the diagonal to `0`. -/
-theorem triangle_zero_diag [IsOrderedCancelAddMonoid G] [DecidableEq V] {D : V → V → WithTop G}
-    (tri : ∀ i j k, D i j ≤ D i k + D k j) (i j k : V) :
-    (if i = j then 0 else D i j) ≤
-      (if i = k then 0 else D i k) + (if k = j then 0 else D k j) := by
-  by_cases hik : i = k
-  · simp [hik]
-  by_cases hkj : k = j
-  · simp [hkj]
-  simp only [hik, hkj, ite_false]
-  split_ifs with e
-  · exact e ▸ (zero_le_diag tri i).trans (tri i i k)
-  · exact tri i j k
-
-/-- Distances that satisfy the triangle inequality and lie below the entries of `D` lie below the
-weights of its walks. -/
-theorem le_walkWeight_of_triangle [IsOrderedAddMonoid G] {D d : V → V → WithTop G}
-    (self : ∀ i, d i i = 0) (le : ∀ i j, d i j ≤ D i j) (tri : ∀ i j k, d i j ≤ d i k + d k j)
-    {y : V} : ∀ {x : V} {p}, (distanceGraph D).IsWalk (fun _ => True) x y p →
-      d x y ≤ ((distanceGraph D).walkWeight p : G)
-  | _, [], h => by
-    obtain rfl : _ = y := h
-    simp [self]
-  | _, a :: p, ⟨h, _, hp⟩ => by
-    subst h
-    rw [ArcGraph.walkWeight_cons, WithTop.coe_add, coe_distanceGraph_weight]
-    exact (tri _ _ _).trans (add_le_add (le _ _) (le_walkWeight_of_triangle self le tri hp))
-
-/-- A schedule of a network is a feasible potential of its distance graph: times that meet every
-entry. -/
-theorem isFeasiblePotential_distanceGraph_iff {D : V → V → WithTop G} {s : V → G} :
-    (distanceGraph D).IsFeasiblePotential (fun _ => True) s ↔
-      ∀ i j, (s j : WithTop G) ≤ s i + D i j := by
-  constructor
-  · intro hs i j
-    cases hD : D i j with
-    | top => simp
-    | coe w =>
-      have := hs ⟨(i, j), by simp [hD]⟩ trivial
-      simp only [distanceGraph, hD, WithTop.untop_coe] at this
-      exact_mod_cast this
-  · intro hs e _
-    obtain ⟨⟨i, j⟩, he⟩ := e
-    obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp he
-    have := hs i j
-    simp only [distanceGraph, ← hw, WithTop.untop_coe] at this ⊢
-    exact_mod_cast this
+/-! ### Schedules -/
 
 /-- Moving all times by `c` keeps a schedule. -/
 theorem isFeasiblePotential_add_const_iff [IsOrderedCancelAddMonoid G] {D : V → V → WithTop G}
@@ -355,23 +282,18 @@ theorem schedule_eq_zero_or_exists [Fintype V] (D : V → V → WithTop G) (j : 
 
 /-! ### What a round keeps -/
 
-/-- Every finite entry is the weight of some walk of `D₀`'s distance graph. -/
-private def Sound (D₀ D : V → V → WithTop G) : Prop :=
-  ∀ i j (w : G), D i j = w → ∃ arcs, (distanceGraph D₀).IsWalk (fun _ => True) i j arcs ∧
-    (distanceGraph D₀).walkWeight arcs = w
-
 /-- The triangle inequality through `k`. -/
 private def Through (D : V → V → WithTop G) (k : V) : Prop :=
   ∀ i j, D i j ≤ D i k + D k j
 
 omit [LinearOrder G] in
-private theorem sound_self (D : V → V → WithTop G) : Sound D D := by
+private theorem isRealizedByWalks_self (D : V → V → WithTop G) : IsRealizedByWalks D D := by
   intro i j w h
   refine ⟨[⟨(i, j), by simp [h]⟩], ⟨rfl, trivial, rfl⟩, ?_⟩
   simp [distanceGraph, ArcGraph.walkWeight, h]
 
-private theorem sound_relax {D₀ D : V → V → WithTop G} (h : Sound D₀ D) (k : V) :
-    Sound D₀ (relax D k) := by
+private theorem isRealizedByWalks_relax {D₀ D : V → V → WithTop G} (h : IsRealizedByWalks D₀ D)
+    (k : V) : IsRealizedByWalks D₀ (relax D k) := by
   intro i j w hw
   rcases min_choice (D i j) (D i k + D k j) with e | e
   · exact h i j w (by rw [← e]; exact hw)
@@ -420,11 +342,12 @@ private theorem through_relax_of {D : V → V → WithTop G} {k k' : V} (hk : 0 
 
 private theorem close_spec (D₀ : V → V → WithTop G) :
     ∀ (ks : List V) (D : V → V → WithTop G) (done : List V),
-      Sound D₀ D → (∀ i j, D i j ≤ D₀ i j) → (∀ k ∈ done, Through D k) →
+      IsRealizedByWalks D₀ D → (∀ i j, D i j ≤ D₀ i j) → (∀ k ∈ done, Through D k) →
         match close D ks with
         | .inl k => ∃ arcs, (distanceGraph D₀).IsWalk (fun _ => True) k k arcs ∧
             (distanceGraph D₀).walkWeight arcs < 0
-        | .inr D' => (∀ i j, D' i j ≤ D₀ i j) ∧ (∀ k ∈ done ++ ks, Through D' k) ∧ Sound D₀ D'
+        | .inr D' => (∀ i j, D' i j ≤ D₀ i j) ∧ (∀ k ∈ done ++ ks, Through D' k) ∧
+            IsRealizedByWalks D₀ D'
   | [], D, done, hs, hle, hdone => by simpa [close, closeWith] using ⟨hle, hdone, hs⟩
   | k :: ks, D, done, hs, hle, hdone => by
     by_cases hneg : D k k < 0
@@ -435,7 +358,8 @@ private theorem close_spec (D₀ : V → V → WithTop G) :
       rw [← hw] at hneg
       exact_mod_cast hneg
     · have hk : 0 ≤ D k k := not_lt.mp hneg
-      have := close_spec D₀ ks (relax D k) (done ++ [k]) (sound_relax hs k)
+      have := close_spec D₀ ks (relax D k) (done ++ [k])
+        (isRealizedByWalks_relax hs k)
         (fun i j => (min_le_left _ _).trans (hle i j)) (by
           intro k' hk'
           rcases List.mem_append.mp hk' with hk' | hk'
@@ -453,14 +377,14 @@ theorem exists_isWalk_walkWeight_neg_of_close_eq_inl {D : V → V → WithTop G}
     (h : close D ks = .inl k) :
     ∃ arcs, (distanceGraph D).IsWalk (fun _ => True) k k arcs ∧
       (distanceGraph D).walkWeight arcs < 0 := by
-  have := close_spec D ks D [] (sound_self D) (fun _ _ => le_rfl) (by simp)
+  have := close_spec D ks D [] (isRealizedByWalks_self D) (fun _ _ => le_rfl) (by simp)
   rw [h] at this
   exact this
 
 /-- **A closed matrix** satisfies the triangle inequality through every pivot. -/
 theorem le_add_of_close_eq_inr {D D' : V → V → WithTop G} {ks : List V}
     (h : close D ks = .inr D') {k : V} (hk : k ∈ ks) (i j : V) : D' i j ≤ D' i k + D' k j := by
-  have := close_spec D ks D [] (sound_self D) (fun _ _ => le_rfl) (by simp)
+  have := close_spec D ks D [] (isRealizedByWalks_self D) (fun _ _ => le_rfl) (by simp)
   rw [h] at this
   exact this.2.1 k (by simpa using hk) i j
 
@@ -480,14 +404,14 @@ theorem exists_isWalk_walkWeight_eq_of_close_eq_inr {D D' : V → V → WithTop 
     (h : close D ks = .inr D') {i j : V} {w : G} (hw : D' i j = w) :
     ∃ arcs, (distanceGraph D).IsWalk (fun _ => True) i j arcs ∧
       (distanceGraph D).walkWeight arcs = w := by
-  have := close_spec D ks D [] (sound_self D) (fun _ _ => le_rfl) (by simp)
+  have := close_spec D ks D [] (isRealizedByWalks_self D) (fun _ _ => le_rfl) (by simp)
   rw [h] at this
   exact this.2.2 i j w hw
 
 /-- **A closed matrix** lies below the original. -/
 theorem le_of_close_eq_inr {D D' : V → V → WithTop G} {ks : List V}
     (h : close D ks = .inr D') (i j : V) : D' i j ≤ D i j := by
-  have := close_spec D ks D [] (sound_self D) (fun _ _ => le_rfl) (by simp)
+  have := close_spec D ks D [] (isRealizedByWalks_self D) (fun _ _ => le_rfl) (by simp)
   rw [h] at this
   exact this.1 i j
 

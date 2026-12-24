@@ -122,7 +122,7 @@ structure ExtendedSTNU (V K G : Type*) extends STNU V K G where
   /-- The waits, as entries towards the activation of the link. -/
   wait : V → K → WithTop G
 
-open Cslib.ForMathlib.WithTop
+open Cslib.Algorithms.ShortestPaths Cslib.ForMathlib.WithTop
 
 namespace ExtendedSTNU
 
