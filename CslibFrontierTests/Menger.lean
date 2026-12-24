@@ -193,6 +193,12 @@ theorem dgP_internallyDisjoint : Digraph.InternallyDisjoint 0 3 dgP := by
   revert i j
   decide
 
+/-- Non-adjacent directed terminals automatically force injectivity of pairwise internally disjoint
+simple dipaths (`Cslib.ForMathlib.Digraph.injective_of_internallyDisjoint_of_not_adj`). -/
+example : Function.Injective dgP :=
+  Cslib.ForMathlib.Digraph.injective_of_internallyDisjoint_of_not_adj (G := dg)
+    (by decide) (by decide) dgP_isDipath dgP_internallyDisjoint
+
 example : (dg.outArcs {0}).card = 2 := by decide
 
 /-- Every `0`–`3` arc cut of `dg` has at least two arcs (Menger, from `dgP`). -/
@@ -299,6 +305,76 @@ example : ¬ ∃ W : Fin 2 → (⊤ : SimpleGraph (Fin 2)).Walk 0 1,
   have := hconn.card_gt
   rw [ENat.card_eq_coe_fintype_card, Fintype.card_fin] at this
   exact absurd this (by decide)
+
+/-- Degenerate adjacent boundary on `K₂`: without `Function.Injective`, both sides of
+`exists_internallyDisjoint_iff_forall_isVertexSeparator` hold at `k = 2` via two copies of the
+single-edge walk `[0, 1]` (contrasting with the negative injective witness above). -/
+example :
+    (∃ W : Fin 2 → (⊤ : SimpleGraph (Fin 2)).Walk 0 1,
+      (∀ i, (W i).IsPath) ∧ SimpleGraph.InternallyDisjoint W) ∧
+    (∀ T : Finset (Fin 2), (⊤ : SimpleGraph (Fin 2)).IsVertexSeparator 0 1 T → 2 ≤ T.card) := by
+  have hrhs : ∀ T : Finset (Fin 2),
+      (⊤ : SimpleGraph (Fin 2)).IsVertexSeparator 0 1 T → 2 ≤ T.card := by
+    intro T ⟨h0, h1, hsep⟩
+    obtain ⟨x, hx, hxT⟩ :=
+      hsep (.cons (by decide) .nil) (Walk.IsPath.cons Walk.IsPath.nil (by simp))
+    simp only [Walk.support_cons, Walk.support_nil, List.mem_cons, List.not_mem_nil,
+      or_false] at hx
+    rcases hx with rfl | rfl
+    · exact (h0 hxT).elim
+    · exact (h1 hxT).elim
+  exact ⟨(exists_internallyDisjoint_iff_forall_isVertexSeparator _ 0 1 2).mpr hrhs, hrhs⟩
+
+/-- Directed adjacent boundary on the single-arc digraph `0 → 1`: without `Function.Injective`,
+both sides of `exists_internallyDisjoint_iff_forall_isVertexCut` hold at `k = 2` via two copies of
+`[0, 1]`, whereas requiring `Function.Injective` fails already at `k = 2`. -/
+example :
+    let G : Digraph (Fin 2) := ⟨fun u v => u = 0 ∧ v = 1⟩
+    (∃ P : Fin 2 → List (Fin 2), (∀ i, G.IsDipath 0 1 (P i)) ∧ Digraph.InternallyDisjoint 0 1 P) ∧
+    (∀ T : Finset (Fin 2), G.IsVertexCut 0 1 T → 2 ≤ T.card) ∧
+    (¬ ∃ P : Fin 2 → List (Fin 2), Function.Injective P ∧
+      (∀ i, G.IsDipath 0 1 (P i)) ∧ Digraph.InternallyDisjoint 0 1 P) := by
+  intro G
+  have huniq : ∀ p, G.IsDipath 0 1 p → p = [0, 1] := by
+    rintro p ⟨_, hhead, hlast, hchain⟩
+    rcases p with _ | ⟨a, _ | ⟨b, _ | ⟨c, cs⟩⟩⟩
+    · simp at hhead
+    · simp only [List.head?_cons, List.getLast?_singleton, Option.some.injEq] at hhead hlast
+      exact absurd (hhead.symm.trans hlast) (by decide)
+    · simp only [List.head?_cons, Option.some.injEq] at hhead
+      simp only [List.getLast?_cons_cons, List.getLast?_singleton, Option.some.injEq] at hlast
+      subst hhead hlast
+      rfl
+    · simp only [List.isChain_cons_cons] at hchain
+      exact absurd (hchain.1.2.symm.trans hchain.2.1.1) (by decide)
+  have hrhs : ∀ T : Finset (Fin 2), G.IsVertexCut 0 1 T → 2 ≤ T.card := by
+    intro T ⟨h0, h1, hcut⟩
+    obtain ⟨v, hv, hvT⟩ := hcut [0, 1] ⟨by decide, rfl, rfl, by simp [G]⟩
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
+    rcases hv with rfl | rfl
+    · exact (h0 hvT).elim
+    · exact (h1 hvT).elim
+  refine ⟨(exists_internallyDisjoint_iff_forall_isVertexCut G 0 1 2).mpr hrhs, hrhs, ?_⟩
+  rintro ⟨P, hinj, hP, -⟩
+  exact absurd (hinj ((huniq _ (hP 0)).trans (huniq _ (hP 1)).symm)) (by decide)
+
+/-- Degenerate `s = t` boundary on `dg`: `exists_arcDisjoint_iff_forall_isArcCut` holds at `k = 2`
+via repeated copies of `[0]`, while no two injective `0`–`0` dipaths exist. -/
+example :
+    (∃ P : Fin 2 → List (Fin 4), (∀ i, dg.IsDipath 0 0 (P i)) ∧ Digraph.ArcDisjoint P) ∧
+    (¬ ∃ P : Fin 2 → List (Fin 4), Function.Injective P ∧ ∀ i, dg.IsDipath 0 0 (P i)) := by
+  have huniq : ∀ p, dg.IsDipath 0 0 p → p = [0] := by
+    rintro p ⟨hnd, hhead, hlast, -⟩
+    rcases p with _ | ⟨a, _ | ⟨b, bs⟩⟩
+    · simp at hhead
+    · simpa [Option.some.injEq] using hhead
+    · simp only [List.head?_cons, List.getLast?_cons_cons, Option.some.injEq] at hhead hlast
+      exact ((List.nodup_cons.mp hnd).1 (hhead ▸ List.mem_of_getLast? hlast)).elim
+  refine ⟨(exists_arcDisjoint_iff_forall_isArcCut dg 0 0 2).mpr fun C hC => ?_, ?_⟩
+  · obtain ⟨e, he, -⟩ := hC [0] ⟨by decide, rfl, rfl, List.isChain_singleton _⟩
+    simp at he
+  · rintro ⟨P, hinj, hP⟩
+    exact absurd (hinj ((huniq _ (hP 0)).trans (huniq _ (hP 1)).symm)) (by decide)
 
 example : ¬ (⊤ : SimpleGraph (Fin 2)).IsEdgeConnected 2 := by
   intro h

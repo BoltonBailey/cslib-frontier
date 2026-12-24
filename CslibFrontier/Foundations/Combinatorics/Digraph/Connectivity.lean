@@ -13,8 +13,6 @@ public import Mathlib.Data.Finset.Prod
 public import Mathlib.Data.List.Chain
 import CslibFrontier.Foundations.Combinatorics.Multidigraph.Connectivity
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.Basic
 import Mathlib.Data.Fintype.Prod
 
 /-!
@@ -47,6 +45,8 @@ Pure graph-theoretic notions for Menger's theorem in directed graphs `Digraph V`
   `Digraph.card_le_card_of_internallyDisjoint_of_isVertexCut`,
   `Digraph.card_le_card_of_disjoint_of_isSeparator`: weak duality for arc-disjoint,
   internally disjoint, and vertex-disjoint directed paths.
+* `Cslib.ForMathlib.Digraph.injective_of_internallyDisjoint_of_not_adj`: pairwise internally
+  disjoint simple directed `s`–`t` paths between distinct non-adjacent terminals are distinct.
 
 ## References
 
@@ -91,12 +91,14 @@ private theorem isDipath_of_multidigraph {G : Digraph V} {s t : V} {q : List (Mu
   exact ⟨hq.2.1, rfl, hq.getLast?_vertices, hc⟩
 
 /-- The vertex lists `P i` are pairwise arc-disjoint: no directed step `(u, v)` occurs as a
-consecutive pair in two distinct lists. -/
+consecutive pair in lists at two distinct indices. -/
 @[expose] def ArcDisjoint {ι : Type*} (P : ι → List V) : Prop :=
   Pairwise fun i j => ∀ e ∈ (P i).zip (P i).tail, e ∉ (P j).zip (P j).tail
 
-/-- The vertex lists `P i` are pairwise internally disjoint with respect to `s` and `t`: two
-distinct lists share no vertex other than `s` and `t`. -/
+/-- The vertex lists `P i` are pairwise internally disjoint with respect to `s` and `t`: lists
+at two distinct indices share no vertex other than `s` and `t` (distinct indices may still index
+equal paths when `s = t` or `G.Adj s t`; see
+`Cslib.ForMathlib.Digraph.injective_of_internallyDisjoint_of_not_adj`). -/
 @[expose] def InternallyDisjoint {ι : Type*} (s t : V) (P : ι → List V) : Prop :=
   Pairwise fun i j => ∀ v ∈ P i, v ∈ P j → v = s ∨ v = t
 
@@ -215,3 +217,33 @@ theorem card_le_card_of_disjoint_of_isSeparator {G : Digraph V} {A B : Set V} {k
   exact hdisj hij
 
 end Digraph
+
+namespace Cslib.ForMathlib.Digraph
+
+/-- If `s` and `t` are distinct and `¬ G.Adj s t`, pairwise internally disjoint simple directed
+`s`–`t` paths are automatically distinct. -/
+theorem injective_of_internallyDisjoint_of_not_adj {V : Type*} {G : _root_.Digraph V} {s t : V}
+    (hst : s ≠ t) (hadj : ¬ G.Adj s t) {ι : Type*} {P : ι → List V}
+    (hP : ∀ i, G.IsDipath s t (P i)) (hdisj : _root_.Digraph.InternallyDisjoint s t P) :
+    Function.Injective P := by
+  intro i j hij
+  by_contra hne
+  obtain ⟨hnd, hhead, hlast, hchain⟩ := hP i
+  rcases hp : P i with _ | ⟨a, _ | ⟨b, _ | ⟨c, cs⟩⟩⟩
+  · simp [hp] at hhead
+  · simp only [hp, List.head?_cons, List.getLast?_singleton, Option.some.injEq] at hhead hlast
+    exact hst (hhead.symm.trans hlast)
+  · simp only [hp, List.head?_cons, List.getLast?_cons_cons, List.getLast?_singleton,
+      List.isChain_cons_cons, List.isChain_singleton, and_true, Option.some.injEq]
+        at hhead hlast hchain
+    exact hadj (hhead ▸ hlast ▸ hchain)
+  · have hnd' := hp ▸ hnd
+    have hhead' : a = s := by simpa [hp] using hhead
+    have hlast' : (c :: cs).getLast? = some t := by simpa [hp] using hlast
+    have hb_mem : b ∈ P i := by simp [hp]
+    have hba : b ≠ s := fun h => (List.nodup_cons.mp hnd').1 (by simp [h, hhead'])
+    have hbt : b ≠ t := fun h =>
+      (List.nodup_cons.mp (List.nodup_cons.mp hnd').2).1 (h ▸ List.mem_of_getLast? hlast')
+    exact (hdisj hne b hb_mem (hij ▸ hb_mem)).elim hba hbt
+
+end Cslib.ForMathlib.Digraph

@@ -34,21 +34,21 @@ notions (`Digraph.IsDipath`, `Digraph.ArcDisjoint`, `Digraph.InternallyDisjoint`
 * **Integral-capacity path packing & directed multidigraphs:**
   `exists_arcCap_eq_cutCapacity`, `exists_arcCap_iff_forall_isCut`,
   `exists_multidigraph_arcDisjoint_eq_outArcs`,
-  `exists_multidigraph_arcDisjoint_iff_forall_isArcCut` ([Schrijver2017], §4.1, Corollary 4.1b
+  `exists_multidigraph_arcDisjoint_iff_forall_isArcCut` (cf. [Schrijver2017], §4.1, Corollary 4.1b
   for directed multigraphs and Theorem 4.2 remark for integer capacities).
-* **Two-terminal directed forms** ([Schrijver2017], §4.1, Corollaries 4.1b and 4.1a):
+* **Two-terminal directed forms** (cf. [Schrijver2017], §4.1, Corollaries 4.1b and 4.1a):
   `exists_arcDisjoint_iff_forall_isArcCut`, `exists_arcDisjoint_eq_outArcs`,
   `exists_internallyDisjoint_iff_forall_isVertexCut`, `exists_internallyDisjoint_eq_isVertexCut`.
-* **Two-terminal undirected forms** ([Diestel2025], Corollary 3.3.5):
+* **Two-terminal undirected forms** (cf. [Diestel2025], Corollary 3.3.5):
   `isEdgeReachable_iff_exists_edgeDisjoint`, `exists_edgeDisjoint_eq_not_reachable`,
   `exists_internallyDisjoint_iff_forall_isVertexSeparator`,
   `exists_internallyDisjoint_eq_isVertexSeparator`.
-* **Set-to-set `A`–`B` vertex Menger** ([Schrijver2017], §4.1, Theorem 4.1; [Diestel2025],
+* **Set-to-set `A`–`B` vertex Menger** (cf. [Schrijver2017], §4.1, Theorem 4.1; [Diestel2025],
   Theorem 3.3.1): `exists_vertexDisjoint_eq_isSeparator`,
   `exists_vertexDisjoint_iff_forall_isSeparator` (directed), and
   `exists_disjoint_walk_eq_isSeparator`, `exists_disjoint_walk_iff_forall_isSeparator`
   (undirected).
-* **Global `k`-connectivity forms** ([Diestel2025], Theorem 3.3.6 and `κ ≤ λ`):
+* **Global `k`-connectivity forms** (cf. [Diestel2025], Theorem 3.3.6 and `κ ≤ λ`):
   `isVertexConnected_iff_forall_exists_injective_internallyDisjoint`,
   `isVertexConnected_iff_of_nontrivial`, `isVertexConnected_iff_forall_exists_finset`,
   `isEdgeConnected_iff_forall_exists_edgeDisjoint`,
@@ -57,8 +57,11 @@ notions (`Digraph.IsDipath`, `Digraph.ArcDisjoint`, `Digraph.InternallyDisjoint`
 
 ## Scope
 
-Finite graphs, finite multidigraphs, and integral capacities only. Infinite graphs (Erdős–Menger)
-and executable connectivity solvers are not covered here.
+Finite graphs, finite multidigraphs, and integral capacities only. The unguarded two-terminal
+`iff` characterizations index path families by `Fin k` over arbitrary terminal pairs (extending
+the distinct-terminal setting of edge/arc results and the distinct-non-adjacent-terminal setting
+of vertex results via vacuous cuts and repeated `0`- or `1`-edge paths on degenerate pairs).
+Infinite graphs (Erdős–Menger) and executable connectivity solvers are not covered here.
 
 ## References
 
@@ -162,9 +165,15 @@ theorem exists_arcCap_eq_cutCapacity (N : Network V) (hst : N.s ≠ N.t) :
   obtain ⟨S, hS, P, hP, hcap, -⟩ := exists_cap_flowPaths N hst
   exact ⟨S, hS, P, hP, hcap⟩
 
-/-- **Integral-capacity Menger / path-packing characterization**: there exist `k` simple `s`–`t`
-paths in `N` using each arc `(u, v)` at most `N.cap u v` times if and only if every `s`–`t` cut
-has capacity at least `k`. -/
+/-- **Integral-capacity path-packing characterization**: in a finite network `N`, there exists a
+`Fin k`-indexed family of simple directed `N.s`–`N.t` paths along positive-capacity arcs using
+each arc `(u, v)` at most `N.cap u v` times if and only if every `N.s`–`N.t` cut has capacity at
+least `k`.
+
+For context, the integer-capacity remark in [Schrijver2017], §4.1 / Theorem 4.2 considers
+distinct terminals (`N.s ≠ N.t`). When `N.s = N.t`, no `N.s`–`N.t` cut exists so the right-hand
+side holds vacuously, while the left-hand side holds for every `k` via `k` repeated copies of
+the trivial `0`-arc path `[N.s]`. -/
 theorem exists_arcCap_iff_forall_isCut (N : Network V) (k : ℕ) :
     (∃ P : Fin k → List V, (∀ i, N.posCapDigraph.IsDipath N.s N.t (P i)) ∧
       ∀ u v, (Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs).card ≤ N.cap u v) ↔
@@ -243,10 +252,15 @@ theorem exists_multidigraph_arcDisjoint_eq_outArcs [Finite V] [DecidableEq V] [F
   exact hij (Fin.cast_injective hcard.symm
     (congrArg Subtype.val ((emb p₁.1 p₁.2).injective (Subtype.ext heq))).symm)
 
-/-- **Menger's theorem, directed multidigraph arc-disjoint form** ([Menger1927];
-[Schrijver2017], §4.1, Corollary 4.1b for directed multigraphs): in a finite multidigraph
-`src tgt : E → V`, there are `k` pairwise arc-disjoint simple directed `s`–`t` paths if and only
-if every `s`–`t` arc cut has at least `k` arcs. -/
+/-- **Directed multidigraph arc-disjoint cut characterization**: in a finite multidigraph
+`src tgt : E → V`, there exists a `Fin k`-indexed family of pairwise arc-disjoint simple directed
+`s`–`t` paths if and only if every `s`–`t` arc cut has at least `k` arcs.
+
+For context, [Menger1927] and [Schrijver2017], §4.1, Corollary 4.1b (for directed multigraphs)
+assume distinct terminals (`s ≠ t`), where each `s`–`t` dipath uses at least one arc so the
+path family is automatically injective. Here `s = t` is also permitted: no `s`–`t` arc cut exists
+so the right-hand side holds vacuously, while the left-hand side holds for every `k` via `k`
+repeated copies of the trivial `0`-arc path `[]`. -/
 theorem exists_multidigraph_arcDisjoint_iff_forall_isArcCut [Finite V] [Finite E]
     (s t : V) (k : ℕ) :
     (∃ Q : Fin k → List E, (∀ i, Multidigraph.IsDipath src tgt s t (Q i)) ∧
@@ -353,9 +367,15 @@ theorem exists_arcDisjoint_eq_outArcs (G : Digraph V) [DecidableRel G.Adj] {s t 
     (fun i => hQ _) fun _ _ hij => hdisj ((Fin.cast_injective _).ne hij)⟩
 
 omit [Fintype V] [DecidableEq V] in
-/-- **Menger's theorem, directed arc-disjoint form** ([Menger1927]; [Schrijver2017], §4.1,
-Corollary 4.1b): in a finite digraph there are `k` pairwise arc-disjoint directed `s`–`t` paths
-if and only if every `s`–`t` arc cut has at least `k` arcs. -/
+/-- **Directed arc-disjoint cut characterization**: in a finite digraph `G`, there exists a
+`Fin k`-indexed family of simple directed `s`–`t` paths satisfying `Digraph.ArcDisjoint` if and
+only if every `s`–`t` arc cut has at least `k` arcs.
+
+For context, [Menger1927] and [Schrijver2017], §4.1, Corollary 4.1b assume distinct terminals
+(`s ≠ t`), where each `s`–`t` dipath uses at least one arc so `P` is automatically injective.
+Here `s = t` is also permitted: no `s`–`t` arc cut exists so the right-hand side holds vacuously,
+while the left-hand side holds for every `k` via `k` repeated copies of the trivial `0`-arc path
+`[s]`. -/
 theorem exists_arcDisjoint_iff_forall_isArcCut [Finite V] (G : Digraph V) (s t : V) (k : ℕ) :
     (∃ P : Fin k → List V, (∀ i, G.IsDipath s t (P i)) ∧ Digraph.ArcDisjoint P) ↔
       ∀ C : Finset (V × V), G.IsArcCut s t C → k ≤ C.card := by
@@ -546,9 +566,17 @@ theorem exists_internallyDisjoint_eq_isVertexCut [Finite V] (G : Digraph V) {s t
   have := Digraph.card_le_card_of_internallyDisjoint_of_isVertexCut hPdi hPdisj hTcut
   exact ⟨g.value.toNat, P, hPdi, hPdisj, T, hTcut, by omega⟩
 
-/-- **Menger's theorem, directed vertex form** ([Menger1927]; [Schrijver2017], §4.1,
-Corollary 4.1a): in a finite digraph there are `k` pairwise internally disjoint directed `s`–`t`
-paths if and only if every `s`–`t` vertex cut has at least `k` vertices. -/
+/-- **Directed internally vertex-disjoint cut characterization**: in a finite digraph `G`, there
+exists a `Fin k`-indexed family of simple directed `s`–`t` paths satisfying
+`Digraph.InternallyDisjoint s t` if and only if every `s`–`t` vertex cut avoiding `s` and `t`
+has at least `k` vertices.
+
+For context, [Menger1927] and [Schrijver2017], §4.1, Corollary 4.1a assume distinct non-adjacent
+terminals (`s ≠ t` and `¬ G.Adj s t`), on which `P` is automatically injective
+(`Cslib.ForMathlib.Digraph.injective_of_internallyDisjoint_of_not_adj`). Here degenerate pairs
+are also permitted: when `s = t` or `G.Adj s t`, no `s`–`t` vertex cut avoiding `s` and `t`
+exists so the right-hand side holds vacuously, while the left-hand side holds for every `k` via
+`k` repeated copies of `[s]` or `[s, t]`. -/
 theorem exists_internallyDisjoint_iff_forall_isVertexCut [Finite V] (G : Digraph V) (s t : V)
     (k : ℕ) :
     (∃ P : Fin k → List V, (∀ i, G.IsDipath s t (P i)) ∧ Digraph.InternallyDisjoint s t P) ↔
@@ -729,9 +757,14 @@ theorem exists_edgeDisjoint_eq_not_reachable [Finite V] (G : SimpleGraph V) {u v
     simpa [Set.encard_coe_eq_coe_finsetCard] using
       le_encard_of_edgeDisjoint_of_not_reachable W hWdisj hCreach), hCreach⟩
 
-/-- **Menger's theorem, undirected edge form** ([Menger1927]; [Diestel2025],
-Corollary 3.3.5 (ii)): in a finite simple graph, `u` and `v` are `k`-edge-reachable if and only
-if there are `k` pairwise edge-disjoint `u`–`v` paths. -/
+/-- **Undirected edge-disjoint reachability characterization**: in a finite simple graph `G`,
+`u` and `v` are `k`-edge-reachable (`G.IsEdgeReachable k u v`) if and only if there exists a
+`Fin k`-indexed family of pairwise edge-disjoint `u`–`v` paths.
+
+For context, [Menger1927] and [Diestel2025], Corollary 3.3.5 (ii) assume distinct terminals
+(`u ≠ v`), on which the path family is automatically injective
+(`SimpleGraph.injective_of_edgeDisjoint`). Here `u = v` is also permitted, where both sides hold
+for every `k` via `k` repeated copies of the trivial walk `Walk.nil`. -/
 theorem isEdgeReachable_iff_exists_edgeDisjoint [Finite V] (G : SimpleGraph V) (u v : V)
     (k : ℕ) :
     G.IsEdgeReachable k u v ↔ ∃ W : Fin k → G.Walk u v, (∀ i, (W i).IsPath) ∧
@@ -768,9 +801,17 @@ theorem exists_internallyDisjoint_eq_isVertexSeparator [Finite V] (G : SimpleGra
   exact ⟨m, W, hW, fun i j hij x hxi hxj => hdisj hij x (hWs i ▸ hxi) (hWs j ▸ hxj), T,
     isVertexSeparator_iff_isVertexCut.mpr hT, hTm⟩
 
-/-- **Menger's theorem, undirected vertex form** ([Menger1927]; [Diestel2025],
-Corollary 3.3.5 (i)): in a finite simple graph there are `k` pairwise internally disjoint
-`u`–`v` paths if and only if every `u`–`v` separator has at least `k` vertices. -/
+/-- **Undirected internally vertex-disjoint separator characterization**: in a finite simple
+graph `G`, there exists a `Fin k`-indexed family of `u`–`v` paths satisfying
+`SimpleGraph.InternallyDisjoint` if and only if every `u`–`v` vertex separator avoiding `u` and
+`v` has at least `k` vertices.
+
+For context, [Menger1927] and [Diestel2025], Corollary 3.3.5 (i) assume distinct non-adjacent
+terminals (`u ≠ v` and `¬ G.Adj u v`), on which `W` is automatically injective
+(`SimpleGraph.injective_of_internallyDisjoint_of_not_adj`). Here degenerate pairs are also
+permitted: when `u = v` or `G.Adj u v`, no `u`–`v` separator avoiding `u` and `v` exists so the
+right-hand side holds vacuously, while the left-hand side holds for every `k` via `k` repeated
+copies of `Walk.nil` or the single-edge walk `[u, v]`. -/
 theorem exists_internallyDisjoint_iff_forall_isVertexSeparator [Finite V] (G : SimpleGraph V)
     (u v : V) (k : ℕ) :
     (∃ W : Fin k → G.Walk u v, (∀ i, (W i).IsPath) ∧ SimpleGraph.InternallyDisjoint W) ↔
