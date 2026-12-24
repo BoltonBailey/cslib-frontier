@@ -39,11 +39,7 @@ theorem halveMessages_mod_two (m : ℕ) : halveMessages m % 2 = 1 := by
   unfold halveMessages
   omega
 
-/-- Half of `halveMessages m` equals `(m / 2 + 1) / 2`. -/
-@[scoped grind =]
-theorem halveMessages_div_two (m : ℕ) : halveMessages m / 2 = (m / 2 + 1) / 2 := by
-  unfold halveMessages
-  omega
+attribute [scoped grind =] Cslib.Quantum.halveMessages_div_two
 
 /-- Predicate selecting valid initial `(v0, m0?)` configurations for an `m`-message verifier. -/
 @[expose] def initSupportPred {m : ℕ} {VReg MReg PReg : Type*}

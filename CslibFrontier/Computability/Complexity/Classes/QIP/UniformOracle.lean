@@ -949,13 +949,13 @@ private theorem lt_and_qip3FpGapInv_le {c s : ℚ} {q : ℕ}
     by_contra hle
     have := mul_nonpos_of_nonpos_of_nonneg (not_lt.mp hle) (Nat.cast_nonneg (α := ℚ) q)
     linarith
-  refine ⟨sub_pos.mp hpos, Nat.add_le_add_right ?_ 1⟩
-  have hnum_pos : 0 < (c - s).num := Rat.num_pos.mpr hpos
-  have hden_pos : (0 : ℚ) < ((c - s).den : ℚ) := Nat.cast_pos.mpr (c - s).den_pos
-  have habs : ((c - s).num : ℚ) = ((c - s).num.natAbs : ℚ) := by
-    rw [Nat.cast_natAbs, Int.cast_abs, abs_of_pos (Int.cast_pos.mpr hnum_pos)]
-  rw [← Rat.num_div_den (c - s), habs, div_mul_eq_mul_div, le_div_iff₀ hden_pos, one_mul] at h
-  exact Nat.div_le_of_le_mul (by exact_mod_cast h)
+  have hlt : s < c := sub_pos.mp hpos
+  refine ⟨hlt, ?_⟩
+  have hdiv : 1 / (c - s) ≤ (q : ℚ) := (div_le_iff₀ hpos).mpr (by linarith)
+  have hup := (qip3FpGapInv_bounds hlt).2
+  exact_mod_cast (show (qip3FpGapInv c s : ℚ) ≤ ((q + 1 : ℕ) : ℚ) by
+    rw [Nat.cast_add, Nat.cast_one]
+    linarith)
 
 /-- Global-gap form of `mem_promiseClass_PSPACE_of_uniformQIP3`, kept as a separate declaration so
 that the off-promise gap clamping and the oracle construction each stay within the default

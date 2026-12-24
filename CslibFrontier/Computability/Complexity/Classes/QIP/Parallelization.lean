@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Defs
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Halving
 import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Internal.PadToThree
-import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Internal.UnitaryHelpers
 
 /-!
 # Single-Instance Finite-Dimensional QIP Round Reduction
@@ -29,8 +28,9 @@ finite-dimensional verifier preserving perfect completeness `1` and bounding sou
 ## Module layout
 
 * `CslibFrontier/Computability/Complexity/Classes/QIP/Parallelization/Defs.lean`:
-  message-count and register-type definitions (`halveMessages`, `HalveVReg`, `HalveMReg`,
-  `CompressedRegs`, `CompressedVReg`, `CompressedMReg`) and their typeclass instances.
+  message-count, halving-depth, and register-type definitions (`halveMessages`, `halvingDepth`,
+  `HalveVReg`, `HalveMReg`, `CompressedRegs`, `CompressedVReg`, `CompressedMReg`), shared numeric
+  bounds, and their typeclass instances.
 * `CslibFrontier/Computability/Complexity/Classes/QIP/Parallelization/Halving.lean`:
   single-step round-halving verifier `halveVerifier`, step matrix entries, completeness, and
   soundness.
@@ -75,55 +75,16 @@ section GeneralParallelization
 
 universe u
 
-private theorem halveMessages_lt {m : ℕ} (hm : 4 ≤ m) : halveMessages m < m := by
-  unfold halveMessages
-  omega
-
 private theorem one_add_sqrt_div_two_le_one_sub_div_four {s : ℝ} (hs0 : 0 ≤ s) :
     (1 + Real.sqrt s) / 2 ≤ 1 - (1 - s) / 4 := by
   have hexp : (1 - Real.sqrt s) ^ 2 = 1 - 2 * Real.sqrt s + s := by
     rw [sub_sq, one_pow, mul_one, Real.sq_sqrt hs0]
   linarith [sq_nonneg (1 - Real.sqrt s), hexp]
 
-private def halvingDepth (m : ℕ) : ℕ :=
-  if h : 4 ≤ m then 1 + halvingDepth (halveMessages m) else 0
-termination_by m
-decreasing_by exact halveMessages_lt h
-
-private theorem halvingDepth_of_lt_four {m : ℕ} (hm : m < 4) : halvingDepth m = 0 := by
-  rw [halvingDepth]
-  simp [show ¬ (4 ≤ m) by omega]
-
-private theorem halvingDepth_of_ge_four {m : ℕ} (hm : 4 ≤ m) :
-    halvingDepth m = 1 + halvingDepth (halveMessages m) := by
-  rw [halvingDepth]
-  simp [hm]
-
-private theorem two_pow_halvingDepth_le_two_mul_sub :
-    ∀ {m : ℕ}, 4 ≤ m → 2 ^ halvingDepth m ≤ 2 * (m / 2 - 1) := by
-  intro m
-  induction m using Nat.strong_induction_on with
-  | ind m ih =>
-      intro hm
-      rw [halvingDepth_of_ge_four hm]
-      by_cases h4' : 4 ≤ halveMessages m
-      · have hih := ih (halveMessages m) (halveMessages_lt hm) h4'
-        have hdiv := halveMessages_div_two m
-        rw [pow_add, pow_one]
-        omega
-      · rw [halvingDepth_of_lt_four (by omega)]
-        omega
-
 private theorem four_pow_halvingDepth_le_sq {m : ℕ} (hm : 1 ≤ m) : 4 ^ halvingDepth m ≤ m ^ 2 := by
-  have h2 : 2 ^ halvingDepth m ≤ m := by
-    by_cases h4 : 4 ≤ m
-    · have := two_pow_halvingDepth_le_two_mul_sub h4
-      omega
-    · rw [halvingDepth_of_lt_four (by omega)]
-      omega
   rw [show (4 : ℕ) ^ halvingDepth m = (2 ^ halvingDepth m) ^ 2 by
     rw [show (4 : ℕ) = 2 ^ 2 by norm_num, ← pow_mul, mul_comm, pow_mul]]
-  exact Nat.pow_le_pow_left h2 2
+  exact Nat.pow_le_pow_left (two_pow_halvingDepth_le hm) 2
 
 private instance {fuel : ℕ} {VReg MReg : Type u} [Fintype VReg] [Fintype MReg] {m : ℕ} :
     Fintype (CompressedRegs fuel VReg MReg m).1 :=
@@ -224,7 +185,7 @@ private theorem compressFuel_spec :
       · have hstep := (halveVerifier_soundness V (by omega) hV).trans
           (one_add_sqrt_div_two_le_one_sub_div_four ((qipUnitaryValue_nonneg V).trans hV))
         refine (ih_snd hstep).trans_eq ?_
-        rw [halvingDepth_of_ge_four (m := k + 4) (by omega), pow_add, pow_one]
+        rw [halvingDepth_of_four_le (m := k + 4) (by omega), pow_add, pow_one]
         ring
 
 /-- Single-instance finite-dimensional `m`-to-`3` round-reduction verifier (an iterated-halving

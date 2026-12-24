@@ -13,7 +13,8 @@ public import Mathlib.Data.Fintype.Prod
 /-!
 # Register and Message-Count Definitions for QIP Parallelization
 
-Defines the message count `Cslib.Quantum.halveMessages`, single-step halving registers
+Defines the message count `Cslib.Quantum.halveMessages`, iterated halving depth
+`Cslib.Quantum.halvingDepth` and their shared numeric bounds, single-step halving registers
 `Cslib.Quantum.HalveVReg` and `Cslib.Quantum.HalveMReg`, and iterated `m`-to-`3` compression
 registers `Cslib.Quantum.CompressedRegs`, `Cslib.Quantum.CompressedVReg`, and
 `Cslib.Quantum.CompressedMReg` together with their `Fintype` and `DecidableEq` instances.
@@ -21,12 +22,19 @@ registers `Cslib.Quantum.CompressedRegs`, `Cslib.Quantum.CompressedVReg`, and
 ## Main definitions
 
 * `Cslib.Quantum.halveMessages`: message count `2 * ((m / 2 + 1) / 2) + 1` after one halving step.
+* `Cslib.Quantum.halvingDepth`: number of `halveMessages` steps needed to reduce `m` below `4`.
 * `Cslib.Quantum.HalveVReg`, `Cslib.Quantum.HalveMReg`: verifier and message registers of the
   halved protocol.
 * `Cslib.Quantum.CompressedRegs`, `Cslib.Quantum.compressedRegsInst`: fuel-bounded register-pair
   recursion and typeclass transport for iterated round halving.
 * `Cslib.Quantum.CompressedVReg`, `Cslib.Quantum.CompressedMReg`: verifier and message registers
   of the `3`-message compressed protocol.
+
+## Main results
+
+* `Cslib.Quantum.two_pow_halvingDepth_le_two_mul_sub`, `Cslib.Quantum.two_pow_halvingDepth_le`:
+  exponential upper bounds `2 ^ halvingDepth m ≤ 2 * (m / 2 - 1)` (for `4 ≤ m`) and
+  `2 ^ halvingDepth m ≤ m` (for `1 ≤ m`).
 -/
 
 public section
@@ -36,6 +44,61 @@ namespace Cslib.Quantum
 /-- Number of messages after one step of Kitaev–Watrous parallelization (`m ≥ 4`). -/
 @[expose] def halveMessages (m : ℕ) : ℕ :=
   2 * ((m / 2 + 1) / 2) + 1
+
+/-- Half of `halveMessages m` equals `(m / 2 + 1) / 2`. -/
+theorem halveMessages_div_two (m : ℕ) : halveMessages m / 2 = (m / 2 + 1) / 2 := by
+  unfold halveMessages
+  omega
+
+/-- `halveMessages` strictly decreases any message count `m ≥ 4`. -/
+theorem halveMessages_lt {m : ℕ} (hm : 4 ≤ m) : halveMessages m < m := by
+  unfold halveMessages
+  omega
+
+/-- `halveMessages m` stays at least `3` whenever `4 ≤ m`. -/
+theorem three_le_halveMessages {m : ℕ} (hm : 4 ≤ m) : 3 ≤ halveMessages m := by
+  unfold halveMessages
+  omega
+
+/-- Number of `halveMessages` steps needed to reduce `m` below `4`. -/
+def halvingDepth (m : ℕ) : ℕ :=
+  if h : 4 ≤ m then halvingDepth (halveMessages m) + 1 else 0
+termination_by m
+decreasing_by exact halveMessages_lt h
+
+/-- `halvingDepth m = 0` for `m < 4`. -/
+theorem halvingDepth_of_lt_four {m : ℕ} (hm : m < 4) : halvingDepth m = 0 := by
+  rw [halvingDepth]
+  simp [show ¬ 4 ≤ m by omega]
+
+/-- One-step recursion equation for `halvingDepth` when `4 ≤ m`. -/
+theorem halvingDepth_of_four_le {m : ℕ} (hm : 4 ≤ m) :
+    halvingDepth m = halvingDepth (halveMessages m) + 1 := by
+  rw [halvingDepth]
+  simp [hm]
+
+/-- Sharp exponential bound `2 ^ halvingDepth m ≤ 2 * (m / 2 - 1)` for `4 ≤ m`. -/
+theorem two_pow_halvingDepth_le_two_mul_sub :
+    ∀ {m : ℕ}, 4 ≤ m → 2 ^ halvingDepth m ≤ 2 * (m / 2 - 1) := by
+  intro m
+  induction m using Nat.strong_induction_on with
+  | ind m ih =>
+    intro hm
+    rw [halvingDepth_of_four_le hm, Nat.pow_succ]
+    by_cases h4 : 4 ≤ halveMessages m
+    · have hih := ih (halveMessages m) (halveMessages_lt hm) h4
+      have hdiv := halveMessages_div_two m
+      omega
+    · rw [halvingDepth_of_lt_four (by omega)]
+      omega
+
+/-- `2 ^ halvingDepth m ≤ m` for every `1 ≤ m`. -/
+theorem two_pow_halvingDepth_le {m : ℕ} (hm : 1 ≤ m) : 2 ^ halvingDepth m ≤ m := by
+  by_cases h4 : 4 ≤ m
+  · have := two_pow_halvingDepth_le_two_mul_sub h4
+    omega
+  · rw [halvingDepth_of_lt_four (by omega)]
+    omega
 
 /-- Verifier private register `(coin, ok, trash_b, v)` of the halved verifier. -/
 @[expose] def HalveVReg (VReg : Type*) := Bool × Bool × Bool × VReg
