@@ -1754,7 +1754,6 @@ private example :
 -- Non-vacuity 2: framing injectivity, op domain separation, `FSQuery` encoding, and `DuplexSponge`.
 private example :
     let st₁ : DuplexSponge (BitString 8) (BitString 8) := ⟨fun _ => true, fun _ => false⟩
-    let st₂ : DuplexSponge (BitString 8) (BitString 8) := ⟨fun _ => false, fun _ => false⟩
     encodeTranscriptFrame ⟨[0x01], [0x46, 0x53], [0x0a], [[0x0b]]⟩ ≠
       encodeTranscriptFrame ⟨[0x01], [0x46, 0x53], [0x0a, 0x0b], []⟩ ∧
       encodeOp (.absorb [0x01] [0x02]) ≠ encodeOp (.squeeze [0x01] 2) ∧
@@ -1762,8 +1761,7 @@ private example :
           (Function.Embedding.refl _) ⟨[0x0a], [[0x0b]], []⟩ ≠
         fsQueryToBytes [0x01] [0x46] (Function.Embedding.refl _) (Function.Embedding.refl _)
           (Function.Embedding.refl _) ⟨[0x0a, 0x0b], [], []⟩ ∧
-      DuplexSponge.ratchet id (bytesToRateBlocks 8) st₁ =
-        DuplexSponge.ratchet id (bytesToRateBlocks 8) st₂ ∧
+      (DuplexSponge.ratchet id (bytesToRateBlocks 8) st₁).rate = 0 ∧
       (fsQueryDuplexSqueeze (r := 8) (c := 8) id Prod.fst [0x01] [0x02] [0x03] 2
         (Function.Embedding.refl _) (Function.Embedding.refl _) (Function.Embedding.refl _)
         ⟨[0x0a], [[0x0b]], []⟩).outputs.length = 2 := by
@@ -1777,8 +1775,69 @@ private example :
     (fsQueryToBytes_injective _ _ _ _ _).ne (fun h => by
       have := congrArg FSQuery.msgs h
       cases this),
-    DuplexSponge.ratchet_eq_of_capacity_eq id (bytesToRateBlocks 8) rfl,
+    DuplexSponge.ratchet_rate_eq_zero id (bytesToRateBlocks 8) _,
     DuplexSponge.length_squeeze_outputs _ _ _ _ _ _⟩
+
+-- Non-vacuity 2b: arbitrary-operation duplex-sponge collision reductions across `ratchet`/`absorb`.
+private example :
+    let P : BitString 8 × BitString 8 → BitString 8 × BitString 8 := fun _ => (0, 0)
+    (Sponge.ZeroCapacity P (fun x =>
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          [.ratchet, .squeeze [0] 1] x ∨
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          [.absorb [1, 0] [0]] x) ∨
+      Sponge.ImageCollision P Prod.snd (fun x =>
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          [.ratchet, .squeeze [0] 1] x ∨
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          [.absorb [1, 0] [0]] x)) ∧
+    (Sponge.ImageCollision P Prod.fst (fun x =>
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          ([.ratchet] ++ [.squeeze [0] 1]) x ∨
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          ([.absorb [1, 0] [0]] ++ [.squeeze [0] 1]) x) ∨
+      Sponge.ZeroCapacity P (fun x =>
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          ([.ratchet] ++ [.squeeze [0] 1]) x ∨
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          ([.absorb [1, 0] [0]] ++ [.squeeze [0] 1]) x) ∨
+      Sponge.ImageCollision P Prod.snd (fun x =>
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          ([.ratchet] ++ [.squeeze [0] 1]) x ∨
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          ([.absorb [1, 0] [0]] ++ [.squeeze [0] 1]) x)) := by
+  let P : BitString 8 × BitString 8 → BitString 8 × BitString 8 := fun _ => (0, 0)
+  have hfold : ∀ (ms : List (BitString 8)) (y : BitString 8 × BitString 8),
+      ms ≠ [] → ms.foldl (Sponge.absorbStep P) y = (0, 0) := by
+    intro ms y hne
+    obtain ⟨a, m, rfl⟩ := (List.eq_nil_or_concat ms).resolve_left hne
+    simp only [List.concat_eq_append, List.foldl_append, List.foldl_cons, List.foldl_nil,
+      Sponge.absorbStep, P]
+  have hne_op (op : TranscriptOp) : bytesToRateBlocks 8 (encodeOp op) ≠ [] := by
+    cases op <;> simp only [bytesToRateBlocks, encodeOp, List.map_cons, ne_eq, List.cons_ne_nil,
+      not_false_eq_true]
+  have hcap : (DuplexSponge.applyOps P (bytesToRateBlocks 8)
+        (DuplexSponge.init P (bytesToRateBlocks 8) [0] [1] [2])
+        [.ratchet, .squeeze [0] 1]).capacity =
+      (DuplexSponge.applyOps P (bytesToRateBlocks 8)
+        (DuplexSponge.init P (bytesToRateBlocks 8) [0] [1] [2])
+        [.absorb [1, 0] [0]]).capacity := by
+    simp only [DuplexSponge.applyOps, List.foldl_cons, List.foldl_nil, DuplexSponge.applyOp,
+      DuplexSponge.squeeze, DuplexSponge.absorb, DuplexSponge.ofPair, Function.iterate_one]
+    rw [hfold _ _ (hne_op _), hfold _ _ (hne_op _)]
+  have hsq : (DuplexSponge.squeeze P (bytesToRateBlocks 8) Prod.fst
+        (DuplexSponge.applyOps P (bytesToRateBlocks 8)
+          (DuplexSponge.init P (bytesToRateBlocks 8) [0] [1] [2]) [.ratchet]) [0] 1).outputs =
+      (DuplexSponge.squeeze P (bytesToRateBlocks 8) Prod.fst
+        (DuplexSponge.applyOps P (bytesToRateBlocks 8)
+          (DuplexSponge.init P (bytesToRateBlocks 8) [0] [1] [2]) [.absorb [1, 0] [0]])
+        [0] 1).outputs := by
+    simp only [DuplexSponge.squeeze, Sponge.squeeze]
+    rw [hfold _ _ (hne_op _), hfold _ _ (hne_op _)]
+  exact ⟨DuplexSponge.badEvent_of_applyOps_capacity_eq P (byteToRateBlock_injective (by decide))
+      (fun h => by cases h) hcap,
+    DuplexSponge.badEvent_of_applyOps_squeeze_eq P (byteToRateBlock_injective (by decide))
+      Prod.fst 0 (fun h => by cases h) hsq⟩
 
 open Classical in
 -- Non-vacuity 3: QROM verification bridge and `ℝ≥0` `uniformROGame` bound (`58 / 101 < 1`).
