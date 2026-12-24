@@ -60,8 +60,13 @@ bounds:
      for any `K`-surjective `f : D → BitString N`, any
      `NonAdaptiveStaticScheme D (Fin N) Bool S w t` solving `f`, and any `t ≤ r ≤ S` with
      `r * w < K`, `N * r.descFactorial t < K * S.descFactorial t` and
-     `N * (r + 1 - t) ^ t < K * S ^ t` (giving `S = Ω(N ^ (1 / t) * K ^ (1 - 1 / t) / w)`), with
-     immediate adaptive lift `staticScheme_adaptive_cell_sampling_lb`.
+     `N * (r + 1 - t) ^ t < K * S ^ t` (giving `S = Ω(N ^ (1 / t) * K ^ (1 - 1 / t) / w)`).
+     `staticScheme_cell_sampling_lb_of_adaptiveCellCap` records the naive flattening corollary
+     for adaptive depth-`t` schemes via `T = ProbeTree.adaptiveCellCap w t = ∑ k < t, (2 ^ w) ^ k`
+     (not exponent-`t` adaptive Siegel cell sampling): even at `w = 1` it degrades the exponent
+     to `1 / (2 ^ t - 1)`, and it collapses to a trivial arithmetic inequality whenever
+     `w * T ≥ N` (in particular for all `t ≥ 2` when `2 ^ w ≥ N`, `N ≥ 2`), being non-trivial
+     only in the small-`(w, t)` regime `w * T < N`.
    * **Restricted `t = 2, w = 1` non-adaptive quadratic-break space lower bound
      (`static_cellProbe_twoProbe_quadratic_break_lb`):** for any `K`-surjective
      `f : D → BitString N` with `4 * (Nat.log 2 S + 1) + 2 ≤ K` (in particular
@@ -977,9 +982,19 @@ theorem siegel_cell_sampling_pow_lb {D : Type} {N S w t K r : ℕ}
     Nat.mul_le_mul_left K (Nat.descFactorial_le_pow S t)
   exact lt_of_le_of_lt h2 (lt_of_lt_of_le h1 h3)
 
-/-- **Adaptive Siegel cell-sampling lift:** every adaptive depth-`t` `StaticScheme` solving a
-`K`-surjective problem obeys `N * (r + 1 - T) ^ T < K * S ^ T` with `T = adaptiveCellCap w t`. -/
-theorem staticScheme_adaptive_cell_sampling_lb {D : Type} {N S w t K r : ℕ}
+/-- **Naive flattening corollary of `siegel_cell_sampling_pow_lb` for adaptive depth-`t` schemes**
+(not exponent-`t` adaptive Siegel cell sampling): flattening an adaptive depth-`t` `StaticScheme`
+via `ProbeTree.adaptiveCellCap w t` yields a non-adaptive `T`-probe scheme with
+`T = ProbeTree.adaptiveCellCap w t = ∑ k ∈ range t, (2 ^ w) ^ k`, so under `T ≤ r ≤ S` and
+`r * w < K`, every such scheme solving a `K`-surjective problem obeys
+`N * (r + 1 - T) ^ T < K * S ^ T`.
+
+Unlike true adaptive Siegel cell sampling (which preserves exponent `t`), this naive flattening
+degrades the exponent even for `w = 1` to `1 / (2 ^ t - 1)`, and collapses to a trivial arithmetic
+inequality whenever `w * T ≥ N` (in particular for all `t ≥ 2` at standard word size `2 ^ w ≥ N`,
+`N ≥ 2`, where `T ≥ 2 ^ w + 1 > N` already forces `S ≥ r > N` and `K > N`). It yields a
+non-trivial lower bound only in the small-`(w, t)` regime `w * T < N` (with `w * T < K < N`). -/
+theorem staticScheme_cell_sampling_lb_of_adaptiveCellCap {D : Type} {N S w t K r : ℕ}
     {f : D → BitString N} (hf : IsKSurjective f K)
     (P : StaticScheme D (Fin N) Bool S w) (hsol : P.Solves f) (hdep : P.DepthBounded t)
     (hTr : ProbeTree.adaptiveCellCap w t ≤ r) (hrS : r ≤ S) (hrw : r * w < K) :
