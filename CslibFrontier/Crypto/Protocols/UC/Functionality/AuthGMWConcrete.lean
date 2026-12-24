@@ -69,7 +69,10 @@ Results live in the static-corruption, fixed-`n`-party, pull-only UC execution m
 
 * `Cslib.Crypto.Protocols.UC.authGMWGateOpEquiv`,
   `Cslib.Crypto.Protocols.UC.encAuthGMWGateOp`,
+  `Cslib.Crypto.Protocols.UC.authGMWGateOpDecoder`,
   `Cslib.Crypto.Protocols.UC.authGMWWireOpEquiv`,
+  `Cslib.Crypto.Protocols.UC.encAuthGMWWireOp`,
+  `Cslib.Crypto.Protocols.UC.authGMWWireOpDecoder`,
   `Cslib.Crypto.Protocols.UC.authGMWInputEquiv`,
   `Cslib.Crypto.Protocols.UC.authGMWBackQEquiv`,
   `Cslib.Crypto.Protocols.UC.authGMWInputPort`,
@@ -258,11 +261,18 @@ theorem finite_authGMWBackR (n : ℕ) : Finite (AuthGMWBackR n) :=
   have := finite_finBoolTuple n
   Finite.of_equiv _ (authGMWBackREquiv n).symm
 
-private def authGMWGateOpDecoder : Decoder encAuthGMWGateOp :=
+/-- Total polynomial-time decoder for `encAuthGMWGateOp`. -/
+@[expose] def authGMWGateOpDecoder : Decoder encAuthGMWGateOp :=
   (Decoder.bool.sum (Decoder.nat.sum ((Decoder.nat.pair Decoder.nat).sum
     (Decoder.nat.pair Decoder.nat)))).mapEquiv authGMWGateOpEquiv
 
-private def authGMWWireOpDecoder (n : ℕ) [NeZero n] :=
+/-- Binary encoding for `AuthGMWWireOp n`: `encSum` of a **unary** `Fin n` owner index
+(`encFinEnum (Fin n)`) and `encAuthGMWGateOp`. -/
+abbrev encAuthGMWWireOp (n : ℕ) : AuthGMWWireOp n ↪ List Bool :=
+  (authGMWWireOpEquiv n).toEmbedding.trans (encSum (encFinEnum (Fin n)) encAuthGMWGateOp)
+
+/-- Total polynomial-time decoder for `encAuthGMWWireOp n` (`[NeZero n]`). -/
+@[expose] def authGMWWireOpDecoder (n : ℕ) [NeZero n] : Decoder (encAuthGMWWireOp n) :=
   ((WordPort.finDecoder n).sum authGMWGateOpDecoder).mapEquiv (authGMWWireOpEquiv n)
 
 /-- Certified binary word port for single-party `AuthGMWInput n` / `AuthGMWOutput` messages

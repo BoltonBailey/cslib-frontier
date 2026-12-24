@@ -10,15 +10,18 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulPorts
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Elem
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Filter
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.AndWordState
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwineConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
+import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.LookupUpdate
 import CslibFrontier.Foundations.Data.List.SortedAssoc
+import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -58,8 +61,10 @@ least `36 * |encNat idOut|` bits to pay for the at most `32 * |encNat idOut| + 4
 
 * `Cslib.Crypto.Protocols.UC.eval_exec_fHComMulWord_eq`: exact UC execution equivalence with
   `fHComMul`.
-* `Cslib.Crypto.Protocols.UC.fHComMulWord_isPPT`: uniform strict-PPT certificate for
-  `fHComMulWord` over `(hcomMulPartyPort, hcomMulBackPort)`.
+* `Cslib.Crypto.Protocols.UC.fHComMulWord_isPPT`,
+  `Cslib.Crypto.Protocols.UC.fHComMulWord_exists_linear_cert`: uniform strict-PPT certificate
+  for `fHComMulWord` over `(hcomMulPartyPort, hcomMulBackPort)` and routed linear-in-request
+  reply/state growth certificate.
 
 ## Scope and guarantees
 
@@ -1479,11 +1484,9 @@ private theorem onBackdoor_wordStep_isPPTOn (cap : ℕ → ℕ) :
     ProbComp.eval_uniform, eval_unifBool]
   simp only [ProbComp.eval_pure, PMF.pure_map]
 
-/-- In the word-port UC model over `(hcomMulPartyPort, hcomMulBackPort)`, `fHComMulWord cap` is
-uniform strict PPT whenever `cap` is computable in polynomial time from unary `κ` to binary
-`encNat`. -/
-theorem fHComMulWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat) :
-    (fHComMulWord cap).IsPPT hcomMulPartyPort hcomMulBackPort := by
+private noncomputable def fHComMulWordCert {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    (fHComMulWord cap).PPTCertificate hcomMulPartyPort hcomMulBackPort :=
   have hc0 : ComputableInPolyTime (fun C : Finset (Fin 2) => decide ((0 : Fin 2) ∈ C))
       (encFinite (Finset (Fin 2))) encBool := .of_finite _
   have hc1 : ComputableInPolyTime (fun C : Finset (Fin 2) => decide ((1 : Fin 2) ∈ C))
@@ -1493,8 +1496,7 @@ theorem fHComMulWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap 
       (encProd encUnary (encFinite (Finset (Fin 2)))) encHComMulWordState := by
     realize_ppt [HComMulWordState.init, HComAndWordState.init, HCom2WordState.init,
       HComWordState.init]
-  refine ⟨{
-    stateCodec := WordCodec.ofDecoder hcomMulWordStateDecoder
+  { stateCodec := WordCodec.ofDecoder hcomMulWordStateDecoder
     init := (isPPTOn_iff_encoded.mp hinit.isPPTOn).congr fun _ => by
       dsimp only [fHComMulWord]
       simp only [map_pure]
@@ -1522,9 +1524,324 @@ theorem fHComMulWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap 
       obtain ⟨u, rfl⟩ := mem_support_stepBackdoor hres
       exact (length_stepBackdoorWith_le u _ s).trans (by
         dsimp only
-        omega) }⟩
+        omega) }
+
+/-- In the word-port UC model over `(hcomMulPartyPort, hcomMulBackPort)`, `fHComMulWord cap` is
+uniform strict PPT whenever `cap` is computable in polynomial time from unary `κ` to binary
+`encNat`. -/
+theorem fHComMulWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat) :
+    (fHComMulWord cap).IsPPT hcomMulPartyPort hcomMulBackPort :=
+  ⟨fHComMulWordCert hcap⟩
+
+private theorem length_encHComAndOutput_toMul_le (o : Option HComAndOutput) :
+    (encSilentOption encHComMulOutput (o.map HComAndOutput.toMul)).length ≤
+      2 * (encSilentOption encHComAndOutput o).length + 4 := by
+  cases o with
+  | none => decide
+  | some a =>
+    rw [Option.map_some, encOption_some, encOption_some, encHComMulOutput_apply,
+      encHComAndOutput_apply]
+    cases a <;>
+      · dsimp only [HComAndOutput.toMul]
+        enc_len [encHComAndOutput_toSum, encHComMulOutput_toSum, encUnit_apply]
+
+private theorem length_reply_stepHComAnd_le (i : Fin 2) {x : HComAndInput} {y : HComMulInput}
+    (hin : (encHComAndInput x).length ≤ (encHComMulInput y).length) (s : HComMulWordState) :
+    (hcomMulPartyPort.reply (s.stepHComAnd i x).1).length ≤
+      32 * (hcomMulPartyPort.query (i, y)).length + 80 := by
+  have h1 := length_encHComAndWordState_reply_stepInput_le (i, x) s.hcomAnd
+  have h2 : (hcomAndPartyPort.query (i, x)).length ≤ (hcomMulPartyPort.query (i, y)).length := by
+    change (encProd (encFinEnum (Fin 2)) encHComAndInput _).length ≤
+      (encProd (encFinEnum (Fin 2)) encHComMulInput _).length
+    enc_len [hin]
+  have h3 := length_encHComAndOutput_toMul_le (s.hcomAnd.stepInput i x).1
+  change (encSilentOption encHComMulOutput
+    ((s.hcomAnd.stepInput i x).1.map HComAndOutput.toMul)).length ≤ _
+  change (encSilentOption encHComAndOutput (s.hcomAnd.stepInput i x).1).length ≤ _ at h1
+  omega
+
+private theorem length_reply_stepInput_le (i : Fin 2) (x : HComMulInput) (s : HComMulWordState) :
+    (hcomMulPartyPort.reply (s.stepInput i x).1).length ≤
+      32 * (hcomMulPartyPort.query (i, x)).length + 80 := by
+  have hNone : (hcomMulPartyPort.reply none).length ≤ 80 := by decide
+  have hAb : (hcomMulPartyPort.reply (some .aborted)).length ≤ 80 := by decide
+  cases x with
+  | commit id b =>
+    exact length_reply_stepHComAnd_le i (length_hcomAndInput_le_hcomMulInput (.commit id b)) s
+  | openLin ids =>
+    exact length_reply_stepHComAnd_le i (length_hcomAndInput_le_hcomMulInput (.openLin ids)) s
+  | proveAnd a b d =>
+    exact length_reply_stepHComAnd_le i (length_hcomAndInput_le_hcomMulInput (.proveAnd a b d)) s
+  | queryCommit id =>
+    dsimp only [HComMulWordState.stepInput]
+    split_ifs
+    · exact length_reply_stepHComAnd_le i
+        (length_hcomAndInput_le_hcomMulInput (.queryCommit id)) s
+    · exact hNone.trans (Nat.le_add_left 80 _)
+  | queryOpen ids =>
+    dsimp only [HComMulWordState.stepInput]
+    split_ifs
+    · exact length_reply_stepHComAnd_le i (length_hcomAndInput_le_hcomMulInput (.queryOpen ids)) s
+    · exact hNone.trans (Nat.le_add_left 80 _)
+  | queryAnd idA idB idD =>
+    dsimp only [HComMulWordState.stepInput]
+    split_ifs
+    · exact length_reply_stepHComAnd_le i
+        (length_hcomAndInput_le_hcomMulInput (.queryAnd idA idB idD)) s
+    · exact hNone.trans (Nat.le_add_left 80 _)
+  | reqMul _ _ =>
+    dsimp only [HComMulWordState.stepInput]
+    split_ifs <;> exact hNone.trans (Nat.le_add_left 80 _)
+  | queryMul mId =>
+    dsimp only [HComMulWordState.stepInput]
+    have hm : (encNat mId).length ≤ (hcomMulPartyPort.query (i, .queryMul mId)).length := by
+      change (encNat mId).length ≤ (encProd (encFinEnum (Fin 2)) encHComMulInput _).length
+      rw [length_encProd, encHComMulInput_apply]
+      enc_len [encHComMulInput_toSum]
+    split_ifs
+    all_goals
+      first
+      | exact hNone.trans (Nat.le_add_left 80 _)
+      | exact hAb.trans (Nat.le_add_left 80 _)
+      | (cases s.flags.shares.lookup mId with
+        | none => exact hNone.trans (Nat.le_add_left 80 _)
+        | some _ =>
+          change (encSilentOption encHComMulOutput (some _)).length ≤ _
+          rw [encOption_some, encHComMulOutput_apply]
+          enc_len [encHComMulOutput_toSum])
+
+private theorem length_reqLookup_two_le_encList (mId : ℕ) (l : List (ℕ × MulSpec)) :
+    2 * (encSilentOption encMulSpec (l.lookup mId)).length ≤
+      (encList (encProd encNat encMulSpec) l).length + 2 := by
+  cases hlk : l.lookup mId with
+  | none => simp
+  | some sp =>
+    have hmem := length_two_encElem_le_encList (encProd encNat encMulSpec)
+      (List.mem_of_lookup_eq_some hlk)
+    rw [encOption_some]
+    enc_len at hmem ⊢
+
+private theorem length_reply_stepBackdoorWith_le (u : Bool) (bq : HComMulBackdoor)
+    (s : HComMulWordState) :
+    (hcomMulBackPort.reply (s.stepBackdoorWith u bq).1).length ≤
+      (encHComMulWordState s).length + 64 * (hcomMulBackPort.query bq).length + 256 := by
+  have hS := length_encHComMulWordState s
+  have hAck : (hcomMulBackPort.reply .ack).length ≤ 256 := by decide
+  have hMulNil : (hcomMulBackPort.reply
+      (.mulStatus (fun _ => none) false (fun _ => false) (fun _ => false))).length ≤ 256 := by
+    decide
+  cases bq with
+  | hcomAnd aq =>
+    have ha := length_encHComAndWordState_reply_stepBackdoor_le aq s.hcomAnd
+    have hq : (hcomAndBackPort.query aq).length ≤ (hcomMulBackPort.query (.hcomAnd aq)).length := by
+      change (encHComAndBackdoor aq).length ≤ (encHComMulBackdoor (.hcomAnd aq)).length
+      rw [encHComMulBackdoor_apply]
+      enc_len [encHComMulBackdoor_toSum]
+    dsimp only [HComMulWordState.stepBackdoorWith]
+    change (encHComMulBackR (.hcomAnd (s.hcomAnd.stepBackdoor aq).1)).length ≤ _
+    change (encSilentOption encHComAndOutput (s.hcomAnd.stepBackdoor aq).1).length ≤ _ at ha
+    rw [encHComMulBackR_apply]
+    enc_len [encHComMulBackR_toSum]
+  | queryMul mId =>
+    dsimp only [HComMulWordState.stepBackdoorWith]
+    change (encHComMulBackR _).length ≤ _
+    split_ifs
+    · have hr0 := length_reqLookup_two_le_encList mId s.req0
+      have hr1 := length_reqLookup_two_le_encList mId s.req1
+      have hmr : (encMulReq (mkMulReq (s.req0.lookup mId) (s.req1.lookup mId))).length =
+          2 * (encSilentOption encMulSpec (s.req0.lookup mId)).length +
+          (encSilentOption encMulSpec (s.req1.lookup mId)).length + 1 := by
+        change (encProd (encSilentOption encMulSpec) (encSilentOption encMulSpec)
+          (s.req0.lookup mId, s.req1.lookup mId)).length = _
+        rw [length_encProd]
+        dsimp only
+        omega
+      have h21 : ∀ b0 b1 : Bool, (encBitString 2 (mkBool2 b0 b1)).length = 2 := fun b0 b1 => by
+        cases b0 <;> cases b1 <;> rfl
+      rw [encHComMulBackR_apply]
+      enc_len [encHComMulBackR_toSum, hmr, h21]
+    · exact hMulNil.trans (Nat.le_add_left 256 _)
+  | computeMul _ _ | commitMulOut _ _ | deliverMul _ _ | abortMul _ _ =>
+    exact hAck.trans (Nat.le_add_left 256 _)
+
+private theorem length_corruptRouter_fHComMulWord_step_le {cap : ℕ → ℕ} (p : PPTParam 2)
+    (q : (Fin 2 × HComMulInput) ⊕ RoutedNetQ 2 HComMulInput HComMulBackdoor)
+    (s : HComMulWordState)
+    (r : protocolSpec 2 HComMulInput HComMulOutput (RoutedNetQ 2 HComMulInput HComMulBackdoor)
+      (RoutedNetR HComMulOutput HComMulBackR) q)
+    (s' : HComMulWordState)
+    (hy : (r, s') ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+      (((UC.corruptRouter p.corrupted
+        ((fHComMulWord cap).toProtocol p.secParam p.corrupted)).handle q).run s))) :
+    ((WordInterface.protocol hcomMulPartyPort
+        (WordPort.sum hcomMulPartyPort hcomMulBackPort)).reply q r).length ≤
+      (encHComMulWordState s).length +
+        64 * ((WordInterface.protocol hcomMulPartyPort
+          (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request q).length + 256 ∧
+    (encHComMulWordState s').length ≤
+      (encHComMulWordState s).length +
+        64 * ((WordInterface.protocol hcomMulPartyPort
+          (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request q).length + 256 := by
+  have h0 : (hcomMulPartyPort.reply none).length = 0 := rfl
+  have hSumNone : ((hcomMulPartyPort.sum hcomMulBackPort).reply (Sum.inl none)).length ≤ 16 := by
+    decide
+  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | bq)
+  · by_cases hi : i ∈ p.corrupted
+    · simp only [UC.corruptRouter, IdealFunctionality.toProtocol, fHComMulWord, hi,
+        ↓reduceIte, StateT.run_pure, ProbOracleComp.lowerWith_pure] at hy
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
+      constructor
+      · simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, h0, Nat.zero_le]
+      · omega
+    · dsimp only [UC.corruptRouter, UC.routeCorrupt, IdealFunctionality.toProtocol, fHComMulWord,
+        StateT.run] at hy
+      simp only [hi, ↓reduceIte, ProbOracleComp.sample_pure,
+        ProbOracleComp.lowerWith_pure] at hy
+      have heq := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
+      have hrep := heq.1 ▸ length_reply_stepInput_le i x s
+      have hst := heq.2 ▸ length_stepInput_le (i, x) s
+      simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net,
+        Sum.elim_inl] at hrep hst ⊢
+      constructor <;> omega
+  · by_cases hi : i ∈ p.corrupted
+    · dsimp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol, fHComMulWord] at hy
+      simp only [hi, ↓reduceIte, StateT.run_map] at hy
+      dsimp only [StateT.run] at hy
+      rw [ProbOracleComp.sample_pure, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
+        ProbOracleComp.simulate_pure] at hy
+      obtain ⟨⟨r0, s0⟩, hmem, heq⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+      have hmemEq : r0 = (s.stepInput i x).1 ∧ s0 = (s.stepInput i x).2 :=
+        Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hmem)
+      have hrep := hmemEq.1 ▸ length_reply_stepInput_le i x s
+      have hst := hmemEq.2 ▸ length_stepInput_le (i, x) s
+      simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
+        Sum.elim_inr, encSum_inl, List.length_cons]
+      constructor <;> omega
+    · simp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol, fHComMulWord, hi,
+        ↓reduceIte, StateT.run_pure, ProbOracleComp.lowerWith_pure] at hy
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
+      exact ⟨hSumNone.trans (Nat.le_add_left _ _ |>.trans (Nat.le_add_right _ _)), by omega⟩
+  · dsimp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol, fHComMulWord] at hy
+    rw [StateT.run_map] at hy
+    dsimp only [StateT.run] at hy
+    rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, ← ProbOracleComp.lowerWith,
+      ProbOracleComp.lowerWith_sample] at hy
+    obtain ⟨⟨r0, s0⟩, hmem, heq⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+    have hmem' : (r0, s0) ∈ (s.stepBackdoor bq).eval.support := by
+      simpa only [OracleComp.support, ProbOracleComp.support_sample] using hmem
+    obtain ⟨u, hu⟩ := mem_support_stepBackdoor hmem'
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+    have huEq : r0 = (s.stepBackdoorWith u bq).1 ∧ s0 = (s.stepBackdoorWith u bq).2 :=
+      Prod.mk.inj hu
+    have hrep := huEq.1 ▸ length_reply_stepBackdoorWith_le u bq s
+    have hst := huEq.2 ▸ length_stepBackdoorWith_le u bq s
+    simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
+      Sum.elim_inr, encSum_inr, List.length_cons]
+    constructor <;> omega
+
+/-- Uniform strict-PPT certificate for `corruptRouter C ((fHComMulWord cap).toProtocol κ C)`
+with explicit linear-in-request reply and encoded-state growth bounds for downstream
+`PPTCertificate.isPPT_comp_of_steady` consumers. -/
+theorem fHComMulWord_exists_linear_cert {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    ∃ cert : PPTCertificate
+      (fun κ C => UC.corruptRouter C ((fHComMulWord cap).toProtocol κ C))
+      WordInterface.empty
+      (WordInterface.protocol hcomMulPartyPort (WordPort.sum hcomMulPartyPort hcomMulBackPort)),
+      ∀ (p : PPTParam 2) q s
+        (y : protocolSpec 2 HComMulInput HComMulOutput (RoutedNetQ 2 HComMulInput HComMulBackdoor)
+          (RoutedNetR HComMulOutput HComMulBackR) q ×
+          ((fHComMulWord cap).toProtocol p.secParam p.corrupted).State),
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+          (((UC.corruptRouter p.corrupted
+            ((fHComMulWord cap).toProtocol p.secParam p.corrupted)).handle q).run s)) →
+        ((WordInterface.protocol hcomMulPartyPort
+            (WordPort.sum hcomMulPartyPort hcomMulBackPort)).reply q y.1).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            64 * ((WordInterface.protocol hcomMulPartyPort
+              (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request q).length + 256 ∧
+        ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            64 * ((WordInterface.protocol hcomMulPartyPort
+              (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request q).length + 256 := by
+  have hparty : ComputableInPolyTime (fun w => (hcomMulPartyPort.queryDecoder.decode w).1)
+      encBits (encFinite (Fin 2)) :=
+    (ComputableInPolyTime.of_finite (fun i : Fin 2 => i)).comp
+      ((ComputableInPolyTime.fst _ _).comp hcomMulPartyPort.queryDecoder.computableInPolyTime)
+  let cert : PPTCertificate
+      (fun κ C => UC.corruptRouter C ((fHComMulWord cap).toProtocol κ C))
+      WordInterface.empty
+      (WordInterface.protocol hcomMulPartyPort (WordPort.sum hcomMulPartyPort hcomMulBackPort)) :=
+    (fHComMulWordCert hcap).toProtocol.routeCorrupt hparty
+  refine ⟨cert, fun p q s y hy => ?_⟩
+  rcases y with ⟨r, s'⟩
+  exact length_corruptRouter_fHComMulWord_step_le p q s r s' hy
 
 /-! ### Checked non-vacuity witnesses -/
+
+/- `fHComMulWord_exists_linear_cert` instantiates cleanly on constant slot capacity `4`,
+yielding a `PPTCertificate` with explicit linear-in-request reply and state bounds. -/
+private example :
+    ∃ cert : PPTCertificate
+      (fun κ C => UC.corruptRouter C ((fHComMulWord (fun _ => 4)).toProtocol κ C))
+      WordInterface.empty
+      (WordInterface.protocol hcomMulPartyPort
+        (WordPort.sum hcomMulPartyPort hcomMulBackPort)),
+      ∀ (p : PPTParam 2) q s
+        (y : protocolSpec 2 HComMulInput HComMulOutput
+          (RoutedNetQ 2 HComMulInput HComMulBackdoor)
+          (RoutedNetR HComMulOutput HComMulBackR) q ×
+          ((fHComMulWord (fun _ => 4)).toProtocol p.secParam p.corrupted).State),
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+          (((UC.corruptRouter p.corrupted
+            ((fHComMulWord (fun _ => 4)).toProtocol p.secParam p.corrupted)).handle
+            q).run s)) →
+        ((WordInterface.protocol hcomMulPartyPort
+            (WordPort.sum hcomMulPartyPort hcomMulBackPort)).reply q y.1).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            64 * ((WordInterface.protocol hcomMulPartyPort
+              (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request q).length + 256 ∧
+        ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            64 * ((WordInterface.protocol hcomMulPartyPort
+              (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request q).length + 256 :=
+  fHComMulWord_exists_linear_cert (.const 4)
+
+/- Boundary check (`cap = 0`): `fHComMulWord_exists_linear_cert (.const 0)` yields a concrete
+certificate and bounds a `corruptRouter` query on the initial state `HComMulWordState.init 0 ∅`. -/
+private example :
+    ∃ cert : PPTCertificate
+      (fun κ C => UC.corruptRouter C ((fHComMulWord (fun _ => 0)).toProtocol κ C))
+      WordInterface.empty
+      (WordInterface.protocol hcomMulPartyPort
+        (WordPort.sum hcomMulPartyPort hcomMulBackPort)),
+      ∀ (y : protocolSpec 2 HComMulInput HComMulOutput
+          (RoutedNetQ 2 HComMulInput HComMulBackdoor)
+          (RoutedNetR HComMulOutput HComMulBackR) (.inl (0, .queryMul 0)) ×
+          ((fHComMulWord (fun _ => 0)).toProtocol 0 ∅).State),
+        let p : PPTParam 2 := ⟨0, 0, ∅⟩
+        let s : ((fHComMulWord (fun _ => 0)).toProtocol 0 ∅).State :=
+          HComMulWordState.init 0 ∅
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+          (((UC.corruptRouter p.corrupted
+            ((fHComMulWord (fun _ => 0)).toProtocol p.secParam p.corrupted)).handle
+            (.inl (0, .queryMul 0))).run s)) →
+        ((WordInterface.protocol hcomMulPartyPort
+            (WordPort.sum hcomMulPartyPort hcomMulBackPort)).reply
+            (.inl (0, .queryMul 0)) y.1).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            64 * ((WordInterface.protocol hcomMulPartyPort
+              (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request
+              (.inl (0, .queryMul 0))).length + 256 ∧
+        ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            64 * ((WordInterface.protocol hcomMulPartyPort
+              (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request
+              (.inl (0, .queryMul 0))).length + 256 := by
+  obtain ⟨cert, hcert⟩ := fHComMulWord_exists_linear_cert (.const 0)
+  exact ⟨cert, fun y hy => hcert ⟨0, 0, ∅⟩ (.inl (0, .queryMul 0))
+    (HComMulWordState.init 0 ∅) y hy⟩
 
 /- `fHComMulWord_isPPT` instantiates on a constant slot capacity and lifts to a strict-PPT
 protocol via `IdealFunctionality.IsPPT.toProtocol`. -/
