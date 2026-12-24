@@ -58,8 +58,8 @@ definitions are listed in `Conditional.Basic`. Also:
 * The strategy of the source executes the time-point at `0` first, and then all time-points with the
   least bound together. Here they are executed one by one, in any order. The source checks the
   strategy by looking at the possible negative loops, here every constraint is checked directly.
-* The result is about what the rules can derive. No algorithm, termination or running time
-  is claimed.
+* The result is about what the rules can derive, not about termination or running time.
+  `Conditional.Checker` has a program that applies them.
 
 ## Main definitions
 
@@ -90,7 +90,7 @@ inductive QLit
   | none
   | is (b : Bool)
   | unknown
-deriving DecidableEq
+deriving @[expose] DecidableEq
 
 /-- Combine two entries. Two different ones only hold together while the value is unknown. If one
 says nothing, the result is the other one. -/
@@ -103,6 +103,11 @@ says nothing, the result is the other one. -/
 @[expose] def QLit.ofOption : Option Bool → QLit
   | .none => .none
   | some b => .is b
+
+instance : Finite QLit :=
+  Finite.of_surjective (fun o : Option (Option Bool) => o.elim .unknown .ofOption) <| by
+    rintro (_ | b | _)
+    exacts [⟨some none, rfl⟩, ⟨some (some b), rfl⟩, ⟨none, rfl⟩]
 
 section Rules
 
@@ -320,8 +325,8 @@ private theorem Bound.le_zero_of_eq (hc : ¬ N.HasContradiction h) {x : V} {a : 
 
 variable [IsOrderedAddMonoid G]
 
-/-- No bound is above the horizon. -/
-private theorem Bound.le_horizon (hc : ¬ N.HasContradiction h) {x : V} {a : P → QLit} {d : G}
+/-- No bound is above the horizon, unless there is a contradiction. -/
+theorem Bound.le_horizon (hc : ¬ N.HasContradiction h) {x : V} {a : P → QLit} {d : G}
     (hb : N.Bound h x a d) : d ≤ h := by
   have h₀ : 0 ≤ h := by
     have := le_zero hc (d := 0 - h) (.horizon (l := fun _ => none) (.init N.zero))
@@ -392,11 +397,6 @@ private theorem min_le_sub_gap {S T U : Set ℝ} {s t u ε d e : ℝ} (hs : IsLU
   · linarith [ih₁ hs', min_le_left d e]
 
 end Greatest
-
-private instance : Finite QLit :=
-  Finite.of_surjective (fun o : Option (Option Bool) => o.elim .unknown .ofOption) <| by
-    rintro (_ | b | _)
-    exacts [⟨some none, rfl⟩, ⟨some (some b), rfl⟩, ⟨none, rfl⟩]
 
 /-- If the rules derive a bound for `x` under the q-label `a`, they derive a greatest one. -/
 private theorem exists_isGreatest_bound [Archimedean G] [Finite V] [Finite P]
