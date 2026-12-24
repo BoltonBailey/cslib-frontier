@@ -15,6 +15,7 @@ public import Mathlib.Data.Finset.Density
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -176,15 +177,15 @@ and confidence `1 - δ`: for every target `f ∈ C`, the hypothesis output by `A
 `f` at independent uniform points has error above `ε` with probability at most `δ`. -/
 @[expose] def Learns (A : Learner (ι → Bool) Bool m) (C : ConceptClass (ι → Bool) Bool) (ε δ : ℝ) :
     Prop :=
-  ∀ f ∈ C, (uniformExamples f m).toOuterMeasure {S | ε < uniformError f (A S)} ≤ ENNReal.ofReal δ
+  ∀ f ∈ C, ((uniformExamples f m).toOuterMeasure {S | ε < uniformError f (A S)}).toReal ≤ δ
 
 /-- A learner learns `C` exactly when, for every target `f ∈ C`, the uniform samples of `m` points
 whose examples lead to a hypothesis of error above `ε` have probability at most `δ`. -/
 theorem learns_iff {A : Learner (ι → Bool) Bool m} {C : ConceptClass (ι → Bool) Bool}
     {ε δ : ℝ} :
     Learns A C ε δ ↔ ∀ f ∈ C,
-      (PMF.uniformOfFintype (Fin m → ι → Bool)).toOuterMeasure
-        {x | ε < uniformError f (A (examples f x))} ≤ ENNReal.ofReal δ := by
+      ((PMF.uniformOfFintype (Fin m → ι → Bool)).toOuterMeasure
+        {x | ε < uniformError f (A (examples f x))}).toReal ≤ δ := by
   refine forall₂_congr fun f _ => ?_
   rw [uniformExamples, PMF.toOuterMeasure_map_apply]
   rfl
@@ -193,8 +194,10 @@ theorem learns_iff {A : Learner (ι → Bool) Bool m} {C : ConceptClass (ι → 
 theorem Learns.mono {A : Learner (ι → Bool) Bool m} {C C' : ConceptClass (ι → Bool) Bool}
     {ε ε' δ δ' : ℝ} (hA : Learns A C ε δ) (hC : C' ⊆ C) (hε : ε ≤ ε') (hδ : δ ≤ δ') :
     Learns A C' ε' δ' :=
-  fun f hf => (((uniformExamples f m).toOuterMeasure.mono fun _ hh =>
-    hε.trans_lt hh).trans ((hA f (hC hf)).trans (ENNReal.ofReal_le_ofReal hδ)))
+  fun f hf =>
+    (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
+      ((uniformExamples f m).toOuterMeasure.mono fun _ hh => hε.trans_lt hh)).trans
+        ((hA f (hC hf)).trans hδ)
 
 /-! ### The uniform realizable family -/
 
@@ -237,7 +240,8 @@ theorem Learns.isPACLearnerFor {A : Learner (ι → Bool) Bool m}
   rw [← PMF.toMeasure_pi, ← uniformExamples_eq_pi,
     PMF.toMeasure_apply_eq_toOuterMeasure_apply _ (Set.to_countable _).measurableSet]
   refine ((uniformExamples f m).toOuterMeasure.mono fun S hS => ?_).trans
-    ((hA f hf).trans_eq ENNReal.ofReal_coe_nnreal)
+    (((ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _)
+      δ.val.coe_nonneg).2 (hA f hf)).trans_eq ENNReal.ofReal_coe_nnreal)
   simp only [Set.mem_ofPred_eq, hopt, zero_add, q, error_map_eq_ofReal_uniformError,
     ← ENNReal.ofReal_coe_nnreal] at hS ⊢
   exact (ENNReal.ofReal_lt_ofReal_iff'.1 hS).1

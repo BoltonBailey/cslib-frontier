@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Circuit.Complexity.Composition
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.MachineLearning.UniformLearning.CIKK.Circuit
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -403,9 +402,10 @@ theorem learns_cikkCompressedBase {n m₀ M ℓ e' g s_tgt : ℕ} [NeZero m₀]
     ennreal_to_real
     linarith
   dsimp only [cikkCompressedSeed]
-  refine (PMF.toOuterMeasure_bind_failure_le _ _ {h | Set.InjOn h (S : Set (Fin n))} Ev
-    (ENNReal.ofReal (1 / 8) + ENNReal.ofReal (1 / 2)) fun h _ hh => ?_).trans
-    ((add_le_add hbadH le_rfl).trans hsum)
+  refine ENNReal.toReal_le_of_le_ofReal (by norm_num) <|
+    (PMF.toOuterMeasure_bind_failure_le _ _ {h | Set.InjOn h (S : Set (Fin n))} Ev
+      (ENNReal.ofReal (1 / 8) + ENNReal.ofReal (1 / 2)) fun h _ hh => ?_).trans
+      ((add_le_add hbadH le_rfl).trans hsum)
   let fh : BooleanFunction m₀ := fun y => f (y ∘ h)
   have hfh_comp : complexity interpretation (single fh) ≤ s_tgt :=
     (complexity_comp_wiring_le (I := interpretation) h (single f)).trans
@@ -413,6 +413,7 @@ theorem learns_cikkCompressedBase {n m₀ M ℓ e' g s_tgt : ℕ} [NeZero m₀]
   let goodΩ : Set (CikkSeedType m₀ ℓ e' g 3) :=
     {ω | uniformError fh ((cikkLearner m₀ ℓ e' g 3 (truthTableTest D) ω).eval fh) ≤ 1 / 2 ^ e'}
   have hbadΩ : (cikkSeed m₀ ℓ e' g 3).toOuterMeasure goodΩᶜ ≤ ENNReal.ofReal (1 / 8) := by
+    refine (ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) (by norm_num)).2 ?_
     simpa only [goodΩ, Set.compl_ofPred, not_le, show (1 / 2 ^ 3 : ℝ) = 1 / 8 by norm_num] using
       QueryLearner.learns_iff.1
         (learns_cikkLearner_of_lt_complexity (n := m₀) s_tgt e' g 3 hdense huse) fh hfh_comp

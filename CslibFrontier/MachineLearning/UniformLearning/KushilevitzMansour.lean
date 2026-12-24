@@ -235,8 +235,9 @@ private theorem kmLearner_learns_of_forall_accurate {C : ConceptClass (ι → Bo
   obtain ⟨hθ, hm, herr⟩ := h f hf
   simp only [eval_kmLearner]
   -- an error above `ε` makes the samples inaccurate
-  refine ((PMF.uniformOfFintype _).toOuterMeasure.mono ?_).trans
-    (uniform_not_accurate_le_of_log f hθ hδ hm)
+  refine ENNReal.toReal_le_of_le_ofReal hδ.le
+    (((PMF.uniformOfFintype _).toOuterMeasure.mono ?_).trans
+      (uniform_not_accurate_le_of_log f hθ hδ hm))
   intro ω hω hgood
   exact (not_le.2 hω) (herr ω hgood)
 

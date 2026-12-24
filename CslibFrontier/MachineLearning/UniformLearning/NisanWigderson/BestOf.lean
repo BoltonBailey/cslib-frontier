@@ -27,7 +27,7 @@ sample points (`Cslib.MachineLearning.UniformLearning.QueryLearner.bestOf`).
 Let `test` accept outputs of the generator built from the design `D` and each target in the class
 `C` with probability at least `ε > 0` more than uniform strings of `m` bits. Then `k` runs of the
 learner built from `test`, selected on `t` uniform points, learn `C` with error
-`1 / 2 - ε / (4 m)` and confidence `1 - η` when `ε / (2 m) ≤ 1`, `log (2 / η) ≤ (ε / (2 m)) k` and
+`1 / 2 - ε / (4 m)` and confidence `1 - η` when `log (2 / η) ≤ (ε / (2 m)) k` and
 `8 log (4 k / η) ≤ t (ε / (2 m))²`
 (`Cslib.MachineLearning.UniformLearning.bestOf_nwLearner_learns`). The natural-property special
 case takes a test accepting at least a `δ > 0` fraction of all strings but no output of the
@@ -94,12 +94,11 @@ theorem complexity_eval_bestOf_nwLearner_le [NeZero k] (f : (Fin n → Bool) →
 deterministic test `test` accept outputs of the Nisan–Wigderson generator built from `D` and each
 target `f ∈ C` with probability at least `ε > 0` more than uniform strings. Then best-of-`k`
 selection on `t` sample points over the learner built from `test` learns `C` with error
-`1 / 2 - ε / (4 m)` and confidence `1 - η`, when `ε / (2 m) ≤ 1`, `log (2 / η) ≤ (ε / (2 m)) k` and
-`8 log (4 k / η) ≤ t (ε / (2 m))²`. The first condition holds whenever `C` is nonempty, since an
-advantage is at most `1`. No `poly(L)` running-time certificate is proved; that remains open on
-[#798](https://github.com/cslib-community/cslib-frontier/issues/798). -/
+`1 / 2 - ε / (4 m)` and confidence `1 - η`, when `log (2 / η) ≤ (ε / (2 m)) k` and
+`8 log (4 k / η) ≤ t (ε / (2 m))²`. No `poly(L)` running-time certificate is proved; that remains
+open on [#798](https://github.com/cslib-community/cslib-frontier/issues/798). -/
 theorem bestOf_nwLearner_learns [NeZero m] [NeZero k]
-    {C : ConceptClass (Fin n → Bool) Bool} {ε η : ℝ} (hε0 : 0 < ε) (hε1 : ε / (2 * m) ≤ 1)
+    {C : ConceptClass (Fin n → Bool) Bool} {ε η : ℝ} (hε0 : 0 < ε)
     (hC : ∀ f ∈ C, ε ≤ ((generator D f).realExperiment (fun y => PMF.pure (test y)) true).toReal -
       (Generator.idealExperiment (fun y => PMF.pure (test y)) true).toReal)
     (hη : 0 < η) (hk : Real.log (2 / η) ≤ ε / (2 * m) * k)
@@ -108,7 +107,7 @@ theorem bestOf_nwLearner_learns [NeZero m] [NeZero k]
       (QueryLearner.bestOfSeed (PMF.uniformOfFintype (Trial ℓ m)) k t) C
       (1 / 2 - ε / (4 * m)) η := by
   have hm : (0 : ℝ) < m := Nat.cast_pos.2 (NeZero.pos m)
-  exact (QueryLearner.learns_bestOf_of_weak (nwLearner_learns D test hC) (by positivity) hε1 hη hk
+  exact (QueryLearner.learns_bestOf_of_weak (nwLearner_learns D test hC) (by positivity) hη hk
     ht).mono subset_rfl (le_of_eq (by ring)) le_rfl
 
 /-- A query-model learning step toward
@@ -129,12 +128,8 @@ theorem bestOf_nwLearner_learns_of_dens [NeZero m] [NeZero k]
     (ht : 8 * Real.log (4 * k / η) ≤ t * (δ / (2 * m)) ^ 2) :
     (QueryLearner.bestOf (nwLearner D fun y => !test y) k t).Learns
       (QueryLearner.bestOfSeed (PMF.uniformOfFintype (Trial ℓ m)) k t) C
-      (1 / 2 - δ / (4 * m)) η := by
-  have hδ1 : δ ≤ 1 := hδ.trans (by exact_mod_cast Finset.dens_le_one)
-  have hm : (1 : ℝ) ≤ m := Nat.one_le_cast.2 NeZero.one_le
-  refine bestOf_nwLearner_learns D _ hδ0 ?_ (fun f hf => hδ.trans_eq
+      (1 / 2 - δ / (4 * m)) η :=
+  bestOf_nwLearner_learns D _ hδ0 (fun f hf => hδ.trans_eq
     (Generator.toReal_realExperiment_sub_toReal_idealExperiment_not _ (havoid f hf)).symm) hη hk ht
-  rw [div_le_one (by positivity)]
-  linarith
 
 end Cslib.MachineLearning.UniformLearning

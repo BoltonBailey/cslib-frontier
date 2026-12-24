@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.GGM.Circuit
 public import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.Circuit
-import Cslib.Crypto.Primitives.PRG.Basic
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -109,10 +108,10 @@ theorem QueryLearner.Learns.le_of_secure_generator {k n : ℕ} [NeZero k]
       complexity interpretation (single f) ≤ n * (complexity interpretation ⇑G + 4 * k) + 2 →
         f ∈ C)
     (hG : G.Secure (IsCircuitTest (t + 2 ^ n * (n * complexity interpretation ⇑G + 1))) η)
-    (hε : ε ≤ 1) (hδ : 0 ≤ δ) :
+    (hε : ε ≤ 1) :
     (1 - δ) * (1 - ε) ≤ 1 / 2 + q / 2 ^ (n + 1) + (2 ^ n - 1) * η := by
   have h := hL.le_of_secure hA (fun seed => hC _ (GGM.complexity_booleanFamily_le G n seed))
-    (GGM.secure_truthTableGenerator_booleanFamily hG) hε hδ
+    (GGM.secure_truthTableGenerator_booleanFamily hG) hε
   rwa [NNReal.coe_mul, NNReal.coe_sub (one_le_pow₀ one_le_two), NNReal.coe_pow, NNReal.coe_ofNat,
     NNReal.coe_one] at h
 
@@ -140,7 +139,7 @@ theorem eventually_le_of_isSubexponentiallySecure
         (C : ConceptClass (BitString n) Bool) (ε δ : ℝ) (q t : ℕ), A.HasCircuitTests q t →
         t ≤ 2 ^ (c * n) → A.Learns μ C ε δ →
         (∀ f : BooleanFunction n, complexity interpretation (single f) ≤ s n → f ∈ C) →
-        ε ≤ 1 → 0 ≤ δ →
+        ε ≤ 1 →
         (1 - δ) * (1 - ε) ≤ 1 / 2 + q / 2 ^ (n + 1) + ((2 : ℝ) ^ (c * n))⁻¹ := by
   have hkey : PolynomiallyBounded fun n => (n + 1) ^ (2 * d + 1) := by fun_prop
   have hcomp := hsize.comp hkey
@@ -149,9 +148,8 @@ theorem eventually_le_of_isSubexponentiallySecure
     by fun_prop, fun c => ?_⟩
   filter_upwards [eventually_le_of_isExponentiallySecure.{u}
     (GGM.isExponentiallySecure_booleanFamily hsize hG) c] with n hn
-  intro Ω A μ C ε δ q t hA ht hL hC hε hδ
+  intro Ω A μ C ε δ q t hA ht hL hC hε
   exact hn A μ C ε δ q t hA ht hL (fun seed => hC _ (GGM.complexity_booleanFamily_le _ n seed)) hε
-    hδ
 
 /-- The test of an adaptive learner with at most `2 ^ (n - 1)` queries and circuits of at most
 `2 ^ (c n)` gates has at most `2 ^ ((c + 4) n)` gates, for `n ≥ 4`. -/
@@ -191,19 +189,19 @@ theorem exists_eventually_not_learns_of_isSubexponentiallySecure
     {G : ∀ k, PRG.Generator (BitString k) (BitString (2 * k))} {d : ℕ}
     (hsize : PolynomiallyBounded fun k => complexity interpretation ⇑(G k))
     (hG : PRG.IsSubexponentiallySecure G d) :
-    ∃ s : ℕ → ℕ, PolynomiallyBounded s ∧ ∀ (c : ℕ) (ε δ : ℝ), ε ≤ 1 → 0 ≤ δ →
+    ∃ s : ℕ → ℕ, PolynomiallyBounded s ∧ ∀ (c : ℕ) (ε δ : ℝ), ε ≤ 1 →
       3 / 4 < (1 - δ) * (1 - ε) → ∀ᶠ n in atTop,
         ∀ {Ω : Type u} (A : QueryLearner (Fin n) Ω) (μ : PMF Ω) (q S : ℕ),
           A.HasAdaptiveCircuit q S → 2 * q ≤ 2 ^ n → S ≤ 2 ^ (c * n) →
           ¬ A.Learns μ {f | complexity interpretation (single f) ≤ s n} ε δ := by
   obtain ⟨s, hs, h⟩ := eventually_le_of_isSubexponentiallySecure.{u} hsize hG
-  refine ⟨s, hs, fun c ε δ hε hδ hgap => ?_⟩
+  refine ⟨s, hs, fun c ε δ hε hgap => ?_⟩
   -- the advantage of the generator eventually falls below the margin over `3 / 4`
   have hsmall : ∀ᶠ n : ℕ in atTop, ((2 : ℝ) ^ n)⁻¹ < (1 - δ) * (1 - ε) - 3 / 4 :=
     (tendsto_inv_atTop_zero.comp (tendsto_pow_atTop_atTop_of_one_lt one_lt_two)).eventually
       (gt_mem_nhds (by linarith))
   filter_upwards [h (c + 4), hsmall, eventually_ge_atTop 4] with n hn hn' hn4 Ω A μ q S hA hq hS hL
-  have hb := hn A μ _ ε δ q _ hA.hasCircuitTests (testSize_le hn4 hq hS) hL (fun _ hf => hf) hε hδ
+  have hb := hn A μ _ ε δ q _ hA.hasCircuitTests (testSize_le hn4 hq hS) hL (fun _ hf => hf) hε
   have hq' : (q : ℝ) / 2 ^ (n + 1) ≤ 1 / 4 := by
     rw [div_le_iff₀ (by positivity), pow_succ]
     cast_linarith

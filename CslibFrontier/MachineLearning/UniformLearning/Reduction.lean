@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.MachineLearning.UniformLearning.MembershipQuery
 import CslibFrontier.Computability.DecisionTree.Composition
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
@@ -109,7 +108,7 @@ theorem learns_reduce [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ
     {post : ((ι → Bool) → Bool) → T → (κ → Bool) → Bool}
     {amp : ((κ → Bool) → Bool) → (ι → Bool) → Bool} {C : ConceptClass (κ → Bool) Bool}
     {ε' ε p ρ : ℝ} (hs : ∀ f ∈ C, ∀ y, (s y).eval f = amp f y)
-    (hA : A.Learns μ (amp '' C) ε' (1 - p)) (hp : p ≤ 1) (hρ : 0 ≤ ρ)
+    (hA : A.Learns μ (amp '' C) ε' (1 - p)) (hρ : 0 ≤ ρ)
     (hpost : ∀ f ∈ C, ∀ h, uniformError (amp f) h ≤ ε' →
       ρ ≤ (Finset.dens {τ : T | uniformError f (post h τ) ≤ ε} : ℝ)) :
     (reduce A s post).Learns (reduceSeed μ T) C ε (1 - p * ρ) := by
@@ -120,7 +119,7 @@ theorem learns_reduce [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ
   set ok : Set (Ω × T) := {ω | uniformError f ((reduce A s post ω).eval f) ≤ ε}
   -- the first stage succeeds with probability at least `p`
   have hgood : p ≤ (μ.toOuterMeasure good).toReal := by
-    linarith [hA.le_toReal_toOuterMeasure (sub_nonneg.2 hp) ⟨f, hf, rfl⟩]
+    linarith [hA.le_toReal_toOuterMeasure ⟨f, hf, rfl⟩]
   -- from a good first stage, the post-processing succeeds with probability at least `ρ`
   have hstep : ∀ ω ∈ μ.support, ω ∈ good →
       ρ ≤ (((PMF.uniformOfFintype T).map (ω, ·)).toOuterMeasure ok).toReal := by
@@ -136,8 +135,8 @@ theorem learns_reduce [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ
   have hmul := PMF.toOuterMeasure_bind_ge_mul μ _ good ok hρ hgood hstep
   have hc : okᶜ = {ω | ε < uniformError f ((reduce A s post ω).eval f)} := Set.ext fun _ => by
     simp [ok]
-  rw [← hc, ← ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _),
-    PMF.toOuterMeasure_toReal_compl]
-  exact ENNReal.ofReal_le_ofReal (by unfold reduceSeed; linarith)
+  rw [← hc, PMF.toOuterMeasure_toReal_compl]
+  unfold reduceSeed
+  linarith
 
 end Cslib.MachineLearning.UniformLearning.QueryLearner

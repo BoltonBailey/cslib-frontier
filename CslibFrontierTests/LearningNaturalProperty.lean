@@ -160,7 +160,7 @@ example :
   · refine isNatural_PPoly_and_isUseful_SIZE_of_card_le_of_gap
       (q := fun n => n) (t := fun n => 2 * n + 1 + 7) (c := 3)
       (fun n => ?_) (fun n => ?_) (fun n => hasCircuit_projLearner.hasCircuitTests) ?_
-      (fun _ => ⟨le_rfl, zero_le_one⟩) (fun _ => le_rfl) ?_
+      (fun _ => ⟨le_rfl, zero_le_one⟩) ?_
     · simp only [Fintype.card_unit]; exact Nat.one_le_two_pow
     · have hn : n < 2 ^ n := Nat.lt_two_pow_self
       have hpow : 2 ^ n * 8 ≤ 2 ^ (3 * (n + 1)) := by

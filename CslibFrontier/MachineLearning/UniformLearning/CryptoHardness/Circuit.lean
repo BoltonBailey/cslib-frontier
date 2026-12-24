@@ -197,14 +197,14 @@ on [#4927](https://github.com/cslib-community/cslib-frontier/issues/4927). -/
 theorem Learns.le_of_secure {μ : PMF Ω} {C : ConceptClass (BitString n) Bool} {ε δ : ℝ} {t : ℕ}
     {F : Key → BooleanFunction n} {η : ℝ≥0} (hL : A.Learns μ C ε δ) (hA : A.HasCircuitTests q t)
     (hF : ∀ key, F key ∈ C) (hG : (truthTableGenerator F).Secure (IsCircuitTest t) η)
-    (hε : ε ≤ 1) (hδ : 0 ≤ δ) :
+    (hε : ε ≤ 1) :
     (1 - δ) * (1 - ε) ≤ 1 / 2 + q / 2 ^ (n + 1) + η := by
   obtain ⟨⟨B, hBq, hB⟩, htest⟩ := hA
   have hB' (ω : Ω) (g : BooleanFunction n) : (B ω).eval g = (A ω).eval g := by rw [hB]
   have hLB : B.Learns μ C ε δ := by
     rw [learns_iff] at hL ⊢
     simpa only [hB'] using hL
-  obtain ⟨ω, -, z, hz⟩ := exists_dens_agrees_sub_dens_agrees hLB hBq hF hε hδ
+  obtain ⟨ω, -, z, hz⟩ := exists_dens_agrees_sub_dens_agrees hLB hBq hF hε
   have hagrees (g : BooleanFunction n) : B.agrees ω z g = A.agrees ω z g := by
     rw [Bool.eq_iff_iff, agrees_eq_true_iff, agrees_eq_true_iff, hB']
   simp only [hagrees, Fintype.card_fin] at hz
@@ -229,11 +229,11 @@ theorem eventually_le_of_isExponentiallySecure {Key : ℕ → Type*} [∀ n, Fin
     (c : ℕ) :
     ∀ᶠ n in atTop, ∀ {Ω : Type u} (A : QueryLearner (Fin n) Ω) (μ : PMF Ω)
       (C : ConceptClass (BitString n) Bool) (ε δ : ℝ) (q t : ℕ), A.HasCircuitTests q t →
-      t ≤ 2 ^ (c * n) → A.Learns μ C ε δ → (∀ key, F n key ∈ C) → ε ≤ 1 → 0 ≤ δ →
+      t ≤ 2 ^ (c * n) → A.Learns μ C ε δ → (∀ key, F n key ∈ C) → ε ≤ 1 →
       (1 - δ) * (1 - ε) ≤ 1 / 2 + q / 2 ^ (n + 1) + ((2 : ℝ) ^ (c * n))⁻¹ := by
-  filter_upwards [hF c] with n hn _ _ _ _ _ _ _ _ hA ht hL hFC hε hδ
+  filter_upwards [hF c] with n hn _ _ _ _ _ _ _ _ hA ht hL hFC hε
   have h := hL.le_of_secure hA hFC
-    (Generator.Secure.of_admissible hn fun _ ⟨test, htest, h⟩ => ⟨test, htest.trans ht, h⟩) hε hδ
+    (Generator.Secure.of_admissible hn fun _ ⟨test, htest, h⟩ => ⟨test, htest.trans ht, h⟩) hε
   push_cast at h
   exact h
 

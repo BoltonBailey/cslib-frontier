@@ -159,9 +159,10 @@ theorem exactLowDegreeLearner_learns {k m : ℕ} (hk : 1 ≤ k) {δ : ℝ} (hδ 
     simp only [Set.mem_ofPred_eq, not_exists, not_and, not_le] at hgood
     simp [Set.mem_ofPred_eq, exactLowDegreeLearner, uniformError_self,
       exactLowDegreeHypothesis_eq hk hf fun S hS => hgood S (mem_filter.2 ⟨mem_univ S, hS⟩)] at hx
-  refine toOuterMeasure_le_ofReal_of_mul_log (by linarith) (by positivity) hδ hm fun hm_pos =>
-    (MeasureTheory.measure_mono hsub).trans
-      ((uniform_exists_abs_empiricalCoeff_sub_ge_le hm_pos f T (by positivity)).trans_eq ?_)
+  refine ENNReal.toReal_le_of_le_ofReal hδ.le
+    (toOuterMeasure_le_ofReal_of_mul_log (by linarith) (by positivity) hδ hm fun hm_pos =>
+      (MeasureTheory.measure_mono hsub).trans
+        ((uniform_exists_abs_empiricalCoeff_sub_ge_le hm_pos f T (by positivity)).trans_eq ?_))
   rw [hγsq]
   congr 1
   ring_nf

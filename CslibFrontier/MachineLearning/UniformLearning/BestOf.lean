@@ -265,11 +265,12 @@ private theorem toOuterMeasure_agreeCount_dev_le (f h : (ι → Bool) → Bool) 
 `δ ^ k + 2 k exp (-2 t θ²)`. -/
 theorem learns_bestOf [NeZero k] {A : QueryLearner ι Ω} {μ : PMF Ω}
     {C : PACLearning.ConceptClass (ι → Bool) Bool} {ε δ θ : ℝ} (hA : A.Learns μ C ε δ)
-    (hδ : 0 ≤ δ) (hθ : 0 ≤ θ) :
+    (hθ : 0 ≤ θ) :
     (bestOf A k t).Learns (bestOfSeed μ k t) C (ε + 2 * θ)
       (δ ^ k + 2 * k * Real.exp (-2 * t * θ ^ 2)) := by
   rw [learns_iff]
   intro f hf
+  have hδ : 0 ≤ δ := ENNReal.toReal_nonneg.trans (learns_iff.1 hA f hf)
   -- the seeds on which some run has error at most `ε`
   let pre : Set (Fin k → Ω) := {ω | ∃ j, uniformError f ((A (ω j)).eval f) ≤ ε}
   have hpre : (PMF.iid μ k).toOuterMeasure preᶜ ≤ ENNReal.ofReal (δ ^ k) := by
@@ -278,7 +279,8 @@ theorem learns_bestOf [NeZero k] {A : QueryLearner ι Ω} {μ : PMF Ω}
       simp [pre]
     rw [hc, PMF.toOuterMeasure_iid_forall, ENNReal.ofReal_pow hδ]
     gcongr
-    exact learns_iff.1 hA f hf
+    exact (ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) hδ).2
+      (learns_iff.1 hA f hf)
   have hstep : ∀ ω ∈ (PMF.iid μ k).support, ω ∈ pre →
       ((PMF.uniformOfFintype (Fin t → ι → Bool)).map (ω, ·)).toOuterMeasure
         {s | ε + 2 * θ < uniformError f ((bestOf A k t s).eval f)} ≤
@@ -311,7 +313,7 @@ theorem learns_bestOf [NeZero k] {A : QueryLearner ι Ω} {μ : PMF Ω}
     linarith
   have hfail := PMF.toOuterMeasure_bind_failure_le _ _ pre _ _ hstep
   dsimp only [bestOfSeed]
-  ennreal_to_real at hpre hfail ⊢
+  ennreal_to_real at hpre hfail
   linarith
 
 /-- **Boosting the confidence.** If `A` has error at most `ε` with probability at least `p`, then
@@ -320,20 +322,27 @@ most `ε + 2θ` with probability at least `1 - η`: all runs fail with probabili
 some agreement estimate is off by `tθ` with probability at most `η / 2`. -/
 theorem learns_bestOf_of_success [NeZero k] {A : QueryLearner ι Ω} {μ : PMF Ω}
     {C : PACLearning.ConceptClass (ι → Bool) Bool} {ε p θ η : ℝ}
-    (hA : A.Learns μ C ε (1 - p)) (hp : p ≤ 1) (hθ : 0 ≤ θ) (hη : 0 < η)
+    (hA : A.Learns μ C ε (1 - p)) (hθ : 0 ≤ θ) (hη : 0 < η)
     (hk : Real.log (2 / η) ≤ p * k) (ht : Real.log (4 * k / η) ≤ 2 * t * θ ^ 2) :
     (bestOf A k t).Learns (bestOfSeed μ k t) C (ε + 2 * θ) η := by
-  refine (learns_bestOf hA (by linarith) hθ).mono le_rfl le_rfl ?_
-  have hkpos : (0 : ℝ) < k := Nat.cast_pos.2 (Nat.pos_of_ne_zero (NeZero.ne k))
-  -- all `k` runs fail with probability at most `η / 2`
-  have h1 : (1 - p) ^ k ≤ η / 2 :=
-    (Real.one_sub_pow_le_exp hp (by linarith)).trans (Real.exp_neg_le_div_of_log two_pos hη le_rfl)
-  -- some agreement estimate is off by `t θ` with probability at most `η / 2`
-  have h3 : 2 * k * Real.exp (-2 * t * θ ^ 2) ≤ η / 2 := by
-    rw [show -2 * t * θ ^ 2 = -(1 * (2 * t * θ ^ 2)) by ring]
-    exact Real.mul_exp_neg_le_of_log le_rfl (by positivity) one_pos (by positivity)
-      (by rwa [div_one, show 2 * (k : ℝ) / (η / 2) = 4 * k / η by ring])
-  linarith
+  by_cases hC : C.Nonempty
+  · obtain ⟨f₀, hf₀⟩ := hC
+    have hp : p ≤ 1 := by linarith [ENNReal.toReal_nonneg.trans (learns_iff.1 hA f₀ hf₀)]
+    refine (learns_bestOf hA hθ).mono le_rfl le_rfl ?_
+    have hkpos : (0 : ℝ) < k := Nat.cast_pos.2 (Nat.pos_of_ne_zero (NeZero.ne k))
+    -- all `k` runs fail with probability at most `η / 2`
+    have h1 : (1 - p) ^ k ≤ η / 2 :=
+      (Real.one_sub_pow_le_exp hp (by linarith)).trans
+        (Real.exp_neg_le_div_of_log two_pos hη le_rfl)
+    -- some agreement estimate is off by `t θ` with probability at most `η / 2`
+    have h3 : 2 * k * Real.exp (-2 * t * θ ^ 2) ≤ η / 2 := by
+      rw [show -2 * t * θ ^ 2 = -(1 * (2 * t * θ ^ 2)) by ring]
+      exact Real.mul_exp_neg_le_of_log le_rfl (by positivity) one_pos (by positivity)
+        (by rwa [div_one, show 2 * (k : ℝ) / (η / 2) = 4 * k / η by ring])
+    linarith
+  · rw [learns_iff]
+    intro f hf
+    exact (hC ⟨f, hf⟩).elim
 
 /-- **From weak to confident learning.** If `A` outputs a hypothesis with agreement at least
 `1/2 + γ` (error at most `1/2 - γ`) with probability at least `p`, then `bestOf A k t` with
@@ -342,10 +351,10 @@ agreement at least `1/2 + γ/2` with probability at least `1 - η`. This is
 `learns_bestOf_of_success` with `θ = γ / 4`. -/
 theorem learns_bestOf_of_weak [NeZero k] {A : QueryLearner ι Ω} {μ : PMF Ω}
     {C : PACLearning.ConceptClass (ι → Bool) Bool} {γ p η : ℝ}
-    (hA : A.Learns μ C (1 / 2 - γ) (1 - p)) (hγ : 0 < γ) (hp : p ≤ 1) (hη : 0 < η)
+    (hA : A.Learns μ C (1 / 2 - γ) (1 - p)) (hγ : 0 < γ) (hη : 0 < η)
     (hk : Real.log (2 / η) ≤ p * k) (ht : 8 * Real.log (4 * k / η) ≤ t * γ ^ 2) :
     (bestOf A k t).Learns (bestOfSeed μ k t) C (1 / 2 - γ / 2) η :=
-  (learns_bestOf_of_success hA hp (by linarith : (0 : ℝ) ≤ γ / 4) hη hk
+  (learns_bestOf_of_success hA (by linarith : (0 : ℝ) ≤ γ / 4) hη hk
     (by
       have : 2 * (t : ℝ) * (γ / 4) ^ 2 = t * γ ^ 2 / 8 := by ring
       linarith)).mono le_rfl (by linarith) le_rfl

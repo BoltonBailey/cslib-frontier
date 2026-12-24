@@ -226,7 +226,7 @@ choice of `k` are described in the module docstring); runtime certification and 
 on [#798](https://github.com/cslib-community/cslib-frontier/issues/798). -/
 theorem learns_ampLearner {s : ℕ} [NeZero k] [Fact (s ≤ k)] {A : QueryLearner (Fin (k * n + k)) Ω}
     {μ : PMF Ω} {C : ConceptClass (BitString n) Bool} {m K : ℕ} {γ ε p : ℝ}
-    (hA : A.Learns μ ((glAmp · k) '' C) (1 / 2 - γ) (1 - p)) (hp : p ≤ 1) (hγ : 0 < γ)
+    (hA : A.Learns μ ((glAmp · k) '' C) (1 / 2 - γ) (1 - p)) (hγ : 0 < γ)
     (hε : 0 < ε) (hε1 : ε ≤ 1)
     (hsize : (k : ℝ) ≤ 2 * (γ / 2) ^ 2 * ((2 ^ K - 1 : ℕ) : ℝ))
     (hsk : 2 * s ≤ k) (hs : 64 / ε * Real.log (512 / (ε * (γ / 2 ^ (K + 3)) ^ 2)) ≤ s)
@@ -236,7 +236,7 @@ theorem learns_ampLearner {s : ℕ} [NeZero k] [Fact (s ≤ k)] {A : QueryLearne
   -- `0 < K`, since `K = 0` makes the size condition force `k = 0`
   have hK : 0 < K := Nat.pos_of_ne_zero fun hK => NeZero.ne k (by simpa [hK] using hsize)
   have hδ₀ : 0 < γ / 2 ^ (K + 3) := by positivity
-  refine QueryLearner.learns_reduce (fun f _ y => eval_glAmpQuery f y) hA hp (by positivity)
+  refine QueryLearner.learns_reduce (fun f _ y => eval_glAmpQuery f y) hA (by positivity)
     fun f _ h hh => ?_
   have hh' : uniformError (glAmp f k) h ≤ 1 / 2 - γ := hh
   have hγ1 : γ ≤ 1 / 2 := by linarith [uniformError_nonneg (glAmp f k) h]

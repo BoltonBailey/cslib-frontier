@@ -180,14 +180,13 @@ with a member of the family at a uniform point with probability at least `(1 - �
 uniform key and point. -/
 theorem exists_le_expect_dens_agrees {A : QueryLearner ι Ω} {μ : PMF Ω}
     {C : PACLearning.ConceptClass (ι → Bool) Bool} {ε δ : ℝ} (hA : A.Learns μ C ε δ)
-    {F : Key → (ι → Bool) → Bool} (hF : ∀ key, F key ∈ C) (hε : ε ≤ 1) (hδ : 0 ≤ δ) :
+    {F : Key → (ι → Bool) → Bool} (hF : ∀ key, F key ∈ C) (hε : ε ≤ 1) :
     ∃ ω ∈ μ.support, (1 - δ) * (1 - ε) ≤ 𝔼 z, (dens {key | A.agrees ω z (F key) = true} : ℝ) := by
   -- some seed fails on at most a `δ` fraction of the keys
   obtain ⟨ω, hω, hbad⟩ := Cslib.Probability.PMF.exists_mem_support_toOuterMeasure_le μ
     (Cslib.Probability.PMF.uniformOfFintype Key)
-    (fun ω key => ε < uniformError (F key) ((A ω).eval (F key))) (ε := δ) fun key _ => by
-      refine ENNReal.toReal_le_of_le_ofReal hδ ?_
-      exact learns_iff.1 hA (F key) (hF key)
+    (fun ω key => ε < uniformError (F key) ((A ω).eval (F key))) (ε := δ) fun key _ =>
+      learns_iff.1 hA (F key) (hF key)
   refine ⟨ω, hω, ?_⟩
   rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal] at hbad
   have hbad' : (dens {key | ε < uniformError (F key) ((A ω).eval (F key))} : ℝ) ≤ δ := by
@@ -209,11 +208,10 @@ function by at least `(1 - δ) (1 - ε) - 1 / 2 - q / 2 ^ (N + 1)`. The bound is
 [#4927](https://github.com/cslib-community/cslib-frontier/issues/4927). -/
 theorem exists_dens_agrees_sub_dens_agrees {A : QueryLearner ι Ω} {μ : PMF Ω}
     {C : PACLearning.ConceptClass (ι → Bool) Bool} {ε δ : ℝ} {q : ℕ} (hA : A.Learns μ C ε δ)
-    (hq : A.QueriesAtMost q) {F : Key → (ι → Bool) → Bool} (hF : ∀ key, F key ∈ C) (hε : ε ≤ 1)
-    (hδ : 0 ≤ δ) :
+    (hq : A.QueriesAtMost q) {F : Key → (ι → Bool) → Bool} (hF : ∀ key, F key ∈ C) (hε : ε ≤ 1) :
     ∃ ω ∈ μ.support, ∃ z, (1 - δ) * (1 - ε) - 1 / 2 - q / 2 ^ (Fintype.card ι + 1) ≤
       (dens {key | A.agrees ω z (F key) = true} : ℝ) - dens {g | A.agrees ω z g = true} := by
-  obtain ⟨ω, hω, hreal⟩ := exists_le_expect_dens_agrees hA hF hε hδ
+  obtain ⟨ω, hω, hreal⟩ := exists_le_expect_dens_agrees hA hF hε
   have hideal := expect_dens_agrees_le hq ω
   obtain ⟨z, -, hz⟩ := exists_le_of_le_expect (s := univ) univ_nonempty
     (f := fun z => (dens {key | A.agrees ω z (F key) = true} : ℝ) -

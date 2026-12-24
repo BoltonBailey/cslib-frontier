@@ -101,14 +101,14 @@ def lowAgreement (A : QueryLearner ι Ω) (θ : ℝ) : Set ((ι → Bool) → Bo
   {g | 𝔼 ω, (dens {z | A.agrees ω z g = true} : ℝ) < θ}
 
 /-- **The property contains no member of the class.** If `A` learns `C` with uniform seeds, error
-`ε ≤ 1` and confidence `1 - δ ≤ 1`, then no member of `C` lies in
+`ε ≤ 1` and confidence `1 - δ`, then no member of `C` lies in
 `A.lowAgreement ((1 - δ) (1 - ε))`. -/
 theorem notMem_lowAgreement {A : QueryLearner ι Ω}
     {C : PACLearning.ConceptClass (ι → Bool) Bool} {ε δ : ℝ}
-    (hA : A.Learns (Cslib.Probability.PMF.uniformOfFintype Ω) C ε δ) (hε : ε ≤ 1) (hδ : 0 ≤ δ)
+    (hA : A.Learns (Cslib.Probability.PMF.uniformOfFintype Ω) C ε δ) (hε : ε ≤ 1)
     {f : (ι → Bool) → Bool} (hf : f ∈ C) : f ∉ A.lowAgreement ((1 - δ) * (1 - ε)) := by
   classical
-  have hbad := ENNReal.toReal_le_of_le_ofReal hδ (learns_iff.1 hA f hf)
+  have hbad := learns_iff.1 hA f hf
   rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal, ← Finset.nnratCast_dens]
     at hbad
   simp only [lowAgreement, Set.mem_ofPred_eq, not_lt]
@@ -211,17 +211,17 @@ universe u
 variable {Ω : ℕ → Type u} [∀ n, Fintype (Ω n)] [∀ n, Nonempty (Ω n)]
 
 /-- Usefulness of the low-agreement property. If, for all large `n`, the learner `A n` with uniform
-seeds learns `C n` with error `ε n ≤ 1` and confidence `1 - δ n ≤ 1`, then the low-agreement
+seeds learns `C n` with error `ε n ≤ 1` and confidence `1 - δ n`, then the low-agreement
 property is useful against every class `Λ` whose languages eventually have their slices in `C`. -/
 theorem isUseful_lowAgreement {A : ∀ n, QueryLearner (Fin n) (Ω n)}
     {C : ∀ n, PACLearning.ConceptClass (BitString n) Bool} {ε δ : ℕ → ℝ}
     (hA : ∀ᶠ n in atTop, (A n).Learns (Cslib.Probability.PMF.uniformOfFintype (Ω n)) (C n) (ε n)
       (δ n))
-    (hε : ∀ n, ε n ≤ 1) (hδ : ∀ n, 0 ≤ δ n) {Λ : Set (Language Bool)}
+    (hε : ∀ n, ε n ≤ 1) {Λ : Set (Language Bool)}
     (hΛ : ∀ L ∈ Λ, ∀ᶠ n in atTop, L.slice n ∈ C n) :
     IsUseful Λ fun n => (A n).lowAgreement ((1 - δ n) * (1 - ε n)) := fun L hL => by
   filter_upwards [hA, hΛ L hL] with n hn hLn
-  exact notMem_lowAgreement hn (hε n) (hδ n) hLn
+  exact notMem_lowAgreement hn (hε n) hLn
 
 /-- An intermediate `P/poly`-natural step for accurate small-seed circuit learners, after
 [OliveiraSanthanam2017, Theorem 8] (locator unverified) and not the cited theorem. Learners with
@@ -234,15 +234,15 @@ supply natural properties from them, and none are formalized. -/
 theorem isNatural_PPoly_lowAgreement_of_card_le_of_gap {A : ∀ n, QueryLearner (Fin n) (Ω n)}
     {q t : ℕ → ℕ} {ε δ : ℕ → ℝ} {c : ℕ} (hΩ : ∀ n, Fintype.card (Ω n) ≤ 2 ^ (c * (n + 1)))
     (ht : ∀ n, t n ≤ 2 ^ (c * (n + 1))) (hA : ∀ n, (A n).HasCircuitTests (q n) (t n))
-    (hε : ∀ n, 0 ≤ ε n ∧ ε n ≤ 1) (hδ : ∀ n, 0 ≤ δ n)
+    (hε : ∀ n, 0 ≤ ε n ∧ ε n ≤ 1) (hδ : ∀ᶠ n in atTop, 0 ≤ δ n)
     (hgap : ∀ᶠ n in atTop,
       ((2 : ℝ) ^ (c * n))⁻¹ ≤ (1 - δ n) * (1 - ε n) - (1 / 2 + q n / 2 ^ (n + 1))) :
     IsNatural PPoly fun n => (A n).lowAgreement ((1 - δ n) * (1 - ε n)) := by
   classical
   refine ⟨_, fun n => le_rfl, ⟨c, ?_⟩, ?_⟩
   · -- largeness
-    filter_upwards [hgap] with n hn
-    have hθ : (1 - δ n) * (1 - ε n) ≤ 1 := by nlinarith [hε n, hδ n]
+    filter_upwards [hgap, hδ] with n hn hδn
+    have hθ : (1 - δ n) * (1 - ε n) ≤ 1 := by nlinarith [hε n]
     obtain ⟨B, hBq, hB⟩ := (hA n).exists_queriesAtMost
     have hAB : (A n).lowAgreement ((1 - δ n) * (1 - ε n)) =
         B.lowAgreement ((1 - δ n) * (1 - ε n)) := by
@@ -278,7 +278,7 @@ accurate or confidence-amplified learners with `O(n)`-bit uniform seeds and nonu
 tests; this is **not** Oliveira–Santhanam Theorem 8 `(1) ⇒ (5)`. Let `A n` have circuit tests of
 size `t n ≤ 2 ^ (c (n + 1))` with `q n` queries and uniform seeds from a set of size at most
 `2 ^ (c (n + 1))`. Suppose that for all large `n` it learns the functions with circuits of at most
-`s n` gates with error `ε n ∈ [0, 1]` and confidence `1 - δ n ≤ 1`, with accuracy
+`s n` gates with error `ε n ∈ [0, 1]` and confidence `1 - δ n`, with accuracy
 `(1 - δ n) (1 - ε n)` at least `2 ^ (-c n)` above `1 / 2 + q n / 2 ^ (n + 1)`. Then the
 low-agreement property is `P/poly`-natural and useful against `SIZE s`.
 
@@ -292,12 +292,20 @@ theorem isNatural_PPoly_and_isUseful_SIZE_of_card_le_of_gap
     (ht : ∀ n, t n ≤ 2 ^ (c * (n + 1))) (hA : ∀ n, (A n).HasCircuitTests (q n) (t n))
     (hL : ∀ᶠ n in atTop, (A n).Learns (Cslib.Probability.PMF.uniformOfFintype (Ω n))
       {f | complexity interpretation (single f) ≤ s n} (ε n) (δ n))
-    (hε : ∀ n, 0 ≤ ε n ∧ ε n ≤ 1) (hδ : ∀ n, 0 ≤ δ n)
+    (hε : ∀ n, 0 ≤ ε n ∧ ε n ≤ 1)
     (hgap : ∀ᶠ n in atTop,
       ((2 : ℝ) ^ (c * n))⁻¹ ≤ (1 - δ n) * (1 - ε n) - (1 / 2 + q n / 2 ^ (n + 1))) :
     IsNatural PPoly (fun n => (A n).lowAgreement ((1 - δ n) * (1 - ε n))) ∧
-      IsUseful (SIZE s) fun n => (A n).lowAgreement ((1 - δ n) * (1 - ε n)) :=
-  ⟨isNatural_PPoly_lowAgreement_of_card_le_of_gap hΩ ht hA hε hδ hgap,
-    isUseful_lowAgreement hL (fun n => (hε n).2) hδ fun _ hL' => Eventually.of_forall hL'⟩
+      IsUseful (SIZE s) fun n => (A n).lowAgreement ((1 - δ n) * (1 - ε n)) := by
+  have hδ : ∀ᶠ n in atTop, 0 ≤ δ n := by
+    filter_upwards [hL, eventually_ge_atTop 1] with n hn hn1
+    have hmem : (fun x : BitString n => x ⟨0, hn1⟩) ∈
+        {f | complexity interpretation (single f) ≤ s n} := by
+      change complexity interpretation (single fun x : BitString n => x ⟨0, hn1⟩) ≤ s n
+      rw [complexity_single_proj]
+      exact Nat.zero_le _
+    exact ENNReal.toReal_nonneg.trans (QueryLearner.learns_iff.1 hn _ hmem)
+  exact ⟨isNatural_PPoly_lowAgreement_of_card_le_of_gap hΩ ht hA hε hδ hgap,
+    isUseful_lowAgreement hL (fun n => (hε n).2) fun _ hL' => Eventually.of_forall hL'⟩
 
 end Cslib.MachineLearning.UniformLearning

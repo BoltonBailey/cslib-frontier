@@ -62,7 +62,7 @@ example : ∃ z : BitString (n + 1),
     (Finset.dens {g | (dictatorLearner (n := n)).agrees () z g = true} : ℝ) ≤ 1 / 2 := by
   obtain ⟨⟨⟩, -, z, hz⟩ := QueryLearner.exists_dens_agrees_sub_dens_agrees
     learns_dictatorLearner queriesAtMost_dictatorLearner (F := fun _ : Unit => dictator)
-    (fun _ => rfl) zero_le_one le_rfl
+    (fun _ => rfl) zero_le_one
   have h1 : (dictatorLearner (n := n)).agrees () z dictator = true := by
     rw [QueryLearner.agrees_eq_true_iff, eval_dictatorLearner]
   simp only [h1, Finset.filter_true, Finset.dens_univ, NNRat.cast_one, CharP.cast_eq_zero,
@@ -75,7 +75,7 @@ example : ¬ (truthTableGenerator fun _ : Unit => (dictator : BooleanFunction (n
     (IsCircuitTest 7) (1 / 4) := by
   intro hG
   have h := learns_dictatorLearner.le_of_secure hasCircuit_dictatorLearner.hasCircuitTests
-    (fun _ => rfl) hG zero_le_one le_rfl
+    (fun _ => rfl) hG zero_le_one
   norm_num at h
 
 /-- The sources of the adaptive queries: the second query reads the first answer at every bit,

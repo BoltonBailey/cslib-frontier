@@ -98,35 +98,36 @@ variable [Fintype ι] [DecidableEq ι]
 `f` has error above `ε` with probability at most `δ`. -/
 def Learns (A : QueryLearner ι Ω) (μ : PMF Ω) (C : ConceptClass (ι → Bool) Bool) (ε δ : ℝ) :
     Prop :=
-  ∀ f ∈ C, (μ.map fun ω => (A ω).eval f).toOuterMeasure {h | ε < uniformError f h} ≤
-    ENNReal.ofReal δ
+  ∀ f ∈ C, ((μ.map fun ω => (A ω).eval f).toOuterMeasure {h | ε < uniformError f h}).toReal ≤ δ
 
 /-- Learning is monotone: a smaller class, a larger error and a smaller confidence. -/
 theorem Learns.mono {A : QueryLearner ι Ω} {μ : PMF Ω} {C C' : ConceptClass (ι → Bool) Bool}
     {ε ε' δ δ' : ℝ} (hA : A.Learns μ C ε δ) (hC : C' ⊆ C) (hε : ε ≤ ε') (hδ : δ ≤ δ') :
     A.Learns μ C' ε' δ' :=
-  fun f hf => (((μ.map fun ω => (A ω).eval f).toOuterMeasure.mono fun _ hh =>
-    hε.trans_lt hh).trans ((hA f (hC hf)).trans (ENNReal.ofReal_le_ofReal hδ)))
+  fun f hf =>
+    (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
+      ((μ.map fun ω => (A ω).eval f).toOuterMeasure.mono fun _ hh => hε.trans_lt hh)).trans
+        ((hA f (hC hf)).trans hδ)
 
 /-- A learner learns `C` when, for every target `f ∈ C`, the seeds on which it outputs a
 hypothesis of error above `ε` have probability at most `δ`. -/
 theorem learns_iff {A : QueryLearner ι Ω} {μ : PMF Ω} {C : ConceptClass (ι → Bool) Bool} {ε δ : ℝ} :
     A.Learns μ C ε δ ↔
-      ∀ f ∈ C, μ.toOuterMeasure {ω | ε < uniformError f ((A ω).eval f)} ≤ ENNReal.ofReal δ := by
+      ∀ f ∈ C, (μ.toOuterMeasure {ω | ε < uniformError f ((A ω).eval f)}).toReal ≤ δ := by
   simp_rw [Learns, PMF.toOuterMeasure_map_apply]
   rfl
 
-/-- If `A` learns `C` with error `ε` and failure probability at most `δ ≥ 0`, then for every
-target `f ∈ C` the seeds on which `A` outputs a hypothesis of error at most `ε` have probability
-at least `1 - δ`. -/
+/-- If `A` learns `C` with error `ε` and failure probability at most `δ`, then for every target
+`f ∈ C` the seeds on which `A` outputs a hypothesis of error at most `ε` have probability at least
+`1 - δ`. -/
 theorem Learns.le_toReal_toOuterMeasure {A : QueryLearner ι Ω} {μ : PMF Ω}
-    {C : ConceptClass (ι → Bool) Bool} {ε δ : ℝ} (hA : A.Learns μ C ε δ) (hδ : 0 ≤ δ)
+    {C : ConceptClass (ι → Bool) Bool} {ε δ : ℝ} (hA : A.Learns μ C ε δ)
     {f : (ι → Bool) → Bool} (hf : f ∈ C) :
     1 - δ ≤ (μ.toOuterMeasure {ω | uniformError f ((A ω).eval f) ≤ ε}).toReal := by
   have hc : ({ω | uniformError f ((A ω).eval f) ≤ ε} : Set Ω)ᶜ =
       {ω | ε < uniformError f ((A ω).eval f)} := Set.ext fun _ => by simp
   have hbad : (μ.toOuterMeasure {ω | uniformError f ((A ω).eval f) ≤ ε}ᶜ).toReal ≤ δ :=
-    hc ▸ ENNReal.toReal_le_of_le_ofReal hδ (learns_iff.1 hA f hf)
+    hc ▸ learns_iff.1 hA f hf
   rw [PMF.toOuterMeasure_toReal_compl] at hbad
   linarith
 
@@ -146,9 +147,8 @@ theorem learns_uniformOfFintype_of_le_dens [Fintype Ω] [Nonempty Ω] {A : Query
   have hbad : ((Finset.univ.filter (· ∈ {ω | ε < uniformError f ((A ω).eval f)})).card : ℝ) /
       Fintype.card Ω = Finset.dens {ω | ε < uniformError f ((A ω).eval f)} :=
     (Finset.nnratCast_dens _).symm
-  rw [← ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _),
-    PMF.toOuterMeasure_uniformOfFintype_toReal]
-  exact ENNReal.ofReal_le_ofReal (by linarith [h f hf, hbad])
+  rw [PMF.toOuterMeasure_uniformOfFintype_toReal]
+  linarith [h f hf, hbad]
 
 end Learns
 

@@ -12,7 +12,6 @@ public import CslibFrontier.MachineLearning.UniformLearning.BestOf
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Amplification
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Parameters
 public import CslibFrontier.MachineLearning.UniformLearning.NisanWigderson
-import CslibFrontier.Foundations.Data.BitString.Basic
 
 /-!
 # Query-count step toward the CIKK learner from a dense test
@@ -177,16 +176,12 @@ theorem learns_cikkLearner {n ℓ : ℕ} (e g h : ℕ) {test : BitString (2 ^ �
   rw [hadv] at h1
   -- stage 2: the reconstruction of the amplification
   have h2 := learns_ampLearner (s := cikkFixed e g) (m := cikkTrials e g) (K := cikkMasks e g)
-    (ε := 1 / 2 ^ (e + 1)) h1 (one_div_two_pow_le_one g) (by positivity) (by positivity)
+    (ε := 1 / 2 ^ (e + 1)) h1 (by positivity) (by positivity)
     (one_div_two_pow_le_one _) (cikkK_le_cikkMasks e g)
     (two_mul_cikkFixed_le_cikkK e g) (le_cikkFixed e g) (le_cikkTrials e g)
   -- stage 3: best-of selection
-  have hp : (1 : ℝ) / 2 ^ g * ((1 / 2 ^ g / 2 ^ (cikkMasks e g + 3)) ^ 2 / 8) ≤ 1 := by
-    have : (1 / 2 ^ g / 2 ^ (cikkMasks e g + 3) : ℝ) ^ 2 ≤ 1 := pow_le_one₀ (by positivity)
-      ((div_le_self (by positivity) (one_le_pow₀ (by norm_num))).trans (one_div_two_pow_le_one g))
-    exact (mul_le_of_le_one_left (by positivity) (one_div_two_pow_le_one g)).trans (by linarith)
   have h3 := QueryLearner.learns_bestOf_of_success (k := cikkRuns e g h) (t := cikkSamples e g h)
-    (θ := 1 / 2 ^ (e + 2)) (η := 1 / 2 ^ h) h2 hp (by positivity) (by positivity)
+    (θ := 1 / 2 ^ (e + 2)) (η := 1 / 2 ^ h) h2 (by positivity) (by positivity)
     (log_le_cikkRuns e g h) (log_le_cikkSamples e g h)
   refine h3.mono subset_rfl (le_of_eq ?_) le_rfl
   field_simp

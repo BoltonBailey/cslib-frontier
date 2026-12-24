@@ -248,8 +248,9 @@ theorem lowDegreeLearner_learns {t m : ℕ} {ε δ : ℝ} (hε : 0 < ε) (hδ : 
   rw [learns_iff]
   intro f hf
   have hN1 : (1 : ℝ) ≤ #{S : Finset ι | #S ≤ t} := Nat.one_le_cast.2 (card_filter_card_le_pos t)
-  refine toOuterMeasure_le_ofReal_of_mul_log (by linarith) (by positivity) hδ hm fun hm_pos =>
-    (uniform_lt_uniformError_lowDegreeHypothesis_le f t m hm_pos hε.le (hC f hf)).trans_eq ?_
+  refine ENNReal.toReal_le_of_le_ofReal hδ.le
+    (toOuterMeasure_le_ofReal_of_mul_log (by linarith) (by positivity) hδ hm fun hm_pos =>
+      (uniform_lt_uniformError_lowDegreeHypothesis_le f t m hm_pos hε.le (hC f hf)).trans_eq ?_)
   congr 3
   field_simp
 

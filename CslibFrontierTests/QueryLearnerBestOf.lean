@@ -27,14 +27,13 @@ theorem weak_learns (f : (ι → Bool) → Bool) :
     (weak f).Learns (PMF.uniformOfFintype Bool) {f} 0 (1 / 2) := by
   rw [QueryLearner.learns_iff]
   rintro _ rfl
-  calc _ ≤ (PMF.uniformOfFintype Bool).toOuterMeasure {false} := by
-        refine measure_mono fun b hb => ?_
+  calc _ ≤ ((PMF.uniformOfFintype Bool).toOuterMeasure {false}).toReal := by
+        refine ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _) (measure_mono fun b hb => ?_)
         cases b
         · rfl
         · simp [weak] at hb
-    _ = ENNReal.ofReal (1 / 2) := by
-        rw [← ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _),
-          PMF.toOuterMeasure_uniformOfFintype_toReal]
+    _ = 1 / 2 := by
+        rw [PMF.toOuterMeasure_uniformOfFintype_toReal]
         simp only [Set.mem_singleton_iff, Finset.filter_eq', Finset.mem_univ, ite_true,
           Finset.card_singleton, Fintype.card_bool]
         norm_num
@@ -45,7 +44,7 @@ example (f : (ι → Bool) → Bool) :
     (bestOf (weak f) 6 1504).Learns (bestOfSeed (PMF.uniformOfFintype Bool) 6 1504) {f}
       (1 / 2 - 1 / 2 / 2) (1 / 2) := by
   refine learns_bestOf_of_weak (γ := 1 / 2) (p := 1 / 2)
-    ((weak_learns f).mono subset_rfl (by norm_num) (by norm_num)) (by norm_num) (by norm_num)
+    ((weak_learns f).mono subset_rfl (by norm_num) (by norm_num)) (by norm_num)
     (by norm_num) ?_ ?_
   · have := Real.log_le_sub_one_of_pos (show (0 : ℝ) < 2 / (1 / 2) by norm_num)
     norm_num at this ⊢

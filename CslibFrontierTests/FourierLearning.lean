@@ -49,7 +49,8 @@ example (m : ℕ) {εNeg δNeg : ℝ} (hεNeg : εNeg < 1 / 2) (hδNeg : δNeg <
         rw [Set.mem_ofPred_eq, uniformError_false_coord0]
         exact hεNeg
     rw [huniv, (PMF.toOuterMeasure_apply_eq_one_iff _ _).2 (Set.subset_univ _)] at h1
-    exact absurd (ENNReal.one_le_ofReal.1 h1) (not_le.2 hδNeg)
+    simp only [ENNReal.toReal_one] at h1
+    linarith
   · intro h
     have h1 := QueryLearner.learns_iff.1 h _ rfl
     have huniv : {ω : Unit | εNeg < uniformError (fun x : Fin 1 → Bool => x 0)
@@ -59,6 +60,34 @@ example (m : ℕ) {εNeg δNeg : ℝ} (hεNeg : εNeg < 1 / 2) (hδNeg : δNeg <
         rw [Set.mem_ofPred_eq, DecisionTree.eval_leaf, uniformError_false_coord0]
         exact hεNeg
     rw [huniv, (PMF.toOuterMeasure_apply_eq_one_iff _ _).2 (Set.subset_univ _)] at h1
-    exact absurd (ENNReal.one_le_ofReal.1 h1) (not_le.2 hδNeg)
+    simp only [ENNReal.toReal_one] at h1
+    linarith
+
+/-- Negative-`δ` refutation and `δ = 0` boundary witnesses: even a zero-error learner on a
+nonempty concept class fails `Learns` and `QueryLearner.Learns` at negative `δ` (no clamping of
+`δ < 0` to `0`), while succeeding at `δ = 0`. -/
+example (m : ℕ) (f : (Fin 1 → Bool) → Bool) :
+    ¬ Learns (fun _ : PACLearning.LabeledSample (Fin 1 → Bool) Bool m => f) {f} 0 (-1) ∧
+    ¬ QueryLearner.Learns
+        (QueryLearner.ofNonadaptive (fun _ : Unit => (Finset.univ : Finset (Fin 1 → Bool)).toList)
+          fun g _ => g) (PMF.pure ()) Set.univ 0 (-1) ∧
+    Learns (fun _ : PACLearning.LabeledSample (Fin 1 → Bool) Bool m => f) {f} 0 0 ∧
+    QueryLearner.Learns (fun _ : Unit => DecisionTree.leaf f) (PMF.pure ()) {f} 0 0 := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro h
+    have h0 := h f rfl
+    linarith [ENNReal.toReal_nonneg (a := (uniformExamples f m).toOuterMeasure
+      {S | (0 : ℝ) < uniformError f f})]
+  · intro h
+    have h0 := QueryLearner.learns_iff.1 h f (Set.mem_univ f)
+    linarith [ENNReal.toReal_nonneg (a := (PMF.pure ()).toOuterMeasure
+      {ω | (0 : ℝ) < uniformError f
+        ((QueryLearner.ofNonadaptive (fun _ : Unit => (Finset.univ : Finset (Fin 1 → Bool)).toList)
+          fun g _ => g) ω |>.eval f)})]
+  · rintro _ rfl
+    simp
+  · rw [QueryLearner.learns_iff]
+    rintro _ rfl
+    simp
 
 end CslibFrontierTests.FourierLearning
