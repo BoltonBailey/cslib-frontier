@@ -21,9 +21,11 @@ import Mathlib.Tactic.NormNum.Prime
 Ordinary-import client checks for `CslibFrontier.Crypto.Computational.SchnorrSignature.Concrete`:
 concrete `schnorrConcreteError` checks (128-bit regime, `q = 1` `< 1` regime vs vacuous `≥ 1`
 boundaries, `q = 0` boundary), concrete `d23` `ComputesOracleInTime` instantiations (both `0`-query
-and `1`-query input-reading word forgers with concrete `pkLen = 5`), uniform `F.DiscreteLog` and
-`WithinDiscreteLogControl` discharge from the schedule-uniform certificate, and negative boundary
-checks rejecting exponential schedules and zero-state finite-control bounds.
+and `1`-query input-reading word forgers with concrete `pkLen = 5`, including a superpolynomial
+clock instantiation of the uncurried step), uniform `F.DiscreteLog` and `WithinDiscreteLogControl`
+discharge from the schedule-uniform existential-overhead step, and negative boundary checks
+rejecting exponential and superpolynomial (`2 ^ (n / 4)`) schedules, zero-state finite-control
+bounds, and showing fixed-`n` vacuity under untied existential `ControlProfile` bounds.
 -/
 
 set_option linter.privateModule false
@@ -105,6 +107,16 @@ private noncomputable def constEmptyWordForger :
     ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool) :=
   fun _ _ => pure ([], [])
 
+private theorem computesOracleInTime_constEmptyWordForger :
+    ComputesOracleInTime (encProd encBits encBits) (fun _ _ => 3) constEmptyWordForger := by
+  have hconst := computableInTimeAndSpace_almostConstTime
+    (encIn := encProd encUnary encBits) (encOut := encProd encBits encBits)
+    (fun _ : ℕ × List Bool => ([], [])) ∅ (encProd encBits encBits ([], [])) (fun _ _ => rfl)
+  have hlen : almostConstTime (encProd encUnary encBits) (encProd encBits encBits)
+      (fun _ : ℕ × List Bool => ([], [])) ∅ (encProd encBits encBits ([], [])) = 3 := by
+    simp [almostConstTime, encProd_apply, delimit, encBits_apply]
+  exact ((hconst.computesOracleInTimeOn).mono fun _ => by rw [hlen]).congr fun _ _ _ _ => rfl
+
 example :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
         (machine : MultiTapePTM k Bool Control Bool) (tapes states C D : ℕ),
@@ -126,20 +138,12 @@ example :
             (schnorrGroups.discreteLogGame (fun _ => PMF.pure d23)
               (schnorrGroups.schnorrConcreteForkingAdversary machine (fun _ => 3) clock 0 5)
               n)) := by
-  have hconst := computableInTimeAndSpace_almostConstTime
-    (encIn := encProd encUnary encBits) (encOut := encProd encBits encBits)
-    (fun _ : ℕ × List Bool => ([], [])) ∅ (encProd encBits encBits ([], [])) (fun _ _ => rfl)
-  have hlen : almostConstTime (encProd encUnary encBits) (encProd encBits encBits)
-      (fun _ : ℕ × List Bool => ([], [])) ∅ (encProd encBits encBits ([], [])) = 3 := by
-    simp [almostConstTime, encProd_apply, delimit, encBits_apply]
-  have hcomp : ComputesOracleInTime (encProd encBits encBits) (fun _ _ => 3)
-      constEmptyWordForger :=
-    ((hconst.computesOracleInTimeOn).mono fun _ => by rw [hlen]).congr fun _ _ _ _ => rfl
   have hq : ∀ n (pk : List Bool), pk.length ≤ 5 → (constEmptyWordForger n pk).IsQueryBounded 0 :=
     fun _ _ _ => OracleComp.IsCostBounded.pure _ 0
   obtain ⟨k, Control, hfin, machine, tapes, states, C, D, htime, hppt, hred⟩ :=
     schnorrGroups.exists_schnorrConcreteForkingReduction_of_computesOracleInTime
-      width3_poly width3_le_d23 (fun _ u => schnorrGroups_encode_length_le_size d23 u) hcomp hq
+      width3_poly width3_le_d23 (fun _ u => schnorrGroups_encode_length_le_size d23 u)
+      computesOracleInTime_constEmptyWordForger hq
   exact ⟨k, Control, hfin, machine, tapes, states, C, D, htime, hppt,
     fun n clock hclock => hred n clock fun _ _ => hclock⟩
 
@@ -192,7 +196,8 @@ example :
   exact ⟨k, Control, hfin, machine, fun n => c * (n + 6) ^ d, B, hBpoly, hppt, hwithin, hred⟩
 
 -- Positive witness discharging `F.DiscreteLog` and `WithinDiscreteLogControl` directly from the
--- schedule-uniform concrete reduction certificate with `q = 1` and concrete polynomial `pkLen`.
+-- schedule-uniform existential-overhead finite-control reduction step with `q = 1` and concrete
+-- polynomial `pkLen`.
 example (F : PrimeOrderGroupFamily) (description : ℕ → F.Desc) {pkLen : ℕ → ℕ}
     (hpkLen : ComputableInPolyTime pkLen encUnary encUnary)
     (hwq : ∀ n, 2 ^ n ≤ F.order (description n))
@@ -256,5 +261,55 @@ example {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool) 
   obtain ⟨n, hn⟩ :=
     (PolyBounded.polynomiallyBounded (f := fun n => 2 ^ n) hb).eventually_lt_two_pow.exists
   exact lt_irrefl _ hn
+
+-- Positive witness for the uncurried reduction step at a superpolynomial clock `2 ^ (n / 4)`
+-- (valid for every `8 ≤ n` on `d23`, with non-vacuous `< 1` statistical error at `n = 8`).
+example :
+    schnorrConcreteError 0 8 3 0 < 1 ∧
+    ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
+        (machine : MultiTapePTM k Bool Control Bool),
+      ∀ n : ℕ, 8 ≤ n →
+        Game.succProbability (wordEufCmaGame (encBitString 3)
+            (schnorrGroups.schnorrNativeROMScheme n d23 3) (constEmptyWordForger n)) ≤
+          schnorrConcreteError 0 n 3 (Game.succProbability
+            (schnorrGroups.discreteLogGame (fun _ => PMF.pure d23)
+              (schnorrGroups.schnorrConcreteForkingAdversary machine (fun _ => 3)
+                (2 ^ (n / 4)) 0 5) n)) := by
+  have hlt : schnorrConcreteError 0 8 3 0 < 1 := by
+    rw [← NNReal.coe_lt_coe]
+    simp only [schnorrConcreteError, NNReal.coe_add, NNReal.coe_div, NNReal.coe_natCast,
+      NNReal.coe_pow, NNReal.coe_ofNat, mul_zero, NNReal.sqrt_zero, zero_add]
+    norm_num
+  have hq : ∀ n (pk : List Bool), pk.length ≤ 5 → (constEmptyWordForger n pk).IsQueryBounded 0 :=
+    fun _ _ _ => OracleComp.IsCostBounded.pure _ 0
+  obtain ⟨k, Control, hfin, machine, -, -, -, -, -, -, hred⟩ :=
+    schnorrGroups.exists_schnorrConcreteForkingReduction_of_computesOracleInTime
+      width3_poly width3_le_d23 (fun _ u => schnorrGroups_encode_length_le_size d23 u)
+      computesOracleInTime_constEmptyWordForger hq
+  refine ⟨hlt, k, Control, hfin, machine, fun n hn => hred n (2 ^ (n / 4)) fun _ _ => ?_⟩
+  have hpow : 2 ^ 2 ≤ 2 ^ (n / 4) := Nat.pow_le_pow_right (by decide) (by omega)
+  omega
+
+-- Negative boundaries for the schedule-uniform gap and untied existential `ControlProfile`:
+-- the superpolynomial clock `2 ^ (n / 4)` cannot satisfy the schedule-uniform unary-polytime
+-- premise, and `PolynomiallyBounded B.profile` alone permits a constant `2 ^ 256` profile at which
+-- `εDL 256 B = 1` makes `schnorrConcreteError 1 256 256 (εDL 256 B) ≥ 1`.
+example :
+    ¬ ComputableInPolyTime (fun n : ℕ => 2 ^ (n / 4)) encUnary encUnary ∧
+      ∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+        2 ^ 256 ≤ B.profile 0 ∧ 1 ≤ schnorrConcreteError 1 256 256 1 := by
+  refine ⟨fun h => ?_, ⟨1, 1, fun _ => 2 ^ 256⟩, PolynomiallyBounded.const _, le_rfl, ?_⟩
+  · have hb : PolyBounded (fun n : ℕ => n) (fun n : ℕ => 2 ^ (n / 4)) := by
+      simpa [encUnary_apply] using h.polyBounded
+    have h4 : PolynomiallyBounded fun k : ℕ => 2 ^ k := by
+      have hcomp := (PolyBounded.polynomiallyBounded (f := fun n => 2 ^ (n / 4)) hb).comp
+        ((PolynomiallyBounded.const 4).mul PolynomiallyBounded.id)
+      simpa [Nat.mul_div_cancel_left _ (by decide : 0 < 4)] using hcomp
+    obtain ⟨k, hk⟩ := h4.eventually_lt_two_pow.exists
+    exact lt_irrefl _ hk
+  · have h1 : (1 : ℝ≥0) ≤ NNReal.sqrt (((1 : ℕ) + 1 : ℝ≥0) * (1 : ℝ≥0)) := by
+      rw [← NNReal.sqrt_one]
+      exact NNReal.sqrt_le_sqrt.mpr (by rw [← NNReal.coe_le_coe]; norm_num)
+    exact h1.trans (le_add_right (le_add_right le_rfl))
 
 end CslibFrontierTests.Crypto.ConcreteSchnorrMerkle
