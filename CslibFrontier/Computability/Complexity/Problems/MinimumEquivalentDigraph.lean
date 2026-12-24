@@ -41,9 +41,12 @@ it is a Hamiltonian path.
 ## Relation to the source
 
 [KhullerRaghavachariYoung1995] is about approximating the problem. It states that the problem is
-`NP`-hard, and refers to Garey and Johnson for the case of strongly connected graphs. The graphs of
-the reduction here are of that kind, but this is not stated as a separate result. Nothing is proved
-here about membership in `NP`, or about approximation.
+`NP`-hard, and refers to Garey and Johnson for the case of strongly connected graphs. Theorem 7.2
+proves it, by a reduction from satisfiability, even for strongly connected graphs without cycles
+longer than `5`. The proof here is a different one. The graphs of its reduction are strongly
+connected too, which is not stated as a separate result, but they can have long cycles. Nothing is
+proved here about approximation. The problem is also in `NP`, see
+`Problems.SmallestTemporalNetwork.NPComplete`.
 
 ## Main definitions
 

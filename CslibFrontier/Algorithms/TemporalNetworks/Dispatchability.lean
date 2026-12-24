@@ -84,6 +84,8 @@ There is no claim about running time, or about making a network dispatchable. Th
 
 ## Main results
 
+* `Cslib.Algorithms.TemporalNetworks.IsDispatchable.exists_schedule`: a dispatchable network has a
+  schedule.
 * `Cslib.Algorithms.TemporalNetworks.isDispatchable_iff_hasVeePaths`: a network is dispatchable
   exactly when it has vee-paths.
 * `Cslib.Algorithms.TemporalNetworks.hasVeePaths_of_merge`: a local criterion for vee-paths.
@@ -182,6 +184,12 @@ end Definitions
 section Steps
 
 variable [AddCommMonoid G] [LinearOrder G] {D : V → V → WithTop G} {s : V → G} {l : List V}
+
+/-- A dispatchable network has a schedule. -/
+theorem IsDispatchable.exists_schedule (h : IsDispatchable D) :
+    ∃ t : V → G, ∀ i j, (t j : WithTop G) ≤ t i + D i j := by
+  obtain ⟨t, r, -, ht, hall⟩ := h 0 [] ⟨⟨by simp, by simp, by simp, by simp⟩, by simp⟩
+  exact ⟨t, fun i j => ht.le_add i (hall i) j (hall j)⟩
 
 /-- Executing `a` next, at a time `e` that meets all deadlines, turns an execution sequence into a
 dispatch sequence. -/
@@ -841,9 +849,7 @@ theorem isDispatchable_iff_hasVeePaths [IsOrderedAddMonoid G] [Finite V]
   have := Fintype.ofFinite V
   constructor
   · intro h
-    obtain ⟨π, r, -, hr, hall⟩ := h 0 [] ⟨⟨by simp, by simp, by simp, by simp⟩, by simp⟩
-    have hπ : ∀ i j, (π j : WithTop G) ≤ π i + D i j :=
-      fun i j => hr.le_add i (hall i) j (hall j)
+    obtain ⟨π, hπ⟩ := h.exists_schedule
     obtain ⟨d, hd⟩ := exists_isShortestDistanceMatrix hπ
     rintro i j ⟨p, hp⟩
     obtain ⟨p, q, hw, hp, hq, hpq⟩ := h.vee hd hπ
@@ -1031,8 +1037,8 @@ An inconsistent network is not dispatchable: the empty dispatch sequence has no 
 
 private example : ¬ IsDispatchable fun _ _ : Fin 1 => ((-1 : ℤ) : WithTop ℤ) := by
   intro h
-  obtain ⟨s, r, -, hr, hall⟩ := h 0 [] ⟨⟨by simp, by simp, by simp, by simp⟩, by simp⟩
-  have := hr.le_add 0 (hall 0) 0 (hall 0)
+  obtain ⟨s, hs⟩ := h.exists_schedule
+  have := hs 0 0
   norm_cast at this
   omega
 

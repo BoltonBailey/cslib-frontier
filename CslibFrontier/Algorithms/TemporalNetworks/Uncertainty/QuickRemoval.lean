@@ -1067,10 +1067,8 @@ private theorem Dists.removable_wait [Finite V] (D : N.Dists dd)
   · rw [projection_eq_without_wait (N := N) (x := x) (k := k) (y := x) (z := N.act k)]; simp
 
 omit [IsOrderedAddMonoid G] [DecidableEq K] in
-private theorem scheds (h : N.IsDispatchable) (hω : N.IsSituation ω) : ∃ s, N.Sched ω s := by
-  obtain ⟨s, l, -, hs, hl⟩ :=
-    h ω hω (fun _ => 0) [] ⟨⟨by simp, by simp, by simp, by simp⟩, by simp⟩
-  exact ⟨s, fun i j => hs.le_add i (hl i) j (hl j)⟩
+private theorem scheds (h : N.IsDispatchable) (hω : N.IsSituation ω) : ∃ s, N.Sched ω s :=
+  (h ω hω).exists_schedule
 
 private theorem Tables.without {e : Entry V K} (h : N.Tables T Q)
     (he : N.IsEquivalent (N.without e)) :

@@ -789,10 +789,8 @@ public theorem IsDispatchable.exists_dists [Nontrivial G] (h : N.IsDispatchable)
   choose dd hdd using ref
   refine ⟨dd, ⟨fun ω hω => (hdd ω hω).1, fun ω hω => (hdd ω hω).2.1,
     fun ω hω => (hdd ω hω).2.2.1⟩, fun ω hω => ?_, fun ω hω => (hdd ω hω).2.2.2⟩
-  obtain ⟨s, l, -, hs, hl⟩ :=
-    h ω hω (fun _ => 0) [] ⟨⟨by simp, by simp, by simp, by simp⟩, by simp⟩
-  exact ⟨s, ((hdd ω hω).2.2.1.meets_iff (hdd ω hω).2.1).mp
-    fun i j => hs.le_add i (hl i) j (hl j)⟩
+  exact (h ω hω).exists_schedule.imp fun _ =>
+    ((hdd ω hω).2.2.1.meets_iff (hdd ω hω).2.1).mp
 
 /-- Bounds from `worstDist` are reached by vee-paths, even if the network is not dispatchable. -/
 public theorem vee_of_worstDist_le [Fintype V] (hN : N.WellFormed)

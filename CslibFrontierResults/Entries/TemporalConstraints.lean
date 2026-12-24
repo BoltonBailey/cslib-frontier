@@ -7,7 +7,7 @@ Authors: Brandon Weeks
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Computability.Complexity.Problems.SmallestTemporalNetwork
+import CslibFrontier.Computability.Complexity.Problems.SmallestTemporalNetwork.NPComplete
 import CslibFrontier.Computability.Complexity.Problems.TemporalConstraints
 
 /-! # NP-completeness and NP-hardness of problems on temporal constraints -/
@@ -86,8 +86,35 @@ register_result "smallest-part-of-temporal-network-np-hard" where
     network is dispatchable, and either at most k entries form a dispatchable network \
     with the same schedules, or every part with the same schedules has more than k. \
     Hardness is by a native polynomial-time reduction from the minimum equivalent \
-    digraph problem, with all bounds zero, as in the source. Membership in NP is not \
-    proved. The number k counts the entries of the matrix of the network, not the \
-    listed constraints: several constraints from one time-point to another count as \
-    one, with the least bound, and constraints on time-points that are not listed are \
-    ignored."
+    digraph problem, with all bounds zero, as in the source. Membership in NP is a separate \
+    entry. The number k counts the entries of the matrix of the network, not the listed \
+    constraints: several constraints from one time-point to another count as one, with the \
+    least bound, and constraints on time-points that are not listed are ignored."
+
+register_result "smallest-part-of-temporal-network-np-complete" where
+  title := "It is NP-complete to decide whether k constraints of a simple temporal network have \
+    the same schedules (hardness after Sou 2017), also for dispatchable parts"
+  topic := "NP-completeness"
+  sources := [
+    { paper := Sou2017,
+      theorem := "Theorem 2, for the hardness in equivalentPart_npComplete only",
+      locator := "Section 3.1, pp. 18-19 of the arXiv version" }
+  ]
+  theorems := [
+    Cslib.Complexity.TemporalNetwork.equivalentPart_npComplete,
+    Cslib.Complexity.TemporalNetwork.dispatchablePart_npComplete
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-24, at commit 521282452aa5b45adb6c4436352b36e1cb233f0a, \
+    recorded on #22038 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22038#issuecomment-8041545344). \
+    The arXiv versions of the sources were checked, not the journal versions."
+  scope := "The instances and problems are those of the entry on NP-hardness, which has the \
+    hardness parts of both theorems. The source has optimization problems. It discusses \
+    neither membership in NP nor dispatchability. A certificate lists the constraints that \
+    are kept and walks along them. Every constraint of the network has to have a walk that \
+    is no heavier, or there has to be a closed walk of negative weight. For networks with a \
+    schedule, the condition on walks is that of Definition 3 and Lemma 4 of the source. For \
+    dispatchable parts, all walks have their negative bounds first, and the lightest ones \
+    are shortest walks. The promise problem of the other entry is not covered."

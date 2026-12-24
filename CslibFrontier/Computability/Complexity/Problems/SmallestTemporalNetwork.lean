@@ -10,11 +10,13 @@ module
 public import CslibFrontier.Algorithms.ShortestPaths.DistanceMatrix
 public import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Reduction
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
+public import CslibFrontier.Computability.Complexity.Problems.MinimumEquivalentDigraph
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Mathlib.Data.List.MinMax
 public import Mathlib.Data.Set.Card
-import CslibFrontier.Computability.Complexity.Problems.MinimumEquivalentDigraph
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -61,7 +63,8 @@ part, by the same reduction from graphs. Differences:
 * It also shows that the smallest part can be found in polynomial time if no cycle has weight zero,
   and that this is always possible if new constraints can be added. This is not formalized here.
 
-Nothing is proved here about membership in `NP`, or about approximation.
+The two decision problems are also in `NP`, see `Problems.SmallestTemporalNetwork.NPComplete`.
+Nothing is proved here about approximation.
 
 The result does not contradict those that find dispatchable networks with the fewest entries. In
 `Algorithms.TemporalNetworks.MinimalDispatchability` no two time-points are simultaneous, and
@@ -84,6 +87,8 @@ constraints.
 * `Cslib.Complexity.TemporalNetwork.smallestPart_npHard`: the promise problem is `NP`-hard.
 * `Cslib.Complexity.TemporalNetwork.dispatchablePart_npHard` and
   `Cslib.Complexity.TemporalNetwork.equivalentPart_npHard`: so are the two decision problems.
+* `Cslib.Complexity.TemporalNetwork.minimumEquivalentDigraph_polyTimeReducible_equivalentPart`: the
+  reduction, for parts with the same schedules.
 
 ## References
 
@@ -108,8 +113,12 @@ structure TemporalConstraint where
   deriving DecidableEq, Repr
 
 /-- Two numbers, and the bound in signed binary. -/
-enc_structure encTemporalConstraint : TemporalConstraint where
-  source : encNat, target : encNat, bound : encIntBin
+dec_structure encTemporalConstraint decTemporalConstraint : TemporalConstraint where
+  source : Decoder.nat, target : Decoder.nat, bound : Decoder.intBin
+
+private example (c : TemporalConstraint) : encTemporalConstraint c =
+    encProd encNat (encProd encNat encIntBin) (c.source, c.target, c.bound) :=
+  rfl
 
 attribute [local fun_prop] encTemporalConstraint_mk_polyTime
 
@@ -298,6 +307,21 @@ variable [IsStrictOrderedRing K]
 
 variable (K)
 
+/-- The minimum equivalent digraph problem reduces to the problem for networks. -/
+theorem minimumEquivalentDigraph_polyTimeReducible_equivalentPart :
+    PolyTimeReducible encMinimumEquivalentDigraph encPart minimumEquivalentDigraph
+      {I : PartInstance | ∃ E, IsEquivalentPart E (I.network.matrix K) ∧
+        numEntries E ≤ I.bound} := by
+  refine ⟨reduce, computableInPolyTime_reduce, fun x => ?_⟩
+  have hm : (reduce x).network.matrix K = zeros x.graph.toDigraph.Adj := matrix_ofGraph x.graph
+  constructor
+  · rintro ⟨B, hB, hn⟩
+    exact ⟨zeros B, hm ▸ isEquivalentPart_zeros_iff.mpr ⟨B, hB, rfl⟩,
+      (numEntries_zeros B).trans_le hn⟩
+  · rintro ⟨E, hE, hn⟩
+    obtain ⟨B, hB, rfl⟩ := isEquivalentPart_zeros_iff.mp (hm ▸ hE)
+    exact ⟨B, hB, (numEntries_zeros B).symm.trans_le hn⟩
+
 /-- **Finding a smallest part of a dispatchable network.** Given a dispatchable network and a number
 `bound`, the answer has to be *yes* if at most `bound` of its constraints form a dispatchable
 network with the same schedules, and *no* if every part with the same schedules, dispatchable or
@@ -336,8 +360,8 @@ theorem dispatchablePart_npHard : NPHard encPart
 schedules.** -/
 theorem equivalentPart_npHard : NPHard encPart
     {I : PartInstance | ∃ E, IsEquivalentPart E (I.network.matrix K) ∧ numEntries E ≤ I.bound} :=
-  (smallestPart_npHard K).npHard_of_subset (fun _ ⟨_, E, hE, _, h⟩ => ⟨E, hE, h⟩)
-    (Set.disjoint_left.mpr fun _ ⟨E, hE, h⟩ h' => (h'.2 E hE).not_ge h)
+  minimumEquivalentDigraph_npHard.trans
+    (minimumEquivalentDigraph_polyTimeReducible_equivalentPart K)
 
 /-! ### Examples -/
 

@@ -413,8 +413,7 @@ theorem exists_isDistanceMatrix [Nontrivial G] (h : IsDispatchable D) : ∃ d, I
         ∀ i j, (s j : WithTop G) ≤ s i + E i j) → ∀ i j, d i j ≤ E i j := by
   classical
   have := finite_of_isDispatchable h
-  obtain ⟨s, l, -, hs, hl⟩ := h (fun _ => 0) [] ⟨⟨by simp, by simp, by simp, by simp⟩, by simp⟩
-  have hs : ∀ i j, (s j : WithTop G) ≤ s i + D i j := fun i j => hs.le_add i (hl i) j (hl j)
+  obtain ⟨s, hs⟩ := h.exists_schedule
   obtain ⟨d, hd⟩ := exists_isShortestDistanceMatrix hs
   refine ⟨d, hd.toIsDistanceMatrix, hd.le, fun x y w hw => ?_, fun E hE i j => ?_⟩
   · obtain ⟨r, hr, rfl⟩ := hd.walk x y w hw

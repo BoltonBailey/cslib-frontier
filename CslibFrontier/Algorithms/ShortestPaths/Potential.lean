@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Monoid.Defs
+public import Mathlib.Data.Fintype.Card
 import Mathlib.Data.List.Nodup
 import Mathlib.Data.List.Perm.Subperm
 
@@ -56,6 +57,9 @@ and vertex enumeration `vs : List V` for the executable algorithm).
 * `Cslib.Algorithms.ShortestPaths.ArcGraph.exists_isFeasiblePotential_iff_not_exists_negSimpleCycle`
   characterizes when a finite weighted arc graph admits a feasible vertex potential (if and only if
   it contains no negative-weight simple directed cycle).
+* `Cslib.Algorithms.ShortestPaths.ArcGraph.IsWalk.exists_sublist_length_lt_card`: without closed
+  walks of negative weight, a walk can be shortened to fewer arcs than there are vertices, and does
+  not get heavier.
 -/
 
 public section
@@ -341,6 +345,28 @@ private theorem extractSimpleCycleTo_some {G : ArcGraph V E W} {p : E → Prop} 
     | some r =>
       if G.walkWeight r.cyc < 0 then r.cyc
       else G.peelNegCycleAux v fuel (r.pre ++ r.post)
+
+omit [DecidableEq V] in
+/-- Without closed walks of negative weight, some of the arcs of a walk form a walk that is no
+heavier and has fewer arcs than there are vertices. -/
+theorem IsWalk.exists_sublist_length_lt_card [Fintype V] [AddCommMonoid W] [LinearOrder W]
+    [IsOrderedAddMonoid W] {G : ArcGraph V E W} {p : E → Prop} {u v : V} {arcs : List E}
+    (hw : G.IsWalk p u v arcs) (h0 : ∀ x l, G.IsWalk p x x l → 0 ≤ G.walkWeight l) :
+    ∃ l, l.Sublist arcs ∧ G.IsWalk p u v l ∧ G.walkWeight l ≤ G.walkWeight arcs ∧
+      l.length < Fintype.card V := by
+  classical
+  induction hn : arcs.length using Nat.strong_induction_on generalizing arcs with
+  | _ n ih =>
+  cases h : G.extractSimpleCycleTo v arcs with
+  | none =>
+    exact ⟨arcs, .refl _, hw, le_rfl, Nat.lt_of_succ_le <| by
+      simpa using (extractSimpleCycleTo_none hw h).length_le_card⟩
+  | some r =>
+    obtain ⟨-, rfl, ⟨x, -, hx, -⟩, hw', hlt⟩ := extractSimpleCycleTo_some hw h
+    obtain ⟨l, hl, hwl, hle, hlen⟩ := ih _ (hn ▸ hlt) hw' rfl
+    refine ⟨l, hl.trans ((List.sublist_append_left _ _).append (.refl _)), hwl, hle.trans ?_, hlen⟩
+    rw [walkWeight_append, walkWeight_append, walkWeight_append]
+    exact add_le_add_left (le_add_of_nonneg_right (h0 x _ hx)) _
 
 /-- Peel simple cycles from `arcs` (ending at `v`) until returning the first negative-weight
 simple cycle. -/
