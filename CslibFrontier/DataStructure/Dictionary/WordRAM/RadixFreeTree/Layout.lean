@@ -116,6 +116,13 @@ structure FreeTreeParams.Valid (p : FreeTreeParams) (frontier : ℕ) : Prop wher
   /-- Tree regions are disjoint from the Four-Russians table regions. -/
   disj_tree_fr : Disjoint p.treeRegion p.frp.allRegion
 
+/-- `FreeTreeParams.Valid` is monotone in the frontier bound. -/
+theorem FreeTreeParams.Valid.of_le {p : FreeTreeParams} {f₁ f₂ : ℕ}
+    (hv : p.Valid f₁) (hle : f₁ ≤ f₂) : p.Valid f₂ :=
+  { hv with
+    frp_valid := hv.frp_valid.mono hle
+    tree_in_bounds := hv.tree_in_bounds.trans hle }
+
 /-- Extract the height-`h` `FreeSlotTree p.B h` rooted at `nodeIdx` (`memBit = false` = free). -/
 @[expose] def extractFreeTreeAt (p : FreeTreeParams) (mem : ℕ → ℕ) :
     (h : ℕ) → ℕ → FreeSlotTree p.B h
@@ -356,29 +363,17 @@ private theorem firstZeroSliceEntry_eq_find? (b len x : ℕ) :
     BitString.positions, hfn, List.head?_filter, ← List.map_coe_finRange_eq_range, List.find?_map]
   rfl
 
-private theorem firstZeroSliceEntry_le {b len x : ℕ} (hlen : len ≤ b) :
-    firstZeroSliceEntry b len x ≤ b :=
-  (firstZeroSliceEntry_eq_select1 hlen).trans_le (select1Entry_le b _ 0)
-
-private theorem clientResult_lookupFirstZero_le {p : FRTablesParams} {x len : ℕ} {s : Memory.State}
-    (hv : p.Valid s.frontier) (hrep : FRTablesRep p s.mem) (hlen : len ≤ p.b) :
-    (Memory.spec 0).clientResult s (lookupFirstZeroSliceProg (p, (x, len))) ≤ p.b := by
-  have hfz := framedTriple_lookupFirstZeroSlice (x := x) hv hrep hlen
-  rw [← clientResult_width p.w, hfz.post.2]
-  exact firstZeroSliceEntry_le hlen
-
 private theorem realizesBounded_nodeFirstZeroStep :
     RealizesBounded .exact nodeFirstZeroStepProg
       (appendWords (appendWords (appendWords freeTreeParamsWords wordWords) wordWords)
         (WordEncoding.encode (α := ℕ × ℕ)))
       (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w d s => d.1.1.1.frp.w = w ∧ d.1.1.1.Valid s.frontier ∧
-        FRTablesRep d.1.1.1.frp s.mem)
+      (fun w d s => d.1.1.1.frp.w = w ∧ d.1.1.1.Valid s.frontier)
       (fun _ _ => 0) := by
   realize [realizesBounded_readBitSliceGen, realizesBounded_lookupFirstZeroSlice]
     cases ⟨⟨⟨p, lvl⟩, nodeIdx⟩, c, best⟩
   all_goals
-    obtain ⟨rfl, hv, hrep⟩ := h
+    obtain ⟨rfl, hv⟩ := h
     have ha := valid_arith hv
     have hfr : s.frontier < 2 ^ p.frp.w := hmem.frontier_fits
     have h2b := hv.frp_valid.two_le_b
@@ -396,11 +391,9 @@ private theorem realizesBounded_nodeFirstZeroStep :
     | exact nodeReadBitSlicePre hv ‹_› (by omega) ‹_› (by split_ifs <;> omega)
     | (rw [clientState_readBitSliceGenProg]
        exact hv.frp_valid)
-    | (rw [clientState_readBitSliceGenProg]
+    | (rw [clientState_readBitSliceGenProg] at *
        have hmul : c * p.frp.b + p.frp.b ≤ p.nodeChunks * p.frp.b := by stride_omega
-       exact ((Nat.add_le_add_left
-         (clientResult_lookupFirstZero_le hv.frp_valid hrep (by split_ifs <;> omega)) _).trans
-         hmul).trans_lt hv.chunks_fit)
+       exact lt_of_lt_of_le (by split_ifs at * <;> omega) (hmul.trans_lt hv.chunks_fit))
 
 /-- Bounded `iterate` loop wrapper for `nodeFirstZeroStepProg`. -/
 @[expose] def nodeFirstZeroIterProg :
@@ -410,7 +403,7 @@ private theorem realizesBounded_nodeFirstZeroStep :
 /-- Loop-body safety predicate for `nodeFirstZeroStepProg`. -/
 @[expose] def NodeFirstZeroSafe (w : ℕ) :
     ((FreeTreeParams × ℕ) × ℕ) × (ℕ × ℕ) → Memory.State → Prop
-  | (((p, _), _), _), s => p.frp.w = w ∧ p.Valid s.frontier ∧ FRTablesRep p.frp s.mem
+  | (((p, _), _), _), s => p.frp.w = w ∧ p.Valid s.frontier
 
 private theorem realizesBounded_nodeFirstZeroIter :
     RealizesBounded .exact nodeFirstZeroIterProg
@@ -436,16 +429,13 @@ theorem realizesBounded_nodeFirstZero :
     RealizesBounded .exact nodeFirstZeroProg
       (appendWords (appendWords freeTreeParamsWords wordWords) wordWords)
       (WordEncoding.encode (α := ℕ))
-      (fun w ((p, lvl), nodeIdx) s =>
-        iterationSafe nodeFirstZeroStepProg NodeFirstZeroSafe
-          w ((p, lvl), nodeIdx) p.nodeChunks (0, p.B) s ∧
-        p.frp.w = w ∧ p.Valid s.frontier ∧ FRTablesRep p.frp s.mem)
+      (fun w ((p, _), _) s => p.frp.w = w ∧ p.Valid s.frontier)
       (fun _ _ => 0) := by
   realize [realizesBounded_nodeFirstZeroIter]
   rcases d with ⟨⟨p, lvl⟩, nodeIdx⟩
-  obtain ⟨hsafe, hwEq, _⟩ := h
-  subst hwEq
-  exact hsafe
+  obtain ⟨rfl, hv⟩ := h
+  exact iterationSafe_of_invariant (fun _ _ t => s.frontier ≤ t.frontier) le_rfl
+    fun _ _ _ _ hle => ⟨⟨rfl, hv.of_le hle⟩, hle.trans (Memory.frontier_le_clientState _ _)⟩
 
 /-- Pure least `0`-bit index in `[0, min lim p.B)` of node `nodeIdx` at level `lvl`
 (`p.B` if none). -/
@@ -578,33 +568,24 @@ private theorem nodeFirstZeroStep_framedTriple {p : FreeTreeParams} {s : Memory.
     unfold nodeFirstZeroStepProg
     framed_triple [hc, hlvl, hnd, hcB, pure_bind]
 
-/-- `Memory.FramedTriple` and `iterationSafe` specification for `nodeFirstZeroProg`. -/
+/-- `Memory.FramedTriple` specification for `nodeFirstZeroProg`. -/
 theorem nodeFirstZero_framedTriple {p : FreeTreeParams} {s : Memory.State}
     {lvl nodeIdx : ℕ} (hv : p.Valid s.frontier) (hrep : FRTablesRep p.frp s.mem)
     (hlvl : lvl < 6) (hnd : nodeIdx ≤ p.maxNodeIdx) :
-    (iterationSafe nodeFirstZeroStepProg NodeFirstZeroSafe
-        p.frp.w ((p, lvl), nodeIdx) p.nodeChunks (0, p.B) s ∧
-      p.frp.w = p.frp.w ∧ p.Valid s.frontier ∧ FRTablesRep p.frp s.mem) ∧
-      Memory.FramedTriple p.frp.w s (nodeFirstZeroProg ((p, lvl), nodeIdx))
-        (5 * p.nodeChunks) ∅ fun res t =>
-          t = s ∧ res = firstZeroNodePure p lvl nodeIdx p.B s.mem := by
-  have hit := Memory.FramedTriple.iterate (w := p.frp.w) (S := ∅) (c := 5)
-    (body := nodeFirstZeroStepProg) (safe := NodeFirstZeroSafe) (d := ((p, lvl), nodeIdx))
-    (n := p.nodeChunks) (a₀ := (0, p.B))
-    (Q := fun (st : ℕ × ℕ) (t : Memory.State) =>
-      t = s ∧ st.2 = firstZeroNodePure p lvl nodeIdx p.B s.mem)
-    (fun (c : ℕ) (st : ℕ × ℕ) (t : Memory.State) =>
-      t = s ∧ st.1 = c ∧ st.2 = firstZeroNodePure p lvl nodeIdx (c * p.frp.b) s.mem)
-    ⟨rfl, rfl, by simp [firstZeroNodePure]⟩
-    (by
-      rintro c hc ⟨c', best⟩ t ⟨rfl, rfl, hst2⟩ _
-      exact ⟨⟨rfl, hv, hrep⟩, nodeFirstZeroStep_framedTriple hv hrep hlvl hnd hc hst2⟩)
-    (fun _ _ ⟨ht, _, hst2⟩ _ => ⟨ht, by
-      simp [hst2, firstZeroNodePure, Nat.min_eq_right hv.B_le_chunks]⟩)
-  refine ⟨⟨hit.1, rfl, hv, hrep⟩, ?_⟩
-  obtain ⟨res, t, -, -, hiter', -, ht, hst2⟩ := hit.2.exists_eq
-  unfold nodeFirstZeroProg
-  framed_triple
+    Memory.FramedTriple p.frp.w s (nodeFirstZeroProg ((p, lvl), nodeIdx))
+      (5 * p.nodeChunks) ∅ fun res t =>
+        t = s ∧ res = firstZeroNodePure p lvl nodeIdx p.B s.mem :=
+  Memory.FramedTriple.bind_same (c₂ := 0)
+    ((Memory.FramedTriple.iterate (safe := NodeFirstZeroSafe)
+      (fun c st t => t = s ∧ st.1 = c ∧ st.2 = firstZeroNodePure p lvl nodeIdx (c * p.frp.b) s.mem)
+      ⟨rfl, rfl, by simp only [firstZeroNodePure, Nat.zero_mul, Nat.zero_min, List.range_zero,
+        List.find?_nil]⟩
+      (by
+        rintro c hc ⟨_, _⟩ t ⟨rfl, rfl, hst2⟩ _
+        exact ⟨⟨rfl, hv⟩, nodeFirstZeroStep_framedTriple hv hrep hlvl hnd hc hst2⟩)
+      (fun _ _ ⟨ht, _, hst2⟩ _ => ⟨ht, by
+        simp only [hst2, firstZeroNodePure, Nat.min_eq_right hv.B_le_chunks, Nat.min_self]⟩)).2.mono
+      le_rfl fun _ _ h => Memory.FramedTriple.pure h)
 
 /-- Express `firstZeroNodePure` via `(BitString.positions ...).head?`. -/
 theorem firstZeroNodePure_eq_head? {p : FreeTreeParams}

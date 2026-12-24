@@ -278,7 +278,7 @@ private theorem framedTriple_freeTreeSetAt : ∀ h : ℕ, h < 6 →
     have hpow := (powLitProg_framedTriple p.frp.w (h + 1) p.B s).mono
       (Q' := fun res t => res = p.B ^ (h + 1) ∧ t = s) le_rfl fun _ _ h => ⟨h.2, h.1⟩
     have hnfz := (nodeFirstZero_framedTriple (lvl := h)
-      (nodeIdx := nodeIdx * p.B + slot / p.B ^ (h + 1)) hv₁ hrep₁ (by omega) hch).2.mono
+      (nodeIdx := nodeIdx * p.B + slot / p.B ^ (h + 1)) hv₁ hrep₁ (by omega) hch).mono
       (Q' := fun res t => res =
         firstZeroNodePure p h (nodeIdx * p.B + slot / p.B ^ (h + 1)) p.B s₁.mem ∧ t = s₁)
       le_rfl fun _ _ h => ⟨h.2, h.1⟩
@@ -313,8 +313,7 @@ theorem realizesBounded_freeTreeSetAt : ∀ h : ℕ, h < 6 →
       (appendWords freeTreeParamsWords (WordEncoding.encode (α := ℕ × (ℕ × ℕ))))
       (WordEncoding.encode (α := Unit))
       (fun w (p, nodeIdx, slot, _) s => p.frp.w = w ∧ p.Valid s.frontier ∧
-        (nodeIdx + 1) * p.B ^ (h + 1) ≤ (p.maxNodeIdx + 1) * p.B ∧ slot < p.B ^ (h + 1) ∧
-        FRTablesRep p.frp s.mem)
+        (nodeIdx + 1) * p.B ^ (h + 1) ≤ (p.maxNodeIdx + 1) * p.B ∧ slot < p.B ^ (h + 1))
       (fun _ _ => 0)
   | 0, _ => by
     change RealizesBounded .exact
@@ -325,7 +324,7 @@ theorem realizesBounded_freeTreeSetAt : ∀ h : ℕ, h < 6 →
     all_goals
       rcases d with ⟨p, nodeIdx, slot, occBit⟩
       dsimp only at *
-      obtain ⟨rfl, hv, hbd, hsl, _⟩ := h
+      obtain ⟨rfl, hv, hbd, hsl⟩ := h
       have ha := valid_arith hv
       have hnd := node_le_maxNodeIdx hv.B_pos hbd
       rw [Nat.pow_one] at hbd hsl
@@ -347,7 +346,7 @@ theorem realizesBounded_freeTreeSetAt : ∀ h : ℕ, h < 6 →
     all_goals (
       rcases d with ⟨p, nodeIdx, slot, occBit⟩
       dsimp only at *
-      obtain ⟨rfl, hv, hbd, hsl, hrep⟩ := h
+      obtain ⟨rfl, hv, hbd, hsl⟩ := h
       have ha := valid_arith hv
       have hnd := node_le_maxNodeIdx hv.B_pos hbd
       obtain ⟨hp5, _, h26⟩ := freeTreeAt_w_bounds hv hh
@@ -355,25 +354,21 @@ theorem realizesBounded_freeTreeSetAt : ∀ h : ℕ, h < 6 →
         (Nat.div_lt_iff_lt_mul (Nat.pow_pos hv.B_pos)).mpr (by simpa [Nat.pow_succ'] using hsl)
       have hch := child_le_maxNodeIdx hv.B_pos hco hbd
       have hbd' := child_bd_le (p := p) (h := k) ⟨_, hco⟩ hbd
-      have hft := framedTriple_freeTreeSetAt k (by omega) hmem hv hrep hbd'
-        (Nat.mod_lt slot (Nat.pow_pos hv.B_pos)) (occBit := occBit)
-      have hv₁ : p.Valid _ := hft.post.1.symm ▸ hv
-      have hrep₁ := frTablesRep_after_levels (by omega) hv hrep hft.modifies
-      have hnfz := nodeFirstZero_framedTriple (lvl := k) hv₁ hrep₁ (by omega) hch
-      have hnfz_st := hnfz.2.post.1
-      simp only [powLit_clientState_zero p.frp.w, powLit_clientResult_zero p.frp.w,
-        clientState_width p.frp.w] at *)
+      simp only [powLit_clientState_zero p.frp.w, powLit_clientResult_zero p.frp.w] at *
+      try unfold Fits)
     all_goals first
-      | exact hv | exact hv₁ | exact hrep | exact hrep₁ | exact ha.1 | exact hp5 | exact hbd'
-      | exact hnfz.1.1 | exact Nat.one_lt_two_pow ha.1.ne' | exact (by omega : k < 6).trans h26
+      | exact hv | exact hv.of_le (Memory.frontier_le_clientState _ _)
+      | exact ha.1 | exact hp5 | exact hbd'
+      | exact Nat.one_lt_two_pow ha.1.ne' | exact (by omega : k < 6).trans h26
       | exact (Nat.pow_pos hv.B_pos).ne' | exact Nat.mod_lt _ (Nat.pow_pos hv.B_pos)
       | exact (node_bit_lt_total (Nat.mul_le_mul_right _ (Nat.succ_le_succ hnd)) hco).trans
           hv.maxNode_fit
       | stride_omega [hv.tree_in_bounds, hmem.frontier_fits]
-      | (rw [hnfz_st]
-         have hpre := nodeReadBitSlicePre (len := 1) hv₁ hh hnd hco
+      | (have hpre := nodeReadBitSlicePre (len := 1) hv hh hnd hco
            (Nat.one_le_of_lt hv.frp_valid.two_le_b)
-         exact ⟨hpre.1, rfl, hpre.2.2.1, hpre.2.2.2.1, hpre.2.2.2.2⟩)
+         refine ⟨hpre.1, rfl, hpre.2.2.1, hpre.2.2.2.1,
+           lt_of_lt_of_le hpre.2.2.2.2 (le_trans ?_ (Memory.frontier_le_clientState _ _))⟩
+         exact Memory.frontier_le_clientState _ _)
 
 /-- Frontier-bounded `RealizesBounded .exact` certificate for `freeTreeSetGenProg`. -/
 theorem realizesBounded_freeTreeSetGen :
@@ -381,8 +376,7 @@ theorem realizesBounded_freeTreeSetGen :
       (appendWords freeTreeParamsWords (WordEncoding.encode (α := ℕ × (ℕ × ℕ))))
       (WordEncoding.encode (α := Unit))
       (fun w (p, treeIdx, slot, _) s => p.frp.w = w ∧ p.Valid s.frontier ∧
-        (treeIdx + 1) * p.B ^ 6 ≤ (p.maxNodeIdx + 1) * p.B ∧ slot < p.B ^ 6 ∧
-        FRTablesRep p.frp s.mem)
+        (treeIdx + 1) * p.B ^ 6 ≤ (p.maxNodeIdx + 1) * p.B ∧ slot < p.B ^ 6)
       (fun _ _ => 0) :=
   realizesBounded_freeTreeSetAt 5 (by decide)
 

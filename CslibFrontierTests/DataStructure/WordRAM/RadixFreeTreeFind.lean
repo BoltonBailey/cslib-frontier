@@ -292,7 +292,7 @@ theorem native_freeTreeFind :
     hft.post.1
   obtain ⟨x, y, hx, _, _, hex, hys, hout⟩ := hrun 64 (testFTP, 0) s5
     (fun i => by fin_cases i <;> decide) hwf5
-    ⟨rfl, hfr5 ▸ testFTP_valid, by decide, hrep5⟩ hft.validHistory
+    ⟨rfl, hfr5 ▸ testFTP_valid⟩ hft.validHistory
   have hout0 : y.regs (res 0) = 5 := (hout 0).trans (by
     change (Memory.spec 64).clientResult s5 (freeTreeFindGenProg (testFTP, 0)) = 5
     exact test_radix_tree_find_trace.1)
@@ -334,7 +334,7 @@ theorem native_freeTreeFindInRange :
       (freeTreeFindInRangeGenProg (testFTP, (0, (6, 4)))) = s5 := hft.post.1
   obtain ⟨x, y, hx, _, _, hex, hys, hout⟩ := hrun 64 (testFTP, (0, (6, 4))) s5
     (fun i => by fin_cases i <;> decide) hwf5
-    ⟨rfl, hfr5 ▸ testFTP_valid, by decide, hrep5⟩ hft.validHistory
+    ⟨rfl, hfr5 ▸ testFTP_valid, by decide⟩ hft.validHistory
   have hout0 : y.regs (res 0) = 5 := (hout 0).trans (by
     change (Memory.spec 64).clientResult s5
       (freeTreeFindInRangeGenProg (testFTP, (0, (6, 4)))) = 5

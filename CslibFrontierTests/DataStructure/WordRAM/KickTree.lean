@@ -9,7 +9,10 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Layout
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Prog
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.IntraCubbyProg
 public import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
+import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Init
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 
 /-!
 # Concrete Tests for KickTree Bit-Packed Word-RAM Layout and `Memory.Prog` Subroutines
@@ -37,6 +40,11 @@ certificates for `k`-kick tree slot tables ([BenderFarachColtonKuszmaulKuszmaulL
    `allocKickTableGenProg`, `querySlotGenProg` (`some 42`), and `clearSlotGenProg` (`y ≠ x`,
    rejecting `.halt`) using `BitPackedArray.writePacked_lt_two_pow`,
    `fits_encode_mkKickRuntimeParams`, `encKickQueryInput_fits`, and `encKickClearInput_fits`.
+5. **Intra-Cubby Source-Level Non-Vacuity Witness**: instantiates `IntraCubbyPre`, `FRTablesRep`,
+   `LevelTabsRep`, `VarBitArrayRep`, and the three read-only `Memory.FramedTriple` specs of
+   `IntraCubbyProg` on an initialized empty kick tree at depth `0` (a closed source-level
+   non-vacuity witness; it does not invoke native realization or exercise an occupied co-depth
+   entry).
 
 ## References
 
@@ -763,5 +771,101 @@ theorem test_native_clear_nonvacuous :
       rw [ho_clear]; decide
     omega
   exact ⟨r, _, frontier, c, x, y, hnw, hex, hm, hne⟩
+
+/-! ### 5. Closed Source-Level Non-Vacuity Witness for `IntraCubbyProg` -/
+
+section IntraCubbyWitness
+
+open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
+open Cslib.DataStructure.Dictionary.WordRAM.FourRussians
+open Cslib.DataStructure.Dictionary.WordRAM.FourRussians.FRTablesParams
+open Cslib.DataStructure.Dictionary.WordRAM.MiniArraySlice
+open Cslib.DataStructure.Dictionary.WordRAM.RadixFreeTree
+
+/-- Closed source-level non-vacuity witness instantiating `IntraCubbyPre`, `FRTablesRep`,
+`LevelTabsRep`, `VarBitArrayRep`, and the read-only `Memory.FramedTriple` specs of
+`cubbyFindKickGenProg`, `cubbyBinSatGenProg`, and `cubbyGreedyDepthGenProg` on an empty kick tree
+at depth `0` (does not invoke native realization or exercise an occupied co-depth entry). -/
+theorem test_intraCubby_empty_witness :
+    ∃ (icx : IntraCubbyCtx) (t : Memory.State),
+      let P := BallsToSlots.KickTree.standardParams (6 * icx.ell) (cubbyKickDepth 2)
+      let st := BallsToSlots.KickTree.State.empty P Unit
+      IntraCubbyPre icx.frp.w icx t ∧ FRTablesRep icx.frp t.mem ∧
+      LevelTabsRep icx.ltp 2 t.mem ∧
+      VarBitArrayRep icx.coVBA (fun _ => MiniArray.init 0) t.mem ∧
+      Memory.FramedTriple icx.frp.w t
+        (cubbyFindKickGenProg ⟨⟨icx, 0, (P.preferredSlot 0).val⟩, 0⟩)
+        (42 * icx.nodeChunks + 16) ∅ (fun res s' =>
+          s' = t ∧ res = (P.findKick st 0 0).map Fin.val) ∧
+      Memory.FramedTriple icx.frp.w t
+        (cubbyBinSatGenProg ⟨⟨icx, 0, (P.preferredSlot 0).val⟩, 0⟩)
+        (42 * icx.nodeChunks + 16) ∅ (fun res s' =>
+          s' = t ∧ res = if P.binSaturated st 0 0 then 1 else 0) ∧
+      Memory.FramedTriple icx.frp.w t
+        (cubbyGreedyDepthGenProg ⟨icx, 0, (P.preferredSlot 0).val⟩)
+        ((42 * icx.nodeChunks + 17) * P.depth + 2) ∅ (fun res s' =>
+          s' = t ∧ res = (P.greedyUnsatDepth st 0).val) := by
+  have ⟨e, b, he, h64, h64e, hG, hp7, hnz, h8, h10, h0, h6e, hbd, hBc⟩ : ∃ e b, e = 65 ∧ 64 * b =
+    2 ^ 65 ∧ 64 * e < b ∧ 46656 * e ^ 6 ≤ b / 2 ∧ 65536 * e ^ 7 ≤ b ∧ 64 * b ≠ 0 ∧ 8 * e ≤ b ∧
+    10 * e ≤ b ∧ 0 < e ∧ 6 ≤ e ∧ b ≤ 2 ^ e / 64 ∧ (1 <<< e) ≤ 64 * b := ⟨65, 2 ^ 59, rfl, by decide⟩
+  let w := 2 ^ (4 * b)
+  let frp : FRTablesParams := ⟨0, 67, 118, 121, b, 2 ^ b, 2 ^ (b / 2), w⟩
+  let icx : IntraCubbyCtx := ⟨frp, 3, 64, e, cubbyCoDepthG e, 64, 1, 2 ^ (5 * e) - 1, 0⟩
+  have hlt {m} (h : m < 4 * b) : 2 ^ m < w := Nat.pow_lt_pow_right Nat.one_lt_two h
+  have lw {x} (h : x < w) := h.trans Nat.lt_two_pow_self
+  have ⟨hw, h6w⟩ : 64 * b < w ∧ 2 ^ (6 * e) < w := ⟨h64 ▸ hlt (by omega), hlt (by omega)⟩
+  have hq {x} (hx : x ≤ b) := hx.trans Nat.lt_two_pow_self.le
+  have hmb {x a} (h : x ≤ 2 ^ a) := (Nat.mul_le_mul h (hq le_rfl)).trans_eq (Nat.pow_add ..).symm
+  have pw {N k a c} (h₁ : N ≤ 2 ^ a) (h₂ : k ≤ 2 ^ c) (h : a + c < 4 * b) : packedWords N k w ≤ 3 :=
+    have := ((Nat.mul_le_mul h₁ h₂).trans_eq (Nat.pow_add ..).symm).trans_lt (hlt h)
+    Nat.add_le_add_right (Nat.le_of_lt_succ (Nat.div_lt_of_lt_mul (by omega))) 2
+  obtain ⟨hp1, hp2, hp3⟩ : _ ∧ _ ∧ _ := ⟨pw (a := b) le_rfl (hq le_rfl) (by omega), pw (hmb (a := b)
+    le_rfl) (hq le_rfl) (by omega), pw (hmb (hmb (a := b / 2) le_rfl)) (hq le_rfl) (by omega)⟩
+  have hpL : packedWords (e + 2) e w ≤ 3 := pw (hq (by omega)) (hq (by omega)) (by omega)
+  have ht : (2 ^ (5 * e) - 1 + 1) * (1 <<< e) = 2 ^ (6 * e) := by
+    rw [Nat.sub_add_cancel Nat.one_le_two_pow, Nat.one_shiftLeft, ← Nat.pow_add, ← Nat.succ_mul]
+  have h6 : icx.ftp.B ^ 6 = 2 ^ (6 * e) :=
+    show (1 <<< e) ^ 6 = 2 ^ (6 * e) by rw [Nat.one_shiftLeft, ← Nat.pow_mul, Nat.mul_comm]
+  have hz0 : 64 + 0 * vbaPageBits e / w + 2 = 66 := by rw [Nat.zero_mul, Nat.zero_div]
+  have hv : frp.Valid 124 := by refine ⟨?_, ?_, rfl, rfl, ?_, ?_, ?_, Or.inl ?_, Or.inl ?_,
+    Or.inl ?_⟩ <;> dsimp only [frp] <;> omega
+  have hnot {a} (ha : a < 67 ∨ (70 ≤ a ∧ a < 118)) : a ∉ frp.allRegion := by
+    simp only [frp, allRegion, popRegion, selRegion, kickRegion, Set.mem_union, Set.mem_Ico]
+    omega
+  have hdj {lo hi} (h1 : 70 ≤ lo) (h2 : hi ≤ 118) : Disjoint (Set.Ico lo hi) frp.allRegion :=
+    Set.disjoint_left.mpr fun _ h => hnot (Or.inr ⟨h1.trans h.1, h.2.trans_le h2⟩)
+  have henv : IntraCubbyEnv w icx := ⟨⟨rfl, he.ge, h64e, hw, hbd, two_le_cubbyCoDepthG h0,
+    (cubbyCoDepthG_le h0).trans hG, cubbyCoDepthG_dvd h6e, Nat.zero_lt_succ 2, Nat.one_lt_two_pow
+    hnz, lw (Nat.pow_succ' (n := 6 * e) ▸ hlt (m := 6 * e + 1) (by omega)), pw ((Nat.one_mul
+    _).le.trans (Nat.div_le_self (2 ^ (6 * e)) _)) (hq h8) (by omega), pw ((Nat.one_mul _).le.trans
+    (Nat.pow_succ' (n := 4 * e)).ge) (hq h10) (by omega), pw (Nat.one_mul (2 ^ (4 * e))).le h64.le
+    (by omega), lw (by omega : 118 < w), lw (hz0.le.trans_lt (by omega : 66 < w))⟩, rfl, hp7, hBc,
+    lw hw, ht.symm ▸ (Nat.div_eq_of_lt h6w).symm ▸ (by decide : 0 + 2 ≤ 3), (Nat.one_mul _).le.trans
+    (h6.trans ht.symm).le, ht.symm ▸ lw h6w, hdj (by decide : 70 ≤ 91) (by decide : 109 ≤ 118)⟩
+  obtain ⟨_, t₁, _, _, _, hm₁, hfr₁, hwf₁, hr₁⟩ := (framedTriple_initFRTablesGen frp
+    ⟨fun _ => 0, 124⟩ ⟨lw (by omega : 124 < w), fun _ => Nat.two_pow_pos _⟩ hv).exists_eq
+  obtain ⟨_, t₂, _, _, _, hm₂, hl, hfr₂, _, hr⟩ := (framedTriple_initLevelTabsGen (k := 2)
+    ⟨henv.ltpEnv, hfr₁ ▸ hv, hfr₁ ▸ (Nat.add_le_add_left hpL 70).trans (by decide)⟩ hr₁ hwf₁
+    (hdj le_rfl ((Nat.add_le_add_left hpL 70).trans (by decide)))).exists_eq
+  have hz {a} (ha : a < 67 ∨ (73 ≤ a ∧ a < 118)) : t₂.mem a = 0 := (hm₂.mem_eq_of_not_mem
+    (hfr₁ ▸ (by omega : a < 124)) fun (h : 70 ≤ a ∧ a < 70 + packedWords (e + 2) e w) =>
+    by omega).trans (hm₁.mem_eq_of_not_mem (by omega : a < 124) (hnot (by omega)))
+  have hp : IntraCubbyPre w icx t₂ := ⟨henv, (hfr₂.trans hfr₁) ▸ hv, (hfr₂.trans hfr₁) ▸
+    (by decide : 118 ≤ 124), (hfr₂.trans hfr₁) ▸ hz0.le.trans (by decide : 66 ≤ 124)⟩
+  have hvb := vbaRep_of_zero (vp := icx.coVBA) henv.coEnv ⟨hz (Or.inl (by decide : 16 < 67)),
+    hz (Or.inl (by decide : 17 < 67))⟩ fun a (h : 109 ≤ a ∧ a < 118) => hz (Or.inr ⟨by omega, h.2⟩)
+  have htv := (valid_extractFreeTree_of_zero (mem := t₂.mem) (treeIdx := 0) hp.ftp_valid (fun a
+    (h : 91 ≤ a ∧ a < 109) => hz (a := a) (Or.inr ⟨by omega, by omega⟩)) henv.cubbies_le_tree).1
+  have ho (r : Fin (2 ^ (6 * e))) : (extractFreeTree icx.ftp t₂.mem 0).isFree r.val = true := by
+    rw [isFree_extractFreeTree hp.ftp_valid.B_pos, decide_eq_true (r.isLt.trans_eq h6.symm),
+      Bool.true_and, memBit, Nat.zero_mul, Nat.zero_add r.val, Nat.div_eq_of_lt (r.isLt.trans h6w :
+      r.val < icx.ftp.frp.w), hz (a := icx.ftp.frp.base + icx.ftp.offTree + 0)
+      (Or.inr (by decide : 73 ≤ 91 ∧ 91 < 118)), Nat.zero_testBit, Bool.not_false]
+  exact ⟨icx, t₂, hp, hr, hl, hvb, framedTriple_cubbyFindKickGen hp hr hvb hl Nat.one_pos
+    (FreeDepthZero.empty _ Unit) htv ho (fun _ => rfl) 0 0, framedTriple_cubbyBinSatGen hp hr hvb hl
+    Nat.one_pos (st := .empty _ Unit) htv ho (fun _ => rfl) 0 0, framedTriple_cubbyGreedyDepthGen
+    hp hr hvb hl Nat.one_pos (st := .empty _ Unit) htv ho (fun _ => rfl) 0⟩
+
+end IntraCubbyWitness
 
 end CslibFrontierTests.DataStructure.WordRAM.KickTree

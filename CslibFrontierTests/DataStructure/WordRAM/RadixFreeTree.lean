@@ -373,7 +373,7 @@ theorem native_freeTreeSet :
     (by decide) (by decide : 0 < testFTP.B ^ 6) (occBit := 1)
   obtain ⟨x, y, hx, hsrc, hxs, hex, hys, _⟩ := hrun 64 (testFTP, (0, (0, 1))) s0
     (fun i => by fin_cases i <;> decide) hwf0
-    ⟨rfl, hfr0 ▸ testFTP_valid, by decide, by decide, hrep0⟩ hft.validHistory
+    ⟨rfl, hfr0 ▸ testFTP_valid, by decide, by decide⟩ hft.validHistory
   have hym : y.mem = s1.mem := congrArg Memory.State.mem hys
   have hy0 : (extractFreeTree testFTP y.mem 0).isFree 0 = false := by
     rw [hym, he1]
