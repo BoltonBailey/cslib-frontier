@@ -42,6 +42,13 @@ message recovery in the random-oracle model over a `PrimeOrderGroupFamily`:
 * `nrROMRecover` recovers the message from `(pk, sig)` using only `sig` and one random-oracle query
   to `K = s • g + r • pk`, returning `some msg` when `mVal := (r - c) mod q < 2 ^ msgWidth`.
   `nrROMVerify` accepts iff `nrROMRecover` yields `some msg`.
+* Note on `r = 0`: `nrSignCoins`, `nrRecoverMsg`, and `nrSigVerifyBits` mirror the raw unguarded
+  algebraic maps `Protocols.NybergRueppelSig.sign` / `recover` and omit the IEEE Std 1363-2000
+  `r ≠ 0` guard (`Protocols.NybergRueppelSig.sign?` / `recover?`). At `r = 0`, `0 • pk = 0` drops
+  `pk` (exercised by `nrZeroPointRecoveryForger` in
+  `CslibFrontier.Crypto.Computational.NybergRueppelSig.Concrete`), while single-user ROM EUF-CMA in
+  `CslibFrontier.Crypto.Computational.NybergRueppelSig.Security` remains sound when
+  `2 ^ msgWidth / 2 ^ width` is negligible.
 
 ## Main definitions
 
@@ -110,7 +117,8 @@ theorem computableInPolyTime_nrRecoverCommitBits :
         (ofBits rWord : ZMod (F.order d)) • u) := by
   simp only [nrRecoverCommitBits, F.smul_encode, F.add_encode]
 
-/-- Bit-level Nyberg–Rueppel signing arithmetic: given `(d, sk, msg, nonce, roOut)`, compute
+/-- Bit-level Nyberg–Rueppel signing arithmetic (raw unguarded, omitting the `r ≠ 0` retry guard
+of `Protocols.NybergRueppelSig.sign?`): given `(d, sk, msg, nonce, roOut)`, compute
 `(r.bits, s.bits)` with `r = (ofBits msg + ofBits roOut) mod q` and
 `s = (nonce - r * sk) mod q`. -/
 def nrSignCoins (input : F.Desc × List Bool × List Bool × List Bool × List Bool) :
@@ -154,8 +162,9 @@ theorem computableInPolyTime_nrSignCoins :
       (encProd encBits encBits) := by
   realize_ppt [nrSignCoins]
 
-/-- Bit-level message recovery from `(d, msgWidth, rWord, roOut)`: compute
-`mVal = (r - roOut) mod q` and, if `mVal < 2 ^ msgWidth`, emit its `msgWidth`-bit word. -/
+/-- Bit-level message recovery from `(d, msgWidth, rWord, roOut)` (raw unguarded, omitting the
+`r ≠ 0` check of `Protocols.NybergRueppelSig.recover?`): compute `mVal = (r - roOut) mod q` and,
+if `mVal < 2 ^ msgWidth`, emit its `msgWidth`-bit word. -/
 def nrRecoverMsg (input : F.Desc × ℕ × List Bool × List Bool) : Option (List Bool) :=
   let (d, msgWidth, rWord, roOut) := input
   let q := F.order d
