@@ -50,7 +50,8 @@ definitions are listed in `Conditional.Basic`. Also:
 * Theorem 1 is about executing the network at all. Its algorithm adds that all times are between `0`
   and `M * n`, for the number `n` of time-points and the largest absolute value `M` of a negative
   bound. The source cites a proof, for rational bounds, that this horizon makes no difference.
-  That is not proved here, and for a small horizon it does make a difference.
+  `Conditional.Horizon` proves it for the definition used here. For a small horizon it does make a
+  difference.
 * The source assumes rational bounds, and real times. Here both lie in any Archimedean linearly
   ordered group, for example the real numbers. Without this condition the rules are still sound, but
   not complete (see the last example).

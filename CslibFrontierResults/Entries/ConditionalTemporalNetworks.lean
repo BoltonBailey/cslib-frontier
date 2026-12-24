@@ -7,6 +7,7 @@ Authors: Brandon Weeks
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Horizon
 import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Propagation
 
 /-! # Dynamic consistency of conditional simple temporal networks -/
@@ -47,8 +48,10 @@ register_result "hunsberger-posenato-cstn-dynamic-consistency" where
     horizon in its definition or in Theorem 1. Its algorithm (Algorithm 1, p. 1328) adds the \
     constraint 0 <= X <= M * n, for the largest absolute value M of a negative bound and the \
     number n of time-points, and the source cites a proof, for rational bounds, that the upper \
-    limit keeps a consistent network consistent. That is not proved here. The lower limit does \
-    matter: a network with a time-point that has to come before the one at 0 is not consistent \
+    limit keeps a consistent network consistent. The separate entry cairo-et-al-cstn-horizon has \
+    the corresponding bound for the definition used here, in which an observation can be used at \
+    the same time. The lower limit does matter: \
+    a network with a time-point that has to come before the one at 0 is not consistent \
     here. Bounds and times lie in any Archimedean linearly ordered commutative group, such as the \
     real numbers; the source has real times and assumes rational bounds. An example shows that \
     the rules are not complete without the Archimedean property. They are still sound then, also \
@@ -59,3 +62,43 @@ register_result "hunsberger-posenato-cstn-dynamic-consistency" where
     constraint directly instead of looking at negative loops. The existence of a greatest derived \
     bound is proved without termination of the algorithm. Algorithm 1 is not formalized, and \
     there is no claim about termination or running time."
+
+register_result "cairo-et-al-cstn-horizon" where
+  title := "A conditional simple temporal network with a viable dynamic strategy has one that ends \
+    by (n - 1) * M (after Cairo, Hunsberger, Posenato and Rizzi 2017)"
+  topic := "graph algorithms"
+  original := true
+  sources := [
+    { paper := CairoHunsbergerPosenatoRizzi2017,
+      theorem := "Lemma 17 (background)",
+      locator := "Section 4.1, p. 10:7; proof in the appendix, pp. 10:17-10:19" },
+    { paper := HunsbergerPosenato2018Simpler,
+      theorem := "The horizon of Algorithm 1 (background)",
+      locator := "Algorithm 1, p. 1328" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.CSTN.isDynamicallyConsistent_iff_exists
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.CSTN.exists_isDynamicallyConsistent_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 6610a268f4bc6997f6b1f1dc712bffd3b6c20717, \
+    recorded on #21602 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21602#issuecomment-8013298628). \
+    It compared the statements and definitions with the published papers and did not \
+    build the code."
+  scope := "Networks with n time-points, each proposition with its own observation, and labels on \
+    constraints only. No constraint has a bound below -M, where M is at least 0. The source has \
+    the horizon M * n, for rational bounds, and conjectures it for real ones. Here bounds and \
+    times lie in any linearly ordered commutative group, and every horizon from (n - 1) * M on \
+    is long enough. The source's lemma is for the definition in which an observation can only be \
+    used later. Here it can be used at the same time, in the order of the observations, as in \
+    Hunsberger and Posenato (2018), so the lemma is not stated in its original form and the \
+    conjecture for that definition is not claimed. The source also allows labels on time-points, \
+    and times before 0; here only constraints have labels, and all times are at least 0. The \
+    proof shortens the gaps between consecutive times of a given strategy to at most M; the \
+    source looks at the bounds that its rules derive. The corollary, that there is a strategy if \
+    and only if the rules with such a horizon give no contradiction, needs an Archimedean group. \
+    No algorithm and no running-time claim."

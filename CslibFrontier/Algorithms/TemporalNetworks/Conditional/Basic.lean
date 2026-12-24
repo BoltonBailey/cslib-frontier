@@ -143,7 +143,7 @@ theorem pos_obs (hN : Function.Injective N.obs) (s : P → Bool) (p : P) :
 variable [Preorder G]
 
 /-- Scenarios that agree on what is observed before `t` and `d` have the same history there. -/
-private theorem IsDynamic.history_eq (hN : Function.Injective N.obs) (hσ : N.IsDynamic σ)
+theorem IsDynamic.history_eq (hN : Function.Injective N.obs) (hσ : N.IsDynamic σ)
     {s s' : P → Bool} {t : G} {d : ℕ∞} (hs : ∀ p, N.Before σ t d s p → s' p = s p) :
     N.history σ t d s = N.history σ t d s' := by
   induction d using WellFoundedLT.induction generalizing t with
