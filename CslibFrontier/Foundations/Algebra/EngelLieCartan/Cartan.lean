@@ -27,9 +27,12 @@ import Mathlib.Tactic.Ring
 # Cartan's Solvability Criteria, Semisimple Decomposition, and Killing-Form Witnesses
 
 This module proves É. Cartan's trace and Killing-form solvability criteria in characteristic zero,
-J. Dieudonné's perfection and finite simple-ideal direct-sum decomposition for finite-dimensional
-semisimple Lie algebras over arbitrary fields, and explicit witnesses on `sl_2(K)`, the
-3-dimensional Heisenberg algebra `strictUpperTri K 3`, and modular `sl_3(F₃)`.
+perfection (`[L, L] = L`) and finite simple-ideal direct-sum decomposition for finite-dimensional
+Lie algebras satisfying Mathlib's `LieAlgebra.IsSemisimple` over arbitrary fields together with the
+characteristic-zero corollary from `LieAlgebra.HasTrivialRadical` (via Cartan's criterion for
+semisimplicity and J. Dieudonné's 1953 non-degenerate invariant-form theorem), and explicit
+witnesses on `sl_2(K)`, the 3-dimensional Heisenberg algebra `strictUpperTri K 3`, and modular
+`sl_3(F₃)`.
 
 ## Main results
 
@@ -40,7 +43,16 @@ semisimple Lie algebras over arbitrary fields, and explicit witnesses on `sl_2(K
   `LieAlgebra.isSolvable_of_killingForm_apply_lie_eq_zero`).
 * `Cslib.Algebra.LieAndSl2.semisimple_derivedSeries_one_eq_top_and_decomp`: `[L, L] = L` and
   explicit finite internal direct-sum decomposition into simple ideals for finite-dimensional
-  semisimple Lie algebras over any field.
+  Lie algebras satisfying Mathlib's `LieAlgebra.IsSemisimple` (direct sum of non-abelian atomic
+  ideals, strictly stronger than `LieAlgebra.HasTrivialRadical` in positive characteristic) over
+  any field.
+* `Cslib.Algebra.LieAndSl2.hasTrivialRadical_derivedSeries_one_eq_top_and_decomp`:
+  characteristic-zero corollary deducing `LieAlgebra.IsKilling`, `LieAlgebra.IsSemisimple`,
+  `[L, L] = L`, and the finite simple-ideal direct-sum decomposition from
+  `LieAlgebra.HasTrivialRadical` alone via Cartan's criterion for semisimplicity
+  (`LieAlgebra.HasTrivialRadical.instIsKilling`) and J. Dieudonné's (1953) non-degenerate
+  invariant-form theorem (`LieAlgebra.InvariantForm.isSemisimple_of_nondegenerate` /
+  `LieAlgebra.IsKilling.instSemisimple`).
 * `Cslib.Algebra.LieAndSl2.sl2BasisE`, `Cslib.Algebra.LieAndSl2.sl2BasisF`,
   `Cslib.Algebra.LieAndSl2.sl2BasisH`: standard Chevalley basis of `sl_2(K)`.
 * `Cslib.Algebra.LieAndSl2.cartan_sl2_heisenberg_and_sl3_charThree_witnesses`: concrete witnesses
@@ -443,10 +455,18 @@ private lemma semisimple_ideal_atom_decomp {K : Type u} {L : Type v} [Field K]
         have h1 : S' i' ⊓ I = ⊥ := (hdisjIM'.symm.mono_left (hS'_sup ▸ le_iSup S' i')).eq_bot
         simp only [S, Fin.cons_succ, h1, (hS'_disj i').eq_bot, bot_sup_eq]
 
-/-- **Perfection and finite simple-ideal direct-sum decomposition of finite-dimensional semisimple
-Lie algebras (J. Dieudonné, 1944):** over any field `K`, a finite-dimensional semisimple Lie algebra
-`L` satisfies `[L, L] = L` (`LieAlgebra.derivedSeries K L 1 = ⊤`) and decomposes as a finite
-internal direct sum of simple (minimal non-abelian) ideals. -/
+/-- **Perfection and finite simple-ideal direct-sum decomposition under
+`LieAlgebra.IsSemisimple`:** over any field `K`, a finite-dimensional Lie algebra `L` satisfying
+Mathlib's `LieAlgebra.IsSemisimple K L` satisfies `[L, L] = L`
+(`LieAlgebra.derivedSeries K L 1 = ⊤`) and decomposes as a finite internal direct sum of simple
+(minimal non-abelian) ideals.
+
+Note on scope: Mathlib defines `LieAlgebra.IsSemisimple K L` directly as an internal direct sum of
+non-abelian atomic ideals, which is strictly stronger than `LieAlgebra.HasTrivialRadical K L`
+(no nonzero solvable ideals) in positive characteristic; see the docstrings of
+`LieAlgebra.IsSemisimple` and `LieAlgebra.HasTrivialRadical`. Over a field of characteristic zero,
+the two coincide via Cartan's criterion and Dieudonné's (1953) non-degenerate invariant-form
+theorem; see `hasTrivialRadical_derivedSeries_one_eq_top_and_decomp`. -/
 theorem semisimple_derivedSeries_one_eq_top_and_decomp {K : Type u} {L : Type v} [Field K]
     [LieRing L] [LieAlgebra K L] [FiniteDimensional K L] [LieAlgebra.IsSemisimple K L] :
     LieAlgebra.derivedSeries K L 1 = ⊤ ∧
@@ -459,6 +479,29 @@ theorem semisimple_derivedSeries_one_eq_top_and_decomp {K : Type u} {L : Type v}
   exact ⟨semisimple_derivedSeries_one_eq_top, r, S,
     fun i => ⟨hS_atom i, LieAlgebra.IsSemisimple.isSimple_of_isAtom (S i) (hS_atom i)⟩,
     hS_sup, hS_disj⟩
+
+/-- **Characteristic-zero Cartan-Dieudonné semisimplicity and finite simple-ideal decomposition:**
+over any characteristic-zero field `K`, a finite-dimensional Lie algebra `L` with trivial solvable
+radical (`LieAlgebra.HasTrivialRadical K L`) has non-degenerate Killing form
+(`LieAlgebra.IsKilling K L`, by Cartan's criterion for semisimplicity,
+`LieAlgebra.HasTrivialRadical.instIsKilling`), is therefore semisimple in Mathlib's sense
+(`LieAlgebra.IsSemisimple K L`, by J. Dieudonné's 1953 non-degenerate invariant-form theorem via
+`LieAlgebra.InvariantForm.isSemisimple_of_nondegenerate` and
+`LieAlgebra.IsKilling.instSemisimple`), satisfies `[L, L] = L`, and decomposes as a finite
+internal direct sum of simple ideals. -/
+theorem hasTrivialRadical_derivedSeries_one_eq_top_and_decomp {K : Type u} {L : Type v} [Field K]
+    [CharZero K] [LieRing L] [LieAlgebra K L] [FiniteDimensional K L]
+    [LieAlgebra.HasTrivialRadical K L] :
+    LieAlgebra.IsKilling K L ∧
+    LieAlgebra.IsSemisimple K L ∧
+    LieAlgebra.derivedSeries K L 1 = ⊤ ∧
+    ∃ (r : ℕ) (S : Fin r → LieIdeal K L),
+      (∀ i : Fin r, IsAtom (S i) ∧ LieAlgebra.IsSimple K (S i)) ∧
+      (⨆ i : Fin r, S i) = ⊤ ∧
+      ∀ i : Fin r, Disjoint (S i) (⨆ j : Fin r, if j = i then ⊥ else S j) := by
+  have : LieAlgebra.IsKilling K L := inferInstance
+  have : LieAlgebra.IsSemisimple K L := inferInstance
+  exact ⟨inferInstance, inferInstance, semisimple_derivedSeries_one_eq_top_and_decomp⟩
 
 /-! ### Standard Chevalley basis of `sl_2(K)` and concrete Cartan witnesses -/
 
@@ -853,7 +896,7 @@ private lemma cartan_sl3_charThree_witness (F₃ : Type u) [Field F₃] [CharP F
 /-- Concrete Cartan witnesses on Mathlib's explicit Lie algebras:
 `LieAlgebra.SpecialLinear.sl (Fin 2) K` (`det κ = -128`, Killing, simple, `[L, L] = L`),
 the 3-dimensional Heisenberg algebra `strictUpperTri K 3` (`lowerCentral 1 ≠ ⊥`,
-`lowerCentral 2 = ⊥`, nilpotent, not semisimple, `κ = 0`), and modular
+`lowerCentral 2 = ⊥`, nilpotent, nontrivial radical (`¬ HasTrivialRadical`), `κ = 0`), and modular
 `LieAlgebra.SpecialLinear.sl (Fin 3) F₃` in characteristic `3` (`finrank = 8`, `[L, L] = L`,
 non-solvable, `κ = 0`). -/
 theorem cartan_sl2_heisenberg_and_sl3_charThree_witnesses (K : Type u) [Field K] [CharZero K] :
@@ -875,5 +918,27 @@ theorem cartan_sl2_heisenberg_and_sl3_charThree_witnesses (K : Type u) [Field K]
       ¬ LieAlgebra.IsSolvable (LieAlgebra.SpecialLinear.sl (Fin 3) F₃) ∧
       killingForm F₃ (LieAlgebra.SpecialLinear.sl (Fin 3) F₃) = 0) :=
   ⟨cartan_sl2_witness K, cartan_heisenberg_witness K, fun F₃ _ _ => cartan_sl3_charThree_witness F₃⟩
+
+-- Checked witness exercising `hasTrivialRadical_derivedSeries_one_eq_top_and_decomp` from
+-- `LieAlgebra.HasTrivialRadical` alone on `sl_2(ℚ)`, without assuming `IsKilling` or
+-- `IsSemisimple`.
+private example :
+    LieAlgebra.IsKilling ℚ (LieAlgebra.SpecialLinear.sl (Fin 2) ℚ) ∧
+    LieAlgebra.IsSemisimple ℚ (LieAlgebra.SpecialLinear.sl (Fin 2) ℚ) ∧
+    LieAlgebra.derivedSeries ℚ (LieAlgebra.SpecialLinear.sl (Fin 2) ℚ) 1 = ⊤ ∧
+    ∃ (r : ℕ) (S : Fin r → LieIdeal ℚ (LieAlgebra.SpecialLinear.sl (Fin 2) ℚ)),
+      (∀ i : Fin r, IsAtom (S i) ∧ LieAlgebra.IsSimple ℚ (S i)) ∧
+      (⨆ i : Fin r, S i) = ⊤ ∧
+      ∀ i : Fin r, Disjoint (S i) (⨆ j : Fin r, if j = i then ⊥ else S j) := by
+  have : LieAlgebra.HasTrivialRadical ℚ (LieAlgebra.SpecialLinear.sl (Fin 2) ℚ) :=
+    have : LieAlgebra.IsSimple ℚ (LieAlgebra.SpecialLinear.sl (Fin 2) ℚ) :=
+      (cartan_sl2_heisenberg_and_sl3_charThree_witnesses ℚ).1.2.2.1
+    inferInstance
+  exact hasTrivialRadical_derivedSeries_one_eq_top_and_decomp
+
+-- Checked negative witness: the 3-dimensional Heisenberg algebra `strictUpperTri ℚ 3` fails
+-- Mathlib's `LieAlgebra.IsSemisimple` (since `IsSemisimple` implies `HasTrivialRadical`).
+private example : ¬ LieAlgebra.IsSemisimple ℚ (strictUpperTri ℚ 3) := fun _ =>
+  (cartan_sl2_heisenberg_and_sl3_charThree_witnesses ℚ).2.1.2.2.2.1 inferInstance
 
 end Cslib.Algebra.LieAndSl2

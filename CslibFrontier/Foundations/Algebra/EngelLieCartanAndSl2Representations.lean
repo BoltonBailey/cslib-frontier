@@ -30,8 +30,10 @@ strictly over pure algebra (`assert_not_exists Real`, `assert_not_exists Complex
 * `CslibFrontier.Foundations.Algebra.EngelLieCartan.Lie`: Lie's upper-triangularization theorem over
   algebraically closed characteristic-zero fields paired with all-prime modular counterexamples.
 * `CslibFrontier.Foundations.Algebra.EngelLieCartan.Cartan`: two-sided trace and Killing-form
-  solvability criteria, semisimple perfection and simple-ideal decomposition, and explicit witnesses
-  on `sl_2(K)`, `strictUpperTri K 3`, and `sl_3(F₃)`.
+  solvability criteria, perfection and simple-ideal decomposition under Mathlib's
+  `LieAlgebra.IsSemisimple` plus the characteristic-zero `LieAlgebra.HasTrivialRadical` corollary
+  (via Cartan's criterion and J. Dieudonné's 1953 non-degenerate invariant-form theorem), and
+  explicit witnesses on `sl_2(K)`, `strictUpperTri K 3`, and `sl_3(F₃)`.
 * `CslibFrontier.Foundations.Algebra.EngelLieCartan.Sl2Basic`: `Sl2Rep` Chevalley-triple API,
   equivalence with Mathlib `LieModule`s, standard irreducibles, ladders, and the Casimir operator.
 * `CslibFrontier.Foundations.Algebra.EngelLieCartan.Sl2Weyl`: Weyl's complete reducibility, Hard
@@ -51,8 +53,10 @@ strictly over pure algebra (`assert_not_exists Real`, `assert_not_exists Complex
 * `Cslib.Algebra.LieAndSl2.cartan_matrix_solvable_iff_trace_eq_zero`,
   `Cslib.Algebra.LieAndSl2.cartan_isSolvable_iff_killingForm_eq_zero`,
   `Cslib.Algebra.LieAndSl2.semisimple_derivedSeries_one_eq_top_and_decomp`,
+  `Cslib.Algebra.LieAndSl2.hasTrivialRadical_derivedSeries_one_eq_top_and_decomp`,
   `Cslib.Algebra.LieAndSl2.cartan_sl2_heisenberg_and_sl3_charThree_witnesses`: Cartan's criteria,
-  Dieudonné's semisimple decomposition, and explicit witnesses.
+  `LieAlgebra.IsSemisimple` and characteristic-zero `LieAlgebra.HasTrivialRadical` simple-ideal
+  decompositions, and explicit witnesses.
 * `Cslib.Algebra.LieAndSl2.Sl2Rep`, `Cslib.Algebra.LieAndSl2.sl2StdRep`,
   `Cslib.Algebra.LieAndSl2.sl2Rep_weyl_lefschetz_and_classification`,
   `Cslib.Algebra.LieAndSl2.sl2_clebsch_gordan_decomposition`: finite-dimensional `sl_2(K)`
