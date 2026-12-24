@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Game.Experiment
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Tactic.PPT
 
 /-!
 # Uniform computational indistinguishability
@@ -141,7 +140,9 @@ theorem ComputationallyIndistinguishable.bind {X Y : ℕ → PMF (List Bool)}
   intro adversary hadversary
   have hefficient : IsPPT encBool (fun n word => do
       let result ← process n word
-      adversary n result) := by ppt
+      adversary n result) :=
+    hprocess.on.bind_with
+      (hadversary.on.preprocess ((ComputableInPolyTime.fst _ _).fst'.prod (.snd _ _)))
   simpa only [pmf_norm, distinguishingGame_eq_bind] using h _ hefficient
 
 /-- Efficient parameter-dependent deterministic postprocessing preserves indistinguishability. -/
@@ -150,7 +151,7 @@ theorem ComputationallyIndistinguishable.map {X Y : ℕ → PMF (List Bool)}
     (hf : ComputableInPolyTime (fun p : ℕ × List Bool => f p.1 p.2)
       (encProd encUnary encBits) encBits) :
     ComputationallyIndistinguishable (fun n => (X n).map (f n)) (fun n => (Y n).map (f n)) := by
-  have hp : IsPPT encBits (fun n word => pure (f n word)) := by ppt
+  have hp : IsPPT encBits (fun n word => pure (f n word)) := hf.isPPTOn
   simpa only [ProbComp.eval_pure, PMF.map, Function.comp_def] using h.bind hp
 
 /-- Shifting the security parameter by a fixed additive offset preserves computational

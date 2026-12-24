@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Computability.Probabilistic.Sampling
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
 
 /-!
 # Sampling bounded indices in strict polynomial time

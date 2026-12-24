@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.PPT.Composition
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputPrefix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 
 /-!

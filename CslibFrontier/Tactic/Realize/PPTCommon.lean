@@ -8,11 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
-public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-public import CslibFrontier.Computability.Probabilistic.PPT.Cases
+public import CslibFrontier.Tactic.CertificatePreparation
 public import CslibFrontier.Tactic.OptionMatch
-public import CslibFrontier.Tactic.PPT
 public import CslibFrontier.Tactic.SumMatch
 
 /-!
@@ -38,7 +35,7 @@ public meta section
 
 namespace Cslib.Tactic.Realize.PPTCommon
 
-open Lean Meta Elab Tactic Cslib.Probability Turing.MultiTapeTM
+open Lean Meta Elab Tactic
 
 /-- Type expression `List Bool` used when creating fresh encoding metavariables. -/
 def listBoolTy : Expr :=
@@ -170,15 +167,16 @@ structure PredSpec where
 
 /-- Judgment descriptor for `IsOraclePPTOn`. -/
 def oraclePPTSpec : PredSpec :=
-  ⟨``IsOraclePPTOn, 7, 6, 1, 2, 4, 5, ``IsOraclePPTOn.preprocess⟩
+  ⟨`Cslib.Probability.IsOraclePPTOn, 7, 6, 1, 2, 4, 5, `Cslib.Probability.IsOraclePPTOn.preprocess⟩
 
 /-- Judgment descriptor for `IsPPTOn`. -/
 def pptSpec : PredSpec :=
-  ⟨``IsPPTOn, 5, 4, 0, 1, 2, 3, ``IsPPTOn.preprocess⟩
+  ⟨`Cslib.Probability.IsPPTOn, 5, 4, 0, 1, 2, 3, `Cslib.Probability.IsPPTOn.preprocess⟩
 
 /-- Judgment descriptor for `ComputableInPolyTime`. -/
 def polyTimeSpec : PredSpec :=
-  ⟨``ComputableInPolyTime, 5, 2, 0, 1, 3, 4, ``ComputableInPolyTime.comp'⟩
+  ⟨`Turing.MultiTapeTM.ComputableInPolyTime, 5, 2, 0, 1, 3, 4,
+    `Turing.MultiTapeTM.ComputableInPolyTime.comp'⟩
 
 /-- Construct a tuple-shaped metavariable function `dom → ty`, expanding `Prod` and `PUnit` so
 higher-order unification can solve each component independently. -/
@@ -197,7 +195,7 @@ partial def mkTupleArgMVar (dom ty : Expr) : MetaM Expr := do
 an unassigned metavariable. -/
 def isConstCompWithMVarOut (ty : Expr) : MetaM Bool := do
   let ty := (← whnfR ty).consumeMData
-  unless ty.isAppOfArity ``ComputableInPolyTime 5 do return false
+  unless ty.isAppOfArity `Turing.MultiTapeTM.ComputableInPolyTime 5 do return false
   unless (← instantiateMVars ty.getAppArgs[4]!).hasExprMVar do return false
   let prog ← Core.betaReduce (← etaExpand ty.getAppArgs[2]!)
   lambdaTelescope prog fun xs b =>
@@ -208,9 +206,9 @@ metavariable. -/
 def hasMVarEncIn (ty : Expr) : MetaM Bool := do
   let ty := (← whnfR (← instantiateMVars ty)).consumeMData
   let idx? :=
-    if ty.isAppOfArity ``ComputableInPolyTime 5 then some 3
-    else if ty.isAppOfArity ``IsPPTOn 5 then some 2
-    else if ty.isAppOfArity ``IsOraclePPTOn 7 then some 4
+    if ty.isAppOfArity `Turing.MultiTapeTM.ComputableInPolyTime 5 then some 3
+    else if ty.isAppOfArity `Cslib.Probability.IsPPTOn 5 then some 2
+    else if ty.isAppOfArity `Cslib.Probability.IsOraclePPTOn 7 then some 4
     else none
   match idx? with
   | some i => return (← instantiateMVars ty.getAppArgs[i]!).hasExprMVar
@@ -287,7 +285,7 @@ def applyCertWithArg (goal : MVarId) (h : Expr) (spec : PredSpec)
     throwError "cert call mismatch"
   let arg ← instantiateMVars arg
   if checkOut && arg.hasExprMVar then throwError "cert arg undetermined"
-  let argGoalTy ← mkAppOptM ``ComputableInPolyTime
+  let argGoalTy ← mkAppOptM `Turing.MultiTapeTM.ComputableInPolyTime
     #[dom, certDom, arg, target.getAppArgs[spec.encInIdx]!, hty.getAppArgs[spec.encInIdx]!]
   if ← withNewMCtxDepth (isDefEq argGoalTy target) then throwError "no progress"
   let argGoal ← solveMVar recSolve argGoalTy
@@ -323,6 +321,53 @@ def tryLocalCall (goal : MVarId) (spec : PredSpec) (recSolve : MVarId → MetaM 
         return true
   return false
 
+/-- Tail-recursive helper for `peelOrShareLet` avoiding nested `MProd` loop-state projections. -/
+private partial def peelOrShareLetLoop (goal : MVarId) (spec : PredSpec)
+    (recSolve : MVarId → MetaM Unit) (allowShare : Bool) (target : Expr) (args : Array Expr)
+    (dom encIn : Expr) (xs : Array Expr) (x : Expr) (cur : Expr) (peeled : Bool) :
+    MetaM (Bool × Option Expr) := do
+  let cur := headBetaMData cur
+  let .letE _ t v body _ := cur
+    | if peeled then return (false, some (← mkLambdaFVars xs cur))
+      else return (false, none)
+  let eligible ← if !allowShare then pure false else
+    if !v.hasFVar || v == x || isProdProjOf x.fvarId! v ||
+        !v.containsFVar x.fvarId! || t.containsFVar x.fvarId! || t.hasExprMVar then
+      pure false
+    else if (← whnf (← inferType t)) != Expr.sort (Level.succ Level.zero) then pure false
+    else withLocalDeclD `y t fun y =>
+      pure (countFVarUpTo2 y.fvarId! (body.instantiate1 y) ≥ 2)
+  if eligible then
+    let vFn ← mkLambdaFVars xs v
+    let pairTy ← mkAppM ``Prod #[dom, t]
+    let bFn ← withLocalDeclD `p pairTy fun p => do
+      let p1 ← mkAppM ``Prod.fst #[p]
+      let p2 ← mkAppM ``Prod.snd #[p]
+      mkLambdaFVars #[p] ((body.instantiate1 p2).replaceFVar x p1)
+    if ← tryMeta do
+        let encMid ← mkFreshExprMVar (← mkAppM ``Function.Embedding #[t, listBoolTy])
+        let hv ← mkFreshExprMVar
+          (← mkAppOptM `Turing.MultiTapeTM.ComputableInPolyTime #[dom, t, vFn, encIn, encMid])
+        recSolve hv.mvarId!
+        let encMid ← instantiateMVars encMid
+        if encMid.hasExprMVar then throwError "undetermined let encoding"
+        let newArgs := (args.set! spec.domIdx pairTy)
+          |>.set! spec.encInIdx (← mkAppM `Cslib.Encoding.encProd #[encIn, encMid])
+          |>.set! spec.progIdx bFn
+        let hb ← mkFreshExprMVar (mkAppN target.getAppFn newArgs)
+        recSolve hb.mvarId!
+        let hpair ← mkAppM `Turing.MultiTapeTM.ComputableInPolyTime.prod
+          #[← mkAppOptM `Turing.MultiTapeTM.ComputableInPolyTime.id' #[dom, encIn],
+            ← instantiateMVars hv]
+        let prf ← mkAppM spec.compRule #[← instantiateMVars hb, hpair]
+        unless ← withConfig (fun c => { c with zeta := true, zetaHave := true })
+            (isDefEq (← inferType prf) target) do
+          throwError "let step mismatch"
+        goal.assign prf
+    then return (true, none)
+  peelOrShareLetLoop goal spec recSolve allowShare target args dom encIn xs x
+    (body.instantiate1 v) true
+
 /-- Peel consecutive ineligible top-level `let` bindings inside `prog` without consuming search
 depth, stopping to share a computed binding once via `comp'`/`preprocess` when it passes cheap
 admissibility checks and occurs at least twice. Returns `none` if `goal` was closed by sharing, or
@@ -339,49 +384,9 @@ def peelOrShareLet (goal : MVarId) (spec : PredSpec)
   let (closed, newProg?) ← lambdaTelescope prog fun xs b => do
     unless xs.size == 1 do return (false, none)
     let x := xs[0]!
-    let mut cur := headBetaMData b
-    let mut peeled := cur != b.consumeMData
-    while true do
-      cur := headBetaMData cur
-      let .letE _ t v body _ := cur | break
-      let eligible ← if !allowShare then pure false else
-        if !v.hasFVar || v == x || isProdProjOf x.fvarId! v ||
-            !v.containsFVar x.fvarId! || t.containsFVar x.fvarId! || t.hasExprMVar then
-          pure false
-        else if (← whnf (← inferType t)) != Expr.sort (Level.succ Level.zero) then pure false
-        else withLocalDeclD `y t fun y =>
-          pure (countFVarUpTo2 y.fvarId! (body.instantiate1 y) ≥ 2)
-      if eligible then
-        let vFn ← mkLambdaFVars xs v
-        let pairTy ← mkAppM ``Prod #[dom, t]
-        let bFn ← withLocalDeclD `p pairTy fun p => do
-          let p1 ← mkAppM ``Prod.fst #[p]
-          let p2 ← mkAppM ``Prod.snd #[p]
-          mkLambdaFVars #[p] ((body.instantiate1 p2).replaceFVar x p1)
-        if ← tryMeta do
-            let encMid ← mkFreshExprMVar (← mkAppM ``Function.Embedding #[t, listBoolTy])
-            let hv ← mkFreshExprMVar
-              (← mkAppOptM ``ComputableInPolyTime #[dom, t, vFn, encIn, encMid])
-            recSolve hv.mvarId!
-            let encMid ← instantiateMVars encMid
-            if encMid.hasExprMVar then throwError "undetermined let encoding"
-            let newArgs := (args.set! spec.domIdx pairTy)
-              |>.set! spec.encInIdx (← mkAppM ``encProd #[encIn, encMid])
-              |>.set! spec.progIdx bFn
-            let hb ← mkFreshExprMVar (mkAppN target.getAppFn newArgs)
-            recSolve hb.mvarId!
-            let hpair ← mkAppM ``ComputableInPolyTime.prod
-              #[← mkAppOptM ``ComputableInPolyTime.id' #[dom, encIn], ← instantiateMVars hv]
-            let prf ← mkAppM spec.compRule #[← instantiateMVars hb, hpair]
-            unless ← withConfig (fun c => { c with zeta := true, zetaHave := true })
-                (isDefEq (← inferType prf) target) do
-              throwError "let step mismatch"
-            goal.assign prf
-        then return (true, none)
-      cur := headBetaMData (body.instantiate1 v)
-      peeled := true
-    if peeled then return (false, some (← mkLambdaFVars xs cur))
-    return (false, none)
+    let cur := headBetaMData b
+    peelOrShareLetLoop goal spec recSolve allowShare target args dom encIn xs x cur
+      (cur != b.consumeMData)
   if closed then return none
   let some newProg := newProg? | return some goal
   let newTarget := mkAppN target.getAppFn (args.set! spec.progIdx newProg)
@@ -409,7 +414,8 @@ def applyThmProgFirst (goal : MVarId) (proof : Expr) (spec : PredSpec)
     catch ex =>
       if ex.isInterrupt || ex.isRuntime then throw ex
       if progFirstOnlyOracleOrPPT &&
-          !(spec.pred == ``IsOraclePPTOn || spec.pred == ``IsPPTOn) then
+          !(spec.pred == `Cslib.Probability.IsOraclePPTOn ||
+            spec.pred == `Cslib.Probability.IsPPTOn) then
         throw ex
       saved.restore
       let (mvars, _, concl) ← forallMetaTelescope (← instantiateMVars (← inferType proof))
@@ -474,7 +480,7 @@ encodings. -/
 def tryOracleSumElim (goal : MVarId) (recSolve : MVarId → MetaM Unit) : MetaM Bool :=
   goal.withContext do
   let target := (← instantiateMVars (← goal.getType)).consumeMData
-  unless target.isAppOfArity ``IsOraclePPTOn 7 do return false
+  unless target.isAppOfArity `Cslib.Probability.IsOraclePPTOn 7 do return false
   let #[op, dom, outTy, decOp, encIn, encOut, prog0] := target.getAppArgs | return false
   tryMeta do
     let some (tyL, tyR, sFn, onLeftFn, onRightFn) ←
@@ -492,13 +498,18 @@ def tryOracleSumElim (goal : MVarId) (recSolve : MVarId → MetaM Unit) : MetaM 
       | throwError "not sumElim"
     let encL ← mkFreshExprMVar (← mkAppM ``Function.Embedding #[tyL, listBoolTy])
     let encR ← mkFreshExprMVar (← mkAppM ``Function.Embedding #[tyR, listBoolTy])
-    let hs ← solveMVar recSolve (← mkAppOptM ``ComputableInPolyTime
-      #[dom, ← mkAppM ``Sum #[tyL, tyR], sFn, encIn, ← mkAppM ``encSum #[encL, encR]])
-    let hL ← solveMVar recSolve (← mkAppOptM ``IsOraclePPTOn #[op, ← mkAppM ``Prod #[dom, tyL],
-      outTy, decOp, ← mkAppM ``encProd #[encIn, ← instantiateMVars encL], encOut, onLeftFn])
-    let hR ← solveMVar recSolve (← mkAppOptM ``IsOraclePPTOn #[op, ← mkAppM ``Prod #[dom, tyR],
-      outTy, decOp, ← mkAppM ``encProd #[encIn, ← instantiateMVars encR], encOut, onRightFn])
-    let prf ← instantiateMVars (← mkAppM ``IsOraclePPTOn.sumElim #[hs, hL, hR])
+    let hs ← solveMVar recSolve (← mkAppOptM `Turing.MultiTapeTM.ComputableInPolyTime
+      #[dom, ← mkAppM ``Sum #[tyL, tyR], sFn, encIn,
+        ← mkAppM `Cslib.Encoding.encSum #[encL, encR]])
+    let hL ← solveMVar recSolve (← mkAppOptM `Cslib.Probability.IsOraclePPTOn
+      #[op, ← mkAppM ``Prod #[dom, tyL],
+        outTy, decOp, ← mkAppM `Cslib.Encoding.encProd #[encIn, ← instantiateMVars encL],
+        encOut, onLeftFn])
+    let hR ← solveMVar recSolve (← mkAppOptM `Cslib.Probability.IsOraclePPTOn
+      #[op, ← mkAppM ``Prod #[dom, tyR],
+        outTy, decOp, ← mkAppM `Cslib.Encoding.encProd #[encIn, ← instantiateMVars encR],
+        encOut, onRightFn])
+    let prf ← instantiateMVars (← mkAppM `Cslib.Probability.IsOraclePPTOn.sumElim #[hs, hL, hR])
     if (← instantiateMVars encL).hasExprMVar || (← instantiateMVars encR).hasExprMVar ||
         (prf.hasExprMVar && !(← instantiateMVars target).hasExprMVar) then
       throwError "sumElim: unassigned metavariable"

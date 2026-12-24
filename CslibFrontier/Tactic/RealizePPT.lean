@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Probabilistic.Repeat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+public import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 public import CslibFrontier.Tactic.OptionMatch
 public import CslibFrontier.Tactic.PPT
 public import CslibFrontier.Tactic.SumMatch
