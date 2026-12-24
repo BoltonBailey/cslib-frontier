@@ -7,12 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Pebbling.Pyramid
 import CslibFrontier.Computability.Pebbling.BinaryTree
-import CslibFrontier.Computability.Pebbling.BlackWhite
+import CslibFrontier.Computability.Pebbling.BlackWhiteSliding
+import CslibFrontier.Computability.Pebbling.BlackWhitePyramid
 import CslibFrontier.Computability.Pebbling.Reversible
 import CslibFrontier.Computability.Pebbling.Descending
-import CslibFrontier.Computability.Pebbling.Words
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -175,6 +174,44 @@ example : blackWhitePebblingPrice completeNatDigraph 0 = ⊤ ∧
   have hpr : persistentReversiblePebblingPrice completeNatDigraph 0 = ⊤ :=
     top_unique (hr ▸ reversiblePebblingPrice_le_persistentReversiblePebblingPrice)
   exact ⟨hbw, hpbw, hb, hr, hpr⟩
+
+/-- Positive visiting-compression witness: `Π_2` has non-sliding visiting price `3`, so
+`blackWhitePebblable_to_sliding` yields a `2`-pebble sliding visiting pebbling of its sink
+even though `2` non-sliding pebbles do not suffice. -/
+example : SlidingBlackWhitePebblable (pyramid 2) 2 (PyramidVertex.top 2) ∧
+    ¬ BlackWhitePebblable (pyramid 2) 2 (PyramidVertex.top 2) := by
+  have hAcyc : ∀ x : PyramidVertex 2, ¬ Relation.TransGen (pyramid 2).Adj x x := by
+    have hlt : ∀ {a b : PyramidVertex 2},
+        Relation.TransGen (pyramid 2).Adj a b → a.level < b.level := by
+      intro a b hab
+      induction hab with
+      | single h =>
+        have := (pyramid_adj.1 h).1
+        omega
+      | tail _ h ih =>
+        have := (pyramid_adj.1 h).1
+        omega
+    exact fun x hx => Nat.lt_irrefl _ (hlt hx)
+  have hpred : ∃ u, (pyramid 2).Adj u (PyramidVertex.top 2) :=
+    ⟨⟨1, 0, by decide⟩, pyramid_adj.2 ⟨rfl, .inl rfl⟩⟩
+  exact ⟨blackWhitePebblable_to_sliding hAcyc hpred
+      (blackWhitePebblable_pyramid (PyramidVertex.top 2) (by decide)),
+    fun h => absurd (PyramidVertex.le_of_blackWhitePebblable (by decide) h) (by decide)⟩
+
+/-- Negative witness for the non-source hypothesis: on the 1-vertex source DAG, the unique
+vertex has a `1`-pebble non-sliding visiting pebbling (`s + 1 = 1`) but cannot be
+sliding-visited with `s = 0` pebbles. -/
+example : BlackWhitePebblable ({ Adj := fun _ _ => False } : Digraph Unit) 1 () ∧
+    ¬ SlidingBlackWhitePebblable ({ Adj := fun _ _ => False } : Digraph Unit) 0 () := by
+  refine ⟨?_, fun h => absurd h.one_le (by decide)⟩
+  refine ⟨[.placeBlack ()], [.removeBlack ()], ⟨{()}, ∅⟩,
+    .stepL ⟨.placeBlack fun _ h => h.elim, by simp [BWConfig.card]⟩ .refl,
+    by simp [BWConfig.pebbles],
+    .stepL ⟨by
+      simpa [BWConfig.empty] using
+        (BlackWhiteStep.removeBlack (G := ({ Adj := fun _ _ => False } : Digraph Unit))
+          (C := ⟨{()}, ∅⟩) (v := ())),
+      by simp [BWConfig.card]⟩ .refl⟩
 
 end CslibFrontierTests.Pebbling
 

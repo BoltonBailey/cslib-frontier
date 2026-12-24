@@ -25,18 +25,26 @@ register_result "black-white-pebbling-sliding-compression" where
   ]
   theorems := [
     Cslib.Pebbling.mTr_to_slideReach,
-    Cslib.Pebbling.compress_togReach_to_slideReach
+    Cslib.Pebbling.compress_togReach_to_slideReach,
+    Cslib.Pebbling.blackWhitePebblable_to_sliding
   ]
   review := .agentReviewed
   reviewNote := "Independent agent primary-source check by up-srccheck-batch-a against \
     Nordstrom2015Survey PebblingSurveyTMP.pdf (25 March 2015, SHA-256 9fe79725); not human review."
-  scope := "On any loopless asymmetric digraph G : Digraph V, every non-sliding black-white \
-    pebbling run of budget s + 1 between configurations of size at most s compresses to a \
-    disjoint sliding run (BWSlideReach G s) of budget s between their deduplicated configurations. \
-    This formalizes the space-compression direction of Proposition 2.5 (saving one pebble by \
-    introducing black and white sliding moves) without a time bound; the converse direction \
-    simulating sliding runs by non-sliding runs with +1 space and at most 2x time is not \
-    formalized here."
+  scope := "Formalizes the space-compression direction of Proposition 2.5 (saving one pebble by \
+    introducing black and white sliding moves) without a time bound, in both endpoint-to-endpoint \
+    and visiting forms. On any loopless asymmetric digraph G : Digraph V, every non-sliding \
+    black-white pebbling run of budget s + 1 between configurations of size at most s compresses \
+    to a disjoint sliding run (BWSlideReach G s) of budget s between their deduplicated \
+    configurations (mTr_to_slideReach, compress_togReach_to_slideReach), which directly covers \
+    persistent pebblings for s ≥ 1 while collapsing instantaneous size-(s + 1) peaks. On any \
+    acyclic digraph G (∀ x, ¬ Relation.TransGen G.Adj x x), every non-source vertex v \
+    (∃ u, G.Adj u v) with a non-sliding visiting black-white pebbling of budget s + 1 admits a \
+    disjoint sliding visiting pebbling of budget s (SlidingBlackWhitePebblable G s v, \
+    blackWhitePebblable_to_sliding); the non-source hypothesis is necessary because a source \
+    vertex has non-sliding visiting budget 1 (s = 0) but cannot be sliding-visited at budget 0. \
+    The converse direction simulating sliding runs by non-sliding runs with +1 space and at most \
+    2x time is not formalized here."
 
 register_result "black-white-pebbling-pyramid-klawe" where
   title := "Exact black-white pebbling prices of the pyramid (Klawe's theorem)"
