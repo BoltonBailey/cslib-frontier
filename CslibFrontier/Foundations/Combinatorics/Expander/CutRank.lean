@@ -34,6 +34,8 @@ This module does not construct a near-Ramanujan family.
 * `Cslib.RotationMap.card_mul_card_le_cutRank_sub_pivots_mul`: an original additive estimate
   on any regular rotation map that credits `k` triangular pivots before applying expansion to
   the residual rows `S ⊆ X`.
+* `Cslib.RotationMap.card_mul_card_le_card_neighbors_mul`: Tanner's neighborhood estimate for
+  any regular rotation map, from the sharp mixing lemma.
 * `Cslib.RotationMap.IsSimple.card_mul_card_le_card_neighbors_mul`: Tanner's neighborhood
   estimate from the sharp mixing lemma.
 * `Cslib.RotationMap.mul_card_mul_card_compl_le_cutRank_mul`: the resulting quantitative
@@ -91,6 +93,20 @@ private theorem card_mul_card_le_card_mul_of_interedges (G : RotationMap V D)
   exact tanner_of_mixing (Nat.cast_pos.mpr hSne.card_pos) (Nat.cast_nonneg _) (by positivity)
     (Nat.cast_le.mpr (card_le_univ S)) (Nat.cast_le.mpr (card_le_univ T)) (by positivity) hmix
 
+/-- **Tanner's neighborhood estimate** for any regular rotation map, self-loops and parallel edges
+included, in division-free form
+[Hoory, Linial, and Wigderson, Theorem 4.15][HooryLinialWigderson2006]: a set `S` of `s` of the
+`n` vertices has at least `s * n / (s + μ² * (n - s))` neighbors, where
+`μ = G.spectralExpansion`. -/
+theorem card_mul_card_le_card_neighbors_mul (G : RotationMap V D) (S : Finset V) :
+    (#S : ℝ) * Fintype.card V ≤
+      #(S.biUnion fun v ↦ univ.image (G.neighbor v)) *
+        (#S + G.spectralExpansion ^ 2 * (Fintype.card V - #S)) :=
+  card_mul_card_le_card_mul_of_interedges G S _ <| by
+    ext ⟨v, i⟩
+    simp only [mem_interedges, mem_product, mem_univ, and_true, mem_biUnion, mem_image, true_and]
+    exact ⟨And.left, fun hv ↦ ⟨hv, v, hv, i, rfl⟩⟩
+
 /-- Original hybrid bound. A sequence of `k` upper-triangular pivots `(r i, c i)` across a cut `X`
 has an edge on its diagonal, no later edge in each pivot column, and no edge from any pivot column
 to the residual row set `S ⊆ X`. Spectral expansion is applied only to `S`, charging all of `X`
@@ -138,11 +154,7 @@ theorem IsSimple.card_mul_card_le_card_neighbors_mul {G : RotationMap V D} (hG :
     (#S : ℝ) * Fintype.card V ≤
       #(S.biUnion (fun v ↦ G.toSimpleGraph.neighborFinset v)) *
         (#S + G.spectralExpansion ^ 2 * (Fintype.card V - #S)) := by
-  refine card_mul_card_le_card_mul_of_interedges G S _ ?_
-  ext ⟨v, i⟩
-  simp only [mem_interedges, mem_product, mem_univ, and_true, mem_biUnion,
-    SimpleGraph.mem_neighborFinset, hG.toSimpleGraph_adj_iff]
-  exact ⟨And.left, fun hv ↦ ⟨hv, v, hv, i, rfl⟩⟩
+  simpa only [hG.neighborFinset_eq] using G.card_mul_card_le_card_neighbors_mul S
 
 /-- Spectral neighborhood expansion gives a cut-rank lower bound over every field, for any
 regular rotation map (allowing self-loops or parallel edges). Writing `s = |S|`, `n = |V|`,

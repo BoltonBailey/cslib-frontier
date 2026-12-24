@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.MeasureTheory.Integral.LIntegralOfReal
 public import CslibFrontier.Languages.Electrical.NoiseBudget
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogRatio
 
 /-!
 # Integrated coloured noise over a band
@@ -108,11 +108,6 @@ theorem chainOk_bounds : ∀ {a : ℚ} {chain : List ℚ} {hi : ℚ}, chainOk a 
     simp only [chainOk, Bool.and_eq_true, decide_eq_true_eq] at h
     exact ⟨h.1.1, h.1.2.trans (chainOk_bounds h.2).2⟩
 
-/-- `log t ≤ (t - t⁻¹) / 2` for `t ≥ 1`: `u ≤ sinh u` at `u = log t`. -/
-private theorem log_le_half_sub_inv {t : ℝ} (ht : 1 ≤ t) : Real.log t ≤ (t - t⁻¹) / 2 := by
-  have h := Real.self_le_sinh_iff.2 (Real.log_nonneg ht)
-  rwa [Real.sinh_eq, Real.exp_neg, Real.exp_log (by linarith)] at h
-
 /-- **The rational bound of the logarithm**: along an accepted chain from `a` to `hi`,
 `log (hi / a) ≤ logUpper a chain`. -/
 theorem log_div_le_logUpper : ∀ {a : ℚ} {chain : List ℚ} {hi : ℚ}, chainOk a chain hi = true →
@@ -129,7 +124,7 @@ theorem log_div_le_logUpper : ∀ {a : ℚ} {chain : List ℚ} {hi : ℚ}, chain
     have hb' : (0 : ℝ) < b := by exact_mod_cast hb0
     have hhi : (0 : ℝ) < hi := by exact_mod_cast hb0.trans_le hbhi
     have e : (hi : ℝ) / a = (b / a) * (hi / b) := by field_simp
-    have h1 := log_le_half_sub_inv (t := (b : ℝ) / a) (by
+    have h1 := Cslib.ForMathlib.Real.log_le_sub_inv_div_two (x := (b : ℝ) / a) (by
       rw [one_le_div ha']; exact_mod_cast hab)
     rw [e, Real.log_mul (by positivity) (by positivity), logUpper, inv_div] at *
     cast_linarith [log_div_le_logUpper h]
