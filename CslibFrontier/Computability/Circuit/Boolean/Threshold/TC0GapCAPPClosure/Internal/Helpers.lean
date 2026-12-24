@@ -14,12 +14,12 @@ public import CslibFrontier.Computability.Circuit.FanIn
 public import CslibFrontier.Computability.Circuit.Replication
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
+import CslibFrontier.Computability.Circuit.Encoding.CodeLength
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Circuit.ReplicationDepth
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Tactic.CircuitBound
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 
@@ -131,26 +131,11 @@ theorem computableInPolyTime_replicateGate {α : Type} {enc : α ↪ List Bool}
 theorem size_add_totalFanIn_le_length_encCode {σ : Signature.{0}} {n m : ℕ}
     (c : Circuit σ n m) (encOp : σ.Op ↪ List Bool) :
     c.size + c.totalFanIn ≤ (Circuit.encCode encOp c.code).length := by
-  have hprog : ∀ {g : ℕ} (p : Program σ n g),
-      g + p.cost σ.Arity ≤ (encList (Circuit.encGate encOp) p.code).length := by
-    intro g p
-    induction p with
-    | empty => simp [Program.code_empty]
-    | @gate g p line ih =>
-      rw [Program.cost_gate, Program.code_gate, encList_append, List.length_append,
-        encList_cons, List.length_append, length_delimit]
-      have hws : σ.Arity line.op ≤ (encList encNat line.code.2).length := by
-        simpa only [Line.length_code_snd] using length_le_length_encList encNat line.code.2
-      have hgl : (Circuit.encGate encOp line.code).length =
-          2 * (encOp line.code.1).length + 1 + (encList encNat line.code.2).length := by
-        enc_len [Circuit.encGate]
-      omega
-  have hp : c.size + c.totalFanIn ≤ (encList (Circuit.encGate encOp) c.code.1).length :=
-    hprog c.program
-  have hcl : (Circuit.encCode encOp c.code).length =
-      2 * (encList (Circuit.encGate encOp) c.code.1).length + 1 +
-        (encList encNat c.code.2).length := by
-    enc_len [Circuit.encCode]
+  have h := Circuit.length_add_sum_le_length_encCode encOp c.code
+  have hfan : (c.code.1.map fun g => g.2.length).sum = c.totalFanIn := by
+    simp [Circuit.code, Circuit.totalFanIn, Program.cost_eq_sum, Program.code_eq_ofFn_lines,
+      List.map_ofFn, Function.comp_def, List.sum_ofFn]
+  have := Circuit.length_code_fst c
   omega
 
 /-- Cubic upper bound on `Unbounded.encExtCircuit 1` encoding length from arity, size, and total
