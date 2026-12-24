@@ -282,9 +282,9 @@ theorem exp_neg_mul_le_acceptCount_singleTrial {x : LongPathInstance} {N : ℕ}
       colorOf G (decodeColors m b (List.ofFn w)) v =
         (e w ⟨G.vertices.idxOf v, List.idxOf_lt_length_of_mem hv⟩).val := by
     have hlt : G.vertices.idxOf v < m := List.idxOf_lt_length_of_mem hv
-    simp only [colorOf, decodeColors, BitString.listRows_ofFn, List.map_ofFn, Function.comp_def,
-      BitString.lsbValue_ofFn, List.getD_eq_getElem?_getD, List.getElem?_ofFn, hlt, ↓reduceDIte,
-      Option.getD_some, e, Equiv.trans_apply, Equiv.piCongrRight_apply,
+    simp only [colorOf, hv, ↓reduceIte, decodeColors, BitString.listRows_ofFn, List.map_ofFn,
+      Function.comp_def, BitString.lsbValue_ofFn, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
+      hlt, ↓reduceDIte, Option.getD_some, e, Equiv.trans_apply, Equiv.piCongrRight_apply,
       BitString.blocksEquiv_apply, Pi.map_apply]
   have hcard_eq : (Finset.univ.filter fun w : BitString (m * b) => Set.InjOn (e w) S).card =
       (Finset.univ.filter fun χ : Fin m → Fin K => Set.InjOn χ S).card :=

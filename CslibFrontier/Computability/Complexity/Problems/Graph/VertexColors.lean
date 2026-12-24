@@ -8,10 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import Mathlib.Data.List.GetD
 
 /-!
 # Vertex colors given by a list
@@ -29,6 +26,7 @@ witnesses read them in this form (`Cslib.Complexity.mem_NP_of_colorOf`).
 
 ## Main results
 
+* `Cslib.Complexity.colorOf_of_notMem`: any non-vertex has color `0`, regardless of the list length.
 * `Cslib.Complexity.colorOf_map`: listing the colors of the declared vertices gives every
   declared vertex its color.
 * `Cslib.Complexity.computableInPolyTime_colorOf`,
@@ -48,11 +46,18 @@ open Turing.MultiTapeTM
 /-- The color of the vertex `v` under a list of colors `cs` parallel to the vertex list of `G`:
 the entry of `cs` at the first occurrence of `v`, and `0` when there is none. -/
 @[expose]
-def colorOf (G : Graph) (cs : List ℕ) (v : ℕ) : ℕ := cs.getD (G.vertices.idxOf v) 0
+def colorOf (G : Graph) (cs : List ℕ) (v : ℕ) : ℕ :=
+  if v ∈ G.vertices then cs.getD (G.vertices.idxOf v) 0 else 0
 
 /-- Graphs with vertex colors: the graph (`encGraph`), framed, then the list of colors parallel to
 its vertex list (`Cslib.Complexity.colorOf`), each color framed and in binary. -/
 abbrev encColoredGraph : Graph × List ℕ ↪ List Bool := encProd encGraph (encList encNat)
+
+/-- Any vertex outside `G.vertices` has color `0`, regardless of the length of `cs`. -/
+@[simp]
+theorem colorOf_of_notMem {G : Graph} {cs : List ℕ} {v : ℕ} (hv : v ∉ G.vertices) :
+    colorOf G cs v = 0 := by
+  simp [colorOf, hv]
 
 /-- The list of the colors of the declared vertices under `c` gives every declared vertex its
 color. -/
@@ -66,7 +71,14 @@ theorem colorOf_map {G : Graph} {c : ℕ → ℕ} {v : ℕ} (hv : v ∈ G.vertic
 theorem computableInPolyTime_colorOf :
     ComputableInPolyTime (fun p : (Graph × List ℕ) × ℕ => colorOf p.1.1 p.1.2 p.2)
       (encProd encColoredGraph encNat) encNat := by
-  unfold colorOf
+  have heq : (fun p : (Graph × List ℕ) × ℕ => colorOf p.1.1 p.1.2 p.2) =
+      fun p => (p.1.2.take p.1.1.vertices.length).getD (p.1.1.vertices.idxOf p.2) 0 := by
+    funext ⟨⟨G, cs⟩, v⟩
+    by_cases hv : v ∈ G.vertices
+    · simp [colorOf, hv, List.getD_eq_getElem?_getD,
+        List.getElem?_take_of_lt (List.idxOf_lt_length_of_mem hv)]
+    · simp [colorOf, hv, List.getD_eq_getElem?_getD]
+  rw [heq]
   fun_prop
 
 /-- Reading computed colors of computed vertices is polynomial-time; the compositional form of

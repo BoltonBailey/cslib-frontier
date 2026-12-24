@@ -70,10 +70,16 @@ example : triangle.induced.chromaticNumber ≤ 3 :=
 
 /-! ### Witnesses -/
 
--- A color is read at the first occurrence of a vertex, with `0` past the end of the list.
+-- A color is read at the first occurrence of a vertex, with `0` past the end of the list and `0`
+-- for any non-vertex even when `cs` is longer than `G.vertices`.
 example : colorOf ⟨[5, 7, 5], []⟩ [2, 0, 1] 5 = 2 ∧ colorOf ⟨[5, 7, 5], []⟩ [2, 0, 1] 7 = 0 ∧
-    colorOf ⟨[5, 7], []⟩ [2] 7 = 0 ∧ colorOf ⟨[5, 7], []⟩ [2, 3] 9 = 0 :=
-  ⟨rfl, rfl, rfl, rfl⟩
+    colorOf ⟨[5, 7], []⟩ [2] 7 = 0 ∧ colorOf ⟨[5, 7], []⟩ [2, 3] 9 = 0 ∧
+    colorOf ⟨[5, 7], []⟩ [2, 3, 99] 9 = 0 ∧ colorOf ⟨[], []⟩ [7] 0 = 0 ∧
+    colorOf ⟨[0], []⟩ [1, 7] 2 = 0 :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+example (cs : List ℕ) : colorOf ⟨[5, 7], []⟩ cs 9 = 0 :=
+  colorOf_of_notMem (by simp)
 
 example : colorOf ⟨[5, 7], []⟩ ([5, 7].map fun v => v + 1) 7 = 8 :=
   colorOf_map (G := ⟨[5, 7], []⟩) (by simp)
