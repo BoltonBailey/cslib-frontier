@@ -414,14 +414,22 @@ private theorem not_ktDirectoryBinding_nonUniqueVRF :
   let out : KTDirectoryEquivocationOutput (List Bool) Bool Bool :=
     ⟨false, [0x01], 0, 1, ktLogRoot (byteHash H false) toBytes 1 [tr],
       some [0xaa], none, rcpt1, rcpt2⟩
+  have hkt (idx : List Bool) (hidx : idx.length = 1) :
+      ktVerifyLookup (byteHash H false) toBytes 1 (fun _ _ _ _ => true) false [0x01] 0 1
+        (ktLogRoot (byteHash H false) toBytes 1 [tr]) (ptLookup 1 tr idx)
+        (ktBuildLookupReceipt (byteHash H false) toBytes 1 [tr] 0 idx false) = true := by
+    have hpre := verifyPrefixProof_ptProof (byteHash H false) toBytes 1 tr idx hidx
+    unfold ktVerifyLookup ktBuildLookupReceipt ktLogRoot ktEpochRoots
+    rw [inclusionProof_eq]
+    simp only [List.map_singleton, List.length_singleton, List.getD_cons_zero, le_refl, true_or,
+      ↓reduceIte, verifyInclusion, Nat.not_le.mpr Nat.zero_lt_one, List.all_nil, Nat.sub_self,
+      foldInclusion, mth_singleton, beq_self_eq_true, Bool.true_and, hpre]
   have hk1 : ktVerifyLookup (byteHash H false) toBytes 1 (fun _ _ _ _ => true) false [0x01] 0 1
       (ktLogRoot (byteHash H false) toBytes 1 [tr]) (some [0xaa]) rcpt1 = true :=
-    ktVerifyLookup_ktBuildLookupReceipt (byteHash H false) toBytes 1 (fun _ _ _ _ => true)
-      false [0x01] [tr] (epoch := 0) (by decide) [false] false rfl rfl
+    hkt [false] rfl
   have hk2 : ktVerifyLookup (byteHash H false) toBytes 1 (fun _ _ _ _ => true) false [0x01] 0 1
       (ktLogRoot (byteHash H false) toBytes 1 [tr]) none rcpt2 = true :=
-    ktVerifyLookup_ktBuildLookupReceipt (byteHash H false) toBytes 1 (fun _ _ _ _ => true)
-      false [0x01] [tr] (epoch := 0) (by decide) [true] false rfl rfl
+    hkt [true] rfl
   have hok : isKTDirectoryEquivocation (byteHash H false) toBytes 1 (fun _ => true)
       (fun _ _ _ _ => true) out = true := by
     rw [isKTDirectoryEquivocation_eq_true_iff]
@@ -429,5 +437,13 @@ private theorem not_ktDirectoryBinding_nonUniqueVRF :
   refine not_game_indistinguishable_of_pure_win (fun _ _ => pure out) (by ppt) fun n => ?_
   simp only [ktDirectoryEquivocationGame, Game.withSetup, constSetup, pmf_norm]
   simpa [H, toBytes] using congrArg PMF.pure hok
+
+-- Positive completeness witness calling `ktVerifyLookup_ktBuildLookupReceipt` on `testHash`.
+example :
+    ktVerifyLookup testHash id 4 testVRFVerify () [0x10] 2 3 (ktLogRoot testHash id 4 ktEpochs)
+      (ptLookup 4 ktEpochs[2] ktIdxA)
+      (ktBuildLookupReceipt testHash id 4 ktEpochs 2 ktIdxA ()) = true :=
+  ktVerifyLookup_ktBuildLookupReceipt testHash id ⟨3, fun _ => rfl⟩ 4 testVRFVerify () [0x10]
+    ktEpochs (epoch := 2) (by decide) ktIdxA () rfl rfl
 
 end CslibFrontierTests.Crypto.InternetTransparency

@@ -28,14 +28,14 @@ suite instantiating the canonical `Cslib.Crypto.Protocols.TLog` algorithms direc
   `inclusionProof` outputs and `verifyInclusion = true` at interior and boundary indices in the
   5-leaf, 7-leaf, and 8-leaf trees (with positive `verifyInclusion` equalities derived from the
   kernel-checked root and proof digests via `verifyInclusion_inclusionProof`), plus forged-leaf,
-  tampered-sibling-hash, wrong-index, truncated, and extended proof rejections
+  tampered-sibling-hash, wrong-index, truncated, extended, and wrong-width proof rejections
   (`verifyInclusion = false`).
 * **RFC 6962 Section 2.1.2 / RFC 9162 Section 2.1.4.2 append-only consistency proofs:** exact
   `consistencyProof` outputs and `verifyConsistency = true` across non-power-of-two transitions
   (`3 → 7`, `4 → 7`, `6 → 7`, `3 → 8`, `6 → 8`, `2 → 5`) (with positive `verifyConsistency`
   equalities derived from the kernel-checked root and proof digests via
   `verifyConsistency_consistencyProof`), plus tampered-root, tampered-proof, and wrong-width
-  rejections (`verifyConsistency = false`).
+  proof and `firstRoot` rejections (`verifyConsistency = false`).
 * **C2SP `tlog-tiles` height-2 subtree tiling:** exact `tileHashes` (full and partial rightmost
   tiles) and `tiledMth` equalities on the 7-leaf and 8-leaf reference trees (derived from the
   kernel-checked `mth` roots via `tiledMth_eq_mth`).
@@ -433,16 +433,20 @@ theorem rfc6962_inclusion_7leaf_boundary_and_interior :
     verifyInclusion tlogSHA256 id 6 7 ctLeaf6 p6 ctRoot7 = true := by
   refine ⟨inclusionProof_7_0, inclusionProof_7_3, inclusionProof_7_5, inclusionProof_7_6,
     ?_, ?_, ?_, ?_⟩
-  · have h := verifyInclusion_inclusionProof tlogSHA256 id ctLeaves7 (index := 0) (by decide)
+  · have h := verifyInclusion_inclusionProof tlogSHA256 id ⟨32, length_tlogSHA256⟩ ctLeaves7
+      (index := 0) (by decide)
     rw [inclusionProof_7_0, rfc6962_ct_root_7] at h
     exact h
-  · have h := verifyInclusion_inclusionProof tlogSHA256 id ctLeaves7 (index := 3) (by decide)
+  · have h := verifyInclusion_inclusionProof tlogSHA256 id ⟨32, length_tlogSHA256⟩ ctLeaves7
+      (index := 3) (by decide)
     rw [inclusionProof_7_3, rfc6962_ct_root_7] at h
     exact h
-  · have h := verifyInclusion_inclusionProof tlogSHA256 id ctLeaves7 (index := 5) (by decide)
+  · have h := verifyInclusion_inclusionProof tlogSHA256 id ⟨32, length_tlogSHA256⟩ ctLeaves7
+      (index := 5) (by decide)
     rw [inclusionProof_7_5, rfc6962_ct_root_7] at h
     exact h
-  · have h := verifyInclusion_inclusionProof tlogSHA256 id ctLeaves7 (index := 6) (by decide)
+  · have h := verifyInclusion_inclusionProof tlogSHA256 id ⟨32, length_tlogSHA256⟩ ctLeaves7
+      (index := 6) (by decide)
     rw [inclusionProof_7_6, rfc6962_ct_root_7] at h
     exact h
 
@@ -463,31 +467,49 @@ theorem rfc6962_inclusion_8leaf_and_5leaf_ct_vectors :
     verifyInclusion tlogSHA256 id 1 5 ctLeaf1 p5_1 ctRoot5 = true := by
   refine ⟨inclusionProof_8_0, inclusionProof_8_5, inclusionProof_8_7, inclusionProof_5_1,
     ?_, ?_, ?_, ?_⟩
-  · have h := verifyInclusion_inclusionProof tlogSHA256 id ctLeaves8 (index := 0) (by decide)
+  · have h := verifyInclusion_inclusionProof tlogSHA256 id ⟨32, length_tlogSHA256⟩ ctLeaves8
+      (index := 0) (by decide)
     rw [inclusionProof_8_0, rfc6962_ct_root_8] at h
     exact h
-  · have h := verifyInclusion_inclusionProof tlogSHA256 id ctLeaves8 (index := 5) (by decide)
+  · have h := verifyInclusion_inclusionProof tlogSHA256 id ⟨32, length_tlogSHA256⟩ ctLeaves8
+      (index := 5) (by decide)
     rw [inclusionProof_8_5, rfc6962_ct_root_8] at h
     exact h
-  · have h := verifyInclusion_inclusionProof tlogSHA256 id ctLeaves8 (index := 7) (by decide)
+  · have h := verifyInclusion_inclusionProof tlogSHA256 id ⟨32, length_tlogSHA256⟩ ctLeaves8
+      (index := 7) (by decide)
     rw [inclusionProof_8_7, rfc6962_ct_root_8] at h
     exact h
-  · have h := verifyInclusion_inclusionProof tlogSHA256 id (ctLeaves8.take 5) (index := 1)
-      (by decide)
+  · have h := verifyInclusion_inclusionProof tlogSHA256 id ⟨32, length_tlogSHA256⟩
+      (ctLeaves8.take 5) (index := 1) (by decide)
     rw [inclusionProof_5_1, mth_ct5] at h
     exact h
 
-/-- Negative inclusion checks: forged leaf, 1-bit tampered sibling hash, wrong leaf index, and
-truncated or extended proof are all rejected by `verifyInclusion`. -/
+/-- Negative inclusion checks: forged leaf, 1-bit tampered sibling hash, wrong leaf index,
+truncated or extended proof, and malformed 31-byte, 0-byte, and 33-byte sibling digests against
+crafted 32-byte SHA-256 roots are all rejected by `verifyInclusion`. -/
 theorem rfc6962_inclusion_tamper_rejection :
     let p7_5 := [hLeaf4, hLeaf6, ctRoot4]
     let p7_5_badSib := [flipFirstUInt8 hLeaf4, hLeaf6, ctRoot4]
+    let r31 := tlogSHA256 (0x01 :: (ctRoot1 ++ List.replicate 31 0xaa))
+    let r0 := tlogSHA256 (0x01 :: ctRoot1)
+    let r33 := tlogSHA256 (0x01 :: (ctRoot1 ++ [0xff] ++ hLeaf1))
     verifyInclusion tlogSHA256 id 5 7 (flipFirstUInt8 ctLeaf5) p7_5 ctRoot7 = false ∧
     verifyInclusion tlogSHA256 id 5 7 ctLeaf5 p7_5_badSib ctRoot7 = false ∧
     verifyInclusion tlogSHA256 id 4 7 ctLeaf5 p7_5 ctRoot7 = false ∧
     verifyInclusion tlogSHA256 id 5 7 ctLeaf5 p7_5.tail ctRoot7 = false ∧
-    verifyInclusion tlogSHA256 id 5 7 ctLeaf5 (p7_5 ++ [ctRoot0]) ctRoot7 = false :=
-  ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide, by decide⟩
+    verifyInclusion tlogSHA256 id 5 7 ctLeaf5 (p7_5 ++ [ctRoot0]) ctRoot7 = false ∧
+    foldInclusion tlogSHA256 id 0 1 (leafHash tlogSHA256 ctLeaf0)
+      [List.replicate 31 0xaa] = some r31 ∧
+    verifyInclusion tlogSHA256 id 0 2 ctLeaf0 [List.replicate 31 0xaa] r31 = false ∧
+    foldInclusion tlogSHA256 id 0 1 (leafHash tlogSHA256 ctLeaf0) [[]] = some r0 ∧
+    verifyInclusion tlogSHA256 id 0 2 ctLeaf0 [[]] r0 = false ∧
+    foldInclusion tlogSHA256 id 0 1 (leafHash tlogSHA256 ctLeaf0) [0xff :: hLeaf1] = some r33 ∧
+    verifyInclusion tlogSHA256 id 0 2 ctLeaf0 [0xff :: hLeaf1] r33 = false ∧
+    foldInclusion tlogSHA256 id 1 1 (leafHash tlogSHA256 ctLeaf1) [ctRoot1 ++ [0xff]] = some r33 ∧
+    verifyInclusion tlogSHA256 id 1 2 ctLeaf1 [ctRoot1 ++ [0xff]] r33 = false :=
+  ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide, by decide,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 /-! ### 4. Append-only consistency proofs (`consistencyProof` + `verifyConsistency`) -/
 
@@ -611,17 +633,25 @@ private theorem verifyConsistency_eq_false_of_fold_ne {Hash : Type*} [DecidableE
   exact beq_eq_false_iff_ne.mpr (mt Option.some.inj hne)
 
 /-- Negative consistency checks: 1-bit tampered `firstRoot`, tampered `secondRoot`, tampered proof
-hash, and wrong-width proof digest are all rejected by `verifyConsistency`. -/
+hash, wrong-width proof digest, and wrong-width `firstRoot` at power-of-two `first = 1` are all
+rejected by `verifyConsistency`. -/
 theorem rfc6962_consistency_tamper_rejection :
     let c3_7 := [hLeaf2, hLeaf3, ctRoot2, hSub456]
     let c6_8 := [hNode45, hNode67, ctRoot4]
+    let r0 := tlogSHA256 (0x01 :: ctRoot1)
+    let r33 := tlogSHA256 (0x01 :: (ctRoot1 ++ [0xff] ++ hLeaf1))
     verifyConsistency tlogSHA256 id 3 7 (flipFirstUInt8 ctRoot3) ctRoot7 c3_7 = false ∧
     verifyConsistency tlogSHA256 id 3 7 ctRoot3 (flipFirstUInt8 ctRoot7) c3_7 = false ∧
     verifyConsistency tlogSHA256 id 3 7 ctRoot3 ctRoot7
       [flipFirstUInt8 hLeaf2, hLeaf3, ctRoot2, hSub456] = false ∧
     verifyConsistency tlogSHA256 id 6 8 (flipFirstUInt8 ctRoot6) ctRoot8 c6_8 = false ∧
     verifyConsistency tlogSHA256 id 6 8 ctRoot6 (flipFirstUInt8 ctRoot8) c6_8 = false ∧
-    verifyConsistency tlogSHA256 id 4 7 ctRoot4 ctRoot7 [hSub456.take 31] = false := by
+    verifyConsistency tlogSHA256 id 4 7 ctRoot4 ctRoot7 [hSub456.take 31] = false ∧
+    evalConsistency tlogSHA256 id 1 2 true [] [ctRoot1] = some ([], r0) ∧
+    verifyConsistency tlogSHA256 id 1 2 [] r0 [ctRoot1] = false ∧
+    evalConsistency tlogSHA256 id 1 2 true (ctRoot1 ++ [0xff]) [hLeaf1] =
+      some (ctRoot1 ++ [0xff], r33) ∧
+    verifyConsistency tlogSHA256 id 1 2 (ctRoot1 ++ [0xff]) r33 [hLeaf1] = false := by
   have hfold37 :
       foldConsistency tlogSHA256 id 2 6 hLeaf2 hLeaf2 [hLeaf3, ctRoot2, hSub456] =
         some (ctRoot3, ctRoot7) := by
@@ -645,7 +675,8 @@ theorem rfc6962_consistency_tamper_rejection :
       hfold68 (by decide),
     verifyConsistency_eq_false_of_fold_ne tlogSHA256 id (by decide) (by decide) (by decide)
       hfold68 (by decide),
-    by decide⟩
+    by decide,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 /-! ### 5. C2SP `tlog-tiles` height-2 tiling equivalence (`tileHashes` and `tiledMth`) -/
 

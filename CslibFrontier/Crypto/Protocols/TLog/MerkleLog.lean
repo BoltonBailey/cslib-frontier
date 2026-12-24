@@ -22,11 +22,12 @@ hash collisions. Unpadded RFC 6962 `MTH`, domain separation, tree-root collision
 `CslibFrontier.Crypto.Protocols.TLog.MerkleLog.Tree`.
 
 **Model and scope.** All operations are parameterized by an arbitrary digest type `D`, a hash
-function `H : List UInt8 → D`, and a digest serialization `toBytes : D → List UInt8`. Inclusion
-completeness and tiling equivalence require no assumptions on `H` or `toBytes`; consistency
-verification checks that every proof digest matches `(toBytes secondRoot).length` (mirroring
-RFC 6962 / RFC 9162 fixed-width hash nodes and `Cslib.Crypto.merkleVerify`), so consistency
-completeness assumes constant serialized digest length on `H`-outputs. Soundness (explicit
+function `H : List UInt8 → D`, and a digest serialization `toBytes : D → List UInt8`. Tiling
+equivalence requires no assumptions on `H` or `toBytes`; inclusion verification checks that every
+proof digest matches `(toBytes root).length` and consistency verification checks that `firstRoot`
+and every proof digest match `(toBytes secondRoot).length` (mirroring RFC 6962 / RFC 9162
+fixed-width hash nodes and `Cslib.Crypto.merkleVerify`), so inclusion and consistency completeness
+both assume constant serialized digest length on `H`-outputs. Soundness (explicit
 collision extraction) assumes `DigestPairInjective H toBytes`, which holds both under global
 pair-concatenation injectivity (`DigestPairInjective.of_injective_append`) and whenever `toBytes`
 is injective and `H`-outputs have fixed serialized byte length
@@ -63,7 +64,8 @@ URL paths, signed checkpoints, and witness cosignatures) are out of scope.
 * `Cslib.Crypto.Protocols.TLog.foldInclusion_eq_map_snd_foldConsistency`: exact projection identity
   relating `foldInclusion` and `foldConsistency`.
 * `Cslib.Crypto.Protocols.TLog.verifyInclusion_inclusionProof`: completeness of RFC 6962
-  inclusion proofs for every log and valid leaf index.
+  inclusion proofs for every log and valid leaf index under constant serialized digest length on
+  `H`-outputs.
 * `Cslib.Crypto.Protocols.TLog.verifyConsistency_consistencyProof`: completeness of RFC 6962
   append-only consistency proofs for every log and prefix size `0 < first ≤ leaves.length` under
   constant serialized digest length on `H`-outputs.
@@ -505,14 +507,17 @@ Merkle root (or `none` on malformed proof length). -/
 
 /-- Verify a Merkle inclusion proof binding `leaf` at zero-based position `index` in a log of
 `size` entries to `root`, using the bottom-up `(fn, sn)` verification algorithm of Certificate
-Transparency v2.0 ([RFC9162], Section 2.1.3.2) and [C2SPTLogProof]. -/
+Transparency v2.0 ([RFC9162], Section 2.1.3.2) and [C2SPTLogProof], and checking that every proof
+digest matches `(toBytes root).length` (mirroring RFC 6962 / RFC 9162 fixed-width hash nodes and
+`Cslib.Crypto.merkleVerify`). -/
 @[expose] def verifyInclusion {D : Type*} [DecidableEq D] (H : List UInt8 → D)
     (toBytes : D → List UInt8) (index size : ℕ) (leaf : List UInt8) (proof : List D)
     (root : D) : Bool :=
   if size ≤ index then
     false
   else
-    foldInclusion H toBytes index (size - 1) (leafHash H leaf) proof == some root
+    proof.all (fun p => (toBytes p).length == (toBytes root).length) &&
+      (foldInclusion H toBytes index (size - 1) (leafHash H leaf) proof == some root)
 
 /-- Inclusion verification rejects any index out of bounds (`size ≤ index`), including `size = 0`.
 -/
@@ -680,18 +685,37 @@ private theorem foldInclusion_inclusionProof {D : Type*} (H : List UInt8 → D)
         rw [hget, ih (n - k) (by omega) ((x :: y :: rest).drop k) (by omega) hlen_r]
         rfl
 
+private theorem mem_inclusionProof_exists_hash {D : Type*} (H : List UInt8 → D)
+    (toBytes : D → List UInt8) (leaves : List (List UInt8)) (index : ℕ)
+    {p : D} (hp : p ∈ inclusionProof H toBytes leaves index) : ∃ w, H w = p := by
+  induction hn : leaves.length using Nat.strong_induction_on generalizing leaves index with
+  | ind n ih =>
+    rw [inclusionProof_eq] at hp
+    dsimp only at hp
+    split_ifs at hp with hbad hik
+    · simp at hp
+    · rcases List.mem_append.mp hp with hp | hp
+      · exact ih _ (hn ▸ length_take_largestPowerOfTwoLt_lt (by omega)) _ _ hp rfl
+      · exact ⟨_, (List.mem_singleton.mp hp) ▸ hash_mthInput H toBytes _⟩
+    · rcases List.mem_append.mp hp with hp | hp
+      · exact ih _ (hn ▸ length_drop_largestPowerOfTwoLt_lt (by omega)) _ _ hp rfl
+      · exact ⟨_, (List.mem_singleton.mp hp) ▸ hash_mthInput H toBytes _⟩
+
 /-- **Completeness of inclusion proofs** ([RFC6962], Section 2.1.1; [C2SPTLogProof]): for every
-log `leaves` and valid index `index < leaves.length`, `inclusionProof` verifies against
-`mth leaves`. -/
+log `leaves` and valid index `index < leaves.length`, whenever every `H`-output has the same
+serialized byte length, `inclusionProof` verifies against `mth leaves`. -/
 theorem verifyInclusion_inclusionProof {D : Type*} [DecidableEq D] (H : List UInt8 → D)
-    (toBytes : D → List UInt8) (leaves : List (List UInt8)) {index : ℕ}
-    (hi : index < leaves.length) :
+    (toBytes : D → List UInt8) (hlen : ∃ ℓ, ∀ x, (toBytes (H x)).length = ℓ)
+    (leaves : List (List UInt8)) {index : ℕ} (hi : index < leaves.length) :
     verifyInclusion H toBytes index leaves.length leaves[index]
       (inclusionProof H toBytes leaves index) (mth H toBytes leaves) = true := by
+  obtain ⟨ℓ, hℓ⟩ := hlen
   have hnot : ¬ leaves.length ≤ index := by omega
   unfold verifyInclusion
-  simp only [hnot, ↓reduceIte, beq_iff_eq]
-  exact foldInclusion_inclusionProof H toBytes leaves hi
+  simp only [hnot, ↓reduceIte, Bool.and_eq_true, List.all_eq_true, beq_iff_eq]
+  refine ⟨fun p hp => ?_, foldInclusion_inclusionProof H toBytes leaves hi⟩
+  obtain ⟨w, rfl⟩ := mem_inclusionProof_exists_hash H toBytes _ _ hp
+  rw [hℓ w, ← hash_mthInput H toBytes leaves, hℓ]
 
 /-! ### Append-only consistency proofs (RFC 6962 Section 2.1.2) -/
 
@@ -767,7 +791,7 @@ first `first` entries of `leaves` form a prefix of `leaves`. -/
 /-- Verify a Merkle consistency proof certifying that a log of size `first` with root `firstRoot`
 is an append-only prefix of a log of size `second` with root `secondRoot` (`0 < first ≤ second`),
 using the bottom-up `(fn, sn)` verification algorithm of Certificate Transparency v2.0
-([RFC9162], Section 2.1.4.2) and checking that every proof digest matches
+([RFC9162], Section 2.1.4.2) and checking that `firstRoot` and every proof digest match
 `(toBytes secondRoot).length` (mirroring RFC 6962 / RFC 9162 fixed-width hash nodes and
 `Cslib.Crypto.merkleVerify`). -/
 @[expose] def verifyConsistency {D : Type*} [DecidableEq D] (H : List UInt8 → D)
@@ -778,7 +802,8 @@ using the bottom-up `(fn, sn)` verification algorithm of Certificate Transparenc
   else if first = second then
     proof.isEmpty && (firstRoot == secondRoot)
   else
-    proof.all (fun c => (toBytes c).length == (toBytes secondRoot).length) &&
+    ((toBytes firstRoot).length == (toBytes secondRoot).length &&
+      proof.all (fun c => (toBytes c).length == (toBytes secondRoot).length)) &&
       let proof' := if isPowerOfTwo first then firstRoot :: proof else proof
       match proof' with
       | [] => false
@@ -850,6 +875,7 @@ private theorem verifyConsistency_eq_true_iff {D : Type*} [DecidableEq D]
     (H : List UInt8 → D) (toBytes : D → List UInt8) (first second : ℕ)
     (firstRoot secondRoot : D) (proof : List D) :
     verifyConsistency H toBytes first second firstRoot secondRoot proof = true ↔
+      (toBytes firstRoot).length = (toBytes secondRoot).length ∧
       (∀ c ∈ proof, (toBytes c).length = (toBytes secondRoot).length) ∧
       evalConsistency H toBytes first second true firstRoot proof =
         some (firstRoot, secondRoot) := by
@@ -863,9 +889,11 @@ private theorem verifyConsistency_eq_true_iff {D : Type*} [DecidableEq D]
       | nil =>
         simp only [List.isEmpty_nil, Bool.true_and, beq_iff_eq, List.not_mem_nil,
           IsEmpty.forall_iff, implies_true, Option.some.injEq, Prod.mk.injEq, true_and]
+        exact ⟨fun h => ⟨congrArg (List.length ∘ toBytes) h, h⟩, fun h => h.2⟩
       | cons _ _ => simp
-    · simp only [h2, ↓reduceIte, Bool.and_eq_true, List.all_eq_true, beq_iff_eq, Bool.true_and]
-      refine and_congr_right fun _ => ?_
+    · simp only [h2, ↓reduceIte, Bool.and_eq_true, List.all_eq_true, beq_iff_eq, Bool.true_and,
+        and_assoc]
+      refine and_congr_right fun _ => and_congr_right fun _ => ?_
       cases (if isPowerOfTwo first = true then firstRoot :: proof else proof) <;> simp
 
 private theorem evalConsistency_split_le_eq {D : Type*} (H : List UInt8 → D)
@@ -1067,10 +1095,11 @@ theorem verifyConsistency_consistencyProof {D : Type*} [DecidableEq D] (H : List
       (consistencyProof H toBytes leaves first) = true := by
   obtain ⟨ℓ, hℓ⟩ := hlen
   rw [verifyConsistency_eq_true_iff, consistencyProof]
-  refine ⟨fun c hc => ?_,
+  refine ⟨?_, fun c hc => ?_,
     evalConsistency_consistencySubproof H toBytes leaves true hpos hle _ (fun _ => rfl)⟩
-  obtain ⟨w, rfl⟩ := mem_consistencySubproof_exists_hash H toBytes _ _ _ hc
-  rw [hℓ w, ← hash_mthInput H toBytes leaves, hℓ]
+  · rw [← hash_mthInput H toBytes (leaves.take first), ← hash_mthInput H toBytes leaves, hℓ, hℓ]
+  · obtain ⟨w, rfl⟩ := mem_consistencySubproof_exists_hash H toBytes _ _ _ hc
+    rw [hℓ w, ← hash_mthInput H toBytes leaves, hℓ]
 
 /-! ### Soundness via explicit deterministic collision extraction -/
 
@@ -1252,7 +1281,8 @@ theorem extractInclusionCollision_spec {D : Type*} [DecidableEq D] {H : List UIn
     ∃ u v, extractInclusionCollision H toBytes leaves index leaf' proof = some (u, v) ∧
       u ≠ v ∧ H u = H v := by
   unfold verifyInclusion at hver
-  rw [ite_eq_right (by omega), beq_iff_eq] at hver
+  rw [ite_eq_right (by omega), Bool.and_eq_true, beq_iff_eq] at hver
+  replace hver := hver.2
   induction hn : leaves.length using Nat.strong_induction_on generalizing leaves index proof with
   | ind n ih =>
     rw [extractInclusionCollision_eq, ite_eq_right (by omega)]
@@ -1292,8 +1322,8 @@ theorem extractInclusionCollision_spec {D : Type*} [DecidableEq D] {H : List UIn
           (Or.inl ⟨foldInclusion_len_match hsub, mth_len_match H toBytes _⟩) hH fun hl'_eq _ => ?_
         have hlen_l : ((x :: y :: restLeaves).take k).length = k := by
           simpa only [hn] using length_take_largestPowerOfTwoLt (x :: y :: restLeaves)
-        exact ih k hk_lt (by omega) (by rw [hlen_l, hsub, hl'_eq])
-          (by simpa [List.getElem_take] using hne) hlen_l
+        exact ih k hk_lt (by omega) (by simpa [List.getElem_take] using hne)
+          (by rw [hlen_l, hsub, hl'_eq]) hlen_l
       · rw [ite_eq_right hik]
         rw [pathDirs_of_ge_largestPowerOfTwoLt h2 (by omega) (by omega),
           foldWithDirs_append_singleton, ← foldInclusion_eq_foldWithDirs, ← hk_def] at hver
@@ -1303,8 +1333,9 @@ theorem extractInclusionCollision_spec {D : Type*} [DecidableEq D] {H : List UIn
         refine collision_ite_step hpair
           (Or.inr ⟨foldInclusion_len_match hsub, mth_len_match H toBytes _⟩) hH fun _ hr'_eq => ?_
         have hlen_r : ((x :: y :: restLeaves).drop k).length = n - k := by rw [List.length_drop, hn]
-        exact ih (n - k) (by omega) (by omega) (by rw [hlen_r, hsub, hr'_eq])
-          (by simpa [List.getElem_drop, show k + (index - k) = index by omega] using hne) hlen_r
+        exact ih (n - k) (by omega) (by omega)
+          (by simpa [List.getElem_drop, show k + (index - k) = index by omega] using hne)
+          (by rw [hlen_r, hsub, hr'_eq]) hlen_r
 
 private def extractConsistencySubproofCollisionStep {D : Type*} [DecidableEq D]
     (H : List UInt8 → D) (toBytes : D → List UInt8)
@@ -1486,7 +1517,7 @@ theorem extractConsistencyRootCollision_spec {D : Type*} [DecidableEq D] {H : Li
     (hne : firstRoot ≠ mth H toBytes (L₂.take first)) :
     ∃ u v, extractConsistencyRootCollision H toBytes L₂ first firstRoot proof = some (u, v) ∧
       u ≠ v ∧ H u = H v := by
-  obtain ⟨hlen, heval⟩ :=
+  obtain ⟨_, hlen, heval⟩ :=
     (verifyConsistency_eq_true_iff H toBytes first L₂.length firstRoot _ proof).mp hver
   exact extractConsistencySubproofCollision_spec hpair
     (fun c hc => ⟨mthInput H toBytes L₂, (hlen c hc).trans
@@ -1557,8 +1588,14 @@ private example :
       (mth witnessHash (fun b => [b]) witnessLeaves7) = true := by
   decide
 
--- Negative inclusion boundaries: wrong leaf, out-of-range index, empty tree, extra proof element.
+-- Negative inclusion boundaries: wrong leaf, out-of-range index, empty tree, extra proof element,
+-- and wrong-width proof digests (0-byte, 1-byte, and 3-byte siblings against a 2-byte root).
 private example :
+    let H2 : List UInt8 → List UInt8 := fun xs => [witnessHash xs, witnessHash (0x55 :: xs)]
+    let hx := leafHash H2 [0x10]
+    let hy := leafHash H2 [0x20]
+    let rShift := H2 (0x01 :: (hx ++ [0xFF] ++ hy))
+    let rEmpty := H2 (0x01 :: hx)
     verifyInclusion witnessHash (fun b => [b]) 6 7 [0x71]
       (inclusionProof witnessHash (fun b => [b]) witnessLeaves7 6)
       (mth witnessHash (fun b => [b]) witnessLeaves7) = false ∧
@@ -1567,7 +1604,15 @@ private example :
     verifyInclusion witnessHash (fun b => [b]) 0 0 [] [] (witnessHash []) = false ∧
     verifyInclusion witnessHash (fun b => [b]) 6 7 [0x70]
       (inclusionProof witnessHash (fun b => [b]) witnessLeaves7 6 ++ [0])
-      (mth witnessHash (fun b => [b]) witnessLeaves7) = false := by
+      (mth witnessHash (fun b => [b]) witnessLeaves7) = false ∧
+    verifyInclusion (fun _ : List UInt8 => ([0x00, 0x00] : List UInt8)) id 0 2 [0x10]
+      [[0x00]] [0x00, 0x00] = false ∧
+    foldInclusion H2 id 0 1 hx [0xFF :: hy] = some rShift ∧
+    verifyInclusion H2 id 0 2 [0x10] [0xFF :: hy] rShift = false ∧
+    foldInclusion H2 id 1 1 hy [hx ++ [0xFF]] = some rShift ∧
+    verifyInclusion H2 id 1 2 [0x20] [hx ++ [0xFF]] rShift = false ∧
+    foldInclusion H2 id 0 1 hx [[]] = some rEmpty ∧
+    verifyInclusion H2 id 0 2 [0x10] [[]] rEmpty = false := by
   decide
 
 -- Consistency proof lengths & round-trips for `(3, 7)`, `(4, 7)`, `(6, 7)`, `(7, 7)`
@@ -1592,8 +1637,14 @@ private example :
   decide
 
 -- Consistency negative boundaries: `first = 0`, `first > second`, extra proof element,
--- truncated proof, and non-empty proof when `first = second`.
+-- truncated proof, non-empty proof when `first = second`, wrong-width proof digest, and
+-- wrong-width `firstRoot` at power-of-two `first = 1`.
 private example :
+    let H2 : List UInt8 → List UInt8 := fun xs => [witnessHash xs, witnessHash (0x55 :: xs)]
+    let hx := leafHash H2 [0x10]
+    let hy := leafHash H2 [0x20]
+    let rShift := H2 (0x01 :: (hx ++ [0xFF] ++ hy))
+    let rEmpty := H2 (0x01 :: hx)
     verifyConsistency witnessHash (fun b => [b]) 0 7 (witnessHash [])
       (mth witnessHash (fun b => [b]) witnessLeaves7) [] = false ∧
     verifyConsistency witnessHash (fun b => [b]) 7 6
@@ -1611,7 +1662,11 @@ private example :
       (mth witnessHash (fun b => [b]) witnessLeaves7)
       (mth witnessHash (fun b => [b]) witnessLeaves7) [0] = false ∧
     verifyConsistency (fun _ : List UInt8 => ([0x00, 0x00] : List UInt8)) id 1 2
-      [0x00, 0x00] [0x00, 0x00] [[0x00]] = false := by
+      [0x00, 0x00] [0x00, 0x00] [[0x00]] = false ∧
+    evalConsistency H2 id 1 2 true [] [hx] = some ([], rEmpty) ∧
+    verifyConsistency H2 id 1 2 [] rEmpty [hx] = false ∧
+    evalConsistency H2 id 1 2 true (hx ++ [0xFF]) [hy] = some (hx ++ [0xFF], rShift) ∧
+    verifyConsistency H2 id 1 2 (hx ++ [0xFF]) rShift [hy] = false := by
   decide
 
 -- Spec-compliant `c2sp.org/tlog-tiles` partial tiles and multi-level root reconstruction:

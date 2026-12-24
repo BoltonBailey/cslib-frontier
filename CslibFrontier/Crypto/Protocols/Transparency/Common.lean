@@ -794,7 +794,7 @@ theorem extractTwoInclusionCollision_spec {D : Type} [DecidableEq D] {H : List U
   unfold verifyInclusion at h1 h2
   by_cases hle : size ≤ index
   · simp [hle] at h1
-  · simp only [hle, ↓reduceIte, beq_iff_eq] at h1 h2
+  · simp only [hle, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at h1 h2
     refine stickyCollisionFold_spec
       (fun (a : ℕ × ℕ) d₁ d₂ elems => ∃ p₁ p₂ r, p₁.zip p₂ = elems ∧
         foldInclusion H toBytes a.1 a.2 d₁ p₁ = some r ∧
@@ -837,7 +837,7 @@ theorem extractTwoInclusionCollision_spec {D : Type} [DecidableEq D] {H : List U
       (fun a _ _ _ hw₁ hw₂ hne' =>
         taggedNodeInput_ne_of_digest_ne hpair 0x01 (a.1 % 2 = 1 ∨ a.1 = a.2) hw₁ hw₂ hne')
       (leafHashInput_injective.ne hne)
-      ⟨proof₁, proof₂, root, rfl, h1, h2⟩
+      ⟨proof₁, proof₂, root, rfl, h1.2, h2.2⟩
 
 /-- `extractTwoInclusionCollision` is computable in polynomial time whenever `H` and `toBytes` are
 computable in polynomial time and `H`'s encoded digests are polynomially bounded in `encParam d`. -/

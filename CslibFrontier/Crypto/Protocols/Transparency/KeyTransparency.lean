@@ -576,11 +576,12 @@ enc_structure encKTLookupReceipt (D : Type) (encD : D ↪ List Bool)
       receipt.prefixSiblings receipt.epochTreeRoot
 
 /-- **Completeness of Key Transparency lookup receipts (inclusion and non-inclusion)**: given a
-valid VRF evaluation `(vrfIndex, vrfProof)` of length `depth` and any `epoch < epochs.length`,
-`ktBuildLookupReceipt` passes `ktVerifyLookup` for `ptLookup depth epochs[epoch] vrfIndex` against
-`ktLogRoot H toBytes depth epochs`. -/
+constant-serialized-length hash `H`, a valid VRF evaluation `(vrfIndex, vrfProof)` of length
+`depth`, and any `epoch < epochs.length`, `ktBuildLookupReceipt` passes `ktVerifyLookup` for
+`ptLookup depth epochs[epoch] vrfIndex` against `ktLogRoot H toBytes depth epochs`. -/
 theorem ktVerifyLookup_ktBuildLookupReceipt {D PK VRFProof : Type} [DecidableEq D]
-    (H : List UInt8 → D) (toBytes : D → List UInt8) (depth : ℕ)
+    (H : List UInt8 → D) (toBytes : D → List UInt8)
+    (hHlen : ∃ ℓ, ∀ x, (toBytes (H x)).length = ℓ) (depth : ℕ)
     (vrfVerify : PK → List UInt8 → List Bool → VRFProof → Bool)
     (vrfPK : PK) (label : List UInt8) (epochs : List SparsePrefixTree)
     {epoch : ℕ} (he : epoch < epochs.length)
@@ -591,7 +592,7 @@ theorem ktVerifyLookup_ktBuildLookupReceipt {D PK VRFProof : Type} [DecidableEq 
       (ktLogRoot H toBytes depth epochs) (ptLookup depth epochs[epoch] vrfIndex)
       (ktBuildLookupReceipt H toBytes depth epochs epoch vrfIndex vrfProof) = true := by
   have hget : epochs.getD epoch .empty = epochs[epoch] := List.getD_eq_getElem epochs .empty he
-  have hinc := verifyInclusion_inclusionProof H toBytes (ktEpochRoots H toBytes depth epochs)
+  have hinc := verifyInclusion_inclusionProof H toBytes hHlen (ktEpochRoots H toBytes depth epochs)
     (index := epoch) (by simpa [ktEpochRoots] using he)
   simp only [ktEpochRoots, List.length_map, List.getElem_map] at hinc
   have hpre := verifyPrefixProof_ptProof H toBytes depth epochs[epoch] vrfIndex hlen
@@ -1077,14 +1078,15 @@ theorem ktDLEQVRF_adaptive_wrongIndex_soundness_rom_le {q : ℕ} {G C : Type} [A
   exact (NNReal.coe_le_coe.mpr hmono).trans
     (dleqVRF_adaptive_honestKey_wrongOutput_soundness_rom_le hg sk hA)
 
-/-- **Word-level `DLEQVRF` Key Transparency completeness**: evaluating `DLEQVRF.dleqVRFEval` on an
-encoded group input `F.encode d u`, deriving
-`vrfIndex := dleqKTIndex indexHash depth evalOut.output`,
-and building a `ktBuildLookupReceipt` at `epoch < epochs.length` simultaneously passes
-`DLEQVRF.dleqVRFVerify`, `TLog.verifyInclusion`, and `verifyPrefixProof` with probability `1`. -/
+/-- **Word-level `DLEQVRF` Key Transparency completeness**: under a constant-serialized-length
+hash `H`, evaluating `DLEQVRF.dleqVRFEval` on an encoded group input `F.encode d u`, deriving
+`vrfIndex := dleqKTIndex indexHash depth evalOut.output`, and building a `ktBuildLookupReceipt`
+at `epoch < epochs.length` simultaneously passes `DLEQVRF.dleqVRFVerify`, `TLog.verifyInclusion`,
+and `verifyPrefixProof` with probability `1`. -/
 theorem dleqVRF_kt_word_complete {D : Type} [DecidableEq D]
     (F : PrimeOrderGroupFamily) (chalLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
     (H : List UInt8 → D) (toBytes : D → List UInt8)
+    (hHlen : ∃ ℓ, ∀ x, (toBytes (H x)).length = ℓ)
     (indexHash : List Bool → List Bool) (depth : ℕ)
     (sk : ℕ) (u : F.Carrier d) (epochs : List SparsePrefixTree)
     {epoch : ℕ} (he : epoch < epochs.length) (cache : List (List Bool × List Bool)) :
@@ -1109,7 +1111,7 @@ theorem dleqVRF_kt_word_complete {D : Type} [DecidableEq D]
         (toBytes (ptRoot H toBytes depth epochs[epoch]))
         (inclusionProof H toBytes (ktEpochRoots H toBytes depth epochs) epoch)
         (ktLogRoot H toBytes depth epochs) = true := fun _ => by
-    have h := verifyInclusion_inclusionProof H toBytes (ktEpochRoots H toBytes depth epochs)
+    have h := verifyInclusion_inclusionProof H toBytes hHlen (ktEpochRoots H toBytes depth epochs)
       (index := epoch) (by simpa [ktEpochRoots] using he)
     simpa only [ktEpochRoots, List.length_map, List.getElem_map, ktLogRoot] using h
   have hpre : ∀ (evalOut : DLEQVRFEvalOutput),

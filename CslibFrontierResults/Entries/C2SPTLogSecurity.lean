@@ -49,7 +49,9 @@ register_result "c2sp-tlog-inclusion-forgery-crhf" where
     (isPPTOn_inclusionForgerToCollisionFinder) whenever H and toBytes are ComputableInPolyTime \
     and H's encoded digests are polynomially bounded in (encParam d).length. (3) Assumption: \
     standard CollisionResistantForOn on a domain valid eventually containing all byte-aligned \
-    words encUInt8List xs, plus per-parameter DigestPairInjective (byteHash H d) toBytes. \
+    words encUInt8List xs, plus per-parameter DigestPairInjective (byteHash H d) toBytes (with \
+    verifyInclusion checking that every proof digest matches (toBytes root).length, mirroring \
+    RFC 6962 / RFC 9162 fixed-width hash nodes and merkleVerify). \
     (4) Digest-type scope and limitations: DigestPairInjective.of_fixed_length holds whenever \
     toBytes is injective and H d has parameter-dependent fixed serialized byte length \
     (∀ d, ∃ ℓ, ∀ x, (toBytes (H d x)).length = ℓ), so \
@@ -93,7 +95,7 @@ register_result "c2sp-tlog-consistency-equivocation-crhf" where
     ComputableInPolyTime and H's encoded digests are polynomially bounded in (encParam d).length. \
     (3) Assumption: standard CollisionResistantForOn on a domain valid eventually containing all \
     byte-aligned words encUInt8List xs, plus per-parameter DigestPairInjective (byteHash H d) \
-    toBytes (with verifyConsistency checking that every proof digest matches \
+    toBytes (with verifyConsistency checking that firstRoot and every proof digest match \
     (toBytes secondRoot).length, mirroring RFC 6962 / RFC 9162 fixed-width hash nodes and \
     merkleVerify). (4) Digest-type scope \
     and limitations: DigestPairInjective.of_fixed_length enables \

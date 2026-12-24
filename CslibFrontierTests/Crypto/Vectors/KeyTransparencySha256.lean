@@ -66,6 +66,9 @@ open Cslib.Crypto Cslib.Crypto.Protocols.TLog Cslib.Crypto.Protocols.Transparenc
 private def sha256UInt8 (xs : List UInt8) : List UInt8 :=
   (SHA2.sha256Bytes (xs.map fun b => ⟨b.toNat, b.toBitVec.isLt⟩)).map fun b => UInt8.ofNat b.val
 
+private theorem length_sha256UInt8 (xs : List UInt8) : (sha256UInt8 xs).length = 32 := by
+  simp only [sha256UInt8, List.length_map, SHA2.length_sha256Bytes]
+
 private def d32 (n : ℕ) : List UInt8 :=
   (List.range 32).map fun i => UInt8.ofNat ((n >>> (8 * (31 - i))) % 256)
 
@@ -575,7 +578,7 @@ private theorem verifyInc_ep {i : ℕ} (hi : i < 4) {p : List (List UInt8)}
     (hp : inclusionProof sha256UInt8 id [ep0RootExp, ep1RootExp, ep2RootExp, ep3RootExp] i = p) :
     verifyInclusion sha256UInt8 id i 4
       ([ep0RootExp, ep1RootExp, ep2RootExp, ep3RootExp][i]'hi) p logRoot4Exp = true := by
-  have h := verifyInclusion_inclusionProof sha256UInt8 id
+  have h := verifyInclusion_inclusionProof sha256UInt8 id ⟨32, length_sha256UInt8⟩
     [ep0RootExp, ep1RootExp, ep2RootExp, ep3RootExp] (index := i) hi
   rw [hp, show mth sha256UInt8 id [ep0RootExp, ep1RootExp, ep2RootExp, ep3RootExp] =
     logRoot4Exp from by rw [← ktEpochRoots_eq]; exact ktLogRoot_ep4] at h
