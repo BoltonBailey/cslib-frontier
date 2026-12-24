@@ -13,7 +13,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.StackRun
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -266,7 +265,7 @@ private theorem wCandStep_ok (toks : List WireTok) (cap : ℕ) {C V P Y : ℕ}
 private theorem wCandStep_inl_polyTime :
     ComputableInPolyTime
       (fun q : ((List WireTok × ℕ) × List WCandCmd × List (List ℕ)) × ℕ × ℕ × ℕ =>
-        wCandStep q.1.1.1 q.1.1.2 (.inl q.2 :: q.1.2.1.tail, q.1.2.2))
+        wCandStep q.1.1.1 q.1.1.2 (.inl q.2 :: q.1.2.1, q.1.2.2))
       (encProd (encProd (encProd (encList eWireTok) encUnary)
         (encStackPair eWCandCmd (encList encNat))) (encProd encUnary (encProd encNat encNat)))
       (encStackPair eWCandCmd (encList encNat)) := by
@@ -277,7 +276,7 @@ private theorem wCandStep_inl_polyTime :
     (listGetElem?_binary_with (by polytime) (unary_to_binary.comp (by polytime))) (by polytime)
     (wireTok_cases_polyTime (encIn := encProd encP eWireTok) (t := Prod.snd)
       (F := fun q t => wCandTok q.1.1.1.1 q.1.1.1.2 q.1.2.1 q.1.2.2.1 q.1.2.2.2
-        q.1.1.2.1.tail q.1.1.2.2 t) (by polytime) ?_ ?_ ?_ ?_ ?_)).of_enc_eq fun _ => rfl
+        q.1.1.2.1 q.1.1.2.2 t) (by polytime) ?_ ?_ ?_ ?_ ?_)).of_enc_eq fun _ => rfl
   all_goals simp only [wCandTok, WireExpr.cands, List.getD_eq_getElem?_getD]
   on_goal 5 =>
     exact prod (by polytime) (cons' (listTakeWithInput (listAppend'
@@ -293,57 +292,48 @@ private theorem wCandStep_polyTime :
   let encS :=
     encProd (encProd (encList eWireTok) encUnary) (encStackPair eWCandCmd (encList encNat))
   let encOut := encStackPair eWCandCmd (encList encNat)
-  refine (optionElimWithInput (encA := encS) (encB := eWCandCmd) (encC := encOut)
-    (value := fun q : (List WireTok × ℕ) × List WCandCmd × List (List ℕ) => q.2.1.head?)
-    (fallback := fun q => ([], q.2.2))
-    (body := fun q c => wCandStep q.1.1 q.1.2 (c :: q.2.1.tail, q.2.2))
-    (by polytime) (by polytime) ?_).of_enc_eq fun ⟨_, cs, _⟩ => by cases cs <;> rfl
-  let encSC := encProd encS eWCandCmd
-  refine (sumElimWithInput (eg := encSC) (ed := encOut) (value := fun p => p.2)
-    (left := fun p c => wCandStep p.1.1.1 p.1.1.2 (.inl c :: p.1.2.1.tail, p.1.2.2))
-    (right := fun p c => wCandStep p.1.1.1 p.1.1.2 (.inr c :: p.1.2.1.tail, p.1.2.2))
-    (by polytime) ?_ ?_).of_enc_eq fun ⟨_, c⟩ => by cases c <;> rfl
-  · exact wCandStep_inl_polyTime.comp (((fst _ _).comp (fst _ _)).prod (snd _ _))
-  let encR := encProd encSC (encSum (encProd encNat encNat)
+  refine sumStackStep_polyTime (fun p : List WireTok × ℕ => wCandStep p.1 p.2) (fun _ _ => rfl)
+    wCandStep_inl_polyTime ?_
+  let encR := encProd encS (encSum (encProd encNat encNat)
     (encSum (encProd encUnary encNat) encUnit))
   refine (sumElimWithInput (eg := encR) (ed := encOut) (value := fun p => p.2)
-    (left := fun p c => wCandStep p.1.1.1.1 p.1.1.1.2 (.inr (.inl c) :: p.1.1.2.1.tail, p.1.1.2.2))
-    (right := fun p c => wCandStep p.1.1.1.1 p.1.1.1.2 (.inr (.inr c) :: p.1.1.2.1.tail, p.1.1.2.2))
+    (left := fun p c => wCandStep p.1.1.1 p.1.1.2 (.inr (.inl c) :: p.1.2.1, p.1.2.2))
+    (right := fun p c => wCandStep p.1.1.1 p.1.1.2 (.inr (.inr c) :: p.1.2.1, p.1.2.2))
     (by polytime) ?_ ?_).of_enc_eq fun ⟨_, c⟩ => by cases c <;> rfl
   · -- `.inr (.inl (R, s))`: map `(· * R + s)` over the top list
     exact (optionElimWithInput (encA := encProd encR (encProd encNat encNat))
       (encB := encList encNat) (encC := encOut)
-      (value := fun p => p.1.1.1.2.2.head?)
-      (fallback := fun p => (p.1.1.1.2.1.tail, []))
-      (body := fun p xs => (p.1.1.1.2.1.tail,
-        (xs.map (· * p.2.1 + p.2.2)).take p.1.1.1.1.2 :: p.1.1.1.2.2.tail))
+      (value := fun p => p.1.1.2.2.head?)
+      (fallback := fun p => (p.1.1.2.1, []))
+      (body := fun p xs => (p.1.1.2.1,
+        (xs.map (· * p.2.1 + p.2.2)).take p.1.1.1.2 :: p.1.1.2.2.tail))
       (by polytime) (by polytime) (by polytime)).of_enc_eq
-      fun ⟨⟨⟨⟨_, _, vs⟩, _⟩, _⟩, _⟩ => by cases vs <;> rfl
+      fun ⟨⟨⟨_, _, vs⟩, _⟩, _⟩ => by cases vs <;> rfl
   let encT := encProd encR (encSum (encProd encUnary encNat) encUnit)
   refine (sumElimWithInput (eg := encT) (ed := encOut) (value := fun p => p.2)
     (left := fun p c =>
-      wCandStep p.1.1.1.1.1 p.1.1.1.1.2 (.inr (.inr (.inl c)) :: p.1.1.1.2.1.tail, p.1.1.1.2.2))
+      wCandStep p.1.1.1.1 p.1.1.1.2 (.inr (.inr (.inl c)) :: p.1.1.2.1, p.1.1.2.2))
     (right := fun p c =>
-      wCandStep p.1.1.1.1.1 p.1.1.1.1.2 (.inr (.inr (.inr c)) :: p.1.1.1.2.1.tail, p.1.1.1.2.2))
+      wCandStep p.1.1.1.1 p.1.1.1.2 (.inr (.inr (.inr c)) :: p.1.1.2.1, p.1.1.2.2))
     (by polytime) ?_ ?_).of_enc_eq fun ⟨_, c⟩ => by cases c <;> rfl
   · -- `.inr (.inr (.inl (pos, n)))`: expand each entry of the top list
     exact (optionElimWithInput (encA := encProd encT (encProd encUnary encNat))
       (encB := encList encNat) (encC := encOut)
-      (value := fun p => p.1.1.1.1.2.2.head?)
-      (fallback := fun p => (p.1.1.1.1.2.1.tail, []))
-      (body := fun p zs => (((zs.take p.1.1.1.1.1.2).flatMap fun z =>
-          [(.inl (p.2.1, z, p.2.2) : WCandCmd), .inr (.inr (.inr ()))]) ++ p.1.1.1.1.2.1.tail,
-        [] :: p.1.1.1.1.2.2.tail))
+      (value := fun p => p.1.1.1.2.2.head?)
+      (fallback := fun p => (p.1.1.1.2.1, []))
+      (body := fun p zs => (((zs.take p.1.1.1.1.2).flatMap fun z =>
+          [(.inl (p.2.1, z, p.2.2) : WCandCmd), .inr (.inr (.inr ()))]) ++ p.1.1.1.2.1,
+        [] :: p.1.1.1.2.2.tail))
       (by polytime) (by polytime) (by polytime)).of_enc_eq
-      fun ⟨⟨⟨⟨⟨_, _, vs⟩, _⟩, _⟩, _⟩, _⟩ => by cases vs <;> rfl
+      fun ⟨⟨⟨⟨_, _, vs⟩, _⟩, _⟩, _⟩ => by cases vs <;> rfl
   · -- `.inr (.inr (.inr ()))`: append the top list to the one below it
     exact (optionElimWithInput (encA := encProd encT encUnit) (encB := encList encNat)
-      (encC := encOut) (value := fun p => p.1.1.1.1.2.2.tail.head?)
-      (fallback := fun p => (p.1.1.1.1.2.1.tail, p.1.1.1.1.2.2))
-      (body := fun p l => (p.1.1.1.1.2.1.tail,
-        (l ++ p.1.1.1.1.2.2.headD []).take p.1.1.1.1.1.2 :: p.1.1.1.1.2.2.tail.tail))
+      (encC := encOut) (value := fun p => p.1.1.1.2.2.tail.head?)
+      (fallback := fun p => (p.1.1.1.2.1, p.1.1.1.2.2))
+      (body := fun p l => (p.1.1.1.2.1,
+        (l ++ p.1.1.1.2.2.headD []).take p.1.1.1.1.2 :: p.1.1.1.2.2.tail.tail))
       (by polytime) (by polytime) (by polytime)).of_enc_eq
-      fun ⟨⟨⟨⟨⟨_, _, vs⟩, _⟩, _⟩, _⟩, _⟩ => by rcases vs with _ | ⟨_, _ | _⟩ <;> rfl
+      fun ⟨⟨⟨⟨_, _, vs⟩, _⟩, _⟩, _⟩ => by rcases vs with _ | ⟨_, _ | _⟩ <;> rfl
 
 private theorem wCandRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {toks : γ → List WireTok} {cap y n : γ → ℕ}

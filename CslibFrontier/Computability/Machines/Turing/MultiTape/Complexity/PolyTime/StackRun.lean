@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time stack machines
@@ -26,7 +27,8 @@ commands that each append to the list on top of the value stack appends their co
 If every step raises the depth bounds and the entry bounds by polynomial amounts, then a run of a
 unary number of steps, read off at the top of the value stack, is polynomial-time
 (`boundedStackRun_polyTime`). `stackRun_polyTime` specializes this to runs of three steps per
-token over a token list, starting from one command.
+token over a token list, starting from one command. A step whose commands form a sum is
+polynomial-time if each kind of command is handled in polynomial time (`sumStackStep_polyTime`).
 
 Main's explicit-stack evaluator `Cslib.Algorithms.StackRecursion.Scheme` bounds a run through a
 derivation of its root (`Cslib.Algorithms.StackRecursion.Scheme.certificate_le`). The runs here must
@@ -46,6 +48,8 @@ be polynomial-time on every input, including token lists that encode no tree, so
 * `Turing.MultiTapeTM.stackRun_flatMap`: the step count of a run of command blocks.
 * `Turing.MultiTapeTM.ComputableInPolyTime.boundedStackRun_polyTime`,
   `Turing.MultiTapeTM.ComputableInPolyTime.stackRun_polyTime`: bounded runs are polynomial-time.
+* `Turing.MultiTapeTM.ComputableInPolyTime.sumStackStep_polyTime`: a step is polynomial-time if
+  each kind of command on top is.
 -/
 
 public section
@@ -350,6 +354,42 @@ theorem stackRun_polyTime {Tok Cmd Val : Type} (encTok : Tok ↪ List Bool)
     simpa only [one_mul] using cmdLength hc
   · intro _ B v hv
     simpa only [one_mul] using valLength hv
+
+/-- A step on states whose commands lie in a sum `C₁ ⊕ C₂` is polynomial-time if it idles on an
+empty command stack and is polynomial-time on states with a `.inl` command and with a `.inr`
+command on top, as a function of the parameter, the remaining commands, the values and the
+command on top. -/
+theorem sumStackStep_polyTime {Par C₁ C₂ Val : Type} {encPar : Par ↪ List Bool}
+    {enc₁ : C₁ ↪ List Bool} {enc₂ : C₂ ↪ List Bool} {encVal : Val ↪ List Bool}
+    (step : Par → List (C₁ ⊕ C₂) × List Val → List (C₁ ⊕ C₂) × List Val)
+    (idle : ∀ p vs, step p ([], vs) = ([], vs))
+    (hl : ComputableInPolyTime (fun q : (Par × List (C₁ ⊕ C₂) × List Val) × C₁ =>
+        step q.1.1 (.inl q.2 :: q.1.2.1, q.1.2.2))
+      (encProd (encProd encPar (encStackPair (encSum enc₁ enc₂) encVal)) enc₁)
+      (encStackPair (encSum enc₁ enc₂) encVal))
+    (hr : ComputableInPolyTime (fun q : (Par × List (C₁ ⊕ C₂) × List Val) × C₂ =>
+        step q.1.1 (.inr q.2 :: q.1.2.1, q.1.2.2))
+      (encProd (encProd encPar (encStackPair (encSum enc₁ enc₂) encVal)) enc₂)
+      (encStackPair (encSum enc₁ enc₂) encVal)) :
+    ComputableInPolyTime (fun q : Par × List (C₁ ⊕ C₂) × List Val => step q.1 q.2)
+      (encProd encPar (encStackPair (encSum enc₁ enc₂) encVal))
+      (encStackPair (encSum enc₁ enc₂) encVal) := by
+  refine (optionElimWithInput (encB := encSum enc₁ enc₂)
+    (encC := encStackPair (encSum enc₁ enc₂) encVal)
+    (value := fun q : Par × List (C₁ ⊕ C₂) × List Val => q.2.1.head?)
+    (fallback := fun q => ([], q.2.2)) (body := fun q c => step q.1 (c :: q.2.1.tail, q.2.2))
+    (by polytime) (by polytime) ?_).of_enc_eq fun ⟨_, cs, _⟩ => by cases cs <;> simp [idle]
+  have hpop : ComputableInPolyTime
+      (fun p : (Par × List (C₁ ⊕ C₂) × List Val) × (C₁ ⊕ C₂) => (p.1.1, p.1.2.1.tail, p.1.2.2))
+      (encProd (encProd encPar (encStackPair (encSum enc₁ enc₂) encVal)) (encSum enc₁ enc₂))
+      (encProd encPar (encStackPair (encSum enc₁ enc₂) encVal)) := by
+    polytime
+  exact (sumElimWithInput (value := fun p => p.2)
+    (left := fun p c => step p.1.1 (.inl c :: p.1.2.1.tail, p.1.2.2))
+    (right := fun p c => step p.1.1 (.inr c :: p.1.2.1.tail, p.1.2.2)) (snd _ _)
+    (hl.comp ((hpop.comp (fst _ _)).prod (snd _ _)))
+    (hr.comp ((hpop.comp (fst _ _)).prod (snd _ _)))).of_enc_eq fun ⟨_, c⟩ => by
+    cases c <;> rfl
 
 end ComputableInPolyTime
 

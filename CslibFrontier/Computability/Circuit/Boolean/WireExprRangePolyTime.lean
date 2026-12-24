@@ -13,7 +13,6 @@ import CslibFrontier.Computability.Circuit.Boolean.WireExprSupportPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.StackRun
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.PrefixDrop
@@ -61,7 +60,7 @@ namespace Cslib.Circuits.Boolean
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
 attribute [local fun_prop] unary_add' binary_add' binary_sub' binary_mul' binary_div' binary_lt'
-  binary_le' binary_max' binary_min' intervalUnion_polyTime shiftInterval_polyTime
+  binary_le' binary_max' binary_min' shiftUnionTop_polyTime
 
 /-! ### The range machine -/
 
@@ -178,44 +177,35 @@ private theorem wRangeStep_polyTime :
       (encStackPair eWRangeCmd encNat) := by
   let encS := encProd (encList eWireTok) (encStackPair eWRangeCmd encNat)
   let encOut := encStackPair eWRangeCmd encNat
-  refine (optionElimWithInput (encA := encS) (encB := eWRangeCmd) (encC := encOut)
-    (value := fun q : List WireTok × List WRangeCmd × List ℕ => q.2.1.head?)
-    (fallback := fun q => ([], q.2.2))
-    (body := fun q c => wRangeStep q.1 (c :: q.2.1.tail, q.2.2))
-    (by polytime) (by polytime) ?_).of_enc_eq fun ⟨_, cs, _⟩ => by cases cs <;> rfl
-  let encSC := encProd encS eWRangeCmd
-  refine (sumElimWithInput (eg := encSC) (ed := encOut) (value := fun p => p.2)
-    (left := fun p c => wRangeStep p.1.1 (.inl c :: p.1.2.1.tail, p.1.2.2))
-    (right := fun p c => wRangeStep p.1.1 (.inr c :: p.1.2.1.tail, p.1.2.2))
-    (by polytime) ?_ ?_).of_enc_eq fun ⟨_, c⟩ => by cases c <;> rfl
+  refine sumStackStep_polyTime wRangeStep (fun _ _ => rfl) ?_ ?_
   · -- `.inl (pos, n)`: read the token at `pos`, then dispatch on it
-    let encP := encProd encSC (encProd encUnary encNat)
+    let encP := encProd encS (encProd encUnary encNat)
     refine (optionElimWithInput (encA := encP) (encB := eWireTok) (encC := encOut)
       (listGetElem?_binary_with (by polytime) (unary_to_binary.comp (by polytime))) (by polytime)
       (wireTok_cases_polyTime (encIn := encProd encP eWireTok) (t := Prod.snd)
-        (F := fun q t => wRangeTok q.1.2.1 q.1.2.2 q.1.1.1.2.1.tail q.1.1.1.2.2 t) (by polytime)
+        (F := fun q t => wRangeTok q.1.2.1 q.1.2.2 q.1.1.2.1 q.1.1.2.2 t) (by polytime)
         ?_ ?_ ?_ ?_ ?_)).of_enc_eq fun _ => rfl
     all_goals polytime [wRangeTok, WireExpr.rangeBound]
-  · let encR := encProd encSC (encSum encUnary encBool)
+  · let encR := encProd encS (encSum encUnary encBool)
     refine (sumElimWithInput (eg := encR) (ed := encOut) (value := fun p => p.2)
-      (left := fun p pos => wRangeStep p.1.1.1 (.inr (.inl pos) :: p.1.1.2.1.tail, p.1.1.2.2))
-      (right := fun p b => wRangeStep p.1.1.1 (.inr (.inr b) :: p.1.1.2.1.tail, p.1.1.2.2))
+      (left := fun p pos => wRangeStep p.1.1 (.inr (.inl pos) :: p.1.2.1, p.1.2.2))
+      (right := fun p b => wRangeStep p.1.1 (.inr (.inr b) :: p.1.2.1, p.1.2.2))
       (by polytime) ?_ ?_).of_enc_eq fun ⟨_, c⟩ => by cases c <;> rfl
     · -- `.inr (.inl pos)`: bound the subtree at `pos` below the top value
       exact (optionElimWithInput (encA := encProd encR encUnary) (encB := encNat) (encC := encOut)
-        (value := fun p => p.1.1.1.2.2.head?)
-        (fallback := fun p => (p.1.1.1.2.1.tail, []))
-        (body := fun p v => (.inl (p.2, v) :: p.1.1.1.2.1.tail, p.1.1.1.2.2.tail))
-        (by polytime) (by polytime) (by polytime)).of_enc_eq fun ⟨⟨⟨⟨_, _, vs⟩, _⟩, _⟩, _⟩ => by
+        (value := fun p => p.1.1.2.2.head?)
+        (fallback := fun p => (p.1.1.2.1, []))
+        (body := fun p v => (.inl (p.2, v) :: p.1.1.2.1, p.1.1.2.2.tail))
+        (by polytime) (by polytime) (by polytime)).of_enc_eq fun ⟨⟨⟨_, _, vs⟩, _⟩, _⟩ => by
         cases vs <;> rfl
     · -- `.inr (.inr b)`: combine the top two values
       exact (optionElimWithInput (encA := encProd encR encBool) (encB := encNat) (encC := encOut)
-        (value := fun p => p.1.1.1.2.2.tail.head?)
-        (fallback := fun p => (p.1.1.1.2.1.tail, p.1.1.1.2.2))
+        (value := fun p => p.1.1.2.2.tail.head?)
+        (fallback := fun p => (p.1.1.2.1, p.1.1.2.2))
         (body := fun p v =>
-          (p.1.1.1.2.1.tail, wRangeCombine p.2 v (p.1.1.1.2.2.headD 0) :: p.1.1.1.2.2.tail.tail))
+          (p.1.1.2.1, wRangeCombine p.2 v (p.1.1.2.2.headD 0) :: p.1.1.2.2.tail.tail))
         (by polytime) (by polytime) (by polytime [wRangeCombine])).of_enc_eq
-        fun ⟨⟨⟨⟨_, _, vs⟩, _⟩, _⟩, _⟩ => by rcases vs with _ | ⟨_, _ | _⟩ <;> rfl
+        fun ⟨⟨⟨_, _, vs⟩, _⟩, _⟩ => by rcases vs with _ | ⟨_, _ | _⟩ <;> rfl
 
 /-- `wRangeRun` is polynomial-time in the tokens, the unary start position and the binary
 input. -/
@@ -315,8 +305,8 @@ theorem wireRangeBound_size_le (f : WireExpr) (n : ℕ) :
 /-! ### The image machine -/
 
 /-- Command of the image machine: `.inl (pos, m)` takes the image of `[lo, hi)` under the subtree
-at token `pos` with inputs below `m`, and `.inr c` replaces the top two intervals `r₁` (below)
-and `r₂` (on top) by `intervalUnion r₁ (shiftInterval c r₂)`. -/
+at token `pos` with inputs below `m`, and `.inr c` combines the top two intervals by
+`shiftUnionTop c`. -/
 private abbrev WImgCmd := (ℕ × ℕ) ⊕ ℕ
 
 /-- Encoding of `WImgCmd`: token positions in unary, inputs and shifts in binary. -/
@@ -375,8 +365,7 @@ private def wImgStep (toks : List WireTok) (lo hi : ℕ) :
   | ([], vs) => ([], vs)
   | (.inl (pos, m) :: cs, vs) =>
     toks[pos]?.elim (cs, wImgAll m lo hi :: vs) (wImgTok toks lo hi pos m cs vs)
-  | (.inr c :: cs, r₂ :: r₁ :: vs) => (cs, intervalUnion r₁ (shiftInterval c r₂) :: vs)
-  | (.inr _ :: cs, vs) => (cs, vs)
+  | (.inr c :: cs, vs) => (cs, shiftUnionTop c vs)
 
 /-- Positions are at most `P`, and inputs and shifts have bit size at most `B`. -/
 private def wImgCmdOk (P B : ℕ) : WImgCmd → Prop
@@ -425,12 +414,7 @@ private theorem wImgStep_ok (toks : List WireTok) (lo hi : ℕ) {C V P B : ℕ}
             hrest hvs'
         · exact pushAll
       | comp _ | table _ => exact pushAll
-  · exact StackBounds.binVal (fun r₁ r₂ => intervalUnion r₁ (shiftInterval c r₂))
-      (fun l => wImgStep toks lo hi (.inr c :: rest, l)) hC (Nat.le_add_right ..) hV hrest hvs
-      hvs' fun r₁ r₂ h₁ h₂ => by
-        have := size_intervalUnion_le r₁ (shiftInterval c r₂)
-        have := size_shiftInterval_le c r₂
-        exact ⟨by omega, by omega⟩
+  · exact stackBounds_shiftUnionTop hC (Nat.le_add_right ..) hV hrest hvs (by omega) (by omega)
 
 private theorem wImgDigits_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {R m lo hi rb : γ → ℕ} {t : γ → WireTok}
@@ -454,24 +438,16 @@ private theorem wImgStep_polyTime :
   let encS := encProd (encProd (encList eWireTok) (encProd encNat encNat))
     (encStackPair eWImgCmd (encProd encNat encNat))
   let encOut := encStackPair eWImgCmd (encProd encNat encNat)
-  refine (optionElimWithInput (encA := encS) (encB := eWImgCmd) (encC := encOut)
-    (value := fun q : (List WireTok × ℕ × ℕ) × List WImgCmd × List (ℕ × ℕ) => q.2.1.head?)
-    (fallback := fun q => ([], q.2.2))
-    (body := fun q c => wImgStep q.1.1 q.1.2.1 q.1.2.2 (c :: q.2.1.tail, q.2.2))
-    (by polytime) (by polytime) ?_).of_enc_eq fun ⟨_, cs, _⟩ => by cases cs <;> rfl
-  let encSC := encProd encS eWImgCmd
-  refine (sumElimWithInput (eg := encSC) (ed := encOut) (value := fun p => p.2)
-    (left := fun p c => wImgStep p.1.1.1 p.1.1.2.1 p.1.1.2.2 (.inl c :: p.1.2.1.tail, p.1.2.2))
-    (right := fun p c => wImgStep p.1.1.1 p.1.1.2.1 p.1.1.2.2 (.inr c :: p.1.2.1.tail, p.1.2.2))
-    (by polytime) ?_ ?_).of_enc_eq fun ⟨_, c⟩ => by cases c <;> rfl
+  refine sumStackStep_polyTime (fun p : List WireTok × ℕ × ℕ => wImgStep p.1 p.2.1 p.2.2)
+    (fun _ _ => rfl) ?_ ?_
   · -- `.inl (pos, m)`: read the token at `pos`, then dispatch on it
-    let encP := encProd encSC (encProd encUnary encNat)
+    let encP := encProd encS (encProd encUnary encNat)
     refine (optionElimWithInput (encA := encP) (encB := eWireTok) (encC := encOut)
       (listGetElem?_binary_with (by polytime) (unary_to_binary.comp (by polytime)))
       (by polytime [wImgAll])
       (wireTok_cases_polyTime (encIn := encProd encP eWireTok) (t := Prod.snd)
-        (F := fun q t => wImgTok q.1.1.1.1.1 q.1.1.1.1.2.1 q.1.1.1.1.2.2 q.1.2.1 q.1.2.2
-          q.1.1.1.2.1.tail q.1.1.1.2.2 t) (by polytime) ?_ ?_ ?_ ?_ ?_)).of_enc_eq fun _ => rfl
+        (F := fun q t => wImgTok q.1.1.1.1 q.1.1.1.2.1 q.1.1.1.2.2 q.1.2.1 q.1.2.2
+          q.1.1.2.1 q.1.1.2.2 t) (by polytime) ?_ ?_ ?_ ?_ ?_)).of_enc_eq fun _ => rfl
     · polytime [wImgTok, WireExpr.inputImage]
     · -- `digits`: read the next token, and run the range machine on the low part
       simp only [wImgTok]
@@ -482,14 +458,7 @@ private theorem wImgStep_polyTime :
           (wRangeRun_polyTime (by polytime) (by polytime) (by polytime)) (by polytime)))
         (by polytime))
     all_goals polytime [wImgTok, wImgAll]
-  · -- `.inr c`: shift the top interval by `c` and take its union with the one below
-    exact (optionElimWithInput (encA := encProd encSC encNat) (encB := encProd encNat encNat)
-      (encC := encOut) (value := fun p => p.1.1.2.2.tail.head?)
-      (fallback := fun p => (p.1.1.2.1.tail, p.1.1.2.2))
-      (body := fun p r => (p.1.1.2.1.tail,
-        intervalUnion r (shiftInterval p.2 (p.1.1.2.2.headD (0, 0))) :: p.1.1.2.2.tail.tail))
-      (by polytime) (by polytime) (by polytime)).of_enc_eq
-      fun ⟨⟨⟨_, _, vs⟩, _⟩, _⟩ => by rcases vs with _ | ⟨_, _ | _⟩ <;> rfl
+  · polytime [wImgStep]
 
 /-- `WireExpr.inputImage` of the tokens from `pos`, computed in `3 * toks.length` steps of the
 image machine (`(0, 0)` if the value stack is empty). -/
@@ -557,7 +526,8 @@ private theorem wImgStep_run (toks : List WireTok) (lo hi pos : ℕ) (f : WireEx
       refine ⟨1 + (s2 + (s1 + 1)), ?_, ?_⟩
       · simp only [wireToFlat, List.length_cons, List.length_append]
         omega
-      · simp [Function.iterate_add_apply, wImgStep, wImgTok, h0, hr1, hr2, WireExpr.inputImage]
+      · simp [Function.iterate_add_apply, wImgStep, wImgTok, shiftUnionTop, h0, hr1, hr2,
+          WireExpr.inputImage]
     | succ R =>
       refine ⟨1, ?_, ?_⟩
       · simp only [wireToFlat, List.length_cons, List.length_append]

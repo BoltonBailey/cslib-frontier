@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.WireExprSupport
 import CslibFrontier.Computability.Circuit.Boolean.WireExprSupportPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.StackRun
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.PrefixDrop
@@ -45,11 +44,10 @@ namespace Cslib.Circuits.Boolean
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
-attribute [local fun_prop] binary_min' intervalUnion_polyTime shiftInterval_polyTime
+attribute [local fun_prop] binary_min' shiftUnionTop_polyTime
 
 /-- Command of the support machine: `.inl (pos, m)` takes the support of the subtree at token
-`pos` with inputs below `m`, and `.inr c` replaces the top two intervals `r₁` (below) and `r₂`
-(on top) by `intervalUnion r₁ (shiftInterval c r₂)`. -/
+`pos` with inputs below `m`, and `.inr c` combines the top two intervals by `shiftUnionTop c`. -/
 private abbrev SConstCmd := (ℕ × ℕ) ⊕ ℕ
 
 /-- Encoding of `SConstCmd`: token positions in unary, input bounds and shifts in binary. -/
@@ -77,8 +75,7 @@ private def sConstStep (toks : List SubstTok) (b : Bool) :
     List SConstCmd × List (ℕ × ℕ) → List SConstCmd × List (ℕ × ℕ)
   | ([], vs) => ([], vs)
   | (.inl (pos, m) :: cs, vs) => toks[pos]?.elim (cs, (0, 0) :: vs) (sConstTok b pos m cs vs)
-  | (.inr c :: cs, r₂ :: r₁ :: vs) => (cs, intervalUnion r₁ (shiftInterval c r₂) :: vs)
-  | (.inr _ :: cs, vs) => (cs, vs)
+  | (.inr c :: cs, vs) => (cs, shiftUnionTop c vs)
 
 /-- Positions are at most `P`, and input bounds and shifts have bit size at most `B`. -/
 private def sConstCmdOk (P B : ℕ) : SConstCmd → Prop
@@ -118,12 +115,7 @@ private theorem sConstStep_ok (toks : List SubstTok) (b : Bool) {C V P B : ℕ}
             hrest hvs'
         · exact leaf _ (by simp)
       | _ => exact leaf _ (by grind [SubstExpr.constSupport])
-  · exact StackBounds.binVal (fun r₁ r₂ => intervalUnion r₁ (shiftInterval c r₂))
-      (fun l => sConstStep toks b (.inr c :: rest, l)) hC (Nat.le_add_right ..) hV hrest hvs
-      hvs' fun r₁ r₂ h₁ h₂ => by
-        have := size_intervalUnion_le r₁ (shiftInterval c r₂)
-        have := size_shiftInterval_le c r₂
-        omega
+  · exact stackBounds_shiftUnionTop hC (Nat.le_add_right ..) hV hrest hvs (by omega) (by omega)
 
 private theorem sConstStep_polyTime :
     ComputableInPolyTime
@@ -134,32 +126,17 @@ private theorem sConstStep_polyTime :
   let encS := encProd (encProd (encList eSubstTok) encBool)
     (encStackPair eSConstCmd (encProd encNat encNat))
   let encOut := encStackPair eSConstCmd (encProd encNat encNat)
-  refine (optionElimWithInput (encA := encS) (encB := eSConstCmd) (encC := encOut)
-    (value := fun q : (List SubstTok × Bool) × List SConstCmd × List (ℕ × ℕ) => q.2.1.head?)
-    (fallback := fun q => ([], q.2.2))
-    (body := fun q c => sConstStep q.1.1 q.1.2 (c :: q.2.1.tail, q.2.2))
-    (by polytime) (by polytime) ?_).of_enc_eq fun ⟨_, cs, _⟩ => by cases cs <;> rfl
-  let encSC := encProd encS eSConstCmd
-  refine (sumElimWithInput (eg := encSC) (ed := encOut) (value := fun p => p.2)
-    (left := fun p c => sConstStep p.1.1.1 p.1.1.2 (.inl c :: p.1.2.1.tail, p.1.2.2))
-    (right := fun p c => sConstStep p.1.1.1 p.1.1.2 (.inr c :: p.1.2.1.tail, p.1.2.2))
-    (by polytime) ?_ ?_).of_enc_eq fun ⟨_, c⟩ => by cases c <;> rfl
+  refine sumStackStep_polyTime (fun p : List SubstTok × Bool => sConstStep p.1 p.2)
+    (fun _ _ => rfl) ?_ ?_
   · -- `.inl (pos, m)`: read the token at `pos`, then dispatch on it
-    let encP := encProd encSC (encProd encUnary encNat)
+    let encP := encProd encS (encProd encUnary encNat)
     refine (optionElimWithInput (encA := encP) (encB := eSubstTok) (encC := encOut)
       (listGetElem?_binary_with (by polytime) (unary_to_binary.comp (by polytime))) (by polytime)
       (substTok_cases_polyTime (encIn := encProd encP eSubstTok) (t := Prod.snd)
-        (F := fun q t => sConstTok q.1.1.1.1.2 q.1.2.1 q.1.2.2 q.1.1.1.2.1.tail q.1.1.1.2.2 t)
+        (F := fun q t => sConstTok q.1.1.1.2 q.1.2.1 q.1.2.2 q.1.1.2.1 q.1.1.2.2 t)
         (by polytime) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_)).of_enc_eq fun _ => rfl
     all_goals polytime [sConstTok, SubstExpr.constSupport]
-  · -- `.inr c`: shift the top interval by `c` and take its union with the one below
-    exact (optionElimWithInput (encA := encProd encSC encNat) (encB := encProd encNat encNat)
-      (encC := encOut) (value := fun p => p.1.1.2.2.tail.head?)
-      (fallback := fun p => (p.1.1.2.1.tail, p.1.1.2.2))
-      (body := fun p r => (p.1.1.2.1.tail,
-        intervalUnion r (shiftInterval p.2 (p.1.1.2.2.headD (0, 0))) :: p.1.1.2.2.tail.tail))
-      (by polytime) (by polytime) (by polytime)).of_enc_eq
-      fun ⟨⟨⟨_, _, vs⟩, _⟩, _⟩ => by rcases vs with _ | ⟨_, _ | _⟩ <;> rfl
+  · polytime [sConstStep]
 
 open Cslib.ForMathlib.List in
 private theorem sConstStep_run (toks : List SubstTok) (b : Bool) (pos : ℕ) (s : SubstExpr)
@@ -182,7 +159,8 @@ private theorem sConstStep_run (toks : List SubstTok) (b : Bool) (pos : ℕ) (s 
       obtain ⟨s2, hs2, hr2⟩ := ihHi (pos + 1 + (substToFlat lo).length) hhi (m - c)
         (.inr c :: cs) (lo.constSupport (min c m) b :: vs)
       refine ⟨1 + (s2 + (s1 + 1)), by grind [substToFlat], ?_⟩
-      simp [Function.iterate_add_apply, sConstStep, sConstTok, h0, hr1, hr2, SubstExpr.constSupport]
+      simp [Function.iterate_add_apply, sConstStep, sConstTok, shiftUnionTop, h0, hr1, hr2,
+        SubstExpr.constSupport]
     | succ R =>
       exact ⟨1, by grind [substToFlat], by simp [sConstStep, sConstTok, h0, SubstExpr.constSupport]⟩
   | bind _ _ _ _ =>
@@ -202,7 +180,7 @@ theorem substExpr_constSupport_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   have hL : PolyBounded (fun x => (encIn x).length)
       fun x => (encList eSubstTok (substToFlat (s x))).length + 1 := by
     growth_poly [ht.polyBounded_length]
-  refine (boundedStackRun_polyTime (fun p => sConstStep p.1 p.2) (ht.prod hb)
+  refine (boundedStackRun_polyTime (fun p : List SubstTok × Bool => sConstStep p.1 p.2) (ht.prod hb)
     (unary_mul.comp ((const 3).prod ((length_list eSubstTok).comp ht)))
     (start := fun x => (.inl (0, m x) : SConstCmd)) (by polytime) sConstStep_polyTime
     (fun _ => sConstCmdOk) (fun _ B v => v.1.size ≤ B ∧ v.2.size ≤ B) (0, 0) 1 (.const 2)

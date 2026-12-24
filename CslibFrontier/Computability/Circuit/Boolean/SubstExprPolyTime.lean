@@ -362,32 +362,24 @@ private theorem sEvalStep_polyTime :
       (encStackPair eSEvalCmd (encSum encNat encBool)) := by
   let encS := encProd (encList eSubstTok) (encStackPair eSEvalCmd (encSum encNat encBool))
   let encOut := encStackPair eSEvalCmd (encSum encNat encBool)
-  refine (optionElimWithInput (encA := encS) (encB := eSEvalCmd) (encC := encOut)
-    (value := fun q : List SubstTok × List SEvalCmd × List (ℕ ⊕ Bool) => q.2.1.head?)
-    (fallback := fun q => ([], q.2.2)) (body := fun q c => sEvalStep q.1 (c :: q.2.1.tail, q.2.2))
-    (by polytime) (by polytime) ?_).of_enc_eq fun ⟨_, cs, _⟩ => by cases cs <;> rfl
-  let encSC := encProd encS eSEvalCmd
-  refine (sumElimWithInput (eg := encSC) (ed := encOut) (value := fun p => p.2)
-    (left := fun p c => sEvalStep p.1.1 (.inl c :: p.1.2.1.tail, p.1.2.2))
-    (right := fun p pos => sEvalStep p.1.1 (.inr pos :: p.1.2.1.tail, p.1.2.2))
-    (by polytime) ?_ ?_).of_enc_eq fun ⟨_, c⟩ => by cases c <;> rfl
+  refine sumStackStep_polyTime sEvalStep (fun _ _ => rfl) ?_ ?_
   · -- `.inl (pos, j)`: read the token at `pos`, then dispatch on it
-    let encP := encProd encSC (encProd encUnary encNat)
+    let encP := encProd encS (encProd encUnary encNat)
     refine (optionElimWithInput (encA := encP) (encB := eSubstTok) (encC := encOut)
       (listGetElem?_binary_with (by polytime) (unary_to_binary.comp (by polytime))) (by polytime)
       (substTok_cases_polyTime (encIn := encProd encP eSubstTok) (t := Prod.snd)
-        (F := fun q t => sEvalTok q.1.2.1 q.1.2.2 q.1.1.1.2.1.tail q.1.1.1.2.2 t) (by polytime)
+        (F := fun q t => sEvalTok q.1.2.1 q.1.2.2 q.1.1.2.1 q.1.1.2.2 t) (by polytime)
         ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_)).of_enc_eq fun _ => rfl
     all_goals
       simp only [sEvalTok, SubstExpr.eval]
       polytime
   · -- `.inr pos`: evaluate at `pos` on the top value if it is an index
-    exact (optionElimWithInput (encA := encProd encSC encUnary) (encB := encSum encNat encBool)
-      (encC := encOut) (value := fun p => p.1.1.2.2.head?)
-      (fallback := fun p => (p.1.1.2.1.tail, []))
-      (body := fun p v => v.elim (fun n => (.inl (p.2, n) :: p.1.1.2.1.tail, p.1.1.2.2.tail))
-        fun _ => (p.1.1.2.1.tail, p.1.1.2.2))
-      (by polytime) (by polytime) (by polytime)).of_enc_eq fun ⟨⟨⟨_, _, vs⟩, _⟩, _⟩ => by
+    exact (optionElimWithInput (encA := encProd encS encUnary) (encB := encSum encNat encBool)
+      (encC := encOut) (value := fun p => p.1.2.2.head?)
+      (fallback := fun p => (p.1.2.1, []))
+      (body := fun p v => v.elim (fun n => (.inl (p.2, n) :: p.1.2.1, p.1.2.2.tail))
+        fun _ => (p.1.2.1, p.1.2.2))
+      (by polytime) (by polytime) (by polytime)).of_enc_eq fun ⟨⟨_, _, vs⟩, _⟩ => by
       rcases vs with _ | ⟨_ | _, _⟩ <;> rfl
 
 private theorem sEvalRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
