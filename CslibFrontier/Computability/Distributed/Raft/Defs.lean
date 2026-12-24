@@ -132,9 +132,9 @@ inductive RaftMsg (P V : Type*) where
   | requestVote (term : ℕ) (candidateId : P) (lastLogIndex : ℕ) (lastLogTerm : ℕ)
   /-- `RequestVote` reply from `voterId` to `candidateId` for `term`. -/
   | requestVoteReply (term : ℕ) (voterId : P) (candidateId : P) (voteGranted : Bool)
-  /-- `AppendEntries` RPC from `leaderId` in `term` replicating `entries` after
+  /-- `AppendEntries` RPC from `leaderId` to `dst` in `term` replicating `entries` after
   `(prevLogIndex, prevLogTerm)` and advertising `leaderCommit`. -/
-  | appendEntries (term : ℕ) (leaderId : P) (prevLogIndex : ℕ) (prevLogTerm : ℕ)
+  | appendEntries (term : ℕ) (leaderId : P) (dst : P) (prevLogIndex : ℕ) (prevLogTerm : ℕ)
       (entries : List (LogEntry V)) (leaderCommit : ℕ)
   /-- `AppendEntries` reply from `followerId` to `leaderId` for `term`, reporting `success` and
   the highest index `matchIdx` replicated by the request. -/
@@ -538,7 +538,7 @@ inductive RaftAction (P V : Type*) where
 @[expose] def ServerState.makeAppendEntries {P V : Type*}
     (st : ServerState P V) (p dst : P) (count : ℕ) : RaftMsg P V :=
   let prevIdx := min (st.nextIndex dst - 1) st.log.length
-  .appendEntries st.currentTerm p prevIdx (logTerm st.log prevIdx)
+  .appendEntries st.currentTerm p dst prevIdx (logTerm st.log prevIdx)
     ((st.log.drop prevIdx).take count) st.commitIndex
 
 /-- Local transition for `recvAppendEntries` at server `p` (Figure 2, AppendEntries RPC). -/
@@ -600,7 +600,7 @@ state space and strengthening all safety invariants. -/
   | .sendAppendEntries p dst _ => (s.servers p).role = .leader ∧ p ≠ dst
   | .recvAppendEntries p term leader prevIdx prevTerm entries leaderCommit =>
     p ≠ leader ∧
-      RaftMsg.appendEntries term leader prevIdx prevTerm entries leaderCommit ∈ s.msgs
+      RaftMsg.appendEntries term leader p prevIdx prevTerm entries leaderCommit ∈ s.msgs
   | .recvAppendEntriesReply p term follower success matchIdx =>
     RaftMsg.appendEntriesReply term follower p success matchIdx ∈ s.msgs
   | .advanceCommitIndex p k => CanAdvanceCommitCore requireCurrentTerm (s.servers p) k

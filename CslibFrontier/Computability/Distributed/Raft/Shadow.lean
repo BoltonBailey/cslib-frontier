@@ -625,10 +625,10 @@ theorem shadowStep_mem_requestVoteReply_true {sh : RaftShadow P V} {act : RaftAc
 
 /-- Characterization of `appendEntries` messages present after a `shadowStep`. -/
 theorem shadowStep_mem_appendEntries {sh : RaftShadow P V} {act : RaftAction P V}
-    {t : ℕ} {l : P} {pi pt : ℕ} {es : List (LogEntry V)} {lc : ℕ}
-    (hm : RaftMsg.appendEntries t l pi pt es lc ∈ (shadowStep sh act).state.msgs) :
-    RaftMsg.appendEntries t l pi pt es lc ∈ sh.state.msgs ∨
-      ∃ dst count, act = .sendAppendEntries l dst count ∧
+    {t : ℕ} {l dst : P} {pi pt : ℕ} {es : List (LogEntry V)} {lc : ℕ}
+    (hm : RaftMsg.appendEntries t l dst pi pt es lc ∈ (shadowStep sh act).state.msgs) :
+    RaftMsg.appendEntries t l dst pi pt es lc ∈ sh.state.msgs ∨
+      ∃ count, act = .sendAppendEntries l dst count ∧
         t = (sh.state.servers l).currentTerm ∧
         pi = min ((sh.state.servers l).nextIndex dst - 1) (sh.state.servers l).log.length ∧
         pt = logTerm (sh.state.servers l).log pi ∧
@@ -636,11 +636,11 @@ theorem shadowStep_mem_appendEntries {sh : RaftShadow P V} {act : RaftAction P V
         lc = (sh.state.servers l).commitIndex := by
   rw [shadowStep_state] at hm
   cases act with
-  | sendAppendEntries p dst count =>
+  | sendAppendEntries p dst' count =>
     dsimp only [raftStepCore, ServerState.makeAppendEntries] at hm
     rcases Finset.mem_insert.mp hm with h | hold
     · cases h
-      exact Or.inr ⟨dst, count, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact Or.inr ⟨count, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · exact Or.inl hold
   | startElection _ =>
     dsimp only [raftStepCore, ServerState.startElectionStep] at hm

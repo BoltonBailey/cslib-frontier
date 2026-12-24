@@ -61,8 +61,8 @@ structure RaftLogInv (sh : RaftShadow P V) : Prop where
   voter_goodLog : ∀ t v L, sh.voterLog t v = some L → GoodLog sh.leaderLog L
   /-- Every `AppendEntries` packet comes from an elected leader and carries a valid slice of its
   leader log. -/
-  ae_msg_inv : ∀ t leader prevIdx prevTerm entries leaderCommit,
-    RaftMsg.appendEntries t leader prevIdx prevTerm entries leaderCommit ∈ sh.state.msgs →
+  ae_msg_inv : ∀ t leader dst prevIdx prevTerm entries leaderCommit,
+    RaftMsg.appendEntries t leader dst prevIdx prevTerm entries leaderCommit ∈ sh.state.msgs →
     sh.elected t = some leader ∧
       ∃ L, sh.leaderLog t = some L ∧ prevIdx + entries.length ≤ L.length ∧
         prevTerm = logTerm L prevIdx ∧ entries = (L.drop prevIdx).take entries.length
@@ -154,7 +154,7 @@ private lemma server_goodLog_step {sh : RaftShadow P V} (ht : RaftTermInv sh) (h
       (ht.leader_inv q hen).1 (hl.server_goodLog q).2 (by simp [shadowStep])
   · rw [hlog, hct]
     obtain ⟨_, L_ae, hL_ae, hlen_ae, hpt_ae, hent_ae⟩ :=
-      hl.ae_msg_inv term leader pi pt es lc hen.2
+      hl.ae_msg_inv term leader q pi pt es lc hen.2
     obtain ⟨hdisj, _, hgood⟩ := (hl.server_goodLog q).1.mergeLog_dichotomy
       (hl.leader_goodLog term L_ae hL_ae).1 (hpt_ae ▸ hmat) hlen_ae hent_ae
     refine ⟨hgood, fun i e he => ?_⟩
@@ -166,13 +166,13 @@ private lemma server_goodLog_step {sh : RaftShadow P V} (ht : RaftTermInv sh) (h
 
 private lemma ae_msg_inv_step {sh : RaftShadow P V} (ht : RaftTermInv sh) (hl : RaftLogInv sh)
     {act : RaftAction P V} (hen : raftEnabled sh.state act)
-    {t pi pt lc : ℕ} {l : P} {es : List (LogEntry V)}
-    (hm : RaftMsg.appendEntries t l pi pt es lc ∈ (shadowStep sh act).state.msgs) :
+    {t pi pt lc : ℕ} {l dst : P} {es : List (LogEntry V)}
+    (hm : RaftMsg.appendEntries t l dst pi pt es lc ∈ (shadowStep sh act).state.msgs) :
     (shadowStep sh act).elected t = some l ∧
       ∃ L, (shadowStep sh act).leaderLog t = some L ∧ pi + es.length ≤ L.length ∧
         pt = logTerm L pi ∧ es = (L.drop pi).take es.length := by
-  rcases shadowStep_mem_appendEntries hm with hold | ⟨dst, count, rfl, rfl, hpi, rfl, rfl, _⟩
-  · obtain ⟨h1, L, hL, hlen, hpt, hent⟩ := hl.ae_msg_inv t l pi pt es lc hold
+  rcases shadowStep_mem_appendEntries hm with hold | ⟨count, rfl, rfl, hpi, rfl, rfl, _⟩
+  · obtain ⟨h1, L, hL, hlen, hpt, hent⟩ := hl.ae_msg_inv t l dst pi pt es lc hold
     obtain ⟨L', hL', ⟨r, rfl⟩⟩ := shadowStep_leaderLog_mono ht hen hL
     refine ⟨shadowStep_elected_mono ht hen h1, L ++ r, hL', by grind, by grind, ?_⟩
     conv_lhs => rw [hent]
@@ -193,7 +193,7 @@ private lemma ae_reply_inv_step {sh : RaftShadow P V} (ht : RaftTermInv sh) (hl 
     obtain ⟨L', hL', ⟨r, rfl⟩⟩ := shadowStep_leaderLog_mono ht hen hL
     exact ⟨shadowStep_elected_mono ht hen h1, le_trans h2 (shadowStep_currentTerm_le sh act f),
       L ++ r, hL', by grind⟩
-  · obtain ⟨hel, L_ae, hL_ae, hlen_ae, _, _⟩ := hl.ae_msg_inv t l pi pt es lc hen.2
+  · obtain ⟨hel, L_ae, hL_ae, hlen_ae, _, _⟩ := hl.ae_msg_inv t l f pi pt es lc hen.2
     refine ⟨hel, ?_, L_ae, hL_ae, hlen_ae⟩
     rw [shadowStep_state]
     dsimp only [raftStepCore]
@@ -236,7 +236,7 @@ theorem raftLogInv_step {sh : RaftShadow P V} (ht : RaftTermInv sh) (hl : RaftLo
       leader_goodLog := fun t L hL => ?_
       cand_goodLog := fun _ _ _ hL => cand_goodLog_step ht hl hen hL
       voter_goodLog := fun _ _ _ hL => voter_goodLog_step ht hl hen hL
-      ae_msg_inv := fun _ _ _ _ _ _ hm => ae_msg_inv_step ht hl hen hm
+      ae_msg_inv := fun _ _ _ _ _ _ _ hm => ae_msg_inv_step ht hl hen hm
       ae_reply_inv := fun _ _ _ _ hm => ae_reply_inv_step ht hl hen hm }
   rcases shadowStep_leaderLog_eq sh act t with
     hll | ⟨p, rfl, rfl, hnew⟩ | ⟨p, cmd, rfl, rfl, hnew⟩
@@ -372,7 +372,7 @@ omit [Fintype P] [DecidableEq P] [DecidableEq V] in
 private lemma replicated_current_recvAE {sh : RaftShadow P V} (hl : RaftLogInv sh)
     (hr : RaftReplInv sh) {term pi pt lc t k : ℕ} {q : P}
     {es L : List (LogEntry V)} {p_v p_l : P}
-    (hen : p_v ≠ p_l ∧ RaftMsg.appendEntries term p_l pi pt es lc ∈ sh.state.msgs)
+    (hen : p_v ≠ p_l ∧ RaftMsg.appendEntries term p_l p_v pi pt es lc ∈ sh.state.msgs)
     (hel : sh.elected t = some q) (hL : sh.leaderLog t = some L)
     (hk1 : 1 ≤ k) (hkL : k ≤ L.length) (hkt : logTerm L k = t)
     (hle : (sh.state.servers p_v).currentTerm ≤ term)
@@ -381,7 +381,7 @@ private lemma replicated_current_recvAE {sh : RaftShadow P V} (hl : RaftLogInv s
       (p_v = q ∨ ∃ m, k ≤ m ∧ RaftMsg.appendEntriesReply t p_v q true m ∈ sh.state.msgs)) :
     HasPrefix (mergeLog (sh.state.servers p_v).log pi es) L k ∨
       ∃ tₘ Lₘ, t < tₘ ∧ tₘ ≤ term ∧ sh.leaderLog tₘ = some Lₘ ∧ ¬ HasPrefix Lₘ L k := by
-  obtain ⟨_, L_ae, hL_ae, hlen_ae, hpt_ae, hent_ae⟩ := hl.ae_msg_inv term p_l pi pt es lc hen.2
+  obtain ⟨_, L_ae, hL_ae, hlen_ae, hpt_ae, hent_ae⟩ := hl.ae_msg_inv term p_l p_v pi pt es lc hen.2
   rcases hcases with ⟨rfl, rfl, hkm⟩ | hrep0
   · left
     obtain rfl : L = L_ae := Option.some.inj (hL.symm.trans hL_ae)

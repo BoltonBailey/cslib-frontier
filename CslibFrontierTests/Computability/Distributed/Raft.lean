@@ -24,6 +24,9 @@ non-recovery Ongaro–Ousterhout Raft formalization
 * Reachable empty-heartbeat (`count = 0`) and 1-entry partial-batch (`count = 1`) execution on
   `Fin 3` with `matchIdx < leaderCommit` and a diverging uncommitted follower tail, verifying that
   follower `commitIndex` clamps at `matchIdx` rather than `leaderCommit`.
+* Negative destination-isolation witness on `Fin 3`, verifying that after `.sendAppendEntries 0 1 1`
+  the intended recipient `1` is enabled to receive the `AppendEntries` RPC while follower `2` is
+  rejected (`¬ raftEnabled s (.recvAppendEntries 2 ...)`).
 -/
 
 set_option linter.privateModule false
@@ -74,9 +77,9 @@ example :
     [.startElection 0, .recvRequestVote 1 1 0 0 0, .recvRequestVoteReply 0 1 1 true,
      .drop (.requestVote 1 0 0 0), .drop (.requestVoteReply 1 1 0 true), .becomeLeader 0,
      .clientRequest 0 100, .sendAppendEntries 0 1 1, .recvAppendEntries 1 1 0 0 0 [⟨1, 100⟩] 0,
-     .recvAppendEntriesReply 0 1 1 true 1, .drop (.appendEntries 1 0 0 0 [⟨1, 100⟩] 0),
+     .recvAppendEntriesReply 0 1 1 true 1, .drop (.appendEntries 1 0 1 0 0 [⟨1, 100⟩] 0),
      .advanceCommitIndex 0 1, .sendAppendEntries 0 1 0, .recvAppendEntries 1 1 0 1 1 [] 1,
-     .drop (.appendEntries 1 0 1 1 [] 1)]
+     .drop (.appendEntries 1 0 1 1 1 [] 1)]
   let phaseB : List (RaftAction (Fin 3) ℕ) :=
     [.clientRequest 0 200, .sendAppendEntries 0 2 2,
      .recvAppendEntries 2 1 0 0 0 [⟨1, 100⟩, ⟨1, 200⟩] 1,
@@ -114,11 +117,11 @@ example :
     ∃ (sHB sPart : RaftState (Fin 3) ℕ),
       RaftReachable sHB ∧
       raftLts.CanReach sHB sPart ∧
-      RaftMsg.appendEntries 3 0 0 0 [] 3 ∈ sHB.msgs ∧
+      RaftMsg.appendEntries 3 0 1 0 0 [] 3 ∈ sHB.msgs ∧
       RaftMsg.appendEntriesReply 3 1 0 true 0 ∈ sHB.msgs ∧
       (sHB.servers 1).log = [⟨1, 10⟩, ⟨1, 99⟩] ∧
       (sHB.servers 1).commitIndex = 0 ∧
-      RaftMsg.appendEntries 3 0 0 0 [⟨1, 10⟩] 3 ∈ sPart.msgs ∧
+      RaftMsg.appendEntries 3 0 1 0 0 [⟨1, 10⟩] 3 ∈ sPart.msgs ∧
       (sPart.servers 0).commitIndex = 3 ∧
       (sPart.servers 1).log = [⟨1, 10⟩, ⟨1, 99⟩] ∧
       (sPart.servers 1).commitIndex = 1 ∧
@@ -128,7 +131,7 @@ example :
     [.startElection 1, .recvRequestVote 2 1 1 0 0, .recvRequestVoteReply 1 1 2 true,
      .drop (.requestVote 1 1 0 0), .drop (.requestVoteReply 1 2 1 true), .becomeLeader 1,
      .clientRequest 1 10, .sendAppendEntries 1 0 1, .recvAppendEntries 0 1 1 0 0 [⟨1, 10⟩] 0,
-     .drop (.appendEntries 1 1 0 0 [⟨1, 10⟩] 0), .drop (.appendEntriesReply 1 0 1 true 1),
+     .drop (.appendEntries 1 1 0 0 0 [⟨1, 10⟩] 0), .drop (.appendEntriesReply 1 0 1 true 1),
      .clientRequest 1 99,
      .startElection 0, .recvRequestVote 2 2 0 1 1, .recvRequestVoteReply 0 2 2 true,
      .drop (.requestVote 2 0 1 1), .drop (.requestVoteReply 2 2 0 true), .becomeLeader 0,
@@ -138,15 +141,15 @@ example :
      .clientRequest 0 30,
      .sendAppendEntries 0 2 0, .recvAppendEntries 2 3 0 2 2 [] 0,
      .recvAppendEntriesReply 0 3 2 false 0, .recvAppendEntriesReply 0 3 2 false 0,
-     .drop (.appendEntries 3 0 2 2 [] 0), .drop (.appendEntriesReply 3 2 0 false 0),
+     .drop (.appendEntries 3 0 2 2 2 [] 0), .drop (.appendEntriesReply 3 2 0 false 0),
      .sendAppendEntries 0 2 3, .recvAppendEntries 2 3 0 0 0 [⟨1, 10⟩, ⟨2, 20⟩, ⟨3, 30⟩] 0,
      .recvAppendEntriesReply 0 3 2 true 3,
-     .drop (.appendEntries 3 0 0 0 [⟨1, 10⟩, ⟨2, 20⟩, ⟨3, 30⟩] 0),
+     .drop (.appendEntries 3 0 2 0 0 [⟨1, 10⟩, ⟨2, 20⟩, ⟨3, 30⟩] 0),
      .drop (.appendEntriesReply 3 2 0 true 3),
      .advanceCommitIndex 0 3,
      .sendAppendEntries 0 1 0, .recvAppendEntries 1 3 0 2 2 [] 3,
      .recvAppendEntriesReply 0 3 1 false 0, .recvAppendEntriesReply 0 3 1 false 0,
-     .drop (.appendEntries 3 0 2 2 [] 3), .drop (.appendEntriesReply 3 1 0 false 0),
+     .drop (.appendEntries 3 0 1 2 2 [] 3), .drop (.appendEntriesReply 3 1 0 false 0),
      .sendAppendEntries 0 1 0, .recvAppendEntries 1 3 0 0 0 [] 3]
   let tracePart : List (RaftAction (Fin 3) ℕ) :=
     [.sendAppendEntries 0 1 1, .recvAppendEntries 1 3 0 0 0 [⟨1, 10⟩] 3]
@@ -159,5 +162,22 @@ example :
     by decide, by decide, by decide, by decide, by decide, by decide, ?_⟩
   rintro ⟨_, hle, _⟩
   exact absurd hle (by decide)
+
+/-- Destination isolation for `RaftMsg.appendEntries`: after leader `0` sends an `AppendEntries`
+RPC addressed solely to follower `1` (`.sendAppendEntries 0 1 1`), follower `1` is enabled to
+receive it while follower `2` is not. -/
+example :
+    ∃ s : RaftState (Fin 3) ℕ,
+      RaftReachable s ∧
+      RaftMsg.appendEntries 1 0 1 0 0 [⟨1, 100⟩] 0 ∈ s.msgs ∧
+      raftEnabled s (.recvAppendEntries 1 1 0 0 0 [⟨1, 100⟩] 0) ∧
+      ¬ raftEnabled s (.recvAppendEntries 2 1 0 0 0 [⟨1, 100⟩] 0) := by
+  let trace : List (RaftAction (Fin 3) ℕ) :=
+    [.startElection 0, .recvRequestVote 1 1 0 0 0, .recvRequestVoteReply 0 1 1 true,
+     .drop (.requestVote 1 0 0 0), .drop (.requestVoteReply 1 1 0 true), .becomeLeader 0,
+     .clientRequest 0 100, .sendAppendEntries 0 1 1]
+  have hm : raftLts.MTr raftInitState trace (trace.foldl raftStep raftInitState) :=
+    mTr_of_checkRaftStep trace raftInitState (by decide)
+  exact ⟨_, ⟨trace, hm⟩, by decide, by decide, by decide⟩
 
 end CslibFrontierTests.Distributed.Raft

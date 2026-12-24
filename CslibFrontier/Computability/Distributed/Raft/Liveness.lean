@@ -171,7 +171,7 @@ private lemma send_recv_appendEntries_reach {s : RaftState P V} {L p : P} {t : �
   let count := (s.servers L).log.length
   let s₂ := raftStep (raftStep s (.sendAppendEntries L p count))
     (.recvAppendEntries p t L pi pt es lc)
-  have hae : RaftMsg.appendEntries t L pi pt es lc ∈
+  have hae : RaftMsg.appendEntries t L p pi pt es lc ∈
       (raftStep s (.sendAppendEntries L p count)).msgs := by
     have htake : ((s.servers L).log.drop pi).take count = es :=
       List.take_of_length_le (by simp [count])

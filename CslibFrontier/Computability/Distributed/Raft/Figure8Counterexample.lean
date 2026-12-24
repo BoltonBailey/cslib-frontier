@@ -157,13 +157,19 @@ private def fig8SetupActions : List (RaftAction (Fin 5) ℕ) :=
   , .clientRequest 0 10
   , .sendAppendEntries 0 1 1
   , .recvAppendEntries 1 1 0 0 0 [⟨1, 10⟩] 0
-  , .recvAppendEntries 2 1 0 0 0 [⟨1, 10⟩] 0
-  , .recvAppendEntries 3 1 0 0 0 [⟨1, 10⟩] 0
-  , .recvAppendEntries 4 1 0 0 0 [⟨1, 10⟩] 0
-  , .drop (.appendEntries 1 0 0 0 [⟨1, 10⟩] 0)
+  , .drop (.appendEntries 1 0 1 0 0 [⟨1, 10⟩] 0)
   , .drop (.appendEntriesReply 1 1 0 true 1)
+  , .sendAppendEntries 0 2 1
+  , .recvAppendEntries 2 1 0 0 0 [⟨1, 10⟩] 0
+  , .drop (.appendEntries 1 0 2 0 0 [⟨1, 10⟩] 0)
   , .drop (.appendEntriesReply 1 2 0 true 1)
+  , .sendAppendEntries 0 3 1
+  , .recvAppendEntries 3 1 0 0 0 [⟨1, 10⟩] 0
+  , .drop (.appendEntries 1 0 3 0 0 [⟨1, 10⟩] 0)
   , .drop (.appendEntriesReply 1 3 0 true 1)
+  , .sendAppendEntries 0 4 1
+  , .recvAppendEntries 4 1 0 0 0 [⟨1, 10⟩] 0
+  , .drop (.appendEntries 1 0 4 0 0 [⟨1, 10⟩] 0)
   , .drop (.appendEntriesReply 1 4 0 true 1) ]
 
 private def fig8PhaseAActions : List (RaftAction (Fin 5) ℕ) :=
@@ -180,7 +186,7 @@ private def fig8PhaseAActions : List (RaftAction (Fin 5) ℕ) :=
   , .clientRequest 0 20
   , .sendAppendEntries 0 1 1
   , .recvAppendEntries 1 2 0 1 1 [⟨2, 20⟩] 0
-  , .drop (.appendEntries 2 0 1 1 [⟨2, 20⟩] 0)
+  , .drop (.appendEntries 2 0 1 1 1 [⟨2, 20⟩] 0)
   , .drop (.appendEntriesReply 2 1 0 true 2) ]
 
 private def fig8PhaseBActions : List (RaftAction (Fin 5) ℕ) :=
@@ -213,15 +219,17 @@ private def fig8PhaseCActions : List (RaftAction (Fin 5) ℕ) :=
   , .becomeLeader 0
   , .sendAppendEntries 0 1 0
   , .recvAppendEntries 1 4 0 2 2 [] 0
+  , .drop (.appendEntries 4 0 1 2 2 [] 0)
   , .recvAppendEntriesReply 0 4 1 true 2
   , .drop (.appendEntriesReply 4 1 0 true 2)
+  , .sendAppendEntries 0 2 0
   , .recvAppendEntries 2 4 0 2 2 [] 0
-  , .drop (.appendEntries 4 0 2 2 [] 0)
+  , .drop (.appendEntries 4 0 2 2 2 [] 0)
   , .recvAppendEntriesReply 0 4 2 false 0
   , .drop (.appendEntriesReply 4 2 0 false 0)
   , .sendAppendEntries 0 2 1
   , .recvAppendEntries 2 4 0 1 1 [⟨2, 20⟩] 0
-  , .drop (.appendEntries 4 0 1 1 [⟨2, 20⟩] 0)
+  , .drop (.appendEntries 4 0 2 1 1 [⟨2, 20⟩] 0)
   , .recvAppendEntriesReply 0 4 2 true 2
   , .drop (.appendEntriesReply 4 2 0 true 2) ]
 
@@ -240,27 +248,36 @@ private def fig8PhaseD1Actions : List (RaftAction (Fin 5) ℕ) :=
   , .becomeLeader 4
   , .sendAppendEntries 4 1 0
   , .recvAppendEntries 1 5 4 2 3 [] 0
-  , .drop (.appendEntries 5 4 2 3 [] 0)
+  , .drop (.appendEntries 5 4 1 2 3 [] 0)
   , .recvAppendEntriesReply 4 5 1 false 0
-  , .drop (.appendEntriesReply 5 1 4 false 0) ]
+  , .drop (.appendEntriesReply 5 1 4 false 0)
+  , .sendAppendEntries 4 2 0
+  , .recvAppendEntries 2 5 4 2 3 [] 0
+  , .drop (.appendEntries 5 4 2 2 3 [] 0)
+  , .recvAppendEntriesReply 4 5 2 false 0
+  , .drop (.appendEntriesReply 5 2 4 false 0) ]
 
 private def fig8PhaseD2Actions : List (RaftAction (Fin 5) ℕ) :=
   [ .sendAppendEntries 4 1 1
   , .recvAppendEntries 1 5 4 1 1 [⟨3, 30⟩] 0
+  , .drop (.appendEntries 5 4 1 1 1 [⟨3, 30⟩] 0)
   , .recvAppendEntriesReply 4 5 1 true 2
   , .drop (.appendEntriesReply 5 1 4 true 2)
+  , .sendAppendEntries 4 2 1
   , .recvAppendEntries 2 5 4 1 1 [⟨3, 30⟩] 0
-  , .drop (.appendEntries 5 4 1 1 [⟨3, 30⟩] 0)
+  , .drop (.appendEntries 5 4 2 1 1 [⟨3, 30⟩] 0)
   , .recvAppendEntriesReply 4 5 2 true 2
   , .drop (.appendEntriesReply 5 2 4 true 2)
   -- S5 (`4`) appends term-5 entry `⟨5, 50⟩`, replicates to `{1, 2, 4}`, and commits through 3
   , .clientRequest 4 50
   , .sendAppendEntries 4 1 1
   , .recvAppendEntries 1 5 4 2 3 [⟨5, 50⟩] 0
+  , .drop (.appendEntries 5 4 1 2 3 [⟨5, 50⟩] 0)
   , .recvAppendEntriesReply 4 5 1 true 3
   , .drop (.appendEntriesReply 5 1 4 true 3)
+  , .sendAppendEntries 4 2 1
   , .recvAppendEntries 2 5 4 2 3 [⟨5, 50⟩] 0
-  , .drop (.appendEntries 5 4 2 3 [⟨5, 50⟩] 0)
+  , .drop (.appendEntries 5 4 2 2 3 [⟨5, 50⟩] 0)
   , .recvAppendEntriesReply 4 5 2 true 3
   , .drop (.appendEntriesReply 5 2 4 true 3)
   , .advanceCommitIndex 4 3 ]
