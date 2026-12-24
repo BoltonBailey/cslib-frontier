@@ -27,8 +27,9 @@ fixed-parameter strict-PPT efficiency certificates:
    `LMOTS_SHA256_N32_W4` and `LMOTS_SHA256_N32_W8`), constants `lmotsDPblc`, `lmotsDMesg`,
    `lmsDLeaf`, `lmsDIntr`, and `(I, q, i, j)` chain-input injectivity (`lmotsChainInput_injective`).
 2. **Algorithms, completeness, and checksum incomparability:** `lmotsChecksum`, `lmotsGenPK`,
-   `lmotsSign`, `lmotsPKFromSig`, `lmotsVerify`, honest completeness (`lmotsVerify_lmotsSign`),
-   and checksum incomparability (`exists_lmotsMsgWithChecksum_lt`).
+   `lmotsSign`, `lmotsPKFromSig`, `lmotsVerify` (enforcing the RFC 8554 16-byte identifier check
+   `lmotsVerify_eq_false_of_ident_length_ne`), honest completeness (`lmotsVerify_lmotsSign`), and
+   checksum incomparability (`exists_lmotsMsgWithChecksum_lt`).
 3. **One-time `EUF-CMA` reduction:** explicit two-stage game (`lmotsOneTimeEufCmaGame`), explicit
    chain-inversion reduction (`lmotsChainInverter`), explicit hash-collision reduction
    (`lmotsCollisionFinder`), concrete bound (`lmots_oneTime_eufCma_bound`), and strict-PPT
@@ -431,12 +432,22 @@ theorem lmotsReconstructEndsOfDigest_ofListExact (spec : LMOTSHashSpec)
   lmotsPublicKeyHash spec params ident q
     (lmotsReconstructEnds spec params hspec ident q sig msg)
 
-/-- RFC 8554 Algorithm 4a: verify an LM-OTS signature against public key `K`. -/
+/-- RFC 8554 Section 4.6 Algorithm 4a: verify an LM-OTS signature against public key `K` and
+mandatory 16-byte key/tree identifier `I` (`ident.length = 16`). -/
 @[expose] def lmotsVerify (spec : LMOTSHashSpec) (params : LMOTSParams)
     (hspec : spec.n = params.n) (ident : List Byte) (q : Fin (2 ^ 32))
     (pk msg : List Byte) (sig : LMOTSSignature params) : Bool :=
-  decide (sig.c.length = params.n ∧ (∀ i : Fin params.chains, (sig.y i).length = params.n) ∧
+  decide (ident.length = 16 ∧ sig.c.length = params.n ∧
+    (∀ i : Fin params.chains, (sig.y i).length = params.n) ∧
     lmotsPKFromSig spec params hspec ident q sig msg = pk)
+
+/-- **LM-OTS 16-byte identifier check (RFC 8554 Section 4.2 / Algorithm 4a)**: `lmotsVerify`
+rejects whenever `ident.length ≠ 16`. -/
+theorem lmotsVerify_eq_false_of_ident_length_ne (spec : LMOTSHashSpec) (params : LMOTSParams)
+    (hspec : spec.n = params.n) {ident : List Byte} (hident : ident.length ≠ 16)
+    (q : Fin (2 ^ 32)) (pk msg : List Byte) (sig : LMOTSSignature params) :
+    lmotsVerify spec params hspec ident q pk msg sig = false := by
+  simp [lmotsVerify, hident]
 
 private theorem lmotsReconstructEnds_lmotsSign (spec : LMOTSHashSpec) (params : LMOTSParams)
     (hspec : spec.n = params.n) (ident : List Byte) (q : Fin (2 ^ 32))
@@ -458,19 +469,40 @@ private theorem lmotsReconstructEnds_lmotsSign (spec : LMOTSHashSpec) (params : 
     (params.chain_bound (by omega))
   simpa only [Nat.zero_add, hsum] using hadd
 
-/-- **LM-OTS completeness**: every honest signature produced by `lmotsSign` verifies under
-`lmotsVerify`. -/
+/-- **LM-OTS completeness**: for every 16-byte identifier `ident` (`ident.length = 16`), every
+honest signature produced by `lmotsSign` verifies under `lmotsVerify`. -/
 theorem lmotsVerify_lmotsSign (spec : LMOTSHashSpec) (params : LMOTSParams)
-    (hspec : spec.n = params.n) (ident : List Byte) (q : Fin (2 ^ 32))
+    (hspec : spec.n = params.n) {ident : List Byte} (hident : ident.length = 16) (q : Fin (2 ^ 32))
     {sk : Fin params.chains → List Byte} (hsk : ∀ i, (sk i).length = params.n)
     {C : List Byte} (hC : C.length = params.n) (msg : List Byte) :
     lmotsVerify spec params hspec ident q (lmotsGenPK spec params ident q sk) msg
       (lmotsSign spec params hspec ident q sk C msg) = true := by
   simp only [lmotsVerify, lmotsPKFromSig, lmotsGenPK,
     lmotsReconstructEnds_lmotsSign, decide_eq_true_eq]
-  refine ⟨hC, fun i => ?_, trivial⟩
+  refine ⟨hident, hC, fun i => ?_, trivial⟩
   simp only [lmotsSign]
   exact (lmotsChain_length spec ident q _ (by rw [hspec]; exact hsk i) 0 _ _).trans hspec
+
+/-- Positive and negative 16-byte identifier witnesses for `lmotsVerify` (RFC 8554 Section 4.2 /
+Algorithm 4a): on `LMOTSParams.sha256N32W8`, an honest signature under a 16-byte `I` verifies,
+whereas even an honestly computed signature under a 15-byte or 17-byte `I` is rejected. -/
+private example (spec : LMOTSHashSpec) (hspec : spec.n = LMOTSParams.sha256N32W8.n)
+    (q : Fin (2 ^ 32)) (msg : List Byte) :
+    let params := LMOTSParams.sha256N32W8
+    let sk : Fin params.chains → List Byte := fun _ => List.replicate params.n 0
+    let c : List Byte := List.replicate params.n 0
+    let okIdent : List Byte := List.replicate 16 0x42
+    let shortIdent : List Byte := List.replicate 15 0x42
+    let longIdent : List Byte := List.replicate 17 0x42
+    lmotsVerify spec params hspec okIdent q (lmotsGenPK spec params okIdent q sk) msg
+      (lmotsSign spec params hspec okIdent q sk c msg) = true ∧
+    lmotsVerify spec params hspec shortIdent q (lmotsGenPK spec params shortIdent q sk) msg
+      (lmotsSign spec params hspec shortIdent q sk c msg) = false ∧
+    lmotsVerify spec params hspec longIdent q (lmotsGenPK spec params longIdent q sk) msg
+      (lmotsSign spec params hspec longIdent q sk c msg) = false :=
+  ⟨lmotsVerify_lmotsSign spec _ hspec (by simp) q (fun _ => by simp) (by simp) msg,
+   lmotsVerify_eq_false_of_ident_length_ne spec _ hspec (by simp) q _ msg _,
+   lmotsVerify_eq_false_of_ident_length_ne spec _ hspec (by simp) q _ msg _⟩
 
 /-! ### 3. One-time EUF-CMA reduction for LM-OTS (explicit reductions + PPT witnesses) -/
 
@@ -787,7 +819,7 @@ private theorem lmotsExtractCollision_wins_of_collision_case {spec : LMOTSHashSp
   have hpkEq : lmotsPublicKeyHash spec params ident q endsForged =
       lmotsPublicKeyHash spec params ident q endsHonest := by
     have hv := of_decide_eq_true (by simpa only [lmotsVerify, lmotsPKFromSig] using hver)
-    exact hv.2.2.trans (FixedBytes.toList_ofListExact _ _)
+    exact hv.2.2.2.trans (FixedBytes.toList_ofListExact _ _)
   by_cases hQ : QStar = Q₁
   · simp only [lmotsExtractCollision, fixedBytes_ofListExact_eq_iff, show QStar = Q₁ from hQ,
       ↓reduceIte, Q₁, QStar]
@@ -1157,5 +1189,18 @@ theorem isPPTOn_lmotsCollisionFinder (spec : LMOTSHashSpec) {params : LMOTSParam
   unfold lmotsCollisionFinder lmotsExtractCollision
   dsimp only
   realize_ppt
+
+/-- Game-level 16-byte identifier boundary witness: when `ident.length ≠ 16`, `lmotsVerify` rejects
+every candidate forgery, so `lmotsOneTimeEufCmaGame` has `Game.succProbability = 0` for every
+adversary `A`. -/
+private example (spec : LMOTSHashSpec) (params : LMOTSParams) (hspec : spec.n = params.n)
+    {ident : List Byte} (hident : ident.length ≠ 16) (q : Fin (2 ^ 32)) {State : Type}
+    (A : LMOTSOneTimeForger params State) :
+    Game.succProbability (lmotsOneTimeEufCmaGame spec params hspec ident q A) = 0 := by
+  have hzero : lmotsOneTimeEufCmaGame spec params hspec ident q A = PMF.pure false := by
+    simp only [lmotsOneTimeEufCmaGame,
+      lmotsVerify_eq_false_of_ident_length_ne spec params hspec hident, Bool.and_false,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
+  simp [Game.succProbability, hzero]
 
 end Cslib.Crypto.Protocols.HashSig

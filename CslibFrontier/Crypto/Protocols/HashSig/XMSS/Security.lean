@@ -29,7 +29,8 @@ fixed-parameter strict-PPT efficiency certificates:
      `CR` of `3n`-keyed `H_msg` and `ltree`/Merkle `randHash` via `xmssCollisionFinder`) plus the
      sum of per-leaf one-time WOTS+ forgery probabilities (`xmssWOTSForgerAt`).
    * `xmss_eufCma_concrete_bound` chains `wotsPlus_oneTime_eufCma_bound` from `WOTSPlus.lean`
-     (which reduces each leaf to genuine multi-target `TCR` + chain inversion).
+     (which reduces each leaf to `wotsChainSecondPreimageGame`, a seed-dependent iterated-chain
+     second-preimage game, plus single-step iterated-chain inversion).
    * `xmss_withSeed_eufCma_bound` adds the `PRF` distinguishing advantage (`xmssPRFDistinguisher`)
      between `xmssSeedPRFReal` and `xmssSeedPRFRand`.
 3. **Fixed-parameter strict-PPT efficiency certificates:** `isPPTOn_xmssPRFDistinguisher`,
@@ -699,9 +700,9 @@ theorem xmss_eufCma_concrete_bound (spec : XMSSHashSpec) {params : XMSSParams}
               (wotsChainInverter spec.toWOTSHashSpec params.wots hspec
                 (ADRS.ots layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0)
                 (xmssWOTSForgerAt spec params hspec layer tree q hq u A))) +
-          Game.succProbability (wotsChainTCRGame spec.toWOTSHashSpec params.wots
+          Game.succProbability (wotsChainSecondPreimageGame spec.toWOTSHashSpec params.wots hspec
             (ADRS.ots layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0)
-            (wotsChainTCRFinder spec.toWOTSHashSpec params.wots hspec
+            (wotsChainSecondPreimageFinder spec.toWOTSHashSpec params.wots hspec
               (ADRS.ots layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0)
               (xmssWOTSForgerAt spec params hspec layer tree q hq u A)))) :=
   (xmss_eufCma_bound spec hspec layer tree q hq A).trans

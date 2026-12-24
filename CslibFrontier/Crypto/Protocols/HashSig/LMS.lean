@@ -14,11 +14,12 @@ import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Leighton-Micali Signatures and Hierarchical Signatures (LMS / HSS, RFC 8554 Sections 5–6)
+# Leighton-Micali Signatures and Hierarchical Signatures (LMS / HSS, RFC 8554 Sections 5-6)
 
-This module formalizes the RFC 8554 stateful hash-based signature schemes `LMS` (Section 5) and
-multi-tree `HSS` (Section 6) on top of `LMOTS.lean`, together with a concrete stateful `EUF-CMA`
-security reduction and fixed-parameter strict-PPT efficiency certificates:
+This module formalizes the RFC 8554 stateful hash-based signature scheme `LMS` (Section 5) and
+level-bound single-shot `HSS` certificate-chain verification (Section 6) on top of `LMOTS.lean`,
+together with a concrete stateful `LMS` `EUF-CMA` security reduction and fixed-parameter strict-PPT
+efficiency certificates:
 
 1. **LMS 1-indexed Merkle tree and domain separation (RFC 8554 Section 5.3):** `LMSParams`,
    `lmsLeafHash` (`D_LEAF = 0x8282`), `lmsInternalHash` (`D_INTR = 0x8383`), domain-separation
@@ -26,17 +27,21 @@ security reduction and fixed-parameter strict-PPT efficiency certificates:
    `lmsTreeRoot`), authentication paths (`lmsAuthPath`, `lmsRootFromLeaf`), exact path
    completeness (`lmsRootFromLeaf_authPath`), and deterministic Merkle collision extraction
    (`extractLMSMerkleCollision`, `extractLMSMerkleCollision_spec`).
-2. **Stateful LMS signer and HSS multi-tree certification (RFC 8554 Sections 5–6):**
+2. **Stateful LMS signer and level-bound single-shot HSS certification (RFC 8554 Sections 5-6):**
    `LMSSecretKey` with explicit leaf index `idx`, exhaustion guard (`lmsSign_exhausted`),
    monotonic state transition `idx ↦ idx + 1` (`lmsSign_idx_succ`), honest completeness for every
-   leaf `idx < 2 ^ h` (`lmsVerify_lmsSign`), and multi-level `HSS` certification (`hssSign`,
-   `hssVerify`, `hssVerify_hssSign`).
-3. **Stateful `q`-query `EUF-CMA` reduction:** adaptive stateful game (`lmsEufCmaGame`) signing
-   sequentially on unused leaves `0, …, q - 1` (`q ≤ 2 ^ h`), explicit Merkle collision-resistance
-   (`CR`) reduction (`lmsCollisionFinder`), explicit per-leaf LM-OTS reduction (`lmsOTSForgerAt`),
-   concrete bounds (`lms_eufCma_bound` and end-to-end `lms_eufCma_concrete_bound` chaining
-   `lmots_oneTime_eufCma_bound`), and fixed-parameter strict-PPT certificates
-   (`isPPTOn_lmsCollisionFinder`, `isPPT_lmsOTSForgerAt`).
+   leaf `idx < 2 ^ h` (`lmsVerify_lmsSign`), and level-bound single-shot `HSS` certificate-chain
+   helpers (`HSSPublicKey` enforcing `1 ≤ levels ≤ 8`, `hssVerify` enforcing `k + 1 = pk.levels`,
+   `hssSignSingleShot`, `hssVerify_hssSignSingleShot`). Note: `hssSignSingleShot` is a stateless
+   single-shot helper over uniform `LMSParams` (it does not thread updated `LMSSecretKey` state,
+   cache intermediate delegation signatures, or rotate exhausted child trees), and no `EUF-CMA`
+   security theorem for `HSS` is claimed here.
+3. **Stateful `q`-query `EUF-CMA` reduction for `LMS`:** adaptive stateful game (`lmsEufCmaGame`)
+   signing sequentially on unused leaves `0, …, q - 1` (`q ≤ 2 ^ h`), explicit Merkle
+   collision-resistance (`CR`) reduction (`lmsCollisionFinder`), explicit per-leaf LM-OTS reduction
+   (`lmsOTSForgerAt`), concrete bounds (`lms_eufCma_bound` and end-to-end
+   `lms_eufCma_concrete_bound` chaining `lmots_oneTime_eufCma_bound`), and fixed-parameter
+   strict-PPT certificates (`isPPTOn_lmsCollisionFinder`, `isPPT_lmsOTSForgerAt`).
 
 ## References
 
@@ -338,7 +343,8 @@ theorem lmsSign_idx_succ (spec : LMOTSHashSpec) {params : LMSParams}
     { sk with idx := sk.idx + 1 }, ?_, rfl, rfl⟩
   simp only [lmsSign, hq, ↓reduceDIte]
 
-/-- RFC 8554 Algorithm 6 LMS signature verification. -/
+/-- RFC 8554 Section 5.4.2 Algorithms 6a/6b LMS signature verification, enforcing the mandatory
+16-byte tree identifier `pk.ident.length = 16` and leaf bound `sig.q < 2 ^ params.h`. -/
 @[expose] def lmsVerify (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) (pk : LMSPublicKey) (msg : List Byte)
     (sig : LMSSignature params) : Bool :=
@@ -346,12 +352,21 @@ theorem lmsSign_idx_succ (spec : LMOTSHashSpec) {params : LMSParams}
     let qIdx : Fin (2 ^ params.h) := ⟨sig.q, hq⟩
     let q32 : Fin (2 ^ 32) := ⟨sig.q, lt_trans hq params.two_pow_h_lt⟩
     let otsPK := lmotsPKFromSig spec params.ots hspec pk.ident q32 sig.otsSig msg
-    decide (sig.otsSig.c.length = params.ots.n ∧
+    decide (pk.ident.length = 16 ∧
+      sig.otsSig.c.length = params.ots.n ∧
       (∀ i, (sig.otsSig.y i).length = params.ots.n) ∧
       (∀ l, (sig.authPath l).length = params.ots.n) ∧
       lmsRootFromLeaf spec params pk.ident qIdx otsPK sig.authPath = pk.root)
   else
     false
+
+/-- **LMS 16-byte identifier check (RFC 8554 Section 5.3 / Algorithms 6a/6b)**: `lmsVerify` rejects
+every `LMSPublicKey` with `pk.ident.length ≠ 16`. -/
+theorem lmsVerify_eq_false_of_ident_length_ne (spec : LMOTSHashSpec) (params : LMSParams)
+    (hspec : spec.n = params.ots.n) {pk : LMSPublicKey} (hident : pk.ident.length ≠ 16)
+    (msg : List Byte) (sig : LMSSignature params) :
+    lmsVerify spec params hspec pk msg sig = false := by
+  by_cases hq : sig.q < 2 ^ params.h <;> simp [lmsVerify, hq, hident]
 
 /-- **LMS honest completeness**: for every secret key with `sk.idx < 2 ^ params.h`, randomizer `C`,
 and arbitrary message `msg`, `lmsSign` produces a signature accepted by `lmsVerify` under
@@ -380,14 +395,14 @@ theorem lmsVerify_lmsSign (spec : LMOTSHashSpec) {params : LMSParams}
   have hpkRec : lmotsPKFromSig spec params.ots hspec sk.ident.toList q32 otsSig msg =
       lmsHonestLeaves spec params sk.ident.toList sk.leafSKs qIdx := by
     rw [hotsEq]
-    have hv := lmotsVerify_lmotsSign spec params.ots hspec sk.ident.toList q32
+    have hv := lmotsVerify_lmotsSign spec params.ots hspec (FixedBytes.length_toList sk.ident) q32
       (sk := toByteListVec (sk.leafSKs qIdx)) (fun i => FixedBytes.length_toList _)
       (FixedBytes.length_toList C) msg
     simp only [lmotsVerify, decide_eq_true_eq] at hv
-    exact hv.2.2
+    exact hv.2.2.2
   simp only [lmsVerify, lmsGenPK, hq, ↓reduceDIte]
-  refine decide_eq_true ⟨FixedBytes.length_toList C, fun i => FixedBytes.length_toList _,
-    fun l => (lmsNode_length ..).trans hspec, ?_⟩
+  refine decide_eq_true ⟨FixedBytes.length_toList sk.ident, FixedBytes.length_toList C,
+    fun i => FixedBytes.length_toList _, fun l => (lmsNode_length ..).trans hspec, ?_⟩
   rw [hpkRec]
   exact lmsRootFromLeaf_authPath spec params sk.ident.toList
     (lmsHonestLeaves spec params sk.ident.toList sk.leafSKs) qIdx
@@ -397,6 +412,20 @@ in RFC 8554 Section 6 HSS (omitting the RFC 8554 8-byte `type || otstype` header
 fixed at the type level). -/
 @[expose] def encodeLMSPublicKey (pk : LMSPublicKey) : List Byte :=
   pk.ident ++ pk.root
+
+/-- RFC 8554 Section 6.1 HSS public key `(L, pub[0])` carrying the explicit hierarchy depth
+`1 ≤ levels ≤ 8` alongside the top-level `LMSPublicKey`. -/
+@[ext]
+structure HSSPublicKey where
+  /-- Total HSS hierarchy depth `L = Nspk + 1`. -/
+  levels : ℕ
+  /-- RFC 8554 Section 6.1 requires at least one tree (`1 ≤ L`). -/
+  levels_pos : 1 ≤ levels
+  /-- RFC 8554 Section 6.1 caps hierarchy depth at eight trees (`L ≤ 8`). -/
+  levels_le_eight : levels ≤ 8
+  /-- Top-level (`level 0`) LMS public key. -/
+  rootPK : LMSPublicKey
+  deriving DecidableEq
 
 /-- One parent-level delegation entry `(sig, pk)` certifying child LMS public key `pk` in HSS
 (RFC 8554 Section 6.2). -/
@@ -415,20 +444,45 @@ inductive HSSSignature (params : LMSParams) : ℕ → Type where
   | step {k : ℕ} (deleg : HSSSignedPublicKey params) (rest : HSSSignature params k) :
       HSSSignature params (k + 1)
 
-/-- RFC 8554 Section 6.2 Algorithm 8 HSS verification over a `(k + 1)`-level certificate chain. -/
-@[expose] def hssVerify (spec : LMOTSHashSpec) (params : LMSParams)
+/-- Recursive certificate-chain verification helper for `hssVerify`. -/
+@[expose] def hssVerifyChain (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) :
-    {k : ℕ} → LMSPublicKey → List Byte → HSSSignature params k → Bool
+    (k : ℕ) → LMSPublicKey → List Byte → HSSSignature params k → Bool
   | 0, rootPK, msg, .leaf sig => lmsVerify spec params hspec rootPK msg sig
-  | _ + 1, rootPK, msg, .step deleg rest =>
+  | k + 1, rootPK, msg, .step deleg rest =>
       lmsVerify spec params hspec rootPK (encodeLMSPublicKey deleg.pk) deleg.sig &&
-        hssVerify spec params hspec deleg.pk msg rest
+        hssVerifyChain spec params hspec k deleg.pk msg rest
 
-/-- Single-shot signing through a `(k + 1)`-level HSS key chain `keys : Fin (k + 1) → LMSSecretKey`
-with uniform `LMSParams` across all levels and per-level randomizers `Cs`, returning the HSS
-signature when every active level has an unused leaf (`(keys j).idx < 2 ^ params.h`) without
-threading mutated state. -/
-@[expose] def hssSign (spec : LMOTSHashSpec) (params : LMSParams)
+/-- RFC 8554 Section 6.3 Algorithm 8 HSS verification over an explicit `(k + 1)`-level certificate
+chain with uniform `LMSParams` across all levels (and `encodeLMSPublicKey` omitting the 8-byte
+type header), enforcing `k + 1 = pk.levels` against `pk : HSSPublicKey` (`1 ≤ pk.levels ≤ 8`) and
+mandatory 16-byte tree identifiers (`pk.rootPK.ident.length = 16`, plus `deleg.pk.ident.length = 16`
+at every delegated level via `hssVerifyChain` / `lmsVerify`). -/
+@[expose] def hssVerify (spec : LMOTSHashSpec) (params : LMSParams)
+    (hspec : spec.n = params.ots.n) (k : ℕ) (pk : HSSPublicKey) (msg : List Byte)
+    (sig : HSSSignature params k) : Bool :=
+  decide (k + 1 = pk.levels ∧ pk.rootPK.ident.length = 16) &&
+    hssVerifyChain spec params hspec k pk.rootPK msg sig
+
+/-- **HSS 16-byte root identifier check (RFC 8554 Sections 6.1 and 6.3 / Algorithm 8)**: `hssVerify`
+rejects whenever `pk.rootPK.ident.length ≠ 16`. -/
+theorem hssVerify_eq_false_of_ident_length_ne (spec : LMOTSHashSpec) (params : LMSParams)
+    (hspec : spec.n = params.ots.n) (k : ℕ) {pk : HSSPublicKey}
+    (hident : pk.rootPK.ident.length ≠ 16) (msg : List Byte) (sig : HSSSignature params k) :
+    hssVerify spec params hspec k pk msg sig = false := by
+  simp [hssVerify, hident]
+
+/-- Stateless single-shot certificate-chain assembly over a `(k + 1)`-level HSS key chain
+`keys : Fin (k + 1) → LMSSecretKey` with uniform `LMSParams` across all levels and per-level
+randomizers `Cs`.
+
+Scope note: unlike stateful RFC 8554 Section 6.2 Algorithm 7, `hssSignSingleShot` discards the
+updated `LMSSecretKey`s returned by `lmsSign`, does not cache parent delegation signatures, does not
+regenerate exhausted child trees, and does not enforce the RFC 8554 Section 6.1 `k + 1 ≤ 8` depth
+cap required by `HSSPublicKey` and `hssVerify` (see `hssVerify_hssSignSingleShot`); callers must
+never invoke it twice on the same one-time leaf indices `(keys j).idx`, and no `EUF-CMA` theorem
+for `HSS` is claimed in this module. -/
+@[expose] def hssSignSingleShot (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) :
     {k : ℕ} → (Fin (k + 1) → LMSSecretKey params) → (Fin (k + 1) → FixedBytes params.ots.n) →
     List Byte → Option (HSSSignature params k)
@@ -439,25 +493,22 @@ threading mutated state. -/
   | _ + 1, keys, Cs, msg =>
       let childPK := lmsGenPK spec params (keys 1).ident.toList (keys 1).leafSKs
       match lmsSign spec params hspec (keys 0) (Cs 0) (encodeLMSPublicKey childPK),
-            hssSign spec params hspec (fun j => keys j.succ) (fun j => Cs j.succ) msg with
+            hssSignSingleShot spec params hspec (fun j => keys j.succ) (fun j => Cs j.succ) msg with
       | some (topSig, _), some restSig => some (.step ⟨topSig, childPK⟩ restSig)
       | _, _ => none
 
-/-- **HSS multi-tree completeness (RFC 8554 Section 6)**: for any `(k + 1)`-level HSS key chain
-whose active keys are unexhausted, `hssSign` produces an `HSSSignature` accepted by `hssVerify`
-against the top-level root public key. -/
-theorem hssVerify_hssSign (spec : LMOTSHashSpec) {params : LMSParams}
+private theorem hssVerifyChain_hssSignSingleShot (spec : LMOTSHashSpec) {params : LMSParams}
     (hspec : spec.n = params.ots.n) {k : ℕ}
     (keys : Fin (k + 1) → LMSSecretKey params) (Cs : Fin (k + 1) → FixedBytes params.ots.n)
     (msg : List Byte) (hvalid : ∀ j : Fin (k + 1), (keys j).idx < 2 ^ params.h) :
-    ∃ sig, hssSign spec params hspec keys Cs msg = some sig ∧
-      hssVerify spec params hspec
+    ∃ sig, hssSignSingleShot spec params hspec keys Cs msg = some sig ∧
+      hssVerifyChain spec params hspec k
         (lmsGenPK spec params (keys 0).ident.toList (keys 0).leafSKs) msg sig = true := by
   induction k with
   | zero =>
-    obtain ⟨sig, sk', hsign, _, hver⟩ :=
+    obtain ⟨sig, _, hsign, _, hver⟩ :=
       lmsVerify_lmsSign spec hspec (keys 0) (Cs 0) msg (hvalid 0)
-    exact ⟨.leaf sig, by simp only [hssSign, hsign], hver⟩
+    exact ⟨.leaf sig, by simp only [hssSignSingleShot, hsign], hver⟩
   | succ k ih =>
     set childPK := lmsGenPK spec params (keys 1).ident.toList (keys 1).leafSKs
     obtain ⟨topSig, _, htopSign, _, htopVer⟩ := lmsVerify_lmsSign spec hspec (keys 0) (Cs 0)
@@ -467,11 +518,92 @@ theorem hssVerify_hssSign (spec : LMOTSHashSpec) {params : LMSParams}
     have hsucc0 : (Fin.succ (0 : Fin (k + 1))) = 1 := rfl
     rw [hsucc0] at hrestVer
     refine ⟨.step ⟨topSig, childPK⟩ restSig, ?_, ?_⟩
-    · simp only [hssSign]
+    · simp only [hssSignSingleShot]
       rw [htopSign, hrestSign]
-    · simp only [hssVerify]
-      rw [htopVer, hrestVer]
-      rfl
+    · simp only [hssVerifyChain]
+      rw [htopVer, hrestVer, Bool.and_self]
+
+/-- **Single-shot HSS certificate-chain completeness**: for any `(k + 1)`-level HSS key chain with
+`k + 1 ≤ 8` whose active keys have `(keys j).idx < 2 ^ params.h`, `hssSignSingleShot` produces an
+`HSSSignature` accepted by `hssVerify` under the level-bound `HSSPublicKey` (`levels = k + 1`). -/
+theorem hssVerify_hssSignSingleShot (spec : LMOTSHashSpec) {params : LMSParams}
+    (hspec : spec.n = params.ots.n) {k : ℕ} (hk : k + 1 ≤ 8)
+    (keys : Fin (k + 1) → LMSSecretKey params) (Cs : Fin (k + 1) → FixedBytes params.ots.n)
+    (msg : List Byte) (hvalid : ∀ j : Fin (k + 1), (keys j).idx < 2 ^ params.h) :
+    let pk : HSSPublicKey :=
+      ⟨k + 1, by omega, hk, lmsGenPK spec params (keys 0).ident.toList (keys 0).leafSKs⟩
+    ∃ sig, hssSignSingleShot spec params hspec keys Cs msg = some sig ∧
+      hssVerify spec params hspec k pk msg sig = true := by
+  obtain ⟨sig, hsign, hver⟩ := hssVerifyChain_hssSignSingleShot spec hspec keys Cs msg hvalid
+  have hid : (lmsGenPK spec params (keys 0).ident.toList (keys 0).leafSKs).ident.length = 16 :=
+    FixedBytes.length_toList _
+  exact ⟨sig, hsign, by simp only [hssVerify, hid, and_self, decide_true, Bool.true_and, hver]⟩
+
+/-- Positive and negative witnesses for level-bound `HSSPublicKey` and `hssVerify`:
+(1) a 2-level (`L = 2`, `k = 1`) single-shot HSS signature on `LMSParams.sha256M32H5` verifies;
+(2) any 2-level `HSSPublicKey` (`pk.levels = 2`) deterministically rejects the level-stripped
+1-level signature `(.leaf topSig : HSSSignature params 0)` on `encodeLMSPublicKey childPK`; and
+(3) `L = 9` (`k = 8`) cannot inhabit `HSSPublicKey` and is rejected by `hssVerify`. -/
+private example :
+    let params := LMSParams.sha256M32H5
+    (∀ (spec : LMOTSHashSpec) (hspec : spec.n = params.ots.n)
+        (keys : Fin 2 → LMSSecretKey params) (Cs : Fin 2 → FixedBytes params.ots.n)
+        (msg : List Byte),
+      (∀ j, (keys j).idx < 2 ^ params.h) →
+      ∃ sig, hssSignSingleShot spec params hspec keys Cs msg = some sig ∧
+        hssVerify spec params hspec 1
+          ⟨2, by decide, by decide, lmsGenPK spec params (keys 0).ident.toList (keys 0).leafSKs⟩
+          msg sig = true) ∧
+    (∀ (spec : LMOTSHashSpec) (hspec : spec.n = params.ots.n) (pk : HSSPublicKey)
+        (childPK : LMSPublicKey) (topSig : LMSSignature params),
+      pk.levels = 2 →
+      hssVerify spec params hspec 0 pk (encodeLMSPublicKey childPK) (.leaf topSig) = false) ∧
+    (¬ ∃ pk : HSSPublicKey, pk.levels = 9) ∧
+    (∀ (spec : LMOTSHashSpec) (hspec : spec.n = params.ots.n) (pk : HSSPublicKey)
+        (msg : List Byte) (sig : HSSSignature params 8),
+      hssVerify spec params hspec 8 pk msg sig = false) := by
+  refine ⟨fun spec hspec keys Cs msg hv =>
+    hssVerify_hssSignSingleShot spec hspec (by decide) keys Cs msg hv, ?_, ?_, ?_⟩
+  · intro spec hspec pk childPK topSig h2
+    simp [hssVerify, h2]
+  · rintro ⟨pk, h9⟩
+    have := pk.levels_le_eight
+    omega
+  · intro spec hspec pk msg sig
+    have hne : 8 + 1 ≠ pk.levels := by have := pk.levels_le_eight; omega
+    simp [hssVerify, hne]
+
+/-- Concrete 15-byte tree-identifier (`I`) negative witnesses for `lmsVerify` and `hssVerify`
+(RFC 8554 Sections 5.3, 6.1, and 6.3; universal rejection for arbitrary `ident.length ≠ 16` is
+proved by `lmsVerify_eq_false_of_ident_length_ne` and `hssVerify_eq_false_of_ident_length_ne`):
+instantiating `badIdent = List.replicate 15 0x42`,
+(1) `lmsVerify` rejects `badPK` even when `badSig` is computed directly from `lmsGenPK`,
+    `lmotsSignFixed`, and `lmsAuthPath` under `badIdent`;
+(2) `hssVerify` rejects a 1-level `HSSPublicKey` with root key `badPK`; and
+(3) in a 2-level HSS chain (`k = 1`), `hssVerify` rejects whenever the delegated child public key
+    is `badPK` (for arbitrary `okRoot`, `topSig`, `childSig`). -/
+private example (spec : LMOTSHashSpec) (params : LMSParams) (hspec : spec.n = params.ots.n)
+    (leafSKs : Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n)
+    (c : FixedBytes params.ots.n) (msg : List Byte) :
+    let badIdent : List Byte := List.replicate 15 0x42
+    let badPK : LMSPublicKey := lmsGenPK spec params badIdent leafSKs
+    let q0 : Fin (2 ^ params.h) := ⟨0, Nat.two_pow_pos _⟩
+    let q32 : Fin (2 ^ 32) := ⟨0, lt_trans q0.isLt params.two_pow_h_lt⟩
+    let badSig : LMSSignature params :=
+      ⟨0, (lmotsSignFixed spec params.ots hspec badIdent q32 (leafSKs q0) c msg).toByteSig,
+        lmsAuthPath spec params badIdent (lmsHonestLeaves spec params badIdent leafSKs) q0⟩
+    lmsVerify spec params hspec badPK msg badSig = false ∧
+    hssVerify spec params hspec 0 ⟨1, by decide, by decide, badPK⟩ msg (.leaf badSig) = false ∧
+    ∀ (okRoot : LMSPublicKey) (topSig childSig : LMSSignature params),
+      hssVerify spec params hspec 1 ⟨2, by decide, by decide, okRoot⟩ msg
+        (.step ⟨topSig, badPK⟩ (.leaf childSig)) = false := by
+  have hbad : (lmsGenPK spec params (List.replicate 15 0x42) leafSKs).ident.length ≠ 16 := by
+    simp [lmsGenPK]
+  refine ⟨lmsVerify_eq_false_of_ident_length_ne spec params hspec hbad _ _,
+    hssVerify_eq_false_of_ident_length_ne spec params hspec 0 hbad _ _,
+    fun okRoot topSig childSig => ?_⟩
+  simp only [hssVerify, hssVerifyChain,
+    lmsVerify_eq_false_of_ident_length_ne spec params hspec hbad, Bool.and_false]
 
 /-! ### 3. Stateful `q`-query `EUF-CMA` reduction for LMS + PPT efficiency certificates -/
 
@@ -788,7 +920,7 @@ private noncomputable def lmsLeafEvent (spec : LMOTSHashSpec) (params : LMSParam
     let (st, log) ← runLMSRounds spec params hspec ident leafSKs leaves A 0 q (by omega) st₀ []
     let (mStar, sigStar) ← A.finish st
     let q32 : Fin (2 ^ 32) := ⟨sigStar.q.val, lt_trans sigStar.q.isLt params.two_pow_h_lt⟩
-    return decide (sigStar.q = u ∧ (∀ e ∈ log, e.2 ≠ mStar) ∧
+    return decide (ident.length = 16 ∧ sigStar.q = u ∧ (∀ e ∈ log, e.2 ≠ mStar) ∧
       lmotsPKFromSig spec params.ots hspec ident q32 sigStar.otsSig.toByteSig mStar =
         leaves sigStar.q)
 
@@ -801,13 +933,13 @@ private theorem lms_leaf_prob_le_ots (spec : LMOTSHashSpec) {params : LMSParams}
         (lmsOTSForgerAt spec params hspec ident q hq u A) true := by
   have hver : ∀ (leaves : Fin (2 ^ params.h) → List Byte) (mStar : List Byte)
       (sigStar : LMSFixedSig params),
-      sigStar.q = u → lmotsPKFromSig spec params.ots hspec ident
+      ident.length = 16 → sigStar.q = u → lmotsPKFromSig spec params.ots hspec ident
         ⟨sigStar.q.val, lt_trans sigStar.q.isLt params.two_pow_h_lt⟩
         sigStar.otsSig.toByteSig mStar = leaves sigStar.q →
       lmotsVerify spec params.ots hspec ident ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
-        (leaves u) mStar sigStar.otsSig.toByteSig = true := fun _ _ _ hqEq hpkEq => by
-    simp only [lmotsVerify, LMOTSFixedSig.toByteSig, toByteListVec, FixedBytes.length_toList,
-      implies_true, true_and, decide_eq_true_eq]
+        (leaves u) mStar sigStar.otsSig.toByteSig = true := fun _ _ _ hident hqEq hpkEq => by
+    simp only [lmotsVerify, hident, LMOTSFixedSig.toByteSig, toByteListVec,
+      FixedBytes.length_toList, implies_true, true_and, decide_eq_true_eq]
     simpa only [hqEq, LMOTSFixedSig.toByteSig] using hpkEq
   rw [eval_lmotsGame_lmsOTSForgerAt]
   simp only [lmsLeafEvent, runLMSRounds, ProbComp.eval_bind, ProbComp.eval_pure,
@@ -819,12 +951,12 @@ private theorem lms_leaf_prob_le_ots (spec : LMOTSHashSpec) {params : LMSParams}
   · intro _ _; exact List.mem_cons_self ..
   · intro _ _ _ _ _ _ h; exact List.mem_cons_of_mem _ h
   · intro _ mU _ _ ⟨mStar, sigStar⟩ hmem h
-    obtain ⟨hqEq, hfresh, hpkEq⟩ := of_decide_eq_true h
+    obtain ⟨hident, hqEq, hfresh, hpkEq⟩ := of_decide_eq_true h
     simp only [decide_eq_true (hfresh (u, mU) hmem).symm,
-      hver _ mStar sigStar hqEq hpkEq, Bool.and_self]
+      hver _ mStar sigStar hident hqEq hpkEq, Bool.and_self]
   · intro _ _ ⟨mStar, sigStar⟩ h
-    obtain ⟨hqEq, _, hpkEq⟩ := of_decide_eq_true h
-    exact hver _ mStar sigStar hqEq hpkEq
+    obtain ⟨hident, hqEq, _, hpkEq⟩ := of_decide_eq_true h
+    exact hver _ mStar sigStar hident hqEq hpkEq
 
 /-- **Concrete stateful LMS `EUF-CMA` reduction bound (RFC 8554 Section 5)**: for fixed `params`
 and `q ≤ 2 ^ h`, the forgery probability of any `q`-query adaptive stateful LMS adversary is
@@ -853,13 +985,13 @@ theorem lms_eufCma_bound (spec : LMOTSHashSpec) {params : LMSParams}
   set leaves := lmsHonestLeaves spec params ident leafSKs
   set q32 : Fin (2 ^ 32) := ⟨sigStar.q.val, lt_trans sigStar.q.isLt params.two_pow_h_lt⟩
   set otsPK := lmotsPKFromSig spec params.ots hspec ident q32 sigStar.otsSig.toByteSig mStar
+  have hv := of_decide_eq_true (by
+    simpa only [lmsVerify, LMSFixedSig.toByteSig, sigStar.q.isLt, ↓reduceDIte] using hwin.2)
   by_cases hpk : otsPK = leaves sigStar.q
-  · exact Or.inr ⟨sigStar.q, rfl, hwin.1, hpk⟩
-  · have hv := of_decide_eq_true (by
-        simpa only [lmsVerify, LMSFixedSig.toByteSig, sigStar.q.isLt, ↓reduceDIte] using hwin.2)
-    exact Or.inl (decide_eq_true (extractLMSMerkleCollision_spec
+  · exact Or.inr ⟨sigStar.q, hv.1, rfl, hwin.1, hpk⟩
+  · exact Or.inl (decide_eq_true (extractLMSMerkleCollision_spec
       (fun _ => by simp only [toByteListVec, FixedBytes.length_toList, hspec]) hpk
-      (hv.2.2.2.trans (FixedBytes.toList_ofListExact _ _))))
+      (hv.2.2.2.2.trans (FixedBytes.toList_ofListExact _ _))))
 
 /-- **End-to-end concrete LMS `EUF-CMA` reduction bound**: chaining `lms_eufCma_bound` with
 `lmots_oneTime_eufCma_bound` bounds LMS forgery probability directly by Merkle hash collisions,
