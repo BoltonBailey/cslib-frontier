@@ -20,14 +20,15 @@ circuit that a garbled circuit is allowed to reveal (topology side information i
 [BellareHoangRogaway2012]).
 
 A topology is *ordered* when every gate reads only wires of smaller wire number than its own
-(`Circuit.Topology.IsOrdered`); the topology of every circuit is ordered
-(`Circuit.isOrdered_topology`).
+(`Circuit.Topology.IsOrdered`, decidable via `Circuit.Topology.instDecidableIsOrdered`); the
+topology of every circuit is ordered (`Circuit.isOrdered_topology`).
 
 ## Main definitions
 
 * `Cslib.Circuits.Circuit.Topology`: arities, argument wires and output wires.
 * `Cslib.Circuits.Circuit.topology`: the topology of a circuit.
 * `Cslib.Circuits.Circuit.Topology.IsOrdered`: gates read only lower-numbered wires.
+* `Cslib.Circuits.Circuit.Topology.instDecidableIsOrdered`: decidability of `IsOrdered`.
 
 ## Main results
 
@@ -65,6 +66,13 @@ def Circuit.topology (C : Circuit σ n m) : Circuit.Topology n m C.size where
 /-- Every gate reads only wires whose number is smaller than its own. -/
 def Circuit.Topology.IsOrdered (τ : Circuit.Topology n m s) : Prop :=
   ∀ g k, (τ.wires g k).toNat < (Wire.gate g : Wire n s).toNat
+
+/-- Ordering of a circuit topology is decidable by comparing each gate's argument wire numbers
+against its own wire number. -/
+instance Circuit.Topology.instDecidableIsOrdered (τ : Circuit.Topology n m s) :
+    Decidable τ.IsOrdered :=
+  decidable_of_iff (∀ g k, (τ.wires g k).toNat < n + g.val) <| by
+    simp only [Circuit.Topology.IsOrdered, Wire.toNat_gate]
 
 /-- The topology of a circuit is ordered: its lines read only inputs and earlier gates. -/
 theorem Circuit.isOrdered_topology (C : Circuit σ n m) : C.topology.IsOrdered := by
