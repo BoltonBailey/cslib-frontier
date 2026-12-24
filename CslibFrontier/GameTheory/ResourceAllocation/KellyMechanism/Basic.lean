@@ -177,11 +177,17 @@ positive market-clearing price `μ = (∑_j w_j) / C` such that each user `i` ma
   (∀ i, 0 ≤ w i) ∧ 0 < μ ∧ μ = G.price w ∧
     ∀ i (t : ℝ), 0 ≤ t → G.utility i (t / μ) - t ≤ G.utility i (w i / μ) - w i
 
-/-- A **price-anticipating Nash equilibrium** `w` is a nonnegative bid profile from which no user
-can strictly improve its payoff by unilaterally changing its bid to any `t ≥ 0` ([Johari2007],
-§21.2, Theorem 21.2). -/
-@[expose] def IsNashEquilibrium [Fintype ι] [DecidableEq ι] (w : ι → ℝ) : Prop :=
-  (∀ i, 0 ≤ w i) ∧ ∀ i (t : ℝ), 0 ≤ t → G.payoff (Function.update w i t) i ≤ G.payoff w i
+/-- A **price-anticipating Nash equilibrium** `w` of a positive-capacity Kelly game
+(`0 < G.capacity`) is a nonnegative bid profile from which no user can strictly improve its payoff
+by unilaterally changing its bid to any `t ≥ 0` ([RoughgardenTardos2007], Definition 17.5, p. 453;
+[Johari2007], §21.2, Theorem 21.2, p. 547). -/
+structure IsNashEquilibrium [Fintype ι] [DecidableEq ι] (w : ι → ℝ) : Prop where
+  /-- Total resource capacity is strictly positive. -/
+  capacity_pos : 0 < G.capacity
+  /-- Bids are nonnegative. -/
+  nonneg : ∀ i, 0 ≤ w i
+  /-- No unilateral deviation to any `t ≥ 0` improves user `i`'s payoff. -/
+  best_response : ∀ i (t : ℝ), 0 ≤ t → G.payoff (Function.update w i t) i ≤ G.payoff w i
 
 /-! ### Basic properties of proportional allocation -/
 

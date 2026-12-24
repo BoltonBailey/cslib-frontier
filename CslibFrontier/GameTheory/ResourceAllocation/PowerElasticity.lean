@@ -19,12 +19,12 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Potential problem `GAME` and variational efficiency for power-elasticity mechanisms
+# Modified-welfare problem `GAME` and variational efficiency for power-elasticity mechanisms
 
 For the power-elasticity market-clearing family `D_c(p, θ) = θ * p ^ (-1 / c)` (`c ≥ 1`,
 [Johari2007], Example 21.9, pp. 553–554), Exercises 21.1 and 21.2 of [Johari2007] (pp. 567–568)
-extend the `GAME` potential and variational-inequality proof of Theorem 21.4 from Kelly's
-mechanism (`c = 1`) to all `c ≥ 1`.
+extend the `GAME` optimization problem and variational-inequality proof of Theorem 21.4 from
+Kelly's mechanism (`c = 1`) to all `c ≥ 1`.
 
 Given a utility `u : [0, ∞) → ℝ` satisfying Assumption 1 (`IsAdmissibleUtility u`) and capacity
 `C > 0`, the generalized modified utility ([Johari2007], Exercise 21.1(b), Eq. (E1.1), p. 567) is
@@ -220,14 +220,14 @@ Exercise 21.1(b)). -/
 theorem powerElasticityModifiedUtility_one {ι : Type*} {G : KellyGame ι} (hC : 0 < G.capacity)
     {i : ι} (hu : IsAdmissibleUtility (G.utility i)) {x : ℝ} (hx : x ∈ Icc 0 G.capacity) :
     powerElasticityModifiedUtility 1 G.capacity (G.utility i) le_rfl hC hu x =
-      G.modifiedUtility i x - G.utility i 0 := by
+      G.modifiedUtility hC i hu x - G.utility i 0 := by
   set h : ℝ → ℝ := fun t =>
     powerElasticityModifiedUtility 1 G.capacity (G.utility i) le_rfl hC hu t -
-      (G.modifiedUtility i t - G.utility i 0)
+      (G.modifiedUtility hC i hu t - G.utility i 0)
   have hdiff : ∀ t ∈ Icc 0 G.capacity, HasDerivWithinAt h 0 (Icc 0 G.capacity) t := fun t ht => by
     have h1 := (hasDerivWithinAt_powerElasticityModifiedUtility le_rfl hC hu ht.1).mono
       (Icc_subset_Ici_self : Icc 0 G.capacity ⊆ Ici 0)
-    have h2 := (G.hasDerivWithinAt_modifiedUtility hu ht).sub_const (G.utility i 0)
+    have h2 := (G.hasDerivWithinAt_modifiedUtility hC hu ht).sub_const (G.utility i 0)
     have hsub := h1.sub h2
     refine hsub.congr_deriv ?_
     ring

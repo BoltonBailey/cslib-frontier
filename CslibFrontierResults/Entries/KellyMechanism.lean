@@ -49,8 +49,8 @@ register_result "kelly-competitive-equilibrium-welfare" where
     uniqueness when utilities are strictly concave on [0, ∞)."
 
 register_result "kelly-nash-existence-uniqueness-game" where
-  title := "Existence, uniqueness, GAME potential, and variational inequality for Kelly Nash \
-    equilibria"
+  title := "Existence, uniqueness, GAME optimization problem, and variational inequality for \
+    Kelly Nash equilibria"
   topic := "algorithmic game theory"
   sources := [
     { paper := Johari2007,

@@ -277,7 +277,7 @@ theorem kelly_drop_utility_zero_nonneg :
         linarith
       differentiableOn := (differentiable_id.sub (differentiable_const 1)).differentiableOn }
   have hne : G.IsNashEquilibrium w := by
-    refine ⟨fun _ => by norm_num [w], fun i t ht => ?_⟩
+    refine ⟨zero_lt_one, fun _ => by norm_num [w], fun i t ht => ?_⟩
     have hden : 0 < t + 1 / 4 := by linarith
     have hsum_upd : ∑ j : Fin 2, Function.update w i t j = t + 1 / 4 := by
       fin_cases i
@@ -332,7 +332,7 @@ theorem kelly_drop_isNashEquilibrium :
         norm_num⟩,
     ?_, ?_⟩
   · intro hne
-    have hdev := hne.2 0 1 zero_le_one
+    have hdev := hne.best_response 0 1 zero_le_one
     simp only [KellyGame.payoff, KellyGame.allocation, G, KellyGame.twoTierLinearGame,
       Fin.sum_univ_two, Function.update_self, Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0),
       w] at hdev

@@ -71,7 +71,7 @@ example :
   obtain ⟨hU2, hne2, _, ha2, _, _, _, hw2⟩ := KellyGame.twoToOneLinearGame_spec (n := 2) le_rfl
   obtain ⟨_, _, _, ha5, _, _, _, hw5⟩ := KellyGame.twoToOneLinearGame_spec (n := 5) (by decide)
   norm_num at ha2 hw2 ha5 hw5
-  exact ⟨hne2.exists_two_pos_bids zero_lt_one (fun i => (hU2 i).strictMonoOn), ha2, hw2, ha5, hw5⟩
+  exact ⟨hne2.exists_two_pos_bids (fun i => (hU2 i).strictMonoOn), ha2, hw2, ha5, hw5⟩
 
 end Chapter17ProportionalSharing
 
@@ -87,7 +87,7 @@ example :
     ∃ hu : IsAdmissibleUtility (G.utility 0),
       (∀ x ∈ Icc (0 : ℝ) 1,
         powerElasticityModifiedUtility 1 1 (G.utility 0) le_rfl zero_lt_one hu x =
-          G.modifiedUtility 0 x - 3) ∧
+          G.modifiedUtility zero_lt_one 0 hu x - 3) ∧
       StrictConcaveOn ℝ (Icc (0 : ℝ) 1)
         (powerElasticityModifiedUtility 2 1 (G.utility 0) (by norm_num) zero_lt_one hu) ∧
       StrictMonoOn (powerElasticityModifiedUtility 2 1 (G.utility 0) (by norm_num) zero_lt_one hu)
@@ -108,7 +108,7 @@ example :
     nlinarith
   have h1 : ∀ x ∈ Icc (0 : ℝ) 1,
       powerElasticityModifiedUtility 1 1 (G.utility 0) le_rfl zero_lt_one hu x =
-        G.modifiedUtility 0 x - 3 := by
+        G.modifiedUtility zero_lt_one 0 hu x - 3 := by
     intro x hx
     simpa only [G, add_zero] using powerElasticityModifiedUtility_one (G := G) zero_lt_one hu hx
   exact ⟨hu, h1,

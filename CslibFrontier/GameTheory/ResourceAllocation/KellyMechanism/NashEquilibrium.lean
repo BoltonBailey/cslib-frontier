@@ -20,7 +20,7 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
 
 /-!
-# Price-anticipating Nash equilibria, `GAME` potential, and variational inequality
+# Price-anticipating Nash equilibria, `GAME` optimization problem, and variational inequality
 
 This module develops the price-anticipating Nash equilibrium theory for Kelly's proportional
 allocation mechanism ([RoughgardenTardos2007], §17.2.4, Exercises 17.4–17.5; [Johari2007], §21.2.2,
@@ -31,7 +31,7 @@ Theorem 21.2 & Corollary 21.3; [JohariTsitsiklis2004]):
   `continuousOn_derivWithin_payoff`).
 * Positivity of competing bids (`IsNashEquilibrium.sum_erase_pos`, `exists_two_pos_bids`) and
   first-order KKT characterization (`isNashEquilibrium_iff_kkt`).
-* The modified-utility potential problem `GAME` (`modifiedUtility`, `modifiedWelfare`,
+* The modified-welfare optimization problem `GAME` (`modifiedUtility`, `modifiedWelfare`,
   `IsGameOptimum`), existence and uniqueness of the Nash equilibrium
   (`existsUnique_isNashEquilibrium`), and its variational inequality
   (`IsNashEquilibrium.variational_inequality`).
@@ -70,28 +70,46 @@ namespace KellyGame
 variable {ι : Type*} (G : KellyGame ι)
 
 /-- The modified utility `Û_i(x) = (1 - x / C) U_i(x) + (1 / C) ∫_0^x U_i(z) dz` defining the
-potential optimization problem `GAME` ([Johari2007], §21.2, Theorem 21.2). -/
-@[expose] noncomputable def modifiedUtility (i : ι) (x : ℝ) : ℝ :=
-  (1 - x / G.capacity) * G.utility i x + (1 / G.capacity) * ∫ z in (0 : ℝ)..x, G.utility i z
+modified-welfare objective of the `GAME` optimization problem ([Johari2007], §21.2, Theorem 21.2,
+Eq. (21.17), p. 548; [JohariTsitsiklis2004], p. 414). Requiring `0 < G.capacity` and
+`IsAdmissibleUtility (G.utility i)` (Assumption 1 of [Johari2007], §21.2) prevents
+division-by-zero collapse at `G.capacity = 0` and guarantees that `G.utility i` is continuous
+(hence interval-integrable) on `[0, max 0 x]`, avoiding `intervalIntegral.integral_undef`;
+clamping `x` to `max 0 x` avoids evaluating outside `[0, ∞)`. -/
+@[expose] noncomputable def modifiedUtility (_hC : 0 < G.capacity) (i : ι)
+    (_hu : IsAdmissibleUtility (G.utility i)) (x : ℝ) : ℝ :=
+  (1 - max 0 x / G.capacity) * G.utility i (max 0 x) +
+    (1 / G.capacity) * ∫ z in (0 : ℝ)..max 0 x, G.utility i z
 
-/-- Aggregate modified welfare `∑_i Û_i(d_i)` (the objective of `GAME`). -/
-@[expose] noncomputable def modifiedWelfare [Fintype ι] (d : ι → ℝ) : ℝ :=
-  ∑ i, G.modifiedUtility i (d i)
+/-- Aggregate modified welfare `∑_i Û_i(d_i)` (the objective of `GAME`) for a positive-capacity
+game with admissible utilities. -/
+@[expose] noncomputable def modifiedWelfare [Fintype ι] (hC : 0 < G.capacity)
+    (hU : ∀ i, IsAdmissibleUtility (G.utility i)) (d : ι → ℝ) : ℝ :=
+  ∑ i, G.modifiedUtility hC i (hU i) (d i)
 
-/-- A feasible allocation `d` solves `GAME` if it maximizes aggregate modified welfare over all
-feasible allocations ([Johari2007], §21.2, Theorem 21.2). -/
-@[expose] def IsGameOptimum [Fintype ι] (d : ι → ℝ) : Prop :=
-  G.IsFeasibleAllocation d ∧
-    ∀ x, G.IsFeasibleAllocation x → G.modifiedWelfare x ≤ G.modifiedWelfare d
+/-- A feasible allocation `d` solves `GAME` ([Johari2007], §21.2, Theorem 21.2,
+Eqs. (21.14)–(21.17), p. 548; [JohariTsitsiklis2004]): capacity `0 < G.capacity`, every user
+utility satisfies Assumption 1 (`IsAdmissibleUtility`), `d` is feasible, and `d` maximizes
+aggregate modified welfare over all feasible allocations. -/
+structure IsGameOptimum [Fintype ι] (d : ι → ℝ) : Prop where
+  /-- Total resource capacity is strictly positive. -/
+  capacity_pos : 0 < G.capacity
+  /-- Every user utility satisfies Assumption 1 (`IsAdmissibleUtility`). -/
+  admissible : ∀ i, IsAdmissibleUtility (G.utility i)
+  /-- The allocation `d` is feasible. -/
+  feasible : G.IsFeasibleAllocation d
+  /-- `d` maximizes aggregate modified welfare over all feasible allocations. -/
+  maximizes : ∀ x, G.IsFeasibleAllocation x →
+    G.modifiedWelfare capacity_pos admissible x ≤ G.modifiedWelfare capacity_pos admissible d
 
 /-! ### Properties of the modified utility `Û_i` -/
 
 section ModifiedUtility
 
-/-- Derivative of `modifiedUtility G i` on `[0, C]`: `Û_i'(x) = (1 - x / C) U_i'(x)`. -/
-theorem hasDerivWithinAt_modifiedUtility {G : KellyGame ι} {i : ι}
+/-- Derivative of `modifiedUtility G hC i hu` on `[0, C]`: `Û_i'(x) = (1 - x / C) U_i'(x)`. -/
+theorem hasDerivWithinAt_modifiedUtility {G : KellyGame ι} (hC : 0 < G.capacity) {i : ι}
     (hu : IsAdmissibleUtility (G.utility i)) {x : ℝ} (hx : x ∈ Icc 0 G.capacity) :
-    HasDerivWithinAt (G.modifiedUtility i)
+    HasDerivWithinAt (G.modifiedUtility hC i hu)
       ((1 - x / G.capacity) * derivWithin (G.utility i) (Ici 0) x) (Icc 0 G.capacity) x := by
   have h1 : HasDerivWithinAt (fun t : ℝ => 1 - t / G.capacity) (-(1 / G.capacity))
       (Icc 0 G.capacity) x :=
@@ -99,21 +117,25 @@ theorem hasDerivWithinAt_modifiedUtility {G : KellyGame ι} {i : ι}
   exact (((h1.mul ((hu.hasDerivWithinAt hx.1).mono fun _ hz => hz.1)).add
     (((hasDerivWithinAt_integral_Ici_of_continuousOn hu.continuousOn hx.1).mono
       (Icc_subset_Ici_self : Icc 0 G.capacity ⊆ Ici 0)).const_mul
-      (1 / G.capacity))).congr (fun _ _ => rfl) rfl).congr_deriv (by ring)
+      (1 / G.capacity))).congr
+    (fun _ ht => by simp only [modifiedUtility, max_eq_right ht.1, Pi.add_apply, Pi.mul_apply])
+    (by simp only [modifiedUtility, max_eq_right hx.1, Pi.add_apply, Pi.mul_apply])).congr_deriv
+    (by ring)
 
 /-- Each modified utility `Û_i` is strictly concave on `[0, C]` whenever `U_i` is concave and
 strictly increasing (even when `U_i` is linear). -/
 theorem modifiedUtility_strictConcaveOn {G : KellyGame ι} (hC : 0 < G.capacity) {i : ι}
     (hu : IsAdmissibleUtility (G.utility i)) :
-    StrictConcaveOn ℝ (Icc 0 G.capacity) (G.modifiedUtility i) := by
-  have hcont : ContinuousOn (G.modifiedUtility i) (Icc 0 G.capacity) :=
-    fun x hx => (hasDerivWithinAt_modifiedUtility hu hx).continuousWithinAt
+    StrictConcaveOn ℝ (Icc 0 G.capacity) (G.modifiedUtility hC i hu) := by
+  have hcont : ContinuousOn (G.modifiedUtility hC i hu) (Icc 0 G.capacity) :=
+    fun x hx => (hasDerivWithinAt_modifiedUtility hC hu hx).continuousWithinAt
   have hderiv_Ioo : ∀ x ∈ Ioo 0 G.capacity,
-      deriv (G.modifiedUtility i) x =
+      deriv (G.modifiedUtility hC i hu) x =
         (1 - x / G.capacity) * derivWithin (G.utility i) (Ici 0) x := fun x hx =>
-    ((hasDerivWithinAt_modifiedUtility hu (Ioo_subset_Icc_self hx)).hasDerivAt
+    ((hasDerivWithinAt_modifiedUtility hC hu (Ioo_subset_Icc_self hx)).hasDerivAt
       (Icc_mem_nhds hx.1 hx.2)).deriv
-  have hanti : StrictAntiOn (deriv (G.modifiedUtility i)) (interior (Icc 0 G.capacity)) := by
+  have hanti :
+      StrictAntiOn (deriv (G.modifiedUtility hC i hu)) (interior (Icc 0 G.capacity)) := by
     rw [interior_Icc]
     intro x hx y hy hxy
     rw [hderiv_Ioo x hx, hderiv_Ioo y hy]
@@ -132,11 +154,11 @@ theorem modifiedUtility_strictConcaveOn {G : KellyGame ι} (hC : 0 < G.capacity)
 
 theorem modifiedUtility_strictMonoOn {G : KellyGame ι} (hC : 0 < G.capacity) {i : ι}
     (hu : IsAdmissibleUtility (G.utility i)) :
-    StrictMonoOn (G.modifiedUtility i) (Icc 0 G.capacity) := by
+    StrictMonoOn (G.modifiedUtility hC i hu) (Icc 0 G.capacity) := by
   refine strictMonoOn_of_deriv_pos (convex_Icc 0 G.capacity)
-    (fun x hx => (hasDerivWithinAt_modifiedUtility hu hx).continuousWithinAt) fun x hx => ?_
+    (fun x hx => (hasDerivWithinAt_modifiedUtility hC hu hx).continuousWithinAt) fun x hx => ?_
   rw [interior_Icc] at hx
-  rw [((hasDerivWithinAt_modifiedUtility hu (Ioo_subset_Icc_self hx)).hasDerivAt
+  rw [((hasDerivWithinAt_modifiedUtility hC hu (Ioo_subset_Icc_self hx)).hasDerivAt
     (Icc_mem_nhds hx.1 hx.2)).deriv]
   exact mul_pos (by rw [sub_pos, div_lt_one hC]; exact hx.2) (hu.derivWithin_pos hx.1.le)
 
@@ -151,10 +173,10 @@ variable [Fintype ι] [DecidableEq ι]
 /-- At any Nash equilibrium with strictly increasing utilities and positive capacity, the sum of
 all *other* users' bids is strictly positive for every user `i` (so at least two users bid
 strictly positively; in particular, no Nash equilibrium exists with a single user). -/
-theorem IsNashEquilibrium.sum_erase_pos {G : KellyGame ι} (hC : 0 < G.capacity)
+theorem IsNashEquilibrium.sum_erase_pos {G : KellyGame ι}
     (hmono : ∀ i, StrictMonoOn (G.utility i) (Ici 0)) {w : ι → ℝ} (hne : G.IsNashEquilibrium w)
     (i : ι) : 0 < ∑ j ∈ Finset.univ.erase i, w j := by
-  obtain ⟨hw, hbr⟩ := hne
+  obtain ⟨hC, hw, hbr⟩ := hne
   refine lt_of_le_of_ne (Finset.sum_nonneg fun j _ => hw j) (Ne.symm fun hzero => ?_)
   have hsum_w : ∑ j, w j = w i := by
     rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i), hzero, add_zero]
@@ -184,37 +206,37 @@ theorem IsNashEquilibrium.sum_erase_pos {G : KellyGame ι} (hC : 0 < G.capacity)
 positive capacity and strictly increasing utilities, at least two distinct users submit strictly
 positive bids. -/
 theorem IsNashEquilibrium.exists_two_pos_bids [Nonempty ι] {G : KellyGame ι}
-    (hC : 0 < G.capacity) (hmono : ∀ i, StrictMonoOn (G.utility i) (Ici 0)) {w : ι → ℝ}
+    (hmono : ∀ i, StrictMonoOn (G.utility i) (Ici 0)) {w : ι → ℝ}
     (hne : G.IsNashEquilibrium w) :
     ∃ i j, i ≠ j ∧ 0 < w i ∧ 0 < w j := by
   obtain ⟨i₀⟩ := ‹Nonempty ι›
-  obtain ⟨i, -, hi⟩ := Finset.exists_pos_of_sum_pos (hne.sum_erase_pos hC hmono i₀)
-  obtain ⟨j, hj_mem, hj⟩ := Finset.exists_pos_of_sum_pos (hne.sum_erase_pos hC hmono i)
+  obtain ⟨i, -, hi⟩ := Finset.exists_pos_of_sum_pos (hne.sum_erase_pos hmono i₀)
+  obtain ⟨j, hj_mem, hj⟩ := Finset.exists_pos_of_sum_pos (hne.sum_erase_pos hmono i)
   exact ⟨i, j, (Finset.ne_of_mem_erase hj_mem).symm, hi, hj⟩
 
-theorem IsNashEquilibrium.price_pos [Nonempty ι] {G : KellyGame ι} (hC : 0 < G.capacity)
+theorem IsNashEquilibrium.price_pos [Nonempty ι] {G : KellyGame ι}
     (hmono : ∀ i, StrictMonoOn (G.utility i) (Ici 0)) {w : ι → ℝ} (hne : G.IsNashEquilibrium w) :
     0 < G.price w := by
   obtain ⟨i₀⟩ := ‹Nonempty ι›
-  refine div_pos ?_ hC
+  refine div_pos ?_ hne.capacity_pos
   rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i₀)]
-  linarith [hne.1 i₀, hne.sum_erase_pos hC hmono i₀]
+  linarith [hne.nonneg i₀, hne.sum_erase_pos hmono i₀]
 
 /-- At any Nash equilibrium with strictly increasing utilities, total equilibrium allocation equals
 the resource capacity. -/
 theorem IsNashEquilibrium.sum_allocation_eq_capacity [Nonempty ι] {G : KellyGame ι}
-    (hC : 0 < G.capacity) (hmono : ∀ i, StrictMonoOn (G.utility i) (Ici 0)) {w : ι → ℝ}
+    (hmono : ∀ i, StrictMonoOn (G.utility i) (Ici 0)) {w : ι → ℝ}
     (hne : G.IsNashEquilibrium w) : ∑ i, G.allocation w i = G.capacity :=
   G.sum_allocation_eq_capacity fun h0 =>
-    (hne.price_pos hC hmono).ne' (by simp only [price, h0, zero_div])
+    (hne.price_pos hmono).ne' (by simp only [price, h0, zero_div])
 
-theorem IsNashEquilibrium.allocation_lt_capacity {G : KellyGame ι} (hC : 0 < G.capacity)
+theorem IsNashEquilibrium.allocation_lt_capacity {G : KellyGame ι}
     (hmono : ∀ i, StrictMonoOn (G.utility i) (Ici 0)) {w : ι → ℝ} (hne : G.IsNashEquilibrium w)
     (i : ι) : G.allocation w i < G.capacity := by
-  have herase := hne.sum_erase_pos hC hmono i
+  have herase := hne.sum_erase_pos hmono i
   have hsum := (Finset.add_sum_erase Finset.univ w (Finset.mem_univ i)).symm
-  rw [allocation, div_lt_iff₀ (by linarith [hne.1 i])]
-  nlinarith
+  rw [allocation, div_lt_iff₀ (by linarith [hne.nonneg i])]
+  nlinarith [hne.capacity_pos]
 
 private theorem strictConcaveOn_userPayoff {C s : ℝ} {u : ℝ → ℝ} (hC : 0 < C) (hs : 0 < s)
     (hu : IsAdmissibleUtility u) :
@@ -350,11 +372,11 @@ theorem isNashEquilibrium_iff_kkt {G : KellyGame ι} (hC : 0 < G.capacity)
   constructor
   · intro hne
     have herase : ∀ i, 0 < ∑ j ∈ Finset.univ.erase i, w j :=
-      fun i => hne.sum_erase_pos hC (fun j => (hU j).strictMonoOn) i
-    have h := fun i => (hbr_iff i hne.1 (herase i)).1 (hne.2 i)
-    exact ⟨hne.1, herase, fun i => (h i).1, fun i => (h i).2⟩
+      fun i => hne.sum_erase_pos (fun j => (hU j).strictMonoOn) i
+    have h := fun i => (hbr_iff i hne.nonneg (herase i)).1 (hne.best_response i)
+    exact ⟨hne.nonneg, herase, fun i => (h i).1, fun i => (h i).2⟩
   · rintro ⟨hw, herase, hle, heq⟩
-    exact ⟨hw, fun i => (hbr_iff i hw (herase i)).2 ⟨hle i, heq i⟩⟩
+    exact ⟨hC, hw, fun i => (hbr_iff i hw (herase i)).2 ⟨hle i, heq i⟩⟩
 
 /-- **Existence and uniqueness of the price-anticipating Nash equilibrium and equivalence with
 `GAME`** ([Johari2007], §21.2, Theorem 21.2; [JohariTsitsiklis2004]): for `2 ≤ Fintype.card ι`,
@@ -366,17 +388,17 @@ theorem existsUnique_isNashEquilibrium {G : KellyGame ι} (hcard : 2 ≤ Fintype
       (∃! d, G.IsGameOptimum d) ∧
       ∀ w, G.IsNashEquilibrium w → G.IsGameOptimum (G.allocation w) := by
   have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
-  have hstrict : ∀ i, StrictConcaveOn ℝ (Icc 0 G.capacity) (G.modifiedUtility i) :=
+  have hstrict : ∀ i, StrictConcaveOn ℝ (Icc 0 G.capacity) (G.modifiedUtility hC i (hU i)) :=
     fun i => modifiedUtility_strictConcaveOn hC (hU i)
   have hderiv : ∀ i, ∀ x ∈ Icc 0 G.capacity,
-      HasDerivWithinAt (G.modifiedUtility i)
+      HasDerivWithinAt (G.modifiedUtility hC i (hU i))
         ((1 - x / G.capacity) * derivWithin (G.utility i) (Ici 0) x) (Icc 0 G.capacity) x :=
-    fun i _ hx => hasDerivWithinAt_modifiedUtility (hU i) hx
-  let Gmod : KellyGame ι := ⟨G.capacity, G.modifiedUtility⟩
+    fun i _ hx => hasDerivWithinAt_modifiedUtility hC (hU i) hx
+  let Gmod : KellyGame ι := ⟨G.capacity, fun i => G.modifiedUtility hC i (hU i)⟩
   obtain ⟨dStar, hdStar, hmaxStar⟩ := Gmod.exists_isSocialOptimum hC.le fun i x hx =>
     (hderiv i x hx).continuousWithinAt
   have hgameUnique : ∀ d, G.IsGameOptimum d → d = dStar := fun d hd =>
-    simplex_maximizer_unique_of_strictConcaveOn hstrict hd.1 hdStar hd.2 hmaxStar
+    simplex_maximizer_unique_of_strictConcaveOn hstrict hd.feasible hdStar hd.maximizes hmaxStar
   have hsumStar : ∑ i, dStar i = G.capacity :=
     IsSocialOptimum.sum_eq_capacity (G := Gmod) (fun i => modifiedUtility_strictMonoOn hC (hU i))
       ⟨hdStar, hmaxStar⟩
@@ -422,12 +444,12 @@ theorem existsUnique_isNashEquilibrium {G : KellyGame ι} (hcard : 2 ≤ Fintype
     intro w hne
     obtain ⟨hw, _, hle, heq⟩ := (isNashEquilibrium_iff_kkt hC hU).mp hne
     have hfeas := G.isFeasibleAllocation_allocation hC.le hw
-    refine ⟨hfeas, fun x hx => simplex_maximizer_of_kkt
+    refine ⟨hC, hU, hfeas, fun x hx => simplex_maximizer_of_kkt
       (fun i => (hstrict i).concaveOn)
       (fun i => hderiv i (G.allocation w i) ⟨hfeas.1 i, G.isFeasibleAllocation_le_capacity hfeas i⟩)
       hfeas
-      (hne.sum_allocation_eq_capacity hC fun j => (hU j).strictMonoOn)
-      (hne.price_pos hC fun j => (hU j).strictMonoOn).le
+      (hne.sum_allocation_eq_capacity fun j => (hU j).strictMonoOn)
+      (hne.price_pos fun j => (hU j).strictMonoOn).le
       (fun i => by rw [mul_comm]; exact hle i)
       (fun i hdi => by rw [mul_comm]; exact heq i hdi) hx⟩
   have hne_unique : ∀ w, G.IsNashEquilibrium w → w = wStar := fun w hne => by
@@ -441,22 +463,23 @@ theorem existsUnique_isNashEquilibrium {G : KellyGame ι} (hcard : 2 ≤ Fintype
     have hi := (G.allocation_eq_div_price hC.ne' i).symm.trans (congrFun hd_eq i)
     rw [hprice_eq] at hi
     simp only [wStar, ← hi, mul_div_cancel₀ _ hμStar_pos.ne']
-  exact ⟨⟨wStar, hneStar, hne_unique⟩, ⟨dStar, ⟨hdStar, hmaxStar⟩, hgameUnique⟩, hne_to_game⟩
+  exact ⟨⟨wStar, hneStar, hne_unique⟩,
+    ⟨dStar, ⟨hC, hU, hdStar, hmaxStar⟩, hgameUnique⟩, hne_to_game⟩
 
 /-- **Variational inequality for Kelly Nash equilibria** ([Johari2007], §21.2, Corollary 21.3):
 at any Nash equilibrium `w` with allocation `d = G.allocation w`,
 `∑_i U_i'(d_i) (1 - d_i / C) (x_i - d_i) ≤ 0` for every feasible allocation `x`. -/
-theorem IsNashEquilibrium.variational_inequality {G : KellyGame ι} (hC : 0 < G.capacity)
+theorem IsNashEquilibrium.variational_inequality {G : KellyGame ι}
     (hU : ∀ i, IsAdmissibleUtility (G.utility i)) {w : ι → ℝ} (hne : G.IsNashEquilibrium w)
     {x : ι → ℝ} (hx : G.IsFeasibleAllocation x) :
     ∑ i, derivWithin (G.utility i) (Ici 0) (G.allocation w i) *
         (1 - G.allocation w i / G.capacity) * (x i - G.allocation w i) ≤ 0 := by
   rcases isEmpty_or_nonempty ι with hEmpty | hNonempty
   · simp
-  · obtain ⟨hw, _, hle, heq⟩ := (isNashEquilibrium_iff_kkt hC hU).mp hne
-    have hμpos : 0 < G.price w := hne.price_pos hC fun j => (hU j).strictMonoOn
+  · obtain ⟨hw, _, hle, heq⟩ := (isNashEquilibrium_iff_kkt hne.capacity_pos hU).mp hne
+    have hμpos : 0 < G.price w := hne.price_pos fun j => (hU j).strictMonoOn
     exact simplex_variational_of_kkt
-      hμpos.le (hne.sum_allocation_eq_capacity hC fun j => (hU j).strictMonoOn) hle heq hx
+      hμpos.le (hne.sum_allocation_eq_capacity fun j => (hU j).strictMonoOn) hle heq hx
 
 end NashEquilibrium
 

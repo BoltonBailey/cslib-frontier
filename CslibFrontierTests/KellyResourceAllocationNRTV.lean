@@ -6,12 +6,8 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism
 import CslibFrontier.GameTheory.ResourceAllocation.SSVCG
-import Mathlib.Analysis.Calculus.Deriv.Pow
+import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # Tests and boundary witnesses for NRTV Chapter 21 resource allocation mechanisms
@@ -28,9 +24,14 @@ VCG (`SSVCG.lean`) on concrete instances and subtle model boundaries:
   `w = ![0, 1/4, 1/4]` is a Nash equilibrium achieving welfare `1 < 3/2 = (3/4) · 2`, refuting the
   `3/4` bound without concavity.
 * Strictly concave symmetric witness (`U_i(x) = log (1 + x)`): explicit unique competitive and
-  Nash equilibria, variational inequality, and `3/4` efficiency check.
+  Nash equilibria, unique `GAME` optimum, and symmetric allocation `![1/2, 1/2]`.
 * Affine utilities with positive zero-intercepts and concrete `KellyGame.kellyTightGame` tightness
   ratios (`n = 2` giving `5/6`, `n = 10` giving `29/38`).
+* Modified-utility and zero-capacity boundary witnesses: concrete integral and negative-input clamp
+  checks on `twoUserLinear`, direct non-integrability (`intervalIntegrable_inv_iff` and
+  `intervalIntegral.integral_undef`) and guard rejection for reciprocal utility `x ↦ x⁻¹` on
+  `0..1`, and rejection of zero capacity (`capacity = 0`) by both `KellyGame.IsGameOptimum` and
+  `KellyGame.IsNashEquilibrium`.
 * SSVCG witnesses: logarithmic surrogate family, efficient Nash equilibrium (`PoS = 1`), bluff
   equilibrium (`![3, 1/4]`), and `Real.sqrt` satisfying `HasInfiniteInitialSlope` (`PoA = 1`).
 -/
@@ -58,7 +59,7 @@ example :
     fun i => by simp [KellyGame.allocation, twoUserLinear], fun hne => ?_⟩
   have hmono : ∀ i : Fin 2, StrictMonoOn (twoUserLinear.utility i) (Ici 0) :=
     fun _ _ _ _ _ hxy => hxy
-  have hpos := hne.sum_erase_pos (by norm_num [twoUserLinear]) hmono 0
+  have hpos := hne.sum_erase_pos hmono 0
   simp at hpos
 
 end ZeroBids
@@ -77,7 +78,7 @@ example (w : Fin 1 → ℝ) : ¬ oneUserLinear.IsNashEquilibrium w := by
   intro hne
   have hmono : ∀ i : Fin 1, StrictMonoOn (oneUserLinear.utility i) (Ici 0) :=
     fun _ _ _ _ _ hxy => hxy
-  have hpos := hne.sum_erase_pos (by norm_num [oneUserLinear]) hmono 0
+  have hpos := hne.sum_erase_pos hmono 0
   simp at hpos
 
 /-- By contrast, a single user with linear utility admits a price-taking competitive equilibrium
@@ -106,7 +107,8 @@ zero welfare (illustrating why strict monotonicity is needed for positive bids).
 example :
     zeroUtilityGame.IsNashEquilibrium (0 : Fin 2 → ℝ) ∧
     zeroUtilityGame.welfare (zeroUtilityGame.allocation (0 : Fin 2 → ℝ)) = 0 := by
-  refine ⟨⟨fun _ => le_rfl, fun i t ht => ?_⟩, by simp [KellyGame.welfare, zeroUtilityGame]⟩
+  refine ⟨⟨zero_lt_one, fun _ => le_rfl, fun i t ht => ?_⟩,
+    by simp [KellyGame.welfare, zeroUtilityGame]⟩
   simp only [KellyGame.payoff, zeroUtilityGame, Pi.zero_apply, Function.update_self]
   linarith
 
@@ -137,7 +139,7 @@ example :
     simp [w, Fin.sum_univ_three]
     norm_num
   have hne : nonConcaveGame.IsNashEquilibrium w := by
-    refine ⟨fun i => by fin_cases i <;> norm_num [w], fun i t ht => ?_⟩
+    refine ⟨zero_lt_one, fun i => by fin_cases i <;> norm_num [w], fun i t ht => ?_⟩
     fin_cases i
     · change nonConcaveGame.payoff (Function.update w 0 t) 0 ≤ nonConcaveGame.payoff w 0
       have hsum_t : ∑ j : Fin 3, Function.update w 0 t j = t + 1 / 2 := by
@@ -224,20 +226,22 @@ section ConcreteWitnesses
 
 /-- Two symmetric users with strictly concave `U(x) = log (1 + x)` on capacity `1`:
 unique competitive equilibrium and unique Nash equilibrium `w_NE = ![1/6, 1/6]` (`μ = 1/3`),
-achieving the symmetric allocation `![1/2, 1/2]`. -/
+achieving the symmetric allocation `![1/2, 1/2]`, which is also the unique `GAME` optimum. -/
 example :
     let G : KellyGame (Fin 2) := ⟨1, fun _ x => Real.log (1 + x)⟩
     (∃! p : (Fin 2 → ℝ) × ℝ, G.IsCompetitiveEquilibrium p.1 p.2) ∧
     (∃! w : Fin 2 → ℝ, G.IsNashEquilibrium w) ∧
     G.IsNashEquilibrium ![1 / 6, 1 / 6] ∧
-    G.allocation ![1 / 6, 1 / 6] = ![1 / 2, 1 / 2] := by
+    G.allocation ![1 / 6, 1 / 6] = ![1 / 2, 1 / 2] ∧
+    G.IsGameOptimum ![1 / 2, 1 / 2] ∧
+    (∀ d, G.IsGameOptimum d → d = ![1 / 2, 1 / 2]) := by
   intro G
   obtain ⟨hadm, hstrict, hderiv⟩ := isAdmissibleUtility_log_one_add
   have hU : ∀ i : Fin 2, IsAdmissibleUtility (G.utility i) := fun _ => hadm
   have hce_uniq := KellyGame.existsUnique_isCompetitiveEquilibrium_of_strictConcaveOn (G := G)
     (by simp [G]) hU (fun _ => hstrict)
-  have hne_uniq :=
-    (KellyGame.existsUnique_isNashEquilibrium (G := G) (by decide) (by simp [G]) hU).1
+  obtain ⟨hne_uniq, ⟨dStar, _, hd_uniq⟩, hne_to_game⟩ :=
+    KellyGame.existsUnique_isNashEquilibrium (G := G) (by decide) (by simp [G]) hU
   have hsum : ∑ j : Fin 2, (![1 / 6, 1 / 6] : Fin 2 → ℝ) j = 1 / 3 := by
     simp [Fin.sum_univ_two]; norm_num
   have halloc : G.allocation ![1 / 6, 1 / 6] = ![1 / 2, 1 / 2] := by
@@ -270,7 +274,9 @@ example :
     · change 0 < ∑ j ∈ Finset.univ.erase (1 : Fin 2), (![1 / 6, 1 / 6] : Fin 2 → ℝ) j
       have h1 : (Finset.univ.erase (1 : Fin 2)) = {0} := by decide
       rw [h1, Finset.sum_singleton]; norm_num
-  exact ⟨hce_uniq, hne_uniq, hne, halloc⟩
+  have hopt : G.IsGameOptimum ![1 / 2, 1 / 2] := halloc ▸ hne_to_game _ hne
+  exact ⟨hce_uniq, hne_uniq, hne, halloc, hopt,
+    fun d hd => (hd_uniq d hd).trans (hd_uniq _ hopt).symm⟩
 
 /-- Concrete tightness instances: `KellyGame.kellyTightGame 2` (3 users) gives exact Nash welfare
 `5/6` against optimal `1`, and `KellyGame.kellyTightGame 10` (11 users) gives
@@ -307,8 +313,8 @@ example :
     simp only [G, smul_eq_mul] at hc ⊢
     nlinarith
   have hne : G.IsNashEquilibrium (KellyGame.kellyTightBid 2) := by
-    refine ⟨hne_lin.1, fun i t ht => ?_⟩
-    have hbr := hne_lin.2 i t ht
+    refine ⟨zero_lt_one, hne_lin.nonneg, fun i t ht => ?_⟩
+    have hbr := hne_lin.best_response i t ht
     simp only [KellyGame.payoff, KellyGame.allocation, G, KellyGame.kellyTightGame] at hbr ⊢
     linarith
   have hU0 : ∀ i : Fin 3, 0 ≤ G.utility i 0 := fun i => by
@@ -316,7 +322,65 @@ example :
     dsimp only [G]
     rw [h0, add_zero]
     positivity
-  exact ⟨hne, hne.three_fourths_welfare_le (by simp [G]) hU hU0 hopt_lin.1⟩
+  exact ⟨hne, hne.three_fourths_welfare_le hU hU0 hopt_lin.1⟩
+
+/-- Positive regression witness for guarded `KellyGame.modifiedUtility`: reusing `twoUserLinear`
+(`u_i(x) = x`, `C = 1`), `modifiedUtility` clamps negative inputs to `0` and evaluates to
+`Û(0) = 0 < Û(1/2) = 3/8 < Û(1) = 1/2`. -/
+example :
+    ∃ (hU : ∀ i : Fin 2, IsAdmissibleUtility (twoUserLinear.utility i)),
+      twoUserLinear.modifiedUtility zero_lt_one 0 (hU 0) (-1) = 0 ∧
+      twoUserLinear.modifiedUtility zero_lt_one 0 (hU 0) 0 = 0 ∧
+      twoUserLinear.modifiedUtility zero_lt_one 0 (hU 0) (1 / 2) = 3 / 8 ∧
+      twoUserLinear.modifiedUtility zero_lt_one 0 (hU 0) 1 = 1 / 2 := by
+  have hU : ∀ i : Fin 2, IsAdmissibleUtility (twoUserLinear.utility i) := fun _ => by
+    simpa only [twoUserLinear, one_mul] using KellyGame.isAdmissibleUtility_linear zero_lt_one
+  refine ⟨hU, by simp [KellyGame.modifiedUtility, twoUserLinear],
+    by simp [KellyGame.modifiedUtility, twoUserLinear], ?_, ?_⟩
+  · simp only [KellyGame.modifiedUtility, twoUserLinear,
+      show max (0 : ℝ) (1 / 2) = 1 / 2 by norm_num, div_one, one_mul, integral_id]
+    norm_num
+  · simp only [KellyGame.modifiedUtility, twoUserLinear,
+      show max (0 : ℝ) 1 = 1 by norm_num, div_one, one_mul, integral_id]
+    norm_num
+
+/-- Negative regression witness: the reciprocal utility `invUtil x = x⁻¹` fails
+`IntervalIntegrable` on `0..1` (by `intervalIntegrable_inv_iff`, so its raw integral collapses to
+`0` via `intervalIntegral.integral_undef`), hence fails `IsAdmissibleUtility` (via
+`IsAdmissibleUtility.continuousOn` and `ContinuousOn.intervalIntegrable_of_Icc`), and
+`KellyGame.IsGameOptimum` rejects every allocation on `invGame`. -/
+example :
+    let invUtil : ℝ → ℝ := fun x => x⁻¹
+    let invGame : KellyGame (Fin 2) := ⟨1, ![invUtil, fun x => x]⟩
+    ¬ IntervalIntegrable invUtil MeasureTheory.volume 0 1 ∧
+    (∫ z in (0 : ℝ)..1, invUtil z) = 0 ∧
+    ¬ IsAdmissibleUtility invUtil ∧
+    ¬ ∃ d, invGame.IsGameOptimum d := by
+  intro invUtil invGame
+  have hni : ¬ IntervalIntegrable invUtil MeasureTheory.volume 0 1 := by
+    rw [intervalIntegrable_inv_iff]
+    norm_num
+  have hna : ¬ IsAdmissibleUtility invUtil := fun hu =>
+    hni ((hu.continuousOn.mono Icc_subset_Ici_self).intervalIntegrable_of_Icc zero_le_one)
+  exact ⟨hni, intervalIntegral.integral_undef hni, hna, fun ⟨_, hd⟩ => hna (hd.admissible 0)⟩
+
+/-- Negative regression witness: zero capacity (`G.capacity = 0`) is rejected by both
+`KellyGame.IsGameOptimum` (for arbitrary utility profiles) and `KellyGame.IsNashEquilibrium`
+(even for a 1-user game with smooth admissible linear utility `x ↦ 1 * x`). -/
+example (u : Fin 2 → ℝ → ℝ) :
+    let G0 : KellyGame (Fin 2) := ⟨0, u⟩
+    let G1 : KellyGame (Fin 1) := ⟨0, fun _ x => 1 * x⟩
+    IsAdmissibleUtility (G1.utility 0) ∧
+    (¬ ∃ d, G0.IsGameOptimum d) ∧
+    (¬ ∃ w, G0.IsNashEquilibrium w) ∧
+    (¬ ∃ d, G1.IsGameOptimum d) ∧
+    (¬ ∃ w, G1.IsNashEquilibrium w) := by
+  intro G0 G1
+  refine ⟨KellyGame.isAdmissibleUtility_linear zero_lt_one,
+    fun ⟨_, hd⟩ => lt_irrefl 0 hd.capacity_pos,
+    fun ⟨_, hw⟩ => lt_irrefl 0 hw.capacity_pos,
+    fun ⟨_, hd⟩ => lt_irrefl 0 hd.capacity_pos,
+    fun ⟨_, hw⟩ => lt_irrefl 0 hw.capacity_pos⟩
 
 end ConcreteWitnesses
 

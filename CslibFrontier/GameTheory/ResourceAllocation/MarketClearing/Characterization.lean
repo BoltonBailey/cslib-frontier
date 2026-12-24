@@ -792,7 +792,7 @@ private theorem IsRegularMarketClearing.efficiencyRatio_eq_three_fourths_of_scal
     congr 1
     field_simp [hC.ne', hW_pos.ne']
   have hkelly_ne : G.IsNashEquilibrium w := by
-    refine ⟨fun r => mul_nonneg hΔ.le (hne.nonneg r), fun r t ht0 => ?_⟩
+    refine ⟨hC, fun r => mul_nonneg hΔ.le (hne.nonneg r), fun r t ht0 => ?_⟩
     obtain ⟨k₀, hk₀_mem, hk₀_nz⟩ := Finset.exists_ne_zero_of_sum_ne_zero
       (hne.sum_erase_pos hD (by simpa using hR) hC r).ne'
     have hnz_upd : ∃ j, Function.update θ r (t / Δ) j ≠ 0 :=
@@ -809,7 +809,7 @@ private theorem IsRegularMarketClearing.efficiencyRatio_eq_three_fourths_of_scal
     rwa [hupd_w] at hbr
   rw [hD.marketAllocation_eq_kellyAllocation (by simpa using hR) hC hne.nonneg hne.exists_ne_zero,
     ← halloc_scale θ]
-  exact hkelly_ne.three_fourths_welfare_le hC hU hU0 hd.1
+  exact hkelly_ne.three_fourths_welfare_le hU hU0 hd.1
 
 /-- **Johari–Tsitsiklis optimality of proportional sharing** ([Johari2007], §21.3,
 Theorem 21.10(iii); [JohariTsitsiklis2009]): for any regular smooth market-clearing
