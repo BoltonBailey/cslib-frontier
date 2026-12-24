@@ -66,12 +66,15 @@ from `omega_bad_fraction_le` and `psi_bad_fraction_le` on a failing witness.
   `extractCoordStarZ_sound`).
 * `Cslib.Crypto.Protocols.Labrador.FoldBundle`, `FoldBundle.toVecs`, `FoldBundle.Valid`,
   `IsJLFailure`, `LabradorFoldBreak`.
-* `Cslib.Crypto.Protocols.Labrador.extractCRound` (opaque behind `extractCRound_sound`),
+* `Cslib.Crypto.Protocols.Labrador.collideRelaxedOpenings` (opaque behind
+  `collideRelaxedOpenings_sound` and `collideRelaxedOpenings_eq_none`),
+  `extractCRound` (opaque behind `extractCRound_sound`),
   `collideFoldBundles` (opaque behind `collideFoldBundles_sound` and `collideFoldBundles_eq_none`),
   `omegaErr`, `omegaBadSet`, `psiErr`, `psiBadSet`, `finalizeJL`.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.Labrador.collideRelaxedOpenings_sound`, `collideRelaxedOpenings_eq_none`.
 * `Cslib.Crypto.Protocols.Labrador.extractCoordStarZ_sound`, `extractCRound_sound`.
 * `Cslib.Crypto.Protocols.Labrador.collideFoldBundles_sound`, `collideFoldBundles_eq_none`.
 * `Cslib.Crypto.Protocols.Labrador.omega_mem_badSet_of_eq`, `omega_good_of_err_zero`,
@@ -196,12 +199,12 @@ private def checkOpeningPair {spec : SplittingRingSpec} {n : ℕ}
   else
     .inr (liftIntVec spec (relaxedCollisionVec opB opA))
 
-private theorem checkOpeningPair_sound {spec : SplittingRingSpec} {κ n V : ℕ}
+private theorem checkOpeningPair_sound {spec : SplittingRingSpec} {κ n D V : ℕ}
     {A : Matrix (Fin κ) (Fin n) spec.Ring} {ti : Fin κ → spec.Ring}
     {opA opB : RelaxedOpening spec n}
-    (hA : opA.Valid A ti 118 (2 * V)) (hB : opB.Valid A ti 118 (2 * V)) :
+    (hA : opA.Valid A ti D V) (hB : opB.Valid A ti D V) :
     (checkOpeningPair opA opB = .inl () → opB.toVec = opA.toVec) ∧
-    (∀ u, checkOpeningPair opA opB = .inr u → IsEll2MSISSolution spec (472 * V) A u) := by
+    (∀ u, checkOpeningPair opA opB = .inr u → IsEll2MSISSolution spec (2 * (D * V)) A u) := by
   dsimp only [checkOpeningPair]
   split_ifs with h
   · exact ⟨fun _ => (RelaxedOpening.toVec_eq_iff opB opA).mpr h, fun _ hc => (by cases hc)⟩
@@ -209,26 +212,60 @@ private theorem checkOpeningPair_sound {spec : SplittingRingSpec} {κ n V : ℕ}
       h ((RelaxedOpening.toVec_eq_iff opB opA).mp he)
     refine ⟨fun hc => (by cases hc), fun u hc => ?_⟩
     cases hc
-    exact (relaxedOpening_collision_msis A ti hB hA hne).mono (by omega)
+    exact relaxedOpening_collision_msis A ti hB hA hne
 
-private theorem checkOpeningPair_seq_sound {spec : SplittingRingSpec} {κ n V k : ℕ}
-    {A : Matrix (Fin κ) (Fin n) spec.Ring} {t : Fin k → Fin κ → spec.Ring}
-    {opA opB : Fin k → RelaxedOpening spec n}
-    (hA : ∀ i, (opA i).Valid A (t i) 118 (2 * V))
-    (hB : ∀ i, (opB i).Valid A (t i) 118 (2 * V)) :
-    match sequenceFinSum k (fun i => checkOpeningPair (opA i) (opB i)) with
-    | .inl _ => ∀ i, (opB i).toVec = (opA i).toVec
-    | .inr u => IsEll2MSISSolution spec (472 * V) A u := by
-  have h := sequenceFinSum_sound (R := IsEll2MSISSolution spec (472 * V) A)
+/-- Computably compare two `r`-tuples of `RelaxedOpening`s: returns `none` when all `r` normalized
+ring vectors agree (`∀ i, (opB i).toVec = (opA i).toVec`), or `some u` with an explicit
+cross-multiplied Module-SIS kernel vector on the first disagreeing coordinate. Kept opaque behind
+`collideRelaxedOpenings_sound` and `collideRelaxedOpenings_eq_none`. -/
+def collideRelaxedOpenings {spec : SplittingRingSpec} {r n : ℕ}
+    (opA opB : Fin r → RelaxedOpening spec n) : Option (Fin n → spec.Ring) :=
+  match sequenceFinSum r (fun i => checkOpeningPair (opA i) (opB i)) with
+  | .inl _ => none
+  | .inr u => some u
+
+/-- Any vector `u` returned by `collideRelaxedOpenings` on two valid `RelaxedOpening` tuples for
+the same commitments `t` under matrix `A` is an `IsEll2MSISSolution` of `ℓ₂` bound
+`2 * (D * V)`. -/
+theorem collideRelaxedOpenings_sound {spec : SplittingRingSpec} {κ n r D V : ℕ}
+    {A : Matrix (Fin κ) (Fin n) spec.Ring} {t : Fin r → Fin κ → spec.Ring}
+    {opA opB : Fin r → RelaxedOpening spec n}
+    (hA : ∀ i, (opA i).Valid A (t i) D V) (hB : ∀ i, (opB i).Valid A (t i) D V)
+    {u : Fin n → spec.Ring} (hc : collideRelaxedOpenings opA opB = some u) :
+    IsEll2MSISSolution spec (2 * (D * V)) A u := by
+  dsimp only [collideRelaxedOpenings] at hc
+  have h := sequenceFinSum_sound (R := IsEll2MSISSolution spec (2 * (D * V)) A)
     (P := fun i (_ : Unit) => (opB i).toVec = (opA i).toVec)
     (f := fun i => checkOpeningPair (opA i) (opB i)) fun i => by
-      have hc := checkOpeningPair_sound (hA i) (hB i)
+      have hpair := checkOpeningPair_sound (hA i) (hB i)
       cases hm : checkOpeningPair (opA i) (opB i) with
-      | inl _ => exact hc.1 hm
-      | inr _ => exact hc.2 _ hm
-  cases hm : sequenceFinSum k (fun i => checkOpeningPair (opA i) (opB i)) with
-  | inl _ => rwa [hm] at h
-  | inr _ => rwa [hm] at h
+      | inl _ => exact hpair.1 hm
+      | inr _ => exact hpair.2 _ hm
+  cases hm : sequenceFinSum r (fun i => checkOpeningPair (opA i) (opB i)) with
+  | inl _ => simp only [hm, reduceCtorEq] at hc
+  | inr u' =>
+    simp only [hm, Option.some.injEq] at hc
+    subst hc
+    rwa [hm] at h
+
+/-- When `collideRelaxedOpenings` returns `none`, both `RelaxedOpening` tuples normalize to the
+same ring-vector tuple. -/
+theorem collideRelaxedOpenings_eq_none {spec : SplittingRingSpec} {r n : ℕ}
+    {opA opB : Fin r → RelaxedOpening spec n} (hc : collideRelaxedOpenings opA opB = none) :
+    (fun i => (opB i).toVec) = (fun i => (opA i).toVec) := by
+  dsimp only [collideRelaxedOpenings] at hc
+  have hseq := sequenceFinSum_sound (R := fun _ => True)
+    (P := fun i (_ : Unit) => (opB i).toVec = (opA i).toVec)
+    (f := fun i => checkOpeningPair (opA i) (opB i)) fun i => by
+      dsimp only [checkOpeningPair]
+      split_ifs with h
+      · exact (RelaxedOpening.toVec_eq_iff (opB i) (opA i)).mpr h
+      · trivial
+  cases hs : sequenceFinSum r (fun i => checkOpeningPair (opA i) (opB i)) with
+  | inr _ => simp only [hs, reduceCtorEq] at hc
+  | inl _ =>
+    rw [hs] at hseq
+    exact funext hseq
 
 /-- Pointwise leaf invariant for `extractCoordStarZ`: an integer response `u` has squared `ℓ₂` norm
 at most `V ^ 2` and satisfies the linear commitment, Gram, and aggregated-linear checks at `c`. -/
@@ -331,10 +368,9 @@ def extractCoordStarZ (spec : SplittingRingSpec) {r n : ℕ}
     (st : CoordStar LabChallenge r (Fin n × Fin 64 → ℤ)) :
     (Fin r → RelaxedOpening spec n) ⊕ (Fin n → spec.Ring) :=
   let op1 (i : Fin r) := mkDiffOp spec (st.ne10 i) st.baseVal (st.val1 i)
-  match sequenceFinSum r (fun i =>
-      checkOpeningPair (op1 i) (mkDiffOp spec (st.ne20 i) st.baseVal (st.val2 i))) with
-  | .inr u => .inr u
-  | .inl _ =>
+  match collideRelaxedOpenings op1 (fun i => mkDiffOp spec (st.ne20 i) st.baseVal (st.val2 i)) with
+  | some u => .inr u
+  | none =>
     match sequenceUpperTriSum r () (fun i j hij =>
         checkOpeningPair (op1 i)
           (mkDiffOp spec (st.neCross i j hij) (st.val1 j) (st.valCross i j hij))) with
@@ -361,15 +397,15 @@ theorem extractCoordStarZ_sound {spec : SplittingRingSpec} {κ n r V : ℕ}
   let op1 (i : Fin r) := mkDiffOp spec (st.ne10 i) st.baseVal (st.val1 i)
   have hop1 (i : Fin r) : (op1 i).Valid A (t i) 118 (2 * V) :=
     mkDiffOp_valid (st.ne10 i) hv0 (h1 i).1 hA0 (h1 i).2.1
-  have hs2 := checkOpeningPair_seq_sound hop1 fun i =>
-    mkDiffOp_valid (st.ne20 i) hv0 (h2 i).1 hA0 (h2 i).2.1
   dsimp only [extractCoordStarZ]
-  cases hm2 : sequenceFinSum r (fun i =>
-      checkOpeningPair (op1 i) (mkDiffOp spec (st.ne20 i) st.baseVal (st.val2 i))) with
-  | inr _ => simpa only [hm2] using hs2
-  | inl _ =>
+  cases hm2 : collideRelaxedOpenings op1
+      (fun i => mkDiffOp spec (st.ne20 i) st.baseVal (st.val2 i)) with
+  | some u =>
+    exact (collideRelaxedOpenings_sound hop1
+      (fun i => mkDiffOp_valid (st.ne20 i) hv0 (h2 i).1 hA0 (h2 i).2.1) hm2).mono (by omega)
+  | none =>
     dsimp only
-    rw [hm2] at hs2
+    have hs2 := congrFun (collideRelaxedOpenings_eq_none hm2)
     let opC (i j : Fin r) (hij : i < j) :=
       mkDiffOp spec (st.neCross i j hij) (st.val1 j) (st.valCross i j hij)
     have hsC := sequenceUpperTriSum_sound (dflt := ()) (R := IsEll2MSISSolution spec (472 * V) A)
@@ -384,7 +420,7 @@ theorem extractCoordStarZ_sound {spec : SplittingRingSpec} {κ n r V : ℕ}
         have hc := checkOpeningPair_sound (hop1 i) hvalid
         cases hcm : checkOpeningPair (op1 i) (opC i j hij) with
         | inl _ => exact hc.1 hcm
-        | inr _ => exact hc.2 _ hcm
+        | inr _ => exact (hc.2 _ hcm).mono (by omega)
     cases hmC : sequenceUpperTriSum r () (fun i j hij => checkOpeningPair (op1 i)
         (opC i j hij)) with
     | inr _ => simpa only [hmC] using hsC
@@ -554,9 +590,7 @@ def collideFoldBundles {spec : SplittingRingSpec} {r n : ℕ}
     (fp : LabradorFoldParams spec r) (b₀ b₁ : FoldBundle spec n fp) :
     Option (LabradorFoldBreak spec n fp) :=
   if liftIntVec spec b₁.tLimbs = liftIntVec spec b₀.tLimbs then
-    match sequenceFinSum r (fun i => checkOpeningPair (b₀.sOps i) (b₁.sOps i)) with
-    | .inl _ => none
-    | .inr u => some (.msisA u)
+    (collideRelaxedOpenings b₀.sOps b₁.sOps).map .msisA
   else
     some (.msisB (liftIntVec spec (b₁.tLimbs - b₀.tLimbs)))
 
@@ -573,15 +607,10 @@ theorem collideFoldBundles_sound {spec : SplittingRingSpec} {r n : ℕ}
     | .msisC _ | .jlFail .. => False := by
   dsimp only [collideFoldBundles] at hc
   split_ifs at hc with ht
-  · have hteq : tOfLimbs spec fp.b₁ fp.d₁ b₁.tLimbs = tOfLimbs spec fp.b₁ fp.d₁ b₀.tLimbs := by
+  · obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.mp hc
+    have hteq : tOfLimbs spec fp.b₁ fp.d₁ b₁.tLimbs = tOfLimbs spec fp.b₁ fp.d₁ b₀.tLimbs := by
       simp only [tOfLimbs, ht]
-    have hseq := checkOpeningPair_seq_sound h₀.2.2 fun i => hteq ▸ h₁.2.2 i
-    cases hs : sequenceFinSum r (fun i => checkOpeningPair (b₀.sOps i) (b₁.sOps i)) with
-    | inl _ => simp only [hs, reduceCtorEq] at hc
-    | inr u =>
-      simp only [hs, Option.some.injEq] at hc
-      subst hc
-      simpa only [hs] using hseq
+    exact (collideRelaxedOpenings_sound h₀.2.2 (fun i => hteq ▸ h₁.2.2 i) hu).mono (by omega)
   · cases hc
     exact shortOpening_collision_msis spec crs.matB h₁.2.1 h₀.2.1 (h₁.1.trans h₀.1.symm) ht
 
@@ -591,19 +620,7 @@ theorem collideFoldBundles_eq_none {spec : SplittingRingSpec} {r n : ℕ}
     (hc : collideFoldBundles fp b₀ b₁ = none) : b₁.toVecs = b₀.toVecs := by
   dsimp only [collideFoldBundles] at hc
   split_ifs at hc with ht
-  have hseq := sequenceFinSum_sound (R := fun _ => True)
-    (P := fun i (_ : Unit) => (b₁.sOps i).toVec = (b₀.sOps i).toVec)
-    (f := fun i => checkOpeningPair (b₀.sOps i) (b₁.sOps i))
-    fun i => by
-      dsimp only [checkOpeningPair]
-      split_ifs with h
-      · exact (RelaxedOpening.toVec_eq_iff (b₁.sOps i) (b₀.sOps i)).mpr h
-      · trivial
-  cases hs : sequenceFinSum r (fun i => checkOpeningPair (b₀.sOps i) (b₁.sOps i)) with
-  | inr _ => simp only [hs, reduceCtorEq] at hc
-  | inl _ =>
-    rw [hs] at hseq
-    exact funext hseq
+  exact collideRelaxedOpenings_eq_none (Option.map_eq_none_iff.mp hc)
 
 /-! ### 4. `ω`-Round and `ℓψ`-Fold `ψ`-Round RLC Bad-Set Bounds -/
 

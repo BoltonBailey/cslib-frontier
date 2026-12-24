@@ -47,7 +47,9 @@ obtain the unconditional worst-case modular JL lower-tail theorem over all cente
   `m`-row integer JL lower-tail bounds.
 * `Cslib.Probability.ModularJL.modular_jl_lower_tail_all_centered`: combined worst-case modular JL
   lower-tail theorem over all centered vectors `s ∈ (-q/2, q/2]^N`.
-* `Cslib.Probability.ModularJL.modular_jl_m512_gamma_5_2_lt`: concrete `< 2^{-180}` instantiation at
+* `Cslib.Probability.ModularJL.rhoHS_5_2_le`,
+  `Cslib.Probability.ModularJL.modular_jl_m512_gamma_5_2_bound_lt`,
+  `Cslib.Probability.ModularJL.modular_jl_m512_gamma_5_2_lt`: concrete `< 2^{-180}` instantiation at
   `m = 512, γ = 5/2`.
 
 ## References
@@ -592,7 +594,7 @@ private theorem exp_le_expTaylorUpper_one {N : ℕ} {q : ℚ} {x : ℝ}
     Real.exp_le_expTaylorUpper (N := N) hN 1 (y := q) hq0 hq1
 
 /-- Explicit kernel-verified bound `rhoHS (5/2) (71/100) (33/10) (11/10) ≤ 39 / 50`. -/
-private theorem rhoHS_5_2_le :
+theorem rhoHS_5_2_le :
     rhoHS (5 / 2 : ℝ) (71 / 100 : ℝ) (33 / 10 : ℝ) (11 / 10 : ℝ) ≤ (39 / 50 : ℝ) := by
   refine max_le ?_ ?_
   · have hexp1 := exp_le_expTaylorUpper_one (N := 6) (q := 33 / 125) (by norm_num) (by norm_num)
@@ -628,28 +630,13 @@ private theorem rhoHS_5_2_le :
         ((1000 / 1449 : ℝ) + 2 * ((Real.expLower 14 (889 / 200 : ℚ) : ℝ))⁻¹))
       (by gcongr) (by norm_num [Real.expTaylorUpper, Real.expLower])
 
-/-- **Concrete Worst-Case Modular JL Security Corollary (`m = 512, γ = 5/2`)**:
-For any modulus `q`, dimension `N`, threshold `B₀` with `4 * N * B₀ < q`, and any centered
-vector `s : Fin N → ℤ` with `‖s‖₂ ≥ B_target` (`B_p² ≤ 41 B₀²`), the projection lower-tail
-probability is strictly below `2^{-180}`. -/
-theorem modular_jl_m512_gamma_5_2_lt {q N B₀ : ℕ} {B_target : ℝ}
-    (hB : 0 < B_target) (hnowrap : 4 * N * B₀ < q)
-    (hBp : (Real.sqrt (512 / 2 : ℝ) * B_target / (5 / 2 : ℝ)) ^ 2 ≤ 41 * (B₀ : ℝ) ^ 2)
-    (s : Fin N → ℤ) (hs_center : ∀ j, 2 * |s j| ≤ (q : ℤ))
-    (hs_norm : B_target ^ 2 ≤ ∑ j : Fin N, (s j : ℝ) ^ 2) :
-    let B_p := Real.sqrt (512 / 2 : ℝ) * B_target / (5 / 2 : ℝ)
-    ((jlMatrixPMF 512 N).toOuterMeasure
-      {M | ∑ i : Fin 512, (((∑ j, M i j * s j : ℤ) : ZMod q).valMinAbs : ℝ) ^ 2 ≤
-        B_p ^ 2}).toReal < 1 / (2 : ℝ) ^ 180 := by
-  intro B_p
-  have hBp' : (Real.sqrt ((512 : ℕ) / 2 : ℝ) * B_target / (5 / 2 : ℝ)) ^ 2 ≤
-      ((40 : ℕ) + 1 : ℝ) * (B₀ : ℝ) ^ 2 := by
-    convert hBp using 2
-    norm_num
-  have hmain := modular_jl_lower_tail_all_centered (q := q) (m := 512) (N := N) (k := 40) (B₀ := B₀)
-    (γ := 5 / 2) (δ := 71 / 100) (tA := 33 / 10) (tB := 11 / 10) (B_target := B_target)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) hB hnowrap hBp' s hs_center hs_norm
-  refine hmain.trans_lt (max_lt ?_ ?_)
+/-- Numerical tail bound for `m = 512, k = 40, γ = 5/2, δ = 71/100, tA = 33/10, tB = 11/10`:
+both the Case 1 binomial tail and the Case 2 `rhoHS ^ 512` tail are strictly below `2^{-180}`. -/
+theorem modular_jl_m512_gamma_5_2_bound_lt :
+    max ((∑ j ∈ Finset.range (40 + 1), (Nat.choose 512 j : ℝ)) / (2 : ℝ) ^ 512)
+      (rhoHS (5 / 2 : ℝ) (71 / 100 : ℝ) (33 / 10 : ℝ) (11 / 10 : ℝ) ^ 512) <
+      1 / (2 : ℝ) ^ 180 := by
+  refine max_lt ?_ ?_
   · have hnat : (binomPartial 512 40).1 * ((2 ^ 90) ^ 2) < (2 ^ 128) ^ 4 := by decide
     rw [(binomPartial_eq 512 40).1, show (40 + 1 : ℕ) = 41 by rfl] at hnat
     have hreal : (∑ j ∈ Finset.range 41, (Nat.choose 512 j : ℝ)) * (2 : ℝ) ^ 180 <
@@ -671,6 +658,29 @@ theorem modular_jl_m512_gamma_5_2_lt {q N B₀ : ℕ} {B_target : ℝ}
       _ = ((39 / 50 : ℝ) ^ 128) ^ 4 := by rw [← pow_mul]
       _ < (1 / (2 : ℝ) ^ 45) ^ 4 := by gcongr
       _ = 1 / (2 : ℝ) ^ 180 := by rw [div_pow, one_pow, ← pow_mul]
+
+/-- **Concrete Worst-Case Modular JL Security Corollary (`m = 512, γ = 5/2`)**:
+For any modulus `q`, dimension `N`, threshold `B₀` with `4 * N * B₀ < q`, and any centered
+vector `s : Fin N → ℤ` with `‖s‖₂ ≥ B_target` (`B_p² ≤ 41 B₀²`), the projection lower-tail
+probability is strictly below `2^{-180}`. -/
+theorem modular_jl_m512_gamma_5_2_lt {q N B₀ : ℕ} {B_target : ℝ}
+    (hB : 0 < B_target) (hnowrap : 4 * N * B₀ < q)
+    (hBp : (Real.sqrt (512 / 2 : ℝ) * B_target / (5 / 2 : ℝ)) ^ 2 ≤ 41 * (B₀ : ℝ) ^ 2)
+    (s : Fin N → ℤ) (hs_center : ∀ j, 2 * |s j| ≤ (q : ℤ))
+    (hs_norm : B_target ^ 2 ≤ ∑ j : Fin N, (s j : ℝ) ^ 2) :
+    let B_p := Real.sqrt (512 / 2 : ℝ) * B_target / (5 / 2 : ℝ)
+    ((jlMatrixPMF 512 N).toOuterMeasure
+      {M | ∑ i : Fin 512, (((∑ j, M i j * s j : ℤ) : ZMod q).valMinAbs : ℝ) ^ 2 ≤
+        B_p ^ 2}).toReal < 1 / (2 : ℝ) ^ 180 := by
+  intro B_p
+  have hBp' : (Real.sqrt ((512 : ℕ) / 2 : ℝ) * B_target / (5 / 2 : ℝ)) ^ 2 ≤
+      ((40 : ℕ) + 1 : ℝ) * (B₀ : ℝ) ^ 2 := by
+    convert hBp using 2
+    norm_num
+  exact (modular_jl_lower_tail_all_centered (q := q) (m := 512) (N := N) (k := 40) (B₀ := B₀)
+    (γ := 5 / 2) (δ := 71 / 100) (tA := 33 / 10) (tB := 11 / 10) (B_target := B_target)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) hB hnowrap hBp' s hs_center
+    hs_norm).trans_lt modular_jl_m512_gamma_5_2_bound_lt
 
 -- Concrete non-vacuity witness exercising `modular_jl_m512_gamma_5_2_lt` at `N = 1, q = 401`.
 private example :
