@@ -50,15 +50,18 @@ nonce-based AEAD syntax (`Cslib.Crypto.NonceCipher`):
    injectivity (`sframeKeyLabel_injective`, `sframeSaltLabel_injective`), and exact derived key
    and salt lengths.
 4. **Salt-XOR Counter Nonce and Header+Metadata AAD Framing (RFC 9605, Sections 4.4.3–4.4.4):**
-   `deriveNonce` (`xor(sframe_salt, I2OSP(CTR, Nn))`) and `frameAAD` (`header || metadata`),
-   proving nonce length preservation, exact counter injectivity (`deriveNonce_injective`), and
-   unambiguous header+metadata AAD injectivity (`frameAAD_injective`).
+   `deriveNonce` (`xor(sframe_salt, I2OSP(CTR, Nn))`, validating `salt.length = nonceLen`) and
+   `frameAAD` (`header || metadata`), proving exact domain characterization
+   (`deriveNonce_isSome_iff`), nonce length preservation (`deriveNonce_length`), exact counter
+   injectivity (`deriveNonce_injective`), and unambiguous header+metadata AAD injectivity
+   (`frameAAD_injective`).
 5. **Truncated-Tag `AES-128-CTR + HMAC-SHA256` AEAD and SFrame Framing (RFC 9605, Section 4.5.1):**
    `deriveCtrHmacSubkeys`, `aes128CtrKeystream`, `aes128CtrCrypt`, `computeCtrHmacTag`,
    `ctrHmacEncrypt`, `ctrHmacDecrypt`, `sframeEncryptWith`, `sframeDecryptWith`,
-   `sframeCtrHmacEncrypt`, and `sframeCtrHmacDecrypt`, proving exact decryption correctness both
-   generically for any `NonceCipher.Correct` base AEAD and concretely for the RFC 9605 Section
-   4.5.1 truncated-tag cipher suites (`0x0001`, `0x0002`, `0x0003`).
+   `sframeCtrHmacEncrypt`, and `sframeCtrHmacDecrypt`, validating provisioned key/salt lengths
+   (`AEAD.Nk`, `AEAD.Nn`) and proving exact decryption correctness both generically for any
+   `NonceCipher.Correct` base AEAD and concretely for the RFC 9605 Section 4.5.1 truncated-tag
+   cipher suites (`0x0001`, `0x0002`, `0x0003`).
 6. **Epoch / KID Forward-Secure Key Ratcheting (RFC 9605, Sections 5.1–5.2):**
    `ratchetBaseKey`, `ratchetBaseKeyIter`, `senderKeysKid`, and `mlsKid` formalize the Sender Keys
    HKDF ratchet `base_key[i+1] = HKDF-Expand(HKDF-Extract("", base_key[i]), "SFrame 1.0 Ratchet",
@@ -105,15 +108,19 @@ companion modules under `CslibFrontier/Crypto/Protocols/SFrame/`.
   `Cslib.Crypto.Protocols.SFrame.sframeSaltLabel_injective`,
   `Cslib.Crypto.Protocols.SFrame.deriveKeySalt_lengths`: HKDF label domain separation and exact
   derived key/salt lengths.
-* `Cslib.Crypto.Protocols.SFrame.deriveNonce_injective`,
-  `Cslib.Crypto.Protocols.SFrame.frameAAD_injective`: salt-XOR counter-to-nonce injectivity and
-  unambiguous header+metadata AAD binding.
+* `Cslib.Crypto.Protocols.SFrame.deriveNonce_isSome_iff`,
+  `Cslib.Crypto.Protocols.SFrame.deriveNonce_length`,
+  `Cslib.Crypto.Protocols.SFrame.deriveNonce_injective`,
+  `Cslib.Crypto.Protocols.SFrame.frameAAD_injective`: salt-length-checked counter-to-nonce domain,
+  length preservation, injectivity, and unambiguous header+metadata AAD binding.
 * `Cslib.Crypto.Protocols.SFrame.ctrHmacDecrypt_ctrHmacEncrypt`,
   `Cslib.Crypto.Protocols.SFrame.ctrHmacDecrypt_sound`,
   `Cslib.Crypto.Protocols.SFrame.ctrHmacDecrypt_eq_none_of_tag_ne`,
+  `Cslib.Crypto.Protocols.SFrame.sframeEncryptWith_isSome_iff`,
+  `Cslib.Crypto.Protocols.SFrame.sframeDecryptWith_sound`,
   `Cslib.Crypto.Protocols.SFrame.sframeDecryptWith_encryptWith`,
-  `Cslib.Crypto.Protocols.SFrame.sframeCtrHmacDecrypt_encrypt`: exact decryption correctness and
-  full-tag authentication soundness.
+  `Cslib.Crypto.Protocols.SFrame.sframeCtrHmacDecrypt_encrypt`: exact decryption correctness,
+  key/salt length validation soundness, and full-tag authentication soundness.
 * `Cslib.Crypto.Protocols.SFrame.length_ratchetBaseKey`,
   `Cslib.Crypto.Protocols.SFrame.senderKeysKid_extract`,
   `Cslib.Crypto.Protocols.SFrame.mlsKid_extract`: ratchet length invariant and `KID` field
@@ -854,32 +861,43 @@ theorem deriveKeySalt_lengths {suite : CipherSuite} {kid : ℕ} {baseKey : List 
 /-! ## 4. Salt-XOR Counter Nonce and Header+Metadata AAD Framing (RFC 9605, Sections 4.4.3–4.4.4) -/
 
 /-- RFC 9605 Section 4.4.3 counter-to-nonce derivation:
-`nonce = xor(sframe_salt, I2OSP(ctr, nonceLen))`. -/
+`nonce = xor(sframe_salt, I2OSP(ctr, nonceLen))`. Returns `none` whenever
+`salt.length ≠ nonceLen` or `256 ^ nonceLen ≤ ctr` so mismatched salts cannot silently truncate
+counters via `xorBytes`. -/
 def deriveNonce (nonceLen : ℕ) (salt : List Byte) (ctr : ℕ) : Option (List Byte) :=
-  (i2osp nonceLen ctr).map (xorBytes salt)
+  if salt.length = nonceLen then
+    (i2osp nonceLen ctr).map (xorBytes salt)
+  else none
 
 /-- RFC 9605 Section 4.4.3 AAD framing: `aad = header || metadata`. -/
 def frameAAD (header metadata : List Byte) : List Byte :=
   header ++ metadata
 
-/-- `deriveNonce` succeeds if and only if `ctr < 256 ^ nonceLen`. -/
+/-- `deriveNonce` succeeds if and only if `salt.length = nonceLen` and `ctr < 256 ^ nonceLen`. -/
 @[simp, scoped grind =] theorem deriveNonce_isSome_iff (nonceLen : ℕ) (salt : List Byte) (ctr : ℕ) :
-    (deriveNonce nonceLen salt ctr).isSome ↔ ctr < 256 ^ nonceLen := by
-  simp only [deriveNonce, Option.isSome_map, i2osp_isSome_iff]
+    (deriveNonce nonceLen salt ctr).isSome ↔ salt.length = nonceLen ∧ ctr < 256 ^ nonceLen := by
+  unfold deriveNonce
+  split_ifs with hsalt
+  · simp only [Option.isSome_map, i2osp_isSome_iff, hsalt, true_and]
+  · simp [hsalt]
 
-/-- Every derived nonce has exact length `nonceLen` whenever `salt.length = nonceLen`. -/
+/-- Every derived nonce has exact length `nonceLen`. -/
 theorem deriveNonce_length {nonceLen : ℕ} {salt nonce : List Byte} {ctr : ℕ}
-    (hsalt : salt.length = nonceLen) (h : deriveNonce nonceLen salt ctr = some nonce) :
+    (h : deriveNonce nonceLen salt ctr = some nonce) :
     nonce.length = nonceLen := by
+  unfold deriveNonce at h
+  split_ifs at h with hsalt
   obtain ⟨cb, hcb, rfl⟩ := Option.map_eq_some_iff.mp h
   simp only [xorBytes_length, hsalt, i2osp_length hcb, Nat.min_self]
 
-/-- **Salt-XOR counter injectivity**: for any fixed `salt` of length `nonceLen`, distinct counter
-values `ctr₁, ctr₂ < 256 ^ nonceLen` always yield distinct AEAD nonces. -/
+/-- **Salt-XOR counter injectivity**: for any `salt`, whenever `deriveNonce nonceLen salt ctr₁`
+and `deriveNonce nonceLen salt ctr₂` succeed with the same nonce, `ctr₁ = ctr₂`. -/
 theorem deriveNonce_injective {nonceLen : ℕ} {salt nonce : List Byte} {ctr₁ ctr₂ : ℕ}
-    (hsalt : salt.length = nonceLen)
     (h₁ : deriveNonce nonceLen salt ctr₁ = some nonce)
     (h₂ : deriveNonce nonceLen salt ctr₂ = some nonce) : ctr₁ = ctr₂ := by
+  unfold deriveNonce at h₁ h₂
+  split_ifs at h₁ with hsalt
+  simp only [hsalt, ↓reduceIte] at h₂
   obtain ⟨c₁, hc₁, rfl⟩ := Option.map_eq_some_iff.mp h₁
   obtain ⟨c₂, hc₂, heq⟩ := Option.map_eq_some_iff.mp h₂
   have hlen₁ : c₁.length = nonceLen := i2osp_length hc₁
@@ -1080,30 +1098,89 @@ theorem ctrHmacDecrypt_eq_none_of_tag_ne {tagLen : ℕ} {key nonce aad ct expect
     exact absurd (heq.trans (Option.some.inj htag').symm) hne
 
 /-- Generic RFC 9605 Section 4.4.3 SFrame encryption parameterized by any deterministic
-`NonceCipher` over byte lists. -/
+`NonceCipher` over byte lists. Validates header bounds (`h.Valid`) and provisioned key-material
+lengths (`km.key.length = suite.keyLen`, `km.salt.length = suite.nonceLen`; RFC 9605, Sections
+4.4.2–4.4.3 and Section 4.5, Table 1), returning `none` on mismatch. -/
 def sframeEncryptWith (E : NonceCipher (List Byte) (List Byte) (List Byte) (List Byte) (List Byte))
     (suite : CipherSuite) (keyStore : ℕ → Option KeyMaterial)
     (h : Header) (metadata pt : List Byte) : Option (List Byte) :=
   if h.Valid then do
     let km ← keyStore h.kid
-    let nonce ← deriveNonce suite.nonceLen km.salt h.ctr
-    let hdr := encodeHeader h
-    let aad := frameAAD hdr metadata
-    let ct := E.encrypt km.key pt aad nonce
-    return hdr ++ ct
+    if km.key.length = suite.keyLen ∧ km.salt.length = suite.nonceLen then
+      let nonce ← deriveNonce suite.nonceLen km.salt h.ctr
+      let hdr := encodeHeader h
+      let aad := frameAAD hdr metadata
+      let ct := E.encrypt km.key pt aad nonce
+      return hdr ++ ct
+    else none
   else none
 
 /-- Generic RFC 9605 Section 4.4.4 SFrame decryption parameterized by any deterministic
-`NonceCipher` over byte lists. -/
+`NonceCipher` over byte lists. Validates the canonical header and provisioned key-material lengths
+(`km.key.length = suite.keyLen`, `km.salt.length = suite.nonceLen`; RFC 9605, Sections 4.4.2,
+4.4.4, and 4.5, Table 1), returning `none` on mismatch. -/
 def sframeDecryptWith (E : NonceCipher (List Byte) (List Byte) (List Byte) (List Byte) (List Byte))
     (suite : CipherSuite) (keyStore : ℕ → Option KeyMaterial)
     (metadata sframeCt : List Byte) : Option (List Byte) := do
   let (h, ct) ← parseHeader sframeCt
   let km ← keyStore h.kid
-  let nonce ← deriveNonce suite.nonceLen km.salt h.ctr
-  let hdr := encodeHeader h
-  let aad := frameAAD hdr metadata
-  E.decrypt km.key ct aad nonce
+  if km.key.length = suite.keyLen ∧ km.salt.length = suite.nonceLen then
+    let nonce ← deriveNonce suite.nonceLen km.salt h.ctr
+    let hdr := encodeHeader h
+    let aad := frameAAD hdr metadata
+    E.decrypt km.key ct aad nonce
+  else none
+
+/-- `sframeEncryptWith` succeeds if and only if `h.Valid` holds and `keyStore h.kid` provisions
+key material with exact lengths `suite.keyLen` and `suite.nonceLen`. -/
+theorem sframeEncryptWith_isSome_iff
+    (E : NonceCipher (List Byte) (List Byte) (List Byte) (List Byte) (List Byte))
+    (suite : CipherSuite) (keyStore : ℕ → Option KeyMaterial)
+    (h : Header) (metadata pt : List Byte) :
+    (sframeEncryptWith E suite keyStore h metadata pt).isSome ↔
+      h.Valid ∧ ∃ km, keyStore h.kid = some km ∧
+        km.key.length = suite.keyLen ∧ km.salt.length = suite.nonceLen := by
+  unfold sframeEncryptWith
+  split_ifs with hv
+  · simp only [hv, true_and, Option.bind_eq_bind]
+    cases hkm : keyStore h.kid with
+    | none => simp
+    | some km =>
+      simp only [Option.bind_some, Option.some.injEq, exists_eq_left']
+      split_ifs with hlen
+      · have hctr : h.ctr < 256 ^ suite.nonceLen := by
+          have h2 : h.ctr < 2 ^ 64 := hv.2
+          rw [suite.nonceLen_eq]
+          omega
+        obtain ⟨nonce, hnonce⟩ := Option.isSome_iff_exists.mp
+          ((deriveNonce_isSome_iff suite.nonceLen km.salt h.ctr).mpr ⟨hlen.2, hctr⟩)
+        simp only [Option.pure_def, hnonce, Option.bind_some, Option.isSome_some, hlen, and_self]
+      · simp only [Option.isSome_none, Bool.false_eq_true, false_iff]
+        exact hlen
+  · simp [hv]
+
+/-- **Generic SFrame decryption soundness**: `sframeDecryptWith` returns `some pt` only when
+`sframeCt` parses into a canonical valid header `h` and ciphertext `ct`, `keyStore h.kid`
+provisions key material with exact lengths `suite.keyLen` and `suite.nonceLen`, `deriveNonce`
+succeeds, and `E.decrypt` accepts `(km.key, ct, frameAAD (encodeHeader h) metadata, nonce)`. -/
+theorem sframeDecryptWith_sound
+    {E : NonceCipher (List Byte) (List Byte) (List Byte) (List Byte) (List Byte)}
+    {suite : CipherSuite} {keyStore : ℕ → Option KeyMaterial}
+    {metadata sframeCt pt : List Byte}
+    (hdec : sframeDecryptWith E suite keyStore metadata sframeCt = some pt) :
+    ∃ h ct km nonce,
+      parseHeader sframeCt = some (h, ct) ∧ h.Valid ∧
+      keyStore h.kid = some km ∧
+      km.key.length = suite.keyLen ∧ km.salt.length = suite.nonceLen ∧
+      deriveNonce suite.nonceLen km.salt h.ctr = some nonce ∧
+      E.decrypt km.key ct (frameAAD (encodeHeader h) metadata) nonce = some pt := by
+  unfold sframeDecryptWith at hdec
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at hdec
+  rcases hdec with ⟨⟨h, ct⟩, hp, km, hkm, hrest⟩
+  split_ifs at hrest with hlen
+  simp only [Option.bind_eq_some_iff] at hrest
+  rcases hrest with ⟨nonce, hnonce, hE⟩
+  exact ⟨h, ct, km, nonce, hp, (parseHeader_eq_some_imp hp).1, hkm, hlen.1, hlen.2, hnonce, hE⟩
 
 /-- **Generic SFrame decryption correctness**: for any `NonceCipher.Correct` base AEAD `E`,
 `sframeDecryptWith` inverts `sframeEncryptWith` on every valid header and provisioned `KID`. -/
@@ -1115,12 +1192,14 @@ theorem sframeDecryptWith_encryptWith
     sframeDecryptWith E suite keyStore metadata sframeCt = some pt := by
   unfold sframeEncryptWith at henc
   split_ifs at henc with hv
-  · simp only [Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
-      Option.some.injEq] at henc
-    rcases henc with ⟨km, hkm, nonce, hnonce, rfl⟩
-    simp only [sframeDecryptWith, Option.bind_eq_bind, parseHeader_encodeHeader_append hv,
-      Option.bind_some, hkm, hnonce]
-    exact hE _ _ _ _
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at henc
+  rcases henc with ⟨km, hkm, hrest⟩
+  split_ifs at hrest with hlen
+  simp only [Option.pure_def, Option.bind_eq_some_iff, Option.some.injEq] at hrest
+  rcases hrest with ⟨nonce, hnonce, rfl⟩
+  simp only [sframeDecryptWith, Option.bind_eq_bind, parseHeader_encodeHeader_append hv,
+    Option.bind_some, hkm, hlen, hnonce]
+  exact hE _ _ _ _
 
 /-- Concrete end-to-end RFC 9605 Section 4.4.3 + 4.5.1 SFrame encryption for CTR+HMAC suites
 (`0x0001`, `0x0002`, `0x0003`) directly from `baseKey`. -/

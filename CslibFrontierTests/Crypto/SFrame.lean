@@ -29,8 +29,10 @@ reductions:
    plus tampered-tag rejection.
 3. **Appendix C.3 (End-to-End SFrame Key Derivation, Salt-XOR Nonce, AAD, and Encryption):** exact
    `sframe_key_label`, `sframe_salt_label`, `sframe_secret`, `sframe_key`, `sframe_salt`, `nonce`,
-   and `aad` across all five cipher suites (`0x0001`–`0x0005`), plus full end-to-end
-   `sframeCtrHmacEncrypt` / `sframeCtrHmacDecrypt` for `0x0001`–`0x0003`.
+   and `aad` across all five cipher suites (`0x0001`–`0x0005`), full end-to-end
+   `sframeCtrHmacEncrypt` / `sframeCtrHmacDecrypt` for `0x0001`–`0x0003`, and positive/negative
+   salt/key length validation regressions for `deriveNonce`, `sframeEncryptWith`, and
+   `sframeDecryptWith`.
 4. **Section 5.1–5.2 Key Management:** Sender Keys `KID` bit packing, HKDF ratchet step length and
    distinctness, and MLS Figure 9 `KID` examples.
 5. **Non-Vacuity & Instantiability Witnesses:** concrete models satisfying all hypotheses of
@@ -275,6 +277,133 @@ theorem rfc9605_c3_gcm_key_derivation :
     deriveKeySalt .aes256GcmSha512_128 0x123 c3BaseKey = some ⟨c3Key0005, c3Salt0005⟩ ∧
     deriveNonce 12 c3Salt0005 0x4567 = some c3Nonce0005 := by
   decide +kernel
+
+/-- RFC 9605 Section 4.4.3 salt-length validation in `deriveNonce`: empty, short (including 4-byte
+and 11-byte), and overlong (13-byte) salts are rejected across every cipher suite and counter, while
+valid 12-byte salts produce exact 12-byte distinct nonces at boundary counters `0` and `2 ^ 64 - 1`
+and reject counter overflow `256 ^ 12`. -/
+theorem rfc9605_deriveNonce_salt_length_validation :
+    (∀ (suite : CipherSuite) (salt : List Byte) (ctr : ℕ),
+      salt.length ≠ suite.nonceLen → deriveNonce suite.nonceLen salt ctr = none) ∧
+    deriveNonce 12 [] 0 = none ∧
+    deriveNonce 12 [0x01, 0x02, 0x03, 0x04] 0 = none ∧
+    deriveNonce 12 [0x01, 0x02, 0x03, 0x04] (2 ^ 64 - 1) = none ∧
+    deriveNonce 12 (c3Salt0001.take 11) 0x4567 = none ∧
+    deriveNonce 12 (c3Salt0001 ++ [0x00]) 0x4567 = none ∧
+    deriveNonce 12 c3Salt0001 (256 ^ 12) = none ∧
+    (∃ n₀ n₁,
+      deriveNonce 12 c3Salt0001 0 = some n₀ ∧
+      deriveNonce 12 c3Salt0001 (2 ^ 64 - 1) = some n₁ ∧
+      n₀.length = 12 ∧ n₁.length = 12 ∧ n₀ ≠ n₁) := by
+  refine ⟨?_, by decide, by decide, by decide, by decide, by decide, by decide, ?_⟩
+  · intro suite salt ctr hne
+    cases h : deriveNonce suite.nonceLen salt ctr with
+    | none => rfl
+    | some _ =>
+      exact absurd ((deriveNonce_isSome_iff suite.nonceLen salt ctr).mp
+        (by simp only [h, Option.isSome_some])).1 hne
+  · obtain ⟨n₀, hn₀⟩ := Option.isSome_iff_exists.mp
+      ((deriveNonce_isSome_iff 12 c3Salt0001 0).mpr (by decide))
+    obtain ⟨n₁, hn₁⟩ := Option.isSome_iff_exists.mp
+      ((deriveNonce_isSome_iff 12 c3Salt0001 (2 ^ 64 - 1)).mpr (by decide))
+    refine ⟨n₀, n₁, hn₀, hn₁, deriveNonce_length hn₀, deriveNonce_length hn₁, fun heq => ?_⟩
+    have hctr : (0 : ℕ) = 2 ^ 64 - 1 := deriveNonce_injective hn₀ (heq ▸ hn₁)
+    omega
+
+/-- RFC 9605 Sections 4.4.2–4.4.4 and 4.5 key/salt length rejection in `sframeEncryptWith` and
+`sframeDecryptWith`: for every `NonceCipher` and every RFC 9605 `CipherSuite`, short 4-byte salts
+(with either a 1-byte key or a valid `suite.keyLen`-byte key), empty keys/salts, off-by-one key
+lengths, overlong 13-byte salts, and invalid headers are rejected with `none`. -/
+theorem rfc9605_sframeEncryptDecryptWith_invalid_lengths_rejected
+    (E : NonceCipher (List Byte) (List Byte) (List Byte) (List Byte) (List Byte))
+    (suite : CipherSuite) (h : Header) (metadata pt sframeCt : List Byte) :
+    let shortKm : KeyMaterial := ⟨[0x99], [0x01, 0x02, 0x03, 0x04]⟩
+    let shortSaltValidKeyKm : KeyMaterial :=
+      ⟨List.replicate suite.keyLen 0, [0x01, 0x02, 0x03, 0x04]⟩
+    let emptyKm : KeyMaterial := ⟨[], []⟩
+    let shortKeyKm : KeyMaterial := ⟨List.replicate (suite.keyLen - 1) 0, c3Salt0001⟩
+    let longKeyKm : KeyMaterial := ⟨List.replicate (suite.keyLen + 1) 0, c3Salt0001⟩
+    let longSaltKm : KeyMaterial := ⟨List.replicate suite.keyLen 0, c3Salt0001 ++ [0x00]⟩
+    let validKm : KeyMaterial := ⟨List.replicate suite.keyLen 0, c3Salt0001⟩
+    sframeEncryptWith E suite (fun _ => some shortKm) h metadata pt = none ∧
+    sframeDecryptWith E suite (fun _ => some shortKm) metadata sframeCt = none ∧
+    sframeEncryptWith E suite (fun _ => some shortSaltValidKeyKm) h metadata pt = none ∧
+    sframeDecryptWith E suite (fun _ => some shortSaltValidKeyKm) metadata sframeCt = none ∧
+    sframeEncryptWith E suite (fun _ => some emptyKm) h metadata pt = none ∧
+    sframeDecryptWith E suite (fun _ => some emptyKm) metadata sframeCt = none ∧
+    sframeEncryptWith E suite (fun _ => some shortKeyKm) h metadata pt = none ∧
+    sframeDecryptWith E suite (fun _ => some shortKeyKm) metadata sframeCt = none ∧
+    sframeEncryptWith E suite (fun _ => some longKeyKm) h metadata pt = none ∧
+    sframeDecryptWith E suite (fun _ => some longKeyKm) metadata sframeCt = none ∧
+    sframeEncryptWith E suite (fun _ => some longSaltKm) h metadata pt = none ∧
+    sframeDecryptWith E suite (fun _ => some longSaltKm) metadata sframeCt = none ∧
+    sframeEncryptWith E suite (fun _ => some validKm) ⟨0, 2 ^ 64⟩ metadata pt = none := by
+  intro shortKm shortSaltValidKeyKm emptyKm shortKeyKm longKeyKm longSaltKm validKm
+  have reject : ∀ km : KeyMaterial, km.key.length ≠ suite.keyLen ∨ km.salt.length ≠ suite.nonceLen →
+      sframeEncryptWith E suite (fun _ => some km) h metadata pt = none ∧
+      sframeDecryptWith E suite (fun _ => some km) metadata sframeCt = none := by
+    intro km hbad
+    constructor
+    · cases he : sframeEncryptWith E suite (fun _ => some km) h metadata pt with
+      | none => rfl
+      | some _ =>
+        obtain ⟨-, km', hkm', hk, hs⟩ :=
+          (sframeEncryptWith_isSome_iff E suite (fun _ => some km) h metadata pt).mp
+            (by simp only [he, Option.isSome_some])
+        cases hkm'
+        rcases hbad with hne | hne
+        · exact absurd hk hne
+        · exact absurd hs hne
+    · cases hd : sframeDecryptWith E suite (fun _ => some km) metadata sframeCt with
+      | none => rfl
+      | some _ =>
+        obtain ⟨-, -, km', -, -, -, hkm', hk, hs, -, -⟩ := sframeDecryptWith_sound hd
+        cases hkm'
+        rcases hbad with hne | hne
+        · exact absurd hk hne
+        · exact absurd hs hne
+  have hkeyPos : 0 < suite.keyLen := by cases suite <;> decide
+  have h1 := reject shortKm (Or.inr (by simp only [shortKm, suite.nonceLen_eq]; decide))
+  have h1b := reject shortSaltValidKeyKm
+    (Or.inr (by simp only [shortSaltValidKeyKm, suite.nonceLen_eq]; decide))
+  have h2 := reject emptyKm (Or.inr (by simp only [emptyKm, suite.nonceLen_eq]; decide))
+  have h3 := reject shortKeyKm (Or.inl (by simp only [shortKeyKm, List.length_replicate]; omega))
+  have h4 := reject longKeyKm (Or.inl (by simp only [longKeyKm, List.length_replicate]; omega))
+  have h5 := reject longSaltKm (Or.inr (by simp only [longSaltKm, suite.nonceLen_eq]; decide))
+  refine ⟨h1.1, h1.2, h1b.1, h1b.2, h2.1, h2.2, h3.1, h3.2, h4.1, h4.2, h5.1, h5.2, ?_⟩
+  cases he : sframeEncryptWith E suite (fun _ => some validKm) ⟨0, 2 ^ 64⟩ metadata pt with
+  | none => rfl
+  | some _ =>
+    have hv := ((sframeEncryptWith_isSome_iff E suite (fun _ => some validKm)
+      ⟨0, 2 ^ 64⟩ metadata pt).mp (by simp only [he, Option.isSome_some])).1
+    exact absurd hv.2 (by decide)
+
+/-- Positive regression for `sframeEncryptWith` and `sframeDecryptWith` across all five RFC 9605
+cipher suites (including GCM suites `0x0004` and `0x0005` as well as CTR+HMAC suites): exact
+`suite.keyLen`-byte keys and 12-byte salts succeed at boundary counters `0` and `2 ^ 64 - 1` and
+round-trip through `sframeDecryptWith`. -/
+theorem rfc9605_sframeEncryptDecryptWith_valid_roundtrip
+    {E : NonceCipher (List Byte) (List Byte) (List Byte) (List Byte) (List Byte)}
+    (hE : E.Correct) (suite : CipherSuite) (metadata pt : List Byte) :
+    let km : KeyMaterial := ⟨List.replicate suite.keyLen 0x5a, c3Salt0001⟩
+    let keyStore : ℕ → Option KeyMaterial := fun k => if k = 0 then some km else none
+    (∃ ct₀,
+      sframeEncryptWith E suite keyStore ⟨0, 0⟩ metadata pt = some ct₀ ∧
+      sframeDecryptWith E suite keyStore metadata ct₀ = some pt) ∧
+    (∃ ct₁,
+      sframeEncryptWith E suite keyStore ⟨0, 2 ^ 64 - 1⟩ metadata pt = some ct₁ ∧
+      sframeDecryptWith E suite keyStore metadata ct₁ = some pt) := by
+  intro km keyStore
+  have hlen : km.key.length = suite.keyLen ∧ km.salt.length = suite.nonceLen :=
+    ⟨by simp only [km, List.length_replicate], by simp only [km, suite.nonceLen_eq]; decide⟩
+  obtain ⟨ct₀, hct₀⟩ := Option.isSome_iff_exists.mp
+    ((sframeEncryptWith_isSome_iff E suite keyStore ⟨0, 0⟩ metadata pt).mpr
+      ⟨by decide, km, rfl, hlen.1, hlen.2⟩)
+  obtain ⟨ct₁, hct₁⟩ := Option.isSome_iff_exists.mp
+    ((sframeEncryptWith_isSome_iff E suite keyStore ⟨0, 2 ^ 64 - 1⟩ metadata pt).mpr
+      ⟨by decide, km, rfl, hlen.1, hlen.2⟩)
+  exact ⟨⟨ct₀, hct₀, sframeDecryptWith_encryptWith hE suite keyStore hct₀⟩,
+    ⟨ct₁, hct₁, sframeDecryptWith_encryptWith hE suite keyStore hct₁⟩⟩
 
 /-! ## Section 5.1–5.2: Sender Keys Ratchet and MLS Figure 9 KID Vectors (RFC 9605) -/
 
