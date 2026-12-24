@@ -121,13 +121,7 @@ noncomputable def withRelationWitness (zk : ZKProof enc R.language soundness)
     polyBalanced_of_length_eq (p := R.certLength) fun _ hx => (of_decide_eq_true hx).1
   mem_iff_exists_witness a := by simp [NPRelation.mem_language]
   isOraclePPT_verifier := zk.isOraclePPT_verifier
-  interact n a w := zk.interact n a (r.forwardWitness (a, w))
-  eval_interact n a w := zk.eval_interact n a _
-  isPPT_interact _ hV :=
-    (zk.isPPT_interact _ hV).preprocess
-      (prepare := fun x : ℕ × α × List Bool × List Bool =>
-        (x.1, x.2.1, r.forwardWitness (x.2.1, x.2.2.1), x.2.2.2))
-      (by have := r.computableInPolyTime_forwardWitness; fun_prop)
+  efficient_prover := zk.efficient_prover.compWitness r.computableInPolyTime_forwardWitness
   complete n a w h := zk.complete n a _ (hw a w (of_decide_eq_true h))
   sound := zk.sound
   zero_knowledge Vstar hV :=

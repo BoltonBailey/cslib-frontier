@@ -10,14 +10,8 @@ module
 import CslibFrontier.Crypto.Protocols.MAC.VariableLength.Concrete
 import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle.Concrete
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Concrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.NormNum.Prime
 import CslibFrontier.Crypto.Computational.ZeroKnowledge.Amplification.Concrete
 
@@ -440,32 +434,13 @@ private theorem test_soundness_replicate_of_initInvariant :
 private noncomputable def emptySeqZKProof :
     ZKProof encBits (∅ : Set (List Bool)) (fun n => (1 / 3 : ENNReal) ^ (n + 1)) where
   verifier _ _ := pure false
-  prover _ _ _ :=
-    { State := GMW.TwoRoundState
-      init := .init
-      respond := fun q s => PMF.pure (GMW.twoRoundStep (fun _ => []) (fun _ => []) q.2 s) }
+  prover _ _ _ := Prover.const []
   isWitness _ _ := false
   polyTime_isWitness := ComputableInPolyTime.const false
   polyBalanced_isWitness := ⟨fun _ => 0, .const 0, fun _ h => Bool.noConfusion h⟩
   mem_iff_exists_witness a := by simp
   isOraclePPT_verifier := (ComputableInPolyTime.const false).isOraclePPTOn
-  interact _ _ _ prog :=
-    Prod.fst <$> GMW.runTwoRound (fun _ => []) (fun _ => []) prog .init
-  eval_interact _ _ _ prog :=
-    (ProbComp.eval_map _ _).trans
-      (congrArg (PMF.map Prod.fst)
-        (GMW.eval_runTwoRound (fun _ => []) (fun _ => []) prog .init))
-  isPPT_interact {Vstar} hV := by
-    let eAux := encProd encUnary (encProd encBits (encProd encBits encBits))
-    have hrun := GMW.isPPTOn_runTwoRound hV
-      (input := eAux)
-      (prepare := fun p : ℕ × List Bool × List Bool × List Bool => (p.1, p.2.1, p.2.2.2))
-      (reply1 := fun _ => []) (reply2 := fun _ => []) (bound := fun _ => 0)
-      ((ComputableInPolyTime.fst _ _).prod
-        (((ComputableInPolyTime.snd _ _).fst').prod ((ComputableInPolyTime.snd _ _).snd').snd'))
-      (ComputableInPolyTime.const []) (ComputableInPolyTime.const []) (ComputableInPolyTime.const 0)
-      (fun _ _ => le_rfl) (fun _ _ => le_rfl)
-    exact hrun.map (ComputableInPolyTime.fst _ _)
+  efficient_prover := EfficientProver.const []
   complete _ _ _ hw := Bool.noConfusion hw
   sound _ _ _ P := by simp [acceptProb, Prover.run]
   zero_knowledge {_} _ :=

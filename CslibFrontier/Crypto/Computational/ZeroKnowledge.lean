@@ -12,7 +12,12 @@ public import CslibFrontier.Computability.Complexity.Classes.IP
 public import CslibFrontier.Crypto.Computational.GMW.Simulator
 public import CslibFrontier.Crypto.Computational.GMW.Soundness -- shake: keep
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.View
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Computational zero-knowledge interactive proofs for NP
@@ -89,6 +94,13 @@ entries.
 
 ## Main definitions
 
+* `Cslib.Crypto.encProverStepInput`: input encoding for one stateful next-message step
+  `((1^n, a, w), msg, state)` of an honest prover (with `(1^n, a, w)` encoded by
+  `encInstanceAuxInput enc`).
+* `Cslib.Crypto.ProverRealization`, `Cslib.Crypto.EfficientProver`: a uniform strict-PPT stateful
+  next-message realization of an honest interactive prover, with polynomial-time initial state,
+  uniform strict-PPT response step, polynomially bounded additive state growth, and online
+  agreement with `zkRealView` against every verifier program.
 * `Cslib.Crypto.GenerableZeroKnowledge`: uniform computational zero-knowledge over deterministic
   polynomial-time-generable instance, valid-witness, and auxiliary-input families.
 * `Cslib.Crypto.AuxiliaryInputZeroKnowledge`,
@@ -96,9 +108,9 @@ entries.
   computational zero-knowledge over arbitrary polynomially bounded valid families against
   full-input uniform strict PPT distinguishers.
 * `Cslib.Crypto.ZKProof`: an interactive proof system for a language `A` bundling a uniform strict
-  oracle PPT verifier, an honest prover with a uniform strict PPT interaction realization, perfect
-  completeness, soundness `soundness n` against unbounded provers, and uniform
-  `GenerableZeroKnowledge` only (#6044).
+  oracle PPT verifier, an honest prover with a uniform strict-PPT stateful next-message
+  realization (`EfficientProver`), perfect completeness, soundness `soundness n` against unbounded
+  provers, and uniform `GenerableZeroKnowledge` only (#6044).
 * `Cslib.Crypto.PseudorandomGenerator.singleZKProofOfReduction`,
   `Cslib.Crypto.PseudorandomGenerator.singleZKProofThreeSAT`: single-session masked-3SAT
   `ZKProof` builders with soundness `1 / 3` and uniform `GenerableZeroKnowledge` only (#6044) for
@@ -106,6 +118,12 @@ entries.
 
 ## Main results
 
+* `Cslib.Crypto.ProverRealization.isPPT_interact`,
+  `Cslib.Crypto.ProverRealization.exists_reply_length_le`,
+  `Cslib.Crypto.EfficientProver.exists_interact`,
+  `Cslib.Crypto.EfficientProver.exists_reply_length_le`: every uniform strict-PPT stateful
+  next-message prover has a uniform strict-PPT closed interaction with every `IsOraclePPTOn`
+  verifier and polynomially bounded reply lengths.
 * `Cslib.Crypto.AuxiliaryInputZeroKnowledge.generableZeroKnowledge`,
   `Cslib.Crypto.ZKProof.AuxiliaryInputZeroKnowledge.generableZeroKnowledge`:
   general auxiliary-input zero-knowledge implies poly-time-generable zero-knowledge.
@@ -138,6 +156,256 @@ namespace Cslib.Crypto
 
 open Probability Complexity Logic.PL Turing.MultiTapeTM ComputableInPolyTime
 open scoped NNReal ENNReal
+
+/-! ### Uniform strict-PPT stateful next-message honest provers -/
+
+/-- Input `((1ⁿ, a, w), msg, state)` of one step of a stateful next-message honest prover:
+`(1ⁿ, a, w)` encoded by `encInstanceAuxInput enc` (with the witness `w` in the auxiliary-input
+slot), the incoming verifier message `msg` as a bit word, and the internal state encoded by
+`stateEncoding`. The prover input and message are framed; `state` is not. -/
+abbrev encProverStepInput {α State : Type} (enc : α ↪ List Bool)
+    (stateEncoding : State ↪ List Bool) :
+    (ℕ × α × List Bool) × List Bool × State ↪ List Bool :=
+  encProd (encInstanceAuxInput enc) (encProd encBits stateEncoding)
+
+/-- A uniform strict-PPT stateful next-message realization of a family of interactive provers
+`prover : ℕ → α → List Bool → Prover Unit`.
+
+One uniform state type `State` with encoding `stateEncoding : State ↪ List Bool`, one deterministic
+polynomial-time initial-state map `init`, and one uniform strict-PPT next-message function
+`respond` realize `prover` online across all security parameters `n`, instances `a`, witnesses `w`,
+and verifier programs `prog : FunctionOracleComp Unit (List Bool)`:
+* `polyTime_init`: `init n a w` is deterministic polynomial-time in `(1^n, a, w)`.
+* `isPPT_respond`: `respond n a w msg state` is uniform strict PPT in `((1^n, a, w), msg, state)`.
+* `invariant_init`, `polyBounded_growth`, `preserve`: an invariant holds on `init n a w` and is
+  preserved by every supported call of `respond`, growing the encoded state length by at most a
+  `PolyBounded` amount `growth (n, a, w) msg` per message.
+* `eval_interact`: running any verifier program `prog : FunctionOracleComp Unit (List Bool)`
+  (not restricted to efficient verifiers) against `(init n a w, respond n a w)` has the exact
+  output law `zkRealView (prover n a w) prog`.
+
+Because `eval_interact` quantifies over arbitrary `prog` (including single-query programs that
+return the full untruncated reply), this bounds prover reply lengths polynomially in `(1^n, a, w)`
+and incoming messages (`ProverRealization.exists_reply_length_le`), fixes one uniform online PPT
+prover before any verifier `Vstar`, and yields closed strict-PPT interaction against every
+`IsOraclePPTOn` verifier (`ProverRealization.isPPT_interact`). -/
+structure ProverRealization {α : Type} (enc : α ↪ List Bool)
+    (prover : ℕ → α → List Bool → Prover Unit) where
+  /-- Uniform internal state type of the realizing prover across all parameters and instances. -/
+  State : Type
+  /-- Bit-string encoding of the prover's internal state. -/
+  stateEncoding : State ↪ List Bool
+  /-- Initial prover state computed from `(n, a, w)`. -/
+  init : ℕ → α → List Bool → State
+  /-- Stateful next-message program answering verifier message `msg` from `state`. -/
+  respond : ℕ → α → List Bool → List Bool → State → ProbComp (List Bool × State)
+  /-- Reachable-state invariant preserved by every supported message step. -/
+  invariant : ℕ × α × List Bool → State → Prop
+  /-- Per-message additive bound on encoded state growth. -/
+  growth : ℕ × α × List Bool → List Bool → ℕ
+  /-- `init` is computable in deterministic polynomial time in `(1^n, a, w)`. -/
+  polyTime_init :
+    ComputableInPolyTime (fun (n, a, w) => init n a w)
+      (encInstanceAuxInput enc) stateEncoding
+  /-- `respond` is uniform strict PPT in `((1^n, a, w), msg, state)`. -/
+  isPPT_respond :
+    IsPPTOn (encProverStepInput enc stateEncoding) (encProd encBits stateEncoding)
+      (fun ⟨⟨n, a, w⟩, msg, state⟩ => respond n a w msg state)
+  /-- Every initial state satisfies the invariant. -/
+  invariant_init : ∀ n a w, invariant (n, a, w) (init n a w)
+  /-- The per-message additive state growth is polynomially bounded in `(1^n, a, w)` and `msg`. -/
+  polyBounded_growth :
+    PolyBounded (fun p : (ℕ × α × List Bool) × List Bool =>
+      (encProd (encInstanceAuxInput enc) encBits p).length)
+      (fun p => growth p.1 p.2)
+  /-- Every supported step preserves the invariant and grows encoded state by at most `growth`. -/
+  preserve : ∀ n a w msg state, invariant (n, a, w) state →
+    ∀ result ∈ (ProbComp.eval (respond n a w msg state)).support,
+      invariant (n, a, w) result.2 ∧
+      (stateEncoding result.2).length ≤ (stateEncoding state).length + growth (n, a, w) msg
+  /-- Online interaction with every verifier program `prog` matches `zkRealView`. -/
+  eval_interact : ∀ n a w (prog : FunctionOracleComp Unit (List Bool)),
+    ProbComp.eval
+        (Prod.fst <$> (prog.runState fun q s => respond n a w q.2 s).run (init n a w)) =
+      zkRealView (prover n a w) prog
+
+namespace ProverRealization
+
+variable {α : Type} {enc : α ↪ List Bool} {prover : ℕ → α → List Bool → Prover Unit}
+
+/-- The closed online interaction program obtained by running `prog` against `R`. -/
+noncomputable def interact (R : ProverRealization enc prover)
+    (n : ℕ) (a : α) (w : List Bool) (prog : FunctionOracleComp Unit (List Bool)) :
+    ProbComp (List Bool) :=
+  Prod.fst <$> (prog.runState fun q s => R.respond n a w q.2 s).run (R.init n a w)
+
+/-- Running any uniform strict oracle PPT verifier against `R` online is uniform strict PPT in
+`(1^n, a, w, z)`. -/
+theorem isPPT_interact (R : ProverRealization enc prover)
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
+    (hV : IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun ⟨n, a, z⟩ => Vstar n a z)) :
+    IsPPTOn (encInstanceWitnessAuxInput enc) encBits
+      (fun ⟨n, a, w, z⟩ => R.interact n a w (Vstar n a z)) := by
+  have hhandler : IsPPTOn
+      (encHandlerCall (encInstanceWitnessAuxInput enc) (encFinEnum Unit) R.stateEncoding)
+      (encProd encBits R.stateEncoding)
+      (fun ⟨⟨n, a, w, _⟩, req, state⟩ => R.respond n a w req.2 state) :=
+    R.isPPT_respond.preprocess
+      (prepare := fun (p : (ℕ × α × List Bool × List Bool) × (Unit × List Bool) × R.State) =>
+        ((p.1.1, p.1.2.1, p.1.2.2.1), p.2.1.2, p.2.2))
+      (by polytime [encHandlerCall, encProverStepInput, encInstanceWitnessAuxInput,
+        encInstanceAuxInput])
+  have hproj : ComputableInPolyTime
+      (fun p : (ℕ × α × List Bool × List Bool) × List Bool =>
+        ((p.1.1, p.1.2.1, p.1.2.2.1), p.2))
+      (encProd (encInstanceWitnessAuxInput enc) encBits)
+      (encProd (encInstanceAuxInput enc) encBits) := by
+    polytime [encInstanceWitnessAuxInput, encInstanceAuxInput]
+  exact (hV.run_interpret_preprocess_of_bounded_growth
+    (Caller := ℕ × α × List Bool × List Bool) (operationEncoding := encFinEnum Unit)
+    (stateEncoding := R.stateEncoding)
+    (handler := fun p req s => R.respond p.1 p.2.1 p.2.2.1 req.2 s)
+    (prepare := fun p => (p.1, p.2.1, p.2.2.2))
+    (initial := fun p => R.init p.1 p.2.1 p.2.2.1)
+    (growth := fun p msg => R.growth (p.1, p.2.1, p.2.2.1) msg)
+    (by polytime [encInstanceWitnessAuxInput, encInstanceAuxInput]) hhandler
+    (R.polyTime_init.comp (encIn := encInstanceWitnessAuxInput enc)
+      (g := fun p : ℕ × α × List Bool × List Bool => (p.1, p.2.1, p.2.2.1))
+      (by polytime [encInstanceWitnessAuxInput, encInstanceAuxInput]))
+    (fun p s => R.invariant (p.1, p.2.1, p.2.2.1) s)
+    (fun p => R.invariant_init p.1 p.2.1 p.2.2.1)
+    (R.polyBounded_growth.comp hproj.polyBounded_length)
+    (fun p req s hs res hres => R.preserve p.1 p.2.1 p.2.2.1 req.2 s hs res hres)).map
+    (ComputableInPolyTime.fst encBits R.stateEncoding)
+
+/-- Every first-round reply in the support of a `ProverRealization` has length polynomially bounded
+in `(1^n, a, w)` and the incoming verifier message `msg`. -/
+theorem exists_reply_length_le (R : ProverRealization enc prover) :
+    ∃ c d : ℕ, ∀ n a w msg, ∀ reply ∈
+      (zkRealView (prover n a w) (ProbOracleComp.query ((), msg))).support,
+      reply.length ≤ c * ((encInstanceAuxInput enc (n, a, w)).length + msg.length + 1) ^ d := by
+  have hinit := R.polyTime_init
+  have hstep : IsPPTOn (encProd (encInstanceAuxInput enc) encBits)
+      (encProd encBits R.stateEncoding)
+      (fun ⟨⟨n, a, w⟩, msg⟩ => R.respond n a w msg (R.init n a w)) :=
+    R.isPPT_respond.preprocess
+      (prepare := fun (p : (ℕ × α × List Bool) × List Bool) =>
+        (p.1, p.2, R.init p.1.1 p.1.2.1 p.1.2.2))
+      (by polytime [encProverStepInput])
+  obtain ⟨c, d, hlen⟩ := hstep.length_le
+  refine ⟨c * 2 ^ d, d, fun n a w msg reply hreply => ?_⟩
+  rw [← R.eval_interact n a w (ProbOracleComp.query ((), msg)),
+    ProbOracleComp.runState_query, ProbComp.eval_map, PMF.mem_support_map_iff] at hreply
+  obtain ⟨⟨reply', st⟩, hmem, rfl⟩ := hreply
+  have hb := hlen ((n, a, w), msg) (reply', st) hmem
+  have hin : (encProd (encInstanceAuxInput enc) encBits ((n, a, w), msg)).length + 1 ≤
+      2 * ((encInstanceAuxInput enc (n, a, w)).length + msg.length + 1) := by
+    enc_len
+  have hmul : c * ((encProd (encInstanceAuxInput enc) encBits ((n, a, w), msg)).length + 1) ^ d ≤
+      c * 2 ^ d * ((encInstanceAuxInput enc (n, a, w)).length + msg.length + 1) ^ d := by
+    calc c * ((encProd (encInstanceAuxInput enc) encBits ((n, a, w), msg)).length + 1) ^ d
+        ≤ c * (2 * ((encInstanceAuxInput enc (n, a, w)).length + msg.length + 1)) ^ d :=
+          Nat.mul_le_mul_left c (Nat.pow_le_pow_left hin d)
+      _ = c * 2 ^ d * ((encInstanceAuxInput enc (n, a, w)).length + msg.length + 1) ^ d := by
+          rw [Nat.mul_pow, ← Nat.mul_assoc]
+  exact (show reply'.length ≤ (encProd encBits R.stateEncoding (reply', st)).length by
+    enc_len).trans (hb.trans hmul)
+
+/-- Precompose a `ProverRealization` with a polynomial-time witness transformation `g`. -/
+noncomputable def compWitness (R : ProverRealization enc prover) {g : α × List Bool → List Bool}
+    (hg : ComputableInPolyTime g (encProd enc encBits) encBits) :
+    ProverRealization enc (fun n a w => prover n a (g (a, w))) where
+  State := R.State
+  stateEncoding := R.stateEncoding
+  init n a w := R.init n a (g (a, w))
+  respond n a w msg state := R.respond n a (g (a, w)) msg state
+  invariant := fun (n, a, w) state => R.invariant (n, a, g (a, w)) state
+  growth := fun (n, a, w) msg => R.growth (n, a, g (a, w)) msg
+  polyTime_init := R.polyTime_init.comp
+    (by polytime [encInstanceAuxInput] : ComputableInPolyTime
+      (fun (n, a, w) => (n, a, g (a, w)))
+      (encInstanceAuxInput enc) (encInstanceAuxInput enc))
+  isPPT_respond := R.isPPT_respond.preprocess
+    (prepare := fun (((n, a, w), msg, s) : (ℕ × α × List Bool) × List Bool × R.State) =>
+      ((n, a, g (a, w)), msg, s))
+    (by polytime [encProverStepInput, encInstanceAuxInput])
+  invariant_init n a w := R.invariant_init n a (g (a, w))
+  polyBounded_growth := by
+    have hmap : ComputableInPolyTime
+        (fun (((n, a, w), msg) : (ℕ × α × List Bool) × List Bool) =>
+          ((n, a, g (a, w)), msg))
+        (encProd (encInstanceAuxInput enc) encBits)
+        (encProd (encInstanceAuxInput enc) encBits) := by
+      polytime [encInstanceAuxInput]
+    exact R.polyBounded_growth.comp hmap.polyBounded_length
+  preserve n a w msg state hs res hres := R.preserve n a (g (a, w)) msg state hs res hres
+  eval_interact n a w prog := R.eval_interact n a (g (a, w)) prog
+
+end ProverRealization
+
+/-- A family of interactive provers `prover : ℕ → α → List Bool → Prover Unit` is **efficient**
+when it admits a uniform strict-PPT stateful next-message realization (`ProverRealization`). -/
+def EfficientProver {α : Type} (enc : α ↪ List Bool)
+    (prover : ℕ → α → List Bool → Prover Unit) : Prop :=
+  Nonempty (ProverRealization enc prover)
+
+namespace EfficientProver
+
+variable {α : Type} {enc : α ↪ List Bool} {prover : ℕ → α → List Bool → Prover Unit}
+
+/-- An `EfficientProver` yields a single online closed interaction program `interact` matching
+`zkRealView` on every verifier program and running in uniform strict PPT against every
+`IsOraclePPTOn` verifier `Vstar`. -/
+theorem exists_interact (h : EfficientProver enc prover) :
+    ∃ interact : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool) → ProbComp (List Bool),
+      (∀ n a w prog, ProbComp.eval (interact n a w prog) = zkRealView (prover n a w) prog) ∧
+      ∀ Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool),
+        IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun ⟨n, a, z⟩ => Vstar n a z) →
+        IsPPTOn (encInstanceWitnessAuxInput enc) encBits
+          (fun ⟨n, a, w, z⟩ => interact n a w (Vstar n a z)) :=
+  let ⟨R⟩ := h
+  ⟨R.interact, R.eval_interact, fun _ hV => R.isPPT_interact hV⟩
+
+/-- Every first-round reply of an `EfficientProver` has length polynomially bounded in
+`(1^n, a, w)` and the incoming verifier message. -/
+theorem exists_reply_length_le (h : EfficientProver enc prover) :
+    ∃ c d : ℕ, ∀ n a w msg, ∀ reply ∈
+      (zkRealView (prover n a w) (ProbOracleComp.query ((), msg))).support,
+      reply.length ≤ c * ((encInstanceAuxInput enc (n, a, w)).length + msg.length + 1) ^ d :=
+  let ⟨R⟩ := h
+  R.exists_reply_length_le
+
+/-- Precomposing an `EfficientProver` with a polynomial-time witness map preserves
+`EfficientProver`. -/
+theorem compWitness (h : EfficientProver enc prover) {g : α × List Bool → List Bool}
+    (hg : ComputableInPolyTime g (encProd enc encBits) encBits) :
+    EfficientProver enc (fun n a w => prover n a (g (a, w))) :=
+  let ⟨R⟩ := h
+  ⟨R.compWitness hg⟩
+
+/-- A constant-reply prover `fun _ _ _ => Prover.const reply` is an `EfficientProver`. -/
+theorem const (reply : List Bool) :
+    EfficientProver enc (fun _ _ _ => Prover.const reply) :=
+  ⟨{ State := Unit
+     stateEncoding := encFinEnum Unit
+     init := fun _ _ _ => ()
+     respond := fun _ _ _ _ s => pure (reply, s)
+     invariant := fun _ _ => True
+     growth := fun _ _ => 0
+     polyTime_init := ComputableInPolyTime.const ()
+     isPPT_respond := ((ComputableInPolyTime.const reply).prod
+       ((ComputableInPolyTime.snd encBits (encFinEnum Unit)).comp
+         (ComputableInPolyTime.snd (encInstanceAuxInput enc) _))).isPPTOn
+     invariant_init := fun _ _ _ => trivial
+     polyBounded_growth := .const 0
+     preserve := fun _ _ _ _ _ _ res hres => by
+       supp_cases hres
+       exact ⟨trivial, Nat.le_add_right _ _⟩
+     eval_interact := fun _ _ _ prog => by
+       rw [ProbComp.eval_map, ProbOracleComp.eval_runState]
+       rfl }⟩
+
+end EfficientProver
 
 /-! ### Restricted versus general auxiliary-input zero-knowledge predicates -/
 
@@ -303,7 +571,9 @@ gives `fun n => (1 / 3) ^ (k n)`
 * `verifier n a`: the honest verifier's interactive program on security parameter `n` and
   instance `a`, certified uniform strict oracle PPT in `(1^n, a)` by `isOraclePPT_verifier`.
 * `prover n a w`: the honest prover strategy on security parameter `n`, instance `a`, and
-  witness `w`, certified efficient by `interact`, `eval_interact`, and `isPPT_interact`.
+  witness `w`, certified by `efficient_prover` (`EfficientProver`, a uniform strict-PPT stateful
+  next-message realization with polynomially bounded additive state growth and online agreement
+  with `zkRealView` on every verifier program).
 * `isWitness a w`: the bundled polynomial-time, polynomially balanced witness predicate
   characterizing membership in `A` (`mem_iff_exists_witness`, `polyBalanced_isWitness`), so every
   valid witness has length at most a polynomial in `(enc a).length`. When constructed via a Karp
@@ -342,19 +612,8 @@ structure ZKProof {α : Type} (enc : α ↪ List Bool) (A : Set α) (soundness :
   /-- The honest verifier is uniform strict oracle PPT in `(1^n, a)`. -/
   isOraclePPT_verifier :
     IsOraclePPTOn (encProd encUnary enc) encBool (fun p : ℕ × α => verifier p.1 p.2)
-  /-- The PPT program realizing the honest prover's interaction with a verifier program. -/
-  interact : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool) → ProbComp (List Bool)
-  /-- `interact` has the exact output distribution of `prover.run`. -/
-  eval_interact : ∀ n a w prog,
-    ProbComp.eval (interact n a w prog) = zkRealView (prover n a w) prog
-  /-- Running any uniform strict oracle PPT verifier against the honest prover is uniform strict
-  PPT in `(1^n, a, w, z)`. -/
-  isPPT_interact :
-    ∀ Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool),
-      IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun ⟨n, a, z⟩ => Vstar n a z) →
-      IsPPTOn (encInstanceWitnessAuxInput enc) encBits
-        (fun ⟨n, a, w, z⟩ =>
-          interact n a w (Vstar n a z))
+  /-- The honest prover admits a uniform strict-PPT stateful next-message realization. -/
+  efficient_prover : EfficientProver enc prover
   /-- Perfect completeness: for every valid witness `w` of `a`, the honest prover convinces the
   honest verifier with probability `1`. -/
   complete : ∀ n a w, isWitness a w = true → acceptProb (verifier n a) (prover n a w) = 1
@@ -481,6 +740,119 @@ end ZKProof
 
 /-! ### Single-session masked-3SAT `ZKProof` builders -/
 
+/-- Stateful next-message `ProbComp` realization of `GMW.gmwProver`. -/
+private noncomputable def gmwProverStep (generator : List Bool → List Bool) (s m : ℕ)
+    (φ : CNF ℕ) (w msg : List Bool) (state : GMW.TwoRoundState × Option GMW.ProverCoins) :
+    ProbComp (List Bool × (GMW.TwoRoundState × Option GMW.ProverCoins)) :=
+  if state.2.isNone then
+    (fun coins =>
+      let step := GMW.twoRoundStep (GMW.honestReply1 generator m φ coins)
+        (GMW.honestReply2 s φ coins) msg state.1
+      (step.1, (step.2, some coins))) <$> GMW.sampleHonestCoins s φ w
+  else
+    let coins := state.2.getD ⟨[], []⟩
+    let step := GMW.twoRoundStep (GMW.honestReply1 generator m φ coins)
+      (GMW.honestReply2 s φ coins) msg state.1
+    pure (step.1, (step.2, state.2))
+
+private theorem eval_gmwProverStep (generator : List Bool → List Bool) (s m : ℕ)
+    (φ : CNF ℕ) (w : List Bool) (q : Unit × List Bool)
+    (state : GMW.TwoRoundState × Option GMW.ProverCoins) :
+    ProbComp.eval (gmwProverStep generator s m φ w q.2 state) =
+      (GMW.gmwProver generator s m φ w).respond q state := by
+  rcases state with ⟨st, _ | coins⟩ <;> simp [gmwProverStep, GMW.gmwProver]
+
+section GMWRealization
+
+open scoped GMW
+
+@[local fun_prop]
+private theorem computableInPolyTime_gmwTwoRoundStep {β : Type} {input : β ↪ List Bool}
+    {generator : List Bool → List Bool} {s m : β → ℕ} {φ : β → CNF ℕ}
+    {coins : β → GMW.ProverCoins} {msg : β → List Bool} {st : β → GMW.TwoRoundState}
+    (hg : ComputableInPolyTime generator encBits encBits)
+    (hs : ComputableInPolyTime s input encUnary)
+    (hm : ComputableInPolyTime m input encUnary)
+    (hφ : ComputableInPolyTime φ input encCNF)
+    (hcoins : ComputableInPolyTime coins input GMW.encProverCoins)
+    (hmsg : ComputableInPolyTime msg input encBits)
+    (hst : ComputableInPolyTime st input GMW.encTwoRoundState) :
+    ComputableInPolyTime
+      (fun b => GMW.twoRoundStep (GMW.honestReply1 generator (m b) (φ b) (coins b))
+        (GMW.honestReply2 (s b) (φ b) (coins b)) (msg b) (st b))
+      input (encProd encBits GMW.encTwoRoundState) := by
+  polytime [GMW.twoRoundStep]
+
+/-- The honest single-session GMW prover `GMW.gmwProver` admits a uniform strict-PPT stateful
+next-message realization (`EfficientProver`). -/
+theorem efficientProver_gmwProver {α : Type} {enc : α ↪ List Bool}
+    {generator : List Bool → List Bool} {length : ℕ → ℕ} {f : α → CNF ℕ}
+    (hg : ComputableInPolyTime generator encBits encBits)
+    (hlen : ∀ s, (generator s).length = length s.length)
+    (hf : ComputableInPolyTime f enc encCNF) :
+    EfficientProver enc (fun n a w =>
+      GMW.gmwProver generator (n + 7) (length (n + 7)) (f a) w) := by
+  have _ := PRG.polyTime_length hg hlen
+  have hsample : IsPPTOn (encInstanceAuxInput enc) GMW.encProverCoins
+      (fun p : ℕ × α × List Bool => GMW.sampleHonestCoins (p.1 + 7) (f p.2.1) p.2.2) := by
+    realize_ppt [encInstanceAuxInput]
+  obtain ⟨c_s, d_s, hcoins_len⟩ := hsample.length_le
+  have htwo_len (st : GMW.TwoRoundState) (h1 : st.round ≤ 2) (h2 : st.challenge.length = 3) :
+      (GMW.encTwoRoundState st).length ≤ 9 := by
+    enc_len [GMW.encTwoRoundState_apply, GMW.encTwoRoundStateFields, h2]
+  have htwo_step (r1 r2 : List Bool → List Bool) (msg : List Bool) (st : GMW.TwoRoundState)
+      (h1 : st.round ≤ 2) (h2 : st.challenge.length = 3) :
+      (GMW.twoRoundStep r1 r2 msg st).2.round ≤ 2 ∧
+        (GMW.twoRoundStep r1 r2 msg st).2.challenge.length = 3 := by
+    dsimp only [GMW.twoRoundStep]
+    split_ifs
+    · exact ⟨Nat.le_succ 1, h2⟩
+    · exact ⟨le_rfl, BitString.length_listRow 3 0 msg⟩
+    · exact ⟨h1, h2⟩
+  have hstep_ppt : IsPPTOn
+      (encProverStepInput enc (encProd GMW.encTwoRoundState (encSilentOption GMW.encProverCoins)))
+      (encProd encBits (encProd GMW.encTwoRoundState (encSilentOption GMW.encProverCoins)))
+      (fun ⟨⟨n, a, w⟩, msg, state⟩ =>
+        gmwProverStep generator (n + 7) (length (n + 7)) (f a) w msg state) := by
+    unfold gmwProverStep
+    refine IsPPTOn.cond (by fun_prop) ?_ (by fun_prop : ComputableInPolyTime _ _ _).isPPTOn
+    exact (hsample.preprocess (ComputableInPolyTime.fst (encInstanceAuxInput enc) _)).map_with
+      (by fun_prop)
+  refine ⟨{
+    State := GMW.TwoRoundState × Option GMW.ProverCoins
+    stateEncoding := encProd GMW.encTwoRoundState (encSilentOption GMW.encProverCoins)
+    init := fun _ _ _ => (.init, none)
+    respond := fun n a w msg state =>
+      gmwProverStep generator (n + 7) (length (n + 7)) (f a) w msg state
+    invariant := fun _ state => state.1.round ≤ 2 ∧ state.1.challenge.length = 3
+    growth := fun p _ => 20 + c_s * ((encInstanceAuxInput enc p).length + 1) ^ d_s
+    polyTime_init := ComputableInPolyTime.const
+      (GMW.TwoRoundState.init, (none : Option GMW.ProverCoins))
+    isPPT_respond := hstep_ppt
+    invariant_init := fun _ _ _ => ⟨Nat.zero_le _, rfl⟩
+    polyBounded_growth := by growth_poly
+    preserve := fun n a w msg state hinv res hres => ?_
+    eval_interact := fun n a w prog => by
+      rw [ProbComp.eval_map, ProbOracleComp.eval_runState]
+      simp only [eval_gmwProverStep]; rfl }⟩
+  rcases state with ⟨st, _ | coins⟩
+  · simp only [gmwProverStep, Option.isNone_none, ↓reduceIte] at hres
+    supp_cases hres with ⟨coins, hcoins, rfl⟩
+    have hstep := htwo_step (GMW.honestReply1 generator (length (n + 7)) (f a) coins)
+      (GMW.honestReply2 (n + 7) (f a) coins) msg st hinv.1 hinv.2
+    have hst' := htwo_len _ hstep.1 hstep.2
+    have hc := hcoins_len (n, a, w) coins hcoins
+    exact ⟨hstep, by enc_len at hc ⊢⟩
+  · simp only [gmwProverStep, Option.isNone_some, Option.getD_some,
+      Bool.false_eq_true, ↓reduceIte] at hres
+    supp_cases hres
+    have hstep := htwo_step (GMW.honestReply1 generator (length (n + 7)) (f a) coins)
+      (GMW.honestReply2 (n + 7) (f a) coins) msg st hinv.1 hinv.2
+    have hst' := htwo_len _ hstep.1 hstep.2
+    exact ⟨hstep, by enc_len⟩
+
+end GMWRealization
+
 /-- Single-session masked-3SAT `ZKProof` builder with uniform `GenerableZeroKnowledge` only (#6044;
 see `GenerableZeroKnowledge`) and soundness `1 / 3` for any language `A` Karp-reducible via
 `f : α → CNF ℕ` to `ThreeSAT`, from a pseudorandom generator with stretch at least `3 * k + 1`.
@@ -512,9 +884,7 @@ noncomputable def PseudorandomGenerator.singleZKProofOfReduction
     rw [hred a, ThreeSAT.isVerifier (f a)]
     simp only [Polynomial.eval_X, Bool.and_eq_true, decide_eq_true_eq]
   isOraclePPT_verifier := GMW.isOraclePPTOn_gmwVerifier hG.polyTime hG.length_eq hf
-  interact n a w prog := GMW.gmwInteract generator (n + 7) (length (n + 7)) (f a) w prog
-  eval_interact n a w prog := GMW.eval_gmwInteract generator (n + 7) (length (n + 7)) (f a) w prog
-  isPPT_interact _ hV := GMW.isPPTOn_gmwInteract hG.polyTime hG.length_eq hf hV
+  efficient_prover := efficientProver_gmwProver hG.polyTime hG.length_eq hf
   complete n a _ hw :=
     GMW.acceptProb_gmwVerifier_gmwProver hG.length_eq f n a ((Bool.and_eq_true _ _).mp hw).2
   sound n a ha P :=

@@ -191,8 +191,9 @@ theorem eval_gmwSeqInteract (generator : List Bool → List Bool) (s m : ℕ) (�
 abbrev encSeqState : (Bool × List ProverCoins) ↪ List Bool :=
   encProd encBool (encList encProverCoins)
 
-@[local fun_prop]
-private theorem computableInPolyTime_seqStep {α : Type} {input : α ↪ List Bool}
+/-- `seqStep` with the honest GMW reply functions is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_seqStep {α : Type} {input : α ↪ List Bool}
     {generator : List Bool → List Bool} {s m : α → ℕ} {φ : α → CNF ℕ}
     {q : α → List Bool} {st : α → Bool × List ProverCoins}
     (hg : ComputableInPolyTime generator encBits encBits)

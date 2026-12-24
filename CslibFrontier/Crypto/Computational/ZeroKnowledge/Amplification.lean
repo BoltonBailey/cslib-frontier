@@ -10,6 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.Soundness
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.Levin
 public import CslibFrontier.Crypto.Computational.GMW.Sequential.Simulator
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Soundness-amplified `ZKProof` builders for NP with uniform generable zero knowledge
@@ -24,6 +28,8 @@ Theorem 4.4.10, proved under nonuniform one-way functions in
 `Cslib.Crypto.NonuniformOneWay.exists_zkProof_of_mem_NP` and
 `Cslib.Crypto.NonuniformOneWay.exists_zkProof_of_npRelation`):
 
+* `Cslib.Crypto.efficientProver_gmwSeqProver`: uniform strict-PPT stateful next-message prover
+  realization (`EfficientProver`) for `GMW.gmwSeqProver`.
 * `Cslib.Crypto.PseudorandomGenerator.zkProofOfReduction`: for any polynomial-time Karp reduction
   `f : α → CNF ℕ` to `ThreeSAT` and any polynomial-time repetition schedule `k : ℕ → ℕ`, a
   `ZKProof enc A (fun n => (1 / 3) ^ (k n))` with perfect completeness, soundness `(1 / 3) ^ (k n)`
@@ -68,6 +74,89 @@ namespace Cslib.Crypto
 open Probability Complexity Logic.PL Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
+/-- Stateful next-message `ProbComp` realization of `GMW.gmwSeqProver`. -/
+private noncomputable def gmwSeqProverStep (generator : List Bool → List Bool) (s m : ℕ)
+    (φ : CNF ℕ) (w : List Bool) (k : ℕ) (msg : List Bool)
+    (state : Option (Bool × List GMW.ProverCoins)) :
+    ProbComp (List Bool × Option (Bool × List GMW.ProverCoins)) :=
+  if state.isNone then
+    (fun coinsList =>
+      let step := GMW.seqStep (GMW.honestReply1 generator m φ) (GMW.honestReply2 s φ)
+        msg (false, coinsList)
+      (step.1, some step.2)) <$> OracleComp.replicate k (GMW.sampleHonestCoins s φ w)
+  else
+    let step := GMW.seqStep (GMW.honestReply1 generator m φ) (GMW.honestReply2 s φ)
+      msg (state.getD (false, []))
+    pure (step.1, some step.2)
+
+private theorem eval_gmwSeqProverStep (generator : List Bool → List Bool) (s m : ℕ)
+    (φ : CNF ℕ) (w : List Bool) (k : ℕ) (q : Unit × List Bool)
+    (state : Option (Bool × List GMW.ProverCoins)) :
+    ProbComp.eval (gmwSeqProverStep generator s m φ w k q.2 state) =
+      (GMW.gmwSeqProver generator s m φ w k).respond q state := by
+  cases state <;> simp [gmwSeqProverStep, GMW.gmwSeqProver]
+
+/-- The honest sequential GMW prover `GMW.gmwSeqProver` admits a uniform strict-PPT stateful
+next-message realization (`EfficientProver`). -/
+theorem efficientProver_gmwSeqProver {α : Type} {enc : α ↪ List Bool}
+    {generator : List Bool → List Bool} {length k : ℕ → ℕ} {f : α → CNF ℕ}
+    (hg : ComputableInPolyTime generator encBits encBits)
+    (hlen : ∀ s, (generator s).length = length s.length)
+    (hf : ComputableInPolyTime f enc encCNF)
+    (hk : ComputableInPolyTime k encUnary encUnary) :
+    EfficientProver enc (fun n a w =>
+      GMW.gmwSeqProver generator (n + 7) (length (n + 7)) (f a) w (k n)) := by
+  have _ := PRG.polyTime_length hg hlen
+  have hsample : IsPPTOn (encInstanceAuxInput enc) (encList GMW.encProverCoins)
+      (fun p : ℕ × α × List Bool =>
+        OracleComp.replicate (k p.1) (GMW.sampleHonestCoins (p.1 + 7) (f p.2.1) p.2.2)) := by
+    realize_ppt [encInstanceAuxInput]
+  obtain ⟨c_s, d_s, hcoins_len⟩ := hsample.length_le
+  have hseq_len (r1 r2 : GMW.ProverCoins → List Bool → List Bool) (msg : List Bool)
+      (st : Bool × List GMW.ProverCoins) :
+      (GMW.encSeqState (GMW.seqStep r1 r2 msg st).2).length ≤ (GMW.encSeqState st).length := by
+    rcases st with ⟨_ | _, _ | ⟨_, _⟩⟩ <;> simp [GMW.seqStep, GMW.encSeqState]
+  have hstep_ppt : IsPPTOn
+      (encProverStepInput enc (encSilentOption GMW.encSeqState))
+      (encProd encBits (encSilentOption GMW.encSeqState))
+      (fun ⟨⟨n, a, w⟩, msg, state⟩ =>
+        gmwSeqProverStep generator (n + 7) (length (n + 7)) (f a) w (k n) msg state) := by
+    unfold gmwSeqProverStep
+    refine IsPPTOn.cond (by fun_prop) ?_ (by fun_prop : ComputableInPolyTime _ _ _).isPPTOn
+    exact (hsample.preprocess (ComputableInPolyTime.fst (encInstanceAuxInput enc) _)).map_with
+      (by fun_prop)
+  refine ⟨{
+    State := Option (Bool × List GMW.ProverCoins)
+    stateEncoding := encSilentOption GMW.encSeqState
+    init := fun _ _ _ => none
+    respond := fun n a w msg state =>
+      gmwSeqProverStep generator (n + 7) (length (n + 7)) (f a) w (k n) msg state
+    invariant := fun _ _ => True
+    growth := fun p _ => 4 + c_s * ((encInstanceAuxInput enc p).length + 1) ^ d_s
+    polyTime_init := ComputableInPolyTime.const (none : Option (Bool × List GMW.ProverCoins))
+    isPPT_respond := hstep_ppt
+    invariant_init := fun _ _ _ => trivial
+    polyBounded_growth := by growth_poly
+    preserve := fun n a w msg state _ res hres => ?_
+    eval_interact := fun n a w prog => by
+      rw [ProbComp.eval_map, ProbOracleComp.eval_runState]
+      simp only [eval_gmwSeqProverStep]; rfl }⟩
+  cases state with
+  | none =>
+    simp only [gmwSeqProverStep, Option.isNone_none, ↓reduceIte] at hres
+    supp_cases hres with ⟨coinsList, hcoins, rfl⟩
+    have hst := hseq_len (GMW.honestReply1 generator (length (n + 7)) (f a))
+      (GMW.honestReply2 (n + 7) (f a)) msg (false, coinsList)
+    have hc := hcoins_len (n, a, w) coinsList hcoins
+    exact ⟨trivial, by enc_len [GMW.encSeqState] at hst hc ⊢⟩
+  | some st =>
+    simp only [gmwSeqProverStep, Option.isNone_some, Option.getD_some,
+      Bool.false_eq_true, ↓reduceIte] at hres
+    supp_cases hres
+    have hst := hseq_len (GMW.honestReply1 generator (length (n + 7)) (f a))
+      (GMW.honestReply2 (n + 7) (f a)) msg st
+    exact ⟨trivial, by enc_len [GMW.encSeqState] at hst ⊢⟩
+
 /-- Sequentially amplified masked-3SAT `ZKProof` builder via a Karp reduction to `ThreeSAT`, giving
 uniform `GenerableZeroKnowledge` only (#6044; see `GenerableZeroKnowledge`) and soundness
 `(1 / 3) ^ (k n)`. Given a pseudorandom generator with stretch at least `3 * m + 1`, a
@@ -90,10 +179,7 @@ noncomputable def PseudorandomGenerator.zkProofOfReduction
   mem_iff_exists_witness :=
     (hG.singleZKProofOfReduction hstretch hf hred).mem_iff_exists_witness
   isOraclePPT_verifier := GMW.isOraclePPTOn_gmwSeqVerifier hG.polyTime hG.length_eq hf hk
-  interact n a w prog := GMW.gmwSeqInteract generator (n + 7) (length (n + 7)) (f a) w (k n) prog
-  eval_interact n a w prog :=
-    GMW.eval_gmwSeqInteract generator (n + 7) (length (n + 7)) (f a) w (k n) prog
-  isPPT_interact _ hV := GMW.isPPTOn_gmwSeqInteract hG.polyTime hG.length_eq hf hk hV
+  efficient_prover := efficientProver_gmwSeqProver hG.polyTime hG.length_eq hf hk
   complete n a _ hw :=
     GMW.acceptProb_gmwSeqVerifier_gmwSeqProver hG.length_eq f k n a ((Bool.and_eq_true _ _).mp hw).2
   sound n a ha P :=

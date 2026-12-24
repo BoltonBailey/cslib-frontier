@@ -71,17 +71,7 @@ noncomputable def alwaysAcceptZKProof : ZKProof encBits ({[]} : Set (List Bool))
     ⟨fun _ => 0, .const 0, fun _ h => by simp [(of_decide_eq_true h).2]⟩
   mem_iff_exists_witness a := by simp
   isOraclePPT_verifier := (ComputableInPolyTime.const true).isOraclePPTOn
-  interact _ _ _ prog := prog.run (fun _ => pure [])
-  eval_interact _ _ _ prog := eval_run_const_eq_zkRealView [] prog
-  isPPT_interact Vstar hV := by
-    have hprep : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool × List Bool => (p.1, p.2.1, p.2.2.2))
-        (encInstanceWitnessAuxInput encBits) (encInstanceAuxInput encBits) :=
-      (ComputableInPolyTime.fst encUnary _).prod
-        (((ComputableInPolyTime.fst encBits _).comp (ComputableInPolyTime.snd encUnary _)).prod
-          ((ComputableInPolyTime.snd encBits encBits).comp
-            ((ComputableInPolyTime.snd encBits _).comp (ComputableInPolyTime.snd encUnary _))))
-    convert hV.isPPTOn_runEmptyOracle.preprocess hprep using 1
+  efficient_prover := EfficientProver.const []
   complete _ _ _ _ := by simp [acceptProb]
   sound _ _ _ _ := by simp [acceptProb]
   zero_knowledge Vstar hV := by
