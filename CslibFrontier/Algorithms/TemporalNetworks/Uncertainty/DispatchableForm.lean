@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.BackPropagation
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Dispatchability
-import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Soundness
 import Mathlib.Algebra.Order.Ring.Int
-import Mathlib.Data.Fin.VecNotation
 
 /-!
 # Morris's algorithm makes a network dispatchable
@@ -220,6 +218,7 @@ theorem isDispatchable [Finite V] (h : N.SearchCertificate O D rank) (hl : ∀ k
 end SearchCertificate
 
 omit [IsOrderedAddMonoid G] [Fintype K] [DecidableEq V] in
+/-- Adding distances as requirements and waits keeps a network well-formed. -/
 theorem wellFormed_withDistances (hN : N.WellFormed) : (N.withDistances O D).WellFormed where
   toWellFormed := ⟨hN.lower_pos, hN.lower_le_upper, hN.tgt_injective⟩
   wait_neg x k h := by

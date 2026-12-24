@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Memory.Copy
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
-import CslibFrontier.Computability.WordRAM.Realization.QueryPaid
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -232,7 +231,7 @@ def diag (q : Lay × ℕ) : Memory.Prog Unit := do
   let (l, x) := q
   Memory.write (l.P + x * l.n + x) 0
 
-/-- is `x` unfinished with all negative steps finished? -/
+/-- Keeps `ok`, unless there is a negative step to `z` and `z` is not finished. -/
 def readyStep (q : ((Lay × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ := do
   let (((l, _), z), ok) := q
   let a ← Memory.read (l.rowN + z)

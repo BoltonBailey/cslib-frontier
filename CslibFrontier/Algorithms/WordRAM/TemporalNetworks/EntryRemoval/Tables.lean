@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.EntryRemoval.Steps
 import Mathlib.Tactic.Push
 import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Set
 import Mathlib.Tactic.SplitIfs
 
 /-!

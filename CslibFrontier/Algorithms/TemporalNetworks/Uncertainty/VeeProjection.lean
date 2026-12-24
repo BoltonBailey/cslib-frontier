@@ -77,11 +77,8 @@ theorem vee_projection (hω : ∀ k, 0 < ω k) (hω' : ∀ k, 0 < ω' k)
   have h₁ : 0 ≤ max (ω' k - ω k) 0 := le_max_right _ _
   have h₂ : 0 ≤ max (ω k - ω' k) 0 := le_max_right _ _
   have h₃ : max (ω' k - ω k) 0 + max (ω k - ω' k) 0 = |ω' k - ω k| := by
-    rcases le_total (ω k) (ω' k) with h | h
-    · rw [abs_of_nonneg (sub_nonneg.mpr h)]
-      grind
-    · rw [abs_of_nonpos (sub_nonpos.mpr h)]
-      grind
+    rw [abs_eq_max_neg]
+    grind
   have up : ∀ l, -ω l ≤ -ω' l + max (ω' k - ω k) 0 := fun l => by
     rcases eq_or_ne l k with rfl | hl
     · grind

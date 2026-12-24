@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
 public import CslibFrontier.Algorithms.TemporalNetworks.Store
 public import Mathlib.Data.List.FinRange
 public import Mathlib.Logic.Equiv.Fin.Basic
+import CslibFrontier.Foundations.Algebra.Order.WithTop
 -- The order on `ℤ` in the examples is found by instance search only.
 import Mathlib.Algebra.Order.Group.Int -- shake: keep
 import Mathlib.Tactic.Abel
@@ -91,7 +92,7 @@ public section
 
 namespace Cslib.Algorithms.TemporalNetworks
 
-open Cslib.Algorithms.ShortestPaths
+open Cslib.Algorithms.ShortestPaths Cslib.ForMathlib.WithTop
 
 variable {V ι G : Type*}
 
@@ -395,7 +396,7 @@ private theorem isFeasiblePotential_lowerRef_iff {E : V → V → WithTop G} {i 
   rw [lowerRef, isFeasiblePotential_tightenArc_iff, isFeasiblePotential_tightenArc_iff, and_assoc]
 
 omit [AddCommGroup G] [IsOrderedAddMonoid G] in
-/-- `lowerRef` lowers entries, and the two that it is about to `a` and `b` or less. -/
+/-- `lowerRef` lowers entries, sending `(i, z)` to at most `a` and `(z, j)` to at most `b`. -/
 theorem lowerRef_le (E : V → V → WithTop G) (i j : V) (a b : G) :
     (∀ x y, lowerRef z E i j a b x y ≤ E x y) ∧ lowerRef z E i j a b i z ≤ a ∧
       lowerRef z E i j a b z j ≤ b :=
@@ -416,45 +417,22 @@ theorem exists_isFeasiblePotential_lowerRef (hks : ∀ v, v ∈ ks) {D₀ E : V 
     (t := fun v => if v = z then 0 else if v = i then -a else m - a) (by
       have hzi : ((-a : G) : WithTop G) ≤ E z i := by
         have h := hb.trans (tri z j i)
-        rw [← hm] at h
-        cases he : E z i with
-        | top => exact le_top
-        | coe e =>
-          rw [he] at h
-          norm_cast at h ⊢
-          refine (sub_le_sub_right (sub_le_iff_le_add.mpr h) (w - m) |>.trans' ?_).trans
-            (sub_le_self e (sub_nonneg.mpr hmw))
-          exact le_of_eq (by abel)
-      have hjz : (a : WithTop G) ≤ m + E j z := hm ▸ ha.trans (tri i z j)
-      have hji : (0 : WithTop G) ≤ m + E j i := hm ▸ (zero_le_diag tri i).trans (tri i i j)
+        rw [← hm, add_comm, coe_le_coe_add_iff] at h
+        exact le_trans (by exact_mod_cast (by grind : -a ≤ w - a - m)) h
+      have hjz : ((a - m : G) : WithTop G) ≤ E j z :=
+        coe_le_coe_add_iff.mp (hm ▸ ha.trans (tri i z j))
+      have hji : ((0 - m : G) : WithTop G) ≤ E j i :=
+        coe_le_coe_add_iff.mp (hm ▸ (zero_le_diag tri i).trans (tri i i j))
       rintro x (rfl | rfl | rfl) y (rfl | rfl | rfl) hxy <;>
-        simp only [hi, hj, hij.symm, ite_true, ite_false, ne_eq, not_true_eq_false] at hxy ⊢
+        simp only [hi, hj, hij.symm, ite_true, ite_false, ne_eq, not_true_eq_false] at hxy ⊢ <;>
+        rw [coe_le_coe_add_iff]
       · simpa using hzi
-      · rw [WithTop.coe_zero, zero_add]
-        exact le_trans (by exact_mod_cast sub_le_sub_right hmw a) hb
-      · cases he : E x y with
-        | top => simp
-        | coe e =>
-          rw [he] at ha
-          norm_cast at ha ⊢
-          simpa using ha
+      · exact le_trans (by exact_mod_cast (by grind : m - a - 0 ≤ w - a)) hb
+      · simpa using ha
       · rw [← hm]
-        norm_cast
-        exact le_of_eq (by abel)
-      · cases he : E x y with
-        | top => simp
-        | coe e =>
-          rw [he] at hjz
-          norm_cast at hjz ⊢
-          rw [sub_add_eq_add_sub]
-          exact sub_nonneg.mpr hjz
-      · cases he : E x y with
-        | top => simp
-        | coe e =>
-          rw [he] at hji
-          norm_cast at hji ⊢
-          rw [sub_add_eq_add_sub, ← zero_sub]
-          exact sub_le_sub_right hji a)
+        exact_mod_cast (by grind : m - a - -a ≤ m)
+      · rwa [show 0 - (m - a) = a - m by abel]
+      · rwa [show -a - (m - a) = 0 - m by abel])
   have hz : s z = 0 := by simpa using hst (by simp : z ∈ ({z, i, j} : Set V))
   have hsi : s i = -a := by simpa [hi] using hst (by simp : i ∈ ({z, i, j} : Set V))
   have hsj : s j = m - a := by

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.TemporalNetworks.MinimalDispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
-import Mathlib.Algebra.Order.Group.Int
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 

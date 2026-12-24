@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.ShortestPaths.DistanceMatrix
 public import Mathlib.Data.Set.Card
 public import Mathlib.Order.Antisymmetrization
 import Mathlib.GroupTheory.Perm.Cycle.Basic
-import Mathlib.Order.Interval.Finset.Basic
 
 /-!
 # The smallest graphs with given distances
@@ -24,8 +23,8 @@ be used.
 Let `d` be a matrix of distances. An arc from `i` to `j` is needed directly if no point strictly
 between them is on a shortest path (`IsLink`).
 
-* *No closed walks of weight `0`.* A graph has the distances `d` if and only if it contains all
-  links with their distances, and no arc shorter than the distance
+* *No closed walks of weight `0` between different points.* A graph has the distances `d` if and
+  only if it contains all links with their distances, and no arc shorter than the distance
   (`isShortestDistanceMatrix_iff_of_forall_eq`). So the links alone are the one smallest graph, and
   every other graph with these distances contains it (`isGreatest_linkMatrix`).
 * *The general case.* Points at a fixed distance from each other form classes. The fewest arcs are
@@ -63,7 +62,7 @@ fewest pairs that generate a finite preorder (`isLeast_ncard_reflTransGen_iff_le
 * [A. V. Aho, M. R. Garey and J. D. Ullman, *The Transitive Reduction of a Directed Graph*]
   [AhoGareyUllman1972], Section 2, Theorems 1 and 2 and Lemma 5.
 * [K. C. Sou, *Minimum Equivalent Precedence Relation Systems*][Sou2017], Theorems 1 and 4
-  (numbers of the arXiv version).
+  (numbers of arXiv:1503.04753v1).
 -/
 
 public section
@@ -225,9 +224,9 @@ private theorem isTight_of_ne_top [Finite V] (hd : IsDistanceMatrix d)
 
 /-! ### Without closed walks of weight zero -/
 
-/-- **Without closed walks of weight `0`, the links are what is needed** (compare
-[AhoGareyUllman1972], Theorem 1, and [Sou2017], Theorem 1): a graph has the distances `d` if and
-only if no arc is shorter than the distance, and all links are arcs with their distance as
+/-- **Without closed walks of weight `0` between different points, the links are what is needed**
+(compare [AhoGareyUllman1972], Theorem 1, and [Sou2017], Theorem 1): a graph has the distances `d`
+if and only if no arc is shorter than the distance, and all links are arcs with their distance as
 weight. -/
 theorem isShortestDistanceMatrix_iff_of_forall_eq [Finite V] (hd : IsDistanceMatrix d)
     (h0 : ∀ i j, AtFixedDistance d i j → i = j) :
@@ -240,9 +239,9 @@ theorem isShortestDistanceMatrix_iff_of_forall_eq [Finite V] (hd : IsDistanceMat
   obtain ⟨u, v, hu, hv, hB⟩ := hl.exists_arc hd hle (h i j hl.ne_top)
   rwa [h0 _ _ hu, ← h0 _ _ hv] at hB
 
-/-- **The smallest graph is unique without closed walks of weight `0`.** The graph of all links has
-the distances `d`, and its entries are the greatest: every graph with these distances has all of its
-arcs, with the same weights. -/
+/-- **The smallest graph is unique without closed walks of weight `0` between different points.**
+The graph of all links has the distances `d`, and its entries are the greatest: every graph with
+these distances has all of its arcs, with the same weights. -/
 theorem isGreatest_linkMatrix [Finite V] (hd : IsDistanceMatrix d)
     (h0 : ∀ i j, AtFixedDistance d i j → i = j) :
     IsGreatest {B | IsShortestDistanceMatrix B d} (linkMatrix d) := by
@@ -469,7 +468,7 @@ private theorem ncard_classLinks_orderMatrix :
 /-- **The transitive reduction of an acyclic graph** (compare [AhoGareyUllman1972], Theorem 1): the
 covering pairs generate a finite partial order, and are contained in every other set of pairs that
 does. The partial order is the reachability of the graph, where each point reaches itself. In the
-source, loops are kept as well. -/
+source, loops present in the graph are kept as well. -/
 theorem isLeast_covBy_reflTransGen_iff_le {V : Type*} [PartialOrder V] [Finite V] :
     IsLeast {E : Set (V × V) | ∀ i j, ReflTransGen (fun i j => (i, j) ∈ E) i j ↔ i ≤ j}
       {e | e.1 ⋖ e.2} := by

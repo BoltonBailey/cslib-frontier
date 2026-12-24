@@ -12,11 +12,7 @@ public import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Checker
 public import CslibFrontier.Algorithms.TemporalNetworks.ConditionalUncertainty.Basic
 import CslibFrontier.Algorithms.TemporalNetworks.ConditionalUncertainty.Reduction
 import Mathlib.Algebra.Module.NatInt
-import Mathlib.Algebra.Order.AddGroupWithTop
 import Mathlib.Algebra.Order.Group.Basic
-import Mathlib.Algebra.Order.Group.Int
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.FinCases
 
 /-!

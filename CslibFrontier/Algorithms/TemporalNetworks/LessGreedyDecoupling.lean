@@ -222,9 +222,8 @@ private theorem Inv.via (h : Inv z D E) {Z : G} (hZ : 0 ≤ Z)
         exact WithTop.le_of_add_le_add_right WithTop.coe_ne_top this
       have := hS x u hxu (le_antisymm (h.le x u) (hc ▸ ht))
       rw [hc, ← WithTop.coe_add] at this
-      obtain ⟨a, b, ha, hb, hab⟩ := WithTop.add_eq_coe.mp
-        (WithTop.le_coe_iff.mp this).choose_spec.1
-      have hab' := (WithTop.le_coe_iff.mp this).choose_spec.2
+      obtain ⟨u, hu', hab'⟩ := WithTop.le_coe_iff.mp this
+      obtain ⟨a, b, ha, hb, hab⟩ := WithTop.add_eq_coe.mp hu'
       exact ⟨a, b + w, by rw [zeroDiag_of_ne _ hx, ha],
         hd.le_add (by rw [zeroDiag_of_ne _ (Ne.symm hu), hb]) dw, by grind⟩
 

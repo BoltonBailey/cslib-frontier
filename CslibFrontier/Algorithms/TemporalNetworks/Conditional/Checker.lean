@@ -270,7 +270,7 @@ private theorem neg_maxDelay_le {x y : Fin n} {l : Fin k → Option Bool} {w : �
   omega
 
 /-- No constraint has a bound below `-maxDelay`. -/
-theorem maxDelay_le_con (x y : Fin n) (l : Fin k → Option Bool) :
+theorem neg_maxDelay_le_con (x y : Fin n) (l : Fin k → Option Bool) :
     ((-N.maxDelay : ℤ) : WithTop ℤ) ≤ N.con x y l := by
   cases hw : N.con x y l with
   | top => exact le_top
@@ -281,7 +281,7 @@ with whole numbers as times. -/
 theorem isConsistent_iff (hN : Function.Injective N.obs) :
     N.isConsistent = true ↔ ∃ h, N.IsDynamicallyConsistent h := by
   rw [isConsistent, check_iff_not_hasContradiction]
-  refine (exists_isDynamicallyConsistent_iff hN (Int.natCast_nonneg N.maxDelay) maxDelay_le_con
+  refine (exists_isDynamicallyConsistent_iff hN (Int.natCast_nonneg N.maxDelay) neg_maxDelay_le_con
     ?_).symm
   rw [Nat.card_fin, nsmul_eq_mul]
 

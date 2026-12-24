@@ -143,7 +143,7 @@ register_result "cairo-et-al-cstn-strict-horizon" where
 
 register_result "hunsberger-posenato-cstn-checker" where
   title := "A program that decides whether a conditional simple temporal network with integer \
-    bounds, or positive multiples of integers, has a viable dynamic strategy (after \
+    bounds, or integer multiples of a positive element, has a viable dynamic strategy (after \
     Hunsberger and Posenato 2018)"
   topic := "graph algorithms"
   sources := [

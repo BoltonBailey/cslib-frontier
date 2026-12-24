@@ -20,6 +20,7 @@ network can do without a given entry, and removes entries until none can go.
 
 ## Main definitions
 
+* `ExtendedSTNU.without`: the network without one entry.
 * `ExtendedSTNU.canRemove`: the test for one entry. It compares a requirement with the worst-case
   distance in the network without it. For a wait, the duration of its link is fixed first.
 * `ExtendedSTNU.shrink`: goes through a list of entries once and removes those that pass the test.
@@ -54,7 +55,10 @@ Algorithm 1. This is another algorithm.
   waits. Here all entries that remain are those of the given network.
 * Times are in any linearly ordered commutative group, for most results a nontrivial one. The source
   has real numbers.
-* The source shows a running time of `O(k * n ^ 3)`. There is no claim about running time here.
+* The source shows a running time of `O(k * n ^ 3)`. There is no claim about running time here. For
+  networks with integer bounds in which only links fix distances and every link can take different
+  durations, `CslibFrontier.Algorithms.WordRAM.TemporalNetworks.EntryRemoval` gives a word-RAM
+  program with cubic time.
 
 ## References
 
@@ -102,10 +106,8 @@ its link that is closest to the time to wait. -/
   | [], N => N
   | e :: es, N => shrink ks es (if N.canRemove ks e then N.without e else N)
 
-variable [IsOrderedAddMonoid G] {N : ExtendedSTNU V K G} {ω : K → G} {C d : V → V → WithTop G}
-  {F : V → WithTop G} {ks : List V} {x y z : V} {a b c w : G} {k : K}
-
-variable {dd : (K → G) → V → V → WithTop G}
+variable [IsOrderedAddMonoid G] {N : ExtendedSTNU V K G} {ω : K → G} {ks : List V} {x z : V}
+  {dd : (K → G) → V → V → WithTop G}
 
 /-! ### Removing one entry -/
 
@@ -273,9 +275,7 @@ public theorem vee_of_update {M : ExtendedSTNU V K G} (D : N.Dists dd) (hN : N.W
   have hωk := hω k
   rcases le_or_gt t (ω k) with hle | hlt
   · refine (g₂ (by rw [h.act]) hle).mono_right ?_
-    rcases hle.eq_or_lt with rfl | hlt
-    · exact le_rfl
-    · grind
+    grind
   · refine g₁.mono_right ?_
     rw [abs_of_pos (sub_pos.mpr hlt)]
     grind
@@ -399,17 +399,6 @@ public theorem IsDispatchable.canRemove_iff [Fintype V] [Nontrivial G] (h : N.Is
 
 /-! ### Removing entries one by one -/
 
-omit [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G] [Fintype K] [DecidableEq V]
-  [DecidableEq K] in
-private theorem IsPart.trans {P : ExtendedSTNU V K G} (h : P.IsPart M) (h' : M.IsPart N) :
-    P.IsPart N where
-  act := h.act.trans h'.act
-  tgt := h.tgt.trans h'.tgt
-  lower := h.lower.trans h'.lower
-  upper := h.upper.trans h'.upper
-  req i j := (h.req i j).elim (fun h => h ▸ h'.req i j) .inr
-  wait x k := (h.wait x k).elim (fun h => h ▸ h'.wait x k) .inr
-
 private theorem shrink_spec [Fintype V] [Nontrivial G] (hks : ∀ v, v ∈ ks)
     (es : List (Entry V K)) : ∀ {N : ExtendedSTNU V K G}, N.IsDispatchable → N.WellFormed →
       (shrink ks es N).IsPart N ∧ N.IsEquivalent (shrink ks es N) ∧
@@ -432,9 +421,7 @@ private theorem shrink_spec [Fintype V] [Nontrivial G] (hks : ∀ v, v ∈ ks)
       · intro _ _ _ _
         have : (N.without f).entries f = ⊤ := by
           rcases f with ⟨i, j⟩ | ⟨x, k⟩ <;> simp [entries, without]
-        rcases f with ⟨i, j⟩ | ⟨x, k⟩
-        · exact (g₁.req i j).elim (fun h => h.trans this) id
-        · exact (g₁.wait x k).elim (fun h => h.trans this) id
+        exact (g₁.entries_eq f).elim (·.trans this) id
       · exact g₄ f hf M
     · obtain ⟨g₁, g₂, g₃, g₄⟩ := ih h hN
       refine ⟨g₁, g₂, g₃, fun f hf M m₁ m₂ m₃ m₄ => ?_⟩
@@ -464,9 +451,7 @@ public theorem IsDispatchable.shrink [Fintype V] [Nontrivial G] (h : N.IsDispatc
     have key : ∀ e, M.entries e = ⊤ → (ExtendedSTNU.shrink ks es N).entries e = ⊤ := by
       intro e hM
       by_cases he : N.entries e = ⊤
-      · rcases e with ⟨i, j⟩ | ⟨x, k⟩
-        · exact (h₁.req i j).elim (fun h => h.trans he) id
-        · exact (h₁.wait x k).elim (fun h => h.trans he) id
+      · exact (h₁.entries_eq e).elim (·.trans he) id
       · exact h₄ e (hes e he) M m₁ m₂ m₃ hM
     refine add_le_add (Set.encard_le_encard fun p hp => ⟨hp.1, fun hM => hp.2 ?_⟩)
       (Set.encard_le_encard fun p hp hM => hp ?_)

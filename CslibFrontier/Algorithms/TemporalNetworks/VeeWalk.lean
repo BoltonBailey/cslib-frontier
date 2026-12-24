@@ -416,7 +416,7 @@ theorem exists_isDistanceMatrix [Nontrivial G] (h : IsDispatchable D) : ∃ d, I
   obtain ⟨s, l, -, hs, hl⟩ := h (fun _ => 0) [] ⟨⟨by simp, by simp, by simp, by simp⟩, by simp⟩
   have hs : ∀ i j, (s j : WithTop G) ≤ s i + D i j := fun i j => hs.le_add i (hl i) j (hl j)
   obtain ⟨d, hd⟩ := exists_isShortestDistanceMatrix hs
-  refine ⟨d, ⟨hd.self, hd.tri⟩, hd.le, fun x y w hw => ?_, fun E hE i j => ?_⟩
+  refine ⟨d, hd.toIsDistanceMatrix, hd.le, fun x y w hw => ?_, fun E hE i j => ?_⟩
   · obtain ⟨r, hr, rfl⟩ := hd.walk x y w hw
     obtain ⟨p, q, hpq, hp, hq, hmin⟩ := isDispatchable_iff_hasVeePaths.mp h x y ⟨r, hr⟩
     obtain ⟨z, h₁, h₂⟩ := ArcGraph.isWalk_append.mp hpq

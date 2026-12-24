@@ -250,7 +250,7 @@ register_result "stn-minimum-dispatchable-merged" where
 
 register_result "hunsberger-temporal-decoupling" where
   title := "A simple temporal network can be split between agents exactly when it has a schedule, \
-    and a greedy algorithm finds a split"
+    and a greedy algorithm finds a split (after Hunsberger 2002)"
   topic := "graph algorithms"
   sources := [
     { paper := Hunsberger2002,

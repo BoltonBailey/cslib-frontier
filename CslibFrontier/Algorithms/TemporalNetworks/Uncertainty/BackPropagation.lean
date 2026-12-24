@@ -13,13 +13,8 @@ public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.EdgeGenerati
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.InstantaneousReaction
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.SearchCertificate
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Soundness
-import Mathlib.Algebra.Order.Group.Int
 import Mathlib.Algebra.Order.Monoid.Prod
-import Mathlib.Algebra.Field.Rat
 import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Algebra.Order.Ring.Int
-import Mathlib.Algebra.Order.Ring.Rat
-import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.List.MinMax
 public import Mathlib.Logic.Equiv.Fin.Basic

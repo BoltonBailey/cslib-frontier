@@ -493,17 +493,16 @@ private theorem Bound.respects [DecidableEq P] (hN : N.WellFormed)
       · by_cases hjA : j ∈ A <;> by_cases hjB : j ∈ B <;>
           simp_all [withUpper, QLit.star]
   | r0 _ _ ih =>
-    refine (ih.r0 (p := .inl _) hM).mono le_rfl ?_
-    rintro (q | j) c h₁ h₂
-    · simp only [withUpper, Function.update_apply, Sum.inl.injEq, Sum.elim_inl] at h₁ h₂ ⊢
-      exact ⟨h₁, h₂⟩
-    · simp only [withUpper, Function.update_of_ne (Sum.inr_ne_inl), Sum.elim_inr] at h₁ h₂ ⊢
-      exact ⟨h₁, h₂⟩
+    have h := ih.r0 (p := .inl _) hM
+    simp only [withUpper, Sum.update_elim_inl] at h
+    exact h
   | @r3 p y a b A B d e _ _ _ _ _ ih₁ ih₂ =>
-    refine (ih₁.r3 (p := .inl p) hM ih₂).mono le_rfl ?_
+    have h := ih₁.r3 (p := .inl p) hM ih₂
+    simp only [withUpper, Sum.update_elim_inl] at h
+    refine h.mono le_rfl ?_
+    clear h
     rintro (q | j) c h₁ h₂
-    · simp only [withUpper, Function.update_apply, Sum.inl.injEq, Sum.elim_inl] at h₁ h₂ ⊢
-      exact ⟨h₁, h₂⟩
+    · exact ⟨h₁, h₂⟩
     · by_cases hjA : j ∈ A <;> by_cases hjB : j ∈ B <;> simp_all [withUpper, QLit.star]
 
 end Soundness

@@ -247,7 +247,7 @@ theorem isControllableDirect_iff (hN : N.WellFormed) :
   refine isDynamicallyControllable_iff_exists hN (Int.natCast_nonneg N.maxDelay)
     (fun x y l => ?_) (fun i => ?_) ?_
   · exact (WithTop.coe_le_coe.mpr (neg_le_neg (Int.ofNat_le.mpr le_sup_left))).trans
-      (CSTN.maxDelay_le_con x y l)
+      (CSTN.neg_maxDelay_le_con x y l)
   · exact Int.self_le_toNat _ |>.trans (Int.ofNat_le.mpr ((Finset.le_sup
       (f := fun i => (N.upper i).toNat) (Finset.mem_univ i)).trans le_sup_right))
   · rw [Nat.card_fin, nsmul_eq_mul]

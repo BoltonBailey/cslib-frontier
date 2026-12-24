@@ -177,7 +177,7 @@ private theorem IsBox.eq_of_le {lo hi : K → G} (hB : N.IsBox lo hi) (hN : N.We
     have := h lo h₀ s hs
     grind
   obtain ⟨s₀, hs₀⟩ := hS lo (sit h₀)
-  obtain ⟨k, hk⟩ := exists_duration_eq_of_isLinked hN.tgt_injective hl hne hs₀ (pos h₀)
+  obtain ⟨k, hk⟩ := exists_duration_eq_of_isLinked hN.tgt_injective hl hne
   have h₁ : ∀ l, lo l ≤ Function.update lo k (hi k) l ∧ Function.update lo k (hi k) l ≤ hi l := by
     intro l
     rcases eq_or_ne l k with rfl | hl

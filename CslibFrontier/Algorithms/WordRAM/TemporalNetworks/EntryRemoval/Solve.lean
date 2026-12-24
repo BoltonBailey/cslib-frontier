@@ -12,10 +12,8 @@ public import CslibFrontier.Computability.WordRAM.ListOutput
 import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.EntryRemoval.Distances
 import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.EntryRemoval.Tables
 import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.EntryRemoval.Tests
-import CslibFrontier.Computability.WordRAM.ListArray
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Set
 import Mathlib.Tactic.SplitIfs
 
 /-!

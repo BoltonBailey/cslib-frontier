@@ -229,52 +229,50 @@ instance [AddCommMonoid G] [DecidableEq G] (D : V → V → WithTop G) (i j : V)
     Decidable (AtFixedDistance D i j) :=
   inferInstanceAs (Decidable (D i j + D j i = 0))
 
-variable [AddCommMonoid G] [LinearOrder G] [IsOrderedCancelAddMonoid G]
-  {D : V → V → WithTop G} {i j k : V}
+variable [AddCommMonoid G] {D : V → V → WithTop G} {i j k : V}
 
-omit [LinearOrder G] [IsOrderedCancelAddMonoid G] in
 /-- Fixed distances are symmetric. -/
 theorem AtFixedDistance.symm (h : AtFixedDistance D i j) : AtFixedDistance D j i :=
   (add_comm _ _).trans h
 
-omit [LinearOrder G] [IsOrderedCancelAddMonoid G] in
 /-- Fixed distances are finite. -/
 theorem AtFixedDistance.ne_top (h : AtFixedDistance D i j) : D i j ≠ ⊤ :=
   (WithTop.add_ne_top.mp (h.trans_ne WithTop.zero_ne_top)).1
 
+variable [LinearOrder G]
+
 /-- Two distances that add up to at most `0` are fixed. -/
-theorem AtFixedDistance.of_le (tri : ∀ i j k, D i j ≤ D i k + D k j)
+theorem AtFixedDistance.of_le [IsOrderedCancelAddMonoid G] (tri : ∀ i j k, D i j ≤ D i k + D k j)
     (h : D i j + D j i ≤ 0) : AtFixedDistance D i j :=
   le_antisymm h ((zero_le_diag tri i).trans (tri i i j))
 
 /-- A point at a fixed distance from `i` is on a shortest path out of `i`. -/
-theorem AtFixedDistance.add_eq (tri : ∀ i j k, D i j ≤ D i k + D k j)
+theorem AtFixedDistance.add_eq [IsOrderedAddMonoid G] (tri : ∀ i j k, D i j ≤ D i k + D k j)
     (h : AtFixedDistance D i j) (k : V) : D i j + D j k = D i k := by
   refine le_antisymm ?_ (tri i k j)
   calc D i j + D j k ≤ D i j + (D j i + D i k) := by gcongr; exact tri j k i
     _ = D i k := by rw [← add_assoc, h, zero_add]
 
 /-- A point at a fixed distance from `j` is on a shortest path into `j`. -/
-theorem AtFixedDistance.add_eq' (tri : ∀ i j k, D i j ≤ D i k + D k j)
+theorem AtFixedDistance.add_eq' [IsOrderedAddMonoid G] (tri : ∀ i j k, D i j ≤ D i k + D k j)
     (h : AtFixedDistance D i j) (k : V) : D k i + D i j = D k j := by
   refine le_antisymm ?_ (tri k j i)
   calc D k i + D i j ≤ (D k j + D j i) + D i j := by gcongr; exact tri k i j
     _ = D k j := by rw [add_assoc, h.symm, add_zero]
 
 /-- Fixed distances are transitive. -/
-theorem AtFixedDistance.trans (tri : ∀ i j k, D i j ≤ D i k + D k j)
-    (h : AtFixedDistance D i j) (h' : AtFixedDistance D j k) : AtFixedDistance D i k :=
-  .of_le tri <| le_of_eq <| by
-    rw [← h.add_eq tri k, add_assoc, h'.add_eq tri i, h]
+theorem AtFixedDistance.trans [IsOrderedAddMonoid G] (tri : ∀ i j k, D i j ≤ D i k + D k j)
+    (h : AtFixedDistance D i j) (h' : AtFixedDistance D j k) : AtFixedDistance D i k := by
+  rw [AtFixedDistance, ← h.add_eq tri k, add_assoc, h'.add_eq tri i, h]
 
 /-- What lies on a shortest path between `i` and `j` is at a fixed distance as well. -/
-theorem AtFixedDistance.of_between (tri : ∀ i j k, D i j ≤ D i k + D k j)
+theorem AtFixedDistance.of_between [IsOrderedCancelAddMonoid G]
+    (tri : ∀ i j k, D i j ≤ D i k + D k j)
     (h : AtFixedDistance D i j) (hk : D i k + D k j = D i j) : AtFixedDistance D i k :=
   .of_le tri <| calc
     D i k + D k i ≤ D i k + (D k j + D j i) := by gcongr; exact tri k i j
     _ = 0 := by rw [← add_assoc, hk, h]
 
-omit [IsOrderedCancelAddMonoid G] in
 /-- Of two fixed distances, one is nonnegative. -/
 theorem AtFixedDistance.nonneg_of_neg [IsOrderedAddMonoid G]
     (h : AtFixedDistance D i j) (h0 : D i j < 0) : 0 ≤ D j i := by
@@ -282,14 +280,13 @@ theorem AtFixedDistance.nonneg_of_neg [IsOrderedAddMonoid G]
   exact absurd h ((add_le_of_nonpos_right h1.le).trans_lt h0).ne
 
 /-- Of two fixed distances that are not both `0`, one is negative. -/
-theorem AtFixedDistance.neg_of_nonneg (h : AtFixedDistance D i j) (hz : D j i = 0 → D i j ≠ 0)
-    (h0 : 0 ≤ D i j) : D j i < 0 := by
+theorem AtFixedDistance.neg_of_nonneg [IsOrderedAddMonoid G] (h : AtFixedDistance D i j)
+    (hz : D j i = 0 → D i j ≠ 0) (h0 : 0 ≤ D i j) : D j i < 0 := by
   have h1 : D j i ≤ 0 := (le_add_of_nonneg_left h0).trans_eq h
   refine h1.lt_of_ne fun h2 => hz h2 ?_
   rw [AtFixedDistance, h2, add_zero] at h
   exact h
 
-omit [IsOrderedCancelAddMonoid G] in
 /-- Every point is at a fixed distance from itself. -/
 theorem IsDistanceMatrix.atFixedDistance_self (hd : IsDistanceMatrix D) (i : V) :
     AtFixedDistance D i i := by simp [AtFixedDistance, hd.self]

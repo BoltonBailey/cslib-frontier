@@ -30,10 +30,13 @@ network with a schedule has shortest distances, so the results on weighted graph
 These networks need not be dispatchable. The smallest dispatchable networks are the subject of
 `CslibFrontier.Algorithms.TemporalNetworks.MinimalDispatchability`.
 
+There are finitely many time-points, and times lie in a nontrivial linearly ordered commutative
+group.
+
 ## References
 
 * [K. C. Sou, *Minimum Equivalent Precedence Relation Systems*][Sou2017], Theorems 1 and 4
-  (numbers of the arXiv version).
+  (numbers of arXiv:1503.04753v1).
 -/
 
 public section

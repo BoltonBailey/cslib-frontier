@@ -11,8 +11,6 @@ public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Basic
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.EdgeGeneration
 import Mathlib.Algebra.Order.Group.Int
 import Mathlib.Algebra.Order.Monoid.Prod
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Tactic.Order
 
 /-!

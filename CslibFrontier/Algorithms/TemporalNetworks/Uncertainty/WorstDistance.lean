@@ -308,15 +308,6 @@ private structure Meets (N : ExtendedSTNU V K G) (F : V → WithTop G) : Prop wh
   tgt : ∀ k, F (N.tgt k) ≤ ((-N.lower k : G) : WithTop G) + F (N.act k)
   wait : ∀ x k, F x ≤ F (N.tgt k) ⊔ (N.wait x k + F (N.act k))
 
-omit [Fintype K] [DecidableEq V] in
-private theorem neg_add_le {u v : WithTop G} (h : u ≤ (a : G) + v) :
-    ((-a : G) : WithTop G) + u ≤ v := by
-  cases v with
-  | top => exact le_top
-  | coe v =>
-    obtain ⟨u, rfl, hu⟩ := WithTop.le_coe_iff.mp (h.trans_eq (WithTop.coe_add a v).symm)
-    exact_mod_cast (by grind : -a + u ≤ v)
-
 private theorem meets_of_isDistanceMatrix (hω : N.IsSituation ω) (hd : IsDistanceMatrix d)
     (hC : ∀ i j, d i j ≤ N.projection ω i j) (y : V) : N.Meets fun x => d x y where
   req x z := (hd.tri x y z).trans
@@ -332,8 +323,9 @@ private theorem meets_of_isDistanceMatrix (hω : N.IsSituation ω) (hd : IsDista
     refine (hd.tri x y (N.act k)).trans ?_
     rcases le_sup_iff.mp h₁ with h | h
     · exact le_sup_of_le_right (add_le_add_left h _)
-    · refine le_sup_of_le_left ((add_le_add_left h _).trans (neg_add_le ?_))
-      exact (hd.tri _ y (N.tgt k)).trans (add_le_add_left h₂ _)
+    · refine le_sup_of_le_left ((add_le_add_left h _).trans ?_)
+      refine (add_le_add_right ((hd.tri _ y (N.tgt k)).trans (add_le_add_left h₂ _)) _).trans_eq ?_
+      rw [← add_assoc, ← WithTop.coe_add, neg_add_cancel, WithTop.coe_zero, zero_add]
 
 omit [Fintype K] [DecidableEq V] in
 private theorem Vee.le_add (hF : ∀ x z, F x ≤ C x z + F z) (h : Vee C x y w) :
@@ -440,10 +432,7 @@ private theorem le_common_iff {τ : V → K → Prop} {b : WithTop G} : b ≤ N.
       (τ x k → N.tgt k = z → b ≤ 0) ∧ (¬ τ x k → N.act k = z → b ≤ N.wait x k) := by
   have h : ∀ (p q : Prop) [Decidable (p ∧ q)] (u : WithTop G),
       b ≤ (if p ∧ q then u else ⊤) ↔ (p → q → b ≤ u) := fun p q _ u => by
-    split_ifs with h
-    · simp [h]
-    · simp only [le_top, true_iff]
-      exact fun hp hq => absurd ⟨hp, hq⟩ h
+    split_ifs <;> simp_all
   simp only [common, le_inf_iff, Finset.le_inf_iff, Finset.mem_univ, true_imp_iff, h, and_assoc]
 
 /-- **One situation is the worst for all starting points.** -/
@@ -765,8 +754,6 @@ private theorem iterate_le_worst (D : N.Dists dd) (hN : N.WellFormed) (hks : ∀
     ∀ x, {z | N.Below x z}.ncard ≤ n → ∀ f : G, dd ω x y = f →
       (N.worstStep fun z => N.nonnegDist ks z y)^[n] (fun z => N.nonnegDist ks z y) x ≤ f := by
   have hd := D.ref ω hω
-  have hF : ∀ u z, dd ω u y ≤ N.projection ω u z + dd ω z y := fun u z =>
-    (hd.tri u y z).trans (add_le_add_left (D.le ω hω u z) _)
   -- Each negative step leads to fewer time-points.
   have fewer : ∀ {x z}, N.Below x z → {v | N.Below z v}.ncard < {v | N.Below x v}.ncard := by
     intro x z h
@@ -807,7 +794,7 @@ public theorem IsDispatchable.exists_dists [Nontrivial G] (h : N.IsDispatchable)
   exact ⟨s, ((hdd ω hω).2.2.1.meets_iff (hdd ω hω).2.1).mp
     fun i j => hs.le_add i (hl i) j (hl j)⟩
 
-/-- Bounds from `worstDist` are reached by vee-paths, also if the network is not dispatchable. -/
+/-- Bounds from `worstDist` are reached by vee-paths, even if the network is not dispatchable. -/
 public theorem vee_of_worstDist_le [Fintype V] (hN : N.WellFormed)
     (hω : N.IsSituation ω) (hd : IsDistanceMatrix d) (hC : ∀ i j, d i j ≤ N.projection ω i j)
     (h : N.worstDist ks x y ≤ (w : WithTop G)) : Vee (N.projection ω) x y w :=

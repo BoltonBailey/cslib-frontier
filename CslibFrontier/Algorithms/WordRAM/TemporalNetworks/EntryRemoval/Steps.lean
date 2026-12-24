@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.EntryRemoval.Rows
-import Mathlib.Tactic.Set
 
 /-!
 # One entry of the tables of the entry-removal program
