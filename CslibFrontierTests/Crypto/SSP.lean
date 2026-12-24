@@ -875,4 +875,310 @@ example : ¬ Negligible (fun _ => advantage (askSession 0)
   have h10 : (1 : ℝ≥0) = 0 := tendsto_nhds_unique tendsto_const_nhds h0
   exact one_ne_zero h10
 
+/-! ### Reply-cap positive and doubling-global negative witnesses -/
+
+/-- Positive witness: `negligible_advantage_globalWorld_of_isPPT_of_isReplyBounded` instantiates
+directly on a reply-bounded global setup `bitPkg true` with `ReplyCapOn`-guarded `hsingle`. -/
+example (z : ℕ → List Bool) :
+    Negligible (fun κ => Protocols.SSP.advantage (auxGlobalDist κ (z κ))
+      (globalWorld (fun _ : Fin 2 => Machine.id bitSpec) (bitPkg true))
+      (globalWorld (fun _ : Fin 2 => Machine.id bitSpec) (bitPkg true))) :=
+  negligible_advantage_globalWorld_of_isPPT_of_isReplyBounded (fun _ => bitPkg true)
+    (isReplyBounded_constBitPkg true)
+    (fun _ => Machine.isPPTFamily_id bitInterface)
+    (fun _ => Machine.isReplyBounded_id bitInterface)
+    (fun _ => Machine.isPPTFamily_id bitInterface)
+    (fun _ => Machine.isReplyBounded_id bitInterface)
+    isPPT_auxGlobalDist
+    (fun _ _ _ _ _ => by simp [negligible_zero])
+
+private def wordInterface : WordInterface (fun _ : List Bool => List Bool) :=
+  WordInterface.net ⟨encBits, Decoder.bits, encBits, Decoder.bits⟩
+
+private def wordCheckInterface : WordInterface (fun _ : List Bool => Bool) :=
+  WordInterface.net ⟨encBits, Decoder.bits, encBool, Decoder.bool⟩
+
+/-- Stateless doubling global package returning `w ++ w` on query `w`. -/
+private def doublePkg : Machine OracleSpec.empty (fun _ : List Bool => List Bool) where
+  State := Unit
+  init := pure ()
+  handle w := pure (w ++ w)
+
+/-- Distinguisher querying the global bitstring port once on `[true]`. -/
+private def askOnceDouble :
+    Distinguisher (sessionSpec 2 (fun _ : List Bool => List Bool) ⊕ₒ
+      (fun _ : List Bool => List Bool)) := fun _ _ =>
+  (fun w => w.headD false) <$>
+    ProbOracleComp.query
+      (spec := sessionSpec 2 (fun _ : List Bool => List Bool) ⊕ₒ (fun _ : List Bool => List Bool))
+      (.inr [true])
+
+private theorem isPPT_askOnceDouble :
+    askOnceDouble.IsPPT ((sessionInterface 2 wordInterface).sum wordInterface) := by
+  have _ := Decoder.bits.computableInPolyTime
+  have hq : IsOraclePPTOn
+      (Operation := ((sessionInterface 2 wordInterface).sum wordInterface).Channel)
+      encEnvParam encBits fun e =>
+        Decoder.bits.decode <$> (List.take e.replyBound <$>
+          ProbOracleComp.query (.inr (), [true])) := by
+    realize_ppt
+  refine (hq.map_with (f := fun _ w => w.headD false) (by realize_ppt)).congr fun e _ _ _ => ?_
+  simp only [askOnceDouble, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
+    ProbOracleComp.simulate_query, WordInterface.lowerQuery, WordInterface.sum,
+    sessionInterface, wordInterface, WordInterface.net,
+    Sum.map_inr, Sum.elim_inr, encBits_apply]
+  rfl
+
+/-- Positive `ReplyCapOn` witness: even for the non-reply-bounded `doublePkg`, a distinguisher
+whose reachable global queries fit a constant cap (`cap = 2`) satisfies
+`negligible_advantage_globalWorld_of_isPPT_of_reachable`. -/
+example (z : ℕ → List Bool) :
+    Negligible (fun κ => Protocols.SSP.advantage (askOnceDouble κ (z κ))
+      (globalWorld (fun _ : Fin 2 => Machine.id (fun _ : List Bool => List Bool)) doublePkg)
+      (globalWorld (fun _ : Fin 2 => Machine.id (fun _ : List Bool => List Bool)) doublePkg)) := by
+  refine negligible_advantage_globalWorld_of_isPPT_of_reachable (fun _ => doublePkg)
+    (fun _ => Machine.isPPTFamily_id wordInterface)
+    (fun _ => Machine.isReplyBounded_id wordInterface)
+    (fun _ => Machine.isPPTFamily_id wordInterface)
+    (fun _ => Machine.isReplyBounded_id wordInterface)
+    isPPT_askOnceDouble ?_ (fun _ _ _ _ _ => by simp [negligible_zero])
+  intro k
+  refine ⟨fun _ => 2, by realize_ppt, fun e State oracle sO sG _ => ?_⟩
+  have hlink :
+      (par (parFin (Game.hybridFamily
+        (fun _ : Fin 2 => Machine.id (fun _ : List Bool => List Bool))
+        (fun _ : Fin 2 => Machine.id (fun _ : List Bool => List Bool)) k.val))
+        (Machine.id (fun _ : List Bool => List Bool))).link
+        (askOnceDouble e.secParam e.aux) =
+      (ProbOracleComp.query (spec := fun _ : List Bool => List Bool) [true] >>=
+        fun w => pure (w.headD false)) := by
+    have hhf : Game.hybridFamily
+        (fun _ : Fin 2 => Machine.id (fun _ : List Bool => List Bool))
+        (fun _ : Fin 2 => Machine.id (fun _ : List Bool => List Bool)) k.val =
+        fun _ => Machine.id (fun _ : List Bool => List Bool) := by
+      funext j; simp [Game.hybridFamily]
+    rw [hhf]
+    simp [Machine.link, askOnceDouble, par, parFin, parFinDep, prodOfDep, Machine.id,
+      OracleComp.pi, Machine.runFrom_map, Machine.runFrom_query, StateT.run, bind_pure_comp]
+  dsimp only
+  rw [hlink]
+  exact RepliesFitOn.query_of_run_eq_pure [true] sG sG rfl
+    (by simp [wordInterface, WordInterface.net]) (.pure _ sG sO)
+
+private def lenEventReal :
+    Package (fun _ : List Bool => List Bool) (fun _ : List Bool => Bool) := fun κ =>
+  ⟨Unit, pure (), fun w => pure (decide (2 ^ κ ≤ w.length))⟩
+
+private def lenEventIdeal :
+    Package (fun _ : List Bool => List Bool) (fun _ : List Bool => Bool) := fun _ =>
+  ⟨Unit, pure (), fun _ => pure false⟩
+
+private theorem two_pow_le_iff_lt_encNat_length (κ n : ℕ) :
+    2 ^ κ ≤ n ↔ κ < (encNat n).length := by
+  rw [length_encNat_eq_size, ← not_le, Nat.size_le, not_lt]
+
+private theorem isPPT_lenEventReal :
+    lenEventReal.IsPPT wordInterface wordCheckInterface := by
+  refine ⟨{
+    codec := fun _ _ => unitWordCodec
+    init := by simp only [lenEventReal, unitWordCodec, map_pure]; realize_ppt
+    normalize := by have _ := Decoder.unit.computableInPolyTime; realize_ppt [unitWordCodec]
+    growth := fun _ _ => 0
+    growth_poly := PolyBounded.const 0
+    handle := by
+      have _ := Decoder.bits.computableInPolyTime
+      let step (x : PPTParam 0 × (wordCheckInterface.Channel × List Bool) × List Bool) :
+          List Bool × List Bool :=
+        (encBool (decide (x.1.secParam < (encNat (Decoder.bits.decode x.2.1.2).length).length)),
+          encUnit ())
+      have hstep : ComputableInPolyTime step
+          (encHandlerCall (encPPTParam 0) (encFinite wordCheckInterface.Channel) encBits)
+          (encProd encBits encBits) := by
+        unfold encHandlerCall step; realize_ppt
+      refine (hstep.isPPTOn.isOraclePPTOn (Operation := wordInterface.Channel)).congr
+        fun x _ _ _ => ?_
+      simp only [wordHandle, lenEventReal, wordCheckInterface, WordInterface.net,
+        unitWordCodec, step, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.sample_pure,
+        two_pow_le_iff_lt_encNat_length]
+      rfl
+    preserve := fun p req s res hres => by
+      supp_cases hres [wordHandle, lenEventReal, unitWordCodec, StateT.run,
+        ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+      exact Nat.le_add_right _ _ }⟩
+
+private theorem isReplyBounded_lenEvent (f : ℕ → List Bool → Bool) :
+    Package.IsReplyBounded
+      (fun κ => (⟨Unit, pure (), fun w => pure (f κ w)⟩ :
+        Machine (fun _ : List Bool => List Bool) (fun _ : List Bool => Bool)))
+      wordInterface wordCheckInterface := by
+  refine ⟨fun _ => 1, PolyBounded.const 1, fun p q s x hx => ?_⟩
+  supp_cases hx [StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+  simp [wordCheckInterface, WordInterface.net, encBool_apply]
+
+/-- Distinguisher iterating the global port `κ` times from `[true]` and forwarding the result to
+the session port: `Distinguisher.IsPPT` under `replyBound`-truncated lowering, yet synthesizing a
+`2 ^ κ`-bit word under untruncated `eucWorld _ doublePkg`. -/
+private def doubleDist :
+    Distinguisher ((fun _ : List Bool => Bool) ⊕ₒ (fun _ : List Bool => List Bool)) := fun κ _ => do
+  let w ← OracleComp.iterate κ
+    (fun w => ProbOracleComp.query
+      (spec := (fun _ : List Bool => Bool) ⊕ₒ (fun _ : List Bool => List Bool)) (.inr w)) [true]
+  ProbOracleComp.query
+    (spec := (fun _ : List Bool => Bool) ⊕ₒ (fun _ : List Bool => List Bool)) (.inl w)
+
+private theorem lowerWith_double_iterate (e : EnvParam) (n : ℕ) (w : List Bool) :
+    ProbOracleComp.lowerWith (wordCheckInterface.sum wordInterface) e.replyBound
+      (OracleComp.iterate n
+        (fun u => ProbOracleComp.query
+          (spec := (fun _ : List Bool => Bool) ⊕ₒ (fun _ : List Bool => List Bool)) (.inr u)) w) =
+      OracleComp.iterate n
+        (fun u => Decoder.bits.decode <$> (List.take e.replyBound <$>
+          ProbOracleComp.query (.inr (), encBits u))) w := by
+  induction n generalizing w with
+  | zero => rfl
+  | succ n ih =>
+    rw [OracleComp.iterate_succ_bind, OracleComp.iterate_succ_bind, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_bind]
+    have hq : ProbOracleComp.simulate
+        ((wordCheckInterface.sum wordInterface).lowerQuery e.replyBound)
+        (ProbOracleComp.query
+          (spec := (fun _ : List Bool => Bool) ⊕ₒ (fun _ : List Bool => List Bool)) (.inr w)) =
+        Decoder.bits.decode <$> (List.take e.replyBound <$>
+          ProbOracleComp.query (.inr (), encBits w)) := by
+      simp only [ProbOracleComp.simulate_query, WordInterface.lowerQuery, WordInterface.sum,
+        wordCheckInterface, wordInterface, WordInterface.net, Sum.map_inr, Sum.elim_inr]
+      rfl
+    rw [hq]
+    exact congrArg (_ >>= ·) (funext ih)
+
+private theorem isPPT_doubleDist :
+    doubleDist.IsPPT (wordCheckInterface.sum wordInterface) := by
+  have _ := Decoder.bits.computableInPolyTime
+  have _ := Decoder.bool.computableInPolyTime
+  let step (e : EnvParam) (w : List Bool) :
+      FunctionOracleComp (wordCheckInterface.sum wordInterface).Channel (List Bool) :=
+    Decoder.bits.decode <$> (List.take e.replyBound <$>
+      ProbOracleComp.query (.inr (), encBits w))
+  have hstep : IsOraclePPTOn
+      (Operation := (wordCheckInterface.sum wordInterface).Channel)
+      (encProd encEnvParam encBits) encBits (fun p => step p.1 p.2) := by
+    unfold step; realize_ppt
+  have hgrowth_poly : PolyBounded (fun e : EnvParam => (encEnvParam e).length)
+      (fun e : EnvParam => e.replyBound) :=
+    ((by realize_ppt : ComputableInPolyTime (fun e : EnvParam => e.replyBound)
+      encEnvParam encUnary).polyBounded_length).mono fun e =>
+        (List.length_replicate (n := e.replyBound) (a := true)).ge
+  have hloop : IsOraclePPTOn
+      (Operation := (wordCheckInterface.sum wordInterface).Channel)
+      encEnvParam encBits (fun e => OracleComp.iterate e.secParam (step e) [true]) :=
+    IsOraclePPTOn.iterateWith_of_bounded_growth
+      (by realize_ppt) (by realize_ppt) hstep hgrowth_poly
+      fun e w next hnext => by
+        supp_cases hnext [step] with ⟨_, ⟨raw, -, rfl⟩, rfl⟩
+        simp only [encBits_apply, Decoder.bits, id_eq]
+        exact (List.length_take_le e.replyBound raw).trans (Nat.le_add_left _ _)
+  have hcheck : IsOraclePPTOn
+      (Operation := (wordCheckInterface.sum wordInterface).Channel)
+      (encProd encEnvParam encBits) encBool fun p =>
+        Decoder.bool.decode <$> (List.take p.1.replyBound <$>
+          ProbOracleComp.query (.inl (), encBits p.2)) := by
+    realize_ppt
+  refine (hloop.bind_with (second := fun e w =>
+      Decoder.bool.decode <$> (List.take e.replyBound <$>
+        ProbOracleComp.query (.inl (), encBits w))) hcheck).congr fun e _ _ _ => ?_
+  rw [doubleDist, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
+  have hloop_eq : ProbOracleComp.simulate
+      ((wordCheckInterface.sum wordInterface).lowerQuery e.replyBound)
+      (OracleComp.iterate e.secParam
+        (fun w => ProbOracleComp.query
+          (spec := (fun _ : List Bool => Bool) ⊕ₒ (fun _ : List Bool => List Bool)) (.inr w))
+        [true]) =
+      OracleComp.iterate e.secParam (step e) [true] :=
+    lowerWith_double_iterate e e.secParam [true]
+  rw [hloop_eq]
+  simp only [ProbOracleComp.simulate_query, WordInterface.lowerQuery, WordInterface.sum,
+    wordCheckInterface, wordInterface, WordInterface.net, Sum.map_inl, Sum.elim_inl]
+  rfl
+
+private theorem runFrom_eucWorld_double_iterate
+    (Q : Machine (fun _ : List Bool => List Bool) (fun _ : List Bool => Bool))
+    (s : (eucWorld Q doublePkg).State) (n : ℕ) (w : List Bool) :
+    (eucWorld Q doublePkg).runFrom
+      (OracleComp.iterate n
+        (fun u => ProbOracleComp.query
+          (spec := (fun _ : List Bool => Bool) ⊕ₒ (fun _ : List Bool => List Bool)) (.inr u)) w)
+      s = pure (Nat.iterate (fun u => u ++ u) n w, s) := by
+  induction n generalizing w with
+  | zero => rfl
+  | succ n ih =>
+    rw [OracleComp.iterate_succ_bind, Machine.runFrom_bind, Machine.runFrom_query]
+    have hq : ((eucWorld Q doublePkg).handle (.inr w)).run s = pure (w ++ w, s) := by
+      rcases s with ⟨⟨sQ, u⟩, sG⟩
+      cases u; cases sG
+      simp only [eucWorld, Machine.comp, par, Machine.id, doublePkg, StateT.run,
+        Machine.runFrom_map, Functor.map_map]
+      rfl
+    rw [hq, pure_bind, ih (w ++ w), Function.iterate_succ_apply]
+
+private theorem eval_run_eucWorld_double_lenEvent {f : List Bool → Bool} (κ : ℕ) (z : List Bool) :
+    ((eucWorld
+        (⟨Unit, pure (), fun w => pure (f w)⟩ :
+          Machine (fun _ : List Bool => List Bool) (fun _ : List Bool => Bool))
+        doublePkg).run (doubleDist κ z)).eval =
+      PMF.pure (f (Nat.iterate (fun u => u ++ u) κ [true])) := by
+  let Q : Machine (fun _ : List Bool => List Bool) (fun _ : List Bool => Bool) :=
+    ⟨Unit, pure (), fun w => pure (f w)⟩
+  let s₀ : (eucWorld Q doublePkg).State := (((), PUnit.unit), ())
+  have hinit : (eucWorld Q doublePkg).init = pure s₀ := by
+    simp only [eucWorld, Machine.comp_init, par, Machine.id, Q, doublePkg, pure_bind]
+    rfl
+  have hq : ∀ w, ((eucWorld Q doublePkg).handle (.inl w)).run s₀ = pure (f w, s₀) := fun w => by
+    simp only [eucWorld, Machine.comp, par, Machine.id, Q, doublePkg, s₀, StateT.run,
+      Machine.runFrom_map, Equiv.prodAssoc]
+    rfl
+  have hrun : (eucWorld Q doublePkg).run (doubleDist κ z) =
+      pure (f (Nat.iterate (fun u => u ++ u) κ [true])) := by
+    rw [Machine.run, Machine.link, hinit, ProbOracleComp.sample_pure, pure_bind, doubleDist,
+      Machine.runFrom_bind, runFrom_eucWorld_double_iterate Q s₀ κ [true], pure_bind,
+      Machine.runFrom_query, hq]
+    rfl
+  rw [hrun, ProbComp.eval_pure]
+
+/-- Negative witness: `doubleDist` is `Distinguisher.IsPPT`, both session packages are
+reply-bounded (`lenEventReal` is also strict PPT), yet under untruncated `eucWorld _ doublePkg`,
+`doubleDist` distinguishes the `2 ^ κ`-length event with advantage `1` for every `κ`. -/
+example (z : ℕ → List Bool) :
+    doubleDist.IsPPT (wordCheckInterface.sum wordInterface) ∧
+      lenEventReal.IsPPT wordInterface wordCheckInterface ∧
+      lenEventReal.IsReplyBounded wordInterface wordCheckInterface ∧
+      lenEventIdeal.IsReplyBounded wordInterface wordCheckInterface ∧
+      ¬ Negligible (fun κ => Protocols.SSP.advantage (doubleDist κ (z κ))
+        (eucWorld (lenEventReal κ) doublePkg) (eucWorld (lenEventIdeal κ) doublePkg)) := by
+  refine ⟨isPPT_doubleDist, isPPT_lenEventReal,
+    isReplyBounded_lenEvent fun κ w => decide (2 ^ κ ≤ w.length),
+    isReplyBounded_lenEvent fun _ _ => false, fun h => ?_⟩
+  have hlenAll : ∀ (n : ℕ) (w : List Bool),
+      (Nat.iterate (fun u => u ++ u) n w).length = 2 ^ n * w.length := fun n => by
+    induction n with
+    | zero => intro w; simp
+    | succ n ih => intro w; rw [Function.iterate_succ_apply, ih, List.length_append, pow_succ]; ring
+  have hadv : ∀ κ, Protocols.SSP.advantage (doubleDist κ (z κ))
+      (eucWorld (lenEventReal κ) doublePkg) (eucWorld (lenEventIdeal κ) doublePkg) = 1 :=
+    fun κ => by
+      have hR := eval_run_eucWorld_double_lenEvent
+        (f := fun w => decide (2 ^ κ ≤ w.length)) κ (z κ)
+      have hI := eval_run_eucWorld_double_lenEvent (f := fun _ => false) κ (z κ)
+      have hlen : (Nat.iterate (fun u => u ++ u) κ [true]).length = 2 ^ κ := by
+        simpa using hlenAll κ [true]
+      simp only [hlen, le_rfl, decide_true] at hR
+      rw [Protocols.SSP.advantage, Experiment.advantage, lenEventReal, lenEventIdeal, hR, hI,
+        Game.advantage_pure_false]
+      simp [Game.succProbability, PMF.pure_apply]
+  rw [show (fun κ => Protocols.SSP.advantage (doubleDist κ (z κ))
+      (eucWorld (lenEventReal κ) doublePkg) (eucWorld (lenEventIdeal κ) doublePkg)) =
+      fun _ => (1 : ℝ≥0) from funext hadv] at h
+  have h0 : Filter.Tendsto (fun _ : ℕ => (1 : ℝ≥0)) Filter.atTop (nhds 0) := by
+    simpa only [pow_zero, one_mul] using h 0
+  exact one_ne_zero (tendsto_nhds_unique tendsto_const_nhds h0)
+
 end CslibFrontierTests.Crypto.SSPPPT

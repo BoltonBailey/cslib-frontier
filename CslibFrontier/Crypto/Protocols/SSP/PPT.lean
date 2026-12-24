@@ -35,14 +35,25 @@ sharing a global package (`globalWorld`).
 * **Uniform strict-PPT word model.** A security-parameter-indexed `Package` (`ℕ → Machine I E`) is
   certified via `UC.Machine.IsPPTFamily` at party rank `0` (`Finset (Fin 0)` is a subsingleton),
   and a `Distinguisher` (`ℕ → List Bool → ProbOracleComp E Bool`) is uniform strict oracle PPT in
-  `encEnvParam` (unary `secParam`, unary `replyBound`, and `aux`).
-* **Per-activation reply bounds (`Package.IsReplyBounded`).** As in `UC.PPT.Link`, linking a
-  strict-PPT distinguisher against a reduction package uses `Machine.IsReplyBounded` so an
-  efficiently computable cap prevents internal reply truncation. In `isPPT_hybridDistinguisherDep`,
+  `encEnvParam` (unary `secParam`, unary `replyBound`, and `aux`), so its clock is
+  `poly(κ + replyBound + |aux|)`.
+* **Per-activation reply bounds (`Package.IsReplyBounded`) and reachable reply caps
+  (`UC.Computational.ReplyCapOn`).** As in `UC.PPT.Link`, linking a strict-PPT distinguisher
+  against a reduction package uses `Machine.IsReplyBounded` so an efficiently computable cap
+  prevents internal reply truncation. In `isPPT_hybridDistinguisherDep`,
   `isPPT_hybridDistinguisher`, and `isPPT_globalDistinguisher`, only the sessions actually
   simulated inside hop `j₀` (`ideal j` for `j < j₀` and `real j` for `j₀ < j`) need strict-PPT and
-  reply-bounded certificates; the global package `G` in `negligible_advantage_globalWorld_of_isPPT`
-  needs neither, since `globalReduction` forwards global queries without simulating `G`.
+  reply-bounded certificates. Because `Distinguisher.IsPPT` permits a `poly(κ + replyBound + |aux|)`
+  clock while `SSP.advantage` evaluates untruncated runs (and leaves `|z κ|` unconstrained), pairing
+  `Distinguisher.IsPPT` with untruncated `SSP.advantage` expresses `poly(κ + |z κ|)`-time
+  indistinguishability only when all evaluated packages (including any global setup `G`) are
+  reply-bounded or guarded by `UC.Computational.ReplyCapOn`. In
+  `negligible_advantage_globalWorld_of_isPPT`, `G` is arbitrary because `globalReduction` forwards
+  global queries without simulating `G`; without a reply bound or `UC.Computational.ReplyCapOn` on
+  `G`, both `hsingle` and the conclusion quantify over superpolynomial/self-echo distinguishers.
+  `negligible_advantage_globalWorld_of_isPPT_of_reachable` and
+  `negligible_advantage_globalWorld_of_isPPT_of_isReplyBounded` provide the `ReplyCapOn`-guarded
+  and `G.IsReplyBounded` variants (mirroring `UC.isPPT_globalExec_of_reachable`).
 * **No implication to call budgets.** No implication is claimed between `Package.IsPPT` /
   `Distinguisher.IsPPT` and `Machine.IsBounded` / `OracleComp.IsQueryBounded`.
 
@@ -75,9 +86,14 @@ sharing a global package (`globalWorld`).
 * `Cslib.Crypto.Protocols.SSP.isPPT_globalReduction`,
   `Cslib.Crypto.Protocols.SSP.isReplyBounded_globalReduction`,
   `Cslib.Crypto.Protocols.SSP.isPPT_globalDistinguisher`,
-  `Cslib.Crypto.Protocols.SSP.negligible_advantage_globalWorld_of_isPPT`: global-setup
-  certificates for `globalReduction` and `globalDistinguisher`, and asymptotic computational
-  global-setup multi-session hybrid theorem.
+  `Cslib.Crypto.Protocols.SSP.replyCapOn_globalReduction_link`,
+  `Cslib.Crypto.Protocols.SSP.negligible_advantage_globalWorld_of_isPPT`,
+  `Cslib.Crypto.Protocols.SSP.negligible_advantage_globalWorld_of_isPPT_of_reachable`,
+  `Cslib.Crypto.Protocols.SSP.negligible_advantage_globalWorld_of_isPPT_of_isReplyBounded`:
+  global-setup certificates for `globalReduction` and `globalDistinguisher`, reachable reply-cap
+  transport across `globalReduction`, and asymptotic computational global-setup multi-session
+  hybrid theorems (for arbitrary `G`, under `UC.Computational.ReplyCapOn`, and for reply-bounded
+  `G`).
 
 ## References
 
@@ -195,7 +211,12 @@ when every supported exported reply fits within a polynomial in `encPPTParam 0`.
 
 /-- Library construction (no cited definition): a distinguisher is uniform strict oracle PPT for
 `iE` when one uniform strict oracle-PPT machine simulates `ProbOracleComp.lowerWith iE e.replyBound
-(A e.secParam e.aux)` on `encEnvParam`. -/
+(A e.secParam e.aux)` on `encEnvParam`. Because `encEnvParam` encodes both `secParam` and
+`replyBound` in unary alongside `aux`, the machine's clock is `poly(κ + replyBound + |aux|)`.
+Pairing `Distinguisher.IsPPT` with untruncated `SSP.advantage` therefore expresses
+`poly(κ + |z κ|)`-time indistinguishability only when the evaluated packages (including any global
+setup `G`) are reply-bounded (`Package.IsReplyBounded`) or guarded by `UC.Computational.ReplyCapOn`
+(and `|z κ|` is unconstrained by this predicate). -/
 @[expose] def Distinguisher.IsPPT {ιE : Type} {E : ιE → Type}
     (A : Distinguisher E) (iE : WordInterface E) : Prop :=
   IsOraclePPTOn (Operation := iE.Channel) encEnvParam encBool fun e =>
@@ -1001,12 +1022,21 @@ theorem isPPT_globalDistinguisher {m : ℕ} {ιI ιE : Type} {I : ιI → Type} 
         hrealR hidealR))
     (∅ : Finset (Fin 0))
 
-/-- **Computational global-setup multi-session hybrid theorem.** If `real j` and `ideal j` are
-strict PPT and reply-bounded and each single-session world `eucWorld (real j) G` is
-computationally indistinguishable from `eucWorld (ideal j) G` to every strict-PPT distinguisher
-over `iE.sum iI`, then `globalWorld real G` and `globalWorld ideal G` are computationally
-indistinguishable to every strict-PPT multi-session distinguisher over
-`(sessionInterface m iE).sum iI`. No efficiency or reply-bound hypothesis on `G` is required. -/
+/-- **Computational global-setup multi-session hybrid theorem (arbitrary `G`).** If `real j` and
+`ideal j` are strict PPT and reply-bounded and each single-session world `eucWorld (real j) G` is
+indistinguishable from `eucWorld (ideal j) G` to every `Distinguisher.IsPPT` distinguisher over
+`iE.sum iI`, then `globalWorld real G` and `globalWorld ideal G` are indistinguishable to every
+`Distinguisher.IsPPT` multi-session distinguisher over `(sessionInterface m iE).sum iI`.
+
+No efficiency or reply-bound hypothesis on `G` is required for the hybrid reduction itself because
+`globalReduction` forwards global queries without simulating `G`. However, since
+`Distinguisher.IsPPT` has clock `poly(κ + replyBound + |aux|)` while `SSP.advantage` evaluates
+untruncated runs (with unconstrained `|z κ|`), this statement expresses `poly(κ + |z κ|)`-time
+indistinguishability only when `G` is reply-bounded or guarded by `UC.Computational.ReplyCapOn`;
+otherwise both `hsingle` and the conclusion quantify over superpolynomial/self-echo distinguishers.
+See `negligible_advantage_globalWorld_of_isPPT_of_reachable` and
+`negligible_advantage_globalWorld_of_isPPT_of_isReplyBounded` for the `ReplyCapOn`-guarded and
+`G.IsReplyBounded` formulations. -/
 theorem negligible_advantage_globalWorld_of_isPPT {m : ℕ} {ιI ιE : Type}
     {I : ιI → Type} {E : ιE → Type}
     {iI : WordInterface I} {iE : WordInterface E}
@@ -1031,6 +1061,213 @@ theorem negligible_advantage_globalWorld_of_isPPT {m : ℕ} {ιI ιE : Type}
         (fun k _ => hideal k) (fun k _ => hidealR k) hA))
     (fun κ =>
       advantage_globalWorld_le_sum (fun j => real j κ) (fun j => ideal j κ) (G κ) (A κ (z κ)))
+
+private theorem repliesFitOn_sample_bind_iff
+    {ιI ιE α β State : Type} {I : ιI → Type} {E : ιE → Type}
+    {m : Machine I E} {iI : WordInterface I} {iE : WordInterface E} {b L : ℕ}
+    {oracle : iI.Channel × List Bool → StateT State PMF (List Bool)}
+    (p : ProbComp α) (k : α → ProbOracleComp E β) (s0 : m.State) (sO : State) :
+    RepliesFitOn m iI iE b L oracle (ProbOracleComp.sample p >>= k) s0 sO ↔
+      ∀ a ∈ p.eval.support, RepliesFitOn m iI iE b L oracle (k a) s0 sO := by
+  induction p with
+  | pure a => simp [ProbOracleComp.sample_pure, ProbComp.eval_pure]
+  | liftBind n cont ih =>
+    have heval := ProbComp.eval_bind (ProbComp.unifFin n) cont
+    refine ⟨fun | .coin next => fun a ha => ?_,
+      fun h => .coin fun x => (ih x).mpr fun a hxa => h a ?_⟩
+    · rcases (PMF.mem_support_bind_iff _ _ _).mp (heval ▸ ha) with ⟨x, _, hxa⟩
+      exact (ih x).mp (next x) a hxa
+    · exact heval.symm ▸
+        (PMF.mem_support_bind_iff _ _ _).mpr ⟨x, by simp [ProbComp.eval_unifFin], hxa⟩
+
+private def globalCompRep {m : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    (P : Fin m → Machine I E) (j₀ : Fin m) :
+    ((globalReduction j₀ fun i => P i.val).comp (par (P j₀) (Machine.id I))).State →
+      (par (parFin P) (Machine.id I)).State :=
+  fun s => (fun j => if h : j = j₀ then h ▸ s.2.1 else s.1 j h, s.2.2)
+
+private theorem globalReduction_comp_handle_map_state
+    {m : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    (P : Fin m → Machine I E) (j₀ : Fin m) :
+    ∀ q s,
+      ((par (parFin P) (Machine.id I)).handle q).run (globalCompRep P j₀ s) =
+        Prod.map _root_.id (globalCompRep P j₀) <$>
+          (((globalReduction j₀ fun i => P i.val).comp (par (P j₀) (Machine.id I))).handle q).run
+            s := by
+  intro q s
+  refine Eq.trans ?_
+    (Functor.map_map (Equiv.prodAssoc _ _ _) (Prod.map _root_.id (globalCompRep P j₀)) _).symm
+  rcases q with ⟨j, e⟩ | i
+  · rw [par_handle_inl, parFin_handle, Functor.map_map]
+    by_cases hj : j = j₀
+    · subst hj
+      have hred : ((globalReduction j fun i => P i.val).handle (.inl (j, e))).run s.1 =
+          (fun a => (a, s.1)) <$> ProbOracleComp.query (spec := E ⊕ₒ I) (.inl e) := dite_eq_left rfl
+      rw [show (globalCompRep P j s).1 j = s.2.1 from dite_eq_left rfl, hred,
+        Machine.runFrom_map, Machine.runFrom_query, par_handle_inl,
+        Functor.map_map, Functor.map_map]
+      refine congrArg (· <$> ((P j).handle e).run s.2.1)
+        (funext fun x => Prod.ext rfl (Prod.ext (funext fun k => ?_) rfl))
+      dsimp only [globalCompRep, Prod.map, Equiv.prodAssoc, Equiv.coe_fn_mk, id_eq]
+      by_cases hk : k = j
+      · subst hk
+        simp only [Function.update, dite_true, id]
+      · simp only [Function.update, dite_eq_right hk]
+    · have hred : ((globalReduction j₀ fun i => P i.val).handle (.inl (j, e))).run s.1 =
+          (fun x => (x.1, Function.update s.1 j fun _ => x.2)) <$>
+            liftInr (E := E) (((P j).handle e).run (s.1 j hj)) := dite_eq_right hj
+      have hrun := (congrArg (fun p => (par (P j₀) (Machine.id I)).runFrom p s.2) hred).trans
+        ((Machine.runFrom_map _ _ _ _).trans
+          ((congrArg _ (runFrom_par_id_liftInr _ _ _)).trans (Functor.map_map _ _ _)))
+      rw [show (globalCompRep P j₀ s).1 j = s.1 j hj from dite_eq_right hj, hrun]
+      refine Eq.trans ?_ (Functor.map_map _ _ _).symm
+      refine congrArg (· <$> ((P j).handle e).run (s.1 j hj))
+        (funext fun x => Prod.ext rfl (Prod.ext (funext fun k => ?_) rfl))
+      dsimp only [globalCompRep, Prod.map, Equiv.prodAssoc, Equiv.coe_fn_mk, id_eq]
+      by_cases hk : k = j₀
+      · subst hk
+        simp only [Function.update, dite_eq_right (Ne.symm hj), dite_true]
+      · by_cases hkj : k = j
+        · subst hkj
+          simp only [Function.update, dite_true, dite_eq_right hk]
+        · simp only [Function.update, dite_eq_right hkj, dite_eq_right hk]
+  · rw [par_handle_inr,
+      show ((globalReduction j₀ fun i => P i.val).handle (.inr i)).run s.1 =
+        (fun a => (a, s.1)) <$> ProbOracleComp.query (spec := E ⊕ₒ I) (.inr i) from rfl,
+      Machine.runFrom_map, Machine.runFrom_query, par_handle_inr, Functor.map_map, Functor.map_map]
+    rfl
+
+private theorem globalReduction_comp_init_mem_support
+    {m : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    (P : Fin m → Machine I E) (j₀ : Fin m)
+    {s₂ : ((globalReduction j₀ fun i => P i.val).comp (par (P j₀) (Machine.id I))).State}
+    (hs₂ : s₂ ∈
+      ((globalReduction j₀ fun i => P i.val).comp (par (P j₀) (Machine.id I))).init.eval.support) :
+    globalCompRep P j₀ s₂ ∈ (par (parFin P) (Machine.id I)).init.eval.support := by
+  rw [ProbComp.support_eval] at hs₂ ⊢
+  rcases s₂ with ⟨r, t, u⟩
+  supp_cases hs₂ [Machine.comp_init, par, Machine.id, globalReduction] with
+    ⟨_, ⟨t', ht', _, _, rfl⟩, r', hr', heq⟩
+  obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj heq
+  have hr'' := (OracleComp.mem_supportWith_pi_iff (fun _ => Set.univ) _ _).mp hr'
+  refine OracleComp.mem_supportWith_bind_iff.mpr
+    ⟨_, (OracleComp.mem_supportWith_pi_iff (fun _ => Set.univ) _ _).mpr fun j => ?_,
+      OracleComp.mem_supportWith_bind_iff.mpr
+        ⟨u, by cases u; exact Set.mem_singleton _, Set.mem_singleton _⟩⟩
+  by_cases hj : j = j₀
+  · subst hj; simpa using ht'
+  · rcases OracleComp.mem_supportWith_map_iff.mp (by simpa [hj] using hr'' j) with ⟨s, hs, hseq⟩
+    simpa [hj, ← congrFun hseq hj] using hs
+
+/-- Library infrastructure (no cited result): a reachable `UC.Computational.ReplyCapOn` on the
+global setup `G` against the multi-session world
+`par (parFin (Function.update P j₀ Q)) (Machine.id I)` transports directly to the single-session
+world `par Q (Machine.id I)` linked with `globalReduction j₀`. -/
+theorem replyCapOn_globalReduction_link {m : ℕ} {ιI ιE : Type}
+    {I : ιI → Type} {E : ιE → Type} {iI : WordInterface I}
+    (G : Package OracleSpec.empty I) (P : Fin m → Package I E) (Q : Package I E) (j₀ : Fin m)
+    {A : Distinguisher (sessionSpec m E ⊕ₒ I)}
+    (hcap : Computational.ReplyCapOn (n := 0) (fun κ _ => G κ) WordInterface.empty iI ∅
+      (fun κ w =>
+        (par (parFin (Function.update (fun j => P j κ) j₀ (Q κ))) (Machine.id I)).link
+          (A κ w))) :
+    Computational.ReplyCapOn (n := 0) (fun κ _ => G κ) WordInterface.empty iI ∅
+      (fun κ w =>
+        (par (Q κ) (Machine.id I)).link
+          ((globalReduction j₀ fun i => P i.val κ).link (A κ w))) := by
+  obtain ⟨cap, hcapPoly, hreach⟩ := hcap
+  refine ⟨cap, hcapPoly, fun e State oracle sO sG hsG => ?_⟩
+  let P' : Fin m → Machine I E := Function.update (fun j => P j e.secParam) j₀ (Q e.secParam)
+  have hF : (fun i : {j : Fin m // j ≠ j₀} => P i.val e.secParam) = fun i => P' i.val :=
+    funext fun i => (Function.update_of_ne i.property (Q e.secParam) (fun j => P j e.secParam)).symm
+  have hQ : Q e.secParam = P' j₀ :=
+    (Function.update_self j₀ (Q e.secParam) (fun j => P j e.secParam)).symm
+  have hfit := hreach e State oracle sO sG hsG
+  dsimp only at hfit ⊢
+  rw [hF, hQ, ← Machine.link_comp]
+  unfold Machine.link at hfit ⊢
+  rw [repliesFitOn_sample_bind_iff] at hfit ⊢
+  intro s₂ hs₂
+  exact ((congrArg (Prod.fst <$> ·)
+    (Machine.runFrom_map_state _ _ (globalCompRep P' j₀)
+      (globalReduction_comp_handle_map_state P' j₀) (A e.secParam e.aux) s₂)).trans
+    (Functor.map_map _ _ _)) ▸
+    hfit (globalCompRep P' j₀ s₂) (globalReduction_comp_init_mem_support P' j₀ hs₂)
+
+/-- **Computational global-setup multi-session hybrid theorem (`ReplyCapOn`-guarded).** Mirroring
+`UC.isPPT_globalExec_of_reachable`, this variant guards `D` in `hsingle` and `A` across the `m + 1`
+hybrid worlds by reachable `UC.Computational.ReplyCapOn` caps on the global package `G`, ensuring
+every evaluated run against `G` stays within an efficiently computable reply bound (note `|z κ|`
+remains an unconstrained caller parameter). -/
+theorem negligible_advantage_globalWorld_of_isPPT_of_reachable {m : ℕ} {ιI ιE : Type}
+    {I : ιI → Type} {E : ιE → Type}
+    {iI : WordInterface I} {iE : WordInterface E}
+    {real ideal : Fin m → Package I E}
+    (G : Package OracleSpec.empty I)
+    {A : Distinguisher (sessionSpec m E ⊕ₒ I)} {z : ℕ → List Bool}
+    (hreal : ∀ j, (real j).IsPPT iI iE)
+    (hrealR : ∀ j, (real j).IsReplyBounded iI iE)
+    (hideal : ∀ j, (ideal j).IsPPT iI iE)
+    (hidealR : ∀ j, (ideal j).IsReplyBounded iI iE)
+    (hA : A.IsPPT ((sessionInterface m iE).sum iI))
+    (hcap : ∀ k : Fin (m + 1),
+      Computational.ReplyCapOn (n := 0) (fun κ _ => G κ) WordInterface.empty iI ∅
+        (fun κ w =>
+          (par (parFin (hybridFamily (fun i => real i κ) (fun i => ideal i κ) k.val))
+            (Machine.id I)).link (A κ w)))
+    (hsingle : ∀ (j : Fin m) (D : Distinguisher (E ⊕ₒ I)),
+      D.IsPPT (iE.sum iI) →
+      Computational.ReplyCapOn (n := 0) (fun κ _ => G κ) WordInterface.empty iI ∅
+        (fun κ w => (par (real j κ) (Machine.id I)).link (D κ w)) →
+      Computational.ReplyCapOn (n := 0) (fun κ _ => G κ) WordInterface.empty iI ∅
+        (fun κ w => (par (ideal j κ) (Machine.id I)).link (D κ w)) →
+      Negligible (fun κ =>
+        advantage (D κ (z κ)) (eucWorld (real j κ) (G κ)) (eucWorld (ideal j κ) (G κ)))) :
+    Negligible (fun κ =>
+      advantage (A κ (z κ))
+        (globalWorld (fun j => real j κ) (G κ)) (globalWorld (fun j => ideal j κ) (G κ))) := by
+  refine negligible_of_le_fin_sum (fun j => hsingle j
+    (fun κ w => globalDistinguisher (fun k => real k κ) (fun k => ideal k κ) (A κ w) j)
+    (isPPT_globalDistinguisher j (fun k _ => hreal k) (fun k _ => hrealR k)
+      (fun k _ => hideal k) (fun k _ => hidealR k) hA)
+    ?_ ?_)
+    (fun κ =>
+      advantage_globalWorld_le_sum (fun j => real j κ) (fun j => ideal j κ) (G κ) (A κ (z κ)))
+  · exact replyCapOn_globalReduction_link G
+      (fun i κ => hybridFamily (fun k => real k κ) (fun k => ideal k κ) j.val i) (real j) j
+      (by simpa only [update_hybridFamily_real] using hcap ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩)
+  · exact replyCapOn_globalReduction_link G
+      (fun i κ => hybridFamily (fun k => real k κ) (fun k => ideal k κ) j.val i) (ideal j) j
+      (by simpa only [update_hybridFamily_ideal] using hcap ⟨j.val + 1, Nat.succ_lt_succ j.isLt⟩)
+
+/-- **Computational global-setup multi-session hybrid theorem (reply-bounded `G`).** Specialization
+of `negligible_advantage_globalWorld_of_isPPT_of_reachable` discharging all hybrid `ReplyCapOn`
+guards automatically from a global `G.IsReplyBounded` certificate. -/
+theorem negligible_advantage_globalWorld_of_isPPT_of_isReplyBounded {m : ℕ} {ιI ιE : Type}
+    {I : ιI → Type} {E : ιE → Type}
+    {iI : WordInterface I} {iE : WordInterface E}
+    {real ideal : Fin m → Package I E}
+    (G : Package OracleSpec.empty I)
+    {A : Distinguisher (sessionSpec m E ⊕ₒ I)} {z : ℕ → List Bool}
+    (hGR : G.IsReplyBounded WordInterface.empty iI)
+    (hreal : ∀ j, (real j).IsPPT iI iE)
+    (hrealR : ∀ j, (real j).IsReplyBounded iI iE)
+    (hideal : ∀ j, (ideal j).IsPPT iI iE)
+    (hidealR : ∀ j, (ideal j).IsReplyBounded iI iE)
+    (hA : A.IsPPT ((sessionInterface m iE).sum iI))
+    (hsingle : ∀ (j : Fin m) (D : Distinguisher (E ⊕ₒ I)),
+      D.IsPPT (iE.sum iI) →
+      Computational.ReplyCapOn (n := 0) (fun κ _ => G κ) WordInterface.empty iI ∅
+        (fun κ w => (par (real j κ) (Machine.id I)).link (D κ w)) →
+      Computational.ReplyCapOn (n := 0) (fun κ _ => G κ) WordInterface.empty iI ∅
+        (fun κ w => (par (ideal j κ) (Machine.id I)).link (D κ w)) →
+      Negligible (fun κ =>
+        advantage (D κ (z κ)) (eucWorld (real j κ) (G κ)) (eucWorld (ideal j κ) (G κ)))) :
+    Negligible (fun κ =>
+      advantage (A κ (z κ))
+        (globalWorld (fun j => real j κ) (G κ)) (globalWorld (fun j => ideal j κ) (G κ))) :=
+  negligible_advantage_globalWorld_of_isPPT_of_reachable G hreal hrealR hideal hidealR hA
+    (fun _ => Computational.ReplyCapOn.of_global _ ∅ hGR) hsingle
 
 end GlobalHybrid
 
