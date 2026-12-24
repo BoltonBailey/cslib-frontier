@@ -63,6 +63,8 @@ PMF calculus. They concern a single encryption of a whole message.
 * [C. E. Shannon, *Communication Theory of Secrecy Systems*][Shannon1949Secrecy], §12.
 * [D. R. Stinson and M. B. Paterson, *Cryptography: Theory and Practice*][StinsonPaterson2019],
   fourth edition, §3.5.
+* [M. E. Hellman, *An Extension of the Shannon Theory Approach to Cryptography*][Hellman1977],
+  Theorem 2.
 -/
 
 public section
@@ -446,7 +448,10 @@ the spurious-key count averaged over the ciphertext law. -/
 /-- A non-asymptotic finite-support analogue of the redundancy estimate in
 [StinsonPaterson2019], §3.5, Theorem 3.11, p. 79. The message is uniform on `L` and the key
 uniform on `K`. It requires neither equal alphabet sizes nor a language entropy rate
-approximation. -/
+approximation. It is Hellman's Theorem 2 [Hellman, Theorem 2, eq. (17), p. 292][Hellman1977]:
+there each meaningful message has probability `2^(−RN)` and each key `2^(−H(K))`, so with
+`|L| = 2^(RN)`, `|K| = 2^H(K)`, `|C| = 2^(R₀N)` and `D = R₀ − R` the bound reads
+`n̄ₖ ≥ 2^(H(K) − ND) − 1`. -/
 theorem le_expectedSpuriousKeyCount :
     (Fintype.card K : ℝ) * L.card / Fintype.card C - 1 ≤
       expectedSpuriousKeyCount enc L dec h hL := by

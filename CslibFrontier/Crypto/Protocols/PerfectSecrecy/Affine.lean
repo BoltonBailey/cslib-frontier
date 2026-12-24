@@ -51,6 +51,7 @@ Cryptosystem 2.3, p. 25, over `ℤ₂₆`). Deciphering is `y ↦ a⁻¹ (y − 
 * [D. R. Stinson, M. B. Paterson, *Cryptography: Theory and Practice*][StinsonPaterson2019],
   §2.1.3, §2.2.1 and Exercises 2.11, 3.5 and 3.16.
 * [C. E. Shannon, *Communication Theory of Secrecy Systems*][Shannon1949Secrecy], §7.
+* [A. Sinkov, *Elementary Cryptanalysis*][Sinkov1966], pp. 23–25 and 37.
 -/
 
 public section
@@ -135,7 +136,8 @@ theorem affineSolve_eq {a : Rˣ} {b x₁ x₂ y₁ y₂ : R} {d : Rˣ} (hd : (d 
       Units.mul_inv_cancel_right]
   rw [affineSolve, ha, affine_apply, add_sub_cancel_left]
 
-/-- Two affine keys that agree on two letters whose difference is a unit are equal. -/
+/-- Two affine keys that agree on two letters whose difference is a unit are equal. Sinkov
+[Sinkov, p. 37][Sinkov1966] notes that two correct plain-cipher equivalents usually suffice. -/
 theorem affine_key_eq_of_two {a a' : Rˣ} {b b' x₁ x₂ : R} (hd : IsUnit (x₁ - x₂))
     (h₁ : affine a b x₁ = affine a' b' x₁) (h₂ : affine a b x₂ = affine a' b' x₂) :
     a = a' ∧ b = b' := by
@@ -153,7 +155,9 @@ theorem affine_not_determined :
 /-! ### Over `ZMod n` -/
 
 /-- **[StinsonPaterson2019], Theorem 2.1**: on `ZMod n`, the congruence `a x = y` has a unique
-solution for every `y` exactly when `a` is prime to `n`. -/
+solution for every `y` exactly when `a` is prime to `n`. Sinkov [Sinkov, pp. 23–25][Sinkov1966]
+proves that the residues of `a, 2a, …, na` are distinct when `a` is prime to `n`, and argues the
+converse for `n = 26`. -/
 theorem bijective_mul_left_iff_coprime {n : ℕ} [NeZero n] (a : ZMod n) :
     Function.Bijective (a * ·) ↔ a.val.Coprime n := by
   rw [← IsUnit.isUnit_iff_mulLeft_bijective, ← ZMod.isUnit_iff_coprime, ZMod.natCast_zmod_val]

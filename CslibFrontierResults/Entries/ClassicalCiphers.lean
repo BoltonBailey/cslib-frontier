@@ -25,7 +25,10 @@ register_result "affine-cipher-keys" where
   sources := [
     { paper := StinsonPaterson2019,
       theorem := "Theorem 2.1 and the count of Affine Cipher keys that follows it",
-      locator := "4th edition, §2.1.3, p. 23" }
+      locator := "4th edition, §2.1.3, p. 23" },
+    { paper := Sinkov1966,
+      theorem := "The residues of a, 2a, …, na are all distinct exactly when a is prime to n",
+      locator := "pp. 23–25" }
   ]
   theorems := [
     Cslib.Crypto.Protocols.PerfectSecrecy.bijective_mul_left_iff_coprime,
@@ -33,7 +36,10 @@ register_result "affine-cipher-keys" where
   review := .agentReviewed
   reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
     agent started from the author's session, on 2026-12-23 UTC, against the 4th edition, §2.1.3, \
-    p. 23 (agent review, not human review): PASS."
+    p. 23 (agent review, not human review): PASS. \
+    Sinkov source: agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Sinkov, fifth printing, \
+    pp. 23–25 (agent review, not human review): PASS with notes; its corrections were applied."
   scope := "On ZMod n with n > 0, multiplication by a is a bijection exactly when a is prime to \
     n, and the keys, pairs of a unit and any element, number n φ(n). The book states Theorem 2.1 \
     as unique solvability of ax ≡ b (mod m) for every b, which is the bijection. No adversary or \
@@ -65,7 +71,9 @@ register_result "affine-key-from-two-letters" where
   topic := "cryptography"
   sources := [
     { paper := StinsonPaterson2019, theorem := "Example 2.10",
-      locator := "4th edition, §2.2.1, pp. 41–42" }
+      locator := "4th edition, §2.2.1, pp. 41–42" },
+    { paper := Sinkov1966, theorem := "Two correct plain-cipher equivalents usually suffice",
+      locator := "p. 37" }
   ]
   theorems := [
     Cslib.Crypto.Protocols.PerfectSecrecy.affineSolve_eq,
@@ -76,7 +84,10 @@ register_result "affine-key-from-two-letters" where
     agent started from the author's session, on 2026-12-23 UTC, against the 4th edition, §2.2.1, \
     Example 2.10, pp. 41–42 (agent review, not human review): PASS with notes: Example 2.10 is a \
     ciphertext- only attack; the title, scope and docstrings were reworded and a delta re-check \
-    passed."
+    passed. \
+    Sinkov source: agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Sinkov, fifth printing, \
+    §2.1, p. 37 (agent review, not human review): PASS with notes; its corrections were applied."
   scope := "On any ring, two plaintext letters whose difference is a unit, with their images \
     under an affine key, determine the key, and affineSolve computes it; without the unit \
     condition they need not (two keys over ℤ₂₆ agree on 0 and 13). The book's Example 2.10 is a \
@@ -109,14 +120,21 @@ register_result "hill-invertibility" where
   sources := [
     { paper := StinsonPaterson2019,
       theorem := "Invertibility of Hill keys modulo 26",
-      locator := "4th edition, §2.1.5, p. 30" }
+      locator := "4th edition, §2.1.5, p. 30" },
+    { paper := Sinkov1966,
+      theorem := "A 2 × 2 matrix modulo 26 has an inverse exactly when its determinant is odd \
+        and not divisible by 13",
+      locator := "pp. 125–126" }
   ]
   theorems := [Cslib.Crypto.Protocols.PerfectSecrecy.isUnit_iff_coprime_det]
   review := .agentReviewed
   reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
     agent started from the author's session, on 2026-12-23 UTC, against the 4th edition, §2.1.5, \
     p. 30 (agent review, not human review): PASS with notes; the scope was corrected and a delta \
-    re-check passed."
+    re-check passed. \
+    Sinkov source: agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Sinkov, fifth printing, \
+    pp. 125–126 (agent review, not human review): PASS with notes; its corrections were applied."
   scope := "For any n > 0 and square matrix over ZMod n indexed by a finite type, the matrix is \
     a unit exactly when the natural representative of its determinant is prime to n. The book \
     states this for 26 and gives the inverse over ℤ_n when det K is invertible (Theorem 2.3, \
@@ -145,7 +163,10 @@ register_result "hill-known-plaintext-attack" where
   sources := [
     { paper := StinsonPaterson2019,
       theorem := "Known-plaintext attack on the Hill Cipher",
-      locator := "4th edition, §2.2.4, pp. 48–49" }
+      locator := "4th edition, §2.2.4, pp. 48–49" },
+    { paper := Sinkov1966,
+      theorem := "Two plain-cipher equivalents give four congruences for the four key entries",
+      locator := "§4.5, p. 132" }
   ]
   theorems := [
     Cslib.Crypto.Protocols.PerfectSecrecy.hillKey_eq,
@@ -154,7 +175,10 @@ register_result "hill-known-plaintext-attack" where
   reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
     agent started from the author's session, on 2026-12-23 UTC, against the 4th edition, §2.2.4, \
     pp. 48–49, and Cryptosystem 2.5, p. 32 (agent review, not human review): PASS with notes; \
-    the scope was corrected and a delta re-check passed."
+    the scope was corrected and a delta re-check passed. \
+    Sinkov source: agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Sinkov, fifth printing, \
+    §4.5, p. 132 (agent review, not human review): PASS with notes; its corrections were applied."
   scope := "Over any commutative ring, if m plaintext blocks form a matrix X with unit \
     determinant and Y holds their images under the key K, then X⁻¹ Y = K, and two keys that \
     agree on those blocks are equal. The book states it over ℤ₂₆ for any m, with an example at \
@@ -200,7 +224,10 @@ register_result "hill-involutory-keys" where
   topic := "cryptography"
   sources := [
     { paper := StinsonPaterson2019, theorem := "Exercise 2.14",
-      locator := "4th edition, p. 53" }
+      locator := "4th edition, p. 53" },
+    { paper := Sinkov1966,
+      theorem := "The determinant of an involutory matrix is congruent to 1 or 25 (mod 26)",
+      locator := "§4.3, p. 128" }
   ]
   theorems := [
     Cslib.Crypto.Protocols.PerfectSecrecy.det_eq_one_or_neg_one_of_mul_self,
@@ -208,7 +235,10 @@ register_result "hill-involutory-keys" where
   review := .agentReviewed
   reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
     agent started from the author's session, on 2026-12-23 UTC, against the 4th edition, \
-    Exercise 2.14, p. 53 (agent review, not human review): PASS."
+    Exercise 2.14, p. 53 (agent review, not human review): PASS. \
+    Sinkov source: agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Sinkov, fifth printing, \
+    §4.3, p. 128 (agent review, not human review): PASS with notes; its corrections were applied."
   scope := "A square matrix over ℤ₂₆ with A A = 1 has determinant 1 or -1 (part (a)), and \
     exactly 736 of the 2 × 2 invertible matrices square to 1 (part (b)); since distinct keys give \
     distinct maps (hillPerm_injective), K K = 1 is the book's e_K = d_K. The count goes through \

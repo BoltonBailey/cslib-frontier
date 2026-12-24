@@ -56,6 +56,7 @@ with `m = 1` it multiplies each letter by a unit.
 * [D. R. Stinson, M. B. Paterson, *Cryptography: Theory and Practice*][StinsonPaterson2019],
   §2.1.5, §2.1.6, §2.2.4 and Exercises 2.13, 2.14, 2.24 and 3.19.
 * [C. E. Shannon, *Communication Theory of Secrecy Systems*][Shannon1949Secrecy], §7.
+* [A. Sinkov, *Elementary Cryptanalysis*][Sinkov1966], pp. 125–126, 128 and 132.
 -/
 
 public section
@@ -156,7 +157,9 @@ blocks `Y`: `X⁻¹ Y`. -/
   (Matrix.of X)⁻¹ * Matrix.of Y
 
 /-- **The known-plaintext attack** ([StinsonPaterson2019], §2.2.4, pp. 48–49): if the plaintext
-blocks `X` form an invertible matrix and `Y j = X j K` for each `j`, then `X⁻¹ Y = K`. -/
+blocks `X` form an invertible matrix and `Y j = X j K` for each `j`, then `X⁻¹ Y = K`. Sinkov
+[Sinkov, §4.5, p. 132][Sinkov1966] observes for `m = 2` that two plain-cipher pairs give four
+congruences which might determine the key. -/
 theorem hillKey_eq {X Y : Fin m → Fin m → R} {K : Matrix (Fin m) (Fin m) R}
     (hX : IsUnit (Matrix.of X).det) (h : ∀ j, Y j = X j ᵥ* K) : hillKey X Y = K := by
   rw [hillKey, of_eq_mul_of_vecMul h, ← Matrix.mul_assoc, nonsing_inv_mul _ hX, Matrix.one_mul]
@@ -196,7 +199,8 @@ end Ring
 /-! ### Keys on 26 letters -/
 
 /-- Over `ZMod n`, a square matrix is invertible exactly when its determinant is prime to `n`
-([StinsonPaterson2019], p. 30). -/
+([StinsonPaterson2019], p. 30). Sinkov [Sinkov, pp. 125–126][Sinkov1966] states the `2 × 2` case
+on 26 letters, the determinant odd and not divisible by 13, and proves sufficiency. -/
 theorem isUnit_iff_coprime_det {ι : Type*} [Fintype ι] [DecidableEq ι] {n : ℕ} [NeZero n]
     (K : Matrix ι ι (ZMod n)) : IsUnit K ↔ K.det.val.Coprime n := by
   rw [isUnit_iff_isUnit_det, ← ZMod.isUnit_iff_coprime, ZMod.natCast_zmod_val]
@@ -222,7 +226,8 @@ theorem card_GL_two_zmod_twentySix : Nat.card (GL (Fin 2) (ZMod 26)) = 157248 :=
 
 /-- **An involutory Hill key on 26 letters has determinant `±1`** ([StinsonPaterson2019],
 Exercise 2.14(a), p. 53): `det A ^ 2 = 1`, and `1` and `-1` are the only square roots of `1`
-in `ℤ₂₆`. -/
+in `ℤ₂₆`. Sinkov [Sinkov, p. 128][Sinkov1966] gives the same argument and notes that the condition
+is not sufficient. -/
 theorem det_eq_one_or_neg_one_of_mul_self {ι : Type*} [Fintype ι] [DecidableEq ι]
     {A : Matrix ι ι (ZMod 26)} (h : A * A = 1) : A.det = 1 ∨ A.det = -1 := by
   have hd := congrArg Matrix.det h

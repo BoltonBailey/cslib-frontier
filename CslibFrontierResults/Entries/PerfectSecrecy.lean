@@ -59,6 +59,26 @@ register_result "deterministic-key-equivocation" where
     ciphertext first in the joint law, H(K | C) = H(K) + H(M) − H(C) in bits. C denotes \
     Shannon's E and M denotes Stinson and Paterson's P. No adversary or computational bound."
 
+register_result "hellman-spurious-keys-lower-bound" where
+  title := "Every cipher has at least |K| |L| / |C| − 1 spurious keys on average"
+  topic := "cryptography"
+  sources := [
+    { paper := Hellman1977, theorem := "Theorem 2", locator := "eq. (17), p. 292" }
+  ]
+  theorems := [Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.le_expectedSpuriousKeyCount]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against the 1977 journal text, \
+    Theorem 2, eq. (17), p. 292, and the definitions on pp. 289–290 (agent review, not human \
+    review): PASS."
+  scope := "For a uniform key on a finite K, a uniform message on a nonempty finite set L of \
+    meaningful messages, and deterministic encryption into a finite C that decryption inverts \
+    for every key, the expected number of spurious keys over the ciphertext law is at least \
+    |K| |L| / |C| − 1. Hellman's hypotheses are each meaningful message with probability \
+    2^(−RN) and each key with probability 2^(−H(K)); with |L| = 2^(RN), |K| = 2^H(K), \
+    |C| = 2^(R₀N) and D = R₀ − R the bound is his n̄ₖ ≥ 2^(H(K) − ND) − 1. No adversary or \
+    computational bound."
+
 register_result "product-message-equivocation" where
   title := "A second encipherment does not decrease the message equivocation"
   topic := "cryptography"
