@@ -17,10 +17,10 @@ import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
 import CslibFrontier.Probability.Distinguishing
 import CslibFrontier.Probability.Divergence.Gaussian
 import CslibFrontier.Probability.Divergence.Mixture
+import CslibFrontier.Foundations.Probability.Gaussian.Observation
 import CslibFrontier.Foundations.Probability.Gaussian.PiLinear
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.MeanInequalitiesPow
-import Mathlib.MeasureTheory.Integral.Bochner.SumMeasure
 import Mathlib.Probability.Kernel.Composition.MeasureComp
 
 /-!
@@ -143,24 +143,23 @@ open scoped ENNReal NNReal
 
 variable {T : Type*} [Fintype T] [MeasurableSpace T] [MeasurableSingletonClass T] {d : ℕ}
 
-/-- The kernel sending a shift `τ` to the law of a trace with mean `m τ` and independent Gaussian
-noise of variance `v` in every sample. -/
-private noncomputable def gaussianShiftKernel (m : T → Fin d → ℝ) (v : ℝ≥0) :
-    Kernel T (Fin d → ℝ) :=
-  Kernel.ofFunOfCountable fun τ => Measure.pi fun k => gaussianReal (m τ k) v
+omit [Fintype T] in
+private theorem gaussianObservation_map_apply [Countable T] (m : T → Fin d → ℝ) (v : ℝ≥0) (τ : T) :
+    (gaussianObservation (fun τ => WithLp.toLp 2 (m τ)) √v).map WithLp.ofLp τ =
+      Measure.pi fun k => gaussianReal (m τ k) v := by
+  rw [Kernel.map_apply _ (by fun_prop), gaussianObservation_toLp_map_ofLp,
+    Real.sq_sqrt v.coe_nonneg, Real.toNNReal_coe]
 
-private theorem gaussianShiftKernel_apply (m : T → Fin d → ℝ) (v : ℝ≥0) (τ : T) :
-    gaussianShiftKernel m v τ = Measure.pi fun k => gaussianReal (m τ k) v :=
-  rfl
-
-private instance (m : T → Fin d → ℝ) (v : ℝ≥0) : IsMarkovKernel (gaussianShiftKernel m v) :=
-  ⟨fun τ => by rw [gaussianShiftKernel_apply]; infer_instance⟩
+omit [Fintype T] in
+private instance [Countable T] (m : T → Fin d → ℝ) (v : ℝ≥0) : IsMarkovKernel
+    ((gaussianObservation (fun τ => WithLp.toLp 2 (m τ)) √v).map WithLp.ofLp) :=
+  Kernel.IsMarkovKernel.map _ (by fun_prop)
 
 /-- **Law of a randomly shifted Gaussian trace.** The shift `τ` has law `π`, and given `τ` the
 trace is `m τ` plus independent Gaussian noise of variance `v` in each of its `d` samples. -/
 noncomputable def gaussianMixture (π : Measure T) (m : T → Fin d → ℝ) (v : ℝ≥0) :
     Measure (Fin d → ℝ) :=
-  gaussianShiftKernel m v ∘ₘ π
+  (gaussianObservation (fun τ => WithLp.toLp 2 (m τ)) √v).map WithLp.ofLp ∘ₘ π
 
 instance (π : Measure T) [IsProbabilityMeasure π] (m : T → Fin d → ℝ) (v : ℝ≥0) :
     IsProbabilityMeasure (gaussianMixture π m v) := by
@@ -176,7 +175,7 @@ instance (π : Measure T) [IsFiniteMeasure π] (m : T → Fin d → ℝ) (v : �
 theorem gaussianMixture_eq_sum (π : Measure T) (m : T → Fin d → ℝ) (v : ℝ≥0) :
     gaussianMixture π m v = ∑ τ, π {τ} • Measure.pi fun k => gaussianReal (m τ k) v := by
   rw [gaussianMixture, Measure.comp_eq_sum_of_countable, Measure.sum_fintype]
-  rfl
+  simp only [gaussianObservation_map_apply]
 
 /-! ### Mixture densities -/
 
@@ -260,7 +259,8 @@ theorem klDiv_gaussianMixture_le (π : Measure T) [IsProbabilityMeasure π]
   refine (klDiv_comp_le_lintegral π _ _).trans_eq ?_
   rw [lintegral_fintype]
   refine Finset.sum_congr rfl fun τ _ => ?_
-  rw [gaussianShiftKernel_apply, gaussianShiftKernel_apply, klDiv_pi_gaussianReal _ _ hv, mul_comm]
+  rw [gaussianObservation_map_apply, gaussianObservation_map_apply,
+    klDiv_pi_gaussianReal _ _ hv, mul_comm]
 
 /-- If the mean vectors differ by at most `√a` in Euclidean norm under every shift, the
 divergence between the shifted-trace laws is at most `a / (2 v)`. -/

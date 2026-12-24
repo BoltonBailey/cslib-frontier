@@ -1423,13 +1423,9 @@ private theorem integrable_and_integral_eval_eq_of_moment_eq {ν μ : Measure �
 private theorem gaussianReal_eq_map_affine (μ : ℝ) {v : NNReal} :
     Measure.map (fun x : ℝ => Real.sqrt (v : ℝ) * x + μ) (gaussianReal 0 1) =
       gaussianReal μ v := by
-  change Measure.map ((fun y : ℝ => y + μ) ∘ (fun x : ℝ => Real.sqrt (v : ℝ) * x))
-      (gaussianReal 0 1) = gaussianReal μ v
-  rw [← Measure.map_map (by fun_prop) (by fun_prop), gaussianReal_map_const_mul,
-    gaussianReal_map_add_const]
-  simp only [mul_zero, zero_add, mul_one]
-  congr 1
-  exact NNReal.eq (Real.sq_sqrt (NNReal.coe_nonneg v))
+  refine (gaussianReal_add_const (gaussianReal_const_mul HasLaw.id _) μ).map_eq.trans ?_
+  rw [mul_zero, zero_add, mul_one]
+  exact congrArg _ (NNReal.eq (Real.sq_sqrt v.coe_nonneg))
 
 private theorem integral_comp_affine_gaussianReal (μ : ℝ) {v : NNReal} (hv : v ≠ 0) (p : ℝ[X]) :
     ∫ x, (p.comp (C (Real.sqrt (v : ℝ))⁻¹ * (X - C μ))).eval x ∂gaussianReal μ v =
