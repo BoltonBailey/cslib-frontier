@@ -507,6 +507,49 @@ end ExtractPoly
 
 /-! ### Canonical word-level definitions and polynomial-time certificates -/
 
+/-- Parameter-indexed domain restriction for a BLAKE3 compression family at security parameter `n`
+and public parameter `d : Param`.
+
+Restricts `CompressInput` fields to admissible chaining values (`validCV`), message blocks
+(`validBlock`), counters (`counter < counterBound n d`), block byte lengths
+(`blockLen ≤ blockLenBound n d`), and the 7 defined BLAKE3 flag bits
+(`flags &&& ~~~0x7f#32 = 0#32`). For asymptotic `CollisionResistantForOn` transfers, instantiate
+`CV` and `Block` as unbounded carriers (such as `List Bool`) whose `(n, d)`-dependent fixed-length
+slices are selected by `validCV` and `validBlock`. -/
+structure CompressDomain (Param CV Block : Type) where
+  /-- Admissible chaining values at `(n, d)`. -/
+  validCV : ℕ → Param → CV → Bool
+  /-- Admissible message blocks at `(n, d)`. -/
+  validBlock : ℕ → Param → Block → Bool
+  /-- Strict upper bound on `CompressInput.counter` (and on `TreeQuery.chunks.length`). -/
+  counterBound : ℕ → Param → ℕ
+  /-- Inclusive upper bound on `CompressInput.blockLen` (at least `64` for parent nodes). -/
+  blockLenBound : ℕ → Param → ℕ
+
+/-- Check whether a `CompressInput` lies in `dom` at `(n, d)`, including restriction to the 7
+defined BLAKE3 flag bits `0x01..0x40`. -/
+@[expose] def CompressDomain.validInput {Param CV Block : Type}
+    (dom : CompressDomain Param CV Block) (n : ℕ) (d : Param)
+    (inp : CompressInput CV Block) : Bool :=
+  dom.validCV n d inp.cv && dom.validBlock n d inp.block &&
+    decide (inp.counter < dom.counterBound n d) &&
+    decide (inp.blockLen ≤ dom.blockLenBound n d) &&
+    decide (inp.flags &&& ~~~0x7f#32 = 0#32)
+
+/-- Check whether every block of a `Chunk` lies in `dom` at `(n, d)`. -/
+@[expose] def CompressDomain.validChunk {Param CV Block : Type}
+    (dom : CompressDomain Param CV Block) (n : ℕ) (d : Param) (c : Chunk Block) : Bool :=
+  dom.validBlock n d c.first.block && decide (c.first.blockLen ≤ dom.blockLenBound n d) &&
+    c.rest.all fun b => dom.validBlock n d b.block && decide (b.blockLen ≤ dom.blockLenBound n d)
+
+/-- Check whether a `TreeQuery` lies in `dom` at `(n, d)`: non-empty chunks, valid initial chaining
+value `key`, `chunks.length ≤ dom.counterBound n d`, and every chunk block in `dom`. -/
+@[expose] def CompressDomain.validQuery {Param CV Block : Type}
+    (dom : CompressDomain Param CV Block) (n : ℕ) (d : Param) (q : TreeQuery CV Block) : Bool :=
+  !q.chunks.isEmpty && dom.validCV n d q.key &&
+    decide (q.chunks.length ≤ dom.counterBound n d) &&
+    q.chunks.all (dom.validChunk n d)
+
 section WordDefs
 
 variable {Param CV Block : Type} [DecidableEq CV] [DecidableEq Block]
@@ -518,9 +561,12 @@ variable {Param CV Block : Type} [DecidableEq CV] [DecidableEq Block]
     (d : Param) (w : List Bool) : Option CV :=
   ((partialDecCompressInput decCV decBlock).decode w).map (compress d)
 
-/-- Validity test for canonical `encCompressInput`-encoded words. -/
-@[expose] def validCompressWord (w : List Bool) : Bool :=
-  ((partialDecCompressInput decCV decBlock).decode w).isSome
+/-- Parameter-indexed validity test for canonical `encCompressInput`-encoded words in `dom`. -/
+@[expose] def validCompressWord (dom : CompressDomain Param CV Block) (n : ℕ) (d : Param)
+    (w : List Bool) : Bool :=
+  match (partialDecCompressInput decCV decBlock).decode w with
+  | some inp => dom.validInput n d inp
+  | none => false
 
 /-- BLAKE3 `treeRoot` lifted to canonical `encTreeQuery`-encoded words (`none` on empty chunks). -/
 @[expose] def blake3TreeRootWord (compress : Param → CompressInput CV Block → CV)
@@ -529,16 +575,19 @@ variable {Param CV Block : Type} [DecidableEq CV] [DecidableEq Block]
     if h : q.chunks ≠ [] then some (treeRoot (compress d) (pairCV d) q.key q.mode q.chunks h)
     else none
 
-/-- Validity test for multi-mode BLAKE3 `TreeQuery` words: canonical with non-empty chunks. -/
-@[expose] def validBlake3TreeWord (_ : ℕ) (_ : Param) (w : List Bool) : Bool :=
-  match (partialDecTreeQuery decCV decBlock).decode w with
-  | some q => !q.chunks.isEmpty | none => false
-
-/-- Validity test restricting `validBlake3TreeWord` to a fixed `(key d, mode)` pair. -/
-@[expose] def validBlake3FixedModeWord (key : Param → CV) (mode : Mode) (_ : ℕ) (d : Param)
+/-- Parameter-indexed validity test for multi-mode BLAKE3 `TreeQuery` words in `dom`. -/
+@[expose] def validBlake3TreeWord (dom : CompressDomain Param CV Block) (n : ℕ) (d : Param)
     (w : List Bool) : Bool :=
   match (partialDecTreeQuery decCV decBlock).decode w with
-  | some q => !q.chunks.isEmpty && decide (q.key = key d ∧ q.mode = mode) | none => false
+  | some q => dom.validQuery n d q
+  | none => false
+
+/-- Parameter-indexed validity test restricting `validBlake3TreeWord` to `(key d, mode)`. -/
+@[expose] def validBlake3FixedModeWord (dom : CompressDomain Param CV Block)
+    (key : Param → CV) (mode : Mode) (n : ℕ) (d : Param) (w : List Bool) : Bool :=
+  match (partialDecTreeQuery decCV decBlock).decode w with
+  | some q => dom.validQuery n d q && decide (q.key = key d ∧ q.mode = mode)
+  | none => false
 
 /-- Explicit collision-extraction map from two encoded `TreeQuery` words to encoded `CompressInput`
 words. -/
@@ -571,14 +620,15 @@ section KeyedWordDefs
 variable {CV Block : Type} [DecidableEq CV] [DecidableEq Block]
   (encCV : CV ↪ List Bool) {encBlock : Block ↪ List Bool} (decBlock : Decoder encBlock)
 
-/-- Validity predicate for single-mode keyed BLAKE3 (`Mode.keyedHash`): canonical non-empty chunk
-list. -/
+/-- Validity predicate for single-mode (`Mode.keyedHash`) externally-root-keyed wrapper queries:
+canonical non-empty chunk list. -/
 @[expose] def validBlake3KeyedWord (w : List Bool) : Bool :=
   match (partialDecChunks decBlock).decode w with
   | some cs => !cs.isEmpty | none => false
 
 /-- Map a canonical non-empty chunk list to the encoded root compression input
-`(treeRootOutput compressNonRoot pairCV keyInner .keyedHash cs hne).toRootInput 0`. -/
+`(treeRootOutput compressNonRoot pairCV keyInner .keyedHash cs hne).toRootInput 0` under a fixed
+public inner chaining value `keyInner`. -/
 @[expose] def blake3KeyedRootInputWord (compressNonRoot : CompressInput CV Block → CV)
     (pairCV : CV → CV → Block) (keyInner : CV) (w : List Bool) : List Bool :=
   match (partialDecChunks decBlock).decode w with
@@ -587,8 +637,8 @@ list. -/
     | some o => encCompressInput CV Block encCV encBlock (o.toRootInput 0) | none => []
   | none => []
 
-/-- Extract encoded non-root `compressNonRoot`-collision words from two colliding keyed-hash chunk
-lists. -/
+/-- Extract encoded non-root `compressNonRoot`-collision words from two colliding chunk lists under
+a fixed public inner chaining value `keyInner`. -/
 @[expose] def extractBlake3KeyedSubtreeWord (compressNonRoot : CompressInput CV Block → CV)
     (pairCV : CV → CV → Block) (keyInner : CV) (w₁ w₂ : List Bool) : List Bool × List Bool :=
   match (partialDecChunks decBlock).decode w₁, (partialDecChunks decBlock).decode w₂ with
@@ -600,13 +650,15 @@ lists. -/
     | none => ([], [])
   | _, _ => ([], [])
 
-/-- Validity predicate for multi-mode BLAKE3 flag-separation queries (`ModeQuery`, non-empty). -/
+/-- Validity predicate for multi-mode externally-root-keyed flag-separation queries (`ModeQuery`,
+non-empty). -/
 @[expose] def validBlake3MultiModeWord (w : List Bool) : Bool :=
   match (partialDecModeQuery decBlock).decode w with
   | some q => !q.chunks.isEmpty | none => false
 
 /-- Map a canonical `ModeQuery` to its encoded root compression input
-`(treeRootOutput compressNonRoot pairCV keyInner q.mode q.chunks hne).toRootInput 0`. -/
+`(treeRootOutput compressNonRoot pairCV keyInner q.mode q.chunks hne).toRootInput 0` under a fixed
+public inner chaining value `keyInner`. -/
 @[expose] def blake3MultiModeRootInputWord (compressNonRoot : CompressInput CV Block → CV)
     (pairCV : CV → CV → Block) (keyInner : CV) (w : List Bool) : List Bool :=
   match (partialDecModeQuery decBlock).decode w with
@@ -615,8 +667,8 @@ lists. -/
     | some o => encCompressInput CV Block encCV encBlock (o.toRootInput 0) | none => []
   | none => []
 
-/-- Extract encoded non-root `compressNonRoot`-collision words from two colliding `ModeQuery`
-words. -/
+/-- Extract encoded non-root `compressNonRoot`-collision words from two colliding `ModeQuery` words
+under a fixed public inner chaining value `keyInner`. -/
 @[expose] def extractBlake3MultiModeSubtreeWord (compressNonRoot : CompressInput CV Block → CV)
     (pairCV : CV → CV → Block) (keyInner : CV) (w₁ w₂ : List Bool) : List Bool × List Bool :=
   match (partialDecModeQuery decBlock).decode w₁, (partialDecModeQuery decBlock).decode w₂ with

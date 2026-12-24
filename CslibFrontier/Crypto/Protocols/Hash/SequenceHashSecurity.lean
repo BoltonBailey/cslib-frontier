@@ -29,14 +29,17 @@ Probabilistic security games and uniform PPT reductions for [C2SPSequenceHash] (
    canonical encodings (`PartialDecoder`) with an arbitrary `setup : ℕ → PMF Param` (omitting
    optional short-hash warnings and hash-specific aggregate input-length caps), proving zero-loss
    bounds, strict-PPT certificates, and asymptotic `CollisionResistantForOn` transfers.
-2. **Game 2 — `SequenceMAC` PRF & `EUF-CMA` MAC (concrete reduction bounds):** models `SequenceMAC`
+2. **Game 2 - `SequenceMAC` PRF & `EUF-CMA` MAC (concrete reduction bounds):** models `SequenceMAC`
    in the two-key NMAC / deterministic hash-then-PRF setting where `(HInner, keyInner)` computes
    `sequenceMACOuterBody` (enforcing the mandatory `32 ≤ keyInner.length` key-length check of
    [C2SPSequenceHash]) and an independent uniform outer key evaluates `outerF` into `[Fintype
-   Digest]` (matching `sequenceMAC` identically on the diagonal `keyOuter = keyInner`, with strict
-   inner-vs-outer disjointness via `innerInput_ne_outerInput`; collapsing to one key without a
-   related-key/KDF PRF assumption is outside scope). Proves concrete fixed-instance bounds
-   `prfAdvantage_sequenceMAC_le` (outer PRF + inner CRHF),
+   Digest]` strictly on canonical fixed-length `SequenceMAC` outer-hash bodies
+   (`validOuterBodyWord b L`: exact byte length `outerBodyLen b L` and leading
+   `"SEQHSH_O" || EncodeMSBF(F_SEQMAC)` prefix, preventing Merkle-Damgard length-extension
+   distinguishers against `outerF`; matching `sequenceMAC` identically on the diagonal
+   `keyOuter = keyInner`, with strict inner-vs-outer disjointness via `innerInput_ne_outerInput`;
+   collapsing to one key without a related-key/KDF PRF assumption is outside scope). Proves
+   concrete fixed-instance bounds `prfAdvantage_sequenceMAC_le` (outer PRF + inner CRHF),
    `succProbability_sequenceMACEufCmaGame_le` (PRF + `1 / Fintype.card Digest`), and their
    end-to-end composition, with uniform PPT/oracle-PPT certificates and checked game-evaluation /
    negative attack witnesses on `BitString 4`.
@@ -379,24 +382,113 @@ theorem extractSequenceMACInnerCollision_spec {H : HashSpec}
     (encByteList p.1, encByteList p.2)
   | _, _ => ([], [])
 
+/-- Fixed byte length of every `sequenceMACOuterBody` for block size `b` and digest length `L`:
+`len(HeaderO) + b + 16 + 16 + L`. -/
+@[expose] def outerBodyLen (b L : ℕ) : ℕ :=
+  (pad b (List.replicate 56 0)).length + b + 32 + L
+
+/-- Fixed 24-byte prefix `"SEQHSH_O" || EncodeMSBF(F_SEQMAC)` of every `SequenceMAC` outer
+hash body. -/
+@[expose] def seqMACOuterPrefix : List Byte :=
+  headerOPrefix ++ List.replicate 15 0x00 ++ [0x01]
+
+/-- Validity predicate for canonical `encByteList`-encoded `SequenceMAC` outer-hash bodies:
+exact byte length `outerBodyLen b L` and leading `seqMACOuterPrefix`. -/
+@[expose] def validOuterBodyWord (b L : ℕ) (w : List Bool) : Bool :=
+  match partialDecByteList.decode w with
+  | some bs => decide (bs.length = outerBodyLen b L ∧ bs.take 24 = seqMACOuterPrefix)
+  | none => false
+
+/-- Every `sequenceMACOuterBody` output under fixed-length `H` (`H.digestLen ≤ H.blockSize`) has
+exact byte length `outerBodyLen H.blockSize H.digestLen` and leading `seqMACOuterPrefix`. -/
+theorem sequenceMACOuterBody_length_and_prefix {H : HashSpec}
+    (hHlen : ∀ x, (H.hash x).length = H.digestLen) (hLb : H.digestLen ≤ H.blockSize)
+    {keyInner : List Byte} {q : CustomItems} {body : List Byte}
+    (h : sequenceMACOuterBody H keyInner q = some body) :
+    body.length = outerBodyLen H.blockSize H.digestLen ∧
+      body.take 24 = seqMACOuterPrefix := by
+  have hnotlt : ¬ keyInner.length < 32 := fun hlt => by simp [sequenceMACOuterBody, hlt] at h
+  simp only [sequenceMACOuterBody, hnotlt, ↓reduceIte, outerBody, headerO, Bind.bind, Option.bind,
+    Pure.pure] at h
+  have hf1 : i2osp 16 FunctionIndicator.seqMAC.code = some (List.replicate 15 0x00 ++ [0x01]) := by
+    decide
+  rw [hf1] at h
+  cases hs : i2osp 16 q.custom.length with
+  | none => simp [hs] at h
+  | some sBytes =>
+    cases hk : i2osp 16 keyInner.length with
+    | none => simp [hs, hk] at h
+    | some kBytes =>
+      cases hn : i2osp 16 q.items.length with
+      | none => simp [hs, hk, hn] at h
+      | some nBytes =>
+        cases hl : i2osp 16 H.digestLen with
+        | none => simp [hs, hk, hn, hl] at h
+        | some lBytes =>
+          cases hi : innerInput H keyInner .seqMAC q.items with
+          | none => simp [hs, hk, hn, hl, hi] at h
+          | some inn =>
+            simp only [hs, hk, hn, hl, hi, Option.some.injEq] at h
+            subst h
+            let raw := headerOPrefix ++ (List.replicate 15 0x00 ++ [0x01]) ++ sBytes ++ kBytes
+            have hrawLen : raw.length = 56 := by
+              simp only [raw, headerOPrefix, List.length_append, List.length_cons, List.length_nil,
+                List.length_replicate, i2osp_length hs, i2osp_length hk]
+            have hhdrLen : (pad H.blockSize raw).length =
+                (pad H.blockSize (List.replicate 56 0)).length :=
+              pad_length_eq_of_length_eq (by simp [hrawLen])
+            have hderLen : (deriveBlock H.hash H.blockSize 0x00 q.custom).length = H.blockSize :=
+              deriveBlock_length 0x00 q.custom fun _ => (hHlen _).le.trans hLb
+            have hpad56 : 56 ≤ (pad H.blockSize raw).length := by
+              have := congrArg List.length (take_pad H.blockSize raw)
+              simp only [List.length_take, hrawLen] at this
+              omega
+            refine ⟨?_, ?_⟩
+            · simp only [outerBodyLen, List.length_append, hhdrLen, hderLen, i2osp_length hn,
+                i2osp_length hl, hHlen, raw]
+            · have h24 : (pad H.blockSize raw).take 24 = seqMACOuterPrefix := by
+                have hcomp : ((pad H.blockSize raw).take raw.length).take 24 =
+                    (pad H.blockSize raw).take 24 := by rw [List.take_take, hrawLen]; rfl
+                rw [← hcomp, take_pad]
+                have hpreLen : seqMACOuterPrefix.length = 24 := by decide
+                have hrawEq : raw = seqMACOuterPrefix ++ (sBytes ++ kBytes) := by
+                  simp only [raw, seqMACOuterPrefix, List.append_assoc]
+                rw [hrawEq, List.take_append_of_le_length (by omega), ← hpreLen, List.take_length]
+              simpa only [raw, List.append_assoc] using
+                (List.take_append_of_le_length (l₁ := pad H.blockSize raw)
+                  (l₂ := deriveBlock H.hash H.blockSize 0x00 q.custom ++
+                    (nBytes ++ (lBytes ++ H.hash inn))) (by omega)).trans h24
+
 section SequenceMACGames
 
 variable {OuterKey Digest : Type} [Fintype OuterKey] [Nonempty OuterKey]
   [Fintype Digest] [Nonempty Digest]
 
-/-- Real PRF experiment for `outerF : OuterKey → List Byte → Digest` on `encByteList` words. -/
-noncomputable abbrev outerPRFRealGame (outerF : OuterKey → List Byte → Digest)
+/-- Real PRF experiment for `outerF : OuterKey → List Byte → Digest` restricted to canonical
+`SequenceMAC` outer-hash bodies (`validOuterBodyWord b L`). -/
+noncomputable abbrev outerPRFRealGame (b L : ℕ) (outerF : OuterKey → List Byte → Digest)
     (encDigest : Digest ↪ List Bool) (A : FunctionOracleComp Unit Bool) : ProbComp Bool :=
-  wordPRFRealGame (fun k w => (partialDecByteList.decode w).map (outerF k)) encDigest A
-/-- Ideal PRF experiment on canonical `encByteList` words returning lazy uniform `Digest` values. -/
-noncomputable abbrev outerPRFIdealGame (encDigest : Digest ↪ List Bool)
+  wordPRFRealGame (fun k w =>
+    match partialDecByteList.decode w with
+    | some bs =>
+      if bs.length = outerBodyLen b L ∧ bs.take 24 = seqMACOuterPrefix then some (outerF k bs)
+      else none
+    | none => none) encDigest A
+/-- Ideal PRF experiment on canonical `SequenceMAC` outer-hash bodies (`validOuterBodyWord b L`)
+returning lazy uniform `Digest` values. -/
+noncomputable abbrev outerPRFIdealGame (b L : ℕ) (encDigest : Digest ↪ List Bool)
     (A : FunctionOracleComp Unit Bool) : ProbComp Bool :=
-  wordPRFIdealGame validBytesWord encDigest A
-/-- PRF distinguishing advantage of `A` against the outer keyed function `outerF`. -/
-noncomputable abbrev outerPRFAdvantage (outerF : OuterKey → List Byte → Digest)
+  wordPRFIdealGame (validOuterBodyWord b L) encDigest A
+/-- PRF distinguishing advantage of `A` against the outer keyed function `outerF` on
+`validOuterBodyWord b L`. -/
+noncomputable abbrev outerPRFAdvantage (b L : ℕ) (outerF : OuterKey → List Byte → Digest)
     (encDigest : Digest ↪ List Bool) (A : FunctionOracleComp Unit Bool) : ℝ≥0 :=
-  wordPRFAdvantage (fun k w => (partialDecByteList.decode w).map (outerF k)) validBytesWord
-    encDigest A
+  wordPRFAdvantage (fun k w =>
+    match partialDecByteList.decode w with
+    | some bs =>
+      if bs.length = outerBodyLen b L ∧ bs.take 24 = seqMACOuterPrefix then some (outerF k bs)
+      else none
+    | none => none) (validOuterBodyWord b L) encDigest A
 /-- Real PRF experiment for `SequenceMAC` (inner hash composed with uniform outer PRF key). -/
 noncomputable abbrev sequenceMACPRFRealGame (HInner : HashSpec) (keyInner : List Byte)
     (outerF : OuterKey → List Byte → Digest) (encDigest : Digest ↪ List Bool)
@@ -561,32 +653,45 @@ variable {OuterKey Digest : Type} [Fintype OuterKey] [Nonempty OuterKey]
   (outerF : OuterKey → List Byte → Digest) (encDigest : Digest ↪ List Bool)
 
 /-- **Hash-then-PRF Security Reduction for `SequenceMAC`**: bounds `sequenceMACPRFAdvantage` by
-`outerPRFAdvantage` of `sequenceMACToOuterPRFAdversary` (Hop 1) plus the `HInner`-collision
-probability of `sequenceMACInnerCollisionFinder` in `underlyingCollisionGame` (Hop 2). -/
+`outerPRFAdvantage` on `validOuterBodyWord HInner.blockSize HInner.digestLen` of
+`sequenceMACToOuterPRFAdversary` (Hop 1) plus the `HInner`-collision probability of
+`sequenceMACInnerCollisionFinder` in `underlyingCollisionGame` (Hop 2). -/
 theorem prfAdvantage_sequenceMAC_le
     (hHlen : ∀ x, (HInner.hash x).length = HInner.digestLen)
     (hLb : HInner.digestLen ≤ HInner.blockSize)
     {replyCap : ℕ} (hcap : ∀ d : Digest, (encDigest d).length ≤ replyCap)
     (A : FunctionOracleComp Unit Bool) :
     sequenceMACPRFAdvantage HInner keyInner outerF encDigest A ≤
-      outerPRFAdvantage outerF encDigest
+      outerPRFAdvantage HInner.blockSize HInner.digestLen outerF encDigest
         (sequenceMACToOuterPRFAdversary HInner keyInner replyCap A) +
       Game.succProbability (underlyingCollisionGame (fun _ => PMF.pure ()) (fun _ => HInner)
         (fun _ _ => sequenceMACInnerCollisionFinder HInner keyInner encDigest A) 0) := by
   refine prfAdvantage_wordHashThenPRF_le
     (fun k w => ((partialDecCustomItems.decode w).bind
       (sequenceMACOuterBody HInner keyInner)).map (outerF k))
-    (fun k w => (partialDecByteList.decode w).map (outerF k))
-    (validSequenceMACBodyWord HInner keyInner) validBytesWord
+    (fun k w => match partialDecByteList.decode w with
+      | some bs =>
+        if bs.length = outerBodyLen HInner.blockSize HInner.digestLen ∧
+            bs.take 24 = seqMACOuterPrefix then some (outerF k bs) else none
+      | none => none)
+    (validSequenceMACBodyWord HInner keyInner)
+    (validOuterBodyWord HInner.blockSize HInner.digestLen)
     (sequenceMACBodyWord HInner keyInner)
     (underlyingHashWord fun _ => HInner) (fun _ _ w => validBytesWord w)
     (extractMACInnerPairWord HInner keyInner) encDigest ?_ ?_ hcap ?_ A
   · intro w hv
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hv
-    simp [sequenceMACBodyWord, hb, validBytesWord]
+    obtain ⟨_, _, hmb⟩ := Option.bind_eq_some_iff.mp hb
+    have hspec := sequenceMACOuterBody_length_and_prefix hHlen hLb hmb
+    simp [sequenceMACBodyWord, hb, validOuterBodyWord, hspec.1, hspec.2]
   · intro k w
     unfold validSequenceMACBodyWord sequenceMACBodyWord
-    cases h : (partialDecCustomItems.decode w).bind (sequenceMACOuterBody HInner keyInner) <;> simp
+    cases h : (partialDecCustomItems.decode w).bind (sequenceMACOuterBody HInner keyInner) with
+    | none => simp
+    | some b =>
+      obtain ⟨_, _, hmb⟩ := Option.bind_eq_some_iff.mp h
+      have hspec := sequenceMACOuterBody_length_and_prefix hHlen hLb hmb
+      simp [hspec.1, hspec.2]
   · intro w₁ w₂ hv₁ hv₂ hwne hbe
     obtain ⟨b₁, hb₁⟩ := Option.isSome_iff_exists.mp hv₁
     obtain ⟨b₂, hb₂⟩ := Option.isSome_iff_exists.mp hv₂
@@ -644,7 +749,7 @@ theorem succProbability_sequenceMACEufCmaGame_le_outerPRF_add_crhf
     let D := sequenceMACForgerToPRFDistinguisher HInner keyInner replyCap forger
     Game.succProbability (ProbComp.eval
       (sequenceMACEufCmaGame HInner keyInner outerF encDigest forger)) ≤
-      outerPRFAdvantage outerF encDigest
+      outerPRFAdvantage HInner.blockSize HInner.digestLen outerF encDigest
         (sequenceMACToOuterPRFAdversary HInner keyInner replyCap D) +
       Game.succProbability (underlyingCollisionGame (fun _ => PMF.pure ()) (fun _ => HInner)
         (fun _ _ => sequenceMACInnerCollisionFinder HInner keyInner encDigest D) 0) +
@@ -754,5 +859,61 @@ private example :
   have hcard : Fintype.card (BitString 4) = 16 := by simp [Fintype.card_pi]
   rw [hcard]
   exact tsub_eq_of_eq_add (by norm_num)
+
+private example :
+    let shaShape : HashSpec := ⟨fun _ => List.replicate 32 0xab, 64, 32⟩
+    let outerF : Unit → List Byte → BitString 4 := fun _ _ _ => false
+    let askEmpty (w : List Bool) : FunctionOracleComp Unit Bool :=
+      ProbOracleComp.query ((), w) >>= fun r => pure (decide (r = []))
+    outerBodyLen 64 32 = 192 ∧
+      (∃ body, sequenceMACOuterBody shaShape (List.replicate 32 7) ⟨[], [[0x01]]⟩ = some body ∧
+        body.length = 192 ∧
+        validOuterBodyWord 64 32 (encByteList body) = true ∧
+        validOuterBodyWord 64 32 (encByteList (List.replicate 192 0)) = false ∧
+        ∀ bs ∈ [[], body ++ List.replicate 65 0],
+          validOuterBodyWord 64 32 (encByteList bs) = false ∧
+          ProbComp.eval (outerPRFRealGame 64 32 outerF (encBitString 4)
+            (askEmpty (encByteList bs))) = PMF.pure true ∧
+          ProbComp.eval (outerPRFIdealGame 64 32 (encBitString 4)
+            (askEmpty (encByteList bs))) = PMF.pure true) := by
+  intro shaShape outerF askEmpty
+  have hlen192 : outerBodyLen 64 32 = 192 := by decide
+  obtain ⟨body, hb⟩ := Option.isSome_iff_exists.mp
+    (show (sequenceMACOuterBody shaShape (List.replicate 32 7) ⟨[], [[0x01]]⟩).isSome = true by
+      decide)
+  obtain ⟨hblen, hbpre⟩ := sequenceMACOuterBody_length_and_prefix (H := shaShape)
+    (fun _ => List.length_replicate) (by decide) hb
+  have hblen192 : body.length = 192 := hblen.trans hlen192
+  have hacc : validOuterBodyWord 64 32 (encByteList body) = true := by
+    simp only [validOuterBodyWord, PartialDecoder.decode_enc, hblen192, hlen192, hbpre, and_self,
+      decide_true]
+  have hrejPre : validOuterBodyWord 64 32 (encByteList (List.replicate 192 0)) = false := by
+    have hne : (List.replicate 192 (0 : Byte)).take 24 ≠ seqMACOuterPrefix := by
+      rw [List.take_replicate]; decide
+    simp only [validOuterBodyWord, PartialDecoder.decode_enc, hne, and_false, decide_false]
+  have hrej {bs : List Byte} (hbad : bs.length ≠ outerBodyLen 64 32) :
+      validOuterBodyWord 64 32 (encByteList bs) = false ∧
+      ProbComp.eval (outerPRFRealGame 64 32 outerF (encBitString 4)
+        (askEmpty (encByteList bs))) = PMF.pure true ∧
+      ProbComp.eval (outerPRFIdealGame 64 32 (encBitString 4)
+        (askEmpty (encByteList bs))) = PMF.pure true := by
+    have hnot : ¬ (bs.length = outerBodyLen 64 32 ∧ bs.take 24 = seqMACOuterPrefix) :=
+      fun h => hbad h.1
+    have hvf : validOuterBodyWord 64 32 (encByteList bs) = false := by
+      simp only [validOuterBodyWord, PartialDecoder.decode_enc, decide_eq_false_iff_not]; exact hnot
+    refine ⟨hvf, ?_, ?_⟩
+    · simp only [outerPRFRealGame, wordPRFRealGame, askEmpty, PartialDecoder.decode_enc, hnot,
+        ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_run,
+        OracleComp.interpret_bind, ProbOracleComp.interpret_query, OracleComp.interpret_pure,
+        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, decide_true, PMF.pure_bind, PMF.bind_const]
+    · simp only [outerPRFIdealGame, wordPRFIdealGame, askEmpty, ProbComp.eval_map,
+        ProbOracleComp.eval_runState, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+        ProbOracleComp.runWith_pure, cachedSamplerOracle, hvf, Bool.false_eq_true, ↓reduceIte,
+        ProbComp.eval_pure, PMF.pure_bind, decide_true, PMF.pure_map]
+  refine ⟨hlen192, body, hb, hblen192, hacc, hrejPre, fun bs hbs => ?_⟩
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hbs
+  rcases hbs with rfl | rfl
+  · exact hrej (by simp [hlen192])
+  · exact hrej (by simp [hlen192, hblen192])
 
 end Cslib.Crypto.Protocols.Hash.SequenceHash

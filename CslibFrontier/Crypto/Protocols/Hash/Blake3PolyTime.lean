@@ -19,8 +19,18 @@ import CslibFrontier.Tactic.PolyTime
 # Polynomial-Time Certificates for BLAKE3 Tree Mode
 
 Uniform `ComputableInPolyTime` certificates for BLAKE3 tree-mode evaluation (`chunkOutput`,
-`chunkTrace`, `treeRootOutputOpt`, `subtreeOutputOpt`) over structured query records and the
-canonical encodings in `Blake3Encoding`.
+`chunkTrace`, `mergeWhileEven`, `finalizeStack`, `treeRootOutputOpt`, `subtreeOutputOpt`) over
+structured query records and the canonical encodings in `Blake3Encoding`.
+
+*Encoding convention (unary numeric fields):* `encChunkEvalReq`, `encChunkTraceReq`,
+`encSubtreeEvalReq`, `encMergeReq`, `encFinalizeReq`, and `encOutput` encode the numeric fields
+`idx`, `base`, `total`, `counter`, and `blockLen` in unary (`encUnary`). Consequently, the five
+standalone certificates `computableInPolyTime_chunkOutput`, `computableInPolyTime_chunkTrace`,
+`computableInPolyTime_mergeWhileEven`, `computableInPolyTime_finalizeStack`, and
+`computableInPolyTime_subtreeOutputOpt` certify pseudo-polynomial time in those numeric values
+(polynomial in unary `idx`/`base`/`total`/`counter`, not in their binary bit-lengths). In contrast,
+`computableInPolyTime_treeRootOutputOpt` starts at chunk offset `0`, so all internal chunk counters
+are bounded by the dense `chunks` list length (with `blockLen` encoded in unary per block).
 
 ## References
 
@@ -84,7 +94,8 @@ structure ChunkEvalReq (Param CV Block : Type) where
   /-- Chunk to evaluate. -/
   chunk : Chunk Block
 
-/-- Structure encoding of `ChunkEvalReq`. -/
+/-- Structure encoding of `ChunkEvalReq` with unary chunk index `idx` (and unary `blockLen` per
+block). -/
 enc_structure encChunkEvalReq (Param : Type) (CV : Type) (Block : Type)
     (encParam : Param ↪ List Bool) (encCV : CV ↪ List Bool) (encBlock : Block ↪ List Bool) :
     ChunkEvalReq Param CV Block where
@@ -105,7 +116,8 @@ structure ChunkTraceReq (Param CV Block : Type) where
   /-- Chunk to trace. -/
   chunk : Chunk Block
 
-/-- Structure encoding of `ChunkTraceReq`. -/
+/-- Structure encoding of `ChunkTraceReq` with unary chunk index `idx` (and unary `blockLen` per
+block). -/
 enc_structure encChunkTraceReq (Param : Type) (CV : Type) (Block : Type)
     (encParam : Param ↪ List Bool) (encCV : CV ↪ List Bool) (encBlock : Block ↪ List Bool) :
     ChunkTraceReq Param CV Block where
@@ -123,7 +135,7 @@ structure TreeEvalReq (Param CV Block : Type) where
   /-- Sequence of chunks. -/
   chunks : List (Chunk Block)
 
-/-- Structure encoding of `TreeEvalReq`. -/
+/-- Structure encoding of `TreeEvalReq` (with unary `blockLen` per block). -/
 enc_structure encTreeEvalReq (Param : Type) (CV : Type) (Block : Type)
     (encParam : Param ↪ List Bool) (encCV : CV ↪ List Bool) (encBlock : Block ↪ List Bool) :
     TreeEvalReq Param CV Block where
@@ -142,7 +154,8 @@ structure SubtreeEvalReq (Param CV Block : Type) where
   /-- Sequence of chunks. -/
   chunks : List (Chunk Block)
 
-/-- Structure encoding of `SubtreeEvalReq`. -/
+/-- Structure encoding of `SubtreeEvalReq` with unary starting chunk offset `base` (and unary
+`blockLen` per block). -/
 enc_structure encSubtreeEvalReq (Param : Type) (CV : Type) (Block : Type)
     (encParam : Param ↪ List Bool) (encCV : CV ↪ List Bool) (encBlock : Block ↪ List Bool) :
     SubtreeEvalReq Param CV Block where
@@ -163,7 +176,7 @@ structure MergeReq (Param CV : Type) where
   /-- Active subtree CV stack (most recent subtree first). -/
   stack : List CV
 
-/-- Structure encoding of `MergeReq`. -/
+/-- Structure encoding of `MergeReq` with unary completed chunk count `total`. -/
 enc_structure encMergeReq (Param : Type) (CV : Type) (encParam : Param ↪ List Bool)
     (encCV : CV ↪ List Bool) : MergeReq Param CV where
   param : encParam, key : encCV, mode : encMode, total : encUnary, cv : encCV,
@@ -182,7 +195,8 @@ structure FinalizeReq (Param CV Block : Type) where
   /-- Remaining left-subtree CV stack to fold into parent nodes. -/
   stack : List CV
 
-/-- Structure encoding of `FinalizeReq`. -/
+/-- Structure encoding of `FinalizeReq` with unary `counter` and `blockLen` in `out`
+(`encOutput`). -/
 enc_structure encFinalizeReq (Param : Type) (CV : Type) (Block : Type)
     (encParam : Param ↪ List Bool) (encCV : CV ↪ List Bool) (encBlock : Block ↪ List Bool) :
     FinalizeReq Param CV Block where
@@ -581,7 +595,8 @@ private theorem chunkOutput_foldl_poly :
       enc_len [encChunkAcc_apply, encChunkAccFields]).of_enc_eq fun r => by
     cases r.chunk.rest <;> rfl
 
-/-- Polynomial-time certificate for `chunkOutput`. -/
+/-- Pseudo-polynomial-time certificate for `chunkOutput` with unary chunk index `idx` (and unary
+`blockLen`/`counter` in input and `encOutput`). -/
 theorem computableInPolyTime_chunkOutput :
     ComputableInPolyTime
       (fun r : ChunkEvalReq Param CV Block =>
@@ -708,7 +723,8 @@ private theorem chunkTrace_foldl_poly :
       enc_len [encTraceAcc_apply, encTraceAccFields]).1).of_enc_eq fun r => by
     cases r.chunk.rest <;> rfl
 
-/-- Polynomial-time certificate for `chunkTrace`. -/
+/-- Pseudo-polynomial-time certificate for `chunkTrace` with unary chunk index `idx` (and unary
+`blockLen`/`counter` in input and trace entries). -/
 theorem computableInPolyTime_chunkTrace :
     ComputableInPolyTime
       (fun r : ChunkTraceReq Param CV Block =>
@@ -767,7 +783,8 @@ private theorem computableInPolyTime_mergeStep :
   option_match_to_elim
   polytime
 
-/-- Polynomial-time certificate for `Blake3Tree.mergeWhileEven`. -/
+/-- Pseudo-polynomial-time certificate for `Blake3Tree.mergeWhileEven` with unary chunk count
+`total` (polynomial in unary `total`, not `log total`). -/
 theorem computableInPolyTime_mergeWhileEven :
     ComputableInPolyTime
       (fun r : MergeReq Param CV =>
@@ -808,7 +825,8 @@ theorem computableInPolyTime_mergeWhileEven :
       (encMergeState CV encCV) (encList encCV)).comp hfold).of_enc_eq fun r =>
     congrArg (encList encCV) (mergeWhileEven_eq_foldl _ _ r.key r.mode _ r.total r.cv _ le_rfl).symm
 
-/-- Polynomial-time certificate for `Blake3Tree.finalizeStack`. -/
+/-- Pseudo-polynomial-time certificate for `Blake3Tree.finalizeStack` with unary `counter` and
+`blockLen` in `out` (`encOutput`). -/
 theorem computableInPolyTime_finalizeStack :
     ComputableInPolyTime
       (fun r : FinalizeReq Param CV Block =>
@@ -943,7 +961,8 @@ private theorem streamLoop_fold_poly :
       have : s1 ≤ (encNe r).length := h1 ▸ hpreLen
       enc_len [encStreamState_apply, encStreamStateFields]).1
 
-/-- Polynomial-time certificate for `treeRootOutputOpt`. -/
+/-- Polynomial-time certificate for `treeRootOutputOpt` (starts at chunk index `0`, so internal
+chunk counters are bounded by `chunks.length`; `blockLen` per block is encoded in unary). -/
 theorem computableInPolyTime_treeRootOutputOpt :
     ComputableInPolyTime
       (fun r : TreeEvalReq Param CV Block =>
@@ -986,7 +1005,8 @@ private theorem computableInPolyTime_shiftCompress :
   unfold shiftCompress
   polytime
 
-/-- Polynomial-time certificate for `subtreeOutputOpt` at arbitrary chunk index offset `base`. -/
+/-- Pseudo-polynomial-time certificate for `subtreeOutputOpt` at unary-encoded chunk index offset
+`base` (polynomial in unary `base`, not `log base`). -/
 theorem computableInPolyTime_subtreeOutputOpt :
     ComputableInPolyTime
       (fun r : SubtreeEvalReq Param CV Block =>
@@ -1045,5 +1065,21 @@ theorem computableInPolyTime_subtreeOutputOpt :
             (List.cons_ne_nil _ _) (by simp)))
 
 end WithCompress
+
+-- Witness: `encSubtreeEvalReq` and `encMergeReq` scale linearly in unary `base`/`total`, while
+-- `treeRootOutputOpt` starts at chunk counter `0` without an external offset.
+private example :
+    let c0 : Chunk Unit := ⟨⟨(), 0⟩, []⟩
+    let s0 : SubtreeEvalReq Unit Unit Unit := ⟨(), (), .hash, 0, [c0]⟩
+    let s8 : SubtreeEvalReq Unit Unit Unit := ⟨(), (), .hash, 8, [c0]⟩
+    let m0 : MergeReq Unit Unit := ⟨(), (), .hash, 0, (), [()]⟩
+    let m8 : MergeReq Unit Unit := ⟨(), (), .hash, 8, (), [()]⟩
+    (encSubtreeEvalReq Unit Unit Unit encUnit encUnit encUnit s0).length + 8 ≤
+      (encSubtreeEvalReq Unit Unit Unit encUnit encUnit encUnit s8).length ∧
+    (encMergeReq Unit Unit encUnit encUnit m0).length + 8 ≤
+      (encMergeReq Unit Unit encUnit encUnit m8).length ∧
+    (treeRootOutputOpt (fun _ => ()) (fun _ _ => ()) () .hash [c0]).map Output.counter =
+      some 0 := by
+  decide
 
 end Cslib.Crypto.Protocols.Hash.Blake3

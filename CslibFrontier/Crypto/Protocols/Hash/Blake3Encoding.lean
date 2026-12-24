@@ -78,7 +78,7 @@ enc_structure encBlockInput (Block : Type) (encBlock : Block ↪ List Bool) :
     BlockInput Block where
   block : encBlock, blockLen : encUnary
 
-/-- Structure encoding of `Chunk Block`. -/
+/-- Structure encoding of `Chunk Block` (unary `blockLen` per block). -/
 enc_structure encChunk (Block : Type) (encBlock : Block ↪ List Bool) : Chunk Block where
   first : (encBlockInput Block encBlock), rest : (encList (encBlockInput Block encBlock))
 
@@ -87,17 +87,17 @@ enc_structure encCompressInput (CV : Type) (Block : Type) (encCV : CV ↪ List B
     (encBlock : Block ↪ List Bool) : CompressInput CV Block where
   cv : encCV, block : encBlock, counter : encUnary, blockLen : encUnary, flags : (encBitVec 32)
 
-/-- Structure encoding of `Output CV Block`. -/
+/-- Structure encoding of `Output CV Block` (unary `counter` and `blockLen`). -/
 enc_structure encOutput (CV : Type) (Block : Type) (encCV : CV ↪ List Bool)
     (encBlock : Block ↪ List Bool) : Output CV Block where
   inputCV : encCV, block : encBlock, counter : encUnary, blockLen : encUnary, flags : (encBitVec 32)
 
-/-- Structure encoding of `TreeQuery CV Block`. -/
+/-- Structure encoding of `TreeQuery CV Block` (unary `blockLen` per block). -/
 enc_structure encTreeQuery (CV : Type) (Block : Type) (encCV : CV ↪ List Bool)
     (encBlock : Block ↪ List Bool) : TreeQuery CV Block where
   key : encCV, mode : encMode, chunks : (encList (encChunk Block encBlock))
 
-/-- Structure encoding of `ModeQuery Block`. -/
+/-- Structure encoding of `ModeQuery Block` (unary `blockLen` per block). -/
 enc_structure encModeQuery (Block : Type) (encBlock : Block ↪ List Bool) :
     ModeQuery Block where
   mode : encMode, chunks : (encList (encChunk Block encBlock))
