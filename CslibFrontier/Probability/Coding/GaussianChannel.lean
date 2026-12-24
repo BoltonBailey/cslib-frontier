@@ -88,6 +88,8 @@ factors.
 
 * `Cslib.Probability.GaussianChannel.jointLaw_const`: for inputs that depend neither on the message
   nor on the outputs, the outputs are independent Gaussians with these means.
+* `Cslib.Probability.GaussianChannel.jointLaw_eq_map`: without feedback, the outputs are the inputs
+  plus independent noise.
 * `Cslib.Probability.GaussianChannel.measureReal_jointLaw_mul_log_le`: the converse in Fano's form.
 * `Cslib.Probability.GaussianChannel.measureReal_jointLaw_le_sqrt`: the exponential bound.
 * `Cslib.Probability.GaussianChannel.measureReal_jointLaw_mul_log_le_sum`,
@@ -201,6 +203,40 @@ theorem jointLaw_const (x : ℕ → ℝ) : ∀ n, jointLaw π v (fun i _ _ => x 
     simp only [Fin.val_castSucc, Fin.val_last]
     rw [← jointLaw_const x n, hg, Measure.map_map measurable_append (by fun_prop), jointLaw]
     rfl
+
+/-- **A channel without feedback.** If the inputs `x i m` depend on the message only, the joint law
+is the law of `(m, x · m + z)` for a message `m` with law `π` and independent noise samples `z i`
+with law `𝓝(0, v)`. -/
+theorem jointLaw_eq_map {x : ℕ → α → ℝ} : ∀ {n : ℕ}, (∀ i < n, Measurable (x i)) →
+    jointLaw π v (fun i m _ => x i m) n =
+      (π.prod (Measure.pi fun _ : Fin n => gaussianReal 0 v)).map
+        fun p => (p.1, fun i : Fin n => x i p.1 + p.2 i)
+  | 0, _ => by
+    rw [jointLaw_zero fun _ => gaussianReal 0 v]
+    refine Measure.map_id.symm.trans (congrArg (Measure.map · _) ?_)
+    funext p
+    exact Prod.ext rfl (Subsingleton.elim _ _)
+  | n + 1, hx => by
+    have hm {k : ℕ} (hk : k ≤ n + 1) : Measurable fun p : α × (Fin k → ℝ) =>
+        (p.1, fun i : Fin k => x i p.1 + p.2 i) :=
+      measurable_fst.prodMk (measurable_pi_iff.2 fun i =>
+        ((hx i (i.isLt.trans_le hk)).comp measurable_fst).add
+          ((measurable_pi_apply i).comp measurable_snd))
+    have h := Measure.map_prod_map (π.prod (Measure.pi fun _ : Fin n => gaussianReal 0 v))
+      (gaussianReal 0 v) (hm n.le_succ) measurable_id
+    rw [Measure.map_id] at h
+    have ha : Measurable fun p : (α × (Fin n → ℝ)) × ℝ =>
+        (p.1.1, (Fin.snoc (α := fun _ => ℝ) p.1.2 (x n p.1.1 + p.2) : Fin (n + 1) → ℝ)) :=
+      measurable_append.comp (measurable_fst.prodMk
+        (((hx n n.lt_succ_self).comp (measurable_fst.comp measurable_fst)).add measurable_snd))
+    rw [jointLaw, jointLaw_eq_map fun i hi => hx i (hi.trans n.lt_succ_self), h,
+      prod_pi_succ fun _ : Fin (n + 1) => gaussianReal 0 v,
+      Measure.map_map (hm le_rfl) measurable_append]
+    refine (Measure.map_map ha ((hm n.le_succ).prodMap measurable_id)).trans ?_
+    congr 1
+    funext p
+    refine Prod.ext rfl (funext fun i => ?_)
+    refine Fin.lastCases ?_ (fun i => ?_) i <;> simp
 
 /-! ### One channel use as a kernel -/
 
