@@ -45,10 +45,11 @@ witnesses, and finite-field non-vacuity checks live in
   `BlindSignature.OMUF`) and parallel two-message blindness (`BlindSignature.blindnessExperiment`,
   `BlindSignature.Blindness`).
 * **Multi-signatures (`MultiSignature`):** MuSig2-style interface with explicit `keyAgg`,
-  support-level correctness (`MultiSignature.Correct`), and a two-phase rushing honest-cosigner
-  signing oracle (`MultiSignature.rogueKeyOracle`, `MultiSignature.rogueKeyEufCmaExperiment`,
-  `MultiSignature.RogueKeyEUFCMA`) checking aggregate-key freshness
-  `(keyAgg forgery.pks, forgery.msg)` (Nick-Ruffing-Seurin, CRYPTO 2021, Section 2.2, locator not
+  support-level partial- and aggregate-signature correctness (`MultiSignature.Correct`), and a
+  two-phase rushing honest-cosigner signing oracle (`MultiSignature.rogueKeyOracle`,
+  `MultiSignature.rogueKeyEufCmaExperiment`, `MultiSignature.RogueKeyEUFCMA`) checking
+  cosigner-multiset freshness (`MultiSignature.cosignerMultiset`,
+  `MultiSignature.CosignerMsgPair`; Nick-Ruffing-Seurin, CRYPTO 2021, Section 2.2, locator not
   verified).
 * **Threshold signatures (`ThresholdSignature`, `ThresholdAggregateResult`):** two-round
   commit-then-sign `t`-of-`n` interface (contrasting with existing one-round
@@ -90,13 +91,14 @@ witnesses, and finite-field non-vacuity checks live in
   RFC 9591 ROM reductions tracked in `#18079`.
 * **`MultiSignature.rogueKeyEufCmaExperiment` / `RogueKeyEUFCMA` deviations:** relative to
   Nick-Ruffing-Seurin (CRYPTO 2021, Section 2.2, locator not verified), the signer count `n` is
-  fixed per scheme rather than adversary-chosen per session/forgery; cosigner public keys are
-  represented as an ordered vector `Fin n → PK` rather than an unordered multiset `L`; and
-  freshness checks the aggregate-key/message pair `(keyAgg pks, msg)` rather than the multiset
-  `(L, msg)` (which is strictly stronger whenever `keyAgg` is non-injective). Adversaries may
-  abstain with `none` (always scoring `false`), keeping dependent adversary families inhabited even
-  when `n κ₀ = 0`, `M κ₀`, or `Sig κ₀` is empty at a degenerate index `κ₀`; `RogueKeyEUFCMA` also
-  requires `∃ A, Admissible A`.
+  fixed per scheme rather than adversary-chosen per session/forgery, and the signing/forgery APIs
+  pass an ordered vector `Fin n → PK` rather than an unordered multiset `L`. Freshness checks the
+  cosigner-multiset/message pair `(cosignerMultiset pks, msg)` matching Nick-Ruffing-Seurin,
+  Section 2.2 (checking `(keyAgg pks, msg)` instead would impose a stricter freshness guard on the
+  adversary whenever `keyAgg` collides across distinct cosigner multisets and therefore yield a
+  strictly weaker security notion). Adversaries may abstain with `none` (always scoring `false`),
+  keeping dependent adversary families inhabited even when `n κ₀ = 0`, `M κ₀`, or `Sig κ₀` is
+  empty at a degenerate index `κ₀`; `RogueKeyEUFCMA` also requires `∃ A, Admissible A`.
 * **`ThresholdSignature.tsStaticUfCmaExperiment` / `StaticTSUFCMA` boundaries:** static corruptions
   only, with `(Party, threshold)` fixed per scheme and an untrusted-coordinator per-party signing
   oracle (`openPartySession` / `completePartySession`, checking only the queried honest party's own
@@ -695,7 +697,8 @@ namespace MultiSignature
 variable {n : ℕ} {PK SK M NonceSec NoncePub PartialSig Sig : Type}
 
 /-- Support-level multi-signature correctness: every honest `n`-party key and nonce tuple produces
-partial signatures whose aggregate verifies under `MS.keyAgg pks`. -/
+partial signatures that each pass `MS.verifyPartial` and whose aggregate verifies under
+`MS.keyAgg pks`. -/
 @[expose] def Correct (MS : MultiSignature n PK SK M NonceSec NoncePub PartialSig Sig) : Prop :=
   ∀ (kps : Fin n → KeyPair PK SK),
     (∀ i, kps i ∈ (ProbComp.eval MS.keyGen).support) →
@@ -706,9 +709,11 @@ partial signatures whose aggregate verifies under `MS.keyAgg pks`. -/
         let pubNonces : Fin n → NoncePub := fun i => (nonces i).pub
         let partials : Fin n → PartialSig := fun i =>
           MS.partialSign pks pubNonces m i (nonces i).sec (kps i).sk
+        (∀ i : Fin n, MS.verifyPartial pks pubNonces m i (partials i) = true) ∧
         MS.verify (MS.keyAgg pks) m (MS.aggregate pks pubNonces m partials) = true
 
-/-- Honest `n`-party multi-signing execution verified under `keyAgg pks`. -/
+/-- Honest `n`-party multi-signing execution checking all partial signatures via `verifyPartial`
+and the aggregated signature under `keyAgg pks`. -/
 @[expose] def honestExperiment (MS : MultiSignature n PK SK M NonceSec NoncePub PartialSig Sig)
     (m : M) : Experiment := do
   let kps ← OracleComp.replicateFin n MS.keyGen
@@ -717,7 +722,8 @@ partial signatures whose aggregate verifies under `MS.keyAgg pks`. -/
   let pubNonces : Fin n → NoncePub := fun i => (nonces i).pub
   let partials : Fin n → PartialSig := fun i =>
     MS.partialSign pks pubNonces m i (nonces i).sec (kps i).sk
-  return MS.verify (MS.keyAgg pks) m (MS.aggregate pks pubNonces m partials)
+  return decide (∀ i : Fin n, MS.verifyPartial pks pubNonces m i (partials i) = true) &&
+    MS.verify (MS.keyAgg pks) m (MS.aggregate pks pubNonces m partials)
 
 /-- A correct multi-signature scheme passes `honestExperiment m` with probability `1`. -/
 theorem prob_honestExperiment_of_correct
@@ -728,9 +734,9 @@ theorem prob_honestExperiment_of_correct
     simp only [honestExperiment, ProbComp.eval_bind]
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun kps hkps => ?_
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun nonces hnonces => ?_
-    have hver := hMS kps ((ProbComp.mem_support_replicateFin_iff n MS.keyGen kps).mp hkps)
+    obtain ⟨hvp, hver⟩ := hMS kps ((ProbComp.mem_support_replicateFin_iff n MS.keyGen kps).mp hkps)
       nonces ((ProbComp.mem_support_replicateFin_iff n MS.nonceGen nonces).mp hnonces) m
-    simp only [hver, ProbComp.eval_pure]
+    simp only [hvp, implies_true, decide_true, Bool.true_and, hver, ProbComp.eval_pure]
   rw [← Experiment.coe_succProbability, Experiment.succProbability,
     Game.succProbability_eq_one_iff.mpr heval, NNReal.coe_one]
 
@@ -752,28 +758,43 @@ inductive RogueKeyOracleResp (NoncePub PartialSig : Type) : Type where
   /-- Rejected round-2 request (unknown/consumed `sid` or `pks honestIdx ≠ pk*`). -/
   | rejected
 
-/-- An `(aggPk, msg)` pair recording a completed rogue-key signing session for freshness. -/
-@[ext] structure KeyMsgPair (PK M : Type) where
-  /-- Aggregate public key `keyAgg pks`. -/ aggPk : PK
+/-- Unordered multiset of cosigner public keys extracted from an ordered `Fin n → PK` tuple. -/
+@[expose] def cosignerMultiset (pks : Fin n → PK) : Multiset PK :=
+  ↑(List.ofFn pks)
+
+/-- Permuting the cosigner public-key vector preserves `cosignerMultiset`. -/
+theorem cosignerMultiset_comp_equiv (pks : Fin n → PK) (π : Equiv.Perm (Fin n)) :
+    cosignerMultiset (pks ∘ π) = cosignerMultiset pks := by
+  have hcoe (f : Fin n → PK) : cosignerMultiset f = Finset.univ.val.map f := by
+    simp only [cosignerMultiset, List.ofFn_eq_map, ← Multiset.map_coe]
+    rfl
+  rw [hcoe, hcoe, ← Multiset.map_map]
+  exact congrArg (Multiset.map pks) (congrArg Finset.val (Finset.map_univ_equiv π))
+
+/-- A `(cosigners, msg)` pair recording a completed rogue-key signing session for multiset
+freshness (Nick-Ruffing-Seurin, CRYPTO 2021, Section 2.2, locator not verified). -/
+@[ext] structure CosignerMsgPair (PK M : Type) where
+  /-- Unordered multiset of cosigner public keys `cosignerMultiset pks`. -/
+  cosigners : Multiset PK
   /-- Signed message. -/ msg : M
 
-/-- Handwritten `DecidableEq` for `KeyMsgPair` so `decide` unfolds cleanly across module
+/-- Handwritten `DecidableEq` for `CosignerMsgPair` so `decide` unfolds cleanly across module
 boundaries. -/
-instance instDecidableEqKeyMsgPair {PK M : Type} [DecidableEq PK] [DecidableEq M] :
-    DecidableEq (KeyMsgPair PK M)
-  | ⟨k₁, m₁⟩, ⟨k₂, m₂⟩ =>
-    if hk : k₁ = k₂ then
-      if hm : m₁ = m₂ then isTrue (by rw [hk, hm])
-      else isFalse (fun h => hm (congrArg KeyMsgPair.msg h))
-    else isFalse (fun h => hk (congrArg KeyMsgPair.aggPk h))
+instance instDecidableEqCosignerMsgPair {PK M : Type} [DecidableEq PK] [DecidableEq M] :
+    DecidableEq (CosignerMsgPair PK M)
+  | ⟨ks₁, m₁⟩, ⟨ks₂, m₂⟩ =>
+    if hks : ks₁ = ks₂ then
+      if hm : m₁ = m₂ then isTrue (by rw [hks, hm])
+      else isFalse (fun h => hm (congrArg CosignerMsgPair.msg h))
+    else isFalse (fun h => hks (congrArg CosignerMsgPair.cosigners h))
 
 /-- Mutable state of the two-phase rushing rogue-key signing oracle. -/
 structure RogueKeyOracleState (PK M NonceSec NoncePub : Type) where
   /-- Next fresh session identifier. -/ nextSid : ℕ
   /-- Currently open (uncompleted) sessions holding honest round-1 nonce pairs. -/
   openSessions : List (OpenSession (NoncePairOut NonceSec NoncePub))
-  /-- Completed `(keyAgg pks, msg)` pairs recorded for freshness. -/
-  queried : List (KeyMsgPair PK M)
+  /-- Completed `(cosignerMultiset pks, msg)` pairs recorded for freshness. -/
+  queried : List (CosignerMsgPair PK M)
 
 /-- Initial empty rogue-key oracle state. -/
 @[expose] def RogueKeyOracleState.empty (PK M NonceSec NoncePub : Type) :
@@ -784,7 +805,7 @@ structure RogueKeyForgery (n : ℕ) (PK M Sig : Type) where
   /-- Adversary-chosen cosigner public-key vector including `pk*` at `honestIdx`. -/
   pks : Fin n → PK
   /-- Slot carrying the honest challenge key `pk*`. -/ honestIdx : Fin n
-  /-- Target message (fresh under `(MS.keyAgg pks, msg)`). -/ msg : M
+  /-- Target message (fresh under `(cosignerMultiset pks, msg)`). -/ msg : M
   /-- Candidate multi-signature verified under `keyAgg pks`. -/ sig : Sig
 
 /-- Adaptive two-phase rushing rogue-key `EUF-CMA` adversary. Returning `none` abstains (always
@@ -817,20 +838,22 @@ abbrev RogueKeyAdversary (n : ℕ) (PK M NoncePub PartialSig Sig : Type) : Type 
               let fullNonces := Function.update otherNonces honestIdx np.pub
               let ps := MS.partialSign pks fullNonces msg honestIdx np.sec kp.sk
               let nextSt : RogueKeyOracleState PK M NonceSec NoncePub :=
-                ⟨st.nextSid, remaining, ⟨MS.keyAgg pks, msg⟩ :: st.queried⟩
+                ⟨st.nextSid, remaining, ⟨cosignerMultiset pks, msg⟩ :: st.queried⟩
               pure (.responded ps, nextSt)
         else
           pure (.rejected, st)
 
 /-- Rogue-key `EUF-CMA` experiment: sample honest `(pk*, sk*)`, allow concurrent two-phase rushing
-signing sessions and adaptive rogue-key selection, and accept `some forgery` whose aggregate-key
-message pair `(MS.keyAgg forgery.pks, forgery.msg)` was never completed in a signing session.
-Abstaining with `none` always scores `false`.
+signing sessions and adaptive rogue-key selection, and accept `some forgery` whose
+cosigner-multiset/message pair `(cosignerMultiset forgery.pks, forgery.msg)` was never completed
+in a signing session. Abstaining with `none` always scores `false`.
 
-Model deviations from Nick-Ruffing-Seurin (CRYPTO 2021, Section 2.2, locator not verified):
-signer arity `n` is fixed rather than adversary-chosen per session/forgery, cosigner keys are an
-ordered `Fin n → PK` vector rather than a multiset `L`, and freshness checks `(keyAgg pks, msg)`
-rather than multiset `(L, msg)` (which is strictly stronger when `keyAgg` is non-injective). -/
+Model comparison with Nick-Ruffing-Seurin (CRYPTO 2021, Section 2.2, locator not verified):
+freshness matches Section 2.2's unordered cosigner-multiset `(L, msg)` check (checking
+`(keyAgg pks, msg)` instead would restrict the adversary's freshness guard whenever `keyAgg`
+collides across distinct cosigner multisets and therefore yield a strictly weaker security notion),
+while signer arity `n` is fixed per scheme rather than adversary-chosen per session/forgery and the
+signing/forgery APIs pass an ordered `Fin n → PK` vector rather than a multiset `L`. -/
 @[expose] def rogueKeyEufCmaExperiment [DecidableEq PK] [DecidableEq M]
     (MS : MultiSignature n PK SK M NonceSec NoncePub PartialSig Sig)
     (A : RogueKeyAdversary n PK M NoncePub PartialSig Sig) : Experiment := do
@@ -842,7 +865,7 @@ rather than multiset `(L, msg)` (which is strictly stronger when `keyAgg` is non
     | none => false
     | some forgery =>
         decide (forgery.pks forgery.honestIdx = kp.pk) &&
-        decide (⟨MS.keyAgg forgery.pks, forgery.msg⟩ ∉ finalSt.queried) &&
+        decide (⟨cosignerMultiset forgery.pks, forgery.msg⟩ ∉ finalSt.queried) &&
         MS.verify (MS.keyAgg forgery.pks) forgery.msg forgery.sig
 
 /-- Asymptotic rogue-key `EUF-CMA` security against an admissibility class `Admissible`.
@@ -850,8 +873,8 @@ rather than multiset `(L, msg)` (which is strictly stronger when `keyAgg` is non
 Requires `∃ A, Admissible A` so an empty admissibility predicate cannot make security vacuous, and
 allows abstaining with `none` so a single degenerate index (such as `n κ₀ = 0` or empty `M κ₀`)
 contributes advantage `0` instead of collapsing the `ℕ`-indexed adversary family type to `Empty`.
-See `rogueKeyEufCmaExperiment` for fixed-arity, ordered-vector, and aggregate-key freshness model
-deviations. -/
+See `rogueKeyEufCmaExperiment` for fixed-arity and ordered-vector model deviations and multiset
+freshness details. -/
 @[expose] def RogueKeyEUFCMA
     {n : ℕ → ℕ} {PK SK M NonceSec NoncePub PartialSig Sig : ℕ → Type}
     [∀ κ, DecidableEq (PK κ)] [∀ κ, DecidableEq (M κ)]

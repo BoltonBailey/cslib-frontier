@@ -51,8 +51,10 @@ threshold signature interfaces defined in `CslibFrontier.Crypto.Protocols.Signat
   `frostThresholdSignature_identifiableAbort`, and `frostThresholdSignature_singleFault_blame`.
 * **Checked negative attack & boundary witnesses:** rogue-key cancellation
   (`naiveMultiSig_rogueKey_attack_advantage_one`, exact `= 1`), asymptotic `RogueKeyEUFCMA`
-  refutation on `n κ = κ` with degenerate `n 0 = 0`, FROST threshold-violation boundary
-  (`frost_thresholdViolation_forgery_advantage_one` `= 1` vs.
+  refutation on `n κ = κ` with degenerate `n 0 = 0`, `MultiSignature.Correct` / `honestExperiment`
+  `verifyPartial := false` refutation, multiset-freshness permutation-replay boundary and
+  non-binding `keyAgg` committee-substitution forgery (`advantage = 1`, `¬ RogueKeyEUFCMA`), FROST
+  threshold-violation boundary (`frost_thresholdViolation_forgery_advantage_one` `= 1` vs.
   `frost_thresholdViolation_rejected_under_strict_guard` `= 0`), FROST minimum-quorum aggregation
   boundary, `IdentifiableAbort` per-signer non-framing positive witness and `Commit × Bool`
   framing-wrapper refutation, per-party `tsSignOracle` interactive boundary witness and
@@ -295,9 +297,12 @@ theorem musig2MultiSignature_correct [NeZero q] (g : G)
     supp_cases hi with ⟨r, hEq⟩
     rw [hEq]
   simp only [musig2MultiSignature, decide_eq_true_eq]
-  exact MuSig.verify_musig2Aggregate_honest g H_agg H_non H_sig
-    (fun i => (kps i).pk) (fun i => (kps i).sk) (fun i => (nonces i).pub)
-    (fun i => (nonces i).sec) m hsk hR
+  exact ⟨fun i => MuSig.musig2VerifyPartial_partialSig g H_agg H_non H_sig
+      (fun j => (kps j).pk) (fun j => (nonces j).pub) m i (nonces i).sec (kps i).sk
+      (hsk i) (hR i),
+    MuSig.verify_musig2Aggregate_honest g H_agg H_non H_sig
+      (fun i => (kps i).pk) (fun i => (kps i).sk) (fun i => (nonces i).pub)
+      (fun i => (nonces i).sec) m hsk hR⟩
 
 /-- Honest `n`-party MuSig2 execution verifies with exact real probability `1`. -/
 theorem musig2MultiSignature_honest_prob_one [NeZero q] (g : G)
@@ -929,6 +934,24 @@ private noncomputable def musigInteractiveAdv :
       | _, _ => pure none
   | _ => pure none
 
+private theorem musigTestMS_verify_two_party (sk₀ : ZMod 7) (r₀ : Fin 2 → ZMod 7) :
+    let pks : Fin 2 → ZMod 7 := ![sk₀ • 1, (3 : ZMod 7) • 1]
+    let fn : Fin 2 → Fin 2 → ZMod 7 :=
+      Function.update (fun _ _ => (2 : ZMod 7) • 1) 0 fun j => r₀ j • 1
+    musigTestMS.verify (musigTestMS.keyAgg pks) 4
+      (musigTestMS.aggregate pks fn 4
+        ![musigTestMS.partialSign pks fn 4 0 r₀ sk₀,
+          musigTestMS.partialSign pks fn 4 1 (fun _ => 2) 3]) = true := by
+  intro pks fn
+  have hps : (![musigTestMS.partialSign pks fn 4 0 r₀ sk₀,
+      musigTestMS.partialSign pks fn 4 1 (fun _ => 2) 3] : Fin 2 → ZMod 7) =
+      fun i => musigTestMS.partialSign pks fn 4 i (![r₀, fun _ => 2] i) (![sk₀, 3] i) :=
+    funext fun i => by fin_cases i <;> rfl
+  rw [hps]
+  simp only [musig2MultiSignature, decide_eq_true_eq]
+  exact MuSig.verify_musig2Aggregate_honest (1 : ZMod 7) musigTestHagg musigTestHnon
+    musigTestHsig _ _ _ _ 4 (fun i => by fin_cases i <;> rfl) (fun i j => by fin_cases i <;> rfl)
+
 private theorem musigInteractiveAdv_run (kp : KeyPair (ZMod 7) (ZMod 7))
     (hkp : kp ∈ (ProbComp.eval musigTestMS.keyGen).support)
     {out : Option (MultiSignature.RogueKeyForgery 2 (ZMod 7) (ZMod 7)
@@ -938,7 +961,8 @@ private theorem musigInteractiveAdv_run (kp : KeyPair (ZMod 7) (ZMod 7))
       (musigTestMS.rogueKeyOracle kp)).run
         (MultiSignature.RogueKeyOracleState.empty ..))).support) :
     ∃ fg, out.1 = some fg ∧ musigTestMS.verify (musigTestMS.keyAgg fg.pks) fg.msg fg.sig = true
-      ∧ out.2.openSessions = [] ∧ ⟨musigTestMS.keyAgg fg.pks, fg.msg⟩ ∈ out.2.queried := by
+      ∧ out.2.openSessions = [] ∧
+      ⟨MultiSignature.cosignerMultiset fg.pks, fg.msg⟩ ∈ out.2.queried := by
   supp_cases hkp [musig2MultiSignature] with ⟨sk₀, rfl⟩
   simp only [musigInteractiveAdv, ProbOracleComp.runState_bind, ProbOracleComp.runState_query,
     StateT.run_bind, MultiSignature.RogueKeyOracleState.empty] at hout
@@ -951,22 +975,13 @@ private theorem musigInteractiveAdv_run (kp : KeyPair (ZMod 7) (ZMod 7))
     ProbOracleComp.runState_pure] at hrest
   rw [show (pure _ : StateT _ ProbComp _) _ = pure (_, _) from rfl] at hrest
   supp_cases hrest with rfl
-  refine ⟨_, rfl, ?_, rfl, List.mem_singleton.mpr rfl⟩
-  set pks : Fin 2 → ZMod 7 := ![sk₀ • 1, (3 : ZMod 7) • 1]
-  set fn : Fin 2 → Fin 2 → ZMod 7 :=
-    Function.update (fun _ _ => (2 : ZMod 7) • 1) 0 fun j => r₀ j • 1
-  have hps : (![MuSig.musig2PartialSig musigTestHagg musigTestHnon musigTestHsig pks fn 4 0 r₀ sk₀,
-      MuSig.musig2PartialSig musigTestHagg musigTestHnon musigTestHsig pks fn 4 1 (fun _ => 2) 3] :
-        Fin 2 → ZMod 7) = fun i => MuSig.musig2PartialSig musigTestHagg musigTestHnon musigTestHsig
-        pks fn 4 i (![r₀, fun _ => 2] i) (![sk₀, 3] i) := funext fun i => by fin_cases i <;> rfl
-  simp only [musig2MultiSignature, decide_eq_true_eq, hps]
-  exact MuSig.verify_musig2Aggregate_honest (1 : ZMod 7) musigTestHagg musigTestHnon
-    musigTestHsig _ _ _ _ 4 (fun i => by fin_cases i <;> rfl) (fun i j => by fin_cases i <;> rfl)
+  exact ⟨_, rfl, musigTestMS_verify_two_party sk₀ r₀, rfl, List.mem_singleton.mpr rfl⟩
 
 /-- Interactive boundary witness for `MultiSignature.rogueKeyOracle` (`MuSig2` vs `naiveMultiSig`
 over `ZMod 7`): executes `openSession` → `completeSession` → duplicate `completeSession` (observing
-`.rejected`), confirms the combined signature verifies while recording `(keyAgg pks, msg)`, and
-confirms `rogueKeyEufCmaExperiment` rejects that replayed pair (`advantage = 0`). -/
+`.rejected`), confirms the combined signature verifies while recording
+`(cosignerMultiset pks, msg)`, and confirms `rogueKeyEufCmaExperiment` rejects that replayed pair
+(`advantage = 0`). -/
 private example :
     Pr[musigTestMS.honestExperiment (4 : ZMod 7)] = 1 ∧
     Game.advantage (ProbComp.eval ((naiveMultiSig (q := 7) (n := 2) (1 : ZMod 7)
@@ -985,6 +1000,142 @@ private example :
     obtain ⟨fg, hEq, _, _, hq⟩ := musigInteractiveAdv_run kp hkp hout
     simp only [hEq, hq, not_true_eq_false, decide_false, Bool.and_false, Bool.false_and,
       ProbComp.eval_pure], Game.advantage_self]
+
+/-- Positive and negative witness for `MultiSignature.Correct` and `honestExperiment` checking
+`verifyPartial`: `musigTestMS` satisfies `Correct` with `Pr[honestExperiment 4] = 1`, whereas
+replacing `verifyPartial` with `fun _ _ _ _ _ => false` breaks `Correct` and drops
+`Pr[honestExperiment 4]` to `0` even though `verify ∘ aggregate` still succeeds. -/
+private example :
+    let badVP := { musigTestMS with verifyPartial := fun _ _ _ _ _ => false }
+    musigTestMS.Correct ∧
+    Pr[musigTestMS.honestExperiment (4 : ZMod 7)] = 1 ∧
+    ¬ badVP.Correct ∧
+    Pr[badVP.honestExperiment (4 : ZMod 7)] = 0 := by
+  intro badVP
+  refine ⟨musig2MultiSignature_correct (1 : ZMod 7) _ _ _,
+    musig2MultiSignature_honest_prob_one (1 : ZMod 7) _ _ _ 4, ?_, ?_⟩
+  · intro hcorr
+    obtain ⟨kp, hkp⟩ := (ProbComp.eval musigTestMS.keyGen).support_nonempty
+    obtain ⟨np, hnp⟩ := (ProbComp.eval musigTestMS.nonceGen).support_nonempty
+    have hvp := (hcorr (fun _ => kp) (fun _ => hkp) (fun _ => np) (fun _ => hnp) 4).1 0
+    simp only [badVP, Bool.false_eq_true] at hvp
+  · have heval : ProbComp.eval (badVP.honestExperiment (4 : ZMod 7)) = PMF.pure false := by
+      simp only [MultiSignature.honestExperiment, ProbComp.eval_bind]
+      refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun kps _ =>
+        Probability.PMF.bind_eq_pure_of_forall_mem_support fun nonces _ => ?_
+      have hfalse : ¬ (∀ _ : Fin 2, false = true) := fun h => Bool.false_ne_true (h 0)
+      simp only [badVP, hfalse, decide_false, Bool.false_and, ProbComp.eval_pure]
+    rw [← Experiment.coe_succProbability, Experiment.succProbability,
+      Game.succProbability_eq_zero_iff.mpr heval, NNReal.coe_zero]
+
+private noncomputable def musigIgnoreTagMS :
+    MultiSignature 2 (ZMod 7 × Bool) (ZMod 7) (ZMod 7) (Fin 2 → ZMod 7) (Fin 2 → ZMod 7)
+      (ZMod 7) (AdaptorSig.SchnorrSig (ZMod 7) 7) where
+  keyGen := (fun kp => ⟨(kp.pk, false), kp.sk⟩) <$> musigTestMS.keyGen
+  keyAgg pks := (musigTestMS.keyAgg (fun i => (pks i).1), false)
+  nonceGen := musigTestMS.nonceGen
+  partialSign pks R_pub m i r sk := musigTestMS.partialSign (fun j => (pks j).1) R_pub m i r sk
+  verifyPartial pks R_pub m i s := musigTestMS.verifyPartial (fun j => (pks j).1) R_pub m i s
+  aggregate pks R_pub m s := musigTestMS.aggregate (fun j => (pks j).1) R_pub m s
+  verify pk_agg m sig := musigTestMS.verify pk_agg.1 m sig
+
+private noncomputable def musigCommitteeSubAdv :
+    MultiSignature.RogueKeyAdversary 2 (ZMod 7 × Bool) (ZMod 7) (Fin 2 → ZMod 7) (ZMod 7)
+      (AdaptorSig.SchnorrSig (ZMod 7) 7) := fun pkStar => do
+  let r₁ : Fin 2 → ZMod 7 := fun _ => 2
+  let otherNonces : Fin 2 → Fin 2 → ZMod 7 := fun _ j => r₁ j • (1 : ZMod 7)
+  let pks₁ : Fin 2 → ZMod 7 × Bool := ![pkStar, ((3 : ZMod 7) • (1 : ZMod 7), false)]
+  let pks₂ : Fin 2 → ZMod 7 × Bool := ![pkStar, ((3 : ZMod 7) • (1 : ZMod 7), true)]
+  match ← ProbOracleComp.query .openSession with
+  | .opened sid honestNonce =>
+      match ← ProbOracleComp.query (.completeSession sid pks₁ 0 otherNonces (4 : ZMod 7)) with
+      | .responded ps₀ =>
+          let fullNonces := Function.update otherNonces 0 honestNonce
+          let ps₁ := musigIgnoreTagMS.partialSign pks₁ fullNonces 4 1 r₁ 3
+          pure (some ⟨pks₂, 0, 4, musigIgnoreTagMS.aggregate pks₁ fullNonces 4 ![ps₀, ps₁]⟩)
+      | _ => pure none
+  | _ => pure none
+
+private theorem musigCommitteeSub_eval_eq_pure_true :
+    ProbComp.eval (musigIgnoreTagMS.rogueKeyEufCmaExperiment musigCommitteeSubAdv) =
+      PMF.pure true := by
+  simp only [MultiSignature.rogueKeyEufCmaExperiment, ProbComp.eval_bind]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun kp hkp => ?_
+  simp only [musigIgnoreTagMS, ProbComp.eval_map, PMF.mem_support_map_iff] at hkp
+  obtain ⟨kp₀, hkp₀, rfl⟩ := hkp
+  supp_cases hkp₀ [musig2MultiSignature] with ⟨sk₀, rfl⟩
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun out hout => ?_
+  simp only [musigCommitteeSubAdv, ProbOracleComp.runState_bind, ProbOracleComp.runState_query,
+    StateT.run_bind, MultiSignature.RogueKeyOracleState.empty] at hout
+  supp_cases hout with ⟨r1, hr1, hrest⟩
+  supp_cases hr1 [StateT.run, MultiSignature.rogueKeyOracle, musigIgnoreTagMS,
+    musig2MultiSignature] with ⟨np, ⟨r₀, rfl⟩, rfl⟩
+  simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_query, StateT.run_bind] at hrest
+  simp only [StateT.run, MultiSignature.rogueKeyOracle, musigIgnoreTagMS, Matrix.cons_val_zero,
+    ↓reduceIte, takeOpenSession_cons_self, pure_bind, ProbOracleComp.runState_pure] at hrest
+  rw [show (pure _ : StateT _ ProbComp _) _ = pure (_, _) from rfl] at hrest
+  supp_cases hrest with rfl
+  have hproj (b : Bool) : (fun i : Fin 2 =>
+      (![(sk₀ • (1 : ZMod 7), false), ((3 : ZMod 7) • 1, b)] i).1) =
+      ![sk₀ • 1, (3 : ZMod 7) • 1] := funext fun i => by fin_cases i <;> rfl
+  have hne : MultiSignature.cosignerMultiset
+      ![(sk₀ • (1 : ZMod 7), false), ((3 : ZMod 7) • 1, true)] ≠
+      MultiSignature.cosignerMultiset
+        ![(sk₀ • (1 : ZMod 7), false), ((3 : ZMod 7) • 1, false)] := fun h => by
+    have hmem : ((3 : ZMod 7) • (1 : ZMod 7), true) ∈
+        MultiSignature.cosignerMultiset
+          ![(sk₀ • (1 : ZMod 7), false), ((3 : ZMod 7) • 1, false)] :=
+      h ▸ Multiset.mem_coe.mpr (List.mem_ofFn.mpr ⟨1, rfl⟩)
+    obtain ⟨i, hi⟩ := List.mem_ofFn.mp (Multiset.mem_coe.mp hmem)
+    have h2 := congrArg Prod.snd hi
+    fin_cases i <;> cases h2
+  simp only [musigIgnoreTagMS, Matrix.cons_val_zero, List.mem_singleton,
+    MultiSignature.CosignerMsgPair.ext_iff, hne, false_and, not_false_eq_true, decide_true,
+    Bool.true_and, hproj, musigTestMS_verify_two_party sk₀ r₀, ProbComp.eval_pure]
+
+/-- Positive permutation-freshness boundary and negative non-binding `keyAgg` committee-substitution
+witness for `MultiSignature.rogueKeyEufCmaExperiment`: permuting cosigners preserves
+`cosignerMultiset` (rejecting permuted replays), whereas `musigIgnoreTagMS` satisfies `Correct` and
+collides on `keyAgg`, yet `musigCommitteeSubAdv` substitutes cosigner `(3 • 1, true)` after 1
+session to achieve exact advantage `= 1` and refute `RogueKeyEUFCMA`. -/
+private example :
+    musigIgnoreTagMS.Correct ∧
+    (∀ pkStar : ZMod 7 × Bool,
+      musigIgnoreTagMS.keyAgg ![pkStar, ((3 : ZMod 7) • 1, true)] =
+        musigIgnoreTagMS.keyAgg ![pkStar, ((3 : ZMod 7) • 1, false)]) ∧
+    (∀ pkStar : ZMod 7,
+      (⟨MultiSignature.cosignerMultiset ![(3 : ZMod 7) • 1, pkStar], (4 : ZMod 7)⟩ :
+          MultiSignature.CosignerMsgPair (ZMod 7) (ZMod 7)) ∈
+        [⟨MultiSignature.cosignerMultiset ![pkStar, (3 : ZMod 7) • 1], 4⟩]) ∧
+    Game.advantage (ProbComp.eval (musigIgnoreTagMS.rogueKeyEufCmaExperiment musigCommitteeSubAdv))
+      (PMF.pure false) = 1 ∧
+    ¬ MultiSignature.RogueKeyEUFCMA (fun _ => musigIgnoreTagMS) (fun _ => True) := by
+  have hadv : Game.advantage
+      (ProbComp.eval (musigIgnoreTagMS.rogueKeyEufCmaExperiment musigCommitteeSubAdv))
+      (PMF.pure false) = 1 := by
+    rw [musigCommitteeSub_eval_eq_pure_true, Game.advantage_pure_of_ne (by decide)]
+  refine ⟨fun kps hkps nonces hnonces m =>
+      musig2MultiSignature_correct (1 : ZMod 7) musigTestHagg musigTestHnon musigTestHsig
+        (fun i => ⟨(kps i).pk.1, (kps i).sk⟩)
+        (fun i => by
+          have hi := hkps i
+          simp only [musigIgnoreTagMS, ProbComp.eval_map, PMF.mem_support_map_iff] at hi
+          obtain ⟨kp₀, hkp₀, hEq⟩ := hi
+          simpa only [← hEq] using hkp₀)
+        nonces hnonces m,
+    fun pkStar => by
+      have hproj : (fun i : Fin 2 => (![pkStar, ((3 : ZMod 7) • 1, true)] i).1) =
+          fun i : Fin 2 => (![pkStar, ((3 : ZMod 7) • 1, false)] i).1 :=
+        funext fun i => by fin_cases i <;> rfl
+      simp only [musigIgnoreTagMS, hproj],
+    fun pkStar => by
+      have hperm : (![(3 : ZMod 7) • 1, pkStar] : Fin 2 → ZMod 7) =
+          ![pkStar, (3 : ZMod 7) • 1] ∘ Equiv.swap 0 1 := funext fun i => by fin_cases i <;> rfl
+      rw [hperm, MultiSignature.cosignerMultiset_comp_equiv]
+      exact List.mem_singleton_self _,
+    hadv,
+    fun ⟨_, hind⟩ => not_negligible_const (c := 1) one_ne_zero
+      ((hind (fun _ => musigCommitteeSubAdv) trivial).congr fun _ => hadv)⟩
 
 /-- Regression witness for single-index Pi-type vacuity in `MultiSignature.RogueKeyEUFCMA`: for the
 asymptotic `naiveMultiSig` family with signer schedule `n κ = κ` (where `n 0 = 0` makes `Fin 0`
