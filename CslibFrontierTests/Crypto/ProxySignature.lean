@@ -19,7 +19,8 @@ import Mathlib.Tactic.NormNum.Prime
 Exercises `Cslib.Crypto.Protocols.ProxySignature` over `ZMod 7`: honest delegation and proxy
 signing, `DecidableEq` on `Delegation` and `ProxySig`, two-fork extraction of `skO`, `skProxy`,
 and `skP` (`decide +kernel`), cross-proxy hijacking rejection (`pkE7 ≠ pkP7`), tampered warrant
-and wrong-key/delegation rejections, and the `g = 0` degeneracy boundary, plus PPT non-vacuity
+and wrong-key/delegation rejections, the `g = 0` degeneracy boundary, unweighted `pkP`-cancellation
+vs. challenge-weighted cancellation obstruction, rogue-`pkO'` re-attribution, and PPT non-vacuity
 witnesses for `wordDelegationForkGame` and `wordProxySigForkGame`.
 -/
 
@@ -115,6 +116,59 @@ example :
   decide +kernel
 
 end ExtractionTests
+
+section BoundaryWitnesses
+
+local instance : Fact (Nat.Prime 7) := ⟨prime7⟩
+
+/-- Concrete `ZMod 7` boundary witnesses with nonzero, non-unit challenges: unweighted
+`pkP`-cancellation succeeds without `skP7`, the same commitment `K = k • g - pkP` fails to cancel
+`pkP7` (and `sigForge` is rejected) under challenge-weighted `K + e • (pkO + pkP)` with `e ≠ 1` and
+`pkP7 ≠ 0`, and omitted `pkO`/`(pkO, pkP)` hash bindings allow re-attributing an honest signature
+`sig` to a distinct pair `(pkO', pkE7)`. -/
+example :
+    let commitK := (6 : ZMod 7) • g7 - pkP7
+    let e := hw7 1 pkP7 commitK
+    let skForge := (6 : ZMod 7) + e * skO7
+    let sigR := (6 : ZMod 7) • g7
+    let hmForge := hm7 1 commitK 3 sigR
+    let sigForge : ProxySig (ZMod 7) ℕ 7 := ⟨1, commitK, sigR, 6 + hmForge * skForge⟩
+    let weightedPk := commitK + e • (pkO7 + pkP7)
+    let del := delegate g7 hw7 skO7 1 pkP7 2
+    let sig := sign g7 hm7 (deriveProxySk skP7 del) del 3 6
+    let cP := hw7 sig.warrant pkP7 sig.commitK
+    let cE := hw7 sig.warrant pkE7 sig.commitK
+    let hmReattr := hm7 sig.warrant sig.commitK 3 sig.sigR
+    let pkO' := cE⁻¹ • (cP • pkO7 + pkP7 - pkE7)
+    commitK ≠ 0 ∧
+      pkP7 ≠ 0 ∧
+      e ≠ 0 ∧
+      e ≠ 1 ∧
+      hmForge ≠ 0 ∧
+      hmForge ≠ 1 ∧
+      skForge • g7 = proxyPubKey hw7 pkO7 pkP7 1 commitK ∧
+      verifyProxySig g7 hw7 hm7 pkO7 pkP7 3 sigForge = true ∧
+      weightedPk = (6 : ZMod 7) • g7 + e • pkO7 + (e - 1) • pkP7 ∧
+      weightedPk ≠ skForge • g7 ∧
+      (Cslib.Crypto.Protocols.SigmaProtocol.schnorr (Function.Embedding.refl (ZMod 7)) g7).verify
+        weightedPk sigForge.sigR hmForge sigForge.sigS = false ∧
+      cP ≠ 0 ∧
+      cP ≠ 1 ∧
+      cE ≠ 0 ∧
+      cE ≠ 1 ∧
+      hmReattr ≠ 0 ∧
+      hmReattr ≠ 1 ∧
+      proxyPubKey hw7 pkO7 pkP7 sig.warrant sig.commitK ≠ 0 ∧
+      pkO' ≠ pkO7 ∧
+      pkE7 ≠ pkP7 ∧
+      verifyProxySig g7 hw7 hm7 pkO7 pkP7 3 sig = true ∧
+      verifyProxySig g7 hw7 hm7 pkO7 pkE7 3 sig = false ∧
+      proxyPubKey hw7 pkO' pkE7 sig.warrant sig.commitK =
+        proxyPubKey hw7 pkO7 pkP7 sig.warrant sig.commitK ∧
+      verifyProxySig g7 hw7 hm7 pkO' pkE7 3 sig = true := by
+  decide +kernel
+
+end BoundaryWitnesses
 
 section WordForkTests
 

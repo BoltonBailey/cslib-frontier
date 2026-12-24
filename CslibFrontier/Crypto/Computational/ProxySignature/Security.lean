@@ -23,7 +23,9 @@ import CslibFrontier.Tactic.PMFSwap
 
 This module proves asymptotic single-honest-proxy malicious-proxy warrant EUF-CMA security
 (`Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.warrantEufCma_proxyNativeROMScheme`)
-for the word-level Kim–Park–Won (ICICS 1997) Schnorr proxy signature scheme
+for the unweighted word-level two-Schnorr proxy signature variant (inspired by Kim-Park-Won,
+ICICS 1997, omitting the delegation-challenge weight on `skP` and `pkP`, and omitting `pkO` from
+`Hw` and `(pkO, pkP)` from `Hm`)
 (`Cslib.Crypto.DecodablePrimeOrderGroupFamily.proxyWarrantNativeROMScheme`) in the random oracle
 model under the discrete logarithm assumption (`Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog`) for
 fixed honestly generated `(pkO, pkP)` and deterministic group setups `PMF.pure (description n)`.
@@ -529,13 +531,15 @@ namespace PrimeOrderGroupFamily
 
 open DecodablePrimeOrderGroupFamily
 
-/-- **Schnorr-based warrant-certified proxy signatures are EUF-CMA secure against a single
-malicious proxy signer in the random-oracle model under the discrete-logarithm assumption**
-(Kim–Park–Won KPW97 warrant proxy signatures; Mambo–Usuda–Okamoto 1996;
-Boldyreva–Palacio–Warinschi ACM CCS 2003 / J. Cryptology 2012; [PointchevalStern2000];
-[BellareNeven2006]; [Schnorr1991]). Fix a deterministic group family `fun n => PMF.pure
-(description n)` with polynomial-length descriptions and a poly-time challenge width `width`
-satisfying `2 ^ width n ≤ F.order (description n)` and negligible `1 / 2 ^ width n`. Under
+/-- **Unweighted two-Schnorr warrant-certified proxy signatures are EUF-CMA secure against a
+single malicious proxy signer in the random-oracle model under the discrete-logarithm assumption**
+(unweighted two-Schnorr variant omitting Kim-Park-Won ICICS 1997's delegation-challenge weight on
+`skP` and `pkP`, and omitting `pkO` from `Hw` and `(pkO, pkP)` from `Hm`; compare
+Mambo-Usuda-Okamoto 1996, Boldyreva-Palacio-Warinschi IACR ePrint 2003/096 /
+*Journal of Cryptology* 25 (2012), [PointchevalStern2000], [BellareNeven2006], and
+[Schnorr1991]). Fix a deterministic group family `fun n => PMF.pure (description n)` with
+polynomial-length descriptions and a poly-time challenge width `width` satisfying
+`2 ^ width n ≤ F.order (description n)` and negligible `1 / 2 ^ width n`. Under
 `F.DiscreteLog (fun n => PMF.pure (description n))`, `proxyWarrantNativeROMScheme` satisfies
 `ProxyWarrantEUFCMA`: for fixed honestly generated `(pkO, pkP)`, every uniform oracle-PPT forger
 holding `(pkO, pkP, skP)` (without rogue-key/multi-proxy `pkP` choice) with adaptive `Delegate`

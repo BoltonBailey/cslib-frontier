@@ -13,20 +13,25 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 /-!
 # Warrant-based Schnorr proxy signatures: fixed-group algebraic core
 
-This module formalizes the fixed-group algebraic core of the two-Schnorr Kim–Park–Won (ICICS 1997)
-partial-delegation-by-warrant proxy signature key-addition algebra (building on Mambo, Usuda, and
-Okamoto, ACM CCS 1996 and IEICE Transactions on Fundamentals 1996) over an additive `ZMod q`-module
+This module formalizes the fixed-group algebraic core of an unweighted two-Schnorr warrant-based
+proxy signature key-addition variant (inspired by Kim-Park-Won, ICICS 1997, and Mambo, Usuda, and
+Okamoto, ACM CCS 1996 / IEICE Transactions on Fundamentals 1996) over an additive `ZMod q`-module
 `G`, reusing `Cslib.Crypto.Protocols.SigmaProtocol.schnorr` and `linearExtract` from
 `CslibFrontier/Crypto/Protocols/SigmaProtocol/Linear.lean`.
 
 An original signer holding `(skO, pkO = skO • g)` delegates signing authority for a warrant `w : W`
 to a proxy signer holding `(skP, pkP = skP • g)` via a confidential `Delegation` tuple
-`(warrant, commitK, respSigma)` binding `pkP` inside the delegation hash:
-`respSigma • g = commitK + Hw warrant pkP commitK • pkO`. The proxy signer keeps `respSigma`
-secret, derives `deriveProxySk skP del = del.respSigma + skP` for the derived proxy public key
+`(warrant, commitK, respSigma)` binding `pkP` (but not `pkO`) inside the delegation hash:
+`respSigma • g = commitK + Hw warrant pkP commitK • pkO`. Unlike KPW97's proxy-protected key
+addition and the challenge-weighted Schnorr KPW variant in Boldyreva, Palacio, and Warinschi (BPW)
+(IACR ePrint 2003/096 / *Journal of Cryptology* 25 (2012)), which weight `skP` and `pkP` by the
+delegation challenge (`sigma_p = sigma + e * skP`, `pk_p = K + e • (pkO + pkP)`), this variant
+leaves `+ skP` and `+ pkP` unweighted: the proxy signer keeps `respSigma` secret, derives
+`deriveProxySk skP del = del.respSigma + skP` for the derived proxy public key
 `proxyPubKey Hw pkO pkP warrant commitK = commitK + Hw warrant pkP commitK • pkO + pkP`, and
-outputs a public `ProxySig` containing `(warrant, commitK, sigR, sigS)` without `respSigma`.
-Public verifiers check only the Schnorr verification equation under `proxyPubKey`.
+outputs a public `ProxySig` containing `(warrant, commitK, sigR, sigS)` without `respSigma` (with
+`Hm` omitting `(pkO, pkP)`). Public verifiers check only the Schnorr verification equation under
+`proxyPubKey`.
 
 ## Main definitions
 
@@ -74,23 +79,38 @@ rejection statements (no computational security claim):
 ## Scope
 
 Fixed-group algebraic completeness, key consistency, two-fork special soundness, and rejection of
-naive delegation reuse over an additive `ZMod q`-module `G`. The formalized equations capture the
-two-Schnorr Kim–Park–Won (ICICS 1997) key-addition algebra with `pkP` bound inside
-`Hw w pkP commitK`—not Boldyreva, Palacio, and Warinschi's (ACM CCS 2003) Triple-Schnorr
-construction, which is cited below solely as historical context analyzing KPW's weaknesses and
-motivating stronger schemes. Plain Schnorr fixed-challenge special HVZK is already proved by
+naive delegation reuse over an additive `ZMod q`-module `G`. The formalized equations capture an
+**unweighted** two-Schnorr key-addition variant with `pkP` bound inside `Hw w pkP commitK`,
+omitting KPW97's delegation-challenge weight on `skP` and `pkP` (consistent with the remark in
+`CslibFrontier/Crypto/Protocols/ProxySignature/Concrete.lean` and distinct from both the
+challenge-weighted Schnorr KPW variant in Boldyreva, Palacio, and Warinschi, IACR ePrint 2003/096 /
+*Journal of Cryptology* 25 (2012), and BPW's Triple-Schnorr construction, which is cited below as
+historical context). Plain Schnorr fixed-challenge special HVZK is already proved by
 `Cslib.Crypto.Protocols.SigmaProtocol.schnorr_specialHVZK`.
 
 **Lack of proxy protection (original-signer `pkP`-cancellation attack):** Because `+ pkP` is
 unweighted in `proxyPubKey Hw pkO pkP w commitK = commitK + Hw w pkP commitK • pkO + pkP`, this
-two-Schnorr construction does **not** defend against rogue-key attacks or provide proxy
+unweighted two-Schnorr variant does **not** defend against rogue-key attacks or provide proxy
 protection against a dishonest original signer. Given only `skO` (`pkO = skO • g`) and any target
 `pkP` (without knowing `skP`), setting `commitK := k • g - pkP` and
 `skForge := k + Hw w pkP commitK * skO` yields
 `skForge • g = k • g + Hw w pkP commitK • pkO = proxyPubKey Hw pkO pkP w commitK`, so
 `⟨w, commitK, r • g, r + Hm w commitK m (r • g) * skForge⟩` passes `verifyProxySig` for any
-`w`, `m`, `Hw`, `Hm`, `k`, and `r`. Accordingly, `extractProxySignerSk_smul_eq_pkP` requires a
+`w`, `m`, `Hw`, `Hm`, `k`, and `r`. This probability-`1` forgery is formalized in
+`Cslib.Crypto.Protocols.ProxySignature.succProbability_origSignerRogue_eq_one`
+(`CslibFrontier/Crypto/Protocols/ProxySignature/Concrete.lean`) and in the random-oracle model by
+`Cslib.Crypto.DecodablePrimeOrderGroupFamily.not_proxyProtected_unweighted`
+(`CslibFrontier/Crypto/Computational/ProxySignature/Scheme.lean`). By contrast, under the
+challenge-weighted public key `commitK + e • (pkO + pkP)` with `e = Hw w pkP commitK`, the same
+`commitK := k • g - pkP` produces `k • g + e • pkO + (e - 1) • pkP`, failing to cancel `pkP` for
+prime `q` whenever `e ≠ 1` and `pkP ≠ 0`. Accordingly, `extractProxySignerSk_smul_eq_pkP` requires a
 valid delegation `del` satisfying `verifyDelegation g Hw pkO pkP del = true`.
+
+**Omitted key bindings in `Hw` and `Hm` (rogue-`pkO'` re-attribution):** Because `Hw` takes
+`(w, pkP, commitK)` without `pkO` and `Hm` takes `(w, commitK, m, sigR)` without `(pkO, pkP)`, any
+accepting signature `sig = ⟨w, K, R, s⟩` under `(pkO, pkP)` can be re-attributed to `(pkO', pkE)`
+for prime `q` and any `pkE` with `cE := Hw w pkE K ≠ 0` by setting
+`pkO' := cE⁻¹ • (Hw w pkP K • pkO + pkP - pkE)`, which preserves `proxyPubKey` and `Hm`.
 
 Computational discrete-logarithm security, adaptive ROM/EUF-CMA proxy-unforgeability games,
 warrant-semantics validation, and PPT encodings are out of scope. No section, theorem, or page
@@ -104,7 +124,7 @@ locators of the cited papers are claimed.
   IEICE Transactions on Fundamentals of Electronics, Communications and Computer Sciences, 1996.
 * S. Kim, S. Park, and D. Won, *Proxy Signatures, Revisited*, ICICS 1997.
 * A. Boldyreva, A. Palacio, and B. Warinschi, *Secure Proxy Signature Schemes for Delegation of
-  Signing Rights*, ACM CCS 2003.
+  Signing Rights*, IACR ePrint 2003/096 / *Journal of Cryptology* 25 (2012).
 -/
 
 public section
@@ -164,23 +184,24 @@ section Operations
 
 variable {q : ℕ} {G W M : Type} [AddCommGroup G] [Module (ZMod q) G]
 
-/-- Create a Schnorr warrant delegation binding proxy public key `pkP`, using original signer
-secret `skO` and nonce `k`. -/
+/-- Create a Schnorr warrant delegation binding proxy public key `pkP` (omitting `pkO` from `Hw`),
+using original signer secret `skO` and nonce `k`. -/
 @[expose] def delegate (g : G) (Hw : W → G → G → ZMod q) (skO : ZMod q) (w : W) (pkP : G)
     (k : ZMod q) : Delegation G W q :=
   ⟨w, k • g, k + Hw w pkP (k • g) * skO⟩
 
-/-- Derive the proxy signing secret key `del.respSigma + skP` from a delegation and `skP`. -/
+/-- Derive the unweighted proxy signing secret key `del.respSigma + skP` from a delegation and
+`skP` (omitting KPW97's delegation-challenge weight on `skP`). -/
 @[expose] def deriveProxySk (skP : ZMod q) (del : Delegation G W q) : ZMod q :=
   del.respSigma + skP
 
-/-- Public verification key `commitK + Hw w pkP commitK • pkO + pkP` induced by `(w, commitK)`
-and `(pkO, pkP)`. -/
+/-- Unweighted public verification key `commitK + Hw w pkP commitK • pkO + pkP` induced by
+`(w, commitK)` and `(pkO, pkP)` (omitting KPW97's delegation-challenge weight on `pkP`). -/
 @[expose] def proxyPubKey (Hw : W → G → G → ZMod q) (pkO pkP : G) (w : W) (commitK : G) : G :=
   commitK + Hw w pkP commitK • pkO + pkP
 
-/-- Sign a message `m` under delegation `del` using derived proxy secret `skProxy` and nonce `r`,
-outputting only public signature fields. -/
+/-- Sign a message `m` under delegation `del` using derived proxy secret `skProxy` and nonce `r`
+(with `Hm` omitting `(pkO, pkP)`), outputting only public signature fields. -/
 @[expose] def sign (g : G) (Hm : W → G → M → G → ZMod q) (skProxy : ZMod q)
     (del : Delegation G W q) (m : M) (r : ZMod q) : ProxySig G W q :=
   ⟨del.warrant, del.commitK, r • g, r + Hm del.warrant del.commitK m (r • g) * skProxy⟩
@@ -402,5 +423,78 @@ theorem extractProxySk_of_sig_fork {g : G} {Hw : W → G → G → ZMod q} {pkO 
   rw [← hskP, extractProxySignerSk, deriveProxySk, add_comm, sub_add_cancel]
 
 end HijackingAndExtraction
+
+section BoundaryWitnesses
+
+/-- Unweighted `pkP`-cancellation witness: with `commitK := k • g - pkP` and
+`skForge := k + Hw w pkP commitK * skO`, a dishonest original signer knowing only `skO` produces an
+accepting `ProxySig` under `verifyProxySig` for any target `pkP` without knowing `skP`. -/
+private example {q : ℕ} [NeZero q] {G W M : Type} [AddCommGroup G] [Module (ZMod q) G]
+    [DecidableEq G] (g : G) (Hw : W → G → G → ZMod q) (Hm : W → G → M → G → ZMod q)
+    (skO k r : ZMod q) (pkP : G) (w : W) (m : M) :
+    let pkO := skO • g
+    let commitK := k • g - pkP
+    let skForge := k + Hw w pkP commitK * skO
+    let sigR := r • g
+    let sig : ProxySig G W q := ⟨w, commitK, sigR, r + Hm w commitK m sigR * skForge⟩
+    verifyProxySig g Hw Hm pkO pkP m sig = true := by
+  have hkey : (k + Hw w pkP (k • g - pkP) * skO) • g =
+      proxyPubKey Hw (skO • g) pkP w (k • g - pkP) := by
+    simp only [proxyPubKey, add_smul, mul_smul]
+    abel
+  dsimp only
+  rw [verifyProxySig, verifyProxySigWith_iff, schnorr_accepts_iff]
+  simp only [Function.Embedding.refl_apply, add_smul, mul_smul, hkey]
+
+/-- Weighted cancellation-obstruction witness: under KPW97/BPW challenge-weighted key addition
+`commitK + e • (pkO + pkP)` with `e := Hw w pkP commitK`, the cancellation commitment
+`commitK := k • g - pkP` yields `k • g + e • pkO + (e - 1) • pkP`, which differs from
+`(k + e * skO) • g` for prime `q` whenever `e ≠ 1` and `pkP ≠ 0`. -/
+private example {q : ℕ} [Fact q.Prime] {G W : Type} [AddCommGroup G] [Module (ZMod q) G]
+    (g : G) (Hw : W → G → G → ZMod q) (skO k : ZMod q) (pkP : G) (w : W)
+    (he : Hw w pkP (k • g - pkP) ≠ 1) (hpkP : pkP ≠ 0) :
+    let pkO := skO • g
+    let commitK := k • g - pkP
+    let e := Hw w pkP commitK
+    commitK + e • (pkO + pkP) = k • g + e • pkO + (e - 1) • pkP ∧
+      commitK + e • (pkO + pkP) ≠ (k + e * skO) • g := by
+  dsimp only
+  set e := Hw w pkP (k • g - pkP)
+  have hid : (k • g - pkP) + e • (skO • g + pkP) = k • g + e • (skO • g) + (e - 1) • pkP := by
+    rw [smul_add, sub_smul, one_smul]
+    abel
+  refine ⟨hid, fun h => ?_⟩
+  rw [hid, add_smul, mul_smul] at h
+  have hzero : (e - 1) • pkP = 0 := add_left_cancel (by simpa only [add_zero] using h)
+  rcases smul_eq_zero.mp hzero with hc | hp
+  · exact he (sub_eq_zero.mp hc)
+  · exact hpkP hp
+
+/-- Omitted hash-binding witness (rogue-`pkO'` re-attribution): because `Hw` omits `pkO` and `Hm`
+omits `(pkO, pkP)`, any accepting signature `sig` under `(pkO, pkP)` also verifies under
+`(pkO', pkE)` for `pkO' := cE⁻¹ • (Hw w pkP K • pkO + pkP - pkE)` whenever
+`cE := Hw w pkE K ≠ 0`. -/
+private example {q : ℕ} [Fact q.Prime] {G W M : Type} [AddCommGroup G] [Module (ZMod q) G]
+    [DecidableEq G] (g : G) (Hw : W → G → G → ZMod q) (Hm : W → G → M → G → ZMod q)
+    (pkO pkP pkE : G) (m : M) (sig : ProxySig G W q)
+    (hsig : verifyProxySig g Hw Hm pkO pkP m sig = true)
+    (hcE : Hw sig.warrant pkE sig.commitK ≠ 0) :
+    let pkO' := (Hw sig.warrant pkE sig.commitK)⁻¹ •
+      (Hw sig.warrant pkP sig.commitK • pkO + pkP - pkE)
+    proxyPubKey Hw pkO' pkE sig.warrant sig.commitK =
+        proxyPubKey Hw pkO pkP sig.warrant sig.commitK ∧
+      verifyProxySig g Hw Hm pkO' pkE m sig = true := by
+  dsimp only
+  have hpk : proxyPubKey Hw
+      ((Hw sig.warrant pkE sig.commitK)⁻¹ •
+        (Hw sig.warrant pkP sig.commitK • pkO + pkP - pkE))
+      pkE sig.warrant sig.commitK =
+      proxyPubKey Hw pkO pkP sig.warrant sig.commitK := by
+    simp only [proxyPubKey, smul_inv_smul₀ hcE]
+    abel
+  refine ⟨hpk, ?_⟩
+  simpa only [verifyProxySig, verifyProxySigWith, hpk] using hsig
+
+end BoundaryWitnesses
 
 end Cslib.Crypto.Protocols.ProxySignature

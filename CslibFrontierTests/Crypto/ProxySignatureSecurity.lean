@@ -30,11 +30,11 @@ Exercises the public theorems and explicit reductions of
   querying both random oracles.
 * Unconditional parameter discharge via Bertrand primes on an additive prime-field instantiation
   `decodablePrimeFields : DecodablePrimeOrderGroupFamily`, refuting `DiscreteLog`.
-* Dishonest original-signer proxy-protection counterexample via `not_proxyProtected_kpw97`.
+* Dishonest original-signer proxy-protection counterexample via `not_proxyProtected_unweighted`.
 * Concrete `< 1` regime parameters (`proxyConcreteError_lt_one`), finite-control transfers
   (`WithinDiscreteLogControl`,
-  `succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin`), KPW97 query bounds, and
-  `zeroChallengeWarrantForger` necessity witnesses (`ConcreteTests`).
+  `succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin`), unweighted-variant cancellation
+  query bounds, and `zeroChallengeWarrantForger` necessity witnesses (`ConcreteTests`).
 -/
 
 set_option linter.privateModule false
@@ -232,14 +232,14 @@ example (G : DecodablePrimeOrderGroupFamily) (desc : ℕ → G.Desc)
   hDL.warrantEufCma_proxyNativeROMScheme hsize
     (by fun_prop) horder negligible_one_div_two_pow
 
-/-! ### Dishonest original-signer proxy-protection break (`KPW97` cancellation attack) -/
+/-! ### Dishonest original-signer proxy-protection break (unweighted cancellation attack) -/
 
 example :
     ¬ (∀ forger : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool),
         IsOraclePPT (encProd encBits encBits) forger →
         Negligible fun n => Game.succProbability
           (schnorrDecodableGroups.wordProxyProtectionGame d23 3 n (forger n))) :=
-  schnorrDecodableGroups.not_proxyProtected_kpw97
+  schnorrDecodableGroups.not_proxyProtected_unweighted
     (ComputableInPolyTime.const d23) (ComputableInPolyTime.const 3)
 
 /-! ### Concrete security regime, finite-control transfers, and challenge-width necessity -/

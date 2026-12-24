@@ -28,10 +28,12 @@ import CslibFrontier.Tactic.PPT
 
 This module gives the word-level algorithms, polynomial-time and strict-PPT certificates,
 completeness, original-signer word extractor, shared random-oracle games, and
-rogue-original-signer attack refutation for the two-Schnorr Kim–Park–Won (ICICS 1997)
-warrant-based proxy signature scheme (`Cslib.Crypto.Protocols.ProxySignature`).
+rogue-original-signer attack refutation for the unweighted two-Schnorr warrant-based proxy
+signature variant (`Cslib.Crypto.Protocols.ProxySignature`, inspired by Kim-Park-Won, ICICS 1997,
+omitting KPW97's and Boldyreva, Palacio, and Warinschi's (BPW) delegation-challenge weight on `skP`
+and `pkP`, and omitting `pkO` from `Hw` and `(pkO, pkP)` from `Hm`).
 
-## Security scope and KPW97 / BPW03 nuances
+## Security scope and unweighted-variant / BPW nuances
 
 * **Single-honest-proxy malicious-proxy warrant EUF-CMA (`ProxyWarrantEUFCMA`)**: the original
   signer generates `(pkO, skO)` via `schnorrSigKeyGen` and the single proxy generates `(pkP, skP)`
@@ -47,12 +49,18 @@ warrant-based proxy signature scheme (`Cslib.Crypto.Protocols.ProxySignature`).
   are honest and delegations remain confidential (`ProxySign(w, m)` oracle only), preventing
   outsider forgeries on fresh messages under an *already delegated* `(w, K)` requires a `ProxySign`
   simulator and `skP` extraction, left out of scope here.
-* **Lack of proxy protection against a dishonest original signer (`not_proxyProtected_kpw97`)**:
-  because `proxyPubKey Hw pkO pkP w K = K + Hw w pkP K • pkO + pkP` leaves `+ pkP` unweighted, an
-  original signer knowing `skO` (without `skP`) wins the proxy-protection game with probability `1`
-  even in the random-oracle model (`originalSignerCancellationForger`, matching the algebraic attack
-  noted in `CslibFrontier/Crypto/Protocols/ProxySignature.lean` and Boldyreva, Palacio, and
-  Warinschi, ACM CCS 2003 / J. Cryptology 2012).
+* **Lack of proxy protection against a dishonest original signer
+  (`not_proxyProtected_unweighted`)**: because
+  `proxyPubKey Hw pkO pkP w K = K + Hw w pkP K • pkO + pkP` omits KPW97's delegation-challenge
+  weight on `pkP` (leaving `+ pkP` unweighted), an original signer knowing `skO` (without `skP`)
+  wins the proxy-protection game with probability `1` even in the random-oracle model
+  (`originalSignerCancellationForger`, matching the fixed-group algebraic attack
+  `Protocols.ProxySignature.succProbability_origSignerRogue_eq_one` in
+  `CslibFrontier/Crypto/Protocols/ProxySignature/Concrete.lean`; compare the challenge-weighted
+  Schnorr KPW variant in Boldyreva, Palacio, and Warinschi, IACR ePrint 2003/096 /
+  *Journal of Cryptology* 25 (2012)). In addition, `proxyHwPoint` omits `pkO` and
+  `proxyHmPoint` omits `(pkO, pkP)`; `ProxyWarrantEUFCMA` fixes honestly generated `(pkO, pkP)`,
+  while rogue-key re-attribution remains possible against unconstrained verifier keys.
 
 ## Main definitions
 
@@ -61,7 +69,7 @@ warrant-based proxy signature scheme (`Cslib.Crypto.Protocols.ProxySignature`).
 * `Cslib.Crypto.ProxySignature.proxyHwPoint`, `proxyHmPoint`: disjoint query-point embeddings.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.proxyPubKeyWord`, `proxyDelegateCoins`,
   `proxyDeriveSkWord`, `proxySignCoins`, `proxyVerifyDelegationWord`, `proxyVerifyWord`: word
-  operations for Kim–Park–Won proxy signatures.
+  operations for the unweighted two-Schnorr proxy signature variant.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.proxyDelegateROM`, `proxySignROM`,
   `proxyVerifyROM`: sampled native random-oracle programs (`IsOraclePPTOn`).
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.proxyWarrantEncodedROMScheme`,
@@ -70,7 +78,8 @@ warrant-based proxy signature scheme (`Cslib.Crypto.Protocols.ProxySignature`).
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.wordProxyWarrantEufCmaGame`,
   `ProxyWarrantEUFCMA`: native word EUF-CMA game and asymptotic notion.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.wordProxyProtectionGame`,
-  `originalSignerCancellationForger`: proxy-protection game and probability-`1` KPW97 attack.
+  `originalSignerCancellationForger`: proxy-protection game and probability-`1` unweighted-variant
+  cancellation attack.
 
 ## Main results
 
@@ -80,7 +89,8 @@ warrant-based proxy signature scheme (`Cslib.Crypto.Protocols.ProxySignature`).
   `closeTo_wordProxyWarrantEufCmaGame_of_savedWordReplay`: reduction of native forgers to
   call-bounded typed-game forgers with sampling slack.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.succProbability_originalSignerCancellation_eq_one`,
-  `not_proxyProtected_kpw97`: KPW97 fails proxy protection against dishonest original signers.
+  `not_proxyProtected_unweighted`: the unweighted two-Schnorr variant fails proxy protection
+  against dishonest original signers.
 
 ## References
 
@@ -88,7 +98,7 @@ warrant-based proxy signature scheme (`Cslib.Crypto.Protocols.ProxySignature`).
   1996 / IEICE Trans. Fundamentals 1996.
 * S. Kim, S. Park, and D. Won, *Proxy Signatures, Revisited*, ICICS 1997.
 * A. Boldyreva, A. Palacio, and B. Warinschi, *Secure Proxy Signature Schemes for Delegation of
-  Signing Rights*, ACM CCS 2003 / J. Cryptology 2012.
+  Signing Rights*, IACR ePrint 2003/096 / *Journal of Cryptology* 25 (2012).
 -/
 
 public section
@@ -239,7 +249,7 @@ variable (F : DecodablePrimeOrderGroupFamily)
     (del : Delegation (F.Carrier d) (List Bool) (F.order d)) : WordDelegation :=
   ⟨del.warrant, F.encode d del.commitK, F.toPrimeOrderGroupFamily.encScalar d del.respSigma⟩
 
-/-- Derived proxy public key word `commitK + (ofBits hwOut) • pkO + pkP`. -/
+/-- Unweighted derived proxy public key word `commitK + (ofBits hwOut) • pkO + pkP`. -/
 @[expose] def proxyPubKeyWord (input : F.Desc × List Bool × List Bool × List Bool × List Bool) :
     List Bool :=
   let (d, pkO, pkP, commitK, hwOut) := input
@@ -285,7 +295,7 @@ variable (F : DecodablePrimeOrderGroupFamily)
       E (encProd encBits (encProd encBits encBits)) := by fun_prop
   exact hp.of_enc_eq fun x => by simp [proxyDelegateCoins, encWordDelegation_apply]
 
-/-- Word proxy signing secret derivation `(ofBits del.respSigma + ofBits skP) mod q`. -/
+/-- Unweighted word proxy signing secret derivation `(ofBits del.respSigma + ofBits skP) mod q`. -/
 @[expose] def proxyDeriveSkWord (input : F.Desc × List Bool × WordDelegation) : List Bool :=
   let (d, skP, del) := input
   ((ofBits del.respSigma + ofBits skP) % F.order d).bits
@@ -387,8 +397,8 @@ group encodings, and checks `sig.sigR` via `encodeSchnorrVerify`. -/
       cases F.isElem (p.1, p.2.2.2.1.commitK) <;> rfl)
 
 /-- On canonical public keys `pkO = F.encode d uO` and `pkP = F.encode d uP`, `proxyVerifyWord`
-accepts if and only if both commitments are canonical encodings satisfying the KPW verification
-equation in `F.Carrier d`. -/
+accepts if and only if both commitments are canonical encodings satisfying the unweighted proxy
+verification equation in `F.Carrier d`. -/
 theorem proxyVerifyWord_encode (d : F.Desc) (uO uP : F.Carrier d)
     (sig : WordProxySig) (hwOut hmOut : List Bool) :
     F.proxyVerifyWord (d, F.encode d uO, F.encode d uP, sig, hwOut, hmOut) = true ↔
@@ -1005,7 +1015,7 @@ theorem exists_closeTo_wordProxyWarrantEufCmaGame
       ((hgenLength (n, description n) keys hkeys).trans (hinputBound n))
   simpa only [savedRawWordReplay, ite_eq_left hkeylen] using hrun n keys.1 hkeylen Store h s
 
-/-! ### Rogue-original-signer attack refuting KPW97 proxy protection -/
+/-! ### Rogue-original-signer attack refuting unweighted proxy protection -/
 
 /-- Minimal proxy-protection game against a corrupt original signer: `O` generates `(pkO, skO)`
 and `P` generates `(pkP, skP)`; an adversary receiving `encProd encBits (encProd encBits encBits)
@@ -1024,10 +1034,12 @@ passes `proxyVerifyROM`. -/
     (F.proxyVerifyROM d m o.1 p.1 msg sigWord) roLog
   return verified.1
 
-/-- Explicit KPW97 rogue-original-signer cancellation attack (`ProxySignature.lean`,
-Boldyreva, Palacio, and Warinschi, ACM CCS 2003 / J. Cryptology 2012): decodes `(pkO, skO, pkP)`,
-sets `commitK = 0 - pkP` so `+ pkP` cancels out of `proxyPubKeyWord`, then answers
-`Hw(w, pkP, commitK)` with `skForge = c * skO` and signs with `sigR = 0`, never using `skP`. -/
+/-- Explicit rogue-original-signer cancellation attack on the unweighted variant
+(`ProxySignature.lean`; compare the challenge-weighted Schnorr KPW variant in Boldyreva, Palacio,
+and Warinschi, IACR ePrint 2003/096 / *Journal of Cryptology* 25 (2012)): decodes
+`(pkO, skO, pkP)`, sets `commitK = 0 - pkP` so the unweighted `+ pkP` cancels out of
+`proxyPubKeyWord`, then answers `Hw(w, pkP, commitK)` with `skForge = c * skO` and signs with
+`sigR = 0`, never using `skP`. -/
 @[expose] noncomputable def originalSignerCancellationForger (d : F.Desc) (m : ℕ)
     (keysWord : List Bool) : FunctionOracleComp Bool (List Bool × List Bool) := do
   let (_, skO, pkP) := (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode keysWord
@@ -1076,8 +1088,9 @@ theorem isOraclePPTOn_originalSignerCancellationForger :
   exact hcore.preprocess hprep
 
 /-- The rogue-original-signer cancellation attack wins `wordProxyProtectionGame` with probability
-`1` for every `d`, `m`, and `n`. Hence the two-Schnorr KPW97 construction fails proxy protection
-against dishonest original signers even in the random-oracle model. -/
+`1` for every `d`, `m`, and `n`. Hence this unweighted two-Schnorr construction fails proxy
+protection against dishonest original signers even in the random-oracle model (compare
+`Protocols.ProxySignature.succProbability_origSignerRogue_eq_one`). -/
 theorem succProbability_originalSignerCancellation_eq_one (d : F.Desc) (m n : ℕ) :
     Game.succProbability (F.wordProxyProtectionGame d m n
       (F.originalSignerCancellationForger d m)) = 1 := by
@@ -1149,10 +1162,12 @@ private theorem isOraclePPT_originalSignerCancellationForger {description : ℕ 
   have := F.isOraclePPTOn_originalSignerCancellationForger
   ppt
 
-/-- Corollary: the two-Schnorr KPW97 construction is unconditionally **not** proxy-protected
-against dishonest original signers whenever `description` and `width` are computable in
-polynomial time (including any constant group `d`). -/
-theorem not_proxyProtected_kpw97 {description : ℕ → F.Desc}
+/-- Corollary: the unweighted two-Schnorr proxy signature variant (omitting KPW97's
+delegation-challenge weight on `skP` and `pkP`) is unconditionally **not** proxy-protected against
+dishonest original signers whenever `description` is computable in polynomial time and `width` is
+computable in polynomial time in unary (`encUnary`, hence polynomially bounded; including any
+constant group `d`). -/
+theorem not_proxyProtected_unweighted {description : ℕ → F.Desc}
     (hdesc : ComputableInPolyTime description encUnary F.encDesc)
     {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary) :
     ¬ (∀ forger : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool),

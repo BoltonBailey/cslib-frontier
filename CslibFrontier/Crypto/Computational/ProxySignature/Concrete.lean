@@ -38,7 +38,8 @@ cheating in `(k, |Control|)` is excluded:
   warrant-EUF-CMA security transfers from `runOracle` and `WithinDiscreteLogControl`.
 * `isQueryBounded_originalSignerCancellationForger` and
   `succProbability_originalSignerCancellation_eq_one`: unconditional `≤ 2`-RO-query (`0`
-  delegation query), probability-`1` concrete refutation of proxy protection for KPW97.
+  delegation query), probability-`1` concrete refutation of proxy protection for the unweighted
+  two-Schnorr variant.
 * `zeroChallengeWarrantForger`,
   `inv_two_pow_le_succProbability_wordProxyWarrantEufCmaGame_zeroChallenge`,
   and `not_proxyWarrantEUFCMA_of_not_negligible`: explicit `0`-query strict-PPT forger achieving
@@ -316,9 +317,9 @@ section Refutations
 
 variable (F : DecodablePrimeOrderGroupFamily)
 
-/-- Explicit query bound: the KPW97 rogue-original-signer cancellation attack
-`originalSignerCancellationForger` makes at most `2` total random-oracle queries and `0` delegation
-queries. -/
+/-- Explicit query bound: the rogue-original-signer cancellation attack
+`originalSignerCancellationForger` on the unweighted variant makes at most `2` total random-oracle
+queries and `0` delegation queries. -/
 theorem isQueryBounded_originalSignerCancellationForger (d : F.Desc) (m : ℕ)
     (keysWord : List Bool) :
     (F.originalSignerCancellationForger d m keysWord).IsQueryBounded 2 ∧
