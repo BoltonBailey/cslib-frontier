@@ -8,10 +8,9 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.WordRAM.HeldKarp
-import CslibFrontier.Computability.Complexity.Problems.TSP.Approximation
+meta import CslibFrontier.Algorithms.Lean.TSP.HeldKarp
 import CslibFrontier.Computability.Complexity.Problems.TSP.Christofides
 import CslibFrontier.Computability.Complexity.Problems.TSP.HeldKarp
-import Mathlib.Data.Fin.VecNotation
 
 /-! Worked TSP tests: MST 2-approximation (metric and non-metric counterexample), Christofides
 exhaustive-matching prototype, and Bellman–Held–Karp (pure Lean, Word-RAM, and `TSP`/`HamCycle`).
@@ -197,6 +196,14 @@ example : (⟨D3, 3⟩ : TSPInstance) ∈ TSP ∧ (⟨D3, 2⟩ : TSPInstance) �
     fun h => by have := (TSP.heldKarpDecide_eq_true_iff _).2 h; revert this; decide,
     (HamCycle.heldKarpDecide_toTSP_eq_true_iff _).1 (by decide),
     fun h => by have := (HamCycle.heldKarpDecide_toTSP_eq_true_iff _).2 h; revert this; decide⟩
+
+-- Executable polynomial-in-`2^n` regression checks (`n = 4` = 5 cities, `n = 8` = 9 cities).
+private meta def modDist (n : ℕ) (i j : Fin (n + 1)) : ℕ :=
+  (i.val + 2 * j.val) % 7 + 1
+
+/-- info: (14, 12) -/
+#guard_msgs in
+#eval (heldKarp (modDist 4), heldKarp (modDist 8))
 
 end HeldKarp
 

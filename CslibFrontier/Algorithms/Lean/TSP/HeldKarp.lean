@@ -16,6 +16,8 @@ public import Mathlib.Data.List.Sublists
 public import Mathlib.Order.Bounds.Defs
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Data.List.Permutation
+import CslibFrontier.Foundations.Data.BitString.Binary
+import Batteries.Data.Vector.Lemmas
 
 /-!
 # The Bellman–Held–Karp algorithm for the traveling salesman problem
@@ -382,5 +384,257 @@ theorem isLeast_heldKarp_permutations (d : Fin (n + 1) → Fin (n + 1) → W) :
   exact hle ⟨L', hnd', hL'', rfl⟩
 
 end Correctness
+
+/-! ### Materialized compiler implementations -/
+
+namespace HeldKarp
+
+section FastImpl
+
+variable {n : ℕ}
+
+/-- Index of a subset `S : Finset (Fin n)` inside `[0, 2 ^ n)` via `BitString.equivFin`. -/
+private def subsetIndex (S : Finset (Fin n)) : Fin (2 ^ n) :=
+  Cslib.BitString.equivFin n (fun i => decide (i ∈ S))
+
+private theorem subsetIndex_val (S : Finset (Fin n)) :
+    (subsetIndex S : ℕ) = ∑ i ∈ S, 2 ^ i.val := by
+  rw [subsetIndex, Cslib.BitString.val_equivFin_eq_sum]
+  have hterm : ∀ i : Fin n,
+      (decide (i ∈ S)).toNat * 2 ^ i.val = if i ∈ S then 2 ^ i.val else 0 := fun i => by
+    by_cases hi : i ∈ S <;> simp [hi]
+  simp only [hterm, Finset.sum_ite_mem, Finset.univ_inter]
+
+private theorem subsetIndex_injective : Function.Injective (subsetIndex (n := n)) := by
+  intro S₁ S₂ h
+  have hfun := (Cslib.BitString.equivFin n).injective h
+  ext i
+  exact decide_eq_decide.1 (congrFun hfun i)
+
+private theorem subsetIndex_erase {S : Finset (Fin n)} {i : Fin n} (hi : i ∈ S) :
+    (subsetIndex (S.erase i) : ℕ) = (subsetIndex S : ℕ) - 2 ^ i.val := by
+  have h := Finset.add_sum_erase S (fun j : Fin n => 2 ^ j.val) hi
+  rw [subsetIndex_val, subsetIndex_val]
+  omega
+
+private theorem subsetIndex_univ :
+    (subsetIndex (Finset.univ : Finset (Fin n)) : ℕ) = 2 ^ n - 1 := by
+  have h : (Cslib.BitString.equivFin n (fun _ => true) : ℕ) + 1 = 2 ^ n := by
+    induction n with
+    | zero => exact rfl
+    | succ m ih =>
+      have hc := Cslib.BitString.val_equivFin_cons true (fun _ : Fin m => true)
+      have hcons : Fin.cons true (fun _ : Fin m => true) = (fun _ : Fin (m + 1) => true) :=
+        funext fun i => Fin.cases rfl (fun _ => rfl) i
+      rw [hcons] at hc
+      simp only [Bool.toNat_true] at hc
+      have hp : 2 ^ (m + 1) = 2 * 2 ^ m := pow_succ' 2 m
+      omega
+  have heq : subsetIndex (Finset.univ : Finset (Fin n)) =
+      Cslib.BitString.equivFin n (fun _ => true) := by
+    simp only [subsetIndex, Finset.mem_univ, decide_true]
+  rw [heq]; omega
+
+private theorem listMask_eq_subsetIndex : ∀ {l : List (Fin n)}, l.Nodup →
+    l.foldl (fun m i => m + 2 ^ i.val) 0 = (subsetIndex l.toFinset : ℕ) := by
+  have haux : ∀ (xs : List (Fin n)) (acc : ℕ),
+      xs.foldl (fun m i => m + 2 ^ i.val) acc = acc + (xs.map fun i => 2 ^ i.val).sum := by
+    intro xs
+    induction xs with
+    | nil => intro acc; simp
+    | cons x xs ih =>
+      intro acc; simp only [List.foldl_cons, List.map_cons, List.sum_cons, ih]; omega
+  intro l hnd
+  rw [haux l 0, Nat.zero_add, subsetIndex_val]
+  induction l with
+  | nil => simp
+  | cons x xs ih =>
+    obtain ⟨hx, hnd'⟩ := List.nodup_cons.1 hnd
+    rw [List.map_cons, List.sum_cons, List.toFinset_cons,
+      Finset.sum_insert (by simpa [List.mem_toFinset] using hx), ih hnd']
+
+variable [Add W] [LinearOrder W]
+
+/-- Materialized Held–Karp DP table indexed by subset bitmask and target city. -/
+private abbrev TableVec (n : ℕ) (W : Type*) := Vector (Vector W (n + 1)) (2 ^ n)
+
+/-- Read a materialized table vector as a mathematical `Table n W`. -/
+private def readTable (tv : TableVec n W) : Table n W :=
+  fun p => tv[(subsetIndex p.1).val]'(subsetIndex p.1).isLt |>.get p.2
+
+/-- Materialized cost matrix `dMat[i][j] = d i j`. -/
+private def initDistMat (d : Fin (n + 1) → Fin (n + 1) → W) :
+    Vector (Vector W (n + 1)) (n + 1) :=
+  Vector.ofFn fun i => Vector.ofFn fun j => d i j
+
+/-- Compute one DP cell from a materialized table and cost matrix using bitmask arithmetic. -/
+private def entryVec (dMat : Vector (Vector W (n + 1)) (n + 1)) (tv : TableVec n W) (mask : ℕ)
+    (t : Fin (n + 1)) : List (Fin n) → W
+  | [] => dMat[0][t.val]
+  | i :: l =>
+    let val (j : Fin n) : W :=
+      let pm := mask - 2 ^ j.val
+      (if h : pm < 2 ^ n then tv[pm][j.succ.val] else dMat[0][j.succ.val]) + dMat[j.succ.val][t.val]
+    minFold val (val i) l
+
+omit [Add W] in
+private theorem minFold_congr {f g : Fin n → W} :
+    ∀ (xs : List (Fin n)) (a b : W), (∀ j ∈ xs, f j = g j) → a = b → minFold f a xs = minFold g b xs
+  | [], _, _, _, hab => hab
+  | x :: xs, _, _, hfg, hab =>
+    minFold_congr xs _ _ (fun j hj => hfg j (List.mem_cons_of_mem x hj))
+      (congrArg₂ min hab (hfg x List.mem_cons_self))
+
+private theorem entryVec_eq (d : Fin (n + 1) → Fin (n + 1) → W) (tv : TableVec n W)
+    (S : Finset (Fin n)) (t : Fin (n + 1)) (l : List (Fin n)) (hl : ∀ j ∈ l, j ∈ S) :
+    entryVec (initDistMat d) tv (subsetIndex S) t l = entry d (readTable tv) S t l := by
+  cases l with
+  | nil => simp only [entryVec, entry, initDistMat, Vector.getElem_ofFn]; rfl
+  | cons i l =>
+    have hval : ∀ j ∈ i :: l,
+        (let pm := (subsetIndex S : ℕ) - 2 ^ j.val
+         (if h : pm < 2 ^ n then tv[pm][j.succ.val] else (initDistMat d)[0][j.succ.val]) +
+           (initDistMat d)[j.succ.val][t.val]) =
+        readTable tv (S.erase j, j.succ) + d j.succ t := by
+      intro j hj
+      have hjS : j ∈ S := hl j hj
+      have hpm : (subsetIndex S : ℕ) - 2 ^ j.val = (subsetIndex (S.erase j) : ℕ) :=
+        (subsetIndex_erase hjS).symm
+      have hlt : (subsetIndex (S.erase j) : ℕ) < 2 ^ n := (subsetIndex _).isLt
+      simp only [hpm, hlt, ↓reduceDIte, initDistMat, Vector.getElem_ofFn, readTable,
+        Vector.get_eq_getElem]
+    exact minFold_congr l _ _ (fun j hj => hval j (List.mem_cons_of_mem i hj))
+      (hval i List.mem_cons_self)
+
+/-- Fill all target entries of subset `mask` in one row update. -/
+private def fillVec (dMat : Vector (Vector W (n + 1)) (n + 1)) (mask : ℕ) (hm : mask < 2 ^ n)
+    (l : List (Fin n)) (tv : TableVec n W) (ts : List (Fin (n + 1))) : TableVec n W :=
+  let row := ts.foldl (fun r t => r.set t.val (entryVec dMat tv mask t l)) (tv[mask]'hm)
+  tv.set mask row hm
+
+private theorem readTable_fillVec_aux (d : Fin (n + 1) → Fin (n + 1) → W) (S : Finset (Fin n))
+    (l : List (Fin n)) (hl : ∀ j ∈ l, j ∈ S) (tv : TableVec n W) :
+    ∀ (ts : List (Fin (n + 1))) (r : Vector W (n + 1)) (T : Table n W),
+      (∀ t : Fin (n + 1), r.get t = T (S, t)) →
+      (∀ p, p.1 ≠ S → readTable tv p = T p) →
+      readTable (tv.set (subsetIndex S).val
+        (ts.foldl (fun r t => r.set t.val (entryVec (initDistMat d) tv (subsetIndex S) t l)) r)
+        (subsetIndex S).isLt) =
+        fill d S l T ts
+  | [], r, T, hr, hne => by
+    funext ⟨S', t'⟩
+    by_cases hS : S' = S
+    · subst hS
+      simp only [List.foldl_nil, fill, readTable, Vector.getElem_set_self, hr]
+    · have hne' : (subsetIndex S).val ≠ (subsetIndex S').val :=
+        fun h => hS (subsetIndex_injective (Fin.ext h.symm))
+      simp only [List.foldl_nil, fill, readTable,
+        Vector.getElem_set_ne (subsetIndex S).isLt (subsetIndex S').isLt hne']
+      exact hne (S', t') hS
+  | t :: ts, r, T, hr, hne => by
+    rw [List.foldl_cons, fill]
+    have hentry : entryVec (initDistMat d) tv (subsetIndex S) t l = entry d T S t l := by
+      rw [entryVec_eq d tv S t l hl]
+      cases l with
+      | nil => rfl
+      | cons i l' =>
+        have hsub : ∀ j ∈ i :: l', readTable tv (S.erase j, j.succ) = T (S.erase j, j.succ) :=
+          fun j hj => hne (S.erase j, j.succ) (fun hEq => by
+            dsimp only at hEq
+            exact Finset.notMem_erase j S (hEq.symm ▸ hl j hj))
+        exact minFold_congr l' _ _ (fun j hj => congrArg (· + d j.succ t)
+            (hsub j (List.mem_cons_of_mem i hj)))
+          (congrArg (· + d i.succ t) (hsub i List.mem_cons_self))
+    refine readTable_fillVec_aux d S l hl tv ts _ _ (fun t' => ?_) (fun p hp => ?_)
+    · by_cases htt : t' = t
+      · subst htt
+        simp only [Vector.get_eq_getElem, Vector.getElem_set_self, Function.update_self, hentry]
+      · simp only [Vector.get_eq_getElem,
+          Vector.getElem_set_ne t.isLt t'.isLt (Fin.val_ne_of_ne (Ne.symm htt)),
+          Function.update_of_ne (show (S, t') ≠ (S, t) from fun h => htt (Prod.mk.inj h).2)]
+        simpa only [Vector.get_eq_getElem] using hr t'
+    · rw [Function.update_of_ne (fun h => hp (congrArg Prod.fst h))]
+      exact hne p hp
+
+private theorem readTable_fillVec (d : Fin (n + 1) → Fin (n + 1) → W) (S : Finset (Fin n))
+    (l : List (Fin n)) (hl : ∀ j ∈ l, j ∈ S) (tv : TableVec n W) (ts : List (Fin (n + 1))) :
+    readTable (fillVec (initDistMat d) (subsetIndex S).val (subsetIndex S).isLt l tv ts) =
+      fill d S l (readTable tv) ts :=
+  readTable_fillVec_aux d S l hl tv ts _ (readTable tv) (fun _ => rfl) (fun _ _ => rfl)
+
+/-- Targets of a subset given by bitmask `mask`. -/
+private def targetsMask (n : ℕ) (mask : ℕ) : List (Fin (n + 1)) :=
+  0 :: ((List.finRange n).filter (fun i => !mask.testBit i.val)).map Fin.succ
+
+private theorem targetsMask_eq (S : Finset (Fin n)) :
+    targetsMask n (subsetIndex S) = targets S := by
+  simp only [targetsMask, targets, subsetIndex, Cslib.BitString.testBit_equivFin]
+  rfl
+
+/-- Fill one layer of subsets using bitmask updates. -/
+private def layerVec (dMat : Vector (Vector W (n + 1)) (n + 1)) :
+    TableVec n W → List (List (Fin n)) → TableVec n W
+  | tv, [] => tv
+  | tv, l :: ls =>
+    let mask := l.foldl (fun m i => m + 2 ^ i.val) 0
+    if hm : mask < 2 ^ n then
+      layerVec dMat (fillVec dMat mask hm l tv (targetsMask n mask)) ls
+    else
+      layerVec dMat tv ls
+
+private theorem readTable_layerVec (d : Fin (n + 1) → Fin (n + 1) → W) :
+    ∀ (ls : List (List (Fin n))) (tv : TableVec n W),
+      (∀ l ∈ ls, l.Nodup) →
+      readTable (layerVec (initDistMat d) tv ls) = layer d (readTable tv) ls
+  | [], _, _ => rfl
+  | l :: ls, tv, hls => by
+    have hnd : l.Nodup := hls l List.mem_cons_self
+    have hmask : l.foldl (fun m i => m + 2 ^ i.val) 0 = (subsetIndex l.toFinset).val :=
+      listMask_eq_subsetIndex hnd
+    have hm : (subsetIndex l.toFinset).val < 2 ^ n := (subsetIndex l.toFinset).isLt
+    simp only [layerVec, hmask, hm, ↓reduceDIte, layer]
+    rw [readTable_layerVec d ls _ (fun x hx => hls x (List.mem_cons_of_mem l hx)),
+      targetsMask_eq l.toFinset,
+      readTable_fillVec d l.toFinset l (fun j hj => List.mem_toFinset.2 hj) tv]
+
+/-- Materialized Held–Karp table after layers `1, …, k`. -/
+private def tableVec (dMat : Vector (Vector W (n + 1)) (n + 1)) : ℕ → TableVec n W
+  | 0 => Vector.replicate (2 ^ n) (Vector.ofFn fun t => dMat[0][t.val])
+  | k + 1 => layerVec dMat (tableVec dMat k) ((List.finRange n).sublistsLen (k + 1))
+
+private theorem readTable_tableVec (d : Fin (n + 1) → Fin (n + 1) → W) :
+    ∀ k, readTable (tableVec (initDistMat d) k) = table d k
+  | 0 => by
+    funext ⟨S, t⟩
+    simp only [tableVec, table, readTable, Vector.getElem_replicate, Vector.get_ofFn, initDistMat,
+      Vector.getElem_ofFn]
+    rfl
+  | k + 1 => by
+    rw [tableVec, table, readTable_layerVec d _ _ (fun l hl =>
+      (List.nodup_finRange n).sublist (List.mem_sublistsLen.1 hl).1), readTable_tableVec d k]
+
+/-- Compiler implementation of `HeldKarp.table` backed by a flat bitmask-indexed `Vector` table. -/
+def tableVecImpl (d : Fin (n + 1) → Fin (n + 1) → W) (k : ℕ) : Table n W :=
+  readTable (tableVec (initDistMat d) k)
+
+/-- Proved compiler replacement of `HeldKarp.table` by `HeldKarp.tableVecImpl`. -/
+@[csimp] theorem table_eq_tableVecImpl : @table = @tableVecImpl := by
+  funext n W _ _ d k
+  exact (readTable_tableVec d k).symm
+
+end FastImpl
+
+end HeldKarp
+
+/-- Compiler implementation of `heldKarp` materializing the DP table once in `O(n² · 2ⁿ)` time. -/
+def heldKarpImpl [Add W] [LinearOrder W] {n : ℕ} (d : Fin (n + 1) → Fin (n + 1) → W) : W :=
+  let tv := HeldKarp.tableVec (HeldKarp.initDistMat d) n
+  tv[2 ^ n - 1]'(Nat.sub_lt (Nat.two_pow_pos n) Nat.one_pos) |>.get 0
+
+/-- Proved compiler replacement of `heldKarp` by `heldKarpImpl`. -/
+@[csimp] theorem heldKarp_eq_heldKarpImpl : @heldKarp = @heldKarpImpl := by
+  funext W _ _ n d
+  rw [heldKarp, heldKarpImpl, ← HeldKarp.readTable_tableVec d n, HeldKarp.readTable]
+  simp only [HeldKarp.subsetIndex_univ]
 
 end Cslib.Algorithms.Lean.TSP

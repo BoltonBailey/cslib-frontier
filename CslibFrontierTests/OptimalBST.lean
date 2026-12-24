@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Algorithms.Lean.OptimalBST.Knuth
+public meta import CslibFrontier.Algorithms.Lean.OptimalBST.Knuth
 public import CslibFrontier.Algorithms.WordRAM.OptimalBST
 
 /-!
@@ -279,5 +280,15 @@ example : ∃ n ≤ 17 * 5 ^ 3,
   have hval : (plainBST wMono 4).cost = 12 := by decide
   rw [hval] at hexec
   exact ⟨n, hle, hexec, run_mono hexec.run_eq hle⟩
+
+/-! ### Executable polynomial-time regression checks (`n = 6`, `n = 20`) -/
+
+private meta def uniformWeight : ℕ → ℕ → ℕ :=
+  knuthWeight (fun _ => (1 : ℕ)) (fun _ => (1 : ℕ))
+
+/-- info: ((34, 34), 168, 168) -/
+#guard_msgs in
+#eval (((knuthBST uniformWeight 6).cost, (plainBST uniformWeight 6).cost),
+  ((knuthBST uniformWeight 20).cost, (plainBST uniformWeight 20).cost))
 
 end CslibFrontierTests.OptimalBST

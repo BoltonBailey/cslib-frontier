@@ -287,4 +287,25 @@ example (ν : PartialMatching 2 1) (hν : lonely.IsStable ν) : ν = ⊥ := by
 
 end IncompleteAndIncentives
 
+/-! ### Executable polynomial-time regression checks (`n = 4`, `n = 20`) -/
+
+section PerfRegression
+
+open Cslib.Algorithms.Lean.StableMatching
+
+private def conflictMarket (n : ℕ) : Instance n :=
+  ⟨fun _ => Equiv.refl _, fun _ => Equiv.refl _⟩
+
+private def checkConflict (n : ℕ) : Bool × ℕ :=
+  let I := conflictMarket n
+  let μ := I.deferredAcceptance
+  let ν := I.receiverDeferredAcceptance
+  ((List.finRange n).all (fun p => μ p == p && ν p == p), I.proposals)
+
+/-- info: ((true, 10), true, 210) -/
+#guard_msgs in
+#eval (checkConflict 4, checkConflict 20)
+
+end PerfRegression
+
 end CslibFrontierTests.StableMatching

@@ -364,4 +364,124 @@ theorem cykRecognize_eq_true_iff (w : List T) : cykRecognize g w = true ↔ w �
 
 end ContextFree
 
+/-! ### Materialized compiler implementations -/
+
+section FastImpl
+
+variable {T : Type*} [DecidableEq T] (G : ChomskyNormalFormGrammar T) [DecidableEq G.NT]
+variable (w : List T)
+
+/-- Materialized CYK table indexed by `[length][start]`. -/
+private abbrev Grid (G : ChomskyNormalFormGrammar T) (w : List T) :=
+  Vector (Vector (List G.NT) (w.length + 1)) (w.length + 1)
+
+/-- Read a materialized CYK grid as a mathematical `Table G`. -/
+private def readGrid (grid : Grid G w) (i l : ℕ) : List G.NT :=
+  if hl : l < w.length + 1 then
+    if hi : i < w.length + 1 then grid[l][i] else []
+  else []
+
+/-- Fill all cells of length `l` into a single new row of the materialized grid. -/
+private def levelGrid (wArr : Array T) (grid : Grid G w) (l : ℕ) : Grid G w :=
+  if hl : l < w.length + 1 then
+    let tbl := readGrid G w grid
+    let row : Vector (List G.NT) (w.length + 1) := Vector.ofFn fun i =>
+      if i.val < w.length + 1 - l then
+        if l = 1 then scan G (leafMatch G wArr[i.val]?) [] else nodeCell G tbl i.val l
+      else grid[l][i.val]
+    grid.set l row
+  else grid
+
+private theorem readGrid_levelGrid (grid : Grid G w) (l : ℕ) :
+    readGrid G w (levelGrid G w w.toArray grid l) = level G w (readGrid G w grid) l := by
+  funext i' l'
+  rw [level_apply]
+  unfold levelGrid
+  by_cases hl : l < w.length + 1
+  · simp only [hl, ↓reduceDIte, readGrid]
+    by_cases hl' : l' < w.length + 1
+    · by_cases hi' : i' < w.length + 1
+      · simp only [hl', hi', ↓reduceDIte]
+        by_cases hll : l' = l
+        · subst hll
+          simp only [Vector.getElem_set_self, Vector.getElem_ofFn, true_and]
+          have hiff : (i' < w.length + 1 - l') ↔ (i' + l' ≤ w.length) := by omega
+          by_cases hfit : i' + l' ≤ w.length
+          · simp only [hfit, hiff.2 hfit, ↓reduceIte, cell, leafCell, List.getElem?_toArray]
+          · simp only [hfit, mt hiff.1 hfit, ↓reduceIte]
+        · simp only [hll, false_and, ↓reduceIte, Vector.getElem_set_ne hl hl' (Ne.symm hll)]
+      · simp only [hl', hi', ↓reduceDIte]
+        rw [ite_eq_right fun h => hi' (by omega)]
+    · simp only [hl', ↓reduceDIte]
+      rw [ite_eq_right fun h => hl' (by omega)]
+  · simp only [hl, ↓reduceDIte]
+    rw [ite_eq_right fun h => hl (by omega)]
+
+/-- Materialized CYK grid after filling levels `1, …, L`. -/
+private def tableGrid (wArr : Array T) : ℕ → Grid G w
+  | 0 => Vector.replicate (w.length + 1) (Vector.replicate (w.length + 1) [])
+  | L + 1 => levelGrid G w wArr (tableGrid wArr L) (L + 1)
+
+private theorem readGrid_tableGrid :
+    ∀ L, readGrid G w (tableGrid G w w.toArray L) = table G w L
+  | 0 => by
+    funext i l
+    simp only [tableGrid, table, readGrid, Vector.getElem_replicate, dite_eq_ite, ite_self]
+  | L + 1 => by
+    rw [tableGrid, table, readGrid_levelGrid, readGrid_tableGrid L]
+
+/-- Compiler implementation of `table` backed by a materialized 2D `Vector` grid. -/
+def tableImpl (L : ℕ) : Table G :=
+  readGrid G w (tableGrid G w w.toArray L)
+
+/-- Proved compiler replacement of `table` by `tableImpl`. -/
+@[csimp] theorem table_eq_tableImpl : @table = @tableImpl := by
+  funext T _ G _ w L
+  exact (readGrid_tableGrid G w L).symm
+
+/-- Compiler implementation of `cyk` filling the materialized DP grid once. -/
+def cykImpl : Bool :=
+  if w = [] then G.nilRule else
+    let grid := tableGrid G w w.toArray w.length
+    G.initial ∈ readGrid G w grid 0 w.length
+
+/-- Proved compiler replacement of `cyk` by `cykImpl`. -/
+@[csimp] theorem cyk_eq_cykImpl : @cyk = @cykImpl := by
+  funext T _ G _ w
+  rw [cyk, cykImpl]
+  dsimp only
+  rw [readGrid_tableGrid]
+
+end FastImpl
+
+/-- Compiler implementation of `decidableMemLanguage` delegating to `cykImpl`. -/
+@[instance_reducible] def decidableMemLanguageImpl {T : Type*} [DecidableEq T]
+    {G : ChomskyNormalFormGrammar T} [DecidableEq G.NT] : DecidablePred (· ∈ G.toCFG.language) :=
+  fun w => decidable_of_iff (cykImpl G w = true)
+    (by rw [← cyk_eq_cykImpl]; exact cyk_eq_true_iff)
+
+/-- Proved compiler replacement of `decidableMemLanguage` by `decidableMemLanguageImpl`. -/
+@[csimp] theorem decidableMemLanguage_eq_decidableMemLanguageImpl :
+    @decidableMemLanguage = @decidableMemLanguageImpl := by
+  funext T _ G _ w
+  exact Subsingleton.elim _ _
+
+section FastContextFree
+
+variable {T : Type*} [DecidableEq T] (g : ContextFreeGrammar T) [DecidableEq g.NT]
+
+/-- Compiler implementation of `cykRecognize` delegating to `cykImpl`. -/
+def cykRecognizeImpl (w : List T) : Bool :=
+  g.toProperRuleLists.lift (fun rules => cykImpl (g.toChomskyNormalForm rules.val) w) fun r₁ r₂ =>
+    by
+      rw [← cyk_eq_cykImpl, Bool.eq_iff_iff, cyk_eq_true_iff, cyk_eq_true_iff,
+        g.language_toChomskyNormalForm r₁.property, g.language_toChomskyNormalForm r₂.property]
+
+/-- Proved compiler replacement of `cykRecognize` by `cykRecognizeImpl`. -/
+@[csimp] theorem cykRecognize_eq_cykRecognizeImpl : @cykRecognize = @cykRecognizeImpl := by
+  funext T _ g _ w
+  simp only [cykRecognize, cykRecognizeImpl, cyk_eq_cykImpl]
+
+end FastContextFree
+
 end Cslib.Algorithms.Lean.CYK

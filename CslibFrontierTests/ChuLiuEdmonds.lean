@@ -107,4 +107,23 @@ example : ∀ t, ¬ IsInArborescenceParent H.Adj 0 t :=
 /-- A single vertex: the empty arborescence. -/
 example : edmonds (⊥ : Digraph (Fin 1)) (fun _ _ => (0 : ℕ)) 0 = some id := by decide
 
+/-! ### Executable polynomial-time regression checks (`n = 9`, `n = 15`) -/
+
+private def nestedCyclesCost (n : ℕ) (u v : Fin n) : ℤ :=
+  if u.val == 0 then 100
+  else if v.val == 0 then 10 * (u.val : ℤ)
+  else if u.val + 1 == v.val || v.val + 1 == u.val then 1
+  else 50
+
+private def nestedCyclesTotal (n : ℕ) (hn : 0 < n) : Option ℤ :=
+  let K : Digraph (Fin n) := { Adj := fun u v => u ≠ v }
+  letI : DecidableRel K.Adj := fun u v => inferInstanceAs (Decidable (u ≠ v))
+  (edmonds K (nestedCyclesCost n) ⟨0, hn⟩).map fun p =>
+    (List.finRange n).foldl
+      (fun acc v => if v.val == 0 then acc else acc + nestedCyclesCost n v (p v)) 0
+
+/-- info: (some 17, some 23) -/
+#guard_msgs in
+#eval (nestedCyclesTotal 9 (by decide), nestedCyclesTotal 15 (by decide))
+
 end CslibFrontierTests.ChuLiuEdmonds

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.StableMatching.Basic
 public import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.DeferredAcceptance
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Batteries.Data.Vector.Lemmas
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -508,6 +509,301 @@ theorem isReceiverOptimal_receiverDeferredAcceptance :
 theorem isProposerPessimal_receiverDeferredAcceptance :
     I.IsProposerPessimal I.receiverDeferredAcceptance :=
   I.isReceiverOptimal_receiverDeferredAcceptance.isProposerPessimal
+
+/-! ### Materialized compiler implementations -/
+
+/-- One fold step of `bestProposer`: record proposer `p` for its current target receiver if it is
+preferred over the receiver's best proposal seen so far. -/
+private def bestProposerStep (targs : Vector (Fin n) n) (best : Vector (Option (Fin n)) n)
+    (p : Fin n) : Vector (Option (Fin n)) n :=
+  let r := targs[p.val]
+  match best[r.val] with
+  | none => best.set r.val (some p)
+  | some q => if I.recvRank r p < I.recvRank r q then best.set r.val (some p) else best
+
+/-- For each receiver, the proposer it ranks highest among all proposers currently proposing to it,
+or `none` if it receives no proposals. -/
+private def bestProposer (targs : Vector (Fin n) n) : Vector (Option (Fin n)) n :=
+  (List.finRange n).foldl (I.bestProposerStep targs) (Vector.replicate n none)
+
+private def BestProposerInv (targs : Vector (Fin n) n) (S : Fin n → Prop)
+    (best : Vector (Option (Fin n)) n) : Prop :=
+  ∀ r : Fin n, match best[r.val] with
+    | none => ∀ p, S p → targs[p.val] ≠ r
+    | some q =>
+      S q ∧ targs[q.val] = r ∧ ∀ p, S p → targs[p.val] = r → I.recvRank r q ≤ I.recvRank r p
+
+private theorem bestProposerInv_ne {targs : Vector (Fin n) n} {S : Fin n → Prop}
+    {best : Vector (Option (Fin n)) n} (h : I.BestProposerInv targs S best) {p r : Fin n}
+    (hne : targs[p.val] ≠ r) :
+    match best[r.val] with
+    | none => ∀ x, (S x ∨ x = p) → targs[x.val] ≠ r
+    | some q => (S q ∨ q = p) ∧ targs[q.val] = r ∧
+        ∀ x, (S x ∨ x = p) → targs[x.val] = r → I.recvRank r q ≤ I.recvRank r x := by
+  have hr := h r
+  cases hbr : best[r.val] with
+  | none =>
+    rw [hbr] at hr
+    rintro x (hxS | rfl)
+    · exact hr x hxS
+    · exact hne
+  | some q =>
+    rw [hbr] at hr
+    refine ⟨Or.inl hr.1, hr.2.1, fun x hx htx => ?_⟩
+    rcases hx with hxS | rfl
+    · exact hr.2.2 x hxS htx
+    · exact absurd htx hne
+
+private theorem bestProposerInv_step {targs : Vector (Fin n) n} {S : Fin n → Prop}
+    {best : Vector (Option (Fin n)) n} (h : I.BestProposerInv targs S best) (p : Fin n) :
+    I.BestProposerInv targs (fun x => S x ∨ x = p) (I.bestProposerStep targs best p) := by
+  intro r
+  unfold bestProposerStep
+  dsimp only
+  have hr₀ := h targs[p.val]
+  cases hb : best[(targs[p.val]).val] with
+  | none =>
+    rw [hb] at hr₀
+    by_cases hrr : r = targs[p.val]
+    · subst hrr
+      rw [Vector.getElem_set_self]
+      exact ⟨Or.inr rfl, rfl, fun x hx htx =>
+        hx.elim (fun hs => absurd htx (hr₀ x hs)) fun hxp => by subst hxp; exact le_rfl⟩
+    · rw [Vector.getElem_set_ne (targs[p.val]).isLt r.isLt (Fin.val_ne_of_ne (Ne.symm hrr))]
+      exact I.bestProposerInv_ne h (Ne.symm hrr)
+  | some q =>
+    rw [hb] at hr₀
+    dsimp only
+    split_ifs with hlt
+    · by_cases hrr : r = targs[p.val]
+      · subst hrr
+        rw [Vector.getElem_set_self]
+        exact ⟨Or.inr rfl, rfl, fun x hx htx =>
+          hx.elim (fun hs => le_of_lt (lt_of_lt_of_le hlt (hr₀.2.2 x hs htx)))
+            fun hxp => by subst hxp; exact le_rfl⟩
+      · rw [Vector.getElem_set_ne (targs[p.val]).isLt r.isLt (Fin.val_ne_of_ne (Ne.symm hrr))]
+        exact I.bestProposerInv_ne h (Ne.symm hrr)
+    · by_cases hrr : r = targs[p.val]
+      · subst hrr
+        rw [hb]
+        exact ⟨Or.inl hr₀.1, hr₀.2.1, fun x hx htx =>
+          hx.elim (fun hs => hr₀.2.2 x hs htx) fun hxp => by subst hxp; exact not_lt.1 hlt⟩
+      · exact I.bestProposerInv_ne h (Ne.symm hrr)
+
+private theorem bestProposerInv_foldl (targs : Vector (Fin n) n) :
+    ∀ (l : List (Fin n)) (S : Fin n → Prop) (best : Vector (Option (Fin n)) n),
+      I.BestProposerInv targs S best →
+      I.BestProposerInv targs (fun x => S x ∨ x ∈ l) (l.foldl (I.bestProposerStep targs) best)
+  | [], _, best, h => by simpa using h
+  | p :: l, S, best, h => by
+    rw [List.foldl_cons]
+    have h' := bestProposerInv_foldl targs l (fun x => S x ∨ x = p) _ (I.bestProposerInv_step h p)
+    simpa only [List.mem_cons, or_assoc] using h'
+
+private theorem bestProposer_spec (targs : Vector (Fin n) n) :
+    I.BestProposerInv targs (fun _ => True) (I.bestProposer targs) := by
+  have h0 : I.BestProposerInv targs (fun _ => False) (Vector.replicate n none) := by
+    intro r; simp only [Vector.getElem_replicate]; exact fun _ hf => hf.elim
+  have h1 := I.bestProposerInv_foldl targs (List.finRange n) _ _ h0
+  simpa only [bestProposer, List.mem_finRange, false_or] using h1
+
+/-- Find the first outranked proposer in a materialized state vector in `O(n)` time. -/
+private def firstOutrankedVec (v : Vector ℕ n) : Option (Fin n) :=
+  let targs : Vector (Fin n) n := Vector.ofFn fun p => I.target v.get p
+  let best := I.bestProposer targs
+  (List.finRange n).find? fun p => best[(targs[p.val]).val] != some p
+
+private theorem firstOutrankedVec_eq (v : Vector ℕ n) :
+    I.firstOutrankedVec v = (List.finRange n).find? (fun p => decide (I.Outranked v.get p)) := by
+  unfold firstOutrankedVec
+  dsimp only
+  set targs : Vector (Fin n) n := Vector.ofFn fun p => I.target v.get p
+  set best := I.bestProposer targs
+  have htargs : ∀ p : Fin n, targs[p.val] = I.target v.get p := fun p => Vector.getElem_ofFn ..
+  have hspec := I.bestProposer_spec targs
+  congr 1
+  funext p
+  rw [Bool.eq_iff_iff, bne_iff_ne, decide_eq_true_eq]
+  set r := targs[p.val]
+  have hr := hspec r
+  cases hbr : best[r.val] with
+  | none => exact absurd rfl (by rw [hbr] at hr; exact hr p trivial)
+  | some q =>
+    rw [hbr] at hr
+    have hrp : r = I.target v.get p := htargs p
+    constructor
+    · intro hne
+      have hqp : q ≠ p := fun h => hne (congrArg some h)
+      refine ⟨q, (htargs q).symm.trans (hr.2.1.trans hrp), ?_⟩
+      rw [RecvPrefers, ← hrp]
+      exact lt_of_le_of_ne (hr.2.2 p trivial rfl) fun heq => hqp (I.recvRank_injective r heq)
+    · rintro ⟨q', hq', hlt⟩ hEq
+      have hqp : q = p := Option.some.inj hEq
+      subst hqp
+      have hle := hr.2.2 q' trivial ((htargs q').trans (hq'.trans hrp.symm))
+      rw [RecvPrefers, ← hrp] at hlt
+      exact not_lt_of_ge hle hlt
+
+/-- Run up to `k` rejection steps on a materialized state vector, stopping early at a fixed
+point. -/
+private def runVec (I : Instance n) : ℕ → Vector ℕ n → Vector ℕ n
+  | 0, v => v
+  | k + 1, v =>
+    match I.firstOutrankedVec v with
+    | none => v
+    | some p => runVec I k (v.set p.val (v[p.val] + 1))
+
+private theorem get_runVec (k : ℕ) (v : Vector ℕ n) :
+    (I.runVec k v).get = (I.step)^[k] v.get := by
+  induction k generalizing v with
+  | zero => rfl
+  | succ k ih =>
+    rw [runVec, Function.iterate_succ_apply]
+    cases h : I.firstOutrankedVec v with
+    | none =>
+      have hstep : I.step v.get = v.get := by rw [step, ← firstOutrankedVec_eq, h]
+      exact (Function.iterate_fixed hstep k).symm.trans (congrArg _ hstep.symm)
+    | some p =>
+      have hstep : I.step v.get = Function.update v.get p (v.get p + 1) := by
+        rw [step, ← firstOutrankedVec_eq, h]
+      rw [hstep, ih]
+      congr 1
+      funext x
+      by_cases hx : x = p
+      · subst hx
+        simp only [Vector.get_eq_getElem, Vector.getElem_set_self, Function.update_self]
+      · simp only [Vector.get_eq_getElem, Function.update_of_ne hx]
+        exact Vector.getElem_set_ne p.isLt x.isLt (Fin.val_ne_of_ne (Ne.symm hx))
+
+/-- Invert a bijective `Fin n` vector into a materialized `Vector (Fin n) n`. -/
+private def invertFinVec {n : ℕ} (fwd : Vector (Fin n) n) : Vector (Fin n) n :=
+  if hn : 0 < n then
+    (List.finRange n).foldl (fun inv p => inv.set (fwd[p.val]).val p)
+      (Vector.replicate n ⟨0, hn⟩)
+  else
+    Vector.ofFn fun i => i
+
+private theorem invertFinVec_foldl {n : ℕ} (fwd : Vector (Fin n) n)
+    (hinj : Function.Injective fwd.get) :
+    ∀ (l : List (Fin n)) (inv : Vector (Fin n) n) (p : Fin n),
+      l.Nodup →
+      (p ∈ l → (l.foldl (fun acc x => acc.set (fwd[x.val]).val x) inv)[(fwd[p.val]).val] = p) ∧
+      (p ∉ l → (l.foldl (fun acc x => acc.set (fwd[x.val]).val x) inv)[(fwd[p.val]).val] =
+        inv[(fwd[p.val]).val])
+  | [], inv, p, _ => ⟨fun h => absurd h (List.not_mem_nil), fun _ => rfl⟩
+  | x :: l, inv, p, hnd => by
+    obtain ⟨hx, hnd'⟩ := List.nodup_cons.1 hnd
+    have ih := invertFinVec_foldl fwd hinj l (inv.set (fwd[x.val]).val x) p hnd'
+    rw [List.foldl_cons]
+    refine ⟨fun hp => ?_, fun hp => ?_⟩
+    · rcases List.mem_cons.1 hp with rfl | hpl
+      · rw [ih.2 hx, Vector.getElem_set_self]
+      · exact ih.1 hpl
+    · have hne : p ≠ x := fun h => hp (h ▸ List.mem_cons_self)
+      have hpl : p ∉ l := fun h => hp (List.mem_cons_of_mem x h)
+      have hfne : (fwd[x.val]).val ≠ (fwd[p.val]).val := fun h =>
+        hne (hinj (Fin.ext h)).symm
+      rw [ih.2 hpl, Vector.getElem_set_ne (by omega) (by omega) hfne]
+
+private theorem invertFinVec_leftInverse {n : ℕ} (fwd : Vector (Fin n) n)
+    (hinj : Function.Injective fwd.get) (p : Fin n) :
+    (invertFinVec fwd).get (fwd.get p) = p := by
+  have hn : 0 < n := Nat.lt_of_le_of_lt (Nat.zero_le _) p.isLt
+  simp only [invertFinVec, hn, ↓reduceDIte, Vector.get]
+  exact (invertFinVec_foldl fwd hinj (List.finRange n) _ p (List.nodup_finRange n)).1
+    (List.mem_finRange p)
+
+/-- Compiler implementation of `Instance.step` finding the first outranked proposer in `O(n)` time
+via a materialized state vector within a single step (multi-step runs use `Instance.runImpl`, since
+`State n` is a function `Fin n → ℕ`). -/
+def stepImpl (s : State n) : State n :=
+  match I.firstOutrankedVec (Vector.ofFn s) with
+  | some p => Function.update s p (s p + 1)
+  | none => s
+
+/-- Proved compiler replacement of `Instance.step` by `Instance.stepImpl`. -/
+@[csimp] theorem step_eq_stepImpl : @step = @stepImpl := by
+  funext n I s
+  have hof : (Vector.ofFn s).get = s := funext (Vector.get_ofFn s)
+  rw [stepImpl, firstOutrankedVec_eq, hof, step]
+
+/-- Compiler implementation of `Instance.run` iterating on a materialized state vector. -/
+def runImpl (k : ℕ) : State n :=
+  (I.runVec k (Vector.replicate n 0)).get
+
+/-- Proved compiler replacement of `Instance.run` by `Instance.runImpl`. -/
+@[csimp] theorem run_eq_runImpl : @run = @runImpl := by
+  funext n I k
+  rw [runImpl, get_runVec, run]
+  congr 1
+  funext p
+  simp only [Vector.get_eq_getElem, Vector.getElem_replicate]
+
+/-- Compiler implementation of `Instance.finalState` using a materialized state vector. -/
+def finalStateImpl : State n :=
+  (I.runVec ((n - 1) ^ 2) (Vector.replicate n 0)).get
+
+/-- Proved compiler replacement of `Instance.finalState` by `Instance.finalStateImpl`. -/
+@[csimp] theorem finalState_eq_finalStateImpl : @finalState = @finalStateImpl := by
+  funext n I
+  rw [finalState, finalStateImpl, run_eq_runImpl, runImpl]
+
+/-- Compiler implementation of `Instance.deferredAcceptance` computing the final state and both
+forward and inverse matching tables once. -/
+def deferredAcceptanceImpl : Matching n :=
+  let v := I.runVec ((n - 1) ^ 2) (Vector.replicate n 0)
+  let fwd : Vector (Fin n) n := Vector.ofFn fun p => I.target v.get p
+  have hfwd : fwd.get = I.target I.finalState := by
+    funext p
+    rw [Vector.get_ofFn, get_runVec]
+    have h0 : (Vector.replicate n 0).get = (fun _ : Fin n => 0) :=
+      funext fun _ => by simp only [Vector.get_eq_getElem, Vector.getElem_replicate]
+    rw [h0]; rfl
+  have hinj : Function.Injective fwd.get := hfwd ▸ I.target_finalState_injective
+  let inv := invertFinVec fwd
+  { toFun := fwd.get
+    invFun := inv.get
+    left_inv := invertFinVec_leftInverse fwd hinj
+    right_inv := fun r => by
+      obtain ⟨p, rfl⟩ := Finite.injective_iff_surjective.1 hinj r
+      rw [invertFinVec_leftInverse fwd hinj p] }
+
+/-- Proved compiler replacement of `Instance.deferredAcceptance` by
+`Instance.deferredAcceptanceImpl`. -/
+@[csimp] theorem deferredAcceptance_eq_deferredAcceptanceImpl :
+    @deferredAcceptance = @deferredAcceptanceImpl := by
+  funext n I
+  apply Equiv.ext
+  intro p
+  change I.target I.finalState p =
+    (Vector.ofFn fun q => I.target (I.runVec ((n - 1) ^ 2) (Vector.replicate n 0)).get q).get p
+  rw [Vector.get_ofFn, get_runVec]
+  have h0 : (Vector.replicate n 0).get = (fun _ : Fin n => 0) :=
+    funext fun _ => by simp only [Vector.get_eq_getElem, Vector.getElem_replicate]
+  rw [h0]; rfl
+
+/-- Compiler implementation of `Instance.proposals` computing the materialized final state once. -/
+def proposalsImpl : ℕ :=
+  let v := I.runVec ((n - 1) ^ 2) (Vector.replicate n 0)
+  ∑ p : Fin n, (v[p.val] + 1)
+
+/-- Proved compiler replacement of `Instance.proposals` by `Instance.proposalsImpl`. -/
+@[csimp] theorem proposals_eq_proposalsImpl : @proposals = @proposalsImpl := by
+  funext n I
+  simp only [proposals, proposalsImpl, finalState_eq_finalStateImpl, finalStateImpl,
+    Vector.get_eq_getElem]
+
+/-- Compiler implementation of `Instance.receiverDeferredAcceptance` delegating to
+`Instance.deferredAcceptanceImpl`. -/
+def receiverDeferredAcceptanceImpl : Matching n := I.swap.deferredAcceptanceImpl.symm
+
+/-- Proved compiler replacement of `Instance.receiverDeferredAcceptance` by
+`Instance.receiverDeferredAcceptanceImpl`. -/
+@[csimp] theorem receiverDeferredAcceptance_eq_receiverDeferredAcceptanceImpl :
+    @receiverDeferredAcceptance = @receiverDeferredAcceptanceImpl := by
+  funext n I
+  rw [receiverDeferredAcceptance, receiverDeferredAcceptanceImpl,
+    deferredAcceptance_eq_deferredAcceptanceImpl]
 
 end Instance
 

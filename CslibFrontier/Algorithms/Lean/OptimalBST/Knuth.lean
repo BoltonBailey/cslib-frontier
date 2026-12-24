@@ -438,3 +438,131 @@ theorem knuthBST_knuthWeight {p q : ℕ → β} (hp : ∀ k, 0 ≤ p k) (hq : �
 end OptimalKnuth
 
 end Cslib.Algorithms.Lean.OptimalBST
+
+end
+
+public section
+
+namespace Cslib.Algorithms.Lean.OptimalBST
+
+/-! ### Materialized compiler implementations -/
+
+section FastImpl
+
+variable {β : Type*} [AddCommMonoid β] [LinearOrder β]
+
+/-- Materialized `(n + 1) × (n + 1)` optimal-BST table. -/
+private abbrev Grid (β : Type*) (n : ℕ) := Vector (Vector (Entry β) (n + 1)) (n + 1)
+
+/-- Read a materialized table grid as a mathematical `Table β`. -/
+private def readGrid (n : ℕ) (G : Grid β n) (a b : ℕ) : Entry β :=
+  if ha : a < n + 1 then
+    if hb : b < n + 1 then G[a][b] else ⟨0, 0⟩
+  else ⟨0, 0⟩
+
+/-- Update entry `(i, j)` of a materialized table grid when within bounds. -/
+private def setGrid {n : ℕ} (G : Grid β n) (i j : ℕ) (e : Entry β) : Grid β n :=
+  if hi : i < n + 1 then
+    if hj : j < n + 1 then G.set i (G[i].set j e) else G
+  else G
+
+omit [LinearOrder β] in
+private theorem readGrid_setGrid {n : ℕ} (G : Grid β n) {i j : ℕ} (hi : i < n + 1) (hj : j < n + 1)
+    (e : Entry β) (a b : ℕ) :
+    readGrid n (setGrid G i j e) a b = if a = i ∧ b = j then e else readGrid n G a b := by
+  simp only [setGrid, hi, hj, ↓reduceDIte, readGrid]
+  by_cases ha : a < n + 1
+  · by_cases hb : b < n + 1
+    · simp only [ha, hb, ↓reduceDIte]
+      by_cases hai : a = i
+      · subst hai
+        simp only [Vector.getElem_set_self, true_and]
+        by_cases hbj : b = j
+        · subst hbj; simp only [Vector.getElem_set_self, ↓reduceIte]
+        · simp only [hbj, ↓reduceIte, Vector.getElem_set_ne hj hb (Ne.symm hbj)]
+      · simp only [hai, false_and, ↓reduceIte, Vector.getElem_set_ne hi ha (Ne.symm hai)]
+    · simp only [ha, hb, ↓reduceDIte]
+      rw [ite_eq_right fun h : a = i ∧ b = j => hb (h.2 ▸ hj)]
+  · simp only [ha, ↓reduceDIte]
+    rw [ite_eq_right fun h : a = i ∧ b = j => ha (h.1 ▸ hi)]
+
+/-- Materialized diagonal fill reading `G` in `O(1)` per cell. -/
+private def diagGrid (w : ℕ → ℕ → β) (W : Window β) (n d : ℕ) (G : Grid β n) : Grid β n :=
+  let T := readGrid n G
+  (List.range (n + 1 - d)).foldl
+    (fun U i => setGrid U i (i + d) (cell w T i (i + d) (W.lo T i (i + d)) (W.hi T i (i + d)))) G
+
+omit [LinearOrder β] in
+private theorem readGrid_foldl_setGrid {n d : ℕ} (F : ℕ → Entry β) :
+    ∀ (l : List ℕ) (U : Grid β n), (∀ i ∈ l, i + d ≤ n) →
+      readGrid n (l.foldl (fun U i => setGrid U i (i + d) (F i)) U) =
+        l.foldl (fun T i => setCell d T i (F i)) (readGrid n U)
+  | [], _, _ => rfl
+  | i :: l, U, hl => by
+    have hi : i + d ≤ n := hl i List.mem_cons_self
+    rw [List.foldl_cons, List.foldl_cons,
+      readGrid_foldl_setGrid F l _ (fun x hx => hl x (List.mem_cons_of_mem i hx))]
+    congr 1
+    funext a b
+    exact readGrid_setGrid U (by omega) (by omega) (F i) a b
+
+private theorem readGrid_diagGrid (w : ℕ → ℕ → β) (W : Window β) (n d : ℕ) (G : Grid β n) :
+    readGrid n (diagGrid w W n d G) = diag w W n d (readGrid n G) :=
+  readGrid_foldl_setGrid _ (List.range (n + 1 - d)) G fun i hi => by
+    rw [List.mem_range] at hi; omega
+
+/-- Materialized table after filling diagonals `1, …, d`. -/
+private def tableGrid (w : ℕ → ℕ → β) (W : Window β) (n : ℕ) : ℕ → Grid β n
+  | 0 => Vector.replicate (n + 1) (Vector.replicate (n + 1) ⟨0, 0⟩)
+  | d + 1 => diagGrid w W n (d + 1) (tableGrid w W n d)
+
+private theorem readGrid_tableGrid (w : ℕ → ℕ → β) (W : Window β) (n : ℕ) :
+    ∀ d, readGrid n (tableGrid w W n d) = table w W n d
+  | 0 => by
+    funext a b
+    simp only [tableGrid, table, readGrid, Vector.getElem_replicate, dite_eq_ite, ite_self]
+  | d + 1 => by
+    rw [tableGrid, table, readGrid_diagGrid, readGrid_tableGrid w W n d]
+
+/-- Compiler implementation of `table` backed by a materialized `(n + 1) × (n + 1)` grid. -/
+def tableGridImpl (w : ℕ → ℕ → β) (W : Window β) (n d : ℕ) : Table β :=
+  readGrid n (tableGrid w W n d)
+
+/-- Proved compiler replacement of `table` by `tableGridImpl`. -/
+@[csimp] theorem table_eq_tableGridImpl : @table = @tableGridImpl := by
+  funext β _ _ w W n d
+  exact (readGrid_tableGrid w W n d).symm
+
+/-- Compiler implementation of `solve` building the materialized DP grid once and reading both
+the optimal cost and the optimal tree from it. -/
+def solveGridImpl (w : ℕ → ℕ → β) (W : Window β) (n : ℕ) : Solution β :=
+  let G := tableGrid w W n n
+  let T := readGrid n G
+  ⟨(T 0 n).cost, buildTree (fun i j => (T i j).root) n 0 n⟩
+
+/-- Proved compiler replacement of `solve` by `solveGridImpl`. -/
+@[csimp] theorem solve_eq_solveGridImpl : @solve = @solveGridImpl := by
+  funext β _ _ w W n
+  rw [solve, solveGridImpl]
+  dsimp only
+  rw [readGrid_tableGrid]
+
+/-- Compiler implementation of `plainBST` delegating to `solveGridImpl`. -/
+def plainBSTImpl (w : ℕ → ℕ → β) (n : ℕ) : Solution β := solveGridImpl w .plain n
+
+/-- Proved compiler replacement of `plainBST` by `plainBSTImpl`. -/
+@[csimp] theorem plainBST_eq_plainBSTImpl : @plainBST = @plainBSTImpl := by
+  funext β _ _ w n
+  rw [plainBST, plainBSTImpl, solve_eq_solveGridImpl]
+
+/-- Compiler implementation of `knuthBST` delegating to `solveGridImpl`. -/
+def knuthBSTImpl (w : ℕ → ℕ → β) (n : ℕ) : Solution β := solveGridImpl w .knuth n
+
+/-- Proved compiler replacement of `knuthBST` by `knuthBSTImpl`. -/
+@[csimp] theorem knuthBST_eq_knuthBSTImpl : @knuthBST = @knuthBSTImpl := by
+  funext β _ _ w n
+  rw [knuthBST, knuthBSTImpl, solve_eq_solveGridImpl]
+
+end FastImpl
+
+end Cslib.Algorithms.Lean.OptimalBST

@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Algorithms.Lean.BellmanFord.Basic
+public meta import CslibFrontier.Algorithms.Lean.BellmanFord.Basic
 public import CslibFrontier.Algorithms.WordRAM.BellmanFord
 public meta import CslibFrontier.Algorithms.WordRAM.BellmanFord
 meta import CslibFrontier.Computability.WordRAM.Structured.FastEval
@@ -177,5 +178,26 @@ example : ∃ steps ≤ 64 * 1 * (1 + 1),
 /-- info: some ([], true) -/
 #guard_msgs in
 #eval runSolver selfLoopInst 16
+
+/-! ### Executable polynomial-time regression checks (`n = 4, m = 5` and `n = 20, m = 37`) -/
+
+private meta def bellmanDense4 : Fin 4 → List (Fin 4 × ℤ)
+  | 0 => [(1, 1), (2, 5)]
+  | 1 => [(2, 1), (3, 4)]
+  | 2 => [(3, 1)]
+  | 3 => []
+
+private meta def bellmanChain20 (u : Fin 20) : List (Fin 20 × ℤ) :=
+  (if h1 : u.val + 1 < 20 then [(⟨u.val + 1, h1⟩, (2 : ℤ))] else []) ++
+  (if h2 : u.val + 2 < 20 then [(⟨u.val + 2, h2⟩, (3 : ℤ))] else [])
+
+private meta def bellmanNeg20 (u : Fin 20) : List (Fin 20 × ℤ) :=
+  (if u.val == 19 then [(0, (-40 : ℤ))] else []) ++ bellmanChain20 u
+
+/-- info: (some (some 0, some 1, some 2, some 3), some (some 29), none) -/
+#guard_msgs in
+#eval ((bellmanFord bellmanDense4 (List.finRange 4) 0).map fun d => (d 0, d 1, d 2, d 3),
+  (bellmanFord bellmanChain20 (List.finRange 20) 0).map fun d => d 19,
+  (bellmanFord bellmanNeg20 (List.finRange 20) 0).map fun d => d 0)
 
 end CslibFrontierTests.BellmanFord

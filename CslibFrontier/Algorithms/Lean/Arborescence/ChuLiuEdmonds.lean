@@ -106,11 +106,13 @@ ordered additive commutative monoid; `edmondsOut_spec` is Edmonds' orientation.
 
 ## Limitations
 
-`edmonds` itself is executable but not efficient: each level of the recursion receives the
-contracted arcs and costs as closures over those of the previous level, without memoisation, so its
-worst-case running time is exponential in the number of nested contractions. Efficient versions
-live in sibling modules: `CslibFrontier.Algorithms.Lean.Arborescence.Table` materialises per-level
-tables and proves they return the same parent map (`edmondsTable_eq_edmonds`),
+The reference equational definition `edmondsAux` passes contracted arcs and costs across recursive
+levels as closures, while compiled execution uses the proved `@[csimp]` materialized implementation
+`edmondsAuxImpl`, storing per-level `Vector` tables so `edmonds` and `edmondsOut` run in
+polynomial time without exponential closure blowup (`edmondsAuxImpl` retains `findCycle`, giving
+`Θ(n⁴)` worst-case time across `Θ(n)` contractions). Sibling modules provide `O(n³)` table-level
+and machine-level interfaces: `CslibFrontier.Algorithms.Lean.Arborescence.Table` exposes
+materialized `Fin n` table definitions (`edmondsTable`, `edmondsTable_eq_edmonds`),
 `CslibFrontier.Algorithms.WordRAM.Arborescence` proves an `O(n³)` Word-RAM running time, and
 `CslibFrontier.Algorithms.Lean.Arborescence.PolyTime` proves multi-tape Turing-machine polynomial
 time (`P`) on binary integer weights. Optimum branchings (Edmonds' Theorem 1) are in
@@ -773,5 +775,188 @@ theorem edmondsOut_spec :
     (fun u w => decide (G.Adj w u)) (fun u w => c w u) (liveVertices_card_lt _ r)
 
 end Main
+
+/-! ### Materialized compiler implementation -/
+
+section FastImpl
+
+variable [FinEnum V] [LinearOrder β] [AddCommMonoid β]
+
+/-- Contracted adjacency matrix materialized over `FinEnum.card V`. -/
+private def contractAdjVec (aTbl : Vector (Vector Bool (FinEnum.card V)) (FinEnum.card V))
+    (inC : Vector Bool (FinEnum.card V)) (bEntry bExit : Vector (Option V) (FinEnum.card V))
+    (x0 r : V) : Vector (Vector Bool (FinEnum.card V)) (FinEnum.card V) :=
+  let e := @FinEnum.equiv V _
+  Vector.ofFn fun i => Vector.ofFn fun j =>
+    let u := e.symm i
+    let w := e.symm j
+    if inC[i.val] then
+      if u = x0 then !inC[j.val] && (bExit[j.val]).isSome else decide (w = r)
+    else
+      if inC[j.val] then decide (w = x0) && (bEntry[i.val]).isSome else aTbl[i.val][j.val]
+
+/-- Contracted cost matrix materialized over `FinEnum.card V`. -/
+private def contractCostVec (cTbl : Vector (Vector β (FinEnum.card V)) (FinEnum.card V))
+    (c : V → V → β) (inC : Vector Bool (FinEnum.card V)) (cOther : Vector β (FinEnum.card V))
+    (bEntry bExit : Vector (Option V) (FinEnum.card V)) (x0 : V) :
+    Vector (Vector β (FinEnum.card V)) (FinEnum.card V) :=
+  let e := @FinEnum.equiv V _
+  Vector.ofFn fun i => Vector.ofFn fun j =>
+    let u := e.symm i
+    let w := e.symm j
+    if inC[i.val] then
+      if u = x0 then
+        match bExit[j.val] with
+        | some x => c x w + cOther[(e x).val]
+        | none => cTbl[i.val][j.val]
+      else 0
+    else
+      if w = x0 then
+        match bEntry[i.val] with
+        | some y => c u y
+        | none => cTbl[i.val][j.val]
+      else cTbl[i.val][j.val]
+
+/-- Expand a contracted parent vector back into a parent vector on `V`. -/
+private def expandParentVec (fVec : Vector V (FinEnum.card V))
+    (inC : Vector Bool (FinEnum.card V)) (bEntry bExit : Vector (Option V) (FinEnum.card V))
+    (x0 : V) (qVec : Vector V (FinEnum.card V)) : Vector V (FinEnum.card V) :=
+  let e := @FinEnum.equiv V _
+  let qx0 := qVec[(e x0).val]
+  let exOpt := bExit[(e qx0).val]
+  Vector.ofFn fun i =>
+    let v := e.symm i
+    if inC[i.val] then
+      match exOpt with
+      | some x => if v = x then qx0 else fVec[i.val]
+      | none => fVec[i.val]
+    else if qVec[i.val] = x0 then (bEntry[i.val]).getD v
+    else qVec[i.val]
+
+/-- Materialized per-level Chu–Liu/Edmonds recursion storing adjacency, costs, cycle mask,
+other-cycle sums, and best entry/exit tables in flat `FinEnum.card V`-sized `Vector`s. -/
+private def edmondsAuxVec (r : V) :
+    ℕ → Vector (Vector Bool (FinEnum.card V)) (FinEnum.card V) →
+      Vector (Vector β (FinEnum.card V)) (FinEnum.card V) →
+      Option (Vector V (FinEnum.card V))
+  | 0, _, _ => none
+  | n + 1, aTbl, cTbl =>
+    let e := @FinEnum.equiv V _
+    let a : V → V → Bool := fun u w => aTbl[(e u).val][(e w).val]
+    let c : V → V → β := fun u w => cTbl[(e u).val][(e w).val]
+    if ∀ v, v ≠ r → candidates a v ≠ [] then
+      let fVec : Vector V (FinEnum.card V) := Vector.ofFn fun i => cheapestParent a c r (e.symm i)
+      let f : V → V := fun v => fVec[(e v).val]
+      match findCycle r f with
+      | none => some fVec
+      | some x0 =>
+        let C := cycleOf f x0
+        let inC : Vector Bool (FinEnum.card V) := Vector.ofFn fun i => decide (e.symm i ∈ C)
+        let cOther : Vector β (FinEnum.card V) :=
+          Vector.ofFn fun i => ∑ y ∈ C.erase (e.symm i), c y (f y)
+        let bEntry : Vector (Option V) (FinEnum.card V) := Vector.ofFn fun i =>
+          List.argmin (c (e.symm i)) ((FinEnum.toList V).filter fun y =>
+            inC[(e y).val] && a (e.symm i) y)
+        let bExit : Vector (Option V) (FinEnum.card V) := Vector.ofFn fun i =>
+          List.argmin (fun x => c x (e.symm i) + cOther[(e x).val])
+            ((FinEnum.toList V).filter fun x => inC[(e x).val] && a x (e.symm i))
+        let aNext := contractAdjVec aTbl inC bEntry bExit x0 r
+        let cNext := contractCostVec cTbl c inC cOther bEntry bExit x0
+        (edmondsAuxVec r n aNext cNext).map (expandParentVec fVec inC bEntry bExit x0)
+    else none
+
+private theorem edmondsAuxVec_eq_edmondsAux (r : V) :
+    ∀ (n : ℕ) (aTbl : Vector (Vector Bool (FinEnum.card V)) (FinEnum.card V))
+      (cTbl : Vector (Vector β (FinEnum.card V)) (FinEnum.card V))
+      (a : V → V → Bool) (c : V → V → β),
+      (∀ u w, aTbl[(@FinEnum.equiv V _ u).val][(@FinEnum.equiv V _ w).val] = a u w) →
+      (∀ u w, cTbl[(@FinEnum.equiv V _ u).val][(@FinEnum.equiv V _ w).val] = c u w) →
+      (edmondsAuxVec r n aTbl cTbl).map (fun pVec v => pVec[(@FinEnum.equiv V _ v).val]) =
+        edmondsAux r n a c
+  | 0, _, _, _, _, _, _ => rfl
+  | n + 1, aTbl, cTbl, a, c, ha, hc => by
+    unfold edmondsAuxVec edmondsAux
+    dsimp only
+    simp only [ha, hc]
+    split_ifs with hfeas
+    · have hf_at : ∀ v, (Vector.ofFn fun i =>
+          cheapestParent a c r ((@FinEnum.equiv V _).symm i))[(@FinEnum.equiv V _ v).val] =
+          cheapestParent a c r v := fun v => by
+        simp only [Vector.getElem_ofFn, Fin.eta, Equiv.symm_apply_apply]
+      simp only [hf_at]
+      cases findCycle r (cheapestParent a c r) with
+      | none => exact congrArg some (funext hf_at)
+      | some x0 =>
+        dsimp only
+        set f := cheapestParent a c r
+        set C := cycleOf f x0
+        set inC : Vector Bool (FinEnum.card V) :=
+          Vector.ofFn fun i => decide ((@FinEnum.equiv V _).symm i ∈ C)
+        set cOther : Vector β (FinEnum.card V) :=
+          Vector.ofFn fun i => ∑ y ∈ C.erase ((@FinEnum.equiv V _).symm i), c y (f y)
+        set bEntry : Vector (Option V) (FinEnum.card V) := Vector.ofFn fun i =>
+          List.argmin (c ((@FinEnum.equiv V _).symm i))
+            ((FinEnum.toList V).filter fun y =>
+              inC[(@FinEnum.equiv V _ y).val] && a ((@FinEnum.equiv V _).symm i) y)
+        set bExit : Vector (Option V) (FinEnum.card V) := Vector.ofFn fun i =>
+          List.argmin
+            (fun x => c x ((@FinEnum.equiv V _).symm i) + cOther[(@FinEnum.equiv V _ x).val])
+            ((FinEnum.toList V).filter fun x =>
+              inC[(@FinEnum.equiv V _ x).val] && a x ((@FinEnum.equiv V _).symm i))
+        set aNext := contractAdjVec aTbl inC bEntry bExit x0 r
+        set cNext := contractCostVec cTbl c inC cOther bEntry bExit x0
+        have haN : ∀ u w, aNext[(@FinEnum.equiv V _ u).val][(@FinEnum.equiv V _ w).val] =
+            contractAdj a C x0 r u w := fun u w => by
+          simp only [aNext, contractAdjVec, contractAdj, inC, bEntry, bExit, Vector.getElem_ofFn,
+            Fin.eta, Equiv.symm_apply_apply, decide_eq_true_eq, List.isSome_argmin_filter, ha]
+          split_ifs <;> rfl
+        have hcN : ∀ u w, cNext[(@FinEnum.equiv V _ u).val][(@FinEnum.equiv V _ w).val] =
+            contractCost a c f C x0 u w := fun u w => by
+          simp only [cNext, contractCostVec, contractCost, exitCost, bestEntry, bestExit, inC,
+            cOther, bEntry, bExit, Vector.getElem_ofFn, Fin.eta, Equiv.symm_apply_apply,
+            decide_eq_true_eq, hc]
+        rw [Option.map_map, ← edmondsAuxVec_eq_edmondsAux r n aNext cNext (contractAdj a C x0 r)
+          (contractCost a c f C x0) haN hcN, Option.map_map]
+        refine congrArg (Option.map · _) (funext fun qVec => funext fun v => ?_)
+        simp only [Function.comp_apply, expandParentVec, expandParent, bestEntry, bestExit,
+          exitCost, inC, cOther, bEntry, bExit, Vector.getElem_ofFn, Fin.eta,
+          Equiv.symm_apply_apply, decide_eq_true_eq]
+        rfl
+    · rfl
+
+/-- Compiler implementation of `edmondsAux` storing per-level contracted graphs and costs in
+materialized `Vector` tables indexed via `FinEnum.equiv`. -/
+def edmondsAuxImpl (r : V) (n : ℕ) (a : V → V → Bool) (c : V → V → β) : Option (V → V) :=
+  let e := @FinEnum.equiv V _
+  let aTbl := Vector.ofFn fun i => Vector.ofFn fun j => a (e.symm i) (e.symm j)
+  let cTbl := Vector.ofFn fun i => Vector.ofFn fun j => c (e.symm i) (e.symm j)
+  (edmondsAuxVec r n aTbl cTbl).map fun pVec v => pVec[(e v).val]
+
+/-- Proved compiler replacement of `edmondsAux` by `edmondsAuxImpl`. -/
+@[csimp] theorem edmondsAux_eq_edmondsAuxImpl : @edmondsAux = @edmondsAuxImpl := by
+  funext V β _ _ _ r n a c
+  refine (edmondsAuxVec_eq_edmondsAux r n _ _ a c ?_ ?_).symm <;>
+    (intro u w; simp only [Vector.getElem_ofFn, Fin.eta, Equiv.symm_apply_apply])
+
+/-- Compiler implementation of `edmonds` delegating to `edmondsAuxImpl`. -/
+def edmondsImpl (G : Digraph V) [DecidableRel G.Adj] (c : V → V → β) (r : V) : Option (V → V) :=
+  edmondsAuxImpl r (FinEnum.card V) (fun u w => decide (G.Adj u w)) c
+
+/-- Proved compiler replacement of `edmonds` by `edmondsImpl`. -/
+@[csimp] theorem edmonds_eq_edmondsImpl : @edmonds = @edmondsImpl := by
+  funext V β _ _ _ G _ c r
+  rw [edmonds, edmondsImpl, edmondsAux_eq_edmondsAuxImpl]
+
+/-- Compiler implementation of `edmondsOut` delegating to `edmondsAuxImpl`. -/
+def edmondsOutImpl (G : Digraph V) [DecidableRel G.Adj] (c : V → V → β) (r : V) :
+    Option (V → V) :=
+  edmondsAuxImpl r (FinEnum.card V) (fun u w => decide (G.Adj w u)) (fun u w => c w u)
+
+/-- Proved compiler replacement of `edmondsOut` by `edmondsOutImpl`. -/
+@[csimp] theorem edmondsOut_eq_edmondsOutImpl : @edmondsOut = @edmondsOutImpl := by
+  funext V β _ _ _ G _ c r
+  rw [edmondsOut, edmondsOutImpl, edmondsAux_eq_edmondsAuxImpl]
+
+end FastImpl
 
 end Cslib.Algorithms.Lean.Arborescence

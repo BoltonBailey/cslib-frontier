@@ -302,4 +302,21 @@ private meta abbrev anbnCFG : ContextFreeGrammar Char where
 #guard cykRecognize anbnCFG ['a', 'a', 'b', 'b']
 #guard !cykRecognize anbnCFG ['a', 'b', 'a', 'b']
 
+/-! ### Executable cubic-time regression checks (`len = 7`, `len = 25`) -/
+
+@[expose] meta def ambigBinary : ChomskyNormalFormGrammar ℕ where
+  NT := ℕ
+  initial := 0
+  rules := [leaf 0 0, node 0 0 0]
+  nilRule := false
+  initial_notMem_output := by intro h; cases h
+
+meta instance : DecidableEq ambigBinary.NT := inferInstanceAs (DecidableEq ℕ)
+
+#guard cyk ambigBinary (List.replicate 7 0)
+#guard cyk ambigBinary (List.replicate 25 0)
+#guard !cyk ambigBinary (List.replicate 24 0 ++ [1])
+#guard decide (List.replicate 25 0 ∈ ambigBinary.toCFG.language)
+#guard !decide ((List.replicate 24 0 ++ [1]) ∈ ambigBinary.toCFG.language)
+
 end CslibFrontierTests.CYK
