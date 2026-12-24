@@ -71,7 +71,9 @@ scheme-independent QROM reductions for i.i.d. product random oracles `PMF.pi (fu
 * [A. Ambainis, M. Hamburg, and D. Unruh, *Quantum Security Proofs Using Semi-classical
   Oracles*][AHU2019], CRYPTO 2019 (locator not verified).
 * [J. Don, S. Fehr, C. Majenz, and C. Schaffner, *Security of the Fiat–Shamir Transformation in
-  the Quantum Random-Oracle Model*][DFMS2019], CRYPTO 2019 (locator not verified).
+  the Quantum Random-Oracle Model*][DFMS2019], CRYPTO 2019, LNCS 11693, pp. 356–383 (verified in
+  `arXiv:1902.07556v4`, Section 2.2, Lemma 1, printed/PDF pp. 6–7, and Section 2.3, Theorem 2 and
+  Footnote 13, printed/PDF p. 7).
 * [K. A. Jackson and C. A. Miller, *Bounding the security of the FALCON signature scheme in the
   quantum random oracle model*][JacksonMiller2026], IACR ePrint 2026/3034 (`arXiv:2611.33666v2`,
   revised 2026-12-14), Section 4.1 (Lemma 7, p. 15).

@@ -44,9 +44,12 @@ parallel queries, or quantum advice).
   Indifferentiability*][Zhandry2019], CRYPTO 2019 (compressed-oracle collision bound; locator not
   verified).
 * [G. Brassard, P. Høyer, A. Tapp, *Quantum Cryptanalysis of Hash and Claw-Free
-  Functions*][BHT1998], LATIN 1998 (matching collision-finding exponent; locator not verified).
+  Functions*][BHT1998], LATIN 1998, LNCS 1380, pp. 163–169 (matching collision-finding exponent;
+  verified in preprint *Quantum Algorithm for the Collision Problem*, `arXiv:quant-ph/9705002v1`,
+  Section 2, algorithm `Collision`, Theorems 1–2, and Corollary 3, printed/PDF pp. 3–6).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023],
-  Section 8.9.1 (classical Merkle binding; locator not verified).
+  Version 0.6, Section 8.9.1 (Authenticated data structures, Theorem 8.8, classical Merkle binding;
+  printed pp. 323–324 / PDF pp. 339–340).
 -/
 
 public section

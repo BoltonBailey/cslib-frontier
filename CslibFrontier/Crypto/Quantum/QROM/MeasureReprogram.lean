@@ -16,9 +16,9 @@ import Mathlib.Algebra.Order.Chebyshev
 # Measure-and-Reprogram Lemma in the Quantum Random Oracle Model
 
 This module formalizes the **Measure-and-Reprogram** bound of Don, Fehr, Majenz, and Schaffner
-([DFMS2019], CRYPTO 2019, locator not verified) in the sequential unitary `QuantumOracleAlg` model
-(`CslibFrontier/Crypto/Quantum/QROM/QuantumOracle.lean`) over any finite query domain `ι`,
-response register `V`, workspace `W`, and nonempty finite oracle alphabet `α`:
+([DFMS2019], CRYPTO 2019; `arXiv:1902.07556v4`, Sections 2.2-2.3 and 3.4) in the sequential unitary
+`QuantumOracleAlg` model (`CslibFrontier/Crypto/Quantum/QROM/QuantumOracle.lean`) over any finite
+query domain `ι`, response register `V`, workspace `W`, and nonempty finite oracle alphabet `α`:
 
 1. **Suffix execution (`runFrom`)** and **single-query reprogramming branches (`mrBranchBefore`,
    `mrBranchAfter`)**: execute the remaining oracle steps after projecting onto `{x₀}` at query `t`,
@@ -59,15 +59,20 @@ reprogramming branches rather than a packaged two-stage interactive quantum simu
   reprogrammed oracle execution.
 * `Cslib.Crypto.QROM.sum_mrSimProb_le_norm_sq`: upper bound `∑ x₀, mrSimProb ... ≤ ‖A.init‖²`.
 * `Cslib.Crypto.QROM.dfms19_measure_and_reprogram`: expected measure-and-reprogram bound
-  ([DFMS2019], locator not verified).
+  ([DFMS2019], `arXiv:1902.07556v4`, Section 2.2, Lemma 1, printed/PDF pp. 6–7, and Section 2.3,
+  Theorem 2 and Footnote 13, printed/PDF p. 7).
 * `Cslib.Crypto.QROM.dfms19_fiat_shamir_soundness`: non-adaptive single-round Fiat–Shamir QROM
   false-statement soundness corollary for subnormalized `‖A.init‖ ≤ 1`.
 
 ## References
 
 * [J. Don, S. Fehr, C. Majenz, C. Schaffner,
-  *Security of the Fiat–Shamir Transformation in the Quantum Random-Oracle Model*][DFMS2019],
-  CRYPTO 2019 (locator not verified).
+  *Security of the Fiat-Shamir Transformation in the Quantum Random-Oracle Model*][DFMS2019],
+  CRYPTO 2019, LNCS 11693, pp. 356-383 (verified in `arXiv:1902.07556v4`, Section 2.2, Lemma 1,
+  printed/PDF pp. 6-7, Section 2.3, Theorem 2 and Footnote 13, printed/PDF p. 7, Section 3.3,
+  Theorem 8, printed/PDF pp. 9-10, and Section 3.4, Corollary 13, printed/PDF p. 11; Footnote 13
+  credits Don, Fehr, and Majenz, `[DFM20]` / IACR ePrint 2020/282, for removing the additive error
+  term).
 -/
 
 public section
@@ -282,7 +287,8 @@ theorem measureProb_filter_pred_eq_sum
     simp only [mrAcc, mem_filter, mem_univ, true_and]
     exact ⟨fun ⟨hp, hx⟩ => ⟨hx, hx ▸ hp⟩, fun ⟨hx, hp⟩ => ⟨hx.symm ▸ hp, hx⟩⟩
 
-/-- **DFMS19 Measure-and-Reprogram Bound ([DFMS2019], locator not verified)**:
+/-- **DFMS19 Measure-and-Reprogram Bound ([DFMS2019], `arXiv:1902.07556v4`, Section 2.2, Lemma 1,
+printed/PDF pp. 6–7, and Section 2.3, Theorem 2 and Footnote 13, printed/PDF p. 7)**:
 for any `q`-query quantum oracle algorithm `A`, output readouts `outX`, `outZ`, and classical
 predicate `pred` over a nonempty finite oracle alphabet `α`, the expected acceptance probability
 over a uniformly random oracle `H : ι → α` is at most `(2q + 1)²` times the expected sum over

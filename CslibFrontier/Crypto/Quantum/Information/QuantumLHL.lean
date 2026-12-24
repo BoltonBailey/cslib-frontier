@@ -25,9 +25,12 @@ import Mathlib.Tactic.Ring
 # Leftover Hash Lemma with Quantum Side Information
 
 This module proves the **Leftover Hash Lemma with Quantum Side Information** (Renner 2005,
-*Security of Quantum Key Distribution*, PhD thesis, ETH Zurich; Tomamichel, Schaffner, Smith,
-and Renner 2011, *Leftover Hashing Against Quantum Side Information*, IEEE Trans. Inf. Theory;
-locators not verified), for any finite two-universal hash family `Cslib.Probability.IsTwoUniversal`
+*Security of Quantum Key Distribution*, PhD thesis, ETH Zurich, `arXiv:quant-ph/0512258v2`,
+Sections 5.5–5.6, Theorem 5.5.1, Corollary 5.5.2, and Corollary 5.6.1, printed pp. 86–88 / PDF
+pp. 88–90; Tomamichel, Schaffner, Smith, and Renner 2011, *Leftover Hashing Against Quantum Side
+Information*, IEEE Trans. Inf. Theory 57(8), verified in `arXiv:1002.2436v1`, Section I.D, Lemma 2,
+Eq. (8), printed/PDF p. 3, and Section III, Theorem 6, printed/PDF p. 6), for any finite
+two-universal hash family `Cslib.Probability.IsTwoUniversal`
 ([CarterWegman1979]) and finite-dimensional classical–quantum state `classicalQuantumState p ρ`.
 
 Given a classical–quantum state `ρ_{XE}` and an independent seed `S ~ seed` for a two-universal
@@ -74,10 +77,16 @@ via `ge_of_tendsto`.
 ## References
 
 * [J. L. Carter, M. N. Wegman, *Universal Classes of Hash Functions*][CarterWegman1979]
-* R. Renner, *Security of Quantum Key Distribution*, PhD thesis, ETH Zurich, 2005
-  (locator not verified).
-* M. Tomamichel, C. Schaffner, A. Smith, R. Renner, *Leftover Hashing Against Quantum Side
-  Information*, IEEE Trans. Inf. Theory 57(8), 2011 (locator not verified).
+* [R. Renner, *Security of Quantum Key Distribution*][Renner2005], PhD thesis, ETH Zurich,
+  Diss. ETH No. 16242, 2005 (`arXiv:quant-ph/0512258v2`), Section 5.1 (Lemma 5.1.3, printed p. 82 /
+  PDF p. 84), Section 5.4 (Lemma 5.4.3, printed pp. 85-86 / PDF pp. 87-88), Section 5.5
+  (Theorem 5.5.1 and Corollary 5.5.2, printed p. 87 / PDF p. 89; section begins on printed p. 86 /
+  PDF p. 88), and Section 5.6 (Corollary 5.6.1, printed p. 88 / PDF p. 90).
+* [M. Tomamichel, C. Schaffner, A. Smith, R. Renner,
+  *Leftover Hashing Against Quantum Side Information*][TomamichelSchaffnerSmithRenner2011],
+  IEEE Trans. Inf. Theory 57(8), pp. 5524-5535, 2011 (verified in `arXiv:1002.2436v1`,
+  Section I.D, Lemma 2, Eq. (8), printed/PDF p. 3, deduced on printed/PDF p. 7, and Section III,
+  Lemmas 4-5 and Theorem 6, printed/PDF pp. 5-6).
 -/
 
 public section
@@ -204,7 +213,8 @@ private theorem cfc_posDef_fourth_root {σ : Matrix ι ι ℂ} (hσ : σ.PosDef)
             Matrix.one_mul]
   exact ⟨hQQ, hRR, hQQinv, hQinvQ, hQ4⟩
 
-/-- **Weighted trace-norm Cauchy–Schwarz inequality** (Renner 2005; locator not verified):
+/-- **Weighted trace-norm Cauchy–Schwarz inequality** (Renner 2005, Section 5.1, Lemma 5.1.3,
+printed p. 82 / `arXiv:quant-ph/0512258v2` PDF p. 84):
 for any strictly positive definite matrix `σ` and any Hermitian matrix `Δ`,
 `‖Δ‖₁² ≤ Re Tr(σ) · Re Tr((σ^{-1/4} Δ σ^{-1/4})²)`. -/
 private theorem traceNorm_sq_le_re_trace_inv_fourth_sq {σ Δ : Matrix ι ι ℂ}
@@ -387,8 +397,9 @@ variable {ι S X Y : Type*} [Fintype ι] [DecidableEq ι] [Fintype S] [Decidable
   [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y]
 
 omit [DecidableEq ι] [DecidableEq S] [DecidableEq X] in
-/-- **Hilbert–Schmidt two-universal variance inequality** (Renner 2005, Lemma 5.4.3; locator not
-verified): for any family of positive semidefinite matrices `M : X → Matrix ι ι ℂ` and any
+/-- **Hilbert–Schmidt two-universal variance inequality** (Renner 2005, Section 5.4, Lemma 5.4.3,
+printed pp. 85–86 / `arXiv:quant-ph/0512258v2` PDF pp. 87–88): for any family of positive
+semidefinite matrices `M : X → Matrix ι ι ℂ` and any
 two-universal hash family `H : S → X → Y`, the expected squared Hilbert–Schmidt deviation of
 hashed fiber sums from the uniform average `|Y|⁻¹ • ∑ x, M x` is at most
 `∑ x, Re Tr(M x * M x)`. -/
@@ -485,8 +496,10 @@ theorem hilbertSchmidt_twoUniversal_le {seed : PMF S} {H : S → X → Y}
       convert hH.sum_ite_le h12
   linarith
 
-/-- **Leftover Hash Lemma with Quantum Side Information** (Renner 2005; Tomamichel, Schaffner,
-Smith, and Renner 2011; locators not verified): hashing a classical–quantum state `ρ_{XE}` with
+/-- **Leftover Hash Lemma with Quantum Side Information** (Renner 2005, Section 5.5, Theorem 5.5.1
+and Corollary 5.5.2, printed p. 87 / `arXiv:quant-ph/0512258v2` PDF p. 89; Tomamichel, Schaffner,
+Smith, and Renner 2011, `arXiv:1002.2436v1`, Section I.D, Lemma 2, Eq. (8), printed/PDF p. 3, and
+Section III, Theorem 6, printed/PDF p. 6): hashing a classical–quantum state `ρ_{XE}` with
 an independent two-universal hash family `H : S → X → Y` produces a key within trace distance
 `(1 / 2) * √(|Y| * 2^{-H_min(X | E)_ρ})` of uniform independent of `(S, E)`. -/
 theorem quantumLeftoverHashLemma {seed : PMF S} {H : S → X → Y}
@@ -605,8 +618,10 @@ theorem quantumLeftoverHashLemma_of_card_eq_two_pow {m : ℕ} (hY : Fintype.card
       sub_eq_add_neg]
   rwa [hcard] at h
 
-/-- **Smooth Leftover Hash Lemma with Quantum Side Information** (Renner 2005; Tomamichel,
-Schaffner, Smith, and Renner 2011; locators not verified): for any `0 ≤ ε`, the trace distance
+/-- **Smooth Leftover Hash Lemma with Quantum Side Information** (Renner 2005, Section 5.6,
+Corollary 5.6.1, printed p. 88 / `arXiv:quant-ph/0512258v2` PDF p. 90; cf. Tomamichel, Schaffner,
+Smith, and Renner 2011, `arXiv:1002.2436v1`, Section III, Theorem 6, printed/PDF p. 6, under
+purified-distance smoothing): for any `0 ≤ ε`, the trace distance
 between `hashedCQState seed H p ρ` and `idealHashedCQState seed p ρ` is at most
 `(1 / 2) * √(|Y| * 2^{-H_min^ε}) + 2 * ε`. -/
 theorem quantumLeftoverHashLemma_smooth {ε : ℝ} (hε : 0 ≤ ε)

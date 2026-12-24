@@ -18,7 +18,8 @@ This module formalizes `q₂`-independent online, non-query-adaptive two-stage a
 multi-proof Quantum Random Oracle Model (QROM) reprogramming bounds building on
 `CslibFrontier.Crypto.Quantum.QROM.O2H` (motivated by Grilo, Hövelmanns, Hülsing, and Majenz,
 *Tight Adaptive Reprogramming in the QROM*, ASIACRYPT 2021, together with the O2H and Fiat-Shamir
-reprogramming techniques of [AHU2019] and [DFMS2019], locators not verified):
+reprogramming techniques of [AHU2019], locator not verified, and [DFMS2019], `arXiv:1902.07556v4`,
+Sections 2.2–2.3 and 3.3, printed/PDF pp. 5–8 and 9–10):
 
 1. **Coherent stage execution (`runStage`) and association-list reprogramming (`reprogList`)**:
    runs a `QuantumOracleAlg` from an arbitrary incoming coherent state `ψ` (ignoring `A.init`) and
@@ -97,7 +98,9 @@ Multi-proof reprogramming covers salted two-phase `(1 + m)`-query specifications
   *Tight Adaptive Reprogramming in the QROM*, ASIACRYPT 2021.
 * [J. Don, S. Fehr, C. Majenz, and C. Schaffner,
   *Security of the Fiat–Shamir Transformation in the Quantum Random-Oracle Model*][DFMS2019],
-  CRYPTO 2019 (locator not verified).
+  CRYPTO 2019, LNCS 11693, pp. 356–383 (verified in `arXiv:1902.07556v4`, Section 2.2, Lemma 1,
+  printed/PDF pp. 6–7, Section 2.3, Theorem 2 and Footnote 13, printed/PDF p. 7, and Section 3.3,
+  Theorem 8, printed/PDF pp. 9–10).
 * [A. Ambainis, M. Hamburg, and D. Unruh,
   *Quantum Security Proofs Using Semi-classical Oracles*][AHU2019],
   CRYPTO 2019 (locator not verified).

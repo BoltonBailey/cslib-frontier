@@ -21,9 +21,9 @@ import CslibFrontier.Tactic.SuppCases
 # RFC 9180 HPKE Word-Level Instantiation and Concrete Single-Shot Non-Vacuity Witnesses
 
 This module re-exports `Spec`, `BaseSecurity` (`hpkeBase_indCca2_adv_le`), and `AuthSecurity`
-(`hpkeAuth_indCca2_adv_le`, `hpkeAuth_senderAuth_adv_le`), connecting the byte-level RFC 9180
-(`Spec.lean`, locator not verified) primitives to the **intermediate concrete single-shot reduction
-layer** over bit words:
+(`hpkeAuth_indCca2_adv_le`, `hpkeAuth_senderAuth_adv_le`), connecting the byte-level IRTF RFC 9180
+(`Spec.lean`, Sections 4, 4.1, 5.1, 5.2, 6.1, and 7.1.4) primitives to the **intermediate concrete
+single-shot reduction layer** over bit words:
 
 1. **Prime-order scalar codec and shared byte/bit codecs:** reuses `Cslib.Crypto.bytesToBitsBE`,
    `Cslib.Crypto.bytesToBitsBE_injective`, `Cslib.Crypto.bitsToBytesBE?`, and
@@ -74,8 +74,9 @@ primary-source verification against RFC 9180 / Alwen et al. (EUROCRYPT 2021) wit
 
 ## References
 
-* R. Barnes, K. Bhargavan, B. Lipp, and C. Wood, *Hybrid Public Key Encryption*, IETF RFC 9180,
-  February 2022, Sections 4–6 (locator not verified).
+* [R. Barnes, K. Bhargavan, B. Lipp, and C. Wood,
+  *Hybrid Public Key Encryption*][BarnesBhargavanLippWood2022], IRTF RFC 9180, February 2022,
+  Sections 4, 4.1, 5.1 (5.1.1, 5.1.3), 5.2, 6.1, and 7.1.4.
 * J. Alwen, B. Blanchet, E. Hauck, E. Kiltz, B. Lipp, and D. Riepel, *Analysing the HPKE
   Standard*, EUROCRYPT 2021, Sections 3–6 (locator not verified).
 -/

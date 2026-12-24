@@ -26,11 +26,15 @@ This module formalizes two components of quantum key distribution:
 
 1. **Single-round BB84 states and QBER baselines** (Bennett and Brassard 1984, *Quantum
    Cryptography: Public Key Distribution and Coin Tossing*, Proc. IEEE Int. Conf. on Computers,
-   Systems and Signal Processing; locator not verified): the conjugate `Z`/`X` bases, states
-   `|0⟩, |1⟩, |+⟩, |-⟩`, projective basis measurements `bb84POVM`, honest noiseless sifted QBER
-   (`0`), and naive intercept-resend eavesdropping sifted QBER (`1 / 4`).
+   Systems and Signal Processing, Bangalore, vol. 1, Section II, printed pp. 175–176 /
+   `arXiv:2003.06557v1` PDF pp. 2–3, and Section III, printed pp. 176–178 / `arXiv:2003.06557v1`
+   PDF pp. 3–5): the conjugate `Z`/`X` bases, states `|0⟩, |1⟩, |+⟩, |-⟩`, projective basis
+   measurements `bb84POVM`, honest noiseless sifted QBER (`0`), and naive intercept-resend
+   eavesdropping sifted QBER (`1 / 4`, printed p. 177 / PDF p. 4).
 2. **Renner's protocol-independent composable QKD post-processing framework** (Renner 2005,
-   *Security of Quantum Key Distribution*, PhD thesis, ETH Zurich; locator not verified):
+   *Security of Quantum Key Distribution*, PhD thesis, ETH Zurich, `arXiv:quant-ph/0512258v2`,
+   Section 6.1.3, Definition 6.1.2 and Remark 6.1.3, printed p. 91 / PDF p. 93, and Section 6.4,
+   Fig. 6.3 and Lemma 6.4.1, printed pp. 97-99 / PDF pp. 99-101):
    composable correctness/secrecy composition (`qkd_composable_of_correct_secret`) and classical
    post-processing (error correction + privacy amplification) composable security
    (`qkd_postProcessing_composable_security`) for normalized post-EC states conditioned on not
@@ -87,10 +91,15 @@ The finite-key BB84 parameter-estimation bridge from empirical QBER to pre-EC sm
 
 ## References
 
-* C. H. Bennett, G. Brassard, *Quantum Cryptography: Public Key Distribution and Coin Tossing*,
-  Proc. IEEE Int. Conf. on Computers, Systems and Signal Processing, 1984 (locator not verified).
-* R. Renner, *Security of Quantum Key Distribution*, PhD thesis, ETH Zurich, 2005
-  (locator not verified).
+* [C. H. Bennett, G. Brassard,
+  *Quantum Cryptography: Public Key Distribution and Coin Tossing*][BennettBrassard1984],
+  Proc. IEEE Int. Conf. on Computers, Systems and Signal Processing, Bangalore, Dec. 1984, vol. 1,
+  pp. 175-179 (verified in `arXiv:2003.06557v1` scan, Section II, printed pp. 175-176 / PDF pp. 2-3,
+  and Section III, printed pp. 176-178 / PDF pp. 3-5).
+* [R. Renner, *Security of Quantum Key Distribution*][Renner2005], PhD thesis, ETH Zurich,
+  Diss. ETH No. 16242, 2005 (`arXiv:quant-ph/0512258v2`), Section 6.1.3 (Definition 6.1.2 and
+  Remark 6.1.3, printed p. 91 / PDF p. 93; section begins on printed p. 90 / PDF p. 92) and
+  Section 6.4 (Fig. 6.3 and Lemma 6.4.1, printed pp. 97-99 / PDF pp. 99-101).
 * [J. L. Carter, M. N. Wegman, *Universal Classes of Hash Functions*][CarterWegman1979]
 * [R. de Wolf, *Quantum Computing: Lecture Notes*][deWolf2019]
 -/
@@ -365,22 +374,24 @@ theorem qkdIdealState_eq_blockDiagonal [Nonempty K] (q : PMF (K × K))
 @[expose] noncomputable def qkdDisagreementProb (q : PMF (K × K)) : ℝ :=
   ∑ ab : K × K, if ab.1 ≠ ab.2 then (q ab).toReal else 0
 
-/-- **ε-Correctness** of a QKD protocol (Renner 2005; locator not verified): Alice and Bob output
-different keys with probability at most `ε_cor`. -/
+/-- **ε-Correctness** of a QKD protocol (Renner 2005, Section 6.1.3, Remark 6.1.3, printed p. 91 /
+`arXiv:quant-ph/0512258v2` PDF p. 93): Alice and Bob output different keys with probability at most
+`ε_cor`. -/
 @[expose] def IsQKDCorrect (q : PMF (K × K)) (ε_cor : ℝ) : Prop :=
   qkdDisagreementProb q ≤ ε_cor
 
-/-- **ε-Secrecy** of a QKD protocol (Renner 2005; locator not verified): Alice's key is within
-trace distance `ε_sec` of a uniform key independent of Eve's system. -/
+/-- **ε-Secrecy** of a QKD protocol (Renner 2005, Section 6.1.3, Remark 6.1.3, printed p. 91 /
+`arXiv:quant-ph/0512258v2` PDF p. 93): Alice's key is within trace distance `ε_sec` of a uniform
+key independent of Eve's system. -/
 @[expose] def IsQKDSecret [Nonempty K] (q : PMF (K × K)) (ρ : K × K → Matrix ι ι ℂ)
     (ε_sec : ℝ) : Prop :=
   traceDistance (classicalQuantumState (q.map Prod.fst) (quantumMarginalGiven q ρ))
     (classicalQuantumState (PMF.uniformOfFintype K)
       (fun _ => partialTraceRight (classicalQuantumState q ρ))) ≤ ε_sec
 
-/-- **ε-Composable QKD Security** (Renner 2005; locator not verified): the joint state of Alice's
-key, Bob's key, and Eve's register is within trace distance `ε` of the ideal state
-`ρ_E ⊗ τ_{K=K}`. -/
+/-- **ε-Composable QKD Security** (Renner 2005, Section 6.1.3, Definition 6.1.2, printed p. 91 /
+`arXiv:quant-ph/0512258v2` PDF p. 93): the joint state of Alice's key, Bob's key, and Eve's
+register is within trace distance `ε` of the ideal state `ρ_E ⊗ τ_{K=K}`. -/
 @[expose] def IsQKDComposableSecure [Nonempty K] (q : PMF (K × K)) (ρ : K × K → Matrix ι ι ℂ)
     (ε : ℝ) : Prop :=
   traceDistance (qkdRealState q ρ) (qkdIdealState q ρ) ≤ ε
@@ -461,7 +472,8 @@ private theorem traceDistance_diagKeyState_qkdIdealState [Nonempty K] (q : PMF (
     (fun b _ hba => by simp only [Ne.symm hba, ite_false, traceDistance_self]) (by simp)]
   simp only [ite_true]
 
-/-- **Renner's composable QKD security composition** (Renner 2005; locator not verified):
+/-- **Renner's composable QKD security composition** (Renner 2005, Section 6.1.3, Remark 6.1.3,
+printed p. 91 / `arXiv:quant-ph/0512258v2` PDF p. 93):
 `ε_cor`-correctness and `ε_sec`-secrecy together imply `(ε_cor + ε_sec)`-composable security. -/
 theorem qkd_composable_of_correct_secret [Nonempty K] (q : PMF (K × K))
     {ρ : K × K → Matrix ι ι ℂ} (hρ : ∀ ab, IsDensityMatrix (ρ ab)) {ε_cor ε_sec : ℝ}
@@ -724,8 +736,9 @@ private theorem paIdealState_submatrix_eq_idealHashedCQState [Fintype S] [Decida
   simp only [idealHashedBlock, Pi.smul_apply, PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
     ENNReal.toReal_natCast, smul_smul, mul_comm]
 
-/-- **Renner's Composable QKD Post-Processing Security Theorem** (Renner 2005; locator not
-verified): formalizes Renner's protocol-independent classical post-processing (error correction +
+/-- **Renner's Composable QKD Post-Processing Security Theorem** (Renner 2005, Section 6.4,
+Fig. 6.3 and Lemma 6.4.1, printed pp. 97-99 / `arXiv:quant-ph/0512258v2` PDF pp. 99-101):
+formalizes Renner's protocol-independent classical post-processing (error correction +
 privacy amplification) composable security reduction for normalized post-EC states conditioned on
 not aborting. Combining error-correction correctness `IsQKDCorrect pAB ε_cor`, an assumed pre-EC
 smooth min-entropy lower bound `h ≤ H_min^ε(X_A | E)`, classical EC leakage of `leakEC` bits

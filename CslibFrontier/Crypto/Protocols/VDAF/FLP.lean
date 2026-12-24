@@ -22,9 +22,11 @@ import Mathlib.Tactic.Ring
 
 Intermediate formalization of a quotient-polynomial Fully Linear Proof (FLP) system for depth-1
 affine arithmetic validity circuits, motivated by Boneh, Boyle, Corrigan-Gibbs, Gilboa, and Ishai
-(CRYPTO 2019, *Zero-Knowledge Proofs on Secret-Shared Data via Fully Linear PCPs*) and the IRTF
-CFRG Internet-Draft `draft-irtf-cfrg-vdaf` (background context only; locators not verified;
-tracking issue `#18077`).
+(CRYPTO 2019, *Zero-Knowledge Proofs on Secret-Shared Data via Fully Linear PCPs*, background
+context; locator not verified) and IRTF CFRG Internet-Draft `draft-irtf-cfrg-vdaf-22`
+([BarnesCookPattonSchoppmann2026], Section 7.1, pp. 61-67; Sections 7.3.2-7.3.5, pp. 88-97;
+Section 7.4.1, pp. 97-98; and Section 7.4.2, pp. 98-101; background context, tracking issue
+`#18077`).
 
 An arithmetic validity circuit `ValidityCircuit F inputLen numMul` specifies `numMul` quadratic
 constraints `L_k(x) * R_k(x) = T_k(x)` where `L_k`, `R_k`, `T_k` are affine forms in the input
@@ -40,14 +42,16 @@ running `FLP.decide`.
 
 ## Scope
 
-This module is an intermediate information-theoretic building block (`#18077`); no primary-source
-draft revision, section/page locators, or `CslibFrontierResults/` entries are claimed, and
-`draft-irtf-cfrg-vdaf` and Boneh–Boyle–Corrigan-Gibbs–Gilboa–Ishai (CRYPTO 2019) are cited only as
-background context (locators not verified). Specifically, `FLP` formalizes a quotient-polynomial
+This module is an intermediate information-theoretic building block (`#18077`); no
+`CslibFrontierResults/` entries are claimed, and `draft-irtf-cfrg-vdaf-22`
+([BarnesCookPattonSchoppmann2026], Section 7.1, pp. 61-67; Sections 7.3.2-7.3.5, pp. 88-97;
+Section 7.4.1, pp. 97-98; and Section 7.4.2, pp. 98-101) and
+Boneh–Boyle–Corrigan-Gibbs–Gilboa–Ishai (CRYPTO 2019, locator not verified) are cited only as
+background context. Specifically, `FLP` formalizes a quotient-polynomial
 depth-1 affine-circuit FLP (`q = (f * g - t) / Z` in monomial coefficients, without general
 multi-input gadgets, NTT evaluation-domain gadget outputs, or public `joint_rand`), which is
 algebraically equivalent to the 2-input multiplication-gate FLP core (`h = t + Z * q`) while
-differing in proof encoding and challenge-domain specification from `draft-irtf-cfrg-vdaf` and
+differing in proof encoding and challenge-domain specification from `draft-irtf-cfrg-vdaf-22` and
 BBCGI19.
 
 ## Main definitions
@@ -87,9 +91,11 @@ BBCGI19.
 * D. Boneh, E. Boyle, H. Corrigan-Gibbs, N. Gilboa, Y. Ishai,
   *Zero-Knowledge Proofs on Secret-Shared Data via Fully Linear PCPs*, CRYPTO 2019
   (background context; locator not verified).
-* R. Barnes, D. Cook, C. Patton, P. Schoppmann,
-  *Verifiable Distributed Aggregation Functions* (`draft-irtf-cfrg-vdaf`, background context;
-  locator not verified).
+* [R. L. Barnes, D. Cook, C. Patton, P. Schoppmann,
+  *Verifiable Distributed Aggregation Functions*][BarnesCookPattonSchoppmann2026], IRTF CFRG
+  Internet-Draft `draft-irtf-cfrg-vdaf-22`, August 2026, Section 7.1 (pp. 61-67), Section 7.3
+  (Sections 7.3.2-7.3.5, pp. 88-97), Section 7.4.1 (pp. 97-98), and Section 7.4.2 (pp. 98-101)
+  (background context).
 * [J. T. Schwartz, *Fast Probabilistic Algorithms for Verification of Polynomial
   Identities*][Schwartz1980].
 * [R. Zippel, *Probabilistic Algorithms for Sparse Polynomials*][Zippel1979].
@@ -394,7 +400,8 @@ private theorem gatePts_injective (flp : FLP F inputLen numMul) :
 /-- Verifier challenge domain for this quotient-polynomial FLP: field elements outside the `numMul`
 gate evaluation nodes (always nonempty because `flp.pts 0` belongs to it; differs in
 challenge-domain specification from the NTT evaluation-domain formulation in
-`draft-irtf-cfrg-vdaf` / BBCGI19, locators not verified). -/
+`draft-irtf-cfrg-vdaf-22`, Sections 7.3.2-7.3.4, pp. 88-96, preceding Section 7.3.5 on pp. 96-97,
+and BBCGI19, locator not verified). -/
 abbrev Challenge (flp : FLP F inputLen numMul) : Type :=
   { r : F // ∀ k : Fin numMul, r ≠ flp.gatePts k }
 
@@ -968,8 +975,8 @@ section Prio3Circuits
 
 variable (F : Type) [Ring F]
 
-/-- `Prio3Count` validity circuit (motivated by `draft-irtf-cfrg-vdaf`; locator not verified): a
-single 1-bit measurement `x 0` constrained by `x 0 * (x 0 - 1) = 0`. -/
+/-- `Prio3Count` validity circuit (motivated by `draft-irtf-cfrg-vdaf-22`, Section 7.4.1,
+pp. 97–98): a single 1-bit measurement `x 0` constrained by `x 0 * (x 0 - 1) = 0`. -/
 @[expose] def prio3CountCircuit : ValidityCircuit F 1 1 where
   leftConst := fun _ => 0
   leftCoeff := fun _ _ => 1
@@ -986,13 +993,14 @@ theorem prio3CountCircuit_valid_iff {F : Type} [Ring F] [NoZeroDivisors F] (x : 
     ValidityCircuit.targetLin, prio3CountCircuit, Fin.forall_fin_one, Fin.sum_univ_one,
     one_mul, zero_add, zero_mul, add_zero, mul_eq_zero, neg_add_eq_zero, eq_comm (a := (1 : F))]
 
-/-- `Prio3Sum` validity circuit (motivated by `draft-irtf-cfrg-vdaf`; locator not verified) for
-`bits`-bit unsigned integers represented as `(value, b_0, ..., b_{bits-1}) : Fin (bits + 1) → F`:
+/-- `Prio3Sum` validity circuit (motivated by `draft-irtf-cfrg-vdaf-22`, Section 7.4.2, pp. 98–101)
+for `bits`-bit unsigned integers represented as
+`(value, b_0, ..., b_{bits-1}) : Fin (bits + 1) → F`:
 * Gate `0`: `1 * (∑ i, 2^i * b_i) = value` (bit-decomposition consistency),
 * Gate `i.succ`: `b_i * (b_i - 1) = 0` (each `b_i ∈ {0, 1}`).
 
 Note: encoding `(value, b_0, ..., b_{bits-1})` in `Fin (bits + 1) → F` with an explicit
-bit-decomposition gate `0` differs from the `draft-irtf-cfrg-vdaf` `Prio3Sum` encoding, which
+bit-decomposition gate `0` differs from the `draft-irtf-cfrg-vdaf-22` `Prio3Sum` encoding, which
 encodes only the `bits`-element bit vector and folds `∑ i, 2^i * b_i` into `truncate`. -/
 @[expose] def prio3SumCircuit (bits : ℕ) :
     ValidityCircuit F (bits + 1) (bits + 1) where

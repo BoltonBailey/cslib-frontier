@@ -69,7 +69,9 @@ folding ([ArnonChiesaFenziYogev2025], locator not verified):
   Verification*][ArnonChiesaFenziYogev2025] (EUROCRYPT 2025 / ePrint 2024/1586, locator not
   verified).
 * [E. Ben-Sasson, L. Goldberg, S. Kopparty, S. Saraf, *DEEP-FRI: Sampling Outside the Box Improves
-  Soundness*][BenSassonGoldbergKoppartySaraf2020] (locator not verified).
+  Soundness*][BenSassonGoldbergKoppartySaraf2020], ITCS 2020, LIPIcs vol. 151, Art. 5, Section 1.2
+  (pp. 5:3–5:4 / PDF pp. 3–4), Section 3.1 (Theorem 3, pp. 5:9–5:10 / PDF pp. 9–10), Appendix A.1
+  (Theorem 20, p. 5:24 / PDF p. 24), and Appendix C.1 (Theorem 25, pp. 5:26–5:27 / PDF pp. 26–27).
 -/
 
 @[expose] public section

@@ -39,8 +39,9 @@ compressed-oracle bounds whose explicit constants differ from `[Zhandry2019]`'s 
 * [M. Zhandry, *How to Record Quantum Queries, and Applications to Quantum
   Indifferentiability*][Zhandry2019], CRYPTO 2019 (locator not verified).
 * [G. Brassard, P. Høyer, A. Tapp, *Quantum Cryptanalysis of Hash and Claw-Free
-  Functions*][BHT1998], LATIN 1998, LNCS 1380, pp. 163–169 (matching quantum algorithm;
-  locator not verified).
+  Functions*][BHT1998], LATIN 1998, LNCS 1380, pp. 163–169 (matching quantum algorithm; verified
+  in preprint *Quantum Algorithm for the Collision Problem*, `arXiv:quant-ph/9705002v1`, Section 2,
+  algorithm `Collision`, Theorems 1–2, and Corollary 3, printed/PDF pp. 3–6).
 -/
 
 public section

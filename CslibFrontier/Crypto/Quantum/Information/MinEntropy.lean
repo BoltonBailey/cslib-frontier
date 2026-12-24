@@ -27,7 +27,8 @@ conditional min-entropy** `H_min^ε(X | E)_ρ` over finite-dimensional classical
 `Cslib.Quantum.classicalQuantumState p ρ`.
 
 Following Renner's operator-inequality formulation (Renner 2005, *Security of Quantum Key
-Distribution*, PhD thesis, ETH Zurich; locator not verified), `condMinEntropy p ρ` is defined
+Distribution*, PhD thesis, ETH Zurich, `arXiv:quant-ph/0512258v2`, Section 3.1.1, Definitions
+3.1.1–3.1.2, printed pp. 35–36 / PDF pp. 37–38), `condMinEntropy p ρ` is defined
 as `-log₂ (minEntropyFactor p ρ)`, where `minEntropyFactor p ρ` is the infimum of all `c > 0`
 admitting a density matrix `σ` on `E` such that `ρ_{XE} ≤ c • (σ ⊗ 1_X)` (equivalently
 `(p x).toReal • ρ x ≤ c • σ` for every `x : X`).
@@ -56,7 +57,9 @@ admitting a density matrix `σ` on `E` such that `ρ_{XE} ≤ c • (σ ⊗ 1_X)
   `Cslib.Crypto.Quantum.Information.condMinEntropy_eq_neg_logb_guessingProb`,
   `Cslib.Crypto.Quantum.Information.condMinEntropy_ket`: full strong duality
   `p_guess(X | E)_ρ = 2^{-H_min(X | E)_ρ}` (König, Renner, and Schaffner 2009, *The Operational
-  Meaning of Min- and Max-Entropy*, IEEE Trans. Inf. Theory; locator not verified), proved via
+  Meaning of Min- and Max-Entropy*, IEEE Trans. Inf. Theory 55(9), verified in `arXiv:0807.1338v2`,
+  Section I.C.1, Eqs. (17)–(18), printed/PDF p. 5, and Section III.A, Lemma 4 and Theorem 1,
+  printed/PDF pp. 8–9), proved via
   `Cslib.Quantum.POVM.exists_optimal_trace_certificate`, and exact zero min-entropy for orthogonal
   basis states.
 * `Cslib.Crypto.Quantum.Information.condMinEntropy_le_krausApply`,
@@ -75,10 +78,15 @@ admitting a density matrix `σ` on `E` such that `ρ_{XE} ≤ c • (σ ⊗ 1_X)
 
 ## References
 
-* R. Renner, *Security of Quantum Key Distribution*, PhD thesis, ETH Zurich, 2005
-  (locator not verified).
-* R. König, R. Renner, C. Schaffner, *The Operational Meaning of Min- and Max-Entropy*,
-  IEEE Trans. Inf. Theory 55(9), 2009 (locator not verified).
+* [R. Renner, *Security of Quantum Key Distribution*][Renner2005], PhD thesis, ETH Zurich,
+  Diss. ETH No. 16242, 2005 (`arXiv:quant-ph/0512258v2`), Section 3.1.1 (Definitions 3.1.1-3.1.2,
+  printed pp. 35-36 / PDF pp. 37-38) and Section 3.2.1 (Definitions 3.2.1-3.2.2 and
+  Remarks 3.2.4-3.2.5, printed pp. 43-45 / PDF pp. 45-47).
+* [R. König, R. Renner, C. Schaffner,
+  *The Operational Meaning of Min- and Max-Entropy*][KonigRennerSchaffner2009],
+  IEEE Trans. Inf. Theory 55(9), pp. 4337-4347, 2009 (verified in `arXiv:0807.1338v2`,
+  Section I.C.1, Eqs. (17)-(18), printed/PDF p. 5, and Section III.A, Lemma 4 and Theorem 1,
+  printed/PDF pp. 8-9).
 * [J. Watrous, *The Theory of Quantum Information*][Watrous2018]
 * [R. de Wolf, *Quantum Computing: Lecture Notes*][deWolf2019]
 -/
@@ -166,7 +174,8 @@ private noncomputable def minEntropyFactor (p : PMF X) (ρ : X → Matrix ι ι 
 
 /-- **Quantum conditional min-entropy** `H_min(X | E)_ρ` (in bits) of the classical–quantum
 state `classicalQuantumState p ρ`, defined via Renner's PSD operator inequality
-`ρ_{XE} ≤ 2^{-λ} • (σ_E ⊗ 1_X)` over density matrices `σ_E` (Renner 2005; locator not verified). -/
+`ρ_{XE} ≤ 2^{-λ} • (σ_E ⊗ 1_X)` over density matrices `σ_E` (Renner 2005, Section 3.1.1,
+Definitions 3.1.1–3.1.2, printed pp. 35–36 / `arXiv:quant-ph/0512258v2` PDF pp. 37–38). -/
 noncomputable def condMinEntropy (p : PMF X) (ρ : X → Matrix ι ι ℂ) : ℝ :=
   -Real.logb 2 (minEntropyFactor p ρ)
 
@@ -496,7 +505,8 @@ private theorem guessingProb_le_rpow_neg_condMinEntropy (p : PMF X) {ρ : X → 
   rintro r ⟨M, rfl⟩
   exact guessingProbOf_le_minEntropyFactor p hρ M
 
-/-- **Strong duality (König–Renner–Schaffner 2009; locator not verified)**:
+/-- **Strong duality (König–Renner–Schaffner 2009, `arXiv:0807.1338v2`, Section III.A, Lemma 4 and
+Theorem 1, printed/PDF pp. 8–9)**:
 the optimal POVM guessing probability equals `2^{-H_min(X | E)_ρ}` for every finite-dimensional
 classical–quantum state, obtained via `Cslib.Quantum.POVM.exists_optimal_trace_certificate`. -/
 theorem guessingProb_eq_rpow_neg_condMinEntropy (p : PMF X) {ρ : X → Matrix ι ι ℂ}
@@ -508,7 +518,8 @@ theorem guessingProb_eq_rpow_neg_condMinEntropy (p : PMF X) {ρ : X → Matrix �
   exact hT ▸ guessingProbOf_le_guessingProb p hρ T
 
 /-- Operational formula `H_min(X | E)_ρ = -log₂ (p_guess(X | E)_ρ)`
-(König–Renner–Schaffner 2009; locator not verified). -/
+(König–Renner–Schaffner 2009, `arXiv:0807.1338v2`, Section I.C.1, Eq. (18), printed/PDF p. 5, and
+Section III.A, Theorem 1, printed/PDF pp. 8–9). -/
 theorem condMinEntropy_eq_neg_logb_guessingProb (p : PMF X) {ρ : X → Matrix ι ι ℂ}
     (hρ : ∀ x, IsDensityMatrix (ρ x)) :
     condMinEntropy p ρ = -Real.logb 2 (guessingProb p ρ) := by
@@ -760,7 +771,9 @@ private def smoothMinEntropySet (ε : ℝ) (p : PMF X) (ρ : X → Matrix ι ι 
 
 /-- The **ε-smooth quantum conditional min-entropy** `H_min^ε(X | E)_ρ` (in bits), defined as
 the supremum of `condMinEntropy p' ρ'` over all normalized classical–quantum states within
-trace distance `ε` of `classicalQuantumState p ρ` (Renner 2005; locator not verified). -/
+trace distance `ε` of `classicalQuantumState p ρ` (Renner 2005, Section 3.2.1,
+Definitions 3.2.1–3.2.2 and Remarks 3.2.4–3.2.5, printed pp. 43–45 / `arXiv:quant-ph/0512258v2`
+PDF pp. 45–47). -/
 noncomputable def smoothMinEntropy (ε : ℝ) (p : PMF X) (ρ : X → Matrix ι ι ℂ) : ℝ :=
   sSup (smoothMinEntropySet ε p ρ)
 
