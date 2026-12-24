@@ -26,6 +26,7 @@ Certified `O_c(1)` `bufCheckSlot` verification reading `itemBucket id`, `itemLoc
 
 ## Main results
 
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.bufCheckSlot_eq_of_memRep`
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufCheckSlotRt`,
   `bufCheckSlotRtProg_spec`, `bufCheckSlotRtProg_framedTriple`
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_bufCheckSlotGen`,
@@ -43,6 +44,45 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
 attribute [local simp] clientResult_pure_whp clientState_pure_whp
+
+/-- Two buffer tries represented in the same memory with zeroed `nodeLeafItem` tails at and above
+`nodeAlloc` agree on `bufCheckSlot` at every item-log index. -/
+theorem bufCheckSlot_eq_of_memRep {rt : BufRt} {tr₁ tr₂ : BufTrie} {m : ℕ → ℕ}
+    (h1 : rt.MemRep tr₁ m) (h2 : rt.MemRep tr₂ m)
+    (hz1 : ∀ u, tr₁.nodeAlloc ≤ u → tr₁.nodeLeafItem u = 0)
+    (hz2 : ∀ u, tr₂.nodeAlloc ≤ u → tr₂.nodeLeafItem u = 0) (id : ℕ) :
+    bufCheckSlot tr₁ id = bufCheckSlot tr₂ id := by
+  obtain ⟨-, -, hna1, hia1, -, -, hmeta1, hitems1⟩ := h1
+  obtain ⟨-, -, hna2, hia2, -, -, hmeta2, hitems2⟩ := h2
+  have hna : tr₁.nodeAlloc = tr₂.nodeAlloc := hna1.symm.trans hna2
+  have hia : tr₁.itemAlloc = tr₂.itemAlloc := hia1.symm.trans hia2
+  unfold bufCheckSlot
+  by_cases hid : id < tr₁.itemAlloc
+  · have hid2 : id < tr₂.itemAlloc := hia ▸ hid
+    obtain ⟨hl1, hb1, hloc1⟩ := hitems1 id hid
+    obtain ⟨hl2, hb2, hloc2⟩ := hitems2 id hid2
+    simp only [hid, hid2, ↓reduceIte, ← hl1.symm.trans hl2, ← hb1.symm.trans hb2,
+      ← hloc1.symm.trans hloc2]
+    by_cases hnd : tr₁.itemLeaf id < tr₁.nodeAlloc
+    · obtain ⟨hli1, ha1⟩ := hmeta1 _ hnd
+      obtain ⟨hli2, ha2⟩ := hmeta2 _ (hna ▸ hnd)
+      have hli := hli1.symm.trans hli2
+      by_cases hnz : tr₁.nodeLeafItem (tr₁.itemLeaf id) = id + 1
+      · simp only [hli, (ha1 (by omega)).symm.trans (ha2 (by omega))]
+      · have h1f : ¬(tr₁.nodeLeafItem (tr₁.itemLeaf id) = id + 1 ∧
+            tr₁.nodeActive (tr₁.itemLeaf id) ≠ 0) := fun h => hnz h.1
+        have h2f : ¬(tr₂.nodeLeafItem (tr₁.itemLeaf id) = id + 1 ∧
+            tr₂.nodeActive (tr₁.itemLeaf id) ≠ 0) := fun h => hnz (hli.trans h.1)
+        simp only [h1f, h2f, ↓reduceIte]
+    · have h1f : ¬(tr₁.nodeLeafItem (tr₁.itemLeaf id) = id + 1 ∧
+          tr₁.nodeActive (tr₁.itemLeaf id) ≠ 0) :=
+        fun h => Nat.succ_ne_zero id (h.1.symm.trans (hz1 _ (Nat.not_lt.mp hnd)))
+      have h2f : ¬(tr₂.nodeLeafItem (tr₁.itemLeaf id) = id + 1 ∧
+          tr₂.nodeActive (tr₁.itemLeaf id) ≠ 0) :=
+        fun h => Nat.succ_ne_zero id (h.1.symm.trans (hz2 _ (hna ▸ Nat.not_lt.mp hnd)))
+      simp only [h1f, h2f, ↓reduceIte]
+  · have hid2 : ¬id < tr₂.itemAlloc := hia ▸ hid
+    simp only [hid, hid2, ↓reduceIte]
 
 /-- Leaf check helper for `bufCheckSlot` (`d = ((rt, id), leaf)` with `id < qEp`,
 `leaf < maxNodes`). -/

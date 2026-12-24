@@ -15,6 +15,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.Large
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochDrainBaseProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochShadowCommitProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochTrySaltBaseProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.CheckSlot
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -463,41 +464,6 @@ private theorem readPacked_shadowCode_eq {fl : FastEpochLayout} {b : ℕ} {mem :
     readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w mem
       (16 * b + 15) = (extractFastMeta fl mem).shadowCode b := by
   simp only [extractFastMeta, hb, ↓reduceIte]
-
-private theorem bufCheckSlot_eq_of_memRep {rt : BufRt} {tr₁ tr₂ : BufTrie} {m : ℕ → ℕ}
-    (h1 : rt.MemRep tr₁ m) (h2 : rt.MemRep tr₂ m)
-    (hz1 : ∀ u, tr₁.nodeAlloc ≤ u → tr₁.nodeLeafItem u = 0)
-    (hz2 : ∀ u, tr₂.nodeAlloc ≤ u → tr₂.nodeLeafItem u = 0) (id : ℕ) :
-    bufCheckSlot tr₁ id = bufCheckSlot tr₂ id := by
-  have hna : tr₁.nodeAlloc = tr₂.nodeAlloc := h1.2.2.1.symm.trans h2.2.2.1
-  have hia : tr₁.itemAlloc = tr₂.itemAlloc := h1.2.2.2.1.symm.trans h2.2.2.2.1
-  unfold bufCheckSlot
-  by_cases hid : id < tr₁.itemAlloc
-  · have hid2 : id < tr₂.itemAlloc := hia ▸ hid
-    obtain ⟨hl1, hb1, hloc1⟩ := h1.2.2.2.2.2.2.2 id hid
-    obtain ⟨hl2, hb2, hloc2⟩ := h2.2.2.2.2.2.2.2 id hid2
-    simp only [hid, hid2, ↓reduceIte, ← hl1.symm.trans hl2, ← hb1.symm.trans hb2,
-      ← hloc1.symm.trans hloc2]
-    by_cases hnd : tr₁.itemLeaf id < tr₁.nodeAlloc
-    · obtain ⟨hli1, ha1⟩ := h1.2.2.2.2.2.2.1 _ hnd
-      obtain ⟨hli2, ha2⟩ := h2.2.2.2.2.2.2.1 _ (hna ▸ hnd)
-      have hli := hli1.symm.trans hli2
-      by_cases hnz : tr₁.nodeLeafItem (tr₁.itemLeaf id) = id + 1
-      · simp only [hli, (ha1 (by omega)).symm.trans (ha2 (by omega))]
-      · have h1f : ¬(tr₁.nodeLeafItem (tr₁.itemLeaf id) = id + 1 ∧
-            tr₁.nodeActive (tr₁.itemLeaf id) ≠ 0) := fun h => hnz h.1
-        have h2f : ¬(tr₂.nodeLeafItem (tr₁.itemLeaf id) = id + 1 ∧
-            tr₂.nodeActive (tr₁.itemLeaf id) ≠ 0) := fun h => hnz (hli.trans h.1)
-        simp only [h1f, h2f, ↓reduceIte]
-    · have h1f : ¬(tr₁.nodeLeafItem (tr₁.itemLeaf id) = id + 1 ∧
-          tr₁.nodeActive (tr₁.itemLeaf id) ≠ 0) :=
-        fun h => Nat.succ_ne_zero id (h.1.symm.trans (hz1 _ (Nat.not_lt.mp hnd)))
-      have h2f : ¬(tr₂.nodeLeafItem (tr₁.itemLeaf id) = id + 1 ∧
-          tr₂.nodeActive (tr₁.itemLeaf id) ≠ 0) :=
-        fun h => Nat.succ_ne_zero id (h.1.symm.trans (hz2 _ (hna ▸ Nat.not_lt.mp hnd)))
-      simp only [h1f, h2f, ↓reduceIte]
-  · have hid2 : ¬id < tr₂.itemAlloc := hia ▸ hid
-    simp only [hid, hid2, ↓reduceIte]
 
 private theorem slot_mono_of_memRep {rt : BufRt} {m₀ m₁ : ℕ → ℕ}
     (hpres : ∀ tr, rt.MemRep tr m₀ → rt.MemRep tr m₁) (tr₀ tr₁ : BufTrie)

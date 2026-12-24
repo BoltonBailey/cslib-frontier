@@ -15,6 +15,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.Large
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochBufOpsProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochShadowCommitProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochTrySaltBaseProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.CheckSlot
 
 /-!
 # Large-Epoch Salt-Search Check and Slot-Scan (`LargeEpochDrainTryOpsProg`)
@@ -294,28 +295,6 @@ all valid `BufOld` models at `drainPos`, or `coll = 1` with `drainPos` mapping i
         (fastBTreeLookupProg ⟨fl.pBase, b, tryRoleOf (fm.curRole b),
           fpHash fl.c fl.U fl.N θ_fp ⟨fm.trySalt, hs_t⟩ u⟩) = (1, loc_hit))
 
-private theorem bufCheckSlot_eq_of_memRep {fl : FastEpochLayout} {w role id : ℕ}
-    {tr₁ tr₂ : BufTrie} {s : Memory.State} (hr : FastLayoutReady w fl s) (hrole : role < 2)
-    (hrep₁ : (fl.trieL.toBufRt role).MemRep tr₁ s.mem)
-    (hzero₁ : ∀ u, tr₁.nodeAlloc ≤ u → tr₁.nodeLeafItem u = 0)
-    (hrep₂ : (fl.trieL.toBufRt role).MemRep tr₂ s.mem)
-    (hzero₂ : ∀ u, tr₂.nodeAlloc ≤ u → tr₂.nodeLeafItem u = 0) :
-    bufCheckSlot tr₁ id = bufCheckSlot tr₂ id := by
-  have h1 := (client_of_load_framedTriple
-    ((fastBufCheckSlotProg_framedTriple (args := ⟨fl.pBase, role, id⟩) hr rfl hrole hrep₁
-      hzero₁).mono le_rfl fun _ _ h => ⟨h.2, h.1⟩)).1
-  have h2 := (client_of_load_framedTriple
-    ((fastBufCheckSlotProg_framedTriple (args := ⟨fl.pBase, role, id⟩) hr rfl hrole hrep₂
-      hzero₂).mono le_rfl fun _ _ h => ⟨h.2, h.1⟩)).1
-  have heq := h1.symm.trans h2
-  cases c1 : bufCheckSlot tr₁ id <;> cases c2 : bufCheckSlot tr₂ id <;>
-    simp only [c1, c2, Option.elim_none, Option.elim_some] at heq
-  · rfl
-  · nomatch FastBufLookupResult.mk.inj heq
-  · nomatch FastBufLookupResult.mk.inj heq
-  · have hinj := FastBufLookupResult.mk.inj heq
-    exact congrArg some (Prod.ext hinj.2.1 hinj.2.2)
-
 private theorem drainTryCheckDp_hit_spec {slackCur : ℕ} {fl : FastEpochLayout}
     {bp : BlockPoolState} {w slack b_dp loc_dp : ℕ} {θ_bkt : BktSeed fl.c fl.U fl.N}
     {θ_fp : FpSeed fl.c fl.U fl.N} {s_abs : Fin fl.U → Option (Fin fl.V)}
@@ -352,12 +331,11 @@ private theorem drainTryCheckDp_hit_spec {slackCur : ℕ} {fl : FastEpochLayout}
       fpHash fl.c fl.U fl.N θ_fp ⟨fm.trySalt, hs_t⟩ u_dp⟩) hr rfl hb
     (tryRoleOf_lt_and_ne _).1 (dp_tryIns_le ht_inv) hrepT hvT
     (fpHash_lt fl.c fl.U fl.N θ_fp ⟨fm.trySalt, hs_t⟩ u_dp))).1
+  obtain ⟨_, hz_old, _, _⟩ := hv_old.bounds
   have hopt_eq (oldTr' : BufTrie)
       (hrep' : (fl.trieL.toBufRt (1 - fm.curBufRole)).MemRep oldTr' s₀.mem)
       (hzero' : ∀ u, oldTr'.nodeAlloc ≤ u → oldTr'.nodeLeafItem u = 0) :=
-    bufCheckSlot_eq_of_memRep (id := fm.drainPos) hr
-      (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (by decide))
-      htiers.old_mem_rep hv_old.bounds.2.1 hrep' hzero'
+    bufCheckSlot_eq_of_memRep htiers.old_mem_rep hrep' hz_old hzero' fm.drainPos
   refine hinner.mono le_rfl fun res t ⟨ht, hres⟩ => ⟨ht, ?_⟩
   cases htm : tryMap (fpHash fl.c fl.U fl.N θ_fp ⟨fm.trySalt, hs_t⟩ u_dp) with
   | none =>
@@ -409,16 +387,17 @@ theorem drainTryCheckDpProg_framedTriple {slackCur : ℕ} {fl : FastEpochLayout}
     (c := 2 + (2 + (2 + (2 + (22 + (394 + 4 * dTabWhp fl.c * (cTabWhp fl.c + 2)))))))
     ?_ (by omega) fun _ _ h => h
   repeat' framed_triple_step [hrole]
+  obtain ⟨_, hz_old, _, _⟩ := hh.1.bounds
   have hcs := fastBufCheckSlotProg_framedTriple (args := ⟨fl.pBase, 1 - fm.curBufRole,
-    fm.drainPos⟩) hr rfl hold_role htiers.old_mem_rep hh.1.bounds.2.1
+    fm.drainPos⟩) hr rfl hold_role htiers.old_mem_rep hz_old
   cases hchk : bufCheckSlot oldTr fm.drainPos with
   | none =>
     simp only [hchk, Option.elim_none] at hcs
     refine Memory.FramedTriple.call_eq (hcs.mono le_rfl fun _ _ h => ⟨h.2, h.1⟩) Set.Subset.rfl ?_
     rw [ite_eq_right (fun h => Nat.zero_ne_one h.1)]
     refine Memory.FramedTriple.pure ⟨rfl, Or.inl ⟨rfl, fun oldTr' hrep' hzero' _ _ hsome => ?_⟩⟩
-    nomatch hchk.symm.trans ((bufCheckSlot_eq_of_memRep (id := fm.drainPos) hr hold_role
-      htiers.old_mem_rep hh.1.bounds.2.1 hrep' hzero').trans hsome)
+    nomatch hchk.symm.trans
+      ((bufCheckSlot_eq_of_memRep htiers.old_mem_rep hrep' hz_old hzero' fm.drainPos).trans hsome)
   | some bl =>
     rcases bl with ⟨b_dp, loc_dp⟩
     simp only [hchk, Option.elim_some] at hcs
@@ -429,8 +408,7 @@ theorem drainTryCheckDpProg_framedTriple {slackCur : ℕ} {fl : FastEpochLayout}
     · rw [ite_eq_right fun ⟨_, h2⟩ => hbb h2]
       refine Memory.FramedTriple.pure ⟨rfl, Or.inl ⟨rfl, fun oldTr' hrep' hzero' _ _ hsome => ?_⟩⟩
       exact absurd (Prod.mk.inj (Option.some.inj (hchk.symm.trans ((bufCheckSlot_eq_of_memRep
-        (id := fm.drainPos) hr hold_role htiers.old_mem_rep hh.1.bounds.2.1 hrep' hzero').trans
-        hsome)))).1 hbb
+        htiers.old_mem_rep hrep' hz_old hzero' fm.drainPos).trans hsome)))).1 hbb
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `drainTryCheckDpProg`
 (`¬ReadsWidth`). -/
