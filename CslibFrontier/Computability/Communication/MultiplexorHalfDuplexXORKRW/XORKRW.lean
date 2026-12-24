@@ -17,6 +17,7 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.KarchmerWigderson
 import CslibFrontier.Computability.Communication.KRWCommon
+import CslibFrontier.Foundations.Data.List.OfFnPositions
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
@@ -349,7 +350,7 @@ private theorem xorKrwListStep_ofFn {m j : ℕ} (hm : 0 < m) (T : BitString (2 ^
     have hlt : binaryValue (List.ofFn (BitString.block Y i)) < 2 ^ m := by
       simpa only [List.length_ofFn] using binaryValue_lt_two_pow (List.ofFn (BitString.block Y i))
     rw [boundedBinaryValue_eq, Nat.min_eq_right hlt.le,
-      drop_take_ofFn T (by nlinarith : binaryValue _ * m + m ≤ 2 ^ m * m)]
+      Cslib.ForMathlib.List.drop_take_ofFn T (by nlinarith : binaryValue _ * m + m ≤ 2 ^ m * m)]
     exact congrArg List.ofFn <| funext fun r =>
       congrArg T <| Fin.ext (by simp [finProdFinEquiv, Nat.mul_comm, Nat.add_comm])
   have hflat : (List.ofFn fun i : Fin (2 ^ j) => List.ofFn (BitString.block Y i)).flatMap

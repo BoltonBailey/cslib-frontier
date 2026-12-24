@@ -103,6 +103,11 @@ theorem decodePolyResidues_polyResidues {d q : ℕ} [NeZero q] (v : Fin d → ZM
   ext i
   simp [decodePolyResidues, polyResidues, List.getD_eq_getElem?_getD]
 
+/-- Decoding the empty residue list yields the zero polynomial. -/
+theorem decodePolyResidues_nil (d q : ℕ) : decodePolyResidues d q [] = 0 := by
+  ext i
+  simp [decodePolyResidues]
+
 /-- The residue lists of the polynomials of a vector, in order. -/
 @[expose] def polyVecResidues {k n m : ℕ} (v : Fin k → Fin n → ZMod m) : List (List ℕ) :=
   List.ofFn fun j => polyResidues (v j)

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.BranchingProgram.Basic
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Data.List.OfFnPositions
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Extractor.Trevisan
@@ -620,11 +621,6 @@ private theorem bitListToCodes_ofFn_eq (k d : ℕ) (s : BitString (k * d)) :
   exact (congrArg BitString.lsbValue (BitString.listBlock_ofFn s ⟨j, hj⟩)).trans
     (BitString.lsbValue_ofFn _)
 
-private theorem ofFn_drop_take {α : Type*} {N a b : ℕ} (h : a + b ≤ N) (s : Fin N → α) :
-    ((List.ofFn s).drop a).take b = List.ofFn fun i : Fin b => s ⟨a + i.val, by omega⟩ :=
-  List.ext_getElem (by simp only [List.length_take, List.length_drop, List.length_ofFn]; omega)
-    fun _ _ _ => by simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn]
-
 private theorem imzPRGBitsOfParams_eq (p : IMZParams) (s : BitString p.seedLength) :
     imzPRGBitsOfParams p (List.ofFn s) =
       List.ofFn (let ⟨h_seed, X, Y⟩ := imzSeedSplitEquiv p s; imzPRGOfParts p h_seed X Y) := by
@@ -634,12 +630,13 @@ private theorem imzPRGBitsOfParams_eq (p : IMZParams) (s : BitString p.seedLengt
   let sy : BitString (p.numBuckets * p.extSeedLen) := fun k =>
     s ⟨p.hashSeedLen + p.sourceLen + k.val, by omega⟩
   have htake_h : (List.ofFn s).take p.hashSeedLen = List.ofFn sh := by
-    simpa [sh] using ofFn_drop_take (a := 0) (b := p.hashSeedLen) (by omega) s
+    simpa [sh] using Cslib.ForMathlib.List.drop_take_ofFn (off := 0) (len := p.hashSeedLen) s
+      (by omega)
   have hx_eq : ((List.ofFn s).drop p.hashSeedLen).take p.sourceLen = List.ofFn sx :=
-    ofFn_drop_take (a := p.hashSeedLen) (b := p.sourceLen) (by omega) s
+    Cslib.ForMathlib.List.drop_take_ofFn (off := p.hashSeedLen) (len := p.sourceLen) s (by omega)
   have hy_eq : (List.ofFn s).drop (p.hashSeedLen + p.sourceLen) = List.ofFn sy := by
-    have := ofFn_drop_take (a := p.hashSeedLen + p.sourceLen)
-      (b := p.numBuckets * p.extSeedLen) (by omega) s
+    have := Cslib.ForMathlib.List.drop_take_ofFn (off := p.hashSeedLen + p.sourceLen)
+      (len := p.numBuckets * p.extSeedLen) s (by omega)
     rwa [List.take_of_length_le (by simp only [List.length_drop, List.length_ofFn]; omega)] at this
   change imzPRGBitsOfParams p (List.ofFn s) =
     List.ofFn (imzPRGOfParts p (unpackFinVec sh) sx (BitString.blocksEquiv sy))

@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Complexity.Classes.S2P.GSTSDefeaters.Internal
 import CslibFrontier.Computability.Complexity.CookLevin.Levin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.OfFnPositions
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -126,15 +127,6 @@ private def coinSplitEquiv (a c : ℕ) :
       simp [show ¬ 1 + a + j.val < 1 + a by omega, show 1 + a + j.val < 1 + a + c by omega]
     · simp [show ¬ 1 + a + c < 1 + a by omega]
     · simp [show ¬ 1 + a + c + 1 < 1 + a by omega, show ¬ 1 + a + c + 1 < 1 + a + c by omega]
-
-private theorem drop_take_ofFn_eq {n off len : ℕ} (h : off + len ≤ n) (r : BitString n) :
-    ((List.ofFn r).drop off).take len =
-      List.ofFn (fun i : Fin len => r ⟨off + i.val, by omega⟩) := by
-  apply List.ext_getElem
-  · simp only [List.length_take, List.length_drop, List.length_ofFn]
-    omega
-  · intro i _ _
-    simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn]
 
 private def selectSlot (s0 s1 : Bool) (t : CNF ℕ × (CNF ℕ × CNF ℕ)) : CNF ℕ :=
   if s0 then (if s1 then t.1 else t.2.2) else (if s1 then t.2.1 else t.1)
@@ -612,8 +604,8 @@ theorem gsts_randomized_sat_defeater_of_SAT_notMem_BPP (hSAT : SAT ∉ BPP encCN
         rw [List.getD_ofFn_of_lt r (by omega : 0 < 1 + a + c + 2) false,
           List.getD_ofFn_of_lt r (by omega : 1 + a + c < 1 + a + c + 2) false,
           List.getD_ofFn_of_lt r (by omega : 1 + a + c + 1 < 1 + a + c + 2) false,
-          drop_take_ofFn_eq (by omega : 1 + a ≤ 1 + a + c + 2),
-          drop_take_ofFn_eq (by omega : (1 + a) + c ≤ 1 + a + c + 2)]
+          Cslib.ForMathlib.List.drop_take_ofFn r (by omega : 1 + a ≤ 1 + a + c + 2),
+          Cslib.ForMathlib.List.drop_take_ofFn r (by omega : (1 + a) + c ≤ 1 + a + c + 2)]
         rfl)
       hex
   refine ⟨q, s, S,

@@ -35,8 +35,9 @@ and the shared RLWE operations (`KeySwitch`, `CenterLift`, `Tensor`, `RankOne`):
 3. **Fixed-message confidentiality from rank-1 Module-LWE and joint pseudorandomness**
    (`scaleShiftCt`, `encryptLaw`, `ciphertextLaw`, `ciphertextLaw_eq_moduleLWE_map`,
    `fixedMessage_advantage_le`, `fixedMessage_of_moduleLWEWith`, `fixedMessage_of_moduleLWE`,
-   `EvalKeyPair`, `withEvalKeysLaw`, `evalKey_fixedMessage_advantage_le`, `CircularSecure`,
-   `CircularSecure.decisionModuleLWEWith`, `evalKey_fixedMessage_of_circularSecure`): `Nat.Coprime
+   `EvalKeyPair`, `EvalKeyPair.equivTuple`, `withEvalKeysLaw`, `evalKey_fixedMessage_advantage_le`,
+   `CircularSecure`, `CircularSecure.decisionModuleLWEWith`,
+   `evalKey_fixedMessage_of_circularSecure`): `Nat.Coprime
    t q` scaling bijection transporting rank-1 `DecisionModuleLWEWith` / `DecisionModuleLWE`,
    concrete four-hop bound with evaluation keys, and asymptotic fixed-message confidentiality with
    evaluation keys under the explicit novel joint pseudorandomness assumption `CircularSecure`.
@@ -72,7 +73,8 @@ No primary-source internal theorem/section locators or `register_result` entries
   `Cslib.Crypto.RLWE.BGV.encodedEnsemble`: fixed-secret encryption step built on
   `Cslib.Crypto.RLWE.BGV.encryptMod`, symmetric BGV ciphertext law, and encoded ciphertext ensemble
   (the `t`-scaling reduction map `Cslib.Crypto.RLWE.scaleShiftWord` lives in `RankOne`).
-* `Cslib.Crypto.RLWE.BGV.EvalKeyPair`, `Cslib.Crypto.RLWE.BGV.withEvalKeysLaw`,
+* `Cslib.Crypto.RLWE.BGV.EvalKeyPair`, `Cslib.Crypto.RLWE.BGV.EvalKeyPair.equivTuple`,
+  `Cslib.Crypto.RLWE.BGV.withEvalKeysLaw`,
   `Cslib.Crypto.RLWE.BGV.evalKeySampleProj`, `Cslib.Crypto.RLWE.BGV.evalKeyScaleShiftWord`,
   `Cslib.Crypto.RLWE.BGV.CircularSecure`: evaluation-key pair record, joint evaluation-key and
   ciphertext law factored through `encryptLaw`, sample projection, word-level evaluation-key shift
@@ -930,17 +932,20 @@ structure EvalKeyPair (d q ℓ : ℕ) where
   /-- Substitution key switching `τ_k(s) → s` (a Galois key when `Nat.Coprime k d`). -/
   autk : KeySwitchKey d q ℓ
 
+/-- Equivalence identifying `EvalKeyPair d q ℓ` with a pair of raw `(mask, body)` entry tables. -/
+@[expose] def EvalKeyPair.equivTuple (d q ℓ : ℕ) :
+    EvalKeyPair d q ℓ ≃
+      (Fin ℓ → Negacyclic (ZMod q) d × Negacyclic (ZMod q) d) ×
+        (Fin ℓ → Negacyclic (ZMod q) d × Negacyclic (ZMod q) d) where
+  toFun evk :=
+    (fun j => ((evk.rlk.entries j).mask, (evk.rlk.entries j).body),
+     fun j => ((evk.autk.entries j).mask, (evk.autk.entries j).body))
+  invFun p := ⟨⟨fun j => ⟨(p.1 j).1, (p.1 j).2⟩⟩, ⟨fun j => ⟨(p.2 j).1, (p.2 j).2⟩⟩⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
+
 instance {d q ℓ : ℕ} [NeZero q] : Fintype (EvalKeyPair d q ℓ) :=
-  Fintype.ofEquiv
-    ((Fin ℓ → Negacyclic (ZMod q) d × Negacyclic (ZMod q) d) ×
-      (Fin ℓ → Negacyclic (ZMod q) d × Negacyclic (ZMod q) d))
-    { toFun := fun p =>
-        ⟨⟨fun j => ⟨(p.1 j).1, (p.1 j).2⟩⟩, ⟨fun j => ⟨(p.2 j).1, (p.2 j).2⟩⟩⟩
-      invFun := fun evk =>
-        (fun j => ((evk.rlk.entries j).mask, (evk.rlk.entries j).body),
-         fun j => ((evk.autk.entries j).mask, (evk.autk.entries j).body))
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
+  Fintype.ofEquiv _ (EvalKeyPair.equivTuple d q ℓ).symm
 
 instance {d q ℓ : ℕ} : Nonempty (EvalKeyPair d q ℓ) :=
   ⟨⟨⟨fun _ => 0⟩, ⟨fun _ => 0⟩⟩⟩

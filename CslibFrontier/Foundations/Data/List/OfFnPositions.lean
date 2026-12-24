@@ -16,9 +16,9 @@ import Mathlib.Data.List.Rotate
 /-!
 # Positional operations on function-indexed lists
 
-Reversal, cyclic movement of the first entry, and positional deletion act on the original
-finite index type. Empty output words and repeated values are retained. These identities
-supply actual scope coordinates without a distinctness assumption on values.
+Reversal, cyclic movement of the first entry, positional deletion, and contiguous slicing act on
+the original finite index type. Empty output words and repeated values are retained. These
+identities supply actual scope coordinates without a distinctness assumption on values.
 -/
 
 public section
@@ -36,6 +36,19 @@ theorem reverse_ofFn {α : Type*} {n : ℕ} (f : Fin n → α) :
     simp only [List.getElem_reverse, List.length_ofFn, List.getElem_ofFn, Fin.rev]
     apply congrArg f
     fin_index
+
+/-- Dropping `off` entries and taking `len` entries from `List.ofFn x` yields the corresponding
+shifted slice as `List.ofFn`. -/
+theorem drop_take_ofFn {α : Type*} {n off len : ℕ} (x : Fin n → α) (hb : off + len ≤ n) :
+    ((ofFn x).drop off).take len =
+      ofFn (fun i : Fin len => x ⟨off + i.val, by omega⟩) :=
+  ext_getElem
+    (by
+      simp only [length_take, length_drop, length_ofFn]
+      omega)
+    fun i hi _ => by
+      simp only [length_take, length_drop, length_ofFn] at hi
+      simp only [getElem_take, getElem_drop, List.getElem_ofFn]
 
 end Cslib.ForMathlib.List
 

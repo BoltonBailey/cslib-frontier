@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.OfFnPositions
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
@@ -322,22 +323,12 @@ private theorem cells_getD (word : List Bool) (i : ℕ) (hi : 2 * i + 1 < word.l
     · simp only [cells, Nat.mul_succ, List.getD_cons_succ]
       exact ih word (by simp only [List.length_cons] at hi; omega)
 
-private theorem slice_ofFn {n : ℕ} (bits : BitString n) (offset count : ℕ)
-    (h : offset + count ≤ n) :
-    ((List.ofFn bits).drop offset).take count =
-      List.ofFn (fun i : Fin count => bits ⟨offset + i.val, by omega⟩) := by
-  apply List.ext_getElem
-  · simp only [List.length_take, List.length_drop, List.length_ofFn]
-    omega
-  · intro i hi hj
-    simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn]
-
 /-- Reading an in-range numeric field agrees with the existing finite bit-string numbering. -/
 theorem readNat_ofFn {n : ℕ} (bits : BitString n) (offset count : ℕ)
     (h : offset + count ≤ n) :
     readNat (List.ofFn bits) offset count =
       (equivFin count (fun i : Fin count => bits ⟨offset + i.val, by omega⟩)).val := by
-  rw [readNat, slice_ofFn bits offset count h, ofBits_ofFn]
+  rw [readNat, Cslib.ForMathlib.List.drop_take_ofFn bits h, ofBits_ofFn]
 
 private theorem slice_getD_ofFn {n : ℕ} (bits : BitString n) (offset count : ℕ)
     (h : offset + count ≤ n) (i : ℕ) (hi : i < count) :

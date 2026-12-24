@@ -35,8 +35,9 @@ formula-complexity modules (`KRWUniversal`, `MultiplexorHalfDuplexXORKRW`, and
 * **Deterministic protocol reduction helpers (`ecomplexity_le_of_comap_map`,
   `depth_bind_comap_map_le`):** input/output protocol reductions and sequential `bind`/`comap`/`map`
   depth bounds.
-* **Bit-list slicing (`drop_take_ofFn`, `drop_take_ofList_eq_ofFn`):** extracting contiguous
-  windows from `List.ofFn` and raw `List Bool` inputs as `List.ofFn`.
+* **Bit-list slicing (`drop_take_ofList_eq_ofFn`):** extracting contiguous
+  windows from raw `List Bool` inputs as `List.ofFn` (for `List.ofFn` itself, see
+  `Cslib.ForMathlib.List.drop_take_ofFn` in `CslibFrontier.Foundations.Data.List.OfFnPositions`).
 * **Super-logarithmic `∉ NC¹` amplification (`notMem_NC_one_of_depth_amplification`):** shared
   diagonalization refuter turning linear depth growth `K * (α * S - c)` against `log₂ n + 1 ≤ β * S`
   into `L ∉ NC 1`.
@@ -92,19 +93,6 @@ theorem formulaDepth_le_of_literal_sub {n m : ℕ} {f : BooleanFunction m}
     rw [Cslib.Circuits.Formula.eval_bind, hF, heval]
   exact (formulaDepth_le hcomp).trans
     ((Cslib.Circuits.Formula.depthWith_bind_le (c := 0) (fun i => (hs0 i).le) F).trans_eq hdF)
-
-/-- Dropping `off` entries and taking `len` entries from `List.ofFn x` yields the corresponding
-shifted slice as `List.ofFn`. -/
-theorem drop_take_ofFn {α : Type*} {n off len : ℕ} (x : Fin n → α) (hb : off + len ≤ n) :
-    ((List.ofFn x).drop off).take len =
-      List.ofFn (fun i : Fin len => x ⟨off + i.val, by omega⟩) :=
-  List.ext_getElem
-    (by
-      simp only [List.length_take, List.length_drop, List.length_ofFn]
-      omega)
-    fun i hi _ => by
-      simp only [List.length_take, List.length_drop, List.length_ofFn] at hi
-      simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn]
 
 /-- Dropping `off` bits and taking `len` bits from a raw bit list `w` agrees with `List.ofFn` of
 the corresponding slice of `ofList w.length w`. -/
