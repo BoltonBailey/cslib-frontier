@@ -463,7 +463,7 @@ example :
         rw [Nat.pow_mod]
         norm_num
       simp only [encodeSchnorrVerify, schnorrRecoverCommitBits, schnorrGroups,
-        SchnorrGroup.add, SchnorrGroup.smul, SchnorrGroup.encode_generator, d23,
+        SchnorrGroup.add, SchnorrGroup.smul, Nat.powMod_def, SchnorrGroup.encode_generator, d23,
         ofBits_bits, pow_one, hpow, mul_one]
       decide
     have hgame : schnorrGroups.wordNIZKPokGameOn d23 m (Nat.bits 24)

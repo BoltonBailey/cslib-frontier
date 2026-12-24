@@ -35,8 +35,9 @@ generation, randomized encryption, and IND-CPA security are not formalized here.
 * `Cslib.Crypto.blumOrder`, `Cslib.Crypto.blumSqrtExp`: quadratic-residue group exponent
   `t = (p - 1)(q - 1) / 4` and square-root exponent `u = (t + 1) / 2` for a Blum modulus `p * q`.
 * `Cslib.Crypto.bgState`, `Cslib.Crypto.bgPadBit`, `Cslib.Crypto.BGCiphertext`,
-  `Cslib.Crypto.bgEncrypt`, `Cslib.Crypto.bgDecrypt`: repeated squaring state, inner-product
-  hard-core pad bit, ciphertext structure, and deterministic Blum–Goldwasser encryption/decryption.
+  `Cslib.Crypto.bgEncrypt`, `Cslib.Crypto.bgDecryptPad`, `Cslib.Crypto.bgDecrypt`: repeated
+  squaring state, inner-product hard-core pad bit, ciphertext structure, materialized decryption
+  pad, and deterministic Blum-Goldwasser encryption/decryption.
 
 ## Main results
 
@@ -137,17 +138,126 @@ security is formalized here. -/
     BGCiphertext n k :=
   ⟨x, bgState n s₀ (k + 1), fun i ↦ xor (m i) (bgPadBit n x (bgState n s₀ (i.val + 1)))⟩
 
-/-- Deterministic algebraic decryption map for the Goldreich–Levin inner-product variant of
-Blum–Goldwasser encryption: given Blum primes `(p, q)` and `ct : BGCiphertext (p * q) k`,
-computes `t = (p - 1)(q - 1) / 4`, `u = (t + 1) / 2`, `v = u ^ k % t`, recovers
-`s₁ = ct.finalState ^ v` from `s_{k + 1}`, regenerates the pad bits on `s_1, …, s_k`, and outputs
-`ct.bits ⊕ pad`. -/
-@[expose] def bgDecrypt {k : ℕ} (p q : ℕ) (ct : BGCiphertext (p * q) k) : Fin k → Bool :=
+private def bgPadArrayNatGo (n : ℕ) (mask : List Bool) :
+    ℕ → ℕ → Array Bool → Array Bool
+  | 0, _, acc => acc
+  | rem + 1, sNat, acc =>
+      bgPadArrayNatGo n mask rem (sNat * sNat % n)
+        (acc.push (Cslib.BitString.listDot mask sNat.bits))
+
+private theorem bgPadArrayNatGo_size (n : ℕ) (mask : List Bool) (rem sNat : ℕ)
+    (acc : Array Bool) :
+    (bgPadArrayNatGo n mask rem sNat acc).size = acc.size + rem := by
+  induction rem generalizing sNat acc with
+  | zero => simp [bgPadArrayNatGo]
+  | succ rem ih =>
+    rw [bgPadArrayNatGo, ih, Array.size_push]
+    omega
+
+private theorem bgState_sq (n : ℕ) (s : (ZMod n)ˣ) (j : ℕ) :
+    bgState n (s ^ 2) j = bgState n s (j + 1) := by
+  induction j with
+  | zero => rfl
+  | succ j ih => simp only [bgState, ih]
+
+private theorem bgPadArrayNatGo_getElem {n : ℕ} (mask : List Bool)
+    (rem : ℕ) (s : (ZMod n)ˣ) (acc : Array Bool) (i : ℕ) (hi : i < acc.size + rem) :
+    (bgPadArrayNatGo n mask rem (s : ZMod n).val acc)[i]'(by
+      rw [bgPadArrayNatGo_size]; exact hi) =
+      if h : i < acc.size then acc[i]
+      else bgPadBit n mask (bgState n s (i - acc.size)) := by
+  induction rem generalizing s acc with
+  | zero => simp [bgPadArrayNatGo, show i < acc.size by omega]
+  | succ rem ih =>
+    have hsq : (s : ZMod n).val * (s : ZMod n).val % n =
+        (((s ^ 2 : (ZMod n)ˣ) : ZMod n).val) := by
+      rw [Units.val_pow_eq_pow_val, sq, ZMod.val_mul]
+    set bit := Cslib.BitString.listDot mask (s : ZMod n).val.bits
+    have hpush : (acc.push bit).size = acc.size + 1 := Array.size_push bit
+    simp only [bgPadArrayNatGo, hsq]
+    rw [ih (s ^ 2) (acc.push bit) (by omega)]
+    by_cases hlt : i < acc.size
+    · rw [dite_eq_left hlt, dite_eq_left (by omega), Array.getElem_push_lt]
+    · by_cases heq : i = acc.size
+      · subst heq
+        rw [dite_eq_right hlt, dite_eq_left (by omega), Array.getElem_push_eq, Nat.sub_self]
+        rfl
+      · rw [dite_eq_right hlt, dite_eq_right (by omega), hpush, bgState_sq,
+          show i - (acc.size + 1) + 1 = i - acc.size by omega]
+
+private theorem zmod_zero_units_sq {n : ℕ} (h0 : n = 0) (s : (ZMod n)ˣ) : s ^ 2 = 1 := by
+  subst h0
+  rcases Int.units_eq_one_or s with rfl | rfl <;> decide
+
+/-- Materialized `k`-bit Blum-Goldwasser decryption pad vector: computes `v = Nat.powMod u k t`
+and `s₁ = ct.finalState ^ v`, then returns the vector of `k` pad bits on `s_1, ..., s_k`. -/
+@[expose] def bgDecryptPad {k : ℕ} (p q : ℕ) (ct : BGCiphertext (p * q) k) : Vector Bool k :=
   let t := blumOrder p q
   let u := blumSqrtExp p q
-  let v := u ^ k % t
+  let v := Nat.powMod u k t
   let s₁ := ct.finalState ^ v
-  fun i ↦ xor (ct.bits i) (bgPadBit (p * q) ct.mask (bgState (p * q) s₁ i.val))
+  Vector.ofFn fun i : Fin k => bgPadBit (p * q) ct.mask (bgState (p * q) s₁ i.val)
+
+/-- Single-pass `O(k)` compiler implementation of `bgDecryptPad`: recovers `v = Nat.powMod u k t`
+and `s₁ = ct.finalState ^ v` once via modular square-and-multiply, then generates all `k` pad bits
+in one linear squaring pass. -/
+@[noinline] def bgDecryptPadImpl {k : ℕ} (p q : ℕ) (ct : BGCiphertext (p * q) k) :
+    Vector Bool k :=
+  let t := blumOrder p q
+  let u := blumSqrtExp p q
+  let v := Nat.powMod u k t
+  if h : p * q = 0 then
+    let s₁ : (ZMod (p * q))ˣ := if v % 2 = 0 then 1 else ct.finalState
+    let b0 := bgPadBit (p * q) ct.mask s₁
+    let b1 := bgPadBit (p * q) ct.mask 1
+    Vector.ofFn fun i : Fin k => if i.val = 0 then b0 else b1
+  else
+    let s1Nat := Nat.powMod ct.finalState.val.val v (p * q)
+    ⟨bgPadArrayNatGo (p * q) ct.mask k s1Nat (Array.emptyWithCapacity k), by
+      rw [bgPadArrayNatGo_size]; simp⟩
+
+/-- Proved compiler replacement of `bgDecryptPad` by `bgDecryptPadImpl`. -/
+@[csimp] theorem bgDecryptPad_eq_bgDecryptPadImpl : @bgDecryptPad = @bgDecryptPadImpl := by
+  funext k p q ct
+  apply Vector.ext
+  intro idx hidx
+  set v := Nat.powMod (blumSqrtExp p q) k (blumOrder p q)
+  simp only [bgDecryptPad, Vector.getElem_ofFn]
+  by_cases h0 : p * q = 0
+  · simp only [bgDecryptPadImpl, dite_eq_left h0, Vector.getElem_ofFn]
+    have hsq1 : ∀ s : (ZMod (p * q))ˣ, s ^ 2 = 1 := zmod_zero_units_sq h0
+    have hpow : ct.finalState ^ v = if v % 2 = 0 then 1 else ct.finalState := by
+      conv_lhs => rw [← Nat.div_add_mod v 2]
+      rw [pow_add, pow_mul, hsq1, one_pow, one_mul]
+      rcases Nat.mod_two_eq_zero_or_one v with hmod | hmod <;> simp [hmod]
+    rw [hpow]
+    cases idx with
+    | zero => simp [bgState, v]
+    | succ j =>
+      simp only [Nat.succ_ne_zero, ↓reduceIte, bgState_eq_pow, pow_succ', pow_mul, hsq1, one_pow]
+  · have : NeZero (p * q) := ⟨h0⟩
+    have hs1 : Nat.powMod ct.finalState.val.val v (p * q) =
+        (((ct.finalState ^ v : (ZMod (p * q))ˣ) : ZMod (p * q)).val) := by
+      rw [Nat.powMod_def, Units.val_pow_eq_pow_val, ← ZMod.val_natCast, Nat.cast_pow,
+        ZMod.natCast_zmod_val]
+    simp only [bgDecryptPadImpl, dite_eq_right h0, Vector.getElem_mk]
+    change _ = (bgPadArrayNatGo (p * q) ct.mask k
+      (Nat.powMod ct.finalState.val.val v (p * q)) (Array.emptyWithCapacity k))[idx]'(by
+        rw [bgPadArrayNatGo_size]; simp [hidx])
+    simp only [hs1]
+    rw [bgPadArrayNatGo_getElem (n := p * q) ct.mask k (ct.finalState ^ v)
+      (Array.emptyWithCapacity k) idx (by simp [hidx])]
+    simp [v]
+
+/-- Deterministic algebraic decryption map for the Goldreich-Levin inner-product variant of
+Blum-Goldwasser encryption: given Blum primes `(p, q)` and `ct : BGCiphertext (p * q) k`,
+computes `t = (p - 1)(q - 1) / 4`, `u = (t + 1) / 2`, `v = Nat.powMod u k t`, recovers
+`s₁ = ct.finalState ^ v` from `s_{k + 1}`, precomputes the `k` pad bits on `s_1, ..., s_k` once
+via `bgDecryptPad`, and outputs `ct.bits ⊕ pad`. -/
+@[expose, macro_inline] def bgDecrypt {k : ℕ} (p q : ℕ) (ct : BGCiphertext (p * q) k) :
+    Fin k → Bool :=
+  let pad := bgDecryptPad p q ct
+  fun i ↦ xor (ct.bits i) pad[i.val]
 
 /-- Blum–Goldwasser seed recovery: for any Blum modulus `n = p * q`, any message length `k : ℕ`,
 and any initial seed `s₀ ∈ (ZMod (p * q))ˣ`, raising `s_{k + 1}` to `v = u ^ k % t` recovers
@@ -190,7 +300,7 @@ theorem bgDecrypt_bgEncrypt {p q k : ℕ} (h : IsBlumModulus p q)
     (x : List Bool) (s₀ : (ZMod (p * q))ˣ) (m : Fin k → Bool) :
     bgDecrypt p q (bgEncrypt (p * q) x s₀ m) = m := by
   funext i
-  simp only [bgDecrypt, bgEncrypt]
+  simp only [bgDecrypt, bgDecryptPad, bgEncrypt, Vector.getElem_ofFn, Nat.powMod_def]
   rw [bgState_recover_s1 h s₀]
   have hst : bgState (p * q) (bgState (p * q) s₀ 1) i.val = bgState (p * q) s₀ (i.val + 1) := by
     rw [bgState_eq_pow, bgState_eq_pow, bgState_eq_pow, ← pow_mul, pow_one, ← pow_succ']

@@ -22,6 +22,7 @@ import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
+meta import CslibFrontier.Crypto.Computational.BlumGoldwasser
 
 /-!
 # Checked instances for `Pseudouniform`, `BlumGoldwasser`, and `AuxiliaryInput`
@@ -43,6 +44,7 @@ nonvacuity witnesses, and boundary cases of:
 
 -- This regression module checks ordinary imports and exports no test fixtures.
 set_option linter.privateModule false
+set_option linter.hashCommand false
 
 namespace CslibFrontierTests.Crypto.AuxiliaryInputBlumGoldwasser
 
@@ -147,6 +149,48 @@ example :
     Odd (blumOrder 3 7) := by
   have ⟨hodd, _, _⟩ := blum_sq_inv_explicit (p := 3) (q := 7) isBlumModulus_3_7
   exact ⟨by decide, by decide, pow_blumSqrtExp_eq_blumSqrt 3 7 seed2_21, hodd⟩
+
+/-- Kernel check that `bgDecrypt` recovers a concrete 3-bit message on `3 * 7 = 21`. -/
+example :
+    List.ofFn (bgDecrypt 3 7 (bgEncrypt (3 * 7) [true, false, true] seed2_21
+      (fun i : Fin 3 => decide (i.val ≠ 1)))) = [true, false, true] := by
+  decide
+
+private def seed2_10007_10039 : (ZMod (10007 * 10039))ˣ :=
+  ZMod.unitOfCoprime 2 (by decide)
+
+private def mkLinearCiphertext (n k : ℕ) (mask : List Bool) (s₀ : (ZMod n)ˣ)
+    (msg : Fin k → Bool) : BGCiphertext n k :=
+  let rec go (rem : ℕ) (s : (ZMod n)ˣ) (acc : Array Bool) : (ZMod n)ˣ × Array Bool :=
+    match rem with
+    | 0 => (s, acc)
+    | rem + 1 =>
+      let idx := acc.size
+      let mBit := if h : idx < k then msg ⟨idx, h⟩ else false
+      go rem (s ^ 2) (acc.push (xor mBit (bgPadBit n mask s)))
+  let (sFinal, ctArr) := go k (s₀ ^ 2) (Array.emptyWithCapacity k)
+  ⟨mask, sFinal, fun i => ctArr.getD i.val false⟩
+
+private def msg8000 (i : Fin 8000) : Bool :=
+  decide (i.val % 3 = 0)
+
+private def ct8000_allTrue : BGCiphertext (10007 * 10039) 8000 :=
+  ⟨[true, false, true], seed2_10007_10039, fun _ => true⟩
+
+private def ct0_10007_10039 : BGCiphertext (10007 * 10039) 0 :=
+  ⟨[true, false, true], seed2_10007_10039, Fin.elim0⟩
+
+private def ct0_zeroMod : BGCiphertext (0 * 7) 4 :=
+  ⟨[true], (-1 : (ZMod (0 * 7))ˣ), fun i => decide (i.val % 2 = 0)⟩
+
+-- Non-vacuous 1 KB (`k = 8000`) decryption regressions: both exact 8,000-bit round-trip recovery
+-- and the all-true ciphertext Hamming weight require `Nat.powMod` and single-pass materialization.
+#guard List.ofFn (bgDecrypt 10007 10039
+  (mkLinearCiphertext (10007 * 10039) 8000 [true, false, true] seed2_10007_10039 msg8000)) ==
+  List.ofFn msg8000
+#guard (List.ofFn (bgDecrypt 10007 10039 ct8000_allTrue)).countP id == 3989
+#guard List.ofFn (bgDecrypt 10007 10039 ct0_10007_10039) == []
+#guard List.ofFn (bgDecrypt 0 7 ct0_zeroMod) == [false, true, false, true]
 
 /-! ### `AuxiliaryInput`: nonvacuity witnesses and client checks -/
 

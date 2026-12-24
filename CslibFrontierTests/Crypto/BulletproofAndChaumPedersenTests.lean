@@ -1051,6 +1051,7 @@ private theorem smul_bits_d23 (a : ℕ) :
       (d23 : SchnorrGroup.Desc).generatorResidue.bits :=
     SchnorrGroup.encode_generator (d23 : SchnorrGroup.Desc)
   rw [← schnorrGroups.smul_encode, hg]
+  simp only [schnorrGroups, SchnorrGroup.smul, Nat.powMod_def, d23]
   rfl
 
 private theorem d23_chaumPedersenVerifyWord_eq (au av aw at1 at2 : ℕ)

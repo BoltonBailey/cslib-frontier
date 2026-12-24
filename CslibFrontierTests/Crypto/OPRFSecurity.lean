@@ -507,7 +507,7 @@ example :
     wordUnblind schnorrDecodableGroups d23 5 (5 : ℕ).bits = none := by
   simp only [wordBlindEvaluate, wordUnblind, wordCheckNonzero, schnorrDecodableGroups_isElem,
     oprfUnblind1Word, invExpNat]
-  simp only [schnorrDecodableGroups, schnorrGroups, SchnorrGroup.smul]
+  simp only [schnorrDecodableGroups, schnorrGroups, SchnorrGroup.smul, Nat.powMod_def]
   change (do
     let evalWord ← _
     if (SchnorrGroup.isElem (d23, evalWord) && decide (5 % 11 ≠ 0)) = true then

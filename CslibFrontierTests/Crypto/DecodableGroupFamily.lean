@@ -11,6 +11,8 @@ import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Computational.ElGamal.Decodable
 import CslibFrontier.Crypto.Computational.ElGamal.KDF
 import Mathlib.Tactic.NormNum.Prime
+meta import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+meta import Mathlib.Data.Nat.Bits
 
 /-!
 # Tests for decodable prime-order group families and word-level CDH
@@ -25,6 +27,7 @@ without external `valid` stand-ins.
 
 -- This regression module checks ordinary imports and exports no test fixtures.
 set_option linter.privateModule false
+set_option linter.hashCommand false
 
 namespace CslibFrontierTests.Crypto.DecodableGroupFamily
 
@@ -219,5 +222,27 @@ example (d : ℕ → schnorrDecodableGroups.Desc)
       (schnorrDecodableGroups.elGamalKeyGenProb d)
       (schnorrDecodableGroups.elGamalEncryptProb (fun _ m => m) d) :=
   DecodablePrimeOrderGroupFamily.DDH.indcpaOn_elGamalGroupEncryptProb hDDH_pure hd
+
+/-! ### Large-exponent modular square-and-multiply regressions (`SchnorrGroup.smul`, `ofPowMod`) -/
+
+private def d59 : SchnorrGroup.Desc :=
+  SchnorrGroup.Desc.ofPowMod 59 29 3 (by decide) (by decide) (by decide) (by decide) (by decide)
+
+private def d200087 : SchnorrGroup.Desc :=
+  SchnorrGroup.Desc.ofPowMod 200087 100043 4 (by norm_num) (by norm_num) (by decide) (by decide)
+    (by decide)
+
+example :
+    SchnorrGroup.smul (d59, 50000000, d59.generatorResidue.bits) = (46 : ℕ).bits ∧
+    SchnorrGroup.smul (d200087, 50000000, d200087.generatorResidue.bits) = (130466 : ℕ).bits := by
+  decide
+
+#guard SchnorrGroup.smul (d59, 0, d59.generatorResidue.bits) == (1 : ℕ).bits
+#guard SchnorrGroup.smul (d59, 1, d59.generatorResidue.bits) == (3 : ℕ).bits
+#guard SchnorrGroup.smul (d59, d59.order, d59.generatorResidue.bits) == (1 : ℕ).bits
+#guard SchnorrGroup.smul (d59, 50000000, d59.generatorResidue.bits) == (46 : ℕ).bits
+#guard schnorrGroups.smul (d59, 50000000, d59.generatorResidue.bits) == (46 : ℕ).bits
+#guard SchnorrGroup.smul (d59, 10 ^ 18, d59.generatorResidue.bits) == (7 : ℕ).bits
+#guard SchnorrGroup.smul (d200087, 50000000, d200087.generatorResidue.bits) == (130466 : ℕ).bits
 
 end CslibFrontierTests.Crypto.DecodableGroupFamily

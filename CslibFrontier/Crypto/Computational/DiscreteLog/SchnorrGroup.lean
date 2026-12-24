@@ -36,6 +36,7 @@ parameter bundles.
 ## Main definitions
 
 * `Cslib.Crypto.SchnorrGroup.Desc`: parameter bundles carrying their validity proofs.
+* `Cslib.Crypto.SchnorrGroup.Desc.ofPowMod`: modular square-and-multiply constructor for `Desc`.
 * `Cslib.Crypto.schnorrGroups`: Schnorr groups as a `PrimeOrderGroupFamily`.
 
 ## References
@@ -75,6 +76,21 @@ structure Desc : Type where
   /-- The generator has order dividing `q`. -/
   generator_pow : generatorResidue ^ order % modulus = 1
   deriving DecidableEq
+
+/-- Construct a valid Schnorr-group description using `Nat.powMod` for the generator order check,
+avoiding unreduced natural-number exponentiation when verifying large group parameters. -/
+def Desc.ofPowMod (modulus order generatorResidue : ℕ)
+    (prime_modulus : modulus.Prime) (prime_order : order.Prime)
+    (one_lt_generator : 1 < generatorResidue) (generator_lt : generatorResidue < modulus)
+    (generator_pow : Nat.powMod generatorResidue order modulus = 1) : Desc where
+  modulus := modulus
+  order := order
+  generatorResidue := generatorResidue
+  prime_modulus := prime_modulus
+  prime_order := prime_order
+  one_lt_generator := one_lt_generator
+  generator_lt := generator_lt
+  generator_pow := (Nat.powMod_def generatorResidue order modulus).symm.trans generator_pow
 
 /-- The generator as a unit modulo `p`. -/
 def generatorUnit (d : Desc) : (ZMod d.modulus)ˣ :=
@@ -149,15 +165,16 @@ theorem add_encode (d : Desc) (x y : Carrier d) :
     add (d, encode d x, encode d y) = encode d (x + y) := by
   simp only [add, encode, ofBits_bits, toMul_add, Subgroup.coe_mul, Units.val_mul, ZMod.val_mul]
 
-/-- Exponentiation modulo `p` of an encoded residue. -/
+/-- Exponentiation modulo `p` of an encoded residue, computed by modular square-and-multiply. -/
 def smul : Desc × ℕ × List Bool → List Bool
-  | (d, a, x) => (ofBits x ^ a % d.modulus).bits
+  | (d, a, x) => (Nat.powMod (ofBits x) a d.modulus).bits
 
 /-- `smul` raises encoded group elements to natural powers. -/
 theorem smul_encode (d : Desc) (a : ℕ) (x : Carrier d) :
     smul (d, a, encode d x) = encode d ((a : ZMod d.order) • x) := by
   rw [Nat.cast_smul_eq_nsmul]
-  simp only [smul, encode, ofBits_bits, toMul_nsmul, Subgroup.coe_pow, Units.val_pow_eq_pow_val]
+  simp only [smul, Nat.powMod_def, encode, ofBits_bits, toMul_nsmul, Subgroup.coe_pow,
+    Units.val_pow_eq_pow_val]
   rw [← ZMod.val_natCast, Nat.cast_pow, ZMod.natCast_zmod_val]
 
 /-- The encoded generator is the binary digits of `g`. -/
@@ -204,11 +221,16 @@ theorem computableInPolyTime_add :
 /-- Exponentiation modulo `p` is computable in polynomial time, by square-and-multiply. -/
 theorem computableInPolyTime_smul :
     ComputableInPolyTime smul (encProd encDesc (encProd encNat encBits)) encBits := by
-  have _ : ComputableInPolyTime
+  have hpow : ComputableInPolyTime
       (fun input : Desc × ℕ × List Bool => ofBits input.2.2 ^ input.2.1 % input.1.modulus)
       (encProd encDesc (encProd encNat encBits)) encNat :=
     ComputableInPolyTime.binary_powMod (by realize_ppt) (by realize_ppt) (by realize_ppt)
       fun input => input.1.prime_modulus.pos
+  have _ : ComputableInPolyTime
+      (fun input : Desc × ℕ × List Bool =>
+        Nat.powMod (ofBits input.2.2) input.2.1 input.1.modulus)
+      (encProd encDesc (encProd encNat encBits)) encNat :=
+    hpow.of_enc_eq fun _ => congrArg encNat (by simp [Nat.powMod_def])
   realize_ppt [smul]
 
 end SchnorrGroup
