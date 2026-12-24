@@ -8,11 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.GameTheory.Mechanism.Approximation.RelatedSchedulingApprox
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
+import Mathlib.Analysis.Calculus.Deriv.Mul
+import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
 /-!
 # Checked Tests for Related-Machine Truthful Approximation Mechanisms (NRTV Ch. 12, §12.2.1)
@@ -45,6 +42,13 @@ Concrete non-vacuous witnesses and boundary checks for
    `coupledRoundSorted`, `coupledRoundAlloc`, `greedyRoundAlloc`, `aasAlloc` (distinct and equal
    speeds), `aasWork`, `makespanLBOf`, `relatedMakespan (aasAlloc ...)`, `aasExponent` (`k ≥ 2`),
    and `aasNextEnd` (`e < n`).
+6. **Expected-utility incentive bridges vs. ex-post IR failure under deterministic payment:**
+   Concrete check on `w = ![3, 2]`, `c = ![1, 2]` verifying `integrableOn_work_coupledRoundAlloc`
+   (including unconstrained weights/costs), expected-utility truthfulness and in-expectation IR
+   under `(coupledRoundMechanism _).payment` (payment `9 / 4`, expected utility `1 / 4 ≥ 0`),
+   ex-post IR failure at `α = 3 / 4` (realized utility `-7 / 4 < 0`), ex-post IR (`1 / 4 ≥ 0`) and
+   expected-utility truthfulness under `coupledRoundExPostPayment`, and
+   `coupledRoundAlloc_approx_and_expectedIncentives`.
 -/
 
 set_option linter.privateModule false
@@ -611,5 +615,224 @@ theorem aasExponent_and_aasNextEnd_eval :
     · rw [hq2, hq0]
       norm_num
   exact ⟨hexp2, hnext2⟩
+
+/-! ### 5. Expected-Utility Incentive Bridges vs. Ex-Post IR Failure under Deterministic Payment -/
+
+private theorem twoJobW_nonneg : ∀ j : Fin 2, 0 ≤ twoJobW j := fun j => by
+  fin_cases j <;> norm_num [twoJobW]
+
+private theorem slowC_pos : slowC ∈ posCosts := fun i => by
+  fin_cases i <;> norm_num [slowC]
+
+private theorem fracWork_twoJobW_update_slowC_one {x : ℝ} (hx : 2 ≤ x) :
+    fracWork twoJobW (Function.update slowC 1 x) 1 = if x ≤ 5 / 2 then 5 - 2 * x else 0 := by
+  have hx_pos : 0 < x := by linarith
+  have hsx : (fun k : Fin 2 => (Function.update slowC 1 x k)⁻¹) = ![1, x⁻¹] := by
+    funext k
+    fin_cases k <;> simp [slowC]
+  have heJ : descOrderEquiv twoJobW = Equiv.refl (Fin 2) :=
+    descOrderEquiv_fin2_eq_refl (by norm_num [twoJobW])
+  have heM : descOrderEquiv (fun k : Fin 2 => (Function.update slowC 1 x k)⁻¹) =
+      Equiv.refl (Fin 2) :=
+    hsx ▸ descOrderEquiv_fin2_eq_refl (inv_le_one_of_one_le₀ (by linarith))
+  change fracLoadSorted (twoJobW ∘ descOrderEquiv twoJobW)
+    ((fun k => (Function.update slowC 1 x k)⁻¹) ∘
+      descOrderEquiv (fun k => (Function.update slowC 1 x k)⁻¹))
+    ((descOrderEquiv (fun k => (Function.update slowC 1 x k)⁻¹)).symm 1) = _
+  rw [show twoJobW ∘ descOrderEquiv twoJobW = twoJobW by rw [heJ]; rfl,
+    show (fun k : Fin 2 => (Function.update slowC 1 x k)⁻¹) ∘
+      descOrderEquiv (fun k : Fin 2 => (Function.update slowC 1 x k)⁻¹) = ![1, x⁻¹] by
+      rw [heM]; exact hsx,
+    show (descOrderEquiv (fun k : Fin 2 => (Function.update slowC 1 x k)⁻¹)).symm 1 = 1 by
+      rw [heM]; rfl]
+  split_ifs with hle
+  · have hT : makespanLB twoJobW ![1, x⁻¹] = 2 * x :=
+      makespanLB_fin2_eq twoJobW ![1, x⁻¹]
+        (fun j => by
+          fin_cases j
+          · refine ⟨0, ?_⟩
+            rw [jobPrefix_twoJobW, speedPrefix_fin2]
+            norm_num [twoJobW]
+            linarith
+          · refine ⟨1, ?_⟩
+            rw [jobPrefix_twoJobW, speedPrefix_fin2]
+            change max (twoJobW 1 / (![1, x⁻¹] : Fin 2 → ℝ) 1) (5 / (1 + x⁻¹)) ≤ 2 * x
+            rw [show twoJobW 1 / (![1, x⁻¹] : Fin 2 → ℝ) 1 = 2 * x by
+              simp [twoJobW, div_inv_eq_mul]]
+            refine max_le le_rfl ((div_le_iff₀ (by positivity)).mpr ?_)
+            have hmul : 2 * x * (1 + x⁻¹) = 2 * x + 2 := by field_simp
+            linarith)
+        ⟨1, fun i => by
+          fin_cases i <;> rw [jobPrefix_twoJobW, speedPrefix_fin2]
+          · exact le_max_of_le_right (by norm_num; linarith)
+          · refine le_max_of_le_left ?_
+            change 2 * x ≤ twoJobW 1 / (![1, x⁻¹] : Fin 2 → ℝ) 1
+            simp [twoJobW, div_inv_eq_mul]⟩
+    change min (makespanLB twoJobW ![1, x⁻¹] * (![1, x⁻¹] : Fin 2 → ℝ) 1)
+      (max 0 ((∑ j : Fin 2, twoJobW j) -
+        makespanLB twoJobW ![1, x⁻¹] * speedBefore (![1, x⁻¹] : Fin 2 → ℝ) 1)) = 5 - 2 * x
+    rw [hT, speedBefore_fin2, Fin.sum_univ_two]
+    simp only [twoJobW, Matrix.cons_val_zero, Matrix.cons_val_one, mul_one,
+      mul_inv_cancel_right₀ hx_pos.ne']
+    rw [max_eq_right (by linarith), min_eq_right (by linarith)]
+    ring
+  · have hT : makespanLB twoJobW ![1, x⁻¹] = 5 :=
+      makespanLB_fin2_eq twoJobW ![1, x⁻¹]
+        (fun j => ⟨0, by fin_cases j <;> rw [jobPrefix_twoJobW, speedPrefix_fin2] <;>
+          norm_num [twoJobW]⟩)
+        ⟨1, fun i => by
+          fin_cases i <;> rw [jobPrefix_twoJobW, speedPrefix_fin2]
+          · norm_num [twoJobW]
+          · refine le_max_of_le_left ?_
+            change 5 ≤ twoJobW 1 / (![1, x⁻¹] : Fin 2 → ℝ) 1
+            rw [show twoJobW 1 / (![1, x⁻¹] : Fin 2 → ℝ) 1 = 2 * x by
+              simp [twoJobW, div_inv_eq_mul]]
+            linarith⟩
+    have h5x : 0 ≤ 5 * x⁻¹ := by positivity
+    change min (makespanLB twoJobW ![1, x⁻¹] * (![1, x⁻¹] : Fin 2 → ℝ) 1)
+      (max 0 ((∑ j : Fin 2, twoJobW j) -
+        makespanLB twoJobW ![1, x⁻¹] * speedBefore (![1, x⁻¹] : Fin 2 → ℝ) 1)) = 0
+    rw [hT, speedBefore_fin2, Fin.sum_univ_two]
+    norm_num [twoJobW, min_eq_right h5x]
+
+private theorem tail_integral_twoJobW_slowC_one :
+    ∫ x in Set.Ioi (slowC 1), fracWork twoJobW (Function.update slowC 1 x) 1 = 1 / 4 := by
+  have hint := fracWork_hasIntegrableTail twoJobW_nonneg slowC slowC_pos 1 2 zero_lt_two
+  change ∫ x in Set.Ioi (2 : ℝ), fracWork twoJobW (Function.update slowC 1 x) 1 = 1 / 4
+  rw [← Set.Ioc_union_Ioi_eq_Ioi (by norm_num : (2 : ℝ) ≤ 5 / 2),
+    setIntegral_union Set.Ioc_disjoint_Ioi_same measurableSet_Ioi
+      (hint.mono_set Set.Ioc_subset_Ioi_self)
+      (hint.mono_set (Set.Ioi_subset_Ioi (by norm_num : (2 : ℝ) ≤ 5 / 2))),
+    setIntegral_congr_fun measurableSet_Ioc (fun x hx => by
+      rw [fracWork_twoJobW_update_slowC_one hx.1.le, ite_eq_left hx.2]),
+    setIntegral_congr_fun measurableSet_Ioi (fun x hx => by
+      rw [fracWork_twoJobW_update_slowC_one (by linarith [Set.mem_Ioi.mp hx]),
+        ite_eq_right (not_le.mpr hx)]),
+    integral_zero, add_zero, ← intervalIntegral.integral_of_le (by norm_num : (2 : ℝ) ≤ 5 / 2)]
+  have hftc := intervalIntegral.integral_eq_sub_of_hasDerivAt
+    (a := (2 : ℝ)) (b := 5 / 2) (f' := fun x : ℝ => 5 - 2 * x)
+    (fun x _ => by
+      rw [two_mul]
+      simpa using
+        (hasDerivAt_const_mul (5 : ℝ)).sub (HasDerivAt.mul (hasDerivAt_id x) (hasDerivAt_id x)))
+    ((by fun_prop : Continuous fun x : ℝ => 5 - 2 * x).intervalIntegrable _ _)
+  simp only [Pi.sub_apply, Pi.mul_apply, id_eq] at hftc
+  linarith
+
+private theorem work_coupledRoundAlloc_twoJobW_slowC_three_quarters_one :
+    work twoJobW (coupledRoundAlloc twoJobW slowC (3 / 4)) 1 = 2 := by
+  have hca1 : coupledRoundAlloc twoJobW slowC (3 / 4) 1 = 1 :=
+    fracJobWork_coupledRound_downstream_eval.2.2.2.2.2.2.2.1
+  have hca0 : coupledRoundAlloc twoJobW slowC (3 / 4) 0 = 0 := by
+    let s : Fin 2 → ℝ := ![1, 1 / 2]
+    have hfw00 : fracJobWork twoJobW s 0 0 = 3 :=
+      fracJobWork_coupledRound_downstream_eval.1
+    have hfm0 : firstFracMachine twoJobW s 0 = 0 :=
+      firstFracMachine_eq_of_pos (by linarith) fun _ hk => absurd hk (Nat.not_lt_zero _)
+    have hfr0 : firstFracRatio twoJobW s 0 = 1 := by
+      rw [firstFracRatio, ite_eq_right (by norm_num [twoJobW]), hfm0, hfw00]
+      norm_num [twoJobW]
+    rw [coupledRoundAlloc]
+    dsimp only
+    rw [descOrderEquiv_twoJobW, descOrderEquiv_inv_slowC, inv_slowC_eq]
+    refine Fin.ext ?_
+    change (coupledRoundSorted (m := 2) (n := 2) twoJobW s (3 / 4) 0).val = (0 : Fin 2).val
+    rw [coupledRoundSorted, hfr0, ite_eq_left (by norm_num), hfm0]
+  rw [work, Finset.sum_filter, Fin.sum_univ_two, hca0, hca1]
+  norm_num [twoJobW]
+
+/-- Positive check of the expected-utility DSIC/IR bridges and `coupledRoundExPostPayment` ex-post
+IR alongside the negative ex-post IR witness on `twoJobW = ![3, 2]`, `slowC = ![1, 2]` at
+`α = 3 / 4`: under the deterministic payment `(coupledRoundMechanism twoJobW).payment slowC 1 =
+9 / 4`, machine `1`'s expected utility over `α ∼ U[0, 1]` is `+1 / 4 ≥ 0`, yet its realized utility
+at `α = 3 / 4` is `9 / 4 - 2 * 2 = -7 / 4 < 0`; under `coupledRoundExPostPayment`, its realized
+utility at `α = 3 / 4` is `+1 / 4 ≥ 0`. -/
+example :
+    IntegrableOn (fun α : ℝ => work twoJobW (coupledRoundAlloc twoJobW slowC α) 1)
+      (Set.Icc 0 1) volume ∧
+    IntegrableOn
+      (fun α : ℝ => work (![-1, 2] : Fin 2 → ℝ) (coupledRoundAlloc (![-1, 2]) (![0, -3]) α) 0)
+      (Set.Icc 0 1) volume ∧
+    (∫ α in Set.Icc (0 : ℝ) 1,
+      ((coupledRoundMechanism twoJobW).payment slowC 1 -
+        slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC α) 1)) = 1 / 4 ∧
+    0 ≤ (∫ α in Set.Icc (0 : ℝ) 1,
+      ((coupledRoundMechanism twoJobW).payment slowC 1 -
+        slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC α) 1)) ∧
+    (∫ α in Set.Icc (0 : ℝ) 1,
+      ((coupledRoundMechanism twoJobW).payment (Function.update slowC 1 3) 1 -
+        slowC 1 * work twoJobW (coupledRoundAlloc twoJobW (Function.update slowC 1 3) α) 1)) ≤
+      (∫ α in Set.Icc (0 : ℝ) 1,
+        ((coupledRoundMechanism twoJobW).payment slowC 1 -
+          slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC α) 1)) ∧
+    (coupledRoundMechanism twoJobW).payment slowC 1 -
+      slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC (3 / 4)) 1 = -7 / 4 ∧
+    (coupledRoundMechanism twoJobW).payment slowC 1 -
+      slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC (3 / 4)) 1 < 0 ∧
+    (∫ α in Set.Icc (0 : ℝ) 1, coupledRoundExPostPayment twoJobW slowC α 1) =
+      (coupledRoundMechanism twoJobW).payment slowC 1 ∧
+    coupledRoundExPostPayment twoJobW slowC (3 / 4) 1 -
+      slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC (3 / 4)) 1 = 1 / 4 ∧
+    0 ≤ coupledRoundExPostPayment twoJobW slowC (3 / 4) 1 -
+      slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC (3 / 4)) 1 ∧
+    (∫ α in Set.Icc (0 : ℝ) 1,
+      (coupledRoundExPostPayment twoJobW (Function.update slowC 1 3) α 1 -
+        slowC 1 * work twoJobW (coupledRoundAlloc twoJobW (Function.update slowC 1 3) α) 1)) ≤
+      (∫ α in Set.Icc (0 : ℝ) 1,
+        (coupledRoundExPostPayment twoJobW slowC α 1 -
+          slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC α) 1)) ∧
+    (∀ α ∈ Set.Icc (0 : ℝ) 1,
+      relatedMakespan sampleW sampleC (coupledRoundAlloc sampleW sampleC α) ≤
+        2 * optRelatedMakespan sampleW sampleC) := by
+  have hfw : fracWork twoJobW slowC 1 = 1 := by
+    have h := fracWork_twoJobW_update_slowC_one (le_rfl : (2 : ℝ) ≤ 2)
+    rw [show Function.update slowC 1 2 = slowC by
+      funext i; fin_cases i <;> simp [slowC]] at h
+    norm_num at h
+    exact h
+  have hpay : (coupledRoundMechanism twoJobW).payment slowC 1 = 9 / 4 := by
+    change slowC 1 * fracWork twoJobW slowC 1 +
+      ∫ x in Set.Ioi (slowC 1), fracWork twoJobW (Function.update slowC 1 x) 1 = 9 / 4
+    rw [hfw, tail_integral_twoJobW_slowC_one]
+    norm_num [slowC]
+  have hexp_util :
+      (∫ α in Set.Icc (0 : ℝ) 1,
+        ((coupledRoundMechanism twoJobW).payment slowC 1 -
+          slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC α) 1)) = 1 / 4 := by
+    rw [integral_utility_coupledRoundAlloc twoJobW_nonneg slowC_pos 1 (slowC 1),
+      CostMechanism.utility, hpay]
+    change (9 / 4 : ℝ) - slowC 1 * fracWork twoJobW slowC 1 = 1 / 4
+    rw [hfw]
+    norm_num [slowC]
+  have hdet_realized :
+      (coupledRoundMechanism twoJobW).payment slowC 1 -
+        slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC (3 / 4)) 1 = -7 / 4 := by
+    rw [hpay, work_coupledRoundAlloc_twoJobW_slowC_three_quarters_one]
+    norm_num [slowC]
+  have hexpost_realized :
+      coupledRoundExPostPayment twoJobW slowC (3 / 4) 1 -
+        slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC (3 / 4)) 1 = 1 / 4 := by
+    rw [coupledRoundExPostPayment, add_sub_cancel_left, tail_integral_twoJobW_slowC_one]
+  have hmis_pos : Function.update slowC 1 3 ∈ posCosts :=
+    update_mem_posCosts slowC_pos 1 (by norm_num)
+  have hupd_self : Function.update (Function.update slowC 1 3) 1 (slowC 1) = slowC := by
+    rw [Function.update_idem, Function.update_eq_self]
+  refine ⟨integrableOn_work_coupledRoundAlloc twoJobW slowC 1,
+    integrableOn_work_coupledRoundAlloc (![-1, 2]) (![0, -3]) 0,
+    hexp_util,
+    expectedUtility_coupledRoundAlloc_nonneg twoJobW_nonneg slowC_pos 1,
+    ?_,
+    hdet_realized,
+    by linarith,
+    integral_coupledRoundExPostPayment twoJobW_nonneg slowC_pos 1,
+    hexpost_realized,
+    exPostUtility_coupledRoundAlloc_nonneg twoJobW_nonneg slowC_pos (3 / 4) 1,
+    ?_,
+    (coupledRoundAlloc_approx_and_expectedIncentives sampleW_nonneg sampleC_pos).1⟩
+  · simpa only [hupd_self] using
+      expectedUtility_coupledRoundAlloc_le twoJobW_nonneg hmis_pos 1 (slowC_pos 1)
+  · simpa only [hupd_self] using
+      (coupledRoundAlloc_approx_and_expectedIncentives twoJobW_nonneg hmis_pos).2.2.2.1 1
+        (slowC_pos 1)
 
 end CslibFrontierTests.GameTheory.RelatedSchedulingApprox
