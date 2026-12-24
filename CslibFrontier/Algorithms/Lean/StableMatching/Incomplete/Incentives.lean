@@ -21,14 +21,19 @@ without assuming preference lists are duplicate-free (`Nodup`).
 
 1. **Blocking lemma (Hwang; [GaleSotomayor1985])**: `IncompleteInstance.exists_isBlockingPair_of_lt`
    generalizes the blocking lemma to arbitrary receiver-individually-rational partial matchings `μ`.
-2. **Weak Pareto optimality & coalitional strategy-proofness ([DubinsFreedman1981]; [Roth1982])**:
-   under proposer-proposing deferred acceptance, no coalition of proposers can misreport (including
-   truncating lists or declaring new partners acceptable) so that every member gets a strictly
-   preferred outcome under *any* stable matching of the reported market.
-3. **Sharp Roth impossibility for incomplete lists ([Roth1982])**: with incomplete lists
-   (allowing truncation), **no** stable partial matching mechanism is strategy-proof for both
-   proposers and receivers whenever **`2 ≤ m ∧ 2 ≤ n`** — contrasting with the complete-list
-   threshold `n ≥ 3` (`RothImpossibility.lean`). Conversely, when **`m ≤ 1 ∨ n ≤ 1`**,
+2. **Weak Pareto optimality & coalitional strategy-proofness**: under proposer-proposing
+   deferred acceptance in `IncompleteInstance m n`, no coalition of proposers can misreport
+   (including truncating lists or declaring new partners acceptable) so that every member gets a
+   strictly preferred outcome under *any* stable matching of the reported market (cf.
+   [DubinsFreedman1981], Theorems (9) and (17), and [Roth1982], Theorem 5, for classical
+   strategy-proofness results in two-sided matching).
+3. **Impossibility of mutually strategy-proof stable mechanisms on `IncompleteInstance m n`**:
+   with incomplete lists (allowing truncation) and preference scores ranking unacceptable partners
+   strictly below staying unmatched (`propScore` / `recvScore`), **no** stable
+   `PartialMatchingMechanism m n` is strategy-proof for both proposers and receivers whenever
+   **`2 ≤ m ∧ 2 ≤ n`** — contrasting with the complete-list threshold `n ≥ 3`
+   (`RothImpossibility.lean`; cf. [Roth1982], Theorem 3, for the classical impossibility of a
+   mutually strategy-proof stable mechanism). Conversely, when **`m ≤ 1 ∨ n ≤ 1`**,
    proposer-proposing (and receiver-proposing) deferred acceptance is strategy-proof for **both**
    sides.
 4. **Entry comparative statics ([GaleSotomayor1985])**: adding a new receiver to a market leaves
@@ -57,12 +62,15 @@ without assuming preference lists are duplicate-free (`Nodup`).
 * `IncompleteInstance.not_forall_propRank_lt_deferredAcceptance`: weak Pareto optimality for
   proposers (among receiver-individually-rational matchings).
 * `IncompleteInstance.not_forall_mem_propRank_lt_of_isStable`: coalitional strategy-proofness of
-  deferred acceptance ([DubinsFreedman1981]).
+  `deferredAcceptance` on `IncompleteInstance m n` (cf. [DubinsFreedman1981], Theorem (17)).
 * `PartialMatchingMechanism.isProposerStrategyProof_deferredAcceptance`,
   `PartialMatchingMechanism.isReceiverStrategyProof_receiverDeferredAcceptance`: individual
-  strategy-proofness with incomplete lists (including truncation).
-* `PartialMatchingMechanism.not_isStable_and_strategyProof`: impossibility of a mutually
-  strategy-proof stable mechanism for every `m ≥ 2, n ≥ 2`.
+  strategy-proofness of `deferredAcceptance` and `receiverDeferredAcceptance` under
+  `propScore` / `recvScore` (including list truncation; cf. [DubinsFreedman1981], Theorem (9),
+  and [Roth1982], Theorem 5).
+* `PartialMatchingMechanism.not_isStable_and_strategyProof`: no stable
+  `PartialMatchingMechanism m n` is strategy-proof for both sides when `2 ≤ m ∧ 2 ≤ n`
+  (cf. [Roth1982], Theorem 3).
 * `PartialMatchingMechanism.isReceiverStrategyProof_deferredAcceptance_of_le_one`: sharp converse
   when `m ≤ 1 ∨ n ≤ 1`.
 * `IncompleteInstance.ExtendsByReceiver.deferredAcceptance_propRank_le`,
@@ -265,9 +273,9 @@ theorem exists_isBlockingPair_of_lt {μ : PartialMatching m n}
 
 /-! ### Weak Pareto optimality and coalitional strategy-proofness -/
 
-/-- **Weak Pareto optimality for proposers** ([Roth1982], incomplete-list setting): if `m ≥ 1`, no
-receiver-individually-rational partial matching makes every proposer strictly better off than
-`deferredAcceptance`. -/
+/-- Weak Pareto optimality for proposers in `IncompleteInstance m n` (cf. [Roth1982]): if
+`m ≥ 1`, no receiver-individually-rational partial matching makes every proposer strictly better
+off than `deferredAcceptance`. -/
 theorem not_forall_propRank_lt_deferredAcceptance [NeZero m] {μ : PartialMatching m n}
     (hrecIR : ∀ p r, μ p = some r → p ∈ I.recvPref r) :
     ¬ ∀ p, I.propRank p (μ p) < I.propRank p (I.deferredAcceptance p) := by
@@ -275,10 +283,10 @@ theorem not_forall_propRank_lt_deferredAcceptance [NeZero m] {μ : PartialMatchi
   obtain ⟨x, -, -, -, -, hx, -⟩ := I.exists_isBlockingPair_of_lt hrecIR (h 0)
   exact absurd (h x) (not_lt_of_ge hx)
 
-/-- **Coalitional strategy-proofness of deferred acceptance** ([DubinsFreedman1981], incomplete
-lists with unequal sides): if proposers in a nonempty coalition `C` jointly submit arbitrary lists
-(including truncations or reorderings), then in **no** matching `μ` stable for the reported
-instance `J` can every member of `C` strictly improve over its true `deferredAcceptance`
+/-- Coalitional strategy-proofness of `deferredAcceptance` in `IncompleteInstance m n`
+(cf. [DubinsFreedman1981], Theorem (17)): if proposers in a nonempty coalition `C` jointly submit
+arbitrary lists (including truncations or reorderings), then in **no** matching `μ` stable for the
+reported instance `J` can every member of `C` strictly improve over its true `deferredAcceptance`
 outcome. -/
 theorem not_forall_mem_propRank_lt_of_isStable {J : IncompleteInstance m n} {C : Set (Fin m)}
     (hrecv : J.recvPref = I.recvPref) (hprop : ∀ p ∉ C, J.propPref p = I.propPref p)
@@ -496,41 +504,79 @@ reported market. -/
 @[expose] def IsStable (M : PartialMatchingMechanism m n) : Prop :=
   ∀ I : IncompleteInstance m n, I.IsStable (M I)
 
-/-- A mechanism is strategy-proof for the proposers when no proposer can strictly reduce its rank
-by reporting any preference list `l` (including truncating acceptable receivers or adding
-unacceptable ones). -/
+/-- A mechanism is strategy-proof for the proposers when no proposer can strictly improve its
+outcome (lower its preference score `propScore`) by reporting any preference list `l` (including
+truncating acceptable receivers or adding unacceptable ones). Equivalently,
+`∀ I p l, ¬ I.PropPrefers p (M (I.updatePropPref p l) p) (M I p)`. Note that `IncompleteInstance`
+does not order distinct unacceptable partners: every unacceptable partner scores `length + 1`,
+strictly worse than staying unmatched (`length`). -/
 @[expose] def IsProposerStrategyProof (M : PartialMatchingMechanism m n) : Prop :=
   ∀ (I : IncompleteInstance m n) (p : Fin m) (l : List (Fin n)),
-    I.propRank p (M I p) ≤ I.propRank p (M (I.updatePropPref p l) p)
+    I.propScore p (M I p) ≤ I.propScore p (M (I.updatePropPref p l) p)
 
-/-- A mechanism is strategy-proof for the receivers when no receiver can strictly reduce its rank
-by misreporting its preference list. -/
+/-- A mechanism is strategy-proof for the receivers when no receiver can strictly improve its
+outcome (lower its preference score `recvScore`) by misreporting its preference list. Equivalently,
+`∀ I r l, ¬ I.RecvPrefers r ((M (I.updateRecvPref r l)).symm r) ((M I).symm r)`. Note that
+`IncompleteInstance` does not order distinct unacceptable partners: every unacceptable partner
+scores `length + 1`, strictly worse than staying unmatched (`length`). -/
 @[expose] def IsReceiverStrategyProof (M : PartialMatchingMechanism m n) : Prop :=
   ∀ (I : IncompleteInstance m n) (r : Fin n) (l : List (Fin m)),
-    I.recvRank r ((M I).symm r) ≤ I.recvRank r ((M (I.updateRecvPref r l)).symm r)
+    I.recvScore r ((M I).symm r) ≤ I.recvScore r ((M (I.updateRecvPref r l)).symm r)
 
+/-- Proposer-proposing deferred acceptance is a stable partial matching mechanism. -/
 theorem isStable_deferredAcceptance :
     IsStable (IncompleteInstance.deferredAcceptance (m := m) (n := n)) :=
   fun I => I.isStable_deferredAcceptance
 
+/-- Receiver-proposing deferred acceptance is a stable partial matching mechanism. -/
 theorem isStable_receiverDeferredAcceptance :
     IsStable (IncompleteInstance.receiverDeferredAcceptance (m := m) (n := n)) :=
   fun I => I.isStable_receiverDeferredAcceptance
 
-/-- Proposer-proposing deferred acceptance is strategy-proof for proposers on incomplete-list
-markets with unequal sides ([DubinsFreedman1981]; [Roth1982]). -/
+/-- For an individually rational mechanism, proposer strategy-proofness is equivalent to the
+`propRank` inequality. -/
+theorem isProposerStrategyProof_iff_propRank_of_isIndividuallyRational
+    {M : PartialMatchingMechanism m n}
+    (hir : ∀ I : IncompleteInstance m n, I.IsIndividuallyRational (M I)) :
+    M.IsProposerStrategyProof ↔
+      ∀ (I : IncompleteInstance m n) (p : Fin m) (l : List (Fin n)),
+        I.propRank p (M I p) ≤ I.propRank p (M (I.updatePropPref p l) p) :=
+  forall₃_congr fun I p _ =>
+    I.propScore_le_iff_propRank_le_of_acceptable (fun r hr => (hir I p r hr).1) _
+
+/-- For an individually rational mechanism, receiver strategy-proofness is equivalent to the
+`recvRank` inequality. -/
+theorem isReceiverStrategyProof_iff_recvRank_of_isIndividuallyRational
+    {M : PartialMatchingMechanism m n}
+    (hir : ∀ I : IncompleteInstance m n, I.IsIndividuallyRational (M I)) :
+    M.IsReceiverStrategyProof ↔
+      ∀ (I : IncompleteInstance m n) (r : Fin n) (l : List (Fin m)),
+        I.recvRank r ((M I).symm r) ≤ I.recvRank r ((M (I.updateRecvPref r l)).symm r) :=
+  forall₃_congr fun I r _ =>
+    I.recvScore_le_iff_recvRank_le_of_acceptable
+      (fun p hp => (hir I p r ((M I).eq_some_iff.1 hp)).2) _
+
+/-- In the `IncompleteInstance m n` model, proposer-proposing deferred acceptance is strategy-proof
+for proposers under `propScore` with respect to arbitrary reported preference lists
+`l : List (Fin n)` (including truncations and lists with duplicates; cf. [DubinsFreedman1981],
+Theorem (9), and [Roth1982], Theorem 5, for classical strategy-proofness results in two-sided
+matching). -/
 theorem isProposerStrategyProof_deferredAcceptance :
     IsProposerStrategyProof (IncompleteInstance.deferredAcceptance (m := m) (n := n)) :=
-  fun I p l => I.propRank_deferredAcceptance_le_updatePropPref p l
+  (isProposerStrategyProof_iff_propRank_of_isIndividuallyRational
+    fun I => I.isStable_deferredAcceptance.1).2 fun I p l =>
+    I.propRank_deferredAcceptance_le_updatePropPref p l
 
-/-- Receiver-proposing deferred acceptance is strategy-proof for receivers on incomplete-list
-markets with unequal sides. -/
+/-- In the `IncompleteInstance m n` model, receiver-proposing deferred acceptance is strategy-proof
+for receivers under `recvScore` with respect to arbitrary reported preference lists
+`l : List (Fin m)` (by role-swap duality from `isProposerStrategyProof_deferredAcceptance`). -/
 theorem isReceiverStrategyProof_receiverDeferredAcceptance :
-    IsReceiverStrategyProof (IncompleteInstance.receiverDeferredAcceptance (m := m) (n := n)) := by
-  intro I r l
-  exact I.swap.propRank_deferredAcceptance_le_updatePropPref r l
+    IsReceiverStrategyProof (IncompleteInstance.receiverDeferredAcceptance (m := m) (n := n)) :=
+  (isReceiverStrategyProof_iff_recvRank_of_isIndividuallyRational
+    fun I => I.isStable_receiverDeferredAcceptance.1).2 fun I r l =>
+    I.swap.propRank_deferredAcceptance_le_updatePropPref r l
 
-/-! ### Sharp Roth impossibility for incomplete lists: `2 ≤ m ∧ 2 ≤ n` -/
+/-! ### Impossibility of two-sided strategy-proofness for `2 ≤ m ∧ 2 ≤ n` -/
 
 /-- Embedded `2 × 2` symmetric-cycle market with `m - 2` empty-list dummy proposers and `n - 2`
 empty-list dummy receivers (`2 ≤ m, 2 ≤ n`). Truncating a list to a single agent turns either of
@@ -572,13 +618,20 @@ private theorem ne_none_of_two_by_two_cycle {m n : ℕ} {K : IncompleteInstance 
         hsym1 ▸ (K.recvRank_some_lt_none_iff r1 p1).2 (by simp [hr1])⟩
     · exact absurd (h0 ▸ hqp0 ▸ μ.eq_some_iff.1 hsym0) (by simp)
 
-/-- With incomplete preference lists (where truncation is permitted), **Roth's impossibility**
-holds already at **`m ≥ 2, n ≥ 2`** (compare with `n ≥ 3` for complete lists in
-`RothImpossibility.lean`). -/
+/-- In the `IncompleteInstance m n` model (where arbitrary reported lists, including truncations,
+are permitted and strategy-proofness is measured by `propScore` / `recvScore`), no stable
+`PartialMatchingMechanism m n` is strategy-proof for both proposers and receivers whenever
+`2 ≤ m` and `2 ≤ n` (compare with the `n ≥ 3` threshold for complete lists in
+`RothImpossibility.lean`; cf. [Roth1982], Theorem 3, for the classical impossibility of a mutually
+strategy-proof stable mechanism). -/
 theorem not_isStable_and_strategyProof {m n : ℕ} (hm : 2 ≤ m) (hn : 2 ≤ n)
     (M : PartialMatchingMechanism m n) :
     ¬ (M.IsStable ∧ M.IsProposerStrategyProof ∧ M.IsReceiverStrategyProof) := by
   rintro ⟨hs, hp, hr⟩
+  have hp' := (isProposerStrategyProof_iff_propRank_of_isIndividuallyRational
+    fun K => (hs K).1).1 hp
+  have hr' := (isReceiverStrategyProof_iff_recvRank_of_isIndividuallyRational
+    fun K => (hs K).1).1 hr
   let p0 : Fin m := ⟨0, by omega⟩
   let p1 : Fin m := ⟨1, by omega⟩
   let r0 : Fin n := ⟨0, by omega⟩
@@ -602,7 +655,7 @@ theorem not_isStable_and_strategyProof {m n : ℕ} (hm : 2 ≤ m) (hn : 2 ≤ n)
         hp1 hp0)
     have hxp1 : x = p1 := by
       simpa [J, IncompleteInstance.updateRecvPref] using ((hs J).1 x r0 ((M J).eq_some_iff.1 hx)).2
-    have hsp := hr I r0 [p1]
+    have hsp := hr' I r0 [p1]
     rw [(M I).eq_some_iff.2 h0_init, show (M J).symm r0 = some p1 from hxp1 ▸ hx] at hsp
     exact not_le_of_gt
       (by simp [hr0, hpne.symm] : I.recvRank r0 (some p1) < I.recvRank r0 (some p0)) hsp
@@ -613,7 +666,7 @@ theorem not_isStable_and_strategyProof {m n : ℕ} (hm : 2 ≤ m) (hn : 2 ≤ n)
         (by simp [J, IncompleteInstance.updatePropPref, hpne.symm, hp1]) hr0 hr1)
     have hsr0 : s = r0 := by
       simpa [J, IncompleteInstance.updatePropPref] using ((hs J).1 p0 s hs_eq).1
-    have hsp := hp I p0 [r0]
+    have hsp := hp' I p0 [r0]
     rw [h0_init, show M J p0 = some r0 from hsr0 ▸ hs_eq] at hsp
     exact not_le_of_gt (by simp [hp0, hrne] : I.propRank p0 (some r0) < I.propRank p0 (some r1)) hsp
 

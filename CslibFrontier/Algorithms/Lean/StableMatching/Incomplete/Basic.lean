@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Basic.PEquiv
 public import Mathlib.Data.Fintype.Card
-import Mathlib.Data.List.Basic
 
 /-!
 # Stable matchings with incomplete preference lists
@@ -47,8 +46,12 @@ special case of equal sides and complete lists (see
   `PartialMatching.matchedProposers`, `PartialMatching.matchedReceivers`: its matched agents;
   `PartialMatching.ofInjOn`: a computable partial matching from a partial map that is injective
   on its domain.
-* `IncompleteInstance.propRank`, `IncompleteInstance.recvRank`: ranks of outcomes, with
-  `none` ranked below every acceptable partner.
+* `IncompleteInstance.propRank`, `IncompleteInstance.recvRank`: ranks of outcomes, assigning the
+  sentinel `length` to both `none` and unacceptable partners.
+* `IncompleteInstance.propScore`, `IncompleteInstance.recvScore`,
+  `IncompleteInstance.PropPrefers`, `IncompleteInstance.RecvPrefers`: strict preference scores
+  and strict preference relations scoring acceptable partners `< length`, `none` at `length`,
+  and every unacceptable partner at `length + 1` (without ordering distinct unacceptable partners).
 * `IncompleteInstance.IsIndividuallyRational`, `IncompleteInstance.IsBlockingPair`,
   `IncompleteInstance.IsStable`: individual rationality, blocking pairs and stability.
 * `IncompleteInstance.swap`: the market with the roles of the two sides exchanged.
@@ -193,14 +196,18 @@ length of the list when `o = none` or the proposer is unacceptable. A smaller ra
 
 @[simp] theorem recvRank_none (r : Fin n) : I.recvRank r none = (I.recvPref r).length := rfl
 
-/-- Every outcome is ranked no worse than being unmatched. -/
+/-- Every outcome has `propRank` at most the sentinel `length` (note that `propRank` assigns the
+same sentinel `length` to `none` and to unacceptable partners; use `propScore` / `PropPrefers`
+when unacceptable partners must be ranked strictly below `none`). -/
 theorem propRank_le_propRank_none (p : Fin m) (o : Option (Fin n)) :
     I.propRank p o ≤ I.propRank p none := by
   cases o with
   | none => exact le_rfl
   | some r => exact List.idxOf_le_length
 
-/-- Every outcome is ranked no worse than being unmatched. -/
+/-- Every outcome has `recvRank` at most the sentinel `length` (note that `recvRank` assigns the
+same sentinel `length` to `none` and to unacceptable partners; use `recvScore` / `RecvPrefers`
+when unacceptable partners must be ranked strictly below `none`). -/
 theorem recvRank_le_recvRank_none (r : Fin n) (o : Option (Fin m)) :
     I.recvRank r o ≤ I.recvRank r none := by
   cases o with
@@ -238,6 +245,55 @@ theorem eq_of_recvRank_eq {r : Fin n} {p : Fin m} (hp : p ∈ I.recvPref r) {o :
     have := (I.recvRank_some_lt_none_iff r p).2 hp
     omega
   | some p' => exact congrArg some ((List.idxOf_inj hp).1 h).symm
+
+/-- Strict preference score for proposer `p` on an outcome `o : Option (Fin n)`: acceptable
+partners receive their list index (`< length`), staying unmatched (`none`) receives `length`, and
+unacceptable partners receive `length + 1` (strictly worse than staying unmatched). Note that
+`IncompleteInstance` does not order distinct unacceptable partners: all receive `length + 1`. -/
+@[expose] def propScore (p : Fin m) : Option (Fin n) → ℕ
+  | some r => if r ∈ I.propPref p then (I.propPref p).idxOf r else (I.propPref p).length + 1
+  | none => (I.propPref p).length
+
+/-- Strict preference score for receiver `r` on an outcome `o : Option (Fin m)`: acceptable
+partners receive their list index (`< length`), staying unmatched (`none`) receives `length`, and
+unacceptable partners receive `length + 1` (strictly worse than staying unmatched). Note that
+`IncompleteInstance` does not order distinct unacceptable partners: all receive `length + 1`. -/
+@[expose] def recvScore (r : Fin n) : Option (Fin m) → ℕ
+  | some p => if p ∈ I.recvPref r then (I.recvPref r).idxOf p else (I.recvPref r).length + 1
+  | none => (I.recvPref r).length
+
+/-- Proposer `p` strictly prefers outcome `o₁` to outcome `o₂` (`none` strictly beats every
+unacceptable partner, and every acceptable partner strictly beats `none` in list order; distinct
+unacceptable partners are unranked relative to each other). -/
+@[expose] def PropPrefers (p : Fin m) (o₁ o₂ : Option (Fin n)) : Prop :=
+  I.propScore p o₁ < I.propScore p o₂
+
+/-- Receiver `r` strictly prefers outcome `o₁` to outcome `o₂` (`none` strictly beats every
+unacceptable partner, and every acceptable partner strictly beats `none` in list order; distinct
+unacceptable partners are unranked relative to each other). -/
+@[expose] def RecvPrefers (r : Fin n) (o₁ o₂ : Option (Fin m)) : Prop :=
+  I.recvScore r o₁ < I.recvScore r o₂
+
+/-- Whenever outcome `o₁` is acceptable to proposer `p` (either `none` or listed in `I.propPref p`),
+`I.propScore p o₁ ≤ I.propScore p o₂` agrees with `I.propRank p o₁ ≤ I.propRank p o₂` for every
+outcome `o₂` (including unacceptable ones). -/
+theorem propScore_le_iff_propRank_le_of_acceptable {p : Fin m} {o₁ : Option (Fin n)}
+    (h₁ : ∀ r, o₁ = some r → r ∈ I.propPref p) (o₂ : Option (Fin n)) :
+    I.propScore p o₁ ≤ I.propScore p o₂ ↔ I.propRank p o₁ ≤ I.propRank p o₂ := by
+  have h1_eq : I.propScore p o₁ = I.propRank p o₁ := by
+    cases o₁ with
+    | none => rfl
+    | some r => simp [propScore, h₁ r rfl]
+  rw [h1_eq]
+  cases o₂ with
+  | none => rfl
+  | some r₂ =>
+    by_cases hr₂ : r₂ ∈ I.propPref p
+    · simp [propScore, hr₂]
+    · have hle1 : I.propRank p o₁ ≤ (I.propPref p).length := I.propRank_le_propRank_none p o₁
+      have hrk2 : I.propRank p (some r₂) = (I.propPref p).length := List.idxOf_eq_length_iff.2 hr₂
+      simp only [propScore, hr₂, ↓reduceIte]
+      omega
 
 /-! ### Stability -/
 
@@ -309,6 +365,14 @@ theorem isStable_swap_iff (μ : PartialMatching m n) : I.swap.IsStable μ.symm �
   rw [IsStable, IsStable, isIndividuallyRational_swap_iff]
   simp only [← I.isBlockingPair_swap_iff μ]
   exact and_congr_right fun _ => forall_comm
+
+/-- Whenever outcome `o₁` is acceptable to receiver `r` (either `none` or listed in `I.recvPref r`),
+`I.recvScore r o₁ ≤ I.recvScore r o₂` agrees with `I.recvRank r o₁ ≤ I.recvRank r o₂` for every
+outcome `o₂` (including unacceptable ones). -/
+theorem recvScore_le_iff_recvRank_le_of_acceptable {r : Fin n} {o₁ : Option (Fin m)}
+    (h₁ : ∀ p, o₁ = some p → p ∈ I.recvPref r) (o₂ : Option (Fin m)) :
+    I.recvScore r o₁ ≤ I.recvScore r o₂ ↔ I.recvRank r o₁ ≤ I.recvRank r o₂ :=
+  I.swap.propScore_le_iff_propRank_le_of_acceptable h₁ o₂
 
 /-! ### Optimal and pessimal stable matchings -/
 

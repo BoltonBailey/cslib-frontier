@@ -160,6 +160,40 @@ example (M : PartialMatchingMechanism 2 3) :
     ¬ (M.IsStable ∧ M.IsProposerStrategyProof ∧ M.IsReceiverStrategyProof) :=
   PartialMatchingMechanism.not_isStable_and_strategyProof (by omega) (by omega) M
 
+/-- Non-individually-rational mechanism on `1 × 2`: matches proposer `0` to receiver `0` when
+`0` is listed OR when proposer `0`'s list is empty, and leaves proposer `0` unmatched otherwise.
+It satisfies the sentinel-conflating `propRank` inequality everywhere, yet fails true
+`IsProposerStrategyProof` because on `propPref 0 = []` proposer `0` strictly gains (`propScore`
+drops from `1` to `0`) by misreporting `[1]`. -/
+private def nonIRPropMech : PartialMatchingMechanism 1 2 := fun I =>
+  PartialMatching.ofInjOn
+    (fun _ => if (0 : Fin 2) ∈ I.propPref 0 ∨ I.propPref 0 = [] then some 0 else none)
+    (fun p q _ _ _ => Subsingleton.elim p q)
+
+/-- Receiver-side dual of `nonIRPropMech` on `2 × 1`. -/
+private def nonIRRecvMech : PartialMatchingMechanism 2 1 := fun I =>
+  (nonIRPropMech I.swap).symm
+
+/-- Negative witnesses for non-IR mechanisms: neither `nonIRPropMech` nor `nonIRRecvMech` is
+strategy-proof under `propScore` / `recvScore`, closing sentinel-rank conflation. -/
+example :
+    ¬ nonIRPropMech.IsProposerStrategyProof ∧ ¬ nonIRRecvMech.IsReceiverStrategyProof := by
+  constructor
+  · intro hsp
+    let I : IncompleteInstance 1 2 := ⟨fun _ => [], fun _ => [0]⟩
+    have h := hsp I 0 [1]
+    have h1 : I.propScore 0 (nonIRPropMech I 0) = 1 := by decide
+    have h0 : I.propScore 0 (nonIRPropMech (I.updatePropPref 0 [1]) 0) = 0 := by decide
+    rw [h1, h0] at h
+    exact absurd h (by decide)
+  · intro hsp
+    let I : IncompleteInstance 2 1 := ⟨fun _ => [0], fun _ => []⟩
+    have h := hsp I 0 [1]
+    have h1 : I.recvScore 0 ((nonIRRecvMech I).symm 0) = 1 := by decide
+    have h0 : I.recvScore 0 ((nonIRRecvMech (I.updateRecvPref 0 [1])).symm 0) = 0 := by decide
+    rw [h1, h0] at h
+    exact absurd h (by decide)
+
 /-! ### 5. Gale–Sotomayor comparative statics (`2 × 2 → 2 × 3`) -/
 
 private def baseMarket : IncompleteInstance 2 2 where

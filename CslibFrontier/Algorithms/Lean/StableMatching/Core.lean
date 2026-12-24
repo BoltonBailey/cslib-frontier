@@ -139,36 +139,6 @@ namespace IncompleteInstance
 
 variable {m n : ℕ} (I : IncompleteInstance m n)
 
-/-- Strict preference score for proposer `p` on an outcome `o : Option (Fin n)`: acceptable
-partners receive their list index (`< length`), staying unmatched (`none`) receives `length`, and
-unacceptable partners receive `length + 1` (strictly worse than staying unmatched). -/
-@[expose] def propScore (p : Fin m) : Option (Fin n) → ℕ
-  | some r => if r ∈ I.propPref p then (I.propPref p).idxOf r else (I.propPref p).length + 1
-  | none => (I.propPref p).length
-
-/-- Strict preference score for receiver `r` on an outcome `o : Option (Fin m)`. -/
-@[expose] def recvScore (r : Fin n) : Option (Fin m) → ℕ
-  | some p => if p ∈ I.recvPref r then (I.recvPref r).idxOf p else (I.recvPref r).length + 1
-  | none => (I.recvPref r).length
-
-private theorem propScore_lt_iff_some_of_mem {p : Fin m} {r : Fin n} (hmem : r ∈ I.propPref p)
-    {o : Option (Fin n)} (ho : ∀ r', o = some r' → r' ∈ I.propPref p) :
-    I.propScore p (some r) < I.propScore p o ↔ I.propRank p (some r) < I.propRank p o := by
-  simp only [propScore, hmem, ↓reduceIte, propRank]
-  cases o with
-  | none => rfl
-  | some r' => simp only [ho r' rfl, ↓reduceIte]
-
-/-- Proposer `p` strictly prefers outcome `o₁` to outcome `o₂` (`none` strictly beats every
-unacceptable partner, and every acceptable partner strictly beats `none` in list order). -/
-@[expose] def PropPrefers (p : Fin m) (o₁ o₂ : Option (Fin n)) : Prop :=
-  I.propScore p o₁ < I.propScore p o₂
-
-/-- Receiver `r` strictly prefers outcome `o₁` to outcome `o₂` (`none` strictly beats every
-unacceptable partner, and every acceptable partner strictly beats `none` in list order). -/
-@[expose] def RecvPrefers (r : Fin n) (o₁ o₂ : Option (Fin m)) : Prop :=
-  I.recvScore r o₁ < I.recvScore r o₂
-
 /-- A nonempty coalition `(P, R)` strictly blocks a partial matching `μ` via `μ'` when `μ'` only
 matches agents of `P` inside `R` (and vice versa), leaving partners optionally unmatched, and
 every member of `P ∪ R` strictly prefers its outcome under `μ'` to `μ`. -/
@@ -198,15 +168,10 @@ at least one member strictly prefers `μ'`. -/
   ∀ (P : Set (Fin m)) (R : Set (Fin n)) (μ' : PartialMatching m n),
     ¬ I.IsWeaklyBlockingCoalition μ P R μ'
 
-private theorem propPrefers_implies_propRank_lt {p : Fin m} {r : Fin n} {o : Option (Fin n)}
-    (ho : ∀ r', o = some r' → r' ∈ I.propPref p) (h : I.PropPrefers p (some r) o) :
-    I.propRank p (some r) < I.propRank p o := by
-  refine (I.propScore_lt_iff_some_of_mem (by_contra fun hnm => ?_) ho).1 h
-  simp only [PropPrefers, propScore, hnm, ↓reduceIte] at h
-  rcases o with _ | r'
-  · dsimp only [propScore] at h; omega
-  · have := List.idxOf_lt_length_iff.2 (ho r' rfl)
-    simp only [ho r' rfl, ↓reduceIte] at h; omega
+private theorem propPrefers_implies_propRank_lt {p : Fin m} {o₁ o₂ : Option (Fin n)}
+    (ho : ∀ r', o₂ = some r' → r' ∈ I.propPref p) (h : I.PropPrefers p o₁ o₂) :
+    I.propRank p o₁ < I.propRank p o₂ :=
+  not_le.1 <| mt (I.propScore_le_iff_propRank_le_of_acceptable ho o₁).2 (not_le.2 h)
 
 private theorem inWeakCore_of_isStable {μ : PartialMatching m n} (hμ : I.IsStable μ) :
     I.InWeakCore μ := by
@@ -215,17 +180,15 @@ private theorem inWeakCore_of_isStable {μ : PartialMatching m n} (hμ : I.IsSta
       (hR : ∀ r, ν' p = some r → ν'.symm r = ν.symm r ∨ J.RecvPrefers r (ν'.symm r) (ν.symm r)) :
       False := by
     rcases hν'p : ν' p with _ | r
-    · rcases hνp : ν p with _ | r'
-      · exact lt_irrefl _ (hν'p ▸ hνp ▸ hlt)
-      · have hr' := (hν.1 p r' hνp).1
-        have := List.idxOf_lt_length_iff.2 hr'
-        simp only [PropPrefers, propScore, hν'p, hνp, hr', ↓reduceIte] at hlt; omega
+    · exact not_le_of_gt
+        (J.propPrefers_implies_propRank_lt (fun r' h => (hν.1 p r' h).1) (hν'p ▸ hlt))
+        (J.propRank_le_propRank_none p _)
     · have hsymm : ν'.symm r = some p := ν'.eq_some_iff.2 hν'p
       rcases hR r hν'p with heq | hltR
       · exact lt_irrefl _ (hν'p ▸ ν.eq_some_iff.1 (hsymm ▸ heq.symm) ▸ hlt)
       · exact hν.2 p r
           ⟨J.propPrefers_implies_propRank_lt (fun r' h => (hν.1 p r' h).1) (hν'p ▸ hlt),
-            J.swap.propPrefers_implies_propRank_lt
+            J.swap.propPrefers_implies_propRank_lt (o₁ := some p)
               (fun p' h => (hν.1 p' r (ν.eq_some_iff.1 h)).2) (hsymm ▸ hltR)⟩
   rintro P R μ' ⟨hP, hR, ⟨p, hp, hlt⟩ | ⟨r, hr, hlt⟩⟩
   · exact hstep I hμ hlt fun r hr => (hR r ((hP p hp).1 r hr)).2
@@ -259,18 +222,15 @@ private theorem isStable_of_inCore {μ : PartialMatching m n} (hμ : I.InCore μ
       exact hxp.trans hyp.symm)
   have hσp : σ p = some r := by simp [σ]
   have hσr : σ.symm r = some p := σ.eq_some_iff.2 hσp
-  have hr_mem : r ∈ I.propPref p :=
-    (I.propRank_some_lt_none_iff p r).1 (lt_of_lt_of_le hp (I.propRank_le_propRank_none p _))
-  have hp_mem : p ∈ I.recvPref r :=
-    (I.recvRank_some_lt_none_iff r p).1 (lt_of_lt_of_le hr (I.recvRank_le_recvRank_none r _))
   refine hμ {p} {r} σ ⟨Or.inl ⟨p, rfl⟩, ?_, ?_⟩
   · rintro x rfl
     exact ⟨fun r' hr' => Option.some.inj (hr'.symm.trans hσp), hσp ▸
-      (I.propScore_lt_iff_some_of_mem hr_mem fun r' h => (hir x r' h).1).2 hp⟩
+      not_le.1 (mt (I.propScore_le_iff_propRank_le_of_acceptable
+        (fun r' h => (hir x r' h).1) (some r)).1 (not_le.2 hp))⟩
   · rintro y rfl
     exact ⟨fun p' hp' => Option.some.inj (hp'.symm.trans hσr), hσr ▸
-      (I.swap.propScore_lt_iff_some_of_mem hp_mem
-        fun p' h => (hir p' y (μ.eq_some_iff.1 h)).2).2 hr⟩
+      not_le.1 (mt (I.recvScore_le_iff_recvRank_le_of_acceptable
+        (fun p' h => (hir p' y (μ.eq_some_iff.1 h)).2) (some p)).1 (not_le.2 hr))⟩
 
 private theorem inCore_of_inWeakCore {μ : PartialMatching m n} (hμ : I.InWeakCore μ) :
     I.InCore μ := by
