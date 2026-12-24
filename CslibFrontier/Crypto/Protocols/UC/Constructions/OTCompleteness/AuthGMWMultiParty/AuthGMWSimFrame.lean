@@ -14,11 +14,11 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 
 Provides concise frame lemmas for single-party `AuthGMWHybridState.updParty` transitions,
 `mkRealParty` field projections, `PartyWF` contrapositives and preservation, per-edge write-once
-monotonicity `HMEdgeMono`, `applyPairPeers` / `updPair` helpers (including `hmCommit_bank_of_ne`
-and `applyPairPeers_commit_props`), `simRun` / `step_net_noop` shortcuts, single-party invariant
-frames (`IdealWF.of_updParty`, `HonestOcc.of_updParty`, `NonPivotBits.of_updParty`,
-`syncSac_and_budget_of_updParty`, `PivotStable.of_updParty_no_reveal`), function-level pivot
-equality lemmas, and `mkRealSt_updParty_*` snapshots.
+monotonicity `HMEdgeMono`, `mhOpenLin_eq`, `applyPairPeers` / `updPair` helpers (including
+`hmCommit_bank_of_ne` and `applyPairPeers_commit_props`), `simRun` / `step_net_noop` shortcuts,
+single-party invariant frames (`IdealWF.of_updParty`, `HonestOcc.of_updParty`,
+`NonPivotBits.of_updParty`, `syncSac_and_budget_of_updParty`, `PivotStable.of_updParty_no_reveal`),
+function-level pivot equality lemmas, and `mkRealSt_updParty_*` snapshots.
 
 ## Main definitions
 
@@ -492,6 +492,13 @@ theorem mhCommit_bank_of_ne (mh : MultiHComState n) {i k : Fin n} (hk : k ≠ i)
 theorem mhSetOpened_bank_of_ne (mh : MultiHComState n) {i k : Fin n} (hk : k ≠ i)
     (ids : List ℕ) (v : Bool) : (mhSetOpened mh i ids v).bank k = mh.bank k :=
   Function.update_of_ne hk _ _
+
+/-- Linear opening step on `MultiHComState` equals `mhSetOpened` when `ids` are committed. -/
+theorem mhOpenLin_eq {mh : MultiHComState n} {i : Fin n} {ids : List ℕ} {v : Bool}
+    (hall : (mh.bank i).allCommitted ids = true) (hv : xorBits (mh.bank i).bits ids = v) :
+    (mh.stepInput i (.openLin ids)).2 = mhSetOpened mh i ids v := by
+  subst hv
+  exact congrArg Prod.snd (MultiHComState.stepInput_openLin_eq hall)
 
 /-- `hmSetOpened` preserves `bank r`'s `cap`. -/
 theorem hmSetOpened_bank_cap (hs : HComMulState) (role : Fin 2) (ids : List ℕ) (v : Bool)

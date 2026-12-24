@@ -122,12 +122,6 @@ private theorem mhOpenLin_sacV {mh : MultiHComState n} {i : Fin n} {w w₂ t : �
       xorBits (mh.bank i).bits (mpGMWSacVIds n κ w w₂ t e d) = (cp ^^ (e && z) ^^ (d && y)) := by
   cases e <;> cases d <;> simp [MultiHComBank.allCommitted, mpGMWSacVIds, xorBits, hc, hz, hy]
 
-private theorem mhOpenLin_eq {mh : MultiHComState n} {i : Fin n} {ids : List ℕ} {v : Bool}
-    (hall : (mh.bank i).allCommitted ids = true) (hv : xorBits (mh.bank i).bits ids = v) :
-    (mh.stepInput i (.openLin ids)).2 = mhSetOpened mh i ids v := by
-  subst hv
-  exact congrArg Prod.snd (MultiHComState.stepInput_openLin_eq hall)
-
 private theorem mhBit_eq_of_bits {mh₁ mh₂ : MultiHComState n}
     (h : ∀ k, (mh₁.bank k).bits = (mh₂.bank k).bits) (k : Fin n) (id : ℕ) :
     mhBit mh₁ k id = mhBit mh₂ k id := by
