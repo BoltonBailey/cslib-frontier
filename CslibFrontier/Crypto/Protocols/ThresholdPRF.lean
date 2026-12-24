@@ -25,11 +25,11 @@ Working additively in a module `M` over a field `F` with `Shamir.Params F Party`
 * `combine_eq_eval_of_verified_forks` certifies `Shamir.combine params S partials = k • h`
   from Chaum–Pedersen rewinding forks against `Shamir.share params r k i • g` (`g ≠ 0`).
 * `simShareInExp params L target shareElems` interpolates in the exponent from `target : M` at `0`
-  and `shareElems : L → M` via `Lagrange.basis` (`[BonehShoup2023]`, Section 22.5.2, Lemma 22.1 /
-  Corollary 22.2, pp. 928–929, 977–978), supporting subset consistency
-  (`simShareInExp_apply_mem`), authorized-subset reconstruction (`combine_simShareInExp`), and exact
-  `PMF` simulation of `ThresholdView` (`eval_map_thresholdView_eq_sim`,
-  `eval_map_thresholdView_eq_sim_of_le`).
+  and `shareElems : L → M` via `Lagrange.basis` (`[BonehShoup2023]`, Section 22.1.1 (Lemma 22.1
+  and Corollary 22.2, pp. 928-929) and Section 22.5.2 (pp. 977-978)), supporting subset
+  consistency (`simShareInExp_apply_mem`), authorized-subset reconstruction
+  (`combine_simShareInExp`), and exact `PMF` simulation of `ThresholdView`
+  (`eval_map_thresholdView_eq_sim`, `eval_map_thresholdView_eq_sim_of_le`).
 
 ## Main definitions
 
@@ -66,8 +66,8 @@ Working additively in a module `M` over a field `F` with `Shamir.Params F Party`
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Section 10.11 (pp. 425–426) and Section 22.5.2, Lemma 22.1 /
-  Corollary 22.2 (pp. 928–929, 977–978).
+  Version 0.6][BonehShoup2023], Section 10.11 (pp. 425-426), Section 22.1.1 (Lemma 22.1 and
+  Corollary 22.2, pp. 928-929), and Section 22.5.2 (pp. 977-978).
 * [M. Naor, B. Pinkas, O. Reingold, *Distributed Pseudo-Random Functions and KDCs*,
   EUROCRYPT 1999][NaorPinkasReingold1999].
 -/

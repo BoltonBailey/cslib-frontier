@@ -52,7 +52,7 @@ The bound is information-theoretic: nothing is claimed about running time.
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 4.1.3 and Section 4.4.3 (Attack Game 4.3, Theorem 4.6,
-  p. 134).
+  p. 135).
 -/
 
 public section

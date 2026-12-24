@@ -48,10 +48,11 @@ Decisional Diffie–Hellman—to the core symmetric/commitment primitive suite a
    [Holenstein2006]), OWF-to-PRF equivalence (`OneWay.exists_pseudorandomFunction` and
    `PseudorandomFunction.exists_oneWay` in `OneWayToPRF`, [GGM1986], [BonehShoup2023], §4.4.4,
    Theorem 4.8, p. 138), one-time signature equivalence
-   (`exists_oneWay_iff_exists_oneTimeSignature` in `OneWayToSignature`, [BonehShoup2023], §14.1,
-   pp. 583–585; historical attribution [Lamport1979]), and the Liu–Pass Kolmogorov-complexity
-   characterization (`exists_oneWay_iff_exists_mildlyHardOnAverage_timeBoundedNat` in
-   `OneWay.LiuPass`, [LiuPass2020], §3, Theorem 3.1, p. 9) into one six-way `List.TFAE` over
+   (`exists_oneWay_iff_exists_oneTimeSignature` in `OneWayToSignature`, [BonehShoup2023],
+   Chapter 14, p. 583, and Section 14.1, pp. 584-585; historical attribution [Lamport1979]), and
+   the Liu-Pass Kolmogorov-complexity characterization
+   (`exists_oneWay_iff_exists_mildlyHardOnAverage_timeBoundedNat` in `OneWay.LiuPass`,
+   [LiuPass2020], §3, Theorem 3.1, p. 9) into one six-way `List.TFAE` over
    `minicryptCharacterizations`.
 2. **Multi-hop Minicrypt primitives, complexity separation, and incoming bridges
    (`MinicryptPrimitives`, `minicrypt_consequences_of_mem`,
@@ -115,8 +116,8 @@ Decisional Diffie–Hellman—to the core symmetric/commitment primitive suite a
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], §4.1.3 and Exercise 4.9 (strongly secure block ciphers), §4.4.4
   (Theorem 4.8, p. 138), §6.3 (Theorem 6.2, pp. 223–224), §8.11.1 (Definition 8.6, p. 336),
-  §9.4.1 (Theorem 9.2, pp. 367–368), and §14.1 (Definition 14.1, p. 583; basic Lamport scheme
-  `S_L` and Theorem 14.1, pp. 584–585).
+  §9.4.1 (Theorem 9.2, pp. 367-368), Chapter 14 (Definition 14.1, p. 583), and Section 14.1
+  (basic Lamport scheme `S_L` and Theorem 14.1, pp. 584-585).
 * [O. Goldreich, *Foundations of Cryptography (Fragments of a Book – Version
   2.03)*][Goldreich1998Fragments], Definition 2.2.1 (strong one-way functions, p. 29).
 * [O. Goldreich, *Foundations of Cryptography, Volume 1: Basic Tools*][Goldreich2001] (historical

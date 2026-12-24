@@ -104,9 +104,9 @@ trees: every uniform `OneWay` function yields a stateless many-time `SignatureSc
 * [L. Lamport, *Constructing Digital Signatures from a One-Way Function*][Lamport1979] (historical
   attribution; primary technical report not inspected)
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section 8.11.1
-  (Definition 8.6, p. 336), Section 13.1 (Attack Game 13.1, pp. 529–530), Section 14.1
-  (Definition 14.1, p. 583; basic Lamport scheme `S_L` and Theorem 14.1, pp. 584–585), and
-  Section 14.2 (Theorem 14.2, p. 587).
+  (Definition 8.6, p. 336), Section 13.1 (Attack Game 13.1, pp. 529-530), Chapter 14
+  (Definition 14.1, p. 583), Section 14.1 (basic Lamport scheme `S_L` and Theorem 14.1,
+  pp. 584-585), and Section 14.2 (Theorem 14.2, p. 587).
 * [S. Goldwasser, S. Micali, R. L. Rivest, *A Digital Signature Scheme Secure Against Adaptive
   Chosen-Message Attacks*][GoldwasserMicaliRivest1988]
 * [J. Rompel, *One-Way Functions are Necessary and Sufficient for Secure Signatures*][Rompel1990]

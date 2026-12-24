@@ -148,8 +148,8 @@ samplers such as `ProbComp.sampleModNat` on odd-modulus spaces `ZMod q`.
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 8.10.4 (Theorem 8.11), Section 8.12 (Definition 8.8),
-  Section 11.2 (Definition 11.1 and Attack Game 11.1), Section 18.2 (Attack Game 18.1), and
-  Section 19.6.
+  Section 11.2 (Definition 11.1 and Attack Game 11.1), Section 18.2 (Definition 18.1),
+  Section 18.3 (Attack Game 18.1, p. 720), and Section 19.6.
 * [J. L. Carter, M. N. Wegman, *Universal Classes of Hash Functions*][CarterWegman1979].
 * [C. Peikert, B. Waters, *Lossy Trapdoor Functions and Their Applications*][PeikertWaters2008]
   (locator not verified against primary PDF).
@@ -1001,9 +1001,9 @@ private theorem advantage_impersonationReduction_sample_le {σ : Type}
 
 /-- **Tight impersonation soundness for lossy identification** (concrete single-instance reduction
 step without rewinding loss, after [AbdallaFouqueLyubashevskyTibouchi2012], locator not verified
-against primary PDF; [BonehShoup2023], Section 18.2, Attack Game 18.1). For any challenge sampler
-`sampleCh` within `CloseTo` distance `δ` of uniform on `Ch`, the direct-impersonation success
-probability of any `A` is at most the key-indistinguishability advantage of
+against primary PDF; [BonehShoup2023], Section 18.3 (Attack Game 18.1, p. 720)). For any challenge
+sampler `sampleCh` within `CloseTo` distance `δ` of uniform on `Ch`, the direct-impersonation
+success probability of any `A` is at most the key-indistinguishability advantage of
 `I.impersonationReduction sampleCh A` (certified `IsPPTOn` via `isPPTOn_impersonationReduction`
 whenever `sampleCh` is fair-coin realizable; exact `$ᵗ Ch` requires `|Ch|` to be a power of two)
 plus `I.lossySoundness + 2 · δ`. Concrete instantiations are tracked in #18292. -/

@@ -17,8 +17,8 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 # Finite pseudorandom permutations
 
 A block cipher with keys in `Key` and blocks in `D` is a keyed permutation `E : Key → Equiv.Perm D`.
-In the chosen-plaintext game ([BonehShoup2023], Section 4.1.2, Attack Game 4.1) an adaptive oracle
-adversary with private coins queries either `E key` for one uniform key or one uniform
+In the chosen-plaintext game ([BonehShoup2023], Section 4.1, Attack Game 4.1 (p. 97)) an adaptive
+oracle adversary with private coins queries either `E key` for one uniform key or one uniform
 permutation `π` of `D`. In the chosen-ciphertext game (strong PRP, Section 4.1.3) it may also
 query the inverse, through the bidirectional interface `RandomPermutation.PermOracleSpec D`.
 
@@ -56,8 +56,8 @@ The word-level asymptotic notions `Cslib.Crypto.BlockCipher.PRP` and
 
 ## References
 
-* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section 4.1.2,
-  Attack Game 4.1, Section 4.1.3, and Section 4.4.3, Attack Game 4.3, Theorem 4.4 and
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section 4.1,
+  Attack Game 4.1 (p. 97), Section 4.1.3, and Section 4.4.3, Attack Game 4.3, Theorem 4.4 and
   Theorem 4.6.
 -/
 

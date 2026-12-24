@@ -124,8 +124,9 @@ finite-control KEM–DEM hybrid composition
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 8.10.4 (Theorem 8.11, p. 334), Section 11.5.2 (Remark 11.1, Attack Game 11.3,
-  Definition 11.5, Theorem 11.5, pp. 446–451), Exercise 11.5 (p. 459), Exercise 11.9 (pp. 460–461).
+  Section 8.10.4 (Theorem 8.11, p. 334), Section 11.5 (Remark 11.1, p. 446), Section 11.5.2
+  (Attack Game 11.3, Definition 11.5, Theorem 11.5, pp. 448-451), Exercise 11.5 (p. 459),
+  Exercise 11.9 (pp. 460-461).
 -/
 
 public section

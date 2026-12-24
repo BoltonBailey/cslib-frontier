@@ -34,11 +34,13 @@ import Mathlib.Data.List.GetD
 
 This module supplies uniform multi-tape Turing-machine bit-operation complexity certificates and
 word-level implementations over prime fields `ZMod q` (and general `FieldOps.IsPolyTime` carriers)
-as intermediate steps toward [BonehShoup2023], Definition 22.20 and Theorems 22.13 and 22.16
-(Section 22.5.2, pp. 975, 978–983; tracked in #5293 and #5684), not those theorems themselves:
+as intermediate steps toward [BonehShoup2023], Section 22.5, Definition 22.20 (p. 976), and
+Section 22.5.2 (Construction 22.2, Theorems 22.13 and 22.16, pp. 978-983; tracked in #5293 and
+#5684), not those theorems themselves:
 
-* **Word-level prime-field LSSS (intermediate step toward [BonehShoup2023], Definition 22.20 and
-  Theorem 22.13, pp. 975, 978–980; #5293):** `linearShareWord` (`IsPPTOn` via
+* **Word-level prime-field LSSS (intermediate step toward [BonehShoup2023], Section 22.5,
+  Definition 22.20 (p. 976), and Section 22.5.2, Construction 22.2 and Theorem 22.13, pp. 978-980;
+  #5293):** `linearShareWord` (`IsPPTOn` via
   `ProbComp.sampleModNat`, within total-variation distance `2⁻ⁿ` of `linearUniformAccessScheme`)
   and deterministic `linearCombineWord` (`ComputableInPolyTime` via `WordMSP.recombinationWord`,
   eliminating `Classical.choose`), achieving exact modulo-`q` reconstruction on supported share
@@ -151,8 +153,8 @@ as intermediate steps toward [BonehShoup2023], Definition 22.20 and Theorems 22.
 ## References
 
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023],
-  Version 0.6, Section 22.5.2, Definition 22.20, Construction 22.2, Theorems 22.13 and 22.16
-  (pp. 975, 978–983).
+  Version 0.6, Section 22.5, Definition 22.20 (p. 976), and Section 22.5.2 (Construction 22.2,
+  Theorems 22.13 and 22.16, pp. 978-983).
 -/
 
 public section
@@ -1389,11 +1391,11 @@ noncomputable def thresholdShareWord (n q numParties : ℕ) (φ : ThresholdFormu
   linearCombineWord ops (compileThresholdWord ops numParties φ) coal shares
 
 /-- Compositional uniform strict-PPT threshold-formula sharing (intermediate step toward
-[BonehShoup2023], Definition 22.20 and Theorems 22.13 and 22.16, pp. 975, 978–983; #5684):
-`thresholdShareWord` runs in uniform strict PPT over computed `n` (unary), `q` (binary),
-`numParties` (unary), `φ` (`encThresholdFormula`), and `secret` (binary), achieving `2 * 2⁻ⁿ`
-statistical privacy under `φ.IsValid` and `φ.maxFanin < q` rather than Definition 22.20 / Theorem
-22.13's exact unauthorized-view equality. -/
+[BonehShoup2023], Section 22.5, Definition 22.20 (p. 976), and Section 22.5.2 (Construction 22.2,
+Theorems 22.13 and 22.16, pp. 978-983); #5684): `thresholdShareWord` runs in uniform strict PPT
+over computed `n` (unary), `q` (binary), `numParties` (unary), `φ` (`encThresholdFormula`), and
+`secret` (binary), achieving `2 * 2⁻ⁿ` statistical privacy under `φ.IsValid` and `φ.maxFanin < q`
+rather than Definition 22.20 / Theorem 22.13's exact unauthorized-view equality. -/
 @[fun_prop]
 theorem isPPTOn_thresholdShareWord {γ : Type} {encIn : γ ↪ List Bool}
     {n q numParties : γ → ℕ} {φ : γ → ThresholdFormula ℕ} {secret : γ → ℕ}
@@ -1460,12 +1462,12 @@ theorem closeTo_thresholdShareWord_linearUniformAccessScheme {n q N : ℕ} [Fact
   closeTo_linearShareWord_linearUniformAccessScheme
     (representsMSP_compileThresholdWord (FieldOps.zmodBinOps_ringLawful (p := q)) φ) secret
 
-/-- Intermediate statistical privacy step toward [BonehShoup2023], Definition 22.20 and
-Theorems 22.13 and 22.16 (pp. 975, 978–983): for every prime `q`, valid `φ` (`φ.IsValid`),
-`φ.maxFanin < q` (weakening Theorem 22.16's `q > φ.leafCount`), and unauthorized coalition
-`φ.eval s ≠ true`, masked views of any two secrets are within statistical distance `2 * 2⁻ⁿ`
-(rather than Definition 22.20 / Theorem 22.13's exact equality of unauthorized-view
-distributions). -/
+/-- Intermediate statistical privacy step toward [BonehShoup2023], Section 22.5, Definition 22.20
+(p. 976), and Section 22.5.2 (Construction 22.2, Theorems 22.13 and 22.16, pp. 978-983): for every
+prime `q`, valid `φ` (`φ.IsValid`), `φ.maxFanin < q` (weakening Theorem 22.16's `q > φ.leafCount`),
+and unauthorized coalition `φ.eval s ≠ true`, masked views of any two secrets are within
+statistical distance `2 * 2⁻ⁿ` (rather than Definition 22.20 / Theorem 22.13's exact equality of
+unauthorized-view distributions). -/
 theorem closeTo_view_thresholdShareWord_of_not_authorized {n q N : ℕ} [Fact q.Prime]
     (φ : ThresholdFormula (Fin N)) (hvalid : φ.IsValid) (hq : φ.maxFanin < q)
     (coal : List ℕ) (s : Finset (Fin N)) (hcoal : ∀ i : Fin N, i.val ∈ coal ↔ i ∈ s)
