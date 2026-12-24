@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Crypto.Primitives.ByteString.Bits
 public import CslibFrontier.Crypto.Protocols.HPKE.AuthSecurity
 public import CslibFrontier.Crypto.Protocols.HPKE.Spec
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToReal
@@ -31,15 +34,20 @@ single-shot reduction layer** over bit words:
    fixed-width `(ZMod q)ˣ` scalar codec `encScalarZMod`/`decScalarZMod`.
 2. **RFC 9180 `DHKEMParams` and `HPKESuiteParams` word-level instantiation:** bridges byte-level
    `DHKEMParams` and `HPKESuiteParams` from `Spec.lean` to word-level `KEM`, `AuthKEM`,
-   key-schedule, and AEAD components, proving exact Base and Auth correctness
-   (`dhkemToWordKEM_correct`, `dhkemToWordAuthKEM_correct`), exact decapsulation and key-schedule
-   length bounds (`dhkemToWordKEM_decaps_length`, `dhkemToWordAuthKEM_decaps_length`,
-   `toWordKeySchedule_length_le`), and the prime-order encapsulation-guessing bound `γ = (q - 1)⁻¹`
-   (`dhkemToWordKEM_encGuess_le`, `dhkemToWordAuthKEM_encGuess_le`).
+   approximate-sampler `KEM` (`dhkemApproxKEM`), key-schedule, and AEAD components,
+   proving exact Base and Auth correctness (`dhkemToWordKEM_correct`,
+   `dhkemToWordAuthKEM_correctOn`, `dhkemToWordAuthKEM_correct`), `CloseTo` scalar-sampler bounds
+   (`dhkemApproxKEM_keyGen_closeTo`, `dhkemApproxKEM_encaps_closeTo`), exact
+   decapsulation and key-schedule length bounds (`dhkemToWordKEM_decaps_length`,
+   `dhkemToWordAuthKEM_decaps_length`, `toWordKeySchedule_length_le`), and the prime-order
+   encapsulation-guessing bound `γ = (q - 1)⁻¹` (`dhkemToWordKEM_encGuess_le`,
+   `dhkemToWordAuthKEM_encGuess_le`).
 3. **Concrete finite non-vacuity witnesses (`private example`s):** `ZMod 7` instantiations with
-   distinct byte-aligned plaintexts discharging every hypothesis of `hpkeBase_indCca2_adv_le` and
-   `hpkeAuth_indCca2_adv_le` in the non-trivial regime `2 * q₁ * γ = 1/3 < 1`,
-   `hpkeAuth_senderAuth_adv_le`, and `isOraclePPTOn_hpkeBaseKemRed` on a concrete 1-query adversary.
+   distinct byte-aligned plaintexts discharging every hypothesis of `hpkeBase_indCca2_adv_le`,
+   `hpkeBase_indCca2_adv_le_of_closeTo` (on fair-coin `dhkemApproxKEM toyDHKEM (sampleUnitZMod 7 6)`
+   with total additive slack `17 / 24 < 1` and strict-PPT `keyGen`), chosen-sender
+   `hpkeAuth_indCca2_adv_le`, split `hpkeAuth_senderAuth_adv_le`, and `isOraclePPTOn_hpkeBaseKemRed`
+   on a concrete 1-query adversary.
 
 ## Scope and open follow-ups
 
@@ -57,7 +65,9 @@ primary-source verification against RFC 9180 / Alwen et al. (EUROCRYPT 2021) wit
 * `Cslib.Crypto.Protocols.HPKE.encScalarZMod`, `Cslib.Crypto.Protocols.HPKE.decScalarZMod`:
   fixed-width prime-order scalar codec over `(ZMod q)ˣ`.
 * `Cslib.Crypto.Protocols.HPKE.DHKEMParams.toWordKEM`,
+  `Cslib.Crypto.Protocols.HPKE.dhkemApproxKEM`,
   `Cslib.Crypto.Protocols.HPKE.DHKEMParams.toWordAuthKEM`,
+  `Cslib.Crypto.Protocols.HPKE.DHKEMParams.validWordSender`,
   `Cslib.Crypto.Protocols.HPKE.HPKESuiteParams.toWordKeySchedule`,
   `Cslib.Crypto.Protocols.HPKE.HPKESuiteParams.toWordAEAD`: RFC 9180 byte-to-word bridges.
 
@@ -65,6 +75,9 @@ primary-source verification against RFC 9180 / Alwen et al. (EUROCRYPT 2021) wit
 
 * `Cslib.Crypto.Protocols.HPKE.decScalarZMod_encScalarZMod`: scalar codec round trip.
 * `Cslib.Crypto.Protocols.HPKE.dhkemToWordKEM_correct`,
+  `Cslib.Crypto.Protocols.HPKE.dhkemApproxKEM_keyGen_closeTo`,
+  `Cslib.Crypto.Protocols.HPKE.dhkemApproxKEM_encaps_closeTo`,
+  `Cslib.Crypto.Protocols.HPKE.dhkemToWordAuthKEM_correctOn`,
   `Cslib.Crypto.Protocols.HPKE.dhkemToWordAuthKEM_correct`,
   `Cslib.Crypto.Protocols.HPKE.dhkemToWordKEM_decaps_length`,
   `Cslib.Crypto.Protocols.HPKE.dhkemToWordAuthKEM_decaps_length`,
@@ -141,6 +154,60 @@ non-byte-aligned encapsulation or public key via `bitsToBytesBE?`. -/
       (bitsToBytesBE? encBits).bind fun encBytes =>
         (p.decap encBytes skR).map bytesToBitsBE
 
+/-- Approximate-sampler variant of `DHKEMParams.toWordKEM` drawing recipient and ephemeral scalars
+from `sampleSk : ProbComp (ZMod q)ˣ` (e.g., `Cslib.Crypto.sampleUnitZMod q w`) instead of exact
+`ProbComp.uniform (ZMod q)ˣ`, enabling fair-coin realizability on arbitrary prime-order groups
+with `CloseTo` statistical-distance transfer. -/
+@[expose] noncomputable def dhkemApproxKEM {q : ℕ} [Fact q.Prime]
+    {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    (p : DHKEMParams q G) (sampleSk : ProbComp (ZMod q)ˣ) :
+    KEM (List Bool) (List Bool) (List Bool) (List Bool) where
+  keyGen := do
+    let sk ← sampleSk
+    return (bytesToBitsBE (p.pkOfSk sk), encScalarZMod q sk)
+  encaps pkBits := do
+    let skE ← sampleSk
+    match bitsToBytesBE? pkBits with
+    | none => return ([], [])
+    | some pkBytes =>
+      match p.encap pkBytes skE with
+      | some out => return (bytesToBitsBE out.enc, bytesToBitsBE out.sharedSecret)
+      | none => return ([], [])
+  decaps := p.toWordKEM.decaps
+
+/-- `CloseTo` key-generation transfer bound between exact `DHKEMParams.toWordKEM` and
+`dhkemApproxKEM p sampleSk`. -/
+theorem dhkemApproxKEM_keyGen_closeTo {q : ℕ} [Fact q.Prime]
+    {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    (p : DHKEMParams q G) {sampleSk : ProbComp (ZMod q)ˣ} {δ : ℝ≥0}
+    (hSk : CloseTo (PMF.uniformOfFintype (ZMod q)ˣ) (ProbComp.eval sampleSk) δ) :
+    CloseTo (ProbComp.eval p.toWordKEM.keyGen) (ProbComp.eval (dhkemApproxKEM p sampleSk).keyGen)
+      δ := by
+  simp only [DHKEMParams.toWordKEM, dhkemApproxKEM, ProbComp.eval_bind, ProbComp.eval_uniform,
+    ProbComp.eval_pure]
+  exact hSk.bind_left _
+
+/-- `CloseTo` encapsulation transfer bound between exact `DHKEMParams.toWordKEM` and
+`dhkemApproxKEM p sampleSk`. -/
+theorem dhkemApproxKEM_encaps_closeTo {q : ℕ} [Fact q.Prime]
+    {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    (p : DHKEMParams q G) {sampleSk : ProbComp (ZMod q)ˣ} {δ : ℝ≥0}
+    (hSk : CloseTo (PMF.uniformOfFintype (ZMod q)ˣ) (ProbComp.eval sampleSk) δ)
+    (pkBits : List Bool) :
+    CloseTo (ProbComp.eval (p.toWordKEM.encaps pkBits))
+      (ProbComp.eval ((dhkemApproxKEM p sampleSk).encaps pkBits)) δ := by
+  simp only [DHKEMParams.toWordKEM, dhkemApproxKEM, ProbComp.eval_bind, ProbComp.eval_uniform]
+  exact hSk.bind_left _
+
+/-- Sender-keypair admissibility predicate for `DHKEMParams.toWordAuthKEM`: accepts `(pkS, skS)`
+iff `skS` decodes to a prime-order scalar `sk : (ZMod q)ˣ` whose public key encodes to `pkS`. -/
+@[expose] noncomputable def DHKEMParams.validWordSender {q : ℕ} [Fact q.Prime]
+    {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
+    (p : DHKEMParams q G) (pkSBits skSBits : List Bool) : Bool :=
+  match decScalarZMod q skSBits with
+  | some skS => pkSBits == bytesToBitsBE (p.pkOfSk skS)
+  | none => false
+
 /-- Lift RFC 9180 `DHKEMParams` (Auth mode) to a word-level `AuthKEM`, strictly rejecting any
 non-byte-aligned encapsulation or public key via `bitsToBytesBE?`. -/
 @[expose] noncomputable def DHKEMParams.toWordAuthKEM {q : ℕ} [Fact q.Prime]
@@ -178,21 +245,39 @@ theorem dhkemToWordKEM_correct {q : ℕ} [Fact q.Prime]
   simp only [decScalarZMod_encScalarZMod, Option.bind_some, bitsToBytesBE?_bytesToBitsBE, hdec,
     Option.map_some]
 
-/-- Exact Auth-mode correctness of `DHKEMParams.toWordAuthKEM`, proved directly from
-`dhkem_authDecap_authEncap` in `Spec.lean`. -/
+/-- Exact Auth-mode correctness of `DHKEMParams.toWordAuthKEM` on every adversary-chosen sender
+keypair accepted by `p.validWordSender`, proved directly from `dhkem_authDecap_authEncap` in
+`Spec.lean`. -/
+theorem dhkemToWordAuthKEM_correctOn {q : ℕ} [Fact q.Prime]
+    {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    (p : DHKEMParams q G) (hg : p.g ≠ 0) :
+    p.toWordAuthKEM.CorrectOn p.validWordSender := by
+  intro kr hkr pkS skSBits hvs out hout
+  dsimp only [DHKEMParams.toWordAuthKEM, DHKEMParams.validWordSender] at hkr hvs hout ⊢
+  supp_cases hkr with ⟨skR, rfl⟩
+  cases hdecSk : decScalarZMod q skSBits with
+  | none => simp [hdecSk] at hvs
+  | some skS =>
+    simp only [hdecSk, beq_iff_eq] at hvs
+    subst hvs
+    supp_cases hout with ⟨skE, houtEq⟩
+    obtain ⟨eOut, henc, hdec⟩ := dhkem_authDecap_authEncap p hg skR skS skE
+    simp only [hdecSk, bitsToBytesBE?_bytesToBitsBE, henc] at houtEq
+    supp_cases houtEq
+    simp only [decScalarZMod_encScalarZMod, Option.bind_some, bitsToBytesBE?_bytesToBitsBE, hdec,
+      Option.map_some]
+
+/-- Exact Auth-mode correctness of `DHKEMParams.toWordAuthKEM`, derived from
+`dhkemToWordAuthKEM_correctOn`. -/
 theorem dhkemToWordAuthKEM_correct {q : ℕ} [Fact q.Prime]
     {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (p : DHKEMParams q G) (hg : p.g ≠ 0) : p.toWordAuthKEM.Correct := by
   intro kr hkr ks hks out hout
-  dsimp only [DHKEMParams.toWordAuthKEM] at hkr hks hout ⊢
-  supp_cases hkr with ⟨skR, rfl⟩
-  supp_cases hks with ⟨skS, rfl⟩
-  supp_cases hout with ⟨skE, houtEq⟩
-  obtain ⟨eOut, henc, hdec⟩ := dhkem_authDecap_authEncap p hg skR skS skE
-  simp only [decScalarZMod_encScalarZMod, bitsToBytesBE?_bytesToBitsBE, henc] at houtEq
-  supp_cases houtEq
-  simp only [decScalarZMod_encScalarZMod, Option.bind_some, bitsToBytesBE?_bytesToBitsBE, hdec,
-    Option.map_some]
+  have hvs : p.validWordSender ks.1 ks.2 = true := by
+    dsimp only [DHKEMParams.toWordAuthKEM] at hks
+    supp_cases hks with ⟨skS, rfl⟩
+    simp [DHKEMParams.validWordSender]
+  exact dhkemToWordAuthKEM_correctOn p hg kr hkr ks.1 ks.2 hvs out hout
 
 /-- Exact decapsulation shared-secret bit length for `DHKEMParams.toWordKEM`. -/
 theorem dhkemToWordKEM_decaps_length {q : ℕ} [Fact q.Prime]
@@ -495,11 +580,89 @@ private example :
       (fun kn hkn => by supp_cases hkn; decide)
       toySuite_toWordAEAD_ptLen
 
-/-- Non-vacuity witness for `hpkeAuth_indCca2_adv_le` and `dhkemToWordAuthKEM_encGuess_le` on
-`toyDHKEM.toWordAuthKEM` over `ZMod 7` with distinct byte-aligned plaintexts in the non-trivial
-regime `2 * q₁ * γ = 1/3 < 1`. -/
+private theorem isPPTOn_toyDHKEMApprox_keyGen :
+    IsPPTOn encUnit (encProd encBits encBits)
+      (fun _ => (dhkemApproxKEM toyDHKEM (sampleUnitZMod 7 6)).keyGen) := by
+  have hMod : IsPPTOn encUnit encNat (fun _ : Unit => ProbComp.sampleModNat 6 6) :=
+    isPPTOn_sampleModNat (.const 6) (.const 6)
+  have hPost : ComputableInPolyTime
+      (fun r : ℕ =>
+        let sk := zmodPredEquivUnits 7 (r : ZMod 6)
+        (bytesToBitsBE (toyDHKEM.pkOfSk sk), encScalarZMod 7 sk))
+      encNat (encProd encBits encBits) :=
+    (ComputableInPolyTime.of_finite (encIn := encFinite (ZMod 6))
+      (fun a : ZMod 6 =>
+        let sk := zmodPredEquivUnits 7 a
+        (bytesToBitsBE (toyDHKEM.pkOfSk sk), encScalarZMod 7 sk))).comp
+      (computableInPolyTime_natCast_zmod (encFinite (ZMod 6)) ComputableInPolyTime.id')
+  refine (hMod.map hPost).congr fun _ => ?_
+  simp only [dhkemApproxKEM, sampleUnitZMod, pmf_norm]; rfl
+
+/-- Positive non-vacuity witness for `hpkeBase_indCca2_adv_le_of_closeTo` on fair-coin
+`dhkemApproxKEM toyDHKEM (sampleUnitZMod 7 6)` (`ZMod 7`, `δKey = δEnc = 3 / 32`): the total
+additive slack `2 * 1 * (1 / 6) + 2 * (3 / 32 + 3 / 32) = 17 / 24 < 1`, and `EApprox.keyGen` is
+strict PPT via `sampleUnitZMod 7 6`. -/
+private example :
+    let E := toyDHKEM.toWordKEM
+    let EApprox := dhkemApproxKEM toyDHKEM (sampleUnitZMod 7 6)
+    let ks := toySuite.toWordKeySchedule .modeBase
+    let aead := toySuite.toWordAEAD
+    let sSS : ProbComp (List Bool) := pure (List.replicate 16 false)
+    let sKN : ProbComp (List Bool × List Bool) :=
+      pure (List.replicate 16 false, List.replicate 16 false)
+    let A : HPKEBaseCCAAdv :=
+      ⟨fun pk => do
+          let _ ← ProbOracleComp.query ((), encHPKEBaseQuery ⟨pk, [], [], []⟩)
+          return ⟨List.replicate 8 false, true :: List.replicate 7 false, [], [], []⟩,
+        fun _ _ _ => pure false⟩
+    (2 * (1 : ℝ≥0) * ((6 : ℝ≥0)⁻¹) + 2 * ((3 / 32 : ℝ≥0) + (3 / 32 : ℝ≥0)) < 1) ∧
+      IsPPTOn encUnit (encProd encBits encBits) (fun _ => EApprox.keyGen) ∧
+      Experiment.advantage (hpkeBaseIndCca2Experiment E ks aead (fun _ _ => true) A false)
+          (hpkeBaseIndCca2Experiment E ks aead (fun _ _ => true) A true) ≤
+        2 * Experiment.advantage
+            (kemIndCcaExperiment E sSS (hpkeBaseKemRed ks aead (fun _ _ => true) 16 A) false)
+            (kemIndCcaExperiment E sSS (hpkeBaseKemRed ks aead (fun _ _ => true) 16 A) true) +
+          2 * (1 : ℝ≥0) * ((6 : ℝ≥0)⁻¹) + 2 * ((3 / 32 : ℝ≥0) + (3 / 32 : ℝ≥0)) +
+          2 * Experiment.advantage
+            (kdfPrfExperiment ks sSS sKN
+              (hpkeBaseKdfRed EApprox ks aead (fun _ _ => true) 49 A) false)
+            (kdfPrfExperiment ks sSS sKN
+              (hpkeBaseKdfRed EApprox ks aead (fun _ _ => true) 49 A) true) +
+          Experiment.advantage
+            (aeadIndCcaExperiment aead sKN (fun _ _ => true)
+              (hpkeBaseAeadRed EApprox ks sKN aead 16 A) false)
+            (aeadIndCcaExperiment aead sKN (fun _ _ => true)
+              (hpkeBaseAeadRed EApprox ks sKN aead 16 A) true) := by
+  have hSk : CloseTo (PMF.uniformOfFintype (ZMod 7)ˣ) (ProbComp.eval (sampleUnitZMod 7 6))
+      ((3 / 32 : ℝ≥0) : ENNReal) := by
+    simpa only [show (((7 - 1 : ℕ) : ℝ≥0) / 2 ^ 6 : ℝ≥0) = (3 / 32 : ℝ≥0) by norm_num] using
+      closeTo_uniform_sampleUnitZMod 7 6
+  refine ⟨by norm_num, isPPTOn_toyDHKEMApprox_keyGen, ?_⟩
+  simpa only [Nat.cast_one] using
+    hpkeBase_indCca2_adv_le_of_closeTo toyDHKEM.toWordKEM
+      (dhkemApproxKEM toyDHKEM (sampleUnitZMod 7 6)) (dhkemToWordKEM_correct toyDHKEM (by decide))
+      (pure (List.replicate 16 false)) (pure (List.replicate 16 false, List.replicate 16 false))
+      (toySuite.toWordKeySchedule .modeBase) toySuite.toWordAEAD (fun _ _ => true) _
+      (q₁ := 1) (ssLen := 16) (knCap := 49) (pad := 16) (γ := (6 : ℝ≥0)⁻¹)
+      (δKey := 3 / 32) (δEnc := 3 / 32) rfl
+      (dhkemApproxKEM_keyGen_closeTo toyDHKEM hSk).symm
+      (fun keys _ => (dhkemApproxKEM_encaps_closeTo toyDHKEM hSk keys.1).symm)
+      (fun _ => ProbOracleComp.IsQueryBounded.query_bind_pure _ _)
+      (fun keys hkeys c => by
+        simpa [show ((7 : ℝ) - 1)⁻¹ = (((6 : ℝ≥0)⁻¹ : ℝ≥0) : ℝ) by norm_num] using
+          dhkemToWordKEM_encGuess_le toyDHKEM (by decide) keys hkeys c)
+      (fun sk c ss h => by
+        simpa [toyDHKEM] using (dhkemToWordKEM_decaps_length toyDHKEM sk c ss h).le)
+      (fun ss info => by
+        simpa [toySuite] using toWordKeySchedule_length_le toySuite .modeBase ss info)
+      (fun kn hkn => by supp_cases hkn; decide) toySuite_toWordAEAD_ptLen
+
+/-- Non-vacuity witness for chosen-sender `hpkeAuth_indCca2_adv_le` and
+`dhkemToWordAuthKEM_correctOn` on `toyDHKEM.toWordAuthKEM` over `ZMod 7` with distinct
+byte-aligned plaintexts and an adaptive Phase-1 decryption query. -/
 private example :
     let K := toyDHKEM.toWordAuthKEM
+    let vs := toyDHKEM.validWordSender
     let ks := toySuite.toWordKeySchedule .modeAuth
     let aead := toySuite.toWordAEAD
     let sampleSS : ProbComp (List Bool) := pure (List.replicate 16 false)
@@ -507,62 +670,47 @@ private example :
       pure (List.replicate 16 false, List.replicate 16 false)
     let m₀ : List Bool := List.replicate 8 false
     let m₁ : List Bool := true :: List.replicate 7 false
+    let pkS₁ : List Bool := bytesToBitsBE (toyDHKEM.pkOfSk 1)
+    let skS₁ : List Bool := encScalarZMod 7 1
     let A : HPKEAuthCCAAdv :=
-      { choose := fun pub => do
-          let _ ← ProbOracleComp.query ((), encHPKEAuthQuery ⟨pub.pkS, pub.pkR, [], [], []⟩)
-          return ⟨m₀, m₁, [], [], []⟩
+      { choose := fun pkR => do
+          let _ ← ProbOracleComp.query ((), encHPKEAuthQuery ⟨pkS₁, pkR, [], [], []⟩)
+          return ⟨pkS₁, skS₁, m₀, m₁, [], [], []⟩
         guess := fun _ _ _ => pure false }
-    (2 * (1 : ℝ≥0) * ((6 : ℝ≥0)⁻¹) < 1) ∧
-      Experiment.advantage (hpkeAuthIndCca2Experiment K ks aead (fun _ _ => true) A false)
-          (hpkeAuthIndCca2Experiment K ks aead (fun _ _ => true) A true) ≤
+    vs pkS₁ skS₁ = true ∧
+      Experiment.advantage (hpkeAuthIndCca2Experiment K vs ks aead (fun _ _ => true) A false)
+          (hpkeAuthIndCca2Experiment K vs ks aead (fun _ _ => true) A true) ≤
         2 * Experiment.advantage
-            (authKemInsiderCcaExperiment K sampleSS
-              (hpkeAuthKemRed ks aead (fun _ _ => true) 16 16 A) false)
-            (authKemInsiderCcaExperiment K sampleSS
-              (hpkeAuthKemRed ks aead (fun _ _ => true) 16 16 A) true) +
-          2 * (1 : ℝ≥0) * ((6 : ℝ≥0)⁻¹) +
+            (authKemInsiderCcaExperiment K vs sampleSS
+              (hpkeAuthKemRed ks aead (fun _ _ => true) 16 A) false)
+            (authKemInsiderCcaExperiment K vs sampleSS
+              (hpkeAuthKemRed ks aead (fun _ _ => true) 16 A) true) +
           2 * Experiment.advantage
             (kdfPrfExperiment ks sampleSS sampleKN
-              (hpkeBaseKdfRed K.toEffectiveKEM ks aead (fun _ _ => true) 49
-                (hpkeAuthToBaseAdv 16 A)) false)
+              (hpkeAuthKdfRed K vs ks aead (fun _ _ => true) 49 A) false)
             (kdfPrfExperiment ks sampleSS sampleKN
-              (hpkeBaseKdfRed K.toEffectiveKEM ks aead (fun _ _ => true) 49
-                (hpkeAuthToBaseAdv 16 A)) true) +
+              (hpkeAuthKdfRed K vs ks aead (fun _ _ => true) 49 A) true) +
           Experiment.advantage
             (aeadIndCcaExperiment aead sampleKN (fun _ _ => true)
-              (hpkeBaseAeadRed K.toEffectiveKEM ks sampleKN aead 16
-                (hpkeAuthToBaseAdv 16 A)) false)
+              (hpkeAuthAeadRed K vs ks sampleKN aead 16 A) false)
             (aeadIndCcaExperiment aead sampleKN (fun _ _ => true)
-              (hpkeBaseAeadRed K.toEffectiveKEM ks sampleKN aead 16
-                (hpkeAuthToBaseAdv 16 A)) true) := by
-  refine ⟨by norm_num, ?_⟩
-  have hEnc : ∀ kr ∈ (ProbComp.eval toyDHKEM.toWordAuthKEM.keyGen).support,
-      ∀ ksKey ∈ (ProbComp.eval toyDHKEM.toWordAuthKEM.keyGen).support, ∀ c,
-      Pr[(fun out => decide (out.1 = c)) <$> toyDHKEM.toWordAuthKEM.authEncap kr.1 ksKey.2] ≤
-        (((6 : ℝ≥0)⁻¹ : ℝ≥0) : ℝ) := by
-    intro kr hkr ksKey hks c
-    have h := dhkemToWordAuthKEM_encGuess_le toyDHKEM (by decide) kr hkr ksKey hks c
-    simpa [show ((7 : ℝ) - 1)⁻¹ = (((6 : ℝ≥0)⁻¹ : ℝ≥0) : ℝ) by norm_num] using h
-  simpa only [Nat.cast_one] using
-    hpkeAuth_indCca2_adv_le toyDHKEM.toWordAuthKEM (dhkemToWordAuthKEM_correct toyDHKEM (by decide))
-      (pure (List.replicate 16 false)) (pure (List.replicate 16 false, List.replicate 16 false))
-      (toySuite.toWordKeySchedule .modeAuth) toySuite.toWordAEAD (fun _ _ => true)
-      ⟨fun pub => do
-          let _ ← ProbOracleComp.query ((), encHPKEAuthQuery ⟨pub.pkS, pub.pkR, [], [], []⟩)
-          return ⟨List.replicate 8 false, true :: List.replicate 7 false, [], [], []⟩,
-        fun _ _ _ => pure false⟩
-      (q₁ := 1) (ssLen := 16) (knCap := 49) (pad := 16) (γ := (6 : ℝ≥0)⁻¹)
-      (fun pub => ProbOracleComp.IsQueryBounded.query_bind_pure _ _)
-      hEnc
-      (fun enc skR pkS ss h => by
-        simpa [toyDHKEM] using (dhkemToWordAuthKEM_decaps_length toyDHKEM enc skR pkS ss h).le)
-      (fun ss info => by
-        simpa [toySuite] using toWordKeySchedule_length_le toySuite .modeAuth ss info)
-      (fun kn hkn => by supp_cases hkn; decide)
-      toySuite_toWordAEAD_ptLen
+              (hpkeAuthAeadRed K vs ks sampleKN aead 16 A) true) := by
+  refine ⟨by simp [DHKEMParams.validWordSender], ?_⟩
+  exact hpkeAuth_indCca2_adv_le toyDHKEM.toWordAuthKEM toyDHKEM.validWordSender
+    (dhkemToWordAuthKEM_correctOn toyDHKEM (by decide))
+    (pure (List.replicate 16 false)) (pure (List.replicate 16 false, List.replicate 16 false))
+    (toySuite.toWordKeySchedule .modeAuth) toySuite.toWordAEAD (fun _ _ => true) _
+    (ssLen := 16) (knCap := 49) (pad := 16)
+    (fun enc skR pkS ss h => by
+      simpa [toyDHKEM] using (dhkemToWordAuthKEM_decaps_length toyDHKEM enc skR pkS ss h).le)
+    (fun ss info => by
+      simpa [toySuite] using toWordKeySchedule_length_le toySuite .modeAuth ss info)
+    (fun kn hkn => by supp_cases hkn; decide)
+    toySuite_toWordAEAD_ptLen
 
 /-- Non-vacuity witness for `hpkeAuth_senderAuth_adv_le` on `toyDHKEM.toWordAuthKEM` over `ZMod 7`
-with a byte-aligned plaintext. -/
+with a byte-aligned plaintext, exercising the split Outsider-Auth and Outsider-CCA hops and
+explicit `K.Correct` premise. -/
 private example :
     let K := toyDHKEM.toWordAuthKEM
     let ks := toySuite.toWordKeySchedule .modeAuth
@@ -579,21 +727,25 @@ private example :
             (authKemOutsiderAuthExperiment K sampleSS (hpkeAuthSenderKemRed ks aead 16 A) false)
             (authKemOutsiderAuthExperiment K sampleSS (hpkeAuthSenderKemRed ks aead 16 A) true) +
           Experiment.advantage
+            (authKemOutsiderCcaExperiment K sampleSS (hpkeAuthSenderCcaRed ks aead A) false)
+            (authKemOutsiderCcaExperiment K sampleSS (hpkeAuthSenderCcaRed ks aead A) true) +
+          Experiment.advantage
             (kdfPrfExperiment ks sampleSS sampleKN (hpkeAuthSenderKdfRedSame K aead 49 A) false)
             (kdfPrfExperiment ks sampleSS sampleKN (hpkeAuthSenderKdfRedSame K aead 49 A) true) +
           Experiment.advantage
             (kdfPrfExperiment ks sampleSS sampleKN
-              (hpkeAuthSenderKdfRedFresh K ks sampleSS aead 49 A) false)
+              (hpkeAuthSenderKdfRedFresh K ks aead 49 A) false)
             (kdfPrfExperiment ks sampleSS sampleKN
-              (hpkeAuthSenderKdfRedFresh K ks sampleSS aead 49 A) true) +
+              (hpkeAuthSenderKdfRedFresh K ks aead 49 A) true) +
           Experiment.succProbability
             (aeadIntCtxtExperiment aead sampleKN (hpkeAuthSenderAeadRedSame K A)) +
           Experiment.succProbability (aeadFreshIntCtxtExperiment aead sampleKN
             (hpkeAuthSenderAeadRedDiffInfo K sampleKN aead A)) +
           Experiment.succProbability (aeadFreshIntCtxtExperiment aead sampleKN
-            (hpkeAuthSenderAeadRedFreshEnc K ks sampleSS aead A)) := by
+            (hpkeAuthSenderAeadRedFreshEnc K ks aead A)) := by
   refine ⟨dhkemToWordAuthKEM_correct toyDHKEM (by decide), ?_⟩
   refine hpkeAuth_senderAuth_adv_le toyDHKEM.toWordAuthKEM
+    (dhkemToWordAuthKEM_correct toyDHKEM (by decide))
     (pure (List.replicate 16 false)) (pure (List.replicate 16 false, List.replicate 16 false))
     (toySuite.toWordKeySchedule .modeAuth) toySuite.toWordAEAD _ (ssLen := 16) (knCap := 49)
     (fun enc sk pk ss h => by

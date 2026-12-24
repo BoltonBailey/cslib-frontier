@@ -80,8 +80,6 @@ omits `config_id`, cipher suite, and `ServerHello`; and instantiating `ks` with
   `Cslib.Crypto.Protocols.Handshake.ECH.echGreaseAeadRed`,
   `Cslib.Crypto.Protocols.Handshake.ECH.echGreaseEncRed`: explicit GREASE ECH reductions to
   KEM-CCA, KDF-PRF, one-time AEAD `IND$-CPA`, and KEM encapsulation uniformity.
-* `Cslib.Crypto.Protocols.Handshake.ECH.dhkemApproxKEM`: approximate-sampler `DHKEM` wrapper
-  drawing scalars from an arbitrary `sampleSk : ProbComp (ZMod q)ˣ`.
 
 ## Main results
 
@@ -618,27 +616,6 @@ theorem dhkemToWordKEM_enc_eq_keyGen_pk {q : ℕ} [Fact q.Prime]
   subst hmk
   simp only [henc, pmf_norm]
 
-/-- Approximate-sampler variant of `DHKEMParams.toWordKEM` drawing recipient and ephemeral scalars
-from `sampleSk : ProbComp (ZMod q)ˣ` (e.g. `Cslib.Crypto.sampleUnitZMod q w`) instead of exact
-`ProbComp.uniform (ZMod q)ˣ`, enabling fair-coin realizability on arbitrary prime-order groups
-with `CloseTo` statistical-distance transfer. -/
-@[expose] noncomputable def dhkemApproxKEM {q : ℕ} [Fact q.Prime]
-    {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
-    (p : DHKEMParams q G) (sampleSk : ProbComp (ZMod q)ˣ) :
-    KEM (List Bool) (List Bool) (List Bool) (List Bool) where
-  keyGen := do
-    let sk ← sampleSk
-    return (bytesToBitsBE (p.pkOfSk sk), encScalarZMod q sk)
-  encaps pkBits := do
-    let skE ← sampleSk
-    match bitsToBytesBE? pkBits with
-    | none => return ([], [])
-    | some pkBytes =>
-      match p.encap pkBytes skE with
-      | some out => return (bytesToBitsBE out.enc, bytesToBitsBE out.sharedSecret)
-      | none => return ([], [])
-  decaps := p.toWordKEM.decaps
-
 /-- **Fixed-instance 3-term GREASE ECH outer-payload reduction lemma for RFC 9180 `DHKEM`**
 (inherits the fixed-instance scope and model boundaries of `ech_grease_adv_le`): when GREASE
 samples a fresh valid `DHKEM` public key (`Prod.fst <$> p.toWordKEM.keyGen`, RFC 9849 §6.2.1),
@@ -680,16 +657,6 @@ theorem ech_grease_dhkem_adv_le {q : ℕ} [Fact q.Prime]
           (aeadIndDollarExperiment aead sampleKN ctLen valid (echGreaseAeadRed EApprox A) true) +
       4 * δ := by
   intro E EApprox sampleGreaseEnc
-  have hKG : CloseTo (ProbComp.eval E.keyGen) (ProbComp.eval EApprox.keyGen) δ := by
-    simp only [E, EApprox, DHKEMParams.toWordKEM, dhkemApproxKEM, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure]
-    exact hSk.bind_left _
-  have hEnc : ∀ keys ∈ (ProbComp.eval EApprox.keyGen).support,
-      CloseTo (ProbComp.eval (E.encaps keys.1)) (ProbComp.eval (EApprox.encaps keys.1)) δ := by
-    intro keys _
-    simp only [E, EApprox, DHKEMParams.toWordKEM, dhkemApproxKEM, ProbComp.eval_bind,
-      ProbComp.eval_uniform]
-    exact hSk.bind_left _
   have hEncEq :
       ProbComp.eval
           (kemEncDistExperiment E sampleGreaseEnc (echGreaseEncRed ctLen valid A) false) =
@@ -698,7 +665,8 @@ theorem ech_grease_dhkem_adv_le {q : ℕ} [Fact q.Prime]
     simp only [kemEncDistExperiment, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind]
     peel_binds keys
     rw [dhkemToWordKEM_enc_eq_keyGen_pk p hg keys keys_mem]
-  have hmain := ech_grease_adv_le E EApprox hKG hEnc sampleSS sampleKN ks aead echInfoOf
+  have hmain := ech_grease_adv_le E EApprox (dhkemApproxKEM_keyGen_closeTo p hSk)
+    (fun keys _ => dhkemApproxKEM_encaps_closeTo p hSk keys.1) sampleSS sampleKN ks aead echInfoOf
     sampleGreaseEnc ctLen valid hKnCap hKnSupp A
   simp only [Experiment.advantage, hEncEq, Game.advantage_self, add_zero] at hmain
   exact hmain.trans_eq (by ring)

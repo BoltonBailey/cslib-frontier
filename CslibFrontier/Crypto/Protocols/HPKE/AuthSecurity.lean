@@ -10,13 +10,14 @@ module
 public import CslibFrontier.Crypto.Protocols.HPKE.BaseSecurity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option.Take
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
+import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -31,15 +32,20 @@ EUROCRYPT 2021, Sections 3 and 6, locator not verified): fixed-instance `NNReal`
 advantage / forgery bounds paired with direct strict-PPT / strict oracle-PPT reduction efficiency
 certificates:
 
-1. **Auth-mode Insider-`IND-CCA2` (`hpkeAuth_indCca2_adv_le`):** defines `AuthKEM`, embeds it
-   into `AuthKEM.toEffectiveKEM`, and reduces single-shot Insider-CCA2 (where the adversary
-   receives the sender secret key `skS` and queries `OpenAuth` under arbitrary `pkS'`) directly to
-   `hpkeBase_indCca2_adv_le`, certifying every adapter and reduction with `IsPPTOn`/`IsOraclePPTOn`.
-2. **Auth-mode Outsider Sender Authentication (`hpkeAuth_senderAuth_adv_le`):** bounds single-shot,
-   non-adaptive outsider ciphertext forgery probability (covering both `enc_f = enc*` and
-   `enc_f ≠ enc*`) by Auth-KEM Outsider-Auth, two KDF-PRF hops, one-time AEAD `INT-CTXT`, and
-   fresh-key AEAD `INT-CTXT`, with direct strict-PPT / oracle-PPT certificates for all six
-   reductions.
+1. **Auth-mode Insider-`IND-CCA2` (`hpkeAuth_indCca2_adv_le`):** defines `AuthKEM`,
+   `AuthKEM.CorrectOn`, and the two-stage chosen-sender Insider-CCA games
+   (`hpkeAuthIndCca2Experiment`, `authKemInsiderCcaExperiment`), where the challenger generates only
+   `(pkR, skR) ← K.keyGen` and the adversary adaptively chooses the challenge sender keypair
+   `(pkS*, skS*)` (satisfying `validSender`) after seeing `pkR` and querying `OpenAuth` /
+   `AuthDecap`, reducing single-shot Auth-mode Insider-`IND-CCA2` directly via game hops to
+   Auth-KEM Insider-CCA, KDF-PRF, and one-time AEAD-CCA.
+2. **Auth-mode Outsider Sender Authentication (`hpkeAuth_senderAuth_adv_le`):** given
+   `hCorr : K.Correct`, bounds single-shot, non-adaptive outsider ciphertext forgery probability
+   (covering both `enc_f = enc*` and `enc_f ≠ enc*`) by standard Auth-KEM Outsider-Auth (keeping
+   `ssChal = encOut.2` real in both worlds and randomizing only valid `enc' ≠ enc*` decapsulations),
+   Auth-KEM Outsider-CCA (randomizing `ssChal` while answering `enc' ≠ enc*` with real
+   `K.authDecap`), two KDF-PRF hops, one-time AEAD `INT-CTXT`, and two fresh-key AEAD `INT-CTXT`
+   terms (`enc_f = enc* ∧ info_f ≠ info*` and `enc_f ≠ enc*`).
 
 ## Scope and open follow-ups
 
@@ -55,23 +61,28 @@ registration are tracked in `#18314`.
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.HPKE.AuthKEM`, `Cslib.Crypto.Protocols.HPKE.AuthKEM.Correct`,
-  `Cslib.Crypto.Protocols.HPKE.AuthKEM.toEffectiveKEM`: word-level authenticated KEM and its
-  effective plain-KEM embedding.
-* `Cslib.Crypto.Protocols.HPKE.HPKEAuthPub`, `Cslib.Crypto.Protocols.HPKE.HPKEAuthQuery`,
-  `Cslib.Crypto.Protocols.HPKE.AuthKEMChallenge`, `Cslib.Crypto.Protocols.HPKE.HPKEAuthCCAAdv`,
+  `Cslib.Crypto.Protocols.HPKE.AuthKEM.CorrectOn`: word-level authenticated KEM and its honest and
+  admissible-sender correctness predicates.
+* `Cslib.Crypto.Protocols.HPKE.HPKEAuthQuery`, `Cslib.Crypto.Protocols.HPKE.HPKEAuthChoice`,
+  `Cslib.Crypto.Protocols.HPKE.AuthKEMInsiderChoice`,
+  `Cslib.Crypto.Protocols.HPKE.AuthKEMInsiderAdv`,
+  `Cslib.Crypto.Protocols.HPKE.HPKEAuthCCAAdv`,
   `Cslib.Crypto.Protocols.HPKE.hpkeAuthIndCca2Experiment`,
   `Cslib.Crypto.Protocols.HPKE.authKemInsiderCcaExperiment`,
-  `Cslib.Crypto.Protocols.HPKE.hpkeAuthToBaseAdv`, `Cslib.Crypto.Protocols.HPKE.hpkeAuthKemRed`:
-  Auth-mode Insider-CCA2 experiments and reductions.
+  `Cslib.Crypto.Protocols.HPKE.hpkeAuthKemRed`, `Cslib.Crypto.Protocols.HPKE.hpkeAuthKdfRed`,
+  `Cslib.Crypto.Protocols.HPKE.hpkeAuthAeadRed`:
+  chosen-sender Auth-mode Insider-CCA2 experiments and reductions.
 * `Cslib.Crypto.Protocols.HPKE.HPKEAuthSenderChoice`,
   `Cslib.Crypto.Protocols.HPKE.HPKEAuthSenderAdv`,
   `Cslib.Crypto.Protocols.HPKE.AuthKEMOutsiderChallenge`,
   `Cslib.Crypto.Protocols.HPKE.hpkeAuthSenderAuthExperiment`,
   `Cslib.Crypto.Protocols.HPKE.authKemOutsiderAuthExperiment`,
+  `Cslib.Crypto.Protocols.HPKE.authKemOutsiderCcaExperiment`,
   `Cslib.Crypto.Protocols.HPKE.AEADIntCtxtAdv`, `Cslib.Crypto.Protocols.HPKE.aeadIntCtxtExperiment`,
   `Cslib.Crypto.Protocols.HPKE.aeadFreshIntCtxtExperiment`:
   Auth-mode sender authentication benchmark security experiments.
 * `Cslib.Crypto.Protocols.HPKE.hpkeAuthSenderKemRed`,
+  `Cslib.Crypto.Protocols.HPKE.hpkeAuthSenderCcaRed`,
   `Cslib.Crypto.Protocols.HPKE.hpkeAuthSenderKdfRedSame`,
   `Cslib.Crypto.Protocols.HPKE.hpkeAuthSenderKdfRedFresh`,
   `Cslib.Crypto.Protocols.HPKE.hpkeAuthSenderAeadRedSame`,
@@ -80,20 +91,24 @@ registration are tracked in `#18314`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.HPKE.AuthKEM.toEffectiveKEM_correct`: correctness preservation.
 * `Cslib.Crypto.Protocols.HPKE.hpkeAuth_indCca2_adv_le`: intermediate concrete single-shot
-  Auth-mode Insider-`IND-CCA2` reduction bound.
+  chosen-sender Auth-mode Insider-`IND-CCA2` reduction bound.
 * `Cslib.Crypto.Protocols.HPKE.hpkeAuth_senderAuth_adv_le`: intermediate concrete single-shot,
   non-adaptive Auth-mode sender authentication (`INT-CTXT`) reduction bound.
-* `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeAuthKemRed`,
+* `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeAuthKemRed_choose`,
+  `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeAuthKemRed_guess`,
+  `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeAuthKdfRed`,
+  `Cslib.Crypto.Protocols.HPKE.isPPTOn_hpkeAuthAeadRed_choose`,
+  `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeAuthAeadRed_guess`,
   `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeAuthSenderKemRed`,
+  `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeAuthSenderCcaRed`,
   `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeAuthSenderKdfRedSame`,
   `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeAuthSenderKdfRedFresh`,
   `Cslib.Crypto.Protocols.HPKE.isPPTOn_hpkeAuthSenderAeadRedSame_choose`,
   `Cslib.Crypto.Protocols.HPKE.isPPTOn_hpkeAuthSenderAeadRedSame_forge`,
   `Cslib.Crypto.Protocols.HPKE.isPPTOn_hpkeAuthSenderAeadRedDiffInfo`,
-  `Cslib.Crypto.Protocols.HPKE.isPPTOn_hpkeAuthSenderAeadRedFreshEnc`: direct strict-PPT /
-  oracle-PPT certificates for every Auth-mode reduction.
+  `Cslib.Crypto.Protocols.HPKE.isPPTOn_hpkeAuthSenderAeadRedFreshEnc`: strict-PPT /
+  oracle-PPT certificates for Auth-mode reductions.
 
 ## References
 
@@ -128,27 +143,24 @@ structure AuthKEM where
   /-- Authenticated decapsulation `authDecap enc skR pkS → Option ss`. -/
   authDecap : List Bool → List Bool → List Bool → Option (List Bool)
 
-/-- Correctness of an `AuthKEM`: decapsulating any supported `authEncap kr.1 ks.2` output under
-`(kr.2, ks.1)` recovers the exact shared secret. -/
+/-- Honest-key correctness of an `AuthKEM`: decapsulating any supported `authEncap kr.1 ks.2`
+output under `(kr.2, ks.1)` recovers the exact shared secret. -/
 @[expose] def AuthKEM.Correct (K : AuthKEM) : Prop :=
   ∀ kr ∈ (ProbComp.eval K.keyGen).support,
     ∀ ks ∈ (ProbComp.eval K.keyGen).support,
       ∀ out ∈ (ProbComp.eval (K.authEncap kr.1 ks.2)).support,
         K.authDecap out.1 kr.2 ks.1 = some out.2
 
-/-- Public/insider key bundle `(pkR, pkS, skS)` given to an Auth-mode Insider-CCA2 adversary. -/
-structure HPKEAuthPub where
-  /-- Recipient public key `pkR`. -/
-  pkR : List Bool
-  /-- Honest sender public key `pkS`. -/
-  pkS : List Bool
-  /-- Honest sender secret key `skS` (corrupted / revealed in Insider-CCA2). -/
-  skS : List Bool
-  deriving DecidableEq
-
-/-- Framed bit-string encoding and total decoder of `HPKEAuthPub`. -/
-dec_structure encHPKEAuthPub decHPKEAuthPub : HPKEAuthPub where
-  pkR : Decoder.bits, pkS : Decoder.bits, skS : Decoder.bits
+/-- Sender-keypair correctness of an `AuthKEM` relative to an admissible sender-keypair predicate
+`validSender`: for every supported recipient keypair `kr` and every `(pkS, skS)` accepted by
+`validSender`, decapsulating any supported `authEncap kr.1 skS` output under `(kr.2, pkS)` recovers
+the exact shared secret. -/
+@[expose] def AuthKEM.CorrectOn (K : AuthKEM)
+    (validSender : List Bool → List Bool → Bool) : Prop :=
+  ∀ kr ∈ (ProbComp.eval K.keyGen).support,
+    ∀ pkS skS, validSender pkS skS = true →
+      ∀ out ∈ (ProbComp.eval (K.authEncap kr.1 skS)).support,
+        K.authDecap out.1 kr.2 pkS = some out.2
 
 /-- Decryption oracle query `(pkS, enc, info, aad, ct)` in Auth-mode HPKE `IND-CCA2`. -/
 structure HPKEAuthQuery where
@@ -169,90 +181,66 @@ dec_structure encHPKEAuthQuery decHPKEAuthQuery : HPKEAuthQuery where
   pkS : Decoder.bits, enc : Decoder.bits, info : Decoder.bits, aad : Decoder.bits,
   ct : Decoder.bits
 
-/-- Insider-CCA2 challenge bundle `(pkR, pkS, skS, enc*, ss_chal)` for an `AuthKEM`. -/
-structure AuthKEMChallenge where
-  /-- Recipient public key `pkR`. -/
-  pkR : List Bool
-  /-- Sender public key `pkS`. -/
+/-- Phase-1 choice output of an Auth-mode HPKE Insider-`IND-CCA2` adversary: adaptively chooses
+the challenge sender keypair `(pkS, skS)` alongside the challenge plaintexts, context, AAD, and
+saved Phase-2 state after seeing `pkR` and querying `OpenAuth`. -/
+structure HPKEAuthChoice where
+  /-- Adversary-chosen sender public key `pkS*`. -/
   pkS : List Bool
-  /-- Sender secret key `skS` (given to the insider adversary). -/
+  /-- Adversary-chosen sender secret key `skS*`. -/
   skS : List Bool
-  /-- Challenge encapsulation `enc*`. -/
-  enc : List Bool
-  /-- Real or random shared secret `ss_chal`. -/
-  ss : List Bool
+  /-- First challenge plaintext (`bit = false`). -/
+  msg₀ : List Bool
+  /-- Second challenge plaintext (`bit = true`). -/
+  msg₁ : List Bool
+  /-- Application context string `info`. -/
+  info : List Bool
+  /-- AEAD associated data `aad`. -/
+  aad : List Bool
+  /-- Saved adversary state passed from Phase 1 to Phase 2. -/
+  state : List Bool
   deriving DecidableEq
 
-/-- Framed bit-string encoding of `AuthKEMChallenge`. -/
-enc_structure encAuthKEMChallenge : AuthKEMChallenge where
-  pkR : encBits, pkS : encBits, skS : encBits, enc : encBits, ss : encBits
+/-- Framed bit-string encoding and total decoder of `HPKEAuthChoice`. -/
+dec_structure encHPKEAuthChoice decHPKEAuthChoice : HPKEAuthChoice where
+  pkS : Decoder.bits, skS : Decoder.bits, msg₀ : Decoder.bits, msg₁ : Decoder.bits,
+  info : Decoder.bits, aad : Decoder.bits, state : Decoder.bits
 
-/-- Two-stage Auth-mode Insider-CCA2 adversary for single-shot HPKE. -/
+/-- Phase-1 choice output of a two-stage Auth-KEM Insider-`IND-CCA` distinguisher: adaptively
+chooses the challenge sender keypair `(pkS, skS)` and saved Phase-2 state after seeing `pkR` and
+querying `AuthDecap`. -/
+structure AuthKEMInsiderChoice where
+  /-- Adversary-chosen sender public key `pkS*`. -/
+  pkS : List Bool
+  /-- Adversary-chosen sender secret key `skS*`. -/
+  skS : List Bool
+  /-- Saved distinguisher state passed from Phase 1 to Phase 2. -/
+  state : List Bool
+  deriving DecidableEq
+
+/-- Framed bit-string encoding of `AuthKEMInsiderChoice`. -/
+enc_structure encAuthKEMInsiderChoice : AuthKEMInsiderChoice where
+  pkS : encBits, skS : encBits, state : encBits
+
+/-- Two-stage Auth-mode Insider-`IND-CCA2` adversary for single-shot HPKE (Alwen et al.,
+EUROCRYPT 2021, §6.2, locator not verified): Phase 1 receives only `pkR`, queries `OpenAuth`
+under arbitrary `pkS'`, and adaptively emits `(pkS*, skS*, msg₀, msg₁, info, aad, state)`. -/
 structure HPKEAuthCCAAdv where
-  /-- Phase 1: given `(pkR, pkS, skS)`, query `OpenAuth` and emit `HPKEBaseChoice`. -/
-  choose : HPKEAuthPub → FunctionOracleComp Unit HPKEBaseChoice
+  /-- Phase 1: given recipient public key `pkR`, query `OpenAuth` and emit `HPKEAuthChoice`. -/
+  choose : List Bool → FunctionOracleComp Unit HPKEAuthChoice
   /-- Phase 2: given `(state, enc*, ct*)`, query `OpenAuth` (excluding the challenge) and guess. -/
   guess : List Bool → List Bool → List Bool → FunctionOracleComp Unit Bool
 
-/-- Embed an `AuthKEM` as a plain word-level `KEM` whose effective public key bundles
-`(pkR, pkS, skS)` and whose effective ciphertext bundles a canonically framed `(pkS', enc')`
-(rejecting non-canonically framed ciphertexts with `none`). -/
-@[expose] noncomputable def AuthKEM.toEffectiveKEM (K : AuthKEM) :
-    KEM (List Bool) (List Bool) (List Bool) (List Bool) where
-  keyGen := do
-    let kr ← K.keyGen
-    let ks ← K.keyGen
-    return (encHPKEAuthPub ⟨kr.1, ks.1, ks.2⟩, kr.2)
-  encaps pkEff :=
-    let pub := decHPKEAuthPub.decode pkEff
-    (fun p => (encProd encBits encBits (pub.pkS, p.1), p.2)) <$> K.authEncap pub.pkR pub.skS
-  decaps skR ctEff :=
-    let p := (Decoder.pair Decoder.bits Decoder.bits).decode ctEff
-    if encProd encBits encBits p == ctEff then K.authDecap p.2 skR p.1 else none
-
-/-- `AuthKEM.Correct` implies `K.toEffectiveKEM.Correct`. -/
-theorem AuthKEM.toEffectiveKEM_correct {K : AuthKEM} (hCorr : K.Correct) :
-    K.toEffectiveKEM.Correct := by
-  intro keys hkeys out hout
-  dsimp only [AuthKEM.toEffectiveKEM] at hkeys hout ⊢
-  supp_cases hkeys with ⟨kr, hkr, ks, hks, rfl⟩
-  simp only [decHPKEAuthPub.decode_enc] at hout
-  supp_cases hout with ⟨p, hp, rfl⟩
-  simp only [(Decoder.pair Decoder.bits Decoder.bits).decode_enc, beq_self_eq_true, ↓reduceIte]
-  exact hCorr kr hkr ks hks p hp
-
-/-- Strict-PPT certificate for `AuthKEM.toEffectiveKEM.keyGen`. -/
-theorem isPPTOn_toEffectiveKEM_keyGen (K : AuthKEM)
-    (hKeyGen : IsPPTOn encUnit (encProd encBits encBits) (fun _ => K.keyGen)) :
-    IsPPTOn encUnit (encProd encBits encBits) (fun _ => K.toEffectiveKEM.keyGen) := by
-  unfold AuthKEM.toEffectiveKEM
-  dsimp only
-  realize_ppt
-
-/-- Strict-PPT certificate for `AuthKEM.toEffectiveKEM.encaps`. -/
-theorem isPPTOn_toEffectiveKEM_encaps (K : AuthKEM)
-    (hEncap : IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
-      (fun p => K.authEncap p.1 p.2)) :
-    IsPPTOn encBits (encProd encBits encBits) K.toEffectiveKEM.encaps := by
-  unfold AuthKEM.toEffectiveKEM
-  dsimp only
-  realize_ppt
-
-/-- Polynomial-time certificate for `AuthKEM.toEffectiveKEM.decaps`. -/
-theorem toEffectiveKEM_decaps_polyTime (K : AuthKEM)
-    (hDecap : ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × List Bool => K.authDecap p.1.1 p.1.2 p.2)
-      (encProd (encProd encBits encBits) encBits) (encSilentOption encBits)) :
-    ComputableInPolyTime (fun p : List Bool × List Bool => K.toEffectiveKEM.decaps p.1 p.2)
-      (encProd encBits encBits) (encSilentOption encBits) := by
-  have hReenc : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        encProd encBits encBits ((Decoder.pair Decoder.bits Decoder.bits).decode p.2))
-      (encProd encBits encBits) encBits := by
-    realize_ppt
-  unfold AuthKEM.toEffectiveKEM
-  dsimp only
-  realize_ppt
+/-- Two-stage Auth-KEM Insider-`IND-CCA` distinguisher (Alwen et al., EUROCRYPT 2021, §3.2,
+locator not verified): Phase 1 receives only `pkR`, queries `AuthDecap(·, skR, ·)`, and outputs
+`(pkS*, skS*, state)`; Phase 2 receives `(state, enc*, ss_chal)`, queries `AuthDecap(·, skR, ·)`
+(excluding `(pkS*, enc*)`), and outputs a guess bit. -/
+structure AuthKEMInsiderAdv where
+  /-- Phase 1: given recipient public key `pkR`, query `AuthDecap` and choose `(pkS*, skS*, st)`. -/
+  choose : List Bool → FunctionOracleComp Unit AuthKEMInsiderChoice
+  /-- Phase 2: given `(state, enc*, ss_chal)`, query `AuthDecap` (excluding `(pkS*, enc*)`) and
+  guess. -/
+  guess : List Bool → List Bool → List Bool → FunctionOracleComp Unit Bool
 
 /-- Word-level Auth-mode `OpenAuth` evaluation on an unpacked query. -/
 @[expose] def hpkeAuthOpenFn (K : AuthKEM)
@@ -282,107 +270,617 @@ challenge tuple `(pkS*, enc*, info*, aad*, ct*)`. -/
   else encSilentOption encBits (hpkeAuthOpenFn K ks aead skR q)
 
 /-- **Auth-mode HPKE Insider-`IND-CCA2` experiment** (Alwen et al., EUROCRYPT 2021, §6.2, locator
-not verified): the adversary receives `(pkR, pkS, skS)` (insider corruption of the sender key),
-queries `OpenAuth` under arbitrary `pkS'`, receives `(enc*, ct*)` authenticated from `skS`, and
-guesses `bit` without querying `(pkS, enc*, info*, aad*, ct*)`. -/
+not verified): the challenger generates only `(pkR, skR) ← K.keyGen`; Phase 1 receives `pkR`,
+queries `OpenAuth` under arbitrary `pkS'`, and adaptively chooses the challenge sender keypair
+`(pkS*, skS*)` (admissible under `validSender`) together with `(msg₀, msg₁, info, aad, state)`.
+The challenger encapsulates under `K.authEncap kr.1 choice.skS`, seals `if bit then msg₁ else msg₀`,
+and runs Phase 2 excluding `(choice.pkS, enc*, info*, aad*, ct*)`. -/
 @[expose] noncomputable def hpkeAuthIndCca2Experiment (K : AuthKEM)
+    (validSender : List Bool → List Bool → Bool)
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (valid : List Bool → List Bool → Bool) (A : HPKEAuthCCAAdv) (bit : Bool) : Experiment := do
   let kr ← K.keyGen
-  let ksKey ← K.keyGen
-  let choice ← (A.choose ⟨kr.1, ksKey.1, ksKey.2⟩).run fun req =>
+  let choice ← (A.choose kr.1).run fun req =>
     pure (hpkeAuthPhase1Oracle K ks aead kr.2 req)
-  if valid choice.msg₀ choice.msg₁ then
-    let encOut ← K.authEncap kr.1 ksKey.2
+  if validSender choice.pkS choice.skS && valid choice.msg₀ choice.msg₁ then
+    let encOut ← K.authEncap kr.1 choice.skS
     let kn := ks encOut.2 choice.info
     let ctStar := aead.encrypt kn.1 (if bit then choice.msg₁ else choice.msg₀) choice.aad kn.2
     (A.guess choice.state encOut.1 ctStar).run fun req =>
-      pure (hpkeAuthPhase2Oracle K ks aead kr.2 ksKey.1 encOut.1 choice.info choice.aad ctStar req)
+      pure (hpkeAuthPhase2Oracle K ks aead kr.2 choice.pkS encOut.1 choice.info choice.aad ctStar
+        req)
   else
     return false
 
-/-- **Auth-KEM Insider-`IND-CCA` benchmark security game** (not a reduction; Alwen et al.,
-EUROCRYPT 2021, §3.2, locator not verified): reveals `(pkR, pkS, skS, enc*, ss_chal)` and provides
-an `AuthDecap` oracle answering canonically framed `encProd encBits encBits (pkS', enc')` while
-rejecting `(pkS, enc*)` and non-canonically framed queries. -/
-@[expose] noncomputable def authKemInsiderCcaExperiment
-    (K : AuthKEM) (sampleSS : ProbComp (List Bool))
-    (D : AuthKEMChallenge → FunctionOracleComp Unit Bool) (bit : Bool) : Experiment := do
+/-- **Two-stage Auth-KEM Insider-`IND-CCA` benchmark security game** (not a reduction; Alwen et al.,
+EUROCRYPT 2021, §3.2, locator not verified): generates only `(pkR, skR) ← K.keyGen`; Phase 1 gives
+`pkR` and full `AuthDecap(·, skR, ·)` access on canonically framed `(pkS', enc')` so `D.choose`
+adaptively outputs `(pkS*, skS*, state)`. If `validSender pkS* skS*`, the challenger runs
+`encOut ← K.authEncap kr.1 skS*`, sets `ssChal ← if bit then sampleSS else pure encOut.2`, and runs
+`D.guess state encOut.1 ssChal` against `AuthDecap` forbidding `(pkS*, encOut.1)` and non-canonical
+framings. -/
+@[expose] noncomputable def authKemInsiderCcaExperiment (K : AuthKEM)
+    (validSender : List Bool → List Bool → Bool)
+    (sampleSS : ProbComp (List Bool))
+    (D : AuthKEMInsiderAdv) (bit : Bool) : Experiment := do
   let kr ← K.keyGen
-  let ksKey ← K.keyGen
-  let encOut ← K.authEncap kr.1 ksKey.2
-  let ssChal ← if bit then sampleSS else pure encOut.2
-  (D ⟨kr.1, ksKey.1, ksKey.2, encOut.1, ssChal⟩).run fun req =>
+  let dChoice ← (D.choose kr.1).run fun req =>
     let p := (Decoder.pair Decoder.bits Decoder.bits).decode req.2
-    if p == (ksKey.1, encOut.1) || encProd encBits encBits p != req.2 then pure []
+    if encProd encBits encBits p != req.2 then pure []
     else pure (encSilentOption encBits (K.authDecap p.2 kr.2 p.1))
+  if validSender dChoice.pkS dChoice.skS then
+    let encOut ← K.authEncap kr.1 dChoice.skS
+    let ssChal ← if bit then sampleSS else pure encOut.2
+    (D.guess dChoice.state encOut.1 ssChal).run fun req =>
+      let p := (Decoder.pair Decoder.bits Decoder.bits).decode req.2
+      if p == (dChoice.pkS, encOut.1) || encProd encBits encBits p != req.2 then pure []
+      else pure (encSilentOption encBits (K.authDecap p.2 kr.2 p.1))
+  else
+    return false
 
-/-- Query-forwarding adapter translating an `HPKEAuthQuery` word into an effective `HPKEBaseQuery`
-word on `K.toEffectiveKEM`, capping decryption replies at `q.ct.length + pad + 1` bits. -/
-private def authQueryForwardHandler (pad : ℕ) (req : Unit × List Bool) :
-    FunctionOracleComp Unit (List Bool) :=
+/-! #### Explicit Insider-`IND-CCA2` reductions and direct game-hop proof -/
+
+/-- Phase-1 `OpenAuth` handler forwarding `(q.pkS, q.enc)` to the external `AuthDecap` oracle
+(capped at `ssLen + 1` bits). -/
+private def authKemRedPhase1Handler
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (ssLen : ℕ) (req : Unit × List Bool) : FunctionOracleComp Unit (List Bool) := do
   let q := decHPKEAuthQuery.decode req.2
-  List.take (q.ct.length + pad + 1) <$>
-    ProbOracleComp.query
-      ((), encHPKEBaseQuery ⟨encProd encBits encBits (q.pkS, q.enc), q.info, q.aad, q.ct⟩)
+  let raw ← List.take (ssLen + 1) <$>
+    ProbOracleComp.query ((), encProd encBits encBits (q.pkS, q.enc))
+  match (Decoder.option Decoder.bits).decode raw with
+  | none => pure []
+  | some ss =>
+    let kn := ks ss q.info
+    pure (encSilentOption encBits (aead.decrypt kn.1 q.ct q.aad kn.2))
 
-/-- Adapt an Auth-mode `HPKEAuthCCAAdv` to a Base-mode `HPKEBaseCCAAdv` playing against
-`K.toEffectiveKEM` with reply-capped query forwarding. -/
-noncomputable def hpkeAuthToBaseAdv (pad : ℕ) (A : HPKEAuthCCAAdv) : HPKEBaseCCAAdv where
-  choose pkEff :=
-    ProbOracleComp.simulate (authQueryForwardHandler pad) (A.choose (decHPKEAuthPub.decode pkEff))
-  guess state ctEff ctStar :=
-    ProbOracleComp.simulate (authQueryForwardHandler pad)
-      (A.guess state ((Decoder.pair Decoder.bits Decoder.bits).decode ctEff).2 ctStar)
+/-- Phase-2 `OpenAuth` handler rejecting `forbid`, substituting `ssChal` when
+`(q.pkS, q.enc) == (pkSStar, encStar)`, and forwarding all other queries to `AuthDecap`. -/
+private def authKemRedPhase2Handler
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (ssLen : ℕ) (pkSStar encStar ssChal : List Bool) (forbid : HPKEAuthQuery)
+    (req : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
+  let q := decHPKEAuthQuery.decode req.2
+  if q == forbid then pure []
+  else if q.pkS == pkSStar && q.enc == encStar then
+    let kn := ks ssChal q.info
+    pure (encSilentOption encBits (aead.decrypt kn.1 q.ct q.aad kn.2))
+  else
+    authKemRedPhase1Handler ks aead ssLen req
 
-/-- Strict oracle-PPT certificate for `(hpkeAuthToBaseAdv pad A).choose`. -/
-theorem isOraclePPTOn_hpkeAuthToBaseAdv_choose (pad : ℕ) (A : HPKEAuthCCAAdv)
-    (hChoose : IsOraclePPTOn encHPKEAuthPub encHPKEBaseChoice A.choose) :
-    IsOraclePPTOn encBits encHPKEBaseChoice (hpkeAuthToBaseAdv pad A).choose := by
-  have hHandler : IsOraclePPTOn (encStatelessHandlerCall encBits encUnit) encBits
-      (fun p : List Bool × (Unit × List Bool) => authQueryForwardHandler pad p.2) := by
-    dsimp only [encStatelessHandlerCall]
-    unfold authQueryForwardHandler
-    realize_ppt
-  unfold hpkeAuthToBaseAdv
-  dsimp only
-  exact hChoose.isOraclePPTOn_simulate (operationEncoding := encUnit)
-    (prepare := decHPKEAuthPub.decode) (by realize_ppt) hHandler
-
-/-- Strict oracle-PPT certificate for `(hpkeAuthToBaseAdv pad A).guess`. -/
-theorem isOraclePPTOn_hpkeAuthToBaseAdv_guess (pad : ℕ) (A : HPKEAuthCCAAdv)
-    (hGuess : IsOraclePPTOn encTripleBits encBool (fun p => A.guess p.1 p.2.1 p.2.2)) :
-    IsOraclePPTOn encTripleBits encBool
-      (fun p => (hpkeAuthToBaseAdv pad A).guess p.1 p.2.1 p.2.2) := by
-  have hHandler : IsOraclePPTOn (encStatelessHandlerCall encTripleBits encUnit) encBits
-      (fun p : (List Bool × List Bool × List Bool) × (Unit × List Bool) =>
-        authQueryForwardHandler pad p.2) := by
-    dsimp only [encStatelessHandlerCall]
-    unfold authQueryForwardHandler
-    realize_ppt
-  unfold hpkeAuthToBaseAdv
-  dsimp only
-  exact hGuess.isOraclePPTOn_simulate (operationEncoding := encUnit)
-    (prepare := fun p : List Bool × List Bool × List Bool =>
-      (p.1, ((Decoder.pair Decoder.bits Decoder.bits).decode p.2.1).2, p.2.2))
-    (by realize_ppt) hHandler
-
-/-- **Explicit Auth-mode Insider-`IND-CCA` Auth-KEM reduction**: adapts `hpkeBaseKemRed` to
-`authKemInsiderCcaExperiment`. -/
+/-- **Explicit two-stage Auth-mode Insider-`IND-CCA` Auth-KEM reduction**: forwards Phase 1 to the
+unrestricted Phase-1 `AuthDecap` oracle to obtain the adversary-chosen `(pkS*, skS*)`, then flips a
+hidden challenge bit `b`, seals `m_b` with `ssChal`, simulates Phase 2 substituting `ssChal` on
+`(pkS*, enc*)`, and outputs `guess ^^ b`. -/
 noncomputable def hpkeAuthKemRed
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (valid : List Bool → List Bool → Bool) (ssLen pad : ℕ) (A : HPKEAuthCCAAdv)
-    (ch : AuthKEMChallenge) : FunctionOracleComp Unit Bool :=
-  hpkeBaseKemRed ks aead valid ssLen (hpkeAuthToBaseAdv pad A)
-    ⟨encHPKEAuthPub ⟨ch.pkR, ch.pkS, ch.skS⟩, encProd encBits encBits (ch.pkS, ch.enc), ch.ss⟩
+    (valid : List Bool → List Bool → Bool) (ssLen : ℕ) (A : HPKEAuthCCAAdv) :
+    AuthKEMInsiderAdv where
+  choose pkR := do
+    let choice ← OracleComp.interpret
+      (OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n))
+        (authKemRedPhase1Handler ks aead ssLen))
+      (A.choose pkR)
+    return ⟨choice.pkS, choice.skS, encHPKEAuthChoice choice⟩
+  guess state encStar ssChal := do
+    let choice := decHPKEAuthChoice.decode state
+    let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
+    let g ←
+      if valid choice.msg₀ choice.msg₁ then
+        let kn := ks ssChal choice.info
+        let ctStar := aead.encrypt kn.1 (if b then choice.msg₁ else choice.msg₀) choice.aad kn.2
+        OracleComp.interpret
+          (OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n))
+            (authKemRedPhase2Handler ks aead ssLen choice.pkS encStar ssChal
+              ⟨choice.pkS, encStar, choice.info, choice.aad, ctStar⟩))
+          (A.guess choice.state encStar ctStar)
+      else
+        pure false
+    return g ^^ b
 
-/-- Strict oracle-PPT certificate for `hpkeAuthKemRed`. -/
-theorem isOraclePPTOn_hpkeAuthKemRed
+/-- Auth-mode Phase-2 query-routing specification. -/
+private abbrev authPhase2Spec (K : AuthKEM)
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (valid : List Bool → List Bool → Bool) (ssLen pad : ℕ) (A : HPKEAuthCCAAdv)
+    (skR pkSStar encStar infoStar aadStar ctStar : List Bool) : HPKEPhase2Spec where
+  forbidP req := decHPKEAuthQuery.decode req.2 == ⟨pkSStar, encStar, infoStar, aadStar, ctStar⟩
+  matchP req :=
+    (decHPKEAuthQuery.decode req.2).pkS == pkSStar &&
+      (decHPKEAuthQuery.decode req.2).enc == encStar
+  infoOf req := (decHPKEAuthQuery.decode req.2).info
+  aadOf req := (decHPKEAuthQuery.decode req.2).aad
+  ctOf req := (decHPKEAuthQuery.decode req.2).ct
+  fallbackOf req :=
+    encSilentOption encBits (hpkeAuthOpenFn K ks aead skR (decHPKEAuthQuery.decode req.2))
+
+/-- Stateless Phase-2 KDF-PRF handler for Auth-mode Insider-`IND-CCA2`. -/
+private def authKdfRedPhase2Handler (K : AuthKEM)
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (knCap : ℕ) (skR pkSStar encStar infoStar aadStar ctStar : List Bool)
+    (req : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
+  hpkePhase2KdfHandler aead knCap
+    (authPhase2Spec K ks aead skR pkSStar encStar infoStar aadStar ctStar) req
+
+/-- **Explicit Auth-mode Insider-`IND-CCA2` KDF `PRF` reduction** (hidden-bit XOR distinguisher):
+samples `(pkR, skR) ← K.keyGen`, simulates Phase 1 locally, checks `validSender` and `valid`, runs
+`K.authEncap kr.1 choice.skS`, queries the KDF-PRF oracle at `choice.info` and on every Phase-2
+query with `(q.pkS, q.enc) = (choice.pkS, enc*)`, and outputs `guess ^^ b`. -/
+noncomputable def hpkeAuthKdfRed (K : AuthKEM)
+    (validSender : List Bool → List Bool → Bool)
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (valid : List Bool → List Bool → Bool) (knCap : ℕ) (A : HPKEAuthCCAAdv) :
+    FunctionOracleComp Unit Bool := do
+  let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
+  let kr ← ProbOracleComp.sample K.keyGen
+  let choice ← ProbOracleComp.sample ((A.choose kr.1).run fun req =>
+    pure (hpkeAuthPhase1Oracle K ks aead kr.2 req))
+  let g ←
+    if validSender choice.pkS choice.skS && valid choice.msg₀ choice.msg₁ then do
+      let encOut ← ProbOracleComp.sample (K.authEncap kr.1 choice.skS)
+      let rawStar ← List.take knCap <$> ProbOracleComp.query ((), choice.info)
+      let knStar := (Decoder.pair Decoder.bits Decoder.bits).decode rawStar
+      let ctStar := aead.encrypt knStar.1 (if b then choice.msg₁ else choice.msg₀)
+        choice.aad knStar.2
+      OracleComp.interpret
+        (OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n))
+          (authKdfRedPhase2Handler K ks aead knCap kr.2 choice.pkS encOut.1 choice.info choice.aad
+            ctStar))
+        (A.guess choice.state encOut.1 ctStar)
+    else
+      pure false
+  return g ^^ b
+
+/-- Saved state carried between `hpkeAuthAeadRed.choose` and `hpkeAuthAeadRed.guess`. -/
+private structure AuthAeadRedState where
+  senderOk : Bool
+  skR : List Bool
+  pkS : List Bool
+  encStar : List Bool
+  infoStar : List Bool
+  aadStar : List Bool
+  advState : List Bool
+  deriving DecidableEq
+
+private dec_structure encAuthAeadRedState decAuthAeadRedState : AuthAeadRedState where
+  senderOk : Decoder.bool, skR : Decoder.bits, pkS : Decoder.bits, encStar : Decoder.bits,
+  infoStar : Decoder.bits, aadStar : Decoder.bits, advState : Decoder.bits
+
+/-- Stateful Phase-2 handler of `hpkeAuthAeadRed`: answers `(pkS', enc') ≠ (pkS*, enc*)` locally,
+forwards `(pkS*, enc*, info*)` queries to the external AEAD decryption oracle (capped at
+`ct.length + pad + 1` bits), and lazily samples `(k', n') ← sampleKN` on
+`(pkS*, enc*, info' ≠ info*)`. -/
+private noncomputable def authAeadRedPhase2Handler (K : AuthKEM)
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (sampleKN : ProbComp (List Bool × List Bool))
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (pad : ℕ) (st : AuthAeadRedState) (ctStar : List Bool)
+    (req : Unit × List Bool) (cache : List (List Bool × List Bool)) :
+    FunctionOracleComp Unit (List Bool × List (List Bool × List Bool)) :=
+  hpkePhase2AeadHandler sampleKN aead pad st.infoStar
+    (authPhase2Spec K ks aead st.skR st.pkS st.encStar st.infoStar st.aadStar ctStar) req cache
+
+/-- **Explicit Auth-mode Insider-`IND-CCA2` AEAD `IND-CCA2` reduction**: generates `kr ← K.keyGen`,
+runs Phase 1 locally, checks `validSender`, encapsulates under `choice.skS` when admissible, and
+simulates Phase 2 using the AEAD decryption oracle on `(pkS*, enc*, info*)` and a local lazy
+sampler on `(pkS*, enc*, info' ≠ info*)`. -/
+noncomputable def hpkeAuthAeadRed (K : AuthKEM)
+    (validSender : List Bool → List Bool → Bool)
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (sampleKN : ProbComp (List Bool × List Bool))
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (pad : ℕ) (A : HPKEAuthCCAAdv) : AEADCCAAdv where
+  choose := do
+    let kr ← K.keyGen
+    let choice ← (A.choose kr.1).run fun req =>
+      pure (hpkeAuthPhase1Oracle K ks aead kr.2 req)
+    if validSender choice.pkS choice.skS then
+      let encOut ← K.authEncap kr.1 choice.skS
+      return ⟨choice.msg₀, choice.msg₁, choice.aad,
+        encAuthAeadRedState ⟨true, kr.2, choice.pkS, encOut.1, choice.info, choice.aad,
+          choice.state⟩⟩
+    else
+      return ⟨choice.msg₀, choice.msg₁, choice.aad,
+        encAuthAeadRedState ⟨false, [], [], [], [], [], []⟩⟩
+  guess state ctStar := do
+    let st := decAuthAeadRedState.decode state
+    if st.senderOk then
+      let res ← (OracleComp.interpret
+        (OracleComp.sumHandler (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
+          (authAeadRedPhase2Handler K ks sampleKN aead pad st ctStar))
+        (A.guess st.advState st.encStar ctStar)).run []
+      return res.1
+    else
+      return false
+
+/-- Shared Phase-1 sampler `(kr, choice)` for chosen-sender Insider-`IND-CCA2`. -/
+private noncomputable def authPhase1Sample (K : AuthKEM)
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (A : HPKEAuthCCAAdv) : ProbComp ((List Bool × List Bool) × HPKEAuthChoice) := do
+  let kr ← K.keyGen
+  let choice ← (A.choose kr.1).run fun req => pure (hpkeAuthPhase1Oracle K ks aead kr.2 req)
+  return (kr, choice)
+
+/-- Shared post-`validSender` continuation for chosen-sender Insider-`IND-CCA2`: real `OpenAuth`
+when `useRand = false` and fresh `ssRand` on `(choice.pkS, enc*)` when `useRand = true`. -/
+private noncomputable def authPostValid (K : AuthKEM) (sampleSS : ProbComp (List Bool))
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (valid : List Bool → List Bool → Bool) (A : HPKEAuthCCAAdv)
+    (kr : List Bool × List Bool) (choice : HPKEAuthChoice) (useRand b : Bool) : Experiment :=
+  if valid choice.msg₀ choice.msg₁ then do
+    let encOut ← K.authEncap kr.1 choice.skS
+    let ss ← if useRand then sampleSS else pure encOut.2
+    let kn := ks ss choice.info
+    let ctStar := aead.encrypt kn.1 (if b then choice.msg₁ else choice.msg₀) choice.aad kn.2
+    (A.guess choice.state encOut.1 ctStar).run fun req =>
+      if useRand then
+        let q := decHPKEAuthQuery.decode req.2
+        if q == ⟨choice.pkS, encOut.1, choice.info, choice.aad, ctStar⟩ then pure []
+        else if q.pkS == choice.pkS && q.enc == encOut.1 then
+          let knQ := ks ss q.info
+          pure (encSilentOption encBits (aead.decrypt knQ.1 q.ct q.aad knQ.2))
+        else pure (encSilentOption encBits (hpkeAuthOpenFn K ks aead kr.2 q))
+      else
+        pure (hpkeAuthPhase2Oracle K ks aead kr.2 choice.pkS encOut.1 choice.info choice.aad ctStar
+          req)
+  else return false
+
+/-- Hybrid 1 for chosen-sender Insider-`IND-CCA2`: Phase 1 uses real `OpenAuth`, while the
+challenge and all Phase-2 queries with `(q.pkS, q.enc) = (choice.pkS, enc*)` use fresh `ssRand`. -/
+private noncomputable def authHybrid1 (K : AuthKEM)
+    (validSender : List Bool → List Bool → Bool)
+    (sampleSS : ProbComp (List Bool))
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (valid : List Bool → List Bool → Bool) (A : HPKEAuthCCAAdv) (b : Bool) : Experiment := do
+  let x ← authPhase1Sample K ks aead A
+  if validSender x.2.pkS x.2.skS then
+    authPostValid K sampleSS ks aead valid A x.1 x.2 true b
+  else
+    return false
+
+private theorem authKemRedPhase1Handler_eval_eq (K : AuthKEM)
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    {ssLen : ℕ} (hSSLen : ∀ enc skR pkS ss, K.authDecap enc skR pkS = some ss → ss.length ≤ ssLen)
+    (skR : List Bool) (req : Unit × List Bool) :
+    OracleComp.evalWith
+      (OracleComp.sumHandler ProbComp.unifOracle
+        (fun r : Unit × List Bool =>
+          let p := (Decoder.pair Decoder.bits Decoder.bits).decode r.2
+          if encProd encBits encBits p != r.2 then PMF.pure []
+          else PMF.pure (encSilentOption encBits (K.authDecap p.2 skR p.1))))
+      (authKemRedPhase1Handler ks aead ssLen req) =
+    PMF.pure (hpkeAuthPhase1Oracle K ks aead skR req) := by
+  dsimp only [authKemRedPhase1Handler, hpkeAuthPhase1Oracle, hpkeAuthOpenFn]
+  set q := decHPKEAuthQuery.decode req.2
+  simp only [runWith_norm, pmf_norm, (Decoder.pair Decoder.bits Decoder.bits).decode_enc,
+    bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+    take_encSilentOption_of_le encBits (hSSLen q.enc skR q.pkS),
+    (Decoder.option Decoder.bits).decode_enc]
+  cases hdec : K.authDecap q.enc skR q.pkS <;> simp [OracleComp.evalWith_pure]
+
+private theorem authKemRedPhase2Handler_eval_eq (K : AuthKEM)
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    {ssLen : ℕ} (hSSLen : ∀ enc skR pkS ss, K.authDecap enc skR pkS = some ss → ss.length ≤ ssLen)
+    (skR pkSStar encStar ssChal : List Bool) (forbid : HPKEAuthQuery) (req : Unit × List Bool) :
+    OracleComp.evalWith
+      (OracleComp.sumHandler ProbComp.unifOracle
+        (fun r : Unit × List Bool =>
+          let p := (Decoder.pair Decoder.bits Decoder.bits).decode r.2
+          if p == (pkSStar, encStar) || encProd encBits encBits p != r.2 then PMF.pure []
+          else PMF.pure (encSilentOption encBits (K.authDecap p.2 skR p.1))))
+      (authKemRedPhase2Handler ks aead ssLen pkSStar encStar ssChal forbid req) =
+    PMF.pure
+      (let q := decHPKEAuthQuery.decode req.2
+       if q == forbid then []
+       else if q.pkS == pkSStar && q.enc == encStar then
+         let kn := ks ssChal q.info
+         encSilentOption encBits (aead.decrypt kn.1 q.ct q.aad kn.2)
+       else
+         encSilentOption encBits (hpkeAuthOpenFn K ks aead skR q)) := by
+  dsimp only [authKemRedPhase2Handler, authKemRedPhase1Handler]
+  split_ifs with h1 h2
+  · simp [OracleComp.evalWith_pure]
+  · simp [OracleComp.evalWith_pure]
+  · have hpair : (((decHPKEAuthQuery.decode req.2).pkS, (decHPKEAuthQuery.decode req.2).enc) ==
+        (pkSStar, encStar)) = false :=
+      beq_eq_false_iff_ne.mpr fun h => h2 (by cases h; simp)
+    simp only [runWith_norm, pmf_norm, (Decoder.pair Decoder.bits Decoder.bits).decode_enc,
+      hpair, bne_self_eq_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte,
+      take_encSilentOption_of_le encBits (hSSLen _ skR _),
+      (Decoder.option Decoder.bits).decode_enc]
+    cases hdec : K.authDecap (decHPKEAuthQuery.decode req.2).enc skR
+        (decHPKEAuthQuery.decode req.2).pkS <;>
+      simp [hpkeAuthOpenFn, hdec, OracleComp.evalWith_pure]
+
+private theorem eval_authKemInsiderCcaExp (K : AuthKEM)
+    (validSender : List Bool → List Bool → Bool) (hCorr : K.CorrectOn validSender)
+    (sampleSS : ProbComp (List Bool))
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (valid : List Bool → List Bool → Bool) {ssLen : ℕ}
+    (hSSLen : ∀ enc skR pkS ss, K.authDecap enc skR pkS = some ss → ss.length ≤ ssLen)
+    (A : HPKEAuthCCAAdv) (bit : Bool) :
+    ProbComp.eval (authKemInsiderCcaExperiment K validSender sampleSS
+        (hpkeAuthKemRed ks aead valid ssLen A) bit) =
+      (ProbComp.eval (authPhase1Sample K ks aead A)).bind fun x =>
+        if validSender x.2.pkS x.2.skS then
+          (PMF.uniformOfFintype Bool).bind fun b =>
+            (ProbComp.eval (authPostValid K sampleSS ks aead valid A x.1 x.2 bit b)).map (· ^^ b)
+        else PMF.pure false := by
+  simp only [authKemInsiderCcaExperiment, hpkeAuthKemRed, authPhase1Sample, authPostValid,
+    decHPKEAuthChoice.decode_enc, ProbComp.eval_uniform, apply_ite (OracleComp.evalWith _),
+    apply_ite ProbComp.eval, runWith_norm, pmf_norm]
+  refine PMF.bind_congr_on_support _ _ _ fun kr hkr => ?_
+  rw [show _ = fun req => PMF.pure (hpkeAuthPhase1Oracle K ks aead kr.2 req) from
+    funext (authKemRedPhase1Handler_eval_eq K ks aead hSSLen kr.2)]
+  refine congrArg (PMF.bind _) (funext fun choice => ?_)
+  cases hvs : validSender choice.pkS choice.skS <;> cases hval : valid choice.msg₀ choice.msg₁ <;>
+    try solve | simp [PMF.bind_const, PMF.map]
+  simp only [↓reduceIte, PMF.map_bind]
+  rw [PMF.bind_comm (PMF.uniformOfFintype Bool)]
+  refine PMF.bind_congr_on_support _ _ _ fun encOut henc => ?_
+  cases bit
+  · simp only [Bool.false_eq_true, ↓reduceIte, pmf_norm]
+    refine congrArg (PMF.bind _) (funext fun b => congrArg (PMF.map _) ?_)
+    congr 2
+    funext req
+    rw [authKemRedPhase2Handler_eval_eq K ks aead hSSLen]
+    dsimp only [hpkeAuthPhase2Oracle]
+    generalize aead.encrypt (ks encOut.2 choice.info).1 _ choice.aad
+      (ks encOut.2 choice.info).2 = ctStar
+    split_ifs with h1 h2
+    on_goal 2 =>
+      simp only [Bool.and_eq_true, beq_iff_eq] at h2
+      simp [hpkeAuthOpenFn, h2.1, h2.2, hCorr kr hkr choice.pkS choice.skS hvs encOut henc]
+    all_goals rfl
+  · simp only [↓reduceIte, pmf_norm]
+    rw [PMF.bind_comm (ProbComp.eval sampleSS)]
+    refine congrArg (PMF.bind _) (funext fun b => congrArg (PMF.bind _) (funext fun ssChal =>
+      congrArg (PMF.map _) ?_))
+    congr 2
+    funext req
+    simp only [authKemRedPhase2Handler_eval_eq K ks aead hSSLen, apply_ite PMF.pure]
+
+private theorem eval_authKdfPrfExp_false (K : AuthKEM)
+    (validSender : List Bool → List Bool → Bool)
+    (sampleSS : ProbComp (List Bool)) (sampleKN : ProbComp (List Bool × List Bool))
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (valid : List Bool → List Bool → Bool) {knCap : ℕ}
+    (hKnCap : ∀ ss info, (encProd encBits encBits (ks ss info)).length ≤ knCap)
+    (A : HPKEAuthCCAAdv) :
+    ProbComp.eval (kdfPrfExperiment ks sampleSS sampleKN
+        (hpkeAuthKdfRed K validSender ks aead valid knCap A) false) =
+      (PMF.uniformOfFintype Bool).bind fun b =>
+        (ProbComp.eval (authHybrid1 K validSender sampleSS ks aead valid A b)).map (· ^^ b) := by
+  simp only [kdfPrfExperiment, hpkeAuthKdfRed, authHybrid1, authPhase1Sample, authPostValid,
+    Bool.false_eq_true, ↓reduceIte, ProbComp.eval_uniform, apply_ite (OracleComp.evalWith _),
+    apply_ite ProbComp.eval, runWith_norm, pmf_norm]
+  pmf_swap with b kr choice
+  cases validSender choice.pkS choice.skS <;> cases valid choice.msg₀ choice.msg₁ <;>
+    try solve | simp [PMF.bind_const, PMF.map]
+  simp only [Bool.and_self, ↓reduceIte, runWith_norm, pmf_norm]
+  pmf_swap with encOut ss
+  simp only [List.take_of_length_le (hKnCap ss _),
+    (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
+  congr 3
+  funext req
+  simpa only [authKdfRedPhase2Handler, authPhase2Spec, apply_ite PMF.pure] using
+    hpkePhase2KdfHandler_eval_real ks aead (hKnCap ss) _ req
+
+private theorem eval_authKdfPrfExp_true (K : AuthKEM)
+    (validSender : List Bool → List Bool → Bool)
+    (sampleSS : ProbComp (List Bool)) (sampleKN : ProbComp (List Bool × List Bool))
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (valid : List Bool → List Bool → Bool) {knCap pad : ℕ}
+    (hKnSupp : ∀ kn ∈ (ProbComp.eval sampleKN).support,
+      (encProd encBits encBits kn).length ≤ knCap)
+    (hPtLen : ∀ k ct aad n m, aead.decrypt k ct aad n = some m → m.length ≤ ct.length + pad)
+    (A : HPKEAuthCCAAdv) :
+    ProbComp.eval (kdfPrfExperiment ks sampleSS sampleKN
+        (hpkeAuthKdfRed K validSender ks aead valid knCap A) true) =
+      (PMF.uniformOfFintype Bool).bind fun b =>
+        (ProbComp.eval (aeadIndCcaExperiment aead sampleKN valid
+          (hpkeAuthAeadRed K validSender ks sampleKN aead pad A) b)).map (· ^^ b) := by
+  simp only [kdfPrfExperiment, hpkeAuthKdfRed, aeadIndCcaExperiment, hpkeAuthAeadRed, ↓reduceIte,
+    ProbOracleComp.eval_runState, eval_cachedSamplerOracle, ProbComp.eval_uniform,
+    apply_ite ProbComp.eval, runWith_norm, pmf_norm]
+  pmf_swap with b kr choice
+  cases hvs : validSender choice.pkS choice.skS <;> cases hval : valid choice.msg₀ choice.msg₁
+  on_goal 4 =>
+    simp only [hval, Bool.true_and, ↓reduceIte, decAuthAeadRedState.decode_enc, runWith_norm,
+      cachedDistOracle, Cslib.memoize, List.lookup_nil, pmf_norm]
+    rw [PMF.bind_comm (ProbComp.eval sampleKN)]
+    refine congrArg (PMF.bind _) (funext fun encOut =>
+      PMF.bind_congr_on_support _ _ _ fun knStar hknStar => ?_)
+    simp only [List.take_of_length_le (hKnSupp knStar hknStar),
+      (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
+    set ctStar := aead.encrypt knStar.1 (if b then choice.msg₁ else choice.msg₀) choice.aad knStar.2
+    simpa only [authAeadRedPhase2Handler, authKdfRedPhase2Handler,
+      ProbOracleComp.runWith_pure_state, cachedDistOracle, Cslib.memoize, ProbComp.eval_map,
+      ↓reduceIte, Prod.mk.eta, StateT.run, PMF.map, Function.comp_def, pmf_norm] using
+      congrArg (PMF.map fun g => g ^^ b)
+      (hpkePhase2_aeadKdf_bisim hKnSupp hPtLen choice.info choice.aad ctStar hknStar
+        (authPhase2Spec K ks aead kr.2 choice.pkS encOut.1 choice.info choice.aad ctStar)
+        (fun req hm hi ha hc => by
+          dsimp only [authPhase2Spec] at hm hi ha hc ⊢
+          rcases hq : decHPKEAuthQuery.decode req.2 with ⟨_, _, _, _, _⟩
+          simp_all) (A.guess choice.state encOut.1 ctStar)).symm
+  all_goals
+    simp only [hval, Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+      decAuthAeadRedState.decode_enc, PMF.bind_const, runWith_norm, pmf_norm]
+
+/-- **Intermediate concrete single-shot chosen-sender Auth-mode HPKE Insider-`IND-CCA2` reduction
+bound** (fixed-instance advantage inequality, not an asymptotic `Negligible` security theorem; see
+`#18314` for multi-message/asymptotic extensions; IRTF RFC 9180, Sections 4, 4.1, 5.1.3, and 6.1;
+Alwen et al., EUROCRYPT 2021, Section 6.2, locator not verified): the challenger generates only
+`(pkR, skR) ← K.keyGen`, and the adversary adaptively chooses `(pkS*, skS*)` (admissible under
+`validSender`) after Phase-1 `OpenAuth` queries. Under `K.CorrectOn validSender`, Auth-mode
+Insider-`IND-CCA2` advantage is bounded by twice the two-stage Auth-KEM Insider-CCA advantage of
+`hpkeAuthKemRed`, plus twice the KDF-PRF advantage of `hpkeAuthKdfRed`, plus the one-time AEAD-CCA
+advantage of `hpkeAuthAeadRed`. -/
+theorem hpkeAuth_indCca2_adv_le
+    (K : AuthKEM) (validSender : List Bool → List Bool → Bool) (hCorr : K.CorrectOn validSender)
+    (sampleSS : ProbComp (List Bool)) (sampleKN : ProbComp (List Bool × List Bool))
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (valid : List Bool → List Bool → Bool) (A : HPKEAuthCCAAdv)
+    {ssLen knCap pad : ℕ}
+    (hSSLen : ∀ enc skR pkS ss, K.authDecap enc skR pkS = some ss → ss.length ≤ ssLen)
+    (hKnCap : ∀ ss info, (encProd encBits encBits (ks ss info)).length ≤ knCap)
+    (hKnSupp : ∀ kn ∈ (ProbComp.eval sampleKN).support,
+      (encProd encBits encBits kn).length ≤ knCap)
+    (hPtLen : ∀ k ct aad n m, aead.decrypt k ct aad n = some m → m.length ≤ ct.length + pad) :
+    Experiment.advantage (hpkeAuthIndCca2Experiment K validSender ks aead valid A false)
+        (hpkeAuthIndCca2Experiment K validSender ks aead valid A true) ≤
+      2 * Experiment.advantage
+          (authKemInsiderCcaExperiment K validSender sampleSS
+            (hpkeAuthKemRed ks aead valid ssLen A) false)
+          (authKemInsiderCcaExperiment K validSender sampleSS
+            (hpkeAuthKemRed ks aead valid ssLen A) true) +
+        2 * Experiment.advantage
+          (kdfPrfExperiment ks sampleSS sampleKN
+            (hpkeAuthKdfRed K validSender ks aead valid knCap A) false)
+          (kdfPrfExperiment ks sampleSS sampleKN
+            (hpkeAuthKdfRed K validSender ks aead valid knCap A) true) +
+        Experiment.advantage
+          (aeadIndCcaExperiment aead sampleKN valid
+            (hpkeAuthAeadRed K validSender ks sampleKN aead pad A) false)
+          (aeadIndCcaExperiment aead sampleKN valid
+            (hpkeAuthAeadRed K validSender ks sampleKN aead pad A) true) := by
+  let μ := ProbComp.eval (authPhase1Sample K ks aead A)
+  let P (x : (List Bool × List Bool) × HPKEAuthChoice) := validSender x.2.pkS x.2.skS
+  let G (u : Bool) (x : (List Bool × List Bool) × HPKEAuthChoice) (b : Bool) : Game :=
+    ProbComp.eval (authPostValid K sampleSS ks aead valid A x.1 x.2 u b)
+  let F (u b : Bool) : Game := μ.bind fun x => if P x then G u x b else PMF.pure false
+  have hRealEq (b : Bool) :
+      ProbComp.eval (hpkeAuthIndCca2Experiment K validSender ks aead valid A b) = F false b := by
+    simp only [hpkeAuthIndCca2Experiment, F, μ, P, G, authPhase1Sample, authPostValid,
+      Bool.false_eq_true, ↓reduceIte, pmf_norm]
+    exact congrArg (PMF.bind _) (funext fun kr => congrArg (PMF.bind _) (funext fun ch => by
+      cases validSender ch.pkS ch.skS <;> cases valid ch.msg₀ ch.msg₁ <;> simp))
+  have hH1Eq (b : Bool) :
+      ProbComp.eval (authHybrid1 K validSender sampleSS ks aead valid A b) = F true b := by
+    simp only [authHybrid1, F, μ, P, G, apply_ite ProbComp.eval, pmf_norm]
+  simp only [Experiment.advantage,
+    eval_authKemInsiderCcaExp K validSender hCorr sampleSS ks aead valid hSSLen A false,
+    eval_authKemInsiderCcaExp K validSender hCorr sampleSS ks aead valid hSSLen A true,
+    eval_authKdfPrfExp_false K validSender sampleSS sampleKN ks aead valid hKnCap A,
+    eval_authKdfPrfExp_true K validSender sampleSS sampleKN ks aead valid hKnSupp hPtLen A,
+    hRealEq, hH1Eq]
+  rw [← Game.advantage_cond_uniform_bool_xor μ P (G false) (G true)]
+  simpa only [add_assoc] using
+    (Game.advantage_le_two_mul_uniform_bool_xor (F false) (F true)).trans
+      (add_le_add le_rfl (Game.advantage_le_two_mul_uniform_bool_xor (F true)
+        (fun b => ProbComp.eval (aeadIndCcaExperiment aead sampleKN valid
+          (hpkeAuthAeadRed K validSender ks sampleKN aead pad A) b))))
+
+/-! #### Strict-PPT / oracle-PPT certificates for Insider-`IND-CCA2` reductions -/
+
+/-- Framed encoding of the 3-argument `AuthKEM.authDecap` call `((enc, skR), pkS)` (framing the
+first two bit strings left-associated, distinct from right-associated `encTripleBits`). -/
+abbrev encAuthDecapInputBits : (List Bool × List Bool) × List Bool ↪ List Bool :=
+  encProd (encProd encBits encBits) encBits
+
+private theorem hpkeAuthOpenFn_polyTime (K : AuthKEM)
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (hDecap : ComputableInPolyTime
+      (fun p : (List Bool × List Bool) × List Bool => K.authDecap p.1.1 p.1.2 p.2)
+      encAuthDecapInputBits (encSilentOption encBits))
+    (hKs : ComputableInPolyTime (fun p : List Bool × List Bool => ks p.1 p.2)
+      (encProd encBits encBits) (encProd encBits encBits))
+    (hDec : ComputableInPolyTime
+      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
+        aead.decrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
+      encAEADInputBits (encSilentOption encBits)) :
+    ComputableInPolyTime (fun p : List Bool × HPKEAuthQuery => hpkeAuthOpenFn K ks aead p.1 p.2)
+      (encProd encBits encHPKEAuthQuery) (encSilentOption encBits) := by
+  have heq : (fun p : List Bool × HPKEAuthQuery => hpkeAuthOpenFn K ks aead p.1 p.2) =
+      (fun p => match K.authDecap p.2.enc p.1 p.2.pkS with
+        | none => none
+        | some ss =>
+          let kn := ks ss p.2.info
+          aead.decrypt kn.1 p.2.ct p.2.aad kn.2) := by
+    funext ⟨skR, q⟩
+    simp only [hpkeAuthOpenFn]
+    cases K.authDecap q.enc skR q.pkS <;> rfl
+  rw [heq]
+  realize_ppt
+
+private theorem isPPTOn_hpkeAuthPhase1 (K : AuthKEM)
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (A : HPKEAuthCCAAdv)
+    (hDecap : ComputableInPolyTime
+      (fun p : (List Bool × List Bool) × List Bool => K.authDecap p.1.1 p.1.2 p.2)
+      encAuthDecapInputBits (encSilentOption encBits))
+    (hKs : ComputableInPolyTime (fun p : List Bool × List Bool => ks p.1 p.2)
+      (encProd encBits encBits) (encProd encBits encBits))
+    (hDec : ComputableInPolyTime
+      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
+        aead.decrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
+      encAEADInputBits (encSilentOption encBits))
+    (hChoose : IsOraclePPTOn encBits encHPKEAuthChoice A.choose) :
+    IsPPTOn (encProd encBits encBits) encHPKEAuthChoice
+      (fun kr => (A.choose kr.1).run fun req =>
+        pure (hpkeAuthPhase1Oracle K ks aead kr.2 req)) := by
+  have hOpen := hpkeAuthOpenFn_polyTime K ks aead hDecap hKs hDec
+  have hO1 : ComputableInPolyTime
+      (fun p : List Bool × (Unit × List Bool) => hpkeAuthPhase1Oracle K ks aead p.1 p.2)
+      (encProd encBits (encProd encUnit encBits)) encBits := by
+    unfold hpkeAuthPhase1Oracle
+    realize_ppt
+  exact hChoose.isPPTOn_run (operationEncoding := encUnit) (prepare := Prod.fst) (by realize_ppt)
+    (hO1.comp (g := fun p : (List Bool × List Bool) × (Unit × List Bool) => (p.1.2, p.2))
+      (by realize_ppt)).isPPTOn
+
+/-- Dynamic-input strict oracle-PPT certificate for `(hpkeAuthKemRed ...).choose`. -/
+theorem isOraclePPTOn_hpkeAuthKemRed_choose
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (valid : List Bool → List Bool → Bool) (ssLen : ℕ) (A : HPKEAuthCCAAdv)
+    (hKs : ComputableInPolyTime (fun p : List Bool × List Bool => ks p.1 p.2)
+      (encProd encBits encBits) (encProd encBits encBits))
+    (hDec : ComputableInPolyTime
+      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
+        aead.decrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
+      encAEADInputBits (encSilentOption encBits))
+    (hChoose : IsOraclePPTOn encBits encHPKEAuthChoice A.choose) :
+    IsOraclePPTOn encBits encAuthKEMInsiderChoice
+      (hpkeAuthKemRed ks aead valid ssLen A).choose := by
+  have hHandler : IsOraclePPTOn (encStatelessHandlerCall encBits encUnit) encBits
+      (fun p : List Bool × (Unit × List Bool) => authKemRedPhase1Handler ks aead ssLen p.2) := by
+    dsimp only [encStatelessHandlerCall]
+    unfold authKemRedPhase1Handler
+    realize_ppt
+  have hRun : IsOraclePPTOn encBits encHPKEAuthChoice
+      (fun pkR => OracleComp.interpret
+        (OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n))
+          (authKemRedPhase1Handler ks aead ssLen))
+        (A.choose pkR)) :=
+    hChoose.interpret_preprocess_open (operationEncoding := encUnit)
+      (prepare := id) (by realize_ppt) hHandler
+  unfold hpkeAuthKemRed
+  dsimp only
+  realize_ppt
+
+/-- Dynamic-input strict oracle-PPT certificate for `(hpkeAuthKemRed ...).guess`. -/
+theorem isOraclePPTOn_hpkeAuthKemRed_guess
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (valid : List Bool → List Bool → Bool) (ssLen : ℕ) (A : HPKEAuthCCAAdv)
     (hKs : ComputableInPolyTime (fun p : List Bool × List Bool => ks p.1 p.2)
       (encProd encBits encBits) (encProd encBits encBits))
     (hEnc : ComputableInPolyTime
@@ -395,177 +893,207 @@ theorem isOraclePPTOn_hpkeAuthKemRed
       encAEADInputBits (encSilentOption encBits))
     (hValid : ComputableInPolyTime (fun p : List Bool × List Bool => valid p.1 p.2)
       (encProd encBits encBits) encBool)
-    (hChoose : IsOraclePPTOn encHPKEAuthPub encHPKEBaseChoice A.choose)
-    (hGuess : IsOraclePPTOn encTripleBits encBool (fun p => A.guess p.1 p.2.1 p.2.2)) :
-    IsOraclePPTOn encAuthKEMChallenge encBool (hpkeAuthKemRed ks aead valid ssLen pad A) := by
-  have hBase := isOraclePPTOn_hpkeBaseKemRed ks aead valid ssLen (hpkeAuthToBaseAdv pad A)
-    hKs hEnc hDec hValid (isOraclePPTOn_hpkeAuthToBaseAdv_choose pad A hChoose)
-    (isOraclePPTOn_hpkeAuthToBaseAdv_guess pad A hGuess)
+    (hGuess : IsOraclePPTOn encTripleBits encBool
+      (fun p => let ⟨st, enc, ct⟩ := p; A.guess st enc ct)) :
+    IsOraclePPTOn encTripleBits encBool
+      (fun p => let ⟨st, enc, ss⟩ := p;
+        (hpkeAuthKemRed ks aead valid ssLen A).guess st enc ss) := by
+  have hHandler : IsOraclePPTOn
+      (encStatelessHandlerCall
+        (encProd (encProd encBits encBits) (encProd encBits encHPKEAuthQuery)) encUnit)
+      encBits
+      (fun ⟨⟨⟨pkS, enc⟩, ⟨ss, forb⟩⟩, req⟩ =>
+        authKemRedPhase2Handler ks aead ssLen pkS enc ss forb req) := by
+    dsimp only [encStatelessHandlerCall]
+    unfold authKemRedPhase2Handler authKemRedPhase1Handler
+    realize_ppt
+  have hPhase2 : IsOraclePPTOn (encProd encTripleBits encBool) encBool
+      (fun a =>
+        OracleComp.interpret
+          (OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n))
+            (authKemRedPhase2Handler ks aead ssLen (decHPKEAuthChoice.decode a.1.1).pkS
+              a.1.2.1 a.1.2.2
+              ⟨(decHPKEAuthChoice.decode a.1.1).pkS, a.1.2.1,
+                (decHPKEAuthChoice.decode a.1.1).info, (decHPKEAuthChoice.decode a.1.1).aad,
+                aead.encrypt (ks a.1.2.2 (decHPKEAuthChoice.decode a.1.1).info).1
+                  (if a.2 then (decHPKEAuthChoice.decode a.1.1).msg₁
+                   else (decHPKEAuthChoice.decode a.1.1).msg₀)
+                  (decHPKEAuthChoice.decode a.1.1).aad
+                  (ks a.1.2.2 (decHPKEAuthChoice.decode a.1.1).info).2⟩))
+          (A.guess (decHPKEAuthChoice.decode a.1.1).state a.1.2.1
+            (aead.encrypt (ks a.1.2.2 (decHPKEAuthChoice.decode a.1.1).info).1
+              (if a.2 then (decHPKEAuthChoice.decode a.1.1).msg₁
+               else (decHPKEAuthChoice.decode a.1.1).msg₀)
+              (decHPKEAuthChoice.decode a.1.1).aad
+              (ks a.1.2.2 (decHPKEAuthChoice.decode a.1.1).info).2))) :=
+    hGuess.interpret_preprocess_open (operationEncoding := encUnit)
+      (prepare := fun a : (List Bool × List Bool × List Bool) × Bool =>
+        let choice := decHPKEAuthChoice.decode a.1.1
+        let kn := ks a.1.2.2 choice.info
+        (choice.state, a.1.2.1,
+          aead.encrypt kn.1 (if a.2 then choice.msg₁ else choice.msg₀) choice.aad kn.2))
+      (by realize_ppt)
+      (hHandler.preprocess
+        (prepare := fun a : ((List Bool × List Bool × List Bool) × Bool) × (Unit × List Bool) =>
+          let choice := decHPKEAuthChoice.decode a.1.1.1
+          let kn := ks a.1.1.2.2 choice.info
+          let ctStar := aead.encrypt kn.1 (if a.1.2 then choice.msg₁ else choice.msg₀)
+            choice.aad kn.2
+          (((choice.pkS, a.1.1.2.1),
+            (a.1.1.2.2, ⟨choice.pkS, a.1.1.2.1, choice.info, choice.aad, ctStar⟩)), a.2))
+        (by dsimp only [encStatelessHandlerCall]; realize_ppt))
   unfold hpkeAuthKemRed
-  exact hBase.preprocess (input := encAuthKEMChallenge)
-    (prepare := fun ch : AuthKEMChallenge =>
-      ⟨encHPKEAuthPub ⟨ch.pkR, ch.pkS, ch.skS⟩, encProd encBits encBits (ch.pkS, ch.enc), ch.ss⟩)
-    (by realize_ppt)
+  dsimp only
+  realize_ppt
 
-private theorem isQueryBounded_authToBase_choose {q₁ : ℕ} (pad : ℕ) (A : HPKEAuthCCAAdv)
-    (hQ₁ : ∀ pub, (A.choose pub).IsQueryBounded q₁) (pkEff : List Bool) :
-    ((hpkeAuthToBaseAdv pad A).choose pkEff).IsQueryBounded q₁ := by
-  have h1 : ∀ req : Unit × List Bool, (authQueryForwardHandler pad req).IsQueryBounded 1 := by
-    intro req
-    unfold authQueryForwardHandler
-    rw [← bind_pure_comp]
-    exact ProbOracleComp.IsQueryBounded.query_bind_pure _ _
-  exact (hQ₁ (decHPKEAuthPub.decode pkEff)).simulate h1
-
-private theorem eval_hpkeAuthIndCca2Exp_eq_base (K : AuthKEM)
+/-- Fixed-instance oracle-PPT realizability helper on `encUnit` for `hpkeAuthKdfRed` (falls short of
+a uniform security-parameter PPT certificate because `encUnit` collapses the polynomial step bound
+to a constant on one frozen instance; tracked in `#18314`). -/
+theorem isOraclePPTOn_hpkeAuthKdfRed (K : AuthKEM)
+    (validSender : List Bool → List Bool → Bool)
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (valid : List Bool → List Bool → Bool) {pad : ℕ}
-    (hPtLen : ∀ k ct aad n m, aead.decrypt k ct aad n = some m → m.length ≤ ct.length + pad)
-    (A : HPKEAuthCCAAdv) (b : Bool) :
-    ProbComp.eval (hpkeAuthIndCca2Experiment K ks aead valid A b) =
-      ProbComp.eval (hpkeBaseIndCca2Experiment K.toEffectiveKEM ks aead valid
-        (hpkeAuthToBaseAdv pad A) b) := by
-  simp only [hpkeAuthIndCca2Experiment, hpkeBaseIndCca2Experiment, AuthKEM.toEffectiveKEM,
-    hpkeAuthToBaseAdv, runWith_norm, pmf_norm, decHPKEAuthPub.decode_enc]
-  refine congrArg (PMF.bind _) (funext fun kr => congrArg (PMF.bind _) (funext fun ksKey => ?_))
-  have hcap (q : HPKEAuthQuery) :
-      List.take (q.ct.length + pad + 1)
-          (encSilentOption encBits (hpkeAuthOpenFn K ks aead kr.2 q)) =
-        encSilentOption encBits (hpkeAuthOpenFn K ks aead kr.2 q) :=
-    take_encSilentOption_of_le encBits fun m hm => by
-      simp only [hpkeAuthOpenFn, Option.bind_eq_some_iff] at hm
-      obtain ⟨_, _, hm⟩ := hm; exact hPtLen _ _ _ _ m hm
-  congr 1
-  · congr 2; funext req
-    simp only [authQueryForwardHandler, runWith_norm, pmf_norm, hpkeBasePhase1Oracle,
-      hpkeAuthPhase1Oracle, hpkeBaseOpenFn, hpkeAuthOpenFn, decHPKEBaseQuery.decode_enc,
-      (Decoder.pair Decoder.bits Decoder.bits).decode_enc, beq_self_eq_true, ↓reduceIte]
-    exact congrArg PMF.pure (hcap _).symm
-  · funext choice
-    cases valid choice.msg₀ choice.msg₁
-    · simp only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
-    · simp only [↓reduceIte, runWith_norm, pmf_norm, Function.comp_def,
-        (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
-      refine congrArg (PMF.bind _) (funext fun encOut => ?_)
-      congr 2; funext req
-      simp only [authQueryForwardHandler, runWith_norm, pmf_norm, hpkeBasePhase2Oracle,
-        hpkeAuthPhase2Oracle, hpkeBaseOpenFn, hpkeAuthOpenFn, decHPKEBaseQuery.decode_enc,
-        (Decoder.pair Decoder.bits Decoder.bits).decode_enc, beq_self_eq_true, ↓reduceIte]
-      have hiff (q : HPKEAuthQuery) (ctStar : List Bool) :
-          (HPKEBaseQuery.mk (encProd encBits encBits (q.pkS, q.enc)) q.info q.aad q.ct ==
-            ⟨encProd encBits encBits (ksKey.1, encOut.1), choice.info, choice.aad, ctStar⟩) =
-          (q == ⟨ksKey.1, encOut.1, choice.info, choice.aad, ctStar⟩) := by
-        cases q; simp [and_assoc]
-      rw [hiff, apply_ite (List.take _), List.take_nil]
-      congr 2
-      exact (hcap _).symm
+    (valid : List Bool → List Bool → Bool) (knCap : ℕ) (A : HPKEAuthCCAAdv)
+    (hKeyGen : IsPPTOn encUnit (encProd encBits encBits) (fun _ => K.keyGen))
+    (hEncap : IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
+      (fun p => K.authEncap p.1 p.2))
+    (hDecap : ComputableInPolyTime
+      (fun p : (List Bool × List Bool) × List Bool => K.authDecap p.1.1 p.1.2 p.2)
+      encAuthDecapInputBits (encSilentOption encBits))
+    (hValidSender : ComputableInPolyTime (fun p : List Bool × List Bool => validSender p.1 p.2)
+      (encProd encBits encBits) encBool)
+    (hKs : ComputableInPolyTime (fun p : List Bool × List Bool => ks p.1 p.2)
+      (encProd encBits encBits) (encProd encBits encBits))
+    (hEnc : ComputableInPolyTime
+      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
+        aead.encrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
+      encAEADInputBits encBits)
+    (hDec : ComputableInPolyTime
+      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
+        aead.decrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
+      encAEADInputBits (encSilentOption encBits))
+    (hValid : ComputableInPolyTime (fun p : List Bool × List Bool => valid p.1 p.2)
+      (encProd encBits encBits) encBool)
+    (hChoose : IsOraclePPTOn encBits encHPKEAuthChoice A.choose)
+    (hGuess : IsOraclePPTOn encTripleBits encBool
+      (fun p => let ⟨st, enc, ct⟩ := p; A.guess st enc ct)) :
+    IsOraclePPTOn encUnit encBool
+      (fun _ => hpkeAuthKdfRed K validSender ks aead valid knCap A) := by
+  have hOpen := hpkeAuthOpenFn_polyTime K ks aead hDecap hKs hDec
+  have hPhase1 := isPPTOn_hpkeAuthPhase1 K ks aead A hDecap hKs hDec hChoose
+  have hHandler : IsOraclePPTOn
+      (encStatelessHandlerCall
+        (encProd (encProd encBits encBits) (encProd encHPKEAuthChoice encBits)) encUnit)
+      encBits
+      (fun ⟨⟨⟨skR, encStar⟩, ⟨ch, ctStar⟩⟩, req⟩ =>
+        authKdfRedPhase2Handler K ks aead knCap skR ch.pkS encStar ch.info ch.aad ctStar req) := by
+    dsimp only [encStatelessHandlerCall]
+    unfold authKdfRedPhase2Handler hpkePhase2KdfHandler authPhase2Spec
+    realize_ppt
+  have hPhase2 : IsOraclePPTOn
+      (encProd (encProd encBits encBits) (encProd encHPKEAuthChoice encBits)) encBool
+      (fun ⟨⟨skR, encStar⟩, ⟨ch, ctStar⟩⟩ =>
+        OracleComp.interpret
+          (OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n))
+            (authKdfRedPhase2Handler K ks aead knCap skR ch.pkS encStar ch.info ch.aad ctStar))
+          (A.guess ch.state encStar ctStar)) :=
+    hGuess.interpret_preprocess_open (operationEncoding := encUnit)
+      (prepare := fun p : (List Bool × List Bool) × (HPKEAuthChoice × List Bool) =>
+        let ⟨⟨_, encStar⟩, ⟨ch, ctStar⟩⟩ := p
+        (ch.state, encStar, ctStar))
+      (by realize_ppt) hHandler
+  unfold hpkeAuthKdfRed
+  realize_ppt
 
-private theorem eval_authKemInsiderCcaExp_eq_base (K : AuthKEM) (sampleSS : ProbComp (List Bool))
+/-- Fixed-instance PPT realizability helper on `encUnit` for `(hpkeAuthAeadRed ...).choose` (falls
+short of a uniform security-parameter PPT certificate because `encUnit` collapses the polynomial
+step bound to a constant on one frozen instance; tracked in `#18314`). Note: for odd-prime groups
+when `q - 1` is not a power of two (so `K.keyGen` and `K.authEncap` have non-dyadic atom
+probabilities `1 / (q - 1)` on `(ZMod q)ˣ`), `hKeyGen` and `hEncap` are unsatisfiable on exact
+`DHKEMParams.toWordAuthKEM` (and the conclusion is provably `False` when the stored `skR` marginal
+is non-dyadic); a `CloseTo` transfer for Auth mode is tracked in `#18314`. -/
+theorem isPPTOn_hpkeAuthAeadRed_choose (K : AuthKEM)
+    (validSender : List Bool → List Bool → Bool)
     (ks : List Bool → List Bool → List Bool × List Bool)
+    (sampleKN : ProbComp (List Bool × List Bool))
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (valid : List Bool → List Bool → Bool) (ssLen pad : ℕ) (A : HPKEAuthCCAAdv) (b : Bool) :
-    ProbComp.eval (authKemInsiderCcaExperiment K sampleSS
-        (hpkeAuthKemRed ks aead valid ssLen pad A) b) =
-      ProbComp.eval (kemIndCcaExperiment K.toEffectiveKEM sampleSS
-        (hpkeBaseKemRed ks aead valid ssLen (hpkeAuthToBaseAdv pad A)) b) := by
-  have horacle (kr ksKey encOut : List Bool × List Bool) (req : Unit × List Bool) :
-      (let p := (Decoder.pair Decoder.bits Decoder.bits).decode req.2
-       if p == (ksKey.1, encOut.1) || encProd encBits encBits p != req.2 then
-         (pure [] : ProbComp (List Bool))
-       else pure (encSilentOption encBits (K.authDecap p.2 kr.2 p.1))) =
-      (if req.2 == encProd encBits encBits (ksKey.1, encOut.1) then pure []
-       else pure (encSilentOption encBits (K.toEffectiveKEM.decaps kr.2 req.2))) := by
-    dsimp only [AuthKEM.toEffectiveKEM]
-    set p := (Decoder.pair Decoder.bits Decoder.bits).decode req.2
-    by_cases hcan : encProd encBits encBits p = req.2
-    · have hiff : (p == (ksKey.1, encOut.1)) =
-          (req.2 == encProd encBits encBits (ksKey.1, encOut.1)) :=
-        Bool.eq_iff_iff.mpr (by
-          simp only [← hcan, beq_iff_eq, EmbeddingLike.apply_eq_iff_eq])
-      simp only [hiff, hcan, bne_self_eq_false, Bool.or_false, beq_self_eq_true, ↓reduceIte]
-    · have hne : req.2 ≠ encProd encBits encBits (ksKey.1, encOut.1) := fun heq => hcan (by
-        simp only [p, heq, (Decoder.pair Decoder.bits Decoder.bits).decode_enc])
-      simp only [bne_iff_ne.mpr hcan, Bool.or_true, ↓reduceIte, beq_eq_false_iff_ne.mpr hne,
-        Bool.false_eq_true, beq_eq_false_iff_ne.mpr hcan, encSilentOption_none]
-  simp only [authKemInsiderCcaExperiment, kemIndCcaExperiment, hpkeAuthKemRed, horacle,
-    AuthKEM.toEffectiveKEM, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map,
-    pmf_norm, Function.comp_def, decHPKEAuthPub.decode_enc]
+    (pad : ℕ) (A : HPKEAuthCCAAdv)
+    (hKeyGen : IsPPTOn encUnit (encProd encBits encBits) (fun _ => K.keyGen))
+    (hEncap : IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
+      (fun p => K.authEncap p.1 p.2))
+    (hDecap : ComputableInPolyTime
+      (fun p : (List Bool × List Bool) × List Bool => K.authDecap p.1.1 p.1.2 p.2)
+      encAuthDecapInputBits (encSilentOption encBits))
+    (hValidSender : ComputableInPolyTime (fun p : List Bool × List Bool => validSender p.1 p.2)
+      (encProd encBits encBits) encBool)
+    (hKs : ComputableInPolyTime (fun p : List Bool × List Bool => ks p.1 p.2)
+      (encProd encBits encBits) (encProd encBits encBits))
+    (hDec : ComputableInPolyTime
+      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
+        aead.decrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
+      encAEADInputBits (encSilentOption encBits))
+    (hChoose : IsOraclePPTOn encBits encHPKEAuthChoice A.choose) :
+    IsPPTOn encUnit encAEADChoice
+      (fun _ => (hpkeAuthAeadRed K validSender ks sampleKN aead pad A).choose) := by
+  have hPhase1 := isPPTOn_hpkeAuthPhase1 K ks aead A hDecap hKs hDec hChoose
+  unfold hpkeAuthAeadRed
+  dsimp only
+  realize_ppt
 
-/-- **Intermediate concrete single-shot Auth-mode HPKE Insider-`IND-CCA2` reduction bound**
-(fixed-instance advantage inequality, not an asymptotic `Negligible` security theorem; see `#18314`
-for multi-message/asymptotic extensions; IRTF RFC 9180, Sections 4, 4.1, 5.1.3, and 6.1; Alwen et
-al., EUROCRYPT 2021, Section 6.2, locator not verified): even when the adversary
-receives the sender's secret key `skS` (insider corruption) and queries `OpenAuth` under arbitrary
-`pkS'`, Auth-mode `IND-CCA2` advantage is bounded by twice the Auth-KEM Insider-CCA advantage of
-`hpkeAuthKemRed`, plus the Phase-1 encapsulation-guessing loss `2 * q₁ * γ`, plus twice the KDF-PRF
-advantage, plus the one-time AEAD-CCA advantage. -/
-theorem hpkeAuth_indCca2_adv_le
-    (K : AuthKEM) (hCorr : K.Correct)
-    (sampleSS : ProbComp (List Bool)) (sampleKN : ProbComp (List Bool × List Bool))
+/-- Dynamic-input strict oracle-PPT certificate for `(hpkeAuthAeadRed ...).guess`. -/
+theorem isOraclePPTOn_hpkeAuthAeadRed_guess (K : AuthKEM)
+    (validSender : List Bool → List Bool → Bool)
     (ks : List Bool → List Bool → List Bool × List Bool)
+    (sampleKN : ProbComp (List Bool × List Bool))
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (valid : List Bool → List Bool → Bool) (A : HPKEAuthCCAAdv)
-    {q₁ ssLen knCap pad : ℕ} {γ : ℝ≥0}
-    (hQ₁ : ∀ pub, (A.choose pub).IsQueryBounded q₁)
-    (hEncGuess : ∀ kr ∈ (ProbComp.eval K.keyGen).support,
-      ∀ ksKey ∈ (ProbComp.eval K.keyGen).support, ∀ c,
-        Pr[(fun p => decide (p.1 = c)) <$> K.authEncap kr.1 ksKey.2] ≤ (γ : ℝ))
-    (hSSLen : ∀ enc skR pkS ss, K.authDecap enc skR pkS = some ss → ss.length ≤ ssLen)
-    (hKnCap : ∀ ss info, (encProd encBits encBits (ks ss info)).length ≤ knCap)
+    {knCap : ℕ} (pad : ℕ) (A : HPKEAuthCCAAdv)
+    (hDecap : ComputableInPolyTime
+      (fun p : (List Bool × List Bool) × List Bool => K.authDecap p.1.1 p.1.2 p.2)
+      encAuthDecapInputBits (encSilentOption encBits))
+    (hKs : ComputableInPolyTime (fun p : List Bool × List Bool => ks p.1 p.2)
+      (encProd encBits encBits) (encProd encBits encBits))
+    (hSampleKN : IsPPTOn encUnit (encProd encBits encBits) (fun _ => sampleKN))
     (hKnSupp : ∀ kn ∈ (ProbComp.eval sampleKN).support,
       (encProd encBits encBits kn).length ≤ knCap)
-    (hPtLen : ∀ k ct aad n m, aead.decrypt k ct aad n = some m → m.length ≤ ct.length + pad) :
-    Experiment.advantage (hpkeAuthIndCca2Experiment K ks aead valid A false)
-        (hpkeAuthIndCca2Experiment K ks aead valid A true) ≤
-      2 * Experiment.advantage
-          (authKemInsiderCcaExperiment K sampleSS
-            (hpkeAuthKemRed ks aead valid ssLen pad A) false)
-          (authKemInsiderCcaExperiment K sampleSS
-            (hpkeAuthKemRed ks aead valid ssLen pad A) true) +
-        2 * (q₁ : ℝ≥0) * γ +
-        2 * Experiment.advantage
-          (kdfPrfExperiment ks sampleSS sampleKN
-            (hpkeBaseKdfRed K.toEffectiveKEM ks aead valid knCap
-              (hpkeAuthToBaseAdv pad A)) false)
-          (kdfPrfExperiment ks sampleSS sampleKN
-            (hpkeBaseKdfRed K.toEffectiveKEM ks aead valid knCap
-              (hpkeAuthToBaseAdv pad A)) true) +
-        Experiment.advantage
-          (aeadIndCcaExperiment aead sampleKN valid
-            (hpkeBaseAeadRed K.toEffectiveKEM ks sampleKN aead pad
-              (hpkeAuthToBaseAdv pad A)) false)
-          (aeadIndCcaExperiment aead sampleKN valid
-            (hpkeBaseAeadRed K.toEffectiveKEM ks sampleKN aead pad
-              (hpkeAuthToBaseAdv pad A)) true) := by
-  have hEncEff : ∀ keys ∈ (ProbComp.eval K.toEffectiveKEM.keyGen).support, ∀ cEff,
-      Pr[(fun p => decide (p.1 = cEff)) <$> K.toEffectiveKEM.encaps keys.1] ≤ (γ : ℝ) := by
-    intro keys hkeys cEff
-    dsimp only [AuthKEM.toEffectiveKEM] at hkeys
-    supp_cases hkeys with ⟨kr, hkr, ksKey, hksKey, rfl⟩
-    have hle : ((ProbComp.eval (K.toEffectiveKEM.encaps
-        (encHPKEAuthPub ⟨kr.1, ksKey.1, ksKey.2⟩))).map fun p => decide (p.1 = cEff)) true ≤
-        ((ProbComp.eval (K.authEncap kr.1 ksKey.2)).map fun p =>
-          decide (p.1 = ((Decoder.pair Decoder.bits Decoder.bits).decode cEff).2)) true := by
-      simp only [AuthKEM.toEffectiveKEM, decHPKEAuthPub.decode_enc, ProbComp.eval_map,
-        PMF.map_comp, Function.comp_def]
-      refine Probability.PMF.map_true_mono _ fun a _ ha => decide_eq_true ?_
-      have h1 := congrArg (Decoder.pair Decoder.bits Decoder.bits).decode (of_decide_eq_true ha)
-      simpa only [(Decoder.pair Decoder.bits Decoder.bits).decode_enc] using congrArg Prod.snd h1
-    refine le_trans ?_
-      (hEncGuess kr hkr ksKey hksKey ((Decoder.pair Decoder.bits Decoder.bits).decode cEff).2)
-    simpa only [ProbComp.eval_map] using ENNReal.toReal_mono (PMF.apply_ne_top _ true) hle
-  have hBase := hpkeBase_indCca2_adv_le K.toEffectiveKEM (AuthKEM.toEffectiveKEM_correct hCorr)
-    sampleSS sampleKN ks aead valid (hpkeAuthToBaseAdv pad A)
-    (isQueryBounded_authToBase_choose pad A hQ₁) hEncEff
-    (fun sk c ss h => by
-      dsimp only [AuthKEM.toEffectiveKEM] at h
-      split_ifs at h
-      exact hSSLen _ sk _ ss h) hKnCap hKnSupp hPtLen
-  simp only [Experiment.advantage,
-    eval_hpkeAuthIndCca2Exp_eq_base K ks aead valid hPtLen A,
-    eval_authKemInsiderCcaExp_eq_base K sampleSS ks aead valid ssLen pad A]
-  exact hBase
+    (hDec : ComputableInPolyTime
+      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
+        aead.decrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
+      encAEADInputBits (encSilentOption encBits))
+    (hGuess : IsOraclePPTOn encTripleBits encBool
+      (fun p => let ⟨st, enc, ct⟩ := p; A.guess st enc ct)) :
+    IsOraclePPTOn (encProd encBits encBits) encBool
+      (fun p => (hpkeAuthAeadRed K validSender ks sampleKN aead pad A).guess p.1 p.2) := by
+  have hHandler : IsOraclePPTOn
+      (encHandlerCall (encProd encAuthAeadRedState encBits) encUnit
+        (encList (encProd encBits encBits)))
+      (encProd encBits (encList (encProd encBits encBits)))
+      (fun ⟨caller, req, cache⟩ =>
+        authAeadRedPhase2Handler K ks sampleKN aead pad caller.1 caller.2 req cache) := by
+    have hOpen := hpkeAuthOpenFn_polyTime K ks aead hDecap hKs hDec
+    have hSampleEnc : IsPPTOn encUnit encBits (fun _ => encProd encBits encBits <$> sampleKN) :=
+      hSampleKN.map (ComputableInPolyTime.encoding_comp ComputableInPolyTime.id')
+    dsimp only [encHandlerCall]
+    unfold authAeadRedPhase2Handler hpkePhase2AeadHandler authPhase2Spec
+    realize_ppt
+  refine (isOraclePPTOn_hpkeAeadPhase2_run (decState := decAuthAeadRedState)
+    (guard := AuthAeadRedState.senderOk)
+    (handler := authAeadRedPhase2Handler K ks sampleKN aead pad)
+    (guess := A.guess) (prepare := fun p => (p.1.advState, p.1.encStar, p.2)) (knCap := knCap)
+    (by realize_ppt) (by realize_ppt) hGuess hHandler
+    (fun caller req cache result hres => by
+      dsimp only [authAeadRedPhase2Handler, hpkePhase2AeadHandler, authPhase2Spec] at hres
+      split_ifs at hres with h1 h2 h3
+      on_goal 3 =>
+        supp_cases hres with ⟨res, hmemC, rfl⟩
+        exact cachedSamplerOracle_sampleKN_step hKnSupp (res := res)
+          (info := (decHPKEAuthQuery.decode req.2).info)
+          ((Cslib.Encoding.length_undelimit_le _).trans
+            ((Cslib.Encoding.length_dropDelimited_le _).trans
+              (Cslib.Encoding.length_dropDelimited_le _)))
+          hmemC
+      all_goals supp_cases hres; exact Or.inl rfl)).of_eq fun p => by
+    dsimp only [hpkeAuthAeadRed, ProbOracleComp.simulateState]
+    cases (decAuthAeadRedState.decode p.1).senderOk <;> simp [bind_pure_comp]
 
 /-! ### 2. Auth-mode HPKE Sender Authentication (`hpkeAuth_senderAuth_adv_le`) -/
 
@@ -596,7 +1124,9 @@ structure HPKEAuthSenderAdv where
   -/
   forge : List Bool → List Bool → List Bool → ProbComp HPKEBaseQuery
 
-/-- Outsider-Auth challenge `(pkR, pkS, enc*, ss_chal)` for an `AuthKEM`. -/
+/-- Outsider challenge `(pkR, pkS, enc*, ss_chal)` for an `AuthKEM` (in `Outsider-Auth`,
+`ss_chal` is always the real shared secret `encOut.2`; in `Outsider-CCA`, `ss_chal` is real in
+world `false` and drawn from `sampleSS` in world `true`). -/
 structure AuthKEMOutsiderChallenge where
   /-- Recipient public key `pkR`. -/
   pkR : List Bool
@@ -604,7 +1134,7 @@ structure AuthKEMOutsiderChallenge where
   pkS : List Bool
   /-- Honest encapsulation `enc*`. -/
   enc : List Bool
-  /-- Real or random shared secret `ss_chal`. -/
+  /-- Shared secret `ss_chal` (always real in Outsider-Auth; real or random in Outsider-CCA). -/
   ss : List Bool
   deriving DecidableEq
 
@@ -639,30 +1169,45 @@ oracle and wins if it outputs a distinct ciphertext tuple
       return (aead.decrypt knF.1 f.ct f.aad knF.2).isSome
 
 /-- **Auth-KEM Outsider-Auth benchmark security game** (not a reduction; Alwen et al.,
-EUROCRYPT 2021, §3.2, locator not verified): reveals `(pkR, pkS, enc*, ss_chal)` without either
-secret key and provides an `AuthDecap(·, skR, pkS)` oracle returning real shared secrets in world
-`false` and lazily memoized independent random shared secrets via `cachedSamplerOracle` (`ssChal`
-on `enc*`, an independent draw per distinct valid `enc' ≠ enc*`) in world `true`. -/
+EUROCRYPT 2021, §3.2, locator not verified): reveals `(pkR, pkS, enc*, encOut.2)` with the **real**
+shared secret `encOut.2` in both worlds, and provides an `AuthDecap(·, skR, pkS)` oracle that
+returns real `K.authDecap req.2 kr.2 ksKey.1` on `req.2 == encOut.1` in both worlds (so correctness
+is not absorbed) and replaces only valid `enc' ≠ enc*` decapsulations with lazily memoized
+independent draws from `sampleSS` in world `true`. -/
 @[expose] noncomputable def authKemOutsiderAuthExperiment
     (K : AuthKEM) (sampleSS : ProbComp (List Bool))
     (D : AuthKEMOutsiderChallenge → FunctionOracleComp Unit Bool) (bit : Bool) : Experiment := do
   let kr ← K.keyGen
   let ksKey ← K.keyGen
   let encOut ← K.authEncap kr.1 ksKey.2
-  let ssChal ← if bit then sampleSS else pure encOut.2
   if bit then
     Prod.fst <$>
-      ((D ⟨kr.1, ksKey.1, encOut.1, ssChal⟩).runState fun req cache =>
+      ((D ⟨kr.1, ksKey.1, encOut.1, encOut.2⟩).runState fun req cache =>
         if req.2 == encOut.1 then
-          pure (encSilentOption encBits (some ssChal), cache)
+          pure (encSilentOption encBits (K.authDecap req.2 kr.2 ksKey.1), cache)
         else if (K.authDecap req.2 kr.2 ksKey.1).isSome then do
           let res ← cachedSamplerOracle (fun _ => true) sampleSS req.2 cache
           pure (encSilentOption encBits (some res.1), res.2)
         else
           pure ([], cache)).run []
   else
-    (D ⟨kr.1, ksKey.1, encOut.1, ssChal⟩).run fun req =>
+    (D ⟨kr.1, ksKey.1, encOut.1, encOut.2⟩).run fun req =>
       pure (encSilentOption encBits (K.authDecap req.2 kr.2 ksKey.1))
+
+/-- **Auth-KEM Outsider-CCA benchmark security game** (not a reduction; Alwen et al.,
+EUROCRYPT 2021, §3.2, locator not verified): reveals `(pkR, pkS, enc*, ss_chal)` where `ss_chal`
+is `encOut.2` in world `false` and drawn from `sampleSS` in world `true`, and provides a real
+`AuthDecap(·, skR, pkS)` oracle rejecting `req.2 == encOut.1` in both worlds. -/
+@[expose] noncomputable def authKemOutsiderCcaExperiment
+    (K : AuthKEM) (sampleSS : ProbComp (List Bool))
+    (D : AuthKEMOutsiderChallenge → FunctionOracleComp Unit Bool) (bit : Bool) : Experiment := do
+  let kr ← K.keyGen
+  let ksKey ← K.keyGen
+  let encOut ← K.authEncap kr.1 ksKey.2
+  let ssChal ← if bit then sampleSS else pure encOut.2
+  (D ⟨kr.1, ksKey.1, encOut.1, ssChal⟩).run fun req =>
+    if req.2 == encOut.1 then pure []
+    else pure (encSilentOption encBits (K.authDecap req.2 kr.2 ksKey.1))
 
 /-- One-time AEAD ciphertext-integrity (`INT-CTXT`) adversary: chooses `(pt, aad, state)`,
 receives one encryption `ct*`, and outputs a candidate forgery `(aad_f, ct_f)`. -/
@@ -718,6 +1263,26 @@ noncomputable def hpkeAuthSenderKemRed
       let knF := ks ssF f.info
       return (aead.decrypt knF.1 f.ct f.aad knF.2).isSome
 
+/-- **Reduction 1b (Auth-KEM Outsider-CCA, `enc_f = enc*` branch)** for
+`hpkeAuth_senderAuth_adv_le`: zero-query distinguisher checking whether `A` forges a nontrivial
+ciphertext reusing `ch.enc` under `ch.ss`. -/
+noncomputable def hpkeAuthSenderCcaRed
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (A : HPKEAuthSenderAdv) (ch : AuthKEMOutsiderChallenge) :
+    FunctionOracleComp Unit Bool := do
+  let choice ← ProbOracleComp.sample (A.choose ch.pkR ch.pkS)
+  let knStar := ks ch.ss choice.info
+  let ctStar := aead.encrypt knStar.1 choice.pt choice.aad knStar.2
+  let f ← ProbOracleComp.sample (A.forge choice.state ch.enc ctStar)
+  if f == ⟨ch.enc, choice.info, choice.aad, ctStar⟩ then
+    return false
+  else if f.enc == ch.enc then
+    let knF := ks ch.ss f.info
+    return (aead.decrypt knF.1 f.ct f.aad knF.2).isSome
+  else
+    return false
+
 /-- **Reduction 2 (KDF-PRF on `ss*`, `enc_f = enc*` branch)** for `hpkeAuth_senderAuth_adv_le`. -/
 noncomputable def hpkeAuthSenderKdfRedSame (K : AuthKEM)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
@@ -740,18 +1305,17 @@ noncomputable def hpkeAuthSenderKdfRedSame (K : AuthKEM)
     return false
 
 /-- **Reduction 3 (KDF-PRF on `ssFresh`, `enc_f ≠ enc*` branch)** for
-`hpkeAuth_senderAuth_adv_le`. -/
+`hpkeAuth_senderAuth_adv_le`: seals the honest ciphertext under the real shared secret `encOut.2`
+and tests the fresh `enc_f ≠ enc*` forgery key via the KDF-PRF oracle. -/
 noncomputable def hpkeAuthSenderKdfRedFresh (K : AuthKEM)
     (ks : List Bool → List Bool → List Bool × List Bool)
-    (sampleSS : ProbComp (List Bool))
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (knCap : ℕ) (A : HPKEAuthSenderAdv) : FunctionOracleComp Unit Bool := do
   let kr ← ProbOracleComp.sample K.keyGen
   let ksKey ← ProbOracleComp.sample K.keyGen
   let choice ← ProbOracleComp.sample (A.choose kr.1 ksKey.1)
   let encOut ← ProbOracleComp.sample (K.authEncap kr.1 ksKey.2)
-  let ssStar ← ProbOracleComp.sample sampleSS
-  let knStar := ks ssStar choice.info
+  let knStar := ks encOut.2 choice.info
   let ctStar := aead.encrypt knStar.1 choice.pt choice.aad knStar.2
   let f ← ProbOracleComp.sample (A.forge choice.state encOut.1 ctStar)
   if f == ⟨encOut.1, choice.info, choice.aad, ctStar⟩ then
@@ -799,15 +1363,13 @@ noncomputable def hpkeAuthSenderAeadRedDiffInfo (K : AuthKEM)
 `hpkeAuth_senderAuth_adv_le`. -/
 noncomputable def hpkeAuthSenderAeadRedFreshEnc (K : AuthKEM)
     (ks : List Bool → List Bool → List Bool × List Bool)
-    (sampleSS : ProbComp (List Bool))
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (A : HPKEAuthSenderAdv) : ProbComp (List Bool × List Bool) := do
   let kr ← K.keyGen
   let ksKey ← K.keyGen
   let choice ← A.choose kr.1 ksKey.1
   let encOut ← K.authEncap kr.1 ksKey.2
-  let ssStar ← sampleSS
-  let knStar := ks ssStar choice.info
+  let knStar := ks encOut.2 choice.info
   let ctStar := aead.encrypt knStar.1 choice.pt choice.aad knStar.2
   let f ← A.forge choice.state encOut.1 ctStar
   return (f.aad, f.ct)
@@ -865,7 +1427,8 @@ private def aeadAccepts
 private noncomputable def senderAuthSample {α β : Type}
     (K : AuthKEM) (sampleA : ProbComp α) (sampleB : ProbComp β)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (A : HPKEAuthSenderAdv) (knOf : α → HPKEAuthSenderChoice → List Bool × List Bool) :
+    (A : HPKEAuthSenderAdv)
+    (knOf : List Bool × List Bool → α → HPKEAuthSenderChoice → List Bool × List Bool) :
     ProbComp (SenderAuthTuple α β) := do
   let kr ← K.keyGen
   let ksKey ← K.keyGen
@@ -873,7 +1436,7 @@ private noncomputable def senderAuthSample {α β : Type}
   let encOut ← K.authEncap kr.1 ksKey.2
   let a ← sampleA
   let b ← sampleB
-  let knStar := knOf a choice
+  let knStar := knOf encOut a choice
   let ctStar := aead.encrypt knStar.1 choice.pt choice.aad knStar.2
   let f ← A.forge choice.state encOut.1 ctStar
   return (kr, ksKey, choice, encOut, a, b, f)
@@ -883,35 +1446,25 @@ handling the `enc_f = enc*` branch with `onSame` and valid `enc_f ≠ enc*` with
 private def senderAuthBranch {α β : Type}
     (K : AuthKEM)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (knOf : α → HPKEAuthSenderChoice → List Bool × List Bool)
-    (onSame : HPKEAuthSenderChoice → α → β → HPKEBaseQuery → Bool)
+    (knOf : List Bool × List Bool → α → HPKEAuthSenderChoice → List Bool × List Bool)
+    (onSame : List Bool × List Bool → HPKEAuthSenderChoice → α → β → HPKEBaseQuery → Bool)
     (onFresh : HPKEAuthSenderChoice → α → β → HPKEBaseQuery → Bool) :
     SenderAuthTuple α β → Bool :=
   fun ⟨kr, ksKey, choice, encOut, a, b, f⟩ =>
-    let knStar := knOf a choice
+    let knStar := knOf encOut a choice
     let ctStar := aead.encrypt knStar.1 choice.pt choice.aad knStar.2
     if f == ⟨encOut.1, choice.info, choice.aad, ctStar⟩ then false
-    else if f.enc == encOut.1 then onSame choice a b f
+    else if f.enc == encOut.1 then onSame encOut choice a b f
     else if (K.authDecap f.enc kr.2 ksKey.1).isSome then onFresh choice a b f
     else false
-
-/-- Shared tail-matching lemma for `senderAuthSample`: commutes an unused draw `pB` past `pF a`
-and reduces equality to pointwise agreement on `(a, f)` with `a ∈ pA.support`. -/
-private theorem senderAuth_tail_eq {α β γ : Type}
-    (pA : PMF α) (pB : PMF β) (pF : α → PMF γ) (body : α → γ → PMF Bool) (pred : α → β → γ → Bool)
-    (h : ∀ a ∈ pA.support, ∀ f, body a f = pB.bind fun b => PMF.pure (pred a b f)) :
-    (pA.bind fun a => (pF a).bind (body a)) =
-      pA.bind fun a => pB.bind fun b => (pF a).bind fun f => PMF.pure (pred a b f) := by
-  refine PMF.bind_congr_on_support _ _ _ fun a ha => ?_
-  rw [funext (h a ha)]
-  pmf_swap
 
 /-- Shared distribution law expressing fresh-key AEAD `INT-CTXT` over a `senderAuthSample`
 forger as `aeadAccepts` on the fresh key pair. -/
 private theorem eval_aeadFreshIntCtxtExp_senderAuth {α : Type}
     (K : AuthKEM) (sampleA : ProbComp α) (sampleKN : ProbComp (List Bool × List Bool))
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (A : HPKEAuthSenderAdv) (knOf : α → HPKEAuthSenderChoice → List Bool × List Bool) :
+    (A : HPKEAuthSenderAdv)
+    (knOf : List Bool × List Bool → α → HPKEAuthSenderChoice → List Bool × List Bool) :
     ProbComp.eval (aeadFreshIntCtxtExperiment aead sampleKN (do
         let kr ← K.keyGen
         let ksKey ← K.keyGen
@@ -919,7 +1472,7 @@ private theorem eval_aeadFreshIntCtxtExp_senderAuth {α : Type}
         let encOut ← K.authEncap kr.1 ksKey.2
         let a ← sampleA
         let f ← A.forge choice.state encOut.1
-          (aead.encrypt (knOf a choice).1 choice.pt choice.aad (knOf a choice).2)
+          (aead.encrypt (knOf encOut a choice).1 choice.pt choice.aad (knOf encOut a choice).2)
         return (f.aad, f.ct))) =
       ProbComp.eval ((fun ⟨_, _, _, _, _, knFresh, f⟩ => aeadAccepts aead knFresh f) <$>
           senderAuthSample K sampleA sampleKN aead A knOf) := by
@@ -940,16 +1493,16 @@ private theorem eval_senderAuth_kdfSame
     ProbComp.eval (kdfPrfExperiment ks sampleSS sampleKN
         (hpkeAuthSenderKdfRedSame K aead knCap A) bit) =
       if bit then
-        ProbComp.eval (senderAuthBranch K aead (fun kn _ => kn)
-          (fun choice knStar knFresh f =>
+        ProbComp.eval (senderAuthBranch K aead (fun _ kn _ => kn)
+          (fun _ choice knStar knFresh f =>
             aeadAccepts aead (if f.info == choice.info then knStar else knFresh) f)
           (fun _ _ _ _ => false) <$>
-          senderAuthSample K sampleKN sampleKN aead A (fun kn _ => kn))
+          senderAuthSample K sampleKN sampleKN aead A (fun _ kn _ => kn))
       else
-        ProbComp.eval (senderAuthBranch (β := List Bool) K aead (fun ss c => ks ss c.info)
-          (fun _ ssStar _ f => aeadAccepts aead (ks ssStar f.info) f)
+        ProbComp.eval (senderAuthBranch (β := List Bool) K aead (fun _ ss c => ks ss c.info)
+          (fun _ _ ssStar _ f => aeadAccepts aead (ks ssStar f.info) f)
           (fun _ _ _ _ => false) <$>
-          senderAuthSample K sampleSS sampleSS aead A (fun ss c => ks ss c.info)) := by
+          senderAuthSample K sampleSS sampleSS aead A (fun _ ss c => ks ss c.info)) := by
   cases bit
   · simp only [kdfPrfExperiment, hpkeAuthSenderKdfRedSame, senderAuthSample, senderAuthBranch,
       aeadAccepts, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
@@ -988,29 +1541,29 @@ private theorem eval_senderAuth_kdfFresh
       (encProd encBits encBits kn).length ≤ knCap)
     (bit : Bool) :
     ProbComp.eval (kdfPrfExperiment ks sampleSS sampleKN
-        (hpkeAuthSenderKdfRedFresh K ks sampleSS aead knCap A) bit) =
+        (hpkeAuthSenderKdfRedFresh K ks aead knCap A) bit) =
       if bit then
         ProbComp.eval (senderAuthBranch (β := List Bool × List Bool) K aead
-          (fun ss c => ks ss c.info) (fun _ _ _ _ => false)
+          (fun encOut _ c => ks encOut.2 c.info) (fun _ _ _ _ _ => false)
           (fun _ _ knFresh f => aeadAccepts aead knFresh f) <$>
-          senderAuthSample K sampleSS sampleKN aead A (fun ss c => ks ss c.info))
+          senderAuthSample K (pure ()) sampleKN aead A (fun encOut _ c => ks encOut.2 c.info))
       else
-        ProbComp.eval (senderAuthBranch (β := List Bool) K aead (fun ss c => ks ss c.info)
-          (fun _ _ _ _ => false) (fun _ _ ssFresh f => aeadAccepts aead (ks ssFresh f.info) f) <$>
-          senderAuthSample K sampleSS sampleSS aead A (fun ss c => ks ss c.info)) := by
+        ProbComp.eval (senderAuthBranch (β := List Bool) K aead
+          (fun encOut _ c => ks encOut.2 c.info) (fun _ _ _ _ _ => false)
+          (fun _ _ ssFresh f => aeadAccepts aead (ks ssFresh f.info) f) <$>
+          senderAuthSample K (pure ()) sampleSS aead A (fun encOut _ c => ks encOut.2 c.info)) := by
   cases bit
   · simp only [kdfPrfExperiment, hpkeAuthSenderKdfRedFresh, senderAuthSample, senderAuthBranch,
       aeadAccepts, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
-    pmf_swap with kr ksKey choice encOut
-    rw [PMF.bind_comm (ProbComp.eval sampleSS)]
-    refine congrArg (PMF.bind _) (funext fun ssStar => congrArg (PMF.bind _) (funext fun ssFresh =>
-      congrArg (PMF.bind _) (funext fun f => ?_)))
+    pmf_swap with kr ksKey choice encOut ssFresh
+    refine congrArg (PMF.bind _) (funext fun f => ?_)
     split_ifs <;> simp [runWith_norm, pmf_norm, decode_take_pair (hKnCap ssFresh f.info)]
   · simp only [kdfPrfExperiment, hpkeAuthSenderKdfRedFresh, senderAuthSample, senderAuthBranch,
       aeadAccepts, ↓reduceIte, ProbOracleComp.eval_runState, eval_cachedSamplerOracle,
       cachedDistOracle, Cslib.memoize, runWith_norm, pmf_norm]
     pmf_swap with kr ksKey choice encOut
-    refine senderAuth_tail_eq _ _ _ _ _ fun ssStar _ f => ?_
+    rw [PMF.bind_comm (ProbComp.eval sampleKN)]
+    refine congrArg (PMF.bind _) (funext fun f => ?_)
     split_ifs
     on_goal 3 =>
       simp only [runWith_norm, List.lookup_nil, pmf_norm]
@@ -1018,50 +1571,111 @@ private theorem eval_senderAuth_kdfFresh
         simp [decode_take_pair (hKnSupp knFresh hknFresh)]
     all_goals simp [PMF.bind_const]
 
-private theorem senderAuth_kdfSplit
+/-- Distribution law for the zero-query Outsider-CCA reduction (`bit = false/true`). -/
+private theorem eval_senderAuth_outsiderCca
     (K : AuthKEM) (sampleSS : ProbComp (List Bool)) (sampleKN : ProbComp (List Bool × List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (A : HPKEAuthSenderAdv) {knCap : ℕ}
+    (hKnCap : ∀ ss info, (encProd encBits encBits (ks ss info)).length ≤ knCap)
+    (hKnSupp : ∀ kn ∈ (ProbComp.eval sampleKN).support,
+      (encProd encBits encBits kn).length ≤ knCap)
+    (bit : Bool) :
+    ProbComp.eval (authKemOutsiderCcaExperiment K sampleSS (hpkeAuthSenderCcaRed ks aead A) bit) =
+      if bit then
+        ProbComp.eval (kdfPrfExperiment ks sampleSS sampleKN
+          (hpkeAuthSenderKdfRedSame K aead knCap A) false)
+      else
+        ProbComp.eval (senderAuthBranch (α := Unit) (β := List Bool) K aead
+          (fun encOut _ c => ks encOut.2 c.info)
+          (fun encOut _ _ _ f => aeadAccepts aead (ks encOut.2 f.info) f)
+          (fun _ _ _ _ => false) <$>
+          senderAuthSample K (pure ()) sampleSS aead A (fun encOut _ c => ks encOut.2 c.info)) := by
+  cases bit
+  · simp only [authKemOutsiderCcaExperiment, hpkeAuthSenderCcaRed, senderAuthSample,
+      senderAuthBranch, aeadAccepts, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
+    pmf_swap with kr ksKey
+    rw [PMF.bind_comm (ProbComp.eval (K.authEncap kr.1 ksKey.2))]
+    refine congrArg (PMF.bind _) (funext fun choice => congrArg (PMF.bind _) (funext fun encOut =>
+      ?_))
+    rw [PMF.bind_const]
+    refine congrArg (PMF.bind _) (funext fun f => by split_ifs <;> rfl)
+  · rw [eval_senderAuth_kdfSame K sampleSS sampleKN ks aead A hKnCap hKnSupp false]
+    simp only [authKemOutsiderCcaExperiment, hpkeAuthSenderCcaRed, senderAuthSample,
+      senderAuthBranch, aeadAccepts, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
+    pmf_swap with kr ksKey choice encOut ssStar
+    rw [PMF.bind_const]
+    refine congrArg (PMF.bind _) (funext fun f => by split_ifs <;> rfl)
+
+private theorem senderAuth_outsiderSplit
+    (K : AuthKEM) (hCorr : K.Correct)
+    (sampleSS : ProbComp (List Bool)) (sampleKN : ProbComp (List Bool × List Bool))
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (A : HPKEAuthSenderAdv) {ssLen knCap : ℕ}
+    (hSSLen : ∀ enc skR pkS ss, K.authDecap enc skR pkS = some ss → ss.length ≤ ssLen)
     (hSSSupp : ∀ ss ∈ (ProbComp.eval sampleSS).support, ss.length ≤ ssLen)
     (hKnCap : ∀ ss info, (encProd encBits encBits (ks ss info)).length ≤ knCap)
     (hKnSupp : ∀ kn ∈ (ProbComp.eval sampleKN).support,
       (encProd encBits encBits kn).length ≤ knCap) :
     Experiment.succProbability (authKemOutsiderAuthExperiment K sampleSS
         (hpkeAuthSenderKemRed ks aead ssLen A) true) ≤
-      Experiment.succProbability (kdfPrfExperiment ks sampleSS sampleKN
-          (hpkeAuthSenderKdfRedSame K aead knCap A) false) +
+      Experiment.succProbability (authKemOutsiderCcaExperiment K sampleSS
+          (hpkeAuthSenderCcaRed ks aead A) false) +
         Experiment.succProbability (kdfPrfExperiment ks sampleSS sampleKN
-          (hpkeAuthSenderKdfRedFresh K ks sampleSS aead knCap A) false) := by
-  let baseSample := senderAuthSample K sampleSS sampleSS aead A (fun ss c => ks ss c.info)
-  let predAll := senderAuthBranch (β := List Bool) K aead (fun ss c => ks ss c.info)
-    (fun _ s _ f => aeadAccepts aead (ks s f.info) f)
-    (fun _ _ s f => aeadAccepts aead (ks s f.info) f)
+          (hpkeAuthSenderKdfRedFresh K ks aead knCap A) false) := by
+  let baseSample :=
+    senderAuthSample K (pure ()) sampleSS aead A (fun encOut _ c => ks encOut.2 c.info)
   have hAll : ProbComp.eval (authKemOutsiderAuthExperiment K sampleSS
-      (hpkeAuthSenderKemRed ks aead ssLen A) true) = ProbComp.eval (predAll <$> baseSample) := by
+      (hpkeAuthSenderKemRed ks aead ssLen A) true) =
+      ProbComp.eval (senderAuthBranch (α := Unit) (β := List Bool) K aead
+        (fun encOut _ c => ks encOut.2 c.info)
+        (fun encOut _ _ _ f => aeadAccepts aead (ks encOut.2 f.info) f)
+        (fun _ _ s f => aeadAccepts aead (ks s f.info) f) <$> baseSample) := by
     simp only [authKemOutsiderAuthExperiment, hpkeAuthSenderKemRed, baseSample, senderAuthSample,
-      predAll, senderAuthBranch, aeadAccepts, ↓reduceIte, ProbOracleComp.eval_runState,
-      runWith_norm, pmf_norm]
-    pmf_swap with kr ksKey choice encOut
-    refine senderAuth_tail_eq _ _ _ _ _ fun ssStar hssStar f => ?_
+      senderAuthBranch, aeadAccepts, ↓reduceIte, ProbOracleComp.eval_runState, runWith_norm,
+      pmf_norm]
+    refine PMF.bind_congr_on_support _ _ _ fun kr hkr =>
+      PMF.bind_congr_on_support _ _ _ fun ksKey hksKey => ?_
+    rw [PMF.bind_comm (ProbComp.eval (K.authEncap kr.1 ksKey.2))]
+    refine congrArg (PMF.bind _) (funext fun choice =>
+      PMF.bind_congr_on_support _ _ _ fun encOut hencOut => ?_)
+    have hdec := hCorr kr hkr ksKey hksKey encOut hencOut
+    rw [PMF.bind_comm (ProbComp.eval sampleSS)]
+    refine congrArg (PMF.bind _) (funext fun f => ?_)
     split_ifs with h1 h2 h3
-    · simp [PMF.bind_const]
-    · simp [runWith_norm, eq_of_beq h2, Decoder.option, Decoder.bits,
-        List.take_of_length_le (hSSSupp ssStar hssStar), PMF.bind_const]
-    · simp only [runWith_norm, h2, Bool.false_eq_true, ↓reduceIte, h3, eval_cachedSamplerOracle,
-        cachedDistOracle, Cslib.memoize, List.lookup_nil, pmf_norm]
-      exact PMF.bind_congr_on_support _ _ _ fun ssFresh hssFresh => by
-        simp [runWith_norm, Decoder.option, Decoder.bits,
-          List.take_of_length_le (hSSSupp ssFresh hssFresh)]
-    · simp [runWith_norm, ne_of_beq_false (Bool.eq_false_iff.mpr h2), h3, Decoder.option,
+    · simp [runWith_norm, PMF.bind_const]
+    · simp [runWith_norm, eq_of_beq h2, hdec, Decoder.option, Decoder.bits,
+        List.take_of_length_le (hSSLen _ _ _ _ hdec), pmf_norm, PMF.bind_const]
+    · simp only [runWith_norm, Bool.eq_false_iff.mpr h2, h3, Bool.false_eq_true, ↓reduceIte,
+        eval_cachedSamplerOracle, cachedDistOracle, Cslib.memoize, List.lookup_nil, pmf_norm]
+      exact PMF.bind_congr_on_support _ _ _ fun ss hss => by
+        simp [Decoder.option, Decoder.bits, List.take_of_length_le (hSSSupp ss hss), runWith_norm]
+    · simp [runWith_norm, mt beq_iff_eq.mpr h2, Bool.eq_false_iff.mpr h3, Decoder.option,
         Decoder.bits, PMF.bind_const]
   simp only [Experiment.succProbability, hAll,
-    eval_senderAuth_kdfSame K sampleSS sampleKN ks aead A hKnCap hKnSupp false,
+    eval_senderAuth_outsiderCca K sampleSS sampleKN ks aead A hKnCap hKnSupp false,
     eval_senderAuth_kdfFresh K sampleSS sampleKN ks aead A hKnCap hKnSupp false,
     Bool.false_eq_true, ↓reduceIte]
-  exact succProbability_map_le_add baseSample _ _ predAll fun ⟨_, _, _, _, _, _, _⟩ _ hwin => by
-    dsimp only [predAll, senderAuthBranch] at hwin ⊢
+  exact succProbability_map_le_add baseSample _ _ _ fun ⟨_, _, _, _, _, _, _⟩ _ hwin => by
+    dsimp only [senderAuthBranch] at hwin ⊢
     split_ifs at hwin ⊢ <;> tauto
+
+/-- Distribution law for the one-time AEAD `INT-CTXT` reduction `hpkeAuthSenderAeadRedSame`. -/
+private theorem eval_aeadIntCtxtExp_senderAuthSame
+    (K : AuthKEM) (sampleKN : ProbComp (List Bool × List Bool))
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (A : HPKEAuthSenderAdv) :
+    ProbComp.eval (aeadIntCtxtExperiment aead sampleKN (hpkeAuthSenderAeadRedSame K A)) =
+      ProbComp.eval ((fun ⟨_, _, c, _, kn, _, f⟩ =>
+        if (f.aad, f.ct) == (c.aad, aead.encrypt kn.1 c.pt c.aad kn.2) then false
+        else aeadAccepts aead kn f) <$>
+        senderAuthSample K sampleKN sampleKN aead A (fun _ kn _ => kn)) := by
+  simp only [aeadIntCtxtExperiment, hpkeAuthSenderAeadRedSame, senderAuthSample, aeadAccepts,
+    (Decoder.pair Decoder.bits Decoder.bits).decode_enc, apply_ite ProbComp.eval, pmf_norm]
+  pmf_swap with kr ksKey choice encOut knStar
+  rw [PMF.bind_const]
+  exact congrArg (PMF.bind _) (funext fun f => by split_ifs <;> rfl)
 
 private theorem senderAuth_sameEnc_aeadBound
     (K : AuthKEM) (sampleSS : ProbComp (List Bool)) (sampleKN : ProbComp (List Bool × List Bool))
@@ -1077,33 +1691,18 @@ private theorem senderAuth_sameEnc_aeadBound
           (aeadIntCtxtExperiment aead sampleKN (hpkeAuthSenderAeadRedSame K A)) +
         Experiment.succProbability (aeadFreshIntCtxtExperiment aead sampleKN
           (hpkeAuthSenderAeadRedDiffInfo K sampleKN aead A)) := by
-  let sameSample := senderAuthSample K sampleKN sampleKN aead A (fun kn _ => kn)
-  let pSame : SenderAuthTuple (List Bool × List Bool) (List Bool × List Bool) → Bool :=
-    fun ⟨_, _, choice, _, knStar, _, f⟩ =>
-      if (f.aad, f.ct) == (choice.aad, aead.encrypt knStar.1 choice.pt choice.aad knStar.2)
-      then false else aeadAccepts aead knStar f
-  have hSameAead : ProbComp.eval (aeadIntCtxtExperiment aead sampleKN
-      (hpkeAuthSenderAeadRedSame K A)) = ProbComp.eval (pSame <$> sameSample) := by
-    simp only [aeadIntCtxtExperiment, hpkeAuthSenderAeadRedSame, sameSample, senderAuthSample,
-      pSame, aeadAccepts, (Decoder.pair Decoder.bits Decoder.bits).decode_enc,
-      apply_ite ProbComp.eval, pmf_norm]
-    pmf_swap with kr ksKey choice encOut knStar
-    rw [PMF.bind_const]
-    refine congrArg (PMF.bind _) (funext fun f => by split_ifs <;> rfl)
-  have hDiffAead := eval_aeadFreshIntCtxtExp_senderAuth K sampleKN sampleKN aead A (fun kn _ => kn)
-  dsimp only at hDiffAead
   simp only [Experiment.succProbability,
     eval_senderAuth_kdfSame K sampleSS sampleKN ks aead A hKnCap hKnSupp true, ↓reduceIte,
-    hSameAead, hpkeAuthSenderAeadRedDiffInfo, hDiffAead]
-  exact succProbability_map_le_add sameSample pSame _ _ fun
-      ⟨_, _, choice, encOut, knStar, _, ⟨fe, fi, fa, fc⟩⟩ _ hwin => by
-    dsimp only [senderAuthBranch, pSame, aeadAccepts] at hwin ⊢
-    split_ifs at hwin with h1 h2 hinfo
-    · have hne : ((fa, fc) == (choice.aad, aead.encrypt knStar.1 choice.pt choice.aad knStar.2)) =
-          false := beq_eq_false_iff_ne.mpr fun hp =>
-        h1 (by cases hp; simp [eq_of_beq h2, eq_of_beq hinfo])
-      exact Or.inl (by simp [hne, hwin])
-    · exact Or.inr hwin
+    eval_aeadIntCtxtExp_senderAuthSame, hpkeAuthSenderAeadRedDiffInfo,
+    eval_aeadFreshIntCtxtExp_senderAuth K sampleKN sampleKN aead A (fun _ kn _ => kn)]
+  exact succProbability_map_le_add _ _ _ _ fun
+      ⟨_, _, c, e, kn, _, ⟨fe, fi, fa, fc⟩⟩ _ hw => by
+    dsimp only [senderAuthBranch, aeadAccepts] at hw ⊢
+    split_ifs at hw with h1 h2 hinfo
+    · have hne : ((fa, fc) == (c.aad, aead.encrypt kn.1 c.pt c.aad kn.2)) = false :=
+        beq_eq_false_iff_ne.mpr fun hp => h1 (by cases hp; simp [eq_of_beq h2, eq_of_beq hinfo])
+      exact Or.inl (by simp [hne, hw])
+    · exact Or.inr hw
 
 private theorem senderAuth_freshEnc_aeadBound
     (K : AuthKEM) (sampleSS : ProbComp (List Bool)) (sampleKN : ProbComp (List Bool × List Bool))
@@ -1114,32 +1713,37 @@ private theorem senderAuth_freshEnc_aeadBound
     (hKnSupp : ∀ kn ∈ (ProbComp.eval sampleKN).support,
       (encProd encBits encBits kn).length ≤ knCap) :
     Experiment.succProbability (kdfPrfExperiment ks sampleSS sampleKN
-        (hpkeAuthSenderKdfRedFresh K ks sampleSS aead knCap A) true) ≤
+        (hpkeAuthSenderKdfRedFresh K ks aead knCap A) true) ≤
       Experiment.succProbability (aeadFreshIntCtxtExperiment aead sampleKN
-        (hpkeAuthSenderAeadRedFreshEnc K ks sampleSS aead A)) := by
-  have hFreshAead :=
-    eval_aeadFreshIntCtxtExp_senderAuth K sampleSS sampleKN aead A (fun ss c => ks ss c.info)
-  dsimp only at hFreshAead
+        (hpkeAuthSenderAeadRedFreshEnc K ks aead A)) := by
+  have hFresh : ProbComp.eval (aeadFreshIntCtxtExperiment aead sampleKN
+      (hpkeAuthSenderAeadRedFreshEnc K ks aead A)) =
+      ProbComp.eval ((fun ⟨_, _, _, _, _, knFresh, f⟩ => aeadAccepts aead knFresh f) <$>
+        senderAuthSample K (pure ()) sampleKN aead A (fun encOut _ c => ks encOut.2 c.info)) := by
+    rw [← eval_aeadFreshIntCtxtExp_senderAuth K (pure ()) sampleKN aead A _]
+    simp only [aeadFreshIntCtxtExperiment, hpkeAuthSenderAeadRedFreshEnc, pmf_norm]
   simp only [Experiment.succProbability,
     eval_senderAuth_kdfFresh K sampleSS sampleKN ks aead A hKnCap hKnSupp true, ↓reduceIte,
-    hpkeAuthSenderAeadRedFreshEnc, hFreshAead, ProbComp.eval_map]
+    hFresh, ProbComp.eval_map]
   exact Game.succProbability_mono (Probability.PMF.map_true_mono _ fun
-      ⟨_, _, _, _, _, _, _⟩ _ hwin => by
-    dsimp only [senderAuthBranch] at hwin ⊢
-    split_ifs at hwin
-    exact hwin)
+      ⟨_, _, _, _, _, _, _⟩ _ hw => by
+    dsimp only [senderAuthBranch] at hw ⊢
+    split_ifs at hw
+    exact hw)
 
 /-- **Intermediate concrete single-shot, non-adaptive Auth-mode HPKE Sender Authentication
 (`INT-CTXT`) reduction bound** (fixed-instance forgery-probability inequality, not an asymptotic
 `Negligible` security theorem; see `#18314` for multi-message/adaptive/asymptotic extensions;
 IRTF RFC 9180, Sections 4, 4.1, 5.1.3, and 6.1; Alwen et al., EUROCRYPT 2021, Section 6.3,
-locator not verified): for any `AuthKEM` `K`, key schedule `ks`, nonce-based AEAD
-`aead`, and single-shot non-adaptive outsider forging adversary `A`, the probability of producing
-any nontrivial valid Auth-mode ciphertext (whether `enc_f = enc*` or `enc_f ≠ enc*`) is bounded by
-the Auth-KEM Outsider-Auth advantage, two KDF-PRF advantages, one-time AEAD `INT-CTXT`, and
-fresh-key AEAD `INT-CTXT`. -/
+locator not verified): for any correct `AuthKEM` `K` (`hCorr : K.Correct`), key schedule `ks`,
+nonce-based AEAD `aead`, and single-shot non-adaptive outsider forging adversary `A`, the
+probability of producing any nontrivial valid Auth-mode ciphertext (whether `enc_f = enc*` or
+`enc_f ≠ enc*`) is bounded by the Auth-KEM Outsider-Auth advantage, the Auth-KEM Outsider-CCA
+advantage (for the `enc_f = enc*` branch), two KDF-PRF advantages, one-time AEAD `INT-CTXT`, and
+two fresh-key AEAD `INT-CTXT` terms (different `info` and fresh `enc`). -/
 theorem hpkeAuth_senderAuth_adv_le
-    (K : AuthKEM) (sampleSS : ProbComp (List Bool)) (sampleKN : ProbComp (List Bool × List Bool))
+    (K : AuthKEM) (hCorr : K.Correct)
+    (sampleSS : ProbComp (List Bool)) (sampleKN : ProbComp (List Bool × List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (A : HPKEAuthSenderAdv) {ssLen knCap : ℕ}
@@ -1153,38 +1757,46 @@ theorem hpkeAuth_senderAuth_adv_le
           (authKemOutsiderAuthExperiment K sampleSS (hpkeAuthSenderKemRed ks aead ssLen A) false)
           (authKemOutsiderAuthExperiment K sampleSS (hpkeAuthSenderKemRed ks aead ssLen A) true) +
         Experiment.advantage
+          (authKemOutsiderCcaExperiment K sampleSS (hpkeAuthSenderCcaRed ks aead A) false)
+          (authKemOutsiderCcaExperiment K sampleSS (hpkeAuthSenderCcaRed ks aead A) true) +
+        Experiment.advantage
           (kdfPrfExperiment ks sampleSS sampleKN (hpkeAuthSenderKdfRedSame K aead knCap A) false)
           (kdfPrfExperiment ks sampleSS sampleKN (hpkeAuthSenderKdfRedSame K aead knCap A) true) +
         Experiment.advantage
           (kdfPrfExperiment ks sampleSS sampleKN
-            (hpkeAuthSenderKdfRedFresh K ks sampleSS aead knCap A) false)
+            (hpkeAuthSenderKdfRedFresh K ks aead knCap A) false)
           (kdfPrfExperiment ks sampleSS sampleKN
-            (hpkeAuthSenderKdfRedFresh K ks sampleSS aead knCap A) true) +
+            (hpkeAuthSenderKdfRedFresh K ks aead knCap A) true) +
         Experiment.succProbability
           (aeadIntCtxtExperiment aead sampleKN (hpkeAuthSenderAeadRedSame K A)) +
         Experiment.succProbability (aeadFreshIntCtxtExperiment aead sampleKN
           (hpkeAuthSenderAeadRedDiffInfo K sampleKN aead A)) +
         Experiment.succProbability (aeadFreshIntCtxtExperiment aead sampleKN
-          (hpkeAuthSenderAeadRedFreshEnc K ks sampleSS aead A)) := by
-  let eKem b := authKemOutsiderAuthExperiment K sampleSS (hpkeAuthSenderKemRed ks aead ssLen A) b
-  let eSame b := kdfPrfExperiment ks sampleSS sampleKN (hpkeAuthSenderKdfRedSame K aead knCap A) b
-  let eFresh b := kdfPrfExperiment ks sampleSS sampleKN
-    (hpkeAuthSenderKdfRedFresh K ks sampleSS aead knCap A) b
-  have hAdv (e₀ e₁ : Experiment) :
-      Experiment.succProbability e₀ ≤
-        Experiment.advantage e₀ e₁ + Experiment.succProbability e₁ :=
-    (add_comm (Experiment.succProbability e₁) _) ▸
-      Game.succProbability_le_add_of_advantage_le le_rfl
+          (hpkeAuthSenderAeadRedFreshEnc K ks aead A)) := by
+  have hStep (e₀ e₁ : Experiment) {r : ℝ≥0} (hr : Experiment.succProbability e₁ ≤ r) :
+      Experiment.succProbability e₀ ≤ Experiment.advantage e₀ e₁ + r :=
+    ((add_comm (Experiment.succProbability e₁) _) ▸
+      Game.succProbability_le_add_of_advantage_le le_rfl).trans (add_le_add le_rfl hr)
   rw [Experiment.succProbability, ← eval_authKemOutsiderAuthExp_false K sampleSS ks aead hSSLen A]
-  have h1 := hAdv (eKem false) (eKem true)
-  have h2 := senderAuth_kdfSplit K sampleSS sampleKN ks aead A hSSSupp hKnCap hKnSupp
-  have h3 := (hAdv (eSame false) (eSame true)).trans
-    (add_le_add le_rfl (senderAuth_sameEnc_aeadBound K sampleSS sampleKN ks aead A hKnCap hKnSupp))
-  have h4 := (hAdv (eFresh false) (eFresh true)).trans
-    (add_le_add le_rfl (senderAuth_freshEnc_aeadBound K sampleSS sampleKN ks aead A hKnCap hKnSupp))
-  exact (h1.trans (add_le_add le_rfl (h2.trans (add_le_add h3 h4)))).trans_eq (by ring)
+  have hCcaEq : Experiment.succProbability
+      (authKemOutsiderCcaExperiment K sampleSS (hpkeAuthSenderCcaRed ks aead A) true) =
+      Experiment.succProbability
+        (kdfPrfExperiment ks sampleSS sampleKN (hpkeAuthSenderKdfRedSame K aead knCap A) false) :=
+    congrArg Game.succProbability (by
+      simpa only [↓reduceIte] using
+        eval_senderAuth_outsiderCca K sampleSS sampleKN ks aead A hKnCap hKnSupp true)
+  have hCca := hStep (authKemOutsiderCcaExperiment K sampleSS (hpkeAuthSenderCcaRed ks aead A)
+      false) (authKemOutsiderCcaExperiment K sampleSS (hpkeAuthSenderCcaRed ks aead A) true)
+    (hCcaEq.symm ▸ hStep (kdfPrfExperiment ks sampleSS sampleKN
+      (hpkeAuthSenderKdfRedSame K aead knCap A) false) _
+      (senderAuth_sameEnc_aeadBound K sampleSS sampleKN ks aead A hKnCap hKnSupp))
+  have hFresh := hStep (kdfPrfExperiment ks sampleSS sampleKN
+      (hpkeAuthSenderKdfRedFresh K ks aead knCap A) false) _
+    (senderAuth_freshEnc_aeadBound K sampleSS sampleKN ks aead A hKnCap hKnSupp)
+  exact (hStep _ _ ((senderAuth_outsiderSplit K hCorr sampleSS sampleKN ks aead A hSSLen hSSSupp
+    hKnCap hKnSupp).trans (add_le_add hCca hFresh))).trans_eq (by ring)
 
-/-! #### Strict-PPT / oracle-PPT certificates for all six Auth-mode sender-auth reductions -/
+/-! #### Strict-PPT / oracle-PPT certificates for Auth-mode sender-auth reductions -/
 
 /-- Strict oracle-PPT certificate for `hpkeAuthSenderKemRed`. -/
 theorem isOraclePPTOn_hpkeAuthSenderKemRed
@@ -1208,6 +1820,30 @@ theorem isOraclePPTOn_hpkeAuthSenderKemRed
     IsOraclePPTOn encAuthKEMOutsiderChallenge encBool
       (hpkeAuthSenderKemRed ks aead ssLen A) := by
   unfold hpkeAuthSenderKemRed
+  realize_ppt
+
+/-- Dynamic-input strict oracle-PPT certificate for `hpkeAuthSenderCcaRed`. -/
+theorem isOraclePPTOn_hpkeAuthSenderCcaRed
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (A : HPKEAuthSenderAdv)
+    (hKs : ComputableInPolyTime (fun p : List Bool × List Bool => ks p.1 p.2)
+      (encProd encBits encBits) (encProd encBits encBits))
+    (hEnc : ComputableInPolyTime
+      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
+        aead.encrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
+      encAEADInputBits encBits)
+    (hDec : ComputableInPolyTime
+      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
+        aead.decrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
+      encAEADInputBits (encSilentOption encBits))
+    (hChoose : IsPPTOn (encProd encBits encBits) encHPKEAuthSenderChoice
+      (fun p => A.choose p.1 p.2))
+    (hForge : IsPPTOn encTripleBits encHPKEBaseQuery
+      (fun p => let ⟨st, enc, ct⟩ := p; A.forge st enc ct)) :
+    IsOraclePPTOn encAuthKEMOutsiderChallenge encBool
+      (hpkeAuthSenderCcaRed ks aead A) := by
+  unfold hpkeAuthSenderCcaRed
   realize_ppt
 
 /-- Strict oracle-PPT certificate for `hpkeAuthSenderKdfRedSame`. -/
@@ -1236,7 +1872,6 @@ theorem isOraclePPTOn_hpkeAuthSenderKdfRedSame (K : AuthKEM)
 /-- Strict oracle-PPT certificate for `hpkeAuthSenderKdfRedFresh`. -/
 theorem isOraclePPTOn_hpkeAuthSenderKdfRedFresh (K : AuthKEM)
     (ks : List Bool → List Bool → List Bool × List Bool)
-    (sampleSS : ProbComp (List Bool))
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (knCap : ℕ) (A : HPKEAuthSenderAdv)
     (hKeyGen : IsPPTOn encUnit (encProd encBits encBits) (fun _ => K.keyGen))
@@ -1244,8 +1879,7 @@ theorem isOraclePPTOn_hpkeAuthSenderKdfRedFresh (K : AuthKEM)
       (fun p => K.authEncap p.1 p.2))
     (hDecap : ComputableInPolyTime
       (fun p : (List Bool × List Bool) × List Bool => K.authDecap p.1.1 p.1.2 p.2)
-      (encProd (encProd encBits encBits) encBits) (encSilentOption encBits))
-    (hSampleSS : IsPPTOn encUnit encBits (fun _ => sampleSS))
+      encAuthDecapInputBits (encSilentOption encBits))
     (hKs : ComputableInPolyTime (fun p : List Bool × List Bool => ks p.1 p.2)
       (encProd encBits encBits) (encProd encBits encBits))
     (hEnc : ComputableInPolyTime
@@ -1261,7 +1895,7 @@ theorem isOraclePPTOn_hpkeAuthSenderKdfRedFresh (K : AuthKEM)
     (hForge : IsPPTOn encTripleBits encHPKEBaseQuery
       (fun p => A.forge p.1 p.2.1 p.2.2)) :
     IsOraclePPTOn encUnit encBool
-      (fun _ => hpkeAuthSenderKdfRedFresh K ks sampleSS aead knCap A) := by
+      (fun _ => hpkeAuthSenderKdfRedFresh K ks aead knCap A) := by
   unfold hpkeAuthSenderKdfRedFresh
   realize_ppt
 
@@ -1312,13 +1946,11 @@ theorem isPPTOn_hpkeAuthSenderAeadRedDiffInfo (K : AuthKEM)
 /-- Strict-PPT certificate for `hpkeAuthSenderAeadRedFreshEnc`. -/
 theorem isPPTOn_hpkeAuthSenderAeadRedFreshEnc (K : AuthKEM)
     (ks : List Bool → List Bool → List Bool × List Bool)
-    (sampleSS : ProbComp (List Bool))
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (A : HPKEAuthSenderAdv)
     (hKeyGen : IsPPTOn encUnit (encProd encBits encBits) (fun _ => K.keyGen))
     (hEncap : IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
       (fun p => K.authEncap p.1 p.2))
-    (hSampleSS : IsPPTOn encUnit encBits (fun _ => sampleSS))
     (hKs : ComputableInPolyTime (fun p : List Bool × List Bool => ks p.1 p.2)
       (encProd encBits encBits) (encProd encBits encBits))
     (hEnc : ComputableInPolyTime
@@ -1330,8 +1962,231 @@ theorem isPPTOn_hpkeAuthSenderAeadRedFreshEnc (K : AuthKEM)
     (hForge : IsPPTOn encTripleBits encHPKEBaseQuery
       (fun p => A.forge p.1 p.2.1 p.2.2)) :
     IsPPTOn encUnit (encProd encBits encBits)
-      (fun _ => hpkeAuthSenderAeadRedFreshEnc K ks sampleSS aead A) := by
+      (fun _ => hpkeAuthSenderAeadRedFreshEnc K ks aead A) := by
   unfold hpkeAuthSenderAeadRedFreshEnc
   realize_ppt
+
+/-! ### 3. Boundary and separation witnesses -/
+
+/-- Correlated-tag `AuthKEM`: emits `ss = [false]` whenever `pkR = skS` and `([true, b], [b])`
+for a fresh random bit `b` otherwise, separating chosen-sender Insider-CCA (advantage `1`) from
+independent honest-sender KCI (advantage `1 / 2`) for the fixed `enc`-ignoring OTP distinguisher
+below (not across all adversaries, since `enc` exposes `b`). -/
+private noncomputable def corrTagAuthKEM : AuthKEM where
+  keyGen := (fun t : Bool => ([t], [t])) <$> ProbComp.uniform Bool
+  authEncap pkR skS :=
+    if pkR == skS then pure ([false], [false])
+    else (fun b : Bool => ([true, b], [b])) <$> ProbComp.uniform Bool
+  authDecap
+    | [false], _, _ => some [false]
+    | [true, b], _, _ => some [b]
+    | _, _, _ => none
+
+private def corrTagValidSender (pkS skS : List Bool) : Bool :=
+  pkS == skS && (pkS == [true] || pkS == [false])
+
+/-- Negative witness for chosen-sender Insider-CCA (`hpkeAuthIndCca2Experiment` and
+`authKemInsiderCcaExperiment`): `corrTagAuthKEM` satisfies `CorrectOn corrTagValidSender`, yet an
+adaptive chosen-sender adversary choosing `(pkS*, skS*) = (pkR, pkR) ∈ keyGen.support` wins
+`hpkeAuthIndCca2Experiment` with exact advantage `1` and `authKemInsiderCcaExperiment` with exact
+advantage `1 / 2` (against uniform 1-bit `sampleSS`). -/
+private example :
+    let ks : List Bool → List Bool → List Bool × List Bool := fun ss _ => (ss, [])
+    let otp : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) :=
+      ⟨fun k pt _ _ => [k.headD false ^^ pt.headD false],
+       fun k ct _ _ => some [k.headD false ^^ ct.headD false]⟩
+    let sSS : ProbComp (List Bool) := (fun b : Bool => [b]) <$> ProbComp.uniform Bool
+    let A : HPKEAuthCCAAdv :=
+      ⟨fun pkR => pure ⟨pkR, pkR, [false], [true], [], [], []⟩,
+       fun _ _ ctStar => pure (ctStar == [true])⟩
+    let D : AuthKEMInsiderAdv :=
+      ⟨fun pkR => pure ⟨pkR, pkR, []⟩, fun _ _ ss => pure (ss == [false])⟩
+    corrTagAuthKEM.CorrectOn corrTagValidSender ∧
+      Experiment.advantage
+          (hpkeAuthIndCca2Experiment corrTagAuthKEM corrTagValidSender ks otp (fun _ _ => true) A
+            false)
+          (hpkeAuthIndCca2Experiment corrTagAuthKEM corrTagValidSender ks otp (fun _ _ => true) A
+            true) = 1 ∧
+      Experiment.advantage
+          (authKemInsiderCcaExperiment corrTagAuthKEM corrTagValidSender sSS D false)
+          (authKemInsiderCcaExperiment corrTagAuthKEM corrTagValidSender sSS D true) = 1 / 2 := by
+  intro ks otp sSS A D
+  have hHpke (b : Bool) : ProbComp.eval (hpkeAuthIndCca2Experiment corrTagAuthKEM
+      corrTagValidSender ks otp (fun _ _ => true) A b) = PMF.pure b := by
+    ext x; cases b <;>
+      simp only [hpkeAuthIndCca2Experiment, corrTagAuthKEM, corrTagValidSender, ks, otp, A,
+        ProbComp.eval_uniform, runWith_norm, pmf_norm, PMF.bind_apply, tsum_bool] <;>
+      cases x <;> simp [PMF.uniformOfFintype_apply, PMF.pure_apply, ENNReal.inv_two_add_inv_two]
+  have hKemF : ProbComp.eval (authKemInsiderCcaExperiment corrTagAuthKEM corrTagValidSender sSS D
+      false) = PMF.pure true := by
+    ext x
+    simp only [authKemInsiderCcaExperiment, corrTagAuthKEM, corrTagValidSender, sSS, D,
+      ProbComp.eval_uniform, runWith_norm, pmf_norm, PMF.bind_apply, tsum_bool]
+    cases x <;> simp [PMF.uniformOfFintype_apply, PMF.pure_apply, ENNReal.inv_two_add_inv_two]
+  have hKemT : ProbComp.eval (authKemInsiderCcaExperiment corrTagAuthKEM corrTagValidSender sSS D
+      true) true = (2 : ENNReal)⁻¹ := by
+    simp only [authKemInsiderCcaExperiment, corrTagAuthKEM, corrTagValidSender, sSS, D,
+      ProbComp.eval_uniform, runWith_norm, pmf_norm, PMF.bind_apply, tsum_bool,
+      PMF.uniformOfFintype_apply]
+    simpa using (by rw [← mul_add, ENNReal.inv_two_add_inv_two, mul_one] :
+      (2 : ENNReal)⁻¹ * (2 : ENNReal)⁻¹ + (2 : ENNReal)⁻¹ * (2 : ENNReal)⁻¹ = 2⁻¹)
+  refine ⟨fun _ _ _ _ _ out hout => by
+      dsimp only [corrTagAuthKEM] at hout ⊢
+      split_ifs at hout <;> [supp_cases hout; supp_cases hout with ⟨b, rfl⟩] <;> rfl,
+    by rw [Experiment.advantage, hHpke false, hHpke true, Game.advantage_pure_false_left]
+       simp [Game.succProbability], ?_⟩
+  apply NNReal.eq
+  simp only [Experiment.advantage, Game.coe_advantage, Game.coe_succProbability, hKemF, hKemT,
+    PMF.pure_apply, ↓reduceIte, ENNReal.toReal_one, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+  norm_num
+
+/-- Separation baseline for `corrTagAuthKEM`: under independent honest-sender KCI
+(`ksKey ← corrTagAuthKEM.keyGen`), the same OTP distinguisher achieves advantage `1 / 2 < 1`,
+strictly below the chosen-sender Insider-CCA advantage `1`. -/
+private example :
+    let otpEncrypt (k pt : List Bool) : List Bool := [k.headD false ^^ pt.headD false]
+    let honestKci (bit : Bool) : Experiment := do
+      let kr ← corrTagAuthKEM.keyGen
+      let ksKey ← corrTagAuthKEM.keyGen
+      let encOut ← corrTagAuthKEM.authEncap kr.1 ksKey.2
+      return otpEncrypt encOut.2 (if bit then [true] else [false]) == [true]
+    Experiment.advantage (honestKci false) (honestKci true) = 1 / 2 := by
+  intro otpEncrypt honestKci
+  have hEval (bit : Bool) : (ProbComp.eval (honestKci bit) true).toReal =
+      if bit then (3 : ℝ) / 4 else 1 / 4 := by
+    have hFT : ([false] == [true]) = false := rfl
+    have hTF : ([true] == [false]) = false := rfl
+    cases bit <;>
+    · simp only [honestKci, corrTagAuthKEM, otpEncrypt, Bool.false_eq_true, ↓reduceIte,
+        ProbComp.eval_uniform, pmf_norm]
+      rw [PMF.bind_apply (p := PMF.uniformOfFintype Bool), tsum_bool,
+        PMF.bind_apply (p := PMF.uniformOfFintype Bool), tsum_bool,
+        PMF.bind_apply (p := PMF.uniformOfFintype Bool), tsum_bool]
+      simp only [PMF.uniformOfFintype_apply, beq_self_eq_true, hFT, hTF, Bool.false_eq_true,
+        ↓reduceIte, ProbComp.eval_uniform, pmf_norm]
+      rw [PMF.bind_apply (p := PMF.uniformOfFintype Bool), tsum_bool]
+      simp only [PMF.uniformOfFintype_apply, PMF.pure_apply, Fintype.card_bool, Nat.cast_ofNat,
+        List.headD, Bool.false_xor, Bool.true_xor, Bool.not_false, Bool.not_true, beq_self_eq_true,
+        hFT, ↓reduceIte, Bool.true_eq_false, mul_zero, zero_add, add_zero, mul_one]
+      ennreal_to_real
+      norm_num
+  apply NNReal.eq
+  simp only [Experiment.advantage, Game.coe_advantage, Game.coe_succProbability, hEval false,
+    hEval true, Bool.false_eq_true, ↓reduceIte]
+  norm_num
+
+/-- Separation witness between `authKemOutsiderAuthExperiment` and `authKemOutsiderCcaExperiment`:
+`K_leak` (a correct `AuthKEM` leaking `ss = enc = [true]` and rejecting all `enc' ≠ [true]`) has
+exact `Outsider-Auth` advantage `0` against every distinguisher `D`, while a 0-query distinguisher
+wins `Outsider-CCA` with exact advantage `1`. -/
+private example (D : AuthKEMOutsiderChallenge → FunctionOracleComp Unit Bool) :
+    let K_leak : AuthKEM :=
+      { keyGen := pure ([], []), authEncap := fun _ _ => pure ([true], [true])
+        authDecap := fun enc _ _ => if enc == [true] then some [true] else none }
+    let D0 : AuthKEMOutsiderChallenge → FunctionOracleComp Unit Bool :=
+      fun ch => pure (ch.ss == ch.enc)
+    K_leak.Correct ∧
+      Experiment.advantage
+          (authKemOutsiderAuthExperiment K_leak (pure [false]) D false)
+          (authKemOutsiderAuthExperiment K_leak (pure [false]) D true) = 0 ∧
+      Experiment.advantage
+          (authKemOutsiderCcaExperiment K_leak (pure [false]) D0 false)
+          (authKemOutsiderCcaExperiment K_leak (pure [false]) D0 true) = 1 := by
+  let K_leak : AuthKEM :=
+    { keyGen := pure ([], []), authEncap := fun _ _ => pure ([true], [true])
+      authDecap := fun enc _ _ => if enc == [true] then some [true] else none }
+  refine ⟨fun _ _ _ _ out hout => by supp_cases hout; rfl, ?_, ?_⟩
+  · have hconst :
+        (fun (q : Unit × List Bool) (state : List (List Bool × List Bool)) =>
+          ProbComp.eval
+            (if q.2 == [true] then
+              pure (encSilentOption encBits (K_leak.authDecap q.2 [] []), state)
+            else if (K_leak.authDecap q.2 [] []).isSome then do
+              let res ← cachedSamplerOracle (fun _ => true) (pure [false]) q.2 state
+              pure (encSilentOption encBits (some res.1), res.2)
+            else pure ([], state))) =
+        (fun q state =>
+          PMF.pure (encSilentOption encBits (K_leak.authDecap q.2 [] []), state)) := by
+      funext q state
+      dsimp only [K_leak]
+      by_cases h : (q.2 == [true]) = true <;> simp [h]
+    have heq : ProbComp.eval (authKemOutsiderAuthExperiment K_leak (pure [false]) D true) =
+        ProbComp.eval (authKemOutsiderAuthExperiment K_leak (pure [false]) D false) := by
+      simp only [authKemOutsiderAuthExperiment, K_leak, Bool.false_eq_true, ↓reduceIte,
+        ProbOracleComp.eval_runState, runWith_norm, pmf_norm]
+      rw [hconst, ProbOracleComp.runWith_pure_state]
+      simp [K_leak, runWith_norm, pmf_norm]
+    rw [Experiment.advantage, heq, Game.advantage_self]
+  · have hF : ProbComp.eval (authKemOutsiderCcaExperiment K_leak (pure [false])
+        (fun ch => pure (ch.ss == ch.enc)) false) = PMF.pure true := by
+      simp [authKemOutsiderCcaExperiment, K_leak, runWith_norm, pmf_norm]
+    have hT : ProbComp.eval (authKemOutsiderCcaExperiment K_leak (pure [false])
+        (fun ch => pure (ch.ss == ch.enc)) true) = PMF.pure false := by
+      simp [authKemOutsiderCcaExperiment, K_leak, runWith_norm, pmf_norm]
+    rw [Experiment.advantage, hF, hT, Game.advantage_comm, Game.advantage_pure_false_left]
+    simp [Game.succProbability]
+
+/-- Non-absorption and negative witnesses for `authKemOutsiderAuthExperiment` and
+`authKemOutsiderCcaExperiment`:
+1. `K_bad` (`authDecap = fun _ _ _ => none`) has exact advantage `0` against the 1-query `enc*`
+   distinguisher in both `Outsider-Auth` and `Outsider-CCA` (neither game absorbs `K.Correct`).
+2. `K_broken` (`authDecap _ _ _ := some [true]`) is broken in `Outsider-Auth` with advantage `1`. -/
+private example :
+    let K_bad : AuthKEM :=
+      { keyGen := pure ([], []), authEncap := fun _ _ => pure ([true], [false])
+        authDecap := fun _ _ _ => none }
+    let K_broken : AuthKEM :=
+      { keyGen := pure ([], []), authEncap := fun _ _ => pure ([true], [true])
+        authDecap := fun _ _ _ => some [true] }
+    let D1 : AuthKEMOutsiderChallenge → FunctionOracleComp Unit Bool :=
+      fun ch => do
+        let r ← ProbOracleComp.query ((), ch.enc)
+        pure (!r.isEmpty)
+    let D2 : AuthKEMOutsiderChallenge → FunctionOracleComp Unit Bool :=
+      fun _ => do
+        let r ← ProbOracleComp.query ((), [false])
+        pure (r == encSilentOption encBits (some [true]))
+    Experiment.advantage
+        (authKemOutsiderAuthExperiment K_bad (pure [false]) D1 false)
+        (authKemOutsiderAuthExperiment K_bad (pure [false]) D1 true) = 0 ∧
+      Experiment.advantage
+        (authKemOutsiderCcaExperiment K_bad (pure [false]) D1 false)
+        (authKemOutsiderCcaExperiment K_bad (pure [false]) D1 true) = 0 ∧
+      Experiment.advantage
+        (authKemOutsiderAuthExperiment K_broken (pure [false]) D2 false)
+        (authKemOutsiderAuthExperiment K_broken (pure [false]) D2 true) = 1 := by
+  let K_bad : AuthKEM :=
+    { keyGen := pure ([], []), authEncap := fun _ _ => pure ([true], [false])
+      authDecap := fun _ _ _ => none }
+  let K_broken : AuthKEM :=
+    { keyGen := pure ([], []), authEncap := fun _ _ => pure ([true], [true])
+      authDecap := fun _ _ _ => some [true] }
+  let D1 : AuthKEMOutsiderChallenge → FunctionOracleComp Unit Bool :=
+    fun ch => do let r ← ProbOracleComp.query ((), ch.enc); pure (!r.isEmpty)
+  let D2 : AuthKEMOutsiderChallenge → FunctionOracleComp Unit Bool :=
+    fun _ => do
+      let r ← ProbOracleComp.query ((), [false])
+      pure (r == encSilentOption encBits (some [true]))
+  refine ⟨?_, ?_, ?_⟩
+  · have hEq : ProbComp.eval (authKemOutsiderAuthExperiment K_bad (pure [false]) D1 false) =
+        ProbComp.eval (authKemOutsiderAuthExperiment K_bad (pure [false]) D1 true) := by
+      simp only [authKemOutsiderAuthExperiment, K_bad, Bool.false_eq_true, ↓reduceIte,
+        ProbOracleComp.eval_runState, pmf_norm]
+      simp [D1, runWith_norm, pmf_norm]
+    rw [Experiment.advantage, hEq, Game.advantage_self]
+  · have hEq : ProbComp.eval (authKemOutsiderCcaExperiment K_bad (pure [false]) D1 false) =
+        ProbComp.eval (authKemOutsiderCcaExperiment K_bad (pure [false]) D1 true) := by
+      simp [authKemOutsiderCcaExperiment, K_bad, D1, runWith_norm, pmf_norm]
+    rw [Experiment.advantage, hEq, Game.advantage_self]
+  · have hF : ProbComp.eval (authKemOutsiderAuthExperiment K_broken (pure [false]) D2 false) =
+        PMF.pure true := by
+      simp [authKemOutsiderAuthExperiment, K_broken, D2, runWith_norm, pmf_norm]
+    have hT : ProbComp.eval (authKemOutsiderAuthExperiment K_broken (pure [false]) D2 true) =
+        PMF.pure false := by
+      simp only [authKemOutsiderAuthExperiment, K_broken, ↓reduceIte,
+        ProbOracleComp.eval_runState, pmf_norm]
+      simp [D2, eval_cachedSamplerOracle, cachedDistOracle, Cslib.memoize, runWith_norm, pmf_norm]
+    rw [Experiment.advantage, hF, hT, Game.advantage_comm, Game.advantage_pure_false_left]
+    simp [Game.succProbability]
 
 end Cslib.Crypto.Protocols.HPKE

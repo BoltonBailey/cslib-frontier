@@ -33,6 +33,8 @@ right with probability exactly one half.
   bit leaves the outcome uniform.
 * `Cslib.Crypto.Game.advantage_pure_true_uniformBool`: comparing certain acceptance with a fair
   coin gives advantage `2⁻¹`.
+* `Cslib.Crypto.Game.advantage_cond_uniform_bool_xor`: pushing a uniform hidden-bit XOR inside a
+  shared aborting gate preserves `Game.advantage`.
 * `Cslib.Crypto.Experiment.eval_guessBit`,
   `Cslib.Crypto.Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit`: the same facts for
   experiments.
@@ -97,6 +99,48 @@ theorem advantage_pure_true_uniformBool :
     advantage (PMF.pure true) (Probability.PMF.uniformOfFintype Bool) = 2⁻¹ := by
   rw [advantage_pure_true_left]
   simp [failProbability, Probability.PMF.uniformOfFintype_apply, ENNReal.toNNReal_ofNat]
+
+/-- When two gated Boolean-indexed game families both abort (`PMF.pure false`) whenever
+`P x = false`, pushing the uniform hidden-bit XOR inside the `P x = true` gate shifts both
+acceptance probabilities by the same constant and therefore preserves `Game.advantage`. -/
+theorem advantage_cond_uniform_bool_xor {α : Type*} (μ : PMF α) (P : α → Bool)
+    (g₀ g₁ : α → Bool → Game) :
+    advantage
+      ((PMF.uniformOfFintype Bool).bind fun b =>
+        (μ.bind fun x => if P x then g₀ x b else PMF.pure false).map (· ^^ b))
+      ((PMF.uniformOfFintype Bool).bind fun b =>
+        (μ.bind fun x => if P x then g₁ x b else PMF.pure false).map (· ^^ b)) =
+    advantage
+      (μ.bind fun x => if P x then (PMF.uniformOfFintype Bool).bind fun b => (g₀ x b).map (· ^^ b)
+        else PMF.pure false)
+      (μ.bind fun x => if P x then (PMF.uniformOfFintype Bool).bind fun b => (g₁ x b).map (· ^^ b)
+        else PMF.pure false) := by
+  let c : ENNReal := ∑' x : α, if P x then 0 else μ x * (2 : ENNReal)⁻¹
+  have hc : c ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top <|
+    (tsum_le_tsum fun x => by
+      split_ifs
+      · exact bot_le
+      · exact mul_le_of_le_one_right bot_le (by norm_num)).trans_eq μ.tsum_coe
+  have hshift (F : α → Bool → Game) :
+      ((PMF.uniformOfFintype Bool).bind fun b =>
+        (μ.bind fun x => if P x then F x b else PMF.pure false).map (· ^^ b)) true =
+      (μ.bind fun x => if P x then (PMF.uniformOfFintype Bool).bind fun b => (F x b).map (· ^^ b)
+        else PMF.pure false) true + c := by
+    have hcomm :
+        ((PMF.uniformOfFintype Bool).bind fun b =>
+          (μ.bind fun x => if P x then F x b else PMF.pure false).map (· ^^ b)) =
+        μ.bind fun x => if P x then (PMF.uniformOfFintype Bool).bind fun b => (F x b).map (· ^^ b)
+          else PMF.uniformOfFintype Bool := by
+      simp only [PMF.map_bind]
+      rw [PMF.bind_comm]
+      exact congrArg (PMF.bind μ) (funext fun x => by cases P x <;> simp [PMF.map, PMF.bind_pure])
+    rw [hcomm, PMF.bind_apply, PMF.bind_apply, ← tsum_add]
+    exact tsum_congr fun x => by
+      cases P x <;> simp [Probability.PMF.uniformOfFintype_apply, PMF.pure_apply]
+  apply NNReal.eq
+  rw [coe_advantage, coe_advantage]
+  simp only [succProbability, ENNReal.coe_toNNReal_eq_toReal, hshift g₀, hshift g₁,
+    ENNReal.toReal_add (PMF.apply_ne_top _ true) hc, add_sub_add_right_eq_sub]
 
 end Game
 
