@@ -550,10 +550,8 @@ theorem two_mul_nonTrivialCount_le_card :
       List.sum_le_sum hih
     have hlin : ((head :: tail).map fun s => 2 * s.sub.nonTrivialCount + 1).sum =
         2 * ((head :: tail).map fun s => s.sub.nonTrivialCount).sum + (head :: tail).length := by
-      clear hih hsum hcard hnt hsub hdisj htail hb
-      induction (head :: tail) with
-      | nil => simp
-      | cons s l ih => simp [ih]; omega
+      rw [List.sum_map_add, List.sum_map_mul_left, List.map_const', List.sum_replicate_nat,
+        mul_one]
     rw [hnt, hcard]
     simp only [List.length_cons] at hlin
     omega

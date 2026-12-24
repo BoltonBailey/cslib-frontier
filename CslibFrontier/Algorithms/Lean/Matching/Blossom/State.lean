@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Matching.Blossom.DualUpdate
 import CslibFrontier.Foundations.Data.List.Finset
+import Mathlib.Data.List.Flatten
 
 /-!
 # Alternating-Forest State, Optimality Extraction, Grow, and Dual Steps
@@ -258,14 +259,8 @@ theorem oddSets_perm_of_map_blossom_perm {st₁ st₂ : PhaseState n}
       (st₂.toDualState.toOddSetDual hp₂).oddSets := by
   let f : OddSet n → Finset (Fin n) × ℕ := fun B => (B.verts, B.weight)
   have hf : Function.Injective f := fun _ _ h => OddSet.ext (Prod.mk.inj h).1 (Prod.mk.inj h).2
-  rw [List.perm_iff_count]
-  intro B
-  rw [← List.count_map_of_injective _ f hf, ← List.count_map_of_injective _ f hf,
-    map_oddSets_verts_weight, map_oddSets_verts_weight]
-  have hflat : ((st₁.entries.map ForestEntry.blossom).flatMap Blossom.oddSetEntries).Perm
-      ((st₂.entries.map ForestEntry.blossom).flatMap Blossom.oddSetEntries) := by
-    simpa only [List.flatMap_def] using (hperm.map Blossom.oddSetEntries).flatten
-  exact hflat.count_eq (f B)
+  rw [← List.map_perm_map_iff hf, map_oddSets_verts_weight, map_oddSets_verts_weight]
+  exact hperm.flatMap_right Blossom.oddSetEntries
 
 /-- If two `PhaseState`s have permuted positive-weight `oddSetEntries`, then their filtered
 positive-weight `oddSets` are permutations of each other. -/
@@ -280,15 +275,13 @@ theorem oddSets_filter_pos_perm_of_entries_perm {st₁ st₂ : PhaseState n}
       ((st₂.toDualState.toOddSetDual hp₂).oddSets.filter fun B => decide (0 < B.weight)) := by
   let f : OddSet n → Finset (Fin n) × ℕ := fun B => (B.verts, B.weight)
   have hf : Function.Injective f := fun _ _ h => OddSet.ext (Prod.mk.inj h).1 (Prod.mk.inj h).2
-  have hfm : ∀ l : List (OddSet n),
-      (l.filter fun B => decide (0 < B.weight)).map f =
-        (l.map f).filter fun p => decide (0 < p.2) := fun l =>
-    (List.filter_map (f := f) (p := fun p => decide (0 < p.2))).symm
-  rw [List.perm_iff_count]
-  intro B
-  rw [← List.count_map_of_injective _ f hf, ← List.count_map_of_injective _ f hf,
-    hfm, hfm, map_oddSets_verts_weight, map_oddSets_verts_weight]
-  exact hperm.count_eq (f B)
+  rw [← List.map_perm_map_iff hf]
+  change ((((st₁.toDualState.toOddSetDual hp₁).oddSets.filter
+      ((fun p => decide (0 < p.2)) ∘ f)).map f)).Perm
+    ((((st₂.toDualState.toOddSetDual hp₂).oddSets.filter
+      ((fun p => decide (0 < p.2)) ∘ f)).map f))
+  rw [← List.filter_map, ← List.filter_map, map_oddSets_verts_weight, map_oddSets_verts_weight]
+  exact hperm
 
 /-- Unwrapping (or wrapping) a zero-weight `Blossom.node 0 head tail` preserves the positive-weight
 `oddSets` up to permutation. -/
@@ -304,14 +297,12 @@ theorem oddSets_filter_pos_perm_of_unwrap {st₁ st₂ : PhaseState n}
   refine oddSets_filter_pos_perm_of_entries_perm hp₁ hp₂ ?_
   have hp1 : ((st₁.entries.map ForestEntry.blossom).flatMap Blossom.oddSetEntries).Perm
       ((Blossom.node 0 head tail).oddSetEntries ++ rest.flatMap Blossom.oddSetEntries) := by
-    rw [List.flatMap_def, List.flatMap_def]
-    simpa only [List.map_cons, List.flatten_cons] using (h₁.map Blossom.oddSetEntries).flatten
+    simpa only [List.flatMap_cons] using h₁.flatMap_right Blossom.oddSetEntries
   have hp2 : ((st₂.entries.map ForestEntry.blossom).flatMap Blossom.oddSetEntries).Perm
       (((head :: tail).flatMap fun s => s.sub.oddSetEntries) ++
         rest.flatMap Blossom.oddSetEntries) := by
-    rw [List.flatMap_def]
-    simpa only [List.map_append, List.flatten_append, ← List.flatMap_def, List.flatMap_map,
-      Function.comp_def] using (h₂.map Blossom.oddSetEntries).flatten
+    simpa only [List.flatMap_append, List.flatMap_map, Function.comp_def] using
+      h₂.flatMap_right Blossom.oddSetEntries
   have hfilt :
       (((Blossom.node 0 head tail).oddSetEntries ++ rest.flatMap Blossom.oddSetEntries).filter
         fun p => decide (0 < p.2)) =
@@ -504,12 +495,10 @@ theorem Valid.sum_fullMatching_le {st : PhaseState n} {δ : Fin n → Fin n → 
     obtain ⟨lb, hlb, hBlb⟩ := hB
     obtain ⟨fe, hfe, rfl⟩ := List.mem_map.mp hlb
     have hsub : fe.blossom.internalMatching.Subperm st.fullMatching := by
-      obtain ⟨l₁, l₂, hl⟩ := List.append_of_mem hfe
-      rw [fullMatching]
       have h1 : fe.blossom.internalMatching.Sublist
           (st.entries.flatMap fun f => f.blossom.internalMatching) := by
-        rw [hl, List.flatMap_append, List.flatMap_cons]
-        exact (List.sublist_append_left _ _).trans (List.sublist_append_right _ _)
+        simpa only [List.flatMap_singleton] using
+          (List.singleton_sublist.mpr hfe).flatMap fun f => f.blossom.internalMatching
       exact (h1.trans (List.sublist_append_right _ _)).subperm
     exact Blossom.countP_crossesCut_eq_one_of_extends (hv.entry_structValid hfe) hM hsub hBlb
 
