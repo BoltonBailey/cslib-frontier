@@ -21,9 +21,11 @@ This module defines `VOLEACTState.Inv` for the VOLE-ACT hybrid/composed protocol
   private coin draws;
 * `actNIZKRel` spend witness validity for admissible live wallet notes
   (`VOLEACTState.Inv.spend_witness_valid`);
-* phase closure of `resolveSpentEntries` (`resolveSpentEntries_no_open_nullifier`) and handler-level
-  interface lemmas for concurrent nullifier queuing, rejection promotion, already-spent
-  resolution, and cached replay / conflict rejection.
+* phase closure of `resolveSpentEntries` (`resolveSpentEntries_no_open_nullifier`) and
+  `resolveRejectedEntries` (`resolveRejectedEntries_no_open_rejected`), plus handler-level
+  interface lemmas for concurrent nullifier queuing, rejection duplicate-suppression and promotion,
+  already-spent resolution, cached replay / conflict rejection, and rejected-spend replay
+  suppression.
 
 ## Main definitions
 
@@ -42,15 +44,20 @@ This module defines `VOLEACTState.Inv` for the VOLE-ACT hybrid/composed protocol
 * `Cslib.Crypto.Protocols.UC.VOLEACT.resolveSpentEntries_no_open_nullifier`: after
   `resolveSpentEntries`, no entry in the resulting spend list remains open for
   `(record.ctx, record.nf)`.
+* `Cslib.Crypto.Protocols.UC.VOLEACT.resolveRejectedEntries_no_open_rejected`: after
+  `resolveRejectedEntries`, no entry in the resulting spend list remains open for the exact
+  rejected tuple `rej = (ctx, nf, debit, changeCom)`.
 
 ## Interface lemmas
 
 * `Cslib.Crypto.Protocols.UC.VOLEACT.voleACTOnInput_spendRefund_resolves_spent`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.voleACTOnInput_spendRefund_reject_promotes_queued`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.voleACTOnNet_issuerFinishVerifySpend_queues_concurrent`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.voleACTOnNet_issuerPollSpend_spent`: one-step handler
-  unfolding specifications for already-spent resolution, rejection promotion, concurrent nullifier
-  queuing, and `issuerPollSpend` cached-reply replay / conflict rejection via `spentReplyFor`.
+  `Cslib.Crypto.Protocols.UC.VOLEACT.voleACTOnNet_issuerPollSpend_spent`,
+  `Cslib.Crypto.Protocols.UC.VOLEACT.voleACTOnNet_issuerPollSpend_rejected`: one-step handler
+  unfolding specifications for already-spent resolution, rejection duplicate suppression and
+  promotion, concurrent nullifier queuing, `issuerPollSpend` cached-reply replay / conflict
+  rejection via `spentReplyFor`, and post-rejection replay suppression via `isRejectedSpend`.
 -/
 
 public section
@@ -126,10 +133,11 @@ theorem VOLEACTState.Inv.init (cfg : VOLEACTConfig) (n κ : ℕ) (C : Finset (Fi
 
 private theorem VOLEACTState.Inv.with_nonWallet {cfg : VOLEACTConfig} {n : ℕ}
     {s : VOLEACTState n} (hinv : s.Inv cfg) {an : AnonState n}
-    {iss : List (IssuerIssueEntry n)} {sp : List IssuerSpendPhase} {seen : List ℕ} :
+    {iss : List (IssuerIssueEntry n)} {sp : List IssuerSpendPhase} {seen : List ℕ}
+    {rej : List RejectedSpend} :
     ({ s with
       anon := an, issuerIssues := iss, issuerSpends := sp,
-      seenAnonHandles := seen } : VOLEACTState n).Inv cfg :=
+      seenAnonHandles := seen, rejectedSpends := rej } : VOLEACTState n).Inv cfg :=
   ⟨hinv.wallet_ok, hinv.clientIssues_ok, hinv.clientSpends_ok, hinv.pk_none_empty, hinv.spent_nodup⟩
 
 private theorem VOLEACTState.Inv.set_clientIssues {cfg : VOLEACTConfig} {n : ℕ}
@@ -448,6 +456,23 @@ theorem resolveSpentEntries_no_open_nullifier (cfg : VOLEACTConfig) {n : ℕ}
     · cases hd <;> grind [IssuerSpendPhase.openData?]
     · exact ih _ ph htl d hopen
 
+/-- After `resolveRejectedEntries cfg rej anon l`, no entry in the resulting spend list remains
+open (`.verifying`, `.queued`, or `.pending`) for the exact rejected tuple
+`rej = (ctx, nf, debit, changeCom)`. -/
+theorem resolveRejectedEntries_no_open_rejected (cfg : VOLEACTConfig) {n : ℕ}
+    (rej : RejectedSpend) (anon : AnonState n) (l : List IssuerSpendPhase) :
+    ∀ ph ∈ (resolveRejectedEntries cfg rej anon l).2,
+      ∀ d, ph.openData? = some d →
+        d.ctx ≠ rej.ctx ∨ d.nf ≠ rej.nf ∨ d.debit ≠ rej.debit ∨ d.changeCom ≠ rej.changeCom := by
+  induction l generalizing anon with
+  | nil => simp [resolveRejectedEntries]
+  | cons hd tl ih =>
+    intro ph hm d hopen
+    simp only [resolveRejectedEntries, List.mem_cons] at hm
+    rcases hm with rfl | htl
+    · cases hd <;> grind [IssuerSpendPhase.openData?]
+    · exact ih _ ph htl d hopen
+
 /-! ### Interface lemmas -/
 
 /-- When `spendRefund sid refund?` runs on a `.pending` spend whose `(ctx, nf)` already has a
@@ -466,28 +491,37 @@ theorem voleACTOnInput_spendRefund_resolves_spent (cfg : VOLEACTConfig) {n : ℕ
         issuerSpends := s.issuerSpends.set sid (.decided (rep?.map Prod.fst)) }) := by
   simp only [voleACTOnInput, StateT.run, ↓reduceIte, hpend, hfound]
 
-/-- When `spendRefund sid none` rejects a `.pending` spend for a fresh `(ctx, nf)`, it answers
-`d.hAnon` on `fanon` with `encSpendRepWire none`, marks `sid` `.decided none`, and promotes the
-first `.queued` spend for `(d.ctx, d.nf)` via `promoteQueuedNullifier`. -/
+/-- When `spendRefund sid none` rejects a `.pending` spend for a fresh, non-rejected
+`(d.ctx, d.nf, d.debit, d.changeCom)`, it answers `d.hAnon` on `fanon` with `encSpendRepWire none`,
+marks `sid` `.decided none`, resolves all other open duplicates of that exact rejected tuple via
+`resolveRejectedEntries`, records the rejected tuple in `rejectedSpends`, and promotes the first
+remaining `.queued` spend for `(d.ctx, d.nf)` via `promoteQueuedNullifier`. -/
 theorem voleACTOnInput_spendRefund_reject_promotes_queued (cfg : VOLEACTConfig) {n : ℕ}
     (s : VOLEACTState n) (sid : ℕ) (d : IssuerSpendData)
     (hpend : s.issuerSpends[sid]? = some (.pending d))
-    (hfresh : s.findSpentRecord d.ctx d.nf = none) :
+    (hfresh : s.findSpentRecord d.ctx d.nf = none)
+    (hnotRej : s.isRejectedSpend d.ctx d.nf d.debit d.changeCom = false) :
+    let anon₁ := (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) 0
+      (.sendReply d.hAnon (encSpendRepWire none)) s.anon).2
+    let rej : RejectedSpend :=
+      { ctx := d.ctx, nf := d.nf, debit := d.debit, changeCom := d.changeCom }
+    let res := resolveRejectedEntries cfg rej anon₁ (s.issuerSpends.set sid (.decided none))
     (voleACTOnInput cfg 0 (.spendRefund sid none)).run s =
       pure (none, { s with
-        anon := (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) 0
-          (.sendReply d.hAnon (encSpendRepWire none)) s.anon).2
-        issuerSpends := promoteQueuedNullifier d.ctx d.nf
-          (s.issuerSpends.set sid (.decided none)) }) := by
-  simp only [voleACTOnInput, StateT.run, ↓reduceIte, hpend, hfresh]
+        anon := res.1
+        issuerSpends := promoteQueuedNullifier d.ctx d.nf res.2
+        rejectedSpends := rej :: s.rejectedSpends }) := by
+  simp only [voleACTOnInput, StateT.run, ↓reduceIte, hpend, hfresh, hnotRej, Bool.false_eq_true]
 
-/-- When `issuerFinishVerifySpend sid` receives a `true` verification verdict for a fresh
-`(d.ctx, d.nf)` that already has a `.pending` entry (`s.hasPendingNullifier d.ctx d.nf = true`),
-it holds `sid` in `.queued` so the issuer sees at most one `pendingSpend` per `(ctx, nf)`. -/
+/-- When `issuerFinishVerifySpend sid` receives a `true` verification verdict for a fresh,
+non-rejected `(d.ctx, d.nf, d.debit, d.changeCom)` that already has a `.pending` entry
+(`s.hasPendingNullifier d.ctx d.nf = true`), it holds `sid` in `.queued` so the issuer sees at most
+one `pendingSpend` per `(ctx, nf)`. -/
 theorem voleACTOnNet_issuerFinishVerifySpend_queues_concurrent (cfg : VOLEACTConfig) {n : ℕ}
     (s : VOLEACTState n) (sid hVer : ℕ) (d : IssuerSpendData)
     (hver : s.issuerSpends[sid]? = some (.verifying hVer d))
     (hfresh : s.findSpentRecord d.ctx d.nf = none)
+    (hnotRej : s.isRejectedSpend d.ctx d.nf d.debit d.changeCom = false)
     (hhas : s.hasPendingNullifier d.ctx d.nf = true) :
     (voleACTOnNet cfg (.issuerFinishVerifySpend sid)).run s =
       (ProbOracleComp.query (spec := partySpec (n + 1) NIZKInput NIZKOutput)
@@ -501,7 +535,7 @@ theorem voleACTOnNet_issuerFinishVerifySpend_queues_concurrent (cfg : VOLEACTCon
             (.ack, { s with
               anon := anon', issuerSpends := s.issuerSpends.set sid (.decided none) })
           | _ => (.ack, s))) := by
-  simp only [voleACTOnNet, StateT.run, hver, hfresh, hhas, ↓reduceIte]
+  simp only [voleACTOnNet, StateT.run, hver, hfresh, hnotRej, Bool.false_eq_true, hhas, ↓reduceIte]
   rfl
 
 /-- When `issuerPollSpend` reads an unseen `fanon` handle carrying a valid `SpendReqWire` whose
@@ -528,6 +562,32 @@ theorem voleACTOnNet_issuerPollSpend_spent (cfg : VOLEACTConfig) {n : ℕ}
     spendReqWireDecoder.decode_enc w
   simp only [voleACTOnNet, StateT.run, h0, hpk, fanonOnInput, hpoll, Option.map_some, hnotc,
     Bool.false_eq_true, hdec, hctx, hdeb, and_self, decide_true, hfound, not_false_eq_true,
+    ↓reduceIte]
+
+/-- When `issuerPollSpend` reads an unseen `fanon` handle carrying a valid `SpendReqWire` whose
+`(ctx, nf)` is unspent (`findSpentRecord = none`) but whose exact `(ctx, nf, debit, changeCom)`
+tuple was previously rejected (`isRejectedSpend = true`), it replies immediately on `fanon` with
+`encSpendRepWire none` without invoking `fnizk` or appending to `issuerSpends`. -/
+theorem voleACTOnNet_issuerPollSpend_rejected (cfg : VOLEACTConfig) {n : ℕ}
+    (s : VOLEACTState n) (h0 : (0 : Fin (n + 1)) ∉ s.corrupt) {pk : List Bool}
+    (hpk : s.issuerPK = some pk) {hAnon : ℕ} {w : SpendReqWire}
+    (hpoll : s.anon.nextDeliveredReq = some (hAnon, encSpendReqWire w))
+    (hunseen : hAnon ∉ s.seenAnonHandles)
+    (hctx : w.ctx.length ≤ cfg.ctxBound s.secParam)
+    (hdeb : w.debit < cfg.maxCredit s.secParam)
+    (hfresh : s.findSpentRecord w.ctx w.nf = none)
+    (hrej : s.isRejectedSpend w.ctx w.nf w.debit w.changeCom = true) :
+    (voleACTOnNet cfg .issuerPollSpend).run s =
+      pure (.ack, { s with
+        anon := (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) 0
+          (.sendReply hAnon (encSpendRepWire none)) s.anon).2
+        seenAnonHandles := hAnon :: s.seenAnonHandles }) := by
+  have hnotc : s.seenAnonHandles.contains hAnon = false :=
+    Bool.eq_false_iff.mpr fun hc => hunseen (List.contains_iff_mem.mp hc)
+  have hdec : spendReqWireDecoder.decode (encSpendReqWire w) = w :=
+    spendReqWireDecoder.decode_enc w
+  simp only [voleACTOnNet, StateT.run, h0, hpk, fanonOnInput, hpoll, Option.map_some, hnotc,
+    Bool.false_eq_true, hdec, hctx, hdeb, and_self, decide_true, hfresh, hrej, not_false_eq_true,
     ↓reduceIte]
 
 end Cslib.Crypto.Protocols.UC.VOLEACT

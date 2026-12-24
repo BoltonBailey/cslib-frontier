@@ -48,9 +48,10 @@ in
 [#8377](https://github.com/cslib-community/cslib-frontier/issues/8377#issuecomment-7379845332)
 and `#5293`). In particular, the protocol machine defined here differs structurally from the merged
 ideal functionality `fact`
-(`CslibFrontier/Crypto/Protocols/UC/Functionality/AnonymousCreditToken/Core.lean`) in five explicit
-ways that must be reconciled (by adversary-scheduled request release in `fact` or an explicit
-environment restriction) before any UC emulation claim can hold:
+(`CslibFrontier/Crypto/Protocols/UC/Functionality/AnonymousCreditToken/Core.lean`) in seven explicit
+ways that must be reconciled (by adversary-scheduled request release and leakage adjustments in
+`fact`, channel/nonce hardening in `voleACTProtocol`, or an explicit environment restriction) before
+any UC emulation claim can hold:
 
 1. **Adversary-delivered vs. immediate issuer visibility:** in `fact`, `issueReq` and `spendReq`
    appear immediately in `pollPendingIssue` / `pollPendingSpend`, whereas here they reach
@@ -59,22 +60,48 @@ environment restriction) before any UC emulation claim can hold:
 2. **Handle indexing:** `fact` indexes pending issuer requests by client handle (`reqId` / `sid`),
    whereas here `issuerIssues` / `issuerSpends` are indexed in adversary delivery order (and
    `issuerIssues` also counts `corruptIssueReq` entries).
-3. **Idempotent replay cache on withheld replies:** Both `fact` and `voleACTProtocol` burn the
-   spent credential at issuer `spendRefund`, but `fact` immediately rejects any subsequent spend on
-   the burned `noteId` (deferring only change-note delivery visibility to `deliverSpend`), whereas
-   here the honest issuer records `(ctx, nf)` in `spentLedger` at `spendRefund` (when `fanon`
-   accepts the signed reply): if the adversary withholds the reply, replaying the exact same
-   `(ctx, nf, debit, changeCom)` returns the cached signed reply, whereas retrying with different
-   `(debit, changeCom)` is rejected.
+3. **Idempotent accepted-spend cache and rejected-tuple suppression:** Both `fact` and
+   `voleACTProtocol` burn the spent credential at issuer `spendRefund` acceptance, but `fact`
+   immediately rejects any subsequent spend on the burned `noteId` (deferring only change-note
+   delivery visibility to `deliverSpend`), whereas here the honest issuer records `(ctx, nf)` in
+   `spentLedger` at `spendRefund` acceptance (when `fanon` accepts the signed reply) so exact
+   replays of `(ctx, nf, debit, changeCom)` receive the cached signed reply while conflicting
+   `(debit, changeCom)` are rejected, and records rejected `(ctx, nf, debit, changeCom)` tuples in
+   `rejectedSpends` on `spendRefund sid none` so exact replays of a rejected tuple are suppressed
+   while fresh retries carrying a distinct `(debit, changeCom)` remain admissible.
 4. **Concurrent spend queueing vs. multi-pending rejection:** `voleACTProtocol` keeps at most one
    `.pending` spend per `(ctx, nf)` (holding verified concurrent spends for `(ctx, nf)` in
    `.queued`), resolves all open entries for `(ctx, nf)` in the same activation when `spendRefund`
-   writes a `SpentRecord`, and resolves any already-recorded `.pending` spend from `spentLedger` at
-   decision time (replaying cached replies or rejecting conflicts); `fact` instead admits multiple
+   writes a `SpentRecord`, resolves all open duplicates of a rejected `(ctx, nf, debit, changeCom)`
+   tuple via `resolveRejectedEntries` before promoting the next distinct-`(debit, changeCom)`
+   `.queued` entry on `spendRefund sid none`, and resolves any already-recorded `.pending` spend
+   from `spentLedger` or `rejectedSpends` at decision time; `fact` instead admits multiple
    concurrent `.pending` spends for the same `noteId` and resolves all conflicting `.pending`
-   entries to `.finalized none` immediately at `spendRefund` without an idempotent replay cache.
+   entries to `.finalized none` immediately at `spendRefund` acceptance without a replay cache.
 5. **Word-length admission bounds:** `voleACTProtocol` requires statements, witnesses, proofs, and
    `fanon` payloads to satisfy `VOLEACTConfig`'s length bounds, which `fact` does not impose.
+6. **Plaintext nullifier-reuse linkability across retries and concurrent spends:** `voleACTOnInput`
+   (`.spendReq`) does not lock in-flight wallet notes, embeds `old.nf` in plaintext in both the
+   `fnizk` statement (`actNIZKStmtDecoder`, exposed via `NIZKBackQ.poll`) and `SpendReqWire`
+   (`spendReqWireDecoder`, exposed via `AnonBackQ.poll` and corrupt-issuer `fanon.pollReq`), and
+   `settleClientSpend` retains `old` (whose `old.nf` is committed inside the issuer-signed
+   `old.com` and cannot be unilaterally refreshed without issuer interaction) when `rep? = none`.
+   Thus both concurrent spends on the same `noteId` and sequential post-rejection retries re-expose
+   the identical `old.nf` (and cross-client `nullifierSample` collisions also link spends and
+   collide in `spentLedger`), whereas `fact` keeps rejected notes live while stripping `noteId` and
+   `client` from `ACTSpendView` and `.pendingSpend`. Reconciling `voleACTProtocol` and `fact` under
+   `#8377` requires either exposing a per-note retry-linkability token in `fact` or locking/retiring
+   notes once a note's nullifier has been exposed.
+7. **Non-confidential `fanon`/`fnizk` transport, in-flight replay, and client change-opening drop on
+   rejection:** `NIZKBackQ.poll` and `AnonBackQ.poll` expose spend statements, proofs, and
+   `SpendReqWire` payloads in plaintext. Although exact replays after issuer rejection are blocked
+   by `rejectedSpends` and `resolveRejectedEntries`, a corrupt client can still copy an in-flight
+   spend payload before issuer decision, and `settleClientSpend` overwrites `clientSpends[sid]` with
+   `.finalized none` on `rep? = none`, discarding `(newNf, newOpening, newCom)` while retaining the
+   old note (note retention rather than terminal owner-recovery if an out-of-order copy were
+   accepted). Full UC realization and owner-recovery require a confidential anonymous channel or
+   issuer-bound single-use spend nonces (and retaining change openings while a spend remains
+   potentially acceptable), tracked in `#8377`.
 
 ## Protocol box (`voleACTHybrid cfg n`)
 
@@ -109,14 +136,18 @@ environment restriction) before any UC emulation claim can hold:
 |       - malformed -> F_anon.sendReply none, mark hAnon seen                  |
 |       - (ctx,nf) in spentLedger: matching (debit,c') replays cached (r,σ');  |
 |         conflicting (debit,c') replies none; mark hAnon seen                 |
+|       - (ctx,nf,debit,c') in rejectedSpends -> reply none, mark hAnon seen   |
 |       - fresh -> F_NIZK.verify (on refusal: reply none to avoid HOL block),  |
 |         mark hAnon seen, append .verifying                                   |
 |   * .issuerFinishVerifySpend sid -> F_NIZK.pollVerify -> .pending (or        |
 |       .queued if (ctx,nf) already has a .pending entry), cached replay, or   |
-|       reply none                                                             |
+|       reply none (including when (ctx,nf,debit,c') is in rejectedSpends)     |
 |   * Issuer 0 on .spendRefund sid refund?:                                    |
 |       - already in spentLedger: reply cached (r,σ') or none, mark .decided   |
-|       - none: reply none on F_anon, mark .decided none, promote next .queued |
+|       - already in rejectedSpends or refund? = none: reply none on F_anon,   |
+|         mark .decided none, resolve open duplicates of (ctx,nf,debit,c'),    |
+|         record (ctx,nf,debit,c') in rejectedSpends (if fresh), and promote   |
+|         next distinct-(debit,c') .queued entry for (ctx,nf)                  |
 |       - some r: if r < B, sign σ', check fanonCanSendReply; if admitted:     |
 |         reply (r,σ'), record SpentRecord, mark .decided (some r), and        |
 |         immediately resolve every other open entry for (ctx,nf)              |
@@ -140,19 +171,27 @@ environment restriction) before any UC emulation claim can hold:
 2. **Corrupted clients:** a corrupted client `i ∈ s.corrupt` (`i ≠ 0`) injects issuance requests
    via `corruptIssueReq`, reads the honest issuer's decision and signature via `readIssueReply`,
    and submits/reads anonymous spends directly through `ACTNetQ.anon` and `fnizk`.
-3. **Replay-safe cached `SpentRecord` and single-pending concurrency control:** at most one
-   verified spend per `(ctx, nf)` enters `.pending` at a time; concurrent verified entries for the
-   same `(ctx, nf)` wait in `.queued` so the issuer sees at most one `pendingSpend` per `(ctx, nf)`.
-   When `spendRefund` accepts `(ctx, nf)` and records `(ctx, nf) ↦ (debit, changeCom, refund, sig)`,
-   `resolveSpentEntries` resolves every other still-open (`.verifying`, `.queued`, or `.pending`)
-   entry for `(ctx, nf)` in the same activation — replying with `(refund, sig)` on matching
-   `(debit, changeCom)` and `none` on conflicts — and exact post-decision retries of
-   `(ctx, nf, debit, changeCom)` receive the cached certified reply while conflicting double-spends
-   reusing `(ctx, nf)` are rejected. Rejecting an active `.pending` entry marks it `.decided none`
-   without writing to `spentLedger` and promotes the next `.queued` entry via
-   `promoteQueuedNullifier`; a client finalizing a rejection retains its old note in its wallet
-   (note retention, not a general terminal-rejection owner-recovery theorem, since a fresh
-   `spendReq` samples new change randomness). Full owner-recovery and UC realization against `fact`
+3. **Accepted-spend cached `SpentRecord`, rejected-spend suppression, and single-pending
+   concurrency control:** at most one verified spend per `(ctx, nf)` enters `.pending` at a time;
+   concurrent verified entries for the same `(ctx, nf)` wait in `.queued` so the issuer sees at most
+   one `pendingSpend` per `(ctx, nf)`. Idempotent caching via `SpentRecord` applies only to accepted
+   spends: when `spendRefund` accepts `(ctx, nf)` and records
+   `(ctx, nf) ↦ (debit, changeCom, refund, sig)`, `resolveSpentEntries` resolves every other
+   still-open (`.verifying`, `.queued`, or `.pending`) entry for `(ctx, nf)` in the same activation
+   (replying with `(refund, sig)` on matching `(debit, changeCom)` and `none` on conflicts), and
+   exact post-decision retries of `(ctx, nf, debit, changeCom)` receive the cached certified reply
+   while conflicting double-spends reusing `(ctx, nf)` are rejected. Rejecting an active `.pending`
+   entry via `spendRefund sid none` marks it `.decided none` without writing to `spentLedger`,
+   records the exact `(ctx, nf, debit, changeCom)` tuple in `rejectedSpends`, resolves all other
+   open duplicates of that exact rejected tuple via `resolveRejectedEntries` (so pre-queued or
+   subsequent exact replays from a corrupt party cannot create phantom `.pendingSpend` entries or
+   burn the retained note), and promotes only the next distinct-`(debit, changeCom)` `.queued` entry
+   via `promoteQueuedNullifier`; `issuerPollSpend` and `issuerFinishVerifySpend` likewise reject
+   already-rejected tuples immediately. A client finalizing a rejection retains its old note in its
+   wallet, so a fresh `spendReq` samples fresh `(newNf, newOpening, newCom)` (producing a distinct
+   `changeCom` that bypasses `rejectedSpends`), while re-exposing the same `old.nf` in plaintext on
+   `fnizk` and `fanon` (see Deviations #6 and #7 above; note retention is not a general
+   terminal-rejection owner-recovery theorem). Full owner-recovery and UC realization against `fact`
    are tracked in
    [#8377](https://github.com/cslib-community/cslib-frontier/issues/8377#issuecomment-7379845332).
 
@@ -172,6 +211,7 @@ environment restriction) before any UC emulation claim can hold:
   wire records and codecs.
 * `Cslib.Crypto.Protocols.UC.VOLEACT.VOLEACTNote`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.SpentRecord`,
+  `Cslib.Crypto.Protocols.UC.VOLEACT.RejectedSpend`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.findVOLEACTNoteIdx`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.spentReplyFor`: client wallet notes and issuer ledger.
 * `Cslib.Crypto.Protocols.UC.VOLEACT.ClientIssuePhase`,
@@ -184,8 +224,10 @@ environment restriction) before any UC emulation claim can hold:
   `Cslib.Crypto.Protocols.UC.VOLEACT.IssuerSpendPhase`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.IssuerSpendPhase.openData?`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.VOLEACTState`,
+  `Cslib.Crypto.Protocols.UC.VOLEACT.VOLEACTState.isRejectedSpend`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.VOLEACTState.hasPendingNullifier`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.resolveSpentEntries`,
+  `Cslib.Crypto.Protocols.UC.VOLEACT.resolveRejectedEntries`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.promoteQueuedNullifier`: protocol state records, concurrency
   helpers, and views.
 * `Cslib.Crypto.Protocols.UC.VOLEACT.ACTNetQ`, `Cslib.Crypto.Protocols.UC.VOLEACT.ACTNetR`,
@@ -353,6 +395,21 @@ structure SpentRecord : Type where
   sig : List Bool
   deriving DecidableEq, Repr
 
+/-- Issuer's rejected spend tuple `(ctx, nf, debit, changeCom)`: once the honest issuer rejects a
+pending spend via `spendRefund sid none`, exact replays of the same tuple are rejected without
+creating new `.pending` entries, while fresh retries carrying a distinct `(debit, changeCom)`
+remain admissible. -/
+structure RejectedSpend : Type where
+  /-- Application context `ctx`. -/
+  ctx : List Bool
+  /-- Revealed nullifier `nf`. -/
+  nf : List Bool
+  /-- Rejected public debit `debit`. -/
+  debit : ℕ
+  /-- Rejected change commitment `changeCom`. -/
+  changeCom : List Bool
+  deriving DecidableEq, Repr
+
 /-- Client-side lifecycle of an issuance request. -/
 inductive ClientIssuePhase : Type
   | awaitProof (hProve : ℕ) (ctx : List Bool) (amt : ℕ) (nf opening com : List Bool)
@@ -471,11 +528,19 @@ structure VOLEACTState (n : ℕ) : Type where
   wallets : Fin (n + 1) → List VOLEACTNote := fun _ => []
   /-- Issuer certified spend ledger preventing double-spends and enabling idempotent replay. -/
   spentLedger : List SpentRecord := []
+  /-- Issuer rejected spend tuples preventing post-rejection replay of exact rejected payloads. -/
+  rejectedSpends : List RejectedSpend := []
 
 /-- Look up an already-certified `SpentRecord` for `(ctx, nf)`. -/
 @[expose] def VOLEACTState.findSpentRecord {n : ℕ} (ctx nf : List Bool) (s : VOLEACTState n) :
     Option SpentRecord :=
   s.spentLedger.find? fun r => r.ctx == ctx && r.nf == nf
+
+/-- Whether `(ctx, nf, debit, changeCom)` has already been rejected by the honest issuer. -/
+@[expose] def VOLEACTState.isRejectedSpend {n : ℕ} (ctx nf : List Bool) (debit : ℕ)
+    (changeCom : List Bool) (s : VOLEACTState n) : Bool :=
+  s.rejectedSpends.any fun r =>
+    r.ctx == ctx && r.nf == nf && r.debit == debit && r.changeCom == changeCom
 
 /-- List of `(ctx, nf)` nullifier pairs recorded in `s.spentLedger`. -/
 @[expose] def VOLEACTState.spentNullifiers {n : ℕ} (s : VOLEACTState n) :
@@ -515,6 +580,27 @@ structure VOLEACTState (n : ℕ) : Type where
         else (anon, ph)
       | none => (anon, ph)
     let tail := resolveSpentEntries cfg record step.1 rest
+    (tail.1, step.2 :: tail.2)
+
+/-- Resolve every open (`.verifying`, `.queued`, or `.pending`) spend entry carrying the exact
+rejected tuple `rej = (ctx, nf, debit, changeCom)`: answer each handle on `fanon` with
+`encSpendRepWire none` and mark the entry `.decided none`, leaving distinct `(debit, changeCom)`
+retries untouched. -/
+@[expose] def resolveRejectedEntries (cfg : VOLEACTConfig) {n : ℕ} (rej : RejectedSpend) :
+    AnonState n → List IssuerSpendPhase → AnonState n × List IssuerSpendPhase
+  | anon, [] => (anon, [])
+  | anon, ph :: rest =>
+    let step : AnonState n × IssuerSpendPhase :=
+      match ph.openData? with
+      | some d =>
+        if d.ctx == rej.ctx && d.nf == rej.nf && d.debit == rej.debit &&
+            d.changeCom == rej.changeCom then
+          let anon' := (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) 0
+            (.sendReply d.hAnon (encSpendRepWire none)) anon).2
+          (anon', .decided none)
+        else (anon, ph)
+      | none => (anon, ph)
+    let tail := resolveRejectedEntries cfg rej step.1 rest
     (tail.1, step.2 :: tail.2)
 
 /-- Promote the first `.queued` spend entry carrying `(ctx, nf)` to `.pending`, leaving all other
@@ -644,35 +730,51 @@ issuer `0 ∉ C` samples `(pk, sk) ← cfg.sig.keyGen κ`. -/
             anon := anon'
             issuerSpends := s.issuerSpends.set sid (.decided (rep?.map Prod.fst)) })
         | none =>
-          match refund? with
-          | none =>
-            let anon' := (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) 0
+          if s.isRejectedSpend d.ctx d.nf d.debit d.changeCom then
+            let anon₁ := (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) 0
               (.sendReply d.hAnon (encSpendRepWire none)) s.anon).2
-            let spends' := promoteQueuedNullifier d.ctx d.nf
-              (s.issuerSpends.set sid (.decided none))
-            pure (none, { s with anon := anon', issuerSpends := spends' })
-          | some r =>
-            if decide (r < cfg.maxCredit s.secParam) then
-              match s.issuerSK with
-              | some sk => do
-                let σ' ← ProbOracleComp.sample
-                  (cfg.sig.sign sk (Conservation.wordTag d.changeCom r))
-                let repWord := encSpendRepWire (some (r, σ'))
-                return if fanonCanSendReply cfg d.hAnon repWord s.anon then
-                  let anon₁ := (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) 0
-                    (.sendReply d.hAnon repWord) s.anon).2
-                  let record : SpentRecord :=
-                    { ctx := d.ctx, nf := d.nf, debit := d.debit, changeCom := d.changeCom,
-                      refund := r, sig := σ' }
-                  let spends₁ := s.issuerSpends.set sid (.decided (some r))
-                  let res := resolveSpentEntries cfg record anon₁ spends₁
-                  (none, { s with
-                    anon := res.1
-                    issuerSpends := res.2
-                    spentLedger := record :: s.spentLedger })
-                else (none, s)
-              | none => pure (none, s)
-            else pure (none, s)
+            let rej : RejectedSpend :=
+              { ctx := d.ctx, nf := d.nf, debit := d.debit, changeCom := d.changeCom }
+            let spends₁ := s.issuerSpends.set sid (.decided none)
+            let res := resolveRejectedEntries cfg rej anon₁ spends₁
+            pure (none, { s with
+              anon := res.1
+              issuerSpends := promoteQueuedNullifier d.ctx d.nf res.2 })
+          else
+            match refund? with
+            | none =>
+              let anon₁ := (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) 0
+                (.sendReply d.hAnon (encSpendRepWire none)) s.anon).2
+              let rej : RejectedSpend :=
+                { ctx := d.ctx, nf := d.nf, debit := d.debit, changeCom := d.changeCom }
+              let spends₁ := s.issuerSpends.set sid (.decided none)
+              let res := resolveRejectedEntries cfg rej anon₁ spends₁
+              pure (none, { s with
+                anon := res.1
+                issuerSpends := promoteQueuedNullifier d.ctx d.nf res.2
+                rejectedSpends := rej :: s.rejectedSpends })
+            | some r =>
+              if decide (r < cfg.maxCredit s.secParam) then
+                match s.issuerSK with
+                | some sk => do
+                  let σ' ← ProbOracleComp.sample
+                    (cfg.sig.sign sk (Conservation.wordTag d.changeCom r))
+                  let repWord := encSpendRepWire (some (r, σ'))
+                  return if fanonCanSendReply cfg d.hAnon repWord s.anon then
+                    let anon₁ := (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) 0
+                      (.sendReply d.hAnon repWord) s.anon).2
+                    let record : SpentRecord :=
+                      { ctx := d.ctx, nf := d.nf, debit := d.debit, changeCom := d.changeCom,
+                        refund := r, sig := σ' }
+                    let spends₁ := s.issuerSpends.set sid (.decided (some r))
+                    let res := resolveSpentEntries cfg record anon₁ spends₁
+                    (none, { s with
+                      anon := res.1
+                      issuerSpends := res.2
+                      spentLedger := record :: s.spentLedger })
+                  else (none, s)
+                | none => pure (none, s)
+              else pure (none, s)
       | _ => pure (none, s)
     | _ => pure (none, s)
   else
@@ -910,22 +1012,29 @@ subroutine call and zero private coin draws. -/
                 let anon' := (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) 0
                   (.sendReply hAnon repWord) res.2).2
                 pure (.ack, { s with anon := anon', seenAnonHandles := hAnon :: s.seenAnonHandles })
-              | none => do
-                let stmtW := encActNIZKStmt (s.ck, .spend ⟨pk, w.ctx, w.nf, w.debit, w.changeCom⟩)
-                let out ← ProbOracleComp.query (spec := partySpec (n + 1) NIZKInput NIZKOutput)
-                  (0, .verify stmtW w.proof)
-                return match out with
-                  | some (.verifyHandle hVer) =>
-                    let sp := IssuerSpendPhase.verifying hVer
-                      ⟨hAnon, w.ctx, w.nf, w.debit, w.changeCom⟩
-                    (.ack, { s with
-                      anon := res.2
-                      seenAnonHandles := hAnon :: s.seenAnonHandles
-                      issuerSpends := s.issuerSpends ++ [sp] })
-                  | _ =>
-                    let anon' := (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) 0
-                      (.sendReply hAnon (encSpendRepWire none)) res.2).2
-                    (.ack, { s with anon := anon', seenAnonHandles := hAnon :: s.seenAnonHandles })
+              | none =>
+                if s.isRejectedSpend w.ctx w.nf w.debit w.changeCom then
+                  let anon' := (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) 0
+                    (.sendReply hAnon (encSpendRepWire none)) res.2).2
+                  pure (.ack, { s with
+                    anon := anon', seenAnonHandles := hAnon :: s.seenAnonHandles })
+                else do
+                  let stmtW := encActNIZKStmt (s.ck, .spend ⟨pk, w.ctx, w.nf, w.debit, w.changeCom⟩)
+                  let out ← ProbOracleComp.query (spec := partySpec (n + 1) NIZKInput NIZKOutput)
+                    (0, .verify stmtW w.proof)
+                  return match out with
+                    | some (.verifyHandle hVer) =>
+                      let sp := IssuerSpendPhase.verifying hVer
+                        ⟨hAnon, w.ctx, w.nf, w.debit, w.changeCom⟩
+                      (.ack, { s with
+                        anon := res.2
+                        seenAnonHandles := hAnon :: s.seenAnonHandles
+                        issuerSpends := s.issuerSpends ++ [sp] })
+                    | _ =>
+                      let anon' := (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) 0
+                        (.sendReply hAnon (encSpendRepWire none)) res.2).2
+                      (.ack, { s with
+                        anon := anon', seenAnonHandles := hAnon :: s.seenAnonHandles })
             else
               let anon' := (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) 0
                 (.sendReply hAnon (encSpendRepWire none)) res.2).2
@@ -942,12 +1051,18 @@ subroutine call and zero private coin draws. -/
         | some (.verified true) =>
           match s.findSpentRecord d.ctx d.nf with
           | none =>
-            let nextPh :=
-              if s.hasPendingNullifier d.ctx d.nf then
-                IssuerSpendPhase.queued d
-              else
-                IssuerSpendPhase.pending d
-            (.ack, { s with issuerSpends := s.issuerSpends.set sid nextPh })
+            if s.isRejectedSpend d.ctx d.nf d.debit d.changeCom then
+              let anon' := (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) 0
+                (.sendReply d.hAnon (encSpendRepWire none)) s.anon).2
+              (.ack, { s with
+                anon := anon', issuerSpends := s.issuerSpends.set sid (.decided none) })
+            else
+              let nextPh :=
+                if s.hasPendingNullifier d.ctx d.nf then
+                  IssuerSpendPhase.queued d
+                else
+                  IssuerSpendPhase.pending d
+              (.ack, { s with issuerSpends := s.issuerSpends.set sid nextPh })
           | some record =>
             let rep? := spentReplyFor record d.debit d.changeCom
             let anon' := (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) 0

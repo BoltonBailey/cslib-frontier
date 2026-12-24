@@ -168,6 +168,19 @@ private theorem openSpendEntryOK_resolveSpent {cfg : VOLEACTConfig} {n κ : ℕ}
       cases hd <;> grind [OpenSpendEntryOK, IssuerSpendPhase.openData?]
     · exact ih (fun p hp => hsp p (List.mem_cons_of_mem _ hp)) ph htl
 
+private theorem openSpendEntryOK_resolveRejected {cfg : VOLEACTConfig} {n κ : ℕ}
+    {ck pk : List Bool} {sN : NIZKState n} {rej : RejectedSpend} {an : AnonState n}
+    {sp : List IssuerSpendPhase} (hsp : ∀ ph ∈ sp, OpenSpendEntryOK cfg κ ck pk sN ph) :
+    ∀ ph ∈ (resolveRejectedEntries cfg rej an sp).2, OpenSpendEntryOK cfg κ ck pk sN ph := by
+  induction sp generalizing an with
+  | nil => simp [resolveRejectedEntries]
+  | cons hd tl ih =>
+    intro ph hm
+    rcases List.mem_cons.mp (by simpa [resolveRejectedEntries] using hm) with rfl | htl
+    · have hhd := hsp hd List.mem_cons_self
+      cases hd <;> grind [OpenSpendEntryOK, IssuerSpendPhase.openData?]
+    · exact ih (fun p hp => hsp p (List.mem_cons_of_mem _ hp)) ph htl
+
 private theorem openSpendEntryOK_promoteQueued {cfg : VOLEACTConfig} {n κ : ℕ}
     {ck pk : List Bool} {sN : NIZKState n} {ctx nf : List Bool}
     {sp : List IssuerSpendPhase} (hsp : ∀ ph ∈ sp, OpenSpendEntryOK cfg κ ck pk sN ph) :
@@ -307,7 +320,12 @@ private theorem voleACTOnInput_issuer_fields {cfg : VOLEACTConfig} {n κ : ℕ}
         ⟨pk, hpk, openSpendEntryOK_set_decided hok sid _⟩⟩
     · supp_cases hy
       exact ⟨hsec, hcor, rfl, fun h0 => let ⟨pk, hpk, hok⟩ := hsp h0
-        ⟨pk, hpk, openSpendEntryOK_promoteQueued (openSpendEntryOK_set_decided hok sid none)⟩⟩
+        ⟨pk, hpk, openSpendEntryOK_promoteQueued
+          (openSpendEntryOK_resolveRejected (openSpendEntryOK_set_decided hok sid none))⟩⟩
+    · supp_cases hy
+      exact ⟨hsec, hcor, rfl, fun h0 => let ⟨pk, hpk, hok⟩ := hsp h0
+        ⟨pk, hpk, openSpendEntryOK_promoteQueued
+          (openSpendEntryOK_resolveRejected (openSpendEntryOK_set_decided hok sid none))⟩⟩
     · supp_cases hy
       split_ifs
       · exact ⟨hsec, hcor, rfl, fun h0 => let ⟨pk, hpk, hok⟩ := hsp h0
@@ -515,13 +533,18 @@ private theorem voleACTOnNet_preserves_fullInv {cfg : VOLEACTConfig} {n κ : ℕ
           · rcases Prod.mk.inj hfin with ⟨_, rfl⟩
             exact ⟨hP', hsecP, hcor, hN', hsecN',
               fun _ => ⟨pk, hpk, openSpendEntryOK_set_decided hok' sid none⟩⟩
-          · cases hrec : sP.findSpentRecord d.ctx d.nf <;>
-              simp only [hrec] at hfin <;> rcases Prod.mk.inj hfin with ⟨_, rfl⟩
-            · refine ⟨hP', hsecP, hcor, hN', hsecN', fun _ => ⟨pk, hpk, fun ph' hm' => ?_⟩⟩
-              rcases List.mem_or_eq_of_mem_set hm' with hm0 | rfl
-              · exact hok' ph' hm0
-              · split_ifs <;> exact ⟨hctx, hdeb, by simpa [hpe] using hevph⟩
-            · exact ⟨hP', hsecP, hcor, hN', hsecN',
+          · cases hrec : sP.findSpentRecord d.ctx d.nf <;> simp only [hrec] at hfin
+            · cases hrej : sP.isRejectedSpend d.ctx d.nf d.debit d.changeCom <;>
+                simp only [hrej, Bool.false_eq_true, ↓reduceIte] at hfin <;>
+                rcases Prod.mk.inj hfin with ⟨_, rfl⟩
+              · refine ⟨hP', hsecP, hcor, hN', hsecN', fun _ => ⟨pk, hpk, fun ph' hm' => ?_⟩⟩
+                rcases List.mem_or_eq_of_mem_set hm' with hm0 | rfl
+                · exact hok' ph' hm0
+                · split_ifs <;> exact ⟨hctx, hdeb, by simpa [hpe] using hevph⟩
+              · exact ⟨hP', hsecP, hcor, hN', hsecN',
+                  fun _ => ⟨pk, hpk, openSpendEntryOK_set_decided hok' sid none⟩⟩
+            · rcases Prod.mk.inj hfin with ⟨_, rfl⟩
+              exact ⟨hP', hsecP, hcor, hN', hsecN',
                 fun _ => ⟨pk, hpk, openSpendEntryOK_set_decided hok' sid _⟩⟩
 
 private theorem closeEval_voleACTProtocol_inl {cfg : VOLEACTConfig} {n κ : ℕ}

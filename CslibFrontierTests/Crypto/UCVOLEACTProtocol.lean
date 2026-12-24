@@ -46,14 +46,18 @@ Strict private `module` test suite exercising `voleACTProtocol` across
    and repeated `issuerPollSpend` are no-ops, and confirms a post-decision exact replay receives
    the cached certified reply via `voleACTOnNet_issuerPollSpend_spent` and settles the
    honest client's change note.
-5. **Concurrent-replay single-pending queuing, same-activation resolution, and rejection
-   promotion**: replays the full 14-step concurrent-replay interleaving (`C = {2}` copying honest
-   client `1`'s handle-`0` spend onto handle `1`, delivering handle `1` before handle `0`, and
-   verifying both), confirming `voleACTOnNet_issuerFinishVerifySpend_queues_concurrent`,
-   same-activation resolution of both handles in `spendRefund`
-   (`resolveSpentEntries_no_open_nullifier`), honest change-note settlement, rejection promotion
-   (`voleACTOnInput_spendRefund_reject_promotes_queued`), and already-spent `.pending` resolution
-   (`voleACTOnInput_spendRefund_resolves_spent`).
+5. **Concurrent-replay single-pending queuing, same-activation resolution, rejection duplicate
+   suppression/promotion, post-rejection replay blocking, and nullifier-retry linkability**:
+   replays the full 14-step concurrent-replay interleaving (`C = {2}` copying honest client `1`'s
+   handle-`0` spend onto handle `1`, delivering handle `1` before handle `0`, and verifying both),
+   confirming `voleACTOnNet_issuerFinishVerifySpend_queues_concurrent`, same-activation resolution
+   of both handles in `spendRefund` (`resolveSpentEntries_no_open_nullifier`), honest change-note
+   settlement, exact-duplicate rejection suppression (`resolveRejectedEntries_no_open_rejected`) vs.
+   distinct-`(debit, changeCom)` promotion (`voleACTOnInput_spendRefund_reject_promotes_queued`),
+   already-spent `.pending` resolution (`voleACTOnInput_spendRefund_resolves_spent`), post-rejection
+   corrupt replay rejection (`voleACTOnNet_issuerPollSpend_rejected` and `issuerFinishVerifySpend`)
+   paired with honest fresh retry, and the same-note nullifier-reuse linkability boundary witness
+   across `fnizk`/`fanon` backdoor polls.
 -/
 namespace CslibFrontierTests.Crypto.UCVOLEACTProtocol
 
@@ -412,6 +416,7 @@ private theorem voleACT_corruptClient_spend_and_conflict_rejected :
   have hctx5 : toyCtx.length ≤ toyCfg.ctxBound corrS5.secParam := by decide
   have hdeb5 : 3 < toyCfg.maxCredit corrS5.secParam := by decide
   have hf5 : corrS5.findSpentRecord toyCtx toyNf0 = none := rfl
+  have hnr5 : corrS5.isRejectedSpend toyCtx toyNf0 3 corrCom1 = false := rfl
   have hv1 : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
       toyCfg.proofBound 0 (.verify corrSpStmt []) corrN6 = (some (.verifyHandle 1), corrN7) := rfl
   have hget6 : corrS6.issuerSpends[0]? =
@@ -419,9 +424,11 @@ private theorem voleACT_corruptClient_spend_and_conflict_rejected :
   have hpv1 : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
       toyCfg.proofBound 0 (.pollVerify 1) corrN8 = (some (.verified true), corrN8) := rfl
   have hf6 : corrS6.findSpentRecord toyCtx toyNf0 = none := rfl
+  have hnr6 : corrS6.isRejectedSpend toyCtx toyNf0 3 corrCom1 = false := rfl
   have hhp6 : corrS6.hasPendingNullifier toyCtx toyNf0 = false := by decide
   have hget7 : corrS7.issuerSpends[0]? = some (.pending ⟨0, toyCtx, toyNf0, 3, corrCom1⟩) := rfl
   have hf7 : corrS7.findSpentRecord toyCtx toyNf0 = none := rfl
+  have hnr7 : corrS7.isRejectedSpend toyCtx toyNf0 3 corrCom1 = false := rfl
   have h2lt7 : 2 < toyCfg.maxCredit corrS7.secParam := by decide
   have hsk7 : corrS7.issuerSK = some [false] := rfl
   have hsigS : ∀ m, toyCfg.sig.sign [false] m = pure m := fun _ => rfl
@@ -448,16 +455,18 @@ private theorem voleACT_corruptClient_spend_and_conflict_rejected :
   · simp only [voleACTOnNet, StateT.run, routedPure_inr, hdelR]; rfl
   · simp only [voleACTOnNet, StateT.run, h0nm5, not_false_eq_true, ↓reduceIte, hpk5, hpoll5, hnc5,
       Bool.false_eq_true, spendReqWireDecoder.decode_enc, hctx5, hdeb5, and_self, decide_true,
-      hf5, hck5, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-      ProbOracleComp.runWith_pure, toyNIZKOracle, hv1, PMF.pure_bind]
+      hf5, hnr5, hck5, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, toyNIZKOracle, hv1, PMF.pure_bind]
     rfl
   · simp only [voleACTOnNet, StateT.run, hget6, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, toyNIZKOracle, hpv1,
-      PMF.pure_bind, hf6, hhp6, Bool.false_eq_true, ↓reduceIte]
+      PMF.pure_bind, hf6, hnr6, hhp6, Bool.false_eq_true,
+      ↓reduceIte]
     rfl
-  · simp only [voleACTOnInput, StateT.run, ↓reduceIte, hget7, hf7, h2lt7, decide_true, hsk7,
-      hsigS, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      ProbOracleComp.runWith_pure, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, hcan7, hres7]
+  · simp only [voleACTOnInput, StateT.run, ↓reduceIte, hget7, hf7, hnr7,
+      Bool.false_eq_true, h2lt7, decide_true, hsk7, hsigS,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
+      ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, hcan7, hres7]
     rfl
   · simp only [voleACTOnNet, StateT.run, routedPure_inr, hdelP]; rfl
   · simp only [voleACTOnNet, StateT.run, routedPure_inl, h1m9, ↓reduceIte, hpr9]
@@ -713,6 +722,7 @@ private theorem voleACT_concurrent_replay_steps_5_to_8 :
   have hctx4 : toyCtx.length ≤ toyCfg.ctxBound raceS4.secParam := by decide
   have hdeb4 : 3 < toyCfg.maxCredit raceS4.secParam := by decide
   have hf4 : raceS4.findSpentRecord toyCtx toyNf0 = none := rfl
+  have hnr4 : raceS4.isRejectedSpend toyCtx toyNf0 3 raceCom1 = false := rfl
   have hv0 : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
       toyCfg.proofBound 0 (.verify raceStmt []) raceN2 = (some (.verifyHandle 0), raceN3) := rfl
   have hdr0 : fanonOnBackdoor (.deliverReq 0) raceS5.anon = (.ack, raceAnon3) := rfl
@@ -725,20 +735,21 @@ private theorem voleACT_concurrent_replay_steps_5_to_8 :
   have hctx6 : toyCtx.length ≤ toyCfg.ctxBound raceS6.secParam := by decide
   have hdeb6 : 3 < toyCfg.maxCredit raceS6.secParam := by decide
   have hf6 : raceS6.findSpentRecord toyCtx toyNf0 = none := rfl
+  have hnr6 : raceS6.isRejectedSpend toyCtx toyNf0 3 raceCom1 = false := rfl
   have hv1 : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
       toyCfg.proofBound 0 (.verify raceStmt []) raceN3 = (some (.verifyHandle 1), raceN4) := rfl
   refine ⟨?_, ?_, ?_, ?_⟩
   · simp only [voleACTOnNet, StateT.run, routedPure_inr, hdr1]; rfl
   · simp only [voleACTOnNet, StateT.run, h0nm4, not_false_eq_true, ↓reduceIte, hpk4, hpoll1, hnc4,
       Bool.false_eq_true, spendReqWireDecoder.decode_enc, hctx4, hdeb4, and_self, decide_true,
-      hf4, hck4, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-      ProbOracleComp.runWith_pure, toyNIZKOracle, hv0, PMF.pure_bind]
+      hf4, hnr4, hck4, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, toyNIZKOracle, hv0, PMF.pure_bind]
     rfl
   · simp only [voleACTOnNet, StateT.run, routedPure_inr, hdr0]; rfl
   · simp only [voleACTOnNet, StateT.run, h0nm6, not_false_eq_true, ↓reduceIte, hpk6, hpoll0, hnc6,
       Bool.false_eq_true, spendReqWireDecoder.decode_enc, hctx6, hdeb6, and_self, decide_true,
-      hf6, hck6, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-      ProbOracleComp.runWith_pure, toyNIZKOracle, hv1, PMF.pure_bind]
+      hf6, hnr6, hck6, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, toyNIZKOracle, hv1, PMF.pure_bind]
     rfl
 
 private theorem voleACT_concurrent_replay_steps_9_to_14 :
@@ -765,13 +776,15 @@ private theorem voleACT_concurrent_replay_steps_9_to_14 :
   have hpv0 : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
       toyCfg.proofBound 0 (.pollVerify 0) raceN5 = (some (.verified true), raceN5) := rfl
   have hf7 : raceS7.findSpentRecord toyCtx toyNf0 = none := rfl
+  have hnr7 : raceS7.isRejectedSpend toyCtx toyNf0 3 raceCom1 = false := rfl
   have hhp7 : raceS7.hasPendingNullifier toyCtx toyNf0 = false := by decide
   have hq := voleACTOnNet_issuerFinishVerifySpend_queues_concurrent toyCfg raceS8 1 1
-    ⟨0, toyCtx, toyNf0, 3, raceCom1⟩ rfl rfl (by decide)
+    ⟨0, toyCtx, toyNf0, 3, raceCom1⟩ rfl rfl rfl (by decide)
   have hpv1 : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
       toyCfg.proofBound 0 (.pollVerify 1) raceN5 = (some (.verified true), raceN5) := rfl
   have hget9 : raceS9.issuerSpends[0]? = some (.pending ⟨1, toyCtx, toyNf0, 3, raceCom1⟩) := rfl
   have hf9 : raceS9.findSpentRecord toyCtx toyNf0 = none := rfl
+  have hnr9 : raceS9.isRejectedSpend toyCtx toyNf0 3 raceCom1 = false := rfl
   have h2lt9 : 2 < toyCfg.maxCredit raceS9.secParam := by decide
   have hsk9 : raceS9.issuerSK = some [false] := rfl
   have hsigS : ∀ m, toyCfg.sig.sign [false] m = pure m := fun _ => rfl
@@ -800,27 +813,141 @@ private theorem voleACT_concurrent_replay_steps_9_to_14 :
   refine ⟨?_, ?_, rfl, ?_, rfl, hnoOpen, ?_, ?_, ?_, by decide⟩
   · simp only [voleACTOnNet, StateT.run, hget7, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, toyNIZKOracle, hpv0,
-      PMF.pure_bind, hf7, hhp7, Bool.false_eq_true, ↓reduceIte]
+      PMF.pure_bind, hf7, hnr7, hhp7, Bool.false_eq_true,
+      ↓reduceIte]
     rfl
   · rw [hq]
     simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
       ProbOracleComp.runWith_pure, toyNIZKOracle, hpv1, PMF.pure_bind]
     rfl
-  · simp only [voleACTOnInput, StateT.run, ↓reduceIte, hget9, hf9, h2lt9, decide_true, hsk9,
-      hsigS, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      ProbOracleComp.runWith_pure, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, hcan9, hres9]
+  · simp only [voleACTOnInput, StateT.run, ↓reduceIte, hget9, hf9, hnr9,
+      Bool.false_eq_true, h2lt9, decide_true, hsk9, hsigS,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
+      ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, hcan9, hres9]
     rfl
   · simp only [voleACTOnNet, StateT.run, routedPure_inr, hdelP]; rfl
   · simp only [voleACTOnNet, StateT.run, hget11, hpr0, spendRepWireDecoder.decode_enc, ↓reduceIte]
     rfl
   · simp only [voleACTOnInput, StateT.run, h10, ↓reduceIte, hcs12, beq_self_eq_true]
 
+private abbrev raceRej : RejectedSpend :=
+  { ctx := toyCtx, nf := toyNf0, debit := 3, changeCom := raceCom1 }
+
+private abbrev freshChangeCom : List Bool :=
+  actCom toyCfg.toVOLEACTRelConfig 0 [] toyNf1 toyCtx 2 []
+private abbrev freshWire : SpendReqWire := ⟨toyCtx, toyNf0, 3, freshChangeCom, []⟩
+private abbrev freshStmt : List Bool :=
+  encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 3, freshChangeCom⟩)
+private def freshN : NIZKState 2 := (toyNIZKIn 0 (.verify freshStmt []) raceN5).2
+
+private theorem toy_step_spendReq (s : VOLEACTState 2) (stN stN' : NIZKState 2)
+    (noteId debit hProve : ℕ) (old : VOLEACTNote) (idx : ℕ)
+    (hsec : s.secParam = 0) (hck : s.ck = []) (hpk : s.issuerPK = some toyPK)
+    (hfind : findVOLEACTNoteIdx (s.wallets 1) noteId toyCtx = some (old, idx))
+    (hcan : old.canSpend (toyCfg.maxCredit 0) debit = true)
+    (hpr : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
+      toyCfg.proofBound 1
+      (.prove (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, old.nf, debit,
+          actCom toyCfg.toVOLEACTRelConfig 0 [] toyNf0 toyCtx (old.balance - debit) []⟩))
+        (encProofWitness
+          (.spend ⟨old.credit, old.opening, old.refund, old.sig, toyNf0, old.balance - debit, []⟩)))
+      stN = (some (.proveHandle hProve), stN')) :
+    let c' := actCom toyCfg.toVOLEACTRelConfig 0 [] toyNf0 toyCtx (old.balance - debit) []
+    let entry : ClientSpendEntry 2 :=
+      { client := 1,
+        phase := .awaitProof hProve noteId toyCtx debit old.nf toyNf0 (old.balance - debit) [] c' }
+    ProbOracleComp.runWith toyNIZKOracle
+        ((voleACTOnInput toyCfg 1 (.spendReq noteId toyCtx debit)).run s) stN =
+      PMF.pure ((some (.spendId s.clientSpends.length),
+        { s with clientSpends := s.clientSpends ++ [entry] }), stN') := by
+  have h10 : (1 : Fin 3) ≠ 0 := by decide
+  have hctx : toyCtx.length ≤ toyCfg.ctxBound 0 := by decide
+  have hnfS : toyCfg.nullifierSample 0 = pure toyNf0 := rfl
+  have hopS : toyCfg.com.openSample 0 = pure [] := rfl
+  simp only [voleACTOnInput, StateT.run, h10, hsec, hctx, decide_true, ↓reduceIte, hpk, hfind,
+    hcan, hnfS, hopS, hck, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, ProbComp.eval_pure, PMF.pure_map,
+    PMF.pure_bind, toyNIZKOracle, hpr]
+
+private theorem toy_step_clientSendSpend (s : VOLEACTState 2) (stN stN' : NIZKState 2)
+    (sid hProve noteId debit newC hAnon : ℕ) (oldNf newNf newO newCom : List Bool)
+    (anon' : AnonState 2)
+    (hget : s.clientSpends[sid]? =
+      some { client := 1,
+             phase := .awaitProof hProve noteId toyCtx debit oldNf newNf newC newO newCom })
+    (hpp : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
+      toyCfg.proofBound 1 (.pollProof hProve) stN = (some (.proof []), stN'))
+    (hsr : fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 1
+      (.sendReq (encSpendReqWire ⟨toyCtx, oldNf, debit, newCom, []⟩)) s.anon =
+      (some (.handle hAnon), anon')) :
+    ProbOracleComp.runWith toyNIZKOracle
+        ((voleACTOnNet toyCfg (.clientSendSpend sid)).run s) stN =
+      PMF.pure ((.ack,
+        { s with
+          anon := anon'
+          clientSpends := s.clientSpends.set sid
+            { client := 1,
+              phase := .awaitReply hAnon noteId toyCtx debit newNf newC newO newCom } }),
+        stN') := by
+  simp only [voleACTOnNet, StateT.run, hget, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, toyNIZKOracle, hpp, PMF.pure_bind,
+    hsr]
+
+private theorem toy_step_issuerPollSpend_fresh (s : VOLEACTState 2) (stN stN' : NIZKState 2)
+    (hAnon hVer : ℕ) (w : SpendReqWire)
+    (h0 : (0 : Fin 3) ∉ s.corrupt) (hsec : s.secParam = 0) (hck : s.ck = [])
+    (hpk : s.issuerPK = some toyPK)
+    (hpoll : fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 0 .pollReq s.anon =
+      (some (.req hAnon (encSpendReqWire w)), s.anon))
+    (hnc : s.seenAnonHandles.contains hAnon = false)
+    (hctx : w.ctx.length ≤ toyCfg.ctxBound 0) (hdeb : w.debit < toyCfg.maxCredit 0)
+    (hf : s.findSpentRecord w.ctx w.nf = none)
+    (hnr : s.isRejectedSpend w.ctx w.nf w.debit w.changeCom = false)
+    (hv : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
+      toyCfg.proofBound 0
+      (.verify (encActNIZKStmt ([], .spend ⟨toyPK, w.ctx, w.nf, w.debit, w.changeCom⟩)) w.proof)
+      stN = (some (.verifyHandle hVer), stN')) :
+    ProbOracleComp.runWith toyNIZKOracle ((voleACTOnNet toyCfg .issuerPollSpend).run s) stN =
+      PMF.pure ((.ack,
+        { s with
+          seenAnonHandles := hAnon :: s.seenAnonHandles
+          issuerSpends :=
+            s.issuerSpends ++ [.verifying hVer ⟨hAnon, w.ctx, w.nf, w.debit, w.changeCom⟩] }),
+        stN') := by
+  simp only [voleACTOnNet, StateT.run, h0, not_false_eq_true, ↓reduceIte, hpk, hpoll, hnc,
+    Bool.false_eq_true, spendReqWireDecoder.decode_enc, hsec, hctx, hdeb, and_self, decide_true,
+    hf, hnr, hck, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    ProbOracleComp.runWith_pure, toyNIZKOracle, hv, PMF.pure_bind]
+
 private theorem voleACT_reject_promotion_and_spent_pending_resolution :
-    (voleACTOnInput toyCfg 0 (.spendRefund 0 none)).run raceS9 =
-        pure (none, { raceS9 with
-          anon := (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 0
-            (.sendReply 1 (encSpendRepWire none)) raceS9.anon).2
-          issuerSpends := [.decided none, .pending ⟨0, toyCtx, toyNf0, 3, raceCom1⟩] }) ∧
+    let anonBothNone :=
+      (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 0
+        (.sendReply 0 (encSpendRepWire none))
+        (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 0
+          (.sendReply 1 (encSpendRepWire none)) raceS9.anon).2).2
+    let sRejDup : VOLEACTState 2 :=
+      { raceS9 with
+        anon := anonBothNone
+        issuerSpends := [.decided none, .decided none]
+        rejectedSpends := [raceRej] }
+    let sDistinct : VOLEACTState 2 :=
+      { raceS9 with
+        issuerSpends :=
+          [.pending ⟨1, toyCtx, toyNf0, 3, raceCom1⟩,
+           .queued ⟨0, toyCtx, toyNf0, 3, freshChangeCom⟩] }
+    let sDistinctAfter : VOLEACTState 2 :=
+      { sDistinct with
+        anon := (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 0
+          (.sendReply 1 (encSpendRepWire none)) sDistinct.anon).2
+        issuerSpends := [.decided none, .pending ⟨0, toyCtx, toyNf0, 3, freshChangeCom⟩]
+        rejectedSpends := [raceRej] }
+    (voleACTOnInput toyCfg 0 (.spendRefund 0 none)).run raceS9 = pure (none, sRejDup) ∧
+      sRejDup.nextPendingSpend = none ∧
+      (∀ ph ∈ sRejDup.issuerSpends, ∀ d, ph.openData? = some d →
+        d.ctx ≠ raceRej.ctx ∨ d.nf ≠ raceRej.nf ∨ d.debit ≠ raceRej.debit ∨
+          d.changeCom ≠ raceRej.changeCom) ∧
+      (voleACTOnInput toyCfg 0 (.spendRefund 0 none)).run sDistinct = pure (none, sDistinctAfter) ∧
+      sDistinctAfter.nextPendingSpend = some (.pendingSpend 1 toyCtx 3) ∧
       (let sAlready : VOLEACTState 2 :=
           { raceS9 with
             issuerSpends := [.pending ⟨0, toyCtx, toyNf0, 3, raceCom1⟩]
@@ -829,15 +956,374 @@ private theorem voleACT_reject_promotion_and_spent_pending_resolution :
           pure (none, { sAlready with
             anon := (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 0
               (.sendReply 0 (encSpendRepWire (some (2, raceSig1)))) sAlready.anon).2
-            issuerSpends := [.decided (some 2)] })) := by
-  have hprom := voleACTOnInput_spendRefund_reject_promotes_queued toyCfg raceS9 0
-    ⟨1, toyCtx, toyNf0, 3, raceCom1⟩ rfl (by decide)
+            issuerSpends := [.decided (some 2)] })) ∧
+      (let sAlreadyRej : VOLEACTState 2 :=
+          { raceS9 with
+            issuerSpends := [.pending ⟨0, toyCtx, toyNf0, 3, raceCom1⟩]
+            rejectedSpends := [raceRej] };
+        (voleACTOnInput toyCfg 0 (.spendRefund 0 (some 2))).run sAlreadyRej =
+          pure (none, { sAlreadyRej with
+            anon := (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 0
+              (.sendReply 0 (encSpendRepWire none)) sAlreadyRej.anon).2
+            issuerSpends := [.decided none] })) := by
+  intro anonBothNone sRejDup sDistinct sDistinctAfter
+  have hdup := voleACTOnInput_spendRefund_reject_promotes_queued toyCfg raceS9 0
+    ⟨1, toyCtx, toyNf0, 3, raceCom1⟩ rfl (by decide) rfl
+  have hresDup : resolveRejectedEntries toyCfg raceRej
+      (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 0
+        (.sendReply 1 (encSpendRepWire none)) raceS9.anon).2
+      (raceS9.issuerSpends.set 0 (.decided none)) =
+      (anonBothNone, [.decided none, .decided none]) := rfl
+  have hnoOpen : ∀ ph ∈ sRejDup.issuerSpends, ∀ d, ph.openData? = some d →
+      d.ctx ≠ raceRej.ctx ∨ d.nf ≠ raceRej.nf ∨ d.debit ≠ raceRej.debit ∨
+        d.changeCom ≠ raceRej.changeCom := by
+    have h := resolveRejectedEntries_no_open_rejected toyCfg raceRej
+      (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 0
+        (.sendReply 1 (encSpendRepWire none)) raceS9.anon).2
+      (raceS9.issuerSpends.set 0 (.decided none))
+    rw [hresDup] at h; exact h
+  have hdist := voleACTOnInput_spendRefund_reject_promotes_queued toyCfg sDistinct 0
+    ⟨1, toyCtx, toyNf0, 3, raceCom1⟩ rfl (by decide) rfl
+  have hresDist : resolveRejectedEntries toyCfg raceRej
+      (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 0
+        (.sendReply 1 (encSpendRepWire none)) sDistinct.anon).2
+      (sDistinct.issuerSpends.set 0 (.decided none)) =
+      ((fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 0
+          (.sendReply 1 (encSpendRepWire none)) sDistinct.anon).2,
+        [.decided none, .queued ⟨0, toyCtx, toyNf0, 3, freshChangeCom⟩]) := rfl
   have hrepA : spentReplyFor raceRecord 3 raceCom1 = some (2, raceSig1) := rfl
-  refine ⟨hprom, ?_⟩
-  intro sAlready
-  have hsp := voleACTOnInput_spendRefund_resolves_spent toyCfg sAlready 0
-    ⟨0, toyCtx, toyNf0, 3, raceCom1⟩ none rfl (record := raceRecord) rfl
-  simpa only [hrepA, Option.map_some, sAlready, List.set_cons_zero] using hsp
+  refine ⟨?_, rfl, hnoOpen, ?_, rfl, ?_, ?_⟩
+  · dsimp only at hdup
+    rw [hresDup] at hdup
+    exact hdup
+  · dsimp only at hdist
+    rw [hresDist] at hdist
+    exact hdist
+  · intro sAlready
+    have hsp := voleACTOnInput_spendRefund_resolves_spent toyCfg sAlready 0
+      ⟨0, toyCtx, toyNf0, 3, raceCom1⟩ none rfl (record := raceRecord) rfl
+    simpa only [hrepA, Option.map_some, sAlready, List.set_cons_zero] using hsp
+  · intro sAlreadyRej
+    simp only [voleACTOnInput, StateT.run, ↓reduceIte,
+      show sAlreadyRej.issuerSpends[0]? = some (.pending ⟨0, toyCtx, toyNf0, 3, raceCom1⟩) from rfl,
+      show sAlreadyRej.findSpentRecord toyCtx toyNf0 = none from rfl,
+      show sAlreadyRej.isRejectedSpend toyCtx toyNf0 3 raceCom1 = true by decide]
+    rfl
+
+private abbrev retryCom : List Bool :=
+  actCom toyCfg.toVOLEACTRelConfig 0 [] toyNf0 toyCtx 3 []
+private abbrev retrySig : List Bool := Conservation.wordTag retryCom 2
+private abbrev retryWire : SpendReqWire := ⟨toyCtx, toyNf0, 2, retryCom, []⟩
+private abbrev retryPayload : List Bool := encSpendReqWire retryWire
+private abbrev retryStmt : List Bool :=
+  encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 2, retryCom⟩)
+private abbrev retryWit : List Bool :=
+  encProofWitness (.spend ⟨5, [], 0, raceSig0, toyNf0, 3, []⟩)
+private abbrev retryRecord : SpentRecord :=
+  { ctx := toyCtx, nf := toyNf0, debit := 2, changeCom := retryCom, refund := 2, sig := retrySig }
+
+private def rejAnon0 : AnonState 2 :=
+  { secParam := 0, entries := [{ client := 1, req := racePayload, reqDelivered := true }] }
+private def rejAnon1 : AnonState 2 :=
+  (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 0
+    (.sendReply 0 (encSpendRepWire none)) rejAnon0).2
+private def rejAnon2 : AnonState 2 :=
+  (fanonOnBackdoor (.deliverReply 0) rejAnon1).2
+private def rejAnon3 : AnonState 2 :=
+  (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 2
+    (.sendReq racePayload) rejAnon2).2
+private def rejAnon4 : AnonState 2 :=
+  (fanonOnBackdoor (.deliverReq 1) rejAnon3).2
+private def rejAnon5 : AnonState 2 :=
+  (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 0
+    (.sendReply 1 (encSpendRepWire none)) rejAnon4).2
+
+private def rejS0 : VOLEACTState 2 :=
+  { raceS0 with
+    anon := rejAnon0
+    clientSpends := [{ client := 1, phase := .awaitReply 0 0 toyCtx 3 toyNf0 2 [] raceCom1 }]
+    issuerSpends := [.pending ⟨0, toyCtx, toyNf0, 3, raceCom1⟩]
+    seenAnonHandles := [0] }
+private def rejS1 : VOLEACTState 2 :=
+  { rejS0 with anon := rejAnon1, issuerSpends := [.decided none], rejectedSpends := [raceRej] }
+private def rejS2 : VOLEACTState 2 := { rejS1 with anon := rejAnon2 }
+private def rejS3 : VOLEACTState 2 :=
+  settleClientSpend toyCfg rejS2 0 1 0 toyCtx toyNf0 2 [] raceCom1 none
+private def rejS4 : VOLEACTState 2 := { rejS3 with anon := rejAnon3 }
+private def rejS5 : VOLEACTState 2 := { rejS3 with anon := rejAnon4 }
+private def rejS6 : VOLEACTState 2 :=
+  { rejS5 with anon := rejAnon5, seenAnonHandles := [1, 0] }
+
+/-- Negative/boundary regression: post-rejection replay by a zero-balance corrupt client is
+rejected immediately in `issuerPollSpend` and `issuerFinishVerifySpend`, while a same-debit request
+with a fresh change commitment remains admissible. -/
+theorem voleACT_postRejection_replay_rejected :
+    let sVerRej : VOLEACTState 2 :=
+      { rejS5 with issuerSpends := [.decided none, .verifying 0 ⟨1, toyCtx, toyNf0, 3, raceCom1⟩] }
+    let sVerRejAfter : VOLEACTState 2 :=
+      { rejS5 with anon := rejAnon5, issuerSpends := [.decided none, .decided none] }
+    let sFreshPoll : VOLEACTState 2 :=
+      { rejS6 with
+        anon :=
+          { secParam := 0
+            entries := rejAnon5.entries ++
+              [{ client := 1, req := encSpendReqWire freshWire, reqDelivered := true }] } }
+    let sFreshPollAfter : VOLEACTState 2 :=
+      { sFreshPoll with
+        seenAnonHandles := [2, 1, 0]
+        issuerSpends := [.decided none, .verifying 2 ⟨2, toyCtx, toyNf0, 3, freshChangeCom⟩] }
+    (voleACTOnInput toyCfg 0 (.spendRefund 0 none)).run rejS0 = pure (none, rejS1) ∧
+      (voleACTOnNet toyCfg (.anon (.inr (.deliverReply 0)))).run rejS1 =
+        pure (.anonReply (.inr .ack), rejS2) ∧
+      (voleACTOnNet toyCfg (.clientFinishSpend 0)).run rejS2 = pure (.ack, rejS3) ∧
+      (voleACTOnInput toyCfg 1 (.pollSpend 0)).run rejS3 = pure (some (.spendResult none), rejS3) ∧
+      rejS3.wallets 1 = [raceNote0] ∧
+      (voleACTOnNet toyCfg (.anon (.inl (2, .sendReq racePayload)))).run rejS3 =
+        pure (.anonReply (.inl (some (.handle 1))), rejS4) ∧
+      (voleACTOnNet toyCfg (.anon (.inr (.deliverReq 1)))).run rejS4 =
+        pure (.anonReply (.inr .ack), rejS5) ∧
+      (voleACTOnNet toyCfg .issuerPollSpend).run rejS5 = pure (.ack, rejS6) ∧
+      rejS6.nextPendingSpend = none ∧
+      rejS6.anon.entries[1]?.bind (·.reply) = some (encSpendRepWire none) ∧
+      ProbOracleComp.runWith toyNIZKOracle
+          ((voleACTOnNet toyCfg (.issuerFinishVerifySpend 1)).run sVerRej) raceN5 =
+        PMF.pure ((.ack, sVerRejAfter), raceN5) ∧
+      ProbOracleComp.runWith toyNIZKOracle
+          ((voleACTOnNet toyCfg .issuerPollSpend).run sFreshPoll) raceN5 =
+        PMF.pure ((.ack, sFreshPollAfter), freshN) := by
+  intro sVerRej sVerRejAfter sFreshPoll sFreshPollAfter
+  have hrej0 := voleACTOnInput_spendRefund_reject_promotes_queued toyCfg rejS0 0
+    ⟨0, toyCtx, toyNf0, 3, raceCom1⟩ rfl (by decide) rfl
+  have hres0 : resolveRejectedEntries toyCfg raceRej
+      (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 0
+        (.sendReply 0 (encSpendRepWire none)) rejS0.anon).2
+      (rejS0.issuerSpends.set 0 (.decided none)) = (rejAnon1, [.decided none]) := rfl
+  have hfin2 : (voleACTOnNet toyCfg (.clientFinishSpend 0)).run rejS2 = pure (.ack, rejS3) := by
+    have hget2 : rejS2.clientSpends[0]? =
+        some { client := 1, phase := .awaitReply 0 0 toyCtx 3 toyNf0 2 [] raceCom1 } := rfl
+    have hpr0 : fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 1 (.pollReply 0)
+        rejS2.anon = (some (.reply (encSpendRepWire none)), rejS2.anon) := rfl
+    simp only [voleACTOnNet, StateT.run, hget2, hpr0, spendRepWireDecoder.decode_enc, ↓reduceIte]
+    rfl
+  have hpollSp3 : (voleACTOnInput toyCfg 1 (.pollSpend 0)).run rejS3 =
+      pure (some (.spendResult none), rejS3) := by
+    have h10 : (1 : Fin 3) ≠ 0 := by decide
+    have hcs3 : rejS3.clientSpends[0]? = some { client := 1, phase := .finalized none } := rfl
+    simp only [voleACTOnInput, StateT.run, h10, ↓reduceIte, hcs3, beq_self_eq_true]
+  have hpollRej : (voleACTOnNet toyCfg .issuerPollSpend).run rejS5 = pure (.ack, rejS6) :=
+    voleACTOnNet_issuerPollSpend_rejected toyCfg rejS5 (by decide) rfl (hAnon := 1) (w := raceWire)
+      rfl (by decide) (by decide) (by decide) rfl (by decide)
+  have hpv0 : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
+      toyCfg.proofBound 0 (.pollVerify 0) raceN5 = (some (.verified true), raceN5) := rfl
+  refine ⟨by dsimp only at hrej0; rw [hres0] at hrej0; exact hrej0,
+    rfl, hfin2, hpollSp3, rfl,
+    by simp only [voleACTOnNet, StateT.run, routedPure_inl,
+      show (2 : Fin 3) ∈ rejS3.corrupt by decide, ↓reduceIte]; rfl,
+    rfl, hpollRej, rfl, rfl, ?_, ?_⟩
+  · simp only [voleACTOnNet, StateT.run, sVerRej, List.getElem?_cons_succ, List.getElem?_cons_zero,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+      toyNIZKOracle, hpv0, PMF.pure_bind]
+    rfl
+  · exact toy_step_issuerPollSpend_fresh sFreshPoll raceN5 freshN 2 2 freshWire
+      (by decide) rfl rfl rfl rfl (by decide) (by decide) (by decide) rfl (by decide) rfl
+
+private def retryN1 : NIZKState 2 :=
+  (toyNIZKIn 1 (.prove retryStmt retryWit) raceN5).2
+private def retryN2 : NIZKState 2 := toyNIZKBack (.deliverProof 1 []) retryN1
+private def retryN3 : NIZKState 2 := (toyNIZKIn 0 (.verify retryStmt []) retryN2).2
+private def retryN4 : NIZKState 2 := toyNIZKBack (.deliverVerify 2 none) retryN3
+
+private def retryAnon0 : AnonState 2 :=
+  (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 1
+    (.sendReq retryPayload) rejAnon5).2
+private def retryAnon1 : AnonState 2 := (fanonOnBackdoor (.deliverReq 2) retryAnon0).2
+private def retryAnon2 : AnonState 2 :=
+  (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 0
+    (.sendReply 2 (encSpendRepWire (some (2, retrySig)))) retryAnon1).2
+private def retryAnon3 : AnonState 2 := (fanonOnBackdoor (.deliverReply 2) retryAnon2).2
+
+private def retryS1 : VOLEACTState 2 :=
+  { rejS6 with
+    clientSpends := rejS6.clientSpends ++
+      [{ client := 1, phase := .awaitProof 1 0 toyCtx 2 toyNf0 toyNf0 3 [] retryCom }] }
+private def retryS2 : VOLEACTState 2 :=
+  { retryS1 with
+    anon := retryAnon0
+    clientSpends := retryS1.clientSpends.set 1
+      { client := 1, phase := .awaitReply 2 0 toyCtx 2 toyNf0 3 [] retryCom } }
+private def retryS3 : VOLEACTState 2 := { retryS2 with anon := retryAnon1 }
+private def retryS4 : VOLEACTState 2 :=
+  { retryS3 with
+    seenAnonHandles := [2, 1, 0]
+    issuerSpends := [.decided none, .verifying 2 ⟨2, toyCtx, toyNf0, 2, retryCom⟩] }
+private def retryS5 : VOLEACTState 2 :=
+  { retryS4 with issuerSpends := [.decided none, .pending ⟨2, toyCtx, toyNf0, 2, retryCom⟩] }
+private def retryS6 : VOLEACTState 2 :=
+  { retryS5 with
+    anon := retryAnon2
+    issuerSpends := [.decided none, .decided (some 2)]
+    spentLedger := [retryRecord] }
+private def retryS7 : VOLEACTState 2 := { retryS6 with anon := retryAnon3 }
+private def retryS8 : VOLEACTState 2 :=
+  settleClientSpend toyCfg retryS7 1 1 0 toyCtx toyNf0 3 [] retryCom (some (2, retrySig))
+
+/-- Positive regression: after issuer rejection and corrupt replay suppression, the honest client
+retains its old note and completes a fresh retry through settlement. -/
+theorem voleACT_postRejection_honest_fresh_retry_succeeds :
+    ProbOracleComp.runWith toyNIZKOracle
+        ((voleACTOnInput toyCfg 1 (.spendReq 0 toyCtx 2)).run rejS6) raceN5 =
+      PMF.pure ((some (.spendId 1), retryS1), retryN1) ∧
+      ProbOracleComp.runWith toyNIZKOracle
+          ((voleACTOnNet toyCfg (.clientSendSpend 1)).run retryS1) retryN2 =
+        PMF.pure ((.ack, retryS2), retryN2) ∧
+      ProbOracleComp.runWith toyNIZKOracle
+          ((voleACTOnNet toyCfg .issuerPollSpend).run retryS3) retryN2 =
+        PMF.pure ((.ack, retryS4), retryN3) ∧
+      ProbOracleComp.runWith toyNIZKOracle
+          ((voleACTOnNet toyCfg (.issuerFinishVerifySpend 1)).run retryS4) retryN4 =
+        PMF.pure ((.ack, retryS5), retryN4) ∧
+      retryS5.nextPendingSpend = some (.pendingSpend 1 toyCtx 2) ∧
+      ProbOracleComp.runWith toyNIZKOracle
+          ((voleACTOnInput toyCfg 0 (.spendRefund 1 (some 2))).run retryS5) retryN4 =
+        PMF.pure ((none, retryS6), retryN4) ∧
+      (voleACTOnNet toyCfg (.clientFinishSpend 1)).run retryS7 = pure (.ack, retryS8) ∧
+      (voleACTOnInput toyCfg 1 (.pollSpend 1)).run retryS8 =
+        pure (some (.spendResult (some ⟨3, 2⟩)), retryS8) ∧
+      (retryS8.wallets 1).map (fun n => (n.id, n.credit, n.refund)) = [(3, 3, 2)] := by
+  have hpv : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
+      toyCfg.proofBound 0 (.pollVerify 2) retryN4 = (some (.verified true), retryN4) := rfl
+  have hsigS : ∀ m, toyCfg.sig.sign [false] m = pure m := fun _ => rfl
+  refine ⟨toy_step_spendReq rejS6 raceN5 retryN1 0 2 1 raceNote0 0 rfl rfl rfl rfl (by decide) rfl,
+    toy_step_clientSendSpend retryS1 retryN2 retryN2 1 1 0 2 3 2 toyNf0 toyNf0 [] retryCom
+      retryAnon0 rfl rfl rfl,
+    toy_step_issuerPollSpend_fresh retryS3 retryN2 retryN3 2 2 retryWire
+      (by decide) rfl rfl rfl rfl (by decide) (by decide) (by decide) rfl (by decide) rfl,
+    ?_, rfl, ?_, ?_, ?_, by decide⟩
+  · simp only [voleACTOnNet, StateT.run, show retryS4.issuerSpends[1]? =
+        some (.verifying 2 ⟨2, toyCtx, toyNf0, 2, retryCom⟩) from rfl,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+      toyNIZKOracle, hpv, PMF.pure_bind, show retryS4.findSpentRecord toyCtx toyNf0 = none from rfl,
+      show retryS4.isRejectedSpend toyCtx toyNf0 2 retryCom = false by decide,
+      show retryS4.hasPendingNullifier toyCtx toyNf0 = false by decide, Bool.false_eq_true,
+      ↓reduceIte]
+    rfl
+  · simp only [voleACTOnInput, StateT.run, ↓reduceIte, show retryS5.issuerSpends[1]? =
+        some (.pending ⟨2, toyCtx, toyNf0, 2, retryCom⟩) from rfl,
+      show retryS5.findSpentRecord toyCtx toyNf0 = none from rfl,
+      show retryS5.isRejectedSpend toyCtx toyNf0 2 retryCom = false by decide, Bool.false_eq_true,
+      show retryS5.secParam = 0 from rfl, show 2 < toyCfg.maxCredit 0 by decide, decide_true,
+      show retryS5.issuerSK = some [false] from rfl, hsigS, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, ProbComp.eval_pure, PMF.pure_map,
+      PMF.pure_bind,
+      show fanonCanSendReply toyCfg 2 (encSpendRepWire (some (2, retrySig))) retryS5.anon = true
+        by decide,
+      show resolveSpentEntries toyCfg retryRecord
+        (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 0
+          (.sendReply 2 (encSpendRepWire (some (2, retrySig)))) retryS5.anon).2
+        (retryS5.issuerSpends.set 1 (.decided (some 2))) =
+        (retryAnon2, [.decided none, .decided (some 2)]) from rfl]
+    rfl
+  · simp only [voleACTOnNet, StateT.run, show retryS7.clientSpends[1]? =
+        some { client := 1, phase := .awaitReply 2 0 toyCtx 2 toyNf0 3 [] retryCom } from rfl,
+      show fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 1 (.pollReply 2)
+        retryS7.anon = (some (.reply (encSpendRepWire (some (2, retrySig)))), retryS7.anon)
+        from rfl,
+      spendRepWireDecoder.decode_enc, ↓reduceIte]
+    rfl
+  · simp only [voleACTOnInput, StateT.run, show (1 : Fin 3) ≠ 0 by decide, ↓reduceIte,
+      show retryS8.clientSpends[1]? =
+        some { client := 1, phase := .finalized (some ⟨3, 2⟩) } from rfl,
+      beq_self_eq_true]
+
+private abbrev linkCom2 : List Bool :=
+  actCom toyCfg.toVOLEACTRelConfig 0 [] toyNf1 toyCtx 5 []
+private abbrev linkNote2 : VOLEACTNote :=
+  { id := 2, nf := toyNf1, ctx := toyCtx, credit := 5, refund := 0, opening := [],
+    com := linkCom2, sig := Conservation.wordTag linkCom2 0 }
+private abbrev linkOtherStmt : List Bool :=
+  encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf1, 2, retryCom⟩)
+private abbrev linkOtherWit : List Bool :=
+  encProofWitness (.spend ⟨5, [], 0, Conservation.wordTag linkCom2 0, toyNf0, 3, []⟩)
+private abbrev linkOtherPayload : List Bool :=
+  encSpendReqWire ⟨toyCtx, toyNf1, 2, retryCom, []⟩
+
+private def decodeSpendStmtNf (stmtW : List Bool) : Option (List Bool) :=
+  match (actNIZKStmtDecoder.decode stmtW).2 with
+  | .spend st => some st.nf
+  | .issue _ => none
+
+/-- Linkability boundary witness: a post-rejection retry on note `0` re-emits the identical
+nullifier `toyNf0` on `fnizk` and `fanon` polls, whereas spending distinct note `2` emits
+`toyNf1 ≠ toyNf0`. -/
+theorem voleACT_nullifier_retry_linkability_boundary_witness :
+    let sPostRej : VOLEACTState 2 :=
+      { rejS3 with wallets := Function.update (fun _ => []) 1 [raceNote0, linkNote2] }
+    let sRetry1 : VOLEACTState 2 :=
+      { sPostRej with
+        clientSpends := sPostRej.clientSpends ++
+          [{ client := 1, phase := .awaitProof 1 0 toyCtx 2 toyNf0 toyNf0 3 [] retryCom }] }
+    let nRetry1 : NIZKState 2 := (toyNIZKIn 1 (.prove retryStmt retryWit) raceN2).2
+    let nRetry2 : NIZKState 2 := toyNIZKBack (.deliverProof 1 []) nRetry1
+    let sRetry2 : VOLEACTState 2 :=
+      { sRetry1 with
+        anon := (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 1
+          (.sendReq retryPayload) sRetry1.anon).2
+        clientSpends := sRetry1.clientSpends.set 1
+          { client := 1, phase := .awaitReply 1 0 toyCtx 2 toyNf0 3 [] retryCom } }
+    let sOther1 : VOLEACTState 2 :=
+      { sPostRej with
+        clientSpends := sPostRej.clientSpends ++
+          [{ client := 1, phase := .awaitProof 1 2 toyCtx 2 toyNf1 toyNf0 3 [] retryCom }] }
+    let nOther1 : NIZKState 2 := (toyNIZKIn 1 (.prove linkOtherStmt linkOtherWit) raceN2).2
+    let nOther2 : NIZKState 2 := toyNIZKBack (.deliverProof 1 []) nOther1
+    let sOther2 : VOLEACTState 2 :=
+      { sOther1 with
+        anon := (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 1
+          (.sendReq linkOtherPayload) sOther1.anon).2
+        clientSpends := sOther1.clientSpends.set 1
+          { client := 1, phase := .awaitReply 1 2 toyCtx 2 toyNf0 3 [] retryCom } }
+    -- Negative witness: post-rejection retry on note `0` re-emits the identical `toyNf0`
+    -- on both `fnizk` `.poll` and `fanon` `.poll`.
+    (fnizkOnBackdoor (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.witBound toyCfg.proofBound
+        .poll raceN1).1 = .pending [(0, raceStmt)] [] ∧
+      ProbOracleComp.runWith toyNIZKOracle
+          ((voleACTOnInput toyCfg 1 (.spendReq 0 toyCtx 2)).run sPostRej) raceN2 =
+        PMF.pure ((some (.spendId 1), sRetry1), nRetry1) ∧
+      (fnizkOnBackdoor (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.witBound toyCfg.proofBound
+          .poll nRetry1).1 = .pending [(1, retryStmt)] [] ∧
+      decodeSpendStmtNf raceStmt = some toyNf0 ∧
+      decodeSpendStmtNf retryStmt = some toyNf0 ∧
+      ProbOracleComp.runWith toyNIZKOracle
+          ((voleACTOnNet toyCfg (.clientSendSpend 1)).run sRetry1) nRetry2 =
+        PMF.pure ((.ack, sRetry2), nRetry2) ∧
+      (fanonOnBackdoor .poll sRetry2.anon).1 = .snapshot [(1, retryPayload)] [] ∧
+      (spendReqWireDecoder.decode racePayload).nf =
+        (spendReqWireDecoder.decode retryPayload).nf ∧
+    -- Positive contrast witness: spending distinct-nullifier note `2` emits `toyNf1 ≠ toyNf0`.
+      ProbOracleComp.runWith toyNIZKOracle
+          ((voleACTOnInput toyCfg 1 (.spendReq 2 toyCtx 2)).run sPostRej) raceN2 =
+        PMF.pure ((some (.spendId 1), sOther1), nOther1) ∧
+      (fnizkOnBackdoor (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.witBound toyCfg.proofBound
+          .poll nOther1).1 = .pending [(1, linkOtherStmt)] [] ∧
+      decodeSpendStmtNf linkOtherStmt = some toyNf1 ∧
+      ProbOracleComp.runWith toyNIZKOracle
+          ((voleACTOnNet toyCfg (.clientSendSpend 1)).run sOther1) nOther2 =
+        PMF.pure ((.ack, sOther2), nOther2) ∧
+      (fanonOnBackdoor .poll sOther2.anon).1 = .snapshot [(1, linkOtherPayload)] [] ∧
+      (spendReqWireDecoder.decode linkOtherPayload).nf ≠
+        (spendReqWireDecoder.decode racePayload).nf := by
+  intro sPostRej sRetry1 nRetry1 nRetry2 sRetry2 sOther1 nOther1 nOther2 sOther2
+  exact ⟨rfl,
+    toy_step_spendReq sPostRej raceN2 nRetry1 0 2 1 raceNote0 0 rfl rfl rfl rfl (by decide) rfl,
+    rfl, by decide, by decide,
+    toy_step_clientSendSpend sRetry1 nRetry2 nRetry2 1 1 0 2 3 1 toyNf0 toyNf0 [] retryCom
+      sRetry2.anon rfl rfl rfl,
+    rfl, by decide,
+    toy_step_spendReq sPostRej raceN2 nOther1 2 2 1 linkNote2 1 rfl rfl rfl rfl (by decide) rfl,
+    rfl, by decide,
+    toy_step_clientSendSpend sOther1 nOther2 nOther2 1 1 2 2 3 1 toyNf1 toyNf0 [] retryCom
+      sOther2.anon rfl rfl rfl,
+    rfl, by decide⟩
 
 section
 

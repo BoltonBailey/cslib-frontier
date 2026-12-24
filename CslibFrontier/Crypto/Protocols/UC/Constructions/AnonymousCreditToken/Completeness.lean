@@ -482,7 +482,8 @@ private theorem runWith_honestSpend_mid {α : Type} (h : HonestSetup) (nf r σ n
     fanonOnInput, AnonState.nextDeliveredReq, List.zipIdx_cons, List.zipIdx_nil, List.find?_cons,
     Option.isSome_none, Bool.not_false, Bool.and_self, Option.map_some, List.contains_nil,
     Bool.false_eq_true, spendReqWireDecoder.decode_enc, h.hadm.ctx_le, hdeb, and_self, decide_true,
-    VOLEACTState.findSpentRecord, List.find?_nil, runWith_fnizk_query_bind, fnizkOnInput,
+    VOLEACTState.findSpentRecord, List.find?_nil, VOLEACTState.isRejectedSpend, List.any_nil,
+    runWith_fnizk_query_bind, fnizkOnInput,
     NIZKState.partyVerifyEntries, List.filter_cons, List.filter_nil, beq_self_eq_true, c',
     stmtW, hstmt, List.length_singleton, List.length_nil, Nat.zero_le, List.nil_append,
     List.singleton_append, ProbOracleComp.runWith_pure]
@@ -494,7 +495,8 @@ private theorem runWith_honestSpend_mid {α : Type} (h : HonestSetup) (nf r σ n
   uc_norm [voleACTOnNet, StateT.run, List.getElem?_cons_zero, runWith_fnizk_query_bind,
     fnizkOnInput, NIZKState.partyVerifyEntries, List.filter_cons, List.filter_nil,
     List.getElem?_cons_succ, beq_self_eq_true, Bool.false_or, Bool.false_eq_true,
-    ↓reduceIte, VOLEACTState.findSpentRecord, List.find?_nil, VOLEACTState.hasPendingNullifier,
+    ↓reduceIte, VOLEACTState.findSpentRecord, List.find?_nil, VOLEACTState.isRejectedSpend,
+    List.any_nil, VOLEACTState.hasPendingNullifier,
     List.any_cons, List.any_nil, List.set_cons_zero, ProbOracleComp.runWith_pure]
   rw [runWith_bind_queryParty (κ := h.κ) rfl]
   uc_norm [voleACTOnInput, StateT.run, ↓reduceIte, VOLEACTState.nextPendingSpend, List.zipIdx_cons,
@@ -554,7 +556,8 @@ private theorem runWith_honestSpendPhase_postMid (h : HonestSetup) (nf r σ nf' 
   rw [runWith_bind_queryParty (κ := h.κ) rfl]
   uc_norm [voleACTOnInput, StateT.run, HonestSetup.preRefundState, HonestSetup.postIssueState,
     HonestSetup.st₀, ↓reduceIte, List.getElem?_cons_zero, VOLEACTState.findSpentRecord,
-    List.find?_nil, h.hadm.ref_lt, decide_true, ProbOracleComp.runWith_sample_bind]
+    List.find?_nil, VOLEACTState.isRejectedSpend, List.any_nil, Bool.false_eq_true,
+    h.hadm.ref_lt, decide_true, ProbOracleComp.runWith_sample_bind]
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun σ' hσ' => ?_
   have hver' := h.cfg.sig.verify_sign h.κ h.pk h.sk h.hkeys _ σ' hσ'
   uc_norm [fanonCanSendReply, actAnonRepDom, hrepBd σ' hσ', decide_true, List.getElem?_cons_zero,
