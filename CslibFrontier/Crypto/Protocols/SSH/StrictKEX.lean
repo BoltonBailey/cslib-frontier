@@ -62,6 +62,17 @@ printed p. 379).
   `isOraclePPT_strictKexToCIAdversary`) reduces `sshPrefixTruncGame .strictKex` 1-to-1 to
   `NonceCipher.ciGame` (`succProbability_sshPrefixTruncGame_strictKex_le`,
   `sshPrefixTruncSecure_strictKex_of_ciphertextIntegrity`).
+* **Model boundaries (fixed negotiation and single epoch)**:
+  - *Downgrade-free `KEXINIT` negotiation assumed*: `sshPrefixTruncGame` fixes the same
+    `TransportMode` (determined by `strictKexNegotiated clientKexAlgs serverKexAlgs`) for
+    both sender and receiver. Active stripping of `kex-strict-*-v00@openssh.com` from
+    `SSH_MSG_KEXINIT` is outside this game and relies on host-key authentication of the exchange
+    hash `H` covering both `KEXINIT` payloads.
+  - *Single initial-KEX epoch (no rekeying)*: `sshPrefixTruncOracle` and `sshPrefixTruncWins`
+    cover initial key exchange up to the first `SSH_MSG_NEWKEYS` (`msgNewKeys ∉ claim.initRx`)
+    followed by a single post-`NEWKEYS` symmetric-key epoch (`< 2 ^ 32` packets) without
+    subsequent rekeying (rekey `SSH_MSG_NEWKEYS` sequence-number resets are modeled in
+    `Wire.stepDirection`).
 
 ## Main definitions
 
@@ -318,15 +329,14 @@ private theorem decryptPostNewKeysAux_getElem_isSome {E : NonceCipher K M Unit C
     simpa only [List.getElem_cons_succ, show idx + 1 + j = idx + (j + 1) by omega] using ih
 
 /-- **Deterministic Strict KEX prefix-truncation immunity (forgery extraction)**:
-Under `TransportMode.strictKex`, for any `NonceCipher.Correct` cipher `E` and any initial-KEX
-traces `preTx`, `preRx` ending in `SSH_MSG_NEWKEYS`, if the receiver accepts a post-`NEWKEYS`
-message stream `ms'` that is not a prefix of the sender's stream `ms`, then
-`findFirstCiphertextMismatch` yields a fresh `(ct, (), seqno)` forgery that was never emitted by
-the sender and passes `E.decrypt`. -/
+Under `TransportMode.strictKex`, for any `NonceCipher.Correct` cipher `E` and any accepted traces
+`preTx`, `preRx` ending in `SSH_MSG_NEWKEYS` (whether initial key exchange or subsequent rekeying),
+if the receiver accepts a post-`NEWKEYS` message stream `ms'` that is not a prefix of the sender's
+stream `ms`, then `findFirstCiphertextMismatch` yields a fresh `(ct, (), seqno)` forgery that was
+never emitted by the sender and passes `E.decrypt`. -/
 theorem strictKex_prefixTruncation_yields_fresh_forgery [DecidableEq C]
     {E : NonceCipher K M Unit C (Fin (2 ^ 32))} (hCorr : E.Correct) (k : K)
     {preTx preRx : List Byte} {stTx stRx : DirectionState}
-    (hnoTx : msgNewKeys ∉ preTx) (hnoRx : msgNewKeys ∉ preRx)
     (hTx : runDirection (DirectionState.init .strictKex) (preTx ++ [msgNewKeys]) = some stTx)
     (hRx : runDirection (DirectionState.init .strictKex) (preRx ++ [msgNewKeys]) = some stRx)
     {ms ms' : List M} {cs' : List C} (hms : ms.length ≤ 2 ^ 32) (hcs' : cs'.length < 2 ^ 32)
@@ -336,8 +346,8 @@ theorem strictKex_prefixTruncation_yields_fresh_forgery [DecidableEq C]
       findFirstCiphertextMismatch (encryptPostNewKeys E k stTx.seq ms) cs' = some (c', j) ∧
         Forgery.mk c' () (postNewKeysSeq 0 j) ∉ honestPostNewKeysRecords E k stTx.seq ms ∧
         (E.decrypt k c' () (postNewKeysSeq 0 j)).isSome = true := by
-  have hstTx := strictKex_run_ending_newKeys_seq_zero hnoTx hTx
-  have hstRx := strictKex_run_ending_newKeys_seq_zero hnoRx hRx
+  have hstTx := strictKex_run_ending_newKeys_seq_zero hTx
+  have hstRx := strictKex_run_ending_newKeys_seq_zero hRx
   subst hstTx hstRx
   have hnotPre : ¬ (cs' <+: encryptPostNewKeys E k 0 ms) := by
     intro hpre
@@ -471,8 +481,10 @@ structure SSHPrefixTruncState where
     else
       false
 
-/-- Word-level adaptive binary-packet prefix-truncation integrity experiment under transport mode
-`mode` (`TransportMode.legacy` or `TransportMode.strictKex`). -/
+/-- Word-level adaptive binary-packet prefix-truncation integrity experiment under a fixed shared
+transport mode `mode` (`TransportMode.legacy` or `TransportMode.strictKex`, assuming downgrade-free
+`KEXINIT` negotiation via `strictKexNegotiated` and single-epoch post-`NEWKEYS` execution
+without rekeying). -/
 @[expose] def sshPrefixTruncGame (mode : TransportMode)
     (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleKey : ProbComp (List Bool)) (validMsg : List Bool → Bool) (seqNonce : ℕ → List Bool)
@@ -915,12 +927,12 @@ private theorem strictKexToCI_wins_of_prefixTruncWins
     simp only [sshPrefixTruncWins] at hwin
     split_ifs at hwin with hcond
     simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hcond
-    obtain ⟨⟨hphase, hnoNk⟩, hrxLen⟩ := hcond
+    obtain ⟨⟨hphase, _⟩, hrxLen⟩ := hcond
     cases hrx : runDirection (DirectionState.init .strictKex) (claim.initRx ++ [msgNewKeys]) with
     | none => simp [hrx] at hwin
     | some rxState =>
       simp only [hrx] at hwin
-      have hrxZero := strictKex_run_ending_newKeys_seq_zero hnoNk hrx
+      have hrxZero := strictKex_run_ending_newKeys_seq_zero hrx
       subst hrxZero
       cases hdec : decryptPostNewKeysWordAux E seqNonce k 0 0 claim.rxCts with
       | none => simp [hdec] at hwin
@@ -934,8 +946,8 @@ private theorem strictKexToCI_wins_of_prefixTruncWins
           (decryptPostNewKeysWordAux_eq_aux E seqNonce k 0 0 claim.rxCts).symm.trans hdec
         obtain ⟨c', j, hfind, hnotRec, hisSome⟩ :=
           strictKex_prefixTruncation_yields_fresh_forgery (E := wordCipherOfSeqNonce E seqNonce)
-            (fun k m _ j => hCorr k m [] (seqNonce j.val)) k (preTx := [msgKexInit]) (by decide)
-            hnoNk (stTx := { mode := .strictKex, phase := .postNewKeys, seq := 0 }) (by decide) hrx
+            (fun k m _ j => hCorr k m [] (seqNonce j.val)) k (preTx := [msgKexInit])
+            (stTx := { mode := .strictKex, phase := .postNewKeys, seq := 0 }) (by decide) hrx
             hmsLe hrxLen hdecW hwin
         obtain ⟨hj, _, _⟩ := findFirstCiphertextMismatch_eq_some hfind
         have hjLt : j < 2 ^ 32 := lt_trans hj hrxLen
@@ -1182,7 +1194,8 @@ theorem succProbability_sshPrefixTruncGame_strictKex_le
 under standard `NonceCipher.CiphertextIntegrity` ([BonehShoup2023], Section 9.5, Attack Game 9.3,
 printed p. 379), every `NonceCipher.Correct` cipher family with polynomial-time valid injective
 32-bit sequence-number nonces and ciphertext length bound achieves `SSHPrefixTruncSecure .strictKex`
-against all uniform strict oracle-PPT adversaries. -/
+against all uniform strict oracle-PPT adversaries, in the fixed-negotiation (downgrade-free
+`KEXINIT` via exchange-hash authentication) single-epoch (no-rekeying) model. -/
 theorem sshPrefixTruncSecure_strictKex_of_ciphertextIntegrity
     {E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
     {sampleKey : ℕ → ProbComp (List Bool)} {validMsg validNonce : ℕ → List Bool → Bool}

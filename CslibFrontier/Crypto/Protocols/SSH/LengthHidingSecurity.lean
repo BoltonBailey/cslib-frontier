@@ -22,28 +22,46 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# OpenSSH Dual-Key Length-Hiding AEAD: Confidentiality (`INDCPAAD`) and Full `AEAD` Security
+# OpenSSH Dual-Key Header-Masked Per-Packet AEAD: Confidentiality (`INDCPAAD`) and `AEAD` Security
 
-This module proves the length-hiding chosen-plaintext confidentiality (`NonceCipher.INDCPAAD`) and
-full authenticated-encryption (`NonceCipher.AEAD`) reductions for `sshLengthHidingCipher`
-(defined in `CslibFrontier.Crypto.Protocols.SSH.LengthHidingIntegrity`), modeling OpenSSH
-`chacha20-poly1305@openssh.com` (`PROTOCOL.chacha20poly1305`, locator not verified).
+This module proves dual-key header-masked per-packet chosen-plaintext confidentiality
+(`NonceCipher.INDCPAAD`) and authenticated-encryption (`NonceCipher.AEAD`) reductions for
+`sshLengthHidingCipher` (defined in `CslibFrontier.Crypto.Protocols.SSH.LengthHidingIntegrity`),
+an abstract word-level construction inspired by OpenSSH `chacha20-poly1305@openssh.com`
+(`PROTOCOL.chacha20poly1305`, rev. 1.5, tag `V_9_9_P1`, Sections `Detailed Construction` and
+`Packet Handling`, lines 31-82).
 
 ## Model and scope
 
 Under `sshLHValidPair`, challenge pairs `(m₀, m₁)` need only satisfy `lenBits n ≤ m₀.length`,
 `lenBits n ≤ m₁.length`, and `mainValidPair n (m₀.drop (lenBits n)) (m₁.drop (lenBits n))`: their
-`lenBits n`-bit length headers `m₀.take (lenBits n)` and `m₁.take (lenBits n)` may be **distinct**.
+`lenBits n`-bit header prefixes `m₀.take (lenBits n)` and `m₁.take (lenBits n)` may be distinct.
 The 3-hop `game_trans` reduction (`advantage_indcpaAD_sshLengthHiding_le`) replaces the header PRF
 (`K_1`) with lazy uniform masks (`lhCPAToHeaderPRF`), appeals to `uniformList_map_xorMask` to make
-`encLen` independent of the length header, and reduces the middle hop (`b = false` vs `b = true`)
+`encLen` independent of the header prefix, and reduces the middle hop (`b = false` vs `b = true`)
 to `NonceCipher.INDCPAAD` of `mainAEAD` (`K_2`) via `lhCPAToMainINDCPAAD`. Combining with
-`sshLengthHiding_ciphertextIntegrity` yields full `NonceCipher.AEAD` (`sshLengthHiding_aead`).
+`sshLengthHiding_ciphertextIntegrity` yields per-packet `NonceCipher.AEAD` (`sshLengthHiding_aead`).
+
+Explicit scope boundaries relative to OpenSSH's TCP-stream `chacha20-poly1305@openssh.com`:
+* **Equal-length per-packet `INDCPAAD` (not unequal-length or stream boundary hiding)**: for any
+  length-preserving `mainAEAD` (where `mainValidPair` enforces equal payload lengths),
+  `sshLHValidPair` collapses to `lenBits n ≤ m₀.length ∧ m₀.length = m₁.length`. Neither
+  unequal-length hiding nor concatenated-stream boundary hiding (`IND$-CPA`) is proved here, and
+  distinct headers under an equal-length `mainValidPair` are synthetic/unlinked to payload length.
+* **Pre-framed ciphertexts (no pre-MAC length-decryption or fragmentation oracle)**:
+  `sshLengthHidingCipher.decrypt` operates on pre-framed `encLen ++ mainCt` ciphertexts and exposes
+  no TCP-stream fragmentation or pre-MAC length-decryption oracle.
+* **Single-forgery `CiphertextIntegrity` in `NonceCipher.AEAD`**: `sshLengthHiding_aead` proves
+  `NonceCipher.AEAD` (`INDCPAAD ∧ CiphertextIntegrity`, single-forgery), which is distinct from the
+  multi-verification-query `INTCTXT` theorem `sshLengthHiding_intCtxt` in `LengthHidingIntegrity`.
+* **No byte-level bridge to `ChaCha20Poly1305.sshChaChaSeal`**: `sshLengthHidingCipher` operates on
+  abstract `List Bool` passing `delimit ad ++ encLen` as associated data rather than byte-level
+  `poly1305Mac` over `encLength.toList ++ encPayload`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.SSH.lhCPAToHeaderPRFHandler`, `lhCPAToHeaderPRF`: explicit uniform
-  strict oracle-PPT reduction from length-hiding `INDCPAAD` to header PRF (`K_1`).
+  strict oracle-PPT reduction from header-masked per-packet `INDCPAAD` to header PRF (`K_1`).
 * `Cslib.Crypto.Protocols.SSH.lhCPAToMainHandler`, `lhCPAToMainINDCPAAD`: explicit uniform strict
   oracle-PPT reduction from the ideal-header hybrid to `mainAEAD` `INDCPAAD` (`K_2`).
 
@@ -53,14 +71,15 @@ to `NonceCipher.INDCPAAD` of `mainAEAD` (`K_2`) via `lhCPAToMainINDCPAAD`. Combi
   `isOraclePPT_lhCPAToMainINDCPAAD`: uniform strict oracle-PPT certificates.
 * `Cslib.Crypto.Protocols.SSH.advantage_indcpaAD_sshLengthHiding_le`: concrete 3-hop bound.
 * `Cslib.Crypto.Protocols.SSH.sshLengthHiding_indcpaAD`, `sshLengthHiding_aead`:
-  asymptotic length-hiding `INDCPAAD` and full `AEAD` security theorems.
+  asymptotic dual-key header-masked per-packet `INDCPAAD` and `NonceCipher.AEAD` security theorems.
 
 ## References
 
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Attack Game 4.2 and Definitions 4.2 and 4.4 (pp. 132–133,
-  139–141), Section 9.5, Definitions 9.7–9.9 (pp. 378–379).
-* OpenSSH `PROTOCOL.chacha20poly1305` (locator not verified).
+  Version 0.6][BonehShoup2023], Attack Game 4.2 and Definitions 4.2 and 4.4 (pp. 132-133,
+  139-141), Section 9.5, Definitions 9.7-9.9 (pp. 378-379).
+* OpenSSH `PROTOCOL.chacha20poly1305`, rev. 1.5 (`2020/02/21`, `openssh-portable` tag `V_9_9_P1`),
+  Sections `Detailed Construction` and `Packet Handling` (lines 31-82).
 -/
 
 public section
@@ -103,8 +122,8 @@ computing `mainAEAD.encrypt` locally under a privately sampled key `kMain` (`K_2
       else
         pure ([], (false, seen))
 
-/-- Explicit uniform strict oracle-PPT reduction from length-hiding `INDCPAAD` (at challenge bit
-`b`) to `PseudorandomFunctionOn validNonce lenBits hdrPRF`. -/
+/-- Explicit uniform strict oracle-PPT reduction from dual-key header-masked per-packet `INDCPAAD`
+(at challenge bit `b`) to `PseudorandomFunctionOn validNonce lenBits hdrPRF`. -/
 @[expose] noncomputable def lhCPAToHeaderPRF (lenBits : ℕ → ℕ)
     (mainAEAD : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleMainKey : ℕ → ProbComp (List Bool))
@@ -923,12 +942,13 @@ private theorem eval_cpaExperiment_lhCPAToMainINDCPAAD
     obtain ⟨hmOk, _⟩ := hi rfl
     simp [hmOk]
 
-/-! ### 4. Concrete 3-hop bound, asymptotic `INDCPAAD`, and full `AEAD` -/
+/-! ### 4. Concrete 3-hop bound, asymptotic `INDCPAAD`, and per-packet `NonceCipher.AEAD` -/
 
-/-- **Concrete 3-hop length-hiding `INDCPAAD` bound for `sshLengthHidingCipher`**:
+/-- **Concrete 3-hop header-masked per-packet `INDCPAAD` bound for `sshLengthHidingCipher`**:
 bounded by twice the header PRF advantage (`K_1`) plus the main payload `INDCPAAD` advantage
-(`K_2`), permitting distinct challenge length headers `m₀.take (lenBits n) ≠ m₁.take (lenBits n)`.
--/
+(`K_2`), permitting distinct `lenBits n`-bit header prefixes
+`m₀.take (lenBits n) ≠ m₁.take (lenBits n)` (on pre-framed per-packet ciphertexts; see module
+`## Model and scope`). -/
 theorem advantage_indcpaAD_sshLengthHiding_le
     (lenBits : ℕ → ℕ) (hdrPRF : List Bool → List Bool → List Bool)
     (mainAEAD : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
@@ -983,10 +1003,14 @@ theorem advantage_indcpaAD_sshLengthHiding_le
       (validNonce n) (adversary n []) true]
     using [le_rfl, le_rfl, (Game.advantage_comm _ _).le]
 
-/-- **Asymptotic length-hiding `INDCPAAD` of `sshLengthHidingCipher`**:
+/-- **Asymptotic dual-key header-masked per-packet `INDCPAAD` of `sshLengthHidingCipher`**:
 under `PseudorandomFunctionOn validNonce lenBits hdrPRF` (`K_1`) and `NonceCipher.INDCPAAD` of
 `mainAEAD` (`K_2`), `sshLengthHidingCipher` achieves `NonceCipher.INDCPAAD` over `sshLHValidPair`
-(hiding both distinct length headers and payload contents). -/
+on pre-framed per-packet ciphertexts (hiding both distinct `lenBits n`-bit header prefixes and
+payload contents; for length-preserving `mainAEAD` where `mainValidPair` enforces equal payload
+lengths, `sshLHValidPair` collapses to equal-length messages of length `≥ lenBits n`, so unequal-
+length hiding and concatenated-stream boundary hiding / `IND$-CPA` are outside scope, and no bridge
+to `ChaCha20Poly1305.sshChaChaSeal` is proved). -/
 theorem sshLengthHiding_indcpaAD {lenBits : ℕ → ℕ}
     {hdrPRF : List Bool → List Bool → List Bool}
     {mainAEAD : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
@@ -1031,8 +1055,12 @@ theorem sshLengthHiding_indcpaAD {lenBits : ℕ → ℕ}
     advantage_indcpaAD_sshLengthHiding_le lenBits hdrPRF mainAEAD sampleMainKey mainValidPair
       validNonce mainCtBound adversary n hHdrPRF.length_eq (hctPair n)
 
-/-- **Full length-hiding `NonceCipher.AEAD` security of `sshLengthHidingCipher`**:
-combines `sshLengthHiding_indcpaAD` and `sshLengthHiding_ciphertextIntegrity`. -/
+/-- **Dual-key header-masked per-packet `NonceCipher.AEAD` security of `sshLengthHidingCipher`**:
+combines `sshLengthHiding_indcpaAD` with single-forgery `sshLengthHiding_ciphertextIntegrity`
+(distinct from multi-verification-query `sshLengthHiding_intCtxt`), on pre-framed abstract
+`List Bool` ciphertexts without unequal-length/stream-boundary hiding (`IND$-CPA`), pre-MAC
+length-decryption or fragmentation oracles, or a byte-level bridge to
+`ChaCha20Poly1305.sshChaChaSeal`. -/
 theorem sshLengthHiding_aead {lenBits : ℕ → ℕ}
     {hdrPRF : List Bool → List Bool → List Bool}
     {mainAEAD : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}

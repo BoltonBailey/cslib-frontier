@@ -27,24 +27,46 @@ import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# OpenSSH Dual-Key Length-Hiding AEAD: Construction, Integrity, and Counterexample
+# OpenSSH Dual-Key Header-Masked Per-Packet AEAD: Construction, Integrity, and Counterexample
 
-This module defines the word-level dual-key length-hiding `NonceCipher` construction modeling
-OpenSSH `chacha20-poly1305@openssh.com` (`PROTOCOL.chacha20poly1305`, rev. 1.5, tag `V_9_9_P1`,
-Sections `Detailed Construction` and `Packet Handling`), proves
-its correctness, tidiness, and 1-to-1 single-forgery (`CiphertextIntegrity`) and
-multi-verification-query (`INTCTXT`) integrity reductions with **zero** cryptographic assumption on
-the header key `K_1`, and proves a minimal defensive counterexample showing that omitting the
-encrypted length field from associated data breaks `CiphertextIntegrity` with probability `1`.
+This module defines the abstract word-level dual-key header-masked per-packet `NonceCipher`
+construction (`sshLengthHidingCipher`) inspired by OpenSSH `chacha20-poly1305@openssh.com`
+(`PROTOCOL.chacha20poly1305`, rev. 1.5, tag `V_9_9_P1`, Sections `Detailed Construction` and
+`Packet Handling`), proves its correctness, tidiness, and 1-to-1 single-forgery
+(`CiphertextIntegrity`) and multi-verification-query (`INTCTXT`) integrity reductions with **zero**
+cryptographic assumption on the header key `K_1`, and proves a minimal defensive counterexample
+showing that omitting the encrypted length field from associated data breaks `CiphertextIntegrity`
+with probability `1`.
 
-The companion confidentiality (`INDCPAAD`) and full `AEAD` reductions live in
+The companion confidentiality (`INDCPAAD`) and per-packet `NonceCipher.AEAD` reductions live in
 `CslibFrontier.Crypto.Protocols.SSH.LengthHidingSecurity`.
+
+## Model and scope
+
+* **Equal-length per-packet framing (not unequal-length or stream boundary hiding)**: for any
+  length-preserving `mainAEAD` (where `mainValidPair` enforces equal payload lengths),
+  `sshLHValidPair` collapses to equal-length messages
+  (`lenBits ≤ m₀.length ∧ m₀.length = m₁.length`).
+  Thus this construction models dual-key header-masked per-packet `NonceCipher.AEAD` rather than
+  unequal-length message hiding or concatenated-stream boundary hiding (`IND$-CPA`).
+* **Pre-framed ciphertexts (no fragmentation or pre-MAC length-decryption oracle)**:
+  `sshLengthHidingCipher.decrypt` takes pre-framed `encLen ++ mainCt` ciphertexts and exposes no
+  TCP-stream ciphertext-fragmentation or pre-MAC length-decryption oracle.
+* **Single-forgery `AEAD` vs multi-verification `INTCTXT`**: `NonceCipher.AEAD` (proved in
+  `LengthHidingSecurity`) pairs `INDCPAAD` with single-forgery `CiphertextIntegrity`, which is
+  distinct from the multi-verification-query `INTCTXT` reduction (`sshLengthHiding_intCtxt`) proved
+  here.
+* **Abstract word-level model (no byte-level bridge)**: `sshLengthHidingCipher` operates on
+  `List Bool` passing `delimit ad ++ encLen` as associated data to an abstract `mainAEAD`; no
+  formal bridge to byte-level `ChaCha20Poly1305.sshChaChaSeal` (which computes Poly1305 directly
+  over `encLength.toList ++ encPayload`) is proved.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.SSH.padOrTruncBits`, `xorMask`: fixed-width header XOR masking.
 * `Cslib.Crypto.Protocols.SSH.sampleDualKey`, `sshLengthHidingCipher`, `sshLHValidMsg`,
-  `sshLHValidPair`: dual-key length-hiding `NonceCipher` construction and admissibility predicates.
+  `sshLHValidPair`: dual-key header-masked per-packet `NonceCipher` construction and admissibility
+  predicates.
 * `Cslib.Crypto.Protocols.SSH.liftLHForgery`, `lhCIHandler`, `lhCIToMainCI`,
   `lhIntCtxtHandler`, `lhIntCtxtToMainIntCtxt`: explicit stateless integrity reductions.
 * `Cslib.Crypto.Protocols.SSH.sshUnauthLengthCipher`, `flipFirstBit`,
@@ -156,11 +178,15 @@ theorem uniformList_map_xorMask {len : ℕ} {header : List Bool} (h : header.len
   let kMain ← sampleMainKey n
   return encProd encBits encBits (kHdr, kMain)
 
-/-- OpenSSH-style dual-key length-hiding `NonceCipher` at header width `lenBits`:
-* `kHdr := undelimit key` (`K_1`) masks the `lenBits`-bit packet length prefix `msg.take lenBits`
-  via `xorMask lenBits _ (hdrPRF kHdr nonce)`;
+/-- Abstract OpenSSH-inspired dual-key header-masked per-packet `NonceCipher` at header width
+`lenBits`:
+* `kHdr := undelimit key` (`K_1`) masks the `lenBits`-bit prefix `msg.take lenBits` via
+  `xorMask lenBits _ (hdrPRF kHdr nonce)`;
 * `kMain := dropDelimited key` (`K_2`) encrypts `msg.drop lenBits` under `mainAEAD`, authenticating
-  `delimit ad ++ encLen` as associated data. -/
+  `delimit ad ++ encLen` as associated data.
+Ciphertexts are pre-framed (`encLen ++ mainCt`) with no pre-MAC length-decryption or stream
+fragmentation oracle, and no formal bridge to byte-level `ChaCha20Poly1305.sshChaChaSeal` is
+assumed or proved here. -/
 @[expose] def sshLengthHidingCipher (lenBits : ℕ) (hdrPRF : List Bool → List Bool → List Bool)
     (mainAEAD : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) :
     NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) where
@@ -186,9 +212,13 @@ and its payload suffix satisfies `mainValidMsg`. -/
     (msg : List Bool) : Bool :=
   decide (lenBits ≤ msg.length) && mainValidMsg (msg.drop lenBits)
 
-/-- Admissible challenge-pair predicate for length-hiding `INDCPAAD`: both messages have at least
-`lenBits` bits and their payload suffixes satisfy `mainValidPair`. Notably, their `lenBits`-bit
-length headers `m₀.take lenBits` and `m₁.take lenBits` need **not** be equal. -/
+/-- Admissible challenge-pair predicate for header-masked per-packet `INDCPAAD`: both messages have
+at least `lenBits` bits and their payload suffixes satisfy `mainValidPair`. Their `lenBits`-bit
+header prefixes `m₀.take lenBits` and `m₁.take lenBits` need not be equal; however, for any
+length-preserving `mainAEAD` where `mainValidPair` enforces equal payload lengths, this predicate
+collapses to equal-length messages (`lenBits ≤ m₀.length ∧ m₀.length = m₁.length`), so distinct
+headers are synthetic/unlinked to actual payload length rather than unequal-length hiding or stream
+boundary hiding. -/
 @[expose] def sshLHValidPair (lenBits : ℕ) (mainValidPair : List Bool → List Bool → Bool)
     (m₀ m₁ : List Bool) : Bool :=
   decide (lenBits ≤ m₀.length) && decide (lenBits ≤ m₁.length) &&
@@ -1065,8 +1095,8 @@ theorem sshLengthHiding_intCtxt {lenBits : ℕ → ℕ}
 
 /-! ### 4. Defensive counterexample: omitting `encLen` from AD breaks `CiphertextIntegrity` -/
 
-/-- Flawed dual-key length-hiding cipher that omits `encLen` from `mainAEAD`'s associated data:
-`mainAEAD` authenticates only `ad` and `payload`, leaving the encrypted length header `encLen`
+/-- Flawed dual-key header-masked cipher that omits `encLen` from `mainAEAD`'s associated data:
+`mainAEAD` authenticates only `ad` and `payload`, leaving the encrypted header `encLen`
 unauthenticated. -/
 @[expose] def sshUnauthLengthCipher (lenBits : ℕ) (hdrPRF : List Bool → List Bool → List Bool)
     (mainAEAD : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) :

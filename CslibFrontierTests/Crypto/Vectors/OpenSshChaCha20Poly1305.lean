@@ -633,13 +633,14 @@ theorem openssh_single_seqno_smuggled_second_packet_rejected
     (key : OpenSSHChaChaKey) (seqno : ℕ) :
     let pkt₁ : BinaryPacket := ⟨[msgIgnore, 0x11, 0x22], [1, 2, 3, 4]⟩
     let pkt₂ : BinaryPacket := ⟨[msgNewKeys, 0x33, 0x44], [5, 6, 7, 8]⟩
-    let smuggledCt := rawAuthenticatedFrame key seqno pkt₁.encodeHeader
-      (pkt₁.encodeBody ++ pkt₂.encode)
+    let body₁ : List Byte := pkt₁.encodeBody.get (by decide)
+    let enc₂ : List Byte := pkt₂.encode.get (by decide)
+    let smuggledCt := rawAuthenticatedFrame key seqno pkt₁.encodeHeader (body₁ ++ enc₂)
     pkt₁.valid 8 false = true ∧
     pkt₂.valid 8 false = true ∧
-    BinaryPacket.decode (pkt₁.encodeHeader.toList ++ (pkt₁.encodeBody ++ pkt₂.encode)) =
-      some (pkt₁, pkt₂.encode) ∧
-    BinaryPacket.decode pkt₂.encode = some (pkt₂, []) ∧
+    BinaryPacket.decode (pkt₁.encodeHeader.toList ++ (body₁ ++ enc₂)) =
+      some (pkt₁, enc₂) ∧
+    BinaryPacket.decode enc₂ = some (pkt₂, []) ∧
     poly1305Verify (sshChaChaPolyKey key seqno)
       (smuggledCt.encLength.toList ++ smuggledCt.encPayload) smuggledCt.tag = true ∧
     sshChaChaOpen key seqno smuggledCt = none := by
@@ -659,20 +660,23 @@ theorem openssh_ofBinaryPacket_uint32_overflow_rejected :
       pkt.packetLength = 2 ^ 32 ∧
       os2ip pkt.encodeHeader.toList = 0 ∧
       OpenSSHPacketPlaintext.ofBinaryPacket pkt = none := by
-  refine ⟨fun pkt hge => ?_, ?_⟩
-  · have hnot : ¬ pkt.packetLength < 2 ^ 32 := Nat.not_lt.mpr hge
-    simp only [OpenSSHPacketPlaintext.ofBinaryPacket, hnot, ↓reduceDIte]
-  · let pkt : BinaryPacket := ⟨List.replicate (2 ^ 32 - 5) 0, [0, 0, 0, 0]⟩
-    have hpktLen : pkt.packetLength = 2 ^ 32 := by
-      simp only [pkt, BinaryPacket.packetLength, List.length_replicate, List.length_cons,
-        List.length_nil]
+  have hOfGe : ∀ pkt : BinaryPacket, 2 ^ 32 ≤ pkt.packetLength →
+      OpenSSHPacketPlaintext.ofBinaryPacket pkt = none := fun pkt hge => by
+    cases h : OpenSSHPacketPlaintext.ofBinaryPacket pkt with
+    | none => rfl
+    | some _ =>
+      have hlt := ((BinaryPacket.valid_eq_true_iff pkt 8 false).mp
+        ((OpenSSHPacketPlaintext.ofBinaryPacket_isSome_iff pkt).mp (by simp [h]))).2.2.1
       omega
-    have hos : os2ip pkt.encodeHeader.toList = 0 := by
-      rw [BinaryPacket.encodeHeader, encodeUint32BE, hpktLen, os2ip_natToFixedBytesBE]
-      decide
-    have hnone : OpenSSHPacketPlaintext.ofBinaryPacket pkt = none := by
-      have hnot : ¬ pkt.packetLength < 2 ^ 32 := by omega
-      simp only [OpenSSHPacketPlaintext.ofBinaryPacket, hnot, ↓reduceDIte]
-    exact ⟨pkt, hpktLen, hos, hnone⟩
+  refine ⟨hOfGe, ?_⟩
+  let pkt : BinaryPacket := ⟨List.replicate (2 ^ 32 - 5) 0, [0, 0, 0, 0]⟩
+  have hpktLen : pkt.packetLength = 2 ^ 32 := by
+    simp only [pkt, BinaryPacket.packetLength, List.length_replicate, List.length_cons,
+      List.length_nil]
+    omega
+  have hos : os2ip pkt.encodeHeader.toList = 0 := by
+    rw [BinaryPacket.encodeHeader, encodeUint32BE, hpktLen, os2ip_natToFixedBytesBE]
+    decide
+  exact ⟨pkt, hpktLen, hos, hOfGe pkt hpktLen.ge⟩
 
 end CslibFrontierTests.Crypto.Vectors.OpenSshChaCha20Poly1305

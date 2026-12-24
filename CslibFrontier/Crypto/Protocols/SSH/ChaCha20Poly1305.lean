@@ -45,8 +45,9 @@ is computed directly over `encLength ‖ encPayload` with no zero-padding or len
   sequence number into the 12-byte RFC 8439 ChaCha20 nonce format.
 * `Cslib.Crypto.Protocols.SSH.OpenSSHPacketPlaintext`,
   `Cslib.Crypto.Protocols.SSH.OpenSSHPacketPlaintext.ofBinaryPacket`,
-  `OpenSSHPacketCiphertext`: length-coupled packet plaintext `(lengthField, payload)` with checked
-  RFC 4253 `BinaryPacket` constructor and wire ciphertext `(encLength, encPayload, tag)`.
+  `OpenSSHPacketCiphertext`: length-coupled packet plaintext `(lengthField, payload)` with
+  `BinaryPacket.valid 8 false`-checked RFC 4253 constructor and wire ciphertext
+  `(encLength, encPayload, tag)`.
 * `Cslib.Crypto.Protocols.SSH.sshChaChaPolyKey`, `sshChaChaEncryptLength`, `sshChaChaSeal`,
   `sshChaChaOpen`: OpenSSH `chacha20-poly1305@openssh.com` per-packet key derivation, length
   encryption, sealing, and length-coupled authenticated opening.
@@ -206,20 +207,43 @@ structure OpenSSHPacketCiphertext where
   /-- 16-byte Poly1305 tag over `encLength.toList ++ encPayload`. -/
   tag : FixedBytes 16
 
-/-- Construct an `OpenSSHPacketPlaintext` from an RFC 4253 `BinaryPacket`, returning `none` if
-`2 ^ 32 ≤ pkt.packetLength`. -/
+/-- Construct an `OpenSSHPacketPlaintext` from an RFC 4253 `BinaryPacket`, returning `none` unless
+`pkt.valid 8 false = true` (requiring `4 ≤ pkt.padding.length ≤ 255`, `pkt.packetLength < 2 ^ 32`,
+and 8-byte alignment of `packet_length` for OpenSSH length-separated AEAD). -/
 def OpenSSHPacketPlaintext.ofBinaryPacket (pkt : BinaryPacket) :
     Option OpenSSHPacketPlaintext :=
-  if hlen : pkt.packetLength < 2 ^ 32 then
-    some
-      { lengthField := pkt.encodeHeader
-        payload := pkt.encodeBody
-        length_eq := by
-          have hlt : pkt.packetLength < 256 ^ 4 := lt_of_lt_of_eq hlen (by decide)
-          simp only [BinaryPacket.encodeHeader, encodeUint32BE, os2ip_natToFixedBytesBE,
-            Nat.mod_eq_of_lt hlt, BinaryPacket.length_encodeBody] }
+  if hval : pkt.valid 8 false = true then
+    match hbody : pkt.encodeBody with
+    | some body =>
+      some
+        { lengthField := pkt.encodeHeader
+          payload := body
+          length_eq := by
+            have hlen : pkt.packetLength < 2 ^ 32 :=
+              ((BinaryPacket.valid_eq_true_iff pkt 8 false).mp hval).2.2.1
+            have hlt : pkt.packetLength < 256 ^ 4 := lt_of_lt_of_eq hlen (by decide)
+            simp only [BinaryPacket.encodeHeader, encodeUint32BE, os2ip_natToFixedBytesBE,
+              Nat.mod_eq_of_lt hlt, BinaryPacket.encodeBody_length hbody] }
+    | none => none
   else
     none
+
+/-- `OpenSSHPacketPlaintext.ofBinaryPacket pkt` succeeds if and only if
+`pkt.valid 8 false = true`. -/
+@[simp]
+theorem OpenSSHPacketPlaintext.ofBinaryPacket_isSome_iff (pkt : BinaryPacket) :
+    (OpenSSHPacketPlaintext.ofBinaryPacket pkt).isSome ↔ pkt.valid 8 false = true := by
+  unfold OpenSSHPacketPlaintext.ofBinaryPacket
+  by_cases hval : pkt.valid 8 false = true
+  · simp only [hval, ↓reduceDIte, iff_true]
+    have hspec := (BinaryPacket.valid_eq_true_iff pkt 8 false).mp hval
+    have hisSome : pkt.encodeBody.isSome :=
+      (BinaryPacket.encodeBody_isSome_iff pkt).mpr ⟨hspec.1, hspec.2.1⟩
+    split
+    · rfl
+    · rename_i hnone
+      simp [hnone] at hisSome
+  · simp [hval]
 
 /-- **Single-packet frame exactness**: for every `pt : OpenSSHPacketPlaintext`, if
 `BinaryPacket.decode` succeeds on the reconstructed packet stream
