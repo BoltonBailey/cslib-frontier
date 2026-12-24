@@ -100,20 +100,23 @@ theorem cappedRowDigits_congr {read read' : DescriptorRead concreteParams.m} {M 
     simp only [encodedPos, encodedRowDigits_congr h]
   unfold cappedRowDigits
   rw [cappedPos_congr h, streams, pos]
-  cases cappedPos read' p N ζBits ηBits c margin precision K τ M σ x port with
-  | none => rfl
+  generalize cappedPos read' p N ζBits ηBits c margin precision K τ M σ x port = q
+  cases q with
+  | none => rw [Option.elim_none, Option.elim_none]
   | some y =>
+    rw [Option.elim_some, Option.elim_some]
     funext t
-    simp only [Option.elim_some, RowTaskData.estimateRequest_ofTask]
+    rw [RowTaskData.estimateRequest_ofTask]
     split
     · next hopen =>
       have hM : 0 < M := (Nat.zero_le _).trans_lt hopen.1
       congr 1
       funext i
       cases i
-      · rfl
-      · rfl
-      · refine RowCallData.columnMultiplierDigits_congr _ _ fun l => ?_
+      · dsimp only
+      · dsimp only
+      · dsimp only
+        refine RowCallData.columnMultiplierDigits_congr _ _ fun l => ?_
         rw [RowCallData.terminalDetectorCall_ofTask,
           h.vector ⟨_, M - 1, _⟩ (Nat.sub_lt hM Nat.one_pos)]
     · rw [rowEstimateDigit_none, rowEstimateDigit_none]
