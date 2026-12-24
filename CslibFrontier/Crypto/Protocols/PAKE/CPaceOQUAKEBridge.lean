@@ -58,7 +58,7 @@ CFRG CPace draft (`cfrg/draft-irtf-cfrg-cpace`, commit
    agreement with `cpaceSymmetricPAKE` (`cpaceStage1_matches_cpaceSymmetricPAKE`), exact passive
    transcript law (`cpaceStage1_transcriptLaw_eq`), and unconditional password hiding
    (`cpaceStage1_isUnconditionallyPasswordHiding`, lifted from
-   `CPace.passiveTranscript_distrib_eq_of_ne_zero`), then instantiates
+   `CPace.publicShare_distrib_eq_of_ne_zero`), then instantiates
    `SequentialCombiner`'s passive transcript password-hiding bound
    (`cpaceStage1_seqCombine_passwordHiding`, discharging Stage-1 password hiding unconditionally)
    with explicit `2 * (q / 256 ^ nISK)` query loss.
@@ -1096,9 +1096,9 @@ theorem cpaceStage1_transcriptLaw_eq [NeZero q] [DecidableEq G]
 
 /-- **Unconditional Stage-1 password hiding for prime-order Appendix B CPace**
 (`draft-vos-cfrg-pqpake.md`, §§7 and 11.3): in any prime-order group `G` (`Fact q.Prime`,
-`Fintype.card G = q`), `cpaceStage1` satisfies `StagePAKE.IsUnconditionallyPasswordHiding`—the
-full passive transcript distribution `(Ya, Yb, th₁)` is statistically identical across all
-passwords in `PW`. -/
+`Fintype.card G = q`), `cpaceStage1` satisfies `StagePAKE.IsUnconditionallyPasswordHiding`: the
+full joint passive transcript distribution `(Ya, Yb, th₁)` is statistically identical across all
+password pairs `(pwC, pwS)` (both matching and mismatching). -/
 theorem cpaceStage1_isUnconditionallyPasswordHiding [Fact q.Prime] [Fintype G] [DecidableEq G]
     (hcard : Fintype.card G = q) (cpace : CPace.CPaceParams q G) (nISK : ℕ)
     (hashISK_length : ∀ x, (cpace.hashISK x).length = nISK)
@@ -1108,16 +1108,32 @@ theorem cpaceStage1_isUnconditionallyPasswordHiding [Fact q.Prime] [Fintype G] [
       CPace.calcGenerator cpace ⟨toPRS pw, dst ++ secCtx.getD [], pubCtx⟩ ≠ 0) :
     (cpaceStage1 cpace nISK hashISK_length kdf dst pubCtx secCtx PW toPRS
       hNonzero).IsUnconditionallyPasswordHiding := by
-  intro pw₁ pw₂
-  rw [cpaceStage1_transcriptLaw_eq cpace nISK hashISK_length kdf dst pubCtx secCtx toPRS hNonzero,
-    cpaceStage1_transcriptLaw_eq cpace nISK hashISK_length kdf dst pubCtx secCtx toPRS hNonzero,
-    CPace.passiveTranscript_distrib_eq_of_ne_zero hcard cpace (hNonzero pw₁) (hNonzero pw₂)]
+  intro pwC₁ pwS₁ pwC₂ pwS₂
+  have hlaw (pwC pwS : PW) :
+      (ProbComp.eval ((cpaceStage1 cpace nISK hashISK_length kdf dst pubCtx secCtx PW toPRS
+          hNonzero).execute pwC pwS)).map
+        (fun out => (out.clientTranscript, out.serverTranscript)) =
+      ((PMF.uniformOfFintype (ZMod q)ˣ).map
+          (CPace.publicShare cpace ⟨toPRS pwC, dst ++ secCtx.getD [], pubCtx⟩)).bind
+        fun yaB =>
+          ((PMF.uniformOfFintype (ZMod q)ˣ).map
+            (CPace.publicShare cpace ⟨toPRS pwS, dst ++ secCtx.getD [], pubCtx⟩)).map
+            fun ybB =>
+              let tr : CPaceStage1Transcript :=
+                ⟨yaB, ybB, transcriptHash kdf dst "CPace" [pubCtx, yaB, ybB]⟩
+              (tr, tr) := by
+    rw [cpaceStage1_eval_execute]
+    simp only [PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
+  rw [hlaw pwC₁ pwS₁, hlaw pwC₂ pwS₂,
+    CPace.publicShare_distrib_eq_of_ne_zero hcard cpace (hNonzero pwC₁) (hNonzero pwC₂),
+    CPace.publicShare_distrib_eq_of_ne_zero hcard cpace (hNonzero pwS₁) (hNonzero pwS₂)]
 
 /-- **Bridged sequential passive transcript password hiding for prime-order CPace + arbitrary
 Stage 2** (`draft-vos-cfrg-pqpake.md`, §§7, 11.1, and 11.3): instantiates
 `SequentialCombiner.seqCombine_passwordHiding_of_stage1` on `cpaceStage1`, discharging Stage-1's
 unconditional password-hiding premise directly via `cpaceStage1_isUnconditionallyPasswordHiding`
-with exact `2 * (qMax / 256 ^ nISK)` RO query-guessing loss. -/
+across both matching and mismatching password pairs with exact `2 * (qMax / 256 ^ nISK)` RO
+query-guessing loss. -/
 theorem cpaceStage1_seqCombine_passwordHiding [Fact q.Prime] [Fintype G] [DecidableEq G]
     (hcard : Fintype.card G = q) (cpace : CPace.CPaceParams q G) (nISK : ℕ)
     (hashISK_length : ∀ x, (cpace.hashISK x).length = nISK)
@@ -1128,18 +1144,18 @@ theorem cpaceStage1_seqCombine_passwordHiding [Fact q.Prime] [Fintype G] [Decida
       CPace.calcGenerator cpace ⟨toPRS pw, dst ++ secCtx.getD [], pubCtx⟩ ≠ 0)
     (S₂ : StagePAKE KOut T₂ K₂) {sampleOut : ProbComp KOut}
     (hsample : ProbComp.eval sampleOut = PMF.uniformOfFintype KOut)
-    (pw₀ pw₁ : PW) {qMax : ℕ}
+    (pwC₀ pwS₀ pwC₁ pwS₁ : PW) (hmatch : (pwC₀ = pwS₀) ↔ (pwC₁ = pwS₁)) {qMax : ℕ}
     (A : CombTranscriptAdversary PW CPaceStage1Transcript (FixedBytes nISK) T₂ K₂ KOut)
     (hq : ∀ tr, (A tr).IsQueryBounded qMax) :
     let S₁ := cpaceStage1 cpace nISK hashISK_length kdf dst pubCtx secCtx PW toPRS hNonzero
-    Game.advantage (combTranscriptGame S₁ S₂ pw₀ A) (combTranscriptGame S₁ S₂ pw₁ A) ≤
-      pakeKeyIndAdv S₁ pw₀ (pwHidingStage1Reduction S₂ sampleOut pw₀ A) +
-        pakeKeyIndAdv S₁ pw₁ (pwHidingStage1Reduction S₂ sampleOut pw₁ A) +
+    Game.advantage (combTranscriptGame S₁ S₂ pwC₀ pwS₀ A) (combTranscriptGame S₁ S₂ pwC₁ pwS₁ A) ≤
+      pakeKeyIndAdv S₁ pwC₀ pwS₀ (pwHidingStage1Reduction S₂ sampleOut pwC₀ pwS₀ A) +
+        pakeKeyIndAdv S₁ pwC₁ pwS₁ (pwHidingStage1Reduction S₂ sampleOut pwC₁ pwS₁ A) +
         2 * ((qMax : ℝ≥0) / ((256 : ℝ≥0) ^ nISK)) := by
   intro S₁
   have hph := cpaceStage1_isUnconditionallyPasswordHiding hcard cpace nISK hashISK_length kdf dst
     pubCtx secCtx toPRS hNonzero
-  have hle := seqCombine_passwordHiding_of_stage1 S₁ S₂ hsample hph pw₀ pw₁ A hq
+  have hle := seqCombine_passwordHiding_of_stage1 S₁ S₂ hsample hph pwC₀ pwS₀ pwC₁ pwS₁ hmatch A hq
   rw [show Fintype.card (FixedBytes nISK) = 256 ^ nISK by
     simp only [FixedBytes, Byte, Fintype.card_fun, Fintype.card_fin], Nat.cast_pow] at hle
   simpa only [Nat.cast_ofNat] using hle
@@ -1418,7 +1434,8 @@ private example :
   exact ⟨⟨outA, outB, hA, hB, hDiff.1, hDiff.2⟩, ⟨by decide, outBad, hBad, hBad⟩, ⟨by decide, rfl⟩⟩
 
 -- Witness 3: Concrete `ZMod 7` `SequentialCombiner` bridge (`PW = Bool`, `nISK = 4`,
--- `256 ^ 4 = 4294967296`, `qMax = 2`, non-trivial quantitative loss `2 * (2 / 256 ^ 4) < 1`).
+-- `256 ^ 4 = 4294967296`, `qMax = 2`, non-trivial quantitative loss `2 * (2 / 256 ^ 4) < 1`)
+-- covering both matching and mismatching password pairs.
 private example :
     let toPRS : Bool → List Byte := fun b =>
       if b then asciiBytes "pw2" else asciiBytes "pw1"
@@ -1433,9 +1450,19 @@ private example :
       (∀ (A : CombTranscriptAdversary Bool CPaceStage1Transcript (FixedBytes 4) (Fin 16) (Fin 16)
           (Fin 16)),
         (∀ tr, (A tr).IsQueryBounded 2) →
-        Game.advantage (combTranscriptGame S₁ S₂ false A) (combTranscriptGame S₁ S₂ true A) ≤
-          pakeKeyIndAdv S₁ false (pwHidingStage1Reduction S₂ (ProbComp.uniform (Fin 16)) false A) +
-            pakeKeyIndAdv S₁ true (pwHidingStage1Reduction S₂ (ProbComp.uniform (Fin 16)) true A) +
+        Game.advantage (combTranscriptGame S₁ S₂ false false A)
+            (combTranscriptGame S₁ S₂ true true A) ≤
+          pakeKeyIndAdv S₁ false false
+              (pwHidingStage1Reduction S₂ (ProbComp.uniform (Fin 16)) false false A) +
+            pakeKeyIndAdv S₁ true true
+              (pwHidingStage1Reduction S₂ (ProbComp.uniform (Fin 16)) true true A) +
+            2 * ((2 : ℝ≥0) / ((256 : ℝ≥0) ^ 4)) ∧
+        Game.advantage (combTranscriptGame S₁ S₂ false true A)
+            (combTranscriptGame S₁ S₂ true false A) ≤
+          pakeKeyIndAdv S₁ false true
+              (pwHidingStage1Reduction S₂ (ProbComp.uniform (Fin 16)) false true A) +
+            pakeKeyIndAdv S₁ true false
+              (pwHidingStage1Reduction S₂ (ProbComp.uniform (Fin 16)) true false A) +
             2 * ((2 : ℝ≥0) / ((256 : ℝ≥0) ^ 4))) ∧
       (2 * ((2 : ℝ≥0) / ((256 : ℝ≥0) ^ 4)) < 1) := by
   intro toPRS hNonzero S₁ S₂
@@ -1443,8 +1470,13 @@ private example :
   exact ⟨cpaceStage1_correct wCPace7 4 _ wKDF wDstA wPubCtx none toPRS hNonzero,
     cpaceStage1_isUnconditionallyPasswordHiding (ZMod.card 7) wCPace7 4 _ wKDF wDstA wPubCtx none
       toPRS hNonzero,
-    fun A hq => cpaceStage1_seqCombine_passwordHiding (ZMod.card 7) wCPace7 4 _ wKDF wDstA wPubCtx
-      none toPRS hNonzero S₂ (ProbComp.eval_uniform (Fin 16)) false true A hq,
+    fun A hq =>
+      ⟨cpaceStage1_seqCombine_passwordHiding (ZMod.card 7) wCPace7 4 _ wKDF wDstA wPubCtx none
+          toPRS hNonzero S₂ (ProbComp.eval_uniform (Fin 16)) false false true true
+          (by simp) A hq,
+       cpaceStage1_seqCombine_passwordHiding (ZMod.card 7) wCPace7 4 _ wKDF wDstA wPubCtx none
+          toPRS hNonzero S₂ (ProbComp.eval_uniform (Fin 16)) false true true false
+          (by simp) A hq⟩,
     by norm_num⟩
 
 end ConcreteWitnesses
