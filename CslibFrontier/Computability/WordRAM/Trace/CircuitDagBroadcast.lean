@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Broadcast.WireExpr
-public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagSortBuilder
+public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPureBuilder
+public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagSearchBudget
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagAugFamily
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagWireFetch
+import CslibFrontier.Computability.Circuit.Boolean.CircuitDagOutPreBound
 
 /-!
 # Circuit-DAG builders for broadcast, value routing and compact lookup
@@ -38,6 +40,10 @@ new nodes.
 * `DagState.buildRouteValues_spec`: `routeValuesCircuit` of depth `d` in `23 + 68 * d` nodes.
 * `DagState.buildCompactLookup_spec`: `compactLookup` in `27 + 68 * d` nodes, where `d` is the
   sorting depth of the batch lookup.
+* `Dag.buildBroadcast_outPreBound_argPrevOk`: in a DAG with its children before their parents and
+  bounded wires, with a valid cache, `Dag.outPreimagesDesc` lists at most one output of the
+  broadcast root for every wire, and the previous argument slot search there costs
+  `4 * width + 12` steps.
 -/
 
 @[expose] public section
@@ -205,3 +211,59 @@ theorem buildCompactLookup_spec {r : ℕ} {s : DagState WireExpr SubstExpr Compi
     batchOrCircuit.outputs] using hres
 
 end Cslib.Circuits.Boolean.DagState
+
+/-! ### Search budgets at the broadcast root -/
+
+namespace Cslib.Circuits.Boolean.Dag
+
+open WordRAM.RegisterTrace
+open scoped DagState
+
+/-- **Search budgets at the broadcast root.** Let `D` have its children before their parents and
+bounded wires, and let `K` be a valid cache for it. If the state after `DagState.buildBroadcast`
+sits in `D`, then `Dag.outPreimagesDesc` lists at most one output of its root for every wire, and
+the previous argument slot search at the root with fallback budget `budget` costs `4 * width + 12`
+steps. The source and link families output only gate wires, so their append outputs each wire at
+most once, and so does the final identity-and-values append. -/
+theorem buildBroadcast_outPreBound_argPrevOk {D : Dag WireExpr SubstExpr Compiler.AugFamily}
+    {K : DagCache} (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D)
+    {budget count k width : ℕ} {st : DagState WireExpr SubstExpr Compiler.AugFamily}
+    (hIn : (st.buildBroadcast count k width).1.InDag D) :
+    D.OutPreBound K (st.buildBroadcast count k width).2 1 ∧
+      D.ArgPrevOk K budget (st.buildBroadcast count k width).2 (4 * width + 12) := by
+  dsimp only [DagState.buildBroadcast] at hIn ⊢
+  peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x, h6x, h7x, h8x, h9x, h10x, h11x, h12x]
+  -- A node marked in `Dag.allGates` outputs no input wire.
+  have noInput {i w : ℕ} (hAG : D.allGates.getD i false = true) (hw : w < D.inputs i) (o : ℕ) :
+      (D.code i).2[o]? ≠ some w := fun ho =>
+    hw.not_ge (allGates_spec hD hB.toGateOutputArities i hAG w (List.mem_of_getElem? ho))
+  have hAGsrcs := allGates_pi hD h1x (by simp [DagCodeFamilyGates.outputsAllGates])
+  have hAGrep := allGates_replicate hD h5x (allGates_propagate hD h4x)
+  have hPreApp1 : D.OutPreBound K _ 1 := (outPreBound_append_disj hD hB hK h3x
+    (outPreBound_pi_allGates_one h1x (by simp [DagCodeFamilyGates.outputsAllGates])
+      fun t _ => by simp [DagCodeFamily.member, Compiler.AugFamily.memberCode])
+    (outPreBound_pi_allGates_one h2x (by simp [DagCodeFamilyGates.outputsAllGates])
+      fun t _ => by simp [DagCodeFamily.member, Compiler.AugFamily.memberCode]; split_ifs <;> simp)
+    fun _ hw => .inl (noInput hAGsrcs ((hB.append _ _ _ _ h3x).1.symm ▸ hw))).mono (by omega)
+  have hPreVals := outPreBound_comp_allGates (K := K) hD h8x (allGates_comp_left hD h7x hAGrep)
+    (outPreBound_comp_allGates hD h7x hAGrep
+      (outPreBound_replicate hD h5x (outPreBound_propagate h4x)))
+  have hPreApp2 : D.OutPreBound K _ 1 := (outPreBound_append_disj hD hB hK h10x
+    (outPreBound_wire_inj h9x fun _ _ _ _ h => by simpa using h) hPreVals
+    fun _ hw => .inr (noInput (allGates_comp_left hD h8x (allGates_comp_left hD h7x hAGrep))
+      (by rwa [D.inputs_of_getElem? h8x]))).mono (by omega)
+  have hArgRep := argPrevOk_replicate hD h5x (argPrevOk_propagate (K := K) (budget := budget) h4x)
+  have hArgScans := argPrevOk_comp_outPre hD hB hK h7x
+    ((outPreBound_wire h6x (DagBroadcast.nondeg_scansWireExpr count width width)).mono
+      (DagBroadcast.fanout_scansWireExpr count width width))
+    (argPrevOk_wire h6x) hArgRep hArgRep.toInput
+  have hArgVals := argPrevOk_comp_outPre hD hB hK h8x hPreApp1
+    (argPrevOk_append hD h3x (argPrevOk_pi h1x) (argPrevOk_pi h2x)) hArgScans hArgScans.toInput
+  have hArgOut := argPrevOk_wire (K := K) (budget := budget) h11x
+  refine ⟨by simpa using outPreBound_comp hD h12x hPreApp2 (outPreBound_wire_inj h11x
+    (DagBroadcast.injOn_eval_broadcastOutputExpr count (k + 1) width)), ?_⟩
+  exact (argPrevOk_comp_outPre hD hB hK h12x hPreApp2
+    (argPrevOk_append hD h10x (argPrevOk_wire h9x) hArgVals) hArgOut hArgOut.toInput).mono
+      (by omega)
+
+end Cslib.Circuits.Boolean.Dag

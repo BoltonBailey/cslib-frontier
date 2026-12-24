@@ -31,6 +31,9 @@ used to generate the forward and reverse circuit codes.
 * `Dag.realizes_collectWiring` and `Dag.realizes_select` certify the two segment maps.
 * `DagSort.injective_eval_collectExpr`: interleaving the segments sends distinct positions to
   distinct wires.
+* `DagSort.strictMono_selectExpr`: a selection whose control segment fits before the records
+  preserves wire order. `DagSort.preimages_selectExpr_eq_nil_or`: the two selections of
+  `bitonicSortTraceCircuit.unhalves` never read the same wire.
 * `Dag.realizes_chainWiring`, `Dag.realizes_unchainWiring` and `Dag.realizes_unhalvesWiring`
   certify identity expressions at the different typed widths of these constructions.
 -/
@@ -78,6 +81,35 @@ theorem injective_eval_collectExpr (a b n r : ℕ) :
   intro x y hxy
   simp only [collectExpr, WireExpr.eval, Nat.mod_zero, one_mul] at hxy
   split_ifs at hxy <;> omega
+
+/-- `selectExpr a t r α β` sends a control wire `i < a * 2` to `α * 2 + i` and a record wire to
+`t * 2 + β * r + (i - a * 2)`. -/
+theorem eval_selectExpr (a t r α β i : ℕ) :
+    (selectExpr a t r α β).eval i =
+      if i < a * 2 then α * 2 + i else t * 2 + β * r + (i - a * 2) := by
+  simp only [selectExpr, WireExpr.eval, Nat.mod_zero, one_mul]
+  split <;> omega
+
+/-- A selection preserves wire order when its `a` controls, from control `α` on, lie among the
+`t` controls (`α + a ≤ t`). -/
+theorem strictMono_selectExpr {a t r α β : ℕ} (hle : α + a ≤ t) :
+    StrictMono (selectExpr a t r α β).eval := by
+  intro x y hxy
+  rw [eval_selectExpr, eval_selectExpr]
+  split_ifs <;> omega
+
+/-- The two selections of `bitonicSortTraceCircuit.unhalves`, the first `a` controls with the
+first `n` records and the last `b` controls with the last `n` records, never read the same wire:
+one of them has no output reading `w`. -/
+theorem preimages_selectExpr_eq_nil_or (a b n r w : ℕ) :
+    (selectExpr a (a + b) r 0 0).preimages w (a * 2 + n * r) = [] ∨
+      (selectExpr b (a + b) r a n).preimages w (b * 2 + n * r) = [] := by
+  refine or_iff_not_imp_left.2 fun h => List.eq_nil_iff_forall_not_mem.2 fun j hj => ?_
+  obtain ⟨i, hi⟩ := List.exists_mem_of_ne_nil _ h
+  have h1 := WireExpr.mem_preimages.1 hi
+  have h2 := WireExpr.mem_preimages.1 hj
+  rw [eval_selectExpr] at h1 h2
+  split_ifs at h1 h2 <;> omega
 
 end DagSort
 

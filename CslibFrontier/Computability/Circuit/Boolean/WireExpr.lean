@@ -35,6 +35,8 @@ target index and search limit.
 * `WireExpr.mem_preimages`, `SubstExpr.mem_preimages`: membership characterizations.
 * `WireExpr.length_preimages_le`, `SubstExpr.length_preimages_le`: the structural bounds.
 * `WireExpr.length_preimages_le_one`: injective maps have at most one preimage.
+* `WireExpr.injOn_eval_of_wiring`: a description that agrees with an injective wiring is
+  injective on its outputs.
 -/
 
 @[expose] public section
@@ -293,6 +295,16 @@ theorem length_preimages_le_one {f : WireExpr} {n : ℕ}
   · simp
   · rw [hl] at hn key
     exact absurd (key a (by simp) b (by simp) ▸ List.mem_cons_self) (List.nodup_cons.1 hn).1
+
+/-- A description that agrees with an injective wiring `wire : Fin m → Fin n` on its `m` outputs is
+injective there. -/
+theorem injOn_eval_of_wiring {m n : ℕ} {f : WireExpr} {wire : Fin m → Fin n}
+    (eval : ∀ j : Fin m, f.eval j = (wire j).val) (hinj : Function.Injective wire) :
+    Set.InjOn f.eval (Set.Iio m) := by
+  intro a ha b hb hab
+  have h : wire ⟨a, ha⟩ = wire ⟨b, hb⟩ :=
+    Fin.ext ((eval ⟨a, ha⟩).symm.trans (hab.trans (eval ⟨b, hb⟩)))
+  exact congrArg Fin.val (hinj h)
 
 end WireExpr
 

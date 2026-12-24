@@ -30,6 +30,8 @@ DAG can store it as a single node.
 
 * `DagBroadcast.eval_scansWireExpr`, `DagBroadcast.eval_broadcastOutputExpr` and
   `DagBroadcast.eval_answerWiringExpr` identify each expression with its typed wire map.
+* `DagBroadcast.injOn_eval_broadcastOutputExpr`: the output wiring sends distinct outputs to
+  distinct wires.
 * `DagBroadcast.strictMono_answerWiringExpr`: the value selection preserves wire order.
 -/
 
@@ -153,6 +155,24 @@ theorem eval_broadcastOutputExpr (count headerWidth width : ℕ)
   · simp (disch := omega) only [Fin.addCases_right, Fin.val_natAdd, finProdFinEquiv_apply_val,
       eval_cond_add, eval_digits_add_mul, eval_affine]
     ring
+
+/-- `broadcastOutputExpr` sends distinct outputs to distinct wires: every header wire keeps its
+place and every value wire reads the scan output of its own bit and record. -/
+theorem injOn_eval_broadcastOutputExpr (count headerWidth width : ℕ) :
+    Set.InjOn (broadcastOutputExpr count headerWidth width).eval
+      (Set.Iio (count * (headerWidth + width))) := by
+  refine injOn_eval_of_wiring (eval_broadcastOutputExpr count headerWidth width) ?_
+  -- Read a header wire back in place, and a scan output back at its record and value bit.
+  let undo : Fin (count * (headerWidth + width) + width * count) →
+      Fin (count * (headerWidth + width)) :=
+    Fin.addCases id fun i =>
+      let br := finProdFinEquiv.symm i
+      finProdFinEquiv (br.2, Fin.natAdd headerWidth br.1)
+  refine Function.LeftInverse.injective (g := undo) fun i => ?_
+  obtain ⟨⟨row, bit⟩, rfl⟩ := finProdFinEquiv.surjective i
+  refine Fin.addCases (fun b => ?_) (fun b => ?_) bit <;>
+    simp only [undo, broadcastCircuit.outputWire, Equiv.symm_apply_apply, id_eq,
+      Fin.addCases_left, Fin.addCases_right]
 
 /-! ### Value selection -/
 

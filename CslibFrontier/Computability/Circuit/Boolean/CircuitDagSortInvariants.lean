@@ -10,23 +10,31 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPureBuilder
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagSearchBudget
 import CslibFrontier.Computability.Circuit.Boolean.CircuitDagOutPreBound
+import CslibFrontier.Computability.Circuit.Boolean.CompareSwapCode
 
 /-!
-# Search budgets at the roots of a traced bitonic sorter
+# Search budgets at the roots of a traced bitonic sorter and of its reversal
 
 `DagState.buildSortTraceAux` appends the traced bitonic merges and sorts of depth `d` to a circuit
 DAG, from two comparator nodes, by comparator layers, paired halves and chains. This file bounds,
 at the four roots it returns, the number of outputs that `Dag.outPreimagesDesc` lists for a wire
 (`Dag.OutPreBound`) and the cost of the previous argument slot search `Dag.argPrevDesc`
-(`Dag.ArgPrevOk`, `Dag.InputArgPrevOk`).
+(`Dag.ArgPrevOk`, `Dag.InputArgPrevOk`). It bounds the same at the root of the reversal
+`DagState.buildUnsort`, built from a switch node by reversed layers, paired halves and chains.
 
 * Every wiring in these steps is injective on its outputs (`DagSort.injOn_eval_gatherExpr`,
-  `DagSort.injOn_eval_layerScatterExpr`, `DagSort.injective_eval_collectExpr`, or the identity),
-  so every step lists at most one output for every wire when its children do.
+  `DagSort.injOn_eval_layerScatterExpr`, `DagSort.injective_eval_collectExpr`, or the identity,
+  and in the reversal `DagSort.injOn_eval_unlayerGatherExpr`, `DagSort.injOn_eval_scatterExpr`
+  and `DagSort.strictMono_selectExpr`), so every step lists at most one output for every wire
+  when its children do.
 * When the comparators are marked in `Dag.allGates`, so are the layers, and from depth one on so
   are the merge and sort roots. At a composition whose earlier code is marked, an input wire is
   never searched in the later code (`Dag.inputArgPrevOk_comp_allGates`).
 * Each level adds a constant number of steps to the search, so its cost grows linearly in `d`.
+* In the reversal, the two halves of a paired step select disjoint wires
+  (`DagSort.preimages_selectExpr_eq_nil_or`), and so do the two halves of a chain
+  (`Dag.code_unchain_disj`), so each wire is output by one half only. A reversed sort chains the
+  reversed sort below it with a reversed merge, so its cost grows quadratically in `d`.
 
 ## Main definitions
 
@@ -41,6 +49,9 @@ at the four roots it returns, the number of outputs that `Dag.outPreimagesDesc` 
   `Dag.allGates`, list at most one output for every wire and cost one search step, and the state
   after the traced sorter of depth `d` sits in `D`, then both sort roots meet
   `Dag.SortRootBudget` at depth `d`.
+* `Dag.buildUnsort_outPreBound_argPrevOk`: under the same conditions on `D` and `K`, if the state
+  after the reversed traced sorter `DagState.buildUnsort` of depth `d` sits in `D`, then its root
+  lists at most one output for every wire and its search costs `1 + 22 * d + 9 * d * d` steps.
 -/
 
 public section
@@ -84,6 +95,29 @@ private theorem exists_outPreimagesDesc {c n B : ℕ} (hPc : D.OutPreBound K c B
 
 /-! ### Layers, paired halves and chains -/
 
+-- A comparator layer or its reverse: copies of the marked node `sub` between two wirings `fG` and
+-- `fW`, each injective on its outputs.
+private theorem layer_invariants (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D)
+    {budget nIn nG wIn k sub nW nOut g rep inner w idx : ℕ} {fG fW : WireExpr}
+    (h1x : D.nodes[g]? = some (.wire nIn nG fG)) (h2x : D.nodes[rep]? = some (.replicate wIn k sub))
+    (h3x : D.nodes[inner]? = some (.comp nIn rep g)) (h4x : D.nodes[w]? = some (.wire nW nOut fW))
+    (h5x : D.nodes[idx]? = some (.comp nIn w inner))
+    (hinjG : Set.InjOn fG.eval (Set.Iio nG)) (hinjW : Set.InjOn fW.eval (Set.Iio nOut))
+    (hAGsub : D.allGates.getD sub false = true) (hPreSub : D.OutPreBound K sub 1)
+    (hArgSub : D.ArgPrevOk K budget sub 1) :
+    D.allGates.getD idx false = true ∧ D.OutPreBound K idx 1 ∧
+      D.ArgPrevOk K budget idx 6 ∧ D.InputArgPrevOk K budget idx 5 := by
+  have hAGinner := allGates_comp_left hD h3x (allGates_replicate hD h2x hAGsub)
+  have hPreInner := outPreBound_comp_allGates hD h3x (allGates_replicate hD h2x hAGsub)
+    (outPreBound_replicate hD h2x hPreSub)
+  have hArgInner := argPrevOk_comp_one hD hB hK h3x (outPreBound_wire_inj h1x hinjG)
+    (argPrevOk_wire h1x) (argPrevOk_replicate hD h2x hArgSub)
+  exact ⟨allGates_comp_right hD h5x hAGinner,
+    outPreBound_comp_one hD h5x hPreInner (outPreBound_wire_inj h4x hinjW),
+    (argPrevOk_comp_one hD hB hK h5x hPreInner hArgInner (argPrevOk_wire h4x)).mono (by omega),
+    (inputArgPrevOk_comp_allGates hD hB hK h5x hAGinner (exists_outPreimagesDesc hPreInner)
+      hArgInner.toInput).mono (by omega)⟩
+
 private theorem buildLayer_invariants (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     (hK : K.Valid D) {budget r n cmp idx : ℕ} {st s : DagState WireExpr SubstExpr F}
     (h : st.buildLayer r n cmp = (s, idx)) (hIn : s.InDag D)
@@ -94,18 +128,8 @@ private theorem buildLayer_invariants (hD : D.ChildrenEarlier) (hB : D.WiresBoun
   obtain ⟨rfl, rfl⟩ := Prod.ext_iff.1 h
   dsimp only [DagState.buildLayer] at hIn ⊢
   peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x]
-  have hAGinner := allGates_comp_left hD h3x (allGates_replicate hD h2x hAGcmp)
-  have hPreInner := outPreBound_comp_allGates hD h3x (allGates_replicate hD h2x hAGcmp)
-    (outPreBound_replicate hD h2x hPreCmp)
-  have hArgInner := argPrevOk_comp_one hD hB hK h3x
-    (outPreBound_wire_inj h1x (DagSort.injOn_eval_gatherExpr n r)) (argPrevOk_wire h1x)
-    (argPrevOk_replicate hD h2x hArgCmp)
-  exact ⟨allGates_comp_right hD h5x hAGinner,
-    outPreBound_comp_one hD h5x hPreInner
-      (outPreBound_wire_inj h4x (DagSort.injOn_eval_layerScatterExpr n r)),
-    (argPrevOk_comp_one hD hB hK h5x hPreInner hArgInner (argPrevOk_wire h4x)).mono (by omega),
-    (inputArgPrevOk_comp_allGates hD hB hK h5x hAGinner (exists_outPreimagesDesc hPreInner)
-      hArgInner.toInput).mono (by omega)⟩
+  exact layer_invariants hD hB hK h1x h2x h3x h4x h5x (DagSort.injOn_eval_gatherExpr n r)
+    (DagSort.injOn_eval_layerScatterExpr n r) hAGcmp hPreCmp hArgCmp
 
 private theorem buildHalves_invariants (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     (hK : K.Valid D) {budget a b n r l rt Cl Crt idx : ℕ} {st s : DagState WireExpr SubstExpr F}
@@ -307,5 +331,142 @@ theorem buildSortTraceAux_sortRootBudget (hD : D.ChildrenEarlier) (hB : D.WiresB
   · exact ⟨⟨hPT, hAT, hAT.toInput.mono (by omega), fun hd => by omega⟩,
       ⟨hPF, hAF, hAF.toInput.mono (by omega), fun hd => by omega⟩⟩
   exact ⟨⟨hPT, hAT, hIT, fun _ => hGT⟩, ⟨hPF, hAF, hIF, fun _ => hGF⟩⟩
+
+/-! ### Reversed layers, paired halves and chains -/
+
+private theorem outPreBound_selectExpr {i inp m a t r α β : ℕ}
+    (hx : D.nodes[i]? = some (.wire inp m (DagSort.selectExpr a t r α β))) (hle : α + a ≤ t) :
+    D.OutPreBound K i 1 :=
+  outPreBound_wire_inj hx fun _ _ _ _ heq => (DagSort.strictMono_selectExpr hle).injective heq
+
+omit [DagCodeFamilySums F] [DagCodeFamilyPrev F] in
+/-- The two halves of a reversed chain `DagState.buildUnchain` never output the same input wire.
+Let `w` be the identity wiring onto the first `a` control pairs, and let `sc` compose a code after
+the selection of the last `b` control pairs and the records. Then for every input wire, `w` or
+`sc` has no output carrying it. -/
+theorem code_unchain_disj (hD : D.ChildrenEarlier) {inp a b r m w sel snd sc : ℕ}
+    (h1x : D.nodes[w]? = some (.wire inp (a * 2) idE))
+    (h2x : D.nodes[sel]? = some (.wire inp m (DagSort.selectExpr b (a + b) r a 0)))
+    (h3x : D.nodes[sc]? = some (.comp inp snd sel)) :
+    ∀ x < inp, (∀ o : ℕ, (D.code w).2[o]? ≠ some x) ∨ (∀ o : ℕ, (D.code sc).2[o]? ≠ some x) := by
+  intro x hx
+  by_cases hlt : x < a * 2
+  · refine .inr (code_comp_wire_ne hD h3x h2x hx (List.eq_nil_iff_forall_not_mem.2 fun y hy => ?_))
+    have h := WireExpr.mem_preimages.1 hy
+    rw [DagSort.eval_selectExpr] at h
+    split_ifs at h <;> omega
+  · refine .inl fun o ho => ?_
+    rw [hD.code_eq h1x] at ho
+    simp only [DagNode.eval, getElem?_map_range] at ho
+    split_ifs at ho
+    simp only [WireExpr.wire_eq_eval, idE, WireExpr.eval, Option.some.injEq] at ho
+    omega
+
+private theorem buildUnlayer_invariants (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
+    (hK : K.Valid D) {budget r n sw : ℕ} {st : DagState WireExpr SubstExpr F}
+    (hIn : (st.buildUnlayer r n sw).1.InDag D)
+    (hAGsw : D.allGates.getD sw false = true) (hPreSw : D.OutPreBound K sw 1)
+    (hArgSw : D.ArgPrevOk K budget sw 1) :
+    D.OutPreBound K (st.buildUnlayer r n sw).2 1 ∧
+      D.ArgPrevOk K budget (st.buildUnlayer r n sw).2 6 := by
+  dsimp only [DagState.buildUnlayer] at hIn ⊢
+  peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x]
+  obtain ⟨-, hPre, hArg, -⟩ := layer_invariants hD hB hK h1x h2x h3x h4x h5x
+    (DagSort.injOn_eval_unlayerGatherExpr n r) (DagSort.injOn_eval_scatterExpr n r) hAGsw hPreSw
+    hArgSw
+  exact ⟨hPre, hArg⟩
+
+private theorem buildUnhalves_invariants (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
+    (hK : K.Valid D) {budget a b n r l rt Cl Crt : ℕ} {st : DagState WireExpr SubstExpr F}
+    (hIn : (st.buildUnhalves a b n r l rt).1.InDag D)
+    (hPrel : D.OutPreBound K l 1) (hPrer : D.OutPreBound K rt 1)
+    (hArgl : D.ArgPrevOk K budget l Cl) (hArgr : D.ArgPrevOk K budget rt Crt) :
+    D.OutPreBound K (st.buildUnhalves a b n r l rt).2 1 ∧
+      D.ArgPrevOk K budget (st.buildUnhalves a b n r l rt).2 (7 + max Cl Crt) := by
+  dsimp only [DagState.buildUnhalves] at hIn ⊢
+  peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x, h6x, h7x]
+  have hdisj (x : ℕ) (_ : x < (a + b) * 2 + (n + n) * r) :=
+    DagSort.preimages_selectExpr_eq_nil_or a b n r x
+  have hPreSl := outPreBound_selectExpr (K := K) h1x (by omega)
+  have hPreSr := outPreBound_selectExpr (K := K) h2x (by omega)
+  have hPreApp : D.OutPreBound K _ 1 := (outPreBound_append_wireComp_disj hD hB hK h5x h3x h4x
+    h1x h2x (outPreBound_comp_one hD h3x hPreSl hPrel) (outPreBound_comp_one hD h4x hPreSr hPrer)
+    hdisj).mono (by omega)
+  have hArgApp := argPrevOk_append_wireComp_disj hD hK h5x h3x h4x h1x h2x
+    (argPrevOk_comp_one hD hB hK h3x hPreSl (argPrevOk_wire h1x) hArgl)
+    (argPrevOk_comp_one hD hB hK h4x hPreSr (argPrevOk_wire h2x) hArgr) hdisj
+  exact ⟨outPreBound_comp_one hD h7x hPreApp (outPreBound_idE h6x),
+    (argPrevOk_comp_one hD hB hK h7x hPreApp hArgApp (argPrevOk_wire h6x)).mono (by omega)⟩
+
+private theorem buildUnchain_invariants (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
+    (hK : K.Valid D) {budget a b n r fst snd Cf Cs : ℕ} {st : DagState WireExpr SubstExpr F}
+    (hIn : (st.buildUnchain a b n r fst snd).1.InDag D)
+    (hPref : D.OutPreBound K fst 1) (hPres : D.OutPreBound K snd 1)
+    (hArgf : D.ArgPrevOk K budget fst Cf) (hArgs : D.ArgPrevOk K budget snd Cs) :
+    D.OutPreBound K (st.buildUnchain a b n r fst snd).2 1 ∧
+      D.ArgPrevOk K budget (st.buildUnchain a b n r fst snd).2 (5 + Cf + Cs) := by
+  dsimp only [DagState.buildUnchain] at hIn ⊢
+  peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x]
+  have hPreSel := outPreBound_selectExpr (K := K) h2x le_rfl
+  have hPreApp : D.OutPreBound K _ 1 := (outPreBound_append_disj hD hB hK h4x (outPreBound_idE h1x)
+    (outPreBound_comp_one hD h3x hPreSel hPres) (code_unchain_disj hD h1x h2x h3x)).mono (by omega)
+  have hArgApp := argPrevOk_append hD h4x (argPrevOk_wire h1x)
+    (argPrevOk_comp_one hD hB hK h3x hPreSel (argPrevOk_wire h2x) hArgs)
+  exact ⟨outPreBound_comp_one hD h5x hPreApp hPref,
+    (argPrevOk_comp_one hD hB hK h5x hPreApp hArgApp hArgf).mono (by omega)⟩
+
+/-! ### Reversed merges and sorts -/
+
+-- The induction behind `buildUnsort_outPreBound_argPrevOk`, over the reversed merge and sort roots.
+private theorem buildUnsortAux_invariants (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
+    (hK : K.Valid D) {budget r sw : ℕ} (hAGsw : D.allGates.getD sw false = true)
+    (hPreSw : D.OutPreBound K sw 1) (hArgSw : D.ArgPrevOk K budget sw 1) :
+    ∀ d (st : DagState WireExpr SubstExpr F), (DagState.buildUnsortAux r sw d st).1.InDag D →
+      let (_, unmerge, unsort) := DagState.buildUnsortAux r sw d st
+      D.OutPreBound K unmerge 1 ∧ D.OutPreBound K unsort 1 ∧
+        D.ArgPrevOk K budget unmerge (1 + 18 * d) ∧
+        D.ArgPrevOk K budget unsort (1 + 22 * d + 9 * d * d)
+  | 0, st, hIn => by
+    dsimp only [DagState.buildUnsortAux] at hIn ⊢
+    peel_pushes hIn => [h0x]
+    have hPre0 : D.OutPreBound K _ 1 := outPreBound_idE h0x
+    have hArg0 : D.ArgPrevOk K budget _ 1 := argPrevOk_wire h0x
+    exact ⟨hPre0, hPre0, hArg0, hArg0⟩
+  | d + 1, st, hIn => by
+    dsimp only [DagState.buildUnsortAux] at hIn ⊢
+    have hIn4 := ((PureBuilder.buildUnchain ..).extends _).inDag hIn
+    have hIn3 := ((PureBuilder.buildUnhalves ..).extends _).inDag hIn4
+    have hIn2 := ((PureBuilder.buildUnchain ..).extends _).inDag hIn3
+    have hIn1 := ((PureBuilder.buildUnhalves ..).extends _).inDag hIn2
+    have hIn0 := ((PureBuilder.buildUnlayer ..).extends _).inDag hIn1
+    obtain ⟨hPum, hPus, hAum, hAus⟩ :=
+      buildUnsortAux_invariants hD hB hK hAGsw hPreSw hArgSw d st hIn0
+    have hUL := buildUnlayer_invariants hD hB hK hIn1 hAGsw hPreSw hArgSw
+    have hUHM := buildUnhalves_invariants hD hB hK hIn2 hPum hPum hAum hAum
+    have hUM' := buildUnchain_invariants hD hB hK hIn3 hUL.1 hUHM.1 hUL.2 hUHM.2
+    have hUHS := buildUnhalves_invariants hD hB hK hIn4 hPus hPus hAus hAus
+    have hUS' := buildUnchain_invariants hD hB hK hIn hUHS.1 hUM'.1 hUHS.2 hUM'.2
+    refine ⟨hUM'.1, hUS'.1, hUM'.2.mono (by omega), hUS'.2.mono ?_⟩
+    have hsq : 9 * (d + 1) * (d + 1) = 9 * d * d + 18 * d + 9 := by ring
+    omega
+
+/-- **Search budgets at the root of a reversed traced sorter.** Let `D` have its children before
+their parents and bounded wires, and let `K` be a valid cache for it. If the state after
+`DagState.buildUnsort` of width `width` and depth `d` sits in `D`, then `Dag.outPreimagesDesc`
+lists at most one output of its root for every wire, and the previous argument slot search at the
+root with fallback budget `budget` costs `1 + 22 * d + 9 * d * d` steps. -/
+theorem buildUnsort_outPreBound_argPrevOk (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
+    (hK : K.Valid D) {budget width d : ℕ} {st : DagState WireExpr SubstExpr F}
+    (hIn : (st.buildUnsort width d).1.InDag D) :
+    D.OutPreBound K (st.buildUnsort width d).2 1 ∧
+      D.ArgPrevOk K budget (st.buildUnsort width d).2 (1 + 22 * d + 9 * d * d) := by
+  dsimp only [DagState.buildUnsort] at hIn ⊢
+  have hIn1 : (st.push _).1.InDag D := ((PureBuilder.buildUnsortAux width _ d).extends _).inDag hIn
+  peel_pushes hIn1 => [hswx]
+  have hAux := buildUnsortAux_invariants hD hB hK
+    (allGates_leaf hD hswx (compareSwapCircuit.le_of_mem_switch_code_snd width))
+    (outPreBound_leaf_nodup hswx (compareSwapCircuit.nodup_switch_code_snd width))
+    (argPrevOk_leaf (budget := budget) hswx) d _ hIn
+  exact ⟨hAux.2.1, hAux.2.2.2⟩
 
 end Cslib.Circuits.Boolean.Dag

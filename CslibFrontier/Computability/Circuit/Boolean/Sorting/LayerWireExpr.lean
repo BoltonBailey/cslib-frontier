@@ -34,6 +34,7 @@ a fixed number of digit splits and affine maps, independently of the number of r
 * `injOn_eval_gatherExpr` and `injOn_eval_layerScatterExpr`: the forward layer sends distinct
   outputs to distinct wires, so `WireExpr.length_preimages_le_one` gives each wire at most one
   source.
+* `injOn_eval_unlayerGatherExpr` and `injOn_eval_scatterExpr`: so does the inverse layer.
 -/
 
 public section
@@ -119,15 +120,6 @@ theorem nondeg_scatterExpr (n r : ℕ) : (scatterExpr n r).Nondeg := by
 
 /-! ### Injectivity on the declared outputs -/
 
--- An expression that agrees with an injective wiring on its `m` outputs is injective there.
-private theorem injOn_eval_of_wiring {m n : ℕ} {f : WireExpr} {wire : Fin m → Fin n}
-    (eval : ∀ j : Fin m, f.eval j = (wire j).val) (hinj : Function.Injective wire) :
-    Set.InjOn f.eval (Set.Iio m) := by
-  intro a ha b hb hab
-  have h : wire ⟨a, ha⟩ = wire ⟨b, hb⟩ :=
-    Fin.ext ((eval ⟨a, ha⟩).symm.trans (hab.trans (eval ⟨b, hb⟩)))
-  exact congrArg Fin.val (hinj h)
-
 private theorem scatter_gather (n r : ℕ) :
     Function.LeftInverse (bitonicLayerCircuit.scatter n r) (bitonicLayerCircuit.gather n r) := by
   intro i
@@ -156,5 +148,19 @@ theorem injOn_eval_layerScatterExpr (n r : ℕ) :
   injOn_eval_of_wiring (eval_layerScatterExpr n r)
     ((Finite.injective_iff_surjective_of_equiv (finCongr (by ring))).2
       (layerScatter_unlayerGather n r).surjective)
+
+/-- Gathering the controls and records of each switch sends distinct outputs to distinct wires,
+since scattering the controls and the compared records undoes it. -/
+theorem injOn_eval_unlayerGatherExpr (n r : ℕ) :
+    Set.InjOn (unlayerGatherExpr n r).eval (Set.Iio (n * (2 + (r + r)))) :=
+  injOn_eval_of_wiring (eval_unlayerGatherExpr n r) (layerScatter_unlayerGather n r).injective
+
+/-- Scattering the compared records sends distinct outputs to distinct wires, since it undoes
+`bitonicLayerCircuit.gather` between two sets of the same size. -/
+theorem injOn_eval_scatterExpr (n r : ℕ) :
+    Set.InjOn (scatterExpr n r).eval (Set.Iio ((n + n) * r)) :=
+  injOn_eval_of_wiring (eval_scatterExpr n r)
+    ((Finite.injective_iff_surjective_of_equiv (finCongr (by ring))).2
+      (scatter_gather n r).surjective)
 
 end Cslib.Circuits.Boolean.DagSort
