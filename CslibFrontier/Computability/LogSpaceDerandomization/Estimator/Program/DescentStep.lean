@@ -311,14 +311,16 @@ node register itself, and restores that register: it meets its specification `S`
 budget `nRow rs ℓ` at the records `rs` of its row and the group code `ℓ`, and ends as the descent
 says: the start test, the route, the child of a line, the move of a line and the final map with
 the terminal test. The start test reads no record, so it may be called with any node register,
-at a port of the root, with global registers that fit. -/
+at a port of the root, with global registers that fit. The route may have its own budget
+`nRoute rs ℓ`: it can run the other row procedures of its group inside. -/
 structure RowHyp (S : Spec) (P : WithCalls) (w : List Bool) (W G : ℕ) (Lb : σ → Prop)
-    (Rb' : List ℕ → σ → Prop) (a : DescentIdx) (B : ℕ) (nRow : List Record → ℕ → ℕ) : Prop where
+    (Rb' : List ℕ → σ → Prop) (a : DescentIdx) (B : ℕ) (nRow : List Record → ℕ → ℕ)
+    (nRoute : List Record → ℕ → ℕ) : Prop where
   admits {g : List ℕ} {x : σ} {i : ℕ} : Rb' g x → Lb x → i < D.ports → width g ≤ G →
     S.Call P w W G a.admits g [i] (nRow [] 0) fun g' v => g' = g ∧ v = (D.admits x i).toNat
   route {g : List ℕ} {x : σ} {rs : List Record} {ℓ o : ℕ} :
     EdgeR Rb' a.node (D.pk root B) g (x, .walk rs ℓ o) → D.Legal root Lb (x, .walk rs ℓ o) →
-    S.Call P w W G a.route g [ℓ, o] (nRow rs ℓ) fun g' v =>
+    S.Call P w W G a.route g [ℓ, o] (nRoute rs ℓ) fun g' v =>
       g' = g ∧ v = routeCode ((D.row root rs).bind fun c => D.route c x ℓ o)
   child {g : List ℕ} {x : σ} {rs : List Record} {ℓ e : ℕ} :
     EdgeR Rb' a.node (D.pk root B) g (x, .chosen rs ℓ e) → D.Legal root Lb (x, .chosen rs ℓ e) →
@@ -386,10 +388,12 @@ theorem sCall_le_sz (B : ℕ) (k : Node) : D.sCall k ≤ D.sz root B k := by
   simp only [sCall, sz]
   omega
 
-/-- The budget of the row procedure that the step calls at a node. -/
-def stepNeed (nRow : List Record → ℕ → ℕ) : Node → ℕ
+/-- The budget of the row procedure that the step calls at a node: the route `nRoute` at a walk
+node, `nRow` otherwise. -/
+def stepNeed (nRow nRoute : List Record → ℕ → ℕ) : Node → ℕ
   | .start _ => nRow [] 0
-  | .walk rs ℓ _ | .chosen rs ℓ _ => nRow rs ℓ
+  | .walk rs ℓ _ => nRoute rs ℓ
+  | .chosen rs ℓ _ => nRow rs ℓ
   | .arrived rs r | .done (r :: rs) => nRow rs r.code
   | _ => 0
 

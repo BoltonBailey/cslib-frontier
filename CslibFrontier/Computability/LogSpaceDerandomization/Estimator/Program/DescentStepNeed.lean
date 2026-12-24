@@ -123,9 +123,9 @@ the slack of that group. At a start, and at the end of the empty list, the step 
 root row at group `0`, and passes at most the digits of the ports. -/
 private theorem call_data (hBud : D.Budgeted budget slack α) {nRow : List Record → ℕ → ℕ}
     {k : Node} (hk : D.NodeLegal root k) :
-    (∃ rs c ℓ, D.row root rs = some c ∧ ℓ < D.groups c ∧ stepNeed nRow k ≤ nRow rs ℓ ∧
+    (∃ rs c ℓ, D.row root rs = some c ∧ ℓ < D.groups c ∧ stepNeed nRow nRow k ≤ nRow rs ℓ ∧
       k.callBits ≤ α * slack c ℓ ∧ budget c ≤ budget root) ∨
-    (stepNeed nRow k ≤ nRow [] 0 ∧ k.callBits ≤ Nat.size D.ports) := by
+    (stepNeed nRow nRow k ≤ nRow [] 0 ∧ k.callBits ≤ Nat.size D.ports) := by
   cases k with
   | start i => exact Or.inr ⟨le_rfl, Nat.size_le_size (le_of_lt hk)⟩
   | walk rs ℓ o =>
@@ -162,7 +162,7 @@ theorem step_need_le (hBud : D.Budgeted budget slack α) {nRow : List Record →
       nRow rs ℓ + β * slack c ℓ ≤ A * budget c + cR)
     (hnStart : nRow [] 0 ≤ A * budget root + cR)
     (hβ : 32 * α ≤ β) {k : Node} (hk : D.NodeLegal root k) :
-    16 * (2 * D.sCall k + 1) + 1 + stepNeed nRow k ≤
+    16 * (2 * D.sCall k + 1) + 1 + stepNeed nRow nRow k ≤
       A * budget root + cR + 32 * Nat.size D.ports + 32 * Nat.size D.tokens + 145 := by
   simp only [sCall]
   rcases call_data (nRow := nRow) hBud hk with ⟨rs, c, ℓ, hc, hℓ, hst, hbits, hMc⟩ | ⟨hst, hbits⟩

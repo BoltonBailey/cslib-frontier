@@ -63,9 +63,9 @@ private def descSpec (Lb : σ → Prop) (Rb' : List ℕ → σ → Prop) (a : Ed
 section Assembly
 
 variable {S : Spec} {P : WithCalls} {w : List Bool} {W G : ℕ} {Lb : σ → Prop}
-  {Rb' : List ℕ → σ → Prop} {a : PreIdx} {B : ℕ} {nRow : List Record → ℕ → ℕ} {nS : ℕ}
-  (hv : D.Valid root Lb) (hrow : D.RowHyp root S P w W G Lb Rb' a.toDescentIdx B nRow)
-  (hpr : D.PreRowHyp root S P w W G Lb Rb' a B nRow) (hB : 7 ≤ B)
+  {Rb' : List ℕ → σ → Prop} {a : PreIdx} {B : ℕ} {nRow nRoute : List Record → ℕ → ℕ} {nS : ℕ}
+  (hv : D.Valid root Lb) (hrow : D.RowHyp root S P w W G Lb Rb' a.toDescentIdx B nRow nRoute)
+  (hpr : D.PreRowHyp root S P w W G Lb Rb' a B nRow nRoute) (hB : 7 ≤ B)
   (hnth : PrimComputes P a.nth Nums.nth) (hdrop : PrimComputes P a.drop Nums.drop)
   (hcons : PrimComputes P a.cons Nums.cons) (hpair : PrimComputes P a.pair Nat.pair)
   (hunpair : PrimComputes P a.unpair fun n s => if s = 0 then n.unpair.1 else n.unpair.2)
@@ -73,9 +73,10 @@ variable {S : Spec} {P : WithCalls} {w : List Bool} {W G : ℕ} {Lb : σ → Pro
   (hfit : ∀ {g z}, EdgeR Rb' a.node (D.pk root B) g z → D.Legal root Lb z → width g ≤ G)
   (hfitb : ∀ {g x}, EdgeRb Rb' a.node g x → Lb x → width g ≤ G)
   (hW : ∀ {z}, D.Legal root Lb z → 16 * (2 * D.szPre root B z.2 + 1) ≤ W)
-  (hn : ∀ {z}, D.Legal root Lb z → 16 * (2 * D.sCall z.2 + 1) + 1 + stepNeed nRow z.2 ≤ nS)
+  (hn : ∀ {z}, D.Legal root Lb z →
+    16 * (2 * D.sCall z.2 + 1) + 1 + stepNeed nRow nRoute z.2 ≤ nS)
   (hnP : ∀ {z i}, D.Legal root Lb z → i < nc z.2 →
-    16 * (2 * D.sPre z.2 + 1) + 1 + preNeed nRow z.2 i ≤ nS)
+    16 * (2 * D.sPre z.2 + 1) + 1 + preNeed nRow nRoute z.2 i ≤ nS)
   (hu : ∀ {g x x'}, Rb' g x → Rb' g x' → x = x')
   (hbs : P.body a.step = stepBody a.toDescentIdx B) (hbp : P.body a.pre = preBody a B D.ports)
 
@@ -174,9 +175,9 @@ theorem descent_need (hBud : D.Budgeted budget slack α) (hs0 : ∀ c, slack c 0
       ℓ ≤ D.groups c → nRow rs ℓ + β * slack c ℓ ≤ A * budget c + cR)
     (hβ : 128 * α ≤ β) {Lb : σ → Prop} :
     let nS := A * budget root + cR + 64 * α + 32 * Nat.size D.ports + 32 * Nat.size D.tokens + 273
-    (∀ {z}, D.Legal root Lb z → 16 * (2 * D.sCall z.2 + 1) + 1 + stepNeed nRow z.2 ≤ nS) ∧
+    (∀ {z}, D.Legal root Lb z → 16 * (2 * D.sCall z.2 + 1) + 1 + stepNeed nRow nRow z.2 ≤ nS) ∧
       ∀ {z i}, D.Legal root Lb z → i < nc z.2 →
-        16 * (2 * D.sPre z.2 + 1) + 1 + preNeed nRow z.2 i ≤ nS :=
+        16 * (2 * D.sPre z.2 + 1) + 1 + preNeed nRow nRow z.2 i ≤ nS :=
   have hstart := hnRow (rs := []) rfl (Nat.zero_le _)
   ⟨fun hz => (step_need_le hBud (fun hc hℓ => hnRow hc hℓ.le) (by omega) (by omega) hz.2).trans
       (by omega),

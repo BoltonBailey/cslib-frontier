@@ -312,9 +312,9 @@ theorem capDescent_need (root : DescentRow P)
     let nS := A * root.budget + cR + 64 * descentDigits p.walk N tokens +
       32 * Nat.size D.ports + 32 * Nat.size D.tokens + 273
     (∀ {z}, D.Legal root Lb z →
-      16 * (2 * D.sCall z.2 + 1) + 1 + PositionDescent.stepNeed nRow z.2 ≤ nS) ∧
+      16 * (2 * D.sCall z.2 + 1) + 1 + PositionDescent.stepNeed nRow nRow z.2 ≤ nS) ∧
       ∀ {z i}, D.Legal root Lb z → i < PositionDescent.nc z.2 →
-        16 * (2 * D.sPre z.2 + 1) + 1 + PositionDescent.preNeed nRow z.2 i ≤ nS :=
+        16 * (2 * D.sPre z.2 + 1) + 1 + PositionDescent.preNeed nRow nRow z.2 i ≤ nS :=
   PositionDescent.descent_need capDescent_budgeted (fun r => (DescentRow.slack_zero r).le)
     DescentRow.slack_le_succ DescentRow.slack_succ_le hnRow hβ
 
@@ -334,8 +334,8 @@ theorem capDescent_edgeHyp (hbaseV : base.Valid tokens (· < P))
     (hadm : ∀ x i, admits x i = true → i < compatibleCapacity concreteParams.K 1 0)
     (root : DescentRow P)
     (hrow : (𝒟).RowHyp root S Q w W G (· < P) (CtxRb Lg cur a.node ctx v) a.toDescentIdx
-      B nRow)
-    (hpr : (𝒟).PreRowHyp root S Q w W G (· < P) (CtxRb Lg cur a.node ctx v) a B nRow)
+      B nRow nRow)
+    (hpr : (𝒟).PreRowHyp root S Q w W G (· < P) (CtxRb Lg cur a.node ctx v) a B nRow nRow)
     (hnRow : ∀ {rs r ℓ}, (𝒟).row root rs = some r → ℓ ≤ (𝒟).groups r →
       nRow rs ℓ + β * r.slack ℓ ≤ A * r.budget + cR)
     (hβ : 128 * descentDigits p.walk N tokens ≤ β)

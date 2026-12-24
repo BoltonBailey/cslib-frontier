@@ -357,10 +357,12 @@ predecessor procedure passes, which are numbers of the node or small constants. 
 the records of `k`, except for the undone move of a line at the first walk node of a child row,
 whose row is that of the records below the top one: the undone move gets the number `d` of
 records to skip, a constant. Each meets its specification `S` within the budget `nRow rs ℓ` at the
-records `rs` of its row and the group code `ℓ`, and ends as the checks say: the procedures that
-may move the cursor move it only if the forward step from the moved cursor reproduces `x`. -/
+records `rs` of its row and the group code `ℓ`, except the inverse route, which may run the
+route of its group and gets the budget `nRoute rs ℓ`. Each ends as the checks say: the procedures
+that may move the cursor move it only if the forward step from the moved cursor reproduces `x`. -/
 structure PreRowHyp (S : Spec) (P : WithCalls) (w : List Bool) (W G : ℕ) (Lb : σ → Prop)
-    (Rb' : List ℕ → σ → Prop) (a : PreIdx) (B : ℕ) (nRow : List Record → ℕ → ℕ) : Prop where
+    (Rb' : List ℕ → σ → Prop) (a : PreIdx) (B : ℕ) (nRow nRoute : List Record → ℕ → ℕ) :
+    Prop where
   back {g : List ℕ} {x : σ} {k : Node} {rs : List Record} {rc : Record} {ch d : ℕ} :
     (k = .arrived rs rc ∧ ch = 1 ∧ d = 0) ∨ (∃ o, k = .walk (rc :: rs) 0 o ∧ ch = o + 2 ∧ d = 1) →
     EdgeR Rb' a.node (D.pk root B) g (x, k) → D.Legal root Lb (x, k) →
@@ -369,7 +371,7 @@ structure PreRowHyp (S : Spec) (P : WithCalls) (w : List Bool) (W G : ℕ) (Lb :
   routeBack {g : List ℕ} {x : σ} {k : Node} {rs : List Record} {ℓ : ℕ} {r : ℕ ⊕ ℕ} :
     (∃ o, k = .walk rs (ℓ + 1) o ∧ r = .inl o) ∨ (∃ e, k = .chosen rs ℓ e ∧ r = .inr e) →
     EdgeR Rb' a.node (D.pk root B) g (x, k) → D.Legal root Lb (x, k) →
-    S.Call P w W G a.routeBack g [ℓ, routeCode (some r)] (nRow rs ℓ) fun g' v =>
+    S.Call P w W G a.routeBack g [ℓ, routeCode (some r)] (nRoute rs ℓ) fun g' v =>
       g' = g ∧ v = (D.routeBackAt root rs ℓ r x).elim 0 (· + 1)
   popOk {g : List ℕ} {x : σ} {k : Node} {rs : List Record} {ℓ m : ℕ} :
     (k = .done rs ∧ ℓ = 0 ∧ m = 1) ∨ (∃ n b, b < 2 ∧ k = .pop rs ℓ n ∧ m = 2 * n + b) ∨
@@ -406,12 +408,12 @@ noncomputable def szPre (B : ℕ) (k : Node) : ℕ :=
     2 * k.preBits + k.callBits
 
 /-- The budget of the row procedure that the predecessor procedure calls at a node and a number of
-a candidate. -/
-def preNeed (nRow : List Record → ℕ → ℕ) : Node → ℕ → ℕ
+a candidate: `nRoute` for the inverse route, `nRow` for the others. -/
+def preNeed (nRow nRoute : List Record → ℕ → ℕ) : Node → ℕ → ℕ
   | .walk [] 0 _, _ => nRow [] 0
   | .walk (r :: rs) 0 _, _ => nRow rs r.code
-  | .walk rs (ℓ + 1) _, _ => nRow rs ℓ
-  | .chosen rs ℓ _, _ => nRow rs ℓ
+  | .walk rs (ℓ + 1) _, _ => nRoute rs ℓ
+  | .chosen rs ℓ _, _ => nRoute rs ℓ
   | .arrived rs r, _ => nRow rs r.code
   | .done rs, _ => nRow rs 0
   | .pop rs ℓ _, i => if i = 2 then nRow rs (ℓ + 1) else nRow rs ℓ
@@ -576,9 +578,10 @@ private theorem szPre_bound {B : ℕ} (k : Node) :
 section Pre
 
 variable {S : Spec} {P : WithCalls} {w : List Bool} {W G : ℕ}
-  {Rb' : List ℕ → σ → Prop} {a : PreIdx} {B : ℕ} {nRow : List Record → ℕ → ℕ} {nS : ℕ}
-  (hv : D.Valid root Lb) (hrow : D.RowHyp root S P w W G Lb Rb' a.toDescentIdx B nRow)
-  (hpr : D.PreRowHyp root S P w W G Lb Rb' a B nRow) (hB : 7 ≤ B)
+  {Rb' : List ℕ → σ → Prop} {a : PreIdx} {B : ℕ} {nRow nRoute : List Record → ℕ → ℕ}
+  {nS : ℕ} (hv : D.Valid root Lb)
+  (hrow : D.RowHyp root S P w W G Lb Rb' a.toDescentIdx B nRow nRoute)
+  (hpr : D.PreRowHyp root S P w W G Lb Rb' a B nRow nRoute) (hB : 7 ≤ B)
   (hnth : PrimComputes P a.nth Nums.nth) (hdrop : PrimComputes P a.drop Nums.drop)
   (hcons : PrimComputes P a.cons Nums.cons)
   (hunpair : PrimComputes P a.unpair fun v b => if b = 0 then v.unpair.1 else v.unpair.2)
@@ -659,7 +662,7 @@ private theorem preRoute_case {k : Node} {x : σ} {i : ℕ} {rs : List Record} {
     (h4 : Nums.drop 2 (rr.getD 4 0) = recEnc rs)
     (hk : (∃ o, k = .walk rs (ℓ + 1) o ∧ r = .inl o) ∨ (∃ e, k = .chosen rs ℓ e ∧ r = .inr e))
     (hpre : (D.tour root).pre (x, k) i = (D.routeBackAt root rs ℓ r x).map (x, .walk rs ℓ ·))
-    (hneed : 16 * (2 * D.sPre k + 1) + 1 + nRow rs ℓ ≤ nS)
+    (hneed : 16 * (2 * D.sPre k + 1) + 1 + nRoute rs ℓ ≤ nS)
     (hob : ∀ o, D.routeBackAt root rs ℓ r x = some o → o ≤ D.bnd root k)
     (hℓb : ℓ ≤ D.pk root B k) (hrsb : recEnc rs ≤ D.pk root B k) :
     P.Triple w W G nS (· = (g, rr)) (preRoute a B rE)
@@ -948,7 +951,7 @@ private theorem pre_walk_case {g rr : List ℕ} {x : σ} {rs : List Record} {ℓ
     (hz : D.Legal root Lb (x, .walk rs ℓ o)) (hr : Small 16 (D.szPre root B (.walk rs ℓ o)) rr)
     (hN : NodeRegs B (g.getD a.node 0) (D.sPre (.walk rs ℓ o)) rr)
     (h4 : rr.getD 4 0 = Nums.cons ℓ (Nums.cons o (recEnc rs)))
-    (hn : 16 * (2 * D.sPre (.walk rs ℓ o) + 1) + 1 + preNeed nRow (.walk rs ℓ o) 0 ≤ nS) :
+    (hn : 16 * (2 * D.sPre (.walk rs ℓ o) + 1) + 1 + preNeed nRow nRoute (.walk rs ℓ o) 0 ≤ nS) :
     P.Triple w W G nS (· = (g, rr)) (preWalk a B D.ports)
       (D.PrePost root Rb' a.node B g (x, .walk rs ℓ o) 0) := by
   have hg := hfit hR hz
@@ -1017,7 +1020,7 @@ private theorem pre_chosen_case {g rr : List ℕ} {x : σ} {rs : List Record} {�
     (hr : Small 16 (D.szPre root B (.chosen rs ℓ e)) rr)
     (hN : NodeRegs B (g.getD a.node 0) (D.sPre (.chosen rs ℓ e)) rr)
     (h4 : rr.getD 4 0 = Nums.cons ℓ (Nums.cons e (recEnc rs)))
-    (hn : 16 * (2 * D.sPre (.chosen rs ℓ e) + 1) + 1 + nRow rs ℓ ≤ nS) :
+    (hn : 16 * (2 * D.sPre (.chosen rs ℓ e) + 1) + 1 + nRoute rs ℓ ≤ nS) :
     P.Triple w W G nS (· = (g, rr)) (preChosen a B)
       (D.PrePost root Rb' a.node B g (x, .chosen rs ℓ e) 0) := by
   have hsP : D.sPre (.chosen rs ℓ e) = 2 * (Nat.size ℓ + Nat.size e) + Nat.size D.tokens + 8 :=
@@ -1072,7 +1075,7 @@ private theorem pre_done_case {g rr : List ℕ} {x : σ} {rs : List Record}
     (hR : EdgeR Rb' a.node (D.pk root B) g (x, .done rs)) (hz : D.Legal root Lb (x, .done rs))
     (hr : Small 16 (D.szPre root B (.done rs)) rr)
     (hN : NodeRegs B (g.getD a.node 0) (D.sPre (.done rs)) rr) (h4 : rr.getD 4 0 = recEnc rs)
-    (hn : 16 * (2 * D.sPre (.done rs) + 1) + 1 + preNeed nRow (.done rs) 0 ≤ nS) :
+    (hn : 16 * (2 * D.sPre (.done rs) + 1) + 1 + preNeed nRow nRoute (.done rs) 0 ≤ nS) :
     P.Triple w W G nS (· = (g, rr))
       (.seq (.assign 5 (.const 0)) (.seq (.assign 6 (.const 1)) (prePop a B 0)))
       (D.PrePost root Rb' a.node B g (x, .done rs) 0) := by
@@ -1100,7 +1103,7 @@ private theorem pre_pop_case {g rr : List ℕ} {x : σ} {rs : List Record} {ℓ 
     (hr : Small 16 (D.szPre root B (.pop rs ℓ n)) rr)
     (hN : NodeRegs B (g.getD a.node 0) (D.sPre (.pop rs ℓ n)) rr) (h0 : rr.getD 0 0 = i)
     (h4 : rr.getD 4 0 = Nums.cons ℓ (Nums.cons n (recEnc rs)))
-    (hn : 16 * (2 * D.sPre (.pop rs ℓ n) + 1) + 1 + preNeed nRow (.pop rs ℓ n) i ≤ nS) :
+    (hn : 16 * (2 * D.sPre (.pop rs ℓ n) + 1) + 1 + preNeed nRow nRoute (.pop rs ℓ n) i ≤ nS) :
     P.Triple w W G nS (· = (g, rr)) (prePopNode a B)
       (D.PrePost root Rb' a.node B g (x, .pop rs ℓ n) i) := by
   have hg := hfit hR hz
@@ -1169,7 +1172,7 @@ need that fit at its node, it ends as `PositionDescent.PrePost` says. -/
 theorem pre_triple {g : List ℕ} {z : σ × Node} {i : ℕ}
     (hR : EdgeR Rb' a.node (D.pk root B) g z) (hz : D.Legal root Lb z) (hi : i < nc z.2)
     (hW : 16 * (2 * D.szPre root B z.2 + 1) ≤ W)
-    (hn : 16 * (2 * D.sPre z.2 + 1) + 1 + preNeed nRow z.2 i ≤ nS) :
+    (hn : 16 * (2 * D.sPre z.2 + 1) + 1 + preNeed nRow nRoute z.2 i ≤ nS) :
     P.Triple w W G nS (· = (g, [i])) (preBody a B D.ports)
       (D.PrePost root Rb' a.node B g z i) := by
   obtain ⟨x, k⟩ := z
@@ -1245,7 +1248,7 @@ the last, and at the end of a row at group `0`. -/
 private theorem pre_data (hBud : D.Budgeted budget slack α) (hs0 : ∀ c, slack c 0 ≤ 1)
     (hs1 : ∀ c ℓ, slack c ℓ ≤ slack c (ℓ + 1)) (hs2 : ∀ c ℓ, slack c (ℓ + 1) ≤ 2 * slack c ℓ)
     {nRow : List Record → ℕ → ℕ} {k : Node} {i : ℕ} (hk : D.NodeLegal root k) (hi : i < nc k) :
-    ∃ rs c ℓ, D.row root rs = some c ∧ ℓ ≤ D.groups c ∧ preNeed nRow k i = nRow rs ℓ ∧
+    ∃ rs c ℓ, D.row root rs = some c ∧ ℓ ≤ D.groups c ∧ preNeed nRow nRow k i = nRow rs ℓ ∧
       k.preBits ≤ 2 * (α * slack c ℓ) + α ∧ budget c ≤ budget root := by
   cases k with
   | start j => simp [nc] at hi
@@ -1312,7 +1315,7 @@ theorem pre_need_le (hBud : D.Budgeted budget slack α) (hs0 : ∀ c, slack c 0 
     {nRow : List Record → ℕ → ℕ} {β A cR : ℕ} (hnRow : ∀ {rs c ℓ}, D.row root rs = some c →
       ℓ ≤ D.groups c → nRow rs ℓ + β * slack c ℓ ≤ A * budget c + cR)
     (hβ : 128 * α ≤ β) {k : Node} {i : ℕ} (hk : D.NodeLegal root k) (hi : i < nc k) :
-    16 * (2 * D.sPre k + 1) + 1 + preNeed nRow k i ≤
+    16 * (2 * D.sPre k + 1) + 1 + preNeed nRow nRow k i ≤
       A * budget root + cR + 64 * α + 32 * Nat.size D.tokens + 273 := by
   obtain ⟨rs, c, ℓ, hc, hℓ, hst, hbits, hMc⟩ := pre_data hBud hs0 hs1 hs2 (nRow := nRow) hk hi
   have hrow := hnRow hc hℓ

@@ -66,8 +66,9 @@ attribute [local simp] List.getD_cons_zero List.getD_cons_succ
 
 variable {D root}
 variable {S : Spec} {P : WithCalls} {w : List Bool} {W G : ℕ} {Lb : σ → Prop}
-  {Rb' : List ℕ → σ → Prop} {a : DescentIdx} {B : ℕ} {nRow : List Record → ℕ → ℕ} {nS : ℕ}
-  (hv : D.Valid root Lb) (hrow : D.RowHyp root S P w W G Lb Rb' a B nRow) (hB : 7 ≤ B)
+  {Rb' : List ℕ → σ → Prop} {a : DescentIdx} {B : ℕ} {nRow nRoute : List Record → ℕ → ℕ}
+  {nS : ℕ} (hv : D.Valid root Lb) (hrow : D.RowHyp root S P w W G Lb Rb' a B nRow nRoute)
+  (hB : 7 ≤ B)
   (hnth : PrimComputes P a.nth Nums.nth) (hdrop : PrimComputes P a.drop Nums.drop)
   (hcons : PrimComputes P a.cons Nums.cons) (hpair : PrimComputes P a.pair Nat.pair)
   (hRbw : ∀ {g x v}, Rb' g x → Rb' (write g a.node v) x)
@@ -134,7 +135,7 @@ chosen term. -/
 private theorem walk_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ o : ℕ}
     (hR : EdgeR Rb' a.node (D.pk root B) g (x, .walk rs ℓ o))
     (hz : D.Legal root Lb (x, .walk rs ℓ o)) (hW : 16 * (2 * D.sz root B (.walk rs ℓ o) + 1) ≤ W)
-    (hn : 16 * (2 * D.sCall (.walk rs ℓ o) + 1) + 1 + nRow rs ℓ ≤ nS)
+    (hn : 16 * (2 * D.sCall (.walk rs ℓ o) + 1) + 1 + nRoute rs ℓ ≤ nS)
     (hr : Small 16 (D.sz root B (.walk rs ℓ o)) r)
     (hN : NodeRegs B (g.getD a.node 0) (D.sCall (.walk rs ℓ o)) r)
     (h4 : r.getD 4 0 = Nums.cons ℓ (Nums.cons o (recEnc rs))) :
@@ -311,7 +312,8 @@ terminal test of its line, then the pop node of the record over the records behi
 private theorem close_case {g r : List ℕ} {x : σ} {rs : List Record} {rc : Record} {k : Node}
     (hk : k = .arrived rs rc ∨ k = .done (rc :: rs)) (hR : EdgeR Rb' a.node (D.pk root B) g (x, k))
     (hz : D.Legal root Lb (x, k)) (hW : 16 * (2 * D.sz root B k + 1) ≤ W)
-    (hn : 16 * (2 * D.sCall k + 1) + 1 + stepNeed nRow k ≤ nS) (hr : Small 16 (D.sz root B k) r)
+    (hn : 16 * (2 * D.sCall k + 1) + 1 + stepNeed nRow nRoute k ≤ nS)
+    (hr : Small 16 (D.sz root B k) r)
     (hN : NodeRegs B (g.getD a.node 0) (D.sCall k) r)
     (h4 : r.getD 4 0 = Nums.cons rc.code (Nums.cons rc.term (Nums.cons rc.token (recEnc rs)))) :
     P.Triple w W G nS (· = (g, r)) (readRecord a (closeStep a B))
@@ -320,7 +322,7 @@ private theorem close_case {g r : List ℕ} {x : σ} {rs : List Record} {rc : Re
   obtain ⟨hsC, hsz, hstepk, hneed, hbndk, hErs⟩ : D.sCall k = rc.bits + Nat.size D.tokens + 4 ∧
       D.sz root B k = Nat.size (D.pk root B k) + 16 * Nat.size (D.bnd root k) +
         4 * Nat.size B + 64 + rc.bits ∧
-      D.step root (x, k) = D.close root rs rc x ∧ stepNeed nRow k = nRow rs rc.code ∧
+      D.step root (x, k) = D.close root rs rc x ∧ stepNeed nRow nRoute k = nRow rs rc.code ∧
       D.bnd root k = D.tokens + D.bndAt root rs rc.code ∧ recEnc rs ≤ D.pk root B k := by
     have := drop_enc_le_pk (D := D) (root := root) hB (k := k)
       (by rcases hk with rfl | rfl <;> simp) 4
@@ -492,7 +494,7 @@ global registers, with local registers and a need that fit at its node, it ends 
 `PositionDescent.StepPost` says. -/
 theorem step_triple {g : List ℕ} {z : σ × Node} (hR : EdgeR Rb' a.node (D.pk root B) g z)
     (hz : D.Legal root Lb z) (hW : 16 * (2 * D.sz root B z.2 + 1) ≤ W)
-    (hn : 16 * (2 * D.sCall z.2 + 1) + 1 + stepNeed nRow z.2 ≤ nS) :
+    (hn : 16 * (2 * D.sCall z.2 + 1) + 1 + stepNeed nRow nRoute z.2 ≤ nS) :
     P.Triple w W G nS (· = (g, [])) (stepBody a B) (D.StepPost root Rb' a.node B g z) := by
   obtain ⟨x, k⟩ := z
   simp only at hW hn
