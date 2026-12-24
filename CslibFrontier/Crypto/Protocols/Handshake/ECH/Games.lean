@@ -22,10 +22,11 @@ counterexample theorems showing what breaks when critical RFC 9849 checks are om
 
 1. **SNI privacy / backend indistinguishability (`echSniPrivacyExperiment`):** active two-stage
    CCA game in which an on-path adversary queries a client-facing server's ECH trial-decryption
-   oracle (fixed to `echInfo = "tls ech\0" || ECHConfig`, RFC 9849 §7.1), chooses two candidate
-   padded `EncodedClientHelloInner` targets `(inner₀, inner₁)` plus authenticated outer header
-   `outerAAD`, receives `(enc*, ct*)` sealing `if bit then inner₁ else inner₀`, and continues
-   querying the trial-decryption oracle on all tuples except `(enc*, outerAAD, ct*)`.
+   oracle (bound to `echInfo = echInfoOf pk`, modeling `"tls ech\0" || ECHConfig(pk)`, RFC 9849
+   §§6.1, 7.1), chooses two candidate padded `EncodedClientHelloInner` targets `(inner₀, inner₁)`
+   plus authenticated outer header `outerAAD`, receives `(enc*, ct*)` sealing
+   `if bit then inner₁ else inner₀`, and continues querying the trial-decryption oracle on all
+   tuples except `(enc*, outerAAD, ct*)`.
 2. **GREASE indistinguishability (`echGreaseExperiment`):** real ECH outer payload `(enc, ct)`
    (RFC 9849 §6.1) versus GREASE ECH outer payload `(enc_grease, rand_payload)` (RFC 9849 §6.2.1)
    under an explicit `(inner, outerAAD)` admissibility predicate `valid` (required when
@@ -123,8 +124,8 @@ enc_structure encECHSniChoice : ECHSniChoice where
   inner₀ : encBits, inner₁ : encBits, outerAAD : encBits, state : encBits
 
 /-- Trial-decryption query `(enc, outerAAD, ct)` submitted to the ECH client-facing server oracle
-(the HPKE `info = "tls ech\0" || ECHConfig` is fixed by the server's `ECHConfig`, RFC 9849 §7.1).
--/
+(the HPKE `info = echInfoOf pk` models `"tls ech\0" || ECHConfig(pk)` bound to the server's
+generated public key `pk`, RFC 9849 §§6.1, 7.1). -/
 structure ECHSniQuery where
   /-- Encapsulated HPKE ephemeral key `enc`. -/
   enc : List Bool
@@ -151,8 +152,8 @@ structure ECHSniAdv where
 @[expose] def echEqualLengthValid (m₀ m₁ : List Bool) : Bool :=
   decide (m₀.length = m₁.length)
 
-/-- Word-level ECH client-facing server decryption on an unpacked `ECHSniQuery` under fixed
-`echInfo = "tls ech\0" || ECHConfig`. -/
+/-- Word-level ECH client-facing server decryption on an unpacked `ECHSniQuery` under server
+HPKE `info` string `echInfo` (instantiated as `echInfoOf pk` inside `echSniPrivacyExperiment`). -/
 @[expose] def echOpenFn
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
@@ -180,10 +181,11 @@ triple `(enc*, outerAAD*, ct*)`. -/
   else encSilentOption encBits (echOpenFn E ks aead echInfo sk q)
 
 /-- **ECH SNI privacy / backend indistinguishability experiment (RFC 9849 §§6.1, 7.1, 10.1):**
-samples `(pk, sk) ← E.keyGen`, runs Phase 1 of `A` against the server's ECH trial-decryption oracle
-under fixed `echInfo`, checks `validInner choice.inner₀ choice.inner₁`, seals the challenge inner
-`ClientHello` using single-shot Base-mode HPKE, and runs Phase 2 of `A` against the punctured
-trial-decryption oracle.
+samples `(pk, sk) ← E.keyGen`, computes `echInfo := echInfoOf pk` (binding `"tls ech\0" ||
+ECHConfig(pk)` to the generated public key), runs Phase 1 of `A` against the server's ECH
+trial-decryption oracle under `echInfo`, checks `validInner choice.inner₀ choice.inner₁`, seals
+the challenge inner `ClientHello` using single-shot Base-mode HPKE, and runs Phase 2 of `A`
+against the punctured trial-decryption oracle.
 
 Model boundaries: single-shot HPKE `SealBase` binds `choice.outerAAD` chosen prior to `E.encaps`
 (whereas RFC 9849 §6.1.1 includes `enc` inside the serialized `ClientHelloOuterAAD`); `ServerHello`
@@ -195,9 +197,10 @@ context and the Phase-2 exclusion tuple `(enc*, outerAAD*, ct*)`. -/
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (echInfo : List Bool) (validInner : List Bool → List Bool → Bool)
+    (echInfoOf : List Bool → List Bool) (validInner : List Bool → List Bool → Bool)
     (A : ECHSniAdv) (bit : Bool) : Experiment := do
   let keys ← E.keyGen
+  let echInfo := echInfoOf keys.1
   let choice ← (A.choose keys.1).run fun req =>
     pure (echPhase1Oracle E ks aead echInfo keys.2 req)
   if validInner choice.inner₀ choice.inner₁ then
@@ -240,9 +243,10 @@ inputs). -/
   decide (inner.length % 8 = 0 ∧ outerAAD.length % 8 = 0)
 
 /-- **GREASE ECH indistinguishability experiment (RFC 9849 §§6.2.1, 10.10.4):**
-checks `valid choice.inner choice.outerAAD` (returning `false` in both worlds when invalid); when
-admissible, world `grease = false` outputs a real HPKE-encrypted ECH `(enc, ct)` for
-`choice.inner`, and world `grease = true` outputs a GREASE ECH pair `(enc_grease, rand_payload)`
+samples `(pk, sk) ← E.keyGen` and checks `valid choice.inner choice.outerAAD` (returning `false` in
+both worlds when invalid); when admissible, world `grease = false` outputs a real HPKE-encrypted
+ECH `(enc, ct)` for `choice.inner` bound to `echInfoOf pk` (modeling `"tls ech\0" ||
+ECHConfig(pk)`), and world `grease = true` outputs a GREASE ECH pair `(enc_grease, rand_payload)`
 drawn from `sampleGreaseEnc` and `BitString.sampleList (ctLen choice.inner.length)`.
 
 Model boundaries: `choice.outerAAD` is chosen before `E.encaps` (unlike RFC 9849 §6.1.1, which
@@ -253,7 +257,7 @@ byte via `bitsToBytesISO` (`#18314`). -/
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (echInfo : List Bool) (sampleGreaseEnc : ProbComp (List Bool)) (ctLen : ℕ → ℕ)
+    (echInfoOf : List Bool → List Bool) (sampleGreaseEnc : ProbComp (List Bool)) (ctLen : ℕ → ℕ)
     (valid : List Bool → List Bool → Bool)
     (A : ECHGreaseAdv) (grease : Bool) : Experiment := do
   let keys ← E.keyGen
@@ -265,7 +269,7 @@ byte via `bitsToBytesISO` (`#18314`). -/
       A.guess choice.state encG payG
     else
       let encOut ← E.encaps keys.1
-      let kn := ks encOut.2 echInfo
+      let kn := ks encOut.2 (echInfoOf keys.1)
       let ct := aead.encrypt kn.1 choice.inner choice.outerAAD kn.2
       A.guess choice.state encOut.1 ct
   else
@@ -497,16 +501,16 @@ theorem missing_padding_sni_distinguisher
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (echInfo inner₀ inner₁ outerAAD : List Bool) (overhead : ℕ)
+    (echInfoOf : List Bool → List Bool) (inner₀ inner₁ outerAAD : List Bool) (overhead : ℕ)
     (hLen : ∀ k pt aad n, (aead.encrypt k pt aad n).length = pt.length + overhead)
     (hne : inner₀.length ≠ inner₁.length) :
     Experiment.advantage
-      (echSniPrivacyExperiment E ks aead echInfo (fun _ _ => true)
+      (echSniPrivacyExperiment E ks aead echInfoOf (fun _ _ => true)
         (unpaddedLengthDistinguisher inner₀ inner₁ outerAAD overhead) false)
-      (echSniPrivacyExperiment E ks aead echInfo (fun _ _ => true)
+      (echSniPrivacyExperiment E ks aead echInfoOf (fun _ _ => true)
         (unpaddedLengthDistinguisher inner₀ inner₁ outerAAD overhead) true) = 1 := by
   have heval (b : Bool) :
-      ProbComp.eval (echSniPrivacyExperiment E ks aead echInfo (fun _ _ => true)
+      ProbComp.eval (echSniPrivacyExperiment E ks aead echInfoOf (fun _ _ => true)
         (unpaddedLengthDistinguisher inner₀ inner₁ outerAAD overhead) b) = PMF.pure b := by
     cases b <;>
       simp only [echSniPrivacyExperiment, unpaddedLengthDistinguisher, ProbOracleComp.run_pure,

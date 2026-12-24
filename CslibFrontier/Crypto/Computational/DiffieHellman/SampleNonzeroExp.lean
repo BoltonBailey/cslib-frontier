@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Crypto.Computational.UnitSampling
-import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime.Init
 
@@ -97,42 +96,6 @@ theorem natCast_ne_zero_of_mem_sampleNonzeroExp (n : ℕ) (d : F.Desc)
   have hdvd : F.order d ∣ r := (ZMod.natCast_eq_zero_iff r (F.order d)).mp h0
   exact absurd (Nat.le_of_dvd (by omega) hdvd) (by omega)
 
-private theorem zmodPred_succ_ne_zero {q : ℕ} [Fact q.Prime] [NeZero (q - 1)] (t : ZMod (q - 1)) :
-    ((t.val + 1 : ℕ) : ZMod q) ≠ 0 := by
-  have hq : 2 ≤ q := (Fact.out : q.Prime).two_le
-  intro h0
-  have hdvd := (ZMod.natCast_eq_zero_iff (t.val + 1) q).mp h0
-  have hlt : t.val + 1 < q := by have := t.val_lt; omega
-  exact absurd (Nat.le_of_dvd (by omega) hdvd) (by omega)
-
-private theorem zmodPred_leftInv {q : ℕ} [Fact q.Prime] [NeZero (q - 1)] (t : ZMod (q - 1)) :
-    ((((Units.mk0 ((t.val + 1 : ℕ) : ZMod q) (zmodPred_succ_ne_zero t) : (ZMod q)ˣ) :
-        ZMod q).val - 1 : ℕ) : ZMod (q - 1)) = t := by
-  have hq : 2 ≤ q := (Fact.out : q.Prime).two_le
-  have hlt : t.val + 1 < q := by have := t.val_lt; omega
-  simp only [Units.val_mk0, ZMod.val_natCast, Nat.mod_eq_of_lt hlt, Nat.add_sub_cancel,
-    ZMod.natCast_zmod_val]
-
-private theorem zmodPred_rightInv {q : ℕ} [Fact q.Prime] [NeZero (q - 1)] (u : (ZMod q)ˣ) :
-    Units.mk0 ((((((u : ZMod q).val - 1 : ℕ) : ZMod (q - 1)).val + 1 : ℕ) : ZMod q))
-      (zmodPred_succ_ne_zero _) = u := by
-  have hq : 2 ≤ q := (Fact.out : q.Prime).two_le
-  have hu0 : (u : ZMod q).val ≠ 0 := fun h0 => u.ne_zero ((ZMod.val_eq_zero _).mp h0)
-  have hlt : (u : ZMod q).val < q := ZMod.val_lt _
-  have hpred : (u : ZMod q).val - 1 < q - 1 := by omega
-  apply Units.ext
-  simp only [Units.val_mk0, ZMod.val_natCast, Nat.mod_eq_of_lt hpred]
-  have hadd : (u : ZMod q).val - 1 + 1 = (u : ZMod q).val := by omega
-  rw [hadd, ZMod.natCast_zmod_val]
-
-/-- Bijection between `ZMod (q - 1)` and `(ZMod q)ˣ` for prime `q`, sending `t ↦ (t.val + 1)`. -/
-private def zmodPredEquivUnits (q : ℕ) [Fact q.Prime] [NeZero (q - 1)] :
-    ZMod (q - 1) ≃ (ZMod q)ˣ where
-  toFun t := Units.mk0 ((t.val + 1 : ℕ) : ZMod q) (zmodPred_succ_ne_zero t)
-  invFun u := (((u : ZMod q).val - 1 : ℕ) : ZMod (q - 1))
-  left_inv := zmodPred_leftInv
-  right_inv := zmodPred_rightInv
-
 /-- `sampleNonzeroExp` is within statistical distance `1 / 2 ^ n` of uniform units
 `(ZMod (F.order d))ˣ`. -/
 theorem closeTo_sampleNonzeroExp_units (n : ℕ) (d : F.Desc) :
@@ -143,43 +106,27 @@ theorem closeTo_sampleNonzeroExp_units (n : ℕ) (d : F.Desc) :
   have : NeZero (F.order d - 1) := ⟨by omega⟩
   have hmap :
       ((ProbComp.eval (F.sampleNonzeroExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))) =
-        ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat (F.order d)).length)
-          (F.order d - 1))).map (Nat.cast : ℕ → ZMod (F.order d - 1))).map
-            (fun t => ((zmodPredEquivUnits (F.order d) t : (ZMod (F.order d))ˣ) :
-              ZMod (F.order d))) := by
-    rw [sampleNonzeroExp, ProbComp.eval_map, PMF.map_comp, PMF.map_comp,
-      ← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
+        (ProbComp.eval (sampleUnitZMod (F.order d)
+          (n + (encNat (F.order d)).length))).map Units.val := by
+    rw [sampleNonzeroExp, sampleUnitZMod, ProbComp.eval_map, ProbComp.eval_map, PMF.map_comp,
+      PMF.map_comp, ← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
     refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
     simp only [ProbComp.sampleModNat, ProbComp.eval_map, PMF.mem_support_map_iff] at hr
     rcases hr with ⟨raw, _, rfl⟩
     have hlt : raw % (F.order d - 1) < F.order d - 1 := Nat.mod_lt raw (by omega)
-    simp only [Function.comp_apply, zmodPredEquivUnits, Equiv.coe_fn_mk, Units.val_mk0,
-      ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
-  have hunif :
-      (PMF.uniformOfFintype (ZMod (F.order d))ˣ).map Units.val =
-        (PMF.uniformOfFintype (ZMod (F.order d - 1))).map
-          (fun t => ((zmodPredEquivUnits (F.order d) t : (ZMod (F.order d))ˣ) :
-            ZMod (F.order d))) := by
-    rw [← PMF.uniformOfFintype_map_equiv (zmodPredEquivUnits (F.order d)), PMF.map_comp]; rfl
-  have hord_le : ((F.order d - 1 : ℕ) : ℝ) ≤ 2 ^ (encNat (F.order d)).length := by
-    have h1 : F.order d - 1 ≤ F.order d := Nat.sub_le _ _
-    have h2 : F.order d ≤ 2 ^ (encNat (F.order d)).length := by
-      simpa only [encNat_apply, ← Nat.size_eq_bits_len] using (Nat.lt_size_self (F.order d)).le
-    exact_mod_cast h1.trans h2
-  have hbase : CloseTo
-      ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat (F.order d)).length)
-        (F.order d - 1))).map (Nat.cast : ℕ → ZMod (F.order d - 1)))
-      (PMF.uniformOfFintype (ZMod (F.order d - 1))) (1 / 2 ^ n : ℝ≥0) := by
-    refine Game.closeTo_of_advantage_decide_le fun E => ?_
-    rw [← NNReal.coe_le_coe, Game.advantage_eq_nnDist, coe_nnDist, ← PMF.bind_pure_comp,
-      ← PMF.bind_pure_comp]
-    refine (PMF.dist_bind_le _ _ _).trans
-      ((ProbComp.dist_map_natCast_eval_sampleModNat_le _ _).trans ?_)
+    simp only [Function.comp_apply, val_zmodPredEquivUnits, ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
+  have hbound :
+      (((F.order d - 1 : ℕ) : ℝ≥0) / 2 ^ (n + (encNat (F.order d)).length)) ≤ 1 / 2 ^ n := by
     rw [Nat.add_comm n, pow_add, ← div_div]
-    simpa only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat] using
-      div_le_div_of_nonneg_right ((div_le_one (by positivity)).mpr hord_le) (by positivity)
-  rw [hmap, hunif]
-  exact hbase.map _
+    have hord_le : ((F.order d - 1 : ℕ) : ℝ≥0) ≤ 2 ^ (encNat (F.order d)).length := by
+      have h1 : F.order d - 1 ≤ F.order d := Nat.sub_le _ _
+      have h2 : F.order d ≤ 2 ^ (encNat (F.order d)).length := by
+        simpa only [encNat_apply, ← Nat.size_eq_bits_len] using (Nat.lt_size_self (F.order d)).le
+      exact_mod_cast h1.trans h2
+    exact div_le_div_of_nonneg_right ((div_le_one (by positivity)).mpr hord_le) (by positivity)
+  rw [hmap]
+  exact (((closeTo_uniform_sampleUnitZMod (F.order d)
+    (n + (encNat (F.order d)).length)).symm).map Units.val).mono (ENNReal.coe_le_coe.mpr hbound)
 
 /-- Replacing `sampleNonzeroExp n d` (cast to `ZMod (F.order d)`) by a uniform unit in
 `(ZMod (F.order d))ˣ` changes `Game.advantage` by at most `1 / 2 ^ n`. -/

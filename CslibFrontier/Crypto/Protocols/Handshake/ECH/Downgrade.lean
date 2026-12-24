@@ -90,8 +90,9 @@ Because of this key-in-transcript structure, we separate two regimes:
 * `echRejectDowngradeExperiment` omits `(enc, ct)`.
 * The downgrade games model only standalone `accept_confirmation` forgery (not `ech_required`,
   `retry_configs`, or TLS 1.3 `Finished`).
-* Instantiating `ks` with `HPKESuiteParams.toWordKeySchedule` passes `bitsToBytesISO echInfo`,
-  appending a `0x80` sentinel byte to byte-aligned `echHpkeInfo` (`#18314`).
+* Instantiating `ks` with `HPKESuiteParams.toWordKeySchedule` passes
+  `bitsToBytesISO (echInfoOf keys.1)`, appending a `0x80` sentinel byte to byte-aligned
+  `echHpkeInfo` (`#18314`).
 * The fixed-instance `*_fixedInstance` helpers on singleton `encUnit` or finite `K` certify only
   fixed-instance finite-time fair-coin realizability (a collapsed constant step bound), NOT uniform
   polynomial runtime in a security parameter (tracked in `#18408` / `#5293`; uniform `encUnary`
@@ -670,7 +671,7 @@ ciphertext; only standalone `accept_confirmation` forgery is modeled (not `ech_r
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (echInfo : List Bool)
+    (echInfoOf : List Bool → List Bool)
     (S : ECHAcceptConfScheme R Inner SHPre K D Tag)
     (encodeInnerBits : R → Inner → List Bool)
     (M : ECHFullDowngradeMitm Inner SHPre Tag St₂) : Experiment := do
@@ -678,7 +679,7 @@ ciphertext; only standalone `accept_confirmation` forgery is modeled (not `ech_r
   let r ← $ᵗ R
   let (inner, outerAAD, st₁) ← M.phase1 keys.1
   let encOut ← E.encaps keys.1
-  let kn := ks encOut.2 echInfo
+  let kn := ks encOut.2 (echInfoOf keys.1)
   let ct := aead.encrypt kn.1 (encodeInnerBits r inner) outerAAD kn.2
   let (shPreS, st₂) ← M.phase2 st₁ encOut.1 ct
   let shS := S.backendConfirm r inner shPreS
@@ -691,7 +692,7 @@ Uses total `Decoder`s for `R` and `Inner` to pack `(r, inner, st₁)` into `HPKE
 @[expose] noncomputable def echFullDowngradeToHpkeAdv {R Inner SHPre K D Tag St₂ : Type}
     [Fintype R] [Nonempty R] [DecidableEq SHPre] [DecidableEq Tag]
     {encR : R ↪ List Bool} {encInner : Inner ↪ List Bool}
-    (echInfo : List Bool)
+    (echInfoOf : List Bool → List Bool)
     (S : ECHAcceptConfScheme R Inner SHPre K D Tag)
     (encodeInnerBits : R → Inner → List Bool)
     (decR : Decoder encR) (decInner : Decoder encInner)
@@ -704,7 +705,7 @@ Uses total `Decoder`s for `R` and `Inner` to pack `(r, inner, st₁)` into `HPKE
     return {
       msg₀ := encodeInnerBits r inner
       msg₁ := encodeInnerBits rDummy inner
-      info := echInfo
+      info := echInfoOf pk
       aad := outerAAD
       state := st
     }
@@ -723,14 +724,14 @@ and `M.phase1`–`M.phase2` into `phase1` of an `ECHDowngradeMitm`. -/
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (echInfo : List Bool) (encodeInnerBits : R → Inner → List Bool)
+    (echInfoOf : List Bool → List Bool) (encodeInnerBits : R → Inner → List Bool)
     (M : ECHFullDowngradeMitm Inner SHPre Tag St₂) : ECHDowngradeMitm Inner SHPre Tag St₂ where
   phase1 := do
     let keys ← E.keyGen
     let rDummy ← $ᵗ R
     let (inner, outerAAD, st₁) ← M.phase1 keys.1
     let encOut ← E.encaps keys.1
-    let kn := ks encOut.2 echInfo
+    let kn := ks encOut.2 (echInfoOf keys.1)
     let ct := aead.encrypt kn.1 (encodeInnerBits rDummy inner) outerAAD kn.2
     let (shPreS, st₂) ← M.phase2 st₁ encOut.1 ct
     return (inner, shPreS, st₂)
@@ -740,11 +741,11 @@ and `M.phase1`–`M.phase2` into `phase1` of an `ECHDowngradeMitm`. -/
 theorem isQueryBounded_echFullDowngradeToHpkeAdv_choose {R Inner SHPre K D Tag St₂ : Type}
     [Fintype R] [Nonempty R] [DecidableEq SHPre] [DecidableEq Tag]
     {encR : R ↪ List Bool} {encInner : Inner ↪ List Bool}
-    (echInfo : List Bool) (S : ECHAcceptConfScheme R Inner SHPre K D Tag)
+    (echInfoOf : List Bool → List Bool) (S : ECHAcceptConfScheme R Inner SHPre K D Tag)
     (encodeInnerBits : R → Inner → List Bool)
     (decR : Decoder encR) (decInner : Decoder encInner)
     (M : ECHFullDowngradeMitm Inner SHPre Tag St₂) (pk : List Bool) :
-    ((echFullDowngradeToHpkeAdv echInfo S encodeInnerBits decR decInner M).choose
+    ((echFullDowngradeToHpkeAdv echInfoOf S encodeInnerBits decR decInner M).choose
       pk).IsQueryBounded 0 := by
   dsimp only [echFullDowngradeToHpkeAdv]
   exact (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
@@ -755,11 +756,11 @@ theorem isQueryBounded_echFullDowngradeToHpkeAdv_choose {R Inner SHPre K D Tag S
 theorem isQueryBounded_echFullDowngradeToHpkeAdv_guess {R Inner SHPre K D Tag St₂ : Type}
     [Fintype R] [Nonempty R] [DecidableEq SHPre] [DecidableEq Tag]
     {encR : R ↪ List Bool} {encInner : Inner ↪ List Bool}
-    (echInfo : List Bool) (S : ECHAcceptConfScheme R Inner SHPre K D Tag)
+    (echInfoOf : List Bool → List Bool) (S : ECHAcceptConfScheme R Inner SHPre K D Tag)
     (encodeInnerBits : R → Inner → List Bool)
     (decR : Decoder encR) (decInner : Decoder encInner)
     (M : ECHFullDowngradeMitm Inner SHPre Tag St₂) (st enc ct : List Bool) :
-    ((echFullDowngradeToHpkeAdv echInfo S encodeInnerBits decR decInner M).guess
+    ((echFullDowngradeToHpkeAdv echInfoOf S encodeInnerBits decR decInner M).guess
       st enc ct).IsQueryBounded 0 := by
   dsimp only [echFullDowngradeToHpkeAdv]
   exact (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
@@ -771,21 +772,21 @@ private theorem succProb_echFullDowngrade_le_add_hpke {R Inner SHPre K D Tag St�
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (echInfo : List Bool) (S : ECHAcceptConfScheme R Inner SHPre K D Tag)
+    (echInfoOf : List Bool → List Bool) (S : ECHAcceptConfScheme R Inner SHPre K D Tag)
     (encodeInnerBits : R → Inner → List Bool)
     (hLen : ∀ r₁ r₂ inner, (encodeInnerBits r₁ inner).length = (encodeInnerBits r₂ inner).length)
     (decR : Decoder encR) (decInner : Decoder encInner)
     (M : ECHFullDowngradeMitm Inner SHPre Tag St₂) :
     Experiment.succProbability
-        (echFullDowngradeExperiment E ks aead echInfo S encodeInnerBits M) ≤
+        (echFullDowngradeExperiment E ks aead echInfoOf S encodeInnerBits M) ≤
       Experiment.succProbability
           (echDowngradeExperiment S
-            (echFullDowngradeToMitm E ks aead echInfo encodeInnerBits M)) +
+            (echFullDowngradeToMitm E ks aead echInfoOf encodeInnerBits M)) +
       Experiment.advantage
         (hpkeBaseIndCca2Experiment E ks aead echEqualLengthValid
-          (echFullDowngradeToHpkeAdv echInfo S encodeInnerBits decR decInner M) false)
+          (echFullDowngradeToHpkeAdv echInfoOf S encodeInnerBits decR decInner M) false)
         (hpkeBaseIndCca2Experiment E ks aead echEqualLengthValid
-          (echFullDowngradeToHpkeAdv echInfo S encodeInnerBits decR decInner M) true) := by
+          (echFullDowngradeToHpkeAdv echInfoOf S encodeInnerBits decR decInner M) true) := by
   game_trans
   refine le_of_eq (congrArg₂ Game.advantage ?_ ?_)
   · symm
@@ -819,22 +820,22 @@ theorem ech_fullDowngrade_adv_le {R Inner SHPre K D Tag St₂ : Type}
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (echInfo : List Bool) (S : ECHAcceptConfScheme R Inner SHPre K D Tag)
+    (echInfoOf : List Bool → List Bool) (S : ECHAcceptConfScheme R Inner SHPre K D Tag)
     (encodeInnerBits : R → Inner → List Bool)
     (hLen : ∀ r₁ r₂ inner, (encodeInnerBits r₁ inner).length = (encodeInnerBits r₂ inner).length)
     (decR : Decoder encR) (decInner : Decoder encInner)
     (M : ECHFullDowngradeMitm Inner SHPre Tag St₂) :
-    let B := echFullDowngradeToHpkeAdv echInfo S encodeInnerBits decR decInner M
-    let M' := echFullDowngradeToMitm E ks aead echInfo encodeInnerBits M
+    let B := echFullDowngradeToHpkeAdv echInfoOf S encodeInnerBits decR decInner M
+    let M' := echFullDowngradeToMitm E ks aead echInfoOf encodeInnerBits M
     Experiment.succProbability
-        (echFullDowngradeExperiment E ks aead echInfo S encodeInnerBits M) ≤
+        (echFullDowngradeExperiment E ks aead echInfoOf S encodeInnerBits M) ≤
       Experiment.advantage
           (hpkeBaseIndCca2Experiment E ks aead echEqualLengthValid B false)
           (hpkeBaseIndCca2Experiment E ks aead echEqualLengthValid B true) +
       PRF.advantage S.confirmPRF (echDowngradeToConfirmPRF M') +
       (Fintype.card Tag : ℝ≥0)⁻¹ := by
   intro B M'
-  refine ((succProb_echFullDowngrade_le_add_hpke E ks aead echInfo S encodeInnerBits hLen
+  refine ((succProb_echFullDowngrade_le_add_hpke E ks aead echInfoOf S encodeInnerBits hLen
     decR decInner M).trans (add_le_add (ech_downgrade_confirmPRF_adv_le S M') le_rfl)).trans_eq
     (by ring)
 
@@ -851,7 +852,7 @@ theorem ech_fullDowngrade_hpke_adv_le {R Inner SHPre K D Tag St₂ : Type}
     (sampleSS : ProbComp (List Bool)) (sampleKN : ProbComp (List Bool × List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (echInfo : List Bool) (S : ECHAcceptConfScheme R Inner SHPre K D Tag)
+    (echInfoOf : List Bool → List Bool) (S : ECHAcceptConfScheme R Inner SHPre K D Tag)
     (encodeInnerBits : R → Inner → List Bool)
     (hLen : ∀ r₁ r₂ inner, (encodeInnerBits r₁ inner).length = (encodeInnerBits r₂ inner).length)
     {ssLen knCap pad : ℕ}
@@ -862,10 +863,10 @@ theorem ech_fullDowngrade_hpke_adv_le {R Inner SHPre K D Tag St₂ : Type}
     (hPtLen : ∀ k ct aad n m, aead.decrypt k ct aad n = some m → m.length ≤ ct.length + pad)
     (decR : Decoder encR) (decInner : Decoder encInner)
     (M : ECHFullDowngradeMitm Inner SHPre Tag St₂) :
-    let B := echFullDowngradeToHpkeAdv echInfo S encodeInnerBits decR decInner M
-    let M' := echFullDowngradeToMitm E ks aead echInfo encodeInnerBits M
+    let B := echFullDowngradeToHpkeAdv echInfoOf S encodeInnerBits decR decInner M
+    let M' := echFullDowngradeToMitm E ks aead echInfoOf encodeInnerBits M
     Experiment.succProbability
-        (echFullDowngradeExperiment E ks aead echInfo S encodeInnerBits M) ≤
+        (echFullDowngradeExperiment E ks aead echInfoOf S encodeInnerBits M) ≤
       2 * Experiment.advantage
           (kemIndCcaExperiment E sampleSS
             (hpkeBaseKemRed ks aead echEqualLengthValid ssLen B) false)
@@ -886,12 +887,12 @@ theorem ech_fullDowngrade_hpke_adv_le {R Inner SHPre K D Tag St₂ : Type}
   intro B M'
   have hHpke := hpkeBase_indCca2_adv_le (γ := 1) E hCorr sampleSS sampleKN ks aead
     echEqualLengthValid B
-    (isQueryBounded_echFullDowngradeToHpkeAdv_choose echInfo S encodeInnerBits decR decInner M)
+    (isQueryBounded_echFullDowngradeToHpkeAdv_choose echInfoOf S encodeInnerBits decR decInner M)
     (fun _ _ _ => ENNReal.toReal_le_of_le_ofReal zero_le_one
       (by simpa only [NNReal.coe_one, ENNReal.ofReal_one] using PMF.coe_le_one _ true))
     hSSLen hKnCap hKnSupp hPtLen
   simp only [Nat.cast_zero, mul_zero, zero_mul, add_zero] at hHpke
-  exact (ech_fullDowngrade_adv_le E ks aead echInfo S encodeInnerBits hLen decR decInner M).trans
+  exact (ech_fullDowngrade_adv_le E ks aead echInfoOf S encodeInnerBits hLen decR decInner M).trans
     (add_le_add (add_le_add hHpke le_rfl) le_rfl)
 
 /-- **Decoupled-transcript fixed-instance HPKE + modular `accept_confirmation` reduction lemma
@@ -907,16 +908,16 @@ theorem ech_fullDowngrade_modular_adv_le_of_decoupled {R Inner SHPre K D Tag St�
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (echInfo : List Bool) (S : ECHAcceptConfScheme R Inner SHPre K D Tag) (r₀ : R)
+    (echInfoOf : List Bool → List Bool) (S : ECHAcceptConfScheme R Inner SHPre K D Tag) (r₀ : R)
     (hDecoupled : ∀ r₁ r₂ inner, S.encodeInner r₁ inner = S.encodeInner r₂ inner)
     (encodeInnerBits : R → Inner → List Bool)
     (hLen : ∀ r₁ r₂ inner, (encodeInnerBits r₁ inner).length = (encodeInnerBits r₂ inner).length)
     (decR : Decoder encR) (decInner : Decoder encInner)
     (M : ECHFullDowngradeMitm Inner SHPre Tag St₂) :
-    let B := echFullDowngradeToHpkeAdv echInfo S encodeInnerBits decR decInner M
-    let M' := echFullDowngradeToMitm E ks aead echInfo encodeInnerBits M
+    let B := echFullDowngradeToHpkeAdv echInfoOf S encodeInnerBits decR decInner M
+    let M' := echFullDowngradeToMitm E ks aead echInfoOf encodeInnerBits M
     Experiment.succProbability
-        (echFullDowngradeExperiment E ks aead echInfo S encodeInnerBits M) ≤
+        (echFullDowngradeExperiment E ks aead echInfoOf S encodeInnerBits M) ≤
       Experiment.advantage
           (hpkeBaseIndCca2Experiment E ks aead echEqualLengthValid B false)
           (hpkeBaseIndCca2Experiment E ks aead echEqualLengthValid B true) +
@@ -927,7 +928,7 @@ theorem ech_fullDowngrade_modular_adv_le_of_decoupled {R Inner SHPre K D Tag St�
       PRF.advantage S.expandConf (echDowngradeToExpandPRF S r₀ M') +
       (Fintype.card Tag : ℝ≥0)⁻¹ := by
   intro B M'
-  refine ((succProb_echFullDowngrade_le_add_hpke E ks aead echInfo S encodeInnerBits hLen
+  refine ((succProb_echFullDowngrade_le_add_hpke E ks aead echInfoOf S encodeInnerBits hLen
     decR decInner M).trans
     (add_le_add (ech_downgrade_modular_adv_le_of_decoupled S r₀ hDecoupled M') le_rfl)).trans_eq
     (by ring)
@@ -1125,14 +1126,16 @@ theorem isOraclePPTOn_echRejectToExpandPRF_fixedInstance [DecidableEq Tag] (r₀
 /-- Dynamic-input oracle-PPT helper for `echFullDowngradeToHpkeAdv.choose` (bounds runtime
 polynomially in the bit-string public key `pk` while holding fixed scheme parameters constant). -/
 theorem isOraclePPTOn_echFullDowngradeToHpkeAdv_choose [DecidableEq SHPre] [DecidableEq Tag]
-    (echInfo : List Bool) (encodeInnerBits : R → Inner → List Bool)
+    (echInfoOf : List Bool → List Bool)
+    (hEchInfo : ComputableInPolyTime echInfoOf encBits encBits)
+    (encodeInnerBits : R → Inner → List Bool)
     (hEncInnerBits : ComputableInPolyTime (fun (r, i) => encodeInnerBits r i)
       (encProd ctx.encR ctx.encInner) encBits)
     (decR : Decoder ctx.encR) (decInner : Decoder ctx.encInner)
     (M : ECHFullDowngradeMitm Inner SHPre Tag St₂)
     (hP1 : IsPPTOn encBits (encProd ctx.encInner (encProd encBits encBits)) M.phase1) :
     IsOraclePPTOn encBits encHPKEBaseChoice
-      (echFullDowngradeToHpkeAdv echInfo S encodeInnerBits decR decInner M).choose := by
+      (echFullDowngradeToHpkeAdv echInfoOf S encodeInnerBits decR decInner M).choose := by
   have := ctx.hUnifR
   unfold echFullDowngradeToHpkeAdv
   realize_ppt
@@ -1141,7 +1144,7 @@ theorem isOraclePPTOn_echFullDowngradeToHpkeAdv_choose [DecidableEq SHPre] [Deci
 polynomially in `(st, enc, ct)` while holding fixed scheme parameters constant). -/
 theorem isOraclePPTOn_echFullDowngradeToHpkeAdv_guess [DecidableEq SHPre] [DecidableEq Tag]
     {encSt₂ : St₂ ↪ List Bool}
-    (echInfo : List Bool) (encodeInnerBits : R → Inner → List Bool)
+    (echInfoOf : List Bool → List Bool) (encodeInnerBits : R → Inner → List Bool)
     (decR : Decoder ctx.encR) (decInner : Decoder ctx.encInner)
     (M : ECHFullDowngradeMitm Inner SHPre Tag St₂)
     (hP2 : IsPPTOn encTripleBits
@@ -1150,7 +1153,8 @@ theorem isOraclePPTOn_echFullDowngradeToHpkeAdv_guess [DecidableEq SHPre] [Decid
       (encECHServerHello ctx.encSHPre ctx.encTag) (fun (st₂, sh) => M.phase3 st₂ sh)) :
     IsOraclePPTOn encTripleBits encBool
       (fun (st, enc, ct) =>
-        (echFullDowngradeToHpkeAdv echInfo S encodeInnerBits decR decInner M).guess st enc ct) := by
+        (echFullDowngradeToHpkeAdv echInfoOf S encodeInnerBits decR decInner M).guess
+          st enc ct) := by
   have := ctx.hExtract
   have := ctx.hExpandConf
   have := ctx.hTranscriptHash
@@ -1165,7 +1169,9 @@ theorem isPPTOn_echFullDowngradeToMitm_phase1_fixedInstance {encSt₂ : St₂ �
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (echInfo : List Bool) (encodeInnerBits : R → Inner → List Bool)
+    (echInfoOf : List Bool → List Bool)
+    (hEchInfo : ComputableInPolyTime echInfoOf encBits encBits)
+    (encodeInnerBits : R → Inner → List Bool)
     (hKeyGen : IsPPTOn encUnit (encProd encBits encBits) (fun _ => E.keyGen))
     (hEncaps : IsPPTOn encBits (encProd encBits encBits) E.encaps)
     (hKs : ComputableInPolyTime (fun (ss, info) => ks ss info)
@@ -1181,7 +1187,7 @@ theorem isPPTOn_echFullDowngradeToMitm_phase1_fixedInstance {encSt₂ : St₂ �
     (hP2 : IsPPTOn encTripleBits
       (encProd ctx.encSHPre encSt₂) (fun (st₁, enc, ct) => M.phase2 st₁ enc ct)) :
     IsPPTOn encUnit (encECHPhase1Out ctx.encInner ctx.encSHPre encSt₂)
-      (fun _ => (echFullDowngradeToMitm E ks aead echInfo encodeInnerBits M).phase1) := by
+      (fun _ => (echFullDowngradeToMitm E ks aead echInfoOf encodeInnerBits M).phase1) := by
   have := ctx.hUnifR
   unfold echFullDowngradeToMitm
   realize_ppt
