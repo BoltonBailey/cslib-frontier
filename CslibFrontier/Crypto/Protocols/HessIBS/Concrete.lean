@@ -11,18 +11,15 @@ public import CslibFrontier.Crypto.Protocols.HessIBS
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
-import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Algebra.Field.ZMod
 
 /-!
-# Concrete security bounds and nonce-reuse attack for Hess IBS
+# Concrete commitment uniformity and forgery attacks for Hess IBS
 
-This module packages the finite-`PMF` commitment uniformity and nonce-reuse key extraction of
-`CslibFrontier.Crypto.Protocols.HessIBS` in the concrete `Cslib.Crypto.Game.IndistinguishableWithin`
-and `Cslib.Crypto.Game.SuccWithin` interface.
+This module packages the finite-`PMF` commitment uniformity, unbounded `0`-query discrete-log
+forgery, and `2`-query nonce-reuse key extraction of `CslibFrontier.Crypto.Protocols.HessIBS` in
+the concrete `Cslib.Crypto.Game.IndistinguishableWithin` and `Cslib.Crypto.Game.SuccWithin`
+interface.
 
 ## Main definitions
 
@@ -31,11 +28,14 @@ and `Cslib.Crypto.Game.SuccWithin` interface.
   `Cslib.Crypto.Protocols.HessIBS.hessCommitOracleRealGame`,
   `Cslib.Crypto.Protocols.HessIBS.hessCommitOracleSimGame`: adaptive commitment-oracle uniformity
   experiments.
-* `Cslib.Crypto.Protocols.HessIBS.hessFixedNonceForgeGame`: adaptive fixed-nonce signing forgery
-  experiment sampling a uniform master secret `s ← ZMod q` and session nonce `k ← ZMod q` while
-  logging signing queries to enforce target freshness.
-* `Cslib.Crypto.Protocols.HessIBS.hessNonceReuseForger`: explicit `2`-query nonce-reuse key
-  recovery and universal forger.
+* `Cslib.Crypto.Protocols.HessIBS.hessFixedNonceForgeGame`: public-key adaptive fixed-nonce
+  signing forgery experiment sampling a uniform master secret `s ← ZMod q` and session nonce
+  `k ← ZMod q`, exposing `P.mpk s` to the adversary, and logging signing queries to enforce target
+  freshness.
+* `Cslib.Crypto.Protocols.HessIBS.hessDlogForger`: explicit `0`-query unbounded discrete-log
+  forger recovering a matching master secret scalar from `mpk`.
+* `Cslib.Crypto.Protocols.HessIBS.hessNonceReuseForger`: explicit `2`-query `mpk`-independent
+  nonce-reuse key recovery and universal forger.
 
 ## Main results
 
@@ -43,15 +43,16 @@ and `Cslib.Crypto.Game.SuccWithin` interface.
   `Cslib.Crypto.Protocols.HessIBS.hessCommitOracle_indistinguishableWithin`: exact (`ε = 0`)
   indistinguishability across arbitrary adaptive queries to `P.commit` vs uniform `GT` over any
   `(Resource, Within)`.
-* `Cslib.Crypto.Protocols.HessIBS.succProbability_hessFixedNonceForgeGame_le_of_isQueryBounded_zero`
-  and `Cslib.Crypto.Protocols.HessIBS.hessFixedNonceForge_succWithin_zero`: `0`-query concrete
-  unforgeability (`c / q` bound) when `P.mpk s` is hidden, `P.pair qid P.g₂ ≠ 0`, and `H target` is
-  non-zero with bounded fiber size `c`.
+* `Cslib.Crypto.Protocols.HessIBS.hessFixedNonceForgeGame_dlogForger_eq_pure_true`,
+  `Cslib.Crypto.Protocols.HessIBS.not_hessFixedNonceForge_succWithin_queryOnly`: `0`-query
+  unbounded discrete-log forgery with probability `1` once `P.mpk s` is public, refuting
+  query-only `Game.SuccWithin` unforgeability at every query budget `qBound` (including `0`).
 * `Cslib.Crypto.Protocols.HessIBS.isQueryBounded_hessNonceReuseForger`,
   `Cslib.Crypto.Protocols.HessIBS.queriesSatisfy_hessNonceReuseForger`,
   `Cslib.Crypto.Protocols.HessIBS.hessFixedNonceForgeGame_forger_eq_pure_true`,
-  `Cslib.Crypto.Protocols.HessIBS.not_hessFixedNonceForge_succWithin`: `2`-query fresh-message
-  forgery with probability `1` over uniform `(s, k)`.
+  `Cslib.Crypto.Protocols.HessIBS.not_hessFixedNonceForge_succWithin`: `2`-query
+  `mpk`-independent fresh-message forgery with probability `1` over uniform `(s, k)`, refuting
+  `Game.SuccWithin` over any adversary class admitting `fun _ => hessNonceReuseForger ...`.
 -/
 
 public section
@@ -124,118 +125,93 @@ theorem hessCommitOracle_indistinguishableWithin {q : ℕ} [Fact q.Prime] {G₁ 
   rw [hessCommitOracleRealGame_eq_sim P hcard hgen adv n]
   simp
 
-/-! ### Two-query adaptive nonce-reuse universal forgery attack -/
+/-! ### Public-key fixed-nonce forgery game and attacks -/
 
-/-- Adaptive fixed-nonce signing forgery game with hidden master public key: samples a uniform
-master secret `s ← ZMod q` and a uniform session nonce `k ← ZMod q`, answers every signing query
-`m` under identity key `s • qid` reusing that fixed nonce `k`, and accepts iff `target` was never
-queried and the output signature verifies on `target` under `P.mpk s`. -/
+/-- Public-key adaptive fixed-nonce signing forgery game: samples a uniform master secret
+`s ← ZMod q` and uniform session nonce `k ← ZMod q`, passes the master public key `P.mpk s` to
+`adv`, answers every signing query `m` under identity key `s • qid` reusing that fixed nonce `k`,
+and accepts iff `target` was never queried and the output signature verifies on `target` under
+`P.mpk s`. -/
 @[expose] noncomputable def hessFixedNonceForgeGame {q : ℕ} [NeZero q] {G₁ G₂ GT M : Type}
     [AddCommGroup G₁] [Module (ZMod q) G₁]
     [AddCommGroup G₂] [Module (ZMod q) G₂]
     [AddCommGroup GT] [Module (ZMod q) GT] [DecidableEq M]
     (P : Params q G₁ G₂ GT) (H : M → GT → ZMod q)
     (qid : G₁) (target : M)
-    (adv : ProbOracleComp (fun _ : M => Signature G₁ q) (Signature G₁ q)) (_n : ℕ) : Game :=
+    (adv : G₂ → ProbOracleComp (fun _ : M => Signature G₁ q) (Signature G₁ q)) (_n : ℕ) : Game :=
   ProbComp.eval do
     let s ← ProbComp.uniform (ZMod q)
     let k ← ProbComp.uniform (ZMod q)
-    let (sig, log) ← adv.runLog fun m => pure (P.sign H (s • qid) m k)
+    let (sig, log) ← (adv (P.mpk s)).runLog fun m => pure (P.sign H (s • qid) m k)
     return decide ((∀ p ∈ log, p.1 ≠ target) ∧ P.Verify H (P.mpk s) qid target sig)
 
-private theorem succProbability_verify_uniform_le {q : ℕ} [Fact q.Prime] {G₁ G₂ GT M : Type}
+/-- Unbounded `0`-query discrete-log forger: given `mpk : G₂`, scans `ZMod q` for a scalar `s'`
+satisfying `P.mpk s' = mpk` and signs `target` under `s' • qid` using scalar `k₃`. -/
+@[expose] def hessDlogForger {q : ℕ} {G₁ G₂ GT M : Type}
     [AddCommGroup G₁] [Module (ZMod q) G₁]
     [AddCommGroup G₂] [Module (ZMod q) G₂]
-    [AddCommGroup GT] [Module (ZMod q) GT] [Fintype GT]
-    (P : Params q G₁ G₂ GT) (H : M → GT → ZMod q) (qid : G₁) (target : M)
-    (hqid : P.pair qid P.g₂ ≠ 0) (hH0 : ∀ r : GT, H target r ≠ 0) {c : ℕ} (sig : Signature G₁ q)
-    (hfib : sig.v ≠ 0 → (Finset.univ.filter fun r : GT => H target r = sig.v).card ≤ c) :
-    Game.succProbability
-      ((PMF.uniformOfFintype (ZMod q)).map fun s =>
-        decide (P.Verify H (P.mpk s) qid target sig)) ≤ (c : ℝ≥0) / q := by
-  by_cases hv : sig.v = 0
-  · have hfalse : (fun s : ZMod q => decide (P.Verify H (P.mpk s) qid target sig)) =
-        Function.const _ false := by
-      ext s
-      simp only [Function.const_apply, Params.Verify, hv, decide_eq_false_iff_not]
-      exact (hH0 _).symm
-    rw [hfalse, PMF.map_const, Game.succProbability_pure_false]
-    exact zero_le
-  · let g' : GT := -(sig.v • P.pair qid P.g₂)
-    have hg' : g' ≠ 0 := neg_ne_zero.mpr (smul_ne_zero hv hqid)
-    let f : ZMod q → GT := fun s => P.pair sig.u P.g₂ + s • g'
-    have hq0 : (q : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : q.Prime).ne_zero
-    rw [Game.succProbability_map_le_iff_toOuterMeasure_le, PMF.toOuterMeasure_uniformOfFintype,
-      ZMod.card, ENNReal.coe_div hq0, ENNReal.coe_natCast, ENNReal.coe_natCast, div_eq_mul_inv]
-    refine mul_le_mul_of_nonneg_right (Nat.cast_le.mpr ((Finset.card_le_card_of_injOn f
-      (fun s hs => ?_)
-      (fun _ _ _ _ h => smul_left_injective (ZMod q) hg' (add_left_cancel h))).trans (hfib hv)))
-      zero_le
-    simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq,
-      decide_eq_true_eq] at hs ⊢
-    dsimp only [Params.Verify, Params.mpk, f, g'] at hs ⊢
-    rw [map_smul, smul_smul, mul_comm, ← smul_smul] at hs
-    rw [smul_neg, ← sub_eq_add_neg]
-    exact hs.symm
+    [AddCommGroup GT] [Module (ZMod q) GT] [DecidableEq G₂]
+    (P : Params q G₁ G₂ GT) (H : M → GT → ZMod q)
+    (qid : G₁) (target : M) (k₃ : ZMod q) (mpk : G₂) :
+    ProbOracleComp (fun _ : M => Signature G₁ q) (Signature G₁ q) :=
+  let s' : ZMod q :=
+    match (List.finRange q).find? fun i => decide (P.mpk (i.val : ZMod q) = mpk) with
+    | some i => (i.val : ZMod q)
+    | none => 0
+  pure (P.sign H (s' • qid) target k₃)
 
-/-- Any `0`-query adversary in `hessFixedNonceForgeGame` succeeds with probability at most `c / q`
-when `P.pair qid P.g₂ ≠ 0`, `H target` is never zero, and every non-zero challenge output by `adv`
-has at most `c` preimages under `H target` (in particular `c = 1` gives `≤ 1 / q` on
-single-preimage challenges). -/
-theorem succProbability_hessFixedNonceForgeGame_le_of_isQueryBounded_zero
-    {q : ℕ} [Fact q.Prime] {G₁ G₂ GT M : Type}
+/-- On any modulus `q ≠ 0`, `hessDlogForger` recovers a scalar matching `P.mpk s` in `0` queries
+and wins `hessFixedNonceForgeGame` with exact probability `1`. -/
+theorem hessFixedNonceForgeGame_dlogForger_eq_pure_true {q : ℕ} [NeZero q] {G₁ G₂ GT M : Type}
     [AddCommGroup G₁] [Module (ZMod q) G₁]
     [AddCommGroup G₂] [Module (ZMod q) G₂]
-    [AddCommGroup GT] [Module (ZMod q) GT] [Fintype GT] [DecidableEq M]
-    (P : Params q G₁ G₂ GT) (H : M → GT → ZMod q) (qid : G₁) (target : M)
-    (hqid : P.pair qid P.g₂ ≠ 0) (hH0 : ∀ r : GT, H target r ≠ 0) {c : ℕ}
-    {adv : ProbOracleComp (fun _ : M => Signature G₁ q) (Signature G₁ q)}
-    (h0 : adv.IsQueryBounded 0)
-    (hfib : ∀ sig ∈ (ProbComp.eval (adv.run fun _ => pure ⟨0, 0⟩)).support,
-      sig.v ≠ 0 → (Finset.univ.filter fun r : GT => H target r = sig.v).card ≤ c)
-    (n : ℕ) :
-    Game.succProbability (hessFixedNonceForgeGame P H qid target adv n) ≤ (c : ℝ≥0) / q := by
-  let O₀ : M → ProbComp (Signature G₁ q) := fun _ => pure ⟨0, 0⟩
-  have hlog (s k : ZMod q) :
-      ProbComp.eval (adv.runLog fun m => pure (P.sign H (s • qid) m k)) =
-        (ProbComp.eval (adv.run O₀)).map (·, []) := by
-    rw [ProbOracleComp.runLog, ProbOracleComp.eval_runState]
-    refine (h0.queriesSatisfy_false.runWith_congr
-      (oracle' := fun q st => ProbComp.eval (StateT.lift (O₀ q) st))
-      (fun _ _ h => h.elim) []).trans ?_
-    rw [← ProbOracleComp.eval_runState, ProbOracleComp.runState_lift, ProbComp.eval_map]
-  have hgame : hessFixedNonceForgeGame P H qid target adv n =
-      (ProbComp.eval (adv.run O₀)).bind fun sig =>
-        (PMF.uniformOfFintype (ZMod q)).map fun s =>
-          decide (P.Verify H (P.mpk s) qid target sig) := by
-    simp only [hessFixedNonceForgeGame, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure, hlog, PMF.bind_const, PMF.bind_map, Function.comp_def,
-      List.not_mem_nil, IsEmpty.forall_iff, implies_true, true_and]
-    rw [PMF.bind_comm]
-    rfl
-  rw [hgame]
-  exact Game.succProbability_bind_le_of_support _ _ fun sig hsig =>
-    succProbability_verify_uniform_le P H qid target hqid hH0 sig (hfib sig hsig)
+    [AddCommGroup GT] [Module (ZMod q) GT] [DecidableEq G₂] [DecidableEq M]
+    (P : Params q G₁ G₂ GT) (H : M → GT → ZMod q)
+    (qid : G₁) (target : M) (k₃ : ZMod q) (n : ℕ) :
+    hessFixedNonceForgeGame P H qid target (hessDlogForger P H qid target k₃) n =
+      PMF.pure true := by
+  have hver (s : ZMod q) : P.Verify H (P.mpk s) qid target
+      (P.sign H ((match (List.finRange q).find?
+        fun i => decide (P.mpk (i.val : ZMod q) = P.mpk s) with
+      | some i => (i.val : ZMod q)
+      | none => 0) • qid) target k₃) := by
+    cases hfind : (List.finRange q).find?
+        (fun i => decide (P.mpk (i.val : ZMod q) = P.mpk s)) with
+    | none =>
+      exfalso
+      have hnone := List.find?_eq_none.mp hfind ⟨s.val, ZMod.val_lt s⟩ (List.mem_finRange _)
+      simp at hnone
+    | some i =>
+      have hi := List.find?_some hfind
+      rw [← of_decide_eq_true hi]
+      exact P.verify_sign H (i.val : ZMod q) qid target k₃
+  simp only [hessFixedNonceForgeGame, hessDlogForger, ProbOracleComp.runLog,
+    ProbOracleComp.runState_pure, StateT.run_pure]
+  simp [ProbComp.eval_bind, ProbComp.eval_uniform, hver, PMF.map, Function.comp_def,
+    PMF.bind_const]
 
-/-- **Zero-query concrete unforgeability.** At `qBound n r = 0`, `hessFixedNonceForgeGame`
-satisfies `Game.SuccWithin` with error `c / q` whenever `P.pair qid P.g₂ ≠ 0`, `H target` avoids
-`0`, and every non-zero challenge has fiber size at most `c`. -/
-theorem hessFixedNonceForge_succWithin_zero {q : ℕ} [Fact q.Prime] {G₁ G₂ GT M : Type}
+/-- **Unbounded `0`-query discrete-log attack.** Once `P.mpk s` is exposed to the adversary, no
+purely query-bounded class of `ProbOracleComp` adversaries can satisfy `Game.SuccWithin` for
+`hessFixedNonceForgeGame` at any error bound `ε n r < 1`, even at `qBound n r = 0`. -/
+theorem not_hessFixedNonceForge_succWithin_queryOnly {q : ℕ} [NeZero q] {G₁ G₂ GT M : Type}
     [AddCommGroup G₁] [Module (ZMod q) G₁]
     [AddCommGroup G₂] [Module (ZMod q) G₂]
-    [AddCommGroup GT] [Module (ZMod q) GT] [Fintype GT] [DecidableEq M]
-    (P : Params q G₁ G₂ GT) (H : M → GT → ZMod q) (qid : G₁) (target : M)
-    (hqid : P.pair qid P.g₂ ≠ 0) (hH0 : ∀ r : GT, H target r ≠ 0) {c : ℕ}
-    (hfib : ∀ v : ZMod q, v ≠ 0 → (Finset.univ.filter fun r : GT => H target r = v).card ≤ c)
-    {Resource : Type*} (qBound : ℕ → Resource → ℕ) (hq0 : ∀ n r, qBound n r = 0) :
-    Game.SuccWithin
+    [AddCommGroup GT] [Module (ZMod q) GT] [DecidableEq M]
+    (P : Params q G₁ G₂ GT) (H : M → GT → ZMod q)
+    (qid : G₁) (target : M)
+    {Resource : Type*} (qBound : ℕ → Resource → ℕ)
+    {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
+    (hlt : ε n r < 1) :
+    ¬ Game.SuccWithin
       (hessFixedNonceForgeGame P H qid target)
-      (fun n r adv => adv.IsQueryBounded (qBound n r) ∧ adv.QueriesSatisfy (· ≠ target))
-      (fun _ _ => (c : ℝ≥0) / q) := by
-  intro n r adv ⟨hbound, _⟩
-  rw [hq0 n r] at hbound
-  exact succProbability_hessFixedNonceForgeGame_le_of_isQueryBounded_zero P H qid target
-    hqid hH0 hbound (fun sig _ => hfib sig.v) n
+      (fun n r adv => ∀ mpk, (adv mpk).IsQueryBounded (qBound n r) ∧
+        (adv mpk).QueriesSatisfy (· ≠ target))
+      ε := by
+  classical
+  refine Game.SuccWithin.not_of_lt n r (hessDlogForger P H qid target 0)
+    (fun _ => ⟨OracleComp.IsCostBounded.pure _ (qBound n r), OracleComp.QueriesSatisfy.pure _⟩) ?_
+  rwa [Game.succProbability_eq_one_iff.mpr
+    (hessFixedNonceForgeGame_dlogForger_eq_pure_true P H qid target 0 n)]
 
 /-- Explicit 2-query adaptive nonce-reuse forger: queries `m₁` and `m₂`, extracts `sk` via
 `HessIBS.extractKey`, and signs `target` using fresh scalar `k₃`. -/
@@ -280,8 +256,8 @@ theorem queriesSatisfy_hessNonceReuseForger {q : ℕ} {G₁ G₂ GT M : Type}
         OracleComp.QueriesSatisfy.pure _
 
 /-- Under prime `q`, fresh queried messages `m₁ ≠ target`, `m₂ ≠ target`, and distinct challenge
-hashes `H m₁ (P.commit k) ≠ H m₂ (P.commit k)` for every session nonce `k`, `hessNonceReuseForger`
-wins `hessFixedNonceForgeGame` with exact probability `1`. -/
+hashes `H m₁ (P.commit k) ≠ H m₂ (P.commit k)` for every session nonce `k`, ignoring `mpk` and
+running `hessNonceReuseForger` wins `hessFixedNonceForgeGame` with exact probability `1`. -/
 theorem hessFixedNonceForgeGame_forger_eq_pure_true {q : ℕ} [Fact q.Prime] {G₁ G₂ GT M : Type}
     [AddCommGroup G₁] [Module (ZMod q) G₁]
     [AddCommGroup G₂] [Module (ZMod q) G₂]
@@ -291,7 +267,7 @@ theorem hessFixedNonceForgeGame_forger_eq_pure_true {q : ℕ} [Fact q.Prime] {G�
     (k₃ : ZMod q) (n : ℕ)
     (hv : ∀ k : ZMod q, H m₁ (P.commit k) ≠ H m₂ (P.commit k)) :
     hessFixedNonceForgeGame P H qid target
-      (hessNonceReuseForger P H m₁ m₂ target k₃) n = PMF.pure true := by
+      (fun _ => hessNonceReuseForger P H m₁ m₂ target k₃) n = PMF.pure true := by
   have hsk (s k : ZMod q) :
       extractKey (P.sign H (s • qid) m₁ k) (P.sign H (s • qid) m₂ k) = s • qid :=
     P.extractKey_of_nonce_reuse H (s • qid) m₁ m₂ k (hv k)
@@ -306,8 +282,9 @@ theorem hessFixedNonceForgeGame_forger_eq_pure_true {q : ℕ} [Fact q.Prime] {G�
   simp [map_pure, ProbComp.eval_bind, ProbComp.eval_uniform, hm₁, hm₂, hver, PMF.map,
     Function.comp_def, PMF.bind_const]
 
-/-- **Nonce-reuse universal forgery attack.** For any query-bounded fresh-message EUF class
-allowing at least `2` signing queries (`2 ≤ qBound n r`) and any error bound `ε n r < 1`,
+/-- **Nonce-reuse universal forgery attack.** For any adversary class `Within` admitting the
+`2`-query `mpk`-independent `hessNonceReuseForger` at `(n, r)` (such as computationally bounded
+or `mpk`-oblivious classes where discrete-log search is excluded) and any error bound `ε n r < 1`,
 Hess IBS with a reused session nonce fails concrete `Game.SuccWithin` unforgeability whenever two
 non-target messages yield distinct challenges `H m₁ (P.commit k) ≠ H m₂ (P.commit k)` across
 nonces `k`. -/
@@ -317,18 +294,18 @@ theorem not_hessFixedNonceForge_succWithin {q : ℕ} [Fact q.Prime] {G₁ G₂ G
     [AddCommGroup GT] [Module (ZMod q) GT] [DecidableEq M]
     (P : Params q G₁ G₂ GT) (H : M → GT → ZMod q)
     (qid : G₁) {m₁ m₂ target : M} (hm₁ : m₁ ≠ target) (hm₂ : m₂ ≠ target)
+    (k₃ : ZMod q)
     (hv : ∀ k : ZMod q, H m₁ (P.commit k) ≠ H m₂ (P.commit k))
-    {Resource : Type*} (qBound : ℕ → Resource → ℕ)
+    {Resource : Type*}
+    {Within : ℕ → Resource →
+      (G₂ → ProbOracleComp (fun _ : M => Signature G₁ q) (Signature G₁ q)) → Prop}
     {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
-    (hq2 : 2 ≤ qBound n r) (hlt : ε n r < 1) :
-    ¬ Game.SuccWithin
-      (hessFixedNonceForgeGame P H qid target)
-      (fun n r adv => adv.IsQueryBounded (qBound n r) ∧ adv.QueriesSatisfy (· ≠ target))
-      ε := by
-  refine Game.SuccWithin.not_of_lt n r (hessNonceReuseForger P H m₁ m₂ target 0)
-    ⟨(isQueryBounded_hessNonceReuseForger P H m₁ m₂ target 0).mono hq2,
-      queriesSatisfy_hessNonceReuseForger P H hm₁ hm₂ 0⟩ ?_
+    (hadm : Within n r (fun _ => hessNonceReuseForger P H m₁ m₂ target k₃))
+    (hlt : ε n r < 1) :
+    ¬ Game.SuccWithin (hessFixedNonceForgeGame P H qid target) Within ε := by
+  refine Game.SuccWithin.not_of_lt n r (fun _ => hessNonceReuseForger P H m₁ m₂ target k₃)
+    hadm ?_
   rwa [Game.succProbability_eq_one_iff.mpr
-    (hessFixedNonceForgeGame_forger_eq_pure_true P H qid hm₁ hm₂ 0 n hv)]
+    (hessFixedNonceForgeGame_forger_eq_pure_true P H qid hm₁ hm₂ k₃ n hv)]
 
 end Cslib.Crypto.Protocols.HessIBS
