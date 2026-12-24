@@ -41,8 +41,9 @@ This module formalizes the RFC 9381 ciphersuite `ECVRF-EDWARDS25519-SHA512-TAI` 
 * `Cslib.Crypto.Protocols.ECVRF.suiteString`: suite identifier `[0x03]` for
   `ECVRF-EDWARDS25519-SHA512-TAI`.
 * `Cslib.Crypto.Protocols.ECVRF.encodeToCurveTAI`,
-  `Cslib.Crypto.Protocols.ECVRF.encodeToCurveTAIPoint`: RFC 9381 Section 5.4.1.1 Try-And-Increment
-  with `[8] • P` cofactor clearing.
+  `Cslib.Crypto.Protocols.ECVRF.encodeToCurveTAIPoint`,
+  `Cslib.Crypto.Protocols.ECVRF.encodeToCurveTAILoopWith`: RFC 9381 Section 5.4.1.1
+  Try-And-Increment with `[8] • P` cofactor clearing and small-order identity skip.
 * `Cslib.Crypto.Protocols.ECVRF.ecvrfNonceGeneration`,
   `Cslib.Crypto.Protocols.ECVRF.ecvrfChallengeGeneration`,
   `Cslib.Crypto.Protocols.ECVRF.ecvrfProveWithNonce`,
@@ -59,7 +60,7 @@ This module formalizes the RFC 9381 ciphersuite `ECVRF-EDWARDS25519-SHA512-TAI` 
 ## Main results
 
 * `Cslib.Crypto.Protocols.ECVRF.mem_ed25519Subgroup_of_encodeToCurveTAIPoint_eq_some`: every point
-  returned by `encodeToCurveTAIPoint` lies in `ed25519Subgroup`.
+  returned by `encodeToCurveTAIPoint` lies in `ed25519Subgroup` and is nonzero.
 * `Cslib.Crypto.Protocols.ECVRF.ecvrfVerify_ecvrfProve`: honest completeness of RFC 9381 ECVRF.
 * `Cslib.Crypto.Protocols.ECVRF.ecvrfVerify_torsionProof_of_even_challenge`: general torsion-proof
   verification theorem and cofactor-cleared agreement.
@@ -122,83 +123,114 @@ theorem extSub_represents {E₁ E₂ : ExtPoint} {P Q : Ed25519Point}
 /-- Trailing domain separator byte `0x00` used across RFC 9381 Section 5.4. -/
 @[expose] def domainSepBack : Byte := 0x00
 
-/-- Convert a natural number to its low byte (`n % 256`). -/
-private def natToByte (n : ℕ) : Byte := ⟨n % 256, Nat.mod_lt _ (by decide)⟩
-
-/-- Try-And-Increment loop returning the cofactor-cleared affine point `8 • P`.
-Note: stops on the first decodable curve point `P` without looping past `8 • P = 0` (the
-small-order identity check of RFC 9381 Section 5.4.1.1). -/
-private def encodeToCurveTAIPointLoop (pk alpha : List Byte) : ℕ → ℕ → Option Ed25519Point
+/-- Hash-parameterized Try-And-Increment loop returning the cofactor-cleared affine point `8 • P`:
+for each counter `ctr < 256`, hashes `suiteString ++ [0x01] ++ pk ++ alpha ++ [ctr, 0x00]` with
+`hashFn`, decodes the first 32 bytes, and skips both invalid encodings and small-order points
+(`8 • P = 0`) per RFC 9381 Section 5.4.1.1. -/
+private def encodeToCurveTAIPointLoopWith (hashFn : List Byte → List Byte)
+    (pk alpha : List Byte) : ℕ → ℕ → Option Ed25519Point
   | 0, _ => none
   | fuel + 1, ctr =>
-    let hashStr := SHA2.sha512Bytes
-      (suiteString ++ [encodeToCurveDomainSep] ++ pk ++ alpha ++ [natToByte ctr, domainSepBack])
-    match decodePoint (hashStr.take 32) with
-    | some P => some (8 • P)
-    | none => encodeToCurveTAIPointLoop pk alpha fuel (ctr + 1)
+    if hctr : ctr < 256 then
+      let hashStr := hashFn
+        (suiteString ++ [encodeToCurveDomainSep] ++ pk ++ alpha ++ [⟨ctr, hctr⟩, domainSepBack])
+      match decodePoint (hashStr.take 32) with
+      | some P =>
+        if 8 • P = 0 then encodeToCurveTAIPointLoopWith hashFn pk alpha fuel (ctr + 1)
+        else some (8 • P)
+      | none => encodeToCurveTAIPointLoopWith hashFn pk alpha fuel (ctr + 1)
+    else none
 
-/-- Try-And-Increment loop returning the canonical 32-byte encoding of `8 • P` via `extMul8`. -/
-@[expose] def encodeToCurveTAILoop (pk alpha : List Byte) : ℕ → ℕ → Option (List Byte)
+/-- Hash-parameterized RFC 9381 Section 5.4.1.1 Try-And-Increment loop returning the canonical
+32-byte encoding of `8 • P` via `extMul8`, skipping invalid encodings and small-order points
+(`[8] • P = 0`) and returning `none` when `fuel = 0` or `ctr ≥ 256`. -/
+@[expose] def encodeToCurveTAILoopWith (hashFn : List Byte → List Byte)
+    (pk alpha : List Byte) : ℕ → ℕ → Option (List Byte)
   | 0, _ => none
   | fuel + 1, ctr =>
-    let hashStr := SHA2.sha512Bytes
-      (suiteString ++ [encodeToCurveDomainSep] ++ pk ++ alpha ++
-        [⟨ctr % 256, Nat.mod_lt _ (by decide)⟩, domainSepBack])
-    match decodePoint (hashStr.take 32) with
-    | some P => some (encodeExtPoint (extMul8 (extOfAffine P)))
-    | none => encodeToCurveTAILoop pk alpha fuel (ctr + 1)
+    if hctr : ctr < 256 then
+      let hashStr := hashFn
+        (suiteString ++ [encodeToCurveDomainSep] ++ pk ++ alpha ++ [⟨ctr, hctr⟩, domainSepBack])
+      match decodePoint (hashStr.take 32) with
+      | some P =>
+        let H8 := extMul8 (extOfAffine P)
+        if extEq H8 (extOfAffine 0) then
+          encodeToCurveTAILoopWith hashFn pk alpha fuel (ctr + 1)
+        else some (encodeExtPoint H8)
+      | none => encodeToCurveTAILoopWith hashFn pk alpha fuel (ctr + 1)
+    else none
 
-/-- RFC 9381 Section 5.4.1.1 `ECVRF_encode_to_curve_try_and_increment` returning the affine
-cofactor-cleared point `H = [8] • P ∈ ed25519Subgroup`. Note: stops on the first decodable point
-`P` without skipping small-order points where `8 • P = 0`. -/
+/-- RFC 9381 Section 5.4.1.1 Try-And-Increment loop returning the canonical 32-byte encoding of
+`8 • P` via `extMul8` under `SHA2.sha512Bytes`. -/
+@[expose] def encodeToCurveTAILoop (pk alpha : List Byte) : ℕ → ℕ → Option (List Byte) :=
+  encodeToCurveTAILoopWith SHA2.sha512Bytes pk alpha
+
+/-- RFC 9381 Section 5.4.1.1 `ECVRF_encode_to_curve_try_and_increment` returning the nonzero affine
+cofactor-cleared point `H = [8] • P ∈ ed25519Subgroup`. -/
 def encodeToCurveTAIPoint (pk alpha : List Byte) : Option Ed25519Point :=
-  encodeToCurveTAIPointLoop pk alpha 256 0
+  encodeToCurveTAIPointLoopWith SHA2.sha512Bytes pk alpha 256 0
 
 /-- RFC 9381 Section 5.4.1.1 `ECVRF_encode_to_curve_try_and_increment` returning the canonical
-32-byte encoding of `H = [8] • P`. Note: stops on the first decodable point `P` without skipping
-small-order points where `8 • P = 0`. -/
+32-byte encoding of the nonzero cofactor-cleared point `H = [8] • P`. -/
 @[expose] def encodeToCurveTAI (pk alpha : List Byte) : Option (List Byte) :=
   encodeToCurveTAILoop pk alpha 256 0
 
-private lemma encodeToCurveTAILoop_eq_map (pk alpha : List Byte) :
+private lemma encodeToCurveTAILoopWith_eq_map (hashFn : List Byte → List Byte)
+    (pk alpha : List Byte) :
     ∀ fuel ctr,
-      encodeToCurveTAILoop pk alpha fuel ctr =
-        (encodeToCurveTAIPointLoop pk alpha fuel ctr).map encodePoint
+      encodeToCurveTAILoopWith hashFn pk alpha fuel ctr =
+        (encodeToCurveTAIPointLoopWith hashFn pk alpha fuel ctr).map encodePoint
   | 0, _ => rfl
   | fuel + 1, ctr => by
-    simp only [encodeToCurveTAILoop, encodeToCurveTAIPointLoop, natToByte]
-    cases decodePoint _ with
-    | none => exact encodeToCurveTAILoop_eq_map pk alpha fuel (ctr + 1)
-    | some P =>
-      simp only [Option.map_some, Option.some.injEq]
-      exact encodeExtPoint_eq_encodePoint (extMul8_represents (extOfAffine_represents P))
+    simp only [encodeToCurveTAILoopWith, encodeToCurveTAIPointLoopWith]
+    split_ifs with hctr
+    · cases decodePoint _ with
+      | none => exact encodeToCurveTAILoopWith_eq_map hashFn pk alpha fuel (ctr + 1)
+      | some P =>
+        have hext : extEq (extMul8 (extOfAffine P)) (extOfAffine 0) = true ↔ 8 • P = 0 :=
+          extEq_iff_eq (extMul8_represents (extOfAffine_represents P)) (extOfAffine_represents 0)
+        by_cases h0 : 8 • P = 0
+        · simp only [hext.mpr h0, h0, ↓reduceIte]
+          exact encodeToCurveTAILoopWith_eq_map hashFn pk alpha fuel (ctr + 1)
+        · have hfalse : extEq (extMul8 (extOfAffine P)) (extOfAffine 0) = false :=
+            Bool.eq_false_iff.mpr (mt hext.mp h0)
+          simp only [hfalse, Bool.false_eq_true, h0, ↓reduceIte, Option.map_some, Option.some.injEq]
+          exact encodeExtPoint_eq_encodePoint (extMul8_represents (extOfAffine_represents P))
+    · rfl
 
 /-- `encodeToCurveTAI` returns the exact `encodePoint` of `encodeToCurveTAIPoint`. -/
 @[simp, scoped grind =] theorem encodeToCurveTAI_eq_map_encodePoint (pk alpha : List Byte) :
     encodeToCurveTAI pk alpha = (encodeToCurveTAIPoint pk alpha).map encodePoint :=
-  encodeToCurveTAILoop_eq_map pk alpha 256 0
+  encodeToCurveTAILoopWith_eq_map SHA2.sha512Bytes pk alpha 256 0
 
-private lemma mem_ed25519Subgroup_of_taiLoop (pk alpha : List Byte) :
+private lemma mem_ed25519Subgroup_and_ne_zero_of_taiLoop (hashFn : List Byte → List Byte)
+    (pk alpha : List Byte) :
     ∀ fuel ctr {H : Ed25519Point},
-      encodeToCurveTAIPointLoop pk alpha fuel ctr = some H → H ∈ ed25519Subgroup
-  | 0, _, _, h => by simp [encodeToCurveTAIPointLoop] at h
+      encodeToCurveTAIPointLoopWith hashFn pk alpha fuel ctr = some H →
+        H ∈ ed25519Subgroup ∧ H ≠ 0
+  | 0, _, _, h => by simp only [encodeToCurveTAIPointLoopWith, reduceCtorEq] at h
   | fuel + 1, ctr, H, h => by
-    simp only [encodeToCurveTAIPointLoop] at h
+    simp only [encodeToCurveTAIPointLoopWith] at h
+    split_ifs at h with hctr
     cases hdec : decodePoint _ with
     | none =>
       rw [hdec] at h
-      exact mem_ed25519Subgroup_of_taiLoop pk alpha fuel (ctr + 1) h
+      exact mem_ed25519Subgroup_and_ne_zero_of_taiLoop hashFn pk alpha fuel (ctr + 1) h
     | some P =>
       rw [hdec] at h
-      cases h
-      exact eight_smul_mem_ed25519Subgroup P
+      dsimp only at h
+      split_ifs at h with h0
+      · exact mem_ed25519Subgroup_and_ne_zero_of_taiLoop hashFn pk alpha fuel (ctr + 1) h
+      · cases h
+        exact ⟨eight_smul_mem_ed25519Subgroup P, h0⟩
 
 /-- Every point produced by `encodeToCurveTAIPoint` lies in the prime-order subgroup
-`ed25519Subgroup` (because of explicit `[8] • P` cofactor clearing). -/
+`ed25519Subgroup` and is nonzero (by RFC 9381 Section 5.4.1.1 `[8] • P` cofactor clearing and
+identity skip). -/
 theorem mem_ed25519Subgroup_of_encodeToCurveTAIPoint_eq_some {pk alpha : List Byte}
     {H : Ed25519Point} (h : encodeToCurveTAIPoint pk alpha = some H) :
-    H ∈ ed25519Subgroup :=
-  mem_ed25519Subgroup_of_taiLoop pk alpha 256 0 h
+    H ∈ ed25519Subgroup ∧ H ≠ 0 :=
+  mem_ed25519Subgroup_and_ne_zero_of_taiLoop SHA2.sha512Bytes pk alpha 256 0 h
 
 /-- RFC 9381 Section 5.4.2.2 deterministic nonce generation for `ECVRF-EDWARDS25519-SHA512-TAI`. -/
 @[expose] def ecvrfNonceGeneration (sk Henc : List Byte) : ℕ :=
@@ -431,7 +463,8 @@ theorem ecvrfVerifyCore_ecvrfProveWithNonce {sk alpha : List Byte} {H : Ed25519P
   have htaiEnc : encodeToCurveTAI pk alpha = some (encodePoint H) := by
     rw [encodeToCurveTAI_eq_map_encodePoint, htai]
     rfl
-  have hHsub : H ∈ ed25519Subgroup := mem_ed25519Subgroup_of_encodeToCurveTAIPoint_eq_some htai
+  have hHsub : H ∈ ed25519Subgroup :=
+    (mem_ed25519Subgroup_of_encodeToCurveTAIPoint_eq_some htai).1
   set kMod := k % ell25519 with hkMod_def
   have hk_lt : kMod < 2 ^ 253 := lt_trans (Nat.mod_lt _ ell25519_prime.pos) ell25519_lt_two_pow_253
   set Gamma : Ed25519Point := x • H
@@ -623,7 +656,7 @@ theorem ecvrfVerify_torsionProof_of_even_challenge {sk alpha : List Byte} {H : E
           mul_nsmul', add_sub_cancel_right])
       (by
         rw [nsmul_mod_ell25519_of_mem_subgroup
-            (mem_ed25519Subgroup_of_encodeToCurveTAIPoint_eq_some htai),
+            (mem_ed25519Subgroup_of_encodeToCurveTAIPoint_eq_some htai).1,
           add_nsmul, mul_nsmul', smul_add, hc2_t2, add_zero, add_sub_cancel_right])
   obtain ⟨pi₁, hpi1_with, hver1⟩ := ecvrfVerifyCore_ecvrfProveWithNonce htai
     (ecvrfNonceGeneration sk (encodePoint H))
@@ -751,14 +784,24 @@ private lemma ceH_eq : 8 • ceP0 = ceH :=
   (extEq_iff_eq (extMul8_represents (mkExt_represents (by decide) (by decide) _))
     (mkExt_represents (by decide) (by decide) _)).mp (by decide +kernel)
 
+private lemma ceH_ne_zero : ceH ≠ 0 := by
+  intro h
+  have hx : (ceHxNat : Fp25519) = 0 := by
+    simpa only [ceH, zero_x] using congrArg Ed25519Point.x h
+  exact absurd (Nat.mod_eq_zero_of_dvd ((ZMod.natCast_eq_zero_iff ceHxNat p25519).mp hx))
+    (by decide)
+
 private lemma ceTai_eq : encodeToCurveTAIPoint (Ed25519.keygen counterexampleSK) [] = some ceH := by
-  rw [keygen_counterexampleSK_eq, encodeToCurveTAIPoint, encodeToCurveTAIPointLoop]
+  rw [keygen_counterexampleSK_eq, encodeToCurveTAIPoint, encodeToCurveTAIPointLoopWith]
+  have hlt : (0 : ℕ) < 256 := by decide
+  have hbyte : (⟨0, hlt⟩ : Byte) = 0 := rfl
   have hhash : (SHA2.sha512Bytes
       (suiteString ++ [encodeToCurveDomainSep] ++ encodePoint ceY ++ [] ++
-        [natToByte 0, domainSepBack])).take 32 = encodePoint ceP0 := by
+        [0, domainSepBack])).take 32 = encodePoint ceP0 := by
     rw [ceY_enc, ceP0_enc]
     decide +kernel
-  simp only [hhash, decodePoint_encodePoint, ceH_eq]
+  simp only [hlt, ↓reduceDIte, hbyte, hhash, decodePoint_encodePoint, ceH_eq, ceH_ne_zero,
+    ↓reduceIte]
 
 private lemma ceG1_eq : ceScalar • ceH = ceG1 := by
   rw [ceScalar_eq]
@@ -861,5 +904,26 @@ theorem ecvrf_uncofactored_breaks_uniqueness :
     rw [ceG1_enc, ceG2_enc]
     decide +kernel
   exact ⟨pi₁, pi₂, beta, beta₁, beta₂, hne, hv1, hveq.symm.trans hv1, hu1, hu2, hneBeta⟩
+
+-- Checked positive and boundary/negative witnesses for RFC 9381 Section 5.4.1.1 small-order skip:
+-- (1) `encodeToCurveTAIPoint` on `(keygen counterexampleSK, [])` produces a nonzero subgroup point;
+-- (2) `encodeToCurveTAILoopWith` skips valid encodings of small-order points (`order8Point` at
+--     `ctr = 0` and `0` at `ctr = 1`) to return `encodePoint (8 • basePoint)` at `ctr = 2`;
+-- (3) `encodeToCurveTAILoopWith` returns `none` when every candidate decodes to a small-order point
+--     or when `ctr ≥ 256`.
+private example :
+    (∃ H, encodeToCurveTAIPoint (Ed25519.keygen counterexampleSK) [] = some H ∧
+      H ∈ ed25519Subgroup ∧ H ≠ 0) ∧
+    encodeToCurveTAILoopWith
+      (fun inp =>
+        if inp.dropLast.getLast? == some 0 then encodePoint order8Point ++ List.replicate 32 0
+        else if inp.dropLast.getLast? == some 1 then encodePoint 0 ++ List.replicate 32 0
+        else encodePoint basePoint ++ List.replicate 32 0)
+      [] [] 4 0 = some (encodeExtPoint (extMul8 (extOfAffine basePoint))) ∧
+    encodeToCurveTAILoopWith (fun _ => encodePoint order8Point ++ List.replicate 32 0)
+      [] [] 4 0 = none ∧
+    encodeToCurveTAILoop [] [] 1 256 = none :=
+  ⟨⟨ceH, ceTai_eq, mem_ed25519Subgroup_of_encodeToCurveTAIPoint_eq_some ceTai_eq⟩,
+    by decide +kernel, by decide +kernel, rfl⟩
 
 end Cslib.Crypto.Protocols.ECVRF

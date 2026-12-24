@@ -34,6 +34,10 @@ negative-tamper, and cofactor-clearing separation test suite against the canonic
    proof (`ecvrfVerifyCore = true`) whose cofactor-cleared `ecvrfProofToHash` and `ecvrfVerify`
    outputs match Example 16's exact 64-byte `beta`, while `ecvrfProofToHashUncofactored` and
    `ecvrfVerifyUncofactored` diverge to distinct explicit 64-byte hashes.
+4. **Try-And-Increment small-order skip and counter boundary:**
+   Verifies RFC 9381 Section 5.4.1.1 looping past valid decodable small-order points (`[8] • P = 0`,
+   including `order8Point`, `order4Point`, `order2Point`, and `0`) before accepting a nonzero
+   subgroup point, and returning `none` when all candidates have small order or `ctr ≥ 256`.
 -/
 
 -- This test module verifies concrete vectors and exports no public test fixtures.
@@ -420,6 +424,28 @@ theorem rfc9381_ex16_order8_torsion_cofactor_clearing_separation :
       ecvrfVerifyUncofactored ex16Pk [] ex16Pi = some ex16BetaUncofactored ∧
       ecvrfVerifyUncofactored ex16Pk [] ex16Torsion8Pi = some ex16Torsion8BetaUncofactored ∧
       ex16BetaUncofactored ≠ ex16Torsion8BetaUncofactored := by
+  decide +kernel
+
+/-! ### 6. Try-And-Increment small-order identity skip and counter boundary -/
+
+/-- RFC 9381 Section 5.4.1.1 small-order skip and counter-overflow boundary:
+`encodeToCurveTAILoopWith` skips valid encodings of all four representative small-order points
+(`order8Point`, `order4Point`, `order2Point`, `0`) on `ctr = 0..3` to accept `8 • basePoint` at
+`ctr = 4`, returns `none` when every candidate decodes to a small-order point, and returns `none`
+for `ctr ≥ 256`. -/
+theorem rfc9381_tai_skips_small_order_and_rejects_exhausted :
+    let mockTaiSkipSmallOrder : List Byte → List Byte := fun inp =>
+      match inp.dropLast.getLast? with
+      | some 0 => encodePoint order8Point ++ List.replicate 32 0
+      | some 1 => encodePoint order4Point ++ List.replicate 32 0
+      | some 2 => encodePoint order2Point ++ List.replicate 32 0
+      | some 3 => encodePoint 0 ++ List.replicate 32 0
+      | _ => encodePoint basePoint ++ List.replicate 32 0
+    encodeToCurveTAILoopWith mockTaiSkipSmallOrder ex16Pk [] 8 0 =
+        some (encodeExtPoint (extMul8 (extOfAffine basePoint))) ∧
+      encodeToCurveTAILoopWith (fun _ => encodePoint order8Point ++ List.replicate 32 0)
+        ex16Pk [] 8 0 = none ∧
+      encodeToCurveTAILoop ex16Pk [] 1 256 = none := by
   decide +kernel
 
 end CslibFrontierTests.Crypto.Vectors.RFC9381Ecvrf

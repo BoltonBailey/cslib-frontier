@@ -267,11 +267,35 @@ private theorem isOraclePPT_dummyECVRFDistinguisher :
       (fallback := false) (by fun_prop) (by fun_prop)
   exact hhead.isOraclePPTOn.isOraclePPT
 
-example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (hDDH : F.DDH setup) :
+-- Unconditional coprimality witness for cofactor `h = 8` on the scaling `bertrandPrime` family
+-- (`2 ^ (n + 1) < p` implies `p` is an odd prime, hence coprime to `8`).
+private theorem coprime_eight_bertrandPrime (n : ℕ) :
+    Nat.Coprime 8 (primeFields.order (bertrandPrime (n + 1))) := by
+  have hprime : (primeFields.order (bertrandPrime (n + 1))).Prime :=
+    (exists_bertrandPrime (n + 1)).choose_spec.1
+  have hgt : 2 < primeFields.order (bertrandPrime (n + 1)) := by
+    have hlt := (exists_bertrandPrime (n + 1)).choose_spec.2.1
+    have hpos : 2 ≤ 2 ^ (n + 1) := by
+      rw [pow_succ']
+      exact Nat.le_mul_of_pos_right 2 (Nat.two_pow_pos n)
+    exact lt_of_le_of_lt hpos hlt
+  exact ((Nat.Prime.coprime_iff_not_dvd Nat.prime_two).mpr fun hdvd =>
+    absurd (hprime.eq_one_or_self_of_dvd 2 hdvd) (by omega)).pow_left 3
+
+example (n : ℕ) :
+    ∀ d ∈ (PMF.pure (bertrandPrime (n + 1)) : PMF primeFields.Desc).support,
+      Nat.Coprime 8 (primeFields.order d) := by
+  intro d hd
+  simp only [PMF.mem_support_pure_iff] at hd
+  rw [hd]
+  exact coprime_eight_bertrandPrime n
+
+example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
+    (hcop : ∀ n, ∀ d ∈ (setup n).support, Nat.Coprime 8 (F.order d)) (hDDH : F.DDH setup) :
     Negligible fun n => Game.advantage
       (ecvrfRealWordGame F 8 setup id dummyECVRFDistinguisher n)
       (ecvrfRandomWordGame F 8 setup id dummyECVRFDistinguisher n) :=
-  ecvrfWord_singleChallenge_pseudorandom_of_ddh 8 hDDH (by fun_prop)
+  ecvrfWord_singleChallenge_pseudorandom_of_ddh 8 hcop hDDH (by fun_prop)
     dummyECVRFDistinguisher isOraclePPT_dummyECVRFDistinguisher
 
 -- Checked negative witness for `ecvrfRealWordGame` and `ecvrfRandomWordGame`: over the additive
@@ -324,44 +348,134 @@ example :
       ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure, PMF.bind_bind,
       PMF.pure_bind, breakECVRFDDH_enc, hstep, PMF.bind_const]
   have hrand_false : false ∈ gRand.support := by
-    have hmem : ∀ (k : ℕ) (hk : k < 2 ^ (1 + (encNat (primeFields.order d3)).length)),
-        k % primeFields.order d3 ∈ (ProbComp.eval (primeFields.sampleExp 1 d3)).support :=
-      fun k hk => by
-        rw [PrimeOrderGroupFamily.sampleExp, ProbComp.eval_sampleModNat, PMF.support_map]
-        exact ⟨⟨k, hk⟩, by
-          change (PMF.uniformOfFintype _) _ ≠ 0
-          rw [PMF.uniformOfFintype_apply]
-          simp, rfl⟩
-    have hne : (primeSMul (d3, 8, (((1 : ZMod d3.val) • (1 : ZMod d3.val)).val).bits) ==
+    have hmem (k : ℕ) (hk : k < 2 ^ (1 + (encNat (primeFields.order d3)).length)) :
+        k % primeFields.order d3 ∈ (ProbComp.eval (primeFields.sampleExp 1 d3)).support := by
+      rw [PrimeOrderGroupFamily.sampleExp, ProbComp.eval_sampleModNat, PMF.support_map]
+      refine ⟨⟨k, hk⟩, ?_, rfl⟩
+      rw [PMF.mem_support_iff, PMF.uniformOfFintype_apply]
+      exact ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _)
+    have hne : ((((1 : ZMod d3.val) • (1 : ZMod d3.val)).val).bits ==
         primeSMul (d3, 8, primeSMul (d3,
           ofBits (primeSMul (d3, 0, ((1 : ZMod d3.val).val).bits)),
           (((0 : ZMod d3.val) • (1 : ZMod d3.val)).val).bits))) = false := by
-      rw [hsmul 0 (1 : ZMod d3.val), ofBits_bits, hsmul, hsmul, hsmul]
+      rw [hsmul 0 (1 : ZMod d3.val), ofBits_bits, hsmul, hsmul]
       decide
     simp only [gRand, ecvrfRandomWordGame, Game.withSetup, DLEQVRF.dleqVRFKeyGen,
       ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.runState_pure, StateT.run_pure,
       PMF.bind_bind, PMF.pure_bind, breakECVRFDDH_enc, PMF.mem_support_bind_iff,
       PMF.mem_support_pure_iff]
     refine ⟨0, hmem 0 (by decide), 0, hmem 0 (by decide), 1, hmem 1 (by decide), [false],
-      by simp [BitString.eval_sampleList, BitString.uniformList_apply], ?_⟩
-    obtain ⟨proof, hproof⟩ := (ProbComp.eval (DLEQVRF.dleqVRFSimProof primeFields 1 d3
-      (primeSMul (d3, 0, ((1 : ZMod d3.val).val).bits))
-      (((0 : ZMod d3.val) • (1 : ZMod d3.val)).val.bits)
-      (((1 : ZMod d3.val) • (1 : ZMod d3.val)).val.bits) [false])).support_nonempty
+      (BitString.eval_sampleList 1).symm ▸ BitString.mem_support_uniformList_iff.mpr rfl, ?_⟩
+    obtain ⟨proof, hproof⟩ := PMF.support_nonempty _
     exact ⟨proof, hproof, by simpa only [Nat.cast_zero, Nat.cast_one] using hne.symm⟩
-  have hlt : (Game.succProbability gRand : ℝ) < 1 := by
-    have hsum := PMF.tsum_coe gRand
-    rw [tsum_bool] at hsum
-    have hlt' : gRand true < 1 := by
-      have := ENNReal.lt_add_right (PMF.apply_ne_top gRand true)
-        (Function.mem_support.mp hrand_false)
-      rwa [add_comm, hsum] at this
-    rw [Game.coe_succProbability]
-    simpa using (ENNReal.toReal_lt_toReal (PMF.apply_ne_top gRand true)
-      ENNReal.one_ne_top).mpr hlt'
-  rw [← NNReal.coe_lt_coe, Game.coe_advantage, Game.coe_succProbability, hreal]
-  simp only [PMF.pure_apply_self, ENNReal.toReal_one, NNReal.coe_zero]
-  linarith [le_abs_self (1 - (Game.succProbability gRand : ℝ))]
+  rw [hreal, Game.advantage_pure_true_left]
+  exact ENNReal.toNNReal_pos (Function.mem_support.mp hrand_false) (PMF.apply_ne_top _ _)
+
+-- Checked negative witness for the `Nat.Coprime h (F.order d)` premise of
+-- `ecvrfWord_singleChallenge_pseudorandom_of_ddh`: at degenerate cofactor `h = 0`, an explicit
+-- uniform strict `IsOraclePPT` distinguisher testing `cofactorOutput.isEmpty` (`encode d 0 = []`
+-- on `primeFields`) breaks `Game.Indistinguishable` across the scaling `bertrandPrime` family.
+private def extractECVRFCofactorOutput (w : List Bool) : List Bool :=
+  ((Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair
+    (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))))).decode w).2.2.2.2.1
+
+private def zeroCofactorECVRFDist : OracleDistinguisher := fun _ w =>
+  pure (extractECVRFCofactorOutput w).isEmpty
+
+private theorem isOraclePPT_zeroCofactorECVRFDist :
+    IsOraclePPT encBool zeroCofactorECVRFDist := by
+  let D := Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair
+    (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))))
+  have hdec := D.computableInPolyTime
+  have hcomp : ComputableInPolyTime
+      (fun p : ℕ × List Bool => (extractECVRFCofactorOutput p.2).isEmpty)
+      (encProd encUnary encBits) encBool := by
+    unfold extractECVRFCofactorOutput
+    fun_prop
+  exact hcomp.isOraclePPTOn.isOraclePPT
+
+private lemma zeroCofactorECVRFDist_enc (n : ℕ) (ch : ECVRFChallenge primeFields) :
+    zeroCofactorECVRFDist n (encECVRFChallenge primeFields ch) =
+      pure ch.cofactorOutput.isEmpty := by
+  have henc : encECVRFChallenge primeFields ch =
+      encProd encBits (encProd encBits (encProd encBits
+        (encProd encBits (encProd encBits encBits))))
+        (encPrime ch.groupParameters, ch.publicKey, ch.input, ch.gamma, ch.cofactorOutput,
+          DLEQVRF.encDLEQVRFProof ch.proof) := rfl
+  rw [zeroCofactorECVRFDist, extractECVRFCofactorOutput, henc, Decoder.decode_enc]
+
+private theorem advantage_zeroCofactorECVRFDist_ge {s : ℕ → PMF primeFields.Desc}
+    {n : ℕ} {d : primeFields.Desc} (hs : s n = PMF.pure d) (hn : 2 ≤ n) (hd : 4 ≤ d.val) :
+    (1 / 2 : ℝ) ≤ (Game.advantage
+      (ecvrfRealWordGame primeFields 0 s (fun _ => 1) zeroCofactorECVRFDist n)
+      (ecvrfRandomWordGame primeFields 0 s (fun _ => 1) zeroCofactorECVRFDist n) : ℝ) := by
+  set gReal := ecvrfRealWordGame primeFields 0 s (fun _ => 1) zeroCofactorECVRFDist n
+  set gRand := ecvrfRandomWordGame primeFields 0 s (fun _ => 1) zeroCofactorECVRFDist n
+  have : NeZero d.val := ⟨d.property.ne_zero⟩
+  have hreal : gReal = PMF.pure true := by
+    have hsmul (a : ℕ) (x : ZMod d.val) :
+        primeSMul (d, a, x.val.bits) = (((a : ZMod d.val) • x).val).bits :=
+      primeFields.smul_encode d a x
+    have h0 (sk inputExp : ℕ) : (primeSMul (d, 0, primeSMul (d, sk,
+        (((inputExp : ZMod d.val) • (1 : ZMod d.val)).val).bits))).isEmpty = true := by
+      rw [hsmul, hsmul, Nat.cast_zero, zero_smul, ZMod.val_zero]
+      rfl
+    simp only [gReal, hs, ecvrfRealWordGame, Game.withSetup, DLEQVRF.dleqVRFKeyGen,
+      DLEQVRF.dleqVRFEval, ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.runState_bind,
+      ProbOracleComp.runState_sample, ProbOracleComp.runState_map, ProbOracleComp.runState_query,
+      ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure, PMF.bind_bind,
+      PMF.pure_bind, zeroCofactorECVRFDist_enc, h0, PMF.bind_const]
+  have hrand : gRand = (ProbComp.eval (primeFields.sampleExp n d)).bind fun u =>
+      PMF.pure (decide ((u : ZMod d.val) = 0)) := by
+    have hpred (u : ℕ) : (((u : ZMod d.val) • (1 : ZMod d.val)).val.bits).isEmpty =
+        decide ((u : ZMod d.val) = 0) := by
+      rw [Bool.eq_iff_iff]
+      simp only [smul_eq_mul, mul_one, List.isEmpty_iff, decide_eq_true_eq]
+      refine ⟨fun hb => ?_, fun hu => by simp only [hu, ZMod.val_zero, Nat.zero_bits]⟩
+      exact (ZMod.val_eq_zero _).mp (hb ▸ ofBits_bits (u : ZMod d.val).val).symm
+    simp only [gRand, hs, ecvrfRandomWordGame, Game.withSetup, DLEQVRF.dleqVRFKeyGen,
+      ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.runState_pure, StateT.run_pure,
+      PMF.pure_bind, zeroCofactorECVRFDist_enc, hpred, PMF.bind_const]
+  have hadv : |(Game.succProbability gRand : ℝ) - (d.val : ℝ)⁻¹| ≤ (1 : ℝ) / 2 ^ n := by
+    have hunif : Game.succProbability
+        ((PMF.uniformOfFintype (ZMod (primeFields.order d))).bind fun t =>
+          PMF.pure (decide (t = 0))) = (primeFields.order d : ℝ≥0)⁻¹ := by
+      change Game.succProbability ((PMF.uniformOfFintype (ZMod d.val)).bind
+        (PMF.pure ∘ fun t => decide (t = 0))) = (d.val : ℝ≥0)⁻¹
+      rw [PMF.bind_pure_comp, Game.succProbability]
+      simp only [PMF.map_apply, PMF.uniformOfFintype_apply, ZMod.card, eq_comm (a := true),
+        decide_eq_true_eq, tsum_ite_eq, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+    have hcoe := NNReal.coe_le_coe.mpr
+      (primeFields.advantage_bind_sampleExp_le n d fun t : ZMod d.val => PMF.pure (decide (t = 0)))
+    rw [Game.coe_advantage, hunif, NNReal.coe_inv, NNReal.coe_natCast] at hcoe
+    rwa [hrand]
+  have h1 : (d.val : ℝ)⁻¹ ≤ 1 / 4 := by
+    rw [one_div]
+    exact inv_anti₀ (by norm_num) (by exact_mod_cast hd)
+  have h2 : (1 : ℝ) / 2 ^ n ≤ 1 / 4 := one_div_le_one_div_of_le (by norm_num)
+    (by exact_mod_cast (Nat.pow_le_pow_right (by omega) hn : 2 ^ 2 ≤ 2 ^ n))
+  rw [hreal, Game.coe_advantage_pure_true_left, ← Game.coe_succProbability]
+  linarith [(abs_le.mp hadv).2]
+
+example :
+    ¬ Game.Indistinguishable
+        (ecvrfRealWordGame primeFields 0 (fun n => PMF.pure (bertrandPrime (n + 1))) (fun _ => 1))
+        (ecvrfRandomWordGame primeFields 0 (fun n => PMF.pure (bertrandPrime (n + 1)))
+          (fun _ => 1))
+        (IsOraclePPT encBool) := by
+  intro hInd
+  obtain ⟨N, hN⟩ := Metric.tendsto_atTop.mp
+    (hInd zeroCofactorECVRFDist isOraclePPT_zeroCofactorECVRFDist 0) (1 / 4) (by norm_num)
+  set n := max N 2
+  have hd4 : 4 ≤ (bertrandPrime (n + 1)).val := le_of_lt <| lt_of_le_of_lt
+    (Nat.pow_le_pow_right (by omega) (by omega) : 2 ^ 2 ≤ 2 ^ (n + 1))
+    (exists_bertrandPrime (n + 1)).choose_spec.2.1
+  have hlow := advantage_zeroCofactorECVRFDist_ge (s := fun m => PMF.pure (bertrandPrime (m + 1)))
+    (n := n) rfl (le_max_right N 2) hd4
+  have hlt := hN n (le_max_left N 2)
+  simp only [pow_zero, one_mul] at hlt
+  rw [NNReal.dist_eq, NNReal.coe_zero, sub_zero, abs_of_nonneg (NNReal.coe_nonneg _)] at hlt
+  linarith
 
 /-! ### 3. RFC 2104 Single-Key HMAC and Bellare `NMAC → HMAC` Reduction -/
 
