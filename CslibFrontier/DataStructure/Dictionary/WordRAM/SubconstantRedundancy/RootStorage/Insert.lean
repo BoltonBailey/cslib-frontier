@@ -55,6 +55,8 @@ against `rootForestPot`) level-1 root forest insertion:
 
 * `RootStorage.realizes_rootInsertGen`: `Realizes .exact` certificate (`work = 0`) for
   `rootInsertGenProg`.
+* `RootStorage.rootInsertPre_of_rep`: discharges `RootInsertPre` from `RootForestEnvValid`,
+  `RootStorageRep`, and the per-root and shared-pool capacity bounds.
 * `RootStorage.rootInsertGenProg_framedTriple`: amortized `Memory.FramedTriple` specification
   (`cost ≤ 2362 * fe.tableCap1 + 46 * fe.slabSize + 2440`, amortized `5100` against
   `rootForestPot`) updating `rootsTbl u₁` via `StorageTable.insert`.
@@ -641,6 +643,39 @@ private theorem rootInsert_post_rep {U V n R p_min q_min p_max q_max : ℕ}
       simp only [Option.map_some, (hkq_o u'.val hu' hne_uv idx hidx).2,
         Function.update_of_ne hne_uv]
 
+/-- Discharge `RootInsertPre` from `RootForestEnvValid`, `RootStorageRep`, and the per-root and
+shared-pool capacity bounds (without requiring `Memory.WellFormed` or key freshness). -/
+theorem rootInsertPre_of_rep {U V n R p_min q_min p_max q_max w totalBits : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv}
+    {rootsTbl :
+      Fin ((canonicalSchedule h).numNodes 1) →
+        StorageTable ((canonicalSchedule h).idBits 1) ((canonicalSchedule h).tableCap 1)
+          ((canonicalSchedule h).quotUniv 1) (canonicalSchedule h).valBound}
+    {s : Memory.State} (hv : RootForestEnvValid w totalBits V fe s)
+    (hrep : RootStorageRep h fe rootsTbl s.mem)
+    (u₁ : Fin ((canonicalSchedule h).numNodes 1))
+    (k : Fin (2 ^ (canonicalSchedule h).idBits 1))
+    (qv : Fin ((canonicalSchedule h).quotUniv 1) × Fin (canonicalSchedule h).valBound)
+    (hcap_u : (rootsTbl u₁).tableMeta.dom.card < (canonicalSchedule h).tableCap 1)
+    (hcap_pool :
+      (∑ u : Fin ((canonicalSchedule h).numNodes 1), (rootsTbl u).tableMeta.dom.card) + 1 ≤
+        (canonicalSchedule h).rootValPoolCap) :
+    RootInsertPre w (fe, ⟨u₁.val, k.val, qv.1.val, qv.2.val⟩) s := by
+  have hcnt_all := hrep.count_eq_card_dom
+  obtain ⟨vals, hcore, _⟩ := hrep
+  have hfe := hcore.fe_eq
+  have hnr := congrArg RootForestEnv.numRoots hfe
+  refine ⟨U, V, n, R, p_min, q_min, p_max, q_max, totalBits, vals, h, hv, hcore,
+    hnr.symm ▸ u₁.isLt, (congrArg (2 ^ RootForestEnv.fpBits ·) hfe).symm ▸ k.isLt,
+    (congrArg (2 ^ RootForestEnv.quot1Bits ·) hfe).symm ▸
+      qv.1.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two _),
+    qv.2.isLt.trans_eq (canonicalSchedule_valBound h),
+    (congrArg RootForestEnv.tableCap1 hfe).symm ▸ hcnt_all u₁ ▸ hcap_u, ?_⟩
+  rw [congrArg RootForestEnv.poolCap hfe, hnr, ← Fin.sum_univ_eq_sum_range,
+    Finset.sum_congr rfl fun u _ => by
+      rw [rootCountsOf, ite_eq_left (hnr.symm ▸ u.isLt), hcnt_all u]]
+  exact hcap_pool
+
 /-- `Memory.FramedTriple` specification for `rootInsertGenProg`
 (`cost ≤ 2362 * fe.tableCap1 + 46 * fe.slabSize + 2440`, amortized
 `memoryCost prog s + rootForestPot fe t.mem ≤ rootForestPot fe s.mem + 5100`), inserting `(k, qv)`
@@ -674,22 +709,9 @@ theorem rootInsertGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalB
         readBitsAt fe.streamBase off width w t.mem =
           readBitsAt fe.streamBase off width w s.mem) := by
   intro prog tbl'
-  have hcnt_all := hrep.count_eq_card_dom
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hu, hk, hq_bits, _, hc_lt, hpool_le⟩ :=
+    rootInsertPre_of_rep hv hrep u₁ k qv hcap_u hcap_pool
   obtain ⟨vals, hcore, hq_tbl⟩ := hrep
-  have hfe := hcore.fe_eq
-  have hnr := congrArg RootForestEnv.numRoots hfe
-  have hu : u₁.val < fe.numRoots := hnr.symm ▸ u₁.isLt
-  have hk : k.val < 2 ^ fe.fpBits := (congrArg (2 ^ RootForestEnv.fpBits ·) hfe).symm ▸ k.isLt
-  have hq_bits : qv.1.val < 2 ^ fe.quot1Bits :=
-    (congrArg (2 ^ RootForestEnv.quot1Bits ·) hfe).symm ▸
-      qv.1.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two _)
-  have hc_lt : readRootCount fe s.mem u₁.val < fe.tableCap1 :=
-    (congrArg RootForestEnv.tableCap1 hfe).symm ▸ hcnt_all u₁ ▸ hcap_u
-  have hpool_le : (∑ u ∈ range fe.numRoots, rootCountsOf fe s.mem u) + 1 ≤ fe.poolCap := by
-    rw [congrArg RootForestEnv.poolCap hfe, hnr, ← Fin.sum_univ_eq_sum_range,
-      Finset.sum_congr rfl fun u _ => by rw [rootCountsOf, ite_eq_left (hnr.symm ▸ u.isLt),
-        hcnt_all u]]
-    exact hcap_pool
   dsimp only [prog]
   rw [rootInsertGenProg_eq_prep_suffix]
   refine (((framedTriple_with_realization

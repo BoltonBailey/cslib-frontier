@@ -766,6 +766,7 @@ theorem length_dfsSubtreeMeta (st : P.TreeState) {ℓ : ℕ} (h1 : 1 ≤ ℓ) (h
         Finset.sum_insert (by simp), Nat.div_self (P.numNodes_pos m), Nat.add_comm]
 
 /-- Total number of keys currently stored in level-1 root tables across all `N_1` roots. -/
+@[expose]
 def rootKeyCount (st : P.TreeState) : ℕ :=
   ∑ u : Fin (P.numNodes 1), (st.roots u).table.tableMeta.dom.card
 
