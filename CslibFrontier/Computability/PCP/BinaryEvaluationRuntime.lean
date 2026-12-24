@@ -322,6 +322,25 @@ theorem BinaryEvaluationInput.isOraclePPTOn_checkVanishing {Op α : Type}
   have _ := BinaryEvaluationInput.isOraclePPTOn_productCheck wordChannel quotientChannel
   realize_ppt [BinaryEvaluationInput.checkVanishing]
 
+/-- Truncating replies at the modulus width preserves the vanishing check whenever it
+preserves the supplied quotient verifier. -/
+theorem BinaryEvaluationInput.run_checkVanishing_take {Op : Type}
+    (p : BinaryEvaluationInput) (wordChannel quotientChannel : Op)
+    (quotient : FunctionOracleComp Op Bool) (reply : Op × List Bool → List Bool)
+    (hquotient : quotient.run (fun q => pure ((reply q).take p.modulusTail.length)) =
+      quotient.run (fun q => pure (reply q))) :
+    (p.checkVanishing wordChannel quotientChannel quotient).run
+      (fun q => pure ((reply q).take p.modulusTail.length)) =
+    (p.checkVanishing wordChannel quotientChannel quotient).run (fun q => pure (reply q)) := by
+  simp only [checkVanishing, ProbOracleComp.run_bind, hquotient]
+  congr 1
+  funext accepts
+  cases accepts
+  · rfl
+  · simp only [ite_true, productCheck, readSymbols, ProbOracleComp.run_bind,
+      ProbOracleComp.run_map, ProbOracleComp.run_query, ProbOracleComp.run_pure, map_pure,
+      pure_bind, List.take_take, min_self]
+
 /-- For fixed replies the quotient verifier gates the decoded nodal-product equation. -/
 theorem BinaryEvaluationInput.run_checkVanishing {Op : Type}
     (p : BinaryEvaluationInput) (wordChannel quotientChannel : Op)

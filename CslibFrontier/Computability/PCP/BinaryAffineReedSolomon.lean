@@ -219,6 +219,19 @@ def binaryAffineCanonicalPairedReedSolomonCheckOnTape {α : Type}
     (pairedQuotientCheck canonical basisWords
       (fun x => canonicalQuotientExponent (prepare x) (answerDegree x))) a tape
 
+/-- The canonical fixed-tape verdict is unchanged when replies are truncated to the
+field width. -/
+theorem run_binaryAffineCanonicalPairedReedSolomonCheckOnTape_take {α : Type}
+    (prepare : α → BinaryAffineVerifierInput) (answerDegree : α → ℕ) (a : α) (tape : List Bool)
+    (reply : AffineProximityWordOp Bool Bool × List Bool → List Bool) :
+    let check := binaryAffineCanonicalPairedReedSolomonCheckOnTape prepare answerDegree a tape
+    check.run (fun q => pure ((reply q).take (prepare a).modulusTail.length)) =
+      check.run (fun q => pure (reply q)) := by
+  unfold binaryAffineCanonicalPairedReedSolomonCheckOnTape
+  exact run_binaryAffineCheckOnTape_take _ _ _ _ _ _ _ _ reply
+    (run_reedSolomonEncodedOracleCheckOnTapePaired_take _ _ _ _ _ _ _ _ reply)
+    (run_reedSolomonEncodedOracleCheckOnTapePaired_take _ _ _ _ _ _ _ _ reply)
+
 /-- A reply-independent list of the canonical verifier's requests on the supplied tape.
 It includes both Reed–Solomon pairs and the shared affine and vanishing comparison reads. -/
 def binaryAffineCanonicalPairedRequests (p : BinaryAffineVerifierInput) (tape : List Bool) :

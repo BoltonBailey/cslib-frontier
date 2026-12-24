@@ -248,6 +248,33 @@ private theorem run_checkEncodedOnTapeWithTransform {Op : Type} (inputChannel pr
   obtain ⟨tag, address⟩ := q
   cases tag <;> simp [routedReedSolomonReply]
 
+private theorem run_checkEncodedOnTapeWithTransform_take {Op : Type}
+    (inputChannel proofChannel : Op) (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) (tape : List Bool) (transform : List Bool → List Bool → List Bool)
+    (reply : Op × List Bool → List Bool) :
+    (checkEncodedOnTapeWithTransform inputChannel proofChannel width table parent tape
+      transform).run (fun q => pure ((reply q).take width)) =
+    (checkEncodedOnTapeWithTransform inputChannel proofChannel width table parent tape
+      transform).run (fun q => pure (reply q)) := by
+  simp only [run_checkEncodedOnTapeWithTransform, List.take_take, min_self]
+
+/-- Both fixed-tape tests use only the supplied width of each reply. -/
+theorem run_reedSolomonEncodedOracleCheckOnTapePaired_take {Op : Type}
+    (inputChannel proofChannel shiftedProofChannel : Op) (width : ℕ)
+    (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool)
+    (exponent : ℕ) (reply : Op × List Bool → List Bool) :
+    let check := reedSolomonEncodedOracleCheckOnTapePaired inputChannel proofChannel
+      shiftedProofChannel width table parent tape exponent
+    check.run (fun q => pure ((reply q).take width)) = check.run (fun q => pure (reply q)) := by
+  simp only [reedSolomonEncodedOracleCheckOnTapePaired, ProbOracleComp.run_bind,
+    reedSolomonEncodedOracleCheckOnTapeWithChannels, run_checkEncodedOnTapeWithTransform_take]
+  congr 1
+  funext accepts
+  cases accepts
+  · rfl
+  · exact run_checkEncodedOnTapeWithTransform_take inputChannel shiftedProofChannel width
+      table parent tape (powerShiftWord width table exponent) reply
+
 /-- Running with named channels has the same decision as the Boolean-tagged verifier with
 each reply taken from its corresponding channel. -/
 theorem run_reedSolomonEncodedOracleCheckOnTapeWithChannels {Op : Type}

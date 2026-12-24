@@ -90,6 +90,18 @@ theorem queriesSatisfy_check {Op : Type} (labelChannel comparisonChannel : Op)
   simp only [OracleComp.queriesSatisfy_map_iff]
   exact ProbOracleComp.QueriesSatisfy.query hpoint
 
+/-- Truncating every reply at the modulus width preserves the comparison when the table is
+no wider than the modulus. -/
+theorem run_check_take {Op : Type} (labelChannel comparisonChannel : Op)
+    (p : AffineWordComparison) (hwidth : p.table.length ≤ p.modulusTail.length)
+    (reply : Op × List Bool → List Bool) :
+    (p.check labelChannel comparisonChannel).run
+      (fun q => pure ((reply q).take p.modulusTail.length)) =
+    (p.check labelChannel comparisonChannel).run (fun q => pure (reply q)) := by
+  simp only [check, ProbOracleComp.run_bind, run_readAffineLabels, pure_bind,
+    ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure, List.take_take, min_self,
+    min_eq_left hwidth]
+
 /-- For fixed raw replies and a correct multiplication table, the check compares the decoded
 comparison symbol with the constraint evaluated on the decoded labeling replies and point.
 The labeling replies use the same capped prefixes as `readAffineLabels`. -/

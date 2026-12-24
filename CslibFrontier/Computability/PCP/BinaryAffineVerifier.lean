@@ -139,6 +139,37 @@ theorem queriesSatisfy_binaryAffineCheckOnTape (a : α) (tape : List Bool)
         (fun slot hs => hcomparison _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
           (List.mem_map_of_mem hs)))) hword
 
+/-- The fixed-tape affine checks preserve the verdict under reply truncation at the modulus
+width, provided both supplied subchecks also preserve it on their tape prefixes. -/
+theorem run_binaryAffineCheckOnTape_take (a : α) (tape : List Bool)
+    (reply : Op × List Bool → List Bool)
+    (hlabel : let c := checkLabeling (a, tape.take (prepare a).labelingWidth)
+      c.run (fun q => pure ((reply q).take (prepare a).modulusTail.length)) =
+        c.run (fun q => pure (reply q)))
+    (hquotient : let c := checkQuotient (a, tape.take (prepare a).quotientWidth)
+      c.run (fun q => pure ((reply q).take (prepare a).modulusTail.length)) =
+        c.run (fun q => pure (reply q))) :
+    (binaryAffineCheckOnTape labelChannel comparisonChannel quotientChannel prepare
+      checkLabeling checkQuotient a tape).run
+      (fun q => pure ((reply q).take (prepare a).modulusTail.length)) =
+    (binaryAffineCheckOnTape labelChannel comparisonChannel quotientChannel prepare
+      checkLabeling checkQuotient a tape).run (fun q => pure (reply q)) := by
+  simp only [binaryAffineCheckOnTape, ProbOracleComp.run_bind, hlabel]
+  congr 1
+  funext acceptsLabeling
+  cases acceptsLabeling
+  · rfl
+  · have hvanishing :=
+      ((prepare a).evaluationInput tape).run_checkVanishing_take comparisonChannel quotientChannel
+        (checkQuotient (a, tape.take (prepare a).quotientWidth)) reply hquotient
+    simp only [ite_true, ProbOracleComp.run_bind]
+    refine congrArg₂ (· >>= ·) hvanishing ?_
+    funext acceptsVanishing
+    cases acceptsVanishing
+    · rfl
+    · exact ((prepare a).comparisonInput tape).run_check_take labelChannel comparisonChannel
+        (by simp [BinaryAffineVerifierInput.comparisonInput, powerMulTable]) reply
+
 /-- Sample a fair-bit tape of the longest of the three prefix lengths, then run the labeling,
 vanishing and affine comparison phases. The supplied labeling and quotient callbacks receive
 their respective prefixes. -/
