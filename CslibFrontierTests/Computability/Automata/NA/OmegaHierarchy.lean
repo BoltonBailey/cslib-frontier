@@ -10,6 +10,7 @@ module
 public import Cslib.Computability.Languages.ExampleEventuallyZero
 public import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
 public import CslibFrontier.Computability.Automata.Omega.LAR
+import CslibFrontier.Computability.Automata.DA.CoBuchi
 
 /-!
 # Client tests for `CslibFrontier.Computability.Automata.NA.OmegaHierarchy`
@@ -176,6 +177,39 @@ example :
 example :
     language eventuallyTrueCoBuchi ≠ ⟨{xs : ωSequence Bool | ∃ᶠ k in atTop, xs k = true}⟩ :=
   coBuchi_strict_separation.2 Bool eventuallyTrueCoBuchi
+
+example :
+    ∀ (Q : Type*) [Finite Q] (D : DA.Buchi Q Bool),
+      language D ≠ language eventuallyTrueCoBuchi := by
+  intro Q _ D hD
+  let D' : DA.Buchi Q Bool :=
+    { tr := fun q a => D.tr q (!a)
+      start := D.start
+      accept := D.accept }
+  have hrun (xs : ωSequence Bool) : D'.run xs = D.run (xs.map (!·)) :=
+    ωSequence.ext fun k => by
+      induction k with
+      | zero => rfl
+      | succ n ih => simp only [D', DA.run_succ, ωSequence.get_map, ih]
+  have hlangE : language eventuallyTrueCoBuchi = ⟨{xs | ∀ᶠ k in atTop, xs k = true}⟩ :=
+    ωLanguage.mem_ext fun xs =>
+      ⟨fun ⟨ss, hrunE, hsafe⟩ => by
+        rw [← Filter.map_add_atTop_eq_nat 1, Filter.eventually_map] at hsafe
+        exact hsafe.mono fun k hk => (hrunE.trans k).symm.trans hk,
+       fun hsafe =>
+        ⟨⟨fun | 0 => false | k + 1 => xs k⟩, ⟨rfl, fun _ => rfl⟩, by
+          rw [← Filter.map_add_atTop_eq_nat 1, Filter.eventually_map]
+          exact hsafe⟩⟩
+  refine coBuchi_strict_separation.2 Q D'.compl.toNACoBuchi (ωLanguage.mem_ext fun xs => ?_)
+  rw [DA.CoBuchi.toNACoBuchi_language_eq, DA.Buchi.compl_language_eq, ωLanguage.mem_compl]
+  have hrel : xs ∈ language D' ↔ xs.map (!·) ∈ language D := by
+    change (∃ᶠ k in atTop, D'.run xs k ∈ D.accept) ↔
+      ∃ᶠ k in atTop, D.run (xs.map (!·)) k ∈ D.accept
+    rw [hrun]
+  rw [hrel, hD, hlangE]
+  change (¬ ∀ᶠ k in atTop, !(xs k) = true) ↔ ∃ᶠ k in atTop, xs k = true
+  rw [Filter.not_eventually]
+  exact frequently_congr (.of_forall fun k => by cases xs k <;> decide)
 
 /-- Concrete non-vacuous witnesses instantiating every `IsRegular.iff_na_*` equivalence on
 `Example.eventuallyZero`. -/
