@@ -31,9 +31,10 @@ Exercises the public theorems and explicit reductions of
 * Unconditional parameter discharge via Bertrand primes on an additive prime-field instantiation
   `decodablePrimeFields : DecodablePrimeOrderGroupFamily`, refuting `DiscreteLog`.
 * Dishonest original-signer proxy-protection counterexample via `not_proxyProtected_unweighted`.
-* Concrete `< 1` regime parameters (`proxyConcreteError_lt_one`), finite-control transfers
-  (`WithinDiscreteLogControl`,
-  `succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin`), unweighted-variant cancellation
+* Concrete `< 1` regime parameters (`proxyConcreteError_lt_one`), existential finite-control steps
+  and asymptotic recovery (`WithinDiscreteLogControl`,
+  `exists_wordProxyWarrantEufCmaGame_le_of_controlWithin`,
+  `warrantEufCma_proxyNativeROMScheme_of_controlWithin`), unweighted-variant cancellation
   query bounds, and `zeroChallengeWarrantForger` necessity witnesses (`ConcreteTests`).
 -/
 
@@ -248,8 +249,12 @@ section ConcreteTests
 
 open Cslib.Crypto.DecodablePrimeOrderGroupFamily Cslib.Probability.ControlTime
 
-example : proxyConcreteError 1 (2 ^ 20) 21 21 0 < 1 := by
-  refine proxyConcreteError_lt_one 1 (2 ^ 20) 21 21 0 (by norm_num) (by norm_num) ?_
+example :
+    proxyConcreteError 1 (2 ^ 20) 21 21 0 < 1 ∧
+      proxyConcreteError 1 (2 ^ 20) 21 21 (1 / 2 ^ 23) < 1 := by
+  refine ⟨proxyConcreteError_lt_one 1 (2 ^ 20) 21 21 0 (by norm_num) (by norm_num) (by norm_num),
+    proxyConcreteError_lt_one 1 (2 ^ 20) 21 21 (1 / 2 ^ 23) (by norm_num) (by norm_num) ?_⟩
+  push_cast
   norm_num
 
 example {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
@@ -271,26 +276,88 @@ example {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool 
   schnorrDecodableGroups.succProbability_wordProxyWarrantEufCmaGame_le_of_runOracle
     (fun _ => d23) (fun _ => 3) machine n clock keysLen (by decide) hkeys (warrantForger n) hadv
 
+-- Positive witness (closed, premise-free on `d23`): a single existential `(c, e, keyC, keyD, B')`
+-- from `exists_wordProxyWarrantEufCmaGame_le_of_controlWithin` is hoisted ahead of `εDL` and
+-- applies uniformly to every `WithinDiscreteLogControl` bound.
+example :
+    ∃ (c e keyC keyD : ℕ) (B' : ControlProfile),
+      PolynomiallyBounded B'.profile ∧
+      ∀ {εDL : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (schnorrDecodableGroups.discreteLogGame fun _ => PMF.pure d23)
+          (PrimeOrderGroupFamily.WithinDiscreteLogControl
+            schnorrDecodableGroups.toPrimeOrderGroupFamily) εDL →
+        ∀ n, Game.succProbability (wordProxyWarrantEufCmaGame (encBitString 3)
+          (schnorrDecodableGroups.proxyWarrantNativeROMScheme n d23 3)
+          (warrantForger n)) ≤
+          proxyConcreteError (savedCoinBudget c e keyC keyD n)
+            (schnorrDecodableGroups.order d23) n 3 (εDL n B') := by
+  obtain ⟨c, e, keyC, keyD, B', hB', hbound⟩ :=
+    schnorrDecodableGroups.exists_wordProxyWarrantEufCmaGame_le_of_controlWithin
+      (description := fun _ => d23) (PolynomiallyBounded.const _)
+      (width := fun _ => 3) (ComputableInPolyTime.const 3) warrantForger_ppt
+  exact ⟨c, e, keyC, keyD, B', hB', fun hdlog n => hbound hdlog n (by decide)⟩
+
+-- Positive witness on an abstract polynomial-length schedule: exercises both the hoisted
+-- existential control step and asymptotic recovery via
+-- `warrantEufCma_proxyNativeROMScheme_of_controlWithin`.
 example (description : ℕ → schnorrDecodableGroups.Desc)
     (hdescription : PolynomiallyBounded fun n =>
       (schnorrDecodableGroups.encDesc (description n)).length)
     (width : ℕ → ℕ) (hwidth : ComputableInPolyTime width encUnary encUnary)
     (hwq : ∀ n, 2 ^ width n ≤ schnorrDecodableGroups.order (description n))
+    (hchallenge : Negligible fun n => (1 / 2 ^ width n : ℝ≥0))
     {εDL : ℕ → ControlProfile → ℝ≥0}
     (hdlog : Game.SuccWithin
       (schnorrDecodableGroups.discreteLogGame fun j => PMF.pure (description j))
       (PrimeOrderGroupFamily.WithinDiscreteLogControl
-        schnorrDecodableGroups.toPrimeOrderGroupFamily) εDL) :
-    ∃ (c e keyC keyD : ℕ) (B' : ControlProfile), PolynomiallyBounded B'.profile ∧
+        schnorrDecodableGroups.toPrimeOrderGroupFamily) εDL)
+    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
+      Negligible fun n => εDL n B) :
+    (∃ (c e keyC keyD : ℕ) (B' : ControlProfile), PolynomiallyBounded B'.profile ∧
       ∀ n, Game.succProbability (wordProxyWarrantEufCmaGame (encBitString (width n))
         (schnorrDecodableGroups.proxyWarrantNativeROMScheme n (description n) (width n))
         (warrantForger n)) ≤
         proxyConcreteError (savedCoinBudget c e keyC keyD n)
-          (schnorrDecodableGroups.order (description n)) n (width n) (εDL n B') :=
-  let ⟨c, e, keyC, keyD, B', hB', hbound⟩ :=
-    schnorrDecodableGroups.succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin
-      hdescription hwidth hdlog warrantForger_ppt
-  ⟨c, e, keyC, keyD, B', hB', fun n => hbound n (hwq n)⟩
+          (schnorrDecodableGroups.order (description n)) n (width n) (εDL n B')) ∧
+    schnorrDecodableGroups.ProxyWarrantEUFCMA description width := by
+  obtain ⟨c, e, keyC, keyD, B', hB', hbound⟩ :=
+    schnorrDecodableGroups.exists_wordProxyWarrantEufCmaGame_le_of_controlWithin
+      hdescription hwidth warrantForger_ppt
+  exact ⟨⟨c, e, keyC, keyD, B', hB', fun n => hbound hdlog n (hwq n)⟩,
+    schnorrDecodableGroups.warrantEufCma_proxyNativeROMScheme_of_controlWithin
+      hdescription hwidth hwq hchallenge hdlog hneg⟩
+
+-- Negative / boundary witnesses:
+-- (1) on `d23` (`order = 11`), `dlogZeroGuesser` refutes any `WithinDiscreteLogControl` bound
+--     below `1 / 11`;
+-- (2) on `decodablePrimeFields` with `bertrandPrime`, no `WithinDiscreteLogControl` bound `εDL`
+--     is negligible across all polynomially bounded `ControlProfile`s.
+example :
+    ¬ Game.SuccWithin (schnorrDecodableGroups.discreteLogGame fun _ => PMF.pure d23)
+        (PrimeOrderGroupFamily.WithinDiscreteLogControl
+          schnorrDecodableGroups.toPrimeOrderGroupFamily) (fun _ _ => (1 / 12 : ℝ≥0)) ∧
+    ¬ (∃ εDL : ℕ → ControlProfile → ℝ≥0,
+        Game.SuccWithin
+          (decodablePrimeFields.discreteLogGame fun n => PMF.pure (bertrandPrime n))
+          (PrimeOrderGroupFamily.WithinDiscreteLogControl
+            decodablePrimeFields.toPrimeOrderGroupFamily) εDL ∧
+        ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εDL n B) := by
+  refine ⟨fun hdlog => ?_, ?_⟩
+  · let F := schnorrDecodableGroups.toPrimeOrderGroupFamily
+    obtain ⟨B, -, hB⟩ := exists_withinControlProfile_of_isPPTOn F.isPPTOn_dlogZeroGuesser
+    have hlo : (11 : ℝ≥0)⁻¹ ≤ Game.succProbability
+        (F.discreteLogGame (fun _ => PMF.pure d23) F.dlogZeroGuesser 0) :=
+      F.inv_le_succProbability_discreteLogGame_zeroGuesser (fun _ => PMF.pure d23) fun d hd => by
+        rw [PMF.mem_support_pure_iff] at hd
+        subst hd
+        decide
+    have hhi := hdlog 0 B _ (hB 0)
+    have hcontra : ((11 : ℝ≥0)⁻¹ : ℝ) ≤ (1 / 12 : ℝ) := by
+      exact_mod_cast hlo.trans hhi
+    norm_num at hcontra
+  · rintro ⟨εDL, hdlog, hneg⟩
+    exact PrimeFieldGroups.not_discreteLog _
+      (decodablePrimeFields.toPrimeOrderGroupFamily.discreteLog_of_controlWithin hdlog hneg)
 
 example (keysWord : List Bool) :
     (schnorrDecodableGroups.zeroChallengeWarrantForger d23 keysWord).IsQueryBounded 0 := by

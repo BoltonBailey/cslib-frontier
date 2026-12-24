@@ -17,10 +17,11 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Concrete ROM Forking Bounds, Finite-Control Transfers, and Refutations for Proxy Signatures
+# Concrete ROM Forking Bounds, Finite-Control Steps, and Refutations for Proxy Signatures
 
-Concrete quantitative security bounds, finite-control resource reductions, and unconditional
-attack witnesses for `Cslib.Crypto.DecodablePrimeOrderGroupFamily.proxyWarrantNativeROMScheme`
+Concrete quantitative security bounds, finite-control intermediate steps and asymptotic recovery,
+and unconditional attack witnesses for
+`Cslib.Crypto.DecodablePrimeOrderGroupFamily.proxyWarrantNativeROMScheme`
 and `wordProxyProtectionGame` (`CslibFrontier/Crypto/Computational/ProxySignature/Scheme.lean` and
 `Security.lean`).
 
@@ -33,9 +34,18 @@ cheating in `(k, |Control|)` is excluded:
   and a non-trivial parameter regime certifying `proxyConcreteError clock qOrd n m wDL < 1`.
 * `proxyConcreteForkingAdversary` and `isPPTOn_proxyConcreteForkingAdversary`: concrete
   two-order forking discrete-logarithm extractor and its uniform PPT certificate.
-* `succProbability_wordProxyWarrantEufCmaGame_le_of_runOracle` and
-  `succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin`: concrete ROM
-  warrant-EUF-CMA security transfers from `runOracle` and `WithinDiscreteLogControl`.
+* `succProbability_wordProxyWarrantEufCmaGame_le_of_runOracle`: concrete fixed-parameter
+  `(machine, clock, keysLen)` ROM warrant-EUF-CMA reduction against
+  `proxyConcreteForkingAdversary`.
+* `exists_wordProxyWarrantEufCmaGame_le_of_controlWithin`: existential post-adversary
+  `ControlProfile` intermediate step (a step only, not a concrete `(t, q) ↦ B'` finite-control
+  transfer; explicit oracle-machine control-overhead maps remain open under `#4088` and `#5285`).
+  Unpacks any uniform strict oracle-PPT word forger into post-adversary existential witnesses
+  `(c, e, keyC, keyD)` and a polynomially bounded `ControlProfile` `B'` (hoisted ahead of `εDL`),
+  bounding `wordProxyWarrantEufCmaGame` via `WithinDiscreteLogControl`.
+* `warrantEufCma_proxyNativeROMScheme_of_controlWithin`: asymptotic recovery of
+  `ProxyWarrantEUFCMA` from finite-control `WithinDiscreteLogControl` bounds via
+  `PrimeOrderGroupFamily.discreteLog_of_controlWithin`.
 * `isQueryBounded_originalSignerCancellationForger` and
   `succProbability_originalSignerCancellation_eq_one`: unconditional `≤ 2`-RO-query (`0`
   delegation query), probability-`1` concrete refutation of proxy protection for the unweighted
@@ -60,7 +70,8 @@ cheating in `(k, |Control|)` is excluded:
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.proxyConcreteError_lt_one`
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isPPTOn_proxyConcreteForkingAdversary`
 * `DecodablePrimeOrderGroupFamily.succProbability_wordProxyWarrantEufCmaGame_le_of_runOracle`
-* `DecodablePrimeOrderGroupFamily.succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin`
+* `DecodablePrimeOrderGroupFamily.exists_wordProxyWarrantEufCmaGame_le_of_controlWithin`
+* `DecodablePrimeOrderGroupFamily.warrantEufCma_proxyNativeROMScheme_of_controlWithin`
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isQueryBounded_originalSignerCancellationForger`
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.not_proxyWarrantEUFCMA_of_not_negligible`
 
@@ -275,30 +286,44 @@ section FiniteControl
 
 variable (F : DecodablePrimeOrderGroupFamily)
 
-/-- **Concrete finite-control EUF-CMA reduction**: any `Game.SuccWithin` discrete-logarithm bound
-under `WithinDiscreteLogControl` transfers concretely to a uniform `proxyConcreteError` bound on
-`wordProxyWarrantEufCmaGame` with a fixed polynomially bounded `ControlProfile` `B'` and coin/step
-schedule `savedCoinBudget c e keyC keyD n` for every uniform strict oracle-PPT forger. -/
-theorem succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin
+/-- **Existential post-adversary `ControlProfile` intermediate step for
+`wordProxyWarrantEufCmaGame`:** an intermediate step only, not a concrete `(t, q) ↦ B'`
+finite-control transfer (explicit oracle-machine control-overhead maps remain open under `#4088`
+and `#5285`). For every polynomial-length deterministic group schedule `description`,
+polynomial-time challenge width `width`, and uniform strict oracle-PPT word forger `forger`,
+unpacking `forger` produces post-adversary existential witnesses `(c, e, keyC, keyD)` and a
+polynomially bounded `ControlProfile` `B'` (depending on `(F, description, width, forger)`,
+independent of `εDL` and hoisted ahead of `Game.SuccWithin`) such that every
+`WithinDiscreteLogControl` discrete-logarithm bound `εDL` bounds `wordProxyWarrantEufCmaGame` at
+every `n` with `2 ^ width n ≤ F.order (description n)` by
+`proxyConcreteError (savedCoinBudget c e keyC keyD n) (F.order (description n)) n (width n)`
+applied to `εDL n B'`.
+Because `(c, e, keyC, keyD)` are existential witnesses chosen after `forger`, this step imposes no
+concrete bound at any fixed `n` without a caller-supplied clock (compare
+`succProbability_wordProxyWarrantEufCmaGame_le_of_runOracle` for a fixed-clock bound and
+`warrantEufCma_proxyNativeROMScheme_of_controlWithin` for asymptotic recovery). Randomized setups
+are out of scope. -/
+theorem exists_wordProxyWarrantEufCmaGame_le_of_controlWithin
     {description : ℕ → F.Desc}
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
     {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary)
-    {εDL : ℕ → ControlProfile → ℝ≥0}
-    (hdlog : Game.SuccWithin (F.discreteLogGame fun j => PMF.pure (description j))
-      (PrimeOrderGroupFamily.WithinDiscreteLogControl F.toPrimeOrderGroupFamily) εDL)
     {forger : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
     (hforger : IsOraclePPT (encProd encBits encBits) forger) :
-    ∃ (c e keyC keyD : ℕ) (B' : ControlProfile), PolynomiallyBounded B'.profile ∧
-      ∀ n, 2 ^ width n ≤ F.order (description n) →
-        Game.succProbability (wordProxyWarrantEufCmaGame (encBitString (width n))
-          (F.proxyWarrantNativeROMScheme n (description n) (width n)) (forger n)) ≤
-          proxyConcreteError (savedCoinBudget c e keyC keyD n)
-            (F.order (description n)) n (width n) (εDL n B') := by
+    ∃ (c e keyC keyD : ℕ) (B' : ControlProfile),
+      PolynomiallyBounded B'.profile ∧
+      ∀ {εDL : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (F.discreteLogGame fun j => PMF.pure (description j))
+          (PrimeOrderGroupFamily.WithinDiscreteLogControl F.toPrimeOrderGroupFamily) εDL →
+        ∀ n, 2 ^ width n ≤ F.order (description n) →
+          Game.succProbability (wordProxyWarrantEufCmaGame (encBitString (width n))
+            (F.proxyWarrantNativeROMScheme n (description n) (width n)) (forger n)) ≤
+            proxyConcreteError (savedCoinBudget c e keyC keyD n)
+              (F.order (description n)) n (width n) (εDL n B') := by
   obtain ⟨k, Control, hfin, machine, c, e, keyC, keyD, hbound⟩ :=
     F.succProbability_wordProxyWarrantEufCmaGame_le description hdescription width hforger
   obtain ⟨B', hB'poly, hB'⟩ := exists_withinControlProfile_of_isPPTOn
     (F.isPPTOn_proxyForkingAdversary machine c e keyC keyD width hwidth)
-  refine ⟨c, e, keyC, keyD, B', hB'poly, fun n hn => ?_⟩
+  refine ⟨c, e, keyC, keyD, B', hB'poly, fun {εDL} hdlog n hn => ?_⟩
   have hle : Game.succProbability (wordProxyWarrantEufCmaGame (encBitString (width n))
       (F.proxyWarrantNativeROMScheme n (description n) (width n)) (forger n)) ≤
       proxyConcreteError (savedCoinBudget c e keyC keyD n) (F.order (description n)) n
@@ -310,6 +335,41 @@ theorem succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin
     push_cast at hle0 ⊢
     exact hle0
   exact hle.trans (proxyConcreteError_mono _ _ _ _ (hdlog n B' _ (hB' n)))
+
+/-- **Asymptotic EUF-CMA recovery from finite-control `WithinDiscreteLogControl` bounds:**
+if `F.discreteLogGame` on the deterministic setup `PMF.pure (description n)` obeys a concrete
+`Game.SuccWithin` bound `εDL` that is negligible along every polynomially bounded `ControlProfile`,
+then `proxyWarrantNativeROMScheme` satisfies `ProxyWarrantEUFCMA`. Randomized setups are out of
+scope. -/
+theorem warrantEufCma_proxyNativeROMScheme_of_controlWithin
+    {description : ℕ → F.Desc}
+    (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
+    {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary)
+    (hwq : ∀ n, 2 ^ width n ≤ F.order (description n))
+    (hchallenge : Negligible fun n => (1 / 2 ^ width n : ℝ≥0))
+    {εDL : ℕ → ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin (F.discreteLogGame fun j => PMF.pure (description j))
+      (PrimeOrderGroupFamily.WithinDiscreteLogControl F.toPrimeOrderGroupFamily) εDL)
+    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
+      Negligible fun n => εDL n B) :
+    F.ProxyWarrantEUFCMA description width :=
+  (F.toPrimeOrderGroupFamily.discreteLog_of_controlWithin
+    hdlog hneg).warrantEufCma_proxyNativeROMScheme hdescription hwidth hwq hchallenge
+
+-- Boundary witness for why `exists_wordProxyWarrantEufCmaGame_le_of_controlWithin` is an
+-- intermediate step rather than a concrete finite-`n` transfer: inflating an unconstrained
+-- existential constant `c := 2 ^ N₀` forces `1 < proxyConcreteError` for every `n ≤ N₀`.
+private example (N₀ n qOrd m : ℕ) (hn : n ≤ N₀) (wDL : ℝ≥0) :
+    1 < proxyConcreteError (savedCoinBudget (2 ^ N₀) 0 0 0 n) qOrd n m wDL := by
+  have hbud : savedCoinBudget (2 ^ N₀) 0 0 0 n = 2 ^ N₀ := by simp [savedCoinBudget]
+  have hpow : (2 ^ n : ℝ≥0) ≤ 2 ^ N₀ := by
+    exact_mod_cast Nat.pow_le_pow_right (by norm_num) hn
+  have hterm : (1 : ℝ≥0) < ((3 * 2 ^ N₀ + 2 : ℕ) : ℝ≥0) / 2 ^ n := by
+    rw [one_lt_div (by positivity)]
+    exact lt_of_le_of_lt hpow (by exact_mod_cast (by omega : 2 ^ N₀ < 3 * 2 ^ N₀ + 2))
+  rw [hbud, proxyConcreteError]
+  exact hterm.trans_le (le_trans (le_add_of_nonneg_left zero_le)
+    (le_trans le_self_add (le_trans le_self_add (le_trans le_self_add le_self_add))))
 
 end FiniteControl
 
