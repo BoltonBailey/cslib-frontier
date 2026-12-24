@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -134,9 +135,9 @@ theorem isBounded_stringOTSim (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)
 holding for an arbitrary length schedule `len : ℕ → ℕ`. -/
 theorem isBounded_stringOTProtocol (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
     (stringOTProtocol len κ C).IsBounded (8 * len κ + 3 * κ + 6) := by
-  have hhyb : stringOTHybrid (fun _ => len κ) κ C = stringOTHybrid len κ C := rfl
-  simpa only [stringOTProtocol, composeDyn, hhyb, Polynomial.eval_add, Polynomial.eval_mul,
-    Polynomial.eval_C, Polynomial.eval_X, Polynomial.eval_ofNat] using
+  simpa only [stringOTProtocol, composeDyn, Polynomial.eval_add, Polynomial.eval_mul,
+    Polynomial.eval_C, Polynomial.eval_X, Polynomial.eval_ofNat,
+    show stringOTHybrid (fun _ => len κ) κ C = stringOTHybrid len κ C from rfl] using
     stringOTProtocol_polyBounded (len := fun _ => len κ) (pLen := Polynomial.C (len κ))
       (fun _ => by simp) κ C
 
@@ -154,11 +155,9 @@ theorem stringOT_exact_dummy_indistinguishableWithin (len : ℕ → ℕ) {Resour
     Game.IndistinguishableWithin
       (ucDummyGame (stringOTProtocol len))
       (ucGame (fotFixedLen len).toProtocol (stringOTSim len))
-      Within (fun _ _ => 0) := by
-  intro κ r test htest
-  dsimp only [ucDummyGame, ucGame]
-  rw [eval_exec_stringOT_dummy_eq_of_not_corruptReceiver len (hC κ r test htest)
-    test.env κ test.aux, Game.advantage_self]
+      Within (fun _ _ => 0) := fun κ r test htest => le_of_eq <| by
+  simp only [ucDummyGame, ucGame,
+    eval_exec_stringOT_dummy_eq_of_not_corruptReceiver len (hC κ r test htest), Game.advantage_self]
 
 private theorem stringOT_exact_dummy_base (len : ℕ → ℕ) (Resource : Type*) :
     Game.IndistinguishableWithin
@@ -242,13 +241,12 @@ theorem stringOT_exact_composeDyn_dummy_indistinguishableWithin {SID In Out NetQ
     Game.IndistinguishableWithin
       (ucDummyGame (composeDyn ρ (stringOTProtocol len)))
       (ucGame (composeDyn ρ (fotFixedLen len).toProtocol) (dynHybridSim (stringOTSim len)))
-      Within (fun _ _ => 0) := by
-  intro κ b test htest
-  obtain ⟨hb, hC⟩ := hWithin κ b test htest
-  refine (advantage_composeDyn_le_sum ρ (stringOTProtocol len) (fotFixedLen len).toProtocol
-    (stringOTSim len) test.corrupted test.env κ test.aux hb).trans_eq ?_
-  exact Finset.sum_eq_zero fun _ _ => by
-    rw [advantage, eval_exec_stringOT_dummy_eq_of_not_corruptReceiver len hC, Game.advantage_self]
+      Within (fun _ _ => 0) := fun κ b test htest =>
+  (advantage_composeDyn_le_sum ρ (stringOTProtocol len) (fotFixedLen len).toProtocol
+    (stringOTSim len) test.corrupted test.env κ test.aux (hWithin κ b test htest).1).trans_eq <|
+    Finset.sum_eq_zero fun _ _ => by rw [advantage,
+      eval_exec_stringOT_dummy_eq_of_not_corruptReceiver len (hWithin κ b test htest).2,
+      Game.advantage_self]
 
 /-- Unconditional concrete dummy realization within `(2 : ℝ≥0)⁻¹ ^ (κ + 1)` across all static
 corruptions `C : Finset (Fin 2)` and arbitrary `(Resource, Within)`. -/
@@ -260,9 +258,8 @@ theorem stringOT_dummy_indistinguishableWithin (len : ℕ → ℕ) {Resource : T
     Game.IndistinguishableWithin
       (ucDummyGame (stringOTProtocol len))
       (ucGame (fotFixedLen len).toProtocol (stringOTSim len))
-      Within (fun κ _ => (2 : ℝ≥0)⁻¹ ^ (κ + 1)) := by
-  intro κ _ test _
-  exact advantage_stringOT_dummy_le len test.corrupted test.env κ test.aux
+      Within (fun κ _ => (2 : ℝ≥0)⁻¹ ^ (κ + 1)) := fun κ _ test _ =>
+  advantage_stringOT_dummy_le len test.corrupted test.env κ test.aux
 
 /-- Unconditional concrete general-adversary realization within `(2 : ℝ≥0)⁻¹ ^ (κ + 1)` across all
 static corruptions `C`, with simulator `compSim (stringOTSim len) A` of call budget
@@ -390,12 +387,11 @@ theorem stringOT_concreteWitness (len : ℕ → ℕ) {AdvQ AdvR : Type}
       (Computational.ConcreteProfile.ofCalls (fun κ => ucCompSimBound 8 (qA κ)) corruptPred)
       (stringOTProtocol len) (fotFixedLen len).toProtocol
       A (compSim (stringOTSim len) A)
-      (fun _ qZ => qZ) (fun κ _ => (2 : ℝ≥0)⁻¹ ^ (κ + 1)) := by
-  refine ⟨fun κ C => (hA κ C).comp (isBounded_stringOTSim len κ C),
-    fun _ _ _ _ _ h => h, fun κ _ C Z draw _ => ?_⟩
-  refine Game.advantage_bind_le_of_support (draw κ).eval _ _ fun z _ => ?_
-  rw [exec_eq_exec_dummy (stringOTProtocol len) A C Z κ z, exec_compSim]
-  exact advantage_stringOT_dummy_le len C (absorbAdversary C A Z) κ z
+      (fun _ qZ => qZ) (fun κ _ => (2 : ℝ≥0)⁻¹ ^ (κ + 1)) :=
+  ⟨fun κ C => (hA κ C).comp (isBounded_stringOTSim len κ C), fun _ _ _ _ _ h => h,
+    fun κ _ C Z draw _ => Game.advantage_bind_le_of_support (draw κ).eval _ _ fun z _ => by
+      rw [exec_eq_exec_dummy (stringOTProtocol len) A C Z κ z, exec_compSim]
+      exact advantage_stringOT_dummy_le len C (absorbAdversary C A Z) κ z⟩
 
 /-- Unconditional `Computational.ConcreteEmulates` of `fotFixedLen len` by `stringOTProtocol len`
 across all static corruption sets `C : Finset (Fin 2)`. -/
@@ -420,12 +416,11 @@ theorem stringOT_exact_concreteWitness (len : ℕ → ℕ) {AdvQ AdvR : Type}
       (Computational.ConcreteProfile.ofCalls (fun κ => ucCompSimBound 8 (qA κ)) corruptPred)
       (stringOTProtocol len) (fotFixedLen len).toProtocol
       A (compSim (stringOTSim len) A)
-      (fun _ qZ => qZ) (fun _ _ => 0) := by
-  refine ⟨fun κ C => (hA κ C).comp (isBounded_stringOTSim len κ C),
-    fun _ _ _ _ _ h => h, fun κ _ C Z draw hT => ?_⟩
-  refine Game.advantage_bind_le_of_support (draw κ).eval _ _ fun z _ => ?_
-  rw [exec_eq_exec_dummy (stringOTProtocol len) A C Z κ z, exec_compSim,
-    eval_exec_stringOT_dummy_eq_of_not_corruptReceiver len (hC C hT.1), Game.advantage_self]
+      (fun _ qZ => qZ) (fun _ _ => 0) :=
+  ⟨fun κ C => (hA κ C).comp (isBounded_stringOTSim len κ C), fun _ _ _ _ _ h => h,
+    fun κ _ C Z draw hT => Game.advantage_bind_le_of_support (draw κ).eval _ _ fun z _ => by
+      rw [exec_eq_exec_dummy (stringOTProtocol len) A C Z κ z, exec_compSim,
+        eval_exec_stringOT_dummy_eq_of_not_corruptReceiver len (hC C hT.1), Game.advantage_self]⟩
 
 /-- Zero-error `Computational.ConcreteEmulates` whenever `corruptPred` enforces `0 ∈ C ∨ 1 ∉ C`. -/
 theorem stringOT_exact_concreteEmulates (len : ℕ → ℕ) (qA : ℕ → ℕ) {AdvQ AdvR : Type}
@@ -450,17 +445,16 @@ theorem stringOT_exact_concreteEmulates (len : ℕ → ℕ) (qA : ℕ → ℕ) {
 
 private theorem stringOTDeliverSubLoop_isQueryBounded :
     ∀ k, OracleComp.IsQueryBounded (stringOTDeliverSubLoop k) k
-  | 0 => OracleComp.IsCostBounded.pure () 0
-  | k + 1 =>
-    (stringOTDeliverSubLoop_isQueryBounded k).bind fun _ =>
+  | 0 => .pure () 0
+  | k + 1 => (stringOTDeliverSubLoop_isQueryBounded k).bind fun _ =>
       (OracleComp.IsCostBounded.query _).bind_pure
 
 private theorem stringOTDeliverSubLoop_bind_queryBound {α : Type} :
     ∀ (k : ℕ) (cont : Unit → ProbOracleComp StringOTExecSpec α) {q : ℕ},
       OracleComp.IsQueryBounded (stringOTDeliverSubLoop k >>= cont) q →
       k ≤ q ∧ OracleComp.IsQueryBounded (cont ()) (q - k)
-  | 0, cont, _, h => ⟨Nat.zero_le _, by simpa [stringOTDeliverSubLoop] using h⟩
-  | k + 1, cont, _, h => by
+  | 0, _, _, h => ⟨Nat.zero_le _, by simpa [stringOTDeliverSubLoop] using h⟩
+  | k + 1, _, _, h => by
     obtain ⟨hk, hrest⟩ := stringOTDeliverSubLoop_bind_queryBound k _
       (by simpa [stringOTDeliverSubLoop, bind_assoc] using h)
     obtain ⟨_, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hrest
@@ -471,25 +465,21 @@ private theorem stringOTDeliverSubLoop_bind_queryBound {α : Type} :
 theorem ucWithinCalls_stringOTHonestTest (len : ℕ → ℕ) (msgs : OTMessages (List Bool))
     (b : Bool) (z : List Bool) (κ : ℕ) :
     ucWithinCalls κ (stringOTCount len κ + 5) (stringOTHonestTest len msgs b z) :=
-  ((OracleComp.IsCostBounded.query _).bind fun _ =>
-    (OracleComp.IsCostBounded.query _).bind fun _ =>
-      (stringOTDeliverSubLoop_isQueryBounded (stringOTCount len κ)).bind fun _ =>
-        (OracleComp.IsCostBounded.query _).bind fun _ =>
-          (OracleComp.IsCostBounded.query _).bind fun _ =>
-            (OracleComp.IsCostBounded.query _).bind_pure).mono (by omega)
+  ((OracleComp.IsCostBounded.query _).bind fun _ => (OracleComp.IsCostBounded.query _).bind
+    fun _ => (stringOTDeliverSubLoop_isQueryBounded (stringOTCount len κ)).bind fun _ =>
+      (OracleComp.IsCostBounded.query _).bind fun _ => (OracleComp.IsCostBounded.query _).bind
+        fun _ => (OracleComp.IsCostBounded.query _).bind_pure).mono (by omega)
 
 /-- Query-budget sharpness for `stringOTHonestTest`: `stringOTHonestEnv` fails `ucWithinCalls` at
 `stringOTCount len κ + 4`. -/
 theorem not_ucWithinCalls_stringOTHonestTest (len : ℕ → ℕ) (msgs : OTMessages (List Bool))
     (b : Bool) (z : List Bool) (κ : ℕ) :
     ¬ ucWithinCalls κ (stringOTCount len κ + 4) (stringOTHonestTest len msgs b z) := fun h => by
-  obtain ⟨_, h1⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h
-  obtain ⟨_, h2⟩ := OracleComp.IsCostBounded.liftBind_iff.mp (h1 none)
-  obtain ⟨_, h3⟩ := stringOTDeliverSubLoop_bind_queryBound (stringOTCount len κ) _ (h2 none)
-  obtain ⟨_, h4⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h3
-  obtain ⟨_, h5⟩ := OracleComp.IsCostBounded.liftBind_iff.mp (h4 (.inr (.inl (.cipher none))))
-  obtain ⟨hlast, _⟩ := OracleComp.IsCostBounded.liftBind_iff.mp (h5 (.inr (.inl .ack)))
-  change 1 ≤ stringOTCount len κ + 4 - 1 - 1 - stringOTCount len κ - 1 - 1 at hlast
+  have := (OracleComp.IsCostBounded.liftBind_iff.mp ((OracleComp.IsCostBounded.liftBind_iff.mp
+    ((OracleComp.IsCostBounded.liftBind_iff.mp (stringOTDeliverSubLoop_bind_queryBound
+      (stringOTCount len κ) _ ((OracleComp.IsCostBounded.liftBind_iff.mp
+        ((OracleComp.IsCostBounded.liftBind_iff.mp h).2 none)).2 none)).2).2
+      (.inr (.inl (.cipher none))))).2 (.inr (.inl .ack)))).1
   omega
 
 /-- Honest-run completeness non-vacuity on `stringOTProtocol len`: success probability is `1`. -/
@@ -497,8 +487,7 @@ theorem succProbability_stringOTHonestTest_real_eq_one (len : ℕ → ℕ)
     (msgs : OTMessages (List Bool)) (b : Bool) (z : List Bool) (κ : ℕ) :
     Game.succProbability (ucDummyGame (stringOTProtocol len)
       (stringOTHonestTest len msgs b z) κ) = 1 :=
-  Game.succProbability_eq_one_iff.mpr
-    (eval_exec_stringOTHonestEnv len msgs b κ z)
+  Game.succProbability_eq_one_iff.mpr (eval_exec_stringOTHonestEnv len msgs b κ z)
 
 /-- Honest-run completeness non-vacuity on ideal `(fotFixedLen len, stringOTSim len)`: success
 probability is `1`. -/
@@ -512,29 +501,34 @@ theorem succProbability_stringOTHonestTest_ideal_eq_one (len : ℕ → ℕ)
 
 /-! ### 5. Corrupted-receiver (`C = {1}`) zero-error impossibility -/
 
+private abbrev RealNetQ := RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ
+private abbrev RealNetR := RoutedNetR (OTOutput (List Bool)) StringOTCompNetR
+private abbrev RealNetSpec := netSpec RealNetQ RealNetR
+private abbrev IdealOTSim :=
+  ExecAdversary 2 (OTInput (List Bool)) (OTOutput (List Bool))
+    OTBackdoor OTBackdoorReply RealNetQ RealNetR
+
+private theorem pmf_bind2_congr {α β γ : Type*} {μ : PMF α} {ν : PMF β} {f g : α → β → PMF γ}
+    (h : ∀ a ∈ μ.support, ∀ b ∈ ν.support, f a b = g a b) :
+    (μ.bind fun a => ν.bind fun b => f a b) = (μ.bind fun a => ν.bind fun b => g a b) :=
+  Probability.PMF.bind_congr_on_support _ _ _ fun a ha =>
+    Probability.PMF.bind_congr_on_support _ _ _ fun b hb => h a ha b hb
+
 /-- Check whether `r` carries a wire ciphertext whose `M`-bit hash seeds `seed0` and `seed1` are
 both length `M` (with `1`-bit ciphertexts `ct0`, `ct1`) and pointwise disjoint
 (`!(seed0[t] && seed1[t])`). -/
-private def disjointCipher (M : ℕ) :
-    RoutedNetR (OTOutput (List Bool)) StringOTCompNetR → Bool
+private def disjointCipher (M : ℕ) : RealNetR → Bool
   | .inr (.inl (.cipher (some c))) =>
     decide (c.seed0.length = M ∧ c.seed1.length = M ∧ c.ct0.length = 1 ∧ c.ct1.length = 1 ∧
       ∀ t : Fin M, !(c.seed0.getD t.val false && c.seed1.getD t.val false))
   | _ => false
 
 private def recoverStepProg (M : ℕ) (c : StringOTCipher) (k : ℕ) :
-    ProbOracleComp (netSpec (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-      (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)) Bool := do
+    ProbOracleComp RealNetSpec Bool := do
   let b := if k = 0 then false else if k ≤ M then c.seed1.getD (k - 1) false else true
-  let _ ← queryNet (NetQ := RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-    (NetR := RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)
-    (.inr (.sub k (.inl (1, .choose b))))
-  let _ ← queryNet (NetQ := RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-    (NetR := RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)
-    (.inr (.sub k (.inr .deliver)))
-  let rep ← queryNet (NetQ := RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-    (NetR := RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)
-    (.inr (.sub k (.inl (1, .query))))
+  let _ ← queryNet (.inr (.sub k (.inl (1, .choose b))))
+  let _ ← queryNet (.inr (.sub k (.inr .deliver)))
+  let rep ← queryNet (.inr (.sub k (.inl (1, .query))))
   return match rep with
     | .inr (.inr (.inl (some (.delivered bit)))) => bit
     | _ => false
@@ -542,8 +536,7 @@ private def recoverStepProg (M : ℕ) (c : StringOTCipher) (k : ℕ) :
 /-- Interactive recovery loop driving sub-OT sessions `0, …, k - 1` over `netSpec` under
 corrupted receiver `C = {1}`, collecting the `k` delivered receiver bits. -/
 private def stringOTRecoverLoop (M : ℕ) (c : StringOTCipher) :
-    ℕ → ProbOracleComp (netSpec (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-      (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)) (List Bool)
+    ℕ → ProbOracleComp RealNetSpec (List Bool)
   | 0 => pure []
   | k + 1 => do
     let bits ← stringOTRecoverLoop M c k
@@ -552,10 +545,8 @@ private def stringOTRecoverLoop (M : ℕ) (c : StringOTCipher) :
 
 /-- Network-only extraction tail: when `r` carries a disjoint cipher, recover `M + 2` sub-OT bits
 and unmask `(ct0, ct1)` via `maskMsg`. -/
-private def stringOTExtractTail (κ : ℕ)
-    (r : RoutedNetR (OTOutput (List Bool)) StringOTCompNetR) :
-    ProbOracleComp (netSpec (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-      (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)) (Option (Bool × Bool)) :=
+private def stringOTExtractTail (κ : ℕ) (r : RealNetR) :
+    ProbOracleComp RealNetSpec (Option (Bool × Bool)) :=
   match r with
   | .inr (.inl (.cipher (some c))) =>
     let M := 3 * κ + 9
@@ -570,18 +561,11 @@ private def stringOTExtractTail (κ : ℕ)
 /-- Shared `4`-call corrupted-receiver prefix sampling fresh uniform `(m₀, m₁)`, submitting
 `⟨[m₀], [m₁]⟩` to honest sender `0`, and triggering `readCipher`. -/
 private noncomputable def stringOTDisjointPrefix :
-    ProbOracleComp StringOTExecSpec
-      (Bool × Bool × RoutedNetR (OTOutput (List Bool)) StringOTCompNetR) := do
+    ProbOracleComp StringOTExecSpec (Bool × Bool × RealNetR) := do
   let m0 ← ProbOracleComp.sample (ProbComp.uniform Bool)
   let m1 ← ProbOracleComp.sample (ProbComp.uniform Bool)
-  let _ ← queryParty (n := 2) (In := OTInput (List Bool)) (Out := OTOutput (List Bool))
-    (AdvQ := RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-    (AdvR := RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)
-    0 (.send ⟨[m0], [m1]⟩)
-  let r ← queryAdv (n := 2) (In := OTInput (List Bool)) (Out := OTOutput (List Bool))
-    (AdvQ := RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-    (AdvR := RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)
-    (.inr (.outer .readCipher))
+  let _ ← queryParty 0 (.send ⟨[m0], [m1]⟩)
+  let r ← queryAdv (.inr (.outer .readCipher))
   return (m0, m1, r)
 
 /-- `4`-call environment testing whether `readCipher` emits pointwise disjoint `M`-bit seeds
@@ -620,22 +604,17 @@ noncomputable def stringOTDisjointExtractTest (κ : ℕ) (z : List Bool) :
 
 private theorem stringOTRecoverLoop_isQueryBounded (M : ℕ) (c : StringOTCipher) :
     ∀ k, OracleComp.IsQueryBounded (stringOTRecoverLoop M c k) (3 * k)
-  | 0 => OracleComp.IsCostBounded.pure _ 0
-  | k + 1 =>
-    ((stringOTRecoverLoop_isQueryBounded M c k).bind fun _ =>
-      (OracleComp.IsCostBounded.query _).bind fun _ =>
-        (OracleComp.IsCostBounded.query _).bind fun _ =>
-          (OracleComp.IsCostBounded.query _).bind_pure).mono (by omega)
+  | 0 => .pure _ 0
+  | k + 1 => ((stringOTRecoverLoop_isQueryBounded M c k).bind fun _ =>
+      (OracleComp.IsCostBounded.query _).bind fun _ => (OracleComp.IsCostBounded.query _).bind
+        fun _ => (OracleComp.IsCostBounded.query _).bind_pure).mono (by omega)
 
 private theorem stringOTDisjointPrefix_isQueryBounded :
-    OracleComp.IsQueryBounded stringOTDisjointPrefix 4 := by
-  have hbool : OracleComp.IsQueryBounded (ProbComp.uniform Bool) 1 :=
-    (ProbComp.isCostBounded_uniform_iff _ Bool 1).mpr le_rfl
-  dsimp only [stringOTDisjointPrefix]
-  exact ((Machine.isQueryBounded_sample hbool).bind fun _ =>
-    (Machine.isQueryBounded_sample hbool).bind fun _ =>
-      (OracleComp.IsCostBounded.query _).bind fun _ =>
-        (OracleComp.IsCostBounded.query _).bind_pure).mono (by omega)
+    OracleComp.IsQueryBounded stringOTDisjointPrefix 4 :=
+  let hs := Machine.isQueryBounded_sample (I := StringOTExecSpec)
+    ((ProbComp.isCostBounded_uniform_iff _ Bool 1).mpr le_rfl)
+  (hs.bind fun _ => hs.bind fun _ => (OracleComp.IsCostBounded.query _).bind fun _ =>
+    (OracleComp.IsCostBounded.query _).bind_pure).mono (by omega)
 
 /-- `stringOTDisjointCheckTest` uses at most `4` calls/samples. -/
 theorem ucWithinCalls_stringOTDisjointCheckTest (κ : ℕ) (z : List Bool) :
@@ -648,22 +627,31 @@ theorem ucWithinCalls_stringOTDisjointExtractTest (κ : ℕ) (z : List Bool) :
   (stringOTDisjointPrefix_isQueryBounded.bind fun (_, _, r) =>
     (Machine.isQueryBounded_liftRightProgram _ (show OracleComp.IsQueryBounded
         (stringOTExtractTail κ r) (9 * κ + 33) from by
-      unfold stringOTExtractTail
-      split
-      · dsimp only
-        split_ifs
-        · exact ((stringOTRecoverLoop_isQueryBounded (3 * κ + 9) _
-            (3 * κ + 11)).bind_pure).mono (by omega)
-        · exact OracleComp.IsCostBounded.pure _ _
-      · exact OracleComp.IsCostBounded.pure _ _)).bind_pure).mono (by omega)
+      rcases r with _ | (((_ | c) | _) | _) <;> try exact .pure _ _
+      dsimp only [stringOTExtractTail]
+      split_ifs
+      · exact ((stringOTRecoverLoop_isQueryBounded _ c _).bind_pure).mono (by omega)
+      · exact .pure _ _)).bind_pure).mono (by omega)
 
 /-! ### 5a. Real-world `(3 / 4) ^ (3 * κ + 9)` evaluation for `C = {1}` -/
 
 section RealDisjointLowerBound
 
+private def disjointCipherOf (M : ℕ) (m0 m1 : Bool) (r0 r1 seed0 seed1 : List Bool) :
+    StringOTCipher :=
+  { seed0, seed1
+    ct0 := maskMsg false 1 M [m0] seed0 r0
+    ct1 := maskMsg true 1 M [m1] seed1 r1 }
+
+private def disjointSenderState (M : ℕ) (m0 m1 : Bool) (r0 r1 seed0 seed1 : List Bool) :
+    StringOTState :=
+  { sender :=
+      { msgs := some (fitOTMessages 1 ⟨[m0], [m1]⟩)
+        masks := some (r0, r1)
+        sentCipher := some (disjointCipherOf M m0 m1 r0 r1 seed0 seed1) } }
+
 private theorem realRun_stringOTDisjointPrefix {α : Type} (κ : ℕ)
-    (cont : Bool × Bool × RoutedNetR (OTOutput (List Bool)) StringOTCompNetR →
-      ProbOracleComp StringOTExecSpec α) :
+    (cont : Bool × Bool × RealNetR → ProbOracleComp StringOTExecSpec α) :
     realRun (fun _ => 1) κ {1} (stringOTDisjointPrefix >>= cont) ({}, fun _ => {}) =
       (PMF.uniformOfFintype Bool).bind fun m0 =>
       (PMF.uniformOfFintype Bool).bind fun m1 =>
@@ -671,59 +659,42 @@ private theorem realRun_stringOTDisjointPrefix {α : Type} (κ : ℕ)
       (uniformList (3 * κ + 11)).bind fun r1 =>
       (uniformList (3 * κ + 9)).bind fun seed0 =>
       (uniformList (3 * κ + 9)).bind fun seed1 =>
-        let M := 3 * κ + 9
-        let c : StringOTCipher :=
-          { seed0, seed1
-            ct0 := maskMsg false 1 M [m0] seed0 r0
-            ct1 := maskMsg true 1 M [m1] seed1 r1 }
-        let sH : StringOTState :=
-          { sender :=
-              { msgs := some (fitOTMessages 1 ⟨[m0], [m1]⟩)
-                masks := some (r0, r1)
-                sentCipher := some c } }
         realRun (fun _ => 1) κ {1}
-          (cont (m0, m1, .inr (.inl (.cipher (some c)))))
-          (sH, sendSubState r0 r1 (3 * κ + 11) (fun _ => {})) := by
-  have h0 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
-  have hM : stringOTHashInput (fun _ => 1) κ = 3 * κ + 9 := by grind
-  have hN : stringOTCount (fun _ => 1) κ = 3 * κ + 11 := by grind
+          (cont (m0, m1, .inr (.inl (.cipher (some
+            (disjointCipherOf (3 * κ + 9) m0 m1 r0 r1 seed0 seed1))))))
+          (disjointSenderState (3 * κ + 9) m0 m1 r0 r1 seed0 seed1,
+            sendSubState r0 r1 (3 * κ + 11) (fun _ => {})) := by
   simp only [stringOTDisjointPrefix, queryParty, queryAdv, bind_assoc, pure_bind,
     realRun_sample_bind, stringot_simps]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun m0 _ =>
-    Probability.PMF.bind_congr_on_support _ _ _ fun m1 _ => ?_
-  rw [realRun_query_bind, realStep_party0_send_of_none (fun _ => 1) κ h0 ⟨[m0], [m1]⟩ rfl, hN]
-  simp only [uniformList, stringot_simps]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun _ _ =>
-    Probability.PMF.bind_congr_on_support _ _ _ fun _ _ => ?_
-  rw [realRun_query_bind, realStep_outer_readCipher_active (len := fun _ => 1) κ h0 rfl rfl rfl,
-    one_mul, hM]
-  simp only [uniformList, stringot_simps,
-    fitOTMessages_eq (l := 1) (msgs := ⟨[m0], [m1]⟩) rfl rfl, Fin.isValue]
+  exact pmf_bind2_congr fun m0 _ m1 _ => by
+    rw [realRun_query_bind, realStep_party0_send_of_none (fun _ => 1) κ (by decide) ⟨[m0], [m1]⟩
+      rfl, show stringOTCount (fun _ => 1) κ = 3 * κ + 11 by grind]
+    simp only [uniformList, stringot_simps]
+    refine pmf_bind2_congr fun _ _ _ _ => ?_
+    rw [realRun_query_bind, realStep_outer_readCipher_active (len := fun _ => 1) κ (by decide) rfl
+      rfl rfl, one_mul, show stringOTHashInput (fun _ => 1) κ = 3 * κ + 9 by grind]
+    simp only [uniformList, stringot_simps, disjointCipherOf, disjointSenderState,
+      fitOTMessages_eq (l := 1) (msgs := ⟨[m0], [m1]⟩) rfl rfl, Fin.isValue]
 
 private theorem prob_uniformList_disjoint (M : ℕ) :
-    ((uniformList M).bind fun s0 =>
-      (uniformList M).bind fun s1 =>
+    ((uniformList M).bind fun s0 => (uniformList M).bind fun s1 =>
         PMF.pure (decide (s0.length = M ∧ s1.length = M ∧
           ∀ t : Fin M, !(s0.getD t.val false && s1.getD t.val false)))) true =
       ((3 : ℝ≥0∞) / 4) ^ M := by
   trans ((PMF.uniformOfFintype (BitString M × BitString M)).map
       fun p => decide (∀ t : Fin M, ¬ (p.1 t = true ∧ p.2 t = true))) true
-  · congr 1
-    rw [← PMF.uniformOfFintype_prod, PMF.map_bind]
-    simp only [uniformList, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-    exact Probability.PMF.bind_congr_on_support _ _ _ fun p0 _ =>
-      Probability.PMF.bind_congr_on_support _ _ _ fun p1 _ => congrArg PMF.pure <|
-        decide_eq_decide.mpr (by
-          simp only [List.length_ofFn, true_and, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
-            Fin.isLt, ↓reduceDIte, Option.getD_some, Fin.eta]
-          exact forall_congr' fun t => by cases p0 t <;> cases p1 t <;> simp)
-  · rw [PMF.map_apply, tsum_fintype]
-    simp only [PMF.uniformOfFintype_apply, Finset.sum_ite, Finset.sum_const_zero, add_zero,
-      Finset.sum_const, nsmul_eq_mul, Fintype.card_prod, Fintype.card_fun, Fintype.card_bool,
-      Fintype.card_fin, ← mul_pow, show (2 * 2 : ℕ) = 4 by norm_num, ENNReal.div_eq_inv_mul]
-    rw [Finset.filter_congr fun _ _ => eq_comm]
-    simp only [decide_eq_true_eq, card_disjoint_bitPair]
-    push_cast
+  · exact congrArg (fun μ : PMF Bool => μ true) <| by
+      rw [← PMF.uniformOfFintype_prod, PMF.map_bind]
+      simp only [uniformList, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+      exact pmf_bind2_congr fun p0 _ p1 _ => congrArg PMF.pure <| decide_eq_decide.mpr <| by
+        simp only [List.length_ofFn, true_and, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
+          Fin.isLt, ↓reduceDIte, Option.getD_some, Fin.eta]
+        exact forall_congr' fun t => by cases p0 t <;> cases p1 t <;> decide
+  · simp only [PMF.map_apply, tsum_fintype, PMF.uniformOfFintype_apply, Finset.sum_ite,
+      Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul, Fintype.card_prod,
+      Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, ← mul_pow,
+      show (2 * 2 : ℕ) = 4 by norm_num, ENNReal.div_eq_inv_mul, eq_comm (a := true),
+      decide_eq_true_eq, card_disjoint_bitPair, Nat.cast_pow, Nat.cast_ofNat]
     rw [mul_pow, ENNReal.inv_pow, mul_comm]
 
 private def recoveredBit (M : ℕ) (c : StringOTCipher) (r0 r1 : List Bool) (k : ℕ) : Bool :=
@@ -738,38 +709,34 @@ private def recoveredBits (M : ℕ) (c : StringOTCipher) (r0 r1 : List Bool) (k 
 private theorem unmask_recoveredBits (b : Bool) (M : ℕ) (m0 m1 : Bool)
     (r0 r1 seed0 seed1 : List Bool) (hr0 : r0.length = M + 2) (hr1 : r1.length = M + 2)
     (hdisj : ∀ t : Fin M, !(seed0.getD t.val false && seed1.getD t.val false)) :
-    let c : StringOTCipher :=
-      { seed0, seed1, ct0 := maskMsg false 1 M [m0] seed0 r0,
-        ct1 := maskMsg true 1 M [m1] seed1 r1 }
+    let c := disjointCipherOf M m0 m1 r0 r1 seed0 seed1
     (maskMsg b 1 M (c.ct b) (c.seed b) (recoveredBits M c r0 r1 (M + 2))).getD 0 false =
       if b then m1 else m0 := by
   intro c
-  let bits := recoveredBits M c r0 r1 (M + 2)
   have hhash : LinearHash.hash (branchMat b 1 M (block (ofList (1 * M) (c.seed b))))
-        (ofList (2 * 1 + M) bits) =
+        (ofList (2 * 1 + M) (recoveredBits M c r0 r1 (M + 2))) =
       LinearHash.hash (branchMat b 1 M (block (ofList (1 * M) (c.seed b))))
-        (ofList (2 * 1 + M) (if b then r1 else r0)) := funext fun j => by
-    obtain rfl : j = 0 := Subsingleton.elim j 0
-    simp only [LinearHash.hash, branchMat_dotProduct, Fin.val_zero]
-    refine congrArg₂ (· + ·)
-      (by cases b <;> simp [bits, recoveredBits, recoveredBit, ofList, List.getD_eq_getElem?_getD,
-            show ¬ M + 1 ≤ M by omega, Nat.add_comm])
-      (Finset.sum_congr rfl fun t _ => by
-        have hdt := hdisj t
-        simp only [bits, recoveredBits, block, ofList, List.getD_eq_getElem?_getD,
-          List.getElem?_map, List.getElem?_range, show 1 + t.val < M + 2 by omega, Option.map_some,
-          Option.getD_some, recoveredBit, show 1 + t.val ≠ 0 by omega, ↓reduceIte,
-          show 1 + t.val ≤ M by omega, Nat.add_sub_cancel_left] at hdt ⊢
-        cases b <;> cases h0t : seed0[t.val]?.getD false <;>
-          cases h1t : seed1[t.val]?.getD false <;>
-          simp_all [c, StringOTCipher.seed, Bool.mul_eq_and])
-  have h1 : maskMsg b 1 M (c.ct b) (c.seed b) bits = [if b then m1 else m0] := by
-    rw [← BitString.ofFn_ofList (by simp [bits, recoveredBits]; omega : bits.length = 2 * 1 + M),
-      maskMsg_ofFn, hhash, ← maskMsg_ofFn,
-      BitString.ofFn_ofList (by cases b <;> simp [hr0, hr1] <;> omega)]
-    cases b <;> simp [c, ofList]
-  rw [h1]
-  rfl
+        (ofList (2 * 1 + M) (if b then r1 else r0)) := funext fun j =>
+    Subsingleton.elim j 0 ▸ by
+      simp only [LinearHash.hash, branchMat_dotProduct, Fin.val_zero]
+      refine congrArg₂ (· + ·)
+        (by cases b <;> simp [recoveredBits, recoveredBit, ofList, List.getD_eq_getElem?_getD,
+              show ¬ M + 1 ≤ M by omega, Nat.add_comm])
+        (Finset.sum_congr rfl fun t _ => by
+          have hdt := hdisj t
+          simp only [recoveredBits, block, ofList, List.getD_eq_getElem?_getD, List.getElem?_map,
+            List.getElem?_range, show 1 + t.val < M + 2 by omega, Option.map_some, Option.getD_some,
+            recoveredBit, show 1 + t.val ≠ 0 by omega, ↓reduceIte, show 1 + t.val ≤ M by omega,
+            Nat.add_sub_cancel_left] at hdt ⊢
+          cases b <;> cases h0 : seed0[t.val]?.getD false <;>
+            cases h1 : seed1[t.val]?.getD false <;>
+            simp_all [c, disjointCipherOf, StringOTCipher.seed, Bool.mul_eq_and])
+  suffices h : maskMsg b 1 M (c.ct b) (c.seed b) (recoveredBits M c r0 r1 (M + 2)) =
+      [if b then m1 else m0] from congrArg (·.getD 0 false) h
+  rw [← BitString.ofFn_ofList (by simp [recoveredBits, Nat.add_comm] :
+      (recoveredBits M c r0 r1 (M + 2)).length = 2 * 1 + M), maskMsg_ofFn, hhash, ← maskMsg_ofFn,
+    BitString.ofFn_ofList (by cases b <;> simp [hr0, hr1, Nat.add_comm])]
+  cases b <;> simp [c, disjointCipherOf, ofList]
 
 private def recoverSubAfter (M : ℕ) (c : StringOTCipher) (r0 r1 : List Bool) (k sid : ℕ) :
     OTState Bool :=
@@ -780,6 +747,16 @@ private def recoverSubAfter (M : ℕ) (c : StringOTCipher) (r0 r1 : List Bool) (
       delivered := true }
   else sendSubState r0 r1 (M + 2) (fun _ => {}) sid
 
+private theorem realRun_liftNet_sub_bind {α : Type} (κ sid : ℕ)
+    (q : RoutedNetQ 2 (OTInput Bool) OTBackdoor)
+    (cont : RealNetR → ProbOracleComp StringOTExecSpec α)
+    (s : StringOTState × (ℕ → OTState Bool)) :
+    realRun (fun _ => 1) κ {1} (liftNet (queryNet (.inr (.sub sid q))) >>= cont) s =
+      let p := routedPure {1} fotBoolInput fotBoolBackdoor q (s.2 sid)
+      realRun (fun _ => 1) κ {1} (cont (.inr (.inr p.1))) (s.1, Function.update s.2 sid p.2) := by
+  rw [liftNet, queryNet, Machine.liftRightProgram_query, realRun_query_bind, realStep_sub,
+    PMF.pure_bind]
+
 private theorem real_stringOTRecoverStep (κ k : ℕ) (c : StringOTCipher) (sH : StringOTState)
     (r0 r1 : List Bool) (hlt : k < 3 * κ + 11) :
     let M := 3 * κ + 9
@@ -787,24 +764,15 @@ private theorem real_stringOTRecoverStep (κ k : ℕ) (c : StringOTCipher) (sH :
         (sH, recoverSubAfter M c r0 r1 k) =
       PMF.pure (recoveredBit M c r0 r1 k, (sH, recoverSubAfter M c r0 r1 (k + 1))) := by
   intro M
-  simp only [recoverStepProg, liftNet, Machine.liftRightProgram_bind,
-    Machine.liftRightProgram_query, Machine.liftRightProgram_pure, queryNet]
-  rw [realRun_query_bind, realStep_sub]
-  simp only [routedPure, recoverSubAfter, sendSubState, M, hlt, lt_irrefl, ↓reduceIte,
-    fotBoolInput, Option.isNone_none, PMF.pure_bind]
-  rw [realRun_query_bind, realStep_sub]
-  simp only [routedPure, fotBoolBackdoor, Function.update_self, PMF.pure_bind]
-  rw [realRun_query_bind, realStep_sub]
-  simp only [routedPure, fotBoolInput, Function.update_self, OTState.receiverOutput,
-    OTMessages.select, PMF.pure_bind, realRun_pure]
+  simp only [recoverStepProg, liftNet, Machine.liftRightProgram_bind, Machine.liftRightProgram_pure,
+    realRun_liftNet_sub_bind, routedPure, recoverSubAfter, sendSubState, M, hlt, lt_irrefl,
+    ↓reduceIte, fotBoolInput, fotBoolBackdoor, Option.isNone_none, Function.update_self,
+    OTState.receiverOutput, OTMessages.select, realRun_pure]
   exact congrArg PMF.pure <| Prod.ext
     (by by_cases hk0 : k = 0 <;> by_cases hkM : k ≤ M <;>
-          simp [recoveredBit, hk0, hkM, List.getD_eq_getElem?_getD, M])
+      simp [recoveredBit, hk0, hkM, List.getD_eq_getElem?_getD, M])
     (Prod.ext rfl <| _root_.funext fun sid => by
-      by_cases hsk : sid = k
-      · simp [hsk, recoverSubAfter]
-      · simp only [Function.update_of_ne hsk, recoverSubAfter]
-        grind)
+      grind [Function.update_self, Function.update_of_ne, recoverSubAfter])
 
 private theorem realRun_stringOTRecoverLoop (κ : ℕ) (c : StringOTCipher) (sH : StringOTState)
     (r0 r1 : List Bool) :
@@ -812,116 +780,88 @@ private theorem realRun_stringOTRecoverLoop (κ : ℕ) (c : StringOTCipher) (sH 
     ∀ k ≤ M + 2,
       realRun (fun _ => 1) κ {1} (liftNet (stringOTRecoverLoop M c k))
           (sH, sendSubState r0 r1 (M + 2) (fun _ => {})) =
-        PMF.pure (recoveredBits M c r0 r1 k, (sH, recoverSubAfter M c r0 r1 k)) := by
-  intro M k hk
-  induction k with
-  | zero =>
-    simp [stringOTRecoverLoop, liftNet, recoveredBits,
-      show recoverSubAfter M c r0 r1 0 = sendSubState r0 r1 (M + 2) (fun _ => {}) from
-        funext fun _ => by simp [recoverSubAfter]]
-  | succ k ih =>
+        PMF.pure (recoveredBits M c r0 r1 k, (sH, recoverSubAfter M c r0 r1 k))
+  | 0, _ => by
+    have h0 : recoverSubAfter (3 * κ + 9) c r0 r1 0 = sendSubState r0 r1 (3 * κ + 9 + 2)
+        (fun _ => {}) := funext fun _ => by simp [recoverSubAfter]
+    simp [stringOTRecoverLoop, liftNet, recoveredBits, h0]
+  | k + 1, hk => by
     simp only [stringOTRecoverLoop, liftNet, Machine.liftRightProgram_bind,
-      Machine.liftRightProgram_pure, realRun_bind, ih (by omega),
-      real_stringOTRecoverStep κ k c sH r0 r1 (by omega), realRun_pure, stringot_simps,
-      M, recoveredBits, List.range_succ, List.map_append, List.map_singleton]
+      Machine.liftRightProgram_pure, realRun_bind, realRun_stringOTRecoverLoop κ c sH r0 r1 k
+        (by omega), real_stringOTRecoverStep κ k c sH r0 r1 (by omega), realRun_pure,
+      stringot_simps, recoveredBits, List.range_succ, List.map_append, List.map_singleton]
 
 private theorem succProbability_stringOTDisjoint_real_eq (κ : ℕ)
-    (test : UCTest 2 (OTInput (List Bool)) (OTOutput (List Bool))
-      (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-      (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR))
+    (test : UCTest 2 (OTInput (List Bool)) (OTOutput (List Bool)) RealNetQ RealNetR)
     (hC : test.corrupted = {1})
-    (cont : Bool × Bool × RoutedNetR (OTOutput (List Bool)) StringOTCompNetR →
-      ProbOracleComp StringOTExecSpec Bool)
+    (cont : Bool × Bool × RealNetR → ProbOracleComp StringOTExecSpec Bool)
     (henv : test.env κ test.aux = stringOTDisjointPrefix >>= cont)
     (hcont : ∀ (m0 m1 : Bool) (r0 r1 seed0 seed1 : List Bool),
       r0.length = 3 * κ + 11 → r1.length = 3 * κ + 11 →
       seed0.length = 3 * κ + 9 → seed1.length = 3 * κ + 9 →
       let M := 3 * κ + 9
-      let c : StringOTCipher :=
-        { seed0, seed1
-          ct0 := maskMsg false 1 M [m0] seed0 r0
-          ct1 := maskMsg true 1 M [m1] seed1 r1 }
-      let sH : StringOTState :=
-        { sender :=
-            { msgs := some (fitOTMessages 1 ⟨[m0], [m1]⟩)
-              masks := some (r0, r1)
-              sentCipher := some c } }
-      (realRun (fun _ => 1) κ {1} (cont (m0, m1, .inr (.inl (.cipher (some c)))))
-        (sH, sendSubState r0 r1 (3 * κ + 11) (fun _ => {}))).map Prod.fst =
+      (realRun (fun _ => 1) κ {1}
+        (cont (m0, m1, .inr (.inl (.cipher (some (disjointCipherOf M m0 m1 r0 r1 seed0 seed1))))))
+        (disjointSenderState M m0 m1 r0 r1 seed0 seed1,
+          sendSubState r0 r1 (3 * κ + 11) (fun _ => {}))).map Prod.fst =
         PMF.pure (decide (seed0.length = M ∧ seed1.length = M ∧
           ∀ t : Fin M, !(seed0.getD t.val false && seed1.getD t.val false)))) :
     Game.succProbability (ucDummyGame (stringOTProtocol (fun _ => 1)) test κ) =
       ((3 / 4 : ℝ≥0) ^ (3 * κ + 9)) := by
-  dsimp only [ucDummyGame, ucGame]
-  rw [hC, Game.succProbability_eq_iff_apply_true_eq, exec_dummyAdversary,
+  rw [ucDummyGame, ucGame, hC, Game.succProbability_eq_iff_apply_true_eq, exec_dummyAdversary,
     eval_run_corruptRouter_stringOTProtocol_eq_eager, eval_run_stringOTRealEager, henv,
-    realRun_stringOTDisjointPrefix]
+    realRun_stringOTDisjointPrefix, ENNReal.coe_pow,
+    ENNReal.coe_div (by norm_num : (4 : ℝ≥0) ≠ 0), ENNReal.coe_ofNat, ENNReal.coe_ofNat,
+    ← prob_uniformList_disjoint (3 * κ + 9)]
   simp only [PMF.map_bind]
-  have hcongr :=
-    Probability.PMF.bind_congr_on_support (PMF.uniformOfFintype Bool) _ _ fun m0 _ =>
-    Probability.PMF.bind_congr_on_support (PMF.uniformOfFintype Bool) _ _ fun m1 _ =>
-    Probability.PMF.bind_congr_on_support (uniformList (3 * κ + 11)) _ _ fun r0 hr0 =>
-    Probability.PMF.bind_congr_on_support (uniformList (3 * κ + 11)) _ _ fun r1 hr1 =>
-    Probability.PMF.bind_congr_on_support (uniformList (3 * κ + 9)) _ _ fun seed0 hs0 =>
-    Probability.PMF.bind_congr_on_support (uniformList (3 * κ + 9)) _ _ fun seed1 hs1 =>
-      hcont m0 m1 r0 r1 seed0 seed1
-        (length_of_mem_support_uniformList hr0) (length_of_mem_support_uniformList hr1)
-        (length_of_mem_support_uniformList hs0) (length_of_mem_support_uniformList hs1)
-  simp only [PMF.bind_const] at hcongr
-  rw [hcongr, prob_uniformList_disjoint, ENNReal.coe_pow,
-    ENNReal.coe_div (by norm_num : (4 : ℝ≥0) ≠ 0)]
-  simp
+  refine congrArg (· true) <| (pmf_bind2_congr fun m0 _ m1 _ => pmf_bind2_congr fun r0 hr0 r1 hr1 =>
+    pmf_bind2_congr fun seed0 hs0 seed1 hs1 => hcont m0 m1 r0 r1 seed0 seed1
+      (length_of_mem_support_uniformList hr0) (length_of_mem_support_uniformList hr1)
+      (length_of_mem_support_uniformList hs0) (length_of_mem_support_uniformList hs1)).trans ?_
+  simp only [PMF.bind_const]
 
 /-- Real-world success probability on `stringOTDisjointCheckTest` equals `(3 / 4) ^ (3 * κ + 9)`. -/
 theorem succProbability_stringOTDisjointCheck_real (κ : ℕ) (z : List Bool) :
     Game.succProbability (ucDummyGame (stringOTProtocol (fun _ => 1))
-      (stringOTDisjointCheckTest κ z) κ) = ((3 / 4 : ℝ≥0) ^ (3 * κ + 9)) := by
-  refine succProbability_stringOTDisjoint_real_eq κ (stringOTDisjointCheckTest κ z) rfl
-    (fun (_, _, r) => pure (disjointCipher (3 * κ + 9) r))
-    (by dsimp only [stringOTDisjointCheckTest, stringOTDisjointCheckEnv])
-    fun _ _ _ _ _ _ _ _ _ _ => ?_
-  simp only [realRun_pure, PMF.pure_map, disjointCipher, length_maskMsg, true_and]
+      (stringOTDisjointCheckTest κ z) κ) = ((3 / 4 : ℝ≥0) ^ (3 * κ + 9)) :=
+  succProbability_stringOTDisjoint_real_eq κ (stringOTDisjointCheckTest κ z) rfl
+    (fun (_, _, r) => pure (disjointCipher (3 * κ + 9) r)) rfl fun _ _ _ _ _ _ _ _ _ _ => by
+      simp only [realRun_pure, PMF.pure_map, disjointCipher, disjointCipherOf, length_maskMsg,
+        true_and]
 
 private theorem realRun_stringOTDisjointExtract_inner (κ : ℕ) (m0 m1 : Bool)
     {r0 r1 seed0 seed1 : List Bool} (hr0 : r0.length = 3 * κ + 11) (hr1 : r1.length = 3 * κ + 11)
     (hs0 : seed0.length = 3 * κ + 9) (hs1 : seed1.length = 3 * κ + 9) :
     let M := 3 * κ + 9
-    let c : StringOTCipher :=
-      { seed0, seed1
-        ct0 := maskMsg false 1 M [m0] seed0 r0
-        ct1 := maskMsg true 1 M [m1] seed1 r1 }
-    let sH : StringOTState :=
-      { sender :=
-          { msgs := some (fitOTMessages 1 ⟨[m0], [m1]⟩)
-            masks := some (r0, r1)
-            sentCipher := some c } }
     (realRun (fun _ => 1) κ {1}
-        (liftNet (stringOTExtractTail κ (.inr (.inl (.cipher (some c))))) >>= fun res =>
+        (liftNet (stringOTExtractTail κ (.inr (.inl (.cipher (some
+          (disjointCipherOf M m0 m1 r0 r1 seed0 seed1)))))) >>= fun res =>
           pure (otGuessMatch m0 m1 res))
-        (sH, sendSubState r0 r1 (3 * κ + 11) (fun _ => {}))).map Prod.fst =
+        (disjointSenderState M m0 m1 r0 r1 seed0 seed1,
+          sendSubState r0 r1 (3 * κ + 11) (fun _ => {}))).map Prod.fst =
       PMF.pure (decide (seed0.length = M ∧ seed1.length = M ∧
         ∀ t : Fin M, !(seed0.getD t.val false && seed1.getD t.val false))) := by
-  intro M c sH
+  intro M
+  have hdjEq : disjointCipher (3 * κ + 9) (.inr (.inl (.cipher (some
+      (disjointCipherOf M m0 m1 r0 r1 seed0 seed1))))) =
+      decide (∀ t : Fin M, !(seed0.getD t.val false && seed1.getD t.val false)) := by
+    simp [disjointCipher, disjointCipherOf, length_maskMsg, hs0, hs1, M]
   dsimp only [stringOTExtractTail]
-  rw [show disjointCipher M (.inr (.inl (.cipher (some c)))) =
-      decide (seed0.length = M ∧ seed1.length = M ∧
-        ∀ t : Fin M, !(seed0.getD t.val false && seed1.getD t.val false)) by
-    simp [disjointCipher, c, hs0, hs1, M]]
   by_cases hdj : ∀ t : Fin M, !(seed0.getD t.val false && seed1.getD t.val false)
-  · rw [decide_eq_true ⟨hs0, hs1, hdj⟩]
-    simp only [↓reduceIte, liftNet, Machine.liftRightProgram_bind,
-      Machine.liftRightProgram_pure, realRun_bind,
-      realRun_stringOTRecoverLoop κ c sH r0 r1 (3 * κ + 11) (by omega),
-      realRun_pure, stringot_simps]
-    have hm0 := unmask_recoveredBits false M m0 m1 r0 r1 seed0 seed1 (by omega) (by omega) hdj
-    have hm1 := unmask_recoveredBits true M m0 m1 r0 r1 seed0 seed1 (by omega) (by omega) hdj
-    simp only [M, StringOTCipher.ct_false, StringOTCipher.ct_true, StringOTCipher.seed_false,
-      StringOTCipher.seed_true, Bool.false_eq_true, ↓reduceIte] at hm0 hm1
-    dsimp only [c, M]
-    rw [hm0, hm1]
-    simp [otGuessMatch]
-  · rw [decide_eq_false fun ⟨_, _, h⟩ => hdj h]
-    simp [liftNet, otGuessMatch]
+  · have hm0 := unmask_recoveredBits false M m0 m1 r0 r1 seed0 seed1 hr0 hr1 hdj
+    have hm1 := unmask_recoveredBits true M m0 m1 r0 r1 seed0 seed1 hr0 hr1 hdj
+    simp only [disjointCipherOf, StringOTCipher.ct_false, StringOTCipher.ct_true,
+      StringOTCipher.seed_false, StringOTCipher.seed_true, Bool.false_eq_true, ↓reduceIte]
+      at hm0 hm1
+    simp only [hdjEq, decide_eq_true hdj, ↓reduceIte, liftNet, Machine.liftRightProgram_bind,
+      Machine.liftRightProgram_pure, bind_assoc, realRun_bind]
+    rw [show realRun (fun _ => 1) κ {1} (Machine.liftRightProgram _ _) _ = _ from
+      realRun_stringOTRecoverLoop κ _ _ r0 r1 (M + 2) le_rfl]
+    simp only [PMF.pure_bind, realRun_pure, PMF.pure_map, disjointCipherOf, otGuessMatch,
+      hm0, hm1, hs0, hs1, show 3 * κ + 9 = M from rfl, hdj, and_self, implies_true, decide_true]
+  · simp only [hdjEq, Bool.false_eq_true, ↓reduceIte, liftNet,
+      Machine.liftRightProgram_pure, pure_bind, realRun_pure, PMF.pure_map, otGuessMatch, hdj,
+      and_false, decide_false]
 
 /-- Real-world success probability on `stringOTDisjointExtractTest` equals
 `(3 / 4) ^ (3 * κ + 9)`. -/
@@ -930,10 +870,8 @@ theorem succProbability_stringOTDisjointExtract_real (κ : ℕ) (z : List Bool) 
       (stringOTDisjointExtractTest κ z) κ) = ((3 / 4 : ℝ≥0) ^ (3 * κ + 9)) :=
   succProbability_stringOTDisjoint_real_eq κ (stringOTDisjointExtractTest κ z) rfl
     (fun (m0, m1, r) => liftNet (stringOTExtractTail κ r) >>= fun res =>
-      pure (otGuessMatch m0 m1 res))
-    (by dsimp only [stringOTDisjointExtractTest, stringOTDisjointExtractEnv])
-    fun m0 m1 r0 r1 seed0 seed1 hr0 hr1 hs0 hs1 =>
-      realRun_stringOTDisjointExtract_inner κ m0 m1 hr0 hr1 hs0 hs1
+      pure (otGuessMatch m0 m1 res)) rfl fun _ _ _ _ _ _ =>
+    realRun_stringOTDisjointExtract_inner κ _ _
 
 end RealDisjointLowerBound
 
@@ -946,9 +884,7 @@ private abbrev IdealOTNetSpec :=
     (RoutedNetR (OTOutput (List Bool)) OTBackdoorReply)
 
 private abbrev StringOTEnv :=
-  Environment 2 (OTInput (List Bool)) (OTOutput (List Bool))
-    (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-    (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)
+  Environment 2 (OTInput (List Bool)) (OTOutput (List Bool)) RealNetQ RealNetR
 
 private noncomputable def evalFotPre {γ : Type} (κ : ℕ) (m0 m1 ab : Bool)
     (p : ProbOracleComp IdealOTNetSpec γ) : PMF γ :=
@@ -963,14 +899,6 @@ private noncomputable def evalFotAvg {γ : Type} (κ : ℕ) (ab : Bool)
   (PMF.uniformOfFintype Bool).bind fun m0 =>
     (PMF.uniformOfFintype Bool).bind fun m1 => evalFotPre κ m0 m1 ab (p m0 m1)
 
-private theorem pmf_pair_bind_congr {γ : Type} {f g : Bool → Bool → PMF γ}
-    (h : ∀ m0 m1, f m0 m1 = g m0 m1) :
-    ((PMF.uniformOfFintype Bool).bind fun m0 =>
-      (PMF.uniformOfFintype Bool).bind fun m1 => f m0 m1) =
-    ((PMF.uniformOfFintype Bool).bind fun m0 =>
-      (PMF.uniformOfFintype Bool).bind fun m1 => g m0 m1) :=
-  congrArg (PMF.bind _) (funext fun m0 => congrArg (PMF.bind _) (funext fun m1 => h m0 m1))
-
 private theorem runFrom_fotFixedLen_eq_fot {α : Type} (κ : ℕ) (msgs : OTMessages (List Bool))
     (prog : ProbOracleComp IdealOTNetSpec α)
     (s : OTState (List Bool)) (hs : s.senderMsgs = some msgs) :
@@ -979,11 +907,6 @@ private theorem runFrom_fotFixedLen_eq_fot {α : Type} (κ : ℕ) (msgs : OTMess
       Prod.map _root_.id (fun s' : OTState (List Bool) => (⟨1, s'⟩ : FixedLenOTState)) <$>
         (corruptRouter ({1} : Finset (Fin 2)) ((fot (List Bool)).toProtocol κ {1})).runFrom
           (liftNet prog) s := by
-  let F1 := corruptRouter ({1} : Finset (Fin 2)) ((fotFixedLen (fun _ => 1)).toProtocol κ {1})
-  let F0 := corruptRouter ({1} : Finset (Fin 2)) ((fot (List Bool)).toProtocol κ {1})
-  change F1.runFrom (liftNet prog) (⟨1, s⟩ : F1.State) =
-    Prod.map _root_.id (fun s' : OTState (List Bool) => (⟨1, s'⟩ : FixedLenOTState)) <$>
-      F0.runFrom (liftNet prog) (s : F0.State)
   induction prog using OracleComp.induction generalizing s with
   | pure _ => rfl
   | query_bind q cont ih =>
@@ -992,28 +915,23 @@ private theorem runFrom_fotFixedLen_eq_fot {α : Type} (κ : ℕ) (msgs : OTMess
     · uc_norm [show OracleComp.query (spec := probOracleSpec IdealOTNetSpec) (.inl k) =
           ProbOracleComp.sample (ProbComp.unifFin k) from rfl, liftNet]
       exact bind_congr fun c => ih c s hs
-    · have hstep : ∃ (r : _) (s' : OTState (List Bool)),
-          (F0.handle (.inr q)).run s = pure (r, s') ∧
-          (F1.handle (.inr q)).run ⟨1, s⟩ = pure (r, ⟨1, s'⟩) ∧ s'.senderMsgs = some msgs := by
-        rcases s with ⟨_, rc, dl, ab⟩
-        cases hs
-        rcases q with ⟨i, x⟩ | bq <;> first
-          | (fin_cases i <;> cases x <;> cases ab <;> cases dl <;> cases rc <;>
-              exact ⟨_, _, rfl, rfl, rfl⟩)
-          | (cases bq <;> cases ab <;> cases dl <;> cases rc <;> exact ⟨_, _, rfl, rfl, rfl⟩)
-      rcases hstep with ⟨r, s', h0, h1, hs'⟩
+    · rcases s with ⟨_, rc, dl, ab⟩
+      subst hs
+      let F0 := corruptRouter ({1} : Finset (Fin 2)) ((fot (List Bool)).toProtocol κ {1})
+      let F1 := corruptRouter ({1} : Finset (Fin 2)) ((fotFixedLen (fun _ => 1)).toProtocol κ {1})
+      obtain ⟨r, s', h0, h1, hs'⟩ : ∃ (r : _) (s' : OTState (List Bool)),
+          (F0.handle (.inr q)).run ⟨some msgs, rc, dl, ab⟩ = pure (r, s') ∧
+          (F1.handle (.inr q)).run ⟨1, ⟨some msgs, rc, dl, ab⟩⟩ = pure (r, ⟨1, s'⟩) ∧
+          s'.senderMsgs = some msgs := by
+        rcases q with ⟨i, x⟩ | bq <;> [fin_cases i <;> cases x; cases bq] <;>
+          cases ab <;> cases dl <;> cases rc <;> exact ⟨_, _, rfl, rfl, rfl⟩
+      dsimp only [F0, F1] at h0 h1
       uc_norm [show OracleComp.query (spec := probOracleSpec IdealOTNetSpec) (.inr q) =
           ProbOracleComp.query q from rfl, liftNet, h1, h0]
       exact ih r s' hs'
 
-private theorem absorbAdversary_disjoint_eq (κ : ℕ) (z : List Bool)
-    (S : ExecAdversary 2 (OTInput (List Bool)) (OTOutput (List Bool))
-      OTBackdoor OTBackdoorReply
-      (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-      (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR))
-    (tail : Bool → Bool → RoutedNetR (OTOutput (List Bool)) StringOTCompNetR →
-      ProbOracleComp (netSpec (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-        (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)) Bool) :
+private theorem absorbAdversary_disjoint_eq (κ : ℕ) (z : List Bool) (S : IdealOTSim)
+    (tail : Bool → Bool → RealNetR → ProbOracleComp RealNetSpec Bool) :
     (exec (fotFixedLen (fun _ => 1)).toProtocol S {1}
         (fun _ _ => stringOTDisjointPrefix >>= fun (m0, m1, r) => liftNet (tail m0 m1 r))
         κ z).eval =
@@ -1026,47 +944,41 @@ private theorem absorbAdversary_disjoint_eq (κ : ℕ) (z : List Bool)
   let s0 : F.State := ({ msgLen := 1 } : FixedLenOTState)
   rw [exec_eq_exec_dummy, exec_dummyAdversary]
   dsimp only [absorbAdversary, Machine.link, liftAdversary]
-  rw [Machine.eval_run_eq_bind_closeEval]
-  change (F.init.eval.bind fun s => (Machine.closeEval (F.runFrom _ s)).map Prod.fst) = _
-  rw [show F.init.eval = PMF.pure s0 from ProbComp.eval_pure s0, PMF.pure_bind,
-    Machine.closeEval_runFrom_sample_bind (M := F), PMF.map_bind]
+  rw [Machine.eval_run_eq_bind_closeEval, show F.init.eval = PMF.pure s0 from ProbComp.eval_pure s0,
+    PMF.pure_bind, Machine.closeEval_runFrom_sample_bind (M := F), PMF.map_bind]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun sS _ => ?_
-  rw [show Prod.fst <$> (Machine.liftRight L (S κ {1})).runFrom
-        (stringOTDisjointPrefix >>= fun (m0, m1, r) => liftNet (tail m0 m1 r)) sS =
-      ProbOracleComp.sample (ProbComp.uniform Bool) >>= fun m0 =>
-      ProbOracleComp.sample (ProbComp.uniform Bool) >>= fun m1 =>
-      queryParty 0 (.send ⟨[m0], [m1]⟩) >>= fun _ =>
-      liftNet (((S κ {1}).handle (.inr (.outer .readCipher))).run sS >>= fun (r, sS') =>
-        (fun x => x.1) <$> (S κ {1}).runFrom (tail m0 m1 r) sS') from by
-    simp only [stringOTDisjointPrefix, bind_assoc, pure_bind, Machine.runFrom_sample_bind, map_bind]
-    refine bind_congr fun m0 => bind_congr fun m1 => ?_
-    rw [Machine.runFrom_bind, show (Machine.liftRight L (S κ {1})).runFrom
-        (queryParty 0 (.send ⟨[m0], [m1]⟩)) sS =
-        (fun r => (r, sS)) <$> queryParty 0 (.send ⟨[m0], [m1]⟩) from rfl, bind_map_left, map_bind]
-    exact bind_congr fun _ => by
-      let s' : (S κ {1}).State := sS
-      have h1 := congrArg (Prod.fst <$> ·) (Machine.runFrom_liftRight_liftRightProgram L (S κ {1})
-        (ProbOracleComp.query (.inr (.outer .readCipher)) >>= tail m0 m1) sS)
-      have h2 := congrArg (fun p => Prod.fst <$> Machine.liftRightProgram L p)
-        ((Machine.runFrom_bind (S κ {1}) (ProbOracleComp.query (.inr (.outer .readCipher)))
-          (tail m0 m1) s').trans (congrArg (· >>= _) (Machine.runFrom_query (S κ {1}) _ s')))
-      simpa only [liftNet, Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
-        Machine.liftRightProgram_map, Machine.runFrom_bind, Machine.runFrom_query, map_bind] using
-        h1.trans h2]
-  simp only [Machine.closeEval_runFrom_sample_bind (M := F), ProbComp.eval_uniform, PMF.map_bind,
-    evalFotAvg, evalFotPre]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun m0 _ =>
-    Probability.PMF.bind_congr_on_support _ _ _ fun m1 _ => ?_
+  simp only [stringOTDisjointPrefix, bind_assoc, pure_bind, evalFotAvg, evalFotPre]
+  rw [Machine.runFrom_sample_bind (M := Machine.liftRight L (S κ {1})), map_bind,
+    Machine.closeEval_runFrom_sample_bind (M := F), ProbComp.eval_uniform, PMF.map_bind]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun m0 _ => ?_
+  rw [Machine.runFrom_sample_bind (M := Machine.liftRight L (S κ {1})), map_bind,
+    Machine.closeEval_runFrom_sample_bind (M := F), ProbComp.eval_uniform, PMF.map_bind]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun m1 _ => ?_
   let s1 : F.State := ({ msgLen := 1, ot := { senderMsgs := some ⟨[m0], [m1]⟩ } } : FixedLenOTState)
-  have hsend : F.runFrom (queryParty 0 (.send ⟨[m0], [m1]⟩)) s0 = pure (none, s1) := by
-    uc_norm [corruptRouter_handle_inl_of_notMem _ _ (by decide : (0 : Fin 2) ∉ ({1} : Finset _)),
-      s0, s1, F, IdealFunctionality.toProtocol, fotFixedLen, fotFixedLenInput, fitOTMessages]
-  rw [Machine.closeEval_runFrom_bind (M := F), hsend, Machine.closeEval_pure, PMF.pure_bind]
-  change (Machine.closeEval (F.runFrom (liftNet _) _)).map Prod.fst = _
-  rw [show F.runFrom (liftNet _) _ = _ from runFrom_fotFixedLen_eq_fot κ ⟨[m0], [m1]⟩
-    (((S κ {1}).handle (.inr (.outer .readCipher))).run sS >>= fun (r, sS') =>
-      (fun x => x.1) <$> (S κ {1}).runFrom (tail m0 m1 r) sS')
-    ⟨some ⟨[m0], [m1]⟩, none, false, false⟩ rfl]
+  rw [Machine.runFrom_bind, show (Machine.liftRight L (S κ {1})).runFrom
+      (queryParty 0 (.send ⟨[m0], [m1]⟩)) sS =
+      (fun r => (r, sS)) <$> queryParty 0 (.send ⟨[m0], [m1]⟩) from rfl,
+    bind_map_left, map_bind, Machine.closeEval_runFrom_bind (M := F),
+    show F.runFrom (queryParty 0 (.send ⟨[m0], [m1]⟩)) s0 = pure (none, s1) by
+      uc_norm [corruptRouter_handle_inl_of_notMem _ _ (by decide : (0 : Fin 2) ∉ ({1} : Finset _)),
+        s0, s1, F, IdealFunctionality.toProtocol, fotFixedLen, fotFixedLenInput, fitOTMessages],
+    Machine.closeEval_pure, PMF.pure_bind]
+  dsimp only
+  change (Machine.closeEval (F.runFrom _ _)).map Prod.fst = _
+  let s' : (S κ {1}).State := sS
+  have htail : Prod.fst <$> (Machine.liftRight L (S κ {1})).runFrom
+      (queryAdv (.inr (.outer .readCipher)) >>= fun r => liftNet (tail m0 m1 r)) sS =
+      liftNet (((S κ {1}).handle (.inr (.outer .readCipher))).run s' >>=
+        fun (r, sS') => (fun x => x.1) <$> (S κ {1}).runFrom (tail m0 m1 r) sS') := by
+    have h1 := congrArg (Prod.fst <$> ·) (Machine.runFrom_liftRight_liftRightProgram L (S κ {1})
+      (ProbOracleComp.query (.inr (.outer .readCipher)) >>= tail m0 m1) sS)
+    have h2 := congrArg (fun p => Prod.fst <$> Machine.liftRightProgram L p)
+      ((Machine.runFrom_bind (S κ {1}) (ProbOracleComp.query (.inr (.outer .readCipher)))
+        (tail m0 m1) s').trans (congrArg (· >>= _) (Machine.runFrom_query (S κ {1}) _ s')))
+    simpa only [liftNet, queryAdv, L, Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
+      Machine.liftRightProgram_map, map_bind] using h1.trans h2
+  rw [htail,
+    show F.runFrom (liftNet _) s1 = _ from runFrom_fotFixedLen_eq_fot κ ⟨[m0], [m1]⟩ _ _ rfl]
   uc_norm [Machine.closeEval]
 
 private theorem eval_fot_choose_step {γ : Type} (κ : ℕ) (m0 m1 b ab : Bool)
@@ -1100,11 +1012,11 @@ private lemma eval_fot_coin_swap {γ : Type} (κ kFin : ℕ) (ab : Bool)
     (p : Bool → Bool → Fin (kFin + 1) → ProbOracleComp IdealOTNetSpec γ) :
     evalFotAvg κ ab (fun m0 m1 => OracleComp.query (.inl kFin) >>= p m0 m1) =
       (ProbComp.unifFin kFin).eval.bind fun c => evalFotAvg κ ab (fun m0 m1 => p m0 m1 c) := by
-  simp only [evalFotAvg, show ∀ m0 m1, evalFotPre κ m0 m1 ab (OracleComp.query (.inl kFin) >>=
-      p m0 m1) = (ProbComp.unifFin kFin).eval.bind fun c => evalFotPre κ m0 m1 ab (p m0 m1 c) from
-    fun _ _ => by
-      change evalFotPre _ _ _ _ (ProbOracleComp.sample (ProbComp.unifFin kFin) >>= _) = _
-      uc_norm [evalFotPre, liftNet]]
+  have hpre (m0 m1) : evalFotPre κ m0 m1 ab (OracleComp.query (.inl kFin) >>= p m0 m1) =
+      (ProbComp.unifFin kFin).eval.bind fun c => evalFotPre κ m0 m1 ab (p m0 m1 c) := by
+    change evalFotPre _ _ _ _ (ProbOracleComp.sample (ProbComp.unifFin kFin) >>= _) = _
+    uc_norm [evalFotPre, liftNet]
+  simp only [evalFotAvg, hpre]
   pmf_swap
 
 private lemma eval_fotSelectedView_guard {β : Type} (κ : ℕ) (ab b : Bool) (gd : β → Bool)
@@ -1124,23 +1036,17 @@ private lemma eval_fotSelectedView_guard {β : Type} (κ : ℕ) (ab b : Bool) (g
       (Prod.fst <$> Machine.closeProgram ((fotSelectedView [s]).runFrom
         (liftNet (gd <$> k (.inl none))) (⟨false, ab⟩ : (fotSelectedView [s]).State))).eval := by
     rw [show view s = _ from eval_fotSelectedView_split [s] ab _ _ _, PMF.map_bind]
-    trans (Machine.closeProgram ((fotSelectedView [s]).runFrom (liftNet (k (.inl none)))
-        (⟨false, ab⟩ : (fotSelectedView [s]).State))).eval.bind fun p => PMF.pure (gd p.1)
-    · exact Probability.PMF.bind_congr_on_support _ _ _ fun ⟨a, _⟩ _ =>
-        (PMF.map_comp _ _ _).trans (PMF.map_const _ (gd a))
-    · uc_norm [liftNet, PMF.bind_pure_comp]
+    exact (Probability.PMF.bind_congr_on_support _ _ (fun p => PMF.pure (gd p.1)) fun ⟨a, _⟩ _ =>
+      (PMF.map_comp _ _ _).trans (PMF.map_const _ (gd a))).trans (by uc_norm [liftNet,
+        PMF.bind_pure_comp])
   have hsel := succProb_otGuessGame_guard_of_select b view Prod.fst fun p => pure p.2
   simp_rw [hgd_eq, ProbComp.eval_pure, PMF.pure_bind] at hsel
-  refine (le_of_eq (congrArg (· true) (pmf_pair_bind_congr fun m0 m1 => by
-      dsimp only
-      rw [bind_assoc, eval_fot_choose_step κ m0 m1 b ab _, eval_fotSelectedView_split [_],
-        show view _ = _ from eval_fotSelectedView_split [_] ab _ _ _, PMF.bind_bind]
-      exact Probability.PMF.bind_congr_on_support _ _ _ fun ⟨_, _⟩ _ => by
-        simp [PMF.map]))).trans <|
-    hsel.trans <| le_of_eq <| congrArg (fun μ => (1 / 2 : ℝ≥0∞) * μ true)
-      (pmf_pair_bind_congr fun m0 m1 => by
-        rw [map_bind]
-        exact eval_fot_choose_step κ m0 m1 b ab (fun r => gd <$> k r)).symm
+  exact (congrArg (· true) (pmf_bind2_congr fun _ _ _ _ => by
+      simp only [view, bind_assoc, eval_fot_choose_step, eval_fotSelectedView_split [_],
+        PMF.bind_bind]
+      exact Probability.PMF.bind_congr_on_support _ _ _ fun _ _ => by simp [PMF.map])).le.trans <|
+    hsel.trans (congrArg (fun μ => (1 / 2 : ℝ≥0∞) * μ true) (pmf_bind2_congr fun _ _ _ _ => by
+      simpa only [map_bind] using eval_fot_choose_step ..).symm).le
 
 private theorem ideal_preChoice_ratio {β : Type} (κ : ℕ) (ab : Bool)
     (subprog : ProbOracleComp IdealOTNetSpec β) (gd : β → Bool)
@@ -1152,50 +1058,40 @@ private theorem ideal_preChoice_ratio {β : Type} (κ : ℕ) (ab : Bool)
   induction subprog using OracleComp.induction generalizing ab with
   | pure a =>
     cases hgd : gd a
-    · have hfalse : ∀ m0 m1,
-          evalFotPre κ m0 m1 ab ((fun _ => false) <$> tail a) = PMF.pure false := fun _ _ => by
+    · have hf (m0 m1 : Bool) : evalFotPre κ m0 m1 ab ((fun _ => false) <$> tail a) =
+          PMF.pure false := by
         uc_norm [evalFotPre, liftNet]
         exact PMF.map_const _ false
-      simp [evalFotAvg, hgd, hfalse]
-    · simp only [pure_bind, hgd, Bool.true_and, map_pure]
-      rw [show evalFotAvg κ ab (fun _ _ => pure true) true = 1 from by
-        simp [evalFotAvg, show ∀ m0 m1, evalFotPre κ m0 m1 ab (pure true) = PMF.pure true from
-          fun _ _ => by uc_norm [evalFotPre, liftNet]], mul_one]
+      simp [evalFotAvg, hgd, hf]
+    · have havg1 : evalFotAvg κ ab (fun _ _ => pure true) true = 1 := by
+        uc_norm [evalFotAvg, evalFotPre, liftNet]
+        simp
       have hpre := ENNReal.coe_le_coe.mpr
         (succProb_preChoice_fot κ (fun x : Bool => [x]) ab (tail a) pure)
       simp only [ENNReal.coe_div (by norm_num : (2 : ℝ≥0) ≠ 0), ENNReal.coe_one, ENNReal.coe_ofNat,
         ← Game.succProbability_eq_iff_apply_true_eq.mp rfl, otGuessGame, ProbComp.eval_pure,
         PMF.pure_bind] at hpre
-      exact le_trans (le_of_eq (congrArg (· true) (pmf_pair_bind_congr fun _ _ => by
-        uc_norm [evalFotPre, liftNet, PMF.bind_pure_comp]))) hpre
+      simp only [pure_bind, hgd, Bool.true_and, map_pure, havg1, mul_one]
+      dsimp only [evalFotAvg]
+      refine le_trans (le_of_eq (congrArg (· true) (pmf_bind2_congr fun _ _ _ _ => ?_))) hpre
+      uc_norm [evalFotPre, liftNet, PMF.bind_pure_comp]
   | query_bind q k ih =>
     rw [PFunctor.FreeM.bind_eq_bind]
     rcases q with kFin | q
-    · simp_rw [bind_assoc, map_bind]
-      rw [eval_fot_coin_swap κ kFin ab, eval_fot_coin_swap κ kFin ab,
-        PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
-      exact tsum_le_tsum fun c => by
-        rw [← mul_assoc, mul_comm (1 / 2 : ℝ≥0∞) ((ProbComp.unifFin kFin).eval c), mul_assoc]
-        exact mul_le_mul_of_nonneg_left (ih c ab) bot_le
-    · rcases fot_preChoice_step κ (fun x : Bool => [x]) ab q with ⟨rep, ab', hstep⟩ | ⟨b, hq⟩
-      · have hstepEq {γ : Type} (m0 m1 : Bool) (cont : _ → ProbOracleComp IdealOTNetSpec γ) :
-            evalFotPre κ m0 m1 ab (OracleComp.query (Sum.inr q) >>= cont) =
-              evalFotPre κ m0 m1 ab' (cont rep) :=
-          congrArg (fun x => (Prod.fst <$> Machine.closeProgram x).eval)
-            (runFrom_liftNet_bind_of_pure F _ (by
-              change F.runFrom (liftNet (ProbOracleComp.query q)) _ = pure (rep, _)
-              uc_norm [liftNet, F, hstep m0 m1]))
-        rw [show evalFotAvg κ ab _ = evalFotAvg κ ab' (fun m0 m1 =>
-              k rep >>= fun a => (fun res => gd a && otGuessMatch m0 m1 res) <$> tail a) from
-            pmf_pair_bind_congr fun m0 m1 => (congrArg (evalFotPre κ m0 m1 ab)
-              (bind_assoc _ _ _)).trans (hstepEq m0 m1 _),
-          show evalFotAvg κ ab (fun _ _ => gd <$> (OracleComp.query (Sum.inr q) >>= k)) =
-              evalFotAvg κ ab' (fun _ _ => gd <$> k rep) from
-            pmf_pair_bind_congr fun m0 m1 => (congrArg (evalFotPre κ m0 m1 ab)
-              (map_bind _ _ _)).trans (hstepEq m0 m1 _)]
+    · simp_rw [bind_assoc, map_bind, eval_fot_coin_swap κ kFin ab]
+      exact Probability.PMF.bind_apply_le_mul_bind_apply _ fun c => ih c ab
+    · rcases fot_preChoice_step κ (fun x : Bool => [x]) ab q with ⟨rep, ab', hstep⟩ | ⟨b, rfl⟩
+      · have havg {γ : Type} (p : Bool → Bool → _ → ProbOracleComp IdealOTNetSpec γ) :
+            evalFotAvg κ ab (fun m0 m1 => OracleComp.query (Sum.inr q) >>= p m0 m1) =
+              evalFotAvg κ ab' (fun m0 m1 => p m0 m1 rep) :=
+          pmf_bind2_congr fun m0 _ m1 _ =>
+            congrArg (fun x => (Prod.fst <$> Machine.closeProgram x).eval)
+              (runFrom_liftNet_bind_of_pure F _ (by
+                change F.runFrom (liftNet (ProbOracleComp.query q)) _ = pure (rep, _)
+                uc_norm [liftNet, F, hstep m0 m1]))
+        simp_rw [bind_assoc, map_bind, havg]
         exact ih rep ab'
-      · subst hq
-        exact eval_fotSelectedView_guard κ ab b gd k tail
+      · exact eval_fotSelectedView_guard κ ab b gd k tail
 
 /-- For every ideal-world simulator `S` (`C = {1}`), its success probability on
 `stringOTDisjointExtractTest` is at most half its success probability on
@@ -1211,50 +1107,38 @@ theorem succProbability_stringOTDisjointExtract_ideal_le_half_check
       (1 / 2 : ℝ) *
         Game.succProbability (ucGame (fotFixedLen (fun _ => 1)).toProtocol S
           (stringOTDisjointCheckTest κ z) κ) := by
-  have hnn : Game.succProbability (ucGame (fotFixedLen (fun _ => 1)).toProtocol S
-        (stringOTDisjointExtractTest κ z) κ) ≤
-      (1 / 2 : ℝ≥0) * Game.succProbability (ucGame (fotFixedLen (fun _ => 1)).toProtocol S
-        (stringOTDisjointCheckTest κ z) κ) := ENNReal.coe_le_coe.mp <| by
-    dsimp only [ucGame, stringOTDisjointExtractTest, stringOTDisjointCheckTest]
-    rw [ENNReal.coe_mul, ENNReal.coe_div (by norm_num : (2 : ℝ≥0) ≠ 0), ENNReal.coe_one,
-      ENNReal.coe_ofNat, (Game.succProbability_eq_iff_apply_true_eq.mp rfl).symm,
-      (Game.succProbability_eq_iff_apply_true_eq.mp rfl).symm,
-      show stringOTDisjointExtractEnv κ = fun _ _ => stringOTDisjointPrefix >>=
-          fun (m0, m1, r) => liftNet ((fun res => disjointCipher (3 * κ + 9) r &&
-            otGuessMatch m0 m1 res) <$> stringOTExtractTail κ r) from
-        funext fun _ => funext fun _ => congrArg (stringOTDisjointPrefix >>= ·) <|
-          funext fun ⟨m0, m1, r⟩ => by
-            dsimp only
-            rw [← show otGuessMatch m0 m1 <$> stringOTExtractTail κ r =
-                (fun res => disjointCipher (3 * κ + 9) r && otGuessMatch m0 m1 res) <$>
-                  stringOTExtractTail κ r from by
-                rcases r with _ | (((_ | c) | _) | _) <;> simp only [stringOTExtractTail] <;>
-                  (try split_ifs with h) <;> simp_all [otGuessMatch],
-              ← map_eq_pure_bind, liftNet, ← Machine.liftRightProgram_map],
-      show stringOTDisjointCheckEnv κ = fun _ _ => stringOTDisjointPrefix >>=
-          fun (_, _, r) => liftNet (pure (disjointCipher (3 * κ + 9) r)) from rfl,
-      absorbAdversary_disjoint_eq κ z S (fun m0 m1 r =>
-        (fun res => disjointCipher (3 * κ + 9) r && otGuessMatch m0 m1 res) <$>
-          stringOTExtractTail κ r),
-      absorbAdversary_disjoint_eq κ z S (fun _ _ r => pure (disjointCipher (3 * κ + 9) r)),
-      PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
-    refine tsum_le_tsum fun sS => ?_
-    rw [← mul_assoc, mul_comm (1 / 2 : ℝ≥0∞) (((S κ {1}).init).eval sS), mul_assoc]
-    exact mul_le_mul_of_nonneg_left (by
-      simpa only [map_eq_pure_bind, Machine.runFrom_bind, Machine.runFrom_pure, bind_assoc,
-        pure_bind] using ideal_preChoice_ratio κ false
-        (((S κ {1}).handle (.inr (.outer .readCipher))).run sS)
-        (fun x => disjointCipher (3 * κ + 9) x.1)
-        (fun x => (fun res => Prod.fst res) <$> (S κ {1}).runFrom (stringOTExtractTail κ x.1) x.2))
-      bot_le
-  simpa using NNReal.coe_le_coe.mpr hnn
+  rw [show (1 / 2 : ℝ) = ((1 / 2 : ℝ≥0) : ℝ) by norm_num, ← NNReal.coe_mul]
+  refine NNReal.coe_le_coe.mpr <| ENNReal.coe_le_coe.mp ?_
+  have hextr (m0 m1 r) : otGuessMatch m0 m1 <$> stringOTExtractTail κ r =
+      (fun res => disjointCipher (3 * κ + 9) r && otGuessMatch m0 m1 res) <$>
+        stringOTExtractTail κ r := by
+    rcases r with _ | (((_ | c) | _) | _) <;> simp only [stringOTExtractTail] <;>
+      (try split_ifs with h) <;> simp_all [otGuessMatch]
+  dsimp only [ucGame, stringOTDisjointExtractTest, stringOTDisjointCheckTest]
+  let tailE m0 m1 r :=
+    (fun res => disjointCipher (3 * κ + 9) r && otGuessMatch m0 m1 res) <$> stringOTExtractTail κ r
+  rw [ENNReal.coe_mul, ENNReal.coe_div (by norm_num : (2 : ℝ≥0) ≠ 0), ENNReal.coe_one,
+    ENNReal.coe_ofNat, ← Game.succProbability_eq_iff_apply_true_eq.mp rfl,
+    ← Game.succProbability_eq_iff_apply_true_eq.mp rfl,
+    show stringOTDisjointExtractEnv κ = fun _ _ => stringOTDisjointPrefix >>=
+        fun (m0, m1, r) => liftNet (tailE m0 m1 r) from funext fun _ => funext fun _ => by
+      simp only [stringOTDisjointExtractEnv, tailE, ← hextr, ← map_eq_pure_bind, liftNet,
+        ← Machine.liftRightProgram_map],
+    show stringOTDisjointCheckEnv κ = fun _ _ => stringOTDisjointPrefix >>=
+        fun (_, _, r) => liftNet (pure (disjointCipher (3 * κ + 9) r)) from rfl,
+    absorbAdversary_disjoint_eq κ z S tailE,
+    absorbAdversary_disjoint_eq κ z S (fun _ _ r => pure (disjointCipher (3 * κ + 9) r))]
+  exact Probability.PMF.bind_apply_le_mul_bind_apply _ fun sS => by
+    simpa only [tailE, map_eq_pure_bind, Machine.runFrom_bind, Machine.runFrom_pure, bind_assoc,
+      pure_bind] using ideal_preChoice_ratio κ false
+      (((S κ {1}).handle (.inr (.outer .readCipher))).run sS)
+      (fun x => disjointCipher (3 * κ + 9) x.1)
+      (fun x => Prod.fst <$> (S κ {1}).runFrom (stringOTExtractTail κ x.1) x.2)
 
 private lemma real_max_advantage_ge_third {p1 p2 a1 a2 c : ℝ}
     (hp2 : p2 ≤ 1 / 2 * p1) (ha1 : p1 - c ≤ a1) (ha2 : c - p2 ≤ a2) :
     1 / 3 * c ≤ max a1 a2 := by
-  have := ha1.trans (le_max_left a1 a2)
-  have := ha2.trans (le_max_right a1 a2)
-  linarith
+  linarith [ha1.trans (le_max_left a1 a2), ha2.trans (le_max_right a1 a2)]
 
 /-- Every ideal-world simulator `S` (`C = {1}`) suffers distinguishing advantage at least
 `(1 / 3) * (3 / 4) ^ (3 * κ + 9)` on at least one of the two explicit tests
@@ -1271,30 +1155,20 @@ theorem exists_corruptReceiver_disjoint_advantage_ge
         (advantage (stringOTProtocol (fun _ => 1)) (fotFixedLen (fun _ => 1)).toProtocol
           (dummyAdversary 2 _ _) S {1} (stringOTDisjointCheckEnv κ) κ z : ℝ)
         (advantage (stringOTProtocol (fun _ => 1)) (fotFixedLen (fun _ => 1)).toProtocol
-          (dummyAdversary 2 _ _) S {1} (stringOTDisjointExtractEnv κ) κ z : ℝ) :=
-  real_max_advantage_ge_third (succProbability_stringOTDisjointExtract_ideal_le_half_check S κ z)
-    (by have hR : (Game.succProbability (exec (stringOTProtocol (fun _ => 1))
-            (dummyAdversary 2 _ _) {1} (stringOTDisjointCheckEnv κ) κ z).eval : ℝ) =
-            (3 / 4 : ℝ) ^ (3 * κ + 9) := by
-          simpa [ucDummyGame, ucGame, stringOTDisjointCheckTest] using
-            congrArg NNReal.toReal (succProbability_stringOTDisjointCheck_real κ z)
-        rw [advantage, Game.coe_advantage, abs_sub_comm, hR]
-        exact le_abs_self _)
-    (by have hR : (Game.succProbability (exec (stringOTProtocol (fun _ => 1))
-            (dummyAdversary 2 _ _) {1} (stringOTDisjointExtractEnv κ) κ z).eval : ℝ) =
-            (3 / 4 : ℝ) ^ (3 * κ + 9) := by
-          simpa [ucDummyGame, ucGame, stringOTDisjointExtractTest] using
-            congrArg NNReal.toReal (succProbability_stringOTDisjointExtract_real κ z)
-        rw [advantage, Game.coe_advantage, hR]
-        exact le_abs_self _)
+          (dummyAdversary 2 _ _) S {1} (stringOTDisjointExtractEnv κ) κ z : ℝ) := by
+  have h1 := congrArg NNReal.toReal (succProbability_stringOTDisjointCheck_real κ z)
+  have h2 := congrArg NNReal.toReal (succProbability_stringOTDisjointExtract_real κ z)
+  simp only [ucDummyGame, ucGame, stringOTDisjointCheckTest, stringOTDisjointExtractTest,
+    NNReal.coe_pow, NNReal.coe_div, NNReal.coe_ofNat] at h1 h2
+  exact real_max_advantage_ge_third
+    (succProbability_stringOTDisjointExtract_ideal_le_half_check S κ z)
+    (by rw [advantage, Game.coe_advantage, abs_sub_comm]
+        simpa only [ucGame, stringOTDisjointCheckTest, h1] using le_abs_self (_ : ℝ))
+    (by simpa only [advantage, Game.coe_advantage, ucGame, stringOTDisjointExtractTest, h2] using
+      le_abs_self (_ : ℝ))
 
-private theorem not_disjoint_bound_of_lt
-    (S : ExecAdversary 2 (OTInput (List Bool)) (OTOutput (List Bool))
-      OTBackdoor OTBackdoorReply
-      (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-      (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR))
-    {B : ℝ} {κ qZ : ℕ} (hq : 9 * κ + 37 ≤ qZ)
-    (hlt : B < (1 / 3 : ℝ) * (3 / 4 : ℝ) ^ (3 * κ + 9))
+private theorem not_disjoint_bound_of_lt (S : IdealOTSim) {B : ℝ} {κ qZ : ℕ}
+    (hq : 9 * κ + 37 ≤ qZ) (hlt : B < (1 / 3 : ℝ) * (3 / 4 : ℝ) ^ (3 * κ + 9))
     (hbound : ∀ (e : StringOTEnv) (m : ℕ), m ≤ qZ →
       (∀ z, OracleComp.IsQueryBounded (e κ z) m) →
       (advantage (stringOTProtocol (fun _ => 1)) (fotFixedLen (fun _ => 1)).toProtocol
@@ -1327,17 +1201,14 @@ theorem not_stringOT_corruptReceiver_emulatesDummyWithin_of_lt
     (g q : Polynomial ℕ) {ε : Polynomial ℕ → ℕ → ℝ≥0} (κ : ℕ) (hq : 9 * κ + 37 ≤ q.eval κ)
     (hlt : (ε q κ : ℝ) < (1 / 3 : ℝ) * (3 / 4 : ℝ) ^ (3 * κ + 9)) :
     ¬ EmulatesDummyWithin (stringOTProtocol (fun _ => 1)) (fotFixedLen (fun _ => 1)).toProtocol
-        g ε := by
-  rintro ⟨S, _, hadv⟩
-  refine not_disjoint_bound_of_lt S hq hlt fun e _ hm he => ?_
-  let envAt : StringOTEnv := fun κ' z => if κ' = κ then e κ' z else pure false
-  simpa only [advantage, exec, envAt, ↓reduceIte] using NNReal.coe_le_coe.mpr
-    (hadv {1} envAt q (fun κ' z => by
-      by_cases hκ : κ' = κ
-      · subst hκ
-        simpa only [envAt, ↓reduceIte] using (he z).mono hm
-      · simpa only [envAt, hκ, ↓reduceIte] using (OracleComp.IsCostBounded.pure false 0).mono
-          (Nat.zero_le _)) κ [])
+        g ε := fun ⟨S, _, hadv⟩ =>
+  not_disjoint_bound_of_lt S hq hlt fun e _ hm he => by
+    let envAt : StringOTEnv := fun κ' z => if κ' = κ then e κ' z else pure false
+    simpa only [advantage, exec, envAt, ↓reduceIte] using NNReal.coe_le_coe.mpr
+      (hadv {1} envAt q (fun κ' z => if hκ : κ' = κ then by
+        simpa only [envAt, hκ, ↓reduceIte] using hκ ▸ (he z).mono hm
+      else by simpa only [envAt, hκ, ↓reduceIte] using
+        (OracleComp.IsCostBounded.pure false 0).mono (Nat.zero_le _)) κ [])
 
 /-- `stringOTProtocol (fun _ => 1)` cannot `RealizesWithin` `fotFixedLen (fun _ => 1)` with any
 simulator polynomial `g` and error strictly below `(1 / 3) * (3 / 4) ^ (3 * κ + 9)` at any query
@@ -1347,10 +1218,9 @@ theorem not_stringOT_corruptReceiver_realizesWithin_of_lt
     (g q : Polynomial ℕ) {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0} (κ : ℕ)
     (hq : 9 * κ + 37 ≤ q.eval κ)
     (hlt : (ε 1 q κ : ℝ) < (1 / 3 : ℝ) * (3 / 4 : ℝ) ^ (3 * κ + 9)) :
-    ¬ RealizesWithin (stringOTProtocol (fun _ => 1)) (fotFixedLen (fun _ => 1)) g ε := by
-  intro hReal
-  obtain ⟨pD, _, hdum⟩ := hReal.emulatesDummyWithin
-  exact not_stringOT_corruptReceiver_emulatesDummyWithin_of_lt pD q κ hq hlt hdum
+    ¬ RealizesWithin (stringOTProtocol (fun _ => 1)) (fotFixedLen (fun _ => 1)) g ε := fun hReal =>
+  let ⟨pD, _, hdum⟩ := hReal.emulatesDummyWithin
+  not_stringOT_corruptReceiver_emulatesDummyWithin_of_lt pD q κ hq hlt hdum
 
 /-- No `Computational.ConcreteEmulates` witness from a `Computational.ConcreteProfile.ofCalls`
 source profile allowing `C = {1}` to any target profile `t` can achieve error strictly below
@@ -1370,11 +1240,10 @@ theorem not_stringOT_corruptReceiver_concreteEmulates_of_lt
         (R := RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)
         (Computational.ConcreteProfile.ofCalls qA corruptPred)
         t
-        (stringOTProtocol (fun _ => 1)) (fotFixedLen (fun _ => 1)).toProtocol Φ ε := by
-  intro hEm
-  obtain ⟨S, w⟩ := hEm (dummyAdversary 2 _ _) fun κ' C =>
+        (stringOTProtocol (fun _ => 1)) (fotFixedLen (fun _ => 1)).toProtocol Φ ε := fun hEm =>
+  let ⟨S, w⟩ := hEm (dummyAdversary 2 _ _) fun κ' C =>
     (dummyAdversary_polyBounded 2 _ _ κ' C).mono (by simpa only [Polynomial.eval_one] using hqA κ')
-  exact not_disjoint_bound_of_lt S hqZ hlt fun e _ hm he => NNReal.coe_le_coe.mpr <| by
+  not_disjoint_bound_of_lt S hqZ hlt fun e _ hm he => NNReal.coe_le_coe.mpr <| by
     simpa only [advantage, Computational.sampled, ProbComp.eval_pure, PMF.pure_bind] using
       w.bound κ qZ {1} e (fun _ => pure []) ⟨hC1, fun z _ => (he z).mono hm⟩
 
