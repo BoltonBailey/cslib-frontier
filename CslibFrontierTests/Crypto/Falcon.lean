@@ -481,15 +481,15 @@ example (setupZ : (κ : ℕ) → PMF (Polynomial normBallBreakParams)) :
       (wrapControlProfile kZB sZB cZB dZB Bu) (by decide) hsqrt10
       (hwrapZB 0 Bu (falconUnitBasisZeroSolver FB) (hwBu 0)) (by norm_num)⟩
 
-/-- `FalconFamily.toSISParams.β` stores the unsquared norm bound `Nat.sqrt squaredNormBound`
-(`5833 < 12289` on Falcon-512 and `8382 < 12289` on Falcon-1024), whereas at a `q ^ 2 ≤ B`
+/-- `FalconFamily.toSISParams.β` stores the unsquared ceiling Euclidean norm bound `⌈√B⌉`
+(`5834 < 12289` on Falcon-512 and `8383 < 12289` on Falcon-1024), whereas at a `q ^ 2 ≤ B`
 instance (`q = 7, B = 49`, `toSISParams.β 0 = 7`), `not_sisConcreteGame_succWithin_of_q_le_beta`
 refutes `sisConcreteGame` bounds `< 1`. -/
 example :
     let qSqBreakParams : VerificationParams := { falconToy with squaredNormBound := 49 }
-    (constFamily .falcon512 (by decide)).toSISParams.β 0 = 5833 ∧
+    (constFamily .falcon512 (by decide)).toSISParams.β 0 = 5834 ∧
       (constFamily .falcon512 (by decide)).toSISParams.β 0 < VerificationParams.falcon512.q ∧
-      (constFamily .falcon1024 (by decide)).toSISParams.β 0 = 8382 ∧
+      (constFamily .falcon1024 (by decide)).toSISParams.β 0 = 8383 ∧
       (constFamily .falcon1024 (by decide)).toSISParams.β 0 < VerificationParams.falcon1024.q ∧
       ¬ Game.SuccWithin
         (sisConcreteGame (constFamily qSqBreakParams (by decide)).toSISParams)
@@ -502,20 +502,71 @@ example :
     fun_prop
   obtain ⟨Bq, _, hwBq⟩ := exists_withinControlProfile_of_isPPTOn
     (isPPT_qBasisSolver FQ.toSISParams hm FQ.q_poly)
-  have hb512 : (constFamily .falcon512 (by decide)).toSISParams.β 0 = 5833 := by
+  have hb512 : (constFamily .falcon512 (by decide)).toSISParams.β 0 = 5834 := by
     dsimp [constFamily, FalconFamily.toSISParams]
-    exact (Nat.eq_sqrt'.mpr ⟨by norm_num [VerificationParams.falcon512],
-      by norm_num [VerificationParams.falcon512]⟩).symm
-  have hb1024 : (constFamily .falcon1024 (by decide)).toSISParams.β 0 = 8382 := by
+    have hne : VerificationParams.falcon512.squaredNormBound ≠ 0 := by decide
+    simp only [hne, ↓reduceIte]
+    have hsq : (VerificationParams.falcon512.squaredNormBound - 1).sqrt = 5833 :=
+      (Nat.eq_sqrt'.mpr ⟨by norm_num [VerificationParams.falcon512],
+        by norm_num [VerificationParams.falcon512]⟩).symm
+    omega
+  have hb1024 : (constFamily .falcon1024 (by decide)).toSISParams.β 0 = 8383 := by
     dsimp [constFamily, FalconFamily.toSISParams]
-    exact (Nat.eq_sqrt'.mpr ⟨by norm_num [VerificationParams.falcon1024],
-      by norm_num [VerificationParams.falcon1024]⟩).symm
+    have hne : VerificationParams.falcon1024.squaredNormBound ≠ 0 := by decide
+    simp only [hne, ↓reduceIte]
+    have hsq : (VerificationParams.falcon1024.squaredNormBound - 1).sqrt = 8382 :=
+      (Nat.eq_sqrt'.mpr ⟨by norm_num [VerificationParams.falcon1024],
+        by norm_num [VerificationParams.falcon1024]⟩).symm
+    omega
   have hqβ : FQ.toSISParams.q 0 ≤ FQ.toSISParams.β 0 := by
-    dsimp [FQ, constFamily, FalconFamily.toSISParams]
-    exact Nat.le_sqrt'.mpr (by norm_num [qSqBreakParams])
+    change 7 ≤ if (49 : ℕ) = 0 then 0 else (49 - 1).sqrt + 1
+    simp only [OfNat.ofNat_ne_zero, ↓reduceIte]
+    have hsq : (49 - 1).sqrt = 6 :=
+      (Nat.eq_sqrt'.mpr ⟨by norm_num, by norm_num⟩).symm
+    omega
   exact ⟨hb512, by rw [hb512]; decide, hb1024, by rw [hb1024]; decide,
     not_sisConcreteGame_succWithin_of_q_le_beta FQ.toSISParams 0 Bq (by decide) hqβ
       (hwBq 0) (by norm_num)⟩
+
+/-- Ceiling vs floor `ℓ₂`-SIS contrast on a non-square bound (`falconToy` has `q = 7, B = 5`):
+`s₂ = 2` under `h = 3` verifies at target `0` with `pairSquaredNorm = 1 ^ 2 + 2 ^ 2 = 5`, so
+`FalconFamily.isEll2Solution_toSISParams_of_verify_zero` certifies an `ℓ₂`-SIS solution at the
+ceiling bound `toSISParams.β 0 = 3 < 7`, whereas the floor `Nat.sqrt 5 = 2` fails (`5 > 2 ^ 2`). -/
+example :
+    let FT := constFamily falconToy (by decide)
+    let h3 : Polynomial falconToy := Cslib.Negacyclic.ofCoeffs fun _ => 3
+    let s2 : IntegerPolynomial falconToy := fun _ => 2
+    FT.toSISParams.β 0 = 3 ∧
+      FT.toSISParams.β 0 < falconToy.q ∧
+      SIS.IsEll2Solution (falconVerificationMatrix falconToy h3) (FT.toSISParams.β 0 : ℝ)
+        (falconPairVec falconToy (reconstructFirst falconToy h3 0 s2) s2) ∧
+      ¬ SIS.IsEll2Solution (falconVerificationMatrix falconToy h3)
+        ((Nat.sqrt falconToy.squaredNormBound : ℕ) : ℝ)
+        (falconPairVec falconToy (reconstructFirst falconToy h3 0 s2) s2) := by
+  intro FT h3 s2
+  have hbFT : FT.toSISParams.β 0 = 3 := by
+    change (if (5 : ℕ) = 0 then 0 else (5 - 1).sqrt + 1) = 3
+    simp only [OfNat.ofNat_ne_zero, ↓reduceIte]
+    have hsq : (5 - 1).sqrt = 2 :=
+      (Nat.eq_sqrt'.mpr ⟨by norm_num, by norm_num⟩).symm
+    omega
+  have hs2 : s2 ≠ 0 := fun h0 => by
+    have := congrFun h0 ⟨0, by decide⟩
+    revert this
+    decide
+  have hsol_floor :
+      ¬ SIS.IsEll2Solution (falconVerificationMatrix falconToy h3)
+        ((Nat.sqrt falconToy.squaredNormBound : ℕ) : ℝ)
+        (falconPairVec falconToy (reconstructFirst falconToy h3 0 s2) s2) := by
+    have hsq5 : falconToy.squaredNormBound.sqrt = 2 :=
+      (Nat.eq_sqrt'.mpr ⟨by norm_num [falconToy, CslibFrontierTests.Crypto.Falcon.toyParams],
+        by norm_num [falconToy, CslibFrontierTests.Crypto.Falcon.toyParams]⟩).symm
+    rw [SIS.isEll2Solution_nat_iff, hsq5]
+    rintro ⟨_, hnorm, _⟩
+    revert hnorm
+    decide
+  exact ⟨hbFT, by rw [hbFT]; decide,
+    FT.isEll2Solution_toSISParams_of_verify_zero 0 hs2 (by decide), hsol_floor⟩
 
 /-- On `VerificationParams.falcon1024` (`4 * 70265242 > 12289 ^ 2`), the uncentered polynomial
 `s₂ = 6145 · e₀` and its centered mod-`q` alias `s₂' = -6144 · e₀` satisfy `s₂ ≠ s₂'` and

@@ -88,6 +88,8 @@ trapdoor signing, the random oracle model (ROM/QROM), or EUF-CMA signature secur
   `Cslib.Crypto.Falcon.eval_baseSampler_gt`: `k`-sample Bernoulli closeness, early-stop
   probability, and concrete `BaseSampler` tail bounds.
 * `Cslib.Crypto.Falcon.isEll2Solution_falconVerificationMatrix_of_verify_zero`,
+  `Cslib.Crypto.Falcon.FalconFamily.sqrt_squaredNormBound_le_toSISParams_beta`,
+  `Cslib.Crypto.Falcon.FalconFamily.isEll2Solution_toSISParams_of_verify_zero`,
   `Cslib.Crypto.Falcon.isEll2Solution_falconVerificationMatrix_of_verify_collision`,
   `Cslib.Crypto.Falcon.isFalconParityEll2Solution_iff_of_lt_q`,
   `Cslib.Crypto.Falcon.isFalconParityEll2Solution_of_verify_zero`,
@@ -711,22 +713,58 @@ namespace FalconFamily
 
 attribute [local fun_prop] FalconFamily.n_poly FalconFamily.q_poly
 
-/-- Project a `FalconFamily` to `SISParams` with `m κ = 2 * (F.params κ).n` and unsquared norm
-bound `β κ = Nat.sqrt (F.params κ).squaredNormBound` (`⌊√⌊β²⌋⌋₊`, the exact integer `ℓ_∞`
-coordinate bound for integer vectors `z` with `‖z‖₂ ≤ √(F.params κ).squaredNormBound`), reusing
-`SISParams.Input`, `SISParams.encInput`, `SISParams.Solver`, and `SISParams.Solver.IsPPT`.
+/-- Project a `FalconFamily` to `SISParams` with `m κ = 2 * (F.params κ).n` and unsquared ceiling
+Euclidean norm bound
+`β κ = if B = 0 then 0 else (B - 1).sqrt + 1` where `B = (F.params κ).squaredNormBound`
+(`⌈√⌊β²⌋⌉`, the least natural number satisfying `√B ≤ (β κ : ℝ)`), reusing `SISParams.Input`,
+`SISParams.encInput`, `SISParams.Solver`, and `SISParams.Solver.IsPPT`.
 
 Note that `SISParams.β` is unsquared (`ℓ_∞` in `SIS` and `sisConcreteGame`, Euclidean `ℓ₂` in
-`SISEll2`, where covering all integer vectors of squared norm `≤ B` needs `⌈√B⌉` and signature
-collisions need `2 * √B`), and `SIS`/`SISEll2` sample uniform matrices over `ZMod q`, whereas
-`falconParityEll2SISGame` uses the structured `[1 | h]` NTRU matrix `falconVerificationMatrix`
-with its own real norm parameter `β : ℕ → ℝ`. -/
+`SISEll2`): setting `β κ = ⌈√B⌉` ensures every zero-point verified signature satisfies
+`‖z‖₂ ≤ √B ≤ (F.toSISParams.β κ : ℝ)` (`isEll2Solution_toSISParams_of_verify_zero`) while
+remaining strictly below `q` on standard Falcon parameters (`5834 < 12289` on Falcon-512 and
+`8383 < 12289` on Falcon-1024). Signature collisions have Euclidean norm up to `2 * √B`, and
+`SIS`/`SISEll2` sample uniform matrices over `ZMod q`, whereas `falconParityEll2SISGame` uses the
+structured `[1 | h]` NTRU matrix `falconVerificationMatrix` with its own real norm parameter
+`β : ℕ → ℝ`. -/
 abbrev toSISParams (F : FalconFamily) : SISParams where
   n κ := (F.params κ).n
   m κ := 2 * (F.params κ).n
   q κ := (F.params κ).q
-  β κ := Nat.sqrt (F.params κ).squaredNormBound
+  β κ :=
+    let B := (F.params κ).squaredNormBound
+    if B = 0 then 0 else (B - 1).sqrt + 1
   hq _ := inferInstance
+
+/-- The real Euclidean norm bound `√(F.params κ).squaredNormBound` is at most the integer ceiling
+bound `(F.toSISParams.β κ : ℝ)`. -/
+theorem sqrt_squaredNormBound_le_toSISParams_beta (F : FalconFamily) (κ : ℕ) :
+    Real.sqrt ((F.params κ).squaredNormBound : ℝ) ≤ (F.toSISParams.β κ : ℝ) := by
+  dsimp only [toSISParams]
+  set B := (F.params κ).squaredNormBound
+  by_cases hB : B = 0
+  · simp [hB]
+  · simp only [hB, ↓reduceIte]
+    rw [Real.sqrt_le_iff]
+    refine ⟨Nat.cast_nonneg _, ?_⟩
+    have hlt : B - 1 < ((B - 1).sqrt + 1) * ((B - 1).sqrt + 1) := Nat.lt_succ_sqrt (B - 1)
+    have hle : B ≤ ((B - 1).sqrt + 1) ^ 2 := by
+      rw [sq]
+      omega
+    exact_mod_cast hle
+
+/-- **Zero-point verification to `[1 | h]` `ℓ₂`-SIS at `F.toSISParams.β κ`.** Any nonzero accepted
+signature `s₂` at target `0` yields an `ℓ₂`-SIS solution for
+`falconVerificationMatrix (F.params κ) h` meeting the unsquared integer bound
+`(F.toSISParams.β κ : ℝ)`. -/
+theorem isEll2Solution_toSISParams_of_verify_zero
+    (F : FalconFamily) (κ : ℕ) {h : Polynomial (F.params κ)}
+    {s₂ : IntegerPolynomial (F.params κ)} (hs₂ : s₂ ≠ 0)
+    (hv : verify (F.params κ) h 0 s₂ = true) :
+    SIS.IsEll2Solution (falconVerificationMatrix (F.params κ) h) (F.toSISParams.β κ : ℝ)
+      (falconPairVec (F.params κ) (reconstructFirst (F.params κ) h 0 s₂) s₂) :=
+  (isEll2Solution_falconVerificationMatrix_of_verify_zero hs₂ hv).mono
+    (F.sqrt_squaredNormBound_le_toSISParams_beta κ)
 
 /-- Input `(κ, h)` to a zero-point Falcon verification adversary. -/
 structure KeyInput (F : FalconFamily) where
