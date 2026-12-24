@@ -28,11 +28,21 @@ running in time `c₁ * t n + c₂` writes at most that many output bits, `t`-ti
 a gate-count bound `(F.gates n).length ≤ c₁ * t n + c₂`
 (`Cslib.Quantum.CircuitFamily.IsTimeUniform.exists_gate_bound`), while preventing the classical
 generator from executing an arbitrary polynomial-time computation on `1 ^ n` and hardcoding the
-answer into a small circuit. Because `encGateCode` writes wire indices in unary, producing `m` gates
-touching wires up to `w` pays for their unary serialization (up to `O(m * w)` bits); this shifts
-polynomial time bounds by at most a polynomial factor (for instance, `n` gates spanning `n` wires
-sit at `t n = n ^ 2` rather than `t n = n`), and sublinear bounds `t n = o(n)` collapse the
-generator to constant time on unary inputs (compare `Cslib.Complexity.DTIME_eq_const_of_isLittleO`).
+answer into a small circuit. Because `encGateCode` writes wire indices in unary, any `k` distinct
+active qubits appearing in `F.gates n` contribute `Ω(k ^ 2)` bits to
+`encList encGateCode (F.gates n)` (since `∑ q ∈ Q, q ≥ k * (k - 1) / 2`), capping active qubits at
+`O(√(t n))` for every time bound `t`. This shifts polynomial time bounds by at most a polynomial
+factor (for instance, `n` gates spanning `n` wires sit at `t n = n ^ 2` rather than `t n = n`),
+leaving `BQP = ⋃ k, BQTIME[n ^ k]` unaffected. However, at subquadratic bounds `t n = o(n ^ 2)`
+(such as `t n = n` or `t n = n + 2`), these unary-serialized classes exclude linear-gate `n`-qubit
+problems such as `n`-bit PARITY, and every circuit family in them admits an elementary
+`2 ^ O(√(t n) log (t n))` simulation on its `O(√(t n))` active qubits. Sublinear bounds `t n = o(n)`
+collapse the generator to constant time on unary inputs (compare
+`Cslib.Complexity.DTIME_eq_const_of_isLittleO`). For fine-grained `O(T)`-gate, `O(T)`-qubit
+simulation, decouple gate count `(F.gates n).length ≤ c₁ * T n + c₂` from polynomial generator
+uniformity `F.IsTimeUniform (fun n => T n ^ k)` (see
+`Cslib.Complexity.QuantumContraction.exists_decidableInTimeAndSpace_of_boundedError` and its
+siblings in `CslibFrontier/Computability/Complexity/Classes/BQP/TensorContraction.lean`).
 
 Unlike `UniformCircuitFamily`, a `CircuitFamily` imposes no polynomial-time ceiling on the
 generator, so `BQTIME enc t` is genuinely meaningful for super-polynomial bounds `t` (such as
@@ -132,7 +142,8 @@ noncomputable def postselectedAcceptProb (F : CircuitFamily) (x : List Bool) : �
 /-- A quantum circuit family is **`t`-time uniform** when, given the input length `n` in unary,
 both its ancilla count `F.width n - n` (in unary; exact since `F.le_width n` gives `n ≤ F.width n`)
 and its gate-code list `F.gates n` (in `encList encGateCode`) are computable in deterministic time
-`O(t n)` (`Cslib.Complexity.FTIME`). -/
+`O(t n)` (`Cslib.Complexity.FTIME`). Because `encGateCode` encodes wire indices in unary, `t`-time
+uniformity caps the number of distinct active qubits in `F.gates n` at `O(√(t n))`. -/
 def IsTimeUniform (F : CircuitFamily) (t : ℕ → ℕ) : Prop :=
   (fun n => F.width n - n) ∈ FTIME encUnary encUnary t ∧
     F.gates ∈ FTIME encUnary (encList encGateCode) t
@@ -232,7 +243,8 @@ variable {α : Type}
 the encoding `enc` of instances, by a `t`-time uniform
 (`Cslib.Quantum.CircuitFamily.IsTimeUniform`) family of quantum circuits over the Hadamard, NOT,
 CNOT and Toffoli gates (`Cslib.Quantum.CircuitFamily`). Members are accepted with probability at
-least `2 / 3` and other instances with probability at most `1 / 3`. -/
+least `2 / 3` and other instances with probability at most `1 / 3`. Because `encGateCode` encodes
+wire indices in unary, every family in `BQTIME enc t` touches at most `O(√(t n))` active qubits. -/
 def BQTIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
   {A | ∃ F : CircuitFamily, F.IsTimeUniform t ∧
     ∀ a, (a ∈ A → 2 / 3 ≤ F.acceptProb (enc a)) ∧ (a ∉ A → F.acceptProb (enc a) ≤ 1 / 3)}
@@ -240,7 +252,8 @@ def BQTIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
 /-- **Nondeterministic quantum time** `t`: the problems whose members, with respect to the encoding
 `enc` of instances, are exactly the instances accepted with nonzero probability by a `t`-time
 uniform (`Cslib.Quantum.CircuitFamily.IsTimeUniform`) family of quantum circuits over the Hadamard,
-NOT, CNOT and Toffoli gates (`Cslib.Quantum.CircuitFamily`). -/
+NOT, CNOT and Toffoli gates (`Cslib.Quantum.CircuitFamily`). Because `encGateCode` encodes wire
+indices in unary, every family in `NQTIME enc t` touches at most `O(√(t n))` active qubits. -/
 def NQTIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
   {A | ∃ F : CircuitFamily, F.IsTimeUniform t ∧
     ∀ a, a ∈ A ↔ 0 < F.acceptProb (enc a)}
@@ -248,7 +261,8 @@ def NQTIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
 /-- **Exact quantum time** `t` over the Hadamard, NOT, CNOT and Toffoli gates: the problems decided
 without error, with respect to the encoding `enc` of instances, by a `t`-time uniform
 (`Cslib.Quantum.CircuitFamily.IsTimeUniform`) family of quantum circuits. Members are accepted with
-probability `1` and other instances with probability `0`. -/
+probability `1` and other instances with probability `0`. Because `encGateCode` encodes wire indices
+in unary, every family in `EQTIME enc t` touches at most `O(√(t n))` active qubits. -/
 def EQTIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
   {A | ∃ F : CircuitFamily, F.IsTimeUniform t ∧
     ∀ a, (a ∈ A → F.acceptProb (enc a) = 1) ∧ (a ∉ A → F.acceptProb (enc a) = 0)}
@@ -258,7 +272,9 @@ postselection, with respect to the encoding `enc` of instances, by a `t`-time un
 (`Cslib.Quantum.CircuitFamily.IsTimeUniform`) family of quantum circuits over the Hadamard, NOT,
 CNOT and Toffoli gates. On every instance qubit `1` reads `1` with nonzero probability, and
 conditioned on that (`Cslib.Quantum.CircuitFamily.postselectedAcceptProb`) members are accepted
-with probability at least `2 / 3` and other instances with probability at most `1 / 3`. -/
+with probability at least `2 / 3` and other instances with probability at most `1 / 3`. Because
+`encGateCode` encodes wire indices in unary, every family in `PostBQTIME enc t` touches at most
+`O(√(t n))` active qubits. -/
 def PostBQTIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
   {A | ∃ F : CircuitFamily, F.IsTimeUniform t ∧
     ∀ a, 0 < F.onesProb [1] (enc a) ∧ (a ∈ A → 2 / 3 ≤ F.postselectedAcceptProb (enc a)) ∧

@@ -20,7 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Bit
 import CslibFrontier.Foundations.Data.Nat.SqrtLog.Linear
 
 /-!
-# Quantum circuits by tensor contraction: quantum time `T` in `DTIME[2 ^ O(T / √log T)]`
+# Quantum circuits by tensor contraction: `O(T)`-gate families in `DTIME[2 ^ O(T / √log T)]`
 
 The probability that the final measurement of a circuit of `L` gates over the Hadamard, NOT, CNOT
 and Toffoli gates finds every qubit of a list `S` in state `1` is `onesGap S / 2 ^ h`, where `h` is
@@ -39,20 +39,41 @@ So the projected gaps of polynomial-time computed circuits are computed by one m
 `2 ^ (A (L + 1) / √⌊log₂ (L + 2)⌋)` times a polynomial in the input length, and in polynomial space
 (`QuantumContraction.exists_computableInO_gapValue`), and so is any polynomial-time rule applied to
 two of them (`QuantumContraction.exists_computableInO_rule`). The gaps are exact, so a rule can
-test a probability for zero or compare two probabilities. For a `T`-time uniform family with
-`max n 2 ≤ T n`, a problem decided by such a rule lies in `⋃ C, DTIME[2 ^ (C T / √⌊log₂ T⌋)]`,
-with a joint polynomial space bound `T ^ d`
-(`QuantumContraction.exists_decidableInTimeAndSpace_of_onesProb`):
+test a probability for zero or compare two probabilities.
 
-* `BQTIME[T]`: the acceptance gap `g` against the gap `2 ^ h` of no condition, `2 ^ h < 2 g`;
-* `NQTIME[T]`: the acceptance gap is positive;
-* `EQTIME[T]`, which lies in `NQTIME[T]`;
-* `PostBQTIME[T]`: the gap `g` of qubits `0` and `1` against the gap `g'` of qubit `1`, `g' < 2 g`.
+**Decoupling gate count from unary generator serialization.** Because `encGateCode` writes wire
+indices in unary, requiring `F.IsTimeUniform T` forces `k` distinct active qubits to cost
+`Ω(k ^ 2)` output bits, capping active qubits at `O(√(T n))` (excluding `n`-bit PARITY for
+`T(n) = o(n ^ 2)` and admitting elementary `2 ^ O(√(T n) log (T n))` state-vector/midpoint
+simulation without [OpenAI2026ETH]). The tensor-contraction simulator depends exponentially only on
+the gate count `L = (F.gates n).length`, while any polynomial generator time and output length
+`O(T n ^ k)` are absorbed into `2 ^ O(T / √log T)` time and `T ^ O(1)` space. Accordingly, the
+primary simulation theorems (`exists_decidableInTimeAndSpace_of_onesProb`,
+`exists_decidableInTimeAndSpace_of_boundedError`, `exists_decidableInTimeAndSpace_of_nondet`,
+`exists_decidableInTimeAndSpace_of_postselected`) decouple gate count
+`(F.gates n).length ≤ c₁ * T n + c₂` from polynomial generator uniformity
+`F.IsTimeUniform (fun n => T n ^ k)` for any `k : ℕ`, genuinely covering `O(T)`-gate,
+`O(T)`-qubit families (such as `n`-bit PARITY with `n - 1` CNOTs on `n` qubits at `T n = n + 2`).
+Note that `poly(T)` uniformity allows `O(T n ^ k)` classical preprocessing on unary `1 ^ n`, so it
+is distinct from strict `O(T)`-time QTM uniformity. No time-constructibility of `T` is needed,
+since the machine never computes `T`.
 
-No time-constructibility of `T` is needed, since the machine never computes `T`. The textbook
-characterizations `NQP = coC₌P` [FennerGreenHomerPruim1999] and `PostBQP = PP`
-[Aaronson2005Postselection] would lose a polynomial in `T`. The novelty of these bounds has not
-been established; a limited search found no direct simulation of these classes in this time.
+Specializing to `k = 1` recovers the class containments for the unary-serialized classes
+`BQTIME[T]`, `NQTIME[T]`, `EQTIME[T]`, and `PostBQTIME[T]`
+(`BQTIME_subset_iUnion_DTIME_two_pow_div_sqrt_log_two` and siblings), which inherit the `O(√(T n))`
+active-qubit cap of unary `IsTimeUniform T`:
+
+* bounded-error (`exists_decidableInTimeAndSpace_of_boundedError`): the acceptance gap `g` against
+  the gap `2 ^ h` of no condition, `2 ^ h < 2 g`;
+* nondeterministic (`exists_decidableInTimeAndSpace_of_nondet`): the acceptance gap is positive;
+* exact (`EQTIME`), which lies in nondeterministic acceptance;
+* postselected (`exists_decidableInTimeAndSpace_of_postselected`): the gap `g` of qubits `0` and
+  `1` against the gap `g'` of qubit `1`, `g' < 2 g`.
+
+For the decoupled `O(T)`-gate theorems, routing through the textbook characterizations
+`NQP = coC₌P` [FennerGreenHomerPruim1999] and `PostBQP = PP` [Aaronson2005Postselection] would lose
+a polynomial in `T`. The novelty of these bounds has not been established; a limited search found
+no direct simulation of these families in this time.
 
 ## Main definitions
 
@@ -66,13 +87,17 @@ been established; a limited search found no direct simulation of these classes i
   `Cslib.Complexity.QuantumContraction.exists_computableInO_rule`: the simulator and its
   resources.
 * `Cslib.Complexity.QuantumContraction.exists_decidableInTimeAndSpace_of_onesProb`: deciding by two
-  projected gaps.
+  projected gaps for `O(T)`-gate, `poly(T)`-uniform families.
+* `Cslib.Complexity.QuantumContraction.exists_decidableInTimeAndSpace_of_boundedError`,
+  `Cslib.Complexity.QuantumContraction.exists_decidableInTimeAndSpace_of_nondet`,
+  `Cslib.Complexity.QuantumContraction.exists_decidableInTimeAndSpace_of_postselected`: decoupled
+  `O(T)`-gate, `poly(T)`-uniform simulation in time `2 ^ O(T / √log T)` and space `T ^ O(1)`.
 * `Cslib.Complexity.QuantumContraction.BQTIME_subset_iUnion_DTIME_two_pow_div_sqrt_log_two`,
   `Cslib.Complexity.QuantumContraction.NQTIME_subset_iUnion_DTIME_two_pow_div_sqrt_log_two`,
   `Cslib.Complexity.QuantumContraction.EQTIME_subset_iUnion_DTIME_two_pow_div_sqrt_log_two`,
   `Cslib.Complexity.QuantumContraction.PostBQTIME_subset_iUnion_DTIME_two_pow_div_sqrt_log_two`,
   with the joint forms `exists_decidableInTimeAndSpace_of_mem_BQTIME`, `…_NQTIME` and
-  `…_PostBQTIME`: the class containments.
+  `…_PostBQTIME`: `k = 1` corollaries for the unary-serialized time classes.
 
 ## References
 
@@ -315,12 +340,18 @@ private def encWfCircuit : WfCircuit ↪ List Bool :=
   (Function.Embedding.subtype _).trans (encProd (encList encGateCode) encBits)
 
 /-- **Deciding by two projected gaps in time `2 ^ O(T / √log T)` and space `T ^ O(1)`.** For `T`
-with `max n 2 ≤ T n`, a `T`-time uniform family and lists `S` and `P` of measured qubits, a
-problem is decided by one deterministic machine within time `2 ^ (C T n / √⌊log₂ (T n)⌋)` and
-workspace `T n ^ d` when a polynomial-time `rule` decides it from any two numerators `g` and `g'`
-over a common power of two of the probabilities that the qubits of `S` and of `P` read `1`. -/
+with `max n 2 ≤ T n`, a circuit family whose unary description is generated in time `O(T n ^ k)`
+(`F.IsTimeUniform (fun n => T n ^ k)`) and whose gate count satisfies
+`(F.gates n).length ≤ c₁ * T n + c₂`, and lists `S` and `P` of measured qubits, a problem is
+decided by one deterministic machine within time `2 ^ (C T n / √⌊log₂ (T n)⌋)` and workspace
+`T n ^ d` when a polynomial-time `rule` decides it from any two numerators `g` and `g'` over a
+common power of two of the probabilities that the qubits of `S` and of `P` read `1`.
+
+Decoupling gate count from generator time avoids charging unary wire-index serialization against
+the gate budget `T n`, so `O(T)`-gate circuits touching `O(T)` distinct qubits are admitted. -/
 theorem exists_decidableInTimeAndSpace_of_onesProb (hTn : ∀ n, max n 2 ≤ T n)
-    {F : CircuitFamily} (hF : F.IsTimeUniform T)
+    {F : CircuitFamily} {k c₁ c₂ : ℕ} (hF : F.IsTimeUniform fun n => T n ^ k)
+    (hgates : ∀ n, (F.gates n).length ≤ c₁ * T n + c₂)
     (S P : List ℕ) {rule : ℕ × ℕ → Bool}
     (hrule : ComputableInPolyTime rule (encProd encNat encNat) encBool) {L : Set α}
     (hL : ∀ a (g g' r : ℕ), F.onesProb S (enc a) = g / 2 ^ r →
@@ -328,103 +359,75 @@ theorem exists_decidableInTimeAndSpace_of_onesProb (hTn : ∀ n, max n 2 ≤ T n
     ∃ C d : ℕ, DecidableInTimeAndSpace L enc
       (fun a => 2 ^ (C * T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))))
       (fun a => T (enc a).length ^ d) := by
-  obtain ⟨c₁, c₂, hgates⟩ := hF.exists_gate_bound
-  let gs : α → List GateCode := fun a => F.gates (enc a).length
-  let X : α → List Bool := fun a =>
-    enc a ++ List.replicate (F.width (enc a).length - (enc a).length) false
-  have hwf (a : α) : ∀ g ∈ gs a, g.WellFormed (X a).length :=
-    (by simp only [X, List.length_append, List.length_replicate,
-      Nat.add_sub_of_le (F.le_width _)] : (X a).length = F.width (enc a).length) ▸ F.wellFormed _
-  let prep : α → WfCircuit := fun a => ⟨(gs a, X a), hwf a⟩
-  have hadd_le (a : α) : (enc a).length + T (enc a).length ≤ 2 * (T (enc a).length + 1) := by
-    have := (le_max_left _ _).trans (hTn (enc a).length)
-    omega
-  have hlenO : ComputableInOWithOutput (fun a : α => (enc a).length) enc encUnary
+  set k' := max k 1
+  let t (a : α) := T (enc a).length ^ k'
+  let X (a : α) := enc a ++ List.replicate (F.width (enc a).length - (enc a).length) false
+  let prep (a : α) : WfCircuit := ⟨(F.gates (enc a).length, X a),
+    (by simp [X, F.le_width] : (X a).length = F.width (enc a).length) ▸ F.wellFormed _⟩
+  have hT2 (a : α) : 2 ≤ T (enc a).length := (le_max_right _ _).trans (hTn _)
+  have hF' : F.IsTimeUniform fun n => T n ^ k' := hF.mono fun n =>
+    Nat.pow_le_pow_right (Nat.zero_lt_of_lt ((le_max_right n 2).trans (hTn n))) (le_max_left k 1)
+  have hadd_le (a : α) : (enc a).length + t a ≤ 2 * (t a + 1) :=
+    (Nat.add_le_add_right (show (enc a).length ≤ t a from ((le_max_left _ _).trans (hTn _)).trans
+      (Nat.le_self_pow (n := k') (Nat.one_le_iff_ne_zero.mp (le_max_right k 1)) _)) (t a)).trans
+        (by omega)
+  have idB := ComputableInOWithOutput.of_eq (f := enc) (encMid := encBits) fun _ => rfl
+  have hlenO : ComputableInOWithOutput (fun a => (enc a).length) enc encUnary
       (fun a => (enc a).length) (fun a => (enc a).length) :=
-    (ComputableInOWithOutput.lengthUnary.comp (ComputableInOWithOutput.of_eq
-      (f := enc) (encMid := encBits) fun _ => rfl)).mono 2
-        (fun _ => by omega) (fun _ => by omega)
-  have hgsO : ComputableInOWithOutput gs enc (encList encGateCode)
-      (fun a => T (enc a).length) (fun a => T (enc a).length) :=
-    ((computableInOWithOutput_of_mem_FTIME hF.2).comp hlenO).mono 2 hadd_le hadd_le
+    (ComputableInOWithOutput.lengthUnary.comp idB).mono 2 (fun _ => by omega) fun _ => by omega
+  have hgsO := ((computableInOWithOutput_of_mem_FTIME hF'.2).comp hlenO).mono 2 hadd_le hadd_le
   have hpadO := (ComputableInOWithOutput.of_linear (ComputableInDegree.bitsReplicate false)
-    ).comp_linear (((computableInOWithOutput_of_mem_FTIME hF.1).comp hlenO).mono 2 hadd_le hadd_le)
-  have hXO : ComputableInOWithOutput X enc encBits
-      (fun a => T (enc a).length) (fun a => T (enc a).length) :=
-    ((ComputableInOWithOutput.of_eq (f := enc) (encMid := encBits) fun _ => rfl).append hpadO
-      fun _ => rfl).mono 2 hadd_le hadd_le
-  have hprepO : ComputableInOWithOutput prep enc encWfCircuit
-      (fun a => T (enc a).length) (fun a => T (enc a).length) :=
-    ((hgsO.prod hXO).of_enc_eq (encC := encWfCircuit) (g := prep) fun _ => rfl).mono 2
-      (fun _ => by omega) (fun _ => by omega)
+    ).comp_linear (((computableInOWithOutput_of_mem_FTIME hF'.1).comp hlenO).mono 2 hadd_le hadd_le)
+  have hprepO : ComputableInOWithOutput prep enc encWfCircuit t t :=
+    ((hgsO.prod ((idB.append hpadO (g := X) (encOut := encBits) fun _ => rfl).mono 2 hadd_le
+      hadd_le)).of_enc_eq (encC := encWfCircuit) (g := prep) fun _ => rfl).mono 2
+        (fun _ => by omega) fun _ => by omega
   obtain ⟨A, e, hsim⟩ := exists_computableInO_rule (enc := encWfCircuit) (const S) (const P)
-    ((ComputableInPolyTime.fst (encList encGateCode) encBits).comp
-      (ComputableInPolyTime.of_eq fun _ => rfl))
-    ((ComputableInPolyTime.snd (encList encGateCode) encBits).comp
-      (ComputableInPolyTime.of_eq fun _ => rfl))
-    (fun p => p.property) hrule
+    ((fst (encList encGateCode) encBits).comp (of_eq fun _ => rfl))
+    ((snd (encList encGateCode) encBits).comp (of_eq fun _ => rfl)) (fun p => p.property) hrule
   obtain ⟨M, hM⟩ := hprepO.length_le
   obtain ⟨K, hK, -⟩ := hsim.comp hprepO
-  have hcorrect (a : α) :
-      a ∈ L ↔ rule (gapValue S (gs a) (X a), gapValue P (gs a) (X a)) = true :=
-    hL a _ _ _ (onesProb_eq_gapValue (F.wellFormed _) S (F.le_width _))
-      (onesProb_eq_gapValue (F.wellFormed _) P (F.le_width _))
-  set e' := max e 1
-  set B₀ := (M + 1) ^ e'
-  set C₀ := 2 * A * (c₁ + c₂ + 2) + 2 * e'
+  set e'' := k' * max e 1
+  set B₀ := (2 * M + 1) ^ max e 1
+  set C₀ := 2 * A * (c₁ + c₂ + 2) + 2 * e''
   set D₀ := 2 * A * (c₁ + c₂ + 2) + 3 * A
-  refine ⟨(K * (B₀ + 1) * 2 ^ D₀ + K + 1) * (C₀ + 1), K * (B₀ + 1) + K + 2 * e',
-    decidableInTimeAndSpace_iff.mpr ⟨_, hK.mono (fun a => ?_) (fun a => ?_), hcorrect⟩⟩
+  refine ⟨(K * (B₀ + 1) * 2 ^ D₀ + K + 1) * (C₀ + 1), K * (B₀ + 1) + K + 2 * e'',
+    decidableInTimeAndSpace_iff.mpr ⟨_, hK.mono (fun a => ?_) (fun a => ?_), fun a =>
+      hL a _ _ _ (onesProb_eq_gapValue (F.wellFormed _) S (F.le_width _))
+        (onesProb_eq_gapValue (F.wellFormed _) P (F.le_width _))⟩⟩
   all_goals
-    have hT2 : 2 ≤ T (enc a).length := (le_max_right _ _).trans (hTn _)
-    have hT_le_pow : T (enc a).length ≤ (T (enc a).length + 1) ^ e' :=
-      (Nat.le_succ _).trans (Nat.le_self_pow (by omega : e' ≠ 0) _)
-    have hlen_le : (encWfCircuit (prep a)).length + 1 ≤ (M + 1) * (T (enc a).length + 1) := by
-      have := hM a
-      nlinarith
-    have hpow_le : ((encWfCircuit (prep a)).length + 1) ^ e ≤ B₀ * (T (enc a).length + 1) ^ e' :=
+    have hT_le_pow : t a ≤ (T (enc a).length + 1) ^ e'' :=
+      (Nat.pow_le_pow_left (Nat.le_succ _) k').trans
+        (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_mul_of_pos_right k' (le_max_right e 1)))
+    have hlen_le : (encWfCircuit (prep a)).length + 1 ≤ (2 * M + 1) * (T (enc a).length + 1) ^ k' :=
+      (Nat.add_le_add ((hM a).trans (Nat.mul_le_mul_left M (Nat.add_le_add
+        (Nat.pow_le_pow_left (Nat.le_add_right _ 1) k')
+        (Nat.one_le_pow k' (T (enc a).length + 1) (Nat.succ_pos _)))))
+        (Nat.one_le_pow k' (T (enc a).length + 1) (Nat.succ_pos _))).trans_eq (by ring)
+    have hpow_le : ((encWfCircuit (prep a)).length + 1) ^ e ≤ B₀ * (T (enc a).length + 1) ^ e'' :=
       (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left e 1)).trans
-        ((Nat.pow_le_pow_left hlen_le e').trans_eq (mul_pow _ _ _))
+        ((Nat.pow_le_pow_left hlen_le (max e 1)).trans_eq (by rw [mul_pow, ← pow_mul]))
   · set Q := T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))
-    have hE := mul_succ_div_sqrt_log_two_le_of_le A c₁ c₂ hT2 (hgates (enc a).length)
-    have hY := add_one_pow_le_two_pow_div_sqrt_log_two e' hT2 le_rfl
-    have h1 : T (enc a).length ≤ 2 ^ D₀ * 2 ^ (C₀ * Q) :=
+    have hY := add_one_pow_le_two_pow_div_sqrt_log_two e'' (hT2 a) le_rfl
+    have h1 : t a ≤ 2 ^ D₀ * 2 ^ (C₀ * Q) :=
       ((hT_le_pow.trans hY).trans (Nat.pow_le_pow_right (by norm_num)
         (Nat.mul_le_mul_right Q (by omega)))).trans (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _))
-    have h2 : 2 ^ (A * ((gs a).length + 1) / Nat.sqrt (Nat.log 2 ((gs a).length + 2))) *
-        ((encWfCircuit (prep a)).length + 1) ^ e ≤ B₀ * 2 ^ D₀ * 2 ^ (C₀ * Q) :=
-      (Nat.mul_le_mul (Nat.pow_le_pow_right (by norm_num) hE)
-        (hpow_le.trans (Nat.mul_le_mul_left B₀ hY))).trans_eq (by
-          rw [mul_left_comm, ← pow_add, mul_assoc B₀, ← pow_add]
-          congr 2
-          simp only [C₀]
-          ring)
-    have hZ : T (enc a).length +
-        2 ^ (A * ((gs a).length + 1) / Nat.sqrt (Nat.log 2 ((gs a).length + 2))) *
-          ((encWfCircuit (prep a)).length + 1) ^ e ≤ (B₀ + 1) * 2 ^ D₀ * 2 ^ (C₀ * Q) :=
-      (Nat.add_le_add h1 h2).trans_eq (by ring)
-    calc K * (T (enc a).length +
-          2 ^ (A * ((gs a).length + 1) / Nat.sqrt (Nat.log 2 ((gs a).length + 2))) *
-            ((encWfCircuit (prep a)).length + 1) ^ e + 1)
-        ≤ K * ((B₀ + 1) * 2 ^ D₀ * 2 ^ (C₀ * T (enc a).length /
-            Nat.sqrt (Nat.log 2 (T (enc a).length))) + 1) :=
-          Nat.mul_le_mul_left _ (Nat.add_le_add_right (hZ.trans (Nat.mul_le_mul_left _
-            (Nat.pow_le_pow_right (by norm_num) (Nat.mul_div_le_mul_div_assoc _ _ _)))) _)
-      _ = K * (B₀ + 1) * 2 ^ D₀ * 2 ^ (C₀ * T (enc a).length /
-            Nat.sqrt (Nat.log 2 (T (enc a).length))) + K := by ring
-      _ ≤ _ := Nat.mul_two_pow_div_sqrt_log_two_add_le
-          (a := K * (B₀ + 1) * 2 ^ D₀) (b := K) (C := C₀) hT2
-  · have hsum : T (enc a).length + ((encWfCircuit (prep a)).length + 1) ^ e ≤
-        (B₀ + 1) * (T (enc a).length + 1) ^ e' :=
-      (Nat.add_le_add_left hpow_le _).trans (by
-        rw [Nat.add_mul, one_mul, Nat.add_comm]
-        exact Nat.add_le_add_left hT_le_pow _)
-    calc K * (T (enc a).length + ((encWfCircuit (prep a)).length + 1) ^ e + 1)
-        ≤ K * ((B₀ + 1) * (T (enc a).length + 1) ^ e' + 1) :=
-          Nat.mul_le_mul_left _ (Nat.add_le_add_right hsum 1)
-      _ = K * (B₀ + 1) * (T (enc a).length + 1) ^ e' + K := by ring
-      _ ≤ T (enc a).length ^ (K * (B₀ + 1) + K + 2 * e') :=
-        Nat.mul_add_one_pow_add_le_pow (a := K * (B₀ + 1)) (b := K) (d := e') hT2
+    have h2 := (Nat.mul_le_mul (Nat.pow_le_pow_right (n := 2) (by norm_num)
+        (mul_succ_div_sqrt_log_two_le_of_le A c₁ c₂ (hT2 a) (hgates (enc a).length)))
+        (hpow_le.trans (Nat.mul_le_mul_left B₀ hY))).trans_eq
+      (show _ = B₀ * 2 ^ D₀ * 2 ^ (C₀ * Q) by
+        simp only [C₀, D₀, Q, add_mul, pow_add]
+        ring)
+    refine (Nat.mul_le_mul_left K (Nat.add_le_add_right (((Nat.add_le_add h1 h2).trans_eq
+      (by ring : _ = (B₀ + 1) * 2 ^ D₀ * 2 ^ (C₀ * Q))).trans (Nat.mul_le_mul_left _
+      (Nat.pow_le_pow_right (by norm_num) (Nat.mul_div_le_mul_div_assoc _ _ _)))) 1)).trans ?_
+    simpa only [mul_add, add_mul, mul_one, one_mul, mul_assoc] using
+      Nat.mul_two_pow_div_sqrt_log_two_add_le (a := K * (B₀ + 1) * 2 ^ D₀) (b := K) (C := C₀)
+        (hT2 a)
+  · refine (Nat.mul_le_mul_left K (Nat.add_le_add_right ((Nat.add_le_add hT_le_pow hpow_le
+      ).trans_eq (by ring : _ = (B₀ + 1) * (T (enc a).length + 1) ^ e'')) 1)).trans ?_
+    simpa only [mul_add, add_mul, mul_one, one_mul, mul_assoc] using Nat.mul_add_one_pow_add_le_pow
+      (a := K * (B₀ + 1)) (b := K) (d := e'') (hT2 a)
 
 /-- **The bounded-error rule**: when `g / g'` is at least `2 / 3` on members and at most `1 / 3`
 otherwise, for `g' > 0`, membership is `g' < 2 g`. -/
@@ -443,18 +446,19 @@ private theorem iff_lt_two_mul {L : Set α} {a : α} {g g' : ℕ} (hg' : 0 < g')
     have : 3 * g ≤ g' := by exact_mod_cast (by linarith : (3 : ℝ) * g ≤ g')
     exact ⟨fun h => absurd h ha, fun h => by omega⟩
 
-/-- **Bounded-error quantum time `T` in time `2 ^ O(T / √log T)` and space `T ^ O(1)`.** For `T`
-with `max n 2 ≤ T n`, every problem in `BQTIME[T]` is decided by one deterministic machine within
-time `2 ^ (C T n / √⌊log₂ (T n)⌋)` and workspace `T n ^ d`: the machine computes the acceptance gap
-`g` of the circuit and the projected gap `2 ^ h` of no condition by tensor contraction and accepts
-when `2 ^ h < 2 g`. -/
-theorem exists_decidableInTimeAndSpace_of_mem_BQTIME (hTn : ∀ n, max n 2 ≤ T n) {L : Set α}
-    (hL : L ∈ BQTIME enc T) :
+/-- **Decoupled bounded-error `O(T)`-gate simulation in time `2 ^ O(T / √log T)` and space
+`T ^ O(1)`.** For `T` with `max n 2 ≤ T n`, any problem decided with bounded error by a
+`poly(T)`-uniform family of at most `c₁ * T n + c₂` gates is decided by one deterministic machine
+within time `2 ^ (C T n / √⌊log₂ (T n)⌋)` and workspace `T n ^ d`. Unlike `BQTIME`, this decouples
+gate count from unary wire-index serialization and covers `O(T)`-gate, `O(T)`-qubit families. -/
+theorem exists_decidableInTimeAndSpace_of_boundedError (hTn : ∀ n, max n 2 ≤ T n)
+    {F : CircuitFamily} {k c₁ c₂ : ℕ} (hF : F.IsTimeUniform fun n => T n ^ k)
+    (hgates : ∀ n, (F.gates n).length ≤ c₁ * T n + c₂) {L : Set α}
+    (hacc : ∀ a, (a ∈ L → 2 / 3 ≤ F.acceptProb (enc a)) ∧ (a ∉ L → F.acceptProb (enc a) ≤ 1 / 3)) :
     ∃ C d : ℕ, DecidableInTimeAndSpace L enc
       (fun a => 2 ^ (C * T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))))
       (fun a => T (enc a).length ^ d) := by
-  obtain ⟨F, hunif, hF⟩ := hL
-  refine exists_decidableInTimeAndSpace_of_onesProb hTn hunif [0] []
+  refine exists_decidableInTimeAndSpace_of_onesProb hTn hF hgates [0] []
     (rule := fun p => decide (p.2 < 2 * p.1)) (by fun_prop) fun a g g' r h h' => ?_
   rw [CircuitFamily.onesProb, onesProb_nil] at h'
   have hg' : (g' : ℝ) = 2 ^ r := by
@@ -462,62 +466,95 @@ theorem exists_decidableInTimeAndSpace_of_mem_BQTIME (hTn : ∀ n, max n 2 ≤ T
     exact h'.symm
   have hp : F.acceptProb (enc a) = g / g' := by rw [hg']; exact h
   exact iff_lt_two_mul (by exact_mod_cast hg' ▸ (by positivity : (0 : ℝ) < 2 ^ r))
-    (fun ha => hp ▸ (hF a).1 ha) fun ha => hp ▸ (hF a).2 ha
+    (fun ha => hp ▸ (hacc a).1 ha) fun ha => hp ▸ (hacc a).2 ha
 
-/-- **`BQTIME[T] ⊆ ⋃ C, DTIME[2 ^ (C T / √⌊log₂ T⌋)]`** for `T` with `max n 2 ≤ T n`. -/
+/-- **Unary-serialized `BQTIME[T]` corollary in time `2 ^ O(T / √log T)` and space `T ^ O(1)`**
+(`k = 1` specialization of `exists_decidableInTimeAndSpace_of_boundedError`; note that unary
+wire-index serialization in `BQTIME enc T` caps active qubits at `O(√(T n))`). -/
+theorem exists_decidableInTimeAndSpace_of_mem_BQTIME (hTn : ∀ n, max n 2 ≤ T n) {L : Set α}
+    (hL : L ∈ BQTIME enc T) :
+    ∃ C d : ℕ, DecidableInTimeAndSpace L enc
+      (fun a => 2 ^ (C * T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))))
+      (fun a => T (enc a).length ^ d) := by
+  obtain ⟨F, hunif, hF⟩ := hL
+  obtain ⟨c₁, c₂, hgates⟩ := hunif.exists_gate_bound
+  exact exists_decidableInTimeAndSpace_of_boundedError hTn (k := 1)
+    (by simpa only [pow_one] using hunif) hgates hF
+
+/-- **`BQTIME[T] ⊆ ⋃ C, DTIME[2 ^ (C T / √⌊log₂ T⌋)]`** for `T` with `max n 2 ≤ T n` (`k = 1`
+corollary for unary-serialized `BQTIME`; for `O(T)`-gate, `O(T)`-qubit circuits use
+`exists_decidableInTimeAndSpace_of_boundedError`). -/
 theorem BQTIME_subset_iUnion_DTIME_two_pow_div_sqrt_log_two (hTn : ∀ n, max n 2 ≤ T n) :
     BQTIME enc T ⊆ ⋃ C, DTIME enc fun n => 2 ^ (C * T n / Nat.sqrt (Nat.log 2 (T n))) :=
   fun _ hL =>
     let ⟨C, _, h⟩ := exists_decidableInTimeAndSpace_of_mem_BQTIME hTn hL
     Set.mem_iUnion.mpr ⟨C, mem_DTIME_of_decidableInTimeAndSpace h⟩
 
-/-- **Nondeterministic quantum time `T` in time `2 ^ O(T / √log T)` and space `T ^ O(1)`.** For
-`T` with `max n 2 ≤ T n`, every problem in `NQTIME[T]` is decided by one deterministic machine
-within time `2 ^ (C T n / √⌊log₂ (T n)⌋)` and workspace `T n ^ d`: the machine computes the
-acceptance gap of the circuit by tensor contraction and accepts when it is positive. -/
-theorem exists_decidableInTimeAndSpace_of_mem_NQTIME (hTn : ∀ n, max n 2 ≤ T n) {L : Set α}
-    (hL : L ∈ NQTIME enc T) :
+/-- **Decoupled nondeterministic `O(T)`-gate simulation in time `2 ^ O(T / √log T)` and space
+`T ^ O(1)`.** For `T` with `max n 2 ≤ T n`, any problem accepted with nonzero probability by a
+`poly(T)`-uniform family of at most `c₁ * T n + c₂` gates is decided by one deterministic machine
+within time `2 ^ (C T n / √⌊log₂ (T n)⌋)` and workspace `T n ^ d`. -/
+theorem exists_decidableInTimeAndSpace_of_nondet (hTn : ∀ n, max n 2 ≤ T n)
+    {F : CircuitFamily} {k c₁ c₂ : ℕ} (hF : F.IsTimeUniform fun n => T n ^ k)
+    (hgates : ∀ n, (F.gates n).length ≤ c₁ * T n + c₂) {L : Set α}
+    (hacc : ∀ a, a ∈ L ↔ 0 < F.acceptProb (enc a)) :
     ∃ C d : ℕ, DecidableInTimeAndSpace L enc
       (fun a => 2 ^ (C * T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))))
       (fun a => T (enc a).length ^ d) := by
-  obtain ⟨F, hunif, hF⟩ := hL
-  refine exists_decidableInTimeAndSpace_of_onesProb hTn hunif [0] []
-    (rule := fun p => decide (0 < p.1)) (by fun_prop) fun a g g' r h _ => ?_
-  rw [hF a, decide_eq_true_iff, CircuitFamily.acceptProb_eq_onesProb, h]
+  refine exists_decidableInTimeAndSpace_of_onesProb hTn hF hgates [0] []
+    (rule := fun p => decide (0 < p.1)) (by fun_prop) fun a g _ r h _ => ?_
+  rw [hacc a, decide_eq_true_iff, CircuitFamily.acceptProb_eq_onesProb, h]
   constructor
   · intro hpos
     exact_mod_cast (div_pos_iff_of_pos_right (by positivity : (0 : ℝ) < 2 ^ r)).mp hpos
   · intro hg
     exact div_pos (by exact_mod_cast hg) (by positivity)
 
-/-- **`NQTIME[T] ⊆ ⋃ C, DTIME[2 ^ (C T / √⌊log₂ T⌋)]`** for `T` with `max n 2 ≤ T n`. -/
+/-- **Unary-serialized `NQTIME[T]` corollary in time `2 ^ O(T / √log T)` and space `T ^ O(1)`**
+(`k = 1` specialization of `exists_decidableInTimeAndSpace_of_nondet`; note that unary wire-index
+serialization in `NQTIME enc T` caps active qubits at `O(√(T n))`). -/
+theorem exists_decidableInTimeAndSpace_of_mem_NQTIME (hTn : ∀ n, max n 2 ≤ T n) {L : Set α}
+    (hL : L ∈ NQTIME enc T) :
+    ∃ C d : ℕ, DecidableInTimeAndSpace L enc
+      (fun a => 2 ^ (C * T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))))
+      (fun a => T (enc a).length ^ d) := by
+  obtain ⟨F, hunif, hF⟩ := hL
+  obtain ⟨c₁, c₂, hgates⟩ := hunif.exists_gate_bound
+  exact exists_decidableInTimeAndSpace_of_nondet hTn (k := 1)
+    (by simpa only [pow_one] using hunif) hgates hF
+
+/-- **`NQTIME[T] ⊆ ⋃ C, DTIME[2 ^ (C T / √⌊log₂ T⌋)]`** for `T` with `max n 2 ≤ T n` (`k = 1`
+corollary for unary-serialized `NQTIME`; for `O(T)`-gate, `O(T)`-qubit circuits use
+`exists_decidableInTimeAndSpace_of_nondet`). -/
 theorem NQTIME_subset_iUnion_DTIME_two_pow_div_sqrt_log_two (hTn : ∀ n, max n 2 ≤ T n) :
     NQTIME enc T ⊆ ⋃ C, DTIME enc fun n => 2 ^ (C * T n / Nat.sqrt (Nat.log 2 (T n))) :=
   fun _ hL =>
     let ⟨C, _, h⟩ := exists_decidableInTimeAndSpace_of_mem_NQTIME hTn hL
     Set.mem_iUnion.mpr ⟨C, mem_DTIME_of_decidableInTimeAndSpace h⟩
 
-/-- **Exact quantum time `T` in time `2 ^ O(T / √log T)`**: exact quantum time lies in
-nondeterministic quantum time (`Cslib.Complexity.EQTIME_subset_NQTIME`). -/
+/-- **Unary-serialized `EQTIME[T]` corollary in time `2 ^ O(T / √log T)`**: exact quantum time lies
+in nondeterministic quantum time (`Cslib.Complexity.EQTIME_subset_NQTIME`); inherits the
+`O(√(T n))` active-qubit cap of unary `IsTimeUniform T`. -/
 theorem EQTIME_subset_iUnion_DTIME_two_pow_div_sqrt_log_two (hTn : ∀ n, max n 2 ≤ T n) :
     EQTIME enc T ⊆ ⋃ C, DTIME enc fun n => 2 ^ (C * T n / Nat.sqrt (Nat.log 2 (T n))) :=
   (EQTIME_subset_NQTIME T).trans (NQTIME_subset_iUnion_DTIME_two_pow_div_sqrt_log_two hTn)
 
-/-- **Postselected bounded-error quantum time `T` in time `2 ^ O(T / √log T)` and space
-`T ^ O(1)`.** For `T` with `max n 2 ≤ T n`, every problem in `PostBQTIME[T]` is decided by one
-deterministic machine within time `2 ^ (C T n / √⌊log₂ (T n)⌋)` and workspace `T n ^ d`: the
-machine computes the projected gaps `g` of qubits `0` and `1` and `g'` of qubit `1` by tensor
-contraction and accepts when `g' < 2 g`, that is, when the postselected acceptance probability
-exceeds `1 / 2`. -/
-theorem exists_decidableInTimeAndSpace_of_mem_PostBQTIME (hTn : ∀ n, max n 2 ≤ T n) {L : Set α}
-    (hL : L ∈ PostBQTIME enc T) :
+/-- **Decoupled postselected bounded-error `O(T)`-gate simulation in time `2 ^ O(T / √log T)` and
+space `T ^ O(1)`.** For `T` with `max n 2 ≤ T n`, any problem decided with postselected bounded
+error by a `poly(T)`-uniform family of at most `c₁ * T n + c₂` gates is decided by one
+deterministic machine within time `2 ^ (C T n / √⌊log₂ (T n)⌋)` and workspace `T n ^ d`. -/
+theorem exists_decidableInTimeAndSpace_of_postselected (hTn : ∀ n, max n 2 ≤ T n)
+    {F : CircuitFamily} {k c₁ c₂ : ℕ} (hF : F.IsTimeUniform fun n => T n ^ k)
+    (hgates : ∀ n, (F.gates n).length ≤ c₁ * T n + c₂) {L : Set α}
+    (hacc : ∀ a, 0 < F.onesProb [1] (enc a) ∧
+      (a ∈ L → 2 / 3 ≤ F.postselectedAcceptProb (enc a)) ∧
+      (a ∉ L → F.postselectedAcceptProb (enc a) ≤ 1 / 3)) :
     ∃ C d : ℕ, DecidableInTimeAndSpace L enc
       (fun a => 2 ^ (C * T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))))
       (fun a => T (enc a).length ^ d) := by
-  obtain ⟨F, hunif, hF⟩ := hL
-  refine exists_decidableInTimeAndSpace_of_onesProb hTn hunif [0, 1] [1]
+  refine exists_decidableInTimeAndSpace_of_onesProb hTn hF hgates [0, 1] [1]
     (rule := fun p => decide (p.2 < 2 * p.1)) (by fun_prop) fun a g g' r h h' => ?_
-  obtain ⟨hpost, h₁, h₂⟩ := hF a
+  obtain ⟨hpost, h₁, h₂⟩ := hacc a
   have hr : (0 : ℝ) < 2 ^ r := by positivity
   have hg' : 0 < g' := by
     rw [h'] at hpost
@@ -526,7 +563,22 @@ theorem exists_decidableInTimeAndSpace_of_mem_PostBQTIME (hTn : ∀ n, max n 2 �
     rw [CircuitFamily.postselectedAcceptProb, h, h', div_div_div_cancel_right₀ hr.ne']
   exact iff_lt_two_mul hg' (fun ha => hp ▸ h₁ ha) fun ha => hp ▸ h₂ ha
 
-/-- **`PostBQTIME[T] ⊆ ⋃ C, DTIME[2 ^ (C T / √⌊log₂ T⌋)]`** for `T` with `max n 2 ≤ T n`. -/
+/-- **Unary-serialized `PostBQTIME[T]` corollary in time `2 ^ O(T / √log T)` and space `T ^ O(1)`**
+(`k = 1` specialization of `exists_decidableInTimeAndSpace_of_postselected`; note that unary
+wire-index serialization in `PostBQTIME enc T` caps active qubits at `O(√(T n))`). -/
+theorem exists_decidableInTimeAndSpace_of_mem_PostBQTIME (hTn : ∀ n, max n 2 ≤ T n) {L : Set α}
+    (hL : L ∈ PostBQTIME enc T) :
+    ∃ C d : ℕ, DecidableInTimeAndSpace L enc
+      (fun a => 2 ^ (C * T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))))
+      (fun a => T (enc a).length ^ d) := by
+  obtain ⟨F, hunif, hF⟩ := hL
+  obtain ⟨c₁, c₂, hgates⟩ := hunif.exists_gate_bound
+  exact exists_decidableInTimeAndSpace_of_postselected hTn (k := 1)
+    (by simpa only [pow_one] using hunif) hgates hF
+
+/-- **`PostBQTIME[T] ⊆ ⋃ C, DTIME[2 ^ (C T / √⌊log₂ T⌋)]`** for `T` with `max n 2 ≤ T n` (`k = 1`
+corollary for unary-serialized `PostBQTIME`; for `O(T)`-gate, `O(T)`-qubit circuits use
+`exists_decidableInTimeAndSpace_of_postselected`). -/
 theorem PostBQTIME_subset_iUnion_DTIME_two_pow_div_sqrt_log_two (hTn : ∀ n, max n 2 ≤ T n) :
     PostBQTIME enc T ⊆ ⋃ C, DTIME enc fun n => 2 ^ (C * T n / Nat.sqrt (Nat.log 2 (T n))) :=
   fun _ hL =>
