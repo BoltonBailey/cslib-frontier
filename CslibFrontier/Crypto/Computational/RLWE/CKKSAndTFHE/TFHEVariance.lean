@@ -54,8 +54,8 @@ over `CslibFrontier.Crypto.Computational.RLWE.TFHE`:
    variance strictly additive in `n`:
    `Var((blindRotateNoise ...).coeffs i) ≤ n * (2 * ℓ * d * ((2 ^ b_g - 1 : ℕ) : ℝ) ^ 2 * σ ^ 2)`.
 5. **Chebyshev tail bounds and PBS decoding links** (`blindRotateNoise_chebyshev_coeff_le`,
-   `blindRotateNoise_chebyshev_linf_le`, `bkErrLawOfCoeff`, `bkErrLawOfCoeff_tail_chebyshev_le`,
-   `pbs_decode_correct_of_blindRotateNoise`,
+   `blindRotateNoise_chebyshev_linf_le`, `bkErrLawOfCoeff`, `bkErrLawOfCoeff_tail_le`,
+   `bkErrLawOfCoeff_tail_chebyshev_le`, `pbs_decode_correct_of_blindRotateNoise`,
    `succProbability_pbsDecodeErrorGame_le_of_variance`,
    `succProbability_pbsDecodeErrorGame_le_of_brTail`,
    `succProbability_pbsDecodeErrorGame_le_of_blindRotateVariance`): derives per-coefficient and
@@ -100,6 +100,7 @@ over `CslibFrontier.Crypto.Computational.RLWE.TFHE`:
   `Cslib.Crypto.RLWE.CKKSAndTFHE.variance_blindRotateNoise_le`: `n`-step adaptive blind-rotation
   additive noise-variance bound.
 * `Cslib.Crypto.RLWE.CKKSAndTFHE.blindRotateNoise_chebyshev_coeff_le`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.bkErrLawOfCoeff_tail_le`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.succProbability_pbsDecodeErrorGame_le_of_variance`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.succProbability_pbsDecodeErrorGame_le_of_brTail`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.succProbability_pbsDecodeErrorGame_le_of_blindRotateVariance`:
@@ -916,46 +917,16 @@ bootstrapping-key error pair law expected by `TFHE.bkLaw` and `TFHE.pbsDecodeErr
   (bkCoeffProductLaw μ).map fun ω =>
     (fun k => rgswErrPoly₀ val (ω k), fun k => rgswErrPoly₁ val (ω k))
 
-private theorem coeff_marginal_chebyshev_le {d ℓ n : ℕ} {Ω : Type*} [Fintype Ω]
-    (val : Ω → ℤ) (μ : Fin n → RGSWCoeffIdx d ℓ → PMF Ω) (σ : ℝ) (B_rgsw : ℕ)
-    (hmean : ∀ k idx, Probability.PMF.expect (μ k idx) (fun x => (val x : ℝ)) = 0)
-    (hvar : ∀ k idx, Probability.PMF.variance (μ k idx) (fun x => (val x : ℝ)) ≤ σ ^ 2)
-    (k : Fin n) (idx : RGSWCoeffIdx d ℓ) :
-    ((bkCoeffProductLaw μ).toOuterMeasure
-        {ω | ((B_rgsw + 1 : ℕ) : ℝ) ≤ |(val (ω k idx) : ℝ)|}).toReal ≤
-      σ ^ 2 / ((B_rgsw + 1 : ℕ) : ℝ) ^ 2 := by
-  have hpos : (0 : ℝ) < ((B_rgsw + 1 : ℕ) : ℝ) := by positivity
-  have hcheb := Probability.PMF.toOuterMeasure_abs_sub_expect_ge_le (μ k idx)
-    (fun x => (val x : ℝ)) hpos
-  rw [hmean k idx] at hcheb
-  simp only [sub_zero] at hcheb
-  have hmap : (bkCoeffProductLaw μ).map (fun ω => ω k idx) = μ k idx := by
-    calc (bkCoeffProductLaw μ).map (fun ω => ω k idx)
-        = ((bkCoeffProductLaw μ).map (fun ω => ω k)).map (fun f => f idx) :=
-            (PMF.map_comp (fun ω : Fin n → RGSWCoeffIdx d ℓ → Ω => ω k) (bkCoeffProductLaw μ)
-              (fun f => f idx)).symm
-      _ = μ k idx := by
-            rw [bkCoeffProductLaw, Probability.PMF.pi_map_eval, Probability.PMF.pi_map_eval]
-  have hmeas : (bkCoeffProductLaw μ).toOuterMeasure
-      {ω | ((B_rgsw + 1 : ℕ) : ℝ) ≤ |(val (ω k idx) : ℝ)|} =
-      (μ k idx).toOuterMeasure {x | ((B_rgsw + 1 : ℕ) : ℝ) ≤ |(val x : ℝ)|} := by
-    rw [← hmap, PMF.toOuterMeasure_map_apply]
-    rfl
-  rw [hmeas]
-  exact hcheb.trans (div_le_div_of_nonneg_right (hvar k idx) (sq_nonneg _))
-
-/-- Chebyshev union bound for the `bkErrLaw` tail event required by
-`TFHE.succProbability_pbsDecodeErrorGame_le` under independent zero-mean coefficient errors with
-variance `≤ σ²`. -/
-theorem bkErrLawOfCoeff_tail_chebyshev_le {d ℓ n : ℕ} {Ω : Type*} [Fintype Ω]
-    (val : Ω → ℤ) (μ : Fin n → RGSWCoeffIdx d ℓ → PMF Ω) (σ : ℝ) (B_rgsw : ℕ)
-    (hmean : ∀ k idx, Probability.PMF.expect (μ k idx) (fun x => (val x : ℝ)) = 0)
-    (hvar : ∀ k idx, Probability.PMF.variance (μ k idx) (fun x => (val x : ℝ)) ≤ σ ^ 2) :
+/-- Generic coordinatewise union bound for the `bkErrLaw` tail event of `bkErrLawOfCoeff val μ`,
+given a uniform bound `δ` on each coordinate tail `{x | B_rgsw + 1 ≤ |val x|}`. -/
+theorem bkErrLawOfCoeff_tail_le {d ℓ n : ℕ} {Ω : Type*} [Fintype Ω]
+    (val : Ω → ℤ) (μ : Fin n → RGSWCoeffIdx d ℓ → PMF Ω) (B_rgsw : ℕ) (δ : ℝ)
+    (htail : ∀ k idx,
+      ((μ k idx).toOuterMeasure {x | ((B_rgsw + 1 : ℕ) : ℝ) ≤ |(val x : ℝ)|}).toReal ≤ δ) :
     (bkErrLawOfCoeff val μ).toOuterMeasure
         {err | ¬ ∀ k j i,
           |(err.1 k j).coeffs i| ≤ B_rgsw ∧ |(err.2 k j).coeffs i| ≤ B_rgsw} ≤
-      ((Real.toNNReal ((2 * n * ℓ * d : ℝ) * σ ^ 2 / ((B_rgsw + 1 : ℕ) : ℝ) ^ 2) : ℝ≥0) :
-        ℝ≥0∞) := by
+      Real.toNNReal ((2 * n * ℓ * d : ℝ) * δ) := by
   rw [bkErrLawOfCoeff, PMF.toOuterMeasure_map_apply]
   let E : Set (Fin n → RGSWCoeffIdx d ℓ → Ω) :=
     (fun ω => (fun k => rgswErrPoly₀ val (ω k), fun k => rgswErrPoly₁ val (ω k))) ⁻¹'
@@ -973,12 +944,27 @@ theorem bkErrLawOfCoeff_tail_chebyshev_le {d ℓ n : ℕ} {Ω : Type*} [Fintype 
       exact_mod_cast (by omega : ((B_rgsw + 1 : ℕ) : ℤ) ≤ |val (ω k ⟨true, j, i⟩)|)
     · refine ⟨(k, ⟨false, j, i⟩), Finset.mem_univ _, ?_⟩
       exact_mod_cast (by omega : ((B_rgsw + 1 : ℕ) : ℤ) ≤ |val (ω k ⟨false, j, i⟩)|)
+  have hcoord (p : Fin n × RGSWCoeffIdx d ℓ) (_ : p ∈ Finset.univ) :
+      ((bkCoeffProductLaw μ).toOuterMeasure
+        {ω | ((B_rgsw + 1 : ℕ) : ℝ) ≤ |(val (ω p.1 p.2) : ℝ)|}).toReal ≤ δ := by
+    have hmap : (bkCoeffProductLaw μ).map (fun ω => ω p.1 p.2) = μ p.1 p.2 := by
+      calc (bkCoeffProductLaw μ).map (fun ω => ω p.1 p.2)
+          = ((bkCoeffProductLaw μ).map (fun ω => ω p.1)).map (fun f => f p.2) :=
+              (PMF.map_comp (fun ω : Fin n → RGSWCoeffIdx d ℓ → Ω => ω p.1) (bkCoeffProductLaw μ)
+                (fun f => f p.2)).symm
+        _ = μ p.1 p.2 := by
+              rw [bkCoeffProductLaw, Probability.PMF.pi_map_eval, Probability.PMF.pi_map_eval]
+    have hmeas : (bkCoeffProductLaw μ).toOuterMeasure
+        {ω | ((B_rgsw + 1 : ℕ) : ℝ) ≤ |(val (ω p.1 p.2) : ℝ)|} =
+        (μ p.1 p.2).toOuterMeasure {x | ((B_rgsw + 1 : ℕ) : ℝ) ≤ |(val x : ℝ)|} := by
+      rw [← hmap, PMF.toOuterMeasure_map_apply]
+      rfl
+    rw [hmeas]
+    exact htail p.1 p.2
   have hunion := Probability.PMF.toOuterMeasure_toReal_le_card_mul (bkCoeffProductLaw μ)
     (Finset.univ : Finset (Fin n × RGSWCoeffIdx d ℓ))
-    (fun p => {ω | ((B_rgsw + 1 : ℕ) : ℝ) ≤ |(val (ω p.1 p.2) : ℝ)|}) hsub
-    (fun p _ => coeff_marginal_chebyshev_le val μ σ B_rgsw hmean hvar p.1 p.2)
-  have hreal : ((bkCoeffProductLaw μ).toOuterMeasure E).toReal ≤
-      (2 * n * ℓ * d : ℝ) * σ ^ 2 / ((B_rgsw + 1 : ℕ) : ℝ) ^ 2 := by
+    (fun p => {ω | ((B_rgsw + 1 : ℕ) : ℝ) ≤ |(val (ω p.1 p.2) : ℝ)|}) hsub hcoord
+  have hreal : ((bkCoeffProductLaw μ).toOuterMeasure E).toReal ≤ (2 * n * ℓ * d : ℝ) * δ := by
     refine hunion.trans_eq ?_
     simp only [Finset.card_univ, Fintype.card_prod, Fintype.card_fin, card_rgswCoeffIdx]
     push_cast
@@ -987,6 +973,29 @@ theorem bkErrLawOfCoeff_tail_chebyshev_le {d ℓ n : ℕ} {Ω : Type*} [Fintype 
     ne_of_lt ((Probability.PMF.toOuterMeasure_le_one _ _).trans_lt ENNReal.one_lt_top)
   rw [← ENNReal.ofReal_toReal hne]
   exact ENNReal.ofReal_le_ofReal hreal
+
+/-- Chebyshev union bound for the `bkErrLaw` tail event required by
+`TFHE.succProbability_pbsDecodeErrorGame_le` under independent zero-mean coefficient errors with
+variance `≤ σ²`. -/
+theorem bkErrLawOfCoeff_tail_chebyshev_le {d ℓ n : ℕ} {Ω : Type*} [Fintype Ω]
+    (val : Ω → ℤ) (μ : Fin n → RGSWCoeffIdx d ℓ → PMF Ω) (σ : ℝ) (B_rgsw : ℕ)
+    (hmean : ∀ k idx, Probability.PMF.expect (μ k idx) (fun x => (val x : ℝ)) = 0)
+    (hvar : ∀ k idx, Probability.PMF.variance (μ k idx) (fun x => (val x : ℝ)) ≤ σ ^ 2) :
+    (bkErrLawOfCoeff val μ).toOuterMeasure
+        {err | ¬ ∀ k j i,
+          |(err.1 k j).coeffs i| ≤ B_rgsw ∧ |(err.2 k j).coeffs i| ≤ B_rgsw} ≤
+      ((Real.toNNReal ((2 * n * ℓ * d : ℝ) * σ ^ 2 / ((B_rgsw + 1 : ℕ) : ℝ) ^ 2) : ℝ≥0) :
+        ℝ≥0∞) := by
+  have htail (k : Fin n) (idx : RGSWCoeffIdx d ℓ) :
+      ((μ k idx).toOuterMeasure {x | ((B_rgsw + 1 : ℕ) : ℝ) ≤ |(val x : ℝ)|}).toReal ≤
+        σ ^ 2 / ((B_rgsw + 1 : ℕ) : ℝ) ^ 2 := by
+    have hpos : (0 : ℝ) < ((B_rgsw + 1 : ℕ) : ℝ) := by positivity
+    have hcheb := Probability.PMF.toOuterMeasure_abs_sub_expect_ge_le (μ k idx)
+      (fun x => (val x : ℝ)) hpos
+    rw [hmean k idx] at hcheb
+    simp only [sub_zero] at hcheb
+    exact hcheb.trans (div_le_div_of_nonneg_right (hvar k idx) (sq_nonneg _))
+  simpa only [mul_div_assoc] using bkErrLawOfCoeff_tail_le val μ B_rgsw _ htail
 
 /-- **PBS decoding-error bound via `TFHE.pbsNoiseMarginOK` and coefficient variance**: instantiates
 `TFHE.succProbability_pbsDecodeErrorGame_le` with `bkErrLawOfCoeff_tail_chebyshev_le`. -/
