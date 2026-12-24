@@ -13,9 +13,11 @@ import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Coincidence
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Hill
 import CslibFrontier.Crypto.Primitives.PRG.LFSR
 import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringRegister
+import CslibFrontier.Foundations.GroupTheory.Perm.Involution
 
 /-!
-# Classical ciphers: the affine and Hill ciphers, the coincidences of the Vigenère, and the LFSR
+# Classical ciphers: the affine and Hill ciphers, the coincidences of the Vigenère, the LFSR, and
+the Enigma's involutions
 -/
 
 register_result "affine-cipher-keys" where
@@ -501,3 +503,51 @@ register_result "hill-involutory-keys-by-determinant" where
     so his 'only 7 instances' (p. 129) are these eight less the identity; he leaves finding them \
     as an exercise, with the hint m₁₁ = m₂₂ and 2m₁₂ = 2m₂₁ = 0. No adversary or computational \
     bound."
+
+register_result "rejewski-paired-cycles" where
+  title := "The cycles of a product of two fixed-point-free involutions come in pairs of equal \
+    length"
+  topic := "cryptography"
+  sources := [
+    { paper := Bauer2002,
+      theorem := "Theorem of group theory on products of properly self-reciprocal \
+        permutations (as used by Rejewski)",
+      locator := "3rd edition, §19.6.2.1, p. 391" }
+  ]
+  theorems := [
+    Cslib.ForMathlib.Equiv.Perm.even_count_cycleType,
+    Cslib.ForMathlib.Equiv.Perm.even_card_fixedPoints,
+    Cslib.ForMathlib.Equiv.Perm.not_sameCycle_apply,
+    Cslib.ForMathlib.Equiv.Perm.apply_zpow_apply]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against the 3rd edition, \
+    §19.6.2.1, p. 391, and the definition on p. 46 (agent review, \
+    not human review): PASS with notes; its corrections were applied."
+  scope := "For permutations σ, τ of a finite type with σ σ = τ τ = 1 and no fixed point, every \
+    length occurs an even number of times in the cycle type of σ τ, and its fixed points are \
+    even in number. The pairing is explicit: σ (ρⁱ x) = ρ⁻ⁱ (σ x) for ρ = σ τ, and x, σ x lie on \
+    different cycles. Bauer's interleaving of the two involutions' 2-cycles is not stated."
+
+register_result "involution-counts" where
+  title := "Involutions with k swaps number N! / (2ᵏ (N − 2k)! k!), and fixed-point-free ones \
+    (2k − 1)!!"
+  topic := "cryptography"
+  sources := [
+    { paper := Bauer2002,
+      theorem := "The number d(k, N) of reflections; properly self-reciprocal permutations",
+      locator := "3rd edition, §3.2.2, p. 46, and §12.1.1.3, p. 221" }
+  ]
+  theorems := [
+    Cslib.ForMathlib.Equiv.Perm.card_cycleType_replicate_two_mul,
+    Cslib.ForMathlib.Equiv.Perm.card_cycleType_replicate_two,
+    Cslib.ForMathlib.Equiv.Perm.cycleType_eq_replicate_iff]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against the 3rd edition, \
+    §3.2.2, p. 46, and §12.1.1.2–§12.1.1.3, p. 221 (agent review, \
+    not human review): PASS."
+  scope := "Counts of permutations of a finite type by cycle type, as corollaries of Mathlib's \
+    card_of_cycleType: k twos (stated multiplied out, for 2k ≤ N) and k twos on 2k letters; a \
+    permutation of 2k letters has cycle type k twos exactly when it is an involution with no \
+    fixed point. The one-cycle count (N − 1)! is Mathlib's card_of_cycleType_singleton."
