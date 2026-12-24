@@ -501,41 +501,67 @@ structure CoordStar (C : Type) (r : ℕ) (α : Type) where
     P (Function.update (Function.update st.base j (st.alt1 j)) i (st.altCross i j hij))
       (st.valCross i j hij))
 
-/-- Sequence a `Fin k`-family of fallible results, returning the first `.inr` error. Kept opaque
-behind `sequenceFinSum_sound`. -/
-def sequenceFinSum {α E : Type*} : (k : ℕ) → (Fin k → α ⊕ E) → (Fin k → α) ⊕ E
-  | 0, _ => .inl Fin.elim0
-  | k + 1, f => match f 0 with
+private def sequenceFinSumAux {α E : Type*} (k : ℕ) (f : Fin k → α ⊕ E) :
+    (rem idx : ℕ) → (acc : Array α) → acc.size = idx → idx + rem = k →
+      { arr : Array α // arr.size = k } ⊕ E
+  | 0, _, acc, hSize, hSum => .inl ⟨acc, by omega⟩
+  | rem + 1, idx, acc, hSize, hSum =>
+    match f ⟨idx, by omega⟩ with
     | .inr e => .inr e
-    | .inl a0 => match sequenceFinSum k (fun i => f i.succ) with
-      | .inr e => .inr e
-      | .inl as => .inl (Fin.cons a0 as)
+    | .inl a =>
+      sequenceFinSumAux k f rem (idx + 1) (acc.push a)
+        (by simp only [Array.size_push, hSize]) (by omega)
+
+/-- Sequence a `Fin k`-family of fallible results into an `Array`-backed `O(1)`-lookup function,
+returning the first `.inr` error in `O(k)` time. Kept opaque behind `sequenceFinSum_sound`. -/
+def sequenceFinSum {α E : Type*} (k : ℕ) (f : Fin k → α ⊕ E) : (Fin k → α) ⊕ E :=
+  match sequenceFinSumAux k f k 0 (Array.emptyWithCapacity k)
+      (by simp only [Array.emptyWithCapacity_eq, List.size_toArray, List.length_nil])
+      (Nat.zero_add k) with
+  | .inr e => .inr e
+  | .inl ⟨arr, hSize⟩ => .inl fun i => arr[i.val]'(hSize ▸ i.isLt)
+
+private theorem sequenceFinSumAux_sound {α E : Type*} {R : E → Prop} {k : ℕ}
+    {P : Fin k → α → Prop} {f : Fin k → α ⊕ E}
+    (hf : ∀ i, match f i with | .inl a => P i a | .inr e => R e) :
+    ∀ (rem idx : ℕ) (acc : Array α) (hSize : acc.size = idx) (hSum : idx + rem = k),
+      (∀ (j : ℕ) (hj : j < idx), P ⟨j, by omega⟩ (acc[j]'(hSize ▸ hj))) →
+      match sequenceFinSumAux k f rem idx acc hSize hSum with
+      | .inl ⟨arr, hArr⟩ => ∀ i : Fin k, P i (arr[i.val]'(hArr ▸ i.isLt))
+      | .inr e => R e
+  | 0, _, _, _, _, hAcc => fun i => hAcc i.val (by omega)
+  | rem + 1, idx, acc, hSize, hSum, hAcc => by
+    dsimp only [sequenceFinSumAux]
+    have hcur := hf ⟨idx, by omega⟩
+    cases hfi : f ⟨idx, by omega⟩ with
+    | inr _ => rwa [hfi] at hcur
+    | inl a =>
+      rw [hfi] at hcur
+      refine sequenceFinSumAux_sound hf rem (idx + 1) (acc.push a)
+        (by simp only [Array.size_push, hSize]) (by omega) fun j hj => ?_
+      by_cases hlt : j < idx
+      · simpa only [Array.getElem_push_lt (hSize ▸ hlt)] using hAcc j hlt
+      · have hjEq : j = idx := by omega
+        subst hjEq
+        simpa only [Array.getElem_push, hSize, lt_irrefl, ↓reduceDIte] using hcur
 
 /-- Soundness of `sequenceFinSum`: if every entry satisfies `P i` on `.inl` and `R` on `.inr`, then
 the sequenced result satisfies `∀ i, P i (as i)` on `.inl as` and `R e` on `.inr e`. -/
-theorem sequenceFinSum_sound {α E : Type*} {R : E → Prop} :
-    ∀ {k : ℕ} {P : Fin k → α → Prop} {f : Fin k → α ⊕ E},
-      (∀ i, match f i with | .inl a => P i a | .inr e => R e) →
-      match sequenceFinSum k f with
-      | .inl as => ∀ i, P i (as i)
-      | .inr e => R e
-  | 0, _, _, _ => fun i => i.elim0
-  | k + 1, P, f, hf => by
-    rw [sequenceFinSum]
-    have h0 := hf 0
-    cases hf0 : f 0 with
-    | inr _ => rwa [hf0] at h0
-    | inl a0 =>
-      rw [hf0] at h0
-      have hih := sequenceFinSum_sound (P := fun i => P i.succ) (f := fun i => f i.succ)
-        (fun i => hf i.succ)
-      cases hs : sequenceFinSum k (fun i => f i.succ) with
-      | inr _ => rwa [hs] at hih
-      | inl as =>
-        rw [hs] at hih
-        intro i
-        exact Fin.cases (by simpa only [Fin.cons_zero] using h0)
-          (fun j => by simpa only [Fin.cons_succ] using hih j) i
+theorem sequenceFinSum_sound {α E : Type*} {R : E → Prop}
+    {k : ℕ} {P : Fin k → α → Prop} {f : Fin k → α ⊕ E}
+    (hf : ∀ i, match f i with | .inl a => P i a | .inr e => R e) :
+    match sequenceFinSum k f with
+    | .inl as => ∀ i, P i (as i)
+    | .inr e => R e := by
+  have h := sequenceFinSumAux_sound hf k 0 (Array.emptyWithCapacity k)
+    (by simp only [Array.emptyWithCapacity_eq, List.size_toArray, List.length_nil]) (Nat.zero_add k)
+    (fun _ hj => absurd hj (Nat.not_lt_zero _))
+  dsimp only [sequenceFinSum]
+  cases hm : sequenceFinSumAux k f k 0 (Array.emptyWithCapacity k)
+      (by simp only [Array.emptyWithCapacity_eq, List.size_toArray, List.length_nil])
+      (Nat.zero_add k) with
+  | inr _ => rwa [hm] at h
+  | inl arr => rwa [hm] at h
 
 /-- Sequence a fallible computation over all strictly-ordered pairs `(i, j)` with `i < j` in
 `Fin r`, filling the off-triangle with `dflt` and stopping at the first `.inr` error. Kept opaque
@@ -1136,5 +1162,42 @@ private example :
   · have hc := coordStarFork_expCost_le hM
     rw [hcost] at hc
     simpa using hc
+
+-- Concrete positive and negative/boundary checks for `Array`-backed `sequenceFinSum` and
+-- `sequenceUpperTriSum`: verifies `k = 0`, full `.inl` lookup at `k = 4` and `(2, 3)`, and early
+-- `.inr` error return on the first failing coordinate.
+private example :
+    (match sequenceFinSum (α := ℕ) (E := ℕ) 0 Fin.elim0 with
+      | .inl _ => True | .inr _ => False) ∧
+    (match sequenceFinSum (E := ℕ) 4 (fun i => .inl (i.val + 1)) with
+      | .inl as => as ⟨3, by decide⟩ = 4 | .inr _ => False) ∧
+    (match sequenceFinSum 4 (fun i => if i.val = 2 then .inr (99 : ℕ) else .inl i.val) with
+      | .inl _ => False | .inr e => e = 99) ∧
+    (match sequenceUpperTriSum (E := ℕ) 4 0 (fun i j _ => .inl (i.val + j.val)) with
+      | .inl vals => vals ⟨3, by decide⟩ ⟨2, by decide⟩ = 5 | .inr _ => False) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · have h := sequenceFinSum_sound (k := 0) (P := fun _ (_ : ℕ) => True)
+      (R := fun (_ : ℕ) => False) (f := Fin.elim0) (fun i => i.elim0)
+    cases hm : sequenceFinSum (α := ℕ) (E := ℕ) 0 Fin.elim0 with
+    | inl _ => trivial
+    | inr _ => rwa [hm] at h
+  · have h := sequenceFinSum_sound (k := 4) (P := fun i a => a = i.val + 1)
+      (R := fun (_ : ℕ) => False) (f := fun i => .inl (i.val + 1)) (fun _ => rfl)
+    cases hm : sequenceFinSum (E := ℕ) 4 (fun i => .inl (i.val + 1)) with
+    | inr _ => rwa [hm] at h
+    | inl as => rw [hm] at h; exact h ⟨3, by decide⟩
+  · have h := sequenceFinSum_sound (k := 4)
+      (P := fun i (_ : ℕ) => i.val ≠ 2) (R := fun e : ℕ => e = 99)
+      (f := fun i => if i.val = 2 then .inr (99 : ℕ) else .inl i.val)
+      (fun i => by split_ifs with hi <;> [rfl; exact hi])
+    cases hm : sequenceFinSum 4 (fun i => if i.val = 2 then .inr (99 : ℕ) else .inl i.val) with
+    | inr _ => rwa [hm] at h
+    | inl _ => rw [hm] at h; exact h ⟨2, by decide⟩ rfl
+  · have h := sequenceUpperTriSum_sound (r := 4) (dflt := (0 : ℕ))
+      (P := fun i j _ a => a = i.val + j.val) (R := fun (_ : ℕ) => False)
+      (f := fun i j _ => .inl (i.val + j.val)) (fun _ _ _ => rfl)
+    cases hm : sequenceUpperTriSum (E := ℕ) 4 0 (fun i j _ => .inl (i.val + j.val)) with
+    | inr _ => rwa [hm] at h
+    | inl vals => rw [hm] at h; exact h ⟨2, by decide⟩ ⟨3, by decide⟩ (by decide)
 
 end Cslib.Crypto.Protocols.TreeSpecialSound

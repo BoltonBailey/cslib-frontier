@@ -21,9 +21,9 @@ This module lifts the algebraic 4-special-soundness extractor (`IPATree.extract`
 `CslibFrontier.Crypto.Protocols.BulletproofIPA` into:
 
 1. **AFK22 without-replacement tree extraction (`ipaProtocol`, `ipaExtractFromSeven`,
-   `ipa_relaxedSpecialSound`, `ipaTreeExtract`, `ipaTreeExtract_sound`,
-   `ipaTreeExtract_prob_ge_sum`, `ipaTreeExtract_prob_ge_exact`,
-   `ipaTreeExtract_truncated_half_loss`):** instantiates
+   `ipa_relaxedSpecialSound`, `ipaTreeExtract`, `ipaTreeExtractBounded`, `ipaTreeExtract_sound`,
+   `ipaTreeExtractBounded_sound`, `ipaTreeExtractBounded_cost_le`, `ipaTreeExtract_prob_ge_sum`,
+   `ipaTreeExtract_prob_ge_exact`, `ipaTreeExtract_truncated_half_loss`):** instantiates
    `CslibFrontier.Crypto.Protocols.TreeSpecialSound` with `7` distinct challenges per round
    (yielding `4` challenges with pairwise-distinct squares via `card_units_ge_seven_distinct_sq`),
    obtaining noncomputable relaxed special soundness and the linear AFK22 extraction lower bound
@@ -44,8 +44,9 @@ This module lifts the algebraic 4-special-soundness extractor (`IPATree.extract`
 * `Cslib.Crypto.Protocols.BulletproofIPA.IsNontrivialDLRelation`: predicate asserting that an
   `IPABasisDecomp` is a nontrivial discrete-log relation for `gens`.
 * `Cslib.Crypto.Protocols.BulletproofIPA.ipaRoundSpec`, `ipaRounds`, `ipaVerifyTree`,
-  `ipaProtocol`, `ipaExtractFromSeven`, `ipaTreeExtract`: `TreeSpecialSound` protocol and
-  without-replacement AFK22 witness-or-relation extractor for `k`-round Bulletproofs IPA.
+  `ipaProtocol`, `ipaExtractFromSeven`, `ipaTreeExtract`, `ipaTreeExtractBounded`:
+  `TreeSpecialSound` protocol and unbounded / budget-bounded without-replacement AFK22
+  witness-or-relation extractors for `k`-round Bulletproofs IPA.
 * `Cslib.Crypto.Protocols.BulletproofIPA.IpaProver`, `HasIpaWitness`, `runIpaRounds`,
   `ipaNoWitnessSoundnessGame`, `ipaProverToInteractive`: adaptive `k`-round interactive IPA prover
   and witnessless soundness game.
@@ -55,9 +56,10 @@ This module lifts the algebraic 4-special-soundness extractor (`IPATree.extract`
 * `Cslib.Crypto.Protocols.BulletproofIPA.ipa_relaxedSpecialSound`: `7`-tree relaxed special
   soundness for `k`-round Bulletproofs IPA.
 * `Cslib.Crypto.Protocols.BulletproofIPA.ipaTreeExtract_sound`,
+  `ipaTreeExtractBounded_sound`, `ipaTreeExtractBounded_cost_le`,
   `ipaTreeExtract_prob_ge_sum`, `ipaTreeExtract_prob_ge_exact`,
-  `ipaTreeExtract_truncated_half_loss`: soundness, unconditional linear AFK22 bound, exact
-  multiplicative bound, and Markov-truncated worst-case extraction bound.
+  `ipaTreeExtract_truncated_half_loss`: soundness, hard worst-case leaf-call ceiling, unconditional
+  linear AFK22 bound, exact multiplicative bound, and Markov-truncated worst-case extraction bound.
 * `Cslib.Crypto.Protocols.BulletproofIPA.acceptProb_ipaProverToInteractive`: exact equality
   between `runIpaRounds` and `TreeSpecialSound.InteractiveProver.acceptProb`.
 * `Cslib.Crypto.Protocols.BulletproofIPA.succProbability_ipaNoWitnessSoundnessGame_le_of_noRelation`
@@ -317,9 +319,43 @@ theorem ipaTreeExtract_prob_ge_exact (F G : Type) [Field F] [Fintype F] [Decidab
   le_treeExtractWith_prob_exact (ipaProtocol F G k) (by simp [ipaProtocol, ipaRounds])
     (ipaRounds_zip_bounds F G k hF) (ipaExtractFromSeven F G k) inst P
 
-/-- **Markov-truncated half-loss extraction bound for `ipaTreeExtract`:** whenever `8 ≤ |F|` and
-`ε := acceptProb - κ_tree > 0`, truncating at `maxRuns ≥ 2 * 7 ^ k / ε` achieves worst-case
-extraction probability at least `ε / 2`. -/
+/-- Budget-bounded without-replacement AFK22 tree extractor for `k`-round Bulletproofs IPA via
+`TreeSpecialSound.treeExtractWithBounded`: aborts with `none` after at most `maxRuns` leaf prover
+calls and otherwise returns a valid `IPAWitness` or a nontrivial `IPABasisDecomp` relation. -/
+@[expose] noncomputable def ipaTreeExtractBounded (F G : Type) [Field F] [Fintype F]
+    [DecidableEq F] [AddCommGroup G] [Module F G] (k maxRuns : ℕ)
+    (inst : IPAGens F G (2 ^ k) × G) (P : InteractiveProver (F × F) (ipaRounds F G k)) :
+    PMF (Option (IPAWitness F (2 ^ k) ⊕ IPABasisDecomp F (2 ^ k)) × ℕ) :=
+  treeExtractWithBounded (ipaProtocol F G k) (by simp [ipaProtocol, ipaRounds])
+    (ipaExtractFromSeven F G k) maxRuns inst P
+
+/-- Soundness of `ipaTreeExtractBounded`: every `(some res, cost)` in support yields either a valid
+`IPAWitness` or a nontrivial discrete-log relation. -/
+theorem ipaTreeExtractBounded_sound (F G : Type) [Field F] [Fintype F] [DecidableEq F]
+    [AddCommGroup G] [Module F G] (k maxRuns : ℕ) (inst : IPAGens F G (2 ^ k) × G)
+    (P : InteractiveProver (F × F) (ipaRounds F G k))
+    {res : IPAWitness F (2 ^ k) ⊕ IPABasisDecomp F (2 ^ k)} {cost : ℕ}
+    (hw : (some res, cost) ∈ (ipaTreeExtractBounded F G k maxRuns inst P).support) :
+    match res with
+    | .inl w => ipaCommit inst.1 w = inst.2
+    | .inr d => IsNontrivialDLRelation inst.1 d := by
+  have h := treeExtractWithBounded_sound (ipa_relaxedSpecialSound F G k) hw
+  cases res <;> exact h
+
+/-- Hard worst-case leaf-call ceiling for `ipaTreeExtractBounded`: every outcome in `support`
+makes at most `maxRuns` leaf prover calls. -/
+theorem ipaTreeExtractBounded_cost_le (F G : Type) [Field F] [Fintype F] [DecidableEq F]
+    [AddCommGroup G] [Module F G] (k maxRuns : ℕ) (inst : IPAGens F G (2 ^ k) × G)
+    (P : InteractiveProver (F × F) (ipaRounds F G k))
+    {o : Option (IPAWitness F (2 ^ k) ⊕ IPABasisDecomp F (2 ^ k))} {cost : ℕ}
+    (hm : (o, cost) ∈ (ipaTreeExtractBounded F G k maxRuns inst P).support) :
+    cost ≤ maxRuns :=
+  treeExtractWithBounded_cost_le hm
+
+/-- **Markov-truncated half-loss extraction bound for `ipaTreeExtractBounded`:** whenever
+`8 ≤ |F|` and `ε := acceptProb - κ_tree > 0`, running the budget-bounded extractor with
+`maxRuns ≥ 2 * 7 ^ k / ε` achieves extraction probability at least `ε / 2` while halting at
+`maxRuns` leaf prover calls. -/
 theorem ipaTreeExtract_truncated_half_loss (F G : Type) [Field F] [Fintype F] [DecidableEq F]
     [AddCommGroup G] [Module F G] (k : ℕ) (hF : 8 ≤ Fintype.card F)
     (inst : IPAGens F G (2 ^ k) × G)
@@ -332,8 +368,7 @@ theorem ipaTreeExtract_truncated_half_loss (F G : Type) [Field F] [Fintype F] [D
         knowledgeErrorProd (ipaRounds F G k) (List.replicate k 7)) ≤ maxRuns) :
     (P.acceptProb (ipaVerifyTree k inst.1 inst.2) -
       knowledgeErrorProd (ipaRounds F G k) (List.replicate k 7)) / 2 ≤
-      ((ipaTreeExtract F G k inst P).toOuterMeasure
-        {out | out.1.isSome = true ∧ out.2 ≤ maxRuns}).toReal := by
+      ((ipaTreeExtractBounded F G k maxRuns inst P).map (fun r => r.1.isSome) true).toReal := by
   have hcap' : 2 * (((List.replicate k 7).prod : ℕ) : ℝ) /
       (P.acceptProb ((ipaProtocol F G k).verify inst) -
         knowledgeErrorProd (ipaProtocol F G k).rounds (List.replicate k 7)) ≤ maxRuns := by

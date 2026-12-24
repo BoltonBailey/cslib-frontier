@@ -28,9 +28,11 @@ import Mathlib.Tactic.Ring
 Proves the multi-round tree-extraction success probability lower bound
 `(ε - κ_tree) / (1 - κ_tree)` (`le_treeExtract_prob_exact`), additive product-form and
 unconditional sum-form corollaries (`le_treeExtract_prob`, `le_treeExtract_prob_sum`), worst-case
-Markov-truncated extraction bounds (`le_treeExtract_truncated_prob`,
-`treeExtract_truncated_half_loss`) via `CslibFrontier.Probability.PMF.Markov`, and constructive
-`RelaxedSpecialSound` composition (`treeExtractWith`, `treeExtractWith_sound`,
+Markov-truncated extraction bounds for budget-bounded `treeExtractBounded maxRuns`
+(`le_treeExtract_truncated_prob`, `treeExtract_truncated_half_loss`) via
+`CslibFrontier.Probability.PMF.Markov`, and constructive `RelaxedSpecialSound` composition
+(`treeExtractWith`, `treeExtractWithBounded`, `treeExtractWith_sound`,
+`treeExtractWithBounded_sound`, `treeExtractWithBounded_cost_le`,
 `le_treeExtractWith_prob_exact`, `treeExtractWith_truncated_half_loss`) toward #12979.
 
 ## Main definitions
@@ -44,8 +46,9 @@ Markov-truncated extraction bounds (`le_treeExtract_truncated_prob`,
   knowledge error `∑ (k_i - 1) / |Chal_i|`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.MultiRoundProtocol`,
   `Cslib.Crypto.Protocols.TreeSpecialSound.RelaxedSpecialSound`,
-  `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtractWith`: protocol record, constructive relaxed
-  special soundness, and composed extractor.
+  `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtractWith`,
+  `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtractWithBounded`: protocol record, constructive
+  relaxed special soundness, and unbounded / budget-bounded composed extractors.
 
 ## Main results
 
@@ -63,11 +66,14 @@ Markov-truncated extraction bounds (`le_treeExtract_truncated_prob`,
   unconditional sum-form extraction bounds.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.le_treeExtract_truncated_prob`,
   `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtract_truncated_half_loss`: worst-case
-  Markov-truncated bounds (`≥ ε - κ_tree - K / maxRuns` and half-loss `≥ (ε - κ_tree) / 2`).
+  Markov-truncated bounds for `treeExtractBounded maxRuns` (`≥ ε - κ_tree - K / maxRuns` and
+  half-loss `≥ (ε - κ_tree) / 2`).
 * `Cslib.Crypto.Protocols.TreeSpecialSound.InteractiveProver.acceptProb_nonneg`,
   `.acceptProb_step_pure`, `.le_acceptProb_mask_round`: acceptance-probability nonnegativity,
   deterministic-message unfolding, and single-round rejection-sampling lower bound.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtractWith_sound`,
+  `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtractWithBounded_sound`,
+  `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtractWithBounded_cost_le`,
   `Cslib.Crypto.Protocols.TreeSpecialSound.le_treeExtractWith_prob_exact`,
   `Cslib.Crypto.Protocols.TreeSpecialSound.le_treeExtractWith_prob_sum`,
   `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtractWith_cost_le`,
@@ -643,8 +649,9 @@ private theorem le_treeExtract_prob_outerMeasure {Resp : Type} {rs : List RoundS
   rw [← hEq]
   exact le_treeExtract_prob hLen hBounds P check
 
-/-- **Markov-truncated worst-case extraction bound**: truncating `treeExtract` at hard run ceiling
-`1 ≤ maxRuns` yields an accepting transcript tree with probability at least
+/-- **Markov-truncated worst-case extraction bound**: running the budget-bounded extractor
+`treeExtractBounded maxRuns` (which aborts with `none` after at most `maxRuns` leaf calls) at
+hard run ceiling `1 ≤ maxRuns` yields an accepting transcript tree with probability at least
 `(ε - κ_tree) - K / maxRuns` (`K = ks.prod`). -/
 theorem le_treeExtract_truncated_prob {Resp : Type} {rs : List RoundSpec} {ks : List ℕ}
     (hLen : ks.length = rs.length)
@@ -652,8 +659,8 @@ theorem le_treeExtract_truncated_prob {Resp : Type} {rs : List RoundSpec} {ks : 
     (P : InteractiveProver Resp rs) (check : AllMsgs rs → AllChals rs → Resp → Bool)
     {maxRuns : ℕ} (hM : 1 ≤ maxRuns) :
     P.acceptProb check - knowledgeErrorProd rs ks - (ks.prod : ℝ) / maxRuns ≤
-      ((treeExtract hLen P check).toOuterMeasure
-        {out | out.1.isSome = true ∧ out.2 ≤ maxRuns}).toReal := by
+      ((treeExtractBounded maxRuns hLen P check).map (fun x => x.1.isSome) true).toReal := by
+  rw [treeExtractBounded_prob_eq]
   have hS := le_treeExtract_prob_outerMeasure hLen hBounds P check
   have hMarkov := markov_truncation_nat_toReal (treeExtract hLen P check)
     {out | out.1.isSome = true} (summable_treeExtract_runs hLen P check)
@@ -664,8 +671,8 @@ theorem le_treeExtract_truncated_prob {Resp : Type} {rs : List RoundSpec} {ks : 
   linarith
 
 /-- **Half-loss Markov truncation corollary**: choosing `maxRuns ≥ 2 * K / ε` (for
-`ε := P.acceptProb check - κ_tree > 0`) achieves worst-case truncated extraction probability at
-least `ε / 2`. -/
+`ε := P.acceptProb check - κ_tree > 0`) achieves worst-case extraction probability at least
+`ε / 2` with the budget-bounded extractor `treeExtractBounded maxRuns`. -/
 theorem treeExtract_truncated_half_loss {Resp : Type} {rs : List RoundSpec} {ks : List ℕ}
     (hLen : ks.length = rs.length)
     (hBounds : ∀ rk ∈ rs.zip ks, rk.2 ≤ Fintype.card rk.1.Chal)
@@ -674,9 +681,9 @@ theorem treeExtract_truncated_half_loss {Resp : Type} {rs : List RoundSpec} {ks 
     {maxRuns : ℕ}
     (hcap : 2 * (ks.prod : ℝ) / (P.acceptProb check - knowledgeErrorProd rs ks) ≤ maxRuns) :
     (P.acceptProb check - knowledgeErrorProd rs ks) / 2 ≤
-      ((treeExtract hLen P check).toOuterMeasure
-        {out | out.1.isSome = true ∧ out.2 ≤ maxRuns}).toReal :=
-  markov_truncation_half_loss (treeExtract hLen P check) {out | out.1.isSome = true}
+      ((treeExtractBounded maxRuns hLen P check).map (fun x => x.1.isSome) true).toReal := by
+  rw [treeExtractBounded_prob_eq]
+  exact markov_truncation_half_loss (treeExtract hLen P check) {out | out.1.isSome = true}
     (summable_treeExtract_runs hLen P check) hε0
     (le_treeExtract_prob_outerMeasure hLen hBounds P check)
     (treeExtract_expected_runs_le hLen P check) hcap
@@ -794,7 +801,49 @@ theorem treeExtractWith_expected_runs_ennreal_le {X W Bad : Type}
   rw [treeExtractWith, tsum_map_mul]
   exact treeExtract_expected_runs_ennreal_le hLen P (proto.verify x)
 
-/-- **Markov-truncated half-loss extraction bound for `treeExtractWith`**. -/
+/-- Run budget-bounded `treeExtractBounded maxRuns` (aborting with `none` after at most `maxRuns`
+leaf prover calls) and apply constructive `extract : X → TranscriptTree ... → W ⊕ Bad`. -/
+@[expose] noncomputable def treeExtractWithBounded {X W Bad : Type} (proto : MultiRoundProtocol X)
+    {ks : List ℕ} (hLen : ks.length = proto.rounds.length)
+    (extract : (x : X) → TranscriptTree proto.Resp proto.rounds ks → W ⊕ Bad)
+    (maxRuns : ℕ) (x : X) (P : InteractiveProver proto.Resp proto.rounds) :
+    PMF (Option (W ⊕ Bad) × ℕ) :=
+  (treeExtractBounded maxRuns hLen P (proto.verify x)).map fun (ot, cost) =>
+    (ot.map (extract x), cost)
+
+/-- Soundness of `treeExtractWithBounded`: every `(some res, cost)` in support yields either a
+witness `w` with `R x w` or a break `b` with `B x b`. -/
+theorem treeExtractWithBounded_sound {X W Bad : Type} {R : X → W → Prop} {B : X → Bad → Prop}
+    {proto : MultiRoundProtocol X} {ks : List ℕ} {hLen : ks.length = proto.rounds.length}
+    {extract : (x : X) → TranscriptTree proto.Resp proto.rounds ks → W ⊕ Bad}
+    (hRel : RelaxedSpecialSound R B proto ks extract)
+    {maxRuns : ℕ} {x : X} {P : InteractiveProver proto.Resp proto.rounds}
+    {res : W ⊕ Bad} {cost : ℕ}
+    (hw : (some res, cost) ∈ (treeExtractWithBounded proto hLen extract maxRuns x P).support) :
+    match res with
+    | .inl w => R x w
+    | .inr b => B x b := by
+  obtain ⟨⟨_ | t, _⟩, hSupp, hEq⟩ := (PMF.mem_support_map_iff _ _ _).mp hw
+  · cases (Prod.mk.inj hEq).1
+  · have h := hRel x t (treeExtractBounded_sound hSupp)
+    have hOpt := Option.some.inj (Prod.mk.inj hEq).1
+    cases res <;> simpa only [hOpt] using h
+
+/-- Hard worst-case leaf-call ceiling for `treeExtractWithBounded`: every outcome in `support`
+makes at most `maxRuns` base-leaf prover invocations. -/
+theorem treeExtractWithBounded_cost_le {X W Bad : Type}
+    {proto : MultiRoundProtocol X} {ks : List ℕ} {hLen : ks.length = proto.rounds.length}
+    {extract : (x : X) → TranscriptTree proto.Resp proto.rounds ks → W ⊕ Bad}
+    {maxRuns : ℕ} {x : X} {P : InteractiveProver proto.Resp proto.rounds}
+    {o : Option (W ⊕ Bad)} {cost : ℕ}
+    (hm : (o, cost) ∈ (treeExtractWithBounded proto hLen extract maxRuns x P).support) :
+    cost ≤ maxRuns := by
+  obtain ⟨out, hout, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hm
+  exact (Prod.mk.inj heq).2 ▸ treeExtractBounded_cost_le hout
+
+/-- **Markov-truncated half-loss extraction bound for `treeExtractWithBounded`**: choosing
+`maxRuns ≥ 2 * K / ε` yields extraction probability at least `ε / 2` while strictly halting at
+`maxRuns` leaf prover calls. -/
 theorem treeExtractWith_truncated_half_loss {X W Bad : Type}
     (proto : MultiRoundProtocol X) {ks : List ℕ} (hLen : ks.length = proto.rounds.length)
     (hBounds : ∀ rk ∈ proto.rounds.zip ks, rk.2 ≤ Fintype.card rk.1.Chal)
@@ -805,73 +854,148 @@ theorem treeExtractWith_truncated_half_loss {X W Bad : Type}
     (hcap : 2 * (ks.prod : ℝ) /
       (P.acceptProb (proto.verify x) - knowledgeErrorProd proto.rounds ks) ≤ maxRuns) :
     (P.acceptProb (proto.verify x) - knowledgeErrorProd proto.rounds ks) / 2 ≤
-      ((treeExtractWith proto hLen extract x P).toOuterMeasure
-        {out | out.1.isSome = true ∧ out.2 ≤ maxRuns}).toReal := by
-  let S : Set (Option (TranscriptTree proto.Resp proto.rounds ks) × ℕ) :=
-    {out | out.1.isSome = true ∧ out.2 ≤ maxRuns}
-  let T : Set (Option (W ⊕ Bad) × ℕ) := {out | out.1.isSome = true ∧ out.2 ≤ maxRuns}
-  have hSub : S ⊆ (fun r : Option (TranscriptTree proto.Resp proto.rounds ks) × ℕ =>
-      (r.1.map (extract x), r.2)) ⁻¹' T := fun ⟨ot, _⟩ ⟨hSome, hLe⟩ => by
-    cases ot with
-    | none => simp only [Option.isSome_none, Bool.false_eq_true] at hSome
-    | some _ => exact ⟨by simp only [Option.map_some, Option.isSome_some], hLe⟩
-  have hReal : ((treeExtract hLen P (proto.verify x)).toOuterMeasure S).toReal ≤
-      ((treeExtractWith proto hLen extract x P).toOuterMeasure T).toReal := by
-    rw [treeExtractWith, PMF.toOuterMeasure_map_apply]
-    exact toOuterMeasure_toReal_mono _ hSub
-  exact (treeExtract_truncated_half_loss hLen hBounds P (proto.verify x) hε0 hcap).trans hReal
+      ((treeExtractWithBounded proto hLen extract maxRuns x P).map
+        (fun r => r.1.isSome) true).toReal := by
+  have hMap : (treeExtractWithBounded proto hLen extract maxRuns x P).map (fun r => r.1.isSome) =
+      (treeExtractBounded maxRuns hLen P (proto.verify x)).map (fun r => r.1.isSome) := by
+    rw [treeExtractWithBounded, PMF.map_comp]
+    exact congrArg (PMF.map · _) (funext fun ⟨ot, _⟩ => by cases ot <;> rfl)
+  rw [hMap]
+  exact treeExtract_truncated_half_loss hLen hBounds P (proto.verify x) hε0 hcap
 
--- Concrete non-vacuous `0 < κ_tree < ε < 1` witness: `Fin 4` challenges with `k = 2` and a prover
--- accepting on `{1, 2, 3} ⊂ Fin 4`, giving `κ_tree = 1/4 < ε = 3/4 < 1`, exact lower bound `2/3`,
--- and Markov-truncated `maxRuns = 8` bound `1/4 ≤ Pr[isSome ∧ cost ≤ 8]`.
+-- Concrete non-vacuous `0 < κ_tree < ε < 1` witness with genuine truncation (`maxRuns = 8 < 32`):
+-- `Fin 32` challenges, `k = 2`, and 17 accepting challenges (`0` and `16..31`) give `κ = 1/32`,
+-- `ε = 17/32`, `ε - κ = 1/2`, exact bound `16/31`, and truncated bound `1/4` for
+-- `treeExtractBounded 8` (via both `le_treeExtract_truncated_prob` and
+-- `treeExtract_truncated_half_loss`). Meanwhile untruncated `treeExtract` has `cost = 17 > 8` in
+-- its support, whereas `treeExtractBounded 8` never exceeds `8` calls.
 private example :
-    let r : RoundSpec := ⟨PUnit, Fin 4⟩
+    let r : RoundSpec := ⟨PUnit, Fin 32⟩
     let P : InteractiveProver Bool [r] :=
       .step PUnit (PMF.pure (PUnit.unit, PUnit.unit)) fun _ _ => .done (PMF.pure false)
-    let check : AllMsgs [r] → AllChals [r] → Bool → Bool := fun _ cs _ => decide (cs.1 ≠ 0)
-    knowledgeErrorProd [r] [2] = 1 / 4 ∧ P.acceptProb check = 3 / 4 ∧
-    (2 : ℝ) / 3 ≤
+    let check : AllMsgs [r] → AllChals [r] → Bool → Bool :=
+      fun _ cs _ => decide (cs.1.val = 0 ∨ 16 ≤ cs.1.val)
+    knowledgeErrorProd [r] [2] = 1 / 32 ∧ P.acceptProb check = 17 / 32 ∧
+    (16 : ℝ) / 31 ≤
       ((treeExtract (rfl : [2].length = [r].length) P check).map
         (fun x => x.1.isSome) true).toReal ∧
+    (3 : ℝ) / 8 ≤
+      ((treeExtractBounded 16 (rfl : [2].length = [r].length) P check).map
+        (fun x => x.1.isSome) true).toReal ∧
     (1 : ℝ) / 4 ≤
-      ((treeExtract (rfl : [2].length = [r].length) P check).toOuterMeasure
-        {out | out.1.isSome = true ∧ out.2 ≤ 8}).toReal := by
+      ((treeExtractBounded 8 (rfl : [2].length = [r].length) P check).map
+        (fun x => x.1.isSome) true).toReal ∧
+    (∃ out ∈ (treeExtract (rfl : [2].length = [r].length) P check).support, 8 < out.2) ∧
+    (∀ out ∈ (treeExtractBounded 8 (rfl : [2].length = [r].length) P check).support,
+      out.2 ≤ 8) := by
   intro r P check
-  have hκ : knowledgeErrorProd [r] [2] = 1 / 4 := by
-    simp only [knowledgeErrorProd, retainProb, r, Fintype.card_fin]; norm_num
-  have hε : P.acceptProb check = 3 / 4 := by
-    rw [InteractiveProver.acceptProb_step, tsum_fintype]
-    dsimp only [r]
-    rw [Fintype.sum_prod_type, Fintype.sum_unique, Fintype.sum_unique,
-      PMF.pure_apply_self, ENNReal.toReal_one, one_mul, Fintype.expect_eq_sum_div_card]
-    have hTerm : ∀ c : Fin 4, (InteractiveProver.done (PMF.pure false)).acceptProb
-        (fun ms cs resp => check (PUnit.unit, ms) (c, cs) resp) = if c = 0 then 0 else 1 :=
-      fun c => by
-        simp only [InteractiveProver.acceptProb, InteractiveProver.run, PMF.pure_map,
-          PMF.pure_apply, check]
-        by_cases hc : c = 0
-        · simp only [hc, ne_eq, not_true_eq_false, decide_false, Bool.true_eq_false, ↓reduceIte,
-            ENNReal.toReal_zero]
-        · simp only [hc, ne_eq, not_false_eq_true, decide_true, ↓reduceIte, ENNReal.toReal_one]
-    simp_rw [show (default : PUnit) = PUnit.unit from rfl, hTerm]
-    simp only [Fin.sum_univ_four, Fintype.card_fin]
+  have hRet : retainProb [r] [2] = 31 / 32 := by
+    simp only [retainProb, r, Fintype.card_fin]
     norm_num
-  have hBounds : ∀ rk ∈ [r].zip [2], rk.2 ≤ Fintype.card rk.1.Chal := by
-    intro rk hrk
-    simp only [List.zip_cons_cons, List.zip_nil_left, List.mem_cons, List.not_mem_nil,
-      or_false] at hrk
-    subst hrk
-    simp only [r, Fintype.card_fin]
-    decide
+  have hκ : knowledgeErrorProd [r] [2] = 1 / 32 := by
+    norm_num [knowledgeErrorProd, hRet]
+  have hε : P.acceptProb check = 17 / 32 := by
+    rw [InteractiveProver.acceptProb_step_pure]
+    have hTerm (c : Fin 32) : (InteractiveProver.done (PMF.pure false)).acceptProb
+        (fun ms cs resp => check (PUnit.unit, ms) (c, cs) resp) =
+        if c.val = 0 ∨ 16 ≤ c.val then (1 : ℝ) else 0 := by
+      simp only [InteractiveProver.acceptProb, InteractiveProver.run, PMF.pure_map,
+        PMF.pure_apply, check]
+      by_cases hc : c.val = 0 ∨ 16 ≤ c.val
+      · simp only [hc, decide_true, ↓reduceIte, ENNReal.toReal_one]
+      · simp only [hc, decide_false, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero]
+    simp_rw [hTerm, Finset.sum_boole]
+    have hCard : (Finset.univ.filter fun c : Fin 32 => c.val = 0 ∨ 16 ≤ c.val).card = 17 := by
+      decide
+    rw [hCard, Fintype.card_fin]
+    norm_num
+  have hBounds : ∀ rk ∈ [r].zip [2], rk.2 ≤ Fintype.card rk.1.Chal := by simp [r]
   have hEx := le_treeExtract_prob_exact (rfl : [2].length = [r].length) hBounds P check
-  have hRet : retainProb [r] [2] = 1 - 1 / 4 := by
-    simp only [retainProb, r, Fintype.card_fin]; norm_num
-  have hTrunc := treeExtract_truncated_half_loss (rfl : [2].length = [r].length) hBounds P check
-    (by rw [hε, hκ]; norm_num) (maxRuns := 8)
-    (by rw [hε, hκ]; norm_num [List.prod_cons, List.prod_nil])
+  have hTrunc1 := le_treeExtract_truncated_prob (rfl : [2].length = [r].length) hBounds P check
+    (maxRuns := 16) (by decide)
+  have hTrunc2 := treeExtract_truncated_half_loss (rfl : [2].length = [r].length) hBounds P check
+    (by norm_num [hε, hκ]) (maxRuns := 8)
+    (by norm_num [hε, hκ, List.prod_cons, List.prod_nil])
+  have hHigh :
+      ∃ out ∈ (treeExtract (rfl : [2].length = [r].length) P check).support, 8 < out.2 := by
+    let ω₀ : r.Chal → Bool × Fin (maxExtractRuns [] + 1) :=
+      fun c => (decide (c.val = 0 ∨ 16 ≤ c.val), ⟨1, by decide⟩)
+    let π₀ : Fin (Fintype.card r.Chal) ≃ r.Chal := finCongr (Fintype.card_fin 32)
+    have hDet : detExtract 2 ω₀ π₀ = (true, 17) := by decide
+    have hSuppMap : (true, 17) ∈ ((treeExtract (rfl : [2].length = [r].length) P check).map
+        fun x => (x.1.isSome, x.2)).support := by
+      rw [treeExtract_round_map_eq_detExtract (rfl : [].length = [].length)]
+      refine (PMF.mem_support_bind_iff _ _ _).mpr ⟨(PUnit.unit, PUnit.unit),
+        by simp only [PMF.mem_support_pure_iff], (PMF.mem_support_bind_iff _ _ _).mpr ⟨ω₀, ?_, ?_⟩⟩
+      · refine (Probability.PMF.mem_support_pi_iff _ _).mpr fun c => ?_
+        simp only [treeExtract_done, PMF.pure_map]
+        rw [PMF.mem_support_pure_iff]
+        simp only [ω₀, summary, check]
+        split_ifs with hc
+        · exact Prod.ext hc rfl
+        · exact Prod.ext (Bool.eq_false_iff.mpr hc) rfl
+      · exact (PMF.mem_support_map_iff _ _ _).mpr ⟨π₀,
+          (PMF.mem_support_iff _ _).mpr (by
+            rw [PMF.uniformOfFintype_apply]
+            exact ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _)), hDet⟩
+    obtain ⟨out, hOut, hEq⟩ := (PMF.mem_support_map_iff _ _ _).mp hSuppMap
+    exact ⟨out, hOut, (Prod.mk.inj hEq).2 ▸ by decide⟩
   rw [hκ, hε, hRet] at hEx
-  rw [hκ, hε] at hTrunc
-  refine ⟨hκ, hε, (by norm_num : (2 : ℝ) / 3 = (3 / 4 - 1 / 4) / (1 - 1 / 4)) ▸ hEx,
-    (by norm_num : (1 : ℝ) / 4 = (3 / 4 - 1 / 4) / 2) ▸ hTrunc⟩
+  rw [hκ, hε] at hTrunc1 hTrunc2
+  refine ⟨hκ, hε, (by norm_num : (16 : ℝ) / 31 = (17 / 32 - 1 / 32) / (31 / 32)) ▸ hEx,
+    (by norm_num [List.prod_cons, List.prod_nil] :
+      (3 : ℝ) / 8 = 17 / 32 - 1 / 32 - (([2].prod : ℕ) : ℝ) / ((16 : ℕ) : ℝ)) ▸ hTrunc1,
+    (by norm_num : (1 : ℝ) / 4 = (17 / 32 - 1 / 32) / 2) ▸ hTrunc2,
+    hHigh, fun _ h => treeExtractBounded_cost_le h⟩
+
+-- Negative boundary witness: with `maxRuns = 1` on `ks = [2]`, `treeExtractBounded 1` can never
+-- produce a 2-branch tree (every accepting outcome requires at least 2 leaf prover calls).
+private example :
+    let r : RoundSpec := ⟨PUnit, Fin 32⟩
+    let P : InteractiveProver Bool [r] :=
+      .step PUnit (PMF.pure (PUnit.unit, PUnit.unit)) fun _ _ => .done (PMF.pure false)
+    let check : AllMsgs [r] → AllChals [r] → Bool → Bool := fun _ _ _ => true
+    ∀ t cost,
+      (some t, cost) ∉ (treeExtractBounded 1 (rfl : [2].length = [r].length) P check).support := by
+  intro r P check t cost hMem
+  have hNe : ((treeExtractBounded 1 (rfl : [2].length = [r].length) P check).map
+      fun x => x.1.isSome) true ≠ 0 :=
+    (PMF.mem_support_iff _ _).mp ((PMF.mem_support_map_iff _ _ _).mpr ⟨(some t, cost), hMem, rfl⟩)
+  rw [treeExtractBounded_prob_eq, PMF.toOuterMeasure_apply] at hNe
+  let S : Set (Option (TranscriptTree Bool [r] [2]) × ℕ) :=
+    {out | out.1.isSome = true ∧ out.2 ≤ 1}
+  refine hNe (tsum_eq_zero_iff.mpr fun ⟨ot, c⟩ => ?_)
+  cases ot with
+  | none =>
+    exact Set.indicator_of_notMem (s := S) (fun h => by cases h.1) _
+  | some t' =>
+    by_cases hc : c ≤ 1
+    · rw [Set.indicator_of_mem (s := S) ⟨rfl, hc⟩]
+      refine (PMF.apply_eq_zero_iff _ _).mpr fun hSup => ?_
+      have hM : (true, c) ∈ ((treeExtract (rfl : [2].length = [r].length) P check).map
+          fun x => (x.1.isSome, x.2)).support :=
+        (PMF.mem_support_map_iff _ _ _).mpr ⟨(some t', c), hSup, rfl⟩
+      rw [treeExtract_round_map_eq_detExtract (rfl : [].length = [].length)] at hM
+      obtain ⟨_, _, hM1⟩ := (PMF.mem_support_bind_iff _ _ _).mp hM
+      obtain ⟨ω, hω, hM2⟩ := (PMF.mem_support_bind_iff _ _ _).mp hM1
+      obtain ⟨π, _, hDet⟩ := (PMF.mem_support_map_iff _ _ _).mp hM2
+      have hω1 : ∀ x : Fin 32, ω x = (true, ⟨1, by decide⟩) := fun x => by
+        have hx := (Probability.PMF.mem_support_pi_iff _ _).mp hω x
+        simp only [treeExtract_done, PMF.pure_map, check, ↓reduceIte] at hx
+        rw [PMF.mem_support_pure_iff] at hx
+        exact hx
+      have hDetGe : 2 ≤ (detExtract 2 ω π).2 := by
+        simp only [detExtract, hω1, ↓reduceIte]
+        have hTl : (List.ofFn π).tail ≠ [] := by
+          intro hNil
+          have hL := congrArg List.length hNil
+          simp only [List.length_tail, List.length_ofFn, List.length_nil, r, Fintype.card_fin] at hL
+          omega
+        cases hCons : (List.ofFn π).tail with
+        | nil => exact absurd hCons hTl
+        | cons c1 cs' => simp only [detScan, hω1, ↓reduceIte]; omega
+      have hEq2 : (detExtract 2 ω π).2 = c := congrArg Prod.snd hDet
+      omega
+    · exact Set.indicator_of_notMem (s := S) (fun h => hc h.2) _
 
 end Cslib.Crypto.Protocols.TreeSpecialSound

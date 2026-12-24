@@ -69,22 +69,26 @@ open scoped BigOperators ENNReal
 
 /-- Memoizing adapter on top of raw distinct `OracleComp` queries: cached queries reuse their
 stored answer without issuing a raw query; unseen queries issue one raw `OracleComp.query q` and
-append chronologically to `cache`. -/
+prepend `(q, h)` in `O(1)` onto the reverse-chronological `cache`. -/
 @[expose] def dedupRoStep {Query H : Type} [DecidableEq Query] (q : Query) :
     StateT (List (Query × H)) (OracleComp (fun _ : Query => H)) H := fun cache =>
   match cache.lookup q with
   | some h => pure (h, cache)
   | none => do
     let h ← OracleComp.query q
-    return (h, cache ++ [(q, h)])
+    return (h, (q, h) :: cache)
 
-/-- Find the 0-based position and cached value of `q` in an association list `cache`. -/
-@[expose] def findCachePos? {Query H : Type} [DecidableEq Query] (q : Query) :
-    List (Query × H) → Option (ℕ × H)
+/-- Tail-recursive accumulator helper for `findCachePos?`. -/
+@[expose] def findCachePos?.go {Query H : Type} [DecidableEq Query] (q : Query)
+    (idx : ℕ) : List (Query × H) → Option (ℕ × H)
   | [] => none
   | (q', h') :: rest =>
-    if q' = q then some (0, h')
-    else (findCachePos? q rest).map fun (i, h) => (i + 1, h)
+    if q' = q then some (idx, h') else findCachePos?.go q (idx + 1) rest
+
+/-- Find the 0-based position and cached value of `q` in an association list `cache`. -/
+@[expose] def findCachePos? {Query H : Type} [DecidableEq Query] (q : Query)
+    (cache : List (Query × H)) : Option (ℕ × H) :=
+  findCachePos?.go q 0 cache
 
 /-- Wrap a `Q`-query adversary `A` and verifier query selector `verQ` into a deduplicated
 `(Q + 1)`-bounded `Option ℕ × β` program naming the chronological index of `verQ s b`. Even
@@ -93,13 +97,13 @@ supplies a valid `j < Q + 1` slot. -/
 @[expose] def romConsistentWrap {Query H S β : Type} [DecidableEq Query]
     (A : S → OracleComp (fun _ : Query => H) β) (verQ : S → β → Query) (s : S) :
     OracleComp (fun _ : Query => H) (Option ℕ × β) := do
-  let (b, cache) ← (OracleComp.interpret dedupRoStep (A s)).run []
+  let (b, revCache) ← (OracleComp.interpret dedupRoStep (A s)).run []
   let qv := verQ s b
-  match findCachePos? qv cache with
-  | some (idx, _) => return (some idx, b)
+  match findCachePos? qv revCache with
+  | some (revIdx, _) => return (some (revCache.length - 1 - revIdx), b)
   | none =>
     let _ ← OracleComp.query qv
-    return (some cache.length, b)
+    return (some revCache.length, b)
 
 /-- Acceptance probability of `(A s, verQ s)` evaluated against the genuine consistent lazy random
 oracle `Cslib.RandomOracle.answer (fun _ => PMF.uniformOfFintype H)`. -/
@@ -138,11 +142,12 @@ private theorem dedup_run_costBounded {Query H β : Type} [DecidableEq Query]
 
 private theorem dedup_then_lookup_costBounded {Query H β γ : Type} [DecidableEq Query]
     {P : OracleComp (fun _ : Query => H) β} {Q : ℕ} (hP : P.IsQueryBounded Q)
-    (qOf : β → Query) (onSome : ℕ → H → β → γ) (onNone : List (Query × H) → β → H → γ) :
+    (qOf : β → Query) (onSome : List (Query × H) → ℕ → H → β → γ)
+    (onNone : List (Query × H) → β → H → γ) :
     (do
       let (b, cache) ← (OracleComp.interpret dedupRoStep P).run []
       match findCachePos? (qOf b) cache with
-      | some (idx, h) => return onSome idx h b
+      | some (idx, h) => return onSome cache idx h b
       | none =>
         let h ← OracleComp.query (qOf b)
         return onNone cache b h).IsQueryBounded (Q + 1) := by
@@ -161,51 +166,51 @@ theorem isQueryBounded_romConsistentWrap {Query H S β : Type} [DecidableEq Quer
     {A : S → OracleComp (fun _ : Query => H) β} {Q : ℕ}
     (hA : ∀ s, (A s).IsQueryBounded Q) (verQ : S → β → Query) (s : S) :
     (romConsistentWrap A verQ s).IsQueryBounded (Q + 1) :=
-  dedup_then_lookup_costBounded (hA s) (verQ s) (fun idx _ b => (some idx, b))
-    (fun cache b _ => (some cache.length, b))
+  dedup_then_lookup_costBounded (hA s) (verQ s) (fun cache revIdx _ b =>
+    (some (cache.length - 1 - revIdx), b)) (fun cache b _ => (some cache.length, b))
 
-private theorem findCachePos?_iff_lookup {Query H : Type} [DecidableEq Query] (q : Query) :
-    ∀ (cache : List (Query × H)),
-      (findCachePos? q cache = none ↔ cache.lookup q = none) ∧
-      ∀ idx h, findCachePos? q cache = some (idx, h) →
-        idx < cache.length ∧ cache[idx]? = some (q, h) ∧ cache.lookup q = some h
-  | [] =>
+private theorem findCachePosAux_iff_lookup {Query H : Type} [DecidableEq Query] (q : Query) :
+    ∀ (base : ℕ) (cache : List (Query × H)),
+      (findCachePos?.go q base cache = none ↔ cache.lookup q = none) ∧
+      ∀ idx h, findCachePos?.go q base cache = some (idx, h) →
+        base ≤ idx ∧ idx - base < cache.length ∧
+          cache[idx - base]? = some (q, h) ∧ cache.lookup q = some h
+  | _, [] =>
     ⟨⟨fun _ => rfl, fun _ => rfl⟩,
-      fun _ _ h => by simp only [findCachePos?, reduceCtorEq] at h⟩
-  | (q', h') :: rest => by
-    have ih := findCachePos?_iff_lookup q rest
+      fun _ _ h => by simp only [findCachePos?.go, reduceCtorEq] at h⟩
+  | base, (q', h') :: rest => by
+    have ih := findCachePosAux_iff_lookup q (base + 1) rest
     by_cases hEq : q' = q
     · subst hEq
-      refine ⟨⟨fun h => by simp only [findCachePos?, ↓reduceIte, reduceCtorEq] at h,
+      refine ⟨⟨fun h => by simp only [findCachePos?.go, ↓reduceIte, reduceCtorEq] at h,
         fun h => by simp only [List.lookup_cons, beq_self_eq_true, reduceCtorEq] at h⟩,
         fun idx h hSome => ?_⟩
-      simp only [findCachePos?, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hSome
+      simp only [findCachePos?.go, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hSome
       obtain ⟨rfl, rfl⟩ := hSome
-      exact ⟨Nat.zero_lt_succ _, rfl, by simp only [List.lookup_cons, beq_self_eq_true]⟩
+      exact ⟨le_rfl, by simp only [Nat.sub_self, List.length_cons, Nat.zero_lt_succ],
+        by simp only [Nat.sub_self, List.getElem?_cons_zero],
+        by simp only [List.lookup_cons, beq_self_eq_true]⟩
     · have hNe : (q == q') = false := beq_false_of_ne (Ne.symm hEq)
       refine ⟨?_, fun idx h hSome => ?_⟩
-      · simp only [findCachePos?, hEq, ↓reduceIte, Option.map_eq_none_iff, List.lookup_cons, hNe]
+      · simp only [findCachePos?.go, hEq, ↓reduceIte, List.lookup_cons, hNe]
         exact ih.1
-      · simp only [findCachePos?, hEq, ↓reduceIte, Option.map_eq_some_iff] at hSome
-        obtain ⟨⟨i, h''⟩, hm, hPair⟩ := hSome
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj hPair
-        obtain ⟨hLt, hGet, hLk⟩ := ih.2 i h'' hm
-        exact ⟨Nat.succ_lt_succ hLt, hGet, by simp only [List.lookup_cons, hNe, hLk]⟩
+      · simp only [findCachePos?.go, hEq, ↓reduceIte] at hSome
+        obtain ⟨hLe, hLt, hGet, hLk⟩ := ih.2 idx h hSome
+        have hSub : idx - base = (idx - (base + 1)) + 1 := by omega
+        refine ⟨by omega, by simp only [List.length_cons]; omega, ?_,
+          by simp only [List.lookup_cons, hNe, hLk]⟩
+        rw [hSub, List.getElem?_cons_succ]
+        exact hGet
 
-private theorem ofList_append_singleton_of_lookup_none {Query H : Type} [DecidableEq Query]
-    (cache : List (Query × H)) (q : Query) (h : H) (hNone : cache.lookup q = none) :
-    RandomOracle.ofList (cache ++ [(q, h)]) =
-      Function.update (RandomOracle.ofList cache) q (some h) := by
-  funext q'
-  simp only [RandomOracle.ofList, List.lookup_append]
-  by_cases hqq : q' = q
-  · subst hqq
-    simp only [hNone, Option.none_or, List.lookup_cons, beq_self_eq_true, Function.update_self]
-  · rw [Function.update_of_ne hqq]
-    dsimp only [RandomOracle.ofList]
-    cases cache.lookup q' with
-    | some v => rfl
-    | none => simp only [Option.none_or, List.lookup_cons, beq_false_of_ne hqq, List.lookup_nil]
+private theorem findCachePos?_iff_lookup {Query H : Type} [DecidableEq Query] (q : Query)
+    (cache : List (Query × H)) :
+    (findCachePos? q cache = none ↔ cache.lookup q = none) ∧
+    ∀ idx h, findCachePos? q cache = some (idx, h) →
+      idx < cache.length ∧ cache[idx]? = some (q, h) ∧ cache.lookup q = some h := by
+  obtain ⟨hNone, hSome⟩ := findCachePosAux_iff_lookup q 0 cache
+  exact ⟨hNone, fun idx h hs => by
+    obtain ⟨_, hLt, hGet, hLk⟩ := hSome idx h hs
+    exact ⟨by simpa only [Nat.sub_zero] using hLt, by simpa only [Nat.sub_zero] using hGet, hLk⟩⟩
 
 private theorem interpret_dedup_eq_answer {Query H α : Type} [DecidableEq Query]
     [Fintype H] [Nonempty H] (P : OracleComp (fun _ : Query => H) α)
@@ -242,8 +247,8 @@ private theorem interpret_dedup_eq_answer {Query H α : Type} [DecidableEq Query
         OracleComp.interpret_query, Probability.PMF.monad_bind_eq_bind,
         PMF.map_bind, RandomOracle.answer, RandomOracle.ofList, PMF.bind_map, Function.comp_def]
       refine congrArg (PMF.bind _) (funext fun h => ?_)
-      have hUpd := ofList_append_singleton_of_lookup_none cache q h hl
-      simpa only [hUpd] using ih h (cache ++ [(q, h)])
+      have hUpd := RandomOracle.ofList_cons cache q h
+      simpa only [hUpd] using ih h ((q, h) :: cache)
 
 private theorem runWithAnswers_dedup_inv {Query H α : Type} [DecidableEq Query] (default : H)
     (P : OracleComp (fun _ : Query => H) α) :
@@ -251,7 +256,7 @@ private theorem runWithAnswers_dedup_inv {Query H α : Type} [DecidableEq Query]
       let res := OracleComp.runWithAnswers default ((OracleComp.interpret dedupRoStep P).run cache)
         answers
       ∃ ext : List (Query × H),
-        res.1.2 = cache ++ ext ∧
+        res.1.2 = ext.reverse ++ cache ∧
         ext.map Prod.fst = res.2 ∧
         ∀ (i : ℕ) (hi : i < ext.length) (hq : i < res.2.length),
           ext[i]'hi = (res.2[i]'hq, answers.getD i default) := by
@@ -260,8 +265,9 @@ private theorem runWithAnswers_dedup_inv {Query H α : Type} [DecidableEq Query]
     intro answers cache
     refine ⟨[], ?_, rfl, fun i hi _ => absurd hi (Nat.not_lt_zero i)⟩
     change (OracleComp.runWithAnswers default
-      ((OracleComp.interpret dedupRoStep (pure a)).run cache) answers).1.2 = cache ++ []
-    simp only [OracleComp.run_interpret_pure, OracleComp.runWithAnswers_pure, List.append_nil]
+      ((OracleComp.interpret dedupRoStep (pure a)).run cache) answers).1.2 = [].reverse ++ cache
+    simp only [OracleComp.run_interpret_pure, OracleComp.runWithAnswers_pure, List.reverse_nil,
+      List.nil_append]
   | liftBind q cont ih =>
     intro answers cache
     have hStep : (OracleComp.interpret dedupRoStep (PFunctor.FreeM.liftBind q cont)).run cache =
@@ -278,9 +284,9 @@ private theorem runWithAnswers_dedup_inv {Query H α : Type} [DecidableEq Query]
       dsimp only
       rw [hStep, OracleComp.runWithAnswers_query_bind]
       obtain ⟨ext', hC', hM', hE'⟩ :=
-        ih (answers.headD default) answers.tail (cache ++ [(q, answers.headD default)])
+        ih (answers.headD default) answers.tail ((q, answers.headD default) :: cache)
       refine ⟨(q, answers.headD default) :: ext',
-        by rw [hC', List.append_assoc, List.singleton_append],
+        by rw [hC', List.reverse_cons, List.append_assoc, List.singleton_append],
         by simpa only [List.map_cons] using congrArg (q :: ·) hM', fun i hi hq => ?_⟩
       cases i with
       | zero =>
@@ -289,7 +295,7 @@ private theorem runWithAnswers_dedup_inv {Query H α : Type} [DecidableEq Query]
       | succ k =>
         have hk : k < ext'.length := Nat.lt_of_succ_lt_succ hi
         have hkq : k < (OracleComp.runWithAnswers default ((OracleComp.interpret dedupRoStep
-            (cont (answers.headD default))).run (cache ++ [(q, answers.headD default)]))
+            (cont (answers.headD default))).run ((q, answers.headD default) :: cache))
             answers.tail).2.length := Nat.lt_of_succ_lt_succ hq
         simp only [List.getElem_cons_succ, hE' k hk hkq]
         cases answers <;> rfl
@@ -414,9 +420,9 @@ private theorem romRunTrace_consistentWrap_eq {Query H S β : Type} [DecidableEq
     (hrA : OracleComp.runWithAnswers default
       ((OracleComp.interpret dedupRoStep (A s)).run []) (List.ofFn ans) = ((b, cache), qs)) :
     match findCachePos? (verQ s b) cache with
-    | some (idx, hv) =>
+    | some (revIdx, hv) =>
       romRunTrace default (romConsistentWrap A verQ) s ans =
-        { namedIdx := some idx, output := b, queries := qs } ∧
+        { namedIdx := some (cache.length - 1 - revIdx), output := b, queries := qs } ∧
       (OracleComp.runWithAnswers default (romConsistentValProg A verQ s) (List.ofFn ans)).1 =
         (b, hv)
     | none =>
@@ -457,20 +463,26 @@ private theorem romConsistentWrap_namedAccept_some {Query H S β : Type} [Decida
     {qs : List Query}
     (hrA : OracleComp.runWithAnswers default
       ((OracleComp.interpret dedupRoStep (A s)).run []) (List.ofFn ans) = ((b, cache), qs))
-    (hQLe : qs.length ≤ Q) (hCache : cache = ext) (hMapFst : ext.map Prod.fst = qs)
+    (hQLe : qs.length ≤ Q) (hCache : cache = ext.reverse) (hMapFst : ext.map Prod.fst = qs)
     (hExt : ∀ (i : ℕ) (hi : i < ext.length) (hq : i < qs.length),
       ext[i]'hi = (qs[i]'hq, (List.ofFn ans).getD i default))
-    {idx : ℕ} {hv : H} (hf : findCachePos? (verQ s b) cache = some (idx, hv)) :
+    {revIdx : ℕ} {hv : H} (hf : findCachePos? (verQ s b) cache = some (revIdx, hv)) :
     (namedAccept default (Q + 1) (romConsistentWrap A verQ) accept s ans).isSome =
       (let p := (OracleComp.runWithAnswers default (romConsistentValProg A verQ s)
         (List.ofFn ans)).1
       accept s (verQ s p.1) p.2 p.1) := by
   have hLenExt : ext.length = qs.length := by rw [← hMapFst, List.length_map]
-  have ⟨hLt, hGet, _⟩ := (findCachePos?_iff_lookup (verQ s b) cache).2 idx hv hf
-  have hIdxLt : idx < ext.length := hCache ▸ hLt
+  have hLenCache : cache.length = ext.length := by rw [hCache, List.length_reverse]
+  have ⟨hLt, hGet, _⟩ := (findCachePos?_iff_lookup (verQ s b) cache).2 revIdx hv hf
+  let idx := cache.length - 1 - revIdx
+  have hRevLt : revIdx < ext.reverse.length := hCache ▸ hLt
+  have hIdxLt : idx < ext.length := by omega
   have hExtIdx := hExt idx hIdxLt (hLenExt ▸ hIdxLt)
-  have hPair : ext[idx]'hIdxLt = (verQ s b, hv) :=
-    Option.some.inj ((List.getElem?_eq_getElem hIdxLt).symm.trans (hCache ▸ hGet))
+  have hRevPair : ext.reverse[revIdx]'hRevLt = (verQ s b, hv) :=
+    Option.some.inj ((List.getElem?_eq_getElem hRevLt).symm.trans (hCache ▸ hGet))
+  have hPair : ext[idx]'hIdxLt = (verQ s b, hv) := by
+    have hEq := List.getElem_reverse (l := ext) (i := revIdx) hRevLt
+    simpa only [idx, hLenCache, hRevPair] using hEq.symm
   rw [hPair] at hExtIdx
   obtain ⟨hqEq, hvEq⟩ := Prod.mk.inj hExtIdx
   have hvAns : hv = ans ⟨idx, by omega⟩ := by
@@ -495,13 +507,14 @@ private theorem romConsistentWrap_namedAccept_none {Query H S β : Type} [Decida
     {qs : List Query}
     (hrA : OracleComp.runWithAnswers default
       ((OracleComp.interpret dedupRoStep (A s)).run []) (List.ofFn ans) = ((b, cache), qs))
-    (hQLe : qs.length ≤ Q) (hCache : cache = ext) (hMapFst : ext.map Prod.fst = qs)
+    (hQLe : qs.length ≤ Q) (hCache : cache = ext.reverse) (hMapFst : ext.map Prod.fst = qs)
     (hf : findCachePos? (verQ s b) cache = none) :
     (namedAccept default (Q + 1) (romConsistentWrap A verQ) accept s ans).isSome =
       (let p := (OracleComp.runWithAnswers default (romConsistentValProg A verQ s)
         (List.ofFn ans)).1
       accept s (verQ s p.1) p.2 p.1) := by
-  have hPosEq : cache.length = qs.length := by rw [hCache, ← hMapFst, List.length_map]
+  have hPosEq : cache.length = qs.length := by
+    rw [hCache, List.length_reverse, ← hMapFst, List.length_map]
   have hL2 : cache.length < (qs ++ [verQ s b]).length := by
     rw [hPosEq, List.length_append, List.length_singleton]
     omega
@@ -543,7 +556,7 @@ private theorem romConsistentWrap_namedAccept_isSome_eq {Query H S β : Type} [D
     (dedup_run_costBounded (A s) [] (hA s)).length_runWithAnswers_le default (List.ofFn ans)
   obtain ⟨ext, hCache, hMapFst, hExt⟩ :=
     runWithAnswers_dedup_inv (Query := Query) default (A s) (List.ofFn ans) []
-  simp only [List.nil_append] at hCache
+  simp only [List.append_nil] at hCache
   cases hrA : OracleComp.runWithAnswers default
       ((OracleComp.interpret dedupRoStep (A s)).run []) (List.ofFn ans) with
   | mk resA qs =>
@@ -577,7 +590,7 @@ theorem romConsistentWrap_namedAcceptProb_eq {Query H S β : Type}
     congrArg (fun f => PMF.map f (PMF.uniformOfFintype (Fin (Q + 1) → H)))
       (funext fun ans => romConsistentWrap_namedAccept_isSome_eq hA verQ accept default s ans)
   have hB : (romConsistentValProg A verQ s).IsQueryBounded (Q + 1) :=
-    dedup_then_lookup_costBounded (hA s) (verQ s) (fun _ hv b => (b, hv)) (fun _ b hv => (b, hv))
+    dedup_then_lookup_costBounded (hA s) (verQ s) (fun _ _ hv b => (b, hv)) (fun _ b hv => (b, hv))
   have hU := OracleComp.interpret_uniform_eq default (romConsistentValProg A verQ s) hB
   have hComp : (fun ans : Fin (Q + 1) → H =>
         let p := (OracleComp.runWithAnswers default (romConsistentValProg A verQ s)
@@ -600,14 +613,15 @@ private theorem romConsistentWrap_namedAccept_verQ {Query H S β : Type} [Decida
   obtain ⟨hPos, _⟩ := OracleComp.validIndex_eq_some hIdx
   obtain ⟨ext, hCache, hMapFst, _⟩ :=
     runWithAnswers_dedup_inv (Query := Query) default (A s) (List.ofFn ans) []
-  simp only [List.nil_append] at hCache
+  simp only [List.append_nil] at hCache
   cases hrA : OracleComp.runWithAnswers default
       ((OracleComp.interpret dedupRoStep (A s)).run []) (List.ofFn ans) with
   | mk resA qs =>
     rcases resA with ⟨b, cache⟩
     rw [hrA] at hCache hMapFst
     dsimp only at hCache hMapFst
-    have hLen : cache.length = qs.length := by rw [hCache, ← hMapFst, List.length_map]
+    have hLenCache : cache.length = ext.length := by rw [hCache, List.length_reverse]
+    have hLen : cache.length = qs.length := by rw [hLenCache, ← hMapFst, List.length_map]
     have hQSome : (romRunTrace default (romConsistentWrap A verQ) s ans).queries[j.val]? =
         some q := by rw [List.getElem?_eq_getElem hlt, hQuery]
     have hTr := romRunTrace_consistentWrap_eq A verQ default Q s ans hrA
@@ -615,11 +629,19 @@ private theorem romConsistentWrap_namedAccept_verQ {Query H S β : Type} [Decida
     | some p =>
       rw [hf] at hTr
       rw [hTr.1] at hOut hPos hQSome
-      have hpIdx : p.1 = j.val := Option.some.inj hPos
-      have ⟨_, hGetC, _⟩ := (findCachePos?_iff_lookup (verQ s b) cache).2 p.1 p.2 hf
-      have hQGet : qs[p.1]? = some (verQ s b) := by
-        rw [← hMapFst, List.getElem?_map, ← hCache, hGetC, Option.map_some]
-      rw [hpIdx, hQSome, Option.some.injEq] at hQGet
+      have hpIdx : cache.length - 1 - p.1 = j.val := Option.some.inj hPos
+      have ⟨hLt, hGetC, _⟩ := (findCachePos?_iff_lookup (verQ s b) cache).2 p.1 p.2 hf
+      have hRevLt : p.1 < ext.reverse.length := hCache ▸ hLt
+      have hIdxLt : j.val < ext.length := by omega
+      have hRevPair : ext.reverse[p.1]'hRevLt = (verQ s b, p.2) :=
+        Option.some.inj ((List.getElem?_eq_getElem hRevLt).symm.trans (hCache ▸ hGetC))
+      have hExtPair : ext[j.val]'hIdxLt = (verQ s b, p.2) := by
+        have hEq := List.getElem_reverse (l := ext) (i := p.1) hRevLt
+        simpa only [← hLenCache, hpIdx, hRevPair] using hEq.symm
+      have hQGet : qs[j.val]? = some (verQ s b) := by
+        rw [← hMapFst, List.getElem?_map, List.getElem?_eq_getElem hIdxLt, hExtPair,
+          Option.map_some]
+      rw [hQSome, Option.some.injEq] at hQGet
       exact hOut ▸ hQGet.symm
     | none =>
       rw [hf] at hTr
@@ -710,5 +732,23 @@ private example :
   refine ⟨hProb, hExp.trans (by norm_num), ?_⟩
   exact (by norm_num : (1 / 3 : ℝ) ≤ 2 / 3 - ((0 + 1 : ℕ) : ℝ) * ((2 - 1 : ℕ) : ℝ) / (3 : ℕ)).trans
     hExt
+
+-- Concrete checks for tail-recursive `findCachePos?` (hit at index 0, hit at index 2, miss) and
+-- reverse-accumulating `dedupRoStep` / `romConsistentWrap` (deduplicated repeat query preserving
+-- chronological index `0`, plus unqueried `verQ` appending at slot `2`).
+private example :
+    findCachePos? (10 : ℕ) [(10, (1 : ℕ)), (20, 2), (30, 3)] = some (0, 1) ∧
+    findCachePos? (30 : ℕ) [(10, (1 : ℕ)), (20, 2), (30, 3)] = some (2, 3) ∧
+    findCachePos? (99 : ℕ) [(10, (1 : ℕ)), (20, 2), (30, 3)] = none ∧
+    let A : Unit → OracleComp (fun _ : ℕ => ℕ) ℕ := fun _ => do
+      let h0 ← OracleComp.query 10
+      let h1 ← OracleComp.query 20
+      let h2 ← OracleComp.query 10
+      return h0 + h1 + h2
+    OracleComp.runWithAnswers 0 (romConsistentWrap A (fun _ _ => 10) ()) [5, 7, 9] =
+      ((some 0, 17), [10, 20]) ∧
+    OracleComp.runWithAnswers 0 (romConsistentWrap A (fun _ _ => 30) ()) [5, 7, 9] =
+      ((some 2, 17), [10, 20, 30]) := by
+  decide
 
 end Cslib.Crypto.Protocols.TreeSpecialSound

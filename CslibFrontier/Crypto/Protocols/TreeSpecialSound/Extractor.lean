@@ -36,8 +36,9 @@ compatibility relation in a follow-up layer.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.InteractiveProver`, `.run`, `.runOnChals`,
   `Cslib.Crypto.Protocols.TreeSpecialSound.allChalsUniform`: stateful multi-round public-coin
   interactive prover, its execution law, fixed-challenge execution, and uniform challenge law.
-* `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtract`, `.maxExtractRuns`: recursive
-  without-replacement multi-round tree-finder and its hard leaf-call ceiling `∏ |Chal_i|`.
+* `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtract`, `.treeExtractBounded`, `.maxExtractRuns`:
+  recursive without-replacement multi-round tree-finder, its budget-bounded variant aborting once
+  `maxRuns` leaf calls are spent, and its hard leaf-call ceiling `∏ |Chal_i|`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.summary`, `.detScan`, `.detExtract`: deterministic
   presampled single-round summary model coupled to `treeExtract`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.TailPerm`: bijections `Fin |C| ≃ C` conditioned on a
@@ -53,6 +54,9 @@ compatibility relation in a follow-up layer.
   satisfies `AllAccept`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtract_cost_le`: every outcome in `support`
   makes at most `maxExtractRuns rs` base-leaf prover invocations.
+* `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtractBounded_cost_le`,
+  `.treeExtractBounded_sound`, `.treeExtractBounded_prob_eq`: hard `out.2 ≤ maxRuns` support
+  ceiling, soundness, and exact success-probability coupling to untruncated `treeExtract`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtract_round_map_eq_detExtract`: exact single-round
   presampling coupling between `treeExtract` (projected via `(isSome, cost)`) and `detExtract`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.scanChallenges_mem_cs`,
@@ -585,6 +589,554 @@ theorem treeExtract_cost_le {Resp : Type} :
           rw [Nat.add_sub_cancel' hNpos]
         _ = maxExtractRuns (hd :: tl) := by
           simp only [maxExtractRuns, List.map_cons, List.prod_cons]
+
+/-! ## 2b. Budget-Bounded Tree-Finder (`treeExtractBounded`) -/
+
+/-- Budget-bounded version of `scanChallenges`: when `haltZero = true` and remaining leaf budget
+`rem` reaches `0` with `need ≥ 1` remaining, aborts immediately with `(none, cost)`. -/
+private noncomputable def scanChallengesBounded {C : Type} {α : Type*}
+    (haltZero : Bool) (total : ℕ) (sub : ℕ → C → PMF (Option α × ℕ)) :
+    (need : ℕ) → (cs : List C) → (acc : List (C × α)) → (cost rem : ℕ) →
+    (acc.length + need = total) → (acc.map Prod.fst).Nodup → cs.Nodup →
+    (∀ x ∈ cs, x ∉ acc.map Prod.fst) →
+    PMF (Option { l : List (C × α) // l.length = total ∧ (l.map Prod.fst).Nodup } × ℕ)
+  | 0, _, acc, cost, _, hLen, hNodup, _, _ =>
+    PMF.pure (some ⟨acc, by simpa only [Nat.add_zero] using hLen, hNodup⟩, cost)
+  | _ + 1, [], _, cost, _, _, _, _, _ =>
+    PMF.pure (none, cost)
+  | need' + 1, c :: cs', acc, cost, rem, hLen, hNodup, hCsNodup, hDisj =>
+    if haltZero ∧ rem = 0 then
+      PMF.pure (none, cost)
+    else do
+      let (r, dc) ← sub rem c
+      have hCs' : cs'.Nodup := (List.nodup_cons.mp hCsNodup).2
+      have hcNot : c ∉ cs' := (List.nodup_cons.mp hCsNodup).1
+      have hDisjKeep : ∀ x ∈ cs', x ∉ acc.map Prod.fst :=
+        fun x hx => hDisj x (List.mem_cons_of_mem c hx)
+      match r with
+      | none =>
+        scanChallengesBounded haltZero total sub (need' + 1) cs' acc (cost + dc) (rem - dc)
+          hLen hNodup hCs' hDisjKeep
+      | some t =>
+        let acc' := (c, t) :: acc
+        have hLen' : acc'.length + need' = total := by
+          simp only [acc', List.length_cons]
+          omega
+        have hNodup' : (acc'.map Prod.fst).Nodup := by
+          simp only [acc', List.map_cons, List.nodup_cons]
+          exact ⟨hDisj c List.mem_cons_self, hNodup⟩
+        have hDisj' : ∀ x ∈ cs', x ∉ acc'.map Prod.fst := by
+          intro x hx hmem
+          simp only [acc', List.map_cons, List.mem_cons] at hmem
+          rcases hmem with rfl | hmem'
+          · exact hcNot hx
+          · exact hDisjKeep x hx hmem'
+        scanChallengesBounded haltZero total sub need' cs' acc' (cost + dc) (rem - dc)
+          hLen' hNodup' hCs' hDisj'
+
+/-- Budget-bounded without-replacement tree-finder over `InteractiveProver`: enforces a hard
+leaf-call ceiling `maxRuns`, aborting with `none` once the remaining leaf budget is exhausted. -/
+noncomputable def treeExtractBounded {Resp : Type} (maxRuns : ℕ) :
+    {rs : List RoundSpec} → {ks : List ℕ} → ks.length = rs.length →
+    InteractiveProver Resp rs →
+    (AllMsgs rs → AllChals rs → Resp → Bool) →
+    PMF (Option (TranscriptTree Resp rs ks) × ℕ)
+  | [], [], _, .done resp, check =>
+    if maxRuns = 0 then PMF.pure (none, 0)
+    else resp.map fun r =>
+      if check PUnit.unit PUnit.unit r then (some (.leaf r), 1) else (none, 1)
+  | hd :: _, 0 :: _, _, .step _ first _, _ =>
+    first.map fun p =>
+      (some (.node p.1 Fin.elim0 (fun i => i.elim0) (fun i => i.elim0)), 0)
+  | hd :: tl, (k' + 1) :: rest, hLen, .step _ first next, check =>
+    first.bind fun p =>
+      let N := Fintype.card hd.Chal
+      (@PMF.uniformOfFintype (Fin N ≃ hd.Chal) _ ⟨(Fintype.equivFin hd.Chal).symm⟩).bind fun π =>
+        let c0 := π ⟨0, Fintype.card_pos⟩
+        let sub : ℕ → hd.Chal → PMF (Option (TranscriptTree Resp tl rest) × ℕ) := fun b c =>
+          treeExtractBounded b (Nat.succ.inj hLen) (next p.2 c)
+            fun ms cs r => check (p.1, ms) (c, cs) r
+        (sub maxRuns c0).bind fun r0 =>
+          match r0.1 with
+          | none => PMF.pure (none, r0.2)
+          | some t0 =>
+            let tail := (List.ofFn π).tail
+            have hOfFn : (List.ofFn π).Nodup := List.nodup_ofFn.mpr π.injective
+            have hConsNodup : (c0 :: tail).Nodup := (list_ofFn_eq_cons_tail π) ▸ hOfFn
+            have hTailNodup : tail.Nodup := (List.nodup_cons.mp hConsNodup).2
+            have hDisj : ∀ x ∈ tail, x ∉ ([c0] : List hd.Chal) := by
+              intro x hx hmem
+              rw [List.mem_singleton] at hmem
+              subst hmem
+              exact (List.nodup_cons.mp hConsNodup).1 hx
+            (scanChallengesBounded (decide (rest.prod ≠ 0)) (k' + 1) sub k' tail [(c0, t0)]
+              r0.2 (maxRuns - r0.2)
+              (by simp only [List.length_singleton]; omega)
+              (by simp only [List.map_cons, List.map_nil, List.nodup_singleton])
+              hTailNodup hDisj).bind fun accRes =>
+                PMF.pure (accRes.1.map fun acc => mkNodeFromList p.1 acc, accRes.2)
+
+private theorem le_scanChallengesBounded_cost {C : Type} {α : Type*} {haltZero : Bool} {total : ℕ}
+    {sub : ℕ → C → PMF (Option α × ℕ)} :
+    ∀ {need : ℕ} {cs : List C} {acc : List (C × α)} {cost rem : ℕ}
+      {hLen : acc.length + need = total} {hNodup : (acc.map Prod.fst).Nodup}
+      {hCsNodup : cs.Nodup} {hDisj : ∀ x ∈ cs, x ∉ acc.map Prod.fst}
+      {out : Option { l : List (C × α) // l.length = total ∧ (l.map Prod.fst).Nodup } × ℕ},
+      out ∈ (scanChallengesBounded haltZero total sub need cs acc cost rem
+        hLen hNodup hCsNodup hDisj).support →
+      cost ≤ out.2
+  | 0, _, _, cost, _, _, _, _, _, _, h => by
+    simp only [scanChallengesBounded, PMF.mem_support_pure_iff] at h
+    exact h ▸ le_rfl
+  | _ + 1, [], _, cost, _, _, _, _, _, _, h => by
+    simp only [scanChallengesBounded, PMF.mem_support_pure_iff] at h
+    exact h ▸ le_rfl
+  | need' + 1, c :: cs', acc, cost, rem, hLen, hNodup, hCsNodup, hDisj, out, h => by
+    unfold scanChallengesBounded at h
+    split_ifs at h with hStop
+    · simp only [PMF.mem_support_pure_iff] at h
+      exact h ▸ le_rfl
+    · supp_cases h with ⟨⟨r, dc⟩, _, hNext⟩
+      cases r <;> exact le_trans (Nat.le_add_right cost dc) (le_scanChallengesBounded_cost hNext)
+
+private theorem scanChallengesBounded_cost_le {C : Type} {α : Type*} {haltZero : Bool} {total : ℕ}
+    {sub : ℕ → C → PMF (Option α × ℕ)} (hCap : ∀ b c r dc, (r, dc) ∈ (sub b c).support → dc ≤ b) :
+    ∀ {need : ℕ} {cs : List C} {acc : List (C × α)} {cost rem : ℕ}
+      {hLen : acc.length + need = total} {hNodup : (acc.map Prod.fst).Nodup}
+      {hCsNodup : cs.Nodup} {hDisj : ∀ x ∈ cs, x ∉ acc.map Prod.fst}
+      {out : Option { l : List (C × α) // l.length = total ∧ (l.map Prod.fst).Nodup } × ℕ},
+      out ∈ (scanChallengesBounded haltZero total sub need cs acc cost rem
+        hLen hNodup hCsNodup hDisj).support →
+      out.2 ≤ cost + rem
+  | 0, _, _, cost, rem, _, _, _, _, _, h => by
+    simp only [scanChallengesBounded, PMF.mem_support_pure_iff] at h
+    subst h
+    exact Nat.le_add_right cost rem
+  | _ + 1, [], _, cost, rem, _, _, _, _, _, h => by
+    simp only [scanChallengesBounded, PMF.mem_support_pure_iff] at h
+    subst h
+    exact Nat.le_add_right cost rem
+  | need' + 1, c :: cs', acc, cost, rem, hLen, hNodup, hCsNodup, hDisj, out, h => by
+    unfold scanChallengesBounded at h
+    split_ifs at h with hStop
+    · simp only [PMF.mem_support_pure_iff] at h
+      subst h
+      exact Nat.le_add_right cost rem
+    · supp_cases h with ⟨⟨r, dc⟩, hdc, hNext⟩
+      have hdcLe : dc ≤ rem := hCap rem c r dc hdc
+      have hRec : out.2 ≤ cost + dc + (rem - dc) := by
+        cases r <;> exact scanChallengesBounded_cost_le hCap hNext
+      omega
+
+/-- Hard worst-case leaf-call ceiling for `treeExtractBounded`: every outcome in `support` makes
+at most `maxRuns` base-leaf prover invocations. -/
+theorem treeExtractBounded_cost_le {Resp : Type} :
+    ∀ {maxRuns : ℕ} {rs : List RoundSpec} {ks : List ℕ} {hLen : ks.length = rs.length}
+      {P : InteractiveProver Resp rs} {check : AllMsgs rs → AllChals rs → Resp → Bool}
+      {out : Option (TranscriptTree Resp rs ks) × ℕ},
+      out ∈ (treeExtractBounded maxRuns hLen P check).support → out.2 ≤ maxRuns
+  | maxRuns, [], [], _, .done resp, check, out, hMem => by
+    unfold treeExtractBounded at hMem
+    split_ifs at hMem with h0
+    · simp only [PMF.mem_support_pure_iff] at hMem
+      subst hMem
+      exact Nat.zero_le _
+    · obtain ⟨r, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hMem
+      split_ifs <;> omega
+  | _, hd :: _, 0 :: _, _, .step _ first _, _, _, hMem => by
+    obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hMem
+    exact Nat.zero_le _
+  | maxRuns, hd :: tl, (k' + 1) :: rest, hLen, .step _ first next, check, out, hMem => by
+    unfold treeExtractBounded at hMem
+    supp_cases hMem with ⟨p, _, π, ⟨r0, dc0⟩, hdc0, hRest⟩
+    have hdc0Le : dc0 ≤ maxRuns := treeExtractBounded_cost_le hdc0
+    cases r0 with
+    | none =>
+      simp only [PMF.mem_support_pure_iff] at hRest
+      exact hRest ▸ hdc0Le
+    | some t0 =>
+      supp_cases hRest with ⟨⟨accOpt, cost⟩, hScan, hEq⟩
+      subst hEq
+      have hScanLe := scanChallengesBounded_cost_le
+        (fun _ _ _ _ h => treeExtractBounded_cost_le (rs := tl) h) hScan
+      omega
+
+private theorem le_scanChallenges_cost_of_some {C : Type} {α : Type*} {total : ℕ}
+    {sub : C → PMF (Option α × ℕ)} (hPos : ∀ c t dc, (some t, dc) ∈ (sub c).support → 1 ≤ dc) :
+    ∀ {need : ℕ} {cs : List C} {acc : List (C × α)} {cost : ℕ}
+      {hLen : acc.length + need = total} {hNodup : (acc.map Prod.fst).Nodup}
+      {hCsNodup : cs.Nodup} {hDisj : ∀ x ∈ cs, x ∉ acc.map Prod.fst}
+      {l : { l : List (C × α) // l.length = total ∧ (l.map Prod.fst).Nodup }} {costOut : ℕ},
+      (some l, costOut) ∈
+        (scanChallenges total sub need cs acc cost hLen hNodup hCsNodup hDisj).support →
+      cost + need ≤ costOut
+  | 0, _, _, cost, _, _, _, _, _, _, h => by
+    simp only [scanChallenges, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
+    omega
+  | _ + 1, [], _, _, _, _, _, _, _, _, h => by
+    simp only [scanChallenges, PMF.mem_support_pure_iff, Prod.mk.injEq, reduceCtorEq,
+      false_and] at h
+  | need' + 1, c :: cs', acc, cost, hLen, hNodup, hCsNodup, hDisj, l, costOut, h => by
+    unfold scanChallenges at h
+    supp_cases h with ⟨⟨r, dc⟩, hr, hNext⟩
+    cases r with
+    | none =>
+      have hRec := le_scanChallenges_cost_of_some hPos hNext
+      omega
+    | some t =>
+      have hDc := hPos c t dc hr
+      have hRec := le_scanChallenges_cost_of_some hPos hNext
+      omega
+
+private theorem le_treeExtract_cost_of_some {Resp : Type} :
+    ∀ {rs : List RoundSpec} {ks : List ℕ} {hLen : ks.length = rs.length}
+      {P : InteractiveProver Resp rs} {check : AllMsgs rs → AllChals rs → Resp → Bool}
+      {t : TranscriptTree Resp rs ks} {cost : ℕ},
+      ks.prod ≠ 0 →
+      (some t, cost) ∈ (treeExtract hLen P check).support → 1 ≤ cost
+  | [], [], _, .done resp, check, _, _, _, hMem => by
+    obtain ⟨r, _, hEq⟩ := (PMF.mem_support_map_iff _ _ _).mp hMem
+    split_ifs at hEq with hc
+    · rw [← (Prod.mk.inj hEq).2]
+    · cases (Prod.mk.inj hEq).1
+  | _ :: _, 0 :: _, _, .step _ _ _, _, _, _, hProd, _ =>
+    absurd (by simp only [List.prod_cons, zero_mul]) hProd
+  | hd :: tl, (k' + 1) :: rest, hLen, .step _ first next, check, t, cost, hProd, hMem => by
+    have hRestProd : rest.prod ≠ 0 := by
+      intro h0
+      exact hProd (by simp only [List.prod_cons, h0, mul_zero])
+    unfold treeExtract at hMem
+    supp_cases hMem with ⟨p, _, π, ⟨r0, dc0⟩, hdc0, hRest⟩
+    cases r0 with
+    | none =>
+      simp only [PMF.mem_support_pure_iff, Prod.mk.injEq, reduceCtorEq, false_and] at hRest
+    | some t0 =>
+      supp_cases hRest with ⟨⟨lOpt, costOut⟩, hScan, hEq⟩
+      have hDc0 : 1 ≤ dc0 := le_treeExtract_cost_of_some hRestProd hdc0
+      have hLe : dc0 ≤ costOut := le_scanChallenges_cost hScan
+      have hCost : cost = costOut := hEq.2
+      omega
+
+private theorem scanChallengesBounded_eq_of_haltZero_false {C : Type} {α : Type*} {total : ℕ}
+    {subB : ℕ → C → PMF (Option α × ℕ)} {subU : C → PMF (Option α × ℕ)}
+    (hEq : ∀ b c, subB b c = subU c) :
+    ∀ {need : ℕ} {cs : List C} {acc : List (C × α)} {cost rem : ℕ}
+      {hLen : acc.length + need = total} {hNodup : (acc.map Prod.fst).Nodup}
+      {hCsNodup : cs.Nodup} {hDisj : ∀ x ∈ cs, x ∉ acc.map Prod.fst},
+      scanChallengesBounded false total subB need cs acc cost rem hLen hNodup hCsNodup hDisj =
+        scanChallenges total subU need cs acc cost hLen hNodup hCsNodup hDisj
+  | 0, _, _, _, _, _, _, _, _ => by simp only [scanChallengesBounded, scanChallenges]
+  | _ + 1, [], _, _, _, _, _, _, _ => by simp only [scanChallengesBounded, scanChallenges]
+  | need' + 1, c :: cs', acc, cost, rem, hLen, hNodup, hCsNodup, hDisj => by
+    simp only [scanChallengesBounded, scanChallenges, Bool.false_eq_true, false_and, ↓reduceIte,
+      hEq rem c, Probability.PMF.monad_bind_eq_bind]
+    refine congrArg (PMF.bind (subU c)) (funext fun ⟨r, _⟩ => ?_)
+    cases r <;> exact scanChallengesBounded_eq_of_haltZero_false hEq
+
+private theorem treeExtractBounded_eq_of_prod_eq_zero {Resp : Type} :
+    ∀ {rs : List RoundSpec} {ks : List ℕ} (hLen : ks.length = rs.length)
+      (P : InteractiveProver Resp rs) (check : AllMsgs rs → AllChals rs → Resp → Bool),
+      ks.prod = 0 → ∀ b, treeExtractBounded b hLen P check = treeExtract hLen P check
+  | [], [], _, .done _, _, h0, _ => by simp only [List.prod_nil, one_ne_zero] at h0
+  | _ :: _, 0 :: _, _, .step _ _ _, _, _, _ => rfl
+  | hd :: tl, (k' + 1) :: rest, hLen, .step _ first next, check, h0, b => by
+    have hRest0 : rest.prod = 0 := by
+      simp only [List.prod_cons, mul_eq_zero, Nat.add_eq_zero_iff, one_ne_zero, and_false,
+        false_or] at h0
+      exact h0
+    unfold treeExtractBounded treeExtract
+    dsimp only
+    refine congrArg (PMF.bind first) (funext fun p => congrArg (PMF.bind _) (funext fun π => ?_))
+    rw [treeExtractBounded_eq_of_prod_eq_zero (Nat.succ.inj hLen) (next p.2 _) _ hRest0 b]
+    refine congrArg (PMF.bind _) (funext fun ⟨r0, dc0⟩ => ?_)
+    cases r0 with
+    | none => rfl
+    | some t0 =>
+      simp only [hRest0, ne_eq, not_true_eq_false, decide_false]
+      rw [scanChallengesBounded_eq_of_haltZero_false (fun b' c =>
+        treeExtractBounded_eq_of_prod_eq_zero (Nat.succ.inj hLen) (next p.2 c)
+          (fun ms cs r => check (p.1, ms) (c, cs) r) hRest0 b')]
+
+private theorem scanChallengesBounded_zero_some_eq_zero {C : Type} {α : Type*} {total : ℕ}
+    {subB : ℕ → C → PMF (Option α × ℕ)} {need' : ℕ} {cs : List C} {acc : List (C × α)} {cost : ℕ}
+    {hLen : acc.length + (need' + 1) = total} {hNodup : (acc.map Prod.fst).Nodup}
+    {hCsNodup : cs.Nodup} {hDisj : ∀ x ∈ cs, x ∉ acc.map Prod.fst}
+    (l : { l : List (C × α) // l.length = total ∧ (l.map Prod.fst).Nodup }) (costOut : ℕ) :
+    scanChallengesBounded true total subB (need' + 1) cs acc cost 0
+      hLen hNodup hCsNodup hDisj (some l, costOut) = 0 := by
+  cases cs <;>
+    simp only [scanChallengesBounded, and_self, ↓reduceIte, PMF.pure_apply, Prod.mk.injEq,
+      reduceCtorEq, false_and]
+
+private theorem scanChallengesBounded_apply_eq_zero {C : Type} {α : Type*} {total : ℕ}
+    {subU : C → PMF (Option α × ℕ)}
+    (hPos : ∀ c t dc, (some t, dc) ∈ (subU c).support → 1 ≤ dc)
+    {need' : ℕ} {c : C} {cs' : List C} {acc : List (C × α)} {cost : ℕ}
+    {hLen : acc.length + (need' + 1) = total} {hNodup : (acc.map Prod.fst).Nodup}
+    {hCsNodup : (c :: cs').Nodup} {hDisj : ∀ x ∈ c :: cs', x ∉ acc.map Prod.fst} :
+    (∀ l costOut, costOut ≤ cost →
+      PMF.pure (α := Option { l : List (C × α) // l.length = total ∧ (l.map Prod.fst).Nodup } × ℕ)
+          (none, cost) (some l, costOut) =
+        scanChallenges total subU (need' + 1) (c :: cs') acc cost hLen hNodup hCsNodup hDisj
+          (some l, costOut)) ∧
+    (∀ costOut, costOut < cost →
+      PMF.pure (α := Option { l : List (C × α) // l.length = total ∧ (l.map Prod.fst).Nodup } × ℕ)
+          (none, cost) (none, costOut) =
+        scanChallenges total subU (need' + 1) (c :: cs') acc cost hLen hNodup hCsNodup hDisj
+          (none, costOut)) := by
+  refine ⟨fun l costOut hLe => ?_, fun costOut hLt => ?_⟩
+  · have hR : scanChallenges total subU (need' + 1) (c :: cs') acc cost hLen hNodup hCsNodup hDisj
+        (some l, costOut) = 0 :=
+      (PMF.apply_eq_zero_iff _ _).mpr fun hSup => by
+        have hGe := le_scanChallenges_cost_of_some hPos hSup
+        omega
+    simp only [PMF.pure_apply, Prod.mk.injEq, reduceCtorEq, false_and, ↓reduceIte, hR]
+  · have hR : scanChallenges total subU (need' + 1) (c :: cs') acc cost hLen hNodup hCsNodup hDisj
+        (none, costOut) = 0 :=
+      (PMF.apply_eq_zero_iff _ _).mpr fun hSup => by
+        have hGe := le_scanChallenges_cost hSup
+        omega
+    simp only [PMF.pure_apply, Prod.mk.injEq, true_and, ne_of_lt hLt, ↓reduceIte, hR]
+
+private theorem scanChallengesBounded_apply_eq {C : Type} {α : Type*} {total : ℕ}
+    {subB : ℕ → C → PMF (Option α × ℕ)} {subU : C → PMF (Option α × ℕ)}
+    (hPos : ∀ c t dc, (some t, dc) ∈ (subU c).support → 1 ≤ dc)
+    (hSome : ∀ b c t dc, dc ≤ b → subB b c (some t, dc) = subU c (some t, dc))
+    (hNone : ∀ b c dc, dc < b → subB b c (none, dc) = subU c (none, dc)) :
+    ∀ {need : ℕ} {cs : List C} {acc : List (C × α)} {cost rem : ℕ}
+      {hLen : acc.length + need = total} {hNodup : (acc.map Prod.fst).Nodup}
+      {hCsNodup : cs.Nodup} {hDisj : ∀ x ∈ cs, x ∉ acc.map Prod.fst},
+      (∀ l costOut, costOut ≤ cost + rem →
+        scanChallengesBounded true total subB need cs acc cost rem hLen hNodup hCsNodup hDisj
+            (some l, costOut) =
+          scanChallenges total subU need cs acc cost hLen hNodup hCsNodup hDisj
+            (some l, costOut)) ∧
+      (∀ costOut, costOut < cost + rem →
+        scanChallengesBounded true total subB need cs acc cost rem hLen hNodup hCsNodup hDisj
+            (none, costOut) =
+          scanChallenges total subU need cs acc cost hLen hNodup hCsNodup hDisj (none, costOut))
+  | 0, _, _, _, _, _, _, _, _ =>
+    ⟨fun _ _ _ => by simp only [scanChallengesBounded, scanChallenges],
+     fun _ _ => by simp only [scanChallengesBounded, scanChallenges]⟩
+  | _ + 1, [], _, _, _, _, _, _, _ =>
+    ⟨fun _ _ _ => by simp only [scanChallengesBounded, scanChallenges],
+     fun _ _ => by simp only [scanChallengesBounded, scanChallenges]⟩
+  | need' + 1, c :: cs', acc, cost, 0, hLen, hNodup, hCsNodup, hDisj => by
+    simp only [scanChallengesBounded, and_self, ↓reduceIte, Nat.add_zero]
+    exact scanChallengesBounded_apply_eq_zero hPos
+  | need' + 1, c :: cs', acc, cost, rem' + 1, hLen, hNodup, hCsNodup, hDisj => by
+    simp only [scanChallengesBounded, scanChallenges, Nat.add_eq_zero_iff, one_ne_zero, and_false,
+      ↓reduceIte, Probability.PMF.monad_bind_eq_bind, PMF.bind_apply]
+    refine ⟨fun l costOut hLe => tsum_congr fun ⟨r, dc⟩ => ?_,
+      fun costOut hLt => tsum_congr fun ⟨r, dc⟩ => ?_⟩
+    · cases r with
+      | some t =>
+        dsimp only
+        by_cases hDc : dc ≤ rem' + 1
+        · rw [hSome (rem' + 1) c t dc hDc,
+            (scanChallengesBounded_apply_eq hPos hSome hNone).1 l costOut (by omega)]
+        · trans 0
+          · exact mul_eq_zero_of_right _ ((PMF.apply_eq_zero_iff _ _).mpr fun h => by
+              have := le_scanChallengesBounded_cost h; omega)
+          · exact (mul_eq_zero_of_right _ ((PMF.apply_eq_zero_iff _ _).mpr fun h => by
+              have := le_scanChallenges_cost h; omega)).symm
+      | none =>
+        dsimp only
+        by_cases hDc : dc < rem' + 1
+        · rw [hNone (rem' + 1) c dc hDc,
+            (scanChallengesBounded_apply_eq hPos hSome hNone).1 l costOut (by omega)]
+        · have hSub0 : rem' + 1 - dc = 0 := by omega
+          trans 0
+          · exact mul_eq_zero_of_right _
+              (hSub0 ▸ scanChallengesBounded_zero_some_eq_zero l costOut)
+          · exact (mul_eq_zero_of_right _ ((PMF.apply_eq_zero_iff _ _).mpr fun h => by
+              have := le_scanChallenges_cost_of_some hPos h; omega)).symm
+    · by_cases hDc : dc < rem' + 1
+      · cases r with
+        | some t =>
+          dsimp only
+          rw [hSome (rem' + 1) c t dc hDc.le,
+            (scanChallengesBounded_apply_eq hPos hSome hNone).2 costOut (by omega)]
+        | none =>
+          dsimp only
+          rw [hNone (rem' + 1) c dc hDc,
+            (scanChallengesBounded_apply_eq hPos hSome hNone).2 costOut (by omega)]
+      · cases r <;>
+        · dsimp only
+          trans 0
+          · exact mul_eq_zero_of_right _ ((PMF.apply_eq_zero_iff _ _).mpr fun h => by
+              have := le_scanChallengesBounded_cost h; omega)
+          · exact (mul_eq_zero_of_right _ ((PMF.apply_eq_zero_iff _ _).mpr fun h => by
+              have := le_scanChallenges_cost h; omega)).symm
+
+private theorem bind_mapOpt_apply_some_eq {α β : Type*} (f : α → β)
+    {p q : PMF (Option α × ℕ)} {b : ℕ}
+    (hSome : ∀ a cost, cost ≤ b → p (some a, cost) = q (some a, cost))
+    (y : β) {cost : ℕ} (hLe : cost ≤ b) :
+    (p.bind fun r => PMF.pure (r.1.map f, r.2)) (some y, cost) =
+      (q.bind fun r => PMF.pure (r.1.map f, r.2)) (some y, cost) := by
+  simp only [PMF.bind_apply]
+  refine tsum_congr fun ⟨o, c⟩ => ?_
+  cases o with
+  | none => simp only [Option.map_none, PMF.pure_apply, Prod.mk.injEq, reduceCtorEq, false_and,
+      ↓reduceIte, mul_zero]
+  | some a =>
+    by_cases hc : c = cost
+    · subst hc; rw [hSome a c hLe]
+    · simp only [Option.map_some, PMF.pure_apply, Prod.mk.injEq, Ne.symm hc, and_false,
+        ↓reduceIte, mul_zero]
+
+private theorem bind_mapOpt_apply_none_eq {α β : Type*} (f : α → β)
+    {p q : PMF (Option α × ℕ)} {b : ℕ}
+    (hNone : ∀ cost, cost < b → p (none, cost) = q (none, cost))
+    {cost : ℕ} (hLt : cost < b) :
+    (p.bind fun r => PMF.pure (r.1.map f, r.2)) (none, cost) =
+      (q.bind fun r => PMF.pure (r.1.map f, r.2)) (none, cost) := by
+  simp only [PMF.bind_apply]
+  refine tsum_congr fun ⟨o, c⟩ => ?_
+  cases o with
+  | some _ => simp only [Option.map_some, PMF.pure_apply, Prod.mk.injEq, reduceCtorEq, false_and,
+      ↓reduceIte, mul_zero]
+  | none =>
+    by_cases hc : c = cost
+    · subst hc
+      rw [hNone c hLt]
+    · simp only [Option.map_none, PMF.pure_apply, Prod.mk.injEq, true_and, Ne.symm hc,
+        ↓reduceIte, mul_zero]
+
+private theorem bind_mapOpt_apply_eq_zero {α β : Type*} (f : α → β)
+    {p : PMF (Option α × ℕ)} {lo : ℕ} (hLo : ∀ r ∈ p.support, lo ≤ r.2)
+    (out : Option β × ℕ) (hLt : out.2 < lo) :
+    (p.bind fun r => PMF.pure (r.1.map f, r.2)) out = 0 :=
+  (PMF.apply_eq_zero_iff _ _).mpr fun h => by
+    obtain ⟨⟨_, c'⟩, hs, hEq⟩ := (PMF.mem_support_bind_iff _ _ _).mp h
+    simp only [PMF.mem_support_pure_iff] at hEq
+    have := hLo _ hs
+    subst hEq
+    omega
+
+private theorem treeExtractBounded_apply_eq_aux {Resp : Type} :
+    ∀ {rs : List RoundSpec} {ks : List ℕ} (hLen : ks.length = rs.length)
+      (P : InteractiveProver Resp rs) (check : AllMsgs rs → AllChals rs → Resp → Bool),
+      ks.prod ≠ 0 → ∀ b : ℕ,
+        (∀ t cost, cost ≤ b →
+          treeExtractBounded b hLen P check (some t, cost) =
+            treeExtract hLen P check (some t, cost)) ∧
+        (∀ cost, cost < b →
+          treeExtractBounded b hLen P check (none, cost) = treeExtract hLen P check (none, cost))
+  | [], [], _, .done resp, check, _, 0 =>
+    ⟨fun t cost hLe => by
+      have h0 : treeExtract (rs := []) (ks := []) rfl (.done resp) check (some t, cost) = 0 :=
+        (PMF.apply_eq_zero_iff _ _).mpr fun h =>
+          Nat.not_lt_zero _ (lt_of_lt_of_le Nat.zero_lt_one
+            (le_trans (le_treeExtract_cost_of_some (by decide) h) hLe))
+      simp only [treeExtractBounded, ↓reduceIte, PMF.pure_apply, Prod.mk.injEq, reduceCtorEq,
+        false_and, h0],
+     fun _ hLt => absurd hLt (Nat.not_lt_zero _)⟩
+  | [], [], _, .done resp, check, _, _ + 1 =>
+    ⟨fun _ _ _ => by simp only [treeExtractBounded, treeExtract, Nat.add_eq_zero_iff, one_ne_zero,
+        and_false, ↓reduceIte],
+     fun _ _ => by simp only [treeExtractBounded, treeExtract, Nat.add_eq_zero_iff, one_ne_zero,
+        and_false, ↓reduceIte]⟩
+  | _ :: _, 0 :: _, _, .step _ _ _, _, hProd, _ =>
+    absurd (by simp only [List.prod_cons, zero_mul]) hProd
+  | hd :: tl, (k' + 1) :: rest, hLen, .step _ first next, check, hProd, b => by
+    have hRestProd : rest.prod ≠ 0 := fun h0 =>
+      hProd (by simp only [List.prod_cons, h0, mul_zero])
+    have ih (p : hd.Msg × _) (c : hd.Chal) (b' : ℕ) :=
+      treeExtractBounded_apply_eq_aux (Nat.succ.inj hLen) (next p.2 c)
+        (fun ms cs r => check (p.1, ms) (c, cs) r) hRestProd b'
+    unfold treeExtractBounded treeExtract
+    simp only [hRestProd, ne_eq, not_false_eq_true, decide_true, PMF.bind_apply]
+    refine ⟨fun t cost hLe => tsum_congr fun p => congrArg _ (tsum_congr fun π => congrArg _
+        (tsum_congr fun ⟨r0, dc0⟩ => ?_)),
+      fun cost hLt => tsum_congr fun p => congrArg _ (tsum_congr fun π => congrArg _
+        (tsum_congr fun ⟨r0, dc0⟩ => ?_))⟩
+    · cases r0 with
+      | none =>
+        simp only [PMF.pure_apply, Prod.mk.injEq, reduceCtorEq, false_and, ↓reduceIte, mul_zero]
+      | some t0 =>
+        by_cases hDc : dc0 ≤ b
+        · rw [(ih p _ b).1 t0 dc0 hDc]
+          refine congrArg _ (bind_mapOpt_apply_some_eq (mkNodeFromList p.1) (b := b)
+            (fun a c hc => (scanChallengesBounded_apply_eq
+              (fun _ _ _ h => le_treeExtract_cost_of_some hRestProd h)
+              (fun b' c t' dc h => (ih p c b').1 t' dc h)
+              (fun b' c dc h => (ih p c b').2 dc h)).1 a c (by omega)) t hLe)
+        · rw [bind_mapOpt_apply_eq_zero _ (fun _ h => le_scanChallengesBounded_cost h) _ (by omega),
+            bind_mapOpt_apply_eq_zero _ (fun _ h => le_scanChallenges_cost h) _ (by omega),
+            mul_zero, mul_zero]
+    · cases r0 with
+      | none =>
+        by_cases hEqC : cost = dc0
+        · subst hEqC
+          rw [(ih p _ b).2 cost hLt]
+        · simp only [PMF.pure_apply, Prod.mk.injEq, true_and, hEqC, ↓reduceIte, mul_zero]
+      | some t0 =>
+        by_cases hDc : dc0 ≤ b
+        · rw [(ih p _ b).1 t0 dc0 hDc]
+          refine congrArg _ (bind_mapOpt_apply_none_eq (mkNodeFromList p.1) (b := b)
+            (fun c hc => (scanChallengesBounded_apply_eq
+              (fun _ _ _ h => le_treeExtract_cost_of_some hRestProd h)
+              (fun b' c t' dc h => (ih p c b').1 t' dc h)
+              (fun b' c dc h => (ih p c b').2 dc h)).2 c (by omega)) hLt)
+        · rw [bind_mapOpt_apply_eq_zero _ (fun _ h => le_scanChallengesBounded_cost h) _ (by omega),
+            bind_mapOpt_apply_eq_zero _ (fun _ h => le_scanChallenges_cost h) _ (by omega),
+            mul_zero, mul_zero]
+
+private theorem treeExtractBounded_apply_some_eq {Resp : Type}
+    {rs : List RoundSpec} {ks : List ℕ} (hLen : ks.length = rs.length)
+    (P : InteractiveProver Resp rs) (check : AllMsgs rs → AllChals rs → Resp → Bool)
+    (maxRuns : ℕ) (t : TranscriptTree Resp rs ks) {cost : ℕ} (hCost : cost ≤ maxRuns) :
+    treeExtractBounded maxRuns hLen P check (some t, cost) =
+      treeExtract hLen P check (some t, cost) := by
+  by_cases hProd : ks.prod = 0
+  · exact congrFun (congrArg DFunLike.coe
+      (treeExtractBounded_eq_of_prod_eq_zero hLen P check hProd maxRuns)) _
+  · exact (treeExtractBounded_apply_eq_aux hLen P check hProd maxRuns).1 t cost hCost
+
+/-- **Soundness of `treeExtractBounded`**: every `TranscriptTree` returned in `support` satisfies
+`AllAccept check` along all root-to-leaf transcripts. -/
+theorem treeExtractBounded_sound {Resp : Type}
+    {rs : List RoundSpec} {ks : List ℕ} {hLen : ks.length = rs.length}
+    {P : InteractiveProver Resp rs} {check : AllMsgs rs → AllChals rs → Resp → Bool}
+    {maxRuns : ℕ} {t : TranscriptTree Resp rs ks} {cost : ℕ}
+    (hMem : (some t, cost) ∈ (treeExtractBounded maxRuns hLen P check).support) :
+    t.AllAccept check := by
+  have hLe : cost ≤ maxRuns := treeExtractBounded_cost_le hMem
+  have hUnb : (some t, cost) ∈ (treeExtract hLen P check).support := by
+    rw [PMF.mem_support_iff, ← treeExtractBounded_apply_some_eq hLen P check maxRuns t hLe]
+    exact (PMF.mem_support_iff _ _).mp hMem
+  exact treeExtract_sound hUnb
+
+/-- **Exact success-probability coupling**: `Pr[isSome]` of the budget-bounded extractor
+`treeExtractBounded maxRuns` equals the probability that untruncated `treeExtract` succeeds within
+at most `maxRuns` leaf prover calls. -/
+theorem treeExtractBounded_prob_eq {Resp : Type}
+    {rs : List RoundSpec} {ks : List ℕ} (hLen : ks.length = rs.length)
+    (P : InteractiveProver Resp rs)
+    (check : AllMsgs rs → AllChals rs → Resp → Bool) (maxRuns : ℕ) :
+    ((treeExtractBounded maxRuns hLen P check).map fun x => x.1.isSome) true =
+      (treeExtract hLen P check).toOuterMeasure
+        {out | out.1.isSome = true ∧ out.2 ≤ maxRuns} := by
+  rw [PMF.map_apply, PMF.toOuterMeasure_apply]
+  refine tsum_congr fun ⟨ot, cost⟩ => ?_
+  cases ot with
+  | none =>
+    have hNot : (none, cost) ∉ {out : Option (TranscriptTree Resp rs ks) × ℕ |
+        out.1.isSome = true ∧ out.2 ≤ maxRuns} := fun h => by cases h.1
+    simp only [Option.isSome_none, Bool.true_eq_false, ↓reduceIte, Set.indicator_of_notMem hNot]
+  | some t =>
+    by_cases hLe : cost ≤ maxRuns
+    · have hMem : (some t, cost) ∈ {out : Option (TranscriptTree Resp rs ks) × ℕ |
+          out.1.isSome = true ∧ out.2 ≤ maxRuns} := ⟨rfl, hLe⟩
+      simp only [Option.isSome_some, ↓reduceIte, Set.indicator_of_mem hMem]
+      exact treeExtractBounded_apply_some_eq hLen P check maxRuns t hLe
+    · have hNot : (some t, cost) ∉ {out : Option (TranscriptTree Resp rs ks) × ℕ |
+          out.1.isSome = true ∧ out.2 ≤ maxRuns} := fun h => hLe h.2
+      simp only [Option.isSome_some, ↓reduceIte, Set.indicator_of_notMem hNot]
+      exact ((treeExtractBounded maxRuns hLen P check).apply_eq_zero_iff _).mpr fun hSup =>
+        hLe (treeExtractBounded_cost_le hSup)
 
 /-! ## 3. Deterministic Presampled Challenge Model (`detScan`, `detExtract`) -/
 
