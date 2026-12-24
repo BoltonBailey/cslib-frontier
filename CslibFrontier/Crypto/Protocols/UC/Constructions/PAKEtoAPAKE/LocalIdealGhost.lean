@@ -880,7 +880,7 @@ theorem advantage_pakeToApakeStatic_dummy_le (saltLen outLen keyLen kcLen : ℕ 
       pakeToApakeLocalDummyError saltLen outLen kcLen qZ κ := by
   refine Crypto.Game.closeTo_iff_advantage_le.mp ?_
   change CloseTo
-    (exec (composeHetFamily (pakeToApakeLocalHybrid false saltLen)
+    (exec (composeHetFamily (pakeToApakeLocalHybrid false saltLen keyLen)
       (pakeToApakeSubProtocols outLen keyLen kcLen)) _ C Z κ z).eval
     (exec (selectFapake false keyLen).toProtocol _ C Z κ z).eval _
   rw [eval_exec_pakeToApakeLocal_eq_runWith false, eval_realLocal_eq_g0,

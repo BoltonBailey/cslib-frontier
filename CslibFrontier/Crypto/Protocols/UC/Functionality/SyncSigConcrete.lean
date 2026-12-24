@@ -360,7 +360,7 @@ private theorem syncSigMonitorInv_onBackdoor {n : ℕ} {M : Type} [DecidableEq M
       refine { hs with injected_valid := fun j _ hj => ?_ }
       rcases eq_or_ne j recipient with rfl | hjr
       · exact (List.mem_cons.mp (by simpa using hj)).elim
-          (fun h => by simpa [h] using hc.2) (fun hm => hs.injected_valid hm)
+          (fun h => by simpa [h] using hc.2.2) (fun hm => hs.injected_valid hm)
       · exact hs.injected_valid (by simpa [hjr] using hj)
     · dsimp only
       exact hs

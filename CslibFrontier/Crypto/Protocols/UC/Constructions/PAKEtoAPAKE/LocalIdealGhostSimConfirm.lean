@@ -42,9 +42,9 @@ open Cslib.Crypto.Protocols.UC.APAKE
 
 private theorem g2Relate_step_inl_noop {α : Type} {saltLen outLen keyLen kcLen : ℕ → ℕ}
     {κ : ℕ} {C : Finset (Fin 2)} {i : Fin 2} {x : APAKEInput} {g : GhostState}
-    (hinv : GhostInv C g) (hgood : g.saltBad = false)
+    (hinv : GhostInv C g) (hkl : GhostKeyLenInv keyLen κ g) (hgood : g.saltBad = false)
     {cont : PAKEtoAPAKELocalExecSpec (.inl (i, x)) → ProbOracleComp PAKEtoAPAKELocalExecSpec α}
-    (ih : ∀ a g', GhostInv C g' → g'.saltBad = false →
+    (ih : ∀ a g', GhostInv C g' ∧ GhostKeyLenInv keyLen κ g' → g'.saltBad = false →
       CloseTo
         ((ProbOracleComp.runWith (ghostStep saltLen outLen keyLen kcLen κ C) (cont a) g').bind
           fun (v, st) => (g2Relate outLen keyLen kcLen κ C st).map (v, ·))
@@ -68,16 +68,18 @@ private theorem g2Relate_step_inl_noop {α : Type} {saltLen outLen keyLen kcLen 
             (cont a) g').toOuterMeasure {y | y.2.saltBad = true}) :=
   simulation_untilBad_step_exact
     (hg ▸ g2Relate_comm_det outLen keyLen kcLen κ C g g r _ rfl rfl fun ro _ ex _ => hm ro ex)
-    (fun _ _ hm' => (Prod.mk.inj ((PMF.mem_support_pure_iff ..).mp (hg ▸ hm'))).2 ▸ ⟨hinv, hgood⟩)
+    (fun _ _ hm' =>
+      (Prod.mk.inj ((PMF.mem_support_pure_iff ..).mp (hg ▸ hm'))).2 ▸ ⟨⟨hinv, hkl⟩, hgood⟩)
     ih
 
 /-- Simulation-until-`saltBad` step bound for every party-input query `(.inl (i, x))`. -/
 theorem g2Relate_step_inl {α : Type} (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : APAKEInput)
-    (g : GhostState) (hinv : GhostInv C g) (hgood : g.saltBad = false)
+    (g : GhostState) (hinv : GhostInv C g) (hkl : GhostKeyLenInv keyLen κ g)
+    (hgood : g.saltBad = false)
     (cont : PAKEtoAPAKELocalExecSpec (.inl (i, x)) →
       ProbOracleComp PAKEtoAPAKELocalExecSpec α)
-    (ih : ∀ a g', GhostInv C g' → g'.saltBad = false →
+    (ih : ∀ a g', GhostInv C g' ∧ GhostKeyLenInv keyLen κ g' → g'.saltBad = false →
       CloseTo
         ((ProbOracleComp.runWith (ghostStep saltLen outLen keyLen kcLen κ C) (cont a) g').bind
           fun (v, st) => (g2Relate outLen keyLen kcLen κ C st).map (v, ·))
@@ -96,13 +98,13 @@ theorem g2Relate_step_inl {α : Type} (saltLen outLen keyLen kcLen : ℕ → ℕ
           ProbOracleComp.runWith (ghostStep saltLen outLen keyLen kcLen κ C)
             (cont a) g').toOuterMeasure {y | y.2.saltBad = true}) := by
   by_cases hi : i ∈ C
-  · exact g2Relate_step_inl_noop hinv hgood ih none (by simp [ghostStep, hi])
+  · exact g2Relate_step_inl_noop hinv hkl hgood ih none (by simp [ghostStep, hi])
       fun _ _ => by simp [midStep, midStepParty, hi]
   cases x with
   | storePwdFile uid pw =>
     cases hgf : g.e.files uid with
     | some _ =>
-      exact g2Relate_step_inl_noop hinv hgood ih none (by simp [ghostStep, hi, hgf])
+      exact g2Relate_step_inl_noop hinv hkl hgood ih none (by simp [ghostStep, hi, hgf])
         fun _ _ => by simp [midStep, midStepParty, buildMidState, hi, hgf]
     | none =>
       refine simulation_untilBad_step_split (ghostStep_saltBad_monotone saltLen outLen keyLen
@@ -126,34 +128,35 @@ theorem g2Relate_step_inl {α : Type} (saltLen outLen keyLen kcLen : ℕ → ℕ
             have hg'b : g'.saltBad = false := by
               supp_cases hm'
               simp [hgood, hhit]
-            exact ⟨ghostStep_storePwdFile_inv saltLen outLen keyLen kcLen κ C i uid pw g hinv
-              a g' (by simpa only [ghostStep, hi, ↓reduceIte, hgf,
-                PMF.mem_support_bind_iff] using ⟨salt, hsalt, hm'⟩) hg'b, hg'b⟩) ih
+            have hm_step : (a, g') ∈ (ghostStep saltLen outLen keyLen kcLen κ C
+                (.inl (i, .storePwdFile uid pw)) g).support := by
+              simpa only [ghostStep, hi, ↓reduceIte, hgf, PMF.mem_support_bind_iff] using
+                ⟨salt, hsalt, hm'⟩
+            exact ⟨⟨ghostStep_storePwdFile_inv _ _ _ _ _ _ _ _ _ _ hinv _ _ hm_step hg'b,
+              ghostStep_preserves_ghostKeyLenInv _ _ _ _ _ _ _ _ hkl _ _ hm_step⟩, hg'b⟩) ih
   | compromiseFile _ =>
-    exact g2Relate_step_inl_noop hinv hgood ih none (by simp [ghostStep, hi])
+    exact g2Relate_step_inl_noop hinv hkl hgood ih none (by simp [ghostStep, hi])
       fun _ _ => by simp [midStep, midStepParty, hi]
   | serverSession sid uid =>
     refine simulation_untilBad_step_exact
       (g2Relate_comm_serverSession saltLen outLen keyLen kcLen κ C i sid uid g hinv)
-      (fun a g' hm => ⟨ghostStep_serverSession_inv _ _ _ _ _ _ _ _ _ _ hinv a g' hm, by
-        rcases eq_or_ne i 0 with rfl | hi0
-        · cases hf : g.e.files uid <;> cases hfs : g.e.fSessions (.mk 0 sid) <;>
-            · supp_cases hm [ghostStep, hi, hf, hfs]
-              exact hgood
-        · supp_cases hm [ghostStep, hi, hi0]
-          exact hgood⟩) ih
+      (fun a g' hm => ⟨⟨ghostStep_serverSession_inv _ _ _ _ _ _ _ _ _ _ hinv a g' hm,
+        ghostStep_preserves_ghostKeyLenInv _ _ _ _ _ _ _ _ hkl a g' hm⟩, by
+        dsimp only [ghostStep] at hm
+        repeat' split at hm
+        all_goals supp_cases hm
+        all_goals exact hgood⟩) ih
   | clientSession sid uid pw =>
     refine simulation_untilBad_step_exact
       (g2Relate_comm_clientSession saltLen outLen keyLen kcLen κ C i sid uid pw g hinv)
-      (fun a g' hm => ⟨ghostStep_clientSession_inv _ _ _ _ _ _ _ _ _ _ _ hinv a g' hm, by
-        rcases eq_or_ne i 1 with rfl | hi1
-        · cases hfs : g.e.fSessions (.mk 1 sid) <;>
-            · supp_cases hm [ghostStep, hi, hfs]
-              exact hgood
-        · supp_cases hm [ghostStep, hi, hi1]
-          exact hgood⟩) ih
+      (fun a g' hm => ⟨⟨ghostStep_clientSession_inv _ _ _ _ _ _ _ _ _ _ _ hinv a g' hm,
+        ghostStep_preserves_ghostKeyLenInv _ _ _ _ _ _ _ _ hkl a g' hm⟩, by
+        dsimp only [ghostStep] at hm
+        repeat' split at hm
+        all_goals supp_cases hm
+        all_goals exact hgood⟩) ih
   | poll sid =>
-    refine g2Relate_step_inl_noop hinv hgood ih
+    refine g2Relate_step_inl_noop hinv hkl hgood ih
       ((g.e.fSessions (.mk i sid)).bind APAKESessionRecord.outcome) (by simp [ghostStep, hi])
       fun _ _ => ?_
     rcases (show i = 0 ∨ i = 1 by omega) with rfl | rfl
@@ -176,7 +179,7 @@ theorem g2Relate_step_inl {α : Type} (saltLen outLen keyLen kcLen : ℕ → ℕ
 /-- Exact commutation between `ghostStep` and `midStep false` for every outer-network query. -/
 theorem g2Relate_comm_outer (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ)
-    (g : GhostState) (hinv : GhostInv C g) :
+    (g : GhostState) (hinv : GhostInv C g) (hkl : GhostKeyLenInv keyLen κ g) :
     (ghostStep saltLen outLen keyLen kcLen κ C (.inr (.inr (.outer nq))) g).bind
         (fun (a, g') => (g2Relate outLen keyLen kcLen κ C g').map (a, ·)) =
       (g2Relate outLen keyLen kcLen κ C g).bind
@@ -218,8 +221,8 @@ theorem g2Relate_comm_outer (saltLen outLen keyLen kcLen : ℕ → ℕ)
         rcases cl with ⟨_, _, _ | _ | _, _ | _, _⟩ <;> try rfl
         all_goals by_cases hfm : g.isFreshMatch C sid = true <;> simp [hfm]
   | deliverServerConfirm sid tagS =>
-    exact g2Relate_comm_deliverServerConfirm _ _ _ _ _ _ _ _ _ hinv
+    exact g2Relate_comm_deliverServerConfirm _ _ _ _ _ _ _ _ _ hinv hkl
   | deliverClientConfirm sid tagC =>
-    exact g2Relate_comm_deliverClientConfirm _ _ _ _ _ _ _ _ _ hinv
+    exact g2Relate_comm_deliverClientConfirm _ _ _ _ _ _ _ _ _ hinv hkl
 
 end Cslib.Crypto.Protocols.UC.PAKEtoAPAKE

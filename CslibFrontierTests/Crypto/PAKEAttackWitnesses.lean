@@ -1071,7 +1071,7 @@ example
       advantage
         (pakeToApakeLocalProtocol (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
         (fapakeUniform (fun _ => 128)).toProtocol
-        (dummyAdversary 2 _ _) S {1} stolenVerifierImpersonateEnv 128 [] := by
+        (dummyAdversary 2 _ _) S {1} (stolenVerifierImpersonateEnv (fun _ => 128)) 128 [] := by
   have h := advantage_pakeToApakeLocal_stolenVerifier_ge
     (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128) S hS 128 []
   simp only [Polynomial.eval_C] at h
@@ -1380,7 +1380,7 @@ example :
     ghostStep_preserves_ghostInv (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128) 128
       {0} (.inl (1, .storePwdFile uid [false])) ghostInit (ghostInv_init {0}),
     g2Relate_comm_outer (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128) 128 {0}
-      (.readPwdFile uid) ghostInit (ghostInv_init {0})⟩
+      (.readPwdFile uid) ghostInit (ghostInv_init {0}) (ghostKeyLenInv_init (fun _ => 128) 128)⟩
 
 end LocalIdealGhostWitnesses
 
@@ -1514,6 +1514,40 @@ example :
       (Filter.Eventually.of_forall fun _ => le_rfl)
       (Filter.Eventually.of_forall fun _ => le_rfl),
     emulatesDummyWithin_pakeToApakeStatic id id id id⟩
+
+/-- Positive and negative key-domain enforcement witness on `pakeToApakeLocalProtocol`: when
+`keyLen _ = 128` at `κ = 128`, `deliverClientConfirm` rejects an out-of-domain key `[]` injected
+via `fpake.newKey` on a compromised server session (producing `some .abort`) and accepts an
+in-domain 128-bit key `List.replicate 128 false`. -/
+example :
+    let keyLen : ℕ → ℕ := fun _ => 128
+    let sid : PAKESessionId := ⟨[]⟩
+    let bBad : PAKEKeyBundle := { key := [], kcS := [], kcC := [] }
+    let bGood : PAKEKeyBundle := { key := List.replicate 128 false, kcS := [], kcC := [] }
+    let stBase (b : PAKEKeyBundle) : RealLocalState :=
+      { proto := (realLocalInit 128 {1}).proto.setServer sid { uid := ⟨[]⟩, salt := [] }
+        pake := (realLocalInit 128 {1}).pake.setRecord 0 sid
+          { password := [], status := .compromised, key := some b }
+        ro := [] }
+    realLocalStepOuterNet keyLen keyLen 128 {1} (.deliverClientConfirm sid []) (stBase bBad) =
+      PMF.pure (.inr (.inl (.ack true)),
+        { stBase bBad with
+          proto := (stBase bBad).proto.setServer sid
+            { uid := ⟨[]⟩, salt := [], outcome := some .abort } }) ∧
+    realLocalStepOuterNet keyLen keyLen 128 {1} (.deliverClientConfirm sid []) (stBase bGood) =
+      PMF.pure (.inr (.inl (.ack true)),
+        { stBase bGood with
+          proto := (stBase bGood).proto.setServer sid
+            { uid := ⟨[]⟩, salt := [], outcome := some (.key bGood.key) } }) := by
+  intro keyLen sid bBad bGood stBase
+  have h01 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
+  constructor
+  · simp [realLocalStepOuterNet, h01, stBase, realLocalInit, fpakeOnInput, extractBundle,
+      PAKEtoAPAKEState.getServer, PAKEtoAPAKEState.setServer, PAKEState.isCorrupt,
+      PAKEState.getRecord, PAKEState.setRecord, bBad, keyLen]
+  · simp [realLocalStepOuterNet, h01, stBase, realLocalInit, fpakeOnInput, extractBundle,
+      PAKEtoAPAKEState.getServer, PAKEtoAPAKEState.setServer, PAKEState.isCorrupt,
+      PAKEState.getRecord, PAKEState.setRecord, bGood, keyLen]
 
 end PAKEtoAPAKERealizeWitnesses
 

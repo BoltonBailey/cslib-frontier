@@ -72,7 +72,8 @@ private theorem runWith_backdoor_map {β γ : Type} {keyLen : ℕ → ℕ} {C : 
     (g : (β × PAKEtoAPAKESimState) × APAKEState (List Bool) → γ) :
     (ProbOracleComp.runWith (fapakeRoutedKernel false keyLen C)
         (queryIdealBackdoor (fun q => ProbOracleComp.query q) bq >>= k) f).map g =
-      (fapakeOnBackdoor (fun κ => BitString.uniformBits (keyLen κ)) bq f).eval.bind fun p =>
+      (fapakeOnBackdoor (fun κ => BitString.uniformBits (keyLen κ)) bq f
+        (fun k key => decide (key.length = keyLen k))).eval.bind fun p =>
         (ProbOracleComp.runWith (fapakeRoutedKernel false keyLen C) (k (some p.1)) p.2).map g := by
   simp only [eval_queryIdealBackdoor_runWith, runWith_norm, pmf_norm]
 
@@ -282,12 +283,17 @@ private theorem simConfirmAct_step {saltLen outLen keyLen : ℕ → ℕ} {κ : �
       have hfs (fn) : (buildEagerState sMarked f fn).fSessions ⟨p, sid⟩ = some rec := hrec
       simp only [hsomeF, Bool.false_eq_true, ↓reduceIte]
       cases hst : rec.status with
-      | compromised | interrupted =>
+      | compromised =>
+        rw [hiM.fSecParam]
         simp only [ProbComp.eval_pure, ProbOracleComp.runWith_pure, PMF.pure_bind, PMF.pure_map]
         exact eagerRelate_pure_congr (idealLocalInv_setRecord_existing hiM hrec rfl) rfl rfl
-          fun fn _ => by
-            simp only [buildEagerState_setRecord_eq hrec, EagerIdealState.applyNewKey, hfs, hsomeF,
-              Bool.false_eq_true, ↓reduceIte, hst, PMF.pure_map, ack]
+          fun fn _ => by cases chosen? <;> simp [buildEagerState_setRecord_eq hrec,
+            EagerIdealState.applyNewKey, hfs, hsomeF, hst, ack]
+      | interrupted =>
+        simp only [ProbComp.eval_pure, ProbOracleComp.runWith_pure, PMF.pure_bind, PMF.pure_map]
+        exact eagerRelate_pure_congr (idealLocalInv_setRecord_existing hiM hrec rfl) rfl rfl
+          fun fn _ => by simp [buildEagerState_setRecord_eq hrec, EagerIdealState.applyNewKey,
+            hfs, hsomeF, hst, ack]
       | fresh =>
         cases hfo : f.freshPartnerOutcome p sid rec with
         | some out =>
@@ -324,7 +330,8 @@ private theorem simBackdoorTest_eq_step {saltLen outLen keyLen : ℕ → ℕ} {�
       eagerRelate saltLen outLen κ (updS st, f') =
         (eagerRelate saltLen outLen κ (s₁, f')).map (updE st))
     (resOf : APAKESessionRecord (List Bool) → Option Bool)
-    (hf : fapakeOnBackdoor (fun κ => BitString.uniformBits (keyLen κ)) bq f =
+    (hf : fapakeOnBackdoor (fun κ => BitString.uniformBits (keyLen κ)) bq f
+        (fun k key => decide (key.length = keyLen k)) =
       pure (match (f.getRecord p sid).bind fun rec => (resOf rec).map (rec, ·) with
         | none => (.testResult false, f)
         | some (rec, ok) =>

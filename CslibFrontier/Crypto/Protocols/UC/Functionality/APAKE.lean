@@ -46,8 +46,10 @@ departures from textbook push-based UC boxes:
   preventing an unrestricted simulator from silently compromising an honest server). Per-user
   post-registration breach on an honest server is authorized solely by the environment via server
   input `compromiseFile uid`, and stealing/compromising `uid₁` never affects `uid₂ ≠ uid₁`.
-* *Explicit key confirmation / abort (`newKey`, `abort`).* `newKey` outputs `APAKEOutput.abort` on
-  `interrupted` or unmatched/mismatched `fresh` sessions, and backdoor `abort sid p` lets a
+* *Explicit key confirmation, key domain, and abort (`newKey`, `abort`, `keyDom`).* `newKey`
+  outputs `APAKEOutput.abort` on `interrupted` or unmatched/mismatched `fresh` sessions, and checks
+  `keyDom s.secParam k` on adversary-chosen keys for `compromised` sessions (aborting out-of-domain
+  keys; `fapakeUniform keyLen` enforces `k.length = keyLen κ`). Backdoor `abort sid p` lets a
   simulator abort an uncompleted session without burning an online `testPwd` guess. Call budgets
   count oracle/coin calls only, not local Turing-machine runtime.
 
@@ -55,7 +57,7 @@ departures from textbook push-based UC boxes:
 
 ```text
 +---------------------------------------------------------------------------------------------+
-| fapake (sampleKey : N -> ProbComp Key)  [Server 0, Client 1 : Fin 2]                        |
+| fapake (sampleKey : N -> ProbComp Key) (keyDom : N -> Key -> Bool)  [Server 0, Client 1]    |
 | Init(kappa, C): latch C; files := []; sessions := [].                                       |
 | Party i (i not in C):                                                                       |
 |   storePwdFile uid pw (write-once; compromised := serverCorrupt); poll sid;                 |
@@ -65,8 +67,8 @@ departures from textbook push-based UC boxes:
 |   stealPwdFile uid (iff serverCorrupt); offlineTestPwd uid pwG (iff uid compromised);       |
 |   testPwd sid p pwG (<=1 online guess/fresh); abort sid p (deliver abort if pending);       |
 |   impersonate sid uid (iff uid compromised & client (1,sid) fresh for uid);                 |
-|   newKey sid p chosen? (write-once; compromised->chosen/abort; interrupted->abort;          |
-|     fresh+honest matching fresh partner->reuse or sample; fresh else->abort).               |
+|   newKey sid p chosen? (write-once; compromised->chosen if keyDom kappa k else abort;       |
+|     interrupted->abort; fresh+honest matching fresh partner->reuse or sample; else->abort). |
 +---------------------------------------------------------------------------------------------+
 ```
 *The Lean definitions below are authoritative; the box above is a reading aid.*
@@ -84,12 +86,15 @@ realization of `fapake` by `OQUAKE+` and `CPaceOQUAKE+` is not proved here** (`#
 `APAKEUserId`, `APAKEFileRecord`, `APAKEOutput`, `APAKESessionRecord`, `APAKESessionView`,
 `APAKEInput`, `APAKEBackQ`, `APAKEBackR`, `APAKEState`, `APAKEState.ViewEquiv`, `APAKEProg`,
 `fapakeOnInput`, `fapakeOnBackdoor`, `fapake`, `fapakeUniform`, `APAKEState.IsUncompromised`,
-`APAKEBackQ.isPasswordTest`, `noCompromiseInput` (all in `Cslib.Crypto.Protocols.UC.APAKE`).
+`APAKEState.KeysInDomain`, `APAKEBackQ.isPasswordTest`, `noCompromiseInput` (all in
+`Cslib.Crypto.Protocols.UC.APAKE`).
 
 ## Main results
 
 * `fapake_isBounded`, `fapake_polyBounded`, `fapakeUniform_polyBounded`: call budgets
   (`PolyBounded 1` for `fapakeUniform`).
+* `fapake_keys_mem_domain`, `fapakeUniform_keys_length`: reachable-state key-domain preservation
+  for `fapake` and exact `k.length = keyLen κ` enforcement for `fapakeUniform`.
 * `fapakeOnInput_preserves_serverCorrupt`, `fapakeOnBackdoor_preserves_serverCorrupt`: static
   `serverCorrupt` flag preservation across party inputs and backdoor queries.
 * `fapake_offlineTestPwd_requires_compromise`,
@@ -425,9 +430,11 @@ only on honest server `0` so the environment authorizes per-user breaches. -/
 
 /-- Probabilistic backdoor transition of `fapake`. `stealPwdFile` is gated strictly on
 `s.serverCorrupt = true`; `abort` lets a simulator deliver `APAKEOutput.abort` on an uncompleted
-session without burning an online `testPwd` guess. -/
+session without burning an online `testPwd` guess; `keyDom s.secParam k` restricts adversary-chosen
+keys delivered via `.newKey` on `.compromised` sessions (aborting out-of-domain keys). -/
 @[expose] def fapakeOnBackdoor {Key : Type} (sampleKey : ℕ → ProbComp Key)
-    (q : APAKEBackQ Key) (s : APAKEState Key) : ProbComp (APAKEBackR × APAKEState Key) :=
+    (q : APAKEBackQ Key) (s : APAKEState Key)
+    (keyDom : ℕ → Key → Bool := fun _ _ => true) : ProbComp (APAKEBackR × APAKEState Key) :=
   match q with
   | .listFiles => pure (.fileList s.fileViews, s)
   | .listSessions => pure (.sessionList s.sessionViews, s)
@@ -480,7 +487,10 @@ session without burning an online `testPwd` guess. -/
       else
         let fixedOut : Option (APAKEOutput Key) :=
           match rec.status with
-          | .compromised => some (chosenKey?.elim .abort .key)
+          | .compromised =>
+            some (match chosenKey? with
+              | some k => if keyDom s.secParam k then .key k else .abort
+              | none => .abort)
           | .interrupted => some .abort
           | .fresh => s.freshPartnerOutcome p sid rec
         match fixedOut with
@@ -492,8 +502,10 @@ session without burning an online `testPwd` guess. -/
           let rec' := { rec with outcome := some (.key k) }
           return (.keyDelivered (some rec'.toView), s.setRecord p sid rec')
 
-/-- Ideal two-party augmented PAKE functionality `fapake` parameterized by `sampleKey`. -/
-@[expose] def fapake {Key : Type} (sampleKey : ℕ → ProbComp Key) :
+/-- Ideal two-party augmented PAKE functionality `fapake` parameterized by `sampleKey` and an
+optional security-parameter-indexed key-domain predicate `keyDom`. -/
+@[expose] def fapake {Key : Type} (sampleKey : ℕ → ProbComp Key)
+    (keyDom : ℕ → Key → Bool := fun _ _ => true) :
     IdealFunctionality 2 APAKEInput (APAKEOutput Key) (APAKEBackQ Key) APAKEBackR where
   State := APAKEState Key
   init κ C := pure {
@@ -502,13 +514,13 @@ session without burning an online `testPwd` guess. -/
     clientCorrupt := decide ((1 : Fin 2) ∈ C)
   }
   onInput i x s := pure (fapakeOnInput i x s)
-  onBackdoor q s := fapakeOnBackdoor sampleKey q s
+  onBackdoor q s := fapakeOnBackdoor sampleKey q s keyDom
 
 /-- Uniform `keyLen κ`-bit key specialization of `fapake` drawing each fresh session key in one
-call via `BitString.uniformBits`. -/
+call via `BitString.uniformBits` and enforcing `k.length = keyLen κ` on adversary-chosen keys. -/
 abbrev fapakeUniform (keyLen : ℕ → ℕ) :
     IdealFunctionality 2 APAKEInput (APAKEOutput (List Bool)) (APAKEBackQ (List Bool)) APAKEBackR :=
-  fapake (fun κ => BitString.uniformBits (keyLen κ))
+  fapake (fun κ => BitString.uniformBits (keyLen κ)) (fun κ k => decide (k.length = keyLen κ))
 
 /-- Program calling the routed party and network interface of `fapake`. -/
 abbrev APAKEProg (Key α : Type) : Type :=
@@ -529,9 +541,9 @@ while admitting all other party inputs and **all unrestricted** backdoor queries
 /-! ### Call budgets -/
 
 private theorem fapakeOnBackdoor_isQueryBounded {Key : Type} {sampleKey : ℕ → ProbComp Key}
-    {B : ℕ} (q : APAKEBackQ Key) (s : APAKEState Key)
+    {keyDom : ℕ → Key → Bool} {B : ℕ} (q : APAKEBackQ Key) (s : APAKEState Key)
     (hB : (sampleKey s.secParam).IsQueryBounded B) :
-    (fapakeOnBackdoor sampleKey q s).IsQueryBounded B := by
+    (fapakeOnBackdoor sampleKey q s keyDom).IsQueryBounded B := by
   cases q with
   | listFiles | listSessions | readFile _ | readSession _ _ | stealPwdFile _ | offlineTestPwd _ _
   | testPwd _ _ _ | impersonate _ _ | abort _ _ => exact .pure _ B
@@ -545,27 +557,30 @@ private theorem fapakeOnBackdoor_isQueryBounded {Key : Type} {sampleKey : ℕ �
       · exact .pure _ B
       · match h :
             (match rec.status with
-              | .compromised => some (chosenKey?.elim APAKEOutput.abort APAKEOutput.key)
+              | .compromised =>
+                some (match chosenKey? with
+                  | some k => if keyDom s.secParam k then APAKEOutput.key k else .abort
+                  | none => .abort)
               | .interrupted => some APAKEOutput.abort
               | .fresh => s.freshPartnerOutcome p sid rec) with
         | some _ => exact .pure _ B
         | none => exact hB.bind_pure
 
-/-- `fapake sampleKey` has per-activation call bound `B` whenever `sampleKey κ'` uses `≤ B` calls
-for every `κ'`. -/
-theorem fapake_isBounded {Key : Type} {sampleKey : ℕ → ProbComp Key} {B : ℕ}
-    (hB : ∀ κ', (sampleKey κ').IsQueryBounded B) (κ : ℕ) (C : Finset (Fin 2)) :
-    ((fapake sampleKey).toProtocol κ C).IsBounded B := by
+/-- `fapake sampleKey keyDom` has per-activation call bound `B` whenever `sampleKey κ'` uses `≤ B`
+calls for every `κ'`. -/
+theorem fapake_isBounded {Key : Type} {sampleKey : ℕ → ProbComp Key} {keyDom : ℕ → Key → Bool}
+    {B : ℕ} (hB : ∀ κ', (sampleKey κ').IsQueryBounded B) (κ : ℕ) (C : Finset (Fin 2)) :
+    ((fapake sampleKey keyDom).toProtocol κ C).IsBounded B := by
   refine ⟨OracleComp.IsCostBounded.pure _ B, fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | bq
   · exact Machine.isQueryBounded_sample (OracleComp.IsCostBounded.pure _ B)
   · exact Machine.isQueryBounded_sample (fapakeOnBackdoor_isQueryBounded bq s (hB s.secParam))
 
-/-- `fapake sampleKey` has constant polynomial call budget `Polynomial.C B` whenever `sampleKey κ'`
-uses `≤ B` calls for every `κ'`. -/
-theorem fapake_polyBounded {Key : Type} {sampleKey : ℕ → ProbComp Key} {B : ℕ}
-    (hB : ∀ κ', (sampleKey κ').IsQueryBounded B) :
-    (fapake sampleKey).toProtocol.PolyBounded (Polynomial.C B) := fun κ C => by
+/-- `fapake sampleKey keyDom` has constant polynomial call budget `Polynomial.C B` whenever
+`sampleKey κ'` uses `≤ B` calls for every `κ'`. -/
+theorem fapake_polyBounded {Key : Type} {sampleKey : ℕ → ProbComp Key} {keyDom : ℕ → Key → Bool}
+    {B : ℕ} (hB : ∀ κ', (sampleKey κ').IsQueryBounded B) :
+    (fapake sampleKey keyDom).toProtocol.PolyBounded (Polynomial.C B) := fun κ C => by
   rw [Polynomial.eval_C]
   exact fapake_isBounded hB κ C
 
@@ -628,9 +643,9 @@ private theorem fapakeOnInput_inv {Key : Type} {allowCompromise : APAKEUserId �
       · exact hs
 
 private theorem mem_support_fapakeOnBackdoor_newKey {Key : Type} (sampleKey : ℕ → ProbComp Key)
-    (sid : PAKESessionId) (p : Fin 2) (chosenKey? : Option Key) (s : APAKEState Key)
-    {r : APAKEBackR × APAKEState Key}
-    (hr : r ∈ (fapakeOnBackdoor sampleKey (.newKey sid p chosenKey?) s).eval.support) :
+    {keyDom : ℕ → Key → Bool} (sid : PAKESessionId) (p : Fin 2) (chosenKey? : Option Key)
+    (s : APAKEState Key) {r : APAKEBackR × APAKEState Key}
+    (hr : r ∈ (fapakeOnBackdoor sampleKey (.newKey sid p chosenKey?) s keyDom).eval.support) :
     (s.getRecord p sid = none ∧ r = (.keyDelivered none, s)) ∨
     (∃ rec, s.getRecord p sid = some rec ∧ rec.outcome.isSome = true ∧
       r = (.keyDelivered (some rec.toView), s)) ∨
@@ -648,7 +663,10 @@ private theorem mem_support_fapakeOnBackdoor_newKey {Key : Type} (sampleKey : �
     · supp_cases hr
       exact Or.inr (Or.inl ⟨rec, rfl, hdone, rfl⟩)
     · generalize (match rec.status with
-          | .compromised => some (chosenKey?.elim APAKEOutput.abort APAKEOutput.key)
+          | .compromised =>
+            some (match chosenKey? with
+              | some k => if keyDom s.secParam k then APAKEOutput.key k else .abort
+              | none => .abort)
           | .interrupted => some APAKEOutput.abort
           | .fresh => s.freshPartnerOutcome p sid rec) = fo at hr
       cases fo with
@@ -660,10 +678,10 @@ private theorem mem_support_fapakeOnBackdoor_newKey {Key : Type} (sampleKey : �
         exact Or.inr (Or.inr ⟨rec, .key k, rfl, Bool.eq_false_iff.mpr hdone, rfl⟩)
 
 private theorem fapakeOnBackdoor_inv {Key : Type} (sampleKey : ℕ → ProbComp Key)
-    {allowCompromise : APAKEUserId → Prop} {P : APAKEState Key → Prop}
+    {keyDom : ℕ → Key → Bool} {allowCompromise : APAKEUserId → Prop} {P : APAKEState Key → Prop}
     (hP : APAKEInvClosure allowCompromise P) (q : APAKEBackQ Key)
     (s : APAKEState Key) (hs : P s) {r : APAKEBackR × APAKEState Key}
-    (hr : r ∈ (fapakeOnBackdoor sampleKey q s).eval.support) :
+    (hr : r ∈ (fapakeOnBackdoor sampleKey q s keyDom).eval.support) :
     P r.2 := by
   cases q with
   | listFiles | listSessions | readFile _ | readSession _ _ | offlineTestPwd _ _ =>
@@ -725,14 +743,14 @@ theorem fapakeOnInput_preserves_serverCorrupt {Key : Type}
 
 /-- `fapakeOnBackdoor` preserves the static `serverCorrupt` flag. -/
 theorem fapakeOnBackdoor_preserves_serverCorrupt {Key : Type}
-    (sampleKey : ℕ → ProbComp Key) (bq : APAKEBackQ Key) (s : APAKEState Key)
-    {r : APAKEBackR} {s' : APAKEState Key}
-    (hr : (r, s') ∈ (fapakeOnBackdoor sampleKey bq s).eval.support) :
+    (sampleKey : ℕ → ProbComp Key) {keyDom : ℕ → Key → Bool} (bq : APAKEBackQ Key)
+    (s : APAKEState Key) {r : APAKEBackR} {s' : APAKEState Key}
+    (hr : (r, s') ∈ (fapakeOnBackdoor sampleKey bq s keyDom).eval.support) :
     s'.serverCorrupt = s.serverCorrupt :=
   fapakeOnBackdoor_inv sampleKey (serverCorrupt_eq_closure s.serverCorrupt) bq s rfl hr
 
-private theorem fapake_runFrom_inv {Key α : Type} (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
-    (C : Finset (Fin 2)) (allowCompromise : APAKEUserId → Prop)
+private theorem fapake_runFrom_inv {Key α : Type} (sampleKey : ℕ → ProbComp Key)
+    {keyDom : ℕ → Key → Bool} (κ : ℕ) (C : Finset (Fin 2)) (allowCompromise : APAKEUserId → Prop)
     (Q : (Fin 2 × APAKEInput) ⊕ RoutedNetQ 2 APAKEInput (APAKEBackQ Key) → Prop)
     (hQ : ∀ i x u, (Q (.inl (i, x)) ∨ Q (.inr (.inl (i, x)))) → i = 0 →
       x = .compromiseFile u → allowCompromise u)
@@ -741,9 +759,9 @@ private theorem fapake_runFrom_inv {Key α : Type} (sampleKey : ℕ → ProbComp
     (hprog : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) Q) prog)
     {s₀ : APAKEState Key} (hs₀ : P s₀) {a : α} {s' : APAKEState Key}
     (hx : (a, s') ∈ (Machine.closeEval
-      ((corruptRouter C ((fapake sampleKey).toProtocol κ C)).runFrom prog s₀)).support) :
+      ((corruptRouter C ((fapake sampleKey keyDom).toProtocol κ C)).runFrom prog s₀)).support) :
     P s' :=
-  corruptRouter_ideal_invariant_of_mem_support_runFrom (fapake sampleKey) κ C Q P
+  corruptRouter_ideal_invariant_of_mem_support_runFrom (fapake sampleKey keyDom) κ C Q P
     (fun i inp s₁ hq _ hs₁ _ hr => by
       supp_cases hr [fapake, StateT.run]
       exact fapakeOnInput_inv hP i inp (fun u hi0 hx => hQ i inp u (Or.inl hq) hi0 hx) s₁ hs₁)
@@ -786,10 +804,11 @@ private theorem testClosed_closure {Key : Type} (p : Fin 2) (sid : PAKESessionId
     · exact ⟨rec, by simp only [APAKEState.getRecord_setRecord, h, ↓reduceIte, hrec], hcl⟩
 
 private theorem reject_of_isUncompromised {Key : Type} (sampleKey : ℕ → ProbComp Key)
-    {s : APAKEState Key} {uid : APAKEUserId} (hu : s.IsUncompromised uid)
+    (keyDom : ℕ → Key → Bool) {s : APAKEState Key} {uid : APAKEUserId} (hu : s.IsUncompromised uid)
     (pwGuess : List Bool) (sid : PAKESessionId) :
-    fapakeOnBackdoor sampleKey (.offlineTestPwd uid pwGuess) s = pure (.testResult false, s) ∧
-    fapakeOnBackdoor sampleKey (.impersonate sid uid) s = pure (.testResult false, s) := by
+    fapakeOnBackdoor sampleKey (.offlineTestPwd uid pwGuess) s keyDom =
+      pure (.testResult false, s) ∧
+    fapakeOnBackdoor sampleKey (.impersonate sid uid) s keyDom = pure (.testResult false, s) := by
   cases hf : s.getFile uid with
   | none => simp only [fapakeOnBackdoor, hf, and_self]
   | some file =>
@@ -808,17 +827,18 @@ restrictions** on backdoor queries — including `stealPwdFile uid`), `uid` stay
 both `offlineTestPwd uid pwGuess` and `impersonate sid uid` unconditionally return
 `pure (.testResult false, s')`. -/
 theorem fapake_offlineTestPwd_requires_compromise {Key α : Type}
-    (sampleKey : ℕ → ProbComp Key) (κ : ℕ) (C : Finset (Fin 2)) (uid : APAKEUserId)
-    (prog : APAKEProg Key α)
+    (sampleKey : ℕ → ProbComp Key) {keyDom : ℕ → Key → Bool} (κ : ℕ) (C : Finset (Fin 2))
+    (uid : APAKEUserId) (prog : APAKEProg Key α)
     (hprog : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) (noCompromiseInput uid)) prog)
     {s₀ : APAKEState Key} (hnc₀ : s₀.serverCorrupt = false) (hu₀ : s₀.IsUncompromised uid)
     {a : α} {s' : APAKEState Key}
     (hx : (a, s') ∈ (Machine.closeEval
-      ((corruptRouter C ((fapake sampleKey).toProtocol κ C)).runFrom prog s₀)).support)
+      ((corruptRouter C ((fapake sampleKey keyDom).toProtocol κ C)).runFrom prog s₀)).support)
     (pwGuess : List Bool) (sid : PAKESessionId) :
     s'.serverCorrupt = false ∧ s'.IsUncompromised uid ∧
-    fapakeOnBackdoor sampleKey (.offlineTestPwd uid pwGuess) s' = pure (.testResult false, s') ∧
-    fapakeOnBackdoor sampleKey (.impersonate sid uid) s' = pure (.testResult false, s') := by
+    fapakeOnBackdoor sampleKey (.offlineTestPwd uid pwGuess) s' keyDom =
+      pure (.testResult false, s') ∧
+    fapakeOnBackdoor sampleKey (.impersonate sid uid) s' keyDom = pure (.testResult false, s') := by
   have hQ : ∀ (i : Fin 2) (x : APAKEInput) u,
       (noCompromiseInput (Key := Key) uid (.inl (i, x)) ∨
         noCompromiseInput (Key := Key) uid (.inr (.inl (i, x)))) →
@@ -826,7 +846,7 @@ theorem fapake_offlineTestPwd_requires_compromise {Key α : Type}
     rintro _ _ u (hq | hq) rfl rfl <;> exact hq
   obtain ⟨hnc', hu'⟩ := fapake_runFrom_inv sampleKey κ C (fun u => u ≠ uid)
     (noCompromiseInput uid) hQ (uncompromisedHonestServer_closure uid) prog hprog ⟨hnc₀, hu₀⟩ hx
-  exact ⟨hnc', hu', reject_of_isUncompromised sampleKey hu' pwGuess sid⟩
+  exact ⟨hnc', hu', reject_of_isUncompromised sampleKey keyDom hu' pwGuess sid⟩
 
 /-- **Unrestricted pure-backdoor pre-compromise protection:** on an honest server
 (`s₀.serverCorrupt = false`), **every** unrestricted backdoor program `prog` (with zero
@@ -834,23 +854,24 @@ theorem fapake_offlineTestPwd_requires_compromise {Key α : Type}
 etc.) preserves `serverCorrupt = false` and `IsUncompromised uid`, and leaves `offlineTestPwd` and
 `impersonate` unconditionally rejected. -/
 theorem fapake_unrestricted_backdoor_preserves_uncompromised {Key α : Type}
-    (sampleKey : ℕ → ProbComp Key) (uid : APAKEUserId)
+    (sampleKey : ℕ → ProbComp Key) {keyDom : ℕ → Key → Bool} (uid : APAKEUserId)
     (prog : ProbOracleComp (netSpec (APAKEBackQ Key) APAKEBackR) α)
     {s₀ : APAKEState Key} (hnc₀ : s₀.serverCorrupt = false) (hu₀ : s₀.IsUncompromised uid)
     {a : α} {s' : APAKEState Key}
     (hx : (a, s') ∈ (ProbOracleComp.runWith
-      (fun q s => (fapakeOnBackdoor sampleKey q s).eval) prog s₀).support)
+      (fun q s => (fapakeOnBackdoor sampleKey q s keyDom).eval) prog s₀).support)
     (pwGuess : List Bool) (sid : PAKESessionId) :
     s'.serverCorrupt = false ∧ s'.IsUncompromised uid ∧
-    fapakeOnBackdoor sampleKey (.offlineTestPwd uid pwGuess) s' = pure (.testResult false, s') ∧
-    fapakeOnBackdoor sampleKey (.impersonate sid uid) s' = pure (.testResult false, s') := by
+    fapakeOnBackdoor sampleKey (.offlineTestPwd uid pwGuess) s' keyDom =
+      pure (.testResult false, s') ∧
+    fapakeOnBackdoor sampleKey (.impersonate sid uid) s' keyDom = pure (.testResult false, s') := by
   have hinv := ProbOracleComp.runWith_invariant
-    (fun q s => (fapakeOnBackdoor sampleKey q s).eval)
+    (fun q s => (fapakeOnBackdoor sampleKey q s keyDom).eval)
     (fun s : APAKEState Key => s.serverCorrupt = false ∧ s.IsUncompromised uid)
     (fun q s hs _ _ hstep =>
       fapakeOnBackdoor_inv sampleKey (uncompromisedHonestServer_closure uid) q s hs hstep)
     prog s₀ ⟨hnc₀, hu₀⟩ a s' hx
-  exact ⟨hinv.1, hinv.2, reject_of_isUncompromised sampleKey hinv.2 pwGuess sid⟩
+  exact ⟨hinv.1, hinv.2, reject_of_isUncompromised sampleKey keyDom hinv.2 pwGuess sid⟩
 
 /-- **Cross-user compromise isolation (unrestricted backdoor):** on an honest server
 (`s₀.serverCorrupt = false`), environment-driven breach `compromiseFile uid₁` for `uid₁ ≠ uid₂`
@@ -858,18 +879,20 @@ leaves `uid₂` uncompromised; across any subsequent routed execution `prog` sat
 `noCompromiseInput uid₂` (with **unrestricted** backdoor queries including `stealPwdFile uid₂`),
 both `offlineTestPwd uid₂ pwGuess` and `impersonate sid uid₂` remain unconditionally rejected. -/
 theorem fapake_compromise_isolation {Key α : Type} (sampleKey : ℕ → ProbComp Key)
-    (κ : ℕ) (C : Finset (Fin 2)) {uid₁ uid₂ : APAKEUserId} (hne : uid₁ ≠ uid₂)
-    (prog : APAKEProg Key α)
+    {keyDom : ℕ → Key → Bool} (κ : ℕ) (C : Finset (Fin 2)) {uid₁ uid₂ : APAKEUserId}
+    (hne : uid₁ ≠ uid₂) (prog : APAKEProg Key α)
     (hprog : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) (noCompromiseInput uid₂)) prog)
     {s₀ : APAKEState Key} (hnc₀ : s₀.serverCorrupt = false) (hu₀ : s₀.IsUncompromised uid₂)
     {a : α} {s₂ : APAKEState Key}
     (hx : (a, s₂) ∈ (Machine.closeEval
-      ((corruptRouter C ((fapake sampleKey).toProtocol κ C)).runFrom prog
+      ((corruptRouter C ((fapake sampleKey keyDom).toProtocol κ C)).runFrom prog
         (fapakeOnInput 0 (.compromiseFile uid₁) s₀).2)).support)
     (pwGuess : List Bool) (sid : PAKESessionId) :
     s₂.serverCorrupt = false ∧ s₂.IsUncompromised uid₂ ∧
-    fapakeOnBackdoor sampleKey (.offlineTestPwd uid₂ pwGuess) s₂ = pure (.testResult false, s₂) ∧
-    fapakeOnBackdoor sampleKey (.impersonate sid uid₂) s₂ = pure (.testResult false, s₂) := by
+    fapakeOnBackdoor sampleKey (.offlineTestPwd uid₂ pwGuess) s₂ keyDom =
+      pure (.testResult false, s₂) ∧
+    fapakeOnBackdoor sampleKey (.impersonate sid uid₂) s₂ keyDom =
+      pure (.testResult false, s₂) := by
   obtain ⟨hnc₁, hu₁⟩ := fapakeOnInput_inv (uncompromisedHonestServer_closure uid₂) 0
     (.compromiseFile uid₁) (fun _ _ hu => APAKEInput.compromiseFile.inj hu ▸ hne) s₀ ⟨hnc₀, hu₀⟩
   exact fapake_offlineTestPwd_requires_compromise sampleKey κ C uid₂ prog hprog hnc₁ hu₁ hx
@@ -878,11 +901,11 @@ theorem fapake_compromise_isolation {Key α : Type} (sampleKey : ℕ → ProbCom
 /-! ### Single online `testPwd`, `impersonate` specification, and mutual exclusion -/
 
 private theorem apake_testClosed_after_testPwd {Key : Type} (sampleKey : ℕ → ProbComp Key)
-    (s₀ : APAKEState Key) (sid : PAKESessionId) (p : Fin 2) (rec : APAKESessionRecord Key)
-    (hrec : s₀.getRecord p sid = some rec) {pw : List Bool}
+    {keyDom : ℕ → Key → Bool} (s₀ : APAKEState Key) (sid : PAKESessionId) (p : Fin 2)
+    (rec : APAKESessionRecord Key) (hrec : s₀.getRecord p sid = some rec) {pw : List Bool}
     (hpw : s₀.sessionPassword p rec = some pw) (pwGuess : List Bool)
     {r₁ : APAKEBackR} {s₁ : APAKEState Key}
-    (h₁ : (r₁, s₁) ∈ (fapakeOnBackdoor sampleKey (.testPwd sid p pwGuess) s₀).eval.support) :
+    (h₁ : (r₁, s₁) ∈ (fapakeOnBackdoor sampleKey (.testPwd sid p pwGuess) s₀ keyDom).eval.support) :
     ∃ rec₁, s₁.getRecord p sid = some rec₁ ∧ rec₁.testClosed := by
   supp_cases h₁ [fapakeOnBackdoor, hrec]
   split_ifs at h₁ with hguard
@@ -900,17 +923,18 @@ private theorem apake_testClosed_after_testPwd {Key : Type} (sampleKey : ℕ →
     · exact Or.inl hst
 
 private theorem reject_testPwd_and_impersonate_of_closed {Key : Type}
-    (sampleKey : ℕ → ProbComp Key) {s : APAKEState Key} {sid : PAKESessionId} {p : Fin 2}
-    {rec : APAKESessionRecord Key} (hrec : s.getRecord p sid = some rec) (hcl : rec.testClosed)
-    (pwGuess : List Bool) :
-    fapakeOnBackdoor sampleKey (.testPwd sid p pwGuess) s = pure (.testResult false, s) := by
+    (sampleKey : ℕ → ProbComp Key) (keyDom : ℕ → Key → Bool) {s : APAKEState Key}
+    {sid : PAKESessionId} {p : Fin 2} {rec : APAKESessionRecord Key}
+    (hrec : s.getRecord p sid = some rec) (hcl : rec.testClosed) (pwGuess : List Bool) :
+    fapakeOnBackdoor sampleKey (.testPwd sid p pwGuess) s keyDom = pure (.testResult false, s) := by
   have hcond := testGuard_eq_false_of_closed hcl
   simp only [fapakeOnBackdoor, hrec, hcond, Bool.false_eq_true, ↓reduceIte]
 
 private theorem reject_impersonate_of_closed {Key : Type} (sampleKey : ℕ → ProbComp Key)
-    {s : APAKEState Key} {sid : PAKESessionId} {rec : APAKESessionRecord Key}
-    (hrec : s.getRecord 1 sid = some rec) (hcl : rec.testClosed) (uid : APAKEUserId) :
-    fapakeOnBackdoor sampleKey (.impersonate sid uid) s = pure (.testResult false, s) := by
+    (keyDom : ℕ → Key → Bool) {s : APAKEState Key} {sid : PAKESessionId}
+    {rec : APAKESessionRecord Key} (hrec : s.getRecord 1 sid = some rec) (hcl : rec.testClosed)
+    (uid : APAKEUserId) :
+    fapakeOnBackdoor sampleKey (.impersonate sid uid) s keyDom = pure (.testResult false, s) := by
   have hcond := testGuard_eq_false_of_closed hcl
   cases hf : s.getFile uid with
   | none => simp only [fapakeOnBackdoor, hf, hrec]
@@ -918,12 +942,12 @@ private theorem reject_impersonate_of_closed {Key : Type} (sampleKey : ℕ → P
     simp only [fapakeOnBackdoor, hf, hrec, Bool.and_assoc, hcond, Bool.and_false,
       Bool.false_eq_true, ↓reduceIte]
 
-private theorem fapake_testClosed_runFrom {Key α : Type} (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
-    (C : Finset (Fin 2)) (prog : APAKEProg Key α) {p : Fin 2} {sid : PAKESessionId}
-    {s₁ s₂ : APAKEState Key} {a : α}
+private theorem fapake_testClosed_runFrom {Key α : Type} (sampleKey : ℕ → ProbComp Key)
+    {keyDom : ℕ → Key → Bool} (κ : ℕ) (C : Finset (Fin 2)) (prog : APAKEProg Key α)
+    {p : Fin 2} {sid : PAKESessionId} {s₁ s₂ : APAKEState Key} {a : α}
     (hcl₁ : ∃ rec₁, s₁.getRecord p sid = some rec₁ ∧ rec₁.testClosed)
     (h₂ : (a, s₂) ∈ (Machine.closeEval
-      ((corruptRouter C ((fapake sampleKey).toProtocol κ C)).runFrom prog s₁)).support) :
+      ((corruptRouter C ((fapake sampleKey keyDom).toProtocol κ C)).runFrom prog s₁)).support) :
     ∃ rec₂, s₂.getRecord p sid = some rec₂ ∧ rec₂.testClosed :=
   fapake_runFrom_inv sampleKey κ C (fun _ => True) (fun _ => True)
     (fun _ _ _ _ _ _ => trivial) (testClosed_closure p sid) prog
@@ -934,20 +958,21 @@ private theorem fapake_testClosed_runFrom {Key α : Type} (sampleKey : ℕ → P
 uncompleted again across any subsequent routed execution `prog`; every later
 `testPwd sid p pwGuess₂` returns `pure (.testResult false, s₂)`. -/
 theorem fapake_single_online_testPwd_per_party_session {Key α : Type}
-    (sampleKey : ℕ → ProbComp Key) (κ : ℕ) (C : Finset (Fin 2)) (prog : APAKEProg Key α)
-    (s₀ : APAKEState Key) (sid : PAKESessionId) (p : Fin 2) (rec : APAKESessionRecord Key)
-    (hrec : s₀.getRecord p sid = some rec) {pw : List Bool}
+    (sampleKey : ℕ → ProbComp Key) {keyDom : ℕ → Key → Bool} (κ : ℕ) (C : Finset (Fin 2))
+    (prog : APAKEProg Key α) (s₀ : APAKEState Key) (sid : PAKESessionId) (p : Fin 2)
+    (rec : APAKESessionRecord Key) (hrec : s₀.getRecord p sid = some rec) {pw : List Bool}
     (hpw : s₀.sessionPassword p rec = some pw) (pwGuess₁ : List Bool)
     {r₁ : APAKEBackR} {s₁ : APAKEState Key}
-    (h₁ : (r₁, s₁) ∈ (fapakeOnBackdoor sampleKey (.testPwd sid p pwGuess₁) s₀).eval.support)
+    (h₁ : (r₁, s₁) ∈ (fapakeOnBackdoor sampleKey (.testPwd sid p pwGuess₁) s₀ keyDom).eval.support)
     {a : α} {s₂ : APAKEState Key}
     (h₂ : (a, s₂) ∈ (Machine.closeEval
-      ((corruptRouter C ((fapake sampleKey).toProtocol κ C)).runFrom prog s₁)).support)
+      ((corruptRouter C ((fapake sampleKey keyDom).toProtocol κ C)).runFrom prog s₁)).support)
     (pwGuess₂ : List Bool) :
-    fapakeOnBackdoor sampleKey (.testPwd sid p pwGuess₂) s₂ = pure (.testResult false, s₂) := by
+    fapakeOnBackdoor sampleKey (.testPwd sid p pwGuess₂) s₂ keyDom =
+      pure (.testResult false, s₂) := by
   obtain ⟨rec₂, hrec₂, hcl₂⟩ := fapake_testClosed_runFrom sampleKey κ C prog
     (apake_testClosed_after_testPwd sampleKey s₀ sid p rec hrec hpw pwGuess₁ h₁) h₂
-  exact reject_testPwd_and_impersonate_of_closed sampleKey hrec₂ hcl₂ pwGuess₂
+  exact reject_testPwd_and_impersonate_of_closed sampleKey keyDom hrec₂ hcl₂ pwGuess₂
 
 /-- **`impersonate` specification on a compromised file:** when `uid`'s password file is compromised
 (`compromised := true`) and client `(1, sid)` holds a `fresh`, uncompleted record for `uid` with
@@ -956,8 +981,9 @@ password `pwClient`, `impersonate sid uid` compromises `(1, sid)` (returning `tr
 theorem fapake_impersonate_spec {Key : Type} (sampleKey : ℕ → ProbComp Key)
     (s : APAKEState Key) (sid : PAKESessionId) (uid : APAKEUserId) (pw pwClient : List Bool)
     (hfile : s.getFile uid = some { password := pw, compromised := true })
-    (hrec : s.getRecord 1 sid = some { uid := uid, password := some pwClient }) :
-    fapakeOnBackdoor sampleKey (.impersonate sid uid) s =
+    (hrec : s.getRecord 1 sid = some { uid := uid, password := some pwClient })
+    (keyDom : ℕ → Key → Bool := fun _ _ => true) :
+    fapakeOnBackdoor sampleKey (.impersonate sid uid) s keyDom =
       if pwClient = pw then
         pure (.testResult true, s.setRecord 1 sid
           { uid := uid, password := some pwClient, status := .compromised })
@@ -977,19 +1003,20 @@ compromised `uid`, `(1, sid)` is closed across every subsequent routed execution
 later `testPwd sid 1 pwGuess` and `impersonate sid uid'` returns `pure (.testResult false, s₂)`.
 See `fapake_testPwd_blocks_impersonate` for the symmetric direction. -/
 theorem fapake_testPwd_impersonate_mutex {Key α : Type} (sampleKey : ℕ → ProbComp Key)
-    (κ : ℕ) (C : Finset (Fin 2)) (prog : APAKEProg Key α) (s₀ : APAKEState Key)
-    (sid : PAKESessionId) (uid : APAKEUserId) (pw pwClient : List Bool)
+    {keyDom : ℕ → Key → Bool} (κ : ℕ) (C : Finset (Fin 2)) (prog : APAKEProg Key α)
+    (s₀ : APAKEState Key) (sid : PAKESessionId) (uid : APAKEUserId) (pw pwClient : List Bool)
     (hfile : s₀.getFile uid = some { password := pw, compromised := true })
     (hrec : s₀.getRecord 1 sid = some { uid := uid, password := some pwClient })
     {r₁ : APAKEBackR} {s₁ : APAKEState Key}
-    (h₁ : (r₁, s₁) ∈ (fapakeOnBackdoor sampleKey (.impersonate sid uid) s₀).eval.support)
+    (h₁ : (r₁, s₁) ∈ (fapakeOnBackdoor sampleKey (.impersonate sid uid) s₀ keyDom).eval.support)
     {a : α} {s₂ : APAKEState Key}
     (h₂ : (a, s₂) ∈ (Machine.closeEval
-      ((corruptRouter C ((fapake sampleKey).toProtocol κ C)).runFrom prog s₁)).support)
+      ((corruptRouter C ((fapake sampleKey keyDom).toProtocol κ C)).runFrom prog s₁)).support)
     (pwGuess : List Bool) (uid' : APAKEUserId) :
-    fapakeOnBackdoor sampleKey (.testPwd sid 1 pwGuess) s₂ = pure (.testResult false, s₂) ∧
-    fapakeOnBackdoor sampleKey (.impersonate sid uid') s₂ = pure (.testResult false, s₂) := by
-  rw [fapake_impersonate_spec sampleKey s₀ sid uid pw pwClient hfile hrec] at h₁
+    fapakeOnBackdoor sampleKey (.testPwd sid 1 pwGuess) s₂ keyDom = pure (.testResult false, s₂) ∧
+    fapakeOnBackdoor sampleKey (.impersonate sid uid') s₂ keyDom =
+      pure (.testResult false, s₂) := by
+  rw [fapake_impersonate_spec sampleKey s₀ sid uid pw pwClient hfile hrec keyDom] at h₁
   have hcl₁ : ∃ rec₁, s₁.getRecord 1 sid = some rec₁ ∧ rec₁.testClosed := by
     split_ifs at h₁
     · supp_cases h₁
@@ -999,8 +1026,8 @@ theorem fapake_testPwd_impersonate_mutex {Key α : Type} (sampleKey : ℕ → Pr
       exact ⟨{ uid := uid, password := some pwClient, status := .interrupted }, by simp,
         Or.inl PAKEStatus.noConfusion⟩
   obtain ⟨rec₂, hrec₂, hcl₂⟩ := fapake_testClosed_runFrom sampleKey κ C prog hcl₁ h₂
-  exact ⟨reject_testPwd_and_impersonate_of_closed sampleKey hrec₂ hcl₂ pwGuess,
-    reject_impersonate_of_closed sampleKey hrec₂ hcl₂ uid'⟩
+  exact ⟨reject_testPwd_and_impersonate_of_closed sampleKey keyDom hrec₂ hcl₂ pwGuess,
+    reject_impersonate_of_closed sampleKey keyDom hrec₂ hcl₂ uid'⟩
 
 /-- **Symmetric mutual exclusion (`testPwd` blocks `impersonate`) on client `(1, sid)`:**
 once `testPwd sid 1 pwGuess₁` runs against a client session `(1, sid)` with defined password
@@ -1008,24 +1035,25 @@ once `testPwd sid 1 pwGuess₁` runs against a client session `(1, sid)` with de
 every later `testPwd sid 1 pwGuess₂` and `impersonate sid uid'` returns
 `pure (.testResult false, s₂)`. -/
 theorem fapake_testPwd_blocks_impersonate {Key α : Type} (sampleKey : ℕ → ProbComp Key)
-    (κ : ℕ) (C : Finset (Fin 2)) (prog : APAKEProg Key α) (s₀ : APAKEState Key)
-    (sid : PAKESessionId) (rec : APAKESessionRecord Key)
+    {keyDom : ℕ → Key → Bool} (κ : ℕ) (C : Finset (Fin 2)) (prog : APAKEProg Key α)
+    (s₀ : APAKEState Key) (sid : PAKESessionId) (rec : APAKESessionRecord Key)
     (hrec : s₀.getRecord 1 sid = some rec) {pw : List Bool}
     (hpw : rec.password = some pw) (pwGuess₁ : List Bool)
     {r₁ : APAKEBackR} {s₁ : APAKEState Key}
-    (h₁ : (r₁, s₁) ∈ (fapakeOnBackdoor sampleKey (.testPwd sid 1 pwGuess₁) s₀).eval.support)
+    (h₁ : (r₁, s₁) ∈ (fapakeOnBackdoor sampleKey (.testPwd sid 1 pwGuess₁) s₀ keyDom).eval.support)
     {a : α} {s₂ : APAKEState Key}
     (h₂ : (a, s₂) ∈ (Machine.closeEval
-      ((corruptRouter C ((fapake sampleKey).toProtocol κ C)).runFrom prog s₁)).support)
+      ((corruptRouter C ((fapake sampleKey keyDom).toProtocol κ C)).runFrom prog s₁)).support)
     (pwGuess₂ : List Bool) (uid' : APAKEUserId) :
-    fapakeOnBackdoor sampleKey (.testPwd sid 1 pwGuess₂) s₂ = pure (.testResult false, s₂) ∧
-    fapakeOnBackdoor sampleKey (.impersonate sid uid') s₂ = pure (.testResult false, s₂) := by
+    fapakeOnBackdoor sampleKey (.testPwd sid 1 pwGuess₂) s₂ keyDom = pure (.testResult false, s₂) ∧
+    fapakeOnBackdoor sampleKey (.impersonate sid uid') s₂ keyDom =
+      pure (.testResult false, s₂) := by
   have hspw : s₀.sessionPassword 1 rec = some pw := by
     simpa only [APAKEState.sessionPassword, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte] using hpw
   obtain ⟨rec₂, hrec₂, hcl₂⟩ := fapake_testClosed_runFrom sampleKey κ C prog
     (apake_testClosed_after_testPwd sampleKey s₀ sid 1 rec hrec hspw pwGuess₁ h₁) h₂
-  exact ⟨reject_testPwd_and_impersonate_of_closed sampleKey hrec₂ hcl₂ pwGuess₂,
-    reject_impersonate_of_closed sampleKey hrec₂ hcl₂ uid'⟩
+  exact ⟨reject_testPwd_and_impersonate_of_closed sampleKey keyDom hrec₂ hcl₂ pwGuess₂,
+    reject_impersonate_of_closed sampleKey keyDom hrec₂ hcl₂ uid'⟩
 
 /-! ### Honest registered key agreement, mismatch abort, and interrupted abort -/
 
@@ -1092,36 +1120,48 @@ private theorem fapake_poll_eq {Key : Type} (s : APAKEState Key) (q : Fin 2) (si
   simp only [fapakeOnInput, hcor, hgr, Option.bind_some, Bool.false_eq_true, ↓reduceIte]
 
 private theorem fapake_newKey_pure_of_fixed {Key : Type} (sampleKey : ℕ → ProbComp Key)
-    {s : APAKEState Key} {sid : PAKESessionId} {p : Fin 2} {rec : APAKESessionRecord Key}
-    {out : APAKEOutput Key} (chosen? : Option Key) (hrec : s.getRecord p sid = some rec)
-    (hout : rec.outcome = none)
+    {keyDom : ℕ → Key → Bool} {s : APAKEState Key} {sid : PAKESessionId} {p : Fin 2}
+    {rec : APAKESessionRecord Key} {out : APAKEOutput Key} (chosen? : Option Key)
+    (hrec : s.getRecord p sid = some rec) (hout : rec.outcome = none)
     (hfix : (match rec.status with
-      | .compromised => some (chosen?.elim APAKEOutput.abort APAKEOutput.key)
+      | .compromised =>
+        some (match chosen? with
+          | some k => if keyDom s.secParam k then APAKEOutput.key k else .abort
+          | none => .abort)
       | .interrupted => some APAKEOutput.abort
       | .fresh => s.freshPartnerOutcome p sid rec) = some out) :
-    fapakeOnBackdoor sampleKey (.newKey sid p chosen?) s =
+    fapakeOnBackdoor sampleKey (.newKey sid p chosen?) s keyDom =
       pure (.keyDelivered (some { rec with outcome := some out }.toView),
         s.setRecord p sid { rec with outcome := some out }) := by
   simp only [fapakeOnBackdoor, hrec, hout, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hfix]
 
 private theorem fapake_two_newKey_poll_abort {Key : Type} (sampleKey : ℕ → ProbComp Key)
-    {s : APAKEState Key} {sid : PAKESessionId} {p : Fin 2}
+    {keyDom : ℕ → Key → Bool} {s : APAKEState Key} {sid : PAKESessionId} {p : Fin 2}
     {rec₁ rec₂ : APAKESessionRecord Key} (chosen₁ chosen₂ : Option Key)
     (hcor : ∀ q, s.isCorrupt q = false)
     (hgr₁ : s.getRecord p sid = some rec₁) (hgr₂ : s.getRecord (partner p) sid = some rec₂)
     (ho₁ : rec₁.outcome = none) (ho₂ : rec₂.outcome = none)
     (hf₁ : (match rec₁.status with
-      | .compromised => some (chosen₁.elim APAKEOutput.abort APAKEOutput.key)
+      | .compromised =>
+        some (match chosen₁ with
+          | some k => if keyDom s.secParam k then APAKEOutput.key k else .abort
+          | none => .abort)
       | .interrupted => some APAKEOutput.abort
       | .fresh => s.freshPartnerOutcome p sid rec₁) = some .abort)
     (hf₂ : (match rec₂.status with
-      | .compromised => some (chosen₂.elim APAKEOutput.abort APAKEOutput.key)
+      | .compromised =>
+        some (match chosen₂ with
+          | some k =>
+            if keyDom (s.setRecord p sid { rec₁ with outcome := some .abort }).secParam k then
+              APAKEOutput.key k
+            else .abort
+          | none => .abort)
       | .interrupted => some APAKEOutput.abort
       | .fresh => (s.setRecord p sid { rec₁ with outcome := some .abort }).freshPartnerOutcome
           (partner p) sid rec₂) = some .abort) :
     (do
-      let (_, s₁) ← fapakeOnBackdoor sampleKey (.newKey sid p chosen₁) s
-      let (_, s₂) ← fapakeOnBackdoor sampleKey (.newKey sid (partner p) chosen₂) s₁
+      let (_, s₁) ← fapakeOnBackdoor sampleKey (.newKey sid p chosen₁) s keyDom
+      let (_, s₂) ← fapakeOnBackdoor sampleKey (.newKey sid (partner p) chosen₂) s₁ keyDom
       return ((fapakeOnInput p (.poll sid) s₂).1,
         (fapakeOnInput (partner p) (.poll sid) s₂).1)).eval =
     PMF.pure (some (APAKEOutput.abort), some (APAKEOutput.abort)) := by
@@ -1148,10 +1188,10 @@ theorem fapake_honest_registered_key_agreement {Key : Type} (sampleKey : ℕ →
     (hfile : s.getFile uid = some { password := pw, compromised := compromised })
     (hrec0 : s.getRecord 0 sid = some { uid := uid, password := none })
     (hrec1 : s.getRecord 1 sid = some { uid := uid, password := some pw })
-    (chosen₁ chosen₂ : Option Key) :
+    (chosen₁ chosen₂ : Option Key) (keyDom : ℕ → Key → Bool := fun _ _ => true) :
     (do
-      let (_, s₁) ← fapakeOnBackdoor sampleKey (.newKey sid p chosen₁) s
-      let (_, s₂) ← fapakeOnBackdoor sampleKey (.newKey sid (partner p) chosen₂) s₁
+      let (_, s₁) ← fapakeOnBackdoor sampleKey (.newKey sid p chosen₁) s keyDom
+      let (_, s₂) ← fapakeOnBackdoor sampleKey (.newKey sid (partner p) chosen₂) s₁ keyDom
       return ((fapakeOnInput p (.poll sid) s₂).1,
         (fapakeOnInput (partner p) (.poll sid) s₂).1)).eval =
     (do
@@ -1163,7 +1203,7 @@ theorem fapake_honest_registered_key_agreement {Key : Type} (sampleKey : ℕ →
   have hfo1 : s.freshPartnerOutcome p sid (honestRec uid pw p) = none :=
     fapake_freshOutcome_match (hcor (partner p)) (hgr (partner p)) rfl rfl (hpwEq p)
       (hpwEq (partner p))
-  have hstep1 : fapakeOnBackdoor sampleKey (.newKey sid p chosen₁) s =
+  have hstep1 : fapakeOnBackdoor sampleKey (.newKey sid p chosen₁) s keyDom =
       (do
         let k ← sampleKey s.secParam
         let recP' : APAKESessionRecord Key :=
@@ -1183,7 +1223,8 @@ theorem fapake_honest_registered_key_agreement {Key : Type} (sampleKey : ℕ →
     fapake_freshOutcome_match (recQ := recP') (pw := pw) (by simp [hcor])
       (by simp [partner_partner]) rfl rfl (by simp [hpwEq])
       (by simpa [recP', partner_partner, APAKEState.sessionPassword] using hpwEq p)
-  rw [fapake_newKey_pure_of_fixed sampleKey (rec := honestRec uid pw (partner p)) chosen₂
+  rw [fapake_newKey_pure_of_fixed sampleKey (keyDom := keyDom)
+    (rec := honestRec uid pw (partner p)) chosen₂
     (by simp [APAKEState.getRecord_setRecord, partner_ne, hgr]) rfl hfo2]
   simp only [ProbComp.eval_pure, PMF.pure_bind]
   rw [fapake_poll_eq _ p sid recP' (by simp [hcor])
@@ -1201,18 +1242,18 @@ theorem fapake_honest_mismatch_aborts {Key : Type} (sampleKey : ℕ → ProbComp
     (hfile : s.getFile uid = some { password := pw, compromised := compromised })
     (hrec0 : s.getRecord 0 sid = some { uid := uid, password := none })
     (hrec1 : s.getRecord 1 sid = some { uid := uid, password := some pwClient })
-    (chosen₁ chosen₂ : Option Key) :
+    (chosen₁ chosen₂ : Option Key) (keyDom : ℕ → Key → Bool := fun _ _ => true) :
     (do
-      let (_, s₁) ← fapakeOnBackdoor sampleKey (.newKey sid p chosen₁) s
-      let (_, s₂) ← fapakeOnBackdoor sampleKey (.newKey sid (partner p) chosen₂) s₁
+      let (_, s₁) ← fapakeOnBackdoor sampleKey (.newKey sid p chosen₁) s keyDom
+      let (_, s₂) ← fapakeOnBackdoor sampleKey (.newKey sid (partner p) chosen₂) s₁ keyDom
       return ((fapakeOnInput p (.poll sid) s₂).1,
         (fapakeOnInput (partner p) (.poll sid) s₂).1)).eval =
     PMF.pure (some (APAKEOutput.abort), some (APAKEOutput.abort)) := by
   obtain ⟨hcor, hgr, hpw⟩ := honestRec_props hs hc hfile hrec0 hrec1
   have hdiff : (if partner p = 0 then pw else pwClient) ≠ (if p = 0 then pw else pwClient) := by
     fin_cases p <;> simp [partner, hne, hne.symm]
-  exact fapake_two_newKey_poll_abort sampleKey chosen₁ chosen₂ hcor (hgr p) (hgr (partner p))
-    rfl rfl
+  exact fapake_two_newKey_poll_abort sampleKey (keyDom := keyDom) chosen₁ chosen₂ hcor (hgr p)
+    (hgr (partner p)) rfl rfl
     (fapake_freshOutcome_mismatch hdiff (hcor (partner p)) (hgr (partner p))
       (hpw p) (hpw (partner p)))
     (fapake_freshOutcome_mismatch
@@ -1254,10 +1295,10 @@ theorem fapake_interrupted_aborts {Key : Type} (sampleKey : ℕ → ProbComp Key
       some { uid := uid, password := none, status := if p = 0 then .interrupted else .fresh })
     (hrec1 : s.getRecord 1 sid =
       some { uid := uid, password := some pw, status := if p = 1 then .interrupted else .fresh })
-    (chosen₁ chosen₂ : Option Key) :
+    (chosen₁ chosen₂ : Option Key) (keyDom : ℕ → Key → Bool := fun _ _ => true) :
     (do
-      let (_, s₁) ← fapakeOnBackdoor sampleKey (.newKey sid first chosen₁) s
-      let (_, s₂) ← fapakeOnBackdoor sampleKey (.newKey sid (partner first) chosen₂) s₁
+      let (_, s₁) ← fapakeOnBackdoor sampleKey (.newKey sid first chosen₁) s keyDom
+      let (_, s₂) ← fapakeOnBackdoor sampleKey (.newKey sid (partner first) chosen₂) s₁ keyDom
       return ((fapakeOnInput first (.poll sid) s₂).1,
         (fapakeOnInput (partner first) (.poll sid) s₂).1)).eval =
     PMF.pure (some (APAKEOutput.abort), some (APAKEOutput.abort)) := by
@@ -1268,18 +1309,226 @@ theorem fapake_interrupted_aborts {Key : Type} (sampleKey : ℕ → ProbComp Key
   obtain hfirst | hfirst : first = p ∨ first = partner p := by
     fin_cases p <;> fin_cases first <;> simp [partner]
   · subst first
-    refine fapake_two_newKey_poll_abort sampleKey chosen₁ chosen₂ hcor (hgr p) (hgr (partner p))
-      rfl rfl (by simp [hstP]) ?_
+    refine fapake_two_newKey_poll_abort sampleKey (keyDom := keyDom) chosen₁ chosen₂ hcor (hgr p)
+      (hgr (partner p)) rfl rfl (by simp [hstP]) ?_
     rw [hstQ]
     exact fapake_freshOutcome_interrupted
       (recQ := { intRec (Key := Key) uid pw p p with outcome := some .abort }) (pw := pw)
       (by simp [hcor]) (by simp [partner_partner]) hstP (by simp [hpw])
   · subst first
-    refine fapake_two_newKey_poll_abort sampleKey chosen₁ chosen₂ hcor (hgr (partner p))
-      (hgr (partner (partner p))) rfl rfl ?_ (by simp [partner_partner, hstP])
+    refine fapake_two_newKey_poll_abort sampleKey (keyDom := keyDom) chosen₁ chosen₂ hcor
+      (hgr (partner p)) (hgr (partner (partner p))) rfl rfl ?_ (by simp [partner_partner, hstP])
     rw [hstQ]
     exact fapake_freshOutcome_interrupted (by simpa [partner_partner] using hcor p)
       (by simpa [partner_partner] using hgr p) hstP (hpw (partner p))
+
+/-! ### Reachable-state key-domain enforcement -/
+
+/-- Key-domain invariant: every session key stored in `s` satisfies `keyDom s.secParam k = true`. -/
+@[expose] def APAKEState.KeysInDomain {Key : Type} (keyDom : ℕ → Key → Bool)
+    (s : APAKEState Key) : Prop :=
+  ∀ p sid rec k, s.getRecord p sid = some rec → rec.outcome = some (.key k) →
+    keyDom s.secParam k = true
+
+private theorem keysInDomain_setRecord {Key : Type} {keyDom : ℕ → Key → Bool} {s : APAKEState Key}
+    (hs : s.KeysInDomain keyDom) (p : Fin 2) (sid : PAKESessionId) (r : APAKESessionRecord Key)
+    (hr : ∀ k, r.outcome = some (.key k) → keyDom s.secParam k = true) :
+    (s.setRecord p sid r).KeysInDomain keyDom := by
+  intro p' sid' rec k hget hout
+  rw [APAKEState.getRecord_setRecord] at hget
+  split_ifs at hget with h
+  · exact hr k (Option.some.inj hget ▸ hout)
+  · exact hs p' sid' rec k hget hout
+
+/-- Every party-input step of `fapakeOnInput` preserves `secParam` and `KeysInDomain keyDom`. -/
+theorem fapakeOnInput_preserves_keysInDomain {Key : Type} {keyDom : ℕ → Key → Bool}
+    (i : Fin 2) (x : APAKEInput) (s : APAKEState Key) (hs : s.KeysInDomain keyDom) :
+    (fapakeOnInput i x s).2.secParam = s.secParam ∧
+      (fapakeOnInput i x s).2.KeysInDomain keyDom := by
+  dsimp only [fapakeOnInput]
+  split
+  · exact ⟨rfl, hs⟩
+  · cases x with
+    | poll _ => exact ⟨rfl, hs⟩
+    | storePwdFile uid pw =>
+      dsimp only
+      cases s.getFile uid <;> exact ⟨rfl, hs⟩
+    | compromiseFile uid =>
+      dsimp only
+      split_ifs
+      · cases s.getFile uid <;> exact ⟨rfl, hs⟩
+      · exact ⟨rfl, hs⟩
+    | serverSession sid uid =>
+      dsimp only
+      split_ifs
+      · cases s.getFile uid
+        · exact ⟨rfl, hs⟩
+        · cases s.getRecord 0 sid
+          · exact ⟨rfl, keysInDomain_setRecord hs 0 sid _ (fun _ h => by cases h)⟩
+          · exact ⟨rfl, hs⟩
+      · exact ⟨rfl, hs⟩
+    | clientSession sid uid pw =>
+      dsimp only
+      split_ifs
+      · cases s.getRecord 1 sid
+        · exact ⟨rfl, keysInDomain_setRecord hs 1 sid _ (fun _ h => by cases h)⟩
+        · exact ⟨rfl, hs⟩
+      · exact ⟨rfl, hs⟩
+
+private theorem freshPartnerOutcome_keysInDomain {Key : Type} {keyDom : ℕ → Key → Bool}
+    {s : APAKEState Key} (hs : s.KeysInDomain keyDom) (p : Fin 2) (sid : PAKESessionId)
+    (rec : APAKESessionRecord Key) {k : Key}
+    (hfo : s.freshPartnerOutcome p sid rec = some (.key k)) :
+    keyDom s.secParam k = true := by
+  dsimp only [APAKEState.freshPartnerOutcome] at hfo
+  split_ifs at hfo <;> try cases hfo
+  cases hpr : s.getRecord (partner p) sid with
+  | none => simp [hpr] at hfo
+  | some prec =>
+    cases hpw : s.sessionPassword p rec <;> simp only [hpr, hpw] at hfo
+    · cases hfo
+    · split_ifs at hfo <;> try cases hfo
+      rcases ho : prec.outcome with _ | (k' | _)
+      · simp [ho] at hfo
+      · simp only [ho, Option.some.injEq, APAKEOutput.key.injEq] at hfo
+        exact hfo ▸ hs (partner p) sid prec k' hpr ho
+      · simp [ho] at hfo
+
+private theorem fapakeOnBackdoor_newKey_keysInDomain {Key : Type}
+    (sampleKey : ℕ → ProbComp Key) (keyDom : ℕ → Key → Bool)
+    (hdom : ∀ κ' k, k ∈ (sampleKey κ').eval.support → keyDom κ' k = true)
+    (sid : PAKESessionId) (p : Fin 2) (chosenKey? : Option Key) (s : APAKEState Key)
+    (hs : s.KeysInDomain keyDom) {r : APAKEBackR × APAKEState Key}
+    (hr : r ∈ (fapakeOnBackdoor sampleKey (.newKey sid p chosenKey?) s keyDom).eval.support) :
+    r.2.secParam = s.secParam ∧ r.2.KeysInDomain keyDom := by
+  dsimp only [fapakeOnBackdoor] at hr
+  rcases hrec : s.getRecord p sid with _ | rec <;> simp only [hrec] at hr
+  · supp_cases hr
+    exact ⟨rfl, hs⟩
+  · split_ifs at hr with hdone
+    · supp_cases hr
+      exact ⟨rfl, hs⟩
+    · cases hst : rec.status <;> simp only [hst] at hr
+      · cases hfo : s.freshPartnerOutcome p sid rec <;> simp only [hfo] at hr
+        · supp_cases hr with ⟨k, hk, rfl⟩
+          exact ⟨rfl, keysInDomain_setRecord hs p sid _
+            fun _ hk' => APAKEOutput.key.inj (Option.some.inj hk') ▸ hdom s.secParam k hk⟩
+        · supp_cases hr
+          exact ⟨rfl, keysInDomain_setRecord hs p sid _
+            fun _ hk => freshPartnerOutcome_keysInDomain hs p sid rec (Option.some.inj hk ▸ hfo)⟩
+      · supp_cases hr
+        refine ⟨rfl, keysInDomain_setRecord hs p sid _ fun k hk => ?_⟩
+        cases chosenKey? <;> try cases hk
+        dsimp only at hk
+        split_ifs at hk with hkd
+        · exact APAKEOutput.key.inj (Option.some.inj hk) ▸ hkd
+        · cases hk
+      · supp_cases hr
+        exact ⟨rfl, keysInDomain_setRecord hs p sid _ (fun _ h => by cases h)⟩
+
+/-- Every backdoor transition of `fapakeOnBackdoor` preserves `secParam` and
+`KeysInDomain keyDom` whenever fresh keys drawn by `sampleKey` satisfy `keyDom`. -/
+theorem fapakeOnBackdoor_preserves_keysInDomain {Key : Type}
+    (sampleKey : ℕ → ProbComp Key) (keyDom : ℕ → Key → Bool)
+    (hdom : ∀ κ' k, k ∈ (sampleKey κ').eval.support → keyDom κ' k = true)
+    (q : APAKEBackQ Key) (s : APAKEState Key) (hs : s.KeysInDomain keyDom)
+    {r : APAKEBackR × APAKEState Key}
+    (hr : r ∈ (fapakeOnBackdoor sampleKey q s keyDom).eval.support) :
+    r.2.secParam = s.secParam ∧ r.2.KeysInDomain keyDom := by
+  cases q with
+  | newKey sid p chosenKey? =>
+    exact fapakeOnBackdoor_newKey_keysInDomain sampleKey keyDom hdom sid p chosenKey? s hs hr
+  | abort sid p =>
+    supp_cases hr [fapakeOnBackdoor]
+    cases s.getRecord p sid <;> try exact ⟨rfl, hs⟩
+    dsimp only
+    split_ifs <;> first
+      | exact ⟨rfl, keysInDomain_setRecord hs p sid _ (fun _ h => by cases h)⟩
+      | exact ⟨rfl, hs⟩
+  | testPwd sid p _ =>
+    supp_cases hr [fapakeOnBackdoor]
+    cases hrec : s.getRecord p sid <;> try exact ⟨rfl, hs⟩
+    dsimp only
+    split_ifs <;> try exact ⟨rfl, hs⟩
+    cases s.sessionPassword p _ <;> try exact ⟨rfl, hs⟩
+    dsimp only
+    split_ifs <;>
+      exact ⟨rfl, keysInDomain_setRecord hs p sid _ (fun k hk => hs p sid _ k hrec hk)⟩
+  | impersonate sid uid =>
+    supp_cases hr [fapakeOnBackdoor]
+    cases s.getFile uid <;> try exact ⟨rfl, hs⟩
+    cases hrec : s.getRecord 1 sid <;> try exact ⟨rfl, hs⟩
+    dsimp only
+    split_ifs <;> first
+      | exact ⟨rfl, keysInDomain_setRecord hs 1 sid _ (fun k hk => hs 1 sid _ k hrec hk)⟩
+      | exact ⟨rfl, hs⟩
+  | stealPwdFile uid =>
+    supp_cases hr [fapakeOnBackdoor]
+    cases s.serverCorrupt <;> try exact ⟨rfl, hs⟩
+    cases s.getFile uid <;> exact ⟨rfl, hs⟩
+  | _ =>
+    supp_cases hr [fapakeOnBackdoor]
+    exact ⟨rfl, hs⟩
+
+/-- **Reachable-state key-domain invariant for `fapake`:** whenever `sampleKey κ'` produces only
+keys satisfying `keyDom κ'`, every state `s'` reachable from `init κ C` across an arbitrary routed
+execution `prog` preserves `s'.secParam = κ` and `s'.KeysInDomain keyDom`, and every non-abort key
+returned by `poll` satisfies `keyDom κ k = true`. -/
+theorem fapake_keys_mem_domain {Key α : Type} (sampleKey : ℕ → ProbComp Key)
+    (keyDom : ℕ → Key → Bool)
+    (hdom : ∀ κ' k, k ∈ (sampleKey κ').eval.support → keyDom κ' k = true)
+    (κ : ℕ) (C : Finset (Fin 2)) (prog : APAKEProg Key α)
+    {s₀ : APAKEState Key} (hs₀ : s₀ ∈ ((fapake sampleKey keyDom).init κ C).eval.support)
+    {a : α} {s' : APAKEState Key}
+    (hx : (a, s') ∈ (Machine.closeEval
+      ((corruptRouter C ((fapake sampleKey keyDom).toProtocol κ C)).runFrom prog s₀)).support) :
+    s'.secParam = κ ∧ s'.KeysInDomain keyDom ∧
+      ∀ i sid k, (fapakeOnInput i (.poll sid) s').1 = some (.key k) → keyDom κ k = true := by
+  have hinit : s₀.secParam = κ ∧ s₀.KeysInDomain keyDom := by
+    supp_cases hs₀ [fapake]
+    exact ⟨rfl, fun _ _ _ _ h _ => by cases h⟩
+  have hinv := corruptRouter_ideal_invariant_of_mem_support_runFrom (fapake sampleKey keyDom) κ C
+    (fun _ => True) (fun s => s.secParam = κ ∧ s.KeysInDomain keyDom)
+    (fun i inp s₁ _ _ ⟨hsp, hkd⟩ _ hr => by
+      supp_cases hr [fapake, StateT.run]
+      have h := fapakeOnInput_preserves_keysInDomain i inp s₁ hkd
+      exact ⟨h.1.trans hsp, h.2⟩)
+    (fun i inp s₁ _ _ ⟨hsp, hkd⟩ _ hr => by
+      supp_cases hr [fapake, StateT.run]
+      have h := fapakeOnInput_preserves_keysInDomain i inp s₁ hkd
+      exact ⟨h.1.trans hsp, h.2⟩)
+    (fun bq s₁ _ ⟨hsp, hkd⟩ _ hr => by
+      have h := fapakeOnBackdoor_preserves_keysInDomain sampleKey keyDom hdom bq s₁ hkd hr
+      exact ⟨h.1.trans hsp, h.2⟩)
+    prog (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) prog) hinit hx
+  refine ⟨hinv.1, hinv.2, fun i sid k hpoll => ?_⟩
+  dsimp only [fapakeOnInput] at hpoll
+  split_ifs at hpoll
+  cases hrec : s'.getRecord i sid with
+  | none => simp [hrec] at hpoll
+  | some rec =>
+    simp only [hrec, Option.bind_some] at hpoll
+    exact hinv.1 ▸ hinv.2 i sid rec k hrec hpoll
+
+/-- **Reachable-state key-length invariant for `fapakeUniform`:** across any routed execution `prog`
+from `init κ C`, every session key stored in `fapakeUniform keyLen` or returned by `poll` has exact
+length `keyLen κ` (for both freshly sampled keys and adversary-chosen compromised keys). -/
+theorem fapakeUniform_keys_length {α : Type} (keyLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (prog : APAKEProg (List Bool) α)
+    {s₀ : APAKEState (List Bool)} (hs₀ : s₀ ∈ ((fapakeUniform keyLen).init κ C).eval.support)
+    {a : α} {s' : APAKEState (List Bool)}
+    (hx : (a, s') ∈ (Machine.closeEval
+      ((corruptRouter C ((fapakeUniform keyLen).toProtocol κ C)).runFrom prog s₀)).support) :
+    (∀ p sid rec k, s'.getRecord p sid = some rec → rec.outcome = some (.key k) →
+      k.length = keyLen κ) ∧
+    (∀ i sid k, (fapakeOnInput i (.poll sid) s').1 = some (.key k) → k.length = keyLen κ) := by
+  obtain ⟨hsp, hkd, hpoll⟩ := fapake_keys_mem_domain
+    (fun κ' => BitString.uniformBits (keyLen κ')) (fun κ' k => decide (k.length = keyLen κ'))
+    (fun κ' k hk => decide_eq_true (BitString.length_of_mem_support_uniformList
+      (by simpa only [BitString.eval_uniformBits] using hk)))
+    κ C prog hs₀ hx
+  exact ⟨fun p sid rec k hrec hout => of_decide_eq_true (hsp ▸ hkd p sid rec k hrec hout),
+    fun i sid k hp => of_decide_eq_true (hpoll i sid k hp)⟩
 
 /-! ### Backdoor password hiding (without `offlineTestPwd`, `testPwd`, or `impersonate`) -/
 
@@ -1380,8 +1629,9 @@ private theorem completeStep_setOutcome {Key : Type} {sid : PAKESessionId} {p : 
   simp [APAKEState.getView, hrec, APAKESessionRecord.toView, hdone]
 
 private theorem apake_abort_completeStep {Key : Type} (sampleKey : ℕ → ProbComp Key)
-    (sid : PAKESessionId) (p : Fin 2) (s : APAKEState Key) {res : APAKEBackR × APAKEState Key}
-    (hres : res ∈ (fapakeOnBackdoor sampleKey (.abort sid p) s).eval.support) :
+    {keyDom : ℕ → Key → Bool} (sid : PAKESessionId) (p : Fin 2) (s : APAKEState Key)
+    {res : APAKEBackR × APAKEState Key}
+    (hres : res ∈ (fapakeOnBackdoor sampleKey (.abort sid p) s keyDom).eval.support) :
     s.CompleteStep sid p res := by
   supp_cases hres [fapakeOnBackdoor]
   cases hrec : s.getRecord p sid with
@@ -1393,9 +1643,9 @@ private theorem apake_abort_completeStep {Key : Type} (sampleKey : ℕ → ProbC
         APAKESessionRecord.toView]
 
 private theorem apake_newKey_completeStep {Key : Type} (sampleKey : ℕ → ProbComp Key)
-    (sid : PAKESessionId) (p : Fin 2) (chosenKey? : Option Key) (s : APAKEState Key)
-    {res : APAKEBackR × APAKEState Key}
-    (hres : res ∈ (fapakeOnBackdoor sampleKey (.newKey sid p chosenKey?) s).eval.support) :
+    {keyDom : ℕ → Key → Bool} (sid : PAKESessionId) (p : Fin 2) (chosenKey? : Option Key)
+    (s : APAKEState Key) {res : APAKEBackR × APAKEState Key}
+    (hres : res ∈ (fapakeOnBackdoor sampleKey (.newKey sid p chosenKey?) s keyDom).eval.support) :
     s.CompleteStep sid p res := by
   rcases mem_support_fapakeOnBackdoor_newKey sampleKey sid p chosenKey? s hres with
     ⟨hrec, rfl⟩ | ⟨rec, hrec, hdone, rfl⟩ | ⟨rec, out, hrec, hdone, rfl⟩
@@ -1404,11 +1654,11 @@ private theorem apake_newKey_completeStep {Key : Type} (sampleKey : ℕ → Prob
   · exact completeStep_setOutcome hrec hdone out
 
 private theorem apake_backdoor_step_viewEquiv {Key : Type} (sampleKey : ℕ → ProbComp Key)
-    (q : APAKEBackQ Key) (hq : (!q.isPasswordTest) = true)
+    {keyDom : ℕ → Key → Bool} (q : APAKEBackQ Key) (hq : (!q.isPasswordTest) = true)
     {a₁ a₂ : APAKEState Key} (hEq : a₁.ViewEquiv a₂)
     {res₁ res₂ : APAKEBackR × APAKEState Key}
-    (h₁ : res₁ ∈ (fapakeOnBackdoor sampleKey q a₁).eval.support)
-    (h₂ : res₂ ∈ (fapakeOnBackdoor sampleKey q a₂).eval.support) :
+    (h₁ : res₁ ∈ (fapakeOnBackdoor sampleKey q a₁ keyDom).eval.support)
+    (h₂ : res₂ ∈ (fapakeOnBackdoor sampleKey q a₂ keyDom).eval.support) :
     res₁.1 = res₂.1 ∧ res₁.2.ViewEquiv res₂.2 := by
   cases q with
   | listFiles | listSessions | readFile _ | readSession _ _ =>
@@ -1444,13 +1694,14 @@ exact same `PMF` output distribution on any two `ViewEquiv` states — independe
 theorem fapake_backdoor_hides_password {Key α : Type} (sampleKey : ℕ → ProbComp Key)
     (prog : ProbOracleComp (netSpec (APAKEBackQ Key) APAKEBackR) α)
     (hno : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) (fun q => !q.isPasswordTest)) prog)
-    {s₁ s₂ : APAKEState Key} (heq : s₁.ViewEquiv s₂) :
-    (ProbOracleComp.runWith (fun q s => (fapakeOnBackdoor sampleKey q s).eval) prog s₁).map
+    {s₁ s₂ : APAKEState Key} (heq : s₁.ViewEquiv s₂)
+    (keyDom : ℕ → Key → Bool := fun _ _ => true) :
+    (ProbOracleComp.runWith (fun q s => (fapakeOnBackdoor sampleKey q s keyDom).eval) prog s₁).map
       Prod.fst =
-    (ProbOracleComp.runWith (fun q s => (fapakeOnBackdoor sampleKey q s).eval) prog s₂).map
+    (ProbOracleComp.runWith (fun q s => (fapakeOnBackdoor sampleKey q s keyDom).eval) prog s₂).map
       Prod.fst :=
   ProbOracleComp.runWith_map_fst_eq_of_rel_of_queries
-    (fun q s => (fapakeOnBackdoor sampleKey q s).eval) (fun q => !q.isPasswordTest)
+    (fun q s => (fapakeOnBackdoor sampleKey q s keyDom).eval) (fun q => !q.isPasswordTest)
     APAKEState.ViewEquiv
     (fun q hq {_ _} hEq _ h₁ _ h₂ => apake_backdoor_step_viewEquiv sampleKey q hq hEq h₁ h₂)
     prog hno heq
@@ -1679,5 +1930,65 @@ private example :
     exact OracleComp.QueriesSatisfy.pure _
   exact fapake_backdoor_hides_password sampleFin4 prog hprog
     ((heq₀.storePwdFile 0 uid [true] [false]).clientSession sid uid [true] [false])
+
+/-- Positive and negative key-domain witnesses for `fapakeUniform (fun _ => 128)` at `κ = 128`:
+under `C = {0}` (after `impersonate`) and `C = ∅` (after matching `testPwd`), an in-domain
+128-bit adversary-chosen key is accepted while out-of-domain keys `[]` and
+`List.replicate 10000 false` abort. -/
+private example :
+    let uid : APAKEUserId := ⟨[true]⟩
+    let sid : PAKESessionId := ⟨[false]⟩
+    let pw : List Bool := [true, false]
+    let kGood : List Bool := List.replicate 128 false
+    let kLong : List Bool := List.replicate 10000 false
+    let F := fapakeUniform (fun _ => 128)
+    let sC0 : APAKEState (List Bool) :=
+      { secParam := 128, serverCorrupt := true, clientCorrupt := false }
+    let sC0₁ := (fapakeOnInput 1 (.clientSession sid uid pw)
+      (fapakeOnInput 1 (.storePwdFile uid pw) sC0).2).2
+    let sC0Comp := sC0₁.setRecord 1 sid { uid := uid, password := some pw, status := .compromised }
+    let sEmpty : APAKEState (List Bool) :=
+      { secParam := 128, serverCorrupt := false, clientCorrupt := false }
+    let sEmpty₁ := (fapakeOnInput 1 (.clientSession sid uid pw)
+      (fapakeOnInput 0 (.storePwdFile uid pw) sEmpty).2).2
+    let sEmptyComp :=
+      sEmpty₁.setRecord 1 sid { uid := uid, password := some pw, status := .compromised }
+    F.onBackdoor (.impersonate sid uid) sC0₁ = pure (.testResult true, sC0Comp) ∧
+    (do
+      let (_, s') ← F.onBackdoor (.newKey sid 1 (some kGood)) sC0Comp
+      return (fapakeOnInput 1 (.poll sid) s').1) = pure (some (.key kGood)) ∧
+    (do
+      let (_, s') ← F.onBackdoor (.newKey sid 1 (some [])) sC0Comp
+      return (fapakeOnInput 1 (.poll sid) s').1) = pure (some .abort) ∧
+    (do
+      let (_, s') ← F.onBackdoor (.newKey sid 1 (some kLong)) sC0Comp
+      return (fapakeOnInput 1 (.poll sid) s').1) = pure (some .abort) ∧
+    F.onBackdoor (.testPwd sid 1 pw) sEmpty₁ = pure (.testResult true, sEmptyComp) ∧
+    (do
+      let (_, s') ← F.onBackdoor (.newKey sid 1 (some [])) sEmptyComp
+      return (fapakeOnInput 1 (.poll sid) s').1) = pure (some .abort) := by
+  intro uid sid pw kGood kLong F sC0 sC0₁ sC0Comp sEmpty sEmpty₁ sEmptyComp
+  have hsC0₁ : sC0₁ = (sC0.setFile uid { password := pw, compromised := true }).setRecord 1 sid
+      { uid := uid, password := some pw } := rfl
+  have hsEmpty₁ : sEmpty₁ =
+      (sEmpty.setFile uid { password := pw, compromised := false }).setRecord 1 sid
+        { uid := uid, password := some pw } := rfl
+  have hkGood : kGood.length = 128 := List.length_replicate
+  have hkLong : kLong.length = 10000 := List.length_replicate
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  have hsr : ∀ (s : APAKEState (List Bool)) p sid r,
+      (s.setRecord p sid r).clientCorrupt = s.clientCorrupt := fun _ _ _ _ => rfl
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [F, fapakeUniform, fapake, fapakeOnBackdoor, sC0Comp, hsC0₁]
+  · simp [F, fapakeUniform, fapake, fapakeOnBackdoor, fapakeOnInput, APAKEState.isCorrupt,
+      APAKEState.setFile, hsr, h10, sC0Comp, hsC0₁, sC0, hkGood]
+  · simp [F, fapakeUniform, fapake, fapakeOnBackdoor, fapakeOnInput, APAKEState.isCorrupt,
+      APAKEState.setFile, hsr, h10, sC0Comp, hsC0₁, sC0]
+  · simp [F, fapakeUniform, fapake, fapakeOnBackdoor, fapakeOnInput, APAKEState.isCorrupt,
+      APAKEState.setFile, hsr, h10, sC0Comp, hsC0₁, sC0, hkLong]
+  · simp [F, fapakeUniform, fapake, fapakeOnBackdoor, APAKEState.sessionPassword, sEmptyComp,
+      hsEmpty₁]
+  · simp [F, fapakeUniform, fapake, fapakeOnBackdoor, fapakeOnInput, APAKEState.isCorrupt,
+      APAKEState.setFile, hsr, h10, sEmptyComp, hsEmpty₁, sEmpty]
 
 end Cslib.Crypto.Protocols.UC.APAKE

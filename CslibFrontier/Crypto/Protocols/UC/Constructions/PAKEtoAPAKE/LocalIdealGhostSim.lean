@@ -896,12 +896,13 @@ private theorem confirm_bad_bool {α : Type} (a : Bool) (xs : List α) (x : α)
     | false => cases a <;> cases hdec : decide (tag = kc) <;> simp [hfx, hbeq, hdec]
     | true => simp [hfr]
 
-private def confirmWantOut (ia : Bool) (status : PAKEStatus) (bKey : List Bool)
+private def confirmWantOut (len : ℕ) (ia : Bool) (status : PAKEStatus) (bKey : List Bool)
     (partnerOut : Option (APAKEOutput (List Bool))) (fallback : List Bool) :
     APAKEOutput (List Bool) :=
-  if ia then .key (match status with
-    | .compromised => bKey
-    | _ => match partnerOut with | some (.key k) => k | _ => fallback)
+  if ia then
+    match status with
+    | .compromised => if bKey.length = len then .key bKey else .abort
+    | _ => .key (match partnerOut with | some (.key k) => k | _ => fallback)
   else .abort
 
 private structure FreshConfirmMatch (C : Finset (Fin 2)) (g : GhostState) (sid : PAKESessionId)
@@ -927,9 +928,9 @@ private structure FreshConfirmMatch (C : Finset (Fin 2)) (g : GhostState) (sid :
   hpw : g.regPw sv.uid = some pw1
   hfm : g.isFreshMatch C sid = true
 
-private theorem confirm_sharedKey_eq (o : Option (APAKEOutput (List Bool))) (d bKey : List Bool)
-    (ia : Bool) (out : APAKEOutput (List Bool)) :
-    out = confirmWantOut ia .fresh bKey o d →
+private theorem confirm_sharedKey_eq (len : ℕ) (o : Option (APAKEOutput (List Bool)))
+    (d bKey : List Bool) (ia : Bool) (out : APAKEOutput (List Bool)) :
+    out = confirmWantOut len ia .fresh bKey o d →
     (match o with
       | some (.key k) => k | _ => match some out with | some (.key k) => k | _ => d) =
       (match o with | some (.key k) => k | _ => d) ∧
@@ -1195,7 +1196,7 @@ private theorem buildMidState_confirm_maps (C : Finset (Fin 2)) (g g' : GhostSta
         · rw [update_of_ne hne, (hne_both s' hne).2],
       fun _ => rfl, fun s' => by by_cases h : s' = sid <;> simp [h, hmcl]⟩
 
-private theorem confirm_bad_and_out_eq (C : Finset (Fin 2)) (g g' : GhostState)
+private theorem confirm_bad_and_out_eq (len : ℕ) (C : Finset (Fin 2)) (g g' : GhostState)
     (hinv : GhostInv C g) (hinv' : GhostInv C g')
     (roFn : PAKEtoAPAKEHashQuery → Option (List Bool))
     (extras : PAKESessionId → PAKEKeyBundle × PAKEKeyBundle)
@@ -1209,7 +1210,9 @@ private theorem confirm_bad_and_out_eq (C : Finset (Fin 2)) (g g' : GhostState)
     (status : PAKEStatus) (ia : Bool) (sid : PAKESessionId) (b mb : PAKEKeyBundle)
     (kcOf : PAKEKeyBundle → List Bool) (tag : List Bool) (isServer : Bool)
     (partnerOut : Option (APAKEOutput (List Bool))) (out : APAKEOutput (List Bool))
-    (hout : out = confirmWantOut ia status b.key partnerOut (extras sid).1.key)
+    (hout : out = confirmWantOut len ia status b.key partnerOut (extras sid).1.key)
+    (hplen : ∀ k, partnerOut = some (.key k) → k.length = len)
+    (hflen : (extras sid).1.key.length = len)
     (hbtS : g'.blindTagS = if !isServer && status != .compromised && !ia then
         (sid, tag) :: g.blindTagS else g.blindTagS)
     (hbtC : g'.blindTagC = if isServer && status != .compromised && !ia then
@@ -1234,7 +1237,7 @@ private theorem confirm_bad_and_out_eq (C : Finset (Fin 2)) (g g' : GhostState)
       clients := cl'
       bad := (buildMidState C g roFn extras).bad || decide (decide (tag = kcOf mb) ≠ ia) } =
       buildMidState C g' roFn extras ∧
-    out = if ia then .key mb.key else .abort := by
+    out = if ia = true ∧ mb.key.length = len then .key mb.key else .abort := by
   rcases hmaps with ⟨hsvr, hcl, hsb, hcb⟩
   rcases hunch with ⟨hrc, hfi, hpo, hfxr, hhk, hsalt, hbg⟩
   refine ⟨Eq.symm (MidState.ext (by simp [buildMidState, hrc, hfi, hfxr])
@@ -1265,7 +1268,10 @@ private theorem confirm_bad_and_out_eq (C : Finset (Fin 2)) (g g' : GhostState)
     | interrupted => exact absurd (hint rfl) (by decide)
     | fresh =>
       rw [(hfr rfl rfl).2]
-      rcases partnerOut with _ | (_ | _) <;> simpa [confirmWantOut] using hout
+      rcases hpo : partnerOut with _ | (_ | _)
+      · simpa [confirmWantOut, hpo, hflen] using hout
+      · simpa [confirmWantOut, hpo, hplen _ hpo] using hout
+      · simpa [confirmWantOut, hpo, hflen] using hout
 
 private theorem g2Relate_comm_confirm_guard {R : Type} (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (q : PAKEtoAPAKENetQ) (g : GhostState)
@@ -1310,7 +1316,8 @@ private theorem g2Relate_comm_confirm_cases (saltLen outLen keyLen kcLen : ℕ �
     (hinv_step : ∀ a g', (a, g') ∈ (ghostStep saltLen outLen keyLen kcLen κ C
       (.inr (.inr (.outer q))) g).support → GhostInv C g')
     (hmid : ∀ out roFn extras,
-      out = confirmWantOut ia status b.key partnerOut (extras sid).1.key →
+      (extras sid).1.key.length = keyLen κ →
+      out = confirmWantOut (keyLen κ) ia status b.key partnerOut (extras sid).1.key →
       GhostInv C (mkG out) →
       midStep false saltLen outLen keyLen kcLen κ C (.inr (.inr (.outer q)))
         (buildMidState C g roFn extras) =
@@ -1319,7 +1326,8 @@ private theorem g2Relate_comm_confirm_cases (saltLen outLen keyLen kcLen : ℕ �
       ia = (decide (status = .compromised) && decide (tag = kcOf b)) ∧
       ghostStep saltLen outLen keyLen kcLen κ C (.inr (.inr (.outer q))) g =
         PMF.pure (.inr (.inl (.ack true)),
-          mkG (if status = .compromised ∧ tag = kcOf b then .key b.key else .abort)))
+          mkG (if status = .compromised ∧ tag = kcOf b ∧ b.key.length = keyLen κ then .key b.key
+            else .abort)))
     (hfresh_neg : status = .fresh → ia = false →
       ghostStep saltLen outLen keyLen kcLen κ C (.inr (.inr (.outer q))) g =
         PMF.pure (.inr (.inl (.ack true)), mkG .abort))
@@ -1343,10 +1351,12 @@ private theorem g2Relate_comm_confirm_cases (saltLen outLen keyLen kcLen : ℕ �
   have hdet (out) (hgs : ghostStep saltLen outLen keyLen kcLen κ C (.inr (.inr (.outer q))) g =
         PMF.pure (.inr (.inl (.ack true)), mkG out))
       (hout : ∀ ex : PAKESessionId → PAKEKeyBundle × PAKEKeyBundle,
-        out = confirmWantOut ia status b.key partnerOut (ex sid).1.key) :=
+        out = confirmWantOut (keyLen κ) ia status b.key partnerOut (ex sid).1.key) :=
     hgs ▸ g2Relate_comm_det outLen keyLen kcLen κ C g (mkG out) _ _ (hpend out) (hact out)
-      fun roFn _ ex _ =>
-        hmid out roFn ex (hout ex) (hinv_step (.inr (.inl (.ack true))) (mkG out) (by simp [hgs]))
+      fun roFn _ ex hex =>
+        hmid out roFn ex
+          (sampleSessionExtras_fst_key_length keyLen kcLen κ g.activeSids ex hex sid hact_sid)
+          (hout ex) (hinv_step (.inr (.inl (.ack true))) (mkG out) (by simp [hgs]))
   by_cases hst : status = .fresh
   · cases hia : ia with
     | false => exact hdet .abort (hfresh_neg hst hia) fun _ => by simp [confirmWantOut, hia]
@@ -1389,6 +1399,11 @@ private theorem g2Relate_comm_confirm_cases (saltLen outLen keyLen kcLen : ℕ �
           PMF.bind_congr_on_support _ _ _ fun ex1 _ =>
           PMF.bind_congr_on_support _ _ _ fun fRest _ => (hmid (.key ex0.key) roFn
             (update fRest sid (ex0, ex1))
+            (by
+              simp only [update_self]
+              rw [eval_sampleKeyBundle] at hex0
+              supp_cases hex0
+              exact BitString.length_of_mem_support_uniformList ‹_›)
             (by rcases hpo : partnerOut with _ | (_ | _) <;> simp_all [confirmWantOut])
             (hinv_step _ _ (by
               rw [hgs, PMF.mem_support_map_iff]
@@ -1396,7 +1411,8 @@ private theorem g2Relate_comm_confirm_cases (saltLen outLen keyLen kcLen : ℕ �
               supp_cases hex0
               exact ⟨_, by assumption, rfl⟩))).symm)
   · obtain ⟨hia, hgs⟩ := hnonfresh hst
-    exact hdet _ hgs fun _ => by cases hst' : status <;> simp_all [confirmWantOut]
+    exact hdet _ hgs fun _ => by
+      cases hst' : status <;> simp_all [confirmWantOut, ite_and]
 
 private theorem outcome_none_of_confirmed_false {α : Type} {c : Bool} {o : Option α}
     (hconf : c = true ↔ o.isSome = true) (hcf : c = false) : o = none := by
@@ -1406,7 +1422,7 @@ open EagerIdealState GhostState in
 /-- Exact commutation between `ghostStep` and `midStep false` on `deliverServerConfirm`. -/
 theorem g2Relate_comm_deliverServerConfirm (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (tagS : List Bool)
-    (g : GhostState) (hinv : GhostInv C g) :
+    (g : GhostState) (hinv : GhostInv C g) (hkl : GhostKeyLenInv keyLen κ g) :
     (ghostStep saltLen outLen keyLen kcLen κ C
         (.inr (.inr (.outer (.deliverServerConfirm sid tagS)))) g).bind
         (fun (a, g') => (g2Relate outLen keyLen kcLen κ C g').map (a, ·)) =
@@ -1436,14 +1452,14 @@ theorem g2Relate_comm_deliverServerConfirm (saltLen outLen keyLen kcLen : ℕ �
       ((g.e.fSessions (.mk 0 sid)).bind APAKESessionRecord.outcome)
       (ghostAfterServerConfirm C g sid cl rec1 tagS b₁) (hact1 (by simp [hbn]))
       (ghostStep_deliverServerConfirm_inv saltLen outLen keyLen kcLen κ C sid tagS g hinv)
-      (fun out roFn ex hout hinv' => ?_) (fun hst => ?_) (fun hst hia => ?_) fun hst hia => ?_
+      (fun out roFn ex hflen hout hinv' => ?_) (fun hst => ?_) (fun hst hia => ?_) fun hst hia => ?_
     · obtain ⟨mcl, mb₁, hmcl, hmb⟩ := exists_bind_eq_some (show
         (((buildMidState C g roFn ex).clients sid).bind MidClientRec.pakeBundle).isSome = true by
           simp [buildMidState, hfs1, hsc, hbn])
       have hmcl_def : _ = mcl := Option.some.inj
         (by simpa only [buildMidState, hfs1, hsc, Option.map_some] using hmcl)
       have hmb_def : _ = some mb₁ := hmcl_def ▸ hmb
-      obtain ⟨hst_eq, hout_mb⟩ := confirm_bad_and_out_eq C g _ hinv hinv' roFn ex _ _
+      obtain ⟨hst_eq, hout_mb⟩ := confirm_bad_and_out_eq (keyLen κ) C g _ hinv hinv' roFn ex _ _
         (buildMidState_confirm_maps C g (ghostAfterServerConfirm C g sid cl rec1 tagS b₁ out) roFn
           ex sid (isFreshMatch_of_update_client_confirm C g sid cl hsc rec1 hfs1 out _)
           (fun _ _ => rfl) (fun _ hne => update_of_ne hne ..)
@@ -1452,12 +1468,16 @@ theorem g2Relate_comm_deliverServerConfirm (saltLen outLen keyLen kcLen : ℕ �
             obtain ⟨_, cl', hcl', hfr, _⟩ := isFreshMatch_status hfm
             simpa only [ghostAfterServerConfirm, update_self,
               update_of_ne (show PAKESessionKey.mk 0 sid ≠ .mk 1 sid by simp), hfs1, hrec1_out,
-              Option.bind_some] using (confirm_sharedKey_eq _ (ex sid).1.key b₁.key _ out
+              Option.bind_some] using (confirm_sharedKey_eq (keyLen κ) _ (ex sid).1.key b₁.key _ out
                 (by simpa only [Option.some.inj (hsc.symm.trans hcl') ▸ hfr] using hout)).1)
           out _ _ (Or.inr ⟨mcl, cl, rec1, hmcl, hsc, update_self .., rfl,
             update_of_ne (show PAKESessionKey.mk 0 sid ≠ .mk 1 sid by simp) ..,
             hfs1, update_self .., rfl, rfl⟩))
-        cl.pakeStatus _ sid b₁ mb₁ PAKEKeyBundle.kcS tagS false _ out hout rfl rfl
+        cl.pakeStatus _ sid b₁ mb₁ PAKEKeyBundle.kcS tagS false _ out hout
+        (fun k hk => by
+          rcases Option.bind_eq_some_iff.mp hk with ⟨rec0, hfs0, ho0⟩
+          exact hkl (.mk 0 sid) rec0 k hfs0 ho0)
+        hflen rfl rfl
         (by simp [hmcl, hmb])
         (fun hst => ⟨Eq.symm (by simpa [hst, hbn] using hmb_def),
           by simp [idealAcceptServerConfirm, hst]⟩)
@@ -1479,8 +1499,9 @@ theorem g2Relate_comm_deliverServerConfirm (saltLen outLen keyLen kcLen : ℕ �
       | fresh => exact absurd h hst
       | interrupted => simp [idealAcceptServerConfirm, ghostStep, h1, hsc, hcf, hbn, h, applyAbort,
           hfs1, hrec1_out, ghostAfterServerConfirm]
-      | compromised => by_cases htag : tagS = b₁.kcS <;>
-          simp [idealAcceptServerConfirm, ghostStep, h1, hsc, hcf, hbn, h, htag, applyNewKey,
+      | compromised =>
+        by_cases htag : tagS = b₁.kcS <;> by_cases hlen : b₁.key.length = keyLen κ <;>
+          simp [idealAcceptServerConfirm, ghostStep, h1, hsc, hcf, hbn, h, htag, hlen, applyNewKey,
             applyAbort, hfs1, hrec1_out, hcomp1 h, ghostAfterServerConfirm]
     · simp only [ghostStep, ghostAfterServerConfirm, h1, ↓reduceIte, hsc, hcf, Bool.false_eq_true,
         hbn, hst, hia, Bool.not_false, Bool.and_self,
@@ -1511,7 +1532,7 @@ open EagerIdealState GhostState in
 /-- Exact commutation between `ghostStep` and `midStep false` on `deliverClientConfirm`. -/
 theorem g2Relate_comm_deliverClientConfirm (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (tagC : List Bool)
-    (g : GhostState) (hinv : GhostInv C g) :
+    (g : GhostState) (hinv : GhostInv C g) (hkl : GhostKeyLenInv keyLen κ g) :
     (ghostStep saltLen outLen keyLen kcLen κ C
         (.inr (.inr (.outer (.deliverClientConfirm sid tagC)))) g).bind
         (fun (a, g') => (g2Relate outLen keyLen kcLen κ C g').map (a, ·)) =
@@ -1540,14 +1561,14 @@ theorem g2Relate_comm_deliverClientConfirm (saltLen outLen keyLen kcLen : ℕ �
       ((g.e.fSessions (.mk 1 sid)).bind APAKESessionRecord.outcome)
       (ghostAfterClientConfirm C g sid sv rec0 tagC b₀) (hact0 (by simp [hbn]))
       (ghostStep_deliverClientConfirm_inv saltLen outLen keyLen kcLen κ C sid tagC g hinv)
-      (fun out roFn ex hout hinv' => ?_) (fun hst => ?_) (fun hst hia => ?_) fun hst hia => ?_
+      (fun out roFn ex hflen hout hinv' => ?_) (fun hst => ?_) (fun hst hia => ?_) fun hst hia => ?_
     · obtain ⟨msv, mb₀, hmsv, hmb⟩ := exists_bind_eq_some (show
         (((buildMidState C g roFn ex).servers sid).bind MidServerRec.pakeBundle).isSome = true by
           simp [buildMidState, hss, hbn])
       have hmsv_def : _ = msv := Option.some.inj
         (by simpa only [buildMidState, hss, Option.map_some] using hmsv)
       have hmb_def : _ = some mb₀ := hmsv_def ▸ hmb
-      obtain ⟨hst_eq, hout_mb⟩ := confirm_bad_and_out_eq C g _ hinv hinv' roFn ex _ _
+      obtain ⟨hst_eq, hout_mb⟩ := confirm_bad_and_out_eq (keyLen κ) C g _ hinv hinv' roFn ex _ _
         (buildMidState_confirm_maps C g (ghostAfterClientConfirm C g sid sv rec0 tagC b₀ out) roFn
           ex sid (isFreshMatch_of_update_server_confirm C g sid sv hss rec0 hfs0 out _)
           (fun _ hne => update_of_ne hne ..) (fun _ _ => rfl)
@@ -1556,12 +1577,16 @@ theorem g2Relate_comm_deliverClientConfirm (saltLen outLen keyLen kcLen : ℕ �
             obtain ⟨⟨sv', hsv', hfr, _⟩, _⟩ := isFreshMatch_status hfm
             simpa only [ghostAfterClientConfirm, update_self,
               update_of_ne (show PAKESessionKey.mk 1 sid ≠ .mk 0 sid by simp), hfs0, hrec0_out,
-              Option.bind_some] using (confirm_sharedKey_eq _ (ex sid).1.key b₀.key _ out
+              Option.bind_some] using (confirm_sharedKey_eq (keyLen κ) _ (ex sid).1.key b₀.key _ out
                 (by simpa only [Option.some.inj (hss.symm.trans hsv') ▸ hfr] using hout)).2)
           out _ _ (Or.inl ⟨msv, sv, hmsv, hss, update_self .., rfl,
             update_of_ne (show PAKESessionKey.mk 1 sid ≠ .mk 0 sid by simp) ..,
             by simp [ghostAfterClientConfirm], rfl, rfl⟩))
-        sv.pakeStatus _ sid b₀ mb₀ PAKEKeyBundle.kcC tagC true _ out hout rfl rfl
+        sv.pakeStatus _ sid b₀ mb₀ PAKEKeyBundle.kcC tagC true _ out hout
+        (fun k hk => by
+          rcases Option.bind_eq_some_iff.mp hk with ⟨rec1, hfs1, ho1⟩
+          exact hkl (.mk 1 sid) rec1 k hfs1 ho1)
+        hflen rfl rfl
         (by simp [hmsv, hmb])
         (fun hst => ⟨Eq.symm (by simpa [hst, hbn] using hmb_def),
           by simp [idealAcceptClientConfirm, hst]⟩)
@@ -1582,8 +1607,9 @@ theorem g2Relate_comm_deliverClientConfirm (saltLen outLen keyLen kcLen : ℕ �
       | fresh => exact absurd h hst
       | interrupted => simp [idealAcceptClientConfirm, ghostStep, h0, hss, hcf, hbn, h, applyAbort,
           hfs0, hrec0_out, ghostAfterClientConfirm]
-      | compromised => by_cases htag : tagC = b₀.kcC <;>
-          simp [idealAcceptClientConfirm, ghostStep, h0, hss, hcf, hbn, h, htag, applyNewKey,
+      | compromised =>
+        by_cases htag : tagC = b₀.kcC <;> by_cases hlen : b₀.key.length = keyLen κ <;>
+          simp [idealAcceptClientConfirm, ghostStep, h0, hss, hcf, hbn, h, htag, hlen, applyNewKey,
             applyAbort, hfs0, hrec0_out, hcomp0 h, ghostAfterClientConfirm]
     · simp only [ghostStep, ghostAfterClientConfirm, h0, ↓reduceIte, hss, hcf, Bool.false_eq_true,
         hbn, hst, hia, Bool.not_false, Bool.and_self,

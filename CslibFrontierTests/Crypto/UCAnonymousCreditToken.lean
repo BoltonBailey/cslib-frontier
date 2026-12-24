@@ -1284,4 +1284,51 @@ example :
     Game.SuccWithin.not_of_lt 2 3 (actUnauthSpendAttack 2 1 2)
       ⟨hno, hqbPrep0.mono (by omega), hqbSettle⟩ hlt⟩
 
+-- Negative monitor witnesses for `spendRefundConsumed` (already-consumed pre-state note and
+-- illegal phase jumps) and `deliverSpendSettled` (missing undelivered change note, illegal
+-- phase jumps, and deleting a zero-balance change note instead of marking it delivered),
+-- contrasted with valid `factOnInput`/`factOnBackdoor` steps.
+example :
+    let n1 : ACTNote 1 :=
+      { id := 1, owner := some 1, credit := 0, refund := 0, ctx := [], delivered := true }
+    let n3 : ACTNote 1 :=
+      { id := 3, owner := some 1, credit := 0, refund := 1, ctx := [], delivered := false }
+    let n1Undel : ACTNote 1 :=
+      { id := 1, owner := some 1, credit := 0, refund := 0, ctx := [], delivered := false }
+    let sConsumed : ACTState 1 :=
+      { secParam := 0, corrupt := ∅, totalGranted := 1, totalSpent := 1, notes := [n1],
+        spendReqs := [⟨.finalized (some ⟨1, 0⟩), 1⟩, ⟨.pending 0 [] 0, 1⟩] }
+    let sFaultyAccept : ACTState 1 :=
+      { sConsumed with
+        totalGranted := 2, notes := n3 :: sConsumed.notes,
+        spendReqs := [⟨.finalized (some ⟨1, 0⟩), 1⟩, ⟨.decided (some 1) [] 0, 1⟩] }
+    let sDecNone : ACTState 1 :=
+      { secParam := 0, corrupt := ∅, spendReqs := [⟨.decided none [] 1, 1⟩] }
+    let sDecSome : ACTState 1 :=
+      { secParam := 0, corrupt := ∅, spendReqs := [⟨.decided (some 0) [] 1, 1⟩] }
+    let sFinSome : ACTState 1 :=
+      { secParam := 0, corrupt := ∅, spendReqs := [⟨.finalized (some ⟨1, 0⟩), 1⟩] }
+    let sPend : ACTState 1 :=
+      { secParam := 0, corrupt := ∅, spendReqs := [⟨.pending 0 [] 1, 1⟩] }
+    let sValidPre : ACTState 1 :=
+      { secParam := 0, corrupt := ∅, notes := [n1Undel],
+        spendReqs := [⟨.decided (some 0) [] 1, 1⟩] }
+    spendRefundConsumed 0 (.spendRefund 1 (some 1)) sConsumed sFaultyAccept = false ∧
+    spendRefundConsumed 0 (.spendRefund 0 (some 0)) sDecNone sDecSome = false ∧
+    spendRefundConsumed 0 (.spendRefund 0 (some 0)) { secParam := 0, corrupt := ∅ } sDecSome =
+      false ∧
+    spendRefundConsumed 0 (.spendRefund 0 (some 0)) sPend sFinSome = false ∧
+    spendRefundConsumed 0 (.spendRefund 0 (some 0)) sDecSome sDecSome = true ∧
+    deliverSpendSettled (.deliverSpend 0) sPend sFinSome = false ∧
+    deliverSpendSettled (.deliverSpend 0) sDecNone sFinSome = false ∧
+    deliverSpendSettled (.deliverSpend 0) { secParam := 0, corrupt := ∅ } sFinSome = false ∧
+    deliverSpendSettled (.deliverSpend 0) sDecSome sFinSome = false ∧
+    actStateSafe (fun _ => 10) sFinSome = true ∧
+    deliverSpendSettled (.deliverSpend 0) sValidPre sFinSome = false ∧
+    deliverSpendSettled (.deliverSpend 0) sValidPre
+      (factOnBackdoor (fun _ => 10) (.deliverSpend 0) sValidPre).2 = true := by
+  simp [actStateSafe, ACTState.totalOutstanding, spendRefundConsumed, deliverSpendSettled,
+    factOnBackdoor, ACTState.settleSpend, findUndeliveredACTNoteIdx, ACTState.noteOf,
+    findACTNoteIdx, actOwnerOf]
+
 end Cslib.Crypto.Protocols.UC.Tests.UCAnonymousCreditTokenConcrete

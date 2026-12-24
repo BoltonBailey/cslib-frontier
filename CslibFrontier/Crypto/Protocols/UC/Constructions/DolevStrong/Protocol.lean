@@ -829,7 +829,7 @@ theorem DSInv.stepRouted {sender : Fin n} {t : ℕ} {C : Finset (Fin n)}
             dsimp only at hch' ⊢
             rcases eq_or_ne j recipient with rfl | hj
             · rcases List.mem_cons.mp (by simpa using hch') with rfl | hmem
-              · exact h.corrupt_eq ▸ hc.2
+              · exact h.corrupt_eq ▸ hc.2.2
               · exact h.injected_valid j ch' hmem
             · exact h.injected_valid j ch' (by simpa [hj] using hch') }
       · exact h

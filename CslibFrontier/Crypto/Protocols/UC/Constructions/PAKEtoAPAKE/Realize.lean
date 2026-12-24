@@ -12,6 +12,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalI
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Emulation
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalBridges
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostBase
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -301,7 +303,7 @@ probability `1` (for both `allowEnvCompromise = true` and `false`). -/
 theorem eval_exec_pakeToApakeLocal_honest_complete (allowEnvCompromise : Bool)
     (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (uid : APAKEUserId) (sid : PAKESessionId) (pw : List Bool) (κ : ℕ) (z : List Bool) :
-    (exec (composeHetFamily (pakeToApakeLocalHybrid allowEnvCompromise saltLen)
+    (exec (composeHetFamily (pakeToApakeLocalHybrid allowEnvCompromise saltLen keyLen)
         (pakeToApakeSubProtocols outLen keyLen kcLen))
       (dummyAdversary 2 (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
         (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
@@ -310,8 +312,9 @@ theorem eval_exec_pakeToApakeLocal_honest_complete (allowEnvCompromise : Bool)
   unfold pakeToApakeHonestCompleteEnv
   set step := realLocalStep allowEnvCompromise saltLen outLen keyLen kcLen κ ∅
   set st0 : RealLocalState := realLocalInit κ ∅
-  have hbind {α : Type} (d : PMF α) {f : α → PMF Bool} (h : ∀ x, f x = PMF.pure true) :
-      d.bind f = PMF.pure true := by rw [funext h, PMF.bind_const]
+  have hbind {α : Type} (d : PMF α) {f : α → PMF Bool}
+      (h : ∀ x ∈ d.support, f x = PMF.pure true) : d.bind f = PMF.pure true := by
+    rw [PMF.bind_congr_on_support d f (fun _ => PMF.pure true) h, PMF.bind_const]
   have hstep1 : step (.inl (1, .storePwdFile uid pw)) st0 =
       (BitString.uniformList (saltLen κ)).bind fun salt =>
         (BitString.uniformList (outLen κ)).map fun rw =>
@@ -323,9 +326,9 @@ theorem eval_exec_pakeToApakeLocal_honest_complete (allowEnvCompromise : Bool)
     rfl
   rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep1, PMF.bind_bind,
     PMF.map_bind]
-  refine hbind _ fun salt => ?_
+  refine hbind _ fun salt _ => ?_
   rw [PMF.bind_map, PMF.map_bind]
-  refine hbind _ fun rw => ?_
+  refine hbind _ fun rw _ => ?_
   let hq : PAKEtoAPAKEHashQuery := { uid, salt, pw }
   let mk (p : PAKEtoAPAKEState) (pk : PAKEState PAKEKeyBundle) : RealLocalState :=
     ⟨p, pk, [(hq, rw)]⟩
@@ -360,7 +363,12 @@ theorem eval_exec_pakeToApakeLocal_honest_complete (allowEnvCompromise : Bool)
   change (ProbOracleComp.runWith step _ (mk p1 st0.pake)).map Prod.fst = PMF.pure true
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hst1, hst2, hst3, hst4,
     hst5, PMF.pure_bind, PMF.bind_map, PMF.map_bind, Function.comp_def]
-  refine hbind _ fun b => ?_
+  refine hbind _ fun b hb => ?_
+  have hbLen : b.key.length = keyLen κ := by
+    rw [eval_sampleKeyBundle] at hb
+    simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hb
+    rcases hb with ⟨k, hk, _, _, _, _, rfl⟩
+    exact BitString.length_of_mem_support_uniformList hk
   let pk3 := pk2.setRecord 0 sid { password := rw, status := .fresh, key := some b }
   let pk4 := pk3.setRecord 1 sid { password := rw, status := .fresh, key := some b }
   have hc4 : ∀ p, pk4.isCorrupt p = false := fun p => by fin_cases p <;> rfl
@@ -374,6 +382,7 @@ theorem eval_exec_pakeToApakeLocal_honest_complete (allowEnvCompromise : Bool)
   simp [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
     step, realLocalStep, realLocalStepOuterNet, realLocalStepParty, mk, p4, p3, p2, pk4, pk3,
     fpakeOnInput, hc4, extractBundle, PAKEtoAPAKEState.getServer, PAKEtoAPAKEState.getClient,
-    PAKEtoAPAKEState.setClient, PAKEtoAPAKEState.setServer, ForMathlib.List.lookup_upsertAssoc]
+    PAKEtoAPAKEState.setClient, PAKEtoAPAKEState.setServer, ForMathlib.List.lookup_upsertAssoc,
+    hbLen]
 
 end Cslib.Crypto.Protocols.UC.PAKEtoAPAKE

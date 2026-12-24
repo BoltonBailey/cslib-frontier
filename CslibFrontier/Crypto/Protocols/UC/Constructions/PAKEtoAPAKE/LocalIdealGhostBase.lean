@@ -1070,6 +1070,181 @@ theorem ghostInv_init (C : Finset (Fin 2)) : GhostInv C ghostInit where
   blindTagSInv := fun _ _ h => by simp [ghostInit] at h
   blindTagCInv := fun _ _ h => by simp [ghostInit] at h
 
+/-- Key-length invariant for `G₂`: every session key stored in `g.e.fSessions` has exact
+length `keyLen κ`. -/
+@[expose] def GhostKeyLenInv (keyLen : ℕ → ℕ) (κ : ℕ) (g : GhostState) : Prop :=
+  ∀ k rec outKey, g.e.fSessions k = some rec → rec.outcome = some (.key outKey) →
+    outKey.length = keyLen κ
+
+/-- `ghostInit` vacuously satisfies `GhostKeyLenInv`. -/
+theorem ghostKeyLenInv_init (keyLen : ℕ → ℕ) (κ : ℕ) : GhostKeyLenInv keyLen κ ghostInit :=
+  fun _ _ _ h => by simp [ghostInit, eagerIdealInit] at h
+
+private theorem fSessions_update_keyLen {keyLen : ℕ → ℕ} {κ : ℕ}
+    {f : PAKESessionKey → Option (APAKESessionRecord (List Bool))}
+    (hf : ∀ k rec outKey, f k = some rec → rec.outcome = some (.key outKey) →
+      outKey.length = keyLen κ)
+    (k₀ : PAKESessionKey) (r₀ : APAKESessionRecord (List Bool))
+    (hr : ∀ outKey, r₀.outcome = some (.key outKey) → outKey.length = keyLen κ) :
+    ∀ k rec outKey, Function.update f k₀ (some r₀) k = some rec →
+      rec.outcome = some (.key outKey) → outKey.length = keyLen κ := by
+  intro k rec outKey hget hout
+  rcases eq_or_ne k k₀ with rfl | hne
+  · simp only [Function.update_self, Option.some.injEq] at hget
+    exact hr outKey (hget ▸ hout)
+  · simp only [Function.update_of_ne hne] at hget
+    exact hf k rec outKey hget hout
+
+private theorem applyNewKey_preserves_keyLen {keyLen : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
+    {e e' : EagerIdealState} {sid : PAKESessionId} {p : Fin 2} {chosen? : Option (List Bool)}
+    (hm : e' ∈ (e.applyNewKey keyLen κ C sid p chosen?).support)
+    (he : ∀ k rec outKey, e.fSessions k = some rec → rec.outcome = some (.key outKey) →
+      outKey.length = keyLen κ) :
+    ∀ k rec outKey, e'.fSessions k = some rec → rec.outcome = some (.key outKey) →
+      outKey.length = keyLen κ := by
+  dsimp only [EagerIdealState.applyNewKey] at hm
+  split at hm
+  · supp_cases hm
+    exact he
+  · split at hm
+    · supp_cases hm
+      exact he
+    · split at hm
+      · rename_i hfo
+        supp_cases hm
+        refine fSessions_update_keyLen he _ _ fun outKey hout => ?_
+        cases hout
+        dsimp only [EagerIdealState.freshPartnerOutcome] at hfo
+        repeat' split at hfo
+        all_goals cases hfo
+        · assumption
+        · exact he _ _ _ ‹_› ‹_›
+      · supp_cases hm
+        refine fSessions_update_keyLen he _ _ fun outKey hout => ?_
+        cases hout
+        exact BitString.length_of_mem_support_uniformList ‹_›
+
+private theorem applyTestPwd_preserves_keyLen {keyLen : ℕ → ℕ} {κ : ℕ} {e : EagerIdealState}
+    (he : ∀ k rec outKey, e.fSessions k = some rec → rec.outcome = some (.key outKey) →
+      outKey.length = keyLen κ) (sid : PAKESessionId) (p : Fin 2) (pwG : List Bool) :
+    ∀ k rec outKey, (e.applyTestPwd sid p pwG).2.fSessions k = some rec →
+      rec.outcome = some (.key outKey) → outKey.length = keyLen κ := by
+  dsimp only [EagerIdealState.applyTestPwd]
+  cases hrec : e.fSessions (PAKESessionKey.mk p sid) with
+  | none => exact he
+  | some rec =>
+    dsimp only
+    repeat' split
+    all_goals first
+      | exact he
+      | exact fSessions_update_keyLen he _ _ (fun k hk => he _ rec k hrec hk)
+
+private theorem applyImpersonate_preserves_keyLen {keyLen : ℕ → ℕ} {κ : ℕ} {e : EagerIdealState}
+    (he : ∀ k rec outKey, e.fSessions k = some rec → rec.outcome = some (.key outKey) →
+      outKey.length = keyLen κ) (C : Finset (Fin 2)) (sid : PAKESessionId) (uid : APAKEUserId) :
+    ∀ k rec outKey, (e.applyImpersonate C sid uid).2.fSessions k = some rec →
+      rec.outcome = some (.key outKey) → outKey.length = keyLen κ := by
+  dsimp only [EagerIdealState.applyImpersonate]
+  cases e.files uid with
+  | none => exact he
+  | some _ =>
+    cases hrec : e.fSessions (PAKESessionKey.mk 1 sid) with
+    | none => exact he
+    | some rec =>
+      dsimp only
+      repeat' split
+      all_goals first
+        | exact he
+        | exact fSessions_update_keyLen he _ _ (fun k hk => he _ rec k hrec hk)
+
+private theorem applyAbort_preserves_keyLen {keyLen : ℕ → ℕ} {κ : ℕ} {e : EagerIdealState}
+    {sid : PAKESessionId} {p : Fin 2}
+    (he : ∀ k rec outKey, e.fSessions k = some rec → rec.outcome = some (.key outKey) →
+      outKey.length = keyLen κ) :
+    ∀ k rec outKey, (e.applyAbort sid p).fSessions k = some rec →
+      rec.outcome = some (.key outKey) → outKey.length = keyLen κ := by
+  dsimp only [EagerIdealState.applyAbort]
+  repeat' split
+  all_goals first | exact he | exact fSessions_update_keyLen he _ _ (fun _ h => by cases h)
+
+private theorem ghostEvalRO_preserves_keyLen {outLen keyLen : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
+    {hq : PAKEtoAPAKEHashQuery} {g : GhostState} (hkl : GhostKeyLenInv keyLen κ g)
+    {v : List Bool} {g' : GhostState}
+    (hm : (v, g') ∈ (ghostEvalRO outLen κ C hq g).support) :
+    GhostKeyLenInv keyLen κ g' := by
+  dsimp only [ghostEvalRO] at hm
+  repeat' split at hm
+  all_goals
+    supp_cases hm
+    exact hkl
+
+/-- `ghostStep` preserves `GhostKeyLenInv` on every transition. -/
+theorem ghostStep_preserves_ghostKeyLenInv (saltLen outLen keyLen kcLen : ℕ → ℕ)
+    (κ : ℕ) (C : Finset (Fin 2))
+    (q : (Fin 2 × APAKEInput) ⊕ RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+    (g : GhostState) (hkl : GhostKeyLenInv keyLen κ g)
+    (a : PAKEtoAPAKELocalExecSpec q) (g' : GhostState)
+    (hm : (a, g') ∈ (ghostStep saltLen outLen keyLen kcLen κ C q g).support) :
+    GhostKeyLenInv keyLen κ g' := by
+  rcases q with ⟨i, inp⟩ | ⟨⟨_, _⟩ | ⟨nq | ⟨j, sq⟩⟩⟩
+  · cases inp <;> dsimp only [ghostStep] at hm
+    all_goals repeat' split at hm
+    all_goals
+      supp_cases hm
+      first | exact hkl | exact fSessions_update_keyLen hkl _ _ (fun _ h => by cases h)
+  · supp_cases hm [ghostStep]
+    exact hkl
+  · cases nq <;> dsimp only [ghostStep] at hm
+    all_goals repeat' split at hm
+    all_goals supp_cases hm
+    all_goals
+      first
+      | exact hkl
+      | refine applyAbort_preserves_keyLen ?_
+        exact hkl
+      | exact applyNewKey_preserves_keyLen ‹_› (by exact hkl)
+  · fin_cases j
+    · rcases sq with ⟨_, _⟩ | bq
+      · supp_cases hm [ghostStep]
+        exact hkl
+      · cases bq <;> dsimp only [ghostStep] at hm
+        all_goals repeat' split at hm
+        all_goals
+          supp_cases hm
+          first
+          | exact hkl
+          | exact applyTestPwd_preserves_keyLen hkl _ _ _
+          | exact applyImpersonate_preserves_keyLen hkl _ _ _
+    · dsimp only [ghostStep] at hm
+      rcases sq with ⟨i, hq⟩ | hq
+      · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] at hm
+        · supp_cases hm
+          exact ghostEvalRO_preserves_keyLen hkl ‹_›
+        · supp_cases hm
+          exact hkl
+      · supp_cases hm
+        exact ghostEvalRO_preserves_keyLen hkl ‹_›
+
+/-- Every sampled `extras` map in the support of `sampleSessionExtras keyLen kcLen κ sids` gives
+each `sid ∈ sids` a first bundle whose key has length `keyLen κ`. -/
+theorem sampleSessionExtras_fst_key_length (keyLen kcLen : ℕ → ℕ) (κ : ℕ)
+    (sids : List PAKESessionId) (extras : PAKESessionId → PAKEKeyBundle × PAKEKeyBundle)
+    (hex : extras ∈ (sampleSessionExtras keyLen kcLen κ sids).support)
+    (sid : PAKESessionId) (hmem : sid ∈ sids) :
+    (extras sid).1.key.length = keyLen κ := by
+  induction sids generalizing extras with
+  | nil => cases hmem
+  | cons hd tl ih =>
+    supp_cases hex [sampleSessionExtras]
+    rcases eq_or_ne sid hd with rfl | hne
+    · simp only [Function.update_self]
+      rename_i ex0 hex0 _ _ _ _
+      rw [eval_sampleKeyBundle] at hex0
+      supp_cases hex0
+      exact BitString.length_of_mem_support_uniformList ‹_›
+    · simp only [Function.update_of_ne hne]
+      exact ih _ ‹_› ((List.mem_cons.mp hmem).resolve_left hne)
+
 private theorem ghostEvalRO_saltBad_monotone (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (hq : PAKEtoAPAKEHashQuery) (g : GhostState) (hb : g.saltBad = true)
     (x : List Bool × GhostState) (hm : x ∈ (ghostEvalRO outLen κ C hq g).support) :

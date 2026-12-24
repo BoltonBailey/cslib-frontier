@@ -154,7 +154,7 @@ private theorem eval_exec_pakeToApake_corruptBoth (allowEnvCompromise : Bool)
       (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
       (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
     (κ : ℕ) (z : List Bool) :
-    (exec (composeHetFamily (pakeToApakeLocalHybrid allowEnvCompromise saltLen)
+    (exec (composeHetFamily (pakeToApakeLocalHybrid allowEnvCompromise saltLen keyLen)
         (pakeToApakeSubProtocols outLen keyLen kcLen))
       (dummyAdversary 2 _ _) {0, 1} Z κ z).eval =
     (exec (selectFapake allowEnvCompromise keyLen).toProtocol

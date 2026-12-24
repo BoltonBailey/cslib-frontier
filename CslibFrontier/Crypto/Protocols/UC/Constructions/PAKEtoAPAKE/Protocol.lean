@@ -105,10 +105,11 @@ open Cslib.Crypto.Protocols.UC.ProgrammableRO (Position)
 /-- Shared pull-based `PAKE-to-aPAKE` machine core parameterized by:
 - `allowEnvCompromise`: whether honest server `0` honors `compromiseFile uid`;
 - `saltLen`: salt length schedule `ℕ → ℕ`;
+- `keyLen`: session key length schedule `ℕ → ℕ` enforced during key confirmation;
 - `pakeCall`: invoking `fpakeBundle` on party `p : Fin 2` with `PAKEInput`;
 - `roCall`: invoking the random oracle on party `p : Fin 2` with `PAKEtoAPAKEHashQuery`. -/
 @[expose] def pakeToApakeCore {ι : Type} {Spec : ι → Type}
-    (allowEnvCompromise : Bool) (saltLen : ℕ → ℕ)
+    (allowEnvCompromise : Bool) (saltLen keyLen : ℕ → ℕ)
     (pakeCall : Fin 2 → PAKEInput → ProbOracleComp Spec (Option (PAKEOutput PAKEKeyBundle)))
     (roCall : Fin 2 → PAKEtoAPAKEHashQuery → ProbOracleComp Spec (List Bool))
     (κ : ℕ) (C : Finset (Fin 2)) :
@@ -210,7 +211,7 @@ open Cslib.Crypto.Protocols.UC.ProgrammableRO (Position)
               match extractBundle out with
               | some b =>
                 let dec : APAKEOutput (List Bool) :=
-                  if tagS = b.kcS then .key b.key else .abort
+                  if tagS = b.kcS ∧ b.key.length = keyLen κ then .key b.key else .abort
                 return (.ack true, s.setClient sid { r with outcome := some dec })
               | none => return (.ack false, s)
             else pure (.ack false, s)
@@ -225,7 +226,7 @@ open Cslib.Crypto.Protocols.UC.ProgrammableRO (Position)
               match extractBundle out with
               | some b =>
                 let dec : APAKEOutput (List Bool) :=
-                  if tagC = b.kcC then .key b.key else .abort
+                  if tagC = b.kcC ∧ b.key.length = keyLen κ then .key b.key else .abort
                 return (.ack true, s.setServer sid { r with outcome := some dec })
               | none => return (.ack false, s)
             else pure (.ack false, s)
@@ -236,13 +237,13 @@ most `1` call, `pakeToApakeCore` makes at most `2` calls per activation (`storeP
 salt draw + `1` RO call; `deliverSalt` uses `1` RO call + `1` `fpake` call; every other branch uses
 at most `1` call). -/
 theorem pakeToApakeCore_isBounded {ι : Type} {Spec : ι → Type}
-    (allowEnvCompromise : Bool) (saltLen : ℕ → ℕ)
+    (allowEnvCompromise : Bool) (saltLen keyLen : ℕ → ℕ)
     (pakeCall : Fin 2 → PAKEInput → ProbOracleComp Spec (Option (PAKEOutput PAKEKeyBundle)))
     (roCall : Fin 2 → PAKEtoAPAKEHashQuery → ProbOracleComp Spec (List Bool))
     (hpake : ∀ p x, OracleComp.IsQueryBounded (pakeCall p x) 1)
     (hro : ∀ p q, OracleComp.IsQueryBounded (roCall p q) 1)
     (κ : ℕ) (C : Finset (Fin 2)) :
-    (pakeToApakeCore allowEnvCompromise saltLen pakeCall roCall κ C).IsBounded 2 := by
+    (pakeToApakeCore allowEnvCompromise saltLen keyLen pakeCall roCall κ C).IsBounded 2 := by
   have hpure : ∀ {α : Type} (a : α), OracleComp.IsQueryBounded (pure a : ProbOracleComp Spec α) 2 :=
     fun a => OracleComp.IsCostBounded.pure a 2
   have hbind1 : ∀ {α β : Type} {p : ProbOracleComp Spec α} {k : α → ProbOracleComp Spec β},
@@ -347,11 +348,11 @@ abbrev PAKEtoAPAKELocalNetR : Type :=
   PAKEtoAPAKENetR ⊕ ((j : Fin 2) × RoutedNetR (pakeToApakeSubOut j) (pakeToApakeSubBackR j))
 
 /-- Heterogeneous `(fpakeBundle, froBits)`-hybrid outer machine of `PAKE-to-aPAKE`. -/
-@[expose] def pakeToApakeLocalHybrid (allowEnvCompromise : Bool) (saltLen : ℕ → ℕ) :
+@[expose] def pakeToApakeLocalHybrid (allowEnvCompromise : Bool) (saltLen keyLen : ℕ → ℕ) :
     HetMultiHybridProtocol 2 2 APAKEInput (APAKEOutput (List Bool))
       PAKEtoAPAKENetQ PAKEtoAPAKENetR pakeToApakeSubIn pakeToApakeSubOut :=
   fun κ C =>
-    pakeToApakeCore allowEnvCompromise saltLen
+    pakeToApakeCore allowEnvCompromise saltLen keyLen
       (fun p x => ProbOracleComp.query
         (spec := hetMultiPartySpec 2 2 pakeToApakeSubIn pakeToApakeSubOut) ⟨0, p, x⟩)
       (fun p q => (·.getD []) <$> ProbOracleComp.query
@@ -362,14 +363,14 @@ abbrev PAKEtoAPAKELocalNetR : Type :=
 `compromiseFile` on honest server `0`. -/
 @[expose] def pakeToApakeLocalProtocol (saltLen outLen keyLen kcLen : ℕ → ℕ) :
     Protocol 2 APAKEInput (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetQ PAKEtoAPAKELocalNetR :=
-  composeHetFamily (pakeToApakeLocalHybrid true saltLen)
+  composeHetFamily (pakeToApakeLocalHybrid true saltLen keyLen)
     (pakeToApakeSubProtocols outLen keyLen kcLen)
 
 /-- `pakeToApakeLocalHybrid` has constant polynomial call budget `2`. -/
-theorem pakeToApakeLocalHybrid_polyBounded (allowEnvCompromise : Bool) (saltLen : ℕ → ℕ) :
-    (pakeToApakeLocalHybrid allowEnvCompromise saltLen).PolyBounded 2 := fun κ C => by
+theorem pakeToApakeLocalHybrid_polyBounded (allowEnvCompromise : Bool) (saltLen keyLen : ℕ → ℕ) :
+    (pakeToApakeLocalHybrid allowEnvCompromise saltLen keyLen).PolyBounded 2 := fun κ C => by
   rw [Polynomial.eval_ofNat]
-  exact pakeToApakeCore_isBounded allowEnvCompromise saltLen _ _
+  exact pakeToApakeCore_isBounded allowEnvCompromise saltLen keyLen _ _
     (fun _ _ => OracleComp.IsCostBounded.query _)
     (fun _ _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _))
     κ C
@@ -386,7 +387,7 @@ theorem pakeToApakeSubProtocols_polyBounded (outLen keyLen kcLen : ℕ → ℕ) 
 /-- `pakeToApakeLocalProtocol` has constant polynomial call budget `27`. -/
 theorem pakeToApakeLocalProtocol_polyBounded (saltLen outLen keyLen kcLen : ℕ → ℕ) :
     (pakeToApakeLocalProtocol saltLen outLen keyLen kcLen).PolyBounded 27 := by
-  have h := composeHetFamily_polyBounded (pakeToApakeLocalHybrid_polyBounded true saltLen)
+  have h := composeHetFamily_polyBounded (pakeToApakeLocalHybrid_polyBounded true saltLen keyLen)
     (pakeToApakeSubProtocols_polyBounded outLen keyLen kcLen)
   intro κ C
   refine (h κ C).mono ?_
@@ -407,12 +408,12 @@ abbrev PAKEtoAPAKEGlobalNetR : Type :=
 
 /-- Global-setup hybrid outer protocol of `PAKE-to-aPAKE` over `fpakeBundle` and bitstring
 `UC.gRO`. -/
-@[expose] def pakeToApakeGROHybrid (saltLen : ℕ → ℕ) :
+@[expose] def pakeToApakeGROHybrid (saltLen keyLen : ℕ → ℕ) :
     GlobalHybridProtocol 2 APAKEInput (APAKEOutput (List Bool))
       PAKEtoAPAKENetQ PAKEtoAPAKENetR PAKEInput (PAKEOutput PAKEKeyBundle)
       (netSpec (List Bool) (List Bool)) :=
   fun κ C =>
-    pakeToApakeCore true saltLen
+    pakeToApakeCore true saltLen keyLen
       (fun p x => ProbOracleComp.query
         (spec := partySpec 2 PAKEInput (PAKEOutput PAKEKeyBundle) ⊕ₒ
           netSpec (List Bool) (List Bool)) (.inl (p, x)))
@@ -425,13 +426,13 @@ abbrev PAKEtoAPAKEGlobalNetR : Type :=
 @[expose] def pakeToApakeGROProtocol (saltLen keyLen kcLen : ℕ → ℕ) :
     GlobalProtocol 2 APAKEInput (APAKEOutput (List Bool))
       PAKEtoAPAKEGlobalNetQ PAKEtoAPAKEGlobalNetR (netSpec (List Bool) (List Bool)) :=
-  gCompose (pakeToApakeGROHybrid saltLen) (fpakeBundle keyLen kcLen).toGlobalProtocol
+  gCompose (pakeToApakeGROHybrid saltLen keyLen) (fpakeBundle keyLen kcLen).toGlobalProtocol
 
 /-- `pakeToApakeGROHybrid` has constant polynomial call budget `2`. -/
-theorem pakeToApakeGROHybrid_polyBounded (saltLen : ℕ → ℕ) :
-    (pakeToApakeGROHybrid saltLen).PolyBounded 2 := fun κ C => by
+theorem pakeToApakeGROHybrid_polyBounded (saltLen keyLen : ℕ → ℕ) :
+    (pakeToApakeGROHybrid saltLen keyLen).PolyBounded 2 := fun κ C => by
   rw [Polynomial.eval_ofNat]
-  exact pakeToApakeCore_isBounded true saltLen _ _
+  exact pakeToApakeCore_isBounded true saltLen keyLen _ _
     (fun _ _ => OracleComp.IsCostBounded.query _)
     (fun _ _ => OracleComp.IsCostBounded.query _)
     κ C
@@ -449,7 +450,7 @@ private theorem fpakeBundle_toGlobalProtocol_polyBounded {ιG : Type} {GSpec : �
 /-- `pakeToApakeGROProtocol` has constant polynomial call budget `19`. -/
 theorem pakeToApakeGROProtocol_polyBounded (saltLen keyLen kcLen : ℕ → ℕ) :
     (pakeToApakeGROProtocol saltLen keyLen kcLen).PolyBounded 19 := by
-  have h := gCompose_polyBounded (pakeToApakeGROHybrid_polyBounded saltLen)
+  have h := gCompose_polyBounded (pakeToApakeGROHybrid_polyBounded saltLen keyLen)
     (fpakeBundle_toGlobalProtocol_polyBounded (GSpec := netSpec (List Bool) (List Bool))
       keyLen kcLen)
   intro κ C
@@ -491,12 +492,12 @@ theorem goroSetup_polyBounded (outBits : ℕ) :
 `goroSetup`, typed over `GOROInsideSpec outBits` so each party `p` queries its own reserved
 component position `⟨(), some p⟩`. -/
 @[expose] def pakeToApakeGOROHybrid (outBits : ℕ) (allowEnvCompromise : Bool)
-    (saltLen : ℕ → ℕ) :
+    (saltLen keyLen : ℕ → ℕ) :
     GlobalHybridProtocol 2 APAKEInput (APAKEOutput (List Bool))
       PAKEtoAPAKENetQ PAKEtoAPAKENetR PAKEInput (PAKEOutput PAKEKeyBundle)
       (GOROInsideSpec outBits) :=
   fun κ C =>
-    pakeToApakeCore allowEnvCompromise saltLen
+    pakeToApakeCore allowEnvCompromise saltLen keyLen
       (fun p x => ProbOracleComp.query
         (spec := partySpec 2 PAKEInput (PAKEOutput PAKEKeyBundle) ⊕ₒ GOROInsideSpec outBits)
         (.inl (p, x)))
@@ -512,15 +513,15 @@ typed over the authenticated component view `GOROInsideSpec outBits`. Install on
     (saltLen keyLen kcLen : ℕ → ℕ) :
     GlobalProtocol 2 APAKEInput (APAKEOutput (List Bool))
       PAKEtoAPAKEGlobalNetQ PAKEtoAPAKEGlobalNetR (GOROInsideSpec outBits) :=
-  gCompose (pakeToApakeGOROHybrid outBits allowEnvCompromise saltLen)
+  gCompose (pakeToApakeGOROHybrid outBits allowEnvCompromise saltLen keyLen)
     (fpakeBundle keyLen kcLen).toGlobalProtocol
 
 /-- `pakeToApakeGOROHybrid` has constant polynomial call budget `2`. -/
 theorem pakeToApakeGOROHybrid_polyBounded (outBits : ℕ) (allowEnvCompromise : Bool)
-    (saltLen : ℕ → ℕ) :
-    (pakeToApakeGOROHybrid outBits allowEnvCompromise saltLen).PolyBounded 2 := fun κ C => by
+    (saltLen keyLen : ℕ → ℕ) :
+    (pakeToApakeGOROHybrid outBits allowEnvCompromise saltLen keyLen).PolyBounded 2 := fun κ C => by
   rw [Polynomial.eval_ofNat]
-  exact pakeToApakeCore_isBounded allowEnvCompromise saltLen _ _
+  exact pakeToApakeCore_isBounded allowEnvCompromise saltLen keyLen _ _
     (fun _ _ => OracleComp.IsCostBounded.query _)
     (fun _ _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _))
     κ C
@@ -530,7 +531,7 @@ theorem pakeToApakeGOROProtocol_polyBounded (outBits : ℕ) (allowEnvCompromise 
     (saltLen keyLen kcLen : ℕ → ℕ) :
     (pakeToApakeGOROProtocol outBits allowEnvCompromise saltLen keyLen kcLen).PolyBounded 19 := by
   have h := gCompose_polyBounded (pakeToApakeGOROHybrid_polyBounded outBits allowEnvCompromise
-      saltLen)
+      saltLen keyLen)
     (fpakeBundle_toGlobalProtocol_polyBounded (GSpec := GOROInsideSpec outBits) keyLen kcLen)
   intro κ C
   refine (h κ C).mono ?_
@@ -541,11 +542,11 @@ theorem pakeToApakeGOROProtocol_polyBounded (outBits : ℕ) (allowEnvCompromise 
 /-- Installing `pakeToApakeGOROHybrid` onto `GOROSpec outBits` via `bindOuter (inside Set.univ)`
 stamps each party `p`'s oracle queries as `.component ⟨(), some p⟩`. -/
 private theorem bindOuter_inside_pakeToApakeGOROHybrid (outBits : ℕ) (allowEnvCompromise : Bool)
-    (saltLen : ℕ → ℕ) :
+    (saltLen keyLen : ℕ → ℕ) :
     bindOuter (B := GOROSpec outBits) (inside Set.univ)
-      (pakeToApakeGOROHybrid outBits allowEnvCompromise saltLen) =
+      (pakeToApakeGOROHybrid outBits allowEnvCompromise saltLen keyLen) =
     fun κ C =>
-      pakeToApakeCore allowEnvCompromise saltLen
+      pakeToApakeCore allowEnvCompromise saltLen keyLen
         (fun p x => ProbOracleComp.query
           (spec := partySpec 2 PAKEInput (PAKEOutput PAKEKeyBundle) ⊕ₒ GOROSpec outBits)
           (.inl (p, x)))
@@ -562,7 +563,7 @@ private theorem bindOuter_inside_pakeToApakeGOROHybrid (outBits : ℕ) (allowEnv
   funext κ C
   refine congrArg (Machine.mk _ _) (funext fun q => funext fun (s : PAKEtoAPAKEState) => ?_)
   change ProbOracleComp.simulate hsim
-    (((pakeToApakeGOROHybrid outBits allowEnvCompromise saltLen κ C).handle q).run s) = _
+    (((pakeToApakeGOROHybrid outBits allowEnvCompromise saltLen keyLen κ C).handle q).run s) = _
   dsimp only [pakeToApakeGOROHybrid, pakeToApakeCore, StateT.run]
   rcases q with ⟨i, x⟩ | nq
   · by_cases hi : i ∈ C
@@ -601,7 +602,7 @@ theorem bindTarget_inside_pakeToApakeGOROProtocol (outBits : ℕ) (allowEnvCompr
     bindTarget (B := GOROSpec outBits) (inside Set.univ)
       (pakeToApakeGOROProtocol outBits allowEnvCompromise saltLen keyLen kcLen) =
     gCompose
-      (fun κ C => pakeToApakeCore allowEnvCompromise saltLen
+      (fun κ C => pakeToApakeCore allowEnvCompromise saltLen keyLen
         (fun p x => ProbOracleComp.query
           (spec := partySpec 2 PAKEInput (PAKEOutput PAKEKeyBundle) ⊕ₒ GOROSpec outBits)
           (.inl (p, x)))
@@ -611,10 +612,10 @@ theorem bindTarget_inside_pakeToApakeGOROProtocol (outBits : ℕ) (allowEnvCompr
         κ C)
       (fpakeBundle keyLen kcLen).toGlobalProtocol :=
   (bindTarget_gCompose (B := GOROSpec outBits) (inside Set.univ)
-    (pakeToApakeGOROHybrid outBits allowEnvCompromise saltLen)
+    (pakeToApakeGOROHybrid outBits allowEnvCompromise saltLen keyLen)
     (fpakeBundle keyLen kcLen).toGlobalProtocol).trans
     (congrArg₂ gCompose
-      (bindOuter_inside_pakeToApakeGOROHybrid outBits allowEnvCompromise saltLen)
+      (bindOuter_inside_pakeToApakeGOROHybrid outBits allowEnvCompromise saltLen keyLen)
       (bindTarget_toGlobalProtocol (B := GOROSpec outBits) (inside Set.univ)
         (fpakeBundle keyLen kcLen)))
 

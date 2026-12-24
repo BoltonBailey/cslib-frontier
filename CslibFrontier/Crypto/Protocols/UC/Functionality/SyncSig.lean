@@ -38,9 +38,9 @@ static-corruption UC execution model (`CslibFrontier/Crypto/Protocols/UC/Executi
 +--------------------------------------------------------------------------------+
 | Backdoor -- SyncSigBackQ.inspectParty i / inject recipient ch / advanceRound:  |
 |   inspectParty i:      return .partyView currentRound (ready i) (outbox i).    |
-|   inject recipient ch: if currentRound < rounds && ch.isValid sender corrupt   |
-|     signed currentRound = true, prepend ch to injected recipient and return    |
-|     .injected true; else return .injected false.                               |
+|   inject recipient ch: if corrupt != {} && currentRound < rounds && ch.isValid |
+|     sender corrupt signed currentRound = true, prepend ch to injected          |
+|     recipient and return .injected true; else return .injected false.          |
 |   advanceRound:        if currentRound < rounds && (forall i not in corrupt,   |
 |     ready i = true), set delivered currentRound j := honestOutboxChains        |
 |     corrupt outbox ++ injected j, increment currentRound, reset ready/outbox/  |
@@ -66,10 +66,13 @@ certification functionality is not established here.
   ledger `signed : Fin n → List M`. A chain `(msg, signers)` is valid for 0-indexed round `r`
   (chain length `r + 1`) iff `signers.head? = some sender`, `signers.Nodup`,
   `signers.length = r + 1`, and every honest signer `p ∈ signers` (`p ∉ C`) has authentically
-  signed `msg` (`msg ∈ signed p`). Corrupted parties `p ∈ C` may freely sign and inject arbitrary
-  valid chains via `inject` whose only honest signers already signed `msg` (value-level rather than
-  syntactically nested as in [DolevStrong1983] §4, pp. 661–662, giving the adversary strictly more
-  splicing freedom). Honest parties `i ∉ C` submitting `sendRound` are restricted by
+  signed `msg` (`msg ∈ signed p`). When at least one party is corrupted (`s.corrupt.Nonempty`),
+  corrupted parties `p ∈ C` may freely sign and inject arbitrary valid chains via `inject` whose
+  only honest signers already signed `msg` (value-level rather than syntactically nested as in
+  [DolevStrong1983] §4, pp. 661–662, giving the adversary strictly more splicing freedom); when
+  `C = ∅`, `inject` unconditionally rejects (matching authenticated point-to-point channels with no
+  corrupted sender to spoof or splice chains). Honest parties `i ∉ C` submitting `sendRound` are
+  restricted by
   `SyncSigState.canSendChain`: at round `0`, only `i = sender` may initiate `[sender]`; at round
   `r > 0`, party `i` may only extend a chain present in `delivered (r - 1) i` by appending itself
   as a fresh last signer (`i ∉ dropLast`), and only accepted chains are recorded in `signed i`.
@@ -80,8 +83,9 @@ certification functionality is not established here.
   `canSendChain`, recording `validChains.map msg` in `signed i`, populating `outbox i`, and setting
   `ready i := true`; `sendRound` from a corrupted party `i ∈ C` is a no-op returning `some .ack`,
   since corrupted parties communicate via `inject`). The adversary may inspect any party's outbox
-  (`inspectParty`) and inject valid chains targeted to individual recipients (`inject`, modeling
-  rushing and equivocation). Calling `advanceRound` succeeds only once
+  (`inspectParty`) and, whenever `s.corrupt.Nonempty`, inject valid chains targeted to individual
+  recipients (`inject`, modeling rushing and equivocation by corrupted parties). Calling
+  `advanceRound` succeeds only once
   `∀ i, i ∉ s.corrupt → s.ready i = true` (and `currentRound < rounds`), and atomically delivers
   every honest party's `outbox` together with recipient-specific adversary injections into
   `delivered currentRound`, advancing `currentRound` by `1` and resetting `ready`, `outbox`, and
@@ -252,7 +256,8 @@ def SyncSigState.onBackdoor {n : ℕ} {M : Type} [DecidableEq M]
   match q with
   | .inspectParty i => (.partyView s.currentRound (s.ready i) (s.outbox i), s)
   | .inject recipient ch =>
-    if s.currentRound < rounds ∧ ch.isValid sender s.corrupt s.signed s.currentRound = true then
+    if s.corrupt.Nonempty ∧ s.currentRound < rounds ∧
+        ch.isValid sender s.corrupt s.signed s.currentRound = true then
       (.injected true,
         { s with injected := Function.update s.injected recipient (ch :: s.injected recipient) })
     else (.injected false, s)

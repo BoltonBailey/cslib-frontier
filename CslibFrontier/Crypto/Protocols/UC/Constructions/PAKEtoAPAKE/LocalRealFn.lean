@@ -141,7 +141,7 @@ private def realLocalToFn (st : RealLocalState) : RealFnState :=
       else PMF.pure ((s.clients sid).bind ClientSessionRec.outcome, s)
 
 /-- Outer-network step handler of `realFnStep`. -/
-@[expose] noncomputable def realFnStepOuterNet (outLen : ℕ → ℕ) (κ : ℕ)
+@[expose] noncomputable def realFnStepOuterNet (outLen keyLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ) (s : RealFnState) :
     PMF (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR × RealFnState) :=
   match nq with
@@ -193,7 +193,8 @@ private def realLocalToFn (st : RealLocalState) : RealFnState :=
         if r.salt.isSome && r.outcome.isNone then
           match (s.pake (PAKESessionKey.mk 1 sid)).bind PAKEPartyRecord.key with
           | some b =>
-            let dec : APAKEOutput (List Bool) := if tagS = b.kcS then .key b.key else .abort
+            let dec : APAKEOutput (List Bool) :=
+              if tagS = b.kcS ∧ b.key.length = keyLen κ then .key b.key else .abort
             PMF.pure (.inr (.inl (.ack true)),
               { s with
                 clients := Function.update s.clients sid (some { r with outcome := some dec }) })
@@ -207,7 +208,8 @@ private def realLocalToFn (st : RealLocalState) : RealFnState :=
         if r.outcome.isNone then
           match (s.pake (PAKESessionKey.mk 0 sid)).bind PAKEPartyRecord.key with
           | some b =>
-            let dec : APAKEOutput (List Bool) := if tagC = b.kcC then .key b.key else .abort
+            let dec : APAKEOutput (List Bool) :=
+              if tagC = b.kcC ∧ b.key.length = keyLen κ then .key b.key else .abort
             PMF.pure (.inr (.inl (.ack true)),
               { s with
                 servers := Function.update s.servers sid (some { r with outcome := some dec }) })
@@ -281,7 +283,7 @@ private def realLocalToFn (st : RealLocalState) : RealFnState :=
   match q with
   | .inl (i, x) => realFnStepParty saltLen outLen κ C i x s
   | .inr (.inl _) => PMF.pure (.inl none, s)
-  | .inr (.inr (.outer nq)) => realFnStepOuterNet outLen κ C nq s
+  | .inr (.inr (.outer nq)) => realFnStepOuterNet outLen keyLen κ C nq s
   | .inr (.inr (.sub j sq)) => realFnStepSub outLen keyLen kcLen κ C j sq s
 
 /-! ### 2. Helper lemmas for `upsertAssoc`, `RandomOracle.ofList`, and `RealLocalFnInv` -/
@@ -530,10 +532,11 @@ private theorem realLocalStepOuterNet_deliverConfirm_toFn {α : Type} {κ : ℕ}
         exact FnSim.pure rfl (hinv_mk r b) (heq_mk r b)
 
 /-- `deliverSalt` outer-network projection from `realLocalStepOuterNet` to `realFnStepOuterNet`. -/
-private theorem realLocalStepOuterNet_deliverSalt_toFn (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (sid : PAKESessionId) (salt : List Bool) (st : RealLocalState) (hinv : RealLocalFnInv κ C st) :
-    FnSim κ C (realLocalStepOuterNet outLen κ C (.deliverSalt sid salt) st)
-      (realFnStepOuterNet outLen κ C (.deliverSalt sid salt) (realLocalToFn st)) := by
+private theorem realLocalStepOuterNet_deliverSalt_toFn (outLen keyLen : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin 2)) (sid : PAKESessionId) (salt : List Bool) (st : RealLocalState)
+    (hinv : RealLocalFnInv κ C st) :
+    FnSim κ C (realLocalStepOuterNet outLen keyLen κ C (.deliverSalt sid salt) st)
+      (realFnStepOuterNet outLen keyLen κ C (.deliverSalt sid salt) (realLocalToFn st)) := by
   have ⟨⟨hsecP, hscP, hccP, _, _, _⟩, _⟩ := hinv
   by_cases h1 : (1 : Fin 2) ∈ C <;>
     simp only [realLocalStepOuterNet, realFnStepOuterNet, h1, ↓reduceIte]
@@ -559,10 +562,10 @@ private theorem realLocalStepOuterNet_deliverSalt_toFn (outLen : ℕ → ℕ) (�
       rfl
 
 /-- Outer-network projection from `realLocalStepOuterNet` to `realFnStepOuterNet`. -/
-private theorem realLocalStepOuterNet_toFn (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+private theorem realLocalStepOuterNet_toFn (outLen keyLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (nq : PAKEtoAPAKENetQ) (st : RealLocalState) (hinv : RealLocalFnInv κ C st) :
-    FnSim κ C (realLocalStepOuterNet outLen κ C nq st)
-      (realFnStepOuterNet outLen κ C nq (realLocalToFn st)) := by
+    FnSim κ C (realLocalStepOuterNet outLen keyLen κ C nq st)
+      (realFnStepOuterNet outLen keyLen κ C nq (realLocalToFn st)) := by
   cases nq with
   | readPwdFile uid =>
     simp only [realLocalStepOuterNet, realFnStepOuterNet]
@@ -572,7 +575,7 @@ private theorem realLocalStepOuterNet_toFn (outLen : ℕ → ℕ) (κ : ℕ) (C 
       simp only [realLocalStepOuterNet, realFnStepOuterNet, h0, ↓reduceIte] <;>
       exact FnSim.pure rfl hinv rfl
   | deliverSalt sid salt =>
-    exact realLocalStepOuterNet_deliverSalt_toFn outLen κ C sid salt st hinv
+    exact realLocalStepOuterNet_deliverSalt_toFn outLen keyLen κ C sid salt st hinv
   | readServerConfirm sid =>
     by_cases h0 : (0 : Fin 2) ∈ C <;>
       simp only [realLocalStepOuterNet, realFnStepOuterNet, h0, ↓reduceIte]
@@ -602,7 +605,8 @@ private theorem realLocalStepOuterNet_toFn (outLen : ℕ → ℕ) (κ : ℕ) (C 
     have h := realLocalStepOuterNet_deliverConfirm_toFn hinv 1 sid (st.proto.getClient sid)
       (fun r => r.salt.isSome && r.outcome.isNone)
       (fun r b => realLocalToFn_setClient st sid
-        { r with outcome := some (if tagS = b.kcS then .key b.key else .abort) })
+        { r with outcome := some (if tagS = b.kcS ∧ b.key.length = keyLen κ then .key b.key
+            else .abort) })
       (fun _ _ => hinv)
     dsimp only [realLocalStepOuterNet, realFnStepOuterNet]
     split_ifs at h ⊢ <;> try exact h
@@ -611,7 +615,8 @@ private theorem realLocalStepOuterNet_toFn (outLen : ℕ → ℕ) (κ : ℕ) (C 
     have h := realLocalStepOuterNet_deliverConfirm_toFn hinv 0 sid (st.proto.getServer sid)
       (fun r => r.outcome.isNone)
       (fun r b => realLocalToFn_setServer st sid
-        { r with outcome := some (if tagC = b.kcC then .key b.key else .abort) })
+        { r with outcome := some (if tagC = b.kcC ∧ b.key.length = keyLen κ then .key b.key
+            else .abort) })
       (fun _ _ => hinv)
     dsimp only [realLocalStepOuterNet, realFnStepOuterNet]
     split_ifs at h ⊢ <;> try exact h
@@ -774,7 +779,7 @@ theorem eval_realLocal_eq_realFn (saltLen outLen keyLen kcLen : ℕ → ℕ)
     · exact realLocalStepParty_toFn saltLen outLen κ C i x st hinv
     · simp only [realLocalStep, realFnStep]
       exact FnSim.pure rfl hinv rfl
-    · exact realLocalStepOuterNet_toFn outLen κ C nq st hinv
+    · exact realLocalStepOuterNet_toFn outLen keyLen κ C nq st hinv
     · exact realLocalStepSub_toFn outLen keyLen kcLen κ C j sq st hinv
   exact ProbOracleComp.runWith_map_fst_of_invariant
     (realLocalStep false saltLen outLen keyLen kcLen κ C)

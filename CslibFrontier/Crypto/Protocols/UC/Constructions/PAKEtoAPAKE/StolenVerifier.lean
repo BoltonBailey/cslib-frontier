@@ -25,10 +25,11 @@ client-to-server authentication does **not** UC-realize unmodified `fapakeUnifor
 (`CslibFrontier.Crypto.Protocols.UC.Functionality.APAKE`):
 
 On `C = {1}` (honest server `0`, corrupted client `1`), the `9`-call environment
-`stolenVerifierImpersonateEnv` registers a random `κ`-bit password `pw` on honest server `0`,
-triggers `compromiseFile`, steals `(salt, rw)` via `readPwdFile`, opens a server session, and uses
-`rw` directly in `fpake.testPwd` + `fpake.newKey` + `deliverClientConfirm` to force honest server
-`0` to accept a chosen session key `[]` with probability `1`. In `fapakeUniform`, `impersonate`
+`stolenVerifierImpersonateEnv keyLen` registers a random `κ`-bit password `pw` on honest server
+`0`, triggers `compromiseFile`, steals `(salt, rw)` via `readPwdFile`, opens a server session, and
+uses `rw` directly in `fpake.testPwd` + `fpake.newKey` + `deliverClientConfirm` to force honest
+server `0` to accept an in-domain chosen session key `List.replicate (keyLen κ) false` with
+probability `1`. In `fapakeUniform`, `impersonate`
 compromises only client sessions `(1, sid)` and never server sessions `(0, sid)`, so forcing
 honest server `0` to output a key requires guessing `pw`, which succeeds with probability at most
 `4 * pS.eval κ / 2 ^ κ`.
@@ -65,13 +66,14 @@ open scoped NNReal ENNReal
 /-- `9`-call local-UC environment separating `pakeToApakeLocalProtocol` from unmodified
 `fapakeUniform` on `C = {1}`: registers a random `κ`-bit password on honest server `0`, triggers
 `compromiseFile`, steals `(salt, rw)`, opens a server session, uses `rw` in `fpake.testPwd` +
-`fpake.newKey` + `deliverClientConfirm` to force honest server `0` to output `key []`, and polls
-honest server `0`. -/
-@[expose] def stolenVerifierImpersonateEnv :
+`fpake.newKey` + `deliverClientConfirm` to force honest server `0` to output an in-domain key
+`List.replicate (keyLen κ) false`, and polls honest server `0`. -/
+@[expose] def stolenVerifierImpersonateEnv (keyLen : ℕ → ℕ) :
     Environment 2 APAKEInput (APAKEOutput (List Bool))
       (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
       (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) :=
   fun κ _ => do
+    let kStar : List Bool := List.replicate (keyLen κ) false
     let pw ← ProbOracleComp.sample (BitString.uniformBits κ)
     let _ ← ProbOracleComp.query
       (spec := execSpec 2 APAKEInput (APAKEOutput (List Bool))
@@ -104,7 +106,7 @@ honest server `0`. -/
         (spec := execSpec 2 APAKEInput (APAKEOutput (List Bool))
           (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
           (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
-        (.inr (.inr (.sub 0 (.inr (.newKey ⟨[]⟩ 0 (some { key := [], kcS := [], kcC := [] }))))))
+        (.inr (.inr (.sub 0 (.inr (.newKey ⟨[]⟩ 0 (some { key := kStar, kcS := [], kcC := [] }))))))
       let _ ← ProbOracleComp.query
         (spec := execSpec 2 APAKEInput (APAKEOutput (List Bool))
           (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
@@ -115,12 +117,12 @@ honest server `0`. -/
           (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
           (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
         (.inl (0, .poll ⟨[]⟩))
-      return decide (out = some (.key []))
+      return decide (out = some (.key kStar))
     | _ => return false
 
 /-- `stolenVerifierImpersonateEnv` makes at most `9` calls per execution. -/
-theorem stolenVerifierImpersonateEnv_polyBounded :
-    stolenVerifierImpersonateEnv.PolyBounded 9 := fun κ _ => by
+theorem stolenVerifierImpersonateEnv_polyBounded (keyLen : ℕ → ℕ) :
+    (stolenVerifierImpersonateEnv keyLen).PolyBounded 9 := fun κ _ => by
   have hq {q m} {k : PAKEtoAPAKELocalExecSpec q → ProbOracleComp PAKEtoAPAKELocalExecSpec Bool}
       (hk : ∀ r, OracleComp.IsQueryBounded (k r) m) :
       OracleComp.IsQueryBounded (ProbOracleComp.query q >>= k) (1 + m) :=
@@ -137,7 +139,8 @@ theorem stolenVerifierImpersonateEnv_polyBounded :
 theorem eval_exec_pakeToApakeLocal_stolenVerifier
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (z : List Bool) :
     (exec (pakeToApakeLocalProtocol saltLen outLen keyLen kcLen)
-      (dummyAdversary 2 _ _) {1} stolenVerifierImpersonateEnv κ z).eval = PMF.pure true := by
+      (dummyAdversary 2 _ _) {1} (stolenVerifierImpersonateEnv keyLen) κ z).eval =
+      PMF.pure true := by
   rw [pakeToApakeLocalProtocol, eval_exec_pakeToApakeLocal_eq_runWith]
   unfold stolenVerifierImpersonateEnv
   set step := realLocalStep true saltLen outLen keyLen kcLen κ {1}
@@ -167,7 +170,7 @@ theorem eval_exec_pakeToApakeLocal_stolenVerifier
     realLocalStepOuterNet, realLocalStepSub, h01, mk, p0, st0, realLocalInit, fpakeOnInput,
     fpakeOnBackdoor, extractBundle, PAKEtoAPAKEState.getFile, PAKEtoAPAKEState.getServer,
     PAKEtoAPAKEState.setFile, PAKEtoAPAKEState.setServer, PAKEState.isCorrupt, PAKEState.getRecord,
-    PAKEState.setRecord, upsertAssoc, ProbComp.eval_pure]
+    PAKEState.setRecord, upsertAssoc, ProbComp.eval_pure, List.length_replicate]
 
 /-! ### Password-blind `C = {1}` `fapake` abstraction and ideal-world upper bound -/
 
@@ -275,11 +278,13 @@ private theorem handle_corruptRouter_fapake_C1_match (keyLen : ℕ → ℕ) (κ 
     dsimp only [IdealFunctionality.toProtocol, fapakeUniform, fapake, StateT.run]
     have hpure {r0 : APAKEBackR} {st' : BlindC1State}
         (h : fapakeOnBackdoor (fun κ => BitString.uniformBits (keyLen κ)) bq
-          (fapakeC1StateOf κ pw st) = pure (r0, fapakeC1StateOf κ pw st')) :
+          (fapakeC1StateOf κ pw st) (fun k key => decide (key.length = keyLen k)) =
+          pure (r0, fapakeC1StateOf κ pw st')) :
         PMF.map (fun p : APAKEBackR × _ =>
             ((Sum.inr p.1 : RoutedNetR (APAKEOutput (List Bool)) APAKEBackR), p.2))
           (Machine.closeEval (ProbOracleComp.sample (fapakeOnBackdoor
-            (fun κ => BitString.uniformBits (keyLen κ)) bq (fapakeC1StateOf κ pw st)))) =
+            (fun κ => BitString.uniformBits (keyLen κ)) bq (fapakeC1StateOf κ pw st)
+            (fun k key => decide (key.length = keyLen k))))) =
           PMF.pure (.inr r0, fapakeC1StateOf κ pw st') := by
       rw [h, ProbOracleComp.sample_pure, Machine.closeEval_pure, PMF.pure_map]
     cases bq with
@@ -345,11 +350,13 @@ private theorem eval_exec_fapake_stolenVerifier_eq
     let qFile : RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ := .inr (.outer (.readPwdFile ⟨[]⟩))
     let qTest : List Bool → RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ :=
       fun rw => .inr (.sub 0 (.inr (.testPwd ⟨[]⟩ 0 rw)))
+    let kStar : List Bool := List.replicate (keyLen κ) false
     let qNewKey : RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ :=
-      .inr (.sub 0 (.inr (.newKey ⟨[]⟩ 0 (some { key := [], kcS := [], kcC := [] }))))
+      .inr (.sub 0 (.inr (.newKey ⟨[]⟩ 0 (some { key := kStar, kcS := [], kcC := [] }))))
     let qDeliv : RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ :=
       .inr (.outer (.deliverClientConfirm ⟨[]⟩ []))
-    (exec (fapakeUniform keyLen).toProtocol S {1} stolenVerifierImpersonateEnv κ z).eval =
+    (exec (fapakeUniform keyLen).toProtocol S {1}
+      (stolenVerifierImpersonateEnv keyLen) κ z).eval =
       (S κ {1}).init.eval.bind fun sS =>
         (BitString.uniformList κ).bind fun pw =>
           (ProbOracleComp.runWith (fapakeC1RealStep keyLen κ) (((S κ {1}).handle qFile).run sS)
@@ -363,9 +370,9 @@ private theorem eval_exec_fapake_stolenVerifier_eq
                   (((S κ {1}).handle qNewKey).run sS₂) sF₂).bind fun ⟨⟨_, sS₃⟩, sF₃⟩ =>
                   (ProbOracleComp.runWith (fapakeC1RealStep keyLen κ)
                     (((S κ {1}).handle qDeliv).run sS₃) sF₃).map fun ⟨_, sF₄⟩ =>
-                    decide ((fapakeOnInput 0 (.poll ⟨[]⟩) sF₄).1 = some (.key []))
+                    decide ((fapakeOnInput 0 (.poll ⟨[]⟩) sF₄).1 = some (.key kStar))
             | _ => PMF.pure false := by
-  intro qFile qTest qNewKey qDeliv
+  intro qFile qTest kStar qNewKey qDeliv
   let M := execMachine (fapakeUniform keyLen).toProtocol S κ {1}
   let mkM (sS : (S κ {1}).State) (sF : APAKEState (List Bool)) : M.State := (sS, sF)
   have hparty (x : APAKEInput) (sSi : (S κ {1}).State) (sF : APAKEState (List Bool)) :
@@ -383,7 +390,7 @@ private theorem eval_exec_fapake_stolenVerifier_eq
     uc_norm! [execMachine_handle_inr, closeEval_runFrom_liftNet, fapakeC1RealStep]
   rw [exec, Machine.eval_run_eq_bind_closeEval]
   change M.init.eval.bind (fun st => PMF.map Prod.fst (Machine.closeEval
-    (M.runFrom (stolenVerifierImpersonateEnv κ z) st))) = _
+    (M.runFrom (stolenVerifierImpersonateEnv keyLen κ z) st))) = _
   rw [show M.init.eval =
       (S κ {1}).init.eval.map fun sS =>
         mkM sS { secParam := κ, serverCorrupt := false, clientCorrupt := true } by
@@ -485,7 +492,7 @@ private def openBlindServerC1 : BlindC1State → BlindC1State
 
 /-- Password-blind four-activation tail of `stolenVerifierImpersonateEnv` against `fapakeUniform`
 on `C = {1}`, returning the final watched-password list. -/
-private noncomputable def fapakeC1BlindTail
+private noncomputable def fapakeC1BlindTail (keyLen : ℕ → ℕ)
     (S : ExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
       (APAKEBackQ (List Bool)) APAKEBackR
       (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
@@ -498,7 +505,8 @@ private noncomputable def fapakeC1BlindTail
     let qTest : RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ :=
       .inr (.sub 0 (.inr (.testPwd ⟨[]⟩ 0 rw)))
     let qNewKey : RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ :=
-      .inr (.sub 0 (.inr (.newKey ⟨[]⟩ 0 (some { key := [], kcS := [], kcC := [] }))))
+      .inr (.sub 0 (.inr (.newKey ⟨[]⟩ 0
+        (some { key := List.replicate (keyLen κ) false, kcS := [], kcC := [] }))))
     let qDeliv : RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ :=
       .inr (.outer (.deliverClientConfirm ⟨[]⟩ []))
     (ProbOracleComp.runWith fapakeC1BlindStep (((S κ {1}).handle qTest).run sS₁)
@@ -511,7 +519,7 @@ private noncomputable def fapakeC1BlindTail
 
 /-- Password-blind four-activation chain of `stolenVerifierImpersonateEnv` against `fapakeUniform`
 on `C = {1}`, collecting all offline and online password guesses made by `S`. -/
-private noncomputable def fapakeC1BlindChain
+private noncomputable def fapakeC1BlindChain (keyLen : ℕ → ℕ)
     (S : ExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
       (APAKEBackQ (List Bool)) APAKEBackR
       (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
@@ -519,18 +527,18 @@ private noncomputable def fapakeC1BlindChain
     (κ : ℕ) (sS : (S κ {1}).State) : PMF (List (List Bool)) :=
   let qFile : RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ := .inr (.outer (.readPwdFile ⟨[]⟩))
   (ProbOracleComp.runWith fapakeC1BlindStep (((S κ {1}).handle qFile).run sS)
-    (none, [])).bind fun ⟨⟨rFile, sS₁⟩, st₁, ws₁⟩ => fapakeC1BlindTail S κ rFile sS₁ st₁ ws₁
+    (none, [])).bind fun ⟨⟨rFile, sS₁⟩, st₁, ws₁⟩ => fapakeC1BlindTail keyLen S κ rFile sS₁ st₁ ws₁
 
 /-- Every watched-password list emitted by `fapakeC1BlindChain` for a `pS`-bounded simulator `S`
 has length at most `4 * pS.eval κ`. -/
-private theorem fapakeC1BlindChain_watched_length_le
+private theorem fapakeC1BlindChain_watched_length_le (keyLen : ℕ → ℕ)
     (S : ExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
       (APAKEBackQ (List Bool)) APAKEBackR
       (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
       (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
     {pS : Polynomial ℕ} (hS : S.PolyBounded pS) (κ : ℕ) (sS : (S κ {1}).State)
     (wsF : List (List Bool))
-    (hm : wsF ∈ (fapakeC1BlindChain S κ sS).support) :
+    (hm : wsF ∈ (fapakeC1BlindChain keyLen S κ sS).support) :
     wsF.length ≤ 4 * pS.eval κ := by
   supp_cases hm [fapakeC1BlindChain] with ⟨⟨⟨rFile, sS₁⟩, st₁, ws₁⟩, hm₁, hrest⟩
   have hl {q s st w a st' w'}
@@ -566,8 +574,9 @@ private theorem fapakeC1_real_le_blindChain
     let qFile : RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ := .inr (.outer (.readPwdFile ⟨[]⟩))
     let qTest : List Bool → RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ :=
       fun rw => .inr (.sub 0 (.inr (.testPwd ⟨[]⟩ 0 rw)))
+    let kStar : List Bool := List.replicate (keyLen κ) false
     let qNewKey : RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ :=
-      .inr (.sub 0 (.inr (.newKey ⟨[]⟩ 0 (some { key := [], kcS := [], kcC := [] }))))
+      .inr (.sub 0 (.inr (.newKey ⟨[]⟩ 0 (some { key := kStar, kcS := [], kcC := [] }))))
     let qDeliv : RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ :=
       .inr (.outer (.deliverClientConfirm ⟨[]⟩ []))
     ((ProbOracleComp.runWith (fapakeC1RealStep keyLen κ) (((S κ {1}).handle qFile).run sS)
@@ -581,11 +590,11 @@ private theorem fapakeC1_real_le_blindChain
             (((S κ {1}).handle qNewKey).run sS₂) sF₂).bind fun ⟨⟨_, sS₃⟩, sF₃⟩ =>
             (ProbOracleComp.runWith (fapakeC1RealStep keyLen κ)
               (((S κ {1}).handle qDeliv).run sS₃) sF₃).map fun ⟨_, sF₄⟩ =>
-              decide ((fapakeOnInput 0 (.poll ⟨[]⟩) sF₄).1 = some (.key []))
+              decide ((fapakeOnInput 0 (.poll ⟨[]⟩) sF₄).1 = some (.key kStar))
       | _ => PMF.pure false) true ≤
-    ((fapakeC1BlindChain S κ sS).bind fun ws =>
+    ((fapakeC1BlindChain keyLen S κ sS).bind fun ws =>
       if pw ∈ ws then PMF.pure true else PMF.pure false) true := by
-  intro qFile qTest qNewKey qDeliv
+  intro qFile qTest kStar qNewKey qDeliv
   let chk (ws : List (List Bool)) : PMF Bool := if pw ∈ ws then PMF.pure true else PMF.pure false
   have hstep (q') (cR : (S κ {1}).State → APAKEState (List Bool) → PMF Bool)
       (cB : (S κ {1}).State → BlindC1State → List (List Bool) → PMF Bool)
@@ -601,12 +610,12 @@ private theorem fapakeC1_real_le_blindChain
         (((S κ {1}).handle q').run s') st' ws' hmem)
   let r4 (s' : (S κ {1}).State) (sF : APAKEState (List Bool)) : PMF Bool :=
     (ProbOracleComp.runWith (fapakeC1RealStep keyLen κ) (((S κ {1}).handle qDeliv).run s') sF).bind
-      fun x => PMF.pure (decide ((fapakeOnInput 0 (.poll ⟨[]⟩) x.2).1 = some (.key [])))
+      fun x => PMF.pure (decide ((fapakeOnInput 0 (.poll ⟨[]⟩) x.2).1 = some (.key kStar)))
   let r3 (s' : (S κ {1}).State) (sF : APAKEState (List Bool)) : PMF Bool :=
     (ProbOracleComp.runWith (fapakeC1RealStep keyLen κ) (((S κ {1}).handle qNewKey).run s') sF).bind
       fun x => r4 x.1.2 x.2
   have h4 := hstep qDeliv
-    (fun _ sF => PMF.pure (decide ((fapakeOnInput 0 (.poll ⟨[]⟩) sF).1 = some (.key []))))
+    (fun _ sF => PMF.pure (decide ((fapakeOnInput 0 (.poll ⟨[]⟩) sF).1 = some (.key kStar))))
     (fun _ _ ws => chk ws)
     (fun _ st₄ _ => by
       rcases st₄ with _ | ⟨_, _ | _⟩ <;>
@@ -621,7 +630,7 @@ private theorem fapakeC1_real_le_blindChain
         APAKEState.getFile, APAKEState.getRecord, APAKEState.setRecord, upsertAssoc]
   simpa only [fapakeC1BlindChain, PMF.bind_bind] using
     runWith_fapakeC1_le_blind keyLen κ pw (((S κ {1}).handle qFile).run sS) none [] _
-      (fun ⟨⟨rFile, sS₁⟩, st₁, ws₁⟩ => (fapakeC1BlindTail S κ rFile sS₁ st₁ ws₁).bind chk)
+      (fun ⟨⟨rFile, sS₁⟩, st₁, ws₁⟩ => (fapakeC1BlindTail keyLen S κ rFile sS₁ st₁ ws₁).bind chk)
       (fun ⟨rFile, sS₁⟩ st₁ ws₁ _ => by
         rcases rFile with _ | ((_ | ⟨_, rw⟩) | _ | _ | _) | _ <;> try solve | simp
         dsimp only [fapakeC1BlindTail]
@@ -636,7 +645,7 @@ private theorem fapakeC1_real_le_blindChain
         exact (h2 rw).2 sS₁ (openBlindServerC1 st₁) ws₁ hmem)
 
 /-- Ideal-world upper bound for `stolenVerifierImpersonateEnv`: against `fapakeUniform` on
-`C = {1}`, every `pS`-bounded simulator causes honest server `0` to output `key []` with
+`C = {1}`, every `pS`-bounded simulator causes honest server `0` to output `key kStar` with
 probability at most `4 * pS.eval κ / 2 ^ κ`. -/
 theorem eval_exec_fapake_stolenVerifier_le
     (keyLen : ℕ → ℕ)
@@ -645,21 +654,22 @@ theorem eval_exec_fapake_stolenVerifier_le
       (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
       (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
     {pS : Polynomial ℕ} (hS : S.PolyBounded pS) (κ : ℕ) (z : List Bool) :
-    (exec (fapakeUniform keyLen).toProtocol S {1} stolenVerifierImpersonateEnv κ z).eval true ≤
+    (exec (fapakeUniform keyLen).toProtocol S {1}
+        (stolenVerifierImpersonateEnv keyLen) κ z).eval true ≤
       (((4 * pS.eval κ : ℕ) : ℝ≥0∞) / 2 ^ κ) := by
   rw [eval_exec_fapake_stolenVerifier_eq keyLen S κ z, PMF.bind_apply]
   refine (tsum_le_tsum
       (g := fun sS => (S κ {1}).init.eval sS * (((4 * pS.eval κ : ℕ) : ℝ≥0∞) / 2 ^ κ))
       fun sS => mul_le_mul_right ?_ _).trans ?_
   · refine (?_ : _ ≤ ((BitString.uniformList κ).bind fun pw =>
-        (fapakeC1BlindChain S κ sS).bind fun ws =>
+        (fapakeC1BlindChain keyLen S κ sS).bind fun ws =>
           if pw ∈ ws then PMF.pure true else PMF.pure false) true).trans ?_
     · rw [PMF.bind_apply, PMF.bind_apply]
       exact tsum_le_tsum fun pw =>
         mul_le_mul_right (by simpa only using fapakeC1_real_le_blindChain keyLen S κ sS pw) _
     · simpa only [add_zero, id_eq] using bind_uniformList_blind_le κ (4 * pS.eval κ) 0
-        (fapakeC1BlindChain S κ sS) id (fun _ _ => PMF.pure false)
-        (fapakeC1BlindChain_watched_length_le S hS κ sS) (fun _ _ _ _ => by simp)
+        (fapakeC1BlindChain keyLen S κ sS) id (fun _ _ => PMF.pure false)
+        (fapakeC1BlindChain_watched_length_le keyLen S hS κ sS) (fun _ _ _ _ => by simp)
   · rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
 /-- Quantitative lower bound on the stolen-verifier distinguishing advantage of
@@ -674,10 +684,10 @@ theorem advantage_pakeToApakeLocal_stolenVerifier_ge
     (1 : ℝ≥0) ≤
       advantage (pakeToApakeLocalProtocol saltLen outLen keyLen kcLen)
         (fapakeUniform keyLen).toProtocol (dummyAdversary 2 _ _) S {1}
-        stolenVerifierImpersonateEnv κ z +
+        (stolenVerifierImpersonateEnv keyLen) κ z +
       ((4 * pS.eval κ : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ := by
   have hsucc : Game.succProbability (exec (fapakeUniform keyLen).toProtocol S {1}
-      stolenVerifierImpersonateEnv κ z).eval ≤
+      (stolenVerifierImpersonateEnv keyLen) κ z).eval ≤
       ((4 * pS.eval κ : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ := by
     ennreal_to_nnreal [Game.succProbability] using
       eval_exec_fapake_stolenVerifier_le keyLen S hS κ z
@@ -701,7 +711,7 @@ theorem not_realizes_pakeToApakeLocal_fapake
       Negligible (fun κ => (((4 * pS).eval κ : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / (2 : ℝ≥0) ^ κ)))
   refine not_negligible_of_eventually_ge one_ne_zero (Filter.Eventually.of_forall fun κ =>
     (advantage_pakeToApakeLocal_stolenVerifier_ge saltLen outLen keyLen kcLen S hS κ []).trans
-      (add_le_add_left (hadv {1} stolenVerifierImpersonateEnv
-        stolenVerifierImpersonateEnv_polyBounded κ []) _)) (hν.add hpoly)
+      (add_le_add_left (hadv {1} (stolenVerifierImpersonateEnv keyLen)
+        (stolenVerifierImpersonateEnv_polyBounded keyLen) κ []) _)) (hν.add hpoly)
 
 end Cslib.Crypto.Protocols.UC.PAKEtoAPAKE

@@ -26,9 +26,10 @@ with unbounded local computation and no running-time guarantees, `#6043`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.NIZKSoundnessAdv`,
+* `Cslib.Crypto.Protocols.UC.NIZKChallenge`,
+  `Cslib.Crypto.Protocols.UC.NIZKSoundnessAdv`,
   `Cslib.Crypto.Protocols.UC.nizkSoundnessProgram`,
-  `Cslib.Crypto.Protocols.UC.nizkSoundnessGame`: two-stage adaptive UC ideal-soundness
+  `Cslib.Crypto.Protocols.UC.nizkSoundnessGame`: stateful two-stage adaptive UC ideal-soundness
   experiment querying verifier party `i₀`.
 
 ## Main results
@@ -100,46 +101,59 @@ theorem fnizk_permuteEnv_indistinguishableWithin {n : ℕ}
 
 /-! ### Unconditional concrete ideal soundness in `Game.SuccWithin` -/
 
-/-- Two-phase adaptive UC NIZK soundness adversary: first chooses a challenge `(stmt, proof)`
-after interacting with the functionality, then interacts with the backdoor after honest verifier
-`i₀` registers verify handle `h`. -/
-structure NIZKSoundnessAdv (n : ℕ) (AdvQ AdvR : Type) : Type where
-  /-- Phase 1: choose `(stmt, proof)` after arbitrary UC queries. -/
+/-- Phase-1 output of `NIZKSoundnessAdv`: challenge `(stmt, proof)` together with private
+inter-phase state passed to `settle`. -/
+structure NIZKChallenge (St : Type) : Type where
+  /-- Challenge statement submitted to verifier `i₀`. -/
+  stmt : List Bool
+  /-- Candidate proof submitted to verifier `i₀`. -/
+  proof : List Bool
+  /-- Private inter-phase state carried from `submit` into `settle`. -/
+  state : St
+  deriving DecidableEq, Repr
+
+/-- Stateful two-phase adaptive UC NIZK soundness adversary with inter-phase state type `St`:
+first chooses a challenge `(stmt, proof)` and private state `st` after interacting with the
+functionality, then receives `(st, stmt, proof, h)` and interacts with the protocol/backdoor after
+honest verifier `i₀` registers verify handle `h`. -/
+structure NIZKSoundnessAdv (n : ℕ) (AdvQ AdvR St : Type) : Type where
+  /-- Phase 1: choose `(stmt, proof)` and private state `st` after arbitrary UC queries. -/
   submit : ℕ → List Bool →
-    ProbOracleComp (execSpec (n + 1) NIZKInput NIZKOutput AdvQ AdvR) (List Bool × List Bool)
-  /-- Phase 2: settle or manipulate the protocol state once verify handle `h` is registered. -/
-  settle : ℕ → List Bool → ℕ →
+    ProbOracleComp (execSpec (n + 1) NIZKInput NIZKOutput AdvQ AdvR) (NIZKChallenge St)
+  /-- Phase 2: settle or manipulate the protocol state given `(st, stmt, proof, h)` once verify
+  handle `h` is registered. -/
+  settle : ℕ → List Bool → St → List Bool → List Bool → ℕ →
     ProbOracleComp (execSpec (n + 1) NIZKInput NIZKOutput AdvQ AdvR) Unit
 
-/-- UC soundness experiment around verifier `i₀`: the adversary chooses `(stmt, pf)`, `i₀`
-submits `.verify stmt pf`, the adversary settles `h`, `i₀` polls `.pollVerify h`, and the
-experiment outputs `true` iff `i₀` accepts `(stmt, pf)` despite `stmt` having no witness of length
-at most `witBound κ` (if `i₀ ∈ C`, `corruptRouter` blocks `queryParty i₀` with `none`, so the
-experiment immediately outputs `false`). -/
-@[expose] noncomputable def nizkSoundnessProgram {n : ℕ} {AdvQ AdvR : Type}
+/-- UC soundness experiment around verifier `i₀`: the adversary chooses `(stmt, pf, st)`, `i₀`
+submits `.verify stmt pf`, the adversary settles `(st, stmt, pf, h)`, `i₀` polls `.pollVerify h`,
+and the experiment outputs `true` iff `i₀` accepts `(stmt, pf)` despite `stmt` having no witness of
+length at most `witBound κ` (if `i₀ ∈ C`, `corruptRouter` blocks `queryParty i₀` with `none`, so
+the experiment immediately outputs `false`). -/
+@[expose] noncomputable def nizkSoundnessProgram {n : ℕ} {AdvQ AdvR St : Type}
     (R : ℕ → List Bool → List Bool → Bool) (witBound : ℕ → ℕ)
-    (i₀ : Fin (n + 1)) (κ : ℕ) (z : List Bool) (adv : NIZKSoundnessAdv n AdvQ AdvR) :
+    (i₀ : Fin (n + 1)) (κ : ℕ) (z : List Bool) (adv : NIZKSoundnessAdv n AdvQ AdvR St) :
     ProbOracleComp (execSpec (n + 1) NIZKInput NIZKOutput AdvQ AdvR) Bool := do
-  let (stmt, pf) ← adv.submit κ z
-  let out ← queryParty i₀ (.verify stmt pf)
+  let c ← adv.submit κ z
+  let out ← queryParty i₀ (.verify c.stmt c.proof)
   match out with
   | some (.verifyHandle h) =>
-    adv.settle κ z h
+    adv.settle κ z c.state c.stmt c.proof h
     let ver ← queryParty i₀ (.pollVerify h)
     match ver with
     | some (.verified true) =>
       letI := Classical.propDecidable
-      return decide (¬ ∃ w, w.length ≤ witBound κ ∧ R κ stmt w = true)
+      return decide (¬ ∃ w, w.length ≤ witBound κ ∧ R κ c.stmt w = true)
     | _ => return false
   | _ => return false
 
 /-- Evaluated UC soundness game for an arbitrary NIZK protocol `π`. -/
-@[expose] noncomputable def nizkSoundnessGame {n : ℕ} {NetQ NetR AdvQ AdvR : Type}
+@[expose] noncomputable def nizkSoundnessGame {n : ℕ} {NetQ NetR AdvQ AdvR St : Type}
     (π : Protocol (n + 1) NIZKInput NIZKOutput NetQ NetR)
     (R : ℕ → List Bool → List Bool → Bool) (witBound : ℕ → ℕ)
     (A : ExecAdversary (n + 1) NIZKInput NIZKOutput NetQ NetR AdvQ AdvR)
     (C : Finset (Fin (n + 1))) (i₀ : Fin (n + 1)) (z : List Bool)
-    (adv : NIZKSoundnessAdv n AdvQ AdvR) (κ : ℕ) : Game :=
+    (adv : NIZKSoundnessAdv n AdvQ AdvR St) (κ : ℕ) : Game :=
   ((execMachine π A κ C).run (nizkSoundnessProgram R witBound i₀ κ z adv)).eval
 
 private def SoundTraceInv {n : ℕ} (R : ℕ → List Bool → List Bool → Bool) (witBound : ℕ → ℕ)
@@ -150,17 +164,17 @@ private def SoundTraceInv {n : ℕ} (R : ℕ → List Bool → List Bool → Boo
 is `false`. -/
 theorem fnizk_soundnessProgram_support_false {n : ℕ}
     (R : ℕ → List Bool → List Bool → Bool) (stmtBound witBound proofBound : ℕ → ℕ)
-    {AdvQ AdvR : Type}
+    {AdvQ AdvR St : Type}
     (A : ExecAdversary (n + 1) NIZKInput NIZKOutput NIZKBackQ NIZKBackR AdvQ AdvR)
     (C : Finset (Fin (n + 1))) (i₀ : Fin (n + 1)) (z : List Bool)
-    (adv : NIZKSoundnessAdv n AdvQ AdvR) (κ : ℕ) {b : Bool}
+    (adv : NIZKSoundnessAdv n AdvQ AdvR St) (κ : ℕ) {b : Bool}
     (hb : b ∈ (nizkSoundnessGame (fnizk n R stmtBound witBound proofBound).toProtocol
       R witBound A C i₀ z adv κ).support) :
     b = false := by
   let F := fnizk n R stmtBound witBound proofBound
   obtain ⟨st₀, stFin, hs₀, _, hrun⟩ := mem_support_execMachine_run_ideal_of_init_pure rfl hb
   supp_cases hrun [nizkSoundnessProgram, Machine.runFrom_bind, Machine.closeEval_bind]
-    with ⟨⟨⟨stmt, pf⟩, st₁⟩, hsub, ⟨out, st₂⟩, hver, hafter⟩
+    with ⟨⟨c, st₁⟩, hsub, ⟨out, st₂⟩, hver, hafter⟩
   have hInv₁ : st₁.2.Inv R witBound ∧ st₁.2.secParam = κ :=
     execMachine_ideal_inv_of_pure F A κ C (fun _ _ _ => rfl) (fun _ _ => rfl)
       (fun s => s.Inv R witBound ∧ s.secParam = κ)
@@ -172,27 +186,29 @@ theorem fnizk_soundnessProgram_support_false {n : ℕ}
     supp_cases hafter [Machine.runFrom_pure, Machine.closeEval_pure]
     rfl
   · obtain ⟨rfl, _, hst₂⟩ := mem_support_execMachine_ideal_queryParty_of_pure hi₀
-      (r := (fnizkOnInput R stmtBound witBound proofBound i₀ (.verify stmt pf) st₁.2).1)
-      (s' := (fnizkOnInput R stmtBound witBound proofBound i₀ (.verify stmt pf) st₁.2).2) rfl hver
-    by_cases hlen : (decide (stmt.length ≤ stmtBound st₁.2.secParam) &&
-        decide (pf.length ≤ proofBound st₁.2.secParam)) = true
+      (r := (fnizkOnInput R stmtBound witBound proofBound i₀ (.verify c.stmt c.proof) st₁.2).1)
+      (s' := (fnizkOnInput R stmtBound witBound proofBound i₀ (.verify c.stmt c.proof) st₁.2).2)
+      rfl hver
+    by_cases hlen : (decide (c.stmt.length ≤ stmtBound st₁.2.secParam) &&
+        decide (c.proof.length ≤ proofBound st₁.2.secParam)) = true
     · simp only [fnizkOnInput, hlen, ↓reduceIte] at hst₂ hafter
       supp_cases hafter [Machine.runFrom_bind, Machine.closeEval_bind]
         with ⟨⟨_, st₃⟩, hsettle, ⟨ver, st₄⟩, hpollEq, hfin⟩
       have hi := hInv₁.1.onInput (stmtBound := stmtBound) (proofBound := proofBound)
-        i₀ (.verify stmt pf)
+        i₀ (.verify c.stmt c.proof)
       simp only [fnizkOnInput, hlen, ↓reduceIte] at hi
       have hSound₃ :
-          SoundTraceInv R witBound κ i₀ (st₁.2.partyVerifyEntries i₀).length stmt st₃.2 :=
+          SoundTraceInv R witBound κ i₀ (st₁.2.partyVerifyEntries i₀).length c.stmt st₃.2 :=
         execMachine_ideal_inv_of_pure F A κ C (fun _ _ _ => rfl) (fun _ _ => rfl)
-          (SoundTraceInv R witBound κ i₀ (st₁.2.partyVerifyEntries i₀).length stmt)
+          (SoundTraceInv R witBound κ i₀ (st₁.2.partyVerifyEntries i₀).length c.stmt)
           (fun j x s hs => ⟨hs.1.onInput j x, (fnizkOnInput_secParam _ _ _ _ j x s).trans hs.2.1,
             hs.2.2.onInput j x⟩)
           (fun q s hs => ⟨hs.1.onBackdoor q, (fnizkOnBackdoor_secParam _ _ _ q s).trans hs.2.1,
             hs.2.2.onBackdoor hs.1 hs.2.1 q⟩)
-          (adv.settle κ z (st₁.2.partyVerifyEntries i₀).length)
-          (hst₂ ▸ ⟨hi, hInv₁.2, { owner := i₀, phase := .pending stmt pf },
-            NIZKState.partyVerifyEntries_append_self st₁.2 i₀ (.pending stmt pf), rfl⟩) hsettle
+          (adv.settle κ z c.state c.stmt c.proof (st₁.2.partyVerifyEntries i₀).length)
+          (hst₂ ▸ ⟨hi, hInv₁.2, { owner := i₀, phase := .pending c.stmt c.proof },
+            NIZKState.partyVerifyEntries_append_self st₁.2 i₀ (.pending c.stmt c.proof), rfl⟩)
+          hsettle
       rcases hSound₃ with ⟨_, _, e, he, hph⟩
       obtain ⟨rfl, _⟩ := mem_support_execMachine_ideal_queryParty_of_pure hi₀
         (r := (fnizkOnInput R stmtBound witBound proofBound i₀
@@ -215,14 +231,14 @@ theorem fnizk_soundnessProgram_support_false {n : ℕ}
       rfl
 
 /-- Unconditional zero ideal soundness error for `fnizk` in `Game.SuccWithin` over arbitrary
-adversaries `A`, environments `(submit, settle)`, corruption sets `C`, verifier parties `i₀`, and
-arbitrary resource predicates `Within`. -/
+adversaries `A`, stateful environments `(submit, settle)`, corruption sets `C`, verifier parties
+`i₀`, and arbitrary resource predicates `Within`. -/
 theorem fnizk_soundness_succWithin {n : ℕ}
     (R : ℕ → List Bool → List Bool → Bool) (stmtBound witBound proofBound : ℕ → ℕ)
-    {AdvQ AdvR : Type} {Resource : Type*}
+    {AdvQ AdvR St : Type} {Resource : Type*}
     (A : ExecAdversary (n + 1) NIZKInput NIZKOutput NIZKBackQ NIZKBackR AdvQ AdvR)
     (C : Finset (Fin (n + 1))) (i₀ : Fin (n + 1)) (z : List Bool)
-    (Within : ℕ → Resource → NIZKSoundnessAdv n AdvQ AdvR → Prop) :
+    (Within : ℕ → Resource → NIZKSoundnessAdv n AdvQ AdvR St → Prop) :
     Game.SuccWithin
       (nizkSoundnessGame (fnizk n R stmtBound witBound proofBound).toProtocol R witBound A C i₀ z)
       Within (fun _ _ => 0) :=

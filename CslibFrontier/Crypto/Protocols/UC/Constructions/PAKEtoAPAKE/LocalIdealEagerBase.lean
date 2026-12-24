@@ -142,7 +142,10 @@ structure EagerIdealState : Type where
     else
       let fixedOut : Option (APAKEOutput (List Bool)) :=
         match rec.status with
-        | .compromised => some (chosen?.elim .abort .key)
+        | .compromised =>
+          some (match chosen? with
+            | some k => if k.length = keyLen κ then .key k else .abort
+            | none => .abort)
         | .interrupted => some .abort
         | .fresh => e.freshPartnerOutcome C p sid rec
       match fixedOut with
@@ -1087,7 +1090,8 @@ theorem eval_queryIdealBackdoor_runWith (keyLen : ℕ → ℕ) (C : Finset (Fin 
     (bq : APAKEBackQ (List Bool)) (f : APAKEState (List Bool)) :
     ProbOracleComp.runWith (fapakeRoutedKernel false keyLen C)
       (queryIdealBackdoor (fun q => ProbOracleComp.query q) bq) f =
-      (fapakeOnBackdoor (fun k => BitString.uniformBits (keyLen k)) bq f).eval.map
+      (fapakeOnBackdoor (fun k => BitString.uniformBits (keyLen k)) bq f
+        (fun k key => decide (key.length = keyLen k))).eval.map
         fun (br, f') => (some br, f') := by
   simp only [queryIdealBackdoor, fapakeRoutedKernel, runWith_norm, pmf_norm]
   rfl

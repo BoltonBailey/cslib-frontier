@@ -235,9 +235,10 @@ private theorem confirm_dispatch_out {keyLen : ℕ → ℕ} {κ : ℕ} {C : Fins
     dsimp only at he'
     split_ifs at he' with htag
     · simp only [EagerIdealState.applyNewKey, hfs, hout, Option.isSome_none,
-        Bool.false_eq_true, hco', Option.elim_some] at he'
+        Bool.false_eq_true, hco'] at he'
       supp_cases he'
-      exact ⟨.key key, by simp [hco'], fun _ _ h => by cases h⟩
+      exact ⟨if key.length = keyLen κ then .key key else .abort, by simp [hco'],
+        fun _ _ h => by cases h⟩
     · exact hfail he'
   | fresh =>
     have hfr' := hfr rfl

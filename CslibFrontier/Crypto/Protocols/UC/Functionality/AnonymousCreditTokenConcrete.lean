@@ -28,8 +28,10 @@ UC security bounds in `Game.IndistinguishableWithin` and `Game.SuccWithin`:
    `fact` identically in closed UC execution (`eval_exec_factMonitor_eq_fact`,
    `factMonitor_indistinguishableWithin`) while recording any violation of credit conservation
    (`totalSpent ≤ totalGranted`, `totalSpent + totalOutstanding = totalGranted`), `(V4)` note range
-   bounds (`< maxCredit κ`), unique note handles, or issuer-acceptance `spendRefund` note
-   consumption and conflicting-spend clearing. Lifting `ACTState.Inv` through `execMachine`
+   bounds (`< maxCredit κ`), unique note handles, issuer-acceptance `spendRefund` live-note
+   consumption and conflict clearing (`spendRefundConsumed`), or backdoor `deliverSpend`
+   finalization from a decided spend with a matching undelivered change note
+   (`deliverSpendSettled`). Lifting `ACTState.Inv` through `execMachine`
    (`execMachine_fact_inv`) gives `0` violation probability (`factMonitor_safety_succWithin`).
 2. **Concrete sequential post-finalization double-spend impossibility
    (`fact_doubleSpend_succWithin`):**
@@ -55,6 +57,7 @@ Broken-variant `succProbability = 1` separations live in
 * `Cslib.Crypto.Protocols.UC.ACTMonitorState`,
   `Cslib.Crypto.Protocols.UC.actStateSafe`,
   `Cslib.Crypto.Protocols.UC.spendRefundConsumed`,
+  `Cslib.Crypto.Protocols.UC.deliverSpendSettled`,
   `Cslib.Crypto.Protocols.UC.factMonitorOnInput`,
   `Cslib.Crypto.Protocols.UC.factMonitorOnBackdoor`,
   `Cslib.Crypto.Protocols.UC.factMonitor`,
@@ -173,24 +176,61 @@ handle-uniqueness fields of `ACTState.Inv`. -/
       decide (note.credit < maxCredit s.secParam ∧ note.refund < maxCredit s.secParam)) &&
     decide (s.notes.map ACTNote.id).Nodup
 
-/-- Computable post-step check ensuring issuer `0`'s accepted `spendRefund sid (some r)` atomically
-consumes `noteId` from `notes` and clears any conflicting `.pending` spend targeting `noteId`. -/
+/-- Computable post-step check ensuring issuer `0`'s accepted `spendRefund sid (some r)` requires
+a live pre-state note `(s.noteOf client noteId ctx).isSome`, atomically consumes `noteId` from
+`notes`, clears any conflicting `.pending` spend targeting `noteId`, and never jumps illegally
+from `none`, `.pending`, `.decided none`, or `.finalized _` into `.decided (some _)` or
+`.finalized (some _)`. -/
 @[expose] def spendRefundConsumed {n : ℕ} (i : Fin (n + 1)) (x : ACTInput)
     (s s' : ACTState n) : Bool :=
   if i = 0 then
     match x with
     | .spendRefund sid (some _) =>
       match s.spendReqs[sid]?, s'.spendReqs[sid]? with
-      | some { phase := .pending noteId _ _, client := _ },
-        some { phase := .decided (some _) _ _, client := _ } =>
-        decide (noteId ∉ s'.notes.map ACTNote.id) &&
+      | some { phase := .pending noteId ctx _, client },
+        some { phase := .decided (some _) _ _, .. } =>
+        (s.noteOf client noteId ctx).isSome &&
+          decide (noteId ∉ s'.notes.map ACTNote.id) &&
           s'.spendReqs.all fun e =>
             match e.phase with
             | .pending nid _ _ => nid != noteId
             | _ => true
-      | _, _ => true
+      | some e, some e' =>
+        match e'.phase with
+        | .decided (some _) _ _ | .finalized (some _) => decide (e = e')
+        | _ => true
+      | none, some e' =>
+        match e'.phase with
+        | .decided (some _) _ _ | .finalized (some _) => false
+        | _ => true
+      | _, none => true
     | _ => true
   else true
+
+/-- Computable post-step check ensuring backdoor `deliverSpend sid` finalizes to
+`.finalized (some res')` only from a matching `.decided (some r)` entry with a pre-state
+undelivered change note `chg` (handle `2 * sid + 1`) that is marked delivered in `s'` (no
+undelivered `2 * sid + 1` remaining and `{ chg with delivered := true } ∈ s'.notes`), or as an
+unchanged no-op on an already-finalized entry. -/
+@[expose] def deliverSpendSettled {n : ℕ} (q : ACTBackQ) (s s' : ACTState n) : Bool :=
+  match q with
+  | .deliverSpend sid =>
+    match s.spendReqs[sid]?, s'.spendReqs[sid]? with
+    | some { phase := .decided (some r) _ _, client },
+      some { phase := .finalized (some res'), client := client' } =>
+      match findUndeliveredACTNoteIdx s.notes (2 * sid + 1) with
+      | some (chg, _) =>
+        decide (res' = ⟨2 * sid + 1, r⟩ ∧ client' = client) &&
+          (findUndeliveredACTNoteIdx s'.notes (2 * sid + 1)).isNone &&
+          decide ({ chg with delivered := true } ∈ s'.notes)
+      | none => false
+    | some e, some e' =>
+      match e'.phase with
+      | .finalized (some _) => decide (e = e')
+      | _ => true
+    | none, some { phase := .finalized (some _), .. } => false
+    | _, _ => true
+  | _ => true
 
 /-- Party input step of `factMonitor`, running `factOnInput` identically while checking
 `actStateSafe` and atomic note consumption on `spendRefund`. -/
@@ -204,11 +244,14 @@ consumes `noteId` from `notes` and clears any conflicting `.pending` spend targe
       !spendRefundConsumed i x st.act act' })
 
 /-- Backdoor step of `factMonitor`, running `factOnBackdoor` identically while checking
-`actStateSafe`. -/
+`actStateSafe` and `deliverSpendSettled`. -/
 @[expose] def factMonitorOnBackdoor {n : ℕ} (maxCredit : ℕ → ℕ)
     (q : ACTBackQ) (st : ACTMonitorState n) : ACTBackR n × ACTMonitorState n :=
   let (resp, act') := factOnBackdoor maxCredit q st.act
-  (resp, { act := act', violated := st.violated || !actStateSafe maxCredit act' })
+  (resp, {
+    act := act'
+    violated := st.violated || !actStateSafe maxCredit act' ||
+      !deliverSpendSettled q st.act act' })
 
 /-- Passive monitoring wrapper around `fact` recording any violation of conservation, `(V4)`
 range bounds, handle uniqueness, or single-use `spendRefund` consumption. -/
@@ -286,44 +329,78 @@ private theorem spendRefundConsumed_of_inv {n : ℕ} {maxCredit ctxBound : ℕ �
     (h : s.Inv maxCredit) (i : Fin (n + 1)) (x : ACTInput) :
     spendRefundConsumed i x s (factOnInput maxCredit ctxBound i x s).2 = true := by
   rcases factOnInput_snd_cases maxCredit ctxBound i x s with
-    hs | ⟨_, _, _, _, _, _, hx, _, _⟩ |
+    hs | ⟨_, _, _, _, _, _, rfl, _, _⟩ |
     ⟨rfl, sid, r, nid, ctx, d, cl, old, idx, rfl, hreq, hf, hcan, hr, hs⟩ |
-    ⟨_, _, _, _, _, _, hx, _, _⟩ | ⟨rfl, sid, r, _, _, _, _, rfl, hreq, hs⟩ |
+    ⟨_, _, _, _, _, _, rfl, _, _⟩ | ⟨rfl, sid, r, _, _, _, _, rfl, hreq, hs⟩ |
     ⟨hi, _, _, _, _⟩ | ⟨hi, _, _, _, _, _⟩
   · rw [hs]
-    by_cases hi : i = 0
-    · subst hi
-      cases x with
-      | spendRefund sid r? =>
-        cases r? with
-        | none => rfl
-        | some r =>
-          dsimp only [spendRefundConsumed]
-          simp only [↓reduceIte]
-          rcases s.spendReqs[sid]? with _ | ⟨⟨_, _, _⟩ | ⟨_ | _, _, _⟩ | ⟨_⟩, _⟩ <;> rfl
-      | _ => rfl
+    rcases eq_or_ne i 0 with rfl | hi
+    · rcases x with _ | _ | _ | _ | _ | _ | _ | ⟨sid, _ | r⟩ <;> try rfl
+      dsimp only [spendRefundConsumed]
+      simp only [↓reduceIte]
+      rcases s.spendReqs[sid]? with _ | ⟨⟨_, _, _⟩ | ⟨_ | _, _, _⟩ | ⟨_ | _⟩, _⟩ <;>
+        simp [decide_true]
     · simp [spendRefundConsumed, hi]
-  · rw [hx]; dsimp [spendRefundConsumed]; split_ifs <;> rfl
+  · simp [spendRefundConsumed]
   · obtain ⟨hnotMem, -, hnoPend, -⟩ :=
       h.spendRefund_consumes_note (ctxBound := ctxBound) hreq hf hcan hr
-    have hlt := (List.getElem?_eq_some_iff.mp hreq).1
     have hdec : (resolveConflictingSpends (s.spendReqs.set sid ⟨.decided (some r) ctx d, cl⟩)
         nid)[sid]? = some ⟨.decided (some r) ctx d, cl⟩ := by
-      rw [resolveConflictingSpends, List.getElem?_map, List.getElem?_set_self hlt]; rfl
+      rw [resolveConflictingSpends, List.getElem?_map,
+        List.getElem?_set_self (List.getElem?_eq_some_iff.mp hreq).1]
+      rfl
     rw [hs] at hnotMem hnoPend ⊢
-    simp only [spendRefundConsumed, ↓reduceIte, hreq, hdec, Bool.and_eq_true, decide_eq_true_eq,
+    simp only [spendRefundConsumed, ↓reduceIte, hreq, hdec, ACTState.noteOf, hf,
+      Option.map_some, Option.isSome_some, Bool.true_and, Bool.and_eq_true, decide_eq_true_eq,
       List.all_eq_true]
     refine ⟨hnotMem, fun e he => ?_⟩
     cases hpe : e.phase with
     | pending nid' c' d' =>
       simpa [bne_iff_ne] using fun (heq : nid' = nid) => hnoPend e he c' d' (heq ▸ hpe)
     | decided _ _ _ | finalized _ => rfl
-  · rw [hx]; dsimp [spendRefundConsumed]; split_ifs <;> rfl
+  · simp [spendRefundConsumed]
   · rw [hs]
     simp only [spendRefundConsumed, ↓reduceIte, hreq,
       List.getElem?_set_self (List.getElem?_eq_some_iff.mp hreq).1]
   · simp [spendRefundConsumed, hi]
   · simp [spendRefundConsumed, hi]
+
+private theorem findUndelivered_set_delivered_none {n : ℕ} {notes : List (ACTNote n)}
+    (hnd : (notes.map ACTNote.id).Nodup) {nid idx : ℕ} {chg : ACTNote n}
+    (hf : findUndeliveredACTNoteIdx notes nid = some (chg, idx)) :
+    findUndeliveredACTNoteIdx (notes.set idx { chg with delivered := true }) nid = none := by
+  obtain ⟨hget, -, hid⟩ := findUndeliveredACTNoteIdx_eq_some_spec hf
+  obtain ⟨hlt, hchgeq⟩ := List.getElem?_eq_some_iff.mp hget
+  cases h2 : findUndeliveredACTNoteIdx (notes.set idx { chg with delivered := true }) nid with
+  | none => rfl
+  | some p =>
+    obtain ⟨hjget, hjdel, hjid⟩ := findUndeliveredACTNoteIdx_eq_some_spec h2
+    obtain ⟨hjlt, hjval⟩ := List.getElem?_eq_some_iff.mp hjget
+    rcases eq_or_ne p.2 idx with rfl | hne
+    · exact Bool.noConfusion
+        ((List.getElem_set_self (by simpa using hjlt)).symm.trans hjval ▸ hjdel)
+    · rw [List.getElem_set_ne (Ne.symm hne)] at hjval
+      exact (hne ((List.Nodup.getElem_inj_iff hnd).mp (show (notes.map ACTNote.id)[p.2]'(by
+        simpa using hjlt) = (notes.map ACTNote.id)[idx]'(by simpa using hlt) by
+        simp only [List.getElem_map, hjval, hchgeq, hjid, hid]))).elim
+
+private theorem deliverSpendSettled_of_inv {n : ℕ} {maxCredit : ℕ → ℕ} {s : ACTState n}
+    (h : s.Inv maxCredit) (q : ACTBackQ) :
+    deliverSpendSettled q s (factOnBackdoor maxCredit q s).2 = true := by
+  rcases factOnBackdoor_snd_cases maxCredit q s with
+    hs | ⟨_, _, _, _, rfl, _, _, _, _⟩ | ⟨_, _, _, _, _, rfl, _, _⟩ |
+    ⟨sid, r, ctx, d, cl, chg, idx, rfl, hreq, hf, hs⟩ | ⟨sid, r?, ctx, d, cl, rfl, hreq, hs⟩ <;>
+    try rfl
+  · rcases q with _ | _ | sid <;> try rfl
+    rw [hs]
+    dsimp only [deliverSpendSettled]
+    rcases s.spendReqs[sid]? with _ | ⟨⟨_, _, _⟩ | ⟨_ | _, _, _⟩ | ⟨_ | _⟩, _⟩ <;> simp
+  · simp [hs, deliverSpendSettled, hreq, hf, findUndelivered_set_delivered_none h.nodupIds hf,
+      List.getElem?_set_self (List.getElem?_eq_some_iff.mp hreq).1,
+      List.mem_of_getElem? (List.getElem?_set_self
+        (List.getElem?_eq_some_iff.mp (findUndeliveredACTNoteIdx_eq_some_spec hf).1).1)]
+  · simp [hs, deliverSpendSettled, hreq,
+      List.getElem?_set_self (List.getElem?_eq_some_iff.mp hreq).1]
 
 /-- Concrete monitoring game running an arbitrary environment program against `factMonitor` and
 returning whether any invariant violation occurred. -/
@@ -359,7 +436,8 @@ theorem factMonitorGame_eq_pure_false {n : ℕ} (maxCredit ctxBound : ℕ → �
           spendRefundConsumed_of_inv hInv j y]⟩)
     (fun q st ⟨hInv, hv⟩ =>
       ⟨hInv.onBackdoor q, by
-        simp [factMonitorOnBackdoor, hv, actStateSafe_of_inv (hInv.onBackdoor q)]⟩)
+        simp [factMonitorOnBackdoor, hv, actStateSafe_of_inv (hInv.onBackdoor q),
+          deliverSpendSettled_of_inv hInv q]⟩)
     fun _ h => h.2
 
 /-- Zero invariant-violation probability for `factMonitor` over arbitrary `{Resource}`, `Within`,

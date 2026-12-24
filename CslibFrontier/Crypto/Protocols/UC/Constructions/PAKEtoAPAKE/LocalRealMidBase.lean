@@ -279,7 +279,7 @@ private def midToRealFn (C : Finset (Fin 2)) (s : MidState) : RealFnState :=
       else PMF.pure ((s.clients sid).bind MidClientRec.outcome, s)
 
 /-- Outer-network step handler of `midStep`. -/
-@[expose] noncomputable def midStepOuterNet (isReal : Bool) (outLen : ℕ → ℕ)
+@[expose] noncomputable def midStepOuterNet (isReal : Bool) (outLen keyLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ) (s : MidState) :
     PMF (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR × MidState) :=
   match nq with
@@ -345,7 +345,8 @@ private def midToRealFn (C : Finset (Fin 2)) (s : MidState) : RealFnState :=
               let idealAcc := s.idealAcceptServerConfirm C sid cl salt b₁ tagS
               let realAcc := decide (tagS = b₁.kcS)
               let acc := if isReal then realAcc else idealAcc
-              let dec : APAKEOutput (List Bool) := if acc then .key b₁.key else .abort
+              let dec : APAKEOutput (List Bool) :=
+                if acc = true ∧ b₁.key.length = keyLen κ then .key b₁.key else .abort
               let tagBad := decide (realAcc ≠ idealAcc)
               PMF.pure (.inr (.inl (.ack true)),
                 { s with
@@ -366,7 +367,8 @@ private def midToRealFn (C : Finset (Fin 2)) (s : MidState) : RealFnState :=
             let idealAcc := s.idealAcceptClientConfirm C sid sv b₀ tagC
             let realAcc := decide (tagC = b₀.kcC)
             let acc := if isReal then realAcc else idealAcc
-            let dec : APAKEOutput (List Bool) := if acc then .key b₀.key else .abort
+            let dec : APAKEOutput (List Bool) :=
+              if acc = true ∧ b₀.key.length = keyLen κ then .key b₀.key else .abort
             let tagBad := decide (realAcc ≠ idealAcc)
             PMF.pure (.inr (.inl (.ack true)),
               { s with
@@ -558,7 +560,7 @@ private def midToRealFn (C : Finset (Fin 2)) (s : MidState) : RealFnState :=
   match q with
   | .inl (i, x) => midStepParty isReal saltLen outLen κ C i x s
   | .inr (.inl _) => PMF.pure (.inl none, s)
-  | .inr (.inr (.outer nq)) => midStepOuterNet isReal outLen κ C nq s
+  | .inr (.inr (.outer nq)) => midStepOuterNet isReal outLen keyLen κ C nq s
   | .inr (.inr (.sub j sq)) => midStepSub isReal outLen keyLen kcLen κ C j sq s
 
 /-! ### 2. Structural invariants and small helpers -/
@@ -905,11 +907,11 @@ private theorem midStepParty_true_toRealFn (saltLen outLen : ℕ → ℕ) (κ : 
     · cases hgc : s.clients sid <;> exact MidSim.pure (by simp [hgc]) hinv rfl
 
 /-- `deliverSalt` outer-network projection from `midStepOuterNet true` to `realFnStepOuterNet`. -/
-private theorem midStepOuterNet_deliverSalt_true_toRealFn (outLen : ℕ → ℕ) (κ : ℕ)
+private theorem midStepOuterNet_deliverSalt_true_toRealFn (outLen keyLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (sid : PAKESessionId) (salt : List Bool)
     (s : MidState) (hinv : MidStructInv C s) :
-    MidSim C (midStepOuterNet true outLen κ C (.deliverSalt sid salt) s)
-      (realFnStepOuterNet outLen κ C (.deliverSalt sid salt) (midToRealFn C s)) := by
+    MidSim C (midStepOuterNet true outLen keyLen κ C (.deliverSalt sid salt) s)
+      (realFnStepOuterNet outLen keyLen κ C (.deliverSalt sid salt) (midToRealFn C s)) := by
   by_cases h1 : (1 : Fin 2) ∈ C <;>
     simp only [midStepOuterNet, realFnStepOuterNet, h1, ↓reduceIte]
   · exact MidSim.pure rfl hinv rfl
@@ -946,13 +948,13 @@ private theorem midStepOuterNet_deliverSalt_true_toRealFn (outLen : ℕ → ℕ)
 
 /-- Confirmation-delivery outer-network projection from `midStepOuterNet true` to
 `realFnStepOuterNet` (`deliverServerConfirm` and `deliverClientConfirm`). -/
-private theorem midStepOuterNet_deliverConfirm_true_toRealFn (outLen : ℕ → ℕ) (κ : ℕ)
+private theorem midStepOuterNet_deliverConfirm_true_toRealFn (outLen keyLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (isClient : Bool) (sid : PAKESessionId) (tag : List Bool)
     (s : MidState) (hinv : MidStructInv C s) :
     let nq := cond isClient (PAKEtoAPAKENetQ.deliverServerConfirm sid tag)
               (PAKEtoAPAKENetQ.deliverClientConfirm sid tag)
-    MidSim C (midStepOuterNet true outLen κ C nq s)
-      (realFnStepOuterNet outLen κ C nq (midToRealFn C s)) := by
+    MidSim C (midStepOuterNet true outLen keyLen κ C nq s)
+      (realFnStepOuterNet outLen keyLen κ C nq (midToRealFn C s)) := by
   cases isClient with
   | true =>
     by_cases h1 : (1 : Fin 2) ∈ C <;>
@@ -995,10 +997,10 @@ private theorem midStepOuterNet_deliverConfirm_true_toRealFn (outLen : ℕ → �
     rfl
 
 /-- Outer-network projection from `midStepOuterNet true` to `realFnStepOuterNet`. -/
-private theorem midStepOuterNet_true_toRealFn (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+private theorem midStepOuterNet_true_toRealFn (outLen keyLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (nq : PAKEtoAPAKENetQ) (s : MidState) (hinv : MidStructInv C s) :
-    MidSim C (midStepOuterNet true outLen κ C nq s)
-      (realFnStepOuterNet outLen κ C nq (midToRealFn C s)) := by
+    MidSim C (midStepOuterNet true outLen keyLen κ C nq s)
+      (realFnStepOuterNet outLen keyLen κ C nq (midToRealFn C s)) := by
   cases nq with
   | readPwdFile uid =>
     by_cases h0 : (0 : Fin 2) ∈ C <;>
@@ -1010,7 +1012,7 @@ private theorem midStepOuterNet_true_toRealFn (outLen : ℕ → ℕ) (κ : ℕ) 
     · exact MidSim.pure rfl hinv rfl
     · cases hgs : s.servers sid <;> exact MidSim.pure (by simp [hgs]) hinv rfl
   | deliverSalt sid salt =>
-    exact midStepOuterNet_deliverSalt_true_toRealFn outLen κ C sid salt s hinv
+    exact midStepOuterNet_deliverSalt_true_toRealFn outLen keyLen κ C sid salt s hinv
   | readServerConfirm sid =>
     by_cases h0 : (0 : Fin 2) ∈ C <;>
       simp only [midStepOuterNet, realFnStepOuterNet, h0, ↓reduceIte]
@@ -1033,9 +1035,9 @@ private theorem midStepOuterNet_true_toRealFn (outLen : ℕ → ℕ) (κ : ℕ) 
       exact MidSim.pure rfl hinv rfl
     · exact MidSim.pure rfl hinv rfl
   | deliverServerConfirm sid tagS =>
-    exact midStepOuterNet_deliverConfirm_true_toRealFn outLen κ C true sid tagS s hinv
+    exact midStepOuterNet_deliverConfirm_true_toRealFn outLen keyLen κ C true sid tagS s hinv
   | deliverClientConfirm sid tagC =>
-    exact midStepOuterNet_deliverConfirm_true_toRealFn outLen κ C false sid tagC s hinv
+    exact midStepOuterNet_deliverConfirm_true_toRealFn outLen keyLen κ C false sid tagC s hinv
 
 private theorem midToRealFn_pake_one_cases {C : Finset (Fin 2)} {s : MidState}
     (hinv : MidStructInv C s) (sid : PAKESessionId) :
@@ -1279,7 +1281,7 @@ theorem eval_realLocal_eq_g0 (saltLen outLen keyLen kcLen : ℕ → ℕ)
     rcases q with ⟨i, x⟩ | ⟨⟨_, _⟩ | ⟨nq | ⟨j, sq⟩⟩⟩
     · exact midStepParty_true_toRealFn saltLen outLen κ C i x s hinv
     · exact MidSim.pure rfl hinv rfl
-    · exact midStepOuterNet_true_toRealFn outLen κ C nq s hinv
+    · exact midStepOuterNet_true_toRealFn outLen keyLen κ C nq s hinv
     · exact midStepSub_true_toRealFn outLen keyLen kcLen κ C j sq s hinv
   have hinit : midToRealFn C midInit = realFnInit := by
     dsimp only [midToRealFn, midInit, realFnInit]

@@ -52,7 +52,8 @@ does not depend on `Polynomial` or `Negligible` runtime assumptions.
 
 * `Cslib.Crypto.Protocols.UC.mapWitnessEnv`: validity-preserving witness rewrite on prover queries.
 * `Cslib.Crypto.Protocols.UC.zkSoundnessProgram`,
-  `Cslib.Crypto.Protocols.UC.zkSoundnessGame`: concrete UC soundness harness polling verifier `1`.
+  `Cslib.Crypto.Protocols.UC.zkSoundnessGame`: concrete UC soundness harness monitoring every
+  verifier-`1` reply (both `.query` and `.prove`) during `Z` plus a trailing `queryParty 1 .query`.
 
 ## Main results
 
@@ -156,20 +157,48 @@ theorem fzkMembership_witnessIndistinguishable_indistinguishableWithin {W X AdvQ
 
 /-! ### Unconditional `0`-error concrete ideal soundness for `fzkMembership` -/
 
-/-- Concrete UC soundness harness for 2-party `ZKInput`/`ZKOutput` protocols: executes `Z κ z`
-and then polls verifier `1` via `queryParty 1 .query`. Outputs `true` iff verifier `1` outputs
-`some (.verified x)` for a false statement (`¬ ∃ w, R w x`); when `1 ∈ C`, `corruptRouter`
-returns `none` so the output is `false`. -/
-@[expose] noncomputable def zkSoundnessProgram {W X AdvQ AdvR : Type} (R : W → X → Prop)
-    (Z : Environment 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR) (κ : ℕ) (z : List Bool) :
-    ProbOracleComp (execSpec 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR) Bool := do
-  let _ ← Z κ z
-  let out ← queryParty (1 : Fin 2) .query
+/-- Whether an optional verifier reply accepts a statement outside the language of `R`. -/
+@[expose] noncomputable def isUnsoundZKReply {W X : Type} (R : W → X → Prop)
+    (out : Option (ZKOutput X)) : Bool :=
   match out with
   | some (.verified x) =>
     letI := Classical.propDecidable
-    return decide (¬ ∃ w, R w x)
-  | none => return false
+    decide (¬ ∃ w, R w x)
+  | none => false
+
+/-- Sticky `StateT Bool` monitor over `Z` observing every party-`1` reply (both `.query` and
+`.prove`) and latching `true` whenever `isUnsoundZKReply R out = true`. -/
+@[expose] noncomputable def monitorVerifierSoundness {W X AdvQ AdvR α : Type} (R : W → X → Prop)
+    (comp : ProbOracleComp (execSpec 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR) α) :
+    ProbOracleComp (execSpec 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR) (α × Bool) :=
+  (OracleComp.interpret
+    (m := StateT Bool (ProbOracleComp (execSpec 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR)))
+    (OracleComp.sumHandler
+      (fun k => StateT.lift (OracleComp.query
+        (spec := probOracleSpec (execSpec 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR)) (.inl k)))
+      fun
+        | .inl (i, inp) => do
+          let out ← StateT.lift (ProbOracleComp.query
+            (spec := execSpec 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR) (.inl (i, inp)))
+          if i = 1 then
+            modify fun bad => bad || isUnsoundZKReply R out
+          return out
+        | .inr a =>
+          StateT.lift (ProbOracleComp.query
+            (spec := execSpec 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR) (.inr a)))
+    comp).run false
+
+/-- Concrete UC soundness harness for 2-party `ZKInput`/`ZKOutput` protocols: executes `Z κ z`
+under a sticky monitor observing every `.inl (1, _)` reply (both `.query` and `.prove`), then
+issues a trailing `queryParty 1 .query`. Outputs `true` iff any observed party-`1` reply is
+`some (.verified x)` for a false statement (`¬ ∃ w, R w x`); when `1 ∈ C`, `corruptRouter`
+returns `none` on every party-`1` call so the output is `false`. -/
+@[expose] noncomputable def zkSoundnessProgram {W X AdvQ AdvR : Type} (R : W → X → Prop)
+    (Z : Environment 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR) (κ : ℕ) (z : List Bool) :
+    ProbOracleComp (execSpec 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR) Bool := do
+  let (_, bad) ← monitorVerifierSoundness R (Z κ z)
+  let out ← queryParty (1 : Fin 2) .query
+  return bad || isUnsoundZKReply R out
 
 /-- Concrete UC soundness game for an arbitrary `ZKInput`/`ZKOutput` protocol `π`, adversary `A`,
 static corruption set `C`, and auxiliary input `z`. -/
@@ -207,6 +236,107 @@ theorem execMachine_fzkMembership_mem_support_sound {W X AdvQ AdvR α : Type}
         exact hr₀))
     prog st₀ hx hinit
 
+private theorem fzkMembership_queryParty1_sound {W X AdvQ AdvR : Type}
+    (R : W → X → Prop) (A : FzkMembershipAdversary X W AdvQ AdvR) (κ : ℕ) (C : Finset (Fin 2))
+    (inp : ZKInput X W) {st st' : (execMachine (fzkMembership R).toProtocol A κ C).State}
+    (hsound : ∀ x, st.2.stmt = some x → ∃ w, R w x) {out : Option (ZKOutput X)}
+    (hout : (out, st') ∈ (Machine.closeEval
+      (((execMachine (fzkMembership R).toProtocol A κ C).handle (.inl (1, inp))).run st)).support) :
+    isUnsoundZKReply R out = false := by
+  rcases st with ⟨stA, stF⟩
+  by_cases h1 : (1 : Fin 2) ∈ C
+  · replace hout := Eq.mp (congrArg (fun d => (out, st') ∈ PMF.support d)
+      (closeEval_execMachine_ideal_inl_of_mem (fzkMembership R) A κ h1 inp (stA, stF))) hout
+    supp_cases hout
+    rfl
+  · replace hout := Eq.mp (congrArg (fun d => (out, st') ∈ PMF.support d)
+      (closeEval_execMachine_ideal_inl_of_notMem (fzkMembership R) A κ h1 inp (stA, stF))) hout
+    dsimp only [fzkMembership, StateT.run] at hout
+    simp only [show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte] at hout
+    cases inp with
+    | prove _ _ =>
+      simp only [ProbComp.eval_pure, PMF.pure_map] at hout
+      supp_cases hout
+      rfl
+    | query =>
+      cases hdel : stF.delivered
+      · simp only [hdel, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map] at hout
+        supp_cases hout
+        rfl
+      · simp only [hdel, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map] at hout
+        supp_cases hout
+        cases hstmt : stF.stmt with
+        | none => rfl
+        | some x =>
+          exact @decide_eq_false _ (Classical.propDecidable _) (not_not.mpr (hsound x hstmt))
+
+private theorem fzkMembership_step_sound {W X AdvQ AdvR : Type}
+    (R : W → X → Prop) (A : FzkMembershipAdversary X W AdvQ AdvR) (κ : ℕ) (C : Finset (Fin 2))
+    (q : (Fin 2 × ZKInput X W) ⊕ AdvQ)
+    {st st' : (execMachine (fzkMembership R).toProtocol A κ C).State}
+    (hsound : ∀ x, st.2.stmt = some x → ∃ w, R w x)
+    {r : execSpec 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR q}
+    (hmem : (r, st') ∈ (Machine.closeEval
+      (((execMachine (fzkMembership R).toProtocol A κ C).handle q).run st)).support) :
+    ∀ x, st'.2.stmt = some x → ∃ w, R w x :=
+  execMachine_invariant_of_mem_support_runFrom (fzkMembership R).toProtocol A κ C
+    (fun s s' => (∀ x, s.stmt = some x → ∃ w, R w x) → ∀ x, s'.stmt = some x → ∃ w, R w x)
+    (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h))
+    (fun q₀ s₀ r₀ hr₀ hs => fzkMembership_soundness_invariant R κ C q₀ s₀ hs hr₀)
+    (ProbOracleComp.query q) st (by simpa [Machine.runFrom_query] using hmem) hsound
+
+private theorem fzkMembership_monitor_run_sound {W X AdvQ AdvR α : Type}
+    (R : W → X → Prop) (A : FzkMembershipAdversary X W AdvQ AdvR) (κ : ℕ) (C : Finset (Fin 2))
+    (comp : ProbOracleComp (execSpec 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR) α)
+    {st : (execMachine (fzkMembership R).toProtocol A κ C).State}
+    (hsound : ∀ x, st.2.stmt = some x → ∃ w, R w x) {a : α} {bad : Bool}
+    {st' : (execMachine (fzkMembership R).toProtocol A κ C).State}
+    (hmem : ((a, bad), st') ∈ (Machine.closeEval
+      ((execMachine (fzkMembership R).toProtocol A κ C).runFrom
+        (monitorVerifierSoundness R comp) st)).support) :
+    bad = false ∧ ∀ x, st'.2.stmt = some x → ∃ w, R w x := by
+  induction comp generalizing st a bad st' with
+  | pure v =>
+    simp only [monitorVerifierSoundness, OracleComp.interpret, PFunctor.FreeM.liftM,
+      StateT.run_pure, Machine.runFrom_pure, Machine.closeEval_pure,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+    exact ⟨hmem.1.2, hmem.2 ▸ hsound⟩
+  | liftBind q k ih =>
+    rcases q with u | q
+    · dsimp only [monitorVerifierSoundness, OracleComp.interpret, PFunctor.FreeM.liftM,
+        OracleComp.sumHandler] at hmem
+      supp_cases hmem [StateT.run_bind, StateT.run_lift, Machine.runFrom_bind,
+        Machine.runFrom_pure, Machine.closeEval_bind, Machine.closeEval_pure]
+        with ⟨⟨⟨r, midFlag⟩, stMid⟩, ⟨⟨r', stQ⟩, hcoin, ⟨⟨rfl, rfl⟩, rfl⟩⟩, hrest⟩
+      rw [Machine.runFrom_query_inl] at hcoin
+      supp_cases hcoin [Machine.closeEval_map, Machine.closeEval_sample]
+      exact ih r' hsound hrest
+    · dsimp only [monitorVerifierSoundness, OracleComp.interpret, PFunctor.FreeM.liftM,
+        OracleComp.sumHandler] at hmem
+      supp_cases hmem [StateT.run_bind, Machine.runFrom_bind, Machine.closeEval_bind]
+        with ⟨⟨⟨r, midFlag⟩, stMid⟩, hstep, hrest⟩
+      have hmid : midFlag = false ∧ ∀ x, stMid.2.stmt = some x → ∃ w, R w x := by
+        rcases q with ⟨i, inp⟩ | aq
+        · by_cases hi : i = 1
+          · subst hi
+            supp_cases hstep [StateT.run_bind, StateT.run_lift, StateT.run_pure, StateT.run_modify,
+              Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
+              Machine.closeEval_bind, Machine.closeEval_pure]
+              with ⟨⟨⟨out, fl⟩, stQ⟩, ⟨⟨out', stQ'⟩, hq, ⟨⟨rfl, rfl⟩, rfl⟩⟩, ⟨⟨rfl, rfl⟩, rfl⟩⟩
+            exact ⟨fzkMembership_queryParty1_sound R A κ C inp hsound hq,
+              fzkMembership_step_sound R A κ C (.inl (1, inp)) hsound hq⟩
+          · supp_cases hstep [hi, StateT.run_bind, StateT.run_lift, StateT.run_pure,
+              Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
+              Machine.closeEval_bind, Machine.closeEval_pure]
+              with ⟨⟨⟨out, fl⟩, stQ⟩, ⟨⟨out', stQ'⟩, hq, ⟨⟨rfl, rfl⟩, rfl⟩⟩, ⟨⟨rfl, rfl⟩, rfl⟩⟩
+            exact ⟨rfl, fzkMembership_step_sound R A κ C (.inl (i, inp)) hsound hq⟩
+        · supp_cases hstep [StateT.run_lift, Machine.runFrom_bind, Machine.runFrom_query,
+            Machine.runFrom_pure, Machine.closeEval_bind, Machine.closeEval_pure]
+            with ⟨⟨out, stQ⟩, hq, ⟨⟨rfl, rfl⟩, rfl⟩⟩
+          exact ⟨rfl, fzkMembership_step_sound R A κ C (.inr aq) hsound hq⟩
+      obtain ⟨rfl, hsoundMid⟩ := hmid
+      exact ih r hsoundMid hrest
+
 /-- Every supported output of `zkSoundnessGame` against `fzkMembership R` is `false`. -/
 theorem fzkMembership_soundnessProgram_support_false {W X AdvQ AdvR : Type}
     (R : W → X → Prop) (A : FzkMembershipAdversary X W AdvQ AdvR)
@@ -217,44 +347,18 @@ theorem fzkMembership_soundnessProgram_support_false {W X AdvQ AdvR : Type}
   change b ∈ (Machine.closeEval ((execMachine _ A κ C).link _)).support at hb
   supp_cases hb [Machine.link, Machine.closeEval_bind, Machine.closeEval_map,
     Machine.closeEval_sample, zkSoundnessProgram, Machine.runFrom_bind]
-    with ⟨st₀, hst₀, ⟨b', stFin⟩, ⟨⟨_, st₁⟩, hrunZ, ⟨out, st₂⟩, hpoll, hafter⟩, rfl⟩
-  dsimp only at hpoll
-  have hsound₁ := execMachine_fzkMembership_mem_support_sound R A κ C (Z κ z) hst₀ hrunZ
-  have hpure : ∀ {r : Bool} {s : (execMachine (fzkMembership R).toProtocol A κ C).State},
-      (b', stFin) ∈ (Machine.closeEval
-        ((execMachine (fzkMembership R).toProtocol A κ C).runFrom (pure r) s)).support →
-      b' = r := by
-    intro r s hr
-    supp_cases hr [Machine.runFrom_pure, Machine.closeEval_pure]
-    rfl
+    with ⟨st₀, hst₀, ⟨b', stFin⟩, ⟨⟨⟨_, bad⟩, st₁⟩, hrunZ, ⟨out, st₂⟩, hpoll, hafter⟩, rfl⟩
+  have hsound₀ : ∀ x, st₀.2.stmt = some x → ∃ w, R w x := by
+    have hP := (mem_support_execMachine_init hst₀).2
+    supp_cases hP [IdealFunctionality.toProtocol, fzkMembership] with hP
+    rw [hP]
+    intro x hx
+    cases hx
+  obtain ⟨rfl, hsound₁⟩ := fzkMembership_monitor_run_sound R A κ C (Z κ z) hsound₀ hrunZ
   rw [queryParty, Machine.runFrom_query] at hpoll
-  rcases st₁ with ⟨stA₁, stF₁⟩
-  by_cases h1 : (1 : Fin 2) ∈ C
-  · replace hpoll := Eq.mp (congrArg (fun d => (out, st₂) ∈ PMF.support d)
-      (closeEval_execMachine_ideal_inl_of_mem (fzkMembership R) A κ h1 .query (stA₁, stF₁))) hpoll
-    supp_cases hpoll
-    exact hpure hafter
-  · replace hpoll := Eq.mp (congrArg (fun d => (out, st₂) ∈ PMF.support d)
-      (closeEval_execMachine_ideal_inl_of_notMem (fzkMembership R) A κ h1 .query (stA₁, stF₁)))
-      hpoll
-    dsimp only [fzkMembership, StateT.run] at hpoll
-    simp only [show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte] at hpoll
-    cases hdel : stF₁.delivered
-    · simp only [hdel, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map] at hpoll
-      supp_cases hpoll
-      exact hpure hafter
-    · simp only [hdel, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map] at hpoll
-      supp_cases hpoll
-      cases hstmt : stF₁.stmt with
-      | none =>
-        rw [hstmt] at hafter
-        supp_cases hafter [Option.map]
-        exact hpure hafter
-      | some x =>
-        rw [hstmt] at hafter
-        supp_cases hafter [Option.map]
-        exact (hpure hafter).trans
-          (@decide_eq_false _ (Classical.propDecidable _) (not_not.mpr (hsound₁ x hstmt)))
+  have hrep := fzkMembership_queryParty1_sound R A κ C .query hsound₁ hpoll
+  supp_cases hafter [Machine.runFrom_pure, Machine.closeEval_pure]
+  simp only [Bool.false_or, hrep]
 
 /-- **Unconditional `0`-error concrete ideal soundness for `fzkMembership R`:** over arbitrary
 adversaries `A`, static corruption sets `C`, auxiliary inputs `z`, `{Resource : Type*}`, and

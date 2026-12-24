@@ -360,7 +360,7 @@ private theorem pakeToApakeGlobal_step1_handle {ιG : Type} {GSpec : ιG → Typ
     (κ : ℕ) (pw : List Bool) (sG : (G κ).State) :
     let H : GlobalHybridProtocol 2 APAKEInput (APAKEOutput (List Bool))
         PAKEtoAPAKENetQ PAKEtoAPAKENetR PAKEInput (PAKEOutput PAKEKeyBundle) GSpec :=
-      fun κ' C' => pakeToApakeCore allowEnvCompromise saltLen
+      fun κ' C' => pakeToApakeCore allowEnvCompromise saltLen keyLen
         (fun p x => ProbOracleComp.query
           (spec := partySpec 2 PAKEInput (PAKEOutput PAKEKeyBundle) ⊕ₒ GSpec) (.inl (p, x)))
         roCall κ' C'
@@ -407,7 +407,7 @@ private theorem pakeToApakeGlobal_step2_readPwdFile {ιG : Type} {GSpec : ιG �
     (κ : ℕ) (salt rw : List Bool) (sG : (G κ).State) :
     let H : GlobalHybridProtocol 2 APAKEInput (APAKEOutput (List Bool))
         PAKEtoAPAKENetQ PAKEtoAPAKENetR PAKEInput (PAKEOutput PAKEKeyBundle) GSpec :=
-      fun κ' C' => pakeToApakeCore allowEnvCompromise saltLen
+      fun κ' C' => pakeToApakeCore allowEnvCompromise saltLen keyLen
         (fun p x => ProbOracleComp.query
           (spec := partySpec 2 PAKEInput (PAKEOutput PAKEKeyBundle) ⊕ₒ GSpec) (.inl (p, x)))
         roCall κ' C'
@@ -456,7 +456,7 @@ theorem eval_globalExec_pakeToApakeGlobal_offlineCheck {ιG : Type} {GSpec : ιG
           decide (toBits q y.1 = partyToBits q x.1)) = PMF.pure true) :
     let H : GlobalHybridProtocol 2 APAKEInput (APAKEOutput (List Bool))
         PAKEtoAPAKENetQ PAKEtoAPAKENetR PAKEInput (PAKEOutput PAKEKeyBundle) GSpec :=
-      fun κ' C' => pakeToApakeCore allowEnvCompromise saltLen
+      fun κ' C' => pakeToApakeCore allowEnvCompromise saltLen keyLen
         (fun p x => ProbOracleComp.query
           (spec := partySpec 2 PAKEInput (PAKEOutput PAKEKeyBundle) ⊕ₒ GSpec) (.inl (p, x)))
         roCall κ' C'

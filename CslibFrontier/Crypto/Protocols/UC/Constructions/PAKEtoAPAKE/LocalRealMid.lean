@@ -121,10 +121,10 @@ private theorem midStepParty_bad_monotone (isReal : Bool) (saltLen outLen : ℕ 
       supp_cases hm
       exact hb
 
-private theorem midStepOuterNet_bad_monotone (isReal : Bool) (outLen : ℕ → ℕ)
+private theorem midStepOuterNet_bad_monotone (isReal : Bool) (outLen keyLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ) (s : MidState) (hb : s.bad = true)
     (a : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) (s' : MidState)
-    (hm : (a, s') ∈ (midStepOuterNet isReal outLen κ C nq s).support) : s'.bad = true := by
+    (hm : (a, s') ∈ (midStepOuterNet isReal outLen keyLen κ C nq s).support) : s'.bad = true := by
   cases nq <;> dsimp only [midStepOuterNet] at hm
   all_goals
     repeat' split at hm
@@ -168,7 +168,7 @@ private theorem midStep_bad_monotone (isReal : Bool) (saltLen outLen keyLen kcLe
   · exact midStepParty_bad_monotone isReal saltLen outLen κ C i inp s hb x.1 x.2 hm
   · supp_cases hm [midStep]
     exact hb
-  · exact midStepOuterNet_bad_monotone isReal outLen κ C nq s hb x.1 x.2 hm
+  · exact midStepOuterNet_bad_monotone isReal outLen keyLen κ C nq s hb x.1 x.2 hm
   · exact midStepSub_bad_monotone isReal outLen keyLen kcLen κ C j sq s hb x.1 x.2 hm
 
 /-! ### 3. `MidInv` preservation for good transitions of `G₁` (`midStep false`) -/
@@ -468,11 +468,11 @@ private theorem midStepParty_false_preserves_midInv (saltLen outLen : ℕ → �
           (fun _ => ⟨rfl, rfl⟩) (fun _ _ h => by cases h)
 
 /-- `deliverSalt` `MidInv C` preservation for `midStepOuterNet false`. -/
-private theorem midStepOuterNet_deliverSalt_false_preserves_midInv (outLen : ℕ → ℕ)
+private theorem midStepOuterNet_deliverSalt_false_preserves_midInv (outLen keyLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (salt : List Bool)
     (s : MidState) (hinv : MidInv C s) (hgood : s.bad = false)
     (a : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) (s' : MidState)
-    (hm : (a, s') ∈ (midStepOuterNet false outLen κ C (.deliverSalt sid salt) s).support)
+    (hm : (a, s') ∈ (midStepOuterNet false outLen keyLen κ C (.deliverSalt sid salt) s).support)
     (hgood' : s'.bad = false) : MidInv C s' := by
   dsimp only [midStepOuterNet] at hm
   by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte] at hm
@@ -511,16 +511,16 @@ private theorem midStepOuterNet_deliverSalt_false_preserves_midInv (outLen : ℕ
         simpa [hgood, hrw_nm] using hfinal _ hinv₁ hgood hro₁ _
 
 /-- Outer-network `MidInv C` preservation for `midStepOuterNet false`. -/
-private theorem midStepOuterNet_false_preserves_midInv (outLen : ℕ → ℕ)
+private theorem midStepOuterNet_false_preserves_midInv (outLen keyLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ)
     (s : MidState) (hinv : MidInv C s) (hgood : s.bad = false)
     (a : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) (s' : MidState)
-    (hm : (a, s') ∈ (midStepOuterNet false outLen κ C nq s).support)
+    (hm : (a, s') ∈ (midStepOuterNet false outLen keyLen κ C nq s).support)
     (hgood' : s'.bad = false) : MidInv C s' := by
   cases nq with
   | deliverSalt sid salt =>
-    exact midStepOuterNet_deliverSalt_false_preserves_midInv outLen κ C sid salt s hinv hgood
-      a s' hm hgood'
+    exact midStepOuterNet_deliverSalt_false_preserves_midInv outLen keyLen κ C sid salt s hinv
+      hgood a s' hm hgood'
   | deliverServerConfirm _ _ | deliverClientConfirm _ _
   | readPwdFile _ | readServerSalt _ | readServerConfirm _ | readClientConfirm _ =>
     dsimp only [midStepOuterNet] at hm
@@ -572,7 +572,7 @@ private theorem midStep_false_preserves_midInv (saltLen outLen keyLen kcLen : �
   · exact midStepParty_false_preserves_midInv saltLen outLen κ C i x s hinv hgood a s' hm hgood'
   · supp_cases hm [midStep]
     exact hinv
-  · exact midStepOuterNet_false_preserves_midInv outLen κ C nq s hinv hgood a s' hm hgood'
+  · exact midStepOuterNet_false_preserves_midInv outLen keyLen κ C nq s hinv hgood a s' hm hgood'
   · exact midStepSub_false_preserves_midInv outLen keyLen kcLen κ C j sq s hinv hgood a s' hm
       hgood'
 
@@ -632,12 +632,12 @@ private theorem midStepParty_agree_good (saltLen outLen : ℕ → ℕ)
 
 /-- Outer-network pointwise agreement between `midStepOuterNet false` and `midStepOuterNet true`
 on good-to-good transitions. -/
-private theorem midStepOuterNet_agree_good (outLen : ℕ → ℕ)
+private theorem midStepOuterNet_agree_good (outLen keyLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ)
     (s : MidState) (a : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR)
     (s' : MidState) (hgood' : s'.bad = false) :
-    midStepOuterNet false outLen κ C nq s (a, s') =
-      midStepOuterNet true outLen κ C nq s (a, s') := by
+    midStepOuterNet false outLen keyLen κ C nq s (a, s') =
+      midStepOuterNet true outLen keyLen κ C nq s (a, s') := by
   let ack : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR := .inr (.inl (.ack true))
   cases nq with
   | readPwdFile _ | readServerSalt _ | deliverSalt _ _
@@ -651,7 +651,8 @@ private theorem midStepOuterNet_agree_good (outLen : ℕ → ℕ)
         (s.idealAcceptServerConfirm C sid ⟨uid, pw, some salt, rw, st, some b₁, none⟩ salt b₁ tagS)
         (fun acc tb => { s with
           clients := Function.update s.clients sid (some
-            ⟨uid, pw, some salt, rw, st, some b₁, some (if acc then .key b₁.key else .abort)⟩)
+            ⟨uid, pw, some salt, rw, st, some b₁,
+              some (if acc = true ∧ b₁.key.length = keyLen κ then .key b₁.key else .abort)⟩)
           bad := s.bad || tb })
         (fun _ => by simp)
   | deliverClientConfirm sid tagC =>
@@ -663,7 +664,8 @@ private theorem midStepOuterNet_agree_good (outLen : ℕ → ℕ)
         (s.idealAcceptClientConfirm C sid ⟨uid, salt, rw, st, some b₀, none⟩ b₀ tagC)
         (fun acc tb => { s with
           servers := Function.update s.servers sid (some
-            ⟨uid, salt, rw, st, some b₀, some (if acc then .key b₀.key else .abort)⟩)
+            ⟨uid, salt, rw, st, some b₀,
+              some (if acc = true ∧ b₀.key.length = keyLen κ then .key b₀.key else .abort)⟩)
           bad := s.bad || tb })
         (fun _ => by simp)
 
@@ -935,7 +937,7 @@ private theorem g1_g0_agree_good (saltLen outLen keyLen kcLen : ℕ → ℕ)
   rcases q with ⟨i, x⟩ | ⟨⟨_, _⟩ | ⟨nq | ⟨j, sq⟩⟩⟩
   · exact midStepParty_agree_good saltLen outLen κ C i x s a s' hgood'
   · rfl
-  · exact midStepOuterNet_agree_good outLen κ C nq s a s' hgood'
+  · exact midStepOuterNet_agree_good outLen keyLen κ C nq s a s' hgood'
   · exact midStepSub_agree_good outLen keyLen kcLen κ C j sq s hinv hgood a s' hgood'
 
 /-- `CloseTo` distance between `G₀` (`midStep true`) and `G₁` (`midStep false`), bounded by the

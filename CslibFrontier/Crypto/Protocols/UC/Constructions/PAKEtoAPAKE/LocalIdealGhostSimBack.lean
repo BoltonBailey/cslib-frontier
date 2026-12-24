@@ -1008,22 +1008,26 @@ private theorem g2_simulates_g1_until_saltBad (saltLen outLen keyLen kcLen : ℕ
   have hsim := ProbOracleComp.closeTo_runWith_simulation_untilBad
     (ghostStep saltLen outLen keyLen kcLen κ C)
     (midStep false saltLen outLen keyLen kcLen κ C)
-    (g2Relate outLen keyLen kcLen κ C) (GhostInv C) GhostState.saltBad
-    (fun q g hinv hgood cont ih => by
+    (g2Relate outLen keyLen kcLen κ C)
+    (fun g => GhostInv C g ∧ GhostKeyLenInv keyLen κ g) GhostState.saltBad
+    (fun q g ⟨hinv, hkl⟩ hgood cont ih => by
       rcases q with ⟨i, x⟩ | q
-      · exact g2Relate_step_inl saltLen outLen keyLen kcLen κ C i x g hinv hgood cont ih
+      · exact g2Relate_step_inl saltLen outLen keyLen kcLen κ C i x g hinv hkl hgood cont ih
       · refine ProbOracleComp.simulation_untilBad_step_exact ?_ (fun a g' hm => ?_) ih
         · rcases q with ⟨_, _⟩ | nq
           · dsimp only [ghostStep]
             exact g2Relate_comm_det outLen keyLen kcLen κ C g g _ _ rfl rfl fun _ _ _ _ => rfl
           · cases nq with
-            | outer nq => exact g2Relate_comm_outer saltLen outLen keyLen kcLen κ C nq g hinv
+            | outer nq =>
+              exact g2Relate_comm_outer saltLen outLen keyLen kcLen κ C nq g hinv hkl
             | sub j sq => exact g2Relate_comm_sub saltLen outLen keyLen kcLen κ C j sq g hinv
         · have hgood' : g'.saltBad = false :=
             (ghostStep_inr_saltBad_eq saltLen outLen keyLen kcLen κ C q g a g' hm).trans hgood
-          exact ⟨ghostStep_preserves_ghostInv saltLen outLen keyLen kcLen κ C (.inr q) g hinv
-            a g' hm hgood', hgood'⟩)
-    prog ghostInit (ghostInv_init C) rfl
+          exact ⟨⟨ghostStep_preserves_ghostInv saltLen outLen keyLen kcLen κ C (.inr q) g hinv
+              a g' hm hgood',
+            ghostStep_preserves_ghostKeyLenInv saltLen outLen keyLen kcLen κ C (.inr q) g hkl
+              a g' hm⟩, hgood'⟩)
+    prog ghostInit ⟨ghostInv_init C, ghostKeyLenInv_init keyLen κ⟩ rfl
   simpa only [g2Relate_init, PMF.pure_bind] using hsim
 
 /-- Output closeness between `G₁` (`midStep false`) and `idealEagerStep`, bounded solely by

@@ -11,10 +11,13 @@ import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Repetition
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.SimStep
+import CslibFrontier.Crypto.Protocols.UC.Functionality.NIZKConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ZeroKnowledgeConcrete
+import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Tactic.NormNum
 
 set_option linter.privateModule false
 
@@ -1082,11 +1085,190 @@ example {Resource : Type*}
         (fun κ' z => zkSoundnessProgram evenBitRel (zkCorruptProveAttack false) κ' z) κ []).eval =
         PMF.pure true
       rw [exec_dummyAdversary]
-      simp [Machine.run, Machine.link, zkSoundnessProgram, zkCorruptProveAttack, queryAdv,
-        queryParty, IdealFunctionality.toProtocol, fzkUnchecked, fzkMembership, corruptRouter,
-        routeNet, StateT.run, evenBitRel]
-      simp [Functor.map, StateT.map, -PFunctor.FreeM.map_eq_map]
+      uc_norm [Machine.run, Machine.link, zkSoundnessProgram, monitorVerifierSoundness,
+        isUnsoundZKReply, zkCorruptProveAttack, queryAdv, queryParty, IdealFunctionality.toProtocol,
+        fzkUnchecked, fzkMembership, corruptRouter, routeNet, interp_norm, StateT.run_modify,
+        evenBitRel]
+      simp [StateT.run, uc_norm, pmf_norm]
     rw [hwin]
     norm_num
+
+/-! ### Consuming `.query` and `.prove`-accepting `zkSoundnessGame` witnesses -/
+
+private def zkPopOnceProto : Protocol 2 (ZKInput Bool ℕ) (ZKOutput Bool) Unit Unit :=
+  fun _ _ =>
+    { State := Bool
+      init := pure false
+      handle
+        | .inl (1, .query), false => pure (some (.verified false), true)
+        | .inl _, s => pure (none, s)
+        | .inr _, s => pure ((), s) }
+
+private def zkProveAcceptProto : Protocol 2 (ZKInput Bool ℕ) (ZKOutput Bool) Unit Unit :=
+  fun _ _ =>
+    { State := Unit
+      init := pure ()
+      handle
+        | .inl (1, .prove _ _), s => pure (some (.verified false), s)
+        | .inl _, s => pure (none, s)
+        | .inr _, s => pure ((), s) }
+
+private def zkPollOnceEnv :
+    Environment 2 (ZKInput Bool ℕ) (ZKOutput Bool)
+      (RoutedNetQ 2 (ZKInput Bool ℕ) Unit) (RoutedNetR (ZKOutput Bool) Unit) :=
+  fun _ _ => queryParty (1 : Fin 2) .query >>= fun _ => pure false
+
+private def zkProveVerifierEnv :
+    Environment 2 (ZKInput Bool ℕ) (ZKOutput Bool)
+      (RoutedNetQ 2 (ZKInput Bool ℕ) Unit) (RoutedNetR (ZKOutput Bool) Unit) :=
+  fun _ _ => queryParty (1 : Fin 2) (.prove false 0) >>= fun _ => pure false
+
+private theorem succProbability_zkPopOnce_eq_one (κ : ℕ) :
+    Game.succProbability (zkSoundnessGame zkPopOnceProto evenBitRel
+        (dummyAdversary 2 _ _) ∅ [] zkPollOnceEnv κ) = 1 := by
+  rw [Game.succProbability_eq_one_iff]
+  change (exec zkPopOnceProto (dummyAdversary 2 _ _) ∅
+    (fun κ' z => zkSoundnessProgram evenBitRel zkPollOnceEnv κ' z) κ []).eval = PMF.pure true
+  rw [exec_dummyAdversary]
+  uc_norm [Machine.run, Machine.link, zkSoundnessProgram, monitorVerifierSoundness,
+    isUnsoundZKReply, zkPollOnceEnv, queryParty, zkPopOnceProto, corruptRouter, routeNet,
+    interp_norm, StateT.run_modify, ite_true, ite_false, evenBitRel]
+  simp [StateT.run, uc_norm, pmf_norm]
+
+private theorem succProbability_zkProveAccept_eq_one (κ : ℕ) :
+    Game.succProbability (zkSoundnessGame zkProveAcceptProto evenBitRel
+        (dummyAdversary 2 _ _) ∅ [] zkProveVerifierEnv κ) = 1 := by
+  rw [Game.succProbability_eq_one_iff]
+  change (exec zkProveAcceptProto (dummyAdversary 2 _ _) ∅
+    (fun κ' z => zkSoundnessProgram evenBitRel zkProveVerifierEnv κ' z) κ []).eval = PMF.pure true
+  rw [exec_dummyAdversary]
+  uc_norm [Machine.run, Machine.link, zkSoundnessProgram, monitorVerifierSoundness,
+    isUnsoundZKReply, zkProveVerifierEnv, queryParty, zkProveAcceptProto, corruptRouter, routeNet,
+    interp_norm, StateT.run_modify, ite_true, ite_false, evenBitRel]
+  simp [StateT.run, uc_norm, pmf_norm]
+
+/-- Negative witnesses for `zkSoundnessGame`: both a consuming pop-once `.query` protocol
+(`zkPopOnceProto`) and a `.prove`-accepting protocol (`zkProveAcceptProto`) are caught with
+probability `1` by a 1-query environment. -/
+example (κ : ℕ) :
+    Game.succProbability (zkSoundnessGame zkPopOnceProto evenBitRel
+        (dummyAdversary 2 _ _) ∅ [] zkPollOnceEnv κ) = 1 ∧
+      ¬ Game.SuccWithin (zkSoundnessGame zkPopOnceProto evenBitRel (dummyAdversary 2 _ _) ∅ [])
+        Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      Game.succProbability (zkSoundnessGame zkProveAcceptProto evenBitRel
+        (dummyAdversary 2 _ _) ∅ [] zkProveVerifierEnv κ) = 1 ∧
+      ¬ Game.SuccWithin (zkSoundnessGame zkProveAcceptProto evenBitRel (dummyAdversary 2 _ _) ∅ [])
+        Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have hq1 : (zkPollOnceEnv κ []).IsQueryBounded 1 :=
+    (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+  have hq2 : (zkProveVerifierEnv κ []).IsQueryBounded 1 :=
+    (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+  exact ⟨succProbability_zkPopOnce_eq_one κ,
+    Game.SuccWithin.not_of_lt κ 1 zkPollOnceEnv hq1
+      ((succProbability_zkPopOnce_eq_one κ).symm ▸ by norm_num),
+    succProbability_zkProveAccept_eq_one κ,
+    Game.SuccWithin.not_of_lt κ 1 zkProveVerifierEnv hq2
+      ((succProbability_zkProveAccept_eq_one κ).symm ▸ by norm_num)⟩
+
+/-! ### Stateful two-phase `nizkSoundnessGame` positive and negative witnesses -/
+
+private structure LockedNonceState : Type where
+  nonce : List Bool
+  locked : Bool := false
+  accepted : Bool := false
+
+private def nizkLockedNonceProto :
+    Protocol 1 NIZKInput NIZKOutput (Option (List Bool)) (Option (List Bool)) :=
+  fun κ _ =>
+    { State := LockedNonceState
+      init := do
+        let r ← Cslib.BitString.uniformBits κ
+        return { nonce := r }
+      handle
+        | .inl (_, .verify _ _), s =>
+          if !s.locked then pure (some (.verifyHandle 0), { s with locked := true })
+          else pure (none, s)
+        | .inl (_, .pollVerify 0), s => pure (some (.verified s.accepted), s)
+        | .inl _, s => pure (none, s)
+        | .inr none, s => pure (if !s.locked then some s.nonce else none, s)
+        | .inr (some g), s =>
+          pure (none, if s.locked && g == s.nonce then { s with accepted := true } else s) }
+
+private def nizkLockedNonceAttack :
+    NIZKSoundnessAdv 0
+      (RoutedNetQ 1 NIZKInput (Option (List Bool)))
+      (RoutedNetR NIZKOutput (Option (List Bool))) (List Bool) where
+  submit _ _ := do
+    let r ← queryAdv (n := 1) (In := NIZKInput) (Out := NIZKOutput) (.inr none)
+    match r with
+    | .inr (some nonce) => return { stmt := [], proof := [], state := nonce }
+    | _ => return { stmt := [], proof := [], state := [] }
+  settle _ _ st _ _ _ := do
+    let _ ← queryAdv (n := 1) (In := NIZKInput) (Out := NIZKOutput) (.inr (some st))
+    return ()
+
+private theorem nizkLockedNonceAttack_isQueryBounded (κ : ℕ) :
+    (nizkSoundnessProgram (fun _ _ _ => false) (fun _ => 0) 0 κ []
+      nizkLockedNonceAttack).IsQueryBounded 4 := by
+  have hsub : (nizkLockedNonceAttack.submit κ []).IsQueryBounded 1 := by
+    dsimp only [nizkLockedNonceAttack, queryAdv]
+    refine ((ProbOracleComp.IsQueryBounded.query _).bind fun r => ?_).mono (by omega : 1 + 0 ≤ 1)
+    rcases r with _ | (_ | _) <;> exact .pure _ 0
+  have hset : ∀ st s p h, (nizkLockedNonceAttack.settle κ [] st s p h).IsQueryBounded 1 :=
+    fun _ _ _ _ => ((ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0).mono
+      (by omega : 1 + 0 ≤ 1)
+  dsimp only [nizkSoundnessProgram]
+  refine (hsub.bind fun c => ?_).mono (by omega : 1 + 3 ≤ 4)
+  refine ((ProbOracleComp.IsQueryBounded.query _).bind fun out => ?_).mono (by omega : 1 + 2 ≤ 3)
+  rcases out with _ | (_ | _ | h | _)
+  · exact .pure _ 2
+  · exact .pure _ 2
+  · exact .pure _ 2
+  · refine ((hset c.state c.stmt c.proof h).bind fun _ => ?_).mono (by omega : 1 + 1 ≤ 2)
+    refine ((ProbOracleComp.IsQueryBounded.query _).bind fun ver => ?_).mono (by omega : 1 + 0 ≤ 1)
+    rcases ver with _ | (_ | _ | _ | b) <;> try exact .pure _ 0
+    cases b <;> exact .pure _ 0
+  · exact .pure _ 2
+
+private theorem succProbability_nizkLockedNonce_eq_one (κ : ℕ) :
+    Game.succProbability (nizkSoundnessGame nizkLockedNonceProto (fun _ _ _ => false) (fun _ => 0)
+        (dummyAdversary 1 _ _) ∅ 0 [] nizkLockedNonceAttack κ) = 1 := by
+  rw [Game.succProbability_eq_one_iff]
+  change (exec nizkLockedNonceProto (dummyAdversary 1 _ _) ∅
+    (fun κ' z => nizkSoundnessProgram (fun _ _ _ => false) (fun _ => 0) 0 κ' z
+      nizkLockedNonceAttack) κ []).eval = PMF.pure true
+  rw [exec_dummyAdversary]
+  uc_norm [Machine.run, Machine.link, nizkLockedNonceProto, corruptRouter, routeNet,
+    nizkSoundnessProgram, nizkLockedNonceAttack, queryAdv, queryParty, StateT.run,
+    Finset.notMem_empty, Bool.not_false, Bool.true_and, beq_self_eq_true, ite_true, ite_false,
+    Bool.false_eq_true, and_false, exists_const, not_false_eq_true, decide_true]
+  exact PMF.bind_const _ _
+
+/-- Positive soundness of `fnizk` and negative stateful 2-query attack against
+`nizkLockedNonceProto` winning `nizkSoundnessGame` with probability `1` under `dummyAdversary`. -/
+example (κ : ℕ) :
+    let R : ℕ → List Bool → List Bool → Bool := fun _ _ _ => false
+    let WithinQ : ℕ → ℕ → NIZKSoundnessAdv 0
+        (RoutedNetQ 1 NIZKInput (Option (List Bool)))
+        (RoutedNetR NIZKOutput (Option (List Bool))) (List Bool) → Prop :=
+      fun k q adv =>
+        Game.WithinQueries k q (fun k' z => nizkSoundnessProgram R (fun _ => 0) 0 k' z adv)
+    (∀ (adv : NIZKSoundnessAdv 0 (RoutedNetQ 1 NIZKInput NIZKBackQ)
+        (RoutedNetR NIZKOutput NIZKBackR) (List Bool)) b,
+      b ∈ (nizkSoundnessGame (fnizk 0 R (fun _ => 0) (fun _ => 0) (fun _ => 0)).toProtocol
+        R (fun _ => 0) (dummyAdversary 1 _ _) ∅ 0 [] adv κ).support → b = false) ∧
+    Game.SuccWithin
+      (nizkSoundnessGame (fnizk 0 R (fun _ => 0) (fun _ => 0) (fun _ => 0)).toProtocol
+        R (fun _ => 0) (dummyAdversary 1 _ _) ∅ 0 [])
+      (fun (_ : ℕ) (_ : ℕ) (_ : NIZKSoundnessAdv 0 _ _ (List Bool)) => True) (fun _ _ => 0) ∧
+    Game.succProbability (nizkSoundnessGame nizkLockedNonceProto R (fun _ => 0)
+        (dummyAdversary 1 _ _) ∅ 0 [] nizkLockedNonceAttack κ) = 1 ∧
+    ¬ Game.SuccWithin (nizkSoundnessGame nizkLockedNonceProto R (fun _ => 0)
+        (dummyAdversary 1 _ _) ∅ 0 []) WithinQ (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  ⟨fun adv b hb => fnizk_soundnessProgram_support_false _ _ _ _ _ ∅ 0 [] adv κ hb,
+   fnizk_soundness_succWithin _ _ _ _ _ ∅ 0 [] _,
+   succProbability_nizkLockedNonce_eq_one κ,
+   Game.SuccWithin.not_of_lt κ 4 nizkLockedNonceAttack (nizkLockedNonceAttack_isQueryBounded κ)
+     ((succProbability_nizkLockedNonce_eq_one κ).symm ▸ by norm_num)⟩
 
 end CslibFrontierTests.Crypto.ConcreteFzkMembership

@@ -218,6 +218,33 @@ theorem honest_sendRound_provenance_witness :
       stCorUnrec.signed 1 = [] := by
   decide
 
+/-! ### 8. Dropped-chain non-signing and `C = ∅` injection rejection witnesses -/
+
+/-- Positive self-signed batch versus negative dropped-chain non-signing (`[{ msg := 42,
+signers := [] }]` leaves `signed 0 = []` so `.inject 1 { msg := 42, signers := [0] }` is rejected
+even when `C = {2}` is nonempty) and negative `C = ∅` splicing rejection (`inject` rejects a valid
+all-honest chain at `C = ∅`, contrasted with acceptance when `C = {2}` is nonempty). -/
+example :
+    let stDrop0 : SyncSigState 3 ℕ := { corrupt := ({2} : Finset (Fin 3)) }
+    let stDrop1 := (stDrop0.onInput (0 : Fin 3) 2 0 (.sendRound 0 [{ msg := 42, signers := [] }])).2
+    let stPos1 := (stDrop0.onInput (0 : Fin 3) 2 0 (.sendRound 0 [{ msg := 42, signers := [0] }])).2
+    let stEmpty : SyncSigState 4 ℕ :=
+      { corrupt := ∅, currentRound := 2,
+        signed := fun p => if p = 0 ∨ p = 1 ∨ p = 2 then [42] else [] }
+    let stNonempty : SyncSigState 4 ℕ := { stEmpty with corrupt := ({2} : Finset (Fin 4)) }
+    let chSplice : SyncSigChain 4 ℕ := { msg := 42, signers := [0, 1, 2] }
+    stDrop1.outbox 0 = [] ∧
+      stDrop1.signed 0 = [] ∧
+      (stDrop1.onBackdoor (0 : Fin 3) 2 (.inject 1 { msg := 42, signers := [0] })).1 =
+        .injected false ∧
+      stPos1.outbox 0 = [{ msg := 42, signers := [0] }] ∧
+      stPos1.signed 0 = [42] ∧
+      (stPos1.onBackdoor (0 : Fin 3) 2 (.inject 1 { msg := 42, signers := [0] })).1 =
+        .injected true ∧
+      (stEmpty.onBackdoor (0 : Fin 4) 3 (.inject 3 chSplice)).1 = .injected false ∧
+      (stNonempty.onBackdoor (0 : Fin 4) 3 (.inject 3 chSplice)).1 = .injected true := by
+  decide
+
 end CslibFrontierTests.Crypto.UCDolevStrongProtocol
 
 /-!
