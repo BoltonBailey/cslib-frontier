@@ -296,6 +296,32 @@ theorem noiseXX_honest_agreement (hS : S.aeadStatic.Correct) (hE : S.aeadEmpty.C
   simp [honestExec, init1, resp1, init2, resp2, mixKey, mixHash, split, initState,
     hcomm eI eR, hcomm eI sR, hcomm eR sI, hS, hE]
 
+/-- Converse authentication soundness of `NoiseXXScheme.init2`: if the initiator accepts `msg₂`
+and outputs `(msg₃, sess)`, then `msg₂.encStatic` decrypted to `sess.peerStatic` under
+`(k_ee, nonce = 0)` and `msg₂.encPayload` passed AEAD verification under `(k_es, nonce = 0)`
+with `es = e_i • sess.peerStatic`. -/
+theorem init2_eq_some_msg2_auth {sI eI : ZMod q} {st₁ : NoiseSymmetricState K D}
+    {msg₂ : NoiseXXMsg2 G CTStatic CTEmpty} {msg₃ : NoiseXXMsg3 CTStatic CTEmpty}
+    {sess : NoiseXXSession G K D}
+    (h : S.init2 sI eI st₁ msg₂ = some (msg₃, sess)) :
+    let st₂ := S.mixHash st₁ (S.encodeGroup msg₂.ephemeral)
+    let (st₃, kEE) := S.mixKey st₂ (eI • msg₂.ephemeral)
+    let st₄ := S.mixHash st₃ (S.encodeCTStatic msg₂.encStatic)
+    let (st₅, kES) := S.mixKey st₄ (eI • sess.peerStatic)
+    S.aeadStatic.decrypt kEE msg₂.encStatic st₃.handshakeHash 0 = some sess.peerStatic ∧
+    S.aeadEmpty.decrypt kES msg₂.encPayload st₅.handshakeHash 0 = some () := by
+  unfold init2 at h
+  dsimp only at h ⊢
+  split at h
+  · cases h
+  · rename_i sRPub hsR
+    split at h
+    · cases h
+    · rename_i hpay
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      rcases h with ⟨rfl, rfl⟩
+      exact ⟨hsR, hpay⟩
+
 end Core
 
 /-! ### 2. Forward Secrecy (post-handshake compromise of both static keys) -/
@@ -922,5 +948,25 @@ private example :
       simp only [NoiseXXScheme.noiseXXKCIExperiment, K, hResp2None, pmf_norm, PMF.bind_const]
     rw [Experiment.succProbability, hK0]
     simp [Game.succProbability]
+
+/-- Concrete negative regression witness on `noiseZMod7Scheme`: an honest `msg₂` is accepted by
+`NoiseXXScheme.init2`, whereas tampering only `msg₂.encPayload` (preserving `msg₂.ephemeral` and
+`msg₂.encStatic`) is rejected with `none`, both symbolically via `init2_eq_some_msg2_auth` for all
+scalars and concretely via `decide`. -/
+private example :
+    let S := noiseZMod7Scheme
+    (∀ sI sR eI eR : ZMod 7,
+      let (msg₁, st₁) := S.init1 eI
+      let (msg₂, _, _) := S.resp1 sR eR msg₁
+      S.init2 sI eI st₁ { msg₂ with encPayload := (0, 0) } = none) ∧
+    (let (msg₁, st₁) := S.init1 3
+     let (msg₂, _, _) := S.resp1 2 4 msg₁
+     (S.init2 1 3 st₁ msg₂).isSome = true ∧
+     S.init2 1 3 st₁ { msg₂ with encPayload := (0, 0) } = none) := by
+  refine ⟨fun sI sR eI eR => Option.eq_none_iff_forall_ne_some.2 fun ⟨_, _⟩ h => ?_, by decide⟩
+  have hok := (noiseZMod7Scheme.init2_eq_some_msg2_auth h).2
+  simp only [noiseZMod7Scheme, Nat.cast_zero, add_zero, Prod.mk.injEq] at hok
+  split_ifs at hok with heq
+  exact absurd (heq.1.symm ▸ heq.2) (by decide)
 
 end Cslib.Crypto.Protocols.Handshake

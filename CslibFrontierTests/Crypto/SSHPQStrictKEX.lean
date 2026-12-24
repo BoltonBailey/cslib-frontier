@@ -66,6 +66,100 @@ theorem test_binaryPacket_valid_and_roundtrip :
     BinaryPacket.decode sampleNewKeysPacket.encode = some (sampleNewKeysPacket, []) := by
   decide
 
+/-- Specification of `BinaryPacket.valid`: acceptance holds iff RFC 4253 Section 6 padding
+bounds (`4 ≤ padding.length ≤ 255`), `packetLength < 2 ^ 32`, and block alignment all hold. -/
+theorem test_binaryPacket_valid_eq_true_iff (pkt : BinaryPacket) (blockSize : ℕ)
+    (lengthEncryptedInBlock : Bool) :
+    pkt.valid blockSize lengthEncryptedInBlock = true ↔
+      4 ≤ pkt.padding.length ∧ pkt.padding.length ≤ 255 ∧
+      pkt.packetLength < 2 ^ 32 ∧
+      (if lengthEncryptedInBlock then 4 + pkt.packetLength else pkt.packetLength) %
+        max 8 blockSize = 0 := by
+  simp only [BinaryPacket.valid, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+
+/-- Regression test: RFC 4253 Section 6 minimum 4-byte padding check in `BinaryPacket.valid`
+rejects block-aligned packets with 0, 1, 2, or 3 padding bytes in both encrypted-length and
+length-separated AEAD modes, while accepting the 4-byte boundary. -/
+theorem test_binaryPacket_valid_rejects_short_padding :
+    ({ payload := [msgIgnore, 0, 0], padding := [] } : BinaryPacket).valid 8 true = false ∧
+    ({ payload := [msgIgnore, 0], padding := [1] } : BinaryPacket).valid 8 true = false ∧
+    ({ payload := [msgIgnore], padding := [1, 2] } : BinaryPacket).valid 8 true = false ∧
+    ({ payload := [], padding := [1, 2, 3] } : BinaryPacket).valid 8 true = false ∧
+    ({ payload := [msgIgnore, 0, 0, 0, 0, 0, 0], padding := [] } : BinaryPacket).valid 8 false =
+      false ∧
+    ({ payload := [msgIgnore, 0, 0, 0], padding := [1, 2, 3] } : BinaryPacket).valid 8 false =
+      false ∧
+    ({ payload := [msgIgnore, 0, 0, 0, 0, 0, 0], padding := [1, 2, 3, 4] } :
+      BinaryPacket).valid 8 true = true ∧
+    ({ payload := [msgIgnore, 0, 0], padding := [1, 2, 3, 4] } :
+      BinaryPacket).valid 8 false = true := by
+  decide
+
+/-- Converse soundness of `BinaryPacket.decode`: any accepted byte buffer decomposes exactly as
+`pkt.encode ++ trailing`, ruling out silent acceptance of truncated `packet_length` prefixes,
+with `pkt.padding.length < 256` and `pkt.packetLength < 2 ^ 32`. -/
+theorem test_binaryPacket_decode_sound {raw : List Byte} {pkt : BinaryPacket}
+    {trailing : List Byte} (h : BinaryPacket.decode raw = some (pkt, trailing)) :
+    pkt.encode ++ trailing = raw ∧ pkt.padding.length < 256 ∧ pkt.packetLength < 2 ^ 32 := by
+  rcases raw with _ | ⟨b0, _ | ⟨b1, _ | ⟨b2, _ | ⟨b3, rest⟩⟩⟩⟩
+  · simp [BinaryPacket.decode, decodeUint32] at h
+  · simp [BinaryPacket.decode, decodeUint32] at h
+  · simp [BinaryPacket.decode, decodeUint32] at h
+  · simp [BinaryPacket.decode, decodeUint32] at h
+  · unfold BinaryPacket.decode at h
+    simp only [decodeUint32] at h
+    set pktLen := os2ip [b0, b1, b2, b3] with hpktLen
+    split at h
+    · rename_i hbounds
+      cases htake : rest.take pktLen with
+      | nil => simp [htake] at h
+      | cons padLenByte bodyRest =>
+        simp only [htake] at h
+        split at h
+        · rename_i hpadLe
+          simp only [Option.some.injEq, Prod.mk.injEq] at h
+          rcases h with ⟨hpkt, rfl⟩
+          have htakeLen : (rest.take pktLen).length = pktLen :=
+            List.length_take_of_le hbounds.2
+          have hbodyLen : 1 + bodyRest.length = pktLen := by
+            rw [htake, List.length_cons] at htakeLen
+            omega
+          have hpadLen : pkt.padding.length = padLenByte.val := by
+            rw [← hpkt, List.length_drop]
+            omega
+          have hplen : pkt.packetLength = pktLen := by
+            simp only [← hpkt, BinaryPacket.packetLength, List.length_take, List.length_drop]
+            omega
+          have hlt4 : pktLen < 256 ^ 4 := by
+            simpa only [hpktLen, List.length_cons, List.length_nil] using
+              os2ip_lt_pow [b0, b1, b2, b3]
+          have hhdr : (encodeUint32BE pktLen).toList = [b0, b1, b2, b3] :=
+            Option.some.inj ((i2osp_eq_natToFixedBytesBE hlt4).symm.trans
+              (by simpa only [hpktLen, List.length_cons, List.length_nil] using
+                i2osp_os2ip [b0, b1, b2, b3]))
+          refine ⟨?_, ?_, ?_⟩
+          · simp only [BinaryPacket.encode, BinaryPacket.encodeHeader, BinaryPacket.encodeBody,
+              hplen, hhdr, hpadLen, Nat.mod_eq_of_lt padLenByte.isLt, Fin.eta]
+            rw [← hpkt, List.take_append_drop, List.append_assoc, ← htake, List.take_append_drop]
+            rfl
+          · simpa only [hpadLen] using padLenByte.isLt
+          · rw [hplen]
+            have hpow : (256 : ℕ) ^ 4 = 2 ^ 32 := by decide
+            omega
+        · simp at h
+    · simp at h
+
+/-- Regression test: `BinaryPacket.decode` rejects truncated SSH binary packets whose declared
+`packet_length` exceeds the remaining buffer length, even when `padding_length` fits inside
+the truncated body. -/
+theorem test_binaryPacket_decode_rejects_truncated :
+    BinaryPacket.decode (sampleExtInfoPacket.encode.take 15) = none ∧
+    BinaryPacket.decode (sampleNewKeysPacket.encode.take 11) = none ∧
+    BinaryPacket.decode [0, 0, 0, 12, 4, msgExtInfo, 1, 2, 3, 4] = none ∧
+    BinaryPacket.decode [0, 0, 0, 2, 0] = none ∧
+    BinaryPacket.decode [0, 0, 0, 0] = none := by
+  decide
+
 theorem test_strictKexNegotiated_vectors :
     strictKexNegotiated
       ["mlkem768x25519-sha256", strictKexClientExt]
