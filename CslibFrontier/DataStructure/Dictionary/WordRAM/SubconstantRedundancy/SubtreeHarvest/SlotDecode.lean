@@ -77,6 +77,9 @@ permutation during rehashing:
   `validActiveSlotCode_and_bounds_of_canonical`, `decodeSlotOff_disj_of_canonical_ne`: root-pool
   slot validity, component-width bounds, external-table capacity bound, active-code validity and
   range containment, and pairwise ordered disjointness of decoded `valLowBitsOf h`-bit slices.
+* `exists_canonical_desc_witness`: closed existence witness at `U = V = 2 ^ (2 * L)` with
+  `4 ≤ depth`, `1 ≤ valLowBitsOf h`, full-layout frontier, `Memory.WellFormed`, populated
+  `LevelDescTableRep`, and zeroed post-forest bitstream.
 
 ## References
 
@@ -1238,17 +1241,22 @@ theorem decodeSlotOff_disj_of_canonical_ne
 
 /-! ## Section 5: Closed Non-Vacuity Witnesses -/
 
-private theorem exists_witness_desc_state :
+/-- Closed existence witness at the weak boundary `U = V = 2 ^ (2 * L)` and `n = R = 2 ^ L` with
+`4 ≤ depth`, `1 ≤ valLowBitsOf h`, and a `w`-bit well-formed memory state covering
+`totalSpaceWords h w`, holding a populated canonical `LevelDescTableRep`, and reading `0` on every
+bitstream slice starting at or above `forestBitOffOf P`. -/
+theorem exists_canonical_desc_witness :
     ∃ (L : ℕ) (h : ValidRegime (2 ^ (2 * L)) (2 ^ (2 * L)) (2 ^ L) (2 ^ L) 1 1 1 1)
       (s : Memory.State),
       let w := 2 * L
       let P := canonicalSchedule h
       let tl := canonicalTreeLayout h w 0
-      1 ≤ valLowBitsOf h ∧ 0 + totalSpaceWords h w ≤ s.frontier ∧
+      4 ≤ P.depth ∧ 1 ≤ valLowBitsOf h ∧ 0 + totalSpaceWords h w ≤ s.frontier ∧
+      Memory.WellFormed w s ∧
       LevelDescTableRep P (canonicalLayoutOffsets P) tl.mm.streamBase tl.dfs.descBaseOff
         tl.dfs.descFieldBits w P.cap s.mem ∧
       (∀ off wd, forestBitOffOf P ≤ off → readBitsAt tl.mm.streamBase off wd w s.mem = 0) := by
-  obtain ⟨L, h₀, _, _⟩ := exists_validRegime_four_le_depth
+  obtain ⟨L, h₀, _, hd4⟩ := exists_validRegime_four_le_depth
   let w := 2 * L
   let h : ValidRegime (2 ^ w) (2 ^ w) (2 ^ L) (2 ^ L) 1 1 1 1 :=
     { h₀ with val_pos := Nat.one_le_two_pow }
@@ -1292,7 +1300,7 @@ private theorem exists_witness_desc_state :
         rw [← hprev ℓ hlt, encLevelDesc_readLevelDescPure]
         dsimp only at hkeep ⊢
         exact hkeep _ _ (Or.inl (by stride_omega))
-  obtain ⟨s, hfr_eq, _, hprev, hzero⟩ := hbuild (P.depth + 1) le_rfl
+  obtain ⟨s, hfr_eq, hwf, hprev, hzero⟩ := hbuild (P.depth + 1) le_rfl
   have hln_pos : 1 ≤ leafN P := P.nLow_pos le_rfl
   have h2nl : 2 * leafN P < 2 ^ w := two_mul_leafN_lt_univ h
   have hvb : P.valBound = 2 ^ w := canonicalSchedule_valBound h
@@ -1303,7 +1311,9 @@ private theorem exists_witness_desc_state :
       change 1 ≤ Spillover.memBits (leafX P) (leafN P)
       rw [Spillover.memBits_eq_log_div]
       exact (Nat.le_log_iff_pow_le Nat.one_lt_two (by omega)).mpr hdiv2⟩
-  exact ⟨L, h, s, hlv1, (Nat.zero_add _).le.trans_eq hfr_eq.symm,
+  exact ⟨L, h, s,
+    hd4.trans_eq ((canonicalSchedule_depth h₀).trans (canonicalSchedule_depth h).symm),
+    hlv1, (Nat.zero_add _).le.trans_eq hfr_eq.symm, hwf,
     fun ℓ hℓ => hprev ℓ (Nat.lt_succ_of_le hℓ), hzero⟩
 
 /-- Closed, unconditional witness at the weak boundary `U = V = 2 ^ w` and `ℓ₀ = 2` exercising
@@ -1325,7 +1335,7 @@ private example :
       BuildSlotDecodeCfgPre w inp s ∧
       Memory.FramedTriple w s (buildSlotDecodeCfgGenProg inp) 48 ∅
         (fun r t => r = dec ∧ t = s) := by
-  obtain ⟨L, h, s, hlv1, hfr, hdesc, _⟩ := exists_witness_desc_state
+  obtain ⟨L, h, s, _, hlv1, hfr, _, hdesc, _⟩ := exists_canonical_desc_witness
   let P := canonicalSchedule h
   have h12 : 1 ≤ 2 := by decide
   obtain ⟨hpre, hft⟩ := buildSlotDecodeCfg_canonical_spec (rootU1 := 0) (u₀ := 0)
@@ -1352,7 +1362,7 @@ private example :
       ValidActiveSlotCode w (layoutTotalBits h) dec s.mem c₀ ∧
       ValidActiveSlotCode w (layoutTotalBits h) dec s.mem c₁ ∧
       decodeSlotOff dec s.mem c₀ ≠ decodeSlotOff dec s.mem c₁ := by
-  obtain ⟨L, h, s, hlv1, hfr, hdesc, hzero⟩ := exists_witness_desc_state
+  obtain ⟨L, h, s, _, hlv1, hfr, _, hdesc, hzero⟩ := exists_canonical_desc_witness
   let w := 2 * L
   let P := canonicalSchedule h
   let tl := canonicalTreeLayout h w 0

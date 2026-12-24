@@ -49,6 +49,11 @@ canonical `LevelDesc` table when `3 ≤ ℓ`, and `mirrorSub3InnerMeta_canonical
 
 * `UpdateOps.realizes_mirrorSub3InnerMetaGen`: uniform parameter-free `Realizes .exact` certificate
   (`work = 0`) for `mirrorSub3InnerMetaGenProg`.
+* `UpdateOps.canonical_sub3_width_bounds`: canonical word-width bounds
+  `sub3TotalBits P (leafSubBitsOf P) ≤ w` and `P.idBits 3 + 4 ≤ w` for `3 ≤ depth` and
+  `U ≤ 2 ^ w`.
+* `UpdateOps.sub3_node_bounds`: width and `[sub3BaseOffOf P, leafSub2BaseOffOf P)` containment
+  bounds for any mirrored `sub3` node entry at level `3 ≤ ℓ ≤ depth`.
 * `UpdateOps.mirrorSub3InnerMeta_raw_spec`: `MirrorSub3InnerMetaPre` and cost-`54`
   `Memory.FramedTriple` specification over a canonical layout without `TreeMemRep` or
   `ClmulTabRep`.
@@ -195,7 +200,9 @@ theorem realizes_mirrorSub3InnerMetaGen :
 
 /-! ## Section 2: Level-3 Mirror Geometry and Raw Framed Specification -/
 
-private theorem canonical_sub3_width_bounds {U V n R p_min q_min p_max q_max w : ℕ}
+/-- Canonical word-width bounds for level-3 DFS subtree mirroring: whenever `U ≤ 2 ^ w` and
+`3 ≤ depth`, both `sub3TotalBits P (leafSubBitsOf P)` and `P.idBits 3 + 4` fit within `w` bits. -/
+theorem canonical_sub3_width_bounds {U V n R p_min q_min p_max q_max w : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w)
     (h3 : 3 ≤ (canonicalSchedule h).depth) :
     let P := canonicalSchedule h
@@ -207,6 +214,26 @@ private theorem canonical_sub3_width_bounds {U V n R p_min q_min p_max q_max w :
   have hL300 : 300 ≤ Nat.log 2 n := h.three_hundred_le_log_log.trans (Nat.log_le_self 2 _)
   have hs3 := canonical_sub3TotalBits_add_idBits3_le h h3
   dsimp only [P]
+  omega
+
+/-- For any node `(ℓ, u)` at level `3 ≤ ℓ ≤ P.depth`, its `sub3` node-entry width fits within
+`sub3TotalBits P (leafSubBitsOf P)` and its mirrored slice `sub3NodeOff` lies inside
+`[sub3BaseOffOf P, leafSub2BaseOffOf P)`. -/
+theorem sub3_node_bounds (P : TreeSchedule) {ℓ : ℕ}
+    (h3 : 3 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ)) :
+    let cb := cumBranchFrom P 3 ℓ
+    let off := sub3NodeOff P (u.val / 2 ^ cb) ℓ (u.val % 2 ^ cb)
+    sub3NodeBits P (leafSubBitsOf P) ℓ ≤ sub3TotalBits P (leafSubBitsOf P) ∧
+    sub3BaseOffOf P ≤ off ∧
+    off + sub3NodeBits P (leafSubBitsOf P) ℓ ≤ leafSub2BaseOffOf P := by
+  intro cb off
+  have hdiv : u.val / 2 ^ cb < P.numNodes 3 :=
+    Nat.div_lt_of_lt_mul (n := 2 ^ cb) (lt_of_lt_of_eq u.isLt
+      ((numNodes_eq_mul_two_pow_cumBranchFrom P h3).trans (Nat.mul_comm _ _)))
+  have hrel := sub3RelOff_add_node_le_total P (leafSubBitsOf P) h3 hℓ
+    (Nat.mod_lt u.val (Nat.two_pow_pos cb))
+  have hsl := sub3_slice_end_le P (h3.trans hℓ) ⟨u.val / 2 ^ cb, hdiv⟩
+  dsimp only [off, sub3NodeOff, cb] at hrel hsl ⊢
   omega
 
 private theorem sub3_inner_geom (P : TreeSchedule) {ℓ : ℕ}
@@ -223,13 +250,8 @@ private theorem sub3_inner_geom (P : TreeSchedule) {ℓ : ℕ}
   have hsn : sub3NodeBits P (leafSubBitsOf P) ℓ =
       P.nodeHashSeedBits ℓ + nodeInnerMetaBits P ℓ :=
     congrArg (P.nodeHashSeedBits ℓ + ·) (ite_eq_left hlt)
-  have hdiv : u.val / 2 ^ cb < P.numNodes 3 :=
-    Nat.div_lt_of_lt_mul (n := 2 ^ cb) (lt_of_lt_of_eq u.isLt
-      ((numNodes_eq_mul_two_pow_cumBranchFrom P h3).trans (Nat.mul_comm _ _)))
-  have hrel := sub3RelOff_add_node_le_total P (leafSubBitsOf P) h3 hlt.le
-    (Nat.mod_lt u.val (Nat.two_pow_pos cb))
-  have hsl := sub3_slice_end_le P (h3.trans hlt.le) ⟨u.val / 2 ^ cb, hdiv⟩
-  dsimp only [sub3InnerMetaOff, sub3NodeOff, cb] at hrel hsl ⊢
+  obtain ⟨hsn_tot, hlo, hhi⟩ := sub3_node_bounds P h3 hlt.le u
+  dsimp only [sub3InnerMetaOff, cb]
   omega
 
 private structure Sub3NodeInDisj (P : TreeSchedule) (ℓ u j off wd : ℕ) : Prop where
