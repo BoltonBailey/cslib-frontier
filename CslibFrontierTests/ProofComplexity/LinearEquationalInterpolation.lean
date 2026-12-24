@@ -185,26 +185,24 @@ private theorem commComplexity_fin2_unit_le (D : Set (Fin 2 ⊕ (Unit ⊕ Unit) 
     exact_mod_cast hcard.le
   refine max_le (max_le (hdec _) (hdec _)) ?_
   let p : Cslib.Communication.Protocol ((Fin 2 → Bool) × (Unit → Bool))
-      ((Fin 2 → Bool) × (Unit → Bool)) (Fin 2) :=
+      ((Fin 2 → Bool) × (Unit → Bool)) (Option (Fin 2)) :=
     .alice (fun a => a.1 0)
-      (.bob (fun b => b.1 0) (.output 1) (.output 0))
-      (.bob (fun b => b.1 0) (.output 0) (.output 1))
+      (.bob (fun b => b.1 0) (.output (some 1)) (.output (some 0)))
+      (.bob (fun b => b.1 0) (.output (some 0)) (.output (some 1)))
   refine (Cslib.Communication.Protocol.ecomplexity_le_depth (p := p) ?_).trans (by
     exact_mod_cast (show p.depth ≤ 4 by decide))
   intro a _ b _ hne
   have hne_vec : a.1 ≠ b.1 := fun heq => hne (by simp [MemLeft, MemRight, heq])
   cases ha0 : a.1 0 <;> cases hb0 : b.1 0
-  · simp only [p, Cslib.Communication.Protocol.run, ha0, hb0, Bool.cond_false]
-    intro h1
+  · refine ⟨1, by simp [p, Cslib.Communication.Protocol.run, ha0, hb0], fun h1 => ?_⟩
     apply hne_vec
     funext i
     fin_cases i
     · exact ha0.trans hb0.symm
     · exact h1
-  · simp [p, Cslib.Communication.Protocol.run, ha0, hb0]
-  · simp [p, Cslib.Communication.Protocol.run, ha0, hb0]
-  · simp only [p, Cslib.Communication.Protocol.run, ha0, hb0, Bool.cond_true]
-    intro h1
+  · exact ⟨0, by simp [p, Cslib.Communication.Protocol.run, ha0, hb0], by simp [ha0, hb0]⟩
+  · exact ⟨0, by simp [p, Cslib.Communication.Protocol.run, ha0, hb0], by simp [ha0, hb0]⟩
+  · refine ⟨1, by simp [p, Cslib.Communication.Protocol.run, ha0, hb0], fun h1 => ?_⟩
     apply hne_vec
     funext i
     fin_cases i

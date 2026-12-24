@@ -1328,7 +1328,7 @@ theorem derivableInSize_rfnResolution :
   obtain ⟨M', hM', -, hM'_sz, hM'_mem⟩ :=
     EF.IsProof.cut_frege (Γ := []) (Δ := Γ) (by rw [List.nil_append]; exact hLfin)
       (isProof_resExtBase n m s hs) (fun χ hχ => hχ)
-  refine ⟨M' ++ Γ, hM', hM'_mem _ hmFin, ?_⟩
+  refine hM'.derivableInSize (hM'_mem _ hmFin) ?_
   have hLemp_le : Cemp * (n + 1) ^ 3 ≤ Cemp * N ^ 8 :=
     Nat.mul_le_mul_left _ ((Nat.pow_le_pow_left (by dsimp only [N]; omega) 3).trans hN38)
   have hTaut_le : Crfn * (Mbig + 1) ≤ 65 * Crfn * N ^ 8 :=

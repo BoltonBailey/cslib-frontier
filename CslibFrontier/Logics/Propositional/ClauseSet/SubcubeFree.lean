@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification
 public import CslibFrontier.Foundations.Data.BitString.Flip
 import CslibFrontier.Logics.Propositional.CNF.Coding
-import Mathlib.Order.Interval.Finset.Nat
 
 /-!
 # Formulas without large subcubes of solutions have few solutions
@@ -254,7 +253,7 @@ theorem card_solutions_le_of_not_containsSubcube (k : ℕ) (hk : 1 ≤ k) {ε : 
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (N : ℕ) (φ : ClauseSet (Fin N)) (D : ℕ), (∀ C ∈ φ, C.card ≤ k) →
       ¬ ContainsSubcube (φ.solutions : Set (BitString N)) D →
       (φ.solutions.card : ℝ) ≤ 2 ^ ((1 - 1 / (k : ℝ) + ε) * N + C * D) := by
-  obtain ⟨c, hc⟩ := ClauseSet.sparsification.{0} k hε
+  obtain ⟨c, hc⟩ := ClauseSet.exists_sparse_cover.{0} k hε
   have hkpos : (0 : ℝ) < k := by exact_mod_cast hk
   refine ⟨((c * (k - 1) + 1 : ℕ) : ℝ) / k, by positivity, fun N φ D hφ hfree => ?_⟩
   obtain ⟨Ψ, hcard, hleaves, hcover⟩ := hc (Fin N) φ hφ

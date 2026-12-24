@@ -90,7 +90,7 @@ theorem EF.PolynomiallyBounded.of_frege (h : Frege.SymbolPolynomiallyBounded) :
   obtain ⟨p, hp⟩ := h
   refine ⟨p, fun φ hφ => ?_⟩
   obtain ⟨L, hL, hbot, hsize⟩ := hp φ hφ
-  exact ⟨L, hL.toEF ⊥, hbot, hsize⟩
+  exact (hL.toEF ⊥).derivableInSize hbot hsize
 
 /-- Superpolynomial Extended Frege lower bounds imply superpolynomial Frege symbol-size lower
 bounds. -/

@@ -707,7 +707,7 @@ theorem EF.exists_proofSystem_of_refutableInSize {φ : CNF ℕ} {s : ℕ}
     (h : EF.RefutableInSize (φ.map Clause.toFormula) s) :
     ∃ π : List Bool, EF.proofSystem π = φ ∧
       π.length ≤ 2 * (encCNF φ).length + 1 + (4 * ((encCNF φ).length + s + 1) + 15) * s := by
-  obtain ⟨L, hL, hbot, hsize⟩ := h
+  obtain ⟨L, hL, hbot, hsize⟩ := EF.derivableInSize_iff_of_infinite.1 h
   let f := compactAtomFn φ (L.flatMap Proposition.atoms)
   have hL' : EF.IsProof (φ.map Clause.toFormula) ⊥
       (L.map (Proposition.subst (Frege.Formula.var ∘ f))) := by
@@ -720,11 +720,14 @@ theorem EF.exists_proofSystem_of_refutableInSize {φ : CNF ℕ} {s : ℕ}
 /-- **Cook–Reckhow polynomial boundedness of `EF.proofSystem` is equivalent to
 `EF.PolynomiallyBounded`** [CookReckhow1979]. -/
 theorem EF.proofSystem_polynomiallyBounded_iff :
-    EF.proofSystem.PolynomiallyBounded ↔ EF.PolynomiallyBounded :=
-  proofSystem_polynomiallyBounded_iff_of_checker
+    EF.proofSystem.PolynomiallyBounded ↔ EF.PolynomiallyBounded := by
+  refine (proofSystem_polynomiallyBounded_iff_of_checker
+    (Valid := fun φ L => EF.IsProof (φ.map Clause.toFormula) ⊥ L)
     EF.proofSystem_apply checkEF_eq_true_iff
     ((Frege.IsProof.nil.hyp (by simp [Clause.toFormula_nil])).toEF ⊥)
-    fun hL hbot hsize => EF.exists_proofSystem_of_refutableInSize ⟨_, hL, hbot, hsize⟩
+    fun hL hbot hsize => EF.exists_proofSystem_of_refutableInSize
+      (hL.derivableInSize hbot hsize)).trans ?_
+  exact exists_congr fun p => forall₂_congr fun _ _ => EF.derivableInSize_iff_of_infinite.symm
 
 /-! ### Consequences for `Frege` vs. `Extended Frege` -/
 

@@ -44,11 +44,13 @@ the inspected scope. Each pattern individually has width at most d. -/
     (∀ m n, (∀ j, scope j ⊆ U → m j = n j) → lhs m = lhs n) →
     (∀ x, Allowed H F a U x → matchesOn i x → lhs (table x) = rhs) → lhs z = rhs
 
-/-- At the probe a, one positive matrix must support a signed solution
-for each supported pattern i under the combined pins a and i. -/
+/-- At the probe `a`, one positive matrix must support a signed solution for each supported
+pattern `i` under the combined pins `a` and `i`, with every nonzero pair entry `(j, k)` supported
+in both `G (j, k)` and `G (i, j)` (hence also `G (i, k)` by symmetry). -/
 @[expose] public def JointAt (H : I → Finset J) (F : Set (Pattern I d)) (a : Pattern I d) :=
   ∃ n G, Gram H F a n G ∧ ∀ i, 0 < G (i, i) →
-    ∃ z, DoubleSolves H F a i z ∧ ∀ j, z (j, j) ≠ 0 → 0 < G (i, j)
+    ∃ z, DoubleSolves H F a i z ∧
+      ∀ j k, z (j, k) ≠ 0 → 0 < G (j, k) ∧ 0 < G (i, j)
 
 /-- No finite history refutes the empty pattern, even when failure of
 joint support is also allowed to reject any probe. -/
@@ -187,16 +189,19 @@ open scoped Classical in
 private theorem at_probe
     (supp : ∀ i, 0 < g (i, i) ↔ i ∉ bad)
     (witness : ∀ i, i ∉ bad → ∃ z, Solves H bad i 1 z ∧
-      ∀ j, z (j, j) ≠ 0 → 0 < g (i, j))
+      ∀ j k, z (j, k) ≠ 0 → 0 < g (j, k) ∧ 0 < g (i, j))
     (hf : ∀ c ∈ F, widen c ∈ bad) (a i : Pattern I d) (hi : 0 < mask a g (i, i)) :
-    ∃ z, DoubleSolves H F a i z ∧ ∀ j, z (j, j) ≠ 0 → 0 < mask a g (i, j) := by
+    ∃ z, DoubleSolves H F a i z ∧
+      ∀ j k, z (j, k) ≠ 0 → 0 < mask a g (j, k) ∧ 0 < mask a g (i, j) := by
   have ⟨hc, hm⟩ : Compatible a i ∧ 0 < g (merge a i, merge a i) := by
     by_cases hc : Compatible a i <;> simp_all [mask]
   obtain ⟨z, hz, hs⟩ := witness _ ((supp _).mp hm)
-  refine ⟨_, mask_double hc hz hf, fun j hj => ?_⟩
-  have ⟨hj', hne⟩ : Compatible a j ∧ z (merge a j, merge a j) ≠ 0 := by
-    by_cases hj' : Compatible a j <;> simp_all [mask]
-  simpa [mask, hc, hj'] using hs _ hne
+  refine ⟨_, mask_double hc hz hf, fun j k hjk => ?_⟩
+  have ⟨⟨hj', hk'⟩, hne⟩ : (Compatible a j ∧ Compatible a k) ∧
+      z (merge a j, merge a k) ≠ 0 := by
+    by_cases hjk' : Compatible a j ∧ Compatible a k <;> simp_all [mask]
+  have ⟨h1, h2⟩ := hs _ _ hne
+  exact ⟨by simpa [mask, hj', hk'] using h1, by simpa [mask, hc, hj'] using h2⟩
 
 private theorem passed (pass : ¬ Reject H bad (widen a))
     (hf : ∀ c ∈ F, widen c ∈ bad) (cert : JointAt H F a) :
@@ -221,13 +226,13 @@ exclusion sharing with a fresh joint-support test at every width-d probe. -/
 public theorem survives_conditioning {bad : Set (Pattern I (2 * d))} {n : ℕ}
     {g : Pair I (2 * d) → ℤ} (hg : Gram H bad (empty I (2 * d)) n g)
     (witness : ∀ i, i ∉ bad → ∃ z, Solves H bad i 1 z ∧
-      ∀ j, z (j, j) ≠ 0 → 0 < g (i, j))
+      ∀ j k, z (j, k) ≠ 0 → 0 < g (j, k) ∧ 0 < g (i, j))
     (pass : ∀ a, a ∉ bad → ¬ Reject H bad a) :
     SurvivesConditioning H d ∧ Joint H d := by
   have supp (i) : 0 < g (i, i) ↔ i ∉ bad :=
     ⟨fun h hi => h.ne' (hg.2.2.2.zero hi), fun hi =>
       let ⟨_, hz, hs⟩ := witness i hi
-      hs i (by simp [hz.normalize])⟩
+      (hs i i (by simp [hz.normalize])).1⟩
   have he : widen (empty I d) ∉ bad :=
     (supp _).mp (hg.2.2.2.normalize.symm ▸ Nat.cast_pos.mpr hg.1)
   have step (E) (hE : ∀ c ∈ E, widen c ∈ bad) (b) (hb : widen b ∉ bad) :
@@ -247,5 +252,114 @@ public theorem survives_conditioning {bad : Set (Pattern I (2 * d))} {n : ℕ}
     exact ⟨{c | widen c ∈ bad}, _, _, mask_gram hg (fun _ h => h) ((supp _).mpr he), pos,
       fun i hi => let ⟨z, hz, hs⟩ := at_probe supp witness (fun _ h => h) _ _ ((pos i).mpr hi)
         ⟨z, hz.forget (fun _ h => h.2), hs⟩⟩
+
+section SupportWitnesses
+
+open scoped Classical in
+/-- Positive witness: `G = table x` and `z = table x` satisfy `Gram`, `DoubleSolves`, and the
+strengthened full-pair support condition of `JointAt`. -/
+example :
+    let H : Fin 3 → Finset Empty := fun _ => ∅
+    let e := empty (Fin 3) 1
+    let x : Fin 3 → Bool := fun _ => false
+    let G : Pair (Fin 3) 1 → ℤ := table x
+    Gram H ∅ e 1 G ∧ DoubleSolves H ∅ e e G ∧
+      ∀ j k, G (j, k) ≠ 0 → 0 < G (j, k) ∧ 0 < G (e, j) := by
+  intro H e x G
+  have hpos : Positive (fun i j => G (i, j)) := fun c => by
+    have hsum : ∑ i, ∑ j, c i * c j * (G (i, j) : ℝ) =
+        (∑ i, if matchesOn i x then c i else 0) ^ 2 := by
+      rw [sq, sum_mul]
+      refine sum_congr rfl fun i _ => ?_
+      rw [mul_sum]
+      refine sum_congr rfl fun j _ => ?_
+      by_cases hi : matchesOn i x <;> by_cases hj : matchesOn j x <;>
+        simp [G, table, both, hi, hj]
+    rw [hsum]
+    exact sq_nonneg _
+  have hall : ∀ U : Finset (Fin 3), Allowed H ∅ e U x := fun U =>
+    ⟨by simp [matchesOn, e, empty], fun l => l.elim, by simp⟩
+  have hds : DoubleSolves H ∅ e e G := fun lhs rhs U _ _ ok =>
+    ok x (hall U) (by simp [matchesOn, e, empty])
+  refine ⟨⟨Nat.one_pos, hpos, fun u => by by_cases h : both u x <;> simp [G, table, h],
+    fun l => by obtain ⟨U, _, _, ok⟩ := l.valid; simpa using ok x (hall U)⟩, hds, fun j k hjk => ?_⟩
+  have ⟨hj, hk⟩ : matchesOn j x ∧ matchesOn k x := by
+    by_contra h
+    exact hjk (by simp [G, table, both, h])
+  have he : matchesOn e x := fun _ hi => by simp [e, empty] at hi
+  exact ⟨by simp [G, table, both, hj, hk], by simp [G, table, both, he, hj]⟩
+
+open scoped Classical in
+/-- Negative witness: on `Fin 3` with `H = fun _ => ∅`, a signed cancellation `z` passes
+`DoubleSolves` and the diagonal-only check `∀ p, z (p, p) ≠ 0 → 0 < G (e, p)`, but is rejected
+by the strengthened full-pair support condition of `JointAt`. -/
+example :
+    let H : Fin 3 → Finset Empty := fun _ => ∅
+    let e := empty (Fin 3) 1
+    let x0 : Fin 3 → Bool := fun _ => false
+    let x1 : Fin 3 → Bool := fun i => i == 2
+    let y0 : Fin 3 → Bool := fun i => i == 1
+    let y1 : Fin 3 → Bool := fun i => i != 0
+    let G : Pair (Fin 3) 1 → ℤ := table x0 + table x1
+    let z : Pair (Fin 3) 1 → ℤ := table x0 + table y0 - table y1
+    DoubleSolves H ∅ e e z ∧
+      (∀ p : Pattern (Fin 3) 1, z (p, p) ≠ 0 → 0 < G (e, p)) ∧
+      ¬ ∀ j k : Pattern (Fin 3) 1, z (j, k) ≠ 0 → 0 < G (j, k) ∧ 0 < G (e, j) := by
+  intro H e x0 x1 y0 y1 G z
+  have hall (x : Fin 3 → Bool) (U : Finset (Fin 3)) : Allowed H ∅ e U x :=
+    ⟨by simp [matchesOn, e, empty], fun l => l.elim, by simp⟩
+  have hds : DoubleSolves H ∅ e e z := fun lhs rhs U _ _ ok => by
+    have h0 := ok x0 (hall x0 U) (by simp [matchesOn, e, empty])
+    have h1 := ok y0 (hall y0 U) (by simp [matchesOn, e, empty])
+    have h2 := ok y1 (hall y1 U) (by simp [matchesOn, e, empty])
+    simp only [z, map_sub, map_add, h0, h1, h2]
+    omega
+  refine ⟨hds, fun p hp => ?_, fun hfull => ?_⟩
+  · have hm : matchesOn p x0 ∨ matchesOn p x1 := by
+      by_cases h0 : matchesOn p x0
+      · exact Or.inl h0
+      · by_cases h1 : matchesOn p x1
+        · exact Or.inr h1
+        · exfalso
+          apply hp
+          rcases Finset.card_le_one_iff_subset_singleton.1 p.small with ⟨v, hv⟩
+          have hne_emp : p.vars.Nonempty := by
+            by_contra hemp
+            rw [Finset.not_nonempty_iff_eq_empty] at hemp
+            exact h0 (fun i hi => by simp [hemp] at hi)
+          obtain ⟨u, hu⟩ := hne_emp
+          obtain rfl : u = v := Finset.mem_singleton.1 (hv hu)
+          have hvar : p.vars = {u} := Finset.Subset.antisymm hv (Finset.singleton_subset_iff.2 hu)
+          change table x0 (p, p) + table y0 (p, p) - table y1 (p, p) = 0
+          cases hb : p.bits u <;> fin_cases u <;>
+            simp_all [table, both, matchesOn, x0, x1, y0, y1]
+    have he (x : Fin 3 → Bool) : matchesOn e x := fun _ hi => by simp [e, empty] at hi
+    rcases hm with h0 | h1
+    · have hnn : (0 : ℤ) ≤ table x1 (e, p) := by by_cases h : both (e, p) x1 <;> simp [table, h]
+      have hval : table x0 (e, p) = 1 := by simp [table, both, he x0, h0]
+      change 0 < table x0 (e, p) + table x1 (e, p)
+      omega
+    · have hnn : (0 : ℤ) ≤ table x0 (e, p) := by by_cases h : both (e, p) x0 <;> simp [table, h]
+      have hval : table x1 (e, p) = 1 := by simp [table, both, he x1, h1]
+      change 0 < table x0 (e, p) + table x1 (e, p)
+      omega
+  · let j : Pattern (Fin 3) 1 := ⟨{1}, by simp, fun _ => true⟩
+    let k : Pattern (Fin 3) 1 := ⟨{2}, by simp, fun _ => false⟩
+    have hzjk : z (j, k) = 1 := by
+      change table x0 (j, k) + table y0 (j, k) - table y1 (j, k) = 1
+      have : ¬ both (j, k) x0 ∧ both (j, k) y0 ∧ ¬ both (j, k) y1 := by
+        simp only [both, matchesOn, j, k, Finset.mem_singleton, forall_eq, x0, y0, y1]
+        decide
+      simp [table, this.1, this.2.1, this.2.2]
+    have hGjk : G (j, k) = 0 := by
+      change table x0 (j, k) + table x1 (j, k) = 0
+      have : ¬ both (j, k) x0 ∧ ¬ both (j, k) x1 := by
+        simp only [both, matchesOn, j, k, Finset.mem_singleton, forall_eq, x0, x1]
+        decide
+      simp [table, this.1, this.2]
+    have hlt := (hfull j k (by omega)).1
+    omega
+
+end SupportWitnesses
 
 end Cslib.Logic.PL.CoupledFlow

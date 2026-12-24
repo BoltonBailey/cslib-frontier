@@ -12,9 +12,6 @@ public import CslibFrontier.Logics.Propositional.ExtendedFrege
 public import CslibFrontier.Logics.Propositional.Resolution.Pigeonhole
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import Mathlib.Data.Nat.Pairing
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Polynomial-size Extended Frege refutations of the pigeonhole principle
@@ -1249,7 +1246,7 @@ theorem refutableInSize_pigeonhole_succ (n : ℕ) :
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · have hbot : (⊥ : Formula (CookVar 0)) ∈ phpHyps 0 :=
       pigeonFormula_top_mem_phpHyps (n := 0) (i := 0) (by omega)
-    refine ⟨[⊥], EF.IsProof.nil.hyp hbot, List.mem_cons_self, ?_⟩
+    refine (EF.IsProof.nil.hyp hbot).derivableInSize List.mem_cons_self ?_
     simp [cookSizeBound, size_bot]
   · obtain ⟨L, hL, hsz, hv, hP, hH⟩ := cook_descend_pyramid (n := n) (n - 1) (by omega)
     have h1 : n - (n - 1) = 1 := by omega
@@ -1270,7 +1267,7 @@ theorem refutableInSize_pigeonhole_succ (n : ℕ) :
         (List.mem_append_right _ (by simp [Δ, pigeonFormula, pigeonAntecedents]))
         (List.mem_append_right _ (by simp [Δ, holeFormula]))
     obtain ⟨M', hM', hsM', hbotM', -⟩ := ef_cut_on hL hv hΔ hbot_der
-    refine ⟨M' ++ L, hM', hbotM', ?_⟩
+    refine hM'.derivableInSize hbotM' ?_
     rw [proofSize_append, cookSizeBound]
     have hnd : (n - 1) * (150000 * (n + 1) ^ 3) ≤ 150000 * (n + 1) ^ 4 :=
       calc (n - 1) * (150000 * (n + 1) ^ 3)

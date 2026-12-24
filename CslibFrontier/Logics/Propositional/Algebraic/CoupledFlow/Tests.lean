@@ -25,12 +25,17 @@ The tests act under those pins and any previously learned exclusions.
   coordinates of a positive matrix have one common positive denominator.
 * `Survives` excludes rejection of the empty pattern after any finite history.
 * `Joint` requires one positive matrix supporting separate signed solutions
-  for every assignment in its support.
+  for every assignment in its support, with every nonzero pair entry `(i, j)`
+  of each signed solution supported in both `G (i, j)` and `G (a, i)`.
+
+* `onScope` and `Marginals` express marginal projection of pattern-indexed
+  quantities onto larger scopes up to width `d`.
 
 ## Main results
 
 * `row_input`, `pair_input`, `boolean_input`, `pinned_input` and `excluded_input`
   admit the exact-one encoding, Boolean equations, pins and learned products.
+* `Solves.marginals` proves marginal consistency for every column of a solution.
 * `Solves.refine_bit` refines an assignment by a fresh bit in every matrix entry.
 * `Joint.nontrivial` bounds the width on unsatisfiable instances.
 -/
@@ -201,11 +206,14 @@ public inductive Reject (H : I → Finset J) (F : Set (Pattern I d)) (a : Patter
   | positive (failure : ¬ ∃ n G, Gram H F a n G)
   | integer (failure : ¬ ∃ z, Solves H F a 1 z)
 
-/-- All weights are written with one common positive denominator. -/
+/-- All weights are written with one common positive denominator, and every nonzero pair entry
+`(i, j)` of each conditioned signed solution lies in the positive support of `G` (`0 < G (i, j)`)
+and has positive anchor entry `0 < G (a, i)` (hence also `0 < G (a, j)` by `Solves.symm`). -/
 @[expose] public def Joint (H : I → Finset J) (d : ℕ) :=
   ∃ (bad : Set (Pattern I d)), ∃ n G, Gram H bad (empty I d) n G ∧
     (∀ i, 0 < G (i, i) ↔ i ∉ bad) ∧
-    ∀ a, a ∉ bad → ∃ z, Solves H bad a 1 z ∧ ∀ i, z (i, i) ≠ 0 → 0 < G (a, i)
+    ∀ a, a ∉ bad → ∃ z, Solves H bad a 1 z ∧
+      ∀ i j, z (i, j) ≠ 0 → 0 < G (i, j) ∧ 0 < G (a, i)
 
 /-- No finite history of discharging local probes yields rejection of the empty pattern. -/
 @[expose] public def Survives (H : I → Finset J) (d : ℕ) :=
@@ -279,6 +287,52 @@ public theorem Solves.forget (h : Solves H F a n g) {F' : Set (Pattern I d)} (hs
   obtain ⟨U, hu, dep, ok⟩ := l.valid
   exact h ⟨l.lhs, l.rhs, U, hu, dep, fun x hx =>
     ok x ⟨by simp [empty, matchesOn], hx.2.1, fun c hc => hx.2.2 c (hs hc)⟩⟩
+
+open scoped Classical in
+omit [Fintype I] in
+/-- A pattern representing the assignment on `S`. Coordinates outside `S` are ignored. -/
+@[expose] public noncomputable def onScope (S : Finset I) (hs : #S ≤ d) (b : S → Bool) :
+    Pattern I d :=
+  ⟨S, hs, fun i => if h : i ∈ S then b ⟨i, h⟩ else false⟩
+
+open scoped Classical in
+omit [Fintype I] in
+/-- Projection from every larger scope up to the width bound. This also equates
+pattern representatives differing only off their scope. -/
+@[expose] public def Marginals {A : Type} [AddCommMonoid A] (f : Pattern I d → A) :=
+  ∀ (i : Pattern I d) (S : Finset I) (hs : #S ≤ d), i.vars ⊆ S →
+    f i = ∑ b : S → Bool, if matchesOn i (onScope S hs b).bits then f (onScope S hs b) else 0
+
+open scoped Classical in
+omit [Fintype I] in
+private theorem table_marginal (x : I → Bool) (j : Pattern I d) :
+    Marginals (fun i => table x (i, j)) := fun i S hs h => by
+  rw [sum_eq_single (fun u : S => x u)]
+  · have hb : matchesOn (onScope S hs fun u => x u) x :=
+      fun u hu => by simp [onScope, show u ∈ S from hu]
+    have eq : matchesOn i (onScope S hs fun u => x u).bits ↔ matchesOn i x :=
+      forall₂_congr fun u hu => by simp [onScope, h hu]
+    by_cases hm : matchesOn i x <;> simp [eq, table, both, hb, hm]
+  · exact fun c _ hne => by
+      simp [table, both, show ¬ matchesOn (onScope S hs c) x from fun hc =>
+        hne (funext fun u => by simpa [onScope, u.property] using (hc u u.property).symm)]
+  · simp
+
+open scoped Classical in
+/-- Every column of a solution satisfies marginal projection onto any larger scope up to width `d`.
+-/
+public theorem Solves.marginals (h : Solves H F a n g) (j : Pattern I d) :
+    Marginals (fun i => g (i, j)) := fun i S hs hi => by
+  let Fb := univ.filter fun b : S → Bool => matchesOn i (onScope S hs b).bits
+  let D : (Pair I d → ℤ) →+ ℤ :=
+    { toFun m := m (i, j) - ∑ b ∈ Fb, m (onScope S hs b, j)
+      map_zero' := by simp
+      map_add' _ _ := by simp [sum_add_distrib, add_sub_add_comm] }
+  simpa [D, Fb, sum_filter, sub_eq_zero] using h ⟨D, 0, S ∪ j.vars,
+    ((card_union_le _ _).trans (Nat.add_le_add hs j.small)).trans (by omega),
+    fun _ _ eq => congrArg₂ (· - ·) (eq (i, j) (union_subset_union hi Subset.rfl))
+      (sum_congr rfl fun b _ => eq (onScope S hs b, j) Subset.rfl),
+    fun x _ => by simpa [D, Fb, sum_filter, sub_eq_zero] using table_marginal x j i S hs hi⟩
 
 end Cslib.Logic.PL.CoupledFlow
 

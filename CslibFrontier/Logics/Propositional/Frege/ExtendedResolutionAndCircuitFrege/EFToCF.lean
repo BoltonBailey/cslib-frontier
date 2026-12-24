@@ -347,7 +347,7 @@ private theorem length_le_proofSize {W : Type*} (L : List (Frege.Formula W)) :
 theorem EF.RefutableInSize.toCF [DecidableEq V] {φ : CNF V} {s : ℕ}
     (h : EF.RefutableInSize ((φ.relabel (Sum.inl : V → V ⊕ ℕ)).map Clause.toFormula) s) :
     CF.RefutableInSize (φ.map Clause.toFormula) (80 * (s + 1) ^ 2) := by
-  obtain ⟨L, hL, hbot, hs⟩ := h
+  obtain ⟨L, hL, hbot, hs⟩ := EF.derivableInSize_iff_of_infinite.1 h
   set Γ₀ := (φ.relabel (Sum.inl : V → V ⊕ ℕ)).map Clause.toFormula
   set Γ := φ.map Clause.toFormula
   set base : V ⊕ ℕ → Option V := Sum.elim some (fun _ => none)

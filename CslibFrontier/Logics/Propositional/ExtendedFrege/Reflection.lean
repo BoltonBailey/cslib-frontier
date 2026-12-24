@@ -189,15 +189,14 @@ theorem RefutableInSize.of_compact {φ : CNF ℕ} {s : ℕ}
     simp only [List.map_map]
     refine List.map_congr_left fun ⟨v, b⟩ _ => ?_
     cases b <;> rfl
-  obtain ⟨L, hL, hbot, hsize⟩ := h
+  obtain ⟨L, hL, hbot, hsize⟩ := derivableInSize_iff_of_infinite.1 h
   have hL' := hL.mapAtoms huncomp_inj
   have hΓeq : (φ.compact.map Clause.toFormula).map (Proposition.subst (var ∘ uncomp)) =
       φ.map Clause.toFormula := by
     simp only [CNF.compact, CNF.relabel, List.map_map]
     exact List.map_congr_left hmap_clause
   rw [hΓeq] at hL'
-  exact ⟨L.map (Proposition.subst (var ∘ uncomp)), hL',
-    List.mem_map_of_mem hbot, by rwa [Frege.proofSize_map_var]⟩
+  exact hL'.derivableInSize (List.mem_map_of_mem hbot) (by rwa [Frege.proofSize_map_var])
 
 /-- **Concrete-input circuit-trace evaluation in `Frege`**: substituting every wire `w u` occurring
 in `EF.circuitExtLines w p` by its exact concrete Boolean trace constant (`⊤` / `⊥`) yields a
@@ -284,6 +283,9 @@ inductive RFNVar (n m L : ℕ) : Type
   /-- Fresh `EF` extension atoms. -/
   | ext (idx : ℕ)
   deriving DecidableEq
+
+instance {n m L : ℕ} : Infinite (RFNVar n m L) :=
+  Infinite.of_injective RFNVar.ext fun _ _ h => RFNVar.ext.inj h
 
 /-- Canonical injective embedding `RFNVar n m L → ℕ` sending `val i` to `i.val` (matching compact
 CNF variables `0, …, n - 1` directly). -/
@@ -1035,8 +1037,8 @@ theorem refutableInSize_of_derivableInSize_rfnFormula :
       RefutableInSize (φ.map Clause.toFormula)
         (3 * S + C * ((V.size + 1) ^ 2 + (m + 1) ^ 2 * (n + 1) ^ 3)) := by
   obtain ⟨Ccirc, hCcirc⟩ := exists_frege_andList_subst_circuitExtLines
-  refine ⟨Ccirc + rfnClauseConst + 600,
-    fun {n m L S} V φ π hlen hvars hacc ⟨L_rfn, hL_rfn, hm_rfn, hsz_rfn⟩ => ?_⟩
+  refine ⟨Ccirc + rfnClauseConst + 600, fun {n m L S} V φ π hlen hvars hacc hrfn => ?_⟩
+  obtain ⟨L_rfn, hL_rfn, hm_rfn, hsz_rfn⟩ := derivableInSize_iff_of_infinite.1 hrfn
   let σ := rfnTraceSubst V φ π
   let τ : RFNVar n m L → Formula ℕ := fun v => (σ v).subst (var ∘ RFNVar.toNat)
   let Γ := φ.map Clause.toFormula
@@ -1102,7 +1104,7 @@ theorem refutableInSize_of_derivableInSize_rfnFormula :
     (List.mem_append_left _ (hBeq.symm ▸ hmLB))))) List.mem_cons_self
   have hmp3 := hmp2.mp (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (hM'_mem _
     (List.mem_append_left _ hmLC)))) List.mem_cons_self
-  refine ⟨_, hmp3, List.mem_cons_self, ?_⟩
+  refine hmp3.derivableInSize List.mem_cons_self ?_
   have hL₁_sz : proofSize L₁ ≤ 3 * S :=
     (Frege.proofSize_map_var _ _).le.trans (hsz_sub.trans (Nat.mul_le_mul_left 3 hsz_rfn))
   have hszLA : proofSize LA ≤ Ccirc * (V.size + 1) ^ 2 := by
@@ -1198,7 +1200,8 @@ theorem derivableInSize_conFormula_of_rfnFormula :
       DerivableInSize ([] : List (Formula (RFNVar n 0 L))) (rfnFormula V) S →
       DerivableInSize ([] : List (Formula (RFNVar n 0 L))) (conFormula V)
         (S + C * (V.size + 1)) := by
-  refine ⟨20 * tautBound 2 15 + 400, fun {n L S} V ⟨L_rfn, hL_rfn, hm_rfn, hsz_rfn⟩ => ?_⟩
+  refine ⟨20 * tautBound 2 15 + 400, fun {n L S} V hrfn => ?_⟩
+  obtain ⟨L_rfn, hL_rfn, hm_rfn, hsz_rfn⟩ := derivableInSize_iff_of_infinite.1 hrfn
   have hvars_eq : (conFormula V).atoms = (rfnFormula V).atoms := by
     simp [conFormula, rfnFormula, cnfSatFormula, andList, Proposition.atoms]
   have hL_con : IsProof ([] : List (Formula (RFNVar n 0 L))) (conFormula V) L_rfn := by
@@ -1219,7 +1222,8 @@ theorem derivableInSize_conFormula_of_rfnFormula :
   have hszM' : proofSize M ≤ tautBound 2 15 * (12 * V.size + 4) := hszM
   obtain ⟨M', hM', -, hM'_sz, hM'_mem⟩ :=
     EF.IsProof.cut_frege (Δ := []) (by simpa using hM) hL_con (by simp)
-  refine ⟨_, hM'.mp (List.mem_append_right _ hm_rfn) (hM'_mem _ hmM'), List.mem_cons_self, ?_⟩
+  refine (hM'.mp (List.mem_append_right _ hm_rfn) (hM'_mem _ hmM')).derivableInSize
+    List.mem_cons_self ?_
   have hcon_sz : (conFormula V).size ≤ 12 * V.size + 7 := by
     change (imp A (imp B ⊥)).size ≤ 12 * V.size + 7
     simp only [Proposition.size, B]; omega

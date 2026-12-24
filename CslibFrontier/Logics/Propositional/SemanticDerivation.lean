@@ -424,13 +424,15 @@ namespace SemanticDerivation
 /-- The **communication complexity** `CC(D)` of a set of assignments to `X ⊕ (Y ⊕ Z)`
 [Krajíček, Definition 4.3][Krajicek1997]: the largest number of bits that Alice, holding
 `(u, q)`, and Bob, holding `(v, r)`, need in the worst case to decide whether `(u, q, r) ∈ D`
-(task 1), to decide whether `(v, q, r) ∈ D` (task 2), and to find `i` with `u i ≠ v i` when exactly
-one of them lies in `D` (task 3). -/
+(task 1), to decide whether `(v, q, r) ∈ D` (task 2), and to find `i` with `u i ≠ v i` (answer
+`some i`) when exactly one of them lies in `D`, with `none` allowed when the promise fails
+(task 3). -/
 noncomputable def commComplexity (D : Set (X ⊕ (Y ⊕ Z) → Bool)) : ℕ∞ :=
   max (max (Protocol.ecomplexity (Decides (MemLeft D)) Set.univ Set.univ)
     (Protocol.ecomplexity (Decides (MemRight D)) Set.univ Set.univ))
     (Protocol.ecomplexity (fun (a : (X → Bool) × (Y → Bool)) (b : (X → Bool) × (Z → Bool))
-        (i : X) => ¬ (MemLeft D a b ↔ MemRight D a b) → a.1 i ≠ b.1 i) Set.univ Set.univ)
+        (o : Option X) => ¬ (MemLeft D a b ↔ MemRight D a b) → ∃ i ∈ o, a.1 i ≠ b.1 i)
+      Set.univ Set.univ)
 
 /-- The **monotone communication complexity** `MCC_U(D)` of a set of assignments
 [Krajíček, Definition 4.3][Krajicek1997]: the larger of `CC(D)` and the number of bits needed,
@@ -472,9 +474,9 @@ theorem IsSemanticRefutation.exists_circuit_of_commComplexity_le {n : ℕ}
       ((ecomplexity_memRight_le_commComplexity _).trans (hcc j)))
     fun j S _ hSD => by
       obtain ⟨p, hp, hd⟩ := Protocol.ecomplexity_le_iff.1 ((le_max_right _ _).trans (hcc j) :)
-      refine (Protocol.ecomplexity_le_depth (p := p.map some) ?_).trans (by simpa using hd)
+      refine (Protocol.ecomplexity_le_depth (p := p) ?_).trans (by exact_mod_cast hd)
       intro a _ b _ h₁ h₂
-      refine ⟨p.run a b, by simp, hp a trivial b trivial fun h => ?_⟩
+      refine hp a trivial b trivial fun h => ?_
       rw [MemLeft, MemRight, ← hSD, mem_leftCylinder, mem_leftCylinder] at h
       exact h₂ (h.1 h₁)
 

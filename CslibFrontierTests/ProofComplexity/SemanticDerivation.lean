@@ -110,7 +110,8 @@ private theorem commComplexity_lines_le (j : Fin 3) : commComplexity (lines j) �
   refine max_le (max_le ?_ ?_) ?_
   · exact Protocol.ecomplexity_le_iff.2 ⟨aliceProto j, aliceProto_solves j, depth_aliceProto_le j⟩
   · exact Protocol.ecomplexity_le_iff.2 ⟨bobProto j, bobProto_solves j, depth_bobProto_le j⟩
-  · refine Protocol.ecomplexity_le_iff.2 ⟨.output 0, fun a _ b _ h => ?_, by simp⟩
+  · refine Protocol.ecomplexity_le_iff.2 ⟨.output (some 0), fun a _ b _ h => ?_, by simp⟩
+    refine ⟨0, rfl, ?_⟩
     fin_cases j <;> cases ha : a.1 0 <;> cases hb : b.1 0 <;>
       simp_all [MemLeft, MemRight, lines, leftCylinder, rightCylinder, SA, SB]
 
@@ -175,5 +176,50 @@ example :
     exact this
   · exact Set.empty_ne_univ h
   · exact absurd h₁ (Fin.not_lt_zero _)
+
+/-- Boundary witness (`n = 0`): on `Fin 0`, `commComplexity ∅ = 0` and
+`monotoneCommComplexity ∅ = 0`, and `exists_circuit_of_commComplexity_le` applies non-vacuously
+at `t = 0`. -/
+example :
+    commComplexity (∅ : Set (Fin 0 ⊕ (Empty ⊕ Empty) → Bool)) = 0 ∧
+    monotoneCommComplexity (∅ : Set (Fin 0 ⊕ (Empty ⊕ Empty) → Bool)) = 0 ∧
+    ∃ C : Circuit Boolean.signature 0 1, C.size ≤ 4 ∧
+      (∀ u q, (u, q) ∈ Models ({∅} : Set (Set (Fin 0 ⊕ Empty → Bool))) →
+        C.eval Boolean.interpretation u 0 = true) ∧
+      ∀ v r, (v, r) ∈ Models (∅ : Set (Set (Fin 0 ⊕ Empty → Bool))) →
+        C.eval Boolean.interpretation v 0 = false := by
+  have hcc0 : commComplexity (∅ : Set (Fin 0 ⊕ (Empty ⊕ Empty) → Bool)) = 0 := by
+    refine le_antisymm ?_ zero_le
+    refine max_le (max_le ?_ ?_) ?_
+    · exact Protocol.ecomplexity_le_iff.2 ⟨.output false, fun _ _ _ _ => by simp [Decides, MemLeft],
+        by simp⟩
+    · exact Protocol.ecomplexity_le_iff.2 ⟨.output false,
+        fun _ _ _ _ => by simp [Decides, MemRight], by simp⟩
+    · exact Protocol.ecomplexity_le_iff.2 ⟨.output none,
+        fun _ _ _ _ h => absurd (by simp [MemLeft, MemRight]) h, by simp⟩
+  have hmcc0 : monotoneCommComplexity (∅ : Set (Fin 0 ⊕ (Empty ⊕ Empty) → Bool)) = 0 := by
+    refine le_antisymm (max_le hcc0.le ?_) zero_le
+    exact Protocol.ecomplexity_le_iff.2 ⟨.output none, fun _ _ _ _ h₁ => by simp [MemLeft] at h₁,
+      by simp⟩
+  have hD : IsSemanticRefutation (initSets ({∅} : Set (Set (Fin 0 ⊕ Empty → Bool)))
+      (∅ : Set (Set (Fin 0 ⊕ Empty → Bool)))) (fun _ : Fin 1 => ∅) :=
+    ⟨fun _ => Or.inl (Or.inl ⟨∅, rfl, rfl⟩), 0, rfl⟩
+  obtain ⟨C, hC, hU, hV⟩ := hD.exists_circuit_of_commComplexity_le (t := 0) fun _ => hcc0.le
+  exact ⟨hcc0, hmcc0, C, hC.trans (by norm_num), hU, hV⟩
+
+/-- Negative witness: a non-constant line (`lines 0`, depending on `u₀`) has strictly positive
+communication complexity (`0 < commComplexity (lines 0)`). -/
+example : 0 < commComplexity (lines 0) := by
+  by_contra h
+  have hle : commComplexity (lines 0) ≤ (0 : ℕ) := by simpa using not_lt.1 h
+  have hL0 : Protocol.ecomplexity (Decides (MemLeft (lines 0))) Set.univ Set.univ ≤ (0 : ℕ) :=
+    ((le_max_left _ _).trans (le_max_left _ _)).trans hle
+  obtain ⟨p, hp, hd⟩ := Protocol.ecomplexity_le_iff.1 hL0
+  cases p with
+  | output b =>
+    have ht := hp (fun _ => true, fun _ => false) trivial (fun _ => false, fun _ => false) trivial
+    have hf := hp (fun _ => false, fun _ => false) trivial (fun _ => false, fun _ => false) trivial
+    cases b <;> simp [Decides, MemLeft, lines, leftCylinder, SA] at ht hf
+  | alice _ _ _ | bob _ _ _ => simp at hd
 
 end CslibFrontierTests.SemanticDerivation

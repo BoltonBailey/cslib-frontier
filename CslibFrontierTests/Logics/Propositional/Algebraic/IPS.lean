@@ -9,19 +9,10 @@ module
 
 import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuitOps
 import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
-import CslibFrontier.Logics.Propositional.Algebraic.IPS
 import CslibFrontier.Logics.Propositional.Algebraic.IPS.ConstantDepthHierarchy
 import CslibFrontier.Logics.Propositional.Algebraic.IPS.ExtendedFrege
-import CslibFrontier.Logics.Propositional.Algebraic.IPS.FunctionalMethod
-import CslibFrontier.Logics.Propositional.Algebraic.IPS.PolynomialCalculus
 import CslibFrontier.Logics.Propositional.Algebraic.IPS.Syzygy
-import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.Rat.Defs
-import Mathlib.Data.Rat.Init
-import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic -- shake: keep
-import Mathlib.Tactic.Ring
 
 /-! # Tests for the Ideal Proof System (IPS), simulations, and syzygies -/
 
@@ -208,7 +199,7 @@ private theorem ef_refutation_unitUnsat :
     h4.mp (ψ := hpos) (by simp) (by simp [dneLine, hpos, Proposition.neg])
   have h6 : EF.IsProof Γ ⊥ [⊥, v0, dneLine, extLine, hneg, hpos] :=
     h5.mp (ψ := v0) (by simp) (by simp [hneg])
-  exact ⟨Frege.proofSize _, _, h6, List.mem_cons_self, le_rfl⟩
+  exact ⟨Frege.proofSize _, h6.derivableInSize List.mem_cons_self le_rfl⟩
 
 example :
     (∃ s, IPS.RefutableInLinearSize (unitUnsatCNF.toBoolPolys ℤ ++ boolAxioms (Fin 2) ℤ) s) ∧
@@ -284,7 +275,131 @@ example :
     ∃ s, IPS.RefutableInLinearSize
       (dupUnsatCNF.toBoolPolys (ZMod 2) ++ boolAxioms (Fin 1) (ZMod 2)) s := by
   obtain ⟨L, hL, hbot⟩ := frege_refutation_dupUnsat
-  exact ⟨_, CNF.ips_refutableInLinearSize_of_ef ⟨L, hL.toEF ⊥, hbot, le_rfl⟩⟩
+  exact ⟨_, CNF.ips_refutableInLinearSize_of_ef ((hL.toEF ⊥).derivableInSize hbot le_rfl)⟩
+
+/-! ### 2b. Full-support `Fin 1` CNF with consumed `Fin 1 ⊕ ℕ` extension, `CNF ℕ`, and boundaries -/
+
+private def fullUnsatCNF1 : CNF (Fin 1) := [[(0, true)], [(0, false)]]
+
+private theorem ef_refutation_fullUnsat1_consumed_ext :
+    ∃ s, EF.RefutableInSize (fullUnsatCNF1.map Clause.toFormula) s := by
+  let Γ := (fullUnsatCNF1.map Clause.toFormula).map
+    (Proposition.subst (var ∘ (Sum.inl : Fin 1 → Fin 1 ⊕ ℕ)))
+  let v0 : Frege.Formula (Fin 1 ⊕ ℕ) := var (Sum.inl 0)
+  let e0 : Frege.Formula (Fin 1 ⊕ ℕ) := var (Sum.inr 0)
+  let hpos : Frege.Formula (Fin 1 ⊕ ℕ) := imp (Proposition.neg v0) ⊥
+  let hneg : Frege.Formula (Fin 1 ⊕ ℕ) := imp v0 ⊥
+  let extLine : Frege.Formula (Fin 1 ⊕ ℕ) := Frege.Formula.iff e0 v0
+  have hΓ : Γ = [hpos, hneg] := rfl
+  have h1 : EF.IsProof Γ ⊥ [hpos] := EF.IsProof.nil.hyp (by simp [hΓ])
+  have h2 : EF.IsProof Γ ⊥ [hneg, hpos] := h1.hyp (by simp [hΓ])
+  have h3 : EF.IsProof Γ ⊥ [extLine, hneg, hpos] :=
+    h2.ext (v := Sum.inr 0) (ψ := v0) (by simp [v0, Proposition.atoms])
+      (by
+        intro γ hγ
+        rw [hΓ] at hγ
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hγ
+        rcases hγ with rfl | rfl <;> simp [hpos, hneg, v0, Proposition.atoms])
+      (by simp [Proposition.atoms])
+      (by
+        intro χ hχ
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hχ
+        rcases hχ with rfl | rfl <;> simp [hneg, hpos, v0, Proposition.atoms])
+  have h4 := h3.ax (Frege.IsAxiom.dne v0)
+  have h5 := h4.mp (ψ := hpos) (χ := v0) (by simp) (by simp [hpos, Proposition.neg])
+  have h6 := h5.ax (Frege.IsAxiom.andElimR (imp e0 v0) (imp v0 e0))
+  have h7 := h6.mp (ψ := extLine) (χ := imp v0 e0) (by simp) (by simp [extLine, Frege.Formula.iff])
+  have h8 := h7.mp (ψ := v0) (χ := e0) (by simp) (by simp)
+  have h9 := h8.ax (Frege.IsAxiom.andElimL (imp e0 v0) (imp v0 e0))
+  have h10 := h9.mp (ψ := extLine) (χ := imp e0 v0) (by simp) (by simp [extLine, Frege.Formula.iff])
+  have h11 := h10.ax (Frege.IsAxiom.k hneg e0)
+  have h12 := h11.mp (ψ := hneg) (χ := imp e0 hneg) (by simp) (by simp)
+  have h13 := h12.ax (Frege.IsAxiom.s e0 v0 ⊥)
+  have h14 := h13.mp (ψ := imp e0 hneg) (χ := imp (imp e0 v0) (imp e0 ⊥))
+    (by simp) (by simp [hneg])
+  have h15 := h14.mp (ψ := imp e0 v0) (χ := imp e0 ⊥) (by simp) (by simp)
+  have h16 := h15.mp (ψ := e0) (χ := ⊥) (by simp) (by simp)
+  exact ⟨_, _, h16, List.mem_cons_self, le_rfl⟩
+
+private def emptyUnsatCNF : CNF Empty := [[]]
+private def natUnsatCNF : CNF ℕ := [[(0, true)], [(0, false)]]
+private def satCNF1 : CNF (Fin 1) := [[(0, true)]]
+
+/-- Positive regression witness: full-support `fullUnsatCNF1 : CNF (Fin 1)` compiles an `EF`
+refutation in `Fin 1 ⊕ ℕ` whose `ext` line is consumed by `mp` into `IPS_LIN` over
+`boolAxioms (Fin 1)` (with no extension-atom leakage), eliminates explicit `V ⊕ E` relabelings via
+`CNF.ef_refutableInSize_of_relabel_inl` and
+`IPS.exists_isLinearRefutation_of_refutableInSize_of_nodup`, and handles `Empty` and `CNF ℕ` via
+`IPS.exists_isLinearRefutation_of_refutableInSize`. -/
+example :
+    (∃ s, IPS.RefutableInLinearSize (fullUnsatCNF1.toBoolPolys ℤ ++ boolAxioms (Fin 1) ℤ) s) ∧
+    (∃ s, IPS.RefutableInLinearSize
+      (fullUnsatCNF1.toBoolPolys (ZMod 2) ++ boolAxioms (Fin 1) (ZMod 2)) s) ∧
+    (∃ s, IPS.RefutableInLinearSize (emptyUnsatCNF.toBoolPolys ℤ ++ boolAxioms Empty ℤ) s) ∧
+    (∃ s, IPS.RefutableInLinearSize
+      (natUnsatCNF.toBoolPolys ℤ ++ natUnsatCNF.vars.map boolAxiom) s) := by
+  obtain ⟨s, hs⟩ := ef_refutation_fullUnsat1_consumed_ext
+  have hnd : ∀ c ∈ fullUnsatCNF1, c.Nodup := by
+    intro c hc
+    simp only [fullUnsatCNF1, List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl | rfl <;> simp
+  have hEmp : EF.RefutableInSize (emptyUnsatCNF.map Clause.toFormula) 1 :=
+    (EF.IsProof.nil.hyp (by simp [emptyUnsatCNF, Clause.toFormula,
+      Frege.Formula.imps])).derivableInSize
+      List.mem_cons_self (by simp [Frege.proofSize_cons, Proposition.size, Bot.bot])
+  have hNat : EF.RefutableInSize (natUnsatCNF.map Clause.toFormula)
+      (Frege.proofSize [⊥, var 0, imp (Proposition.neg (Proposition.neg (var 0))) (var 0),
+        imp (var 0) ⊥, imp (Proposition.neg (var 0)) ⊥]) := by
+    let Γ := natUnsatCNF.map Clause.toFormula
+    have p1 : Frege.IsProof Γ [imp (Proposition.neg (var 0)) ⊥] :=
+      Frege.IsProof.nil.hyp (List.mem_map.2 ⟨[(0, true)], by simp [natUnsatCNF], rfl⟩)
+    have p2 : Frege.IsProof Γ [imp (var 0) ⊥, imp (Proposition.neg (var 0)) ⊥] :=
+      p1.hyp (List.mem_map.2 ⟨[(0, false)], by simp [natUnsatCNF], rfl⟩)
+    have p3 := p2.ax (Frege.IsAxiom.dne (var 0))
+    have p4 := p3.mp (φ := imp (Proposition.neg (var 0)) ⊥) (ψ := var 0)
+      (by simp) (by simp [Proposition.neg])
+    have p5 := p4.mp (φ := var 0) (ψ := ⊥) (by simp) (by simp)
+    exact (p5.toEF ⊥).derivableInSize List.mem_cons_self le_rfl
+  have hRel : EF.RefutableInSize
+      ((fullUnsatCNF1.relabel (Sum.inl : Fin 1 → Fin 1 ⊕ Unit)).map Clause.toFormula) s := by
+    obtain ⟨L, hL, hbot, hsz⟩ := hs
+    have hmap : ((fullUnsatCNF1.relabel (Sum.inl : Fin 1 → Fin 1 ⊕ Unit)).map Clause.toFormula).map
+        (Proposition.subst (var ∘ (Sum.inl : Fin 1 ⊕ Unit → (Fin 1 ⊕ Unit) ⊕ ℕ))) =
+      ((fullUnsatCNF1.map Clause.toFormula).map
+        (Proposition.subst (var ∘ (Sum.inl : Fin 1 → Fin 1 ⊕ ℕ)))).map
+        (Proposition.subst (var ∘ Sum.map (Sum.inl : Fin 1 → Fin 1 ⊕ Unit) id)) := by
+      simp only [CNF.relabel, List.map_map]
+      refine List.map_congr_left fun c _ => ?_
+      simp only [Function.comp_apply, Clause.toFormula_relabel_of_injective Sum.inl_injective,
+        Frege.subst_subst]
+      rfl
+    refine ⟨L.map (Proposition.subst (var ∘ Sum.map Sum.inl id)), ?_,
+      List.mem_map_of_mem hbot, (Frege.proofSize_map_var _ L).trans_le hsz⟩
+    rw [hmap]
+    exact hL.mapAtoms (Sum.inl_injective.sumMap Function.injective_id)
+  exact ⟨⟨_, IPS.exists_isLinearRefutation_of_refutableInSize_of_nodup hnd
+      (fun c hc => List.mem_append_left _ (List.mem_map.2 ⟨c, hc, rfl⟩))
+      (fun u _ => List.mem_append_right _ (boolAxiom_mem_boolAxioms (R := ℤ) u))
+      (CNF.ef_refutableInSize_of_relabel_inl hRel)⟩,
+    ⟨_, CNF.ips_refutableInLinearSize_of_ef hs⟩,
+    ⟨_, CNF.ips_refutableInLinearSize_of_ef_of_nodup (by simp [emptyUnsatCNF]) hEmp⟩,
+    ⟨_, IPS.exists_isLinearRefutation_of_refutableInSize
+      (fun c hc => List.mem_append_left _ (List.mem_map.2 ⟨c, hc, rfl⟩))
+      (fun u hu => List.mem_append_right _ (List.mem_map.2 ⟨u, hu, rfl⟩)) hNat⟩⟩
+
+/-- Negative regression witness: ambient `EF.IsProof` on `Fin 1` cannot fire `ext` on
+`fullUnsatCNF1`, and a satisfiable `Fin 1` CNF has no `EF` or `IPS_LIN` refutation. -/
+example :
+    (∀ v : Fin 1, ¬ ∀ γ ∈ fullUnsatCNF1.map Clause.toFormula, v ∉ γ.atoms) ∧
+    (¬ ∃ s, EF.RefutableInSize (satCNF1.map Clause.toFormula) s) ∧
+    (¬ ∃ s, IPS.RefutableInLinearSize (satCNF1.toBoolPolys ℤ ++ boolAxioms (Fin 1) ℤ) s) := by
+  refine ⟨fun v hv => ?_, fun ⟨s, hs⟩ => ?_, fun ⟨s, hs⟩ => ?_⟩
+  · fin_cases v
+    exact hv (Clause.toFormula [(0, false)])
+      (List.mem_map.2 ⟨[(0, false)], by simp [fullUnsatCNF1], rfl⟩)
+      (by simp [Clause.toFormula, Frege.Formula.imps, Literal.negFormula, Proposition.atoms])
+  · exact CNF.not_satisfiable_of_ef hs ⟨fun _ => true, by decide⟩
+  · exact CNF.not_satisfiable_of_ips hs.refutableInSize ⟨fun _ => true, by decide⟩
 
 /-! ### 3. Concrete proposition arithmetization and duplicate-clause witnesses -/
 

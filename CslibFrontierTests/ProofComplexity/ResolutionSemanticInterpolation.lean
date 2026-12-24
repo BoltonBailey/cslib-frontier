@@ -17,7 +17,8 @@ import CslibFrontier.Logics.Propositional.Resolution.SemanticDerivation
   for `t = ⌈log₂ n⌉ + 2`.
 * On a seven-line refutation with two shared variables, this gives at most `57472` gates, while the
   direct construction `CNF.IsProof.exists_interpolant` gives at most `28`.
-* Without shared variables every set has `CC = ⊤`, so the clause bound needs `n > 0`.
+* Without shared variables (`n = 0`), task 3 is vacuously solved by `.output none` at depth `0`,
+  so the clause bound `monotoneCommComplexity ≤ ⌈log₂ n⌉ + 2` holds even at `n = 0`.
 -/
 
 namespace CslibFrontierTests.ResolutionSemanticInterpolation
@@ -47,12 +48,12 @@ private theorem isSemanticRefutation_clauseSets (h : (A.appendShared B).IsProof 
   · exact Or.inr ⟨_, ⟨d, hd, rfl⟩, Set.ext fun _ => by simp [rightCylinder]⟩
 
 omit [DecidableEq Y] [DecidableEq Z] in
-private theorem monotoneCommComplexity_clause_le [NeZero n] (c : Clause (Fin n ⊕ (Y ⊕ Z))) :
+private theorem monotoneCommComplexity_clause_le (c : Clause (Fin n ⊕ (Y ⊕ Z))) :
     monotoneCommComplexity {σ | c.eval σ = true} ≤ (Nat.clog 2 n + 2 : ℕ) := by
   simpa only [Fintype.card_fin] using c.monotoneCommComplexity_setOf_eval_le
 
 /-- **Theorem 6.1, first proof**, through Theorem 5.1. -/
-private theorem exists_interpolant_semantic [NeZero n] (h : (A.appendShared B).IsProof ls)
+private theorem exists_interpolant_semantic (h : (A.appendShared B).IsProof ls)
     (hnil : [] ∈ ls) :
     ∃ C : Circuit Boolean.signature n 1,
       C.size ≤ (ls.length * 2 ^ (2 * (Nat.clog 2 n + 2)) + 1) * 2 ^ (2 * (Nat.clog 2 n + 2) + 1) ∧
@@ -67,7 +68,7 @@ private theorem exists_interpolant_semantic [NeZero n] (h : (A.appendShared B).I
 
 /-- **Theorem 6.1, first proof**, the monotone case for shared variables occurring only positively
 in `A`. -/
-private theorem exists_monotone_interpolant_semantic [NeZero n]
+private theorem exists_monotone_interpolant_semantic
     (h : (A.appendShared B).IsProof ls) (hnil : [] ∈ ls)
     (hpos : ∀ d ∈ A, ∀ i b, (.inl i, b) ∈ d → b = true) :
     ∃ C : Circuit Monotone.signature n 1,
@@ -149,9 +150,13 @@ example : (∃ C : Circuit Boolean.signature 2 1, C.size ≤ 57472 ∧
   obtain ⟨C, hsize, hC⟩ := exists_interpolant_semantic isProof_refutation (by decide)
   exact ⟨⟨C, hsize.trans (by decide), hC⟩, isProof_refutation.exists_interpolant (by decide)⟩
 
-/-- With no shared variable, task 3 has no possible answer, so no set has finite `CC`. -/
-example (D : Set (Empty ⊕ (Unit ⊕ Unit) → Bool)) : commComplexity D = ⊤ := by
-  refine top_le_iff.1 (le_trans (Protocol.le_ecomplexity_iff.2 fun p _ => ?_) (le_max_right _ _))
-  exact (p.run (Empty.elim, fun _ => false) (Empty.elim, fun _ => false)).elim
+/-- With no shared variable (`X = Empty`), task 3 is vacuously solved by `.output none` at depth
+`0`, so every clause satisfies the `n = 0` bound `commComplexity ≤ monotoneCommComplexity ≤ 2`. -/
+example (c : Clause (Empty ⊕ (Unit ⊕ Unit))) :
+    commComplexity {σ | c.eval σ = true} ≤ 2 ∧
+    monotoneCommComplexity {σ | c.eval σ = true} ≤ 2 := by
+  have hm : monotoneCommComplexity {σ | c.eval σ = true} ≤ 2 := by
+    simpa using c.monotoneCommComplexity_setOf_eval_le
+  exact ⟨(commComplexity_le_monotoneCommComplexity _).trans hm, hm⟩
 
 end CslibFrontierTests.ResolutionSemanticInterpolation

@@ -14,15 +14,28 @@ import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Tactic.RealLog
 
 /-!
-# The sparsification lemma
+# Combinatorial sparsification covers
 
-The sparsification lemma of Impagliazzo, Paturi and Zane [ImpagliazzoPaturiZane2001]: for every
-width `k` and every `ε > 0` there is a constant `c` such that every formula in conjunctive normal
-form of width `k` over `N` variables is the disjunction of at most `2 ^ (ε N)` formulas of width
-`k` in which every variable occurs in at most `c` clauses, each accepting only inputs the original
-accepts.
+The combinatorial (existential) step of the sparsification lemma (after
+[ImpagliazzoPaturiZane2001]; [CalabroImpagliazzoPaturi2006]): for every width `k` and every `ε > 0`
+there is a constant `c` such that every formula in conjunctive normal form of width `k` over `N`
+variables has a family of at most `2 ^ (ε N)` width-`k` formulas in each of which every variable
+occurs in at most `c` clauses, each accepting only inputs the original accepts and together covering
+all satisfying assignments of the original.
 
-The proof follows Calabro, Impagliazzo and Paturi [CalabroImpagliazzoPaturi2006]. While some set
+**Scope note:** This module proves only the existential combinatorial cover, not the full
+algorithmic sparsification lemma of [ImpagliazzoPaturiZane2001]: it does not assert the
+`poly(N) * 2 ^ (ε N)` generation-time bound, does not state an explicit closed-form `c(k, ε)` bound,
+and drops the `Refines ψ φ` subclause property (which is proved in
+`Cslib.Logic.PL.ClauseSet.Sparsification.exists_leaves` in
+`CslibFrontier/Logics/Propositional/ClauseSet/Sparsification/Bounds.lean`).
+For the algorithmic machine-level consequence, see
+`CslibFrontier.Computability.Complexity.FineGrained.Sparsification`, which proves the native
+multi-tape Turing machine depth-first-search decider transfer
+`Cslib.Complexity.exists_decidableInExpTime_numVars_of_length` rather than a standalone
+`Fs`-emitting transducer.
+
+The proof follows [CalabroImpagliazzoPaturi2006]. While some set
 `H` of `h ≥ 1` literals is contained in at least `θ (c - h)` clauses of size `c > h`, branch on
 whether `H` is satisfied: either add the clause `H`, or add every *petal* `C \ H`; choose `c`
 smallest and then `h` largest, and remove clauses that strictly contain others. The clauses a step
@@ -37,8 +50,10 @@ of their clauses.
 
 * `Cslib.Logic.PL.ClauseSet.Sparsification.exists_sum_choose_le`: the leaf count is below
   `2 ^ (ε N)` for a suitable parameter.
-* `Cslib.Logic.PL.ClauseSet.sparsification`: the lemma for clause sets.
-* `Cslib.Logic.PL.CNF.sparsification`: the lemma for formulas in conjunctive normal form.
+* `Cslib.Logic.PL.ClauseSet.exists_sparse_cover`: combinatorial sparse-cover existence for clause
+  sets.
+* `Cslib.Logic.PL.CNF.exists_sparse_cover`: combinatorial sparse-cover existence for formulas in
+  conjunctive normal form.
 
 ## References
 
@@ -115,13 +130,17 @@ theorem ClauseSet.Sparsification.exists_sum_choose_le {k : ℕ} (hk : 1 ≤ k) {
     _ ≤ (2 : ℝ) ^ (ε / 2 * N) * (2 : ℝ) ^ (ε / 2 * N) := by gcongr
     _ = 2 ^ (ε * N) := by real_log
 
-/-- **The sparsification lemma** [Impagliazzo, Paturi and Zane][ImpagliazzoPaturiZane2001], **for
-clause sets.** For every width `k` and every `ε > 0` there is a constant `c` such that every clause
-set `φ` over `N` variables whose clauses have at most `k` literals has a family `Ψ` of at most
-`2 ^ (ε N)` clause sets whose clauses have at most `k` literals, in each of which every variable
-occurs in at most `c` clauses, each having only solutions of `φ`, and whose solutions together
-cover those of `φ`. -/
-theorem ClauseSet.sparsification (k : ℕ) {ε : ℝ} (hε : 0 < ε) :
+/-- **Combinatorial (existential) step of the sparsification lemma for clause sets** (after
+[ImpagliazzoPaturiZane2001]; [CalabroImpagliazzoPaturi2006]). For every width `k` and every `ε > 0`
+there is a constant `c` such that every clause set `φ` over `N` variables whose clauses have at
+most `k` literals has a family `Ψ` of at most `2 ^ (ε N)` clause sets whose clauses have at most
+`k` literals, in each of which every variable occurs in at most `c` clauses, each having only
+solutions of `φ`, and whose solutions together cover those of `φ`. This existential step does not
+assert the `poly(N) * 2 ^ (ε N)` generation time, an explicit `c(k, ε)` formula, or the `Refines`
+subclause property (available in `ClauseSet.Sparsification.exists_leaves`); see
+`CslibFrontier.Computability.Complexity.FineGrained.Sparsification` for the native-TM DFS
+decider-transfer `Cslib.Complexity.exists_decidableInExpTime_numVars_of_length`. -/
+theorem ClauseSet.exists_sparse_cover (k : ℕ) {ε : ℝ} (hε : 0 < ε) :
     ∃ c : ℕ, ∀ (V : Type u) [Fintype V] [DecidableEq V] (φ : ClauseSet V),
       (∀ C ∈ φ, C.card ≤ k) →
       ∃ Ψ : Finset (ClauseSet V), (Ψ.card : ℝ) ≤ 2 ^ (ε * Fintype.card V) ∧
@@ -146,19 +165,23 @@ theorem ClauseSet.sparsification (k : ℕ) {ε : ℝ} (hε : 0 < ε) :
   · obtain ⟨ψ, hψ, hψx⟩ := hcover x (mem_solutions.mp hx)
     exact mem_biUnion.mpr ⟨ψ, hψ, mem_solutions.mpr hψx⟩
 
-/-- **The sparsification lemma** [Impagliazzo, Paturi and Zane][ImpagliazzoPaturiZane2001]. For
-every width `k` and every `ε > 0` there is a constant `c` such that every formula `φ` in
-conjunctive normal form over `N` variables whose clauses have at most `k` literals is the
-disjunction of at most `2 ^ (ε N)` such formulas, in each of which every variable occurs in at most
-`c` clauses: each of them accepts only inputs that `φ` accepts, and every input that `φ` accepts is
-accepted by one of them. -/
-theorem CNF.sparsification (k : ℕ) {ε : ℝ} (hε : 0 < ε) :
+/-- **Combinatorial (existential) step of the sparsification lemma for CNFs** (after
+[ImpagliazzoPaturiZane2001]; [CalabroImpagliazzoPaturi2006]). For every width `k` and every `ε > 0`
+there is a constant `c` such that every formula `φ` in conjunctive normal form over `N` variables
+whose clauses have at most `k` literals has a list `Fs` of at most `2 ^ (ε N)` width-`k` formulas,
+in each of which every variable occurs in at most `c` clauses, each accepting only inputs that `φ`
+accepts, and such that every input that `φ` accepts is accepted by some member of `Fs`. This
+existential step does not assert `poly(N) * 2 ^ (ε N)` generation time, an explicit `c(k, ε)`
+bound, or the `Refines` subclause property (available in `ClauseSet.Sparsification.exists_leaves`);
+see `CslibFrontier.Computability.Complexity.FineGrained.Sparsification` for the native-TM DFS
+decider-transfer `Cslib.Complexity.exists_decidableInExpTime_numVars_of_length`. -/
+theorem CNF.exists_sparse_cover (k : ℕ) {ε : ℝ} (hε : 0 < ε) :
     ∃ c : ℕ, ∀ (V : Type u) [Fintype V] [DecidableEq V] (φ : CNF V), (∀ cl ∈ φ, cl.length ≤ k) →
       ∃ Fs : List (CNF V), (Fs.length : ℝ) ≤ 2 ^ (ε * Fintype.card V) ∧
         (∀ F ∈ Fs, (∀ cl ∈ F, cl.length ≤ k) ∧ (∀ v, F.occurrences v ≤ c) ∧
           ∀ x, F.eval x = true → φ.eval x = true) ∧
         ∀ x, φ.eval x = true → ∃ F ∈ Fs, F.eval x = true := by
-  obtain ⟨c, hc⟩ := ClauseSet.sparsification k hε
+  obtain ⟨c, hc⟩ := ClauseSet.exists_sparse_cover k hε
   refine ⟨c, fun V _ _ φ hφ => ?_⟩
   obtain ⟨Ψ, hcard, hleaves, hcover⟩ := hc V φ.toClauseSet fun C hC =>
     let ⟨cl, hcl, hle⟩ := CNF.exists_card_le_of_mem_toClauseSet hC
@@ -174,5 +197,32 @@ theorem CNF.sparsification (k : ℕ) {ε : ℝ} (hε : 0 < ε) :
       (hcover (ClauseSet.mem_solutions.mpr ((CNF.sat_toClauseSet_iff φ x).mpr hx)))
     exact ⟨ψ.toCNF, List.mem_map.mpr ⟨ψ, Finset.mem_toList.mpr hψ, rfl⟩,
       (ClauseSet.eval_toCNF_eq_true_iff ψ x).mpr (ClauseSet.mem_solutions.mp hψx)⟩
+
+/-- Boundary check: `CNF.exists_sparse_cover` applies non-vacuously at width `k = 0` (on an
+unsatisfiable empty-clause CNF, forcing every leaf in the cover to be unsatisfiable) and at
+width `k = 2` (on a nonempty satisfiable `2`-CNF, forcing the cover to contain a satisfying
+sparse leaf whose solutions all satisfy `φ`). -/
+private example :
+    (∃ c : ℕ, ∃ Fs : List (CNF (Fin 1)), (Fs.length : ℝ) ≤ 2 ^ ((1 / 2 : ℝ) * 1) ∧
+      ∀ F ∈ Fs, (∀ cl ∈ F, cl.length ≤ 0) ∧ (∀ v, F.occurrences v ≤ c) ∧ ¬ F.Satisfiable) ∧
+    (let φ : CNF (Fin 2) := [[(0, true), (1, false)], [(1, true)]]
+    ∃ c : ℕ, ∃ Fs : List (CNF (Fin 2)), (Fs.length : ℝ) ≤ 2 ^ ((1 / 2 : ℝ) * 2) ∧
+      (∀ F ∈ Fs, (∀ cl ∈ F, cl.length ≤ 2) ∧ (∀ v, F.occurrences v ≤ c) ∧
+        ∀ x, F.eval x = true → φ.eval x = true) ∧
+      ∃ F ∈ Fs, F.eval (fun _ => true) = true) := by
+  refine ⟨?_, ?_⟩
+  · obtain ⟨c, hc⟩ := CNF.exists_sparse_cover.{0} 0 (show (0 : ℝ) < 1 / 2 by norm_num)
+    obtain ⟨Fs, hlen, hleaves, -⟩ := hc (Fin 1) [[]] (by simp)
+    refine ⟨c, Fs, by simpa using hlen, fun F hF => ?_⟩
+    obtain ⟨hw, hocc, hsound⟩ := hleaves F hF
+    exact ⟨hw, hocc, fun ⟨x, hx⟩ => by simpa using hsound x hx⟩
+  · let φ : CNF (Fin 2) := [[(0, true), (1, false)], [(1, true)]]
+    obtain ⟨c, hc⟩ := CNF.exists_sparse_cover.{0} 2 (show (0 : ℝ) < 1 / 2 by norm_num)
+    obtain ⟨Fs, hlen, hleaves, hcover⟩ := hc (Fin 2) φ (by
+      intro cl hcl
+      simp only [φ, List.mem_cons, List.not_mem_nil, or_false] at hcl
+      rcases hcl with rfl | rfl <;> decide)
+    obtain ⟨F, hF, hFeval⟩ := hcover (fun _ => true) (by decide)
+    exact ⟨c, Fs, by simpa using hlen, hleaves, F, hF, hFeval⟩
 
 end Cslib.Logic.PL

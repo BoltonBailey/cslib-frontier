@@ -237,13 +237,27 @@ private theorem combine {F : Set (Pattern I d)} {a : Pattern I d} {q s : ℕ} (o
       simp [h] at hi⟩
 
 open scoped Classical in
+private theorem solves_entry_le_diag {F : Set (Pattern I d)} {a : Pattern I d} {n : ℕ}
+    {m : Pair I d → ℤ} (hm : Solves H F a n m) (hnn : ∀ u, 0 ≤ m u) (j k : Pattern I d) :
+    m (j, k) ≤ m (j, j) := by
+  have hk := hm.marginals j k k.vars k.small Subset.rfl
+  have he := hm.marginals j (empty I d) k.vars k.small (empty_subset _)
+  dsimp only at hk he
+  rw [hm.symm j k, (hm.forget Set.Subset.rfl).anchor j, hk, he]
+  refine sum_le_sum fun b _ => ?_
+  have h0 : matchesOn (empty I d) (onScope k.vars k.small b).bits := by simp [matchesOn, empty]
+  by_cases h : matchesOn k (onScope k.vars k.small b).bits
+  · simp [h, h0]
+  · simp [h, h0, hnn]
+
+open scoped Classical in
 private theorem joint_of_witnesses {P : Pattern I d → Prop} (hn : P (empty I d))
     {q s : ℕ} (odd : Odd q)
     (data : ∀ a, P a → (∃ x, Gram H {i | ¬ P i} a (2 ^ s) x) ∧
       ∃ y, Gram H {i | ¬ P i} a (q ^ s) y) :
     ∃ n G, Gram H {i | ¬ P i} (empty I d) n G ∧
       ∀ a, a ∉ {i | ¬ P i} → ∃ z, Solves H {i | ¬ P i} a 1 z ∧
-        ∀ i, z (i, i) ≠ 0 → 0 < G (a, i) := by
+        ∀ j k, z (j, k) ≠ 0 → 0 < G (j, k) ∧ 0 < G (a, j) := by
   choose X hx using fun a : Subtype P => (data a a.property).1
   choose Y hy using fun a : Subtype P => (data a a.property).2
   let M (t : Subtype P × Bool) := if t.2 then Y t.1 else X t.1
@@ -253,6 +267,12 @@ private theorem joint_of_witnesses {P : Pattern I d → Prop} (hn : P (empty I d
   let G (u : Pair I d) := ∑ t : Subtype P × Bool, M t u
   have pos (t : Subtype P × Bool) (u) (h : M t u ≠ 0) : 0 < G u :=
     sum_pos' (fun i _ => (hm i).2.2.1 u) ⟨t, mem_univ _, lt_of_le_of_ne ((hm t).2.2.1 u) h.symm⟩
+  have posPair (t : Subtype P × Bool) (j k) (h : M t (j, k) ≠ 0) :
+      0 < G (j, k) ∧ 0 < G (t.1.val, j) := by
+    have hlt : 0 < M t (j, k) := lt_of_le_of_ne ((hm t).2.2.1 (j, k)) h.symm
+    have hle : M t (j, k) ≤ M t (t.1.val, j) :=
+      (solves_entry_le_diag (hm t).2.2.2 (hm t).2.2.1 j k).trans_eq ((hm t).2.2.2.anchor j)
+    exact ⟨pos t (j, k) h, pos t (t.1.val, j) (by omega)⟩
   refine ⟨∑ t, N t, G,
       ⟨sum_pos' (fun _ _ => Nat.zero_le _) ⟨(⟨_, hn⟩, false), mem_univ _, (hm _).1⟩,
       fun c => by
@@ -265,9 +285,9 @@ private theorem joint_of_witnesses {P : Pattern I d → Prop} (hn : P (empty I d
           map_sum, sum_smul] using sum_congr rfl fun t _ => ((hm t).2.2.2.forget Set.Subset.rfl) l⟩,
     fun a ha => (combine odd (hx ⟨a, Classical.byContradiction ha⟩).2.2.2
       (hy ⟨a, Classical.byContradiction ha⟩).2.2.2).elim fun z ⟨hz, hz'⟩ =>
-      ⟨z, hz, fun j hj => (hz' _ ((hz.anchor j) ▸ hj)).elim
-        (pos (⟨a, Classical.byContradiction ha⟩, false) _)
-        (pos (⟨a, Classical.byContradiction ha⟩, true) _)⟩⟩
+      ⟨z, hz, fun j k hjk => (hz' (j, k) hjk).elim
+        (posPair (⟨a, Classical.byContradiction ha⟩, false) j k)
+        (posPair (⟨a, Classical.byContradiction ha⟩, true) j k)⟩⟩
 
 private theorem passes {F : Set (Pattern I d)} {a : Pattern I d} (odd : Odd q)
     (bin : Nonempty (Model L 2 H F a)) (other : Nonempty (Model L q H F a)) : ¬ Reject H F a := by

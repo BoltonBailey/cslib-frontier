@@ -7,16 +7,12 @@ Authors: Karn Seth, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Init
-import CslibFrontier.Logics.Propositional.ExtendedFrege
 import CslibFrontier.Logics.Propositional.ExtendedFrege.Pigeonhole
 import CslibFrontier.Logics.Propositional.Frege.Basis
 import CslibFrontier.Logics.Propositional.Frege.ExtendedResolutionAndCircuitFrege
 import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.Basic
 import CslibFrontier.Logics.Propositional.Frege.TreeKEval
 import CslibFrontier.Logics.Propositional.Frege.TseitinUpperBound
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.NormNum
 
 /-! # Tests for Frege bases, Extended Frege, Threshold Frege, and Tseitin -/
 
@@ -149,9 +145,9 @@ example : ¬ unsatCNF2.Satisfiable := by
   have hRef : EF.RefutableInSize Γ
       (proofSize [⊥, Proposition.neg (var 0), imp (Proposition.neg (var 0)) ⊥] +
         proofSize [Formula.iff (var 1) (var 0)]) :=
-    ⟨M' ++ [Formula.iff (var 1) (var 0)], hEF, hmem ⊥ List.mem_cons_self, by
+    hEF.derivableInSize (hmem ⊥ List.mem_cons_self) (by
       rw [proofSize_append]
-      exact Nat.add_le_add_right hMsize _⟩
+      exact Nat.add_le_add_right hMsize _)
   exact CNF.not_satisfiable_of_ef (hRef.mono le_rfl)
 
 example :
@@ -163,12 +159,69 @@ example :
     simp only [unsatCNF2, CNF.eval_cons, CNF.eval_nil, Clause.eval_cons, Clause.eval_nil,
       Literal.eval_mk, Bool.or_false, Bool.and_true] at hσ
     cases σ 0 <;> simp at hσ
-  · refine ⟨[φ], (Frege.IsProof.nil.hyp List.mem_cons_self).toEF φ, List.mem_cons_self, ?_⟩
+  · refine ((Frege.IsProof.nil.hyp List.mem_cons_self).toEF φ).derivableInSize List.mem_cons_self ?_
     simp
   · rw [EF.exists_isProof_iff_forall_eval]
     intro h
     have := h (fun _ => false) (by simp)
     simp at this
+
+/-- Positive and negative extension-pool witnesses on an atom-exhausted `Fin 1` formula:
+1. `EF.RefutableInSize` refutes `unsatCNF1 : CNF (Fin 1)` using a fresh `Sum.inr 0` extension line
+   actually consumed by `mp` to derive `⊥`;
+2. ambient `EF.IsProof` on `Fin 1` with `Γ = [var 0, ¬ var 0]` admits no fresh atom for `ext`;
+3. a satisfiable `Fin 1` CNF has no `EF.RefutableInSize` refutation. -/
+example :
+    let unsat1 : CNF (Fin 1) := [[(0, true)], [(0, false)]]
+    let sat1 : CNF (Fin 1) := [[(0, true)]]
+    (∃ s, EF.RefutableInSize (unsat1.map Clause.toFormula) s) ∧
+    (∀ v : Fin 1, ¬ ∀ γ ∈ ([var 0, Proposition.neg (var 0)] : List (Formula (Fin 1))),
+      v ∉ γ.atoms) ∧
+    (¬ ∃ s, EF.RefutableInSize (sat1.map Clause.toFormula) s) := by
+  intro unsat1 sat1
+  refine ⟨?_, ?_, ?_⟩
+  · let Γ := (unsat1.map Clause.toFormula).map
+      (Proposition.subst (var ∘ (Sum.inl : Fin 1 → Fin 1 ⊕ ℕ)))
+    let v0 : Formula (Fin 1 ⊕ ℕ) := var (Sum.inl 0)
+    let e0 : Formula (Fin 1 ⊕ ℕ) := var (Sum.inr 0)
+    let hpos : Formula (Fin 1 ⊕ ℕ) := imp (Proposition.neg v0) ⊥
+    let hneg : Formula (Fin 1 ⊕ ℕ) := imp v0 ⊥
+    let extL : Formula (Fin 1 ⊕ ℕ) := Formula.iff e0 v0
+    have hΓ : Γ = [hpos, hneg] := rfl
+    have h1 : EF.IsProof Γ ⊥ [hpos] := EF.IsProof.nil.hyp (by simp [hΓ])
+    have h2 : EF.IsProof Γ ⊥ [hneg, hpos] := h1.hyp (by simp [hΓ])
+    have h3 : EF.IsProof Γ ⊥ [extL, hneg, hpos] :=
+      h2.ext (v := Sum.inr 0) (ψ := v0) (by simp [v0, Proposition.atoms])
+        (by
+          intro γ hγ
+          rw [hΓ] at hγ
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hγ
+          rcases hγ with rfl | rfl <;> simp [hpos, hneg, v0, Proposition.atoms])
+        (by simp [Proposition.atoms])
+        (by
+          intro χ hχ
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hχ
+          rcases hχ with rfl | rfl <;> simp [hneg, hpos, v0, Proposition.atoms])
+    have h4 := h3.ax (Frege.IsAxiom.dne v0)
+    have h5 := h4.mp (ψ := hpos) (χ := v0) (by simp) (by simp [hpos, Proposition.neg])
+    have h6 := h5.ax (Frege.IsAxiom.andElimR (imp e0 v0) (imp v0 e0))
+    have h7 := h6.mp (ψ := extL) (χ := imp v0 e0) (by simp) (by simp [extL, Formula.iff])
+    have h8 := h7.mp (ψ := v0) (χ := e0) (by simp) (by simp)
+    have h9 := h8.ax (Frege.IsAxiom.andElimL (imp e0 v0) (imp v0 e0))
+    have h10 := h9.mp (ψ := extL) (χ := imp e0 v0) (by simp) (by simp [extL, Formula.iff])
+    have h11 := h10.ax (Frege.IsAxiom.k hneg e0)
+    have h12 := h11.mp (ψ := hneg) (χ := imp e0 hneg) (by simp) (by simp)
+    have h13 := h12.ax (Frege.IsAxiom.s e0 v0 ⊥)
+    have h14 := h13.mp (ψ := imp e0 hneg) (χ := imp (imp e0 v0) (imp e0 ⊥))
+      (by simp) (by simp [hneg])
+    have h15 := h14.mp (ψ := imp e0 v0) (χ := imp e0 ⊥) (by simp) (by simp)
+    have h16 := h15.mp (ψ := e0) (χ := ⊥) (by simp) (by simp)
+    exact ⟨_, _, h16, List.mem_cons_self, le_rfl⟩
+  · intro v hv
+    fin_cases v
+    exact hv (var 0) List.mem_cons_self (by simp [Proposition.atoms])
+  · rintro ⟨s, hs⟩
+    exact CNF.not_satisfiable_of_ef hs ⟨fun _ => true, by decide⟩
 
 /-! ### Concrete Boolean circuit wire-extension compilation in Extended Frege -/
 
@@ -673,7 +726,7 @@ example :
   obtain ⟨LT, hLT, hbotT, hlenT, hsymT⟩ := hC endsTri χTri hdegTri hχTri
   simp only [Fintype.card_fin] at hlen0 hsym0 hlenL hsymL hlenT hsymT
   refine ⟨hincLoop, C, ⟨L0, hL0, hbot0, hlen0, hsym0⟩, ⟨LL, hLL, hbotL, hlenL, hsymL⟩,
-    ⟨LT, hLT, hbotT, hlenT, hsymT⟩, ⟨LT, hLT.toEF ⊥, hbotT, hsymT⟩⟩
+    ⟨LT, hLT, hbotT, hlenT, hsymT⟩, (hLT.toEF ⊥).derivableInSize hbotT hsymT⟩
 
 /-- Uniform `Frege`/`EF` vs. `Resolution` expander separation for all `n ≥ 4392000` behind shared
 polynomial constants `C_line, C_sym`. -/

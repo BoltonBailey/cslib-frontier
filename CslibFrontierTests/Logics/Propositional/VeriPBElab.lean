@@ -754,6 +754,20 @@ open at a `conclusion` or at the end of the text. -/
 #guard frontEndError (coreLog.replace "proofgoal #1\n" "proofgoal #1extra\n") ==
   some "line 6: expected a goal and the end of the line after `proofgoal`"
 #guard checkAugmented tiny (coreLog.replace "proofgoal #1\n" "proofgoal #1extra\n") == none
+-- Non-ASCII bytes outside comments are rejected cleanly (no UTF-8 panic or truncation).
+#guard match Parse.tokens "1 é 2 c" with | .error _ => true | .ok _ => false
+#guard frontEndError (coreLog.replace "proofgoal #1\n" "proofgoal #1 é bogus\n") ==
+  some "line 6: unexpected non-ASCII byte 0xc3"
+#guard checkAugmented tiny (coreLog.replace "proofgoal #1\n" "proofgoal #1 é bogus\n") == none
+#guard frontEndError (php32Log.replace "p 1 10 +" "p 1 é 2 c") ==
+  some "line 8: unexpected non-ASCII byte 0xc3"
+#guard match elaborate [] none none "pseudo-Boolean proof version 3.0\npol 1 é 2 c;\n" ⟨[], 0⟩ with
+  | .error e => e == "line 2: unexpected non-ASCII byte 0xc3"
+  | .ok _ => false
+-- Non-ASCII characters inside v3 `%` comments and v2 `*` comments remain accepted.
+#guard Parse.tokens "1 % é comment\n2" == .ok ["1", "2"]
+#guard isBounds 3 3 (checkAugmented tiny (tinyLog3.replace "f 3;\n" "f 3; % é comment\n"))
+#guard isBounds 3 3 (checkAugmented tiny (debugLog.replace "* 1 Attach\n" "* 1 é Attach\n"))
 #guard frontEndError (coreLog.replace "end -1\nend\np 4 9" "end -1;load_order\nend\np 4 9") ==
   some "line 8: unexpected `;` after `end`"
 #guard frontEndError (coreLog.replace "end -1\nend\np 4 9" "end -1;qed\np 4 9") ==

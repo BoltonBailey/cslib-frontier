@@ -478,7 +478,7 @@ theorem ER.RefutableInSize.toEF {V : Type*} [DecidableEq V] {φ : CNF V} {s : �
     rwa [List.length_map, Nat.mul_comm] at h1
   obtain ⟨M1, hM1, hM1sz, hcl1⟩ := ef_derive_extClauses ds hL0 fun _ hd => List.mem_map_of_mem hd
   obtain ⟨M2, hM2, hM2sz, hmem2⟩ := ef_replay_resProof hls' hwidth' hM1 hcl1
-  refine ⟨M2 ++ (M1 ++ ds.map extDefFormula), hM2, hmem2 [] hnil', ?_⟩
+  refine hM2.derivableInSize (hmem2 [] hnil') ?_
   simp only [Frege.proofSize_append]
   have hds_le : ds.length ≤ s := by omega
   have hls_le : ls.length ≤ s := by omega

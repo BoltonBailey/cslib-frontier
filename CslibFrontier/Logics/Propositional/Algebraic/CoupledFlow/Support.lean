@@ -37,21 +37,6 @@ variable {I J : Type} [Fintype I] {d n : ℕ} {H : I → Finset J}
     {F : Set (Pattern I d)} {a : Pattern I d} {g : Pair I d → ℤ}
 
 open scoped Classical in
-omit [Fintype I] in
-/-- A pattern representing the assignment on `S`. Coordinates outside `S` are ignored. -/
-@[expose] public noncomputable def onScope (S : Finset I) (hs : #S ≤ d) (b : S → Bool) :
-    Pattern I d :=
-  ⟨S, hs, fun i => if h : i ∈ S then b ⟨i, h⟩ else false⟩
-
-open scoped Classical in
-omit [Fintype I] in
-/-- Projection from every larger scope up to the width bound. This also equates
-pattern representatives differing only off their scope. -/
-@[expose] public def Marginals {A : Type} [AddCommMonoid A] (f : Pattern I d → A) :=
-  ∀ (i : Pattern I d) (S : Finset I) (hs : #S ≤ d), i.vars ⊆ S →
-    f i = ∑ b : S → Bool, if matchesOn i (onScope S hs b).bits then f (onScope S hs b) else 0
-
-open scoped Classical in
 /-- Strong SDP+AIP at level `d` [ChanNg2025, Section 3.2, p. 10] for exact-one rows, with vectors
 and integer weights indexed by patterns of width at most `d`.
 
@@ -82,35 +67,6 @@ scope and the same joint indicator `table` have the same inner product. -/
       ∀ i, w i ≠ 0 → 0 < inner ℝ (v a) (v i)
 
 open scoped Classical in
-omit [Fintype I] in
-private theorem table_marginal (x : I → Bool) (j : Pattern I d) :
-    Marginals (fun i => table x (i, j)) := fun i S hs h => by
-  rw [sum_eq_single (fun u : S => x u)]
-  · have hb : matchesOn (onScope S hs fun u => x u) x :=
-      fun u hu => by simp [onScope, show u ∈ S from hu]
-    have eq : matchesOn i (onScope S hs fun u => x u).bits ↔ matchesOn i x :=
-      forall₂_congr fun u hu => by simp [onScope, h hu]
-    by_cases hm : matchesOn i x <;> simp [eq, table, both, hb, hm]
-  · exact fun c _ hne => by
-      simp [table, both, show ¬ matchesOn (onScope S hs c) x from fun hc =>
-        hne (funext fun u => by simpa [onScope, u.property] using (hc u u.property).symm)]
-  · simp
-
-open scoped Classical in
-private theorem matrix_marginal (h : Solves H F a n g) (j : Pattern I d) :
-    Marginals (fun i => g (i, j)) := fun i S hs hi => by
-  let Fb := univ.filter fun b : S → Bool => matchesOn i (onScope S hs b).bits
-  let D : (Pair I d → ℤ) →+ ℤ :=
-    { toFun m := m (i, j) - ∑ b ∈ Fb, m (onScope S hs b, j)
-      map_zero' := by simp
-      map_add' _ _ := by simp [sum_add_distrib, add_sub_add_comm] }
-  simpa [D, Fb, sum_filter, sub_eq_zero] using h ⟨D, 0, S ∪ j.vars,
-    ((card_union_le _ _).trans (Nat.add_le_add hs j.small)).trans (by omega),
-    fun _ _ eq => congrArg₂ (· - ·) (eq (i, j) (union_subset_union hi Subset.rfl))
-      (sum_congr rfl fun b _ => eq (onScope S hs b, j) Subset.rfl),
-    fun x _ => by simpa [D, Fb, sum_filter, sub_eq_zero] using table_marginal x j i S hs hi⟩
-
-open scoped Classical in
 private theorem vector_marginal {v : Pattern I d → EuclideanSpace ℝ (Pattern I d)}
     (h : ∀ j, Marginals (fun i => inner ℝ (v i) (v j))) : Marginals v := fun i S hs hi => by
   rw [← sum_filter]
@@ -125,7 +81,7 @@ open scoped Classical in
 private theorem signed_marginal (h : Solves H F a 1 g) :
     Marginals (fun i => g (i, i)) ∧ g (empty I d, empty I d) = 1 ∧
       ∀ i, i.vars = a.vars → g (i, i) = if matchesOn a i.bits then 1 else 0 :=
-  ⟨(funext fun i => (h.anchor i).trans (h.symm a i)) ▸ matrix_marginal h a,
+  ⟨(funext fun i => (h.anchor i).trans (h.symm a i)) ▸ h.marginals a,
     by simpa using (h.forget (Set.empty_subset F)).normalize,
     fun i he => by
       simpa using h.spec (i, i) _ fun x hx => by
@@ -150,7 +106,7 @@ private theorem vectors (hp : Positive (fun i j => g (i, j)))
     (fun i j => by simp [h.symm]) fun x => by
       simpa only [← mul_div_assoc, ← sum_div] using div_nonneg (hp x) (Nat.cast_nonneg _)
   refine ⟨v, vector_marginal fun j i S hs hi => ?_, fun i j => (hv i j).symm⟩
-  have eq := matrix_marginal h j i S hs hi
+  have eq := h.marginals j i S hs hi
   simp only [← hv, ← sum_filter] at eq ⊢
   rw [eq, Int.cast_sum, sum_div]
 
@@ -178,6 +134,6 @@ public theorem Joint.strong (h : Joint H d) : Strong H d := by
       let ⟨z, hz, hz'⟩ := signed a fun hmem => ha (vanish (hG.zero hmem))
       let ⟨hproj, hmass, hpin⟩ := signed_marginal hz
       ⟨fun i => z (i, i), hproj, hmass, hpin, fun i hi =>
-        hv a i ▸ div_pos (by exact_mod_cast hz' i hi) (by exact_mod_cast hn)⟩⟩
+        hv a i ▸ div_pos (by exact_mod_cast (hz' i i hi).2) (by exact_mod_cast hn)⟩⟩
 
 end Cslib.Logic.PL.CoupledFlow

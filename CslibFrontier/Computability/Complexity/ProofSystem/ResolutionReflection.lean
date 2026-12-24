@@ -337,9 +337,9 @@ private theorem derivableInSize_rfnFormula_constFalse :
       fin_cases i
       · exact hN2.trans (Nat.le_mul_of_pos_left _ (by decide))
       · exact size_cnfSatFormula_quad_le n m L
-  refine ⟨Lf, hLf.toEF _, ?_,
-    (hsz.trans (Nat.mul_le_mul_left _ (by omega : 30 * N ^ 2 + 1 ≤ 31 * N ^ 2))).trans_eq
-      (mul_assoc ..).symm⟩
+  refine (hLf.toEF _).derivableInSize ?_
+    ((hsz.trans (Nat.mul_le_mul_left _ (by omega : 30 * N ^ 2 + 1 ≤ 31 * N ^ 2))).trans_eq
+      (mul_assoc ..).symm)
   change imp (.and (Formula.iff (var (rfnWire (V.outputs 0))) ⊥) ⊤)
     (imp (var (rfnWire (V.outputs 0))) (imp (cnfSatFormula n m L) ⊥)) ∈ Lf at hmf
   simpa [rfnFormula, V, Circuit.oneGate, circuitExtLines_gate, circuitExtLines_empty, andList]
@@ -373,13 +373,62 @@ private theorem derivableInSize_rfnFormula_constTrue_zero :
       fin_cases i
       · exact hN2.trans (Nat.le_mul_of_pos_left _ (by decide))
       · exact htail_sz
-  refine ⟨Lt, hLt.toEF _, ?_,
-    (hszt.trans (Nat.mul_le_mul_left _ (by omega : 30 * N ^ 2 + 1 ≤ 31 * N ^ 2))).trans_eq
-      (mul_assoc ..).symm⟩
+  refine (hLt.toEF _).derivableInSize ?_
+    ((hszt.trans (Nat.mul_le_mul_left _ (by omega : 30 * N ^ 2 + 1 ≤ 31 * N ^ 2))).trans_eq
+      (mul_assoc ..).symm)
   change imp (.and (Formula.iff (var (rfnWire (V.outputs 0))) ⊤) ⊤)
     (imp (var (rfnWire (V.outputs 0))) (imp (.and ⊥ tailCS) ⊥)) ∈ Lt at hmt
   simpa [rfnFormula, V, Circuit.oneGate, circuitExtLines_gate, circuitExtLines_empty, andList,
     hCS_eq] using hmt
+
+private def rfnResMap (n m L : ℕ) (hs : 0 < L / (2 * n)) :
+    ResRFNVar n m (L / (2 * n)) ⊕ ℕ → RFNVar n m L :=
+  Sum.elim
+    (fun v => if v ∈ (rfnResolution n m (L / (2 * n)) hs).atoms then resToRfn n m L v
+      else .ext (2 * v.toNat + 10))
+    (fun k => .ext (2 * k + 11))
+
+private theorem rfnResMap_injective (n m L : ℕ) (hs : 0 < L / (2 * n)) :
+    Function.Injective (rfnResMap n m L hs) := by
+  have hfMap_not_ext : ∀ v ∈ (rfnResolution n m (L / (2 * n)) hs).atoms, ∀ k,
+      resToRfn n m L v ≠ .ext k := by
+    intro v hv k heq
+    simp only [rfnResolution, Proposition.atoms, List.append_nil, List.mem_append] at hv
+    have hbase := hv.elim (isResBaseVar_of_mem_atoms_proofValid (hs := hs))
+      isResBaseVar_of_mem_atoms_cnfSat
+    cases v <;> simp [resToRfn, isResBaseVar, isResBitVar] at hbase heq
+  rintro (a | k₁) (b | k₂) h
+  · by_cases ha : a ∈ (rfnResolution n m (L / (2 * n)) hs).atoms <;>
+      by_cases hb : b ∈ (rfnResolution n m (L / (2 * n)) hs).atoms <;>
+      simp only [rfnResMap, Sum.elim_inl, ha, hb, ↓reduceIte, RFNVar.ext.injEq] at h
+    · exact congrArg Sum.inl (resToRfn_injective n m L h)
+    · exact absurd h (hfMap_not_ext a ha _)
+    · exact absurd h.symm (hfMap_not_ext b hb _)
+    · exact congrArg Sum.inl (ResRFNVar.toNat_injective (by omega))
+  · by_cases ha : a ∈ (rfnResolution n m (L / (2 * n)) hs).atoms <;>
+      simp only [rfnResMap, Sum.elim_inl, Sum.elim_inr, ha, ↓reduceIte, RFNVar.ext.injEq] at h
+    · exact absurd h (hfMap_not_ext a ha _)
+    · omega
+  · by_cases hb : b ∈ (rfnResolution n m (L / (2 * n)) hs).atoms <;>
+      simp only [rfnResMap, Sum.elim_inl, Sum.elim_inr, hb, ↓reduceIte, RFNVar.ext.injEq] at h
+    · exact absurd h.symm (hfMap_not_ext b hb _)
+    · omega
+  · simp only [rfnResMap, Sum.elim_inr, RFNVar.ext.injEq] at h
+    exact congrArg Sum.inr (by omega)
+
+private theorem ext_not_mem_atoms_rfnFormula {n m L : ℕ}
+    (V : Circuit Boolean.signature (2 * m * n + L) 1) (k : ℕ) :
+    RFNVar.ext k ∉ (rfnFormula V).atoms := by
+  have hrfnWire_not_ext (u : Wire (2 * m * n + L) V.size) : rfnWire u ≠ .ext k := by
+    cases u <;> simp only [rfnWire] <;> (try split_ifs) <;> exact nofun
+  intro hk
+  simp only [rfnFormula, cnfSatFormula, Proposition.atoms, List.append_nil, List.mem_append,
+    mem_atoms_andList_iff, List.mem_singleton, List.mem_map, List.mem_finRange, true_and] at hk
+  rcases hk with ⟨χ, hχ, hχk⟩ | hkOut | ⟨_, ⟨j, rfl⟩, hj⟩
+  · obtain ⟨u, hu⟩ := mem_range_of_mem_atoms_circuitExtLines hχ hχk
+    exact hrfnWire_not_ext u hu.symm
+  · exact hrfnWire_not_ext (V.outputs 0) hkOut.symm
+  · simp [clauseSatFormula, mem_atoms_orList_iff, Proposition.atoms] at hj
 
 private theorem exists_ef_proof_rfnResolution_on_rfnVar {n m L : ℕ} (hn : 0 < n) (hL : 2 * n ≤ L)
     (V : Circuit Boolean.signature (2 * m * n + L) 1) {B : ℕ}
@@ -392,50 +441,35 @@ private theorem exists_ef_proof_rfnResolution_on_rfnVar {n m L : ℕ} (hn : 0 < 
   let s := L / (2 * n)
   have hs : 0 < s := Nat.div_pos hL (by omega)
   obtain ⟨Lrfn, hLrfn, hmRfn, hszRfn⟩ := hRfn
-  let fMap' : ResRFNVar n m s → RFNVar n m L := fun v =>
-    if v ∈ (rfnResolution n m s hs).atoms then resToRfn n m L v else .ext (v.toNat + 10)
-  have hfMap_not_ext : ∀ v ∈ (rfnResolution n m s hs).atoms, ∀ k, resToRfn n m L v ≠ .ext k := by
-    intro v hv k heq
-    simp only [rfnResolution, Proposition.atoms, List.append_nil, List.mem_append] at hv
-    have hbase := hv.elim (isResBaseVar_of_mem_atoms_proofValid (hs := hs))
-      isResBaseVar_of_mem_atoms_cnfSat
-    cases v <;> simp [resToRfn, isResBaseVar, isResBitVar] at hbase heq
-  have hfInj' : Function.Injective fMap' := by
-    intro a b h
-    by_cases ha : a ∈ (rfnResolution n m s hs).atoms <;>
-      by_cases hb : b ∈ (rfnResolution n m s hs).atoms <;>
-      simp only [fMap', ha, hb, ↓reduceIte, RFNVar.ext.injEq] at h
-    · exact resToRfn_injective n m L h
-    · exact absurd h (hfMap_not_ext a ha _)
-    · exact absurd h.symm (hfMap_not_ext b hb _)
-    · exact ResRFNVar.toNat_injective (by omega)
-  have hrfnWire_not_ext (u : Wire (2 * m * n + L) V.size) k : rfnWire u ≠ .ext k := by
-    cases u <;> simp only [rfnWire] <;> (try split_ifs) <;> exact nofun
-  have hext_not_rfnV (k : ℕ) : RFNVar.ext k ∉ (rfnFormula V).atoms := by
-    intro hk
-    simp only [rfnFormula, cnfSatFormula, Proposition.atoms, List.append_nil, List.mem_append,
-      mem_atoms_andList_iff, List.mem_singleton, List.mem_map, List.mem_finRange, true_and] at hk
-    rcases hk with ⟨χ, hχ, hχk⟩ | hkOut | ⟨_, ⟨j, rfl⟩, hj⟩
-    · obtain ⟨u, hu⟩ := mem_range_of_mem_atoms_circuitExtLines hχ hχk
-      exact hrfnWire_not_ext u k hu.symm
-    · exact hrfnWire_not_ext (V.outputs 0) k hkOut.symm
-    · simp [clauseSatFormula, mem_atoms_orList_iff, Proposition.atoms] at hj
   have hCS_map : (resCnfSatFormula n m s).subst (var ∘ resToRfn n m L) = cnfSatFormula n m L := by
     simp only [resCnfSatFormula, cnfSatFormula, subst_andList, List.map_map, Function.comp_def]
     exact congrArg andList (List.map_congr_left fun j _ => by
       simp only [resClauseSatOf, clauseSatFormula, subst_orList, List.map_map, Function.comp_def]
       rfl)
-  have hRfn_tgt : (rfnResolution n m s hs).subst (var ∘ fMap') =
+  have hRfn_tgt : ((rfnResolution n m s hs).subst (var ∘ Sum.inl)).subst
+        (var ∘ rfnResMap n m L hs) =
       imp ((resProofValidFormula n m s hs).subst (var ∘ resToRfn n m L))
         (imp (cnfSatFormula n m L) ⊥) := by
-    rw [Frege.subst_congr (ρ₂ := var ∘ resToRfn n m L) (fun v hv => by simp [fMap', hv])]
+    rw [Frege.subst_subst]
+    rw [Frege.subst_congr (ρ₂ := var ∘ resToRfn n m L) (fun v hv => by
+      have hv' : v ∈ (rfnResolution n m (L / (2 * n)) hs).atoms := hv
+      simp [Frege.Formula.var, Proposition.subst, rfnResMap, hv'])]
     exact congrArg (imp _) (congrArg (fun x => imp x ⊥) hCS_map)
-  exact ⟨Lrfn.map (Proposition.subst (var ∘ fMap')),
-    hLrfn.mapAtoms_to (Γ' := []) (φ' := rfnFormula V) hfInj' (fun _ h => by cases h)
-      (fun _ _ _ _ h => by cases h)
-      (fun v _ hv => (show fMap' v = .ext (v.toNat + 10) from ite_eq_right hv).symm ▸
-        hext_not_rfnV _),
-    hRfn_tgt ▸ List.mem_map_of_mem hmRfn, (Frege.proofSize_map_var fMap' Lrfn).trans_le hszRfn⟩
+  have hfresh (v : ResRFNVar n m s ⊕ ℕ)
+      (hv : v ∉ ((rfnResolution n m s hs).subst (var ∘ Sum.inl)).atoms) :
+      rfnResMap n m L hs v ∉ (rfnFormula V).atoms := by
+    cases v with
+    | inl a =>
+      have ha : a ∉ (rfnResolution n m s hs).atoms := fun ha =>
+        hv ((Frege.mem_atoms_subst_iff _ _ _).2 ⟨a, ha, by simp [Proposition.atoms]⟩)
+      exact (show rfnResMap n m L hs (.inl a) = .ext (2 * a.toNat + 10) from ite_eq_right ha).symm ▸
+        ext_not_mem_atoms_rfnFormula V _
+    | inr k => exact ext_not_mem_atoms_rfnFormula V _
+  exact ⟨Lrfn.map (Proposition.subst (var ∘ rfnResMap n m L hs)),
+    hLrfn.mapAtoms_to (Γ' := []) (φ' := rfnFormula V) (rfnResMap_injective n m L hs)
+      (fun _ h => by cases h) (fun _ _ _ _ h => by cases h) (fun v _ hv => hfresh v hv),
+    hRfn_tgt ▸ List.mem_map_of_mem hmRfn,
+    (Frege.proofSize_map_var (rfnResMap n m L hs) Lrfn).trans_le hszRfn⟩
 
 private theorem derivableInSize_rfnFormula_resMain :
     ∃ C : ℕ, ∀ (n m L : ℕ) (hn : 0 < n) (hL : 2 * n ≤ L),
@@ -493,10 +527,10 @@ private theorem derivableInSize_rfnFormula_resMain :
       (imp (imp PV_m (imp CS_m ⊥)) (imp H (imp outA (imp CS_m ⊥)))) ∈ Lco := hmCo
   obtain ⟨M', hM', -, hM'_sz, hM'_mem⟩ :=
     EF.IsProof.cut_frege (Γ := []) (Δ := []) (hLcmp.append hLco) hLrfn (by simp)
-  refine ⟨_, (hM'.mp (hM'_mem _ (List.mem_append_right _ hmCmp))
+  refine ((hM'.mp (hM'_mem _ (List.mem_append_right _ hmCmp))
       (hM'_mem _ (List.mem_append_left _ hmCo'))).mp
-      (List.mem_cons_of_mem _ (List.mem_append_right _ hmRfn)) List.mem_cons_self,
-    List.mem_cons_self, ?_⟩
+      (List.mem_cons_of_mem _ (List.mem_append_right _ hmRfn)) List.mem_cons_self).derivableInSize
+    List.mem_cons_self ?_
   have hLrfn_le : proofSize Lrfn ≤ Crfn * N ^ 15 :=
     hszRfn.trans (Nat.mul_le_mul_left Crfn
       ((Nat.pow_le_pow_left hNs 8).trans (Nat.pow_le_pow_right hN1 (by decide))))

@@ -1025,7 +1025,7 @@ theorem refutableInSize_tseitinFormula :
   obtain ⟨C, hC⟩ := Frege.exists_isProof_bot_tseitinFormula
   refine ⟨C, fun {V E} _ _ _ _ ends χ {k} hdeg hχ => ?_⟩
   obtain ⟨L, hL, hbot, -, hsym⟩ := hC ends χ hdeg hχ
-  exact ⟨L, hL.toEF ⊥, hbot, hsym⟩
+  exact (hL.toEF ⊥).derivableInSize hbot hsym
 
 end EF
 
@@ -1074,7 +1074,7 @@ theorem exists_expander_tseitin_frege_poly_and_resolution_exp :
             (Nat.pow_le_pow_left hm1 4)
       _ = C * 2 * (2 ^ 120 * 121 + 1) * 121 ^ 4 * n ^ 5 := by ring
   exact ⟨m, hm, tseitinFormula ends χ, hlen, hw, hunsat, ⟨L, hL, hbot, hLl', hLs'⟩,
-    ⟨L, hL.toEF ⊥, hbot, hLs'⟩, fun _ hs =>
+    (hL.toEF ⊥).derivableInSize hbot hLs', fun _ hs =>
       Tseitin.exp_div_le_of_refutableInSize hn hm hG hdeg he hs⟩
 
 end CNF

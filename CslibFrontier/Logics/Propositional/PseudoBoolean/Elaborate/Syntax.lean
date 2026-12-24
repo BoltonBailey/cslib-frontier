@@ -304,7 +304,16 @@ private def digitsVal (b : ByteArray) (p e acc : ℕ) : ℕ :=
   if p < e then digitsVal b (p + 1) e (10 * acc + (b.get! p - 48).toNat) else acc
 termination_by e - p
 
-/-- Read the next token from the text, or `""` at its end. -/
+/-- The current line, for error messages: that of the token read last. -/
+private def lineNo (L : Lexer) : PM ℕ := do
+  return (L.bytes.extract 0 (← get).last).foldl (fun n c => if c == 10 then n + 1 else n) 1
+
+/-- Format a byte as two lowercase hexadecimal digits. -/
+private def hexByte (c : UInt8) : String :=
+  let d (n : ℕ) : Char := if n < 10 then Char.ofNat (48 + n) else Char.ofNat (87 + n)
+  String.ofList [d (c.toNat / 16), d (c.toNat % 16)]
+
+/-- Read the next token from the text, or `""` at its end; fail on a non-ASCII byte. -/
 private def scan (L : Lexer) : PM String := do
   let b := L.bytes
   let p := skipWs b (← get).pos
@@ -313,9 +322,14 @@ private def scan (L : Lexer) : PM String := do
     modify fun s => { s with pos := p }
     return ""
   let c := b.get! p
+  if c ≥ 128 then
+    let hx := hexByte c
+    throw ("unexpected non-ASCII byte 0x" ++ hx)
   let single (n : ℕ) : PM String := do
     modify fun s => { s with pos := p + n }
-    return String.fromUTF8! (b.extract p (p + n))
+    match String.fromUTF8? (b.extract p (p + n)) with
+    | some s => return s
+    | none => throw "invalid UTF-8 byte sequence"
   if isIdStart c then single (runEnd b isIdChar (p + 1) - p)
   else if isDigit c || ((c == 43 || c == 45) && p + 1 < b.size && isDigit (b.get! (p + 1))) then
     single (runEnd b (fun c => isDigit c || c == 46) (p + 1) - p)
@@ -325,11 +339,18 @@ private def scan (L : Lexer) : PM String := do
     single (runEnd b (fun c => c == 60 || c == 61 || c == 62) (p + 1) - p)
   else single 1
 
+/-- Read the next token for the version 3.0 parser, prefixing any lexer error with its line. -/
+private def scanAtLine (L : Lexer) : PM String :=
+  try L.scan
+  catch e => do
+    let n ← L.lineNo
+    throw s!"line {n}: {e}"
+
 /-- The next token, without consuming it. -/
 private def peek (L : Lexer) : PM String := do
   let a := (← get).ahead
   if h : 0 < a.size then return a[0]
-  let t ← L.scan
+  let t ← L.scanAtLine
   modify fun s => { s with ahead := #[t] }
   return t
 
@@ -338,7 +359,7 @@ private def peek2 (L : Lexer) : PM String := do
   let _ ← L.peek
   let a := (← get).ahead
   if h : 1 < a.size then return a[1]
-  let t ← L.scan
+  let t ← L.scanAtLine
   modify fun s => { s with ahead := a.push t }
   return t
 
@@ -347,10 +368,6 @@ private def next (L : Lexer) : PM String := do
   let t ← L.peek
   modify fun s => { s with ahead := s.ahead.eraseIdx! 0 }
   return t
-
-/-- The current line, for error messages: that of the token read last. -/
-private def lineNo (L : Lexer) : PM ℕ := do
-  return (L.bytes.extract 0 (← get).last).foldl (fun n c => if c == 10 then n + 1 else n) 1
 
 end Lexer
 
