@@ -805,8 +805,11 @@ set_option exponentiation.threshold 4160 in
 any sub-quadratic cutoff `s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2)`, the one-sided error
 threshold is strictly less than `1`, and if no `ProbabilisticB2Circuit` of size
 `2 * 2 ^ m + 2 ^ m / (32 * LL) + 1 + sizeD` computes a `GapMCSP.noSet s₂`-rejecting `F` within
-that error, then some hashed slice requires De Morgan circuits larger than `sizeD`. See
-`AsymptoticMagnification.lean` for the asymptotic magnification theorems. -/
+that error, then some hashed slice requires De Morgan circuits larger than `sizeD`. The guard
+`hm : 2 ^ 17 ≤ m` only guarantees `S * ε < 1`: for small `m` (at least `m ∈ [2 ^ 17, 2 ^ 22]`),
+`hHard` is unconditionally false for every `F` rejecting `GapMCSP.noSet s₂` and every `sizeD : ℕ`,
+so the magnification implication is only non-vacuous at larger `m` (such as `m = 2 ^ 35` with
+`s₂ m = m`). See `AsymptoticMagnification.lean` for the asymptotic magnification theorems. -/
 theorem gapMCSP_sharp_magnification_of_subquadratic {s₂ : ℕ → ℕ} {m sizeD : ℕ}
     (hm : 2 ^ 17 ≤ m) (hs : s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2))
     {F : BitString (2 ^ m) → Bool}

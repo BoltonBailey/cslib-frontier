@@ -7,11 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.MCSP.SharpMagnification.AsymptoticMagnification
 import CslibFrontier.Computability.MCSP.SharpMagnification.PolylogSharpHash
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Concrete Non-Vacuity Witnesses for CLY22 Sharp Hardness Magnification
@@ -32,9 +31,11 @@ family (`AsymptoticHash.lean`) and asymptotic magnification theorems
    `n = 2 ^ (2 ^ 28)`.
 4. `gapMCSP_sharp_error_lt_one_of_subquadratic` and
    `gapMCSP_sharp_magnification_of_subquadratic` (`ExpanderWalkHash.lean`):
-   checked concrete witnesses with `S * ε < 1` for both the smallest sub-quadratic threshold
-   (`m = 2 ^ 17`, `s₂ m = 3`, `B = 156`, `ℓ = 15790320`) and linear-size `MCSP[m]`
-   (`m = 2 ^ 32`, `s₂ m = 2 ^ 32`, `ℓ = 2 ^ 53`), exercising `GapMCSP.yesSet` slices as valid
+   checked concrete witnesses with `S * ε < 1` for both the smallest `S * ε < 1` threshold
+   (`m = 2 ^ 17`, `s₂ m = 3`, `B = 156`, `ℓ = 15790320`, where we also prove `hHard` is
+   unconditionally false for every `sizeD : ℕ` via a sparse DNF over the hashed image) and
+   linear-size `MCSP[m]` at `m = 2 ^ 35` (`s₂ m = m`, `ℓ / 20480 > 2 ^ 44 > m`,
+   `B > 77 * m`, bounded `sizeD = ℓ ^ 2`), exercising `GapMCSP.yesSet` slices as valid
    `GapMCSP.noSet`-rejecting separators.
 5. Executable kernel checks (`decide`) for `greedyHighGirthEdges`, `lazyShearWalkVertices`,
    `expwHashEval`, `feistelWalkPermEval`, and `kwiseBitsCoordEval`, plus concrete and asymptotic
@@ -166,9 +167,9 @@ example (k₁ k₂ n₁ n₂ : ℕ) (hk₁ : k₁ = 13) (hk₂ : k₂ = 28)
     exact_mod_cast hle_pow
   exact (mul_le_mul_of_nonneg_right hcast (by positivity)).trans_lt hlt₂
 
--- 4. Checked concrete `S * ε < 1` witnesses for `gapMCSP_sharp_error_lt_one_of_subquadratic` and
--- `gapMCSP_sharp_magnification_of_subquadratic` at both `m = 2 ^ 17` (`s₂ m = 3`) and linear-size
--- `MCSP[m]` at `m = 2 ^ 32` (`s₂ m = m`).
+-- 4. Checked concrete `S * ε < 1` witnesses for `gapMCSP_sharp_error_lt_one_of_subquadratic` at
+-- both `m₁ = 2 ^ 17` (`s₁ m₁ = 3`) and linear-size `MCSP[m]` at `m₂ = 2 ^ 35` (`s₂ m₂ = m₂`),
+-- where `m₂ = 2 ^ 35` directly satisfies `hs : s₂ m₂ ≤ m₂ ^ 2 / (2 ^ 24 * (Nat.log 2 m₂) ^ 2)`.
 example :
     let m₁ : ℕ := 2 ^ 17
     let s₁ : ℕ → ℕ := fun j => j ^ 2 / (2 ^ 24 * (Nat.log 2 j) ^ 2)
@@ -176,9 +177,11 @@ example :
     s₁ m₁ = 3 ∧
       ((2 ^ computableFunctionsLogBound m₁ (s₁ m₁) : ℕ) : ℝ) *
         (3 * Real.exp (-(ℓ₁ : ℝ) / 20480)) < 1 ∧
-      let m₂ : ℕ := 2 ^ 32
+      let m₂ : ℕ := 2 ^ 35
+      let s₂ : ℕ → ℕ := fun j => j
       let ℓ₂ : ℕ := m₂ ^ 2 / (64 * Nat.log 2 m₂)
-      ((2 ^ computableFunctionsLogBound m₂ m₂ : ℕ) : ℝ) *
+      s₂ m₂ ≤ m₂ ^ 2 / (2 ^ 24 * (Nat.log 2 m₂) ^ 2) ∧
+      ((2 ^ computableFunctionsLogBound m₂ (s₂ m₂) : ℕ) : ℝ) *
         (3 * Real.exp (-(ℓ₂ : ℝ) / 20480)) < 1 := by
   intro m₁ s₁ ℓ₁
   have hs₁ : s₁ m₁ = 3 := by
@@ -189,47 +192,20 @@ example :
       (3 * Real.exp (-(ℓ₁ : ℝ) / 20480)) < 1 :=
     gapMCSP_sharp_error_lt_one_of_subquadratic (s₂ := s₁) le_rfl le_rfl
   refine ⟨hs₁, hlt₁, ?_⟩
-  intro m₂ ℓ₂
-  have hlog₂ : Nat.log 2 m₂ = 32 := Nat.log_pow (by decide : 1 < 2) 32
-  have hB₂ : computableFunctionsLogBound m₂ m₂ ≤ (m₂ + 1) * (2 * 34 + 3) := by
-    rw [computableFunctionsLogBound]
-    refine Nat.mul_le_mul_left _ (Nat.add_le_add_right (Nat.mul_le_mul_left 2 ?_) 3)
-    calc Nat.clog 2 (m₂ + m₂ + 1)
-        ≤ Nat.clog 2 (2 ^ 34) := Nat.clog_mono_right 2 (by dsimp only [m₂]; norm_num)
-      _ = 34 := Nat.clog_pow 2 34 (by decide)
-  have hℓ₂ : ℓ₂ = 2 ^ 53 := by
-    dsimp only [ℓ₂, m₂]
-    rw [Nat.log_pow (by decide : 1 < 2) 32]
-    norm_num
-  exact sharpHash_two_pow_mul_error_lt_one (by
-    rw [hℓ₂]
-    have hm₂ : m₂ = 2 ^ 32 := rfl
-    linarith [hB₂, show 20480 * ((m₂ + 1) * (2 * 34 + 3) + 2) ≤ 2 ^ 53 by rw [hm₂]; norm_num])
+  intro m₂ s₂ ℓ₂
+  have hs₂ : s₂ m₂ ≤ m₂ ^ 2 / (2 ^ 24 * (Nat.log 2 m₂) ^ 2) := by
+    dsimp only [s₂, m₂]
+    rw [Nat.log_pow (by decide : 1 < 2) 35]
+    exact (Nat.le_div_iff_mul_le (by positivity)).mpr (by
+      calc 2 ^ 35 * (2 ^ 24 * 35 ^ 2) = 2 ^ 59 * 1225 := by ring
+        _ ≤ 2 ^ 59 * 2 ^ 11 := Nat.mul_le_mul_left _ (by norm_num)
+        _ = (2 ^ 35) ^ 2 := by ring)
+  exact ⟨hs₂, gapMCSP_sharp_error_lt_one_of_subquadratic (s₂ := s₂)
+    (Nat.pow_le_pow_right (by decide) (by decide)) hs₂⟩
 
--- 5. Exact `MCSP[s]` slice instantiation of `gapMCSP_sharp_magnification_of_subquadratic` at
--- `m = 2 ^ 17`, confirming `F = (GapMCSP.yesSet s).slice (2 ^ m)` satisfies `hNo` and `S * ε < 1`.
-example (sizeD : ℕ)
-    (hHard :
-      let m : ℕ := 2 ^ 17
-      let s : ℕ → ℕ := fun j => j ^ 2 / (2 ^ 24 * (Nat.log 2 j) ^ 2)
-      let LL : ℕ := Nat.log 2 m
-      let ℓ : ℕ := m ^ 2 / (64 * LL)
-      ∀ P : ProbabilisticB2Circuit (2 ^ m) (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1 + sizeD),
-        ¬ ComputesWithOneSidedError P ((GapMCSP.yesSet s).slice (2 ^ m))
-          (((2 ^ computableFunctionsLogBound m (s m) : ℕ) : ℝ) *
-            (3 * Real.exp (-(ℓ : ℝ) / 20480)))) :
-    let m : ℕ := 2 ^ 17
-    let s : ℕ → ℕ := fun j => j ^ 2 / (2 ^ 24 * (Nat.log 2 j) ^ 2)
-    let LL : ℕ := Nat.log 2 m
-    let ℓ : ℕ := m ^ 2 / (64 * LL)
-    ((2 ^ computableFunctionsLogBound m (s m) : ℕ) : ℝ) *
-        (3 * Real.exp (-(ℓ : ℝ) / 20480)) < 1 ∧
-      ∃ (H : AlmostUniversalHashB2 (2 ^ m) ℓ (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1)
-          ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩) (v : H.seed),
-        sizeD < complexity Boolean.interpretation
-          (single (hashedImage ((GapMCSP.yesSet s).slice (2 ^ m)) H v)) := by
-  intro m s LL ℓ
-  refine gapMCSP_sharp_magnification_of_subquadratic (s₂ := s) (m := m) le_rfl le_rfl ?_ hHard
+private theorem slice_yesSet_rejects_noSet (s : ℕ → ℕ) (m : ℕ) :
+    ∀ T : BitString (2 ^ m),
+      List.ofFn T ∈ GapMCSP.noSet s → (GapMCSP.yesSet s).slice (2 ^ m) T = false := by
   intro T hno
   by_contra hne
   have htrue : (GapMCSP.yesSet s).slice (2 ^ m) T = true := by
@@ -239,6 +215,133 @@ example (sizeD : ℕ)
   have hyes := GapMCSP.slice_yesSet_eq_true_iff.mp htrue
   have hgt := GapMCSP.ofFn_mem_noSet_iff.mp hno
   omega
+
+-- 5a. Non-vacuous `MCSP[m]` slice instantiation of `gapMCSP_sharp_magnification_of_subquadratic`
+-- at `m = 2 ^ 35`, `s m = m`, and bounded `sizeD = ℓ ^ 2`, outside the small-`m` DNF / bucket-XOR
+-- regime (`2 ^ 44 < ℓ / 20480` and `77 * m < computableFunctionsLogBound m (s m)`).
+example
+    (hHard :
+      let m : ℕ := 2 ^ 35
+      let s : ℕ → ℕ := fun j => j
+      let LL : ℕ := Nat.log 2 m
+      let ℓ : ℕ := m ^ 2 / (64 * LL)
+      ∀ P : ProbabilisticB2Circuit (2 ^ m) (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1 + ℓ ^ 2),
+        ¬ ComputesWithOneSidedError P ((GapMCSP.yesSet s).slice (2 ^ m))
+          (((2 ^ computableFunctionsLogBound m (s m) : ℕ) : ℝ) *
+            (3 * Real.exp (-(ℓ : ℝ) / 20480)))) :
+    let m : ℕ := 2 ^ 35
+    let s : ℕ → ℕ := fun j => j
+    let LL : ℕ := Nat.log 2 m
+    let ℓ : ℕ := m ^ 2 / (64 * LL)
+    2 ^ 44 < ℓ / 20480 ∧
+      77 * m < computableFunctionsLogBound m (s m) ∧
+      ((2 ^ computableFunctionsLogBound m (s m) : ℕ) : ℝ) *
+        (3 * Real.exp (-(ℓ : ℝ) / 20480)) < 1 ∧
+      ∃ (H : AlmostUniversalHashB2 (2 ^ m) ℓ (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1)
+          ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩) (v : H.seed),
+        ℓ ^ 2 < complexity Boolean.interpretation
+          (single (hashedImage ((GapMCSP.yesSet s).slice (2 ^ m)) H v)) := by
+  intro m s LL ℓ
+  have hLL : LL = 35 := Nat.log_pow (by decide : 1 < 2) 35
+  have hs : s m ≤ m ^ 2 / (2 ^ 24 * LL ^ 2) := by
+    dsimp only [s, m]
+    rw [hLL]
+    exact (Nat.le_div_iff_mul_le (by positivity)).mpr (by
+      calc 2 ^ 35 * (2 ^ 24 * 35 ^ 2) = 2 ^ 59 * 1225 := by ring
+        _ ≤ 2 ^ 59 * 2 ^ 11 := Nat.mul_le_mul_left _ (by norm_num)
+        _ = (2 ^ 35) ^ 2 := by ring)
+  have hℓ_large : 2 ^ 44 < ℓ / 20480 := by
+    dsimp only [ℓ, m]
+    rw [hLL]
+    norm_num
+  have hB_large : 77 * m < computableFunctionsLogBound m (s m) := by
+    rw [computableFunctionsLogBound]
+    have hclog : 37 ≤ Nat.clog 2 (m + s m + 1) := by
+      have hlt : 2 ^ 36 < m + s m + 1 := by dsimp only [m, s]; norm_num
+      have := (Nat.lt_clog_iff_pow_lt (by decide : 1 < 2)).mpr hlt
+      omega
+    dsimp only [m, s] at hclog ⊢
+    nlinarith
+  obtain ⟨hlt, hex⟩ := gapMCSP_sharp_magnification_of_subquadratic (s₂ := s) (m := m)
+    (Nat.pow_le_pow_right (by decide) (by decide)) hs (slice_yesSet_rejects_noSet s m) hHard
+  exact ⟨hℓ_large, hB_large, hlt, hex⟩
+
+-- 5b. Negative boundary witness at `m = 2 ^ 17`: although `(GapMCSP.yesSet s).slice (2 ^ m)`
+-- satisfies `hNo` and `S * ε < 1`, the `hHard` premise of
+-- `gapMCSP_sharp_magnification_of_subquadratic` is unconditionally false at `m = 2 ^ 17` for
+-- every `sizeD : ℕ` (and every `F` rejecting `GapMCSP.noSet s`), because composing
+-- `exists_sharpAlmostUniversalHashB2` with a DNF over the `≤ 2 ^ 156` hashed images fits inside
+-- `2 * 2 ^ m + 2 ^ m / (32 * LL) + 1`.
+example (m : ℕ) (hm : m = 2 ^ 17) (sizeD : ℕ) :
+    let s : ℕ → ℕ := fun j => j ^ 2 / (2 ^ 24 * (Nat.log 2 j) ^ 2)
+    let LL : ℕ := Nat.log 2 m
+    let ℓ : ℕ := m ^ 2 / (64 * LL)
+    let F : BitString (2 ^ m) → Bool := (GapMCSP.yesSet s).slice (2 ^ m)
+    (∀ T : BitString (2 ^ m), List.ofFn T ∈ GapMCSP.noSet s → F T = false) ∧
+      ((2 ^ computableFunctionsLogBound m (s m) : ℕ) : ℝ) *
+        (3 * Real.exp (-(ℓ : ℝ) / 20480)) < 1 ∧
+      ∃ P : ProbabilisticB2Circuit (2 ^ m) (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1 + sizeD),
+        ComputesWithOneSidedError P F
+          (((2 ^ computableFunctionsLogBound m (s m) : ℕ) : ℝ) *
+            (3 * Real.exp (-(ℓ : ℝ) / 20480))) := by
+  intro s LL ℓ F
+  have hNo := slice_yesSet_rejects_noSet s m
+  refine ⟨hNo, gapMCSP_sharp_error_lt_one_of_subquadratic (s₂ := s) hm.ge le_rfl, ?_⟩
+  have hLL : LL = 17 := (congrArg (Nat.log 2) hm).trans (Nat.log_pow (by decide) 17)
+  have hs : s m = 3 := by simp [s, hm, Nat.log_pow (by decide : 1 < 2) 17]
+  have hℓ : ℓ = 15790320 := by simp [ℓ, hLL, hm]
+  have hB : computableFunctionsLogBound m (s m) ≤ 156 := by
+    rw [hs, computableFunctionsLogBound]
+    have hclog : Nat.clog 2 (m + 3 + 1) ≤ 18 :=
+      (Nat.clog_mono_right 2 (hm ▸ by norm_num : m + 3 + 1 ≤ 2 ^ 18)).trans_eq
+        (Nat.clog_pow 2 18 (by decide))
+    omega
+  have hlogN : Nat.log 2 (2 ^ m) = m := Nat.log_pow (by decide : 1 < 2) m
+  obtain ⟨H⟩ := exists_sharpAlmostUniversalHashB2 (n := 2 ^ m) (ℓ := ℓ)
+    (Nat.pow_le_pow_right (by decide) (hm ▸ by norm_num))
+    (hℓ ▸ by decide) (by rw [clyLogSqOutputLength, hlogN])
+  have hSparse := card_accepting_le_of_rejects_noSet hNo
+  have hDM : ∀ v : H.seed,
+      complexity Boolean.interpretation (single (hashedImage F H v)) ≤ 2 ^ 182 := fun v => by
+    classical
+    let g := hashedImage F H v
+    have hcard : (acceptingTables g).card ≤ 2 ^ 156 :=
+      ((Finset.card_le_card (t := (acceptingTables F).image fun x =>
+          (H.circuit v).eval fullInterpretation x) fun y hy => by
+          obtain ⟨x, hx, rfl⟩ := hashedImage_eq_true_iff.mp (mem_acceptingTables.mp hy)
+          exact Finset.mem_image_of_mem _ (mem_acceptingTables.mpr hx)).trans
+        Finset.card_image_le).trans (hSparse.trans (Nat.pow_le_pow_right (by decide) hB))
+    have hsyn := (Synthesis.exists_mem (acceptingTables g) (fun q x => decide (x = q))
+      (fun _ => 2 * ℓ + 1) fun q _ => synthesis_minterm id q).complexity_le
+    rw [show (fun x : BitString ℓ => decide (∃ i ∈ acceptingTables g, decide (x = i) = true)) = g
+      from funext fun x => Bool.eq_iff_iff.2 (by simp [mem_acceptingTables]),
+      Finset.sum_const, smul_eq_mul] at hsyn
+    calc complexity Boolean.interpretation (single g)
+        ≤ (acceptingTables g).card * (2 * ℓ + 1 + 1) + 1 := hsyn
+      _ ≤ 2 ^ 156 * (2 * 15790320 + 2) + 1 :=
+          hℓ ▸ Nat.add_le_add_right (Nat.mul_le_mul_right _ hcard) 1
+      _ ≤ 2 ^ 156 * (2 * 15790320 + 3) :=
+          (Nat.add_le_add_left Nat.one_le_two_pow _).trans_eq (Nat.mul_succ _ _).symm
+      _ ≤ 2 ^ 156 * 2 ^ 26 := Nat.mul_le_mul_left _ (by norm_num)
+      _ = 2 ^ 182 := (pow_add 2 156 26).symm
+  let e : ℕ := m - 34
+  have hN_fac : 2 ^ m = 2 ^ e * 2 ^ 34 := by
+    rw [← (Nat.sub_add_cancel (hm ▸ by norm_num : 34 ≤ m) : e + 34 = m), pow_add]
+  have hN_div : 2 ^ m / (Nat.log 2 (2 ^ m)) ^ 2 = 2 ^ e := by
+    rw [hlogN, hN_fac, (hm ▸ by norm_num : m ^ 2 = 2 ^ 34)]
+    exact Nat.mul_div_cancel _ (by positivity)
+  have hslack : 2 * (2 ^ m / (Nat.log 2 (2 ^ m)) ^ 2) * ℓ + 2 ^ 182 ≤ 2 ^ m / (32 * LL) := by
+    refine (Nat.add_le_add_left
+      (Nat.pow_le_pow_right (by decide) (show 182 ≤ m - 34 from hm ▸ by norm_num)) _).trans ?_
+    rw [hN_div, hℓ, hLL, hN_fac]
+    exact (Nat.le_div_iff_mul_le (by decide : 0 < 32 * 17)).mpr <| ((fun A => by ring : ∀ A : ℕ,
+      (2 * A * 15790320 + A) * (32 * 17) = A * ((2 * 15790320 + 1) * (32 * 17))) _).trans_le
+      (Nat.mul_le_mul_left _ (by norm_num))
+  have hle : (2 * 2 ^ m + 2 * (2 ^ m / (Nat.log 2 (2 ^ m)) ^ 2) * ℓ + 1) + 2 ^ 182 ≤
+      2 * 2 ^ m + 2 ^ m / (32 * LL) + 1 + sizeD := by omega
+  exact (Nat.add_sub_of_le (Nat.le_of_add_right_le hle)) ▸
+    exists_probabilisticB2Circuit_of_deMorgan_hashedImage H hSparse
+      (fun v => (hDM v).trans (Nat.le_sub_of_add_le' hle))
 
 -- 6. A constant-`true` circuit meets one times the collision factor when `n = 2 ^ 128` or
 -- `n = 2 ^ 4096`, and misses it when `n = 2 ^ 4157`.
