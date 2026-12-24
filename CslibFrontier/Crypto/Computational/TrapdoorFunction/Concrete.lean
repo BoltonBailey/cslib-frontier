@@ -534,7 +534,8 @@ theorem rsaOneWay_of_rsaKeyExchange_controlWithin {gen : RSAGen}
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
     RSAOneWay gen :=
   (rsaKeyExchange_anonKESecure_iff_rsaOneWay gen).mp
-    (KeyExchange.anonKESecure_of_controlWithin ⟨_, isPPT_constZeroKeyGuesser⟩ hKE hneg)
+    (KeyExchange.anonKESecure_of_controlWithin ⟨_, isPPT_constZeroKeyGuesser⟩
+      keyEncodingRecognizable_rsaKeyExchange hKE hneg)
 
 /-! ### Concrete RSA key-exchange refutations (`0`-guessing, `e = 1`, and bounded modulus) -/
 
@@ -630,7 +631,7 @@ theorem not_anonKESecure_rsaKeyExchange_of_nonnegl_modulus_inv {gen : RSAGen} {M
         (fun t => t.publicKey.encResidue) := by
   intro hKE
   refine hnonnegl (negligible_of_eventually_le
-    (hKE.2 (TrapdoorFunction.inverterToKEGuesser rsaZeroInverter) isPPT_constZeroKeyGuesser) ?_)
+    (hKE.2.2 (TrapdoorFunction.inverterToKEGuesser rsaZeroInverter) isPPT_constZeroKeyGuesser) ?_)
   filter_upwards [hle] with n hn
   exact succProbability_rsaKeyExchange_zero_ge gen n (M n) hn
 

@@ -7965,16 +7965,20 @@ register_result "dh-anonymous-key-exchange-iff-cdh" where
     Cslib.Crypto.PrimeOrderGroupFamily.dhKeyExchangeProb_anonKESecure_iff_cdh,
     Cslib.Crypto.PrimeOrderGroupFamily.advantage_anonKEGame_dhKeyExchangeProb_cdhGame_le
   ]
-  scope := "Over any PrimeOrderGroupFamily F and setup law setup : ℕ → PMF F.Desc, \
+  scope := "Over any PrimeOrderGroupFamily F whose encoded group elements satisfy \
+    KeyEncodingRecognizable F.encDHTranscript F.encDHKey (for instance, any \
+    DecodablePrimeOrderGroupFamily) and setup law setup : ℕ → PMF F.Desc, \
     F.dhKeyExchangeProb setup draws group parameters d from setup n and runs dhExecutionProb n d \
     (Figure 10.2, pp. 407–408), written additively: Alice and Bob sample exponents x, y with \
     F.sampleExp n d (within statistical distance 1/2^n of uniform on ZMod q), exchange \
     hA = x·g and hB = y·g, and output x·hB and y·hA. Correctness and honest-party efficiency \
     are proved on the same protocol in KeyExchange.lean (dhKeyExchangeProb_correct and \
     isPPTOn_dhExecutionProb). AnonKESecure (Attack Game 10.1 and Definition 10.1, p. 400, \
-    called 'secure against an eavesdropper' in the book) admits a PPT guesser (for example, \
-    returning the public Alice share) and requires every uniform strict PPT \
-    KeyGuesser reading (1^n, transcript) to guess Alice's key with negligible probability; \
+    called 'secure against an eavesdropper' in the book) requires an inhabited PPT key-guesser \
+    class (for example, returning the public Alice share), polynomial-time membership \
+    recognizability of Set.range (encK t) (KeyEncodingRecognizable, guaranteeing word-level \
+    security via AnonKESecure.negligible_word), and that every uniform strict PPT \
+    KeyGuesser reading (1^n, transcript) guesses Alice's key with negligible probability; \
     F.CDH setup is Attack Game 10.5 and Definition 10.7 (pp. 409–410, asymptotic form with \
     Section 10.5.2, pp. 413–414). advantage_anonKEGame_dhKeyExchangeProb_cdhGame_le bounds \
     |AnonKEadv[A, dhKeyExchangeProb] − CDHadv[dhToCDHAdversary A, F]| ≤ 2/2^n (and conversely \
@@ -7986,7 +7990,9 @@ register_result "dh-anonymous-key-exchange-iff-cdh" where
     exponents from fair coins with sampleExp rather than exact uniform ZMod q draws, incurring \
     at most 2/2^n statistical loss against cdhGame; (3) DHTranscript carries \
     groupParameters : F.Desc and setup need not be efficiently samplable, matching F.CDH setup \
-    (agrees with Definition 10.9, p. 413, when setup is efficiently samplable). Asymptotic."
+    (agrees with Definition 10.9, p. 413, when setup is efficiently samplable); (4) the \
+    equivalence assumes KeyEncodingRecognizable F.encDHTranscript F.encDHKey because \
+    PrimeOrderGroupFamily does not bundle a group-element membership test. Asymptotic."
 
 register_result "elgamal-ind-cpa-iff-ddh" where
   title := "Multiplicative ElGamal is semantically secure if and only if DDH holds"

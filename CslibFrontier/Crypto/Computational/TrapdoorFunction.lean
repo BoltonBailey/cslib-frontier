@@ -288,7 +288,8 @@ theorem Correct.anonKEGame_keyExchange [∀ pk, Fintype (X pk)] [∀ pk, Decidab
   rw [hcorr sk hsk x]
 
 /-- **Anonymous key exchange from a correct trapdoor function scheme is key-guessing secure if
-and only if the scheme is one-way.**
+and only if the scheme is one-way**, assuming polynomial-time recognizability of the encoded
+domain (`hrec`).
 
 [BonehShoup2023], Section 10.2.1 (p. 402), proves the `OneWay → AnonKESecure` direction (`mpr`),
 observing that any adversary guessing `x` from `(pk, y)` breaks Attack Game 10.2 with the exact
@@ -298,11 +299,13 @@ equivalence, is original here and follows immediately because `keGuesserToInvert
 theorem keyExchange_anonKESecure_iff_oneWay [∀ pk, Fintype (X pk)] [∀ pk, DecidableEq (X pk)]
     {T : ℕ → TrapdoorFunction PK SK X Y} (hcorr : ∀ n, (T n).Correct)
     (encPK : PK ↪ List Bool) (encX : (pk : PK) → X pk ↪ List Bool)
-    (encY : (pk : PK) → Y pk ↪ List Bool) :
+    (encY : (pk : PK) → Y pk ↪ List Bool)
+    (hrec : KeyExchange.KeyEncodingRecognizable (encTranscript encPK encY)
+      (fun t => encX t.publicKey)) :
     (keyExchange T).AnonKESecure (encTranscript encPK encY) (fun t => encX t.publicKey) ↔
       OneWay T encPK encX encY := by
   constructor
-  · rintro ⟨⟨A, hA⟩, h⟩
+  · rintro ⟨⟨A, hA⟩, _, h⟩
     refine ⟨hcorr, ⟨keGuesserToInverter A, isPPT_keGuesserToInverter hA⟩, ?_⟩
     intro inverter hPPT
     have hgame (n : ℕ) : (T n).owGame (inverter n) =
@@ -310,7 +313,7 @@ theorem keyExchange_anonKESecure_iff_oneWay [∀ pk, Fintype (X pk)] [∀ pk, De
       ((hcorr n).anonKEGame_keyExchange (inverterToKEGuesser inverter)).symm
     simpa only [hgame] using h (inverterToKEGuesser inverter) (isPPT_inverterToKEGuesser hPPT)
   · rintro ⟨_, ⟨I, hI⟩, h⟩
-    refine ⟨⟨inverterToKEGuesser I, isPPT_inverterToKEGuesser hI⟩, ?_⟩
+    refine ⟨⟨inverterToKEGuesser I, isPPT_inverterToKEGuesser hI⟩, hrec, ?_⟩
     intro adversary hPPT
     simpa only [fun n => (hcorr n).anonKEGame_keyExchange adversary] using
       h (keGuesserToInverter adversary) (isPPT_keGuesserToInverter hPPT)

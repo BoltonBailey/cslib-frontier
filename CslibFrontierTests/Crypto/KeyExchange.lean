@@ -6,12 +6,10 @@ Authors: Karn Seth, Samuel Schlesinger
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Computational.Encryption.PublicKeyCPA
-import CslibFrontier.Crypto.Computational.KeyExchange
 import Mathlib.Tactic.NormNum.Prime
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Crypto.Computational.KeyExchange.KeyGuessing
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontierTests.Crypto.PrimeOrderGroupFixture
@@ -250,7 +248,7 @@ example (F : PrimeOrderGroupFamily) (A : KeyGuesser F.DHTranscript F.DHKey) :
 example (F : PrimeOrderGroupFamily) (d : F.Desc) :
     ¬ (F.dhKeyExchangeProb fun _ => PMF.pure d).AnonKESecure F.encDHTranscript F.encDHKey := by
   intro h
-  have hdl := ((F.dhKeyExchangeProb_anonKESecure_iff_cdh _).mp h).discreteLog
+  have hdl := ((F.dhKeyExchangeProb_anonKESecure_iff_cdh _ h.2.1).mp h).discreteLog
     (guessZero F) (guessZero_isPPT F)
   simp only [succProbability_discreteLogGame_guessZero] at hdl
   exact not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)) hdl
@@ -290,7 +288,7 @@ private theorem anonKEGame_xorKeyGuesser (n : ℕ) :
 example : ¬ KeyExchange.xorKeyExchange.AnonKESecure KeyExchange.encXorTranscript
     fun _ => encBits := by
   intro h
-  have hneg := h.2 xorKeyGuesser isPPT_xorKeyGuesser
+  have hneg := h.2.2 xorKeyGuesser isPPT_xorKeyGuesser
   simp only [Game.succProbability, anonKEGame_xorKeyGuesser, PMF.pure_apply, ite_true,
     ENNReal.toNNReal_one] at hneg
   exact not_negligible_const one_ne_zero hneg
@@ -314,7 +312,8 @@ private noncomputable def halfLeakKE :
 
 private theorem halfLeakKE_anonKESecure :
     halfLeakKE.AnonKESecure encBits fun _ => encProd encBits encBits := by
-  refine ⟨⟨fun _ _ => pure ([], []), ?_⟩, ?_⟩
+  refine ⟨⟨fun _ _ => pure ([], []), ?_⟩,
+    KeyEncodingRecognizable.of_decoder encBits (Decoder.pair Decoder.bits Decoder.bits), ?_⟩
   · refine (ComputableInPolyTime.const (encProd encBits encBits ([], []))).isPPTOn.congr
       fun _ => ?_
     simp only [ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
@@ -369,6 +368,89 @@ example :
     obtain ⟨_, _, _, _, rfl⟩ := h
     rfl,
    halfLeakKE_anonKESecure⟩
+
+/- ### Negative witness: plaintext-leaking protocol with a non-recognizable subtype key space -/
+
+private abbrev subtypeKey (P : List Bool → Bool) (t : List Bool × Fin 3) : Type :=
+  { i : Fin 3 // i = 0 ∨ i = if P t.1 then 1 else 2 }
+
+private def encLeakTranscript : (List Bool × Fin 3) ↪ List Bool :=
+  encProd encBits (Fin.valEmbedding.trans encNat)
+
+private def encSubtypeKey (P : List Bool → Bool) (t : List Bool × Fin 3) :
+    subtypeKey P t ↪ List Bool :=
+  (Function.Embedding.subtype _).trans (Fin.valEmbedding.trans encNat)
+
+private noncomputable def leakSubtypeKE (P : List Bool → Bool) :
+    KeyExchange (List Bool × Fin 3) (subtypeKey P) where
+  execute n :=
+    let k : subtypeKey P (encNat n, if P (encNat n) then 1 else 2) :=
+      ⟨if P (encNat n) then 1 else 2, Or.inr rfl⟩
+    PMF.pure ⟨(encNat n, k.val), k, k⟩
+
+/-- A correct plaintext-leaking protocol over a non-recognizable subtype key space containing a
+trivial PPT-computable dummy key `0`: the inhabitedness guard holds, yet `KeyEncodingRecognizable`
+fails (via `Cslib.Complexity.diagonal_notMem_P`) and `AnonKESecure` is refuted. -/
+example :
+    (leakSubtypeKE Cslib.Complexity.diagonal).Correct ∧
+      (∃ A : KeyGuesser (List Bool × Fin 3) (subtypeKey Cslib.Complexity.diagonal),
+        A.IsPPT encLeakTranscript (encSubtypeKey Cslib.Complexity.diagonal)) ∧
+      ¬ KeyEncodingRecognizable encLeakTranscript (encSubtypeKey Cslib.Complexity.diagonal) ∧
+      ¬ (leakSubtypeKE Cslib.Complexity.diagonal).AnonKESecure encLeakTranscript
+        (encSubtypeKey Cslib.Complexity.diagonal) := by
+  have hcorr : (leakSubtypeKE Cslib.Complexity.diagonal).Correct := by
+    intro n outcome ho
+    simp only [leakSubtypeKE, PMF.support_pure, Set.mem_singleton_iff] at ho
+    rw [ho]
+  have hdum : ∃ A : KeyGuesser (List Bool × Fin 3) (subtypeKey Cslib.Complexity.diagonal),
+      A.IsPPT encLeakTranscript (encSubtypeKey Cslib.Complexity.diagonal) := by
+    refine ⟨fun _ _ => pure ⟨0, Or.inl rfl⟩,
+      (ComputableInPolyTime.const (encNat 0)).isPPTOn.congr fun _ => ?_⟩
+    simp only [ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+    rfl
+  have hnotrec :
+      ¬ KeyEncodingRecognizable encLeakTranscript (encSubtypeKey Cslib.Complexity.diagonal) := by
+    rintro ⟨isKey, hisKey, hmem⟩
+    let f : List Bool → Bool := fun w => isKey ((w, (0 : Fin 3)), encNat 1)
+    have hf : ComputableInPolyTime f encBits encBool :=
+      hisKey.comp ((ComputableInPolyTime.id'.prod (ComputableInPolyTime.const (0 : Fin 3))).prod
+        (ComputableInPolyTime.const (encNat 1)))
+    refine Cslib.Complexity.diagonal_notMem_P ⟨f, hf, fun w => ?_⟩
+    simp only [Set.mem_ofPred_eq, f, hmem]
+    constructor
+    · intro hd
+      exact ⟨⟨1, Or.inr (by simp [hd])⟩, rfl⟩
+    · rintro ⟨⟨x, hx⟩, hval⟩
+      have hx1 : x.val = 1 := encNat.injective hval
+      cases hd : Cslib.Complexity.diagonal w
+      · simp only [hd, Bool.false_eq_true, ↓reduceIte] at hx
+        rcases hx with rfl | rfl <;> simp at hx1
+      · rfl
+  exact ⟨hcorr, hdum, hnotrec, fun hsec => hnotrec hsec.2.1⟩
+
+/-- Via `AnonKESecure.negligible_word`, `leakSubtypeKE P` fails `AnonKESecure` for every predicate
+`P : List Bool → Bool` (even decidable ones) because echoing the transcript's second coordinate
+recovers the encoded key with probability `1`. -/
+example (P : List Bool → Bool) :
+    ¬ (leakSubtypeKE P).AnonKESecure encLeakTranscript (encSubtypeKey P) := by
+  intro hsec
+  let echo : ℕ → (List Bool × Fin 3) → ProbComp (List Bool) :=
+    fun _ t => pure (encNat t.2.val)
+  have hecho : IsPPTOn (encProd encUnary encLeakTranscript) encBits
+      (fun input => echo input.1 input.2) :=
+    (((ComputableInPolyTime.snd encBits (Fin.valEmbedding.trans encNat)).comp
+      (.snd encUnary encLeakTranscript)).encoding_comp).isPPTOn
+  have hneg := hsec.negligible_word echo hecho
+  have hone : ∀ n, Game.succProbability (Game.withSetup ((leakSubtypeKE P).execute n)
+      fun outcome => do
+        let guess ← echo n outcome.transcript
+        return decide (guess = encSubtypeKey P outcome.transcript outcome.aliceKey)) = 1 := by
+    intro n
+    simp only [leakSubtypeKE, Game.withSetup, echo, encSubtypeKey, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.pure_bind, Function.Embedding.trans_apply,
+      Function.Embedding.coe_subtype, Fin.valEmbedding_apply, decide_true, Game.succProbability,
+      PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+  exact not_negligible_const one_ne_zero (hneg.congr hone)
 
 /- ### Necessity of `Correct` for Alice-key / Bob-key equivalence -/
 

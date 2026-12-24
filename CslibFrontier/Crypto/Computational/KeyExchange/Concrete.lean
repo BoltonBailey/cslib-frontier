@@ -82,17 +82,19 @@ on `encProd encUnary encT (n, t)`. -/
   WithinControlProfile (encProd encUnary encT) encBits n B fun input =>
     encK input.2 <$> adversary input.1 input.2
 
-/-- Recover asymptotic `KeyExchange.AnonKESecure` from an inhabited PPT key-guesser class and
-finite-control `WithinKeyGuessControl` `Game.SuccWithin` bounds whose error surface is negligible
-for every polynomially bounded step profile. -/
+/-- Recover asymptotic `KeyExchange.AnonKESecure` from an inhabited PPT key-guesser class,
+polynomial-time key-encoding recognizability, and finite-control `WithinKeyGuessControl`
+`Game.SuccWithin` bounds whose error surface is negligible for every polynomially bounded step
+profile. -/
 theorem anonKESecure_of_controlWithin {T : Type} {K : T → Type} [∀ t, DecidableEq (K t)]
     {protocol : KeyExchange T K} {encT : T ↪ List Bool} {encK : (t : T) → K t ↪ List Bool}
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hex : ∃ adversary : KeyGuesser T K, adversary.IsPPT encT encK)
+    (hrec : KeyEncodingRecognizable encT encK)
     (hconc : Game.SuccWithin protocol.anonKEGame (WithinKeyGuessControl encT encK) ε)
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
     protocol.AnonKESecure encT encK := by
-  refine ⟨hex, fun adversary hadv => ?_⟩
+  refine ⟨hex, hrec, fun adversary hadv => ?_⟩
   obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hadv
   exact negligible_of_le (hneg B hB) fun n => hconc n B adversary (hw n)
 
@@ -309,13 +311,15 @@ theorem cdh_of_succWithin {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Des
 
 /-- **Asymptotic key-guessing recovery:** `WithinDHKeyGuessPolyTime` `Game.SuccWithin` security for
 an arbitrary protocol `protocol : KeyExchange F.DHTranscript F.DHKey` with negligible error at every
-fixed finite-control `PolyControlBudget` implies `protocol.AnonKESecure`. -/
+fixed finite-control `PolyControlBudget` and polynomial-time key-encoding recognizability implies
+`protocol.AnonKESecure`. -/
 theorem anonKESecure_of_succWithin {F : PrimeOrderGroupFamily}
     {protocol : KeyExchange F.DHTranscript F.DHKey} {ε : ℕ → PolyControlBudget → ℝ≥0}
+    (hrec : KeyExchange.KeyEncodingRecognizable F.encDHTranscript F.encDHKey)
     (h : Game.SuccWithin protocol.anonKEGame F.WithinDHKeyGuessPolyTime ε)
     (hneg : ∀ b : PolyControlBudget, Negligible fun n => ε n b) :
     protocol.AnonKESecure F.encDHTranscript F.encDHKey := by
-  refine ⟨F.exists_ppt_dhKeyGuesser, ?_⟩
+  refine ⟨F.exists_ppt_dhKeyGuesser, hrec, ?_⟩
   intro adversary hadv
   obtain ⟨r, hr⟩ := KeyGuesser.IsPPT.exists_withinDHKeyGuessPolyTime hadv
   exact negligible_of_le (hneg r) fun n => h n r adversary (hr n)

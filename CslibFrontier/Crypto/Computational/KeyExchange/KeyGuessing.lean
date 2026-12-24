@@ -35,6 +35,8 @@ faithful equivalence `dhKeyExchangeProb_anonKESecure_iff_cdh` via an internal ex
 * `Cslib.Crypto.KeyExchange.KeyGuesser`, `Cslib.Crypto.KeyExchange.KeyGuesser.IsPPT`: typed
   key-guessing adversaries reading a transcript `t` and returning a guess in `K t`, together with
   their uniform strict-PPT predicate on encodings.
+* `Cslib.Crypto.KeyExchange.KeyEncodingRecognizable`: polynomial-time membership decidability for
+  `Set.range (encK t)` given `(t, w)`.
 * `Cslib.Crypto.KeyExchange.anonKEGame`, `Cslib.Crypto.KeyExchange.AnonKESecure`: the
   key-guessing game and security notion ([BonehShoup2023], Section 10.1, Attack Game 10.1,
   Definition 10.1, p. 400).
@@ -44,6 +46,10 @@ faithful equivalence `dhKeyExchangeProb_anonKESecure_iff_cdh` via an internal ex
 
 ## Main results
 
+* `Cslib.Crypto.KeyExchange.KeyEncodingRecognizable.of_decoder`: any transcript-independent key
+  encoding with a polynomial-time `Decoder` satisfies `KeyEncodingRecognizable`.
+* `Cslib.Crypto.KeyExchange.AnonKESecure.negligible_word`: `AnonKESecure` implies negligible
+  guessing probability against arbitrary word-level PPT adversaries outputting bit strings.
 * `Cslib.Crypto.KeyExchange.Correct.anonKEGame_eq_bobKey`: for a `Correct` protocol, guessing
   Alice's key agrees with guessing Bob's key.
 * `Cslib.Crypto.PrimeOrderGroupFamily.anonKEGame_dhKeyExchange`,
@@ -123,23 +129,112 @@ noncomputable def anonKEGame [∀ t, DecidableEq (K t)] (protocol : KeyExchange 
     let guess ← adversary n outcome.transcript
     return decide (guess = outcome.aliceKey)
 
-/-- Key-guessing security for anonymous key exchange ([BonehShoup2023], Section 10.1,
-Definition 10.1, p. 400): every PPT key-guessing adversary guesses the session key with negligible
-probability in `anonKEGame`. The class must contain a PPT guesser. Since guessers are total,
-an unreachable transcript with an empty key type would otherwise certify every protocol.
+/-- Polynomial-time recognizability of key encodings: there is a deterministic polynomial-time
+Boolean decider on `(transcript, word)` that accepts exactly the valid encoded keys in
+`Set.range (encK transcript)`. Together with an inhabited PPT key-guesser class, this prevents
+hard-to-recognize subtype key spaces from collapsing the typed adversary class and guarantees
+word-level key-guessing security (`AnonKESecure.negligible_word`). -/
+@[expose]
+def KeyEncodingRecognizable (encT : T ↪ List Bool) (encK : (t : T) → K t ↪ List Bool) : Prop :=
+  ∃ isKey : T × List Bool → Bool,
+    ComputableInPolyTime isKey (encProd encT encBits) encBool ∧
+    ∀ t w, isKey (t, w) = true ↔ w ∈ Set.range (encK t)
 
-The book builds correctness into protocols, whereas `KeyExchange.Correct` is unbundled here, so the
-book's notion corresponds to `protocol.Correct ∧ protocol.AnonKESecure encT encK`. Called
-"secure against an eavesdropper" in Boneh–Shoup; distinct from
-`KeyExchange.EavSecureForTarget`, which is
-the Katz–Lindell real-versus-ideal indistinguishability notion (it gives key-guessing security
-only when the ideal key is hard to guess, and no implication is proved here). -/
+/-- Any transcript-independent key encoding equipped with a total polynomial-time `Decoder` is
+recognizable in polynomial time: a word lies in `Set.range encK` if and only if re-encoding its
+decoded value recovers it. -/
+theorem KeyEncodingRecognizable.of_decoder {K₀ : Type} (encT : T ↪ List Bool)
+    {encK : K₀ ↪ List Bool} (D : Decoder encK) :
+    KeyEncodingRecognizable encT (fun _ => encK) := by
+  refine ⟨fun p => decide (encK (D.decode p.2) = p.2), ?_, fun _ w => ?_⟩
+  · have hdec : ComputableInPolyTime (fun p : T × List Bool => D.decode p.2)
+        (encProd encT encBits) encK :=
+      D.computableInPolyTime.comp (.snd encT encBits)
+    exact hdec.encoding_comp.decide_eq' (.snd encT encBits)
+  · simp only [decide_eq_true_eq]
+    exact ⟨fun h => ⟨D.decode w, h⟩, fun ⟨k, hk⟩ => hk ▸ congrArg encK (D.decode_enc k)⟩
+
+/-- Key-guessing security for anonymous key exchange (novel to this library; closest source:
+[BonehShoup2023], Section 10.1, Attack Game 10.1 and Definition 10.1, p. 400): every uniform
+strict-PPT key-guessing adversary guesses the session key with negligible probability in
+`anonKEGame`, strengthened with two explicit encoding witnesses.
+
+Because `KeyGuesser` is total and typed into `K t`, the definition also requires:
+1. an inhabited PPT key-guesser class (otherwise an unreachable transcript with an empty key type
+   would certify every protocol); and
+2. `KeyEncodingRecognizable encT encK`, i.e., deterministic polynomial-time membership testing for
+   `Set.range (encK t)` (otherwise a hard-to-recognize subtype key space containing a trivial
+   PPT-computable element would satisfy (1) while excluding word-level attacks such as echoing a
+   leaked key from the transcript).
+
+Under (1) and (2), this strengthened predicate implies security against every word-level PPT
+adversary outputting arbitrary bit strings (`AnonKESecure.negligible_word`).
+
+Attack Game 10.1 and Definition 10.1 in Boneh–Shoup do not supply (1) or (2) for arbitrary
+transcript-dependent encodings, and they build correctness into protocols whereas
+`KeyExchange.Correct` is unbundled here. Restricted to encodings equipped with witnesses for (1)
+and (2) (such as a `DecodablePrimeOrderGroupFamily`, matching Definition 10.9(1), p. 413), the
+book's notion ("secure against an eavesdropper") corresponds to
+`protocol.Correct ∧ protocol.AnonKESecure encT encK`. Distinct from
+`KeyExchange.EavSecureForTarget`, which is the Katz–Lindell real-versus-ideal indistinguishability
+notion (it gives key-guessing security only when the ideal key is hard to guess, and no
+implication is proved here). -/
 @[expose]
 def AnonKESecure [∀ t, DecidableEq (K t)] (protocol : KeyExchange T K)
     (encT : T ↪ List Bool) (encK : (t : T) → K t ↪ List Bool) : Prop :=
   (∃ adversary : KeyGuesser T K, adversary.IsPPT encT encK) ∧
+  KeyEncodingRecognizable encT encK ∧
   ∀ adversary : KeyGuesser T K, adversary.IsPPT encT encK →
     Negligible fun n => Game.succProbability (protocol.anonKEGame adversary n)
+
+/-- Under `AnonKESecure`, every word-level PPT adversary reading `(1ⁿ, transcript)` and outputting
+an arbitrary bit string equals `encK outcome.transcript outcome.aliceKey` with negligible
+probability. -/
+theorem AnonKESecure.negligible_word [∀ t, DecidableEq (K t)] {protocol : KeyExchange T K}
+    {encT : T ↪ List Bool} {encK : (t : T) → K t ↪ List Bool}
+    (hsec : protocol.AnonKESecure encT encK)
+    (adversary : ℕ → T → ProbComp (List Bool))
+    (hW : IsPPTOn (encProd encUnary encT) encBits fun input => adversary input.1 input.2) :
+    Negligible fun n => Game.succProbability (Game.withSetup (protocol.execute n) fun outcome => do
+      let guess ← adversary n outcome.transcript
+      return decide (guess = encK outcome.transcript outcome.aliceKey)) := by
+  classical
+  obtain ⟨⟨A₀, hA₀⟩, ⟨isKey, hisKey, hmem⟩, htyped⟩ := hsec
+  let typedAdv : KeyGuesser T K := fun n t => do
+    let w ← adversary n t
+    if h : w ∈ Set.range (encK t) then pure h.choose else A₀ n t
+  have hprog : IsPPTOn (encProd encUnary encT) encBits (fun input : ℕ × T => do
+      let w ← adversary input.1 input.2
+      if isKey (input.2, w) then pure w else encK input.2 <$> A₀ input.1 input.2) := by
+    have hcond : ComputableInPolyTime (fun p : (ℕ × T) × List Bool => isKey (p.1.2, p.2))
+        (encProd (encProd encUnary encT) encBits) encBool :=
+      hisKey.comp (((ComputableInPolyTime.snd encUnary encT).comp (.fst _ _)).prod (.snd _ _))
+    exact hW.bind_with (IsPPTOn.cond hcond
+      (ComputableInPolyTime.snd (encProd encUnary encT) encBits).isPPTOn
+      (hA₀.preprocess (.fst (encProd encUnary encT) encBits)))
+  have htypedPPT : typedAdv.IsPPT encT encK := by
+    refine hprog.congr fun input => ?_
+    simp only [typedAdv, ProbComp.eval_map, ProbComp.eval_bind, PMF.map_bind]
+    refine congrArg (PMF.bind _) (funext fun w => ?_)
+    by_cases hw : w ∈ Set.range (encK input.2)
+    · have his : isKey (input.2, w) = true := (hmem input.2 w).mpr hw
+      simp only [his, hw, ↓reduceIte, ↓reduceDIte, ProbComp.eval_pure, PMF.pure_map, hw.choose_spec]
+    · have his : isKey (input.2, w) = false :=
+        Bool.eq_false_iff.mpr fun ht => hw ((hmem input.2 w).mp ht)
+      simp only [his, hw, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte, ProbComp.eval_map]
+  refine negligible_of_le (htyped typedAdv htypedPPT) fun n =>
+    Game.succProbability_mono (PMF.bind_apply_mono_on_support (protocol.execute n) true
+      fun outcome _ => ?_)
+  simp only [typedAdv, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind]
+  refine PMF.bind_apply_mono_on_support _ true fun w _ => ?_
+  by_cases hw : w = encK outcome.transcript outcome.aliceKey
+  · subst hw
+    split_ifs with hrange
+    · have hch : hrange.choose = outcome.aliceKey :=
+        (encK outcome.transcript).injective hrange.choose_spec
+      simp only [ProbComp.eval_pure, PMF.pure_bind, hch, decide_true, le_rfl]
+    · exact absurd ⟨outcome.aliceKey, rfl⟩ hrange
+  · simp only [hw, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
 
 /-- For a correct key-exchange protocol, winning `anonKEGame` (matching Alice's key) has the same
 law as matching Bob's key. -/
@@ -228,14 +323,15 @@ theorem isPPT_cdhToDHKeyGuesser {adversary : F.CDHAdversary} (hA : adversary.IsP
 key-guessing secure (`AnonKESecure`, Definition 10.1) if and only if `CDH` holds for `setup`.
 Consumed by `dhKeyExchangeProb_anonKESecure_iff_cdh`, which proves the equivalence for the
 fair-coin protocol `dhKeyExchangeProb`. -/
-private theorem dhKeyExchange_anonKESecure_iff_cdh_ideal (setup : ℕ → PMF F.Desc) :
+private theorem dhKeyExchange_anonKESecure_iff_cdh_ideal (setup : ℕ → PMF F.Desc)
+    (hrec : KeyExchange.KeyEncodingRecognizable F.encDHTranscript F.encDHKey) :
     (F.dhKeyExchange setup).AnonKESecure F.encDHTranscript F.encDHKey ↔ F.CDH setup := by
   constructor
   · intro h anonA hA
     simpa only [cdhGame_eq_anonKEGame_dhKeyExchange] using
-      h.2 _ (F.isPPT_cdhToDHKeyGuesser hA)
+      h.2.2 _ (F.isPPT_cdhToDHKeyGuesser hA)
   · intro h
-    refine ⟨F.exists_ppt_dhKeyGuesser, ?_⟩
+    refine ⟨F.exists_ppt_dhKeyGuesser, hrec, ?_⟩
     intro A hA
     simpa only [anonKEGame_dhKeyExchange] using
       h _ (F.isPPT_dhToCDHAdversary hA)
@@ -256,20 +352,22 @@ theorem advantage_anonKEGame_dhKeyExchangeProb_cdhGame_le (setup : ℕ → PMF F
 
 /-- **Diffie–Hellman anonymous key exchange is key-guessing secure if and only if CDH holds**
 ([BonehShoup2023], Section 10.4.2, p. 408, with Attack Game 10.1 and Definition 10.1, Section 10.1,
-p. 400, and Attack Game 10.5 and Definition 10.7, Section 10.5, pp. 409–410): the fair-coin
-protocol `dhKeyExchangeProb setup`, whose parties sample their exponents with `sampleExp`
+p. 400, and Attack Game 10.5 and Definition 10.7, Section 10.5, pp. 409–410): given
+polynomial-time recognizability of encoded group elements (`hrec`), the fair-coin protocol
+`dhKeyExchangeProb setup`, whose parties sample their exponents with `sampleExp`
 (`isPPTOn_dhExecutionProb`, `dhKeyExchangeProb_correct`), satisfies `AnonKESecure` against uniform
 strict PPT key guessers if and only if `F.CDH setup` holds. Derived from the internal
 exact-uniform equivalence and `advantage_bind_dhKeyExchangeProb_le` with sampling loss at most
 `2 / 2 ^ n`. -/
-theorem dhKeyExchangeProb_anonKESecure_iff_cdh (setup : ℕ → PMF F.Desc) :
+theorem dhKeyExchangeProb_anonKESecure_iff_cdh (setup : ℕ → PMF F.Desc)
+    (hrec : KeyExchange.KeyEncodingRecognizable F.encDHTranscript F.encDHKey) :
     (F.dhKeyExchangeProb setup).AnonKESecure F.encDHTranscript F.encDHKey ↔ F.CDH setup := by
-  refine Iff.trans ?_ (F.dhKeyExchange_anonKESecure_iff_cdh_ideal setup)
-  refine ⟨fun h => ⟨h.1, fun A hA => ?_⟩, fun h => ⟨h.1, fun A hA => ?_⟩⟩
-  · have _ := h.2 A hA
+  refine Iff.trans ?_ (F.dhKeyExchange_anonKESecure_iff_cdh_ideal setup hrec)
+  refine ⟨fun h => ⟨h.1, h.2.1, fun A hA => ?_⟩, fun h => ⟨h.1, h.2.1, fun A hA => ?_⟩⟩
+  · have _ := h.2.2 A hA
     negligible using fun n => Game.succProbability_le_add_of_advantage_le
       ((Game.advantage_comm _ _).trans_le (F.advantage_bind_dhKeyExchangeProb_le setup n _))
-  · have _ := h.2 A hA
+  · have _ := h.2.2 A hA
     negligible using fun n => Game.succProbability_le_add_of_advantage_le
       (F.advantage_bind_dhKeyExchangeProb_le setup n _)
 

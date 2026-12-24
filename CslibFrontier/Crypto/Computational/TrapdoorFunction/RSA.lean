@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.RSATrapdoor
 public import CslibFrontier.Crypto.Computational.TrapdoorFunction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 
 /-!
 # The RSA trapdoor permutation scheme and RSA key exchange
@@ -129,6 +128,39 @@ noncomputable def rsaKeyExchange (gen : RSAGen) :
 theorem rsaKeyExchange_correct (gen : RSAGen) : (rsaKeyExchange gen).Correct :=
   TrapdoorFunction.keyExchange_correct fun n => rsaTrapdoor_correct (gen n)
 
+/-- Encoded RSA residue keys `Fin t.publicKey.N` are recognizable in polynomial time: a bit
+string `w` encodes a residue modulo `t.publicKey.N` if and only if `w` is the canonical binary
+encoding of `ofBits w` and `ofBits w < t.publicKey.N`. -/
+theorem keyEncodingRecognizable_rsaKeyExchange :
+    KeyExchange.KeyEncodingRecognizable
+      (TrapdoorFunction.encTranscript encRSAPublicKey RSAPublicKey.encResidue)
+      (fun t => t.publicKey.encResidue) := by
+  open scoped TrapdoorFunction in
+  refine ⟨fun p => decide (encNat (ofBits p.2) = p.2) && decide (ofBits p.2 < p.1.publicKey.N),
+    ?_, fun t w => ?_⟩
+  · have hval : ComputableInPolyTime
+        (fun p : TrapdoorFunction.Transcript RSAPublicKey (fun pk => Fin pk.N) × List Bool =>
+          ofBits p.2)
+        (encProd (TrapdoorFunction.encTranscript encRSAPublicKey RSAPublicKey.encResidue) encBits)
+        encNat :=
+      ComputableInPolyTime.bitsToNat.comp (.snd _ _)
+    have hN : ComputableInPolyTime
+        (fun p : TrapdoorFunction.Transcript RSAPublicKey (fun pk => Fin pk.N) × List Bool =>
+          p.1.publicKey.N)
+        (encProd (TrapdoorFunction.encTranscript encRSAPublicKey RSAPublicKey.encResidue) encBits)
+        encNat := by
+      fun_prop
+    exact (ComputableInPolyTime.of_finite (encIn := encProd encBool encBool) (encOut := encBool)
+      fun b => b.1 && b.2).comp
+      ((hval.encoding_comp.decide_eq' (.snd _ _)).prod (hval.binary_lt' hN))
+  · simp only [Bool.and_eq_true, decide_eq_true_eq]
+    constructor
+    · rintro ⟨henc, hlt⟩
+      exact ⟨⟨ofBits w, hlt⟩, henc⟩
+    · rintro ⟨x, rfl⟩
+      have hdec : ofBits (t.publicKey.encResidue x) = x.val := Decoder.nat.decode_enc x.val
+      exact ⟨by rw [hdec]; rfl, hdec ▸ x.isLt⟩
+
 /-- **RSA anonymous key exchange is key-guessing secure if and only if `RSAOneWay` holds.**
 
 [BonehShoup2023], Section 10.3.1 (p. 405), states the `RSAOneWay → AnonKESecure` direction (`mpr`):
@@ -141,7 +173,8 @@ theorem rsaKeyExchange_anonKESecure_iff_rsaOneWay (gen : RSAGen) :
       (fun t => t.publicKey.encResidue) ↔ RSAOneWay gen :=
   (TrapdoorFunction.keyExchange_anonKESecure_iff_oneWay
     (fun n => rsaTrapdoor_correct (gen n))
-    encRSAPublicKey RSAPublicKey.encResidue RSAPublicKey.encResidue).trans
+    encRSAPublicKey RSAPublicKey.encResidue RSAPublicKey.encResidue
+    keyEncodingRecognizable_rsaKeyExchange).trans
     (oneWay_rsaTrapdoor_iff gen)
 
 end Cslib.Crypto

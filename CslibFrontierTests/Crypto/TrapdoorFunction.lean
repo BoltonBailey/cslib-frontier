@@ -132,7 +132,7 @@ example :
       (TrapdoorFunction.encTranscript encUnit fun _ => encBool) (fun _ => encBool) :=
   fun h => not_oneWay_idScheme
     ((TrapdoorFunction.keyExchange_anonKESecure_iff_oneWay (fun _ => idScheme_correct)
-      encUnit (fun _ => encBool) (fun _ => encBool)).mp h)
+      encUnit (fun _ => encBool) (fun _ => encBool) h.2.1).mp h)
 
 /-! ### Necessity of `Correct`: `TrapdoorFunction.hidingTrapdoor` -/
 
@@ -197,7 +197,7 @@ example :
     refine (ComputableInPolyTime.const (encNat 0)).isPPTOn.congr fun input => ?_
     simp only [zeroHidingGuesser, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
     rfl
-  have hneg := h.2 zeroHidingGuesser hPPT
+  have hneg := h.2.2 zeroHidingGuesser hPPT
   simp only [anonKEGame_hidingTrapdoor_zeroHidingGuesser, Game.succProbability, PMF.pure_apply,
     ite_true, ENNReal.toNNReal_one] at hneg
   exact not_negligible_const one_ne_zero hneg
@@ -327,10 +327,11 @@ example :
       KeyExchange.anonKESecure_of_controlWithin
         ⟨TrapdoorFunction.inverterToKEGuesser idInverter,
           TrapdoorFunction.isPPT_inverterToKEGuesser isPPT_idInverter⟩
+        (KeyExchange.KeyEncodingRecognizable.of_decoder _ Decoder.bool)
         hKE fun _ _ => negligible_inv_two_pow
     exact not_oneWay_idScheme
       ((TrapdoorFunction.keyExchange_anonKESecure_iff_oneWay (fun _ => idScheme_correct)
-        encUnit (fun _ => encBool) (fun _ => encBool)).mp hAnon)
+        encUnit (fun _ => encBool) (fun _ => encBool) hAnon.2.1).mp hAnon)
   · have hOW : TrapdoorFunction.OneWay (fun _ => idScheme) encUnit (fun _ => encBool)
         (fun _ => encBool) :=
       TrapdoorFunction.oneWay_of_controlWithin (fun _ => idScheme_correct)
