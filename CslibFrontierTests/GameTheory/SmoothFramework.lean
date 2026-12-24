@@ -156,6 +156,51 @@ theorem bayesian_twoLink_poa_bound :
   exact BayesianCostGame.expected_socialCost_ofCostGame_le_of_isPureBayesNash singletonAllowed hsm
     (by norm_num) uniformBoolPrior_isMixedStrategy hbn (fun θ' => θ') (fun _ _ => rfl)
 
+/-- Single-player `Bool` cost game where `true` costs `10` and `false` costs `0`. -/
+private def costlyTrueGame : CostGame Unit (fun _ => Bool) where
+  cost _ s := if s () then 10 else 0
+
+/-- Restricted Bayesian cost game: type `true` allows only `{true}`, while type `false` allows
+both actions (`Set.univ`). -/
+private def costlyTrueBayesian : BayesianCostGame Unit (fun _ => Bool) (fun _ => Bool) :=
+  BayesianCostGame.ofCostGame costlyTrueGame fun _ t => if t then {true} else Set.univ
+
+/-- Empty-feasible-set Bayesian cost game for checking empty ex-post strategy spaces. -/
+private def emptyAllowedBayesian : BayesianCostGame Unit (fun _ => Bool) (fun _ => Bool) :=
+  BayesianCostGame.ofCostGame costlyTrueGame fun _ _ => ∅
+
+/-- Positive and negative `exPostGame` feasibility witnesses: when `allowed () true = {true}`,
+`true` is the sole allowed action and hence pure Nash in `exPostGame (fun _ => true)`; when
+`false` is also allowed (`allowed () false = Set.univ`), `true` is not pure Nash because deviating
+to `false` lowers cost from `10` to `0`. -/
+example :
+    (costlyTrueBayesian.exPostGame (fun _ => true)).IsPureNash (fun _ => ⟨true, rfl⟩) ∧
+    ¬ (costlyTrueBayesian.exPostGame (fun _ => false)).IsPureNash (fun _ => ⟨true, trivial⟩) := by
+  refine ⟨fun i a => ?_, fun hpn => ?_⟩
+  · cases i
+    have ha : a.val = true := Set.mem_singleton_iff.1 a.property
+    have hEq : a = ⟨true, rfl⟩ := Subtype.ext ha
+    subst hEq
+    simp [costlyTrueBayesian, BayesianCostGame.ofCostGame, costlyTrueGame]
+  · have h := hpn () ⟨false, trivial⟩
+    simp [costlyTrueBayesian, BayesianCostGame.ofCostGame, costlyTrueGame] at h
+    linarith
+
+/-- When `allowed () true = ∅`, the player's strategy type in `exPostGame (fun _ => true)` is empty.
+-/
+example :
+    let _ : CostGame Unit (fun i => emptyAllowedBayesian.allowed i ((fun _ => true) i)) :=
+      emptyAllowedBayesian.exPostGame (fun _ => true)
+    IsEmpty (emptyAllowedBayesian.allowed () true) :=
+  ⟨fun a => a.property⟩
+
+/-- Universal Bayesian smoothness restricts to complete-information smoothness of `exPostGame`. -/
+example (θ : Fin 2 → Bool) :
+    ((BayesianCostGame.ofCostGame twoLinkCongestion.toCostGame singletonAllowed).exPostGame
+      θ).IsSmooth (5 / 3) (1 / 3) :=
+  (BayesianCostGame.isSmooth_ofCostGame singletonAllowed
+    (twoLinkCongestion.isSmooth_of_hasAffineLatencies twoLinkCongestion_hasAffine)).exPostGame θ
+
 /-! ### 3. Polynomial congestion smoothness: active equalities and cubic instantiation -/
 
 /-- Exact equality at both active integer pairs `(y, z) = (1, 2)` and `(1, 3)` of the Aland et al.

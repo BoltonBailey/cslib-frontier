@@ -10,10 +10,6 @@ module
 public import CslibFrontier.GameTheory.Strategic.Correlated
 public import CslibFrontier.GameTheory.Strategic.Smooth
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Finsupp.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Linarith
 
 /-!
 # Equilibrium hierarchy, composition, and Bayesian extension of smooth games
@@ -39,6 +35,8 @@ along two orthogonal axes:
 * `Cslib.GameTheory.BayesianCostGame`: an incomplete-information cost game with private player
   types `θ i : Θ i`, type-dependent feasible strategy sets `allowed i (θ i)`, and ex-post costs
   `cost i (θ i) s`.
+* `Cslib.GameTheory.BayesianCostGame.exPostGame`: the complete-information ex-post cost game at
+  type profile `θ`, restricting each player `i` to its feasible strategy set `allowed i (θ i)`.
 * `Cslib.GameTheory.BayesianCostGame.IsSmooth`: universal `(λ, μ)`-smoothness across type profiles.
 * `Cslib.GameTheory.BayesianCostGame.IsPureBayesNash`: pure Bayes–Nash equilibrium under
   independent finite type distributions `p`.
@@ -207,14 +205,33 @@ open Finset Function
 
 variable {ι : Type*} {Θ : ι → Type*} {S : ι → Type*}
 
-/-- The complete-information ex-post cost game realized at type profile `θ`. -/
-@[expose] def exPostGame (B : BayesianCostGame ι Θ S) (θ : ∀ i, Θ i) : CostGame ι S where
-  cost i s := B.cost i (θ i) s
+/-- The complete-information ex-post cost game realized at type profile `θ`, restricting each
+player `i`'s strategy space to its feasible action set `B.allowed i (θ i)` (matching
+`CostGame.restrict` on the ex-post cost function `fun i s => B.cost i (θ i) s`). -/
+@[expose] def exPostGame (B : BayesianCostGame ι Θ S) (θ : ∀ i, Θ i) :
+    CostGame ι (fun i => B.allowed i (θ i)) where
+  cost i s := B.cost i (θ i) (fun j => (s j : S j))
+
+/-- Evaluating the cost function of `B.exPostGame θ` applies `B.cost` to the underlying ambient
+action profile. -/
+@[simp]
+theorem exPostGame_cost (B : BayesianCostGame ι Θ S) (θ : ∀ i, Θ i) (i : ι)
+    (s : ∀ j, B.allowed j (θ j)) :
+    (B.exPostGame θ).cost i s = B.cost i (θ i) (fun j => (s j : S j)) :=
+  rfl
 
 /-- Ex-post social cost `∑ i, B.cost i (θ i) s` at type profile `θ` and action profile `s`. -/
 @[expose] def socialCost [Fintype ι] (B : BayesianCostGame ι Θ S) (θ : ∀ i, Θ i)
     (s : ∀ i, S i) : ℝ :=
   ∑ i, B.cost i (θ i) s
+
+/-- The social cost in `B.exPostGame θ` agrees with `B.socialCost θ` on the underlying ambient
+action profile. -/
+@[simp]
+theorem exPostGame_socialCost [Fintype ι] (B : BayesianCostGame ι Θ S) (θ : ∀ i, Θ i)
+    (s : ∀ i, B.allowed i (θ i)) :
+    (B.exPostGame θ).socialCost s = B.socialCost θ (fun j => (s j : S j)) :=
+  rfl
 
 /-- An ambient action profile `s` is feasible for type profile `θ` if `s i ∈ B.allowed i (θ i)` for
 every player `i`. -/
@@ -229,6 +246,19 @@ every player `i`. -/
     (lam μ : ℝ) : Prop :=
   ∀ (θ θ' : ∀ i, Θ i) (s s' : ∀ i, S i), B.IsFeasible θ s → B.IsFeasible θ' s' →
     ∑ i, B.cost i (θ' i) (update s i (s' i)) ≤ lam * B.socialCost θ' s' + μ * B.socialCost θ s
+
+/-- Universal `(λ, μ)`-smoothness of a Bayesian cost game restricts to complete-information
+`(λ, μ)`-smoothness of every ex-post game `B.exPostGame θ`. -/
+theorem IsSmooth.exPostGame [DecidableEq ι] [Fintype ι] {B : BayesianCostGame ι Θ S}
+    {lam μ : ℝ} (hB : B.IsSmooth lam μ) (θ : ∀ i, Θ i) :
+    (B.exPostGame θ).IsSmooth lam μ := fun s s' => by
+  have hupd (i : ι) :
+      (fun j => ((update s i (s' i) j : B.allowed j (θ j)) : S j)) =
+        update (fun j => (s j : S j)) i (s' i : S i) :=
+    funext (apply_update (fun j => ((↑) : B.allowed j (θ j) → S j)) s i (s' i))
+  simpa only [exPostGame_cost, exPostGame_socialCost, hupd] using
+    hB θ θ (fun j => (s j : S j)) (fun j => (s' j : S j))
+      (fun j => (s j).property) (fun j => (s' j).property)
 
 /-- Equipping a complete-information `CostGame` with private feasible action sets `allowed i t`
 (such as uncertain source-sink terminal pairs in routing games). -/
