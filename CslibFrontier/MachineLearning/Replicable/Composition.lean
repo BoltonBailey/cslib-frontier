@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.MachineLearning.Replicable.Basic
+import CslibFrontier.Probability.IID.Block
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Tactic.ENNRealToReal
@@ -47,9 +48,8 @@ algorithms:
 
 * `Cslib.MachineLearning.Replicable.iid_map_splitSample`,
   `Cslib.MachineLearning.Replicable.iid_bind_splitSample`,
-  `Cslib.MachineLearning.Replicable.iid_map_block`,
   `Cslib.MachineLearning.Replicable.iid_bind_piFin_block`: independent block decompositions of
-  `iid`.
+  `iid` (via `Cslib.Probability.PMF.iid_map_block`).
 * `Cslib.MachineLearning.Replicable.IsReplicableFor.pad`,
   `Cslib.MachineLearning.Replicable.IsAccurateFor.pad`: padding invariance.
 * `Cslib.MachineLearning.Replicable.Algorithm.disagreeProb_seqPair_eq`,
@@ -122,23 +122,6 @@ theorem iid_bind_splitSample {β : Type*} (D : PMF X) (m₁ m₂ : ℕ)
   rw [hm, iid_map_splitSample]
   simp only [pmf_norm]
 
-/-- Splitting `k * m` i.i.d. draws into `k` blocks of size `m` gives `k` i.i.d. draws of
-`iid D m`. -/
-theorem iid_map_block (D : PMF X) (k m : ℕ) :
-    (Probability.PMF.iid D (k * m)).map (BitString.block (α := X) (m := k) (k := m)) =
-      Probability.PMF.iid (Probability.PMF.iid D m) k := by
-  ext B
-  change ((Probability.PMF.iid D (k * m)).map
-    (BitString.blocksEquiv (α := X) (m := k) (k := m))) B = _
-  rw [Probability.PMF.map_equiv_apply, Probability.PMF.iid_apply, Probability.PMF.iid_apply]
-  have hprod :
-      ∏ p : Fin (k * m), D ((BitString.blocksEquiv (α := X) (m := k) (k := m)).symm B p) =
-        ∏ jl : Fin k × Fin m, D (B jl.1 jl.2) :=
-    Fintype.prod_equiv finProdFinEquiv.symm _ _ fun _ => rfl
-  rw [hprod, Fintype.prod_prod_type]
-  refine Finset.prod_congr rfl fun j _ => ?_
-  rw [Probability.PMF.iid_apply]
-
 /-- Binding `k * m` i.i.d. draws into a `PMF.piFin` product over `k` blocks of size `m` factors
 into the `PMF.piFin` product of `k` independent `iid D m` binds. -/
 theorem iid_bind_piFin_block {β : Type*} (D : PMF X) (k m : ℕ)
@@ -150,7 +133,7 @@ theorem iid_bind_piFin_block {β : Type*} (D : PMF X) (k m : ℕ)
     (BitString.block (α := X) (m := k) (k := m))
     (fun B => PMF.piFin fun j => f j (B j))).symm
   dsimp only [Function.comp_def] at hm
-  rw [hm, iid_map_block, ← PMF.piFin_const, PMF.piFin_bind]
+  rw [hm, PMF.iid_map_block, ← PMF.piFin_const, PMF.piFin_bind]
 
 end SampleSplitting
 
