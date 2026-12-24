@@ -10,17 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.Conditioning
 public import CslibFrontier.Probability.MinEntropy
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Min-entropy conditioning chain rule and uniform-lifting
@@ -175,10 +168,8 @@ theorem dist_bind_le_of_compl_le [Finite L] [Fintype β] (μ : PMF L) (p q : L �
     (hgood : ∀ ℓ ∈ G, ℓ ∈ μ.support → dist (p ℓ) (q ℓ) ≤ ε) :
     dist (μ.bind p) (μ.bind q) ≤ δ + ε := by
   let _ := Fintype.ofFinite L
-  simpa only [PMF.map_bind, PMF.map_comp, Prod.snd_comp_mk, PMF.map_id] using
-    (dist_map_le (μ.bind fun ℓ => (p ℓ).map (ℓ, ·))
-      (μ.bind fun ℓ => (q ℓ).map (ℓ, ·)) Prod.snd).trans
-      (dist_bind_pair_le_of_compl_le μ p q G hε hbad hgood)
+  exact (dist_bind_right_le_pair μ p q).trans
+    (dist_bind_pair_le_of_compl_le μ p q G hε hbad hgood)
 
 /-- **Exact uniform-lifting on a marginal**: if `A.map f` is within statistical distance `γ < 1` of
 the uniform distribution on a finite nonempty type `β`, then there exists a distribution `A'`

@@ -11,7 +11,7 @@ public import Cslib.Probability.StatisticalDistance
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -29,6 +29,12 @@ These statements reuse the upstream finite-PMF metric and its enumeration instan
 * `Cslib.Probability.PMF.abs_sum_mul_sub_le`: bounded-score changes under statistical distance.
 * `Cslib.Probability.PMF.dist_bind_pair`: exact average distance with a shared public sample.
 * `Cslib.Probability.PMF.dist_bind_pair_sq_le`: the squared-distance bound used in leftover hashing.
+* `Cslib.Probability.PMF.dist_bind_right_le_pair`: discarding a shared sample from paired
+  mixtures cannot increase statistical distance.
+* `Cslib.Probability.PMF.dist_bind_right_le`: statistical distance between two mixtures with a
+  common mixing law is at most the weighted average of their conditional distances.
+* `Cslib.Probability.PMF.dist_bind_right_le_of_le`: uniform distance bound across a shared
+  `PMF.bind` mixing law.
 * `Cslib.Probability.PMF.dist_bind_left_le`: convexity of statistical distance in `PMF.bind`.
 * `Cslib.Probability.PMF.dist_bind_left_le_of_le`: uniform distance bound across a `PMF.bind`
   mixture.
@@ -81,22 +87,40 @@ theorem abs_sum_mul_sub_le [Fintype α] (p q : PMF α) (score : α → ℝ)
   refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun a _ => ?_)
   simpa only [← sub_mul, abs_mul] using mul_le_mul_of_nonneg_left (hscore a) (abs_nonneg _)
 
+/-- Marginalizing the shared first draw from paired mixtures cannot increase statistical
+distance. -/
+theorem dist_bind_right_le_pair [Fintype α] [Fintype β] (p : PMF α) (f g : α → PMF β) :
+    dist (p.bind f) (p.bind g) ≤
+      dist (p.bind fun a => (f a).map (a, ·)) (p.bind fun a => (g a).map (a, ·)) := by
+  simpa only [PMF.map_bind, PMF.map_comp, Prod.snd_comp_mk, PMF.map_id] using
+    dist_map_le (p.bind fun a => (f a).map (a, ·)) (p.bind fun a => (g a).map (a, ·)) Prod.snd
+
+/-- **Mixture averaging**: the statistical distance between two mixtures with a shared mixing law
+`p` is at most the `p`-weighted average conditional distance. -/
+theorem dist_bind_right_le [Fintype α] [Fintype β] (p : PMF α) (f g : α → PMF β) :
+    dist (p.bind f) (p.bind g) ≤ ∑ a, (p a).toReal * dist (f a) (g a) :=
+  (dist_bind_right_le_pair p f g).trans_eq (dist_bind_pair p f g)
+
+/-- If two kernels `f, g : α → PMF β` are within statistical distance `δ` on every supported
+outcome of `p`, then the mixtures `p.bind f` and `p.bind g` are within statistical distance
+`δ`. -/
+theorem dist_bind_right_le_of_le [Finite α] [Fintype β] (p : PMF α) (f g : α → PMF β)
+    {δ : ℝ} (h : ∀ a ∈ p.support, dist (f a) (g a) ≤ δ) :
+    dist (p.bind f) (p.bind g) ≤ δ := by
+  cases nonempty_fintype α
+  exact (dist_bind_right_le p f g).trans (sum_toReal_mul_le_of_support p h)
+
 /-- Convexity of statistical distance in the first argument: the distance of a mixture `p.bind f`
 from `q` is at most the `p`-weighted average distance of `f a` from `q`. -/
 theorem dist_bind_left_le [Fintype α] [Fintype β] (p : PMF α) (f : α → PMF β) (q : PMF β) :
     dist (p.bind f) q ≤ ∑ a, (p a).toReal * dist (f a) q := by
-  simpa only [PMF.map_bind, PMF.map_comp, Function.comp_def,
-    show ∀ r : PMF β, r.map (fun x => x) = r from PMF.map_id, PMF.bind_const] using
-    (dist_map_le (p.bind fun a => (f a).map (a, ·)) (p.bind fun a => q.map (a, ·))
-      Prod.snd).trans_eq (dist_bind_pair p f fun _ => q)
+  simpa only [PMF.bind_const] using dist_bind_right_le p f (fun _ => q)
 
 /-- If every component `f a` in the support of `p` is within `δ` of `q`, so is `p.bind f`. -/
 theorem dist_bind_left_le_of_le [Finite α] [Fintype β] (p : PMF α) (f : α → PMF β) (q : PMF β)
     {δ : ℝ} (h : ∀ a ∈ p.support, dist (f a) q ≤ δ) :
     dist (p.bind f) q ≤ δ := by
-  cases nonempty_fintype α
-  exact ((dist_bind_left_le p f q).trans (sum_toReal_mul_mono_support p h)).trans_eq
-    (by rw [← Finset.sum_mul, sum_toReal, one_mul])
+  simpa only [PMF.bind_const] using dist_bind_right_le_of_le p f (fun _ => q) h
 
 /-- Statistical distance on `Bool` from the uniform distribution is the bias `|p(true) - 1 / 2|`. -/
 theorem dist_uniformOfFintype_bool (p : PMF Bool) :
