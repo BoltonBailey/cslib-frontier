@@ -1862,6 +1862,128 @@ theorem dlChameleonSig_zmod7_exec_and_boundaries :
     primeFields.encodePedersenCommit_encode, PrimeOrderGroupFamily.pedersenCommit]
   decide
 
+/-- `delimit w` with its trailing `false` terminator omitted. -/
+private def delimitNoEnd (w : List Bool) : List Bool :=
+  w.flatMap fun b => [true, b]
+
+private theorem delimit_eq_delimitNoEnd_append_false (w : List Bool) :
+    delimit w = delimitNoEnd w ++ [false] :=
+  rfl
+
+private theorem decode_delimitNoEnd (w : List Bool) :
+    (Decoder.bits.pair Decoder.bits).decode (delimitNoEnd w) = (w, []) ∧
+      (Decoder.bits.pair Decoder.bits).decode (delimitNoEnd w ++ [true]) = (w, []) := by
+  induction w with
+  | nil => decide
+  | cons b ws ih =>
+    rcases ih with ⟨ih₁, ih₂⟩
+    simp only [Decoder.pair, Decoder.bits, id_eq, Prod.mk.injEq] at ih₁ ih₂ ⊢
+    exact ⟨⟨by simpa only [delimitNoEnd, List.flatMap_cons, List.cons_append, List.nil_append,
+        undelimit] using congrArg (b :: ·) ih₁.1, ih₁.2⟩,
+      ⟨by simpa only [delimitNoEnd, List.flatMap_cons, List.cons_append, List.nil_append,
+        undelimit] using congrArg (b :: ·) ih₂.1, ih₂.2⟩⟩
+
+/-- Regression theorem over every `PrimeOrderGroupFamily` and `WordSignatureScheme`:
+`dlChameleonSigVerify` rejects the identity chameleon public key `F.encode d 0` as well as
+malformed non-canonical signature words `delimitNoEnd rWord` and `delimitNoEnd rWord ++ [true]`. -/
+theorem dlChameleonSigVerify_rejects_zero_pk_and_delimitNoEnd
+    (F : PrimeOrderGroupFamily) (S : WordSignatureScheme) (d : F.Desc)
+    (encPk spk m rWord sig : List Bool) :
+    ChameleonSignature.dlChameleonSigVerify F S d (F.encode d 0) spk m sig = false ∧
+      ChameleonSignature.dlChameleonSigVerify F S d encPk spk m (delimitNoEnd rWord) = false ∧
+      ChameleonSignature.dlChameleonSigVerify F S d encPk spk m (delimitNoEnd rWord ++ [true]) =
+        false := by
+  have hdec := decode_delimitNoEnd rWord
+  have hcanon : encProd encBits encBits (rWord, []) = delimitNoEnd rWord ++ [false] := by
+    simp only [encProd_apply, encBits_apply, List.append_nil, delimit_eq_delimitNoEnd_append_false]
+  have hne₁ :
+      encProd encBits encBits ((Decoder.bits.pair Decoder.bits).decode (delimitNoEnd rWord)) ≠
+        delimitNoEnd rWord := by
+    rw [hdec.1, hcanon]
+    intro h
+    have hlen := congrArg List.length h
+    simp only [List.length_append, List.length_cons, List.length_nil] at hlen
+    omega
+  have hne₂ :
+      encProd encBits encBits
+          ((Decoder.bits.pair Decoder.bits).decode (delimitNoEnd rWord ++ [true])) ≠
+        delimitNoEnd rWord ++ [true] := by
+    rw [hdec.2, hcanon]
+    intro h
+    have hlast := List.append_cancel_left h
+    cases hlast
+  exact ⟨ChameleonSignature.dlChameleonSigVerify_encode_zero F S d spk m sig,
+    ChameleonSignature.dlChameleonSigVerify_eq_false_of_ne_encProd F S d encPk spk m _ hne₁,
+    ChameleonSignature.dlChameleonSigVerify_eq_false_of_ne_encProd F S d encPk spk m _ hne₂⟩
+
+/-- Concrete non-vacuous `ZMod 7` regressions: under `echoWordSig`, canonical signatures that
+would otherwise pass verification fail when `encPk = primeFields.encode p7 0` (blocking
+trapdoor-free randomness malleability), and malformed `delimitNoEnd` / `delimitNoEnd ++ [true]`
+signature words fail even when the matching canonical `encProd encBits encBits (rWord, [])`
+signature verifies. -/
+theorem dlChameleonSig_zmod7_identity_pk_and_framing_regressions :
+    let encPk := primeFields.encode p7 (3 : ZMod 7)
+    let encPk0 := primeFields.encode p7 (0 : ZMod 7)
+    let sigZeroPk0 := encProd encBits encBits
+      ([], primeFields.encodePedersenCommit (p7, encPk0, 0, 0))
+    let sigZeroPk1 := encProd encBits encBits
+      ([true], primeFields.encodePedersenCommit (p7, encPk0, 0, 0))
+    let sigCanon0 := encProd encBits encBits ([], [])
+    let sigCanon1 := encProd encBits encBits ([true], [])
+    ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk0 [] [] sigZeroPk0 =
+        false ∧
+      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk0 [] [] sigZeroPk1 =
+        false ∧
+      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [] sigCanon0 =
+        true ∧
+      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] []
+          (delimitNoEnd []) = false ∧
+      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] []
+          (delimitNoEnd [] ++ [true]) = false ∧
+      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk []
+          [false, false, true] sigCanon1 = true ∧
+      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk []
+          [false, false, true] (delimitNoEnd [true]) = false ∧
+      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk []
+          [false, false, true] (delimitNoEnd [true] ++ [true]) = false := by
+  dsimp only
+  simp only [ChameleonSignature.dlChameleonSigVerify, echoWordSig,
+    primeFields.encodePedersenCommit_encode, PrimeOrderGroupFamily.pedersenCommit]
+  decide
+
+/-- Concrete completeness check over `ZMod 7` exercising both `dlChameleonSigVerify_sign_keyGen`
+(fair-coin chameleon key generation never emits the identity key) and `dlChameleonSigVerify_sign`
+(non-identity key verification) on nonempty supports. -/
+theorem dlChameleonSig_zmod7_sign_keyGen_verifies :
+    (∃ chPk td sig,
+      (chPk, td) ∈ (Cslib.ProbComp.eval (primeFields.dlChameleonWordKeyGenProb 2 p7)).support ∧
+      sig ∈ (Cslib.ProbComp.eval
+        (ChameleonSignature.dlChameleonSigSign primeFields echoWordSig 2 p7
+          (dropDelimited chPk) [] [])).support ∧
+      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7
+        (dropDelimited chPk) [] [] sig = true) ∧
+    (∀ sig ∈ (Cslib.ProbComp.eval
+        (ChameleonSignature.dlChameleonSigSign primeFields echoWordSig 2 p7
+          (primeFields.encode p7 (3 : ZMod 7)) [] [])).support,
+      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7
+        (primeFields.encode p7 (3 : ZMod 7)) [] [] sig = true) := by
+  have hkeys : (([], []) : List Bool × List Bool) ∈
+      (Cslib.ProbComp.eval (echoWordSig.keyGen 2)).support := by
+    simp only [echoWordSig, Cslib.ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff]
+  have hm : primeFields.ValidPedersenMessage p7 [] := ⟨by decide, by decide⟩
+  have hpkNe : primeFields.encode p7 (3 : ZMod 7) ≠ primeFields.encode p7 (0 : ZMod 7) := by
+    decide
+  obtain ⟨⟨chPk, td⟩, hch⟩ :=
+    (Cslib.ProbComp.eval (primeFields.dlChameleonWordKeyGenProb 2 p7)).support_nonempty
+  obtain ⟨sig, hsig⟩ :=
+    (Cslib.ProbComp.eval (ChameleonSignature.dlChameleonSigSign primeFields echoWordSig 2 p7
+      (dropDelimited chPk) [] [])).support_nonempty
+  exact ⟨⟨chPk, td, sig, hch, hsig,
+      ChameleonSignature.dlChameleonSigVerify_sign_keyGen primeFields echoWordSig hch hkeys hm
+        hsig⟩,
+    fun sig' hsig' =>
+      ChameleonSignature.dlChameleonSigVerify_sign primeFields echoWordSig hpkNe hkeys hm hsig'⟩
+
 end Concrete
 
 end CslibFrontierTests.Crypto.ChameleonHash
