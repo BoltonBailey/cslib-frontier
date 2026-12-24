@@ -54,6 +54,7 @@ the queue. `FIFOLink.departureAux` runs that recursion for a given number of rou
   the sink.
 * `Cslib.GameTheory.TwoLayerPacketNetwork.isUFR_of_greedy`: a state in which every packet takes a
   fastest link of each layer, given the packets of smaller index, is a UFR equilibrium.
+* `Cslib.GameTheory.TwoLayerPacketNetwork.isUFR_iff_greedy`: there are no other UFR equilibria.
 * `Cslib.GameTheory.TwoLayerPacketNetwork.card_le_cut`: a cut bound on the number of packets that
   any state delivers within its makespan.
 
@@ -93,7 +94,7 @@ rounds of the recursion suffice; see `departure_eq`. -/
 @[expose] def departure (arrive : ι → ℕ) (link : ι → E) (i : ι) : ℕ :=
   departureAux arrive link (Fintype.card ι) i
 
-variable {arrive : ι → ℕ} {link : ι → E} {i j k : ι}
+variable {arrive : ι → ℕ} {link : ι → E} {i j : ι}
 
 theorem mem_ahead :
     j ∈ ahead arrive link i ↔
@@ -175,6 +176,31 @@ theorem departure_ne (hij : i ≠ j) (hl : link i = link j) :
     omega
   · have := departure_add_one_le h
     omega
+
+/-- If no packet arrives later than a packet of larger index, then the packets served before `i` are
+the packets of smaller index on its link. -/
+theorem ahead_of_monotone (h : Monotone arrive) (link : ι → E) (i : ι) :
+    ahead arrive link i = univ.filter fun j => link j = link i ∧ j < i := by
+  ext j
+  simp only [mem_ahead, Finset.mem_filter, Finset.mem_univ, true_and]
+  refine and_congr_right fun _ => ⟨fun hj => hj.elim h.reflect_lt And.right, fun hj => ?_⟩
+  exact (h hj.le).lt_or_eq.imp_right fun h' => ⟨h', hj⟩
+
+/-- If no packet arrives later than a packet of larger index, then a departure time depends only on
+the links of the packets up to that index. -/
+theorem departure_congr_of_monotone (h : Monotone arrive) {link' : ι → E} (i : ι)
+    (hl : ∀ j ≤ i, link j = link' j) :
+    departure arrive link i = departure arrive link' i := by
+  induction i using WellFoundedLT.induction with
+  | _ i ih =>
+    have hF : (univ.filter fun j => link j = link i ∧ j < i) =
+        univ.filter fun j => link' j = link' i ∧ j < i :=
+      Finset.filter_congr fun j _ => and_congr_left fun hj => by rw [hl j hj.le, hl i le_rfl]
+    rw [departure_eq arrive link, departure_eq arrive link', ahead_of_monotone h,
+      ahead_of_monotone h, hF]
+    refine congrArg (max (arrive i)) (Finset.sup_congr rfl fun j hj => ?_)
+    have hji : j < i := (Finset.mem_filter.mp hj).2.2
+    rw [ih j hji fun k hk => hl k (hk.trans hji.le)]
 
 /-- If all packets arrive at time `0`, a packet waits for exactly the packets of smaller index on
 its link. -/
@@ -277,6 +303,20 @@ theorem relayArrival_ne {i j : ι} (hij : i ≠ j) (he : (S i).first = (S j).fir
   rw [he]
   omega
 
+variable {N S} in
+/-- If no first link would bring a packet to the relay earlier, then packets reach the relay in the
+order of their indices. -/
+private theorem monotone_relayArrival_of_le
+    (h₁ : ∀ i e, N.relayArrival S i ≤
+      #(univ.filter fun j => (S j).first = e ∧ j < i) + N.firstTransit e) :
+    Monotone (N.relayArrival S) := by
+  intro j k hjk
+  refine (h₁ j (S k).first).trans ?_
+  rw [N.relayArrival_eq S k]
+  refine Nat.add_le_add_right (Finset.card_le_card fun l hl => ?_) _
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hl ⊢
+  exact ⟨hl.1, hl.2.trans_le hjk⟩
+
 end Relay
 
 section Sink
@@ -329,7 +369,7 @@ theorem sinkArrival_ne {i j : ι} (hij : i ≠ j) (hf : (S i).second = (S j).sec
   rw [hf]
   omega
 
-/-! ### Greedy states are equilibria -/
+/-! ### Equilibria are the greedy states -/
 
 variable {N S} in
 /-- **Greedy states are UFR equilibria.** Suppose that, counting only packets of smaller index as
@@ -343,13 +383,7 @@ theorem isUFR_of_greedy
       max (N.relayArrival S i) ((univ.filter fun j => (S j).second = f ∧ j < i).sup
         fun j => N.relayDeparture S j + 1) + N.secondTransit f) :
     N.IsUFR S := by
-  have hmono : Monotone (N.relayArrival S) := by
-    intro j k hjk
-    refine (h₁ j (S k).first).trans ?_
-    rw [N.relayArrival_eq S k]
-    refine Nat.add_le_add_right (Finset.card_le_card fun l hl => ?_) _
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hl ⊢
-    exact ⟨hl.1, hl.2.trans_le hjk⟩
+  have hmono := monotone_relayArrival_of_le h₁
   intro i r
   have hle : N.relayArrival S i ≤ N.relayArrival (Function.update S i r) i := by
     rw [N.relayArrival_update S i r]
@@ -391,6 +425,62 @@ theorem isUFR_of_greedy
     simp only [Function.update_of_ne hji.ne, Function.update_self]
     exact ⟨hl, ((hmono hji.le).trans hle).lt_or_eq.imp_right fun h => ⟨h, hji⟩⟩
   exact (Nat.add_le_add_right (hdep j hji) 1).trans (FIFOLink.departure_add_one_le hj')
+
+variable {N S} in
+/-- In a UFR equilibrium no first link would bring a packet to the relay earlier, counting only
+packets of smaller index as competitors. -/
+theorem IsUFR.relayArrival_le (h : N.IsUFR S) (i : ι) (e : E₁) :
+    N.relayArrival S i ≤
+      #(univ.filter fun j => (S j).first = e ∧ j < i) + N.firstTransit e :=
+  (h i ⟨e, (S i).second⟩).1.trans_eq (N.relayArrival_update S i _)
+
+variable {N S} in
+/-- In a UFR equilibrium packets reach the relay in the order of their indices. -/
+theorem IsUFR.monotone_relayArrival (h : N.IsUFR S) : Monotone (N.relayArrival S) :=
+  monotone_relayArrival_of_le h.relayArrival_le
+
+variable {N S} in
+/-- In a UFR equilibrium no second link would bring a packet to the sink earlier, counting only
+packets of smaller index as competitors. -/
+theorem IsUFR.sinkArrival_le (h : N.IsUFR S) (i : ι) (f : E₂) :
+    N.sinkArrival S i ≤
+      max (N.relayArrival S i) ((univ.filter fun j => (S j).second = f ∧ j < i).sup
+        fun j => N.relayDeparture S j + 1) + N.secondTransit f := by
+  have hα := h.monotone_relayArrival
+  -- The deviation of `i` to `f` keeps its first link, so all arrivals at the relay stay the same.
+  have hr : N.relayArrival (Function.update S i ⟨(S i).first, f⟩) = N.relayArrival S := by
+    have hfirst : ∀ j, (Function.update S i ⟨(S i).first, f⟩ j).first = (S j).first := by
+      intro j
+      by_cases hj : j = i
+      · subst hj
+        simp
+      · simp [hj]
+    funext j
+    simp only [relayArrival, hfirst]
+  have hd : N.relayDeparture (Function.update S i ⟨(S i).first, f⟩) i =
+      max (N.relayArrival S i) ((univ.filter fun j => (S j).second = f ∧ j < i).sup
+        fun j => N.relayDeparture S j + 1) := by
+    rw [relayDeparture, hr, FIFOLink.departure_eq, FIFOLink.ahead_of_monotone hα]
+    refine congrArg (max _) (Finset.sup_congr
+      (Finset.filter_congr fun j _ => and_congr_left fun hj => ?_) fun j hj => ?_)
+    · simp [hj.ne]
+    · have hji : j < i := (Finset.mem_filter.mp hj).2.2
+      exact congrArg (· + 1) (FIFOLink.departure_congr_of_monotone hα j fun k hk => by
+        simp [(hk.trans_lt hji).ne])
+  refine (h i ⟨(S i).first, f⟩).2.trans_eq ?_
+  rw [sinkArrival, hd]
+  simp
+
+/-- The UFR equilibria are the states in which every packet takes a fastest link of each layer,
+given the packets of smaller index. -/
+theorem isUFR_iff_greedy :
+    N.IsUFR S ↔
+      (∀ i e, N.relayArrival S i ≤
+        #(univ.filter fun j => (S j).first = e ∧ j < i) + N.firstTransit e) ∧
+      ∀ i f, N.sinkArrival S i ≤
+        max (N.relayArrival S i) ((univ.filter fun j => (S j).second = f ∧ j < i).sup
+          fun j => N.relayDeparture S j + 1) + N.secondTransit f :=
+  ⟨fun h => ⟨h.relayArrival_le, h.sinkArrival_le⟩, fun h => isUFR_of_greedy h.1 h.2⟩
 
 /-! ### A cut bound for every state -/
 
