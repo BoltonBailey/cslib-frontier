@@ -46,6 +46,7 @@ example :
 
 /-! ### Unitary spectrum (`UnitarySpectrum.lean`) -/
 
+/-- Unitary swap of the two computational basis states on `Fin 2`. -/
 noncomputable def swap2 :
     EuclideanSpace ℂ (Fin 2) ≃ₗᵢ[ℂ] EuclideanSpace ℂ (Fin 2) :=
   LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ (Equiv.swap (0 : Fin 2) 1)
@@ -84,6 +85,7 @@ example : ∀ (U : ℕ → ValueState (Fin 2) (BitString 1) Unit →ₗᵢ[ℂ] 
 
 /-! ### Theorem 1.11: exact (`readBit`) and `2`-query (`count2Alg`) counting -/
 
+/-- Classical readout returning `1` when the control bit is `true` and `0` otherwise. -/
 def readBitOut : Fin 1 × Bool × Unit → ℝ := fun p => if p.2.1 then 1 else 0
 
 theorem readBit_exactCount (x : BitString 1) :
@@ -134,25 +136,31 @@ example :
         (√((1 : ℕ) : ℝ) + √((1 : ℕ) * (((1 : ℕ) : ℝ) - (1 : ℕ)))) ≤
       4 * ((1 : ℕ) : ℝ) :=
   one_sub_mul_exactCount_le readBit norm_ψ₀ 1 readBitOut (t := 1) (Δ := 1 / 2)
-    (ε := 0) le_rfl le_rfl (by norm_num) le_rfl readBit_exactCount (by norm_num)
+    (ε := 0) le_rfl le_rfl (by norm_num) le_rfl (fun x _ => readBit_exactCount x) (by norm_num)
 
-def count2Perm : ℕ → Equiv.Perm (Fin 2 × Bool × Bool)
+/-- Basis permutation swapping indices `0` and `1` and exchanging the control and workspace bits
+after the first query, so `count2Alg n` reads bits `0` and `1` of a `BitString (n + 2)`. -/
+def count2Perm (n : ℕ) : ℕ → Equiv.Perm (Fin (n + 2) × Bool × Bool)
   | 1 =>
-    { toFun := fun (i, b, w) => (Equiv.swap (0 : Fin 2) 1 i, w, b)
-      invFun := fun (i, b, w) => (Equiv.swap (0 : Fin 2) 1 i, w, b)
+    { toFun := fun (i, b, w) => (Equiv.swap (0 : Fin (n + 2)) 1 i, w, b)
+      invFun := fun (i, b, w) => (Equiv.swap (0 : Fin (n + 2)) 1 i, w, b)
       left_inv := fun ⟨i, b, w⟩ => by simp
       right_inv := fun ⟨i, b, w⟩ => by simp }
   | _ => 1
 
-noncomputable def count2Alg : ℕ → State 2 Bool →ₗᵢ[ℂ] State 2 Bool :=
-  bitQueryAlg 2 count2Perm LinearIsometry.id LinearIsometry.id
+/-- Exact `2`-query bit-query algorithm on `BitString (n + 2)` reading bits `0` and `1`. -/
+noncomputable def count2Alg (n : ℕ) : ℕ → State (n + 2) Bool →ₗᵢ[ℂ] State (n + 2) Bool :=
+  bitQueryAlg 2 (count2Perm n) LinearIsometry.id LinearIsometry.id
 
-noncomputable def count2Init : State 2 Bool := ket (0, false, false)
+/-- Initial state `|0, false, false⟩` for `count2Alg n`. -/
+@[expose] noncomputable def count2Init (n : ℕ) : State (n + 2) Bool := ket (0, false, false)
 
+/-- Classical readout summing the two bits recorded by `count2Alg 0`. -/
 def count2Out : Fin 2 × Bool × Bool → ℝ := fun (_, b, w) => (b.toNat + w.toNat : ℝ)
 
-theorem run_count2Alg (x : BitString 2) :
-    run count2Alg count2Init x 2 = ket (1, x 1, x 0) := by
+/-- After `2` queries, `count2Alg n` maps `count2Init n` to `|1, x 1, x 0⟩`. -/
+theorem run_count2Alg {n : ℕ} (x : BitString (n + 2)) :
+    run (count2Alg n) (count2Init n) x 2 = ket (1, x 1, x 0) := by
   rw [count2Alg, run_bitQueryAlg, LinearIsometry.id_apply, LinearIsometry.id_apply,
     count2Init, permute_ket]
   congr 1
@@ -160,7 +168,7 @@ theorem run_count2Alg (x : BitString 2) :
 
 theorem count2_approxCount (x : BitString 2) :
     1 - (1 / 3 : ℝ) ≤
-      measureProb (run count2Alg count2Init x 2)
+      measureProb (run (count2Alg 0) (count2Init 0) x 2)
         (univ.filter fun p => |count2Out p - weight x| < 1 / 2) := by
   rw [run_count2Alg, measureProb_ket]
   have hw : (weight x : ℝ) = ((x 0).toNat : ℝ) + (x 1).toNat := by
@@ -174,17 +182,98 @@ theorem count2_approxCount (x : BitString 2) :
   simp only [hmem, ite_true]
   norm_num
 
--- Theorem 1.11 (`n = 2`, `Δ = 1 / 2`, `t = 1`) applied to `count2Alg` (`T = 2`).
+-- Theorem 1.11 (`n = 2`, `Δ = 1 / 2`, `t = 1`) applied to `count2Alg 0` (`T = 2`).
 example : √((2 : ℕ) / (1 / 2 : ℝ)) + √((1 : ℕ) * ((2 : ℕ) - 1)) / (1 / 2 : ℝ) ≤ 288 * 2 := by
-  simpa using approxCount_lower_bound count2Alg (norm_ket _) 2 count2Out (t := 1) (Δ := 1 / 2)
-    (by omega) le_rfl (by norm_num) count2_approxCount
+  simpa using approxCount_lower_bound (count2Alg 0) (norm_ket _) 2 count2Out (t := 1) (Δ := 1 / 2)
+    (by omega) le_rfl (by norm_num) (fun x _ => count2_approxCount x)
+
+/-- Readout outputting `1` if either bit read by `count2Alg 0` is `true` and `0` otherwise; exact on
+inputs of Hamming weight `0` and `1`, but fails on weight `2` (`|1 - 2| = 1 ≥ 1 / 2`). -/
+private def count2Cap1Out : Fin 2 × Bool × Bool → ℝ := fun (_, b, w) => if b || w then 1 else 0
+
+private theorem count2Cap1_localCount {x : BitString 2} (hx : weight x = 0 ∨ weight x = 1) :
+    1 - (0 : ℝ) ≤
+      measureProb (run (count2Alg 0) (count2Init 0) x 2)
+        (univ.filter fun p => |count2Cap1Out p - weight x| < 1 / 2) := by
+  rw [run_count2Alg, measureProb_ket]
+  have hw : weight x = (x 0).toNat + (x 1).toNat := by
+    rw [weight_eq_sum_toNat, Fin.sum_univ_two]
+  have hmem : (1, x 1, x 0) ∈ univ.filter fun p => |count2Cap1Out p - weight x| < 1 / 2 := by
+    rw [mem_filter]
+    refine ⟨mem_univ _, ?_⟩
+    cases h0 : x 0 <;> cases h1 : x 1
+    · norm_num [count2Cap1Out, hw, h0, h1]
+    · norm_num [count2Cap1Out, hw, h0, h1]
+    · norm_num [count2Cap1Out, hw, h0, h1]
+    · exfalso
+      rw [hw, h0, h1] at hx
+      exact absurd hx (by decide)
+  simp only [hmem, ite_true, sub_zero, le_refl]
+
+-- Local-only positive witness (`t = 0` vs `1`): `count2Cap1Out` fails at `weight x = 2` (violating
+-- an all-weights hypothesis) yet satisfies `approxCount_lower_bound` at `t = 0, Δ = 1 / 2`.
+example :
+    measureProb (run (count2Alg 0) (count2Init 0) (fun _ => true) 2)
+        (univ.filter fun p => |count2Cap1Out p - weight (fun _ : Fin 2 => true)| < 1 / 2) = 0 ∧
+      √(((2 : ℕ) : ℝ) / (1 / 2 : ℝ)) +
+          √(((0 : ℕ) : ℝ) * (((2 : ℕ) : ℝ) - (0 : ℕ))) / (1 / 2 : ℝ) ≤
+        288 * ((2 : ℕ) : ℝ) := by
+  refine ⟨?_, ?_⟩
+  · rw [run_count2Alg, measureProb_ket]
+    have hw : weight (fun _ : Fin 2 => true) = 2 := by decide
+    have hnot : (1, true, true) ∉
+        univ.filter fun p => |count2Cap1Out p - weight (fun _ : Fin 2 => true)| < 1 / 2 := by
+      rw [mem_filter, hw]
+      norm_num [count2Cap1Out]
+    simp only [hnot, ite_false]
+  · exact approxCount_lower_bound (count2Alg 0) (norm_ket _) 2 count2Cap1Out (t := 0)
+      (Δ := 1 / 2) (by omega) le_rfl (by norm_num) fun x hx => by
+        have hd : Nat.ceil (2 * (1 / 2 : ℝ)) = 1 := by
+          rw [show (2 : ℝ) * (1 / 2) = 1 by norm_num, Nat.ceil_one]
+        rw [hd] at hx
+        exact (by norm_num : (1 - 1 / 3 : ℝ) ≤ 1 - 0).trans (count2Cap1_localCount (by omega))
+
+-- Local-only witness for `one_sub_mul_exactCount_le` at `t = 0, Δ = 1 / 2, ε = 0`.
+example :
+    (1 - 2 * √((0 : ℝ) * (1 - 0))) *
+        (√((2 : ℕ) : ℝ) + √((0 : ℕ) * (((2 : ℕ) : ℝ) - (0 : ℕ)))) ≤
+      4 * ((2 : ℕ) : ℝ) :=
+  one_sub_mul_exactCount_le (count2Alg 0) (norm_ket _) 2 count2Cap1Out (t := 0) (Δ := 1 / 2)
+    (ε := 0) (by omega) (by omega) (by norm_num) le_rfl
+    (fun x hx => count2Cap1_localCount (by omega)) (by norm_num)
+
+-- Negative/boundary witness: restricting correctness solely to `weight x = t` (omitting adjacent
+-- layer `t ± d`) allows a `0`-query constant algorithm that violates the counting lower bound.
+example :
+    ∃ (U : ℕ → State 2 Unit →ₗᵢ[ℂ] State 2 Unit) (ψ₀ : State 2 Unit)
+      (out : Fin 2 × Bool × Unit → ℝ),
+      ‖ψ₀‖ = 1 ∧
+      (∀ x : BitString 2, weight x = 0 →
+        1 - (0 : ℝ) ≤ measureProb (run U ψ₀ x 0)
+          (univ.filter fun p => |out p - weight x| < 1 / 2)) ∧
+      ¬ (√((2 : ℕ) / (1 / 2 : ℝ)) + √((0 : ℕ) * ((2 : ℕ) - 0)) / (1 / 2 : ℝ) ≤
+          288 * ((0 : ℕ) : ℝ)) := by
+  refine ⟨fun _ => LinearIsometry.id, ket (0, false, ()), fun _ => 0, norm_ket _, ?_, ?_⟩
+  · intro x hx
+    change 1 - (0 : ℝ) ≤ measureProb (ket ((0 : Fin 2), false, ())) _
+    rw [measureProb_ket, hx]
+    have hmem : ((0 : Fin 2), false, ()) ∈
+        univ.filter fun _ : Fin 2 × Bool × Unit => |(0 : ℝ) - (0 : ℕ)| < 1 / 2 := by
+      rw [mem_filter]
+      exact ⟨mem_univ _, by norm_num⟩
+    simp only [hmem, ite_true, sub_zero, le_refl]
+  · have hpos : (0 : ℝ) < √((2 : ℕ) / (1 / 2 : ℝ)) := Real.sqrt_pos.2 (by norm_num)
+    have hzero : √((0 : ℕ) * ((2 : ℕ) - 0)) / (1 / 2 : ℝ) = 0 := by norm_num
+    linarith
 
 /-! ### Theorems 1.5 and Corollary 1.6: exact 4-query value-query sorter (`Fin 4 → Bool`) -/
 
+/-- Permutation on `Bool` flipping the bit when the input bit is `true`. -/
 def flipBitPerm : Bool → Equiv.Perm Bool
   | true => Equiv.swap false true
   | false => Equiv.refl Bool
 
+/-- Unitary value-oracle step flipping the value register according to a `Bool` input. -/
 noncomputable def stepBool : Bool → (EuclideanSpace ℂ Bool ≃ₗᵢ[ℂ] EuclideanSpace ℂ Bool) :=
   permStep flipBitPerm
 
@@ -201,6 +290,7 @@ theorem stepBool_rel_involutive (φ : EuclideanSpace ℂ Bool) :
     LinearIsometryEquiv.piLpCongrLeft_symm, LinearIsometryEquiv.piLpCongrLeft_apply, flipBitPerm]
   cases b <;> simp
 
+/-- Basis permutation storing the control bit into slot `t` of the `Fin 4 → Bool` workspace. -/
 def swapBit4 (t : Fin 4) : Equiv.Perm (Fin 4 × Bool × (Fin 4 → Bool)) where
   toFun | (i, b, w) => if i = t then (t, w t, Function.update w t b) else (i, b, w)
   invFun | (i, b, w) => if i = t then (t, w t, Function.update w t b) else (i, b, w)
@@ -221,6 +311,7 @@ def swapBit4 (t : Fin 4) : Equiv.Perm (Fin 4 × Bool × (Fin 4 → Bool)) where
       by_cases hj : j = i <;> simp [hj, Function.update]
     · simp [h]
 
+/-- Per-step basis permutation for the `4`-query full-input reader `readAll4`. -/
 def stagePerm4 : ℕ → Equiv.Perm (Fin 4 × Bool × (Fin 4 → Bool))
   | 1 => ((Equiv.swap (0 : Fin 4) 1).prodCongr (Equiv.refl _)) * swapBit4 0
   | 2 => ((Equiv.swap (1 : Fin 4) 2).prodCongr (Equiv.refl _)) * swapBit4 1
@@ -228,10 +319,12 @@ def stagePerm4 : ℕ → Equiv.Perm (Fin 4 × Bool × (Fin 4 → Bool))
   | 4 => swapBit4 3
   | _ => 1
 
+/-- Exact `4`-query value-query algorithm recording all four input bits of `Fin 4 → Bool`. -/
 noncomputable def readAll4 :
     ℕ → ValueState (Fin 4) Bool (Fin 4 → Bool) →ₗᵢ[ℂ] ValueState (Fin 4) Bool (Fin 4 → Bool) :=
   fun t => (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ (stagePerm4 t)).toLinearIsometry
 
+/-- Initial basis state `|0, false, fun _ => false⟩` for `readAll4`. -/
 noncomputable def initAll4 : ValueState (Fin 4) Bool (Fin 4 → Bool) :=
   ket (0, false, fun _ => false)
 
@@ -280,6 +373,7 @@ theorem run_readAll4 (X : Fin 4 → Bool) :
   ext j
   fin_cases j <;> simp [Function.update]
 
+/-- Readout returning `true` iff at least three of the four recorded workspace bits are `true`. -/
 def out4 : Fin 4 × Bool × (Fin 4 → Bool) → Bool :=
   fun (_, _, w) => decide (3 ≤ #{i : Fin 4 | w i = true})
 
@@ -397,6 +491,7 @@ example : min (1 / (1 / 3 : ℝ)) (Fintype.card (Fin 4)) ≤ 216 * 4 :=
 
 /-! ### Index-returning `0`-query vs `1`-query witness at `n = 3, δ = 1 / 3` -/
 
+/-- Uniform superposition over the three query indices in `ValueState (Fin 3) Bool Unit`. -/
 noncomputable def unif3Init : ValueState (Fin 3) Bool Unit :=
   ((1 / Real.sqrt 3 : ℝ) : ℂ) • ∑ i : Fin 3, ket (i, false, ())
 
@@ -419,6 +514,7 @@ theorem norm_unif3Init : ‖unif3Init‖ = 1 := by
   rw [unif3Init, norm_smul, Complex.norm_real, hsum, Real.norm_of_nonneg (by positivity),
     one_div_mul_cancel (by positivity)]
 
+/-- Trivial `0`-query value-query algorithm applying the identity at every step. -/
 noncomputable def zeroQueryAlg :
     ℕ → ValueState (Fin 3) Bool Unit →ₗᵢ[ℂ] ValueState (Fin 3) Bool Unit :=
   fun _ => LinearIsometry.id
