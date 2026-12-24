@@ -25,8 +25,11 @@ across four focused submodules:
 * `CslibFrontier.Computability.Machines.Turing.MultiTape.Reversible.Bennett73`: `histWidth`,
   `Bennett73State`, `bennett73TM`, `bennett73TM_isReversible`, and `bennett73TM_spec`.
 * `CslibFrontier.Computability.Machines.Turing.MultiTape.Reversible.Complexity`:
-  `RevComputableInTimeAndSpace`, `RevDecidableInTimeAndSpace`, `RevTISP`, `RevDTIME`,
-  `TISP_subset_RevTISP_timeSpace`, and `RevDTIME_eq_DTIME`.
+  `CleanRevComputableInTimeAndSpace`, `CleanRevDecidableInTimeAndSpace`, `CleanRevTISP`,
+  `CleanRevDTIME`, `TISP_subset_CleanRevTISP_timeSpace`, `CleanRevDTIME_eq_DTIME`, together with
+  the uncleaned (dirty-halting) companions `RevComputableInTimeAndSpace`,
+  `RevDecidableInTimeAndSpace`, `RevTISP`, `RevDTIME`, `TISP_subset_RevTISP_timeSpace`, and
+  `RevDTIME_eq_DTIME`.
 
 ## References
 

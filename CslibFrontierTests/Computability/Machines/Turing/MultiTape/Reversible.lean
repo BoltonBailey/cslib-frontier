@@ -7,6 +7,8 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Reversible
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -18,14 +20,18 @@ Verifies via ordinary `import` (no `import all`):
 2. A concrete 5-state, 1-work-tape halting `MultiTapeTM` proved directly `IsReversible` via
    `IsReversible.of_local` that moves both its input and work heads, writes and cleanly uncomputes
    a non-blank work-tape symbol, and decides the non-constant language
-   `headTrueLang = {w | w.head? = some true}` in `RevDTIME encBits (fun _ => 1)`.
+   `headTrueLang = {w | w.head? = some true}` in `CleanRevDTIME encBits (fun _ => 1)` (and hence
+   `RevDTIME encBits (fun _ => 1)`), paired with a dirty variant (`dirtyHeadTrueRevTM`) satisfying
+   `IsReversible ∧ ComputesFunInTimeAndSpace` while leaving non-blank work-tape garbage and failing
+   `ComputesFunTidilyInTimeAndSpace` for all bounds.
 3. A concrete 3-state, 1-work-tape irreversible linear-time machine (`¬ M.IsReversible`) that scans
    its entire input (`inputPos` moved from `1` to `n + 1`) and leaves non-blank garbage on its work
    tape at halting, exercising `bennett73TM_isReversible` and `bennett73TM_spec` for clean
    work-tape erasure, head reset, and distinct `[true]` vs `[false]` outputs across accepting,
    rejecting, and empty inputs.
-4. Non-constant language membership witnesses exercising `TISP_subset_RevTISP_timeSpace` and
-   `RevDTIME_eq_DTIME` in both directions.
+4. Non-constant language membership witnesses exercising `TISP_subset_CleanRevTISP_timeSpace`,
+   `CleanRevDTIME_eq_DTIME`, `TISP_subset_RevTISP_timeSpace`, and `RevDTIME_eq_DTIME` in both
+   directions.
 5. Canonical ordinary-import checks for `BdState`, `normalizeBoundaryTM`, `histWidth`,
    `Bennett73State`, and `bennett73TM` (`DecidableEq`, `Fintype`, `.q₀`/`.tr` equations, and
    `histWidth_le`) on a 1-work-tape multi-state machine.
@@ -324,26 +330,238 @@ theorem exists_nontrivial_direct_reversible_tm :
   · rw [h3]
     rfl
 
+private theorem headTrueRevTM_computesTidily (input : List Bool) :
+    headTrueRevTM.ComputesTidilyInTimeAndSpace input [decide (input.head? = some true)] 3 2 := by
+  obtain ⟨-, -, h3⟩ := headTrueRevTM_runFrom_steps input
+  rw [computesTidily_iff_runFrom, ← initCfg_eq_wordsCfg]
+  refine ⟨?_, space_le_of_runsInSpace (headTrueRevTM_computes input).2.2 3⟩
+  rw [h3]
+  refine Cfg.ext rfl rfl ?_ rfl rfl
+  funext i z
+  simp [wordsCfg]
+
 /-- Direct witness that the non-constant language `headTrueLang` lies in
-`RevDTIME encBits (fun _ => 1)`. -/
-theorem headTrueLang_mem_revDTIME : headTrueLang ∈ RevDTIME encBits (fun _ => 1) := by
+`CleanRevDTIME encBits (fun _ => 1)`. -/
+theorem headTrueLang_mem_cleanRevDTIME : headTrueLang ∈ CleanRevDTIME encBits (fun _ => 1) := by
   refine ⟨3, 0, 1, HeadTrueRevState, inferInstance, headTrueRevTM, headTrueRevTM_isReversible,
     fun a => ?_⟩
-  have h := headTrueRevTM_computes (encBits a)
+  have h := headTrueRevTM_computesTidily (encBits a)
   have hind : indicator headTrueLang a = decide (a.head? = some true) := by
     classical
     by_cases ha : a.head? = some true <;> simp [indicator, headTrueLang, ha]
   rw [hind, encBool_apply]
-  refine ⟨h.1, h.2.1.mono ?_, h.2.2.mono ?_⟩
-  · dsimp only
-    omega
-  · dsimp only
-    omega
+  exact h.mono (by dsimp only; omega) (by dsimp only; omega)
+
+/-- Direct witness that the non-constant language `headTrueLang` lies in
+`RevDTIME encBits (fun _ => 1)`. -/
+theorem headTrueLang_mem_revDTIME : headTrueLang ∈ RevDTIME encBits (fun _ => 1) :=
+  CleanRevTISP_subset_RevTISP headTrueLang_mem_cleanRevDTIME
 
 /-- Client witness applying `RevDTIME_eq_DTIME` in the `RevDTIME → DTIME` direction on the
 non-constant language `headTrueLang`. -/
 theorem headTrueLang_mem_dtime : headTrueLang ∈ DTIME encBits (fun _ => 1) :=
   RevDTIME_eq_DTIME ▸ headTrueLang_mem_revDTIME
+
+private def dirtyHeadTrueRevTr :
+    HeadTrueRevState → Option Bool → (Fin 1 → Option Bool) → Action 1 Bool HeadTrueRevState
+  | .emit ans, _, _ =>
+    { state := none
+      output := some ans
+      inputTape := 0
+      workTapes := fun _ => (none, 0) }
+  | q, inp, w => headTrueRevTr q inp w
+
+/-- Dirty variant of `headTrueRevTM` that omits the final uncomputation write in `.emit ans`: it
+remains `IsReversible` and decides `headTrueLang` in 3 steps and 2 cells, but halts with garbage
+`some ans` left in work cell `0`. -/
+private noncomputable def dirtyHeadTrueRevTM : MultiTapeTM 1 Bool HeadTrueRevState :=
+  ofTr .scan dirtyHeadTrueRevTr
+
+private theorem dirtyHeadTrueRevTM_runFrom_steps (input : List Bool) :
+    let ans := decide (input.head? = some true)
+    dirtyHeadTrueRevTM.runFrom (dirtyHeadTrueRevTM.initCfg input) 1 =
+      Cfg.mk (some (.rewind ans)) ⟨0, by omega⟩
+        (fun _ z => if z = 0 then some ans else none) (fun _ => 1) [] ∧
+    dirtyHeadTrueRevTM.runFrom (dirtyHeadTrueRevTM.initCfg input) 2 =
+      Cfg.mk (some (.emit ans)) ⟨1, by omega⟩
+        (fun _ z => if z = 0 then some ans else none) (fun _ => 0) [] ∧
+    dirtyHeadTrueRevTM.runFrom (dirtyHeadTrueRevTM.initCfg input) 3 =
+      Cfg.mk none ⟨1, by omega⟩
+        (fun _ z => if z = 0 then some ans else none) (fun _ => 0) [ans] := by
+  intro ans
+  obtain ⟨hc1, hc2, -⟩ := headTrueRevTM_runFrom_steps input
+  have h1 : dirtyHeadTrueRevTM.runFrom (dirtyHeadTrueRevTM.initCfg input) 1 =
+      Cfg.mk (some (.rewind ans)) ⟨0, by omega⟩
+        (fun _ z => if z = 0 then some ans else none) (fun _ => 1) [] := by
+    rw [runFrom, Function.iterate_one, step_of_state (q := .scan) rfl, dirtyHeadTrueRevTM, tr_ofTr]
+    rw [runFrom, Function.iterate_one, step_of_state (q := .scan) rfl, headTrueRevTM,
+      tr_ofTr] at hc1
+    exact hc1
+  have h2 : dirtyHeadTrueRevTM.runFrom (dirtyHeadTrueRevTM.initCfg input) 2 =
+      Cfg.mk (some (.emit ans)) ⟨1, by omega⟩
+        (fun _ z => if z = 0 then some ans else none) (fun _ => 0) [] := by
+    rw [runFrom, Function.iterate_succ_apply', ← runFrom, h1,
+      step_of_state (q := .rewind ans) rfl, dirtyHeadTrueRevTM, tr_ofTr]
+    rw [runFrom, Function.iterate_succ_apply', ← runFrom, hc1,
+      step_of_state (q := .rewind ans) rfl, headTrueRevTM, tr_ofTr] at hc2
+    exact hc2
+  have h3 : dirtyHeadTrueRevTM.runFrom (dirtyHeadTrueRevTM.initCfg input) 3 =
+      Cfg.mk none ⟨1, by omega⟩
+        (fun _ z => if z = 0 then some ans else none) (fun _ => 0) [ans] := by
+    rw [runFrom, Function.iterate_succ_apply', ← runFrom, h2,
+      step_of_state (q := .emit ans) rfl, dirtyHeadTrueRevTM, tr_ofTr]
+    refine Cfg.ext rfl ?_ rfl ?_ rfl
+    · apply Fin.ext
+      simp [Action.apply_inputPos, dirtyHeadTrueRevTr]
+    · funext i
+      simp [Action.apply_workTapePos, dirtyHeadTrueRevTr]
+  exact ⟨h1, h2, h3⟩
+
+private theorem dirtyHeadTrueRevTM_noInputClamp (input : List Bool) (t : ℕ) :
+    dirtyHeadTrueRevTM.NoInputClamp
+      (dirtyHeadTrueRevTM.runFrom (dirtyHeadTrueRevTM.initCfg input) t) := by
+  obtain ⟨h1, h2, h3⟩ := dirtyHeadTrueRevTM_runFrom_steps input
+  match t with
+  | 0 =>
+    simp only [runFrom, Function.iterate_zero, id_eq, NoInputClamp, MultiTapeNTM.initCfg, Cfg.init,
+      dirtyHeadTrueRevTM, tr_ofTr, dirtyHeadTrueRevTr, headTrueRevTr]
+    exact ⟨fun h => (by simp at h), fun _ h => (by cases h)⟩
+  | 1 =>
+    rw [h1]
+    simp only [NoInputClamp, dirtyHeadTrueRevTM, tr_ofTr, dirtyHeadTrueRevTr, headTrueRevTr]
+    exact ⟨fun _ h => (by cases h), fun h => (by omega)⟩
+  | 2 =>
+    rw [h2]
+    simp only [NoInputClamp, dirtyHeadTrueRevTM, tr_ofTr, dirtyHeadTrueRevTr]
+    exact ⟨fun _ h => (by cases h), fun _ h => (by cases h)⟩
+  | t + 3 =>
+    have hh : dirtyHeadTrueRevTM.runFrom (dirtyHeadTrueRevTM.initCfg input) (t + 3) =
+        dirtyHeadTrueRevTM.runFrom (dirtyHeadTrueRevTM.initCfg input) 3 :=
+      runFrom_eq_of_halt dirtyHeadTrueRevTM (dirtyHeadTrueRevTM.initCfg input) (by omega)
+        (by rw [h3])
+    rw [hh, h3]
+    trivial
+
+private theorem dirtyHeadTrueRevTM_isReversible : dirtyHeadTrueRevTM.IsReversible := by
+  refine IsReversible.of_local dirtyHeadTrueRevTM_noInputClamp ?_ ?_ ?_
+  · intro q₁ q₂ inp₁ inp₂ w₁ w₂ hst
+    cases q₁ <;> cases q₂ <;> simp [dirtyHeadTrueRevTM, tr_ofTr, dirtyHeadTrueRevTr,
+      headTrueRevTr] at hst ⊢
+  · intro q₁ q₂ inp₁ inp₂ w₁ w₂ hst _
+    cases q₁ <;> cases q₂ <;> simp [dirtyHeadTrueRevTM, tr_ofTr, dirtyHeadTrueRevTr,
+      headTrueRevTr] at hst ⊢
+  · intro q₁ q₂ inp w₁ w₂ hst hout hpost
+    have h0 := hpost 0
+    cases q₁ with
+    | scan =>
+      cases q₂ with
+      | scan =>
+        simp only [dirtyHeadTrueRevTM, tr_ofTr, dirtyHeadTrueRevTr, headTrueRevTr,
+          Option.getD_some] at h0
+        refine ⟨rfl, funext fun i => ?_⟩
+        fin_cases i
+        exact (toggleOptBool_involutive _).injective h0
+      | rewind _ | emit _ =>
+        simp [dirtyHeadTrueRevTM, tr_ofTr, dirtyHeadTrueRevTr, headTrueRevTr] at hst
+    | rewind b₁ =>
+      cases q₂ with
+      | rewind b₂ =>
+        simp only [dirtyHeadTrueRevTM, tr_ofTr, dirtyHeadTrueRevTr, headTrueRevTr,
+          Option.some.injEq, HeadTrueRevState.emit.injEq] at hst
+        simp only [dirtyHeadTrueRevTM, tr_ofTr, dirtyHeadTrueRevTr, headTrueRevTr,
+          Option.getD_none] at h0
+        refine ⟨congrArg HeadTrueRevState.rewind hst, funext fun i => ?_⟩
+        fin_cases i
+        exact h0
+      | scan | emit _ =>
+        simp [dirtyHeadTrueRevTM, tr_ofTr, dirtyHeadTrueRevTr, headTrueRevTr] at hst
+    | emit b₁ =>
+      cases q₂ with
+      | emit b₂ =>
+        simp only [dirtyHeadTrueRevTM, tr_ofTr, dirtyHeadTrueRevTr, Option.some.injEq] at hout
+        subst hout
+        simp only [dirtyHeadTrueRevTM, tr_ofTr, dirtyHeadTrueRevTr, Option.getD_none] at h0
+        refine ⟨rfl, funext fun i => ?_⟩
+        fin_cases i
+        exact h0
+      | scan | rewind _ =>
+        simp [dirtyHeadTrueRevTM, tr_ofTr, dirtyHeadTrueRevTr, headTrueRevTr] at hst
+
+private theorem dirtyHeadTrueRevTM_computes (input : List Bool) :
+    dirtyHeadTrueRevTM.ComputesInTimeAndSpace input [decide (input.head? = some true)] 3 2 := by
+  obtain ⟨h1, h2, h3⟩ := dirtyHeadTrueRevTM_runFrom_steps input
+  rw [computesInTimeAndSpace_iff_exists_runPath]
+  refine ⟨MultiTapeNTM.RunPath.ofDeterministic dirtyHeadTrueRevTM
+      (dirtyHeadTrueRevTM.initCfg input) 3, rfl, ?_, ?_, le_rfl, ?_⟩
+  · rw [runPath_last_eq_runFrom]
+    exact congrArg Cfg.state h3
+  · rw [runPath_last_eq_runFrom]
+    exact congrArg Cfg.output h3
+  refine (MultiTapeNTM.RunPath.space_le_sum_card (S := fun _ => ({0, 1} : Finset ℤ)) _ ?_).trans
+    (by decide)
+  rintro _ ⟨idx, rfl⟩ i
+  fin_cases i
+  change (dirtyHeadTrueRevTM.runFrom (dirtyHeadTrueRevTM.initCfg input) idx.val).workTapePos 0 ∈ _
+  have hlt : idx.val < 3 + 1 := idx.isLt
+  have hval : idx.val = 0 ∨ idx.val = 1 ∨ idx.val = 2 ∨ idx.val = 3 := by omega
+  rcases hval with h | h | h | h
+  · rw [h]
+    simp [runFrom]
+  · rw [h, h1]
+    simp
+  · rw [h, h2]
+    simp
+  · rw [h, h3]
+    simp
+
+/-- Negative boundary witness separating `RevDecidableInTimeAndSpace` (dirty halting) from
+`CleanRevDecidableInTimeAndSpace` (garbage-free halting): `dirtyHeadTrueRevTM` is globally
+`IsReversible` and decides `headTrueLang` in 3 steps and 2 cells, yet leaves non-blank garbage
+`some true` in work cell `0` on `[true]` and fails `ComputesFunTidilyInTimeAndSpace` for every
+choice of time and space bounds. -/
+theorem exists_dirty_reversible_decider_not_tidy :
+    ∃ (State : Type) (_ : Fintype State) (tm : MultiTapeTM 1 Bool State),
+      tm.IsReversible ∧
+      tm.ComputesFunInTimeAndSpace encBits encBool (indicator headTrueLang)
+        (fun _ => 3) (fun _ => 2) ∧
+      (tm.runFrom (tm.initCfg [true]) 3).Halted ∧
+      (tm.runFrom (tm.initCfg [true]) 3).workTapes 0 0 = some true ∧
+      ∀ (t s : List Bool → ℕ),
+        ¬ tm.ComputesFunTidilyInTimeAndSpace encBits encBool (indicator headTrueLang) t s := by
+  refine ⟨HeadTrueRevState, inferInstance, dirtyHeadTrueRevTM, dirtyHeadTrueRevTM_isReversible,
+    ?_, ?_, ?_, ?_⟩
+  · intro a
+    have hind : indicator headTrueLang a = decide (a.head? = some true) := by
+      classical
+      by_cases ha : a.head? = some true <;> simp [indicator, headTrueLang, ha]
+    rw [hind, encBool_apply]
+    exact dirtyHeadTrueRevTM_computes (encBits a)
+  · rw [(dirtyHeadTrueRevTM_runFrom_steps [true]).2.2]
+  · rw [(dirtyHeadTrueRevTM_runFrom_steps [true]).2.2]
+    simp
+  · intro t s htidy
+    have hrun : dirtyHeadTrueRevTM.runFrom (dirtyHeadTrueRevTM.initCfg [true]) (t [true]) =
+        wordsCfg [true] none (fun _ => []) (encBool (indicator headTrueLang [true])) :=
+      (htidy [true]).runFrom_initCfg_eq
+    obtain ⟨h1, h2, h3⟩ := dirtyHeadTrueRevTM_runFrom_steps [true]
+    match ht : t [true] with
+    | 0 =>
+      rw [ht] at hrun
+      have hst := congrArg Cfg.state hrun
+      simp [runFrom, wordsCfg] at hst
+    | 1 =>
+      rw [ht, h1] at hrun
+      have hst := congrArg Cfg.state hrun
+      simp [wordsCfg] at hst
+    | 2 =>
+      rw [ht, h2] at hrun
+      have hst := congrArg Cfg.state hrun
+      simp [wordsCfg] at hst
+    | m + 3 =>
+      rw [ht, runFrom_eq_of_halt dirtyHeadTrueRevTM _ (show 3 ≤ m + 3 by omega) (by rw [h3]),
+        h3] at hrun
+      have hcell := congrFun (congrFun (congrArg Cfg.workTapes hrun) 0) 0
+      simp [wordsCfg] at hcell
 
 /-! ### 4. Multi-step irreversible machine and Bennett (1973) uncomputation witnesses -/
 
@@ -602,7 +820,7 @@ theorem bennett73TM_nontrivial_uncomputation_witness :
     subst h
     rfl
 
-/-! ### 5. Complexity-class witnesses (`TISP_subset_RevTISP_timeSpace`, `RevDTIME_eq_DTIME`) -/
+/-! ### 5. Complexity-class witnesses (`CleanRevTISP`, `CleanRevDTIME`, `RevTISP`, `RevDTIME`) -/
 
 /-- `anyTrueLang` is decidable in linear time and constant space (`TISP encBits id (fun _ => 1)`),
 witnessed by the irreversible linear-scan machine `anyTrueDirtyTM`. -/
@@ -620,6 +838,16 @@ theorem anyTrueLang_mem_TISP : anyTrueLang ∈ TISP encBits id (fun _ => 1) := b
     · dsimp only
       omega
   · simp [encBool_apply]
+
+/-- Client witness applying `TISP_subset_CleanRevTISP_timeSpace` on the non-constant linear-time,
+constant-space language `anyTrueLang`. -/
+theorem anyTrueLang_mem_cleanRevTISP : anyTrueLang ∈ CleanRevTISP encBits id (fun n => n + 1) :=
+  TISP_subset_CleanRevTISP_timeSpace anyTrueLang_mem_TISP
+
+/-- Client witness applying `CleanRevDTIME_eq_DTIME` in the `DTIME → CleanRevDTIME` direction on
+the non-constant linear-time language `anyTrueLang`. -/
+theorem anyTrueLang_mem_cleanRevDTIME : anyTrueLang ∈ CleanRevDTIME encBits id :=
+  CleanRevDTIME_eq_DTIME.symm ▸ TISP_subset_DTIME anyTrueLang_mem_TISP
 
 /-- Client witness applying `TISP_subset_RevTISP_timeSpace` on the non-constant linear-time,
 constant-space language `anyTrueLang`. -/
