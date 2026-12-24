@@ -307,6 +307,23 @@ private theorem isPerturbation_mnaWithValues (hn : (rs.map (·.branch)).Nodup)
       ring
     · rw [ite_eq_right fun h => hi ⟨h.1, h.2.1⟩, ite_eq_right hi, add_zero]
 
+/-- The equations with real values depend only on the values of the listed branches. -/
+theorem mnaWithValues_congr {bs : List ℕ} {v w : ℕ → ℝ} (h : ∀ b ∈ bs, v b = w b) :
+    c.mnaWithValues bs v = c.mnaWithValues bs w := by
+  have hE : c.eEntryWithValues bs v = c.eEntryWithValues bs w := by
+    funext r j
+    simp only [eEntryWithValues]
+    split_ifs with hc
+    · rw [h _ hc.2.1]
+    · rfl
+  have hF : c.fEntryWithValues bs v = c.fEntryWithValues bs w := by
+    funext r j
+    simp only [fEntryWithValues]
+    split_ifs with hc
+    · rw [h _ hc.2.1]
+    · rfl
+  rw [mnaWithValues, mnaWithValues, hE, hF]
+
 /-- With its own values, the equations with real values are those of the netlist. -/
 theorem mnaWithValues_value (bs : List ℕ) :
     c.mnaWithValues bs (fun b => c.value b) = c.mna := by

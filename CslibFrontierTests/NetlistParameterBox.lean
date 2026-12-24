@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Languages.Electrical.NetlistBoxCriterion
 import CslibFrontier.Languages.Electrical.NetlistParameterBox
+import CslibFrontier.Languages.Electrical.NetlistParameterBoxCriterion
 import CslibFrontier.Tactic.DecideParse
 
 /-!
@@ -31,6 +32,9 @@ the kernel checks (`decide +kernel`).
   and a `NetlistBoxCert` as a certificate with one leaf.
 * **Independent resistors** (`splitBox`): an unstable instance rules out every certificate over the
   parameters.
+* **The criterion**: a certificate exists for a part of the range, without giving one
+  (`exists_check_partBox`), and the independent resistors have unstable real values
+  (`splitBox_exists_unstable`).
 -/
 
 set_option linter.privateModule false
@@ -777,5 +781,31 @@ example (cert : ParameterBoxCert) :
     ((ValueRangeCert.checkReduction_iff.1 h.1.2).2.1.2 r hr).2.1
   revert this
   decide +kernel
+
+/-! ### The criterion -/
+
+/-- The matched resistors from `2 kΩ` to `5 kΩ`. -/
+abbrev partBox : ToleranceDecl := [⟨[("R1".toList, 1), ("R2".toList, 1)], 2000, 5000⟩]
+
+/-- **A certificate exists for a part of the range**, because the circuit is stable there. -/
+theorem exists_check_partBox :
+    ∃ cert : ParameterBoxCert, cert.check partBox matchedParsed = true := by
+  obtain ⟨M, α, hα, H⟩ := matchedBox_stable_real
+  refine (ParameterBoxCert.exists_check_iff (by decide +kernel)).2
+    ⟨by decide +kernel, by decide +kernel, fun θ hθ => ⟨M, α, hα, H θ fun i hi => ?_⟩⟩
+  obtain rfl : i = 0 := by simpa using hi
+  have := hθ 0 (by simp)
+  norm_num [ToleranceDecl.lowerEnd, ToleranceDecl.upperEnd] at this ⊢
+  constructor <;> linarith
+
+/-- **Independent resistors have unstable real values**, because no certificate exists. -/
+theorem splitBox_exists_unstable : ∃ θ, splitBox.AdmitsReal θ ∧ ∀ M α : ℝ, 0 < α →
+    ¬Cslib.ForMathlib.DescriptorSystem.IsStableFromEveryState
+      (matchedParsed.netlist.mnaWithValues ((splitBox.valueRanges matchedParsed).map (·.branch))
+        (splitBox.realValue matchedParsed θ)) M α := by
+  by_contra! h
+  obtain ⟨cert, hc⟩ := (ParameterBoxCert.exists_check_iff (D := splitBox) (P := matchedParsed)
+    (by decide +kernel)).2 ⟨by decide +kernel, by decide +kernel, h⟩
+  exact Bool.false_ne_true ((splitBox_check_eq_false cert).symm.trans hc)
 
 end CslibFrontierTests.NetlistParameterBox

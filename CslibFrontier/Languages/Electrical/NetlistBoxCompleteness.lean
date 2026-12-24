@@ -49,6 +49,8 @@ certificate may use another centre.
 
 * `Cslib.Electrical.ValueRangeCert.exists_check_iff`: some tree is accepted exactly when the circuit
   is stable for all real values in the ranges.
+* `Cslib.Electrical.ValueRangeCert.exists_forall_abs_sub_lt_isStableWith`: stability is open, with
+  one radius for a compact set of values.
 * `Cslib.Electrical.ValueRangeCert.exists_isStableWith_of_forall`: stability at every point of the
   box is uniform.
 
@@ -66,6 +68,7 @@ certificate may use another centre.
 public section
 
 open Cslib.LinearAlgebra
+open Cslib.ForMathlib (ParametricLoop)
 open Cslib.ForMathlib.DescriptorSystem (IsStableWith)
 
 namespace Cslib.Electrical.ValueRangeCert
@@ -125,6 +128,34 @@ theorem exists_check_iff (hr : cert.checkReduction c rs = true) :
   refine ⟨t, ?_⟩
   rw [check, Bool.and_eq_true]
   exact ⟨hr, ht⟩
+
+/-- **Stability is open.** If the reduction is accepted and the circuit is stable for every `v` of a
+compact set `K` of values, there is `δ > 0` such that it is stable for all values within `δ` of a
+point of `K`. -/
+theorem exists_forall_abs_sub_lt_isStableWith (hr : cert.checkReduction c rs = true)
+    {K : Set (ℕ → ℝ)} (hK : IsCompact K)
+    (hs : ∀ v ∈ K, ∃ M α : ℝ, 0 < α ∧ IsStableWith (c.mnaWithValues (rs.map (·.branch)) v)
+      (realOfSparse cert.dec.k c.size cert.dec.Uᵢ) M α) :
+    ∃ δ > 0, ∀ v ∈ K, ∀ w : ℕ → ℝ, (∀ r ∈ rs, |w r.branch - v r.branch| < δ) →
+      ∃ M α : ℝ, 0 < α ∧ IsStableWith (c.mnaWithValues (rs.map (·.branch)) w)
+        (realOfSparse cert.dec.k c.size cert.dec.Uᵢ) M α := by
+  obtain ⟨S, D, H, hQ, -, hD, hT⟩ := exists_loop_of_checkReduction hr
+  rw [← hQ] at hs ⊢
+  let g : (ℕ → ℝ) → Fin rs.length → ℝ := fun v k =>
+    c.value (rs.getD k default).branch - v (rs.getD k default).branch
+  obtain ⟨δ, hδ, hsmall⟩ := ParametricLoop.exists_rat_isLyapunov_of_isCompact
+    (hK.image (f := g) (by fun_prop)) (by
+      rintro _ ⟨v, hv, rfl⟩
+      obtain ⟨M, α, hα, hst⟩ := hs v hv
+      exact hst.exists_isHurwitz_closedLoop hα (hT v) hD)
+  refine ⟨δ, hδ, fun v hv w hw => ?_⟩
+  obtain ⟨P, τ, hL⟩ := hsmall _ (Set.mem_image_of_mem g hv)
+  have hd : dist (g w) (g v) < δ := (dist_pi_lt_iff hδ).2 fun k => by
+    rw [Real.dist_eq, sub_sub_sub_cancel_left, abs_sub_comm]
+    exact hw _ (by simp [List.getD_eq_getElem?_getD])
+  obtain ⟨M, α, hα, H⟩ := Cslib.ForMathlib.DescriptorSystem.exists_stable_of_isLyapunov
+    (q := Fin c.inputs) (hL _ _ hd hd) hD
+  exact ⟨M, α, hα, H _ ⟨le_rfl, le_rfl⟩ _ (hT w)⟩
 
 /-- **Stability at every point of the box is uniform.** If the centre has an accepted reduction and
 the circuit is stable for all real values in the ranges, with constants that may depend on the

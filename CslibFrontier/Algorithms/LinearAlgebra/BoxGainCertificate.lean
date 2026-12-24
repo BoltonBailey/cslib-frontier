@@ -1231,6 +1231,69 @@ theorem BoxTree.exists_uniform {α : Type} {cell : α → (ℕ → ℚ) → (ℕ
         simpa using (not_le.1 hc).le
       · simpa only [hk, ↓reduceIte] using (hx k).1
 
+/-- **A subdivision into small boxes.** If every sub-box of `[lo, hi]` whose first `m` widths are
+less than `δ > 0` has leaf data that pass, then some tree on `[lo, hi]` passes. -/
+theorem BoxTree.exists_check {α : Type} {cell : α → (ℕ → ℚ) → (ℕ → ℚ) → Bool} {m : ℕ}
+    {lo hi : ℕ → ℚ} {δ : ℚ} (hδ : 0 < δ) (hbox : lo ≤ hi)
+    (h : ∀ a b, lo ≤ a → a ≤ b → b ≤ hi → (∀ i < m, b i - a i < δ) → ∃ d, cell d a b = true) :
+    ∃ t : BoxTree α, t.check cell lo hi = true := by
+  -- the first `j` coordinates may still be wide
+  have key : ∀ j, ∀ a b, lo ≤ a → a ≤ b → b ≤ hi → (∀ i < m, j ≤ i → b i - a i < δ) →
+      ∃ t : BoxTree α, t.check cell a b = true := by
+    intro j
+    induction j with
+    | zero =>
+      intro a b ha hab hb hw
+      obtain ⟨d, hd⟩ := h a b ha hab hb fun i hi => hw i hi (Nat.zero_le i)
+      exact ⟨.leaf d, hd⟩
+    | succ j ih =>
+      -- halve the coordinate `j` until it is narrow
+      have halve : ∀ p : ℕ, ∀ a b, lo ≤ a → a ≤ b → b ≤ hi →
+          (∀ i < m, j + 1 ≤ i → b i - a i < δ) → b j - a j < 2 ^ p * δ →
+          ∃ t : BoxTree α, t.check cell a b = true := by
+        intro p
+        induction p with
+        | zero =>
+          intro a b ha hab hb hw hj
+          refine ih a b ha hab hb fun i hi hji => ?_
+          rcases Nat.eq_or_lt_of_le hji with rfl | hlt
+          · simpa using hj
+          · exact hw i hi hlt
+        | succ p ihp =>
+          intro a b ha hab hb hw hj
+          have habj := hab j
+          rw [pow_succ] at hj
+          set c := (a j + b j) / 2 with hc
+          have hac : a j ≤ c := by linarith
+          have hcb : c ≤ b j := by linarith
+          have hup : ∀ x : ℕ → ℚ, (fun k => if k = j then c else x k) = Function.update x j c :=
+            fun x => by
+              ext
+              simp [Function.update_apply]
+          obtain ⟨t₁, h₁⟩ := ihp a (Function.update b j c) ha
+            (le_update_iff.2 ⟨hac, fun k _ => hab k⟩)
+            (update_le_iff.2 ⟨hcb.trans (hb j), fun k _ => hb k⟩)
+            (fun i hi hji => by
+              rw [Function.update_of_ne (by omega)]
+              exact hw i hi hji) (by
+              rw [Function.update_self]
+              linarith)
+          obtain ⟨t₂, h₂⟩ := ihp (Function.update a j c) b
+            (le_update_iff.2 ⟨(ha j).trans hac, fun k _ => ha k⟩)
+            (update_le_iff.2 ⟨hcb, fun k _ => hab k⟩) hb
+            (fun i hi hji => by
+              rw [Function.update_of_ne (by omega)]
+              exact hw i hi hji) (by
+              rw [Function.update_self]
+              linarith)
+          refine ⟨.split j c t₁ t₂, ?_⟩
+          rw [BoxTree.check, hup, hup, h₁, h₂]
+          rfl
+      intro a b ha hab hb hw
+      obtain ⟨p, hp⟩ := pow_unbounded_of_one_lt ((b j - a j) / δ) (one_lt_two (α := ℚ))
+      exact halve p a b ha hab hb hw ((div_lt_iff₀ hδ).1 hp)
+  exact key m lo hi le_rfl hbox le_rfl fun i hi hmi => absurd hi (not_lt.2 hmi)
+
 /-! ### The whole box -/
 
 /-- The value of a `ParPoly` depends only on the values of its variables. -/

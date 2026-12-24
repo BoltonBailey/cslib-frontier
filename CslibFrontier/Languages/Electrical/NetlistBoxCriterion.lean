@@ -51,7 +51,7 @@ lies in the box (`ValueRangeCert.exists_check_iff_of_value_mem`).
   the box also contains circuits in which these elements have unrelated values. Then the second
   condition asks for more than stability at all parameter values, and a declaration may have only
   stable instances and no certificate. A certificate over the parameters
-  (`CslibFrontier.Languages.Electrical.NetlistParameterBox`) can still exist.
+  (`CslibFrontier.Languages.Electrical.NetlistParameterBox`) does not have this limit.
 * **Real values.** The second condition is about all real values, not only the rational ones that an
   instance of a declaration can have.
 * **Swapped ends.** The values of a parameter with `lo > hi` are read as the range between the two
@@ -233,7 +233,7 @@ theorem variesTo_netlist (D : ToleranceDecl) (P : ParsedNetlist) (θ : List ℚ)
 
 /-- **The instance with every parameter at its `lo`** is a centre in the box: it is well formed, the
 ranges are ranges of its values, and its values lie in them. -/
-private theorem substitute_lo (hP : P.netlist.check = true)
+theorem substitute_lo (hP : P.netlist.check = true)
     (hrs : ∀ r ∈ D.valueRanges P, (P.netlist.branch r.branch).elem.value?.isSome ∧ 0 < r.lo) :
     (D.substitute (D.map (·.lo)) P).netlist.check = true ∧
       (D.substitute (D.map (·.lo)) P).netlist.ValidRanges (D.valueRanges P) ∧

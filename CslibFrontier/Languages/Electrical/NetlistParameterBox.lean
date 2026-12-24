@@ -46,8 +46,8 @@ stable from every differential state (`Cslib.ForMathlib.DescriptorSystem.IsStabl
   netlist changes nothing. If two parameters list the same name, the first one sets it, as for
   `ToleranceDecl.valueOf`.
 * **Constant values, zero input**, as for `NetlistBoxCert`.
-* A rejection says nothing about the circuit. Whether a certificate exists for every stable circuit
-  is not treated here.
+* A rejection says nothing about the circuit. When a certificate exists is the subject of
+  `CslibFrontier.Languages.Electrical.NetlistParameterBoxCriterion`.
 
 ## Main definitions
 
