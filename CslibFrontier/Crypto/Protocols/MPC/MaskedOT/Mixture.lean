@@ -36,13 +36,13 @@ no efficiency of the environments is claimed.
   the advantage of `composeDistinguisher` against the outer protocol with the ideal batched
   transfer, plus, per call and transfer, the advantage of one environment against the single
   transfer.
-* `Cslib.Crypto.Protocols.MPC.advantage_bind_compose_seqBatchOT_maskedOT_le_sum_roundGame`: the
-  same with every single transfer run by `maskedOT` over a substituted pad transfer: per call and
-  transfer, the advantage of one environment against `maskedOT` with the ideal pad transfer and
-  against the pad transfer.
+* `Cslib.Crypto.Protocols.MPC.advantage_bind_compose_seqBatchOT_maskedOTWith_le_sum_roundGame`:
+  the same with every single transfer run by `maskedOTWith` over a substituted pad transfer: per
+  call and transfer, the advantage of one environment against the masked transfer with the ideal
+  pad transfer and against the pad transfer.
 * `Cslib.Crypto.Protocols.MPC.advantage_bind_compose_seqBatchOT_compose_le_add_mul_roundGame`,
-  `Cslib.Crypto.Protocols.MPC.advantage_bind_compose_seqBatchOT_maskedOT_le_add_mul_roundGame`: the
-  same two bounds with, per call, one environment that draws the transfer below `2 ^ L` with fair
+  `Cslib.Crypto.Protocols.MPC.advantage_bind_compose_seqBatchOT_maskedOTWith_le_add_mul_roundGame`:
+  the same bounds with, per call, one environment that draws the transfer below `2 ^ L` with fair
   coins, and the factor `2 ^ L ≥ k`: the signed differences of the hybrids over the transfers
   telescope before the absolute value is taken.
 -/
@@ -251,16 +251,17 @@ theorem advantage_bind_compose_seqBatchOT_compose_le_add_mul_roundGame
 
 end Compose
 
-section MaskedOT
+section MaskedOTWith
 
-variable {G : α → Type} {M : Type} (p : PMF (Bool ⊕ α)) (k : ℕ)
+variable {G C : α → Type} {M : Type} (p : PMF (Bool ⊕ α)) (k : ℕ)
   {sc₁ : (a : α) → Schedule (m a) (batchOTSpec k M)} {In Coins₁ Out : (a : α) → Fin (m a) → Type}
   (P : (a : α) → Protocol (m a) (batchOTSpec k M) (sc₁ a) (In a) (Coins₁ a) (Out a))
-  (mask unmask : (a : α) → G a → M → M) (samplePads : (a : α) → ProbComp (G a × G a))
+  (mask unmask : (a : α) → G a → M → M) (toPads : (a : α) → C a → G a × G a)
+  (sampleCoins₀ : (a : α) → ProbComp (C a))
   (W₂ : (a : α) → MultiOracleWorld (spec₂ a))
   (Sub : (a : α) → Protocol 2 (spec₂ a) (sc₂ a) (OTIn (G a)) (Coins₂ a) (OTOut (G a)))
   (Sm : (a : α) → (J : Finset (Fin 2)) →
-    CoalitionSimulator (maskedOTSchedule (G a) M) (OTIn M) (MaskedOTCoins (G a)) (OTOut M) J)
+    CoalitionSimulator (maskedOTSchedule (G a) M) (OTIn M) (TwoPartyFamily (C a) Unit) (OTOut M) J)
   (S₂ : (a : α) → (J : Finset (Fin 2)) →
     CoalitionSimulator (sc₂ a) (OTIn (G a)) (Coins₂ a) (OTOut (G a)) J)
   (f : (a : α) → Functionality (m a) (In a) (Out a))
@@ -268,186 +269,189 @@ variable {G : α → Type} {M : Type} (p : PMF (Bool ⊕ α)) (k : ℕ)
   (I : (a : α) → Finset (Fin (m a))) (x : (a : α) → (i : Fin (m a)) → In a i)
   (D : (a : α) → ((i : I a) → PartyView (In a) (Schedule.ComposedCoins (fun _ =>
       Schedule.ComposedCoins (fun _ => Schedule.ComposedCoins (fun _ => Coins₂ a)
-        (MaskedOTCoins (G a)) (maskedOTSchedule (G a) M)) (fun _ => Unit) (seqBatchOTSchedule k M))
+        (TwoPartyFamily (C a) Unit) (maskedOTSchedule (G a) M)) (fun _ => Unit)
+        (seqBatchOTSchedule k M))
       (Coins₁ a) (sc₁ a)) (Schedule.compose (fun _ => Schedule.compose (fun _ => Schedule.compose
       (fun _ => sc₂ a) (maskedOTSchedule (G a) M)) (seqBatchOTSchedule k M)) (sc₁ a)) i) ×
     ((i : Fin (m a)) → Out a i) → ProbComp Bool)
   (N : ℕ)
 
-/-- **An outer protocol over sequential masked transfers over a substituted pad transfer, under a
-common outer stage.** Let `p` be the distribution of an outer stage that either decides a bit or
-produces an index `a`, such as the group description drawn by a trusted setup. Let the type `G a`
-of the pads, the masks, the distribution of the pads, the protocol `Sub a` for the pad transfer in
-the world `W₂ a`, the outer protocol `P a`, which calls the batched transfer `batchOTSpec k M` in
-at most `N` oracle rounds, the simulators, the coalition, the inputs and the distinguisher `D a`
-all depend on `a`, with every call of `P a` run by `seqBatchOT k M` over `maskedOT` over `Sub a`.
-The advantage between the ideal game of the composed protocol with the composed simulator and its
-real game, both after the outer stage, is at most the advantage between the ideal and the real
-game of `P a` with the ideal batched transfer against `composeDistinguisher`, after the outer
-stage, plus, for every call `i < N` and every transfer `j < k`, two advantages of the environment
-that runs the outer stage and then `composeSeqBatchOTRoundEnv` of that transfer, followed by one
-further stage:
-
-* between the ideal and the real game of `maskedOT` with the ideal pad transfer, against
-  `composeDistinguisher`;
-* between the ideal game of the pad transfer, with the simulator `S₂ a`, and its real game with
-  `Sub a` (`composeRoundEnv` of `maskedOT`).
-
-Every absolute value is outside the expectation over the outer stage. This is
-`semiHonestAdvantage_compose_seqBatchOT_maskedOT_le_sum_roundGame` under a common outer stage; for
-an outer stage that never decides, take `p = q.map Sum.inr`. Nothing is assumed about the
-protocols, the masks, the simulators or the distinguishers; no term is bounded here and no
+/-- **An outer protocol over sequential coin-parameterized masked transfers over a substituted pad
+transfer, under a common outer stage.** Let `p` be the distribution of an outer stage that either
+decides a bit or produces an index `a`, such as the group description drawn by a trusted setup. Let
+the pad type `G a`, raw sender coins `C a`, masks, pad projection `toPads a`, coin sampler
+`sampleCoins₀ a`, pad-transfer protocol `Sub a` in `W₂ a`, outer protocol `P a` (calling
+`batchOTSpec k M` in at most `N` oracle rounds), simulators, coalition, inputs, and distinguisher
+`D a` all depend on `a`, with every call of `P a` run by `seqBatchOT k M` over `maskedOTWith` over
+`Sub a`. Every absolute value is outside the expectation over the outer stage. Nothing is assumed
+about the protocols, masks, simulators, or distinguishers; no term is bounded here and no
 efficiency of the environments is claimed. -/
-theorem advantage_bind_compose_seqBatchOT_maskedOT_le_sum_roundGame
+theorem advantage_bind_compose_seqBatchOT_maskedOTWith_le_sum_roundGame
     (hN : ∀ a, (sc₁ a).oracleRounds ≤ N) :
     Game.advantage
         (p.bind (Sum.elim PMF.pure fun a => (ProbComp.eval (idealJoint (f a) (I a) (composeSim
           (P a) (S₁ a (I a)) (fun _ J => composeSim (seqBatchOT k M) (seqBatchOTSim k M J)
-          (fun _ J => composeSim (maskedOT (mask a) (unmask a) (samplePads a)) (Sm a J)
-          (fun _ => S₂ a)))) (x a))).bind fun r => ProbComp.eval (D a r)))
+          (fun _ J => composeSim (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a))
+            (Sm a J) (fun _ => S₂ a)))) (x a))).bind fun r => ProbComp.eval (D a r)))
         (p.bind (Sum.elim PMF.pure fun a => (((P a).compose fun _ => (seqBatchOT k M).compose
-          fun _ => (maskedOT (mask a) (unmask a) (samplePads a)).compose fun _ =>
+          fun _ => (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)).compose fun _ =>
           Sub a).realJoint (W₂ a) (I a) (x a)).bind fun r => ProbComp.eval (D a r))) ≤
       Game.advantage
           (p.bind (Sum.elim PMF.pure fun a => (ProbComp.eval (idealJoint (f a) (I a) (S₁ a (I a))
             (x a))).bind fun r => ProbComp.eval (composeDistinguisher (P a) (fun _ J => composeSim
-              (seqBatchOT k M) (seqBatchOTSim k M J) (fun _ J => composeSim (maskedOT (mask a)
-              (unmask a) (samplePads a)) (Sm a J) (fun _ => S₂ a))) (I a) (x a) (D a) r)))
+              (seqBatchOT k M) (seqBatchOTSim k M J) (fun _ J => composeSim
+                (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)) (Sm a J)
+                (fun _ => S₂ a))) (I a) (x a) (D a) r)))
           (p.bind (Sum.elim PMF.pure fun a => ((P a).realJoint (batchOTWorld k M) (I a)
             (x a)).bind fun r => ProbComp.eval (composeDistinguisher (P a) (fun _ J => composeSim
-              (seqBatchOT k M) (seqBatchOTSim k M J) (fun _ J => composeSim (maskedOT (mask a)
-              (unmask a) (samplePads a)) (Sm a J) (fun _ => S₂ a))) (I a) (x a) (D a) r))) +
+              (seqBatchOT k M) (seqBatchOTSim k M J) (fun _ J => composeSim
+                (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)) (Sm a J)
+                (fun _ => S₂ a))) (I a) (x a) (D a) r))) +
         ∑ i ∈ Finset.range N, ∑ j ∈ Finset.range k,
           (Game.advantage
               (p.bind (Sum.elim PMF.pure fun a => (composeSeqBatchOTRoundEnv k M (P a) (W₂ a)
-                ((maskedOT (mask a) (unmask a) (samplePads a)).compose fun _ => Sub a) (fun J =>
-                composeSim (maskedOT (mask a) (unmask a) (samplePads a)) (Sm a J) (fun _ => S₂ a))
+                ((maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)).compose fun _ =>
+                  Sub a)
+                (fun J => composeSim (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a))
+                  (Sm a J) (fun _ => S₂ a))
                 (I a) (x a) (D a) i j).bind (Sum.elim PMF.pure fun c => (ProbComp.eval (idealJoint
                   (otFunctionality M) c.coalition (Sm a c.coalition) c.query)).bind fun r =>
-                    ProbComp.eval (composeDistinguisher (maskedOT (mask a) (unmask a)
-                      (samplePads a)) (fun _ => S₂ a) c.coalition c.query c.guess r))))
+                    ProbComp.eval (composeDistinguisher (maskedOTWith (mask a) (unmask a) (toPads a)
+                      (sampleCoins₀ a)) (fun _ => S₂ a) c.coalition c.query c.guess r))))
               (p.bind (Sum.elim PMF.pure fun a => (composeSeqBatchOTRoundEnv k M (P a) (W₂ a)
-                ((maskedOT (mask a) (unmask a) (samplePads a)).compose fun _ => Sub a) (fun J =>
-                composeSim (maskedOT (mask a) (unmask a) (samplePads a)) (Sm a J) (fun _ => S₂ a))
-                (I a) (x a) (D a) i j).bind (Sum.elim PMF.pure fun c => ((maskedOT (mask a)
-                  (unmask a) (samplePads a)).realJoint (otWorld (G a)) c.coalition c.query).bind
-                  fun r => ProbComp.eval (composeDistinguisher (maskedOT (mask a) (unmask a)
-                    (samplePads a)) (fun _ => S₂ a) c.coalition c.query c.guess r)))) +
+                ((maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)).compose fun _ =>
+                  Sub a)
+                (fun J => composeSim (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a))
+                  (Sm a J) (fun _ => S₂ a))
+                (I a) (x a) (D a) i j).bind (Sum.elim PMF.pure fun c => ((maskedOTWith (mask a)
+                  (unmask a) (toPads a) (sampleCoins₀ a)).realJoint (otWorld (G a)) c.coalition
+                  c.query).bind fun r => ProbComp.eval (composeDistinguisher
+                    (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)) (fun _ => S₂ a)
+                    c.coalition c.query c.guess r)))) +
             Game.advantage
               (p.bind (Sum.elim PMF.pure fun a => (composeSeqBatchOTRoundEnv k M (P a) (W₂ a)
-                ((maskedOT (mask a) (unmask a) (samplePads a)).compose fun _ => Sub a) (fun J =>
-                composeSim (maskedOT (mask a) (unmask a) (samplePads a)) (Sm a J) (fun _ => S₂ a))
-                (I a) (x a) (D a) i j).bind (Sum.elim PMF.pure fun c => (composeRoundEnv (maskedOT
-                  (mask a) (unmask a) (samplePads a)) (otWorld (G a)) (W₂ a) (fun _ => Sub a)
-                  (fun _ => S₂ a) c.coalition c.query c.guess 0).bind (roundGame fun op J q =>
-                    ProbComp.eval (idealJoint (otWorld (G a) op) J (S₂ a J) q)))))
+                ((maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)).compose fun _ =>
+                  Sub a)
+                (fun J => composeSim (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a))
+                  (Sm a J) (fun _ => S₂ a))
+                (I a) (x a) (D a) i j).bind (Sum.elim PMF.pure fun c => (composeRoundEnv
+                  (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)) (otWorld (G a))
+                  (W₂ a) (fun _ => Sub a) (fun _ => S₂ a) c.coalition c.query c.guess 0).bind
+                    (roundGame fun op J q => ProbComp.eval (idealJoint (otWorld (G a) op) J
+                      (S₂ a J) q)))))
               (p.bind (Sum.elim PMF.pure fun a => (composeSeqBatchOTRoundEnv k M (P a) (W₂ a)
-                ((maskedOT (mask a) (unmask a) (samplePads a)).compose fun _ => Sub a) (fun J =>
-                composeSim (maskedOT (mask a) (unmask a) (samplePads a)) (Sm a J) (fun _ => S₂ a))
-                (I a) (x a) (D a) i j).bind (Sum.elim PMF.pure fun c => (composeRoundEnv (maskedOT
-                  (mask a) (unmask a) (samplePads a)) (otWorld (G a)) (W₂ a) (fun _ => Sub a)
-                  (fun _ => S₂ a) c.coalition c.query c.guess 0).bind (roundGame fun _ J q =>
-                    (Sub a).realJoint (W₂ a) J q))))) := by
-  let Sub' a := (maskedOT (mask a) (unmask a) (samplePads a)).compose fun _ => Sub a
-  let S₂' a J := composeSim (maskedOT (mask a) (unmask a) (samplePads a)) (Sm a J) (fun _ => S₂ a)
+                ((maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)).compose fun _ =>
+                  Sub a)
+                (fun J => composeSim (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a))
+                  (Sm a J) (fun _ => S₂ a))
+                (I a) (x a) (D a) i j).bind (Sum.elim PMF.pure fun c => (composeRoundEnv
+                  (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)) (otWorld (G a))
+                  (W₂ a) (fun _ => Sub a) (fun _ => S₂ a) c.coalition c.query c.guess 0).bind
+                    (roundGame fun _ J q => (Sub a).realJoint (W₂ a) J q))))) := by
+  let Sub' a := (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)).compose fun _ =>
+    Sub a
+  let S₂' a J := composeSim (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)) (Sm a J)
+    (fun _ => S₂ a)
   refine (advantage_bind_compose_seqBatchOT_compose_le_sum_roundGame p k M P W₂ Sub' S₂' f S₁ I x D
     N hN).trans (add_le_add le_rfl (Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ => ?_))
   have h := (advantage_bind_compose_le_add_sum_roundGame (bindSigma p fun a =>
     composeSeqBatchOTRoundEnv k M (P a) (W₂ a) (Sub' a) (S₂' a) (I a) (x a) (D a) i j)
-    (fun c => maskedOT (mask c.1) (unmask c.1) (samplePads c.1)) (fun c => otWorld (G c.1))
-    (fun c => W₂ c.1) (fun _ => otFunctionality M) (fun c => Sm c.1) (fun c _ => Sub c.1)
-    (fun c _ => S₂ c.1) (fun c => c.2.coalition) (fun c => c.2.query) (fun c => c.2.guess) 1
-    fun _ => le_rfl)
+    (fun c => maskedOTWith (mask c.1) (unmask c.1) (toPads c.1) (sampleCoins₀ c.1))
+    (fun c => otWorld (G c.1)) (fun c => W₂ c.1) (fun _ => otFunctionality M) (fun c => Sm c.1)
+    (fun c _ => Sub c.1) (fun c _ => S₂ c.1) (fun c => c.2.coalition) (fun c => c.2.query)
+    (fun c => c.2.guess) 1 fun _ => le_rfl)
   simp only [Finset.sum_range_one, bindSigma_bind_elim] at h
   exact h
 
-/-- **An outer protocol over sequential masked transfers over a substituted pad transfer, under a
-common outer stage, with one environment that draws the transfer.** In the setting of
-`advantage_bind_compose_seqBatchOT_maskedOT_le_sum_roundGame` and for `k ≤ 2 ^ L`, the advantage
-between the ideal and the real game of the composed protocol, both after the outer stage, is at
-most the advantage between the ideal and the real game of `P a` with the ideal batched transfer
-against `composeDistinguisher`, plus, for every call `i < N`, `2 ^ L` times the sum of two
-advantages of the one environment that draws the transfer `j` below `2 ^ L` with `L` fair coins
-(`ProbComp.sampleBinaryNat L`), runs the outer stage and then `composeSeqBatchOTRoundEnv` of
-transfer `j` of call `i`, followed by one further stage:
-
-* between the ideal and the real game of `maskedOT` with the ideal pad transfer, against
-  `composeDistinguisher`;
-* between the ideal game of the pad transfer, with the simulator `S₂ a`, and its real game with
-  `Sub a` (`composeRoundEnv` of `maskedOT`).
-
-There is one absolute value per call and stage instead of one per transfer; the factor is `2 ^ L`,
-not `k`, because fair coins draw an exactly uniform index only below a power of two. Nothing is
-assumed about the protocols, the masks, the simulators or the distinguishers; no term is bounded
-here and no efficiency of the environments is claimed. -/
-theorem advantage_bind_compose_seqBatchOT_maskedOT_le_add_mul_roundGame
+/-- **An outer protocol over sequential coin-parameterized masked transfers over a substituted pad
+transfer, under a common outer stage, with one environment that draws the transfer.** In the
+setting of `advantage_bind_compose_seqBatchOT_maskedOTWith_le_sum_roundGame` and for `k ≤ 2 ^ L`,
+replaces the per-transfer sum with `2 ^ L` times the advantage of the single environment that draws
+the transfer `j` below `2 ^ L` with `L` fair coins (`ProbComp.sampleBinaryNat L`). Nothing is
+assumed about the protocols, masks, simulators, or distinguishers; no term is bounded here and no
+efficiency of the environments is claimed. -/
+theorem advantage_bind_compose_seqBatchOT_maskedOTWith_le_add_mul_roundGame
     (hN : ∀ a, (sc₁ a).oracleRounds ≤ N) (L : ℕ) (hL : k ≤ 2 ^ L) :
     Game.advantage
         (p.bind (Sum.elim PMF.pure fun a => (ProbComp.eval (idealJoint (f a) (I a) (composeSim
           (P a) (S₁ a (I a)) (fun _ J => composeSim (seqBatchOT k M) (seqBatchOTSim k M J)
-          (fun _ J => composeSim (maskedOT (mask a) (unmask a) (samplePads a)) (Sm a J)
-          (fun _ => S₂ a)))) (x a))).bind fun r => ProbComp.eval (D a r)))
+          (fun _ J => composeSim (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a))
+            (Sm a J) (fun _ => S₂ a)))) (x a))).bind fun r => ProbComp.eval (D a r)))
         (p.bind (Sum.elim PMF.pure fun a => (((P a).compose fun _ => (seqBatchOT k M).compose
-          fun _ => (maskedOT (mask a) (unmask a) (samplePads a)).compose fun _ =>
+          fun _ => (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)).compose fun _ =>
           Sub a).realJoint (W₂ a) (I a) (x a)).bind fun r => ProbComp.eval (D a r))) ≤
       Game.advantage
           (p.bind (Sum.elim PMF.pure fun a => (ProbComp.eval (idealJoint (f a) (I a) (S₁ a (I a))
             (x a))).bind fun r => ProbComp.eval (composeDistinguisher (P a) (fun _ J => composeSim
-              (seqBatchOT k M) (seqBatchOTSim k M J) (fun _ J => composeSim (maskedOT (mask a)
-              (unmask a) (samplePads a)) (Sm a J) (fun _ => S₂ a))) (I a) (x a) (D a) r)))
+              (seqBatchOT k M) (seqBatchOTSim k M J) (fun _ J => composeSim
+                (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)) (Sm a J)
+                (fun _ => S₂ a))) (I a) (x a) (D a) r)))
           (p.bind (Sum.elim PMF.pure fun a => ((P a).realJoint (batchOTWorld k M) (I a)
             (x a)).bind fun r => ProbComp.eval (composeDistinguisher (P a) (fun _ J => composeSim
-              (seqBatchOT k M) (seqBatchOTSim k M J) (fun _ J => composeSim (maskedOT (mask a)
-              (unmask a) (samplePads a)) (Sm a J) (fun _ => S₂ a))) (I a) (x a) (D a) r))) +
+              (seqBatchOT k M) (seqBatchOTSim k M J) (fun _ J => composeSim
+                (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)) (Sm a J)
+                (fun _ => S₂ a))) (I a) (x a) (D a) r))) +
         ∑ i ∈ Finset.range N, 2 ^ L *
           (Game.advantage
               ((ProbComp.eval (ProbComp.sampleBinaryNat L)).bind fun j => p.bind (Sum.elim PMF.pure
-                fun a => (composeSeqBatchOTRoundEnv k M (P a) (W₂ a) ((maskedOT (mask a)
-                  (unmask a) (samplePads a)).compose fun _ => Sub a) (fun J => composeSim (maskedOT
-                  (mask a) (unmask a) (samplePads a)) (Sm a J) (fun _ => S₂ a)) (I a) (x a) (D a)
-                  i j).bind (Sum.elim PMF.pure fun c => (ProbComp.eval (idealJoint
+                fun a => (composeSeqBatchOTRoundEnv k M (P a) (W₂ a)
+                  ((maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)).compose fun _ =>
+                    Sub a)
+                  (fun J => composeSim (maskedOTWith (mask a) (unmask a) (toPads a)
+                    (sampleCoins₀ a)) (Sm a J) (fun _ => S₂ a))
+                  (I a) (x a) (D a) i j).bind (Sum.elim PMF.pure fun c => (ProbComp.eval (idealJoint
                   (otFunctionality M) c.coalition (Sm a c.coalition) c.query)).bind fun r =>
-                    ProbComp.eval (composeDistinguisher (maskedOT (mask a) (unmask a)
-                      (samplePads a)) (fun _ => S₂ a) c.coalition c.query c.guess r))))
+                    ProbComp.eval (composeDistinguisher (maskedOTWith (mask a) (unmask a) (toPads a)
+                      (sampleCoins₀ a)) (fun _ => S₂ a) c.coalition c.query c.guess r))))
               ((ProbComp.eval (ProbComp.sampleBinaryNat L)).bind fun j => p.bind (Sum.elim PMF.pure
-                fun a => (composeSeqBatchOTRoundEnv k M (P a) (W₂ a) ((maskedOT (mask a)
-                  (unmask a) (samplePads a)).compose fun _ => Sub a) (fun J => composeSim (maskedOT
-                  (mask a) (unmask a) (samplePads a)) (Sm a J) (fun _ => S₂ a)) (I a) (x a) (D a)
-                  i j).bind (Sum.elim PMF.pure fun c => ((maskedOT (mask a) (unmask a)
-                  (samplePads a)).realJoint (otWorld (G a)) c.coalition c.query).bind fun r =>
-                    ProbComp.eval (composeDistinguisher (maskedOT (mask a) (unmask a)
-                      (samplePads a)) (fun _ => S₂ a) c.coalition c.query c.guess r)))) +
+                fun a => (composeSeqBatchOTRoundEnv k M (P a) (W₂ a)
+                  ((maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)).compose fun _ =>
+                    Sub a)
+                  (fun J => composeSim (maskedOTWith (mask a) (unmask a) (toPads a)
+                    (sampleCoins₀ a)) (Sm a J) (fun _ => S₂ a))
+                  (I a) (x a) (D a) i j).bind (Sum.elim PMF.pure fun c => ((maskedOTWith (mask a)
+                  (unmask a) (toPads a) (sampleCoins₀ a)).realJoint (otWorld (G a)) c.coalition
+                  c.query).bind fun r => ProbComp.eval (composeDistinguisher
+                    (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)) (fun _ => S₂ a)
+                    c.coalition c.query c.guess r)))) +
             Game.advantage
               ((ProbComp.eval (ProbComp.sampleBinaryNat L)).bind fun j => p.bind (Sum.elim PMF.pure
-                fun a => (composeSeqBatchOTRoundEnv k M (P a) (W₂ a) ((maskedOT (mask a)
-                  (unmask a) (samplePads a)).compose fun _ => Sub a) (fun J => composeSim (maskedOT
-                  (mask a) (unmask a) (samplePads a)) (Sm a J) (fun _ => S₂ a)) (I a) (x a) (D a)
-                  i j).bind (Sum.elim PMF.pure fun c => (composeRoundEnv (maskedOT (mask a)
-                  (unmask a) (samplePads a)) (otWorld (G a)) (W₂ a) (fun _ => Sub a)
-                  (fun _ => S₂ a) c.coalition c.query c.guess 0).bind (roundGame fun op J q =>
-                    ProbComp.eval (idealJoint (otWorld (G a) op) J (S₂ a J) q)))))
+                fun a => (composeSeqBatchOTRoundEnv k M (P a) (W₂ a)
+                  ((maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)).compose fun _ =>
+                    Sub a)
+                  (fun J => composeSim (maskedOTWith (mask a) (unmask a) (toPads a)
+                    (sampleCoins₀ a)) (Sm a J) (fun _ => S₂ a))
+                  (I a) (x a) (D a) i j).bind (Sum.elim PMF.pure fun c => (composeRoundEnv
+                    (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)) (otWorld (G a))
+                    (W₂ a) (fun _ => Sub a) (fun _ => S₂ a) c.coalition c.query c.guess 0).bind
+                      (roundGame fun op J q => ProbComp.eval (idealJoint (otWorld (G a) op) J
+                        (S₂ a J) q)))))
               ((ProbComp.eval (ProbComp.sampleBinaryNat L)).bind fun j => p.bind (Sum.elim PMF.pure
-                fun a => (composeSeqBatchOTRoundEnv k M (P a) (W₂ a) ((maskedOT (mask a)
-                  (unmask a) (samplePads a)).compose fun _ => Sub a) (fun J => composeSim (maskedOT
-                  (mask a) (unmask a) (samplePads a)) (Sm a J) (fun _ => S₂ a)) (I a) (x a) (D a)
-                  i j).bind (Sum.elim PMF.pure fun c => (composeRoundEnv (maskedOT (mask a)
-                  (unmask a) (samplePads a)) (otWorld (G a)) (W₂ a) (fun _ => Sub a)
-                  (fun _ => S₂ a) c.coalition c.query c.guess 0).bind (roundGame fun _ J q =>
-                    (Sub a).realJoint (W₂ a) J q))))) := by
-  let Sub' a := (maskedOT (mask a) (unmask a) (samplePads a)).compose fun _ => Sub a
-  let S₂' a J := composeSim (maskedOT (mask a) (unmask a) (samplePads a)) (Sm a J) (fun _ => S₂ a)
+                fun a => (composeSeqBatchOTRoundEnv k M (P a) (W₂ a)
+                  ((maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)).compose fun _ =>
+                    Sub a)
+                  (fun J => composeSim (maskedOTWith (mask a) (unmask a) (toPads a)
+                    (sampleCoins₀ a)) (Sm a J) (fun _ => S₂ a))
+                  (I a) (x a) (D a) i j).bind (Sum.elim PMF.pure fun c => (composeRoundEnv
+                    (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)) (otWorld (G a))
+                    (W₂ a) (fun _ => Sub a) (fun _ => S₂ a) c.coalition c.query c.guess 0).bind
+                      (roundGame fun _ J q => (Sub a).realJoint (W₂ a) J q))))) := by
+  let Sub' a := (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)).compose fun _ =>
+    Sub a
+  let S₂' a J := composeSim (maskedOTWith (mask a) (unmask a) (toPads a) (sampleCoins₀ a)) (Sm a J)
+    (fun _ => S₂ a)
   refine (advantage_bind_compose_seqBatchOT_compose_le_add_mul_roundGame p k M P W₂ Sub' S₂' f S₁ I
     x D N hN L hL).trans (add_le_add le_rfl (Finset.sum_le_sum fun i _ => mul_le_mul' le_rfl ?_))
   have h := (advantage_bind_compose_le_add_sum_roundGame ((ProbComp.eval
     (ProbComp.sampleBinaryNat L)).bind fun j => bindSigma p fun a => composeSeqBatchOTRoundEnv k M
       (P a) (W₂ a) (Sub' a) (S₂' a) (I a) (x a) (D a) i j)
-    (fun c => maskedOT (mask c.1) (unmask c.1) (samplePads c.1)) (fun c => otWorld (G c.1))
-    (fun c => W₂ c.1) (fun _ => otFunctionality M) (fun c => Sm c.1) (fun c _ => Sub c.1)
-    (fun c _ => S₂ c.1) (fun c => c.2.coalition) (fun c => c.2.query) (fun c => c.2.guess) 1
-    fun _ => le_rfl)
+    (fun c => maskedOTWith (mask c.1) (unmask c.1) (toPads c.1) (sampleCoins₀ c.1))
+    (fun c => otWorld (G c.1)) (fun c => W₂ c.1) (fun _ => otFunctionality M) (fun c => Sm c.1)
+    (fun c _ => Sub c.1) (fun c _ => S₂ c.1) (fun c => c.2.coalition) (fun c => c.2.query)
+    (fun c => c.2.guess) 1 fun _ => le_rfl)
   simp only [Finset.sum_range_one, PMF.bind_bind, bindSigma_bind_elim] at h
   exact h
 
-end MaskedOT
+end MaskedOTWith
 
 end Cslib.Crypto.Protocols.MPC

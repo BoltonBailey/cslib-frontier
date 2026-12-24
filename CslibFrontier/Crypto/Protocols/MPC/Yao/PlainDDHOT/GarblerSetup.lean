@@ -22,8 +22,8 @@ This module is a step towards the plain-model statement of Theorem 7 of Lindell 
 protocol
 
 * Yao's protocol `Yao.protocol Gs n (c n)`, with its batched transfer run by `seqBatchOT`,
-* every single transfer run by `maskedOT` with masks and a pad sampler that may depend on the
-  group description,
+* every single transfer run by `maskedOTWith` with masks, sender-coin projection, and a coin
+  sampler that may depend on the group description,
 * the pad transfer run by the fair-coin DDH transfer `F.ddhOTProbProtocol n d`,
 
 with the group description `d` drawn by a setup program `setup n`. The garbler is the sender of
@@ -55,7 +55,7 @@ The locators for [LindellPinkas2009] are those recorded in
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.Yao.advantage_setup_composedProtocol_maskedOT_ddhOTProb_garbler_le`:
+* `Yao.advantage_setup_composedProtocol_maskedOTWith_ddhOTProb_garbler_le`:
   the advantage against the composed protocol for a corrupted garbler, after the setup, is at most
   `(c n).evaluatorLen * (2 / 2 ^ n)`.
 
@@ -75,19 +75,19 @@ open scoped NNReal
 
 variable {Fn : Type} {Gs : Scheme Fn}
 
-/-- With the ideal pad transfer, `maskedOTSenderSim` is exact for the sender slot, when unmasking
-recovers the receiver's output under every pad. -/
-private theorem eval_idealJoint_maskedOT_of_eq_sender {G M : Type} (mask unmask : G → M → M)
-    (samplePads : ProbComp (G × G))
+/-- With the ideal pad transfer, `maskedOTSenderSimWith` is exact for the sender slot, when
+unmasking recovers the receiver's output under every pad. -/
+private theorem eval_idealJoint_maskedOTWith_of_eq_sender {G C M : Type} (mask unmask : G → M → M)
+    (toPads : C → G × G) (sampleCoins : ProbComp C)
     (Sm : (J : Finset (Fin 2)) →
-      CoalitionSimulator (maskedOTSchedule G M) (OTIn M) (MaskedOTCoins G) (OTOut M) J)
-    (hSm : Sm {0} = maskedOTSenderSim samplePads) {J : Finset (Fin 2)} (hJ : J = {0})
+      CoalitionSimulator (maskedOTSchedule G M) (OTIn M) (TwoPartyFamily C Unit) (OTOut M) J)
+    (hSm : Sm {0} = maskedOTSenderSimWith sampleCoins) {J : Finset (Fin 2)} (hJ : J = {0})
     (q : (i : Fin 2) → OTIn M i)
     (hmask : ∀ r, unmask r (mask r (otOutputs q 1)) = otOutputs q 1) :
     ProbComp.eval (idealJoint (otFunctionality M) J (Sm J) q) =
-      (maskedOT mask unmask samplePads).realJoint (otWorld G) J q := by
+      (maskedOTWith mask unmask toPads sampleCoins).realJoint (otWorld G) J q := by
   subst hJ
-  exact hSm ▸ idealJoint_maskedOT_sender mask unmask samplePads q hmask
+  exact hSm ▸ idealJoint_maskedOTWith_sender mask unmask toPads sampleCoins q hmask
 
 /-- A challenged fair-coin DDH transfer that corrupts the sender slot alone: the ideal round game,
 with simulators whose member at `{0}` is `F.ddhOTSenderSimProb n d`, and the real round game are
@@ -111,41 +111,24 @@ private theorem advantage_roundGame_ddhOTProb_sender_le (F : PrimeOrderGroupFami
   simpa only [semiHonestAdvantage, ProbComp.eval_bind, hS₂] using
     F.semiHonestAdvantage_ddhOTProb_sender_le n d q g
 
-/-- Step towards [LindellPinkas2009], Theorem 7 for a corrupted garbler, not the cited result
-(#6045): a statistical bound at each parameter, with no asymptotic statement
+/-- Step towards [LindellPinkas2009], Theorem 7 for a corrupted garbler with general masked-OT
+sender coins `C d` (such as raw fair-coin pad-exponent bit strings `List Bool × List Bool`), not
+the cited result (#6045): a statistical bound at each parameter, with no asymptotic statement
 (`ProtocolFamily.SemiHonestSecure` is not claimed) and no efficiency certificate for the composed
-simulator.
-
-Let the group description `d` be drawn by the setup program `setup n`, and let the inputs `x d`
-and the distinguisher `D d` depend on it. At every parameter `n ≥ 1`, when the garbling scheme
-`Gs` is correct with a projective encoding, unmasking inverts masking on every word of length `L`
-under every pad (`hmask`; the masks need not be inverses on words of other lengths), both words
-offered in every transfer have length `L` for every group description and all coins in the
-support of the coin sampler (`hlen`, which `Yao.length_transferQueries_garbler` derives from
-`Scheme.HasTokenLength`), and the simulators at the coalition `{0}` are
-`Yao.garblerSim Gs n (c n)` for Yao's protocol,
-`maskedOTSenderSim (samplePads d)` for the masked transfer and `F.ddhOTSenderSimProb n d` for the
-DDH transfer, the advantage between the ideal game with the composed simulator and the real game of
-Yao's protocol over `seqBatchOT` over `maskedOT` with the masks `mask d`, `unmask d` and the pads
-`samplePads d` over `F.ddhOTProbProtocol n d`, in the plain model, both after `d ← setup n`, is at
-most `(c n).evaluatorLen * (2 / 2 ^ n)`: `2 / 2 ^ n` for the fair-coin exponents of each transfer.
-
-No hardness assumption is used: the garbler is the sender of every transfer, its simulators for
-Yao's protocol and for `maskedOT` are exact, and its simulator for the fair-coin DDH transfer is
-statistically close (`advantage_ddhOTProbSenderGame_le`). The absolute value is outside the
-expectation over the setup. Nothing is assumed about the setup program, the pad sampler or the
-distinguisher. -/
-theorem advantage_setup_composedProtocol_maskedOT_ddhOTProb_garbler_le
+simulator. -/
+theorem advantage_setup_composedProtocol_maskedOTWith_ddhOTProb_garbler_le
     (hproj : Gs.encode = projectiveEncode) (hcorrect : Gs.Correct)
     (F : PrimeOrderGroupFamily) (setup : ℕ → ProbComp F.Desc)
+    {C : F.Desc → Type}
     (mask unmask : (d : F.Desc) → F.Carrier d → List Bool → List Bool)
-    (samplePads : (d : F.Desc) → ProbComp (F.Carrier d × F.Carrier d))
+    (toPads : (d : F.Desc) → C d → F.Carrier d × F.Carrier d)
+    (sampleCoins : (d : F.Desc) → ProbComp (C d))
     (c : ℕ → Params Gs)
     (T₁ : (n : ℕ) → (I : Finset (Fin 2)) →
       CoalitionSimulator (schedule (c n)) (Input (c n)) Coins (fun _ => List Bool) I)
     (Sm : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator
       (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
-      (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
+      (TwoPartyFamily (C d) Unit) (OTOut (List Bool)) J)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
         (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
@@ -156,7 +139,7 @@ theorem advantage_setup_composedProtocol_maskedOT_ddhOTProb_garbler_le
           (fun _ => Schedule.ComposedCoins
             (fun _ => Schedule.ComposedCoins
               (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
-              (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))
+              (TwoPartyFamily (C d) Unit) (maskedOTSchedule (F.Carrier d) (List Bool)))
             (fun _ => Unit) (seqBatchOTSchedule (c n).evaluatorLen (List Bool)))
           Coins (schedule (c n)))
         (Schedule.compose
@@ -169,7 +152,7 @@ theorem advantage_setup_composedProtocol_maskedOT_ddhOTProb_garbler_le
     (L : ℕ)
     (hmask : ∀ d r (m : List Bool), m.length = L → unmask d r (mask d r m) = m)
     (hT₁ : T₁ n {0} = garblerSim Gs n (c n))
-    (hSm : ∀ d, Sm n d {0} = maskedOTSenderSim (samplePads d))
+    (hSm : ∀ d, Sm n d {0} = maskedOTSenderSimWith (sampleCoins d))
     (hS₂ : ∀ d, S₂ n d {0} = F.ddhOTSenderSimProb n d)
     (hlen : ∀ d, ∀ r ∈ (ProbComp.eval (OracleComp.pi (protocol Gs n (c n)).sampleCoins)).support,
       ∀ (t : Fin (c n).evaluatorLen) (b : Bool),
@@ -181,18 +164,18 @@ theorem advantage_setup_composedProtocol_maskedOT_ddhOTProb_garbler_le
               (fun _ J => composeSim (seqBatchOT (c n).evaluatorLen (List Bool))
                 (seqBatchOTSim (c n).evaluatorLen (List Bool) J)
                 (fun _ J => composeSim
-                  (maskedOT (mask d) (unmask d) (samplePads d)) (Sm n d J)
+                  (maskedOTWith (mask d) (unmask d) (toPads d) (sampleCoins d)) (Sm n d J)
                   (fun _ => S₂ n d)))) (x d))).bind fun r => ProbComp.eval (D d r))
         ((ProbComp.eval (setup n)).bind fun d =>
           (((protocol Gs n (c n)).compose fun _ =>
             (seqBatchOT (c n).evaluatorLen (List Bool)).compose fun _ =>
-              (maskedOT (mask d) (unmask d) (samplePads d)).compose fun _ =>
+              (maskedOTWith (mask d) (unmask d) (toPads d) (sampleCoins d)).compose fun _ =>
                 F.ddhOTProbProtocol n d).realJoint
                   noOracleWorld {0} (x d)).bind fun r => ProbComp.eval (D d r)) ≤
       (c n).evaluatorLen * (2 / 2 ^ n) := by
-  have h := advantage_bind_compose_seqBatchOT_maskedOT_le_sum_roundGame
+  have h := advantage_bind_compose_seqBatchOT_maskedOTWith_le_sum_roundGame
     ((ProbComp.eval (setup n)).map Sum.inr) (c n).evaluatorLen (fun _ => protocol Gs n (c n))
-    mask unmask samplePads (fun _ => noOracleWorld) (fun d => F.ddhOTProbProtocol n d)
+    mask unmask toPads sampleCoins (fun _ => noOracleWorld) (fun d => F.ddhOTProbProtocol n d)
     (fun d => Sm n d) (fun d => S₂ n d) (fun _ => functionality Gs (c n)) (fun _ => T₁ n)
     (fun _ => {0}) x D 1 (fun _ => le_rfl)
   simp only [PMF.bind_map, Function.comp_def, Sum.elim_inr, Finset.sum_range_one, hT₁,
@@ -202,9 +185,10 @@ theorem advantage_setup_composedProtocol_maskedOT_ddhOTProb_garbler_le
     (by rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]))
   have hE (d c') (hc' : Sum.inr c' ∈ (composeSeqBatchOTRoundEnv (c n).evaluatorLen (List Bool)
       (protocol Gs n (c n)) noOracleWorld
-      ((maskedOT (mask d) (unmask d) (samplePads d)).compose fun _ => F.ddhOTProbProtocol n d)
-      (fun J => composeSim (maskedOT (mask d) (unmask d) (samplePads d)) (Sm n d J)
-        (fun _ => S₂ n d)) {0} (x d) (D d) 0 j).support) :=
+      ((maskedOTWith (mask d) (unmask d) (toPads d) (sampleCoins d)).compose fun _ =>
+        F.ddhOTProbProtocol n d)
+      (fun J => composeSim (maskedOTWith (mask d) (unmask d) (toPads d) (sampleCoins d))
+        (Sm n d J) (fun _ => S₂ n d)) {0} (x d) (D d) 0 j).support) :=
     coalition_length_of_mem_support_composeSeqBatchOTRoundEnv _ _ _ _ _ _ _ _ _ _ {0} L
       (fun r hr => (forallChallenge_protocol_iff n (c n) {0} _ (x d) r).mpr
         ⟨Finset.ext fun _ => mem_subCoalition, hlen d r hr⟩) hc'
@@ -212,8 +196,8 @@ theorem advantage_setup_composedProtocol_maskedOT_ddhOTProb_garbler_le
   · peel_binds d e
     rcases e with _ | c'
     · simp
-    · simp only [Sum.elim_inr, eval_idealJoint_maskedOT_of_eq_sender (mask d) (unmask d)
-        (samplePads d) (Sm n d) (hSm d) (hE d c' e_mem).1 c'.query fun r =>
+    · simp only [Sum.elim_inr, eval_idealJoint_maskedOTWith_of_eq_sender (mask d) (unmask d)
+        (toPads d) (sampleCoins d) (Sm n d) (hSm d) (hE d c' e_mem).1 c'.query fun r =>
           hmask d r _ (hE d c' e_mem).2, Game.advantage_self, le_rfl]
   · peel_binds d e
     rcases e with _ | c'
