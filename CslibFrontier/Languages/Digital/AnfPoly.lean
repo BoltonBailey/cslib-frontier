@@ -74,13 +74,85 @@ def var (v : ℕ) : Poly := [[v]]
 /-! ### Products of monomials -/
 
 /-- Merging `x :: xs` (through `r`, the merge of `xs`) into an increasing list. -/
-def mmulAux (x : ℕ) (r : Mono → Mono) : Mono → Mono :=
-  List.rec (x :: r []) fun y ys ih =>
-    bif Nat.blt x y then x :: r (y :: ys) else bif Nat.beq x y then x :: r ys else y :: ih
+def mmulAux (x : ℕ) (r : Mono → Mono) : Mono → Mono
+  | [] => x :: r []
+  | y :: ys =>
+    bif Nat.blt x y then x :: r (y :: ys)
+    else bif Nat.beq x y then x :: r ys
+    else y :: mmulAux x r ys
 
 /-- **The product of two monomials**: for increasing lists, their increasing union. -/
-def mmul : Mono → Mono → Mono :=
-  List.rec (fun b => b) fun x _ ih => mmulAux x ih
+def mmul : Mono → Mono → Mono
+  | [], b => b
+  | x :: xs, b => mmulAux x (mmul xs) b
+
+/-- Three-way comparison on natural numbers via `Nat.blt` and `Nat.beq`. -/
+private def natCmp (x y : ℕ) : Ordering :=
+  bif Nat.blt x y then .lt else bif Nat.beq x y then .eq else .gt
+
+/-- Tail-recursive accumulator loop merging two sorted lists under `cmp`, keeping one copy of
+equal heads when `keepEq = true` and cancelling equal heads when `keepEq = false`. -/
+@[no_expose, specialize] def mergeLoop {α : Type*} (cmp : α → α → Ordering) (keepEq : Bool) :
+    List α → List α → List α → List α
+  | [], b, acc => acc.reverseAux b
+  | x :: xs, [], acc => acc.reverseAux (x :: xs)
+  | x :: xs, y :: ys, acc =>
+    match cmp x y with
+    | .lt => mergeLoop cmp keepEq xs (y :: ys) (x :: acc)
+    | .eq => mergeLoop cmp keepEq xs ys (bif keepEq then x :: acc else acc)
+    | .gt => mergeLoop cmp keepEq (x :: xs) ys (y :: acc)
+termination_by a b _ => a.length + b.length
+
+/-- Any two-list merge `f` satisfying the empty-list and head-comparison recursion equations
+agrees on all inputs with `mergeLoop cmp keepEq`. -/
+theorem eq_mergeLoop {α : Type*} (cmp : α → α → Ordering) (keepEq : Bool)
+    (f : List α → List α → List α)
+    (hnil_left : ∀ b, f [] b = b)
+    (hnil_right : ∀ x xs, f (x :: xs) [] = x :: f xs [])
+    (hcons : ∀ x xs y ys, f (x :: xs) (y :: ys) =
+      match cmp x y with
+      | .lt => x :: f xs (y :: ys)
+      | .eq => bif keepEq then x :: f xs ys else f xs ys
+      | .gt => y :: f (x :: xs) ys) :
+    f = fun a b => mergeLoop cmp keepEq a b [] := by
+  have hnil : ∀ a, f a [] = a := by
+    intro a
+    induction a with
+    | nil => exact hnil_left []
+    | cons x xs ih => rw [hnil_right, ih]
+  suffices hloop : ∀ a b acc, mergeLoop cmp keepEq a b acc = acc.reverseAux (f a b) by
+    funext a b
+    exact (hloop a b []).symm
+  intro a
+  induction a with
+  | nil =>
+    intro b acc
+    rw [mergeLoop, hnil_left]
+  | cons x xs iha =>
+    intro b
+    induction b with
+    | nil =>
+      intro acc
+      rw [mergeLoop, hnil]
+    | cons y ys ihb =>
+      intro acc
+      rw [mergeLoop, hcons]
+      cases cmp x y
+      · exact iha (y :: ys) (x :: acc)
+      · cases keepEq
+        · exact iha ys acc
+        · exact iha ys (x :: acc)
+      · exact ihb (y :: acc)
+
+/-- Tail-recursive sorted union implementation backing `mmul` at runtime. -/
+@[no_expose] def mmulImpl (a b : Mono) : Mono :=
+  mergeLoop natCmp true a b []
+
+/-- `mmul` and `mmulImpl` compute the exact same monomial product on all inputs. -/
+@[csimp] theorem mmul_eq_mmulImpl : @mmul = @mmulImpl :=
+  eq_mergeLoop natCmp true mmul (fun _ => rfl) (fun _ _ => rfl) fun x xs y ys => by
+    simp only [mmul, mmulAux, natCmp]
+    cases Nat.blt x y <;> cases Nat.beq x y <;> rfl
 
 private theorem eval_mmulAux (ρ : ℕ → Bool) (x : ℕ) (r : Mono → Mono) (a : Mono)
     (hr : ∀ b, Mono.eval ρ (r b) = (Mono.eval ρ a && Mono.eval ρ b)) :
@@ -89,8 +161,7 @@ private theorem eval_mmulAux (ρ : ℕ → Bool) (x : ℕ) (r : Mono → Mono) (
   induction b with
   | nil => simp [mmulAux, hr]
   | cons y ys ih =>
-    change Mono.eval ρ (bif Nat.blt x y then x :: r (y :: ys) else
-      bif Nat.beq x y then x :: r ys else y :: mmulAux x r ys) = _
+    simp only [mmulAux]
     cases h1 : Nat.blt x y
     · cases h2 : Nat.beq x y
       · simp only [Bool.cond_false, Mono.eval_cons]
@@ -107,41 +178,52 @@ private theorem eval_mmulAux (ρ : ℕ → Bool) (x : ℕ) (r : Mono → Mono) (
   induction a generalizing b with
   | nil => rfl
   | cons x xs ih =>
-    change Mono.eval ρ (mmulAux x (mmul xs) b) = _
-    rw [eval_mmulAux ρ x _ xs ih, Mono.eval_cons, Bool.and_assoc]
+    rw [mmul, eval_mmulAux ρ x _ xs ih, Mono.eval_cons, Bool.and_assoc]
 
 /-! ### Sums of polynomials -/
 
 /-- Lexicographic comparison of monomials. -/
-def mcmp : Mono → Mono → Ordering :=
-  List.rec (fun b => List.rec Ordering.eq (fun _ _ _ => Ordering.lt) b)
-    fun x _ ih b => List.rec Ordering.gt
-      (fun y ys _ => bif Nat.blt x y then Ordering.lt else bif Nat.beq x y then ih ys
-        else Ordering.gt) b
+def mcmp : Mono → Mono → Ordering
+  | [], [] => .eq
+  | [], _ :: _ => .lt
+  | _ :: _, [] => .gt
+  | x :: xs, y :: ys =>
+    bif Nat.blt x y then Ordering.lt else bif Nat.beq x y then mcmp xs ys else Ordering.gt
 
 private theorem eq_of_mcmp : ∀ (a b : Mono), mcmp a b = .eq → a = b
   | [], [], _ => rfl
   | [], _ :: _, h => by simp [mcmp] at h
   | _ :: _, [], h => by simp [mcmp] at h
   | x :: xs, y :: ys, h => by
-    change (bif Nat.blt x y then Ordering.lt else bif Nat.beq x y then mcmp xs ys
-      else Ordering.gt) = .eq at h
+    simp only [mcmp] at h
     cases h1 : Nat.blt x y <;> cases h2 : Nat.beq x y <;>
       simp only [h1, h2, Bool.cond_true, Bool.cond_false, reduceCtorEq] at h
     rw [Nat.eq_of_beq_eq_true h2, eq_of_mcmp xs ys h]
 
 /-- Adding the monomial `m` (and, through `r`, the rest `p` of its polynomial) to a polynomial. -/
-def pxorAux (m : Mono) (r : Poly → Poly) : Poly → Poly :=
-  List.rec (m :: r []) fun n q ih =>
+def pxorAux (m : Mono) (r : Poly → Poly) : Poly → Poly
+  | [] => m :: r []
+  | n :: q =>
     match mcmp m n with
     | .eq => r q
     | .lt => m :: r (n :: q)
-    | .gt => n :: ih
+    | .gt => n :: pxorAux m r q
 
 /-- **The sum of two polynomials**: for polynomials in normal form, the merge of their monomial
 lists in which equal monomials cancel. -/
-def pxor : Poly → Poly → Poly :=
-  List.rec (fun q => q) fun m _ ih => pxorAux m ih
+def pxor : Poly → Poly → Poly
+  | [], q => q
+  | m :: p, q => pxorAux m (pxor p) q
+
+/-- Tail-recursive sorted symmetric-difference merge backing `pxor` at runtime. -/
+@[no_expose] def pxorImpl (p q : Poly) : Poly :=
+  mergeLoop mcmp false p q []
+
+/-- `pxor` and `pxorImpl` compute the exact same polynomial sum on all inputs. -/
+@[csimp] theorem pxor_eq_pxorImpl : @pxor = @pxorImpl :=
+  eq_mergeLoop mcmp false pxor (fun _ => rfl) (fun _ _ => rfl) fun m p n q => by
+    simp only [pxor, pxorAux]
+    cases mcmp m n <;> rfl
 
 private theorem eval_pxorAux (ρ : ℕ → Bool) (m : Mono) (r : Poly → Poly) (p : Poly)
     (hr : ∀ q, Poly.eval ρ (r q) = (Poly.eval ρ p ^^ Poly.eval ρ q)) :
@@ -150,8 +232,7 @@ private theorem eval_pxorAux (ρ : ℕ → Bool) (m : Mono) (r : Poly → Poly) 
   induction q with
   | nil => simp [pxorAux, hr]
   | cons n q ih =>
-    change Poly.eval ρ (match mcmp m n with
-      | .eq => r q | .lt => m :: r (n :: q) | .gt => n :: pxorAux m r q) = _
+    simp only [pxorAux]
     rcases h : mcmp m n
     · simp only [Poly.eval_cons, hr]
       cases Mono.eval ρ m <;> cases Poly.eval ρ p <;> simp
@@ -166,8 +247,7 @@ private theorem eval_pxorAux (ρ : ℕ → Bool) (m : Mono) (r : Poly → Poly) 
   induction p generalizing q with
   | nil => simp [pxor]
   | cons m p ih =>
-    change Poly.eval ρ (pxorAux m (pxor p) q) = _
-    rw [eval_pxorAux ρ m _ p ih, Poly.eval_cons, Bool.xor_assoc]
+    rw [pxor, eval_pxorAux ρ m _ p ih, Poly.eval_cons, Bool.xor_assoc]
 
 /-! ### Balanced sums -/
 

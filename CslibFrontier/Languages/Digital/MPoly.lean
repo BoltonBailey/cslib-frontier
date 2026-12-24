@@ -57,14 +57,30 @@ def eval (ρ : ℕ → Bool) (p : MPoly) : Bool := p.foldr (fun m b => mEval ρ 
 /-! ### Sums -/
 
 /-- Adding the monomial `m` (and, through `r`, the rest of its polynomial) to a polynomial. -/
-def addAux (m : ℕ) (r : MPoly → MPoly) : MPoly → MPoly :=
-  List.rec (m :: r []) fun n q ih =>
-    bif Nat.blt m n then m :: r (n :: q) else bif Nat.beq m n then r q else n :: ih
+def addAux (m : ℕ) (r : MPoly → MPoly) : MPoly → MPoly
+  | [] => m :: r []
+  | n :: q =>
+    bif Nat.blt m n then m :: r (n :: q)
+    else bif Nat.beq m n then r q
+    else n :: addAux m r q
 
 /-- **The sum of two polynomials**: for polynomials in normal form, the merge of their monomial
 lists in which equal monomials cancel. -/
-def add : MPoly → MPoly → MPoly :=
-  List.rec (fun q => q) fun m _ ih => addAux m ih
+def add : MPoly → MPoly → MPoly
+  | [], q => q
+  | m :: p, q => addAux m (add p) q
+
+/-- Tail-recursive sorted symmetric-difference merge backing `add` at runtime. -/
+@[no_expose] def addImpl (p q : MPoly) : MPoly :=
+  Anf.mergeLoop (fun m n => bif Nat.blt m n then .lt else bif Nat.beq m n then .eq else .gt)
+    false p q []
+
+/-- `add` and `addImpl` compute the exact same bitmask polynomial sum on all inputs. -/
+@[csimp] theorem add_eq_addImpl : @add = @addImpl :=
+  Anf.eq_mergeLoop (fun m n => bif Nat.blt m n then .lt else bif Nat.beq m n then .eq else .gt)
+    false add (fun _ => rfl) (fun _ _ => rfl) fun m p n q => by
+    simp only [add, addAux]
+    cases Nat.blt m n <;> cases Nat.beq m n <;> rfl
 
 /-- **The product of two polynomials**: the sum of the products (`|||`) of their monomials. -/
 def mul (p q : MPoly) : MPoly :=
@@ -181,8 +197,7 @@ private theorem eval_addAux (ρ : ℕ → Bool) (m : ℕ) (r : MPoly → MPoly) 
   induction q with
   | nil => simp [addAux, hr]
   | cons n q ih =>
-    change eval ρ (bif Nat.blt m n then m :: r (n :: q) else
-      bif Nat.beq m n then r q else n :: addAux m r q) = _
+    simp only [addAux]
     cases h1 : Nat.blt m n
     · cases h2 : Nat.beq m n
       · simp only [Bool.cond_false, eval_cons]
@@ -200,8 +215,7 @@ private theorem eval_addAux (ρ : ℕ → Bool) (m : ℕ) (r : MPoly → MPoly) 
   induction p generalizing q with
   | nil => simp [add]
   | cons m p ih =>
-    change eval ρ (addAux m (add p) q) = _
-    rw [eval_addAux ρ m _ p ih, eval_cons, Bool.xor_assoc]
+    rw [add, eval_addAux ρ m _ p ih, eval_cons, Bool.xor_assoc]
 
 /-- The value of the sum of a list of polynomials. -/
 private def sumEval (ρ : ℕ → Bool) (ps : List MPoly) : Bool :=
