@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.ShortestPaths.Closure
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.VeeProjection
+import Batteries.Data.Vector.Lemmas
 import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
 import Mathlib.Data.Fintype.Order
@@ -36,6 +37,8 @@ durations. This file computes the longest that it can get, for dispatchable netw
 * `ExtendedSTNU.vee_of_worstDist_le`: a bound that is computed is reached by a vee-path, for all
   durations. For this the network need not be dispatchable, only well-formed and without negative
   cycles.
+* `ExtendedSTNU.worstDist_eq_worstDistImpl`: `@[csimp]` theorem replacing `worstDist` during
+  compilation with a materialized all-pairs table builder (`worstDistImpl`).
 
 ## The proof
 
@@ -112,6 +115,422 @@ well-formed dispatchable networks if `ks` contains all time-points
     WithTop G :=
   let p := fun z => N.nonnegDist ks z y
   (N.worstStep p)^[ks.length] p x
+
+/-! ### Materialized compiler implementation of `worstDist` -/
+
+section WorstDistImpl
+
+private def findIdxAux {α : Type*} [DecidableEq α] {n : ℕ} (v : Vector α n) (x : α) (i : ℕ) :
+    Option (Fin n) :=
+  if h : i < n then
+    if v.get ⟨i, h⟩ = x then some ⟨i, h⟩ else findIdxAux v x (i + 1)
+  else none
+termination_by n - i
+
+private theorem findIdxAux_eq_some {α : Type*} [DecidableEq α] {n : ℕ} (v : Vector α n)
+    (x : α) (i : ℕ) (idx : Fin n) (h : findIdxAux v x i = some idx) :
+    v.get idx = x := by
+  unfold findIdxAux at h
+  by_cases hlt : i < n
+  · rw [dite_eq_left hlt] at h
+    by_cases heq : v.get ⟨i, hlt⟩ = x
+    · rw [ite_eq_left heq] at h
+      cases h
+      exact heq
+    · rw [ite_eq_right heq] at h
+      exact findIdxAux_eq_some v x (i + 1) idx h
+  · rw [dite_eq_right hlt] at h
+    cases h
+termination_by n - i
+
+private def listFindIdx {α : Type*} [DecidableEq α] {n : ℕ} (v : Vector α n) :
+    List α → Option (List (Fin n))
+  | [] => some []
+  | a :: as =>
+    match findIdxAux v a 0, listFindIdx v as with
+    | some idx, some idxs => some (idx :: idxs)
+    | _, _ => none
+
+private theorem listFindIdx_eq_some {α : Type*} [DecidableEq α] {n : ℕ} (v : Vector α n) :
+    ∀ (l : List α) (idxs : List (Fin n)), listFindIdx v l = some idxs → idxs.map v.get = l
+  | [], idxs, h => by
+    simp only [listFindIdx, Option.some.injEq] at h
+    subst h
+    rfl
+  | a :: as, idxs, h => by
+    dsimp only [listFindIdx] at h
+    cases ha : findIdxAux v a 0 with
+    | none => simp only [ha] at h; cases h
+    | some idx =>
+      cases has : listFindIdx v as with
+      | none => simp only [ha, has] at h; cases h
+      | some rest =>
+        simp only [ha, has, Option.some.injEq] at h
+        subst h
+        simp only [List.map_cons, findIdxAux_eq_some v a 0 idx ha,
+          listFindIdx_eq_some v as rest has]
+
+private def vecFindIdx {α β : Type*} [DecidableEq α] {n c : ℕ} (v : Vector α n)
+    (ls : Vector β c) (f : β → α) : Option (Vector (Fin n) c) :=
+  match h : listFindIdx v (ls.toList.map f) with
+  | none => none
+  | some idxs =>
+    some ⟨idxs.toArray, by
+      have hlen := congrArg List.length (listFindIdx_eq_some v (ls.toList.map f) idxs h)
+      simp only [List.length_map, Vector.length_toList] at hlen
+      simpa using hlen⟩
+
+private theorem vecFindIdx_get {α β : Type*} [DecidableEq α] {n c : ℕ} (v : Vector α n)
+    (ls : Vector β c) (f : β → α) (res : Vector (Fin n) c)
+    (h : vecFindIdx v ls f = some res) (j : Fin c) :
+    v.get (res.get j) = f (ls.get j) := by
+  unfold vecFindIdx at h
+  split at h
+  · cases h
+  · rename_i idxs hidxs
+    cases h
+    have hm := listFindIdx_eq_some v (ls.toList.map f) idxs hidxs
+    have hget := congrArg (fun l : List α => l[j.val]?) hm
+    have hj : j.val < idxs.length := by
+      have hlen := congrArg List.length hm
+      simp only [List.length_map, Vector.length_toList] at hlen
+      omega
+    have hj' : j.val < ls.toList.length := by simp
+    simp only [List.getElem?_map, List.getElem?_eq_getElem hj, List.getElem?_eq_getElem hj',
+      Option.map_some, Option.some.injEq, Vector.getElem_toList] at hget
+    simpa [Vector.get] using hget
+
+private def closeMat {n : ℕ} (M : Vector (Vector (WithTop G) n) n) :
+    List (Fin n) → Option (Vector (Vector (WithTop G) n) n)
+  | [] => some M
+  | p :: ps =>
+    if (M.get p).get p < 0 then
+      none
+    else
+      let rowP := M.get p
+      let M' := Vector.ofFn fun a =>
+        let rowA := M.get a
+        let ca := rowA.get p
+        match ca with
+        | ⊤ => rowA
+        | (_ : G) => Vector.ofFn fun b => min (rowA.get b) (ca + rowP.get b)
+      closeMat M' ps
+
+omit [DecidableEq V] in
+private theorem closeMat_spec {n : ℕ} (vs : Vector V n) :
+    ∀ (ps : List (Fin n)) (D : V → V → WithTop G) (M : Vector (Vector (WithTop G) n) n),
+      (∀ a b : Fin n, (M.get a).get b = D (vs.get a) (vs.get b)) →
+      match closeMat M ps, close D (ps.map vs.get) with
+      | none, .inl _ => True
+      | some M', .inr d => ∀ a b : Fin n, (M'.get a).get b = d (vs.get a) (vs.get b)
+      | _, _ => False
+  | [], D, M, hM => by
+    simpa only [closeMat, List.map_nil, close, closeWith] using hM
+  | p :: ps, D, M, hM => by
+    simp only [closeMat, List.map_cons, close, closeWith]
+    by_cases hneg : (M.get p).get p < 0
+    · have hdiag : D (vs.get p) (vs.get p) < 0 := by simpa only [hM p p] using hneg
+      rw [ite_eq_left hneg, ite_eq_left hdiag]
+      trivial
+    · have hdiag : ¬ D (vs.get p) (vs.get p) < 0 := by simpa only [hM p p] using hneg
+      rw [ite_eq_right hneg, ite_eq_right hdiag]
+      refine closeMat_spec vs ps (relax D (vs.get p)) _ fun a b => ?_
+      simp only [Vector.get_ofFn]
+      cases hca : (M.get a).get p with
+      | top =>
+        have hDa : D (vs.get a) (vs.get p) = ⊤ := by rwa [← hM a p]
+        simp [relax, hM, hDa]
+      | coe g =>
+        have hDa : D (vs.get a) (vs.get p) = g := by rwa [← hM a p]
+        simp [relax, Vector.get_ofFn, hM, hDa]
+
+private def negRow {n : ℕ} (vs : Vector V n) (N : ExtendedSTNU V K G) (i : Fin n) :
+    List (Fin n × G) :=
+  (List.finRange n).filterMap fun z =>
+    match (let w := N.projection N.lower (vs.get i) (vs.get z); if w < 0 then w else ⊤) with
+    | ⊤ => none
+    | (g : G) => some (z, g)
+
+private def waitRow {n c : ℕ} (vs : Vector V n) (ls : Vector K c)
+    (actIdxs tgtIdxs : Vector (Fin n) c) (N : ExtendedSTNU V K G) (i : Fin n) :
+    List (Fin n × Fin n × G) :=
+  (List.finRange c).filterMap fun j =>
+    match N.wait (vs.get i) (ls.get j) with
+    | ⊤ => none
+    | (w : G) => some (tgtIdxs.get j, actIdxs.get j, w)
+
+private def worstStepVec {n : ℕ} (negAdj : Vector (List (Fin n × G)) n)
+    (waitAdj : Vector (List (Fin n × Fin n × G)) n)
+    (p f : Vector (WithTop G) n) : Vector (WithTop G) n :=
+  Vector.ofFn fun i =>
+    let acc1 := (negAdj.get i).foldl
+      (fun acc ⟨z, g⟩ => acc ⊓ ((g : WithTop G) + f.get z)) (f.get i)
+    (waitAdj.get i).foldl
+      (fun acc ⟨ti, ai, w⟩ => acc ⊓ (p.get ti ⊔ ((w : WithTop G) + f.get ai))) acc1
+
+private def worstIterVec {n : ℕ} (negAdj : Vector (List (Fin n × G)) n)
+    (waitAdj : Vector (List (Fin n × Fin n × G)) n)
+    (p : Vector (WithTop G) n) : ℕ → Vector (WithTop G) n → Vector (WithTop G) n
+  | 0, f => f
+  | r + 1, f =>
+    let f' := worstStepVec negAdj waitAdj p f
+    if f' = f then f else worstIterVec negAdj waitAdj p r f'
+
+private theorem worstIterVec_fixed {n : ℕ} (negAdj : Vector (List (Fin n × G)) n)
+    (waitAdj : Vector (List (Fin n × Fin n × G)) n) (p f : Vector (WithTop G) n)
+    (h : worstStepVec negAdj waitAdj p f = f) (r : ℕ) :
+    worstIterVec negAdj waitAdj p r f = f := by
+  cases r with
+  | zero => rfl
+  | succ r => simp only [worstIterVec, h, ite_true]
+
+private def worstStepOn (vs : List V) (ls : List K) (N : ExtendedSTNU V K G)
+    (p f : V → WithTop G) (x : V) : WithTop G :=
+  f x ⊓ ((vs : Multiset V).map fun z => N.negPart x z + f z).inf ⊓
+    ((ls : Multiset K).map fun k => p (N.tgt k) ⊔ (N.wait x k + f (N.act k))).inf
+
+private def worstDistOnSpec (vs : List V) (ls : List K) (N : ExtendedSTNU V K G)
+    (ks : List V) (x y : V) : WithTop G :=
+  let p := fun z => N.nonnegDist ks z y
+  (worstStepOn vs ls N p)^[ks.length] p x
+
+private theorem worstDistOnSpec_perm {vs₁ vs₂ : List V} {ls₁ ls₂ : List K}
+    (hvs : List.Perm vs₁ vs₂) (hls : List.Perm ls₁ ls₂) (N : ExtendedSTNU V K G)
+    (ks : List V) (x y : V) :
+    worstDistOnSpec vs₁ ls₁ N ks x y = worstDistOnSpec vs₂ ls₂ N ks x y := by
+  have hstep : worstStepOn vs₁ ls₁ N = worstStepOn vs₂ ls₂ N := by
+    funext p f u
+    simp only [worstStepOn, Multiset.coe_eq_coe.mpr hvs, Multiset.coe_eq_coe.mpr hls]
+  simp only [worstDistOnSpec, hstep]
+
+private theorem foldl_negRow_aux {n : ℕ} (vs : Vector V n) (N : ExtendedSTNU V K G) (i : Fin n)
+    (f : Vector (WithTop G) n) :
+    ∀ (l : List (Fin n)) (init : WithTop G),
+      (l.filterMap fun z =>
+        match (let w := N.projection N.lower (vs.get i) (vs.get z); if w < 0 then w else ⊤) with
+        | ⊤ => none
+        | (g : G) => some (z, g)).foldl
+        (fun acc ⟨z, g⟩ => acc ⊓ ((g : WithTop G) + f.get z)) init =
+      init ⊓ (l.map fun z => N.negPart (vs.get i) (vs.get z) + f.get z).foldr (· ⊓ ·) ⊤
+  | [], init => by simp
+  | z :: l, init => by
+    simp only [List.filterMap_cons, List.map_cons, List.foldr_cons]
+    have hdef : (let w := N.projection N.lower (vs.get i) (vs.get z); if w < 0 then w else ⊤) =
+        N.negPart (vs.get i) (vs.get z) := rfl
+    rw [hdef]
+    cases h : N.negPart (vs.get i) (vs.get z) with
+    | top =>
+      simp only [WithTop.top_add, top_inf_eq]
+      exact foldl_negRow_aux vs N i f l init
+    | coe g =>
+      simp only [List.foldl_cons]
+      rw [foldl_negRow_aux vs N i f l (init ⊓ ((g : WithTop G) + f.get z)), inf_assoc]
+
+omit [Fintype K] [DecidableEq V] in
+private theorem foldl_waitRow_aux {n c : ℕ} (vs : Vector V n) (ls : Vector K c)
+    (actIdxs tgtIdxs : Vector (Fin n) c) (N : ExtendedSTNU V K G) (i : Fin n)
+    (p f : Vector (WithTop G) n) :
+    ∀ (l : List (Fin c)) (init : WithTop G),
+      (l.filterMap fun j =>
+        match N.wait (vs.get i) (ls.get j) with
+        | ⊤ => none
+        | (w : G) => some (tgtIdxs.get j, actIdxs.get j, w)).foldl
+        (fun acc ⟨ti, ai, w⟩ => acc ⊓ (p.get ti ⊔ ((w : WithTop G) + f.get ai))) init =
+      init ⊓ (l.map fun j =>
+        p.get (tgtIdxs.get j) ⊔ (N.wait (vs.get i) (ls.get j) + f.get (actIdxs.get j))).foldr
+        (· ⊓ ·) ⊤
+  | [], init => by simp
+  | j :: l, init => by
+    simp only [List.filterMap_cons, List.map_cons, List.foldr_cons]
+    cases h : N.wait (vs.get i) (ls.get j) with
+    | top =>
+      simp only [WithTop.top_add, sup_top_eq, top_inf_eq]
+      exact foldl_waitRow_aux vs ls actIdxs tgtIdxs N i p f l init
+    | coe w =>
+      simp only [List.foldl_cons]
+      rw [foldl_waitRow_aux vs ls actIdxs tgtIdxs N i p f l
+        (init ⊓ (p.get (tgtIdxs.get j) ⊔ ((w : WithTop G) + f.get (actIdxs.get j)))), inf_assoc]
+
+private theorem worstStepVec_get {n c : ℕ} (vs : Vector V n) (ls : Vector K c)
+    (actIdxs tgtIdxs : Vector (Fin n) c) (N : ExtendedSTNU V K G)
+    (hact : ∀ j : Fin c, vs.get (actIdxs.get j) = N.act (ls.get j))
+    (htgt : ∀ j : Fin c, vs.get (tgtIdxs.get j) = N.tgt (ls.get j))
+    (pVec fVec : Vector (WithTop G) n) (pFn fFn : V → WithTop G)
+    (hp : ∀ i : Fin n, pVec.get i = pFn (vs.get i))
+    (hf : ∀ i : Fin n, fVec.get i = fFn (vs.get i)) (i : Fin n) :
+    (worstStepVec (Vector.ofFn (negRow vs N))
+        (Vector.ofFn (waitRow vs ls actIdxs tgtIdxs N)) pVec fVec).get i =
+      worstStepOn vs.toList ls.toList N pFn fFn (vs.get i) := by
+  simp only [worstStepVec, Vector.get_ofFn, negRow, waitRow, worstStepOn,
+    foldl_negRow_aux, foldl_waitRow_aux]
+  have hvs : vs.toList = (List.finRange n).map vs.get :=
+    List.ext_getElem (by simp) fun j _ _ => by simp [Vector.get]
+  have hls : ls.toList = (List.finRange c).map ls.get :=
+    List.ext_getElem (by simp) fun j _ _ => by simp [Vector.get]
+  rw [hf i, hvs, hls]
+  simp only [Multiset.map_coe, Multiset.inf_coe, List.map_map, Function.comp_def, hf, hp,
+    hact, htgt]
+
+private theorem worstIterVec_get {n c : ℕ} (vs : Vector V n) (ls : Vector K c)
+    (actIdxs tgtIdxs : Vector (Fin n) c) (N : ExtendedSTNU V K G)
+    (hact : ∀ j : Fin c, vs.get (actIdxs.get j) = N.act (ls.get j))
+    (htgt : ∀ j : Fin c, vs.get (tgtIdxs.get j) = N.tgt (ls.get j))
+    (pVec : Vector (WithTop G) n) (pFn : V → WithTop G)
+    (hp : ∀ i : Fin n, pVec.get i = pFn (vs.get i)) :
+    ∀ (r : ℕ) (fVec : Vector (WithTop G) n) (fFn : V → WithTop G),
+      (∀ i : Fin n, fVec.get i = fFn (vs.get i)) → ∀ i : Fin n,
+        (worstIterVec (Vector.ofFn (negRow vs N))
+            (Vector.ofFn (waitRow vs ls actIdxs tgtIdxs N)) pVec r fVec).get i =
+          (worstStepOn vs.toList ls.toList N pFn)^[r] fFn (vs.get i)
+  | 0, fVec, fFn, hf, i => by simp [worstIterVec, hf]
+  | r + 1, fVec, fFn, hf, i => by
+    have hf' : ∀ j : Fin n,
+        (worstStepVec (Vector.ofFn (negRow vs N))
+          (Vector.ofFn (waitRow vs ls actIdxs tgtIdxs N)) pVec fVec).get j =
+          worstStepOn vs.toList ls.toList N pFn fFn (vs.get j) :=
+      fun j => worstStepVec_get vs ls actIdxs tgtIdxs N hact htgt pVec fVec pFn fFn hp hf j
+    rw [Function.iterate_succ_apply,
+      ← worstIterVec_get vs ls actIdxs tgtIdxs N hact htgt pVec pFn hp r _ _ hf' i]
+    dsimp only [worstIterVec]
+    split_ifs with hfix
+    · rw [hfix, worstIterVec_fixed _ _ _ _ hfix]
+    · rfl
+
+/-- Precomputes the materialized all-pairs worst-case distance table for `worstDistImpl` given
+enumerations `vs` of vertices and `ls` of links. Returns `none` only when a pivot in `ks` or a link
+endpoint is missing from `vs`. -/
+public def worstDistTable (vs : List V) (ls : List K) (N : ExtendedSTNU V K G)
+    (ks : List V) :
+    Option (Vector V vs.length × Vector (Vector (WithTop G) vs.length) vs.length) :=
+  let vsVec : Vector V vs.length := ⟨vs.toArray, List.size_toArray⟩
+  let lsVec : Vector K ls.length := ⟨ls.toArray, List.size_toArray⟩
+  match listFindIdx vsVec ks, vecFindIdx vsVec lsVec N.act, vecFindIdx vsVec lsVec N.tgt with
+  | some kIdxs, some actIdxs, some tgtIdxs =>
+    let initNonneg := Vector.ofFn fun a => Vector.ofFn fun b =>
+      let w := N.projection N.upper (vsVec.get a) (vsVec.get b)
+      if 0 ≤ w then w else ⊤
+    let closed := closeMat initNonneg kIdxs
+    let negAdj := Vector.ofFn (negRow vsVec N)
+    let waitAdj := Vector.ofFn (waitRow vsVec lsVec actIdxs tgtIdxs N)
+    let cols := Vector.ofFn fun yi =>
+      let yv := vsVec.get yi
+      let pVec := Vector.ofFn fun i =>
+        if vsVec.get i = yv then 0
+        else
+          match closed with
+          | none => ⊤
+          | some M => (M.get i).get yi
+      worstIterVec negAdj waitAdj pVec ks.length pVec
+    some (vsVec, cols)
+  | _, _, _ => none
+
+/-- Looks up `(x, y)` in a precomputed `worstDistTable`, falling back to the unmaterialized
+list-based specification only when the table is `none` or an endpoint is missing from `vs`. -/
+public def worstDistLookup (vs : List V) (ls : List K) (N : ExtendedSTNU V K G)
+    (ks : List V)
+    (tbl : Option (Vector V vs.length × Vector (Vector (WithTop G) vs.length) vs.length))
+    (x y : V) : WithTop G :=
+  match tbl with
+  | some (vsVec, cols) =>
+    match findIdxAux vsVec x 0, findIdxAux vsVec y 0 with
+    | some xi, some yi => (cols.get yi).get xi
+    | _, _ => worstDistOnSpec vs ls N ks x y
+  | none => worstDistOnSpec vs ls N ks x y
+
+private theorem worstDistLookup_eq_spec (vs : List V) (ls : List K) (N : ExtendedSTNU V K G)
+    (ks : List V) (x y : V) :
+    worstDistLookup vs ls N ks (worstDistTable vs ls N ks) x y =
+      worstDistOnSpec vs ls N ks x y := by
+  dsimp only [worstDistLookup, worstDistTable]
+  set vsVec : Vector V vs.length := ⟨vs.toArray, List.size_toArray⟩
+  set lsVec : Vector K ls.length := ⟨ls.toArray, List.size_toArray⟩
+  cases hk : listFindIdx vsVec ks; · rfl
+  cases hact : vecFindIdx vsVec lsVec N.act; · rfl
+  cases htgt : vecFindIdx vsVec lsVec N.tgt; · rfl
+  dsimp only
+  cases hx : findIdxAux vsVec x 0; · rfl
+  cases hy : findIdxAux vsVec y 0; · rfl
+  rename_i kIdxs actIdxs tgtIdxs xi yi
+  have hxk : vsVec.get xi = x := findIdxAux_eq_some vsVec x 0 xi hx
+  have hyk : vsVec.get yi = y := findIdxAux_eq_some vsVec y 0 yi hy
+  set initNonneg : Vector (Vector (WithTop G) vs.length) vs.length :=
+    Vector.ofFn fun a => Vector.ofFn fun b =>
+      let w := N.projection N.upper (vsVec.get a) (vsVec.get b)
+      if 0 ≤ w then w else ⊤
+  have hclose := closeMat_spec vsVec kIdxs N.nonnegPart initNonneg
+    (fun a b => by simp [initNonneg, nonnegPart])
+  rw [listFindIdx_eq_some vsVec ks kIdxs hk] at hclose
+  have hp : ∀ i : Fin vs.length,
+      (Vector.ofFn fun i : Fin vs.length =>
+        if vsVec.get i = vsVec.get yi then 0
+        else match closeMat initNonneg kIdxs with
+        | none => ⊤
+        | some M => (M.get i).get yi).get i = N.nonnegDist ks (vsVec.get i) y := by
+    intro i
+    simp only [Vector.get_ofFn, nonnegDist, hyk]
+    split_ifs with hiy
+    · rfl
+    · cases hc1 : closeMat initNonneg kIdxs <;> cases hc2 : close N.nonnegPart ks <;>
+        simp only [hc1, hc2] at hclose
+      · rfl
+      · simpa only [hyk] using hclose i yi
+  have hvs_toList : vsVec.toList = vs := by simp [vsVec]
+  have hls_toList : lsVec.toList = ls := by simp [lsVec]
+  have hres := worstIterVec_get vsVec lsVec actIdxs tgtIdxs N
+    (vecFindIdx_get vsVec lsVec N.act actIdxs hact)
+    (vecFindIdx_get vsVec lsVec N.tgt tgtIdxs htgt)
+    _ (fun z => N.nonnegDist ks z y) hp ks.length _ (fun z => N.nonnegDist ks z y) hp xi
+  simpa only [Vector.get_ofFn, hvs_toList, hls_toList, hxk, worstDistOnSpec] using hres
+
+/-- Permutation invariance of `worstDistLookup` applied to `worstDistTable`, used to lift the
+materialized table over `Finset.univ.val`. -/
+public theorem worstDistLookup_perm (N : ExtendedSTNU V K G) (ks : List V)
+    {vs₁ vs₂ : List V} {ls₁ ls₂ : List K} (hvs : List.Perm vs₁ vs₂) (hls : List.Perm ls₁ ls₂) :
+    (fun x y => worstDistLookup vs₁ ls₁ N ks (worstDistTable vs₁ ls₁ N ks) x y) =
+      (fun x y => worstDistLookup vs₂ ls₂ N ks (worstDistTable vs₂ ls₂ N ks) x y) := by
+  funext x y
+  rw [worstDistLookup_eq_spec, worstDistLookup_eq_spec, worstDistOnSpec_perm hvs hls]
+
+/-- Materialized compiler implementation of `worstDist`: computes `close N.nonnegPart ks`, the
+negative-edge and wait adjacency lists, and the `ks.length`-round distance tables once per
+`(N, ks)`, avoiding super-exponential unmemoized re-evaluation and LCNF arity-lifting. -/
+@[expose, macro_inline] public def worstDistImpl [Fintype V] (N : ExtendedSTNU V K G)
+    (ks : List V) : V → V → WithTop G :=
+  Quot.lift
+    (fun vs : List V =>
+      Quot.lift
+        (fun ls : List K =>
+          have tbl := worstDistTable vs ls N ks
+          fun x y => worstDistLookup vs ls N ks tbl x y)
+        (fun _ _ hls => worstDistLookup_perm N ks (List.Perm.refl vs) hls)
+        (Finset.univ : Finset K).val)
+    (fun _ _ hvs => by
+      refine Quot.inductionOn (Finset.univ : Finset K).val fun ls => ?_
+      exact worstDistLookup_perm N ks hvs (List.Perm.refl ls))
+    (Finset.univ : Finset V).val
+
+/-- Proved compiler replacement of `worstDist` by `worstDistImpl`. -/
+@[csimp] public theorem worstDist_eq_worstDistImpl : @worstDist = @worstDistImpl := by
+  funext V K G _ _ _ _ _ N ks
+  dsimp only [worstDistImpl]
+  generalize hV : (Finset.univ : Finset V).val = mV
+  refine Quot.inductionOn mV (fun vs hV => ?_) hV
+  dsimp only
+  generalize hK : (Finset.univ : Finset K).val = mK
+  refine Quot.inductionOn mK (fun ls hK => ?_) hK
+  dsimp only
+  funext x y
+  rw [worstDistLookup_eq_spec]
+  dsimp only [worstDist, worstDistOnSpec]
+  have hstep : worstStepOn vs ls N = N.worstStep := by
+    funext p f u
+    simp only [worstStepOn, worstStep, Finset.inf_def]
+    exact congrArg₂ (· ⊓ ·)
+      (congrArg₂ (· ⊓ ·) rfl (congrArg Multiset.inf (congrArg (Multiset.map _) hV.symm)))
+      (congrArg Multiset.inf (congrArg (Multiset.map _) hK.symm))
+  rw [hstep]
+
+end WorstDistImpl
 
 variable [IsOrderedAddMonoid G] {N : ExtendedSTNU V K G} {ω : K → G} {C d : V → V → WithTop G}
   {F : V → WithTop G} {ks : List V} {x y z : V} {a b c w : G} {k : K}
