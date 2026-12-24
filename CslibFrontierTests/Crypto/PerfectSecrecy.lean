@@ -505,6 +505,53 @@ example : (!![0, 1; 1, 1] : Matrix (Fin 2) (Fin 2) (ZMod 26)) * !![0, 1; 1, 1] �
 example : (!![12, 13; 13, 12] : Matrix (Fin 2) (Fin 2) (ZMod 26)) ∈ involutoryDetOne :=
   (mul_self_eq_one_and_det_eq_one_iff _).1 ⟨by decide, by rw [Matrix.det_fin_two_of]; decide⟩
 
+/-! ### Coincidences at a cyclic shift -/
+
+/-- `0011` turned by two against itself agrees nowhere, and by one in two places (positions 0 and
+2): with the turn `0` (four) and the turn `3` (two) the total over all turns is
+`crossCollisionCount = 2² + 2² = 8`, Bauer's Kappa-Chi. -/
+example : cyclicCoincidencesAt 2 (![0, 0, 1, 1] : Fin 4 → ZMod 2) ![0, 0, 1, 1] = 0 ∧
+    cyclicCoincidencesAt 1 (![0, 0, 1, 1] : Fin 4 → ZMod 2) ![0, 0, 1, 1] = 2 ∧
+    ∑ r, cyclicCoincidencesAt r (![0, 0, 1, 1] : Fin 4 → ZMod 2) ![0, 0, 1, 1] = 8 := by
+  decide
+
+/-- At the turns `1, 2, 3` the same word has `2 + 0 + 2 = 4` coincidences, twice its two
+collisions, Bauer's Kappa-Phi. -/
+example : collisionCount (![0, 0, 1, 1] : Fin 4 → ZMod 2) = 2 ∧
+    ∑ r ∈ Finset.univ.erase 0, cyclicCoincidencesAt r (![0, 0, 1, 1] : Fin 4 → ZMod 2)
+      ![0, 0, 1, 1] = 4 := by
+  decide
+
+/-- The collision probability of the uniform distribution on two points is `1/2`, computed from
+the definition. -/
+example : collisionProbability (uniformOfFintype (ZMod 2)) = 1 / 2 := by
+  rw [collisionProbability_eq_sum]
+  simp only [uniformOfFintype_apply, ZMod.card, ENNReal.toReal_inv,
+    Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  norm_num
+
+/-- A point mass on two points is not uniform: its collision probability is `1`, while the
+uniform distribution's is `1/2`. -/
+example : _root_.PMF.pure (0 : ZMod 2) ≠ uniformOfFintype (ZMod 2) := by
+  intro h
+  have h1 := (collisionProbability_eq_one_iff (_root_.PMF.pure (0 : ZMod 2))).2 ⟨0, rfl⟩
+  rw [(collisionProbability_eq_inv_card_iff _).2 h, ZMod.card] at h1
+  norm_num at h1
+
+/-- Of the `2! · 2! = 4` keys of two alphabets on two letters, the two that send `0` in the
+first column and `0` in the second to the same letter. -/
+example : (Finset.univ.filter fun k : Fin 2 → Equiv.Perm (Fin 2) => k 0 0 = k 1 0).card = 2 := by
+  have h := card_mul_card_apply_eq_apply (p := 2) (c := 0) (c' := 1) (by decide) (0 : Fin 2) 0
+  simp only [Fintype.card_fin, Fintype.card_pi, Fintype.card_perm, Finset.prod_const,
+    Finset.card_univ, Nat.factorial_two] at h
+  omega
+
+/-- A uniform distribution on two points is not a point mass: its collision probability is not
+`1`. -/
+example : ¬∃ a, uniformOfFintype (ZMod 2) = _root_.PMF.pure a := by
+  rw [← collisionProbability_eq_one_iff, collisionProbability_uniform, ZMod.card]
+  norm_num
+
 /-! ### The affine cipher -/
 
 /-- The key `(3, 5)` over `ZMod 26` takes `7` to `3 · 7 + 5 = 26 = 0`. -/

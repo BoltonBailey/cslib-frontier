@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Hill
 import CslibFrontier.Crypto.Primitives.PRG.LFSR
 import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringRegister
 import CslibFrontier.Foundations.GroupTheory.Perm.Involution
+import CslibFrontier.Probability.Collision
 
 /-!
 # Classical ciphers: the affine and Hill ciphers, the coincidences of the Vigenère, the LFSR, and
@@ -503,6 +504,126 @@ register_result "hill-involutory-keys-by-determinant" where
     so his 'only 7 instances' (p. 129) are these eight less the identity; he leaves finding them \
     as an exercise, with the hint m₁₁ = m₂₂ and 2m₁₂ = 2m₂₁ = 0. No adversary or computational \
     bound."
+
+register_result "bauer-kappa-chi-kappa-phi" where
+  title := "Kappa-Chi and Kappa-Phi: the coincidences of two words over all cyclic turns are \
+    their pairs of equal letters, and of one word over the nonzero turns twice its collisions"
+  topic := "cryptography"
+  sources := [
+    { paper := Bauer2002, theorem := "Kappa-Chi Theorem and Kappa-Phi Theorem",
+      locator := "3rd edition, §16.3.2, p. 307; §16.4.1, p. 308" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.sum_cyclicCoincidencesAt,
+    Cslib.Crypto.Protocols.PerfectSecrecy.sum_cyclicCoincidencesAt_self]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Bauer, 3rd edition, \
+    §16.3.2, p. 307 and §16.4.1, p. 308 (agent review, not human review): PASS; the optional \
+    credit to Kullback was added."
+  scope := "For words x, y : Fin n → α over a type with decidable equality, the number of \
+    positions with x (i + r) = y i, summed over every r : Fin n, is ∑ₐ nₐ(x) nₐ(y); for x = y \
+    the sum over r ≠ 0 is ∑ₐ nₐ (nₐ − 1). Bauer states these as means: the mean over all M turns \
+    of Kappa(T⁽ʳ⁾, T') is Chi(T, T'), and the mean over the M − 1 nonzero turns of Kappa(T⁽ʳ⁾, \
+    T) is Phi(T) = ∑ mᵢ (mᵢ − 1)/(M (M − 1)); he credits Chi and the Phi test to Kullback. Here \
+    the counts are stated before dividing; Bauer turns the text the other way, which does not \
+    change a sum over all turns."
+
+register_result "bauer-kappa-phi-u" where
+  title := "Kappa-Phi⁽ᵘ⁾: the coincidences of a word at the nonzero cyclic turns that are \
+    multiples of u count the pairs of equal letters within the columns of width u"
+  topic := "cryptography"
+  sources := [
+    { paper := Bauer2002, theorem := "Kappa-Phi⁽ᵘ⁾ Theorem",
+      locator := "3rd edition, §17.5.2, p. 327" }
+  ]
+  theorems := [Cslib.Crypto.Protocols.PerfectSecrecy.sum_cyclicCoincidencesAt_dvd]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Bauer, 3rd edition, \
+    §17.5.2–17.5.3, p. 327, rendered as an image (agent review, not human review): PASS with \
+    notes; the agent rederived the factor (M − u)/(M − 1) and found that Bauer's example breaks \
+    u ∣ M and that the factor holds against his gloss, not his formula read literally; both are \
+    now in the scope and docstring."
+  scope := "For u ∣ n and x : Fin n → α, the coincidences of x with itself turned by r, summed \
+    over the r ≠ 0 with u ∣ r, equal the number of ordered pairs i ≠ j with i ≡ j (mod u) and x \
+    i = x j, the sum of the columns' φ in Bauer's notation. The mean of Kappa over those n/u − 1 \
+    turns is therefore this count over n (n/u − 1). Bauer glosses Phi⁽ᵘ⁾ as the arithmetic mean \
+    of all Kappa(T⁽ᵘρ⁾, T) and normalizes the sum of the φ by u/(M (M − 1)); against that mean \
+    his normalization is off by the factor (M − u)/(M − 1). Read literally, with ρ running to M \
+    − 1 and the turns taken mod M, his sum differs from Phi⁽ᵘ⁾ by an added term instead. His \
+    example (M = 187, u = 12) does not satisfy u ∣ M; its columns of 16 and 15 letters have 2730 \
+    ordered pairs, so the properly normalized value there is 190/2730 ≈ 6.96%, not his 6.56%. \
+    The statement here is the count."
+
+register_result "vigenere-cyclic-kappa" where
+  title := "When the period divides the length and the turn, a Vigenère cryptogram keeps the \
+    plaintext's cyclic coincidences"
+  topic := "cryptography"
+  sources := [
+    { paper := Bauer2002, theorem := "Theorem 1 of §17.1",
+      locator := "3rd edition, §17.1, p. 311" }
+  ]
+  theorems := [Cslib.Crypto.Protocols.PerfectSecrecy.cyclicCoincidencesAt_vigenereWord_of_dvd]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Bauer, 3rd edition, \
+    §17.1, Theorem 1, p. 311 (agent review, not human review): PASS."
+  scope := "For a finite additive commutative group G, a keyword Fin p → G and a message Fin n → \
+    G with p ∣ n, enciphered cᵢ = mᵢ + k (i mod p): at a turn r with p ∣ r the cryptogram's \
+    cyclic coincidences with itself equal the plaintext's, for every key. Bauer's Theorem 1 \
+    states for any periodic polyalphabetic encryption of period d ∣ M that C and C⁽ᵏᵈ⁾ come from \
+    the same source, so their expected Kappa is ∑ pᵢ²; his proof is that enciphering commutes \
+    with the turn, which is the statement here for the Vigenère and one fixed plaintext and key."
+
+register_result "sinkov-expected-ioc-independent-alphabets" where
+  title := "The expected index of coincidence of an i.i.d. message under p independent random \
+    alphabets"
+  topic := "cryptography"
+  sources := [
+    { paper := Sinkov1966,
+      theorem := "Expected I.C. of a polyalphabetic cipher with p alphabets",
+      locator := "Fifth printing, p. 69" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.card_mul_card_apply_eq_apply,
+    Cslib.Crypto.Protocols.PerfectSecrecy.expected_ioc_independentAlphabets]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Sinkov, fifth printing, \
+    p. 69 (agent review, not human review): the formula and locator passed and the agent \
+    rederived the right-hand side; FAIL on the first scope's wording, which credited Sinkov with \
+    notation he does not use; the scope was corrected."
+  scope := "For a finite nonempty alphabet α, a distribution q on α, p ∣ L with L ≥ 2, an i.i.d. \
+    message of L letters from q enciphered by p alphabets chosen independently and uniformly \
+    from Equiv.Perm α and used in turn: the expected fraction of ordered pairs of distinct \
+    positions holding the same cipher letter is (1/p)·(L − p)/(L − 1)·∑ q(a)² + ((p − 1)/p)·L/(L \
+    − 1)·(1/|α|). Sinkov gives this formula for m alphabets, each applied to the same number of \
+    letters, with the numbers .066 (English) and .038 (1/26) in place of ∑ q(a)² and 1/|α|; he \
+    says it 'can be shown to be' by methods 'beyond the scope of this text', and gives no proof \
+    and no model of the alphabets. Here the model is explicit: independent uniform alphabets, \
+    under which letters in different columns coincide with probability exactly 1/|α|."
+
+register_result "collision-probability-extremes" where
+  title := "The collision probability is 1 exactly for a point mass and 1/n exactly for the \
+    uniform distribution"
+  topic := "cryptography"
+  sources := [
+    { paper := Bauer2002, theorem := "Theorem of §16.1.3 (bounds on the expected Kappa)",
+      locator := "3rd edition, §16.1.3, p. 304" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.collisionProbability_eq_one_iff,
+    Cslib.Probability.PMF.collisionProbability_eq_inv_card_iff]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Bauer, 3rd edition, \
+    §16.1.3, p. 304 (agent review, not human review): PASS."
+  scope := "For a PMF on any type, finite or not, the sum of the squared masses is 1 exactly \
+    when the PMF is a point mass, and, on a nonempty finite type of n elements, 1/n exactly when \
+    it is the uniform distribution. Bauer states both for the expected Kappa of two texts from \
+    one source: the left bound 1/N is attained for the equal distribution and only for it, the \
+    right bound 1 for every deterministic distribution and for no other."
 
 register_result "rejewski-paired-cycles" where
   title := "The cycles of a product of two fixed-point-free involutions come in pairs of equal \
