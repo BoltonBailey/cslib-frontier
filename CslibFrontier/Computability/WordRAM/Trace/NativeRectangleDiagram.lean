@@ -156,6 +156,21 @@ def checkerBoundary (n : ℕ) (hn : 24 ≤ n)
       · exact absurd (congrArg Prod.snd he) (by simp)⟩
   vertex.trans (packedIncidenceSlot checker n _ hn hh)
 
+/-- Every word of the canonical pair tape is the third port of a vertex, a port of a junction
+vertex (beyond the original vertices), or the receiving port of a consumer. -/
+theorem pairWords_cases (base : ℕ) (rest : ℕ → ℕ) (i : Fin (consumerLayout C base).count)
+    (j : Fin 4) :
+    let w := pairWords (consumerLayout C base)
+      (circuitConsumerMemory C (consumerLayout C base) (consumerOrder C) rest) i.val j
+    w % 3 = 2 ∨ 3 * (a + C.size + o) ≤ w ∨ ∃ c : CircuitConsumer C, w = circuitOwner C c := by
+  have ht := circuitConsumerMemory_valid C (consumerLayout C base) (consumerOrder C) rest le_rfl
+  fin_cases j
+  · exact .inl (upstream_bound _ _ _ i.val (ht.wire i.val i.isLt) i.isLt.le).2
+  · exact .inr (.inl (Nat.mul_le_mul_left 3 (Nat.le_add_right _ _)))
+  · exact .inr (.inl ((Nat.mul_le_mul_left 3 (Nat.le_add_right _ _)).trans (Nat.le_succ _)))
+  · exact .inr (.inr ⟨_, (circuitConsumerMemory_pair C (consumerLayout C base)
+      (consumerOrder C) rest i).2⟩)
+
 /-- No word of the pair tape names an exterior port: an input's port `0` or an output's
 port `1`. -/
 private theorem pairWords_ne_boundary (base : ℕ) (rest : ℕ → ℕ)
@@ -163,30 +178,16 @@ private theorem pairWords_ne_boundary (base : ℕ) (rest : ℕ → ℕ)
     (hq : q = 0 ∧ v < a ∨ q = 1 ∧ a + C.size ≤ v ∧ v < a + C.size + o)
     (he : pairWords (consumerLayout C base) (circuitConsumerMemory C (consumerLayout C base)
       (consumerOrder C) rest) i.val j = 3 * v + q) : False := by
-  let G := consumerLayout C base
-  let m := circuitConsumerMemory C G (consumerOrder C) rest
-  have ht := circuitConsumerMemory_valid C G (consumerOrder C) rest le_rfl
-  have hu := (upstream_bound G m _ i.val (ht.wire i.val i.isLt) i.isLt.le).2
-  have ho := (circuitConsumerMemory_pair C G (consumerOrder C) rest i).2
-  change upstream G m (m (G.useBase + 2 * i.val)) i.val % 3 = 2 at hu
-  change m (G.useBase + 2 * i.val + 1) = circuitOwner C (consumerOrder C i) at ho
-  have hW : G.wireCount = a + C.size + o := rfl
-  revert he
-  fin_cases j
-  · change upstream G m (m (G.useBase + 2 * i.val)) i.val ≠ 3 * v + q
+  rcases pairWords_cases C base rest i j with h | h | ⟨c, hc⟩
+  · omega
+  · omega
+  rw [hc] at he
+  obtain ⟨g, k⟩ | z := c
+  · have := k.isLt.trans_le (arity_le_two (C.program.lines g).op)
+    change 3 * (a + g.val) + k.val = _ at he
     omega
-  · change 3 * (G.wireCount + i.val) ≠ 3 * v + q
+  · change 3 * (a + C.size + z.val) = _ at he
     omega
-  · change 3 * (G.wireCount + i.val) + 1 ≠ 3 * v + q
-    omega
-  · change m (G.useBase + 2 * i.val + 1) ≠ 3 * v + q
-    rw [ho]
-    obtain ⟨g, k⟩ | z := consumerOrder C i
-    · have := k.isLt.trans_le (arity_le_two (C.program.lines g).op)
-      change 3 * (a + g.val) + k.val ≠ _
-      omega
-    · change 3 * (a + C.size + z.val) ≠ _
-      omega
 
 /-- No exterior port is an endpoint of an internal link. -/
 theorem checkerBoundary_not_linked (src n : ℕ) (hn : 24 ≤ n)
