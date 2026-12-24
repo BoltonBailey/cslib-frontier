@@ -12,7 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.Dependent
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Crypto.Game.CloseTo.UniformNat
+import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Crypto.Primitives.ByteString.Bits
 import CslibFrontier.Crypto.Primitives.Curves.P256
 import CslibFrontier.Crypto.Protocols.Handshake.TLS13PQHybrid.Asymptotic
@@ -477,15 +477,17 @@ private noncomputable def embeddingWordCodec {Q Out : Type}
 
 /-! ## 5. L3 SHA-256 Hybrid Key-Schedule Bridge, `ZMod 7` & `δ_pq > 0` Hybrid KEX Witnesses -/
 
+private local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+
 private noncomputable def zmod7SampleExp (w : ℕ) : ProbComp (ZMod 7) :=
-  (Nat.cast : ℕ → ZMod 7) <$> ProbComp.sampleModNat w 7
+  Units.val <$> sampleUnitZMod 7 w
 
 private theorem closeTo_zmod7SampleExp (w : ℕ) :
-    CloseTo (PMF.uniformOfFintype (ZMod 7)) (ProbComp.eval (zmod7SampleExp w))
-      (((7 : ℝ≥0) / 2 ^ w : ℝ≥0) : ℝ≥0∞) := by
-  simpa only [zmod7SampleExp, ProbComp.eval_map,
-    ENNReal.coe_div (pow_ne_zero w two_ne_zero), ENNReal.coe_ofNat, ENNReal.coe_pow,
-    Nat.cast_ofNat] using closeTo_uniform_sampleModNat w 7
+    CloseTo ((PMF.uniformOfFintype (ZMod 7)ˣ).map Units.val) (ProbComp.eval (zmod7SampleExp w))
+      (((6 : ℝ≥0) / 2 ^ w : ℝ≥0) : ℝ≥0∞) := by
+  have h6 : (((7 - 1 : ℕ) : ℝ≥0) / 2 ^ w : ℝ≥0) = (6 : ℝ≥0) / 2 ^ w := by norm_num
+  simpa only [zmod7SampleExp, ProbComp.eval_map, h6] using
+    (closeTo_uniform_sampleUnitZMod 7 w).map Units.val
 
 private def zmod7Byte (x : ZMod 7) : Byte := ⟨x.val, lt_trans x.val_lt (by decide)⟩
 
@@ -709,7 +711,7 @@ private def trivialHybridFSAdv :
     TLS13HybridScheme.HybridFSAdversary Bool Bool (ZMod 7) Bool Unit Bool Bool Unit Unit Unit
       Unit where
   phase1 _ ch := pure (ch, ())
-  phase2 _ fl := pure (fl, ())
+  phase2 _ flOpt := pure (flOpt.getD ⟨⟨false, false, 1⟩, (), (), false, false⟩, ())
   phase3 _ _ _ := pure false
 
 private noncomputable abbrev hybridFSMinBound
@@ -773,7 +775,7 @@ private noncomputable abbrev hybridFSMinBound
        (S.hybridToDualPRFRight sampleExp A.toHybridMitm (S.hybridFSIdealCont A)) +
      PRF.advantage (fun k p => S.expand k p.1 p.2)
        (S.hybridToHsExpandPRF sampleExp A.toHybridMitm (S.hybridFSIdealCont A))) +
-    6 * δ + δ_pq)
+    6 * δ + 8 / (q : ℝ≥0) + δ_pq)
 
 private noncomputable abbrev hybridBindMinBound
     {PQPK PQSK PQCT PQSS G R Aux K D PK SK Sig St₁ St₂ : Type} {q : ℕ}
@@ -781,7 +783,7 @@ private noncomputable abbrev hybridBindMinBound
     [Fintype PQSS] [Nonempty PQSS] [DecidableEq PQSS]
     [Fintype G] [Fintype R] [Nonempty R] [Fintype K] [Nonempty K] [DecidableEq K]
     [Fintype D] [DecidableEq PQPK] [DecidableEq PQCT] [DecidableEq G] [DecidableEq R]
-    [DecidableEq Aux] [DecidableEq Sig] [DecidableEq D] [Inhabited Sig]
+    [DecidableEq Aux] [DecidableEq D] [Inhabited Sig]
     (S : TLS13HybridScheme PQPK PQSK PQCT PQSS G q R Aux K D PK SK Sig)
     (sampleExp : ProbComp (ZMod q))
     (M : TLS13HybridScheme.HybridMitm PQPK PQCT G R Aux Sig K PK St₁ St₂)
@@ -822,32 +824,35 @@ private noncomputable abbrev hybridBindMinBound
       (oneTimeForgeExperiment ($ᵗ K) (fun fk d => pure (S.mac fk d))
         (fun fk d tag => decide (tag = S.mac fk d))
         (S.hybridBindToMACChoose sampleExp M) (S.hybridBindToMACGuess M)) +
-    4 * δ + δ_pq)
+    4 * δ + 4 / (q : ℝ≥0) + δ_pq)
 
 /-- Non-vacuity witness on odd-prime `ZMod 7` for zero-error `boolPQKEM`: jointly satisfies
-`pqKEM.Correct` (`DeltaCorrect 0`), generator bijectivity, `sampleModNat` `CloseTo`, exact and
-`δ_pq = 0` honest-run agreement, and active FS / transcript-binding best-of-both-worlds bounds. -/
+`pqKEM.Correct` (`DeltaCorrect 0`), generator bijectivity, `sampleUnitZMod` `CloseTo`, exact and
+`δ_pq = 0` honest-run agreement with nonzero shares, and active FS / transcript-binding
+best-of-both-worlds bounds. -/
 theorem hybrid_zmod7_nonvacuity (w : ℕ) :
     (∀ out ∈ (ProbComp.eval hybridZMod7Scheme.honestRun).support,
-      out.clientOutput = some (out.serverTranscript, out.serverKeys)) ∧
+      ∃ tS ksS, out.serverOutput = some (tS, ksS) ∧ out.clientOutput = some (tS, ksS) ∧
+        tS.fin.cv.ch.tradShare ≠ 0 ∧ tS.fin.cv.sh.tradShare ≠ 0) ∧
     Experiment.succProbability hybridZMod7Scheme.honestRunDisagreeExperiment ≤ 0 ∧
     Experiment.advantage
       (hybridZMod7Scheme.tls13HybridFSExperiment trivialHybridFSAdv false)
       (hybridZMod7Scheme.tls13HybridFSExperiment trivialHybridFSAdv true) ≤
       hybridFSMinBound hybridZMod7Scheme (zmod7SampleExp w) trivialHybridFSAdv
-        ((7 : ℝ≥0) / 2 ^ w) 0 ∧
+        ((6 : ℝ≥0) / 2 ^ w) 0 ∧
     Experiment.succProbability
       (hybridZMod7Scheme.tls13HybridTranscriptBindingExperiment trivialHybridFSAdv.toHybridMitm) ≤
       hybridBindMinBound hybridZMod7Scheme (zmod7SampleExp w) trivialHybridFSAdv.toHybridMitm
-        ((7 : ℝ≥0) / 2 ^ w) 0 := by
+        ((6 : ℝ≥0) / 2 ^ w) 0 := by
   have hg : Function.Bijective fun c : ZMod 7 => c • hybridZMod7Scheme.g := by
     simp [hybridZMod7Scheme]
+  have hg0 : hybridZMod7Scheme.g ≠ 0 := by decide
   have hSigCorr : hybridZMod7Scheme.SigCorrect := by
     rintro ⟨pk, sk⟩ _ m σ hσ
     simp only [hybridZMod7Scheme, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hσ
     simp [hybridZMod7Scheme, hσ]
-  exact ⟨hybridZMod7Scheme.tls13Hybrid_honest_agreement hSigCorr boolPQKEM_correct,
-    hybridZMod7Scheme.tls13Hybrid_honest_delta_agreement hSigCorr
+  exact ⟨hybridZMod7Scheme.tls13Hybrid_honest_agreement hg0 hSigCorr boolPQKEM_correct,
+    hybridZMod7Scheme.tls13Hybrid_honest_delta_agreement hg0 hSigCorr
       boolPQKEM_correct.deltaCorrect_zero,
     hybridZMod7Scheme.tls13Hybrid_fs_adv_le_min boolPQKEM_correct.deltaCorrect_zero hg
       (zmod7SampleExp w) (closeTo_zmod7SampleExp w) trivialHybridFSAdv,
@@ -972,24 +977,27 @@ private def flipFinishedOnFailAdv :
     TLS13HybridScheme.HybridFSAdversary Bool (Bool × Bool) (ZMod 7) Bool Unit Bool Bool
       Unit Unit Unit (Bool × Bool) where
   phase1 _ ch := pure (ch, ())
-  phase2 _ fl :=
-    if fl.sh.pqCT.2 then
-      pure ({ fl with finished := !fl.finished }, (true, !fl.finished))
-    else
-      pure (fl, (false, false))
+  phase2 _ flOpt :=
+    match flOpt with
+    | none => pure (⟨⟨false, (false, false), 1⟩, (), (), false, false⟩, (false, false))
+    | some fl =>
+      if fl.sh.pqCT.2 then
+        pure ({ fl with finished := !fl.finished }, (true, !fl.finished))
+      else
+        pure (fl, (false, false))
   phase3 st₂ _ out :=
     pure (if st₂.1 then decide (out.map Prod.fst = some st₂.2) else false)
 
 private theorem faultyHybrid_bind6_eq {α : Type} (g : Bool → PMF α)
-    (f : Bool → ZMod 7 → ZMod 7 → Bool → Bool → Bool → Bool → PMF α)
+    (f : Bool → (ZMod 7)ˣ → (ZMod 7)ˣ → Bool → Bool → Bool → Bool → PMF α)
     (hf : ∀ b x y rc rs s fail, f b x y rc rs s fail = g fail) :
-    ((PMF.uniformOfFintype Bool).bind fun b => (PMF.uniformOfFintype (ZMod 7)).bind fun x =>
-      (PMF.uniformOfFintype (ZMod 7)).bind fun y => (PMF.uniformOfFintype Bool).bind fun rc =>
+    ((PMF.uniformOfFintype Bool).bind fun b => (PMF.uniformOfFintype (ZMod 7)ˣ).bind fun x =>
+      (PMF.uniformOfFintype (ZMod 7)ˣ).bind fun y => (PMF.uniformOfFintype Bool).bind fun rc =>
         (PMF.uniformOfFintype Bool).bind fun rs => (PMF.uniformOfFintype Bool).bind fun s =>
           (PMF.uniformOfFintype Bool).bind fun fail => f b x y rc rs s fail) =
       (PMF.uniformOfFintype Bool).bind g := by
-  trans (PMF.uniformOfFintype Bool).bind fun _ => (PMF.uniformOfFintype (ZMod 7)).bind fun _ =>
-    (PMF.uniformOfFintype (ZMod 7)).bind fun _ => (PMF.uniformOfFintype Bool).bind fun _ =>
+  trans (PMF.uniformOfFintype Bool).bind fun _ => (PMF.uniformOfFintype (ZMod 7)ˣ).bind fun _ =>
+    (PMF.uniformOfFintype (ZMod 7)ˣ).bind fun _ => (PMF.uniformOfFintype Bool).bind fun _ =>
       (PMF.uniformOfFintype Bool).bind fun _ => (PMF.uniformOfFintype Bool).bind fun _ =>
         (PMF.uniformOfFintype Bool).bind g
   · exact congrArg (PMF.bind _) (funext fun b => congrArg (PMF.bind _) (funext fun x =>
@@ -1010,14 +1018,15 @@ theorem faultyHybrid_delta_and_disagree_witness (w : ℕ) :
       (faultyHybridScheme.tls13HybridFSExperiment flipFinishedOnFailAdv false)
       (faultyHybridScheme.tls13HybridFSExperiment flipFinishedOnFailAdv true) ≤
       hybridFSMinBound faultyHybridScheme (zmod7SampleExp w) flipFinishedOnFailAdv
-        ((7 : ℝ≥0) / 2 ^ w) (1 / 2) ∧
+        ((6 : ℝ≥0) / 2 ^ w) (1 / 2) ∧
     Experiment.succProbability
       (faultyHybridScheme.tls13HybridTranscriptBindingExperiment
         flipFinishedOnFailAdv.toHybridMitm) ≤
       hybridBindMinBound faultyHybridScheme (zmod7SampleExp w) flipFinishedOnFailAdv.toHybridMitm
-        ((7 : ℝ≥0) / 2 ^ w) (1 / 2) := by
+        ((6 : ℝ≥0) / 2 ^ w) (1 / 2) := by
   have hg : Function.Bijective fun c : ZMod 7 => c • faultyHybridScheme.g := by
     simp [faultyHybridScheme]
+  have hg0 : faultyHybridScheme.g ≠ 0 := by decide
   have hδ := faultyBoolPQKEM_delta_and_not_correct.2.1
   have hSigCorr : faultyHybridScheme.SigCorrect := by
     rintro ⟨_, _⟩ _ m σ hσ
@@ -1029,7 +1038,8 @@ theorem faultyHybrid_delta_and_disagree_witness (w : ℕ) :
       TLS13HybridScheme.serverRespond, TLS13HybridScheme.clientFinish,
       TLS13HybridScheme.clientInit, TLS13HybridScheme.deriveKeySchedule, faultyHybridScheme,
       faultyBoolPQKEM, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      PMF.bind_bind, PMF.pure_bind, Bool.not_false, Bool.true_and]
+      PMF.bind_bind, PMF.pure_bind, smul_eq_mul, mul_one, Units.ne_zero, mul_eq_zero,
+      or_self, ↓reduceIte, Bool.not_false, Bool.true_and]
     exact faultyHybrid_bind6_eq _ _ fun b _ _ _ _ s fail => by
       cases b <;> cases s <;> cases fail <;> simp
   have hDis :
@@ -1037,7 +1047,7 @@ theorem faultyHybrid_delta_and_disagree_witness (w : ℕ) :
     rw [Experiment.succProbability, hEval]
     exact succProb_uniform_bool_id
   exact ⟨faultyBoolPQKEM_delta_and_not_correct.2.2, hDis,
-    faultyHybridScheme.tls13Hybrid_honest_delta_agreement hSigCorr hδ,
+    faultyHybridScheme.tls13Hybrid_honest_delta_agreement hg0 hSigCorr hδ,
     faultyHybridScheme.tls13Hybrid_fs_adv_le_min hδ hg
       (zmod7SampleExp w) (closeTo_zmod7SampleExp w) flipFinishedOnFailAdv,
     faultyHybridScheme.tls13Hybrid_transcriptBinding_adv_le_min hδ hg
@@ -1114,7 +1124,7 @@ theorem faultyMLKEMTransform_delta_agreement_witness :
   exact ⟨hδ, hδ.mono (by exact_mod_cast (by norm_num : (1 / 2 : ℝ) ≤ 3 / 4)), hNotCorr,
     TLS13HybridScheme.tls13Hybrid_mlkemTransform_honest_delta_agreement
       faultyExplicitPKE ($ᵗ Bool) (pure false) (fun p => (p.1, p.1)) (fun _ => ()) (fun p => p.1)
-      faultyMLKEMHybridScheme rfl hSigCorr hpke⟩
+      faultyMLKEMHybridScheme rfl (by decide) hSigCorr hpke⟩
 
 /-- Negative witness showing `+ δ_pq` is necessary in `tls13Hybrid_fs_adv_le_*`: on
 `faultyHybridScheme`, `flipFinishedOnFailAdv` forwards `tCV` and `certVerify` unchanged and flips
@@ -1131,7 +1141,8 @@ theorem faultyHybrid_decapsFailure_fs_adv_pos :
       TLS13HybridScheme.clientFinish, TLS13HybridScheme.clientInit,
       TLS13HybridScheme.deriveKeySchedule, faultyHybridScheme, faultyBoolPQKEM,
       flipFinishedOnFailAdv, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      PMF.bind_bind, PMF.pure_bind, Bool.false_eq_true, ↓reduceIte]
+      PMF.bind_bind, PMF.pure_bind, smul_eq_mul, mul_one, Units.ne_zero, mul_eq_zero,
+      or_self, Option.map_some, Bool.false_eq_true, ↓reduceIte]
     exact faultyHybrid_bind6_eq _ _ fun b _ _ _ _ s fail => by
       cases b <;> cases s <;> cases fail <;> simp
   have hIdeal : ProbComp.eval
@@ -1142,12 +1153,13 @@ theorem faultyHybrid_decapsFailure_fs_adv_pos :
       TLS13HybridScheme.clientFinish, TLS13HybridScheme.clientInit,
       TLS13HybridScheme.deriveKeySchedule, faultyHybridScheme, faultyBoolPQKEM,
       flipFinishedOnFailAdv, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      PMF.bind_bind, PMF.pure_bind, ↓reduceIte]
+      PMF.bind_bind, PMF.pure_bind, smul_eq_mul, mul_one, Units.ne_zero, mul_eq_zero,
+      or_self, Option.map_some, ↓reduceIte]
     refine faultyHybrid_bind6_eq _ _ fun b _ _ _ _ s fail => ?_
     cases b <;> cases s <;> cases fail <;>
       simp only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_uniform,
-        ProbComp.eval_pure, PMF.pure_bind, Bool.true_and, Bool.false_and, Bool.not_false,
-        Bool.not_true, Bool.xor_false, Bool.xor_true, decide_true, Option.map_some,
+        ProbComp.eval_pure, PMF.pure_bind, Units.ne_zero, or_self, Bool.true_and, Bool.false_and,
+        Bool.not_false, Bool.not_true, Bool.xor_false, Bool.xor_true, decide_true,
         Option.some.injEq, PMF.bind_const]
     all_goals
       ext out
@@ -1473,7 +1485,9 @@ private noncomputable def brokenAuthHybridScheme :
 private def flipEEMitm :
     TLS13HybridScheme.HybridMitm Bool Bool (ZMod 7) Bool Bool Bool Bool Unit Unit Unit where
   phase1 _ ch := pure (ch, ())
-  phase2 _ fl := pure ({ fl with ee := !fl.ee }, ())
+  phase2 _ flOpt :=
+    let fl := flOpt.getD ⟨⟨false, false, 1⟩, false, false, false, false⟩
+    pure ({ fl with ee := !fl.ee }, ())
 
 /-- Negative witness for `tls13HybridTranscriptBindingExperiment`: when signature and MAC
 verification are trivial (`brokenAuthHybridScheme`), flipping `EncryptedExtensions` breaks
@@ -1488,11 +1502,13 @@ theorem tls13HybridTranscriptBinding_attack_prob_one :
       TLS13HybridScheme.serverRespond, TLS13HybridScheme.clientFinish,
       TLS13HybridScheme.clientInit, TLS13HybridScheme.deriveKeySchedule,
       brokenAuthHybridScheme, boolPQKEM, flipEEMitm, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.bind_bind, PMF.pure_bind, Bool.not_false, Bool.true_and, decide_true, ↓reduceIte]
-    have hne : ∀ (rC rS : Bool) (b s : Bool) (x y : ZMod 7),
-        decide ((⟨⟨⟨⟨rC, b, x • (1 : ZMod 7)⟩, ⟨rS, b ^^ s, y • (1 : ZMod 7)⟩, true, false⟩,
+      PMF.bind_bind, PMF.pure_bind, smul_eq_mul, mul_one, Units.ne_zero, mul_eq_zero,
+      or_self, Option.map_some, Option.getD_some, Bool.not_false, Bool.true_and, decide_true,
+      ↓reduceIte]
+    have hne : ∀ (rC rS : Bool) (b s : Bool) (x y : (ZMod 7)ˣ),
+        decide (some (⟨⟨⟨⟨rC, b, (x : ZMod 7)⟩, ⟨rS, b ^^ s, (y : ZMod 7)⟩, false, false⟩,
             false⟩, false⟩ : HybridFullTranscript Bool Bool (ZMod 7) Bool Bool Bool Bool) ≠
-          ⟨⟨⟨⟨rC, b, x • (1 : ZMod 7)⟩, ⟨rS, b ^^ s, y • (1 : ZMod 7)⟩, false, false⟩,
+          some ⟨⟨⟨⟨rC, b, (x : ZMod 7)⟩, ⟨rS, b ^^ s, (y : ZMod 7)⟩, true, false⟩,
             false⟩, false⟩) = true := by
       intro _ _ _ _ _ _
       rw [decide_eq_true_eq]
@@ -1506,7 +1522,7 @@ private def checkFirstKeyFalseAdv :
     TLS13HybridScheme.HybridFSAdversary Bool Bool (ZMod 7) Bool Bool Bool Bool Unit Unit Unit
       Unit where
   phase1 _ ch := pure (ch, ())
-  phase2 _ fl := pure (fl, ())
+  phase2 _ flOpt := pure (flOpt.getD ⟨⟨false, false, 1⟩, false, false, false, false⟩, ())
   phase3 _ _ out := pure (decide (out.map Prod.fst = some false))
 
 /-- Negative witness for `tls13HybridFSExperiment`: when application traffic keys are constant
@@ -1522,8 +1538,8 @@ theorem tls13HybridFS_attack_adv_eq_half :
       TLS13HybridScheme.clientFinish, TLS13HybridScheme.clientInit,
       TLS13HybridScheme.deriveKeySchedule, brokenAuthHybridScheme, boolPQKEM,
       checkFirstKeyFalseAdv, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
-      Bool.true_and, decide_true, Bool.false_eq_true, ↓reduceIte, Option.map_some,
-      PMF.bind_const]
+      smul_eq_mul, mul_one, Units.ne_zero, mul_eq_zero, or_self, Option.map_some, Option.getD_some,
+      Bool.true_and, decide_true, Bool.false_eq_true, ↓reduceIte, PMF.bind_const]
   have hIdeal : ProbComp.eval
       (brokenAuthHybridScheme.tls13HybridFSExperiment checkFirstKeyFalseAdv true) =
       (PMF.uniformOfFintype Bool).bind fun kc => PMF.pure (decide (kc = false)) := by
@@ -1531,16 +1547,217 @@ theorem tls13HybridFS_attack_adv_eq_half :
       TLS13HybridScheme.clientFinish, TLS13HybridScheme.clientInit,
       TLS13HybridScheme.deriveKeySchedule, brokenAuthHybridScheme, boolPQKEM,
       checkFirstKeyFalseAdv, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      PMF.bind_bind, PMF.pure_bind, Bool.true_and, decide_true, ↓reduceIte, Option.map_some,
+      PMF.bind_bind, PMF.pure_bind, smul_eq_mul, mul_one, Units.ne_zero, mul_eq_zero, or_self,
+      Option.map_some, Option.getD_some, Bool.true_and, decide_true, ↓reduceIte,
       Option.some.injEq, PMF.bind_const]
   rw [Experiment.advantage, hReal, hIdeal, Game.advantage_pure_true_left, Game.failProbability_eq]
   have hSucc : Game.succProbability
       ((PMF.uniformOfFintype Bool).bind fun kc => PMF.pure (decide (kc = false))) = 1 / 2 := by
-    simp [Game.succProbability, PMF.bind_apply, PMF.uniformOfFintype_apply, PMF.pure_apply,
+    simp only [Game.succProbability, PMF.bind_apply, PMF.uniformOfFintype_apply, PMF.pure_apply,
       Fintype.card_bool]
-    rfl
+    rw [tsum_fintype, Fintype.sum_bool]
+    simp only [decide_true, Bool.true_eq_false, decide_false, ↓reduceIte, mul_one, mul_zero,
+      zero_add, ENNReal.toNNReal_inv, Nat.cast_ofNat, ENNReal.toNNReal_ofNat, one_div]
   rw [hSucc]
   exact tsub_eq_of_eq_add (by norm_num)
+
+/-- Positive and negative RFC 8446 §4.2.8.2 / RFC 7748 §6.1 traditional DH share validation
+witness on `ZMod 7` at nonzero `x = 3, y = 5`: honest nonzero shares succeed and agree with
+nonzero `ch.tradShare = 3` and `sh.tradShare = 5`, while active substitution `ch.tradShare := 0`
+aborts `serverRespond` (`pure none`) and `sh.tradShare := 0` aborts `clientFinish` (`none`) even
+when signature and MAC verification are trivial (`brokenAuthHybridScheme`). -/
+theorem tls13Hybrid_zmod7_dhValidation_positive_and_downgrade_blocked :
+    let ch := hybridZMod7Scheme.clientInit false false (3 : ZMod 7)
+    (∃ fl tS ks, (some (fl, tS, ks)) ∈
+        (ProbComp.eval (hybridZMod7Scheme.serverRespond () false (5 : ZMod 7) ch)).support ∧
+      tS.fin.cv.ch.tradShare ≠ 0 ∧ fl.sh.tradShare ≠ 0 ∧
+      hybridZMod7Scheme.clientFinish () false (3 : ZMod 7) ch fl = some (tS, ks)) ∧
+    hybridZMod7Scheme.serverRespond () false (5 : ZMod 7) { ch with tradShare := 0 } = pure none ∧
+    brokenAuthHybridScheme.serverRespond () false (5 : ZMod 7)
+      { (brokenAuthHybridScheme.clientInit false false (3 : ZMod 7)) with tradShare := 0 } =
+      pure none ∧
+    (∀ fl : HybridServerFlight Bool (ZMod 7) Bool Bool Bool Bool,
+      brokenAuthHybridScheme.clientFinish () false (3 : ZMod 7)
+        (brokenAuthHybridScheme.clientInit false false (3 : ZMod 7))
+        { fl with sh := { fl.sh with tradShare := 0 } } = none) := by
+  intro ch
+  refine ⟨?_,
+    hybridZMod7Scheme.serverRespond_eq_none_of_tradShare_zero () false (5 : ZMod 7)
+      ch.clientRandom ch.pqPK,
+    brokenAuthHybridScheme.serverRespond_eq_none_of_tradShare_zero () false (5 : ZMod 7)
+      false false,
+    fun fl => brokenAuthHybridScheme.clientFinish_eq_none_of_dh_zero () false (3 : ZMod 7)
+      (brokenAuthHybridScheme.clientInit false false (3 : ZMod 7))
+      { fl with sh := { fl.sh with tradShare := 0 } } (smul_zero _)⟩
+  have hch : ch.tradShare = 3 := by
+    simp only [ch, TLS13HybridScheme.clientInit, hybridZMod7Scheme, smul_eq_mul, mul_one]
+  have hshEq : (5 : ZMod 7) • hybridZMod7Scheme.g = 5 := by
+    simp only [hybridZMod7Scheme, smul_eq_mul, mul_one]
+  have hdh : ¬ (ch.tradShare = 0 ∨ (5 : ZMod 7) • hybridZMod7Scheme.g = 0 ∨
+      (5 : ZMod 7) • ch.tradShare = 0) := by simp only [hch, hshEq, smul_eq_mul]; decide
+  have hdhS : (5 : ZMod 7) • ch.tradShare = 1 := by simp only [hch, smul_eq_mul]; decide
+  let sh : HybridServerHello Bool (ZMod 7) Bool := ⟨false, false, 5⟩
+  let tCV : HybridCVTranscript Bool Bool (ZMod 7) Bool Unit :=
+    ⟨ch, sh, hybridZMod7Scheme.serverEE, hybridZMod7Scheme.serverCert⟩
+  let sig : Bool := (hybridZMod7Scheme.cvSignMsg tCV).isEmpty
+  let tFin : HybridFinTranscript Bool Bool (ZMod 7) Bool Unit Bool := ⟨tCV, sig⟩
+  let fin := hybridZMod7Scheme.mac
+    (hybridZMod7Scheme.deriveFinishedKey (hybridZMod7Scheme.expand
+      (hybridZMod7Scheme.extractHybrid hybridZMod7Scheme.derivedEarly false (1 : ZMod 7))
+      .sHsTraffic (hybridZMod7Scheme.hsHash ch sh))) (hybridZMod7Scheme.finHash tFin)
+  let ks := hybridZMod7Scheme.deriveKeySchedule false (1 : ZMod 7)
+    (hybridZMod7Scheme.hsHash ch sh) (hybridZMod7Scheme.apHash ⟨tFin, fin⟩)
+  let fl : HybridServerFlight Bool (ZMod 7) Bool Unit Bool Bool :=
+    ⟨sh, hybridZMod7Scheme.serverEE, hybridZMod7Scheme.serverCert, sig, fin⟩
+  refine ⟨fl, ⟨tFin, fin⟩, ks, ?_, by rw [hch]; decide, by decide, ?_⟩
+  · simp only [TLS13HybridScheme.serverRespond, hdh, ↓reduceIte, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+    refine ⟨(false, false), ?_, sig, ?_, by simp only [hshEq, hdhS]; rfl⟩
+    · rw [show ch.pqPK = false from rfl,
+        show hybridZMod7Scheme.pqKEM.encaps false =
+          (do let s ← $ᵗ Bool; return (xor false s, s)) from rfl]
+      simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+      exact ⟨false, by simp only [PMF.mem_support_iff, PMF.uniformOfFintype_apply,
+        Fintype.card_bool]; norm_num, rfl⟩
+    · rw [show (⟨false, (false, false).1, (5 : ZMod 7) • hybridZMod7Scheme.g⟩ :
+          HybridServerHello Bool (ZMod 7) Bool) = sh by simp only [sh, hshEq],
+        show hybridZMod7Scheme.sigSign () (hybridZMod7Scheme.cvSignMsg tCV) = pure sig from rfl,
+        ProbComp.eval_pure, PMF.mem_support_pure_iff]
+  · have hguard : ¬ (sh.tradShare = 0 ∨ (3 : ZMod 7) • sh.tradShare = 0) := by
+      simp only [sh, smul_eq_mul]; decide
+    have hdhC : (3 : ZMod 7) • sh.tradShare = 1 := by simp only [sh, smul_eq_mul]; decide
+    have hdec : hybridZMod7Scheme.pqKEM.decaps false sh.pqCT = some false := rfl
+    have hsigOk : hybridZMod7Scheme.sigVerify () (hybridZMod7Scheme.cvSignMsg tCV) sig = true := by
+      rw [show ∀ m σ, hybridZMod7Scheme.sigVerify () m σ = decide (σ = m.isEmpty) from
+        fun _ _ => rfl]
+      exact decide_eq_true rfl
+    have hfinEq : fin = hybridZMod7Scheme.mac
+        (hybridZMod7Scheme.deriveKeySchedule false (1 : ZMod 7) (hybridZMod7Scheme.hsHash ch sh)
+          (hybridZMod7Scheme.apHash ⟨tFin, fin⟩)).serverFinishedKey
+        (hybridZMod7Scheme.finHash tFin) := rfl
+    simp only [TLS13HybridScheme.clientFinish, fl, hguard, ↓reduceIte, hdec]
+    simp only [hdhC]
+    rw [show hybridZMod7Scheme.sigVerify ()
+          (hybridZMod7Scheme.cvSignMsg ⟨ch, sh, hybridZMod7Scheme.serverEE,
+            hybridZMod7Scheme.serverCert⟩) sig = true from hsigOk,
+      show hybridZMod7Scheme.mac
+          (hybridZMod7Scheme.deriveKeySchedule false (1 : ZMod 7) (hybridZMod7Scheme.hsHash ch sh)
+            (hybridZMod7Scheme.apHash ⟨⟨⟨ch, sh, hybridZMod7Scheme.serverEE,
+              hybridZMod7Scheme.serverCert⟩, sig⟩, fin⟩)).serverFinishedKey
+          (hybridZMod7Scheme.finHash ⟨⟨ch, sh, hybridZMod7Scheme.serverEE,
+            hybridZMod7Scheme.serverCert⟩, sig⟩) = fin from hfinEq.symm]
+    simp only [Bool.true_and, decide_true, ↓reduceIte]
+    rfl
+
+private def zmod6Byte (x : ZMod 6) : Byte := ⟨x.val, lt_trans x.val_lt (by decide)⟩
+
+private theorem zmod6Byte_injective : Function.Injective zmod6Byte := fun _ _ h =>
+  ZMod.val_injective 6 (Fin.mk.inj h)
+
+private noncomputable def compositeZMod6HybridScheme :
+    TLS13HybridScheme Unit Unit Unit Unit (ZMod 6) 6 Unit Unit Bool Bool Unit Unit Bool where
+  group := .x25519MLKEM768
+  pqKEM :=
+    { keyGen := pure ((), ()), encaps := fun _ => pure ((), ()), decaps := fun _ _ => some () }
+  g := 1
+  earlySecret := false
+  emptyHash := false
+  extractHybrid _ _ _ := false
+  extractZero _ := false
+  deriveFinishedKey _ := false
+  expand _ _ _ := false
+  hash _ := false
+  digestBytes d := [if d then 1 else 0]
+  digestBytes_injective := boolByte_injective
+  mac _ _ := false
+  sigKeyGen := pure ((), ())
+  sigSign _ _ := pure false
+  sigVerify _ _ _ := true
+  serverEE := ()
+  serverCert := ()
+  wire :=
+    { encodeCH := fun ch => [zmod6Byte ch.tradShare]
+      encodeSH := fun sh => [zmod6Byte sh.tradShare]
+      encodeAux := fun _ => []
+      encodeSig := fun s => [if s then 1 else 0]
+      encodeTag := fun k => [if k then 1 else 0]
+      encodeCH_injective := fun ⟨_, _, g₁⟩ ⟨_, _, g₂⟩ h =>
+        congrArg (HybridClientHello.mk () ()) (zmod6Byte_injective (List.cons.inj h).1)
+      encodeSH_injective := fun ⟨_, _, g₁⟩ ⟨_, _, g₂⟩ h =>
+        congrArg (HybridServerHello.mk () ()) (zmod6Byte_injective (List.cons.inj h).1)
+      encodeAux_injective := fun _ _ _ => rfl
+      encodeSig_injective := boolByte_injective
+      encodeTag_injective := boolByte_injective
+      encodeCH_lt := fun _ => by simp
+      encodeSH_lt := fun _ => by simp
+      encodeAux_lt := fun _ => by simp
+      encodeSig_lt := fun _ => by simp
+      encodeTag_lt := fun _ => by simp }
+
+/-- Boundary witness for RFC 7748 §6.1 all-zero shared-secret rejection on a composite-order
+group `ZMod 6`: even when the peer share (`3 ≠ 0`) and local ephemeral share (`2 • 1 = 2 ≠ 0`)
+are both nonzero, the low-order shared secret `2 • 3 = 0` causes both `serverRespond` and
+`clientFinish` to reject with `none`. -/
+theorem tls13Hybrid_zmod6_lowOrder_dhZero_rejected :
+    let ch : HybridClientHello Unit (ZMod 6) Unit := ⟨(), (), 3⟩
+    let fl : HybridServerFlight Unit (ZMod 6) Unit Unit Bool Bool :=
+      ⟨⟨(), (), 3⟩, (), (), false, false⟩
+    ch.tradShare ≠ 0 ∧ (2 : ZMod 6) • compositeZMod6HybridScheme.g ≠ 0 ∧
+    (2 : ZMod 6) • ch.tradShare = 0 ∧
+    compositeZMod6HybridScheme.serverRespond () () (2 : ZMod 6) ch = pure none ∧
+    compositeZMod6HybridScheme.clientFinish () () (2 : ZMod 6) ch fl = none :=
+  ⟨by decide, by simp only [compositeZMod6HybridScheme, smul_eq_mul]; decide, by decide,
+    compositeZMod6HybridScheme.serverRespond_eq_none_of_dh_zero () () (2 : ZMod 6) _ (by decide),
+    compositeZMod6HybridScheme.clientFinish_eq_none_of_dh_zero () () (2 : ZMod 6) _ _ (by decide)⟩
+
+/-- Boundary witness showing `S.g ≠ 0` is necessary for honest agreement: with generator `g = 0`,
+`honestRunDisagreeExperiment` fails with exact probability `1`. -/
+theorem tls13Hybrid_zeroGenerator_honestDisagree_prob_one :
+    Experiment.succProbability
+      ({ hybridZMod7Scheme with g := 0 } : TLS13HybridScheme Bool Bool Bool Bool (ZMod 7) 7 Bool
+        Unit Bool Bool Unit Unit Bool).honestRunDisagreeExperiment = 1 :=
+  TLS13HybridScheme.honestRunDisagreeExperiment_of_g_zero _ rfl
+
+private def stripTradShareMitm :
+    TLS13HybridScheme.HybridFSAdversary Bool Bool (ZMod 7) Bool Bool Bool Bool Unit Unit Unit
+      Unit where
+  phase1 _ ch := pure ({ ch with tradShare := 0 }, ())
+  phase2 _ flOpt := pure (flOpt.getD ⟨⟨false, false, 0⟩, false, false, false, false⟩, ())
+  phase3 _ _ out := pure (decide (out.map Prod.fst = some false))
+
+/-- Active MITM downgrade-resistance witness on `brokenAuthHybridScheme`: `stripTradShareMitm`
+strips `ch'.tradShare := 0`, forwards any server flight on `some fl` and injects a zero-share
+flight only when `serverRespond` aborts (`none`), and checks `out.map Prod.fst = some false`
+(matching `checkFirstKeyFalseAdv`). Both guards are active: `serverRespond` aborts (`none`) and
+`clientFinish` rejects (`none`), yielding exact transcript-binding attack probability `0` and
+exact forward-secrecy advantage `0` (whereas dropping either guard would raise transcript-binding
+probability to `1` and forward-secrecy advantage to `1 / 2`). -/
+theorem tls13Hybrid_activeZeroShareMitm_blocked :
+    Experiment.succProbability
+      (brokenAuthHybridScheme.tls13HybridTranscriptBindingExperiment
+        stripTradShareMitm.toHybridMitm) = 0 ∧
+    Experiment.advantage
+      (brokenAuthHybridScheme.tls13HybridFSExperiment stripTradShareMitm false)
+      (brokenAuthHybridScheme.tls13HybridFSExperiment stripTradShareMitm true) = 0 := by
+  have hBind : ProbComp.eval
+      (brokenAuthHybridScheme.tls13HybridTranscriptBindingExperiment
+        stripTradShareMitm.toHybridMitm) = PMF.pure false := by
+    simp only [TLS13HybridScheme.tls13HybridTranscriptBindingExperiment,
+      TLS13HybridScheme.serverRespond, TLS13HybridScheme.clientFinish,
+      TLS13HybridScheme.clientInit, brokenAuthHybridScheme, boolPQKEM, stripTradShareMitm,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, true_or, ↓reduceIte,
+      Option.map_none, Option.getD_none, PMF.bind_const]
+  have hFS (ideal : Bool) : ProbComp.eval
+      (brokenAuthHybridScheme.tls13HybridFSExperiment stripTradShareMitm ideal) =
+      PMF.pure false := by
+    simp only [TLS13HybridScheme.tls13HybridFSExperiment, TLS13HybridScheme.serverRespond,
+      TLS13HybridScheme.clientFinish, TLS13HybridScheme.clientInit, brokenAuthHybridScheme,
+      boolPQKEM, stripTradShareMitm, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+      true_or, ↓reduceIte, Option.map_none, Option.getD_none, reduceCtorEq, decide_false,
+      PMF.bind_const]
+  exact ⟨by simp [Experiment.succProbability, hBind, Game.succProbability],
+    by rw [Experiment.advantage, hFS false, hFS true, Game.advantage_self]⟩
 
 private def brokenConstExpand (_ _ : List Bool) : List Bool := [false]
 
@@ -3042,7 +3259,8 @@ private def hybridSchnorrAdv (p : SchnorrParam) :
       (schnorrGroups.Carrier p.groupParameters) (BitString p.secParam) Unit Bool
       (BitString p.secParam) Unit Unit Unit Unit where
   phase1 _ ch := pure (ch, ())
-  phase2 _ fl := pure (fl, ())
+  phase2 _ flOpt :=
+    pure (flOpt.getD ⟨⟨0, 0, schnorrGroups.generator p.groupParameters⟩, (), (), false, 0⟩, ())
   phase3 _ _ out := pure (match out with | some (kc, _) => decide (kc = 0) | none => false)
 
 private theorem hybridSchnorrAdv_isPPT :
@@ -3054,12 +3272,52 @@ private theorem hybridSchnorrAdv_isPPT :
         (hybridSchnorrAdv x.param).phase2 x.val.1 x.val.2) ∧
     IsPPTOn hybridSchnorrCtx.encFSPhase3In encBool
       (fun x => (hybridSchnorrAdv x.param).phase3 x.val.1 x.val.2.1 x.val.2.2) := by
+  have hP2 : IsPPTOn hybridSchnorrCtx.encPhase2In encBits
+      (fun x => hybridSchnorrCtx.encPhase2Out x.param <$>
+        (hybridSchnorrAdv x.param).phase2 x.val.1 x.val.2) := by
+    have hp := encParamInput_param_polyTime schnorrGroups _
+      (fun p => encProd encUnit (encOption (hybridSchnorrCtx.encFl p))) .id'
+    have hopt := encProd_snd (encParamInput_val_polyTime schnorrGroups _
+      (fun p => encProd encUnit (encOption (hybridSchnorrCtx.encFl p))) .id')
+    have hz := encBitString_zero (computable_schnorrParam_sec.comp hp)
+    have hg := schnorrGroups.computableInPolyTime_encode_generator
+      ((encHandshakeParam_groupParameters_polyTime schnorrGroups .id').comp hp)
+    have hsh : ComputableInPolyTime (fun x => hybridSchnorrCtx.encSH x.param
+        ⟨0, 0, schnorrGroups.generator x.param.groupParameters⟩)
+        hybridSchnorrCtx.encPhase2In encBits :=
+      (encProd_mk hz (encProd_mk hz hg)).of_enc_eq fun _ => rfl
+    have hdef : ComputableInPolyTime (fun x => hybridSchnorrCtx.encFl x.param
+        ⟨⟨0, 0, schnorrGroups.generator x.param.groupParameters⟩, (), (), false, 0⟩)
+        hybridSchnorrCtx.encPhase2In encBits :=
+      (encProd_mk hsh (encProd_mk (.const (encUnit ()))
+        (encProd_mk (.const (encUnit ()))
+          (encProd_mk (.const (encBool false)) hz)))).of_enc_eq fun _ => rfl
+    have hEmpty :=
+      (ListEncoding.isEmpty (enc₁ := encBool) (enc := encBits)).computableInPolyTime.comp hopt
+    have hTail : ComputableInPolyTime
+        (fun x => (encOption (hybridSchnorrCtx.encFl x.param) x.val.2).tail)
+        hybridSchnorrCtx.encPhase2In encBits :=
+      (ListEncoding.tail (enc₁ := encBool) (enc := encBits)).computableInPolyTime.comp hopt
+    have hNone := (hdef.prod
+      (ComputableInPolyTime.const (encOut := encBits) (encUnit ()))).encoding_comp.isPPTOn
+    have hSome := (hTail.prod
+      (ComputableInPolyTime.const (encOut := encBits) (encUnit ()))).encoding_comp.isPPTOn
+    exact (IsPPTOn.cond hEmpty hNone hSome).congr fun ⟨p, ⟨_, o⟩⟩ => by
+      cases o with
+      | none =>
+        simp only [Function.comp_apply, Turing.MultiTapeTM.encOption_none, List.isEmpty_nil,
+          ↓reduceIte, ProbComp.eval_pure, ProbComp.eval_map, PMF.pure_map, hybridSchnorrAdv,
+          Option.getD_none]
+        rfl
+      | some fl =>
+        simp only [Function.comp_apply, Turing.MultiTapeTM.encOption_some, List.isEmpty_cons,
+          Bool.false_eq_true, ↓reduceIte, List.tail_cons, ProbComp.eval_pure, ProbComp.eval_map,
+          PMF.pure_map, hybridSchnorrAdv, Option.getD_some]
+        rfl
   refine ⟨((of_schnorrParamInput fun _ hv =>
       encProd_mk (encProd_snd hv) (.const (encUnit ()))).isPPTOn).congr
       fun ⟨_, _, _⟩ => by simp only [hybridSchnorrAdv, map_pure]; rfl,
-    ((of_schnorrParamInput fun _ hv =>
-      encProd_mk (encProd_snd hv) (.const (encUnit ()))).isPPTOn).congr
-      fun ⟨_, _, _⟩ => by simp only [hybridSchnorrAdv, map_pure]; rfl,
+    hP2,
     isPPTOn_schnorrTLSPhase3.congr fun ⟨_, _, _, o⟩ => by
       dsimp only [hybridSchnorrAdv]; cases o <;> simp only⟩
 
@@ -3087,29 +3345,29 @@ theorem schnorrGroups_hybrid_ppt_nonvacuity :
             ((hybridSchnorrScheme ⟨n, d⟩).hybridFSCont (hybridSchnorrAdv ⟨n, d⟩)) X Y Z) n))) ∧
     IsPPTOn hybridSchnorrCtx.encPQChalIn encBool
       (fun x => (hybridSchnorrScheme x.param).hybridToPQKEM
-        (schnorrGroups.familySampleExp x.param.secParam x.param.groupParameters)
+        (schnorrGroups.familySampleNonzeroExp x.param.secParam x.param.groupParameters)
         (hybridSchnorrAdv x.param).toHybridMitm
         ((hybridSchnorrScheme x.param).hybridFSIdealCont (hybridSchnorrAdv x.param)) x.val) ∧
     IsPPTOn hybridSchnorrCtx.encKeyIn encBool
       (fun x => (hybridSchnorrScheme x.param).hybridFSToMsExtractKDF
-        (schnorrGroups.familySampleExp x.param.secParam x.param.groupParameters)
+        (schnorrGroups.familySampleNonzeroExp x.param.secParam x.param.groupParameters)
         (hybridSchnorrAdv x.param) x.val) ∧
     IsPPTOn (encHandshakeParam schnorrGroups) (encProd encByteList encByteList)
       (fun q => (hybridSchnorrScheme q).hybridToCVCRHF
-        (schnorrGroups.familySampleExp q.secParam q.groupParameters)
+        (schnorrGroups.familySampleNonzeroExp q.secParam q.groupParameters)
         (hybridSchnorrAdv q).toHybridMitm) ∧
     IsPPTOn (encHandshakeParam schnorrGroups) (encProd encByteList encByteList)
       (fun q => (hybridSchnorrScheme q).hybridToBindCRHF
-        (schnorrGroups.familySampleExp q.secParam q.groupParameters)
+        (schnorrGroups.familySampleNonzeroExp q.secParam q.groupParameters)
         (hybridSchnorrAdv q).toHybridMitm) ∧
     IsPPTOn hybridSchnorrCtx.encKeyIn encBool
       (fun x => (hybridSchnorrScheme x.param).hybridBindToFkKDF
-        (schnorrGroups.familySampleExp x.param.secParam x.param.groupParameters)
+        (schnorrGroups.familySampleNonzeroExp x.param.secParam x.param.groupParameters)
         (hybridSchnorrAdv x.param).toHybridMitm x.val) ∧
     IsPPTOn (encHandshakeParam schnorrGroups) encBits
       (fun q => encProd (hybridSchnorrCtx.encD q) (hybridSchnorrCtx.encMS q) <$>
         (hybridSchnorrScheme q).hybridBindToMACChoose
-          (schnorrGroups.familySampleExp q.secParam q.groupParameters)
+          (schnorrGroups.familySampleNonzeroExp q.secParam q.groupParameters)
           (hybridSchnorrAdv q).toHybridMitm) ∧
     IsPPTOn hybridSchnorrCtx.encMACGuessIn encBits
       (fun x => encProd (hybridSchnorrCtx.encD x.param) (hybridSchnorrCtx.encK x.param) <$>
@@ -3146,40 +3404,41 @@ theorem schnorrGroups_hybrid_oracle_nonvacuity (p : SchnorrParam) :
     IsOraclePPTOn (encHandshakeParam schnorrGroups) encBool (fun q =>
       (cG q).toWord (fun _ => q.secParam) (fun _ => decK q)
         ((hybridSchnorrScheme q).hybridToDualPRFLeft
-          (schnorrGroups.familySampleExp q.secParam q.groupParameters)
+          (schnorrGroups.familySampleNonzeroExp q.secParam q.groupParameters)
           (hybridSchnorrAdv q).toHybridMitm
           ((hybridSchnorrScheme q).hybridFSCont (hybridSchnorrAdv q)))) ∧
     IsOraclePPTOn (encHandshakeParam schnorrGroups) encBool (fun q =>
       (cK q).toWord (fun _ => q.secParam) (fun _ => decK q)
         ((hybridSchnorrScheme q).hybridToDualPRFRight
-          (schnorrGroups.familySampleExp q.secParam q.groupParameters)
+          (schnorrGroups.familySampleNonzeroExp q.secParam q.groupParameters)
           (hybridSchnorrAdv q).toHybridMitm
           ((hybridSchnorrScheme q).hybridFSCont (hybridSchnorrAdv q)))) ∧
     IsOraclePPTOn (encHandshakeParam schnorrGroups) encBool (fun q =>
       (cE q).toWord (fun _ => q.secParam) (fun _ => decK q)
         ((hybridSchnorrScheme q).hybridToHsExpandPRF
-          (schnorrGroups.familySampleExp q.secParam q.groupParameters)
+          (schnorrGroups.familySampleNonzeroExp q.secParam q.groupParameters)
           (hybridSchnorrAdv q).toHybridMitm
           ((hybridSchnorrScheme q).hybridFSCont (hybridSchnorrAdv q)))) ∧
     IsOraclePPTOn (encHandshakeParam schnorrGroups) encBool (fun q =>
       (cE q).toWord (fun _ => q.secParam) (fun _ => decK q)
         ((hybridSchnorrScheme q).hybridFSToApExpandPRF
-          (schnorrGroups.familySampleExp q.secParam q.groupParameters) (hybridSchnorrAdv q))) ∧
+          (schnorrGroups.familySampleNonzeroExp q.secParam q.groupParameters)
+          (hybridSchnorrAdv q))) ∧
     IsOraclePPTOn hybridSchnorrCtx.encPKIn encBits (fun x =>
       encProd encByteList (hybridSchnorrCtx.encSig x.param) <$>
         (cS x.param).toWord (fun _ => 1) (fun _ w => w.headD false)
           ((hybridSchnorrScheme x.param).hybridToSigForger
-            (schnorrGroups.familySampleExp x.param.secParam x.param.groupParameters)
+            (schnorrGroups.familySampleNonzeroExp x.param.secParam x.param.groupParameters)
             (hybridSchnorrAdv x.param).toHybridMitm x.val)) ∧
     (∀ oracle : schnorrGroups.Carrier p.groupParameters → ProbComp (BitString p.secParam),
       ProbComp.eval (((cG p).toWord (fun _ => p.secParam) (fun _ => decK p)
         ((hybridSchnorrScheme p).hybridToDualPRFLeft
-          (schnorrGroups.familySampleExp p.secParam p.groupParameters)
+          (schnorrGroups.familySampleNonzeroExp p.secParam p.groupParameters)
           (hybridSchnorrAdv p).toHybridMitm
           ((hybridSchnorrScheme p).hybridFSCont (hybridSchnorrAdv p)))).run
         ((cG p).functionOracle oracle)) =
       ProbComp.eval (((hybridSchnorrScheme p).hybridToDualPRFLeft
-        (schnorrGroups.familySampleExp p.secParam p.groupParameters)
+        (schnorrGroups.familySampleNonzeroExp p.secParam p.groupParameters)
         (hybridSchnorrAdv p).toHybridMitm
         ((hybridSchnorrScheme p).hybridFSCont (hybridSchnorrAdv p))).run oracle)) := by
   intro cG cK cE cS decK

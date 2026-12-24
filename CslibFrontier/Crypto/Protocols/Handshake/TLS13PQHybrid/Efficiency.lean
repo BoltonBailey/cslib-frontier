@@ -14,11 +14,13 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Op
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 public import CslibFrontier.Crypto.Protocols.Handshake.HandshakeEfficiency
 public import CslibFrontier.Crypto.Protocols.Handshake.TLS13PQHybrid.HybridKEX
 public import CslibFrontier.Crypto.Protocols.Handshake.TLS13PQHybrid.Selfie
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 import CslibFrontier.Computability.Probabilistic.PPT.Dependent
+import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -33,8 +35,9 @@ Each certificate constructs one uniform strict-(oracle-)PPT Turing machine readi
 security parameter `1^n` and public parameters (`encSelfieParam`, `encHandshakeParam F`,
 `encParamInput`, or `PrimeOrderGroupFamily.encDDHInput`) rather than fixing finite instances
 outside the machine clock. For active 1-RTT PQ/T hybrid reductions over a `PrimeOrderGroupFamily`,
-exponents are drawn via `PrimeOrderGroupFamily.familySampleExp` (within statistical distance
-`1 / 2 ^ n` of exact uniform on `ZMod (F.order d)`), and `isPPT_hybridToDDH` directly discharges
+exponents are drawn via `PrimeOrderGroupFamily.familySampleNonzeroExp` (casting
+`PrimeOrderGroupFamily.sampleNonzeroExp`, within statistical distance `1 / 2 ^ n` of uniform units
+`(ZMod (F.order d))ˣ`), and `isPPT_hybridToDDH` directly discharges
 `PrimeOrderGroupFamily.DDHDistinguisher.IsPPT`.
 
 ## Main definitions
@@ -67,6 +70,7 @@ public section
 namespace Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.Handshake Cslib.Probability Turing.MultiTapeTM
+open scoped NNReal
 open Turing.MultiTapeTM.ComputableInPolyTime (encProd_mk encProd_fst encProd_snd
   encSilentOption_none encSilentOption_some decide_eq_of_enc decide_ne_of_enc)
 
@@ -624,7 +628,8 @@ end SelfieCerts
 
 /-- Uniform `(1^n, d)`-indexed encoding and primitive-PPT context for a family of
 `TLS13HybridScheme` instances over a `PrimeOrderGroupFamily`. Exponents are drawn via
-`PrimeOrderGroupFamily.familySampleExp`, and byte lists use `Turing.MultiTapeTM.encByteList`. -/
+`PrimeOrderGroupFamily.familySampleNonzeroExp`, and byte lists use
+`Turing.MultiTapeTM.encByteList`. -/
 structure TLS13HybridEncCtx (F : PrimeOrderGroupFamily)
     {PQPK PQSK PQCT PQSS R Aux K D PK SK Sig : HandshakeParam F → Type}
     [∀ p, Fintype (R p)] [∀ p, Nonempty (R p)] [∀ p, Fintype (K p)] [∀ p, Nonempty (K p)]
@@ -887,12 +892,12 @@ abbrev TLS13HybridEncCtx.encPhase1In :=
 /-- MITM phase-1 output `(ch', st₁)` encoding at `p`. -/
 abbrev TLS13HybridEncCtx.encPhase1Out (p : HandshakeParam F) :=
   encProd (ctx.encCH p) (ctx.encSt₁ p)
-/-- Parameter-indexed MITM phase-2 input `(1^n, d, (st₁, fl))`. -/
+/-- Parameter-indexed MITM phase-2 input `(1^n, d, (st₁, flOpt))`. -/
 abbrev TLS13HybridEncCtx.encPhase2In :=
   encParamInput F
-    (fun p => St₁ p ×
-      HybridServerFlight (PQCT p) (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p) (K p))
-    (fun p => encProd (ctx.encSt₁ p) (ctx.encFl p))
+    (fun p => St₁ p × Option
+      (HybridServerFlight (PQCT p) (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p) (K p)))
+    (fun p => encProd (ctx.encSt₁ p) (encOption (ctx.encFl p)))
 /-- MITM phase-2 output `(fl', st₂)` encoding at `p`. -/
 abbrev TLS13HybridEncCtx.encPhase2Out (p : HandshakeParam F) :=
   encProd (ctx.encFl p) (ctx.encSt₂ p)
@@ -993,6 +998,35 @@ private theorem hpProdSmul {α : Type} {enc : α ↪ List Bool}
     ((encHandshakeParam_groupParameters_polyTime F .id').comp hp) hx (hpGenSmul ctx hp
       hy)).of_enc_eq fun a => by rw [smul_smul]; rfl
 
+private theorem hServerDHBad [∀ d, DecidableEq (F.Carrier d)]
+    {α : Type} {enc : α ↪ List Bool} {p : α → HandshakeParam F}
+    {y : ∀ a, ZMod (F.order (p a).groupParameters)}
+    {ch' : ∀ a, HybridClientHello (PQPK (p a)) (F.Carrier (p a).groupParameters) (R (p a))}
+    (hp : ComputableInPolyTime p enc (encHandshakeParam F))
+    (hy : ComputableInPolyTime (fun a => hExp (p a) (y a)) enc encBits)
+    (hch' : ComputableInPolyTime (fun a => ctx.encCH (p a) (ch' a)) enc encBits) :
+    ComputableInPolyTime (fun a =>
+      decide ((ch' a).tradShare = 0 ∨ y a • (S (p a)).g = 0 ∨ y a • (ch' a).tradShare = 0))
+      enc encBool := by
+  have hzero : ComputableInPolyTime
+      (fun a => ctx.encG (p a) (0 : F.Carrier (p a).groupParameters)) enc encBits :=
+    PrimeOrderGroupFamily.computableInPolyTime_encode_zero
+      ((encHandshakeParam_groupParameters_polyTime F .id').comp hp)
+  have htr : ComputableInPolyTime (fun a => ctx.encG (p a) (ch' a).tradShare) enc encBits :=
+    encProd_snd (encProd_snd (hch'.of_enc_eq fun _ => rfl))
+  have hshTrad := hpGenSmul ctx hp hy
+  have hdh := PrimeOrderGroupFamily.computableInPolyTime_encodeEmbedding_smul
+    ((encHandshakeParam_groupParameters_polyTime F .id').comp hp) hy htr
+  have h1 := decide_eq_of_enc htr hzero
+  have h2 := decide_eq_of_enc hshTrad hzero
+  have h3 := decide_eq_of_enc hdh hzero
+  exact ((by realize_ppt : ComputableInPolyTime
+    (fun a => decide ((ch' a).tradShare = 0) ||
+      (decide (y a • (S (p a)).g = 0) || decide (y a • (ch' a).tradShare = 0)))
+    enc encBool).of_enc_eq fun _ =>
+    congrArg encBool (Bool.eq_iff_iff.mpr (by
+      simp only [Bool.or_eq_true, decide_eq_true_eq])))
+
 private theorem hCHMk {α : Type} {enc : α ↪ List Bool} {p : α → HandshakeParam F}
     {rC : ∀ a, R (p a)} {pqPK : ∀ a, PQPK (p a)} {X : ∀ a, F.Carrier (p a).groupParameters}
     (hrC : ComputableInPolyTime (fun a => ctx.encR (p a) (rC a)) enc encBits)
@@ -1078,13 +1112,35 @@ private theorem hMSMk {α : Type} {enc : α ↪ List Bool} {p : α → Handshake
     ComputableInPolyTime (fun a => ctx.encMS (p a) ⟨ch a, sh a, sig a, st₁ a⟩) enc encBits :=
   (encProd_mk hch (encProd_mk hsh (encProd_mk hsig hst₁))).of_enc_eq fun _ => rfl
 
+private noncomputable def hybridNonceDraws (p : HandshakeParam F) :
+    ProbComp (ZMod (F.order p.groupParameters) × ZMod (F.order p.groupParameters) ×
+      R p × R p) := do
+  let x ← F.familySampleNonzeroExp p.secParam p.groupParameters
+  let y ← F.familySampleNonzeroExp p.secParam p.groupParameters
+  let rC ← $ᵗ R p
+  let rS ← $ᵗ R p
+  return (x, y, rC, rS)
+
+private theorem isPPTOn_hybridNonceDraws :
+    IsPPTOn (encHandshakeParam F) encBits (fun p =>
+      encProd (hExp p) (encProd (hExp p) (encProd (ctx.encR p) (ctx.encR p))) <$>
+        hybridNonceDraws (F := F) (R := R) p) := by
+  have hs := F.isPPTOn_familySampleNonzeroExp
+    (encHandshakeParam_secParam_polyTime F ComputableInPolyTime.id')
+    (encHandshakeParam_groupParameters_polyTime F ComputableInPolyTime.id')
+  refine ((hs.prod_indep (hs.prod_indep (ctx.hUnifR.prod_indep ctx.hUnifR))).map
+    ComputableInPolyTime.id'.encoding_comp).congr fun _ => ?_
+  simp only [hybridNonceDraws, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.bind_map, Function.comp_def, PMF.map_bind, PMF.bind_bind, PMF.pure_bind, PMF.pure_map]
+  rfl
+
 private noncomputable def hybridBaseDraws (p : HandshakeParam F) :
     ProbComp (HybridBaseDraws (PQPK p) (PQSK p) (F.order p.groupParameters)
       (R p) (PK p) (SK p)) := do
   let (pk, sk) ← (S p).sigKeyGen
   let pqKeys ← (S p).pqKEM.keyGen
-  let x ← F.familySampleExp p.secParam p.groupParameters
-  let y ← F.familySampleExp p.secParam p.groupParameters
+  let x ← F.familySampleNonzeroExp p.secParam p.groupParameters
+  let y ← F.familySampleNonzeroExp p.secParam p.groupParameters
   let rC ← $ᵗ R p
   let rS ← $ᵗ R p
   return ⟨pk, sk, pqKeys.1, pqKeys.2, x, y, rC, rS⟩
@@ -1095,8 +1151,8 @@ private noncomputable def hybridFullDraws (p : HandshakeParam F) :
   let (pk, sk) ← (S p).sigKeyGen
   let pqKeys ← (S p).pqKEM.keyGen
   let enc ← (S p).pqKEM.encaps pqKeys.1
-  let x ← F.familySampleExp p.secParam p.groupParameters
-  let y ← F.familySampleExp p.secParam p.groupParameters
+  let x ← F.familySampleNonzeroExp p.secParam p.groupParameters
+  let y ← F.familySampleNonzeroExp p.secParam p.groupParameters
   let rC ← $ᵗ R p
   let rS ← $ᵗ R p
   return ⟨pk, sk, pqKeys.1, pqKeys.2, enc.1, enc.2, x, y, rC, rS⟩
@@ -1107,19 +1163,16 @@ private theorem isPPTOn_hybridBaseDraws :
   have hProg : IsPPTOn (encHandshakeParam F) encBits (fun p => do
       let (pk, sk) ← (S p).sigKeyGen
       let pqKeys ← (S p).pqKEM.keyGen
-      let (x, y, rC, rS) ← tls13NonceDraws F R p
-      return encHBaseDraws ctx p ⟨pk, sk, pqKeys.1, pqKeys.2, x, y, rC, rS⟩) := by
-    refine IsPPTOn.dbind_param ComputableInPolyTime.id' ctx.hSigKeyGen fun s1 hkeys => ?_
-    refine IsPPTOn.dbind_param s1 ctx.hPQKeyGen fun s2 hpq => ?_
-    refine IsPPTOn.dbind_param (s1.comp s2)
-      (isPPTOn_tls13NonceDraws F ctx.encR ctx.hUnifR) fun s3 hnr => ?_
-    have hk' := hkeys.comp (s2.comp s3)
-    have hpq' := hpq.comp s3
-    exact ((encProd_mk (encProd_fst hk') (encProd_mk (encProd_snd hk')
-      (encProd_mk (encProd_fst hpq') (encProd_mk (encProd_snd hpq') hnr)))).of_enc_eq
-      fun _ => rfl).isPPTOn
+      let (x, y, rC, rS) ← hybridNonceDraws (F := F) (R := R) p
+      return encHBaseDraws ctx p ⟨pk, sk, pqKeys.1, pqKeys.2, x, y, rC, rS⟩) :=
+    IsPPTOn.dbind_param ComputableInPolyTime.id' ctx.hSigKeyGen fun s1 hkeys =>
+    IsPPTOn.dbind_param s1 ctx.hPQKeyGen fun s2 hpq =>
+    IsPPTOn.dbind_param (s1.comp s2) (isPPTOn_hybridNonceDraws ctx) fun s3 hnr =>
+      ((encProd_mk (encProd_fst (hkeys.comp (s2.comp s3))) (encProd_mk
+        (encProd_snd (hkeys.comp (s2.comp s3))) (encProd_mk (encProd_fst (hpq.comp s3))
+        (encProd_mk (encProd_snd (hpq.comp s3)) hnr)))).of_enc_eq fun _ => rfl).isPPTOn
   refine hProg.congr fun _ => ?_
-  simp only [hybridBaseDraws, tls13NonceDraws, ProbComp.eval_map, ProbComp.eval_bind,
+  simp only [hybridBaseDraws, hybridNonceDraws, ProbComp.eval_map, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind, PMF.pure_map]
 
 private theorem isPPTOn_hybridFullDraws :
@@ -1129,7 +1182,7 @@ private theorem isPPTOn_hybridFullDraws :
       let (pk, sk) ← (S p).sigKeyGen
       let pqKeys ← (S p).pqKEM.keyGen
       let enc ← (S p).pqKEM.encaps pqKeys.1
-      let (x, y, rC, rS) ← tls13NonceDraws F R p
+      let (x, y, rC, rS) ← hybridNonceDraws (F := F) (R := R) p
       return encHFullDraws ctx p ⟨pk, sk, pqKeys.1, pqKeys.2, enc.1, enc.2, x, y, rC, rS⟩) := by
     refine IsPPTOn.dbind_param ComputableInPolyTime.id' ctx.hSigKeyGen fun s1 hkeys => ?_
     refine IsPPTOn.dbind_param s1 ctx.hPQKeyGen fun s2 hpq => ?_
@@ -1137,7 +1190,7 @@ private theorem isPPTOn_hybridFullDraws :
       (encProd_fst hpq)))
       fun s3 henc => ?_
     refine IsPPTOn.dbind_param ((s1.comp s2).comp s3)
-      (isPPTOn_tls13NonceDraws F ctx.encR ctx.hUnifR) fun s4 hnr => ?_
+      (isPPTOn_hybridNonceDraws ctx) fun s4 hnr => ?_
     have hk' := hkeys.comp (s2.comp (s3.comp s4))
     have hpq' := hpq.comp (s3.comp s4)
     have henc' := henc.comp s4
@@ -1146,7 +1199,7 @@ private theorem isPPTOn_hybridFullDraws :
         (encProd_mk (encProd_fst henc') (encProd_mk (encProd_snd henc') hnr)))))).of_enc_eq
       fun _ => rfl).isPPTOn
   refine hProg.congr fun _ => ?_
-  simp only [hybridFullDraws, tls13NonceDraws, ProbComp.eval_map, ProbComp.eval_bind,
+  simp only [hybridFullDraws, hybridNonceDraws, ProbComp.eval_map, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind, PMF.pure_map]
 
 private theorem hMatchFields {α : Type} {enc : α ↪ List Bool} {p : α → HandshakeParam F}
@@ -1549,7 +1602,7 @@ private theorem isPPTOn_hybridRunMatchedInput
   have hflS2 := hFlMk ctx (hsh1.comp s2) (ctx.hServerEE.comp hp2)
     (ctx.hServerCert.comp hp2) hsig2 hfin2
   refine IsPPTOn.dbind (hP2.preprocess (encParamInput_mk_polyTime F _ _ hp2
-    (encProd_mk ((encProd_snd hv1).comp s2) hflS2))) fun s3 hv3 => ?_
+    (encProd_mk ((encProd_snd hv1).comp s2) (encSilentOption_some hflS2)))) fun s3 hv3 => ?_
   obtain ⟨hpk3, hsk3, _, _, _, _, _, _, hfk3, hdhs3⟩ :=
     hStageFields ctx (ha0.comp (s1.comp (s2.comp s3)))
   have htFullS3 := hFullMk ctx (htFinS2.comp s3) (hfin2.comp s3)
@@ -1653,11 +1706,11 @@ theorem isPPTOn_hybridToPQKEM
       (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p) (K p) (SK p) (St₂ p) → Experiment)
     (hCont : IsPPTOn ctx.encMatchedIn encBool (fun x => cont x.param x.val)) :
     IsPPTOn ctx.encPQChalIn encBool (fun x =>
-      (S x.param).hybridToPQKEM (F.familySampleExp x.param.secParam x.param.groupParameters)
+      (S x.param).hybridToPQKEM (F.familySampleNonzeroExp x.param.secParam x.param.groupParameters)
         (M x.param) (cont x.param) x.val) := by
   have hProg : IsPPTOn ctx.encPQChalIn encBool (fun x => do
       let (pk, sk) ← (S x.param).sigKeyGen
-      let (xe, ye, rC, rS) ← tls13NonceDraws F R x.param
+      let (xe, ye, rC, rS) ← hybridNonceDraws (F := F) (R := R) x.param
       let X := xe • (S x.param).g
       let Y := ye • (S x.param).g
       let hs := (S x.param).extractHybrid (S x.param).derivedEarly
@@ -1670,7 +1723,7 @@ theorem isPPTOn_hybridToPQKEM
     refine IsPPTOn.dbind_param (encParamInput_param_polyTime F _ (ctx.encPQChal) .id')
       ctx.hSigKeyGen fun s1 hkeys => ?_
     refine IsPPTOn.dbind_param ((encParamInput_param_polyTime F _ (ctx.encPQChal) .id').comp s1)
-      (isPPTOn_tls13NonceDraws F ctx.encR ctx.hUnifR) fun s2 hnr => ?_
+      (isPPTOn_hybridNonceDraws ctx) fun s2 hnr => ?_
     have s12 := s1.comp s2
     have hp := (encParamInput_param_polyTime F _ (ctx.encPQChal) .id').comp s12
     have hch := ((encParamInput_val_polyTime F _ (ctx.encPQChal) .id').comp s12).of_enc_eq (g :=
@@ -1694,7 +1747,7 @@ theorem isPPTOn_hybridToPQKEM
       (hStageMk ctx (encProd_fst (hkeys.comp s2)) (encProd_snd (hkeys.comp s2))
         hrC hrS hpkC hctC hX hY hfk hdHS))
   refine hProg.congr fun _ => ?_
-  simp only [TLS13HybridScheme.hybridToPQKEM, tls13NonceDraws, ProbComp.eval_bind,
+  simp only [TLS13HybridScheme.hybridToPQKEM, hybridNonceDraws, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
 
 private theorem isOraclePPTOn_hybridDualPRF_aux
@@ -1777,7 +1830,7 @@ theorem isOraclePPTOn_hybridToDualPRFLeft
     IsOraclePPTOn (encHandshakeParam F) encBool (fun p =>
       (c p).toWord (fun _ => maxReply p) (fun _ => decK p)
         ((S p).hybridToDualPRFLeft
-          (F.familySampleExp p.secParam p.groupParameters) (M p) (cont p))) := by
+          (F.familySampleNonzeroExp p.secParam p.groupParameters) (M p) (cont p))) := by
   have hQVal : ComputableInPolyTime (fun x : ParamInput F (fun p =>
       HybridFullDraws (PQPK p) (PQSK p) (PQCT p) (PQSS p)
         (F.order p.groupParameters) (R p) (PK p) (SK p)) =>
@@ -1868,7 +1921,7 @@ theorem isOraclePPTOn_hybridToDualPRFRight
     IsOraclePPTOn (encHandshakeParam F) encBool (fun p =>
       (c p).toWord (fun _ => maxReply p) (fun _ => decK p)
         ((S p).hybridToDualPRFRight
-          (F.familySampleExp p.secParam p.groupParameters) (M p) (cont p))) := by
+          (F.familySampleNonzeroExp p.secParam p.groupParameters) (M p) (cont p))) := by
   have hQVal : ComputableInPolyTime (fun x : ParamInput F (fun p =>
       HybridFullDraws (PQPK p) (PQSK p) (PQCT p) (PQSS p)
         (F.order p.groupParameters) (R p) (PK p) (SK p)) => ctx.encPQSS x.param x.val.pqSS)
@@ -1908,7 +1961,7 @@ theorem isOraclePPTOn_hybridToHsExpandPRF
     IsOraclePPTOn (encHandshakeParam F) encBool (fun p =>
       (c p).toWord (fun _ => maxReply p) (fun _ => decK p)
         ((S p).hybridToHsExpandPRF
-          (F.familySampleExp p.secParam p.groupParameters) (M p) (cont p))) := by
+          (F.familySampleNonzeroExp p.secParam p.groupParameters) (M p) (cont p))) := by
   have hQ := IsOraclePPTOn.queryWord_family ParamInput.param ParamInput.val
     (encParamInput_param_polyTime F _ _ .id') c hEncQ decK hDecK maxReply hMaxReply
   have hProg : IsOraclePPTOn (encHandshakeParam F) encBool (fun p => do
@@ -1972,7 +2025,7 @@ theorem isPPTOn_hybridFSToMsExtractKDF
       (fun x => let (st₂, sk, out) := x.val; (A x.param).phase3 st₂ sk out)) :
     IsPPTOn ctx.encKeyIn encBool (fun x =>
       (S x.param).hybridFSToMsExtractKDF
-        (F.familySampleExp x.param.secParam x.param.groupParameters) (A x.param) x.val) := by
+        (F.familySampleNonzeroExp x.param.secParam x.param.groupParameters) (A x.param) x.val) := by
   have hCont : IsPPTOn
       (encParamInput F (fun p => K p × TLS13HybridScheme.HybridMatchedInput (PQPK p) (PQCT p)
         (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p) (K p) (SK p) (St₂ p))
@@ -2085,7 +2138,8 @@ theorem isOraclePPTOn_hybridFSToApExpandPRF
     (hMaxReply : ComputableInPolyTime maxReply (encHandshakeParam F) encUnary) :
     IsOraclePPTOn (encHandshakeParam F) encBool (fun p =>
       (c p).toWord (fun _ => maxReply p) (fun _ => decK p)
-        ((S p).hybridFSToApExpandPRF (F.familySampleExp p.secParam p.groupParameters) (A p))) := by
+        ((S p).hybridFSToApExpandPRF
+          (F.familySampleNonzeroExp p.secParam p.groupParameters) (A p))) := by
   have hTail := isOraclePPTOn_hybridFSToApTail ctx A hP3 opEncoding c hEncQ decK hDecK
     maxReply hMaxReply
   have hProg : IsOraclePPTOn (encHandshakeParam F) encBool (fun p => do
@@ -2129,7 +2183,7 @@ theorem isOraclePPTOn_hybridFSToApExpandPRF
 
 /-- **Uniform `(1^n, d)` strict oracle-PPT certificate for `hybridToSigForger`** via
 `Cslib.OracleCodec.toWord` with a unary-polynomial reply cap. -/
-theorem isOraclePPTOn_hybridToSigForger
+theorem isOraclePPTOn_hybridToSigForger [∀ d, DecidableEq (F.Carrier d)]
     (M : ∀ p, TLS13HybridScheme.HybridMitm (PQPK p) (PQCT p)
       (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p) (K p) (PK p) (St₁ p) (St₂ p))
     (hP1 : IsPPTOn ctx.encPhase1In encBits
@@ -2150,84 +2204,84 @@ theorem isOraclePPTOn_hybridToSigForger
       encProd encByteList (ctx.encSig x.param) <$>
         (c x.param).toWord (fun _ => maxReply x.param) (fun _ => decSig x.param)
           ((S x.param).hybridToSigForger
-            (F.familySampleExp x.param.secParam x.param.groupParameters) (M x.param) x.val)) := by
+            (F.familySampleNonzeroExp x.param.secParam x.param.groupParameters)
+            (M x.param) x.val)) := by
   have hQ := IsOraclePPTOn.queryWord_family ParamInput.param ParamInput.val
     (encParamInput_param_polyTime F _ _ .id') c hEncQ decSig hDecSig maxReply hMaxReply
-  have hProg : IsOraclePPTOn ctx.encPKIn encBits (fun x => do
-      let s := S x.param
-      let pqKeys ← ProbOracleComp.sample s.pqKEM.keyGen
-      let (xe, ye, rC, rS) ← ProbOracleComp.sample (tls13NonceDraws F R x.param)
-      let ch : HybridClientHello _ _ _ := ⟨rC, pqKeys.1, xe • s.g⟩
-      let (ch', st₁) ← ProbOracleComp.sample ((M x.param).phase1 x.val ch)
-      let enc ← ProbOracleComp.sample (s.pqKEM.encaps ch'.pqPK)
-      let sh : HybridServerHello _ _ _ := ⟨rS, enc.1, ye • s.g⟩
-      let tCV_S : HybridCVTranscript _ _ _ _ _ := ⟨ch', sh, s.serverEE, s.serverCert⟩
-      let sig ← (c x.param).queryWord (fun _ => maxReply x.param) (fun _ => decSig x.param)
-        (s.cvSignMsg tCV_S)
-      let hs := s.extractHybrid s.derivedEarly enc.2 (ye • ch'.tradShare)
-      let fin := s.mac (s.deriveFinishedKey (s.expand hs .sHsTraffic (s.hsHash ch' sh)))
-        (s.finHash ⟨tCV_S, sig⟩)
-      let (flightC, _) ← ProbOracleComp.sample ((M x.param).phase2 st₁
-        ⟨sh, s.serverEE, s.serverCert, sig, fin⟩)
-      return encProd encByteList (ctx.encSig x.param)
-        (s.cvSignMsg ⟨ch, flightC.sh, flightC.ee, flightC.cert⟩, flightC.certVerify)) := by
-    have hp0 := encParamInput_param_polyTime F _ ctx.encPK .id'
-    refine IsOraclePPTOn.dsample_param hp0 ctx.hPQKeyGen fun s1 hpq => ?_
-    refine IsOraclePPTOn.dsample_param (hp0.comp s1)
-      (isPPTOn_tls13NonceDraws F ctx.encR ctx.hUnifR) fun s2 hnr => ?_
-    have hp2 := hp0.comp (s1.comp s2)
-    have hy2 := encProd_fst (encProd_snd hnr)
-    have hrS2 := encProd_snd (encProd_snd (encProd_snd hnr))
-    have hch2 := hCHMk ctx (encProd_fst (encProd_snd (encProd_snd hnr)))
-      (encProd_fst (hpq.comp s2)) (hpGenSmul ctx hp2 (encProd_fst hnr))
-    refine IsOraclePPTOn.dsample (hP1.preprocess (encParamInput_mk_polyTime F _ _ hp2 (encProd_mk
-      ((encParamInput_val_polyTime F _ ctx.encPK .id').comp (s1.comp s2)) hch2))) fun s3 hv3 => ?_
-    have hp3 := hp2.comp s3
-    have hch'3 := encProd_fst hv3
-    refine IsOraclePPTOn.dsample (ctx.hPQEncaps.preprocess
-      (encParamInput_mk_polyTime F _ _ hp3 (hCHPQPK ctx hch'3))) fun s4 henc => ?_
-    have hp4 := hp3.comp s4
-    have hsh4 := hSHMk ctx (hrS2.comp (s3.comp s4)) (encProd_fst henc)
-      (hpGenSmul ctx hp4 (hy2.comp (s3.comp s4)))
-    have hcvS4 := hCVMk ctx (hch'3.comp s4) hsh4 (ctx.hServerEE.comp hp4) (ctx.hServerCert.comp hp4)
-    have hSigIn := encParamInput_mk_polyTime F (fun _ => List Byte) (fun _ => encByteList) hp4
-      (ctx.hCVSignMsg.comp (encParamInput_mk_polyTime F _ _ hp4 hcvS4)).encoding_comp
-    refine IsOraclePPTOn.dbind (hQ.preprocess hSigIn) fun s5 hsig => ?_
-    have hp5 := hp4.comp s5
-    have hfin := hServerFinTag ctx hp5 (hch'3.comp (s4.comp s5)) (hsh4.comp s5)
-      ((encProd_snd henc).comp s5) (hy2.comp (s3.comp (s4.comp s5))) (hcvS4.comp s5) hsig
-    have hflS := hFlMk ctx (hsh4.comp s5) (ctx.hServerEE.comp hp5)
-      (ctx.hServerCert.comp hp5) hsig hfin
-    refine IsOraclePPTOn.dsample (hP2.preprocess (encParamInput_mk_polyTime F _ _ hp5
-      (encProd_mk ((encProd_snd hv3).comp (s4.comp s5)) hflS))) fun s6 hv6 => ?_
-    obtain ⟨hshC, heeC, hcertC, hsigC, _⟩ := hFlFields ctx (encProd_fst hv6)
-    have hcvC := hCVMk ctx (hch2.comp (s3.comp (s4.comp (s5.comp s6)))) hshC heeC hcertC
+  have hs := F.isPPTOn_familySampleNonzeroExp
+    (encHandshakeParam_secParam_polyTime F ComputableInPolyTime.id')
+    (encHandshakeParam_groupParameters_polyTime F ComputableInPolyTime.id')
+  have hp0 := encParamInput_param_polyTime F _ ctx.encPK .id'
+  unfold TLS13HybridScheme.hybridToSigForger TLS13HybridScheme.clientInit
+  simp only [OracleCodec.toWord_bind, OracleCodec.toWord_sample, map_bind]
+  refine IsOraclePPTOn.dsample_param hp0 ctx.hPQKeyGen fun s1 hpq =>
+    IsOraclePPTOn.dsample_param (hp0.comp s1) hs fun s2 hx =>
+    IsOraclePPTOn.dsample_param (hp0.comp (s1.comp s2)) hs fun s3 hy =>
+    IsOraclePPTOn.dsample_param (hp0.comp (s1.comp (s2.comp s3))) ctx.hUnifR fun s4 hrC =>
+    IsOraclePPTOn.dsample_param (hp0.comp (s1.comp (s2.comp (s3.comp s4)))) ctx.hUnifR
+      fun s5 hrS => ?_
+  have s15 := s1.comp (s2.comp (s3.comp (s4.comp s5)))
+  have hp5 := hp0.comp s15
+  have hch5 := hCHMk ctx (hrC.comp s5) ((encProd_fst hpq).comp (s2.comp (s3.comp (s4.comp s5))))
+    (hpGenSmul ctx hp5 (hx.comp (s3.comp (s4.comp s5))))
+  refine IsOraclePPTOn.dsample (hP1.preprocess (encParamInput_mk_polyTime F _ _ hp5 (encProd_mk
+    ((encParamInput_val_polyTime F _ ctx.encPK .id').comp s15) hch5))) fun s6 hv6 => ?_
+  have hp6 := hp5.comp s6
+  have hch'6 := encProd_fst hv6
+  have hy6 := hy.comp (s4.comp (s5.comp s6))
+  simp only [apply_ite ((c _).toWord _ _), apply_ite (Functor.map _), pure_bind,
+    OracleCodec.toWord_bind, OracleCodec.toWord_sample, OracleCodec.toWord_query,
+    OracleCodec.toWord_pure, map_bind, map_pure]
+  refine IsOraclePPTOn.ite (hServerDHBad ctx hp6 hy6 hch'6) ?_ ?_
+  · refine IsOraclePPTOn.dsample (hP2.preprocess (encParamInput_mk_polyTime F _ _ hp6
+      (encProd_mk (encProd_snd hv6) encSilentOption_none))) fun s7 hv7 => ?_
+    obtain ⟨hshC, heeC, hcertC, hsigC, _⟩ := hFlFields ctx (encProd_fst hv7)
+    have hcvC := hCVMk ctx (hch5.comp (s6.comp s7)) hshC heeC hcertC
     exact (encProd_mk (ctx.hCVSignMsg.comp
-      (encParamInput_mk_polyTime F _ _ (hp5.comp s6) hcvC)).encoding_comp hsigC).isOraclePPTOn
-  refine hProg.congr fun _ _ _ _ => ?_
-  simp only [TLS13HybridScheme.hybridToSigForger, TLS13HybridScheme.clientInit,
-    tls13NonceDraws, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
-    OracleCodec.toWord_query, OracleCodec.toWord_pure, ProbOracleComp.sample_bind,
-    ProbOracleComp.sample_pure, map_bind, map_pure, bind_assoc, pure_bind]
+      (encParamInput_mk_polyTime F _ _ (hp6.comp s7) hcvC)).encoding_comp hsigC).isOraclePPTOn
+  · refine IsOraclePPTOn.dsample (ctx.hPQEncaps.preprocess
+      (encParamInput_mk_polyTime F _ _ hp6 (hCHPQPK ctx hch'6))) fun s7 henc => ?_
+    have hp7 := hp6.comp s7
+    have hsh7 := hSHMk ctx (hrS.comp (s6.comp s7)) (encProd_fst henc)
+      (hpGenSmul ctx hp7 (hy6.comp s7))
+    have hcvS7 := hCVMk ctx (hch'6.comp s7) hsh7 (ctx.hServerEE.comp hp7) (ctx.hServerCert.comp hp7)
+    refine IsOraclePPTOn.dbind (hQ.preprocess (encParamInput_mk_polyTime F (fun _ => List Byte)
+      (fun _ => encByteList) hp7 (ctx.hCVSignMsg.comp
+        (encParamInput_mk_polyTime F _ _ hp7 hcvS7)).encoding_comp)) fun s8 hsig => ?_
+    have hp8 := hp7.comp s8
+    have hfin := hServerFinTag ctx hp8 (hch'6.comp (s7.comp s8)) (hsh7.comp s8)
+      ((encProd_snd henc).comp s8) (hy6.comp (s7.comp s8)) (hcvS7.comp s8) hsig
+    have hflS := hFlMk ctx (hsh7.comp s8) (ctx.hServerEE.comp hp8)
+      (ctx.hServerCert.comp hp8) hsig hfin
+    refine IsOraclePPTOn.dsample (hP2.preprocess (encParamInput_mk_polyTime F _ _ hp8
+      (encProd_mk ((encProd_snd hv6).comp (s7.comp s8)) (encSilentOption_some hflS))))
+      fun s9 hv9 => ?_
+    obtain ⟨hshC, heeC, hcertC, hsigC, _⟩ := hFlFields ctx (encProd_fst hv9)
+    have hcvC := hCVMk ctx (hch5.comp (s6.comp (s7.comp (s8.comp s9)))) hshC heeC hcertC
+    exact (encProd_mk (ctx.hCVSignMsg.comp
+      (encParamInput_mk_polyTime F _ _ (hp8.comp s9) hcvC)).encoding_comp hsigC).isOraclePPTOn
 
-private noncomputable def hybridServerRespondPair (p : HandshakeParam F)
-    (sk : SK p) (rS : R p) (y : ZMod (F.order p.groupParameters))
+private noncomputable def hybridServerRespondPair [∀ d, DecidableEq (F.Carrier d)]
+    (p : HandshakeParam F) (sk : SK p) (rS : R p) (y : ZMod (F.order p.groupParameters))
     (ch' : HybridClientHello (PQPK p) (F.Carrier p.groupParameters) (R p)) :
-    ProbComp (HybridServerFlight (PQCT p) (F.Carrier p.groupParameters)
+    ProbComp (Option (HybridServerFlight (PQCT p) (F.Carrier p.groupParameters)
         (R p) (Aux p) (Sig p) (K p) ×
       HybridFullTranscript (PQPK p) (PQCT p) (F.Carrier p.groupParameters)
-        (R p) (Aux p) (Sig p) (K p)) := do
-  let enc ← (S p).pqKEM.encaps ch'.pqPK
-  let sh : HybridServerHello _ _ _ := ⟨rS, enc.1, y • (S p).g⟩
-  let tCV : HybridCVTranscript _ _ _ _ _ := ⟨ch', sh, (S p).serverEE, (S p).serverCert⟩
-  let sig ← (S p).sigSign sk ((S p).cvSignMsg tCV)
-  let tFin : HybridFinTranscript _ _ _ _ _ _ := ⟨tCV, sig⟩
-  let hs := (S p).extractHybrid (S p).derivedEarly enc.2 (y • ch'.tradShare)
-  let fin := (S p).mac ((S p).deriveFinishedKey
-    ((S p).expand hs .sHsTraffic ((S p).hsHash ch' sh))) ((S p).finHash tFin)
-  return (⟨sh, (S p).serverEE, (S p).serverCert, sig, fin⟩, ⟨tFin, fin⟩)
+        (R p) (Aux p) (Sig p) (K p))) :=
+  if ch'.tradShare = 0 ∨ y • (S p).g = 0 ∨ y • ch'.tradShare = 0 then
+    pure none
+  else do
+    let enc ← (S p).pqKEM.encaps ch'.pqPK
+    let sh : HybridServerHello _ _ _ := ⟨rS, enc.1, y • (S p).g⟩
+    let tCV : HybridCVTranscript _ _ _ _ _ := ⟨ch', sh, (S p).serverEE, (S p).serverCert⟩
+    let sig ← (S p).sigSign sk ((S p).cvSignMsg tCV)
+    let tFin : HybridFinTranscript _ _ _ _ _ _ := ⟨tCV, sig⟩
+    let hs := (S p).extractHybrid (S p).derivedEarly enc.2 (y • ch'.tradShare)
+    let fin := (S p).mac ((S p).deriveFinishedKey
+      ((S p).expand hs .sHsTraffic ((S p).hsHash ch' sh))) ((S p).finHash tFin)
+    return some (⟨sh, (S p).serverEE, (S p).serverCert, sig, fin⟩, ⟨tFin, fin⟩)
 
-private theorem isPPTOn_hybridServerRespondPair :
+private theorem isPPTOn_hybridServerRespondPair [∀ d, DecidableEq (F.Carrier d)] :
     IsPPTOn
       (encParamInput F
         (fun p => SK p × R p × ZMod (F.order p.groupParameters) ×
@@ -2236,34 +2290,36 @@ private theorem isPPTOn_hybridServerRespondPair :
           (encProd (ctx.encR p) (encProd (hExp p) (ctx.encCH p)))))
       encBits
       (fun x => let (sk, rS, y, ch') := x.val
-        encProd (ctx.encFl x.param) (hFull ctx x.param) <$>
+        encOption (encProd (ctx.encFl x.param) (hFull ctx x.param)) <$>
           hybridServerRespondPair (S := S) x.param sk rS y ch') := by
-  have hp0 := (encParamInput_param_polyTime F _ (fun p =>
-    encProd (ctx.encSK p) (encProd (ctx.encR p) (encProd (hExp p) (ctx.encCH p)))) .id')
-  have hv0 := (encParamInput_val_polyTime F _ (fun p =>
-    encProd (ctx.encSK p) (encProd (ctx.encR p) (encProd (hExp p) (ctx.encCH p)))) .id')
-  have hsk0 := encProd_fst hv0; have hr0 := encProd_snd hv0
-  have hy0 := encProd_fst (encProd_snd hr0); have hch'0 := encProd_snd (encProd_snd hr0)
+  have hp0 := encParamInput_param_polyTime F _ (fun p =>
+    encProd (ctx.encSK p) (encProd (ctx.encR p) (encProd (hExp p) (ctx.encCH p)))) .id'
+  have hv0 := encParamInput_val_polyTime F _ (fun p =>
+    encProd (ctx.encSK p) (encProd (ctx.encR p) (encProd (hExp p) (ctx.encCH p)))) .id'
+  have hr0 := encProd_snd hv0
+  have hy0 := encProd_fst (encProd_snd hr0)
+  have hch'0 := encProd_snd (encProd_snd hr0)
   unfold hybridServerRespondPair
-  simp only [map_bind, map_pure]
+  simp only [apply_ite (Functor.map _), map_bind, map_pure]
+  refine IsPPTOn.ite (hServerDHBad ctx hp0 hy0 hch'0)
+    (encSilentOption_none
+      (encA := fun x => encProd (ctx.encFl x.param) (hFull ctx x.param))).isPPTOn ?_
   refine IsPPTOn.dbind (ctx.hPQEncaps.preprocess (encParamInput_mk_polyTime F _ _ hp0 (hCHPQPK ctx
     hch'0))) fun s1 henc => ?_
   have hp1 := hp0.comp s1
   have hsh1 := hSHMk ctx ((encProd_fst hr0).comp s1) (encProd_fst henc)
     (hpGenSmul ctx hp1 (hy0.comp s1))
-  have hcv1 := hCVMk ctx (hch'0.comp s1) hsh1
-    (ctx.hServerEE.comp hp1) (ctx.hServerCert.comp hp1)
+  have hcv1 := hCVMk ctx (hch'0.comp s1) hsh1 (ctx.hServerEE.comp hp1) (ctx.hServerCert.comp hp1)
   refine IsPPTOn.dbind (ctx.hSigSign.preprocess (encParamInput_mk_polyTime F _ _ hp1 (encProd_mk
-    (hsk0.comp s1)
-    (ctx.hCVSignMsg.comp (encParamInput_mk_polyTime F _ _ hp1 hcv1)).encoding_comp))) fun s2 hsig
-      => ?_
+    ((encProd_fst hv0).comp s1)
+    (ctx.hCVSignMsg.comp (encParamInput_mk_polyTime F _ _ hp1 hcv1)).encoding_comp)))
+    fun s2 hsig => ?_
   have hp2 := hp1.comp s2
   have hfin := hServerFinTag ctx hp2 (hch'0.comp (s1.comp s2)) (hsh1.comp s2)
     ((encProd_snd henc).comp s2) (hy0.comp (s1.comp s2)) (hcv1.comp s2) hsig
-  have hfl := hFlMk ctx (hsh1.comp s2) (ctx.hServerEE.comp hp2)
-    (ctx.hServerCert.comp hp2) hsig hfin
-  have htFull := hFullMk ctx (hFinMk ctx (hcv1.comp s2) hsig) hfin
-  exact (encProd_mk hfl htFull).isPPTOn
+  exact (encSilentOption_some (encProd_mk (hFlMk ctx (hsh1.comp s2) (ctx.hServerEE.comp hp2)
+    (ctx.hServerCert.comp hp2) hsig hfin)
+    (hFullMk ctx (hFinMk ctx (hcv1.comp s2) hsig) hfin))).isPPTOn
 
 private abbrev encHCRHFIn :=
   encParamInput F
@@ -2274,7 +2330,7 @@ private abbrev encHCRHFIn :=
         (R p) (Aux p) (Sig p) (K p))
     (fun p => encProd (hCV ctx p) (encProd (hFin ctx p) (hFull ctx p)))
 
-private theorem isPPTOn_hybridCRHF_aux
+private theorem isPPTOn_hybridCRHF_aux [∀ d, DecidableEq (F.Carrier d)]
     (M : ∀ p, TLS13HybridScheme.HybridMitm (PQPK p) (PQCT p)
       (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p) (K p) (PK p) (St₁ p) (St₂ p))
     (hP1 : IsPPTOn ctx.encPhase1In encBits
@@ -2294,28 +2350,46 @@ private theorem isPPTOn_hybridCRHF_aux
       let b ← hybridBaseDraws (S := S) p
       let ch : HybridClientHello _ _ _ := ⟨b.rC, b.pqPK, b.x • (S p).g⟩
       let (ch', st₁) ← (M p).phase1 b.pk ch
-      let (flightS, tS) ← hybridServerRespondPair (S := S) p b.sk b.rS b.y ch'
-      let (flightC, _) ← (M p).phase2 st₁ flightS
-      let tCV_C : HybridCVTranscript _ _ _ _ _ := ⟨ch, flightC.sh, flightC.ee, flightC.cert⟩
-      return out p tCV_C ⟨tCV_C, flightC.certVerify⟩ tS) := by
+      match ← hybridServerRespondPair (S := S) p b.sk b.rS b.y ch' with
+      | none =>
+        let _ ← (M p).phase2 st₁ none
+        return ([], [])
+      | some (flightS, tS) =>
+        let (flightC, _) ← (M p).phase2 st₁ (some flightS)
+        let tCV_C : HybridCVTranscript _ _ _ _ _ := ⟨ch, flightC.sh, flightC.ee, flightC.cert⟩
+        return out p tCV_C ⟨tCV_C, flightC.certVerify⟩ tS) := by
   refine IsPPTOn.dbind_param ComputableInPolyTime.id' (isPPTOn_hybridBaseDraws ctx) fun s1 hb => ?_
   obtain ⟨hpk1, hsk1, hpqPK1, hx1, hy1, hrC1, hrS1⟩ := hBaseDrawFields ctx hb
   have hch1 := hCHMk ctx hrC1 hpqPK1 (hpGenSmul ctx s1 hx1)
   refine IsPPTOn.dbind (hP1.preprocess (encParamInput_mk_polyTime F _ _ s1 (encProd_mk hpk1 hch1)))
     fun s2 hv2 => ?_
   have hp2 := s1.comp s2
-  refine IsPPTOn.dbind ((isPPTOn_hybridServerRespondPair ctx).preprocess (encParamInput_mk_polyTime
-    F _ _ hp2
+  have hSrv := (isPPTOn_hybridServerRespondPair ctx).preprocess (encParamInput_mk_polyTime F _ _ hp2
     (encProd_mk (hsk1.comp s2) (encProd_mk (hrS1.comp s2)
-      (encProd_mk (hy1.comp s2) (encProd_fst hv2)))))) fun s3 hv3 => ?_
-  have hp3 := hp2.comp s3
-  refine IsPPTOn.dbind (hP2.preprocess (encParamInput_mk_polyTime F _ _ hp3
-    (encProd_mk ((encProd_snd hv2).comp s3) (encProd_fst hv3)))) fun s4 hv4 => ?_
-  obtain ⟨hshC, heeC, hcertC, hsigC, _⟩ := hFlFields ctx (encProd_fst hv4)
-  have hcvC := hCVMk ctx (hch1.comp (s2.comp (s3.comp s4))) hshC heeC hcertC
-  have hfinC := hFinMk ctx hcvC hsigC
-  exact (hOut.comp (encParamInput_mk_polyTime F _ _ (hp3.comp s4)
-    (encProd_mk hcvC (encProd_mk hfinC ((encProd_snd hv3).comp s4))))).isPPTOn
+      (encProd_mk (hy1.comp s2) (encProd_fst hv2)))))
+  refine (IsPPTOn.dbind_option
+    (onNone := fun z => do
+      let _ ← (M z.1.1).phase2 z.2.2 none
+      return ([], []))
+    (onSome := fun z srv => do
+      let (flightC, _) ← (M z.1.1).phase2 z.2.2 (some srv.1)
+      let ch : HybridClientHello _ _ _ := ⟨z.1.2.rC, z.1.2.pqPK, z.1.2.x • (S z.1.1).g⟩
+      let tCV_C : HybridCVTranscript _ _ _ _ _ := ⟨ch, flightC.sh, flightC.ee, flightC.cert⟩
+      return out z.1.1 tCV_C ⟨tCV_C, flightC.certVerify⟩ srv.2)
+    hSrv ?_ ?_).congr fun z => by
+      simp only [ProbComp.eval_bind]
+      exact congrArg (PMF.bind _) (funext fun o => by cases o <;> rfl)
+  · exact IsPPTOn.dbind (hP2.preprocess (encParamInput_mk_polyTime F _ _ hp2
+      (encProd_mk (encProd_snd hv2) encSilentOption_none))) fun _ _ =>
+      (ComputableInPolyTime.const ([], [])).isPPTOn
+  · intro s3 hv3
+    refine IsPPTOn.dbind (hP2.preprocess (encParamInput_mk_polyTime F _ _ (hp2.comp s3)
+      (encProd_mk ((encProd_snd hv2).comp s3) (encSilentOption_some (encProd_fst hv3)))))
+      fun s4 hv4 => ?_
+    obtain ⟨hshC, heeC, hcertC, hsigC, _⟩ := hFlFields ctx (encProd_fst hv4)
+    have hcvC := hCVMk ctx (hch1.comp (s2.comp (s3.comp s4))) hshC heeC hcertC
+    exact (hOut.comp (encParamInput_mk_polyTime F _ _ ((hp2.comp s3).comp s4)
+      (encProd_mk hcvC (encProd_mk (hFinMk ctx hcvC hsigC) ((encProd_snd hv3).comp s4))))).isPPTOn
 
 private theorem hCRHFFields :
     ComputableInPolyTime ParamInput.param (encHCRHFIn ctx) (encHandshakeParam F) ∧
@@ -2331,7 +2405,7 @@ private theorem hCRHFFields :
   exact ⟨hp, encProd_fst hv, encProd_fst (encProd_snd hv), hFinCV ctx hfinS, hfinS⟩
 
 /-- **Uniform `(1^n, d)` strict-PPT certificate for `hybridToCVCRHF`**. -/
-theorem isPPTOn_hybridToCVCRHF
+theorem isPPTOn_hybridToCVCRHF [∀ d, DecidableEq (F.Carrier d)]
     (M : ∀ p, TLS13HybridScheme.HybridMitm (PQPK p) (PQCT p)
       (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p) (K p) (PK p) (St₁ p) (St₂ p))
     (hP1 : IsPPTOn ctx.encPhase1In encBits
@@ -2339,7 +2413,7 @@ theorem isPPTOn_hybridToCVCRHF
     (hP2 : IsPPTOn ctx.encPhase2In encBits
       (fun x => let (st₁, fl) := x.val; ctx.encPhase2Out x.param <$> (M x.param).phase2 st₁ fl)) :
     IsPPTOn (encHandshakeParam F) (encProd encByteList encByteList) (fun p =>
-      (S p).hybridToCVCRHF (F.familySampleExp p.secParam p.groupParameters) (M p)) := by
+      (S p).hybridToCVCRHF (F.familySampleNonzeroExp p.secParam p.groupParameters) (M p)) := by
   have hOut : ComputableInPolyTime
       (fun x => ((S x.param).wire.encodeCVTranscript x.val.1,
         (S x.param).wire.encodeCVTranscript x.val.2.2.fin.cv))
@@ -2353,6 +2427,8 @@ theorem isPPTOn_hybridToCVCRHF
   simp only [TLS13HybridScheme.hybridToCVCRHF, TLS13HybridScheme.serverRespond,
     TLS13HybridScheme.clientInit, TLS13HybridScheme.deriveKeySchedule, hybridBaseDraws,
     hybridServerRespondPair, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  iterate 7 refine congrArg (PMF.bind _) (funext fun _ => ?_)
+  split_ifs <;> simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
 
 /-- **Uniform `(1^n, d)` strict-PPT certificate for `hybridToBindCRHF`**. -/
 theorem isPPTOn_hybridToBindCRHF
@@ -2365,7 +2441,7 @@ theorem isPPTOn_hybridToBindCRHF
     (hP2 : IsPPTOn ctx.encPhase2In encBits
       (fun x => let (st₁, fl) := x.val; ctx.encPhase2Out x.param <$> (M x.param).phase2 st₁ fl)) :
     IsPPTOn (encHandshakeParam F) (encProd encByteList encByteList) (fun p =>
-      (S p).hybridToBindCRHF (F.familySampleExp p.secParam p.groupParameters) (M p)) := by
+      (S p).hybridToBindCRHF (F.familySampleNonzeroExp p.secParam p.groupParameters) (M p)) := by
   have hOut : ComputableInPolyTime
       (fun x => if x.val.1 ≠ x.val.2.2.fin.cv then
           ((S x.param).wire.encodeCVTranscript x.val.1,
@@ -2389,14 +2465,18 @@ theorem isPPTOn_hybridToBindCRHF
     hOut).congr fun _ => ?_
   simp only [TLS13HybridScheme.hybridToBindCRHF, TLS13HybridScheme.serverRespond,
     TLS13HybridScheme.clientInit, TLS13HybridScheme.deriveKeySchedule, hybridBaseDraws,
-    hybridServerRespondPair, ProbComp.eval_bind, ProbComp.eval_pure, apply_ite PMF.pure,
-    PMF.bind_bind, PMF.pure_bind]
-  congr!
-  have hite : ∀ (p : Prop) (d₁ d₂ : Decidable p) (a b : List Byte × List Byte),
-      @ite (PMF _) p d₁ (PMF.pure a) (PMF.pure b) =
-        ProbComp.eval (@ite (ProbComp _) p d₂ (pure a) (pure b)) := fun p _ _ _ _ => by
-    by_cases hp : p <;> simp only [hp, ↓reduceIte, ProbComp.eval_pure]
-  exact hite _ _ _ _ _
+    hybridServerRespondPair, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  iterate 7 refine congrArg (PMF.bind _) (funext fun _ => ?_)
+  split_ifs
+  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, apply_ite PMF.pure, PMF.bind_bind,
+      PMF.pure_bind]
+    iterate 3 refine congrArg (PMF.bind _) (funext fun _ => ?_)
+    have hite : ∀ (p : Prop) (d₁ d₂ : Decidable p) (a b : List Byte × List Byte),
+        @ite (PMF _) p d₁ (PMF.pure a) (PMF.pure b) =
+          ProbComp.eval (@ite (ProbComp _) p d₂ (pure a) (pure b)) := fun p _ _ _ _ => by
+      by_cases hp : p <;> simp only [hp, ↓reduceIte, ProbComp.eval_pure]
+    exact hite _ _ _ _ _
 
 /-- **Uniform `(1^n, d)` strict-PPT certificate for `hybridBindToFkKDF`**. -/
 theorem isPPTOn_hybridBindToFkKDF
@@ -2411,7 +2491,7 @@ theorem isPPTOn_hybridBindToFkKDF
       (fun x => let (st₁, fl) := x.val; ctx.encPhase2Out x.param <$> (M x.param).phase2 st₁ fl)) :
     IsPPTOn ctx.encKeyIn encBool (fun x =>
       (S x.param).hybridBindToFkKDF
-        (F.familySampleExp x.param.secParam x.param.groupParameters) (M x.param) x.val) := by
+        (F.familySampleNonzeroExp x.param.secParam x.param.groupParameters) (M x.param) x.val) := by
   have hStage := isPPTOn_hybridRunMatchedStage ctx M hP1 hP2
     (fun p => (S p).hybridBindCont) (isPPTOn_hybridBindCont ctx)
   have hProg : IsPPTOn ctx.encKeyIn encBool (fun x => do
@@ -2439,7 +2519,8 @@ theorem isPPTOn_hybridBindToMACChoose
       (fun x => let (pk, ch) := x.val; ctx.encPhase1Out x.param <$> (M x.param).phase1 pk ch)) :
     IsPPTOn (encHandshakeParam F) encBits (fun p =>
       encProd (ctx.encD p) (ctx.encMS p) <$>
-        (S p).hybridBindToMACChoose (F.familySampleExp p.secParam p.groupParameters) (M p)) := by
+        (S p).hybridBindToMACChoose
+          (F.familySampleNonzeroExp p.secParam p.groupParameters) (M p)) := by
   have hProg : IsPPTOn (encHandshakeParam F) encBits (fun p => do
       let b ← hybridFullDraws (S := S) p
       let ch : HybridClientHello _ _ _ := ⟨b.rC, b.pqPK, b.x • (S p).g⟩
@@ -2499,7 +2580,7 @@ theorem isPPTOn_hybridBindToMACGuess
   unfold TLS13HybridScheme.hybridBindToMACGuess
   simp only [map_bind, map_pure]
   refine IsPPTOn.dbind (hP2.preprocess (encParamInput_mk_polyTime F _ _ hp0 (encProd_mk hst₁0
-    hflS0))) fun s1 hv1 => ?_
+    (encSilentOption_some hflS0)))) fun s1 hv1 => ?_
   obtain ⟨hshC, heeC, hcertC, hsigC, hfinC⟩ := hFlFields ctx (encProd_fst hv1)
   have hfinT := hFinMk ctx (hCVMk ctx (hch0.comp s1) hshC heeC hcertC) hsigC
   exact (encProd_mk (ctx.hFinHash.comp (encParamInput_mk_polyTime F _ _ (hp0.comp s1) hfinT))

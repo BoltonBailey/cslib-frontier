@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
+public import CslibFrontier.Crypto.Computational.DiscreteLog.Encodings
 public import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Crypto.Computational.UnitSampling
@@ -27,10 +28,15 @@ Sampling an exponent uniformly from the nonzero residues `{1, ..., F.order d - 1
   nonzero exponent in `{1, ..., F.order d - 1}`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.sampleNonzeroExpUnit`: `sampleNonzeroExp` lifted into the
   unit group `(ZMod (F.order d))ˣ`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.familySampleNonzeroExp`: fair-coin approximate nonzero
+  exponent sampler in `ZMod (F.order d)` obtained by casting `sampleNonzeroExp n d`.
 
 ## Main results
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_sampleNonzeroExp`: uniform strict-PPT certificate.
+* `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_familySampleNonzeroExp` and
+  `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_familySampleNonzeroExp`: uniform strict-PPT
+  realization and `1 / 2 ^ n` statistical closeness to uniform units for `familySampleNonzeroExp`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.mem_support_sampleNonzeroExp` and
   `Cslib.Crypto.PrimeOrderGroupFamily.natCast_ne_zero_of_mem_sampleNonzeroExp`: support bounds in
   `{1, ..., F.order d - 1}` and nonvanishing in `ZMod (F.order d)`.
@@ -191,5 +197,38 @@ theorem closeTo_sampleNonzeroExpUnit (n : ℕ) (d : F.Desc) :
     rfl
   rw [hL, hR]
   exact ((F.closeTo_sampleNonzeroExp_units n d).symm).map toUnit
+
+/-- Uniform fair-coin approximate nonzero exponent sampler in `ZMod (F.order d)` obtained by
+casting `F.sampleNonzeroExp n d` modulo `F.order d`. Always draws from `{1, ..., F.order d - 1}`
+and lies within statistical distance `1 / 2 ^ n` of uniform units `(ZMod (F.order d))ˣ`. -/
+@[expose] noncomputable def familySampleNonzeroExp (n : ℕ) (d : F.Desc) :
+    ProbComp (ZMod (F.order d)) :=
+  (Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleNonzeroExp n d
+
+/-- `familySampleNonzeroExp` is uniform strict PPT whenever `n` (in unary) and `d` are computable
+in polynomial time. -/
+theorem isPPTOn_familySampleNonzeroExp {γ : Type} {encIn : γ ↪ List Bool}
+    {n : γ → ℕ} {d : γ → F.Desc}
+    (hn : ComputableInPolyTime n encIn encUnary)
+    (hd : ComputableInPolyTime d encIn F.encDesc) :
+    IsPPTOn encIn encBits
+      (fun a => F.encScalar (d a) <$> F.familySampleNonzeroExp (n a) (d a)) := by
+  have hraw : IsPPTOn encIn encBits
+      (fun a => encNat <$> F.sampleNonzeroExp (n a) (d a)) :=
+    isPPTOn_iff_encoded.mp (F.isPPTOn_sampleNonzeroExp hn hd)
+  refine hraw.congr fun a => ?_
+  simp only [familySampleNonzeroExp, ProbComp.eval_map, PMF.map_comp]
+  refine PMF.map_congr_on_support _ _ _ fun x hx => ?_
+  have hlt : x < F.order (d a) := (F.mem_support_sampleNonzeroExp (n a) (d a) hx).2
+  change encNat x = encNat (x : ZMod (F.order (d a))).val
+  rw [ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
+
+/-- `F.familySampleNonzeroExp n d` lies within statistical distance `1 / 2 ^ n` of uniform units
+`(ZMod (F.order d))ˣ` cast into `ZMod (F.order d)`. -/
+theorem closeTo_familySampleNonzeroExp (n : ℕ) (d : F.Desc) :
+    CloseTo ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).map Units.val)
+      (ProbComp.eval (F.familySampleNonzeroExp n d)) (1 / 2 ^ n : ℝ≥0) := by
+  simpa only [familySampleNonzeroExp, ProbComp.eval_map] using
+    (F.closeTo_sampleNonzeroExp_units n d).symm
 
 end Cslib.Crypto.PrimeOrderGroupFamily
