@@ -171,6 +171,22 @@ theorem IsShortestDistanceMatrix.le_walkWeight [IsOrderedAddMonoid G]
     d x y ≤ ((distanceGraph D).walkWeight p : G) :=
   hd.toIsDistanceMatrix.le_walkWeight hd.le h
 
+/-- Distances that lie below the entries of `D` lie below every matrix that its walks realize. -/
+theorem IsDistanceMatrix.le_of_isRealizedByWalks [IsOrderedAddMonoid G] {e : V → V → WithTop G}
+    (hd : IsDistanceMatrix d) (le : ∀ i j, d i j ≤ D i j) (he : IsRealizedByWalks D e) (i j : V) :
+    d i j ≤ e i j := by
+  cases hw : e i j with
+  | top => exact le_top
+  | coe w =>
+    obtain ⟨p, hp, rfl⟩ := he i j w hw
+    exact hd.le_walkWeight le hp
+
+/-- A graph has only one matrix of shortest distances. -/
+theorem IsShortestDistanceMatrix.unique [IsOrderedAddMonoid G] {e : V → V → WithTop G}
+    (hd : IsShortestDistanceMatrix D d) (he : IsShortestDistanceMatrix D e) : d = e :=
+  funext₂ fun i j => le_antisymm (hd.toIsDistanceMatrix.le_of_isRealizedByWalks hd.le he.walk i j)
+    (he.toIsDistanceMatrix.le_of_isRealizedByWalks he.le hd.walk i j)
+
 variable [IsOrderedAddMonoid G] {x y z : V} {a b : G}
 
 /-- The triangle inequality for bounds. -/

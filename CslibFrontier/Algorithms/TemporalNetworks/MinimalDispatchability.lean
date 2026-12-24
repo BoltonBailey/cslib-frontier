@@ -87,7 +87,10 @@ These are about [MuscettolaMorrisTsamardinos1998], *the source*:
   edge can be removed: with fixed distances, such networks differ in size. For three simultaneous
   time-points there is one with three entries and one with four (`cycle` and `star`).
 * Dispatchability is that of [Morris2016], Definition 8. The source defines it by a controller that
-  begins with a start time-point at time `0` (Figure 3). That the two agree is not proved here.
+  begins with a start time-point at time `0` (Figure 3). `StartTimePoint` shows that the two agree
+  if every other time-point has an entry which says that it does not come before the start, and that
+  they can differ if this only follows from other entries. For runs that begin with a given
+  time-point, fewer entries can be enough than in the theorems below.
 * Theorem 4 is about a single edge of a dispatchable network that satisfies the triangle
   inequality: it says exactly when removing the edge changes no execution. It is not stated here,
   and neither is Theorem 2, that the closed matrix is dispatchable. The theorems below are about the

@@ -486,12 +486,7 @@ private theorem exists_worst [Finite V] (D : N.Dists dd) (hN : N.WellFormed) (y 
         fun k => hle (((hin _ _).2 k).2.1 rfl rfl), hwait⟩ (he.self y).le
     refine ⟨⟨ω', h₁⟩, fun ω hω x => le_trans ?_ (h₂ x)⟩
     have hω : τ ω = τ ω₀ := hω
-    cases hw : e x y with
-    | top => exact le_top
-    | coe w =>
-      obtain ⟨p, hp, rfl⟩ := he.walk x y w hw
-      have hD := D.ref _ ω.property
-      exact hD.le_walkWeight (fun i j => hω ▸ low ω i j) hp
+    exact (D.ref _ ω.property).le_of_isRealizedByWalks (fun i j => hω ▸ low ω i j) he.walk x y
   choose f hf using up
   obtain ⟨ω, hω⟩ := (directed_id (r := r)).finite_le f
   exact ⟨ω.val, ω.property, fun ω' h' x =>
