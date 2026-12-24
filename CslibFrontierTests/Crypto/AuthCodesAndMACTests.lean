@@ -8,17 +8,16 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann, Abdulrahman Diaa, Erik Demaine
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Crypto.Computational.MAC.Concrete
 import CslibFrontier.Crypto.Computational.MAC.RandomNonce
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.NMAC.Concrete
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition.Concrete
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Independent
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.XorConcrete
 import CslibFrontier.Crypto.Primitives.AuthCodes.Concrete
 import CslibFrontier.Crypto.Primitives.AuthCodes.EntropyBounds
 import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Instantiations
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Set.Finite.List
 
 /-!
@@ -1479,48 +1478,135 @@ example (n Q : ℕ) (hQ : 2 ≤ Q) :
 
 section NMACConcreteTests
 
-/-- Concrete `< 1` regime check directly against `PRF.advantage_nmac_le` at `ℓ = 2, Q = 4,
-n = 10` (`1 / 128 + 32 / 128 + 6 / 1024 = 270 / 1024 < 1`), alongside the non-vacuous `Q ≤ 1`
-transfer instantiated with `List.zipWith xor` at `εF = 0`. -/
-example (hOuter : ∀ outer,
-    Game.advantage (ProbComp.eval (prfRealGame id toggle outer 10))
-      (ProbComp.eval (prfIdealGame id id outer 10)) ≤ (1 / 128 : NNReal))
-    (hInner : ∀ inner,
-      Game.advantage (ProbComp.eval (prfRealGame id toggle inner 10))
-        (ProbComp.eval (prfIdealGame id id inner 10)) ≤ (1 / 128 : NNReal)) :
+/-- Non-vacuous `Q ≤ 1` concrete NMAC transfer instantiated with `List.zipWith xor` at `εF = 0`. -/
+example :
     let valid := PRF.boundedBlockWordValid id (fun _ => 1)
-    Game.advantage
-        (ProbComp.eval (PRF.hashThenPRFWordRealGame id (PRF.boundedBlockWordValid id (fun _ => 2))
-          (PRF.nmacDigest id toggle) toggle nmacQueryPair 10))
-        ((ProbComp.eval (PRF.hashThenPRFWordIdealRun id
-          (PRF.boundedBlockWordValid id (fun _ => 2)) nmacQueryPair (10, []))).map Prod.fst) ≤
-        (270 / 1024 : NNReal) ∧
-      (270 / 1024 : NNReal) < 1 ∧
-      Game.IndistinguishableWithin
-        (fun A n => ProbComp.eval (PRF.hashThenPRFWordRealGame id valid
-          (PRF.nmacDigest id (List.zipWith xor)) (List.zipWith xor) A n))
-        (fun A n => (ProbComp.eval (PRF.hashThenPRFWordIdealRun id valid A (n, []))).map Prod.fst)
-        (fun n q A => q ≤ 1 ∧ Game.WithinQueries n q A) (fun _ _ => 0) := by
-  refine ⟨?_, ?_, ?_⟩
-  · have hbound := PRF.advantage_nmac_le (width := id) (ℓ := fun _ => 2) (Q := fun _ => 4)
-      (fun key block _ => length_toggle key block) nmacQueryPair 10
-      ((isQueryBounded_nmacQueryPair 10).mono (by decide)) (by decide)
-    have hnum : (1 / 128 : NNReal) + ((dyadicSize (2 + 1) * dyadicSize 4 : ℕ) * (1 / 128 : NNReal) +
-        (Nat.choose 4 2 : NNReal) / (2 : NNReal) ^ 10) = 270 / 1024 := by
-      have hd3 : dyadicSize 3 = 4 := by decide
-      have hd4 : dyadicSize 4 = 8 := by decide
-      have hch : Nat.choose 4 2 = 6 := by decide
-      rw [hd3, hd4, ← NNReal.coe_inj]
-      push_cast [hch]
-      norm_num
-    exact hbound.trans ((add_le_add (hOuter _) (add_le_add
-      (mul_le_mul_of_nonneg_left (hInner _) (by positivity)) le_rfl)).trans_eq hnum)
-  · rw [← NNReal.coe_lt_coe]
+    Game.IndistinguishableWithin
+      (fun A n => ProbComp.eval (PRF.hashThenPRFWordRealGame id valid
+        (PRF.nmacDigest id (List.zipWith xor)) (List.zipWith xor) A n))
+      (fun A n => (ProbComp.eval (PRF.hashThenPRFWordIdealRun id valid A (n, []))).map Prod.fst)
+      (fun n q A => q ≤ 1 ∧ Game.WithinQueries n q A) (fun _ _ => 0) :=
+  PRF.indistinguishableWithin_nmac_oneQuery (width := id) (ℓ := fun _ => 1)
+    (fun _ _ h => by simp [h]) (fun _ => le_rfl)
+    (PRF.prf_zipWithXor_indistinguishableWithin_oneQuery id fun _ => le_rfl)
+
+private theorem nmacConcreteRHS_eq :
+    (1 / 128 : NNReal) + ((dyadicSize (2 + 1) * dyadicSize 4 : ℕ) * (1 / 128 : NNReal) +
+      (Nat.choose 4 2 : NNReal) / (2 : NNReal) ^ 10) = 270 / 1024 := by
+  have hd3 : dyadicSize 3 = 4 := by decide
+  have hd4 : dyadicSize 4 = 8 := by decide
+  have hch : Nat.choose 4 2 = 6 := by decide
+  rw [hd3, hd4, ← NNReal.coe_inj]
+  push_cast [hch]
+  norm_num
+
+/-- Unconditional concrete `< 1` RHS arithmetic check for `PRF.advantage_nmac_le` at
+`ℓ = 2`, `Q = 4`, `n = 10` (`1 / 128 + 32 / 128 + 6 / 1024 = 270 / 1024 < 1`). -/
+example :
+    (1 / 128 : NNReal) + ((dyadicSize (2 + 1) * dyadicSize 4 : ℕ) * (1 / 128 : NNReal) +
+        (Nat.choose 4 2 : NNReal) / (2 : NNReal) ^ 10) = 270 / 1024 ∧
+      (270 / 1024 : NNReal) < 1 := by
+  refine ⟨nmacConcreteRHS_eq, ?_⟩
+  rw [← NNReal.coe_lt_coe]
+  push_cast
+  norm_num
+
+/-- Eventual `< 1` witness derived from `(hF : PseudorandomFunction F)` via `PRF.advantage_nmac_le`
+and its `IsOraclePPT` reduction certificates at `ℓ = 2`, `Q = 4`: both reductions eventually have
+advantage `≤ 1 / 128`, placing the NMAC advantage at `≤ 270 / 1024 < 1` for all large `n`. -/
+example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F) :
+    let valid := PRF.boundedBlockWordValid id (fun _ => 2)
+    ∀ᶠ n in Filter.atTop,
+      Game.advantage
+          (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid
+            (PRF.nmacDigest id F) F nmacQueryPair n))
+          ((ProbComp.eval (PRF.hashThenPRFWordIdealRun id valid nmacQueryPair (n, []))).map
+            Prod.fst) ≤ (270 / 1024 : NNReal) ∧
+        Game.advantage
+            (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid
+              (PRF.nmacDigest id F) F nmacQueryPair n))
+            ((ProbComp.eval (PRF.hashThenPRFWordIdealRun id valid nmacQueryPair (n, []))).map
+              Prod.fst) < 1 := by
+  intro valid
+  have hId : ComputableInPolyTime (id : ℕ → ℕ) encUnary encUnary := by polytime
+  have hValid := PRF.computableInPolyTime_boundedBlockWordValid hId (.const 2)
+  have hCollect : IsPPTOn (encProd encUnary encUnary) (encList encBits)
+      (fun p => PRF.hashThenPRFWordIdealQueries id valid nmacQueryPair (p.1, [])) :=
+    (PRF.isPPTOn_hashThenPRFWordIdealQueries (valid := valid) (outLen := id) hId hValid
+      isOraclePPT_nmacQueryPair).preprocess (input := encProd encUnary encUnary)
+      (prepare := fun p : ℕ × ℕ => (p.1, [])) (by polytime)
+  have hOuter := hF.secure _ (PRF.isOraclePPT_hashThenPRFWordReduction (keyLen := id)
+    (outLen := id) (valid := valid) (H := PRF.nmacDigest id F) hId hId hValid
+    (PRF.computableInPolyTime_nmacDigest hId hF.length_eq hF.polyTime) isOraclePPT_nmacQueryPair)
+  have hInner := hF.secure _ (UHF.isOraclePPT_cascadeMultiQueryReduction hId (.const 2) (.const 4)
+    hValid hF.length_eq hF.polyTime hCollect)
+  have hOuterEv := (hOuter 0).eventually_le_const (by positivity : (0 : NNReal) < 1 / 128)
+  have hInnerEv := (hInner 0).eventually_le_const (by positivity : (0 : NNReal) < 1 / 128)
+  have hlt : (270 / 1024 : NNReal) < 1 := by
+    rw [← NNReal.coe_lt_coe]
     push_cast
     norm_num
-  · exact PRF.indistinguishableWithin_nmac_oneQuery (width := id) (ℓ := fun _ => 1)
-      (fun _ _ h => by simp [h]) (fun _ => le_rfl) fun n q B ⟨hq1, hq⟩ =>
-      (PRF.advantage_prf_zipWithXor_oneQuery_eq_zero id (le_refl n) (hq.mono hq1)).le
+  filter_upwards [hOuterEv, hInnerEv, Filter.eventually_ge_atTop 10] with n ho hi hn
+  simp only [pow_zero, one_mul] at ho hi
+  have hbound := PRF.advantage_nmac_le (width := id) (ℓ := fun _ => 2) (Q := fun _ => 4)
+    hF.length_eq nmacQueryPair n ((isQueryBounded_nmacQueryPair n).mono (by decide)) le_rfl
+  have hbirth : (Nat.choose 4 2 : NNReal) / (2 : NNReal) ^ n ≤
+      (Nat.choose 4 2 : NNReal) / (2 : NNReal) ^ 10 :=
+    div_le_div_of_nonneg_left (by positivity) (by positivity)
+      (pow_le_pow_right₀ (by norm_num) hn)
+  have hle := hbound.trans ((add_le_add ho (add_le_add
+    (mul_le_mul_of_nonneg_left hi (by positivity)) hbirth)).trans_eq nmacConcreteRHS_eq)
+  exact ⟨hle, hle.trans_lt hlt⟩
+
+private def toggleTwoQueryCollision : OracleDistinguisher :=
+  twoQueryRelationDistinguisher id
+    (fun n => List.replicate n false)
+    (fun n => List.replicate (n - 1) false ++ [true])
+    (fun _ y => y)
+
+/-- Negative `2`-query strict oracle-PPT witness refuting a fixed-`n = 10` PRF bound of `1 / 128`
+on `toggle`: querying `0^10` and `0^9 ‖ 1` yields exact advantage `1023 / 1024 > 1 / 128`. -/
+example :
+    (toggleTwoQueryCollision 10 []).IsQueryBounded 2 ∧
+      IsOraclePPT encBool toggleTwoQueryCollision ∧
+      Game.advantage
+          (ProbComp.eval (prfRealGame id toggle toggleTwoQueryCollision 10))
+          (ProbComp.eval (prfIdealGame id id toggleTwoQueryCollision 10)) =
+        (1023 / 1024 : NNReal) ∧
+      (1 / 128 : NNReal) <
+        Game.advantage
+          (ProbComp.eval (prfRealGame id toggle toggleTwoQueryCollision 10))
+          (ProbComp.eval (prfIdealGame id id toggleTwoQueryCollision 10)) ∧
+      ¬ (∀ outer,
+        Game.advantage (ProbComp.eval (prfRealGame id toggle outer 10))
+          (ProbComp.eval (prfIdealGame id id outer 10)) ≤ (1 / 128 : NNReal)) := by
+  have hQ : (toggleTwoQueryCollision 10 []).IsQueryBounded 2 :=
+    isQueryBounded_twoQueryRelationDistinguisher id _ _ _ 10 []
+  have hPPT : IsOraclePPT encBool toggleTwoQueryCollision :=
+    isOraclePPT_twoQueryRelationDistinguisher .id' (by polytime) (by polytime) (by polytime)
+  have hadv :
+      Game.advantage
+          (ProbComp.eval (prfRealGame id toggle toggleTwoQueryCollision 10))
+          (ProbComp.eval (prfIdealGame id id toggleTwoQueryCollision 10)) =
+        (1023 / 1024 : NNReal) := by
+    rw [← eval_prfRealGameOn_length_eq id toggle toggleTwoQueryCollision 10,
+      ← eval_prfIdealGameOn_length_eq id id toggleTwoQueryCollision 10]
+    have hcoll := advantage_twoQueryCollision_precompose_eq
+      (valid := fun m q => q.length == id m) (encode := fun _ q => [q.headD false])
+      (outLen := id) (F := toggle)
+      (x₀ := fun n => List.replicate n false)
+      (x₁ := fun n => List.replicate (n - 1) false ++ [true]) (n := 10)
+      (by decide) (by decide) (by decide) (by decide)
+    rw [toggleTwoQueryCollision, show toggle = fun k q => toggle k [q.headD false] from rfl, hcoll,
+      ← NNReal.coe_inj, NNReal.coe_sub (inv_le_one_of_one_le₀ (one_le_pow₀ one_le_two))]
+    push_cast
+    norm_num
+  have hgt : (1 / 128 : NNReal) < (1023 / 1024 : NNReal) := by
+    rw [← NNReal.coe_lt_coe]
+    push_cast
+    norm_num
+  refine ⟨hQ, hPPT, hadv, hadv ▸ hgt, fun hOuter => not_lt_of_ge (hOuter toggleTwoQueryCollision)
+    (hadv ▸ hgt)⟩
 
 /-- Concrete boundary collapses at `n = 0`, at `1` query (`n = 2`), and at `ℓ = 0` (`n = 2`),
 plus concrete `width := fun _ => 0, F := toggle` length-necessity separation at `n = 4`. -/
