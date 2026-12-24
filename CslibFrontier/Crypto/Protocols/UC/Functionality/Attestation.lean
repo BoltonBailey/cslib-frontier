@@ -14,23 +14,23 @@ import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
-# Local Ideal Platform Quote-Signing and Sealed-Storage Functionality (`fplatQuote`)
+# Local Ideal Platform Quote-Signing Functionality (`fplatQuote`) with Idealized Storage Ledger
 
 Ideal definitions, transitions, four-tier `simp`/`scoped grind` API, reachable state invariant
 `AttestState.Inv`, unconditional stale-blob rejection, zero oracle call budget, and universal-
-simulator UC rollback separation for the local, non-executing, trusted-platform quote-signing,
-write-once enclave-tag registry, and monotonic-counter sealed-storage ideal functionality
-`fplatQuote := fplatQuoteWith true` and its rollback-vulnerable non-monotonic variant
-`fplatQuoteNoCounter := fplatQuoteWith false`.
+simulator UC rollback separation for the local, non-executing platform quote-signing, explicit
+parameter-provisioning (`keyGen`/`pollParams`), write-once enclave-tag registry, and idealized
+monotonic-counter plaintext storage ledger functionality `fplatQuote := fplatQuoteWith true` and
+its rollback-vulnerable non-monotonic variant `fplatQuoteNoCounter := fplatQuoteWith false`.
 
 ## Scope and deviations from Pass-Shi-Tramèr (EUROCRYPT 2017) `G_att`
 
 This is an original library construction in `cslib-frontier`'s pull-based, static-corruption UC
 execution model (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`), inspired by the remote
 attestation background of Rafael Pass, Elaine Shi, and Florian Tramèr (*Formal Abstractions for
-Attested Execution Secure Processors*, EUROCRYPT 2017) together with monotonic-counter sealed
-storage. It is **not** a formalization of PST17's global attested-execution setup `G_att`, and
-departs from it in three material ways:
+Attested Execution Secure Processors*, EUROCRYPT 2017) together with monotonic-counter storage. It
+is **not** a formalization of PST17's global attested-execution setup `G_att`, and departs from it
+in four material ways:
 
 1. **Non-executing registry and caller-supplied outputs:** `EnclaveRecord.prog : List Bool` is an
    uninterpreted write-once tag that is never executed anywhere in this library.
@@ -39,54 +39,67 @@ departs from it in three material ways:
    execution semantics linking `out` to `prog`, `inp`, or enclave state/epoch.
 2. **Local two-party `IdealFunctionality` (not a shared `GlobalSetup`):** `fplatQuoteWith` is a
    local, simulator-programmable two-party `IdealFunctionality` rather than a shared global setup
-   (`G_att`) accessible across arbitrary protocols.
-3. **Full hardware-platform compromise under `0 ∈ C`:** `fplatQuoteWith` collapses the host OS and
-   hardware root of trust into party `0` via `platformCorrupt := decide ((0 : Fin 2) ∈ C)`. When
-   `platformCorrupt = true`, unforgeability rule 2 of `AttestState.verdict` is skipped completely
-   (without checking enclave installation or `prog` equality), so `0 ∈ C` models full
-   hardware-platform/key compromise rather than an untrusted host OS running atop uncompromised
-   hardware. In the real protocol `piAttest`, `0 ∈ C` routes party `0` through `corruptRouter C`
-   without directly exposing `keys.sk` (matching `sigProtocol`).
+   (`G_att`) accessible across arbitrary protocols. Party `0` explicitly provisions `(pk, hk)` via
+   `keyGen`/`pollParams` (scheduled by `deliverKeyGen`), and verifier party `1` explicitly supplies
+   `(pk, hk)` on every `verify pk hk stmt quote` call (matching `fsig`).
+3. **Post-provisioning hardware signing-key compromise under `0 ∈ C`:** `fplatQuoteWith` collapses
+   the host OS and hardware root of trust into party `0` via
+   `platformCorrupt := decide ((0 : Fin 2) ∈ C)`. When `platformCorrupt = true`, unforgeability
+   rule 2 of `AttestState.verdict` is skipped completely (without checking enclave installation or
+   `prog` equality). In the companion protocol `piPlatQuote`, `0 ∈ C` routes party `0`'s I/O port
+   through `corruptRouter C` and exposes `keys.sk` via `AttestNetQ.getSecretKey` (letting the
+   adversary forge arbitrary quotes accepted by party `1` under `(pk, hk)`), while `(pk, hk)`
+   remain honestly sampled at `init` (no rogue key choice or `keyGen`/`sign` coin exposure) and
+   party `0`'s I/O port still runs `AttestSlots.onHost`.
+4. **Idealized plaintext, unbounded-memory storage ledger (`sealState`/`unsealState`):**
+   `SealedBlob` stores `payload : List Bool` in cleartext (no ciphertext or MAC), and
+   `AttestSlots.onHost` authenticates `unsealState` solely by membership in the unbounded
+   trusted-memory list `sealedBlobs : List SealedBlob`. Both `fplatQuote` and `piPlatQuote` reuse
+   this idealized storage ledger verbatim; `platQuote_close` realizes only measured quote-signing
+   and verification cryptographically, while cryptographic AEAD/MAC sealed storage remains open.
 
-The real protocol `piAttest`, simulator `attestSim`, quote-unforgeability reductions, concrete
-honest-platform (`0 ∉ C`) and corrupted-platform (`0 ∈ C`) UC comparison theorems, and oracle
-rollback game live in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation.lean` and
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/QuoteGame.lean`, with word ports,
-strict oracle-PPT cut forger (`attestCutForger`), and computational UC closeness (`attest_close`)
-in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Ports.lean`,
+The companion protocol `piPlatQuote`, simulator `attestSim`, quote-unforgeability reductions,
+concrete honest-platform (`0 ∉ C`) and corrupted-platform (`0 ∈ C`) UC comparison theorems, and
+oracle rollback game live in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation.lean`
+and `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/QuoteGame.lean`, with word
+ports, strict oracle-PPT cut forger (`attestCutForger`), and computational UC closeness
+(`platQuote_close`) in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Ports.lean`,
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/ForgerCertificate.lean`, and
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Realize.lean`; profile-restricted
-`UC.Computational.EmulatesOn` (requiring a `PPTCertificate` for `attestSim`) and Byzantine
-secret-key exposure remain tracked in #5293 and #8377.
+`UC.Computational.EmulatesOn` (requiring a `PPTCertificate` for `attestSim`) and cryptographic
+AEAD/MAC sealed storage remain tracked in #5293 and #8377.
 
 ## Functionality box (textbook style)
 
 ```text
 +---------------------------------------------------------------------------------------------+
 | Ideal Functionality fplatQuote := fplatQuoteWith true (fplatQuoteNoCounter := ... false)    |
-| Parties: 0 (trusted platform / enclave registry), 1 (remote verifier).                      |
-| Init(kappa, C): platformCorrupt := (0 in C); empty enclaves, slots, logs, and sealedBlobs.  |
+| Parties: 0 (platform / enclave registry), 1 (remote verifier).                              |
+| Init(kappa, C): platformCorrupt := (0 in C); params := none; empty slots/logs/sealedBlobs.  |
 +---------------------------------------------------------------------------------------------+
-| Party 0 (platform) -- AttestSlots.onHost checkEpoch:                                        |
+| Party 0 (platform) -- AttestSlots.onHost checkEpoch params:                                 |
+|   keyGen: if params = none and !keyGenPending, mark keyGenPending := true.                  |
+|   pollParams: read params.map (fun (pk, hk) => .params pk hk).                              |
 |   install eid prog: write-once (eid -> { prog, epoch := 0, sealed := none }); returns bool. |
-|   attest eid inp out: if eid installed with tag prog and pendingAttest = none, queue claim  |
-|     { eid, prog, inp, out } (caller-supplied inp/out; prog is NOT executed).                |
+|   attest eid inp out: if params = some _, eid installed with tag prog, and                  |
+|     pendingAttest = none, queue { eid, prog, inp, out } (caller-supplied inp/out).          |
 |   pollQuote: non-consuming read quoteOut.map .quote.                                        |
-|   sealState eid payload: increment epoch' := rec.epoch + 1, set rec.sealed := some payload, |
-|     log blob := { eid, prog, epoch', payload }, return some blob.                           |
+|   sealState eid payload: idealized plaintext ledger; increment epoch' := rec.epoch + 1,     |
+|     set rec.sealed := some payload, log plaintext { eid, prog, epoch', payload }.           |
 |   unsealState eid blob: accept iff eid installed with rec, blob in sealedBlobs,             |
 |     blob.eid = eid, blob.prog = rec.prog, and (!checkEpoch || blob.epoch = rec.epoch).      |
 | Party 1 (verifier) -- AttestSlots.onVerifier:                                               |
-|   verify claim quote: if pendingVerify = none, queue (claim, quote) and clear verifyOut.    |
+|   verify pk hk claim quote: if pendingVerify = none, queue { pk, hk, claim, quote }.        |
 |   pollVerify: non-consuming read verifyOut.map .verified.                                   |
 +---------------------------------------------------------------------------------------------+
 | Backdoor -- fplatQuoteOnBackdoor:                                                           |
+|   pollKeyGen / deliverKeyGen pk hk: register params := some (pk, hk) if acceptsParams.      |
 |   listEnclaves / pollAttest / pollVerify: read EnclaveView metadata or pending slots.       |
 |   deliverQuote sig: if pendingAttest = some claim and acceptsQuote claim sig, deliver sig   |
 |     and prepend (claim, sig) to quoteLog.                                                   |
-|   deliverVerify ok: answer pending (claim, quote) via 4-rule AttestState.verdict:           |
-|     (1) completeness; (2) unforgeability (!platformCorrupt and unquoted => false);          |
-|     (3) verifyTable consistency; (4) simulator choice ok.                                   |
+|   deliverVerify ok: answer pending req via 4-rule AttestState.verdict:                      |
+|     (1) completeness (matching params); (2) unforgeability (matching params, honest,        |
+|     unquoted => false); (3) verifyTable consistency; (4) simulator choice ok.               |
 +---------------------------------------------------------------------------------------------+
 ```
 
@@ -94,19 +107,21 @@ secret-key exposure remain tracked in #5293 and #8377.
 
 ## Main definitions
 
-* `EnclaveRecord`, `EnclaveView`, `QuoteClaim`, `SealedBlob`: ideal enclave-tag, quote-claim,
-  and sealed-storage domain records.
+* `EnclaveRecord`, `EnclaveView`, `QuoteClaim`, `VerifyRequest`, `SealedBlob`: ideal enclave-tag,
+  quote-claim, verifier-supplied verification request, and idealized plaintext storage ledger
+  records.
 * `AttestInput`, `AttestOutput`, `AttestBackQ`, `AttestBackR`, `AttestSlots`, `AttestState`:
   party/backdoor ports and shared enclave/slot state.
 * `AttestSlots.getEnclave`, `AttestSlots.setEnclave`, `AttestSlots.enclaveViews`,
   `AttestSlots.enclaveEpoch`, `lookupAttestVerify`, `hasQuotedStmt`, `hasQuotedPair`,
-  `AttestState.acceptsQuote`, `AttestState.verdict`: ledger lookups and four-rule verification.
+  `hasAcceptedParams`, `AttestState.acceptsParams`, `AttestState.acceptsQuote`,
+  `AttestState.verdict`: ledger lookups and four-rule verification.
 * `AttestSlots.onHost`, `AttestSlots.onVerifier`, `AttestSlots.onInput`, `fplatQuoteOnInputWith`,
   `fplatQuoteOnInput`, `fplatQuoteOnBackdoor`, `fplatQuoteWith`, `fplatQuote`,
-  `fplatQuoteNoCounter`: parametric local ideal platform quote-signing and sealed-storage
-  functionality and its rollback-vulnerable variant.
-* `AttestState.Inv`: reachable state invariant (write-once tag integrity, epoch-bound sealed-blob
-  consistency, and verification ledger consistency).
+  `fplatQuoteNoCounter`: parametric local ideal platform quote-signing functionality with an
+  idealized monotonic-counter plaintext storage ledger, and its rollback-vulnerable variant.
+* `AttestState.Inv`: reachable state invariant (parameter-fresh quote log, write-once tag
+  integrity, epoch-bound storage-ledger consistency, and verification ledger consistency).
 * `rollbackEnv`: UC environment separating `fplatQuoteNoCounter` from `fplatQuote` whenever
   `0 ∉ C`.
 
@@ -185,43 +200,63 @@ structure QuoteClaim : Type where
   out : List Bool
   deriving DecidableEq, Repr
 
-/-- Sealed storage blob binding `(eid, prog, epoch, payload)`. -/
+/-- Verification request `(pk, hk, stmt, quote)` supplied explicitly by remote verifier party `1`,
+removing any implicit shared `(pk, hk)` setup between platform and verifier. -/
+structure VerifyRequest : Type where
+  /-- Verification key supplied by the verifier. -/
+  pk : List Bool
+  /-- Measurement hash key supplied by the verifier. -/
+  hk : List Bool
+  /-- Claimed enclave quote statement. -/
+  stmt : QuoteClaim
+  /-- Candidate quote signature bytes. -/
+  quote : List Bool
+  deriving DecidableEq, Repr
+
+/-- Idealized plaintext storage ledger entry binding `(eid, prog, epoch, payload)` in cleartext
+(no ciphertext or MAC; authenticated in `AttestSlots.onHost` solely by membership in the unbounded
+trusted-memory list `sealedBlobs`). Cryptographic AEAD/MAC sealed storage remains open. -/
 structure SealedBlob : Type where
-  /-- Enclave identifier that created the blob. -/
+  /-- Enclave identifier that created the ledger entry. -/
   eid : List Bool
-  /-- Registered enclave tag bound to the blob. -/
+  /-- Registered enclave tag bound to the ledger entry. -/
   prog : List Bool
-  /-- Monotonic epoch counter at sealing time. -/
+  /-- Monotonic epoch counter when the entry was recorded. -/
   epoch : ℕ
-  /-- Sealed payload bytes. -/
+  /-- Cleartext payload bytes (unencrypted, unauthenticated idealized ledger stand-in). -/
   payload : List Bool
   deriving DecidableEq, Repr
 
 /-! ### Local ideal platform quote-signing functionality `fplatQuote` and `fplatQuoteNoCounter` -/
 
-/-- Party inputs: party `0` (platform) calls `install`/`attest`/`pollQuote`/`sealState`/
-`unsealState`; party `1` (verifier) calls `verify`/`pollVerify`. -/
+/-- Party inputs: party `0` (platform) calls `keyGen`/`pollParams`/`install`/`attest`/`pollQuote`/
+`sealState`/`unsealState`; party `1` (verifier) calls `verify pk hk stmt quote`/`pollVerify`. -/
 inductive AttestInput : Type
+  | keyGen
+  | pollParams
   | install (eid prog : List Bool)
   | attest (eid inp out : List Bool)
   | pollQuote
   | sealState (eid payload : List Bool)
   | unsealState (eid : List Bool) (blob : SealedBlob)
-  | verify (stmt : QuoteClaim) (quote : List Bool)
+  | verify (pk hk : List Bool) (stmt : QuoteClaim) (quote : List Bool)
   | pollVerify
   deriving DecidableEq, Repr
 
-/-- Party outputs of `fplatQuote`, `fplatQuoteNoCounter`, and `piAttest`. -/
+/-- Party outputs of `fplatQuote`, `fplatQuoteNoCounter`, and `piPlatQuote`. -/
 inductive AttestOutput : Type
   | installed (ok : Bool)
   | quote (sig : List Bool)
   | sealed (blob : Option SealedBlob)
   | unsealed (payload : Option (List Bool))
   | verified (ok : Bool)
+  | params (pk hk : List Bool)
   deriving DecidableEq, Repr
 
 /-- Backdoor queries of `fplatQuote` and `fplatQuoteNoCounter`. -/
 inductive AttestBackQ : Type
+  | pollKeyGen
+  | deliverKeyGen (pk hk : List Bool)
   | listEnclaves
   | pollAttest
   | deliverQuote (sig : List Bool)
@@ -231,38 +266,45 @@ inductive AttestBackQ : Type
 
 /-- Backdoor replies of `fplatQuote` and `fplatQuoteNoCounter`. -/
 inductive AttestBackR : Type
+  | keyGenPending (pending : Bool)
   | enclaveList (views : List (List Bool × EnclaveView))
   | attestPending (stmt : Option QuoteClaim)
-  | verifyPending (req : Option (QuoteClaim × List Bool))
+  | verifyPending (req : Option VerifyRequest)
   | ack
   deriving DecidableEq, Repr
 
-/-- Shared enclave-tag registry, sealed-blob store, and pull-exchange slots reused by both
-`fplatQuote` and `piAttest`. -/
+/-- Shared enclave-tag registry, idealized plaintext storage ledger (`sealedBlobs`), and
+pull-exchange slots reused by both `fplatQuote` and `piPlatQuote` (cryptographic sealing remains
+open). -/
 structure AttestSlots : Type where
+  /-- Whether platform parameter provisioning (`keyGen`) was requested and not yet answered. -/
+  keyGenPending : Bool := false
   /-- Installed enclaves, keyed by `eid`. -/
   enclaves : List (List Bool × EnclaveRecord) := []
   /-- Pending quote-signing claim waiting for delivery. -/
   pendingAttest : Option QuoteClaim := none
   /-- Last delivered quote bytes. -/
   quoteOut : Option (List Bool) := none
-  /-- Pending verification request waiting for delivery. -/
-  pendingVerify : Option (QuoteClaim × List Bool) := none
+  /-- Pending verification request `(pk, hk, stmt, quote)` waiting for delivery. -/
+  pendingVerify : Option VerifyRequest := none
   /-- Last verification verdict. -/
   verifyOut : Option Bool := none
-  /-- Log of legitimately sealed blobs. -/
+  /-- Idealized unbounded trusted-memory log of plaintext storage entries (no encryption/MAC). -/
   sealedBlobs : List SealedBlob := []
   deriving DecidableEq, Repr
 
 /-- Private state of `fplatQuote` and `fplatQuoteNoCounter`, extending `AttestSlots` with
-`platformCorrupt` and the ideal quote ledgers `quoteLog` and `verifyTable`. -/
+`platformCorrupt`, registered public parameters `params`, and ideal quote ledgers `quoteLog` and
+`verifyTable`. -/
 structure AttestState extends AttestSlots where
-  /-- Whether party `0` (entire hardware platform) is statically corrupted (`0 ∈ C`). -/
+  /-- Whether party `0` (platform) is statically corrupted (`0 ∈ C`). -/
   platformCorrupt : Bool
+  /-- Registered platform public parameters `(pk, hk)`, once delivered via `deliverKeyGen`. -/
+  params : Option (List Bool × List Bool) := none
   /-- Ideal log of honestly delivered `(claim, quote)` pairs, newest first. -/
   quoteLog : List (QuoteClaim × List Bool) := []
-  /-- Recorded verdicts `(ok, claim, quote)`, newest first. -/
-  verifyTable : List (Bool × QuoteClaim × List Bool) := []
+  /-- Recorded verdicts `(ok, req)`, newest first. -/
+  verifyTable : List (Bool × VerifyRequest) := []
   deriving DecidableEq, Repr
 
 /-- Look up the installed record of enclave `eid` in `p`. -/
@@ -314,23 +356,21 @@ def AttestSlots.enclaveEpoch (p : AttestSlots) (eid : List Bool) : ℕ :=
 
 /-! ### Ledger lookups and four-rule verification semantics -/
 
-/-- Look up the newest recorded verification verdict for `(stmt, quote)`. -/
-def lookupAttestVerify : List (Bool × QuoteClaim × List Bool) →
-    QuoteClaim → List Bool → Option Bool
-  | [], _, _ => none
-  | (ok, stmt₀, quote₀) :: tbl, stmt, quote =>
-    if stmt₀ = stmt ∧ quote₀ = quote then some ok else lookupAttestVerify tbl stmt quote
+/-- Look up the newest recorded verification verdict for `req`. -/
+def lookupAttestVerify : List (Bool × VerifyRequest) → VerifyRequest → Option Bool
+  | [], _ => none
+  | (ok, req₀) :: tbl, req =>
+    if req₀ = req then some ok else lookupAttestVerify tbl req
 
 /-- Empty verification table yields `none`. -/
-@[simp, scoped grind =] theorem lookupAttestVerify_nil (stmt : QuoteClaim) (quote : List Bool) :
-    lookupAttestVerify [] stmt quote = none := rfl
+@[simp, scoped grind =] theorem lookupAttestVerify_nil (req : VerifyRequest) :
+    lookupAttestVerify [] req = none := rfl
 
 /-- Unfolding equation for `lookupAttestVerify` on `cons`. -/
-@[simp, scoped grind =] theorem lookupAttestVerify_cons (ok : Bool) (stmt₀ : QuoteClaim)
-    (quote₀ : List Bool) (tbl : List (Bool × QuoteClaim × List Bool))
-    (stmt : QuoteClaim) (quote : List Bool) :
-    lookupAttestVerify ((ok, stmt₀, quote₀) :: tbl) stmt quote =
-      if stmt₀ = stmt ∧ quote₀ = quote then some ok else lookupAttestVerify tbl stmt quote := rfl
+@[simp, scoped grind =] theorem lookupAttestVerify_cons (ok : Bool) (req₀ : VerifyRequest)
+    (tbl : List (Bool × VerifyRequest)) (req : VerifyRequest) :
+    lookupAttestVerify ((ok, req₀) :: tbl) req =
+      if req₀ = req then some ok else lookupAttestVerify tbl req := rfl
 
 /-- Whether some honest quote for `stmt` was delivered. -/
 def hasQuotedStmt (log : List (QuoteClaim × List Bool)) (stmt : QuoteClaim) : Bool :=
@@ -340,6 +380,10 @@ def hasQuotedStmt (log : List (QuoteClaim × List Bool)) (stmt : QuoteClaim) : B
 def hasQuotedPair (log : List (QuoteClaim × List Bool))
     (stmt : QuoteClaim) (quote : List Bool) : Bool :=
   log.any fun (stmt₀, quote₀) => stmt₀ == stmt && quote₀ == quote
+
+/-- Whether some verification request under `(pk, hk)` was previously accepted. -/
+def hasAcceptedParams (tbl : List (Bool × VerifyRequest)) (pk hk : List Bool) : Bool :=
+  tbl.any fun (ok, req) => ok && req.pk == pk && req.hk == hk
 
 /-- `hasQuotedPair` decides membership in `quoteLog`. -/
 @[scoped grind =] theorem hasQuotedPair_iff {log : List (QuoteClaim × List Bool)}
@@ -357,81 +401,138 @@ def hasQuotedPair (log : List (QuoteClaim × List Bool))
   rw [List.any_eq_true]
   exact ⟨fun ⟨⟨_, q⟩, hm, hp⟩ => ⟨q, by simp_all⟩, fun ⟨q, h⟩ => ⟨(stmt, q), h, by simp⟩⟩
 
+/-- `hasAcceptedParams` holds iff `verifyTable` already contains a `true` entry under `(pk, hk)`. -/
+theorem hasAcceptedParams_iff {tbl : List (Bool × VerifyRequest)}
+    {pk hk : List Bool} :
+    hasAcceptedParams tbl pk hk = true ↔
+      ∃ stmt quote, (true, { pk := pk, hk := hk, stmt := stmt, quote := quote }) ∈ tbl := by
+  unfold hasAcceptedParams
+  rw [List.any_eq_true]
+  refine ⟨fun ⟨⟨ok, ⟨p, h, st, q⟩⟩, hm, hp⟩ => ?_, fun ⟨st, q, hm⟩ => ⟨_, hm, by simp⟩⟩
+  simp only [Bool.and_eq_true, beq_iff_eq] at hp
+  rcases hp with ⟨⟨rfl, rfl⟩, rfl⟩
+  exact ⟨st, q, hm⟩
+
 /-- A recorded verification verdict is an entry of `verifyTable`. -/
-theorem mem_of_lookupAttestVerify {tbl : List (Bool × QuoteClaim × List Bool)}
-    {stmt : QuoteClaim} {quote : List Bool} {ok : Bool}
-    (h : lookupAttestVerify tbl stmt quote = some ok) :
-    (ok, stmt, quote) ∈ tbl := by
+theorem mem_of_lookupAttestVerify {tbl : List (Bool × VerifyRequest)}
+    {req : VerifyRequest} {ok : Bool}
+    (h : lookupAttestVerify tbl req = some ok) :
+    (ok, req) ∈ tbl := by
   induction tbl with
   | nil => simp at h
   | cons entry tbl ih =>
-    rcases entry with ⟨ok₀, stmt₀, quote₀⟩
+    rcases entry with ⟨ok₀, req₀⟩
     simp only [lookupAttestVerify_cons] at h
     split_ifs at h with hc
-    · rcases hc with ⟨rfl, rfl⟩
+    · subst hc
       exact List.mem_cons.2 (Or.inl (by cases h; rfl))
     · exact List.mem_cons.2 (Or.inr (ih h))
 
-/-- Pull-model consistency guard for `deliverQuote`. -/
-def AttestState.acceptsQuote (s : AttestState) (stmt : QuoteClaim) (sig : List Bool) : Bool :=
-  lookupAttestVerify s.verifyTable stmt sig != some false
+/-- Pull-model consistency guard for `deliverKeyGen`: registers `(pk, hk)` only once and, when the
+platform is honest, only if no verification under `(pk, hk)` was previously accepted. -/
+def AttestState.acceptsParams (s : AttestState) (pk hk : List Bool) : Bool :=
+  s.params.isNone && (s.platformCorrupt || !hasAcceptedParams s.verifyTable pk hk)
 
-/-- `acceptsQuote` holds iff `(stmt, sig)` has no recorded `false` verdict. -/
+/-- `acceptsParams` holds iff no parameters are registered yet and either the platform is corrupted
+or no verification under `(pk, hk)` was accepted earlier. -/
+@[simp] theorem AttestState.acceptsParams_iff {s : AttestState}
+    {pk hk : List Bool} :
+    s.acceptsParams pk hk = true ↔
+      s.params = none ∧
+        (s.platformCorrupt = true ∨ hasAcceptedParams s.verifyTable pk hk = false) := by
+  simp [AttestState.acceptsParams, Option.isNone_iff_eq_none]
+
+/-- Pull-model consistency guard for `deliverQuote`: requires registered `(pk, hk)` and no prior
+`false` verdict for `(pk, hk, stmt, sig)`. -/
+def AttestState.acceptsQuote (s : AttestState) (stmt : QuoteClaim) (sig : List Bool) : Bool :=
+  match s.params with
+  | some (pk, hk) =>
+    lookupAttestVerify s.verifyTable { pk := pk, hk := hk, stmt := stmt, quote := sig } !=
+      some false
+  | none => false
+
+/-- `acceptsQuote` holds iff some `(pk, hk)` is registered and `(pk, hk, stmt, sig)` has no
+recorded `false` verdict. -/
 @[simp, scoped grind =] theorem AttestState.acceptsQuote_iff {s : AttestState}
     {stmt : QuoteClaim} {sig : List Bool} :
-    s.acceptsQuote stmt sig = true ↔ lookupAttestVerify s.verifyTable stmt sig ≠ some false := by
-  simp [AttestState.acceptsQuote]
+    s.acceptsQuote stmt sig = true ↔
+      ∃ pk hk, s.params = some (pk, hk) ∧
+        lookupAttestVerify s.verifyTable { pk := pk, hk := hk, stmt := stmt, quote := sig } ≠
+          some false := by
+  cases hp : s.params with
+  | none => simp [AttestState.acceptsQuote, hp]
+  | some p =>
+    rcases p with ⟨pk, hk⟩
+    simp [AttestState.acceptsQuote, hp]
 
-/-- Four-rule ideal verification verdict on `(stmt, quote)` given simulator proposal `ok`. -/
-def AttestState.verdict (s : AttestState) (stmt : QuoteClaim)
-    (quote : List Bool) (ok : Bool) : Bool × List (Bool × QuoteClaim × List Bool) :=
-  if hasQuotedPair s.quoteLog stmt quote = true then (true, s.verifyTable)
-  else if s.platformCorrupt = false ∧ hasQuotedStmt s.quoteLog stmt = false then
-    (false, (false, stmt, quote) :: s.verifyTable)
-  else match lookupAttestVerify s.verifyTable stmt quote with
+/-- Four-rule ideal verification verdict on verifier-supplied `req = { pk, hk, stmt, quote }` given
+simulator proposal `ok`. Rules 1 and 2 fire only when `(req.pk, req.hk)` matches registered
+`s.params`; mismatched or pre-registration parameters fall through to consistency/simulator rules 3
+and 4. -/
+def AttestState.verdict (s : AttestState) (req : VerifyRequest) (ok : Bool) :
+    Bool × List (Bool × VerifyRequest) :=
+  if s.params = some (req.pk, req.hk) ∧ hasQuotedPair s.quoteLog req.stmt req.quote = true then
+    (true, s.verifyTable)
+  else if s.params = some (req.pk, req.hk) ∧ s.platformCorrupt = false ∧
+      hasQuotedStmt s.quoteLog req.stmt = false then
+    (false, (false, req) :: s.verifyTable)
+  else match lookupAttestVerify s.verifyTable req with
     | some recorded => (recorded, s.verifyTable)
-    | none => (ok, (ok, stmt, quote) :: s.verifyTable)
+    | none => (ok, (ok, req) :: s.verifyTable)
 
 /-- Exhaustive four-rule specification of `AttestState.verdict`. -/
-theorem AttestState.verdict_spec (s : AttestState) (stmt : QuoteClaim) (quote : List Bool)
-    (ok : Bool) :
-    ((stmt, quote) ∈ s.quoteLog ∧ s.verdict stmt quote ok = (true, s.verifyTable)) ∨
-      (s.platformCorrupt = false ∧ (∀ q', (stmt, q') ∉ s.quoteLog) ∧
-        s.verdict stmt quote ok = (false, (false, stmt, quote) :: s.verifyTable)) ∨
-      ((stmt, quote) ∉ s.quoteLog ∧
-        (s.platformCorrupt = false → ∃ q', (stmt, q') ∈ s.quoteLog) ∧
-        ((∃ b, lookupAttestVerify s.verifyTable stmt quote = some b ∧
-            s.verdict stmt quote ok = (b, s.verifyTable)) ∨
-          (lookupAttestVerify s.verifyTable stmt quote = none ∧
-            s.verdict stmt quote ok = (ok, (ok, stmt, quote) :: s.verifyTable)))) := by
-  by_cases h1 : hasQuotedPair s.quoteLog stmt quote = true
-  · exact Or.inl ⟨hasQuotedPair_iff.1 h1, by simp [AttestState.verdict, h1]⟩
-  · by_cases h2 : s.platformCorrupt = false ∧ hasQuotedStmt s.quoteLog stmt = false
-    · exact Or.inr (Or.inl ⟨h2.1, fun q' hm => by
-        simpa [h2.2] using hasQuotedStmt_iff.2 ⟨q', hm⟩, by simp [AttestState.verdict, h1, h2]⟩)
-    · refine Or.inr (Or.inr ⟨fun hm => h1 (hasQuotedPair_iff.2 hm), fun hc => ?_, ?_⟩)
-      · cases hm : hasQuotedStmt s.quoteLog stmt
-        · exact absurd ⟨hc, hm⟩ h2
+theorem AttestState.verdict_spec (s : AttestState) (req : VerifyRequest) (ok : Bool) :
+    (s.params = some (req.pk, req.hk) ∧ (req.stmt, req.quote) ∈ s.quoteLog ∧
+        s.verdict req ok = (true, s.verifyTable)) ∨
+      (s.params = some (req.pk, req.hk) ∧ s.platformCorrupt = false ∧
+        (∀ q', (req.stmt, q') ∉ s.quoteLog) ∧
+        s.verdict req ok = (false, (false, req) :: s.verifyTable)) ∨
+      ((s.params = some (req.pk, req.hk) → (req.stmt, req.quote) ∉ s.quoteLog) ∧
+        (s.params = some (req.pk, req.hk) → s.platformCorrupt = false →
+          ∃ q', (req.stmt, q') ∈ s.quoteLog) ∧
+        ((∃ b, lookupAttestVerify s.verifyTable req = some b ∧
+            s.verdict req ok = (b, s.verifyTable)) ∨
+          (lookupAttestVerify s.verifyTable req = none ∧
+            s.verdict req ok = (ok, (ok, req) :: s.verifyTable)))) := by
+  by_cases h1 : s.params = some (req.pk, req.hk) ∧
+      hasQuotedPair s.quoteLog req.stmt req.quote = true
+  · exact Or.inl ⟨h1.1, hasQuotedPair_iff.1 h1.2, by simp [AttestState.verdict, h1]⟩
+  · by_cases h2 : s.params = some (req.pk, req.hk) ∧ s.platformCorrupt = false ∧
+        hasQuotedStmt s.quoteLog req.stmt = false
+    · have h1' : hasQuotedPair s.quoteLog req.stmt req.quote = false :=
+        Bool.eq_false_iff.2 fun hp => h1 ⟨h2.1, hp⟩
+      exact Or.inr (Or.inl ⟨h2.1, h2.2.1, fun q' hm => by
+        simpa [h2.2.2] using hasQuotedStmt_iff.2 ⟨q', hm⟩, by simp [AttestState.verdict, h1', h2]⟩)
+    · refine Or.inr (Or.inr ⟨fun hp hm => h1 ⟨hp, hasQuotedPair_iff.2 hm⟩, fun hp hc => ?_, ?_⟩)
+      · cases hm : hasQuotedStmt s.quoteLog req.stmt
+        · exact absurd ⟨hp, hc, hm⟩ h2
         · exact hasQuotedStmt_iff.1 hm
-      · cases hl : lookupAttestVerify s.verifyTable stmt quote <;>
+      · cases hl : lookupAttestVerify s.verifyTable req <;>
           simp [AttestState.verdict, h1, h2, hl]
 
-/-- **Ideal quote unforgeability:** with an honest hardware platform (`platformCorrupt = false`)
-and no honest quote for `stmt`, `AttestState.verdict` unconditionally returns `false`. -/
-theorem AttestState.verdict_of_unquoted {s : AttestState} {stmt : QuoteClaim}
-    {quote : List Bool} (hc : s.platformCorrupt = false) (hno : ∀ q', (stmt, q') ∉ s.quoteLog)
-    (ok : Bool) : (s.verdict stmt quote ok).1 = false := by
-  rcases s.verdict_spec stmt quote ok with ⟨hm, -⟩ | ⟨-, -, he⟩ | ⟨-, hn2, -⟩
-  · exact (hno quote hm).elim
+/-- **Ideal quote unforgeability:** under registered parameters `(req.pk, req.hk)` with an honest
+platform (`platformCorrupt = false`) and no honest quote for `req.stmt`, `AttestState.verdict`
+unconditionally returns `false`. -/
+theorem AttestState.verdict_of_unquoted {s : AttestState} {req : VerifyRequest}
+    (hp : s.params = some (req.pk, req.hk)) (hc : s.platformCorrupt = false)
+    (hno : ∀ q', (req.stmt, q') ∉ s.quoteLog) (ok : Bool) :
+    (s.verdict req ok).1 = false := by
+  rcases s.verdict_spec req ok with ⟨-, hm, -⟩ | ⟨-, -, -, he⟩ | ⟨-, hn2, -⟩
+  · exact (hno req.quote hm).elim
   · rw [he]
-  · obtain ⟨q', hm⟩ := hn2 hc
+  · obtain ⟨q', hm⟩ := hn2 hp hc
     exact (hno q' hm).elim
 
 /-! ### Transitions of `AttestSlots`, `fplatQuoteWith`, `fplatQuote`, and `fplatQuoteNoCounter` -/
 
-/-- Party `0` (enclave platform) slot transition parameterized by `checkEpoch : Bool`. -/
-def AttestSlots.onHost (checkEpoch : Bool) (p : AttestSlots) :
-    AttestInput → Option AttestOutput × AttestSlots
+/-- Party `0` (platform) slot transition parameterized by `checkEpoch : Bool` and registered
+`params : Option (List Bool × List Bool)`. `sealState`/`unsealState` operate on the idealized
+plaintext `sealedBlobs` table (cryptographic sealing remains open). -/
+def AttestSlots.onHost (checkEpoch : Bool) (params : Option (List Bool × List Bool))
+    (p : AttestSlots) : AttestInput → Option AttestOutput × AttestSlots
+  | .keyGen =>
+    (none, if params.isNone && !p.keyGenPending then { p with keyGenPending := true } else p)
+  | .pollParams => (params.map fun (pk, hk) => .params pk hk, p)
   | .install eid prog =>
     match p.getEnclave eid with
     | none => (some (.installed true), p.setEnclave eid { prog := prog })
@@ -439,7 +540,7 @@ def AttestSlots.onHost (checkEpoch : Bool) (p : AttestSlots) :
   | .attest eid inp out =>
     match p.getEnclave eid with
     | some r =>
-      if p.pendingAttest.isNone then
+      if params.isSome && p.pendingAttest.isNone then
         let stmt : QuoteClaim := { eid := eid, prog := r.prog, inp := inp, out := out }
         (none, { p with pendingAttest := some stmt, quoteOut := none })
       else (none, p)
@@ -466,22 +567,24 @@ def AttestSlots.onHost (checkEpoch : Bool) (p : AttestSlots) :
 /-- Party `1` (remote verifier) slot transition. -/
 def AttestSlots.onVerifier (p : AttestSlots) :
     AttestInput → Option AttestOutput × AttestSlots
-  | .verify stmt quote =>
+  | .verify pk hk stmt quote =>
     if p.pendingVerify.isNone then
-      (none, { p with pendingVerify := some (stmt, quote), verifyOut := none })
+      (none, { p with
+        pendingVerify := some { pk := pk, hk := hk, stmt := stmt, quote := quote }
+        verifyOut := none })
     else (none, p)
   | .pollVerify => (p.verifyOut.map .verified, p)
   | _ => (none, p)
 
-/-- Two-party slot transition parameterized by `checkEpoch`. -/
-def AttestSlots.onInput (checkEpoch : Bool) (p : AttestSlots) (i : Fin 2)
-    (x : AttestInput) : Option AttestOutput × AttestSlots :=
-  if i = 0 then p.onHost checkEpoch x else p.onVerifier x
+/-- Two-party slot transition parameterized by `checkEpoch` and registered `params`. -/
+def AttestSlots.onInput (checkEpoch : Bool) (params : Option (List Bool × List Bool))
+    (p : AttestSlots) (i : Fin 2) (x : AttestInput) : Option AttestOutput × AttestSlots :=
+  if i = 0 then p.onHost checkEpoch params x else p.onVerifier x
 
 /-- Party-port transition of `fplatQuoteWith checkEpoch`. -/
 def fplatQuoteOnInputWith (checkEpoch : Bool) (i : Fin 2) (x : AttestInput) (s : AttestState) :
     Option AttestOutput × AttestState :=
-  let res := s.toAttestSlots.onInput checkEpoch i x
+  let res := s.toAttestSlots.onInput checkEpoch s.params i x
   (res.1, { s with toAttestSlots := res.2 })
 
 /-- Party-port transition of monotonic-counter-bound `fplatQuote` (`checkEpoch = true`). -/
@@ -491,6 +594,10 @@ abbrev fplatQuoteOnInput : Fin 2 → AttestInput → AttestState → Option Atte
 /-- Deterministic backdoor transition shared by `fplatQuote` and `fplatQuoteNoCounter`. -/
 def fplatQuoteOnBackdoor (q : AttestBackQ) (s : AttestState) : AttestBackR × AttestState :=
   match q with
+  | .pollKeyGen => (.keyGenPending s.keyGenPending, s)
+  | .deliverKeyGen pk hk =>
+    (.ack, if s.keyGenPending && s.acceptsParams pk hk then
+      { s with keyGenPending := false, params := some (pk, hk) } else s)
   | .listEnclaves => (.enclaveList s.enclaveViews, s)
   | .pollAttest => (.attestPending s.pendingAttest, s)
   | .deliverQuote sig =>
@@ -504,15 +611,18 @@ def fplatQuoteOnBackdoor (q : AttestBackQ) (s : AttestState) : AttestBackR × At
   | .pollVerify => (.verifyPending s.pendingVerify, s)
   | .deliverVerify ok =>
     (.ack, match s.pendingVerify with
-      | some (stmt, quote) =>
-        let res := s.verdict stmt quote ok
+      | some req =>
+        let res := s.verdict req ok
         { s with pendingVerify := none, verifyOut := some res.1, verifyTable := res.2 }
       | none => s)
 
-/-- Parametric local ideal platform quote-signing, write-once registry, and sealed-storage
-functionality (`checkEpoch = true` enforces monotonic epoch binding on `unsealState`; `false` omits
-it). Non-executing (`prog` is an uninterpreted tag and `out` is caller-supplied), local (not a
-`GlobalSetup`), and treats `0 ∈ C` as full hardware-platform compromise. -/
+/-- Parametric local ideal platform quote-signing functionality with an idealized plaintext storage
+ledger (`checkEpoch = true` enforces monotonic epoch binding on `unsealState`; `false` omits it).
+Non-executing (`prog` is an uninterpreted tag and `out` is caller-supplied), local (not a
+`GlobalSetup`), requires explicit `keyGen`/`deliverKeyGen` provisioning and verifier-supplied
+`(pk, hk)` on `verify`, treats `0 ∈ C` as hardware signing-key compromise (skipping rule 2), and
+models `sealState`/`unsealState` as an unencrypted, unauthenticated, unbounded-memory table
+(cryptographic AEAD/MAC sealed storage remains open). -/
 def fplatQuoteWith (checkEpoch : Bool) :
     IdealFunctionality 2 AttestInput AttestOutput AttestBackQ AttestBackR where
   State := AttestState
@@ -520,13 +630,13 @@ def fplatQuoteWith (checkEpoch : Bool) :
   onInput i x s := pure (fplatQuoteOnInputWith checkEpoch i x s)
   onBackdoor q s := pure (fplatQuoteOnBackdoor q s)
 
-/-- Local ideal platform quote-signing, write-once registry, and monotonic-counter sealed-storage
-functionality `fplatQuote`. -/
+/-- Local ideal platform quote-signing functionality `fplatQuote` with an idealized
+monotonic-counter plaintext storage ledger (cryptographic sealed storage remains open). -/
 abbrev fplatQuote : IdealFunctionality 2 AttestInput AttestOutput AttestBackQ AttestBackR :=
   fplatQuoteWith true
 
 /-- Rollback-vulnerable variant `fplatQuoteNoCounter` omitting the monotonic epoch check on
-unseal. -/
+`unsealState`. -/
 abbrev fplatQuoteNoCounter :
     IdealFunctionality 2 AttestInput AttestOutput AttestBackQ AttestBackR :=
   fplatQuoteWith false
@@ -534,34 +644,40 @@ abbrev fplatQuoteNoCounter :
 /-! ### Four-tier `simp` and `scoped grind` API for state transitions -/
 
 /-- Party `0` slot input unfolds to `AttestSlots.onHost`. -/
-@[simp, scoped grind =] theorem AttestSlots.onInput_zero (checkEpoch : Bool) (p : AttestSlots)
-    (x : AttestInput) : p.onInput checkEpoch 0 x = p.onHost checkEpoch x := rfl
+@[simp, scoped grind =] theorem AttestSlots.onInput_zero (checkEpoch : Bool)
+    (params : Option (List Bool × List Bool)) (p : AttestSlots) (x : AttestInput) :
+    p.onInput checkEpoch params 0 x = p.onHost checkEpoch params x := rfl
 
 /-- Party `1` slot input unfolds to `AttestSlots.onVerifier`. -/
-@[simp, scoped grind =] theorem AttestSlots.onInput_one (checkEpoch : Bool) (p : AttestSlots)
-    (x : AttestInput) : p.onInput checkEpoch 1 x = p.onVerifier x := rfl
+@[simp, scoped grind =] theorem AttestSlots.onInput_one (checkEpoch : Bool)
+    (params : Option (List Bool × List Bool)) (p : AttestSlots) (x : AttestInput) :
+    p.onInput checkEpoch params 1 x = p.onVerifier x := rfl
 
 /-- Fresh write-once `install` registers `(eid, { prog })` and returns `some (.installed true)`. -/
 @[simp, scoped grind =] theorem AttestSlots.onHost_install_none (checkEpoch : Bool)
-    (p : AttestSlots) (eid prog : List Bool) (h : p.getEnclave eid = none) :
-    p.onHost checkEpoch (.install eid prog) =
+    (params : Option (List Bool × List Bool)) (p : AttestSlots) (eid prog : List Bool)
+    (h : p.getEnclave eid = none) :
+    p.onHost checkEpoch params (.install eid prog) =
       (some (.installed true), p.setEnclave eid { prog := prog }) := by
   simp [AttestSlots.onHost, h]
 
 /-- Duplicate `install` is a no-op returning `some (.installed false)`. -/
-@[simp] theorem AttestSlots.onHost_install_some (checkEpoch : Bool) (p : AttestSlots)
-    (eid prog : List Bool) (r : EnclaveRecord) (h : p.getEnclave eid = some r) :
-    p.onHost checkEpoch (.install eid prog) = (some (.installed false), p) := by
+@[simp] theorem AttestSlots.onHost_install_some (checkEpoch : Bool)
+    (params : Option (List Bool × List Bool)) (p : AttestSlots) (eid prog : List Bool)
+    (r : EnclaveRecord) (h : p.getEnclave eid = some r) :
+    p.onHost checkEpoch params (.install eid prog) = (some (.installed false), p) := by
   simp [AttestSlots.onHost, h]
 
 /-- `pollQuote` reads `quoteOut` without changing slots. -/
 @[simp, scoped grind =] theorem AttestSlots.onHost_pollQuote (checkEpoch : Bool)
-    (p : AttestSlots) : p.onHost checkEpoch .pollQuote = (p.quoteOut.map .quote, p) := rfl
+    (params : Option (List Bool × List Bool)) (p : AttestSlots) :
+    p.onHost checkEpoch params .pollQuote = (p.quoteOut.map .quote, p) := rfl
 
 /-- `sealState` on an installed enclave increments `epoch` by `1` and prepends the new blob. -/
-@[simp] theorem AttestSlots.onHost_sealState_some (checkEpoch : Bool) (p : AttestSlots)
-    (eid payload : List Bool) (r : EnclaveRecord) (h : p.getEnclave eid = some r) :
-    p.onHost checkEpoch (.sealState eid payload) =
+@[simp] theorem AttestSlots.onHost_sealState_some (checkEpoch : Bool)
+    (params : Option (List Bool × List Bool)) (p : AttestSlots) (eid payload : List Bool)
+    (r : EnclaveRecord) (h : p.getEnclave eid = some r) :
+    p.onHost checkEpoch params (.sealState eid payload) =
       (some (.sealed (some
         { eid := eid, prog := r.prog, epoch := r.epoch + 1, payload := payload })),
         { p.setEnclave eid { r with epoch := r.epoch + 1, sealed := some payload } with
@@ -571,20 +687,23 @@ abbrev fplatQuoteNoCounter :
 
 /-- `sealState` on an uninstalled enclave returns `some (.sealed none)`. -/
 @[simp, scoped grind =] theorem AttestSlots.onHost_sealState_none (checkEpoch : Bool)
-    (p : AttestSlots) (eid payload : List Bool) (h : p.getEnclave eid = none) :
-    p.onHost checkEpoch (.sealState eid payload) = (some (.sealed none), p) := by
+    (params : Option (List Bool × List Bool)) (p : AttestSlots) (eid payload : List Bool)
+    (h : p.getEnclave eid = none) :
+    p.onHost checkEpoch params (.sealState eid payload) = (some (.sealed none), p) := by
   simp [AttestSlots.onHost, h]
 
 /-- `unsealState` on an uninstalled enclave returns `some (.unsealed none)`. -/
 @[simp, scoped grind =] theorem AttestSlots.onHost_unsealState_none (checkEpoch : Bool)
-    (p : AttestSlots) (eid : List Bool) (blob : SealedBlob) (h : p.getEnclave eid = none) :
-    p.onHost checkEpoch (.unsealState eid blob) = (some (.unsealed none), p) := by
+    (params : Option (List Bool × List Bool)) (p : AttestSlots) (eid : List Bool)
+    (blob : SealedBlob) (h : p.getEnclave eid = none) :
+    p.onHost checkEpoch params (.unsealState eid blob) = (some (.unsealed none), p) := by
   simp [AttestSlots.onHost, h]
 
 /-- `unsealState` never modifies slots. -/
 @[simp, scoped grind =] theorem AttestSlots.onHost_unsealState_snd (checkEpoch : Bool)
-    (p : AttestSlots) (eid : List Bool) (blob : SealedBlob) :
-    (p.onHost checkEpoch (.unsealState eid blob)).2 = p := by
+    (params : Option (List Bool × List Bool)) (p : AttestSlots) (eid : List Bool)
+    (blob : SealedBlob) :
+    (p.onHost checkEpoch params (.unsealState eid blob)).2 = p := by
   dsimp only [AttestSlots.onHost]
   cases p.getEnclave eid with
   | none => rfl
@@ -600,7 +719,7 @@ abbrev fplatQuoteNoCounter :
 @[simp, scoped grind =] theorem AttestSlots.onVerifier_enclaves (p : AttestSlots)
     (x : AttestInput) : (p.onVerifier x).2.enclaves = p.enclaves := by
   cases x with
-  | verify _ _ =>
+  | verify _ _ _ _ =>
     dsimp only [AttestSlots.onVerifier]
     split_ifs <;> rfl
   | _ => rfl
@@ -636,6 +755,9 @@ abbrev fplatQuoteNoCounter :
 @[simp, scoped grind =] theorem fplatQuoteOnBackdoor_enclaves (q : AttestBackQ) (s : AttestState) :
     (fplatQuoteOnBackdoor q s).2.enclaves = s.enclaves := by
   cases q with
+  | deliverKeyGen _ _ =>
+    dsimp only [fplatQuoteOnBackdoor]
+    split_ifs <;> rfl
   | deliverQuote _ =>
     dsimp only [fplatQuoteOnBackdoor]
     split <;> [split_ifs <;> rfl; rfl]
@@ -649,6 +771,9 @@ abbrev fplatQuoteNoCounter :
     (s : AttestState) :
     (fplatQuoteOnBackdoor q s).2.platformCorrupt = s.platformCorrupt := by
   cases q with
+  | deliverKeyGen _ _ =>
+    dsimp only [fplatQuoteOnBackdoor]
+    split_ifs <;> rfl
   | deliverQuote _ =>
     dsimp only [fplatQuoteOnBackdoor]
     split <;> [split_ifs <;> rfl; rfl]
@@ -657,28 +782,32 @@ abbrev fplatQuoteNoCounter :
     split <;> rfl
   | _ => rfl
 
-private theorem AttestSlots.onHost_enclaves_mono (checkEpoch : Bool) (p : AttestSlots)
+private theorem AttestSlots.onHost_enclaves_mono (checkEpoch : Bool)
+    (params : Option (List Bool × List Bool)) (p : AttestSlots)
     (x : AttestInput) (e : List Bool) {r₀ : EnclaveRecord} (hr : p.getEnclave e = some r₀) :
-    ∃ r₁, (p.onHost checkEpoch x).2.getEnclave e = some r₁ ∧ r₁.prog = r₀.prog ∧
+    ∃ r₁, (p.onHost checkEpoch params x).2.getEnclave e = some r₁ ∧ r₁.prog = r₀.prog ∧
       r₀.epoch ≤ r₁.epoch ∧ (r₁.epoch = r₀.epoch → r₁.sealed = r₀.sealed) := by
   have hsame : ∃ r₁, p.getEnclave e = some r₁ ∧ r₁.prog = r₀.prog ∧
       r₀.epoch ≤ r₁.epoch ∧ (r₁.epoch = r₀.epoch → r₁.sealed = r₀.sealed) :=
     ⟨r₀, hr, rfl, le_rfl, fun _ => rfl⟩
   cases x with
+  | keyGen =>
+    dsimp only [AttestSlots.onHost]
+    split_ifs <;> exact hsame
   | install eid prog =>
     cases hget : p.getEnclave eid with
-    | some r => simpa [AttestSlots.onHost_install_some _ _ _ _ r hget] using hsame
+    | some r => simpa [AttestSlots.onHost_install_some _ _ _ _ _ r hget] using hsame
     | none =>
       have hne : e ≠ eid := fun h => Option.some_ne_none _ (hr.symm.trans (h ▸ hget))
-      simpa [AttestSlots.onHost_install_none _ _ _ _ hget, hne] using hsame
+      simpa [AttestSlots.onHost_install_none _ _ _ _ _ hget, hne] using hsame
   | attest eid _ _ =>
     dsimp only [AttestSlots.onHost]
     cases p.getEnclave eid <;> dsimp only <;> (try split_ifs) <;> exact hsame
   | sealState eid payload =>
     cases hget : p.getEnclave eid with
-    | none => simpa [AttestSlots.onHost_sealState_none _ _ _ _ hget] using hsame
+    | none => simpa [AttestSlots.onHost_sealState_none _ _ _ _ _ hget] using hsame
     | some r =>
-      rw [AttestSlots.onHost_sealState_some _ _ _ _ r hget]
+      rw [AttestSlots.onHost_sealState_some _ _ _ _ _ r hget]
       rcases eq_or_ne e eid with rfl | he
       · obtain rfl := Option.some.inj (hget.symm.trans hr)
         exact ⟨{ r with epoch := r.epoch + 1, sealed := some payload },
@@ -695,7 +824,8 @@ theorem AttestState.prog_eq_of_onInputWith (checkEpoch : Bool) (i : Fin 2) (x : 
     ∃ r', (fplatQuoteOnInputWith checkEpoch i x s).2.getEnclave eid = some r' ∧
       r'.prog = r.prog := by
   fin_cases i
-  · obtain ⟨r', hr', hprog, -, -⟩ := s.toAttestSlots.onHost_enclaves_mono checkEpoch x eid h
+  · obtain ⟨r', hr', hprog, -, -⟩ :=
+      s.toAttestSlots.onHost_enclaves_mono checkEpoch s.params x eid h
     exact ⟨r', hr', hprog⟩
   · exact ⟨r, by simpa [fplatQuoteOnInputWith, AttestSlots.getEnclave] using h, rfl⟩
 
@@ -710,7 +840,8 @@ theorem AttestState.epoch_le_of_onInputWith (checkEpoch : Bool) (i : Fin 2) (x :
       simp only [AttestSlots.enclaveEpoch, hget]
       exact Nat.zero_le _
     | some r₀ =>
-      obtain ⟨r₁, hr₁, -, hle, -⟩ := s.toAttestSlots.onHost_enclaves_mono checkEpoch x eid hget
+      obtain ⟨r₁, hr₁, -, hle, -⟩ :=
+        s.toAttestSlots.onHost_enclaves_mono checkEpoch s.params x eid hget
       simpa [fplatQuoteOnInputWith, AttestSlots.enclaveEpoch, hget, hr₁] using hle
   · simp [fplatQuoteOnInputWith, AttestSlots.enclaveEpoch, AttestSlots.getEnclave]
 
@@ -725,7 +856,7 @@ theorem AttestState.epoch_lt_after_seal (checkEpoch : Bool) (eid payload : List 
   rcases h : s.toAttestSlots.getEnclave eid with _ | r
   · exact (hne h).elim
   · simp only [fplatQuoteOnInputWith, AttestSlots.onInput_zero,
-      AttestSlots.onHost_sealState_some _ _ _ _ r h, AttestSlots.enclaveEpoch, h]
+      AttestSlots.onHost_sealState_some _ _ _ _ _ r h, AttestSlots.enclaveEpoch, h]
     simp [AttestSlots.getEnclave, AttestSlots.setEnclave]
 
 /-- **Monotonic epoch counter (backdoor):** backdoor queries preserve every enclave's epoch. -/
@@ -742,37 +873,45 @@ scoped grind_pattern AttestState.epoch_lt_after_seal =>
 
 /-! ### Reachable state invariant and unconditional stale-blob rejection -/
 
-/-- Reachable state invariant of `fplatQuoteWith`: write-once tag integrity for pending and logged
-quotes, monotonic epoch consistency for sealed blobs (`b.epoch = r.epoch → r.sealed = some
-b.payload`), and verification ledger consistency. -/
+/-- Reachable state invariant of `fplatQuoteWith`: empty quote log prior to parameter registration,
+write-once tag integrity for pending and logged quotes, monotonic epoch consistency for plaintext
+storage entries (`b.epoch = r.epoch → r.sealed = some b.payload`), and verification ledger
+consistency. -/
 structure AttestState.Inv (s : AttestState) : Prop where
+  /-- No honest quote is logged before platform parameters `(pk, hk)` are registered. -/
+  quoteLogFresh : s.params = none → s.quoteLog = []
   /-- Pending quote claim belongs to an installed enclave with matching registered tag. -/
   pendingInstalled : ∀ stmt, s.pendingAttest = some stmt →
     ∃ r, s.getEnclave stmt.eid = some r ∧ r.prog = stmt.prog
   /-- Every honestly logged quote belongs to an installed enclave with matching registered tag. -/
   quotedInstalled : ∀ stmt sig, (stmt, sig) ∈ s.quoteLog →
     ∃ r, s.getEnclave stmt.eid = some r ∧ r.prog = stmt.prog
-  /-- Every legitimately sealed blob belongs to an installed enclave with matching tag, has
-  `1 ≤ b.epoch ≤ r.epoch`, and matches `r.sealed` whenever `b.epoch = r.epoch`. -/
+  /-- Every legitimately recorded storage entry belongs to an installed enclave with matching tag,
+  has `1 ≤ b.epoch ≤ r.epoch`, and matches `r.sealed` whenever `b.epoch = r.epoch`. -/
   sealedConsistent : ∀ b ∈ s.sealedBlobs,
     ∃ r, s.getEnclave b.eid = some r ∧ r.prog = b.prog ∧
       1 ≤ b.epoch ∧ b.epoch ≤ r.epoch ∧ (b.epoch = r.epoch → r.sealed = some b.payload)
-  /-- A previously rejected `(stmt, sig)` is not in `quoteLog`. -/
-  rejected : ∀ stmt sig, lookupAttestVerify s.verifyTable stmt sig = some false →
+  /-- Under registered `(pk, hk)`, a previously rejected `(pk, hk, stmt, sig)` is not in
+  `quoteLog`. -/
+  rejected : ∀ pk hk stmt sig, s.params = some (pk, hk) →
+    lookupAttestVerify s.verifyTable { pk := pk, hk := hk, stmt := stmt, quote := sig } =
+      some false →
     (stmt, sig) ∉ s.quoteLog
-  /-- With an honest platform, any accepted `(stmt, sig)` in `verifyTable` has an honest quote
-  for `stmt` in `quoteLog`. -/
-  accepted : ∀ stmt sig, s.platformCorrupt = false →
-    lookupAttestVerify s.verifyTable stmt sig = some true →
+  /-- With an honest platform under registered `(pk, hk)`, any accepted `(pk, hk, stmt, sig)` in
+  `verifyTable` has an honest quote for `stmt` in `quoteLog`. -/
+  accepted : ∀ pk hk stmt sig, s.params = some (pk, hk) → s.platformCorrupt = false →
+    lookupAttestVerify s.verifyTable { pk := pk, hk := hk, stmt := stmt, quote := sig } =
+      some true →
     ∃ sig', (stmt, sig') ∈ s.quoteLog
 
 /-- Initial state satisfies `AttestState.Inv`. -/
 theorem AttestState.inv_init (c : Bool) : ({ platformCorrupt := c } : AttestState).Inv :=
-  ⟨(fun _ h => by cases h),
+  ⟨(fun _ => rfl),
+   (fun _ h => by cases h),
    (fun _ _ h => (List.not_mem_nil h).elim),
    (fun _ h => (List.not_mem_nil h).elim),
-   (fun _ _ h => by cases h),
-   (fun _ _ _ h => by cases h)⟩
+   (fun _ _ _ _ h => by cases h),
+   (fun _ _ _ _ h => by cases h)⟩
 
 private theorem AttestState.Inv.of_enclaves_update {s : AttestState} (h : s.Inv)
     {p' : AttestSlots} (hp : p'.pendingAttest = s.pendingAttest)
@@ -783,7 +922,8 @@ private theorem AttestState.Inv.of_enclaves_update {s : AttestState} (h : s.Inv)
       ∃ r₁, p'.getEnclave b.eid = some r₁ ∧ r₁.prog = b.prog ∧
         1 ≤ b.epoch ∧ b.epoch ≤ r₁.epoch ∧ (b.epoch = r₁.epoch → r₁.sealed = some b.payload)) :
     ({ s with toAttestSlots := p' } : AttestState).Inv := by
-  refine ⟨fun stmt hpa => ?_, fun stmt sig hm => ?_, fun b hb => ?_, h.rejected, h.accepted⟩
+  refine ⟨h.quoteLogFresh, fun stmt hpa => ?_, fun stmt sig hm => ?_, fun b hb => ?_,
+    h.rejected, h.accepted⟩
   · obtain ⟨r₀, h0, hp0⟩ := h.pendingInstalled stmt (hp ▸ hpa)
     obtain ⟨r₁, h1, hp1, -, -⟩ := hmono stmt.eid r₀ h0
     exact ⟨r₁, h1, hp1.trans hp0⟩
@@ -802,24 +942,32 @@ private theorem AttestState.Inv.of_enclaves_update {s : AttestState} (h : s.Inv)
 theorem AttestState.Inv.onInputWith {s : AttestState} (h : s.Inv) (checkEpoch : Bool)
     (i : Fin 2) (x : AttestInput) : (fplatQuoteOnInputWith checkEpoch i x s).2.Inv := by
   fin_cases i
-  · change ({ s with toAttestSlots := (s.toAttestSlots.onHost checkEpoch x).2 } : AttestState).Inv
-    have hmono := s.toAttestSlots.onHost_enclaves_mono checkEpoch x
+  · change ({ s with toAttestSlots := (s.toAttestSlots.onHost checkEpoch s.params x).2 } :
+      AttestState).Inv
+    have hmono := s.toAttestSlots.onHost_enclaves_mono checkEpoch s.params x
     cases x with
+    | keyGen =>
+      dsimp only [AttestSlots.onHost]
+      split_ifs <;>
+        exact ⟨h.quoteLogFresh, h.pendingInstalled, h.quotedInstalled, h.sealedConsistent,
+          h.rejected, h.accepted⟩
     | attest eid inp out =>
       dsimp only [AttestSlots.onHost]
       rcases hget : s.toAttestSlots.getEnclave eid with _ | r
       · exact h
       · dsimp only
         split_ifs
-        · exact ⟨fun _ hp => ⟨r, Option.some.inj hp ▸ hget, Option.some.inj hp ▸ rfl⟩,
+        · exact ⟨h.quoteLogFresh, fun _ hp => ⟨r, Option.some.inj hp ▸ hget,
+              Option.some.inj hp ▸ rfl⟩,
             h.quotedInstalled, h.sealedConsistent, h.rejected, h.accepted⟩
         · exact h
     | sealState eid payload =>
       rcases hget : s.toAttestSlots.getEnclave eid with _ | r
-      · simpa [AttestSlots.onHost_sealState_none _ _ _ _ hget] using h
-      · refine h.of_enclaves_update (by rw [AttestSlots.onHost_sealState_some _ _ _ _ r hget]; rfl)
+      · simpa [AttestSlots.onHost_sealState_none _ _ _ _ _ hget] using h
+      · refine h.of_enclaves_update
+          (by rw [AttestSlots.onHost_sealState_some _ _ _ _ _ r hget]; rfl)
           (fun e r₀ hr => hmono e hr) fun b hb => ?_
-        rw [AttestSlots.onHost_sealState_some _ _ _ _ r hget] at hb ⊢
+        rw [AttestSlots.onHost_sealState_some _ _ _ _ _ r hget] at hb ⊢
         rcases List.mem_cons.1 hb with rfl | hold
         · exact Or.inr ⟨{ r with epoch := r.epoch + 1, sealed := some payload },
             by simp [AttestSlots.getEnclave, AttestSlots.setEnclave], rfl,
@@ -827,34 +975,51 @@ theorem AttestState.Inv.onInputWith {s : AttestState} (h : s.Inv) (checkEpoch : 
         · exact Or.inl hold
     | install eid prog =>
       rcases hget : s.toAttestSlots.getEnclave eid with _ | r₀
-      · refine h.of_enclaves_update (by rw [AttestSlots.onHost_install_none _ _ _ _ hget]; rfl)
+      · refine h.of_enclaves_update
+          (by rw [AttestSlots.onHost_install_none _ _ _ _ _ hget]; rfl)
           (fun e r₀ hr => hmono e hr) fun b hb => Or.inl
-          (by simpa [AttestSlots.onHost_install_none _ _ _ _ hget] using hb)
-      · simpa [AttestSlots.onHost_install_some _ _ _ _ r₀ hget] using h
+          (by simpa [AttestSlots.onHost_install_none _ _ _ _ _ hget] using hb)
+      · simpa [AttestSlots.onHost_install_some _ _ _ _ _ r₀ hget] using h
     | unsealState _ _ => simpa [AttestSlots.onHost_unsealState_snd] using h
     | _ => exact h
   · change ({ s with toAttestSlots := (s.toAttestSlots.onVerifier x).2 } : AttestState).Inv
     cases x with
-    | verify _ _ =>
+    | verify _ _ _ _ =>
       dsimp only [AttestSlots.onVerifier]
       split_ifs <;>
-        exact ⟨h.pendingInstalled, h.quotedInstalled, h.sealedConsistent, h.rejected, h.accepted⟩
+        exact ⟨h.quoteLogFresh, h.pendingInstalled, h.quotedInstalled, h.sealedConsistent,
+          h.rejected, h.accepted⟩
     | _ => exact h
 
 private theorem lookupAttestVerify_cons_eq_some
-    {t : List (Bool × QuoteClaim × List Bool)} {b₀ b : Bool} {stmt stmt' : QuoteClaim}
-    {sig sig' : List Bool} (h : lookupAttestVerify ((b₀, stmt, sig) :: t) stmt' sig' = some b) :
-    (stmt = stmt' ∧ sig = sig' ∧ b₀ = b) ∨ lookupAttestVerify t stmt' sig' = some b := by
+    {t : List (Bool × VerifyRequest)} {b₀ b : Bool} {req req' : VerifyRequest}
+    (h : lookupAttestVerify ((b₀, req) :: t) req' = some b) :
+    (req = req' ∧ b₀ = b) ∨ lookupAttestVerify t req' = some b := by
   simp only [lookupAttestVerify_cons] at h
   split_ifs at h with hc
-  · exact Or.inl ⟨hc.1, hc.2, Option.some.inj h⟩
+  · exact Or.inl ⟨hc, Option.some.inj h⟩
   · exact Or.inr h
 
 /-- Every backdoor query preserves `AttestState.Inv`. -/
 theorem AttestState.Inv.onBackdoor {s : AttestState} (h : s.Inv) (q : AttestBackQ) :
     (fplatQuoteOnBackdoor q s).2.Inv := by
   cases q with
-  | listEnclaves | pollAttest | pollVerify => exact h
+  | pollKeyGen | listEnclaves | pollAttest | pollVerify => exact h
+  | deliverKeyGen pk hk =>
+    dsimp only [fplatQuoteOnBackdoor]
+    split_ifs with hcond
+    · obtain ⟨_, hacc⟩ := Bool.and_eq_true_iff.1 hcond
+      obtain ⟨hnone, hcor⟩ := AttestState.acceptsParams_iff.1 hacc
+      have hlog : s.quoteLog = [] := h.quoteLogFresh hnone
+      refine ⟨(fun hc => by cases hc), h.pendingInstalled, h.quotedInstalled, h.sealedConsistent,
+        (fun _ _ _ _ _ _ hm => List.not_mem_nil (hlog ▸ hm)),
+        fun pk' hk' st sg hp hc hl => ?_⟩
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hp)
+      rcases hcor with hct | hnoacc
+      · exact absurd (hc.symm.trans hct) Bool.false_ne_true
+      · have hm := mem_of_lookupAttestVerify hl
+        exact absurd (hasAcceptedParams_iff.2 ⟨st, sg, hm⟩) (by simp [hnoacc])
+    · exact h
   | deliverQuote sig =>
     dsimp only [fplatQuoteOnBackdoor]
     cases hp : s.pendingAttest with
@@ -862,36 +1027,40 @@ theorem AttestState.Inv.onBackdoor {s : AttestState} (h : s.Inv) (q : AttestBack
     | some stmt =>
       dsimp only
       split_ifs with hacc
-      · have hne := AttestState.acceptsQuote_iff.1 hacc
-        refine ⟨(fun _ h0 => by cases h0), fun st sg hm => (List.mem_cons.1 hm).elim
+      · obtain ⟨pk, hk, hpar, hne⟩ := AttestState.acceptsQuote_iff.1 hacc
+        refine ⟨(fun hn => nomatch hpar.symm.trans hn), (fun _ h0 => by cases h0),
+          fun st sg hm => (List.mem_cons.1 hm).elim
             (fun heq => Prod.mk.inj heq |>.1 ▸ h.pendingInstalled stmt hp)
             (h.quotedInstalled st sg),
-          h.sealedConsistent, fun st sg hl hm => (List.mem_cons.1 hm).elim
-            (fun heq => hne ((Prod.mk.inj heq).1 ▸ (Prod.mk.inj heq).2 ▸ hl))
-            (h.rejected st sg hl),
-          fun st sg hc hl =>
-            let ⟨sg', hm⟩ := h.accepted st sg hc hl
+          h.sealedConsistent, fun pk' hk' st sg hp' hl hm => (List.mem_cons.1 hm).elim
+            (fun heq => by
+              obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hpar.symm.trans hp'))
+              exact hne ((Prod.mk.inj heq).1 ▸ (Prod.mk.inj heq).2 ▸ hl))
+            (h.rejected pk' hk' st sg hp' hl),
+          fun pk' hk' st sg hp' hc hl =>
+            let ⟨sg', hm⟩ := h.accepted pk' hk' st sg hp' hc hl
             ⟨sg', List.mem_cons_of_mem _ hm⟩⟩
       · exact h
   | deliverVerify ok =>
     dsimp only [fplatQuoteOnBackdoor]
-    rcases s.pendingVerify with _ | ⟨stmt, quote⟩
+    rcases s.pendingVerify with _ | req
     · exact h
     · dsimp only
-      rcases s.verdict_spec stmt quote ok with
-        ⟨-, he⟩ | ⟨-, hm, he⟩ | ⟨hn1, hn2, ⟨_, -, he⟩ | ⟨-, he⟩⟩ <;> simp only [he]
-      · exact ⟨h.pendingInstalled, h.quotedInstalled, h.sealedConsistent, h.rejected, h.accepted⟩
-      · exact ⟨h.pendingInstalled, h.quotedInstalled, h.sealedConsistent,
-          fun st sg hl => (lookupAttestVerify_cons_eq_some hl).elim
-            (fun ⟨rfl, rfl, _⟩ => hm quote) (h.rejected st sg),
-          fun st sg hc hl => (lookupAttestVerify_cons_eq_some hl).elim
-            (fun ⟨_, _, hb⟩ => nomatch hb) (h.accepted st sg hc)⟩
-      · exact ⟨h.pendingInstalled, h.quotedInstalled, h.sealedConsistent, h.rejected, h.accepted⟩
-      · exact ⟨h.pendingInstalled, h.quotedInstalled, h.sealedConsistent,
-          fun st sg hl => (lookupAttestVerify_cons_eq_some hl).elim
-            (fun ⟨rfl, rfl, _⟩ => hn1) (h.rejected st sg),
-          fun st sg hc hl => (lookupAttestVerify_cons_eq_some hl).elim
-            (fun ⟨rfl, rfl, _⟩ => hn2 hc) (h.accepted st sg hc)⟩
+      obtain ⟨hq, hpi, hqi, hs, hrej, hacc⟩ := h
+      rcases s.verdict_spec req ok with
+        ⟨-, -, he⟩ | ⟨hp, -, hm, he⟩ | ⟨hn1, hn2, ⟨_, -, he⟩ | ⟨-, he⟩⟩ <;> simp only [he]
+      · exact ⟨hq, hpi, hqi, hs, hrej, hacc⟩
+      · exact ⟨hq, hpi, hqi, hs,
+          fun pk' hk' st sg hp' hl => (lookupAttestVerify_cons_eq_some hl).elim
+            (fun ⟨hreq, _⟩ => (hreq ▸ hm) sg) (hrej pk' hk' st sg hp'),
+          fun pk' hk' st sg hp' hc hl => (lookupAttestVerify_cons_eq_some hl).elim
+            (fun ⟨_, hb⟩ => nomatch hb) (hacc pk' hk' st sg hp' hc)⟩
+      · exact ⟨hq, hpi, hqi, hs, hrej, hacc⟩
+      · exact ⟨hq, hpi, hqi, hs,
+          fun pk' hk' st sg hp' hl => (lookupAttestVerify_cons_eq_some hl).elim
+            (fun ⟨hreq, _⟩ => (hreq ▸ hn1) hp') (hrej pk' hk' st sg hp'),
+          fun pk' hk' st sg hp' hc hl => (lookupAttestVerify_cons_eq_some hl).elim
+            (fun ⟨hreq, _⟩ => (hreq ▸ hn2) hp' hc) (hacc pk' hk' st sg hp' hc)⟩
 
 /-- **Unconditional stale-blob rejection on `fplatQuote`:** whenever `blob.epoch ≠ r.epoch`,
 `unsealState` rejects and returns `some (.unsealed none)`. -/
@@ -907,7 +1076,8 @@ theorem unseal_fplatQuote_eq_current {s : AttestState} (hinv : s.Inv) {eid p : L
     {blob : SealedBlob}
     (hacc : (fplatQuoteOnInput 0 (.unsealState eid blob) s).1 = some (.unsealed (some p))) :
     ∃ r, s.getEnclave eid = some r ∧ r.sealed = some p := by
-  change (s.toAttestSlots.onHost true (.unsealState eid blob)).1 = some (.unsealed (some p)) at hacc
+  change (s.toAttestSlots.onHost true s.params (.unsealState eid blob)).1 =
+    some (.unsealed (some p)) at hacc
   unfold AttestSlots.onHost at hacc
   rcases hget : s.getEnclave eid with _ | r
   · simp [hget] at hacc
@@ -1024,41 +1194,47 @@ private example :
       .enclaveList [([true], { prog := [false], epoch := 1 })] := by
   decide
 
-/-- Four-rule ideal `verdict`: logged quotes accept; unquoted claims reject under an honest
-platform (`platformCorrupt = false`). -/
+/-- Four-rule ideal `verdict`: under registered `(pk, hk)`, logged quotes accept and unquoted
+claims reject when `platformCorrupt = false`. -/
 private example :
     let stmt : QuoteClaim := { eid := [true], prog := [false], inp := [], out := [true] }
-    let s0 : AttestState := { platformCorrupt := false, quoteLog := [(stmt, [false, true])] }
-    (s0.verdict stmt [false, true] false).1 = true ∧
-      (s0.verdict { stmt with out := [false] } [false, true] true).1 = false := by
+    let req : VerifyRequest := { pk := [true], hk := [false], stmt := stmt, quote := [false, true] }
+    let s0 : AttestState :=
+      { platformCorrupt := false, params := some ([true], [false]),
+        quoteLog := [(stmt, [false, true])] }
+    (s0.verdict req false).1 = true ∧
+      (s0.verdict { req with stmt := { stmt with out := [false] } } true).1 = false := by
   decide
 
-/-- Negative/boundary witness for `platformCorrupt = true` (`0 ∈ C`): full hardware-platform
-compromise skips rule 2, so an uninstalled/mismatched `QuoteClaim` is accepted when the backdoor
-sends `deliverVerify true`. -/
+/-- Negative/boundary witness for `platformCorrupt = true` (`0 ∈ C`): hardware signing-key
+compromise skips rule 2, so an uninstalled/mismatched `QuoteClaim` under `(pk, hk)` is accepted
+when the backdoor sends `deliverVerify true`. -/
 private example :
     let claim : QuoteClaim := { eid := [true], prog := [true], inp := [], out := [true] }
-    let s0 : AttestState := { platformCorrupt := true }
-    let s1 := (fplatQuoteOnInput 1 (.verify claim []) s0).2
+    let s0 : AttestState := { platformCorrupt := true, params := some ([true], [false]) }
+    let s1 := (fplatQuoteOnInput 1 (.verify [true] [false] claim []) s0).2
     let s2 := (fplatQuoteOnBackdoor (.deliverVerify true) s1).2
     (fplatQuoteOnInput 1 .pollVerify s2).1 = some (.verified true) := by
   decide
 
 /-- Negative/boundary witness for non-executing `prog` / caller-supplied `out`: under an honest
-platform (`platformCorrupt = false`), installing `[true]` with tag `[]` allows quoting both
-contradictory outputs `[false]` and `[true]` on the same input `[]`, and both verify to `true`. -/
+platform (`platformCorrupt = false`) after parameter registration, installing `[true]` with tag
+`[]` allows quoting both contradictory outputs `[false]` and `[true]` on the same input `[]`, and
+both verify to `true`. -/
 private example :
     let c0 : QuoteClaim := { eid := [true], prog := [], inp := [], out := [false] }
     let c1 : QuoteClaim := { eid := [true], prog := [], inp := [], out := [true] }
-    let s1 := (fplatQuoteOnInput 0 (.install [true] []) { platformCorrupt := false }).2
+    let s0 := (fplatQuoteOnInput 0 .keyGen { platformCorrupt := false }).2
+    let s0' := (fplatQuoteOnBackdoor (.deliverKeyGen [true] [false]) s0).2
+    let s1 := (fplatQuoteOnInput 0 (.install [true] []) s0').2
     let s2 := (fplatQuoteOnInput 0 (.attest [true] [] [false]) s1).2
     let s3 := (fplatQuoteOnBackdoor (.deliverQuote [false]) s2).2
     let s4 := (fplatQuoteOnInput 0 (.attest [true] [] [true]) s3).2
     let s5 := (fplatQuoteOnBackdoor (.deliverQuote [true]) s4).2
-    let s6 := (fplatQuoteOnInput 1 (.verify c0 [false]) s5).2
+    let s6 := (fplatQuoteOnInput 1 (.verify [true] [false] c0 [false]) s5).2
     let s7 := (fplatQuoteOnBackdoor (.deliverVerify false) s6).2
     let r0 := (fplatQuoteOnInput 1 .pollVerify s7).1
-    let s8 := (fplatQuoteOnInput 1 (.verify c1 [true]) s7).2
+    let s8 := (fplatQuoteOnInput 1 (.verify [true] [false] c1 [true]) s7).2
     let s9 := (fplatQuoteOnBackdoor (.deliverVerify false) s8).2
     let r1 := (fplatQuoteOnInput 1 .pollVerify s9).1
     r0 = some (.verified true) ∧ r1 = some (.verified true) := by

@@ -13,33 +13,36 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Word Interfaces and Polytime Slot Transitions for Platform Quote-Signing (`piAttest`)
+# Word Interfaces and Polytime Slot Transitions for Platform Quote-Signing (`piPlatQuote`)
 
-This module equips the two-party UC platform quote-signing and sealed-storage protocol `piAttest`
+This module equips the two-party UC platform quote-signing protocol `piPlatQuote` over an
+idealized local plaintext storage ledger
 (`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation.lean`) with canonical binary
-word ports (`WordPort`), framed slot encodings (`encAttestSlots`, `attestSlotsDecoder`), and
-polynomial-time computability certificates for `AttestSlots.onHost`, `AttestSlots.onVerifier`,
-and `AttestSlots.enclaveViews`.
+word ports (`WordPort`), framed slot encodings (`encVerifyRequest`, `encAttestSlots`,
+`attestSlotsDecoder`), and polynomial-time computability certificates for `AttestSlots.onHost`,
+`AttestSlots.onVerifier`, and `AttestSlots.enclaveViews`.
 
 These interfaces are consumed by the strict oracle-PPT cut forger `attestCutForger` in
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/ForgerCertificate.lean` and the
-computational UC closeness theorem `attest_close` in
+computational UC closeness theorem `platQuote_close` in
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Realize.lean`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.Attestation.encEnclaveRecord`,
+* `Cslib.Crypto.Protocols.UC.Attestation.encVerifyRequest`,
+  `Cslib.Crypto.Protocols.UC.Attestation.decVerifyRequest`,
+  `Cslib.Crypto.Protocols.UC.Attestation.encEnclaveRecord`,
   `Cslib.Crypto.Protocols.UC.Attestation.decEnclaveRecord`,
   `Cslib.Crypto.Protocols.UC.Attestation.encEnclaveView`,
   `Cslib.Crypto.Protocols.UC.Attestation.decEnclaveView`,
   `Cslib.Crypto.Protocols.UC.Attestation.encAttestSlots`,
   `Cslib.Crypto.Protocols.UC.Attestation.attestSlotsDecoder`: framed tuple encodings and total
-  decoders for enclave records, enclave views, and `AttestSlots`.
+  decoders for verification requests, enclave records, enclave views, and `AttestSlots`.
 * `Cslib.Crypto.Protocols.UC.Attestation.attestIOPort`,
   `Cslib.Crypto.Protocols.UC.Attestation.attestPartyPort`,
   `Cslib.Crypto.Protocols.UC.Attestation.attestNetPort`,
   `Cslib.Crypto.Protocols.UC.Attestation.attestRealNetPort`: party and network word ports for
-  `piAttest`.
+  `piPlatQuote`.
 
 ## Main results
 
@@ -65,6 +68,14 @@ open Cslib.ForMathlib.List (upsertAssoc upsertAssoc_eq_idx)
 
 /-! ### Record, slot, and port encodings -/
 
+/-- Framed tuple encoding and total decoder for `VerifyRequest` (`pk`, `hk`, `stmt` framed;
+`quote` unframed). -/
+dec_structure encVerifyRequest decVerifyRequest : VerifyRequest where
+  pk : Decoder.bits,
+  hk : Decoder.bits,
+  stmt : decQuoteClaim,
+  quote : Decoder.bits
+
 /-- Framed tuple encoding and total decoder for `EnclaveRecord` (`prog` framed, binary `epoch`
 framed, optional `sealed` tail). -/
 dec_structure encEnclaveRecord decEnclaveRecord : EnclaveRecord where
@@ -79,21 +90,24 @@ dec_structure encEnclaveView decEnclaveView : EnclaveView where
 
 /-- Framed tuple encoding and total decoder for `AttestSlots` in field declaration order. -/
 dec_structure encAttestSlots attestSlotsDecoder : AttestSlots where
+  keyGenPending : Decoder.bool,
   enclaves : (Decoder.list (Decoder.bits.pair decEnclaveRecord)),
   pendingAttest : (Decoder.option decQuoteClaim),
   quoteOut : (Decoder.option Decoder.bits),
-  pendingVerify : (Decoder.option (decQuoteClaim.pair Decoder.bits)),
+  pendingVerify : (Decoder.option decVerifyRequest),
   verifyOut : (Decoder.option Decoder.bool),
   sealedBlobs : (Decoder.list decSealedBlob)
 
 /-- Right-nested sum encoding and total decoder of `AttestInput` in constructor order. -/
 dec_inductive encAttestInput decAttestInput attestInputEquiv : AttestInput where
+  | keyGen
+  | pollParams
   | install : Decoder.bits, Decoder.bits
   | attest : Decoder.bits, Decoder.bits, Decoder.bits
   | pollQuote
   | sealState : Decoder.bits, Decoder.bits
   | unsealState : Decoder.bits, decSealedBlob
-  | verify : decQuoteClaim, Decoder.bits
+  | verify : Decoder.bits, Decoder.bits, decQuoteClaim, Decoder.bits
   | pollVerify
 
 /-- Right-nested sum encoding and total decoder of `AttestOutput` in constructor order. -/
@@ -103,35 +117,37 @@ dec_inductive encAttestOutput decAttestOutput attestOutputEquiv : AttestOutput w
   | sealed : (Decoder.option decSealedBlob)
   | unsealed : (Decoder.option Decoder.bits)
   | verified : Decoder.bool
+  | params : Decoder.bits, Decoder.bits
 
 /-- Right-nested sum encoding and total decoder of `AttestNetQ` in constructor order. -/
 dec_inductive encAttestNetQ decAttestNetQ attestNetQEquiv : AttestNetQ where
-  | getParams
+  | tickKeyGen
+  | getSecretKey
   | listEnclaves
   | tickAttest
   | tickVerify
 
 /-- Right-nested sum encoding and total decoder of `AttestNetR` in constructor order. -/
 dec_inductive encAttestNetR decAttestNetR attestNetREquiv : AttestNetR where
-  | params : Decoder.bits, Decoder.bits
+  | secretKey : (Decoder.option Decoder.bits)
   | enclaveList : (Decoder.list (Decoder.bits.pair decEnclaveView))
   | ack
 
-/-! ### Word ports of `piAttest` -/
+/-! ### Word ports of `piPlatQuote` -/
 
 /-- Single-party word port for `AttestInput` and `AttestOutput`. -/
 def attestIOPort : WordPort AttestInput AttestOutput :=
   .ofDecoder decAttestInput decAttestOutput
 
-/-- Two-party word port for `piAttest` (party `0` platform, party `1` verifier). -/
+/-- Two-party word port for `piPlatQuote` (party `0` platform, party `1` verifier). -/
 abbrev attestPartyPort : WordPort (Fin 2 × AttestInput) (Option AttestOutput) :=
   WordPort.party attestIOPort
 
-/-- Raw network word port for `piAttest` (`AttestNetQ` / `AttestNetR`). -/
+/-- Raw network word port for `piPlatQuote` (`AttestNetQ` / `AttestNetR`). -/
 def attestNetPort : WordPort AttestNetQ AttestNetR :=
   .ofDecoder decAttestNetQ decAttestNetR
 
-/-- Statically routed network word port of `piAttest`. -/
+/-- Statically routed network word port of `piPlatQuote`. -/
 abbrev attestRealNetPort :
     WordPort (RoutedNetQ 2 AttestInput AttestNetQ) (RoutedNetR AttestOutput AttestNetR) :=
   WordPort.sum attestPartyPort attestNetPort
@@ -199,8 +215,10 @@ theorem computable_attestSlots_enclaveViews :
 /-- Party `0`'s `AttestSlots.onHost checkEpoch` transition is computable in polynomial time on
 `encAttestSlots`. -/
 theorem computable_attestSlots_onHost (checkEpoch : Bool) :
-    ComputableInPolyTime (fun x : AttestSlots × AttestInput => x.1.onHost checkEpoch x.2)
-      (encProd encAttestSlots attestIOPort.query)
+    ComputableInPolyTime
+      (fun x : (Option (List Bool × List Bool) × AttestSlots) × AttestInput =>
+        x.1.2.onHost checkEpoch x.1.1 x.2)
+      (encProd (encProd (encSilentOption encAttestPubKey) encAttestSlots) attestIOPort.query)
       (encProd (encSilentOption attestIOPort.reply) encAttestSlots) := by
   have hup : ComputableInPolyTime
       (fun p : (List Bool × EnclaveRecord) × List (List Bool × EnclaveRecord) =>
@@ -215,22 +233,31 @@ theorem computable_attestSlots_onHost (checkEpoch : Bool) :
       (fun p : List SealedBlob × SealedBlob => p.1.contains p.2)
       (encProd (encList encSealedBlob) encSealedBlob) encBool :=
     ComputableInPolyTime.contains (ComputableInPolyTime.fst _ _) (ComputableInPolyTime.snd _ _)
-  change ComputableInPolyTime _ (encProd encAttestSlots encAttestInput)
+  change ComputableInPolyTime _
+    (encProd (encProd (encSilentOption encAttestPubKey) encAttestSlots) encAttestInput)
     (encProd (encSilentOption encAttestOutput) encAttestSlots)
   refine (encAttestInput_elim_polyTime
-    (g0 := fun p : AttestSlots × (List Bool × List Bool) =>
-      p.1.onHost checkEpoch (.install p.2.1 p.2.2))
-    (g1 := fun p : AttestSlots × (List Bool × List Bool × List Bool) =>
-      p.1.onHost checkEpoch (.attest p.2.1 p.2.2.1 p.2.2.2))
-    (g2 := fun p : AttestSlots × Unit => p.1.onHost checkEpoch .pollQuote)
-    (g3 := fun p : AttestSlots × (List Bool × List Bool) =>
-      p.1.onHost checkEpoch (.sealState p.2.1 p.2.2))
-    (g4 := fun p : AttestSlots × (List Bool × SealedBlob) =>
-      p.1.onHost checkEpoch (.unsealState p.2.1 p.2.2))
-    (g5 := fun p : AttestSlots × (QuoteClaim × List Bool) =>
-      p.1.onHost checkEpoch (.verify p.2.1 p.2.2))
-    (g6 := fun p : AttestSlots × Unit => p.1.onHost checkEpoch .pollVerify)
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
+    (g0 := fun p : (Option (List Bool × List Bool) × AttestSlots) × Unit =>
+      p.1.2.onHost checkEpoch p.1.1 .keyGen)
+    (g1 := fun p : (Option (List Bool × List Bool) × AttestSlots) × Unit =>
+      p.1.2.onHost checkEpoch p.1.1 .pollParams)
+    (g2 := fun p : (Option (List Bool × List Bool) × AttestSlots) × (List Bool × List Bool) =>
+      p.1.2.onHost checkEpoch p.1.1 (.install p.2.1 p.2.2))
+    (g3 := fun p : (Option (List Bool × List Bool) × AttestSlots) ×
+        (List Bool × List Bool × List Bool) =>
+      p.1.2.onHost checkEpoch p.1.1 (.attest p.2.1 p.2.2.1 p.2.2.2))
+    (g4 := fun p : (Option (List Bool × List Bool) × AttestSlots) × Unit =>
+      p.1.2.onHost checkEpoch p.1.1 .pollQuote)
+    (g5 := fun p : (Option (List Bool × List Bool) × AttestSlots) × (List Bool × List Bool) =>
+      p.1.2.onHost checkEpoch p.1.1 (.sealState p.2.1 p.2.2))
+    (g6 := fun p : (Option (List Bool × List Bool) × AttestSlots) × (List Bool × SealedBlob) =>
+      p.1.2.onHost checkEpoch p.1.1 (.unsealState p.2.1 p.2.2))
+    (g7 := fun p : (Option (List Bool × List Bool) × AttestSlots) ×
+        (List Bool × List Bool × QuoteClaim × List Bool) =>
+      p.1.2.onHost checkEpoch p.1.1 (.verify p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2))
+    (g8 := fun p : (Option (List Bool × List Bool) × AttestSlots) × Unit =>
+      p.1.2.onHost checkEpoch p.1.1 .pollVerify)
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
   all_goals
     dsimp only [AttestSlots.onHost, AttestSlots.getEnclave, AttestSlots.setEnclave]
     realize_ppt
@@ -244,18 +271,20 @@ theorem computable_attestSlots_onVerifier :
   change ComputableInPolyTime _ (encProd encAttestSlots encAttestInput)
     (encProd (encSilentOption encAttestOutput) encAttestSlots)
   refine (encAttestInput_elim_polyTime
-    (g0 := fun p : AttestSlots × (List Bool × List Bool) => p.1.onVerifier (.install p.2.1 p.2.2))
-    (g1 := fun p : AttestSlots × (List Bool × List Bool × List Bool) =>
+    (g0 := fun p : AttestSlots × Unit => p.1.onVerifier .keyGen)
+    (g1 := fun p : AttestSlots × Unit => p.1.onVerifier .pollParams)
+    (g2 := fun p : AttestSlots × (List Bool × List Bool) => p.1.onVerifier (.install p.2.1 p.2.2))
+    (g3 := fun p : AttestSlots × (List Bool × List Bool × List Bool) =>
       p.1.onVerifier (.attest p.2.1 p.2.2.1 p.2.2.2))
-    (g2 := fun p : AttestSlots × Unit => p.1.onVerifier .pollQuote)
-    (g3 := fun p : AttestSlots × (List Bool × List Bool) =>
+    (g4 := fun p : AttestSlots × Unit => p.1.onVerifier .pollQuote)
+    (g5 := fun p : AttestSlots × (List Bool × List Bool) =>
       p.1.onVerifier (.sealState p.2.1 p.2.2))
-    (g4 := fun p : AttestSlots × (List Bool × SealedBlob) =>
+    (g6 := fun p : AttestSlots × (List Bool × SealedBlob) =>
       p.1.onVerifier (.unsealState p.2.1 p.2.2))
-    (g5 := fun p : AttestSlots × (QuoteClaim × List Bool) =>
-      p.1.onVerifier (.verify p.2.1 p.2.2))
-    (g6 := fun p : AttestSlots × Unit => p.1.onVerifier .pollVerify)
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
+    (g7 := fun p : AttestSlots × (List Bool × List Bool × QuoteClaim × List Bool) =>
+      p.1.onVerifier (.verify p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2))
+    (g8 := fun p : AttestSlots × Unit => p.1.onVerifier .pollVerify)
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
   all_goals
     dsimp only [AttestSlots.onVerifier]
     realize_ppt

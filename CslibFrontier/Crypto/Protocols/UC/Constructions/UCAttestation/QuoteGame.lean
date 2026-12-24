@@ -35,11 +35,14 @@ attack witness (`fixedQuoteCollisionForger`, `not_quoteUnforgeable_of_collision`
 
 This is an original library construction adapting the hash-and-sign attestation paradigm (signing
 `(H hk (eid, prog), inp, out)` with an unrestricted `WordSignatureScheme` and a keyed hash `H`).
-The UC protocol `piAttest`, simulator `attestSim`, corrupted-platform (`0 ∈ C`) exact UC
-equivalence, honest-platform (`0 ∉ C`) `CloseTo` resource coupling, and oracle rollback game live
-in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation.lean`; the certified cut-forger
-advantage bound `advantage_piAttest_le_quoteForge` and computational UC closeness `attest_close`
-live in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Realize.lean`.
+The UC quote-signing protocol `piPlatQuote` (over an idealized plaintext local storage ledger, with
+explicit `keyGen`/`pollParams` provisioning, verifier-supplied `(pk, hk)`, and `0 ∈ C` secret-key
+exposure), simulator `attestSim`, corrupted-platform (`0 ∈ C`) exact UC equivalence, honest-platform
+(`0 ∉ C`) `CloseTo` resource coupling, and oracle rollback game live in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation.lean`; the certified cut-forger
+advantage bound `advantage_piPlatQuote_le_quoteForge` and computational UC closeness
+`platQuote_close` live in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Realize.lean`.
 
 ## Main definitions
 
