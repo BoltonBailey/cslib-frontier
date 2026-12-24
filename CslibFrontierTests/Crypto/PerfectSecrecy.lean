@@ -275,6 +275,31 @@ example :
   norm_num only [Finset.card_univ, Fintype.card_bool] at h
   exact h
 
+/-- Hellman's Theorem 3 with `m = 0` is trivial, and with the identity key on one bit the
+cryptogram has no spurious key: `m = 1` gives the whole mass, at most `1 · 2 / (1 · 2)`. -/
+example :
+    ∑ c ∈ Finset.univ.filter (fun c => spuriousKeyCount (fun (_ : Unit) (m : Bool) => m)
+        Finset.univ c < 1),
+      (((EncScheme.ofPure (Cslib.Probability.PMF.uniformOfFintype Unit)
+        (fun (_ : Unit) (m : Bool) => m) (fun _ c => c) (fun _ _ => rfl)).marginalCiphertextDist
+          (Cslib.Probability.PMF.uniformOfFinset Finset.univ Finset.univ_nonempty)) c).toReal ≤
+      1 := by
+  have h := EncScheme.sum_marginal_spuriousKeyCount_lt_le (fun (_ : Unit) (m : Bool) => m)
+    Finset.univ (fun _ c => c) (fun _ _ => rfl) Finset.univ_nonempty 1
+  norm_num only [Finset.card_univ, Fintype.card_bool, Fintype.card_unit] at h
+  exact h
+
+/-- With the identity cipher on one bit, no message is spurious. -/
+example : spuriousMessageCount (fun (_ : Unit) (m : Bool) => m) Finset.univ false = 0 := by
+  have := spuriousMessageCount_le (fun (_ : Unit) (m : Bool) => m) Finset.univ false
+    fun _ => Function.injective_id
+  have hk : spuriousKeyCount (fun (_ : Unit) (m : Bool) => m) Finset.univ false = 0 := by
+    rw [spuriousKeyCount_eq]
+    have : (consistentKeys (fun (_ : Unit) (m : Bool) => m) Finset.univ false).card ≤ 1 :=
+      Finset.card_le_univ _ |>.trans (by simp)
+    omega
+  omega
+
 /-- Two keys and a singleton alphabet give no finite unicity distance. -/
 example :
     EncScheme.unicityDistance (P := fun _ => Unit) (A := Unit)

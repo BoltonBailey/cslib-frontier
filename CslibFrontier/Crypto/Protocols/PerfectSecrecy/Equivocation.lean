@@ -33,6 +33,7 @@ are in bits and the observation is the first component of each conditional law.
 * `EncScheme.jointKeyCiphertextDist` retains the sampled key alongside the ciphertext.
 * `consistentKeys` and `spuriousKeyCount` describe the finite plaintext support, and
   `EncScheme.expectedSpuriousKeyCount` averages the extra keys over uniform inputs.
+* `consistentMessages` and `spuriousMessageCount` count the meaningful messages instead.
 * `EncScheme.unicityDistance` is the first length with no expected extra keys, or infinity.
 
 ## Main results
@@ -52,6 +53,8 @@ are in bits and the observation is the first component of each conditional law.
   `conditionalEntropy_bind_fst_ge` apply directly to the same law.
 * `EncScheme.keyError_pos` rules out zero error below the joint entropy budget.
 * `EncScheme.le_expectedSpuriousKeyCount` bounds the expected number of extra keys.
+* `EncScheme.sum_marginal_spuriousKeyCount_lt_le` (Hellman's Theorem 3) bounds the probability
+  of few extra keys, and `spuriousMessageCount_le` puts the extra messages below the extra keys.
 * `EncScheme.unicityDistance_eq_coe_iff` and `EncScheme.unicityDistance_eq_top_iff`
   characterize the unicity distance.
 
@@ -64,7 +67,7 @@ PMF calculus. They concern a single encryption of a whole message.
 * [D. R. Stinson and M. B. Paterson, *Cryptography: Theory and Practice*][StinsonPaterson2019],
   fourth edition, §3.5.
 * [M. E. Hellman, *An Extension of the Shannon Theory Approach to Cryptography*][Hellman1977],
-  Theorem 2.
+  Theorems 2 and 3.
 -/
 
 public section
@@ -382,6 +385,48 @@ noncomputable def spuriousKeyCount : ℕ := (consistentKeys enc L c).card - 1
 @[simp] theorem spuriousKeyCount_eq :
     spuriousKeyCount enc L c = (consistentKeys enc L c).card - 1 := by rfl
 
+/-- The meaningful messages that some key enciphers as `c`. -/
+noncomputable def consistentMessages : Finset M := open Classical in
+  L.filter fun m => ∃ k, enc k m = c
+
+@[simp] theorem mem_consistentMessages (m : M) :
+    m ∈ consistentMessages enc L c ↔ m ∈ L ∧ ∃ k, enc k m = c := by
+  classical
+  simp [consistentMessages]
+
+/-- All meaningful messages compatible with `c` except the true one: Hellman's `n_m`. -/
+noncomputable def spuriousMessageCount : ℕ := (consistentMessages enc L c).card - 1
+
+@[simp] theorem spuriousMessageCount_eq :
+    spuriousMessageCount enc L c = (consistentMessages enc L c).card - 1 := by rfl
+
+/-- When each key enciphers injectively, no more messages than keys are compatible with a
+cryptogram. -/
+theorem card_consistentMessages_le (h : ∀ k, Function.Injective (enc k)) :
+    (consistentMessages enc L c).card ≤ (consistentKeys enc L c).card := by
+  classical
+  have key (m : consistentMessages enc L c) : ∃ k, enc k m.val = c :=
+    ((mem_consistentMessages _ _ _ _).1 m.property).2
+  let f : consistentMessages enc L c → consistentKeys enc L c := fun m =>
+    ⟨Classical.choose (key m), (mem_consistentKeys _ _ _ _).2
+      ⟨m.val, ((mem_consistentMessages _ _ _ _).1 m.property).1, Classical.choose_spec (key m)⟩⟩
+  have hf : Function.Injective f := by
+    intro m m' hmm
+    have hk : Classical.choose (key m) = Classical.choose (key m') := congrArg Subtype.val hmm
+    apply Subtype.ext
+    apply h (Classical.choose (key m))
+    rw [Classical.choose_spec (key m)]
+    rw [hk, Classical.choose_spec (key m')]
+  have := Fintype.card_le_of_injective f hf
+  rwa [Fintype.card_coe, Fintype.card_coe] at this
+
+/-- **There are at most as many spurious messages as spurious keys** [Hellman, §I,
+p. 290][Hellman1977]. -/
+theorem spuriousMessageCount_le (h : ∀ k, Function.Injective (enc k)) :
+    spuriousMessageCount enc L c ≤ spuriousKeyCount enc L c := by
+  rw [spuriousMessageCount_eq, spuriousKeyCount_eq]
+  exact Nat.sub_le_sub_right (card_consistentMessages_le enc L c h) 1
+
 namespace EncScheme
 
 variable [Nonempty K] (dec : K → C → M) (h : ∀ k, Function.LeftInverse (dec k) (enc k))
@@ -464,6 +509,38 @@ theorem le_expectedSpuriousKeyCount :
   rw [← mul_sub_one, spuriousKeyCount_eq]
   apply mul_le_mul_of_nonneg_left _ ENNReal.toReal_nonneg
   cases (consistentKeys enc L c).card <;> simp
+
+/-- **Hellman's Theorem 3** [Hellman, Theorem 3, eq. (22), p. 292][Hellman1977]: for a uniform key
+on `K` and a uniform message on `L`, the cryptogram has fewer than `m` spurious keys with
+probability at most `m |C| / (|K| |L|)`. A cryptogram with `l` compatible keys has probability
+`l / (|K| |L|)`, so those with `l ≤ m` carry at most `m / (|K| |L|)` each. In Hellman's notation,
+with `|L| = 2^(RN)`, `|K| = 2^H(K)`, `|C| = 2^(R₀N)` and `D = R₀ − R`, this is
+`Pr(n_k ≤ m − 1) ≤ m / 2^(H(K) − ND)`. -/
+theorem sum_marginal_spuriousKeyCount_lt_le (m : ℕ) :
+    ∑ c ∈ Finset.univ.filter (fun c => spuriousKeyCount enc L c < m),
+        (((ofPure (uniformOfFintype K) enc dec h).marginalCiphertextDist
+          (uniformOfFinset L hL)) c).toReal ≤
+      m * Fintype.card C / (Fintype.card K * L.card) := by
+  have hKL : (0 : ℝ) < Fintype.card K * L.card := by
+    have := hL.card_pos
+    positivity
+  have hterm : ∀ c ∈ Finset.univ.filter (fun c => spuriousKeyCount enc L c < m),
+      (((ofPure (uniformOfFintype K) enc dec h).marginalCiphertextDist
+        (uniformOfFinset L hL)) c).toReal ≤ m / (Fintype.card K * L.card) := by
+    intro c hc
+    rw [Finset.mem_filter, spuriousKeyCount_eq] at hc
+    have hle : ((consistentKeys enc L c).card : ℝ) ≤ m := by exact_mod_cast (by omega)
+    have heq := card_consistentKeys_eq enc L c dec h hL
+    rw [le_div_iff₀ hKL, ← heq]
+    exact hle
+  calc _ ≤ ∑ _c ∈ Finset.univ.filter (fun c => spuriousKeyCount enc L c < m),
+        (m : ℝ) / (Fintype.card K * L.card) := Finset.sum_le_sum hterm
+    _ ≤ ∑ _c : C, (m : ℝ) / (Fintype.card K * L.card) :=
+        Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _)
+          fun _ _ _ => by positivity
+    _ = _ := by
+        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+        ring
 
 /-- Necessary finite-length condition for unicity. At any length with zero expected
 spurious keys, including the first such length if it exists, the ciphertext space must

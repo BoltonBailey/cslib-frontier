@@ -79,6 +79,45 @@ register_result "hellman-spurious-keys-lower-bound" where
     |C| = 2^(R₀N) and D = R₀ − R the bound is his n̄ₖ ≥ 2^(H(K) − ND) − 1. No adversary or \
     computational bound."
 
+register_result "hellman-few-spurious-keys" where
+  title := "Every cipher has fewer than m spurious keys with probability at most m |C| / (|K| |L|)"
+  topic := "cryptography"
+  sources := [
+    { paper := Hellman1977, theorem := "Theorem 3", locator := "eq. (22), p. 292" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.sum_marginal_spuriousKeyCount_lt_le]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against the 1977 journal \
+    text, Theorem 3, eq. (22), p. 292, and eq. (5), p. 290 (agent review, \
+    not human review): PASS with notes."
+  scope := "For a uniform key on a finite K, a uniform message on a nonempty finite set L of \
+    meaningful messages, and deterministic encryption into a finite C that decryption inverts \
+    for every key, the ciphertext law puts mass at most m |C| / (|K| |L|) on the cryptograms with \
+    fewer than m spurious keys. With |L| = 2^(RN), |K| = 2^H(K), |C| = 2^(R₀N) and D = R₀ − R \
+    this is Hellman's Pr(n_k ≤ m − 1) ≤ m / 2^(H(K) − ND). No adversary or computational bound."
+
+register_result "hellman-spurious-messages" where
+  title := "A cryptogram has at most as many spurious messages as spurious keys"
+  topic := "cryptography"
+  sources := [
+    { paper := Hellman1977, theorem := "n_k ≥ n_m (unnumbered)",
+      locator := "§I, p. 290; repeated in §II, p. 293" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.spuriousMessageCount_le,
+    Cslib.Crypto.Protocols.PerfectSecrecy.card_consistentMessages_le]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against the 1977 journal \
+    text, §I, p. 290, and §II, p. 293 (agent review, \
+    not human review): PASS with notes; its corrections were applied."
+  scope := "For any encryption with every key injective and a finite key type, the meaningful \
+    messages of L that some key enciphers as c are no more than the keys that encipher some \
+    message of L as c; so the spurious messages (all but one) are no more than the spurious keys. \
+    No probability is involved."
+
 register_result "product-message-equivocation" where
   title := "A second encipherment does not decrease the message equivocation"
   topic := "cryptography"
