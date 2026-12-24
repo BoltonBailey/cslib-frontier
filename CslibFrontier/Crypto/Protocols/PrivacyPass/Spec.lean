@@ -37,19 +37,24 @@ on the merged RFC 9497 VOPRF specification (`CslibFrontier.Crypto.Protocols.OPRF
    (`serializeTokenChallenge_injective`, `serializeTokenRequest_injective`,
    `serializeTokenResponse_injective`, `serializeToken_injective`, `tokenInput_injective`).
 3. **VOPRF Privacy Pass protocol operations:** `blindTokenInput`, `createTokenRequest`,
-   `issueToken` (delegating to `RFC9497.voprfBlindEvaluate`), `finalizeToken` (delegating to
-   `RFC9497.voprfFinalize`), `verifyToken` (delegating to `RFC9497.evaluate` together with
-   `tokenType = tokenTypeVOPRF` and fixed field-length checks), and `redeemToken`.
+   `issueToken` (checking `sk ≠ 0`, `req.tokenType = tokenTypeVOPRF`, and
+   `req.truncatedTokenKeyId = expectedTruncatedKeyId` before delegating to
+   `RFC9497.voprfBlindEvaluate`), `finalizeToken` (checking `req.tokenType = tokenTypeVOPRF` and
+   `req.truncatedTokenKeyId = truncatedKeyId tokenKeyId` before delegating to
+   `RFC9497.voprfFinalize`), `verifyToken` (checking `sk ≠ 0`, `tok.tokenType = tokenTypeVOPRF`,
+   and fixed field lengths before delegating to `RFC9497.evaluate`), and `redeemToken`.
 4. **Honest completeness and abort/rejection boundaries:** `verifyToken_finalize` proves that
    every honestly blinded, issued, and finalized token under prime `q`, nonzero generator `g ≠ 0`,
    nonzero secret key `sk ≠ 0`, and nonzero `H1 (tokenInput ...) ≠ 0` passes both `verifyToken`
-   and `redeemToken`, accompanied by `verifyToken_eq_true_iff` and identity-element abort lemmas.
+   and `redeemToken`, accompanied by `verifyToken_eq_true_iff`, zero-key and truncated-key-ID
+   mismatch rejection lemmas, and identity-element abort lemmas.
 
 ## Scope
 
-This module formalizes byte-level wire framing, group-level VOPRF token issuance/finalization,
-and token verification/redemption completeness and boundary rejection. Direct-evaluation one-more
-unforgeability and single-request issuance blindness games live in
+This module formalizes byte-level wire framing, single-key group-level VOPRF token
+issuance/finalization (where multi-key issuers dispatch on `req.truncatedTokenKeyId` before
+invoking `issueToken`), and token verification/redemption completeness and boundary rejection.
+Direct-evaluation one-more unforgeability and single-request issuance blindness games live in
 `CslibFrontier.Crypto.Protocols.PrivacyPass.Security`; full blind-issuance VOPRF OMUF and
 malicious-issuer issuance-to-redemption unlinkability are tracked in `#18278`.
 
@@ -100,12 +105,18 @@ malicious-issuer issuance-to-redemption unlinkability are tracked in `#18278`.
 * `Cslib.Crypto.Protocols.PrivacyPass.verifyToken_finalize`: exact honest completeness of
   VOPRF Privacy Pass token issuance, finalization, verification, and redemption.
 * `Cslib.Crypto.Protocols.PrivacyPass.verifyToken_eq_true_iff`,
+  `Cslib.Crypto.Protocols.PrivacyPass.verifyToken_zero_sk`,
+  `Cslib.Crypto.Protocols.PrivacyPass.redeemToken_zero_sk`,
   `Cslib.Crypto.Protocols.PrivacyPass.createTokenRequest_eq_none_of_H1_zero`,
+  `Cslib.Crypto.Protocols.PrivacyPass.issueToken_zero_sk`,
   `Cslib.Crypto.Protocols.PrivacyPass.issueToken_zero_blinded`,
+  `Cslib.Crypto.Protocols.PrivacyPass.issueToken_of_truncatedKeyId_ne`,
   `Cslib.Crypto.Protocols.PrivacyPass.finalizeToken_zero_pk`,
   `Cslib.Crypto.Protocols.PrivacyPass.finalizeToken_zero_blinded`,
-  `Cslib.Crypto.Protocols.PrivacyPass.finalizeToken_of_evaluated_zero`: exact verification
-  characterization and identity-element rejection boundary theorems.
+  `Cslib.Crypto.Protocols.PrivacyPass.finalizeToken_of_evaluated_zero`,
+  `Cslib.Crypto.Protocols.PrivacyPass.finalizeToken_of_truncatedKeyId_ne`: exact verification
+  characterization, zero-key and key-ID mismatch rejections, and identity-element abort boundary
+  theorems.
 
 ## References
 
@@ -891,38 +902,41 @@ canonical `tokenInput` and packages
   let blinded ← blindTokenInput H1 nonce challengeDigest tokenKeyId r
   some ⟨tokenTypeVOPRF, truncatedKeyId tokenKeyId, blinded⟩
 
-/-- Issuer-side Privacy Pass VOPRF token issuance (RFC 9578 Section 5.2): checks
-`req.tokenType = tokenTypeVOPRF` and delegates directly to `RFC9497.voprfBlindEvaluate` (RFC 9497
-Section 3.3.2), returning the evaluated group element and batched DLEQ proof. -/
+/-- Issuer-side Privacy Pass VOPRF token issuance (RFC 9578 Section 5.2): checks that the
+issuer's secret key is nonzero (`sk ≠ 0`), `req.tokenType = tokenTypeVOPRF`, and
+`req.truncatedTokenKeyId = expectedTruncatedKeyId`, then delegates to `RFC9497.voprfBlindEvaluate`
+(RFC 9497 Section 3.3.2), returning the evaluated group element and batched DLEQ proof. -/
 @[expose] def issueToken (g : G) (hashes : DLEQHashes q G) (sk : ZMod q)
-    (req : BlindTokenRequest G) (proofNonce : ZMod q) : Option (VerifiableEvaluation q G) :=
-  if req.tokenType = tokenTypeVOPRF then
+    (expectedTruncatedKeyId : Byte) (req : BlindTokenRequest G) (proofNonce : ZMod q) :
+    Option (VerifiableEvaluation q G) :=
+  if sk ≠ 0 ∧ req.tokenType = tokenTypeVOPRF ∧
+      req.truncatedTokenKeyId = expectedTruncatedKeyId then
     RFC9497.voprfBlindEvaluate g hashes sk req.blindedElement proofNonce
   else
     none
 
 /-- Client-side Privacy Pass VOPRF token finalization (RFC 9578 Section 5.3): checks
-`req.tokenType = tokenTypeVOPRF`, reconstructs `tokenInput`, verifies the batched DLEQ proof and
-unblinds via `RFC9497.voprfFinalize` (RFC 9497 Section 3.3.2), and assembles the resulting
-`Token`. -/
+`req.tokenType = tokenTypeVOPRF` and `req.truncatedTokenKeyId = truncatedKeyId tokenKeyId`,
+reconstructs `tokenInput`, verifies the batched DLEQ proof and unblinds via
+`RFC9497.voprfFinalize` (RFC 9497 Section 3.3.2), and assembles the resulting `Token`. -/
 @[expose] def finalizeToken (g : G) (hashes : DLEQHashes q G)
     (H2 : List Byte → G → List Byte) (pk : G)
     (nonce challengeDigest tokenKeyId : List Byte)
     (r : (ZMod q)ˣ) (req : BlindTokenRequest G)
     (resp : VerifiableEvaluation q G) : Option Token :=
-  if req.tokenType = tokenTypeVOPRF then do
+  if req.tokenType = tokenTypeVOPRF ∧ req.truncatedTokenKeyId = truncatedKeyId tokenKeyId then do
     let ti ← tokenInput ⟨tokenTypeVOPRF, nonce, challengeDigest, tokenKeyId⟩
     let auth ← RFC9497.voprfFinalize g hashes H2 pk ti r req.blindedElement resp
     some ⟨tokenTypeVOPRF, nonce, challengeDigest, tokenKeyId, auth⟩
   else
     none
 
-/-- Origin/issuer-side Privacy Pass VOPRF token verification (RFC 9578 Section 5.4): checks
-`tok.tokenType = tokenTypeVOPRF`, validates fixed field lengths via `Token.input`, and checks
-`RFC9497.evaluate H1 H2 sk ti = some tok.authenticator`. -/
+/-- Origin/issuer-side Privacy Pass VOPRF token verification (RFC 9578 Section 5.4): checks that
+the secret key is nonzero (`sk ≠ 0`), `tok.tokenType = tokenTypeVOPRF`, validates fixed field
+lengths via `Token.input`, and checks `RFC9497.evaluate H1 H2 sk ti = some tok.authenticator`. -/
 @[expose] def verifyToken (H1 : List Byte → G) (H2 : List Byte → G → List Byte)
     (sk : ZMod q) (tok : Token) : Bool :=
-  if tok.tokenType = tokenTypeVOPRF then
+  if sk ≠ 0 ∧ tok.tokenType = tokenTypeVOPRF then
     match tok.input with
     | none => false
     | some ti => decide (RFC9497.evaluate H1 H2 sk ti = some tok.authenticator)
@@ -931,7 +945,7 @@ unblinds via `RFC9497.voprfFinalize` (RFC 9497 Section 3.3.2), and assembles the
 
 /-- Privacy Pass VOPRF token redemption against an expected challenge digest and token key ID
 (RFC 9577 Sections 2.2.1 and 2.2.3; RFC 9578 Section 5.4): checks that `tok` matches the expected
-`challengeDigest` and `tokenKeyId` and passes `verifyToken`. -/
+`challengeDigest` and `tokenKeyId` and passes `verifyToken` (including `sk ≠ 0`). -/
 @[expose] def redeemToken (H1 : List Byte → G) (H2 : List Byte → G → List Byte)
     (sk : ZMod q) (expectedChallengeDigest expectedTokenKeyId : List Byte)
     (tok : Token) : Bool :=
@@ -950,15 +964,30 @@ theorem createTokenRequest_eq_none_of_H1_zero (H1 : List Byte → G)
   simp only [createTokenRequest, blindTokenInput, hti, Option.bind_eq_bind, Option.bind_some,
     RFC9497.blind, ite_eq_left hzero, Option.bind_none]
 
+/-- `issueToken` rejects the degenerate zero secret key `sk = 0`. -/
+@[simp]
+theorem issueToken_zero_sk (g : G) (hashes : DLEQHashes q G) (expectedTruncatedKeyId : Byte)
+    (req : BlindTokenRequest G) (proofNonce : ZMod q) :
+    issueToken g hashes 0 expectedTruncatedKeyId req proofNonce = none := by
+  simp only [issueToken, ne_eq, not_true_eq_false, false_and, ↓reduceIte]
+
 /-- `issueToken` rejects the identity element `req.blindedElement = 0`. -/
 @[simp, scoped grind =]
 theorem issueToken_zero_blinded (g : G) (hashes : DLEQHashes q G) (sk : ZMod q)
-    (tokenType : ℕ) (tid : Byte) (proofNonce : ZMod q) :
-    issueToken g hashes sk ⟨tokenType, tid, 0⟩ proofNonce = none := by
+    (expectedTruncatedKeyId : Byte) (tokenType : ℕ) (tid : Byte) (proofNonce : ZMod q) :
+    issueToken g hashes sk expectedTruncatedKeyId ⟨tokenType, tid, 0⟩ proofNonce = none := by
   unfold issueToken
   split_ifs
   · exact (RFC9497.voprfBlindEvaluate_eq_none_iff g hashes sk 0 proofNonce).mpr rfl
   · rfl
+
+/-- `issueToken` rejects a request whose `truncatedTokenKeyId` does not match
+`expectedTruncatedKeyId` (RFC 9578 Section 5.2). -/
+theorem issueToken_of_truncatedKeyId_ne (g : G) (hashes : DLEQHashes q G) (sk : ZMod q)
+    {expectedTruncatedKeyId : Byte} {req : BlindTokenRequest G}
+    (hne : req.truncatedTokenKeyId ≠ expectedTruncatedKeyId) (proofNonce : ZMod q) :
+    issueToken g hashes sk expectedTruncatedKeyId req proofNonce = none := by
+  simp only [issueToken, hne, and_false, ↓reduceIte]
 
 /-- `finalizeToken` rejects the identity public key `pk = 0`. -/
 @[simp, scoped grind =]
@@ -1003,20 +1032,44 @@ theorem finalizeToken_of_evaluated_zero (g : G) (hashes : DLEQHashes q G)
         Option.bind_none]
   · rfl
 
+/-- `finalizeToken` rejects a request whose `truncatedTokenKeyId` disagrees with
+`truncatedKeyId tokenKeyId`. -/
+theorem finalizeToken_of_truncatedKeyId_ne (g : G) (hashes : DLEQHashes q G)
+    (H2 : List Byte → G → List Byte) (pk : G) (nonce challengeDigest tokenKeyId : List Byte)
+    (r : (ZMod q)ˣ) {req : BlindTokenRequest G}
+    (hne : req.truncatedTokenKeyId ≠ truncatedKeyId tokenKeyId)
+    (resp : VerifiableEvaluation q G) :
+    finalizeToken g hashes H2 pk nonce challengeDigest tokenKeyId r req resp = none := by
+  simp only [finalizeToken, hne, and_false, ↓reduceIte]
+
 /-- Exact acceptance characterization of `verifyToken`. -/
 @[simp, scoped grind =]
 theorem verifyToken_eq_true_iff (H1 : List Byte → G) (H2 : List Byte → G → List Byte)
     (sk : ZMod q) (tok : Token) :
     verifyToken H1 H2 sk tok = true ↔
-      tok.tokenType = tokenTypeVOPRF ∧
+      sk ≠ 0 ∧ tok.tokenType = tokenTypeVOPRF ∧
       ∃ ti, tok.input = some ti ∧ RFC9497.evaluate H1 H2 sk ti = some tok.authenticator := by
   unfold verifyToken
-  by_cases ht : tok.tokenType = tokenTypeVOPRF
-  · simp only [ht, ↓reduceIte, true_and]
+  by_cases h : sk ≠ 0 ∧ tok.tokenType = tokenTypeVOPRF
+  · rw [ite_eq_left h]
     cases hti : tok.input with
     | none => simp
-    | some ti => simp
-  · simp [ht]
+    | some ti => simp [h.1, h.2]
+  · simp only [h, ↓reduceIte, Bool.false_eq_true, false_iff]
+    exact fun ⟨hsk, htt, _⟩ => h ⟨hsk, htt⟩
+
+/-- `verifyToken` rejects the degenerate zero secret key `sk = 0`. -/
+@[simp]
+theorem verifyToken_zero_sk (H1 : List Byte → G) (H2 : List Byte → G → List Byte) (tok : Token) :
+    verifyToken H1 H2 (0 : ZMod q) tok = false := by
+  simp only [verifyToken, ne_eq, not_true_eq_false, false_and, ↓reduceIte]
+
+/-- `redeemToken` rejects the degenerate zero secret key `sk = 0`. -/
+@[simp]
+theorem redeemToken_zero_sk (H1 : List Byte → G) (H2 : List Byte → G → List Byte)
+    (expectedChallengeDigest expectedTokenKeyId : List Byte) (tok : Token) :
+    redeemToken H1 H2 (0 : ZMod q) expectedChallengeDigest expectedTokenKeyId tok = false := by
+  simp only [redeemToken, verifyToken_zero_sk, Bool.and_false]
 
 /-! ### Exact honest token completeness -/
 
@@ -1034,7 +1087,7 @@ theorem verifyToken_finalize [Fact q.Prime] {g : G} (hg : g ≠ 0)
     ∃ tok,
       (do
         let req ← createTokenRequest H1 nonce challengeDigest tokenKeyId r
-        let resp ← issueToken g hashes sk req proofNonce
+        let resp ← issueToken g hashes sk (truncatedKeyId tokenKeyId) req proofNonce
         finalizeToken g hashes H2 (sk • g) nonce challengeDigest tokenKeyId r req resp) =
         some tok ∧
       verifyToken H1 H2 sk tok = true ∧
@@ -1055,11 +1108,12 @@ theorem verifyToken_finalize [Fact q.Prime] {g : G} (hg : g ≠ 0)
     simp only [hresp, Option.bind_some] at hpipe
     refine ⟨⟨tokenTypeVOPRF, nonce, challengeDigest, tokenKeyId, H2 ti (sk • H1 ti)⟩, ?_, ?_, ?_⟩
     · simp only [createTokenRequest, blindTokenInput, issueToken, finalizeToken, hti, hb, hresp,
-        hpipe, Option.bind_eq_bind, Option.bind_some, ↓reduceIte]
-    · simp only [verifyToken_eq_true_iff, Token.input_eq, true_and]
+        hpipe, hsk, Option.bind_eq_bind, Option.bind_some, ne_eq, not_false_eq_true, and_self,
+        ↓reduceIte]
+    · simp only [verifyToken_eq_true_iff, Token.input_eq, hsk, ne_eq, not_false_eq_true, true_and]
       exact ⟨ti, hti, heval⟩
-    · simp only [redeemToken, Bool.and_eq_true, decide_eq_true_eq, true_and,
-        verifyToken_eq_true_iff, Token.input_eq]
+    · simp only [redeemToken, Bool.and_eq_true, decide_eq_true_eq, verifyToken_eq_true_iff,
+        Token.input_eq, hsk, ne_eq, not_false_eq_true, true_and]
       exact ⟨ti, hti, heval⟩
 
 end Protocol
@@ -1108,9 +1162,15 @@ private example :
     let badNonce := List.replicate 32 (0x00 : Byte)
     let issuedTok := do
       let req ← createTokenRequest H1 nonce cd kid blind7
-      let resp ← issueToken g7 hashes7 sk7 req (4 : ZMod 7)
+      let resp ← issueToken g7 hashes7 sk7 (truncatedKeyId kid) req (4 : ZMod 7)
       finalizeToken g7 hashes7 H2 pk7 nonce cd kid blind7 req resp
+    let tamperedFinalize := do
+      let req ← createTokenRequest H1 nonce cd kid blind7
+      let resp ← issueToken g7 hashes7 sk7 (truncatedKeyId kid) req (4 : ZMod 7)
+      finalizeToken g7 hashes7 H2 pk7 nonce cd kid blind7
+        { req with truncatedTokenKeyId := 0x99 } resp
     let expectedTok : Token := ⟨tokenTypeVOPRF, nonce, cd, kid, [0x06]⟩
+    let forgedZeroTok : Token := ⟨tokenTypeVOPRF, nonce, cd, kid, [0x00]⟩
     issuedTok = some expectedTok ∧
     verifyToken H1 H2 sk7 expectedTok = true ∧
     redeemToken H1 H2 sk7 cd kid expectedTok = true ∧
@@ -1118,7 +1178,13 @@ private example :
     verifyToken H1 H2 sk7 { expectedTok with authenticator := [0x05] } = false ∧
     redeemToken H1 H2 sk7 (List.replicate 32 (0x99 : Byte)) kid expectedTok = false ∧
     createTokenRequest H1 badNonce cd kid blind7 = none ∧
-    issueToken g7 hashes7 sk7 ⟨tokenTypeVOPRF, 0x21, (0 : ZMod 7)⟩ (4 : ZMod 7) = none := by
+    issueToken g7 hashes7 sk7 0x21 ⟨tokenTypeVOPRF, 0x21, (0 : ZMod 7)⟩ (4 : ZMod 7) = none ∧
+    issueToken g7 hashes7 sk7 0x21 ⟨tokenTypeVOPRF, 0xff, (3 : ZMod 7)⟩ (4 : ZMod 7) = none ∧
+    issueToken g7 hashes7 (0 : ZMod 7) 0x21 ⟨tokenTypeVOPRF, 0x21, (3 : ZMod 7)⟩ (4 : ZMod 7) =
+      none ∧
+    tamperedFinalize = none ∧
+    verifyToken H1 H2 (0 : ZMod 7) forgedZeroTok = false ∧
+    redeemToken H1 H2 (0 : ZMod 7) cd kid forgedZeroTok = false := by
   decide
 
 end Cslib.Crypto.Protocols.PrivacyPass

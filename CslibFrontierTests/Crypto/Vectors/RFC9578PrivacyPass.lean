@@ -46,7 +46,8 @@ shadowing) conformance suite exercising the canonical definitions in
 4. **Spec-derived small-group (`ZMod 11`) protocol execution and tamper/abort checks** exercising
    `createTokenRequest`, `issueToken`, `finalizeToken`, `verifyToken`, and `redeemToken` on
    Appendix A.1 TV 1's fixed fields (`tv1Nonce`, `tv1ChallengeDigest`, `tv1TokenKeyId`), including
-   wrong-`tokenType`, tampered-authenticator, wrong-`challengeDigest`, wrong-`tokenKeyId`, and
+   wrong-`tokenType`, mismatched `truncatedTokenKeyId` (`0x33` vs `0xf4`), zero secret key
+   (`sk = 0`), tampered-authenticator, wrong-`challengeDigest`, wrong-`tokenKeyId`, and
    identity-element (`pk = 0`, `blinded = 0`, `evaluated = 0`) rejections.
 
 Complementary small-frame and `ZMod 7` inline checks live in
@@ -617,29 +618,45 @@ private def blind11 : (ZMod 11)ˣ :=
 /-- Spec-derived end-to-end `ZMod 11` protocol execution and tamper/abort rejection checks on
 Appendix A.1 TV 1's fixed fields (`tv1Nonce`, `tv1ChallengeDigest`, `tv1TokenKeyId`): honest
 `createTokenRequest`/`issueToken`/`finalizeToken`/`verifyToken`/`redeemToken`, wrong `tokenType`,
-tampered authenticator, wrong 32-byte `challengeDigest` and `tokenKeyId`, and identity-element
-aborts (`pk = 0`, `blinded = 0`, `evaluated = 0`). -/
+mismatched `truncatedTokenKeyId` (`0x33` vs `0xf4`), zero secret key (`sk = 0`), tampered
+authenticator, wrong 32-byte `challengeDigest` and `tokenKeyId`, and identity-element aborts
+(`pk = 0`, `blinded = 0`, `evaluated = 0`). -/
 theorem rfc9578_protocol_issue_redeem_and_rejections :
     let g : ZMod 11 := 1
     let sk : ZMod 11 := 7
     let pk : ZMod 11 := sk • g
     let expectedTok : Token := ⟨tokenTypeVOPRF, tv1Nonce, tv1ChallengeDigest, tv1TokenKeyId, [0x05]⟩
+    let forgedZeroTok : Token :=
+      ⟨tokenTypeVOPRF, tv1Nonce, tv1ChallengeDigest, tv1TokenKeyId, [0x00]⟩
     let issued := do
       let req ← createTokenRequest (q := 11) h1Mod11 tv1Nonce tv1ChallengeDigest tv1TokenKeyId
         blind11
-      let resp ← issueToken g hashes11 sk req (4 : ZMod 11)
+      let resp ← issueToken g hashes11 sk (truncatedKeyId tv1TokenKeyId) req (4 : ZMod 11)
       finalizeToken g hashes11 h2Mod11 pk tv1Nonce tv1ChallengeDigest tv1TokenKeyId blind11 req resp
+    let tamperedFinalize := do
+      let req ← createTokenRequest (q := 11) h1Mod11 tv1Nonce tv1ChallengeDigest tv1TokenKeyId
+        blind11
+      let resp ← issueToken g hashes11 sk (truncatedKeyId tv1TokenKeyId) req (4 : ZMod 11)
+      finalizeToken g hashes11 h2Mod11 pk tv1Nonce tv1ChallengeDigest tv1TokenKeyId blind11
+        { req with truncatedTokenKeyId := 0x33 } resp
     issued = some expectedTok ∧
     verifyToken h1Mod11 h2Mod11 sk expectedTok = true ∧
     redeemToken h1Mod11 h2Mod11 sk tv1ChallengeDigest tv1TokenKeyId expectedTok = true ∧
     verifyToken h1Mod11 h2Mod11 sk { expectedTok with tokenType := 0x0002 } = false ∧
     verifyToken h1Mod11 h2Mod11 sk { expectedTok with authenticator := [0x04] } = false ∧
+    verifyToken h1Mod11 h2Mod11 (0 : ZMod 11) forgedZeroTok = false ∧
+    redeemToken h1Mod11 h2Mod11 (0 : ZMod 11) tv1ChallengeDigest tv1TokenKeyId forgedZeroTok =
+      false ∧
     redeemToken h1Mod11 h2Mod11 sk (SHA2.sha256Bytes tv2ChallengeBytes) tv1TokenKeyId
       expectedTok = false ∧
     redeemToken h1Mod11 h2Mod11 sk tv1ChallengeDigest (SHA2.sha256Bytes tv2PkI)
       expectedTok = false ∧
-    issueToken g hashes11 sk ⟨0x0002, 0xf4, (3 : ZMod 11)⟩ (4 : ZMod 11) = none ∧
-    issueToken g hashes11 sk ⟨tokenTypeVOPRF, 0xf4, (0 : ZMod 11)⟩ (4 : ZMod 11) = none ∧
+    issueToken g hashes11 sk 0xf4 ⟨0x0002, 0xf4, (3 : ZMod 11)⟩ (4 : ZMod 11) = none ∧
+    issueToken g hashes11 sk 0xf4 ⟨tokenTypeVOPRF, 0x33, (3 : ZMod 11)⟩ (4 : ZMod 11) = none ∧
+    issueToken g hashes11 sk 0xf4 ⟨tokenTypeVOPRF, 0xf4, (0 : ZMod 11)⟩ (4 : ZMod 11) = none ∧
+    issueToken g hashes11 (0 : ZMod 11) 0xf4 ⟨tokenTypeVOPRF, 0xf4, (3 : ZMod 11)⟩ (4 : ZMod 11) =
+      none ∧
+    tamperedFinalize = none ∧
     finalizeToken g hashes11 h2Mod11 0 tv1Nonce tv1ChallengeDigest tv1TokenKeyId blind11
       ⟨tokenTypeVOPRF, 0xf4, (3 : ZMod 11)⟩ ⟨(5 : ZMod 11), ⟨(1 : ZMod 11), (2 : ZMod 11)⟩⟩ =
       none ∧
@@ -651,7 +668,10 @@ theorem rfc9578_protocol_issue_redeem_and_rejections :
       none := by
   exact ⟨option_token_eq_some (by decide +kernel),
     by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    eq_none_of_isNone (by decide +kernel),
+    eq_none_of_isNone (by decide +kernel),
+    eq_none_of_isNone (by decide +kernel),
     eq_none_of_isNone (by decide +kernel),
     eq_none_of_isNone (by decide +kernel),
     eq_none_of_isNone (by decide +kernel),
