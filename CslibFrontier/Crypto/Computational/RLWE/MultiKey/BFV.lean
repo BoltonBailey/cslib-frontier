@@ -31,10 +31,9 @@ and 1-round smudged partial decryption in
    `Negacyclic ℤ d`, computes the integer quadratic tensor terms
    `(b₁ * b₂, -(a₁ i * b₂ + a₂ i * b₁), a₁ i * a₂ j)` inline over `Negacyclic ℤ d` (rather than
    calling `Cslib.Crypto.RLWE.MultiKey.tensorMul`, which operates over `ZMod q`), rounds each
-   component scaled by `t / q` using exact nearest-integer division `x ↦ (2 * t * x + q) / (2 * q)`
-   (matching `BFV.roundScalePoly` via `ZMod.round_scale_eq_div`), and reduces modulo `q`. The carry
-   quotient bound scales linearly in `n` (`B_K = (n * d * B_s + 3) / 2`) and the quadratic rounding
-   error is bounded by `(1 + n * d * B_s) ^ 2 / 2`.
+   component scaled by `t / q` using `Cslib.Crypto.RLWE.roundScalePoly`, and reduces modulo `q`.
+   The carry quotient bound scales linearly in `n` (`B_K = (n * d * B_s + 3) / 2`) and the
+   quadratic rounding error is bounded by `(1 + n * d * B_s) ^ 2 / 2`.
 2. **Relinearized multiplication (`mkBFVMul`, `mkBFVMulNoiseBound`,
    `mkBFVMul_phase_and_noise_le`):** composes `mkBFVTensorMul` with unscaled `mkRelin` (`η = 1`),
    adding `mkRelinNoiseBound` to the `ℓ_∞` noise budget.
@@ -56,8 +55,11 @@ evaluation, unmemoized function bindings inside `mkBFVTensorMul` (such as `c1 i`
 operation-count claims. Contrast with
 `CslibFrontier/Crypto/Computational/RLWE/MultiKey/Basic.lean` (multi-key BGV `bgvMul` and shared
 `mkRelin`/`bfvDecrypt`/`mkPartial_closeTo_singleHonest`),
-`CslibFrontier/Crypto/Computational/RLWE/BFV.lean` (single-key BFV `tensorMul`), and
-`CslibFrontier/Crypto/Computational/RLWE/BFV/RNS.lean` (single-key pure-RNS BFV).
+`CslibFrontier/Crypto/Computational/RLWE/BFV.lean` (single-key BFV `tensorMul`, whose shared
+`two_mul_abs_mul_le`, `phaseCarry_exists_and_bound_of_maskSecret`, `scaledProdNoiseBound`, and
+`scaledProd_phase_and_noise_le` helpers this module reuses, alongside `roundScalePoly` and
+`two_mul_abs_centerLiftPoly_le` from `CslibFrontier/Crypto/Computational/RLWE/CenterLift.lean`),
+and `CslibFrontier/Crypto/Computational/RLWE/BFV/RNS.lean` (single-key pure-RNS BFV).
 
 No `CslibFrontierResults/` entry is claimed.
 
@@ -111,18 +113,16 @@ open Cslib Cslib.Crypto.RLWE
 `centerLiftPoly` (mapping into `(-q / 2, q / 2]` for `q > 0`), forms the integer tensor product
 `c0 = b₁ b₂`, `c1 i = -(a₁ i b₂ + a₂ i b₁)`, `c2 i j = a₁ i a₂ j` inline over `Negacyclic ℤ d`
 (rather than calling `Cslib.Crypto.RLWE.MultiKey.tensorMul`, which operates over `ZMod q`), rounds
-each coefficient scaled by `t / q` via `(2 * t * x + q) / (2 * q)`, and reduces modulo `q`. -/
+each coefficient scaled by `t / q` via `roundScalePoly t q`, and reduces modulo `q`. -/
 @[expose] def mkBFVTensorMul (t : ℕ) {n d q : ℕ}
     (ct₁ ct₂ : MKCiphertext n d q) : MKQuadCiphertext n d q :=
-  let scale (p : Negacyclic ℤ d) : Negacyclic (ZMod q) d :=
-    castPoly (Negacyclic.ofCoeffs fun r => (2 * (t : ℤ) * p.coeffs r + q) / (2 * (q : ℤ)))
   let a₁ := fun i => centerLiftPoly (ct₁.masks i)
   let b₁ := centerLiftPoly ct₁.body
   let a₂ := fun i => centerLiftPoly (ct₂.masks i)
   let b₂ := centerLiftPoly ct₂.body
-  { c0 := scale (b₁ * b₂)
-    c1 := fun i => scale (-(a₁ i * b₂ + a₂ i * b₁))
-    c2 := fun i j => scale (a₁ i * a₂ j) }
+  { c0 := castPoly (roundScalePoly t q (b₁ * b₂))
+    c1 := fun i => castPoly (roundScalePoly t q (-(a₁ i * b₂ + a₂ i * b₁)))
+    c2 := fun i j => castPoly (roundScalePoly t q (a₁ i * a₂ j)) }
 
 /-- Computable worst-case `ℓ_∞` noise bound for `mkBFVTensorMul`, with carry bound
 `B_K = (n * d * B_s + 3) / 2` and quadratic rounding term `(1 + n * d * B_s) ^ 2 / 2`. -/
@@ -131,13 +131,19 @@ each coefficient scaled by `t / q` via `(2 * t * x + q) / (2 * q)`, and reduces 
   d * (t * B_K + (t - 1)) * (B₁ + B₂) + (t * d * B₁ * B₂) / q + 1 +
     2 * (q % t) * d * (t - 1) * (1 + B_K) + (1 + n * d * B_s) ^ 2 / 2
 
-private theorem abs_sum_coeffs_le {n d : ℕ} {B : ℤ} (g : Fin n → Negacyclic ℤ d)
-    (hg : ∀ i r, |(g i).coeffs r| ≤ B) (r : Fin d) : |(∑ i, g i).coeffs r| ≤ (n : ℤ) * B := by
-  rw [Negacyclic.coeffs_sum, Finset.sum_apply]
-  exact (Finset.abs_sum_le_sum_abs _ _).trans
-    ((Finset.sum_le_sum fun i _ => hg i r).trans_eq (by simp))
+private theorem two_mul_abs_sum_mul_le {ι : Type*} [Fintype ι] {d q B : ℕ}
+    {δ p : ι → Negacyclic ℤ d} (hδ : ∀ i r, 2 * |(δ i).coeffs r| ≤ q)
+    (hp : ∀ i r, |(p i).coeffs r| ≤ B) (r : Fin d) :
+    2 * |(∑ i, δ i * p i).coeffs r| ≤ (q : ℤ) * (Fintype.card ι * d * B) := by
+  have h := Negacyclic.abs_sum_coeffs_le Finset.univ (fun i => (2 : ℤ) • (δ i * p i)) r
+    (fun i _ => by
+      simpa only [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul,
+        abs_of_pos (by decide : (0 : ℤ) < 2)] using BFV.two_mul_abs_mul_le (hδ i) (hp i) r)
+  rw [← Finset.smul_sum, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul,
+    abs_of_pos (by decide : (0 : ℤ) < 2), Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at h
+  exact h.trans_eq (by ring)
 
-private theorem mkPhaseCarry_exists_and_bound {n d t q B_s B_v : ℕ} [NeZero t] [NeZero q]
+private theorem mkPhaseCarry_exists_and_bound {n d t q B_s B_v : ℕ} [NeZero t]
     (s : Fin n → Negacyclic ℤ d) (hs : ∀ i r, |(s i).coeffs r| ≤ B_s)
     (ct : MKCiphertext n d q) (m : Negacyclic (ZMod t) d) (v : Negacyclic ℤ d)
     (hph : ct.phase (fun i => castPoly (s i)) =
@@ -147,78 +153,13 @@ private theorem mkPhaseCarry_exists_and_bound {n d t q B_s B_v : ℕ} [NeZero t]
       centerLiftPoly ct.body - ∑ i, centerLiftPoly (ct.masks i) * s i =
         (BFV.delta q t : ℤ) • BFV.plainLift m + v + (q : ℤ) • K ∧
       ∀ r, |K.coeffs r| ≤ ((n * d * B_s + 3) / 2 : ℕ) := by
-  have hq_pos : (0 : ℤ) < q := Int.natCast_pos.mpr (NeZero.pos q)
-  obtain ⟨K, hK⟩ := exists_quot_of_castPoly_eq q
-    (centerLiftPoly ct.body - ∑ i, centerLiftPoly (ct.masks i) * s i)
-    ((BFV.delta q t : ℤ) • BFV.plainLift m + v) (by
-      simpa only [MKCiphertext.phase, map_sub, map_sum, map_mul, castPoly_centerLiftPoly] using hph)
-  refine ⟨K, hK, fun r => ?_⟩
-  have hq2 : (2 : ℤ) * (q / 2 : ℕ) ≤ q := by exact_mod_cast Nat.mul_div_le q 2
-  have hb : 2 * |(centerLiftPoly ct.body).coeffs r| ≤ q := by
-    linarith [abs_centerLiftPoly_le ct.body r]
-  have has : 2 * |(∑ i, centerLiftPoly (ct.masks i) * s i).coeffs r| ≤ (q : ℤ) * (n * d * B_s) := by
-    have h1 := abs_sum_coeffs_le (fun i => centerLiftPoly (ct.masks i) * s i)
-      (fun i r' => by simpa only [Negacyclic.coeffs_mul] using
-        abs_negacyclicMul_le (abs_centerLiftPoly_le (ct.masks i)) (hs i) r') r
-    nlinarith [mul_nonneg (Int.natCast_nonneg n)
-      (mul_nonneg (Int.natCast_nonneg d) (Int.natCast_nonneg B_s))]
-  have hdm : |(BFV.delta q t : ℤ) * (BFV.plainLift m).coeffs r| ≤ q := by
-    rw [abs_of_nonneg (mul_nonneg (Int.natCast_nonneg _) (BFV.plainLift_nonneg m r))]
-    exact (mul_le_mul_of_nonneg_left (BFV.plainLift_le m r) (Int.natCast_nonneg _)).trans
-      (by exact_mod_cast (Nat.mul_le_mul_left _ (Nat.sub_le t 1)).trans (Nat.div_mul_le_self q t))
-  have hqr : (q : ℤ) * |K.coeffs r| ≤ |(centerLiftPoly ct.body).coeffs r| +
-      |(∑ i, centerLiftPoly (ct.masks i) * s i).coeffs r| +
-      |(BFV.delta q t : ℤ) * (BFV.plainLift m).coeffs r| + |v.coeffs r| := by
-    rw [← abs_of_pos hq_pos, ← abs_mul]
-    have hc := congrArg (fun p : Negacyclic ℤ d => p.coeffs r) hK
-    simp only [Negacyclic.coeffs_sub, Negacyclic.coeffs_add, Negacyclic.coeffs_smul,
-      Pi.sub_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul] at hc
-    rw [show (q : ℤ) * K.coeffs r = (centerLiftPoly ct.body).coeffs r -
-      (∑ i, centerLiftPoly (ct.masks i) * s i).coeffs r -
-      ((BFV.delta q t : ℤ) * (BFV.plainLift m).coeffs r + v.coeffs r) by linarith]
-    exact ((abs_sub _ _).trans (add_le_add (abs_sub _ _) (abs_add_le _ _))).trans_eq
-      (add_assoc _ _ _).symm
-  have h2K : 2 * |K.coeffs r| < ((n * d * B_s + 4 : ℕ) : ℤ) :=
-    lt_of_mul_lt_mul_left (by have : (2 : ℤ) * B_v < q := by exact_mod_cast hB
-                              simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat]
-                              linarith [hv r]) hq_pos.le
-  rw [← Int.natCast_natAbs (K.coeffs r)] at h2K ⊢
-  exact Int.ofNat_le.mpr (by omega)
-
-private theorem two_mul_abs_mul_le {d q B : ℕ} {δ p : Negacyclic ℤ d}
-    (hδ : ∀ r, 2 * |δ.coeffs r| ≤ q) (hp : ∀ r, |p.coeffs r| ≤ B) (r : Fin d) :
-    2 * |(δ * p).coeffs r| ≤ (q : ℤ) * (d * B) := by
-  have h2δ (r' : Fin d) : |((2 : ℤ) • δ).coeffs r'| ≤ (q : ℕ) := by
-    simpa only [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul,
-      abs_of_pos (by decide : (0 : ℤ) < 2)] using hδ r'
-  have h := abs_negacyclicMul_le h2δ hp r
-  rw [← Negacyclic.coeffs_mul, smul_mul_assoc, Negacyclic.coeffs_smul, Pi.smul_apply,
-    smul_eq_mul, abs_mul, abs_of_pos (by decide : (0 : ℤ) < 2)] at h
-  exact h.trans_eq (by ring)
-
-private theorem two_mul_abs_sum_mul_le {n d q B : ℕ} {δ p : Fin n → Negacyclic ℤ d}
-    (hδ : ∀ i r, 2 * |(δ i).coeffs r| ≤ q) (hp : ∀ i r, |(p i).coeffs r| ≤ B) (r : Fin d) :
-    2 * |(∑ i, δ i * p i).coeffs r| ≤ (q : ℤ) * (n * d * B) := by
-  have h := abs_sum_coeffs_le (fun i => (2 : ℤ) • (δ i * p i)) (fun i r' => by
-    simpa only [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul,
-      abs_of_pos (by decide : (0 : ℤ) < 2)] using two_mul_abs_mul_le (hδ i) (hp i) r') r
-  rw [← Finset.smul_sum, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul,
-    abs_of_pos (by decide : (0 : ℤ) < 2)] at h
-  exact h.trans_eq (by ring)
-
-private theorem two_mul_abs_quad_mul_le {n d q B_s : ℕ} (s : Fin n → Negacyclic ℤ d)
-    (hs : ∀ i r, |(s i).coeffs r| ≤ B_s) (δ₂ : Fin n → Fin n → Negacyclic ℤ d)
-    (h₂ : ∀ i j r, 2 * |(δ₂ i j).coeffs r| ≤ q) (r : Fin d) :
-    2 * |(∑ i, ∑ j, δ₂ i j * (s i * s j)).coeffs r| ≤ (q : ℤ) * (n * d * B_s) ^ 2 := by
-  have hi (i : Fin n) (r' : Fin d) := two_mul_abs_sum_mul_le (h₂ i) (fun j l => by
-    simpa only [Negacyclic.coeffs_mul, sq, Nat.cast_mul, mul_assoc] using
-      abs_negacyclicMul_le (hs i) (hs j) l : ∀ j l, |(s i * s j).coeffs l| ≤ (d * B_s ^ 2 : ℕ)) r'
-  have h := abs_sum_coeffs_le (fun i => (2 : ℤ) • ∑ j, δ₂ i j * (s i * s j)) (fun i r' => by
-    simpa only [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul,
-      abs_of_pos (by decide : (0 : ℤ) < 2)] using hi i r') r
-  rw [← Finset.smul_sum, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul,
-    abs_of_pos (by decide : (0 : ℤ) < 2)] at h
-  exact h.trans_eq (by simp only [Nat.cast_pow, Nat.cast_mul]; ring)
+  have : NeZero q := ⟨by omega⟩
+  exact BFV.phaseCarry_exists_and_bound_of_maskSecret ct.body _
+    (fun r => (two_mul_abs_sum_mul_le (fun i => two_mul_abs_centerLiftPoly_le (ct.masks i)) hs
+      r).trans_eq (by
+      simp only [Fintype.card_fin, Nat.cast_mul])) m v
+    (by simpa only [MKCiphertext.phase, map_sub, map_sum, map_mul, castPoly_centerLiftPoly]
+      using hph) hv hB
 
 private theorem mkRoundError_quad_bound {n d q B_s : ℕ} (s : Fin n → Negacyclic ℤ d)
     (hs : ∀ i r, |(s i).coeffs r| ≤ B_s) (δ₀ : Negacyclic ℤ d)
@@ -227,165 +168,20 @@ private theorem mkRoundError_quad_bound {n d q B_s : ℕ} (s : Fin n → Negacyc
     (h₂ : ∀ i j r, 2 * |(δ₂ i j).coeffs r| ≤ q) (r : Fin d) :
     2 * |(δ₀ + ∑ i, δ₁ i * s i + ∑ i, ∑ j, δ₂ i j * (s i * s j)).coeffs r| ≤
       (q : ℤ) * ((1 + n * d * B_s) ^ 2 : ℕ) := by
-  have hb2 := two_mul_abs_quad_mul_le s hs δ₂ h₂ r
-  simp only [Negacyclic.coeffs_add, Pi.add_apply, Nat.cast_pow, Nat.cast_add, Nat.cast_one,
-    Nat.cast_mul]
-  have htri : |δ₀.coeffs r + (∑ i, δ₁ i * s i).coeffs r +
-      (∑ i, ∑ j, δ₂ i j * (s i * s j)).coeffs r| ≤ |δ₀.coeffs r| +
-      |(∑ i, δ₁ i * s i).coeffs r| + |(∑ i, ∑ j, δ₂ i j * (s i * s j)).coeffs r| :=
-    (abs_add_le _ _).trans (add_le_add (abs_add_le _ _) le_rfl)
-  have hnn : (0 : ℤ) ≤ (q : ℤ) * (n * d * B_s) := by positivity
-  linarith [htri, h₀ r, two_mul_abs_sum_mul_le h₁ hs r,
-    show (q : ℤ) + q * (n * d * B_s) + q * (n * d * B_s) ^ 2 ≤ q * (1 + n * d * B_s) ^ 2 by
-      linarith [show (q : ℤ) * (1 + n * d * B_s) ^ 2 =
-        q + q * (n * d * B_s) + q * (n * d * B_s) ^ 2 + q * (n * d * B_s) by ring]]
-
-private theorem mkBFV_int_tensor_phase {n d : ℕ} (s a₁ a₂ : Fin n → Negacyclic ℤ d)
-    (b₁ b₂ : Negacyclic ℤ d) :
-    b₁ * b₂ + ∑ i, -(a₁ i * b₂ + a₂ i * b₁) * s i + ∑ i, ∑ j, a₁ i * a₂ j * (s i * s j) =
-      (b₁ - ∑ i, a₁ i * s i) * (b₂ - ∑ i, a₂ i * s i) := by
-  simp only [sub_mul, mul_sub, Finset.sum_mul, Finset.mul_sum, neg_mul, add_mul,
-    Finset.sum_neg_distrib, Finset.sum_add_distrib, Finset.sum_sub_distrib,
-    show ∀ i, a₂ i * b₁ * s i = b₁ * (a₂ i * s i) from fun _ => by ring,
-    show ∀ i, a₁ i * b₂ * s i = a₁ i * s i * b₂ from fun _ => by ring,
-    show ∀ i j, a₁ i * a₂ j * (s i * s j) = a₁ i * s i * (a₂ j * s j) from fun _ _ => by ring]
-  rw [Finset.sum_comm (f := fun x i => a₁ i * s i * (a₂ x * s x))]
-  abel
-
-private theorem mkBFV_qv_eq {n d t q : ℕ} (s : Fin n → Negacyclic ℤ d)
-    (c0 : Negacyclic ℤ d) (c1 : Fin n → Negacyclic ℤ d) (c2 : Fin n → Fin n → Negacyclic ℤ d)
-    (a₁ a₂ : Fin n → Negacyclic ℤ d) (b₁ b₂ M₁ M₂ M₁₂ v₁ v₂ K₁ K₂ W : Negacyclic ℤ d)
-    (hK₁ : b₁ - ∑ i, a₁ i * s i = (BFV.delta q t : ℤ) • M₁ + v₁ + (q : ℤ) • K₁)
-    (hK₂ : b₂ - ∑ i, a₂ i * s i = (BFV.delta q t : ℤ) • M₂ + v₂ + (q : ℤ) • K₂)
-    (hW : M₁ * M₂ = M₁₂ + (t : ℤ) • W) :
-    let v_t := (c0 + ∑ i, c1 i * s i + ∑ i, ∑ j, c2 i j * (s i * s j)) -
-      (BFV.delta q t : ℤ) • M₁₂ - (q : ℤ) • (W + M₁ * K₂ + M₂ * K₁ + (t : ℤ) • (K₁ * K₂))
-    let Δ_err := ((q : ℤ) • c0 - (t : ℤ) • (b₁ * b₂)) +
-      ∑ i, ((q : ℤ) • c1 i - (t : ℤ) • (-(a₁ i * b₂ + a₂ i * b₁))) * s i +
-      ∑ i, ∑ j, ((q : ℤ) • c2 i j - (t : ℤ) • (a₁ i * a₂ j)) * (s i * s j)
-    (q : ℤ) • v_t = -((q : ℤ) • (((q % t : ℕ) : ℤ) • W)) -
-      ((q % t : ℕ) : ℤ) • ((BFV.delta q t : ℤ) • (M₁ * M₂)) +
-      (t : ℤ) • ((BFV.delta q t : ℤ) • (M₁ * v₂ + M₂ * v₁)) + (t : ℤ) • (v₁ * v₂) -
-      (q : ℤ) • (((q % t : ℕ) : ℤ) • (M₁ * K₂ + M₂ * K₁)) +
-      (q : ℤ) • ((t : ℤ) • (v₁ * K₂ + v₂ * K₁)) + Δ_err := by
-  let ι := algebraMap ℤ (Negacyclic ℤ d)
-  have hqt : ι (q : ℤ) = ι (t : ℤ) * ι (BFV.delta q t : ℤ) + ι ((q % t : ℕ) : ℤ) := by
-    rw [← map_mul, ← map_add]
-    exact congrArg ι (by exact_mod_cast (Nat.div_add_mod q t).symm)
-  have hC' := congrArg (ι (t : ℤ) * ·) ((mkBFV_int_tensor_phase s a₁ a₂ b₁ b₂).trans
-    (by rw [hK₁, hK₂]))
-  simp only [sub_mul, Finset.sum_sub_distrib, Algebra.smul_def, Finset.mul_sum, mul_add, mul_sub,
-    mul_neg, neg_mul, ← mul_assoc] at hC' hW ⊢
-  linear_combination hC' + ι (q : ℤ) * ι (BFV.delta q t : ℤ) * hW +
-    (-(ι (BFV.delta q t : ℤ) * (M₁ * M₂)) - ι (q : ℤ) * (W + M₁ * K₂ + M₂ * K₁)) * hqt
-
-private theorem abs_add_mul_coeffs_le {d α β α' β' : ℕ} {a b a' b' : Negacyclic ℤ d}
-    (ha : ∀ r, |a.coeffs r| ≤ α) (hb : ∀ r, |b.coeffs r| ≤ β)
-    (ha' : ∀ r, |a'.coeffs r| ≤ α') (hb' : ∀ r, |b'.coeffs r| ≤ β') (r : Fin d) :
-    |(a * b + a' * b').coeffs r| ≤ (d : ℤ) * α * β + d * α' * β' := by
-  have h1 := abs_negacyclicMul_le ha hb r
-  have h2 := abs_negacyclicMul_le ha' hb' r
-  rw [← Negacyclic.coeffs_mul] at h1 h2
-  rw [Negacyclic.coeffs_add, Pi.add_apply]
-  exact (abs_add_le _ _).trans (add_le_add h1 h2)
-
-private theorem abs_lin7_int_le (x₁ x₂ x₃ x₄ x₅ x₆ x₇ : ℤ) :
-    |-x₁ - x₂ + x₃ + x₄ - x₅ + x₆ + x₇| ≤ |x₁| + |x₂| + |x₃| + |x₄| + |x₅| + |x₆| + |x₇| := by
-  have h12 : |-x₁ - x₂| ≤ |x₁| + |x₂| := by simpa only [abs_neg] using abs_sub (-x₁) x₂
-  linarith [abs_add_le (-x₁ - x₂ + x₃ + x₄ - x₅ + x₆) x₇, abs_add_le (-x₁ - x₂ + x₃ + x₄ - x₅) x₆,
-    abs_sub (-x₁ - x₂ + x₃ + x₄) x₅, abs_add_le (-x₁ - x₂ + x₃) x₄, abs_add_le (-x₁ - x₂) x₃]
-
-private theorem mkBFV_scale_ineqs {d t q B₁ B₂ : ℕ} [NeZero q]
-    {M₁ M₂ : Negacyclic ℤ d} (hM₁ : ∀ r, |M₁.coeffs r| ≤ (t - 1 : ℕ))
-    (hM₂ : ∀ r, |M₂.coeffs r| ≤ (t - 1 : ℕ)) (r : Fin d) :
-    (t : ℤ) * BFV.delta q t ≤ q ∧
-      (t : ℤ) * d * B₁ * B₂ ≤ (q : ℤ) * ((t * d * B₁ * B₂) / q + 1 : ℕ) ∧
-      (BFV.delta q t : ℤ) * |(M₁ * M₂).coeffs r| ≤ q * (d * (t - 1 : ℕ)) := by
-  have htmΔ : ((t - 1 : ℕ) : ℤ) * BFV.delta q t ≤ q := by
-    exact_mod_cast (Nat.mul_le_mul_right _ (Nat.sub_le t 1)).trans (Nat.mul_div_le q t)
-  have hm12 := abs_negacyclicMul_le hM₁ hM₂ r
-  rw [← Negacyclic.coeffs_mul] at hm12
-  refine ⟨by exact_mod_cast Nat.mul_div_le q t, by exact_mod_cast
-    (show t * d * B₁ * B₂ ≤ q * ((t * d * B₁ * B₂) / q + 1) by
-      have := Nat.div_add_mod (t * d * B₁ * B₂) q
-      have := Nat.mod_lt (t * d * B₁ * B₂) (NeZero.pos q)
-      nlinarith), ?_⟩
-  nlinarith [mul_le_mul_of_nonneg_left hm12 (Int.natCast_nonneg (BFV.delta q t)),
-    mul_le_mul_of_nonneg_right htmΔ (by positivity : (0 : ℤ) ≤ d * (t - 1 : ℕ))]
-
-private theorem mkBFV_core_bound {d t q B_K B₁ B₂ : ℕ} [NeZero q]
-    {M₁ M₂ v₁ v₂ K₁ K₂ W : Negacyclic ℤ d}
-    (hM₁ : ∀ r, |M₁.coeffs r| ≤ (t - 1 : ℕ)) (hM₂ : ∀ r, |M₂.coeffs r| ≤ (t - 1 : ℕ))
-    (hv₁ : ∀ r, |v₁.coeffs r| ≤ B₁) (hv₂ : ∀ r, |v₂.coeffs r| ≤ B₂)
-    (hK₁ : ∀ r, |K₁.coeffs r| ≤ B_K) (hK₂ : ∀ r, |K₂.coeffs r| ≤ B_K)
-    (hW : ∀ r, |W.coeffs r| ≤ (d * (t - 1) : ℕ)) (r : Fin d) :
-    (q : ℤ) * ((q % t : ℕ) * |W.coeffs r|) + ((q % t : ℕ) * (BFV.delta q t * |(M₁ * M₂).coeffs r|))
-      + (t * (BFV.delta q t * |(M₁ * v₂ + M₂ * v₁).coeffs r|)) + (t * |(v₁ * v₂).coeffs r|) +
-      (q * ((q % t : ℕ) * |(M₁ * K₂ + M₂ * K₁).coeffs r|)) +
-      (q * (t * |(v₁ * K₂ + v₂ * K₁).coeffs r|)) ≤
-      (q : ℤ) * ((d * (t * B_K + (t - 1)) * (B₁ + B₂) + (t * d * B₁ * B₂) / q + 1 +
-        2 * (q % t) * d * (t - 1) * (1 + B_K) : ℕ) : ℤ) := by
-  obtain ⟨htΔ, hdiv, hr2⟩ := mkBFV_scale_ineqs (q := q) (B₁ := B₁) (B₂ := B₂) hM₁ hM₂ r
-  have h3 := mul_le_mul_of_nonneg_left (abs_add_mul_coeffs_le hM₁ hv₂ hM₂ hv₁ r)
-    (by positivity : (0 : ℤ) ≤ t * BFV.delta q t)
-  have h4 := mul_le_mul_of_nonneg_left (show |(v₁ * v₂).coeffs r| ≤ d * B₁ * B₂ by
-    simpa only [← Negacyclic.coeffs_mul] using abs_negacyclicMul_le hv₁ hv₂ r)
-    (Int.natCast_nonneg t)
-  have h5 := mul_le_mul_of_nonneg_left (abs_add_mul_coeffs_le hM₁ hK₂ hM₂ hK₁ r)
-    (by positivity : (0 : ℤ) ≤ q * (q % t : ℕ))
-  have h6 := mul_le_mul_of_nonneg_left (abs_add_mul_coeffs_le hv₁ hK₂ hv₂ hK₁ r)
-    (by positivity : (0 : ℤ) ≤ q * t)
-  have hWr := mul_le_mul_of_nonneg_left (hW r) (by positivity : (0 : ℤ) ≤ q * (q % t : ℕ))
-  have hr2' := mul_le_mul_of_nonneg_left hr2 (Int.natCast_nonneg (q % t))
-  have htΔ' := mul_le_mul_of_nonneg_right htΔ
-    (by positivity : (0 : ℤ) ≤ d * (t - 1 : ℕ) * B₂ + d * (t - 1 : ℕ) * B₁)
-  simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one] at hWr hdiv ⊢
-  linarith
-
-private theorem abs_mkBFV_qv_le {d t q : ℕ} {M₁ M₂ v₁ v₂ K₁ K₂ W Δ_err v_t : Negacyclic ℤ d}
-    (hqv : (q : ℤ) • v_t = -((q : ℤ) • (((q % t : ℕ) : ℤ) • W)) -
-      ((q % t : ℕ) : ℤ) • ((BFV.delta q t : ℤ) • (M₁ * M₂)) +
-      (t : ℤ) • ((BFV.delta q t : ℤ) • (M₁ * v₂ + M₂ * v₁)) + (t : ℤ) • (v₁ * v₂) -
-      (q : ℤ) • (((q % t : ℕ) : ℤ) • (M₁ * K₂ + M₂ * K₁)) +
-      (q : ℤ) • ((t : ℤ) • (v₁ * K₂ + v₂ * K₁)) + Δ_err) (r : Fin d) :
-    (q : ℤ) * |v_t.coeffs r| ≤ (q : ℤ) * ((q % t : ℕ) * |W.coeffs r|) +
-      ((q % t : ℕ) * (BFV.delta q t * |(M₁ * M₂).coeffs r|)) +
-      (t * (BFV.delta q t * |(M₁ * v₂ + M₂ * v₁).coeffs r|)) + (t * |(v₁ * v₂).coeffs r|) +
-      (q * ((q % t : ℕ) * |(M₁ * K₂ + M₂ * K₁).coeffs r|)) +
-      (q * (t * |(v₁ * K₂ + v₂ * K₁).coeffs r|)) + |Δ_err.coeffs r| := by
-  have hqv_r := congrArg (fun p : Negacyclic ℤ d => p.coeffs r) hqv
-  simp only [Negacyclic.coeffs_add, Negacyclic.coeffs_sub, Negacyclic.coeffs_neg,
-    Negacyclic.coeffs_smul, Pi.add_apply, Pi.sub_apply, Pi.neg_apply, Pi.smul_apply,
-    smul_eq_mul] at hqv_r
-  have hlin := abs_lin7_int_le ((q : ℤ) * ((q % t : ℕ) * W.coeffs r))
-    ((q % t : ℕ) * (BFV.delta q t * (M₁ * M₂).coeffs r))
-    (t * (BFV.delta q t * ((M₁ * v₂).coeffs r + (M₂ * v₁).coeffs r))) (t * (v₁ * v₂).coeffs r)
-    (q * ((q % t : ℕ) * ((M₁ * K₂).coeffs r + (M₂ * K₁).coeffs r)))
-    (q * (t * ((v₁ * K₂).coeffs r + (v₂ * K₁).coeffs r))) (Δ_err.coeffs r)
-  rw [← hqv_r] at hlin
-  simpa only [abs_mul, Int.abs_natCast, ← Pi.add_apply, ← Negacyclic.coeffs_add] using hlin
-
-private theorem two_mul_abs_mkBFV_terms_le {d t q B_K B₁ B₂ : ℕ} [NeZero q]
-    {M₁ M₂ v₁ v₂ K₁ K₂ W Δ_err : Negacyclic ℤ d} {R : ℕ}
-    (hM₁ : ∀ r, |M₁.coeffs r| ≤ (t - 1 : ℕ)) (hM₂ : ∀ r, |M₂.coeffs r| ≤ (t - 1 : ℕ))
-    (hv₁ : ∀ r, |v₁.coeffs r| ≤ B₁) (hv₂ : ∀ r, |v₂.coeffs r| ≤ B₂)
-    (hK₁ : ∀ r, |K₁.coeffs r| ≤ B_K) (hK₂ : ∀ r, |K₂.coeffs r| ≤ B_K)
-    (hW : ∀ r, |W.coeffs r| ≤ (d * (t - 1) : ℕ)) (hΔ : ∀ r, 2 * |Δ_err.coeffs r| ≤ (q : ℤ) * R)
-    {v_t : Negacyclic ℤ d}
-    (hqv : (q : ℤ) • v_t = -((q : ℤ) • (((q % t : ℕ) : ℤ) • W)) -
-      ((q % t : ℕ) : ℤ) • ((BFV.delta q t : ℤ) • (M₁ * M₂)) +
-      (t : ℤ) • ((BFV.delta q t : ℤ) • (M₁ * v₂ + M₂ * v₁)) + (t : ℤ) • (v₁ * v₂) -
-      (q : ℤ) • (((q % t : ℕ) : ℤ) • (M₁ * K₂ + M₂ * K₁)) +
-      (q : ℤ) • ((t : ℤ) • (v₁ * K₂ + v₂ * K₁)) + Δ_err) (r : Fin d) :
-    |v_t.coeffs r| ≤ (d * (t * B_K + (t - 1)) * (B₁ + B₂) + (t * d * B₁ * B₂) / q + 1 +
-      2 * (q % t) * d * (t - 1) * (1 + B_K) + R / 2 : ℕ) := by
-  have h2v := le_of_mul_le_mul_left (by
-      linarith [abs_mkBFV_qv_le hqv r, mkBFV_core_bound (q := q) hM₁ hM₂ hv₁ hv₂ hK₁ hK₂ hW r, hΔ r]
-    : (q : ℤ) * (2 * |v_t.coeffs r|) ≤ q * (2 * ((d * (t * B_K + (t - 1)) * (B₁ + B₂) +
-      (t * d * B₁ * B₂) / q + 1 + 2 * (q % t) * d * (t - 1) * (1 + B_K) : ℕ) : ℤ) + R))
-    (Int.natCast_pos.mpr (NeZero.pos q))
-  rw [← Int.natCast_natAbs (v_t.coeffs r)] at h2v ⊢
-  exact Int.ofNat_le.mpr (by omega)
+  have hb2 := two_mul_abs_sum_mul_le (ι := Fin n × Fin n) (B := d * B_s ^ 2)
+    (δ := fun p => δ₂ p.1 p.2) (p := fun p => s p.1 * s p.2) (fun p => h₂ p.1 p.2)
+    (fun p l => by simpa only [Negacyclic.coeffs_mul, sq, Nat.cast_mul, mul_assoc] using
+      abs_negacyclicMul_le (hs p.1) (hs p.2) l) r
+  rw [Fintype.sum_prod_type] at hb2
+  have hb1 := two_mul_abs_sum_mul_le h₁ hs r
+  simp only [Negacyclic.coeffs_add, Pi.add_apply, Fintype.card_prod, Fintype.card_fin,
+    Nat.cast_mul, Nat.cast_pow] at hb1 hb2 ⊢
+  rw [show (n : ℤ) * n * d * (d * B_s ^ 2) = (n * d * B_s) ^ 2 by ring] at hb2
+  push_cast
+  rw [add_sq, mul_add, mul_add, one_pow, mul_one, mul_one, mul_left_comm (q : ℤ)]
+  linarith [h₀ r, show (0 : ℤ) ≤ (q : ℤ) * (n * d * B_s) by positivity,
+    (abs_add_le (δ₀.coeffs r + (∑ i, δ₁ i * s i).coeffs r)
+      ((∑ i, ∑ j, δ₂ i j * (s i * s j)).coeffs r)).trans (add_le_add (abs_add_le _ _) le_rfl)]
 
 /-- Phase identity and `ℓ_∞` noise bound for `mkBFVTensorMul`. -/
 theorem mkBFVTensorMul_phase_and_noise_le {n d t q B_s B₁ B₂ : ℕ} [NeZero t]
@@ -404,40 +200,61 @@ theorem mkBFVTensorMul_phase_and_noise_le {n d t q B_s B₁ B₂ : ℕ} [NeZero 
   have : NeZero q := ⟨by omega⟩
   obtain ⟨K₁, hK₁_eq, hK₁_bd⟩ := mkPhaseCarry_exists_and_bound s hs ct₁ m₁ v₁ hph₁ hv₁ hB₁
   obtain ⟨K₂, hK₂_eq, hK₂_bd⟩ := mkPhaseCarry_exists_and_bound s hs ct₂ m₂ v₂ hph₂ hv₂ hB₂
-  obtain ⟨W, hW_eq, hW_bd⟩ := BFV.plainMulWrap_exists m₁ m₂
-  let sr (p : Negacyclic ℤ d) : Negacyclic ℤ d :=
-    Negacyclic.ofCoeffs fun r => (2 * (t : ℤ) * p.coeffs r + q) / (2 * (q : ℤ))
-  let a₁ i := centerLiftPoly (ct₁.masks i)
+  let a₁ := fun i => centerLiftPoly (ct₁.masks i)
+  let a₂ := fun i => centerLiftPoly (ct₂.masks i)
   let b₁ := centerLiftPoly ct₁.body
-  let a₂ i := centerLiftPoly (ct₂.masks i)
   let b₂ := centerLiftPoly ct₂.body
-  let c0 := sr (b₁ * b₂)
-  let c1 i := sr (-(a₁ i * b₂ + a₂ i * b₁))
-  let c2 i j := sr (a₁ i * a₂ j)
-  let v_t := (c0 + ∑ i, c1 i * s i + ∑ i, ∑ j, c2 i j * (s i * s j)) -
-    (BFV.delta q t : ℤ) • BFV.plainLift (m₁ * m₂) -
-    (q : ℤ) • (W + BFV.plainLift m₁ * K₂ + BFV.plainLift m₂ * K₁ + (t : ℤ) • (K₁ * K₂))
-  refine ⟨v_t, ?_, ?_⟩
-  · have hsr : (q : ℤ) • (W + BFV.plainLift m₁ * K₂ + BFV.plainLift m₂ * K₁ + (t : ℤ) • (K₁ * K₂)) +
-        ((BFV.delta q t : ℤ) • BFV.plainLift (m₁ * m₂) + v_t) =
-        c0 + ∑ i, c1 i * s i + ∑ i, ∑ j, c2 i j * (s i * s j) := by
-      simp only [v_t]
-      abel
-    have hc := congrArg (castPoly (q := q)) hsr
-    simp only [map_add, map_sum, map_mul, castPoly_smul_self, zero_add] at hc
-    simpa only [MKQuadCiphertext.phase, mkBFVTensorMul, c0, c1, c2, sr, a₁, b₁, a₂, b₂, map_add]
-      using hc.symm
-  · have hsr_eq (p : Negacyclic ℤ d) : sr p = BFV.roundScalePoly t q p := by
-      ext r
-      exact (ZMod.round_scale_eq_div (NeZero.pos q) t (p.coeffs r)).symm
-    have hsr_err (p : Negacyclic ℤ d) (r : Fin d) :
-        2 * |((q : ℤ) • sr p - (t : ℤ) • p).coeffs r| ≤ (q : ℤ) := by
-      rw [hsr_eq]
-      exact BFV.two_mul_abs_roundScalePoly_error_le (NeZero.pos q) t p r
-    exact two_mul_abs_mkBFV_terms_le (BFV.abs_plainLift_le m₁) (BFV.abs_plainLift_le m₂)
-      hv₁ hv₂ hK₁_bd hK₂_bd hW_bd
-      (mkRoundError_quad_bound s hs _ _ _ (hsr_err _) (fun _ => hsr_err _) (fun _ _ => hsr_err _))
-      (mkBFV_qv_eq s c0 c1 c2 a₁ a₂ b₁ b₂ _ _ _ v₁ v₂ K₁ K₂ W hK₁_eq hK₂_eq hW_eq)
+  let cPhase := roundScalePoly t q (b₁ * b₂) +
+    ∑ i, roundScalePoly t q (-(a₁ i * b₂ + a₂ i * b₁)) * s i +
+    ∑ i, ∑ j, roundScalePoly t q (a₁ i * a₂ j) * (s i * s j)
+  have htensor : b₁ * b₂ + ∑ i, -(a₁ i * b₂ + a₂ i * b₁) * s i +
+      ∑ i, ∑ j, a₁ i * a₂ j * (s i * s j) = (b₁ - ∑ i, a₁ i * s i) * (b₂ - ∑ i, a₂ i * s i) := by
+    simp only [sub_mul, mul_sub, Finset.sum_mul, Finset.mul_sum, neg_mul, add_mul,
+      Finset.sum_neg_distrib, Finset.sum_add_distrib, Finset.sum_sub_distrib,
+      show ∀ i, a₂ i * b₁ * s i = b₁ * (a₂ i * s i) from fun _ => by ring,
+      show ∀ i, a₁ i * b₂ * s i = a₁ i * s i * b₂ from fun _ => by ring,
+      show ∀ i j, a₁ i * a₂ j * (s i * s j) = a₁ i * s i * (a₂ j * s j) from fun _ _ => by ring]
+    rw [Finset.sum_comm (f := fun x i => a₁ i * s i * (a₂ x * s x))]
+    abel
+  have hsr_err (p : Negacyclic ℤ d) (r : Fin d) :
+      2 * |((q : ℤ) • roundScalePoly t q p - (t : ℤ) • p).coeffs r| ≤ (q : ℤ) :=
+    two_mul_abs_roundScalePoly_error_le (NeZero.pos q) t p r
+  have hrnd (r : Fin d) : 2 * |((q : ℤ) • cPhase -
+      (t : ℤ) • ((b₁ - ∑ i, a₁ i * s i) * (b₂ - ∑ i, a₂ i * s i))).coeffs r| ≤
+      (q : ℤ) * ((1 + n * d * B_s) ^ 2 : ℕ) := by
+    rw [← htensor, show (q : ℤ) • cPhase - (t : ℤ) • (b₁ * b₂ + ∑ i, -(a₁ i * b₂ + a₂ i * b₁) * s i
+        + ∑ i, ∑ j, a₁ i * a₂ j * (s i * s j)) =
+        ((q : ℤ) • roundScalePoly t q (b₁ * b₂) - (t : ℤ) • (b₁ * b₂)) +
+        ∑ i, ((q : ℤ) • roundScalePoly t q (-(a₁ i * b₂ + a₂ i * b₁)) -
+          (t : ℤ) • -(a₁ i * b₂ + a₂ i * b₁)) * s i +
+        ∑ i, ∑ j, ((q : ℤ) • roundScalePoly t q (a₁ i * a₂ j) - (t : ℤ) • (a₁ i * a₂ j)) *
+          (s i * s j) by
+      simp only [cPhase, smul_add, Finset.smul_sum, smul_mul_assoc, sub_mul, Finset.sum_sub_distrib]
+      abel]
+    exact mkRoundError_quad_bound s hs _ _ _ (hsr_err _) (fun _ => hsr_err _) (fun _ _ => hsr_err _)
+      r
+  obtain ⟨v_out, _, hint_eq, hbd⟩ := BFV.scaledProd_phase_and_noise_le (NeZero.pos q) m₁ m₂
+    _ _ v₁ v₂ K₁ K₂ cPhase hK₁_eq hK₂_eq hv₁ hv₂ hK₁_bd hK₂_bd hrnd
+  refine ⟨v_out, ?_, fun r => ?_⟩
+  · simpa only [MKQuadCiphertext.phase, mkBFVTensorMul, cPhase, a₁, b₁, a₂, b₂, map_add,
+      map_sum, map_mul, castPoly_smul_self, add_zero] using congrArg (castPoly (q := q)) hint_eq
+  · have hdiv : ((t : ℚ) / (q : ℚ)) * ((d : ℚ) * (B₁ : ℚ) * (B₂ : ℚ)) ≤
+        (((t * d * B₁ * B₂) / q : ℕ) : ℚ) + 1 := by
+      rw [div_mul_eq_mul_div, div_le_iff₀ (Nat.cast_pos.mpr (NeZero.pos q))]
+      have := Nat.lt_div_mul_add (a := t * d * B₁ * B₂) (NeZero.pos q)
+      exact_mod_cast (show t * (d * B₁ * B₂) ≤ ((t * d * B₁ * B₂) / q + 1) * q by nlinarith)
+    have h2n : 2 * (v_out.coeffs r).natAbs ≤
+        2 * (d * (t * ((n * d * B_s + 3) / 2) + (t - 1)) * (B₁ + B₂) + (t * d * B₁ * B₂) / q + 1 +
+          2 * (q % t) * d * (t - 1) * (1 + (n * d * B_s + 3) / 2)) + (1 + n * d * B_s) ^ 2 := by
+      have hbr := hbd r
+      rw [BFV.scaledProdNoiseBound, ← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast] at hbr
+      refine Nat.cast_le (α := ℚ).mp ?_
+      simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one, Nat.cast_pow] at hbr ⊢
+      linarith
+    rw [← Int.natCast_natAbs]
+    refine Int.ofNat_le.mpr ?_
+    dsimp only [mkBFVTensorNoiseBound]
+    omega
 
 /-! ### 2. Multi-Key BFV Multiplication, Addition, and Decryption -/
 

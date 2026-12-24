@@ -166,7 +166,8 @@ example :
           castPoly ((delta 2048 2 : ℤ) • plainLift (witnessM₁ * witnessM₂) + v_mul) ∧
         ∀ i : Fin 4, |(v_mul.coeffs i : ℚ)| < 139) :=
   witness_eval_ok witnessM₁ witnessM₂ (by decide) (by decide) (by decide)
-    (by norm_num [tensorNoiseBound]) (by norm_num [tensorNoiseBound])
+    (by norm_num [tensorNoiseBound, scaledProdNoiseBound])
+    (by norm_num [tensorNoiseBound, scaledProdNoiseBound])
 
 /-- Nonzero-remainder non-vacuity witness at `d = 4, t = 3, q = 2048` (`Δ = 682, r_t = 2 ≠ 0`),
 reusing the exact same unscaled relinearization key `witnessRlk`, with `‖v_add‖_∞ ≤ 4` and
@@ -188,7 +189,8 @@ example :
           castPoly ((delta 2048 3 : ℤ) • plainLift (witnessM₁Mod3 * witnessM₂Mod3) + v_mul) ∧
         ∀ i : Fin 4, |(v_mul.coeffs i : ℚ)| < 299) :=
   witness_eval_ok witnessM₁Mod3 witnessM₂Mod3 (by decide) (by decide) (by decide)
-    (by norm_num [tensorNoiseBound]) (by norm_num [tensorNoiseBound])
+    (by norm_num [tensorNoiseBound, scaledProdNoiseBound])
+    (by norm_num [tensorNoiseBound, scaledProdNoiseBound])
 
 /-! ### Failing-Instance Nonvacuity for `RLWE.BFV.CircularSecure` -/
 
@@ -279,7 +281,7 @@ example :
   · rw [bfvDecryptRatio_dvd (by decide : 2 ∣ 2048)]
     norm_num
   · exact bfvDecryptRatio_lt_one_of_delta_lt (by norm_num) (by decide) (by norm_num [delta])
-  · norm_num [bfvDecryptRatio, tensorNoiseBound, delta]
+  · norm_num [bfvDecryptRatio, tensorNoiseBound, scaledProdNoiseBound, delta]
   · norm_num [bfvDecryptRatio]
 
 /-- Fresh decryption guard strictness at `(d, t, q, B_v) = (1, 2, 4, 1)`: `bfvDecryptRatio = 1`

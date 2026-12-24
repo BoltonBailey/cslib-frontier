@@ -325,7 +325,7 @@ private theorem hornerNoise_le_succ {d t q : ℕ} (P : LeveledParams q) (B : ℕ
       simp only [hornerNoise, noiseInterpretation, Matrix.cons_val_zero, Matrix.cons_val_one,
         Matrix.cons_val_fin_one, zero_add] at ih ⊢
       refine Nat.add_le_add_right (Nat.add_le_add_right (Nat.floor_mono ?_) _) _
-      simp only [tensorNoiseBound] at ih ⊢
+      simp only [tensorNoiseBound, scaledProdNoiseBound] at ih ⊢
       gcongr
 
 /-- `hornerNoise` is monotone in its degree parameter. -/

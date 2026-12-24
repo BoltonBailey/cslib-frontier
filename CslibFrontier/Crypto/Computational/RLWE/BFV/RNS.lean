@@ -296,8 +296,7 @@ private theorem two_abs_lift_le (B : RNSBasis k) (x : Negacyclic (ZMod B.Q) d)
     {α : Negacyclic ℤ d} (hα : ∀ j, |α.coeffs j| ≤ (k / 2 : ℕ)) (j : Fin d) :
     2 * |(centerLiftPoly x + (B.Q : ℤ) • α).coeffs j| ≤ ((k + 1) * B.Q : ℕ) := by
   have : NeZero B.Q := ⟨B.Q_ne_zero⟩
-  have h1 := abs_centerLiftPoly_le x j
-  have hQ2 : (2 : ℤ) * ((B.Q / 2 : ℕ) : ℤ) ≤ B.Q := by exact_mod_cast Nat.mul_div_le B.Q 2
+  have h1 := two_mul_abs_centerLiftPoly_le x j
   have hk2 : (2 : ℤ) * ((k / 2 : ℕ) : ℤ) ≤ k := by exact_mod_cast Nat.mul_div_le k 2
   have hab := abs_add_le ((centerLiftPoly x).coeffs j) ((B.Q : ℤ) * α.coeffs j)
   rw [abs_mul, Nat.abs_cast] at hab
@@ -444,7 +443,8 @@ private theorem exists_centered_phase {B : RNSBasis k} {t prec B_s B₁ B₂ : �
         (show B.Q / 2 ≤ B₁ + B₂ by omega).trans <| Nat.le_mul_of_pos_left (B₁ + B₂) <|
           Nat.mul_pos j.pos <| Nat.add_pos_left
             (Nat.mul_pos (NeZero.pos t) (show 0 < (d * B_s + 3) / 2 by omega)) (t - 1)
-    simp only [← Int.cast_abs, rnsTensorNoiseBound, tensorNoiseBound, add_assoc]
+    simp only [← Int.cast_abs, rnsTensorNoiseBound, tensorNoiseBound, scaledProdNoiseBound,
+      add_assoc]
     exact le_add_of_le_of_nonneg (by simpa only [Int.cast_natCast, Int.cast_mul, Int.cast_add,
       Nat.cast_mul, Nat.cast_add] using (Int.cast_le (R := ℚ)).mpr hq) (by positivity)
 
@@ -706,6 +706,6 @@ private example :
     (by rw [hQ, hP]; decide) (by rw [hQ]; decide) (by rw [hP]; decide) (by decide)
     (by rw [hQ, hP]; norm_num) (by norm_num) 1 hone _ (fun _ => 1) hrlk (fun _ => hone)
     _ _ 1 1 1 1 hph hph hone hone
-    (by rw [hQ, hsum]; norm_num [rnsTensorNoiseBound, tensorNoiseBound])
+    (by rw [hQ, hsum]; norm_num [rnsTensorNoiseBound, tensorNoiseBound, scaledProdNoiseBound])
 
 end Cslib.Crypto.RLWE.BFV
