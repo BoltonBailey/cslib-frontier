@@ -22,19 +22,21 @@ reductions:
 
 1. **Appendix C.1 (Header Encoding/Decoding):** all four config-byte `(X, Y)` flag modes,
    multi-byte boundaries (`0`, `1`, `0xff`, `0x100`, `0x123`, `0x4567`, `2^56`, `2^64 - 1`),
-   canonical decoding rejection of non-minimal encodings (`0x80 0x00`, `0x80 0x07`), and trailing
-   ciphertext separation.
+   out-of-range `≥ 2^64` header encoding rejection, canonical decoding rejection of non-minimal
+   encodings (`0x80 0x00`, `0x80 0x07`), and trailing ciphertext separation.
 2. **Appendix C.2 (AES-128-CTR + Truncated HMAC-SHA-256 AEAD):** exact ciphertext and decryption
    verification for suites `0x0001` (80-bit tag), `0x0002` (64-bit tag), and `0x0003` (32-bit tag),
-   plus tampered-tag rejection.
+   tampered-tag rejection, zero-tag rejection, and the exact `2^36`-byte 32-bit block-counter
+   uniqueness boundary (`aes128Ctr_numBlocks_le`, `aes128CtrBlock_injective`).
 3. **Appendix C.3 (End-to-End SFrame Key Derivation, Salt-XOR Nonce, AAD, and Encryption):** exact
    `sframe_key_label`, `sframe_salt_label`, `sframe_secret`, `sframe_key`, `sframe_salt`, `nonce`,
-   and `aad` across all five cipher suites (`0x0001`–`0x0005`), full end-to-end
-   `sframeCtrHmacEncrypt` / `sframeCtrHmacDecrypt` for `0x0001`–`0x0003`, and positive/negative
-   salt/key length validation regressions for `deriveNonce`, `sframeEncryptWith`, and
-   `sframeDecryptWith`.
-4. **Section 5.1–5.2 Key Management:** Sender Keys `KID` bit packing, HKDF ratchet step length and
-   distinctness, and MLS Figure 9 `KID` examples.
+   and `aad` across all five cipher suites (`0x0001`-`0x0005`), full end-to-end
+   `sframeCtrHmacEncrypt` / `sframeCtrHmacDecrypt` for `0x0001`-`0x0003`, `2^36`-byte frame
+   boundary acceptance and overflow rejection, and positive/negative salt/key length validation
+   regressions for `deriveNonce`, `sframeEncryptWith`, and `sframeDecryptWith`.
+4. **Section 5.1-5.2 Key Management:** Sender Keys `KID` bit packing, HKDF ratchet step length and
+   distinctness, MLS Figure 9 `KID` examples, and out-of-range `senderIndex`/`context`/bit-width
+   overflow rejection in `mlsKid`.
 5. **Non-Vacuity & Instantiability Witnesses:** concrete models satisfying all hypotheses of
    `succProbability_muTruncTagGame_rfc9605_profile`, `advantage_sframeMuIndDollar_le`,
    `baseIndDollarAdv_eq_aeAdv`, `advantage_sframeRatchetFS_le`, and the KID-collision and short-tag
@@ -45,7 +47,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.SFrame
 
-open scoped NNReal
+open scoped NNReal Cslib.Crypto.Protocols.SFrame
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.SFrame Cslib.Probability
 
 /-! ## Appendix C.1: Header Encoding/Decoding Vectors (RFC 9605) -/
@@ -71,8 +73,27 @@ private def hdrVectors : List (Header × List Byte) := [
 
 /-- RFC 9605 Appendix C.1: every sample `(KID, CTR)` header encodes and decodes identically. -/
 theorem rfc9605_c1_headers :
-    hdrVectors.all (fun p => encodeHeader p.1 == p.2 && decodeHeader p.2 == some p.1) = true := by
+    hdrVectors.all
+      (fun p => encodeHeader p.1 == some p.2 && decodeHeader p.2 == some p.1) = true := by
   decide +kernel
+
+/-- RFC 9605 Section 4.3 header domain boundary: out-of-range `KID` or `CTR` (`≥ 2 ^ 64`) is
+rejected with `none` by `encodeHeader` (blocking `mod 2 ^ 64` wraparound and aliasing with
+`⟨2 ^ 56, 0⟩`), while the maximum 64-bit boundary `⟨2 ^ 64 - 1, 2 ^ 64 - 1⟩` encodes and
+round-trips cleanly through `decodeHeader`. -/
+theorem rfc9605_header_out_of_range_rejected :
+    (∀ h : Header, ¬ h.Valid → encodeHeader h = none) ∧
+    encodeHeader ⟨2 ^ 64, 0⟩ = none ∧
+    encodeHeader ⟨0, 2 ^ 64⟩ = none ∧
+    encodeHeader ⟨7, 2 ^ 64 + 8⟩ = none ∧
+    encodeHeader ⟨2 ^ 64 + 2 ^ 56, 0⟩ = none ∧
+    (encodeHeader ⟨2 ^ 64 - 1, 2 ^ 64 - 1⟩).bind decodeHeader = some ⟨2 ^ 64 - 1, 2 ^ 64 - 1⟩ ∧
+    (∃ hdr, encodeHeader ⟨2 ^ 56, 0⟩ = some hdr ∧ 1 ≤ hdr.length ∧ hdr.length ≤ 17) := by
+  refine ⟨fun h hn => by grind, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, decodeHeader_encodeHeader (by decide +kernel), ?_⟩
+  obtain ⟨hdr, hhdr⟩ := Option.isSome_iff_exists.mp
+    ((encodeHeader_isSome_iff ⟨2 ^ 56, 0⟩).mpr (by decide +kernel))
+  exact ⟨hdr, hhdr, length_encodeHeader_bounds hhdr⟩
 
 /-- RFC 9605 Section 4.3 canonical rejection: non-minimal extended encodings and truncated headers
 are rejected by `decodeHeader`. -/
@@ -154,12 +175,65 @@ theorem rfc9605_ctrHmacDecrypt_sound_client :
         (c2CT_32.take (c2CT_32.length - 4)) = some expectedTag ∧
       c2CT_32.drop (c2CT_32.length - 4) = expectedTag) ∧
     ctrHmacDecrypt 4 c2Key c2Nonce c2AAD (c2CT_32.set 21 0x08) = none := by
-  obtain ⟨-, -, -, -, expectedTag, htag, heq, -⟩ := ctrHmacDecrypt_sound rfc9605_c2_suite0003.2
+  obtain ⟨-, -, -, -, -, -, expectedTag, htag, heq, -⟩ :=
+    ctrHmacDecrypt_sound rfc9605_c2_suite0003.2
   have htake : (c2CT_32.set 21 0x08).take ((c2CT_32.set 21 0x08).length - 4) =
       c2CT_32.take (c2CT_32.length - 4) := by decide
   refine ⟨⟨expectedTag, htag, heq⟩, ctrHmacDecrypt_eq_none_of_tag_ne (htake ▸ htag) ?_⟩
   rw [← heq]
   decide
+
+/-- RFC 9605 Section 4.5.1 32-bit block-counter and tag-length boundary witnesses:
+* Positive boundary: `pt` of exact length `2 ^ 36 = 16 * 2 ^ 32` (`2 ^ 32` AES blocks) is accepted
+  by `ctrHmacEncrypt`, `aes128Ctr_numBlocks_le` bounds block indices to `< 2 ^ 32`, and
+  `aes128CtrBlock_injective` separates block `2 ^ 32 - 1` of one 12-byte nonce from block `0` of
+  the successor nonce.
+* Negative boundaries: `pt` of length `2 ^ 36 + 1` or `2 ^ 36 + 16` is rejected with `none` by
+  `ctrHmacEncrypt`, inner ciphertext of length `2 ^ 36 + 1` is rejected with `none` by
+  `ctrHmacDecrypt`, and zero-length tags (`tagLen = 0`) are rejected by both. -/
+theorem rfc9605_ctrHmac_length_and_tag_boundaries
+    {ptMax ptOver1 ptOverBlock ctOver : List Byte}
+    (hmax : ptMax.length = 2 ^ 36) (hover1 : ptOver1.length = 2 ^ 36 + 1)
+    (hoverBlock : ptOverBlock.length = 2 ^ 36 + 16) (hctOver : ctOver.length = 2 ^ 36 + 11) :
+    let nonce1 : List Byte := c2Nonce.set 11 (c2Nonce[11]! + 1)
+    (ctrHmacEncrypt 10 c2Key c2Nonce c2AAD ptMax).isSome = true ∧
+    ptMax.length ⌈/⌉ 16 ≤ 2 ^ 32 ∧
+    natToFixedBytesBE 16 (os2ip c2Nonce * 2 ^ 32 + (2 ^ 32 - 1)) ≠
+      natToFixedBytesBE 16 (os2ip nonce1 * 2 ^ 32 + 0) ∧
+    ctrHmacEncrypt 10 c2Key c2Nonce c2AAD ptOver1 = none ∧
+    ctrHmacEncrypt 10 c2Key c2Nonce c2AAD ptOverBlock = none ∧
+    ctrHmacDecrypt 10 c2Key c2Nonce c2AAD ctOver = none ∧
+    ctrHmacEncrypt 0 c2Key c2Nonce c2AAD c2PT = none ∧
+    ctrHmacDecrypt 0 c2Key c2Nonce c2AAD c2CT_32 = none := by
+  intro nonce1
+  have hdecOver : ctrHmacDecrypt 10 c2Key c2Nonce c2AAD ctOver = none := by
+    cases h : ctrHmacDecrypt 10 c2Key c2Nonce c2AAD ctOver with
+    | none => rfl
+    | some _ =>
+      have hle := (ctrHmacDecrypt_sound h).2.2.2.2.2.1
+      omega
+  have hneq : natToFixedBytesBE 16 (os2ip c2Nonce * 2 ^ 32 + (2 ^ 32 - 1)) ≠
+      natToFixedBytesBE 16 (os2ip nonce1 * 2 ^ 32 + 0) := by
+    intro heq
+    have hidx := (aes128CtrBlock_injective (by decide) (by decide) (by decide +kernel)
+      (by decide +kernel) heq).2
+    omega
+  refine ⟨(ctrHmacEncrypt_isSome_iff 10 c2Key c2Nonce c2AAD ptMax).mpr
+      ⟨by decide, by decide, by decide, by decide, by omega, by decide +kernel⟩,
+    aes128Ctr_numBlocks_le (by omega), hneq,
+    ctrHmacEncrypt_eq_none_of_length_gt (by omega),
+    ctrHmacEncrypt_eq_none_of_length_gt (by omega),
+    hdecOver, by decide, by decide⟩
+
+private example :
+    (ctrHmacEncrypt 10 c2Key c2Nonce c2AAD (List.replicate (2 ^ 36) 0)).isSome = true ∧
+    ctrHmacEncrypt 10 c2Key c2Nonce c2AAD (List.replicate (2 ^ 36 + 1) 0) = none ∧
+    ctrHmacDecrypt 10 c2Key c2Nonce c2AAD (List.replicate (2 ^ 36 + 11) 0) = none := by
+  have h := rfc9605_ctrHmac_length_and_tag_boundaries
+    (ptMax := List.replicate (2 ^ 36) 0) (ptOver1 := List.replicate (2 ^ 36 + 1) 0)
+    (ptOverBlock := List.replicate (2 ^ 36 + 16) 0) (ctOver := List.replicate (2 ^ 36 + 11) 0)
+    List.length_replicate List.length_replicate List.length_replicate List.length_replicate
+  exact ⟨h.1, h.2.2.2.1, h.2.2.2.2.2.1⟩
 
 /-! ## Appendix C.3: End-to-End SFrame Encryption/Decryption Vectors (RFC 9605) -/
 
@@ -278,6 +352,57 @@ theorem rfc9605_c3_gcm_key_derivation :
     deriveNonce 12 c3Salt0005 0x4567 = some c3Nonce0005 := by
   decide +kernel
 
+/-- End-to-end `sframeCtrHmacEncrypt` plaintext-cap regression: accepts a symbolic `2 ^ 36`-byte
+frame (and round-trips via `sframeCtrHmacDecrypt_encrypt`) while rejecting `2 ^ 36 + 16`-byte
+frames across distinct valid counters so cross-nonce AES-CTR counter carry cannot occur. -/
+theorem rfc9605_sframeCtrHmac_max_plaintext_boundary
+    {ptMax ptOver : List Byte} (hmax : ptMax.length = 2 ^ 36) (hover : 2 ^ 36 < ptOver.length) :
+    (∃ sfCt,
+      sframeCtrHmacEncrypt .aes128CtrHmacSha256_80 c3BaseKey ⟨0x123, 0⟩ [] ptMax = some sfCt ∧
+      sframeCtrHmacDecrypt .aes128CtrHmacSha256_80
+        (fun k => if k = 0x123 then some c3BaseKey else none) [] sfCt = some ptMax) ∧
+    sframeCtrHmacEncrypt .aes128CtrHmacSha256_80 c3BaseKey ⟨0x123, 0⟩ [] ptOver = none ∧
+    sframeCtrHmacEncrypt .aes128CtrHmacSha256_80 c3BaseKey ⟨0x123, 1⟩ [] ptOver = none := by
+  have hhdr : encodeHeader ⟨0x123, 0⟩ = some [0x90, 0x01, 0x23] := by decide
+  have hkm : deriveKeySalt .aes128CtrHmacSha256_80 0x123 c3BaseKey =
+      some ⟨c3Key0001, c3Salt0001⟩ := rfc9605_c3_suite0001.2.1
+  have hnonce : deriveNonce 12 c3Salt0001 0 = some c3Salt0001 := by decide +kernel
+  obtain ⟨ct, hct⟩ := Option.isSome_iff_exists.mp
+    ((ctrHmacEncrypt_isSome_iff 10 c3Key0001 c3Salt0001
+      (frameAAD [0x90, 0x01, 0x23] []) ptMax).mpr
+      ⟨by decide, by decide, by decide, by decide, by omega, by decide +kernel⟩)
+  have hsf : sframeCtrHmacEncrypt .aes128CtrHmacSha256_80 c3BaseKey ⟨0x123, 0⟩ [] ptMax =
+      some ([0x90, 0x01, 0x23] ++ ct) := by
+    simp only [sframeCtrHmacEncrypt, CipherSuite.isCtrHmac, CipherSuite.nonceLen,
+      CipherSuite.tagLen, ↓reduceIte, Option.bind_eq_bind, Option.pure_def, hhdr, hkm, hnonce,
+      hct, Option.bind_some]
+  have rejectOver : ∀ ctr : ℕ,
+      sframeCtrHmacEncrypt .aes128CtrHmacSha256_80 c3BaseKey ⟨0x123, ctr⟩ [] ptOver = none := by
+    intro ctr
+    cases h : sframeCtrHmacEncrypt .aes128CtrHmacSha256_80 c3BaseKey ⟨0x123, ctr⟩ [] ptOver with
+    | none => rfl
+    | some _ =>
+      simp only [sframeCtrHmacEncrypt, CipherSuite.isCtrHmac, ↓reduceIte, Option.bind_eq_bind,
+        Option.pure_def, Option.bind_eq_some_iff] at h
+      rcases h with ⟨_, _, _, _, _, _, _, hct', _⟩
+      rw [ctrHmacEncrypt_eq_none_of_length_gt hover] at hct'
+      cases hct'
+  exact ⟨⟨[0x90, 0x01, 0x23] ++ ct, hsf, sframeCtrHmacDecrypt_encrypt (by simp) hsf⟩,
+    rejectOver 0, rejectOver 1⟩
+
+private example :
+    (∃ sfCt,
+      sframeCtrHmacEncrypt .aes128CtrHmacSha256_80 c3BaseKey ⟨0x123, 0⟩ []
+        (List.replicate (2 ^ 36) 0) = some sfCt) ∧
+    sframeCtrHmacEncrypt .aes128CtrHmacSha256_80 c3BaseKey ⟨0x123, 0⟩ []
+      (List.replicate (2 ^ 36 + 16) 0) = none ∧
+    sframeCtrHmacEncrypt .aes128CtrHmacSha256_80 c3BaseKey ⟨0x123, 1⟩ []
+      (List.replicate (2 ^ 36 + 16) 0) = none := by
+  have h := rfc9605_sframeCtrHmac_max_plaintext_boundary
+    (ptMax := List.replicate (2 ^ 36) 0) (ptOver := List.replicate (2 ^ 36 + 16) 0)
+    List.length_replicate (by rw [List.length_replicate]; omega)
+  exact ⟨⟨h.1.choose, h.1.choose_spec.1⟩, h.2.1, h.2.2⟩
+
 /-- RFC 9605 Section 4.4.3 salt-length validation in `deriveNonce`: empty, short (including 4-byte
 and 11-byte), and overlong (13-byte) salts are rejected across every cipher suite and counter, while
 valid 12-byte salts produce exact 12-byte distinct nonces at boundary counters `0` and `2 ^ 64 - 1`
@@ -357,7 +482,7 @@ theorem rfc9605_sframeEncryptDecryptWith_invalid_lengths_rejected
     · cases hd : sframeDecryptWith E suite (fun _ => some km) metadata sframeCt with
       | none => rfl
       | some _ =>
-        obtain ⟨-, -, km', -, -, -, hkm', hk, hs, -, -⟩ := sframeDecryptWith_sound hd
+        obtain ⟨-, -, -, km', -, -, -, -, hkm', hk, hs, -, -⟩ := sframeDecryptWith_sound hd
         cases hkm'
         rcases hbad with hne | hne
         · exact absurd hk hne
@@ -409,16 +534,46 @@ theorem rfc9605_sframeEncryptDecryptWith_valid_roundtrip
 
 /-- RFC 9605 Section 5.2, Figure 9 (`E = 4`, `S = 6`) MLS `KID` packing examples. -/
 theorem rfc9605_fig9_mls_kids :
-    mlsKid 6 4 0 3 14 = 0x3e ∧
-    mlsKid 6 4 0 7 14 = 0x7e ∧
-    mlsKid 6 4 0 20 14 = 0x14e ∧
-    mlsKid 6 4 0 3 15 = 0x3f ∧
-    mlsKid 6 4 0 5 15 = 0x5f ∧
-    mlsKid 6 4 2 2 16 = 0x820 ∧
-    mlsKid 6 4 3 2 16 = 0xc20 ∧
-    mlsKid 6 4 0 33 17 = 0x211 ∧
-    mlsKid 6 4 0 51 17 = 0x331 := by
+    mlsKid 6 4 0 3 14 = some 0x3e ∧
+    mlsKid 6 4 0 7 14 = some 0x7e ∧
+    mlsKid 6 4 0 20 14 = some 0x14e ∧
+    mlsKid 6 4 0 3 15 = some 0x3f ∧
+    mlsKid 6 4 0 5 15 = some 0x5f ∧
+    mlsKid 6 4 2 2 16 = some 0x820 ∧
+    mlsKid 6 4 3 2 16 = some 0xc20 ∧
+    mlsKid 6 4 0 33 17 = some 0x211 ∧
+    mlsKid 6 4 0 51 17 = some 0x331 := by
   decide
+
+/-- RFC 9605 Section 5.2 MLS `KID` overflow rejection and 64-bit boundary witnesses: out-of-range
+`senderIndex ≥ 2 ^ sBits` (which would otherwise carry into `context` bits), bit widths
+`sBits + eBits > 64`, and out-of-range `context ≥ 2 ^ (64 - (sBits + eBits))` return `none`, while
+the exact 64-bit upper boundary packs to `some (2 ^ 64 - 1)` and satisfies `mlsKid_lt_two_pow_64`,
+`mlsKid_extract`, and `mlsKid_injective`. -/
+theorem rfc9605_mlsKid_bounds_and_overflow_rejected :
+    (∀ sBits eBits context senderIndex epoch : ℕ,
+      2 ^ sBits ≤ senderIndex → mlsKid sBits eBits context senderIndex epoch = none) ∧
+    mlsKid 4 4 0 16 5 = none ∧
+    mlsKid 4 4 2 17 9 = none ∧
+    mlsKid 8 8 0 256 42 = none ∧
+    mlsKid 3 5 1 8 19 = none ∧
+    mlsKid 32 33 0 0 0 = none ∧
+    mlsKid 6 4 (2 ^ 54) 0 0 = none ∧
+    mlsKid 6 4 (2 ^ 54 - 1) 63 15 = some (2 ^ 64 - 1) ∧
+    (∀ kid, mlsKid 6 4 (2 ^ 54 - 1) 63 15 = some kid →
+      kid < 2 ^ 64 ∧ (kid >>> 4) % (1 <<< 6) = 63 ∧ kid >>> 10 = 2 ^ 54 - 1) ∧
+    (∀ c₁ c₂ s₁ s₂ e₁ e₂ kid,
+      mlsKid 4 4 c₁ s₁ e₁ = some kid → mlsKid 4 4 c₂ s₂ e₂ = some kid →
+      c₁ = c₂ ∧ s₁ = s₂) := by
+  refine ⟨fun s e c i ep hge => by rw [← Option.not_isSome_iff_eq_none]; grind,
+    by decide, by decide, by decide, by decide, by decide, by decide +kernel,
+    by decide +kernel, ?_, ?_⟩
+  · intro kid hkid
+    have hex := mlsKid_extract hkid
+    exact ⟨mlsKid_lt_two_pow_64 hkid, hex.2.1, hex.2.2⟩
+  · intro c₁ c₂ s₁ s₂ e₁ e₂ kid h₁ h₂
+    have hinj := mlsKid_injective h₁ h₂
+    exact ⟨hinj.1, hinj.2.1⟩
 
 /-- RFC 9605 Section 5.1 Sender Keys `KID` packing and ratchet distinctness check. -/
 theorem rfc9605_sender_keys_ratchet_check :

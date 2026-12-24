@@ -147,20 +147,23 @@ theorem sframeCtrHmac_kidCollision_leaks_plaintext_xor {suite : CipherSuite} {ba
     (hlen : pt₁.length = pt₂.length)
     (h₁ : sframeCtrHmacEncrypt suite baseKey h metadata₁ pt₁ = some sfCt₁)
     (h₂ : sframeCtrHmacEncrypt suite baseKey h metadata₂ pt₂ = some sfCt₂) :
-    let hdrLen := (encodeHeader h).length
-    xorBytes ((sfCt₁.drop hdrLen).take pt₁.length) ((sfCt₂.drop hdrLen).take pt₂.length) =
-      xorBytes pt₁ pt₂ := by
+    ∃ hdr, encodeHeader h = some hdr ∧
+      xorBytes ((sfCt₁.drop hdr.length).take pt₁.length)
+        ((sfCt₂.drop hdr.length).take pt₂.length) = xorBytes pt₁ pt₂ := by
   unfold sframeCtrHmacEncrypt at h₁ h₂
-  split_ifs at h₁ with hcond
+  split_ifs at h₁ with hsuite
   split_ifs at h₂
   simp only [Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
     Option.some.injEq] at h₁ h₂
-  rcases h₁ with ⟨km₁, hkm₁, nonce₁, hnonce₁, ct₁, hct₁, rfl⟩
-  rcases h₂ with ⟨km₂, hkm₂, nonce₂, hnonce₂, ct₂, hct₂, rfl⟩
+  rcases h₁ with ⟨hdr₁, hhdr₁, km₁, hkm₁, nonce₁, hnonce₁, ct₁, hct₁, rfl⟩
+  rcases h₂ with ⟨hdr₂, hhdr₂, km₂, hkm₂, nonce₂, hnonce₂, ct₂, hct₂, rfl⟩
+  have hhdr : hdr₁ = hdr₂ := Option.some.inj (hhdr₁.symm.trans hhdr₂)
+  subst hhdr
   have hkm : km₁ = km₂ := Option.some.inj (hkm₁.symm.trans hkm₂)
   subst hkm
   have hnonce : nonce₁ = nonce₂ := Option.some.inj (hnonce₁.symm.trans hnonce₂)
   subst hnonce
+  refine ⟨hdr₁, hhdr₁, ?_⟩
   simp only [List.drop_left]
   exact ctrHmac_nonce_reuse_leaks_plaintext_xor hlen hct₁ hct₂
 
