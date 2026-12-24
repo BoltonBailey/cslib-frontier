@@ -8,14 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Propagation
+public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Algebra.Field.Defs
 import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Horizon
-import CslibFrontier.Algorithms.TemporalNetworks.Store
-import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Algorithms.TemporalNetworks.Saturation
+import Mathlib.Algebra.Module.NatInt
 import Mathlib.Algebra.Order.Archimedean.Basic
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Data.DFinsupp.WellFounded
-import Mathlib.Data.Fintype.Option
+import Mathlib.Algebra.Order.Group.Basic
 import Mathlib.Data.Nat.Cast.Field
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
@@ -42,7 +42,7 @@ Every entry of the table is a bound that the rules derive. So a positive one for
 is a contradiction, by `CSTN.Bound.le_horizon`. If a round
 changes nothing, then the table contains every bound that the rules derive, or a greater one, by
 induction on the derivation. In every other round an entry rises, and none can rise above the
-horizon. As the entries are whole numbers, the program stops.
+horizon. As the entries are whole numbers, the program stops. This loop is in `Saturation`.
 
 For the answer without a horizon, the one of `Conditional.Horizon` is used.
 
@@ -90,60 +90,41 @@ public section
 
 namespace Cslib.Algorithms.TemporalNetworks.CSTN
 
-variable {n k c : ℕ}
+variable {n k : ℕ}
 
 /-! ### The program -/
 
 /-- The entries of a q-label, numbered. -/
-private def litEquiv : QLit ≃ Fin 4 where
+@[expose] def litEquiv : QLit ≃ Fin 4 where
   toFun | .none => 0 | .is true => 1 | .is false => 2 | .unknown => 3
   invFun | 0 => .none | 1 => .is true | 2 => .is false | 3 => .unknown
   left_inv := by rintro (_ | (_ | _) | _) <;> rfl
   right_inv i := by fin_cases i <;> rfl
 
 /-- The entries of a label, numbered. -/
-private def optEquiv : Option Bool ≃ Fin 3 where
+@[expose] def optEquiv : Option Bool ≃ Fin 3 where
   toFun | none => 0 | some true => 1 | some false => 2
   invFun | 0 => none | 1 => some true | 2 => some false
   left_inv := by rintro (_ | _ | _) <;> rfl
   right_inv i := by fin_cases i <;> rfl
 
 /-- All q-labels, numbered. -/
-private def qlabelEquiv (k : ℕ) : (Fin k → QLit) ≃ Fin (4 ^ k) :=
+@[expose] def qlabelEquiv (k : ℕ) : (Fin k → QLit) ≃ Fin (4 ^ k) :=
   (Equiv.arrowCongr (.refl _) litEquiv).trans finFunctionFinEquiv
 
 /-- All labels, numbered. -/
-private def labelEquiv (k : ℕ) : (Fin k → Option Bool) ≃ Fin (3 ^ k) :=
+@[expose] def labelEquiv (k : ℕ) : (Fin k → Option Bool) ≃ Fin (3 ^ k) :=
   (Equiv.arrowCongr (.refl _) optEquiv).trans finFunctionFinEquiv
 
 /-- The entries of the table: one for every time-point and q-label. -/
 private def cellEquiv (n k : ℕ) : Fin n × (Fin k → QLit) ≃ Fin (n * 4 ^ k) :=
   (Equiv.prodCongr (.refl _) (qlabelEquiv k)).trans finProdFinEquiv
 
-/-- All elements of a numbered type. -/
-private def listAll {α : Type*} (e : α ≃ Fin c) : List α := (List.finRange c).map e.symm
-
-private theorem mem_listAll {α : Type*} (e : α ≃ Fin c) (a : α) : a ∈ listAll e := by
-  simp only [listAll, List.mem_map, List.mem_finRange, true_and]
-  exact ⟨e a, e.symm_apply_apply a⟩
-
 /-- The largest bound found so far for a time-point and a q-label, or `⊥`. -/
 private abbrev Table (n k : ℕ) := Fin n × (Fin k → QLit) → WithBot ℤ
 
 /-- A label as a q-label. -/
-private abbrev toQ (l : Fin k → Option Bool) : Fin k → QLit := fun p => .ofOption (l p)
-
-/-- What `f` gives for a bound in the table, or nothing if there is none. -/
-private def ofBound {α : Type*} (t : WithBot ℤ) (f : ℤ → List α) : List α :=
-  match t with
-  | ⊥ => []
-  | (d : ℤ) => f d
-
-/-- What `f` gives for the bound of a constraint, or nothing if there is none. -/
-private def ofCon {α : Type*} (t : WithTop ℤ) (f : ℤ → List α) : List α :=
-  match t with
-  | ⊤ => []
-  | (w : ℤ) => f w
+abbrev toQ (l : Fin k → Option Bool) : Fin k → QLit := fun p => .ofOption (l p)
 
 /-- What the rule `LP` gives for the bound `d` of `y` under the label `m`. -/
 private def viaLP (N : CSTN (Fin n) (Fin k) ℤ) (h : ℤ) (y : Fin n) (m : Fin k → Option Bool)
@@ -171,124 +152,18 @@ private def conclusions (N : CSTN (Fin n) (Fin k) ℤ) (h : ℤ) (T : Table n k)
     ((listAll (labelEquiv k)).flatMap fun m => ofBound (T (y, toQ m)) (viaLP N h y m)) ++
     (listAll (qlabelEquiv k)).flatMap fun b => ofBound (T (y, b)) (viaR N T y b)
 
-/-- Raise the entries of the stored table to the given bounds. -/
-private def raise {α : Type*} (e : α ≃ Fin c) (v : Vector (WithBot ℤ) c) (l : List (α × ℤ)) :
-    Vector (WithBot ℤ) c :=
-  l.foldl (fun v q => v.set (e q.1) (max (fetch e v q.1) q.2)) v
-
-section Raise
-
-variable {α : Type*} {e : α ≃ Fin c}
-
-private theorem le_raise (l : List (α × ℤ)) (v : Vector (WithBot ℤ) c) :
-    fetch e v ≤ fetch e (raise e v l) := by
-  classical
-  induction l generalizing v with
-  | nil => exact le_rfl
-  | cons q l ih =>
-    refine le_trans (fun a => ?_) (ih _)
-    rw [fetch_set, Function.update_apply]
-    split_ifs with h
-    exacts [h ▸ le_max_left _ _, le_rfl]
-
-private theorem le_raise_of_mem {l : List (α × ℤ)} {q : α × ℤ} (hq : q ∈ l)
-    (v : Vector (WithBot ℤ) c) : (q.2 : WithBot ℤ) ≤ fetch e (raise e v l) q.1 := by
-  classical
-  induction l generalizing v with
-  | nil => simp at hq
-  | cons r l ih =>
-    rcases List.mem_cons.mp hq with rfl | hq
-    · refine le_trans ?_ (le_raise l _ q.1)
-      rw [fetch_set, Function.update_self]
-      exact le_max_right _ _
-    · exact ih hq _
-
-/-- An entry is an old one, or one of the given bounds. -/
-private theorem raise_induction {R : α → ℤ → Prop} {l : List (α × ℤ)}
-    {v : Vector (WithBot ℤ) c} (hv : ∀ a d, fetch e v a = (d : ℤ) → R a d)
-    (hl : ∀ q ∈ l, R q.1 q.2) {a : α} {d : ℤ} (h : fetch e (raise e v l) a = d) : R a d := by
-  classical
-  induction l generalizing v with
-  | nil => exact hv a d h
-  | cons q l ih =>
-    refine ih (fun b d hb => ?_) (fun r hr => hl r (List.mem_cons_of_mem _ hr)) h
-    rw [fetch_set, Function.update_apply] at hb
-    split_ifs at hb with hbq
-    · subst hbq
-      rcases max_choice (fetch e v q.1) (q.2 : WithBot ℤ) with hm | hm <;> rw [hm] at hb
-      · exact hv _ _ hb
-      · exact WithBot.coe_injective hb ▸ hl q List.mem_cons_self
-    · exact hv b d hb
-
-end Raise
-
-/-- Some bound cannot hold: a positive one for the time-point at `0`, under a label without
-`unknown`, or one above the horizon. -/
-private def Fails (N : CSTN (Fin n) (Fin k) ℤ) (h : ℤ) (T : Table n k) : Prop :=
-  (∃ l ∈ listAll (labelEquiv k), 0 < T (N.zero, toQ l)) ∨ ∃ i ∈ listAll (cellEquiv n k), h < T i
-
-private instance (N : CSTN (Fin n) (Fin k) ℤ) (h : ℤ) (T : Table n k) : Decidable (N.Fails h T) :=
-  inferInstanceAs (Decidable (_ ∨ _))
-
-/-- How far a bound can still rise. -/
-private def room (h : ℤ) : WithBot ℤ → ℕ∞
-  | ⊥ => ⊤
-  | (d : ℤ) => (h - d).toNat
-
-private theorem room_lt {h : ℤ} {a b : WithBot ℤ} (hab : a < b) (hb : b ≤ h) :
-    room h b < room h a := by
-  induction b with
-  | bot => simp at hab
-  | coe b =>
-    induction a with
-    | bot => exact ENat.natCast_lt_top _
-    | coe a =>
-      have h₁ : a < b := by exact_mod_cast hab
-      have h₂ : b ≤ h := by exact_mod_cast hb
-      simp only [room, Nat.cast_lt]
-      omega
-
-/-- One round: use every rule on every bound. -/
-private def round (N : CSTN (Fin n) (Fin k) ℤ) (h : ℤ) (v : Vector (WithBot ℤ) (n * 4 ^ k)) :
-    Vector (WithBot ℤ) (n * 4 ^ k) :=
-  raise (cellEquiv n k) v (N.conclusions h (fetch (cellEquiv n k) v))
-
-/-- How far the entries of the table can still rise. It decreases in every round. -/
-private def potential (h : ℤ) (v : Vector (WithBot ℤ) (n * 4 ^ k)) :
-    Fin n × (Fin k → QLit) → ℕ∞ :=
-  fun i => room h (fetch (cellEquiv n k) v i)
-
-private theorem potential_round_lt {N : CSTN (Fin n) (Fin k) ℤ} {h : ℤ}
-    {v : Vector (WithBot ℤ) (n * 4 ^ k)}
-    (hf : ¬ N.Fails h (fetch (cellEquiv n k) (N.round h v))) (hv : N.round h v ≠ v) :
-    potential h (N.round h v) < potential h v := by
-  have hle : fetch (cellEquiv n k) v ≤ fetch (cellEquiv n k) (N.round h v) := le_raise _ _
-  have hh : ∀ i, fetch (cellEquiv n k) (N.round h v) i ≤ h := fun i =>
-    not_lt.mp fun hi => hf (.inr ⟨i, mem_listAll _ i, hi⟩)
-  refine lt_of_le_not_ge (fun i => ?_) fun hc => hv (Vector.ext fun i hi => ?_)
-  · rcases (hle i).eq_or_lt with h' | h'
-    exacts [(congrArg (room h) h').ge, (room_lt h' (hh i)).le]
-  · have := (hle ((cellEquiv n k).symm ⟨i, hi⟩)).eq_or_lt.resolve_right fun h' =>
-      absurd (room_lt h' (hh _)) (not_lt.mpr (hc _))
-    simpa [fetch] using this.symm
-
-/-- Rounds, until a bound fails or nothing changes. -/
-private def saturate (N : CSTN (Fin n) (Fin k) ℤ) (h : ℤ) (v : Vector (WithBot ℤ) (n * 4 ^ k)) :
-    Bool :=
-  let v' := N.round h v
-  if _ : N.Fails h (fetch (cellEquiv n k) v') then false
-  else if _ : v' = v then true
-  else saturate N h v'
-termination_by wellFounded_lt.wrap (potential h v)
-decreasing_by exact potential_round_lt ‹_› ‹_›
+/-- The entries of the table that must not be positive: those for the time-point at `0` under a
+label without `unknown`. -/
+private def goals (N : CSTN (Fin n) (Fin k) ℤ) : List (Fin n × (Fin k → QLit)) :=
+  (listAll (labelEquiv k)).map fun l => (N.zero, toQ l)
 
 /-- Decides whether a network with whole numbers as bounds has a viable dynamic strategy that ends
 within the horizon `h` (`check_iff`). -/
 def check (N : CSTN (Fin n) (Fin k) ℤ) (h : ℤ) : Bool :=
-  N.saturate h (store (cellEquiv n k) fun _ => ⊥)
+  saturate (cellEquiv n k) (N.conclusions h) N.goals h
 
 /-- The longest delay that a constraint requires, or `0`. -/
-private def maxDelay (N : CSTN (Fin n) (Fin k) ℤ) : ℕ :=
+def maxDelay (N : CSTN (Fin n) (Fin k) ℤ) : ℕ :=
   Finset.univ.sup fun x => Finset.univ.sup fun y => Finset.univ.sup fun l =>
     match N.con x y l with
     | ⊤ => 0
@@ -306,14 +181,6 @@ variable {N : CSTN (Fin n) (Fin k) ℤ} {h : ℤ}
 /-- All entries of the table are derived bounds. -/
 private def Sound (N : CSTN (Fin n) (Fin k) ℤ) (h : ℤ) (T : Table n k) : Prop :=
   ∀ i d, T i = (d : ℤ) → N.Bound h i.1 i.2 d
-
-private theorem mem_ofBound {α : Type*} {q : α} {t : WithBot ℤ} {f : ℤ → List α} :
-    q ∈ ofBound t f ↔ ∃ d : ℤ, t = d ∧ q ∈ f d := by
-  cases t <;> simp [ofBound]
-
-private theorem mem_ofCon {α : Type*} {q : α} {t : WithTop ℤ} {f : ℤ → List α} :
-    q ∈ ofCon t f ↔ ∃ w : ℤ, t = w ∧ q ∈ f w := by
-  cases t <;> simp [ofCon]
 
 private theorem mem_viaLP {y : Fin n} {m : Fin k → Option Bool} {d : ℤ}
     {q : (Fin n × (Fin k → QLit)) × ℤ} :
@@ -379,34 +246,11 @@ private theorem Bound.le_table {T : Table n k}
       (mem_conclusions.mpr (.inr ⟨y, .inr ⟨b, e', he,
         mem_viaR.mpr ⟨p, hb, .inr ⟨a, ha, d', hd, h0.trans_le hle, rfl⟩⟩⟩⟩)))
 
-private theorem saturate_iff {v : Vector (WithBot ℤ) (n * 4 ^ k)}
-    (hv : N.Sound h (fetch (cellEquiv n k) v)) :
-    N.saturate h v = true ↔ ¬ N.HasContradiction h := by
-  have hs : N.Sound h (fetch (cellEquiv n k) (N.round h v)) := fun i d hd =>
-    raise_induction (R := fun (i : Fin n × (Fin k → QLit)) d => N.Bound h i.1 i.2 d) hv
-      hv.conclusions hd
-  rw [saturate]
-  dsimp only
-  split_ifs with hf he
-  · refine iff_of_false (by simp) (not_not.mpr ?_)
-    rcases hf with ⟨l, -, hl⟩ | ⟨i, -, hi⟩
-    · obtain ⟨d, hd, h0⟩ := WithBot.lt_iff_exists_coe.mp hl
-      exact ⟨l, d, by exact_mod_cast h0, hs _ _ hd⟩
-    · obtain ⟨d, hd, h0⟩ := WithBot.lt_iff_exists_coe.mp hi
-      by_contra hc
-      exact absurd ((hs _ _ hd).le_horizon hc) (not_le.mpr (by exact_mod_cast h0))
-  · refine iff_of_true rfl ?_
-    rintro ⟨l, d, h0, hb⟩
-    rw [he] at hf
-    refine hf (.inl ⟨l, mem_listAll _ l, lt_of_lt_of_le (by exact_mod_cast h0) (hb.le_table ?_)⟩)
-    exact fun q hq => he ▸ le_raise_of_mem (e := cellEquiv n k) hq v
-  · exact saturate_iff hs
-termination_by wellFounded_lt.wrap (potential h v)
-decreasing_by exact potential_round_lt hf he
-
 /-- The program answers `true` exactly when the rules give no contradiction. -/
 theorem check_iff_not_hasContradiction : N.check h = true ↔ ¬ N.HasContradiction h :=
-  saturate_iff fun i d hd => by simp at hd
+  saturate_iff (R := fun i d => N.Bound h i.1 i.2 d) (fun _ hT => Sound.conclusions fun i => hT i)
+    (fun _ hT _ _ hb => hb.le_table hT)
+    (by simp [HasContradiction, goals, mem_listAll]) fun hc _ _ hb => hb.le_horizon hc
 
 /-- **The program is correct for a horizon**: it answers `true` exactly when there is a viable
 dynamic strategy that ends by then. -/
@@ -425,7 +269,8 @@ private theorem neg_maxDelay_le {x y : Fin n} {l : Fin k → Option Bool} {w : �
     rw [hw]
   omega
 
-private theorem maxDelay_le_con (x y : Fin n) (l : Fin k → Option Bool) :
+/-- No constraint has a bound below `-maxDelay`. -/
+theorem maxDelay_le_con (x y : Fin n) (l : Fin k → Option Bool) :
     ((-N.maxDelay : ℤ) : WithTop ℤ) ≤ N.con x y l := by
   cases hw : N.con x y l with
   | top => exact le_top
@@ -556,27 +401,9 @@ theorem exists_eq_scale {V P K : Type*} [Finite V] [Finite P] [Field K] [CharZer
 
 /-! ### Examples -/
 
-/-- `saturate` for at most a given number of rounds. The kernel can evaluate it. -/
-private def saturateFor (N : CSTN (Fin n) (Fin k) ℤ) (h : ℤ) :
-    ℕ → Vector (WithBot ℤ) (n * 4 ^ k) → Option Bool
-  | 0, _ => none
-  | r + 1, v =>
-    let v' := N.round h v
-    if N.Fails h (fetch (cellEquiv n k) v') then some false
-    else if v' = v then some true else saturateFor N h r v'
-
-private theorem check_eq {b : Bool} (r : ℕ)
-    (hb : N.saturateFor h r (store (cellEquiv n k) fun _ => ⊥) = some b) : N.check h = b := by
-  rw [check]
-  generalize store (cellEquiv n k) (fun _ => (⊥ : WithBot ℤ)) = v at hb ⊢
-  induction r generalizing v with
-  | zero => simp [saturateFor] at hb
-  | succ r ih =>
-    rw [saturate]
-    simp only [saturateFor] at hb
-    dsimp only
-    split_ifs at hb ⊢
-    exacts [Option.some_injective _ hb, Option.some_injective _ hb, ih _ hb]
+private theorem check_eq {b : Bool} (r : ℕ) (hb : saturateFor (cellEquiv n k) (N.conclusions h)
+    N.goals h r (store (cellEquiv n k) fun _ => ⊥) = some b) : N.check h = b :=
+  saturate_eq r hb
 
 /-- `0` observes. `1` comes at `a` or later if the result is `true`, and at `b` or earlier
 otherwise. -/

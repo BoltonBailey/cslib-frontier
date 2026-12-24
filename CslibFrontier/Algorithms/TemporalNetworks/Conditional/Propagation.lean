@@ -66,6 +66,7 @@ definitions are listed in `Conditional.Basic`. Also:
 * `CSTN.QLit`, `CSTN.QLit.star`: the entries of a q-label, and how two are combined.
 * `CSTN.Bound`: the lower bounds that the rules derive.
 * `CSTN.HasContradiction`: a positive bound is derived for the time-point at `0`.
+* `CSTN.Respects`: a strategy meets a bound with a q-label.
 
 ## Main results
 
@@ -147,14 +148,16 @@ section Soundness
 
 variable [AddCommGroup G] [LinearOrder G] {h : G} {σ : Strategy V P G}
 
-/-- `x` comes at `d` or later, unless something observed before contradicts `a`. -/
-private def Respects (N : CSTN V P G) (σ : Strategy V P G) (x : V) (a : P → QLit)
+/-- In every scenario `x` comes at `d` or later, unless something observed before contradicts
+`a`. -/
+@[expose] def Respects (N : CSTN V P G) (σ : Strategy V P G) (x : V) (a : P → QLit)
     (d : G) : Prop :=
   ∀ s, d ≤ σ.time s x ∨ ∃ p, a p ≠ .none ∧ a p ≠ .is (s p) ∧
     N.Before σ (σ.time s x) (N.pos σ s x) s p
 
 omit [AddCommGroup G] in
-private theorem Respects.le {x : V} {l : P → Option Bool} {d : G}
+/-- A valid bound under an ordinary label holds in all scenarios that agree with the label. -/
+theorem Respects.le {x : V} {l : P → Option Bool} {d : G}
     (h : N.Respects σ x (fun p => .ofOption (l p)) d) {s : P → Bool} (hs : Sat s l) :
     d ≤ σ.time s x := by
   refine (h s).resolve_right ?_
@@ -188,57 +191,94 @@ private theorem IsDynamic.respects (hN : Function.Injective N.obs) (hσ : N.IsDy
 
 variable [IsOrderedAddMonoid G] [DecidableEq P]
 
+omit [AddCommGroup G] [IsOrderedAddMonoid G] [DecidableEq P] in
+/-- A bound also holds under a label that is contradicted whenever the old one is. -/
+theorem Respects.mono {x : V} {a b : P → QLit} {d e : G} (hr : N.Respects σ x a d) (he : e ≤ d)
+    (hab : ∀ p c, a p ≠ .none → a p ≠ .is c → b p ≠ .none ∧ b p ≠ .is c) : N.Respects σ x b e :=
+  fun s => (hr s).imp he.trans fun ⟨p, h₁, h₂, h₃⟩ =>
+    ⟨p, (hab p _ h₁ h₂).1, (hab p _ h₁ h₂).2, h₃⟩
+
+omit [DecidableEq P] in
+/-- The rule `LP` for the horizon keeps bounds valid. -/
+theorem Respects.horizon (hv : N.IsViable h σ) {x : V} {l : P → Option Bool} {d : G}
+    (hr : N.Respects σ x (fun p => .ofOption (l p)) d) :
+    N.Respects σ N.zero (fun p => .ofOption (l p)) (d - h) := fun s => .inl <| by
+  have hs : Sat (fun p => (l p).getD false) l := fun p b hl => by simp [hl]
+  rw [hv.zero]
+  exact sub_nonpos.mpr ((hr.le hs).trans (hv.le _ x))
+
+omit [DecidableEq P] in
+/-- The rule `LP` keeps bounds valid. -/
+theorem Respects.lp (hN : Function.Injective N.obs) (hv : N.IsViable h σ) (hσ : N.IsDynamic σ)
+    {x y : V} {l m k : P → Option Bool} {w d : G} (hc : N.con x y l ≤ (w : G))
+    (hr : N.Respects σ y (fun p => .ofOption (m p)) d) (hk : ∀ p, k p = (l p).or (m p))
+    (hlm : ∀ p b c, l p = some b → m p = some c → b = c) :
+    N.Respects σ x (fun p => .ofOption (k p)) (d - w) := by
+  refine hσ.respects hN fun s hs => ?_
+  have h₁ : Sat s l := fun p b hl => hs p b (by simp [hk, hl])
+  have h₂ : Sat s m := fun p b hm => by
+    cases hl : l p with
+    | none => exact hs p b (by simp [hk, hl, hm])
+    | some c => rw [← hlm p c b hl hm]; exact h₁ p c hl
+  have h₃ : σ.time s y ≤ σ.time s x + w := by
+    exact_mod_cast (hv.meets s x y l h₁).trans (add_le_add_right hc _)
+  exact sub_le_iff_le_add.mpr ((hr.le h₂).trans h₃)
+
+omit [AddCommGroup G] [IsOrderedAddMonoid G] in
+/-- The rule `qR0` keeps bounds valid. -/
+theorem Respects.r0 (hN : Function.Injective N.obs) {p : P} {a : P → QLit} {d : G}
+    (hr : N.Respects σ (N.obs p) a d) :
+    N.Respects σ (N.obs p) (Function.update a p .none) d := by
+  refine fun s => (hr s).imp id ?_
+  rintro ⟨q, h₁, h₂, h₃⟩
+  have hq : q ≠ p := by
+    rintro rfl
+    have := h₃.2
+    rw [pos_obs hN] at this
+    exact lt_irrefl _ this
+  exact ⟨q, by simpa [hq] using h₁, by simpa [hq] using h₂, h₃⟩
+
+/-- A combination of two entries is contradicted if one of them is. -/
+private theorem QLit.star_ne {u v : QLit} {c : Bool}
+    (h : u ≠ .none ∧ u ≠ .is c ∨ v ≠ .none ∧ v ≠ .is c) : u.star v ≠ .none ∧ u.star v ≠ .is c := by
+  revert h
+  rcases u with _ | b | _ <;> rcases v with _ | b' | _ <;> simp only [QLit.star] <;>
+    try split_ifs
+  all_goals simp_all
+
+omit [AddCommGroup G] [IsOrderedAddMonoid G] in
+/-- The rule `qR3*` keeps bounds valid. -/
+theorem Respects.r3 (hN : Function.Injective N.obs) {p : P} {y : V} {a b : P → QLit} {d e : G}
+    (h₁ : N.Respects σ (N.obs p) a d) (h₂ : N.Respects σ y b e) :
+    N.Respects σ y (fun q => (a q).star (Function.update b p .none q)) (min d e) := by
+  intro s
+  by_cases hy : min d e ≤ σ.time s y
+  · exact .inl hy
+  refine .inr ?_
+  obtain ⟨q, h₁', h₂', h₃⟩ := (h₂ s).resolve_left fun h => hy ((min_le_right _ _).trans h)
+  by_cases hq : q = p
+  · subst hq
+    obtain ⟨r, g₁, g₂, g₃⟩ := (h₁ s).resolve_left fun h =>
+      hy ((min_le_left _ _).trans (h.trans h₃.1))
+    have := QLit.star_ne (v := Function.update b q .none r) (.inl ⟨g₁, g₂⟩)
+    refine ⟨r, this.1, this.2, g₃.1.trans h₃.1, ?_⟩
+    have := g₃.2
+    rw [pos_obs hN] at this
+    exact this.trans h₃.2
+  · have := QLit.star_ne (u := a q) (v := Function.update b p .none q) (c := s q)
+      (.inr (by simpa [hq] using ⟨h₁', h₂'⟩))
+    exact ⟨q, this.1, this.2, h₃⟩
+
 /-- Every derived bound holds. -/
 private theorem Bound.respects (hN : Function.Injective N.obs) (hv : N.IsViable h σ)
     (hσ : N.IsDynamic σ) {x : V} {a : P → QLit} {d : G} (hb : N.Bound h x a d) :
     N.Respects σ x a d := by
   induction hb with
   | init x => exact fun s => .inl (hv.nonneg s x)
-  | @horizon x l d _ ih =>
-    refine hσ.respects hN fun s hs => ?_
-    rw [hv.zero]
-    exact sub_nonpos.mpr ((ih.le hs).trans (hv.le s x))
-  | @lp x y l m k w d hc _ hk hlm ih =>
-    refine hσ.respects hN fun s hs => ?_
-    have h₁ : Sat s l := fun p b hl => hs p b (by simp [hk, hl])
-    have h₂ : Sat s m := fun p b hm => by
-      cases hl : l p with
-      | none => exact hs p b (by simp [hk, hl, hm])
-      | some c => rw [← hlm p c b hl hm]; exact h₁ p c hl
-    have h₃ := hv.meets s x y l h₁
-    rw [hc] at h₃
-    have h₃ : σ.time s y ≤ σ.time s x + w := by exact_mod_cast h₃
-    exact sub_le_iff_le_add.mpr ((ih.le h₂).trans h₃)
-  | @r0 p a d _ _ ih =>
-    refine fun s => (ih s).imp id ?_
-    rintro ⟨q, h₁, h₂, h₃⟩
-    have hq : q ≠ p := by
-      rintro rfl
-      have := h₃.2
-      rw [pos_obs hN] at this
-      exact lt_irrefl _ this
-    exact ⟨q, by simpa [hq] using h₁, by simpa [hq] using h₂, h₃⟩
-  | @r3 p y a b d e _ _ _ _ _ ih₁ ih₂ =>
-    have star : ∀ (u v : QLit) (c : Bool), u ≠ .none ∧ u ≠ .is c ∨ v ≠ .none ∧ v ≠ .is c →
-        u.star v ≠ .none ∧ u.star v ≠ .is c := by
-      rintro (_ | b | _) (_ | b' | _) c <;> simp only [QLit.star] <;> try split_ifs
-      all_goals simp_all
-    intro s
-    by_cases hy : min d e ≤ σ.time s y
-    · exact .inl hy
-    refine .inr ?_
-    obtain ⟨q, h₁, h₂, h₃⟩ := (ih₂ s).resolve_left fun h => hy ((min_le_right _ _).trans h)
-    by_cases hq : q = p
-    · subst hq
-      obtain ⟨r, g₁, g₂, g₃⟩ := (ih₁ s).resolve_left fun h =>
-        hy ((min_le_left _ _).trans (h.trans h₃.1))
-      refine ⟨r, (star _ _ _ (.inl ⟨g₁, g₂⟩)).1, (star _ _ _ (.inl ⟨g₁, g₂⟩)).2,
-        g₃.1.trans h₃.1, ?_⟩
-      have := g₃.2
-      rw [pos_obs hN] at this
-      exact this.trans h₃.2
-    · have := star (a q) (Function.update b p .none q) (s q) (.inr (by simpa [hq] using ⟨h₁, h₂⟩))
-      exact ⟨q, this.1, this.2, h₃⟩
+  | horizon _ ih => exact ih.horizon hv
+  | lp hc _ hk hlm ih => exact ih.lp hN hv hσ hc.le hk hlm
+  | r0 _ _ ih => exact ih.r0 hN
+  | r3 _ _ _ _ _ ih₁ ih₂ => exact ih₁.r3 hN ih₂
 
 /-- **The rules are sound.** If a viable dynamic strategy exists, they give no contradiction. -/
 theorem IsDynamicallyConsistent.not_hasContradiction (hN : Function.Injective N.obs)
