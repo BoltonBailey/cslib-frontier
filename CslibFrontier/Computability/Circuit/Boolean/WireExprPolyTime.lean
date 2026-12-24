@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.In
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.StackRun
+import CslibFrontier.Foundations.Data.List.PrefixDrop
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -351,57 +352,38 @@ theorem wEvalRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
 
 /-! ### Correctness -/
 
-private theorem sub_head {α : Type} {toks rest : List α} {t : α} {pos : ℕ}
-    (hsub : ∀ k < (t :: rest).length, toks[pos + k]? = (t :: rest)[k]?) :
-    toks[pos]? = some t := by
-  simpa using hsub 0 (by simp)
-
-private theorem sub_left {α : Type} {toks l₁ l₂ : List α} {t : α} {pos : ℕ}
-    (hsub : ∀ k < (t :: (l₁ ++ l₂)).length, toks[pos + k]? = (t :: (l₁ ++ l₂))[k]?) :
-    ∀ k < l₁.length, toks[(pos + 1) + k]? = l₁[k]? := by
-  intro k hk
-  have h1 := hsub (k + 1) (by simp; omega)
-  rw [show pos + (k + 1) = (pos + 1) + k by omega] at h1
-  rw [h1, List.getElem?_cons_succ, List.getElem?_append_left hk]
-
-private theorem sub_right {α : Type} {toks l₁ l₂ : List α} {t : α} {pos : ℕ}
-    (hsub : ∀ k < (t :: (l₁ ++ l₂)).length, toks[pos + k]? = (t :: (l₁ ++ l₂))[k]?) :
-    ∀ k < l₂.length, toks[(pos + 1 + l₁.length) + k]? = l₂[k]? := by
-  intro k hk
-  have h1 := hsub (1 + l₁.length + k) (by simp; omega)
-  rw [show pos + (1 + l₁.length + k) = (pos + 1 + l₁.length) + k by omega] at h1
-  rw [h1, show 1 + l₁.length + k = (l₁.length + k) + 1 by omega, List.getElem?_cons_succ,
-    List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
-
+open Cslib.ForMathlib.List in
 private theorem wEvalStep_run (toks : List WireTok) (pos : ℕ) (f : WireExpr)
-    (hsub : ∀ k < (wireToFlat f).length, toks[pos + k]? = (wireToFlat f)[k]?)
-    (j : ℕ) (cs : List WEvalCmd) (vs : List ℕ) :
+    (hsub : wireToFlat f <+: toks.drop pos) (j : ℕ) (cs : List WEvalCmd) (vs : List ℕ) :
     ∃ steps ≤ 3 * (wireToFlat f).length,
       (wEvalStep toks)^[steps] (.eval pos j :: cs, vs) = (cs, f.eval j :: vs) := by
-  induction f generalizing pos j cs vs with have h0 := sub_head hsub
+  induction f generalizing pos j cs vs with
   | affine _ _ | table _ =>
+    have h0 := (prefix_drop_cons_append (l₁ := []) (l₂ := []) hsub).1
     refine ⟨1, by simp [wireToFlat], ?_⟩
     simp [wEvalStep, wEvalTok, h0, WireExpr.eval]
   | digits R hi lo ihHi ihLo =>
-    obtain ⟨s1, hs1, hr1⟩ := ihHi (pos + 1) (sub_left hsub) (j / R)
+    obtain ⟨h0, hhi, hlo⟩ := prefix_drop_cons_append hsub
+    obtain ⟨s1, hs1, hr1⟩ := ihHi (pos + 1) hhi (j / R)
       (.eval (pos + 1 + (wireToFlat hi).length) (j % R) :: .add :: cs) vs
-    obtain ⟨s2, hs2, hr2⟩ := ihLo (pos + 1 + (wireToFlat hi).length) (sub_right hsub) (j % R)
+    obtain ⟨s2, hs2, hr2⟩ := ihLo (pos + 1 + (wireToFlat hi).length) hlo (j % R)
       (.add :: cs) (hi.eval (j / R) :: vs)
     refine ⟨1 + (s2 + (s1 + 1)), by simp [wireToFlat]; omega, ?_⟩
     simp [Function.iterate_add_apply, wEvalStep, wEvalTok, h0, hr1, hr2, WireExpr.eval]
   | cond R c lo hi ihLo ihHi =>
+    obtain ⟨h0, hlo, hhi⟩ := prefix_drop_cons_append hsub
     by_cases hc : j % R < c
-    · obtain ⟨s1, hs1, hr1⟩ := ihLo (pos + 1) (sub_left hsub) j cs vs
+    · obtain ⟨s1, hs1, hr1⟩ := ihLo (pos + 1) hlo j cs vs
       refine ⟨s1 + 1, by simp [wireToFlat]; omega, ?_⟩
       simp [wEvalStep, wEvalTok, h0, hc, hr1, WireExpr.eval]
-    · obtain ⟨s2, hs2, hr2⟩ := ihHi (pos + 1 + (wireToFlat lo).length) (sub_right hsub) (j - c)
-        cs vs
+    · obtain ⟨s2, hs2, hr2⟩ := ihHi (pos + 1 + (wireToFlat lo).length) hhi (j - c) cs vs
       refine ⟨s2 + 1, by simp [wireToFlat]; omega, ?_⟩
       simp [wEvalStep, wEvalTok, h0, hc, hr2, WireExpr.eval]
   | comp f g ihF ihG =>
-    obtain ⟨s1, hs1, hr1⟩ := ihG (pos + 1 + (wireToFlat f).length) (sub_right hsub) j
+    obtain ⟨h0, hf, hg⟩ := prefix_drop_cons_append hsub
+    obtain ⟨s1, hs1, hr1⟩ := ihG (pos + 1 + (wireToFlat f).length) hg j
       (.apply (pos + 1) :: cs) vs
-    obtain ⟨s2, hs2, hr2⟩ := ihF (pos + 1) (sub_left hsub) (g.eval j) cs vs
+    obtain ⟨s2, hs2, hr2⟩ := ihF (pos + 1) hf (g.eval j) cs vs
     refine ⟨s2 + (1 + (s1 + 1)), by simp [wireToFlat]; omega, ?_⟩
     simp [Function.iterate_add_apply, wEvalStep, wEvalTok, h0, hr1, hr2, WireExpr.eval]
 
@@ -413,7 +395,10 @@ theorem wEvalRun_eq (toks : List WireTok) (pos : ℕ) (f : WireExpr)
   have hlast := hsub _ (Nat.sub_one_lt (wireToFlat_pos f).ne')
   rw [List.getElem?_eq_getElem (Nat.sub_one_lt (wireToFlat_pos f).ne')] at hlast
   have hlt := (List.getElem?_eq_some_iff.mp hlast).1
-  exact headD_iterate_of_run (wEvalStep toks) (wEvalStep_run toks pos f hsub j [] [])
+  have hpre : wireToFlat f <+: toks.drop pos := by
+    refine List.prefix_iff_getElem?.2 fun k hk => ?_
+    rw [List.getElem?_drop, hsub k hk, List.getElem?_eq_getElem hk]
+  exact headD_iterate_of_run (wEvalStep toks) (wEvalStep_run toks pos f hpre j [] [])
     (by omega) rfl
 
 /-- `WireExpr.eval` is polynomial-time under `eWireExpr` and a binary input. -/
