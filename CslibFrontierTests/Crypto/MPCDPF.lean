@@ -8,12 +8,11 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.MPC.DCF.Concrete
-import CslibFrontier.Crypto.Protocols.MPC.DPF
 import CslibFrontier.Crypto.Protocols.MPC.DPF.Concrete
-import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Data.ZMod.Basic
-import Mathlib.Tactic.NormNum
+meta import CslibFrontier.Crypto.Protocols.MPC.DCF
+meta import CslibFrontier.Crypto.Protocols.MPC.DPF.Tree
+meta import Mathlib.Data.ZMod.Basic
 
 /-!
 # Tests for Distributed Point Functions (DPF), Distributed Comparison Functions (DCF), and DIF
@@ -26,9 +25,12 @@ Concrete evaluations and negative boundary witnesses for:
    singleton `a = b`, depth `d = 0`, and exact wire lengths `35` / `70`).
 4. Concrete DPF/PIR exact boundaries, parameter regimes, and separations.
 5. Concrete DCF/DIF polynomial-time bounds, non-CI / finite-control separations, and `< 1` regimes.
+6. Executable `#guard` regression checks at depths `32` and `64` and `@[csimp]` agreement checks
+   for `dpfEvalPrefix`, `dpfGenTail`, `dcfGenCWs`, `dcfEval`, and `decodeDCFKey`.
 -/
 
 set_option linter.privateModule false
+set_option linter.hashCommand false
 
 namespace CslibFrontierTests.Crypto.MPCDPF
 
@@ -421,5 +423,84 @@ example {G : List Bool → List Bool} (hG : ComputableInPolyTime G encBits encBi
       simpa [pow_zero, one_mul] using hN (max N 1) (le_max_left N 1)
 
 end DCFConcreteSecurity
+
+/-! ### 5. High-depth (`32`-bit and `64`-bit) executable `#guard` and `@[csimp]` checks -/
+
+private def checkHighDepthDPF (n : ℕ) (hn : 0 < n) : Bool :=
+  let α : Fin n → Bool := fun i => i.val % 2 == 1
+  let xOffLast : Fin n → Bool := fun i => if i.val + 1 == n then !(α i) else α i
+  let (k₀, k₁) := treeDPFGenOfSeeds toyPRG convZMod7 seed0 seed1 α (5 : ZMod 7)
+  let onPath :=
+    dpfLeafShare convZMod7 false (dpfEvalState toyPRG ⟨k₀.initSeed, false⟩ k₀.cws α) k₀.cwOut +
+    dpfLeafShare convZMod7 true (dpfEvalState toyPRG ⟨k₁.initSeed, true⟩ k₁.cws α) k₁.cwOut
+  let offPathLast :=
+    dpfLeafShare convZMod7 false
+      (dpfEvalState toyPRG ⟨k₀.initSeed, false⟩ k₀.cws xOffLast) k₀.cwOut +
+    dpfLeafShare convZMod7 true
+      (dpfEvalState toyPRG ⟨k₁.initSeed, true⟩ k₁.cws xOffLast) k₁.cwOut
+  let (kb₀, kb₁) := treeDPFGenOfSeeds toyPRG id seed0 seed1 α seed1
+  let encLen := (encodeDPFTreeKey kb₀).length
+  let lastCW := k₀.cws ⟨n - 1, Nat.sub_lt hn Nat.zero_lt_one⟩
+  (onPath == (5 : ZMod 7)) && (offPathLast == (0 : ZMod 7)) &&
+    (kb₀.cws ⟨n - 1, Nat.sub_lt hn Nat.zero_lt_one⟩ ==
+      kb₁.cws ⟨n - 1, Nat.sub_lt hn Nat.zero_lt_one⟩) &&
+    (lastCW == k₁.cws ⟨n - 1, Nat.sub_lt hn Nat.zero_lt_one⟩) &&
+    (encLen == 4 + n * 6 + 4)
+
+#guard checkHighDepthDPF 32 (by decide)
+#guard checkHighDepthDPF 64 (by decide)
+
+private def checkHighDepthDCFAndDIF (d : ℕ) (hd : 1 < d) : Bool :=
+  let prg := toyDCFExp 8
+  let conv : BitString 8 → ZMod (2 ^ 8) := fun s => wordToZModPow2 8 (List.ofFn s)
+  let leaf : BitString 4 → ZMod (2 ^ 8) := fun s => wordToZModPow2 8 (List.ofFn s)
+  -- Last bit of `α` is `true` (`xLt` flips it to `false`); bit `d - 2` of `α` is `false`
+  -- (`xGt` flips it to `true`), forcing evaluation to reach the deepest tree levels.
+  let α : BitString d := fun i =>
+    if i.val + 1 == d then true else if i.val + 2 == d then false else i.val % 2 == 1
+  let xLt : BitString d := fun i => if i.val + 1 == d then false else α i
+  let xGt : BitString d := fun i => if i.val + 2 == d then true else α i
+  let β : ZMod (2 ^ 8) := 173
+  let (cws, cwOut) := dcfGenCWs prg 4 8 conv leaf β 0 d α ⟨seed0, false⟩ ⟨seed1, true⟩ 0
+  let k₀ : DCFKey 4 d (ZMod (2 ^ 8)) := ⟨seed0, false, cws, cwOut⟩
+  let k₁ : DCFKey 4 d (ZMod (2 ^ 8)) := ⟨seed1, true, cws, cwOut⟩
+  let k₀Dec := decodeDCFKey 4 d 8 (encodeDCFKey 8 k₀)
+  let k₁Dec := decodeDCFKey 4 d 8 (encodeDCFKey 8 k₁)
+  let sumLt := dcfEval prg conv leaf k₀Dec xLt + dcfEval prg conv leaf k₁Dec xLt
+  let sumEq := dcfEval prg conv leaf k₀Dec α + dcfEval prg conv leaf k₁Dec α
+  let sumGt := dcfEval prg conv leaf k₀Dec xGt + dcfEval prg conv leaf k₁Dec xGt
+  let (cwsHi, outHi) := dcfGenCWs prg 4 8 conv leaf β β d α ⟨seed1, false⟩ ⟨seed0, true⟩ 0
+  let dk₀ : DIFKey 4 d (ZMod (2 ^ 8)) := ⟨⟨seed1, false, cwsHi, outHi⟩, k₀Dec⟩
+  let dk₁ : DIFKey 4 d (ZMod (2 ^ 8)) := ⟨⟨seed0, true, cwsHi, outHi⟩, k₁Dec⟩
+  let difAtAlpha := difEval prg conv leaf dk₀ α + difEval prg conv leaf dk₁ α
+  let difAtLt := difEval prg conv leaf dk₀ xLt + difEval prg conv leaf dk₁ xLt
+  let difAtGt := difEval prg conv leaf dk₀ xGt + difEval prg conv leaf dk₁ xGt
+  have hlast : d - 1 < d := by omega
+  (k₀Dec == k₀) && (k₁Dec == k₁) &&
+    (k₀Dec.cws ⟨d - 1, hlast⟩ == k₀.cws ⟨d - 1, hlast⟩) &&
+    (sumLt == β) && (sumEq == 0) && (sumGt == 0) &&
+    (difAtAlpha == β) && (difAtLt == 0) && (difAtGt == 0)
+
+#guard checkHighDepthDCFAndDIF 32 (by decide)
+#guard checkHighDepthDCFAndDIF 64 (by decide)
+
+example :
+    dpfEvalPrefixImpl toyPRG ⟨seed0, false⟩ keysZMod7.1.cws targetAlpha 3 =
+      dpfEvalPrefix toyPRG ⟨seed0, false⟩ keysZMod7.1.cws targetAlpha 3 ∧
+    dpfGenTailImpl toyPRG convZMod7 ⟨seed0, false⟩ ⟨seed1, true⟩ targetAlpha (5 : ZMod 7) =
+      dpfGenTail toyPRG convZMod7 ⟨seed0, false⟩ ⟨seed1, true⟩ targetAlpha (5 : ZMod 7) :=
+  ⟨congrFun (congrFun (congrFun (congrFun (congrFun
+      (congrFun dpfEvalPrefix_eq_dpfEvalPrefixImpl.symm 4) toyPRG) 3) ⟨seed0, false⟩)
+      keysZMod7.1.cws) targetAlpha |> fun h => congrFun h 3,
+   by rw [← dpfGenTail_eq_dpfGenTailImpl]⟩
+
+example (conv : BitString 3 → ZMod (2 ^ 3)) (leaf : BitString 4 → ZMod (2 ^ 3))
+    (α x : BitString 3) (k : DCFKey 4 3 (ZMod (2 ^ 3))) (w : List Bool) :
+    dcfGenCWsImpl (toyDCFExp 3) 4 3 conv leaf 3 0 3 α ⟨seed0, false⟩ ⟨seed1, true⟩ 0 =
+      dcfGenCWs (toyDCFExp 3) 4 3 conv leaf 3 0 3 α ⟨seed0, false⟩ ⟨seed1, true⟩ 0 ∧
+    dcfEvalImpl (toyDCFExp 3) conv leaf k x = dcfEval (toyDCFExp 3) conv leaf k x ∧
+    decodeDCFKeyImpl 4 3 3 w = decodeDCFKey 4 3 3 w := by
+  rw [← dcfGenCWs_eq_dcfGenCWsImpl, ← dcfEval_eq_dcfEvalImpl, ← decodeDCFKey_eq_decodeDCFKeyImpl]
+  exact ⟨rfl, rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.MPCDPF

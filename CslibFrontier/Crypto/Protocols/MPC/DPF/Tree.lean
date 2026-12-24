@@ -259,6 +259,51 @@ correction word `cw`. -/
   | _ + 1, st, cws, x, k + 1 =>
     dpfEvalPrefix prg (dpfStep prg st (cws 0) (x 0)) (Fin.tail cws) (Fin.tail x) k
 
+private def dpfEvalPrefixLoop {κ n : ℕ}
+    (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
+    (cws : Fin n → DPFCW κ) (x : Fin n → Bool) :
+    ℕ → ℕ → DPFNode κ → DPFNode κ
+  | _, 0, st => st
+  | off, k + 1, st =>
+    if h : off < n then
+      let idx : Fin n := ⟨off, h⟩
+      dpfEvalPrefixLoop prg cws x (off + 1) k (dpfStep prg st (cws idx) (x idx))
+    else
+      st
+
+private theorem dpfEvalPrefixLoop_eq {κ n : ℕ}
+    (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
+    (cws : Fin n → DPFCW κ) (x : Fin n → Bool) :
+    ∀ (rem off : ℕ) (_ : off + rem = n) (k : ℕ) (st : DPFNode κ),
+      dpfEvalPrefixLoop prg cws x off k st =
+        dpfEvalPrefix prg st (fun j : Fin rem => cws ⟨off + j.val, by omega⟩)
+          (fun j : Fin rem => x ⟨off + j.val, by omega⟩) k
+  | 0, _, _, 0, _ => rfl
+  | 0, off, h, _ + 1, st => by
+    have hn : ¬ off < n := by omega
+    simp [dpfEvalPrefixLoop, dpfEvalPrefix, hn]
+  | _ + 1, _, _, 0, _ => rfl
+  | rem + 1, off, h, k + 1, st => by
+    have hlt : off < n := by omega
+    simp only [dpfEvalPrefixLoop, dite_eq_left hlt, dpfEvalPrefix, Fin.val_zero, Nat.add_zero]
+    rw [dpfEvalPrefixLoop_eq prg cws x rem (off + 1) (by omega) k]
+    refine congrArg₂ (fun f g => dpfEvalPrefix prg _ f g k)
+      (funext fun j => congrArg cws (Fin.ext (by dsimp [Fin.tail]; omega)))
+      (funext fun j => congrArg x (Fin.ext (by dsimp [Fin.tail]; omega)))
+
+/-- Tail-recursive direct-indexing compiler implementation of `dpfEvalPrefix`. -/
+def dpfEvalPrefixImpl {κ : ℕ}
+    (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
+    {n : ℕ} (st : DPFNode κ) (cws : Fin n → DPFCW κ) (x : Fin n → Bool) (k : ℕ) : DPFNode κ :=
+  dpfEvalPrefixLoop prg cws x 0 k st
+
+/-- Compiled code replaces `dpfEvalPrefix` with `dpfEvalPrefixImpl`, indexing `cws` and `x`
+directly without `Fin.tail` closure chains. -/
+@[csimp] theorem dpfEvalPrefix_eq_dpfEvalPrefixImpl :
+    @dpfEvalPrefix = @dpfEvalPrefixImpl := by
+  funext κ prg n st cws x k
+  simpa [dpfEvalPrefixImpl] using (dpfEvalPrefixLoop_eq prg cws x n 0 (Nat.zero_add n) k st).symm
+
 /-- Full `n`-level GGM-tree traversal to the leaf state for `x : Fin n → Bool`. -/
 @[expose] def dpfEvalState {κ n : ℕ}
     (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
@@ -320,6 +365,87 @@ two root/internal node states `(st₀, st₁)`. -/
     let st₁' := dpfStep prg st₁ cw (α 0)
     let (cws, cwOut) := dpfGenTail prg convert st₀' st₁' (Fin.tail α) β
     (Fin.cons cw cws, cwOut)
+
+private def dpfGenTailLoop {κ n : ℕ} {Out : Type} [AddCommGroup Out]
+    (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
+    (convert : BitString κ → Out) (α : Fin n → Bool) (β : Out) :
+    (rem off : ℕ) → off + rem = n → DPFNode κ → DPFNode κ →
+      Array (DPFCW κ) → Array (DPFCW κ) × Out
+  | 0, _, _, st₀, st₁, acc => (acc, dpfCWOut convert st₀ st₁ β)
+  | rem + 1, off, h, st₀, st₁, acc =>
+    let a := α ⟨off, by omega⟩
+    let cw := dpfGenCW prg st₀.seed st₁.seed a
+    dpfGenTailLoop prg convert α β rem (off + 1) (by omega)
+      (dpfStep prg st₀ cw a) (dpfStep prg st₁ cw a) (acc.push cw)
+
+private theorem dpfGenTailLoop_spec {κ n : ℕ} {Out : Type} [AddCommGroup Out]
+    (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
+    (convert : BitString κ → Out) (α : Fin n → Bool) (β : Out) :
+    ∀ (rem off : ℕ) (h : off + rem = n) (st₀ st₁ : DPFNode κ) (acc : Array (DPFCW κ)),
+      let res := dpfGenTailLoop prg convert α β rem off h st₀ st₁ acc
+      let spec := dpfGenTail prg convert st₀ st₁
+        (fun j : Fin rem => α ⟨off + j.val, by omega⟩) β
+      res.1.size = acc.size + rem ∧
+        res.2 = spec.2 ∧
+        (∀ k < acc.size, res.1[k]? = acc[k]?) ∧
+        (∀ j : Fin rem, res.1[acc.size + j.val]? = some (spec.1 j))
+  | 0, _, _, _, _, acc => ⟨Nat.add_zero _, rfl, fun _ _ => rfl, fun j => j.elim0⟩
+  | rem + 1, off, h, st₀, st₁, acc => by
+    dsimp only [dpfGenTailLoop]
+    set a := α ⟨off, by omega⟩
+    set cw := dpfGenCW prg st₀.seed st₁.seed a
+    have htail : (fun j : Fin rem => α ⟨off + 1 + j.val, by omega⟩) =
+        Fin.tail (fun j : Fin (rem + 1) => α ⟨off + j.val, by omega⟩) :=
+      funext fun j => congrArg α (Fin.ext (by dsimp [Fin.tail]; omega))
+    obtain ⟨hsz, hout, hpre, hsuf⟩ := dpfGenTailLoop_spec prg convert α β rem (off + 1) (by omega)
+      (dpfStep prg st₀ cw a) (dpfStep prg st₁ cw a) (acc.push cw)
+    refine ⟨by rw [hsz, Array.size_push]; omega, ?_, fun k hk => ?_, ?_⟩
+    · simpa only [dpfGenTail, Fin.val_zero, Nat.add_zero, htail] using hout
+    · have hkp : k < (acc.push cw).size := by rw [Array.size_push]; omega
+      rw [hpre k hkp]
+      simp [Array.getElem?_push, Nat.ne_of_lt hk]
+    · intro j
+      refine Fin.cases ?_ (fun j' => ?_) j
+      · dsimp only [Fin.val_zero, Nat.add_zero]
+        rw [hpre acc.size (by simp)]
+        simp [dpfGenTail, a, cw]
+      · have hidx : acc.size + j'.succ.val = (acc.push cw).size + j'.val := by
+          simp [Array.size_push]; omega
+        rw [hidx, hsuf j']
+        simp [dpfGenTail, htail, a, cw]
+
+/-- Materialized `Vector`-backed compiler implementation of `dpfGenTail`, building all `n`
+correction words in `O(n)` steps with `O(1)` lookup per level. -/
+def dpfGenTailImpl {κ : ℕ} {Out : Type} [AddCommGroup Out]
+    (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
+    (convert : BitString κ → Out) {n : ℕ} (st₀ st₁ : DPFNode κ)
+    (α : Fin n → Bool) (β : Out) : (Fin n → DPFCW κ) × Out :=
+  let res := dpfGenTailLoop prg convert α β n 0 (Nat.zero_add n) st₀ st₁
+    (Array.emptyWithCapacity n)
+  let vec : Vector (DPFCW κ) n :=
+    ⟨res.1, by
+      rw [(dpfGenTailLoop_spec prg convert α β n 0 (Nat.zero_add n)
+        st₀ st₁ (Array.emptyWithCapacity n)).1]
+      simp⟩
+  (vec.get, res.2)
+
+/-- Compiled code replaces `dpfGenTail` with `dpfGenTailImpl`, avoiding exponential `Fin.cons`
+closure traversal. -/
+@[csimp] theorem dpfGenTail_eq_dpfGenTailImpl : @dpfGenTail = @dpfGenTailImpl := by
+  funext κ Out _ prg convert n st₀ st₁ α β
+  set emp : Array (DPFCW κ) := Array.emptyWithCapacity n
+  obtain ⟨hsz, hout, _, hsuf⟩ :=
+    dpfGenTailLoop_spec prg convert α β n 0 (Nat.zero_add n) st₀ st₁ emp
+  have hα : (fun j : Fin n => α ⟨0 + j.val, by omega⟩) = α :=
+    funext fun j => congrArg α (Fin.ext (Nat.zero_add j.val))
+  rw [hα] at hout hsuf
+  refine Prod.ext (funext fun i => ?_) hout.symm
+  have hget := hsuf i
+  have hemp : emp.size = 0 := rfl
+  have hi : i.val < (dpfGenTailLoop prg convert α β n 0 (Nat.zero_add n) st₀ st₁ emp).1.size := by
+    rw [hsz, hemp, Nat.zero_add]; exact i.isLt
+  rw [hemp, Nat.zero_add, Array.getElem?_eq_getElem hi] at hget
+  exact (Option.some.inj hget).symm
 
 /-- Deterministic key-pair generation for BGI's GGM-tree DPF from explicit root seeds
 `(s₀, s₁)`. -/

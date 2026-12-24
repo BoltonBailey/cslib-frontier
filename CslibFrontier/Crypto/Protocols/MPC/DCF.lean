@@ -315,6 +315,99 @@ theorem dcfGenCWs_succ {G : Type} [AddCommGroup G] (prg : List Bool → List Boo
       (Fin.cons cw rest.1, rest.2) := by
   rfl
 
+private def dcfGenCWsLoop {G : Type} [AddCommGroup G] (prg : List Bool → List Bool)
+    (lam m d : ℕ) (conv : BitString m → G) (convLeaf : BitString lam → G) (β_lt β_eq : G)
+    (α : BitString d) :
+    (rem off : ℕ) → off + rem = d → DPFNode lam → DPFNode lam → G →
+      Array (DCFCW lam G) → Array (DCFCW lam G) × G
+  | 0, _, _, st₀, st₁, vAcc, acc => (acc, dpfCWOut convLeaf st₀ st₁ (β_eq - vAcc))
+  | rem + 1, off, h, st₀, st₁, vAcc, acc =>
+    let a := α ⟨off, by omega⟩
+    let w₀ := prg (List.ofFn st₀.seed)
+    let w₁ := prg (List.ofFn st₁.seed)
+    let cw := dcfLevelCW lam m conv a β_lt st₁.ctrl w₀ w₁ vAcc
+    let vAcc' := dcfNextAcc lam m conv a st₁.ctrl w₀ w₁ vAcc cw.valCW
+    dcfGenCWsLoop prg lam m d conv convLeaf β_lt β_eq α rem (off + 1) (by omega)
+      (dcfStepOut lam m w₀ st₀.ctrl cw a) (dcfStepOut lam m w₁ st₁.ctrl cw a) vAcc'
+      (acc.push cw)
+
+private theorem dcfGenCWsLoop_spec {G : Type} [AddCommGroup G] (prg : List Bool → List Bool)
+    (lam m d : ℕ) (conv : BitString m → G) (convLeaf : BitString lam → G) (β_lt β_eq : G)
+    (α : BitString d) :
+    ∀ (rem off : ℕ) (h : off + rem = d) (st₀ st₁ : DPFNode lam) (vAcc : G)
+        (acc : Array (DCFCW lam G)),
+      let res := dcfGenCWsLoop prg lam m d conv convLeaf β_lt β_eq α rem off h st₀ st₁ vAcc acc
+      let spec := dcfGenCWs prg lam m conv convLeaf β_lt β_eq rem
+        (fun j : Fin rem => α ⟨off + j.val, by omega⟩) st₀ st₁ vAcc
+      res.1.size = acc.size + rem ∧
+        res.2 = spec.2 ∧
+        (∀ k < acc.size, res.1[k]? = acc[k]?) ∧
+        (∀ j : Fin rem, res.1[acc.size + j.val]? = some (spec.1 j))
+  | 0, _, _, _, _, _, acc => ⟨Nat.add_zero _, rfl, fun _ _ => rfl, fun j => j.elim0⟩
+  | rem + 1, off, h, st₀, st₁, vAcc, acc => by
+    dsimp only [dcfGenCWsLoop]
+    set a := α ⟨off, by omega⟩
+    set w₀ := prg (List.ofFn st₀.seed)
+    set w₁ := prg (List.ofFn st₁.seed)
+    set cw := dcfLevelCW lam m conv a β_lt st₁.ctrl w₀ w₁ vAcc
+    set vAcc' := dcfNextAcc lam m conv a st₁.ctrl w₀ w₁ vAcc cw.valCW
+    have htail : (fun j : Fin rem => α ⟨off + 1 + j.val, by omega⟩) =
+        Fin.tail (fun j : Fin (rem + 1) => α ⟨off + j.val, by omega⟩) :=
+      funext fun j => congrArg α (Fin.ext (by dsimp [Fin.tail]; omega))
+    obtain ⟨hsz, hout, hpre, hsuf⟩ :=
+      dcfGenCWsLoop_spec prg lam m d conv convLeaf β_lt β_eq α rem (off + 1) (by omega)
+        (dcfStepOut lam m w₀ st₀.ctrl cw a) (dcfStepOut lam m w₁ st₁.ctrl cw a) vAcc'
+        (acc.push cw)
+    refine ⟨by rw [hsz, Array.size_push]; omega, ?_, fun k hk => ?_, ?_⟩
+    · simpa only [dcfGenCWs, Fin.val_zero, Nat.add_zero, htail] using hout
+    · have hkp : k < (acc.push cw).size := by rw [Array.size_push]; omega
+      rw [hpre k hkp]
+      simp [Array.getElem?_push, Nat.ne_of_lt hk]
+    · intro j
+      refine Fin.cases ?_ (fun j' => ?_) j
+      · dsimp only [Fin.val_zero, Nat.add_zero]
+        rw [hpre acc.size (by simp)]
+        simp [dcfGenCWs, a, w₀, w₁, cw]
+      · have hidx : acc.size + j'.succ.val = (acc.push cw).size + j'.val := by
+          simp [Array.size_push]; omega
+        rw [hidx, hsuf j']
+        simp [dcfGenCWs, htail, a, w₀, w₁, cw, vAcc']
+
+/-- Materialized `Vector`-backed compiler implementation of `dcfGenCWs`, building all `d`
+correction words in `O(d)` steps with `O(1)` lookup per level. -/
+def dcfGenCWsImpl {G : Type} [AddCommGroup G] (prg : List Bool → List Bool)
+    (lam m : ℕ) (conv : BitString m → G) (convLeaf : BitString lam → G) (β_lt β_eq : G)
+    (d : ℕ) (α : BitString d) (st₀ st₁ : DPFNode lam) (vAcc : G) :
+    (Fin d → DCFCW lam G) × G :=
+  let res := dcfGenCWsLoop prg lam m d conv convLeaf β_lt β_eq α d 0 (Nat.zero_add d)
+    st₀ st₁ vAcc (Array.emptyWithCapacity d)
+  let vec : Vector (DCFCW lam G) d :=
+    ⟨res.1, by
+      rw [(dcfGenCWsLoop_spec prg lam m d conv convLeaf β_lt β_eq α d 0
+        (Nat.zero_add d) st₀ st₁ vAcc (Array.emptyWithCapacity d)).1]
+      simp⟩
+  (vec.get, res.2)
+
+/-- Compiled code replaces `dcfGenCWs` with `dcfGenCWsImpl`, avoiding exponential `Fin.cons`
+closure traversal. -/
+@[csimp] theorem dcfGenCWs_eq_dcfGenCWsImpl : @dcfGenCWs = @dcfGenCWsImpl := by
+  funext G _ prg lam m conv convLeaf β_lt β_eq d α st₀ st₁ vAcc
+  set emp : Array (DCFCW lam G) := Array.emptyWithCapacity d
+  obtain ⟨hsz, hout, _, hsuf⟩ := dcfGenCWsLoop_spec prg lam m d conv convLeaf β_lt β_eq α d 0
+    (Nat.zero_add d) st₀ st₁ vAcc emp
+  have hα : (fun j : Fin d => α ⟨0 + j.val, by omega⟩) = α :=
+    funext fun j => congrArg α (Fin.ext (Nat.zero_add j.val))
+  rw [hα] at hout hsuf
+  refine Prod.ext (funext fun i => ?_) hout.symm
+  have hget := hsuf i
+  have hemp : emp.size = 0 := rfl
+  have hi : i.val <
+      (dcfGenCWsLoop prg lam m d conv convLeaf β_lt β_eq α d 0 (Nat.zero_add d)
+        st₀ st₁ vAcc emp).1.size := by
+    rw [hsz, hemp, Nat.zero_add]; exact i.isLt
+  rw [hemp, Nat.zero_add, Array.getElem?_eq_getElem hi] at hget
+  exact (Option.some.inj hget).symm
+
 /-- Generalized tree-DCF key generator for `genCompFn α β_lt β_eq` over any `[AddCommGroup G]`. -/
 noncomputable def dcfGenAux {G : Type} [AddCommGroup G] (prg : List Bool → List Bool)
     (lam m d : ℕ) (conv : BitString m → G) (convLeaf : BitString lam → G) (α : BitString d)
@@ -365,6 +458,59 @@ def dcfEval {G : Type} [AddCommGroup G] (prg : List Bool → List Bool)
     {lam m d : ℕ} (conv : BitString m → G) (convLeaf : BitString lam → G)
     (k : DCFKey lam d G) (x : BitString d) : G :=
   dcfEvalPath prg lam m conv convLeaf k.ctrl d k.cws k.cwOut x ⟨k.initSeed, k.ctrl⟩
+
+private def dcfEvalLoop {G : Type} [AddCommGroup G] (prg : List Bool → List Bool)
+    (lam m d : ℕ) (conv : BitString m → G) (convLeaf : BitString lam → G) (party : Bool)
+    (cws : Fin d → DCFCW lam G) (cwOut : G) (x : BitString d) :
+    (rem off : ℕ) → off + rem = d → DPFNode lam → G → G
+  | 0, _, _, st, acc => acc + dpfLeafShare convLeaf party st cwOut
+  | rem + 1, off, h, st, acc =>
+    let idx : Fin d := ⟨off, by omega⟩
+    let dir := x idx
+    let cw := cws idx
+    let w := prg (List.ofFn st.seed)
+    let contrib := signed party (conv (dcfExpVal lam m w dir) +
+      if st.ctrl then cw.valCW else 0)
+    dcfEvalLoop prg lam m d conv convLeaf party cws cwOut x rem (off + 1) (by omega)
+      (dcfStepOut lam m w st.ctrl cw dir) (acc + contrib)
+
+private theorem dcfEvalLoop_eq {G : Type} [AddCommGroup G] (prg : List Bool → List Bool)
+    (lam m d : ℕ) (conv : BitString m → G) (convLeaf : BitString lam → G) (party : Bool)
+    (cws : Fin d → DCFCW lam G) (cwOut : G) (x : BitString d) :
+    ∀ (rem off : ℕ) (h : off + rem = d) (st : DPFNode lam) (acc : G),
+      dcfEvalLoop prg lam m d conv convLeaf party cws cwOut x rem off h st acc =
+        acc + dcfEvalPath prg lam m conv convLeaf party rem
+          (fun j : Fin rem => cws ⟨off + j.val, by omega⟩) cwOut
+          (fun j : Fin rem => x ⟨off + j.val, by omega⟩) st
+  | 0, _, _, _, _ => rfl
+  | rem + 1, off, h, st, acc => by
+    simp only [dcfEvalLoop, dcfEvalPath, Fin.val_zero, Nat.add_zero]
+    rw [dcfEvalLoop_eq prg lam m d conv convLeaf party cws cwOut x rem (off + 1) (by omega),
+      add_assoc]
+    congr 2
+    refine congrArg₂ (fun f g => dcfEvalPath prg lam m conv convLeaf party rem f cwOut g _)
+      (funext fun j => congrArg cws (Fin.ext (by dsimp [Fin.tail]; omega)))
+      (funext fun j => congrArg x (Fin.ext (by dsimp [Fin.tail]; omega)))
+
+/-- Tail-recursive direct-indexing compiler implementation of `dcfEval`. -/
+def dcfEvalImpl {G : Type} [AddCommGroup G] (prg : List Bool → List Bool)
+    {lam m d : ℕ} (conv : BitString m → G) (convLeaf : BitString lam → G)
+    (k : DCFKey lam d G) (x : BitString d) : G :=
+  dcfEvalLoop prg lam m d conv convLeaf k.ctrl k.cws k.cwOut x d 0 (Nat.zero_add d)
+    ⟨k.initSeed, k.ctrl⟩ 0
+
+/-- Compiled code replaces `dcfEval` with `dcfEvalImpl`, indexing `k.cws` and `x` directly in
+`O(d)` steps without `Fin.tail` closure chains. -/
+@[csimp] theorem dcfEval_eq_dcfEvalImpl : @dcfEval = @dcfEvalImpl := by
+  funext G _ prg lam m d conv convLeaf k x
+  have hcws : (fun j : Fin d => k.cws ⟨0 + j.val, by omega⟩) = k.cws :=
+    funext fun j => congrArg k.cws (Fin.ext (Nat.zero_add j.val))
+  have hx : (fun j : Fin d => x ⟨0 + j.val, by omega⟩) = x :=
+    funext fun j => congrArg x (Fin.ext (Nat.zero_add j.val))
+  have heq := dcfEvalLoop_eq prg lam m d conv convLeaf k.ctrl k.cws k.cwOut x d 0
+    (Nat.zero_add d) ⟨k.initSeed, k.ctrl⟩ 0
+  rw [hcws, hx, zero_add] at heq
+  exact heq.symm
 
 private theorem dcfEvalPath_add_same {G : Type} [AddCommGroup G] (prg : List Bool → List Bool)
     (lam m : ℕ) (conv : BitString m → G) (convLeaf : BitString lam → G) :
@@ -560,6 +706,72 @@ def decodeDCFKey (lam d m : ℕ) (w : List Bool) : DCFKey lam d (ZMod (2 ^ m)) w
   ctrl := w.getD lam false
   cws := decodeDCFCWs lam m d (w.drop (lam + 1))
   cwOut := wordToZModPow2 m (w.drop (lam + 1 + d * (lam + m + 2)))
+
+private def decodeDCFCWsLoop (lam m : ℕ) :
+    ℕ → List Bool → Array (DCFCW lam (ZMod (2 ^ m))) →
+      Array (DCFCW lam (ZMod (2 ^ m))) × List Bool
+  | 0, w, acc => (acc, w)
+  | d + 1, w, acc =>
+    decodeDCFCWsLoop lam m d (w.drop (lam + m + 2)) (acc.push (decodeDCFCW lam m w))
+
+private theorem decodeDCFCWsLoop_spec (lam m : ℕ) :
+    ∀ (d : ℕ) (w : List Bool) (acc : Array (DCFCW lam (ZMod (2 ^ m)))),
+      let res := decodeDCFCWsLoop lam m d w acc
+      res.1.size = acc.size + d ∧
+        res.2 = w.drop (d * (lam + m + 2)) ∧
+        (∀ k < acc.size, res.1[k]? = acc[k]?) ∧
+        (∀ j : Fin d, res.1[acc.size + j.val]? = some (decodeDCFCWs lam m d w j))
+  | 0, _, _ => ⟨Nat.add_zero _, by simp [decodeDCFCWsLoop], fun _ _ => rfl, fun j => j.elim0⟩
+  | d + 1, w, acc => by
+    dsimp only [decodeDCFCWsLoop]
+    set cw := decodeDCFCW lam m w
+    obtain ⟨hsz, hrest, hpre, hsuf⟩ :=
+      decodeDCFCWsLoop_spec lam m d (w.drop (lam + m + 2)) (acc.push cw)
+    refine ⟨by rw [hsz, Array.size_push]; omega, ?_, fun k hk => ?_, ?_⟩
+    · rw [hrest, List.drop_drop, show lam + m + 2 + d * (lam + m + 2) =
+        (d + 1) * (lam + m + 2) by ring]
+    · have hkp : k < (acc.push cw).size := by rw [Array.size_push]; omega
+      rw [hpre k hkp]
+      simp [Array.getElem?_push, Nat.ne_of_lt hk]
+    · intro j
+      refine Fin.cases ?_ (fun j' => ?_) j
+      · dsimp only [Fin.val_zero, Nat.add_zero]
+        rw [hpre acc.size (by simp)]
+        simp [decodeDCFCWs, cw]
+      · have hidx : acc.size + j'.succ.val = (acc.push cw).size + j'.val := by
+          simp [Array.size_push]; omega
+        rw [hidx, hsuf j']
+        simp [decodeDCFCWs]
+
+/-- Materialized `Vector`-backed compiler implementation of `decodeDCFKey`, parsing all `d`
+correction words in a single `O(d)` pass with `O(1)` lookup per level. -/
+def decodeDCFKeyImpl (lam d m : ℕ) (w : List Bool) : DCFKey lam d (ZMod (2 ^ m)) :=
+  let wCWs := w.drop (lam + 1)
+  let res := decodeDCFCWsLoop lam m d wCWs (Array.emptyWithCapacity d)
+  let vec : Vector (DCFCW lam (ZMod (2 ^ m))) d :=
+    ⟨res.1, by
+      rw [(decodeDCFCWsLoop_spec lam m d wCWs (Array.emptyWithCapacity d)).1]
+      simp⟩
+  { initSeed := ofList lam w
+    ctrl := w.getD lam false
+    cws := vec.get
+    cwOut := wordToZModPow2 m res.2 }
+
+/-- Compiled code replaces `decodeDCFKey` with `decodeDCFKeyImpl`, avoiding exponential `Fin.cons`
+closure traversal on decoded correction words. -/
+@[csimp] theorem decodeDCFKey_eq_decodeDCFKeyImpl : @decodeDCFKey = @decodeDCFKeyImpl := by
+  funext lam d m w
+  set emp : Array (DCFCW lam (ZMod (2 ^ m))) := Array.emptyWithCapacity d
+  obtain ⟨hsz, hrest, _, hsuf⟩ := decodeDCFCWsLoop_spec lam m d (w.drop (lam + 1)) emp
+  refine DCFKey.ext rfl rfl (funext fun i => ?_) ?_
+  · have hget := hsuf i
+    have hemp : emp.size = 0 := rfl
+    have hi : i.val < (decodeDCFCWsLoop lam m d (w.drop (lam + 1)) emp).1.size := by
+      rw [hsz, hemp, Nat.zero_add]; exact i.isLt
+    rw [hemp, Nat.zero_add, Array.getElem?_eq_getElem hi] at hget
+    exact (Option.some.inj hget).symm
+  · dsimp only [decodeDCFKey, decodeDCFKeyImpl]
+    rw [hrest, List.drop_drop]
 
 /-- `decodeDCFKey` is a left inverse to `encodeDCFKey`. -/
 @[simp] theorem decodeDCFKey_encodeDCFKey {lam d m : ℕ} (k : DCFKey lam d (ZMod (2 ^ m))) :
