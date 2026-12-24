@@ -9,6 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Primitives.PRG.NextBit
 public import CslibFrontier.Foundations.Data.BitString.List.Dot
+public import CslibFrontier.Foundations.Data.BitString.List.ZModTwo
+public import Mathlib.Algebra.LinearRecurrence
+import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringRegister
 
 /-!
 # Linear feedback shift registers are predictable
@@ -34,6 +37,8 @@ all-zero seed that [BonehShoup2023] excludes.
 * `Cslib.Crypto.PRG.LFSR.output`: the first `ℓ` output bits.
 * `Cslib.Crypto.PRG.LFSR.generator`: the register as a generator from `n` bits to `ℓ` bits.
 * `Cslib.Crypto.PRG.LFSR.predictor`: the predictor for output bit `i`.
+* `Cslib.Crypto.PRG.LFSR.bit`: output bit `i` of the register, for every `i`.
+* `Cslib.Crypto.PRG.LFSR.recurrence`: the recurrence of an `n`-bit register over `𝔽₂`.
 
 ## Main results
 
@@ -45,6 +50,11 @@ all-zero seed that [BonehShoup2023] excludes.
 * `Cslib.Crypto.PRG.LFSR.predictionExperiment_predictor`: the predictor is always right.
 * `Cslib.Crypto.PRG.LFSR.advantage_predictionTest_predictor`: the test built from the predictor
   has advantage `1 / 2` in Attack Game 3.1.
+* `Cslib.Crypto.PRG.LFSR.mkSol_eq_bit`: read in `𝔽₂` through `Cslib.BitString.bitEquiv`, the
+  register is the solution of a linear recurrence (Mathlib's `LinearRecurrence`), so the results
+  of `Cslib.LinearRecurringSeq` apply to it.
+* `Cslib.Crypto.PRG.LFSR.periodic_bit`: when the tap of the oldest bit is set, the output has a
+  period of at most `2^n − 1`.
 
 ## References
 
@@ -236,5 +246,81 @@ advantage `1 / 2` in Attack Game 3.1. -/
 theorem advantage_predictionTest_predictor (taps : List Bool) {n ℓ : ℕ} (i : Fin ℓ) (hi : n ≤ i) :
     (generator taps n ℓ).advantage (predictionTest i (predictor taps n i)) = 1 / 2 := by
   rw [Generator.advantage_predictionTest, predictionAdvantage_predictor taps i hi]
+
+/-! ### The register as a linear recurrence -/
+
+section Recurrence
+
+open Cslib.BitString LinearRecurringSeq
+
+/-- `listDot` read in `𝔽₂`: the sum of the tap bits times the bits of a list of length `n`. -/
+private theorem bitEquiv_symm_listDot (taps l : List Bool) {n : ℕ} (hl : l.length = n) :
+    bitEquiv.symm (listDot taps l) =
+      ∑ j : Fin n, bitsToZMod n taps j * bitEquiv.symm (l.getD j false) := by
+  subst hl
+  induction l generalizing taps with
+  | nil => simp
+  | cons b l ih =>
+    cases taps with
+    | nil => simp [bitsToZMod]
+    | cons t ts =>
+      rw [listDot_cons, map_add, map_mul, ih, List.length_cons, Fin.sum_univ_succ]
+      simp [bitsToZMod]
+
+/-- Output bit `i` of the register with tap mask `taps` started in `state`, for every `i`: the
+low bit after `i` clock cycles. -/
+@[expose] def bit (taps state : List Bool) (i : ℕ) : Bool := ((step taps)^[i] state).headD false
+
+/-- The first `ℓ` output bits are the bits `0, …, ℓ − 1` of the output stream. -/
+theorem getD_output_eq_bit (taps state : List Bool) {ℓ i : ℕ} (hi : i < ℓ) :
+    (output taps ℓ state).getD i false = bit taps state i := by
+  have h := congrArg (fun l => l.headD false) (drop_output taps i ℓ state)
+  obtain ⟨k, hk⟩ : ∃ k, ℓ - i = k + 1 := ⟨ℓ - i - 1, by omega⟩
+  simp only [hk, output_succ, List.headD_cons] at h
+  rw [bit, ← h, List.getD_eq_getElem?_getD, List.headD_eq_head?_getD, List.head?_drop]
+
+/-- The recurrence of an `n`-bit register with tap mask `taps`, over `𝔽₂`: in
+`u (i + n) = ∑ⱼ cⱼ u (i + j)` the coefficient `cⱼ` of `u (i + j)` is tap bit `j`, so tap `0`
+multiplies the oldest bit of the window, and bits beyond the mask are `0`. -/
+@[expose] def recurrence (taps : List Bool) (n : ℕ) : LinearRecurrence (ZMod 2) :=
+  ⟨n, bitsToZMod n taps⟩
+
+/-- **The register is a linear recurrence.** Read in `𝔽₂`, the output stream of the register with
+tap mask `taps` started in `state` is the solution of `recurrence taps state.length` started from
+the seed. -/
+theorem mkSol_eq_bit (taps state : List Bool) :
+    (recurrence taps state.length).mkSol
+        (bitsToZMod state.length state) = fun i => bitEquiv.symm (bit taps state i) := by
+  refine (LinearRecurrence.eq_mk_of_is_sol_of_eq_init' _ (fun i => ?_) (fun j => ?_)).symm
+  · have h := getD_output_add taps (t := i) (ℓ := i + state.length + 1) (state := state) (by omega)
+    rw [getD_output_eq_bit _ _ (by omega)] at h
+    change bitEquiv.symm (bit taps state (i + state.length)) = ∑ j : Fin state.length,
+      bitsToZMod state.length taps j * bitEquiv.symm (bit taps state (i + j))
+    rw [h, bitEquiv_symm_listDot _ _ (n := state.length) (by simp; omega)]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [List.getD_eq_getElem?_getD, List.getElem?_take_of_lt j.isLt, List.getElem?_drop,
+      ← List.getD_eq_getElem?_getD, getD_output_eq_bit _ _ (by omega)]
+  · simp only [bitsToZMod]
+    congr 1
+    rw [← getD_output_eq_bit taps state (ℓ := state.length) j.isLt, output_length]
+
+/-- **Frontier's bit-list register has a period of at most `2^n − 1`**, when the tap of the oldest
+bit is set. Through `mkSol_eq_bit`, the register is the recurrence that
+`Cslib.LinearRecurringSeq.exists_periodic_le` is about. -/
+theorem periodic_bit {taps state : List Bool} (h0 : 0 < state.length)
+    (htap : taps.getD 0 false = true) :
+    ∃ d, 0 < d ∧ d ≤ 2 ^ state.length - 1 ∧
+      Function.Periodic (bit taps state) d := by
+  let E := recurrence taps state.length
+  have hc : IsUnit (E.coeffs ⟨0, h0⟩) := by
+    change IsUnit (bitEquiv.symm (taps.getD 0 false))
+    rw [htap, bitEquiv_symm_true]
+    exact isUnit_one
+  obtain ⟨d, hd, hle, hp⟩ := exists_periodic_le E h0 hc (E.is_sol_mkSol _)
+  refine ⟨d, hd, by simpa [E, recurrence] using hle, fun n => bitEquiv.symm.injective ?_⟩
+  have h := mkSol_eq_bit taps state
+  simpa only [← congrFun h] using hp n
+
+end Recurrence
 
 end Cslib.Crypto.PRG.LFSR
