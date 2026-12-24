@@ -44,15 +44,6 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.Recipe
 
 open Turing Turing.MultiTapeTM
 
-/-- A framed list of at most `S` entries, each at most `c * (S + 1) ^ k` long. -/
-private theorem length_encList_le_pow {α : Type} (enc : α ↪ List Bool) {l : List α} {S c k : ℕ}
-    (hl : l.length ≤ S) (h : ∀ a ∈ l, (enc a).length ≤ c * (S + 1) ^ k) :
-    (encList enc l).length ≤ (2 * c + 1) * (S + 1) ^ (k + 1) := by
-  have := length_encList_le_mul enc (Nat.le_succ_of_le hl) h
-  have : S + 1 ≤ (S + 1) ^ (k + 1) := Nat.le_self_pow (by omega) _
-  rw [pow_succ'] at this ⊢
-  linarith
-
 /-- The index of a source: its bit index, `0` for a constant. -/
 def Src.idx : Src → ℕ
   | .hid i => i

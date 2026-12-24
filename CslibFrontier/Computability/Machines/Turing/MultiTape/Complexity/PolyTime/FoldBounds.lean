@@ -28,6 +28,8 @@ and interactive verifiers.
 
 * `Turing.MultiTapeTM.length_encList_le_mul`: length bound for framed lists given length and
   element-size bounds.
+* `Turing.MultiTapeTM.length_encList_le_pow`: the same bound when the element size is polynomial in
+  the length bound.
 * `Turing.MultiTapeTM.length_encList_unary_le`: length bound for framed lists of bounded unary
   naturals.
 * `Turing.MultiTapeTM.length_encOption_le`: length bound for optional encoded values.
@@ -49,6 +51,16 @@ theorem length_encList_le_mul {α : Type} (enc : α ↪ List Bool) {l : List α}
     (hlen : l.length ≤ n) (helem : ∀ a ∈ l, (enc a).length ≤ b) :
     (encList enc l).length ≤ n * (2 * b + 1) :=
   (length_encList_le enc l helem).trans (Nat.mul_le_mul_right _ hlen)
+
+/-- A framed list of at most `S` entries, each at most `c * (S + 1) ^ k` bits long, encodes in at
+most `(2 * c + 1) * (S + 1) ^ (k + 1)` bits. -/
+theorem length_encList_le_pow {α : Type} (enc : α ↪ List Bool) {l : List α} {S c k : ℕ}
+    (hl : l.length ≤ S) (h : ∀ a ∈ l, (enc a).length ≤ c * (S + 1) ^ k) :
+    (encList enc l).length ≤ (2 * c + 1) * (S + 1) ^ (k + 1) := by
+  have := length_encList_le_mul enc (Nat.le_succ_of_le hl) h
+  have : S + 1 ≤ (S + 1) ^ (k + 1) := Nat.le_self_pow (by omega) _
+  rw [pow_succ'] at this ⊢
+  linarith
 
 /-- A framed list of at most `n` unary naturals, each at most `b`, encodes in at most
 `n * (2 * b + 1)` bits. -/
