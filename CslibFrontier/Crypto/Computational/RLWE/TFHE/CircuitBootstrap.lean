@@ -76,6 +76,8 @@ No `CslibFrontierResults/` entry is claimed.
   `Cslib.Crypto.RLWE.TFHE.abs_privFuncKSNoise_le`: exact `PFKS` phase identity and sharp `ℓ_∞`
   noise bound `≤ (n + 1) * ℓ * (2 ^ b - 1) * B_pfks`.
 * `Cslib.Crypto.RLWE.TFHE.isNegacyclicLUT_constSignLUT`: negacyclicity of `constSignLUT`.
+* `Cslib.Crypto.RLWE.TFHE.circuitBootstrap_modSwitch_lt_d`: quarter-modulus `lweModSwitch (2 * d)`
+  sign preservation (`decide (μ.val < d) = bit`) under the modulus-switching margin.
 * `Cslib.Crypto.RLWE.TFHE.isRGSW_circuitBootstrap`: end-to-end `IsRGSW` correctness and
   input-independent noise bound for `circuitBootstrap` under `Odd q` and the quarter-modulus
   modulus-switching margin.
@@ -306,7 +308,11 @@ extracted scalar LWE ciphertext to the `maskPart` (`-S`) and `bodyPart` (`1`) ro
   n * (2 * ℓ_br * d * (2 ^ b_br - 1) * B_br) * max 1 B_S +
     (d + 1) * ℓ_pf * (2 ^ b_pf - 1) * B_pf
 
-private theorem circuitBootstrap_modSwitch_lt_d {n d q B_in : ℕ} [NeZero d]
+/-- **Quarter-modulus `lweModSwitch` sign preservation**: if `ct` encrypts `bit` at `±(q / 4)`
+with additive integer noise `|v| ≤ B_in` satisfying
+`d * (4 * B_in + q % 4) + q * (1 + BitString.weight s_in) < d * q`, then modulus-switching `ct`
+to `2 * d` yields a phase `μ : ZMod (2 * d)` with `decide (μ.val < d) = bit`. -/
+theorem circuitBootstrap_modSwitch_lt_d {n d q B_in : ℕ} [NeZero d]
     (hq : 0 < q) (s_in : Fin n → Bool) (ct : LWECiphertext n q) (bit : Bool) (v : ℤ)
     (hct : ct.phase (binarySecret q s_in) =
       (if bit then ((q / 4 : ℕ) : ZMod q) else -((q / 4 : ℕ) : ZMod q)) + (v : ZMod q))
