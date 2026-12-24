@@ -1344,29 +1344,22 @@ theorem autPBS_decode_correct {m q ℓ_g ℓ_ak ℓ_ks n p : ℕ} [NeZero p] (hm
 
 /-! ### 6. Inline Non-Vacuity and Boundary Witnesses -/
 
-private def witKSK {d q ℓ : ℕ} (b : ℕ) (S S_in : Negacyclic (ZMod q) d)
-    (e_val : Negacyclic ℤ d) : KeySwitchKey d q ℓ where
-  entries j :=
-    ⟨1 + negacyclicX, (1 + negacyclicX) * S + (2 ^ (j.val * b) : ZMod q) • S_in + castPoly e_val⟩
-
-private theorem isKSK_witKSK {d q ℓ : ℕ} (b : ℕ) (S S_in : Negacyclic (ZMod q) d)
-    (e_val : Negacyclic ℤ d) :
-    IsKSK b S S_in (witKSK (ℓ := ℓ) b S S_in e_val) (fun _ => e_val) := by
-  intro j; simp [witKSK, Ciphertext.phase]; ring
-
 private def witABK {m q ℓ_g ℓ_ak n : ℕ} (b_g b_ak : ℕ)
     (S : Negacyclic (ZMod q) (2 ^ m)) (s_in : Fin n → ℤ) (e_val : Negacyclic ℤ (2 ^ m)) :
     AutBootKey m q ℓ_g ℓ_ak n where
   bk i := rgswEncrypt b_g S (negacyclicMonomial (s_in i : ZMod (2 * 2 ^ m)).val)
     (fun _ => 1 + negacyclicX) (fun _ => 1) (fun _ => e_val) (fun _ => e_val)
-  ak5 := witKSK b_ak S (galoisAutomorph 5 odd_five S) e_val
-  akNeg := witKSK b_ak S (galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) S) e_val
+  ak5 := kskEncrypt b_ak S (galoisAutomorph 5 odd_five S) (fun _ => 1 + negacyclicX)
+    (fun _ => e_val)
+  akNeg := kskEncrypt b_ak S (galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) S)
+    (fun _ => 1 + negacyclicX) (fun _ => e_val)
 
 private theorem isAutBootKey_witABK {m q ℓ_g ℓ_ak n : ℕ} (b_g b_ak : ℕ)
     (S : Negacyclic (ZMod q) (2 ^ m)) (s_in : Fin n → ℤ) (e_val : Negacyclic ℤ (2 ^ m)) :
     IsAutBootKey b_g b_ak S s_in (witABK (ℓ_g := ℓ_g) (ℓ_ak := ℓ_ak) b_g b_ak S s_in e_val)
       (fun _ _ => e_val) (fun _ _ => e_val) (fun _ => e_val) (fun _ => e_val) :=
-  ⟨fun _ => isRGSW_rgswEncrypt _ _ _ _ _ _ _, isKSK_witKSK _ _ _ _, isKSK_witKSK _ _ _ _⟩
+  ⟨fun _ => isRGSW_rgswEncrypt _ _ _ _ _ _ _, isKSK_kskEncrypt _ _ _ _ _,
+    isKSK_kskEncrypt _ _ _ _ _⟩
 
 private theorem abs_one_poly_le {d : ℕ} (i : Fin d) :
     |((1 : Negacyclic ℤ d).coeffs i)| ≤ (1 : ℕ) := by
@@ -1406,7 +1399,7 @@ private example :
     let expected := negacyclicMonomial (2 * 2 ^ 2 - (b - ∑ i, a i * (s_in i : ZMod _)).val) *
       testPoly f
     ct.phase S = expected ∧ expected ≠ 0 ∧ countOdd a = 2 := by
-  simp only [autBlindRotate, negCosetWalk, posCosetWalk, mulBucket, witABK, witKSK,
+  simp only [autBlindRotate, negCosetWalk, posCosetWalk, mulBucket, witABK, kskEncrypt,
     rgswEncrypt_maskPart, rgswEncrypt_bodyPart, rgswExternalProduct_eq, automorphKeySwitch,
     keySwitch, keySwitchWith]
   decide +kernel
@@ -1429,7 +1422,7 @@ private example :
     diff ≠ 0 ∧
     (∀ i : Fin (2 ^ 2), |(diff.coeffs i).valMinAbs| ≤
       autBRNoiseBound 2 1 10 1 1 10 1 (countOdd a)) := by
-  simp only [autBlindRotate, negCosetWalk, posCosetWalk, mulBucket, witABK, witKSK,
+  simp only [autBlindRotate, negCosetWalk, posCosetWalk, mulBucket, witABK, kskEncrypt,
     rgswEncrypt_maskPart, rgswEncrypt_bodyPart, rgswExternalProduct_eq, automorphKeySwitch,
     keySwitch, keySwitchWith]
   decide +kernel
@@ -1529,7 +1522,7 @@ private example :
     ¬ Odd (2 : ZMod (2 * 2 ^ 2)).val ∧
     ct.phase S ≠ expected ∧
     ¬ (2 * 3 * autPBSNoiseBound 3 3 1 14 1 1 14 1 1 14 1 + 2 * (3 - 1) * (2 % 3) < 2) := by
-  simp only [autBlindRotate, negCosetWalk, posCosetWalk, mulBucket, witABK, witKSK,
+  simp only [autBlindRotate, negCosetWalk, posCosetWalk, mulBucket, witABK, kskEncrypt,
     rgswEncrypt_maskPart, rgswEncrypt_bodyPart, rgswExternalProduct_eq, automorphKeySwitch,
     keySwitch, keySwitchWith]
   decide +kernel

@@ -297,16 +297,6 @@ theorem decrypt_circuit_eval {q n o : ℕ} [NeZero t] (P : LeveledParams q)
 
 /-! ### Sampled-noise decryption failure -/
 
-/-- The key with masks `a` and bodies `a r * s + 2 ^ (r * b) • s_in + castPoly (e r)` switches
-`s_in` to `s` with errors `e`. -/
-private theorem isKSK_of_masks {d q ℓ : ℕ} (b : ℕ) (s s_in : Negacyclic (ZMod q) d)
-    (a : Fin ℓ → Negacyclic (ZMod q) d) (e : Fin ℓ → Negacyclic ℤ d) :
-    IsKSK b s s_in
-      (⟨fun r => ⟨a r, a r * s + (2 ^ (r.val * b) : ZMod q) • s_in + castPoly (e r)⟩⟩ :
-        KeySwitchKey d q ℓ) e := fun r => by
-  simp only [Ciphertext.phase]
-  ring
-
 /-- Sampled-noise decryption-failure game for a BFV circuit: samples an integer secret, fresh
 encryptions of `inputs` with uniform masks and sampled noise, and relinearization and automorphism
 keys with uniform masks and sampled integer errors, evaluates `c`, and reports whether some output
@@ -325,11 +315,9 @@ decrypts to a value other than its plaintext value. -/
   let a_aut ← Probability.PMF.uniformOfFintype (Fin m → Fin P.ksLen → Negacyclic (ZMod q) d)
   let e_aut ← autErrLaw
   let sq : Negacyclic (ZMod q) d := castPoly s
-  let mkKSK (s_in : Negacyclic (ZMod q) d) (a : Fin P.ksLen → Negacyclic (ZMod q) d)
-      (e : Fin P.ksLen → Negacyclic ℤ d) : KeySwitchKey d q P.ksLen :=
-    ⟨fun r => ⟨a r, a r * sq + (2 ^ (r.val * P.b) : ZMod q) • s_in + castPoly (e r)⟩⟩
-  let rlk := mkKSK (sq ^ 2) a_rlk e_rlk
-  let autk j := mkKSK (galoisAutomorph (auts j).val (auts j).property.1 sq) (a_aut j) (e_aut j)
+  let rlk := kskEncrypt P.b sq (sq ^ 2) a_rlk e_rlk
+  let autk j := kskEncrypt P.b sq (galoisAutomorph (auts j).val (auts j).property.1 sq)
+    (a_aut j) (e_aut j)
   let cts idx := encrypt t sq (a_in idx) (v_in idx) (inputs idx)
   pure (decide (∃ j, decrypt t sq (c.eval (ctInterpretation P auts rlk autk) cts j) ≠
     c.eval (plainInterpretation auts) inputs j))
@@ -369,8 +357,8 @@ theorem succProbability_circuitDecodeErrorGame_le {q n o : ℕ} [NeZero t] [NeZe
     refine (PMF.toOuterMeasure_bind_le_add autErrLaw _ _ {true} 0
       fun e_aut _ hea_good => ?_).trans (by simpa only [add_zero] using haut)
     have hkeys : P.ValidKeys auts s _ e_rlk _ e_aut :=
-      ⟨not_not.mp hs_good, isKSK_of_masks P.b _ _ a_rlk e_rlk, not_not.mp he_good,
-        fun j => isKSK_of_masks P.b _ _ (a_aut j) (e_aut j), not_not.mp hea_good⟩
+      ⟨not_not.mp hs_good, isKSK_kskEncrypt P.b _ _ a_rlk e_rlk, not_not.mp he_good,
+        fun j => isKSK_kskEncrypt P.b _ _ (a_aut j) (e_aut j), not_not.mp hea_good⟩
     have hok : ¬ ∃ j, decrypt t (castPoly s) (c.eval (ctInterpretation P auts _ _)
         (fun idx => encrypt t (castPoly s) (a_in idx) (v_in idx) (inputs idx)) j) ≠
         c.eval (plainInterpretation auts) inputs j := fun ⟨j, hj⟩ =>
@@ -400,9 +388,8 @@ private example :
     let auts : Fin 1 → {k : ℕ // Odd k ∧ k.Coprime 2} := fun _ => ⟨3, by decide, by decide⟩
     let sq : Negacyclic (ZMod 4096) 2 := castPoly (Negacyclic.ofCoeffs ![1, -1])
     let key (target : Negacyclic (ZMod 4096) 2) : KeySwitchKey 2 4096 3 :=
-      ⟨fun j => ⟨Negacyclic.ofCoeffs ![5, 7],
-        Negacyclic.ofCoeffs ![5, 7] * sq + (2 ^ (j.val * 4) : ZMod 4096) • target +
-          castPoly (Negacyclic.ofCoeffs ![1, -1])⟩⟩
+      kskEncrypt 4 sq target (fun _ => Negacyclic.ofCoeffs ![5, 7])
+        (fun _ => Negacyclic.ofCoeffs ![1, -1])
     let inputs : Fin 2 → Negacyclic (ZMod 2) 2 :=
       ![Negacyclic.ofCoeffs ![1, 0], Negacyclic.ofCoeffs ![1, 1]]
     let cts : Fin 2 → Ciphertext 2 4096 := fun idx =>

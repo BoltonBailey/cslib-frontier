@@ -816,7 +816,7 @@ private def witConst (c : ℤ) : Negacyclic ℤ 8 :=
   Negacyclic.ofCoeffs fun r => if r.val = 0 then c else 0
 private def witS : Negacyclic (ZMod witQ) 8 := 1 + negacyclicX
 private def witKSK (s_in' : Negacyclic (ZMod witQ) 8) : KeySwitchKey 8 witQ 37 :=
-  ⟨fun j => ⟨1, 1 * witS + (2 ^ (j.val * 1) : ZMod witQ) • s_in' + castPoly (witConst 1)⟩⟩
+  kskEncrypt 1 witS s_in' (fun _ => 1) (fun _ => witConst 1)
 private def witRot : Fin (2 ^ 3 / 2) → KeySwitchKey 8 witQ 37 :=
   fun k => witKSK (galoisAutomorph (5 ^ k.val) (Odd.pow odd_five) witS)
 private def witCK : KeySwitchKey 8 witQ 37 :=
@@ -901,9 +901,8 @@ private theorem witFlat (r : Fin 8) (δ : ℤ) (hδ : |(δ : ℝ)| ≤ 3) :
 private theorem witQ_odd : Odd witQ := ⟨2 ^ 35, by norm_num [witQ]⟩
 
 private theorem witKSK_valid (s' : Negacyclic (ZMod witQ) 8) :
-    IsKSK 1 witS s' (witKSK s') (fun _ => witConst 1) := fun _ => by
-  simp only [witKSK, Ciphertext.phase, one_mul]
-  ring
+    IsKSK 1 witS s' (witKSK s') (fun _ => witConst 1) :=
+  isKSK_kskEncrypt 1 witS s' (fun _ => 1) (fun _ => witConst 1)
 
 private theorem witRot_valid :
     letI : NeZero witQ := neZero_of_odd witQ_odd

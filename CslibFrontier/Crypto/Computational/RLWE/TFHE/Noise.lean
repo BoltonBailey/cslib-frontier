@@ -10,8 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.RLWE.TFHE.Encoding
 public import CslibFrontier.Crypto.Game
 
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -47,6 +49,10 @@ No computational hardness assumptions or primary-source locators are claimed.
 * `Cslib.Crypto.RLWE.TFHE.pbs_decode_correct_of_scaled`: post-PBS `ZMod.modulusSwitch` recovery
   under `pbsNoiseMarginOK`.
 * `Cslib.Crypto.RLWE.TFHE.pbs_iter_correct`: depth-independent `pbsNoiseBound` refresh invariant.
+* `Cslib.Crypto.RLWE.TFHE.toOuterMeasure_lweKskLaw_bind_le`: tail union bound for sampling an
+  LWE key-switching key from `lweKskLaw`.
+* `Cslib.Crypto.RLWE.TFHE.toOuterMeasure_rgswVec_bind_le`: tail union bound for sampling a vector
+  of `RGSWCiphertext`s from `rgswVecLaw`.
 * `Cslib.Crypto.RLWE.TFHE.toOuterMeasure_tfheEvalKey_bind_le`: three-tail union bound over
   `(s_in, S, mask, inErr, ek)` sampling via `tfheEvalKeyLaw`.
 * `Cslib.Crypto.RLWE.TFHE.succProbability_pbsDecodeErrorGame_le`: `δ_in + δ_bk + δ_ksk` tail
@@ -170,6 +176,49 @@ input mask and error, and joint `(bk, ksk)` via `tfheEvalKeyLaw`, runs `pbs`, an
   let ct_out := pbs b_g b_ks ek.bk ek.ksk f ct_in
   pure (decide (ZMod.modulusSwitch p (ct_out.phase (binarySecret q s_in)) ≠ outMsg))
 
+/-- Tail union bound for continuations that sample an LWE key-switching key from `lweKskLaw`. -/
+theorem toOuterMeasure_lweKskLaw_bind_le {d n q ℓ_ks : ℕ} [NeZero q]
+    (b_ks B_lweks : ℕ) (s_out : Fin n → ZMod q) (S_in : Fin d → ZMod q)
+    (kskErrLaw : PMF (Fin d → Fin ℓ_ks → ℤ)) (δ_ksk : ℝ≥0) (ev : Set Bool)
+    (cont : LWEKeySwitchKey d n q ℓ_ks → PMF Bool)
+    (hksk : kskErrLaw.toOuterMeasure {err | ¬ ∀ j r, |err j r| ≤ (B_lweks : ℤ)} ≤ δ_ksk)
+    (hgood : ∀ ksk,
+      (∃ e_ksk : Fin d → Fin ℓ_ks → ℤ,
+        IsLWEKeySwitchKey b_ks s_out S_in ksk e_ksk ∧ ∀ j r, |e_ksk j r| ≤ B_lweks) →
+      (cont ksk).toOuterMeasure ev ≤ 0) :
+    ((lweKskLaw b_ks s_out S_in kskErrLaw).bind cont).toOuterMeasure ev ≤ δ_ksk := by
+  simp only [lweKskLaw, pmf_norm]
+  refine PMF.toOuterMeasure_bind_le _ _ _ fun a_ksk => ?_
+  exact (PMF.toOuterMeasure_bind_le_add kskErrLaw _ _ ev 0 fun e_ksk _ he_ksk =>
+    hgood _ ⟨e_ksk, fun _ _ => phase_lweEncrypt _ _ _, not_not.mp he_ksk⟩).trans
+    (by simpa only [add_zero] using hksk)
+
+/-- Tail union bound for continuations that sample a vector of `RGSWCiphertext`s from
+`rgswVecLaw`. -/
+theorem toOuterMeasure_rgswVec_bind_le {d q ℓ n : ℕ} [NeZero q]
+    (b_g B_rgsw : ℕ) (S : Negacyclic (ZMod q) d) (pt : Fin n → Negacyclic (ZMod q) d)
+    (bkErrLaw : PMF ((Fin n → Fin ℓ → Negacyclic ℤ d) × (Fin n → Fin ℓ → Negacyclic ℤ d)))
+    (δ_bk δ_rest : ℝ≥0) (ev : Set Bool)
+    (cont : (Fin n → RGSWCiphertext d q ℓ) → PMF Bool)
+    (hbk : bkErrLaw.toOuterMeasure
+      {err | ¬ ∀ k j i,
+        |(err.1 k j).coeffs i| ≤ B_rgsw ∧ |(err.2 k j).coeffs i| ≤ B_rgsw} ≤ δ_bk)
+    (hgood : ∀ bk,
+      (∃ e₀ e₁ : Fin n → Fin ℓ → Negacyclic ℤ d,
+        (∀ i, IsRGSW b_g S (pt i) (bk i) (e₀ i) (e₁ i)) ∧
+        (∀ k j i, |(e₀ k j).coeffs i| ≤ B_rgsw) ∧
+        (∀ k j i, |(e₁ k j).coeffs i| ≤ B_rgsw)) →
+      (cont bk).toOuterMeasure ev ≤ δ_rest) :
+    ((rgswVecLaw b_g S pt bkErrLaw).bind cont).toOuterMeasure ev ≤ ↑(δ_bk + δ_rest) := by
+  rw [ENNReal.coe_add]
+  simp only [rgswVecLaw, pmf_norm]
+  refine PMF.toOuterMeasure_bind_le _ _ _ fun a₀ =>
+    PMF.toOuterMeasure_bind_le _ _ _ fun a₁ => ?_
+  exact (PMF.toOuterMeasure_bind_le_add bkErrLaw _ _ ev (δ_rest : ℝ≥0∞) fun bkErr _ hbkErr =>
+    hgood _ ⟨bkErr.1, bkErr.2, fun i => isRGSW_rgswEncrypt _ _ _ (a₀ i) (a₁ i) _ _,
+      fun k j i => (not_not.mp hbkErr k j i).1,
+      fun k j i => (not_not.mp hbkErr k j i).2⟩).trans (add_le_add hbk le_rfl)
+
 /-- Three-tail union bound for experiments that sample `(s_in, S)`, a uniform mask `a_in`, an
 input error `e_in`, and a TFHE evaluation key `ek` from `tfheEvalKeyLaw`: if the bad input event
 and the two key-error tail events have probabilities at most `δ_in`, `δ_bk`, and `δ_ksk`, and the
@@ -208,23 +257,17 @@ theorem toOuterMeasure_tfheEvalKey_bind_le {d q ℓ ℓ_ks n : ℕ} [NeZero q]
       cont s_in S a_in e_in ek).toOuterMeasure ev).toNNReal ≤ δ_in + δ_bk + δ_ksk := by
   refine (ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_).trans_eq (ENNReal.toNNReal_coe _)
   rw [ENNReal.coe_add, ENNReal.coe_add]
-  simp only [tfheEvalKeyLaw, bkLaw, lweKskLaw, pmf_norm]
+  simp only [tfheEvalKeyLaw, bkLaw, pmf_norm]
   refine PMF.toOuterMeasure_bind_le sInLaw _ _ fun s_in =>
     PMF.toOuterMeasure_bind_le sRLWELaw _ _ fun S =>
     PMF.toOuterMeasure_bind_le _ _ _ fun a_in =>
     (PMF.toOuterMeasure_bind_le_add inErrLaw _ badIn ev ((δ_bk : ℝ≥0∞) + δ_ksk) fun e_in _ he_in =>
-      PMF.toOuterMeasure_bind_le _ _ _ fun a₀ =>
-      PMF.toOuterMeasure_bind_le _ _ _ fun a₁ =>
-      (PMF.toOuterMeasure_bind_le_add bkErrLaw _ _ ev (δ_ksk : ℝ≥0∞) fun bkErr _ hbkErr =>
-        PMF.toOuterMeasure_bind_le _ _ _ fun a_ksk =>
-        (PMF.toOuterMeasure_bind_le_add kskErrLaw _ _ ev 0 fun e_ksk _ he_ksk =>
-          hgood s_in S a_in e_in _ he_in
-            ⟨bkErr.1, bkErr.2, fun i => isRGSW_rgswEncrypt _ _ _ (a₀ i) (a₁ i) _ _,
-              fun k j i => (not_not.mp hbkErr k j i).1,
-              fun k j i => (not_not.mp hbkErr k j i).2⟩
-            ⟨e_ksk, fun _ _ => phase_lweEncrypt _ _ _, not_not.mp he_ksk⟩).trans
-          (by simpa only [add_zero] using hksk)).trans
-        (add_le_add hbk le_rfl)).trans ((add_le_add hin le_rfl).trans_eq (add_assoc _ _ _).symm)
+      toOuterMeasure_rgswVec_bind_le b_g B_rgsw S (fun i => if s_in i then 1 else 0) bkErrLaw
+        δ_bk δ_ksk ev _ hbk fun bk hbk_ek =>
+      toOuterMeasure_lweKskLaw_bind_le b_ks B_lweks (binarySecret q s_in) S.coeffs kskErrLaw
+        δ_ksk ev _ hksk fun ksk hksk_ek =>
+      hgood s_in S a_in e_in ⟨bk, ksk⟩ he_in hbk_ek hksk_ek).trans
+      ((add_le_add hin le_rfl).trans_eq (add_assoc _ _ _).symm)
 
 private theorem pbsDecodeErrorGame_toOuterMeasure_le {d q ℓ ℓ_ks n p : ℕ} [NeZero d] [NeZero q]
     [NeZero p] {b_g b_ks B_rgsw B_lweks : ℕ}
@@ -343,29 +386,26 @@ theorem succProbability_pbsDecodeErrorGame_halfModulus_eq_one {d q ℓ ℓ_ks n 
   have : NeZero p := ⟨fun hp => NeZero.ne q (zero_dvd_iff.mp (hp ▸ hpq))⟩
   let g := pbsDecodeErrorGame b_g b_ks sInLaw sRLWELaw (PMF.pure ((q / 2 : ℕ) : ℤ)) bkErrLaw
     kskErrLaw f m outMsg
-  have h0 {α : Type} {μ : PMF α} {P : α → Prop} (h : ∀ x ∈ μ.support, P x) :
-      μ.toOuterMeasure {x | ¬ P x} ≤ 0 :=
-    le_of_eq ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr
-      (Set.disjoint_left.mpr fun _ hx hn => hn (h _ hx)))
-  have hfalse : g false = 0 := by
-    have hnn : (g.toOuterMeasure {false}).toNNReal = 0 := by
-      refine le_antisymm ?_ zero_le
-      refine (pbsDecodeErrorGame_toOuterMeasure_le hq_bg hq_ks hf
-        (neg_mul_div_zmod hpq f hf m outMsg hfout) hmargin (badIn := {e | e ≠ ((q / 2 : ℕ) : ℤ)})
-        (δ_in := 0) (δ_bk := 0) (δ_ksk := 0) (by simp) (h0 hbk_supp) (h0 hksk_supp) (fun _ => 0)
-        (fun s_in a_in _ he => not_ne_iff.mp he ▸ halfModulus_lwe_phase hdq m a_in s_in)
-        (fun s_in _ _ δ hδ => ?_) (by simp [hne.symm])).trans (by simp)
-      rw [Nat.mod_eq_zero_of_dvd hdq] at hδ
-      simp only [Int.cast_zero, abs_zero, mul_zero, zero_div, add_zero, zero_add,
-        Nat.cast_zero] at hδ
-      rw [add_right_comm, hf, hf]
-      have hwt : (BitString.weight s_in : ℚ) ≤ n := by
-        exact_mod_cast BitString.weight_le_length s_in
-      exact congrArg Neg.neg (htol δ (by linarith))
-    rw [PMF.toOuterMeasure_apply_singleton, ENNReal.toNNReal_eq_zero_iff] at hnn
-    exact hnn.resolve_right (PMF.apply_ne_top g false)
-  have hsum := g.tsum_coe
-  rw [tsum_fintype, Fintype.sum_bool, hfalse, add_zero] at hsum
-  exact (congrArg ENNReal.toNNReal hsum).trans ENNReal.toNNReal_one
+  have hnn : (g.toOuterMeasure {false}).toNNReal ≤ 0 := by
+    refine (pbsDecodeErrorGame_toOuterMeasure_le hq_bg hq_ks hf
+      (neg_mul_div_zmod hpq f hf m outMsg hfout) hmargin (badIn := {e | e ≠ ((q / 2 : ℕ) : ℤ)})
+      (δ_in := 0) (δ_bk := 0) (δ_ksk := 0) (by simp)
+      (Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
+        fun _ h => not_not.mpr (hbk_supp _ h)).le
+      (Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
+        fun _ h => not_not.mpr (hksk_supp _ h)).le (fun _ => 0)
+      (fun s_in a_in _ he => not_ne_iff.mp he ▸ halfModulus_lwe_phase hdq m a_in s_in)
+      (fun s_in _ _ δ hδ => ?_) (by simp [hne.symm])).trans (by simp)
+    rw [Nat.mod_eq_zero_of_dvd hdq] at hδ
+    simp only [Int.cast_zero, abs_zero, mul_zero, zero_div, add_zero, zero_add,
+      Nat.cast_zero] at hδ
+    rw [add_right_comm, hf, hf]
+    have hwt : (BitString.weight s_in : ℚ) ≤ n := by
+      exact_mod_cast BitString.weight_le_length s_in
+    exact congrArg Neg.neg (htol δ (by linarith))
+  have hfail : g.failProbability ≤ 0 := by
+    rwa [Game.failProbability, ← PMF.toOuterMeasure_apply_singleton]
+  exact le_antisymm (Game.succProbability_le_one g)
+    (by simpa only [tsub_zero] using Game.one_sub_le_succProbability_of_failProbability_le hfail)
 
 end Cslib.Crypto.RLWE.TFHE

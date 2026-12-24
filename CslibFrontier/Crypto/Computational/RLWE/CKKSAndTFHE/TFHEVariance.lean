@@ -15,7 +15,9 @@ public import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.Estimator
+import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Probability.Product.Split
+import CslibFrontier.Probability.Product.SubGaussian
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Tactic.Linarith
@@ -927,52 +929,15 @@ theorem bkErrLawOfCoeff_tail_le {d ℓ n : ℕ} {Ω : Type*} [Fintype Ω]
         {err | ¬ ∀ k j i,
           |(err.1 k j).coeffs i| ≤ B_rgsw ∧ |(err.2 k j).coeffs i| ≤ B_rgsw} ≤
       Real.toNNReal ((2 * n * ℓ * d : ℝ) * δ) := by
-  rw [bkErrLawOfCoeff, PMF.toOuterMeasure_map_apply]
-  let E : Set (Fin n → RGSWCoeffIdx d ℓ → Ω) :=
-    (fun ω => (fun k => rgswErrPoly₀ val (ω k), fun k => rgswErrPoly₁ val (ω k))) ⁻¹'
-      {err | ¬ ∀ k j i, |(err.1 k j).coeffs i| ≤ B_rgsw ∧ |(err.2 k j).coeffs i| ≤ B_rgsw}
-  have hsub : ∀ ω ∈ E, ∃ p ∈ (Finset.univ : Finset (Fin n × RGSWCoeffIdx d ℓ)),
-      ((B_rgsw + 1 : ℕ) : ℝ) ≤ |(val (ω p.1 p.2) : ℝ)| := by
-    intro ω hω
-    change ¬ ∀ k j i, |(val (ω k ⟨false, j, i⟩))| ≤ (B_rgsw : ℤ) ∧
-      |(val (ω k ⟨true, j, i⟩))| ≤ (B_rgsw : ℤ) at hω
-    push Not at hω
-    obtain ⟨k, j, i, hbad⟩ := hω
-    by_cases h0 : |val (ω k ⟨false, j, i⟩)| ≤ (B_rgsw : ℤ)
-    · refine ⟨(k, ⟨true, j, i⟩), Finset.mem_univ _, ?_⟩
-      have hgt : (B_rgsw : ℤ) < |val (ω k ⟨true, j, i⟩)| := hbad h0
-      exact_mod_cast (by omega : ((B_rgsw + 1 : ℕ) : ℤ) ≤ |val (ω k ⟨true, j, i⟩)|)
-    · refine ⟨(k, ⟨false, j, i⟩), Finset.mem_univ _, ?_⟩
-      exact_mod_cast (by omega : ((B_rgsw + 1 : ℕ) : ℤ) ≤ |val (ω k ⟨false, j, i⟩)|)
-  have hcoord (p : Fin n × RGSWCoeffIdx d ℓ) (_ : p ∈ Finset.univ) :
-      ((bkCoeffProductLaw μ).toOuterMeasure
-        {ω | ((B_rgsw + 1 : ℕ) : ℝ) ≤ |(val (ω p.1 p.2) : ℝ)|}).toReal ≤ δ := by
-    have hmap : (bkCoeffProductLaw μ).map (fun ω => ω p.1 p.2) = μ p.1 p.2 := by
-      calc (bkCoeffProductLaw μ).map (fun ω => ω p.1 p.2)
-          = ((bkCoeffProductLaw μ).map (fun ω => ω p.1)).map (fun f => f p.2) :=
-              (PMF.map_comp (fun ω : Fin n → RGSWCoeffIdx d ℓ → Ω => ω p.1) (bkCoeffProductLaw μ)
-                (fun f => f p.2)).symm
-        _ = μ p.1 p.2 := by
-              rw [bkCoeffProductLaw, Probability.PMF.pi_map_eval, Probability.PMF.pi_map_eval]
-    have hmeas : (bkCoeffProductLaw μ).toOuterMeasure
-        {ω | ((B_rgsw + 1 : ℕ) : ℝ) ≤ |(val (ω p.1 p.2) : ℝ)|} =
-        (μ p.1 p.2).toOuterMeasure {x | ((B_rgsw + 1 : ℕ) : ℝ) ≤ |(val x : ℝ)|} := by
-      rw [← hmap, PMF.toOuterMeasure_map_apply]
-      rfl
-    rw [hmeas]
-    exact htail p.1 p.2
-  have hunion := Probability.PMF.toOuterMeasure_toReal_le_card_mul (bkCoeffProductLaw μ)
-    (Finset.univ : Finset (Fin n × RGSWCoeffIdx d ℓ))
-    (fun p => {ω | ((B_rgsw + 1 : ℕ) : ℝ) ≤ |(val (ω p.1 p.2) : ℝ)|}) hsub hcoord
-  have hreal : ((bkCoeffProductLaw μ).toOuterMeasure E).toReal ≤ (2 * n * ℓ * d : ℝ) * δ := by
-    refine hunion.trans_eq ?_
-    simp only [Finset.card_univ, Fintype.card_prod, Fintype.card_fin, card_rgswCoeffIdx]
-    push_cast
-    ring
-  have hne : (bkCoeffProductLaw μ).toOuterMeasure E ≠ ⊤ :=
-    ne_of_lt ((Probability.PMF.toOuterMeasure_le_one _ _).trans_lt ENNReal.one_lt_top)
-  rw [← ENNReal.ofReal_toReal hne]
-  exact ENNReal.ofReal_le_ofReal hreal
+  rw [bkErrLawOfCoeff, bkCoeffProductLaw,
+    ← Probability.PMF.pi_map_curry fun p : Fin n × RGSWCoeffIdx d ℓ => μ p.1 p.2, PMF.map_comp]
+  refine (Probability.PMF.toOuterMeasure_pi_exists_gt_le
+    (fun p : Fin n × RGSWCoeffIdx d ℓ => μ p.1 p.2) val B_rgsw δ
+    (fun p => htail p.1 p.2) _ _ fun ω hω hall =>
+      absurd (fun k j i => ⟨hall (k, ⟨false, j, i⟩), hall (k, ⟨true, j, i⟩)⟩) hω).trans_eq ?_
+  simp only [Fintype.card_prod, Fintype.card_fin, card_rgswCoeffIdx]
+  push_cast
+  ring_nf
 
 /-- Chebyshev union bound for the `bkErrLaw` tail event required by
 `TFHE.succProbability_pbsDecodeErrorGame_le` under independent zero-mean coefficient errors with
@@ -1188,7 +1153,7 @@ theorem succProbability_pbsDecodeErrorGame_le_of_brTail {d q ℓ ℓ_ks n p : �
   have houter :
       (pbsDecodeErrorGame b_g b_ks sInLaw sRLWELaw inErrLaw (bkErrLawOfCoeff val μ) kskErrLaw f m
         outMsg).toOuterMeasure {true} ≤ (δ_in : ℝ≥0∞) + δ_br + δ_ksk := by
-    unfold pbsDecodeErrorGame tfheEvalKeyLaw bkLaw lweKskLaw bkErrLawOfCoeff
+    unfold pbsDecodeErrorGame tfheEvalKeyLaw bkLaw rgswVecLaw lweKskLaw bkErrLawOfCoeff
     simp only [pmf_norm]
     refine (Probability.PMF.toOuterMeasure_bind_le_add sInLaw _ ∅ {true}
       ((δ_in : ℝ≥0∞) + δ_br + δ_ksk) fun s_in _ _ => ?_).trans (by simp)

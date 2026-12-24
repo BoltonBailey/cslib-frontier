@@ -47,7 +47,8 @@ locators are stated here.
   `Cslib.Crypto.RLWE.TFHE.encodeLWECt`: scalar LWE encryption and rank-`n`, degree-`1` `ModuleLWE`
   correspondence.
 * `Cslib.Crypto.RLWE.TFHE.TFHEEvalKey`, `Cslib.Crypto.RLWE.TFHE.encodeTFHEEvalKey`,
-  `Cslib.Crypto.RLWE.TFHE.tfheEvalKeyLaw`, `Cslib.Crypto.RLWE.TFHE.uniformTFHEEvalKeyLaw`,
+  `Cslib.Crypto.RLWE.TFHE.rgswVecLaw`, `Cslib.Crypto.RLWE.TFHE.tfheEvalKeyLaw`,
+  `Cslib.Crypto.RLWE.TFHE.uniformTFHEEvalKeyLaw`,
   `Cslib.Crypto.RLWE.TFHE.sampleApproxEvalKeyWord`: evaluation-key structure, canonical residue
   encoding, sampling laws, and bounded-error word simulator.
 
@@ -331,17 +332,24 @@ theorem encodeTFHEEvalKey_injective {d n q ℓ ℓ_ks : ℕ} [NeZero q] :
     (funext fun i => ZMod.val_injective q (congrFun (List.ofFn_injective h.1) i))
     (funext fun i => ZMod.val_injective q (congrFun (List.ofFn_injective h.2) i))
 
-/-- Bootstrapping-key sampling distribution under RLWE secret `S` and binary LWE secret `s_in`,
-drawing uniform masks `(a₀, a₁)` and RGSW error `(e₀, e₁)` from `bkErrLaw`. -/
-@[expose] noncomputable def bkLaw {d q ℓ n : ℕ} [NeZero q] (b_g : ℕ)
-    (S : Negacyclic (ZMod q) d) (s_in : Fin n → Bool)
+/-- Vector RGSW encryption distribution under RLWE secret `S`, plaintexts `msgs`, uniform masks
+`(a₀, a₁)`, and RGSW error `(e₀, e₁)` drawn from `bkErrLaw`. -/
+@[expose] noncomputable def rgswVecLaw {d q ℓ n : ℕ} [NeZero q] (b_g : ℕ)
+    (S : Negacyclic (ZMod q) d) (msgs : Fin n → Negacyclic (ZMod q) d)
     (bkErrLaw : PMF ((Fin n → Fin ℓ → Negacyclic ℤ d) × (Fin n → Fin ℓ → Negacyclic ℤ d))) :
     PMF (Fin n → RGSWCiphertext d q ℓ) := do
   let a₀ ← PMF.uniformOfFintype (Fin n → Fin ℓ → Negacyclic (ZMod q) d)
   let a₁ ← PMF.uniformOfFintype (Fin n → Fin ℓ → Negacyclic (ZMod q) d)
   let err ← bkErrLaw
-  pure fun i =>
-    rgswEncrypt b_g S (if s_in i then 1 else 0) (a₀ i) (a₁ i) (err.1 i) (err.2 i)
+  pure fun i => rgswEncrypt b_g S (msgs i) (a₀ i) (a₁ i) (err.1 i) (err.2 i)
+
+/-- Bootstrapping-key sampling distribution under RLWE secret `S` and binary LWE secret `s_in`,
+drawing uniform masks `(a₀, a₁)` and RGSW error `(e₀, e₁)` from `bkErrLaw`. -/
+@[expose] noncomputable def bkLaw {d q ℓ n : ℕ} [NeZero q] (b_g : ℕ)
+    (S : Negacyclic (ZMod q) d) (s_in : Fin n → Bool)
+    (bkErrLaw : PMF ((Fin n → Fin ℓ → Negacyclic ℤ d) × (Fin n → Fin ℓ → Negacyclic ℤ d))) :
+    PMF (Fin n → RGSWCiphertext d q ℓ) :=
+  rgswVecLaw b_g S (fun i => if s_in i then 1 else 0) bkErrLaw
 
 /-- LWE key-switching-key sampling distribution encrypting `S.coeffs` under `s_out`, drawing
 uniform masks `a` and scalar errors from `kskErrLaw`. -/

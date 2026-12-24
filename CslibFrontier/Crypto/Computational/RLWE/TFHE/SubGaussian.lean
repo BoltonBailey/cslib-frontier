@@ -13,11 +13,9 @@ public import Mathlib.Probability.Moments.SubGaussian
 
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.ToMeasure
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.SubGaussian
 import CslibFrontier.Probability.SubGaussian
-import Mathlib.Probability.ProbabilityMassFunction.Integrals
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -70,6 +68,8 @@ gives the additive proxy, which feeds `succProbability_pbsDecodeErrorGame_le_of_
   has variance proxy `blindRotateVarianceBound n d b_g ℓ σ`, with its exponential tails.
 * `Cslib.Crypto.RLWE.TFHE.hasSubgaussianMGF_lweKSNoise`,
   `Cslib.Crypto.RLWE.TFHE.lweKSNoise_subgaussian_tail_le`: key-switching proxy and tail.
+* `Cslib.Crypto.RLWE.TFHE.bkErrLawOfCoeff_tail_subgaussian_le`: exponential `ℓ_∞` tail bound for
+  `bkErrLawOfCoeff` under sub-Gaussian coordinate errors.
 * `Cslib.Crypto.RLWE.TFHE.succProbability_pbsDecodeErrorGame_le_of_subgaussian`: exponential
   bound on the PBS decoding-error probability.
 
@@ -204,10 +204,10 @@ theorem blindRotateNoise_subgaussian_coeff_le {d q ℓ n : ℕ} {Ω : Type*} [Fi
     ((bkCoeffProductLaw μ).toOuterMeasure
         {ω | t ≤ |((blindRotateNoiseOfSample b_g S s_in a₀ a₁ val a b tv ω).coeffs i : ℝ)|}).toReal
       ≤ 2 * Real.exp (-t ^ 2 / (2 * blindRotateVarianceBound n d b_g ℓ σ)) := by
-  have h := (hasSubgaussianMGF_blindRotateNoise b_g S s_in a₀ a₁ val μ σ hsub a b tv
-    i).measure_abs_ge_le ht
-  rwa [Probability.PMF.measureReal_toMeasure_eq_toOuterMeasure,
-    Real.coe_toNNReal _ (blindRotateVarianceBound_nonneg n d b_g ℓ σ)] at h
+  simpa only [Real.coe_toNNReal _ (blindRotateVarianceBound_nonneg n d b_g ℓ σ)] using
+    Probability.PMF.toOuterMeasure_abs_ge_toReal_le (bkCoeffProductLaw μ)
+      (fun ω => ((blindRotateNoiseOfSample b_g S s_in a₀ a₁ val a b tv ω).coeffs i : ℝ)) _ ht
+      (hasSubgaussianMGF_blindRotateNoise b_g S s_in a₀ a₁ val μ σ hsub a b tv i)
 
 /-- **All-coefficient (`ℓ_∞`) exponential blind-rotation tail**: for `0 ≤ t`, a union bound over
 `i : Fin d` gives `Pr[∃ i, t ≤ |e_br.coeffs i|] ≤ d * (2 * exp (-t² / (2 * V)))` with
@@ -265,11 +265,29 @@ theorem lweKSNoise_subgaussian_tail_le {d q ℓ_ks : ℕ} {Ω : Type*} [Finite �
     ((Probability.PMF.pi ν).toOuterMeasure
         {ω | t ≤ |(lweKSNoise b_ks a_in (fun j r => val (ω (j, r))) : ℝ)|}).toReal ≤
       2 * Real.exp (-t ^ 2 / (2 * (d * ℓ_ks * ((2 ^ b_ks - 1 : ℕ) : ℝ) ^ 2 * σ ^ 2))) := by
-  have h := (hasSubgaussianMGF_lweKSNoise b_ks a_in val ν σ hsub).measure_abs_ge_le ht
-  rw [Probability.PMF.measureReal_toMeasure_eq_toOuterMeasure] at h
-  simpa only [NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_natCast] using h
+  simpa only [NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_natCast] using
+    Probability.PMF.toOuterMeasure_abs_ge_toReal_le (Probability.PMF.pi ν)
+      (fun ω => (lweKSNoise b_ks a_in (fun j r => val (ω (j, r))) : ℝ)) _ ht
+      (hasSubgaussianMGF_lweKSNoise b_ks a_in val ν σ hsub)
 
 /-! ### PBS decoding error -/
+
+/-- Sub-Gaussian `ℓ_∞` union bound for `bkErrLawOfCoeff`: under independent coordinate error laws
+that are sub-Gaussian with variance proxy `σ ^ 2`, any coordinate exceeds `B_rgsw` with
+probability at most `2 * n * ℓ * d * (2 * exp (-(B_rgsw + 1)² / (2 * σ²)))`. -/
+theorem bkErrLawOfCoeff_tail_subgaussian_le {d ℓ n : ℕ} {Ω : Type*} [Fintype Ω]
+    [MeasurableSpace Ω] [MeasurableSingletonClass Ω]
+    (val : Ω → ℤ) (μ : Fin n → RGSWCoeffIdx d ℓ → PMF Ω) (σ : ℝ≥0) (B_rgsw : ℕ)
+    (hsub : ∀ k idx, HasSubgaussianMGF (fun x => (val x : ℝ)) (σ ^ 2) (μ k idx).toMeasure) :
+    (bkErrLawOfCoeff val μ).toOuterMeasure
+        {err | ¬ ∀ k j i,
+          |(err.1 k j).coeffs i| ≤ B_rgsw ∧ |(err.2 k j).coeffs i| ≤ B_rgsw} ≤
+      Real.toNNReal ((2 * n * ℓ * d : ℝ) *
+        (2 * Real.exp (-((B_rgsw + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ : ℝ) ^ 2)))) :=
+  bkErrLawOfCoeff_tail_le val μ B_rgsw _ fun k idx => by
+    simpa only [NNReal.coe_pow] using
+      Probability.PMF.toOuterMeasure_abs_ge_toReal_le (μ k idx) (fun x => (val x : ℝ)) (σ ^ 2)
+        (Nat.cast_nonneg (B_rgsw + 1)) (hsub k idx)
 
 /-- **Exponential PBS decoding-error bound**: under independent bootstrapping-key error
 coefficients that are sub-Gaussian with variance proxy `σ ^ 2`, and the decoding margin
@@ -312,15 +330,7 @@ private example :
     HasSubgaussianMGF (fun x : Bool => ((if x then 1 else -1 : ℤ) : ℝ)) (1 ^ 2)
         (Probability.PMF.uniformOfFintype Bool).toMeasure ∧
       rgswExtVarianceBound 2 1 1 (1 : ℝ≥0) = 4 ∧ 2 * Real.exp (-(4 : ℝ) ^ 2 / (2 * 4)) < 1 := by
-  refine ⟨?_, by norm_num [rgswExtVarianceBound], ?_⟩
-  · have h := hasSubgaussianMGF_of_mem_Icc_of_integral_eq_zero (a := -1) (b := 1)
-      (X := fun x : Bool => ((if x then 1 else -1 : ℤ) : ℝ))
-      (μ := (Probability.PMF.uniformOfFintype Bool).toMeasure) (measurable_of_finite _).aemeasurable
-      (ae_of_all _ fun x => by cases x <;> norm_num) (by
-        rw [PMF.integral_eq_sum]
-        simp [Probability.PMF.uniformOfFintype_apply])
-    have hc : ((‖(1 : ℝ) - -1‖₊ / 2) ^ 2 : ℝ≥0) = 1 ^ 2 := NNReal.eq (by norm_num)
-    rwa [hc] at h
+  refine ⟨Probability.PMF.hasSubgaussianMGF_fairBoolCoin, by norm_num [rgswExtVarianceBound], ?_⟩
   · have h3 : (2 : ℝ) + 1 < Real.exp 2 := Real.add_one_lt_exp (by norm_num)
     rw [show -(4 : ℝ) ^ 2 / (2 * 4) = -2 by norm_num, Real.exp_neg, ← div_eq_mul_inv,
       div_lt_one (Real.exp_pos 2)]

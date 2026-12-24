@@ -13,12 +13,9 @@ public import CslibFrontier.Crypto.Computational.RLWE.TFHE.SubGaussian
 
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.ToMeasure
-import CslibFrontier.Probability.PMF.Union
-import CslibFrontier.Probability.SubGaussian
+import CslibFrontier.Probability.Product.SubGaussian
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PMFSwap
-import Mathlib.Probability.ProbabilityMassFunction.Integrals
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -164,48 +161,6 @@ theorem succProbability_gateCircuitErrorGame_le {d q ℓ ℓ_ks n n_in n_out : �
   simp only [pmf_norm, PMF.toOuterMeasure_pure_apply, Set.mem_singleton_iff, decide_eq_true_eq,
     ne_eq, hok, not_true_eq_false, exists_false, ↓reduceIte, le_rfl]
 
-private theorem pi_coord_subgaussian_tail {ι Ω : Type*} [Fintype ι] [Finite Ω]
-    [MeasurableSpace Ω] [MeasurableSingletonClass Ω] (val : Ω → ℤ) (μ : ι → PMF Ω)
-    (σ : ℝ≥0) (hsub : ∀ i, HasSubgaussianMGF (fun x => (val x : ℝ)) (σ ^ 2) (μ i).toMeasure)
-    (B : ℕ) (i : ι) :
-    ((PMF.pi μ).toOuterMeasure {ω | ((B + 1 : ℕ) : ℝ) ≤ |(val (ω i) : ℝ)|}).toReal ≤
-      2 * Real.exp (-((B + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ : ℝ) ^ 2)) := by
-  have hmap : (PMF.pi μ).toOuterMeasure {ω | ((B + 1 : ℕ) : ℝ) ≤ |(val (ω i) : ℝ)|} =
-      (μ i).toOuterMeasure {x | ((B + 1 : ℕ) : ℝ) ≤ |(val x : ℝ)|} := by
-    rw [← PMF.pi_map_eval μ i, PMF.toOuterMeasure_map_apply]
-    rfl
-  rw [hmap, ← PMF.measureReal_toMeasure_eq_toOuterMeasure]
-  simpa only [NNReal.coe_pow] using (hsub i).measure_abs_ge_le (Nat.cast_nonneg (B + 1))
-
-private theorem kskErrLaw_tail_subgaussian_le {d ℓ_ks : ℕ} {Ω : Type*} [Finite Ω]
-    [MeasurableSpace Ω] [MeasurableSingletonClass Ω] (val : Ω → ℤ)
-    (ν : Fin d × Fin ℓ_ks → PMF Ω) (σ : ℝ≥0) (B_lweks : ℕ)
-    (hsub : ∀ jr, HasSubgaussianMGF (fun x => (val x : ℝ)) (σ ^ 2) (ν jr).toMeasure) :
-    ((PMF.pi ν).map fun ω j r => val (ω (j, r))).toOuterMeasure
-        {err | ¬ ∀ j r, |err j r| ≤ (B_lweks : ℤ)} ≤
-      ((d * ℓ_ks : ℕ) *
-        Real.toNNReal (2 * Real.exp (-((B_lweks + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ : ℝ) ^ 2))) : ℝ≥0) := by
-  rw [PMF.toOuterMeasure_map_apply]
-  have hcov : ∀ ω ∈ (fun (ω : Fin d × Fin ℓ_ks → Ω) j r => val (ω (j, r))) ⁻¹'
-      {err | ¬ ∀ j r, |err j r| ≤ (B_lweks : ℤ)},
-      ∃ jr ∈ (Finset.univ : Finset (Fin d × Fin ℓ_ks)),
-        ((B_lweks + 1 : ℕ) : ℝ) ≤ |(val (ω jr) : ℝ)| := by
-    intro ω hω
-    change ¬ ∀ j r, |val (ω (j, r))| ≤ (B_lweks : ℤ) at hω
-    push Not at hω
-    obtain ⟨j, r, hgt⟩ := hω
-    exact ⟨(j, r), Finset.mem_univ _, by
-      exact_mod_cast (show ((B_lweks + 1 : ℕ) : ℤ) ≤ |val (ω (j, r))| by omega)⟩
-  have hunion := PMF.toOuterMeasure_toReal_le_card_mul (PMF.pi ν)
-    (Finset.univ : Finset (Fin d × Fin ℓ_ks))
-    (fun jr => {ω | ((B_lweks + 1 : ℕ) : ℝ) ≤ |(val (ω jr) : ℝ)|}) hcov
-    (fun jr _ => pi_coord_subgaussian_tail val ν σ hsub B_lweks jr)
-  rw [← ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _), ENNReal.coe_mul, ENNReal.coe_natCast,
-    ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_coe_nnreal,
-    Real.coe_toNNReal _ (by positivity), ← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
-  refine ENNReal.ofReal_le_ofReal (hunion.trans_eq ?_)
-  simp only [Finset.card_univ, Fintype.card_prod, Fintype.card_fin]
-
 /-- Depth-independent exponential bound on `gateCircuitErrorGame` under independent sub-Gaussian
 `bk` and `ksk` error coefficients, valid for a single shared evaluation key reused across all
 gates. -/
@@ -233,19 +188,13 @@ theorem succProbability_gateCircuitErrorGame_le_of_subgaussian {d q ℓ ℓ_ks n
           Real.toNNReal (2 * Real.exp (-((B_lweks + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ_ks : ℝ) ^ 2))) :=
   succProbability_gateCircuitErrorGame_le b_g b_ks B_init B_rgsw B_lweks sInLaw sRLWELaw inErrLaw
     _ _ hq8 hq_bg hq_ks hmargin inputs c δ_in _ _ hin
-    ((bkErrLawOfCoeff_tail_le val_bk μ B_rgsw
-        (2 * Real.exp (-((B_rgsw + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ_bk : ℝ) ^ 2)))
-        fun k idx => by
-          rw [← PMF.measureReal_toMeasure_eq_toOuterMeasure]
-          simpa only [NNReal.coe_pow] using
-            (hsub_bk k idx).measure_abs_ge_le (Nat.cast_nonneg (B_rgsw + 1))).trans_eq (by
-      congr 1
-      apply NNReal.eq
-      rw [Real.coe_toNNReal _ (by positivity), NNReal.coe_mul, NNReal.coe_natCast,
-        Real.coe_toNNReal _ (by positivity)]
-      push_cast
-      ring))
-    (kskErrLaw_tail_subgaussian_le val_ks ν σ_ks B_lweks hsub_ks)
+    ((bkErrLawOfCoeff_tail_subgaussian_le val_bk μ σ_bk B_rgsw hsub_bk).trans_eq <| by
+      rw [← Nat.cast_ofNat (n := 2), ← Nat.cast_mul, ← Nat.cast_mul, ← Nat.cast_mul,
+        Real.toNNReal_mul (Nat.cast_nonneg _), Real.toNNReal_natCast])
+    ((PMF.toOuterMeasure_map_pi_le_of_subgaussian ν val_ks σ_ks B_lweks hsub_ks _ _
+        fun ω hω hall => absurd (fun j r => hall (j, r)) hω).trans_eq <| by
+      simp only [Fintype.card_prod, Fintype.card_fin,
+        Real.toNNReal_mul (Nat.cast_nonneg _), Real.toNNReal_natCast])
 
 /-! ### 2. Single-Gate Sub-Gaussian Failure Game -/
 
@@ -351,8 +300,8 @@ theorem succProbability_gateBootErrorGame_le_of_subgaussian {d q ℓ ℓ_ks n : 
   have houter : (gateBootErrorGame b_g b_ks sInLaw sRLWELaw inErrLaw₁ inErrLaw₂
       (bkErrLawOfCoeff val_bk μ) ((PMF.pi ν).map fun ω j r => val_ks (ω (j, r)))
       op b₁ b₂).toOuterMeasure {true} ≤ ((δ_in₁ + δ_in₂ + δ_br + δ_ks : ℝ≥0) : ℝ≥0∞) := by
-    simp only [gateBootErrorGame, tfheEvalKeyLaw, bkLaw, lweKskLaw, bkErrLawOfCoeff, pmf_norm,
-      ENNReal.coe_add]
+    simp only [gateBootErrorGame, tfheEvalKeyLaw, bkLaw, rgswVecLaw, lweKskLaw, bkErrLawOfCoeff,
+      pmf_norm, ENNReal.coe_add]
     refine PMF.toOuterMeasure_bind_le sInLaw _ _ fun s_in =>
       PMF.toOuterMeasure_bind_le sRLWELaw _ _ fun S =>
       PMF.toOuterMeasure_bind_le _ _ _ fun a₁ =>
@@ -404,7 +353,7 @@ private example :
     gateCircuitErrorGame (d := 2) (q := 16) (ℓ := 1) (ℓ_ks := 1) (n := 0) 4 4
       (PMF.pure Fin.elim0) (PMF.pure 0) (PMF.pure ![4])
       (PMF.pure (Fin.elim0, Fin.elim0)) (PMF.pure 0) ![false] idCirc = PMF.pure true := by
-  simp only [gateCircuitErrorGame, tfheEvalKeyLaw, bkLaw, lweKskLaw, pmf_norm,
+  simp only [gateCircuitErrorGame, tfheEvalKeyLaw, bkLaw, rgswVecLaw, lweKskLaw, pmf_norm,
     uniform_bind_subsingleton (fun _ : Fin 1 => (Fin.elim0 : Fin 0 → ZMod 16)),
     uniform_bind_subsingleton (Fin.elim0 : Fin 0 → Fin 1 → Negacyclic (ZMod 16) 2),
     uniform_bind_subsingleton (fun (_ : Fin 2) (_ : Fin 1) => (Fin.elim0 : Fin 0 → ZMod 16))]
@@ -417,7 +366,7 @@ private example :
     gateBootErrorGame (d := 2) (q := 16) (ℓ := 1) (ℓ_ks := 1) (n := 0) 4 4
       (PMF.pure Fin.elim0) (PMF.pure 0) (PMF.pure 4) (PMF.pure 4)
       (PMF.pure (Fin.elim0, Fin.elim0)) (PMF.pure 0) .and true true = PMF.pure true := by
-  simp only [gateBootErrorGame, tfheEvalKeyLaw, bkLaw, lweKskLaw, pmf_norm,
+  simp only [gateBootErrorGame, tfheEvalKeyLaw, bkLaw, rgswVecLaw, lweKskLaw, pmf_norm,
     uniform_bind_subsingleton (Fin.elim0 : Fin 0 → ZMod 16),
     uniform_bind_subsingleton (Fin.elim0 : Fin 0 → Fin 1 → Negacyclic (ZMod 16) 2),
     uniform_bind_subsingleton (fun (_ : Fin 2) (_ : Fin 1) => (Fin.elim0 : Fin 0 → ZMod 16))]
@@ -472,14 +421,7 @@ private example :
       expBr + 2 * Real.exp (-((1000 + 1 : ℕ) : ℝ) ^ 2 /
         (2 * (16 * 32 * ((2 ^ 1 - 1 : ℕ) : ℝ) ^ 2 * (1 : ℝ) ^ 2))) < 1 := by
   have hsg : HasSubgaussianMGF (fun x : Bool => ((if x then 1 else -1 : ℤ) : ℝ)) (1 ^ 2)
-      (PMF.uniformOfFintype Bool).toMeasure := by
-    have h := hasSubgaussianMGF_of_mem_Icc_of_integral_eq_zero (a := -1) (b := 1)
-      (X := fun x : Bool => ((if x then 1 else -1 : ℤ) : ℝ))
-      (μ := (PMF.uniformOfFintype Bool).toMeasure) (measurable_of_finite _).aemeasurable
-      (ae_of_all _ fun x => by cases x <;> norm_num) (by
-        rw [PMF.integral_eq_sum]
-        simp [PMF.uniformOfFintype_apply])
-    rwa [show ((‖(1 : ℝ) - -1‖₊ / 2) ^ 2 : ℝ≥0) = 1 ^ 2 from NNReal.eq (by norm_num)] at h
+      (PMF.uniformOfFintype Bool).toMeasure := PMF.hasSubgaussianMGF_fairBoolCoin
   have hexp10 : (3 : ℝ) ^ 10 ≤ Real.exp 20 := by
     calc (3 : ℝ) ^ 10 ≤ (Real.exp 2) ^ 10 :=
           pow_le_pow_left₀ (by norm_num)
