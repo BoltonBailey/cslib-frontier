@@ -244,21 +244,6 @@ and `args.loc` in range. -/
         ValidWhpSlice fl.N ((extractFastMeta fl s.mem).shadowIns args.b) slSh shMap ∧
         args.fp < 2 ^ fpBitsWhp fl.N ∧ args.loc < 2 ^ valLaneBitsWhp fl.N)
 
-private def shadowRoleProg (r : ℕ) : Memory.Prog ℕ :=
-  if r = 0 then pure 1 else if r = 1 then pure 2 else pure 0
-
-private theorem shadowRoleProg_ft {w r : ℕ} {s : Memory.State} :
-    Memory.FramedTriple w s (shadowRoleProg r) 0 ∅ fun res t =>
-      res = shadowRoleOf r ∧ t = s := by
-  unfold shadowRoleProg shadowRoleOf
-  split_ifs <;> exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
-
-private theorem realizesBounded_shadowRole :
-    RealizesBounded .exact shadowRoleProg (WordEncoding.encode (α := ℕ))
-      (WordEncoding.encode (α := ℕ)) (fun w _ _ => 2 < 2 ^ w) (fun _ _ => 0) := by
-  realize
-  all_goals fits
-
 /-- Maintain bucket `args.b`'s shadow B+-tree slice after a drained key insertion (`cost ≤ 2473`,
 `S = (fl.btL.toSliceRef b shRole).ownedSet fl.btL.toPoolBounds ∪ fl.mp.bktMetaReg`,
 `¬ReadsWidth`). Starts shadow compaction (`shadowCode b := 1`) when idle above threshold, or

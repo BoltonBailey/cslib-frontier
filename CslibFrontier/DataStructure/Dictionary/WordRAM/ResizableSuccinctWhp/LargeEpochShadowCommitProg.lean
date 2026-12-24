@@ -25,6 +25,8 @@ Word-RAM realization layer ([BenderFarachColtonKuszmaulKuszmaul2024], Sections 4
 
 ## Main definitions
 
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.shadowRoleProg`: pure shadow-slice
+  role rotation program corresponding to `shadowRoleOf` (`cost = 0`, `S = ∅`, `¬ReadsWidth`).
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FastCommitShadowArgs`,
   `fastCommitShadowProg`: word-encoded argument record and `O(1)` bucket shadow-slice commit
   program (`cost ≤ 42`, `S = fl.mp.bktMetaReg`, `¬ReadsWidth`).
@@ -34,6 +36,9 @@ Word-RAM realization layer ([BenderFarachColtonKuszmaulKuszmaul2024], Sections 4
 
 ## Main results
 
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.shadowRoleProg_ft`,
+  `realizesBounded_shadowRole`: pure `Memory.FramedTriple` (`cost = 0`, `S = ∅`) and
+  `RealizesBounded .exact` certificate for `shadowRoleProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastCommitShadowProg_framedTriple`,
   `realizesBounded_fastCommitShadow`: `Memory.FramedTriple` (`S = fl.mp.bktMetaReg`) and
   `RealizesBounded .exact` certificate for `fastCommitShadowProg`.
@@ -41,10 +46,10 @@ Word-RAM realization layer ([BenderFarachColtonKuszmaulKuszmaul2024], Sections 4
   `FastEpochInvGen` preservation bridge for committing a completed shadow B+-tree slice.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.shadow_tiers_preserve`,
   `shadow_owned_mem_bounds`, `shadow_owned_mem_tryBound`, `extractFastMeta_congr_bt`,
-  `shadow_bp_congr`, `shadow_trie_congr`, `shadow_frame_preserves`, `shadow_cur_old_preserves`,
-  `shadow_bt_complete_preserves`, `writeBktLane_step`: cross-region frame, metadata-congruence,
-  and bucket-lane step bridges shared with deamortized shadow compaction and candidate
-  salt-search transitions.
+  `bktMeta_mod_preserves_btree`, `shadow_bp_congr`, `shadow_trie_congr`, `shadow_frame_preserves`,
+  `shadow_cur_old_preserves`, `shadow_bt_complete_preserves`, `writeBktLane_step`: cross-region
+  frame, metadata-congruence, and bucket-lane step bridges shared with deamortized shadow
+  compaction, removal, and candidate salt-search transitions.
 
 ## Implementation notes
 
@@ -287,6 +292,37 @@ theorem extractFastMeta_congr_bt {fl : FastEpochLayout} {w b role : ℕ}
     readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w m₁ slot =
       readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w m₀ slot
 
+/-- Any memory update confined to `fl.mp.bktMetaReg` that preserves `BktSlotsPres fl 12` keeps
+every B+-tree slice representation `(b', role')` intact. -/
+theorem bktMeta_mod_preserves_btree {fl : FastEpochLayout} {w b' role' fr : ℕ}
+    {sl : BTreeSlice} {m₀ m₁ : ℕ → ℕ} (hv : fl.Valid w fr)
+    (hb' : b' < numBucketsWhp fl.N) (hrole' : role' < 3)
+    (hout : ∀ a, a ∉ fl.mp.bktMetaReg → m₁ a = m₀ a) (hslots : BktSlotsPres fl 12 m₀ m₁)
+    (hrep : (fl.btL.toSliceRef b' role').MemRep fl.btL.nSlice sl m₀) :
+    (fl.btL.toSliceRef b' role').MemRep fl.btL.nSlice sl m₁ := by
+  let r := fl.btL.toSliceRef b' role'
+  have hrv := hv.bt_valid.toSliceRefValid hb' hrole'
+  obtain ⟨halloc, h0, h1, hnd⟩ := hrep
+  dsimp only [BTreeSliceRef.rdHdr, BTreeEpochLayout.toSliceRef, FastEpochLayout.btL,
+    epochBTreeLayout] at h0 h1
+  have hidx0 : r.hdrIdx = 16 * b' + 6 + 2 * role' := rfl
+  have hidx1 : r.hdrIdx + 1 = 16 * b' + 7 + 2 * role' := by omega
+  refine ⟨halloc, (hslots r.hdrIdx (by omega) (by omega)).trans h0,
+    (hslots (r.hdrIdx + 1) (by omega) (by omega)).trans h1, fun u hu => ?_⟩
+  have hnod : r.nodeBase + u < fl.btL.toPoolBounds.totalNodes := by
+    have hnr := hrv.hnodeRange
+    dsimp only [r, BTreeEpochLayout.toPoolBounds] at hnr ⊢
+    have := lt_of_lt_of_le hu halloc
+    omega
+  have hrd : r.rdNode m₁ (r.nodeBase + u) = r.rdNode m₀ (r.nodeBase + u) :=
+    hrv.rdNode_congr_of_hdrOut hnod fun a ha => hout a fun hbm => by
+      dsimp only [BTreeSliceRef.hdrOwnedSet, BTreeSliceRef.seg, BTreeEpochLayout.toSliceRef,
+        BTreeEpochLayout.toPoolBounds, FastEpochLayout.btL, epochBTreeLayout,
+        BlockPoolLayout.bktMetaReg, BlockPoolLayout.reg, BlockPoolLayout.endOf,
+        FastEpochLayout.mp, epochBpMetaLayout] at ha hbm
+      exact ha hbm
+  exact hrd.trans (hnd u hu)
+
 private theorem shadow_bp_meta_bounds {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) :
     fl.mp.hdrBase + 8 ≤ fl.metaBase + offBktMeta fl.c fl.w fl.N ∧
     offBktMeta fl.c fl.w fl.N ≤ offBTreeMeta fl.c fl.w fl.N ∧
@@ -460,7 +496,26 @@ theorem shadow_frame_preserves {fl : FastEpochLayout} {w slack : ℕ}
       dsimp only [FastEpochLayout.sysL]
       rw [hpair' _ (hsys.2.1.core.toPhys_lt (hsys.1.M_eq ▸ hb') hloc')]⟩
 
-/-! ## Section 2: `fastCommitShadowProg` and `FastEpochInvGen.of_commitShadow` -/
+/-! ## Section 2: `shadowRoleProg`, `fastCommitShadowProg`, and `FastEpochInvGen.of_commitShadow` -/
+
+/-- Shadow-compaction B+-tree slice role rotation corresponding to `shadowRoleOf` (`cost = 0`,
+`S = ∅`). -/
+def shadowRoleProg (r : ℕ) : Memory.Prog ℕ :=
+  if r = 0 then pure 1 else if r = 1 then pure 2 else pure 0
+
+/-- Pure `Memory.FramedTriple` specification for `shadowRoleProg` (`cost = 0`, `S = ∅`). -/
+theorem shadowRoleProg_ft {w r : ℕ} {s : Memory.State} :
+    Memory.FramedTriple w s (shadowRoleProg r) 0 ∅ fun res t =>
+      res = shadowRoleOf r ∧ t = s := by
+  unfold shadowRoleProg shadowRoleOf
+  split_ifs <;> exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+
+/-- Parameter-free `RealizesBounded .exact` certificate for `shadowRoleProg` (`¬ReadsWidth`). -/
+theorem realizesBounded_shadowRole :
+    RealizesBounded .exact shadowRoleProg (WordEncoding.encode (α := ℕ))
+      (WordEncoding.encode (α := ℕ)) (fun w _ _ => 2 < 2 ^ w) (fun _ _ => 0) := by
+  realize
+  all_goals fits
 
 private def fastCommitShadowBody (args : FastCommitShadowArgs) : Memory.Prog Unit := do
   fastWriteBktLaneProg ⟨args.pBase, args.b, 12, args.shRole⟩

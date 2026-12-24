@@ -118,9 +118,6 @@ private word_enc_structure encFastDelTryArgs : FastDelTryArgs where
 
 private instance : WordEncoding FastDelTryArgs := ⟨5, encFastDelTryArgs⟩
 
-private def shadowRoleProg (r : ℕ) : Memory.Prog ℕ :=
-  if r = 0 then pure 1 else if r = 1 then pure 2 else pure 0
-
 private def fastDelCurShadowProg (args : FastBTreeKeyArgs) : Memory.Prog Unit := do
   fastBTreeDeleteProg args
   let sc ← fastReadBktLaneProg (args.pBase, (args.b, 15))
@@ -424,18 +421,6 @@ structure FastUnindexOut (slackCur : ℕ) (fl : FastEpochLayout) (bp : BlockPool
   hole : TierInvHole slackCur fl bp θ_bkt θ_fp t.mem b delLoc false
 
 /-! ## Section 2: Shared Buffer, Frame, and `RealizesBounded` Helpers -/
-
-private theorem shadowRoleProg_ft {w r : ℕ} {s : Memory.State} :
-    Memory.FramedTriple w s (shadowRoleProg r) 0 ∅ fun res t =>
-      res = shadowRoleOf r ∧ t = s := by
-  unfold shadowRoleProg shadowRoleOf
-  split_ifs <;> exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
-
-private theorem realizesBounded_shadowRole :
-    RealizesBounded .exact shadowRoleProg (WordEncoding.encode (α := ℕ))
-      (WordEncoding.encode (α := ℕ)) (fun w _ _ => 2 < 2 ^ w) (fun _ _ => 0) := by
-  realize
-  all_goals fits
 
 private theorem tiers_old_valid {slackCur : ℕ} {fl : FastEpochLayout} {bp : BlockPoolState}
     {slack : ℕ} {θ_bkt : BktSeed fl.c fl.U fl.N} {θ_fp : FpSeed fl.c fl.U fl.N}

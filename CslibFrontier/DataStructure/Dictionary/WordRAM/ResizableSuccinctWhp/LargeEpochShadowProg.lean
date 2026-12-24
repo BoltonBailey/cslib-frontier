@@ -87,9 +87,6 @@ private word_enc_structure encFastShadowBodyTailArgs : FastShadowBodyTailArgs wh
 
 private instance : WordEncoding FastShadowBodyTailArgs := ⟨5, encFastShadowBodyTailArgs⟩
 
-private def shadowRoleProg (r : ℕ) : Memory.Prog ℕ :=
-  if r = 0 then pure 1 else if r = 1 then pure 2 else pure 0
-
 private def fastShadowBodyTailProg : FastShadowBodyTailArgs → Memory.Prog Unit
   | args => do
     let nCap ← Memory.read (args.pBase + 0)
@@ -137,18 +134,6 @@ private def ShMapTrunc (mapBTree : ℕ → ℕ → Option ℕ) (b shPos : ℕ)
   ∀ fp', shMap₁ fp' = match mapBTree b fp' with
     | some loc => if loc < shPos + 1 then some loc else none
     | none => none
-
-private theorem shadowRoleProg_ft {w r : ℕ} {s : Memory.State} :
-    Memory.FramedTriple w s (shadowRoleProg r) 0 ∅ fun res t =>
-      res = shadowRoleOf r ∧ t = s := by
-  unfold shadowRoleProg shadowRoleOf
-  split_ifs <;> exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
-
-private theorem realizesBounded_shadowRole :
-    RealizesBounded .exact shadowRoleProg (WordEncoding.encode (α := ℕ))
-      (WordEncoding.encode (α := ℕ)) (fun w _ _ => 2 < 2 ^ w) (fun _ _ => 0) := by
-  realize
-  all_goals fits
 
 private theorem fastShadowBodyTail_steps_ready {fl : FastEpochLayout} {w b shRole fp shPos ins : ℕ}
     {slSh : BTreeSlice} {shMap : ℕ → Option ℕ} {s : Memory.State}
@@ -259,35 +244,6 @@ private theorem realizesBounded_fastShadowBodyTail :
        | (obtain ⟨hp1, hp2, hp3⟩ := fastShadowBodyTail_steps_ready hmem hr hb hshRole_lt hshIns_le
             hrep_sh hv_sh hfp hval_lt hshIns_N
           first | exact hp1 | exact hp2 | exact hp3))
-
-private theorem bktMeta_mod_preserves_btree {fl : FastEpochLayout} {w b' role' fr : ℕ}
-    {sl : BTreeSlice} {m₀ m₁ : ℕ → ℕ} (hv : fl.Valid w fr)
-    (hb' : b' < numBucketsWhp fl.N) (hrole' : role' < 3)
-    (hout : ∀ a, a ∉ fl.mp.bktMetaReg → m₁ a = m₀ a) (hslots : BktSlotsPres fl 12 m₀ m₁)
-    (hrep : (fl.btL.toSliceRef b' role').MemRep fl.btL.nSlice sl m₀) :
-    (fl.btL.toSliceRef b' role').MemRep fl.btL.nSlice sl m₁ := by
-  let r := fl.btL.toSliceRef b' role'
-  have hrv := hv.bt_valid.toSliceRefValid hb' hrole'
-  obtain ⟨halloc, h0, h1, hnd⟩ := hrep
-  dsimp only [BTreeSliceRef.rdHdr, BTreeEpochLayout.toSliceRef, FastEpochLayout.btL,
-    epochBTreeLayout] at h0 h1
-  have hidx0 : r.hdrIdx = 16 * b' + 6 + 2 * role' := rfl
-  have hidx1 : r.hdrIdx + 1 = 16 * b' + 7 + 2 * role' := by omega
-  refine ⟨halloc, (hslots r.hdrIdx (by omega) (by omega)).trans h0,
-    (hslots (r.hdrIdx + 1) (by omega) (by omega)).trans h1, fun u hu => ?_⟩
-  have hnod : r.nodeBase + u < fl.btL.toPoolBounds.totalNodes := by
-    have hnr := hrv.hnodeRange
-    dsimp only [r, BTreeEpochLayout.toPoolBounds] at hnr ⊢
-    have := lt_of_lt_of_le hu halloc
-    omega
-  have hrd : r.rdNode m₁ (r.nodeBase + u) = r.rdNode m₀ (r.nodeBase + u) :=
-    hrv.rdNode_congr_of_hdrOut hnod fun a ha => hout a fun hbm => by
-      dsimp only [BTreeSliceRef.hdrOwnedSet, BTreeSliceRef.seg, BTreeEpochLayout.toSliceRef,
-        BTreeEpochLayout.toPoolBounds, FastEpochLayout.btL, epochBTreeLayout,
-        BlockPoolLayout.bktMetaReg, BlockPoolLayout.reg, BlockPoolLayout.endOf,
-        FastEpochLayout.mp, epochBpMetaLayout] at ha hbm
-      exact ha hbm
-  exact hrd.trans (hnd u hu)
 
 private theorem shMap_step_eq {fl : FastEpochLayout} {bp : BlockPoolState}
     {θ_bkt : BktSeed fl.c fl.U fl.N} {θ_fp : FpSeed fl.c fl.U fl.N} {mem : ℕ → ℕ}
