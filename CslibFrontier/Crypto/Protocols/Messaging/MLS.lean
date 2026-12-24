@@ -29,25 +29,34 @@ XOR), `epoch_secret`, `application_secret`, `confirmation_key`, and next `init_s
 Scope: stateful multi-member session agreement (`mlsCommitEpoch_group_agreement`) is proved on
 typed per-member records (`GroupContext`, the modeled 5-secret subset `EpochSecrets`,
 `MLSSchedule`, `MLSMemberState`), where each member stores only the shared public ratchet tree plus
-its own direct-path derived decryption keys (erasing ephemeral TreeKEM path secrets,
-`joiner_secret`, and `epoch_secret`). `mlsCommitEpoch` computes `nextCtx.treeHash` and
-`nextCtx.confirmedTranscriptHash` from the updated ratchet tree and `UpdatePath`, while
-`mlsProcessCommit` validates all four `GroupContext` fields (`groupId`, `epoch + 1`, `treeHash`,
-and `confirmedTranscriptHash`) and returns the updated `MLSMemberState` with intermediate secrets
-erased. The word-level `wordMLSSchedule` instantiates `MLSSchedule` on `n`-bit secrets with
-`extractKDF` and 1-bit-labeled `ctxKDF` (`false :: encCtx ctx` for `joiner_secret`, `true ::
-encCtx ctx` for `epoch_secret`), bridging two-epoch execution with commit-dependent `GroupContext`
-hashes to `mlsTreeKEMPCSRealGame` (`eval_mlsCommitEpoch_word_eq`). The computational theorems
-(`mls_singleEpochFS_step`, `mls_treeKEM_passivePCSHealing_step`,
+its own direct-path derived decryption keys (erasing ephemeral TreeKEM path secrets, previous
+`init_secret`, `joiner_secret`, and `epoch_secret`, while passive receivers retain their unshared
+direct-path decryption keys at levels `j ≤ lcaLevel` until they author their own commit).
+`mlsCommitEpoch` propagates `treeKEMCreateCommit`'s active-sender guard and computes
+`nextCtx.treeHash` and `nextCtx.confirmedTranscriptHash` from the updated ratchet tree and
+`UpdatePath`, while `mlsProcessCommit` rejects self-commits, blank/removed receiver leaves, and
+blank/removed sender leaves and validates all four `GroupContext` fields (`groupId`, `epoch + 1`,
+`treeHash`, and `confirmedTranscriptHash`). The word-level `wordMLSSchedule` instantiates
+`MLSSchedule` on `n`-bit secrets using `extractKDF`, 1-bit-labeled `ctxKDF` (`false :: encCtx ctx`
+for `joiner_secret`, `true :: encCtx ctx` for `epoch_secret`), and a fixed-width compressing
+`GroupContext` digest `encCtx` (`(encCtx ctx).length = ctxLen n`; because `GroupContext.epoch : ℕ`
+is unbounded, `encCtx` cannot be globally injective over nonempty `GroupContext` and requires
+collision resistance or a bounded context domain to separate distinct contexts). The computational
+theorems (`mls_singleEpochFS_step`, `mls_treeKEM_passivePCSHealing_step`,
 `mls_groupContext_twoContextSep_step`) are **intermediate steps** toward full [RFC9420] /
-[AlwenCorettiDodisTse2020] security: `mls_singleEpochFS_step` is an isolated 3-tag `expandKDF`
-key-separation step on a uniform `epoch_secret` (without running `mlsCommitEpoch` or exposing tree
-state or commit transcripts); `mls_treeKEM_passivePCSHealing_step` models fixed height `m`, passive
-epoch-boundary compromise, one honest healing commit exposing broadcast `oldPathPublicKeys` and
-`newPathPublicKeys`, and transcript-dependent polynomial-time `ctxBits` via adaptive 1-query
-`IsOraclePPT` reductions. Welcome/exporter/sender-data/external/membership/resumption/authenticator
-epoch secrets, PSK injection, external commits, confirmation-tag MAC verification, Welcome
-messages, and an active delivery service remain out of scope.
+[AlwenCorettiDodisTse2020] security:
+* `mls_singleEpochFS_step` bridges a real single-epoch `mlsCommitEpoch` execution on
+  `(wordTreeKEMScheme, wordMLSSchedule)` over any copath-agreeing base tree
+  (`eval_mlsSingleEpochFS_word_eq`) under **left-keyed** `PseudorandomFunction extractKDF` on the
+  erased `prevInitSecret`, `ctxKDF`, and `expandKDF`, exposing the broadcast `UpdatePath`,
+  post-commit sender `memberState.priv` keys, and persistent copath decryption keys;
+* `mls_treeKEM_passivePCSHealing_step` bridges two consecutive `mlsCommitEpoch` transitions (epoch
+  `t` and healing epoch `t + 1`) over any copath-agreeing base tree (`eval_mlsCommitEpoch_word_eq`)
+  at fixed height `m`, exposing compromised epoch-`t` secrets, both epochs' broadcast
+  `pathPublicKeys` and copath ciphertexts, and transcript-dependent polynomial-time context digests.
+Welcome/exporter/sender-data/external/membership/resumption/authenticator epoch secrets, PSK
+injection, external commits, confirmation-tag MAC verification, Welcome messages, and an active
+delivery service remain out of scope.
 
 ## Main definitions
 
@@ -57,25 +66,26 @@ messages, and an active delivery service remain out of scope.
   `Cslib.Crypto.Protocols.Messaging.MLS.MLSSchedule.deriveEpoch`,
   `Cslib.Crypto.Protocols.Messaging.MLS.MLSMemberState`,
   `Cslib.Crypto.Protocols.Messaging.MLS.mlsCommitEpoch`,
-  `Cslib.Crypto.Protocols.Messaging.MLS.mlsProcessCommit`: typed MLS key schedule and hash-checked
-  stateful per-member group session transitions.
+  `Cslib.Crypto.Protocols.Messaging.MLS.mlsProcessCommit`: typed MLS key schedule and hash-checked,
+  sender-liveness-guarded stateful per-member group session transitions.
 * `Cslib.Crypto.Protocols.Messaging.MLS.wordMLSSchedule`: word-level `MLSSchedule` instance
-  using `extractKDF` and labeled context-bound `ctxKDF` expansion for `joiner_secret` and
-  `epoch_secret`.
-* `Cslib.Crypto.Protocols.Messaging.MLS.MLSEpochFSView`,
+  using `extractKDF`, fixed-width compressing context digest `encCtx`, and 1-bit-labeled `ctxKDF`
+  expansion for `joiner_secret` and `epoch_secret`.
+* `Cslib.Crypto.Protocols.Messaging.MLS.MLSCommitTranscript`,
+  `Cslib.Crypto.Protocols.Messaging.MLS.MLSEpochFSView`,
   `Cslib.Crypto.Protocols.Messaging.MLS.MLSEpochFSAdversary`,
   `Cslib.Crypto.Protocols.Messaging.MLS.mlsEpochFSRealGame`,
-  `Cslib.Crypto.Protocols.Messaging.MLS.mlsEpochFSIdealGame`: structured 3-tag `expandKDF`
-  epoch-key-separation view, typed adversary class, and games.
+  `Cslib.Crypto.Protocols.Messaging.MLS.mlsEpochFSIdealGame`: single-epoch commit transcript,
+  bridged passive forward-secrecy view (including broadcast `UpdatePath` and post-commit sender and
+  receiver/copath `memberState.priv` keys), typed adversary class, and games.
 * `Cslib.Crypto.Protocols.Messaging.MLS.MLSPCSTranscript`,
   `Cslib.Crypto.Protocols.Messaging.MLS.MLSPCSView`,
   `Cslib.Crypto.Protocols.Messaging.MLS.MLSPCSAdversary`,
   `Cslib.Crypto.Protocols.Messaging.MLS.mlsTreeKEMPCSRealGame`,
   `Cslib.Crypto.Protocols.Messaging.MLS.mlsTreeKEMPCSIdealGame`,
-  `Cslib.Crypto.Protocols.Messaging.MLS.mlsToTreeKEMDistinguisher`,
-  `Cslib.Crypto.Protocols.Messaging.MLS.mlsPostTreeKEMToFSDistinguisher`: public two-epoch commit
-  transcript, structured passive TreeKEM + MLS PCS view (including broadcast direct-path public
-  keys), typed adversary class, games, and certified PPT reductions.
+  `Cslib.Crypto.Protocols.Messaging.MLS.mlsToTreeKEMDistinguisher`: public two-epoch commit
+  transcript, structured passive TreeKEM + MLS PCS view, typed adversary class, games, and
+  certified PPT reduction.
 * `Cslib.Crypto.Protocols.Messaging.MLS.MLSContextSepView`,
   `Cslib.Crypto.Protocols.Messaging.MLS.MLSContextSepAdversary`,
   `Cslib.Crypto.Protocols.Messaging.MLS.mlsContextSepRealGame`,
@@ -87,16 +97,18 @@ messages, and an active delivery service remain out of scope.
 * `Cslib.Crypto.Protocols.Messaging.MLS.mlsCommitEpoch_group_agreement`: stateful
   multi-member session agreement (keys, hash-verified context, public tree, and local
   invariants).
+* `Cslib.Crypto.Protocols.Messaging.MLS.eval_mlsSingleEpochFS_word_eq`,
+  `Cslib.Crypto.Protocols.Messaging.MLS.mls_singleEpochFS_step`: single-epoch distributional bridge
+  and passive fixed-height-`m` MLS forward-secrecy step under left-keyed `PseudorandomFunction
+  extractKDF`, `ctxKDF`, and `expandKDF`.
 * `Cslib.Crypto.Protocols.Messaging.MLS.eval_mlsCommitEpoch_word_eq`: distributional bridge
-  connecting two-epoch `wordTreeKEMScheme` + `wordMLSSchedule` commits with commit-dependent
-  tree/transcript hashes to `mlsTreeKEMPCSRealGame`.
-* `Cslib.Crypto.Protocols.Messaging.MLS.mls_singleEpochFS_step`: isolated 3-tag `expandKDF`
-  epoch-key-separation step on a uniform `epoch_secret` under `PseudorandomFunctionOver`.
+  connecting two consecutive `mlsCommitEpoch` transitions on `(wordTreeKEMScheme, wordMLSSchedule)`
+  over any copath-agreeing base tree with chained commit-dependent tree/transcript hashes to
+  `mlsTreeKEMPCSRealGame`.
 * `Cslib.Crypto.Protocols.Messaging.MLS.isPPT_mlsToTreeKEMDistinguisher`,
-  `Cslib.Crypto.Protocols.Messaging.MLS.isPPT_mlsPostTreeKEMToFSDistinguisher`,
   `Cslib.Crypto.Protocols.Messaging.MLS.mls_treeKEM_passivePCSHealing_step`: certified PPT
-  reductions and passive fixed-height-`m` TreeKEM + MLS PCS healing step with transcript-dependent
-  `GroupContext`.
+  reduction and passive fixed-height-`m` TreeKEM + MLS PCS healing step across two `mlsCommitEpoch`
+  transitions with transcript-dependent `GroupContext`.
 * `Cslib.Crypto.Protocols.Messaging.MLS.mls_groupContext_twoContextSep_step`: passive two-context
   group-context domain separation step under `PseudorandomFunctionOver`.
 
@@ -221,8 +233,10 @@ end MLSSchedule
 
 /-- Local MLS session state held by one group member across epoch boundaries (after [RFC9420]):
 pairs the member's `TreeKEM.MemberState` (shared public ratchet tree plus own direct-path derived
-secret keys only, with ephemeral TreeKEM path secrets erased) with `GroupContext`, carried
-`init_secret`, and derived epoch keys while erasing `joiner_secret` and `epoch_secret`. -/
+decryption secret keys, with ephemeral TreeKEM path secrets erased while passive receivers retain
+unshared `directSecret` keys at `j ≤ lcaLevel` until their own next commit) with `GroupContext`,
+carried `init_secret`, and derived epoch keys while erasing prior `init_secret`, `joiner_secret`,
+and `epoch_secret`. -/
 structure MLSMemberState (h : ℕ) (PK SK Secret GroupId TreeHash TranscriptHash : Type) where
   /-- Member's local TreeKEM state (public ratchet tree and own direct-path decryption keys). -/
   memberState : MemberState h PK SK
@@ -239,34 +253,39 @@ section GroupSession
 
 variable {h : ℕ} {PK SK CT Secret GroupId TreeHash TranscriptHash : Type}
 
-/-- Execute an MLS commit epoch for committing member `st`: run `treeKEMCreateCommit`, construct
+/-- Execute an MLS commit epoch for active committing member `st`: run `treeKEMCreateCommit`
+(returning `pure none` if `st`'s leaf is blank or lacks a level-`0` secret key), construct
 `nextCtx` locally by incrementing `epoch` and hashing the updated public ratchet tree and
 `commit.updatePath` via `(hashTree, hashTranscript)`, evaluate `sched.deriveEpoch`, and erase
-ephemeral TreeKEM path secrets, `joinerSecret`, and `epochSecret` in the updated
-`MLSMemberState`. -/
+ephemeral TreeKEM path secrets, prior `initSecret`, `joinerSecret`, and `epochSecret` in the
+updated `MLSMemberState`. -/
 @[expose] def mlsCommitEpoch (S : TreeKEMScheme PK SK CT Secret)
     (sched : MLSSchedule Secret (GroupContext GroupId TreeHash TranscriptHash))
     (hashTree : PublicRatchetTree h PK → TreeHash)
     (hashTranscript : TranscriptHash → UpdatePath h PK CT → TranscriptHash)
     (st : MLSMemberState h PK SK Secret GroupId TreeHash TranscriptHash)
     (s0 : Secret) :
-    ProbComp (MLSMemberState h PK SK Secret GroupId TreeHash TranscriptHash ×
-      TreeCommit h PK CT Secret × GroupContext GroupId TreeHash TranscriptHash) := do
-  let (nextMemberSt, commit) ← treeKEMCreateCommit S st.memberState s0
-  let nextCtx : GroupContext GroupId TreeHash TranscriptHash :=
-    ⟨st.context.groupId, st.context.epoch + 1, hashTree nextMemberSt.tree,
-      hashTranscript st.context.confirmedTranscriptHash commit.updatePath⟩
-  let sec := sched.deriveEpoch st.initSecret commit.commitSecret nextCtx
-  let nextSt : MLSMemberState h PK SK Secret GroupId TreeHash TranscriptHash :=
-    ⟨nextMemberSt, nextCtx, sec.nextInitSecret, sec.applicationSecret, sec.confirmationKey⟩
-  return (nextSt, commit, nextCtx)
+    ProbComp (Option (MLSMemberState h PK SK Secret GroupId TreeHash TranscriptHash ×
+      TreeCommit h PK CT Secret × GroupContext GroupId TreeHash TranscriptHash)) := do
+  match ← treeKEMCreateCommit S st.memberState s0 with
+  | none => return none
+  | some (nextMemberSt, commit) =>
+    let nextCtx : GroupContext GroupId TreeHash TranscriptHash :=
+      ⟨st.context.groupId, st.context.epoch + 1, hashTree nextMemberSt.tree,
+        hashTranscript st.context.confirmedTranscriptHash commit.updatePath⟩
+    let sec := sched.deriveEpoch st.initSecret commit.commitSecret nextCtx
+    let nextSt : MLSMemberState h PK SK Secret GroupId TreeHash TranscriptHash :=
+      ⟨nextMemberSt, nextCtx, sec.nextInitSecret, sec.applicationSecret, sec.confirmationKey⟩
+    return some (nextSt, commit, nextCtx)
 
 /-- Process an incoming MLS commit for receiving member `st`: advance `st.memberState` and recover
 `commitSecret` via `treeKEMProcessCommit` (rejecting self-commits, blank/removed receiver leaves,
-non-resolution targets, and mismatched shared-ancestor `pathPublicKeys`), verify that `nextCtx`
-matches `(st.context.groupId, st.context.epoch + 1, hashTree nextMemberSt.tree, hashTranscript
-st.context.confirmedTranscriptHash upd)`, evaluate `sched.deriveEpoch`, and return the updated
-`MLSMemberState` with `joinerSecret` and `epochSecret` erased. -/
+blank/removed sender leaves, non-resolution targets, and mismatched shared-ancestor
+`pathPublicKeys`, while retaining `st`'s unshared `directSecret` decryption keys at `j ≤ lcaLevel`),
+verify that `nextCtx` matches `(st.context.groupId, st.context.epoch + 1,
+hashTree nextMemberSt.tree, hashTranscript st.context.confirmedTranscriptHash upd)`, evaluate
+`sched.deriveEpoch`, and return the updated `MLSMemberState` with prior `initSecret`,
+`joinerSecret`, and `epochSecret` erased. -/
 @[expose] def mlsProcessCommit [DecidableEq PK] [DecidableEq GroupId]
     [DecidableEq TreeHash] [DecidableEq TranscriptHash]
     (S : TreeKEMScheme PK SK CT Secret)
@@ -288,7 +307,7 @@ st.context.confirmedTranscriptHash upd)`, evaluate `sched.deriveEpoch`, and retu
 
 /-- **Stateful MLS Group Session Agreement**: if `S` is a correct `TreeKEMScheme` and `senderSt`
 and `memberSt` are synchronized at the same public ratchet tree, `GroupContext`, and `initSecret`
-with active receiver leaf and `MemberInvariant`, then after `senderSt` commits via
+with active receiver leaf and `MemberInvariant`, then whenever `senderSt` commits via
 `mlsCommitEpoch`, `memberSt` processes `(commit.updatePath, nextCtx)` via `mlsProcessCommit` into
 an updated `MLSMemberState` agreeing identically with `nextSenderSt` on the updated public ratchet
 tree, verified `GroupContext`, `initSecret`, `currentAppSecret`, and `currentConfirmationKey`,
@@ -312,7 +331,7 @@ theorem mlsCommitEpoch_group_agreement [DecidableEq PK] [DecidableEq GroupId]
     {nextSenderSt : MLSMemberState h PK SK Secret GroupId TreeHash TranscriptHash}
     {commit : TreeCommit h PK CT Secret}
     {nextCtx : GroupContext GroupId TreeHash TranscriptHash}
-    (hcomm : (nextSenderSt, commit, nextCtx) ∈ (ProbComp.eval
+    (hcomm : some (nextSenderSt, commit, nextCtx) ∈ (ProbComp.eval
       (mlsCommitEpoch S sched hashTree hashTranscript senderSt s0)).support) :
     (∃ nextMemberSt,
       mlsProcessCommit S sched hashTree hashTranscript memberSt commit.updatePath nextCtx =
@@ -325,34 +344,46 @@ theorem mlsCommitEpoch_group_agreement [DecidableEq PK] [DecidableEq GroupId]
       MemberInvariant S nextMemberSt.memberState.tree nextMemberSt.memberState.priv) ∧
     nextSenderSt.context.epoch = senderSt.context.epoch + 1 ∧
     MemberInvariant S nextSenderSt.memberState.tree nextSenderSt.memberState.priv := by
-  supp_cases hcomm [mlsCommitEpoch] with ⟨⟨nextSenderMem, _⟩, htk, rfl, rfl, rfl⟩
-  dsimp only at *
-  obtain ⟨⟨nextMem, hproc, htreeEq, hinvMem⟩, hinvSender⟩ :=
-    treeKEM_group_key_agreement hS htree hne hact hinv s0 htk
-  set nextCtxVal : GroupContext GroupId TreeHash TranscriptHash :=
-    ⟨senderSt.context.groupId, senderSt.context.epoch + 1, hashTree nextSenderMem.tree,
-      hashTranscript senderSt.context.confirmedTranscriptHash commit.updatePath⟩
-  have hctxCheck : nextCtxVal =
-      ⟨memberSt.context.groupId, memberSt.context.epoch + 1, hashTree nextMem.tree,
-        hashTranscript memberSt.context.confirmedTranscriptHash commit.updatePath⟩ := by
-    simp [nextCtxVal, hctx, htreeEq]
-  set secMem := sched.deriveEpoch memberSt.initSecret commit.commitSecret nextCtxVal
-  have hsecEq : secMem = sched.deriveEpoch senderSt.initSecret commit.commitSecret nextCtxVal := by
-    simp only [secMem, hinit]
-  refine ⟨⟨⟨nextMem, nextCtxVal, secMem.nextInitSecret, secMem.applicationSecret,
-      secMem.confirmationKey⟩, ?_, htreeEq, rfl, by rw [hsecEq], by rw [hsecEq],
-    by rw [hsecEq], hinvMem⟩, rfl, hinvSender⟩
-  simp only [mlsProcessCommit, hproc, Option.bind_some, ite_eq_left hctxCheck, secMem]
+  simp only [mlsCommitEpoch, pmf_norm, PMF.mem_support_bind_iff] at hcomm
+  obtain ⟨opt, htk0, hopt⟩ := hcomm
+  cases opt with
+  | none =>
+    simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff, reduceCtorEq] at hopt
+  | some p =>
+    rcases p with ⟨nextSenderMem, commit'⟩
+    simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff, Option.some.injEq,
+      Prod.mk.injEq] at hopt
+    obtain ⟨rfl, rfl, rfl⟩ := hopt
+    obtain ⟨⟨nextMem, hproc, htreeEq, hinvMem⟩, hinvSender⟩ :=
+      treeKEM_group_key_agreement hS htree hne hact hinv s0 htk0
+    set nextCtxVal : GroupContext GroupId TreeHash TranscriptHash :=
+      ⟨senderSt.context.groupId, senderSt.context.epoch + 1, hashTree nextSenderMem.tree,
+        hashTranscript senderSt.context.confirmedTranscriptHash commit.updatePath⟩
+    have hctxCheck : nextCtxVal =
+        ⟨memberSt.context.groupId, memberSt.context.epoch + 1, hashTree nextMem.tree,
+          hashTranscript memberSt.context.confirmedTranscriptHash commit.updatePath⟩ := by
+      simp [nextCtxVal, hctx, htreeEq]
+    set secMem := sched.deriveEpoch memberSt.initSecret commit.commitSecret nextCtxVal
+    have hsecEq : secMem =
+        sched.deriveEpoch senderSt.initSecret commit.commitSecret nextCtxVal := by
+      simp only [secMem, hinit]
+    refine ⟨⟨⟨nextMem, nextCtxVal, secMem.nextInitSecret, secMem.applicationSecret,
+        secMem.confirmationKey⟩, ?_, htreeEq, rfl, by rw [hsecEq], by rw [hsecEq],
+      by rw [hsecEq], hinvMem⟩, rfl, hinvSender⟩
+    simp only [mlsProcessCommit, hproc, Option.bind_some, ite_eq_left hctxCheck, secMem]
 
 end GroupSession
 
 /-! ### Word-Level MLS Schedule, Structured Views, and Computational Security -/
 
-/-- Word-level `MLSSchedule` at security parameter `n` on `n`-bit secrets and encoded
-`GroupContext`s: extracts `prk = extractKDF prevInit commitSecret`, expands context-bound
+/-- Word-level `MLSSchedule` at security parameter `n` on `n`-bit secrets and a fixed-width
+compressing `GroupContext` digest `encCtx` (`(encCtx ctx).length = ctxLen n`): extracts
+`prk = extractKDF prevInit commitSecret`, expands context-bound
 `joiner_secret = ctxKDF prk (false :: encCtx ctx)` and `epoch_secret = ctxKDF joiner_secret
 (true :: encCtx ctx)` with 1-bit domain separation (after [RFC9420]), and expands epoch keys via
-`expandKDF`. -/
+`expandKDF`. Because `GroupContext.epoch : ℕ` is unbounded while `ctxLen n` is fixed, `encCtx` is
+strictly compressing over nonempty `GroupContext`; separating arbitrary distinct `GroupContext`s
+requires collision resistance on `encCtx` (or restricting to a bounded-length context domain). -/
 @[expose] def wordMLSSchedule {GroupId TreeHash TranscriptHash : Type}
     (encCtx : GroupContext GroupId TreeHash TranscriptHash → List Bool)
     (extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool)
@@ -384,20 +415,54 @@ end GroupSession
     ⟨expandKDF epochSec.val [true, false], by
       simpa [epochSec.property] using hexpandLen epochSec.val [true, false] rfl⟩
 
-/-- Adversary view in the isolated 3-tag `expandKDF` epoch-key-separation game. -/
+/-- Public single-epoch TreeKEM broadcast commit transcript (`UpdatePath` direct-path public keys
+and copath ciphertexts) used to derive an epoch's `GroupContext` digest. -/
+structure MLSCommitTranscript where
+  /-- Broadcast direct-path public keys (`m + 1` keys, leaf to root). -/
+  pathPublicKeys : List (List Bool)
+  /-- Broadcast copath ciphertexts (`m` entries, level `m - 1` down to `0`). -/
+  copathEntries : List CopathEntry
+
+/-- Encoding of `MLSCommitTranscript` as the framed pair of its fields. -/
+enc_structure encMLSCommitTranscript : MLSCommitTranscript where
+  pathPublicKeys : (encList encBits),
+  copathEntries : (encList encCopathEntry)
+
+/-- Adversary view in the bridged single-epoch passive MLS forward-secrecy game at height `m`:
+after erasing `prevInitSecret`, ephemeral TreeKEM path secrets, `joiner_secret`, and
+`epoch_secret`, the adversary observes the broadcast `UpdatePath` (`pathPublicKeys`,
+`copathEntries`), post-commit sender `memberState.priv` keys (`senderDirectSecretKeys`), persistent
+copath decryption secret keys (`copathSecretKeys`, capturing every passive receiver's retained
+unshared `memberState.priv` keys at `j ≤ lcaLevel`), `confirmation_key`, and `next_init_secret`,
+together with the real or uniform challenge `application_secret`. -/
 structure MLSEpochFSView where
-  /-- Compromised epoch `confirmation_key`. -/
+  /-- Broadcast `UpdatePath` direct-path public keys (`m + 1` keys, leaf to root). -/
+  pathPublicKeys : List (List Bool)
+  /-- Broadcast `UpdatePath` copath ciphertexts (`m` entries, level `m - 1` down to `0`). -/
+  copathEntries : List CopathEntry
+  /-- Post-commit sender `memberState.priv` decryption secret keys (`m + 1` keys, leaf to root). -/
+  senderDirectSecretKeys : List (List Bool)
+  /-- Persistent copath node decryption secret keys (`m` keys, level `m - 1` down to `0`),
+  capturing every passive receiver's retained unshared `memberState.priv` keys. -/
+  copathSecretKeys : List (List Bool)
+  /-- Compromised post-commit epoch `confirmation_key`. -/
   confirmationKey : List Bool
-  /-- Compromised epoch `next_init_secret`. -/
+  /-- Compromised post-commit carried `next_init_secret`. -/
   nextInitSecret : List Bool
   /-- Real or uniform challenge `application_secret`. -/
   challengeAppSecret : List Bool
 
-/-- Encoding of `MLSEpochFSView` as the framed triple of its fields. -/
+/-- Encoding of `MLSEpochFSView` as the framed tuple of its fields. -/
 enc_structure encMLSEpochFSView : MLSEpochFSView where
-  confirmationKey : encBits, nextInitSecret : encBits, challengeAppSecret : encBits
+  pathPublicKeys : (encList encBits),
+  copathEntries : (encList encCopathEntry),
+  senderDirectSecretKeys : (encList encBits),
+  copathSecretKeys : (encList encBits),
+  confirmationKey : encBits,
+  nextInitSecret : encBits,
+  challengeAppSecret : encBits
 
-/-- Typed adversary for the 3-tag `expandKDF` epoch-key-separation games. -/
+/-- Typed adversary for the bridged single-epoch passive MLS forward-secrecy games. -/
 abbrev MLSEpochFSAdversary : Type := ℕ → MLSEpochFSView → ProbComp Bool
 
 /-- Uniform strict PPT admissibility for `MLSEpochFSAdversary` on `(1ⁿ, view)`. -/
@@ -405,7 +470,7 @@ abbrev MLSEpochFSAdversary : Type := ℕ → MLSEpochFSView → ProbComp Bool
   IsPPTOn (encProd encUnary encMLSEpochFSView) encBool (fun p => A p.1 p.2)
 
 /-- Public two-epoch TreeKEM broadcast transcript available when deriving the healing epoch's
-`GroupContext` (`tree_hash` and `confirmed_transcript_hash`). -/
+`GroupContext` (`tree_hash` and chained `confirmed_transcript_hash`). -/
 structure MLSPCSTranscript where
   /-- Epoch-`t` broadcast direct-path public keys (`m + 1` keys, leaf to root). -/
   oldPathPublicKeys : List (List Bool)
@@ -423,9 +488,11 @@ enc_structure encMLSPCSTranscript : MLSPCSTranscript where
   newPathPublicKeys : (encList encBits),
   newCopathEntries : (encList encCopathEntry)
 
-/-- Adversary view in the passive word-level TreeKEM + MLS PCS healing game. -/
+/-- Adversary view in the passive two-epoch word-level TreeKEM + MLS PCS healing game. -/
 structure MLSPCSView where
-  /-- Compromised epoch-`t` `init_secret`. -/
+  /-- Compromised pre-epoch-`t` `init_secret` entering epoch `t`'s commit. -/
+  leakedPriorInitSecret : List Bool
+  /-- Compromised post-epoch-`t` `init_secret` carried into healing epoch `t + 1`. -/
   prevInitSecret : List Bool
   /-- Compromised epoch-`t` TreeKEM leaf secret of the updating member. -/
   leakedOldLeaf : List Bool
@@ -446,6 +513,7 @@ structure MLSPCSView where
 
 /-- Encoding of `MLSPCSView` as the framed tuple of its fields. -/
 enc_structure encMLSPCSView : MLSPCSView where
+  leakedPriorInitSecret : encBits,
   prevInitSecret : encBits,
   leakedOldLeaf : encBits,
   oldPathPublicKeys : (encList encBits),
@@ -481,234 +549,350 @@ abbrev MLSContextSepAdversary : Type := ℕ → MLSContextSepView → ProbComp B
 @[expose] def MLSContextSepAdversary.IsPPT (A : MLSContextSepAdversary) : Prop :=
   IsPPTOn (encProd encUnary encMLSContextSepView) encBool (fun p => A p.1 p.2)
 
-/-! ### Single-Epoch Expand-KDF Key-Separation Step -/
+/-! ### Shared Private 3-Tag Expand-KDF Separation Helper -/
 
-/-- Isolated `expandKDF` 3-tag epoch-key-separation real game: samples an ideally uniform `n`-bit
-`epoch_secret` (without invoking `mlsCommitEpoch` or exposing ratchet-tree state or commit
-transcripts), leaks `(confirmationKey, nextInitSecret)`, and challenges the real
-`application_secret`. -/
-@[expose] noncomputable def mlsEpochFSRealGame (expandKDF : List Bool → List Bool → List Bool)
-    (A : MLSEpochFSAdversary) (n : ℕ) : ProbComp Bool := do
-  let epochSec ← BitString.sampleList n
-  A n ⟨expandKDF epochSec [false, true], expandKDF epochSec [true, false],
-    expandKDF epochSec [false, false]⟩
-
-/-- Isolated `expandKDF` 3-tag epoch-key-separation ideal game: samples a uniform `n`-bit
-`epoch_secret` (without running `mlsCommitEpoch` or exposing tree state or transcripts) and
-replaces `application_secret` with an independent uniform `n`-bit string. -/
-@[expose] noncomputable def mlsEpochFSIdealGame (expandKDF : List Bool → List Bool → List Bool)
-    (A : MLSEpochFSAdversary) (n : ℕ) : ProbComp Bool := do
-  let epochSec ← BitString.sampleList n
-  let appIdeal ← BitString.sampleList n
-  A n ⟨expandKDF epochSec [false, true], expandKDF epochSec [true, false], appIdeal⟩
-
-private noncomputable def mlsEpochFSGame (expandKDF : List Bool → List Bool → List Bool)
-    (useIdeal : Bool) (A : MLSEpochFSAdversary) (n : ℕ) : ProbComp Bool :=
-  if useIdeal then mlsEpochFSIdealGame expandKDF A n else mlsEpochFSRealGame expandKDF A n
-
-private noncomputable def mlsEpochFSPostproc (useIdeal : Bool) (A : MLSEpochFSAdversary) :
-    Distinguisher := fun n triple => do
+private noncomputable def expandSepPostproc {Aux : Type}
+    (sampleAux : ℕ → ProbComp Aux)
+    (post : ℕ → Aux → List Bool → List Bool → List Bool → ProbComp Bool)
+    (useIdeal : Bool) : Distinguisher := fun n triple => do
+  let aux ← sampleAux n
   let appSec := triple.take n
   let rest := triple.drop n
   if useIdeal then
     let appIdeal ← BitString.sampleList n
-    A n ⟨rest.take n, rest.drop n, appIdeal⟩
+    post n aux (rest.take n) (rest.drop n) appIdeal
   else
-    A n ⟨rest.take n, rest.drop n, appSec⟩
+    post n aux (rest.take n) (rest.drop n) appSec
 
-private theorem isPPT_mlsEpochFSPostproc (useIdeal : Bool) {A : MLSEpochFSAdversary}
-    (hA : A.IsPPT) : IsPPT encBool (mlsEpochFSPostproc useIdeal A) := by
-  dsimp only [MLSEpochFSAdversary.IsPPT] at hA
-  realize_ppt [mlsEpochFSPostproc]
+private noncomputable def expandSepGame {Aux : Type}
+    (expandKDF : List Bool → List Bool → List Bool)
+    (sampleAux : ℕ → ProbComp Aux)
+    (post : ℕ → Aux → List Bool → List Bool → List Bool → ProbComp Bool)
+    (useIdeal : Bool) (_ : Unit) (n : ℕ) : PMF Bool :=
+  ProbComp.eval (do
+    let aux ← sampleAux n
+    let epochSec ← BitString.sampleList n
+    if useIdeal then
+      let appIdeal ← BitString.sampleList n
+      post n aux (expandKDF epochSec [false, true]) (expandKDF epochSec [true, false]) appIdeal
+    else
+      post n aux (expandKDF epochSec [false, true]) (expandKDF epochSec [true, false])
+        (expandKDF epochSec [false, false]))
 
-private theorem eval_mlsEpochFSGame_eq_prg {expandKDF : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query, query.length = 2 → (expandKDF key query).length = key.length)
-    (useIdeal : Bool) (A : MLSEpochFSAdversary) (n : ℕ) :
-    ProbComp.eval (mlsEpochFSGame expandKDF useIdeal A n) =
-      distinguishingGame (generatorEnsemble (prgFromPRF expandKDF (fun _ => 3) (fun _ => 2)
-        (fun _ => threeTwoBitTags)) n) (mlsEpochFSPostproc useIdeal A n) := by
-  cases useIdeal <;>
-    (simp only [mlsEpochFSGame, mlsEpochFSRealGame, mlsEpochFSIdealGame, mlsEpochFSPostproc,
-      distinguishingGame_eq_bind, generatorEnsemble, Bool.false_eq_true, ↓reduceIte, pmf_norm,
-      BitString.eval_sampleList]
-     refine Probability.PMF.bind_congr_on_support _ _ _ fun seed hseed => ?_
-     obtain ⟨h0, h1, h2⟩ := prgFromPRF_threeTwoBitTags_split hlen
-       (BitString.length_of_mem_support_uniformList hseed)
-     simp only [h0, h1, h2])
-
-private theorem eval_mlsEpochFSPostproc_uniform_eq (A : MLSEpochFSAdversary) (n : ℕ) :
-    distinguishingGame (BitString.uniformList (3 * n)) (mlsEpochFSPostproc false A n) =
-      distinguishingGame (BitString.uniformList (3 * n)) (mlsEpochFSPostproc true A n) := by
-  simp only [distinguishingGame_eq_bind, mlsEpochFSPostproc, Bool.false_eq_true, ↓reduceIte,
-    ProbComp.eval_bind, BitString.eval_sampleList, PMF.monad_bind_eq_bind]
-  rw [show 3 * n = n + (n + n) by omega,
-    BitString.uniformList_bind_split3 n n n (fun app conf next =>
-      ProbComp.eval (A n ⟨conf, next, app⟩)),
-    BitString.uniformList_bind_split3 n n n (fun _ conf next =>
-      (BitString.uniformList n).bind fun appIdeal => ProbComp.eval (A n ⟨conf, next, appIdeal⟩)),
-    PMF.bind_const]
-  pmf_swap
-
-/-- **Intermediate Step: Single-Epoch Expand-KDF Key Separation**: falls short of full multi-epoch
-MLS Forward Secrecy ([RFC9420], [AlwenCorettiDodisTse2020]) because it evaluates `expandKDF` on an
-ideally uniform `n`-bit `epoch_secret` without running `mlsCommitEpoch` or exposing ratchet-tree
-state or commit transcripts. Under `PseudorandomFunctionOver (fun _ => 2) id expandKDF`, erasing
-`epoch_secret` after expanding `(application_secret, confirmation_key, next_init_secret)` ensures
-that leaking `(confirmation_key, next_init_secret)` yields negligible advantage on
-`application_secret` against all uniform strict PPT `MLSEpochFSAdversary`s. -/
-theorem mls_singleEpochFS_step {expandKDF : List Bool → List Bool → List Bool}
-    (hexpand : PseudorandomFunctionOver (fun _ => 2) id expandKDF) :
-    Game.Indistinguishable
-      (fun A n => ProbComp.eval (mlsEpochFSRealGame expandKDF A n))
-      (fun A n => ProbComp.eval (mlsEpochFSIdealGame expandKDF A n))
-      MLSEpochFSAdversary.IsPPT := by
+private theorem negligible_threeTagExpandKDF {Aux : Type} (encAux : Aux ↪ List Bool)
+    {expandKDF : List Bool → List Bool → List Bool}
+    (hexpand : PseudorandomFunctionOver (fun _ => 2) id expandKDF)
+    {sampleAux : ℕ → ProbComp Aux}
+    {post : ℕ → Aux → List Bool → List Bool → List Bool → ProbComp Bool}
+    (hAux : IsPPTOn encUnary encAux sampleAux)
+    (hPost : IsPPTOn
+      (encProd encUnary (encProd encAux (encProd encBits (encProd encBits encBits)))) encBool
+      (fun p => post p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)) :
+    Negligible fun n =>
+      Game.advantage
+        (expandSepGame expandKDF sampleAux post false () n)
+        (expandSepGame expandKDF sampleAux post true () n) := by
   have hprg := indistinguishable_prgFromPRF hexpand (fun _ => threeTwoBitTags)
     (ComputableInPolyTime.const _) ComputableInPolyTime.id'
-  have hstep (b : Bool) : Game.Indistinguishable
-      (fun A n => ProbComp.eval (mlsEpochFSGame expandKDF b A n))
-      (fun A n => distinguishingGame (BitString.uniformList (3 * n))
-        (mlsEpochFSPostproc b A n)) MLSEpochFSAdversary.IsPPT := fun A hA =>
-    (hprg _ (isPPT_mlsEpochFSPostproc b hA)).congr fun n => by
-      simp only [id_eq]
-      rw [eval_mlsEpochFSGame_eq_prg hexpand.length_eq b A n]
-  have hmid : Game.Indistinguishable
-      (fun A n => distinguishingGame (BitString.uniformList (3 * n))
-        (mlsEpochFSPostproc false A n))
-      (fun A n => distinguishingGame (BitString.uniformList (3 * n))
-        (mlsEpochFSPostproc true A n)) MLSEpochFSAdversary.IsPPT := fun A _ =>
-    negligible_zero.congr fun n => by
-      dsimp only
-      rw [eval_mlsEpochFSPostproc_uniform_eq, Game.advantage_self]
-  exact ((hstep false).trans hmid).trans (hstep true).symm
+  have hPPT (b : Bool) : IsPPT encBool (expandSepPostproc sampleAux post b) := by
+    cases b <;> realize_ppt [expandSepPostproc]
+  let U (b : Bool) (_ : Unit) (n : ℕ) :=
+    distinguishingGame (BitString.uniformList (3 * n)) (expandSepPostproc sampleAux post b n)
+  have hstep (b : Bool) :
+      Game.Indistinguishable (expandSepGame expandKDF sampleAux post b) (U b) (fun _ => True) :=
+    fun u _ => (hprg (expandSepPostproc sampleAux post b) (hPPT b)).congr fun n => by
+      dsimp only [U, id_eq]
+      refine congrArg (Game.advantage · _) ?_
+      cases b <;>
+        (simp only [expandSepGame, expandSepPostproc, distinguishingGame_eq_bind,
+          generatorEnsemble, Bool.false_eq_true, ↓reduceIte, pmf_norm, BitString.eval_sampleList]
+         rw [PMF.bind_comm]
+         refine congrArg _ (funext fun _ => Probability.PMF.bind_congr_on_support _ _ _
+           fun s hs => ?_)
+         obtain ⟨h0, h1, h2⟩ := prgFromPRF_threeTwoBitTags_split hexpand.length_eq
+           (BitString.length_of_mem_support_uniformList hs)
+         simp only [h0, h1, h2])
+  have hU : U false = U true := funext fun _ => funext fun n => by
+    simp only [U, distinguishingGame_eq_bind, expandSepPostproc, Bool.false_eq_true, ↓reduceIte,
+      pmf_norm, BitString.eval_sampleList]
+    rw [show 3 * n = n + (n + n) by omega,
+      BitString.uniformList_bind_split3 n n n (fun app conf next =>
+        (ProbComp.eval (sampleAux n)).bind fun aux => ProbComp.eval (post n aux conf next app)),
+      BitString.uniformList_bind_split3 n n n (fun _ conf next =>
+        (ProbComp.eval (sampleAux n)).bind fun aux =>
+          (BitString.uniformList n).bind fun appIdeal =>
+            ProbComp.eval (post n aux conf next appIdeal)),
+      PMF.bind_const]
+    pmf_swap
+  exact ((hstep false).trans (hU ▸ (hstep true).symm)) () trivial
 
-/-! ### Passive Fixed-Height-`m` TreeKEM + MLS Epoch PCS Healing Step -/
+private noncomputable def mlsSchedulePost {Aux : Type}
+    (expandKDF : List Bool → List Bool → List Bool)
+    (view : ℕ → Aux → List Bool → List Bool → List Bool → ProbComp Bool)
+    (b : Bool) (n : ℕ) (aux : Aux) (e : List Bool) : ProbComp Bool :=
+  if b then do
+    let appIdeal ← BitString.sampleList n
+    view n aux (expandKDF e [false, true]) (expandKDF e [true, false]) appIdeal
+  else
+    view n aux (expandKDF e [false, true]) (expandKDF e [true, false])
+      (expandKDF e [false, false])
 
-/-- Passive fixed-height-`m` TreeKEM + MLS PCS real game: compromises epoch `t`'s `prevInitSecret`,
-`leakedOldLeaf`, and epoch-`t` broadcast `UpdatePath`, executes an uncorrupted healing commit
-exposing `newPathPublicKeys` and `newCopathEntries`, derives the transcript-dependent context
-`ctx = ctxBits n ⟨oldPathPKs, oldEntries, newPathPKs, newEntries⟩`, extracts `prk = extractKDF
-prevInit commitSec`, derives context-bound `joinerSec = ctxKDF prk (false :: ctx)` and `epochSec =
-ctxKDF joinerSec (true :: ctx)`, leaks `(confirmationKey, nextInitSecret)`, and challenges epoch
-`(t + 1)`'s real `applicationSecret`. -/
-@[expose] noncomputable def mlsTreeKEMPCSRealGame (m : ℕ)
+private noncomputable def mlsScheduleSampleQ {Aux : Type}
+    (sampleAux : ℕ → ProbComp Aux) (qExt : Aux → List Bool) (n : ℕ) : ProbComp (Aux × List Bool) :=
+  do let aux ← sampleAux n; return (aux, qExt aux)
+
+private noncomputable def mlsScheduleStageGame {Aux : Type}
+    (extractF ctxKDF expandKDF : List Bool → List Bool → List Bool)
+    (sampleAux : ℕ → ProbComp Aux) (qExt : Aux → List Bool) (qCtx : ℕ → Aux → List Bool)
+    (view : ℕ → Aux → List Bool → List Bool → List Bool → ProbComp Bool)
+    (stage : ℕ) (b : Bool) (_ : Unit) (n : ℕ) : PMF Bool :=
+  ProbComp.eval (do
+    let aux ← sampleAux n
+    let k ← BitString.sampleList n
+    let e :=
+      if stage = 0 then
+        ctxKDF (ctxKDF (extractF k (qExt aux)) (false :: qCtx n aux)) (true :: qCtx n aux)
+      else if stage = 1 then
+        ctxKDF (ctxKDF k (false :: qCtx n aux)) (true :: qCtx n aux)
+      else k
+    mlsSchedulePost expandKDF view b n aux e)
+
+private theorem negligible_mlsScheduleStages {Aux : Type} (encAux : Aux ↪ List Bool)
+    {ctxLen : ℕ → ℕ} {extractF ctxKDF expandKDF : List Bool → List Bool → List Bool}
+    (hextract : PseudorandomFunction extractF)
+    (hctxKDF : PseudorandomFunctionOver (fun n => ctxLen n + 1) id ctxKDF)
+    (hexpandKDF : PseudorandomFunctionOver (fun _ => 2) id expandKDF)
+    {sampleAux : ℕ → ProbComp Aux} {qExt : Aux → List Bool} {qCtx : ℕ → Aux → List Bool}
+    {view : ℕ → Aux → List Bool → List Bool → List Bool → ProbComp Bool}
+    (hAux : IsPPTOn encUnary encAux sampleAux)
+    (hqExtPoly : ComputableInPolyTime qExt encAux encBits)
+    (hqExtLen : ∀ n, ∀ aux ∈ (ProbComp.eval (sampleAux n)).support, (qExt aux).length = n)
+    (hqCtxPoly : ComputableInPolyTime (fun p : ℕ × Aux => qCtx p.1 p.2)
+      (encProd encUnary encAux) encBits)
+    (hqCtxLen : ∀ n aux, (qCtx n aux).length = ctxLen n)
+    (hView : IsPPTOn
+      (encProd encUnary (encProd encAux (encProd encBits (encProd encBits encBits)))) encBool
+      (fun p => view p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)) :
+    let run (b : Bool) (n : ℕ) :=
+      ProbComp.eval (do
+        let aux ← sampleAux n
+        let k ← BitString.sampleList n
+        let ctx := qCtx n aux
+        let e := ctxKDF (ctxKDF (extractF k (qExt aux)) (false :: ctx)) (true :: ctx)
+        if b then
+          let appIdeal ← BitString.sampleList n
+          view n aux (expandKDF e [false, true]) (expandKDF e [true, false]) appIdeal
+        else
+          view n aux (expandKDF e [false, true]) (expandKDF e [true, false])
+            (expandKDF e [false, false]))
+    Negligible fun n => Game.advantage (run false n) (run true n) := by
+  have _ := hctxKDF.polyTime
+  have _ := hexpandKDF.polyTime
+  let G := mlsScheduleStageGame extractF ctxKDF expandKDF sampleAux qExt qCtx view
+  have hQLen : ∀ n, ∀ p ∈ (ProbComp.eval (mlsScheduleSampleQ sampleAux qExt n)).support,
+      p.2.length = n := fun n p hp => by
+    supp_cases hp [mlsScheduleSampleQ] with ⟨aux, haux, rfl⟩
+    exact hqExtLen n aux haux
+  have h01 (b : Bool) : Game.Indistinguishable (G 0 b) (G 1 b) (fun _ => True) := fun _ _ =>
+    (negligible_singleQueryExtractPRF encAux hextract
+      (sampleQ := mlsScheduleSampleQ sampleAux qExt)
+      (post := fun n aux prk => mlsSchedulePost expandKDF view b n aux
+        (ctxKDF (ctxKDF prk (false :: qCtx n aux)) (true :: qCtx n aux)))
+      (by realize_ppt [mlsScheduleSampleQ]) (by cases b <;> realize_ppt [mlsSchedulePost])
+      hQLen).congr fun _ => by simp [G, mlsScheduleStageGame, mlsScheduleSampleQ, pmf_norm]
+  have h12 (b : Bool) : Game.Indistinguishable (G 1 b) (G 2 b) (fun _ => True) := fun _ _ =>
+    (negligible_twoStageLabeledCtxPRF encAux hctxKDF hAux (q := qCtx)
+      (post := mlsSchedulePost expandKDF view b) hqCtxPoly hqCtxLen
+      (by cases b <;> realize_ppt [mlsSchedulePost])).congr fun _ => rfl
+  have hmid : Game.Indistinguishable (G 2 false) (G 2 true) (fun _ => True) := fun _ _ =>
+    (negligible_threeTagExpandKDF encAux hexpandKDF hAux (post := view) hView).congr fun _ => by
+      simp [G, mlsScheduleStageGame, mlsSchedulePost, expandSepGame]
+  simpa only [G, mlsScheduleStageGame, mlsSchedulePost, Bool.false_eq_true, ↓reduceIte] using
+    ((((h01 false).trans (h12 false)).trans hmid).trans
+      ((h01 true).trans (h12 true)).symm) () trivial
+
+/-! ### Bridged Single-Epoch Passive MLS Forward-Secrecy Step -/
+
+/-- Bridged single-epoch passive MLS forward-secrecy real game at height `m`: starts from an
+uncompromised uniform `n`-bit `prevInitSecret` (erased upon advancing the epoch), executes one
+`wordTreeKEMScheme` + `wordMLSSchedule` commit with fresh `leafSec` and `m` copath key pairs from
+`wordNodeKeyGen deriveKP treeKDF`, leaks the full broadcast `UpdatePath` (`pathPublicKeys`,
+`copathEntries`), post-commit sender `memberState.priv` keys (`senderDirectSecretKeys`), persistent
+copath decryption secret keys (`copathSecretKeys`, capturing every passive receiver's retained
+unshared `memberState.priv` keys), `confirmationKey`, and `nextInitSecret`, and challenges the real
+epoch `applicationSecret`. -/
+@[expose] noncomputable def mlsEpochFSRealGame (m : ℕ)
     (deriveKP : ℕ → List Bool → List Bool × List Bool)
     (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
     (treeKDF extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool)
-    (ctxBits : ℕ → MLSPCSTranscript → List Bool)
-    (A : MLSPCSAdversary) (n : ℕ) : ProbComp Bool := do
+    (ctxBits : ℕ → MLSCommitTranscript → List Bool)
+    (A : MLSEpochFSAdversary) (n : ℕ) : ProbComp Bool := do
   let prevInit ← BitString.sampleList n
-  let oldLeaf ← BitString.sampleList n
-  let freshLeaf ← BitString.sampleList n
-  let (oldEntries, newEntries) ←
-    sampleCopathHealingPair (wordNodeKeyGen deriveKP treeKDF) encaps treeKDF n
-      oldLeaf freshLeaf m 0
-  let oldPKs := wordPathPublicKeys deriveKP treeKDF n m oldLeaf
-  let newPKs := wordPathPublicKeys deriveKP treeKDF n m freshLeaf
-  let ctx := ctxBits n ⟨oldPKs, oldEntries, newPKs, newEntries⟩
-  let commitSec := treeKDF (wordPathSecret treeKDF freshLeaf m) [true, false]
+  let leafSec ← BitString.sampleList n
+  let (copathEntries, copathSKs) ←
+    sampleSingleEpochCopath (wordNodeKeyGen deriveKP treeKDF) encaps treeKDF n leafSec m
+  let pathPKs := wordPathPublicKeys deriveKP treeKDF n m leafSec
+  let senderSKs := wordDirectSecretKeys deriveKP treeKDF n m leafSec
+  let ctx := ctxBits n ⟨pathPKs, copathEntries⟩
+  let commitSec := treeKDF (wordPathSecret treeKDF leafSec m) [true, false]
   let joinerSec := ctxKDF (extractKDF prevInit commitSec) (false :: ctx)
   let epochSec := ctxKDF joinerSec (true :: ctx)
-  A n ⟨prevInit, oldLeaf, oldPKs, oldEntries, newPKs, newEntries,
+  A n ⟨pathPKs, copathEntries, senderSKs, copathSKs,
     expandKDF epochSec [false, true], expandKDF epochSec [true, false],
     expandKDF epochSec [false, false]⟩
 
-/-- Passive fixed-height-`m` TreeKEM + MLS PCS ideal game: replaces epoch `(t + 1)`'s
+/-- Bridged single-epoch passive MLS forward-secrecy ideal game at height `m`: replaces the epoch
 `applicationSecret` with an independent uniform `n`-bit string. -/
-@[expose] noncomputable def mlsTreeKEMPCSIdealGame (m : ℕ)
+@[expose] noncomputable def mlsEpochFSIdealGame (m : ℕ)
     (deriveKP : ℕ → List Bool → List Bool × List Bool)
     (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
     (treeKDF extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool)
-    (ctxBits : ℕ → MLSPCSTranscript → List Bool)
-    (A : MLSPCSAdversary) (n : ℕ) : ProbComp Bool := do
+    (ctxBits : ℕ → MLSCommitTranscript → List Bool)
+    (A : MLSEpochFSAdversary) (n : ℕ) : ProbComp Bool := do
   let prevInit ← BitString.sampleList n
-  let oldLeaf ← BitString.sampleList n
-  let freshLeaf ← BitString.sampleList n
-  let (oldEntries, newEntries) ←
-    sampleCopathHealingPair (wordNodeKeyGen deriveKP treeKDF) encaps treeKDF n
-      oldLeaf freshLeaf m 0
-  let oldPKs := wordPathPublicKeys deriveKP treeKDF n m oldLeaf
-  let newPKs := wordPathPublicKeys deriveKP treeKDF n m freshLeaf
-  let ctx := ctxBits n ⟨oldPKs, oldEntries, newPKs, newEntries⟩
-  let commitSec := treeKDF (wordPathSecret treeKDF freshLeaf m) [true, false]
+  let leafSec ← BitString.sampleList n
+  let (copathEntries, copathSKs) ←
+    sampleSingleEpochCopath (wordNodeKeyGen deriveKP treeKDF) encaps treeKDF n leafSec m
+  let pathPKs := wordPathPublicKeys deriveKP treeKDF n m leafSec
+  let senderSKs := wordDirectSecretKeys deriveKP treeKDF n m leafSec
+  let ctx := ctxBits n ⟨pathPKs, copathEntries⟩
+  let commitSec := treeKDF (wordPathSecret treeKDF leafSec m) [true, false]
   let joinerSec := ctxKDF (extractKDF prevInit commitSec) (false :: ctx)
   let epochSec := ctxKDF joinerSec (true :: ctx)
   let appIdeal ← BitString.sampleList n
-  A n ⟨prevInit, oldLeaf, oldPKs, oldEntries, newPKs, newEntries,
+  A n ⟨pathPKs, copathEntries, senderSKs, copathSKs,
     expandKDF epochSec [false, true], expandKDF epochSec [true, false], appIdeal⟩
 
-private noncomputable def mlsTreeKEMPCSGame (m : ℕ)
-    (deriveKP : ℕ → List Bool → List Bool × List Bool)
+/-- **Typed-to-word single-epoch MLS forward-secrecy bridge**: running a real `mlsCommitEpoch`
+transition on `(wordTreeKEMScheme, wordMLSSchedule)` over any height-`m` copath-agreeing base tree
+`baseTree` with active committing sender `(baseTree copathSeeds, senderPriv)` and uniform erased
+`prevInitSecret`, and exposing the broadcast `UpdatePath`, post-commit sender `memberState.priv`
+keys, persistent copath decryption keys, `currentConfirmationKey`, and `initSecret` alongside
+`currentAppSecret` has the exact same distribution as `mlsEpochFSRealGame`. -/
+theorem eval_mlsSingleEpochFS_word_eq
+    {GroupId TreeHash TranscriptHash : Type} {m : ℕ}
     (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
+    (decaps : ℕ → List Bool → List Bool → Option (List Bool))
+    (deriveKP : ℕ → List Bool → List Bool × List Bool)
     (treeKDF extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool)
-    (ctxBits : ℕ → MLSPCSTranscript → List Bool)
-    (useIdeal : Bool) (A : MLSPCSAdversary) (n : ℕ) : ProbComp Bool :=
-  if useIdeal then
-    mlsTreeKEMPCSIdealGame m deriveKP encaps treeKDF extractKDF ctxKDF expandKDF ctxBits A n
-  else
-    mlsTreeKEMPCSRealGame m deriveKP encaps treeKDF extractKDF ctxKDF expandKDF ctxBits A n
+    (ctxLen : ℕ → ℕ)
+    (htreeLen : ∀ k q, q.length = 2 → (treeKDF k q).length = k.length)
+    (hextractLen : ∀ k q, q.length = k.length → (extractKDF k q).length = k.length)
+    (hctxLen : ∀ k q, q.length = ctxLen k.length + 1 → (ctxKDF k q).length = k.length)
+    (hexpandLen : ∀ k q, q.length = 2 → (expandKDF k q).length = k.length)
+    (hashTree : PublicRatchetTree m (List Bool) → TreeHash)
+    (hashTranscript : TranscriptHash → UpdatePath m (List Bool) (List Bool × List Bool) →
+      TranscriptHash)
+    (encCtx : GroupContext GroupId TreeHash TranscriptHash → List Bool)
+    (ctxBits : ℕ → MLSCommitTranscript → List Bool)
+    (gid : GroupId) (epoch : ℕ) (th0 : TreeHash) (tr0 : TranscriptHash)
+    (sender : LeafIndex m) (n : ℕ)
+    (app0 conf0 : { s : List Bool // s.length = n })
+    (baseTree : ((k : ℕ) → k < m → { s : List Bool // s.length = n }) →
+      PublicRatchetTree m (List Bool))
+    (senderPriv : MemberPrivateState m (List Bool))
+    (hleaf : senderPriv.leaf = sender)
+    (hkey : (senderPriv.directSecret 0 (Nat.zero_le m)).isSome = true)
+    (hact : ∀ cs, ((baseTree cs).node (leafPos sender)).isBlank = false)
+    (hcop : ∀ cs k (hk : k < m),
+      (baseTree cs).node (copathNode sender k hk) =
+        ⟨some ((wordTreeKEMScheme encaps decaps deriveKP treeKDF htreeLen n).deriveKeyPair
+          (cs k hk)).1⟩)
+    (A : MLSEpochFSAdversary)
+    (hctxEnc : ∀ ctx, (encCtx ctx).length = ctxLen n)
+    (hnextCtx :
+      ∀ (cs : (k : ℕ) → k < m → { s : List Bool // s.length = n })
+        (leafSec : { s : List Bool // s.length = n })
+        {nextMem : MemberState m (List Bool) (List Bool)}
+        {c : TreeCommit m (List Bool) (List Bool × List Bool)
+          { s : List Bool // s.length = n }},
+        some (nextMem, c) ∈ (ProbComp.eval (treeKEMCreateCommit
+          (wordTreeKEMScheme encaps decaps deriveKP treeKDF htreeLen n)
+          ⟨baseTree cs, senderPriv⟩ leafSec)).support →
+        encCtx ⟨gid, epoch + 1, hashTree nextMem.tree, hashTranscript tr0 c.updatePath⟩ =
+          ctxBits n ⟨extractPathPublicKeys c.updatePath,
+            extractUpdatePathEntries (baseTree cs) c.updatePath⟩) :
+    ProbComp.eval (mlsEpochFSRealGame m deriveKP encaps treeKDF extractKDF ctxKDF expandKDF
+        ctxBits A n) =
+      ProbComp.eval (do
+        let prevInit ← BitString.sampleList n
+        let leafSec ← BitString.sampleList n
+        let copathSeeds ← sampleCopathSeeds n m
+        match ← mlsCommitEpoch (wordTreeKEMScheme encaps decaps deriveKP treeKDF htreeLen n)
+          (wordMLSSchedule encCtx extractKDF ctxKDF expandKDF ctxLen hextractLen hctxLen
+            hexpandLen n hctxEnc)
+          hashTree hashTranscript
+          ⟨⟨baseTree copathSeeds, senderPriv⟩, ⟨gid, epoch, th0, tr0⟩,
+            ⟨List.ofFn (BitString.ofList n prevInit), List.length_ofFn⟩, app0, conf0⟩
+          ⟨List.ofFn (BitString.ofList n leafSec), List.length_ofFn⟩ with
+        | none => return false
+        | some (nextSt, c, _) =>
+          A n ⟨extractPathPublicKeys c.updatePath,
+            extractUpdatePathEntries (baseTree copathSeeds) c.updatePath,
+            extractDirectSecretKeys nextSt.memberState.priv,
+            extractCopathSecretKeys
+              (wordTreeKEMScheme encaps decaps deriveKP treeKDF htreeLen n) m copathSeeds,
+            nextSt.currentConfirmationKey.val, nextSt.initSecret.val,
+            nextSt.currentAppSecret.val⟩) := by
+  simp only [mlsEpochFSRealGame, mlsCommitEpoch, wordMLSSchedule,
+    MLSSchedule.deriveEpoch_confirmationKey, MLSSchedule.deriveEpoch_nextInitSecret,
+    MLSSchedule.deriveEpoch_applicationSecret, pmf_norm, BitString.eval_sampleList]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun prevInit hprev => ?_
+  have hpVal : List.ofFn (BitString.ofList n prevInit) = prevInit :=
+    BitString.ofFn_ofList (BitString.length_of_mem_support_uniformList hprev)
+  have htk := eval_singleEpoch_wordTreeKEM_eq encaps decaps deriveKP treeKDF htreeLen m sender n
+    baseTree senderPriv hleaf hkey hact hcop
+    (fun pathPKs copathEntries senderSKs copathSKs commitSec =>
+      let ctx := ctxBits n ⟨pathPKs, copathEntries⟩
+      let joiner := ctxKDF (extractKDF prevInit commitSec) (false :: ctx)
+      let epochSec := ctxKDF joiner (true :: ctx)
+      A n ⟨pathPKs, copathEntries, senderSKs, copathSKs,
+        expandKDF epochSec [false, true], expandKDF epochSec [true, false],
+        expandKDF epochSec [false, false]⟩)
+  simp only [pmf_norm, BitString.eval_sampleList] at htk
+  rw [htk]
+  refine congrArg _ (funext fun leafSec => congrArg _ (funext fun cs => ?_))
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun opt hopt => ?_
+  cases opt with
+  | none =>
+    exfalso
+    have hcomm := treeKEMCreateCommit_of_active
+      (S := wordTreeKEMScheme encaps decaps deriveKP treeKDF htreeLen n)
+      (st := ⟨baseTree cs, senderPriv⟩) ⟨List.ofFn (BitString.ofList n leafSec), List.length_ofFn⟩
+      (by simpa [hleaf] using hact cs) hkey
+    rw [hcomm] at hopt
+    simp only [pmf_norm, PMF.mem_support_bind_iff, PMF.support_pure, Set.mem_singleton_iff,
+      reduceCtorEq] at hopt
+    exact hopt.choose_spec.2
+  | some p =>
+    rcases p with ⟨nextMem, c⟩
+    simp only [pmf_norm, hpVal, hnextCtx cs _ hopt]
 
-/-- Explicit PPT reduction lifting an `MLSPCSAdversary` into a typed `TreeKEMPCSAdversary`. -/
-noncomputable def mlsToTreeKEMDistinguisher
-    (extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool)
-    (ctxBits : ℕ → MLSPCSTranscript → List Bool) (useIdeal : Bool) (A : MLSPCSAdversary) :
-    TreeKEMPCSAdversary := fun n treeView => do
-  let prevInit ← BitString.sampleList n
-  let ctx := ctxBits n ⟨treeView.oldPathPublicKeys, treeView.oldCopathEntries,
-    treeView.newPathPublicKeys, treeView.newCopathEntries⟩
-  let joiner := ctxKDF (extractKDF prevInit treeView.challengeCommitSecret) (false :: ctx)
-  let epochSec := ctxKDF joiner (true :: ctx)
-  let confKey := expandKDF epochSec [false, true]
-  let nextInit := expandKDF epochSec [true, false]
-  if useIdeal then
-    let appIdeal ← BitString.sampleList n
-    A n ⟨prevInit, treeView.leakedOldLeaf, treeView.oldPathPublicKeys, treeView.oldCopathEntries,
-      treeView.newPathPublicKeys, treeView.newCopathEntries, confKey, nextInit, appIdeal⟩
-  else
-    A n ⟨prevInit, treeView.leakedOldLeaf, treeView.oldPathPublicKeys, treeView.oldCopathEntries,
-      treeView.newPathPublicKeys, treeView.newCopathEntries, confKey, nextInit,
-      expandKDF epochSec [false, false]⟩
+private structure MLSFSRunAux where
+  transcript : MLSCommitTranscript
+  senderSecretKeys : List (List Bool)
+  copathSecretKeys : List (List Bool)
+  commitSec : List Bool
 
-/-- `mlsToTreeKEMDistinguisher` is uniform strict PPT whenever `extractKDF`, `ctxKDF`, `expandKDF`,
-`ctxBits`, and `A` are. -/
-theorem isPPT_mlsToTreeKEMDistinguisher
-    {extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool}
-    {ctxBits : ℕ → MLSPCSTranscript → List Bool}
-    (hextractKDF : ComputableInPolyTime (fun p : List Bool × List Bool => extractKDF p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hctxKDF : ComputableInPolyTime (fun p : List Bool × List Bool => ctxKDF p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hexpandKDF : ComputableInPolyTime (fun p : List Bool × List Bool => expandKDF p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hctxBits : ComputableInPolyTime (fun p : ℕ × MLSPCSTranscript => ctxBits p.1 p.2)
-      (encProd encUnary encMLSPCSTranscript) encBits)
-    (useIdeal : Bool) {A : MLSPCSAdversary} (hA : A.IsPPT) :
-    (mlsToTreeKEMDistinguisher extractKDF ctxKDF expandKDF ctxBits useIdeal A).IsPPT := by
-  dsimp only [MLSPCSAdversary.IsPPT] at hA
-  cases useIdeal <;> realize_ppt [TreeKEMPCSAdversary.IsPPT, mlsToTreeKEMDistinguisher]
+private enc_structure encMLSFSRunAux : MLSFSRunAux where
+  transcript : encMLSCommitTranscript,
+  senderSecretKeys : (encList encBits),
+  copathSecretKeys : (encList encBits),
+  commitSec : encBits
 
-private structure MLSRunAux where
-  prevInit : List Bool
-  oldLeaf : List Bool
-  transcript : MLSPCSTranscript
-
-private enc_structure encMLSRunAux : MLSRunAux where
-  prevInit : encBits, oldLeaf : encBits, transcript : encMLSPCSTranscript
-
-private noncomputable def sampleMLSRunAux (m : ℕ)
+private noncomputable def sampleMLSFSRunAux (m : ℕ)
     (deriveKP : ℕ → List Bool → List Bool × List Bool)
     (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
     (treeKDF : List Bool → List Bool → List Bool)
-    (n : ℕ) : ProbComp MLSRunAux := do
-  let prevInit ← BitString.sampleList n
-  let oldLeaf ← BitString.sampleList n
-  let freshLeaf ← BitString.sampleList n
-  let (oldEntries, newEntries) ←
-    sampleCopathHealingPair (wordNodeKeyGen deriveKP treeKDF) encaps treeKDF n
-      oldLeaf freshLeaf m 0
-  return ⟨prevInit, oldLeaf, ⟨wordPathPublicKeys deriveKP treeKDF n m oldLeaf, oldEntries,
-    wordPathPublicKeys deriveKP treeKDF n m freshLeaf, newEntries⟩⟩
+    (n : ℕ) : ProbComp MLSFSRunAux := do
+  let leafSec ← BitString.sampleList n
+  let (copathEntries, copathSKs) ←
+    sampleSingleEpochCopath (wordNodeKeyGen deriveKP treeKDF) encaps treeKDF n leafSec m
+  return ⟨⟨wordPathPublicKeys deriveKP treeKDF n m leafSec, copathEntries⟩,
+    wordDirectSecretKeys deriveKP treeKDF n m leafSec, copathSKs,
+    treeKDF (wordPathSecret treeKDF leafSec m) [true, false]⟩
 
-private theorem isPPTOn_sampleMLSRunAux (m : ℕ)
+private theorem isPPTOn_sampleMLSFSRunAux (m : ℕ)
     {deriveKP : ℕ → List Bool → List Bool × List Bool}
     {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {treeKDF : List Bool → List Bool → List Bool}
@@ -718,11 +902,320 @@ private theorem isPPTOn_sampleMLSRunAux (m : ℕ)
       (encProd encUnary encBits) (encProd encBits encBits))
     (htreeKDF : ComputableInPolyTime (fun p : List Bool × List Bool => treeKDF p.1 p.2)
       (encProd encBits encBits) encBits) :
-    IsPPTOn encUnary encMLSRunAux (sampleMLSRunAux m deriveKP encaps treeKDF) := by
+    IsPPTOn encUnary encMLSFSRunAux (sampleMLSFSRunAux m deriveKP encaps treeKDF) := by
+  have hkg := isPPTOn_wordNodeKeyGen hderiveKP htreeKDF
+  have _ := isPPTOn_sampleSingleEpochCopath hkg hencaps htreeKDF m
+  have _ := computableInPolyTime_wordPathPublicKeys hderiveKP htreeKDF m
+  have _ := computableInPolyTime_wordDirectSecretKeys hderiveKP htreeKDF m
+  have _ := computableInPolyTime_wordPathSecret htreeKDF m
+  realize_ppt [sampleMLSFSRunAux]
+
+private theorem length_sampleMLSFSRunAux_commitSec (m : ℕ)
+    {deriveKP : ℕ → List Bool → List Bool × List Bool}
+    {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
+    {treeKDF : List Bool → List Bool → List Bool}
+    (htreeLen : ∀ k q, q.length = 2 → (treeKDF k q).length = k.length)
+    (n : ℕ) {aux : MLSFSRunAux}
+    (haux : aux ∈ (ProbComp.eval (sampleMLSFSRunAux m deriveKP encaps treeKDF n)).support) :
+    aux.commitSec.length = n := by
+  supp_cases haux [sampleMLSFSRunAux] with ⟨leafSec, hleaf, _, _, rfl⟩
+  have hl := BitString.length_of_mem_support_uniformList (BitString.eval_sampleList n ▸ hleaf)
+  have hps := length_wordPathSecret htreeLen hl m
+  simpa [hps] using htreeLen (wordPathSecret treeKDF leafSec m) [true, false] rfl
+
+/-- **Intermediate Step: Bridged Single-Epoch Passive MLS Forward Secrecy**: falls short of full
+multi-epoch active MLS forward secrecy ([RFC9420], [AlwenCorettiDodisTse2020]) because it models a
+single passive epoch at fixed tree height `m` starting from a uniform erased `prevInitSecret`,
+without PSK injection, external commits, or active delivery-service tampering. Under **left-keyed**
+`PseudorandomFunction extractKDF` on the erased `prevInitSecret`, polynomial-time `ctxBits`,
+1-bit-labeled `PseudorandomFunctionOver (fun n => ctxLen n + 1) id ctxKDF`, and
+`PseudorandomFunctionOver (fun _ => 2) id expandKDF`, the epoch `application_secret` remains
+indistinguishable from uniform against all uniform strict PPT `MLSEpochFSAdversary`s even when the
+full broadcast `UpdatePath`, post-commit sender `memberState.priv` keys, all persistent copath
+decryption keys (which decrypt `commit_secret` from `UpdatePath`), `confirmation_key`, and
+`next_init_secret` are compromised. -/
+theorem mls_singleEpochFS_step (m : ℕ)
+    {deriveKP : ℕ → List Bool → List Bool × List Bool}
+    {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
+    {treeKDF extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool}
+    {ctxLen : ℕ → ℕ} {ctxBits : ℕ → MLSCommitTranscript → List Bool}
+    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
+      (fun p => encaps p.1 p.2))
+    (hderiveKP : ComputableInPolyTime (fun p : ℕ × List Bool => deriveKP p.1 p.2)
+      (encProd encUnary encBits) (encProd encBits encBits))
+    (htreeKDFPoly : ComputableInPolyTime (fun p : List Bool × List Bool => treeKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (htreeLen : ∀ k q, q.length = 2 → (treeKDF k q).length = k.length)
+    (hextractKDF : PseudorandomFunction extractKDF)
+    (hctxBitsPoly : ComputableInPolyTime (fun p : ℕ × MLSCommitTranscript => ctxBits p.1 p.2)
+      (encProd encUnary encMLSCommitTranscript) encBits)
+    (hctxBitsLen : ∀ n tr, (ctxBits n tr).length = ctxLen n)
+    (hctxKDF : PseudorandomFunctionOver (fun n => ctxLen n + 1) id ctxKDF)
+    (hexpandKDF : PseudorandomFunctionOver (fun _ => 2) id expandKDF) :
+    Game.Indistinguishable
+      (fun A n => ProbComp.eval (mlsEpochFSRealGame m deriveKP encaps treeKDF extractKDF ctxKDF
+        expandKDF ctxBits A n))
+      (fun A n => ProbComp.eval (mlsEpochFSIdealGame m deriveKP encaps treeKDF extractKDF ctxKDF
+        expandKDF ctxBits A n))
+      MLSEpochFSAdversary.IsPPT := fun A hA => by
+  dsimp only [MLSEpochFSAdversary.IsPPT] at hA
+  have hAuxPPT := isPPTOn_sampleMLSFSRunAux m hencaps hderiveKP htreeKDFPoly
+  refine (negligible_mlsScheduleStages encMLSFSRunAux hextractKDF hctxKDF hexpandKDF hAuxPPT
+    (qExt := MLSFSRunAux.commitSec) (qCtx := fun n aux => ctxBits n aux.transcript)
+    (view := fun n aux c nx ap => A n ⟨aux.transcript.pathPublicKeys,
+      aux.transcript.copathEntries, aux.senderSecretKeys, aux.copathSecretKeys, c, nx, ap⟩)
+    (by realize_ppt) (fun n _ haux => length_sampleMLSFSRunAux_commitSec m htreeLen n haux)
+    (by realize_ppt) (fun n aux => hctxBitsLen n aux.transcript) (by realize_ppt)).congr fun n => ?_
+  have hEq (b : Bool) :
+      ProbComp.eval (if b then mlsEpochFSIdealGame m deriveKP encaps treeKDF extractKDF ctxKDF
+        expandKDF ctxBits A n else mlsEpochFSRealGame m deriveKP encaps treeKDF extractKDF ctxKDF
+        expandKDF ctxBits A n) =
+      ProbComp.eval (do
+        let aux ← sampleMLSFSRunAux m deriveKP encaps treeKDF n
+        let k ← BitString.sampleList n
+        let ctx := ctxBits n aux.transcript
+        let e := ctxKDF (ctxKDF (extractKDF k aux.commitSec) (false :: ctx)) (true :: ctx)
+        if b then
+          let appIdeal ← BitString.sampleList n
+          A n ⟨aux.transcript.pathPublicKeys, aux.transcript.copathEntries, aux.senderSecretKeys,
+            aux.copathSecretKeys, expandKDF e [false, true], expandKDF e [true, false], appIdeal⟩
+        else
+          A n ⟨aux.transcript.pathPublicKeys, aux.transcript.copathEntries, aux.senderSecretKeys,
+            aux.copathSecretKeys, expandKDF e [false, true], expandKDF e [true, false],
+            expandKDF e [false, false]⟩) := by
+    cases b <;>
+      (simp only [mlsEpochFSRealGame, mlsEpochFSIdealGame, sampleMLSFSRunAux, Bool.false_eq_true,
+        ↓reduceIte, pmf_norm, BitString.eval_sampleList]
+       pmf_swap)
+  have hF := hEq false
+  have hT := hEq true
+  simp only [Bool.false_eq_true, ↓reduceIte] at hF hT ⊢
+  rw [hF, hT]
+
+/-! ### Passive Fixed-Height-`m` TreeKEM + MLS Two-Epoch PCS Healing Step -/
+
+/-- Passive fixed-height-`m` TreeKEM + MLS two-epoch PCS real game: compromises pre-epoch-`t`
+`init0`, epoch `t`'s `oldLeaf` and broadcast `UpdatePath`, derives epoch `t`'s carried
+`prevInitSecret` through `wordMLSSchedule` under `oldCtxBits n ⟨oldPKs, oldEntries⟩`, executes an
+uncorrupted healing commit exposing `newPathPublicKeys` and `newCopathEntries`, derives the
+chained transcript-dependent context `ctx = ctxBits n ⟨oldPKs, oldEntries, newPKs, newEntries⟩`,
+extracts `prk = extractKDF prevInit commitSec`, derives context-bound `joinerSec` and `epochSec`,
+leaks `(confirmationKey, nextInitSecret)`, and challenges epoch `(t + 1)`'s real
+`applicationSecret`. -/
+@[expose] noncomputable def mlsTreeKEMPCSRealGame (m : ℕ)
+    (deriveKP : ℕ → List Bool → List Bool × List Bool)
+    (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
+    (treeKDF extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool)
+    (oldCtxBits : ℕ → MLSCommitTranscript → List Bool)
+    (ctxBits : ℕ → MLSPCSTranscript → List Bool)
+    (A : MLSPCSAdversary) (n : ℕ) : ProbComp Bool := do
+  let init0 ← BitString.sampleList n
+  let oldLeaf ← BitString.sampleList n
+  let freshLeaf ← BitString.sampleList n
+  let (oldEntries, newEntries) ←
+    sampleCopathHealingPair (wordNodeKeyGen deriveKP treeKDF) encaps treeKDF n
+      oldLeaf freshLeaf m 0
+  let oldPKs := wordPathPublicKeys deriveKP treeKDF n m oldLeaf
+  let newPKs := wordPathPublicKeys deriveKP treeKDF n m freshLeaf
+  let oldCtx := oldCtxBits n ⟨oldPKs, oldEntries⟩
+  let oldCommitSec := treeKDF (wordPathSecret treeKDF oldLeaf m) [true, false]
+  let oldJoiner := ctxKDF (extractKDF init0 oldCommitSec) (false :: oldCtx)
+  let oldEpoch := ctxKDF oldJoiner (true :: oldCtx)
+  let prevInit := expandKDF oldEpoch [true, false]
+  let ctx := ctxBits n ⟨oldPKs, oldEntries, newPKs, newEntries⟩
+  let commitSec := treeKDF (wordPathSecret treeKDF freshLeaf m) [true, false]
+  let joinerSec := ctxKDF (extractKDF prevInit commitSec) (false :: ctx)
+  let epochSec := ctxKDF joinerSec (true :: ctx)
+  A n ⟨init0, prevInit, oldLeaf, oldPKs, oldEntries, newPKs, newEntries,
+    expandKDF epochSec [false, true], expandKDF epochSec [true, false],
+    expandKDF epochSec [false, false]⟩
+
+/-- Passive fixed-height-`m` TreeKEM + MLS two-epoch PCS ideal game: replaces epoch `(t + 1)`'s
+`applicationSecret` with an independent uniform `n`-bit string. -/
+@[expose] noncomputable def mlsTreeKEMPCSIdealGame (m : ℕ)
+    (deriveKP : ℕ → List Bool → List Bool × List Bool)
+    (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
+    (treeKDF extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool)
+    (oldCtxBits : ℕ → MLSCommitTranscript → List Bool)
+    (ctxBits : ℕ → MLSPCSTranscript → List Bool)
+    (A : MLSPCSAdversary) (n : ℕ) : ProbComp Bool := do
+  let init0 ← BitString.sampleList n
+  let oldLeaf ← BitString.sampleList n
+  let freshLeaf ← BitString.sampleList n
+  let (oldEntries, newEntries) ←
+    sampleCopathHealingPair (wordNodeKeyGen deriveKP treeKDF) encaps treeKDF n
+      oldLeaf freshLeaf m 0
+  let oldPKs := wordPathPublicKeys deriveKP treeKDF n m oldLeaf
+  let newPKs := wordPathPublicKeys deriveKP treeKDF n m freshLeaf
+  let oldCtx := oldCtxBits n ⟨oldPKs, oldEntries⟩
+  let oldCommitSec := treeKDF (wordPathSecret treeKDF oldLeaf m) [true, false]
+  let oldJoiner := ctxKDF (extractKDF init0 oldCommitSec) (false :: oldCtx)
+  let oldEpoch := ctxKDF oldJoiner (true :: oldCtx)
+  let prevInit := expandKDF oldEpoch [true, false]
+  let ctx := ctxBits n ⟨oldPKs, oldEntries, newPKs, newEntries⟩
+  let commitSec := treeKDF (wordPathSecret treeKDF freshLeaf m) [true, false]
+  let joinerSec := ctxKDF (extractKDF prevInit commitSec) (false :: ctx)
+  let epochSec := ctxKDF joinerSec (true :: ctx)
+  let appIdeal ← BitString.sampleList n
+  A n ⟨init0, prevInit, oldLeaf, oldPKs, oldEntries, newPKs, newEntries,
+    expandKDF epochSec [false, true], expandKDF epochSec [true, false], appIdeal⟩
+
+private noncomputable def mlsTreeKEMPCSGame (m : ℕ)
+    (deriveKP : ℕ → List Bool → List Bool × List Bool)
+    (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
+    (treeKDF extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool)
+    (oldCtxBits : ℕ → MLSCommitTranscript → List Bool)
+    (ctxBits : ℕ → MLSPCSTranscript → List Bool)
+    (useIdeal : Bool) (A : MLSPCSAdversary) (n : ℕ) : ProbComp Bool :=
+  if useIdeal then
+    mlsTreeKEMPCSIdealGame m deriveKP encaps treeKDF extractKDF ctxKDF expandKDF oldCtxBits ctxBits
+      A n
+  else
+    mlsTreeKEMPCSRealGame m deriveKP encaps treeKDF extractKDF ctxKDF expandKDF oldCtxBits ctxBits
+      A n
+
+/-- Explicit PPT reduction lifting an `MLSPCSAdversary` into a typed `TreeKEMPCSAdversary`. -/
+noncomputable def mlsToTreeKEMDistinguisher (m : ℕ)
+    (treeKDF extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool)
+    (oldCtxBits : ℕ → MLSCommitTranscript → List Bool)
+    (ctxBits : ℕ → MLSPCSTranscript → List Bool) (useIdeal : Bool) (A : MLSPCSAdversary) :
+    TreeKEMPCSAdversary := fun n treeView => do
+  let init0 ← BitString.sampleList n
+  let oldCtx := oldCtxBits n ⟨treeView.oldPathPublicKeys, treeView.oldCopathEntries⟩
+  let oldCommit := treeKDF (wordPathSecret treeKDF treeView.leakedOldLeaf m) [true, false]
+  let oldJoiner := ctxKDF (extractKDF init0 oldCommit) (false :: oldCtx)
+  let oldEpoch := ctxKDF oldJoiner (true :: oldCtx)
+  let prevInit := expandKDF oldEpoch [true, false]
+  let ctx := ctxBits n ⟨treeView.oldPathPublicKeys, treeView.oldCopathEntries,
+    treeView.newPathPublicKeys, treeView.newCopathEntries⟩
+  let joiner := ctxKDF (extractKDF prevInit treeView.challengeCommitSecret) (false :: ctx)
+  let epochSec := ctxKDF joiner (true :: ctx)
+  let confKey := expandKDF epochSec [false, true]
+  let nextInit := expandKDF epochSec [true, false]
+  if useIdeal then
+    let appIdeal ← BitString.sampleList n
+    A n ⟨init0, prevInit, treeView.leakedOldLeaf, treeView.oldPathPublicKeys,
+      treeView.oldCopathEntries, treeView.newPathPublicKeys, treeView.newCopathEntries, confKey,
+      nextInit, appIdeal⟩
+  else
+    A n ⟨init0, prevInit, treeView.leakedOldLeaf, treeView.oldPathPublicKeys,
+      treeView.oldCopathEntries, treeView.newPathPublicKeys, treeView.newCopathEntries, confKey,
+      nextInit, expandKDF epochSec [false, false]⟩
+
+/-- `mlsToTreeKEMDistinguisher` is uniform strict PPT whenever `treeKDF`, `extractKDF`, `ctxKDF`,
+`expandKDF`, `oldCtxBits`, `ctxBits`, and `A` are. -/
+theorem isPPT_mlsToTreeKEMDistinguisher (m : ℕ)
+    {treeKDF extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool}
+    {oldCtxBits : ℕ → MLSCommitTranscript → List Bool}
+    {ctxBits : ℕ → MLSPCSTranscript → List Bool}
+    (htreeKDF : ComputableInPolyTime (fun p : List Bool × List Bool => treeKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hextractKDF : ComputableInPolyTime (fun p : List Bool × List Bool => extractKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hctxKDF : ComputableInPolyTime (fun p : List Bool × List Bool => ctxKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hexpandKDF : ComputableInPolyTime (fun p : List Bool × List Bool => expandKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (holdCtxBits : ComputableInPolyTime (fun p : ℕ × MLSCommitTranscript => oldCtxBits p.1 p.2)
+      (encProd encUnary encMLSCommitTranscript) encBits)
+    (hctxBits : ComputableInPolyTime (fun p : ℕ × MLSPCSTranscript => ctxBits p.1 p.2)
+      (encProd encUnary encMLSPCSTranscript) encBits)
+    (useIdeal : Bool) {A : MLSPCSAdversary} (hA : A.IsPPT) :
+    (mlsToTreeKEMDistinguisher m treeKDF extractKDF ctxKDF expandKDF oldCtxBits ctxBits useIdeal
+      A).IsPPT := by
+  dsimp only [MLSPCSAdversary.IsPPT] at hA
+  have _ := computableInPolyTime_wordPathSecret htreeKDF m
+  cases useIdeal <;> realize_ppt [TreeKEMPCSAdversary.IsPPT, mlsToTreeKEMDistinguisher]
+
+private structure MLSRunAux where
+  init0 : List Bool
+  prevInit : List Bool
+  oldLeaf : List Bool
+  transcript : MLSPCSTranscript
+
+private enc_structure encMLSRunAux : MLSRunAux where
+  init0 : encBits, prevInit : encBits, oldLeaf : encBits, transcript : encMLSPCSTranscript
+
+private noncomputable def sampleMLSRunAux (m : ℕ)
+    (deriveKP : ℕ → List Bool → List Bool × List Bool)
+    (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
+    (treeKDF extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool)
+    (oldCtxBits : ℕ → MLSCommitTranscript → List Bool)
+    (n : ℕ) : ProbComp MLSRunAux := do
+  let init0 ← BitString.sampleList n
+  let oldLeaf ← BitString.sampleList n
+  let freshLeaf ← BitString.sampleList n
+  let (oldEntries, newEntries) ←
+    sampleCopathHealingPair (wordNodeKeyGen deriveKP treeKDF) encaps treeKDF n
+      oldLeaf freshLeaf m 0
+  let oldPKs := wordPathPublicKeys deriveKP treeKDF n m oldLeaf
+  let oldCtx := oldCtxBits n ⟨oldPKs, oldEntries⟩
+  let oldCommit := treeKDF (wordPathSecret treeKDF oldLeaf m) [true, false]
+  let oldJoiner := ctxKDF (extractKDF init0 oldCommit) (false :: oldCtx)
+  let oldEpoch := ctxKDF oldJoiner (true :: oldCtx)
+  let prevInit := expandKDF oldEpoch [true, false]
+  return ⟨init0, prevInit, oldLeaf,
+    ⟨oldPKs, oldEntries, wordPathPublicKeys deriveKP treeKDF n m freshLeaf, newEntries⟩⟩
+
+private theorem isPPTOn_sampleMLSRunAux (m : ℕ)
+    {deriveKP : ℕ → List Bool → List Bool × List Bool}
+    {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
+    {treeKDF extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool}
+    {oldCtxBits : ℕ → MLSCommitTranscript → List Bool}
+    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
+      (fun p => encaps p.1 p.2))
+    (hderiveKP : ComputableInPolyTime (fun p : ℕ × List Bool => deriveKP p.1 p.2)
+      (encProd encUnary encBits) (encProd encBits encBits))
+    (htreeKDF : ComputableInPolyTime (fun p : List Bool × List Bool => treeKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hextractKDF : ComputableInPolyTime (fun p : List Bool × List Bool => extractKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hctxKDF : ComputableInPolyTime (fun p : List Bool × List Bool => ctxKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hexpandKDF : ComputableInPolyTime (fun p : List Bool × List Bool => expandKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (holdCtxBits : ComputableInPolyTime (fun p : ℕ × MLSCommitTranscript => oldCtxBits p.1 p.2)
+      (encProd encUnary encMLSCommitTranscript) encBits) :
+    IsPPTOn encUnary encMLSRunAux
+      (sampleMLSRunAux m deriveKP encaps treeKDF extractKDF ctxKDF expandKDF oldCtxBits) := by
   have hkg := isPPTOn_wordNodeKeyGen hderiveKP htreeKDF
   have _ := isPPTOn_sampleCopathHealingPair hkg hencaps htreeKDF 0 m
   have _ := computableInPolyTime_wordPathPublicKeys hderiveKP htreeKDF m
+  have _ := computableInPolyTime_wordPathSecret htreeKDF m
   realize_ppt [sampleMLSRunAux]
+
+private theorem length_sampleMLSRunAux_prevInit (m : ℕ)
+    {deriveKP : ℕ → List Bool → List Bool × List Bool}
+    {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
+    {treeKDF extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool}
+    {oldCtxLen : ℕ → ℕ} {oldCtxBits : ℕ → MLSCommitTranscript → List Bool}
+    (htreeLen : ∀ k q, q.length = 2 → (treeKDF k q).length = k.length)
+    (hextractLen : ∀ k q, q.length = k.length → (extractKDF k q).length = k.length)
+    (hctxLen : ∀ k q, q.length = oldCtxLen k.length + 1 → (ctxKDF k q).length = k.length)
+    (hexpandLen : ∀ k q, q.length = 2 → (expandKDF k q).length = k.length)
+    (holdCtxBitsLen : ∀ n tr, (oldCtxBits n tr).length = oldCtxLen n)
+    (n : ℕ) {aux : MLSRunAux}
+    (haux : aux ∈ (ProbComp.eval (sampleMLSRunAux m deriveKP encaps treeKDF extractKDF ctxKDF
+      expandKDF oldCtxBits n)).support) :
+    aux.prevInit.length = n := by
+  supp_cases haux [sampleMLSRunAux] with ⟨init0, hi0, oldLeaf, ho, _, _, entries, _, rfl⟩
+  have hiLen := BitString.length_of_mem_support_uniformList (BitString.eval_sampleList n ▸ hi0)
+  have hoLen := BitString.length_of_mem_support_uniformList (BitString.eval_sampleList n ▸ ho)
+  have hps := length_wordPathSecret htreeLen hoLen m
+  let oldCommit := treeKDF (wordPathSecret treeKDF oldLeaf m) [true, false]
+  have hcLen : oldCommit.length = n := by
+    simpa [oldCommit, hps] using htreeLen (wordPathSecret treeKDF oldLeaf m) [true, false] rfl
+  let prk := extractKDF init0 oldCommit
+  have hprk : prk.length = n := by
+    simpa [prk, hiLen] using hextractLen init0 oldCommit (hcLen.trans hiLen.symm)
+  let oldCtx := oldCtxBits n ⟨wordPathPublicKeys deriveKP treeKDF n m oldLeaf, entries.1⟩
+  let j := ctxKDF prk (false :: oldCtx)
+  have hj : j.length = n := by
+    simpa [j, hprk] using hctxLen prk (false :: oldCtx) (by simp [hprk, oldCtx, holdCtxBitsLen])
+  let e := ctxKDF j (true :: oldCtx)
+  have he : e.length = n := by
+    simpa [e, hj] using hctxLen j (true :: oldCtx) (by simp [hj, oldCtx, holdCtxBitsLen])
+  simpa [e, he] using hexpandLen e [true, false] rfl
 
 private noncomputable def mlsRunFinalPost
     (expandKDF : List Bool → List Bool → List Bool)
@@ -732,65 +1225,38 @@ private noncomputable def mlsRunFinalPost
   let nextInit := expandKDF epochSec [true, false]
   if useIdeal then
     let appIdeal ← BitString.sampleList n
-    A n ⟨aux.prevInit, aux.oldLeaf, aux.transcript.oldPathPublicKeys,
+    A n ⟨aux.init0, aux.prevInit, aux.oldLeaf, aux.transcript.oldPathPublicKeys,
       aux.transcript.oldCopathEntries, aux.transcript.newPathPublicKeys,
       aux.transcript.newCopathEntries, confKey, nextInit, appIdeal⟩
   else
-    A n ⟨aux.prevInit, aux.oldLeaf, aux.transcript.oldPathPublicKeys,
+    A n ⟨aux.init0, aux.prevInit, aux.oldLeaf, aux.transcript.oldPathPublicKeys,
       aux.transcript.oldCopathEntries, aux.transcript.newPathPublicKeys,
       aux.transcript.newCopathEntries, confKey, nextInit, expandKDF epochSec [false, false]⟩
-
-/-- Explicit PPT reduction lifting an `MLSPCSAdversary` into a typed `MLSEpochFSAdversary`. -/
-noncomputable def mlsPostTreeKEMToFSDistinguisher (m : ℕ)
-    (deriveKP : ℕ → List Bool → List Bool × List Bool)
-    (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
-    (treeKDF : List Bool → List Bool → List Bool)
-    (A : MLSPCSAdversary) : MLSEpochFSAdversary := fun n fsView => do
-  let aux ← sampleMLSRunAux m deriveKP encaps treeKDF n
-  A n ⟨aux.prevInit, aux.oldLeaf, aux.transcript.oldPathPublicKeys,
-    aux.transcript.oldCopathEntries, aux.transcript.newPathPublicKeys,
-    aux.transcript.newCopathEntries, fsView.confirmationKey, fsView.nextInitSecret,
-    fsView.challengeAppSecret⟩
-
-/-- `mlsPostTreeKEMToFSDistinguisher` is uniform strict PPT. -/
-theorem isPPT_mlsPostTreeKEMToFSDistinguisher (m : ℕ)
-    {deriveKP : ℕ → List Bool → List Bool × List Bool}
-    {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
-    {treeKDF : List Bool → List Bool → List Bool}
-    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
-      (fun p => encaps p.1 p.2))
-    (hderiveKP : ComputableInPolyTime (fun p : ℕ × List Bool => deriveKP p.1 p.2)
-      (encProd encUnary encBits) (encProd encBits encBits))
-    (htreeKDF : ComputableInPolyTime (fun p : List Bool × List Bool => treeKDF p.1 p.2)
-      (encProd encBits encBits) encBits)
-    {A : MLSPCSAdversary} (hA : A.IsPPT) :
-    (mlsPostTreeKEMToFSDistinguisher m deriveKP encaps treeKDF A).IsPPT := by
-  dsimp only [MLSPCSAdversary.IsPPT] at hA
-  have _ := isPPTOn_sampleMLSRunAux m hencaps hderiveKP htreeKDF
-  realize_ppt [MLSEpochFSAdversary.IsPPT, mlsPostTreeKEMToFSDistinguisher]
 
 private theorem eval_treeKEMReal_mlsToTreeKEM (m : ℕ)
     (deriveKP : ℕ → List Bool → List Bool × List Bool)
     (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
     (treeKDF extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool)
+    (oldCtxBits : ℕ → MLSCommitTranscript → List Bool)
     (ctxBits : ℕ → MLSPCSTranscript → List Bool)
     (useIdeal : Bool) (A : MLSPCSAdversary) (n : ℕ) :
     ProbComp.eval (treeKEMPCSRealGame deriveKP encaps m treeKDF
-      (mlsToTreeKEMDistinguisher extractKDF ctxKDF expandKDF ctxBits useIdeal A) n) =
+      (mlsToTreeKEMDistinguisher m treeKDF extractKDF ctxKDF expandKDF oldCtxBits ctxBits useIdeal
+        A) n) =
       ProbComp.eval (mlsTreeKEMPCSGame m deriveKP encaps treeKDF extractKDF ctxKDF expandKDF
-        ctxBits useIdeal A n) := by
+        oldCtxBits ctxBits useIdeal A n) := by
   cases useIdeal <;>
     (simp only [treeKEMPCSRealGame, mlsToTreeKEMDistinguisher, mlsTreeKEMPCSGame,
       mlsTreeKEMPCSRealGame, mlsTreeKEMPCSIdealGame, Bool.false_eq_true, ↓reduceIte,
       pmf_norm, BitString.eval_sampleList]
      pmf_swap)
 
-/-- **Typed-to-word TreeKEM + MLS PCS bridge**: running a compromised epoch-`t` TreeKEM commit
-followed by an honest epoch-`(t + 1)` `mlsCommitEpoch` on `(wordTreeKEMScheme, wordMLSSchedule)`
-over any height-`m` `populatedCopathTree` (where `mlsCommitEpoch` computes `nextCtx.treeHash` and
-`nextCtx.confirmedTranscriptHash` from the updated ratchet tree and `cNew.updatePath`, encoding to
-`ctxBits n ⟨oldPathPKs, oldEntries, newPathPKs, newEntries⟩`) has the exact same distribution as
-`mlsTreeKEMPCSRealGame`. -/
+/-- **Typed-to-word TreeKEM + MLS two-epoch PCS bridge**: running two consecutive `mlsCommitEpoch`
+transitions (epoch `t` followed by healing epoch `t + 1`) on `(wordTreeKEMScheme, wordMLSSchedule)`
+over any height-`m` copath-agreeing base tree `baseTree` with active committing sender
+`(baseTree copathSeeds, senderPriv)`, deriving `st1.initSecret` and `st1.context` through epoch
+`t`'s `mlsCommitEpoch` and chaining them into epoch `(t + 1)`'s `mlsCommitEpoch`, has the exact
+same distribution as `mlsTreeKEMPCSRealGame`. -/
 theorem eval_mlsCommitEpoch_word_eq
     {GroupId TreeHash TranscriptHash : Type} {m : ℕ}
     (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
@@ -806,85 +1272,140 @@ theorem eval_mlsCommitEpoch_word_eq
     (hashTranscript : TranscriptHash → UpdatePath m (List Bool) (List Bool × List Bool) →
       TranscriptHash)
     (encCtx : GroupContext GroupId TreeHash TranscriptHash → List Bool)
+    (oldCtxBits : ℕ → MLSCommitTranscript → List Bool)
     (ctxBits : ℕ → MLSPCSTranscript → List Bool)
     (gid : GroupId) (epoch : ℕ) (th0 : TreeHash) (tr0 : TranscriptHash)
     (sender : LeafIndex m) (n : ℕ)
-    (leafSecrets : LeafIndex m → { s : List Bool // s.length = n })
+    (app0 conf0 : { s : List Bool // s.length = n })
+    (baseTree : ((k : ℕ) → k < m → { s : List Bool // s.length = n }) →
+      PublicRatchetTree m (List Bool))
+    (senderPriv : MemberPrivateState m (List Bool))
+    (hleaf : senderPriv.leaf = sender)
+    (hkey : (senderPriv.directSecret 0 (Nat.zero_le m)).isSome = true)
+    (hact : ∀ cs, ((baseTree cs).node (leafPos sender)).isBlank = false)
+    (hcop : ∀ cs k (hk : k < m),
+      (baseTree cs).node (copathNode sender k hk) =
+        ⟨some ((wordTreeKEMScheme encaps decaps deriveKP treeKDF htreeLen n).deriveKeyPair
+          (cs k hk)).1⟩)
     (A : MLSPCSAdversary)
     (hctxEnc : ∀ ctx, (encCtx ctx).length = ctxLen n)
+    (holdCtx :
+      ∀ (cs : (k : ℕ) → k < m → { s : List Bool // s.length = n })
+        (oldSec : { s : List Bool // s.length = n })
+        {mem1 : MemberState m (List Bool) (List Bool)}
+        {cOld : TreeCommit m (List Bool) (List Bool × List Bool)
+          { s : List Bool // s.length = n }},
+        some (mem1, cOld) ∈ (ProbComp.eval (treeKEMCreateCommit
+          (wordTreeKEMScheme encaps decaps deriveKP treeKDF htreeLen n)
+          ⟨baseTree cs, senderPriv⟩ oldSec)).support →
+        encCtx ⟨gid, epoch + 1, hashTree mem1.tree, hashTranscript tr0 cOld.updatePath⟩ =
+          oldCtxBits n ⟨extractPathPublicKeys cOld.updatePath,
+            extractUpdatePathEntries (baseTree cs) cOld.updatePath⟩)
     (hnextCtx :
-      let S := wordTreeKEMScheme encaps decaps deriveKP treeKDF htreeLen n
       ∀ (cs : (k : ℕ) → k < m → { s : List Bool // s.length = n })
         (oldSec freshSec : { s : List Bool // s.length = n })
         {mem1 mem2 : MemberState m (List Bool) (List Bool)}
         {cOld cNew : TreeCommit m (List Bool) (List Bool × List Bool)
           { s : List Bool // s.length = n }},
-        (mem1, cOld) ∈ (ProbComp.eval (treeKEMCreateCommit S
-          ⟨populatedCopathTree S sender cs leafSecrets, ⟨sender, fun _ _ => none⟩⟩
-          oldSec)).support →
-        (mem2, cNew) ∈ (ProbComp.eval (treeKEMCreateCommit S mem1 freshSec)).support →
-        encCtx ⟨gid, epoch + 1, hashTree mem2.tree, hashTranscript tr0 cNew.updatePath⟩ =
+        some (mem1, cOld) ∈ (ProbComp.eval (treeKEMCreateCommit
+          (wordTreeKEMScheme encaps decaps deriveKP treeKDF htreeLen n)
+          ⟨baseTree cs, senderPriv⟩ oldSec)).support →
+        some (mem2, cNew) ∈ (ProbComp.eval (treeKEMCreateCommit
+          (wordTreeKEMScheme encaps decaps deriveKP treeKDF htreeLen n)
+          mem1 freshSec)).support →
+        encCtx ⟨gid, epoch + 1 + 1, hashTree mem2.tree,
+          hashTranscript (hashTranscript tr0 cOld.updatePath) cNew.updatePath⟩ =
           ctxBits n ⟨extractPathPublicKeys cOld.updatePath,
-            extractUpdatePathEntries (populatedCopathTree S sender cs leafSecrets) cOld.updatePath,
+            extractUpdatePathEntries (baseTree cs) cOld.updatePath,
             extractPathPublicKeys cNew.updatePath,
             extractUpdatePathEntries mem1.tree cNew.updatePath⟩) :
     ProbComp.eval (mlsTreeKEMPCSRealGame m deriveKP encaps treeKDF extractKDF ctxKDF expandKDF
-        ctxBits A n) =
+        oldCtxBits ctxBits A n) =
       ProbComp.eval (do
+        let init0 ← BitString.sampleList n
         let oldLeaf ← BitString.sampleList n
         let freshLeaf ← BitString.sampleList n
         let copathSeeds ← sampleCopathSeeds n m
-        let prevInit ← BitString.sampleList n
-        let S := wordTreeKEMScheme encaps decaps deriveKP treeKDF htreeLen n
-        let sched := wordMLSSchedule encCtx extractKDF ctxKDF expandKDF ctxLen hextractLen hctxLen
-          hexpandLen n hctxEnc
-        let mem0 : MemberState m (List Bool) (List Bool) :=
-          ⟨populatedCopathTree S sender copathSeeds leafSecrets, ⟨sender, fun _ _ => none⟩⟩
-        let (mem1, cOld) ← treeKEMCreateCommit S mem0
-          ⟨List.ofFn (BitString.ofList n oldLeaf), List.length_ofFn⟩
-        let st1 : MLSMemberState m (List Bool) (List Bool) { s : List Bool // s.length = n }
-            GroupId TreeHash TranscriptHash :=
-          ⟨mem1, ⟨gid, epoch, th0, tr0⟩,
-            ⟨List.ofFn (BitString.ofList n prevInit), List.length_ofFn⟩,
-            ⟨List.replicate n false, List.length_replicate⟩,
-            ⟨List.replicate n false, List.length_replicate⟩⟩
-        let (nextSt, cNew, _) ← mlsCommitEpoch S sched hashTree hashTranscript st1
-          ⟨List.ofFn (BitString.ofList n freshLeaf), List.length_ofFn⟩
-        A n ⟨prevInit, oldLeaf, extractPathPublicKeys cOld.updatePath,
-          extractUpdatePathEntries mem0.tree cOld.updatePath,
-          extractPathPublicKeys cNew.updatePath,
-          extractUpdatePathEntries mem1.tree cNew.updatePath,
-          nextSt.currentConfirmationKey.val, nextSt.initSecret.val,
-          nextSt.currentAppSecret.val⟩) := by
+        match ← mlsCommitEpoch (wordTreeKEMScheme encaps decaps deriveKP treeKDF htreeLen n)
+          (wordMLSSchedule encCtx extractKDF ctxKDF expandKDF ctxLen hextractLen hctxLen
+            hexpandLen n hctxEnc)
+          hashTree hashTranscript
+          ⟨⟨baseTree copathSeeds, senderPriv⟩, ⟨gid, epoch, th0, tr0⟩,
+            ⟨List.ofFn (BitString.ofList n init0), List.length_ofFn⟩, app0, conf0⟩
+          ⟨List.ofFn (BitString.ofList n oldLeaf), List.length_ofFn⟩ with
+        | none => return false
+        | some (st1, cOld, _) =>
+          match ← mlsCommitEpoch (wordTreeKEMScheme encaps decaps deriveKP treeKDF htreeLen n)
+            (wordMLSSchedule encCtx extractKDF ctxKDF expandKDF ctxLen hextractLen hctxLen
+              hexpandLen n hctxEnc)
+            hashTree hashTranscript st1
+            ⟨List.ofFn (BitString.ofList n freshLeaf), List.length_ofFn⟩ with
+          | none => return false
+          | some (nextSt, cNew, _) =>
+            A n ⟨init0, st1.initSecret.val, oldLeaf, extractPathPublicKeys cOld.updatePath,
+              extractUpdatePathEntries (baseTree copathSeeds) cOld.updatePath,
+              extractPathPublicKeys cNew.updatePath,
+              extractUpdatePathEntries st1.memberState.tree cNew.updatePath,
+              nextSt.currentConfirmationKey.val, nextSt.initSecret.val,
+              nextSt.currentAppSecret.val⟩) := by
   have h0 := (eval_treeKEMReal_mlsToTreeKEM m deriveKP encaps treeKDF extractKDF ctxKDF expandKDF
-    ctxBits false A n).symm
+    oldCtxBits ctxBits false A n).symm
   simp only [mlsTreeKEMPCSGame, Bool.false_eq_true, ↓reduceIte] at h0
   rw [h0, eval_twoEpoch_wordTreeKEM_eq encaps decaps deriveKP treeKDF htreeLen m sender n
-    leafSecrets _]
+    baseTree senderPriv hleaf hkey hact hcop _]
   simp only [mlsToTreeKEMDistinguisher, mlsCommitEpoch, wordMLSSchedule,
     MLSSchedule.deriveEpoch_confirmationKey, MLSSchedule.deriveEpoch_nextInitSecret,
     MLSSchedule.deriveEpoch_applicationSecret, Bool.false_eq_true, ↓reduceIte,
     pmf_norm, BitString.eval_sampleList]
-  symm
-  refine congrArg _ (funext fun o => congrArg _ (funext fun f =>
-    congrArg _ (funext fun cs => ?_)))
-  pmf_hoist (BitString.uniformList n)
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun p hp => ?_
-  rw [BitString.ofFn_ofList (BitString.length_of_mem_support_uniformList hp)]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨mem1, cOld⟩ hc1 =>
-    Probability.PMF.bind_congr_on_support _ _ _ fun ⟨mem2, cNew⟩ hc2 => ?_
-  rw [hnextCtx cs _ _ hc1 hc2]
+  rw [eq_comm, PMF.bind_comm]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun o ho => ?_
+  have hoVal : List.ofFn (BitString.ofList n o) = o :=
+    BitString.ofFn_ofList (BitString.length_of_mem_support_uniformList ho)
+  rw [PMF.bind_comm]
+  refine congrArg _ (funext fun f => ?_)
+  rw [PMF.bind_comm]
+  refine congrArg _ (funext fun cs => ?_)
+  rw [PMF.bind_comm]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun opt1 hc1 => ?_
+  cases opt1 with
+  | none => simp only [pmf_norm, PMF.bind_const]
+  | some p1 =>
+    rcases p1 with ⟨mem1, cOld⟩
+    simp only [pmf_norm]
+    rw [PMF.bind_comm]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun opt2 hc2 => ?_
+    cases opt2 with
+    | none => simp only [pmf_norm, PMF.bind_const]
+    | some p2 =>
+      rcases p2 with ⟨mem2, cNew⟩
+      simp only [pmf_norm, BitString.eval_sampleList]
+      refine Probability.PMF.bind_congr_on_support _ _ _ fun init0 hi0 => ?_
+      have hiVal : List.ofFn (BitString.ofList n init0) = init0 :=
+        BitString.ofFn_ofList (BitString.length_of_mem_support_uniformList hi0)
+      let S := wordTreeKEMScheme encaps decaps deriveKP treeKDF htreeLen n
+      obtain ⟨_, _, _, _, _, hcommOld⟩ := (mem_support_treeKEMCreateCommit_some_iff (S := S)).mp hc1
+      have hcsOld : cOld.commitSecret.val = treeKDF (wordPathSecret treeKDF o m) [true, false] := by
+        rw [hcommOld]
+        change treeKDF (pathSecretAt S ⟨List.ofFn (BitString.ofList n o), List.length_ofFn⟩ m).val
+          [true, false] = _
+        rw [val_pathSecretAt_wordTreeKEMScheme]
+        dsimp only
+        rw [hoVal]
+      simp only [hiVal, holdCtx cs _ hc1, hnextCtx cs _ _ hc1 hc2, hcsOld]
 
 private theorem eval_treeKEMIdeal_mlsToTreeKEM_eq_extractReal (m : ℕ)
     (deriveKP : ℕ → List Bool → List Bool × List Bool)
     (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
     (treeKDF extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool)
+    (oldCtxBits : ℕ → MLSCommitTranscript → List Bool)
     (ctxBits : ℕ → MLSPCSTranscript → List Bool)
     (useIdeal : Bool) (A : MLSPCSAdversary) (n : ℕ) :
     ProbComp.eval (treeKEMPCSIdealGame deriveKP encaps m treeKDF
-      (mlsToTreeKEMDistinguisher extractKDF ctxKDF expandKDF ctxBits useIdeal A) n) =
+      (mlsToTreeKEMDistinguisher m treeKDF extractKDF ctxKDF expandKDF oldCtxBits ctxBits useIdeal
+        A) n) =
       ProbComp.eval (do
-        let aux ← sampleMLSRunAux m deriveKP encaps treeKDF n
+        let aux ←
+          sampleMLSRunAux m deriveKP encaps treeKDF extractKDF ctxKDF expandKDF oldCtxBits n
         let k ← BitString.sampleList n
         let ctx := ctxBits n aux.transcript
         mlsRunFinalPost expandKDF useIdeal A n aux
@@ -893,48 +1414,32 @@ private theorem eval_treeKEMIdeal_mlsToTreeKEM_eq_extractReal (m : ℕ)
   cases useIdeal <;>
     (simp only [treeKEMPCSIdealGame, mlsToTreeKEMDistinguisher, sampleMLSRunAux, mlsRunFinalPost,
       Function.swap, Bool.false_eq_true, ↓reduceIte, pmf_norm, BitString.eval_sampleList]
-     symm
-     rw [PMF.bind_comm]
+     rw [eq_comm, PMF.bind_comm]
      refine congrArg _ (funext fun _ => ?_)
      rw [PMF.bind_comm]
      refine congrArg _ (funext fun _ => ?_)
-     pmf_swap)
-
-private theorem eval_mlsEpochFSGame_postDist (m : ℕ)
-    (deriveKP : ℕ → List Bool → List Bool × List Bool)
-    (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
-    (treeKDF expandKDF : List Bool → List Bool → List Bool)
-    (useIdeal : Bool) (A : MLSPCSAdversary) (n : ℕ) :
-    ProbComp.eval (do
-        let aux ← sampleMLSRunAux m deriveKP encaps treeKDF n
-        let y ← BitString.sampleList n
-        mlsRunFinalPost expandKDF useIdeal A n aux y) =
-      ProbComp.eval (mlsEpochFSGame expandKDF useIdeal
-        (mlsPostTreeKEMToFSDistinguisher m deriveKP encaps treeKDF A) n) := by
-  cases useIdeal <;>
-    (simp only [mlsEpochFSGame, mlsEpochFSRealGame, mlsEpochFSIdealGame,
-      mlsPostTreeKEMToFSDistinguisher, mlsRunFinalPost, Bool.false_eq_true, ↓reduceIte, pmf_norm,
-      BitString.eval_sampleList]
      pmf_swap)
 
 /-- **Intermediate Step: Passive Fixed-Height-`m` TreeKEM + MLS PCS Healing**: falls short of full
 adaptive active-adversary MLS security ([RFC9420], [AlwenCorettiDodisTse2020]) because it fixes
-the tree height `m`, models passive epoch-boundary compromise of epoch `t`'s `prevInitSecret`,
-updating leaf secret `leakedOldLeaf`, and epoch-`t` broadcast `UpdatePath` under persistent
-singleton-resolution copath KEM keys followed by one honest healing commit exposing
-`newPathPublicKeys` and `newCopathEntries`, and omits PSK injection, external commits, confirmation
-MAC verification, Welcome messages, and an active delivery service. Under `KEMINDCPA` (with
-`keyGen` tied to `deriveKP` on a uniform `n`-bit seed), `treeKDF` PRF, right-keyed
-`Function.swap extractKDF` PRF, transcript-dependent polynomial-time `ctxBits`, 1-bit-labeled
-`ctxKDF` PRF, and `expandKDF` PRF, epoch `(t + 1)`'s `application_secret` is indistinguishable from
-uniform against all uniform strict PPT `MLSPCSAdversary`s even when `(confirmation_key,
-next_init_secret)` are also compromised. -/
+the tree height `m`, models passive epoch-boundary compromise of pre-epoch-`t` `init_secret`,
+epoch-`t` carried `prevInitSecret`, updating leaf secret `leakedOldLeaf`, and epoch-`t` broadcast
+`UpdatePath` under persistent singleton-resolution copath KEM keys followed by one honest healing
+commit exposing `newPathPublicKeys` and `newCopathEntries`, and omits PSK injection, external
+commits, confirmation MAC verification, Welcome messages, and an active delivery service. Under
+`KEMINDCPA` (with `keyGen` tied to `deriveKP` on a uniform `n`-bit seed), `treeKDF` PRF,
+right-keyed `Function.swap extractKDF` PRF, transcript-dependent polynomial-time `oldCtxBits` and
+`ctxBits`, 1-bit-labeled `ctxKDF` PRF, and `expandKDF` PRF, epoch `(t + 1)`'s `application_secret`
+is indistinguishable from uniform against all uniform strict PPT `MLSPCSAdversary`s even when
+`(confirmation_key, next_init_secret)` are also compromised. -/
 theorem mls_treeKEM_passivePCSHealing_step (m : ℕ)
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {deriveKP : ℕ → List Bool → List Bool × List Bool}
     {treeKDF extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool}
-    {ctxLen : ℕ → ℕ} {ctxBits : ℕ → MLSPCSTranscript → List Bool}
+    {ctxLen : ℕ → ℕ}
+    {oldCtxBits : ℕ → MLSCommitTranscript → List Bool}
+    {ctxBits : ℕ → MLSPCSTranscript → List Bool}
     (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => encaps p.1 p.2))
     (hderiveKP : ComputableInPolyTime (fun p : ℕ × List Bool => deriveKP p.1 p.2)
@@ -943,6 +1448,9 @@ theorem mls_treeKEM_passivePCSHealing_step (m : ℕ)
     (hkem : KEMINDCPA id keyGen encaps)
     (htreeKDF : PseudorandomFunctionOver (fun _ => 2) id treeKDF)
     (hextractKDF : PseudorandomFunction (Function.swap extractKDF))
+    (holdCtxBitsPoly : ComputableInPolyTime (fun p : ℕ × MLSCommitTranscript => oldCtxBits p.1 p.2)
+      (encProd encUnary encMLSCommitTranscript) encBits)
+    (holdCtxBitsLen : ∀ n tr, (oldCtxBits n tr).length = ctxLen n)
     (hctxBitsPoly : ComputableInPolyTime (fun p : ℕ × MLSPCSTranscript => ctxBits p.1 p.2)
       (encProd encUnary encMLSPCSTranscript) encBits)
     (hctxBitsLen : ∀ n tr, (ctxBits n tr).length = ctxLen n)
@@ -950,67 +1458,44 @@ theorem mls_treeKEM_passivePCSHealing_step (m : ℕ)
     (hexpandKDF : PseudorandomFunctionOver (fun _ => 2) id expandKDF) :
     Game.Indistinguishable
       (fun A n => ProbComp.eval (mlsTreeKEMPCSRealGame m deriveKP encaps treeKDF extractKDF ctxKDF
-        expandKDF ctxBits A n))
+        expandKDF oldCtxBits ctxBits A n))
       (fun A n => ProbComp.eval (mlsTreeKEMPCSIdealGame m deriveKP encaps treeKDF extractKDF ctxKDF
-        expandKDF ctxBits A n))
+        expandKDF oldCtxBits ctxBits A n))
       MLSPCSAdversary.IsPPT := by
   have hExtPoly := polyTime_of_swapPRF hextractKDF.polyTime
-  have _ := hctxKDF.polyTime
-  have _ := hexpandKDF.polyTime
-  have hAuxPPT := isPPTOn_sampleMLSRunAux m hencaps hderiveKP htreeKDF.polyTime
+  have hextractLen : ∀ k q, q.length = k.length → (extractKDF k q).length = k.length :=
+    fun k q hq => by simpa only [Function.swap, id_eq, hq] using hextractKDF.length_eq q k hq.symm
+  have hAuxPPT := isPPTOn_sampleMLSRunAux m hencaps hderiveKP htreeKDF.polyTime hExtPoly
+    hctxKDF.polyTime hexpandKDF.polyTime holdCtxBitsPoly
   have htk := treeKEM_passivePCSHealing_step m hencaps hderiveKP hkeyGenEq hkem htreeKDF
-  let sampleQExt (n : ℕ) : ProbComp (MLSRunAux × List Bool) := do
-    let aux ← sampleMLSRunAux m deriveKP encaps treeKDF n
-    return (aux, aux.prevInit)
-  have hQExtLen : ∀ n, ∀ p ∈ (ProbComp.eval (sampleQExt n)).support, p.2.length = n :=
-    fun n p hp => by
-      supp_cases hp [sampleQExt] with ⟨aux, haux, rfl⟩
-      supp_cases haux [sampleMLSRunAux] with ⟨prevInit, hprev, _, _, _, _, _, _, rfl⟩
-      exact BitString.length_of_mem_support_uniformList (BitString.eval_sampleList n ▸ hprev)
   let G0 (b : Bool) (A : MLSPCSAdversary) (n : ℕ) :=
     ProbComp.eval (mlsTreeKEMPCSGame m deriveKP encaps treeKDF extractKDF ctxKDF expandKDF
-      ctxBits b A n)
+      oldCtxBits ctxBits b A n)
   let G1 (b : Bool) (A : MLSPCSAdversary) (n : ℕ) :=
     ProbComp.eval (treeKEMPCSIdealGame deriveKP encaps m treeKDF
-      (mlsToTreeKEMDistinguisher extractKDF ctxKDF expandKDF ctxBits b A) n)
-  let G2 (b : Bool) (A : MLSPCSAdversary) (n : ℕ) :=
-    ProbComp.eval (do
-      let aux ← sampleMLSRunAux m deriveKP encaps treeKDF n
-      let k ← BitString.sampleList n
-      let ctx := ctxBits n aux.transcript
-      mlsRunFinalPost expandKDF b A n aux (ctxKDF (ctxKDF k (false :: ctx)) (true :: ctx)))
-  let G3 (b : Bool) (A : MLSPCSAdversary) (n : ℕ) :=
-    ProbComp.eval (mlsEpochFSGame expandKDF b
-      (mlsPostTreeKEMToFSDistinguisher m deriveKP encaps treeKDF A) n)
-  have hstep (b : Bool) : Game.Indistinguishable (G0 b) (G3 b) MLSPCSAdversary.IsPPT := by
-    have h1 : Game.Indistinguishable (G0 b) (G1 b) MLSPCSAdversary.IsPPT := fun A hA =>
-      (htk _ (isPPT_mlsToTreeKEMDistinguisher hExtPoly hctxKDF.polyTime hexpandKDF.polyTime
-        hctxBitsPoly b hA)).congr fun n => by
-          simp only [G0, G1, eval_treeKEMReal_mlsToTreeKEM]
-    have h2 : Game.Indistinguishable (G1 b) (G2 b) MLSPCSAdversary.IsPPT := fun A hA => by
-      dsimp only [MLSPCSAdversary.IsPPT] at hA
-      refine (negligible_singleQueryExtractPRF encMLSRunAux hextractKDF
-        (sampleQ := sampleQExt)
-        (post := fun n aux prk =>
-          let ctx := ctxBits n aux.transcript
-          mlsRunFinalPost expandKDF b A n aux (ctxKDF (ctxKDF prk (false :: ctx)) (true :: ctx)))
-        (by realize_ppt [sampleQExt]) (by cases b <;> realize_ppt [mlsRunFinalPost])
-        hQExtLen).congr fun n => by
-          dsimp only [G1, G2]
-          rw [eval_treeKEMIdeal_mlsToTreeKEM_eq_extractReal]
-          simp [sampleQExt, pmf_norm]
-    have h3 : Game.Indistinguishable (G2 b) (G3 b) MLSPCSAdversary.IsPPT := fun A hA => by
-      dsimp only [MLSPCSAdversary.IsPPT] at hA
-      exact (negligible_twoStageLabeledCtxPRF encMLSRunAux hctxKDF hAuxPPT
-        (q := fun n aux => ctxBits n aux.transcript) (post := mlsRunFinalPost expandKDF b A)
-        (by realize_ppt) (fun n aux => hctxBitsLen n aux.transcript)
-        (by cases b <;> realize_ppt [mlsRunFinalPost])).congr fun n => by
-          dsimp only [G2, G3]
-          rw [← eval_mlsEpochFSGame_postDist]
-    exact (h1.trans h2).trans h3
-  have hmid : Game.Indistinguishable (G3 false) (G3 true) MLSPCSAdversary.IsPPT := fun A hA =>
-    mls_singleEpochFS_step hexpandKDF _
-      (isPPT_mlsPostTreeKEMToFSDistinguisher m hencaps hderiveKP htreeKDF.polyTime hA)
+      (mlsToTreeKEMDistinguisher m treeKDF extractKDF ctxKDF expandKDF oldCtxBits ctxBits b A) n)
+  have hstep (b : Bool) : Game.Indistinguishable (G0 b) (G1 b) MLSPCSAdversary.IsPPT :=
+    fun A hA => (htk _ (isPPT_mlsToTreeKEMDistinguisher m htreeKDF.polyTime hExtPoly
+      hctxKDF.polyTime hexpandKDF.polyTime holdCtxBitsPoly hctxBitsPoly b hA)).congr fun n => by
+        simp only [G0, G1, eval_treeKEMReal_mlsToTreeKEM]
+  have hmid : Game.Indistinguishable (G1 false) (G1 true) MLSPCSAdversary.IsPPT := fun A hA => by
+    dsimp only [MLSPCSAdversary.IsPPT] at hA
+    refine (negligible_mlsScheduleStages encMLSRunAux hextractKDF hctxKDF hexpandKDF hAuxPPT
+      (qExt := MLSRunAux.prevInit) (qCtx := fun n aux => ctxBits n aux.transcript)
+      (view := fun n aux c nx ap => A n ⟨aux.init0, aux.prevInit, aux.oldLeaf,
+        aux.transcript.oldPathPublicKeys, aux.transcript.oldCopathEntries,
+        aux.transcript.newPathPublicKeys, aux.transcript.newCopathEntries, c, nx, ap⟩)
+      (by realize_ppt)
+      (fun n _ haux => length_sampleMLSRunAux_prevInit m htreeKDF.length_eq hextractLen
+        hctxKDF.length_eq hexpandKDF.length_eq holdCtxBitsLen n haux)
+      (by realize_ppt) (fun n aux => hctxBitsLen n aux.transcript) (by realize_ppt)).congr
+      fun n => ?_
+    have hF := eval_treeKEMIdeal_mlsToTreeKEM_eq_extractReal m deriveKP encaps treeKDF extractKDF
+      ctxKDF expandKDF oldCtxBits ctxBits false A n
+    have hT := eval_treeKEMIdeal_mlsToTreeKEM_eq_extractReal m deriveKP encaps treeKDF extractKDF
+      ctxKDF expandKDF oldCtxBits ctxBits true A n
+    simp only [G1, mlsRunFinalPost, Bool.false_eq_true, ↓reduceIte] at hF hT ⊢
+    rw [hF, hT]
   exact ((hstep false).trans hmid).trans (hstep true).symm
 
 /-! ### Computational Group-Context Domain Separation -/
@@ -1039,7 +1524,7 @@ private theorem isPPT_mlsContextSepPostproc {A : MLSContextSepAdversary} (hA : A
 
 /-- **Intermediate Step: Passive Two-Context Group-Context Domain Separation**: falls short of
 adaptive multi-context MLS security ([RFC9420]) because it compares two fixed polynomial-time
-`GroupContext` families `ctx₁ n ≠ ctx₂ n` under a single uniform `joiner_secret` against a passive
+context-digest families `ctx₁ n ≠ ctx₂ n` under a single uniform `joiner_secret` against a passive
 uniform strict PPT `MLSContextSepAdversary`. Under `PseudorandomFunctionOver ctxLen id ctxKDF`,
 deriving epoch secrets from the same `joiner_secret` under `ctx₁` and `ctx₂` produces
 computationally independent pseudorandom keys. -/
@@ -1093,32 +1578,42 @@ theorem mls_groupContext_twoContextSep_step
 private def idealMLSExpandKDF (seed tag : List Bool) : List Bool :=
   if tag = [false, false] then seed else []
 
--- Non-vacuity witness for `mlsEpochFSRealGame`: exact `Game.advantage = 0` for all adversaries.
-private example (A : MLSEpochFSAdversary) (n : ℕ) :
+-- Non-vacuity witness for bridged `mlsEpochFSRealGame`: exact `Game.advantage = 0` for all
+-- adversaries when `extractKDF` passes `prevInitSecret` through to `idealMLSExpandKDF`.
+private example (m : ℕ) (deriveKP : ℕ → List Bool → List Bool × List Bool)
+    (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
+    (treeKDF : List Bool → List Bool → List Bool)
+    (ctxBits : ℕ → MLSCommitTranscript → List Bool) (A : MLSEpochFSAdversary) (n : ℕ) :
     Game.advantage
-      (ProbComp.eval (mlsEpochFSRealGame idealMLSExpandKDF A n))
-      (ProbComp.eval (mlsEpochFSIdealGame idealMLSExpandKDF A n)) = 0 := by
-  suffices ProbComp.eval (mlsEpochFSRealGame idealMLSExpandKDF A n) =
-      ProbComp.eval (mlsEpochFSIdealGame idealMLSExpandKDF A n) by
+      (ProbComp.eval (mlsEpochFSRealGame m deriveKP encaps treeKDF (fun p _ => p) (fun j _ => j)
+        idealMLSExpandKDF ctxBits A n))
+      (ProbComp.eval (mlsEpochFSIdealGame m deriveKP encaps treeKDF (fun p _ => p) (fun j _ => j)
+        idealMLSExpandKDF ctxBits A n)) = 0 := by
+  suffices ProbComp.eval (mlsEpochFSRealGame m deriveKP encaps treeKDF (fun p _ => p)
+        (fun j _ => j) idealMLSExpandKDF ctxBits A n) =
+      ProbComp.eval (mlsEpochFSIdealGame m deriveKP encaps treeKDF (fun p _ => p) (fun j _ => j)
+        idealMLSExpandKDF ctxBits A n) by
     rw [this, Game.advantage_self]
   simp only [mlsEpochFSRealGame, mlsEpochFSIdealGame, idealMLSExpandKDF, ↓reduceIte,
     ite_eq_right (by decide : ([false, true] : List Bool) ≠ [false, false]),
     ite_eq_right (by decide : ([true, false] : List Bool) ≠ [false, false]),
     pmf_norm, BitString.eval_sampleList, PMF.bind_const]
+  pmf_swap
 
--- Non-vacuity witness for `mlsTreeKEMPCSRealGame` with arbitrary transcript-dependent `ctxBits`:
--- exact `Game.advantage = 0` for all adversaries.
+-- Non-vacuity witness for two-epoch `mlsTreeKEMPCSRealGame` with arbitrary transcript-dependent
+-- `oldCtxBits` and `ctxBits`: exact `Game.advantage = 0` for all adversaries.
 private example (m : ℕ) (deriveKP : ℕ → List Bool → List Bool × List Bool)
+    (oldCtxBits : ℕ → MLSCommitTranscript → List Bool)
     (ctxBits : ℕ → MLSPCSTranscript → List Bool) (A : MLSPCSAdversary) (n : ℕ) :
     Game.advantage
       (ProbComp.eval (mlsTreeKEMPCSRealGame m deriveKP idealWordEncaps idealNodeSepTreeKDF
-        (fun _ c => c) (fun j _ => j) idealMLSExpandKDF ctxBits A n))
+        (fun _ c => c) (fun j _ => j) idealMLSExpandKDF oldCtxBits ctxBits A n))
       (ProbComp.eval (mlsTreeKEMPCSIdealGame m deriveKP idealWordEncaps idealNodeSepTreeKDF
-        (fun _ c => c) (fun j _ => j) idealMLSExpandKDF ctxBits A n)) = 0 := by
+        (fun _ c => c) (fun j _ => j) idealMLSExpandKDF oldCtxBits ctxBits A n)) = 0 := by
   suffices ProbComp.eval (mlsTreeKEMPCSRealGame m deriveKP idealWordEncaps idealNodeSepTreeKDF
-        (fun _ c => c) (fun j _ => j) idealMLSExpandKDF ctxBits A n) =
+        (fun _ c => c) (fun j _ => j) idealMLSExpandKDF oldCtxBits ctxBits A n) =
       ProbComp.eval (mlsTreeKEMPCSIdealGame m deriveKP idealWordEncaps idealNodeSepTreeKDF
-        (fun _ c => c) (fun j _ => j) idealMLSExpandKDF ctxBits A n) by
+        (fun _ c => c) (fun j _ => j) idealMLSExpandKDF oldCtxBits ctxBits A n) by
     rw [this, Game.advantage_self]
   have hid (s : List Bool) : wordPathSecret idealNodeSepTreeKDF s m = s := by
     induction m with
@@ -1154,11 +1649,15 @@ private example (m : ℕ) (deriveKP : ℕ → List Bool → List Bool × List Bo
   simp only [PMF.bind_const]
   pmf_swap
 
--- Positive witness: concrete transcript-dependent `ctxBits` reading BOTH
--- `tr.newPathPublicKeys` and `tr.newCopathEntries` is certified polynomial-time and instantiates
+-- Positive witness: concrete transcript-dependent `oldCtxBits` and `ctxBits` reading BOTH
+-- broadcast public keys and copath ciphertexts instantiate `mls_singleEpochFS_step` and
 -- `mls_treeKEM_passivePCSHealing_step` directly.
+private def singleCommitCtxBits (n : ℕ) (tr : MLSCommitTranscript) : List Bool :=
+  BitString.listXor n [tr.pathPublicKeys.headD [],
+    (tr.copathEntries.headD ⟨[], [], []⟩).kemCiphertext]
+
 private def transcriptDepCtxBits (n : ℕ) (tr : MLSPCSTranscript) : List Bool :=
-  BitString.listXor n [tr.newPathPublicKeys.headD [],
+  BitString.listXor n [tr.oldPathPublicKeys.headD [], tr.newPathPublicKeys.headD [],
     (tr.newCopathEntries.headD ⟨[], [], []⟩).kemCiphertext]
 
 private example (m : ℕ)
@@ -1173,41 +1672,67 @@ private example (m : ℕ)
     (hkeyGenEq : ∀ n, ProbComp.eval (keyGen n) = (BitString.uniformList n).map (deriveKP n))
     (hkem : KEMINDCPA id keyGen encaps)
     (htreeKDF : PseudorandomFunctionOver (fun _ => 2) id treeKDF)
-    (hextractKDF : PseudorandomFunction (Function.swap extractKDF))
+    (hextractL : PseudorandomFunction extractKDF)
+    (hextractR : PseudorandomFunction (Function.swap extractKDF))
     (hctxKDF : PseudorandomFunctionOver (fun n => n + 1) id ctxKDF)
     (hexpandKDF : PseudorandomFunctionOver (fun _ => 2) id expandKDF) :
     Game.Indistinguishable
+      (fun A n => ProbComp.eval (mlsEpochFSRealGame m deriveKP encaps treeKDF extractKDF ctxKDF
+        expandKDF singleCommitCtxBits A n))
+      (fun A n => ProbComp.eval (mlsEpochFSIdealGame m deriveKP encaps treeKDF extractKDF ctxKDF
+        expandKDF singleCommitCtxBits A n))
+      MLSEpochFSAdversary.IsPPT ∧
+    Game.Indistinguishable
       (fun A n => ProbComp.eval (mlsTreeKEMPCSRealGame m deriveKP encaps treeKDF extractKDF ctxKDF
-        expandKDF transcriptDepCtxBits A n))
+        expandKDF singleCommitCtxBits transcriptDepCtxBits A n))
       (fun A n => ProbComp.eval (mlsTreeKEMPCSIdealGame m deriveKP encaps treeKDF extractKDF ctxKDF
-        expandKDF transcriptDepCtxBits A n))
+        expandKDF singleCommitCtxBits transcriptDepCtxBits A n))
       MLSPCSAdversary.IsPPT :=
-  mls_treeKEM_passivePCSHealing_step m hencaps hderiveKP hkeyGenEq hkem htreeKDF hextractKDF
+  ⟨mls_singleEpochFS_step m hencaps hderiveKP htreeKDF.polyTime htreeKDF.length_eq hextractL
+    (by realize_ppt [singleCommitCtxBits]) (fun n _ => BitString.length_listXor n _) hctxKDF
+    hexpandKDF,
+   mls_treeKEM_passivePCSHealing_step m hencaps hderiveKP hkeyGenEq hkem htreeKDF hextractR
+    (by realize_ppt [singleCommitCtxBits]) (fun n _ => BitString.length_listXor n _)
     (by realize_ppt [transcriptDepCtxBits]) (fun n _ => BitString.length_listXor n _) hctxKDF
-    hexpandKDF
+    hexpandKDF⟩
 
--- Positive witness: `wordMLSSchedule` binds `GroupContext` into `joinerSecret`, so distinct
--- contexts `ctx₁ ≠ ctx₂` produce distinct `joinerSecret`s whenever `ctxKDF prk` is injective, while
--- XOR combiner leaks `prevInit` from `(joinerPRK, commitSec)` and collapses to `0^n` on equal
--- inputs.
-private example :
-    let encCtx (c : GroupContext Unit Unit Bool) : List Bool := [c.confirmedTranscriptHash]
-    let ctxKDF (k q : List Bool) : List Bool :=
-      BitString.listXor k.length [k, List.replicate k.length (q.getD 1 false)]
-    let sched := wordMLSSchedule encCtx (fun p _ => p) ctxKDF (fun e _ => e)
-      (fun _ => 1) (fun _ _ _ => rfl)
-      (fun k _ _ => BitString.length_listXor k.length _) (fun _ _ _ => rfl) 1 (fun _ => rfl)
-    let s : { x : List Bool // x.length = 1 } := ⟨[true], rfl⟩
-    let ctxF : GroupContext Unit Unit Bool := ⟨(), 0, (), false⟩
-    let ctxT : GroupContext Unit Unit Bool := ⟨(), 0, (), true⟩
-    (sched.deriveEpoch s s ctxF).joinerSecret ≠ (sched.deriveEpoch s s ctxT).joinerSecret ∧
-    BitString.listXor 1 [s.val, s.val] = [false] ∧
-    BitString.listXor 1 [BitString.listXor 1 [s.val, [false]], [false]] = s.val := by
-  decide
+-- Positive witness: `wordMLSSchedule` binds `GroupContext` into `joinerSecret`, while
+-- fixed-width `encCtx` (`hctxEnc : ∀ ctx, (encCtx ctx).length = ctxLen n`) is necessarily
+-- compressing over unbounded `GroupContext.epoch : ℕ` (pigeonhole collision witness on
+-- `wordMLSSchedule.deriveEpoch`).
+private example {GroupId TreeHash TranscriptHash : Type}
+    (gid : GroupId) (th : TreeHash) (tr : TranscriptHash)
+    (encCtx : GroupContext GroupId TreeHash TranscriptHash → List Bool)
+    (extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool)
+    (ctxLen : ℕ → ℕ)
+    (hextractLen : ∀ k q, q.length = k.length → (extractKDF k q).length = k.length)
+    (hctxLen : ∀ k q, q.length = ctxLen k.length + 1 → (ctxKDF k q).length = k.length)
+    (hexpandLen : ∀ k q, q.length = 2 → (expandKDF k q).length = k.length)
+    (n : ℕ) (hctxEnc : ∀ ctx, (encCtx ctx).length = ctxLen n)
+    (prevInit commitSec : { s : List Bool // s.length = n }) :
+    let sched := wordMLSSchedule encCtx extractKDF ctxKDF expandKDF ctxLen hextractLen hctxLen
+      hexpandLen n hctxEnc
+    ∃ c₁ c₂ : GroupContext GroupId TreeHash TranscriptHash,
+      c₁ ≠ c₂ ∧ encCtx c₁ = encCtx c₂ ∧
+      sched.deriveEpoch prevInit commitSec c₁ = sched.deriveEpoch prevInit commitSec c₂ := by
+  intro sched
+  have hlt : Fintype.card (BitString (ctxLen n)) < Fintype.card (Fin (2 ^ ctxLen n + 1)) := by
+    rw [BitString.card, Fintype.card_fin]
+    exact Nat.lt_succ_self _
+  obtain ⟨e₁, e₂, hne, hmap⟩ := Fintype.exists_ne_map_eq_of_card_lt
+    (fun e : Fin (2 ^ ctxLen n + 1) => BitString.ofList (ctxLen n) (encCtx ⟨gid, e.val, th, tr⟩))
+    hlt
+  have henc : encCtx ⟨gid, e₁.val, th, tr⟩ = encCtx ⟨gid, e₂.val, th, tr⟩ := by
+    rw [← BitString.ofFn_ofList (hctxEnc ⟨gid, e₁.val, th, tr⟩),
+      ← BitString.ofFn_ofList (hctxEnc ⟨gid, e₂.val, th, tr⟩), hmap]
+  refine ⟨⟨gid, e₁.val, th, tr⟩, ⟨gid, e₂.val, th, tr⟩,
+    fun h => hne (Fin.ext (congrArg GroupContext.epoch h)), henc, ?_⟩
+  simp only [sched, MLSSchedule.deriveEpoch, wordMLSSchedule]
+  congr 1 <;> apply Subtype.ext <;> simp only [henc]
 
 -- Positive & negative witnesses: on a height-2 `populatedCopathTree`, `mlsProcessCommit`
--- accepts a valid commit from `sender = 0` at `member = 2` while rejecting wrong `groupId`,
--- rolled-back `epoch` (`0` vs `6`), mismatched `treeHash`, and mismatched
+-- accepts a valid commit from `sender = 0` at `member = 2` while rejecting a blank/removed sender,
+-- wrong `groupId`, rolled-back `epoch` (`0` vs `6`), mismatched `treeHash`, and mismatched
 -- `confirmedTranscriptHash`.
 private example :
     let S : TreeKEMScheme ℕ ℕ ℕ ℕ :=
@@ -1226,30 +1751,21 @@ private example :
     let memSt : MLSMemberState 2 ℕ ℕ ℕ ℕ ℕ ℕ :=
       ⟨⟨t0, populatedCopathMemberPriv S hne (fun k _ => k + 1) (fun ℓ => ℓ.val + 5)⟩,
         ⟨42, 5, 0, 20⟩, 7, 0, 0⟩
+    let memStAfterSenderRemoved : MLSMemberState 2 ℕ ℕ ℕ ℕ ℕ ℕ :=
+      ⟨⟨applyRemovePublic t0 sender, applyRemovePrivate memSt.memberState.priv sender⟩,
+        ⟨42, 5, 0, 20⟩, 7, 0, 0⟩
     let upd : UpdatePath 2 ℕ ℕ :=
       ⟨sender, fun k _ => 105 + 10 * k,
         fun k _ => if k = 0 then [⟨copathNode sender 0 (by decide), 116⟩]
           else [⟨copathNode sender 1 (by decide), 127⟩]⟩
     let validCtx : GroupContext ℕ ℕ ℕ := ⟨42, 6, 125, 145⟩
     (mlsProcessCommit S sched hashTree hashTr memSt upd validCtx).isSome = true ∧
+    mlsProcessCommit S sched hashTree hashTr memStAfterSenderRemoved upd validCtx = none ∧
     mlsProcessCommit S sched hashTree hashTr memSt upd ⟨99, 6, 125, 145⟩ = none ∧
     mlsProcessCommit S sched hashTree hashTr memSt upd ⟨42, 0, 125, 145⟩ = none ∧
     mlsProcessCommit S sched hashTree hashTr memSt upd ⟨42, 6, 999, 145⟩ = none ∧
     mlsProcessCommit S sched hashTree hashTr memSt upd ⟨42, 6, 125, 999⟩ = none := by
   decide
-
--- Non-vacuity check for `mls_groupContext_twoContextSep_step`: concrete polytime distinct contexts
--- satisfy every side hypothesis simultaneously.
-private example {ctxKDF : List Bool → List Bool → List Bool}
-    (hctxKDF : PseudorandomFunctionOver (fun n => n + 1) id ctxKDF) :
-    Game.Indistinguishable
-      (fun A n => ProbComp.eval (mlsContextSepRealGame ctxKDF
-        (fun n => List.replicate (n + 1) false) (fun n => List.replicate (n + 1) true) A n))
-      (fun A n => ProbComp.eval (mlsContextSepIdealGame A n))
-      MLSContextSepAdversary.IsPPT :=
-  mls_groupContext_twoContextSep_step hctxKDF (by realize_ppt) (by realize_ppt)
-    (fun _ => List.length_replicate) (fun _ => List.length_replicate)
-    (fun _ h => by simpa [List.replicate_succ] using congrArg List.head? h)
 
 private abbrev WitnessTreeHash : Type := List (List (Option (List Bool)))
 
@@ -1336,28 +1852,53 @@ private theorem injOn_witnessEncCtx (bound : ℕ) :
   obtain ⟨htr, hth⟩ := Prod.mk.inj h2
   exact GroupContext.ext hg he hth htr
 
-private def reconstructPostCommitTree {m n : ℕ}
+-- Positive `GroupContext`-to-`mls_groupContext_twoContextSep_step` bridge witness: two distinct
+-- `GroupContext`s mapped through the 1-bit-labeled `wordMLSSchedule.extractEpoch` query
+-- `true :: witnessEncCtx bound ctx` within `witnessEncCtx`'s injective length bound directly
+-- instantiate `mls_groupContext_twoContextSep_step`.
+private example {ctxKDF : List Bool → List Bool → List Bool}
+    (hctxKDF : PseudorandomFunctionOver (fun _ => 2 * 64 + 2) id ctxKDF) :
+    let c₁ : GroupContext Bool WitnessTreeHash WitnessTranscriptHash := ⟨false, 1, [], []⟩
+    let c₂ : GroupContext Bool WitnessTreeHash WitnessTranscriptHash := ⟨true, 1, [], []⟩
+    Game.Indistinguishable
+      (fun A n => ProbComp.eval (mlsContextSepRealGame ctxKDF
+        (fun _ => true :: witnessEncCtx 64 c₁) (fun _ => true :: witnessEncCtx 64 c₂) A n))
+      (fun A n => ProbComp.eval (mlsContextSepIdealGame A n))
+      MLSContextSepAdversary.IsPPT := by
+  intro c₁ c₂
+  have hne : true :: witnessEncCtx 64 c₁ ≠ true :: witnessEncCtx 64 c₂ := fun h => by
+    have hc := injOn_witnessEncCtx 64 (by decide : (witnessRawEncCtx c₁).length ≤ 64)
+      (by decide : (witnessRawEncCtx c₂).length ≤ 64) (List.cons.inj h).2
+    exact Bool.false_ne_true (congrArg GroupContext.groupId hc)
+  exact mls_groupContext_twoContextSep_step hctxKDF
+    (ComputableInPolyTime.const _) (ComputableInPolyTime.const _)
+    (fun _ => congrArg Nat.succ List.length_ofFn)
+    (fun _ => congrArg Nat.succ List.length_ofFn) (fun _ => hne)
+
+private def reconstructCommitTree {m n : ℕ}
     (S : TreeKEMScheme (List Bool) (List Bool) (List Bool × List Bool)
       { s : List Bool // s.length = n })
     (sender : LeafIndex m) (leafSecrets : LeafIndex m → { s : List Bool // s.length = n })
-    (tr : MLSPCSTranscript) : PublicRatchetTree m (List Bool) :=
+    (tr : MLSCommitTranscript) : PublicRatchetTree m (List Bool) :=
   ⟨fun p =>
     if p = directNode sender p.level p.level_le then
-      ⟨some (tr.newPathPublicKeys.getD p.level [])⟩
+      ⟨some (tr.pathPublicKeys.getD p.level [])⟩
     else if hlt : p.level < m then
       if p = copathNode sender p.level hlt then
-        ⟨some (tr.newCopathEntries.getD (m - 1 - p.level) ⟨[], [], []⟩).publicKey⟩
-      else if h0 : p.level = 0 ∧ p ≠ leafPos sender then
-        ⟨some (S.deriveKeyPair (leafSecrets ⟨p.offset, by simpa [h0.1] using p.offset_lt⟩)).1⟩
+        ⟨some (tr.copathEntries.getD (m - 1 - p.level) ⟨[], [], []⟩).publicKey⟩
+      else if h0 : p.level = 0 then
+        ⟨some (S.deriveKeyPair (leafSecrets ⟨p.offset, by simpa [h0] using p.offset_lt⟩)).1⟩
       else PublicTreeNode.blank
+    else if h0 : p.level = 0 then
+      ⟨some (S.deriveKeyPair (leafSecrets ⟨p.offset, by simpa [h0] using p.offset_lt⟩)).1⟩
     else PublicTreeNode.blank⟩
 
-private def reconstructHealingUpdatePath {m : ℕ} (sender : LeafIndex m) (tr : MLSPCSTranscript) :
+private def reconstructCommitUpdatePath {m : ℕ} (sender : LeafIndex m) (tr : MLSCommitTranscript) :
     UpdatePath m (List Bool) (List Bool × List Bool) where
   sender := sender
-  pathPublicKeys k _ := tr.newPathPublicKeys.getD k []
+  pathPublicKeys k _ := tr.pathPublicKeys.getD k []
   copathCiphertexts k hk :=
-    let e := tr.newCopathEntries.getD (m - 1 - k) ⟨[], [], []⟩
+    let e := tr.copathEntries.getD (m - 1 - k) ⟨[], [], []⟩
     [⟨copathNode sender k hk, (e.kemCiphertext, e.maskedSecret)⟩]
 
 private theorem extractLevelEntries_copath_spec {m n : ℕ}
@@ -1391,79 +1932,76 @@ private theorem extractLevelEntries_copath_spec {m n : ℕ}
     · obtain rfl : k = j := by omega
       simp [extractLevelEntries, hpk]
 
-private theorem reconstruct_mlsCommitEpoch_tree_and_upd {m n : ℕ}
+private theorem reconstruct_commit_tree_and_upd {m n : ℕ}
     (S : TreeKEMScheme (List Bool) (List Bool) (List Bool × List Bool)
       { s : List Bool // s.length = n })
     (sender : LeafIndex m) (cs : (k : ℕ) → k < m → { s : List Bool // s.length = n })
     (leafSecrets : LeafIndex m → { s : List Bool // s.length = n })
-    (oldSec freshSec : { s : List Bool // s.length = n })
-    {mem1 mem2 : MemberState m (List Bool) (List Bool)}
-    {cOld cNew : TreeCommit m (List Bool) (List Bool × List Bool)
-      { s : List Bool // s.length = n }}
-    (hc1 : (mem1, cOld) ∈ (ProbComp.eval (treeKEMCreateCommit S
-      ⟨populatedCopathTree S sender cs leafSecrets, ⟨sender, fun _ _ => none⟩⟩ oldSec)).support)
-    (hc2 : (mem2, cNew) ∈ (ProbComp.eval (treeKEMCreateCommit S mem1 freshSec)).support) :
-    let tr : MLSPCSTranscript :=
-      ⟨extractPathPublicKeys cOld.updatePath,
-        extractUpdatePathEntries (populatedCopathTree S sender cs leafSecrets) cOld.updatePath,
-        extractPathPublicKeys cNew.updatePath, extractUpdatePathEntries mem1.tree cNew.updatePath⟩
-    mem2.tree = reconstructPostCommitTree S sender leafSecrets tr ∧
-    cNew.updatePath = reconstructHealingUpdatePath sender tr := by
-  supp_cases hc1 [treeKEMCreateCommit] with ⟨ctsOld, _, rfl, rfl⟩
-  supp_cases hc2 [treeKEMCreateCommit] with ⟨ctsNew, hctsNew, rfl, rfl⟩
-  dsimp only [applyUpdateSenderPrivate] at hctsNew ⊢
+    {base : PublicRatchetTree m (List Bool)} {priv : MemberPrivateState m (List Bool)}
+    (hleaf : priv.leaf = sender)
+    (hbase : ∀ p, p ≠ directNode sender p.level p.level_le →
+      base.node p = (populatedCopathTree S sender cs leafSecrets).node p)
+    (sec : { s : List Bool // s.length = n })
+    {nextMem : MemberState m (List Bool) (List Bool)}
+    {c : TreeCommit m (List Bool) (List Bool × List Bool) { s : List Bool // s.length = n }}
+    (hc : some (nextMem, c) ∈ (ProbComp.eval (treeKEMCreateCommit S ⟨base, priv⟩ sec)).support) :
+    let tr : MLSCommitTranscript :=
+      ⟨extractPathPublicKeys c.updatePath, extractUpdatePathEntries base c.updatePath⟩
+    nextMem.tree = reconstructCommitTree S sender leafSecrets tr ∧
+    c.updatePath = reconstructCommitUpdatePath sender tr := by
+  obtain ⟨_, _, cts, hcts, rfl, rfl⟩ := (mem_support_treeKEMCreateCommit_some_iff (S := S)).mp hc
+  dsimp only at hcts ⊢
+  rw [hleaf] at hcts ⊢
   set t0 := populatedCopathTree S sender cs leafSecrets
-  set updOld : UpdatePath m (List Bool) (List Bool × List Bool) :=
-    ⟨sender, fun k _ => (S.deriveKeyPair (pathSecretAt S oldSec k)).1, ctsOld⟩
-  set updNew : UpdatePath m (List Bool) (List Bool × List Bool) :=
-    ⟨sender, fun k _ => (S.deriveKeyPair (pathSecretAt S freshSec k)).1, ctsNew⟩
+  set upd : UpdatePath m (List Bool) (List Bool × List Bool) :=
+    ⟨sender, fun k _ => (S.deriveKeyPair (pathSecretAt S sec k)).1, cts⟩
+  have hcopEq (k : ℕ) (hk : k < m) : base.node (copathNode sender k hk) =
+      t0.node (copathNode sender k hk) :=
+    hbase _ fun h => by
+      have hoff := congrArg NodePos.offset h
+      simp only [copathNode_offset, copathNode_level, directNode_offset, merkleSibling] at hoff
+      split_ifs at hoff <;> omega
   have hcop : ∀ k (hk : k < m),
-      ∃ pk, ((applyUpdatePathPublic t0 updOld).node (copathNode sender k hk)).publicKey =
-        some pk := fun k hk =>
-    ⟨(S.deriveKeyPair (cs k hk)).1, by
-      rw [show copathNode sender k hk = copathNode updOld.sender k hk from rfl,
-        applyUpdatePathPublic_copathNode]
-      simp [t0, updOld, populatedCopathTree, hk]⟩
-  have hspec := extractLevelEntries_copath_spec S hcop freshSec m le_rfl hctsNew
+      ∃ pk, (base.node (copathNode sender k hk)).publicKey = some pk := fun k hk =>
+    ⟨(S.deriveKeyPair (cs k hk)).1, by rw [hcopEq k hk, populatedCopathTree_copathNode]⟩
+  have hspec := extractLevelEntries_copath_spec S hcop sec m le_rfl hcts
   have hpkGet (k : ℕ) (hk : k ≤ m) :
-      (extractPathPublicKeys updNew).getD k [] = updNew.pathPublicKeys k hk := by
+      (extractPathPublicKeys upd).getD k [] = upd.pathPublicKeys k hk := by
     rw [extractPathPublicKeys, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
       dite_eq_left (Nat.lt_succ_of_le hk)]
     rfl
   refine ⟨?_, ?_⟩
   · apply congrArg PublicRatchetTree.mk
     funext p
-    rw [show updNew.sender = sender from rfl]
+    rw [show upd.sender = sender from rfl]
     by_cases hdir : p = directNode sender p.level p.level_le
     · rw [ite_eq_left hdir, ite_eq_left hdir, hpkGet]
-    · rw [ite_eq_right hdir, ite_eq_right hdir]
-      change (if p = directNode updOld.sender p.level p.level_le then _ else t0.node p) = _
-      rw [show updOld.sender = sender from rfl, ite_eq_right hdir]
+    · rw [ite_eq_right hdir, ite_eq_right hdir, hbase p hdir]
       by_cases hlt : p.level < m
       · rw [dite_eq_left hlt]
-        by_cases hc : p = copathNode sender p.level hlt
-        · rw [ite_eq_left hc]
+        by_cases hc' : p = copathNode sender p.level hlt
+        · rw [ite_eq_left hc']
           have he := (hspec p.level hlt).1
-          rw [show copathNode sender p.level hlt = copathNode updOld.sender p.level hlt from rfl,
-            applyUpdatePathPublic_copathNode] at he
+          rw [hcopEq p.level hlt] at he
           change t0.node p = _
-          rw [hc]
-          rcases hnode : t0.node (copathNode updOld.sender p.level hlt) with ⟨pk0⟩
+          rw [hc']
+          rcases hnode : t0.node (copathNode sender p.level hlt) with ⟨pk0⟩
           rw [hnode] at he
           exact congrArg PublicTreeNode.mk (by simpa [extractUpdatePathEntries] using he)
-        · simp [t0, populatedCopathTree, hlt, hc]
+        · simp [t0, populatedCopathTree, hlt, hc']
       · simp [t0, populatedCopathTree, hlt]
   · refine congrArg₂ (UpdatePath.mk sender) (funext fun k => funext fun hk => (hpkGet k hk).symm)
       (funext fun k => funext fun hk => (hspec k hk).2)
 
 -- Closed positive witness for `eval_mlsCommitEpoch_word_eq` at heights `m = d + 2 ≥ 2`:
--- instantiates the bridge with globally injective full-tree `witnessFullHashTree`, globally
--- injective `witnessFullHashTranscript`, and fixed-width `witnessEncCtx bound` (`Set.InjOn` across
--- all `≤ bound`-bit raw contexts via `BitString.padWord`), and verifies at `m = 2, n = 1` that
--- post-commit contexts separate distinct non-copath `leafSecrets ⟨2, _⟩` keys.
+-- instantiates the two-`mlsCommitEpoch` bridge on `populatedCopathTree` with globally injective
+-- `witnessFullHashTree`, globally injective chained `witnessFullHashTranscript`, and fixed-width
+-- `witnessEncCtx bound`, and verifies at `m = 2, n = 1` that post-commit contexts separate
+-- distinct non-copath `leafSecrets ⟨2, _⟩` keys.
 private example (d bound n : ℕ) (gid : Bool) (epoch : ℕ)
     (th0 : WitnessTreeHash) (tr0 : WitnessTranscriptHash) (sender : LeafIndex (d + 2))
-    (leafSecrets : LeafIndex (d + 2) → { s : List Bool // s.length = n }) (A : MLSPCSAdversary) :
+    (leafSecrets : LeafIndex (d + 2) → { s : List Bool // s.length = n })
+    (app0 conf0 : { s : List Bool // s.length = n }) (A : MLSPCSAdversary) :
     let encaps (k : ℕ) (pk : List Bool) : ProbComp (List Bool × List Bool) :=
       pure (pk.take k, pk.take k)
     let decaps (k : ℕ) (_ _ : List Bool) : Option (List Bool) := some (List.replicate k false)
@@ -1474,10 +2012,19 @@ private example (d bound n : ℕ) (gid : Bool) (epoch : ℕ)
     let sched := wordMLSSchedule (witnessEncCtx bound) (fun k _ => k) ctxKDF (fun k _ => k)
       ctxLen (fun _ _ _ => rfl) (fun k _ _ => BitString.length_listXor k.length _)
       (fun _ _ _ => rfl) n (fun _ => List.length_ofFn)
-    let ctxBits : ℕ → MLSPCSTranscript → List Bool := fun _ tr =>
+    let senderPriv := applyAddNewPrivate S sender (leafSecrets sender)
+    let oldCtxBits : ℕ → MLSCommitTranscript → List Bool := fun _ tr =>
       witnessEncCtx bound ⟨gid, epoch + 1,
-        witnessFullHashTree (reconstructPostCommitTree S sender leafSecrets tr),
-        witnessFullHashTranscript tr0 (reconstructHealingUpdatePath sender tr)⟩
+        witnessFullHashTree (reconstructCommitTree S sender leafSecrets tr),
+        witnessFullHashTranscript tr0 (reconstructCommitUpdatePath sender tr)⟩
+    let ctxBits : ℕ → MLSPCSTranscript → List Bool := fun _ tr =>
+      let trOld : MLSCommitTranscript := ⟨tr.oldPathPublicKeys, tr.oldCopathEntries⟩
+      let trNew : MLSCommitTranscript := ⟨tr.newPathPublicKeys, tr.newCopathEntries⟩
+      witnessEncCtx bound ⟨gid, epoch + 1 + 1,
+        witnessFullHashTree (reconstructCommitTree S sender leafSecrets trNew),
+        witnessFullHashTranscript
+          (witnessFullHashTranscript tr0 (reconstructCommitUpdatePath sender trOld))
+          (reconstructCommitUpdatePath sender trNew)⟩
     let S2 := wordTreeKEMScheme encaps decaps deriveKP (fun k _ => k) (fun _ _ _ => rfl) 1
     let cs2 : (k : ℕ) → k < 2 → { s : List Bool // s.length = 1 } := fun _ _ => ⟨[false], rfl⟩
     let leafsF : LeafIndex 2 → { s : List Bool // s.length = 1 } := fun _ => ⟨[false], rfl⟩
@@ -1500,33 +2047,32 @@ private example (d bound n : ℕ) (gid : Bool) (epoch : ℕ)
     Set.InjOn (witnessEncCtx bound) { ctx | (witnessRawEncCtx ctx).length ≤ bound } ∧
     witnessEncCtx bound2 ctxF ≠ witnessEncCtx bound2 ctxT ∧
     ProbComp.eval (mlsTreeKEMPCSRealGame (d + 2) deriveKP encaps (fun k _ => k) (fun k _ => k)
-        ctxKDF (fun k _ => k) ctxBits A n) =
+        ctxKDF (fun k _ => k) oldCtxBits ctxBits A n) =
       ProbComp.eval (do
+        let init0 ← BitString.sampleList n
         let oldLeaf ← BitString.sampleList n
         let freshLeaf ← BitString.sampleList n
         let copathSeeds ← sampleCopathSeeds n (d + 2)
-        let prevInit ← BitString.sampleList n
-        let mem0 : MemberState (d + 2) (List Bool) (List Bool) :=
-          ⟨populatedCopathTree S sender copathSeeds leafSecrets, ⟨sender, fun _ _ => none⟩⟩
-        let (mem1, cOld) ← treeKEMCreateCommit S mem0
-          ⟨List.ofFn (BitString.ofList n oldLeaf), List.length_ofFn⟩
-        let st1 : MLSMemberState (d + 2) (List Bool) (List Bool) { s : List Bool // s.length = n }
-            Bool WitnessTreeHash WitnessTranscriptHash :=
-          ⟨mem1, ⟨gid, epoch, th0, tr0⟩,
-            ⟨List.ofFn (BitString.ofList n prevInit), List.length_ofFn⟩,
-            ⟨List.replicate n false, List.length_replicate⟩,
-            ⟨List.replicate n false, List.length_replicate⟩⟩
-        let (nextSt, cNew, _) ←
-          mlsCommitEpoch S sched witnessFullHashTree witnessFullHashTranscript st1
-            ⟨List.ofFn (BitString.ofList n freshLeaf), List.length_ofFn⟩
-        A n ⟨prevInit, oldLeaf, extractPathPublicKeys cOld.updatePath,
-          extractUpdatePathEntries mem0.tree cOld.updatePath,
-          extractPathPublicKeys cNew.updatePath,
-          extractUpdatePathEntries mem1.tree cNew.updatePath,
-          nextSt.currentConfirmationKey.val, nextSt.initSecret.val,
-          nextSt.currentAppSecret.val⟩) := by
-  intro encaps decaps deriveKP ctxKDF ctxLen S sched ctxBits S2 cs2 leafsF leafsT upd2 ctxF ctxT
-    bound2
+        match ← mlsCommitEpoch S sched witnessFullHashTree witnessFullHashTranscript
+          ⟨⟨populatedCopathTree S sender copathSeeds leafSecrets, senderPriv⟩,
+            ⟨gid, epoch, th0, tr0⟩,
+            ⟨List.ofFn (BitString.ofList n init0), List.length_ofFn⟩, app0, conf0⟩
+          ⟨List.ofFn (BitString.ofList n oldLeaf), List.length_ofFn⟩ with
+        | none => return false
+        | some (st1, cOld, _) =>
+          match ← mlsCommitEpoch S sched witnessFullHashTree witnessFullHashTranscript st1
+            ⟨List.ofFn (BitString.ofList n freshLeaf), List.length_ofFn⟩ with
+          | none => return false
+          | some (nextSt, cNew, _) =>
+            A n ⟨init0, st1.initSecret.val, oldLeaf, extractPathPublicKeys cOld.updatePath,
+              extractUpdatePathEntries
+                (populatedCopathTree S sender copathSeeds leafSecrets) cOld.updatePath,
+              extractPathPublicKeys cNew.updatePath,
+              extractUpdatePathEntries st1.memberState.tree cNew.updatePath,
+              nextSt.currentConfirmationKey.val, nextSt.initSecret.val,
+              nextSt.currentAppSecret.val⟩) := by
+  intro encaps decaps deriveKP ctxKDF ctxLen S sched senderPriv oldCtxBits ctxBits S2 cs2 leafsF
+    leafsT upd2 ctxF ctxT bound2
   refine ⟨injective_witnessFullHashTree (d + 2), injective_witnessFullHashTranscript (d + 2),
     injOn_witnessEncCtx bound, ?_, ?_⟩
   · intro heq
@@ -1534,36 +2080,256 @@ private example (d bound n : ℕ) (gid : Bool) (epoch : ℕ)
     have htreeEq := injective_witnessFullHashTree 2 (congrArg GroupContext.treeHash hctxEq)
     have hleafEq := congrArg (fun t => t.node (leafPos ⟨2, by decide⟩)) htreeEq
     exact absurd hleafEq (by decide)
-  · exact eval_mlsCommitEpoch_word_eq encaps decaps deriveKP (fun k _ => k) (fun k _ => k) ctxKDF
-      (fun k _ => k) ctxLen (fun _ _ _ => rfl) (fun _ _ _ => rfl)
+  · rw [eval_mlsCommitEpoch_word_eq encaps decaps deriveKP (fun k _ => k) (fun k _ => k)
+      ctxKDF (fun k _ => k) ctxLen (fun _ _ _ => rfl) (fun _ _ _ => rfl)
       (fun k _ _ => BitString.length_listXor k.length _) (fun _ _ _ => rfl)
-      witnessFullHashTree witnessFullHashTranscript (witnessEncCtx bound) ctxBits gid epoch th0 tr0
-      sender n leafSecrets A (fun _ => List.length_ofFn)
-      fun cs oldSec freshSec _ _ _ _ hc1 hc2 => by
-        obtain ⟨hTree, hUpd⟩ :=
-          reconstruct_mlsCommitEpoch_tree_and_upd S sender cs leafSecrets oldSec freshSec hc1 hc2
-        dsimp only [ctxBits, S] at hTree hUpd ⊢
-        rw [← hTree, ← hUpd]
+      witnessFullHashTree witnessFullHashTranscript (witnessEncCtx bound) oldCtxBits ctxBits gid
+      epoch th0 tr0 sender n app0 conf0 (fun cs => populatedCopathTree S sender cs leafSecrets)
+      senderPriv rfl rfl
+      (fun cs => isBlank_populatedCopathTree_leafPos_eq_false S sender sender cs leafSecrets)
+      (fun cs k hk => populatedCopathTree_copathNode S sender cs leafSecrets k hk)
+      A (fun _ => List.length_ofFn)
+      (fun cs oldSec _ _ hc1 => by
+        obtain ⟨hTree, hUpd⟩ := reconstruct_commit_tree_and_upd S sender cs leafSecrets rfl
+          (fun _ _ => rfl) oldSec hc1
+        dsimp only [oldCtxBits, S] at hTree hUpd ⊢
+        rw [← hTree, ← hUpd])
+      (fun cs oldSec freshSec _ _ _ _ hc1 hc2 => by
+        obtain ⟨hTree1, hUpd1⟩ := reconstruct_commit_tree_and_upd S sender cs leafSecrets rfl
+          (fun _ _ => rfl) oldSec hc1
+        obtain ⟨_, _, _, _, hmem1, hcOld⟩ :=
+          (mem_support_treeKEMCreateCommit_some_iff (S := S)).mp hc1
+        obtain ⟨hTree2, hUpd2⟩ := reconstruct_commit_tree_and_upd S sender cs leafSecrets
+          (by rw [hmem1]; rfl)
+          (fun p hp => by
+            rw [hmem1]
+            simp [applyUpdatePathPublic, senderPriv, applyAddNewPrivate, hp])
+          freshSec hc2
+        dsimp only [ctxBits, S] at hTree1 hUpd1 hTree2 hUpd2 ⊢
+        rw [← hTree2, ← hUpd1, ← hUpd2])]
+    refine congrArg ProbComp.eval ?_
+    dsimp only [S, sched]
+    refine congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
+      congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
+        congrArg (Bind.bind _) (funext fun opt1 => ?_)))))
+    cases opt1 with
+    | none => rfl
+    | some p1 =>
+      rcases p1 with ⟨_, _, _⟩
+      refine congrArg (Bind.bind _) (funext fun opt2 => ?_)
+      cases opt2 with
+      | none => rfl
+      | some p2 =>
+        rcases p2 with ⟨_, _, _⟩
+        rfl
 
+-- Closed positive bridge witness for `eval_mlsSingleEpochFS_word_eq` at arbitrary height `m`:
+-- instantiates the single-epoch `mlsCommitEpoch` forward-secrecy bridge on `populatedCopathTree`
+-- paired with active sender `applyAddNewPrivate` (satisfying `MemberInvariant` via
+-- `memberInvariant_populatedCopathTree_sender`), a correct `wordTreeKEMScheme`, globally injective
+-- `witnessFullHashTree` and `witnessFullHashTranscript`, and fixed-width `witnessEncCtx bound`.
+private example (m bound n : ℕ) (gid : Bool) (epoch : ℕ)
+    (th0 : WitnessTreeHash) (tr0 : WitnessTranscriptHash) (sender : LeafIndex m)
+    (leafSecrets : LeafIndex m → { s : List Bool // s.length = n })
+    (app0 conf0 : { s : List Bool // s.length = n }) (A : MLSEpochFSAdversary) :
+    let encaps (k : ℕ) (pk : List Bool) : ProbComp (List Bool × List Bool) :=
+      pure (pk.take k, pk.take k)
+    let decaps (_ : ℕ) (sk ct : List Bool) : Option (List Bool) :=
+      if sk = ct then some ct else none
+    let deriveKP (_ : ℕ) (s : List Bool) : List Bool × List Bool := (s, s)
+    let ctxKDF (k q : List Bool) : List Bool := BitString.listXor k.length [k, q.take k.length]
+    let ctxLen (_ : ℕ) : ℕ := 2 * bound + 1
+    let S := wordTreeKEMScheme encaps decaps deriveKP (fun k _ => k) (fun _ _ _ => rfl) n
+    let sched := wordMLSSchedule (witnessEncCtx bound) (fun k _ => k) ctxKDF (fun k _ => k)
+      ctxLen (fun _ _ _ => rfl) (fun k _ _ => BitString.length_listXor k.length _)
+      (fun _ _ _ => rfl) n (fun _ => List.length_ofFn)
+    let senderPriv := applyAddNewPrivate S sender (leafSecrets sender)
+    let ctxBits : ℕ → MLSCommitTranscript → List Bool := fun _ tr =>
+      witnessEncCtx bound ⟨gid, epoch + 1,
+        witnessFullHashTree (reconstructCommitTree S sender leafSecrets tr),
+        witnessFullHashTranscript tr0 (reconstructCommitUpdatePath sender tr)⟩
+    S.Correct ∧
+    (∀ cs, MemberInvariant S (populatedCopathTree S sender cs leafSecrets) senderPriv) ∧
+    ProbComp.eval (mlsEpochFSRealGame m deriveKP encaps (fun k _ => k) (fun k _ => k)
+        ctxKDF (fun k _ => k) ctxBits A n) =
+      ProbComp.eval (do
+        let prevInit ← BitString.sampleList n
+        let leafSec ← BitString.sampleList n
+        let copathSeeds ← sampleCopathSeeds n m
+        match ← mlsCommitEpoch S sched witnessFullHashTree witnessFullHashTranscript
+          ⟨⟨populatedCopathTree S sender copathSeeds leafSecrets, senderPriv⟩,
+            ⟨gid, epoch, th0, tr0⟩,
+            ⟨List.ofFn (BitString.ofList n prevInit), List.length_ofFn⟩, app0, conf0⟩
+          ⟨List.ofFn (BitString.ofList n leafSec), List.length_ofFn⟩ with
+        | none => return false
+        | some (nextSt, c, _) =>
+          A n ⟨extractPathPublicKeys c.updatePath,
+            extractUpdatePathEntries
+              (populatedCopathTree S sender copathSeeds leafSecrets) c.updatePath,
+            extractDirectSecretKeys nextSt.memberState.priv,
+            extractCopathSecretKeys S m copathSeeds,
+            nextSt.currentConfirmationKey.val, nextSt.initSecret.val,
+            nextSt.currentAppSecret.val⟩) := by
+  intro encaps decaps deriveKP ctxKDF ctxLen S sched senderPriv ctxBits
+  refine ⟨wordTreeKEMScheme_correct (fun k _ => k) (fun _ _ _ => rfl) n fun s hs _ _ hm => ?_,
+    fun cs => memberInvariant_populatedCopathTree_sender S sender cs leafSecrets, ?_⟩
+  · simp only [encaps, deriveKP, List.take_of_length_le hs.le, ProbComp.eval_pure,
+      PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hm
+    obtain ⟨rfl, rfl⟩ := hm
+    simp [decaps, deriveKP]
+  · rw [eval_mlsSingleEpochFS_word_eq encaps decaps deriveKP (fun k _ => k) (fun k _ => k)
+      ctxKDF (fun k _ => k) ctxLen (fun _ _ _ => rfl) (fun _ _ _ => rfl)
+      (fun k _ _ => BitString.length_listXor k.length _) (fun _ _ _ => rfl)
+      witnessFullHashTree witnessFullHashTranscript (witnessEncCtx bound) ctxBits gid
+      epoch th0 tr0 sender n app0 conf0 (fun cs => populatedCopathTree S sender cs leafSecrets)
+      senderPriv rfl rfl
+      (fun cs => isBlank_populatedCopathTree_leafPos_eq_false S sender sender cs leafSecrets)
+      (fun cs k hk => populatedCopathTree_copathNode S sender cs leafSecrets k hk)
+      A (fun _ => List.length_ofFn)
+      (fun cs sec _ _ hc => by
+        obtain ⟨hTree, hUpd⟩ := reconstruct_commit_tree_and_upd S sender cs leafSecrets rfl
+          (fun _ _ => rfl) sec hc
+        dsimp only [ctxBits, S] at hTree hUpd ⊢
+        rw [← hTree, ← hUpd])]
+    refine congrArg ProbComp.eval ?_
+    dsimp only [S, sched]
+    refine congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
+      congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun opt => ?_))))
+    cases opt with
+    | none => rfl
+    | some p => rcases p with ⟨_, _, _⟩; rfl
+
+-- Negative witness 1 for bridged `mlsEpochFSRealGame` / `mlsEpochFSIdealGame`: when `extractKDF`
+-- ignores `prevInitSecret` (`fun _ commitSec => commitSec`), a PPT adversary holding a passive
+-- receiver's retained post-commit copath decryption key (`view.copathSecretKeys`) decrypts
+-- `commitSecret` from the recorded `view.copathEntries` and recovers `applicationSecret` with
+-- probability `1` for EVERY correct polytime KEM `(deriveKP, encaps, decaps)`.
+private def brokenIgnoreInitExtractFSAttacker
+    (decaps : ℕ → List Bool → List Bool → Option (List Bool))
+    (treeKDF ctxKDF expandKDF : List Bool → List Bool → List Bool)
+    (ctxBits : ℕ → MLSCommitTranscript → List Bool) : MLSEpochFSAdversary := fun n view =>
+  let sk0 := view.copathSecretKeys.headD []
+  let entry0 := view.copathEntries.headD ⟨[], [], []⟩
+  let kemKey := (decaps n sk0 entry0.kemCiphertext).getD []
+  let pathSec1 := BitString.listXor n [kemKey, entry0.maskedSecret]
+  let commitSec := treeKDF pathSec1 [true, false]
+  let ctx := ctxBits n ⟨view.pathPublicKeys, view.copathEntries⟩
+  let joiner := ctxKDF commitSec (false :: ctx)
+  let epochSec := ctxKDF joiner (true :: ctx)
+  pure (expandKDF epochSec [false, false] == view.challengeAppSecret)
+
+private theorem isPPT_brokenIgnoreInitExtractFSAttacker
+    {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
+    {treeKDF ctxKDF expandKDF : List Bool → List Bool → List Bool}
+    {ctxBits : ℕ → MLSCommitTranscript → List Bool}
+    (hdecaps : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => decaps p.1 p.2.1 p.2.2)
+      (encProd encUnary (encProd encBits encBits)) (encOption encBits))
+    (htreeKDF : ComputableInPolyTime (fun p : List Bool × List Bool => treeKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hctxKDF : ComputableInPolyTime (fun p : List Bool × List Bool => ctxKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hexpandKDF : ComputableInPolyTime (fun p : List Bool × List Bool => expandKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hctxBits : ComputableInPolyTime (fun p : ℕ × MLSCommitTranscript => ctxBits p.1 p.2)
+      (encProd encUnary encMLSCommitTranscript) encBits) :
+    (brokenIgnoreInitExtractFSAttacker decaps treeKDF ctxKDF expandKDF ctxBits).IsPPT := by
+  realize_ppt [MLSEpochFSAdversary.IsPPT, brokenIgnoreInitExtractFSAttacker]
+
+private example
+    {deriveKP : ℕ → List Bool → List Bool × List Bool}
+    {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
+    {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
+    {treeKDF ctxKDF expandKDF : List Bool → List Bool → List Bool}
+    {ctxLen : ℕ → ℕ} {ctxBits : ℕ → MLSCommitTranscript → List Bool}
+    (hdecaps : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => decaps p.1 p.2.1 p.2.2)
+      (encProd encUnary (encProd encBits encBits)) (encOption encBits))
+    (hKEM : ∀ n s, s.length = n → ∀ kemKey ct,
+      (kemKey, ct) ∈ (ProbComp.eval (encaps n (deriveKP n s).1)).support →
+        decaps n (deriveKP n s).2 ct = some kemKey)
+    (htreeKDF : ComputableInPolyTime (fun p : List Bool × List Bool => treeKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (htreeLen : ∀ k q, q.length = 2 → (treeKDF k q).length = k.length)
+    (hctxKDF : ComputableInPolyTime (fun p : List Bool × List Bool => ctxKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hctxLen : ∀ k q, q.length = ctxLen k.length + 1 → (ctxKDF k q).length = k.length)
+    (hexpandKDF : ComputableInPolyTime (fun p : List Bool × List Bool => expandKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hexpandLen : ∀ k q, q.length = 2 → (expandKDF k q).length = k.length)
+    (hctxBitsPoly : ComputableInPolyTime (fun p : ℕ × MLSCommitTranscript => ctxBits p.1 p.2)
+      (encProd encUnary encMLSCommitTranscript) encBits)
+    (hctxBitsLen : ∀ n tr, (ctxBits n tr).length = ctxLen n) :
+    ¬ Game.Indistinguishable
+      (fun A n => ProbComp.eval (mlsEpochFSRealGame 1 deriveKP encaps treeKDF (fun _ c => c) ctxKDF
+        expandKDF ctxBits A n))
+      (fun A n => ProbComp.eval (mlsEpochFSIdealGame 1 deriveKP encaps treeKDF (fun _ c => c) ctxKDF
+        expandKDF ctxBits A n))
+      MLSEpochFSAdversary.IsPPT := by
+  refine Game.not_indistinguishable_of_pure_true_uniformList
+    (isPPT_brokenIgnoreInitExtractFSAttacker hdecaps htreeKDF hctxKDF hexpandKDF hctxBitsPoly)
+    (fun n => ProbComp.eval (sampleMLSFSRunAux 1 deriveKP encaps treeKDF n))
+    (fun n aux =>
+      let sk0 := aux.copathSecretKeys.headD []
+      let entry0 := aux.transcript.copathEntries.headD ⟨[], [], []⟩
+      let kemKey := (decaps n sk0 entry0.kemCiphertext).getD []
+      let pathSec1 := BitString.listXor n [kemKey, entry0.maskedSecret]
+      let commitSec := treeKDF pathSec1 [true, false]
+      let ctx := ctxBits n aux.transcript
+      expandKDF (ctxKDF (ctxKDF commitSec (false :: ctx)) (true :: ctx)) [false, false])
+    (fun n aux hsupp => ?_) (fun n => ?_) (fun n => ?_)
+  · let sk0 := aux.copathSecretKeys.headD []
+    let entry0 := aux.transcript.copathEntries.headD ⟨[], [], []⟩
+    let kemKey := (decaps n sk0 entry0.kemCiphertext).getD []
+    let pathSec1 := BitString.listXor n [kemKey, entry0.maskedSecret]
+    let commitSec := treeKDF pathSec1 [true, false]
+    have hc : commitSec.length = n :=
+      (htreeLen pathSec1 [true, false] rfl).trans (BitString.length_listXor n _)
+    let ctx := ctxBits n aux.transcript
+    let j := ctxKDF commitSec (false :: ctx)
+    have hj : j.length = n :=
+      (hctxLen commitSec (false :: ctx) (by rw [List.length_cons, hctxBitsLen, hc])).trans hc
+    let e := ctxKDF j (true :: ctx)
+    have he : e.length = n :=
+      (hctxLen j (true :: ctx) (by rw [List.length_cons, hctxBitsLen, hj])).trans hj
+    exact (hexpandLen e [false, false] rfl).trans he
+  · simp only [mlsEpochFSRealGame, sampleSingleEpochCopath, wordNodeKeyGen,
+      brokenIgnoreInitExtractFSAttacker, List.headD_cons, wordPathSecret_succ, wordPathSecret_zero,
+      pmf_norm, BitString.eval_sampleList, PMF.bind_const]
+    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun l hl =>
+      (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun s hs =>
+        (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun ⟨k, ct⟩ hkc => by
+          have hsLen : (treeKDF s [false, true]).length = n := by
+            simpa [BitString.length_of_mem_support_uniformList hs] using
+              htreeLen s [false, true] rfl
+          have hlLen : (treeKDF l [false, false]).length = n := by
+            simpa [BitString.length_of_mem_support_uniformList hl] using
+              htreeLen l [false, false] rfl
+          rw [hKEM n (treeKDF s [false, true]) hsLen k ct hkc, Option.getD_some,
+            BitString.listXor_pair_self_left_of_length _ hlLen, beq_self_eq_true]).trans
+          (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
+  · simp only [mlsEpochFSIdealGame, sampleMLSFSRunAux, brokenIgnoreInitExtractFSAttacker, pmf_norm,
+      BitString.eval_sampleList, PMF.bind_const]
+
+-- Negative witness 2 for `mlsEpochFSRealGame` / `mlsEpochFSIdealGame`: unseparated `expandKDF`.
 private def brokenMLSEpochFSAttacker : MLSEpochFSAdversary := fun _ view =>
   pure (view.confirmationKey == view.challengeAppSecret)
 
 private theorem isPPT_brokenMLSEpochFSAttacker : brokenMLSEpochFSAttacker.IsPPT := by
   realize_ppt [MLSEpochFSAdversary.IsPPT, brokenMLSEpochFSAttacker]
 
--- Negative witness for `mlsEpochFSRealGame` / `mlsEpochFSIdealGame` on an unseparated expand-KDF.
 private example :
     ¬ Game.Indistinguishable
-      (fun A n => ProbComp.eval (mlsEpochFSRealGame (fun s _ => s) A n))
-      (fun A n => ProbComp.eval (mlsEpochFSIdealGame (fun s _ => s) A n))
+      (fun A n => ProbComp.eval (mlsEpochFSRealGame 0 (fun _ _ => ([], [])) brokenStaticEncaps
+        (fun s _ => s) (fun p _ => p) (fun j _ => j) (fun s _ => s) (fun _ _ => []) A n))
+      (fun A n => ProbComp.eval (mlsEpochFSIdealGame 0 (fun _ _ => ([], [])) brokenStaticEncaps
+        (fun s _ => s) (fun p _ => p) (fun j _ => j) (fun s _ => s) (fun _ _ => []) A n))
       MLSEpochFSAdversary.IsPPT := by
   refine Game.not_indistinguishable_of_pure_true_uniformList isPPT_brokenMLSEpochFSAttacker
     BitString.uniformList (fun _ => id)
     (fun _ _ hx => BitString.length_of_mem_support_uniformList hx) (fun n => ?_) (fun n => ?_)
-  · simp only [mlsEpochFSRealGame, brokenMLSEpochFSAttacker, beq_self_eq_true, pmf_norm,
-      PMF.bind_const]
-  · simp only [mlsEpochFSIdealGame, brokenMLSEpochFSAttacker, id_eq, pmf_norm,
-      BitString.eval_sampleList]
+  · simp only [mlsEpochFSRealGame, sampleSingleEpochCopath, brokenMLSEpochFSAttacker,
+      beq_self_eq_true, pmf_norm, PMF.bind_const]
+  · simp only [mlsEpochFSIdealGame, sampleSingleEpochCopath, brokenMLSEpochFSAttacker, id_eq,
+      pmf_norm, BitString.eval_sampleList, PMF.bind_const]
 
 -- Negative witness: when `extractKDF` ignores `commitSecret` (`fun prev _ => prev`),
 -- compromised `prevInitSecret` predicts `joinerSecret`, `epochSecret`, and `applicationSecret`
@@ -1594,36 +2360,41 @@ private example (m : ℕ)
     (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
     (treeKDF : List Bool → List Bool → List Bool)
     {ctxKDF expandKDF : List Bool → List Bool → List Bool}
-    {ctxLen : ℕ → ℕ} {ctxBits : ℕ → MLSPCSTranscript → List Bool}
+    {ctxLen : ℕ → ℕ}
+    {oldCtxBits : ℕ → MLSCommitTranscript → List Bool}
+    {ctxBits : ℕ → MLSPCSTranscript → List Bool}
+    (htreeLen : ∀ k q, q.length = 2 → (treeKDF k q).length = k.length)
     (hctxKDF : ComputableInPolyTime (fun p : List Bool × List Bool => ctxKDF p.1 p.2)
       (encProd encBits encBits) encBits)
     (hctxLen : ∀ k q, q.length = ctxLen k.length + 1 → (ctxKDF k q).length = k.length)
     (hexpandKDF : ComputableInPolyTime (fun p : List Bool × List Bool => expandKDF p.1 p.2)
       (encProd encBits encBits) encBits)
     (hexpandLen : ∀ k q, q.length = 2 → (expandKDF k q).length = k.length)
+    (holdCtxBitsLen : ∀ n tr, (oldCtxBits n tr).length = ctxLen n)
     (hctxBitsPoly : ComputableInPolyTime (fun p : ℕ × MLSPCSTranscript => ctxBits p.1 p.2)
       (encProd encUnary encMLSPCSTranscript) encBits)
     (hctxBitsLen : ∀ n tr, (ctxBits n tr).length = ctxLen n) :
     ¬ Game.Indistinguishable
       (fun A n => ProbComp.eval (mlsTreeKEMPCSRealGame m deriveKP encaps treeKDF
-        (fun prev _ => prev) ctxKDF expandKDF ctxBits A n))
+        (fun prev _ => prev) ctxKDF expandKDF oldCtxBits ctxBits A n))
       (fun A n => ProbComp.eval (mlsTreeKEMPCSIdealGame m deriveKP encaps treeKDF
-        (fun prev _ => prev) ctxKDF expandKDF ctxBits A n))
+        (fun prev _ => prev) ctxKDF expandKDF oldCtxBits ctxBits A n))
       MLSPCSAdversary.IsPPT := by
   refine Game.not_indistinguishable_of_pure_true_uniformList
     (isPPT_brokenIgnoreCommitExtractAttacker hctxKDF hexpandKDF hctxBitsPoly)
-    (fun n => ProbComp.eval (sampleMLSRunAux m deriveKP encaps treeKDF n))
+    (fun n => ProbComp.eval
+      (sampleMLSRunAux m deriveKP encaps treeKDF (fun prev _ => prev) ctxKDF expandKDF oldCtxBits
+        n))
     (fun n aux =>
       let ctx := ctxBits n aux.transcript
       expandKDF (ctxKDF (ctxKDF aux.prevInit (false :: ctx)) (true :: ctx)) [false, false])
     (fun n aux hsupp => ?_) (fun n => ?_) (fun n => ?_)
-  · supp_cases hsupp [sampleMLSRunAux] with ⟨prevInit, hprev, o, _, f, _, entries, _, rfl⟩
-    have hl := BitString.length_of_mem_support_uniformList (BitString.eval_sampleList n ▸ hprev)
-    let ctx := ctxBits n ⟨wordPathPublicKeys deriveKP treeKDF n m o, entries.1,
-      wordPathPublicKeys deriveKP treeKDF n m f, entries.2⟩
-    let j := ctxKDF prevInit (false :: ctx)
+  · have hpLen := length_sampleMLSRunAux_prevInit m htreeLen (fun _ _ _ => rfl) hctxLen hexpandLen
+      holdCtxBitsLen n hsupp
+    let ctx := ctxBits n aux.transcript
+    let j := ctxKDF aux.prevInit (false :: ctx)
     have hj : j.length = n := by
-      simpa [j, hl] using hctxLen prevInit (false :: ctx) (by simp [hl, ctx, hctxBitsLen])
+      simpa [j, hpLen] using hctxLen aux.prevInit (false :: ctx) (by simp [hpLen, ctx, hctxBitsLen])
     let e := ctxKDF j (true :: ctx)
     have he : e.length = n := by
       simpa [e, hj] using hctxLen j (true :: ctx) (by simp [hj, ctx, hctxBitsLen])
@@ -1662,10 +2433,12 @@ private theorem isPPT_brokenMLSPCSStaticKEMAttacker
   realize_ppt [MLSPCSAdversary.IsPPT, brokenMLSPCSStaticKEMAttacker]
 
 -- Negative witness for `mlsTreeKEMPCSRealGame 1` / `mlsTreeKEMPCSIdealGame 1` under static copath
--- KEM keys (`deriveKP := fun _ _ => ([], [])`, `brokenStaticEncaps`) and generalized `ctxBits`.
+-- KEM keys (`deriveKP := fun _ _ => ([], [])`, `brokenStaticEncaps`).
 private example
     {treeKDF extractKDF ctxKDF expandKDF : List Bool → List Bool → List Bool}
-    {ctxLen : ℕ → ℕ} {ctxBits : ℕ → MLSPCSTranscript → List Bool}
+    {ctxLen : ℕ → ℕ}
+    {oldCtxBits : ℕ → MLSCommitTranscript → List Bool}
+    {ctxBits : ℕ → MLSPCSTranscript → List Bool}
     (htreeKDF : ComputableInPolyTime (fun p : List Bool × List Bool => treeKDF p.1 p.2)
       (encProd encBits encBits) encBits)
     (htreeLen : ∀ k q, q.length = 2 → (treeKDF k q).length = k.length)
@@ -1678,51 +2451,47 @@ private example
     (hexpandKDF : ComputableInPolyTime (fun p : List Bool × List Bool => expandKDF p.1 p.2)
       (encProd encBits encBits) encBits)
     (hexpandLen : ∀ k q, q.length = 2 → (expandKDF k q).length = k.length)
+    (holdCtxBitsLen : ∀ n tr, (oldCtxBits n tr).length = ctxLen n)
     (hctxBitsPoly : ComputableInPolyTime (fun p : ℕ × MLSPCSTranscript => ctxBits p.1 p.2)
       (encProd encUnary encMLSPCSTranscript) encBits)
     (hctxBitsLen : ∀ n tr, (ctxBits n tr).length = ctxLen n) :
     ¬ Game.Indistinguishable
       (fun A n => ProbComp.eval (mlsTreeKEMPCSRealGame 1 (fun _ _ => ([], [])) brokenStaticEncaps
-        treeKDF extractKDF ctxKDF expandKDF ctxBits A n))
+        treeKDF extractKDF ctxKDF expandKDF oldCtxBits ctxBits A n))
       (fun A n => ProbComp.eval (mlsTreeKEMPCSIdealGame 1 (fun _ _ => ([], [])) brokenStaticEncaps
-        treeKDF extractKDF ctxKDF expandKDF ctxBits A n))
+        treeKDF extractKDF ctxKDF expandKDF oldCtxBits ctxBits A n))
       MLSPCSAdversary.IsPPT := by
-  let sampleTriple (n : ℕ) :=
-    (BitString.uniformList n).bind fun p =>
-      (BitString.uniformList n).bind fun o =>
-        (BitString.uniformList n).map fun f => (p, o, f)
-  let mkTr (n : ℕ) (o f : List Bool) : MLSPCSTranscript :=
-    ⟨wordPathPublicKeys (fun _ _ => ([], [])) treeKDF n 1 o,
-      [⟨[], [], BitString.listXor n [List.replicate n false, treeKDF o [false, false]]⟩],
-      wordPathPublicKeys (fun _ _ => ([], [])) treeKDF n 1 f,
-      [⟨[], [], BitString.listXor n [List.replicate n false, treeKDF f [false, false]]⟩]⟩
+  let sampleAux (n : ℕ) :=
+    ProbComp.eval (sampleMLSRunAux 1 (fun _ _ => ([], [])) brokenStaticEncaps treeKDF extractKDF
+      ctxKDF expandKDF oldCtxBits n)
   refine Game.not_indistinguishable_of_pure_true_uniformList
     (isPPT_brokenMLSPCSStaticKEMAttacker htreeKDF hextractKDF hctxKDF hexpandKDF hctxBitsPoly)
-    sampleTriple
-    (fun n pof =>
-      let ctx := ctxBits n (mkTr n pof.2.1 pof.2.2)
-      let prk := extractKDF pof.1 (treeKDF (treeKDF pof.2.2 [false, false]) [true, false])
+    sampleAux
+    (fun n aux =>
+      let entry := aux.transcript.newCopathEntries.headD ⟨[], [], []⟩
+      let pathSec1 := BitString.listXor n [List.replicate n false, entry.maskedSecret]
+      let ctx := ctxBits n aux.transcript
+      let prk := extractKDF aux.prevInit (treeKDF pathSec1 [true, false])
       expandKDF (ctxKDF (ctxKDF prk (false :: ctx)) (true :: ctx)) [false, false])
-    (fun n pof hpof => ?_) (fun n => ?_) (fun n => ?_)
-  · supp_cases hpof [sampleTriple] with ⟨p, hp, o, _, f, hf, rfl⟩
-    have hpLen := BitString.length_of_mem_support_uniformList hp
-    have hfLen := BitString.length_of_mem_support_uniformList hf
-    have h1Len : (treeKDF f [false, false]).length = n := by
-      simpa [hfLen] using htreeLen f [false, false] rfl
-    have hcLen : (treeKDF (treeKDF f [false, false]) [true, false]).length = n := by
-      simpa [h1Len] using htreeLen (treeKDF f [false, false]) [true, false] rfl
-    let ctx := ctxBits n (mkTr n o f)
-    let prk := extractKDF p (treeKDF (treeKDF f [false, false]) [true, false])
-    have hprk : prk.length = n := by
-      simpa [prk, hpLen] using
-        hextractLen p (treeKDF (treeKDF f [false, false]) [true, false]) (by rw [hcLen, hpLen])
+    (fun n aux haux => ?_) (fun n => ?_) (fun n => ?_)
+  · have hpLen := length_sampleMLSRunAux_prevInit 1 htreeLen hextractLen hctxLen hexpandLen
+      holdCtxBitsLen n haux
+    let entry := aux.transcript.newCopathEntries.headD ⟨[], [], []⟩
+    let pathSec1 := BitString.listXor n [List.replicate n false, entry.maskedSecret]
+    let commitSec := treeKDF pathSec1 [true, false]
+    have hcLen : commitSec.length = n :=
+      (htreeLen pathSec1 [true, false] rfl).trans (BitString.length_listXor n _)
+    let prk := extractKDF aux.prevInit commitSec
+    have hprk : prk.length = n :=
+      (hextractLen aux.prevInit commitSec (hcLen.trans hpLen.symm)).trans hpLen
+    let ctx := ctxBits n aux.transcript
     let j := ctxKDF prk (false :: ctx)
-    have hj : j.length = n := by
-      simpa [j, hprk] using hctxLen prk (false :: ctx) (by simp [hprk, ctx, hctxBitsLen])
+    have hj : j.length = n :=
+      (hctxLen prk (false :: ctx) (by rw [List.length_cons, hctxBitsLen, hprk])).trans hprk
     let e := ctxKDF j (true :: ctx)
-    have he : e.length = n := by
-      simpa [e, hj] using hctxLen j (true :: ctx) (by simp [hj, ctx, hctxBitsLen])
-    simpa [prk, j, e, he] using hexpandLen e [false, false] rfl
+    have he : e.length = n :=
+      (hctxLen j (true :: ctx) (by rw [List.length_cons, hctxBitsLen, hj])).trans hj
+    exact (hexpandLen e [false, false] rfl).trans he
   · simp only [mlsTreeKEMPCSRealGame, sampleCopathHealingPair, wordNodeKeyGen,
       brokenStaticEncaps, brokenMLSPCSStaticKEMAttacker, Nat.not_lt_zero, ↓reduceIte,
       List.headD_cons, wordPathSecret_succ, wordPathSecret_zero, pmf_norm,
@@ -1735,16 +2504,8 @@ private example
               htreeLen f [false, false] rfl
           rw [BitString.listXor_pair_self_left_of_length _ h1, beq_self_eq_true]).trans
           (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
-  · simp only [mlsTreeKEMPCSIdealGame, sampleCopathHealingPair, wordNodeKeyGen,
-      brokenStaticEncaps, brokenMLSPCSStaticKEMAttacker, sampleTriple, mkTr, Nat.not_lt_zero,
-      ↓reduceIte, List.headD_cons, wordPathSecret_succ, wordPathSecret_zero, pmf_norm,
-      BitString.eval_sampleList, PMF.bind_const]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun p _ => ?_
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun o _ => ?_
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun f hf => ?_
-    have h1 : (treeKDF f [false, false]).length = n := by
-      simpa [BitString.length_of_mem_support_uniformList hf] using htreeLen f [false, false] rfl
-    rw [BitString.listXor_pair_self_left_of_length _ h1]
+  · simp only [mlsTreeKEMPCSIdealGame, sampleAux, sampleMLSRunAux, brokenMLSPCSStaticKEMAttacker,
+      pmf_norm, BitString.eval_sampleList]
 
 private def brokenNoContextAttacker : MLSContextSepAdversary := fun _ view =>
   pure (view.epochSecret₁ == view.epochSecret₂)
