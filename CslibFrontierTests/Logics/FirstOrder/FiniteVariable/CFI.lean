@@ -7,17 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Init
-import CslibFrontier.Logics.FirstOrder.FiniteVariable.BijectiveGame
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.LinearWidth
-import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.Separator
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.CliqueThreshold
 import CslibFrontierTests.CountingPebbleGames
-import CslibFrontierTests.FOPebbleGames
-import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
-import Mathlib.SetTheory.Cardinal.NatCard
-import Mathlib.Tactic.FinCases
 
 /-! # Tests for CFI graphs, WL indistinguishability, and pebble games -/
 
@@ -343,21 +336,59 @@ example :
   obtain ⟨G, G', hnoniso, -, hwl, hC⟩ := exists_nonisomorphic_torus (n := 7) (d := 2) (by omega)
   exact ⟨G, G', hnoniso, hwl, hC⟩
 
-/-- Instantiating the linear-width theorem with a single constant `c > 0`, forcing arbitrarily
-large graph size `max 1000 k ≤ N` and arbitrarily large WL dimension `k ≤ ⌊c * N⌋₊`. -/
+/-- Instantiating the linear-width theorem with universal constants `c > 0`, `C`, `Δ`: for every
+`k : ℕ`, there exist `N` with `max 1000 k ≤ N ≤ C * (k + 1)` and `k ≤ ⌊c * N⌋₊`, together with
+non-isomorphic `N`-vertex graphs of maximum degree at most `Δ` that are `⌊c * N⌋₊`-WL-equivalent. -/
 example :
-    ∃ c : ℝ, 0 < c ∧ ∀ k : ℕ, ∃ (N : ℕ) (G H : SimpleGraph (Fin N)),
-      max 1000 k ≤ N ∧ k ≤ ⌊c * (N : ℝ)⌋₊ ∧ IsEmpty (G ≃g H) ∧
+    ∃ (c : ℝ) (C Δ : ℕ), 0 < c ∧ ∀ k : ℕ, ∃ (N : ℕ) (G H : SimpleGraph (Fin N))
+      (_ : DecidableRel G.Adj) (_ : DecidableRel H.Adj),
+      max 1000 k ≤ N ∧ N ≤ C * (k + 1) ∧ k ≤ ⌊c * (N : ℝ)⌋₊ ∧
+        IsEmpty (G ≃g H) ∧ (∀ v, G.degree v ≤ Δ) ∧ (∀ v, H.degree v ≤ Δ) ∧
         (∀ r, G.wlHistogram ⌊c * (N : ℝ)⌋₊ r = H.wlHistogram ⌊c * (N : ℝ)⌋₊ r) := by
-  obtain ⟨c, hc, hlin⟩ := exists_nonisomorphic_linear_width
-  refine ⟨c, hc, fun k => ?_⟩
-  obtain ⟨N, G, H, hN, hnoniso, -, hwl, -⟩ := hlin (max (max 1000 k) ⌈(k : ℝ) / c⌉₊)
-  have hNmax : max 1000 k ≤ N := (le_max_left _ _).trans hN
-  have hceil : ⌈(k : ℝ) / c⌉₊ ≤ N := (le_max_right _ _).trans hN
+  obtain ⟨c, N₀, Δ, hc, hlin⟩ := exists_nonisomorphic_linear_width
+  let C : ℕ := max (max N₀ 1000) (max 1 ⌈(1 : ℝ) / c⌉₊)
+  refine ⟨c, C, Δ, hc, fun k => ?_⟩
+  let N : ℕ := max (max N₀ (max 1000 k)) ⌈(k : ℝ) / c⌉₊
+  obtain ⟨G, H, hdecG, hdecH, hnoniso, hdegG, hdegH, -, hwl, -⟩ :=
+    hlin N ((le_max_left _ _).trans (le_max_left _ _))
+  have hNmax : max 1000 k ≤ N := (le_max_right _ _).trans (le_max_left _ _)
+  have hceil : ⌈(k : ℝ) / c⌉₊ ≤ N := le_max_right _ _
   have hk : (k : ℝ) ≤ c * (N : ℝ) := by
     have hinv : (k : ℝ) / c ≤ (N : ℝ) := (Nat.le_ceil _).trans (Nat.cast_le.mpr hceil)
     exact ((div_le_iff₀ hc).mp hinv).trans_eq (mul_comm _ _)
-  exact ⟨N, G, H, hNmax, Nat.le_floor hk, hnoniso, hwl⟩
+  have hceil_le : ⌈(k : ℝ) / c⌉₊ ≤ ⌈(1 : ℝ) / c⌉₊ * k := by
+    refine Nat.ceil_le.2 ?_
+    have h1 : (1 : ℝ) / c ≤ (⌈(1 : ℝ) / c⌉₊ : ℝ) := Nat.le_ceil _
+    calc (k : ℝ) / c = (k : ℝ) * ((1 : ℝ) / c) := by ring
+      _ ≤ (k : ℝ) * (⌈(1 : ℝ) / c⌉₊ : ℝ) := mul_le_mul_of_nonneg_left h1 (Nat.cast_nonneg k)
+      _ = ((⌈(1 : ℝ) / c⌉₊ * k : ℕ) : ℝ) := by
+        push_cast
+        ring
+  have hC1 : 1 ≤ C := (le_max_left _ _).trans (le_max_right _ _)
+  have hCN₀ : N₀ ≤ C := (le_max_left _ _).trans (le_max_left _ _)
+  have hC1000 : 1000 ≤ C := (le_max_right _ _).trans (le_max_left _ _)
+  have hCceil : ⌈(1 : ℝ) / c⌉₊ ≤ C := (le_max_right _ _).trans (le_max_right _ _)
+  have hN_le : N ≤ C * (k + 1) := by
+    refine max_le (max_le ?_ (max_le ?_ ?_)) (hceil_le.trans ?_)
+    · exact hCN₀.trans (Nat.le_mul_of_pos_right C (Nat.succ_pos k))
+    · exact hC1000.trans (Nat.le_mul_of_pos_right C (Nat.succ_pos k))
+    · exact (Nat.le_mul_of_pos_left k hC1).trans (Nat.mul_le_mul_left C (Nat.le_succ k))
+    · exact (Nat.mul_le_mul_right k hCceil).trans (Nat.mul_le_mul_left C (Nat.le_succ k))
+  exact ⟨N, G, H, hdecG, hdecH, hNmax, hN_le, Nat.le_floor hk, hnoniso, hdegG, hdegH, hwl⟩
+
+/-- Boundary witness: on `Fin 0` and `Fin 1`, any two simple graphs are isomorphic, so a positive
+threshold `N₀ ≥ 2` is necessary in `exists_nonisomorphic_linear_width` (and `n = 0` cannot yield a
+non-isomorphic pair). -/
+example :
+    (¬ ∃ G H : SimpleGraph (Fin 0), IsEmpty (G ≃g H)) ∧
+    (¬ ∃ G H : SimpleGraph (Fin 1), IsEmpty (G ≃g H)) := by
+  refine ⟨?_, ?_⟩
+  · rintro ⟨G, H, h⟩
+    exact h.false ⟨Equiv.refl _, fun {a} => Fin.elim0 a⟩
+  · rintro ⟨G, H, h⟩
+    exact h.false ⟨Equiv.refl _, fun {a b} => by
+      obtain rfl : a = b := Subsingleton.elim a b
+      exact iff_of_false H.irrefl G.irrefl⟩
 
 /-! ### Concrete `K₄` non-vacuity and `.β` interface of `havenOfMinBalancedCut` -/
 

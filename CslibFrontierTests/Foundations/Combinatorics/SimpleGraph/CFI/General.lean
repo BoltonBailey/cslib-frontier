@@ -71,4 +71,9 @@ example :
   exact ⟨by simpa [x] using fiber_cfiSingleWalkIso p (x.castAway 0 h0 (by simp [x])),
     cfiSingleWalkIso_castAway_of_disjoint p h0 h1 x hp⟩
 
+/-- Maximum degree bound on `cfiGraphOn (pathGraph 3) 0`: every vertex of `pathGraph 3` has degree
+at most `2`, so every vertex of its CFI graph has degree at most `6 = 2 * 2 ^ (2 - 1) + 2`. -/
+example : ∀ x : CFIVertexOn (pathGraph 3) 0, (cfiGraphOn (pathGraph 3) 0).degree x ≤ 6 :=
+  Cslib.ForMathlib.SimpleGraph.degree_cfiGraphOn_le (Δ := 2) (by decide) 0
+
 end Cslib.Tests.CFIGeneral

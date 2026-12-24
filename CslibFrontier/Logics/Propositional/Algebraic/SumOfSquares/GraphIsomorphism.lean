@@ -1448,10 +1448,11 @@ theorem exists_nonisomorphic_linear_degree_not_refutableInDegree_iso.{u} :
       (∀ (R : Type u) [CommRing R] [LinearOrder R] [IsStrictOrderedRing R],
         ¬ RefutableInDegree (SOS.Psatz.boxIneqs (Fin N × Fin N) R)
           (isoEqs (R := R) G H) ⌊c * (N : ℝ)⌋₊) := by
-  obtain ⟨c, hc, h⟩ := exists_nonisomorphic_linear_width
+  obtain ⟨c, N₀, _, hc, h⟩ := exists_nonisomorphic_linear_width
   refine ⟨c, hc, fun n => ?_⟩
-  obtain ⟨N, G, H, hN, hne, _, hwl, _⟩ := h n
-  exact ⟨N, G, H, hN, hne, hwl, fun R _ _ _ => not_refutableInDegree_iso_of_wlHistogram_eq hwl⟩
+  obtain ⟨G, H, _, _, hne, _, _, _, hwl, _⟩ := h (max n N₀) (le_max_right n N₀)
+  exact ⟨max n N₀, G, H, le_max_left n N₀, hne, hwl,
+    fun R _ _ _ => not_refutableInDegree_iso_of_wlHistogram_eq hwl⟩
 
 end CFICorollaries
 

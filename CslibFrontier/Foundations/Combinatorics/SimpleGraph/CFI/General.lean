@@ -64,6 +64,10 @@ vertex `v : V` by the parity gadget of assignments `α : {w : V // B.Adj v w} �
 
 * `SimpleGraph.CFIVertexOn.card_support_le_two`: every vertex has support of size at most `2`.
 * `SimpleGraph.card_cfiVertexOn_eq`: exact vertex count of `CFIVertexOn B f`.
+* `Cslib.ForMathlib.SimpleGraph.exists_adj_cfiGraphOn`: every vertex of `cfiGraphOn B f` has a
+  neighbor whenever every vertex of `B` has a neighbor.
+* `Cslib.ForMathlib.SimpleGraph.degree_cfiGraphOn_le`: maximum degree bound `2 * 2 ^ (Δ - 1) + 2`
+  from base degree bound `Δ`.
 * `SimpleGraph.fiber_cfiSingleWalkIso`, `SimpleGraph.cfiSingleWalkIso_castAway_of_disjoint`:
   fiber preservation and support-disjoint invariance of walk-twist isomorphisms.
 * `SimpleGraph.isEmpty_iso_cfiGraphOn_of_sum_ne`,
@@ -130,6 +134,19 @@ instance {f : V → ZMod 2} : Fintype (CFIVertexOn B f) :=
       left_inv y := by rcases y with ⟨_, ⟨_, _⟩⟩ | ⟨⟨_, _⟩, _⟩ | ⟨_, _⟩ <;> rfl
       right_inv x := by cases x <;> rfl }
 
+private theorem card_gadgetAssignments_eq {f : V → ZMod 2} (v : V) (hdeg : ∃ w : V, B.Adj v w) :
+    Fintype.card {α : {w : V // B.Adj v w} → ZMod 2 // ∑ w, α w = f v} = 2 ^ (B.degree v - 1) := by
+  obtain ⟨w, hvw⟩ := hdeg
+  let sumHom : ({w : V // B.Adj v w} → ZMod 2) →+ ZMod 2 :=
+    AddMonoidHom.mk' (fun α => ∑ x, α x) fun _ _ => Finset.sum_add_distrib
+  have hmul := AddMonoidHom.card_filter_eq_mul_card_of_surjective sumHom
+    (fun b => ⟨Pi.single ⟨w, hvw⟩ b, by simp [sumHom]⟩) (f v)
+  have hdegv : Fintype.card {w : V // B.Adj v w} = B.degree v := B.card_neighborSet_eq_degree v
+  have hpos : 1 ≤ B.degree v := hdegv ▸ Fintype.card_pos_iff.mpr ⟨⟨w, hvw⟩⟩
+  rw [ZMod.card, Fintype.card_fun, ZMod.card, ← Fintype.card_subtype, hdegv,
+    ← Nat.sub_add_cancel hpos, pow_succ] at hmul
+  exact Nat.eq_of_mul_eq_mul_right (by decide : 0 < 2) hmul
+
 /-- Exact vertex count of `CFIVertexOn B f` when every vertex of `B` has at least one neighbor:
 each vertex `v` contributes `2 ^ (B.degree v - 1)` gadget vertices and each edge of `B` contributes
 `3` vertices (two edge vertices and one apex). -/
@@ -144,17 +161,7 @@ theorem card_cfiVertexOn_eq {f : V → ZMod 2} (hdeg : ∀ v : V, ∃ w : V, B.A
       (Set.toFinset_card _).symm]
   suffices (∑ v : V, Fintype.card {α : {w : V // B.Adj v w} → ZMod 2 // ∑ w, α w = f v}) =
       ∑ v : V, 2 ^ (B.degree v - 1) by omega
-  refine Finset.sum_congr rfl fun v _ => ?_
-  obtain ⟨w, hvw⟩ := hdeg v
-  let sumHom : ({w : V // B.Adj v w} → ZMod 2) →+ ZMod 2 :=
-    AddMonoidHom.mk' (fun α => ∑ x, α x) fun _ _ => Finset.sum_add_distrib
-  have hmul := AddMonoidHom.card_filter_eq_mul_card_of_surjective sumHom
-    (fun b => ⟨Pi.single ⟨w, hvw⟩ b, by simp [sumHom]⟩) (f v)
-  have hdegv : Fintype.card {w : V // B.Adj v w} = B.degree v := B.card_neighborSet_eq_degree v
-  have hpos : 1 ≤ B.degree v := hdegv ▸ Fintype.card_pos_iff.mpr ⟨⟨w, hvw⟩⟩
-  rw [ZMod.card, Fintype.card_fun, ZMod.card, ← Fintype.card_subtype, hdegv,
-    ← Nat.sub_add_cancel hpos, pow_succ] at hmul
-  exact Nat.eq_of_mul_eq_mul_right (by decide : 0 < 2) hmul
+  exact Finset.sum_congr rfl fun v _ => card_gadgetAssignments_eq B v (hdeg v)
 
 omit [DecidableEq V] in
 private theorem connected_exists_adj {B : SimpleGraph V} (hB : B.Connected)
@@ -1079,3 +1086,111 @@ theorem nonempty_iso_cfiGraphOn_iff_sum_eq (hB : B.Connected) {f g : V → ZMod 
 end NonIsomorphism
 
 end SimpleGraph
+
+section DegreeBound
+
+open _root_.SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+/-- Every vertex of `cfiGraphOn B f` has at least one neighbor whenever every vertex of `B` has
+at least one neighbor. -/
+theorem exists_adj_cfiGraphOn {V : Type*} [Fintype V] [DecidableEq V]
+    {B : SimpleGraph V} [DecidableRel B.Adj] (hdeg : ∀ v : V, ∃ w : V, B.Adj v w)
+    (f : V → ZMod 2) (x : CFIVertexOn B f) : ∃ y, (cfiGraphOn B f).Adj x y := by
+  cases x with
+  | gadget v α hα =>
+    obtain ⟨w, hvw⟩ := hdeg v
+    exact ⟨.edge s(v, w) hvw (α ⟨w, hvw⟩), (cfiGraphOn_adj_gadget_edge ..).2 ⟨⟨w, hvw⟩, rfl, rfl⟩⟩
+  | edge e he _ => exact ⟨.apex e he, (cfiGraphOn_adj_edge_apex ..).2 rfl⟩
+  | apex e he => exact ⟨.edge e he 0, (cfiGraphOn_adj_apex_edge ..).2 rfl⟩
+
+/-- Every vertex of `cfiGraphOn B f` has degree at most `2 * 2 ^ (Δ - 1) + 2` whenever every vertex
+of `B` has degree at most `Δ`: apex vertices have degree `2`, gadget vertices over `v` have degree
+`B.degree v ≤ Δ`, and edge vertices on `s(u, v)` are adjacent to the paired edge vertex, the apex,
+and at most `2 ^ (B.degree u - 1)` gadget vertices over `u` plus `2 ^ (B.degree v - 1)` over `v`. -/
+theorem degree_cfiGraphOn_le {V : Type*} [Fintype V] [DecidableEq V] {B : SimpleGraph V}
+    [DecidableRel B.Adj] {Δ : ℕ} (hdeg : ∀ v : V, B.degree v ≤ Δ)
+    (f : V → ZMod 2) (x : CFIVertexOn B f) :
+    (cfiGraphOn B f).degree x ≤ 2 * 2 ^ (Δ - 1) + 2 := by
+  cases x with
+  | apex e he =>
+    have hsub : (cfiGraphOn B f).neighborFinset (.apex e he) ⊆
+        {.edge e he 0, .edge e he 1} := fun y hy => by
+      rw [mem_neighborFinset] at hy
+      cases y with
+      | edge e' he' b =>
+        obtain rfl := (cfiGraphOn_adj_apex_edge ..).1 hy
+        rw [Finset.mem_insert, Finset.mem_singleton]
+        fin_cases b
+        · exact Or.inl rfl
+        · exact Or.inr rfl
+      | _ => cases hy
+    exact ((Finset.card_le_card hsub).trans Finset.card_le_two).trans (by omega)
+  | gadget v α hα =>
+    have hsub : (cfiGraphOn B f).neighborFinset (.gadget v α hα) ⊆
+        Finset.univ.image fun w : {w : V // B.Adj v w} =>
+          (CFIVertexOn.edge s(v, w.val) w.property (α w) : CFIVertexOn B f) := fun y hy => by
+      rw [mem_neighborFinset] at hy
+      cases y with
+      | edge e he b =>
+        obtain ⟨w, rfl, rfl⟩ := (cfiGraphOn_adj_gadget_edge ..).1 hy
+        exact Finset.mem_image.2 ⟨w, Finset.mem_univ w, rfl⟩
+      | _ => cases hy
+    have hcard : (cfiGraphOn B f).degree (.gadget v α hα) ≤ B.degree v := by
+      rw [← card_neighborFinset_eq_degree, ← B.card_neighborSet_eq_degree v]
+      exact (Finset.card_le_card hsub).trans
+        (Finset.card_image_le.trans_eq (Finset.card_univ))
+    have hΔ : Δ ≤ 2 * 2 ^ (Δ - 1) + 2 := by
+      rcases Δ with _ | d
+      · omega
+      · have hlt : d + 1 < 2 ^ (d + 1) := Nat.lt_two_pow_self
+        rw [pow_succ'] at hlt
+        simp only [Nat.add_sub_cancel]
+        omega
+    exact (hcard.trans (hdeg v)).trans hΔ
+  | edge e he b =>
+    induction e using Sym2.ind with
+    | _ u v =>
+      let N := (cfiGraphOn B f).neighborFinset (.edge s(u, v) he b)
+      have hside (z w₀ : V) (hzw : B.Adj z w₀) :
+          (N.filter fun y => y.fiber = .inl z).card ≤ 2 ^ (Δ - 1) := by
+        have hsub : N.filter (fun y => y.fiber = .inl z) ⊆
+            Finset.univ.image fun p : {α : {w : V // B.Adj z w} → ZMod 2 // ∑ w, α w = f z} =>
+              CFIVertexOn.gadget z p.val p.property := fun y hy => by
+          cases y with
+          | gadget z' α hα =>
+            obtain rfl : z' = z := by simpa using (Finset.mem_filter.1 hy).2
+            exact Finset.mem_image.2 ⟨⟨α, hα⟩, Finset.mem_univ _, rfl⟩
+          | _ => simp at hy
+        refine (Finset.card_le_card hsub).trans (Finset.card_image_le.trans ?_)
+        rw [Finset.card_univ, SimpleGraph.card_gadgetAssignments_eq B z ⟨w₀, hzw⟩]
+        exact Nat.pow_le_pow_right (by omega) (Nat.sub_le_sub_right (hdeg z) 1)
+      have hsub : N ⊆ ({.edge s(u, v) he (b + 1), .apex s(u, v) he} ∪
+          N.filter (fun y => y.fiber = .inl u)) ∪ N.filter (fun y => y.fiber = .inl v) := by
+        intro y hy
+        have hadj := (mem_neighborFinset ..).1 hy
+        cases y with
+        | apex e' he' =>
+          obtain rfl := (cfiGraphOn_adj_edge_apex ..).1 hadj
+          simp
+        | edge e' he' b' =>
+          obtain ⟨rfl, hne⟩ := (cfiGraphOn_adj_edge_edge ..).1 hadj
+          have hb' : b' = b + 1 := (by decide : ∀ x y : ZMod 2, x ≠ y → y = x + 1) b b' hne
+          subst hb'
+          simp
+        | gadget z α hα =>
+          obtain ⟨w, hew, -⟩ := (cfiGraphOn_adj_edge_gadget ..).1 hadj
+          rcases Sym2.eq_iff.1 hew with ⟨rfl, -⟩ | ⟨-, rfl⟩ <;> simp [hy]
+      have hcard := (Finset.card_le_card hsub).trans
+        ((Finset.card_union_le _ _).trans (Nat.add_le_add_right
+          ((Finset.card_union_le _ _).trans (Nat.add_le_add Finset.card_le_two
+            (hside u v he))) _))
+      have hv := hside v u he.symm
+      rw [← card_neighborFinset_eq_degree]
+      change N.card ≤ _
+      omega
+
+end Cslib.ForMathlib.SimpleGraph
+
+end DegreeBound

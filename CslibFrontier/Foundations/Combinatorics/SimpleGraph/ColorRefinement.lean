@@ -77,6 +77,8 @@ this instance for a disjoint union `G ⊕g H` but no decidable adjacency instanc
   they agree in round `|V| + |W|`.
 * `SimpleGraph.IsRegularOfDegree.colorHistogram_eq`: color refinement does not distinguish two
   `d`-regular graphs of the same order.
+* `Cslib.ForMathlib.SimpleGraph.degree_sum_inl`, `Cslib.ForMathlib.SimpleGraph.degree_sum_inr`:
+  vertex degrees in a disjoint union `G ⊕g H` agree with the degrees in the corresponding summand.
 
 ## Implementation notes
 
@@ -611,3 +613,29 @@ theorem IsRegularOfDegree.colorHistogram_eq [Fintype V] [Fintype W] {G : SimpleG
 end Regular
 
 end SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph
+
+section SumDegree
+
+variable {V W : Type*} {G : SimpleGraph V} {H : SimpleGraph W}
+
+/-- The degree of a left-summand vertex in a disjoint union `G ⊕g H` equals its degree in `G`. -/
+@[simp]
+theorem degree_sum_inl [G.LocallyFinite] [(G ⊕g H).LocallyFinite] (v : V) :
+    (G ⊕g H).degree (.inl v) = G.degree v := by
+  rw [← card_neighborFinset_eq_degree, neighborFinset_sum_inl, Finset.card_map,
+    card_neighborFinset_eq_degree]
+
+/-- The degree of a right-summand vertex in a disjoint union `G ⊕g H` equals its degree in `H`. -/
+@[simp]
+theorem degree_sum_inr [H.LocallyFinite] [(G ⊕g H).LocallyFinite] (w : W) :
+    (G ⊕g H).degree (.inr w) = H.degree w := by
+  rw [← card_neighborFinset_eq_degree, neighborFinset_sum_inr, Finset.card_map,
+    card_neighborFinset_eq_degree]
+
+end SumDegree
+
+end Cslib.ForMathlib.SimpleGraph

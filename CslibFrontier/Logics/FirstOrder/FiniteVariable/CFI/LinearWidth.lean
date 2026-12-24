@@ -12,13 +12,12 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Multigraph
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.Separator
 import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Sum
 import CslibFrontier.Foundations.Data.ZMod.Neighbors
+import CslibFrontier.Logics.FirstOrder.FiniteVariable.ColorRefinement
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.WeisfeilerLeman
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # Linear-width and `Ω(√N)`-width Cai–Fürer–Immerman lower bounds
@@ -44,12 +43,15 @@ lower bound of Cai, Fürer, and Immerman ([CaiFurerImmerman1992], Section 6):
   `SimpleGraph.mem_havenOfMinBalancedCut_β` with giant-component size bound
   `SimpleGraph.two_mul_card_lt_three_mul_ncard_havenOfMinBalancedCut_β`).
 * **Constant-degree expanders (`Ω(N)` linear width).** Instantiating `havenOfMinBalancedCut` on the
-  `120`-regular expander multigraphs of `Cslib.Multigraph.exists_expander` produces CFI graphs of
-  size `N` satisfying `n ≤ N ≤ (2 ^ 119 + 360) * n` and haven order `t = ⌊n / 2200000⌋`, proving
-  the linear-width Cai–Fürer–Immerman theorem (`Cslib.Logic.FO.exists_nonisomorphic_linear_width`):
-  there is a universal constant `c > 0` such that for arbitrarily large `N`, there exist
-  non-isomorphic `N`-vertex graphs indistinguishable by `(⌊c * N⌋₊ + 1)`-pebble bijective games,
-  `⌊c * N⌋₊`-WL in every round, and all `C^{⌊c * N⌋₊ + 1}` sentences.
+  `120`-regular expander multigraphs of `Cslib.Multigraph.exists_expander` for `n ≥ 30000000`
+  produces CFI graphs of size `M` satisfying `n ≤ M ≤ (2 ^ 119 + 360) * n`, maximum degree at most
+  `2 ^ 120 + 2` (`Cslib.ForMathlib.SimpleGraph.degree_cfiGraphOn_le`), and haven order
+  `t = ⌊n / 2200000⌋`. Padding by `N - M` isolated vertices via `SimpleGraph.sum`
+  (`Cslib.Logic.FO.bijPebbleWinsForever_sum_right`) proves the linear-width Cai–Fürer–Immerman
+  theorem (`Cslib.Logic.FO.exists_nonisomorphic_linear_width`): there exist universal constants
+  `c > 0`, `N₀`, and `Δ` such that for every `N ≥ N₀`, there exist non-isomorphic `N`-vertex graphs
+  of maximum degree at most `Δ` that are indistinguishable by `(⌊c * N⌋₊ + 1)`-pebble bijective
+  games, `⌊c * N⌋₊`-WL in every round, and all `C^{⌊c * N⌋₊ + 1}` sentences.
 
 ## Main definitions
 
@@ -70,8 +72,9 @@ lower bound of Cai, Fürer, and Immerman ([CaiFurerImmerman1992], Section 6):
 * `Cslib.Logic.FO.exists_nonisomorphic_torus`: `Ω(√N)`-width CFI separation on `14 * n ^ 2`
   vertices for every `2 * d + 3 ≤ n`.
 * `Cslib.Logic.FO.exists_nonisomorphic_linear_width`: **Cai–Fürer–Immerman linear-width lower
-  bound** ([CaiFurerImmerman1992], Section 6) — `∃ c > 0`, arbitrarily large non-isomorphic
-  `N`-vertex graphs indistinguishable by `⌊c * N⌋₊`-WL and `C^{⌊c * N⌋₊ + 1}`.
+  bound** ([CaiFurerImmerman1992], Section 6): `∃ c > 0, N₀, Δ` such that for every `N ≥ N₀`,
+  there exist non-isomorphic `N`-vertex graphs of maximum degree at most `Δ` indistinguishable by
+  `⌊c * N⌋₊`-WL and `C^{⌊c * N⌋₊ + 1}`.
 
 ## References
 
@@ -740,34 +743,100 @@ theorem two_mul_floor_expander_le {K N m₀ : ℕ} (hK : 0 < K) (hN : N ≤ K * 
   omega
 
 /-- **Cai–Fürer–Immerman linear-width lower bound** ([CaiFurerImmerman1992], Section 6):
-there exists a universal constant `c > 0` such that for every `n : ℕ`, there exist `N ≥ n` and two
-non-isomorphic simple graphs `G, H : SimpleGraph (Fin N)` that are indistinguishable by the
-infinite `(⌊c * N⌋₊ + 1)`-pebble bijective game, `⌊c * N⌋₊`-dimensional Weisfeiler–Leman in every
-round, and all `(⌊c * N⌋₊ + 1)`-variable counting logic sentences `C^{⌊c * N⌋₊ + 1}`. -/
+there exist universal constants `c > 0`, `N₀`, and `Δ` such that for every `N ≥ N₀`, there exist
+two non-isomorphic simple graphs `G, H : SimpleGraph (Fin N)` of maximum degree at most `Δ` that
+are indistinguishable by the infinite `(⌊c * N⌋₊ + 1)`-pebble bijective game, `⌊c * N⌋₊`-dimensional
+Weisfeiler–Leman in every round, and all `(⌊c * N⌋₊ + 1)`-variable counting logic sentences
+`C^{⌊c * N⌋₊ + 1}`. -/
 theorem exists_nonisomorphic_linear_width :
-    ∃ c : ℝ, 0 < c ∧ ∀ n : ℕ, ∃ (N : ℕ) (G H : SimpleGraph (Fin N)),
-      n ≤ N ∧ IsEmpty (G ≃g H) ∧
-        (∀ a b : Fin (⌊c * (N : ℝ)⌋₊ + 1) → Fin N,
-          @BijPebbleWinsForever Language.graph _ _ G.structure H.structure
-            (⌊c * (N : ℝ)⌋₊ + 1) ∅ a b) ∧
-        (∀ r, G.wlHistogram ⌊c * (N : ℝ)⌋₊ r = H.wlHistogram ⌊c * (N : ℝ)⌋₊ r) ∧
-        ∀ φ : FiniteVariable.CountingFormula Language.graph (⌊c * (N : ℝ)⌋₊ + 1),
-          φ.freeVars = ∅ →
-            ∀ a b : Fin (⌊c * (N : ℝ)⌋₊ + 1) → Fin N,
-              ((letI := G.structure; φ.Realize a) ↔ (letI := H.structure; φ.Realize b)) := by
+    ∃ (c : ℝ) (N₀ Δ : ℕ), 0 < c ∧ ∀ N : ℕ, N₀ ≤ N →
+      ∃ (G H : SimpleGraph (Fin N)) (_ : DecidableRel G.Adj) (_ : DecidableRel H.Adj),
+        IsEmpty (G ≃g H) ∧
+          (∀ v : Fin N, G.degree v ≤ Δ) ∧
+          (∀ v : Fin N, H.degree v ≤ Δ) ∧
+          (∀ a b : Fin (⌊c * (N : ℝ)⌋₊ + 1) → Fin N,
+            @BijPebbleWinsForever Language.graph _ _ G.structure H.structure
+              (⌊c * (N : ℝ)⌋₊ + 1) ∅ a b) ∧
+          (∀ r, G.wlHistogram ⌊c * (N : ℝ)⌋₊ r = H.wlHistogram ⌊c * (N : ℝ)⌋₊ r) ∧
+          ∀ φ : FiniteVariable.CountingFormula Language.graph (⌊c * (N : ℝ)⌋₊ + 1),
+            φ.freeVars = ∅ →
+              ∀ a b : Fin (⌊c * (N : ℝ)⌋₊ + 1) → Fin N,
+                ((letI := G.structure; φ.Realize a) ↔ (letI := H.structure; φ.Realize b)) := by
   let K : ℕ := 2 ^ 119 + 360
-  let c : ℝ := 1 / (6000000 * (K : ℝ))
-  refine ⟨c, by positivity, fun n => ?_⟩
-  let m₀ : ℕ := max n 30000000
-  have hm₀ : 30000000 ≤ m₀ := le_max_right n 30000000
-  have hnm₀ : n ≤ m₀ := le_max_left n 30000000
-  obtain ⟨B, hdecB, hconn, -, ⟨H_haven⟩, hN_ge, hN_le⟩ := SimpleGraph.exists_expander_haven hm₀
+  let c : ℝ := 1 / (6000000 * ((2 * K : ℕ) : ℝ))
+  refine ⟨c, 30000000 * K, 2 * 2 ^ (120 - 1) + 2, by positivity, fun N hN => ?_⟩
+  let m₀ : ℕ := N / K
+  have hK_pos : 0 < K := Nat.add_pos_right _ (by decide)
+  have hm₀ : 30000000 ≤ m₀ := (Nat.le_div_iff_mul_le hK_pos).2 hN
+  obtain ⟨B, hdecB, hconn, hB_deg, ⟨H_haven⟩, _, hM_le⟩ := SimpleGraph.exists_expander_haven hm₀
   let := hdecB
-  let N : ℕ := Fintype.card (CFIVertexOn B 0)
-  have hd_le : 2 * ⌊c * (N : ℝ)⌋₊ + 2 ≤ m₀ / 2200000 :=
-    two_mul_floor_expander_le (by positivity) hN_le hm₀
-  obtain ⟨G, H, hnoniso, hgame, hwl, hC⟩ :=
-    exists_nonisomorphic_cfiGraphOn_of_haven hconn H_haven hd_le
-  exact ⟨N, G, H, hnm₀.trans hN_ge, hnoniso, hgame, hwl, hC⟩
+  let M : ℕ := Fintype.card (CFIVertexOn B 0)
+  have hMN : M ≤ N := hM_le.trans (Nat.mul_div_le N K)
+  have hN_le : N ≤ (2 * K) * m₀ := by
+    have h1 : N < K * (m₀ + 1) := by
+      have hdiv : K * m₀ + N % K = N := Nat.div_add_mod N K
+      have hmod : N % K < K := Nat.mod_lt N hK_pos
+      rw [mul_add, mul_one]
+      omega
+    have h2 : K * (m₀ + 1) ≤ (2 * K) * m₀ := by
+      rw [mul_comm 2 K, mul_assoc]
+      exact Nat.mul_le_mul_left K (by omega)
+    exact (Nat.le_of_lt h1).trans h2
+  let d : ℕ := ⌊c * (N : ℝ)⌋₊
+  have hd_le : 2 * d + 2 ≤ m₀ / 2200000 :=
+    two_mul_floor_expander_le (Nat.mul_pos (by decide) hK_pos) hN_le hm₀
+  have hB_pos : ∀ v : Fin m₀, ∃ w : Fin m₀, B.Adj v w := fun v =>
+    have : Nontrivial (Fin m₀) := Fin.nontrivial_iff_two_le.2 (by omega)
+    B.mem_support.1 (hconn.preconnected.support_eq_univ.symm ▸ Set.mem_univ v)
+  obtain ⟨u₀, _⟩ := H_haven.exists_mem_empty
+  have hcard_eq :
+      Fintype.card (CFIVertexOn B 0) = Fintype.card (CFIVertexOn B (Pi.single u₀ 1)) := by
+    rw [card_cfiVertexOn_eq B hB_pos, card_cfiVertexOn_eq B hB_pos]
+  let r : ℕ := N - M
+  have hcard₀ : Fintype.card (CFIVertexOn B 0 ⊕ Fin r) = N := by
+    rw [Fintype.card_sum, Fintype.card_fin]
+    omega
+  have hcard₁ : Fintype.card (CFIVertexOn B (Pi.single u₀ 1) ⊕ Fin r) = N := by
+    rw [Fintype.card_sum, Fintype.card_fin, ← hcard_eq]
+    omega
+  let P₀ := cfiGraphOn B 0 ⊕g (⊥ : SimpleGraph (Fin r))
+  let P₁ := cfiGraphOn B (Pi.single u₀ 1) ⊕g (⊥ : SimpleGraph (Fin r))
+  let e₀ : Fin N ≃ CFIVertexOn B 0 ⊕ Fin r := (Fintype.equivFinOfCardEq hcard₀).symm
+  let e₁ : Fin N ≃ CFIVertexOn B (Pi.single u₀ 1) ⊕ Fin r := (Fintype.equivFinOfCardEq hcard₁).symm
+  let G : SimpleGraph (Fin N) := P₀.comap e₀
+  let H : SimpleGraph (Fin N) := P₁.comap e₁
+  let φ₀ : G ≃g P₀ := { toEquiv := e₀, map_rel_iff' := Iff.rfl }
+  let φ₁ : H ≃g P₁ := { toEquiv := e₁, map_rel_iff' := Iff.rfl }
+  classical
+  have hnoniso_pad : IsEmpty (P₀ ≃g P₁) :=
+    ⟨fun ψ => (isEmpty_iso_cfiGraphOn_of_sum_ne hconn (by simp)).false
+      (Cslib.ForMathlib.SimpleGraph.isoOfSumBot
+        (Cslib.ForMathlib.SimpleGraph.exists_adj_cfiGraphOn hB_pos 0)
+        (Cslib.ForMathlib.SimpleGraph.exists_adj_cfiGraphOn hB_pos (Pi.single u₀ 1)) ψ)⟩
+  have hm₀_card : 2 ≤ Fintype.card (Fin m₀) := by
+    rw [Fintype.card_fin]
+    omega
+  obtain ⟨x₀⟩ := CFIVertexOn.nonempty_of_connected hconn hm₀_card (0 : Fin m₀ → ZMod 2)
+  obtain ⟨x₁⟩ := CFIVertexOn.nonempty_of_connected hconn hm₀_card (Pi.single u₀ 1)
+  have hwl_pad : ∀ t, P₀.wlHistogram d t = P₁.wlHistogram d t :=
+    (@bijPebbleWinsForever_graph_empty_iff_wlHistogram_eq _ _ _ _ P₀ P₁ d
+      (fun _ => Sum.inl x₀) (fun _ => Sum.inl x₁)).1
+      (bijPebbleWinsForever_sum_right (⊥ : SimpleGraph (Fin r))
+        (bijPebbleWinsForever_cfiGraphOn_empty hconn H_haven hd_le (fun _ => x₀) (fun _ => x₁))
+        _ _)
+  have hwl : ∀ t, G.wlHistogram d t = H.wlHistogram d t := fun t =>
+    (φ₀.wlHistogram_eq d t).symm.trans ((hwl_pad t).trans (φ₁.wlHistogram_eq d t))
+  have hdeg_pad (f : Fin m₀ → ZMod 2) (x : CFIVertexOn B f ⊕ Fin r) :
+      (cfiGraphOn B f ⊕g (⊥ : SimpleGraph (Fin r))).degree x ≤ 2 * 2 ^ (120 - 1) + 2 := by
+    cases x with
+    | inl y => simpa using Cslib.ForMathlib.SimpleGraph.degree_cfiGraphOn_le hB_deg f y
+    | inr _ => simp
+  have : Nonempty (Fin N) := ⟨⟨0, lt_of_lt_of_le (Nat.mul_pos (by decide) hK_pos) hN⟩⟩
+  refine ⟨G, H, inferInstance, inferInstance,
+    ⟨fun ψ => hnoniso_pad.false ((φ₀.symm.trans ψ).trans φ₁)⟩,
+    fun v => (φ₀.degree_eq v).symm.trans_le (hdeg_pad 0 _),
+    fun v => (φ₁.degree_eq v).symm.trans_le (hdeg_pad (Pi.single u₀ 1) _),
+    fun a b => (@bijPebbleWinsForever_graph_empty_iff_wlHistogram_eq _ _ _ _ G H d a b).2 hwl,
+    hwl, forall_realize_countingFormula_empty_iff_wlHistogram_eq.2 hwl⟩
 
 end Cslib.Logic.FO

@@ -70,10 +70,8 @@ theorem realize_cycleGraph_six_vertex_iff_sum
   let U := cycleGraph 6 ⊕g (cycleGraph 3 ⊕g cycleGraph 3)
   have hU_reg : U.IsRegularOfDegree 2 := by
     rintro (u | u)
-    · rw [← card_neighborFinset_eq_degree, neighborFinset_sum_inl, Finset.card_map,
-        card_neighborFinset_eq_degree, cycleGraph_six_regular.degree_eq]
-    · rw [← card_neighborFinset_eq_degree, neighborFinset_sum_inr, Finset.card_map,
-        card_neighborFinset_eq_degree, cycleGraph_three_sum_regular.degree_eq]
+    · rw [Cslib.ForMathlib.SimpleGraph.degree_sum_inl, cycleGraph_six_regular.degree_eq]
+    · rw [Cslib.ForMathlib.SimpleGraph.degree_sum_inr, cycleGraph_three_sum_regular.degree_eq]
   have hU_eq : U.IsEquitable (fun _ => ()) :=
     (isEquitable_const_iff ()).2 fun x y => by rw [hU_reg.degree_eq, hU_reg.degree_eq]
   have hker := hU_eq.ker_le_ker_refinementColoring (χ₀ := fun _ => ()) le_rfl

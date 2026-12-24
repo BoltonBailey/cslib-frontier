@@ -58,10 +58,8 @@ theorem cycleGraph_three_regular : (cycleGraph 3).IsRegularOfDegree 2 := by
 
 theorem cycleGraph_three_sum_regular : (cycleGraph 3 ⊕g cycleGraph 3).IsRegularOfDegree 2 := by
   rintro (v | v)
-  · rw [← card_neighborFinset_eq_degree, neighborFinset_sum_inl, Finset.card_map,
-      card_neighborFinset_eq_degree, cycleGraph_three_regular.degree_eq]
-  · rw [← card_neighborFinset_eq_degree, neighborFinset_sum_inr, Finset.card_map,
-      card_neighborFinset_eq_degree, cycleGraph_three_regular.degree_eq]
+  · rw [Cslib.ForMathlib.SimpleGraph.degree_sum_inl, cycleGraph_three_regular.degree_eq]
+  · rw [Cslib.ForMathlib.SimpleGraph.degree_sum_inr, cycleGraph_three_regular.degree_eq]
 
 /-- `C₆` and `C₃ ⊕ C₃` have the same color histograms in every round. -/
 example (n : ℕ) : (cycleGraph 6).colorHistogram (fun _ => ()) n =

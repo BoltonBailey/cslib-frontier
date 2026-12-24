@@ -29,23 +29,27 @@ register_result "cai-furer-immerman-linear-width" where
     Cslib.Logic.FO.exists_nonisomorphic_torus
   ]
   corollaries := [
-    SimpleGraph.exists_expander_haven,
-    Cslib.Logic.FO.two_mul_floor_expander_le
+    SimpleGraph.exists_expander_haven
   ]
   review := .recorded
   reviewNote := "Checked against CaiFurerImmerman1992 authors' copy opt.pdf (SHA-256 8ec3a622, \
     Combinatorica 12(4):389–410, 1992; Section 6 Lemma 6.2, Definition 6.3, Theorem 6.4, and \
     Corollary 6.5, pp. 17–18). Awaits independent PR review; not human review."
   scope := "Uncolored finite simple graphs on Fin N (exists_nonisomorphic_linear_width), proving \
-    ∃ c > 0 (witnessed via 120-regular expander multigraphs of Cslib.Multigraph.exists_expander \
-    converted to Seymour–Thomas havens via havenOfMinBalancedCut, with K = 2^119 + 360 and \
-    c = 1 / (6000000 * K)) such that for arbitrarily large N there exist non-isomorphic N-vertex \
-    graphs indistinguishable by the infinite (⌊c * N⌋₊ + 1)-pebble bijective game, ⌊c * N⌋₊-WL \
-    in every round, and all C^{⌊c * N⌋₊ + 1} counting-logic sentences; also includes the concrete \
-    Ω(√N) discrete-torus CFI family on 14 * n^2 vertices (exists_nonisomorphic_torus). Compared \
-    with Corollary 6.5's degree-3, color-class-size-4 graphs with a linear-time canonical \
-    labeling algorithm, the expander family here uses 120-degree base graphs and omits the \
-    canonical labeling algorithm."
+    ∃ c > 0, N₀, Δ (witnessed via 120-regular expander multigraphs of \
+    Cslib.Multigraph.exists_expander converted to Seymour–Thomas havens via \
+    havenOfMinBalancedCut and padded with isolated vertices, with K = 2^119 + 360, \
+    N₀ = 30000000 * K, Δ = 2^120 + 2, and c = 1 / (12000000 * K)) such that for every N ≥ N₀ \
+    there exist non-isomorphic N-vertex graphs of maximum degree at most Δ indistinguishable by \
+    the infinite (⌊c * N⌋₊ + 1)-pebble bijective game, ⌊c * N⌋₊-WL in every round, and all \
+    C^{⌊c * N⌋₊ + 1} counting-logic sentences (in particular yielding O(k)-vertex pairs for \
+    every k); also includes the concrete Ω(√N) discrete-torus CFI family on 14 * n^2 vertices \
+    (exists_nonisomorphic_torus). Compared with Corollary 6.5's degree-3, color-class-size-4 \
+    graphs with a linear-time canonical labeling algorithm, the expander family here uses \
+    120-degree base graphs yielding output max degree at most 2^120 + 2, produces uncolored \
+    graphs rather than color-class-size-4 colored graphs, pads to arbitrary N ≥ N₀ with isolated \
+    vertices (so padded graphs are disconnected when N exceeds the unpadded CFI size), and omits \
+    the canonical labeling algorithm."
 
 register_result "atserias-maneva-grohe-otto-wl-sherali-adams-gi" where
   title := "Weisfeiler–Leman to Sherali–Adams graph-isomorphism bridge and linear-degree lower \

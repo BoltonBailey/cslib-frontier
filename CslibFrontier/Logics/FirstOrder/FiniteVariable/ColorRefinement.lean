@@ -65,6 +65,8 @@ unions `G ⊕g H`.
   have equal refined colors and the overall color multisets agree.
 * `Cslib.Logic.FO.partialIsoOn_graph_iff`: partial isomorphisms on simple graphs reduce to
   coordinatewise equality and adjacency on placed pebbles.
+* `Cslib.Logic.FO.bijPebbleWinsForever_sum_right`: taking the disjoint union with a common graph
+  `K` preserves Duplicator's infinite bijective `k`-pebble game strategy from `∅`.
 * `Cslib.Logic.FO.bijPebbleWins_graph_iff`, `Cslib.Logic.FO.bijPebbleWins_graph_empty_iff`,
   `Cslib.Logic.FO.bijPebbleWins_graph_singleton_iff`,
   `Cslib.Logic.FO.bijPebbleWins_graph_univ_iff`: round-by-round equivalence between the bijective
@@ -278,6 +280,79 @@ private theorem partialIsoOn_graph_insert_iff {S : Set (Fin 2)} {a : Fin 2 → V
       exact ⟨eq_comm.trans ((h hpSi).1.trans eq_comm), (h hpSi).2⟩
     · rw [hupd_a, hupd_b]
       exact ⟨iff_of_true rfl rfl, iff_of_false G.irrefl H.irrefl⟩
+
+/-- Taking the disjoint union with the same simple graph `K` on `R` preserves Duplicator's
+infinite bijective `k`-pebble game strategy from `∅`. -/
+theorem bijPebbleWinsForever_sum_right {R : Type*} (K : SimpleGraph R) {k : ℕ}
+    {a₀ : Fin k → V} {b₀ : Fin k → W}
+    (hwin :
+      letI := G.structure
+      letI := H.structure
+      BijPebbleWinsForever Language.graph (k := k) ∅ a₀ b₀)
+    (a : Fin k → V ⊕ R) (b : Fin k → W ⊕ R) :
+    letI := (G ⊕g K).structure
+    letI := (H ⊕g K).structure
+    BijPebbleWinsForever Language.graph ∅ a b := by
+  let := (G ⊕g K).structure
+  let := (H ⊕g K).structure
+  let I (S : Set (Fin k)) (a : Fin k → V ⊕ R) (b : Fin k → W ⊕ R) : Prop :=
+    ∃ (T : Set (Fin k)) (a' : Fin k → V) (b' : Fin k → W),
+      {i ∈ S | (a i).isLeft} ⊆ T ∧
+      (letI := G.structure
+       letI := H.structure
+       BijPebbleWinsForever Language.graph T a' b') ∧
+      ∀ i ∈ S, match a i, b i with
+        | .inl x, .inl y => a' i = x ∧ b' i = y
+        | .inr r₁, .inr r₂ => r₁ = r₂
+        | _, _ => False
+  refine IsGenPebbleBackAndForth.genPebbleWinsForever (I := I) ⟨fun {S a b} hI => ?_,
+    fun {S a b} hI j => ?_⟩ ⟨∅, a₀, b₀, by simp, hwin, fun _ hi => hi.elim⟩
+  · obtain ⟨T, a', b', hsub, hw, hmatch⟩ := hI
+    have hp := by
+      let := G.structure
+      let := H.structure
+      exact partialIsoOn_graph_iff.1 ((hw.genPebbleWins 0).partialIsoOn)
+    refine partialIsoOn_graph_iff.2 fun i hi j hj => ?_
+    have hmi := hmatch i hi
+    have hmj := hmatch j hj
+    cases hai : a i <;> cases hbi : b i <;> rw [hai, hbi] at hmi <;> try exact False.elim hmi
+    all_goals cases haj : a j <;> cases hbj : b j <;> rw [haj, hbj] at hmj <;>
+      try exact False.elim hmj
+    · rcases hmi with ⟨rfl, rfl⟩
+      rcases hmj with ⟨rfl, rfl⟩
+      have hij := hp i (hsub ⟨hi, by simp [hai]⟩) j (hsub ⟨hj, by simp [haj]⟩)
+      exact ⟨by simpa only [Sum.inl.injEq] using hij.1,
+        by simpa only [sum_adj_inl] using hij.2⟩
+    · exact ⟨by simp, by simp [SimpleGraph.sum_adj]⟩
+    · exact ⟨by simp, by simp [SimpleGraph.sum_adj]⟩
+    · exact ⟨by simp [hmi, hmj], by simp [hmi, hmj]⟩
+  · obtain ⟨T, a', b', hsub, hw, hmatch⟩ := hI
+    let := G.structure
+    let := H.structure
+    obtain ⟨J, hJ, hJS⟩ := genPebbleWinsForever_iff_exists_isGenPebbleBackAndForth.1 hw
+    obtain ⟨f, hf⟩ := hJ.step hJS j
+    refine ⟨f.sumCongr (Equiv.refl R), fun c => ?_⟩
+    cases c with
+    | inl x =>
+      refine ⟨insert j T, Function.update a' j x, Function.update b' j (f x), fun i hi => ?_,
+        hJ.genPebbleWinsForever (hf x), fun i hi => ?_⟩
+      · rcases eq_or_ne i j with rfl | hij
+        · exact Set.mem_insert _ _
+        · exact Set.mem_insert_of_mem _ (hsub ⟨Set.mem_of_mem_insert_of_ne hi.1 hij, by
+            simpa [hij] using hi.2⟩)
+      · rcases eq_or_ne i j with rfl | hij
+        · simp
+        · simp only [Function.update_of_ne hij]
+          exact hmatch i (Set.mem_of_mem_insert_of_ne hi hij)
+    | inr r =>
+      refine ⟨T, a', b', fun i hi => ?_, hw, fun i hi => ?_⟩
+      · rcases eq_or_ne i j with rfl | hij
+        · simp at hi
+        · exact hsub ⟨Set.mem_of_mem_insert_of_ne hi.1 hij, by simpa [hij] using hi.2⟩
+      · rcases eq_or_ne i j with rfl | hij
+        · simp
+        · simp only [Function.update_of_ne hij]
+          exact hmatch i (Set.mem_of_mem_insert_of_ne hi hij)
 
 /-! ### Bijective `2`-pebble game and color refinement -/
 
