@@ -294,7 +294,7 @@ private def sampleKey64 : FixedBytes 64 :=
 private def sampleOpenSSHKey : OpenSSHChaChaKey := splitOpenSSHKey sampleKey64
 
 private def samplePtExtInfo : OpenSSHPacketPlaintext :=
-  OpenSSHPacketPlaintext.ofBinaryPacket sampleExtInfoPacket
+  (OpenSSHPacketPlaintext.ofBinaryPacket sampleExtInfoPacket).get (by decide)
 
 private def sampleEncLenExpected : List Byte := [0x2e, 0x2d, 0x2a, 0xba]
 
@@ -395,7 +395,12 @@ theorem test_sshChaCha_open_accept_vector :
   have hv : Poly1305.poly1305Verify sampleOtk3
       (sampleCtExtInfo.encLength.toList ++ sampleCtExtInfo.encPayload) sampleCtExtInfo.tag =
       true := by decide +kernel
-  simp [hv]
+  have hlen :
+      os2ip (sshChaChaEncryptLength sampleOpenSSHKey 3 sampleCtExtInfo.encLength).toList =
+        sampleCtExtInfo.encPayload.length := by
+    rw [test_sshChaCha_decryptLength_vector]
+    decide
+  simp only [hv, ↓reduceIte, hlen, ↓reduceDIte, Option.isSome_some]
 
 theorem test_sshChaCha_open_reject_wrongSeq :
     (sshChaChaOpen sampleOpenSSHKey 0 sampleCtExtInfo).isNone = true := by

@@ -63,6 +63,10 @@ swapped `K_1`/`K_2` key rejection plus second-block (byte `64`) tamper rejection
    `encPayload` (including byte `64` in the second ChaCha20 block of Packet 3), 1-bit flip in
    `tag`, wrong `seqno` (`seqno + 1`), and swapped `K_1`/`K_2` keys all return `none` under
    `sshChaChaOpen`.
+4. **Length-coupling & anti-smuggling regression suite:** authentic-tag frames with desynchronized
+   `0`-length or `(2 ^ 32 - 1)`-length headers, authentic-tag single-`seqno` frames smuggling a
+   second valid RFC 4253 `BinaryPacket`, and `2 ^ 32`-byte `ofBinaryPacket` overflow packets are
+   all rejected with `none`, while accepted packets decode with zero trailing bytes.
 -/
 
 -- This test module verifies the exported OpenSSH ChaCha20-Poly1305 API and exports no fixtures.
@@ -130,7 +134,10 @@ private theorem sshChaChaOpen_eq_some_of_parts (key : OpenSSHChaChaKey) (seqno :
     (hlen : (sshChaChaEncryptLength key seqno ct.encLength).toList = pt.lengthField.toList)
     (hpay : chacha20Encrypt key.kMain 1 (seqnoToNonce12 seqno) ct.encPayload = pt.payload) :
     sshChaChaOpen key seqno ct = some pt := by
-  simp only [sshChaChaOpen, hotk, hver, ↓reduceIte, hpay]
+  have hlenEq :
+      os2ip (sshChaChaEncryptLength key seqno ct.encLength).toList = ct.encPayload.length := by
+    rw [hlen, pt.length_eq, ← hpay, length_chacha20Encrypt]
+  simp only [sshChaChaOpen, hotk, hver, ↓reduceIte, hlenEq, ↓reduceDIte, hpay]
   exact congrArg some (OpenSSHPacketPlaintext.ext (fixedBytes_eq_of_toList hlen) rfl)
 
 /-- Helper proving `sshChaChaOpen` returns `none` from pre-verified OTK and failed Poly1305 tag
@@ -189,7 +196,7 @@ theorem openssh_seqnoToNonce12_vectors :
 /-! ### 2. Packet 1 (`seqno = 0`, empty payload — `PROTOCOL.chacha20poly1305` spec-derived) -/
 
 private def pkt1Plaintext : OpenSSHPacketPlaintext :=
-  { lengthField := ofBytes [0x00, 0x00, 0x00, 0x00], payload := [] }
+  { lengthField := ofBytes [0x00, 0x00, 0x00, 0x00], payload := [], length_eq := by decide }
 
 private def pkt1OtkExpected : List Byte :=
   [0xf4, 0xfa, 0x2f, 0xcd, 0xf7, 0x2b, 0x1e, 0xde, 0xcd, 0x98, 0xae, 0xb7,
@@ -250,7 +257,7 @@ private def pkt2Binary : BinaryPacket :=
     padding := [0xa1, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6] }
 
 private def pkt2Plaintext : OpenSSHPacketPlaintext :=
-  OpenSSHPacketPlaintext.ofBinaryPacket pkt2Binary
+  (OpenSSHPacketPlaintext.ofBinaryPacket pkt2Binary).get (by decide)
 
 private def pkt2OtkExpected : List Byte :=
   [0xbd, 0xa2, 0xc5, 0xe0, 0x56, 0x2f, 0x1a, 0x3a, 0xcb, 0xe7, 0xd3, 0x26,
@@ -328,7 +335,7 @@ private def pkt3Binary : BinaryPacket :=
     padding := [0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7] }
 
 private def pkt3Plaintext : OpenSSHPacketPlaintext :=
-  OpenSSHPacketPlaintext.ofBinaryPacket pkt3Binary
+  (OpenSSHPacketPlaintext.ofBinaryPacket pkt3Binary).get (by decide)
 
 private def pkt3OtkExpected : List Byte :=
   [0x1f, 0x63, 0x22, 0xa8, 0x81, 0xb8, 0xdd, 0xad, 0x22, 0x65, 0x19, 0x92,
@@ -400,7 +407,7 @@ private def pkt45Binary : BinaryPacket :=
   { payload := [msgNewKeys], padding := [0x11, 0x22, 0x33, 0x44, 0x55, 0x66] }
 
 private def pkt45Plaintext : OpenSSHPacketPlaintext :=
-  OpenSSHPacketPlaintext.ofBinaryPacket pkt45Binary
+  (OpenSSHPacketPlaintext.ofBinaryPacket pkt45Binary).get (by decide)
 
 private def pkt4OtkExpected : List Byte :=
   [0x48, 0xd3, 0x13, 0x7c, 0x34, 0xce, 0x8e, 0x53, 0xb2, 0x89, 0xe1, 0xd7,
@@ -542,5 +549,130 @@ theorem openssh_pkt3_multiblock_tamper_rejection :
       openssh_pkt3_polyKey_seq7 (by decide +kernel),
     sshChaChaOpen_eq_none_of_verify_false canonicalKey 8 _ (ofBytes otkSeq8Expected)
       hotk8 (by decide +kernel)⟩
+
+/-! ### 7. Length-coupling, anti-smuggling, and `2 ^ 32` wraparound regression suite -/
+
+/-- Build a raw authenticated ciphertext under `(key, seqno)` from an arbitrary uncoupled
+4-byte header `rawLen` and byte list `rawPayload` (carrying a genuine `poly1305Mac` tag over
+`encLength ‖ encPayload`). -/
+private def rawAuthenticatedFrame (key : OpenSSHChaChaKey) (seqno : ℕ)
+    (rawLen : FixedBytes 4) (rawPayload : List Byte) : OpenSSHPacketCiphertext :=
+  let encLength := sshChaChaEncryptLength key seqno rawLen
+  let encPayload := chacha20Encrypt key.kMain 1 (seqnoToNonce12 seqno) rawPayload
+  let tag := poly1305Mac (sshChaChaPolyKey key seqno) (encLength.toList ++ encPayload)
+  { encLength, encPayload, tag }
+
+/-- Positive framing witness on Packet 2 (`seqno = 1`): `OpenSSHPacketPlaintext.ofBinaryPacket`
+returns `some pkt2Plaintext`, and decoding the opened packet bytes recovers `(pkt2Binary, [])`
+with zero trailing bytes. -/
+theorem openssh_pkt2_ofBinaryPacket_and_single_frame_exactness :
+    OpenSSHPacketPlaintext.ofBinaryPacket pkt2Binary = some pkt2Plaintext ∧
+    BinaryPacket.decode (pkt2Plaintext.lengthField.toList ++ pkt2Plaintext.payload) =
+      some (pkt2Binary, []) ∧
+    ∀ pkt rest,
+      BinaryPacket.decode (pkt2Plaintext.lengthField.toList ++ pkt2Plaintext.payload) =
+        some (pkt, rest) →
+      rest = [] ∧ pkt.packetLength = pkt2Plaintext.payload.length :=
+  ⟨rfl, by decide, fun _ _ =>
+    OpenSSHPacketPlaintext.decode_toList_append_payload_rest_nil pkt2Plaintext⟩
+
+/-- Negative regression witness: authentic-tag ciphertexts whose encrypted `packet_length` header
+claims `0` bytes or `2 ^ 32 - 1` bytes while `encPayload` has `6` bytes pass `poly1305Verify`
+yet are rejected with `none` by `sshChaChaOpen` and `sshChaChaNonceCipher.decrypt` for every key
+and 32-bit sequence number. -/
+theorem openssh_desync_zero_and_max_length_headers_rejected
+    (key : OpenSSHChaChaKey) (seqno : Fin (2 ^ 32)) :
+    let body : List Byte := [4, msgIgnore, 0, 0, 0, 0]
+    let ctZero := rawAuthenticatedFrame key seqno.val (encodeUint32BE 0) body
+    let ctMax := rawAuthenticatedFrame key seqno.val (encodeUint32BE (2 ^ 32 - 1)) body
+    poly1305Verify (sshChaChaPolyKey key seqno.val)
+      (ctZero.encLength.toList ++ ctZero.encPayload) ctZero.tag = true ∧
+    poly1305Verify (sshChaChaPolyKey key seqno.val)
+      (ctMax.encLength.toList ++ ctMax.encPayload) ctMax.tag = true ∧
+    sshChaChaOpen key seqno.val ctZero = none ∧
+    sshChaChaOpen key seqno.val ctMax = none ∧
+    sshChaChaNonceCipher.decrypt key ctZero () seqno = none ∧
+    sshChaChaNonceCipher.decrypt key ctMax () seqno = none := by
+  dsimp only
+  have hzero :
+      os2ip (sshChaChaEncryptLength key seqno.val
+        (rawAuthenticatedFrame key seqno.val (encodeUint32BE 0)
+          [4, msgIgnore, 0, 0, 0, 0]).encLength).toList ≠
+      (rawAuthenticatedFrame key seqno.val (encodeUint32BE 0)
+        [4, msgIgnore, 0, 0, 0, 0]).encPayload.length := by
+    simp only [rawAuthenticatedFrame, sshChaChaEncryptLength_involutive, length_chacha20Encrypt,
+      encodeUint32BE, os2ip_natToFixedBytesBE]
+    decide
+  have hmax :
+      os2ip (sshChaChaEncryptLength key seqno.val
+        (rawAuthenticatedFrame key seqno.val (encodeUint32BE (2 ^ 32 - 1))
+          [4, msgIgnore, 0, 0, 0, 0]).encLength).toList ≠
+      (rawAuthenticatedFrame key seqno.val (encodeUint32BE (2 ^ 32 - 1))
+        [4, msgIgnore, 0, 0, 0, 0]).encPayload.length := by
+    simp only [rawAuthenticatedFrame, sshChaChaEncryptLength_involutive, length_chacha20Encrypt,
+      encodeUint32BE, os2ip_natToFixedBytesBE]
+    decide
+  have hoZero :
+      sshChaChaOpen key seqno.val
+        (rawAuthenticatedFrame key seqno.val (encodeUint32BE 0)
+          [4, msgIgnore, 0, 0, 0, 0]) = none :=
+    sshChaChaOpen_eq_none_of_length_ne key seqno.val _ hzero
+  have hoMax :
+      sshChaChaOpen key seqno.val
+        (rawAuthenticatedFrame key seqno.val (encodeUint32BE (2 ^ 32 - 1))
+          [4, msgIgnore, 0, 0, 0, 0]) = none :=
+    sshChaChaOpen_eq_none_of_length_ne key seqno.val _ hmax
+  refine ⟨poly1305Verify_poly1305Mac _ _, poly1305Verify_poly1305Mac _ _, hoZero, hoMax, ?_, ?_⟩
+  · simp only [sshChaChaNonceCipher, hoZero]
+  · simp only [sshChaChaNonceCipher, hoMax]
+
+/-- Negative regression witness: smuggling a second valid RFC 4253 `BinaryPacket`
+(`SSH_MSG_NEWKEYS`) behind a valid `SSH_MSG_IGNORE` packet inside a single `seqno` AEAD frame with
+a valid Poly1305 tag is rejected with `none` by `sshChaChaOpen`. -/
+theorem openssh_single_seqno_smuggled_second_packet_rejected
+    (key : OpenSSHChaChaKey) (seqno : ℕ) :
+    let pkt₁ : BinaryPacket := ⟨[msgIgnore, 0x11, 0x22], [1, 2, 3, 4]⟩
+    let pkt₂ : BinaryPacket := ⟨[msgNewKeys, 0x33, 0x44], [5, 6, 7, 8]⟩
+    let smuggledCt := rawAuthenticatedFrame key seqno pkt₁.encodeHeader
+      (pkt₁.encodeBody ++ pkt₂.encode)
+    pkt₁.valid 8 false = true ∧
+    pkt₂.valid 8 false = true ∧
+    BinaryPacket.decode (pkt₁.encodeHeader.toList ++ (pkt₁.encodeBody ++ pkt₂.encode)) =
+      some (pkt₁, pkt₂.encode) ∧
+    BinaryPacket.decode pkt₂.encode = some (pkt₂, []) ∧
+    poly1305Verify (sshChaChaPolyKey key seqno)
+      (smuggledCt.encLength.toList ++ smuggledCt.encPayload) smuggledCt.tag = true ∧
+    sshChaChaOpen key seqno smuggledCt = none := by
+  dsimp only
+  refine ⟨by decide, by decide, by decide, by decide, poly1305Verify_poly1305Mac _ _, ?_⟩
+  apply sshChaChaOpen_eq_none_of_length_ne
+  simp only [rawAuthenticatedFrame, sshChaChaEncryptLength_involutive, length_chacha20Encrypt]
+  decide
+
+/-- Negative regression witness: `OpenSSHPacketPlaintext.ofBinaryPacket` rejects every
+`BinaryPacket` with `2 ^ 32 ≤ pkt.packetLength` (including the `packetLength = 2 ^ 32` boundary
+where 32-bit `encodeHeader` wraps to `0`). -/
+theorem openssh_ofBinaryPacket_uint32_overflow_rejected :
+    (∀ pkt : BinaryPacket, 2 ^ 32 ≤ pkt.packetLength →
+      OpenSSHPacketPlaintext.ofBinaryPacket pkt = none) ∧
+    ∃ pkt : BinaryPacket,
+      pkt.packetLength = 2 ^ 32 ∧
+      os2ip pkt.encodeHeader.toList = 0 ∧
+      OpenSSHPacketPlaintext.ofBinaryPacket pkt = none := by
+  refine ⟨fun pkt hge => ?_, ?_⟩
+  · have hnot : ¬ pkt.packetLength < 2 ^ 32 := Nat.not_lt.mpr hge
+    simp only [OpenSSHPacketPlaintext.ofBinaryPacket, hnot, ↓reduceDIte]
+  · let pkt : BinaryPacket := ⟨List.replicate (2 ^ 32 - 5) 0, [0, 0, 0, 0]⟩
+    have hpktLen : pkt.packetLength = 2 ^ 32 := by
+      simp only [pkt, BinaryPacket.packetLength, List.length_replicate, List.length_cons,
+        List.length_nil]
+      omega
+    have hos : os2ip pkt.encodeHeader.toList = 0 := by
+      rw [BinaryPacket.encodeHeader, encodeUint32BE, hpktLen, os2ip_natToFixedBytesBE]
+      decide
+    have hnone : OpenSSHPacketPlaintext.ofBinaryPacket pkt = none := by
+      have hnot : ¬ pkt.packetLength < 2 ^ 32 := by omega
+      simp only [OpenSSHPacketPlaintext.ofBinaryPacket, hnot, ↓reduceDIte]
+    exact ⟨pkt, hpktLen, hos, hnone⟩
 
 end CslibFrontierTests.Crypto.Vectors.OpenSshChaCha20Poly1305
