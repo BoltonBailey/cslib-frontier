@@ -1445,6 +1445,116 @@ example :
     ⟨isPPT_rsaTrapdoorForger _ _ _, fun input => isQueryBounded_rsaTrapdoorForger _ _ _ _ input⟩
     (by simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]; norm_num)
 
+private def compDesc94417 : RSADesc where
+  p := 263
+  q := 359
+  e := 5
+  d := 75037
+  hp := by decide +kernel
+  hq := by decide +kernel
+  hpq := by decide
+  he := by decide
+  hed := by decide +kernel
+
+private def compWitness94417 : SafePrimeRSAWitness 3 2 compDesc94417 where
+  p' := 131
+  q' := 179
+  hp' := by decide +kernel
+  hq' := by decide +kernel
+  hp_eq := rfl
+  hq_eq := rfl
+  hparties_lt_p' := by decide
+  hparties_lt_q' := by decide
+  hthreshold_pos := by decide
+  hthreshold_le := by decide
+
+private noncomputable def probeOneQueryForger : ThresholdForger where
+  corrupt _ _ := pure ⟨[0]⟩
+  forge _ input := do
+    let bits ← List.take 1 <$> ProbOracleComp.query (true, input)
+    return (bits, (⟨0⟩ : ThresholdRSASig))
+
+-- Positive witness on safe-prime `compDesc94417` (`p' = 131 ≥ 2 ^ 7`, `q' = 179 ≥ 2 ^ 7`,
+-- `keyBound = 64`) at `n = 7, qC = 1, qD = 0`: instantiates the explicit pointwise query-indexed
+-- bound `succProbability_staticUnverifiedThreshRSAEufCmaGame_le` on the `1`-query input-reading PPT
+-- forger `probeOneQueryForger`, certifies `WithinRSAInversionControl` via
+-- `exists_withinRSAInversionControl_staticUnverifiedThreshRSA_le`, and verifies the `< 1` regime
+-- `threshConcreteError 3 2 64 1 0 7 (1 / 16) < 1`.
+example :
+    Game.succProbability (staticUnverifiedThreshRSAEufCmaGame (fun _ => PMF.pure compDesc94417) 3 2
+      probeOneQueryForger 7) ≤
+      threshConcreteError 3 2 64 1 0 7
+        (Game.succProbability (rsaUnitInversionGame (fun _ => PMF.pure compDesc94417)
+          (staticUnverifiedThreshRSAToUnitRSA 3 2 1 0 probeOneQueryForger) 7)) ∧
+    threshConcreteError 3 2 64 1 0 7 (1 / 16) < 1 ∧
+    ∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n, WithinRSAInversionControl n B
+        (staticUnverifiedThreshRSAToUnitRSA 3 2 1 0 probeOneQueryForger) := by
+  have hq : ∀ n input, (probeOneQueryForger.forge n input).IsQueryBounded
+      (1 * (n + input.length + 2) ^ 0) := fun _ input => by
+    have hq1 : (List.take 1 <$>
+        ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool)
+          (true, input)).IsQueryBounded 1 :=
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+    exact (hq1.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by simp)
+  have hPPT : probeOneQueryForger.IsPPT :=
+    ⟨by realize_ppt [probeOneQueryForger], by realize_ppt [probeOneQueryForger]⟩
+  refine ⟨succProbability_staticUnverifiedThreshRSAEufCmaGame_le
+      (fun _ => PMF.pure compDesc94417) 3 2 1 0 probeOneQueryForger 7 64
+      (fun d hd => by
+        rw [PMF.mem_support_pure_iff] at hd; subst hd
+        exact ⟨compWitness94417, by decide, by decide⟩)
+      (fun d hd => by rw [PMF.mem_support_pure_iff] at hd; subst hd; decide)
+      (hq 7),
+    threshConcreteError_lt_one 3 2 64 1 0 7 (1 / 16)
+      (by rw [← NNReal.coe_le_coe]; push_cast [threshQueryMax]; norm_num) (by decide), ?_⟩
+  obtain ⟨B, hB, hwB, _⟩ :=
+    exists_withinRSAInversionControl_staticUnverifiedThreshRSA_le 3 2 1 0 hPPT
+  exact ⟨B, hB, hwB⟩
+
+-- Negative / boundary witness on `compDesc94417` at `n = 7, qC = 1, qD = 0`: pairing
+-- `exists_withinRSAInversionControl_staticUnverifiedThreshRSA_le` (with `∃ B` hoisted ahead of
+-- `εRSA` and caller-supplied `(qC, qD) = (1, 0)`) against
+-- `succProbability_rsaTrapdoorForger_pure_eq_one` and `threshConcreteError_lt_one` refutes
+-- `WithinRSAInversionControl` below `1 / 16` and forces `staticUnverifiedThreshRSAToUnitRSA` to
+-- invert `rsaUnitInversionGame` with probability `≥ 65 / 768` (whereas at `n = 5`, even `εRSA = 0`
+-- exceeds `1`).
+example :
+    ¬ Game.SuccWithin (rsaUnitInversionGame (fun _ => PMF.pure compDesc94417))
+      WithinRSAInversionControl (fun _ _ => (1 / 16 : ℝ≥0)) ∧
+    (65 / 768 : ℝ≥0) ≤ Game.succProbability
+      (rsaUnitInversionGame (fun _ => PMF.pure compDesc94417)
+        (staticUnverifiedThreshRSAToUnitRSA 3 2 1 0 (rsaTrapdoorForger 94417 75037 17)) 7) ∧
+    1 < threshConcreteError 3 2 64 1 0 5 0 := by
+  have hw : ∀ d ∈ (PMF.pure compDesc94417).support,
+      ∃ w : SafePrimeRSAWitness 3 2 d, 2 ^ 7 ≤ w.p' ∧ 2 ^ 7 ≤ w.q' := fun d hd => by
+    rw [PMF.mem_support_pure_iff] at hd; subst hd; exact ⟨compWitness94417, by decide, by decide⟩
+  have hkey : ∀ d ∈ (PMF.pure compDesc94417).support,
+      (encRSAPublicKey d.publicKey).length ≤ 64 := fun d hd => by
+    rw [PMF.mem_support_pure_iff] at hd; subst hd; decide
+  have hq : ∀ input, ((rsaTrapdoorForger 94417 75037 17).forge 7 input).IsQueryBounded
+      (1 * (7 + input.length + 2) ^ 0) := fun input => by
+    simpa using isQueryBounded_rsaTrapdoorForger 94417 75037 17 7 input
+  have hwin : Game.succProbability (staticUnverifiedThreshRSAEufCmaGame
+      (fun _ => PMF.pure compDesc94417) 3 2 (rsaTrapdoorForger 94417 75037 17) 7) = 1 :=
+    succProbability_rsaTrapdoorForger_pure_eq_one 3 2 17 7 compDesc94417
+      (by decide) (by decide) (by decide)
+  obtain ⟨B, _, _, hle⟩ := exists_withinRSAInversionControl_staticUnverifiedThreshRSA_le 3 2 1 0
+    (isPPT_rsaTrapdoorForger 94417 75037 17)
+  have hlt1 : threshConcreteError 3 2 64 1 0 7 (1 / 16) < 1 :=
+    threshConcreteError_lt_one 3 2 64 1 0 7 (1 / 16)
+      (by rw [← NNReal.coe_le_coe]; push_cast [threshQueryMax]; norm_num) (by decide)
+  refine ⟨fun hRSA => not_lt_of_ge (hwin.symm.le.trans (hle _ hRSA 7 64 hw hkey hq)) hlt1, ?_, ?_⟩
+  · have hred := succProbability_staticUnverifiedThreshRSAEufCmaGame_le
+      (fun _ => PMF.pure compDesc94417) 3 2 1 0 (rsaTrapdoorForger 94417 75037 17) 7 64 hw hkey hq
+    rw [hwin, ← NNReal.coe_le_coe] at hred
+    rw [← NNReal.coe_le_coe]
+    push_cast at hred ⊢
+    linarith
+  · rw [← NNReal.coe_lt_coe]
+    push_cast [threshConcreteError, threshQueryMax]
+    norm_num
+
 end ComputationalConcrete
 
 end CslibFrontierTests.Crypto.ThresholdRSA

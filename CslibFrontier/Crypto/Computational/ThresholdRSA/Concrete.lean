@@ -10,25 +10,41 @@ module
 public import CslibFrontier.Crypto.Computational.RSAUnitInversion.Concrete
 public import CslibFrontier.Crypto.Computational.ThresholdRSA.Security
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.Negligible
 
 /-!
-# Concrete bounds and refutations for static-corruption threshold RSA
+# Concrete error bounds and refutations for static-corruption threshold RSA
 
-This module provides concrete `(q, t, ε)` transfers, `< 1` regime criteria, asymptotic recovery,
-and query-bounded / `Game.SuccWithin` refutations built on the `1`-query trapdoor forgery witness
-for Shoup's `2Δ`-scaled unverified-share threshold RSA core EUF-CMA step
+This module provides the concrete error surface (`threshQueryMax`, `threshConcreteError`) and `< 1`
+regime criterion (`threshConcreteError_lt_one`) for the explicit pointwise query-indexed reduction
+bound `succProbability_staticUnverifiedThreshRSAEufCmaGame_le`
+(`CslibFrontier/Crypto/Computational/ThresholdRSA/Security/Reduction.lean`), an existential
+asymptotic-style `WithinRSAInversionControl` intermediate step (not a concrete `(q, t, ε)`
+transfer; `#5285`), asymptotic recovery of `StaticUnverifiedThreshRSAEUFCMA`, and query-bounded /
+`Game.SuccWithin` refutations built on the `1`-query trapdoor forgery witness for Shoup's
+`2Δ`-scaled unverified-share threshold RSA core EUF-CMA step
 (`CslibFrontier/Crypto/Computational/ThresholdRSA/Security.lean`).
 
 Finite-control `WithinRSAInversionControl` predicates and the trivial-one guessing break for the
 underlying RSA unit-preimage inversion game are provided by
 `CslibFrontier/Crypto/Computational/RSAUnitInversion/Concrete.lean`.
 
-## Scope and limitations (matching `ThresholdRSA.Security`, `#5293`)
+## Scope and limitations (matching `ThresholdRSA.Security`, `#5293`, `#5285`)
 
 * Covers the **static-corruption, unverified-share, per-message-freshness ROM core step**
   (`staticUnverifiedThreshRSAEufCmaGame`, `StaticUnverifiedThreshRSAEUFCMA`) for fixed `(parties,
-  threshold)` and stateless `corrupt → forge`; robustness/verification keys `VK_i`, Chaum–Pedersen
+  threshold)` and stateless `corrupt → forge`; robustness/verification keys `VK_i`, Chaum-Pedersen
   NIZK proofs, and threshold-quota freshness remain out of scope under `#5293`.
+* **Existential `ControlProfile` step vs. explicit query-indexed bound (`#5285`):**
+  `exists_withinRSAInversionControl_staticUnverifiedThreshRSA_le` is an existential
+  asymptotic-style intermediate step toward `staticUnverifiedThreshRSA_eufCma_of_rsaControlWithin`
+  and NOT a concrete `(q, t, ε)` EUF-CMA transfer: for caller-supplied query-polynomial constants
+  `(qC, qD)` and `A.IsPPT`, it extracts an adversary-dependent `WithinRSAInversionControl` profile
+  `B` via `exists_withinControlProfile_of_isPPTOn` rather than lifting explicit finite-control
+  oracle-machine resources of `A` to `B` (tracked under `#5285`). For the explicit pointwise
+  query-indexed reduction bound without an existential `ControlProfile`, see
+  `succProbability_staticUnverifiedThreshRSAEufCmaGame_le` in
+  `CslibFrontier/Crypto/Computational/ThresholdRSA/Security/Reduction.lean`.
 
 ## Main definitions
 
@@ -40,11 +56,14 @@ underlying RSA unit-preimage inversion game are provided by
 
 * `Cslib.Crypto.ThresholdRSA.threshConcreteError_lt_one`: sufficient `< 1` regime criterion on
   `εRSA` and `2 ^ n`.
-* `Cslib.Crypto.ThresholdRSA.staticUnverifiedThreshRSA_succProbability_le_of_rsaControl`,
-  `Cslib.Crypto.ThresholdRSA.staticUnverifiedThreshRSA_eufCma_of_rsaControlWithin`: concrete
-  `(q, t, ε)` EUF-CMA transfer directly from honest `A.IsPPT` and finite-control
-  `Game.SuccWithin` on `rsaUnitInversionGame`, and asymptotic recovery of
-  `StaticUnverifiedThreshRSAEUFCMA`.
+* `Cslib.Crypto.ThresholdRSA.exists_withinRSAInversionControl_staticUnverifiedThreshRSA_le`:
+  existential asymptotic-style intermediate step (not a concrete `(q, t, ε)` transfer; `#5285`)
+  extracting a `WithinRSAInversionControl` profile `B` for `staticUnverifiedThreshRSAToUnitRSA`
+  at caller-supplied `(qC, qD)` ahead of `gen` and `εRSA`, and bounding per-`n` EUF-CMA success
+  probability via `succProbability_staticUnverifiedThreshRSAEufCmaGame_le`.
+* `Cslib.Crypto.ThresholdRSA.staticUnverifiedThreshRSA_eufCma_of_rsaControlWithin`: asymptotic
+  recovery of `StaticUnverifiedThreshRSAEUFCMA` from negligible finite-control
+  `WithinRSAInversionControl` bounds on `rsaUnitInversionGame`.
 * `Cslib.Crypto.ThresholdRSA.isQueryBounded_rsaTrapdoorForger`,
   `Cslib.Crypto.ThresholdRSA.succProbability_rsaTrapdoorForger_pure_eq_one`,
   `Cslib.Crypto.ThresholdRSA.not_threshRSASuccWithin_of_key_mass`: `1`-query trapdoor bound,
@@ -65,7 +84,7 @@ namespace Cslib.Crypto.ThresholdRSA
 open Probability Probability.ControlTime Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
-/-! ### Concrete threshold RSA `(q, t, ε)` transfer, `< 1` regime, and asymptotic recovery -/
+/-! ### Error surface, `< 1` regime, existential control step, and asymptotic recovery -/
 
 /-- Explicit query-budget envelope `qMax` entering
 `succProbability_staticUnverifiedThreshRSAEufCmaGame_le`. -/
@@ -102,29 +121,41 @@ theorem threshConcreteError_lt_one (parties threshold keyBound qC qD n : ℕ) (�
     add_lt_add_of_le_of_lt hε hdiv
   simpa only [add_halves] using hsum
 
-/-- **Concrete `(q, t, ε)` EUF-CMA transfer** for `staticUnverifiedThreshRSAEufCmaGame` from
-a finite-control `Game.SuccWithin` bound on `rsaUnitInversionGame` (`WithinRSAInversionControl`)
-and honest `A.IsPPT`. -/
-theorem staticUnverifiedThreshRSA_succProbability_le_of_rsaControl (gen : RSAGen)
-    (parties threshold : ℕ) (keyBound : ℕ → ℕ)
-    {εRSA : ℕ → ControlProfile → ℝ≥0}
-    (hRSA : Game.SuccWithin (rsaUnitInversionGame gen) WithinRSAInversionControl εRSA)
-    (hw : ∀ n, ∀ desc ∈ (gen n).support,
-      ∃ w : SafePrimeRSAWitness parties threshold desc, 2 ^ n ≤ w.p' ∧ 2 ^ n ≤ w.q')
-    (hkey : ∀ n, ∀ desc ∈ (gen n).support, (encRSAPublicKey desc.publicKey).length ≤ keyBound n)
-    {A : ThresholdForger} (hA : A.IsPPT) :
+/-- Intermediate existential asymptotic-style `ControlProfile` step toward
+`staticUnverifiedThreshRSA_eufCma_of_rsaControlWithin` (not a concrete `(q, t, ε)` EUF-CMA
+transfer; explicit finite-control lifting of adaptive oracle forgers remains open under `#5285`,
+and full `[Shoup2000Threshold]` Theorem 1 remains open under `#5293`): for caller-supplied
+query-polynomial constants `(qC, qD)` and uniform strict-PPT `A`, there exists a polynomially
+bounded `ControlProfile` `B` certifying `WithinRSAInversionControl` for
+`staticUnverifiedThreshRSAToUnitRSA parties threshold qC qD A` (fixed ahead of `gen` and `εRSA`)
+such that at every `(n, keyBound)` where `gen n` is supported on safe-prime keys with primes
+`≥ 2 ^ n`, encoded public-key lengths `≤ keyBound`, and `(qC, qD)`-bounded `A.forge n` queries,
+`Game.succProbability (staticUnverifiedThreshRSAEufCmaGame gen parties threshold A n)` is at most
+`threshConcreteError parties threshold keyBound qC qD n (εRSA n B)`. For the explicit pointwise
+query-indexed reduction bound without an existential `ControlProfile`, see
+`succProbability_staticUnverifiedThreshRSAEufCmaGame_le` in
+`CslibFrontier/Crypto/Computational/ThresholdRSA/Security/Reduction.lean`. -/
+theorem exists_withinRSAInversionControl_staticUnverifiedThreshRSA_le
+    (parties threshold qC qD : ℕ) {A : ThresholdForger} (hA : A.IsPPT) :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∃ qC qD : ℕ,
-        (∀ n input, (A.forge n input).IsQueryBounded (qC * (n + input.length + 2) ^ qD)) ∧
-        ∀ n : ℕ,
+      (∀ n, WithinRSAInversionControl n B
+        (staticUnverifiedThreshRSAToUnitRSA parties threshold qC qD A)) ∧
+      ∀ (gen : RSAGen) {εRSA : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (rsaUnitInversionGame gen) WithinRSAInversionControl εRSA →
+        ∀ (n keyBound : ℕ),
+          (∀ desc ∈ (gen n).support,
+            ∃ w : SafePrimeRSAWitness parties threshold desc, 2 ^ n ≤ w.p' ∧ 2 ^ n ≤ w.q') →
+          (∀ desc ∈ (gen n).support,
+            (encRSAPublicKey desc.publicKey).length ≤ keyBound) →
+          (∀ input,
+            (A.forge n input).IsQueryBounded (qC * (n + input.length + 2) ^ qD)) →
           Game.succProbability (staticUnverifiedThreshRSAEufCmaGame gen parties threshold A n) ≤
-            threshConcreteError parties threshold (keyBound n) qC qD n (εRSA n B) := by
-  obtain ⟨qC, qD, hq⟩ := IsOraclePPT.query_bounds hA.2
-  have hR := isPPT_staticUnverifiedThreshRSAToUnitRSA parties threshold qC qD hA
-  obtain ⟨B, hB, hwB⟩ := exists_withinControlProfile_of_isPPTOn hR
-  refine ⟨B, hB, qC, qD, fun n input => (hq n input).1, fun n => ?_⟩
+            threshConcreteError parties threshold keyBound qC qD n (εRSA n B) := by
+  obtain ⟨B, hB, hwB⟩ := exists_withinControlProfile_of_isPPTOn
+    (isPPT_staticUnverifiedThreshRSAToUnitRSA parties threshold qC qD hA)
+  refine ⟨B, hB, hwB, fun gen εRSA hRSA n keyBound hw hkey hq => ?_⟩
   have hred := succProbability_staticUnverifiedThreshRSAEufCmaGame_le gen parties threshold
-    qC qD A n (keyBound n) (hw n) (hkey n) (fun input => (hq n input).1)
+    qC qD A n keyBound hw hkey hq
   have hinv := hRSA n B (staticUnverifiedThreshRSAToUnitRSA parties threshold qC qD A) (hwB n)
   exact hred.trans (add_le_add (mul_le_mul_of_nonneg_left hinv zero_le) le_rfl)
 
@@ -140,9 +171,20 @@ theorem staticUnverifiedThreshRSA_eufCma_of_rsaControlWithin {gen : RSAGen}
       ∃ w : SafePrimeRSAWitness parties threshold desc, 2 ^ n ≤ w.p' ∧ 2 ^ n ≤ w.q')
     (hkey : ∃ c d, ∀ᶠ n in Filter.atTop, ∀ desc ∈ (gen n).support,
       (encRSAPublicKey desc.publicKey).length ≤ c * (n + 1) ^ d) :
-    StaticUnverifiedThreshRSAEUFCMA gen parties threshold :=
-  RSAUnitOneWay.staticUnverifiedThreshRSA_eufCma
-    (rsaUnitOneWay_of_controlWithin hRSA hneg) hw hkey
+    StaticUnverifiedThreshRSAEUFCMA gen parties threshold := by
+  intro A hA
+  rcases hkey with ⟨cK, dK, hk⟩
+  rcases IsOraclePPT.query_bounds hA.2 with ⟨qC, qD, hq⟩
+  obtain ⟨B, hB, _, hle⟩ :=
+    exists_withinRSAInversionControl_staticUnverifiedThreshRSA_le parties threshold qC qD hA
+  have _ : Negligible fun n => εRSA n B := hneg B hB
+  have hbound : ∀ᶠ n in Filter.atTop,
+      Game.succProbability (staticUnverifiedThreshRSAEufCmaGame gen parties threshold A n) ≤
+        threshConcreteError parties threshold (cK * (n + 1) ^ dK) qC qD n (εRSA n B) := by
+    filter_upwards [hw, hk] with n hwn hkn
+    exact hle gen hRSA n (cK * (n + 1) ^ dK) hwn hkn fun input => (hq n input).1
+  dsimp only [threshConcreteError, threshQueryMax, threshForgeInputBound] at hbound
+  negligible eventually hbound
 
 /-! ### Query-bounded trapdoor break and concrete `Game.SuccWithin` refutation -/
 
