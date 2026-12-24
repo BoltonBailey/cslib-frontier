@@ -48,6 +48,9 @@ the word, which determines the endpoint adjustment needed for a longer clock.
   the selected routes' vertices before their endpoints.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnTableWire`: native wire lookup
   from precomputed gate tables and a framed list of source words.
+* `Cslib.PCP.wrappedDeBruijnTableLayerWire_eq`: wire lookup against the staged
+  routed-source array `Cslib.PCP.wrappedDeBruijnTableRouteLayers` agrees with
+  `Cslib.PCP.wrappedDeBruijnTableWire`.
 * `Cslib.PCP.exists_color_wrappedDeBruijnSelectedWire`: the executable wires
   carry each selected source color to its specified destination.
 -/
@@ -332,6 +335,13 @@ def wrappedDeBruijnTableWire (q : WrappedDeBruijnTableWireQuery) : Option Bool :
     some (wrappedDeBruijnTableBit q.rows q.stage q.word)
   else none
 
+/-- At a zero-step horizon no stage precedes the endpoint, so no wire is emitted. -/
+@[simp]
+theorem wrappedDeBruijnTableWire_zero (rows : List (List ℕ)) (sources : List (List Bool))
+    (stage : ℕ) (word : List Bool) :
+    wrappedDeBruijnTableWire ⟨rows, sources, 0, stage, word⟩ = none := by
+  simp [wrappedDeBruijnTableWire]
+
 /-- The raw query returns the typed switch bit precisely when a selected source
 reaches the queried vertex at a step strictly before the end of the segment. -/
 theorem wrappedDeBruijnTableWire_eq_some_iff {k m : ℕ} (rows : List (List ℕ))
@@ -402,6 +412,90 @@ theorem computableInPolyTime_wrappedDeBruijnTableWire :
       encWrappedDeBruijnTableWireQuery encBool :=
     computableInPolyTime_wrappedDeBruijnTableBit.comp hpar
   exact ite (bool_and.comp (hstage.prod hscan)) ((optionSome encBool).comp hbit) (const none)
+
+private theorem wrappedDeBruijnTableRouteWord_succ (rows : List (List ℕ)) (s : ℕ)
+    (word : List Bool) :
+    wrappedDeBruijnTableRouteWord rows (s + 1) word =
+      tableWordStep rows (wrappedDeBruijnTableRouteWord rows s word) s := by
+  simp only [wrappedDeBruijnTableRouteWord, List.range_succ, List.foldl_append,
+    List.foldl_cons, List.foldl_nil]
+
+private def tableRouteLayersAux (rows : List (List ℕ)) :
+    ℕ → List (List Bool) → ℕ → Array (List (List Bool)) → Array (List (List Bool))
+  | _, _, 0, acc => acc
+  | stage, cur, rem + 1, acc =>
+    tableRouteLayersAux rows (stage + 1)
+      (cur.map (tableWordStep rows · stage)) rem (acc.push cur)
+
+/-- Precompute the routed source words at each stage below `steps` by advancing the active
+word list one gate-table row at a time. -/
+def wrappedDeBruijnTableRouteLayers (rows : List (List ℕ)) (sources : List (List Bool))
+    (steps : ℕ) : Array (List (List Bool)) :=
+  tableRouteLayersAux rows 0 sources steps (Array.mkEmpty steps)
+
+private theorem tableRouteLayersAux_getElem? (rows : List (List ℕ))
+    (sources : List (List Bool)) (stage rem : ℕ) (acc : Array (List (List Bool)))
+    (hacc : acc.size = stage)
+    (hprev : ∀ j < stage,
+      acc[j]? = some (sources.map (wrappedDeBruijnTableRouteWord rows j))) :
+    ∀ j < stage + rem,
+      (tableRouteLayersAux rows stage
+        (sources.map (wrappedDeBruijnTableRouteWord rows stage)) rem acc)[j]? =
+        some (sources.map (wrappedDeBruijnTableRouteWord rows j)) := by
+  induction rem generalizing stage acc with
+  | zero => exact hprev
+  | succ rem ih =>
+    intro j hj
+    rw [tableRouteLayersAux, List.map_map, Function.comp_def]
+    simp only [← wrappedDeBruijnTableRouteWord_succ]
+    refine ih (stage + 1) (acc.push _) (by simp [hacc]) (fun i hi => ?_) j (by omega)
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hlt | rfl
+    · rw [Array.getElem?_push_lt (by omega), ← Array.getElem?_eq_getElem (by omega)]
+      exact hprev i hlt
+    · simp [← hacc]
+
+/-- Each stage below `steps` stores the selected source words routed to that stage. -/
+theorem getElem?_wrappedDeBruijnTableRouteLayers (rows : List (List ℕ))
+    (sources : List (List Bool)) {steps j : ℕ} (hj : j < steps) :
+    (wrappedDeBruijnTableRouteLayers rows sources steps)[j]? =
+      some (sources.map (wrappedDeBruijnTableRouteWord rows j)) := by
+  have h0 : sources.map (wrappedDeBruijnTableRouteWord rows 0) = sources :=
+    List.map_id sources
+  simpa only [wrappedDeBruijnTableRouteLayers, h0] using
+    tableRouteLayersAux_getElem? rows sources 0 steps (Array.mkEmpty steps)
+      (by simp) (fun _ h => absurd h (Nat.not_lt_zero _)) j (by omega)
+
+/-- Look up the outgoing wire at `(stage, word)` against a precomputed per-stage array of
+routed source words from `wrappedDeBruijnTableRouteLayers`. -/
+@[expose, inline]
+def wrappedDeBruijnTableLayerWire (rows : List (List ℕ))
+    (routeLayers : Array (List (List Bool))) (steps stage : ℕ) (word : List Bool) :
+    Option Bool :=
+  if decide (stage < steps) && (routeLayers[stage]?.getD []).any (fun w => decide (w = word)) then
+    some (wrappedDeBruijnTableBit rows stage word)
+  else none
+
+/-- At a zero-step horizon the cached route-layer wire lookup always returns `none`. -/
+@[simp]
+theorem wrappedDeBruijnTableLayerWire_zero (rows : List (List ℕ))
+    (routeLayers : Array (List (List Bool))) (stage : ℕ) (word : List Bool) :
+    wrappedDeBruijnTableLayerWire rows routeLayers 0 stage word = none := by
+  simp [wrappedDeBruijnTableLayerWire]
+
+/-- Querying the precomputed route-layer array agrees unconditionally with
+`wrappedDeBruijnTableWire` on any gate tables, source list, horizon, stage, and word. -/
+@[simp]
+theorem wrappedDeBruijnTableLayerWire_eq (rows : List (List ℕ))
+    (sources : List (List Bool)) (steps stage : ℕ) (word : List Bool) :
+    wrappedDeBruijnTableLayerWire rows
+      (wrappedDeBruijnTableRouteLayers rows sources steps) steps stage word =
+      wrappedDeBruijnTableWire ⟨rows, sources, steps, stage, word⟩ := by
+  unfold wrappedDeBruijnTableLayerWire wrappedDeBruijnTableWire
+  by_cases hs : stage < steps
+  · simp only [hs, decide_true, Bool.true_and,
+      getElem?_wrappedDeBruijnTableRouteLayers rows sources hs, Option.getD_some,
+      List.any_map, Function.comp_def]
+  · simp only [hs, decide_false, Bool.false_and]
 
 /-- Use the raw wire query as a wire assignment on typed vertices. -/
 def wrappedDeBruijnSelectedWire {k m : ℕ} (rows : List (List ℕ))

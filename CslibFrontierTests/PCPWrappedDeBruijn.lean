@@ -9,13 +9,14 @@ module
 
 import CslibFrontier.Computability.PCP.WrappedDeBruijn
 meta import CslibFrontier.Computability.PCP.WrappedDeBruijnColoring
+meta import CslibFrontier.Computability.PCP.WrappedDeBruijnCopyChainPlacement
 meta import CslibFrontier.Computability.PCP.WrappedDeBruijnVertexTerms
 
 /-!
 # Wrapped de Bruijn PCP tests
 
-Boundary checks for wrapped de Bruijn clock selection, vertex packing, affine shifts, and
-vertex-term evaluation.
+Boundary checks for wrapped de Bruijn clock selection, vertex packing, affine shifts,
+vertex-term evaluation, and hoisted copy-chain encoded clause compilation.
 -/
 
 set_option linter.privateModule false
@@ -128,5 +129,45 @@ example :
     w = { word := ![1, 1], layer := 1 } ∧ s0 ≠ s1 ∧ w ≠ { word := ![1, 1], layer := 0 } ∧
     Fintype.card (WrappedDeBruijnVertex 1 2) = 12 := by
   decide
+
+/-! ### Hoisted route-layer precomputation and copy-chain encoded clause compilation -/
+
+-- Precomputed per-stage routed source layers match `wrappedDeBruijnTableWire` on occupied stages,
+-- unassigned words, and the segment-endpoint boundary, and return an empty array at zero steps.
+set_option linter.hashCommand false in
+#guard
+  let rows := [[2, 3, 0, 1]]
+  let sources := [[false, false]]
+  let layers := wrappedDeBruijnTableRouteLayers rows sources 2
+  layers == #[[[false, false]], [[true, false]]] &&
+    wrappedDeBruijnTableRouteLayers rows sources 0 == #[] &&
+    (List.range 3).all fun stage =>
+      [[false, false], [true, false], [false, true]].all fun word =>
+        wrappedDeBruijnTableLayerWire rows layers 2 stage word ==
+          wrappedDeBruijnTableWire ⟨rows, sources, 2, stage, word⟩
+
+-- Compiling a 1-gate AND circuit at `depth = 1` (6 return wires, 3 copy-chain gates, 1 output)
+-- and at its full routing clock `depth = 26` (`(3 + 2)^2 + 1`) exercises both `steps = 0` and
+-- `0 < steps` hoisted routing tables; reverting hoisting causes both checks to hang.
+set_option linter.hashCommand false in
+#guard
+  let cls1 := wrappedDeBruijnCopyChainEncodedClauses ⟨1, [(.and, [0, 0])], 0, 1⟩
+  let cls26 := wrappedDeBruijnCopyChainEncodedClauses ⟨1, [(.and, [0, 0])], 0, 26⟩
+  let cls4 := wrappedDeBruijnCopyChainEncodedClauses
+    ⟨2, [(.and, [0, 1]), (.or, [0, 2]), (.not, [1]), (.and, [2, 4])], 0, 1⟩
+  let layerCount (cls : List WrappedDeBruijnEncodedClause) (l : ℕ) :=
+    (cls.filter fun c => c.anchorLayer == l).length
+  cls1.length == 40 &&
+    cls1.all (fun c => c.anchorWord.length == 5 && c.anchorLayer ≤ 1) &&
+    layerCount cls1 0 == 24 && layerCount cls1 1 == 16 &&
+    (cls1.drop 36).all (fun c =>
+      c.anchorWord == List.replicate 5 false && c.anchorLayer == 1 && c.polarity 0 == true) &&
+    cls26.length == 640 &&
+    cls26.all (fun c => c.anchorWord.length == 5 && c.anchorLayer ≤ 26) &&
+    (List.range 26).all (fun l => layerCount cls26 l == 24) &&
+    layerCount cls26 26 == 16 &&
+    cls4.length == 148 &&
+    cls4.all (fun c => c.anchorWord.length == 7 && c.anchorLayer ≤ 1) &&
+    layerCount cls4 0 == 96 && layerCount cls4 1 == 52
 
 end CslibFrontierTests.PCPWrappedDeBruijn

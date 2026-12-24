@@ -312,6 +312,12 @@ private def wrappedDeBruijnCopyChainWire {m : ℕ} (inputs : ℕ) (gates : List 
   let wire := wrappedDeBruijnCopyChainWireBit inputs gates (m - 1)
   fun v => (wire v.layer.val (BitString.zmodToBits v.word)).map BitString.bitEquiv.symm
 
+private def copyChainGateRowWith (inputs width : ℕ) (rows : List CopyChainGateRow)
+    (word : List Bool) : Option CopyChainGateRow :=
+  if decide (word.length = width + 2) && !word.headD false && !word.getLastD false then
+    copyChainGateRowAt inputs rows (ofBits word.dropLast.tail)
+  else none
+
 /-- Read a gate row from a raw vertex word. The word must have the selected label width
 plus two bits, both end bits must be zero, and the little-endian label between them
 must name an occupied row. All other words return `none`. -/
@@ -319,9 +325,7 @@ def wrappedDeBruijnCopyChainGateRow (inputs : ℕ) (gates : List (Op × List ℕ
     List Bool → Option CopyChainGateRow :=
   let width := wrappedDeBruijnCopyChainWidth inputs gates.length
   let rows := copyChainGateRows inputs gates
-  fun word => if decide (word.length = width + 2) && !word.headD false && !word.getLastD false then
-    copyChainGateRowAt inputs rows (ofBits word.dropLast.tail)
-  else none
+  copyChainGateRowWith inputs width rows
 
 /-- At the selected width with zero end bits, the interior label indexes the gate table.
 Words of other lengths or with a nonzero end bit return `none`. -/
@@ -332,7 +336,7 @@ theorem wrappedDeBruijnCopyChainGateRow_apply (inputs : ℕ) (gates : List (Op �
           word.headD false = false ∧ word.getLastD false = false then
         copyChainGateRowAt inputs (copyChainGateRows inputs gates) (ofBits word.dropLast.tail)
       else none := by
-  simp [wrappedDeBruijnCopyChainGateRow, Bool.and_assoc]
+  simp [wrappedDeBruijnCopyChainGateRow, copyChainGateRowWith, Bool.and_assoc]
 
 /-- Read a gate row in native polynomial time from the unary input count, the gate code,
 and a raw vertex word. -/
@@ -473,18 +477,55 @@ private theorem computableInPolyTime_copyChainAcceptsBits :
     of_finite _
   polytime [copyChainAcceptsBits]
 
+private def copyChainLocalPolarities (wire : Option Bool) (gateRow : Option CopyChainGateRow) :
+    List (BitString 3) :=
+  match wire, gateRow with
+  | none, none => []
+  | _, _ =>
+    let wireDir := wire.map BitString.bitEquiv.symm
+    wrappedDeBruijnClausePolarities fun colors =>
+      wrappedDeBruijnLocalAccepts wireDir
+        (gateRow.map fun row => row.eval (colors 1) (colors 2)) colors
+
+private theorem copyChainLocalPolarities_eq (wire : Option Bool)
+    (gateRow : Option CopyChainGateRow) :
+    copyChainLocalPolarities wire gateRow =
+      wrappedDeBruijnClausePolarities fun colors =>
+        wrappedDeBruijnLocalAccepts (wire.map BitString.bitEquiv.symm)
+          (gateRow.map fun row => row.eval (colors 1) (colors 2)) colors := by
+  cases wire <;> cases gateRow <;> try rfl
+  refine (List.eq_nil_iff_forall_not_mem.mpr fun p => ?_).symm
+  rw [show p = fun i => !(!p i) by simp, mem_wrappedDeBruijnClausePolarities_iff]
+  simpa using (wrappedDeBruijnLocalAccepts_iff (k := 0) (m := 0) (fun _ => none) (fun _ => none)
+    ⟨0, 0⟩ fun i => !p i).mpr ⟨nofun, nofun⟩
+
 /-- Emit the polarities for the requested word and layer. The wire query selects the
 routing segment and its return edge. A gate is evaluated at the supplied gate layer. -/
 def wrappedDeBruijnCopyChainClausePolarities (q : WrappedDeBruijnCopyChainWireQuery)
     (gateLayer : ℕ) : List (BitString 3) :=
-  wrappedDeBruijnClausePolarities (copyChainAcceptsBits q gateLayer)
+  let wire := wrappedDeBruijnCopyChainWireBit q.inputs q.gates q.steps q.stage q.word
+  let gateRow := if q.stage = gateLayer then
+    wrappedDeBruijnCopyChainGateRow q.inputs q.gates q.word
+  else none
+  copyChainLocalPolarities wire gateRow
+
+private theorem copyChainLocalPolarities_query (q : WrappedDeBruijnCopyChainWireQuery)
+    (gateLayer : ℕ) :
+    wrappedDeBruijnCopyChainClausePolarities q gateLayer =
+      wrappedDeBruijnClausePolarities (copyChainAcceptsBits q gateLayer) := by
+  unfold wrappedDeBruijnCopyChainClausePolarities
+  rw [copyChainLocalPolarities_eq]
+  congr 1
+  funext colors
+  by_cases h : q.stage = gateLayer <;> simp [copyChainAcceptsBits, h]
 
 /-- The eight local color tests and the resulting clause polarities take native polynomial time
 in the wire query and the unary gate layer. -/
 theorem computableInPolyTime_wrappedDeBruijnCopyChainClausePolarities :
     ComputableInPolyTime (fun p => wrappedDeBruijnCopyChainClausePolarities p.1 p.2)
-      (encProd encWrappedDeBruijnCopyChainWireQuery encUnary) (encList (encPi encBool)) :=
-  computableInPolyTime_wrappedDeBruijnClausePolarities computableInPolyTime_copyChainAcceptsBits
+      (encProd encWrappedDeBruijnCopyChainWireQuery encUnary) (encList (encPi encBool)) := by
+  simpa only [copyChainLocalPolarities_query] using
+    computableInPolyTime_wrappedDeBruijnClausePolarities computableInPolyTime_copyChainAcceptsBits
 
 private theorem copyChainAcceptsBits_of_vertex {m : ℕ}
     (inputs : ℕ) (gates : List (Op × List ℕ))
@@ -507,8 +548,8 @@ theorem mem_wrappedDeBruijnCopyChainClausePolarities_iff {m : ℕ}
     (fun i => !colors i) ∈ wrappedDeBruijnCopyChainClausePolarities
       ⟨inputs, gates, m - 1, v.layer.val, BitString.zmodToBits v.word⟩ m ↔
       ¬wrappedDeBruijnCopyChainAccepts inputs gates m v colors := by
-  rw [wrappedDeBruijnCopyChainClausePolarities, mem_wrappedDeBruijnClausePolarities_iff,
-    Bool.eq_false_iff, copyChainAcceptsBits_of_vertex]
+  rw [copyChainLocalPolarities_query, mem_wrappedDeBruijnClausePolarities_iff, Bool.eq_false_iff,
+    copyChainAcceptsBits_of_vertex]
   exact not_congr (wrappedDeBruijnLocalAccepts_iff _ _ _ _)
 
 /-- Put the copy-chain gates on the last layer and connect every occupied pin
@@ -681,10 +722,23 @@ each word, then require the designated output label on the last layer. -/
 def wrappedDeBruijnCopyChainEncodedClauses (q : WrappedDeBruijnCopyChainClauseInput) :
     List WrappedDeBruijnEncodedClause :=
   let width := wrappedDeBruijnCopyChainWidth q.inputs q.gates.length
+  let rows := copyChainGateRows q.inputs q.gates
+  let pairs := wrappedDeBruijnCopyChainPairs width q.inputs rows
+  let steps := q.depth - 1
+  let (switches, routeLayers) := if 0 < steps then
+    let switches := wrappedDeBruijnRoutingTables (width + 2) steps
+      (wrappedDeBruijnCopyChainTable width q.inputs rows)
+    let sources := (wrappedDeBruijnCopyChainSources width q.inputs rows).map BitString.zmodToBits
+    (switches, wrappedDeBruijnTableRouteLayers switches sources steps)
+  else ([], #[])
   let localClauses := (copyChainEncodedAnchors (width + 2) q.depth).flatMap fun anchor =>
-    copyChainAttachPolarities anchor
-      (wrappedDeBruijnCopyChainClausePolarities
-        ⟨q.inputs, q.gates, q.depth - 1, anchor.2, anchor.1⟩ q.depth)
+    let wire := if anchor.2 = steps then
+      if anchor.1.length = width + 2 then copyChainReturnWireBits pairs anchor.1 else none
+    else wrappedDeBruijnTableLayerWire switches routeLayers steps anchor.2 anchor.1
+    let gateRow := if anchor.2 = q.depth then
+      copyChainGateRowWith q.inputs width rows anchor.1
+    else none
+    copyChainAttachPolarities anchor (copyChainLocalPolarities wire gateRow)
   localClauses ++ copyChainAttachPolarities (copyChainOutputWord width q.output, q.depth)
     (wrappedDeBruijnClausePolarities fun c => c 0)
 
@@ -699,6 +753,32 @@ private theorem copyChainEncodedAnchors_eq (k m : ℕ) :
   funext j
   rw [List.map_range_eq_ofFn, BitString.zmodToBits_zmodEquivFin_symm,
     BitString.lowBits_eq_ofFn_equivFin_symm]
+
+private theorem wrappedDeBruijnCopyChainEncodedClauses_eq_spec
+    (q : WrappedDeBruijnCopyChainClauseInput) :
+    wrappedDeBruijnCopyChainEncodedClauses q =
+      let width := wrappedDeBruijnCopyChainWidth q.inputs q.gates.length
+      ((copyChainEncodedAnchors (width + 2) q.depth).flatMap fun anchor =>
+        copyChainAttachPolarities anchor
+          (wrappedDeBruijnCopyChainClausePolarities
+            ⟨q.inputs, q.gates, q.depth - 1, anchor.2, anchor.1⟩ q.depth)) ++
+      copyChainAttachPolarities (copyChainOutputWord width q.output, q.depth)
+        (wrappedDeBruijnClausePolarities fun c => c 0) := by
+  unfold wrappedDeBruijnCopyChainEncodedClauses
+  dsimp only
+  congr 1
+  refine List.flatMap_congr fun anchor _ => congrArg (copyChainAttachPolarities anchor) ?_
+  unfold wrappedDeBruijnCopyChainClausePolarities
+  congr 1
+  rw [wrappedDeBruijnCopyChainWireBit_apply]
+  by_cases hstep : anchor.2 = q.depth - 1
+  · simp [hstep, copyChainReturnWireBits]
+  · simp only [hstep, ↓reduceIte, wrappedDeBruijnCopyChainSegmentWire,
+      wrappedDeBruijnCopyChainCircuitTable]
+    by_cases hpos : 0 < q.depth - 1
+    · simp only [hpos, ↓reduceIte, wrappedDeBruijnTableLayerWire_eq]
+    · simp only [show q.depth - 1 = 0 by omega,
+        wrappedDeBruijnTableLayerWire_zero, wrappedDeBruijnTableWire_zero]
 
 private theorem copyChainOutputWord_eq (width label : ℕ) :
     copyChainOutputWord width label =
@@ -721,14 +801,15 @@ theorem wrappedDeBruijnCopyChainEncodedClauses_eq (q : WrappedDeBruijnCopyChainC
     wrappedDeBruijnCopyChainEncodedClauses q =
       (wrappedDeBruijnCopyChainClauses q.inputs q.gates q.output q.depth).map
         wrappedDeBruijnEncodedClauseOf := by
-  unfold wrappedDeBruijnCopyChainEncodedClauses wrappedDeBruijnCopyChainClauses
+  rw [wrappedDeBruijnCopyChainEncodedClauses_eq_spec]
+  unfold wrappedDeBruijnCopyChainClauses
   dsimp only
   rw [copyChainEncodedAnchors_eq (wrappedDeBruijnCopyChainWidth q.inputs q.gates.length + 1),
     copyChainOutputWord_eq, wrappedDeBruijnWireGateClausesWithOutput_apply]
   simp only [List.map_append, List.map_flatMap, List.flatMap_map, List.map_map, Function.comp_def]
   congr 1
   refine List.flatMap_congr fun v _ => ?_
-  simp only [copyChainAttachPolarities, wrappedDeBruijnCopyChainClausePolarities,
+  simp only [copyChainAttachPolarities, copyChainLocalPolarities_query,
     funext (copyChainAcceptsBits_of_vertex q.inputs q.gates v)]
   rfl
 
@@ -763,7 +844,8 @@ theorem computableInPolyTime_wrappedDeBruijnCopyChainEncodedClauses :
       encWrappedDeBruijnCopyChainWireQuery :=
     encWrappedDeBruijnCopyChainWireQuery_mk_polyTime
       (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
-  polytime [wrappedDeBruijnCopyChainEncodedClauses, copyChainEncodedAnchors, copyChainOutputWord]
+  rw [funext wrappedDeBruijnCopyChainEncodedClauses_eq_spec]
+  polytime [copyChainEncodedAnchors, copyChainOutputWord]
 
 /-- Compiling a copy-chain program uses at most eight clauses per vertex plus eight for
 the output. -/
