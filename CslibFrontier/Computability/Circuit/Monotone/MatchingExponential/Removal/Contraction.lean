@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Removal.Joint
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Divergence.Finite
 import CslibFrontier.Probability.PMF.ExpectCalculus
 import CslibFrontier.Probability.Product.Reindex
@@ -119,7 +120,7 @@ private theorem Contracts.prod [Finite X] [Finite X'] [Finite Z] [Finite Z'] (h 
   have output : ((joint Q Q').bind fun x => joint (T x.1) fun _ => T' x.2) =
       joint (Q.bind T) fun z => (D z).bind fun x => (Q' x).bind T' := by
     have := hD.bind_eq fun x z => (Q' x).bind fun x' => (T' x').map (z, ·)
-    simp only [joint, PMF.bind_bind, PMF.bind_map, Function.comp_def, PMF.map_bind] at this ⊢
+    simp only [joint, pmf_norm] at this ⊢
     rw [this]
     exact congrArg Q.bind (funext fun y => PMF.bind_comm _ _ _)
   have sub (z) (hz : z ∈ (Q.bind T).support) (x) (hx : x ∈ (D z).support) :
@@ -137,7 +138,7 @@ private theorem Contracts.prod [Finite X] [Finite X'] [Finite Z] [Finite Z'] (h 
     ⟨support_bind_mono hQ fun _ _ => subset_rfl, h Q hQ⟩
   have reference : ((joint P fun _ => P').bind fun x => joint (T x.1) fun _ => T' x.2) =
       joint (P.bind T) fun _ => P'.bind T' := by
-    simp only [joint, PMF.bind_bind, PMF.bind_map, Function.comp_def, PMF.map_bind]
+    simp only [joint, pmf_norm]
     exact congrArg P.bind (funext fun x => PMF.bind_comm _ _ _)
   rw [output, reference, klDiv_joint hQ₀]
   refine (first.bind fun z hz => (second z hz).map fun z' => (z, z')).2.trans_eq ?_

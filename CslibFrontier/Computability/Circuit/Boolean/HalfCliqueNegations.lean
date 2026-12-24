@@ -45,10 +45,10 @@ sufficiently large `l`:
    most `C`.
 
 Both seed hypotheses are nontrivial together only for `c ≥ 2` and `C ≥ 2` (under universal
-quantification over `c > 0` and `C`, the `c = 1` and `C ≤ 1` slices hold vacuously). A native
-in-library seed family is tracked in
-[issue #19505](https://github.com/cslib-community/cslib-frontier/issues/19505) (an external
-Walsh-span instantiation is checked separately in `comparisons/HalfClique`).
+quantification over `c > 0` and `C`, the `c = 1` and `C ≤ 1` slices hold vacuously).
+`Cslib.Circuits.Boolean.Signed.halfClique_negations` supplies a seed, perfect matching on hosts of
+degree at most three, and proves the bound unconditionally (an external Walsh-span instantiation
+is checked separately in `comparisons/HalfClique`).
 
 ## Main definitions
 
@@ -60,9 +60,10 @@ Walsh-span instantiation is checked separately in `comparisons/HalfClique`).
 * `Cslib.Circuits.Boolean.Signed.LocalMonotoneCert.monotone`: every Boolean function admitting a
   `LocalMonotoneCert` is monotone.
 * `Cslib.Circuits.Boolean.Signed.halfClique_of_seed`: conditional transfer step after
-  [Sheshadri2026Sunflowers] and [Nunley2026] (native seed tracked in `#19505`) from linear-exponent
-  `2 ^ (l / c)` zero-NOT hardness with `LocalMonotoneCert ((l + 1) ^ 3) C` certificates to a
-  `⌊log₂ N⌋ - ⌊log₂ ⌊log₂ N⌋⌋ - O(1)` negation lower bound for randomized HALF-CLIQUE.
+  [Sheshadri2026Sunflowers] and [Nunley2026] (instantiated by `halfClique_negations`) from
+  linear-exponent `2 ^ (l / c)` zero-NOT hardness with `LocalMonotoneCert ((l + 1) ^ 3) C`
+  certificates to a `⌊log₂ N⌋ - ⌊log₂ ⌊log₂ N⌋⌋ - O(1)` negation lower bound for randomized
+  HALF-CLIQUE.
 
 ## References
 
@@ -182,10 +183,9 @@ private example :
     exact absurd hmono (by decide)
 
 /-- Conditional HALF-CLIQUE negation-transfer step after [Sheshadri2026Sunflowers] and
-[Nunley2026], falling short of an unconditional HALF-CLIQUE negation lower bound because the seed
-family `g` is taken as a hypothesis rather than constructed in the library. A native seed family is
-tracked in [issue #19505](https://github.com/cslib-community/cslib-frontier/issues/19505) (an
-external Walsh-span instantiation is checked in `comparisons/HalfClique`).
+[Nunley2026]: the seed family `g` is a hypothesis. `halfClique_negations` instantiates it with
+perfect matching on hosts of degree at most three (an external Walsh-span instantiation is checked
+in `comparisons/HalfClique`).
 
 The proof combines the charging and freezing argument of [Sheshadri2026Sunflowers]
 (arXiv:2608.07611v2, Section 10, Theorem 17, p. 30) and packing comparator of

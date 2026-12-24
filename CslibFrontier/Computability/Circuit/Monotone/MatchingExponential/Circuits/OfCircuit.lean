@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Circuits.Basic
 public import CslibFrontier.Computability.Circuit.Monotone.Basic
-public import CslibFrontier.Computability.Circuit.WireNumber
+import CslibFrontier.Computability.Circuit.WireNumber
 
 /-!
 # Library circuits as gate graphs

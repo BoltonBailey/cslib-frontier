@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.G
 public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Lifting.Approximation
 import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Removal.AllowedValues
 import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Removal.Decoys
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Both sides can be approximated by DNFs
@@ -24,7 +25,7 @@ leak.
 * [Anthropic, *crypto-notes*, note 000153][AnthropicCryptoNotes2026MonotoneMatching]
 -/
 
-@[expose] public noncomputable section
+public noncomputable section
 
 namespace Cslib.CryptoNotes
 
@@ -43,22 +44,23 @@ why the pigeons need much
 longer tables than the holes. -/
 
 /-- The number of positions at a neighbor that are still open when we average over a node. -/
-@[reducible] def openPositions : P ⊕ P → ℕ
+@[reducible] private def openPositions : P ⊕ P → ℕ
   | .inl _ => G.JH
   | .inr _ => 1
 
-instance (u) : Nonempty (Fin (G.openPositions u)) := ⟨0, by cases u; exacts [G.JH_pos, Nat.one_pos]⟩
+private instance (u) : Nonempty (Fin (G.openPositions u)) :=
+  ⟨0, by cases u; exacts [G.JH_pos, Nat.one_pos]⟩
 
 /-- The paper's `I_u`: the values that the table at `u` has to hide. -/
-abbrev Index (u : P ⊕ P) := A × (A → Fin (G.openPositions u))
+private abbrev Index (u : P ⊕ P) := A × (A → Fin (G.openPositions u))
 
 /-- The value that stands for the color `a`. -/
-def index (ρ : G.Rho) : ∀ u, A → G.Index u
+private def index (ρ : G.Rho) : ∀ u, A → G.Index u
   | .inl p, a => (a, G.activeAt ρ (.inl p))
   | .inr _, a => (a, fun _ => 0)
 
 /-- The paper's `γ_i`. At a pigeon it does not depend on `ρ`. -/
-def indexPerm (ρ : G.Rho) : ∀ u, G.Index u → Perm (G.Q u)
+private def indexPerm (ρ : G.Rho) : ∀ u, G.Index u → Perm (G.Q u)
   | .inl _, i => shift i.2 i.1
   | .inr h, i => shift (G.activeAt ρ (.inr h)) i.1
 
@@ -84,8 +86,8 @@ variable [Fintype A] [DecidableEq A] [Fintype P] {r k : ℕ}
 /-- The masks make the true entries uniform. -/
 private theorem law_trueEntry (a : P ⊕ P → A) : ((PMF.uniformOfFintype G.Rho).map fun ρ u =>
     G.trueEntry ρ u (a u)) = PMF.uniformOfFintype G.Rho := by
-  refine PMF.uniformOfFintype_map_equiv (Equiv.ofBijective _
-    (Finite.injective_iff_bijective.1 fun ρ ρ' h => ?_))
+  relabel_uniform fun ρ u => G.trueEntry ρ u (a u)
+  intro ρ ρ' h
   have positions (u) : (ρ u).1 = (ρ' u).1 := (Prod.mk.inj (congrFun h u)).1
   have active (u) : G.activeAt ρ u = G.activeAt ρ' u := funext fun i =>
       by cases u <;> exact positions _
@@ -122,7 +124,7 @@ theorem approximable_encodePos (hk : Fintype.card (P ⊕ P) ≤ r * (k + 1))
         τ (update ρ u r) u) (PMF.uniformOfFintype _) 1 (4 / Fintype.card (Fin (G.J u))) := by
       simp only [τ, G.indexPerm_update le_rfl, update_self]
       exact hides_tableWith zero_le_one fun i =>
-          .of_eq (PMF.uniformOfFintype_map_equiv (prodCongr (.refl _) (.mulLeft _)))
+          .of_eq (by relabel_uniform prodCongr (.refl _) (.mulLeft (G.indexPerm ρ u i)))
     have long (u) : 4 * Fintype.card (G.Index u) ^ 3 * tolerance (Fintype.card A) 1 4 r ^ 2
         ≤ Fintype.card (Fin (G.J u)) := by
       rw [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin]
@@ -141,7 +143,8 @@ density `K`, and with it the
 threshold, depends on `J_P`, and `L` is chosen last. -/
 
 /-- The bound `K` on the density at one node. -/
-def _root_.Cslib.CryptoNotes.MonotoneMatching.densityBound (d JP : ℕ) : ℕ := (4 * (d * JP) ^ 2) ^ JP
+@[expose] def _root_.Cslib.CryptoNotes.MonotoneMatching.densityBound (d JP : ℕ) : ℕ :=
+  (4 * (d * JP) ^ 2) ^ JP
 
 omit [DecidableEq P] [DecidableEq A] in
 /-- **Lemma 4.7.** For every `ρ`, sets of negative inputs can be approximated by DNFs, once `L` is

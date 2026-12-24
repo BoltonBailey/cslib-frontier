@@ -31,7 +31,7 @@ open _root_.Finset Cslib.Probability
 
 variable {X Y : Type}
 
-/-- **Step 1 of Lemma 3.4**, by Hall's theorem for real supplies
+/-- **Step 1 of Lemma 3.4**, by Hall's theorem for fractional supplies
 (`Cslib.Algorithms.Lean.MaxFlow.exists_transport_of_defect`). If every vertex cover of the edges `F`
 has weight at least `γ`, then some law on `F` has marginals of density at most `1 / γ`. -/
 theorem exists_law_on_edges [Finite X] [Finite Y] (μ : PMF Y) (ν : PMF X) (F : Y → X → Prop)

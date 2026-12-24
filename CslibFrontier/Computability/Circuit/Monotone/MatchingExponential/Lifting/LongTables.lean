@@ -19,6 +19,7 @@ import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product.EfronStein
 import CslibFrontier.Probability.Product.Resample
+import CslibFrontier.Tactic.ENNRealToReal
 public import Mathlib.Basic.Finite.Prod
 
 /-!
@@ -206,14 +207,11 @@ private theorem one_le_mass_allowedLaw (a : Allowed W) :
     gcongr
     rw [← hp]
     exact PMF.le_map_apply _ _ _
-  have := ENNReal.toReal_mono ((allowedLaw W).apply_ne_top a) lower
-  rw [ENNReal.toReal_mul, PMF.uniformOfFintype_apply, PMF.uniformOfFintype_apply,
-    ENNReal.toReal_inv, ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.toReal_natCast,
-    Fintype.card_fin] at this
+  rw [PMF.uniformOfFintype_apply, PMF.uniformOfFintype_apply, Fintype.card_fin] at lower
+  ennreal_to_real at lower
   have card : (0 : ℝ) < Fintype.card W := Nat.cast_pos.2 Fintype.card_pos
-  calc (1 : ℝ) = 4 * Fintype.card W * ((Fintype.card W : ℝ)⁻¹ * ((4 : ℕ) : ℝ)⁻¹) := by
-        field_simp; norm_num
-    _ ≤ _ := mul_le_mul_of_nonneg_left this (by positivity)
+  calc (1 : ℝ) = 4 * Fintype.card W * ((Fintype.card W : ℝ)⁻¹ * 4⁻¹) := by field_simp
+    _ ≤ _ := mul_le_mul_of_nonneg_left lower (by positivity)
 
 /-- Fixing the allowed values at the external blocks costs a factor that does not depend on `L`. -/
 private theorem density_showing (ι : J ↪ L) (j : J) (a : Allowed W) :

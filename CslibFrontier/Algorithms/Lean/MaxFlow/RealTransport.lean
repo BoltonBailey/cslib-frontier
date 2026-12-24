@@ -9,19 +9,20 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-public import Mathlib.Basic.Real.Basic
+public import Mathlib.Algebra.Order.Field.Basic
 import CslibFrontier.Algorithms.Lean.MaxFlow.CapacitatedBipartite
 import CslibFrontier.Algorithms.Lean.MaxFlow.RealFlow
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 
 /-!
-# Transport with a defect, from real max-flow min-cut
+# Transport with a defect, from max-flow min-cut
 
 Suppliers `i : L` hold amounts `a i ≥ 0`, receivers `j : R` accept at most `b j ≥ 0`, and supplier
-`i` may send only to the receivers in `N i`. If every set `S` of suppliers has neighbors that
-together accept at least its supply less `d`, then all but `d` of the supply can be sent. This is
-Hall's theorem for real supplies and capacities, with a defect. It follows from the max-flow min-cut
+`i` may send only to the receivers in `N i`; the amounts lie in a linearly ordered field `K`, such
+as `ℝ`. If every set `S` of suppliers has neighbors that together accept at least its supply less
+`d`, then all but `d` of the supply can be sent. This is Hall's theorem for fractional supplies and
+capacities, with a defect. It follows from the max-flow min-cut
 theorem over ordered fields (`Cslib.Algorithms.Lean.MaxFlow.isMaxRealFlow_minRealCutBetween`) on the
 bipartite network with a source and a sink (`Cslib.Algorithms.Lean.MaxFlow.BipartiteVertex`): the
 source feeds supplier `i` up to `a i`, receiver `j` feeds the sink up to `b j`, and the arcs of `N`
@@ -29,8 +30,8 @@ have capacity the whole supply, so a cut that cuts one of them is already heavy 
 
 ## Main results
 
-* `Cslib.Algorithms.Lean.MaxFlow.exists_transport_of_defect`: Hall's theorem for real supplies,
-  with a defect.
+* `Cslib.Algorithms.Lean.MaxFlow.exists_transport_of_defect`: Hall's theorem for fractional
+  supplies, with a defect.
 
 ## References
 
@@ -46,19 +47,20 @@ namespace Cslib.Algorithms.Lean.MaxFlow
 
 open Finset Cslib.WeightedCut
 
-variable {L R : Type*} [Fintype L] [Fintype R] [DecidableEq R] (N : L → Finset R)
+variable {L R : Type*} [Fintype L] [Fintype R] [DecidableEq R] (N : L → Finset R) {K : Type*}
+  [Field K]
 
 /-- The network of the transport problem. The source feeds supplier `i` up to `a i`, supplier `i`
 sends to each receiver in `N i` up to the whole supply, and receiver `j` feeds the sink up to
 `b j`. -/
-private def network (a : L → ℝ) (b : R → ℝ) (u v : BipartiteVertex L R) : ℝ :=
+private def network (a : L → K) (b : R → K) (u v : BipartiteVertex L R) : K :=
   match u, v with
   | .source, .left i => a i
   | .left i, .right j => if j ∈ N i then ∑ i, a i else 0
   | .right j, .sink => b j
   | _, _ => 0
 
-variable {a : L → ℝ} {b : R → ℝ} {d : ℝ}
+variable [LinearOrder K] [IsStrictOrderedRing K] {a : L → K} {b : R → K} {d : K}
 
 omit [Fintype R] in
 private theorem network_nonneg (ha : ∀ i, 0 ≤ a i) (hb : ∀ j, 0 ≤ b j)
@@ -74,7 +76,7 @@ private theorem le_cutWeight_network [DecidableEq (BipartiteVertex L R)] (ha : �
     (hb : ∀ j, 0 ≤ b j)
     (h : ∀ S : Finset L, ∑ i ∈ S, a i ≤ ∑ j ∈ S.biUnion N, b j + d)
     {X : Finset (BipartiteVertex L R)} (hs : .source ∈ X) (ht : .sink ∉ X) :
-    ((∑ i, a i - d : ℝ) : WithTop ℝ) ≤ cutWeight (network N a b) X := by
+    ((∑ i, a i - d : K) : WithTop K) ≤ cutWeight (network N a b) X := by
   classical
   have hd : 0 ≤ d := by simpa using h ∅
   rw [WithTop.coe_le_coe, cutWeight, ← sum_product']
@@ -109,12 +111,12 @@ private theorem le_cutWeight_network [DecidableEq (BipartiteVertex L R)] (ha : �
       · simp [hs, hi]
       · simp [ht, hj]
 
-/-- **Hall's theorem for real supplies, with a defect.** If every set `S` of suppliers has
+/-- **Hall's theorem for fractional supplies, with a defect.** If every set `S` of suppliers has
 neighbors of total capacity at least its supply less `d`, then all but `d` of the supplies `a`
 can be sent along the edges `N`, within the capacities `b`. -/
 theorem exists_transport_of_defect (ha : ∀ i, 0 ≤ a i) (hb : ∀ j, 0 ≤ b j)
     (h : ∀ S : Finset L, ∑ i ∈ S, a i ≤ ∑ j ∈ S.biUnion N, b j + d) :
-    ∃ f : L → R → ℝ, (∀ i j, 0 ≤ f i j) ∧ (∀ i j, j ∉ N i → f i j = 0) ∧
+    ∃ f : L → R → K, (∀ i j, 0 ≤ f i j) ∧ (∀ i j, j ∉ N i → f i j = 0) ∧
       (∀ i, ∑ j, f i j ≤ a i) ∧ (∀ j, ∑ i, f i j ≤ b j) ∧ ∑ i, a i - d ≤ ∑ i, ∑ j, f i j := by
   classical
   have hW := network_nonneg N ha hb

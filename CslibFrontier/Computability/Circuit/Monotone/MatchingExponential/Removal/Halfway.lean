@@ -11,13 +11,15 @@ public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.R
 public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Removal.Property
 public import CslibFrontier.Probability.PMF.ExactCoupling
 import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Removal.Covers
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.Divergence.Finite
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.ExpectCalculus
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The removal lemma
@@ -110,17 +112,13 @@ private theorem conditionalSnd_eq_joint_of_factor [Finite A] [Finite B] [Finite 
       fun _ => PMF.conditionalSnd (J.map fun w => (w.1, w.2.2)) a := by
   have := Fintype.ofFinite B
   have := Fintype.ofFinite W
-  have fst₁ : (J.map fun w => (w.1, w.2.1)).map Prod.fst = J.map Prod.fst := by
-    rw [PMF.map_comp]; rfl
-  have fst₂ : (J.map fun w => (w.1, w.2.2)).map Prod.fst = J.map Prod.fst := by
-    rw [PMF.map_comp]; rfl
-  have hm : ((J.map Prod.fst) a).toReal ≠ 0 :=
-    (ENNReal.toReal_pos ((PMF.mem_support_iff _ _).1 ha) (PMF.apply_ne_top _ _)).ne'
+  have fst {V : Type} (g : B × W → V) :
+      (J.map fun w => (w.1, g w.2)).map Prod.fst = J.map Prod.fst := by rw [PMF.map_comp]; rfl
+  have hm := (PMF.toReal_apply_pos _ ha).ne'
   ext ⟨b, c⟩
-  refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).1 ?_
-  rw [joint_apply, PMF.conditionalSnd_apply _ _ ha, PMF.conditionalSnd_apply _ _ (fst₁ ▸ ha),
-    PMF.conditionalSnd_apply _ _ (fst₂ ▸ ha), fst₁, fst₂]
-  simp only [ENNReal.toReal_mul, ENNReal.toReal_div]
+  rw [joint_apply, PMF.conditionalSnd_apply _ _ ha, PMF.conditionalSnd_apply _ _
+    (fst Prod.fst ▸ ha), PMF.conditionalSnd_apply _ _ (fst Prod.snd ▸ ha), fst, fst]
+  ennreal_to_real
   rw [toReal_map_fst_fst, toReal_map_fst_snd]
   rw [PMF.map_fst_apply, tsum_fintype, ENNReal.toReal_sum fun _ _ => PMF.apply_ne_top _ _,
     Fintype.sum_prod_type] at hm ⊢
@@ -208,17 +206,14 @@ private theorem IsHalfway.conditionalSnd_eq [Finite X] [Finite Y] [Finite Z]
   set J := R.map fun ω => (ω.2, (ω.1.1, ω.1.2))
   have injective : Function.Injective fun ω : (Y × X) × Z => (ω.2, (ω.1.1, ω.1.2)) :=
     fun _ _ e => by simp only [Prod.mk.injEq] at e; ext <;> simp [e]
-  have hJ (y x) : J (c, (y, x)) = R ((y, x), c) :=
-    PMF.map_apply_of_injective R injective ((y, x), c)
   have first : J.map Prod.fst = R.map Prod.snd := by rw [PMF.map_comp]; rfl
-  have project₁ : J.map (fun w => (w.1, w.2.1)) = R.map fun ω => (ω.2, ω.1.1) := by
-    rw [PMF.map_comp]; rfl
-  have project₂ : J.map (fun w => (w.1, w.2.2)) = R.map fun ω => (ω.2, ω.1.2) := by
-    rw [PMF.map_comp]; rfl
+  have project {V : Type} (g : Y × X → V) :
+      J.map (fun w => (w.1, g w.2)) = R.map fun ω => (ω.2, g ω.1) := by rw [PMF.map_comp]; rfl
   obtain ⟨a, b, factors⟩ := h.indep c
-  rw [← project₁, ← project₂]
+  rw [← project Prod.fst, ← project Prod.snd]
   refine conditionalSnd_eq_joint_of_factor J (first ▸ hc) a b fun y x => ?_
-  rw [hJ, joint_apply, joint_apply, ENNReal.toReal_mul, ENNReal.toReal_mul, factors]
+  rw [PMF.map_apply_of_injective R injective ((y, x), c), joint_apply, joint_apply,
+    ENNReal.toReal_mul, ENNReal.toReal_mul, factors]
 
 /-- The relative entropy of `z` together with one end of the edge. -/
 private theorem klDiv_with_end_le [Finite X] [Finite Y] [Finite Z]
@@ -235,7 +230,7 @@ private theorem klDiv_with_end_le [Finite X] [Finite Y] [Finite Z]
       h y _ (subSecond y hy)⟩ fun z => (z, y)
   have shape (ν : PMF Y) (D : Y → PMF X) : ((joint ν D).bind fun e =>
       (T e.1 e.2).map fun z => (z, e.1)) = ν.bind fun y => ((D y).bind (T y)).map fun z => (z, y) :=
-    by simp only [joint, PMF.bind_bind, PMF.bind_map, Function.comp_def, PMF.map_bind]
+    by simp only [joint, pmf_norm]
   rw [shape, shape]
   refine bound.2.trans ?_
   rw [joint_map_fst, klDiv_joint sub, PMF.expect_add, PMF.expect_const, PMF.expect_const_mul]
@@ -268,12 +263,10 @@ theorem IsHalfway.resample [Finite X] [Finite Y] [Finite Z] (h : IsHalfway μ C 
     at withX
   -- The two ends of the output, as laws of their own.
   have endY (R : PMF (Y × X)) : ((joint R fun e => T e.1 e.2).map fun ω => (ω.2, ω.1.1)) =
-      R.bind fun e => (T e.1 e.2).map fun z => (z, e.1) := by
-    simp only [joint, PMF.map_bind, PMF.map_comp, Function.comp_def]
+      R.bind fun e => (T e.1 e.2).map fun z => (z, e.1) := by simp only [joint, pmf_norm]
   have endX (R : PMF (Y × X)) : ((joint R fun e => T e.1 e.2).map fun ω => (ω.2, ω.1.2)) =
       (R.map Prod.swap).bind fun e => (T e.2 e.1).map fun z => (z, e.1) := by
-    simp only [joint, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_map,
-      Prod.fst_swap, Prod.snd_swap]
+    simp only [joint, pmf_norm, Prod.fst_swap, Prod.snd_swap]
   rw [endY, endY, endX, endX]
   exact (add_le_add withY withX).trans_eq (by ring)
 
@@ -286,7 +279,7 @@ private theorem neg_log_pr_le_klDiv {Ω : Type} [Finite Ω] {Q R : PMF Ω}
   classical
   have := Fintype.ofFinite Ω
   have bound := PMF.expect_log_le_toReal_efDiv_klFun_add_log sub
-    (u := fun ω => if ω ∈ E then 1 else 0) (fun ω => by split <;> norm_num)
+    (u := fun ω => if ω ∈ E then 1 else 0) (fun ω _ => by split <;> norm_num)
     fun ω hω => by simp [certain ω hω]
   have zero : (PMF.expect Q fun ω => log (if ω ∈ E then (1 : ℝ) else 0)) = 0 :=
     (PMF.sum_toReal_mul_congr_support Q (g := fun _ => 0) fun ω hω => by
@@ -323,10 +316,10 @@ private theorem IsHalfway.neg_log_pr_le [Finite X] [Finite Y] [Finite Z] (h : Is
   · -- A law with the same marginals also lives on `A × B`.
     rintro _ ⟨Q', ⟨coupling, sub'⟩, rfl⟩
     refine neg_log_pr_le_klDiv sub' fun e he => ?_
-    obtain ⟨e₁, mem₁, same₁⟩ := (PMF.mem_support_map_iff _ _ _).1
-      (coupling.1 ▸ (PMF.mem_support_map_iff _ _ _).2 ⟨e, he, rfl⟩)
-    obtain ⟨e₂, mem₂, same₂⟩ := (PMF.mem_support_map_iff _ _ _).1
-      (coupling.2 ▸ (PMF.mem_support_map_iff _ _ _).2 ⟨e, he, rfl⟩)
+    have first := coupling.1 ▸ (PMF.mem_support_map_iff _ _ _).2 ⟨e, he, rfl⟩
+    have second := coupling.2 ▸ (PMF.mem_support_map_iff _ _ _).2 ⟨e, he, rfl⟩
+    supp_cases first with ⟨e₁, mem₁, same₁⟩
+    supp_cases second with ⟨e₂, mem₂, same₂⟩
     exact ⟨same₂ ▸ (inside e₂ mem₂).1, same₁ ▸ (inside e₁ mem₁).2⟩
   · rintro _ ⟨Q', ⟨coupling, sub'⟩, rfl⟩
     obtain ⟨Q'', coupling'', close⟩ := h.resample hα hβ coupling sub'

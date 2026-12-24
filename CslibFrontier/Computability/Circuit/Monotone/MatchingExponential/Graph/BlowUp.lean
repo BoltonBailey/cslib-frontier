@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Graph.Conditions
-public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Lifting.Labeling
 public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Graph.Hardness
 import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Graph.Strategy
+import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Lifting.Labeling
 
 /-!
 # A blown-up expander is hard

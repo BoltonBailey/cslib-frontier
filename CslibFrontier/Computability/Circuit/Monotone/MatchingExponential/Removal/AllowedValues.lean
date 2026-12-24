@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Lifting.Tables
-public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Removal.Halfway
-public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Removal.OneBit
+public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Removal.Property
+import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Removal.Halfway
+import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Removal.OneBit
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ExpectCalculus
 import CslibFrontier.Probability.PMF.Variance

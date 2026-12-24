@@ -20,16 +20,18 @@ Facts about `Cslib.Probability.PMF.expect` that its unfolding `∑ a, (p a).toRe
 already have in `Cslib.Probability.PMF.sum_bind_mul`, `Cslib.Probability.PMF.sum_map_mul`,
 `Cslib.Probability.PMF.sum_toReal_mul_mono_support` and their neighbours: point masses, the
 exchange of two independent expectations, averaging, Jensen's inequality for concave functions and
-the comparison of expectations under a bounded density.
+the comparison of expectations under a bounded density. A point of the support has positive mass
+(`Cslib.Probability.PMF.toReal_apply_pos`), a fact that downstream comparisons of divergences use.
 
 ## Main results
 
 * `Cslib.Probability.PMF.expect_pure`: the expectation under a point mass.
 * `Cslib.Probability.PMF.expect_comm`: two independent expectations may be exchanged.
 * `Cslib.Probability.PMF.exists_mem_support_le_expect`: some possible outcome is at most the mean.
+* `Cslib.Probability.PMF.toReal_apply_pos`: a point of the support has positive probability.
 * `Cslib.Probability.PMF.expect_comp_le_of_concaveOn`: Jensen's inequality.
-* `Cslib.Probability.PMF.expect_le_mul_expect`: a density bounded by `c` multiplies nonnegative
-  expectations by at most `c`.
+* `Cslib.Probability.PMF.expect_le_mul_expect`: a density bounded by `c` multiplies the expectations
+  of functions nonnegative on the support by at most `c`.
 * `Cslib.Probability.PMF.expect_uniformOfFintype_bool`: the mean under a fair bit is the average
   of the two values.
 * `Cslib.Probability.PMF.ext_of_expect_eq`: a distribution on a finite type is determined by its
@@ -75,19 +77,31 @@ theorem exists_mem_support_le_expect (p : PMF α) (f : α → ℝ) :
   exact ⟨b, (mem_filter.1 hb).2,
     le_sum_toReal_mul_of_support p fun c hc => least c (mem_filter.2 ⟨mem_univ c, hc⟩)⟩
 
-/-- One term of the expectation of a nonnegative function is at most the expectation. -/
-theorem toReal_mul_le_expect (p : PMF α) {f : α → ℝ} (hf : ∀ a, 0 ≤ f a) (a : α) :
-    (p a).toReal * f a ≤ expect p f :=
-  single_le_sum (f := fun b => (p b).toReal * f b)
-    (fun b _ => mul_nonneg ENNReal.toReal_nonneg (hf b)) (mem_univ a)
+/-- A point of the support has positive real-valued probability. -/
+theorem toReal_apply_pos {γ : Type*} (p : PMF γ) {a : γ} (h : a ∈ p.support) : 0 < (p a).toReal :=
+  ENNReal.toReal_pos ((p.mem_support_iff a).1 h) (p.apply_ne_top a)
 
-/-- Under a density bounded by `c`, a nonnegative expectation grows by at most the factor `c`. -/
+/-- One term of the expectation of a function that is nonnegative on the support is at most the
+expectation. -/
+theorem toReal_mul_le_expect (p : PMF α) {f : α → ℝ} (hf : ∀ a ∈ p.support, 0 ≤ f a) (a : α) :
+    (p a).toReal * f a ≤ expect p f := by
+  refine single_le_sum (f := fun b => (p b).toReal * f b) (fun b _ => ?_) (mem_univ a)
+  by_cases hb : b ∈ p.support
+  · exact mul_nonneg ENNReal.toReal_nonneg (hf b hb)
+  · simp [(p.apply_eq_zero_iff b).2 hb]
+
+/-- Under a density bounded by `c`, the expectation of a function that is nonnegative on the support
+of `q` grows by at most the factor `c`. -/
 theorem expect_le_mul_expect {p q : PMF α} {c : ℝ} (h : ∀ a, (p a).toReal ≤ c * (q a).toReal)
-    {f : α → ℝ} (hf : ∀ a, 0 ≤ f a) : expect p f ≤ c * expect q f := by
+    {f : α → ℝ} (hf : ∀ a ∈ q.support, 0 ≤ f a) : expect p f ≤ c * expect q f := by
   rw [expect, expect, mul_sum]
-  exact sum_le_sum fun a _ => by
-    rw [← mul_assoc]
-    exact mul_le_mul_of_nonneg_right (h a) (hf a)
+  refine sum_le_sum fun a _ => ?_
+  rw [← mul_assoc]
+  by_cases ha : a ∈ q.support
+  · exact mul_le_mul_of_nonneg_right (h a) (hf a ha)
+  · have hq : (q a).toReal = 0 := by simp [(q.apply_eq_zero_iff a).2 ha]
+    have hp : (p a).toReal = 0 := le_antisymm (by simpa [hq] using h a) ENNReal.toReal_nonneg
+    simp [hp, hq]
 
 /-- **Jensen's inequality** for a concave function. -/
 theorem expect_comp_le_of_concaveOn {s : Set ℝ} {φ : ℝ → ℝ} (hφ : ConcaveOn ℝ s φ) (p : PMF α)

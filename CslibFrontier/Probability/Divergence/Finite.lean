@@ -15,6 +15,7 @@ import CslibFrontier.Probability.Divergence.Mixture
 import CslibFrontier.Probability.PMF.ExpectCalculus
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.InformationTheory.KullbackLeibler.ChainRule
 
 /-!
@@ -35,6 +36,8 @@ likelihood ratio.
 * `Cslib.Probability.PMF.toReal_efDiv_klFun_bind_pair`: the chain rule.
 * `Cslib.Probability.PMF.expect_log_le_toReal_efDiv_klFun_add_log`: the variational bound, for a
   function that may vanish outside the support of `p`.
+* `Cslib.Probability.PMF.toReal_efDiv_klFun_le_log_expect`: the divergence is at most the logarithm
+  of the mean likelihood ratio (Jensen's inequality).
 * `Cslib.Probability.PMF.toReal_efDiv_klFun_le_log`: a likelihood ratio bounded by `C` gives a
   divergence of at most `log C`.
 
@@ -51,10 +54,6 @@ namespace Cslib.Probability.PMF
 open InformationTheory Finset MeasureTheory ProbabilityTheory
 
 variable {α β : Type*} {p q : PMF α}
-
-private theorem toReal_pos_of_mem_support {r : PMF α} {a : α} (h : a ∈ r.support) :
-    0 < (r a).toReal :=
-  ENNReal.toReal_pos ((r.mem_support_iff a).1 h) (r.apply_ne_top a)
 
 /-- The divergence of distributions with nested supports is the expected log-likelihood ratio. -/
 theorem toReal_efDiv_klFun [Fintype α] (h : p.support ⊆ q.support) :
@@ -119,24 +118,25 @@ theorem toReal_efDiv_klFun_bind_pair [Fintype α] [Finite β] {K L : α → PMF 
         efDiv klFun ⊤ p q + ∑ a, p a * efDiv klFun ⊤ (K a) (L a) := by
     rw [← klDiv_toMeasure_eq_efDiv, joint, joint, klDiv_compProd_eq_add,
       klDiv_compProd_right_eq_lintegral, conditional, klDiv_toMeasure_eq_efDiv]
-  rw [chain, ENNReal.toReal_add (efDiv_klFun_ne_top_iff.2 h)
-    (ENNReal.sum_ne_top.2 fun a _ => term a), ENNReal.toReal_sum fun a _ => term a]
-  simp only [ENNReal.toReal_mul, expect]
+  have := efDiv_klFun_ne_top_iff.2 h
+  rw [chain]
+  ennreal_to_real
+  rfl
 
-/-- **The variational bound** (Donsker–Varadhan, Gibbs): for `u ≥ 0` positive on the support of
-`p`, the mean of `log u` under `p` is at most the divergence plus the logarithm of the mean of `u`
-under `q`. -/
+/-- **The variational bound** (Donsker–Varadhan, Gibbs): for `u` nonnegative on the support of `q`
+and positive on the support of `p`, the mean of `log u` under `p` is at most the divergence plus the
+logarithm of the mean of `u` under `q`. -/
 theorem expect_log_le_toReal_efDiv_klFun_add_log [Fintype α] (h : p.support ⊆ q.support)
     {u : α → ℝ}
-    (nonneg : ∀ a, 0 ≤ u a) (pos : ∀ a ∈ p.support, 0 < u a) :
+    (nonneg : ∀ a ∈ q.support, 0 ≤ u a) (pos : ∀ a ∈ p.support, 0 < u a) :
     (expect p fun a => Real.log (u a)) ≤ (efDiv klFun ⊤ p q).toReal + Real.log (expect q u) := by
   obtain ⟨a₀, ha₀⟩ := p.support_nonempty
-  have Z : 0 < expect q u := (mul_pos (toReal_pos_of_mem_support (h ha₀)) (pos a₀ ha₀)).trans_le
+  have Z : 0 < expect q u := (mul_pos (toReal_apply_pos _ (h ha₀)) (pos a₀ ha₀)).trans_le
     (toReal_mul_le_expect q nonneg a₀)
   have tangent : ∀ a ∈ p.support, Real.log (u a) ≤ Real.log ((p a).toReal / (q a).toReal) +
       Real.log (expect q u) + ((q a).toReal / (p a).toReal * u a / expect q u - 1) := by
     intro a ha
-    have r := div_pos (toReal_pos_of_mem_support (h ha)) (toReal_pos_of_mem_support ha)
+    have r := div_pos (toReal_apply_pos _ (h ha)) (toReal_apply_pos _ ha)
     have flip : Real.log ((q a).toReal / (p a).toReal) = -Real.log ((p a).toReal / (q a).toReal) :=
       by rw [← Real.log_inv, inv_div]
     have := Real.log_le_sub_one_of_pos (div_pos (mul_pos r (pos a ha)) Z)
@@ -148,7 +148,9 @@ theorem expect_log_le_toReal_efDiv_klFun_add_log [Fintype α] (h : p.support ⊆
     sum_le_sum fun a _ => by
       rcases eq_or_lt_of_le (ENNReal.toReal_nonneg (a := p a)) with zero | hp
       · rw [← zero, zero_mul]
-        exact mul_nonneg ENNReal.toReal_nonneg (nonneg a)
+        by_cases ha : a ∈ q.support
+        · exact mul_nonneg ENNReal.toReal_nonneg (nonneg a ha)
+        · simp [(q.apply_eq_zero_iff a).2 ha]
       · rw [← mul_assoc, mul_div_cancel₀ _ hp.ne']
   have sum : expect p _ ≤ expect p _ := sum_toReal_mul_mono_support p tangent
   rw [expect_add, expect_add, expect_sub, expect_const, expect_const, ← toReal_efDiv_klFun h]
@@ -159,12 +161,20 @@ theorem expect_log_le_toReal_efDiv_klFun_add_log [Fintype α] (h : p.support ⊆
     exact reweighted
   linarith
 
+/-- **Jensen's inequality** for the divergence: it is at most the logarithm of the mean likelihood
+ratio. -/
+theorem toReal_efDiv_klFun_le_log_expect [Fintype α] (h : p.support ⊆ q.support) :
+    (efDiv klFun ⊤ p q).toReal ≤ Real.log (expect p fun a => (p a).toReal / (q a).toReal) := by
+  rw [toReal_efDiv_klFun h]
+  exact expect_comp_le_of_concaveOn strictConcaveOn_log_Ioi.concaveOn p fun a ha =>
+    div_pos (toReal_apply_pos _ ha) (toReal_apply_pos _ (h ha))
+
 /-- A likelihood ratio bounded by `C` keeps the support inside that of `q`. -/
 private theorem support_subset_of_toReal_le_mul {C : ℝ} (h : ∀ a, (p a).toReal ≤ C * (q a).toReal) :
     p.support ⊆ q.support := fun a ha => (q.mem_support_iff a).2 fun zero => by
   have := h a
   rw [zero, ENNReal.toReal_zero, mul_zero] at this
-  exact (toReal_pos_of_mem_support ha).not_ge this
+  exact (toReal_apply_pos _ ha).not_ge this
 
 /-- A likelihood ratio bounded by `C` gives a divergence of at most `log C`. -/
 theorem toReal_efDiv_klFun_le_log [Finite α] {C : ℝ} (h : ∀ a, (p a).toReal ≤ C * (q a).toReal) :
@@ -173,7 +183,7 @@ theorem toReal_efDiv_klFun_le_log [Finite α] {C : ℝ} (h : ∀ a, (p a).toReal
   have sub := support_subset_of_toReal_le_mul h
   rw [toReal_efDiv_klFun sub]
   exact sum_toReal_mul_le_of_support p fun a ha => Real.log_le_log
-    (div_pos (toReal_pos_of_mem_support ha) (toReal_pos_of_mem_support (sub ha)))
-    ((div_le_iff₀ (toReal_pos_of_mem_support (sub ha))).2 (h a))
+    (div_pos (toReal_apply_pos _ ha) (toReal_apply_pos _ (sub ha)))
+    ((div_le_iff₀ (toReal_apply_pos _ (sub ha))).2 (h a))
 
 end Cslib.Probability.PMF

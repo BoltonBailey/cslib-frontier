@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Lifting.Tables
-public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Removal.Halfway
+public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Removal.Property
+import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Removal.Halfway
 import CslibFrontier.Probability.Divergence.Finite
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ExpectCalculus
@@ -17,6 +18,7 @@ import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Variance
 import CslibFrontier.Probability.Product.Resample
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Removal for tables with uniform decoys
@@ -56,10 +58,13 @@ private theorem tableWith_eq_pi (y : J × Λ) : tableWith y = PMF.pi fun j =>
 private theorem toReal_tableWith_apply [DecidableEq Λ] (y : J × Λ) (x : J → Λ) :
     (tableWith y x).toReal = (if x y.1 = y.2 then 1 else 0) *
       (1 / Fintype.card Λ : ℝ) ^ (Fintype.card J - 1) := by
-  rw [tableWith_eq_pi, PMF.pi_apply, ENNReal.toReal_prod, ← mul_prod_erase _ _ (mem_univ y.1),
+  rw [tableWith_eq_pi, PMF.pi_apply]
+  ennreal_to_real
+  rw [← mul_prod_erase _ _ (mem_univ y.1),
     prod_congr rfl (g := fun _ => (1 / Fintype.card Λ : ℝ)) fun j hj => by
-      rw [ite_eq_right (ne_of_mem_erase hj), PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-        ENNReal.toReal_natCast, one_div],
+      rw [ite_eq_right (ne_of_mem_erase hj), PMF.uniformOfFintype_apply]
+      ennreal_to_real
+      rw [one_div],
     prod_const, card_erase_of_mem (mem_univ _), card_univ, ite_eq_left rfl, PMF.pure_apply]
   split_ifs <;> simp_all [eq_comm]
 
@@ -93,8 +98,7 @@ private theorem isReverse_tableWith : IsReverse (PMF.uniformOfFintype (J × Λ))
       (PMF.expect (PMF.uniformOfFintype (J × Λ)) fun y => PMF.expect (tableWith y) (φ y)) =
         PMF.expect (PMF.uniformOfFintype (J → Λ)) fun x =>
           PMF.expect (PMF.uniformOfFintype J) fun j => φ (j, x j) x := by
-    rw [← PMF.uniformOfFintype_prod]
-    simp only [PMF.expect, PMF.sum_bind_mul, PMF.sum_map_mul]
+    simp only [← PMF.uniformOfFintype_prod, PMF.expect, PMF.sum_bind_mul, PMF.sum_map_mul]
     simp only [← PMF.expect.eq_1]
     rw [PMF.expect_comm (PMF.uniformOfFintype (J → Λ))]
     refine PMF.sum_toReal_mul_congr_support _ fun j _ => ?_
@@ -112,8 +116,7 @@ private theorem isReverse_tableWith : IsReverse (PMF.uniformOfFintype (J × Λ))
 private theorem expect_card_div_size_le (j : J) :
     (PMF.expect (tableWith (j, true)) fun S =>
       Fintype.card J / ∑ i, if S i then (1 : ℝ) else 0) ≤ 2 := by
-  -- Let each nonempty set share one unit among its elements. By symmetry all positions receive the
-  -- same total.
+  -- Each set shares one unit among its elements; by symmetry, all positions receive the same.
   let share (i : J) (S : J → Bool) : ℝ := (if S i then 1 else 0) / ∑ i, if S i then 1 else 0
   have symmetric (i : J) : ∑ S, share i S = ∑ S, share j S :=
     Fintype.sum_equiv ((Equiv.swap i j).arrowCongr (.refl Bool)) _ _ fun S => by
@@ -126,18 +129,14 @@ private theorem expect_card_div_size_le (j : J) :
     _ ≤ ∑ _ : J → Bool, 1 := sum_le_sum fun S _ => (sum_div ..).symm.trans_le (div_self_le_one _)
     _ = _ := by simp [Nat.sub_add_cancel Fintype.card_pos]
   calc _ = (Fintype.card J * ∑ S, share j S) / 2 ^ (Fintype.card J - 1) := by
-        simp only [PMF.expect, mul_sum, sum_div]
-        refine sum_congr rfl fun S _ => ?_
-        simp only [toReal_tableWith_apply, share, Fintype.card_bool, Nat.cast_ofNat, div_pow,
-          one_pow]
-        ring
+        simp only [PMF.expect, mul_sum, sum_div, toReal_tableWith_apply, share, Fintype.card_bool,
+          Nat.cast_ofNat, div_pow, one_pow]
+        exact sum_congr rfl fun S _ => by ring
     _ ≤ 2 := by rwa [div_le_iff₀ (by positivity), ← pow_succ']
 
 /-- A random set that contains `j` tells at most one bit about `j`. -/
 private theorem klAtMost_randomSet (j : J) : KLAtMost (tableWith (j, true))
     ((PMF.uniformOfFintype J).bind fun i => tableWith (i, true)) (log 2) := by
-  have toReal_pos {P : PMF (J → Bool)} {S} (hS : S ∈ P.support) : 0 < (P S).toReal :=
-    ENNReal.toReal_pos ((PMF.mem_support_iff _ _).1 hS) (PMF.apply_ne_top _ _)
   have sub : (tableWith (j, true)).support ⊆
       ((PMF.uniformOfFintype J).bind fun i => tableWith (i, true)).support := fun S hS =>
     (PMF.mem_support_bind_iff _ _ _).2 ⟨j, PMF.mem_support_uniformOfFintype j, hS⟩
@@ -148,10 +147,9 @@ private theorem klAtMost_randomSet (j : J) : KLAtMost (tableWith (j, true))
     have contains : S j = true := by
       obtain ⟨_, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).1 hS
       exact Function.update_self ..
-    rw [show (((PMF.uniformOfFintype J).bind fun i => tableWith (i, true)) S).toReal =
-        PMF.expect (PMF.uniformOfFintype J) fun i => (tableWith (i, true) S).toReal from
-      PMF.bind_apply_toReal _ _ _]
-    simp only [toReal_tableWith_apply, contains, ↓reduceIte, one_mul, PMF.expect_mul_const]
+    rw [PMF.bind_apply_toReal]
+    simp only [toReal_tableWith_apply, contains, ↓reduceIte, one_mul, ← PMF.expect.eq_1,
+      PMF.expect_mul_const]
     rw [PMF.expect_uniformOfFintype, Fintype.expect_eq_sum_div_card]
     have hc : (0 : ℝ) < (1 / Fintype.card Bool) ^ (Fintype.card J - 1) := by positivity
     have hs : (0 : ℝ) < ∑ i, if S i then 1 else 0 :=
@@ -159,17 +157,11 @@ private theorem klAtMost_randomSet (j : J) : KLAtMost (tableWith (j, true))
         (fun i _ => by split_ifs <;> norm_num) (mem_univ j))
     have hn : (0 : ℝ) < Fintype.card J := Nat.cast_pos.2 Fintype.card_pos
     field_simp
-  have pos (S) (hS : S ∈ (tableWith (j, true)).support) :
-      (tableWith (j, true) S).toReal /
-        (((PMF.uniformOfFintype J).bind fun i => tableWith (i, true)) S).toReal ∈ Set.Ioi 0 :=
-    div_pos (toReal_pos hS) (toReal_pos (sub hS))
   obtain ⟨S, hS, below⟩ := PMF.exists_mem_support_le_expect (tableWith (j, true)) fun S =>
     (tableWith (j, true) S).toReal /
       (((PMF.uniformOfFintype J).bind fun i => tableWith (i, true)) S).toReal
-  refine ⟨sub, ?_⟩
-  rw [PMF.toReal_efDiv_klFun sub]
-  refine (PMF.expect_comp_le_of_concaveOn strictConcaveOn_log_Ioi.concaveOn _ pos).trans
-    (log_le_log ((pos S hS).trans_le below) ?_)
+  refine ⟨sub, (PMF.toReal_efDiv_klFun_le_log_expect sub).trans (log_le_log ((div_pos
+    (PMF.toReal_apply_pos _ hS) (PMF.toReal_apply_pos _ (sub hS))).trans_le below) ?_)⟩
   exact (PMF.sum_toReal_mul_congr_support _ ratio).trans_le (expect_card_div_size_le j)
 
 private theorem isHalfway_revealHalf :
@@ -209,8 +201,7 @@ private theorem isHalfway_revealHalf :
         (fun a => (if j = y.1 then PMF.pure true else PMF.uniformOfFintype Bool).map
           fun keep => if keep then some a else none) (1 / 2) 0 := by
       split_ifs
-      · exact contracts_pure _ _ _
-      · exact contracts_erase _ some none
+      exacts [contracts_pure _ _ _, contracts_erase _ some none]
     have all := Contracts.pi entry
     simp only [mul_zero, PMF.pi_map, ← tableWith_eq_pi y, ← tableWith_eq_pi (y.1, true)] at all
     exact all

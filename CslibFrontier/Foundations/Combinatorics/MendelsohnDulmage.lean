@@ -10,13 +10,8 @@ module
 public import CslibFrontier.Init -- shake: keep
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Finset.Union
-import Mathlib.Algebra.Order.AbsoluteValue.Basic
 import Mathlib.Combinatorics.Hall.Basic
 import Mathlib.Order.FixedPoints
-import Mathlib.Tactic.Measurability.Init
-import Mathlib.Tactic.Positivity.Finset
-import Mathlib.Tactic.NormNum.Inv
-import Mathlib.Tactic.NormNum.Pow
 
 /-! # Hall's theorem on a subset and merging two matchings
 
@@ -52,7 +47,7 @@ namespace Cslib.Bipartite
 
 open _root_.Finset
 
-variable {L R E : Type*}
+variable {L R : Type*}
 
 /-- Hall's theorem, for a matching that covers a given set `A`. -/
 theorem exists_injOn [DecidableEq R] [Nonempty R] (N : L → Finset R) (A : Finset L) (h : ∀ S ⊆ A,

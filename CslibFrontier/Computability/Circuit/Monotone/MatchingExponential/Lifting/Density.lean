@@ -41,7 +41,7 @@ theorem mono {K' : ℝ} (h : DensityAtMost K μ ν) (hK : K ≤ K') : DensityAtM
 
 theorem expect_le [Fintype X] (h : DensityAtMost K μ ν) {f : X → ℝ} (hf : ∀ x, 0 ≤ f x) :
     PMF.expect μ f ≤ K * PMF.expect ν f :=
-  PMF.expect_le_mul_expect h hf
+  PMF.expect_le_mul_expect h fun x _ => hf x
 
 theorem toOuterMeasure_toReal_le [Finite X] (h : DensityAtMost K μ ν) (s : Set X) :
     (μ.toOuterMeasure s).toReal ≤ K * (ν.toOuterMeasure s).toReal := by

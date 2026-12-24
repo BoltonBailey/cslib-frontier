@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Graph.Pigeons
 public import CslibFrontier.Foundations.Combinatorics.Expander.GabberGalil
-public import CslibFrontier.Foundations.Combinatorics.Expander.Power
 import CslibFrontier.Foundations.Combinatorics.Expander.CutRank
+import CslibFrontier.Foundations.Combinatorics.Expander.Power
 
 /-!
 # The expander

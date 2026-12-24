@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Removal.Contraction
-public import CslibFrontier.Probability.BinaryKL
 public import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogRatio
+import CslibFrontier.Probability.BinaryKL
 import CslibFrontier.Probability.Divergence.Finite
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Expect
