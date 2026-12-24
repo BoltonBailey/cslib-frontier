@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.GMW.ProbDDH
 public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.Protocol
 
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -69,14 +68,15 @@ reusing `CslibFrontier.Crypto.Protocols.MPC.GMW.FixedDDH` and
   properties of the FIPR OPRF schedules.
 * `Cslib.Crypto.Protocols.OPRF.FIPR.semiHonestAdvantage_fiprOPRFDDHOT_eq_zero_of_ne_receiver`,
   `Cslib.Crypto.Protocols.OPRF.FIPR.semiHonestAdvantage_fiprOPRFDDHOT_eq_mul_ddhAdvantage`: exact
-  zero non-receiver privacy (with no generator-surjectivity assumption) and exact
-  `(L * B) * ddhAdvantage` hybrid equality in the fixed-group plain model.
+  zero non-receiver-coalition (`I ≠ {1}`) advantage (with no generator-surjectivity assumption) and
+  exact `(L * B) * ddhAdvantage` hybrid equality in the fixed-group plain model.
 * `Cslib.Crypto.Protocols.OPRF.FIPR.advantage_fiprOPRFDDHOTProb_le`,
   `Cslib.Crypto.Protocols.OPRF.FIPR.advantage_fiprOPRFDDHOTProb_eq_zero_of_ne`,
   `Cslib.Crypto.Protocols.OPRF.FIPR.advantage_fiprOPRFDDHOTProb_sender_le`,
   `Cslib.Crypto.Protocols.OPRF.FIPR.negligible_advantage_fiprOPRFDDHOTProb_of_ne_receiver`:
-  setup-averaged concrete four-coalition reduction bounds and unconditional statistical
-  negligibility for `I ≠ {1}`.
+  setup-averaged concrete four-coalition reduction bounds, corrupt-sender (`I = {0}`, receiver
+  privacy) statistical bound, and unconditional statistical negligibility for non-receiver
+  coalitions `I ≠ {1}`.
 
 ## References
 
@@ -127,7 +127,7 @@ variable {G : Type} [AddCommGroup G] [DecidableEq G] (g : G) (q L B : ℕ)
 
 /-- Fixed-group plain-model composition of `fiprOPRFGroupOTProtocol g q L B` with
 Naor–Pinkas `ddhOTProtocol g q`. -/
-noncomputable def fiprOPRFDDHOTProtocol :=
+@[expose] noncomputable def fiprOPRFDDHOTProtocol :=
   (fiprOPRFGroupOTProtocol g q L B).compose (fun _ => ddhOTProtocol g q)
 
 /-- Composed all-coalition simulator for `fiprOPRFDDHOTProtocol`. -/
@@ -177,7 +177,7 @@ variable (F : PrimeOrderGroupFamily)
 
 /-- Plain-model composition of exact-uniform-blinding `fiprOPRFGroupOTProtocol` with the fair-coin
 `PrimeOrderGroupFamily` DDH-OT `F.ddhOTProbProtocol`. -/
-noncomputable def fiprOPRFDDHOTProbProtocol (nSec : ℕ) (d : F.Desc) (L B : ℕ) :=
+@[expose] noncomputable def fiprOPRFDDHOTProbProtocol (nSec : ℕ) (d : F.Desc) (L B : ℕ) :=
   (fiprOPRFGroupOTProtocol (F.generator d) (F.order d) L B).compose
     (fun _ => F.ddhOTProbProtocol nSec d)
 
@@ -235,7 +235,8 @@ theorem advantage_fiprOPRFDDHOTProb_eq_zero_of_ne (setup : ℕ → PMF F.Desc) (
   rw [ite_eq_right h1, ite_eq_right h0] at hle
   exact le_antisymm hle zero_le
 
-/-- Unconditional statistical sender privacy of `fiprOPRFDDHOTProbProtocol`. -/
+/-- Unconditional statistical security against a corrupt sender (`I = {0}`, i.e., receiver
+privacy) of `fiprOPRFDDHOTProbProtocol`. -/
 theorem advantage_fiprOPRFDDHOTProb_sender_le (setup : ℕ → PMF F.Desc) (nSec L B : ℕ)
     (hB : ∀ d ∈ (setup nSec).support, F.order d ≤ 2 ^ B)
     (x : (d : F.Desc) → (i : Fin 2) →
