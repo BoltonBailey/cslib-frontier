@@ -19,15 +19,20 @@ Formalizes deterministic 1-round partial decryption and combination for Ring-LWE
 ciphertexts over `Negacyclic (ZMod q) d`, supporting both:
 
 1. **Additive `n`-of-`n` secret sharing** (`partialScaled`, `bfvPartial`, `bgvPartial`, `combine`,
-   `bfvDecrypt`, `bgvDecrypt`, `bfv_decrypt_correct_of_sum`, `bfv_decrypt_correct`,
-   `bgv_decrypt_correct_of_sum`, `bgv_decrypt_correct`): exact recovery whenever
-   `2 * (t * (B_e + |S| * B_sm) + (q % t) * (t - 1)) < q` (BFV, unscaled error `‖e‖_∞ ≤ B_e`)
-   or `2 * (B_v + |S| * t * B_sm) < q` (BGV, full lifted phase `‖v‖_∞ ≤ B_v`, distinct from the
-   unscaled error bound `B_e` used in simulation).
+   `bfvDecrypt`, `bgvDecrypt`, `abs_sum_poly_le`, `bfv_decrypt_correct_of_sum`,
+   `bfv_decrypt_correct`, `bgv_decrypt_correct_of_sum`, `bgv_decrypt_correct`): exact recovery
+   whenever `2 * (t * (B_e + |S| * B_sm) + (q % t) * (t - 1)) < q` (BFV, unscaled error
+   `‖e‖_∞ ≤ B_e`) or `2 * (B_v + |S| * t * B_sm) < q` (BGV, full lifted phase `‖v‖_∞ ≤ B_v`,
+   distinct from the unscaled error bound `B_e` used in simulation).
 2. **General monotone access structures via CNF / replicated secret sharing**
    (`replicatedOwner`, `replicatedEffectiveShare`, `sum_replicatedEffectiveShare`,
    `bfv_replicated_decrypt_correct`, `bgv_replicated_decrypt_correct`): local conversion of
    `replicatedAccessScheme` shares into effective additive shares for any authorized coalition `S`.
+
+## Main results
+
+* `Cslib.Crypto.RLWE.ThresholdFHE.abs_sum_poly_le`: coefficientwise `ℓ_∞` bound on a finite sum
+  of bounded integer polynomials.
 
 ## References
 
@@ -103,7 +108,8 @@ private theorem phase_zero_combine_scaled {d q : ℕ} {ι : Type*} (S : Finset �
       ct.phase s - castPoly (scale • ∑ i ∈ S, e_sm i) := by
   rw [Ciphertext.phase, mul_zero, sub_zero, combine_scaled_eq S scale s s_share hs ct e_sm]
 
-private theorem abs_sum_poly_le {d B : ℕ} {ι : Type*} (S : Finset ι)
+/-- Coefficientwise `ℓ_∞` bound on a finite sum of bounded integer polynomials over `S`. -/
+theorem abs_sum_poly_le {d B : ℕ} {ι : Type*} (S : Finset ι)
     (e_sm : ι → Negacyclic ℤ d) (he : ∀ i ∈ S, ∀ k : Fin d, |(e_sm i).coeffs k| ≤ (B : ℤ))
     (k : Fin d) : |(∑ i ∈ S, e_sm i).coeffs k| ≤ (S.card : ℤ) * (B : ℤ) := by
   rw [Negacyclic.coeffs_sum, Finset.sum_apply]
