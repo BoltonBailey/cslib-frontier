@@ -38,6 +38,10 @@ are in bits and the observation is the first component of each conditional law.
 ## Main results
 
 * `EncScheme.perfectlySecret_iff_mutualInfo_eq_zero` characterizes perfect secrecy.
+* `EncScheme.msgEquivocation_of_perfectlySecret`: a perfectly secret scheme leaves
+  `H(M | C) = H(M)`.
+* `EncScheme.msgEquivocation_le_keyEquivocation`: `H(M | C) ≤ H(K | C)` in any finite scheme
+  ([StinsonPaterson2019], Exercise 3.14).
 * `EncScheme.entropy_le_entropy_gen` bounds message entropy for perfectly secret schemes,
   for any ciphertext type.
 * `EncScheme.le_keyEquivocation` bounds key uncertainty, with equality for pure encryption
@@ -144,6 +148,17 @@ theorem perfectlySecret_iff_mutualInfo_eq_zero :
   simp only [perfectlySecret_iff_indep, mutualInfo_eq_zero_iff, jointDist_map_fst,
     jointDist_map_snd, PMF.ext_iff, Prod.forall, bind_map_prodMk_apply]
 
+/-- **A perfectly secret scheme leaves the message equivocation at the message entropy**:
+`H(M | C) = H(M)` for every prior. -/
+theorem msgEquivocation_of_perfectlySecret (h : scheme.PerfectlySecret) :
+    conditionalEntropy ((scheme.jointDist msgDist).map Prod.swap) = entropy msgDist := by
+  have h0 := scheme.perfectlySecret_iff_mutualInfo_eq_zero.mp h msgDist
+  have h1 := mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy
+    ((scheme.jointDist msgDist).map Prod.swap)
+  rw [mutualInfo_map_swap, h0, PMF.map_comp,
+    show (Prod.snd ∘ Prod.swap : M × C → M) = Prod.fst from rfl, jointDist_map_fst] at h1
+  linarith
+
 section FiniteKey
 variable [Finite K]
 
@@ -168,6 +183,15 @@ theorem keyEquivocation_eq_add :
     jointKeyCiphertextDist_map_fst]
   unfold j
   ring
+
+/-- **Key equivocation is at least message equivocation**: in any finite encryption scheme, even
+one with randomized encryption, `H(M | C) ≤ H(K | C)` ([StinsonPaterson2019], Exercise 3.14,
+p. 81). The difference is `H(K | M, C)` (`keyEquivocation_eq_add`). -/
+theorem msgEquivocation_le_keyEquivocation :
+    conditionalEntropy ((scheme.jointDist msgDist).map Prod.swap) ≤
+      conditionalEntropy (scheme.jointKeyCiphertextDist msgDist) := by
+  rw [scheme.keyEquivocation_eq_add msgDist]
+  exact le_add_of_nonneg_right (conditionalEntropy_nonneg _)
 
 private theorem entropy_le_entropy_gen_of_finite (h : scheme.PerfectlySecret) :
     entropy msgDist ≤ entropy scheme.gen := by

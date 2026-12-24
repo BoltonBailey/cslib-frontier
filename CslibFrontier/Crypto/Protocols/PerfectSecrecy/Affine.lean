@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Pure
 public import Mathlib.Data.Nat.Totient
+public import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Equivocation
+import CslibFrontier.Probability.Uniform
 
 /-!
 # The affine cipher
@@ -37,11 +39,17 @@ Cryptosystem 2.3, p. 25, over `ℤ₂₆`). Deciphering is `y ↦ a⁻¹ (y − 
 * `affineScheme_ciphertextIndist`, `affineScheme_perfectlySecret`: on one letter of a finite ring,
   the affine cipher with a uniform key is perfectly secret ([StinsonPaterson2019], Exercise 3.5(a),
   p. 80, over `ℤ₂₆`).
+* `affineScheme_marginalCiphertextDist`: whatever the prior, the ciphertext is uniform.
+* `affineScheme_keyEquivocation`, `affineScheme_residualKeyEquivocation`: for every prior,
+  `H(K | C) = log₂ |Rˣ| + H(M)` and `H(K | M, C) = log₂ |Rˣ|`. Over `ZMod n` with uniform
+  messages these are `log₂ (n φ(n))` and `log₂ φ(n)`
+  (`affineScheme_keyEquivocation_zmod_uniform`, `affineScheme_residualKeyEquivocation_zmod`),
+  [StinsonPaterson2019], Exercise 3.16, p. 82: `log₂ 312` and `log₂ 12` over `ℤ₂₆`.
 
 ## References
 
 * [D. R. Stinson, M. B. Paterson, *Cryptography: Theory and Practice*][StinsonPaterson2019],
-  §2.1.3, §2.2.1 and Exercises 2.11 and 3.5.
+  §2.1.3, §2.2.1 and Exercises 2.11, 3.5 and 3.16.
 * [C. E. Shannon, *Communication Theory of Secrecy Systems*][Shannon1949Secrecy], §7.
 -/
 
@@ -200,5 +208,69 @@ theorem affineScheme_perfectlySecret : (affineScheme R).PerfectlySecret :=
   (EncScheme.perfectlySecret_iff_ciphertextIndist _).2 (affineScheme_ciphertextIndist R)
 
 end Scheme
+
+/-! ### The affine cipher's equivocations -/
+
+section Equivocation
+
+variable (R : Type u) [Ring R] [Fintype R] [DecidableEq R]
+
+/-- **The affine cipher's ciphertext is uniform** for every prior: the cryptogram of `0` is the
+key's second half, and every message has the same cryptogram law
+(`affineScheme_ciphertextIndist`). -/
+theorem affineScheme_marginalCiphertextDist (msgDist : PMF R) :
+    (affineScheme R).marginalCiphertextDist msgDist = uniformOfFintype R := by
+  have h0 : (affineScheme R).ciphertextDist 0 = uniformOfFintype R := by
+    rw [affineScheme, EncScheme.ciphertextDist_ofEquiv]
+    simp only [affine_apply, mul_zero, zero_add]
+    exact uniformOfFintype_map_of_shift (f := fun k : Rˣ × R => k.2) fun c =>
+      ⟨Equiv.prodCongr (Equiv.refl _) (Equiv.addRight c), fun _ => rfl⟩
+  rw [← h0]
+  change msgDist.bind (affineScheme R).ciphertextDist = _
+  rw [show (affineScheme R).ciphertextDist = fun _ => (affineScheme R).ciphertextDist 0 from
+    funext fun m => affineScheme_ciphertextIndist R m 0, PMF.bind_const]
+
+/-- **The affine cipher's key equivocation**: `H(K | C) = log₂ |Rˣ| + H(M)` for every prior. -/
+theorem affineScheme_keyEquivocation (msgDist : PMF R) :
+    conditionalEntropy ((affineScheme R).jointKeyCiphertextDist msgDist) =
+      Real.logb 2 (Fintype.card Rˣ) + entropy msgDist := by
+  have hR : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos
+  have hU : (0 : ℝ) < Fintype.card Rˣ := by exact_mod_cast Fintype.card_pos
+  rw [affineScheme, EncScheme.ofEquiv, EncScheme.keyEquivocation_ofPure, ← EncScheme.ofEquiv,
+    ← affineScheme, affineScheme_marginalCiphertextDist, entropy_uniform, entropy_uniform,
+    Fintype.card_prod, Nat.cast_mul, Real.logb_mul hU.ne' hR.ne']
+  ring
+
+/-- **What a known plaintext leaves of the affine key**: `H(K | M, C) = log₂ |Rˣ|` for every
+prior, the multiplier being free once `b = y - a x` is fixed. -/
+theorem affineScheme_residualKeyEquivocation (msgDist : PMF R) :
+    conditionalEntropy (((affineScheme R).jointKeyCiphertextDist msgDist).map
+      fun z => (((affineScheme R).dec z.2 z.1, z.1), z.2)) = Real.logb 2 (Fintype.card Rˣ) := by
+  have h := (affineScheme R).keyEquivocation_eq_add msgDist
+  rw [affineScheme_keyEquivocation, EncScheme.msgEquivocation_of_perfectlySecret _ _
+    (affineScheme_perfectlySecret R)] at h
+  linarith
+
+/-- **The affine cipher over `ℤₙ` with uniform messages**: `H(K | C) = log₂ (n φ(n))`
+([StinsonPaterson2019], Exercise 3.16, p. 82; `log₂ 312` over `ℤ₂₆`). -/
+theorem affineScheme_keyEquivocation_zmod_uniform (n : ℕ) [NeZero n] :
+    conditionalEntropy ((affineScheme (ZMod n)).jointKeyCiphertextDist
+      (uniformOfFintype (ZMod n))) = Real.logb 2 (n * n.totient) := by
+  have hn : 0 < n := Nat.pos_of_ne_zero (NeZero.ne n)
+  have hn' : (0 : ℝ) < n := by exact_mod_cast hn
+  have ht : (0 : ℝ) < n.totient := by exact_mod_cast Nat.totient_pos.2 hn
+  rw [affineScheme_keyEquivocation, entropy_uniform, ZMod.card_units_eq_totient, ZMod.card,
+    Real.logb_mul hn'.ne' ht.ne']
+  ring
+
+/-- **The affine cipher over `ℤₙ`**: `H(K | M, C) = log₂ φ(n)` for every prior
+([StinsonPaterson2019], Exercise 3.16, p. 82, with uniform messages; `log₂ 12` over `ℤ₂₆`). -/
+theorem affineScheme_residualKeyEquivocation_zmod (n : ℕ) [NeZero n] (msgDist : PMF (ZMod n)) :
+    conditionalEntropy (((affineScheme (ZMod n)).jointKeyCiphertextDist msgDist).map
+      fun z => (((affineScheme (ZMod n)).dec z.2 z.1, z.1), z.2)) =
+        Real.logb 2 n.totient := by
+  rw [affineScheme_residualKeyEquivocation, ZMod.card_units_eq_totient]
+
+end Equivocation
 
 end Cslib.Crypto.Protocols.PerfectSecrecy

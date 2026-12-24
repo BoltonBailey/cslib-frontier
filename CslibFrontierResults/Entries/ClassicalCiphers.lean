@@ -414,3 +414,31 @@ register_result "lfsr-bit-list-recurrence" where
     set, the output therefore has a period of at most 2^n − 1, from any seed (from \
     exists_periodic_le; see lfsr-period-bound). A bridge between two existing formalizations; no \
     source states it."
+
+register_result "affine-cipher-equivocations" where
+  title := "The affine cipher's key equivocations: H(K | C) = log₂ |Rˣ| + H(M) and \
+    H(K | M, C) = log₂ |Rˣ|"
+  topic := "cryptography"
+  sources := [
+    { paper := StinsonPaterson2019, theorem := "Exercise 3.16",
+      locator := "4th edition, p. 82" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.affineScheme_marginalCiphertextDist,
+    Cslib.Crypto.Protocols.PerfectSecrecy.affineScheme_keyEquivocation,
+    Cslib.Crypto.Protocols.PerfectSecrecy.affineScheme_residualKeyEquivocation,
+    Cslib.Crypto.Protocols.PerfectSecrecy.affineScheme_keyEquivocation_zmod_uniform,
+    Cslib.Crypto.Protocols.PerfectSecrecy.affineScheme_residualKeyEquivocation_zmod]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against the 4th edition, \
+    Exercise 3.16, p. 82, with Cryptosystem 2.3 (p. 25), the key count on p. 23 and §3.5 \
+    (agent review, not human review): PASS with notes; the values at n = 26 are marked as our \
+    computation at its suggestion."
+  scope := "On one letter of any finite ring R, with the key (a, b) uniform over units a and all \
+    b, the ciphertext is uniform for every prior, H(K | C) = log₂ |Rˣ| + H(M) and \
+    H(K | M, C) = log₂ |Rˣ| for every prior. Over ZMod n with uniform messages these are \
+    log₂ (n φ(n)) and log₂ φ(n). The exercise asks for H(K | C) and H(K | P, C) for the affine \
+    cipher with keys and plaintexts equiprobable, which in the book is over ℤ₂₆; at n = 26 \
+    (φ(26) = 12) these theorems give log₂ 312 ≈ 8.29 and log₂ 12 ≈ 3.58, a computation of ours: \
+    the book prints no answer. No adversary or computational bound."

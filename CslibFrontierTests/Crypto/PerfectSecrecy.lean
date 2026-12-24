@@ -525,4 +525,28 @@ example : mutualInfo ((vigenereScheme (ZMod 2) 3 1).jointDist
   rw [caesar_mutualInfo_uniform, ZMod.card]
   norm_num
 
+/-- Stinson–Paterson's Exercise 3.16 over `ℤ₂₆`: with keys and plaintexts equiprobable, the key
+equivocation is `log₂ 312`. -/
+example : conditionalEntropy ((affineScheme (ZMod 26)).jointKeyCiphertextDist
+    (uniformOfFintype (ZMod 26))) = Real.logb 2 312 := by
+  rw [affineScheme_keyEquivocation_zmod_uniform, show Nat.totient 26 = 12 by decide]
+  norm_num
+
+/-- What a known plaintext leaves of an affine key over `ℤ₂₆`: `log₂ 12` bits, one of the twelve
+multipliers. -/
+example (msgDist : PMF (ZMod 26)) :
+    conditionalEntropy (((affineScheme (ZMod 26)).jointKeyCiphertextDist msgDist).map
+      fun z => (((affineScheme (ZMod 26)).dec z.2 z.1, z.1), z.2)) = Real.logb 2 12 := by
+  rw [affineScheme_residualKeyEquivocation_zmod, show Nat.totient 26 = 12 by decide]
+  norm_num
+
+/-- Exercise 3.14's bound applies to any finite scheme, here a shift cipher on `ZMod 2` with any key
+law. -/
+example (gen : PMF (ZMod 2)) :
+    conditionalEntropy (((EncScheme.ofEquiv gen fun k => Equiv.addRight k).jointDist
+      (PMF.pure (0 : ZMod 2))).map Prod.swap) ≤
+      conditionalEntropy ((EncScheme.ofEquiv gen fun k => Equiv.addRight k).jointKeyCiphertextDist
+        (PMF.pure (0 : ZMod 2))) :=
+  EncScheme.msgEquivocation_le_keyEquivocation _ _
+
 end CslibFrontierTests.Crypto.PerfectSecrecy

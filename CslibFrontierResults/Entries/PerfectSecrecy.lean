@@ -393,3 +393,26 @@ register_result "permutation-cipher-leaks-letter-counts" where
     edition, §2.1.6, p. 33, and Shannon 1949, §7, pp. 677–678, §15, p. 694 and §23, p. 708 \
     (agent review, not human review): FAIL on attribution, since Shannon gives the residue class \
     and the frequency facts; after he was credited, two delta re-checks passed."
+
+register_result "key-equivocation-at-least-message-equivocation" where
+  title := "Key equivocation is at least message equivocation: H(M | C) ≤ H(K | C)"
+  topic := "cryptography"
+  sources := [
+    { paper := StinsonPaterson2019, theorem := "Exercise 3.14",
+      locator := "4th edition, p. 81" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.msgEquivocation_le_keyEquivocation]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against the 4th edition, \
+    Exercise 3.14, p. 81, with Definition 2.1 (p. 15), §3.3 (p. 64) and §3.5 (pp. 74–75) \
+    (agent review, not human review): PASS with notes; the disclosure of decryption correct only \
+    on the key support was added at its request."
+  scope := "For any finite encryption scheme, with message, key and ciphertext sets finite, any \
+    prior on messages independent of the key, encryption that may use fresh randomness, and \
+    decryption correct only for keys of positive probability, the conditional entropy of the \
+    message given the ciphertext is at most that of the key given the ciphertext. The exercise \
+    states it for any cryptosystem in the book's sense, which encrypts deterministically and \
+    requires every key to decrypt correctly. The difference is H(K | M, C) \
+    (keyEquivocation_eq_add). No adversary or computational bound."
