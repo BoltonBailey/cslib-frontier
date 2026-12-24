@@ -63,25 +63,25 @@ variable {n : ℕ}
 /-! ### Undirected matching membership helpers -/
 
 /-- Whether an unordered edge `{a, b}` appears in an edge list `M` (in either orientation). -/
-@[expose] def PairMatched (M : List (Fin n × Fin n)) (a b : Fin n) : Prop :=
+@[expose] def PairMatched {V : Type*} (M : List (V × V)) (a b : V) : Prop :=
   (a, b) ∈ M ∨ (b, a) ∈ M
 
-theorem PairMatched.symm {M : List (Fin n × Fin n)} {a b : Fin n} (h : PairMatched M a b) :
+theorem PairMatched.symm {V : Type*} {M : List (V × V)} {a b : V} (h : PairMatched M a b) :
     PairMatched M b a :=
   Or.symm h
 
-theorem PairMatched.mem_endpoints_left {M : List (Fin n × Fin n)} {a b : Fin n}
+theorem PairMatched.mem_endpoints_left {V : Type*} {M : List (V × V)} {a b : V}
     (h : PairMatched M a b) : a ∈ endpoints M := by
   rcases h with h | h
   · exact mem_endpoints.mpr ⟨(a, b), h, Or.inl rfl⟩
   · exact mem_endpoints.mpr ⟨(b, a), h, Or.inr rfl⟩
 
-theorem PairMatched.mem_endpoints_right {M : List (Fin n × Fin n)} {a b : Fin n}
+theorem PairMatched.mem_endpoints_right {V : Type*} {M : List (V × V)} {a b : V}
     (h : PairMatched M a b) : b ∈ endpoints M :=
   h.symm.mem_endpoints_left
 
-theorem PairMatched.unique_right {M : List (Fin n × Fin n)} (hnd : (endpoints M).Nodup)
-    {a b c : Fin n} (hb : PairMatched M a b) (hc : PairMatched M a c) : b = c := by
+theorem PairMatched.unique_right {V : Type*} {M : List (V × V)} (hnd : (endpoints M).Nodup)
+    {a b c : V} (hb : PairMatched M a b) (hc : PairMatched M a c) : b = c := by
   induction M with
   | nil => cases hb with | inl h => cases h | inr h => cases h
   | cons e M ih =>
@@ -110,8 +110,8 @@ theorem PairMatched.unique_right {M : List (Fin n × Fin n)} (hnd : (endpoints M
     · exact absurd (Or.inr hbM) (hce ▸ (hnot b).2)
     · exact ih hndM (Or.inr hbM) (Or.inr hcM)
 
-theorem PairMatched.ne {M : List (Fin n × Fin n)} (hnd : (endpoints M).Nodup)
-    {a b : Fin n} (h : PairMatched M a b) : a ≠ b := by
+theorem PairMatched.ne {V : Type*} {M : List (V × V)} (hnd : (endpoints M).Nodup)
+    {a b : V} (h : PairMatched M a b) : a ≠ b := by
   induction M with
   | nil => cases h with | inl h => cases h | inr h => cases h
   | cons e M ih =>
@@ -121,125 +121,6 @@ theorem PairMatched.ne {M : List (Fin n × Fin n)} (hnd : (endpoints M).Nodup)
     · exact ih hnd.2.2 (Or.inl hM)
     · subst he; exact Ne.symm hnd.1.1
     · exact ih hnd.2.2 (Or.inr hM)
-
-/-- Find the vertex matched to `a` in `M`, if any. -/
-@[expose] def findMatchedPartner (M : List (Fin n × Fin n)) (a : Fin n) : Option (Fin n) :=
-  M.findSome? fun e => if e.1 = a then some e.2 else if e.2 = a then some e.1 else none
-
-theorem findMatchedPartner_isSome_iff {M : List (Fin n × Fin n)} {a : Fin n} :
-    (findMatchedPartner M a).isSome ↔ a ∈ endpoints M := by
-  rw [findMatchedPartner, Option.isSome_iff_ne_none, ne_eq, List.findSome?_eq_none_iff,
-    mem_endpoints]
-  push Not
-  constructor
-  · rintro ⟨⟨u, v⟩, huv, hne⟩
-    refine ⟨(u, v), huv, ?_⟩
-    by_cases hu : u = a
-    · exact Or.inl hu.symm
-    · by_cases hv : v = a
-      · exact Or.inr hv.symm
-      · simp [hu, hv] at hne
-  · rintro ⟨⟨u, v⟩, huv, rfl | rfl⟩
-    · exact ⟨(a, v), huv, by simp⟩
-    · exact ⟨(u, a), huv, by split_ifs <;> simp_all⟩
-
-theorem findMatchedPartner_eq_some_iff {M : List (Fin n × Fin n)} (hnd : (endpoints M).Nodup)
-    {a b : Fin n} : findMatchedPartner M a = some b ↔ PairMatched M a b := by
-  have hsome_pair : ∀ c, findMatchedPartner M a = some c → PairMatched M a c := by
-    intro c hc
-    obtain ⟨l₁, ⟨u, v⟩, l₂, hM, hval, _⟩ := List.findSome?_eq_some_iff.mp hc
-    have huv : (u, v) ∈ M := hM ▸ List.mem_append_right _ List.mem_cons_self
-    dsimp only at hval
-    split_ifs at hval with hu hv
-    · subst hu
-      cases hval
-      exact Or.inl huv
-    · subst hv
-      cases hval
-      exact Or.inr huv
-  constructor
-  · exact hsome_pair b
-  · intro hab
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp
-      (findMatchedPartner_isSome_iff.mpr hab.mem_endpoints_left)
-    exact (PairMatched.unique_right hnd (hsome_pair c hc) hab) ▸ hc
-
-/-- Remove the first edge matching `{a, b}` (in either orientation) from `M`. -/
-@[expose] def removeMatchingEdge (M : List (Fin n × Fin n)) (a b : Fin n) :
-    List (Fin n × Fin n) :=
-  M.eraseP fun e => decide ((e.1 = a ∧ e.2 = b) ∨ (e.1 = b ∧ e.2 = a))
-
-theorem removeMatchingEdge_sublist (M : List (Fin n × Fin n)) (a b : Fin n) :
-    (removeMatchingEdge M a b).Sublist M :=
-  List.eraseP_sublist
-
-theorem removeMatchingEdge_subset (M : List (Fin n × Fin n)) (a b : Fin n) :
-    removeMatchingEdge M a b ⊆ M :=
-  (removeMatchingEdge_sublist M a b).subset
-
-private theorem removeMatchingEdge_split {M : List (Fin n × Fin n)} {a b : Fin n}
-    (h : PairMatched M a b) :
-    ∃ l₁ e l₂, M = l₁ ++ e :: l₂ ∧ removeMatchingEdge M a b = l₁ ++ l₂ ∧
-      (e = (a, b) ∨ e = (b, a)) := by
-  let p : Fin n × Fin n → Bool := fun e => decide ((e.1 = a ∧ e.2 = b) ∨ (e.1 = b ∧ e.2 = a))
-  obtain ⟨e, he_mem, hp_e⟩ : ∃ e ∈ M, p e = true := by
-    rcases h with h | h
-    · exact ⟨(a, b), h, decide_eq_true (Or.inl ⟨rfl, rfl⟩)⟩
-    · exact ⟨(b, a), h, decide_eq_true (Or.inr ⟨rfl, rfl⟩)⟩
-  obtain ⟨e', l₁, l₂, _, hp, hM, he⟩ := List.exists_of_eraseP (p := p) he_mem hp_e
-  rcases of_decide_eq_true hp with ⟨h1, h2⟩ | ⟨h1, h2⟩
-  · exact ⟨l₁, e', l₂, hM, he, Or.inl (Prod.ext h1 h2)⟩
-  · exact ⟨l₁, e', l₂, hM, he, Or.inr (Prod.ext h1 h2)⟩
-
-theorem endpoints_removeMatchingEdge_perm {M : List (Fin n × Fin n)} {a b : Fin n}
-    (h : PairMatched M a b) :
-    (a :: b :: endpoints (removeMatchingEdge M a b)).Perm (endpoints M) := by
-  obtain ⟨l₁, e, l₂, hM, hrem, he⟩ := removeMatchingEdge_split h
-  rw [hrem, hM, endpoints_append, endpoints_append, endpoints]
-  have h1 : (e.1 :: e.2 :: (endpoints l₁ ++ endpoints l₂)).Perm
-      (endpoints l₁ ++ e.1 :: e.2 :: endpoints l₂) :=
-    (List.Perm.cons e.1 (List.perm_middle (l₁ := endpoints l₁) (l₂ := endpoints l₂)).symm).trans
-      (List.perm_middle (l₁ := endpoints l₁)).symm
-  rcases he with rfl | rfl
-  · exact h1
-  · exact (List.Perm.swap _ _ _).trans h1
-
-theorem pairMatched_removeMatchingEdge_iff {M : List (Fin n × Fin n)} (hnd : (endpoints M).Nodup)
-    {a b x y : Fin n} (hab : PairMatched M a b) :
-    PairMatched (removeMatchingEdge M a b) x y ↔
-      PairMatched M x y ∧ x ≠ a ∧ x ≠ b ∧ y ≠ a ∧ y ≠ b := by
-  constructor
-  · intro hxy
-    have hperm := endpoints_removeMatchingEdge_perm hab
-    have hnd' : (a :: b :: endpoints (removeMatchingEdge M a b)).Nodup := hperm.nodup_iff.mpr hnd
-    simp only [List.nodup_cons, List.mem_cons, not_or] at hnd'
-    obtain ⟨⟨_, ha_ep⟩, hb_ep, _⟩ := hnd'
-    have hsub := removeMatchingEdge_subset M a b
-    refine ⟨hxy.imp (fun h => hsub h) (fun h => hsub h), ?_, ?_, ?_, ?_⟩
-    · rintro rfl; exact ha_ep hxy.mem_endpoints_left
-    · rintro rfl; exact hb_ep hxy.mem_endpoints_left
-    · rintro rfl; exact ha_ep hxy.mem_endpoints_right
-    · rintro rfl; exact hb_ep hxy.mem_endpoints_right
-  · rintro ⟨hM_xy, hxa, hxb, hya, hyb⟩
-    obtain ⟨l₁, e, l₂, hM, hrem, he⟩ := removeMatchingEdge_split hab
-    rw [hM] at hM_xy
-    rw [hrem]
-    have hmem : ∀ {p : Fin n × Fin n}, p ∈ l₁ ++ e :: l₂ → p ≠ e → p ∈ l₁ ++ l₂ := by
-      intro p hp hne
-      rcases List.mem_append.mp hp with h1 | h2
-      · exact List.mem_append_left _ h1
-      · rcases List.mem_cons.mp h2 with rfl | h2
-        · exact absurd rfl hne
-        · exact List.mem_append_right _ h2
-    rcases hM_xy with h1 | h1
-    · refine Or.inl (hmem h1 fun hpe => ?_)
-      rcases he with rfl | rfl
-      · exact hxa (Prod.mk.inj hpe).1
-      · exact hxb (Prod.mk.inj hpe).1
-    · refine Or.inr (hmem h1 fun hpe => ?_)
-      rcases he with rfl | rfl
-      · exact hya (Prod.mk.inj hpe).1
-      · exact hyb (Prod.mk.inj hpe).1
 
 /-! ### Alternating-forest state and invariants -/
 
@@ -347,65 +228,26 @@ structure Valid (st : PhaseState n) (δ : Fin n → Fin n → ℕ) : Prop where
   exposedNonneg : ∀ fe ∈ st.entries, fe.blossom.base ∉ endpoints st.extMatch →
     0 ≤ (st.toDualState.toOddSetDual isPart).effPot fe.blossom.base
 
-/-! ### Shared odd-set permutation helper for `toOddSetDual` -/
+/-! ### Shared odd-set permutation helpers for `toOddSetDual` -/
 
-private theorem toOddSets_flatMap_eq_blossom_list (l : List (ForestEntry n))
-    (hl : ∀ fe ∈ l, fe.blossom.StructValid) :
-    ((l.map fun fe => (⟨fe.blossom, fe.label⟩ : LabeledBlossom n)).attach.flatMap
-      fun x => x.val.blossom.toOddSets (by
-        obtain ⟨fe, hfe, hfe_eq⟩ := List.mem_map.mp x.property
-        exact congrArg LabeledBlossom.blossom hfe_eq ▸ hl fe hfe)) =
-    ((l.map ForestEntry.blossom).attach.flatMap fun x => x.val.toOddSets (by
-      obtain ⟨fe, hfe, hfe_eq⟩ := List.mem_map.mp x.property
-      exact hfe_eq ▸ hl fe hfe)) := by
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    change (((⟨a.blossom, a.label⟩ : LabeledBlossom n) ::
-        l.map fun fe => (⟨fe.blossom, fe.label⟩ : LabeledBlossom n)).attach.flatMap _) =
-      ((a.blossom :: l.map ForestEntry.blossom).attach.flatMap _)
-    rw [List.attach_cons, List.attach_cons, List.flatMap_cons, List.flatMap_cons,
-      List.flatMap_map, List.flatMap_map]
-    exact congrArg (a.blossom.toOddSets _ ++ ·) (ih fun f hf => hl f (List.mem_cons_of_mem _ hf))
-
-private theorem toOddSets_flatMap_perm :
-    ∀ {bs₁ bs₂ : List (Blossom n)}, bs₁.Perm bs₂ →
-      ∀ (h₁ : ∀ b ∈ bs₁, b.StructValid) (h₂ : ∀ b ∈ bs₂, b.StructValid),
-      (bs₁.attach.flatMap fun x => x.val.toOddSets (h₁ x.val x.property)).Perm
-        (bs₂.attach.flatMap fun x => x.val.toOddSets (h₂ x.val x.property))
-  | _, _, .nil, _, _ => .nil
-  | _, _, .cons b hperm, h₁, h₂ => by
-    simp only [List.attach_cons, List.flatMap_cons, List.flatMap_map]
-    exact (toOddSets_flatMap_perm hperm (fun x hx => h₁ x (List.mem_cons_of_mem _ hx))
-      (fun x hx => h₂ x (List.mem_cons_of_mem _ hx))).append_left _
-  | _, _, .swap b₁ b₂ l, h₁, h₂ => by
-    simp only [List.attach_cons, List.flatMap_cons, List.flatMap_map, ← List.append_assoc]
-    exact List.perm_append_comm.append_right _
-  | _, _, .trans hab hbc, h₁, h₂ =>
-    have hmid : ∀ b ∈ _, Blossom.StructValid b := fun b hb => h₁ b (hab.symm.subset hb)
-    (toOddSets_flatMap_perm hab h₁ hmid).trans (toOddSets_flatMap_perm hbc hmid h₂)
-
-private theorem toOddSets_flatMap_eq_of_eq {bs₁ bs₂ : List (Blossom n)} (h : bs₁ = bs₂)
-    (h₁ : ∀ b ∈ bs₁, b.StructValid) (h₂ : ∀ b ∈ bs₂, b.StructValid) :
-    (bs₁.attach.flatMap fun x => x.val.toOddSets (h₁ x.val x.property)) =
-      (bs₂.attach.flatMap fun x => x.val.toOddSets (h₂ x.val x.property)) := by
-  subst h
-  rfl
-
-private theorem map_blossom_structValid {st : PhaseState n} (hp : st.toDualState.IsPartition) :
-    ∀ b ∈ st.entries.map ForestEntry.blossom, b.StructValid := by
-  intro b hb
-  obtain ⟨fe, hfe, rfl⟩ := List.mem_map.mp hb
-  exact hp.1 ⟨fe.blossom, fe.label⟩ (List.mem_map_of_mem hfe)
-
-private theorem oddSets_eq_blossom_flatMap {st : PhaseState n}
-    (hp : st.toDualState.IsPartition) :
-    (st.toDualState.toOddSetDual hp).oddSets =
-      ((st.entries.map ForestEntry.blossom).attach.flatMap fun x =>
-        x.val.toOddSets (map_blossom_structValid hp x.val x.property)) := by
-  simp only [DualState.toOddSetDual, toDualState]
-  exact toOddSets_flatMap_eq_blossom_list st.entries
-    (fun fe hfe => hp.1 ⟨fe.blossom, fe.label⟩ (List.mem_map_of_mem hfe))
+/-- Projecting the `oddSets` of `st.toDualState.toOddSetDual hp` to `(verts, weight)` recovers
+the flat-mapped `oddSetEntries` of all top-level blossoms. -/
+theorem map_oddSets_verts_weight (st : PhaseState n) (hp : st.toDualState.IsPartition) :
+    (st.toDualState.toOddSetDual hp).oddSets.map (fun B => (B.verts, B.weight)) =
+      (st.entries.map ForestEntry.blossom).flatMap Blossom.oddSetEntries := by
+  simp only [DualState.toOddSetDual, toDualState, List.map_flatMap]
+  have h1 :
+      ((st.entries.map fun fe => (⟨fe.blossom, fe.label⟩ : LabeledBlossom n)).attach.flatMap
+        fun x => (x.val.blossom.toOddSets (hp.1 x.val x.property)).map
+          fun B => (B.verts, B.weight)) =
+      (st.entries.map fun fe => (⟨fe.blossom, fe.label⟩ : LabeledBlossom n)).attach.flatMap
+        fun x => x.val.blossom.oddSetEntries := by
+    congr 1
+    funext x
+    exact Blossom.toOddSets_verts_weight x.val.blossom (hp.1 x.val x.property)
+  rw [h1, List.flatMap_def, List.map_attach_eq_pmap]
+  dsimp only
+  rw [List.pmap_eq_map, ← List.flatMap_def, List.flatMap_map, List.flatMap_map]
 
 /-- If two `PhaseState`s have permuted lists of top-level blossoms, their extracted `oddSets`
 lists are permutations of each other. -/
@@ -414,19 +256,70 @@ theorem oddSets_perm_of_map_blossom_perm {st₁ st₂ : PhaseState n}
     (hperm : (st₁.entries.map ForestEntry.blossom).Perm (st₂.entries.map ForestEntry.blossom)) :
     (st₁.toDualState.toOddSetDual hp₁).oddSets.Perm
       (st₂.toDualState.toOddSetDual hp₂).oddSets := by
-  rw [oddSets_eq_blossom_flatMap hp₁, oddSets_eq_blossom_flatMap hp₂]
-  exact toOddSets_flatMap_perm hperm (map_blossom_structValid hp₁) (map_blossom_structValid hp₂)
+  let f : OddSet n → Finset (Fin n) × ℕ := fun B => (B.verts, B.weight)
+  have hf : Function.Injective f := fun _ _ h => OddSet.ext (Prod.mk.inj h).1 (Prod.mk.inj h).2
+  rw [List.perm_iff_count]
+  intro B
+  rw [← List.count_map_of_injective _ f hf, ← List.count_map_of_injective _ f hf,
+    map_oddSets_verts_weight, map_oddSets_verts_weight]
+  have hflat : ((st₁.entries.map ForestEntry.blossom).flatMap Blossom.oddSetEntries).Perm
+      ((st₂.entries.map ForestEntry.blossom).flatMap Blossom.oddSetEntries) := by
+    simpa only [List.flatMap_def] using (hperm.map Blossom.oddSetEntries).flatten
+  exact hflat.count_eq (f B)
 
-/-- If two `PhaseState`s have identical lists of top-level blossoms and identical vertex potentials,
-their extracted `OddSetDual`s are equal. -/
-theorem toOddSetDual_eq_of_map_blossom_eq {st₁ st₂ : PhaseState n}
+/-- If two `PhaseState`s have permuted positive-weight `oddSetEntries`, then their filtered
+positive-weight `oddSets` are permutations of each other. -/
+theorem oddSets_filter_pos_perm_of_entries_perm {st₁ st₂ : PhaseState n}
     (hp₁ : st₁.toDualState.IsPartition) (hp₂ : st₂.toDualState.IsPartition)
-    (hv : st₁.vertexPot = st₂.vertexPot)
-    (hb : st₁.entries.map ForestEntry.blossom = st₂.entries.map ForestEntry.blossom) :
-    st₁.toDualState.toOddSetDual hp₁ = st₂.toDualState.toOddSetDual hp₂ :=
-  OddSetDual.ext hv <| by
-    rw [oddSets_eq_blossom_flatMap hp₁, oddSets_eq_blossom_flatMap hp₂]
-    exact toOddSets_flatMap_eq_of_eq hb (map_blossom_structValid hp₁) (map_blossom_structValid hp₂)
+    (hperm :
+      (((st₁.entries.map ForestEntry.blossom).flatMap Blossom.oddSetEntries).filter
+          fun p => decide (0 < p.2)).Perm
+        (((st₂.entries.map ForestEntry.blossom).flatMap Blossom.oddSetEntries).filter
+          fun p => decide (0 < p.2))) :
+    ((st₁.toDualState.toOddSetDual hp₁).oddSets.filter fun B => decide (0 < B.weight)).Perm
+      ((st₂.toDualState.toOddSetDual hp₂).oddSets.filter fun B => decide (0 < B.weight)) := by
+  let f : OddSet n → Finset (Fin n) × ℕ := fun B => (B.verts, B.weight)
+  have hf : Function.Injective f := fun _ _ h => OddSet.ext (Prod.mk.inj h).1 (Prod.mk.inj h).2
+  have hfm : ∀ l : List (OddSet n),
+      (l.filter fun B => decide (0 < B.weight)).map f =
+        (l.map f).filter fun p => decide (0 < p.2) := fun l =>
+    (List.filter_map (f := f) (p := fun p => decide (0 < p.2))).symm
+  rw [List.perm_iff_count]
+  intro B
+  rw [← List.count_map_of_injective _ f hf, ← List.count_map_of_injective _ f hf,
+    hfm, hfm, map_oddSets_verts_weight, map_oddSets_verts_weight]
+  exact hperm.count_eq (f B)
+
+/-- Unwrapping (or wrapping) a zero-weight `Blossom.node 0 head tail` preserves the positive-weight
+`oddSets` up to permutation. -/
+theorem oddSets_filter_pos_perm_of_unwrap {st₁ st₂ : PhaseState n}
+    (hp₁ : st₁.toDualState.IsPartition) (hp₂ : st₂.toDualState.IsPartition)
+    {head : BlossomSlot (Blossom n) n} {tail : List (BlossomSlot (Blossom n) n)}
+    {rest : List (Blossom n)}
+    (h₁ : (st₁.entries.map ForestEntry.blossom).Perm (Blossom.node 0 head tail :: rest))
+    (h₂ : (st₂.entries.map ForestEntry.blossom).Perm
+      ((head :: tail).map BlossomSlot.sub ++ rest)) :
+    ((st₁.toDualState.toOddSetDual hp₁).oddSets.filter fun B => decide (0 < B.weight)).Perm
+      ((st₂.toDualState.toOddSetDual hp₂).oddSets.filter fun B => decide (0 < B.weight)) := by
+  refine oddSets_filter_pos_perm_of_entries_perm hp₁ hp₂ ?_
+  have hp1 : ((st₁.entries.map ForestEntry.blossom).flatMap Blossom.oddSetEntries).Perm
+      ((Blossom.node 0 head tail).oddSetEntries ++ rest.flatMap Blossom.oddSetEntries) := by
+    rw [List.flatMap_def, List.flatMap_def]
+    simpa only [List.map_cons, List.flatten_cons] using (h₁.map Blossom.oddSetEntries).flatten
+  have hp2 : ((st₂.entries.map ForestEntry.blossom).flatMap Blossom.oddSetEntries).Perm
+      (((head :: tail).flatMap fun s => s.sub.oddSetEntries) ++
+        rest.flatMap Blossom.oddSetEntries) := by
+    rw [List.flatMap_def]
+    simpa only [List.map_append, List.flatten_append, ← List.flatMap_def, List.flatMap_map,
+      Function.comp_def] using (h₂.map Blossom.oddSetEntries).flatten
+  have hfilt :
+      (((Blossom.node 0 head tail).oddSetEntries ++ rest.flatMap Blossom.oddSetEntries).filter
+        fun p => decide (0 < p.2)) =
+      ((((head :: tail).flatMap fun s => s.sub.oddSetEntries) ++
+        rest.flatMap Blossom.oddSetEntries).filter fun p => decide (0 < p.2)) := by
+    rw [Blossom.oddSetEntries_node, List.cons_append, List.filter_cons]
+    simp
+  exact (hp1.filter _).trans (hfilt ▸ (hp2.filter _).symm)
 
 /-! ### Basic consequences of `Valid` and potential bound -/
 
@@ -803,8 +696,11 @@ theorem valid_startPhase {st : PhaseState n} {δ : Fin n → Fin n → ℕ} (hv 
     have hmem : fe.blossom.base ∈ endpoints st.extMatch := by
       by_contra hnot
       simp [hnot] at hfree
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (findMatchedPartner_isSome_iff.mpr hmem)
-    have hpm := (findMatchedPartner_eq_some_iff hv.extNodup).mp hb
+    obtain ⟨⟨u, v⟩, huv, hbase_eq⟩ := mem_endpoints.mp hmem
+    obtain ⟨b, hpm⟩ : ∃ b, PairMatched st.extMatch fe.blossom.base b := by
+      rcases hbase_eq with h | h
+      · exact ⟨v, Or.inl (h ▸ huv)⟩
+      · exact ⟨u, Or.inr (h ▸ huv)⟩
     obtain ⟨partner, hpart, hbase⟩ := hv.extBases b hpm.mem_endpoints_right
     have hpm' : PairMatched st.extMatch fe.blossom.base partner.blossom.base := hbase ▸ hpm
     refine ⟨rfl, _, List.mem_map_of_mem hpart, ?_, hpm'⟩
@@ -885,9 +781,11 @@ theorem exposedCount_growStep {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
 theorem potential_growStep_lt {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     (hv : st.Valid δ) (u v : Fin n) {y z : ForestEntry n}
     (hy : y ∈ st.entries) (hz : z ∈ st.entries) (hyz : y ≠ z)
-    (hy_free : y.label = .free) (hz_free : z.label = .free) :
+    (hy_ne : y.label ≠ .outer) (hz_ne : z.label ≠ .outer) :
     (st.growStep u v y z).potential < st.potential := by
   have hperm := perm_entries_growStep hv hy hz hyz
+  have hy_beq : (y.label == .outer) = false := beq_false_of_ne hy_ne
+  have hz_beq : (z.label == .outer) = false := beq_false_of_ne hz_ne
   have hcard_le : st.outerVertsCount + z.blossom.verts.card ≤ n := by
     have htot := hv.sum_verts_card_eq
     have hsub : ((st.entries.filter fun fe => fe.label == .outer) ++ [z]).Perm
@@ -907,7 +805,7 @@ theorem potential_growStep_lt {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
         refine ⟨hv.nodup_entries.filter _, List.nodup_singleton _, fun a ha b hb heq => ?_⟩
         rw [List.mem_singleton.mp hb] at heq; subst heq
         rw [List.mem_filter] at ha
-        simp [hz_free] at ha
+        exact hz_ne (beq_iff_eq.mp ha.2)
       · exact hv.nodup_entries.filter _
     have hle := ((List.filter_sublist (l := st.entries)
       (p := fun fe => fe.label == .outer || fe.blossom.base == z.blossom.base)).map
@@ -921,21 +819,43 @@ theorem potential_growStep_lt {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     have h1 := ((hperm.filter fun fe => fe.label == .outer).map
       fun fe => fe.blossom.verts.card).sum_eq
     simp only [growStep, outerVertsCount, List.filter_append, List.filter_cons, List.filter_nil,
-      List.map_append, List.sum_append] at h1 ⊢
-    simp [hy_free, hz_free] at h1 ⊢
+      List.map_append, List.sum_append, hy_beq, hz_beq] at h1 ⊢
+    simp at h1 ⊢
     omega
   have hnt_eq : (st.growStep u v y z).nonOuterNonTrivialCount + z.blossom.nonTrivialCount =
       st.nonOuterNonTrivialCount := by
     have h1 := ((hperm.filter fun fe => fe.label != .outer).map
       fun fe => fe.blossom.nonTrivialCount).sum_eq
     simp only [growStep, nonOuterNonTrivialCount, List.filter_append, List.filter_cons,
-      List.filter_nil, List.map_append, List.sum_append] at h1 ⊢
-    simp [hy_free, hz_free] at h1 ⊢
+      List.filter_nil, List.map_append, List.sum_append, bne, hy_beq, hz_beq] at h1 ⊢
+    simp at h1 ⊢
     omega
   have hz_pos : 0 < z.blossom.verts.card :=
     Finset.card_pos.mpr ⟨z.blossom.base, Blossom.base_mem_verts _⟩
   rw [potential, potential, houter_eq]
   omega
+
+/-- Transport `effPot` parity across an even-dual edge `(a, b)` into every vertex of a valid
+top-level blossom containing `b`. -/
+theorem Valid.effPot_parity_blossom_of_even_edge {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
+    (hv : st.Valid δ) {fe : ForestEntry n} (hfe : fe ∈ st.entries) {p : Prop}
+    {a b : Fin n} (ha : Even ((st.toDualState.toOddSetDual hv.isPart).effPot a) ↔ p)
+    (hb : b ∈ fe.blossom.verts)
+    (heven : Even ((st.toDualState.toOddSetDual hv.isPart).edgeDual (a, b))) :
+    ∀ w ∈ fe.blossom.verts, Even ((st.toDualState.toOddSetDual hv.isPart).effPot w) ↔ p :=
+  fun w hw =>
+    (effPot_parity_inside_blossom (hv.entry_structValid hfe)
+      (fun e he => ⟨(δ e.1 e.2 : ℤ), by rw [hv.blossomTight fe hfe e he, two_mul]⟩) w hw b hb).trans
+      (((OddSetDual.even_edgeDual_iff_effPot_parity _ a b).mp heven).symm.trans ha)
+
+/-- Every external matching pair `(a, b)` in a valid state has even `edgeDual`. -/
+theorem Valid.even_edgeDual_of_pairMatched {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
+    (hv : st.Valid δ) {a b : Fin n} (h : PairMatched st.extMatch a b) :
+    Even ((st.toDualState.toOddSetDual hv.isPart).edgeDual (a, b)) := by
+  rcases h with h | h
+  · exact ⟨(δ a b : ℤ), by rw [hv.extTight _ h, two_mul]⟩
+  · rw [← OddSetDual.edgeDual_swap]
+    exact ⟨(δ b a : ℤ), by rw [hv.extTight _ h, two_mul]⟩
 
 theorem valid_growStep {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     (hv : st.Valid δ) {u v : Fin n} {x y z : ForestEntry n}
@@ -952,125 +872,98 @@ theorem valid_growStep {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
   set keepPred : ForestEntry n → Bool :=
     fun fe => fe.blossom.base != y.blossom.base && fe.blossom.base != z.blossom.base
   set kept := st.entries.filter keepPred
-  set y' : ForestEntry n := ⟨y.blossom, .inner, some (u, v)⟩
-  set z' : ForestEntry n := ⟨z.blossom, .outer, some (y.blossom.base, z.blossom.base)⟩
-  have hmap_blossom : ((st.growStep u v y z).entries.map ForestEntry.blossom).Perm
-      (st.entries.map ForestEntry.blossom) := by
-    simpa [growStep, kept, keepPred] using
-      (perm_entries_growStep hv hy hz hyz).map ForestEntry.blossom
   have hkept_ne : ∀ fe ∈ st.entries, fe ≠ y → fe ≠ z → fe ∈ kept := fun fe hfe h1 h2 =>
-    List.mem_filter.mpr ⟨hfe, by
-      simp only [keepPred, Bool.and_eq_true, bne_iff_ne, ne_eq]
-      exact ⟨fun h => h1 ((hv.base_eq_iff hfe hy).mp h),
-        fun h => h2 ((hv.base_eq_iff hfe hz).mp h)⟩⟩
+    List.mem_filter.mpr ⟨hfe, Bool.and_eq_true_iff.mpr
+      ⟨bne_iff_ne.mpr fun h => h1 ((hv.base_eq_iff hfe hy).mp h),
+       bne_iff_ne.mpr fun h => h2 ((hv.base_eq_iff hfe hz).mp h)⟩⟩
   have hkept_nf : ∀ fe ∈ st.entries, fe.label ≠ .free → fe ∈ kept := fun fe hfe hnf =>
     hkept_ne fe hfe (fun h => hnf (h ▸ hy_free)) (fun h => hnf (h ▸ hz_free))
   obtain ⟨emb, hemb⟩ := List.sublist_iff_exists_fin_orderEmbedding_get_eq.mp
     (List.filter_sublist (l := st.entries) (p := keepPred))
-  have hfind_kept : ∀ (m : ℕ) (hm : m < st.entries.length), st.entries[m].label ≠ .free →
-      ∃ (q : ℕ) (hq : q < kept.length), emb ⟨q, hq⟩ = ⟨m, hm⟩ ∧ kept[q] = st.entries[m] := by
-    intro m hm hnf
+  have hlen : (st.growStep u v y z).entries.length = kept.length + 2 := by
+    simp [growStep, kept, keepPred]
+  have hkept_get : ∀ (i : ℕ) (hik : i < kept.length),
+      (st.growStep u v y z).entries[i]'(by omega) = st.entries[(emb ⟨i, hik⟩).val] := fun i hik =>
+    by simpa only [growStep, kept, keepPred, List.getElem_append_left hik, List.get_eq_getElem]
+      using hemb ⟨i, hik⟩
+  have hlast0 : (st.growStep u v y z).entries[kept.length]'(by omega) =
+      ⟨y.blossom, .inner, some (u, v)⟩ := by simp [growStep, kept, keepPred]
+  have hlast1 : (st.growStep u v y z).entries[kept.length + 1]'(by omega) =
+      ⟨z.blossom, .outer, some (y.blossom.base, z.blossom.base)⟩ := by
+    simp [growStep, kept, keepPred]
+  have hlift : ∀ (i : ℕ) (hik : i < kept.length) (m : ℕ) (hm : m < st.entries.length),
+      st.entries[m].label ≠ .free →
+      ∃ (q : ℕ) (hq : q < kept.length),
+        (st.growStep u v y z).entries[q]'(by omega) = st.entries[m] ∧
+        (q < i ↔ m < (emb ⟨i, hik⟩).val) ∧ (i < q ↔ (emb ⟨i, hik⟩).val < m) := by
+    intro i hik m hm hnf
     obtain ⟨q, hq, hqeq⟩ := List.mem_iff_getElem.mp (hkept_nf _ (List.getElem_mem hm) hnf)
-    exact ⟨q, hq, Fin.ext ((List.Nodup.getElem_inj_iff hv.nodup_entries).mp
-      ((hemb ⟨q, hq⟩).symm.trans hqeq)), hqeq⟩
-  refine hv.of_map_blossom_perm rfl rfl hmap_blossom ?_ ?_ ?_ ?_ ?_
+    have heq : emb ⟨q, hq⟩ = ⟨m, hm⟩ := Fin.ext ((List.Nodup.getElem_inj_iff hv.nodup_entries).mp
+      ((hemb ⟨q, hq⟩).symm.trans hqeq))
+    exact ⟨q, hq, by simp only [hkept_get q hq, heq],
+      by simpa only [heq, Fin.lt_def] using (emb.lt_iff_lt (a := ⟨q, hq⟩) (b := ⟨i, hik⟩)).symm,
+      by simpa only [heq, Fin.lt_def] using (emb.lt_iff_lt (a := ⟨i, hik⟩) (b := ⟨q, hq⟩)).symm⟩
+  refine hv.of_map_blossom_perm rfl rfl (by simpa [growStep, kept, keepPred] using
+    (perm_entries_growStep hv hy hz hyz).map ForestEntry.blossom) ?_ ?_ ?_ ?_ ?_
   · intro fe hfe hfree
     rcases List.mem_append.mp hfe with hfe | hfe
     · obtain ⟨hfe_st, hkp⟩ := List.mem_filter.mp hfe
       simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hkp
       obtain ⟨hpar, partner, hpart, hpfree, hpm⟩ := hv.freeSpec fe hfe_st hfree
-      have hpy : partner ≠ y := fun h =>
-        hkp.2 ((hmatch.unique_right hv.extNodup (h ▸ hpm).symm).symm)
-      have hpz : partner ≠ z := fun h =>
-        hkp.1 ((hmatch.symm.unique_right hv.extNodup (h ▸ hpm).symm).symm)
-      exact ⟨hpar, partner, List.mem_append_left _ (hkept_ne partner hpart hpy hpz), hpfree, hpm⟩
-    · simp only [List.mem_cons, List.not_mem_nil, or_false] at hfe
-      rcases hfe with rfl | rfl <;> cases hfree
+      refine ⟨hpar, partner, List.mem_append_left _ (hkept_ne partner hpart
+        (fun h => hkp.2 (hmatch.unique_right hv.extNodup (h ▸ hpm).symm).symm)
+        (fun h => hkp.1 (hmatch.symm.unique_right hv.extNodup (h ▸ hpm).symm).symm)), hpfree, hpm⟩
+    · rcases (by simpa using hfe : fe = _ ∨ fe = _) with rfl | rfl <;> cases hfree
   · intro fe hfe houter hpar
     rcases List.mem_append.mp hfe with hfe | hfe
     · exact hv.outerRootSpec fe (List.mem_filter.mp hfe).1 houter hpar
-    · simp only [List.mem_cons, List.not_mem_nil, or_false] at hfe
-      rcases hfe with rfl | rfl
-      · cases houter
-      · cases hpar
+    · rcases (by simpa using hfe : fe = _ ∨ fe = _) with rfl | rfl <;> simp at houter hpar
   · intro i hi houter p hpar
-    have hent : (st.growStep u v y z).entries = kept ++ [y', z'] := rfl
-    simp only [hent] at hi houter hpar ⊢
     by_cases hik : i < kept.length
-    · have hi₀eq : st.entries[(emb ⟨i, hik⟩).val] = kept[i] := (hemb ⟨i, hik⟩).symm
-      rw [List.getElem_append_left hik] at houter hpar
-      obtain ⟨j₀, hj₀, hj₀_in, hp_eq, hpm⟩ :=
-        hv.outerChildSpec _ (emb ⟨i, hik⟩).isLt (hi₀eq ▸ houter) p (hi₀eq ▸ hpar)
-      obtain ⟨j₁, hj₁, hemb_j, heq₁⟩ := hfind_kept j₀ (by omega) (by simp [hj₀_in])
-      have hjlt : j₁ < i := emb.lt_iff_lt (a := ⟨j₁, hj₁⟩) (b := ⟨i, hik⟩) |>.mp
-        (by rw [hemb_j]; exact hj₀)
-      exact ⟨j₁, hjlt, by simpa only [List.getElem_append_left hj₁, heq₁] using hj₀_in,
-        by simpa only [List.getElem_append_left hj₁, List.getElem_append_left hik,
-          heq₁, ← hi₀eq] using hp_eq, hpm⟩
-    · rcases (show i = kept.length ∨ i = kept.length + 1 by simp at hi; omega) with rfl | rfl
-      · simp [y'] at houter
-      · simp only [List.getElem_append_right (by omega : kept.length ≤ kept.length + 1),
-          Nat.add_sub_cancel_left, List.getElem_cons_succ, List.getElem_cons_zero,
-          z', Option.some.injEq] at hpar
-        exact ⟨kept.length, by omega, by simp [y'], by simp [y', z', hpar], hpar ▸ hmatch⟩
+    · rw [hkept_get i hik] at houter hpar
+      obtain ⟨j₀, hj₀, hj₀_in, hp_eq, hpm⟩ := hv.outerChildSpec _ _ houter p hpar
+      obtain ⟨j₁, hj₁, hj₁_eq, hjlt, _⟩ := hlift i hik j₀ (by omega) (by simp [hj₀_in])
+      exact ⟨j₁, hjlt.mpr hj₀, hj₁_eq.symm ▸ hj₀_in,
+        hj₁_eq.symm ▸ (hkept_get i hik).symm ▸ hp_eq, hpm⟩
+    · rcases (show i = kept.length ∨ i = kept.length + 1 by omega) with rfl | rfl
+      · cases hlast0 ▸ houter
+      · obtain rfl := Option.some.inj (hlast1 ▸ hpar)
+        exact ⟨kept.length, by omega, by rw [hlast0], by rw [hlast0, hlast1], hmatch⟩
   · intro i hi hinner
-    have hent : (st.growStep u v y z).entries = kept ++ [y', z'] := rfl
-    simp only [hent] at hi hinner ⊢
     by_cases hik : i < kept.length
-    · have hi₀eq : st.entries[(emb ⟨i, hik⟩).val] = kept[i] := (hemb ⟨i, hik⟩).symm
-      rw [List.getElem_append_left hik] at hinner
+    · rw [hkept_get i hik] at hinner
       obtain ⟨⟨p, hpar, j₀, hj₀, hj₀_out, hp1, hp2, htp⟩,
-          k₀, hk₀, hik₀, hk₀_out, hk₀_par, hk₀_pm⟩ :=
-        hv.innerSpec _ (emb ⟨i, hik⟩).isLt (hi₀eq ▸ hinner)
-      obtain ⟨j₁, hj₁, hemb_j, heq₁⟩ := hfind_kept j₀ (by omega) (by simp [hj₀_out])
-      obtain ⟨k₂, hk₂, hemb_k, hkeq₂⟩ := hfind_kept k₀ hk₀ (by simp [hk₀_out])
-      have hjlt : j₁ < i := emb.lt_iff_lt (a := ⟨j₁, hj₁⟩) (b := ⟨i, hik⟩) |>.mp
-        (by rw [hemb_j]; exact hj₀)
-      have hklt : i < k₂ := emb.lt_iff_lt (a := ⟨i, hik⟩) (b := ⟨k₂, hk₂⟩) |>.mp
-        (by rw [hemb_k]; exact hik₀)
-      exact ⟨⟨p, by simpa only [List.getElem_append_left hik, ← hi₀eq] using hpar,
-          j₁, hjlt, by simpa only [List.getElem_append_left hj₁, heq₁] using hj₀_out,
-          by simpa only [List.getElem_append_left hj₁, heq₁] using hp1,
-          by simpa only [List.getElem_append_left hik, ← hi₀eq] using hp2, htp⟩,
-        k₂, by simp only [List.length_append]; omega, hklt,
-        by simpa only [List.getElem_append_left hk₂, hkeq₂] using hk₀_out,
-        by simpa only [List.getElem_append_left hk₂, List.getElem_append_left hik,
-          hkeq₂, ← hi₀eq] using hk₀_par,
-        by simpa only [growStep, List.getElem_append_left hk₂, List.getElem_append_left hik,
-          hkeq₂, ← hi₀eq] using hk₀_pm⟩
-    · rcases (show i = kept.length ∨ i = kept.length + 1 by simp at hi; omega) with rfl | rfl
+          k₀, hk₀, hik₀, hk₀_out, hk₀_par, hk₀_pm⟩ := hv.innerSpec _ _ hinner
+      obtain ⟨j₁, hj₁, hj₁_eq, hjlt, _⟩ := hlift i hik j₀ (by omega) (by simp [hj₀_out])
+      obtain ⟨k₁, hk₁, hk₁_eq, _, hklt⟩ := hlift i hik k₀ hk₀ (by simp [hk₀_out])
+      exact ⟨⟨p, (hkept_get i hik).symm ▸ hpar, j₁, hjlt.mpr hj₀, hj₁_eq.symm ▸ hj₀_out,
+          hj₁_eq.symm ▸ hp1, (hkept_get i hik).symm ▸ hp2, htp⟩,
+        k₁, by omega, hklt.mpr hik₀, hk₁_eq.symm ▸ hk₀_out,
+        hk₁_eq.symm ▸ (hkept_get i hik).symm ▸ hk₀_par,
+        hk₁_eq.symm ▸ (hkept_get i hik).symm ▸ hk₀_pm⟩
+    · rcases (show i = kept.length ∨ i = kept.length + 1 by omega) with rfl | rfl
       · obtain ⟨jx, hjx, hxeq⟩ := List.mem_iff_getElem.mp (hkept_nf x hx (by simp [hx_out]))
-        exact ⟨⟨(u, v), by simp [y'], jx, hjx,
-            by simpa only [List.getElem_append_left hjx, hxeq] using hx_out,
-            by simpa only [List.getElem_append_left hjx, hxeq] using hu,
-            by simp [y', hv_y], htight⟩,
-          kept.length + 1, by simp, by omega, by simp [z'],
-          by simp [y', z'], by simp [growStep, y', z', hmatch]⟩
-      · simp [z'] at hinner
+        have hjx_eq : (st.growStep u v y z).entries[jx]'(by omega) = x := by
+          simpa only [growStep, kept, keepPred, List.getElem_append_left hjx] using hxeq
+        exact ⟨⟨(u, v), by rw [hlast0], jx, hjx, hjx_eq.symm ▸ hx_out, hjx_eq.symm ▸ hu,
+            hlast0.symm ▸ hv_y, htight⟩,
+          kept.length + 1, by omega, by omega, by rw [hlast1], by rw [hlast0, hlast1],
+          by
+            rw [hlast0, hlast1]
+            exact hmatch⟩
+      · cases hlast1 ▸ hinner
   · obtain ⟨p, hp_par⟩ := hv.parity
     refine ⟨p, fun fe hfe hnf w hw_fe => ?_⟩
     rcases List.mem_append.mp hfe with hfe | hfe
     · exact hp_par fe (List.mem_filter.mp hfe).1 hnf w hw_fe
-    · have hv_par : Even ((st.toDualState.toOddSetDual hv.isPart).effPot v) ↔ p :=
-        ((OddSetDual.even_edgeDual_iff_effPot_parity _ u v).mp
-          ⟨(δ u v : ℤ), by rw [htight, two_mul]⟩).symm.trans (hp_par x hx (by simp [hx_out]) u hu)
-      have hy_par : ∀ a ∈ y.blossom.verts,
-          Even ((st.toDualState.toOddSetDual hv.isPart).effPot a) ↔ p := fun a ha =>
-        (effPot_parity_inside_blossom (hv.entry_structValid hy) (hv.blossomTight y hy)
-          a ha v hv_y).trans hv_par
+    · have hy_par := hv.effPot_parity_blossom_of_even_edge hy
+        (hp_par x hx (by simp [hx_out]) u hu) hv_y ⟨(δ u v : ℤ), by rw [htight, two_mul]⟩
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hfe
       rcases hfe with rfl | rfl
       · exact hy_par w hw_fe
-      · have hmatch_ev : Even ((st.toDualState.toOddSetDual hv.isPart).edgeDual
-            (y.blossom.base, z.blossom.base)) := by
-          rcases hmatch with h | h
-          · exact ⟨(δ y.blossom.base z.blossom.base : ℤ), by rw [hv.extTight _ h, two_mul]⟩
-          · rw [← OddSetDual.edgeDual_swap]
-            exact ⟨(δ z.blossom.base y.blossom.base : ℤ), by rw [hv.extTight _ h, two_mul]⟩
-        exact (effPot_parity_inside_blossom (hv.entry_structValid hz) (hv.blossomTight z hz) w hw_fe
-          z.blossom.base (Blossom.base_mem_verts _)).trans
-          (((OddSetDual.even_edgeDual_iff_effPot_parity _ _ _).mp hmatch_ev).symm.trans
-            (hy_par y.blossom.base (Blossom.base_mem_verts _)))
+      · exact hv.effPot_parity_blossom_of_even_edge hz
+          (hy_par y.blossom.base (Blossom.base_mem_verts _)) (Blossom.base_mem_verts _)
+          (hv.even_edgeDual_of_pairMatched hmatch) w hw_fe
 
 /-! ### Dual step (`dualStep`) -/
 
@@ -1097,9 +990,9 @@ theorem potential_dualStep (st : PhaseState n) (Δ : ℕ) :
       (b.updateTopWeight lbl Δ).nonTrivialCount = b.nonTrivialCount := by
     intro lbl b
     cases b with
-    | leaf v => simp [Blossom.updateTopWeight]
+    | leaf v => simp [Blossom.updateTopWeight, Blossom.nonTrivialCount_leaf]
     | node w head tail =>
-      cases lbl <;> simp [Blossom.updateTopWeight, Blossom.nonTrivialCount]
+      cases lbl <;> simp [Blossom.updateTopWeight, Blossom.nonTrivialCount_node]
   simp only [potential, outerVertsCount, nonOuterNonTrivialCount, dualStep, List.filter_map,
     List.map_map, Function.comp_def, Blossom.verts_updateTopWeight, hnt]
 

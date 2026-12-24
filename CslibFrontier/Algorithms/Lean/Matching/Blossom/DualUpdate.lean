@@ -638,25 +638,25 @@ theorem isFeasible_iff_of_filter_pos_perm {d₁ d₂ : OddSetDual n}
 
 end OddSetDual
 
-/-- Within any structurally valid blossom whose cycle edges are all tight under `2 * δ`, all
-vertices have the same parity of `effPot`. -/
-theorem effPot_parity_inside_blossom {d : OddSetDual n} {δ : Fin n → Fin n → ℕ} :
+/-- Within any structurally valid blossom whose cycle edges all have even `edgeDual`, all vertices
+have the same parity of `effPot`. -/
+theorem effPot_parity_inside_blossom {d : OddSetDual n} :
     ∀ {b : Blossom n}, b.StructValid →
-      (∀ e ∈ b.allEdges, d.edgeDual e = 2 * (δ e.1 e.2 : ℤ)) →
+      (∀ e ∈ b.allEdges, Even (d.edgeDual e)) →
       ∀ u ∈ b.verts, ∀ v ∈ b.verts, Even (d.effPot u) ↔ Even (d.effPot v)
   | .leaf x, _, _, u, hu, v, hv => by
     rw [Blossom.verts_leaf, Finset.mem_singleton] at hu hv
     subst hu
     subst hv
     rfl
-  | .node w head tail, hb, htight, u, hu, v, hv => by
+  | .node w head tail, hb, heven, u, hu, v, hv => by
     obtain ⟨_, hsub, _, halign, _⟩ := (Blossom.structValid_node_iff w head tail).mp hb
     set ring := head :: tail
     have hslot_par : ∀ s ∈ ring, ∀ x ∈ s.sub.verts, ∀ y ∈ s.sub.verts,
         Even (d.effPot x) ↔ Even (d.effPot y) := fun s hs => by
       have hsz := Blossom.sizeOf_sub_lt_node_of_mem w head tail hs
       exact effPot_parity_inside_blossom (hsub s hs) (fun e he =>
-        htight e (by
+        heven e (by
           rw [Blossom.allEdges_node, List.mem_append]
           exact Or.inl (List.mem_flatMap.mpr ⟨s, hs, he⟩)))
     have hstep : ∀ (k : ℕ) (hk : k + 1 < ring.length),
@@ -669,11 +669,7 @@ theorem effPot_parity_inside_blossom {d : OddSetDual n} {δ : Fin n → Fin n �
       have he_mem : ring[k].edge.toPair ∈ (Blossom.node w head tail).allEdges := by
         rw [Blossom.allEdges_node, List.mem_append]
         exact Or.inr (List.mem_map.mpr ⟨ring[k], List.getElem_mem hk0, rfl⟩)
-      have hev : Even (d.edgeDual ring[k].edge.toPair) :=
-        ⟨(δ ring[k].edge.exitVert ring[k].edge.nextEntry : ℤ), by
-          rw [htight _ he_mem, two_mul]
-          rfl⟩
-      have hpar_e := (d.even_edgeDual_iff_effPot_parity _ _).mp hev
+      have hpar_e := (d.even_edgeDual_iff_effPot_parity _ _).mp (heven _ he_mem)
       have hp1 := hslot_par ring[k] (List.getElem_mem hk0) _ (Blossom.base_mem_verts _) _ ha.1
       have hp2 := hslot_par ring[k + 1] (List.getElem_mem hk) _ ha.2 _ (Blossom.base_mem_verts _)
       exact hp1.trans (hpar_e.trans hp2)

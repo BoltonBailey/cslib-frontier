@@ -426,23 +426,13 @@ theorem perm_bases_append_internalMatching {α : Type*} (f : α → Blossom n) {
     ((l.map fun x => (f x).base) ++
       endpoints (l.flatMap fun x => (f x).internalMatching)).Perm
       (l.flatMap fun x => (f x).verts.toList) := by
-  induction l with
-  | nil => simp [endpoints]
-  | cons x l ih =>
-    rw [List.map_cons, List.flatMap_cons, endpoints_append, List.flatMap_cons]
-    have hx := hval x List.mem_cons_self
-    have hl := ih fun y hy => hval y (List.mem_cons_of_mem _ hy)
-    have hswap : (((f x).base :: l.map fun y => (f y).base) ++
-        (endpoints (f x).internalMatching ++
-          endpoints (l.flatMap fun y => (f y).internalMatching))).Perm
-        (((f x).base :: endpoints (f x).internalMatching) ++
-          ((l.map fun y => (f y).base) ++
-            endpoints (l.flatMap fun y => (f y).internalMatching))) := by
-      simp only [List.cons_append]
-      refine List.Perm.cons _ ?_
-      rw [← List.append_assoc, ← List.append_assoc]
-      exact List.perm_append_comm.append_right _
-    exact hswap.trans (hx.append hl)
+  have hend : endpoints (l.flatMap fun x => (f x).internalMatching) =
+      l.flatMap fun x => endpoints (f x).internalMatching := by
+    simp only [endpoints_eq_flatMap, List.flatMap_assoc]
+  rw [hend]
+  exact (List.map_append_flatMap_perm l (fun x => (f x).base)
+    (fun x => endpoints (f x).internalMatching)).trans
+    (List.Perm.flatMap_left l fun x hx => hval x hx)
 
 /-- **Internal matching coverage**: for a structurally valid blossom `b`, its base together with
 the endpoints of `b.internalMatching` form a permutation of `b.verts.toList`. -/
@@ -539,15 +529,11 @@ decreasing_by simpa only [Blossom.node.sizeOf_spec] using hsz
 theorem two_mul_nonTrivialCount_le_card :
     ∀ {b : Blossom n}, b.StructValid → 2 * b.nonTrivialCount + 1 ≤ b.verts.card
   | .leaf v, _ => by
-    rw [nonTrivialCount, verts_leaf]
+    rw [nonTrivialCount_leaf, verts_leaf]
     simp
   | .node w head tail, hb => by
     obtain ⟨htail, hsub, hdisj, _, _⟩ := (structValid_node_iff w head tail).mp hb
-    have hnt : (Blossom.node w head tail).nonTrivialCount =
-        1 + ((head :: tail).map fun s => s.sub.nonTrivialCount).sum := by
-      rw [nonTrivialCount]
-      congr 2
-      rw [List.map_attach_eq_pmap, List.pmap_eq_map]
+    have hnt := nonTrivialCount_node w head tail
     have hcard : (Blossom.node w head tail).verts.card =
         ((head :: tail).map fun s => s.sub.verts.card).sum := by
       rw [verts_node]

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Matching.Blossom.State
+public import CslibFrontier.Foundations.Data.List.CommonPrefix
 
 /-!
 # Alternating-Forest Root Paths and LCA Decomposition
@@ -57,39 +58,25 @@ variable {n : ℕ}
 
 /-! ### Longest common prefix splitting -/
 
-/-- Split two lists into `(commonPrefix, rem₁, rem₂)` where `rem₁` and `rem₂` do not start with
-the same element. -/
-@[expose] def splitCommonPrefix {α : Type*} [DecidableEq α] :
-    List α → List α → List α × List α × List α
-  | a :: l₁, b :: l₂ =>
-      if a = b then
-        let (c, r₁, r₂) := splitCommonPrefix l₁ l₂
-        (a :: c, r₁, r₂)
-      else ([], a :: l₁, b :: l₂)
-  | l₁, l₂ => ([], l₁, l₂)
+/-- Split two lists into `(commonPrefix, rem₁, rem₂)` via `Cslib.ForMathlib.List.lcpLen`, so that
+`rem₁` and `rem₂` do not start with the same element. -/
+@[expose] def splitCommonPrefix {α : Type*} [DecidableEq α] (l₁ l₂ : List α) :
+    List α × List α × List α :=
+  let k := Cslib.ForMathlib.List.lcpLen l₁ l₂
+  (l₁.take k, l₁.drop k, l₂.drop k)
 
 theorem splitCommonPrefix_spec {α : Type*} [DecidableEq α] (l₁ l₂ : List α) :
     let (common, rem₁, rem₂) := splitCommonPrefix l₁ l₂
     common ++ rem₁ = l₁ ∧ common ++ rem₂ = l₂ ∧
     (∀ a t₁ b t₂, rem₁ = a :: t₁ → rem₂ = b :: t₂ → a ≠ b) := by
-  induction l₁ generalizing l₂ with
-  | nil =>
-    cases l₂ <;> simp [splitCommonPrefix]
-  | cons a l₁ ih =>
-    cases l₂ with
-    | nil => simp [splitCommonPrefix]
-    | cons b l₂ =>
-      simp only [splitCommonPrefix]
-      by_cases hab : a = b
-      · subst hab
-        simp only [↓reduceIte]
-        obtain ⟨h1, h2, hne⟩ := ih l₂
-        exact ⟨by simp [h1], by simp [h2], hne⟩
-      · simp only [hab, ↓reduceIte]
-        refine ⟨rfl, rfl, fun a' _ b' _ ha hb => ?_⟩
-        cases ha
-        cases hb
-        exact hab
+  set k := Cslib.ForMathlib.List.lcpLen l₁ l₂
+  have htake : l₁.take k = l₂.take k := (Cslib.ForMathlib.List.le_lcpLen_iff.mp le_rfl).2.2
+  refine ⟨List.take_append_drop k l₁, htake ▸ List.take_append_drop k l₂,
+    fun a t₁ b t₂ h1 h2 hab => ?_⟩
+  subst hab
+  have hdrop := Cslib.ForMathlib.List.lcpLen_eq_add_lcpLen_drop (u := l₁) (v := l₂) (h := k) le_rfl
+  rw [h1, h2, Cslib.ForMathlib.List.lcpLen_cons_cons_self] at hdrop
+  omega
 
 namespace PhaseState
 
