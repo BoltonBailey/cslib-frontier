@@ -23,9 +23,9 @@ The steps (`Cslib.Algorithms.Lean.CDCL.EagerStep`) are:
 
 * **unit propagation**, while no clause is false;
 * **decide**, only if no clause is false and no unit propagation applies;
-* **restart** whenever the current trail falsifies no clause. This permits a restart even
-  when unit propagation would expose a contradiction. Algorithm 1 of [PipatsrisawatDarwiche2011]
-  (preprint, pp. 6–7, lines 4–14) checks for such a contradiction before considering a restart.
+* **restart**, only if no clause is false and no unit propagation applies (unit propagation run
+  to completion without conflict, matching the 1-consistency check before restarting in
+  Algorithm 1 of [PipatsrisawatDarwiche2011], preprint, pp. 6–7, lines 4–14);
 * **fail**, if a clause is false and there is no decision;
 * **learn and backjump**, at a conflict, for a clause allowed by the learning scheme that is an
   *asserting clause* (`Cslib.Algorithms.Lean.CDCL.IsAssertingClause`): it follows from the
@@ -416,8 +416,8 @@ theorem isLearningScheme_firstUIP : IsLearningScheme fun M F C => C = firstUIP M
 /-! ### The transition system -/
 
 /-- **CDCL with eager unit propagation and asserting clause learning**, learning only clauses
-allowed by `P`. Nothing but analysis is possible while a clause is false, and no decision is made
-while a unit propagation applies. -/
+allowed by `P`. Nothing but analysis is possible while a clause is false, and no decision or
+restart is made while a unit propagation applies. -/
 inductive EagerStep (P : Trail → CNF ℕ → Clause ℕ → Prop) : State → State → Prop
   /-- Unit propagation. -/
   | unitPropagate {M : Trail} {F : CNF ℕ} {r : Clause ℕ} {l : Literal ℕ} (hconf : NoConflict F M)
@@ -427,8 +427,9 @@ inductive EagerStep (P : Trail → CNF ℕ → Clause ℕ → Prop) : State → 
   | decide {M : Trail} {F : CNF ℕ} {l : Literal ℕ} (hconf : NoConflict F M) (hprop : Propagated F M)
       (hundef : l.1 ∉ Trail.vars M) (hv : l.1 ∈ F.vars) :
       EagerStep P (.run M F) (.run (⟨l, true⟩ :: M) F)
-  /-- A restart, when no clause is false. -/
-  | restart {M : Trail} {F : CNF ℕ} (hconf : NoConflict F M) : EagerStep P (.run M F) (.run [] F)
+  /-- A restart, when no clause is false and no unit propagation applies. -/
+  | restart {M : Trail} {F : CNF ℕ} (hconf : NoConflict F M) (hprop : Propagated F M) :
+      EagerStep P (.run M F) (.run [] F)
   /-- Failure: a false clause and no decision. -/
   | fail {M : Trail} {F : CNF ℕ} {c : Clause ℕ} (hc : c ∈ F) (hfalse : M.Falsifies c)
       (hlevel : ∀ e ∈ M, e.decision = false) : EagerStep P (.run M F) .fail

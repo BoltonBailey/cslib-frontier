@@ -141,8 +141,8 @@ register_result "res-lin-tseitin-and-separations" where
     AC⁰-Frege symbols on the 3-CNF grid family."
 
 register_result "res-lin-subset-sum-bit-size" where
-  title := "Exponential DAG Res(lin_ℚ) coefficient cost lower bound for Binary Value \
-    Principle and CP ≰ Res(lin_ℚ)"
+  title := "Exponential DAG Res(lin_ℚ) coefficient cost lower bound and CP non-simulation on \
+    non-CNF Binary Value Principle BVP_0(n)"
   topic := "proof complexity"
   original := true
   sources := []
@@ -157,17 +157,27 @@ register_result "res-lin-subset-sum-bit-size" where
     two_pow_le_bitSize_sq_bvp, refutableInBitSize_bvp, and \
     not_exists_polynomiallyBounded_simulates_cuttingPlanes_bvp. Confirmed faithful \
     binary-coefficient Cook–Reckhow bit-size lower bound and separation, with honest distinction \
-    from Part–Tzameret ITCS 2020 Thm. 21 clause-count lower bound."
+    from Part–Tzameret ITCS 2020 Thm. 21 clause-count lower bound. \
+    Updated 2026-12-24 (agent review, not human review): narrowed scope to the non-CNF single \
+    linear equation BVP_0(n) (not a CNF/UNSAT separation) and corrected the Part–Tzameret \
+    comparison (ITCS 2020 Thm. 21 p. 19:22 / arXiv:1806.09383v2 Thm. 23 p. 23 prove a 2^{Ω(n)} \
+    proof-size lower bound counting variable occurrences and coefficient sizes, while the \
+    explicit 2^{(1 - ½ log₂ 3) n} counts disjuncts of the translated auxiliary tautological \
+    clause)."
   scope := "Library-original coefficient magnitude cost (proofBitSize) lower bound \
-    for full contraction-enabled DAG-like Res(lin_ℚ) refuting BVP_0(n): \
-    1 + ∑_{i=0}^{n-1} 2^i x_i = 0. Proves 2^(n - 1) ≤ 24 * (proofBitSize ls)^2 for all n ≥ 2 via \
-    an elementary mod-p Cramer-pivot / Hadamard bit-length argument (using weights \
-    2^0, …, 2^{n-1}), paired with an O(n^3) coefficient cost Cutting Planes refutation yielding \
-    CP ≰ Res(lin_ℚ) in coefficient cost. Does not formalize Part–Tzameret (ITCS 2020 Thm. 21; \
-    arXiv:1806.09383 Theorem 23 p. 23), which proves a separate clause-count lower \
-    bound 2^((1 - 0.5 log₂ 3) n) independent of coefficient magnitudes on \
-    1 + 2 x_1 + … + 2^n x_n = 0 via Lemma 19 (|I(g)| · |K(g)| ≤ 3^n) and fat-clause translation \
-    (Theorem 18); that clause-count lower bound remains open."
+    for full contraction-enabled DAG-like Res(lin_ℚ) refuting the non-CNF single linear \
+    equation BVP_0(n): 1 + ∑_{i=0}^{n-1} 2^i x_i = 0. Proves 2^(n - 1) ≤ 24 * \
+    (proofBitSize ls)^2 for all n ≥ 2 via an elementary mod-p Cramer-pivot / Hadamard \
+    bit-length argument (using weights 2^0, …, 2^{n-1}), paired with an O(n^3) coefficient \
+    cost Cutting Planes refutation of bvpIneqs n (matching bvpEq n over ℚ via \
+    bvpIneqs_iff_bvpEq) yielding non-simulation of Cutting Planes by Res(lin_ℚ) in coefficient \
+    cost on this non-CNF binary Subset-Sum family. This does not establish a CNF/UNSAT \
+    propositional proof-system separation CP ≰ Res(lin_ℚ), which remains unproved here, nor \
+    does it formalize Part–Tzameret (ITCS 2020 Thm. 21, p. 19:22; arXiv:1806.09383v2 Thm. 23, \
+    p. 23), who prove a 2^{Ω(n)} lower bound on DAG-like Res(lin_ℚ) proof size (counting \
+    variable occurrences and coefficient sizes) for 1 + 2 x_1 + … + 2^n x_n = 0; the explicit \
+    2^{(1 - ½ log₂ 3) n} in their argument counts disjuncts of the translated auxiliary \
+    tautological clause (ITCS Thm. 18 / arXiv v2 Thm. 20, via Lemma 19 |I(g)| · |K(g)| ≤ 3^n)."
 
 register_result "stabbing-planes-tseitin-quasipoly" where
   title := "Stabbing Planes node and depth bounds for Cutting Planes, Resolution and Tseitin"

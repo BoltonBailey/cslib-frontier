@@ -20,8 +20,11 @@ learning scheme and unit propagation run to completion p-simulates general resol
 resolution refutation with `s` lines, then for every `P` that allows an asserting clause at every
 conflict above decision level zero
 (`Cslib.Algorithms.Lean.CDCL.IsLearningScheme`) the system `Cslib.Algorithms.Lean.CDCL.EagerStep P`
-has a run of at most `4 n² (n + 2) s + n + 2` steps from `φ` to `fail`
-(`Cslib.Algorithms.Lean.CDCL.relatesWithinSteps_fail_of_refutableInSize`). The run chooses the
+has a run of at most `4 n² (n + 1) (n + 2) s + 2 n + 3` steps from `φ` to `fail`
+(`Cslib.Algorithms.Lean.CDCL.relatesWithinSteps_fail_of_refutableInSize`). Both decisions and
+restarts require unit propagation to have run to completion without conflict (`NoConflict` and
+`Propagated`, matching the 1-consistency check before restarting in Algorithm 1 of
+[PipatsrisawatDarwiche2011], preprint, pp. 6–7, lines 4–14). The run chooses the
 decisions, the restarts and the order of the unit propagations, and learns only clauses that `P`
 allows. First-UIP fixes the learned clause. A conflict at level zero ends the run.
 
@@ -253,29 +256,44 @@ private theorem exists_assume {F : CNF ℕ} {V : Finset ℕ} (hV : ∀ x ∈ F.v
     exact (by simp only [List.length_append, List.length_cons]; omega :
       K.length + (K'.length + 1) = (K' ++ ⟨t, true⟩ :: K).length) ▸ hall
 
+/-- A conflict-learning step strictly decreases the decision level of the trail. -/
+private theorem level_lt_of_learn {M M' : Trail} {F F' : CNF ℕ}
+    (hconf : ¬ NoConflict F M) (hstep : EagerStep P (.run M F) (.run M' F')) :
+    Trail.level M' < Trail.level M := by
+  generalize hS₁ : (State.run M F : State) = S₁ at hstep
+  generalize hS₂ : (State.run M' F' : State) = S₂ at hstep
+  cases hstep with
+  | unitPropagate hnc | decide hnc | restart hnc =>
+    cases hS₁; exact absurd hnc hconf
+  | fail => cases hS₂
+  | @learn N M₀ _ d _ _ _ _ _ _ _ _ _ =>
+    cases hS₁; cases hS₂
+    have h1 := Trail.level_le_level_append N (⟨d, true⟩ :: M₀)
+    simp only [Trail.level_cons, ↓reduceIte, Bool.false_eq_true, add_zero] at h1 ⊢
+    omega
+
 /-- One conflict: for a 1-provable clause not absorbed at `l`, either the run fails, or it learns a
 clause after which unit propagation from the other negations derives a new literal. -/
 private theorem exists_round (hP : IsLearningScheme P) {F : CNF ℕ} {V : Finset ℕ}
     (hV : ∀ x ∈ F.vars, x ∈ V) {C : Clause ℕ} {l : Literal ℕ} (hC : OneProvable F C)
     (hCvars : ∀ x ∈ C, x.1 ∈ F.vars) (hl : l ∈ C) (habs : ¬ AbsorbsAt F C l) {M : Trail}
-    (hM : NoConflict F M) :
+    (hM : NoConflict F M) (hprop : Propagated F M) :
     RelatesWithinSteps (EagerStep P) (.run M F) .fail (V.card + 2) ∨
       ∃ (M' : Trail) (C' : Clause ℕ) (u : Literal ℕ),
         RelatesWithinSteps (EagerStep P) (.run M F) (.run M' (C' :: F)) (V.card + 2) ∧
-        NoConflict (C' :: F) M' ∧ (∀ x ∈ C', x.1 ∈ F.vars) ∧ u ∈ C' ∧
+        EagerTrail (C' :: F) M' ∧ Trail.level M' < V.card ∧ (∀ x ∈ C', x.1 ∈ F.vars) ∧ u ∈ C' ∧
         ¬ UnitDerives F (negationsExcept C l) u ∧
         UnitDerives (C' :: F) (negationsExcept C l) u := by
   obtain ⟨Ka, hruna, hKa, hKadec, hdonea⟩ := exists_propagate (P := P) hV (F := F) .nil
   rw [List.append_nil] at hruna hKa hdonea
-  have hstart := RelatesInSteps.head _ _ _ _ (.restart (P := P) hM) hruna
+  have hstart := RelatesInSteps.head _ _ _ _ (.restart (P := P) hM hprop) hruna
   by_cases hconfa : NoConflict F Ka
   swap
   · obtain ⟨c, hc, hfalse⟩ : ∃ c ∈ F, Trail.Falsifies Ka c := by simpa [NoConflict] using hconfa
     have hlen := hKa.length_le hV
     exact .inl ⟨_, by omega, hstart.tail _ _ _ _ (.fail hc hfalse hKadec)⟩
-  have hAvars : ∀ t ∈ negationsExcept C l, t.1 ∈ F.vars := fun _ ht => by
-    obtain ⟨y, hy, _, rfl⟩ := mem_negationsExcept.1 ht
-    exact hCvars y hy
+  have hAvars : ∀ t ∈ negationsExcept C l, t.1 ∈ F.vars := fun _ ht =>
+    (mem_negationsExcept.1 ht).elim fun y ⟨hy, _, heq⟩ => heq ▸ hCvars y hy
   obtain ⟨Kb, hrunb, hB, hBconf, hBprop, hBdec, hBA⟩ := exists_assume (P := P) hV
     (fun h => habs (.inl h)) hKa hconfa (hdonea hconfa)
     (fun _ hl => absurd (hKadec _ hl) (by simp)) _ (List.Subset.refl _) hAvars
@@ -296,14 +314,15 @@ private theorem exists_round (hP : IsLearningScheme P) {F : CNF ℕ} {V : Finset
     not_unitRefutes_of_propagated hconf (hdonec hconf) hT.nodup
       (hCsub _ hBT (lits_append Kc _ ▸ List.mem_append_right _ List.mem_cons_self)) hC
   obtain ⟨C', hPC, hC'⟩ := hP F _ hT ⟨⟨l.negate, true⟩, by simp, rfl⟩ hconfc
-  obtain ⟨u, hu, _, hrest, M₀, hlearn, hnc⟩ := exists_eagerStep_learn hT hconfc hPC hC'
+  obtain ⟨u, hu, _, hrest, M₀, hlearn, _⟩ := exists_eagerStep_learn hT hconfc hPC hC'
   rw [Trail.beforeDecision_append hKcdec] at hrest
   have hall := (hstart.trans hrunb).trans
     ((RelatesInSteps.head _ _ _ _ (.decide hBconf hBprop hundef (hCvars l hl)) hrunc).tail
       _ _ _ _ hlearn)
   have hTlen := hT.length_le hV
   simp only [← hBdef, List.length_append, List.length_cons] at hTlen
-  refine .inr ⟨_, C', u, ⟨_, by omega, hall⟩, hnc,
+  refine .inr ⟨_, C', u, ⟨_, by omega, hall⟩, hlearn.eagerTrail hT,
+    (level_lt_of_learn hconfc hlearn).trans_le ((Trail.level_le_length _).trans (hT.length_le hV)),
     fun x hx => hT.mem_vars (Trail.mem_vars_of_mem_lits (l := x.negate) (hC'.falsifies x hx)),
     hu, fun hder => Trail.negate_not_mem hT.nodup
       (hBT (mem_lits_of_unitDerives hBconf hBprop hBA hder)) (hC'.falsifies u hu),
@@ -313,10 +332,11 @@ private theorem exists_round (hP : IsLearningScheme P) {F : CNF ℕ} {V : Finset
 
 /-! ### The simulation -/
 
-/-- A running state between conflicts: no clause is false, the clauses of `φ` are kept, and no new
-variable appears. -/
+/-- A running state between conflicts: no clause is false, no unit propagation applies, the clauses
+of `φ` are kept, and no new variable appears. -/
 private structure Between (φ : CNF ℕ) (M : Trail) (F : CNF ℕ) : Prop where
   noConflict : NoConflict F M
+  propagated : Propagated F M
   subset : φ ⊆ F
   vars : ∀ x ∈ F.vars, x ∈ φ.vars
 
@@ -346,20 +366,76 @@ private theorem Reaches.weaken {φ : CNF ℕ} {M : Trail} {F : CNF ℕ} {k : ℕ
     (h : Reaches P φ M F k Q) (hQR : ∀ F', F ⊆ F' → Q F' → R F') : Reaches P φ M F k R :=
   h.imp id fun ⟨M', F', h, hb, hsub, hQ⟩ => ⟨M', F', h, hb, hsub, hQR F' hsub hQ⟩
 
+/-- Runs unit propagation and resolves cascading conflicts until either the run fails or reaches a
+state between conflicts. -/
+private theorem exists_settle (hP : IsLearningScheme P) {φ : CNF ℕ} {M : Trail} {F : CNF ℕ}
+    (h : EagerTrail F M) (hφ : φ ⊆ F) (hvars : ∀ x ∈ F.vars, x ∈ φ.vars) :
+    Reaches P φ M F ((Trail.level M + 1) * (φ.vars.toFinset.card + 1)) fun _ => True := by
+  let V := φ.vars.toFinset
+  induction hk : Trail.level M using Nat.strong_induction_on generalizing M F with
+  | _ k ih =>
+    have hV : ∀ x ∈ F.vars, x ∈ V := fun _ hx => List.mem_toFinset.2 (hvars _ hx)
+    obtain ⟨K, hrunK, hKM, hKdec, hdone⟩ := exists_propagate (P := P) hV h
+    have hKlen : K.length ≤ V.card := by
+      have := hKM.length_le hV
+      simp only [List.length_append] at this
+      omega
+    by_cases hconf : NoConflict F (K ++ M)
+    · exact .inr ⟨K ++ M, F,
+        ⟨K.length, hKlen.trans ((Nat.le_succ _).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))),
+          hrunK⟩,
+        ⟨hconf, hdone hconf, hφ, hvars⟩, List.Subset.refl _, trivial⟩
+    by_cases hdec : ∃ e ∈ K ++ M, e.decision = true
+    swap
+    · obtain ⟨c, hc, hfalse⟩ : ∃ c ∈ F, Trail.Falsifies (K ++ M) c :=
+        by_contra fun h => hconf fun c hc hfalse => h ⟨c, hc, hfalse⟩
+      exact .inl ⟨K.length + 1,
+        (Nat.add_le_add_right hKlen 1).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)),
+        hrunK.tail _ _ _ _ (.fail hc hfalse fun e he =>
+          Bool.eq_false_iff.2 fun hd => hdec ⟨e, he, hd⟩)⟩
+    obtain ⟨C, hPC, hC⟩ := hP F (K ++ M) hKM hdec hconf
+    obtain ⟨u, _, _, _, M₀, hlearn, _⟩ := exists_eagerStep_learn hKM hconf hPC hC
+    have hlevK : Trail.level (K ++ M) = k := by
+      have hnil : K.filter Entry.decision = [] :=
+        List.filter_eq_nil_iff.2 fun e he => by simp [hKdec e he]
+      simp only [Trail.level, List.filter_append, hnil, List.nil_append]
+      exact hk
+    have hlt : Trail.level (⟨u, false⟩ :: M₀) < k := hlevK ▸ level_lt_of_learn hconf hlearn
+    have hvars₁ : ∀ x ∈ CNF.vars (C :: F), x ∈ φ.vars := fun x hx =>
+      (CNF.mem_vars_cons.1 hx).elim
+        (fun ⟨b, hxc⟩ => hvars x (hKM.mem_vars
+          (Trail.mem_vars_of_mem_lits (l := Std.Internal.Sat.Literal.negate (x, b))
+            (hC.falsifies _ hxc))))
+        (hvars x)
+    have hstep : RelatesWithinSteps (EagerStep P) (.run M F)
+        (.run (⟨u, false⟩ :: M₀) (C :: F)) (V.card + 1) :=
+      ⟨K.length + 1, by omega, hrunK.tail _ _ _ _ hlearn⟩
+    have hbound : V.card + 1 + (Trail.level (⟨u, false⟩ :: M₀) + 1) * (V.card + 1) ≤
+        (k + 1) * (V.card + 1) := by
+      rw [Nat.add_comm (V.card + 1), ← Nat.succ_mul]
+      exact Nat.mul_le_mul_right _ (by omega)
+    exact (ih _ hlt (hlearn.eagerTrail hKM) (hφ.trans (List.subset_cons_self C F)) hvars₁ rfl).imp
+      (fun hfail => RelatesWithinSteps.mono hbound (hstep.trans hfail))
+      fun ⟨M', F', hrun', hb', hsub', _⟩ =>
+        ⟨M', F', RelatesWithinSteps.mono hbound (hstep.trans hrun'), hb',
+          (List.subset_cons_self C F).trans hsub', trivial⟩
+
 /-- Repeating conflicts until the clause is absorbed at `l`. -/
 private theorem reaches_absorbsAt (hP : IsLearningScheme P) {φ : CNF ℕ} {C : Clause ℕ}
     (hCvars : ∀ x ∈ C, x.1 ∈ φ.vars) {l : Literal ℕ} (hl : l ∈ C) {M : Trail} {F : CNF ℕ}
     (hb : Between φ M F) (hC : OneProvable F C) :
-    Reaches P φ M F (2 * φ.vars.toFinset.card * (φ.vars.toFinset.card + 2))
+    Reaches P φ M F
+      (2 * φ.vars.toFinset.card * ((φ.vars.toFinset.card + 1) * (φ.vars.toFinset.card + 2)))
       (AbsorbsAt · C l) := by
   classical
   let n := φ.vars.toFinset.card
+  let r := (n + 1) * (n + 2)
   let box : Finset (Literal ℕ) := φ.vars.toFinset ×ˢ Finset.univ
   let derived (F : CNF ℕ) : Finset (Literal ℕ) := box.filter (UnitDerives F (negationsExcept C l))
   have hbox : box.card = 2 * n := by simp [box, n, Nat.mul_comm]
   have hle (F) : (derived F).card ≤ 2 * n := hbox ▸ Finset.card_filter_le _ _
   suffices ∀ m M F, Between φ M F → OneProvable F C → 2 * n - (derived F).card = m →
-      Reaches P φ M F (m * (n + 2)) (AbsorbsAt · C l) from
+      Reaches P φ M F (m * r) (AbsorbsAt · C l) from
     (this _ M F hb hC rfl).mono (Nat.mul_le_mul_right _ (Nat.sub_le _ _))
   intro m
   induction m using Nat.strong_induction_on with
@@ -368,52 +444,60 @@ private theorem reaches_absorbsAt (hP : IsLearningScheme P) {φ : CNF ℕ} {C : 
     by_cases habs : AbsorbsAt F C l
     · exact .inr ⟨M, F, RelatesWithinSteps.mono (Nat.zero_le _) (.refl _), hb,
         List.Subset.refl _, habs⟩
-    have hlbox : l ∈ box :=
-      Finset.mem_product.2 ⟨List.mem_toFinset.2 (hCvars l hl), Finset.mem_univ _⟩
     have hlt : (derived F).card < 2 * n := hbox ▸ Finset.card_lt_card
-      ⟨Finset.filter_subset _ _, fun h => habs (.inr (Finset.mem_filter.1 (h hlbox)).2)⟩
+      ⟨Finset.filter_subset _ _, fun h => habs (.inr (Finset.mem_filter.1 (h (Finset.mem_product.2
+        ⟨List.mem_toFinset.2 (hCvars l hl), Finset.mem_univ _⟩))).2)⟩
     have hFvars : ∀ x ∈ φ.vars, x ∈ F.vars := fun _ hx =>
       let ⟨c, hc, b, hb'⟩ := CNF.mem_vars.1 hx
       CNF.mem_vars.2 ⟨c, hb.subset hc, b, hb'⟩
-    rcases exists_round hP (V := φ.vars.toFinset)
-        (fun _ hx => List.mem_toFinset.2 (hb.vars _ hx)) hC (fun _ hx => hFvars _ (hCvars _ hx))
-        hl habs hb.noConflict with h | ⟨M', C', u, hrun, hnc, hC'vars, hu, hnot, hder⟩
-    · exact .inl (RelatesWithinSteps.mono (Nat.le_mul_of_pos_left _ (by omega)) h)
-    have hsub : F ⊆ C' :: F := List.subset_cons_self _ _
-    have hb' : Between φ M' (C' :: F) :=
-      ⟨hnc, hb.subset.trans hsub, fun x hx =>
-        (CNF.mem_vars_cons.1 hx).elim (fun ⟨_, hxc⟩ => hb.vars x (hC'vars _ hxc)) (hb.vars x)⟩
-    have hgrow : (derived F).card < (derived (C' :: F)).card :=
-      Finset.card_lt_card
-        ⟨Finset.monotone_filter_right box fun _ _ hd => hd.mono hsub (List.Subset.refl _),
-        fun h => hnot (Finset.mem_filter.1 (h (Finset.mem_filter.2
-          ⟨Finset.mem_product.2 ⟨List.mem_toFinset.2 (hb.vars _ (hC'vars u hu)), Finset.mem_univ _⟩,
-            hder⟩))).2⟩
-    have hmono := hle (C' :: F)
-    have hcost : n + 2 + (2 * n - (derived (C' :: F)).card) * (n + 2) ≤ m * (n + 2) := by
-      rw [Nat.add_comm (n + 2), ← Nat.succ_mul]
+    rcases exists_round hP (V := φ.vars.toFinset) (fun _ hx => List.mem_toFinset.2 (hb.vars _ hx))
+        hC (fun _ hx => hFvars _ (hCvars _ hx)) hl habs hb.noConflict hb.propagated with
+      h | ⟨M₁, C', u, hrun, hM₁, hlev₁, hC'vars, hu, hnot, hder⟩
+    · exact .inl (RelatesWithinSteps.mono ((Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans
+        (Nat.le_mul_of_pos_left _ (by omega))) h)
+    have hsub₁ : F ⊆ C' :: F := List.subset_cons_self _ _
+    have hvars₁ : ∀ x ∈ CNF.vars (C' :: F), x ∈ φ.vars := fun x hx =>
+      (CNF.mem_vars_cons.1 hx).elim (fun ⟨_, hxc⟩ => hb.vars x (hC'vars _ hxc)) (hb.vars x)
+    have hround : n + 2 + (Trail.level M₁ + 1) * (n + 1) ≤ r :=
+      (Nat.add_le_add_left (Nat.mul_le_mul hlev₁ (Nat.le_succ _)) _).trans_eq
+        (by rw [Nat.add_comm, ← Nat.succ_mul])
+    rcases exists_settle hP hM₁ (hb.subset.trans hsub₁) hvars₁ with
+      hfail | ⟨M', F', hsettle, hb', hsub', _⟩
+    · exact .inl (RelatesWithinSteps.mono (hround.trans (Nat.le_mul_of_pos_left _ (by omega)))
+        (hrun.trans hfail))
+    have hsub : F ⊆ F' := hsub₁.trans hsub'
+    have hgrow : (derived F).card < (derived F').card := Finset.card_lt_card
+      ⟨Finset.monotone_filter_right box fun _ _ hd => hd.mono hsub (List.Subset.refl _),
+      fun h => hnot (Finset.mem_filter.1 (h (Finset.mem_filter.2
+        ⟨Finset.mem_product.2 ⟨List.mem_toFinset.2 (hb.vars _ (hC'vars u hu)), Finset.mem_univ _⟩,
+          hder.mono hsub' (List.Subset.refl _)⟩))).2⟩
+    have hmono := hle F'
+    have hcost : r + (2 * n - (derived F').card) * r ≤ m * r := by
+      rw [Nat.add_comm r, ← Nat.succ_mul]
       exact Nat.mul_le_mul_right _ (by omega)
-    exact (ih (2 * n - (derived (C' :: F)).card) (by omega) M' (C' :: F) hb' (hC.mono hsub) rfl).imp
-      (fun h => RelatesWithinSteps.mono hcost (hrun.trans h))
-      fun ⟨M'', F'', hrun', hb'', hsub', habs'⟩ =>
-        ⟨M'', F'', RelatesWithinSteps.mono hcost (hrun.trans hrun'), hb'', hsub.trans hsub', habs'⟩
+    have hstep := RelatesWithinSteps.mono hround (hrun.trans hsettle)
+    exact (ih (2 * n - (derived F').card) (by omega) M' F' hb' (hC.mono hsub) rfl).imp
+      (fun h => RelatesWithinSteps.mono hcost (hstep.trans h))
+      fun ⟨M'', F'', hr, hb'', hs, habs'⟩ =>
+        ⟨M'', F'', RelatesWithinSteps.mono hcost (hstep.trans hr), hb'', hsub.trans hs, habs'⟩
 
 /-- Repeating conflicts until the whole clause is absorbed. -/
 private theorem reaches_absorbs (hP : IsLearningScheme P) {φ : CNF ℕ} {C : Clause ℕ}
     (hCvars : ∀ x ∈ C, x.1 ∈ φ.vars) (hwidth : C.width ≤ 2 * φ.vars.toFinset.card) {M : Trail}
     {F : CNF ℕ} (hb : Between φ M F) (hC : OneProvable F C) :
-    Reaches P φ M F (4 * φ.vars.toFinset.card ^ 2 * (φ.vars.toFinset.card + 2))
+    Reaches P φ M F
+      (4 * φ.vars.toFinset.card ^ 2 * (φ.vars.toFinset.card + 1) * (φ.vars.toFinset.card + 2))
       (Absorbs · C) := by
   classical
   have hlen : C.dedup.length ≤ 2 * φ.vars.toFinset.card := List.card_toFinset C ▸ hwidth
   generalize hn : φ.vars.toFinset.card = n at hlen ⊢
+  let k := 2 * n * ((n + 1) * (n + 2))
   suffices ∀ ls : List (Literal ℕ), (∀ x ∈ ls, x ∈ C) → ∀ M F, Between φ M F → OneProvable F C →
-      Reaches P φ M F (ls.length * (2 * n * (n + 2))) fun F' => ∀ x ∈ ls, AbsorbsAt F' C x by
+      Reaches P φ M F (ls.length * k) fun F' => ∀ x ∈ ls, AbsorbsAt F' C x by
     refine ((this C.dedup (fun _ hx => List.mem_dedup.1 hx) M F hb hC).mono ?_).weaken
       fun _ _ h x hx => h x (List.mem_dedup.2 hx)
-    calc C.dedup.length * (2 * n * (n + 2)) ≤ 2 * n * (2 * n * (n + 2)) :=
-          Nat.mul_le_mul_right _ hlen
-      _ = 4 * n ^ 2 * (n + 2) := by ring
+    calc C.dedup.length * k ≤ 2 * n * k := Nat.mul_le_mul_right _ hlen
+      _ = 4 * n ^ 2 * (n + 1) * (n + 2) := by dsimp only [k]; ring
   intro ls
   induction ls with
   | nil =>
@@ -422,7 +506,7 @@ private theorem reaches_absorbs (hP : IsLearningScheme P) {φ : CNF ℕ} {C : Cl
   | cons x ls ih =>
     intro hls M F hb hC
     refine ((ih (fun _ hy => hls _ (List.mem_cons_of_mem _ hy)) M F hb hC).bind
-      (k' := 2 * n * (n + 2)) (R := fun F' => ∀ y ∈ x :: ls, AbsorbsAt F' C y)
+      (R := fun F' => ∀ y ∈ x :: ls, AbsorbsAt F' C y)
       fun M' F' hb' hsub habs => ?_).mono (Nat.succ_mul ls.length _).ge
     have hx := hn ▸ reaches_absorbsAt hP hCvars (hls x List.mem_cons_self) hb' (hC.mono hsub)
     exact hx.weaken fun _ hsub' hx y hy =>
@@ -432,7 +516,8 @@ private theorem reaches_absorbs (hP : IsLearningScheme P) {φ : CNF ℕ} {C : Cl
 private theorem reaches_lines (hP : IsLearningScheme P) {φ : CNF ℕ} {ls : List (Clause ℕ)}
     (hls : φ.IsProof ls) {M : Trail} {F : CNF ℕ} (hb : Between φ M F) :
     Reaches P φ M F
-      (ls.length * (4 * φ.vars.toFinset.card ^ 2 * (φ.vars.toFinset.card + 2)))
+      (ls.length *
+        (4 * φ.vars.toFinset.card ^ 2 * (φ.vars.toFinset.card + 1) * (φ.vars.toFinset.card + 2)))
       fun F' => ∀ c ∈ ls, Absorbs F' c ∧ OneProvable F' c := by
   induction hls with
   | nil =>
@@ -446,7 +531,7 @@ private theorem reaches_lines (hP : IsLearningScheme P) {φ : CNF ℕ} {ls : Lis
           .inl ⟨_, hsub (hb.subset hc), fun _ hx => .assume (List.mem_map_of_mem hx)⟩⟩)
         (h c')).mono (Nat.mul_le_mul_right _ (by simp))
   | @resolvent ls c₁ c₂ v hls h₁ h₂ hv₁ hv₂ ih =>
-    refine (ih.bind (k' := 4 * φ.vars.toFinset.card ^ 2 * (φ.vars.toFinset.card + 2))
+    refine (ih.bind
       (R := fun F' => ∀ c ∈ c₁.resolvent c₂ v :: ls, Absorbs F' c ∧ OneProvable F' c)
       fun M' F' hb' _ h => ?_).mono (Nat.succ_mul ls.length _).ge
     have hprov := oneProvable_resolvent (h c₁ h₁).1 (h c₂ h₂).1 hv₁ hv₂
@@ -459,27 +544,27 @@ private theorem reaches_lines (hP : IsLearningScheme P) {φ : CNF ℕ} {ls : Lis
 /-- **CDCL polynomially simulates resolution** [PipatsrisawatDarwiche2011, Theorem 1]: if
 `φ` has `n` variables and a resolution refutation with at most `s` lines, then for every `P` that
 allows an asserting clause at every conflict above decision level zero, some run of eager CDCL
-learning only clauses allowed by `P` reaches `fail` within `4 n² (n + 2) s + n + 2` steps.
+learning only clauses allowed by `P` (with unit propagation run to completion before every decision
+and every restart) reaches `fail` within `4 n² (n + 1) (n + 2) s + 2 n + 3` steps.
 The bound counts steps. Clauses are lists that may repeat literals, and their total length is
 not bounded here. -/
 theorem relatesWithinSteps_fail_of_refutableInSize (hP : IsLearningScheme P) {φ : CNF ℕ} {s : ℕ}
     (h : φ.RefutableInSize s) :
     RelatesWithinSteps (EagerStep P) (.run [] φ) .fail
-      (4 * φ.vars.toFinset.card ^ 2 * (φ.vars.toFinset.card + 2) * s +
-        (φ.vars.toFinset.card + 2)) := by
+      (4 * φ.vars.toFinset.card ^ 2 * (φ.vars.toFinset.card + 1) * (φ.vars.toFinset.card + 2) * s +
+        (2 * φ.vars.toFinset.card + 3)) := by
   obtain ⟨ls, hls, hnil, hlen⟩ := h
-  by_cases hφ : [] ∈ φ
-  · exact RelatesWithinSteps.mono (by omega)
-      (.single (.fail hφ (by simp [Trail.Falsifies]) (by simp)))
-  have hb : Between φ [] φ :=
-    ⟨fun c hc hfalse => hφ ((List.eq_nil_iff_forall_not_mem.2 fun x hx => by
-      simpa [Trail.lits] using hfalse x hx) ▸ hc), List.Subset.refl _, fun _ h => h⟩
-  have hbound : ls.length * (4 * φ.vars.toFinset.card ^ 2 * (φ.vars.toFinset.card + 2)) ≤
-      4 * φ.vars.toFinset.card ^ 2 * (φ.vars.toFinset.card + 2) * s :=
+  have h0 : (Trail.level [] + 1) * (φ.vars.toFinset.card + 1) = φ.vars.toFinset.card + 1 := by
+    simp [Trail.level]
+  rcases h0 ▸ exists_settle (P := P) hP (φ := φ) .nil (List.Subset.refl _) (fun _ h => h) with
+    h | ⟨M₀, F₀, hinit, hb, _, _⟩
+  · exact RelatesWithinSteps.mono (by omega) h
+  have hbound : ls.length *
+      (4 * φ.vars.toFinset.card ^ 2 * (φ.vars.toFinset.card + 1) * (φ.vars.toFinset.card + 2)) ≤
+      4 * φ.vars.toFinset.card ^ 2 * (φ.vars.toFinset.card + 1) * (φ.vars.toFinset.card + 2) * s :=
     Nat.mul_comm _ _ ▸ Nat.mul_le_mul_left _ hlen
   rcases reaches_lines hP hls hb with h | ⟨M', F', hrun, hb', _, hlines⟩
-  · exact RelatesWithinSteps.mono (hbound.trans (Nat.le_add_right _ _)) h
-  refine RelatesWithinSteps.mono (Nat.add_le_add_right hbound _) (hrun.trans ?_)
+  · exact RelatesWithinSteps.mono (by omega) (hinit.trans h)
   have hV : ∀ x ∈ F'.vars, x ∈ φ.vars.toFinset := fun _ hx => List.mem_toFinset.2 (hb'.vars _ hx)
   obtain ⟨K, hrunK, hK, hKdec, hdone⟩ := exists_propagate (P := P) hV (F := F') .nil
   rw [List.append_nil] at hrunK hK hdone
@@ -487,15 +572,18 @@ theorem relatesWithinSteps_fail_of_refutableInSize (hP : IsLearningScheme P) {φ
     hK.nodup (List.nil_subset _) (hlines [] hnil).2
   obtain ⟨c, hc, hfalse⟩ : ∃ c ∈ F', Trail.Falsifies K c := by simpa [NoConflict] using hconf
   have hKlen := hK.length_le hV
-  exact ⟨_, by omega, (RelatesInSteps.head _ _ _ _ (.restart hb'.noConflict) hrunK).tail
-    _ _ _ _ (.fail hc hfalse hKdec)⟩
+  exact RelatesWithinSteps.mono (by omega) ((hinit.trans hrun).trans
+    ⟨_, (by omega : K.length + 2 ≤ φ.vars.toFinset.card + 2),
+      (RelatesInSteps.head _ _ _ _ (.restart hb'.noConflict hb'.propagated) hrunK).tail
+        _ _ _ _ (.fail hc hfalse hKdec)⟩)
 
 /-- CDCL with **first-UIP** learning polynomially simulates resolution
-[PipatsrisawatDarwiche2011, Corollary 1]. -/
+[PipatsrisawatDarwiche2011, Corollary 1], with unit propagation run to completion before every
+decision and every restart. -/
 theorem relatesWithinSteps_fail_firstUIP {φ : CNF ℕ} {s : ℕ} (h : φ.RefutableInSize s) :
     RelatesWithinSteps (EagerStep fun M F C => C = firstUIP M F) (.run [] φ) .fail
-      (4 * φ.vars.toFinset.card ^ 2 * (φ.vars.toFinset.card + 2) * s +
-        (φ.vars.toFinset.card + 2)) :=
+      (4 * φ.vars.toFinset.card ^ 2 * (φ.vars.toFinset.card + 1) * (φ.vars.toFinset.card + 2) * s +
+        (2 * φ.vars.toFinset.card + 3)) :=
   relatesWithinSteps_fail_of_refutableInSize isLearningScheme_firstUIP h
 
 /-- With any learning scheme, some run of eager CDCL reaches `fail` exactly on the unsatisfiable

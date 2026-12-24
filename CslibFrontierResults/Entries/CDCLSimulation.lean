@@ -24,23 +24,23 @@ register_result "cdcl-simulates-resolution" where
     Cslib.Algorithms.Lean.CDCL.relatesWithinSteps_fail_firstUIP,
     Cslib.Algorithms.Lean.CDCL.isAnalysisScheme_firstUIP,
     Cslib.Algorithms.Lean.CDCL.reflTransGen_eagerStep_fail_iff]
-  scope := "CDCL is a transition system on trails and clause lists: unit propagation and restarts \
-    only while no clause is false, decisions only when also no unit propagation applies, and \
+  scope := "CDCL is a transition system on trails and clause lists: unit propagation only while \
+    no clause is false, decisions and restarts only when also no unit propagation applies, and \
     no forgetting. Conflicts above level zero trigger learning and backjumping to the \
     assertion level. A conflict at level zero ends the run in failure. If a formula with n \
     variables has a resolution refutation with s lines then, for every learning scheme \
     allowing an asserting clause (any consequence of the database that is false with exactly \
     one literal at the newest level) at every conflict above level zero, some run reaches fail \
-    within 4 n² (n + 2) s + n + 2 steps. First-UIP is such a scheme. Conversely, if the scheme \
-    learns only clauses obtained from a false clause by resolving with reasons, a k-step run \
-    to fail gives a refutation with at most |φ| + n k lines. The proof chooses decisions, \
-    restarts and the order of unit propagations. The bounds count steps and proof lines. \
-    Clauses may repeat literals. The theorem gives no bound on their total length. The Lean \
-    proofs omit the polynomial-time construction of the branching sequence \
+    within 4 n² (n + 1) (n + 2) s + 2 n + 3 steps. First-UIP is such a scheme. Conversely, if \
+    the scheme learns only clauses obtained from a false clause by resolving with reasons, a \
+    k-step run to fail gives a refutation with at most |φ| + n k lines. The proof chooses \
+    decisions, restarts and the order of unit propagations. The bounds count steps and proof \
+    lines. Clauses may repeat literals. The theorem gives no bound on their total length. The \
+    Lean proofs omit the polynomial-time construction of the branching sequence \
     (Pipatsrisawat–Darwiche, Theorem 2) and Cook–Reckhow p-simulation with encodings. \
-    Lean permits a restart whenever the current trail falsifies no clause. Algorithm 1 of \
-    Pipatsrisawat–Darwiche (preprint, pp. 6–7, lines 4–14) requires 1-consistency before a \
-    restart. For example, on an empty trail with unit clauses x and ¬x, Lean permits a \
+    Matching Algorithm 1 of Pipatsrisawat–Darwiche (preprint, pp. 6–7, lines 4–14), Lean \
+    requires 1-consistency before a restart: for example, on an empty trail with unit clauses \
+    x and ¬x (or after backjumping with pending propagation), Lean forbids a \
     restart while unit propagation detects the conflict in Algorithm 1. For the forward \
     simulation, the database only needs to entail each learned clause."
   review := .agentReviewed

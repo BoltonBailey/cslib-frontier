@@ -533,6 +533,80 @@ theorem witness_bvp_bounds :
   have hle : ResLin.proofBitSize ls ≤ 302697 := by omega
   nlinarith
 
+/-- Rational semantics bridge on `BVP_0(2)`: `x = (-1, 0)` satisfies both `bvpIneqs 2` and
+`bvpEq 2`, while `x = (0, 0)` falsifies both. -/
+example :
+    (∀ I ∈ ResLin.bvpIneqs 2,
+      (I.bound : ℚ) ≤ ∑ i : Fin 2, (I.coeff i : ℚ) * (if i = 0 then (-1 : ℚ) else 0)) ∧
+    ¬ (∀ I ∈ ResLin.bvpIneqs 2,
+      (I.bound : ℚ) ≤ ∑ i : Fin 2, (I.coeff i : ℚ) * (0 : ℚ)) := by
+  rw [ResLin.bvpIneqs_iff_bvpEq, ResLin.bvpIneqs_iff_bvpEq]
+  constructor <;> simp [ResLin.bvpEq]
+
+/-- Positive `Res(lin_ℚ)` refutability witness for `BVP_0(2)`: `1 + x₀ + 2 x₁ = 0` is refutable
+in `ResLin.IsProof` via Boolean axioms, linear combinations, and simplification. -/
+theorem witness_bvp_refutable :
+    ∃ ls : List (ResLin.LinClause (Fin 2) ℚ),
+      ResLin.IsProof (ResLin.bvpClauses 2) ls ∧ (∅ : ResLin.LinClause (Fin 2) ℚ) ∈ ls := by
+  let e₀ : ResLin.LinEq (Fin 2) ℚ := ResLin.bvpEq 2
+  let e₁ : ResLin.LinEq (Fin 2) ℚ := ⟨Finsupp.single 1 2, 1⟩
+  let e₂ : ResLin.LinEq (Fin 2) ℚ := ⟨Finsupp.single 1 2, 2⟩
+  let l00 : ResLin.LinEq (Fin 2) ℚ := ResLin.LinEq.lit 0 false
+  let l01 : ResLin.LinEq (Fin 2) ℚ := ResLin.LinEq.lit 0 true
+  let l10 : ResLin.LinEq (Fin 2) ℚ := ResLin.LinEq.lit 1 false
+  let l11 : ResLin.LinEq (Fin 2) ℚ := ResLin.LinEq.lit 1 true
+  have heq1 : (1 : ℚ) • e₀ + (-1 : ℚ) • l00 = e₁ := by
+    refine ResLin.LinEq.ext (Finsupp.ext fun i => ?_)
+      (by simp [e₀, e₁, l00, ResLin.bvpEq, ResLin.LinEq.lit])
+    fin_cases i <;> simp [e₀, e₁, l00, ResLin.bvpEq, ResLin.LinEq.lit]
+  have heq2 : (1 : ℚ) • e₀ + (-1 : ℚ) • l01 = e₂ := by
+    refine ResLin.LinEq.ext (Finsupp.ext fun i => ?_)
+      (by norm_num [e₀, e₂, l01, ResLin.bvpEq, ResLin.LinEq.lit])
+    fin_cases i <;> simp [e₀, e₂, l01, ResLin.bvpEq, ResLin.LinEq.lit]
+  have hc2 : (1 : ℚ) • e₂ + (-2 : ℚ) • l10 = ResLin.LinEq.ofConst 2 := by
+    refine ResLin.LinEq.ext (Finsupp.ext fun i => ?_)
+      (by norm_num [e₂, l10, ResLin.LinEq.lit, ResLin.LinEq.ofConst])
+    fin_cases i <;> simp [e₂, l10, ResLin.LinEq.lit, ResLin.LinEq.ofConst]
+  have hc1 : (1 : ℚ) • e₁ + (-2 : ℚ) • l10 = ResLin.LinEq.ofConst 1 := by
+    refine ResLin.LinEq.ext (Finsupp.ext fun i => ?_)
+      (by norm_num [e₁, l10, ResLin.LinEq.lit, ResLin.LinEq.ofConst])
+    fin_cases i <;> simp [e₁, l10, ResLin.LinEq.lit, ResLin.LinEq.ofConst]
+  have hc4 : (1 : ℚ) • e₂ + (-2 : ℚ) • l11 = ResLin.LinEq.ofConst 4 := by
+    refine ResLin.LinEq.ext (Finsupp.ext fun i => ?_)
+      (by norm_num [e₂, l11, ResLin.LinEq.lit, ResLin.LinEq.ofConst])
+    fin_cases i <;> simp [e₂, l11, ResLin.LinEq.lit, ResLin.LinEq.ofConst]
+  have hc3 : (1 : ℚ) • e₁ + (-2 : ℚ) • l11 = ResLin.LinEq.ofConst 3 := by
+    refine ResLin.LinEq.ext (Finsupp.ext fun i => ?_)
+      (by norm_num [e₁, l11, ResLin.LinEq.lit, ResLin.LinEq.ofConst])
+    fin_cases i <;> simp [e₁, l11, ResLin.LinEq.lit, ResLin.LinEq.ofConst]
+  have h1 : ResLin.IsProof (ResLin.bvpClauses 2) [{e₀}] :=
+    ResLin.IsProof.nil.hyp (by simp [ResLin.bvpClauses, e₀])
+  have h2 := h1.boolAx 0
+  have h3 := h2.boolAx 1
+  have h4 := h3.linComb (α := 1) (β := -1) (C₁ := ∅) (C₂ := {l01}) (e₁ := e₀) (e₂ := l00)
+    (by simp) (by simp [ResLin.boolAxiom, l00, l01])
+  rw [heq1, Finset.empty_union] at h4
+  have h5 := h4.linComb (α := 1) (β := -1) (C₁ := ∅) (C₂ := {e₁}) (e₁ := e₀) (e₂ := l01)
+    (by simp) (by simp [Finset.pair_comm])
+  rw [heq2, Finset.empty_union] at h5
+  have h6 := h5.linComb (α := 1) (β := -2) (C₁ := {e₁}) (C₂ := {l11}) (e₁ := e₂) (e₂ := l10)
+    (by simp) (by simp [ResLin.boolAxiom, l10, l11])
+  rw [hc2] at h6
+  have h7 := h6.simplify (c := 2) (by norm_num) (C := {e₁} ∪ {l11}) (by simp)
+  have h8 := h7.linComb (α := 1) (β := -2) (C₁ := {l11}) (C₂ := {l11}) (e₁ := e₁) (e₂ := l10)
+    (by simp [Finset.singleton_union]) (by simp [ResLin.boolAxiom, l10, l11])
+  rw [hc1, Finset.union_self] at h8
+  have h9 := h8.simplify (c := 1) (by norm_num) (C := {l11}) (by simp)
+  have h10 := h9.linComb (α := 1) (β := -2) (C₁ := {e₁}) (C₂ := ∅) (e₁ := e₂) (e₂ := l11)
+    (by simp) (by simp)
+  rw [hc4, Finset.union_empty] at h10
+  have h11 := h10.simplify (c := 4) (by norm_num) (C := {e₁}) (by simp)
+  have h12 := h11.linComb (α := 1) (β := -2) (C₁ := ∅) (C₂ := ∅) (e₁ := e₁) (e₂ := l11)
+    (by simp) (by simp)
+  rw [hc3, Finset.union_empty] at h12
+  have h13 := h12.simplify (c := 3) (by norm_num) (C := ∅) (by simp)
+  exact ⟨_, h13, List.mem_cons_self⟩
+
 end CslibFrontierTests.Logics.Propositional.Resolution.ResLin
 end
 

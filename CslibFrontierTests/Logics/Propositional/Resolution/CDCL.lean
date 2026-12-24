@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.Lean.CDCL.Watched
-import CslibFrontier.Logics.Propositional.CNF.LRATRat
+import CslibFrontier.Logics.Propositional.CNF.LRATRat -- shake: keep
 import CslibFrontier.Logics.Propositional.Pigeonhole
 import CslibFrontier.Logics.Propositional.Resolution.CDCLSimulation
 import CslibFrontier.Logics.Propositional.Resolution.FromLRUP
@@ -70,9 +70,59 @@ example (l : Literal ℕ) :
 example : ¬ EagerStep P (.run decided blocked) (.run [] blocked) := fun h => by
   generalize hS : (State.run decided blocked : State) = S at h
   cases h with
-  | restart hconf =>
+  | restart hconf _ =>
     cases hS
     exact conflict hconf
+
+-- No restart while a unit propagation applies.
+example : ¬ EagerStep P (.run [] unit) (.run [] unit) := by
+  suffices ∀ S, S = .run [] unit → ¬ EagerStep P S (.run [] unit) from this _ rfl
+  intro S hS h
+  cases h with
+  | restart _ hprop =>
+    cases hS
+    exact absurd (hprop [(0, true)] (by simp) (0, true) ⟨by simp, by simp⟩) (by simp [Trail.vars])
+
+-- Restart succeeds from a non-conflicting trail with no remaining unit propagations.
+example : EagerStep P (.run [⟨(0, true), false⟩] unit) (.run [] unit) := by
+  refine .restart (fun c hc hfalse => ?_) (fun r hr l hl => ?_)
+  · rcases List.mem_cons.1 hc with rfl | hc
+    · exact absurd (hfalse (0, true) (by simp)) (by decide)
+    · obtain rfl := List.mem_singleton.1 hc
+      exact absurd (hfalse (1, true) (by simp)) (by decide)
+  · rcases List.mem_cons.1 hr with rfl | hr
+    · obtain rfl := List.mem_singleton.1 hl.1
+      simp [Trail.vars]
+    · obtain rfl := List.mem_singleton.1 hr
+      rcases List.mem_cons.1 hl.1 with rfl | hl1
+      · exact absurd (hl.2 (1, false) (by simp) (by decide)) (by decide)
+      · obtain rfl := List.mem_singleton.1 hl1
+        exact absurd (hl.2 (1, true) (by simp) (by decide)) (by decide)
+
+private abbrev cascade : CNF ℕ :=
+  [[(0, false), (1, true)], [(0, false), (1, false)],
+   [(2, false), (0, true), (3, true)], [(2, false), (0, true), (3, false)],
+   [(2, true), (4, true)], [(2, true), (4, false)]]
+
+private abbrev cascadeConflict : Trail :=
+  [⟨(3, true), false⟩, ⟨(0, false), true⟩, ⟨(2, true), true⟩]
+
+-- After first-UIP backjumping on `cascade`, `NoConflict` holds while `(1, true)` is unit-implied,
+-- so restarting before completing unit propagation is forbidden.
+example :
+    let F' := firstUIP cascadeConflict cascade :: cascade
+    let M' : Trail := [⟨(0, true), false⟩, ⟨(2, true), true⟩]
+    NoConflict F' M' ∧ ¬ EagerStep P (.run M' F') (.run [] F') := by
+  intro F' M'
+  refine ⟨fun c hc => ?_, fun h => ?_⟩
+  · have hF' : ∀ c ∈ F', ¬ M'.Falsifies c := by decide
+    exact hF' c hc
+  · generalize hS : (State.run M' F' : State) = S at h
+    cases h with
+    | restart _ hprop =>
+      cases hS
+      exact absurd (hprop [(0, false), (1, true)] (by simp [F', cascade]) (1, true)
+        ⟨by simp, by decide⟩) (by decide)
 
 -- A literal falsified before the newest decision does not make a clause asserting.
 example : ¬ IsAssertingClause blocked [⟨(1, true), true⟩, ⟨(0, true), true⟩] [(0, false)] :=
