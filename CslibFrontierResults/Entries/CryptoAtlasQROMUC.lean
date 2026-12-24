@@ -33,10 +33,11 @@ import CslibFrontier.Crypto.Quantum.QROM.PreimageQrom
 # Collected results: QROM, quantum cryptography, and Universal Composability atlas
 
 Result registry entries covering Zhandry's compressed standard oracle, QROM collision, preimage,
-Fiat–Shamir, and BCS soundness bounds, library-original QROM Merkle-binding and adaptive
-reprogramming bounds, quantum one-time pad and private-quantum-channel key-entropy lower bounds,
-and library-original Universal Composability snapshot-model composition, adaptive/static relations,
-and protocol realizations.
+Fiat–Shamir, and BCS soundness bounds, library-original QROM Merkle-binding and online
+non-query-adaptive two-stage / proof-reply-adaptive multi-proof reprogramming bounds, quantum
+one-time pad and private-quantum-channel key-entropy lower bounds, and library-original Universal
+Composability call-bounded snapshot-model composition, adaptive/static relations, and static
+protocol realizations and emulations.
 -/
 
 section
@@ -295,8 +296,8 @@ register_result "qrom-bcs-transform-soundness" where
   review := .recorded
 
 register_result "qrom-adaptive-two-stage-and-multi-proof-reprogramming" where
-  title := "q₂-independent online, reply-only-adaptive two-stage and multi-proof QROM \
-    reprogramming bounds"
+  title := "q₂-independent online non-query-adaptive two-stage and proof-reply-adaptive \
+    multi-proof QROM reprogramming bounds"
   topic := "cryptography"
   original := true
   sources := []
@@ -307,12 +308,12 @@ register_result "qrom-adaptive-two-stage-and-multi-proof-reprogramming" where
     qrom_multiProof_fs_reprog_le
   ]
   scope := "Library-original `q₂`-independent online, non-query-adaptive two-stage and \
-    reply-only-adaptive multi-proof QROM reprogramming bounds (background motivation: \
+    proof-reply-adaptive multi-proof QROM reprogramming bounds (background motivation: \
     Grilo-Hövelmanns-Hülsing-Majenz ASIACRYPT 2021, Ambainis-Hamburg-Unruh 2019, and \
     Don-Fehr-Majenz-Schaffner 2019). Proves `2 * q₁ * √δ` online, non-query-adaptive two-stage \
     reprogramming (linear in `q₁` via standard O2H rather than Grilo et al.'s `√q₁` uniform-fresh \
     bound), `2 * q₁ / √|Salt|` salted two-stage reprogramming, and the sequential `Qp`-proof \
-    online, reply-only-adaptive Fiat-Shamir reprogramming bound `Qp * (Qp - 1) / |Salt| + \
+    online, proof-reply-adaptive Fiat-Shamir reprogramming bound `Qp * (Qp - 1) / |Salt| + \
     2 * Qp * Qro / √|Salt|` (independent of `m`, for total superposition query budget `Qro`). \
     Inherits the sequential unitary single-query `QuantumOracleAlg` model (`runStage`, which \
     ignores `A.init` and starts from the incoming coherent state; no parallel queries, \
@@ -415,7 +416,8 @@ section
 open Cslib.Crypto.Protocols.UC
 
 register_result "uc-single-session-adaptive-snapshot-composition" where
-  title := "Single-session adaptive UC composition infrastructure in the snapshot corruption model"
+  title := "Single-session call-bounded adaptive UC composition infrastructure in the snapshot \
+    corruption model"
   topic := "cryptography"
   original := true
   sources := []
@@ -441,7 +443,8 @@ register_result "uc-single-session-adaptive-snapshot-composition" where
   review := .recorded
 
 register_result "uc-static-emulation-from-adaptive-snapshot-emulation" where
-  title := "Static UC emulation from adaptive emulation in the snapshot corruption router"
+  title := "Static call-bounded UC emulation from adaptive emulation in the snapshot corruption \
+    router"
   topic := "cryptography"
   original := true
   sources := []
@@ -460,7 +463,7 @@ register_result "uc-static-emulation-from-adaptive-snapshot-emulation" where
   review := .recorded
 
 register_result "uc-static-vs-adaptive-erasing-separation" where
-  title := "Static-vs-adaptive UC emulation separation for erasing protocols"
+  title := "Static-vs-adaptive call-bounded UC emulation separation for erasing protocols"
   topic := "cryptography"
   original := true
   sources := []
@@ -480,8 +483,8 @@ register_result "uc-static-vs-adaptive-erasing-separation" where
   review := .recorded
 
 register_result "uc-crs-dual-mode-ddh-commitment-realization" where
-  title := "Admissible-tester word-port UC emulation of dual-mode DDH commitment in F_crs under \
-    deterministic setup"
+  title := "Static admissible-tester word-port UC emulation of dual-mode DDH commitment in F_crs \
+    under deterministic setup"
   topic := "cryptography"
   original := true
   sources := []
@@ -508,7 +511,7 @@ register_result "uc-crs-dual-mode-ddh-commitment-realization" where
   review := .recorded
 
 register_result "uc-local-ro-bit-commitment-realization" where
-  title := "Statistical call-bounded UC realization of bit commitment in the local RO hybrid"
+  title := "Static call-bounded statistical UC realization of bit commitment in the local RO hybrid"
   topic := "cryptography"
   original := true
   sources := []
@@ -541,8 +544,8 @@ register_result "uc-local-ro-bit-commitment-realization" where
     state call-bounded statistical model and local subroutine froDyadic."
 
 register_result "uc-pvw-dual-mode-ddh-ot-realization" where
-  title := "Admissible-tester word-port UC emulation of dual-mode DDH 1-out-of-2 OT in F_crs \
-    under deterministic setup"
+  title := "Static admissible-tester word-port UC emulation of dual-mode DDH 1-out-of-2 bit OT in \
+    F_crs under deterministic setup"
   topic := "cryptography"
   original := true
   sources := []
@@ -570,7 +573,8 @@ register_result "uc-pvw-dual-mode-ddh-ot-realization" where
   review := .recorded
 
 register_result "uc-unconditional-string-ot-from-bit-ot" where
-  title := "Unconditional statistical UC realization of fixed-length string OT from bit OT"
+  title := "Static call-bounded statistical UC realization of fixed-length string OT from bit OT \
+    (unbounded-computation simulator)"
   topic := "cryptography"
   original := true
   sources := []
@@ -595,7 +599,8 @@ register_result "uc-unconditional-string-ot-from-bit-ot" where
   review := .recorded
 
 register_result "uc-pke-realization-from-ind-cca2-and-cramer-shoup" where
-  title := "Admissible-tester word-port UC realization of F_pke from IND-CCA2 and Cramer–Shoup"
+  title := "Static, sealed-key, simulator-dependent-tester two-party word-port UC emulation step \
+    of fpke from IND-CCA2 and deterministic-setup Cramer–Shoup"
   topic := "cryptography"
   original := true
   sources := []
@@ -605,22 +610,44 @@ register_result "uc-pke-realization-from-ind-cca2-and-cramer-shoup" where
     emulatesOn_pkeProtocol_wordINDCCA2_admissibleTesters,
     emulatesOn_cramerShoup_admissibleTesters
   ]
-  scope := "Library-original computational UC realization in this library's pull-based, \
-    static-corruption, uniform strict-PPT word-port model (#5293, #8377; no unrestricted ITM UC \
-    theorem is claimed; background context: Canetti 2020 Section 7.2, Canetti–Herzog 2011 \
-    Appendix B.2 Figure 14, Boneh–Shoup 2023 Sections 12.1 and 12.5, and Cramer–Shoup 1998/2003; \
-    non-UC Cramer–Shoup IND-CCA2 is separately registered as `cramer-shoup-ddh-cca`). Proves \
-    admissible-tester `Computational.EmulatesOn` of single-session pull-port `fpke` from a \
-    perfectly correct strict-PPT IND-CCA2 `WordPKEScheme` with PPT leakage (`INDCCA2On` / \
-    `WordINDCCA2`), and instantiates it with multiplicative Cramer–Shoup (assuming full collision \
-    resistance on well-formed inputs plus DDH on a deterministic poly-time group selector `d`). \
-    Uses sealed-key corruption for `0 ∈ C` (corrupted decryptor neither learns `sk`/coins nor \
-    chooses `pk`) and `Computational.AdversaryCap` plus simulator-dependent tester class \
-    `PKEReplyFit` for `0 ∉ C` (tracked in #5293 and #8377)."
+  scope := "Library-original intermediate computational UC emulation step (not a full \
+    Byzantine-corrupting UC realization of `F_pke`; tracked in #5293 and #8377) in this library's \
+    fixed two-party (`Fin 2`: decryptor `0`, encryptor `1`), pull-based, static-corruption, \
+    uniform strict-PPT word-port model (no unrestricted ITM UC theorem is claimed; background \
+    context: Canetti 2020 Section 7.2, Canetti–Herzog 2011 Appendix B.2 Figure 14, Boneh–Shoup \
+    2023 Sections 12.1 and 12.5 and Exercise 12.27, and Cramer–Shoup 1998/2003; non-UC \
+    Cramer–Shoup IND-CCA2 is separately registered as `cramer-shoup-ddh-cca`). Observable \
+    deviations of single-session pull-port `fpke` from Canetti–Herzog 2011 Appendix B.2 Figure 14 \
+    include first-write-wins ciphertext collisions (`insertTableIfAbsent`), recording only \
+    honest-owner encryptions under the registered key, per-request backdoor delivery where \
+    `pkeSim E` serves unrecorded decryption misses with its saved secret key `sk`, a single \
+    pending slot per role (inputs while pending are ignored), non-consuming `poll` with \
+    overwriting deliveries, and silently ignored invalid messages (`validMsg κ m = false`). \
+    Proves admissible-tester `Computational.EmulatesOn` of `fpke` from a perfectly correct \
+    strict-PPT IND-CCA2 `WordPKEScheme` with PPT leakage (`INDCCA2On` / `WordINDCCA2`), and \
+    instantiates it with multiplicative Cramer–Shoup over a `DecodablePrimeOrderGroupFamily` `F` \
+    with deterministic poly-time group selector `d`, unary-poly-time `keyLen` \
+    (`ComputableInPolyTime keyLen encUnary encUnary`), `F.isElem` message validity, constant \
+    generator-encoding leakage `dummy`, DDH for `fun n => PMF.pure (d n)`, and full collision \
+    resistance (`hCR`) on well-formed inputs of the mod-`F.order` reduced hash \
+    `(ofBits (H (p, x)) : ZMod (F.order p.1))` (not raw bit-string `H`). Uses sealed-key \
+    corruption for `0 ∈ C`: `pkeProtocol E` ignores `C`, seals `(pk, sk)` inside `RealPKEState`, \
+    discards key-generation coins, and neither exposes `sk`/coins nor lets a corrupt decryptor \
+    choose `pk` (giving `0` advantage via `eval_exec_pkeProtocol_of_mem` without `E.Correct` or \
+    `INDCCA2On`). For `0 ∉ C`, restricts testers via `Computational.AdversaryCap` and \
+    simulator-dependent `PKEReplyFit`, which assumes a `Computational.ReplyCap` on \
+    `execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E)` (depending on the proof-built \
+    simulator `pkeSim E`; tracked in #5293 and #8377); `PKEReplyFit` is non-vacuously witnessed \
+    with `dummyAdversary` at `C = ∅` only for concrete `trivialPKE` (`emptyRoundTripEnv`, \
+    positive) and `idPKEWord` (`wordDistEnv`, negative separation refuting `EmulatesOn` and \
+    `WordINDCCA2`) in `CslibFrontierTests/Crypto/UCPKERealize.lean` (no general all-PPT-\
+    environment `dummyAdversary` admission lemma, and no `C = {1}` or `cramerShoupWordPKEScheme` \
+    `PKEReplyFit` witness)."
   review := .recorded
 
 register_result "uc-unconditional-homomorphic-commitment-and-and-from-bit-ot" where
-  title := "Unconditional statistical UC realizations of fHCom, fHCom2, and fHComAnd from bit OT"
+  title := "Static call-bounded statistical UC realizations of fHCom, fHCom2, and fHComAnd from \
+    bit OT (unbounded-computation simulator)"
   topic := "cryptography"
   original := true
   sources := []
@@ -642,8 +669,8 @@ register_result "uc-unconditional-homomorphic-commitment-and-and-from-bit-ot" wh
   review := .recorded
 
 register_result "uc-joint-state-signatures-computational-emulation" where
-  title := "Fixed-session admissible-adversary word-port UC emulation of multi-session signatures \
-    via joint state"
+  title := "Static fixed-session admissible-adversary word-port UC emulation of multi-session \
+    signatures via joint state"
   topic := "cryptography"
   original := true
   sources := []
@@ -677,7 +704,8 @@ register_result "uc-joint-state-signatures-computational-emulation" where
     explicitly state fixed session count m ≥ 1 and JucSigAdversaryAdmissible."
 
 register_result "uc-dolev-strong-exact-zero-error-broadcast-realization" where
-  title := "Exact 0-error call-bounded UC realization of broadcast by fsyncSig-hybrid Dolev–Strong"
+  title := "Exact 0-error static-corruption call-bounded UC realization of broadcast by \
+    fsyncSig-hybrid Dolev–Strong"
   topic := "cryptography"
   original := true
   sources := []
@@ -688,12 +716,15 @@ register_result "uc-dolev-strong-exact-zero-error-broadcast-realization" where
     DolevStrong.realizesWithin_dolevStrong,
     DolevStrong.realizes_dolevStrong
   ]
-  scope := "Library-original call-bounded statistical UC realization (#8377, #6043; background \
-    motivation: Dolev–Strong 1983 Section 4 Theorem 3, printed pp. 662–663, and Canetti 2020; \
-    faithful non-UC Theorem 3 with its two-value relay cap and `O(n²)` communication bound is \
-    separately registered as `dolev-strong-authenticated-broadcast`). Proves exact `0`-error \
-    execution equality (`C.card ≤ t ∨ C = Finset.univ`) and unrestricted dishonest-majority \
-    (`t = n - 1`, simulator call budget `2`) call-bounded statistical UC realization of \
+  scope := "Library-original fixed-`n`-party, static-corruption, pull-port, call-bounded \
+    statistical UC realization (#8377, #6043; background motivation: Dolev–Strong 1983 Section 4 \
+    Theorem 3, printed pp. 662–663, and Canetti 2020; faithful non-UC Theorem 3 with its \
+    two-value relay cap and `O(n²)` communication bound is separately registered as \
+    `dolev-strong-authenticated-broadcast`). For any fixed static corruption set \
+    `C : Finset (Fin n)`, proves exact `0`-error execution equality \
+    (`C.card ≤ t ∨ C = Finset.univ`) and unrestricted dishonest-majority (`t = n - 1`, \
+    dummy-adversary simulator call budget `2`, concrete simulator overhead `compSimPoly 2` in \
+    `realizesWithin_dolevStrong`) static-corruption call-bounded statistical UC realization of \
     `fbc n sender M` by the uncapped `dsProtocol` over the library-novel `fsyncSig` hybrid, \
     omitting Theorem 3's two-value relay cap, message deduplication, and `O(n²)` communication \
     bound, and leaving local computation unbounded (no PPT ITM claim)."
