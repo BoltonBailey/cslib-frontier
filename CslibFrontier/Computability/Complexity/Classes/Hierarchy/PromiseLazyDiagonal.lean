@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiago
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Reduction
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Complexity.AcceptCount.Length
 import CslibFrontier.Computability.Complexity.Classes.Promise.Time.Verifier
 import CslibFrontier.Computability.Complexity.Classes.Time.BoundedCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
@@ -127,14 +128,6 @@ theorem mem_no_promiseLazyProblem {β : List Bool → List Bool → ℕ} {L H : 
       2 * 2 ^ L (x.length + 1) ≤
         3 * acceptCount (fun p => !promiseLazyVerifier β L H p) x (L (x.length + 1)) :=
   Iff.rfl
-
-private theorem acceptCount_congr_of_length {V W : List Bool × List Bool → Bool} {a b : List Bool}
-    {n : ℕ} (h : ∀ w : List Bool, w.length = n → V (a, w) = W (b, w)) :
-    acceptCount V a n = acceptCount W b n := by
-  simp only [acceptCount]
-  congr 1
-  ext w
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, h (List.ofFn w) List.length_ofFn]
 
 private theorem acceptCount_const_eq {V : List Bool × List Bool → Bool} {a : List Bool} {n : ℕ}
     {b : Bool} (h : ∀ w : List Bool, w.length = n → V (a, w) = b) :
