@@ -53,6 +53,8 @@ Families of codes supply the members that can read an input wire through
 * `CodeBounded.appendCode`, `CodeBounded.compCode`: append and composition preserve it.
 * `Dag.WiresBounded.balanced_pos`: the operator arity and member bounds at a nonempty balanced
   node.
+* `Dag.WiresBounded.dagBalOutputs_eq_outputCount`: every interval of a balanced family has the
+  operator's output count.
 * `Dag.outSupportDesc_spec`: every output carrying the wire lies in the interval.
 * `Dag.outPreimagesDesc_spec`: under the validity and fuel conditions above, `some os` lists
   exactly the outputs carrying the wire.
@@ -266,6 +268,20 @@ theorem Dag.WiresBounded.balanced_pos {W S F : Type*} [DagWireMap W] [DagSubstMa
     · exact h.join i n op unit k fam hx hk2
   exact ⟨widths.1, fun t ht => ⟨h.balanced i n op unit k fam hx t ht, widths.2 t ht⟩⟩
 
+/-- At a balanced node, every interval of members within the family has the operator's output
+count, as recorded by a valid cache. -/
+theorem Dag.WiresBounded.dagBalOutputs_eq_outputCount {W S F : Type*} [DagWireMap W]
+    [DagSubstMap S] [DagCodeFamily F] [DagCodeFamilySums F] {D : Dag W S F} (h : D.WiresBounded)
+    {K : DagCache} (hK : K.Valid D) {i n op unit k lo len : ℕ} {fam : F}
+    (hx : D.nodes[i]? = some (DagNode.balanced n op unit k fam)) (hlo : lo + len ≤ k) :
+    dagBalOutputs (K.outputCount op) fam lo len = K.outputCount op := by
+  unfold dagBalOutputs
+  split_ifs with h1
+  · rw [DagCodeFamilySums.memberOutputSum_eq, DagCodeFamilySums.memberOutputSum_eq,
+      dagPrefix_succ, Nat.add_sub_cancel_left, ((h.balanced_pos hx (by omega)).2 lo (by omega)).2,
+      (hK op).2.1]
+  · rfl
+
 /-! ### Family members reading an input wire -/
 
 /-- Members of a `DagCodeFamily` that may read an input wire, used by `pi` nodes. -/
@@ -304,10 +320,6 @@ private theorem outPreimagesCollect_spec {P : ℕ → ℕ → Prop}
       rw [List.mem_append, hf o xs hx, outPreimagesCollect_spec hf rest ys hy]
       simp
     · contradiction
-
-private theorem dagPrefix_mono {q : List (Op × List ℕ) × List ℕ → ℕ}
-    {B : ℕ → List (Op × List ℕ) × List ℕ} : Monotone (dagPrefix q B) :=
-  monotone_nat_of_le_succ fun t => by rw [dagPrefix_succ]; exact Nat.le_add_right _ _
 
 /-- A gate wire of an appended family belongs to the block found by prefix search.
 Inputs may be shared, which is why the lower bound `n ≤ w` matters here. -/

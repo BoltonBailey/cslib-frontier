@@ -19,6 +19,7 @@ import Mathlib.Order.Nat
 
 * `List.le_foldl_max_self`: folding `max` never decreases the initial accumulator.
 * `List.mem_le_foldl_max`: every element of `l` is bounded above by `l.foldl max a`.
+* `Cslib.ForMathlib.List.getD_le_foldl_max`: so is every lookup `l.getD j a` with default `a`.
 * `List.foldl_max_le`: `l.foldl max a ≤ b` whenever `a ≤ b` and every element of `l` is `≤ b`.
 * `List.foldr_map_max_le_iff`: a zero-seeded maximum of mapped natural numbers is at most a
   bound exactly when every mapped value is at most that bound.
@@ -55,3 +56,16 @@ theorem foldr_map_max_le_iff {α : Type*} {l : List α} {b : ℕ} (f : α → �
     fun h => List.max_le_of_forall_le _ _ (List.forall_mem_map.mpr h)⟩
 
 end List
+
+namespace Cslib.ForMathlib.List
+
+variable {α : Type*} [LinearOrder α]
+
+/-- Every lookup in `l` with default `a`, including past its end, is at most `l.foldl max a`. -/
+theorem getD_le_foldl_max (l : List α) (j : ℕ) (a : α) : l.getD j a ≤ l.foldl max a := by
+  rw [List.getD_eq_getElem?_getD]
+  cases h : l[j]? with
+  | none => exact List.le_foldl_max_self l a
+  | some x => exact List.mem_le_foldl_max (List.mem_of_getElem? h)
+
+end Cslib.ForMathlib.List
