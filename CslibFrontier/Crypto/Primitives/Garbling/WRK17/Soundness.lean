@@ -165,9 +165,9 @@ theorem evalAllWires_honest {n m : ℕ} {F : Type*} [Ring F] [DecidableEq F] [Ch
         cases HalfGates.op C g <;> rfl
       simpa only [evalStepOpt, Wire.elim_gate, Option.bind_some, garble, honestWireState, htr] using
         hgate
-  have hew := (isLocal_evalStepOpt C H P (garble C H P) (inputLabels P x) x).iterate_eq_of_isFixed
-    (fun _ => none) hfix
-  simp [evalAllWires, evalWires, hew]
+  have hew := (isLocal_evalStepOpt C H P (garble C H P) (inputLabels P x) x).eq_of_isFixed
+    (evalWires_isFixed C H P (garble C H P) (inputLabels P x) x) hfix
+  simp [evalAllWires, hew]
 
 /-- **Full-circuit correctness of WRK '17 authenticated garbling**: evaluating the honest garbled
 circuit `garble C H P` on `inputLabels P x` never aborts and returns
@@ -216,13 +216,20 @@ theorem trace_rekeyB {n m : ℕ} {F : Type*} [Add F] [Zero F]
     (P : Preproc C F) (G : Garbled C F)
     (inLabels : Fin n → F) (x : Fin n → Bool) (ΔB' : F) :
     trace C H (P.rekeyB ΔB') G inLabels x = trace C H P G inLabels x := by
-  unfold trace
-  have hstep : traceStep C H (P.rekeyB ΔB') G inLabels x = traceStep C H P G inLabels x := by
-    funext wires w
-    cases w with
-    | input i => rfl
-    | gate g => exact gateDet_rekeyB C H P G.table g _ _ ΔB'
-  rw [hstep]
+  have h : ∀ k (w : Wire n C.size), w.toNat = k →
+      trace C H (P.rekeyB ΔB') G inLabels x w = trace C H P G inLabels x w := by
+    intro k
+    induction k using Nat.strong_induction_on with
+    | ind k ih =>
+      intro w hk
+      cases w with
+      | input i => simp [trace_input, initWire, Preproc.rekeyB, AuthBit.rekeyB]
+      | gate g =>
+        rw [trace_gate, trace_gate,
+          ih _ (by simpa [← hk, Wire.toNat_gate] using HalfGates.toNat_left_lt C g) _ rfl,
+          ih _ (by simpa [← hk, Wire.toNat_gate] using HalfGates.toNat_right_lt C g) _ rfl,
+          gateDet_rekeyB]
+  exact funext fun w => h w.toNat w rfl
 
 /-- Exact characterization of `eval` returning `some y` under re-keyed preprocessing `P.rekeyB ΔB`:
 input openings, every AND gate's decrypted row along `trace`, and output openings all pass IT-MAC

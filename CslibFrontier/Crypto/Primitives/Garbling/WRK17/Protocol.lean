@@ -27,15 +27,20 @@ authenticated share `andRowAuthBit` of `((α ⊕ λ_u) ∧ (β ⊕ λ_v)) ⊕ λ
 XOR gates have no garbled-table rows (`card_andGate_rows`).
 
 Evaluator `B` checks Garbler `A`'s input and output mask openings, evaluates every gate in
-topological order via `IsLocal` iteration (`evalWires`, `evalAllWires`, `eval`), and aborts
-(`none`) if any IT-MAC verification check fails. The unverified deterministic trace (`trace`)
-agrees with `evalAllWires` whenever all AND-gate IT-MAC checks pass (`evalAllWires_eq_some_iff`).
+topological order in a single `O(n + C.size)` pass over `C.program` (`programWireVector`,
+`evalWires`, `evalAllWires`, `eval`), and aborts (`none`) if any IT-MAC verification check fails.
+The materialized pass agrees with the unique fixed point of each local evaluation round
+(`evalWires_isFixed`, `isLocal_evalStepOpt`, `Cslib.Circuits.IsLocal.eq_of_isFixed`), and the
+unverified deterministic trace (`trace`) agrees with `evalAllWires` whenever all AND-gate IT-MAC
+checks pass (`evalAllWires_eq_some_iff`).
 
 ## Main definitions
 
 * `Cslib.Crypto.Garbling.WRK17.Row`: encrypted/decrypted AND-gate garbled row `(bit, mac, label)`.
 * `Cslib.Crypto.Garbling.WRK17.WireState`: active wire state `(maskedBit, label)`.
 * `Cslib.Crypto.Garbling.WRK17.AndGate`: AND-gate index subtype `{g : Fin C.size // op C g = .and}`.
+* `Cslib.Crypto.Garbling.WRK17.programWireVector`: single-pass `O(n + C.size)` topological
+  wire-value materialization over `C.program`.
 * `Cslib.Crypto.Garbling.WRK17.Preproc`, `.Valid`, `.rekeyB`, `.andRowAuthBit`, `.mkHonest`:
   authenticated preprocessing material and its validity invariant.
 * `Cslib.Crypto.Garbling.WRK17.Garbled`, `.garbleTable`, `.garble`, `.inputLabels`: authenticated
@@ -53,8 +58,9 @@ agrees with `evalAllWires` whenever all AND-gate IT-MAC checks pass (`evalAllWir
 * `Cslib.Crypto.Garbling.WRK17.Preproc.rekeyB_valid`, `.andRowAuthBit_valid`,
   `.andRowAuthBit_secret`, `.andRowAuthBit_rekeyB`, `.mkHonest_valid`: preprocessing invariants.
 * `Cslib.Crypto.Garbling.WRK17.trace_input`, `Cslib.Crypto.Garbling.WRK17.trace_gate`,
-  `Cslib.Crypto.Garbling.WRK17.isLocal_evalStepOpt`: wire-level equations for `trace` and
-  locality of verified evaluation on `Circuit HalfGates.signature n m`.
+  `Cslib.Crypto.Garbling.WRK17.isLocal_evalStepOpt`,
+  `Cslib.Crypto.Garbling.WRK17.evalWires_isFixed`: wire-level equations for `trace` and
+  locality/fixed-point characterization of verified evaluation on `Circuit HalfGates.signature n m`.
 * `Cslib.Crypto.Garbling.WRK17.evalAllWires_eq_some_iff`: exact characterization of non-aborting
   gate evaluation in terms of `trace` and `gateMacOk`.
 
@@ -150,6 +156,131 @@ theorem card_andGate_rows {n m : ℕ} (C : Circuit HalfGates.signature n m) :
       4 * (Finset.univ.filter fun g => HalfGates.op C g = .and).card := by
   rw [Fintype.card_prod, Fintype.card_prod, Fintype.card_bool, Fintype.card_subtype]
   omega
+
+/-- Materialize wire values in topological order by structural recursion on
+`p : Program HalfGates.signature n s` in a single `O(n + s)` pass over a `Vector`, avoiding both
+iterated closures and `Program.lines`. Inputs `0 ..< n` receive `init i`, and gate `k` applies
+`step` to its gate index `g`, operation `line.op`, widened argument wires `(u, v)`, erased
+consistency proofs relating `line` to `C`, and already-materialized argument values `(a, b)`. -/
+def programWireVector {n m : ℕ} {α : Type*}
+    (C : Circuit HalfGates.signature n m) (init : Fin n → α)
+    (step : (g : Fin C.size) → (op : HalfGates.Op) → HalfGates.op C g = op →
+      (u v : Wire n C.size) → u = HalfGates.left C g → v = HalfGates.right C g → α → α → α) :
+    {s : ℕ} → (p : Program HalfGates.signature n s) → (hs : s ≤ C.size) →
+    (∀ j : Fin s,
+      let g : Fin C.size := ⟨j.val, Nat.lt_of_lt_of_le j.isLt hs⟩
+      (p.lines j).op = HalfGates.op C g ∧
+      ((p.lines j).wires 0).toNat = (HalfGates.left C g).toNat ∧
+      ((p.lines j).wires 1).toNat = (HalfGates.right C g).toNat) →
+    Vector α (n + s)
+  | 0, .empty, _, _ => Vector.ofFn init
+  | k + 1, .gate p line, hs, hinv =>
+    let arr := programWireVector C init step p (Nat.le_of_succ_le hs) fun j =>
+      let h := hinv j.castSucc
+      let hline := Program.lines_gate_castSucc p line j
+      ⟨(congrArg Line.op hline).symm.trans h.1,
+        (Wire.toNat_castSucc ((p.lines j).wires 0)).symm.trans
+          ((congrArg (fun l => (l.wires 0).toNat) hline).symm.trans h.2.1),
+        (Wire.toNat_castSucc ((p.lines j).wires 1)).symm.trans
+          ((congrArg (fun l => (l.wires 1).toNat) hline).symm.trans h.2.2)⟩
+    let g : Fin C.size := ⟨k, hs⟩
+    let w0 := line.wires 0
+    let w1 := line.wires 1
+    let a := arr[w0.toNat]'w0.toNat_lt
+    let b := arr[w1.toNat]'w1.toNat_lt
+    let u : Wire n C.size := Wire.ofNat w0.toNat
+      (Nat.lt_of_lt_of_le w0.toNat_lt (Nat.add_le_add_left (Nat.le_of_succ_le hs) n))
+    let v : Wire n C.size := Wire.ofNat w1.toNat
+      (Nat.lt_of_lt_of_le w1.toNat_lt (Nat.add_le_add_left (Nat.le_of_succ_le hs) n))
+    let hlast := hinv (Fin.last k)
+    let hlastLine := Program.lines_gate_last p line
+    let hop : HalfGates.op C g = line.op :=
+      hlast.1.symm.trans (congrArg Line.op hlastLine)
+    let h0 : w0.toNat = (HalfGates.left C g).toNat :=
+      (Wire.toNat_castSucc w0).symm.trans
+        ((congrArg (fun l => (l.wires 0).toNat) hlastLine).symm.trans hlast.2.1)
+    let h1 : w1.toNat = (HalfGates.right C g).toNat :=
+      (Wire.toNat_castSucc w1).symm.trans
+        ((congrArg (fun l => (l.wires 1).toNat) hlastLine).symm.trans hlast.2.2)
+    let hu : u = HalfGates.left C g :=
+      Wire.toNat_injective ((Wire.toNat_ofNat w0.toNat _).trans h0)
+    let hv : v = HalfGates.right C g :=
+      Wire.toNat_injective ((Wire.toNat_ofNat w1.toNat _).trans h1)
+    arr.push (step g line.op hop u v hu hv a b)
+
+private theorem getElem_programWireVector_input {n m : ℕ} {α : Type*}
+    (C : Circuit HalfGates.signature n m) (init : Fin n → α)
+    (step : (g : Fin C.size) → (op : HalfGates.Op) → HalfGates.op C g = op →
+      (u v : Wire n C.size) → u = HalfGates.left C g → v = HalfGates.right C g → α → α → α) :
+    ∀ {s : ℕ} (p : Program HalfGates.signature n s) (hs : s ≤ C.size)
+      (hinv : ∀ j : Fin s,
+        let g : Fin C.size := ⟨j.val, Nat.lt_of_lt_of_le j.isLt hs⟩
+        (p.lines j).op = HalfGates.op C g ∧
+        ((p.lines j).wires 0).toNat = (HalfGates.left C g).toNat ∧
+        ((p.lines j).wires 1).toNat = (HalfGates.right C g).toNat)
+      (i : Fin n) (hi : i.val < n + s),
+      (programWireVector C init step p hs hinv)[i.val]'hi = init i
+  | 0, .empty, _, _, i, _ => by simp [programWireVector]
+  | k + 1, .gate p line, hs, hinv, i, _ => by
+    simp only [programWireVector, Vector.getElem_push,
+      dite_eq_left (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right n k))]
+    exact getElem_programWireVector_input C init step p _ _ i _
+
+private theorem getElem_programWireVector_gate {n m : ℕ} {α : Type*}
+    (C : Circuit HalfGates.signature n m) (init : Fin n → α)
+    (step : (g : Fin C.size) → (op : HalfGates.Op) → HalfGates.op C g = op →
+      (u v : Wire n C.size) → u = HalfGates.left C g → v = HalfGates.right C g → α → α → α) :
+    ∀ {s : ℕ} (p : Program HalfGates.signature n s) (hs : s ≤ C.size)
+      (hinv : ∀ j : Fin s,
+        let g : Fin C.size := ⟨j.val, Nat.lt_of_lt_of_le j.isLt hs⟩
+        (p.lines j).op = HalfGates.op C g ∧
+        ((p.lines j).wires 0).toNat = (HalfGates.left C g).toNat ∧
+        ((p.lines j).wires 1).toNat = (HalfGates.right C g).toNat)
+      (j : Fin s) (hj : n + j.val < n + s),
+      let arr := programWireVector C init step p hs hinv
+      let g : Fin C.size := ⟨j.val, Nat.lt_of_lt_of_le j.isLt hs⟩
+      arr[n + j.val]'hj =
+        step g (HalfGates.op C g) rfl (HalfGates.left C g) (HalfGates.right C g) rfl rfl
+          (arr[(HalfGates.left C g).toNat]'(Nat.lt_trans (HalfGates.toNat_left_lt C g)
+            (Nat.add_lt_add_left j.isLt n)))
+          (arr[(HalfGates.right C g).toNat]'(Nat.lt_trans (HalfGates.toNat_right_lt C g)
+            (Nat.add_lt_add_left j.isLt n)))
+  | 0, .empty, _, _, j, _ => Fin.elim0 j
+  | k + 1, .gate p line, hs, hinv, j, hj => by
+    have hstep_eq (g : Fin C.size) {op' : HalfGates.Op} (hop' : HalfGates.op C g = op')
+        {u' v' : Wire n C.size} (hu' : u' = HalfGates.left C g) (hv' : v' = HalfGates.right C g)
+        (a' b' : α) :
+        step g op' hop' u' v' hu' hv' a' b' =
+          step g (HalfGates.op C g) rfl (HalfGates.left C g) (HalfGates.right C g) rfl rfl
+            a' b' := by
+      cases hop'
+      cases hu'
+      cases hv'
+      rfl
+    revert hj
+    refine Fin.lastCases (fun _ => ?_) (fun j' _ => ?_) j
+    · have hlast := hinv (Fin.last k)
+      have hlastLine := Program.lines_gate_last p line
+      have h0 : (line.wires 0).toNat = (HalfGates.left C ⟨k, hs⟩).toNat :=
+        (Wire.toNat_castSucc (line.wires 0)).symm.trans
+          ((congrArg (fun l => (l.wires 0).toNat) hlastLine).symm.trans hlast.2.1)
+      have h1 : (line.wires 1).toNat = (HalfGates.right C ⟨k, hs⟩).toNat :=
+        (Wire.toNat_castSucc (line.wires 1)).symm.trans
+          ((congrArg (fun l => (l.wires 1).toNat) hlastLine).symm.trans hlast.2.2)
+      simp only [Fin.val_last, programWireVector, Vector.getElem_push,
+        dite_eq_right (Nat.lt_irrefl (n + k)),
+        dite_eq_left (HalfGates.toNat_left_lt C ⟨k, hs⟩),
+        dite_eq_left (HalfGates.toNat_right_lt C ⟨k, hs⟩)]
+      rw [hstep_eq]
+      congr 1 <;> simp only [h0, h1]
+    · have hj' : j'.val < C.size := Nat.lt_of_lt_of_le (Nat.lt_succ_of_lt j'.isLt) hs
+      have hjL : (HalfGates.left C ⟨j'.val, hj'⟩).toNat < n + k :=
+        Nat.lt_trans (HalfGates.toNat_left_lt C _) (Nat.add_lt_add_left j'.isLt n)
+      have hjR : (HalfGates.right C ⟨j'.val, hj'⟩).toNat < n + k :=
+        Nat.lt_trans (HalfGates.toNat_right_lt C _) (Nat.add_lt_add_left j'.isLt n)
+      simp only [Fin.val_castSucc, programWireVector, Vector.getElem_push,
+        dite_eq_left (Nat.add_lt_add_left j'.isLt n), dite_eq_left hjL, dite_eq_left hjR]
+      exact getElem_programWireVector_gate C init step p _ _ j' _
 
 /-- WRK '17 preprocessing material for an XOR/AND circuit `C`: global MAC keys `(ΔA, ΔB)`,
 Free-XOR zero-labels `L0`, authenticated wire masks `wireMask`, and authenticated AND-triple
@@ -277,48 +408,35 @@ def mkHonestMaskStep {n m : ℕ} {F : Type*} [Add F] [Zero F]
         let m := baseMask (.gate g)
         AuthBit.mkValid ΔA ΔB m.rA m.rB m.macA m.keyA
 
-private theorem isLocal_mkHonestL0Step {n m : ℕ} {F : Type*} [Add F]
-    (C : Circuit HalfGates.signature n m) (baseL0 : Wire n C.size → F) :
-    IsLocal (mkHonestL0Step C baseL0) := by
-  intro A B w h
-  cases w with
-  | input i => rfl
-  | gate g =>
-    simp only [mkHonestL0Step, Wire.elim_gate]
-    split_ifs
-    · rw [h _ (by simpa [Wire.toNat_gate] using HalfGates.toNat_left_lt C g),
-        h _ (by simpa [Wire.toNat_gate] using HalfGates.toNat_right_lt C g)]
-    · rfl
-
-private theorem isLocal_mkHonestMaskStep {n m : ℕ} {F : Type*} [Add F] [Zero F]
-    (C : Circuit HalfGates.signature n m) (ΔA ΔB : F)
-    (baseMask : Wire n C.size → MaskSeed F) :
-    IsLocal (mkHonestMaskStep C ΔA ΔB baseMask) := by
-  intro A B w h
-  cases w with
-  | input i => rfl
-  | gate g =>
-    simp only [mkHonestMaskStep, Wire.elim_gate]
-    split_ifs
-    · rw [h _ (by simpa [Wire.toNat_gate] using HalfGates.toNat_left_lt C g),
-        h _ (by simpa [Wire.toNat_gate] using HalfGates.toNat_right_lt C g)]
-    · rfl
-
-/-- Honest preprocessing constructor for any XOR/AND circuit `C`. -/
+/-- Honest preprocessing constructor for any XOR/AND circuit `C`, materializing `L0`, `wireMask`,
+and AND-product secrets in a single `O(n + C.size)` topological pass over `C.program`. -/
 def mkHonest {n m : ℕ} {F : Type*} [Add F] [Zero F]
     (C : Circuit HalfGates.signature n m) (ΔA ΔB : F)
     (baseL0 : Wire n C.size → F)
     (baseMask : Wire n C.size → MaskSeed F)
     (baseAnd : AndGate C → AndSeed F) : Preproc C F :=
-  let L0 := (mkHonestL0Step C baseL0)^[n + C.size] baseL0
-  let wireMask := (mkHonestMaskStep C ΔA ΔB baseMask)^[n + C.size] fun w =>
-    let s := baseMask w
-    AuthBit.mkValid ΔA ΔB s.rA s.rB s.macA s.keyA
+  let L0Vec := programWireVector C (fun i => baseL0 (.input i))
+    (fun g op _ _ _ _ _ a b =>
+      if op = .xor then a + b else baseL0 (.gate g))
+    C.program le_rfl fun _ => ⟨rfl, rfl, rfl⟩
+  let maskAndProdVec := programWireVector C
+    (fun i =>
+      let m := baseMask (.input i)
+      (AuthBit.mkValid ΔA ΔB m.rA m.rB m.macA m.keyA, false))
+    (fun g op _ _ _ _ _ a b =>
+      let mask :=
+        if op = .xor then a.1.xor b.1
+        else
+          let m := baseMask (.gate g)
+          AuthBit.mkValid ΔA ΔB m.rA m.rB m.macA m.keyA
+      (mask, a.1.secret && b.1.secret))
+    C.program le_rfl fun _ => ⟨rfl, rfl, rfl⟩
+  let L0 (w : Wire n C.size) := L0Vec[w.toNat]'w.toNat_lt
+  let wireMask (w : Wire n C.size) := (maskAndProdVec[w.toNat]'w.toNat_lt).1
   let andProd (g : AndGate C) :=
     let a := baseAnd g
     AuthBit.mkValid ΔA ΔB a.rA
-      (a.rA ^^ ((wireMask (HalfGates.left C g.val)).secret &&
-        (wireMask (HalfGates.right C g.val)).secret))
+      (a.rA ^^ (maskAndProdVec[n + g.val.val]'(Nat.add_lt_add_left g.val.isLt n)).2)
       a.macA a.keyA
   { ΔA, ΔB, L0, wireMask, andProd }
 
@@ -330,10 +448,24 @@ theorem mkHonest_valid {n m : ℕ} {F : Type*} [Ring F] [CharP F 2]
     (baseAnd : AndGate C → AndSeed F) :
     (mkHonest C ΔA ΔB baseL0 baseMask baseAnd).Valid := by
   set P := mkHonest C ΔA ΔB baseL0 baseMask baseAnd
-  have hL0Fix : mkHonestL0Step C baseL0 P.L0 = P.L0 :=
-    (isLocal_mkHonestL0Step C baseL0).isFixed_iterate baseL0
-  have hMaskFix : mkHonestMaskStep C ΔA ΔB baseMask P.wireMask = P.wireMask :=
-    (isLocal_mkHonestMaskStep C ΔA ΔB baseMask).isFixed_iterate _
+  have hL0Fix : mkHonestL0Step C baseL0 P.L0 = P.L0 := by
+    funext w
+    cases w with
+    | input i =>
+      simp only [mkHonestL0Step, Wire.elim_input, P, mkHonest, Wire.toNat_input]
+      rw [getElem_programWireVector_input]
+    | gate g =>
+      simp only [mkHonestL0Step, Wire.elim_gate, P, mkHonest, Wire.toNat_gate]
+      rw [getElem_programWireVector_gate]
+  have hMaskFix : mkHonestMaskStep C ΔA ΔB baseMask P.wireMask = P.wireMask := by
+    funext w
+    cases w with
+    | input i =>
+      simp only [mkHonestMaskStep, Wire.elim_input, P, mkHonest, Wire.toNat_input]
+      rw [getElem_programWireVector_input]
+    | gate g =>
+      simp only [mkHonestMaskStep, Wire.elim_gate, P, mkHonest, Wire.toNat_gate]
+      rw [getElem_programWireVector_gate]
   have hMaskValid : ∀ w : Wire n C.size, (P.wireMask w).Valid ΔA ΔB := by
     refine C.program.wire_induction (fun i => ?_) (fun g ih => ?_)
     · rw [← congrFun hMaskFix (.input i)]
@@ -345,11 +477,13 @@ theorem mkHonest_valid {n m : ℕ} {F : Type*} [Ring F] [CharP F 2]
       · exact AuthBit.mkValid_valid ΔA ΔB _ _ _ _
   refine ⟨hMaskValid, fun g hxor => ?_, fun g hxor => ?_, fun g => ?_, fun g => ?_⟩
   · have h := congrFun hL0Fix (.gate g)
-    simpa [mkHonestL0Step, Wire.elim_gate, hxor] using h.symm
+    simpa only [mkHonestL0Step, Wire.elim_gate, hxor, ↓reduceIte] using h.symm
   · have h := congrFun hMaskFix (.gate g)
-    simpa [mkHonestMaskStep, Wire.elim_gate, hxor] using h.symm
+    simpa only [mkHonestMaskStep, Wire.elim_gate, hxor, ↓reduceIte] using h.symm
   · exact AuthBit.mkValid_valid ΔA ΔB _ _ _ _
-  · simp [P, mkHonest, AuthBit.secret_mkValid]
+  · simp only [P, mkHonest, AuthBit.secret_mkValid]
+    rw [getElem_programWireVector_gate]
+    simp only [← Bool.xor_assoc, Bool.xor_self, Bool.false_xor]
 
 end Preproc
 
@@ -388,6 +522,68 @@ def garble {n m : ℕ} {F : Type*} [Add F] [Zero F]
   inOpen i := (P.wireMask (.input i)).openA
   table := garbleTable C H P
   outOpen o := (P.wireMask (C.outputs o)).openA
+
+private theorem size_foldl_argWires {n : ℕ} :
+    ∀ {s : ℕ} (p : Program HalfGates.signature n s) (init : Array (ℕ × ℕ)),
+      (p.foldl (fun arr line => arr.push ((line.wires 0).toNat, (line.wires 1).toNat)) init).size =
+        init.size + s
+  | 0, .empty, init => by simp
+  | k + 1, .gate p line, init => by
+    simp only [Program.foldl_gate, Array.size_push, size_foldl_argWires p init]
+    omega
+
+private theorem getD_foldl_argWires {n : ℕ} :
+    ∀ {s : ℕ} (p : Program HalfGates.signature n s) (g : Fin s),
+      (p.foldl (fun arr line => arr.push ((line.wires 0).toNat, (line.wires 1).toNat)) #[]).getD
+        g.val (0, 0) = (((p.lines g).wires 0).toNat, ((p.lines g).wires 1).toNat)
+  | 0, .empty, g => Fin.elim0 g
+  | k + 1, .gate p line, g => by
+    refine Fin.lastCases ?_ (fun j => ?_) g
+    · rw [Program.lines_gate_last]
+      simp only [Program.foldl_gate, Array.getD_eq_getD_getElem?, Array.getElem?_push,
+        size_foldl_argWires, Array.size_empty, Nat.zero_add, Fin.val_last, ↓reduceIte,
+        Option.getD_some, Line.mapWires_wires, Wire.Renaming.castSucc_apply, Wire.toNat_castSucc]
+    · rw [Program.lines_gate_castSucc]
+      simp only [Program.foldl_gate, Array.getD_eq_getD_getElem?, Array.getElem?_push,
+        size_foldl_argWires, Array.size_empty, Nat.zero_add, Fin.val_castSucc,
+        ite_eq_right (Nat.ne_of_lt j.isLt), Line.mapWires_wires, Wire.Renaming.castSucc_apply,
+        Wire.toNat_castSucc]
+      rw [← Array.getD_eq_getD_getElem?]
+      exact getD_foldl_argWires p j
+
+/-- Compiler implementation of `garble` that materializes each gate's argument wire indices once in
+`O(C.size)` time so every AND-gate table lookup runs in `O(1)` without calling `Program.lines`. -/
+@[no_expose] def garbleImpl {n m : ℕ} {F : Type*} [Add F] [Zero F]
+    (C : Circuit HalfGates.signature n m) (H : Hash C.size F) (P : Preproc C F) :
+    Garbled C F :=
+  let args : Array (ℕ × ℕ) :=
+    C.program.foldl (fun arr line => arr.push ((line.wires 0).toNat, (line.wires 1).toNat)) #[]
+  { inOpen := fun i => (P.wireMask (.input i)).openA
+    table := fun g α β =>
+      let (lu, lv) := args.getD g.val.val (0, 0)
+      let u : Wire n C.size := if h : lu < n + C.size then Wire.ofNat lu h else .gate g.val
+      let v : Wire n C.size := if h : lv < n + C.size then Wire.ofNat lv h else .gate g.val
+      let pad := H g.val α β (label (P.L0 u) P.ΔA α) (label (P.L0 v) P.ΔA β)
+      let rowBit :=
+        ((((P.wireMask v).scale α).xor ((P.wireMask u).scale β)).xor
+          ((P.andProd g).xor (P.wireMask (.gate g.val)))).xorConst P.ΔB (α && β)
+      pad.xor (honestAndPlain (P.L0 (.gate g.val)) P.ΔA rowBit)
+    outOpen := fun o => (P.wireMask (C.outputs o)).openA }
+
+/-- Proved compiler replacement of `garble` by `garbleImpl`. -/
+@[csimp] theorem garble_eq_garbleImpl : @garble = @garbleImpl := by
+  funext n m F _ _ C H P
+  simp only [garble, garbleImpl]
+  congr 1
+  funext g α β
+  simp only [garbleTable, Preproc.andRowAuthBit, getD_foldl_argWires, HalfGates.left,
+    HalfGates.right]
+  have hL : ((C.program.lines g.val).wires 0).toNat < n + C.size :=
+    (HalfGates.left C g.val).toNat_lt
+  have hR : ((C.program.lines g.val).wires 1).toNat < n + C.size :=
+    (HalfGates.right C g.val).toNat_lt
+  rw [dite_eq_left hL, dite_eq_left hR, Wire.ofNat_toNat ((C.program.lines g.val).wires 0),
+    Wire.ofNat_toNat ((C.program.lines g.val).wires 1)]
 
 /-- Honest active input wire labels `L_{i, x_i ⊕ λ_i}` for input `x`. -/
 def inputLabels {n m : ℕ} {C : Circuit HalfGates.signature n m} {F : Type*} [Add F] [Zero F]
@@ -474,26 +670,42 @@ def traceStep {n m : ℕ} {F : Type*} [Add F] [Zero F]
   Wire.elim (initWire P G inLabels x) fun g =>
     gateDet C H P G.table g (wires (HalfGates.left C g)) (wires (HalfGates.right C g))
 
-/-- Unverified evaluation is a local labelling round on `C`. -/
-private theorem isLocal_traceStep {n m : ℕ} {F : Type*} [Add F] [Zero F]
-    (C : Circuit HalfGates.signature n m) (H : Hash C.size F)
-    (P : Preproc C F) (G : Garbled C F)
-    (inLabels : Fin n → F) (x : Fin n → Bool) :
-    IsLocal (traceStep C H P G inLabels x) := by
-  intro A B w h
-  cases w with
-  | input i => rfl
-  | gate g =>
-    simp only [traceStep, Wire.elim_gate]
-    rw [h _ (by simpa [Wire.toNat_gate] using HalfGates.toNat_left_lt C g),
-      h _ (by simpa [Wire.toNat_gate] using HalfGates.toNat_right_lt C g)]
-
-/-- Deterministic unverified wire trace `(z_w, L_w)` on all wires of `C`. -/
-def trace {n m : ℕ} {F : Type*} [Add F] [Zero F]
+/-- Deterministic unverified wire trace `(z_w, L_w)` on all wires of `C`, materialized in
+topological order in a single `O(n + C.size)` pass over `C.program`. -/
+@[macro_inline] def trace {n m : ℕ} {F : Type*} [Add F] [Zero F]
     (C : Circuit HalfGates.signature n m) (H : Hash C.size F)
     (P : Preproc C F) (G : Garbled C F)
     (inLabels : Fin n → F) (x : Fin n → Bool) : Wire n C.size → WireState F :=
-  (traceStep C H P G inLabels x)^[n + C.size] fun _ => ⟨false, 0⟩
+  let vec := programWireVector C (initWire P G inLabels x)
+    (fun g op hop u v _ _ wu wv =>
+      if h : op = .and then
+        let g' : AndGate C := ⟨g, hop.trans h⟩
+        let rowBit :=
+          ((((P.wireMask v).scale wu.maskedBit).xor ((P.wireMask u).scale wv.maskedBit)).xor
+            ((P.andProd g').xor (P.wireMask (.gate g)))).xorConst P.ΔB
+              (wu.maskedBit && wv.maskedBit)
+        let dec := (H g wu.maskedBit wv.maskedBit wu.label wv.label).xor
+          (G.table g' wu.maskedBit wv.maskedBit)
+        ⟨dec.bit ^^ rowBit.rB, dec.label + rowBit.macB⟩
+      else
+        ⟨wu.maskedBit ^^ wv.maskedBit, wu.label + wv.label⟩)
+    C.program le_rfl fun _ => ⟨rfl, rfl, rfl⟩
+  fun w => vec[w.toNat]'w.toNat_lt
+
+private theorem trace_isFixed {n m : ℕ} {F : Type*} [Add F] [Zero F]
+    (C : Circuit HalfGates.signature n m) (H : Hash C.size F)
+    (P : Preproc C F) (G : Garbled C F)
+    (inLabels : Fin n → F) (x : Fin n → Bool) :
+    traceStep C H P G inLabels x (trace C H P G inLabels x) = trace C H P G inLabels x := by
+  funext w
+  cases w with
+  | input i =>
+    simp only [traceStep, Wire.elim_input, trace, Wire.toNat_input]
+    rw [getElem_programWireVector_input]
+  | gate g =>
+    simp only [traceStep, Wire.elim_gate, trace, Wire.toNat_gate]
+    rw [getElem_programWireVector_gate]
+    rfl
 
 @[simp]
 theorem trace_input {n m : ℕ} {F : Type*} [Add F] [Zero F]
@@ -501,7 +713,7 @@ theorem trace_input {n m : ℕ} {F : Type*} [Add F] [Zero F]
     (P : Preproc C F) (G : Garbled C F)
     (inLabels : Fin n → F) (x : Fin n → Bool) (i : Fin n) :
     trace C H P G inLabels x (.input i) = initWire P G inLabels x i :=
-  (congrFun ((isLocal_traceStep C H P G inLabels x).isFixed_iterate _) (.input i)).symm
+  (congrFun (trace_isFixed C H P G inLabels x) (.input i)).symm
 
 theorem trace_gate {n m : ℕ} {F : Type*} [Add F] [Zero F]
     (C : Circuit HalfGates.signature n m) (H : Hash C.size F)
@@ -511,7 +723,7 @@ theorem trace_gate {n m : ℕ} {F : Type*} [Add F] [Zero F]
       gateDet C H P G.table g
         (trace C H P G inLabels x (HalfGates.left C g))
         (trace C H P G inLabels x (HalfGates.right C g)) :=
-  (congrFun ((isLocal_traceStep C H P G inLabels x).isFixed_iterate _) (.gate g)).symm
+  (congrFun (trace_isFixed C H P G inLabels x) (.gate g)).symm
 
 /-- One verified evaluation round returning `Option (WireState F)` per wire. -/
 def evalStepOpt {n m : ℕ} {F : Type*} [Add F] [Zero F] [DecidableEq F]
@@ -538,12 +750,45 @@ theorem isLocal_evalStepOpt {n m : ℕ} {F : Type*} [Add F] [Zero F] [DecidableE
     rw [h _ (by simpa [Wire.toNat_gate] using HalfGates.toNat_left_lt C g),
       h _ (by simpa [Wire.toNat_gate] using HalfGates.toNat_right_lt C g)]
 
-/-- Per-wire verified evaluation computed by `n + C.size` local rounds. -/
-def evalWires {n m : ℕ} {F : Type*} [Add F] [Zero F] [DecidableEq F]
+/-- Per-wire verified evaluation materialized in topological order in a single `O(n + C.size)`
+pass over `C.program`. -/
+@[macro_inline] def evalWires {n m : ℕ} {F : Type*} [Add F] [Zero F] [DecidableEq F]
     (C : Circuit HalfGates.signature n m) (H : Hash C.size F)
     (P : Preproc C F) (G : Garbled C F)
     (inLabels : Fin n → F) (x : Fin n → Bool) : Wire n C.size → Option (WireState F) :=
-  (evalStepOpt C H P G inLabels x)^[n + C.size] fun _ => none
+  let vec := programWireVector C (fun i => some (initWire P G inLabels x i))
+    (fun g op hop u v _ _ mwu mwv =>
+      mwu.bind fun wu => mwv.bind fun wv =>
+        if h : op = .and then
+          let g' : AndGate C := ⟨g, hop.trans h⟩
+          let rowBit :=
+            ((((P.wireMask v).scale wu.maskedBit).xor ((P.wireMask u).scale wv.maskedBit)).xor
+              ((P.andProd g').xor (P.wireMask (.gate g)))).xorConst P.ΔB
+                (wu.maskedBit && wv.maskedBit)
+          evalAndGate P.ΔB rowBit
+            (H g wu.maskedBit wv.maskedBit wu.label wv.label)
+            (G.table g' wu.maskedBit wv.maskedBit)
+        else
+          some ⟨wu.maskedBit ^^ wv.maskedBit, wu.label + wv.label⟩)
+    C.program le_rfl fun _ => ⟨rfl, rfl, rfl⟩
+  fun w => vec[w.toNat]'w.toNat_lt
+
+/-- Per-wire verified evaluation `evalWires` is fixed by one verified evaluation round. -/
+theorem evalWires_isFixed {n m : ℕ} {F : Type*} [Add F] [Zero F] [DecidableEq F]
+    (C : Circuit HalfGates.signature n m) (H : Hash C.size F)
+    (P : Preproc C F) (G : Garbled C F)
+    (inLabels : Fin n → F) (x : Fin n → Bool) :
+    evalStepOpt C H P G inLabels x (evalWires C H P G inLabels x) =
+      evalWires C H P G inLabels x := by
+  funext w
+  cases w with
+  | input i =>
+    simp only [evalStepOpt, Wire.elim_input, evalWires, Wire.toNat_input]
+    rw [getElem_programWireVector_input]
+  | gate g =>
+    simp only [evalStepOpt, Wire.elim_gate, evalWires, Wire.toNat_gate]
+    rw [getElem_programWireVector_gate]
+    rfl
 
 /-- Whole-circuit verified wire evaluation: returns `some wires` iff every gate's IT-MAC check
 succeeds, and `none` otherwise. -/
@@ -552,8 +797,8 @@ def evalAllWires {n m : ℕ} {F : Type*} [Add F] [Zero F] [DecidableEq F]
     (P : Preproc C F) (G : Garbled C F)
     (inLabels : Fin n → F) (x : Fin n → Bool) : Option (Wire n C.size → WireState F) :=
   let ws := evalWires C H P G inLabels x
-  if h : ∀ w : Wire n C.size, (ws w).isSome then
-    some fun w => (ws w).get (h w)
+  if h : ∀ k : Fin (n + C.size), (ws (Wire.ofNat k.val k.isLt)).isSome then
+    some fun w => (ws w).get (by simpa only [Wire.ofNat_toNat] using h ⟨w.toNat, w.toNat_lt⟩)
   else
     none
 
@@ -584,7 +829,7 @@ theorem evalAllWires_eq_some_iff {n m : ℕ} {F : Type*} [Add F] [Zero F] [Decid
       wires = trace C H P G inLabels x := by
   have hfix : evalStepOpt C H P G inLabels x (evalWires C H P G inLabels x) =
       evalWires C H P G inLabels x :=
-    (isLocal_evalStepOpt C H P G inLabels x).isFixed_iterate (fun _ => none)
+    evalWires_isFixed C H P G inLabels x
   constructor
   · intro h
     unfold evalAllWires at h
@@ -604,7 +849,9 @@ theorem evalAllWires_eq_some_iff {n m : ℕ} {F : Type*} [Add F] [Zero F] [Decid
         simp only [evalStepOpt, Wire.elim_gate, hL, hR, Option.bind_some, gateEval_eq_ite] at hgate
         split_ifs at hgate with hok
         · rw [hgate, trace_gate]
-        · have hne := hsome (.gate g)
+        · have hne : (evalWires C H P G inLabels x (.gate g)).isSome := by
+            simpa only [Wire.ofNat_toNat] using
+              hsome ⟨(Wire.gate g : Wire n C.size).toNat, (Wire.gate g).toNat_lt⟩
           rw [hgate] at hne
           cases hne
     refine ⟨fun g => ?_, funext fun w => ?_⟩
@@ -631,7 +878,7 @@ theorem evalAllWires_eq_some_iff {n m : ℕ} {F : Type*} [Add F] [Zero F] [Decid
         rw [hg]
         rfl
     have hew : evalWires C H P G inLabels x = fun w => some (trace C H P G inLabels x w) :=
-      (isLocal_evalStepOpt C H P G inLabels x).iterate_eq_of_isFixed _ htrFix
+      (isLocal_evalStepOpt C H P G inLabels x).eq_of_isFixed hfix htrFix
     simp [evalAllWires, hew]
 
 end Cslib.Crypto.Garbling.WRK17

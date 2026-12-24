@@ -23,8 +23,10 @@ output when `ΔB = 0`. Additional boundary witnesses check that `AndGate` exclud
 `andXorC` (`4` garbled-table rows total), that pure-XOR circuit `xorOnlyC` has `0` garbled-table
 rows independent of `ΔA` while still evaluating honestly and rejecting forged output openings, and
 that corrupting `andProd` falsifies `Preproc.Valid`. Over `GaloisField 2 4`, `witnessForged`
-achieves the malicious-garbler soundness bound `1 / 16` with exact equality
-(`witness_wrk17_gf16`). -/
+achieves the malicious-garbler soundness bound `1 / 16` with exact equality (`witness_wrk17_gf16`).
+Additional deep-chain witnesses check linear-time kernel computation for `Preproc.mkHonest`,
+`trace`, and `eval` on 14-gate fanout-2 and linear XOR chains, a 12-output XOR chain, and a
+10-gate fanout-2 AND chain (including abort and forgery at the final gate). -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
 set_option linter.privateModule false
@@ -375,5 +377,145 @@ theorem witness_wrk17_gf16 :
         (fun ΔB => 1 + (if true then ΔB else 0)) hval false 0 (by decide)
   · rw [witnessForged_event_eq P hP x, PMF.toOuterMeasure_apply_singleton,
       PMF.uniformOfFintype_apply, hcard, Nat.cast_ofNat, one_div]
+
+/-! ### Deep-Chain Linear-Scaling Regression Witnesses -/
+
+/-- Fanout-2 XOR chain program of `s` gates: gate `0` computes `x₀ ⊕ x₁`, and gate `k + 1` feeds
+`gate k` into both inputs (`gate k ⊕ gate k`). -/
+private def fanoutXorChainProg : (s : ℕ) → Program HalfGates.signature 2 s
+  | 0 => Program.empty
+  | 1 => Program.empty.gate ⟨HalfGates.Op.xor, ![Wire.input 0, Wire.input 1]⟩
+  | k + 2 => (fanoutXorChainProg (k + 1)).gate
+      ⟨HalfGates.Op.xor, ![Wire.gate (Fin.last k), Wire.gate (Fin.last k)]⟩
+
+/-- Fanout-2 XOR chain of `s + 1` gates. -/
+private def fanoutXorChain (s : ℕ) : Circuit HalfGates.signature 2 1 :=
+  ⟨fanoutXorChainProg (s + 1), fun _ => Wire.gate (Fin.last s)⟩
+
+/-- Linear XOR chain program of `s` gates: gate `0` computes `x₀ ⊕ x₁`, and gate `k + 1` computes
+`gate k ⊕ x₁`. -/
+private def linearXorChainProg : (s : ℕ) → Program HalfGates.signature 2 s
+  | 0 => Program.empty
+  | 1 => Program.empty.gate ⟨HalfGates.Op.xor, ![Wire.input 0, Wire.input 1]⟩
+  | k + 2 => (linearXorChainProg (k + 1)).gate
+      ⟨HalfGates.Op.xor, ![Wire.gate (Fin.last k), Wire.input 1]⟩
+
+/-- Linear XOR chain of `s + 1` gates. -/
+private def linearXorChain (s : ℕ) : Circuit HalfGates.signature 2 1 :=
+  ⟨linearXorChainProg (s + 1), fun _ => Wire.gate (Fin.last s)⟩
+
+/-- Multi-output fanout-2 XOR chain exposing every gate wire as an output (`m = s + 1`). -/
+private def multiOutXorChain (s : ℕ) : Circuit HalfGates.signature 2 (s + 1) :=
+  ⟨fanoutXorChainProg (s + 1), fun o => Wire.gate o⟩
+
+/-- Fanout-2 AND chain program of `s` gates computing `x₀ ∧ x₁`. -/
+private def fanoutAndChainProg : (s : ℕ) → Program HalfGates.signature 2 s
+  | 0 => Program.empty
+  | 1 => Program.empty.gate ⟨HalfGates.Op.and, ![Wire.input 0, Wire.input 1]⟩
+  | k + 2 => (fanoutAndChainProg (k + 1)).gate
+      ⟨HalfGates.Op.and, ![Wire.gate (Fin.last k), Wire.gate (Fin.last k)]⟩
+
+/-- Fanout-2 AND chain of `s + 1` gates computing `x₀ ∧ x₁`. -/
+private def fanoutAndChain (s : ℕ) : Circuit HalfGates.signature 2 1 :=
+  ⟨fanoutAndChainProg (s + 1), fun _ => Wire.gate (Fin.last s)⟩
+
+/-- Synthetic `O(1)` all-zero preprocessing for isolating `eval` and `trace` from `mkHonest`. -/
+private def zeroPreproc {n m : ℕ} (C : Circuit HalfGates.signature n m) : Preproc C (ZMod 2) where
+  ΔA := 1
+  ΔB := 1
+  L0 := fun _ => 0
+  wireMask := fun _ => AuthBit.zero
+  andProd := fun _ => AuthBit.zero
+
+/-- Concrete zero hash oracle over `ZMod 2` for deep-chain regression tests. -/
+private def zeroHash (s : ℕ) : Hash s (ZMod 2) :=
+  fun _ _ _ _ _ => ⟨false, 0, 0⟩
+
+/-- Concrete honest preprocessing for any 2-input deep chain over `ZMod 2`. -/
+private def deepPreproc {m : ℕ} (C : Circuit HalfGates.signature 2 m) (ΔB : ZMod 2) :
+    Preproc C (ZMod 2) :=
+  Preproc.mkHonest C 1 ΔB
+    (fun w => if w.toNat = 0 then 1 else 0)
+    (fun w => ⟨decide (w.toNat = 0), decide (w.toNat % 3 = 2), 1, 0⟩)
+    (fun _ => ⟨true, 1, 0⟩)
+
+-- `Preproc.mkHonest` computes wire zero-labels and masks directly on a 14-gate fanout-2 XOR chain
+-- and a 14-gate linear XOR chain (formerly exponential in gate count).
+example :
+    let C := fanoutXorChain 13
+    let P := deepPreproc C 1
+    P.L0 (.input 0) = 1 ∧
+    P.L0 (.gate ⟨0, by decide⟩) = 1 ∧
+    P.L0 (C.outputs 0) = 0 ∧
+    (P.wireMask (.gate ⟨0, by decide⟩)).secret = true ∧
+    (P.wireMask (C.outputs 0)).secret = false := by
+  decide
+
+example :
+    let C := linearXorChain 13
+    let P := deepPreproc C 1
+    P.L0 (C.outputs 0) = 1 ∧
+    (P.wireMask (C.outputs 0)).secret = true := by
+  decide
+
+-- Isolated from `mkHonest` via `zeroPreproc`, `eval` and `trace` compute directly on a 14-gate
+-- fanout-2 XOR chain and a 14-gate linear XOR chain (formerly exponential in gate count).
+example : ∀ x : Fin 2 → Bool,
+    let C := fanoutXorChain 13
+    let P := zeroPreproc C
+    let H := zeroHash C.size
+    let G := garble C H P
+    eval C H P G (inputLabels P x) x = some ![false] ∧
+    (trace C H P G (inputLabels P x) x (C.outputs 0)).maskedBit = false := by
+  decide
+
+example : ∀ x : Fin 2 → Bool,
+    let C := linearXorChain 13
+    let P := zeroPreproc C
+    let H := zeroHash C.size
+    let G := garble C H P
+    eval C H P G (inputLabels P x) x = some ![x 0] ∧
+    (trace C H P G (inputLabels P x) x (C.outputs 0)).maskedBit = x 0 := by
+  decide
+
+-- Combined end-to-end checks (`mkHonest` + `garble` + `eval`) on a 14-gate fanout-2 XOR chain, a
+-- 14-gate linear XOR chain, a 12-output XOR chain, and a 10-gate fanout-2 AND chain (including
+-- abort when `ΔB = 1` and forgery when `ΔB = 0` at the last gate).
+example : ∀ x : Fin 2 → Bool,
+    let C := fanoutXorChain 13
+    let P := deepPreproc C 1
+    let H := zeroHash C.size
+    eval C H P (garble C H P) (inputLabels P x) x = some ![false] := by
+  decide
+
+example : ∀ x : Fin 2 → Bool,
+    let C := linearXorChain 13
+    let P := deepPreproc C 1
+    let H := zeroHash C.size
+    eval C H P (garble C H P) (inputLabels P x) x = some ![x 0] := by
+  decide
+
+example : ∀ x : Fin 2 → Bool,
+    let C := multiOutXorChain 11
+    let P := deepPreproc C 1
+    let H := zeroHash C.size
+    eval C H P (garble C H P) (inputLabels P x) x =
+      some (fun o => if o.val = 0 then x 0 ^^ x 1 else false) := by
+  decide
+
+example : ∀ x : Fin 2 → Bool,
+    let C := fanoutAndChain 9
+    let P := deepPreproc C 1
+    let H := zeroHash C.size
+    let G := garble C H P
+    let Gbad : Garbled C (ZMod 2) :=
+      { G with
+        table := fun g α β =>
+          let row := G.table g α β
+          if g.val.val = 9 then { row with bit := !row.bit } else row }
+    eval C H P G (inputLabels P x) x = some ![x 0 && x 1] ∧
+    eval C H P Gbad (inputLabels P x) x = none ∧
+    eval C H (P.rekeyB 0) Gbad (inputLabels P x) x = some ![!(x 0 && x 1)] := by
+  decide
 
 end CslibFrontierTests.GarblingWRK17
