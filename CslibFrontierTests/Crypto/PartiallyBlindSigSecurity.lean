@@ -254,9 +254,98 @@ example (n : ℕ) (msg : List Bool) (cache : List (List Bool × BitString 3)) :
 /-- Concrete stateful cheating signer on `d23` echoing challenges in `(cm₁, resp)` state. -/
 noncomputable def concreteWordSigner :
     PbsWordBlindSigner (schnorrGroups.Carrier d23) Unit (List Bool) (List Bool) where
-  init := PMF.pure (⟨0, schnorrGroups.generator d23⟩, ())
-  resp0 _ e₀ := PMF.pure (⟨e₀, [], e₀, []⟩, ⟨schnorrGroups.generator d23, 0⟩, e₀)
-  resp1 e₀ e₁ := PMF.pure (⟨e₁, [], e₀, e₁⟩, e₀ ++ e₁)
+  init := PMF.pure (false, ⟨0, schnorrGroups.generator d23⟩, ())
+  mid _ e₀ := PMF.pure (⟨schnorrGroups.generator d23, 0⟩, e₀)
+  finish e₀ e₁ := PMF.pure (⟨e₀, [], e₀, []⟩, ⟨e₁, [], e₀, e₁⟩, e₀ ++ e₁)
+
+/-- Valid `d23` signer response `(r, c, s, d)` for commitment `(u • g, v • g)` with OR-split
+`d := otherChal` and `c := chal - otherChal`, using `sk = 3` and `α = 5`. -/
+def concurrentResp23 (u v : ZMod (schnorrGroups.order d23)) (chal otherChal : List Bool) :
+    PbsSignerRespWord :=
+  let dv : ZMod (schnorrGroups.order d23) := ofBits otherChal
+  let cv : ZMod (schnorrGroups.order d23) := ofBits chal - dv
+  schnorrGroups.toPbsSignerRespWord d23 ⟨u - cv * 3, cv, v - dv * 5, dv⟩
+
+/-- Concurrent cheating signer on `d23` that opens session `1` first (`first = true`), waits for
+both blinded challenges `(e₁, e₀)`, and chooses session `0`'s valid OR-split with `d₀ = e₁`
+(and session `1`'s valid OR-split with `d₁ = e₀`). -/
+noncomputable def concurrentWordSigner :
+    PbsWordBlindSigner (schnorrGroups.Carrier d23) Unit (List Bool) (List Bool × List Bool) where
+  init := PMF.pure (true,
+    ⟨(3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23,
+     (4 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23⟩, ())
+  mid _ e₁ := PMF.pure (
+    ⟨(1 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23,
+     (2 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23⟩, e₁)
+  finish e₁ e₀ :=
+    PMF.pure (concurrentResp23 1 2 e₀ e₁, concurrentResp23 3 4 e₁ e₀, (e₀, e₁))
+
+-- Concurrent positive witness on `d23`: `concurrentWordSigner` opens session `1` first, couples
+-- session `0`'s OR-split `d₀` directly to `e₁` (non-trivially: `[]` vs `[true]`), satisfies
+-- `pbsViewValidWord` on both sessions for all `(e₀, e₁)`, and still has exact `0` ideal advantage
+-- and concrete advantage `≤ 16 / 2 ^ n` (`< 1` at `n = 5`).
+example (n : ℕ) (D : PbsWordBlindnessView (List Bool × List Bool) → Game)
+    (H : List Bool → List Bool) (m₀ m₁ e₀ e₁ : List Bool) :
+    let pk := (3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23
+    let z := (5 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23
+    (concurrentResp23 1 2 [] []).d ≠ (concurrentResp23 1 2 [] [true]).d ∧
+    schnorrGroups.pbsViewValidWord d23 (schnorrGroups.encode d23 pk) (schnorrGroups.encode d23 z)
+      (schnorrGroups.toPbsCommitPairWord d23
+        ⟨(1 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23,
+         (2 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23⟩)
+      e₀ (concurrentResp23 1 2 e₀ e₁) = true ∧
+    schnorrGroups.pbsViewValidWord d23 (schnorrGroups.encode d23 pk) (schnorrGroups.encode d23 z)
+      (schnorrGroups.toPbsCommitPairWord d23
+        ⟨(3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23,
+         (4 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23⟩)
+      e₁ (concurrentResp23 3 4 e₁ e₀) = true ∧
+    schnorrGroups.pbsTwoSessionWordIdealView d23 pk z m₀ m₁ H concurrentWordSigner false =
+      schnorrGroups.pbsTwoSessionWordIdealView d23 pk z m₀ m₁ H concurrentWordSigner true ∧
+    Game.advantage (schnorrGroups.pbsTwoSessionWordGame n d23 pk z m₀ m₁ H
+        concurrentWordSigner D false)
+      (schnorrGroups.pbsTwoSessionWordGame n d23 pk z m₀ m₁ H
+        concurrentWordSigner D true) ≤ (16 / 2 ^ n : ℝ≥0) := by
+  have hv (u v : ZMod (schnorrGroups.order d23)) (c o : List Bool) :
+      schnorrGroups.pbsViewValidWord d23
+        (schnorrGroups.encode d23
+          ((3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23))
+        (schnorrGroups.encode d23
+          ((5 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23))
+        (schnorrGroups.toPbsCommitPairWord d23
+          ⟨u • schnorrGroups.generator d23, v • schnorrGroups.generator d23⟩)
+        c (concurrentResp23 u v c o) = true := by
+    rw [schnorrGroups.pbsViewValidWord_eq_true_iff]
+    refine ⟨?_, ?_, ?_⟩ <;> simp only [concurrentResp23, decodePbsSignerResp_toWord]
+    · module
+    · module
+    · ring
+  exact ⟨by decide, hv 1 2 e₀ e₁, hv 3 4 e₁ e₀,
+    schnorrGroups.pbsTwoSessionWordIdealView_false_eq_true d23 _ _ m₀ m₁ H concurrentWordSigner,
+    schnorrGroups.advantage_pbsTwoSessionWordGame_le n d23 _ _ m₀ m₁ H concurrentWordSigner D⟩
+
+-- External `module` transparency check for `@[expose]` partial-blindness views and `< 1`
+-- concrete bound on `concurrentWordSigner` at `n = 5` (`16 / 2 ^ 5 = 1 / 2 < 1`).
+example (D : PbsWordBlindnessView (List Bool × List Bool) → Game)
+    (H : List Bool → List Bool) (m₀ m₁ : List Bool) :
+    let pk := (3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23
+    let z := (5 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23
+    let adv : PbsWordBlindnessAdversary schnorrGroups (fun _ => d23) :=
+      { pk := fun _ => pk, z₀ := fun _ => z, z₁ := fun _ => z,
+        m₀ := fun _ => m₀, m₁ := fun _ => m₁, H := fun _ => H,
+        St₀ := fun _ => Unit, St₁ := fun _ => List Bool, St₂ := fun _ => List Bool × List Bool,
+        signer := fun _ => concurrentWordSigner, distinguish := fun _ => D }
+    (∀ b, schnorrGroups.pbsTwoSessionWordIdealView d23 pk z m₀ m₁ H concurrentWordSigner b =
+      schnorrGroups.pbsTwoSessionWordIdealView d23 pk z m₀ m₁ H concurrentWordSigner b) ∧
+    (∀ b, schnorrGroups.pbsTwoSessionDiffTagWordView 5 d23 pk z z m₀ m₁ H concurrentWordSigner b =
+      schnorrGroups.pbsTwoSessionDiffTagWordView 5 d23 pk z z m₀ m₁ H concurrentWordSigner b) ∧
+    Game.advantage (pbsTwoSessionWordExperiment schnorrGroups (fun _ => d23) adv false 5)
+      (pbsTwoSessionWordExperiment schnorrGroups (fun _ => d23) adv true 5) < 1 := by
+  intro pk z adv
+  refine ⟨fun b => by dsimp only [pbsTwoSessionWordIdealView],
+    fun b => by dsimp only [pbsTwoSessionDiffTagWordView], ?_⟩
+  have hle := pbsTwoSession_indistinguishableWithin schnorrGroups (fun _ => d23)
+    (Within := fun n (_ : Unit) a => a.z₀ n = a.z₁ n) (fun _ _ _ h => h) 5 () adv rfl
+  exact lt_of_le_of_lt hle (by norm_num)
 
 -- Concrete interactive witness indistinguishability (`≤ 6 / 2 ^ n`) and two-session adaptive
 -- partial blindness (`≤ 16 / 2 ^ n`) on `d23`.
@@ -355,7 +444,7 @@ example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
 -- 2. Fixing a constant group (`d23` in `schnorrGroups` or `7` in `primeFields`) breaks `EUFCMA`.
 example :
     (∃ (pk : schnorrGroups.Carrier d23) (m₀ m₁ : List Bool) (H : List Bool → List Bool)
-      (signer : PbsWordBlindSigner (schnorrGroups.Carrier d23) Unit Unit Unit)
+      (signer : PbsWordBlindSigner (schnorrGroups.Carrier d23) Unit (List Bool) Unit)
       (D : PbsWordBlindnessView Unit → Game), ∀ n : ℕ,
       Game.advantage
         ((schnorrGroups.pbsTwoSessionDiffTagWordView n d23 pk 0

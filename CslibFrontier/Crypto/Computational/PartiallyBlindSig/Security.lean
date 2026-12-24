@@ -21,11 +21,12 @@ blind Schnorr-OR signature construction over a `PrimeOrderGroupFamily`:
    (`CslibFrontier.Crypto.Computational.PartiallyBlindSig.Security.WitnessIndistinguishability`):
    `pbsWitnessIndistIdealGame_eq` (`0` advantage) and `advantage_pbsWitnessIndistWordGame_le`
    (`≤ 6 / 2 ^ n` with `pbsSampleSignerCoins`).
-2. **Adaptive interactive two-session partial blindness and shared-tag necessity**
+2. **Adaptive interactive concurrent two-session partial blindness and shared-tag necessity**
    (`CslibFrontier.Crypto.Computational.PartiallyBlindSig.Security.PartialBlindness`):
    `pbsTwoSessionWordIdealView_false_eq_true` (`0` advantage), `closeTo_pbsTwoSessionWordView`,
-   `advantage_pbsTwoSessionWordGame_le` (`≤ 16 / 2 ^ n`), `negligible_pbsTwoSessionWordGame`,
-   and the distinct-tag boundary refutation `not_partialBlindness_diffTag`.
+   `advantage_pbsTwoSessionWordGame_le` (`≤ 16 / 2 ^ n`), `negligible_pbsTwoSessionWordGame`
+   against arbitrarily interleaved (concurrent or sequential) signers, and the distinct-tag
+   boundary refutation `not_partialBlindness_diffTag`.
 3. **Unblinded static-info ROM EUF-CMA step under `DiscreteLog` and constant-group necessity**
    (`CslibFrontier.Crypto.Computational.PartiallyBlindSig.Security.Unforgeability`):
    `pbsForkOutput`, `pbsForkingAdversary`, `isPPTOn_pbsForkingAdversary`,

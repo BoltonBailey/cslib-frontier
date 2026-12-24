@@ -47,8 +47,8 @@ across `n`).
   witness-indistinguishability distinguisher family.
 * `Cslib.Crypto.PrimeOrderGroupFamily.PbsWordBlindnessAdversary`,
   `Cslib.Crypto.PrimeOrderGroupFamily.pbsTwoSessionWordExperiment`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.pbsDiffTagAdversary`: concrete adaptive two-session partial
-  blindness adversary, experiment, and distinct-tag separator.
+  `Cslib.Crypto.PrimeOrderGroupFamily.pbsDiffTagAdversary`: concrete adaptive concurrent
+  two-session partial blindness adversary, experiment, and distinct-tag separator.
 * `Cslib.Crypto.PrimeOrderGroupFamily.pbsConcreteForkingAdversary`: concrete `(clock, q, pkLen)`
   coin-flipped two-branch ROM forking discrete-logarithm adversary backed by
   `MultiTapePTM.runCoins`.
@@ -62,9 +62,9 @@ across `n`).
   ideal (`0`) and word-level (`≤ 6 / 2 ^ n`) witness indistinguishability.
 * `Cslib.Crypto.PrimeOrderGroupFamily.pbsTwoSession_indistinguishableWithin`,
   `Cslib.Crypto.PrimeOrderGroupFamily.advantage_pbsDiffTagAdversary_eq_one`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.not_pbsDiffTag_indistinguishableWithin`: concrete
-  two-session partial blindness (`≤ 16 / 2 ^ n`, no `ViewValid` restriction) and exact `1`
-  distinct-tag separation.
+  `Cslib.Crypto.PrimeOrderGroupFamily.not_pbsDiffTag_indistinguishableWithin`: concrete concurrent
+  two-session partial blindness (`≤ 16 / 2 ^ n`, arbitrary interleaving, no `ViewValid` restriction)
+  and exact `1` distinct-tag separation.
 * `Cslib.Crypto.PrimeOrderGroupFamily.exists_computesInTimeOn_pbsConcreteForkingAdversary`,
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_pbsConcreteForkingAdversary`,
   `succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le`,
@@ -221,7 +221,7 @@ structure PbsWordBlindnessAdversary (F : PrimeOrderGroupFamily) (d : ℕ → F.D
   St₁ : ℕ → Type
   /-- Final signer state type exposed to the distinguisher. -/
   St₂ : ℕ → Type
-  /-- Arbitrary stateful signer (no `ViewValid` requirement). -/
+  /-- Arbitrary concurrent/interleaved stateful signer (no `ViewValid` requirement). -/
   signer : ∀ n, PbsWordBlindSigner (F.Carrier (d n)) (St₀ n) (St₁ n) (St₂ n)
   /-- Distinguisher receiving the signer/adversary two-session view `(chal₀, chal₁, st, sigs)`
   (excluding the user's blinding coins and swap bit). -/
@@ -233,9 +233,10 @@ structure PbsWordBlindnessAdversary (F : PrimeOrderGroupFamily) (d : ℕ → F.D
   (F.pbsTwoSessionDiffTagWordView n (d n) (adv.pk n) (adv.z₀ n) (adv.z₁ n)
     (adv.m₀ n) (adv.m₁ n) (adv.H n) (adv.signer n) b).bind (adv.distinguish n)
 
-/-- **Concrete word-level adaptive two-session partial blindness**: without any `ViewValid`
-hypothesis on the signer, any resource predicate `Within` enforcing matching info tags `z₀ = z₁`
-yields distinguishing advantage at most `16 / 2 ^ n` (strictly `< 1` for `n ≥ 5`). -/
+/-- **Concrete word-level adaptive concurrent two-session partial blindness**: without any
+`ViewValid` hypothesis or sequential-scheduling restriction on the signer, any resource predicate
+`Within` enforcing matching info tags `z₀ = z₁` yields distinguishing advantage at most `16 / 2 ^ n`
+(strictly `< 1` for `n ≥ 5`). -/
 theorem pbsTwoSession_indistinguishableWithin (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     {Resource : Type*} (Within : ℕ → Resource → PbsWordBlindnessAdversary F d → Prop)
     (hTag : ∀ n r adv, Within n r adv → adv.z₀ n = adv.z₁ n) :
@@ -259,7 +260,7 @@ theorem pbsTwoSession_indistinguishableWithin (F : PrimeOrderGroupFamily) (d : �
   m₁ _ := []
   H n := F.pbsDiffTagHash (d n) (z₀ n)
   St₀ _ := Unit
-  St₁ _ := Unit
+  St₁ _ := List Bool
   St₂ _ := Unit
   signer n := F.pbsDiffTagSigner (d n)
   distinguish n := F.pbsDiffTagDistinguisher (d n)
