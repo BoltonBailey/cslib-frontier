@@ -132,8 +132,7 @@ theorem and_toCircuit_eq {n : ℕ} (f g : Formula signature n) :
   simp only [Formula.and, Formula.toCircuit, Circuit.code_comp, Circuit.code_append,
     Circuit.code_pi, List.ofFn_succ, Matrix.cons_val_zero, Matrix.cons_val_succ, List.ofFn_zero]
   congr 1
-  have hs : Circuit.shiftCodeWire n 0 = id := by funext i; simp [Circuit.shiftCodeWire]
-  simp [Circuit.appendCodes, Circuit.appendCode, hs]
+  simp [Circuit.appendCodes, Circuit.appendCode, Circuit.shiftCodeWire_zero]
 
 /-- Compilation of a formula conjunction uses a balanced circuit of binary AND gates. -/
 theorem andList_toCircuit_eq {n : ℕ} (fs : List (Formula signature n)) :

@@ -147,14 +147,11 @@ private theorem liftedCode {a n o : ℕ} (c : Circuit signature n o) :
         a + i := by
     rw [Circuit.compCodeWire_range_map]
     split <;> omega
-  have hzero : Circuit.shiftCodeWire (a + n) 0 = id := by
-    funext i
-    by_cases hi : i < a + n <;> simp [Circuit.shiftCodeWire, hi]
   change Circuit.appendCode (a + n)
     (Circuit.compCode (a + n) (Circuit.id signature a).code ([], List.range a))
     (Circuit.compCode (a + n) c.code ([], (List.range n).map (a + ·))) = _
   rw [hleft, Circuit.compCode]
-  simp [Circuit.appendCode, hright, hzero]
+  simp [Circuit.appendCode, hright, Circuit.shiftCodeWire_zero]
 
 /-- The gate code of a traced chain is the ordinary composition of its payload circuits.
 The saved controls add only output wiring. -/

@@ -189,9 +189,7 @@ private theorem record_code (flag : Circuit signature (r + r) 1) :
 private theorem record_code_snd (flag : Circuit signature (r + r) 1) :
     (record flag).code.2 = ([0, 1] ++ (switch r).code.2).map
       (Circuit.compCodeWire (r + r) (base flag)) := by
-  have hsh : Circuit.shiftCodeWire (2 + (r + r)) 0 = id := funext fun x => by
-    unfold Circuit.shiftCodeWire; simp only [id_eq]; split_ifs <;> omega
-  simp [record_code, Circuit.compCode, Circuit.appendCode, hsh]
+  simp [record_code, Circuit.compCode, Circuit.appendCode, Circuit.shiftCodeWire_zero]
 
 private theorem compCodeWire_base_switch (hfout : flag.code.2 = [fout]) {v : ℕ}
     (hv : v ∈ (switch r).code.2) :

@@ -298,6 +298,20 @@ def argPrevPredDesc (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Boo
         budget k
     | some (.pi ..) | some (.balanced ..) | some (.propagate ..) => .unknown
 
+/-- At a composition `comp n d c` whose earlier part `c` is marked in the gate table `AG`, the
+search continues in `c` only, with the cutoff clipped to the argument count of `c`. -/
+theorem argPrevPredDesc_comp_allGates {D : Dag WireExpr SubstExpr F} {K : DagCache}
+    {AG : List Bool} {outFuel fuel budget i n d c target lo hi lim : ℕ} {steps : List PredStep}
+    (hx : D.nodes[i]? = some (.comp n d c)) (hAG : AG.getD c false = true) :
+    D.argPrevPredDesc K AG outFuel (fuel + 1) budget i steps target lo hi lim =
+      if lim = 0 ∨ hi ≤ lo then .miss
+      else D.argPrevPredDesc K AG outFuel fuel budget c steps target lo hi
+        (min lim (K.arity c)) := by
+  conv_lhs => unfold argPrevPredDesc
+  by_cases htriv : lim = 0 ∨ hi ≤ lo
+  · simp [htriv]
+  · simp only [htriv, ↓reduceIte, hx, hAG, or_true]
+
 /-- Soundness of `Dag.argPrevPredDesc` for every fuel: on a `Dag` whose children precede their
 parents and whose arities agree, with a valid cache, the `Dag.allGates` table and `i ≤ outFuel`,
 if `[lo, hi)` contains every input wire of node `i` satisfying the predicate, every `hit` and

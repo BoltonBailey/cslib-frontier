@@ -1194,7 +1194,6 @@ theorem balanced {K : ℕ} (hArity : ∀ op : σ.Op, σ.Arity op ≤ K)
         balTreeSize (lS0 a) (opS a) (k a) := by
     simpa [hsub0 a h] using size_balanced_slice (op a h) (unit a h) (leaf a h) (hsize' a h)
       (hopSeq a h).symm (start := 0) (len := k a) hkpos (by omega)
-  have hsh0 (a : α) : shiftCodeWire (n a) 0 = _root_.id := funext fun _ => by simp [shiftCodeWire]
   refine ⟨hn, hr,
     ⟨fun a => balTreeSize (lS0 a) (opS a) (k a), by space [balTreeSize],
       fun a h => (htot a h.1 (Nat.pos_of_ne_zero (by simpa using h.2))).symm⟩,
@@ -1206,7 +1205,7 @@ theorem balanced {K : ℕ} (hArity : ∀ op : σ.Op, σ.Arity op ≤ K)
         have hkpos : 0 < k a := Nat.pos_of_ne_zero (by simpa using h.2)
         dsimp only
         split_ifs with hi
-        · simpa [hsub0 a h.1, hsh0 a] using
+        · simpa [hsub0 a h.1, shiftCodeWire_zero] using
             balNavStep_spec hArity a (op a h.1) (unit a h.1) (leaf a h.1) (hsize' a h.1)
               (hopSeq a h.1).symm (hop_gate a h.1) (fun s hs => hgLeafEq (a, s) ⟨h.1, hs⟩)
               (hgOpEq a h.1) (fun s hs => hoLeafEq (a, s) ⟨h.1, hs⟩) (hoOpEq a h.1)
@@ -1219,7 +1218,7 @@ theorem balanced {K : ℕ} (hArity : ∀ op : σ.Op, σ.Arity op ≤ K)
       by space [balSubOut, balTreeSize, shiftCodeWire], fun a h i => by
         dsimp only
         split_ifs with hi
-        · simpa [hsub0 a h.1, hsh0 a] using
+        · simpa [hsub0 a h.1, shiftCodeWire_zero] using
             balSubOut_spec (op a h.1) (unit a h.1) (leaf a h.1) (hsize' a h.1) (hopSeq a h.1).symm
               (hop_gate a h.1) (fun q => oLeaf ((a, q.1), q.2)) (fun u => oOp (a, u))
               (fun s hs u => hoLeafEq (a, s) ⟨h.1, hs⟩ u) (hoOpEq a h.1)

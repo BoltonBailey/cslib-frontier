@@ -481,11 +481,8 @@ theorem member_adjacentRow_eq (n a w : ℕ) (t : Fin n) :
       (Probe.rowCheck a w t).toCircuit.code := by
   have h := Probe.AdjacentCode.shiftCode_eq_compile (Probe.rowCheck a w t) 0
   rw [Probe.AdjacentCode.row_exact] at h
-  have hShift : Circuit.shiftCodeWire (n * ((a + (w + w)) + 1)) 0 = id := by
-    funext x
-    simp [Circuit.shiftCodeWire]
-  simpa only [DagCodeFamily.member, memberCode, Circuit.shiftCode, hShift, List.map_id,
-    Prod.mk.eta, List.map_id', Nat.add_zero] using h.symm
+  simpa only [DagCodeFamily.member, memberCode, Circuit.shiftCode, Circuit.shiftCodeWire_zero,
+    List.map_id, Prod.mk.eta, List.map_id', Nat.add_zero] using h.symm
 
 /-- Realization of `(Probe.adjacentCheck n a w).toCircuit` by a `DagNode.balanced` node. -/
 theorem realizes_adjacentCheck {W S : Type*} [DagWireMap W] [DagSubstMap S]

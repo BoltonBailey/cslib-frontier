@@ -234,6 +234,14 @@ variable [DagWireMap W] [DagSubstMap S] [DagCodeFamily F]
   ∀ j, K.size j = (D.code j).1.length ∧ K.outputCount j = (D.code j).2.length ∧
     K.arity j = (argSlots (D.code j).1).length
 
+/-- In a `Dag` whose children precede their parents, a valid cache counts the argument slots of a
+node from those of its children. -/
+theorem Valid.arity_of_getElem? {K : DagCache} {D : Dag W S F} (hK : K.Valid D)
+    (hD : D.ChildrenEarlier) {i : ℕ} {x : DagNode W S F} (h : D.nodes[i]? = some x) :
+    K.arity i = x.aritySumStep K.arity := by
+  rw [(hK i).2.2, ← D.aritySum_eq_length, D.aritySum_of_getElem? h fun _ => hD.lt h]
+  exact x.aritySumStep_congr fun j _ => ((hK j).2.2.trans (D.aritySum_eq_length j).symm).symm
+
 end DagCache
 
 namespace Dag

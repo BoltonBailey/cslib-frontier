@@ -29,6 +29,7 @@ a fixed number of digit splits and affine maps, independently of the number of r
 
 * `eval_gatherExpr`, `eval_layerScatterExpr`, `eval_unlayerGatherExpr` and `eval_scatterExpr`
   identify the output of each expression with the corresponding typed wire index.
+* `eval_gatherExpr_one`: with a single comparator pair the gather wiring is the identity.
 * The nondegeneracy lemmas allow `WireExpr.length_preimages_le` to bound the
   number of possible sources at a given index.
 * `injOn_eval_gatherExpr` and `injOn_eval_layerScatterExpr`: the forward layer sends distinct
@@ -73,6 +74,14 @@ theorem eval_gatherExpr (n r : ℕ) (i : Fin (n * (r + r))) :
     simp [s.isLt, Nat.add_comm]
   · rw [Fin.val_natAdd, eval_cond_add (by omega), eval_digits_add_mul (by omega)]
     simp [Nat.mul_add, Nat.mul_comm, Nat.add_comm]
+
+/-- With a single comparator pair the gather wiring is the identity on its `r + r` outputs. -/
+theorem eval_gatherExpr_one {r u : ℕ} (hu : u < r + r) : (gatherExpr 1 r).eval u = u := by
+  have h := eval_gatherExpr 1 r ⟨u, by omega⟩
+  rw [gather_val] at h
+  simp only [Nat.mod_eq_of_lt hu, Nat.div_eq_of_lt hu] at h
+  rw [h]
+  split_ifs <;> omega
 
 theorem eval_scatterExpr (n r : ℕ) (i : Fin ((n + n) * r)) :
     (scatterExpr n r).eval i = (bitonicLayerCircuit.scatter n r i).val := by

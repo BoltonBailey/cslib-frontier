@@ -148,8 +148,7 @@ private theorem code_literalsCircuit (n : ℕ) :
     Circuit.code_wiring_id]
   simp only [Circuit.appendCode, List.length_nil, List.nil_append, List.map_ofFn,
     Function.comp_def, List.ofFn_const, Unbounded.Op.arity, List.replicate_one,
-    show ∀ i, Circuit.shiftCodeWire n 0 i = i from fun i => by simp [Circuit.shiftCodeWire],
-    List.map_singleton]
+    Circuit.shiftCodeWire_zero, id_eq, List.map_singleton]
   rw [List.range_add]
   exact congrArg _ (congrArg _ (List.ext_getElem (by simp) fun _ _ _ => by simp))
 
