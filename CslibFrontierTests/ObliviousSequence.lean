@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.HashFamily.WordRAM.KWise
-public import CslibFrontier.DataStructure.HashFamily.WordRAM.Basic
+public import CslibFrontier.DataStructure.HashFamily.WordRAM.DoubleTabulation
 
 /-!
 # Oblivious-Sequence Specification and Word-RAM Implementation Tests
@@ -25,8 +24,8 @@ Verifies the state-free oblivious-sequence specification
   `StateTransitionSpec.toObliviousSequenceSpec` and
   `StateTransitionImpl.toObliviousSequenceImpl`;
 * the self-contained Word-RAM `k`-wise independent hash family
-  `Cslib.DataStructure.HashFamily.WordRAM.KWise` instantiates `HashFamily.WordRAM.Impl` and
-  induces an
+  `Cslib.DataStructure.HashFamily.WordRAM.DoubleTabulation.kWiseImpl` instantiates
+  `HashFamily.WordRAM.Impl` and induces an
   `ObliviousSequenceImpl` realizing `Cslib.DataStructure.HashFamily.kWiseSpec k U (2 ^ M)` (over
   both `Basis.exact` and `Basis.standard`), with a concrete numerical multi-epoch non-vacuity check;
 * a pure two-level hash family (`twoLevelTrinomialEval`) and a concrete single-epoch repeated-key
@@ -234,75 +233,7 @@ theorem relCoinObliviousImpl_seq_expected (w base : ℕ) (hw : 1 ≤ w)
 
 /-! ## 2. Word-RAM `KWise` instantiation of `HashFamily.WordRAM.Impl` and `ObliviousSequenceImpl` -/
 
-/-- Package the self-contained Word-RAM `k`-wise independent hash family
-`Cslib.DataStructure.HashFamily.WordRAM.KWise`
-(`CslibFrontier/DataStructure/HashFamily/WordRAM/KWise.lean`) into a
-`Cslib.DataStructure.HashFamily.WordRAM.Impl` over `Basis.exact` on `18` core registers and `3`
-initialization parameters `![n_max, U, M]`. -/
-noncomputable abbrev kWiseImpl {w base n_max U M k : ℕ}
-    (hw : 2 * trinomialDeg U M ≤ w)
-    (hfit_space : Fits w (base + KWise.space n_max k))
-    (hfit_n : Fits w (max n_max 2))
-    (hfit_U : Fits w (max U 2 + 1)) :
-    HashFamily.WordRAM.Impl .exact 18 3 w base U (2 ^ M) ![n_max, U, M] where
-  Seed := Fin k → Fin (2 ^ trinomialDeg U M)
-  eval := trinomialPolyHash (trinomialStep U M) k U M
-  space := KWise.space n_max k
-  tableRep := KWise.TableRep base (KWise.chunkBits n_max) U M k
-  seedRep := KWise.SeedRep base U M k
-  baseReg := 0
-  keyReg := 1
-  outReg := 2
-  initParams := ![1, 2, 3]
-  key_ne_base := by decide
-  params_ne_base j := by fin_cases j <;> decide
-  fits_space := hfit_space
-  fits_tag := hfit_n.of_le (by omega)
-  fits_key u := hfit_U.of_le (by omega)
-  addReg := WordRAM.Op.exactBin .add
-  addReg_eval _ _ _ hfit := Data.put_of_fits hfit
-  initTableCode := KWise.initTableCode k
-  initTableSteps := KWise.initTableSteps n_max U M
-  resampleCode := KWise.resampleCode k
-  resampleSteps := 5 * k + 10
-  evalCode := KWise.evalCode k
-  evalSteps := KWise.evalSteps n_max U M k
-  initTable_exec {x} _ hbase hpar _ := by
-    have hfit_q := KWise.fits_two_pow_trinomialDeg hw
-    have h1 : x.regs 1 = n_max := hpar 0
-    have h2 : x.regs 2 = U := hpar 1
-    have h3 : x.regs 3 = M := hpar 2
-    obtain ⟨y, hex, htab, hy0, hmod⟩ :=
-      KWise.initTableCode_execWithin hbase h1 h2 h3 hfit_space hfit_n hfit_U hfit_q
-    refine ⟨y, hex, hy0, htab, ?_⟩
-    intro a ha
-    rw [Block.mem_footprint, Block.Owns, not_and_or, not_le, not_lt] at ha
-    exact hmod a ha
-  resample_exec {x} _ hbase htab := by
-    have hfit_q := KWise.fits_two_pow_trinomialDeg hw
-    have hpow : 0 < 2 ^ (2 * KWise.chunkBits n_max) := by positivity
-    have hfit_end : Fits w (base + 8 + k) :=
-      hfit_space.of_le (by
-        change base + 8 + k ≤ base + (8 + k + 2 ^ (2 * KWise.chunkBits n_max))
-        omega)
-    refine HashFamily.WordRAM.Impl.resample_exec_of_execRand
-      (fun m => KWise.extractSeeds base U M k m)
-      (KWise.resampleCode_execRand htab hbase hfit_end hfit_q)
-      (KWise.map_extractSeeds_eval_resampleComp base U M k x) ?_
-    intro z hz
-    obtain ⟨⟨⟨htab', hseed'⟩, hz0, hout⟩, hsteps⟩ :=
-      KWise.mem_support_resampleComp htab hbase hz
-    refine ⟨hz0, htab', hseed', ?_, hsteps⟩
-    intro a ha
-    rw [Block.mem_footprint, Block.Owns, not_and_or, not_le, not_lt] at ha
-    dsimp only [KWise.space, KWise.spaceFromB] at ha
-    exact hout a (by omega)
-  eval_exec θ u {x} _ hbase hkey htab hseed := by
-    obtain ⟨y, hex, hy0, _, hy2, hymem⟩ :=
-      KWise.evalCode_execWithin u ⟨htab, hseed⟩ hbase hkey hw hfit_space
-    exact ⟨y, hex, hymem, hy0, hy2⟩
-
-/-- Canonical `ObliviousSequenceImpl` certificate for `KWise` realizing
+/-- Canonical `ObliviousSequenceImpl` certificate for `DoubleTabulation.kWiseImpl` realizing
 `Cslib.DataStructure.HashFamily.kWiseSpec k U (2 ^ M)`. -/
 noncomputable abbrev kWiseObliviousSequenceImpl {w base n_max U M k : ℕ}
     (hw : 2 * trinomialDeg U M ≤ w)
@@ -310,23 +241,23 @@ noncomputable abbrev kWiseObliviousSequenceImpl {w base n_max U M k : ℕ}
     (hfit_n : Fits w (max n_max 2))
     (hfit_U : Fits w (max U 2 + 1)) :
     ObliviousSequenceImpl
-      (kWiseImpl hw hfit_space hfit_n hfit_U).subroutineCode
+      (DoubleTabulation.kWiseImpl hw hfit_space hfit_n hfit_U).subroutineCode
       (HashFamily.kWiseSpec k U (2 ^ M))
       w base ![n_max, U, M] :=
-  letI : DecidableEq (kWiseImpl hw hfit_space hfit_n hfit_U).Seed :=
+  letI : DecidableEq (DoubleTabulation.kWiseImpl hw hfit_space hfit_n hfit_U).Seed :=
     inferInstanceAs (DecidableEq (Fin k → Fin (2 ^ trinomialDeg U M)))
-  (kWiseImpl hw hfit_space hfit_n hfit_U).toKWiseObliviousSequenceImpl
+  (DoubleTabulation.kWiseImpl hw hfit_space hfit_n hfit_U).toKWiseObliviousSequenceImpl
     (isKWiseIndependentHash_trinomialPolyHash
       (le_two_pow_trinomialDeg U M) (le_trinomialDeg U M))
 
-/-- Standard-basis lifting of `kWiseImpl`. -/
+/-- Standard-basis lifting of `DoubleTabulation.kWiseImpl`. -/
 noncomputable def kWiseImpl_standard {w base n_max U M k : ℕ}
     (hw : 2 * trinomialDeg U M ≤ w)
     (hfit_space : Fits w (base + KWise.space n_max k))
     (hfit_n : Fits w (max n_max 2))
     (hfit_U : Fits w (max U 2 + 1)) :
     HashFamily.WordRAM.Impl .standard 18 3 w base U (2 ^ M) ![n_max, U, M] :=
-  (kWiseImpl hw hfit_space hfit_n hfit_U).toStandard
+  (DoubleTabulation.kWiseImpl hw hfit_space hfit_n hfit_U).toStandard
 
 /-- Standard-basis lifting of `kWiseObliviousSequenceImpl`. -/
 noncomputable def kWiseObliviousSequenceImpl_standard {w base n_max U M k : ℕ}
@@ -335,7 +266,7 @@ noncomputable def kWiseObliviousSequenceImpl_standard {w base n_max U M k : ℕ}
     (hfit_n : Fits w (max n_max 2))
     (hfit_U : Fits w (max U 2 + 1)) :
     ObliviousSequenceImpl
-      (kWiseImpl hw hfit_space hfit_n hfit_U).subroutineCode.toStandard
+      (DoubleTabulation.kWiseImpl hw hfit_space hfit_n hfit_U).subroutineCode.toStandard
       (HashFamily.kWiseSpec k U (2 ^ M))
       w base ![n_max, U, M] :=
   (kWiseObliviousSequenceImpl hw hfit_space hfit_n hfit_U).toStandard
@@ -358,7 +289,8 @@ theorem kWiseObliviousSequenceImpl_seq_expected {w base n_max U M k : ℕ}
     let O := kWiseObliviousSequenceImpl hw hfit_space hfit_n hfit_U
     ∃ (ν₀ : PMF (LatentState O.Latent (Data 23)))
       (ν_final : PMF (SeqOutcome O.Latent (@HashFamily.Result U (2 ^ M)) (Data 23))) (T_ops : ℝ≥0∞),
-      ExecCodeDist w (kWiseImpl hw hfit_space hfit_n hfit_U).subroutineCode.initFresh
+      ExecCodeDist w
+        (DoubleTabulation.kWiseImpl hw hfit_space hfit_n hfit_U).subroutineCode.initFresh
         x₀ (ν₀.map LatentState.data) O.initTime ∧
       O.Steps ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
       (∀ t ∈ ν_final.support, t.data.Bounded w) ∧
@@ -371,6 +303,16 @@ theorem kWiseObliviousSequenceImpl_seq_expected {w base n_max U M k : ℕ}
   rw [hpot] at hcost
   refine ⟨ν₀, ν_final, T_ops, hinit, hsteps, hbd, hcontract, ?_⟩
   simpa using hcost
+
+private theorem kWiseSample_bounds :
+    2 * trinomialDeg 16 4 ≤ 64 ∧
+      Fits 64 (0 + KWise.space 8 3) ∧
+      Fits 64 (max 8 2) ∧
+      Fits 64 (max 16 2 + 1) := by
+  have hdeg := trinomialDeg_le_three_mul 16 4
+  have htb : 3 * max (Nat.clog 2 (max 16 2)) (max 4 1) = 12 := by decide
+  rw [htb] at hdeg
+  exact ⟨by omega, by decide, by decide, by decide⟩
 
 /-- Concrete numerical non-vacuity check for `kWiseObliviousSequenceImpl`: at `w = 64`, `base = 0`,
 `n_max = 8`, `U = 16`, `M = 4`, `k = 3`, a two-epoch oblivious sequence
@@ -390,20 +332,15 @@ theorem kWiseObliviousSequenceImpl_nonvacuous :
       ∃ (ν₀ : PMF (LatentState O.Latent (Data 23)))
         (ν_final : PMF (SeqOutcome O.Latent (@HashFamily.Result 16 (2 ^ 4)) (Data 23)))
         (T_ops : ℝ≥0∞),
-        ExecCodeDist 64 (kWiseImpl hw hfit_space hfit_n hfit_U).subroutineCode.initFresh
+        ExecCodeDist 64
+          (DoubleTabulation.kWiseImpl hw hfit_space hfit_n hfit_U).subroutineCode.initFresh
           x₀ (ν₀.map LatentState.data) O.initTime ∧
         O.Steps ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
         (∀ t ∈ ν_final.support, t.data.Bounded 64) ∧
         ν_final.map SeqOutcome.transcript = HashFamily.idealTranscriptPMF (2 ^ 4) ops ∧
         O.initTime + T_ops ≤ O.initTime + (O.totalCharge ops : ℝ≥0∞) := by
   intro ops x₀
-  have hdeg := trinomialDeg_le_three_mul 16 4
-  have htb : 3 * max (Nat.clog 2 (max 16 2)) (max 4 1) = 12 := by decide
-  rw [htb] at hdeg
-  have hw : 2 * trinomialDeg 16 4 ≤ 64 := by omega
-  have hfit_space : Fits 64 (0 + KWise.space 8 3) := by decide
-  have hfit_n : Fits 64 (max 8 2) := by decide
-  have hfit_U : Fits 64 (max 16 2 + 1) := by decide
+  obtain ⟨hw, hfit_space, hfit_n, hfit_U⟩ := kWiseSample_bounds
   refine ⟨hw, hfit_space, hfit_n, hfit_U, ?_⟩
   have hx₀ : x₀.Bounded 64 :=
     (((Data.Bounded.init (by simp [InputFits])).set (by decide)).set (by decide)).set (by decide)
@@ -435,6 +372,84 @@ theorem isEmpty_hashFamilyImpl_oversized_key {B : Basis} {r_core k_init base m :
   refine ⟨fun H => ?_⟩
   have hfit : Fits 1 2 := H.fits_key ⟨2, by decide⟩
   revert hfit
+  decide
+
+/-- Concrete positive non-vacuity and footprint-frame witness for `DoubleTabulation.kWiseImpl` at
+`w = 64`, `base = 0`, `n_max = 8`, `U = 16`, `M = 4`, `k = 3`:
+instantiates the library constructor, uses `Impl.exists_initTable_state` and `Impl.initTable_exec`
+to execute `initTableCode` from a bounded zero-footprint state, resamples a concrete seed via
+`Impl.resample_exec`, and verifies via `Impl.tableRep_update_of_notMem` and
+`Impl.seedRep_update_of_notMem` that writing an arbitrary value `v` to the out-of-footprint address
+`KWise.space 8 3` preserves both `tableRep` and `seedRep`. -/
+theorem hashFamilyImpl_initTable_and_frame (v : ℕ) :
+    ∃ (hw : 2 * trinomialDeg 16 4 ≤ 64)
+      (hfit_space : Fits 64 (0 + KWise.space 8 3))
+      (hfit_n : Fits 64 (max 8 2))
+      (hfit_U : Fits 64 (max 16 2 + 1)),
+      let H := DoubleTabulation.kWiseImpl (w := 64) (base := 0) (n_max := 8) (U := 16) (M := 4)
+        (k := 3) hw hfit_space hfit_n hfit_U
+      ∃ (x x₁ : Data 18) (ν : PMF (LatentState H.Seed (Data 18)))
+        (p : LatentState H.Seed (Data 18)),
+        x.Bounded 64 ∧
+        ExecWithin 64 H.initTableCode x x₁ H.initTableSteps ∧
+        x₁.regs H.baseReg = 0 ∧
+        H.tableRep x₁.mem ∧
+        ExecCodeDist 64 H.resampleCode x₁ (ν.map LatentState.data) H.resampleSteps ∧
+        p ∈ ν.support ∧
+        H.space ∉ (Block.mk 0 H.space).footprint ∧
+        H.tableRep (Function.update p.data.mem H.space v) ∧
+        H.seedRep p.latent (Function.update p.data.mem H.space v) := by
+  obtain ⟨hw, hfit_space, hfit_n, hfit_U⟩ := kWiseSample_bounds
+  let H := DoubleTabulation.kWiseImpl (w := 64) (base := 0) (n_max := 8) (U := 16) (M := 4)
+    (k := 3) hw hfit_space hfit_n hfit_U
+  obtain ⟨x, hx, hbase, hpar, hz⟩ := H.exists_initTable_state
+  obtain ⟨x₁, hex, hb₁, htab₁, _⟩ := H.initTable_exec hx hbase hpar hz
+  obtain ⟨ν, hres, _, hsupp⟩ := H.resample_exec (hex.bounded hx) hb₁ htab₁
+  obtain ⟨p, hp⟩ := ν.support_nonempty
+  obtain ⟨_, htab₂, hseed₂, _⟩ := hsupp p hp
+  have ha : H.space ∉ (Block.mk 0 H.space).footprint := by
+    simp [Block.mem_footprint, Block.Owns]
+  exact ⟨hw, hfit_space, hfit_n, hfit_U, x, x₁, ν, p, hx, hex, hb₁, htab₁, hres, hp, ha,
+    H.tableRep_update_of_notMem ha htab₂, H.seedRep_update_of_notMem ha hseed₂⟩
+
+/-- Negative register-aliasing witness: `![1, 1] : Fin 2 → Fin 2` is not injective, and on `2`
+core registers no `HashFamily.WordRAM.Impl` can accept `2` initialization parameters distinct from
+`baseReg`. -/
+theorem not_injective_aliased_initParams_and_isEmpty {B : Basis} {w base U m : ℕ}
+    {params : Fin 2 → ℕ} :
+    ¬ Function.Injective (![1, 1] : Fin 2 → Fin 2) ∧
+    IsEmpty (HashFamily.WordRAM.Impl B 2 2 w base U m params) := by
+  refine ⟨by decide, ⟨fun H => ?_⟩⟩
+  have h0 := H.params_ne_base 0
+  have h1 := H.params_ne_base 1
+  have h01 : H.initParams 0 ≠ H.initParams 1 := fun h => by
+    have := H.initParams_injective h
+    contradiction
+  omega
+
+/-- Negative oversized-parameter witness: at word width `w = 4`, `params = ![16]` fails
+`fits_params`, so no `HashFamily.WordRAM.Impl` instance can exist. -/
+theorem isEmpty_hashFamilyImpl_oversized_param {B : Basis} {r_core base U m : ℕ} :
+    IsEmpty (HashFamily.WordRAM.Impl B r_core 1 4 base U m ![16]) := by
+  refine ⟨fun H => ?_⟩
+  have hfit : Fits 4 16 := H.fits_params 0
+  revert hfit
+  decide
+
+/-- Negative frame-locality witness: a seed invariant `mem 0 ^^^ mem 1 = θ.val` that reads unowned
+cell `1` outside `[0, 1)` violates `seedRep_supported` on `(Block.mk 0 1).footprint`. -/
+theorem not_seedRep_supported_unowned_xor :
+    ¬ (∀ {θ : Fin 16} {mem mem' : ℕ → ℕ},
+      (∀ a ∈ (Block.mk 0 1).footprint, mem' a = mem a) →
+      mem 0 ^^^ mem 1 = θ.val → mem' 0 ^^^ mem' 1 = θ.val) := by
+  intro hsup
+  have h := hsup (θ := 0) (mem := fun _ => 0) (mem' := Function.update (fun _ => 0) 1 1)
+    (fun a ha => by
+      rw [Block.mem_footprint, Block.Owns] at ha
+      dsimp only at ha
+      exact Function.update_of_ne (by omega) 1 (fun _ => 0))
+    (by decide)
+  revert h
   decide
 
 /-- At universe size `U = 3` and word width `w = 1`, `ExecSteps` rejects any sequence containing
@@ -488,21 +503,22 @@ theorem twoLevelTrinomialEval_satisfies_whpKWiseSpec {k U M : ℕ} {ops : List (
   rw [Finset.mem_singleton.mp hα]
   exact isKWiseIndependentHash_twoLevelTrinomialEval_true k U M
 
-/-- Instantiate `HashFamily.WordRAM.Impl.toWhpKWiseObliviousSequenceImpl` on `kWiseImpl` via the
-product equivalence `(Equiv.punitProd _).symm` and `GoodTop := {PUnit.unit}`. -/
+/-- Instantiate `HashFamily.WordRAM.Impl.toWhpKWiseObliviousSequenceImpl` on
+`DoubleTabulation.kWiseImpl` via the product equivalence `(Equiv.punitProd _).symm` and
+`GoodTop := {PUnit.unit}`. -/
 noncomputable def kWiseWhpObliviousSequenceImpl {w base n_max U M k : ℕ}
     (hw : 2 * trinomialDeg U M ≤ w)
     (hfit_space : Fits w (base + KWise.space n_max k))
     (hfit_n : Fits w (max n_max 2))
     (hfit_U : Fits w (max U 2 + 1)) :
     ObliviousSequenceImpl
-      (kWiseImpl hw hfit_space hfit_n hfit_U).subroutineCode
+      (DoubleTabulation.kWiseImpl hw hfit_space hfit_n hfit_U).subroutineCode
       (HashFamily.whpKWiseSpec k U (2 ^ M)
         (((Finset.univ \ ({PUnit.unit} : Finset PUnit)).card : ℝ≥0∞) /
           (Fintype.card PUnit : ℝ≥0∞)))
       w base ![n_max, U, M] :=
   letI : DecidableEq (Fin k → Fin (2 ^ trinomialDeg U M)) := inferInstance
-  (kWiseImpl hw hfit_space hfit_n hfit_U).toWhpKWiseObliviousSequenceImpl
+  (DoubleTabulation.kWiseImpl hw hfit_space hfit_n hfit_U).toWhpKWiseObliviousSequenceImpl
     (Equiv.punitProd (Fin k → Fin (2 ^ trinomialDeg U M))).symm
     {PUnit.unit}
     (fun _ _ =>

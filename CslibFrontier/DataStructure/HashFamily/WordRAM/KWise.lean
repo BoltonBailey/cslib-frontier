@@ -13,13 +13,9 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 public import CslibFrontier.Probability.KWiseIndependent.Trinomial
 import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Foundations.Data.Nat.Power
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Self-contained Word-RAM `k`-wise independent hashing
@@ -85,9 +81,10 @@ The initialization is factored into two reusable stages:
 * `Cslib.DataStructure.HashFamily.WordRAM.KWise.fits_two_pow_trinomialDeg`: the word-width
   bound `2 * trinomialDeg U M ≤ w` makes `2 ^ trinomialDeg U M` fit in a word.
 * `Cslib.DataStructure.HashFamily.WordRAM.KWise.extractSeeds_eq_of_seedRep`,
+  `Cslib.DataStructure.HashFamily.WordRAM.KWise.TableRep.congr_of_footprint`,
   `Cslib.DataStructure.HashFamily.WordRAM.KWise.SeedRep.congr_of_footprint`,
   `Cslib.DataStructure.HashFamily.WordRAM.KWise.extractSeeds_congr_of_footprint`: seed-extraction
-  inversion and memory-footprint congruence lemmas for `SeedRep` and `extractSeeds`.
+  inversion and memory-footprint congruence lemmas for `TableRep`, `SeedRep`, and `extractSeeds`.
 * `Cslib.DataStructure.HashFamily.WordRAM.KWise.initTableCode_execWithin`: deterministic
   `initTableSteps n_max U M` ($= O(n_{\max} + \log U + \log M)$) table construction establishing
   `TableRep`.
@@ -249,6 +246,23 @@ theorem extractSeeds_eq_of_seedRep {base U M k : ℕ}
     extractSeeds base U M k mem = c :=
   funext fun j => Fin.ext <| by
     simpa only [extractSeeds, extractSlice, hseed j] using wordOfNat_val_of_lt (c j).isLt
+
+/-- `TableRep base b U M k` depends only on the memory values in `[base, base + spaceFromB b k)`. -/
+theorem TableRep.congr_of_footprint {base b U M k : ℕ} {mem mem' : ℕ → ℕ}
+    (htab : TableRep base b U M k mem)
+    (hm : ∀ a, base ≤ a → a < base + spaceFromB b k → mem' a = mem a) :
+    TableRep base b U M k mem' := by
+  have hpow : 0 < 2 ^ (2 * b) := by positivity
+  obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, htab⟩ := htab
+  refine ⟨(hm _ le_rfl (by wram_omega)).trans h0,
+    (hm _ (by omega) (by wram_omega)).trans h1,
+    (hm _ (by omega) (by wram_omega)).trans h2,
+    (hm _ (by omega) (by wram_omega)).trans h3,
+    (hm _ (by omega) (by wram_omega)).trans h4,
+    (hm _ (by omega) (by wram_omega)).trans h5,
+    (hm _ (by omega) (by wram_omega)).trans h6,
+    (hm _ (by omega) (by wram_omega)).trans h7,
+    fun idx hidx => (hm _ (by omega) (by wram_omega)).trans (htab idx hidx)⟩
 
 /-- `SeedRep base U M k c` depends only on the memory values in `[base, base + 8 + k)`. -/
 theorem SeedRep.congr_of_footprint {base U M k : ℕ}

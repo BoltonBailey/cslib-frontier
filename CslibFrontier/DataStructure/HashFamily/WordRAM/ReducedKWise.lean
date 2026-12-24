@@ -1747,9 +1747,15 @@ theorem evalCode_execWithin {base w U w₀ b b' k : ℕ}
   initParams := ![]
   key_ne_base := by decide
   params_ne_base j := Fin.elim0 j
+  initParams_injective j := Fin.elim0 j
   fits_space := hfit_space
   fits_tag := by stride_omega
   fits_key u := by stride_omega [u.isLt]
+  fits_params j := Fin.elim0 j
+  tableRep_supported hm htab :=
+    tableRep_congr htab fun a hlo hhi => (hm a (Block.mem_footprint.mpr ⟨hlo, hhi⟩)).symm
+  seedRep_supported hm hseed :=
+    seedRep_congr hseed fun a hlo hhi => (hm a (Block.mem_footprint.mpr ⟨hlo, hhi⟩)).symm
   addReg := Op.exactBin .add
   addReg_eval _ _ _ hfit := Data.put_of_fits hfit
   initTableCode := initTableCode w w₀ b b' k

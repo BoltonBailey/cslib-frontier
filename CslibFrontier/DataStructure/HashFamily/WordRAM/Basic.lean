@@ -48,6 +48,11 @@ Every `H : Impl` canonically induces an `ObliviousSequenceImpl` certificate over
 
 ## Main results
 
+* `Cslib.DataStructure.HashFamily.WordRAM.Impl.exists_initTable_state`: every `H : Impl` admits a
+  word-bounded initial state satisfying all preconditions of `initTable_exec`.
+* `Cslib.DataStructure.HashFamily.WordRAM.Impl.tableRep_update_of_notMem`,
+  `Cslib.DataStructure.HashFamily.WordRAM.Impl.seedRep_update_of_notMem`: writing to memory outside
+  `[base, base + H.space)` preserves `H.tableRep` and `H.seedRep`.
 * `Cslib.DataStructure.HashFamily.WordRAM.Impl.resample_exec_of_execRand`: builds the
   `resample_exec` field of `Impl` from an `ExecRand` computation and a memory seed extractor.
 * `Cslib.DataStructure.HashFamily.WordRAM.Impl.arguments_fit`: encoded `HashFamily.Op U` arguments
@@ -149,12 +154,23 @@ structure Impl (B : Basis) (r_core k_init w base U m : ℕ)
   key_ne_base : keyReg ≠ baseReg
   /-- Runtime parameter registers are distinct from `baseReg` so `allocSpan` preserves `params`. -/
   params_ne_base : ∀ j, initParams j ≠ baseReg
+  /-- Runtime parameter registers are pairwise distinct so `initTable_exec`'s register
+  preconditions are simultaneously satisfiable. -/
+  initParams_injective : Function.Injective initParams
   /-- The end of the allocated footprint `base + space` fits in a `w`-bit word. -/
   fits_space : Fits w (base + space)
   /-- The evaluation dispatch tag `1` fits in a `w`-bit word. -/
   fits_tag : Fits w 1
   /-- Every universe key `u : Fin U` fits in a `w`-bit word. -/
   fits_key : ∀ u : Fin U, Fits w u.val
+  /-- Every runtime initialization parameter `params j` fits in a `w`-bit word. -/
+  fits_params : ∀ j, Fits w (params j)
+  /-- `tableRep` depends only on the owned memory footprint `[base, base + space)`. -/
+  tableRep_supported : ∀ {mem mem'},
+    (∀ a ∈ (Block.mk base space).footprint, mem' a = mem a) → tableRep mem → tableRep mem'
+  /-- `seedRep θ` depends only on the owned memory footprint `[base, base + space)`. -/
+  seedRep_supported : ∀ {θ mem mem'},
+    (∀ a ∈ (Block.mk base space).footprint, mem' a = mem a) → seedRep θ mem → seedRep θ mem'
   /-- Single-instruction register addition `d ← a + b` over `B` on `Data (r_core + 5)`. -/
   addReg : Fin (r_core + 5) → Fin (r_core + 5) → Fin (r_core + 5) → WordRAM.Op B (r_core + 5)
   /-- `addReg d a b` sets register `d` to `x.regs a + x.regs b` when the sum fits in `w` bits. -/
@@ -275,9 +291,13 @@ def mapSimulates (φ : B.Simulates B')
   initParams := H.initParams
   key_ne_base := H.key_ne_base
   params_ne_base := H.params_ne_base
+  initParams_injective := H.initParams_injective
   fits_space := H.fits_space
   fits_tag := H.fits_tag
   fits_key := H.fits_key
+  fits_params := H.fits_params
+  tableRep_supported := H.tableRep_supported
+  seedRep_supported := H.seedRep_supported
   addReg d a b := (H.addReg d a b).mapSimulates φ
   addReg_eval d a b hfit := WordRAM.Op.eval_mapSimulates_of_some φ (H.addReg_eval d a b hfit)
   initTableCode := H.initTableCode.mapSimulates φ
@@ -304,6 +324,47 @@ def toStandard (H : Impl .exact r_core k_init w base U m params) :
 /-- Lifting to the standard basis preserves the certified number of evaluation steps. -/
 theorem toStandard_evalSteps (H : Impl .exact r_core k_init w base U m params) :
     H.toStandard.evalSteps = H.evalSteps := by rfl
+
+/-- Every `H : Impl` admits a `w`-bounded initial state `x : Data r_core` satisfying all
+preconditions of `H.initTable_exec` (`x.regs H.baseReg = base`,
+`x.regs (H.initParams j) = params j`, and zero-initialized footprint `[base, base + H.space)`). -/
+theorem exists_initTable_state (H : Impl B r_core k_init w base U m params) :
+    ∃ x : Data r_core,
+      x.Bounded w ∧
+      x.regs H.baseReg = base ∧
+      (∀ j, x.regs (H.initParams j) = params j) ∧
+      (∀ a ∈ (Block.mk base H.space).footprint, x.mem a = 0) := by
+  classical
+  refine ⟨⟨fun r =>
+      if r = H.baseReg then base
+      else if h : ∃ j, H.initParams j = r then params h.choose
+      else 0, fun _ => 0⟩, ⟨?_, fun _ => by fits⟩, ?_, ?_, fun _ _ => rfl⟩
+  · intro r
+    dsimp only
+    split_ifs with h1 h2
+    · exact H.fits_space.of_le (Nat.le_add_right _ _)
+    · exact H.fits_params h2.choose
+    · fits
+  · simp
+  · intro j
+    have hne : H.initParams j ≠ H.baseReg := H.params_ne_base j
+    have hex : ∃ j', H.initParams j' = H.initParams j := ⟨j, rfl⟩
+    have hch : hex.choose = j := H.initParams_injective hex.choose_spec
+    simp only [hne, ↓reduceIte, hex, ↓reduceDIte, hch]
+
+/-- Updating an unowned address `a ∉ [base, base + H.space)` preserves `H.tableRep`. -/
+theorem tableRep_update_of_notMem (H : Impl B r_core k_init w base U m params)
+    {mem : ℕ → ℕ} {a v : ℕ} (ha : a ∉ (Block.mk base H.space).footprint)
+    (htab : H.tableRep mem) :
+    H.tableRep (Function.update mem a v) :=
+  H.tableRep_supported (fun _ hb => Function.update_of_ne (by rintro rfl; exact ha hb) _ _) htab
+
+/-- Updating an unowned address `a ∉ [base, base + H.space)` preserves `H.seedRep θ`. -/
+theorem seedRep_update_of_notMem (H : Impl B r_core k_init w base U m params)
+    {θ : H.Seed} {mem : ℕ → ℕ} {a v : ℕ} (ha : a ∉ (Block.mk base H.space).footprint)
+    (hseed : H.seedRep θ mem) :
+    H.seedRep θ (Function.update mem a v) :=
+  H.seedRep_supported (fun _ hb => Function.update_of_ne (by rintro rfl; exact ha hb) _ _) hseed
 
 /-- Canonical `SubroutineCode` on `Data (r_core + 5)` wrapping `H : Impl`:
 * `allocSpan` copies `frontierReg` into `coreReg H.baseReg` and advances `frontierReg` by
