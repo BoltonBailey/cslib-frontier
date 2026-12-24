@@ -24,8 +24,9 @@ This module formalizes:
   `computableInPolyTime_godelPaddedFun_pair`, `godelPaddedFun_decides_iff_pi1True`,
   `exists_uniform_polyTime_decides_iff_pi1True`);
 * exponential diagonal non-membership in `BlockInfinitelyOften` (`diagonal_notMem_blockIO_DTIME`),
-  the uniform `Σ₂⁰` formula `diagEasyForm` for `diagonal ∈ P`, and combined separation + bridge-
-  theory unprovability (`reArithSystem_unprovable_diagEasyForm_notMem_blockIO`);
+  the uniform `Σ₂⁰` formula `diagEasyForm` for `diagonal ∈ P`, and target-specificity of
+  `ProvesSatBlockImpliesHard` in the 1-step syntactic `reArithSystem`
+  (`reArithSystem_unprovable_diagEasyForm_notMem_blockIO`);
 * the unconditional sparse-spike ("Jekyll-and-Hyde") separation
   `BlockInfinitelyOften encBits H (P encBits) \ DTIME(2 ^ (n / 4))` (`jekyllAnchor`, `jekyllSpike`,
   `jekyllHydeLanguage`, `exists_blockIO_P_notMem_DTIME`, `jekyllHydeLanguage_linear_mem_EXP`).
@@ -267,29 +268,37 @@ theorem diagEasyForm_holds_iff_mem_P :
     unary_mul' (.const c) ((unary_pow c).comp (unary_add' length_bits (.const 1)))
   polytime [f]
 
-/-- Combined diagonal separation and r.e. bridge-theory unprovability: for an exponential total
-growth description `H`, `{x | diagonal x = true} ∈ EXP \ P` lies outside
-`BlockInfinitelyOften encBits H.clockedGrowth (DTIME ...)` for every `C : ℕ`, while a sound,
-recursively enumerable (`IsRE`), `Σ₁`-complete `reArithSystem` satisfies the `SAT`
-interval-hardness bridge (`ProvesSatBlockImpliesHard T.ProvesPi1ImpPi2 H φ s`) yet fails to prove
-`¬ diagEasyForm` in both `T` and `pi1TrueExtension T` (contrast Ben-David and Halevi 1992,
-unrefereed Technion TR 714, locator not verified, where the separated language here is `diagonal`
-rather than `SAT`). -/
-theorem reArithSystem_unprovable_diagEasyForm_notMem_blockIO :
-    ∃ (H : TotalGrowthDesc) (T : ArithDeductiveSystem),
-      {x | diagonal x = true} ∈ EXP encBits ∧
-      {x | diagonal x = true} ∉ P encBits ∧
-      (Pi2NegHolds diagEasyForm ↔ {x | diagonal x = true} ∉ P encBits) ∧
-      T.IsRE ∧
-      T.IsSigma1Complete ∧
-      (∃ (φ : ℕ → Pi1Form) (s : Sigma2Form),
-        ProvesSatBlockImpliesHard T.ProvesPi1ImpPi2 H φ s) ∧
-      ¬ T.ProvesPi2 diagEasyForm ∧
-      ¬ (pi1TrueExtension T).ProvesPi2 diagEasyForm ∧
-      ∀ C : ℕ, {x | diagonal x = true} ∉ BlockInfinitelyOften encBits H.clockedGrowth
-        (DTIME encBits (fun n => (n + 1) ^ (C * (slowInverse H.desc n + 1)))) := by
-  obtain ⟨d_H, htot, hexp⟩ := exists_expGrowthDesc
-  let H : TotalGrowthDesc := ⟨d_H, htot⟩
+/-- Combined diagonal separation and target-specificity of the single-target `SAT` bridge in
+`reArithSystem`: for every total growth description `H` with at least exponential growth
+(`∀ k, 2 ^ k ≤ H.clockedGrowth k`), `{x | diagonal x = true} ∈ EXP \ P` lies outside
+`BlockInfinitelyOften encBits H.clockedGrowth (DTIME ...)` for every `C : ℕ`, while the concrete
+1-step syntactic toy system
+`T := reArithSystem (singleTargetBridgeAx (satBlockHardPi1 H.desc H.total) levinSatForm) _`
+(whose only `Π₂⁰` rules are 1-step refutation `emitsFalseStep1` and the single-target
+`levinSatForm` bridge axiom, with no bridge axiom for `diagonal` or arbitrary 2-step false
+machines) is sound, recursively enumerable (`IsRE`), and `Σ₁`-complete, satisfies
+`ProvesSatBlockImpliesHard T.ProvesPi1ImpPi2 H (satBlockHardPi1 H.desc H.total) levinSatForm`, yet
+fails to prove `¬ diagEasyForm` in both `T` and `pi1TrueExtension T`. This demonstrates
+target-specificity of `ProvesSatBlockImpliesHard` in `reArithSystem` rather than a `PA`/`ZFC`-level
+contrast with Ben-David and Halevi (1992) (where `diagonal ∉ P` is provable; pair with
+`exists_expGrowthDesc` for non-vacuity). -/
+theorem reArithSystem_unprovable_diagEasyForm_notMem_blockIO
+    (H : TotalGrowthDesc) (hexp : ∀ k, 2 ^ k ≤ H.clockedGrowth k) :
+    let φ := satBlockHardPi1 H.desc H.total
+    let hSound := singleTargetBridgeAx_sat_sound H
+      (fun M => (runBool_satBlockHardPi1_spec H.desc H.total M).2)
+      runBool_levinSatForm_spec.2
+    let T := reArithSystem (singleTargetBridgeAx φ levinSatForm) hSound
+    {x | diagonal x = true} ∈ EXP encBits ∧
+    {x | diagonal x = true} ∉ P encBits ∧
+    (Pi2NegHolds diagEasyForm ↔ {x | diagonal x = true} ∉ P encBits) ∧
+    T.IsRE ∧
+    T.IsSigma1Complete ∧
+    ProvesSatBlockImpliesHard T.ProvesPi1ImpPi2 H φ levinSatForm ∧
+    ¬ T.ProvesPi2 diagEasyForm ∧
+    ¬ (pi1TrueExtension T).ProvesPi2 diagEasyForm ∧
+    ∀ C : ℕ, {x | diagonal x = true} ∉ BlockInfinitelyOften encBits H.clockedGrowth
+      (DTIME encBits (fun n => (n + 1) ^ (C * (slowInverse H.desc n + 1)))) := by
   let φ := satBlockHardPi1 H.desc H.total
   have hφ := fun M => (runBool_satBlockHardPi1_spec H.desc H.total M).2
   have hs := runBool_levinSatForm_spec.2
@@ -303,15 +312,15 @@ theorem reArithSystem_unprovable_diagEasyForm_notMem_blockIO :
     · have hfn := congrFun (eq_of_computesBool runBool_diagEasyForm_spec.2
         (congrArg Sigma2Form.desc heq ▸ hs)) (0, 0)
       simp at hfn
-  exact ⟨H, T, setOf_diagonal_mem_EXP, diagonal_notMem_P,
+  exact ⟨setOf_diagonal_mem_EXP, diagonal_notMem_P,
     not_exists.symm.trans (not_congr diagEasyForm_holds_iff_mem_P),
     reArithSystem_isRE hSound
       (isRE_singleTargetBridgeAx (computableInPolyTime_satBlockHardPi1 H.desc H.total)
         levinSatForm),
     reArithSystem_isSigma1Complete _ _,
-    ⟨φ, levinSatForm, hφ, hs, fun M => Or.inl ⟨rfl, M, rfl⟩⟩,
+    ⟨hφ, hs, fun M => Or.inl ⟨rfl, M, rfl⟩⟩,
     fun hp => hunprov_ext (T.provesPi2_in_pi1TrueExtension hp), hunprov_ext,
-    fun C => diagonal_notMem_blockIO_DTIME htot (fun k => by have := hexp k; omega) C⟩
+    fun C => diagonal_notMem_blockIO_DTIME H.total hexp C⟩
 
 /-! ### Unconditional sparse-spike `BlockInfinitelyOften(P) \ DTIME(2 ^ (n / 4))` separation -/
 

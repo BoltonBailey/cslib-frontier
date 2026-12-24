@@ -73,6 +73,15 @@ theorem levinSatCheck_zero_zero : levinSatCheck (0, 0) = false := by
     cnfDecoder.decode_enc []
   simp [levinSatCheck, hdec, SAT.verifier, CNF.eval]
 
+/-- Pointwise evaluation of `levinSatCheck` at an encoded CNF-witness pair `(φ, w)`: decodes
+`Ladner.index (encProd encCNF encBits (φ, w))` back to `(φ, w)` and reduces to
+`!SAT.verifier (φ, w) || (SAT.levinStage φ (c * (|encCNF φ| + 1) ^ c)).isSome`. -/
+theorem levinSatCheck_index (c : ℕ) (φ : CNF ℕ) (w : List Bool) :
+    levinSatCheck (c, Ladner.index (encProd encCNF encBits (φ, w))) =
+      (!SAT.verifier (φ, w) || (SAT.levinStage φ (c * ((encCNF φ).length + 1) ^ c)).isSome) := by
+  simp only [levinSatCheck, Ladner.word_index, encProd_apply, encBits_apply,
+    undelimit_delimit_append, dropDelimited_delimit_append, cnfDecoder.decode_enc]
+
 private theorem isComputable_levinSatCheck :
     IsComputable levinSatCheck (encProd encNat encNat) encBool := by
   let encU := encProd encUnary encUnary
@@ -103,9 +112,8 @@ theorem forall_levinSatCheck_eq_true_iff (c : ℕ) :
       ∀ φ ∈ SAT, (SAT.levinStage φ (c * ((encCNF φ).length + 1) ^ c)).isSome = true := by
   refine ⟨fun hall φ hφ => ?_, fun hsat n => ?_⟩
   · obtain ⟨w, -, hw⟩ := (SAT.isVerifier φ).mp hφ
-    simpa only [levinSatCheck, Ladner.word_index, encProd_apply, encBits_apply,
-      undelimit_delimit_append, dropDelimited_delimit_append, cnfDecoder.decode_enc, hw,
-      Bool.not_true, Bool.false_or] using hall (Ladner.index (encProd encCNF encBits (φ, w)))
+    simpa only [levinSatCheck_index, hw, Bool.not_true, Bool.false_or] using
+      hall (Ladner.index (encProd encCNF encBits (φ, w)))
   · simp only [levinSatCheck, Bool.or_eq_true, Bool.not_eq_true']
     cases hv : SAT.verifier
         (cnfDecoder.decode (undelimit (Ladner.word n)), dropDelimited (Ladner.word n))
