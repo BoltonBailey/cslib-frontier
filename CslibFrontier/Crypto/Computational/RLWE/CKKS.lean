@@ -52,7 +52,10 @@ encryption scheme [CheonKimKimSong2017] over `Negacyclic (ZMod q) (2 ^ m)` (`1 �
 
 * `Cslib.Crypto.RLWE.CKKS.encrypt`, `Cslib.Crypto.RLWE.CKKS.decrypt`,
   `Cslib.Crypto.RLWE.CKKS.rescale`, `Cslib.Crypto.RLWE.CKKS.rotate`.
-* `Cslib.Crypto.RLWE.CKKS.LeveledParams`, `Cslib.Crypto.RLWE.CKKS.Circuit`.
+* `Cslib.Crypto.RLWE.CKKS.LeveledParams`, `Cslib.Crypto.RLWE.CKKS.LeveledParams.ValidRelinKeys`,
+  `Cslib.Crypto.RLWE.CKKS.LeveledParams.ValidKeys`, `Cslib.Crypto.RLWE.CKKS.mulRescale`,
+  `Cslib.Crypto.RLWE.CKKS.rescaleNoise`, `Cslib.Crypto.RLWE.CKKS.mulRescaleErr`,
+  `Cslib.Crypto.RLWE.CKKS.Circuit`.
 * `Cslib.Crypto.RLWE.CKKS.diagMatVec`, `Cslib.Crypto.RLWE.CKKS.diagLinear`,
   `Cslib.Crypto.RLWE.CKKS.scaledSin`, `Cslib.Crypto.RLWE.CKKS.doubleAngleStep`.
 * `Cslib.Crypto.RLWE.CKKS.ciphertextLaw`, `Cslib.Crypto.RLWE.CKKS.encodedEnsemble`: ciphertext law
@@ -91,9 +94,10 @@ encryption scheme [CheonKimKimSong2017] over `Negacyclic (ZMod q) (2 ^ m)` (`1 �
   rounding; (4) all evaluation and bootstrapping error bounds are deterministic worst-case bounds.
 * In this module, bootstrapping results cover the diagonal linear transform
   (`CoeffToSlot`/`SlotToCoeff` algebraic layer) and real/complex analytic modular-reduction
-  approximation bounds (`EvalMod` error budget), not homomorphic Chebyshev polynomial evaluation
-  circuits or bootstrapping circular security; modulus raising and the concrete Vandermonde
-  `CoeffToSlot` / `SlotToCoeff` transforms live in
+  approximation bounds (`EvalMod` error budget), not bootstrapping circular security; homomorphic
+  baby-step / giant-step Chebyshev polynomial evaluation lives in
+  `CslibFrontier.Crypto.Computational.RLWE.CKKS.Chebyshev`, and modulus raising and the concrete
+  Vandermonde `CoeffToSlot` / `SlotToCoeff` transforms live in
   `CslibFrontier.Crypto.Computational.RLWE.CKKS.ModRaise`.
 * Security results prove **single-ciphertext, fixed-two-message symmetric eavesdropping
   indistinguishability** against uniform strict-PPT word distinguishers, with no public key, no
@@ -370,6 +374,26 @@ structure LeveledParams (m : ℕ) where
   /-- Canonical-embedding `ℓ_∞` bound on fresh encryption noise. -/
   freshBound : ℝ
 
+/-- Multiply two level-`ℓ + 1` ciphertexts with relinearization and rescale to level `ℓ`. -/
+@[expose] def mulRescale {m : ℕ} (P : LeveledParams m)
+    (rlk : (k : ℕ) → KeySwitchKey (2 ^ m) (P.q k) (P.ksLen k)) (ℓ : ℕ)
+    (ct₁ ct₂ : Ciphertext (2 ^ m) (P.q (ℓ + 1))) : Ciphertext (2 ^ m) (P.q ℓ) :=
+  rescale (P.q (ℓ + 1)) (P.q ℓ) (mulRelin P.b (P.ksLen (ℓ + 1)) (rlk (ℓ + 1)) ct₁ ct₂)
+
+/-- Additive canonical-embedding rescaling rounding noise `(d / 2) * (1 + d * secretBound)`. -/
+@[expose] noncomputable def rescaleNoise {m : ℕ} (P : LeveledParams m) : ℝ :=
+  (((2 ^ m : ℕ) : ℝ) / 2) * (1 + ((2 ^ m : ℕ) : ℝ) * (P.secretBound : ℝ))
+
+/-- Canonical-embedding error bound for `mulRescale` from level `ℓ + 1` to level `ℓ` given
+plaintext magnitude bounds `M₁, M₂` and unscaled error bounds `E₁, E₂`. -/
+@[expose] noncomputable def mulRescaleErr {m : ℕ} (P : LeveledParams m) (ℓ : ℕ)
+    (M₁ M₂ E₁ E₂ : ℝ) : ℝ :=
+  let dR : ℝ := (2 ^ m : ℕ)
+  ((P.q ℓ : ℝ) / (P.q (ℓ + 1) : ℝ)) *
+    (P.Δ (ℓ + 1) * M₁ * E₂ + P.Δ (ℓ + 1) * M₂ * E₁ + E₁ * E₂ +
+      dR * (P.ksLen (ℓ + 1) : ℝ) * dR * ((2 ^ P.b - 1 : ℕ) : ℝ) * (P.kskBound : ℝ)) +
+    rescaleNoise P
+
 /-- Leveled CKKS arithmetic circuits supporting fresh inputs, homomorphic addition, multiplication
 with relinearization and rescaling, and cyclic slot rotation (`τ_5`). -/
 inductive Circuit (m : ℕ) : ℕ → Type
@@ -400,9 +424,7 @@ inductive Circuit (m : ℕ) : ℕ → Type
   | _, .input ℓ idx => inCt ℓ idx
   | _, .add c₁ c₂ => c₁.evalCt P rlk rotk inCt + c₂.evalCt P rlk rotk inCt
   | ℓ, .mulRescale c₁ c₂ =>
-      rescale (P.q (ℓ + 1)) (P.q ℓ)
-        (mulRelin P.b (P.ksLen (ℓ + 1)) (rlk (ℓ + 1))
-          (c₁.evalCt P rlk rotk inCt) (c₂.evalCt P rlk rotk inCt))
+      CKKS.mulRescale P rlk ℓ (c₁.evalCt P rlk rotk inCt) (c₂.evalCt P rlk rotk inCt)
   | ℓ, .rotate c =>
       CKKS.rotate P.b (P.ksLen ℓ) (rotk ℓ) (c.evalCt P rlk rotk inCt)
 
@@ -421,16 +443,8 @@ structurally through a `Circuit`. -/
   | _, .input _ _ => ((2 ^ m : ℕ) : ℝ) / 2 + P.freshBound
   | _, .add c₁ c₂ => c₁.errorBound P inMag + c₂.errorBound P inMag
   | ℓ, .mulRescale c₁ c₂ =>
-      let dR : ℝ := (2 ^ m : ℕ)
-      let E₁ := c₁.errorBound P inMag
-      let E₂ := c₂.errorBound P inMag
-      let M₁ := c₁.plainBound inMag
-      let M₂ := c₂.plainBound inMag
-      let E_ks :=
-        dR * (P.ksLen (ℓ + 1) : ℝ) * dR * ((2 ^ P.b - 1 : ℕ) : ℝ) * (P.kskBound : ℝ)
-      ((P.q ℓ : ℝ) / (P.q (ℓ + 1) : ℝ)) *
-          (P.Δ (ℓ + 1) * M₁ * E₂ + P.Δ (ℓ + 1) * M₂ * E₁ + E₁ * E₂ + E_ks) +
-        (dR / 2) * (1 + dR * (P.secretBound : ℝ))
+      mulRescaleErr P ℓ (c₁.plainBound inMag) (c₂.plainBound inMag)
+        (c₁.errorBound P inMag) (c₂.errorBound P inMag)
   | ℓ, .rotate c =>
       let dR : ℝ := (2 ^ m : ℕ)
       c.errorBound P inMag +
@@ -450,19 +464,26 @@ theorem Circuit.norm_evalPlain_le {m : ℕ} (hm : 1 ≤ m)
       (mul_le_mul (ih₁ j) (ih₂ j) (norm_nonneg _) ((norm_nonneg _).trans (ih₁ j)))
   | rotate _ ih => exact fun _ => ih _
 
-/-- Validity of evaluation keys (`rlk`, `rotk`) across all levels for a `LeveledParams`. -/
-@[expose] def LeveledParams.ValidKeys {m : ℕ} (P : LeveledParams m)
-    (s : Negacyclic ℤ (2 ^ m))
-    (rlk rotk : (ℓ : ℕ) → KeySwitchKey (2 ^ m) (P.q ℓ) (P.ksLen ℓ)) : Prop :=
-  (∀ i : Fin (2 ^ m), |s.coeffs i| ≤ P.secretBound) ∧
-  (∀ ℓ, ∃ e_rlk : Fin (P.ksLen ℓ) → Negacyclic ℤ (2 ^ m),
+/-- Minimal validity predicate for leveled CKKS evaluation using only secret-key coefficient
+bounds and relinearization keys across all levels (without rotation keys). -/
+structure LeveledParams.ValidRelinKeys {m : ℕ} (P : LeveledParams m) (s : Negacyclic ℤ (2 ^ m))
+    (rlk : (ℓ : ℕ) → KeySwitchKey (2 ^ m) (P.q ℓ) (P.ksLen ℓ)) : Prop where
+  /-- Every coefficient of `s` has absolute value at most `P.secretBound`. -/
+  secret_le : ∀ i : Fin (2 ^ m), |s.coeffs i| ≤ P.secretBound
+  /-- Every level `ℓ` has a valid relinearization key with noise at most `P.kskBound`. -/
+  rlk_valid : ∀ ℓ : ℕ, ∃ e_rlk : Fin (P.ksLen ℓ) → Negacyclic ℤ (2 ^ m),
     IsKSK P.b (castPoly (q := P.q ℓ) s) ((castPoly (q := P.q ℓ) s) ^ 2) (rlk ℓ) e_rlk ∧
-    ∀ j i, |(e_rlk j).coeffs i| ≤ P.kskBound) ∧
-  (∀ ℓ, ∃ e_rot : Fin (P.ksLen ℓ) → Negacyclic ℤ (2 ^ m),
+    ∀ j i, |(e_rlk j).coeffs i| ≤ P.kskBound
+
+/-- Validity of evaluation keys (`rlk`, `rotk`) across all levels for a `LeveledParams`. -/
+structure LeveledParams.ValidKeys {m : ℕ} (P : LeveledParams m) (s : Negacyclic ℤ (2 ^ m))
+    (rlk rotk : (ℓ : ℕ) → KeySwitchKey (2 ^ m) (P.q ℓ) (P.ksLen ℓ)) : Prop extends
+    P.ValidRelinKeys s rlk where
+  /-- Every level `ℓ` has a valid rotation key with noise at most `P.kskBound`. -/
+  rotk_valid : ∀ ℓ : ℕ, ∃ e_rot : Fin (P.ksLen ℓ) → Negacyclic ℤ (2 ^ m),
     IsKSK P.b (castPoly (q := P.q ℓ) s)
-      (galoisAutomorph 5 odd_five (castPoly (q := P.q ℓ) s))
-      (rotk ℓ) e_rot ∧
-    ∀ j i, |(e_rot j).coeffs i| ≤ P.kskBound)
+      (galoisAutomorph 5 odd_five (castPoly (q := P.q ℓ) s)) (rotk ℓ) e_rot ∧
+    ∀ j i, |(e_rot j).coeffs i| ≤ P.kskBound
 
 /-- Validity of fresh input ciphertexts across all levels for a `LeveledParams`. -/
 @[expose] def LeveledParams.ValidInputs {m : ℕ} (hm : 1 ≤ m) (P : LeveledParams m)
@@ -557,15 +578,15 @@ theorem circuit_eval_phase_and_error_le {m : ℕ} (hm : 1 ≤ m) (P : LeveledPar
     exact (norm_add_le _ _).trans (add_le_add (herr₁ j) (herr₂ j))
   | @mulRescale ℓ c₁ c₂ ih₁ ih₂ =>
     have : NeZero (P.q (ℓ + 1)) := ⟨(P.q_pos (ℓ + 1)).ne'⟩
-    rcases ih₁, ih₂, hkeys.2.1 (ℓ + 1) with
+    rcases ih₁, ih₂, hkeys.rlk_valid (ℓ + 1) with
       ⟨⟨v₁, hph₁, herr₁⟩, ⟨v₂, hph₂, herr₂⟩, ⟨e_rlk, hrlk, he_rlk⟩⟩
     exact mulRescale_phase_and_error_le _ P.b _ _ _ (P.q_le_gadget _) (P.Δ_pos _) (P.scale_step _)
-      s hkeys.1 _ e_rlk hrlk he_rlk _ _ v₁ v₂ _ _ hph₁ hph₂
+      s hkeys.secret_le _ e_rlk hrlk he_rlk _ _ v₁ v₂ _ _ hph₁ hph₂
       (c₁.norm_evalPlain_le hm inputs inMag hinMag) (c₂.norm_evalPlain_le hm inputs inMag hinMag)
       herr₁ herr₂
   | @rotate ℓ c ih =>
     have : NeZero (P.q ℓ) := ⟨(P.q_pos ℓ).ne'⟩
-    rcases ih, hkeys.2.2 ℓ with ⟨⟨v, hph, herr⟩, ⟨e_rot, hrot, he_rot⟩⟩
+    rcases ih, hkeys.rotk_valid ℓ with ⟨⟨v, hph, herr⟩, ⟨e_rot, hrot, he_rot⟩⟩
     obtain ⟨hks_ph, hks_bd⟩ := phase_automorphKeySwitch_noise_le P.b _ _ (P.q_le_gadget ℓ) 5
       odd_five (castPoly s) (rotk ℓ) e_rot hrot he_rot (c.evalCt P rlk rotk inCt)
     refine ⟨galoisAutomorph 5 odd_five v - _,

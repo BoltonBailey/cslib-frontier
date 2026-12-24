@@ -131,8 +131,8 @@ theorem witness_d4 :
     have he_bd : ∀ i : Fin (2 ^ 2), |witnessE.coeffs i| ≤ (1 : ℕ) := fun i => by
       fin_cases i <;> decide
     have hkeys : witnessParams.ValidKeys witnessS witnessRlk witnessRotk :=
-      ⟨hs_bd, fun _ => ⟨fun _ => witnessE,
-          fun _ => by simp only [witnessRlk, Ciphertext.phase]; ring, fun _ i => he_bd i⟩,
+      ⟨⟨hs_bd, fun _ => ⟨fun _ => witnessE,
+          fun _ => by simp only [witnessRlk, Ciphertext.phase]; ring, fun _ i => he_bd i⟩⟩,
         fun _ => ⟨fun _ => witnessE,
           fun _ => by simp only [witnessRotk, Ciphertext.phase]; ring, fun _ i => he_bd i⟩⟩
     have hinCt : witnessParams.ValidInputs (m := 2) (by decide) witnessS
@@ -150,10 +150,12 @@ theorem witness_d4 :
     let c : Circuit 2 0 := .mulRescale (.add (.input 1 0) (.input 1 1)) (.input 1 2)
     have hnowrap : witnessParams.Δ 0 * c.plainBound (fun _ _ => 1) +
         c.errorBound witnessParams (fun _ _ => 1) < (witnessParams.q 0 : ℝ) / 2 := by
-      simp only [c, witnessParams, Circuit.plainBound, Circuit.errorBound]
+      simp only [c, witnessParams, Circuit.plainBound, Circuit.errorBound, mulRescaleErr,
+        rescaleNoise]
       norm_num
     have herr_le : c.errorBound witnessParams (fun _ _ => 1) / witnessParams.Δ 0 ≤ 1 / 20 := by
-      simp only [c, witnessParams, Circuit.plainBound, Circuit.errorBound]
+      simp only [c, witnessParams, Circuit.plainBound, Circuit.errorBound, mulRescaleErr,
+        rescaleNoise]
       norm_num
     exact (approx_eval_error_le (m := 2) (by decide) witnessParams witnessS witnessRlk
       witnessRotk (fun _ => witnessInputs) (fun _ _ => 1) witnessInCt hkeys hinCt
