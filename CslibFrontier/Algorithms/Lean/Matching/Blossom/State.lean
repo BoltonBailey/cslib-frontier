@@ -26,6 +26,8 @@ and polynomial-time Christofides `3/2`-approximation for metric TSP.
 
 ## Main definitions
 
+* `Cslib.Algorithms.Lean.Matching.findMatchedPartner`: finds the matched partner of a vertex in an
+  undirected edge list.
 * `Cslib.Algorithms.Lean.Matching.removeMatchingEdge`, `removeMatchingEdges`: undirected edge
   removal from an external matching.
 * `Cslib.Algorithms.Lean.Matching.ForestEntry`: top-level labeled blossom with optional tree parent
@@ -47,9 +49,11 @@ and polynomial-time Christofides `3/2`-approximation for metric TSP.
   `st.exposedCount = 0`, `st.fullMatching` is a minimum-weight perfect matching on `Fin n`.
 * `PhaseState.isPartition_of_map_blossom_perm`, `PhaseState.isPartition_of_wrap`: partition
   transfer under blossom permutation and odd-cycle wrapping.
+* `PhaseState.exposedCount_add_length_endpoints`: exposed and matched top-level blossoms partition
+  `st.entries`.
 * `PhaseState.Valid.potential_le`: `st.potential ≤ 2 * n`.
-* `PhaseState.valid_initState`, `PhaseState.valid_startPhase`: initialization and phase reset
-  preserve `Valid`.
+* `PhaseState.valid_initState`, `PhaseState.valid_startPhase_of_pre`,
+  `PhaseState.valid_startPhase`: initialization and phase reset preserve `Valid`.
 * `PhaseState.valid_growStep`, `PhaseState.potential_growStep_lt`: tree growth preserves `Valid`
   and strictly decreases `potential`.
 * `PhaseState.valid_dualStep`: dual step preserves `Valid`.
@@ -130,6 +134,34 @@ theorem PairMatched.ne {V : Type*} {M : List (V × V)} (hnd : (endpoints M).Nodu
     · exact ih hnd.2.2 (Or.inl hM)
     · subst he; exact Ne.symm hnd.1.1
     · exact ih hnd.2.2 (Or.inr hM)
+
+/-- Find the matched partner of vertex `x` in an undirected edge list `M`, if any. -/
+@[expose] def findMatchedPartner {V : Type*} [DecidableEq V] (M : List (V × V)) (x : V) :
+    Option V :=
+  M.findSome? fun e => if e.1 = x then some e.2 else if e.2 = x then some e.1 else none
+
+theorem findMatchedPartner_isSome_iff {V : Type*} [DecidableEq V] {M : List (V × V)} {x : V} :
+    (findMatchedPartner M x).isSome = true ↔ x ∈ endpoints M := by
+  rw [findMatchedPartner, List.findSome?_isSome_iff, mem_endpoints]
+  refine exists_congr fun e => and_congr_right fun _ => ?_
+  by_cases h1 : e.1 = x
+  · simp [h1]
+  · by_cases h2 : e.2 = x <;> simp [h1, h2, Ne.symm]
+
+theorem findMatchedPartner_eq_some_iff {V : Type*} [DecidableEq V] {M : List (V × V)}
+    (hnd : (endpoints M).Nodup) {x y : V} :
+    findMatchedPartner M x = some y ↔ PairMatched M x y := by
+  have hfwd : ∀ z, findMatchedPartner M x = some z → PairMatched M x z := by
+    intro z hz
+    obtain ⟨l₁, e, l₂, hM, he, _⟩ := List.findSome?_eq_some_iff.mp hz
+    have hmem : e ∈ M := hM ▸ List.mem_append_right _ List.mem_cons_self
+    split_ifs at he with h1 h2
+    · exact Or.inl (by rwa [← h1, ← Option.some.inj he])
+    · exact Or.inr (by rwa [← h2, ← Option.some.inj he])
+  refine ⟨hfwd y, fun hpm => ?_⟩
+  obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp
+    (findMatchedPartner_isSome_iff.mpr hpm.mem_endpoints_left)
+  exact ((hfwd z hz).unique_right hnd hpm) ▸ hz
 
 /-! ### Undirected edge removal from an external matching -/
 
@@ -554,10 +586,11 @@ theorem Valid.exposed_iff {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
   · rintro ⟨hlbl, hpar⟩
     exact hv.outerRootSpec fe hfe hlbl hpar
 
-theorem Valid.exists_two_outer_of_exposedCount_pos {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
+theorem Valid.exists_two_exposed_of_exposedCount_pos {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     (hv : st.Valid δ) (hpos : 0 < st.exposedCount) :
     ∃ fe₁ ∈ st.entries, ∃ fe₂ ∈ st.entries,
-      fe₁ ≠ fe₂ ∧ fe₁.label = .outer ∧ fe₂.label = .outer := by
+      fe₁ ≠ fe₂ ∧ fe₁.blossom.base ∉ endpoints st.extMatch ∧
+      fe₂.blossom.base ∉ endpoints st.extMatch := by
   have hge2 : 2 ≤ st.exposedCount := by
     obtain ⟨k, hk⟩ := hv.evenExposed
     omega
@@ -572,9 +605,15 @@ theorem Valid.exists_two_outer_of_exposedCount_pos {st : PhaseState n} {δ : Fin
     have ha : a ∈ exps := hexps ▸ List.mem_cons_self
     have hb : b ∈ exps := hexps ▸ List.mem_cons_of_mem _ List.mem_cons_self
     rw [List.mem_filter] at ha hb
-    refine ⟨a, ha.1, b, hb.1, fun h => hnd.1 (h ▸ List.mem_cons_self),
-      ((hv.exposed_iff ha.1).mp (of_decide_eq_true ha.2)).1,
-      ((hv.exposed_iff hb.1).mp (of_decide_eq_true hb.2)).1⟩
+    exact ⟨a, ha.1, b, hb.1, fun h => hnd.1 (h ▸ List.mem_cons_self),
+      of_decide_eq_true ha.2, of_decide_eq_true hb.2⟩
+
+theorem Valid.exists_two_outer_of_exposedCount_pos {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
+    (hv : st.Valid δ) (hpos : 0 < st.exposedCount) :
+    ∃ fe₁ ∈ st.entries, ∃ fe₂ ∈ st.entries,
+      fe₁ ≠ fe₂ ∧ fe₁.label = .outer ∧ fe₂.label = .outer := by
+  obtain ⟨fe₁, h₁, fe₂, h₂, hne, hexp₁, hexp₂⟩ := hv.exists_two_exposed_of_exposedCount_pos hpos
+  exact ⟨fe₁, h₁, fe₂, h₂, hne, ((hv.exposed_iff h₁).mp hexp₁).1, ((hv.exposed_iff h₂).mp hexp₂).1⟩
 
 /-- The folded union of all top-level blossom vertex sets in a valid state is `Finset.univ`. -/
 theorem Valid.foldr_union_verts_eq_univ {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
@@ -593,17 +632,22 @@ theorem Valid.sum_verts_card_eq {st : PhaseState n} {δ : Fin n → Fin n → �
   rw [hv.foldr_union_verts_eq_univ, Finset.card_univ, Fintype.card_fin] at h
   simpa only [List.map_map, Function.comp_def] using h.symm
 
-theorem Valid.potential_le {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
-    (hv : st.Valid δ) : st.potential ≤ 2 * n := by
+theorem Valid.sum_nonTrivialCount_le {st : PhaseState n} {δ : Fin n → Fin n → ℕ} (hv : st.Valid δ) :
+    (st.entries.map fun fe => fe.blossom.nonTrivialCount).sum ≤ n := by
   have hcard_sum := hv.sum_verts_card_eq
-  have h1 : st.nonOuterNonTrivialCount ≤
-      (st.entries.map fun fe => fe.blossom.nonTrivialCount).sum :=
-    ((List.filter_sublist).map _).sum_le_sum (fun _ _ => Nat.zero_le _)
-  have h2 : (st.entries.map fun fe => fe.blossom.nonTrivialCount).sum ≤
+  have hle : (st.entries.map fun fe => fe.blossom.nonTrivialCount).sum ≤
       (st.entries.map fun fe => fe.blossom.verts.card).sum :=
     List.sum_le_sum fun fe hfe => by
       have := Blossom.two_mul_nonTrivialCount_le_card (hv.entry_structValid hfe)
       omega
+  omega
+
+theorem Valid.potential_le {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
+    (hv : st.Valid δ) : st.potential ≤ 2 * n := by
+  have h1 : st.nonOuterNonTrivialCount ≤
+      (st.entries.map fun fe => fe.blossom.nonTrivialCount).sum :=
+    ((List.filter_sublist).map _).sum_le_sum (fun _ _ => Nat.zero_le _)
+  have h2 := hv.sum_nonTrivialCount_le
   rw [potential]
   omega
 
@@ -757,6 +801,31 @@ theorem exposedCount_startPhase (st : PhaseState n) :
   simp only [startPhase, exposedCount, List.countP_map]
   rfl
 
+/-- When top-level blossom bases and external matching endpoints are both duplicate-free and every
+external matching endpoint is a top-level base, the exposed and matched top-level blossoms
+partition `st.entries`. -/
+theorem exposedCount_add_length_endpoints (st : PhaseState n)
+    (hnd_bases : (st.entries.map fun fe => fe.blossom.base).Nodup)
+    (hnd_ep : (endpoints st.extMatch).Nodup)
+    (hbases : ∀ v ∈ endpoints st.extMatch, ∃ fe ∈ st.entries, fe.blossom.base = v) :
+    st.exposedCount + (endpoints st.extMatch).length = st.entries.length := by
+  have hpart := List.length_eq_countP_add_countP (l := st.entries)
+    (fun fe => decide (fe.blossom.base ∉ endpoints st.extMatch))
+  have hmatched_eq : (st.entries.countP fun a =>
+      decide (¬decide (a.blossom.base ∉ endpoints st.extMatch) = true)) =
+      (endpoints st.extMatch).length := by
+    rw [List.countP_eq_length_filter]
+    have hperm : ((st.entries.filter fun a =>
+        decide (¬decide (a.blossom.base ∉ endpoints st.extMatch) = true)).map
+          fun fe => fe.blossom.base).Perm (endpoints st.extMatch) := by
+      rw [List.perm_ext_iff_of_nodup (hnd_bases.sublist (List.filter_sublist.map _)) hnd_ep]
+      intro v
+      simp only [List.mem_map, List.mem_filter, decide_eq_true_eq, not_not]
+      exact ⟨fun ⟨fe, ⟨_, hv⟩, hbe⟩ => hbe ▸ hv,
+        fun hv => let ⟨fe, hfe, hbe⟩ := hbases v hv; ⟨fe, ⟨hfe, hbe.symm ▸ hv⟩, hbe⟩⟩
+    simpa only [List.length_map] using hperm.length_eq
+  rw [exposedCount, hpart, hmatched_eq]
+
 /-- If two `PhaseState`s have permuted lists of top-level blossoms, `IsPartition` transfers from
 a valid state to the other. -/
 theorem isPartition_of_map_blossom_perm {st st' : PhaseState n} {δ : Fin n → Fin n → ℕ}
@@ -895,10 +964,75 @@ theorem Valid.of_map_blossom_perm {st st' : PhaseState n} {δ : Fin n → Fin n 
     rw [heff, ← hbeq]
     exact hv.exposedNonneg fe₀ hfe₀ (hbeq ▸ hext ▸ hexp)
 
-theorem valid_startPhase {st : PhaseState n} {δ : Fin n → Fin n → ℕ} (hv : st.Valid δ) :
+/-- If two `PhaseState`s have the same number of entries with pointwise structurally valid blossoms
+and identical vertex sets, `IsPartition` transfers from one to the other. -/
+theorem isPartition_of_verts_eq {st st' : PhaseState n} (hp : st.toDualState.IsPartition)
+    (hlen : st'.entries.length = st.entries.length)
+    (hvalid : ∀ (i : ℕ) (hi : i < st'.entries.length), st'.entries[i].blossom.StructValid)
+    (hverts : ∀ (i : ℕ) (hi : i < st.entries.length),
+      (st'.entries[i]'(hlen.symm ▸ hi)).blossom.verts = st.entries[i].blossom.verts) :
+    st'.toDualState.IsPartition := by
+  refine ⟨fun lb hlb => ?_, ?_, fun x => ?_⟩
+  · obtain ⟨fe, hfe, rfl⟩ := List.mem_map.mp hlb
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hfe
+    exact hvalid i hi
+  · simp only [toDualState, List.pairwise_iff_getElem, List.length_map, List.getElem_map]
+    intro a b ha hb hab
+    change Disjoint st'.entries[a].blossom.verts st'.entries[b].blossom.verts
+    rw [hverts a (by omega), hverts b (by omega)]
+    have hpw := List.pairwise_iff_getElem.mp hp.2.1 a b (by simp [toDualState]; omega)
+      (by simp [toDualState]; omega) hab
+    simpa [toDualState] using hpw
+  · obtain ⟨lb, hlb, hxlb⟩ := hp.2.2 x
+    obtain ⟨fe, hfe, rfl⟩ := List.mem_map.mp hlb
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hfe
+    refine ⟨⟨(st'.entries[i]'(by omega)).blossom, (st'.entries[i]'(by omega)).label⟩,
+      List.mem_map_of_mem (List.getElem_mem (by omega)), ?_⟩
+    rw [hverts i hi]
+    exact hxlb
+
+/-- Phase reset `startPhase` produces a `Valid` state from any pre-reset state satisfying the
+label-independent primal-dual invariants (partition, feasibility, external matching invariants,
+blossom tightness, exposed parity, even exposed count, and exposed nonnegativity). -/
+theorem valid_startPhase_of_pre {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
+    (hp : st.toDualState.IsPartition)
+    (hfeas : (st.toDualState.toOddSetDual hp).IsFeasible fun u v => 2 * (δ u v : ℤ))
+    (hnd : (endpoints st.extMatch).Nodup)
+    (hbases : ∀ v ∈ endpoints st.extMatch, ∃ fe ∈ st.entries, fe.blossom.base = v)
+    (hextT : ∀ e ∈ st.extMatch,
+      (st.toDualState.toOddSetDual hp).edgeDual e = 2 * (δ e.1 e.2 : ℤ))
+    (hblosT : ∀ fe ∈ st.entries, ∀ e ∈ fe.blossom.allEdges,
+      (st.toDualState.toOddSetDual hp).edgeDual e = 2 * (δ e.1 e.2 : ℤ))
+    (hpar : ∃ p : Prop, ∀ fe ∈ st.entries, fe.blossom.base ∉ endpoints st.extMatch →
+      ∀ v ∈ fe.blossom.verts, Even ((st.toDualState.toOddSetDual hp).effPot v) ↔ p)
+    (heven : Even st.exposedCount)
+    (hexpNN : ∀ fe ∈ st.entries, fe.blossom.base ∉ endpoints st.extMatch →
+      0 ≤ (st.toDualState.toOddSetDual hp).effPot fe.blossom.base) :
     (startPhase st).Valid δ := by
-  refine hv.of_map_blossom_perm rfl rfl (by simp [startPhase, Function.comp_def])
-    ?_ ?_ ?_ ?_ ?_
+  have hp' : (startPhase st).toDualState.IsPartition :=
+    isPartition_of_verts_eq hp (by simp [startPhase])
+      (fun i hi => by
+        simp only [startPhase, List.getElem_map]
+        exact hp.1 _ (List.mem_map_of_mem (List.getElem_mem (by simpa [startPhase] using hi))))
+      (fun i hi => by simp [startPhase])
+  have hodd := oddSets_perm_of_map_blossom_perm hp' hp (by simp [startPhase, Function.comp_def])
+  have hedge := OddSetDual.edgeDual_eq_of_filter_pos_perm
+    (d₁ := (startPhase st).toDualState.toOddSetDual hp')
+    (d₂ := st.toDualState.toOddSetDual hp) rfl (hodd.filter _)
+  have heff := OddSetDual.effPot_eq_of_filter_pos_perm
+    (d₁ := (startPhase st).toDualState.toOddSetDual hp')
+    (d₂ := st.toDualState.toOddSetDual hp) rfl (hodd.filter _)
+  refine ⟨hp', (OddSetDual.isFeasible_iff_of_filter_pos_perm
+      (d₁ := (startPhase st).toDualState.toOddSetDual hp')
+      (d₂ := st.toDualState.toOddSetDual hp) rfl (hodd.filter _) _).mpr hfeas,
+    hnd, ?_, fun e he => (hedge e).trans (hextT e he), ?_, ?_, ?_, ?_, ?_, ?_,
+    (exposedCount_startPhase st).symm ▸ heven, ?_⟩
+  · intro v hv_ep
+    obtain ⟨fe, hfe, hbe⟩ := hbases v hv_ep
+    exact ⟨_, List.mem_map_of_mem hfe, hbe⟩
+  · intro fe' hfe' e he
+    obtain ⟨fe, hfe, rfl⟩ := List.mem_map.mp hfe'
+    exact (hedge e).trans (hblosT fe hfe e he)
   · intro fe' hfe' hfree
     obtain ⟨fe, hfe, rfl⟩ := List.mem_map.mp hfe'
     dsimp only at hfree
@@ -906,11 +1040,9 @@ theorem valid_startPhase {st : PhaseState n} {δ : Fin n → Fin n → ℕ} (hv 
       by_contra hnot
       simp [hnot] at hfree
     obtain ⟨⟨u, v⟩, huv, hbase_eq⟩ := mem_endpoints.mp hmem
-    obtain ⟨b, hpm⟩ : ∃ b, PairMatched st.extMatch fe.blossom.base b := by
-      rcases hbase_eq with h | h
-      · exact ⟨v, Or.inl (h ▸ huv)⟩
-      · exact ⟨u, Or.inr (h ▸ huv)⟩
-    obtain ⟨partner, hpart, hbase⟩ := hv.extBases b hpm.mem_endpoints_right
+    obtain ⟨b, hpm⟩ : ∃ b, PairMatched st.extMatch fe.blossom.base b :=
+      hbase_eq.elim (fun h => ⟨v, Or.inl (h ▸ huv)⟩) (fun h => ⟨u, Or.inr (h ▸ huv)⟩)
+    obtain ⟨partner, hpart, hbase⟩ := hbases b hpm.mem_endpoints_right
     have hpm' : PairMatched st.extMatch fe.blossom.base partner.blossom.base := hbase ▸ hpm
     refine ⟨rfl, _, List.mem_map_of_mem hpart, ?_, hpm'⟩
     simp [hpm'.mem_endpoints_right]
@@ -925,15 +1057,25 @@ theorem valid_startPhase {st : PhaseState n} {δ : Fin n → Fin n → ℕ} (hv 
   · intro i hi hinner
     simp only [startPhase, List.getElem_map] at hinner
     split_ifs at hinner
-  · obtain ⟨p, hp_par⟩ := hv.parity
+  · obtain ⟨p, hp_par⟩ := hpar
     refine ⟨p, fun fe' hfe' hnf v hv_fe => ?_⟩
     obtain ⟨fe, hfe, rfl⟩ := List.mem_map.mp hfe'
     dsimp only at hnf hv_fe
-    have hexp : fe.blossom.base ∉ endpoints st.extMatch := by
-      intro hmem
-      simp [hmem] at hnf
-    have houter : fe.label = .outer := ((hv.exposed_iff hfe).mp hexp).1
-    exact hp_par fe hfe (by simp [houter]) v hv_fe
+    have hexp : fe.blossom.base ∉ endpoints st.extMatch := fun hmem => by simp [hmem] at hnf
+    exact (heff v).symm ▸ hp_par fe hfe hexp v hv_fe
+  · intro fe' hfe' hexp
+    obtain ⟨fe, hfe, rfl⟩ := List.mem_map.mp hfe'
+    rw [heff]
+    exact hexpNN fe hfe hexp
+
+theorem valid_startPhase {st : PhaseState n} {δ : Fin n → Fin n → ℕ} (hv : st.Valid δ) :
+    (startPhase st).Valid δ :=
+  valid_startPhase_of_pre hv.isPart hv.feasible hv.extNodup hv.extBases hv.extTight
+    hv.blossomTight
+    (let ⟨p, hp⟩ := hv.parity
+     ⟨p, fun fe hfe hexp v hv_fe =>
+       hp fe hfe (by simp [((hv.exposed_iff hfe).mp hexp).1]) v hv_fe⟩)
+    hv.evenExposed hv.exposedNonneg
 
 /-! ### Tree growth (`growStep`) -/
 
