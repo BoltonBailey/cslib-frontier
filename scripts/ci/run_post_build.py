@@ -58,9 +58,10 @@ PR_AND_LOCAL = frozenset({"pull_request", "local"})
 PR_MG_AND_LOCAL = frozenset({"pull_request", "merge_group", "local"})
 NON_PR_CI_EVENTS = frozenset({"merge_group", "push", "workflow_dispatch"})
 BASE_PLACEHOLDER = "{BASE}"
-# Full scan reached ~15 GiB RSS in #17893. On 16 GiB hosted runners, let it run alone
-# under the default 10 GiB budget. Lightweight consumers need only their JSON input.
-SCAN_WEIGHT_GIB = 15
+# Native `security_premises` detaches needed metadata per module and frees `.olean` regions
+# immediately (~2.3 GiB peak RSS; <4 GiB under interpreted fallback). Weight at 4 GiB so it
+# overlaps safely with `check_axioms` (6 GiB) or lightweight checks under a 10 GiB budget.
+SCAN_WEIGHT_GIB = 4
 SECURITY_BUNDLE_KEY = "security_bundle"
 RESULTS_EXPORT_KEY = "results_export"
 
@@ -550,12 +551,14 @@ def _plan_tasks(
                     _Task(
                         task_id=SECURITY_BUNDLE_KEY,
                         name="[shared] SecurityPremises --bundle",
-                        command=(
-                            "lake", "env", "lean", "--run", csp.TOOL, str(lib_dir),
-                            "--bundle", premises_arg, assumptions_arg, reductions_arg,
+                        command=tuple(
+                            csp.security_premises_command(
+                                root, str(lib_dir),
+                                "--bundle", premises_arg, assumptions_arg, reductions_arg,
+                            )
                         ),
                         memory_weight_gib=SCAN_WEIGHT_GIB,
-                        est_seconds=60,
+                        est_seconds=85,
                         lean_heavy=True,
                         is_producer=True,
                         stdin_text="\n".join(stdin_lines) + "\n",

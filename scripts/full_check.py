@@ -89,7 +89,7 @@ STEPS = (
          ("python3 -B -m unittest scripts.test_cache_publish.RealLakePublicationTests",)),
     Step("lake build",
          ("lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests "
-          "@/checkInitImports @/check_axioms @/frontier_lint @mathlib/lint-style",)),
+          "@/checkInitImports @/check_axioms @/frontier_lint @/security_premises @mathlib/lint-style",)),
     Step("lake lint", ("python3 -B scripts/run_linter.py",)),
     Step("Test post-build Python tooling",
          ("command -v lake",

@@ -317,7 +317,9 @@ class MainTests(unittest.TestCase):
 
     def test_run_lean_scan_forwards_args_and_fails_closed(self) -> None:
         ok = subprocess.CompletedProcess([], 0, stdout=OUTPUT + "\n", stderr="")
-        with mock.patch.object(c.subprocess, "run", return_value=ok) as run_mock:
+        with mock.patch.object(c, "resolve_security_premises",
+                               return_value=["lake", "env", "lean", "--run", c.TOOL]), \
+                mock.patch.object(c.subprocess, "run", return_value=ok) as run_mock:
             got = c.run_lean_scan(c.ROOT, pathlib.Path("b"), ["M"], "--reductions")
             self.assertEqual(got, OUTPUT + "\n")
         self.assertEqual(
@@ -325,11 +327,52 @@ class MainTests(unittest.TestCase):
             ["lake", "env", "lean", "--run", c.TOOL, "b", "--reductions"],
         )
         self.assertEqual(run_mock.call_args.kwargs["input"], "M\n")
+        with mock.patch.object(c, "resolve_security_premises",
+                               return_value=["/repo/.lake/build/bin/security_premises"]), \
+                mock.patch.object(c.subprocess, "run", return_value=ok) as native_mock:
+            self.assertEqual(c.run_lean_scan(c.ROOT, pathlib.Path("b"), ["M"], "--assumptions"),
+                             OUTPUT + "\n")
+        self.assertEqual(
+            native_mock.call_args.args[0],
+            ["/repo/.lake/build/bin/security_premises", "b", "--assumptions"],
+        )
         bad = subprocess.CompletedProcess([], 1, stdout="", stderr="boom")
         with mock.patch.object(c.subprocess, "run", return_value=bad), \
                 self.assertRaises(SystemExit) as raised:
             c.run_lean_scan(c.ROOT, pathlib.Path("b"), ["M"])
         self.assertIn("boom", str(raised.exception.code))
+
+    def test_resolve_security_premises_prefers_fresh_native_binary_and_falls_back(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            src = root / c.TOOL
+            binary = root / c.BINARY_REL
+            src.parent.mkdir(parents=True)
+            binary.parent.mkdir(parents=True)
+            src.write_text("-- source\n", encoding="utf-8")
+            # Missing binary -> interpreted fallback.
+            self.assertEqual(
+                c.resolve_security_premises(root),
+                ["lake", "env", "lean", "--run", c.TOOL],
+            )
+            # Non-executable binary -> interpreted fallback.
+            binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            binary.chmod(0o644)
+            self.assertEqual(
+                c.resolve_security_premises(root),
+                ["lake", "env", "lean", "--run", c.TOOL],
+            )
+            # Fresh executable binary -> native path.
+            binary.chmod(0o755)
+            src_mtime = src.stat().st_mtime
+            c.os.utime(binary, (src_mtime + 10.0, src_mtime + 10.0))
+            self.assertEqual(c.resolve_security_premises(root), [str(binary)])
+            # Stale binary (older than scripts/SecurityPremises.lean) -> interpreted fallback.
+            c.os.utime(binary, (src_mtime - 10.0, src_mtime - 10.0))
+            self.assertEqual(
+                c.resolve_security_premises(root),
+                ["lake", "env", "lean", "--run", c.TOOL],
+            )
 
     def test_update_then_justify(self) -> None:
         self.assertEqual(self.run_main({}, "--update-baseline")[0], 0)
@@ -566,7 +609,7 @@ class CompiledFixtureTests(unittest.TestCase):
         subprocess.run(["lake", "env", "lean", f"--root={root / 'src'}", "-o", str(olean),
                         str(source)], cwd=c.ROOT, check=True, capture_output=True)
         cls.build = root / "build"
-        out = subprocess.run(["lake", "env", "lean", "--run", c.TOOL, str(cls.build)],
+        out = subprocess.run(c.security_premises_command(c.ROOT, str(cls.build)),
                              cwd=c.ROOT, input="CslibFrontier.Crypto.Fixture\n",
                              capture_output=True, text=True, check=True).stdout
         hits, cls.summary = c.parse(out)
@@ -675,7 +718,7 @@ class CompiledFixtureTests(unittest.TestCase):
                 for mode_args in ([], ["--assumptions"], ["--reductions"]):
                     with self.subTest(drop=drop, mode=mode_args):
                         proc = subprocess.run(
-                            ["lake", "env", "lean", "--run", c.TOOL, str(inc), *mode_args],
+                            c.security_premises_command(c.ROOT, str(inc), *mode_args),
                             cwd=c.ROOT, input="CslibFrontier.Crypto.Fixture\n",
                             capture_output=True, text=True,
                         )
@@ -692,7 +735,7 @@ class CompiledFixtureTests(unittest.TestCase):
             subprocess.run(["lake", "env", "lean", f"--root={root / 'src'}", "-o", str(olean),
                             str(src)], cwd=c.ROOT, check=True, capture_output=True)
             proc = subprocess.run(
-                ["lake", "env", "lean", "--run", c.TOOL, str(root / "build")],
+                c.security_premises_command(c.ROOT, str(root / "build")),
                 cwd=c.ROOT, input="CslibFrontier.Crypto.Classic\n",
                 capture_output=True, text=True, check=True,
             )
@@ -774,7 +817,7 @@ end Cslib.Crypto.RefChain
             ])
             stdin = "\n".join([*(m for m, _ in mods), via]) + "\n"
             proc = subprocess.run(
-                ["lake", "env", "lean", "--run", c.TOOL, str(build), "--reductions"],
+                c.security_premises_command(c.ROOT, str(build), "--reductions"),
                 cwd=c.ROOT, input=stdin, capture_output=True, text=True, check=True,
             )
             verdicts = [json.loads(line) for line in proc.stdout.splitlines() if '"v"' in line]

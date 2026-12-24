@@ -160,3 +160,9 @@ name = "frontier_lint"
 srcDir = "scripts"
 root = "FrontierLint"
 allowNonModules = true
+
+[[lean_exe]]
+name = "security_premises"
+srcDir = "scripts"
+root = "SecurityPremises"
+allowNonModules = true

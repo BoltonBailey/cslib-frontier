@@ -332,7 +332,10 @@ class WorkflowParityTests(unittest.TestCase):
         text = (REPO / ".github/workflows/daily-lint.yml").read_text()
         self.assertRegex(text, r'(?m)^  schedule:\n    - cron: "\d+ \d+ \* \* \*"$')
         steps = {step["name"]: step for step in job_steps(text, "lint") if "name" in step}
-        self.assertEqual(steps["lake build"]["run"], "lake build @cslib-frontier CslibFrontierResults")
+        self.assertEqual(
+            steps["lake build"]["run"],
+            "lake build @cslib-frontier CslibFrontierResults @/security_premises",
+        )
         self.assertEqual(script_lines(steps["lake lint"]["run"]),
                          ("python3 -B scripts/run_linter.py",))
         names = list(steps)

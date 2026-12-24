@@ -682,8 +682,8 @@ class CompiledFixtureTests(unittest.TestCase):
         source.write_text(FIXTURE)
         subprocess.run(["lake", "env", "lean", f"--root={root / 'src'}", "-o", str(olean),
                         str(source)], cwd=c.ROOT, check=True, capture_output=True)
-        out = subprocess.run(["lake", "env", "lean", "--run", c.csp.TOOL, str(root / "build"),
-                              "--assumptions"], cwd=c.ROOT,
+        out = subprocess.run(c.csp.security_premises_command(c.ROOT, str(root / "build"),
+                             "--assumptions"), cwd=c.ROOT,
                              input="CslibFrontier.Crypto.Fixture\n", capture_output=True,
                              text=True, check=True).stdout
         cls.root = root
@@ -933,8 +933,9 @@ unsafe def main : IO Unit := do
             ]) + "\n"
             p_out, a_out, r_out = t / "p.jsonl", t / "a.jsonl", t / "r.jsonl"
             scanned = subprocess.run(
-                [lean_bin, "--run", c.csp.TOOL, str(build), "--bundle",
-                 str(p_out), str(a_out), str(r_out)],
+                c.csp.security_premises_command(
+                    c.ROOT, str(build), "--bundle", str(p_out), str(a_out), str(r_out),
+                ),
                 cwd=c.ROOT, env=env, input=mods_in, capture_output=True, text=True,
             )
             self.assertEqual(
@@ -944,7 +945,7 @@ unsafe def main : IO Unit := do
             for path, mode in ((p_out, []), (a_out, ["--assumptions"]),
                                (r_out, ["--reductions"])):
                 solo = subprocess.run(
-                    [lean_bin, "--run", c.csp.TOOL, str(build), *mode],
+                    c.csp.security_premises_command(c.ROOT, str(build), *mode),
                     cwd=c.ROOT, env=env, input=mods_in, capture_output=True, text=True, check=True,
                 )
                 self.assertEqual(path.read_text(encoding="utf-8"), solo.stdout)
@@ -1005,15 +1006,18 @@ end Cslib.Crypto.Mod
                 "CslibFrontier.Crypto.Fixture\n"
             )
             out = subprocess.run(
-                ["lake", "env", "lean", "--run", c.csp.TOOL, str(self.root / "build"),
-                 "--assumptions"],
+                c.csp.security_premises_command(
+                    c.ROOT, str(self.root / "build"), "--assumptions",
+                ),
                 cwd=c.ROOT, input=stdin, capture_output=True, text=True, check=True,
             ).stdout
             # Request premises too so the bundle merges the separately loaded context.
             bundled = root / "assumptions.jsonl"
             subprocess.run(
-                ["lake", "env", "lean", "--run", c.csp.TOOL, str(self.root / "build"),
-                 "--bundle", str(root / "premises.jsonl"), str(bundled), "-"],
+                c.csp.security_premises_command(
+                    c.ROOT, str(self.root / "build"),
+                    "--bundle", str(root / "premises.jsonl"), str(bundled), "-",
+                ),
                 cwd=c.ROOT, input=stdin, capture_output=True, text=True, check=True,
             )
             self.assertEqual(bundled.read_text(encoding="utf-8"), out)

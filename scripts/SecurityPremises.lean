@@ -320,17 +320,33 @@ def dropForall : Nat → Expr → Expr
   | k, .mdata _ b => dropForall k b
   | _, e => e
 
+/-- One module requested on standard input, with its original input position, build directory,
+module name and scan flag (`false` for `<dir>\t<module>` context modules). -/
+structure ModuleSpec where
+  index : Nat
+  dir : System.FilePath
+  mod : String
+  scan : Bool
+
+/-- Detached per-module scan payload kept after unmapping the module's `.olean` regions. -/
+structure ScannedMod where
+  name : Name
+  imports : Array Name
+  inScopeTheorems : Array TheoremVal
+
 /-- The environment: every constant of the listed modules, with its module, and their
-docstrings. -/
+docstrings. All values stored in `Env` are detached onto the Lean heap so `.olean`
+`CompactedRegion` mappings can be released module-by-module during loading. -/
 structure Env where
   consts : Std.HashMap Name ConstantInfo := {}
   moduleOf : Std.HashMap Name Name := {}
-  skip : NameSet := {}
+  skip : Std.HashSet Name := {}
   docs : Std.HashMap Name String := {}
   moduleDocs : Std.HashMap Name String := {}
   lines : Std.HashMap Name Nat := {}
-  reducible : NameSet := {}
+  reducible : Std.HashSet Name := {}
   matchers : Std.HashMap Name Nat := {}
+  specsByMod : Std.HashMap Name ModuleSpec := {}
 
 /-- Whether `c` is a compiler-generated match congruence theorem
 (`Lean.Meta.Match.realizeMatchCongrEqn`, named `<matcher>.congr_eq_<idx>`). Unlike pure-name
@@ -730,16 +746,6 @@ unsafe def moduleDocEntries (entries : Array (Name × Array EnvExtensionEntry)) 
         out := out.push (unsafeCast e : ModuleDoc).doc
   return out
 
-unsafe def declRanges (entries : Array (Name × Array EnvExtensionEntry)) :
-    NameMap DeclarationRanges := Id.run do
-  let mut ranges : NameMap DeclarationRanges := {}
-  for (ext, es) in entries do
-    if ext == `Lean.declRangeExt then
-      for e in es do
-        let (n, r) := (unsafeCast e : Name × DeclarationRanges)
-        ranges := ranges.insert n r
-  return ranges
-
 /-- The instances and structure projections of a module. -/
 unsafe def skipped (entries : Array (Name × Array EnvExtensionEntry)) : NameSet := Id.run do
   let mut out : NameSet := {}
@@ -776,14 +782,6 @@ unsafe def matcherEntries (entries : Array (Name × Array EnvExtensionEntry)) :
         out := out.push (entry.name, entry.info.numAlts)
   return out
 
-/-- One module requested on standard input, with its original input position, build directory,
-module name and scan flag (`false` for `<dir>\t<module>` context modules). -/
-structure ModuleSpec where
-  index : Nat
-  dir : System.FilePath
-  mod : String
-  scan : Bool
-
 /-- Parse standard input into ordered module specifications and `via\t…` requests. -/
 def readInput (libDir : System.FilePath) : IO (Array ModuleSpec × Array (Array String)) := do
   let stdin ← IO.getStdin
@@ -805,65 +803,301 @@ def readInput (libDir : System.FilePath) : IO (Array ModuleSpec × Array (Array 
     index := index + 1
   return (specs, requests)
 
-/-- Read the `.olean` parts for every module in `specs`. Returns the environment, the scanned
-modules, the compacted regions (to keep reachable while their expressions are used), and the
-missing modules tagged with their original input indices. -/
-unsafe def loadSpecs (specs : Array ModuleSpec) :
-    IO (Env × Array (Name × ModuleData) × Array CompactedRegion × Array (Nat × String)) := do
-  let mut regions : Array CompactedRegion := #[]
-  let mut missing : Array (Nat × String) := #[]
-  let mut env : Env := {}
-  let mut mods : Array (Name × ModuleData) := #[]
-  for spec in specs do
-    let base := (spec.dir / System.FilePath.mk (spec.mod.replace "." "/")).addExtension "olean"
-    unless ← base.pathExists do
-      missing := missing.push (spec.index, spec.mod)
-      continue
-    let split ← (base.addExtension "private").pathExists
-    let server ← (base.addExtension "server").pathExists
-    unless split == server do
-      throw <| IO.userError s!"incomplete split module outputs for {base}"
-    let paths := if split then #[base, base.addExtension "server", base.addExtension "private"]
-      else #[base]
-    let parts ← readModuleDataParts paths
-    regions := regions ++ parts.map (·.2)
-    let some (exportedData, _) := parts[0]? |
-      throw <| IO.userError s!"cannot read {base}"
-    unless exportedData.isModule == split do
-      throw <| IO.userError s!"incomplete split module outputs for {base}"
-    let some (data, _) := parts[if split then 2 else 0]? |
-      throw <| IO.userError s!"cannot read {base}"
-    let m := spec.mod.toName
-    if spec.scan then mods := mods.push (m, data)
-    for c in data.constants do
-      env := { env with consts := env.consts.insert c.name c,
-                        moduleOf := env.moduleOf.insert c.name m }
-    env := { env with skip := (skipped data.entries).foldl (·.insert ·) env.skip }
-    for (part, _) in parts do
-      env := { env with reducible := (reducibles part.entries).foldl (·.insert ·) env.reducible }
-    for (part, _) in parts do
-      for (n, numAlts) in matcherEntries part.entries do
-        env := { env with matchers := env.matchers.insert n numAlts }
+/-- Copy `s` into a fresh heap-allocated `String` so it never aliases a `CompactedRegion`. -/
+@[noinline] private def detachString (s : String) : String :=
+  if s.isEmpty then ""
+  else String.fromUTF8! s.toUTF8
+
+/-- Reallocate multi-limb `mpz` `Nat` values onto the Lean heap so they never alias a region. -/
+@[noinline] private def detachBigNat (n : Nat) : Nat :=
+  Nat.sub (Nat.add n 1) 1
+
+@[inline] private def detachNat (n : Nat) : Nat :=
+  if n < (1 <<< 62) then n else detachBigNat n
+
+/-- Cross-module detached `Name` interning pool paired with per-module pointer memo tables
+that preserve DAG sharing within each `.olean` part and are cleared before `CompactedRegion.free`. -/
+private structure Detacher where
+  namePool : Std.HashMap Name Name := {}
+  nameMemo : Std.HashMap USize Name := {}
+  levelMemo : Std.HashMap USize Level := {}
+  exprMemo : Std.HashMap USize Expr := {}
+
+private unsafe def internNameAux (n : Name) : StateM Detacher Name := do
+  match n with
+  | .anonymous => return .anonymous
+  | _ =>
+    let addr := ptrAddrUnsafe n
+    let st ← get
+    if let some d := st.nameMemo[addr]? then
+      return d
+    if let some d := st.namePool[n]? then
+      modify fun s => { s with nameMemo := s.nameMemo.insert addr d }
+      return d
+    let d ← match n with
+      | .anonymous => pure .anonymous
+      | .str p str =>
+        let dp ← internNameAux p
+        pure (Name.mkStr dp (detachString str))
+      | .num p k =>
+        let dp ← internNameAux p
+        pure (Name.mkNum dp (detachNat k))
+    modify fun s =>
+      { s with namePool := s.namePool.insert d d, nameMemo := s.nameMemo.insert addr d }
+    return d
+
+private unsafe def detachLevelAux (u : Level) : StateM Detacher Level := do
+  match u with
+  | .zero => return .zero
+  | _ =>
+    let addr := ptrAddrUnsafe u
+    if let some d := (← get).levelMemo[addr]? then return d
+    let d ← match u with
+      | .zero => pure .zero
+      | .succ v => Level.succ <$> detachLevelAux v
+      | .max a b => Level.max <$> detachLevelAux a <*> detachLevelAux b
+      | .imax a b => Level.imax <$> detachLevelAux a <*> detachLevelAux b
+      | .param n => Level.param <$> internNameAux n
+      | .mvar id => (fun n => Level.mvar ⟨n⟩) <$> internNameAux id.name
+    modify fun s => { s with levelMemo := s.levelMemo.insert addr d }
+    return d
+
+private unsafe def detachExprAux (e : Expr) : StateM Detacher Expr := do
+  let addr := ptrAddrUnsafe e
+  if let some d := (← get).exprMemo[addr]? then return d
+  let d ← match e with
+    | .bvar idx => pure (.bvar (detachNat idx))
+    | .fvar id => (fun n => .fvar ⟨n⟩) <$> internNameAux id.name
+    | .mvar id => (fun n => .mvar ⟨n⟩) <$> internNameAux id.name
+    | .sort u => .sort <$> detachLevelAux u
+    | .const c us => .const <$> internNameAux c <*> us.mapM detachLevelAux
+    | .app f a => .app <$> detachExprAux f <*> detachExprAux a
+    | .lam n t b bi => .lam <$> internNameAux n <*> detachExprAux t <*> detachExprAux b <*> pure bi
+    | .forallE n t b bi =>
+      .forallE <$> internNameAux n <*> detachExprAux t <*> detachExprAux b <*> pure bi
+    | .letE n t v b nd =>
+      .letE <$> internNameAux n <*> detachExprAux t <*> detachExprAux v <*> detachExprAux b <*>
+        pure nd
+    | .lit (.natVal v) => pure (.lit (.natVal (detachNat v)))
+    | .lit (.strVal s) => pure (.lit (.strVal (detachString s)))
+    | .lit (.byteArrayVal ba) =>
+      let dba := if ba.isEmpty then ByteArray.empty else ba.copySlice 0 ByteArray.empty 0 ba.size
+      pure (.lit (.byteArrayVal dba))
+    | .mdata _ b => .mdata {} <$> detachExprAux b
+    | .proj tn idx s => .proj <$> internNameAux tn <*> pure (detachNat idx) <*> detachExprAux s
+  modify fun s => { s with exprMemo := s.exprMemo.insert addr d }
+  return d
+
+/-- Collect declaration names explicitly mentioned in `via` requests so their theorem statements
+are detached during initial module loading even when declared outside `inScope`. -/
+private def collectRequestNames (requests : Array (Array String)) : Std.HashSet Name := Id.run do
+  let mut out : Std.HashSet Name := {}
+  for fields in requests do
+    for idx in [0, 2, 3, 4, 6] do
+      if let some s := fields[idx]? then
+        if !s.isEmpty then
+          out := out.insert s.toName
+    if fields.size ≥ 8 && fields[7]? == some "instance" then
+      for raw in fields.extract 8 do
+        match raw.splitOn ":" with
+        | _ :: rest =>
+          let cname := ":".intercalate rest
+          if !cname.isEmpty then out := out.insert cname.toName
+        | [] => pure ()
+  return out
+
+/-- Open and validate the `.olean` (and split `.server`/`.private`) parts for `spec`. -/
+private unsafe def readModulePartsFor (spec : ModuleSpec) :
+    IO (Option (Array (ModuleData × CompactedRegion))) := do
+  let base := (spec.dir / System.FilePath.mk (spec.mod.replace "." "/")).addExtension "olean"
+  unless ← base.pathExists do
+    return none
+  let split ← (base.addExtension "private").pathExists
+  let server ← (base.addExtension "server").pathExists
+  unless split == server do
+    throw <| IO.userError s!"incomplete split module outputs for {base}"
+  let paths := if split then #[base, base.addExtension "server", base.addExtension "private"]
+    else #[base]
+  let parts ← readModuleDataParts paths
+  let some (exportedData, _) := parts[0]? |
+    throw <| IO.userError s!"cannot read {base}"
+  unless exportedData.isModule == split do
+    throw <| IO.userError s!"incomplete split module outputs for {base}"
+  unless (parts[if split then 2 else 0]?).isSome do
+    throw <| IO.userError s!"cannot read {base}"
+  return some parts
+
+private def isSortValuedDecl (env : Env) (n : Name) : Bool :=
+  match env.consts[n]? with
+  | some (.defnInfo v) => (stripForall v.type).isSort
+  | some (.inductInfo v) => (stripForall v.type).isSort
+  | _ => false
+
+private unsafe def detachConstAux (m dn : Name) (scan : Bool)
+    (requestNames : @& Std.HashSet Name) (c : ConstantInfo) :
+    StateM Detacher (ConstantInfo × Option TheoremVal) := do
+  match c with
+  | .defnInfo v =>
+    let dtype ← detachExprAux v.type
+    let keepVal := inScope m dn || (stripForall dtype).isSort
+    let dval ← if keepVal then detachExprAux v.value else pure (.bvar 0)
+    return (.defnInfo {
+      name := dn, levelParams := [], type := dtype, value := dval,
+      hints := .opaque, safety := v.safety, all := []
+    }, none)
+  | .thmInfo v =>
+    let scope := inScope m dn
+    let u := privateToUserName dn
+    let keepType := scope || numbered "congr_eq_" (last u) ||
+      requestNames.contains dn || requestNames.contains u
+    let dtype ← if keepType then detachExprAux v.type else pure (.bvar 0)
+    let tv : TheoremVal := {
+      name := dn, levelParams := [], type := dtype, value := .bvar 0, all := []
+    }
+    return (.thmInfo tv, if scan && scope then some tv else none)
+  | .opaqueInfo v =>
+    let dtype ← detachExprAux v.type
+    return (.opaqueInfo {
+      name := dn, levelParams := [], type := dtype, value := .bvar 0,
+      isUnsafe := v.isUnsafe, all := []
+    }, none)
+  | .axiomInfo v =>
+    let dtype ← detachExprAux v.type
+    return (.axiomInfo {
+      name := dn, levelParams := [], type := dtype, isUnsafe := v.isUnsafe
+    }, none)
+  | .inductInfo v =>
+    let dtype ← detachExprAux v.type
+    let dctors ← v.ctors.mapM internNameAux
+    return (.inductInfo {
+      name := dn, levelParams := [], type := dtype,
+      numParams := detachNat v.numParams, numIndices := 0, all := [], ctors := dctors,
+      numNested := 0, isRec := v.isRec, isUnsafe := v.isUnsafe,
+      isImpredicative := v.isImpredicative, isK := v.isK,
+      hasProjections := v.hasProjections, hasEta := v.hasEta, hasLargeElim := v.hasLargeElim
+    }, none)
+  | .ctorInfo v =>
+    let dtype ← detachExprAux v.type
+    return (.ctorInfo {
+      name := dn, levelParams := [], type := dtype, induct := .anonymous,
+      cidx := 0, numParams := 0, numFields := 0, isUnsafe := v.isUnsafe
+    }, none)
+  | .recInfo v =>
+    return (.recInfo {
+      name := dn, levelParams := [], type := .bvar 0, all := [],
+      numParams := 0, numIndices := 0, numMotives := 0, numMinors := 0,
+      rules := [], k := v.k, isUnsafe := v.isUnsafe
+    }, none)
+  | .quotInfo v =>
+    return (.quotInfo {
+      name := dn, levelParams := [], type := .bvar 0, kind := v.kind
+    }, none)
+
+/-- Extract all needed detached metadata from `parts`, consuming `parts` by value so every
+`ModuleData` reference into the mapped buffers is dropped before the caller frees the regions. -/
+@[noinline] private unsafe def ingestModuleParts (spec : ModuleSpec) (env : Env) (det : Detacher)
+    (requestNames : @& Std.HashSet Name) (needDocs : Bool)
+    (parts : Array (ModuleData × CompactedRegion)) :
+    Env × Option ScannedMod × Detacher × Array CompactedRegion := Id.run do
+  let mut det : Detacher := { namePool := det.namePool }
+  let mut env := env
+  let regs := parts.map (·.2)
+  let some (exportedData, _) := parts[0]? | return (env, none, det, regs)
+  let some (data, _) := parts[if parts.size == 3 then 2 else 0]? | return (env, none, det, regs)
+  let (m, det0) := (internNameAux spec.mod.toName).run det
+  det := det0
+  env := { env with specsByMod := env.specsByMod.insert m spec }
+  let mut imports : Array Name := #[]
+  if spec.scan then
+    imports := Array.mkEmpty exportedData.imports.size
+    for imp in exportedData.imports do
+      let (im, det') := (internNameAux imp.module).run det
+      det := det'
+      imports := imports.push im
+  let mut inScopeTheorems : Array TheoremVal := #[]
+  for c in data.constants do
+    let (dn, det1) := (internNameAux c.name).run det
+    let ((dc, thm?), det2) := (detachConstAux m dn spec.scan requestNames c).run det1
+    det := det2
+    if let some tv := thm? then
+      inScopeTheorems := inScopeTheorems.push tv
+    env := { env with consts := env.consts.insert dn dc,
+                      moduleOf := env.moduleOf.insert dn m }
+  for n in skipped data.entries do
+    let (dn, det') := (internNameAux n).run det
+    det := det'
+    env := { env with skip := env.skip.insert dn }
+  for (part, _) in parts do
+    for n in reducibles part.entries do
+      let (dn, det') := (internNameAux n).run det
+      det := det'
+      env := { env with reducible := env.reducible.insert dn }
+  for (part, _) in parts do
+    for (n, numAlts) in matcherEntries part.entries do
+      let (dn, det') := (internNameAux n).run det
+      det := det'
+      env := { env with matchers := env.matchers.insert dn (detachNat numAlts) }
+  if needDocs then
     for (part, _) in parts do
       for (n, doc) in docEntries part.entries do
-        env := { env with docs := env.docs.insert n doc }
+        if (spec.scan && inScope m n) || isSortValuedDecl env n then
+          let (dn, det') := (internNameAux n).run det
+          det := det'
+          env := { env with docs := env.docs.insert dn (detachString doc) }
     if !spec.scan then
       let mut mdocs : Array String := #[]
       for (part, _) in parts do
-        mdocs := mdocs ++ moduleDocEntries part.entries
+        for mdoc in moduleDocEntries part.entries do
+          mdocs := mdocs.push (detachString mdoc)
       unless mdocs.isEmpty do
-        env := { env with moduleDocs := env.moduleDocs.insert m ("\n\n".intercalate mdocs.toList) }
-    for (part, _) in parts do
-      for (n, r) in declRanges part.entries do
-        env := { env with lines := env.lines.insert n r.selectionRange.pos.line }
-  return (env, mods, regions, missing)
+        env := { env with moduleDocs :=
+          env.moduleDocs.insert m (detachString ("\n\n".intercalate mdocs.toList)) }
+  for (part, _) in parts do
+    for (ext, es) in part.entries do
+      if ext == `Lean.declRangeExt then
+        for e in es do
+          let (n, r) := (unsafeCast e : Name × DeclarationRanges)
+          if inScope m n || numbered "congr_eq_" (last (privateToUserName n)) ||
+              isSortValuedDecl env n then
+            let (dn, det') := (internNameAux n).run det
+            det := det'
+            env := { env with lines := env.lines.insert dn (detachNat r.selectionRange.pos.line) }
+  let scannedMod := if spec.scan then
+    some { name := m, imports, inScopeTheorems }
+  else
+    none
+  return (env, scannedMod, { namePool := det.namePool }, regs)
+
+/-- Read the `.olean` parts for every module in `specs`, detaching needed metadata onto the heap
+and immediately releasing each module's `CompactedRegion` mappings so RSS does not accumulate
+across thousands of `.olean.private` files. -/
+unsafe def loadSpecs (specs : Array ModuleSpec)
+    (requestNames : Std.HashSet Name := {}) (needDocs : Bool := true)
+    (detInit : Detacher := {}) :
+    IO (Env × Array ScannedMod × Detacher × Array (Nat × String)) := do
+  let mut missing : Array (Nat × String) := #[]
+  let mut env : Env := {}
+  let mut mods : Array ScannedMod := #[]
+  let mut det : Detacher := detInit
+  for spec in specs do
+    let some parts ← readModulePartsFor spec | do
+      missing := missing.push (spec.index, spec.mod)
+      continue
+    let (env', mod?, det', regs) := ingestModuleParts spec env det requestNames needDocs parts
+    for reg in regs.reverse do
+      reg.free
+    env := env'
+    det := det'
+    if let some sm := mod? then
+      mods := mods.push sm
+  return (env, mods, det, missing)
 
 /-- Merge `back` (context modules) into `front` (scanned library modules) without overwriting any
 key already present in `front`. Assumes context (`<dir>\t<module>`) lines precede scanned library
 modules on standard input (as passed by `check_hardness_assumptions.py`,
 `check_reduction_witnesses.py`, and `run_post_build.py`), so scanned modules take precedence. -/
 def mergeEnvBehind (front back : Env) : Env := Id.run do
-  let { consts, moduleOf, skip, docs, moduleDocs, lines, reducible, matchers } := front
+  let { consts, moduleOf, skip, docs, moduleDocs, lines, reducible, matchers, specsByMod } := front
   let mut consts := consts
   let mut moduleOf := moduleOf
   let mut skip := skip
@@ -872,6 +1106,7 @@ def mergeEnvBehind (front back : Env) : Env := Id.run do
   let mut lines := lines
   let mut reducible := reducible
   let mut matchers := matchers
+  let mut specsByMod := specsByMod
   for (k, v) in back.consts do
     unless consts.contains k do
       consts := consts.insert k v
@@ -894,31 +1129,33 @@ def mergeEnvBehind (front back : Env) : Env := Id.run do
   for (k, v) in back.matchers do
     unless matchers.contains k do
       matchers := matchers.insert k v
-  return { consts, moduleOf, skip, docs, moduleDocs, lines, reducible, matchers }
+  for (k, v) in back.specsByMod do
+    unless specsByMod.contains k do
+      specsByMod := specsByMod.insert k v
+  return { consts, moduleOf, skip, docs, moduleDocs, lines, reducible, matchers, specsByMod }
 
 /-- Read the modules listed on standard input, one per line. A line `<dir>\t<module>` reads a
 *context* module from another build directory, such as CSLib's: its constants are in the
 environment, so definitions can be followed into it, but its theorems are not scanned. A line
 that starts with `via\t` is a request of the `--reductions` mode (`checkVia`), not a module.
-Returns the environment, the scanned modules, the compacted regions (to keep reachable while their
-expressions are used), the modules without build outputs and the requests. -/
-unsafe def load (libDir : System.FilePath) :
-    IO (Env × Array (Name × ModuleData) × Array CompactedRegion × Array String ×
-      Array (Array String)) := do
+Returns the environment, the scanned modules, the detacher name pool, the modules without build
+outputs and the requests. -/
+unsafe def load (libDir : System.FilePath) (needDocs : Bool := true) :
+    IO (Env × Array ScannedMod × Detacher × Array String × Array (Array String)) := do
   let (specs, requests) ← readInput libDir
-  let (env, mods, regions, missingIndexed) ← loadSpecs specs
-  return (env, mods, regions, missingIndexed.map (·.2), requests)
+  let reqNames := collectRequestNames requests
+  let (env, mods, det, missingIndexed) ← loadSpecs specs reqNames needDocs
+  return (env, mods, det, missingIndexed.map (·.2), requests)
 
 /-- Write the default security-premises scan rows and summary line to `out`. -/
-unsafe def writePremises (out : IO.FS.Stream) (env : Env) (mods : Array (Name × ModuleData))
+unsafe def writePremises (out : IO.FS.Stream) (env : Env) (mods : Array ScannedMod)
     (missing : Array String) : IO Unit := do
   let mut scanned := 0
-  for (m, data) in mods do
-    for c in data.constants do
-      let .thmInfo v := c | continue
-      if isPrivateName c.name || isGeneratedInEnv env c.name || env.skip.contains c.name then
+  for mod in mods do
+    let m := mod.name
+    for v in mod.inScopeTheorems do
+      if isPrivateName v.name || isGeneratedInEnv env v.name || env.skip.contains v.name then
         continue
-      unless inScope m c.name do continue
       scanned := scanned + 1
       let mut hyps : Array Json := #[]
       let mut t := v.type
@@ -956,21 +1193,20 @@ unsafe def writePremises (out : IO.FS.Stream) (env : Env) (mods : Array (Name ×
           ("k", toJson ["exists advantage"]),
           ("c", toJson (cs.map (privateToUserName · |>.toString)))]
       unless hyps.isEmpty do
-        let line := (env.lines.get? c.name).getD 0
-        out.putStrLn <| Json.compress <| Json.mkObj [("n", toJson c.name.toString),
+        let line := (env.lines.get? v.name).getD 0
+        out.putStrLn <| Json.compress <| Json.mkObj [("n", toJson v.name.toString),
           ("m", toJson m.toString), ("l", toJson line), ("h", Json.arr hyps)]
   out.putStrLn <| Json.compress <| Json.mkObj [("theorems", toJson scanned),
     ("modules", toJson mods.size), ("missing", toJson missing)]
 
 unsafe def run (libDir : System.FilePath) : IO Unit := do
   let stdout ← IO.getStdout
-  let (env, mods, regions, missing, _) ← load libDir
+  let (env, mods, _, missing, _) ← load libDir (needDocs := false)
   writePremises stdout env mods missing
-  -- Keep the regions reachable until every expression has been used.
-  if regions.isEmpty then stdout.flush
+  stdout.flush
 
 /-- Write the `--assumptions` scan rows and summary line to `out`. -/
-unsafe def writeAssumptions (out : IO.FS.Stream) (env : Env) (mods : Array (Name × ModuleData))
+unsafe def writeAssumptions (out : IO.FS.Stream) (env : Env) (mods : Array ScannedMod)
     (missing : Array String) : IO Unit := do
   let record (key : String) (c : Name) (extra : List (String × Json)) : String :=
     Json.compress <| Json.mkObj <| [(key, toJson c.toString),
@@ -992,12 +1228,10 @@ unsafe def writeAssumptions (out : IO.FS.Stream) (env : Env) (mods : Array (Name
       | none => []
     out.putStrLn (record "a" c extra)
   let mut scanned := 0
-  for (m, data) in mods do
-    for c in data.constants do
-      let .thmInfo v := c | continue
-      if isPrivateName c.name || isGeneratedInEnv env c.name || env.skip.contains c.name then
+  for mod in mods do
+    for v in mod.inScopeTheorems do
+      if isPrivateName v.name || isGeneratedInEnv env v.name || env.skip.contains v.name then
         continue
-      unless inScope m c.name do continue
       scanned := scanned + 1
       let mut heads : Array Name := #[]
       let mut t := v.type
@@ -1013,7 +1247,7 @@ unsafe def writeAssumptions (out : IO.FS.Stream) (env : Env) (mods : Array (Name
           t := b
         | _ => break
       unless heads.isEmpty do
-        out.putStrLn (record "t" c.name [("u", toJson (heads.map (·.toString)))])
+        out.putStrLn (record "t" v.name [("u", toJson (heads.map (·.toString)))])
   out.putStrLn <| Json.compress <| Json.mkObj [("theorems", toJson scanned),
     ("modules", toJson mods.size), ("missing", toJson missing)]
 
@@ -1022,9 +1256,9 @@ environment with its module, line and docstring, and every scanned theorem whose
 heads, with the theorem's docstring. -/
 unsafe def runAssumptions (libDir : System.FilePath) : IO Unit := do
   let stdout ← IO.getStdout
-  let (env, mods, regions, missing, _) ← load libDir
+  let (env, mods, _, missing, _) ← load libDir (needDocs := true)
   writeAssumptions stdout env mods missing
-  if regions.isEmpty then stdout.flush
+  stdout.flush
 
 /-! ### Reductions and efficiency witnesses, for `scripts/check_reduction_witnesses.py` -/
 
@@ -1140,17 +1374,88 @@ partial def certificate? (env : Env) (witnesses wrappers : Std.HashMap Name (Arr
       some ("abbrev", ps)
     else (wrappers[c]?).map (("wrapper", ·))
 
+/-- On-demand detached used-constants record for one constant, loaded only for the small subset
+of modules visited by `via` verification (`proofConstants`, `buildRefIndex`, `proofPath`). -/
+private structure ConstUsed where
+  name : Name
+  typeUsed : Array Name
+  valUsed? : Option (Array Name)
+  publicThmType? : Option Expr := none
+
+/-- Bounded on-demand cache of used-constant lists for `via` requests, freeing each `.olean`
+`CompactedRegion` immediately after extracting its `Name` lists. -/
+private structure UsedCache where
+  det : Detacher := {}
+  byMod : Std.HashMap Name (Array ConstUsed) := {}
+  byConst : Std.HashMap Name (Array Name × Option (Array Name)) := {}
+
+private unsafe def detachConstUsedAux (needThmTypes : Bool) (c : ConstantInfo) :
+    StateM Detacher ConstUsed := do
+  let dn ← internNameAux c.name
+  let tu ← c.type.getUsedConstants.mapM internNameAux
+  let vu? ← match c.value? (allowOpaque := true) with
+    | some v => some <$> v.getUsedConstants.mapM internNameAux
+    | none => pure none
+  let pubThmType? ← match needThmTypes, c with
+    | true, .thmInfo v =>
+      if isPrivateName dn then pure none else some <$> detachExprAux v.type
+    | _, _ => pure none
+  return { name := dn, typeUsed := tu, valUsed? := vu?, publicThmType? := pubThmType? }
+
+@[noinline] private unsafe def extractModUsed (needThmTypes : Bool) (det : Detacher)
+    (parts : Array (ModuleData × CompactedRegion)) :
+    Array ConstUsed × Detacher × Array CompactedRegion := Id.run do
+  let mut det : Detacher := { namePool := det.namePool }
+  let regs := parts.map (·.2)
+  let some (data, _) := parts[if parts.size == 3 then 2 else 0]? |
+    return (#[], det, regs)
+  let mut out : Array ConstUsed := Array.mkEmpty data.constants.size
+  for c in data.constants do
+    let (cu, det') := (detachConstUsedAux needThmTypes c).run det
+    det := det'
+    out := out.push cu
+  return (out, { namePool := det.namePool }, regs)
+
+private unsafe def ensureModUsedLoaded (env : Env) (cache : UsedCache) (m : Name)
+    (needThmTypes : Bool := false) : IO (Env × UsedCache) := do
+  if cache.byMod.contains m && !needThmTypes then
+    return (env, cache)
+  let some spec := env.specsByMod[m]? | return (env, cache)
+  let some parts ← readModulePartsFor spec | return (env, cache)
+  let (arr, det', regs) := extractModUsed needThmTypes cache.det parts
+  for reg in regs.reverse do
+    reg.free
+  let mut env := env
+  let mut byConst := cache.byConst
+  for cu in arr do
+    byConst := byConst.insert cu.name (cu.typeUsed, cu.valUsed?)
+    if let some dt := cu.publicThmType? then
+      if let some (.thmInfo v) := env.consts[cu.name]? then
+        if v.type == .bvar 0 then
+          env := { env with consts := env.consts.insert cu.name (.thmInfo {
+            name := v.name, levelParams := [], type := dt, value := .bvar 0, all := []
+          }) }
+  return (env, { det := det', byMod := cache.byMod.insert m arr, byConst })
+
 /-- The constants of a theorem's proof, with those of the auxiliary declarations that Lean
 generates under its name (`h.proof_1`, `h.match_1`, …), followed at most `fuel` deep. -/
-partial def proofConstants (env : Env) (fuel : Nat) (h : Name) : Array Name :=
-  match (env.consts[h]?).bind (·.value? (allowOpaque := true)) with
-  | none => #[]
-  | some v =>
-    let cs := v.getUsedConstants
-    cs.foldl (init := cs) fun acc c =>
+private unsafe def proofConstants (env : Env) (cache : UsedCache) (fuel : Nat) (h : Name) :
+    IO (Array Name × UsedCache) := do
+  let mut cache := cache
+  if !cache.byConst.contains h then
+    if let some hm := env.moduleOf[h]? then
+      let (_, cache') ← ensureModUsedLoaded env cache hm
+      cache := cache'
+  match (cache.byConst[h]?).bind (·.2) with
+  | none => return (#[], cache)
+  | some cs =>
+    let mut acc := cs
+    for c in cs do
       if fuel > 0 && c != h && h.isPrefixOf c && isGeneratedInEnv env c then
-        acc ++ proofConstants env (fuel - 1) c
-      else acc
+        let (sub, cache') ← proofConstants env cache (fuel - 1) c
+        acc := acc ++ sub
+        cache := cache'
+    return (acc, cache)
 
 /-- Whether a proposition has a claim atom of one of the `kinds` of `classify`, directly or inside
 Prop-valued definitions of the environment unfolded at most `fuel` times, as `INDCPAOf …` unfolds
@@ -1191,11 +1496,11 @@ private def pushPairDedup (m : Std.HashMap Name (Array (Name × Name))) (k : Nam
     | none => some #[v]
 
 /-- Direct reverse-import map: each module mapped to the scanned modules that directly import it. -/
-def directImportersOf (mods : Array (Name × ModuleData)) : Std.HashMap Name (Array Name) := Id.run do
+def directImportersOf (mods : Array ScannedMod) : Std.HashMap Name (Array Name) := Id.run do
   let mut rev : Std.HashMap Name (Array Name) := {}
-  for (n, data) in mods do
-    for i in data.imports do
-      rev := pushBucket rev i.module n
+  for mod in mods do
+    for imp in mod.imports do
+      rev := pushBucket rev imp mod.name
   return rev
 
 /-- The scanned modules that import `m`, directly or through other modules, and `m` itself: the
@@ -1215,30 +1520,32 @@ def importersOf (directImporters : Std.HashMap Name (Array Name)) (m : Name) :
 /-- Build reverse-use and generated-owner indices once across `relevantModules`. Only uses of
 constants in `roots`, generated constants owned by a root, or private declarations of
 `relevantModules` are indexed, because `referrersOf` never follows any other constant. -/
-def buildRefIndex (env : Env) (mods : Array (Name × ModuleData))
+private def buildRefIndex (env : Env) (mods : Array ScannedMod) (cache : UsedCache)
     (directImporters : Std.HashMap Name (Array Name))
     (relevantModules roots : Std.HashSet Name) : RefIndex := Id.run do
   let mut tracked : Std.HashSet Name := roots
   let mut ownedInMod : Std.HashMap Name (Array (Name × Name)) := {}
-  for (m, data) in mods do
+  for mod in mods do
+    let m := mod.name
     unless relevantModules.contains m do continue
-    for c in data.constants do
-      let o := ownerOf env c.name
-      if o != c.name && roots.contains o then
-        ownedInMod := pushBucket ownedInMod o (m, c.name)
-        tracked := tracked.insert c.name
+    for cu in cache.byMod.getD m #[] do
+      let o := ownerOf env cu.name
+      if o != cu.name && roots.contains o then
+        ownedInMod := pushBucket ownedInMod o (m, cu.name)
+        tracked := tracked.insert cu.name
       else if isPrivateName o then
-        tracked := tracked.insert c.name
+        tracked := tracked.insert cu.name
   let mut usedBy : Std.HashMap Name (Array (Name × Name)) := {}
-  for (m, data) in mods do
+  for mod in mods do
+    let m := mod.name
     unless relevantModules.contains m do continue
-    for c in data.constants do
-      let entry := (c.name, m)
-      for u in c.type.getUsedConstants do
+    for cu in cache.byMod.getD m #[] do
+      let entry := (cu.name, m)
+      for u in cu.typeUsed do
         if tracked.contains u then
           usedBy := pushPairDedup usedBy u entry
-      if let some v := c.value? (allowOpaque := true) then
-        for u in v.getUsedConstants do
+      if let some vu := cu.valUsed? then
+        for u in vu do
           if tracked.contains u then
             usedBy := pushPairDedup usedBy u entry
   return { directImporters, ownedInMod, usedBy }
@@ -1276,21 +1583,27 @@ def referrersOf (env : Env) (idx : RefIndex) (r : Name) (rm : Name) : NameSet :=
 
 /-- The constants of the scanned modules that the statement and proof of `h` use, directly or
 through other such constants, with `h` itself: `h`'s proof path. -/
-def proofPath (env : Env) (scanned : NameSet) (h : Name) : NameSet := Id.run do
+private unsafe def proofPath (env : Env) (cache : UsedCache) (scanned : NameSet) (h : Name) :
+    IO (NameSet × UsedCache) := do
+  let mut cache := cache
   let mut seen : NameSet := ({} : NameSet).insert h
   let mut stack := #[h]
   while !stack.isEmpty do
     let c := stack.back!
     stack := stack.pop
-    let some info := env.consts[c]? | continue
-    let used := info.type.getUsedConstants ++
-      ((info.value? (allowOpaque := true)).map (·.getUsedConstants)).getD #[]
+    unless env.consts.contains c do continue
+    if !cache.byConst.contains c then
+      if let some cm := env.moduleOf[c]? then
+        let (_, cache') ← ensureModUsedLoaded env cache cm
+        cache := cache'
+    let some (tu, vu?) := cache.byConst[c]? | continue
+    let used := tu ++ vu?.getD #[]
     for u in used do
       if seen.contains u then continue
       unless (env.moduleOf[u]?).any scanned.contains do continue
       seen := seen.insert u
       stack := stack.push u
-  return seen
+  return (seen, cache)
 
 /-- Why a theorem type is not *concrete*, or nothing when it is: a premise whose claim atoms are
 headed by a named assumption (`assumptionHeads`, which sees through the Prop-valued definitions of
@@ -1352,8 +1665,10 @@ outside its module], "defs": [{"n": definition among the referrers without a wit
 "m": its module}], "cdefs": [definitions among the referrers with one]}`, the last three for an
 instance-scoped request, where `at` says whether the headline's statement or only its proof mentions
 the program or the certificate. -/
-def checkVia (env : Env) (privateNames scanned : NameSet) (refIndex : RefIndex)
-    (witnessed : Name → Bool) (fields : Array String) : Json := Id.run do
+private unsafe def checkVia (env : Env) (cache : UsedCache) (privateNames : Std.HashSet Name)
+    (scanned : NameSet) (refIndex : RefIndex) (witnessed : Name → Bool) (fields : Array String) :
+    IO (Json × UsedCache) := do
+  let mut cache := cache
   let result (problems : Array String) (at_ em : String) (modules absent : Array String)
       (refs : Array String := #[]) (defs : Array Json := #[]) (cdefs : Array String := #[]) :
       Json :=
@@ -1361,10 +1676,10 @@ def checkVia (env : Env) (privateNames scanned : NameSet) (refIndex : RefIndex)
       ("vm", toJson modules), ("em", toJson em), ("missing", toJson absent),
       ("refs", toJson refs), ("defs", Json.arr defs), ("cdefs", toJson cdefs)]
   let malformed := result #[s!"malformed request with {fields.size} fields"] "" "" #[] #[]
-  let #[sr, rmod, sx, sy, se, emod, sh] := fields.extract 0 7 | return malformed
+  let #[sr, rmod, sx, sy, se, emod, sh] := fields.extract 0 7 | return (malformed, cache)
   -- The pinned consumers of an entry scoped to one instance, as `(tag, name)`.
   let extra := (fields.extract 7).toList
-  unless extra.isEmpty || extra.head? == some "instance" do return malformed
+  unless extra.isEmpty || extra.head? == some "instance" do return (malformed, cache)
   let pinned? : Option (Array (String × String)) := match extra with
     | "instance" :: cs => some <| cs.toArray.map fun c =>
         match c.splitOn ":" with
@@ -1402,11 +1717,11 @@ def checkVia (env : Env) (privateNames scanned : NameSet) (refIndex : RefIndex)
           s!"{role} `{s}` is private; the program, its certificate and the headline must be \
             public"
         else s!"{role} `{s}` does not exist"
-  let #[r, x, y, e, h] := found | return result problems "" "" modules absent
-  let some xi := env.consts[x]? | return result problems "" "" modules absent
-  let some yi := env.consts[y]? | return result problems "" "" modules absent
-  let some ei := env.consts[e]? | return result problems "" "" modules absent
-  let some hi := env.consts[h]? | return result problems "" "" modules absent
+  let #[r, x, y, e, h] := found | return (result problems "" "" modules absent, cache)
+  let some xi := env.consts[x]? | return (result problems "" "" modules absent, cache)
+  let some yi := env.consts[y]? | return (result problems "" "" modules absent, cache)
+  let some ei := env.consts[e]? | return (result problems "" "" modules absent, cache)
+  let some hi := env.consts[h]? | return (result problems "" "" modules absent, cache)
   let em := ((env.moduleOf[e]?).map (·.toString)).getD ""
   -- The program: a definition that yields a program.
   match xi with
@@ -1449,8 +1764,12 @@ def checkVia (env : Env) (privateNames scanned : NameSet) (refIndex : RefIndex)
   -- a negligibility or advantage claim, and whose statement, or else whose proof, mentions the
   -- program or the certificate.
   let mentions (cs : Array Name) : Bool := cs.any fun c => c == x || c == y
-  let at_ := if mentions hi.type.getUsedConstants then "statement"
-    else if mentions (proofConstants env 3 h) then "proof" else ""
+  let at_ ← if mentions hi.type.getUsedConstants then
+      pure "statement"
+    else do
+      let (pcs, cache') ← proofConstants env cache 3 h
+      cache := cache'
+      pure (if mentions pcs then "proof" else "")
   if h == y || h == e then
     problems := problems.push s!"headline `{sh}` is the {if h == y then "certificate" else
       "equality"}; name the theorem that applies the hardness assumption to `{sx}`"
@@ -1464,7 +1783,7 @@ def checkVia (env : Env) (privateNames scanned : NameSet) (refIndex : RefIndex)
         problems := problems.push s!"headline `{sh}` mentions neither `{sx}` nor `{sy}` in its \
           statement or proof"
     | _ => problems := problems.push s!"headline `{sh}` is not a theorem"
-  let some pinned := pinned? | return result problems at_ em modules absent
+  let some pinned := pinned? | return (result problems at_ em modules absent, cache)
   -- An entry scoped to one instance (see the module docstring): the pinned consumers must be
   -- exactly the referrers of the reduction outside its module, each with a tag that holds; every
   -- referring theorem other than the headline must be concrete; and the Python checker requires
@@ -1472,7 +1791,8 @@ def checkVia (env : Env) (privateNames scanned : NameSet) (refIndex : RefIndex)
   let rm := (env.moduleOf[r]?).getD rmod.toName
   let refs := (referrersOf env refIndex r rm).toArray.qsort Name.lt
   let outside := refs.filter fun c => (env.moduleOf[c]?).all (· != rm)
-  let path := proofPath env scanned h
+  let (path, cache') ← proofPath env cache scanned h
+  cache := cache'
   let addModule (modules : Array String) (n : Name) : Array String :=
     match env.moduleOf[n]? with
     | some m => if modules.contains m.toString then modules else modules.push m.toString
@@ -1526,21 +1846,21 @@ def checkVia (env : Env) (privateNames scanned : NameSet) (refIndex : RefIndex)
     else if tag == "concrete" && n == h then
       problems := problems.push s!"consumer `{s}` is the headline but is tagged `concrete`; tag \
         it `headline`"
-  return result problems at_ em modules absent (outside.map (·.toString)) defs cdefs
+  return (result problems at_ em modules absent (outside.map (·.toString)) defs cdefs, cache)
 
 /-- Write the `--reductions` scan rows, `via` verdicts, and summary line to `out`. -/
-unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array (Name × ModuleData))
-    (missing : Array String) (requests : Array (Array String)) : IO Unit := do
-  let scannedModules : NameSet := mods.foldl (fun s (m, _) => s.insert m) {}
+unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array ScannedMod)
+    (missing : Array String) (requests : Array (Array String)) (detInit : Detacher := {}) :
+    IO Unit := do
+  let mut env := env
+  let scannedModules : NameSet := mods.foldl (fun s mod => s.insert mod.name) {}
   let mut scanned := 0
   -- A reduction's stating theorems, and a constant's efficiency theorems.
   let mut stated : Std.HashMap Name (Array Name) := {}
   let mut witnesses : Std.HashMap Name (Array Name) := {}
-  for (m, data) in mods do
-    for c in data.constants do
-      let .thmInfo v := c | continue
-      if isGeneratedInEnv env c.name || env.skip.contains c.name then continue
-      unless inScope m c.name do continue
+  for mod in mods do
+    for v in mod.inScopeTheorems do
+      if isGeneratedInEnv env v.name || env.skip.contains v.name then continue
       scanned := scanned + 1
       let mut t := v.type
       let mut index := 0
@@ -1560,8 +1880,8 @@ unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array (Name 
         if let .const f _ := a.getAppFn then
           if witnessName (last f) then
             for u in a.getUsedConstants do
-              witnesses := pushOnce witnesses u c.name
-        if isPrivateName c.name then continue
+              witnesses := pushOnce witnesses u v.name
+        if isPrivateName v.name then continue
         let some (lower, upper) := boundSides? a | continue
         let below := constructedOf env #[lower]
         for (r, positions) in ((constructedArgs env vars upper).run {}).2.toArray do
@@ -1569,7 +1889,7 @@ unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array (Name 
           unless (env.moduleOf[r]?).any scannedModules.contains do continue
           unless (env.consts[r]?).any (programResult env ·.type) do continue
           if positions.any fun i => programs[i]! && lower.containsFVar vars[i]! then
-            stated := pushOnce stated r c.name
+            stated := pushOnce stated r v.name
   -- Certified definitions, by the reductions that their bodies mention.
   let mut wrappers : Std.HashMap Name (Array Name) := {}
   for (u, _) in witnesses.toArray do
@@ -1598,31 +1918,39 @@ unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array (Name 
   -- witness of its own (see `checkVia`).
   let witnessed (c : Name) : Bool := witnesses.contains c
   -- The names of private declarations without their prefix, to explain a failure.
-  let mut privateNames : NameSet := {}
+  let mut privateNames : Std.HashSet Name := {}
   unless requests.isEmpty do
     for (c, _) in env.consts do
       if isPrivateName c then privateNames := privateNames.insert (privateToUserName c)
+  let mut cache : UsedCache := { det := detInit }
   -- Build reverse-import and reverse-use indices once across modules reachable from any
   -- instance-scoped request.
-  let refIndex : RefIndex := Id.run do
+  let mut refIndex : RefIndex := {}
+  unless requests.isEmpty do
     let mut instTargets : Array (Name × Name) := #[]
     for fields in requests do
       if fields.size ≥ 8 && fields[7]? == some "instance" then
         if let some r := resolveInModule env fields[0]! fields[1]! then
           let rm := (env.moduleOf[r]?).getD fields[1]!.toName
           instTargets := instTargets.push (r, rm)
-    if instTargets.isEmpty then return {}
-    let directImporters := directImportersOf mods
-    let mut relevantModules : Std.HashSet Name := {}
-    let mut roots : Std.HashSet Name := {}
-    for (r, rm) in instTargets do
-      roots := roots.insert r
-      for m in importersOf directImporters rm do
-        relevantModules := relevantModules.insert m
-    return buildRefIndex env mods directImporters relevantModules roots
+    unless instTargets.isEmpty do
+      let directImporters := directImportersOf mods
+      let mut relevantModules : Std.HashSet Name := {}
+      let mut roots : Std.HashSet Name := {}
+      for (r, rm) in instTargets do
+        roots := roots.insert r
+        for m in importersOf directImporters rm do
+          relevantModules := relevantModules.insert m
+      for mod in mods do
+        if relevantModules.contains mod.name then
+          let (env', cache') ← ensureModUsedLoaded env cache mod.name (needThmTypes := true)
+          env := env'
+          cache := cache'
+      refIndex := buildRefIndex env mods cache directImporters relevantModules roots
   for fields in requests do
-    out.putStrLn <| Json.compress <|
-      checkVia env privateNames scannedModules refIndex witnessed fields
+    let (verdict, cache') ← checkVia env cache privateNames scannedModules refIndex witnessed fields
+    cache := cache'
+    out.putStrLn (Json.compress verdict)
   out.putStrLn <| Json.compress <| Json.mkObj [("theorems", toJson scanned),
     ("modules", toJson mods.size), ("missing", toJson missing)]
 
@@ -1630,9 +1958,9 @@ unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array (Name 
 states an advantage bound with, and how it is certified. -/
 unsafe def runReductions (libDir : System.FilePath) : IO Unit := do
   let stdout ← IO.getStdout
-  let (env, mods, regions, missing, requests) ← load libDir
-  writeReductions stdout env mods missing requests
-  if regions.isEmpty then stdout.flush
+  let (env, mods, det, missing, requests) ← load libDir (needDocs := false)
+  writeReductions stdout env mods missing requests det
+  stdout.flush
 
 /-- Open `path` for writing, pass its stream to `action`, and flush before closing. -/
 private def writeToPath (path : String) (action : IO.FS.Stream → IO Unit) : IO Unit := do
@@ -1652,33 +1980,30 @@ unsafe def runBundle (libDir : System.FilePath)
   let wantReductions := reductionsPath != "-"
   unless wantPremises || wantAssumptions || wantReductions do return
   let (specs, requests) ← readInput libDir
-  let mut regions : Array CompactedRegion := #[]
+  let reqNames := if wantReductions then collectRequestNames requests else {}
   if !wantPremises then
-    let (env, mods, allRegions, missingIndexed) ← loadSpecs specs
-    regions := allRegions
+    let (env, mods, det, missingIndexed) ← loadSpecs specs reqNames (needDocs := wantAssumptions)
     let missing := missingIndexed.map (·.2)
     if wantAssumptions then
       writeToPath assumptionsPath (writeAssumptions · env mods missing)
     if wantReductions then
-      writeToPath reductionsPath (writeReductions · env mods missing requests)
+      writeToPath reductionsPath (writeReductions · env mods missing requests det)
   else
     let scanSpecs := specs.filter (·.scan)
     let ctxSpecs := specs.filter (!·.scan)
-    let (envScan, mods, scanRegions, missingScanIndexed) ← loadSpecs scanSpecs
-    regions := scanRegions
+    let (envScan, mods, detScan, missingScanIndexed) ←
+      loadSpecs scanSpecs reqNames (needDocs := wantAssumptions)
     writeToPath premisesPath (writePremises · envScan mods (missingScanIndexed.map (·.2)))
     if wantAssumptions || wantReductions then
-      let (envCtx, _, ctxRegions, missingCtxIndexed) ← loadSpecs ctxSpecs
-      regions := regions ++ ctxRegions
+      let (envCtx, _, detAll, missingCtxIndexed) ←
+        loadSpecs ctxSpecs reqNames (needDocs := wantAssumptions) (detInit := detScan)
       let env := mergeEnvBehind envScan envCtx
       let missing := (missingScanIndexed ++ missingCtxIndexed).qsort (fun a b => a.1 < b.1)
         |>.map (·.2)
       if wantAssumptions then
         writeToPath assumptionsPath (writeAssumptions · env mods missing)
       if wantReductions then
-        writeToPath reductionsPath (writeReductions · env mods missing requests)
-  -- Keep all mapped compacted regions reachable until every scan has written its output.
-  if regions.isEmpty then (← IO.getStdout).flush
+        writeToPath reductionsPath (writeReductions · env mods missing requests detAll)
 
 end CslibFrontierScripts.SecurityPremises
 

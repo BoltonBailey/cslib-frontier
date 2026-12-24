@@ -99,6 +99,7 @@ import lean_outputs as lo  # noqa: E402
 
 BASELINE = ROOT / "scripts/security_premises_baseline.json"
 TOOL = "scripts/SecurityPremises.lean"
+BINARY_REL = ".lake/build/bin/security_premises"
 # A change to the checker or its baseline covers every module, so that its own CI run shows
 # whether the whole library still matches.
 CHECKER_FILES = frozenset({TOOL, "scripts/check_security_premises.py",
@@ -173,10 +174,39 @@ def load_scan_file(path: Path, parse_fn: Callable[[str, str], _T], label: str = 
         sys.exit(f"{path}: invalid SecurityPremises{suffix} scan output: {exc}")
 
 
+def resolve_security_premises(root: Path = ROOT) -> list[str]:
+    """Return the compiled `security_premises` command for `root` when present, executable, and
+    at least as new as `scripts/SecurityPremises.lean`; otherwise fall back to
+    `lake env lean --run scripts/SecurityPremises.lean`."""
+    candidates = (
+        (root / f"{BINARY_REL}.exe", root / BINARY_REL)
+        if os.name == "nt"
+        else (root / BINARY_REL,)
+    )
+    source = root / TOOL
+    if not source.is_file():
+        source = ROOT / TOOL
+    for binary in candidates:
+        if binary.is_file() and os.access(binary, os.X_OK):
+            try:
+                if not source.is_file() or binary.stat().st_mtime_ns >= source.stat().st_mtime_ns:
+                    return [str(binary)]
+            except OSError:
+                pass
+    return ["lake", "env", "lean", "--run", TOOL]
+
+
+def security_premises_command(root: Path, *args: str) -> list[str]:
+    """Build the command argv for `SecurityPremises` (native binary when fresh, else fallback)."""
+    return [*resolve_security_premises(root), *args]
+
+
 def run_lean_scan(root: Path, build_dir: Path, lines: list[str], *extra_args: str) -> str:
-    """Run `scripts/SecurityPremises.lean` with `lines` on stdin and return its stdout."""
-    out = subprocess.run(["lake", "env", "lean", "--run", TOOL, str(build_dir), *extra_args],
-                         cwd=root, input="\n".join(lines) + "\n", capture_output=True, text=True)
+    """Run `scripts/SecurityPremises.lean` (via compiled `security_premises` when fresh, else
+    `lake env lean --run`) with `lines` on stdin and return its stdout."""
+    cmd = security_premises_command(root, str(build_dir), *extra_args)
+    out = subprocess.run(cmd, cwd=root, input="\n".join(lines) + "\n",
+                         capture_output=True, text=True)
     if out.returncode:
         sys.exit(f"{TOOL} failed:\n{out.stderr or out.stdout}")
     return out.stdout

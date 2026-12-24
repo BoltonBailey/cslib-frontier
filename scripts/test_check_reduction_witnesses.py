@@ -1113,7 +1113,7 @@ class CompiledFixtureTests(unittest.TestCase):
         scoped = scoped_requests()
         requests = [via_request(changes) for changes in VIA_REQUESTS.values()] + list(
             scoped.values())
-        cmd = ["lake", "env", "lean", "--run", c.csp.TOOL, str(root / "build")]
+        cmd = c.csp.security_premises_command(c.ROOT, str(root / "build"))
         stdin = "\n".join([*(module for module, _ in modules), *requests]) + "\n"
         out = subprocess.run([*cmd, "--reductions"], cwd=c.ROOT, input=stdin,
                              capture_output=True, text=True, check=True).stdout

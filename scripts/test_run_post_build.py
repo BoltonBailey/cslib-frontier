@@ -176,8 +176,14 @@ class SharedScanPlanTests(unittest.TestCase):
 
         bundle = by_id[runner.SECURITY_BUNDLE_KEY]
         self.assertTrue(bundle.lean_heavy)
-        self.assertGreaterEqual(bundle.memory_weight_gib, 15)
+        self.assertEqual(runner.SCAN_WEIGHT_GIB, 4)
+        self.assertEqual(bundle.memory_weight_gib, runner.SCAN_WEIGHT_GIB)
         self.assertIn("--bundle", bundle.command)
+        # Without a compiled `.lake/build/bin/security_premises` in `self.root`, fall back cleanly.
+        self.assertEqual(
+            bundle.command[:5],
+            ("lake", "env", "lean", "--run", runner.csp.TOOL),
+        )
         bundle_idx = bundle.command.index("--bundle")
         prem_arg, assump_arg, red_arg = bundle.command[bundle_idx + 1 : bundle_idx + 4]
         self.assertNotIn("-", (prem_arg, assump_arg, red_arg))
@@ -255,6 +261,32 @@ class SharedScanPlanTests(unittest.TestCase):
         )
         self.assertIn("--scan-output", by_name["Security premise report (changed modules)"].command)
         self.assertIn("--scan-output", by_name["Named assumptions (whole library)"].command)
+
+    def test_security_bundle_uses_fresh_native_binary_and_falls_back_when_stale(self) -> None:
+        src = self.root / runner.csp.TOOL
+        binary = self.root / runner.csp.BINARY_REL
+        src.parent.mkdir(parents=True, exist_ok=True)
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        src.write_text("-- SecurityPremises.lean\n", encoding="utf-8")
+        binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        binary.chmod(0o755)
+        src_mtime = src.stat().st_mtime
+        os.utime(binary, (src_mtime + 10.0, src_mtime + 10.0))
+
+        selected = runner.select_checks("pull_request", "abc1234")
+        tasks = runner._plan_tasks(selected, root=self.root, tmp_dir=self.tmp_dir)
+        bundle = next(t for t in tasks if t.task_id == runner.SECURITY_BUNDLE_KEY)
+        self.assertEqual(bundle.command[0], str(binary))
+        self.assertFalse(bundle.uses_lake_exe)
+
+        # Make binary older than `scripts/SecurityPremises.lean` -> falls back to `lake env lean --run`.
+        os.utime(binary, (src_mtime - 10.0, src_mtime - 10.0))
+        stale_tasks = runner._plan_tasks(selected, root=self.root, tmp_dir=self.tmp_dir)
+        stale_bundle = next(t for t in stale_tasks if t.task_id == runner.SECURITY_BUNDLE_KEY)
+        self.assertEqual(
+            stale_bundle.command[:5],
+            ("lake", "env", "lean", "--run", runner.csp.TOOL),
+        )
 
 
 class IncrementalAxiomGatingTests(unittest.TestCase):
