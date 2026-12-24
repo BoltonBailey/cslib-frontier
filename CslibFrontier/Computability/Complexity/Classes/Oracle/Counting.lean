@@ -12,7 +12,10 @@ public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Computability.Complexity.Classes.SharpP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
+import CslibFrontier.Computability.Complexity.Classes.SharpP.Characterization
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Bitwise
 
@@ -34,8 +37,10 @@ language answering the bits of some function `f ∈ #P`, for some encoded type o
 `f`. As for `Cslib.Complexity.RPWithPromiseOracle`, the program is fixed before the oracle, and
 the answers on words that are not codes are arbitrary, so the program only learns bits of `f`;
 in particular the oracle does not reveal which words are codes, however hard that is to decide.
-Taking the bit graph as the oracle language, such a problem is in polynomial time relative to
-the bit graph of a function in `#P` (`Cslib.Complexity.mem_PWithOracle_bitGraph`). The class
+Extending an arbitrarily encoded `#P` function to a total word function (`SharpP.exists_extension`)
+and guarding malformed pair queries via `Decoder.bits.pair Decoder.nat` shows that `P^#P` equals
+the union of `P` relative to `bitGraph encBits g` over all `g ∈ SharpP encBits`
+(`Cslib.Complexity.PWithSharpPOracle_eq_biUnion_PWithOracle_bitGraph`). The class
 does not count queries; it contains `P` (`Cslib.Complexity.P_subset_PWithSharpPOracle`), and a
 problem decided by one bit, at a polynomial position, of a function in `#P` on its own instances
 is in it, by a program making one query
@@ -52,8 +57,8 @@ is in it, by a program making one query
 * `Cslib.Complexity.answersBits_bitGraph`: the bit graph answers the bits.
 * `Cslib.Complexity.bitGraph_mem_P`: the bit graph of a polynomial-time function is in `P`, when
   its instance encoding has a decoder.
-* `Cslib.Complexity.mem_PWithOracle_bitGraph`: `P^#P` lies in polynomial time relative to the
-  bit graph of a function in `#P`.
+* `Cslib.Complexity.PWithSharpPOracle_eq_biUnion_PWithOracle_bitGraph`: `P^#P` equals the union of
+  `P` relative to word-domain `#P` bit graphs.
 * `Cslib.Complexity.P_subset_PWithSharpPOracle`: `P ⊆ P^#P`.
 * `Cslib.Complexity.compl_mem_PWithSharpPOracle`: closure under complement.
 * `Cslib.Complexity.mem_PWithSharpPOracle_of_testBit`: one bit of a `#P` value is in `P^#P`.
@@ -133,14 +138,72 @@ def PWithSharpPOracle (enc : α ↪ List Bool) : Set (Set α) :=
 
 variable {enc : α ↪ List Bool} {L : Set α}
 
-/-- **`P^#P` lies in polynomial time relative to a `#P` bit graph**: against the bit graph of its
-function, the program of a problem in `P^#P` decides it. -/
-theorem mem_PWithOracle_bitGraph (hL : L ∈ PWithSharpPOracle enc) :
-    ∃ (β : Type) (encβ : β ↪ List Bool) (f : β → ℕ), f ∈ SharpP encβ ∧
-      L ∈ PWithOracle (bitGraph encβ f) enc := by
+/-- **`P^#P = ⋃ g ∈ #P({0,1}*), P^(bitGraph encBits g)`**: a problem lies in `P^#P` if and only
+if it is decided in polynomial time relative to the bit graph of some `#P` function on raw bit
+strings.
+
+Fixing the oracle encoding to `encBits` prevents the bit graph from leaking an unconstrained
+encoding image: forward extends the `#P` oracle function to all words via `SharpP.exists_extension`,
+and reverse guards every query with `Decoder.bits.pair Decoder.nat` so non-codes return `false`
+without querying the external oracle. -/
+theorem PWithSharpPOracle_eq_biUnion_PWithOracle_bitGraph :
+    PWithSharpPOracle enc = ⋃ g ∈ SharpP encBits, PWithOracle (bitGraph encBits g) enc := by
   classical
-  obtain ⟨β, encβ, f, hf, hL⟩ := hL
-  exact ⟨β, encβ, f, hf, hL.exists_computableInPolyTimeWithOracle (answersBits_bitGraph encβ f)⟩
+  refine Set.Subset.antisymm ?_
+    (Set.iUnion₂_subset fun g hg L ⟨f, ⟨program, hcert, hprog⟩, hfL⟩ => ?_)
+  · rintro L ⟨β, encβ, f, hf, hL⟩
+    obtain ⟨g, hg, hext⟩ := SharpP.exists_extension hf
+    exact Set.mem_biUnion hg (hL.exists_computableInPolyTimeWithOracle fun b i =>
+      hext b ▸ answersBits_bitGraph encBits g (encβ b) i)
+  · let D' := Decoder.bits.pair Decoder.nat
+    let isCode (w : List Bool) : Bool := decide (encProd encBits encNat (D'.decode w) = w)
+    have hisCode : ComputableInPolyTime isCode encBits encBool :=
+      D'.computableInPolyTime.encoding_comp.decide_eq' .id'
+    let handler (q : Unit × List Bool) : WordQueryComp Unit (List Bool) :=
+      if isCode q.2 then List.take 1 <$> OracleComp.query ((), q.2) else pure [false]
+    have hcert' : IsOraclePolyTimeOn enc encBits
+        (fun a => OracleComp.interpret handler (program a)) := by
+      have hqWord : ComputableInPolyTime (fun p : α × (Unit × List Bool) => p.2.2)
+          (encProd enc (encProd (encFinEnum Unit) encBits)) encBits :=
+        (ComputableInPolyTime.snd (encFinEnum Unit) encBits).comp (ComputableInPolyTime.snd enc _)
+      have h := hcert.isOraclePPTOn.interpret_preprocess_open'
+        (operationEncoding := encFinEnum Unit)
+        (handler := fun _ q => if isCode q.2 then
+          List.take 1 <$> ProbOracleComp.query
+            (spec := fun _ : Unit × List Bool => List Bool) ((), q.2) else pure [false])
+        (prepare := id) (resources := fun _ _ => 1) .id'
+        (Probability.IsOraclePPTOn.cond (hisCode.comp hqWord)
+          (Probability.IsOraclePPTOn.query_take () hqWord (.const 1))
+          (ComputableInPolyTime.const [false]).isOraclePPTOn)
+        (.const 1) fun _ q _ hreply => by
+          by_cases hc : isCode q.2 = true
+          · simp only [hc, ↓reduceIte, OracleComp.mem_supportWith_map_iff] at hreply
+            obtain ⟨r, -, rfl⟩ := hreply
+            exact List.length_take_le 1 r
+          · simp only [hc] at hreply
+            exact (OracleComp.eq_of_mem_supportWith_pure hreply).symm ▸ le_rfl
+      refine Probability.IsOraclePPTOn.isOraclePolyTimeOn ?_
+      convert h using 2 with a
+      simp only [id, OracleComp.interpret_interpret, handler]
+      refine congrArg (fun k => OracleComp.interpret k (program a)) (funext fun q => ?_)
+      by_cases hc : isCode q.2 = true <;> simp [hc, ProbOracleComp.interpret_query]
+    refine ⟨List Bool, encBits, g, hg, fun a => OracleComp.interpret handler (program a), hcert',
+      fun A hA => ⟨f, fun a => ?_, hfL⟩⟩
+    rw [OracleComp.interpret_interpret]
+    have hq : (fun q => OracleComp.interpret (m := Id) (languageOracle A) (handler q)) =
+        languageOracle (bitGraph encBits g) := funext fun ⟨_, w⟩ => by
+      by_cases hc : encProd encBits encNat (D'.decode w) = w
+      · have hmem : w ∈ A ↔ w ∈ bitGraph encBits g :=
+          hc ▸ (hA _ _).trans (answersBits_bitGraph encBits g _ _).symm
+        simp only [handler, isCode, hc, decide_true, ↓reduceIte, OracleComp.interpret_map,
+          OracleComp.interpret_query, languageOracle, hmem]
+        rfl
+      · have hnot : w ∉ bitGraph encBits g :=
+          fun ⟨x, _, hx⟩ => hc (hx ▸ congrArg _ (D'.decode_enc x))
+        simp only [handler, isCode, hc, decide_false, Bool.false_eq_true, ↓reduceIte,
+          OracleComp.interpret_pure, languageOracle, hnot]
+        rfl
+    rw [hq, hprog a]
 
 /-- **`P ⊆ P^#P`**: a polynomial-time decider makes no query. -/
 theorem P_subset_PWithSharpPOracle : P enc ⊆ PWithSharpPOracle enc := by

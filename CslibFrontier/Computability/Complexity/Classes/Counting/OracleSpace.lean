@@ -31,7 +31,6 @@ hierarchy, so `P^PP` lies in its second level `C₂P = PP^PP`; with Toda's theor
 
 ## Main results
 
-* `Cslib.Complexity.SharpP.exists_extension`: a total word extension of a counting function.
 * `Cslib.Complexity.exists_PP_extension`: a PP word language agreeing on valid encodings.
 * `Cslib.Complexity.PWithPPOracle_subset_PSPACE`.
 * `Cslib.Complexity.PWithPPOracle_subset_CountingLevel_two`: `P^PP ⊆ C₂P`.
@@ -52,13 +51,6 @@ namespace Cslib.Complexity
 open _root_.Turing _root_.Turing.MultiTapeTM
 
 variable {α : Type} {enc : α ↪ List Bool}
-
-/-- A #P function on an arbitrary encoded type extends to a #P function on all words. The
-extension counts branches halted by the machine's polynomial clock even on malformed codes. -/
-theorem SharpP.exists_extension {f : α → ℕ} (hf : f ∈ SharpP enc) :
-    ∃ g ∈ SharpP encBits, ∀ a, g (enc a) = f a := by
-  obtain ⟨k, State, hfinite, machine, clock, _, hm⟩ := mem_SharpP_iff_exists_machine.mp hf
-  exact ⟨_, machine.acceptCount_mem_SharpP encBits clock, fun a => (hm a).2⟩
 
 /-- An arbitrarily encoded PP language has a total PP extension on words. No recognition of
 valid encodings is required: the clocked count is thresholded on every word. -/
@@ -100,13 +92,8 @@ code. -/
 theorem PWithSharpPOracle_subset_P_of_SharpP_subset
     (h : SharpP encBits ⊆ {f | ComputableInPolyTime f encBits encNat}) :
     PWithSharpPOracle enc ⊆ P enc := by
-  rintro L ⟨β, encβ, f, hf, hL⟩
-  obtain ⟨g, hg, hext⟩ := SharpP.exists_extension hf
-  have hans : AnswersBits encβ f (bitGraph encBits g) := fun b i => by
-    rw [← hext b]
-    exact answersBits_bitGraph encBits g (encβ b) i
-  obtain ⟨d, hd, hdL⟩ := hL.exists_computableInPolyTimeWithOracle hans
-  rw [← PWithOracle_eq_P (bitGraph_mem_P Decoder.bits (h hg)) enc]
-  exact ⟨d, hd, hdL⟩
+  rw [PWithSharpPOracle_eq_biUnion_PWithOracle_bitGraph]
+  exact Set.iUnion₂_subset fun g hg =>
+    (PWithOracle_eq_P (bitGraph_mem_P Decoder.bits (h hg)) enc).subset
 
 end Cslib.Complexity

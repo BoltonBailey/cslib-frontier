@@ -27,6 +27,7 @@ arbitrary #P differences and prove the signed `GapP` characterization.
 
 * `Turing.MultiTapeCTM.exists_verifier_counting_machine`: exact accepting and rejecting counts.
 * `Cslib.Complexity.mem_SharpP_iff_exists_machine`: the bidirectional #P characterization.
+* `Cslib.Complexity.SharpP.exists_extension`: a total word extension of a counting function.
 
 ## References
 
@@ -114,5 +115,12 @@ theorem mem_SharpP_iff_exists_machine :
       fun a => ⟨(hm a).1, (hm a).2.1.trans (hf a).symm⟩⟩
   · rintro ⟨k, State, hfinite, machine, clock, _, hm⟩
     exact (funext fun a => (hm a).2.symm) ▸ machine.acceptCount_mem_SharpP enc clock
+
+/-- A `#P` function on an arbitrary encoded type extends to a `#P` function on all words. The
+extension counts branches halted by the machine's polynomial clock even on malformed codes. -/
+theorem SharpP.exists_extension (hf : f ∈ SharpP enc) :
+    ∃ g ∈ SharpP encBits, ∀ a, g (enc a) = f a := by
+  obtain ⟨k, State, hfinite, machine, clock, _, hm⟩ := mem_SharpP_iff_exists_machine.mp hf
+  exact ⟨_, machine.acceptCount_mem_SharpP encBits clock, fun a => (hm a).2⟩
 
 end Cslib.Complexity
