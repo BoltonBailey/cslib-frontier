@@ -251,6 +251,18 @@ def fanout : WireExpr → ℕ
   | comp f g => f.fanout * g.fanout
   | table l => l.length + 1
 
+/-- The fanout is positive, also for degenerate descriptions. -/
+theorem fanout_pos : ∀ f : WireExpr, 0 < f.fanout
+  | affine .. => Nat.one_pos
+  | digits R hi lo => by
+    simp only [fanout]
+    split_ifs with hR
+    · exact fanout_pos lo
+    · exact Nat.mul_pos (Nat.pos_of_ne_zero hR) (fanout_pos hi)
+  | cond _ _ lo hi => Nat.add_pos_left (fanout_pos lo) _
+  | comp f g => Nat.mul_pos (fanout_pos f) (fanout_pos g)
+  | table l => Nat.succ_pos _
+
 /-- The candidate list of a non-degenerate description has at most `fanout` entries. -/
 theorem length_cands_le : ∀ (f : WireExpr), f.Nondeg → ∀ y n, (f.cands y n).length ≤ f.fanout
   | affine a b, h, y, n => by

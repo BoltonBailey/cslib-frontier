@@ -168,8 +168,9 @@ private theorem wRangeStep_ok (toks : List WireTok) {C V P B : ℕ}
 theorem wRangeRun_size_le (toks : List WireTok) (pos n : ℕ) :
     (wRangeRun toks pos n).size ≤
       n.size + 3 * toks.length * ((encList eWireTok toks).length + 6) :=
-  StackBounds.headD_size_le wRangeCmdOk (wRangeStep toks) 2 _ _
-    (show wRangeCmdOk pos n.size (.inl (pos, n)) from ⟨le_rfl, le_rfl⟩) (wRangeStep_ok toks) _
+  StackBounds.val_headD_iterate wRangeCmdOk (fun B v => v.size ≤ B) (wRangeStep toks) 2 _ _
+    (show wRangeCmdOk pos n.size (.inl (pos, n)) from ⟨le_rfl, le_rfl⟩) (wRangeStep_ok toks) _ 0
+    fun _ => Nat.zero_le _
 
 private theorem wRangeStep_polyTime :
     ComputableInPolyTime (fun q : List WireTok × List WRangeCmd × List ℕ => wRangeStep q.1 q.2)
@@ -511,11 +512,11 @@ private theorem wImgRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   exact boundedStackRun_polyTime (fun p : List WireTok × ℕ × ℕ => wImgStep p.1 p.2.1 p.2.2)
     (ht.prod (hlo.prod hhi)) (unary_mul.comp ((const 3).prod ((length_list eWireTok).comp ht)))
     (start := fun x => (.inl (pos x, m x) : WImgCmd)) (by polytime) wImgStep_polyTime
-    (fun _ => wImgCmdOk) (fun B v => v.1.size ≤ B ∧ v.2.size ≤ B) (0, 0) 2 1 (valWidth := 3)
-    (valOverhead := 1) hp.polyBounded (hsize hm) hL hL (.const 4) (fun _ => ⟨le_rfl, le_rfl⟩)
+    (fun _ => wImgCmdOk) (fun _ B v => v.1.size ≤ B ∧ v.2.size ≤ B) (0, 0) 1 (.const 2)
+    (.const 3) (.const 1) hp.polyBounded (hsize hm) hL hL (.const 4) (fun _ => ⟨le_rfl, le_rfl⟩)
     (fun _ {P B c} hc => by
       rcases c with ⟨pos, m⟩ | c <;> enc_len [wImgCmdOk, length_encNat_eq_size] at hc ⊢)
-    (fun {B v} hv => by enc_len [length_encNat_eq_size]) (fun q => wImgStep_ok _ _ _)
+    (fun _ {B v} hv => by enc_len [length_encNat_eq_size]) (fun q => wImgStep_ok _ _ _)
 
 open Cslib.ForMathlib.List in
 private theorem wImgStep_run (toks : List WireTok) (lo hi pos : ℕ) (f : WireExpr)

@@ -205,13 +205,13 @@ theorem substExpr_constSupport_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   refine (boundedStackRun_polyTime (fun p => sConstStep p.1 p.2) (ht.prod hb)
     (unary_mul.comp ((const 3).prod ((length_list eSubstTok).comp ht)))
     (start := fun x => (.inl (0, m x) : SConstCmd)) (by polytime) sConstStep_polyTime
-    (fun _ => sConstCmdOk) (fun B v => v.1.size ≤ B ∧ v.2.size ≤ B) (0, 0) 2 1 (valWidth := 3)
-    (valOverhead := 1) (.const 0)
+    (fun _ => sConstCmdOk) (fun _ B v => v.1.size ≤ B ∧ v.2.size ≤ B) (0, 0) 1 (.const 2)
+    (.const 3) (.const 1) (.const 0)
     (by simpa only [length_encNat_eq_size] using hm.polyBounded_length) hL hL (.const 4)
     (fun _ => ⟨le_rfl, le_rfl⟩)
     (fun _ {P B c} hc => by
       rcases c with ⟨pos, m⟩ | c <;> enc_len [sConstCmdOk, length_encNat_eq_size] at hc ⊢)
-    (fun {B v} hv => by enc_len [length_encNat_eq_size]) (fun q => sConstStep_ok _ _)).of_enc_eq
+    (fun _ {B v} hv => by enc_len [length_encNat_eq_size]) (fun q => sConstStep_ok _ _)).of_enc_eq
     fun x => congrArg (encProd encNat encNat) (headD_iterate_of_run (sConstStep _ _)
       (sConstStep_run _ (b x) 0 (s x) (by simp) (m x) [] []) le_rfl rfl).symm
 

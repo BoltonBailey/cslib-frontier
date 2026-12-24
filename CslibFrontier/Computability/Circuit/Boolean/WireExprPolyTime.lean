@@ -432,9 +432,9 @@ theorem wireExpr_eval_polyTime {γ : Type} {encIn : γ ↪ List Bool} {f : γ �
 theorem wireEval_size_le (f : WireExpr) (j : ℕ) :
     (f.eval j).size ≤ j.size + 3 * (eWireExpr f).length * ((eWireExpr f).length + 4) := by
   rw [← wEvalRun_eq (wireToFlat f) 0 f (fun k _ => by simp) j]
-  have h := StackBounds.headD_size_le wEvalCmdOk (wEvalStep (wireToFlat f)) 2 _ _
-    (show wEvalCmdOk 0 j.size (.eval 0 j) from ⟨le_rfl, le_rfl⟩)
-    (wEvalStep_ok (wireToFlat f)) (3 * (wireToFlat f).length)
+  have h := StackBounds.val_headD_iterate wEvalCmdOk (fun B v => v.size ≤ B)
+    (wEvalStep (wireToFlat f)) 2 _ _ (show wEvalCmdOk 0 j.size (.eval 0 j) from ⟨le_rfl, le_rfl⟩)
+    (wEvalStep_ok (wireToFlat f)) (3 * (wireToFlat f).length) 0 fun _ => Nat.zero_le _
   have hlen := length_le_length_encList eWireTok (wireToFlat f)
   dsimp only [eWireExpr, Function.Embedding.coeFn_mk]
   exact h.trans (by gcongr)
