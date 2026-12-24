@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Monoid.Defs
 public import Mathlib.Data.Fintype.Card
-import Mathlib.Data.List.Nodup
-import Mathlib.Data.List.Perm.Subperm
 
 /-!
 # Arc Graphs, Feasible Potentials, and Certifying Bellman–Ford
@@ -349,7 +347,7 @@ private theorem extractSimpleCycleTo_some {G : ArcGraph V E W} {p : E → Prop} 
 omit [DecidableEq V] in
 /-- Without closed walks of negative weight, some of the arcs of a walk form a walk that is no
 heavier and has fewer arcs than there are vertices. -/
-theorem IsWalk.exists_sublist_length_lt_card [Fintype V] [AddCommMonoid W] [LinearOrder W]
+theorem IsWalk.exists_sublist_length_lt_card [Fintype V] [AddCommMonoid W] [PartialOrder W]
     [IsOrderedAddMonoid W] {G : ArcGraph V E W} {p : E → Prop} {u v : V} {arcs : List E}
     (hw : G.IsWalk p u v arcs) (h0 : ∀ x l, G.IsWalk p x x l → 0 ≤ G.walkWeight l) :
     ∃ l, l.Sublist arcs ∧ G.IsWalk p u v l ∧ G.walkWeight l ≤ G.walkWeight arcs ∧

@@ -23,7 +23,7 @@ register_result "weighted-transitive-reduction" where
   ]
   corollaries := [
     Cslib.Algorithms.ShortestPaths.isShortestDistanceMatrix_iff_of_forall_eq,
-    Cslib.Algorithms.TemporalNetworks.isFeasiblePotential_iff_iff_isShortestDistanceMatrix,
+    Cslib.Algorithms.ShortestPaths.isFeasiblePotential_iff_iff_isShortestDistanceMatrix,
     Cslib.Algorithms.TemporalNetworks.isGreatest_linkMatrix_of_isFeasiblePotential_iff,
     Cslib.Algorithms.TemporalNetworks.isLeast_ncard_of_isFeasiblePotential_iff
   ]
@@ -47,5 +47,5 @@ register_result "weighted-transitive-reduction" where
     where each point reaches itself. Paths in that source have at least one arc, so it \
     also keeps the loops of an acyclic graph, and in general each loop at a point that \
     is alone in its class; its numbers are larger by the number of these loops. The \
-    corollaries on temporal networks are about the same schedules, for a network that \
-    has one and a nontrivial ordered group G. Running times are not covered."
+    corollaries on feasible potentials are about the schedules of temporal networks, for \
+    a graph that has one and a nontrivial ordered group G. Running times are not covered."

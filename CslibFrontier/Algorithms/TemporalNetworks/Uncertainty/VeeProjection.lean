@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Dispatchability
 public import CslibFrontier.Algorithms.TemporalNetworks.VeeWalk
+public import Mathlib.Algebra.Order.Group.Abs
 
 /-!
 # Vee-paths in projections

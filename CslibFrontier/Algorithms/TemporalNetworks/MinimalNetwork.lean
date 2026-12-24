@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
-import Mathlib.Algebra.Order.Group.Int
+import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
+import Mathlib.Algebra.Order.Group.Int -- shake: keep (`IsOrderedAddMonoid ℤ`, by instance search)
 import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.Set.Finite.Lemmas
 
 /-!
 # The minimal network of a simple temporal network
@@ -30,10 +30,8 @@ those schedules directly, when the pivots include every time-point:
   (`le_of_forall_isFeasiblePotential_of_close_eq_inr`).
 
 These are Theorem 3.3 and Corollaries 3.4 and 3.5 of [DechterMeiriPearl1991]. The extension
-step is the source's: the values allowed for a new time-point lie between a largest lower bound
-and a smallest upper bound, and the triangle inequality puts the first below the second. That
-closing keeps every schedule needs no walks, because one round already does: `s j ≤ s k + D k j`
-and `s k ≤ s i + D i k` give `s j ≤ s i + (D i k + D k j)`.
+step is the source's. The proofs are about shortest distances and feasible potentials in any
+weighted graph, in `CslibFrontier.Algorithms.ShortestPaths.DistancePotential`.
 
 ## Differences from the source
 
@@ -44,7 +42,8 @@ and `s k ≤ s i + D i k` give `s j ≤ s i + (D i k + D k j)`.
 * The source starts from a consistent network and its shortest path lengths `d i j`. Here the
   hypothesis is that path consistency through every time-point returns `D'`, which holds for some
   `D'` exactly when the network is consistent (`exists_isFeasiblePotential_iff_close_eq_inr`).
-  That the entries of `D'` are shortest path lengths is not stated.
+  Off the diagonal the entries of `D'` are then shortest path lengths
+  (`isShortestDistanceMatrix_zeroDiag_of_close_eq_inr`).
 * Entries may be `⊤`, where there is no path and so no constraint.
 * `close` does not reset the diagonal to `0`, so a diagonal entry of `D'` can be positive or `⊤`.
   With every time-point a pivot it is never negative, so it constrains nothing. Decomposability and
@@ -87,72 +86,21 @@ variable {V G : Type*}
 
 /-! ### Closing keeps the schedules -/
 
-section Equivalence
-
-variable [AddCommMonoid G] [LinearOrder G] [IsOrderedAddMonoid G]
-
-/-- A round keeps every schedule. -/
-private theorem le_add_relax {D : V → V → WithTop G} {s : V → G}
-    (hs : ∀ i j, (s j : WithTop G) ≤ s i + D i j) (k i j : V) :
-    (s j : WithTop G) ≤ s i + relax D k i j := by
-  rcases min_choice (D i j) (D i k + D k j) with e | e <;> rw [relax, e]
-  · exact hs i j
-  · rw [← add_assoc]
-    exact (hs k j).trans (add_le_add_left (hs i k) _)
-
-private theorem le_add_of_close {D' : V → V → WithTop G} {s : V → G} :
-    ∀ {ks : List V} {D : V → V → WithTop G}, close D ks = .inr D' →
-      (∀ i j, (s j : WithTop G) ≤ s i + D i j) → ∀ i j, (s j : WithTop G) ≤ s i + D' i j
-  | [], D, h, hs => by
-    obtain rfl : D = D' := by simpa [close, closeWith] using h
-    exact hs
-  | k :: ks, D, h, hs => by
-    rw [close, closeWith] at h
-    split_ifs at h
-    exact le_add_of_close h (le_add_relax hs k)
-
 /-- **Closing keeps the schedules**: a closed matrix and the original have the same ones. The
 pivots need not include every time-point. [DechterMeiriPearl1991] notes this for shortest path
 lengths (pp. 69, 71). -/
-theorem isFeasiblePotential_iff_of_close_eq_inr {D D' : V → V → WithTop G} {ks : List V}
+theorem isFeasiblePotential_iff_of_close_eq_inr [AddCommMonoid G] [LinearOrder G]
+    [IsOrderedAddMonoid G] {D D' : V → V → WithTop G} {ks : List V}
     (h : close D ks = .inr D') {s : V → G} :
     (distanceGraph D').IsFeasiblePotential (fun _ => True) s ↔
-      (distanceGraph D).IsFeasiblePotential (fun _ => True) s := by
-  simp only [isFeasiblePotential_distanceGraph_iff]
-  exact ⟨fun hs i j => (hs i j).trans (add_le_add_right (le_of_close_eq_inr h i j) _),
-    le_add_of_close h⟩
-
-end Equivalence
+      (distanceGraph D).IsFeasiblePotential (fun _ => True) s :=
+  (IsRealizedByWalks.isFeasiblePotential_iff
+    (fun _ _ _ hw => exists_isWalk_walkWeight_eq_of_close_eq_inr h hw)
+    (le_of_close_eq_inr h)).symm
 
 /-! ### Extending partial schedules -/
 
 variable [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G]
-
-/-- One more time-point: a value for `k` that meets every entry between `k` and `A`. -/
-private theorem exists_value {D : V → V → WithTop G} (hD : ∀ i j k, D i j ≤ D i k + D k j)
-    {A : Set V} (hA : A.Finite) {s : V → G}
-    (hs : ∀ i ∈ A, ∀ j ∈ A, (s j : WithTop G) ≤ s i + D i j) (k : V) :
-    ∃ v : G, (∀ i ∈ A, (v : WithTop G) ≤ s i + D i k) ∧
-      ∀ j ∈ A, (s j : WithTop G) ≤ v + D k j := by
-  rcases A.eq_empty_or_nonempty with rfl | hne
-  · exact ⟨0, by simp, by simp⟩
-  obtain ⟨i₀, hi₀, hmin⟩ := Set.exists_min_image A (fun i => (s i : WithTop G) + D i k) hA hne
-  cases hv : (s i₀ : WithTop G) + D i₀ k with
-  | coe v =>
-    refine ⟨v, fun i hi => hv ▸ hmin i hi, fun j hj => ?_⟩
-    rw [← hv, add_assoc]
-    exact (hs i₀ hi₀ j hj).trans (add_le_add_right (hD i₀ j k) _)
-  | top =>
-    obtain ⟨j₀, -, hmax⟩ := Set.exists_max_image A (fun j => s j - (D k j).untopD 0) hA hne
-    refine ⟨s j₀ - (D k j₀).untopD 0, fun i hi => ?_, fun j hj => ?_⟩
-    · have : (s i : WithTop G) + D i k = ⊤ := top_le_iff.mp (hv ▸ hmin i hi)
-      exact this ▸ le_top
-    · have := hmax j hj
-      cases hw : D k j with
-      | top => simp
-      | coe w =>
-        rw [hw, WithTop.untopD_coe] at this
-        exact_mod_cast sub_le_iff_le_add.mp this
 
 /-- **Decomposability** ([DechterMeiriPearl1991], Theorem 3.3, pp. 69-70): times `t` for a set `S`
 of time-points that meet the closed entries within `S` extend to a schedule of the original
@@ -169,34 +117,12 @@ theorem exists_isFeasiblePotential_eqOn_of_close_eq_inr {D D' : V → V → With
     ∃ s, (distanceGraph D).IsFeasiblePotential (fun _ => True) s ∧ Set.EqOn s t S := by
   classical
   have := Fintype.ofList ks hks
-  have hD : ∀ i j k, D' i j ≤ D' i k + D' k j := fun i j k => le_add_of_close_eq_inr h (hks k) i j
-  suffices ∀ U : Finset V, ∃ s : V → G, Set.EqOn s t S ∧
-      ∀ i ∈ S ∪ U, ∀ j ∈ S ∪ U, (s j : WithTop G) ≤ s i + D' i j by
-    obtain ⟨s, hst, hs⟩ := this Finset.univ
-    refine ⟨s, (isFeasiblePotential_iff_of_close_eq_inr h).mp ?_, hst⟩
-    exact isFeasiblePotential_distanceGraph_iff.mpr fun i j => hs i (by simp) j (by simp)
-  intro U
-  induction U using Finset.induction_on with
-  | empty =>
-    refine ⟨t, fun _ _ => rfl, fun i hi j hj => ?_⟩
-    rw [Finset.coe_empty, Set.union_empty] at hi hj
+  have hd := isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks h
+  obtain ⟨s, hs, hst⟩ := hd.exists_isFeasiblePotential_eqOn (S := S) (t := t) fun i hi j hj => by
     rcases eq_or_ne i j with rfl | hij
-    · exact le_add_of_nonneg_right (zero_le_diag hD i)
-    · exact ht i hi j hj hij
-  | insert k U _ ih =>
-    obtain ⟨s, hst, hs⟩ := ih
-    rw [Finset.coe_insert, Set.union_insert]
-    by_cases hk : k ∈ S ∪ U
-    · exact ⟨s, hst, by rwa [Set.insert_eq_of_mem hk]⟩
-    obtain ⟨v, hin, hout⟩ := exists_value hD (Set.toFinite _) hs k
-    have hne : ∀ i ∈ S ∪ (U : Set V), i ≠ k := fun i hi e => hk (e ▸ hi)
-    refine ⟨Function.update s k v, fun i hi => ?_, ?_⟩
-    · rw [Function.update_of_ne (hne i (.inl hi)), hst hi]
-    · rintro i (rfl | hi) j (rfl | hj)
-      · exact le_add_of_nonneg_right (zero_le_diag hD _)
-      · simpa [hne j hj] using hout j hj
-      · simpa [hne i hi] using hin i hi
-      · simpa [hne i hi, hne j hj] using hs i hi j hj
+    · simp [zeroDiag]
+    · exact zeroDiag_of_ne D' hij ▸ ht i hi j hj hij
+  exact ⟨s, hd.isFeasiblePotential_iff.mpr hs, hst⟩
 
 /-! ### The entries are tight -/
 
@@ -215,29 +141,11 @@ theorem exists_isFeasiblePotential_apply_eq_iff_of_close_eq_inr {D D' : V → V 
     (a d : G) :
     (∃ s, (distanceGraph D).IsFeasiblePotential (fun _ => True) s ∧ s i = a ∧ s j = a + d) ↔
       (d : WithTop G) ≤ D' i j ∧ ((-d : G) : WithTop G) ≤ D' j i := by
-  constructor
-  · rintro ⟨s, hs, hi, hj⟩
-    rw [← isFeasiblePotential_iff_of_close_eq_inr h, isFeasiblePotential_distanceGraph_iff] at hs
-    have h₁ := hs i j
-    have h₂ := hs j i
-    rw [hi, hj] at h₁ h₂
-    refine ⟨WithTop.le_of_add_le_add_left (WithTop.coe_ne_top (a := a)) (by exact_mod_cast h₁),
-      WithTop.le_of_add_le_add_left (WithTop.coe_ne_top (a := a + d)) ?_⟩
-    rwa [← WithTop.coe_add, add_neg_cancel_right]
-  · rintro ⟨h₁, h₂⟩
-    classical
-    obtain ⟨s, hs, hst⟩ := exists_isFeasiblePotential_eqOn_of_close_eq_inr hks h (S := {i, j})
-      (t := fun v => if v = i then a else a + d) (by
-        rintro x (rfl | rfl) y (rfl | rfl) hxy
-        · exact absurd rfl hxy
-        · simpa [hij.symm] using add_le_add_right h₁ (a : WithTop G)
-        · have := add_le_add_right h₂ ((a + d : G) : WithTop G)
-          rw [← WithTop.coe_add, add_neg_cancel_right] at this
-          simpa [hij.symm] using this
-        · exact absurd rfl hxy)
-    refine ⟨s, hs, ?_, ?_⟩
-    · simpa using hst (Set.mem_insert i {j})
-    · simpa [hij.symm] using hst (Set.mem_insert_of_mem i rfl)
+  classical
+  have := Fintype.ofList ks hks
+  have hd := isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks h
+  simp only [hd.isFeasiblePotential_iff, hd.exists_isFeasiblePotential_apply_eq_iff,
+    zeroDiag_of_ne D' hij, zeroDiag_of_ne D' hij.symm]
 
 /-- Any `b` within an off-diagonal closed entry is reached: some schedule puts `j` at least `b`
 after `i`. For an entry `⊤` that is every `b`, so the difference has no upper bound. -/
@@ -245,22 +153,11 @@ theorem exists_isFeasiblePotential_add_le_of_close_eq_inr {D D' : V → V → Wi
     {ks : List V} (hks : ∀ v, v ∈ ks) (h : close D ks = .inr D') {i j : V} (hij : i ≠ j)
     {b : G} (hb : (b : WithTop G) ≤ D' i j) :
     ∃ s, (distanceGraph D).IsFeasiblePotential (fun _ => True) s ∧ s i + b ≤ s j := by
-  have key : ∃ d, b ≤ d ∧ (d : WithTop G) ≤ D' i j ∧ ((-d : G) : WithTop G) ≤ D' j i := by
-    cases hw : D' j i with
-    | top => exact ⟨b, le_rfl, hb, le_top⟩
-    | coe w =>
-      refine ⟨max b (-w), le_max_left _ _, ?_, by exact_mod_cast neg_le.mp (le_max_right b (-w))⟩
-      rw [WithTop.coe_max]
-      refine max_le hb ?_
-      have hD : ∀ i j k, D' i j ≤ D' i k + D' k j :=
-        fun i j k => le_add_of_close_eq_inr h (hks k) i j
-      have := (zero_le_diag hD i).trans (hD i i j)
-      refine WithTop.le_of_add_le_add_right (WithTop.coe_ne_top (a := w)) ?_
-      rwa [← WithTop.coe_add, neg_add_cancel, WithTop.coe_zero, ← hw]
-  obtain ⟨d, hbd, hd⟩ := key
-  obtain ⟨s, hs, hi, hj⟩ :=
-    (exists_isFeasiblePotential_apply_eq_iff_of_close_eq_inr hks h hij 0 d).mpr hd
-  exact ⟨s, hs, by simpa [hi, hj] using hbd⟩
+  classical
+  have := Fintype.ofList ks hks
+  have hd := isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks h
+  simp only [hd.isFeasiblePotential_iff]
+  exact hd.exists_isFeasiblePotential_add_le (by rwa [zeroDiag_of_ne D' hij])
 
 /-- **Closed entries are tight**: a finite off-diagonal entry is attained with equality by some
 schedule. This is the upper endpoint of the interval in [DechterMeiriPearl1991], Corollary 3.5
@@ -269,12 +166,11 @@ theorem exists_isFeasiblePotential_eq_add_of_close_eq_inr {D D' : V → V → Wi
     {ks : List V} (hks : ∀ v, v ∈ ks) (h : close D ks = .inr D') {i j : V} (hij : i ≠ j)
     {w : G} (hw : D' i j = w) :
     ∃ s, (distanceGraph D).IsFeasiblePotential (fun _ => True) s ∧ s j = s i + w := by
-  obtain ⟨s, hs, hle⟩ := exists_isFeasiblePotential_add_le_of_close_eq_inr hks h hij hw.ge
-  refine ⟨s, hs, le_antisymm ?_ hle⟩
-  have := isFeasiblePotential_distanceGraph_iff.mp
-    ((isFeasiblePotential_iff_of_close_eq_inr h).mpr hs) i j
-  rw [hw] at this
-  exact_mod_cast this
+  classical
+  have := Fintype.ofList ks hks
+  have hd := isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks h
+  simp only [hd.isFeasiblePotential_iff]
+  exact hd.exists_isFeasiblePotential_eq_add (by rwa [zeroDiag_of_ne D' hij])
 
 /-- **The closed matrix is the minimal network** ([DechterMeiriPearl1991], Corollary 3.5, p. 71):
 off the diagonal, it lies below every matrix `M` that all schedules of the original network meet.
@@ -296,18 +192,11 @@ theorem le_of_forall_isFeasiblePotential_of_close_eq_inr [Nontrivial G]
     (hM : ∀ s, (distanceGraph D).IsFeasiblePotential (fun _ => True) s →
       (distanceGraph M).IsFeasiblePotential (fun _ => True) s)
     {i j : V} (hij : i ≠ j) : D' i j ≤ M i j := by
-  by_contra! hlt
-  obtain ⟨m, hm⟩ := WithTop.ne_top_iff_exists.mp (hlt.trans_le le_top).ne
-  rw [← hm] at hlt
-  obtain ⟨b, hmb, hb⟩ : ∃ b : G, m < b ∧ (b : WithTop G) ≤ D' i j := by
-    cases hw : D' i j with
-    | top => exact (exists_gt m).imp fun b hb => ⟨hb, le_top⟩
-    | coe w => exact ⟨w, by rw [hw] at hlt; exact_mod_cast hlt, le_rfl⟩
-  obtain ⟨s, hs, hle⟩ := exists_isFeasiblePotential_add_le_of_close_eq_inr hks h hij hb
-  have := isFeasiblePotential_distanceGraph_iff.mp (hM s hs) i j
-  rw [← hm] at this
-  norm_cast at this
-  exact absurd (le_of_add_le_add_left (hle.trans this)) (not_le.mpr hmb)
+  classical
+  have := Fintype.ofList ks hks
+  have hd := isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks h
+  rw [← zeroDiag_of_ne D' hij]
+  exact hd.le_of_forall (fun s hs => hM s (hd.isFeasiblePotential_iff.mpr hs)) i j
 
 /-! ### Boundary cases
 

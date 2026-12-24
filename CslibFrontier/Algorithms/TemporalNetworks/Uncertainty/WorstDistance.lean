@@ -7,7 +7,10 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.ShortestPaths.Closure
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.VeeProjection
+import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
+import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
 import Mathlib.Data.Fintype.Order
 import Mathlib.Data.Set.Card
 
@@ -468,8 +471,9 @@ private theorem exists_worst [Finite V] (D : N.Dists dd) (hN : N.WellFormed) (y 
   have up : ∀ t : Set.range τ, ∃ ω' : Ω, ∀ ω, τ ω = t → r ω ω' := by
     rintro ⟨_, ω₀, rfl⟩
     obtain ⟨s, hs⟩ := hs _ ω₀.property
-    obtain ⟨e, he⟩ := exists_isShortestDistanceMatrix (D := N.common (τ ω₀)) (s := s) fun i j =>
-      (hs i j).trans (add_le_add_right (low ω₀ i j) _)
+    obtain ⟨e, he⟩ := exists_isShortestDistanceMatrix_iff.mpr
+      ⟨s, (isFeasiblePotential_distanceGraph_iff (D := N.common (τ ω₀))).mpr fun i j =>
+        (hs i j).trans (add_le_add_right (low ω₀ i j) _)⟩
     have hle : ∀ {x z} {b : WithTop G}, N.common (τ ω₀) x z ≤ b → e x y ≤ b + e z y :=
       fun h => (he.tri _ y _).trans (add_le_add_left ((he.le _ _).trans h) _)
     have hin := fun x z => le_common_iff.mp (le_refl (N.common (τ ω₀) x z))

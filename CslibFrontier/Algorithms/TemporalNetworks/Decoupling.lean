@@ -7,6 +7,7 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.ShortestPaths.TightenArc
 public import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
 public import CslibFrontier.Algorithms.TemporalNetworks.Store
 public import Mathlib.Data.List.FinRange

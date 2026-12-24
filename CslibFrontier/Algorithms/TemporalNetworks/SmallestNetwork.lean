@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.ShortestPaths.TransitiveReduction
-import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
-import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
+import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 
 /-!
 # The fewest constraints with the same schedules
@@ -48,57 +47,7 @@ open Cslib.Algorithms.ShortestPaths
 variable {V G : Type*} [Finite V] [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G]
   {B D d : V → V → WithTop G}
 
-omit [Finite V] in
-/-- A schedule meets the shortest distances. -/
-private theorem isFeasiblePotential_iff_of_isShortestDistanceMatrix
-    (hd : IsShortestDistanceMatrix B d) {s : V → G} :
-    (distanceGraph B).IsFeasiblePotential (fun _ => True) s ↔
-      (distanceGraph d).IsFeasiblePotential (fun _ => True) s := by
-  refine ⟨fun hs => isFeasiblePotential_distanceGraph_iff.mpr fun i j => ?_, fun hs =>
-    isFeasiblePotential_distanceGraph_iff.mpr fun i j =>
-      (isFeasiblePotential_distanceGraph_iff.mp hs i j).trans (add_le_add_right (hd.le i j) _)⟩
-  cases h : d i j with
-  | top => simp
-  | coe w =>
-    obtain ⟨p, hp, rfl⟩ := hd.walk i j w h
-    exact_mod_cast hs.le_add_walkWeight hp
-
 variable [Nontrivial G]
-
-/-- Distances with the same schedules are the same. -/
-private theorem le_of_forall_isFeasiblePotential {e : V → V → WithTop G} (hd : IsDistanceMatrix d)
-    (he : IsDistanceMatrix e) (h : ∀ s, (distanceGraph d).IsFeasiblePotential (fun _ => True) s →
-      (distanceGraph e).IsFeasiblePotential (fun _ => True) s) (i j : V) : d i j ≤ e i j := by
-  classical
-  have := Fintype.ofFinite V
-  by_cases hij : i = j
-  · rw [hij, hd.self, he.self]
-  · exact le_of_forall_isFeasiblePotential_of_close_eq_inr (ks := Finset.univ.toList) (by simp)
-      (close_eq_inr_self hd.tri _) h hij
-
-/-- **Networks have the same schedules if and only if they have the same shortest distances.** This
-is for networks with a schedule: `D` has one, because it has shortest distances. -/
-theorem isFeasiblePotential_iff_iff_isShortestDistanceMatrix (hd : IsShortestDistanceMatrix D d) :
-    (∀ s, (distanceGraph B).IsFeasiblePotential (fun _ => True) s ↔
-      (distanceGraph D).IsFeasiblePotential (fun _ => True) s) ↔ IsShortestDistanceMatrix B d := by
-  refine ⟨fun h => ?_, fun h s => (isFeasiblePotential_iff_of_isShortestDistanceMatrix h).trans
-    (isFeasiblePotential_iff_of_isShortestDistanceMatrix hd).symm⟩
-  classical
-  have := Fintype.ofFinite V
-  obtain ⟨s, hs, -⟩ := exists_isFeasiblePotential_eqOn_of_close_eq_inr
-    (ks := Finset.univ.toList) (by simp) (close_eq_inr_self hd.tri _) (S := ∅) (t := 0) (by simp)
-  obtain ⟨e, he⟩ := exists_isShortestDistanceMatrix (isFeasiblePotential_distanceGraph_iff.mp
-    ((h s).mpr ((isFeasiblePotential_iff_of_isShortestDistanceMatrix hd).mpr hs)))
-  have h' : ∀ s, (distanceGraph e).IsFeasiblePotential (fun _ => True) s ↔
-      (distanceGraph d).IsFeasiblePotential (fun _ => True) s := fun s =>
-    (isFeasiblePotential_iff_of_isShortestDistanceMatrix he).symm.trans
-      ((h s).trans (isFeasiblePotential_iff_of_isShortestDistanceMatrix hd))
-  obtain rfl : e = d := funext₂ fun i j => le_antisymm
-    (le_of_forall_isFeasiblePotential he.toIsDistanceMatrix hd.toIsDistanceMatrix
-      (fun s => (h' s).mp) i j)
-    (le_of_forall_isFeasiblePotential hd.toIsDistanceMatrix he.toIsDistanceMatrix
-      (fun s => (h' s).mpr) i j)
-  exact he
 
 /-- **The smallest network is unique if no two time-points are at a fixed distance.** It consists of
 the links between the shortest distances `d` of `D`. Its entries are the greatest: every network

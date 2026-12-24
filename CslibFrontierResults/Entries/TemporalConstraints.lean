@@ -86,14 +86,15 @@ register_result "smallest-part-of-temporal-network-np-hard" where
     network is dispatchable, and either at most k entries form a dispatchable network \
     with the same schedules, or every part with the same schedules has more than k. \
     Hardness is by a native polynomial-time reduction from the minimum equivalent \
-    digraph problem, with all bounds zero, as in the source. Membership in NP is a separate \
-    entry. The number k counts the entries of the matrix of the network, not the listed \
-    constraints: several constraints from one time-point to another count as one, with the \
-    least bound, and constraints on time-points that are not listed are ignored."
+    digraph problem, with all bounds zero, as in the source. Membership in NP for the \
+    first two problems is a separate entry. The number k counts the entries of the matrix \
+    of the network, not the listed constraints: several constraints from one time-point to \
+    another count as one, with the least bound, and constraints on time-points that are not \
+    listed are ignored."
 
 register_result "smallest-part-of-temporal-network-np-complete" where
-  title := "It is NP-complete to decide whether k constraints of a simple temporal network have \
-    the same schedules (hardness after Sou 2017), also for dispatchable parts"
+  title := "It is NP-complete to decide whether at most k constraints of a simple temporal network \
+    have the same schedules (hardness after Sou 2017), also for dispatchable parts"
   topic := "NP-completeness"
   sources := [
     { paper := Sou2017,

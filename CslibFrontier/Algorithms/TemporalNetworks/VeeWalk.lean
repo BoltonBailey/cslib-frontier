@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
-import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
+import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
+import Mathlib.Algebra.Order.Ring.Defs -- shake: keep (instances for `grind`)
+import Mathlib.Data.Set.Finite.Lemmas
 
 /-!
 # Vee-paths with weights
@@ -414,30 +416,17 @@ theorem exists_isDistanceMatrix [Nontrivial G] (h : IsDispatchable D) : ∃ d, I
   classical
   have := finite_of_isDispatchable h
   obtain ⟨s, hs⟩ := h.exists_schedule
-  obtain ⟨d, hd⟩ := exists_isShortestDistanceMatrix hs
+  obtain ⟨d, hd⟩ := exists_isShortestDistanceMatrix_iff.mpr
+    ⟨s, isFeasiblePotential_distanceGraph_iff.mpr hs⟩
   refine ⟨d, hd.toIsDistanceMatrix, hd.le, fun x y w hw => ?_, fun E hE i j => ?_⟩
   · obtain ⟨r, hr, rfl⟩ := hd.walk x y w hw
     obtain ⟨p, q, hpq, hp, hq, hmin⟩ := isDispatchable_iff_hasVeePaths.mp h x y ⟨r, hr⟩
     obtain ⟨z, h₁, h₂⟩ := ArcGraph.isWalk_append.mp hpq
     exact ⟨z, _, _, (walk_of_arcs (R := (· < 0)) h₁ hp).1, (walk_of_arcs (R := (0 ≤ ·)) h₂ hq).2,
       by rw [← ArcGraph.walkWeight_append]; exact hmin r hr⟩
-  · by_cases hij : i = j
-    · subst hij
-      rw [hd.self]
-      exact WithTop.le_of_add_le_add_left (WithTop.coe_ne_top (a := s i))
-        (by simpa using hE s hs i i)
-    have := Fintype.ofFinite V
-    have hks : ∀ v, v ∈ (Finset.univ : Finset V).toList := by simp
-    obtain ⟨D', hD'⟩ := (exists_isFeasiblePotential_iff_close_eq_inr hks).mp
-      ⟨s, isFeasiblePotential_distanceGraph_iff.mpr hs⟩
-    refine le_trans ?_ (le_of_forall_isFeasiblePotential_of_close_eq_inr hks hD' (fun s hs =>
-      isFeasiblePotential_distanceGraph_iff.mpr
-        (hE s (isFeasiblePotential_distanceGraph_iff.mp hs))) hij)
-    cases hw : D' i j with
-    | top => exact le_top
-    | coe w =>
-      obtain ⟨p, hp, rfl⟩ := exists_isWalk_walkWeight_eq_of_close_eq_inr hD' hw
-      exact hd.le_walkWeight hp
+  · exact hd.toIsDistanceMatrix.le_of_forall (fun s hs =>
+      isFeasiblePotential_distanceGraph_iff.mpr (hE s (isFeasiblePotential_distanceGraph_iff.mp
+        (hd.isFeasiblePotential_iff.mpr hs)))) i j
 
 end Dispatchable
 

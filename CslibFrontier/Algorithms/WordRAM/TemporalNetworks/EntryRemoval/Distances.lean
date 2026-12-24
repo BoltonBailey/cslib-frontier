@@ -21,7 +21,7 @@ round, since the diagonal is zero and no entry is negative.
 public section
 namespace Cslib.Algorithms.WordRAM.EntryRemoval
 open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization Cslib.Algorithms.TemporalNetworks
-open Cslib.Algorithms.ShortestPaths (zeroDiag)
+open Cslib.Algorithms.ShortestPaths (relax zeroDiag)
 open Cslib.Algorithms.WordRAM.BellmanFord (encodeDist encodeDist_top encodeDist_coe)
 variable {n m w ws M b : ℕ} {σ : St n m} {s : Memory.State}
 

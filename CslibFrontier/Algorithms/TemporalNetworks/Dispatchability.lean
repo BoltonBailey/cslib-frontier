@@ -7,7 +7,9 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
+public import CslibFrontier.Algorithms.ShortestPaths.DistanceMatrix
+import CslibFrontier.Algorithms.ShortestPaths.Closure
+import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 import CslibFrontier.Foundations.Algebra.Order.WithTop
 import CslibFrontier.Foundations.Data.List.Finset
 import Mathlib.Algebra.Order.Group.Int -- shake: keep (`IsOrderedAddMonoid ℤ`, by instance search)
@@ -328,27 +330,6 @@ theorem HasVeePath.concat {D d : V → V → WithTop G} {x z y : V} (htop : D z 
 end VeePaths
 
 variable [AddCommGroup G] [LinearOrder G]
-
-/-! ### Shortest distances -/
-
-/-- A network with a schedule has shortest distances. -/
-theorem exists_isShortestDistanceMatrix [IsOrderedAddMonoid G] [Finite V] {D : V → V → WithTop G}
-    {s : V → G}
-    (hs : ∀ i j, (s j : WithTop G) ≤ s i + D i j) : ∃ d, IsShortestDistanceMatrix D d := by
-  classical
-  have := Fintype.ofFinite V
-  have hks : ∀ v : V, v ∈ Finset.univ.toList := by simp
-  obtain ⟨D', h⟩ := (exists_isFeasiblePotential_iff_close_eq_inr hks).mp
-    ⟨s, isFeasiblePotential_distanceGraph_iff.mpr hs⟩
-  have tri : ∀ i j k, D' i j ≤ D' i k + D' k j :=
-    fun i j k => le_add_of_close_eq_inr h (hks k) i j
-  refine ⟨zeroDiag D', isDistanceMatrix_zeroDiag tri,
-    fun i j => (zeroDiag_le tri i j).trans (le_of_close_eq_inr h i j), fun i j w hw => ?_⟩
-  · unfold zeroDiag at hw
-    split_ifs at hw with e
-    · refine ⟨[], e, ?_⟩
-      simpa using WithTop.coe_injective hw
-    · exact exists_isWalk_walkWeight_eq_of_close_eq_inr h hw
 
 /-! ### Vee-paths are enough -/
 
@@ -815,14 +796,6 @@ private theorem exists_isDispatch [Finite V] {s : V → G} {H : Set V} {x y : V}
       · exact max_le (hH v hvH).1 (hH v hvH).2
       · exact le_of_not_ge fun h => hvl ((hl v).mpr ⟨hvH, h⟩)
 
-private theorem le_add_dist (hd : IsShortestDistanceMatrix D d) {s : V → G}
-    (hs : ∀ i j, (s j : WithTop G) ≤ s i + D i j) (i j : V) : (s j : WithTop G) ≤ s i + d i j := by
-  cases hw : d i j with
-  | top => simp
-  | coe w =>
-    obtain ⟨p, hp, rfl⟩ := hd.walk i j w hw
-    exact_mod_cast (isFeasiblePotential_distanceGraph_iff.mpr hs).le_add_walkWeight hp
-
 private theorem IsDispatchable.vee [Finite V] (h : IsDispatchable D)
     (hd : IsShortestDistanceMatrix D d) {π : V → G}
     (hπ : ∀ i j, (π j : WithTop G) ≤ π i + D i j) {x y : V} (htop : d x y ≠ ⊤) :
@@ -832,7 +805,8 @@ private theorem IsDispatchable.vee [Finite V] (h : IsDispatchable D)
   obtain ⟨s, hs, hH, hlt⟩ := hb.exists_times hd hπ
   obtain ⟨l, hl, hx, hy⟩ := exists_isDispatch hb.notMem (fun hy => (hb.lt y hy).false) hs hH
   obtain ⟨s', r, hs', hr, hall⟩ := h s l hl
-  have := le_add_dist hd (fun i j => hr.le_add i (hall i) j (hall j)) x y
+  have := isFeasiblePotential_distanceGraph_iff.mp (hd.isFeasiblePotential_iff.mp
+    (isFeasiblePotential_distanceGraph_iff.mpr fun i j => hr.le_add i (hall i) j (hall j))) x y
   rw [hs' x hx, hs' y hy] at this
   exact absurd hlt (not_lt.mpr this)
 
@@ -850,25 +824,21 @@ theorem isDispatchable_iff_hasVeePaths [IsOrderedAddMonoid G] [Finite V]
   constructor
   · intro h
     obtain ⟨π, hπ⟩ := h.exists_schedule
-    obtain ⟨d, hd⟩ := exists_isShortestDistanceMatrix hπ
+    obtain ⟨d, hd⟩ := exists_isShortestDistanceMatrix_iff.mpr
+      ⟨π, isFeasiblePotential_distanceGraph_iff.mpr hπ⟩
     rintro i j ⟨p, hp⟩
     obtain ⟨p, q, hw, hp, hq, hpq⟩ := h.vee hd hπ
       (ne_top_of_le_ne_top WithTop.coe_ne_top (hd.le_walkWeight hp))
     refine ⟨p, q, hw, hp, hq, fun r hr => ?_⟩
     exact_mod_cast hpq.trans_le (hd.le_walkWeight hr)
   · intro h
-    have hks : ∀ v : V, v ∈ Finset.univ.toList := by simp
-    obtain ⟨π, hπ⟩ : ∃ π : V → G, ∀ i j, (π j : WithTop G) ≤ π i + D i j := by
-      cases hc : close D Finset.univ.toList with
-      | inl k =>
-        obtain ⟨c, hcw, hneg⟩ := exists_isWalk_walkWeight_neg_of_close_eq_inl hc
-        obtain ⟨p, q, hw, -, -, hmin⟩ := h k k ⟨c, hcw⟩
-        have := hmin _ (hcw.append hw)
-        rw [ArcGraph.walkWeight_append _ c] at this
-        exact absurd ((le_add_iff_nonneg_left _).mp this) (not_le.mpr hneg)
-      | inr D' =>
-        exact ⟨_, isFeasiblePotential_distanceGraph_iff.mp (isFeasiblePotential_schedule hks hc)⟩
-    obtain ⟨d, hd⟩ := exists_isShortestDistanceMatrix hπ
+    obtain ⟨d, hd⟩ := exists_isShortestDistanceMatrix_iff_walkWeight_nonneg.mpr fun k c hcw => by
+      obtain ⟨p, q, hw, -, -, hmin⟩ := h k k ⟨c, hcw⟩
+      have := hmin _ (hcw.append hw)
+      rw [ArcGraph.walkWeight_append _ c] at this
+      exact (le_add_iff_nonneg_left _).mp this
+    obtain ⟨π, hπ⟩ := exists_isShortestDistanceMatrix_iff.mp ⟨d, hd⟩
+    rw [isFeasiblePotential_distanceGraph_iff] at hπ
     have hv : ∀ i j, d i j ≠ ⊤ → HasVeePath D d i j := fun i j hij => by
       obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp hij
       obtain ⟨r, hr, hrw⟩ := hd.walk i j w hw.symm
@@ -1010,15 +980,8 @@ theorem hasVeePaths_of_merge [Finite V] {rank : V → ℕ} (hr : ∀ u v, D u v 
       refine ⟨[⟨(u, x), hne⟩], ⟨rfl, trivial, rfl⟩, by simp, ?_⟩
       simpa [distanceGraph, ArcGraph.walkWeight] using (WithTop.untop_le_iff hne).mpr h
     · exact ⟨[], rfl, by simp, h⟩
-  obtain ⟨π, hπ⟩ : ∃ π : V → G, ∀ i j, (π j : WithTop G) ≤ π i + D i j := by
-    cases hc : close D Finset.univ.toList with
-    | inl k =>
-      obtain ⟨c, hcw, hneg⟩ := exists_isWalk_walkWeight_neg_of_close_eq_inl hc
-      exact absurd (hM.walkWeight_nonneg hr _ le_rfl hcw) (not_le.mpr hneg)
-    | inr D' =>
-      exact ⟨_, isFeasiblePotential_distanceGraph_iff.mp
-        (isFeasiblePotential_schedule (by simp) hc)⟩
-  obtain ⟨d, hd⟩ := exists_isShortestDistanceMatrix hπ
+  obtain ⟨d, hd⟩ := exists_isShortestDistanceMatrix_iff_walkWeight_nonneg.mpr
+    fun _ c hcw => hM.walkWeight_nonneg hr _ le_rfl hcw
   rintro i j ⟨r, hr⟩
   obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp
     (ne_top_of_le_ne_top WithTop.coe_ne_top (hd.le_walkWeight hr))

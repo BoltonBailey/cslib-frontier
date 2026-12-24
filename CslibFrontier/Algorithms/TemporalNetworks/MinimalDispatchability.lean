@@ -7,8 +7,10 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.ShortestPaths.Closure
 public import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
 public import Mathlib.Data.Set.Card
+import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Set.Finite.Lemmas
@@ -212,7 +214,7 @@ private theorem le_walkWeight (tri : ∀ i j k, D i j ≤ D i k + D k j)
     (hp : (distanceGraph E).IsWalk (fun _ => True) i j p) (hij : i ≠ j) :
     D i j ≤ ((distanceGraph E).walkWeight p : G) := by
   classical
-  have := (isDistanceMatrix_zeroDiag tri).le_walkWeight (fun i j => ?_) hp
+  have := (isDistanceMatrix_zeroDiag (zero_le_diag tri) tri).le_walkWeight (fun i j => ?_) hp
   · simpa [zeroDiag, hij] using this
   · unfold zeroDiag
     split_ifs with h
@@ -486,16 +488,15 @@ private theorem eq_or_exists [Finite V] [Nontrivial G] (hks : ∀ v, v ∈ ks)
   cases nonempty_fintype V
   have tri : ∀ i j k, D' i j ≤ D' i k + D' k j := fun i j k => le_add_of_close_eq_inr h (hks k) i j
   have hπ := (hs _).mpr (isFeasiblePotential_schedule hks h)
-  obtain ⟨E', hE'⟩ := (exists_isFeasiblePotential_iff_close_eq_inr hks).mp ⟨_, hπ⟩
+  have hd := (isFeasiblePotential_iff_iff_isShortestDistanceMatrix
+    (isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks h)).mp hs
   have hle : ∀ i j, i ≠ j → D' i j ≤ E i j := fun i j hij =>
-    le_of_forall_isFeasiblePotential_of_close_eq_inr hks h (fun s => (hs s).mpr) hij
-  have hle' : E' i j ≤ D' i j := le_of_forall_isFeasiblePotential_of_close_eq_inr hks hE'
-    (fun s h' => (isFeasiblePotential_iff_of_close_eq_inr h).mpr ((hs s).mp h')) hne
-  obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp (ne_top_of_le_ne_top hij hle')
-  obtain ⟨r, hr, rfl⟩ := exists_isWalk_walkWeight_eq_of_close_eq_inr hE' hw.symm
+    zeroDiag_of_ne D' hij ▸ hd.le i j
+  obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp hij
+  obtain ⟨r, hr, rfl⟩ := hd.walk i j w (by rw [zeroDiag_of_ne D' hne, hw])
   obtain ⟨p, q, hpq, hp, hq, hmin⟩ := isDispatchable_iff_hasVeePaths.mp hE i j ⟨r, hr⟩
   have hw : ((distanceGraph E).walkWeight (p ++ q) : WithTop G) ≤ D' i j :=
-    le_trans (by exact_mod_cast hmin r hr) (hw.trans_le hle')
+    le_trans (by exact_mod_cast hmin r hr) hw.le
   exact ⟨fun h0 => eq_or_exists_of_neg tri hle hπ h0 hpq hp hq hw,
     fun h0 => eq_or_exists_of_nonneg tri hle hπ hne h0 hp q hpq hq hw⟩
 

@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.ShortestPaths.Potential
+public import CslibFrontier.Algorithms.ShortestPaths.TightenArc
 public import Mathlib.Algebra.Order.Monoid.Unbundled.WithTop
+import Mathlib.Algebra.Order.Monoid.Unbundled.MinMax
 
 /-!
 # Distance matrices
@@ -41,7 +43,7 @@ in `CslibFrontier.Algorithms.ShortestPaths.Semiring`.
 * `Cslib.Algorithms.ShortestPaths.IsDistanceMatrix.le_walkWeight`: distances below the entries of a
   matrix lie below the weights of its walks.
 * `Cslib.Algorithms.ShortestPaths.isDistanceMatrix_zeroDiag`: a matrix that satisfies the triangle
-  inequality holds distances once its diagonal is set to `0`.
+  inequality, without negative diagonal entries, holds distances once its diagonal is set to `0`.
 
 ## References
 
@@ -94,6 +96,31 @@ theorem isFeasiblePotential_distanceGraph_iff {D : V → V → WithTop G} {s : V
     have := hs i j
     simp only [distanceGraph, ← hw, WithTop.untop_coe] at this ⊢
     exact_mod_cast this
+
+/-- Adding `c` to all values keeps a potential feasible. -/
+theorem isFeasiblePotential_add_const_iff [IsOrderedCancelAddMonoid G] {D : V → V → WithTop G}
+    {s : V → G} (c : G) :
+    (distanceGraph D).IsFeasiblePotential (fun _ => True) (fun v => s v + c) ↔
+      (distanceGraph D).IsFeasiblePotential (fun _ => True) s := by
+  simp only [isFeasiblePotential_distanceGraph_iff, WithTop.coe_add,
+    add_right_comm _ (c : WithTop G), WithTop.add_le_add_iff_right WithTop.coe_ne_top]
+
+/-- The feasible potentials of a graph with one more arc. -/
+theorem isFeasiblePotential_tightenArc_iff [IsOrderedAddMonoid G] [DecidableEq V]
+    {D : V → V → WithTop G} {u v : V} {c : G} {s : V → G} :
+    (distanceGraph (tightenArc D u v c)).IsFeasiblePotential (fun _ => True) s ↔
+      (distanceGraph D).IsFeasiblePotential (fun _ => True) s ∧ s v ≤ s u + c := by
+  simp only [isFeasiblePotential_distanceGraph_iff]
+  constructor
+  · intro h
+    refine ⟨fun i j => (h i j).trans (add_le_add_right (tightenArc_le D u v _ i j) _), ?_⟩
+    exact_mod_cast (h u v).trans (add_le_add_right (tightenArc_apply_le D u v (c : WithTop G)) _)
+  · rintro ⟨h, hc⟩ i j
+    unfold tightenArc
+    split_ifs with hij
+    · rw [← min_add_add_left]
+      exact le_min (h i j) (by rw [hij.1, hij.2]; exact_mod_cast hc)
+    · exact h i j
 
 end Graph
 
@@ -192,8 +219,10 @@ theorem zero_le_diag (tri : ∀ i j k, D i j ≤ D i k + D k j) (i : V) : 0 ≤ 
 
 variable [DecidableEq V]
 
-/-- A matrix that satisfies the triangle inequality holds distances once its diagonal is `0`. -/
-theorem isDistanceMatrix_zeroDiag (tri : ∀ i j k, D i j ≤ D i k + D k j) :
+omit [IsOrderedCancelAddMonoid G] in
+/-- A matrix that satisfies the triangle inequality and has no negative diagonal entry holds
+distances once its diagonal is `0`. -/
+theorem isDistanceMatrix_zeroDiag (h0 : ∀ i, 0 ≤ D i i) (tri : ∀ i j k, D i j ≤ D i k + D k j) :
     IsDistanceMatrix (zeroDiag D) where
   self i := by simp [zeroDiag]
   tri i j k := by
@@ -203,15 +232,15 @@ theorem isDistanceMatrix_zeroDiag (tri : ∀ i j k, D i j ≤ D i k + D k j) :
     · simp [zeroDiag, hkj]
     simp only [zeroDiag, hik, hkj, ite_false]
     split_ifs with e
-    · exact e ▸ (zero_le_diag tri i).trans (tri i i k)
+    · exact e ▸ (h0 i).trans (tri i i k)
     · exact tri i j k
 
-/-- Setting the diagonal to `0` does not raise an entry. -/
-theorem zeroDiag_le (tri : ∀ i j k, D i j ≤ D i k + D k j) (i j : V) :
-    zeroDiag D i j ≤ D i j := by
+omit [IsOrderedCancelAddMonoid G] in
+/-- Setting the diagonal to `0` does not raise an entry, unless a diagonal entry is negative. -/
+theorem zeroDiag_le (h0 : ∀ i, 0 ≤ D i i) (i j : V) : zeroDiag D i j ≤ D i j := by
   unfold zeroDiag
   split_ifs with h
-  · exact h ▸ zero_le_diag tri i
+  · exact h ▸ h0 i
   · exact le_rfl
 
 end ZeroDiag

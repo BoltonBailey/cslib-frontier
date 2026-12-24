@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.TemporalNetworks.MinimalDispatchability
+import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
@@ -223,7 +224,6 @@ private theorem exists_comp_eq {s : V → G} (hf : ∀ i j, f i = f j → simult
 theorem isDispatchable_merge [Finite W] (hE : IsDispatchable E)
     (hf : ∀ i j, f i = f j → simultaneous E i j) : IsDispatchable (merge f E) := by
   classical
-  have hks : ∀ v : V, v ∈ Finset.univ.toList := by simp
   have lift : ∀ {s}, (distanceGraph E).IsFeasiblePotential (fun _ => True) s → ∃ t : W → G,
       (distanceGraph (merge f E)).IsFeasiblePotential (fun _ => True) t ∧ ∀ i, t (f i) = s i :=
     fun {s} hs => by
@@ -242,22 +242,22 @@ theorem isDispatchable_merge [Finite W] (hE : IsDispatchable E)
     obtain ⟨t, ht, -⟩ := lift hs₀
     exact ⟨[], [], rfl, by simp, by simp, fun r hr => by simpa using ht.walkWeight_nonneg hr⟩
   obtain ⟨⟨i, rfl⟩, ⟨j, rfl⟩⟩ := exists_apply_eq_of_isWalk hr hab
-  have hij : i ≠ j := fun h => hab (congrArg f h)
-  obtain ⟨E', h⟩ := (exists_isFeasiblePotential_iff_close_eq_inr hks).mp ⟨s₀, hs₀⟩
-  cases hw : E' i j with
+  obtain ⟨d, hd⟩ := exists_isShortestDistanceMatrix_iff.mpr ⟨s₀, hs₀⟩
+  cases hw : d i j with
   | top =>
     -- the difference would be unbounded, but the walk bounds it
     obtain ⟨ε, hε⟩ := exists_zero_lt (α := G)
-    obtain ⟨s, hs, hle⟩ := exists_isFeasiblePotential_add_le_of_close_eq_inr hks h hij
+    obtain ⟨s, hs, hle⟩ := hd.exists_isFeasiblePotential_add_le (i := i) (j := j)
       (b := (distanceGraph (merge f E)).walkWeight r + ε) (by simp [hw])
-    obtain ⟨t, ht, hts⟩ := lift hs
+    obtain ⟨t, ht, hts⟩ := lift (hd.isFeasiblePotential_iff.mpr hs)
     have := ht.le_add_walkWeight hr
     rw [hts, hts] at this
     grind
   | coe w =>
-    obtain ⟨r', hr', rfl⟩ := exists_isWalk_walkWeight_eq_of_close_eq_inr h hw
+    obtain ⟨r', hr', rfl⟩ := hd.walk i j w hw
     obtain ⟨p, q, hpq, hp, hq, hmin⟩ := hE i j ⟨r', hr'⟩
-    obtain ⟨s, hs, hsw⟩ := exists_isFeasiblePotential_eq_add_of_close_eq_inr hks h hij hw
+    obtain ⟨s, hs, hsw⟩ := hd.exists_isFeasiblePotential_eq_add hw
+    rw [← hd.isFeasiblePotential_iff] at hs
     obtain ⟨t, ht, hts⟩ := lift hs
     obtain ⟨v, hp', hq'⟩ := ArcGraph.isWalk_append.mp hpq
     have h₁ := hs.le_add_walkWeight hp'

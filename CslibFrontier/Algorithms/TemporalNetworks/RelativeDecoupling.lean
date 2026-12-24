@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Decoupling
+import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 -- The order on `ℤ` in the examples is found by instance search only.
 import Mathlib.Algebra.Order.Group.Int -- shake: keep
 import Mathlib.Tactic.FinCases
@@ -186,7 +187,7 @@ theorem isRelativeDecoupling_iff_distances [Nontrivial G] (hks : ∀ v, v ∈ ks
         (¬ IsLocalPair z owner i j → C' i z + C' z j ≤ D' i j) := by
   classical
   have hD' : ∀ i, 0 ≤ dropPoints W D' i i := fun i => le_dropPoints fun _ _ =>
-    zero_le_diag (fun i j k => le_add_of_close_eq_inr h (hks k) i j) i
+    zero_le_diag_of_close_eq_inr h (hks i)
   rw [isRelativeDecoupling_iff_of_close_eq_inr hks h,
     isDecoupling_iff_of_close_eq_inr hD' (fun i j hij => (hC i j hij).2.2) hks hC']
   constructor
@@ -292,16 +293,6 @@ theorem exists_isRelativeDecoupling_iff (hz : z ∉ W) :
 
 variable [DecidableEq V]
 
-/-- Schedules meet the entries of the closed matrix with a zero diagonal. -/
-private theorem le_add_zero_diag (h : close D ks = .inr D') {s : V → G}
-    (hs : (distanceGraph D).IsFeasiblePotential (fun _ => True) s) (i j : V) :
-    (s j : WithTop G) ≤ s i + zeroDiag D' i j := by
-  unfold zeroDiag
-  split_ifs with hij
-  · simp [hij]
-  · exact isFeasiblePotential_distanceGraph_iff.mp
-      ((isFeasiblePotential_iff_of_close_eq_inr h).mpr hs) i j
-
 omit [DecidableEq V] in
 /-- Distances stay closed when paths through a new arc from `u` to `v` are taken into account. -/
 private theorem triangle_min_through {d : V → V → WithTop G} (tri : ∀ i j k, d i j ≤ d i k + d k j)
@@ -331,8 +322,8 @@ private theorem exists_eqOn_tightenArc (hks : ∀ v, v ∈ ks) (hD : close D ks 
       s i + (zeroDiag D' i u + δ + zeroDiag D' v j)) :
     ∃ t, (distanceGraph (tightenArc D u v δ)).IsFeasiblePotential (fun _ => True) t ∧
       Set.EqOn t s Wᶜ := by
-  have tri := fun i j k => le_add_of_close_eq_inr hD (hks k) i j
-  have hM := close_eq_inr_self (triangle_min_through (isDistanceMatrix_zeroDiag tri).tri hδ) ks
+  have hd := isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks hD
+  have hM := close_eq_inr_self (triangle_min_through hd.tri hδ) ks
   obtain ⟨t, ht, hts⟩ := exists_isFeasiblePotential_eqOn_of_close_eq_inr hks hM (S := Wᶜ) (t := s)
     fun i hi j hj hij => by
       rw [← min_add_add_left, zeroDiag_of_ne _ hij]
@@ -341,7 +332,7 @@ private theorem exists_eqOn_tightenArc (hks : ∀ v, v ∈ ks) (hD : close D ks 
     (isFeasiblePotential_distanceGraph_iff.mp ht i j).trans (add_le_add_right ?_ _), hts⟩
   exact (le_tightenArc_iff (M := fun i j => min (zeroDiag D' i j)
     (zeroDiag D' i u + δ + zeroDiag D' v j))).mpr
-    ⟨fun i j => (min_le_left _ _).trans ((zeroDiag_le tri i j).trans (le_of_close_eq_inr hD i j)),
+    ⟨fun i j => (min_le_left _ _).trans (hd.le i j),
       (min_le_right _ _).trans (by simp [zeroDiag])⟩ i j
 
 /-- **Which constraints keep a relative decoupling**: let `D'` and `C'` be the closed matrices of
@@ -356,6 +347,10 @@ theorem IsRelativeDecoupling.tightenArc_iff [Nontrivial G] (h : IsRelativeDecoup
     IsRelativeDecoupling z owner W (tightenArc D u v δ) C ↔
       0 ≤ δ + zeroDiag D' v u ∧ ∀ i ∉ W, ∀ j ∉ W, i ≠ j →
         C' i j ≤ zeroDiag D' i u + δ + zeroDiag D' v j := by
+  have key : ∀ {t : V → G}, (distanceGraph D).IsFeasiblePotential (fun _ => True) t →
+      ∀ i j, (t j : WithTop G) ≤ t i + zeroDiag D' i j := fun ht =>
+    isFeasiblePotential_distanceGraph_iff.mp
+      ((isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks hD).isFeasiblePotential_iff.mp ht)
   constructor
   · intro h'
     constructor
@@ -364,7 +359,7 @@ theorem IsRelativeDecoupling.tightenArc_iff [Nontrivial G] (h : IsRelativeDecoup
       obtain ⟨ht, hle⟩ := isFeasiblePotential_tightenArc_iff.mp ht
       refine WithTop.le_of_add_le_add_left (WithTop.coe_ne_top (a := t u)) ?_
       rw [add_zero, ← add_assoc]
-      exact (le_add_zero_diag hD ht v u).trans (add_le_add_left (by exact_mod_cast hle) _)
+      exact (key ht v u).trans (add_le_add_left (by exact_mod_cast hle) _)
     · intro i hi j hj hij
       refine (le_of_forall_isFeasiblePotential_of_close_eq_inr hks hC
         (M := tightenArc (fun _ _ => ⊤) i j
@@ -379,10 +374,10 @@ theorem IsRelativeDecoupling.tightenArc_iff [Nontrivial G] (h : IsRelativeDecoup
       obtain ⟨ht, hle⟩ := isFeasiblePotential_tightenArc_iff.mp ht
       rw [← hts hi, ← hts hj, tightenArc, ite_eq_left ⟨rfl, rfl⟩, min_eq_right le_top,
         ← add_assoc, ← add_assoc]
-      refine (le_add_zero_diag hD ht v b).trans (add_le_add_left ?_ _)
+      refine (key ht v b).trans (add_le_add_left ?_ _)
       refine (WithTop.coe_le_coe.mpr hle).trans ?_
       rw [WithTop.coe_add]
-      exact add_le_add_left (le_add_zero_diag hD ht a u) _
+      exact add_le_add_left (key ht a u) _
   · rintro ⟨hδ, H⟩
     refine ⟨h.isLocalPair, h.consistent, fun s hs => exists_eqOn_tightenArc hks hD hδ
       (h.le_add_of_close hD hs) fun i hi j hj hij => ?_⟩

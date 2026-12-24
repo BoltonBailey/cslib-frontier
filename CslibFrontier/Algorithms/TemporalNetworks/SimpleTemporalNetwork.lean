@@ -7,15 +7,9 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.ShortestPaths.DistanceMatrix
-public import CslibFrontier.Algorithms.ShortestPaths.Potential
-public import CslibFrontier.Algorithms.ShortestPaths.TightenArc
-public import CslibFrontier.Algorithms.ShortestPaths.Semiring
-public import Mathlib.Algebra.Tropical.Basic
-public import Mathlib.Algebra.Order.Monoid.Unbundled.WithTop
+public import CslibFrontier.Algorithms.ShortestPaths.Closure
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.Defs
-import Batteries.Data.Vector.Lemmas
 
 /-!
 # Simple temporal networks and path consistency
@@ -42,29 +36,15 @@ decides consistency, and it certifies the answer either way:
 The name follows [DechterMeiriPearl1991], Theorem 5.2 (p. 77): applying the path-consistency
 algorithm PC-1 to an STP is identical to applying Floyd–Warshall to its distance graph.
 
-The proof has no paths in it beyond single arcs and their concatenation. While `D k k` is not
-negative, a round through `k` leaves row and column `k` alone, so each new entry is the old one or
-a sum of two old ones. From that the triangle inequality through `k` follows, and the ones already
-established survive.
+The algorithm and the proofs about it are for any weighted graph, in
+`CslibFrontier.Algorithms.ShortestPaths.Closure`.
 
 ## Main definitions
 
-* `Cslib.Algorithms.TemporalNetworks.relax`: one Floyd–Warshall round through a time-point; the
-  semiring round `fwStep` over `MinTropical (WithTop G)` (`relax_eq_fwStep`).
-* `Cslib.Algorithms.TemporalNetworks.close`: path consistency, stopping at a negative diagonal
-  entry; `Cslib.Algorithms.TemporalNetworks.closeWith` is its loop on any representation of the
-  matrix, such as an array.
 * `Cslib.Algorithms.TemporalNetworks.schedule`: the schedule read off a closed matrix.
 
 ## Main results
 
-* `Cslib.Algorithms.TemporalNetworks.exists_isWalk_walkWeight_neg_of_close_eq_inl`: a stop is a
-  negative closed walk.
-* `Cslib.Algorithms.TemporalNetworks.le_add_of_close_eq_inr`,
-  `Cslib.Algorithms.TemporalNetworks.le_of_close_eq_inr`: a closed matrix satisfies the triangle
-  inequality through every pivot and lies below the original.
-* `Cslib.Algorithms.TemporalNetworks.exists_isWalk_walkWeight_eq_of_close_eq_inr`: a finite entry
-  of a closed matrix is the weight of a walk of the original distance graph.
 * `Cslib.Algorithms.TemporalNetworks.isFeasiblePotential_schedule`: the times read off a closed
   matrix are a schedule.
 * `Cslib.Algorithms.TemporalNetworks.exists_isFeasiblePotential_iff_close_eq_inr`: path
@@ -83,173 +63,6 @@ namespace Cslib.Algorithms.TemporalNetworks
 open Cslib.Algorithms.ShortestPaths
 
 variable {V G : Type*} [AddCommMonoid G] [LinearOrder G]
-
-/-! ### Schedules -/
-
-/-- Moving all times by `c` keeps a schedule. -/
-theorem isFeasiblePotential_add_const_iff [IsOrderedCancelAddMonoid G] {D : V → V → WithTop G}
-    {s : V → G} (c : G) :
-    (distanceGraph D).IsFeasiblePotential (fun _ => True) (fun v => s v + c) ↔
-      (distanceGraph D).IsFeasiblePotential (fun _ => True) s := by
-  simp only [isFeasiblePotential_distanceGraph_iff, WithTop.coe_add,
-    add_right_comm _ (c : WithTop G), WithTop.add_le_add_iff_right WithTop.coe_ne_top]
-
-/-- The schedules of a network with one more constraint. -/
-theorem isFeasiblePotential_tightenArc_iff [IsOrderedAddMonoid G] [DecidableEq V]
-    {D : V → V → WithTop G} {u v : V} {c : G} {s : V → G} :
-    (distanceGraph (tightenArc D u v c)).IsFeasiblePotential (fun _ => True) s ↔
-      (distanceGraph D).IsFeasiblePotential (fun _ => True) s ∧ s v ≤ s u + c := by
-  simp only [isFeasiblePotential_distanceGraph_iff]
-  constructor
-  · intro h
-    refine ⟨fun i j => (h i j).trans (add_le_add_right (tightenArc_le D u v _ i j) _), ?_⟩
-    exact_mod_cast (h u v).trans (add_le_add_right (tightenArc_apply_le D u v (c : WithTop G)) _)
-  · rintro ⟨h, hc⟩ i j
-    unfold tightenArc
-    split_ifs with hij
-    · rw [← min_add_add_left]
-      exact le_min (h i j) (by rw [hij.1, hij.2]; exact_mod_cast hc)
-    · exact h i j
-
-/-! ### Path consistency -/
-
-/-- One Floyd–Warshall round through `k`: every entry becomes the shorter of itself and the walk
-through `k`.
-
-This is `fwStep` over `MinTropical (WithTop G)` (`relax_eq_fwStep`), kept on `WithTop G` itself:
-the stop rule compares a diagonal entry with `0` and its proofs add inequalities in `G`. Stated
-over `MinTropical`, the same rule reads `D k k < 1`, with `+` as `min` and `*` as addition. -/
-@[expose] def relax (D : V → V → WithTop G) (k : V) : V → V → WithTop G :=
-  fun i j => min (D i j) (D i k + D k j)
-
-/-- A round is the semiring Floyd–Warshall round over the min-tropical semiring. -/
-theorem relax_eq_fwStep (D : V → V → WithTop G) (k : V) :
-    relax D k = fun i j =>
-      MinTropical.untrop (fwStep (fun i j => MinTropical.trop (D i j)) k i j) := by
-  funext i j
-  simp [relax, fwStep, MinTropical.untrop_add]
-
-/-- The loop of path consistency, on any representation `M` of a matrix that has its entries and its
-round given by `entry` and `step`: rounds through the pivots in order, stopping before the round
-through the first pivot whose current diagonal entry is negative. -/
-@[expose] def closeWith {M : Type*} (entry : M → V → V → WithTop G) (step : M → V → M) :
-    M → List V → V ⊕ M
-  | D, [] => .inr D
-  | D, k :: ks => if entry D k k < 0 then .inl k else closeWith entry step (step D k) ks
-
-/-- Path consistency: Floyd–Warshall rounds through the pivots in order, stopping before the round
-through the first pivot whose current diagonal entry is negative. Pivots may come in any order
-and may repeat. -/
-@[expose] def close : (V → V → WithTop G) → List V → V ⊕ (V → V → WithTop G) :=
-  closeWith (fun D => D) relax
-
-/-- Evaluates one closed entry `(i, j)` by replaying precomputed pivot rows and columns without
-re-entering earlier closures. -/
-private def evalClosedSteps {m : ℕ}
-    (steps : List (Fin m × Vector (WithTop G) m × Vector (WithTop G) m))
-    (val : WithTop G) (row col : Vector (WithTop G) m) : WithTop G :=
-  match steps with
-  | [] => val
-  | (idx, rowP, colP) :: rest =>
-    let rt := row.get idx
-    let ct := col.get idx
-    let val' := min val (rt + ct)
-    let row' := Vector.ofFn fun a => min (row.get a) (rt + rowP.get a)
-    let col' := Vector.ofFn fun b => min (col.get b) (colP.get b + ct)
-    evalClosedSteps rest val' row' col'
-
-/-- Runs Floyd–Warshall rounds on the materialized `m × m` pivot matrix, returning either the first
-pivot whose diagonal entry is negative or the saved pivot rows and columns for each round. -/
-private def closeStepsAux {m : ℕ} (kv : Vector V m) (t : ℕ)
-    (P : Vector (Vector (WithTop G) m) m) :
-    V ⊕ List (Fin m × Vector (WithTop G) m × Vector (WithTop G) m) :=
-  if ht : t < m then
-    let idx : Fin m := ⟨t, ht⟩
-    if (P.get idx).get idx < 0 then
-      .inl (kv.get idx)
-    else
-      let rowP := P.get idx
-      let colP := Vector.ofFn fun b => (P.get b).get idx
-      let P' := Vector.ofFn fun a =>
-        let rowA := P.get a
-        let ca := colP.get a
-        Vector.ofFn fun b => min (rowA.get b) (ca + rowP.get b)
-      (closeStepsAux kv (t + 1) P').map id ((idx, rowP, colP) :: ·)
-  else
-    .inr []
-termination_by m - t
-
-private theorem closeStepsAux_spec {m : ℕ} (kv : Vector V m) (t : ℕ) (ht : t ≤ m)
-    (D : V → V → WithTop G) (P : Vector (Vector (WithTop G) m) m)
-    (hP : ∀ a b : Fin m, (P.get a).get b = D (kv.get a) (kv.get b)) :
-    (closeStepsAux kv t P).map id (fun steps i j =>
-      evalClosedSteps steps (D i j)
-        (Vector.ofFn fun a => D i (kv.get a))
-        (Vector.ofFn fun b => D (kv.get b) j)) =
-      close D (kv.toList.drop t) := by
-  unfold closeStepsAux
-  by_cases hlt : t < m
-  · rw [dite_eq_left hlt]
-    set idx : Fin m := ⟨t, hlt⟩
-    have hdrop : kv.toList.drop t = kv.get idx :: kv.toList.drop (t + 1) := by
-      rw [List.drop_eq_getElem_cons (by simpa using hlt)]
-      simp only [Vector.getElem_toList]
-      rfl
-    by_cases hneg : (P.get idx).get idx < 0
-    · have hdiag : D (kv.get idx) (kv.get idx) < 0 := by simpa only [hP idx idx] using hneg
-      rw [ite_eq_left hneg, hdrop, close, closeWith, ite_eq_left hdiag]
-      rfl
-    · have hdiag : ¬ D (kv.get idx) (kv.get idx) < 0 := by simpa only [hP idx idx] using hneg
-      set rowP := P.get idx
-      set colP : Vector (WithTop G) m := Vector.ofFn fun b => (P.get b).get idx
-      set P' : Vector (Vector (WithTop G) m) m := Vector.ofFn fun a =>
-        let rowA := P.get a
-        let ca := colP.get a
-        Vector.ofFn fun b => min (rowA.get b) (ca + rowP.get b)
-      have hP' : ∀ a b : Fin m, (P'.get a).get b = relax D (kv.get idx) (kv.get a) (kv.get b) :=
-        fun a b => by simp [P', colP, rowP, relax, hP]
-      have ih := closeStepsAux_spec kv (t + 1) hlt (relax D (kv.get idx)) P' hP'
-      rw [ite_eq_right hneg, hdrop, close, closeWith, ite_eq_right hdiag, ← close, ← ih,
-        Sum.map_map]
-      congr 1
-      funext steps i j
-      simp only [Function.comp_apply, evalClosedSteps, Vector.get_ofFn, relax, hP]
-  · rw [dite_eq_right hlt]
-    have hdrop : kv.toList.drop t = [] := List.drop_eq_nil_of_le (by simp; omega)
-    simp [hdrop, close, closeWith, evalClosedSteps]
-termination_by m - t
-
-/-- Compiler implementation of `close`, materializing the pivot matrix at each round. -/
-def closeImpl (D : V → V → WithTop G) (ks : List V) : V ⊕ (V → V → WithTop G) :=
-  let kv : Vector V ks.length := ⟨ks.toArray, List.size_toArray⟩
-  let P₀ := Vector.ofFn fun a : Fin ks.length => Vector.ofFn fun b : Fin ks.length =>
-    D (kv.get a) (kv.get b)
-  (closeStepsAux kv 0 P₀).map id fun steps i j =>
-    evalClosedSteps steps (D i j)
-      (Vector.ofFn fun a => D i (kv.get a))
-      (Vector.ofFn fun b => D (kv.get b) j)
-
-/-- Proved compiler replacement of `close` by `closeImpl`. -/
-@[csimp] theorem close_eq_closeImpl : @close = @closeImpl := by
-  funext V G _ _ D ks
-  let kv : Vector V ks.length := ⟨ks.toArray, List.size_toArray⟩
-  let P₀ := Vector.ofFn fun a : Fin ks.length => Vector.ofFn fun b : Fin ks.length =>
-    D (kv.get a) (kv.get b)
-  have h := closeStepsAux_spec kv 0 (Nat.zero_le _) D P₀ (fun a b => by simp [P₀])
-  simpa [closeImpl, kv, P₀] using h.symm
-
-/-- If its rounds are those of `relax`, then a representation of a matrix is closed exactly as the
-matrix is. -/
-theorem map_closeWith {M : Type*} {entry : M → V → V → WithTop G} {step : M → V → M}
-    (h : ∀ D k, entry (step D k) = relax (entry D) k) (D : M) (ks : List V) :
-    (closeWith entry step D ks).map id entry = close (entry D) ks := by
-  induction ks generalizing D with
-  | nil => rfl
-  | cons k ks ih =>
-    simp only [close, closeWith]
-    split
-    · rfl
-    · rw [ih, h, close]
 
 /-- The times read off a matrix: each time-point at `0`, or at the least entry into it if that is
 negative. -/
@@ -280,142 +93,8 @@ theorem schedule_eq_zero_or_exists [Fintype V] (D : V → V → WithTop G) (j : 
   · left
     exact_mod_cast h.trans e
 
-/-! ### What a round keeps -/
-
-/-- The triangle inequality through `k`. -/
-private def Through (D : V → V → WithTop G) (k : V) : Prop :=
-  ∀ i j, D i j ≤ D i k + D k j
-
-omit [LinearOrder G] in
-private theorem isRealizedByWalks_self (D : V → V → WithTop G) : IsRealizedByWalks D D := by
-  intro i j w h
-  refine ⟨[⟨(i, j), by simp [h]⟩], ⟨rfl, trivial, rfl⟩, ?_⟩
-  simp [distanceGraph, ArcGraph.walkWeight, h]
-
-private theorem isRealizedByWalks_relax {D₀ D : V → V → WithTop G} (h : IsRealizedByWalks D₀ D)
-    (k : V) : IsRealizedByWalks D₀ (relax D k) := by
-  intro i j w hw
-  rcases min_choice (D i j) (D i k + D k j) with e | e
-  · exact h i j w (by rw [← e]; exact hw)
-  · simp only [TemporalNetworks.relax, e] at hw
-    obtain ⟨a, b, ha, hb, hab⟩ := WithTop.add_eq_coe.mp hw
-    obtain ⟨as, has, haw⟩ := h i k a ha.symm
-    obtain ⟨bs, hbs, hbw⟩ := h k j b hb.symm
-    refine ⟨as ++ bs, has.append hbs, ?_⟩
-    rw [ArcGraph.walkWeight_append, ← hab, haw, hbw]
-
-variable [IsOrderedAddMonoid G]
-
-private theorem relax_row {D : V → V → WithTop G} {k : V} (hk : 0 ≤ D k k) (j : V) :
-    relax D k k j = D k j :=
-  min_eq_left (le_add_of_nonneg_left hk)
-
-private theorem relax_col {D : V → V → WithTop G} {k : V} (hk : 0 ≤ D k k) (i : V) :
-    relax D k i k = D i k :=
-  min_eq_left (le_add_of_nonneg_right hk)
-
-private theorem through_relax {D : V → V → WithTop G} {k : V} (hk : 0 ≤ D k k) :
-    Through (relax D k) k := by
-  intro i j
-  rw [relax_col hk, relax_row hk]
-  exact min_le_right _ _
-
-private theorem through_relax_of {D : V → V → WithTop G} {k k' : V} (hk : 0 ≤ D k k)
-    (h : Through D k') : Through (relax D k) k' := by
-  intro i j
-  have hij : relax D k i j ≤ D i j := min_le_left _ _
-  have hvia : relax D k i j ≤ D i k + D k j := min_le_right _ _
-  rcases min_choice (D i k') (D i k + D k k') with e1 | e1 <;>
-    rcases min_choice (D k' j) (D k' k + D k j) with e2 | e2 <;>
-    simp only [TemporalNetworks.relax] at e1 e2 ⊢ <;> rw [e1, e2]
-  · exact hij.trans (h i j)
-  · calc _ ≤ D i k + D k j := hvia
-      _ ≤ D i k' + D k' k + D k j := add_le_add_left (h i k) _
-      _ = _ := add_assoc _ _ _
-  · calc _ ≤ D i k + D k j := hvia
-      _ ≤ D i k + (D k k' + D k' j) := add_le_add_right (h k j) _
-      _ = _ := (add_assoc _ _ _).symm
-  · calc _ ≤ D i k + D k j := hvia
-      _ ≤ D i k + (D k k + D k j) := add_le_add_right (le_add_of_nonneg_left hk) _
-      _ ≤ D i k + (D k k' + D k' k + D k j) := add_le_add_right (add_le_add_left (h k k) _) _
-      _ = _ := by simp only [add_assoc]
-
-private theorem close_spec (D₀ : V → V → WithTop G) :
-    ∀ (ks : List V) (D : V → V → WithTop G) (done : List V),
-      IsRealizedByWalks D₀ D → (∀ i j, D i j ≤ D₀ i j) → (∀ k ∈ done, Through D k) →
-        match close D ks with
-        | .inl k => ∃ arcs, (distanceGraph D₀).IsWalk (fun _ => True) k k arcs ∧
-            (distanceGraph D₀).walkWeight arcs < 0
-        | .inr D' => (∀ i j, D' i j ≤ D₀ i j) ∧ (∀ k ∈ done ++ ks, Through D' k) ∧
-            IsRealizedByWalks D₀ D'
-  | [], D, done, hs, hle, hdone => by simpa [close, closeWith] using ⟨hle, hdone, hs⟩
-  | k :: ks, D, done, hs, hle, hdone => by
-    by_cases hneg : D k k < 0
-    · simp only [close, closeWith, hneg, ↓reduceIte]
-      obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp (lt_of_lt_of_le hneg le_top).ne
-      obtain ⟨arcs, harcs, hweight⟩ := hs k k w hw.symm
-      refine ⟨arcs, harcs, hweight.trans_lt ?_⟩
-      rw [← hw] at hneg
-      exact_mod_cast hneg
-    · have hk : 0 ≤ D k k := not_lt.mp hneg
-      have := close_spec D₀ ks (relax D k) (done ++ [k])
-        (isRealizedByWalks_relax hs k)
-        (fun i j => (min_le_left _ _).trans (hle i j)) (by
-          intro k' hk'
-          rcases List.mem_append.mp hk' with hk' | hk'
-          · exact through_relax_of hk (hdone k' hk')
-          · rw [List.mem_singleton.mp hk']
-            exact through_relax hk)
-      simp only [close, closeWith, hneg, ↓reduceIte]
-      simpa [close] using this
-
 /-! ### Path consistency decides consistency -/
 
-/-- **A stop is a certificate**: when path consistency stops at `k`, the original distance graph
-has a closed walk at `k` of negative weight. -/
-theorem exists_isWalk_walkWeight_neg_of_close_eq_inl {D : V → V → WithTop G} {ks : List V} {k : V}
-    (h : close D ks = .inl k) :
-    ∃ arcs, (distanceGraph D).IsWalk (fun _ => True) k k arcs ∧
-      (distanceGraph D).walkWeight arcs < 0 := by
-  have := close_spec D ks D [] (isRealizedByWalks_self D) (fun _ _ => le_rfl) (by simp)
-  rw [h] at this
-  exact this
-
-/-- **A closed matrix** satisfies the triangle inequality through every pivot. -/
-theorem le_add_of_close_eq_inr {D D' : V → V → WithTop G} {ks : List V}
-    (h : close D ks = .inr D') {k : V} (hk : k ∈ ks) (i j : V) : D' i j ≤ D' i k + D' k j := by
-  have := close_spec D ks D [] (isRealizedByWalks_self D) (fun _ _ => le_rfl) (by simp)
-  rw [h] at this
-  exact this.2.1 k (by simpa using hk) i j
-
-omit [IsOrderedAddMonoid G] in
-/-- A matrix that satisfies the triangle inequality is closed. -/
-theorem close_eq_inr_self [IsOrderedCancelAddMonoid G] {D : V → V → WithTop G}
-    (tri : ∀ i j k, D i j ≤ D i k + D k j) : ∀ ks, close D ks = .inr D
-  | [] => rfl
-  | k :: ks => by
-    have hk : relax D k = D := funext₂ fun i j => min_eq_left (tri i j k)
-    have ih := close_eq_inr_self tri ks
-    simpa only [close, closeWith, not_lt.mpr (zero_le_diag tri k), ite_false, hk] using ih
-
-/-- **Closed entries are walk weights**: a finite entry of a closed matrix is the weight of a walk
-in the original distance graph. The pivots need not include every time-point. -/
-theorem exists_isWalk_walkWeight_eq_of_close_eq_inr {D D' : V → V → WithTop G} {ks : List V}
-    (h : close D ks = .inr D') {i j : V} {w : G} (hw : D' i j = w) :
-    ∃ arcs, (distanceGraph D).IsWalk (fun _ => True) i j arcs ∧
-      (distanceGraph D).walkWeight arcs = w := by
-  have := close_spec D ks D [] (isRealizedByWalks_self D) (fun _ _ => le_rfl) (by simp)
-  rw [h] at this
-  exact this.2.2 i j w hw
-
-/-- **A closed matrix** lies below the original. -/
-theorem le_of_close_eq_inr {D D' : V → V → WithTop G} {ks : List V}
-    (h : close D ks = .inr D') (i j : V) : D' i j ≤ D i j := by
-  have := close_spec D ks D [] (isRealizedByWalks_self D) (fun _ _ => le_rfl) (by simp)
-  rw [h] at this
-  exact this.1 i j
-
-omit [IsOrderedAddMonoid G] in
 /-- On a matrix closed under the triangle inequality, times that are at most every entry into
 them, and are each `0` or one of those entries, meet every entry. -/
 private theorem le_add_of_triangle {D : V → V → WithTop G} (hD : ∀ i j k, D i j ≤ D i k + D k j)
@@ -429,7 +108,7 @@ private theorem le_add_of_triangle {D : V → V → WithTop G} (hD : ∀ i j k, 
     exact (hle f j).trans (hD f j i)
 
 /-- **The times read off a closed matrix are a schedule** of the original network. -/
-theorem isFeasiblePotential_schedule [Fintype V]
+theorem isFeasiblePotential_schedule [IsOrderedAddMonoid G] [Fintype V]
     {D D' : V → V → WithTop G} {ks : List V} (hks : ∀ v, v ∈ ks) (h : close D ks = .inr D') :
     (distanceGraph D).IsFeasiblePotential (fun _ => True) (schedule D') := by
   rw [isFeasiblePotential_distanceGraph_iff]
@@ -438,7 +117,6 @@ theorem isFeasiblePotential_schedule [Fintype V]
     (schedule_eq_zero_or_exists D')
   exact (hs i j).trans (add_le_add_right (le_of_close_eq_inr h i j) _)
 
-omit [IsOrderedAddMonoid G] in
 /-- **Path consistency decides consistency**: a network has a schedule exactly when path
 consistency through every time-point closes its matrix.
 

@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.SmallestTemporalNetwork
-import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
-import CslibFrontier.Computability.Complexity.Classes.NP.Witness
+import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Foundations.Data.List.Append
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -32,8 +30,8 @@ ring.
 
 *Same schedules.* For each constraint of the network there is a walk that is no heavier. Then every
 schedule of the part meets all constraints. If the part has no schedule, one closed walk of negative
-weight shows this instead. Such walks exist because the bounds that all schedules meet are the
-weights of walks (`le_of_forall_isFeasiblePotential_of_close_eq_inr`).
+weight shows this instead. Such walks exist because the shortest
+distances lie below all bounds that every schedule meets (`IsDistanceMatrix.le_of_forall`).
 
 *Dispatchable.* By `isDispatchable_iff_hasVeePaths`, any two time-points joined by a walk have to be
 joined by a vee-path: a shortest walk with its negative bounds first. The certificate lists one for
@@ -96,20 +94,12 @@ private theorem exists_walk_le [Finite V] [Nontrivial K]
       (distanceGraph D).IsFeasiblePotential (fun _ => True) s) {i j : V} {w : K}
     (hw : D i j = w) : ∃ p, (distanceGraph E).IsWalk (fun _ => True) i j p ∧
       (distanceGraph E).walkWeight p ≤ w := by
-  classical
-  have := Fintype.ofFinite V
-  by_cases hij : i = j
-  · subst hij
-    obtain ⟨s, hs⟩ := hE
-    have := isFeasiblePotential_distanceGraph_iff.mp (h s hs) i i
-    rw [hw] at this
-    exact ⟨[], rfl, by simpa using (by exact_mod_cast this : s i ≤ s i + w)⟩
-  have hks : ∀ v : V, v ∈ Finset.univ.toList := by simp
-  obtain ⟨E', hc⟩ := (exists_isFeasiblePotential_iff_close_eq_inr hks).mp hE
-  have hle := le_of_forall_isFeasiblePotential_of_close_eq_inr hks hc h hij
+  obtain ⟨d, hd⟩ := exists_isShortestDistanceMatrix_iff.mpr hE
+  have hle := hd.toIsDistanceMatrix.le_of_forall
+    (fun s hs => h s (hd.isFeasiblePotential_iff.mpr hs)) i j
   rw [hw] at hle
-  obtain ⟨c, hc', hcw⟩ := WithTop.le_coe_iff.mp hle
-  obtain ⟨p, hp, rfl⟩ := exists_isWalk_walkWeight_eq_of_close_eq_inr hc hc'
+  obtain ⟨c, hc, hcw⟩ := WithTop.le_coe_iff.mp hle
+  obtain ⟨p, hp, rfl⟩ := hd.walk i j c hc
   exact ⟨p, hp, hcw⟩
 
 /-- A part has the same schedules if it has a closed walk of negative weight, or for every entry of

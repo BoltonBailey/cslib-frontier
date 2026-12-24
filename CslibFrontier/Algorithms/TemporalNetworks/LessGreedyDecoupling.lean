@@ -153,14 +153,14 @@ private theorem Inv.step (hks : ∀ v, v ∈ ks) (h : Inv z D E) {i j : V} {a b 
     le_add_of_close_eq_inr hs.close_eq (hks k) i j
   have hF := le_of_close_eq_inr hs.close_eq
   have hE : ∀ x y, E' x y ≤ E x y := fun x y => (hF x y).trans ((lowerRef_le E i j a b).1 x y)
-  have hd := isDistanceMatrix_zeroDiag tri
+  have hd := isDistanceMatrix_zeroDiag (zero_le_diag tri) tri
   have hr : ∀ x y, zeroDiag E' x y ≤ zeroDiag E x y := fun x y => by
     unfold zeroDiag
     split_ifs
     · exact le_rfl
     · exact hE x y
   have hrF : ∀ x y, zeroDiag E' x y ≤ lowerRef z E i j a b x y := fun x y =>
-    (zeroDiag_le tri x y).trans (hF x y)
+    (zeroDiag_le (zero_le_diag tri) x y).trans (hF x y)
   refine ⟨tri, fun x y => (hE x y).trans (h.le x y), fun x y w hw => ?_⟩
   obtain ⟨p, hp, rfl⟩ := exists_isWalk_walkWeight_eq_of_close_eq_inr hs.close_eq hw
   have hW := (walk_of_arcs (R := fun _ => True) hp fun _ _ => trivial).1
@@ -191,8 +191,9 @@ private theorem Inv.via (h : Inv z D E) {Z : G} (hZ : 0 ≤ Z)
       E i z + E z j ≤ D i j + Z) {x y : V} {v : G}
     (hw : Walk D (fun _ => True) x y v) (hv : (v : WithTop G) ≤ zeroDiag E x y)
     (hxy : ¬ IsLocalPair z owner x y) : Via z E x y (v + Z) := by
-  have hd := isDistanceMatrix_zeroDiag h.tri
-  have hD : ∀ x y, zeroDiag E x y ≤ D x y := fun x y => (zeroDiag_le h.tri x y).trans (h.le x y)
+  have hd := isDistanceMatrix_zeroDiag (zero_le_diag h.tri) h.tri
+  have hD : ∀ x y, zeroDiag E x y ≤ D x y := fun x y =>
+    (zeroDiag_le (zero_le_diag h.tri) x y).trans (h.le x y)
   induction hw with
   | nil x => exact absurd (.inr (.inr rfl)) hxy
   | @cons x u y c w hc _ hw ih =>
