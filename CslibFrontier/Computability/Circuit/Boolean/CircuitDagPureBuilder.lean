@@ -42,6 +42,8 @@ it. The traced sorter builders of `CircuitDagSortBuilder` and their steps are pu
 * `PureBuilder.buildSortTraceAux`, `PureBuilder.buildSortTrace`, `PureBuilder.buildUnsortAux`,
   `PureBuilder.buildUnsort` and their steps: the traced sorter builders and their reversals are
   pure.
+* `DagState.buildSortTraceAux_succ_cases`: a traced sorter of depth `d + 1` whose state sits in
+  `D` splits into the sorter of depth `d` and its nine steps, each of whose states sits in `D`.
 
 ## Notation
 
@@ -211,5 +213,56 @@ theorem buildUnsort (width d : ℕ) :
 end
 
 end PureBuilder
+
+/-! ### Steps of a traced sorter inside a DAG -/
+
+namespace DagState
+
+open BitonicSort (arity mergeTraceSize sortTraceSize)
+
+/-- Split a traced sorter of depth `d + 1` whose state sits in `D` into its steps: the sorter of
+depth `d`, the two comparator layers, the three paired halves and the four chains, in build order.
+To prove `P`, it suffices to prove it from the equation of each step and the fact that the state
+after it sits in `D`, together with the equation of the whole sorter. -/
+theorem buildSortTraceAux_succ_cases {D : Dag WireExpr S F} {r cmpT cmpF d : ℕ}
+    {st : DagState WireExpr S F} (hIn : (buildSortTraceAux r cmpT cmpF (d + 1) st).1.InDag D)
+    {P : Prop}
+    (step :
+      let n := arity d
+      let mt := mergeTraceSize d
+      let stz := sortTraceSize d
+      ∀ s₀ mT mF sT sF, buildSortTraceAux r cmpT cmpF d st = (s₀, mT, mF, sT, sF) →
+        s₀.InDag D →
+      ∀ s₁ lT, s₀.buildLayer r n cmpT = (s₁, lT) → s₁.InDag D →
+      ∀ s₂ lF, s₁.buildLayer r n cmpF = (s₂, lF) → s₂.InDag D →
+      ∀ s₃ hmT, s₂.buildHalves mt mt n r mT mT = (s₃, hmT) → s₃.InDag D →
+      ∀ s₄ hmF, s₃.buildHalves mt mt n r mF mF = (s₄, hmF) → s₄.InDag D →
+      ∀ s₅ mT', s₄.buildChain ((n + n) * r) n (mt + mt) (n + n) (n + n) r lT hmT = (s₅, mT') →
+        s₅.InDag D →
+      ∀ s₆ mF', s₅.buildChain ((n + n) * r) n (mt + mt) (n + n) (n + n) r lF hmF = (s₆, mF') →
+        s₆.InDag D →
+      ∀ s₇ hs, s₆.buildHalves stz stz n r sT sF = (s₇, hs) → s₇.InDag D →
+      ∀ s₈ sT', s₇.buildChain ((n + n) * r) (stz + stz) (mergeTraceSize (d + 1)) (n + n) (n + n) r
+        hs mT' = (s₈, sT') → s₈.InDag D →
+      ∀ s₉ sF', s₈.buildChain ((n + n) * r) (stz + stz) (mergeTraceSize (d + 1)) (n + n) (n + n) r
+        hs mF' = (s₉, sF') → s₉.InDag D →
+      buildSortTraceAux r cmpT cmpF (d + 1) st = (s₉, mT', mF', sT', sF') → P) : P := by
+  dsimp only [buildSortTraceAux] at hIn
+  have hIn8 := ((PureBuilder.buildChain ..).extends _).inDag hIn
+  have hIn7 := ((PureBuilder.buildChain ..).extends _).inDag hIn8
+  have hIn6 := ((PureBuilder.buildHalves ..).extends _).inDag hIn7
+  have hIn5 := ((PureBuilder.buildChain ..).extends _).inDag hIn6
+  have hIn4 := ((PureBuilder.buildChain ..).extends _).inDag hIn5
+  have hIn3 := ((PureBuilder.buildHalves ..).extends _).inDag hIn4
+  have hIn2 := ((PureBuilder.buildHalves ..).extends _).inDag hIn3
+  have hIn1 := ((PureBuilder.buildLayer ..).extends _).inDag hIn2
+  have hIn0 := ((PureBuilder.buildLayer ..).extends _).inDag hIn1
+  refine step _ _ _ _ _ rfl hIn0 _ _ Prod.mk.eta.symm hIn1 _ _ Prod.mk.eta.symm hIn2
+    _ _ Prod.mk.eta.symm hIn3 _ _ Prod.mk.eta.symm hIn4 _ _ Prod.mk.eta.symm hIn5
+    _ _ Prod.mk.eta.symm hIn6 _ _ Prod.mk.eta.symm hIn7 _ _ Prod.mk.eta.symm hIn8
+    _ _ Prod.mk.eta.symm hIn ?_
+  dsimp only [buildSortTraceAux]
+
+end DagState
 
 end Cslib.Circuits.Boolean

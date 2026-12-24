@@ -29,6 +29,8 @@ used to generate the forward and reverse circuit codes.
 ## Main results
 
 * `Dag.realizes_collectWiring` and `Dag.realizes_select` certify the two segment maps.
+* `DagSort.injective_eval_collectExpr`: interleaving the segments sends distinct positions to
+  distinct wires.
 * `Dag.realizes_chainWiring`, `Dag.realizes_unchainWiring` and `Dag.realizes_unhalvesWiring`
   certify identity expressions at the different typed widths of these constructions.
 -/
@@ -69,6 +71,13 @@ theorem nondeg_collectExpr (a b n r : ℕ) : (collectExpr a b n r).Nondeg := by
 
 theorem nondeg_selectExpr (a t r α β : ℕ) : (selectExpr a t r α β).Nondeg := by
   simp [selectExpr, Nondeg]
+
+/-- Interleaving the two control and record segments sends distinct positions to distinct wires. -/
+theorem injective_eval_collectExpr (a b n r : ℕ) :
+    Function.Injective (collectExpr a b n r).eval := by
+  intro x y hxy
+  simp only [collectExpr, WireExpr.eval, Nat.mod_zero, one_mul] at hxy
+  split_ifs at hxy <;> omega
 
 end DagSort
 
