@@ -12,13 +12,13 @@ public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.ArrayC
 public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.RankedTermGraph
 
 /-!
-# Indexed graphs for closed STLC type constraints
+# Indexed graphs for STLC type constraints
 
-This is the closed, declaration-free case of the construction in `TypeProblem.graph`.
-Here each vertex and request slot has a fixed numerical address for the PRAM.
+This is the array representation of the equations in `TypeProblem.graph`.
+Source and type rows have the same vertex and request addresses on the PRAM.
 
-The first two vertices per source row are its result type and potential binder type.
-The final block has one helper vertex per source row. Every row contributes two
+The first two vertices per row are its result type and potential binder type.
+The final block has one helper vertex per row. Every row contributes two
 request slots. The first attaches its helper to the left side of its equation.
 The second carries an equality alias or a reflexive request.
 
@@ -42,7 +42,7 @@ namespace IndexedTypeGraph
 
 variable {n : ℕ} {Base : Type v} {Meta : Type w}
 
-/-- The numerical type ports followed by one helper vertex per source row. -/
+/-- The numerical type ports followed by one helper vertex per row. -/
 @[expose] def vertexEquiv (n : ℕ) : Fin (2 * n) ⊕ Fin n ≃ Fin (3 * n) :=
   finSumFinEquiv.trans (finCongr (by omega))
 
@@ -135,7 +135,7 @@ private theorem extendTypes_port (rows : Fin n → ScopedRow n)
     extendTypes rows τ (port p) = τ p := by
   simp [extendTypes, port]
 
-/-- Each graph vertex is flexible or has the unique binary arrow descriptor. -/
+/-- Every vertex is a variable or carries the binary arrow constructor. -/
 theorem graph_binary (Base : Type v) (rows : Fin n → ScopedRow n) (i : Fin (3 * n)) :
     (graph Base rows).node i = .var ∨
       ∃ args, (graph Base rows).node i = .app TypeSymbol.arrow args := by

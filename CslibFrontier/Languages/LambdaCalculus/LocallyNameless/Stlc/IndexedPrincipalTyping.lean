@@ -49,7 +49,7 @@ abbrev Classes (Base : Type v) (rows : Fin n → ScopedRow n) :=
 noncomputable abbrev quotient (Base : Type v) (rows : Fin n → ScopedRow n) :=
   (graph Base rows).quotientGraph ((graph Base rows).closure (requests rows))
 
-/-- The principal type at each numerical port, with quotient classes as metavariables. -/
+/-- The principal type at each numerical port, with quotient classes as unknowns. -/
 @[expose] noncomputable def principalTypes (Base : Type v) (rows : Fin n → ScopedRow n)
     (h : WellFounded (quotient Base rows).Child) :
     Fin (2 * n) → Ty (Base ⊕ Classes Base rows) :=
@@ -67,7 +67,7 @@ theorem principalTypes_factor (rows : Fin n → ScopedRow n)
     (h : WellFounded (quotient Base rows).Child) {τ : Fin (2 * n) → Ty (Base ⊕ Meta)}
     (solves : ∀ i, ((rows i).constraint i).Holds τ) :
     ∃ σ : Classes Base rows → Ty (Base ⊕ Meta), ∀ p,
-      (principalTypes Base rows h p).liftTypes (Sum.elim (fun a => .base (.inl a)) σ) = τ p := by
+      (principalTypes Base rows h p).subst σ = τ p := by
   obtain ⟨value, model, portValue⟩ := (numeric_iff_model rows τ).mp solves
   obtain ⟨σ, factors⟩ := portTypes_factor (port := port) h model
   exact ⟨σ, fun p => typeTermEquiv.injective ((factors p).trans (portValue p))⟩
@@ -129,6 +129,7 @@ private theorem indexedGraph_app_covered (layout : ResolvedLayout rows [] row t)
         exact ⟨i, (mem_requests_iff rows _).mpr ⟨i, 0, by rw [request, he]; rfl⟩⟩
       | app fn arg =>
         exact ⟨fn, (mem_requests_iff rows _).mpr ⟨i, 0, by rw [request, he]; rfl⟩⟩
+      | arrow a b => exact (layout.ne_arrow (covers (List.mem_finRange i)) he).elim
     obtain ⟨slot, hslot⟩ := layout.result_port_of_mem_preorder
       (covers (List.mem_finRange lhsRow))
     refine ⟨slot, ?_⟩
@@ -136,15 +137,14 @@ private theorem indexedGraph_app_covered (layout : ResolvedLayout rows [] row t)
     exact (Quotient.sound (RankedTermGraph.closure_request hRequest)).symm
 
 /-- A simultaneous typing of all occurrences and binders factors through the indexed
-principal types by a single substitution fixing the rigid atoms. -/
+principal types by a single substitution fixing the atoms. -/
 theorem indexed_principalTypes_factor_assignment [DecidableEq Var]
     (layout : ResolvedLayout rows [] row t)
     (covers : layout.preorder.Perm (List.finRange n))
     (h : WellFounded (quotient Base rows).Child) {a : TypeAssignment (Base ⊕ Meta) t}
     (valid : a.Satisfies [] []) :
     ∃ σ : Classes Base rows → Ty (Base ⊕ Meta), ∀ s,
-      (principalTypes Base rows h (layout.ports s)).liftTypes
-        (Sum.elim (fun b => .base (.inl b)) σ) = a.atSlot s := by
+      (principalTypes Base rows h (layout.ports s)).subst σ = a.atSlot s := by
   obtain ⟨_, atSlot, solved⟩ := layout.numericSolution_of_assignment covers a valid
   obtain ⟨σ, factor⟩ := principalTypes_factor rows h solved
   exact ⟨σ, fun s => (factor _).trans (atSlot s)⟩
@@ -163,8 +163,9 @@ theorem indexed_principalDepth_eq (layout : ResolvedLayout rows [] row t)
   · simp only [TypeAssignment.atSlot_ofSlots, Function.comp_apply]
   intro a ha
   obtain ⟨σ, factor⟩ := layout.indexed_principalTypes_factor_assignment covers h ha
-  refine ⟨Sum.elim (fun b => .base (.inl b)) σ, ?_⟩
-  simpa only [TypeAssignment.atSlot_ofSlots, Function.comp_apply] using factor
+  refine ⟨Ty.subst σ ∘ Ty.base, ?_⟩
+  simp only [TypeAssignment.atSlot_ofSlots, Function.comp_apply]
+  exact factor
 
 /-- The height of the indexed quotient is an invariant of the source term. -/
 theorem indexedGraph_height_sup_eq (layout : ResolvedLayout rows [] row t)
@@ -194,8 +195,7 @@ theorem indexed_principalTypes_factor_typing (layout : ResolvedLayout rows [] ro
     (h : WellFounded (quotient Base rows).Child) {A : Ty (Base ⊕ Meta)}
     (typing : Typing [] t A) :
     ∃ σ : Classes Base rows → Ty (Base ⊕ Meta),
-      (principalTypes Base rows h (ScopedRow.resultPort row)).liftTypes
-        (Sum.elim (fun a => .base (.inl a)) σ) = A := by
+      (principalTypes Base rows h (ScopedRow.resultPort row)).subst σ = A := by
   obtain ⟨τ, hroot, hτ⟩ := (layout.typing_iff_numericSolution covers A).mp typing
   obtain ⟨σ, hσ⟩ := principalTypes_factor rows h hτ
   exact ⟨σ, (hσ (ScopedRow.resultPort row)).trans hroot⟩

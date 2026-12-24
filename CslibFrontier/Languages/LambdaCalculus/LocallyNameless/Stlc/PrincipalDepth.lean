@@ -43,7 +43,7 @@ variable {Var : Type u} {Base : Type v} {X : Type w} {t : Term Var}
 
 private def typingDepths (t : Term Var) : Set ℕ :=
   {d : ℕ | ∃ τ : TypeSlot t → Ty Unit,
-    SolvesTypeConstraints τ (compileTypeConstraints (fun _ => none) [] t id) ∧
+    SolvesTypeConstraints τ (closedConstraints t) ∧
     ∀ slot, (τ slot).arrowDepth ≤ d}
 
 /-- The least bound on the arrow depths of all node and binder types in a
@@ -53,38 +53,28 @@ noncomputable def principalDepth (t : Term Var) : ℕ∞ :=
 
 variable [DecidableEq Var]
 
-private theorem slots_iff (τ : TypeSlot t → Ty Base) :
-    SolvesTypeConstraints τ (compileTypeConstraints (fun _ => none) [] t id) ↔
-      (TypeAssignment.ofSlots t τ).Satisfies [] [] :=
-  solvesTypeConstraints_iff_satisfies τ (Γ := []) (free := fun _ => none) (fun _ => rfl) t [] id
-
 /-- For a closed program, quotient readback gives a principal assignment at the
 source. A single substitution recovers every occurrence and binder of any other
 valid assignment, even over a different carrier of atoms. -/
-theorem compiled_closed_principal {problem : TypeProblem Base (InferencePort [] t)}
-    (hc : compileTypingProblem [] t = some problem)
-    (h : WellFounded problem.quotient.Child) :
-    let p := TypeAssignment.ofSlots t (problem.principalTypes h ∘ Sum.inl)
+theorem compiled_closed_principal {problem : TypeProblem (TypeSlot t)}
+    (hc : closedConstraints t = some problem)
+    (h : WellFounded (problem.quotient Base).Child) :
+    let p := TypeAssignment.ofSlots t (problem.principalTypes h)
     p.Satisfies [] [] ∧ ∀ (Y : Type w) (q : TypeAssignment Y t), q.Satisfies [] [] →
-      ∃ σ : Base ⊕ problem.Classes → Ty Y, ∀ i, (p.atSlot i).liftTypes σ = q.atSlot i := by
-  have free := problem.clashFree_of_no_declarations (declarations_of_compile_closed hc)
-    (problem.graph.closure problem.requests)
-  refine ⟨(compiled_closed_satisfies_iff hc _).mp (problem.principalTypes_satisfies free h), ?_⟩
+      ∃ σ : Base ⊕ problem.Classes Base → Ty Y, ∀ i, (p.atSlot i).liftTypes σ = q.atSlot i := by
+  refine ⟨(solves_closed_iff _).mp ⟨problem, hc, problem.principalTypes_satisfies h⟩, ?_⟩
   intro Y q valid
-  have solved := (slots_iff q.atSlot).mpr (by rwa [TypeAssignment.ofSlots_atSlot])
+  have solved := (solves_closed_iff q.atSlot).mpr (by rwa [TypeAssignment.ofSlots_atSlot])
   let name (y : Y) : Ty (Base ⊕ Y) := .base (.inr y)
-  let values : InferencePort ([] : Context Var (Ty Base)) t → Ty (Base ⊕ Y) :=
-    Sum.elim (fun i => (q.atSlot i).liftTypes name) (fun _ => q.root.liftTypes name)
-  have model := (compiled_closed_satisfies_iff hc values).mpr
-    ((slots_iff _).mp (solved.liftTypes name))
+  obtain ⟨problem', hc', model⟩ := solved.liftTypes name
+  rw [hc, Option.some.injEq] at hc'
+  subst problem'
   obtain ⟨σ, sub⟩ := problem.principalTypes_factor model h
-  -- Retract the inclusion of Y. Its values on rigid atoms are immaterial.
+  -- Retract the inclusion of Y. Its values on atoms are immaterial.
   let forget : Base ⊕ Y → Ty Y := Sum.elim (fun _ => q.root) .base
-  let f : Base ⊕ problem.Classes → Ty (Base ⊕ Y) := Sum.elim (fun b => .base (.inl b)) σ
-  refine ⟨fun x => (f x).liftTypes forget, fun i => ?_⟩
+  refine ⟨fun x => ((Ty.base x).subst σ).liftTypes forget, fun i => ?_⟩
   rw [TypeAssignment.atSlot_ofSlots, ← Ty.liftTypes_liftTypes]
-  apply (congrArg (Ty.liftTypes forget) (sub (.inl i))).trans
-  change ((q.atSlot i).liftTypes name).liftTypes forget = q.atSlot i
+  apply (congrArg (Ty.liftTypes forget) (sub i)).trans
   rw [Ty.liftTypes_liftTypes]
   exact Ty.liftTypes_id _
 
@@ -96,7 +86,7 @@ theorem Typing.exists_principalAssignment [HasFresh Var] {A : Ty Base} (typed : 
       ∀ (Y : Type w) (q : TypeAssignment Y t), q.Satisfies [] [] →
         ∃ σ : X → Ty Y, ∀ i, (p.atSlot i).liftTypes σ = q.atSlot i := by
   obtain ⟨problem, hc, h⟩ := typed.exists_acyclic_compilation Empty
-  exact ⟨Empty ⊕ problem.Classes, inferInstance, _, compiled_closed_principal hc h⟩
+  exact ⟨Empty ⊕ problem.Classes Empty, inferInstance, _, compiled_closed_principal hc h⟩
 
 /-- Every bounded solution witnesses an upper bound on the principal depth.
 This bound requires no construction of the principal types. -/
@@ -104,7 +94,7 @@ theorem principalDepth_le {d : ℕ} {τ : TypeSlot t → Ty Base}
     (typed : (TypeAssignment.ofSlots t τ).Satisfies [] [])
     (bound : ∀ slot, (τ slot).arrowDepth ≤ d) : principalDepth t ≤ d := by
   refine iInf_le (fun k : typingDepths t => (k.val : ℕ∞)) ⟨d, ?_⟩
-  refine ⟨_, ((slots_iff τ).mpr typed).liftTypes (fun _ => .base ()), fun slot => ?_⟩
+  refine ⟨_, ((solves_closed_iff τ).mpr typed).liftTypes (fun _ => .base ()), fun slot => ?_⟩
   rw [Ty.arrowDepth_rename]
   exact bound slot
 
@@ -120,7 +110,7 @@ theorem principalDepth_le_iff [Nonempty Base] {d : ℕ} :
     obtain ⟨⟨k, τ, solved, bound⟩, hk⟩ := iInf_lt_iff.mp lt
     have kd : k ≤ d := Nat.le_of_lt_succ (ENat.natCast_lt_natCast.mp hk)
     obtain ⟨a⟩ := ‹Nonempty Base›
-    refine ⟨_, (slots_iff _).mp (solved.liftTypes fun _ => .base a), fun i => ?_⟩
+    refine ⟨_, (solves_closed_iff _).mp (solved.liftTypes fun _ => .base a), fun i => ?_⟩
     rw [TypeAssignment.atSlot_ofSlots, Ty.arrowDepth_rename]
     exact (bound i).trans kd
   · rintro ⟨a, valid, bound⟩
@@ -135,7 +125,7 @@ theorem one_le_principalDepth (t : Term Var) : 1 ≤ principalDepth t := by
   apply le_iInf
   rintro ⟨d, τ, solved, bound⟩
   suffices 1 ≤ d from ENat.natCast_le_natCast.mpr this
-  have valid := (slots_iff τ).mp solved
+  have valid := (solves_closed_iff τ).mp solved
   cases t with
   | bvar _ | fvar _ => simp [TypeAssignment.ofSlots, TypeAssignment.Satisfies] at valid
   | abs body =>
@@ -192,48 +182,54 @@ theorem principalDepth_eq_of_factor [Fintype (TypeSlot t)] [Nonempty Base]
   rw [sub] at hi
   exact hi.trans (bound i)
 
+omit [DecidableEq Var] in
 /-- The syntax compiler's least finite quotient has height exactly the
 principal depth, for every choice of the base type carrier. -/
 theorem compiled_closed_height_eq_principalDepth
-    {problem : TypeProblem Base (InferencePort [] t)}
-    (hc : compileTypingProblem [] t = some problem)
-    (h : WellFounded problem.quotient.Child)
-    [Fintype problem.Classes] :
-    ↑(Finset.univ.sup (problem.quotient.height h)) = principalDepth t := by
+    {problem : TypeProblem (TypeSlot t)}
+    (hc : closedConstraints t = some problem)
+    (h : WellFounded (problem.quotient Base).Child)
+    [Fintype (problem.Classes Base)] :
+    ↑(Finset.univ.sup ((problem.quotient Base).height h)) = principalDepth t := by
+  classical
   let : Fintype (TypeSlot t) := Fintype.ofFinite _
   have ⟨valid, factor⟩ := compiled_closed_principal hc h
-  rw [compiled_closed_height_sup_eq hc h, principalDepth_eq_of_factor valid (factor Unit)]
-  simp only [TypeAssignment.atSlot_ofSlots, Function.comp_apply]
+  rw [problem.height_sup_eq h, principalDepth_eq_of_factor valid (factor Unit)]
+  simp only [TypeAssignment.atSlot_ofSlots]
 
+omit [DecidableEq Var] in
 /-- The depth bound `d` is attainable exactly when compilation succeeds,
 the partition after `d` synchronous rounds is stable and its quotient peels
-in at most `d + 1` waves. Closed terms have no rigid atoms to clash. -/
+in at most `d + 1` waves. The closed equations use only one constructor. -/
 theorem principalDepth_le_iff_rounds_peel (B : Type v) {d : ℕ} :
     principalDepth t ≤ d ↔
-      ∃ problem : TypeProblem B (InferencePort [] t), compileTypingProblem [] t = some problem ∧
-        let s := problem.graph.rounds problem.requests d
-        problem.graph.round s = s ∧ ∀ v, (problem.graph.quotientGraph s).peeled (d + 1) v := by
+      ∃ problem : TypeProblem (TypeSlot t), closedConstraints t = some problem ∧
+        let s := (problem.graph B).rounds problem.requests d
+        (problem.graph B).round s = s ∧
+          ∀ v, ((problem.graph B).quotientGraph s).peeled (d + 1) v := by
+  classical
   constructor
   · intro bound
     obtain ⟨a, valid, _⟩ := (principalDepth_le_iff (Base := B ⊕ Unit)).mp bound
-    obtain ⟨p, τ, hc, solved, _⟩ := TypeAssignment.Satisfies.exists_compiled_solution
-      (Γ := []) valid List.nodupKeys_nil
+    obtain ⟨p, hc, solved⟩ := (solves_closed_iff a.atSlot).mpr
+      (by rwa [TypeAssignment.ofSlots_atSlot])
+    change TypeProblem (TypeSlot t) at p
     obtain ⟨_, model, _⟩ := p.exists_isModel_of_satisfies solved
     obtain ⟨free, acyclic⟩ := model.closure_clashFree_acyclic
     have h := RankedTermGraph.wellFounded_child acyclic
-    let : Fintype p.Classes := Fintype.ofFinite _
+    let : Fintype (p.Classes B) := Fintype.ofFinite _
     rw [← compiled_closed_height_eq_principalDepth hc h, ENat.natCast_le_natCast] at bound
     have heights := fun v => Finset.sup_le_iff.mp bound v (Finset.mem_univ v)
     refine ⟨p, hc, ?_⟩
     dsimp only
     rw [RankedTermGraph.rounds_eq_closure_of_height_bound free h heights]
-    exact ⟨RankedTermGraph.round_eq_self_iff.mpr (p.graph.closure_childClosed _),
+    exact ⟨RankedTermGraph.round_eq_self_iff.mpr ((p.graph B).closure_childClosed _),
       fun v => (RankedTermGraph.peeled_iff_height_lt h _ _).mpr (Nat.lt_succ_of_le (heights v))⟩
   · rintro ⟨p, hc, fixed, peeled⟩
     rw [RankedTermGraph.rounds_eq_closure_of_fixed fixed] at peeled
-    have h : WellFounded p.quotient.Child :=
+    have h : WellFounded (p.quotient B).Child :=
       ⟨fun v => RankedTermGraph.acc_of_peeled (peeled v)⟩
-    let : Fintype p.Classes := Fintype.ofFinite _
+    let : Fintype (p.Classes B) := Fintype.ofFinite _
     rw [← compiled_closed_height_eq_principalDepth hc h, ENat.natCast_le_natCast]
     exact Finset.sup_le fun v _ =>
       Nat.le_of_lt_succ ((RankedTermGraph.peeled_iff_height_lt h _ _).mp (peeled v))

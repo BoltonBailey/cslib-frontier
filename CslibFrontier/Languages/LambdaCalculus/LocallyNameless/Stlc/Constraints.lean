@@ -17,13 +17,14 @@ import Mathlib.Data.Fintype.Option
 
 A type assignment supplies a type for each subterm occurrence and each lambda binder.
 The constraints check variable lookup and arrow types at applications and abstractions.
-Substitution for atoms preserves both typing derivations and solutions of the equations.
+`Ty.liftTypes` acts on every leaf. For types with atoms and unknowns,
+`Ty.subst` only replaces unknowns. Both actions preserve solutions.
 
 ## Main results
 
 * `typing_iff_exists_assignment` characterizes CSLib typing by assignments.
-* `typing_iff_solves_typingConstraints` characterizes typing by the generated
-  equations and the types at the fixed context ports.
+* `solvesTypeConstraints_iff_satisfies` relates solutions of the generated
+  equations to the assignments induced by the port map.
 -/
 
 public section
@@ -53,6 +54,19 @@ theorem liftTypes_liftTypes (A : Ty Base) (f : Base → Ty X) (g : X → Ty Y) :
     (A.liftTypes f).liftTypes g = A.liftTypes (fun a => (f a).liftTypes g) := by
   induction A <;> simp_all [liftTypes]
 
+/-- Substitute for unknowns, keeping atoms fixed. -/
+@[expose] def subst (σ : X → Ty (Base ⊕ Y)) : Ty (Base ⊕ X) → Ty (Base ⊕ Y) :=
+  liftTypes (Sum.elim (fun b => .base (.inl b)) σ)
+
+/-- A substitution into an inferred type also acts on the images of the first substitution. -/
+theorem subst_subst {F : Type*} (A : Ty (Base ⊕ F)) (σ : F → Ty (Base ⊕ X))
+    (τ : X → Ty (Base ⊕ Y)) : (A.subst σ).subst τ = A.subst fun x => (σ x).subst τ := by
+  unfold subst
+  rw [liftTypes_liftTypes]
+  congr 1
+  funext b
+  cases b <;> rfl
+
 /-- Arrow depth counts edges along a longest root-to-leaf path. -/
 @[expose] def arrowDepth : Ty Base → ℕ
   | .base _ => 0
@@ -65,12 +79,25 @@ theorem arrowDepth_le_liftTypes {A : Type w} {B : Type z} (t : Ty A) (f : A → 
   | base => exact Nat.zero_le _
   | arrow _ _ iha ihb => exact Nat.add_le_add_left (max_le_max iha ihb) 1
 
+/-- Substituting for unknowns cannot decrease arrow depth. -/
+theorem arrowDepth_le_subst (A : Ty (Base ⊕ X)) (σ : X → Ty (Base ⊕ Y)) :
+    A.arrowDepth ≤ (A.subst σ).arrowDepth :=
+  A.arrowDepth_le_liftTypes _
+
 /-- Renaming atoms preserves the entire arrow shape and hence its depth. -/
 theorem arrowDepth_rename (A : Ty Base) (f : Base → X) :
     (A.liftTypes (fun b => .base (f b))).arrowDepth = A.arrowDepth := by
   induction A with
   | base => rfl
   | arrow _ _ ih₁ ih₂ => simp only [Ty.liftTypes, Ty.arrowDepth, ih₁, ih₂]
+
+/-- Replacing each unknown by a single leaf leaves the arrow shape unchanged. -/
+theorem arrowDepth_subst_base (A : Ty (Base ⊕ X)) (f : X → Base ⊕ Y) :
+    (A.subst fun x => .base (f x)).arrowDepth = A.arrowDepth := by
+  let g := Sum.elim (fun b : Base => Sum.inl b) f
+  have eq : Sum.elim (fun b => Ty.base (.inl b)) (fun x => Ty.base (f x)) =
+      (fun x => Ty.base (g x)) := by funext x; cases x <;> rfl
+  rw [subst, eq, arrowDepth_rename]
 
 end Ty
 
@@ -122,11 +149,14 @@ end TypeAssignment
 
 variable [DecidableEq Var]
 
-private def HasAssignment (Γ : Context Var (Ty Base)) (Δ : List (Ty Base))
+/-- A simultaneous typing under named hypotheses and enclosing de Bruijn binders,
+with a specified root type. -/
+@[expose] def HasAssignment (Γ : Context Var (Ty Base)) (Δ : List (Ty Base))
     (t : Term Var) (A : Ty Base) : Prop :=
   ∃ ann : TypeAssignment Base t, ann.root = A ∧ ann.Satisfies Γ Δ
 
-@[simp] private theorem hasAssignment_bvar (Γ : Context Var (Ty Base)) (Δ : List (Ty Base))
+/-- A bound variable obtains its type from the enclosing stack. -/
+@[simp] theorem hasAssignment_bvar (Γ : Context Var (Ty Base)) (Δ : List (Ty Base))
     (i : ℕ) (A : Ty Base) : HasAssignment Γ Δ (.bvar i) A ↔ Δ[i]? = some A := by
   constructor
   · rintro ⟨ann, rfl, h⟩
@@ -135,6 +165,7 @@ private def HasAssignment (Γ : Context Var (Ty Base)) (Δ : List (Ty Base))
   · intro h
     exact ⟨.bvar A, rfl, h⟩
 
+/-- A free variable obtains its type from the named context. -/
 @[simp] private theorem hasAssignment_fvar (Γ : Context Var (Ty Base)) (Δ : List (Ty Base))
     (x : Var) (A : Ty Base) : HasAssignment Γ Δ (.fvar x) A ↔ Γ.dlookup x = some A := by
   constructor
@@ -144,6 +175,7 @@ private def HasAssignment (Γ : Context Var (Ty Base)) (Δ : List (Ty Base))
   · intro h
     exact ⟨.fvar A, rfl, h⟩
 
+/-- An abstraction extends the stack with its domain type. -/
 @[simp] private theorem hasAssignment_abs (Γ : Context Var (Ty Base)) (Δ : List (Ty Base))
     (body : Term Var) (T : Ty Base) :
     HasAssignment Γ Δ (.abs body) T ↔
@@ -155,7 +187,8 @@ private def HasAssignment (Γ : Context Var (Ty Base)) (Δ : List (Ty Base))
   · rintro ⟨A, B, rfl, a, rfl, h⟩
     exact ⟨.abs (.arrow A a.root) A a, rfl, rfl, h⟩
 
-@[simp] private theorem hasAssignment_app (Γ : Context Var (Ty Base)) (Δ : List (Ty Base))
+/-- Application requires compatible root types under the same hypotheses. -/
+@[simp] theorem hasAssignment_app (Γ : Context Var (Ty Base)) (Δ : List (Ty Base))
     (f a : Term Var) (B : Ty Base) :
     HasAssignment Γ Δ (.app f a) B ↔
       ∃ A, HasAssignment Γ Δ f (.arrow A B) ∧ HasAssignment Γ Δ a A := by
@@ -166,7 +199,9 @@ private def HasAssignment (Γ : Context Var (Ty Base)) (Δ : List (Ty Base))
   · rintro ⟨A, ⟨f', hf, hfc⟩, a', rfl, hac⟩
     exact ⟨.app B f' a', rfl, hf, hfc, hac⟩
 
-private theorem hasAssignment_openRec {t : Term Var} {x : Var} (fresh : x ∉ t.fv)
+/-- Opening the outermost enclosing binder with a fresh name preserves the
+possible root types. The inner stack keeps its original de Bruijn indices. -/
+theorem hasAssignment_openRec {t : Term Var} {x : Var} (fresh : x ∉ t.fv)
     (Γ : Context Var (Ty Base)) (Δ : List (Ty Base)) (A B : Ty Base) :
     HasAssignment Γ (Δ ++ [A]) t B ↔
       HasAssignment (⟨x, A⟩ :: Γ) Δ (openRec Δ.length (.fvar x) t) B := by
@@ -425,62 +460,26 @@ theorem solvesTypeConstraints_iff_satisfies {free : Var → Option Vertex} (τ :
       TypeAssignment.Satisfies, TypeAssignment.ofSlots_root, TypeConstraint.Holds,
       Function.comp_def]
 
-/-- The vertices of the type equations for a term in a context. Each free variable in scope
-has one vertex, shared by all of its occurrences. -/
-abbrev InferencePort (Γ : Context Var (Ty Base)) (t : Term Var) :=
-  TypeSlot t ⊕ {x // x ∈ Γ.dom}
+/-- Substitution preserves a simultaneous assignment when applied to its
+enclosing types as well as its source slots. -/
+theorem TypeAssignment.Satisfies.map_slots {t : Term Var} {X : Type w} {Y : Type z}
+    {a : TypeAssignment X t} {stack : List (Ty X)}
+    (valid : a.Satisfies [] stack) (f : X → Ty Y) :
+    (TypeAssignment.ofSlots t (fun s => (a.atSlot s).liftTypes f)).Satisfies []
+      (stack.map (Ty.liftTypes f)) := by
+  have solves := (solvesTypeConstraints_iff_satisfies id (Γ := [])
+    (free := fun _ => none) (fun _ => rfl) t stack a.atSlot).mpr (by
+      simpa only [Function.id_comp, List.map_id, TypeAssignment.ofSlots_atSlot] using valid)
+  exact (solvesTypeConstraints_iff_satisfies (Ty.liftTypes f) (Γ := [])
+    (free := fun _ => none) (fun _ => rfl) t stack a.atSlot).mp (solves.liftTypes f)
 
-/-- The shared port of a free variable declared in the supplied context. -/
-@[expose] def freePort (Γ : Context Var (Ty Base)) (t : Term Var) (x : Var) :
-    Option (InferencePort Γ t) :=
-  if h : x ∈ Γ.dom then some (.inr ⟨x, h⟩) else none
-
-/-- Compile the type equations of a scoped term relative to its context. -/
-@[expose] def typingConstraints (Γ : Context Var (Ty Base)) (t : Term Var) :
-    Option (List (TypeConstraint (InferencePort Γ t))) :=
-  compileTypeConstraints (freePort Γ t) [] t Sum.inl
-
-private theorem freePort_map (Γ : Context Var (Ty Base)) (t : Term Var)
-    (τ : InferencePort Γ t → Ty Base)
-    (hτ : ∀ x : {x // x ∈ Γ.dom}, Γ.dlookup x.val = some (τ (.inr x)))
-    (x : Var) :
-    (freePort Γ t x).map τ = Γ.dlookup x := by
-  unfold freePort
-  split
-  · rename_i h
-    exact (hτ ⟨x, h⟩).symm
-  · rename_i h
-    exact (List.dlookup_eq_none.mpr (by simpa [Context.dom] using h)).symm
-
-/-- The compiled equations characterize CSLib typing. Context roots are interpreted
-by their declared types and the result root is interpreted by the type being inferred. -/
-theorem typing_iff_solves_typingConstraints [HasFresh Var]
-    {Γ : Context Var (Ty Base)} {t : Term Var} {A : Ty Base} (wf : HasWellFormed.wf Γ) :
-    Typing Γ t A ↔
-      ∃ τ : InferencePort Γ t → Ty Base, τ (.inl .result) = A ∧
-        (∀ x : {x // x ∈ Γ.dom}, Γ.dlookup x.val = some (τ (.inr x))) ∧
-        SolvesTypeConstraints τ (typingConstraints Γ t) := by
-  rw [typing_iff_exists_assignment wf]
-  constructor
-  · rintro ⟨ann, hroot, hAnn⟩
-    let value (x : {x // x ∈ Γ.dom}) :=
-      (Γ.dlookup x.val).get (List.dlookup_isSome.mpr (by simpa [Context.dom] using x.property))
-    let τ : InferencePort Γ t → Ty Base := Sum.elim ann.atSlot value
-    have hτ (x : {x // x ∈ Γ.dom}) :
-        Γ.dlookup x.val = some (τ (.inr x)) := (Option.some_get _).symm
-    refine ⟨τ, ?_, hτ, ?_⟩
-    · change ann.atSlot .result = A
-      rwa [TypeAssignment.atSlot_result]
-    · unfold typingConstraints
-      rw [solvesTypeConstraints_iff_satisfies τ (freePort_map Γ t τ hτ)]
-      simpa only [List.map_nil, τ, Function.comp_def, Sum.elim_inl, TypeAssignment.ofSlots_atSlot]
-        using hAnn
-  · rintro ⟨τ, hroot, hτ, hSolves⟩
-    refine ⟨TypeAssignment.ofSlots t (τ ∘ Sum.inl), ?_, ?_⟩
-    · rw [TypeAssignment.ofSlots_root]
-      exact hroot
-    · unfold typingConstraints at hSolves
-      exact (solvesTypeConstraints_iff_satisfies τ (freePort_map Γ t τ hτ) t [] Sum.inl).mp
-        hSolves
+/-- Substituting for the unknowns in a solution preserves the equations
+when the same substitution acts on the entire stack and every slot. -/
+theorem TypeAssignment.Satisfies.subst {t : Term Var} {X : Type w} {Y : Type z}
+    {a : TypeAssignment (Base ⊕ X) t} {stack : List (Ty (Base ⊕ X))}
+    (valid : a.Satisfies [] stack) (σ : X → Ty (Base ⊕ Y)) :
+    (TypeAssignment.ofSlots t (fun s => (a.atSlot s).subst σ)).Satisfies []
+      (stack.map (Ty.subst σ)) :=
+  valid.map_slots _
 
 end Cslib.LambdaCalculus.LocallyNameless.Stlc

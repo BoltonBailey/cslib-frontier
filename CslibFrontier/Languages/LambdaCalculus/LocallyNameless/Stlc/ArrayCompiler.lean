@@ -18,8 +18,9 @@ import CslibFrontier.Computability.PRAM.BlockWrite
 # CREW emission of STLC type constraints
 
 A scope-resolved source is supplied as rows whose edges are row indices. The compiler uses
-one lane per source row and writes one field per stage. Each source row has a result port and
-a slot for a binder port. The emitted rows contain only equality and arrow equations.
+one lane per row and writes one field per stage. Each source row has a result port and
+a binder port. Context arrows use the binder ports of two other rows. The emitted rows
+contain only equality and arrow equations.
 
 ## Main results
 
@@ -40,44 +41,61 @@ open Cslib.PRAM Cslib.WordRAM Untyped
 
 universe u
 
-/-- A scope-resolved node. Bound references identify the row of their binder. -/
+/-- Source and type rows share a three-word format (tag and two edges).
+A source row stores its type at the result port. A type row uses the binder
+port, so a bound occurrence can point to a lambda or to an enclosing type.
+
+* A bound occurrence (tag 0) points to the row that owns its binder.
+* An abstraction (tag 1) points to the body. Its binder port types the parameter.
+* An application (tag 2) points to the function and argument.
+* A type leaf (tag 0, self edge) equates both ports. The atom prefix distinguishes
+  fixed atoms from shared unknowns.
+* An arrow (tag 3) points to the type rows of the domain and codomain.
+
+Unused edge words are zero. -/
 inductive ScopedRow (n : ℕ) where
-  /-- A bound variable and the row of its binder. -/
+  /-- A bound occurrence with its owner, or a type leaf pointing to itself. -/
   | bound (owner : Fin n)
   /-- A lambda node with its body row. -/
   | abs (body : Fin n)
   /-- An application with its function and argument rows. -/
   | app (fn arg : Fin n)
+  /-- The type at this row is the arrow between two context types. -/
+  | arrow (domain codomain : Fin n)
 
 namespace ScopedRow
 
 variable {n : ℕ}
 
+/-- A fixed atom or shared unknown. Its result and binder ports are aliases. -/
+abbrev leaf (self : Fin n) : ScopedRow n := .bound self
+
 /-- The port for the type of the subterm rooted at this row. -/
 @[expose] def resultPort (row : Fin n) : Fin (2 * n) := ⟨2 * row.val, by omega⟩
 
-/-- The slot for the type of the binder at a lambda row. -/
+/-- The type of a lambda binder or a supplied context type. -/
 @[expose] def binderPort (row : Fin n) : Fin (2 * n) := ⟨2 * row.val + 1, by omega⟩
 
 @[simp] theorem resultPort_val (row : Fin n) : (resultPort row).val = 2 * row.val := rfl
 
 @[simp] theorem binderPort_val (row : Fin n) : (binderPort row).val = 2 * row.val + 1 := rfl
 
-/-- The three input words, ordered as tag, first edge, second edge. The tags
-for bound variables, abstractions, and applications are zero, one, and two. -/
+/-- The three input words in tag, first edge, second edge order. -/
 @[expose] def field (row : ScopedRow n) (column : Fin 3) : ℕ :=
   let (tag, firstEdge, secondEdge) := match row with
     | .bound owner => (0, owner.val, 0)
     | .abs body => (1, body.val, 0)
     | .app fn arg => (2, fn.val, arg.val)
+    | .arrow a b => (3, a.val, b.val)
   if column.val = 0 then tag
   else if column.val = 1 then firstEdge else secondEdge
 
-/-- The one equality or arrow equation at a source row. -/
+/-- One equality or arrow equation per input row. -/
 @[expose] def constraint (index : Fin n) : ScopedRow n → TypeConstraint (Fin (2 * n))
   | .bound owner => .same (resultPort index) (binderPort owner)
   | .abs body => .arrow (resultPort index) (binderPort index) (resultPort body)
   | .app fn arg => .arrow (resultPort fn) (resultPort arg) (resultPort index)
+  | .arrow a b => .arrow (binderPort index) (binderPort a) (binderPort b)
 
 end ScopedRow
 
@@ -141,6 +159,42 @@ private theorem column_bound (field : Fin 4) : field.val * n + n ≤ 4 * n := by
 @[expose] def Encodes (memory : Memory M w) (rows : Fin n → ScopedRow n) : Prop :=
   ∀ row column, (memory (layout.sourceCell row column)).val = (rows row).field column
 
+include layout in
+/-- Every input field, including the fourth row tag, fits at any addressable
+layout. The output table already reserves four words per input row. -/
+private theorem field_lt (row : ScopedRow n) (j : Fin 3) (width : M ≤ 2 ^ w) :
+    row.field j < 2 ^ w := by
+  have room := layout.outputFits.trans width
+  have pos : 0 < n := by
+    cases row with
+    | bound i | abs i | app i _ | arrow i _ => exact Nat.zero_lt_of_lt i.isLt
+  cases row <;> simp only [ScopedRow.field] <;> split_ifs <;> omega
+
+/-- One concrete encoding, with arbitrary filler at non-input addresses. -/
+def input (rows : Fin n → ScopedRow n) (filler : Word w) : Memory M w := fun a =>
+  let offset := a.val - layout.sourceBase
+  let j : Fin 3 := ⟨offset % 3, Nat.mod_lt _ (by decide)⟩
+  if h : layout.sourceBase ≤ a.val ∧ offset / 3 < n then
+    let x := (rows ⟨offset / 3, h.2⟩).field j
+    ⟨x % 2 ^ w, Nat.mod_lt _ (Nat.two_pow_pos _)⟩
+  else filler
+
+/-- The row-major input is faithful, including at a nonzero source base. -/
+theorem encodes_input (rows : Fin n → ScopedRow n) (filler : Word w) (width : M ≤ 2 ^ w) :
+    layout.Encodes (layout.input rows filler) rows := by
+  intro i j
+  let a := layout.sourceCell i j
+  let off := a.val - layout.sourceBase
+  have addr : a.val = layout.sourceBase + 3 * i.val + j.val := rfl
+  have iEq : off / 3 = i.val := by unfold off; omega
+  have jEq : (⟨off % 3, Nat.mod_lt _ (by decide)⟩ : Fin 3) = j :=
+    Fin.ext (show off % 3 = j.val by unfold off; omega)
+  have active : layout.sourceBase ≤ a.val ∧ off / 3 < n := by omega
+  have kEq : (⟨off / 3, active.2⟩ : Fin n) = i := Fin.ext iEq
+  change (layout.input rows filler a).val = _
+  unfold off at active kEq jEq
+  simp only [input, dite_eq_left active, kEq, jEq, Nat.mod_eq_of_lt (layout.field_lt _ _ width)]
+
 /-- The output table in memory contains the compiled equations. -/
 @[expose] def Emits (memory : Memory M w) (rows : Fin n → ScopedRow n) : Prop :=
   ∀ row column, (memory (layout.outputCell row column)).val =
@@ -159,14 +213,16 @@ private def isRow (i : Fin n) (tag : ℕ) : Expr :=
 private def emitWord (i : Fin n) (column : Fin 4) : Expr :=
   if column.val = 0 then .less (.literal 0) (layout.sourceWord i 0)
   else if column.val = 1 then
-    .select (layout.isRow i 2) (layout.doubledEdge i 1) (.literal (2 * i.val))
+    .select (layout.isRow i 2) (layout.doubledEdge i 1)
+      (.select (layout.isRow i 3) (.literal (2 * i.val + 1)) (.literal (2 * i.val)))
   else if column.val = 2 then
     .select (layout.isRow i 1) (.literal (2 * i.val + 1))
-      (.select (layout.isRow i 0) (.bin .add (layout.doubledEdge i 1) (.literal 1))
-        (layout.doubledEdge i 2))
+      (.select (layout.isRow i 2) (layout.doubledEdge i 2)
+        (.bin .add (layout.doubledEdge i 1) (.literal 1)))
   else
     .select (layout.isRow i 1) (layout.doubledEdge i 1)
-      (.select (layout.isRow i 2) (.literal (2 * i.val)) (.literal 0))
+      (.select (layout.isRow i 3) (.bin .add (layout.doubledEdge i 2) (.literal 1))
+        (.select (layout.isRow i 2) (.literal (2 * i.val)) (.literal 0)))
 
 private def writeColumn (f : Fin 4) : Program P :=
   .stage ((layout.column f).write fun i => layout.emitWord i f)
@@ -181,7 +237,8 @@ private theorem emitWord_eval (memory : Memory M w) (rows : Fin n → ScopedRow 
     Evaluates memory (layout.emitWord i column) (((rows i).constraint i).field column) 16 2 := by
   have size := layout.outputFits
   have bound := i.isLt
-  have two : Fits w 2 := lt_of_lt_of_le (by omega) fit
+  have three : Fits w 3 := lt_of_lt_of_le (by omega) fit
+  have two := three.of_le (by decide : 2 ≤ 3)
   have one := two.of_le (by decide : 1 ≤ 2)
   have zero := two.of_le (by decide : 0 ≤ 2)
   have result (j : Fin n) : Fits w (2 * j.val) :=
@@ -209,33 +266,38 @@ private theorem emitWord_eval (memory : Memory M w) (rows : Fin n → ScopedRow 
       simpa [hi, ScopedRow.field, ScopedRow.constraint, TypeConstraint.field, emitWord]
         using test.mono (by decide : 4 ≤ 16) le_rfl
   · simp only [emitWord, Nat.one_ne_zero, ite_false, ite_true]
-    refine (choose (steps := 4) rfl two ?_).mono (by decide) le_rfl
+    refine (choose (steps := 6) rfl two ?_).mono (by decide) le_rfl
     cases hi : rows i with
-    | bound _ | abs _ =>
-      simpa [ScopedRow.field, ScopedRow.constraint, TypeConstraint.field, ScopedRow.resultPort]
-        using res.mono (by decide : 1 ≤ 4) le_rfl
+    | bound _ | abs _ => exact choose hi three res
     | app fn arg =>
-      simpa [ScopedRow.field, ScopedRow.constraint, TypeConstraint.field, ScopedRow.resultPort]
-        using doubled 1 fn (by simp [hi, ScopedRow.field])
+      exact (doubled 1 fn (by simp [hi, ScopedRow.field])).mono (by decide) le_rfl
+    | arrow _ _ =>
+      apply choose (steps := 1) hi three
+      exact (Evaluates.literal memory (binder i)).mono le_rfl (by decide)
   · simp only [emitWord, Nat.reduceEqDiff, ite_false]
     apply choose (steps := 11) rfl one
     cases hi : rows i with
-    | bound owner =>
-      apply choose (steps := 6) hi zero
+    | bound owner | arrow owner _ =>
+      apply choose (steps := 6) hi two
       exact (doubled 1 owner (by simp [hi, ScopedRow.field])).bin (op := .add)
         (.literal _ one) (binder owner)
     | abs _ => exact (Evaluates.literal memory (binder i)).mono (by decide) (by decide)
     | app _ arg =>
-      apply choose (steps := 6) hi zero
+      apply choose (steps := 6) hi two
       exact (doubled 2 arg (by simp [hi, ScopedRow.field])).mono (by decide) le_rfl
   · simp only [emitWord, Nat.reduceEqDiff, ite_false]
-    refine (choose (steps := 6) rfl one ?_).mono (by decide) le_rfl
+    apply choose (steps := 11) rfl one
     cases hi : rows i with
     | bound _ =>
+      apply choose (steps := 6) hi three
       apply choose (steps := 1) hi two
       exact (Evaluates.literal memory zero).mono le_rfl (by decide)
     | abs j => exact (doubled 1 j (by simp [hi, ScopedRow.field])).mono (by decide) le_rfl
-    | app _ _ => exact choose hi two res
+    | app _ _ => exact choose hi three (choose hi two res)
+    | arrow _ j =>
+      apply choose (steps := 6) hi three
+      exact (doubled 2 j (by simp [hi, ScopedRow.field])).bin (op := .add)
+        (.literal _ one) (binder j)
 
 private def Prefix (rows : Fin n → ScopedRow n) (k : ℕ) (memory : Memory M w) : Prop :=
   layout.Encodes memory rows ∧ ∀ i f, f.val < k →
@@ -333,6 +395,25 @@ variable {scope : List (Fin n)} {row : Fin n} {t : Term Var}
   | _, row, _, .bound _ _ => [row]
   | _, row, _, .abs _ body => row :: body.preorder
   | _, row, _, .app _ fn arg => row :: (fn.preorder ++ arg.preorder)
+
+/-- Type arrows can only occur outside the source traversal. -/
+theorem ne_arrow (layout : ResolvedLayout rows scope row t) {i a b : Fin n}
+    (hi : i ∈ layout.preorder) : rows i ≠ .arrow a b := by
+  induction layout with
+  | bound _ atRow =>
+    rw [preorder, List.mem_singleton] at hi
+    simp [hi, atRow]
+  | abs atRow _ ih =>
+    rw [preorder, List.mem_cons] at hi
+    rcases hi with rfl | hi
+    · simp [atRow]
+    · exact ih hi
+  | app atRow _ _ ihFn ihArg =>
+    rw [preorder, List.mem_cons, List.mem_append] at hi
+    rcases hi with rfl | hi | hi
+    · simp [atRow]
+    · exact ihFn hi
+    · exact ihArg hi
 
 /-- The local row compiler agrees with recursive constraint generation, in pre-order. -/
 theorem compileTypeConstraints_eq (layout : ResolvedLayout rows scope row t) :
@@ -472,6 +553,48 @@ theorem satisfies_ofSlots_iff_constraints [DecidableEq Var]
   have visit (i : Fin n) : i ∈ layout.preorder := covers (List.mem_finRange i)
   simpa only [visit, forall_const] using layout.satisfies_iff_source_solves τ
 
+/-- Complete a source assignment on the whole array, using the supplied
+types on both ports of each external row. Only the equations of the source
+are required here. Rows outside both lists and unused source ports are
+filled from the root. -/
+theorem extend_assignment [DecidableEq Var] (layout : ResolvedLayout rows scope row t)
+    {external : List (Fin n)} (unique : layout.preorder.Nodup)
+    (disjoint : layout.preorder.Disjoint external)
+    (owners : scope ⊆ external) (supplied : Fin n → Ty Base) (ann : TypeAssignment Base t)
+    (valid : ann.Satisfies [] (scope.map supplied)) :
+    ∃ τ : Fin (2 * n) → Ty Base, (∀ s, τ (layout.ports s) = ann.atSlot s) ∧
+      (∀ i ∈ external, τ (ScopedRow.resultPort i) = supplied i ∧
+        τ (ScopedRow.binderPort i) = supplied i) ∧
+      (∀ i ∈ layout.preorder, ((rows i).constraint i).Holds τ) ∧
+      ∀ p, (∃ s, τ p = ann.atSlot s) ∨ ∃ i ∈ external, τ p = supplied i := by
+  classical
+  let fill (p : Fin (2 * n)) := if portRow p ∈ external then supplied (portRow p) else ann.root
+  let τ := Function.extend layout.ports ann.atSlot fill
+  have source (s : TypeSlot t) : τ (layout.ports s) = ann.atSlot s :=
+    (layout.ports_injective unique).extend_apply _ _ s
+  have extra {p : Fin (2 * n)} (hp : portRow p ∈ external) : τ p = supplied (portRow p) := by
+    have outside : ¬ ∃ s, layout.ports s = p := by
+      rintro ⟨s, rfl⟩
+      exact List.disjoint_left.mp disjoint (layout.portRow_mem s) hp
+    exact (Function.extend_apply' ann.atSlot fill p outside).trans (ite_eq_left hp)
+  have both (i) (hi : i ∈ external) :
+      τ (ScopedRow.resultPort i) = supplied i ∧ τ (ScopedRow.binderPort i) = supplied i :=
+    ⟨by simpa using extra (p := ScopedRow.resultPort i) (by simpa using hi),
+      by simpa using extra (p := ScopedRow.binderPort i) (by simpa using hi)⟩
+  refine ⟨τ, source, both, (layout.satisfies_iff_source_solves τ).mp ?_, fun p => ?_⟩
+  · have slots : τ ∘ layout.ports = ann.atSlot := funext source
+    have stack : scope.map (τ ∘ ScopedRow.binderPort) = scope.map supplied :=
+      List.map_congr_left fun i hi => (both i (owners hi)).2
+    rwa [slots, TypeAssignment.ofSlots_atSlot, stack]
+  · by_cases h : portRow p ∈ external
+    · exact .inr ⟨_, h, extra h⟩
+    left
+    by_cases hs : ∃ s, layout.ports s = p
+    · obtain ⟨s, rfl⟩ := hs
+      exact ⟨s, source s⟩
+    exact ⟨.result, (Function.extend_apply' ann.atSlot fill p hs).trans
+      ((ite_eq_right h).trans ann.atSlot_result.symm)⟩
+
 /-- A satisfying syntax assignment extends to a numerical solution with the
 same type at each reported port. -/
 theorem numericSolution_of_assignment [DecidableEq Var] (layout : ResolvedLayout rows [] row t)
@@ -479,14 +602,10 @@ theorem numericSolution_of_assignment [DecidableEq Var] (layout : ResolvedLayout
     (satisfies : ann.Satisfies [] []) :
     ∃ τ : Fin (2 * n) → Ty Base, (∀ s, τ (layout.ports s) = ann.atSlot s) ∧
       ∀ i, ((rows i).constraint i).Holds τ := by
-  classical
-  let τ := Function.extend layout.ports ann.atSlot (fun _ => ann.root)
-  have hinj := layout.ports_injective (covers.nodup_iff.mpr (List.nodup_finRange n))
-  have hval (s : TypeSlot t) : τ (layout.ports s) = ann.atSlot s :=
-    hinj.extend_apply _ _ s
-  have hfun : τ ∘ layout.ports = ann.atSlot := funext hval
-  refine ⟨τ, hval, (layout.satisfies_ofSlots_iff_constraints covers.symm.subset τ).mp ?_⟩
-  rwa [hfun, TypeAssignment.ofSlots_atSlot]
+  obtain ⟨τ, slots, _, solves, _⟩ := layout.extend_assignment (external := [])
+    (covers.nodup_iff.mpr (List.nodup_finRange n)) (by simp) (by simp) (fun _ => ann.root) ann
+    satisfies
+  exact ⟨τ, slots, fun i => solves i (covers.symm.subset (List.mem_finRange i))⟩
 
 /-- Solving the rows visited by a closed traversal yields a typing, even
 without fresh names or any condition on the remaining rows. -/

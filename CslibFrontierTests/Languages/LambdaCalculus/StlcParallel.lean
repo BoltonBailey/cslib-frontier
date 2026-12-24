@@ -7,15 +7,17 @@ Authors: Win Wang
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.ContextRows
 import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.ParallelCREW
 import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.ParallelMinCRCW
 import Mathlib.Tactic.FinCases
 
 /-!
-# Closed STLC inference with shuffled rows
+# STLC inference with shuffled rows and shared assumptions
 
 The same two inputs exercise the public specifications of both machines. They include
 a nonzero root, a variable before its binder, and nonzero initial scratch.
+Open applications exercise rigid atoms and shared unknowns in the row equations.
 -/
 
 -- No fixtures from this module are part of the library API.
@@ -96,12 +98,12 @@ private theorem shuffled_success (solver : ClosedSolver rule 5 M P w) (hw : 4 < 
   unfold Success
   refine (solver.of_principalDepth source covers mem (encodes solver hw) Unit (D := 1) depth).map ?_
   rintro m ⟨accepted, result⟩
-  obtain ⟨labels, dag, reads, valid, _⟩ := result.joint_readback.{0,0,0} source covers accepted
+  obtain ⟨labels, dag, reads, principal⟩ := result.joint_readback source covers accepted
   refine ⟨accepted, result, labels, reads, dag, ?_⟩
   let table := decodeBinaryGraph (L := typeLanguage Unit) solver.layout.finish.peel.binary m
     TypeSymbol.arrow
   let p (i : Fin 10) := typeTermEquiv.symm (table.readback dag (labels (port (n := 5) i)))
-  have solves := (source.satisfies_ofSlots_iff_constraints covers.symm.subset p).mp valid
+  have solves := (source.satisfies_ofSlots_iff_constraints covers.symm.subset p).mp principal.valid
   have v0 : p 0 = p 5 := solves 0
   have v1 : p 2 = p 9 := solves 1
   have a2 : p 4 = .arrow (p 5) (p 0) := solves 2
@@ -168,5 +170,60 @@ example : Success (crewSolver (crewWorkspaceWords_le 5) (crewWidth 5)) :=
 -- width allowed by the bound on the 32 packed proposal keys.
 example : Rejection (crewSolver (n := 4) (M := 738) (w := 13) (by decide) (by decide)) :=
   shuffled_rejection _ (by decide)
+
+namespace OpenApplication
+
+variable {F : Type*}
+
+-- Resolve #0 #1 with the function and argument supplied by the stack.
+private def applyVars : Term ℕ := .app (.bvar 0) (.bvar 1)
+
+private def Solvable (f x : Ty (Bool ⊕ F)) (X : Type*) : Prop :=
+  ∃ (n k : ℕ) (rows : Fin n → ScopedRow n) (scope : List (Fin n)) (r : Fin n)
+    (names : Fin k ↪ Bool) (src : ResolvedLayout rows scope r applyVars)
+    (ctx : ContextLayout src names [f, x]) (τ : Fin (2 * n) → Ty (Bool ⊕ X)),
+    ContextSolution rows names ctx.fit τ
+
+private theorem solvable_iff (f x : Ty (Bool ⊕ F)) (X : Type*) :
+    Solvable f x X ↔ ∃ (σ : F → Ty (Bool ⊕ X)) (B : Ty (Bool ⊕ X)),
+      f.subst σ = .arrow (x.subst σ) B := by
+  constructor
+  · rintro ⟨_, _, _, _, _, _, _, ctx, τ, ok⟩
+    obtain ⟨σ, eq⟩ := ctx.instance_of_solution ok
+    have sat := ctx.satisfies ok
+    rw [← eq] at sat
+    have app : HasAssignment [] _ applyVars _ := ⟨_, rfl, sat⟩
+    exact ⟨σ, _, by simpa [applyVars] using app⟩
+  · rintro ⟨σ, B, eq⟩
+    obtain ⟨_, _, _, _, _, _, _, ⟨ctx⟩, _⟩ :=
+      ContextLayout.exists_layout (t := applyVars) [f, x] rfl rfl
+    let a : TypeAssignment (Bool ⊕ X) applyVars := .app B (.bvar (f.subst σ)) (.bvar (x.subst σ))
+    obtain ⟨τ, ok, _⟩ := ctx.extend (a := a) ⟨σ, rfl⟩ ⟨eq, rfl, rfl⟩
+    exact ⟨_, _, _, _, _, _, _, ctx, τ, ok⟩
+
+private def atom (b : Bool) : Ty (Bool ⊕ Empty) := .base (.inl b)
+
+-- Even with output unknowns, different atoms cannot merge, nor can an atom become an arrow.
+example (b : Bool) (X : Type*) :
+    Solvable (.arrow (atom false) (atom false)) (atom b) X ↔ b = false := by
+  simp [solvable_iff, atom, Ty.subst, Ty.liftTypes, eq_comm]
+
+example (b : Bool) (X : Type*) : ¬ Solvable (atom false) (atom b) X := by
+  simp [solvable_iff, atom, Ty.subst, Ty.liftTypes]
+
+-- Two unknowns can be instantiated independently. Sharing one would require A = A → B.
+example (x y : Bool) (X : Type*) : Solvable (.base (.inr x)) (.base (.inr y)) X ↔ x ≠ y := by
+  rw [solvable_iff]
+  constructor
+  · rintro ⟨σ, B, eq⟩ rfl
+    have depth := congrArg Ty.arrowDepth (show σ x = .arrow (σ x) B from eq)
+    rw [Ty.arrowDepth] at depth
+    omega
+  · intro h
+    let A : Ty (Bool ⊕ X) := .base (.inl false)
+    refine ⟨fun i => if i = x then .arrow A A else A, A, ?_⟩
+    simp [Ty.subst, Ty.liftTypes, Ne.symm h]
+
+end OpenApplication
 
 end CslibFrontierTests.StlcParallel

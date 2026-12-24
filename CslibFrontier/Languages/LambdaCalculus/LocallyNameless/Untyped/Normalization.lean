@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Foundations.Relation.Termination
 public import Cslib.Languages.LambdaCalculus.LocallyNameless.Untyped.FullBeta
+import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Untyped.NodeCount
 
 /-!
 # Executable normalization of strongly normalizing lambda terms
@@ -53,19 +54,6 @@ structure Normalization (M : Term Var) where
   reduces : Relation.ReflTransGen FullBeta M term
   /-- The computed term has no full beta successor. -/
   normal : Relation.Normal FullBeta term
-
-private def nodeCount : Term Var → Nat
-  | .bvar _ | .fvar _ => 1
-  | .abs M => nodeCount M + 1
-  | .app M N => nodeCount M + nodeCount N + 1
-
-private theorem nodeCount_openRec_fvar (M : Term Var) (x : Var) (k : Nat) :
-    nodeCount (openRec k (.fvar x) M) = nodeCount M := by
-  induction M generalizing k with
-  | bvar n => simp only [openRec, nodeCount]; split <;> rfl
-  | fvar x => rfl
-  | abs M ih => simp only [openRec, nodeCount, ih]
-  | app M N ihM ihN => simp only [openRec, nodeCount, ihM, ihN]
 
 private theorem normal_fvar (x : Var) : Relation.Normal FullBeta (.fvar x) := by
   rintro ⟨N, h⟩
