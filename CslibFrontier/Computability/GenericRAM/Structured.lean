@@ -104,18 +104,28 @@ private abbrev flatMachine (k : M.Config) : Cslib.Program.FlatMachine (instructi
     change t.eval k x = some false at ht
     simp [Next, step, hhere, hp, ht, Outcome.continue, hpc (pc + 1) h]
 
+private abbrev assembleIS (M : Model) (r : ℕ) : Cslib.Program.InstructionSet where
+  Data := Unit
+  Op := Op M r
+  Test := Cond M r
+  eval _ _ := none
+  Holds _ _ := False
+
+private abbrev assembleMachine (M : Model) (r : ℕ) :
+    Cslib.Program.FlatMachine (assembleIS M r) where
+  Instr := Instr M r
+  op := .op
+  goto := .jump
+  jumpIf := .branch
+  Step _ _ _ := True
+  step_op _ _ := trivial
+  step_goto _ := trivial
+  step_jumpIf_pos _ _ := trivial
+  step_jumpIf_neg _ _ := trivial
+
 /-- Assemble at a specified instruction label, independently of the execution configuration. -/
 def Code.assemble (c : Code M r) (pc : ℕ) : Program M r :=
-  Cslib.Program.Code.assemble
-    (I := {
-      Data := Unit
-      Op := Op M r
-      Test := Cond M r
-      eval := fun _ _ => none
-      Holds := fun _ _ => False })
-    ⟨Instr M r, .op, .jump, .branch, fun _ _ _ => True,
-      fun _ _ => trivial, fun _ => trivial, fun _ _ => trivial, fun _ _ => trivial⟩
-    c pc
+  Cslib.Program.Code.assemble (assembleMachine M r) c pc
 
 private theorem Code.assemble_eq_flatMachine (c : Code M r) (pc : ℕ) (k : M.Config) :
     c.assemble pc = Cslib.Program.Code.assemble (flatMachine k) c pc := by
@@ -129,6 +139,15 @@ private theorem Code.assemble_eq_flatMachine (c : Code M r) (pc : ℕ) (k : M.Co
 /-- Assemble at label zero and append a halt returning the given register. -/
 @[expose] def Code.program (c : Code M r) (out : Fin r) : Program M r :=
   c.assemble 0 ++ [.halt out]
+
+/-- If jumps, tests, and halt satisfy `P`, then all instructions in `c.program out` satisfy `P`
+exactly when the emissions of `c`'s primitive operations do. -/
+theorem Code.forall_mem_program_iff (c : Code M r) (out : Fin r) (P : Instr M r → Prop)
+    (hjump : ∀ l, P (.jump l)) (hbranch : ∀ t l, P (.branch t l)) (hhalt : P (.halt out)) :
+    (∀ i ∈ c.program out, P i) ↔ ∀ o ∈ c.ops, P (.op o) := by
+  simp only [Code.program, List.mem_append, List.mem_singleton, or_imp, forall_and, forall_eq,
+    hhalt, and_true]
+  exact Cslib.Program.Code.forall_mem_assemble_iff (assembleMachine M r) c 0 P hjump hbranch
 
 private theorem Code.targets_assemble (c : Code M r) (pc : ℕ)
     {i : Instr M r} (hi : i ∈ c.assemble pc) : TargetsWithin (pc + c.size) i := by

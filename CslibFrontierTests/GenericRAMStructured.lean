@@ -157,10 +157,14 @@ private theorem scan {l : List ℝ} {mem : ℕ → real.Value} {w : ℕ} {x : Da
   have heq : j = l.length := by omega
   exact ⟨y, by simpa only [Nat.sub_zero] using he, heq ▸ hscan⟩
 
+private theorem sumCode_literalsFit : ProgramLiteralsFit 4 (sumCode.program 0) :=
+  programLiteralsFit_program_iff.mpr <| by
+    simp [sumCode, setup, body, loadAt, storeAt, InstrLiteralsFit, Const.Fits]
+
 example : RealComputableInO (fun l : List ℝ => l.foldl (· + ·) 0) (· + 1)
     (size := List.length) := by
   apply UniformComputableInOLogWord.of_program (k := 4) (c := 8)
-    (sumCode.program 0) (by decide) (by decide)
+    (sumCode.program 0) (by decide) (by decide) sumCode_literalsFit
   intro l w hw hinput mem hmem
   change InputFits w (entries.encode l) at hinput
   have hlen : l.length < 2 ^ w := by

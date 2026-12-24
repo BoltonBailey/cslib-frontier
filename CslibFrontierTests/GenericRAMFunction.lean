@@ -131,22 +131,28 @@ private theorem dropFirst_at_logWidth (size : List (ℝ × ℝ) → ℕ) (T : �
   obtain ⟨n, hexec, hn⟩ := dropFirst_correct l w (by omega) hi mem hmem0
   exact ⟨n, hexec, hn.trans (Nat.le_mul_of_pos_right 7 (Nat.succ_pos _))⟩
 
+private theorem dropFirst_literalsFit : ProgramLiteralsFit 3 dropFirst := by
+  intro instr hinstr
+  simp only [dropFirst, List.mem_cons, List.not_mem_nil, or_false] at hinstr
+  rcases hinstr with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp [InstrLiteralsFit, Const.Fits]
+
 example : UniformComputableInOLogWord points points List.tail List.length (fun _ => 1) := by
   exact UniformComputableInOLogWord.of_program (k := 3) (c := 7) dropFirst (by decide)
-    (by decide) (dropFirst_at_logWidth List.length (fun _ => 1))
+    (by decide) dropFirst_literalsFit (dropFirst_at_logWidth List.length (fun _ => 1))
 
 example : RealComputableInO (List.tail (α := ℝ × ℝ)) (fun _ => 1) := by
   exact UniformComputableInOLogWord.of_program (k := 3) (c := 7) dropFirst (by decide)
-    (by decide) (dropFirst_at_logWidth points.size (fun _ => 1))
+    (by decide) dropFirst_literalsFit (dropFirst_at_logWidth points.size (fun _ => 1))
 
 example : RealComputableInO (List.tail (α := ℝ × ℝ)) (fun n => n * Nat.log 2 n) := by
   exact UniformComputableInOLogWord.of_program (k := 3) (c := 7) dropFirst (by decide)
-    (by decide) (dropFirst_at_logWidth points.size (fun n => n * Nat.log 2 n))
+    (by decide) dropFirst_literalsFit (dropFirst_at_logWidth points.size (fun n => n * Nat.log 2 n))
 
 example : RealSearchComputableInO (fun l : List (ℝ × ℝ) => l ≠ [])
     (fun l out => ∃ p, l = p :: out) (fun _ => 1) (size := List.length) := by
   apply UniformSearchComputableInOLogWord.of_program (k := 3) (c := 7) dropFirst
-    (by decide) (by decide)
+    (by decide) (by decide) dropFirst_literalsFit
   rintro (_ | ⟨p, l⟩) hl
   · exact (hl rfl).elim
   · exact ⟨l, ⟨p, rfl⟩, dropFirst_at_logWidth List.length (fun _ => 1) (p :: l)⟩
@@ -242,11 +248,12 @@ private theorem boundedLiteralFamily_literalsFit (w : ℕ) :
 
 example : ComputableInTime encReal encReal (fun x : ℝ => x) (fun _ _ => 6)
     (fun _ w => 3 ≤ w) := by
-  refine ⟨3, boundedLiteralFamily, ⟨6, fun w => ?_⟩, boundedLiteralFamily_literalsFit,
+  refine ⟨3, boundedLiteralFamily, ⟨6, fun w => ?_⟩,
     fun x _ => ⟨InputFits.exists_ge (encReal.encode x) 3, x, rfl, ?_⟩⟩
   · unfold boundedLiteralFamily
     split_ifs <;> simp
-  · intro w hw _ mem hmem
+  · intro w hw _
+    refine ⟨boundedLiteralFamily_literalsFit w, fun mem hmem => ?_⟩
     have hpow : 2 ^ 3 ≤ 2 ^ w := Nat.pow_le_pow_right (by decide : 0 < 2) hw
     have hm : 0 < 2 ^ w - 1 := by omega
     have hcell0 : mem 0 = .inr x := by simpa using hmem.mem_eq_getElem (i := 0) (by simp)
@@ -367,5 +374,229 @@ example :
   intro hsolve
   obtain ⟨_, _, rfl, hrun⟩ := hsolve 0 trivial
   have hfit : InputFits 1 inp := by simp [InputFits, inp, admissible]
-  obtain ⟨n, hexec, _⟩ := hrun 1 le_rfl hfit mem₁ (InitialMemory.padField 1 inp 0)
+  obtain ⟨_, hmem⟩ := hrun 1 le_rfl hfit
+  obtain ⟨n, hexec, _⟩ := hmem mem₁ (InitialMemory.padField 1 inp 0)
   exact hnot₁ ⟨n, hexec⟩
+
+/-! ## Uniform literal width enforcement and uniform-to-nonuniform implication -/
+
+private noncomputable def constFive : Program real 2 :=
+  [.op (.const 1 (.rational 5)), .op (.store 0 1), .halt 0]
+
+private theorem constFive_literalsFit : ProgramLiteralsFit 3 constFive := by
+  intro instr hinstr
+  simp only [constFive, List.mem_cons, List.not_mem_nil, or_false] at hinstr
+  rcases hinstr with rfl | rfl | rfl
+  · change ((5 : ℚ).num.natAbs < 2 ^ 3 ∧ (5 : ℚ).den < 2 ^ 3)
+    decide
+  · trivial
+  · trivial
+
+example : UniformComputableInTime encReal encReal (fun _ : ℝ => (5 : ℝ))
+    (fun _ _ => 3) (fun _ w => 3 ≤ w) ∧
+    ComputableInTime encReal encReal (fun _ : ℝ => (5 : ℝ))
+      (fun _ _ => 3) (fun _ w => 3 ≤ w) := by
+  have hunif : UniformComputableInTime encReal encReal (fun _ : ℝ => (5 : ℝ))
+      (fun _ _ => 3) (fun _ w => 3 ≤ w) := by
+    refine ⟨2, constFive, fun x _ => ⟨InputFits.exists_ge (encReal.encode x) 3, 5, rfl, ?_⟩⟩
+    intro w hw _
+    refine ⟨constFive_literalsFit.mono hw, fun mem _ => ?_⟩
+    have hpow : 2 ^ 3 ≤ 2 ^ w := Nat.pow_le_pow_right (by decide : 0 < 2) hw
+    let s0 : State real 2 := ⟨0, Data.init (.inl 0) mem⟩
+    let d1 := s0.data.set 1 (.inr 5)
+    let d2 := d1.write 0 (.inr 5)
+    have h1 : Next w constFive s0 ⟨1, d1⟩ := by
+      simp! [Next, step, constFive, s0, d1, Op.eval, Outcome.continue, real, model, constant,
+        Data.put, admissible, show 0 < 2 ^ w by omega, show 1 < 2 ^ w by omega]
+    have h2 : Next w constFive ⟨1, d1⟩ ⟨2, d2⟩ := by
+      simp! [Next, step, constFive, s0, d1, d2, Op.eval, Outcome.continue, real, model, address,
+        Data.init, Data.set, admissible, show 0 < 2 ^ w by omega, show 1 < 2 ^ w by omega,
+        show 2 < 2 ^ w by omega]
+    have hh : step w constFive ⟨2, d2⟩ = .halt (.inl 0) := by
+      simp! [step, constFive, s0, d1, d2, Data.write, Data.set, Data.init, real, model, admissible,
+        show 0 < 2 ^ w by omega, show 2 < 2 ^ w by omega]
+    have hruns : Runs w constFive s0 ⟨2, d2⟩ 2 :=
+      (Relation.RelatesInSteps.single h2).head _ _ _ _ h1
+    refine ⟨3, executesSlice_of_runs hruns hh (by omega)
+      (by simpa using (show 1 ≤ 2 ^ w by omega)) ?_ (by simp [admissible]), le_rfl⟩
+    rw [encField_encode, outputsSlice_cons]
+    exact ⟨by simp [d2, Data.write], by simp⟩
+  exact ⟨hunif, hunif.computableInTime⟩
+
+private theorem put_eq_some {r w : ℕ} {d d' : Data real r} {i : Fin r} {v : real.Value}
+    (h : d.put (M := real) w i v = some d') : d' = d.set i v := by
+  unfold Data.put at h
+  split at h
+  · exact (Option.some.inj h).symm
+  · cases h
+
+private theorem move_eq_some {r w : ℕ} {d d' : Data real r} {i : Fin r} {v : real.Value}
+    (h : d.move (M := real) w i v = some d') : d' = d.set i v := by
+  unfold Data.move at h
+  split at h
+  · exact (Option.some.inj h).symm
+  · cases h
+
+private theorem next_data_cases {r w : ℕ} {p : Program real r} {s t : State real r}
+    (hnext : Next (M := real) w p s t) :
+    t.data = s.data ∨
+      ∃ o, p[s.pc]? = some (.op o) ∧ o.eval (M := real) w s.data = some t.data := by
+  have hcont : ∀ {u : State real r}, Outcome.continue (M := real) w u = .next t → u = t := by
+    intro u hu
+    unfold Outcome.continue at hu
+    split at hu
+    · exact Outcome.next.inj hu
+    · cases hu
+  unfold Next step at hnext
+  split at hnext
+  · cases hp : p[s.pc]? with
+    | none => simp [hp] at hnext
+    | some instr =>
+      simp only [hp] at hnext
+      cases instr with
+      | op o =>
+        cases ho : o.eval (M := real) w s.data with
+        | none => simp [ho] at hnext
+        | some d' =>
+          simp only [ho] at hnext
+          cases hcont hnext
+          exact .inr ⟨o, rfl, ho⟩
+      | jump _ =>
+        cases hcont hnext
+        exact .inl rfl
+      | branch c _ =>
+        cases hc : c.eval (M := real) w s.data with
+        | none => simp [hc] at hnext
+        | some _ =>
+          simp only [hc] at hnext
+          cases hcont hnext
+          exact .inl rfl
+      | halt _ =>
+        simp only at hnext
+        split at hnext <;> cases hnext
+  · cases hnext
+
+private theorem next_mem_ne_five {r : ℕ} {p : Program real r} {s t : State real r}
+    (hnext : Next (M := real) 2 p s t) (hregs : ∀ i, s.data.regs i ≠ .inr 5)
+    (hmem : ∀ a, s.data.mem a ≠ .inr 5) (a : ℕ) : t.data.mem a ≠ .inr 5 := by
+  rcases next_data_cases hnext with heq | ⟨o, _, ho⟩
+  · exact heq ▸ hmem a
+  · cases o with
+    | const _ _ | alu _ _ _ =>
+      unfold Op.eval at ho
+      obtain ⟨_, _, hp⟩ := Option.bind_eq_some_iff.mp ho
+      rw [put_eq_some hp]
+      exact hmem a
+    | copy _ _ =>
+      rw [move_eq_some ho]
+      exact hmem a
+    | load _ _ =>
+      unfold Op.eval at ho
+      obtain ⟨_, _, hm⟩ := Option.bind_eq_some_iff.mp ho
+      rw [move_eq_some hm]
+      exact hmem a
+    | store _ src =>
+      unfold Op.eval at ho
+      obtain ⟨_, _, hs⟩ := Option.bind_eq_some_iff.mp ho
+      split at hs
+      · rw [← Option.some.inj hs]
+        simp only [Data.write, Function.update_apply]
+        split_ifs
+        · exact hregs src
+        · exact hmem a
+      · cases hs
+
+private theorem next_from_zero_regs_ne_five {r : ℕ} {p : Program real r}
+    (hfit : ProgramLiteralsFit 2 p) {s1 : State real r}
+    (hnext : Next (M := real) 2 p ⟨0, Data.init (.inl 0) (fun _ => .inr 0)⟩ s1) (i : Fin r) :
+    s1.data.regs i ≠ .inr 5 := by
+  let d0 : Data real r := Data.init (.inl 0) (fun _ => .inr 0)
+  rcases next_data_cases hnext with heq | ⟨o, hp, ho⟩
+  · rw [heq]
+    simp [Data.init]
+  · change o.eval (M := real) 2 d0 = some s1.data at ho
+    have hofit : InstrLiteralsFit 2 (.op o) := hfit _ (List.mem_of_getElem? hp)
+    cases o with
+    | const d c =>
+      obtain ⟨v, hv, hput⟩ := Option.bind_eq_some_iff.mp ho
+      rw [put_eq_some hput]
+      simp only [Data.set, Function.update_apply]
+      split_ifs
+      · intro hv5
+        subst hv5
+        cases c with
+        | word _ => simp [real, model, constant] at hv
+        | rational q =>
+          have hqden : (q.den : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr q.den_nz
+          simp only [real, model, constant, hqden, ↓reduceIte, Option.some.injEq,
+            Sum.inr.injEq] at hv
+          have hq5 : q = 5 := Rat.cast_injective (by simpa [Rat.cast_def] using hv)
+          subst hq5
+          exact (by decide : ¬ (5 : ℚ).num.natAbs < 2 ^ 2) hofit.1
+      · simp [d0, Data.init]
+    | copy _ _ =>
+      rw [move_eq_some ho]
+      simp only [Data.set, Function.update_apply]
+      split_ifs <;> simp [d0, Data.init]
+    | alu f _ _ =>
+      obtain ⟨v, hv, hput⟩ := Option.bind_eq_some_iff.mp ho
+      rw [put_eq_some hput]
+      simp only [Data.set, Function.update_apply]
+      split_ifs
+      · intro hv5
+        subst hv5
+        cases f <;> simp [real, model, evalOp, admissible, d0, Data.init] at hv
+      · simp [d0, Data.init]
+    | load _ _ =>
+      unfold Op.eval at ho
+      obtain ⟨_, _, hm⟩ := Option.bind_eq_some_iff.mp ho
+      rw [move_eq_some hm]
+      simp only [Data.set, Function.update_apply]
+      split_ifs <;> simp [d0, Data.init]
+    | store _ _ =>
+      unfold Op.eval at ho
+      obtain ⟨_, _, hs⟩ := Option.bind_eq_some_iff.mp ho
+      split at hs
+      · rw [← Option.some.inj hs]
+        simp [Data.write, d0, Data.init]
+      · cases hs
+
+private theorem runs_two_mem_ne_five {r : ℕ} {p : Program real r}
+    (hfit : ProgramLiteralsFit 2 p) {s t : State real r} {m : ℕ}
+    (hr : Runs (M := real) 2 p s t m) (hm : m ≤ 2)
+    (hs : s = ⟨0, Data.init (.inl 0) (fun _ => .inr 0)⟩) (a : ℕ) :
+    t.data.mem a ≠ .inr 5 := by
+  induction hr using Relation.RelatesInSteps.head_induction_on with
+  | hrefl =>
+    subst hs
+    simp [Data.init]
+  | hhead h1 hr1 _ =>
+    subst hs
+    have hregs0 : ∀ i : Fin r, (Data.init (M := real) (r := r) (.inl 0)
+        (fun _ => .inr 0)).regs i ≠ .inr 5 := fun _ => by simp [Data.init]
+    have hmem0 : ∀ b : ℕ, (Data.init (M := real) (r := r) (.inl 0)
+        (fun _ => .inr 0)).mem b ≠ .inr 5 := fun _ => by simp [Data.init]
+    have hmem1 := next_mem_ne_five h1 hregs0 hmem0
+    have hregs1 := next_from_zero_regs_ne_five hfit h1
+    induction hr1 using Relation.RelatesInSteps.head_induction_on with
+    | hrefl => exact hmem1 a
+    | hhead h2 hr2 _ =>
+      have hmem2 := next_mem_ne_five h2 hregs1 hmem1
+      induction hr2 using Relation.RelatesInSteps.head_induction_on with
+      | hrefl => exact hmem2 a
+      | hhead _ _ _ => omega
+
+example : ¬ UniformComputableInTime encReal encReal (fun _ : ℝ => (5 : ℝ))
+    (fun _ _ => 3) (fun _ w => 2 ≤ w) := by
+  rintro ⟨r, p, hp⟩
+  obtain ⟨_, _, rfl, hrun⟩ := hp 0 trivial
+  obtain ⟨hfit, hmem⟩ := hrun 2 le_rfl (by simp [InputFits, admissible])
+  let mem0 : ℕ → real.Value := fun _ => .inr 0
+  have hinit : InitialMemory 2 (encReal.encode (0 : ℝ)) mem0 :=
+    ⟨by simp [OutputsSlice, mem0], fun _ _ => rfl⟩
+  obtain ⟨n, ⟨t, m, v, ptr, hruns, _, rfl, _, hout, _⟩, hn⟩ := hmem mem0 hinit
+  have hfive : t.data.mem ptr = .inr 5 := by
+    rw [encField_encode, outputsSlice_cons] at hout
+    exact hout.1
+  dsimp only at hn
+  exact runs_two_mem_ne_five hfit hruns (by omega) rfl ptr hfive

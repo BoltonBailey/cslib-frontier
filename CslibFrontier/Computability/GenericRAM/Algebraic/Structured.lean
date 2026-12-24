@@ -101,4 +101,10 @@ theorem executesSlice_program {n ptr : ℕ} {c : Code (model K less) r}
   rw [hret] at hh
   exact executesSlice_of_runs (h.runs_program ret hlabels) hh hptr hroom hmem hvalues
 
+/-- A compiled structured algebraic program has width-`w` literals iff every primitive operation in
+`c.ops` does. -/
+theorem programLiteralsFit_program_iff {c : Code (model K less) r} {out : Fin r} :
+    ProgramLiteralsFit w (c.program out) ↔ ∀ o ∈ c.ops, InstrLiteralsFit w (.op o) :=
+  c.forall_mem_program_iff out (InstrLiteralsFit w) (fun _ => trivial) (fun _ _ => trivial) trivial
+
 end Cslib.GenericRAM.Algebraic

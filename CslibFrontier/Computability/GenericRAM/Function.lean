@@ -18,8 +18,9 @@ addressable range, and the halt counts as an instruction. Input encodings are pl
 zero with no extra header, registers start at `.inl 0`, and addresses beyond the encoded input
 start with arbitrary width-admissible values (`InitialMemory`), so programs may return or overwrite
 slices inside the input prefix without pre-zeroed cells beyond the input acting as uncharged
-output. The input encoding and, in nonuniform predicates, the selection of code and width-bounded
-literals (`ProgramLiteralsFit`) from a width-indexed family are uncharged advice. The algebraic
+output. The input encoding and, in nonuniform predicates, the selection of code and width-dependent
+literals from a width-indexed family are uncharged advice; both uniform and nonuniform predicates
+require width-bounded literals (`ProgramLiteralsFit`) at every admitted fitting width. The algebraic
 predicates admit only widths at which the input fits and require at least one such width for each
 valid input. A logarithmic lower threshold permits larger widths when the encoded words require
 them. A search solution can depend on the input and must be the same across all admitted fitting
@@ -157,6 +158,13 @@ def Const.Fits (w : ℕ) : Const → Prop
   | .word n => n < 2 ^ w
   | .rational q => q.num.natAbs < 2 ^ w ∧ q.den < 2 ^ w
 
+/-- Literal fitting is monotone in the word width. -/
+theorem Const.Fits.mono {w w' : ℕ} {c : Const} (h : c.Fits w) (hw : w ≤ w') : c.Fits w' := by
+  have hp : (2 : ℕ) ^ w ≤ 2 ^ w' := Nat.pow_le_pow_right (by decide) hw
+  cases c with
+  | word n => exact h.trans_le hp
+  | rational q => exact ⟨h.1.trans_le hp, h.2.trans_le hp⟩
+
 variable [Field K] [DecidableEq K] {less : K → K → Option Bool} {α β : Type*}
 
 /-- An instruction uses only width-`w` literals (`Const.Fits w`). -/
@@ -165,28 +173,45 @@ def InstrLiteralsFit (w : ℕ) : Instr (model K less) r → Prop
   | .op (.const _ c) => c.Fits w
   | _ => True
 
+/-- Instruction literal fitting is monotone in the word width. -/
+theorem InstrLiteralsFit.mono {w w' : ℕ} {instr : Instr (model K less) r}
+    (h : InstrLiteralsFit w instr) (hw : w ≤ w') : InstrLiteralsFit w' instr := by
+  cases instr with
+  | op o =>
+    cases o with
+    | const _ c => exact Const.Fits.mono h hw
+    | _ => trivial
+  | _ => trivial
+
 /-- Every constant instruction in `p` uses literals fitting width `w`. -/
 @[expose]
 def ProgramLiteralsFit (w : ℕ) (p : Program (model K less) r) : Prop :=
   ∀ instr ∈ p, InstrLiteralsFit w instr
 
+/-- Program literal fitting is monotone in the word width. -/
+theorem ProgramLiteralsFit.mono {w w' : ℕ} {p : Program (model K less) r}
+    (h : ProgramLiteralsFit w p) (hw : w ≤ w') : ProgramLiteralsFit w' p :=
+  fun instr hin => (h instr hin).mono hw
+
 variable (encIn : ValueEncoding (model K less) α) (encOut : ValueEncoding (model K less) β)
 
 /-- A family indexed by word width solves the relation within the given time bound across every
 admissible initial memory extending the input slice. Each valid input admits a fitting width, and
-its output is shared across all admitted fitting widths and initial memories. -/
+at every admitted fitting width the selected program uses width-bounded literals
+(`ProgramLiteralsFit`) and produces the same output across all admissible initial memories. -/
 @[expose]
 def ProgramsSolveInTime (P : ℕ → Program (model K less) r) (valid : α → Prop)
     (R : α → β → Prop) (time : α → ℕ → ℕ) (allowed : α → ℕ → Prop) : Prop :=
   ∀ a, valid a →
     (∃ w, allowed a w ∧ InputFits w (encIn.encode a)) ∧
     ∃ b, R a b ∧ ∀ w, allowed a w → InputFits w (encIn.encode a) →
+      ProgramLiteralsFit w (P w) ∧
       ∀ mem, InitialMemory w (encIn.encode a) mem →
         ∃ n, ExecutesSlice w (P w) ⟨0, Data.init (.inl 0) mem⟩ (encOut.encode b) n ∧
           n ≤ time a w
 
-/-- Nonuniform search: a width-indexed program family of bounded code length and width-bounded
-literals (`ProgramLiteralsFit`) solves the search relation on valid inputs, with the same output
+/-- Nonuniform search: a width-indexed program family of bounded code length solves the search
+relation on valid inputs with width-bounded literals (`ProgramLiteralsFit`) and the same output
 across all admitted fitting widths and admissible initial memories for each input. Selecting `P w`
 and its width-dependent literals is uncharged nonuniform advice; no computability of `w ↦ P w` is
 asserted. -/
@@ -195,11 +220,10 @@ def SearchComputableInTime (valid : α → Prop) (R : α → β → Prop) (time 
     (allowed : α → ℕ → Prop) : Prop :=
   ∃ r, ∃ P : ℕ → Program (model K less) r,
     (∃ L, ∀ w, (P w).length ≤ L) ∧
-    (∀ w, ProgramLiteralsFit w (P w)) ∧
     ProgramsSolveInTime encIn encOut P valid R time allowed
 
-/-- A single fixed program solves the search relation at all admitted fitting widths and admissible
-initial memories of valid inputs. -/
+/-- A single fixed program with width-bounded literals solves the search relation at all admitted
+fitting widths and admissible initial memories of valid inputs. -/
 @[expose]
 def UniformSearchComputableInTime (valid : α → Prop) (R : α → β → Prop) (time : α → ℕ → ℕ)
     (allowed : α → ℕ → Prop) : Prop :=
@@ -249,12 +273,28 @@ abbrev UniformComputableInOLogWord (f : α → β) (size : α → ℕ) (T : ℕ 
 
 variable {encIn encOut}
 
-/-- Certify logarithmic-width search directly with one program and an all-input bound
-`c * (T (size a) + 1)` valid across every admissible initial memory. A fitting width above the
-threshold exists automatically. -/
+/-- A uniform search certificate gives a nonuniform search certificate using a constant family. -/
+theorem UniformSearchComputableInTime.searchComputableInTime {valid : α → Prop}
+    {R : α → β → Prop} {time : α → ℕ → ℕ} {allowed : α → ℕ → Prop}
+    (h : UniformSearchComputableInTime encIn encOut valid R time allowed) :
+    SearchComputableInTime encIn encOut valid R time allowed := by
+  obtain ⟨r, p, hp⟩ := h
+  exact ⟨r, fun _ => p, ⟨p.length, fun _ => le_rfl⟩, hp⟩
+
+/-- A uniform function certificate gives a nonuniform function certificate using a constant
+family. -/
+theorem UniformComputableInTime.computableInTime {f : α → β} {time : α → ℕ → ℕ}
+    {allowed : α → ℕ → Prop}
+    (h : UniformComputableInTime encIn encOut f time allowed) :
+    ComputableInTime encIn encOut f time allowed :=
+  UniformSearchComputableInTime.searchComputableInTime h
+
+/-- Certify logarithmic-width search directly with one program whose literals fit width `k` and an
+all-input bound `c * (T (size a) + 1)` valid across every admissible initial memory. A fitting
+width above the threshold exists automatically. -/
 theorem UniformSearchComputableInOLogWord.of_program {valid : α → Prop} {R : α → β → Prop}
     {size : α → ℕ} {T : ℕ → ℕ} {k c : ℕ} (p : Program (model K less) r)
-    (hk : 0 < k) (hc : 0 < c)
+    (hk : 0 < k) (hc : 0 < c) (hfit : ProgramLiteralsFit k p)
     (h : ∀ a, valid a → ∃ b, R a b ∧
       ∀ w, WordRAM.logWidth k (size a) ≤ w → InputFits w (encIn.encode a) →
         ∀ mem, InitialMemory w (encIn.encode a) mem →
@@ -262,19 +302,24 @@ theorem UniformSearchComputableInOLogWord.of_program {valid : α → Prop} {R : 
             n ≤ c * (T (size a) + 1)) :
     UniformSearchComputableInOLogWord encIn encOut valid R size T :=
   ⟨k, hk, fun a _ => c * (T (size a) + 1),
-    ⟨r, p, fun a ha => ⟨InputFits.exists_ge _ _, h a ha⟩⟩,
+    ⟨r, p, fun a ha =>
+      let ⟨b, hR, hrun⟩ := h a ha
+      ⟨InputFits.exists_ge _ _, b, hR, fun w hw hi =>
+        ⟨hfit.mono ((Nat.le_mul_of_pos_right k (Nat.succ_pos _)).trans hw), hrun w hw hi⟩⟩⟩,
     c, hc, fun _ _ _ _ _ => le_rfl⟩
 
-/-- Certify logarithmic-width function computation directly with one program and an all-input time
-bound `c * (T (size a) + 1)` valid across every admissible initial memory. -/
+/-- Certify logarithmic-width function computation directly with one program whose literals fit
+width `k` and an all-input time bound `c * (T (size a) + 1)` valid across every admissible initial
+memory. -/
 theorem UniformComputableInOLogWord.of_program {f : α → β} {size : α → ℕ} {T : ℕ → ℕ}
     {k c : ℕ} (p : Program (model K less) r) (hk : 0 < k) (hc : 0 < c)
+    (hfit : ProgramLiteralsFit k p)
     (h : ∀ a w, WordRAM.logWidth k (size a) ≤ w → InputFits w (encIn.encode a) →
       ∀ mem, InitialMemory w (encIn.encode a) mem →
         ∃ n, ExecutesSlice w p ⟨0, Data.init (.inl 0) mem⟩ (encOut.encode (f a)) n ∧
           n ≤ c * (T (size a) + 1)) :
     UniformComputableInOLogWord encIn encOut f size T :=
-  UniformSearchComputableInOLogWord.of_program p hk hc fun a _ => ⟨f a, rfl, h a⟩
+  UniformSearchComputableInOLogWord.of_program p hk hc hfit fun a _ => ⟨f a, rfl, h a⟩
 
 /-- Exact Real RAM function computation with the standard encodings, a logarithmic word threshold,
 and an all-input bound `c * (T (size x) + 1)` across every admissible initial memory extending the
