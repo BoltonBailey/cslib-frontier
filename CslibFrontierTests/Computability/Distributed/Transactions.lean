@@ -263,14 +263,14 @@ private theorem ssiHistory_snapshotIsolation : IsSnapshotIsolation ssiHistory :=
     match t with
     | 0 => exact ⟨.write 0 0 2, rfl, rfl⟩
     | 1 => exact ⟨.read 1 0 .init 1, rfl, rfl⟩
-  · intro t r k ver v _ hr
-    have hno0 : ssiHistory.events.all
-        (fun e => match e with | .read tx _ _ _ => decide (tx = 1) | _ => true) = true := by
-      decide
-    have ht1 : t = 1 := by
-      simpa using List.all_eq_true.mp hno0 (.read t k ver v) (List.mem_of_getElem? hr)
-    subst ht1
-    exact Nat.zero_le r
+  · intro t i e _ hi htx
+    have hchk : (List.range ssiHistory.events.length).all (fun j =>
+        match ssiHistory.events[j]? with
+        | some ev => decide (snap ev.tx ≤ j)
+        | none => true) = true := by decide
+    have hm := List.all_eq_true.mp hchk i (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hi).1)
+    simp only [hi, htx, decide_eq_true_eq] at hm
+    exact hm
   · intro k t₁ t₂ c₁ c₂ hw₁ hw₂ hc₁ hc₂ hlt
     have hne : t₁ ≠ t₂ := fun h => by
       subst h
@@ -328,6 +328,48 @@ example :
   exact ⟨hwf, ssiHistory_snapshotIsolation, hrw10, hnoDang,
     ssi_implies_serializable hwf ssiHistory_snapshotIsolation hnoDang⟩
 
+/-- Concurrent blind writes on the same key with overlapping execution intervals `[0, 2]` and
+`[1, 3]`: well-formed, yet rejected by `IsSnapshotIsolation` because `snap_le_event` pins
+`snapPos 0 ≤ 0` and `snapPos 1 ≤ 1`, violating First-Committer-Wins. -/
+private def concurrentBlindWriteHistory : TxnHistory (Fin 2) (Fin 1) ℕ where
+  events :=
+    [ .write 0 0 1,
+      .write 1 0 2,
+      .commit 0,
+      .commit 1 ]
+  verOrder := finVerOrder
+
+/-- Pre-snapshot write observing a concurrent commit: transaction `1` writes key `0` at index `0`
+before `0` starts (`1`) or commits (`4`), then reads `0`'s committed write on key `1` at index `5`.
+Well-formed, yet rejected by `IsSnapshotIsolation` because `snap_le_event` forces `snapPos 1 ≤ 0`,
+forbidding the read of `0` (committed at `4`). -/
+private def preSnapshotWriteHistory : TxnHistory (Fin 2) (Fin 2) ℕ where
+  events :=
+    [ .write 1 0 10,
+      .read 0 0 .init 0,
+      .write 0 0 20,
+      .write 0 1 20,
+      .commit 0,
+      .read 1 1 (.written 0) 20,
+      .commit 1 ]
+  verOrder := finVerOrder
+
+example :
+    concurrentBlindWriteHistory.WellFormed ∧ ¬ IsSnapshotIsolation concurrentBlindWriteHistory ∧
+      preSnapshotWriteHistory.WellFormed ∧ ¬ IsSnapshotIsolation preSnapshotWriteHistory := by
+  refine ⟨WellFormed.of_checkTraceWF_fin (by decide), ?_,
+    WellFormed.of_checkTraceWF_fin (by decide), ?_⟩
+  · rintro ⟨snapPos, hsw⟩
+    have h0 : snapPos 0 ≤ 0 := hsw.snap_le_event 0 0 (.write 0 0 1) ⟨2, rfl⟩ rfl rfl
+    have h1 : snapPos 1 ≤ 1 := hsw.snap_le_event 1 1 (.write 1 0 2) ⟨3, rfl⟩ rfl rfl
+    rcases hsw.firstCommitterWins 0 0 1 2 3 (by decide) ⟨0, 1, rfl⟩ ⟨1, 2, rfl⟩
+      (by decide) (by decide) with h | h <;> omega
+  · rintro ⟨snapPos, hsw⟩
+    have h1 : snapPos 1 ≤ 0 := hsw.snap_le_event 1 0 (.write 1 0 10) ⟨6, rfl⟩ rfl rfl
+    obtain ⟨c₀, _, hlt, _⟩ :=
+      hsw.read_from_committed 1 5 1 0 20 ⟨6, rfl⟩ rfl (by decide)
+    omega
+
 /-- Strictly serial 3-transaction trace (`0 ; 1 ; 2`) exhibiting two consecutive direct `RWEdge`s
 (`0 —rw→ 1 —rw→ 2`) with `commitPos 0 < commitPos 1 < commitPos 2`: excluded from
 `HasDangerousStructure` by the commit-order guard `c₃ < c₂`, so `ssi_implies_serializable`
@@ -368,13 +410,13 @@ private theorem serialRWChain_snapshotIsolation : IsSnapshotIsolation serialRWCh
     | 0 => exact ⟨.read 0 0 .init 0, rfl, rfl⟩
     | 1 => exact ⟨.write 1 0 1, rfl, rfl⟩
     | 2 => exact ⟨.write 2 1 1, rfl, rfl⟩
-  · intro t r k ver v _ hr
-    have hchk : (List.range serialRWChainHistory.events.length).all (fun i =>
-        match serialRWChainHistory.events[i]? with
-        | some (.read tx _ _ _) => decide (snap tx ≤ i)
-        | _ => true) = true := by decide
-    have hm := List.all_eq_true.mp hchk r (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hr).1)
-    simp only [hr, decide_eq_true_eq] at hm
+  · intro t i e _ hi htx
+    have hchk : (List.range serialRWChainHistory.events.length).all (fun j =>
+        match serialRWChainHistory.events[j]? with
+        | some ev => decide (snap ev.tx ≤ j)
+        | none => true) = true := by decide
+    have hm := List.all_eq_true.mp hchk i (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hi).1)
+    simp only [hi, htx, decide_eq_true_eq] at hm
     exact hm
   · intro k t₁ t₂ c₁ c₂ hw₁ hw₂ hc₁ hc₂ hlt
     have hne : t₁ ≠ t₂ := fun h => by

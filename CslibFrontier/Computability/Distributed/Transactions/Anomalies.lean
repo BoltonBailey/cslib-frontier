@@ -162,8 +162,8 @@ private theorem snapshotIsolation_of_disjoint_check {n m : ℕ}
     (hdisj : checkDisjointWrites ev = true)
     (hle : (List.range ev.length).all (fun i =>
       match ev[i]? with
-      | some (.read tx _ _ _) => decide (snap tx ≤ i)
-      | _ => true) = true)
+      | some e => decide (snap e.tx ≤ i)
+      | none => true) = true)
     (hryow : checkReadYourOwnWrites ev = true)
     (hread : ∀ (t : Fin n) (r : ℕ) (k : Fin m) (w : Fin n) (v : ℕ),
       (TxnHistory.mk ev finVerOrder).Committed t →
@@ -187,9 +187,9 @@ private theorem snapshotIsolation_of_disjoint_check {n m : ℕ}
       | _ => true) = true) :
     IsSnapshotIsolation (TxnHistory.mk ev finVerOrder) := by
   refine ⟨snap, ⟨howner, ?_, ReadYourOwnWrites.of_check hryow, ?_, hread, ?_, ?_⟩⟩
-  · intro t r k ver v _ hr
-    have hm := List.all_eq_true.mp hle r (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hr).1)
-    simp only [hr, decide_eq_true_eq] at hm
+  · intro t i e _ hi htx
+    have hm := List.all_eq_true.mp hle i (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hi).1)
+    simp only [hi, htx, decide_eq_true_eq] at hm
     exact hm
   · intro k t₁ t₂ c₁ c₂ hw₁ hw₂ hc₁ hc₂ hlt
     have hne : t₁ ≠ t₂ := fun h => by

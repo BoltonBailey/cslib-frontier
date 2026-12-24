@@ -50,11 +50,12 @@ verified) together with Berenson et al.'s operational Snapshot Isolation specifi
   and reads from any non-committed transaction (`HasUncommittedRead`).
 * **Operational Snapshot Isolation (`IsSnapshotIsolation`):** Specified via a snapshot-position
   witness `SnapshotIsolationWitness H snapPos` requiring: each committed transaction takes its
-  snapshot at one of its own event positions at or before all of its reads, satisfies
-  intra-transaction `ReadYourOwnWrites`, observes for non-self reads the latest committed version
-  strictly before its snapshot (with its final write value), has version order agreeing with commit
-  order, and satisfies **First-Committer-Wins** (no overlapping `[snapPos, commitPos]` intervals
-  for distinct committed writers of the same key).
+  snapshot at its first event position (one of its own event positions at or before all of its
+  events, including reads, writes, and commit), satisfies intra-transaction `ReadYourOwnWrites`,
+  observes for non-self reads the latest committed version strictly before its snapshot (with its
+  final write value), has version order agreeing with commit order, and satisfies
+  **First-Committer-Wins** (no overlapping `[snapPos, commitPos]` intervals for distinct committed
+  writers of the same key).
 
 ## Main definitions
 
@@ -346,10 +347,11 @@ structure SnapshotIsolationWitness [DecidableEq T] (H : TxnHistory T K V)
   /-- Each committed transaction's snapshot occurs at one of its own event positions (ensuring
   `snapPos t ≤ commitPos t` and `snapPos t ≠ commitPos t'` for `t ≠ t'`). -/
   snap_owner : ∀ t, H.Committed t → ∃ e, H.events[snapPos t]? = some e ∧ e.tx = t
-  /-- Every read by a committed transaction occurs at or after its snapshot position. -/
-  snap_le_read :
-    ∀ (t : T) (r : ℕ) (k : K) (ver : Version T) (v : V),
-      H.Committed t → H.events[r]? = some (.read t k ver v) → snapPos t ≤ r
+  /-- Every event of a committed transaction (read, write, commit, or abort) occurs at or after its
+  snapshot position. Together with `snap_owner`, this pins `snapPos t` to `t`'s start position. -/
+  snap_le_event :
+    ∀ (t : T) (i : ℕ) (e : TxnEvent T K V),
+      H.Committed t → H.events[i]? = some e → e.tx = t → snapPos t ≤ i
   /-- Intra-transaction read-your-own-writes consistency. -/
   read_own_write : H.ReadYourOwnWrites
   /-- Per-key version order agrees with commit order on committed writers. -/
@@ -415,6 +417,12 @@ requires `ReadYourOwnWrites` and forbids `G1a`, uncommitted reads, `G1b`, and an
 namespace SnapshotIsolationWitness
 
 variable [DecidableEq T] {H : TxnHistory T K V} {snapPos : T → ℕ}
+
+/-- Every read by a committed transaction occurs at or after its snapshot position. -/
+theorem snap_le_read (hsi : SnapshotIsolationWitness H snapPos)
+    (t : T) (r : ℕ) (k : K) (ver : Version T) (v : V)
+    (hcom : H.Committed t) (hr : H.events[r]? = some (.read t k ver v)) : snapPos t ≤ r :=
+  hsi.snap_le_event t r (.read t k ver v) hcom hr rfl
 
 /-- Every committed transaction satisfies `snapPos t ≤ c` where `commitPos t = some c`. -/
 theorem snap_le_commit (hsi : SnapshotIsolationWitness H snapPos) (hwf : H.WellFormed)
