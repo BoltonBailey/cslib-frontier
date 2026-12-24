@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Computability.Circuit.Quantum.ReversibleArith
 import CslibFrontier.Crypto.Computational.FuzzyExtractor.Concrete
-import CslibFrontier.Crypto.Computational.LWE.Trapdoor
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor.InvertCert
 import CslibFrontier.Crypto.Computational.Lattice.GIVP.Concrete
 import CslibFrontier.Crypto.Computational.Lattice.RegevStepParams
@@ -23,8 +22,6 @@ import CslibFrontier.Foundations.Analysis.Lattice.Sublattice
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.NormNum
 
 /-!
 # LWE trapdoor, GIVP, SIS, `SampleD`, and fuzzy extractor concrete tests
@@ -1030,7 +1027,9 @@ private theorem lweEncrypt_stronglyReusable_uniformNoise_concrete
           (ProbComp.uniform (Fin 1 → ZMod (2 ^ 1))) (decode κ))
         (PMF.pi fun _ : Fin 2 => PMF.uniformOfFintype (ZMod (2 ^ 1))) 0
         (LWEFamily.typedAdversary (fun _ => 2) (fun _ => 1) (fun _ => 1) (fun _ => 1) A κ))
-      (fun κ (_ : Unit) A => ∀ view, (A.query κ view).IsQueryBounded 1)
+      (fun κ (_ : Unit) A => ∀ M pStar,
+        ((LWEFamily.typedAdversary (fun _ => 2) (fun _ => 1) (fun _ => 1) (fun _ => 1) A κ).query
+          M pStar).IsQueryBounded 1)
       (fun _ _ => 0) := by
   have hE : ∀ κ : ℕ, ProbComp.eval (ProbComp.uniform (Fin 1 → ZMod (2 ^ 1))) =
       PMF.pi fun _ : Fin 1 => PMF.uniformOfFintype (ZMod (2 ^ 1)) := fun _ => by
@@ -1041,11 +1040,12 @@ private theorem lweEncrypt_stronglyReusable_uniformNoise_concrete
     (fun _ => PMF.uniformOfFintype (ZMod (2 ^ 1)))
     (fun _ => ProbComp.uniform (Fin 1 → ZMod (2 ^ 1))) hE decode
     (lwe_indistinguishableWithin_uniform (fun _ (_ : Unit) _ => True))
-    (fun _ _ _ hq view => hq view)
+    (fun _ _ _ hq M pStar => hq M pStar)
     (fun _ r => r) (fun _ r => r) (fun _ _ _ _ => trivial) (fun _ _ _ _ => trivial)
 
 /-- Concrete-to-asymptotic recovery for `lweEncryptFuzzyExtractor` via
-`stronglyReusable_of_indistinguishableWithin` on `WordReuseAdversary.IsPPT ∧ IsQueryBounded 1`. -/
+`stronglyReusable_of_indistinguishableWithin` on `WordReuseAdversary.IsPPT` with typed shift-query
+bound `1`. -/
 private theorem lweEncrypt_stronglyReusable_uniformNoise_asymptotic
     (decode : (κ : ℕ) → Matrix (Fin 2) (Fin 1) (ZMod (2 ^ 1)) →
       (Fin 2 → ZMod (2 ^ 1)) → ProbComp (Option (Fin 1 → ZMod (2 ^ 1)))) :
@@ -1058,7 +1058,9 @@ private theorem lweEncrypt_stronglyReusable_uniformNoise_asymptotic
       (fun _ => encProd (Cslib.Matrix.encBinary 2 1 1) (encEncryptHelper 2 1 1 1))
       (fun _ => encEncryptHelper 2 1 1 1)
       (fun _ => encBitString 1)
-      (fun A => A.IsPPT ∧ ∀ κ view, (A.query κ view).IsQueryBounded 1) :=
+      (fun A => A.IsPPT ∧ ∀ κ M pStar,
+        ((LWEFamily.typedAdversary (fun _ => 2) (fun _ => 1) (fun _ => 1) (fun _ => 1) A κ).query
+          M pStar).IsQueryBounded 1) :=
   stronglyReusable_of_indistinguishableWithin
     (fun (_ : ℕ → Unit) => True)
     (by rintro _ rfl; exact lweEncrypt_stronglyReusable_uniformNoise_concrete decode)

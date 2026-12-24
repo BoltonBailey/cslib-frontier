@@ -13,9 +13,7 @@ public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Encrypt
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Probability.PMF.UniformPoint
 import Mathlib.Algebra.Field.ZMod
 
@@ -524,7 +522,205 @@ example (decode : (κ : ℕ) → Matrix (Fin κ) (Fin κ) (ZMod (2 ^ 1)) → (Fi
       have h := decisionLWEWithErrors_uniform id (fun κ => id κ + (1 + 1) * id κ) fun _ => 1
       rwa [DecisionLWE, funext fun κ => Probability.PMF.pi_uniformOfFintype])
     _ (Set.mem_singleton _) oneShiftReuseAdversary
-    ⟨isPPT_oneShiftReuseAdversary, fun _ _ =>
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)⟩
+    ⟨isPPT_oneShiftReuseAdversary, fun _ _ _ =>
+      OracleCodec.isQueryBounded_adapt _
+        ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))⟩
+
+/-! ### Malformed-query, off-view scaling, and all-PPT witnesses for Section 5 -/
+
+/-- A word reusability adversary that sends one malformed request of length `κ + 1` (decoded to
+`none` by `shiftCodec κ 1`) followed by one valid shift request of length `κ`. -/
+private def malformedPlusOneShiftAdversary : WordReuseAdversary where
+  query κ _ := do
+    let _ ← List.take 0 <$> ProbOracleComp.query ((), List.replicate (κ + 1) false)
+    List.take κ <$> ProbOracleComp.query ((), List.replicate κ true)
+  guess _ state _ := pure (state.headD false)
+
+open Turing.MultiTapeTM in
+private theorem isPPT_malformedPlusOneShiftAdversary : malformedPlusOneShiftAdversary.IsPPT where
+  query := by
+    have hmal : IsOraclePPTOn (encProd encUnary encBits) encBits
+        (fun p : ℕ × List Bool =>
+          List.take 0 <$> ProbOracleComp.query ((), List.replicate (p.1 + 1) false)) :=
+      IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop)
+    have hval : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBits
+        (fun p : (ℕ × List Bool) × List Bool =>
+          List.take p.1.1 <$> ProbOracleComp.query ((), List.replicate p.1.1 true)) :=
+      IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop)
+    exact (hmal.bind_with hval).isOraclePPT
+  guess := isPPT_oneShiftReuseAdversary.guess
+
+private theorem isQueryBounded_typed_malformedPlusOneShiftAdversary (κ : ℕ)
+    (M : Matrix (Fin κ) (Fin κ) (ZMod (2 ^ 1))) (pStar : EncryptHelper κ κ κ (2 ^ 1)) :
+    ((LWEFamily.typedAdversary id id id (fun _ => 1) malformedPlusOneShiftAdversary κ).query
+      M pStar).IsQueryBounded 1 := by
+  simp only [LWEFamily.typedAdversary, WordReuseAdversary.toReuseAdversary,
+    malformedPlusOneShiftAdversary, id_eq, OracleCodec.adapt_bind]
+  have hnone : (shiftCodec κ 1
+      (Turing.MultiTapeTM.encProd (encEncryptHelper κ κ κ 1)
+        (Turing.MultiTapeTM.encBitString κ))).decodeQuery
+      ((), List.replicate (κ + 1) false) = none := by
+    simp only [shiftCodec, List.length_replicate, Nat.mul_one, Nat.succ_ne_self, ↓reduceIte]
+  rw [OracleCodec.adapt_map, OracleCodec.adapt_query,
+    OracleCodec.functionOracle_of_decodeQuery_eq_none _ _ hnone, map_pure, pure_bind]
+  exact OracleCodec.isQueryBounded_adapt _
+    ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
+
+/-- Boundary witness: `malformedPlusOneShiftAdversary` issues `2` raw queries (so the old raw
+`IsQueryBounded 1` restriction rejected it), yet `stronglyReusable_lweEncryptFuzzyExtractor` admits
+it at `Q = fun _ => 1` because the malformed request consumes `0` typed shift queries. -/
+private example (decode : (κ : ℕ) → Matrix (Fin κ) (Fin κ) (ZMod (2 ^ 1)) → (Fin κ → ZMod (2 ^ 1)) →
+      ProbComp (Option (Fin κ → ZMod (2 ^ 1)))) :
+    ¬ (malformedPlusOneShiftAdversary.query 0 []).IsQueryBounded 1 ∧
+    Negligible fun κ => strongReuseAdvantage
+      (ProbComp.uniform (Matrix (Fin κ) (Fin κ) (ZMod (2 ^ 1))))
+      (lweEncryptFuzzyExtractor κ κ κ (2 ^ 1) (ProbComp.uniform (Fin κ → ZMod (2 ^ 1))) (decode κ))
+      (Probability.PMF.pi fun _ : Fin κ => PMF.uniformOfFintype (ZMod (2 ^ 1))) 1
+      (LWEFamily.typedAdversary id id id (fun _ => 1) malformedPlusOneShiftAdversary κ) := by
+  refine ⟨fun h => ?_, ?_⟩
+  · simp only [malformedPlusOneShiftAdversary, ProbOracleComp.IsQueryBounded] at h
+    rcases OracleComp.IsCostBounded.liftBind_iff.mp h with ⟨_, hcont⟩
+    rcases OracleComp.IsCostBounded.liftBind_iff.mp (hcont []) with ⟨hle, _⟩
+    simp only [Sum.elim_inr] at hle
+    omega
+  · exact stronglyReusable_lweEncryptFuzzyExtractor (m := id) (n := id) (l := id) (w := fun _ => 1)
+      Turing.MultiTapeTM.ComputableInPolyTime.id' Turing.MultiTapeTM.ComputableInPolyTime.id'
+      Turing.MultiTapeTM.ComputableInPolyTime.id' (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1) (fun _ => 1)
+      (fun _ => PMF.uniformOfFintype (ZMod (2 ^ 1)))
+      (fun κ => ProbComp.uniform (Fin κ → ZMod (2 ^ 1)))
+      (fun _ => by rw [Probability.PMF.pi_uniformOfFintype]; exact ProbComp.eval_uniform _) decode
+      (by
+        have h := decisionLWEWithErrors_uniform id (fun κ => id κ + (1 + 1) * id κ) fun _ => 1
+        rwa [DecisionLWE, funext fun κ => Probability.PMF.pi_uniformOfFintype])
+      _ (Set.mem_singleton _) malformedPlusOneShiftAdversary
+      ⟨isPPT_malformedPlusOneShiftAdversary, isQueryBounded_typed_malformedPlusOneShiftAdversary⟩
+
+/-- Exact encoded view length for `m = n = l = id` and `w = 1`. -/
+private def idViewLen (κ : ℕ) : ℕ := 4 * (κ * κ) + 3 * κ + 3
+
+/-- A PPT word adversary that makes `0` queries on valid game views of length `idViewLen κ` and
+`view.length` queries on every other view, refuting any raw `∀ view, IsQueryBounded Q` cap. -/
+private def offViewScalingAdversary : WordReuseAdversary where
+  query κ view :=
+    if view.length = idViewLen κ then pure []
+    else OracleComp.iterate view.length (fun _ => List.take 0 <$> ProbOracleComp.query ((), [])) []
+  guess _ _ _ := pure false
+
+open Turing.MultiTapeTM in
+private theorem isPPT_offViewScalingAdversary : offViewScalingAdversary.IsPPT where
+  query := by
+    have hid : ComputableInPolyTime (fun p : ℕ × List Bool => idViewLen p.1)
+        (encProd encUnary encBits) encUnary := by
+      unfold idViewLen
+      have hκ : ComputableInPolyTime (fun p : ℕ × List Bool => p.1)
+          (encProd encUnary encBits) encUnary := by fun_prop
+      have hsq := ComputableInPolyTime.unary_mul.comp (hκ.prod hκ)
+      have ht1 := ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const 4).prod hsq)
+      have ht2 := ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const 3).prod hκ)
+      exact ComputableInPolyTime.unary_add.comp
+        ((ComputableInPolyTime.unary_add.comp (ht1.prod ht2)).prod (ComputableInPolyTime.const 3))
+    have hcond : ComputableInPolyTime (fun p : ℕ × List Bool => decide (p.2.length = idViewLen p.1))
+        (encProd encUnary encBits) encBool :=
+      (ComputableInPolyTime.unary_beq
+        (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd encUnary encBits))
+        hid).of_enc_eq fun p =>
+        congrArg encBool (Bool.eq_iff_iff.mpr
+          (by simp only [beq_iff_eq, decide_eq_true_eq, Function.comp_apply]))
+    have hzero : IsOraclePPTOn (encProd encUnary encBits) encBits
+        (fun _ : ℕ × List Bool => (pure [] : FunctionOracleComp Unit (List Bool))) :=
+      (ComputableInPolyTime.const ([] : List Bool)).isPPTOn.isOraclePPTOn
+    have hstep : IsOraclePPTOn encBits encBits
+        (fun _ : List Bool => List.take 0 <$> ProbOracleComp.query ((), [])) :=
+      IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop)
+    have hloop : IsOraclePPTOn (encProd encUnary encBits) encBits
+        (fun p : ℕ × List Bool =>
+          OracleComp.iterate p.2.length
+            (fun _ => List.take 0 <$> ProbOracleComp.query ((), [])) []) :=
+      IsOraclePPTOn.iterate_of_bounded_growth (by fun_prop) (by fun_prop) hstep (growth := 0)
+        fun _ _ hmem => by
+          rcases OracleComp.mem_supportWith_map_iff.mp hmem with ⟨_, _, rfl⟩
+          simp only [List.take_zero, encBits_apply, List.length_nil]
+          omega
+    exact (IsOraclePPTOn.ite hcond hzero hloop).isOraclePPT
+  guess := (ComputableInPolyTime.const false).isPPTOn
+
+private theorem not_isQueryBounded_iterate_query (n q : ℕ) (h : q < n) :
+    ¬ ProbOracleComp.IsQueryBounded
+        (OracleComp.iterate n
+          (fun _ => List.take 0 <$> ProbOracleComp.query ((), [])) [] :
+          FunctionOracleComp Unit (List Bool)) q := by
+  induction n generalizing q with
+  | zero => omega
+  | succ k ih =>
+    intro hq
+    rw [OracleComp.iterate_succ_bind] at hq
+    simp only [map_eq_pure_bind, bind_assoc, pure_bind, List.take_zero] at hq
+    rcases OracleComp.IsCostBounded.liftBind_iff.mp hq with ⟨h1, hcont⟩
+    simp only [Sum.elim_inr] at h1
+    exact ih (q - 1) (by omega) (hcont [])
+
+/-- Positive and boundary witness for off-valid-view query scaling and the all-PPT corollary:
+`offViewScalingAdversary` violates `∀ view, IsQueryBounded Q` for every `Q`, yet makes `0` typed
+queries on valid game views (so `stronglyReusable_lweEncryptFuzzyExtractor` admits it at `Q = 0`)
+and is admitted by `stronglyReusable_lweEncryptFuzzyExtractor_of_polySamples`. -/
+private example (decode : (κ : ℕ) → Matrix (Fin κ) (Fin κ) (ZMod (2 ^ 1)) → (Fin κ → ZMod (2 ^ 1)) →
+      ProbComp (Option (Fin κ → ZMod (2 ^ 1)))) :
+    (∀ κ Q, ¬ ∀ view, (offViewScalingAdversary.query κ view).IsQueryBounded Q) ∧
+    (∀ κ M pStar,
+      ((LWEFamily.typedAdversary id id id (fun _ => 1) offViewScalingAdversary κ).query
+        M pStar).IsQueryBounded 0) ∧
+    Negligible fun κ => strongReuseAdvantage
+      (ProbComp.uniform (Matrix (Fin κ) (Fin κ) (ZMod (2 ^ 1))))
+      (lweEncryptFuzzyExtractor κ κ κ (2 ^ 1) (ProbComp.uniform (Fin κ → ZMod (2 ^ 1))) (decode κ))
+      (Probability.PMF.pi fun _ : Fin κ => PMF.uniformOfFintype (ZMod (2 ^ 1))) 1
+      (LWEFamily.typedAdversary id id id (fun _ => 1) offViewScalingAdversary κ) := by
+  refine ⟨fun κ Q hQ => ?_, fun κ M pStar => ?_, ?_⟩
+  · let bad := List.replicate (max Q (idViewLen κ) + 1) false
+    have hbad := hQ bad
+    have hne : bad.length ≠ idViewLen κ := by simp only [bad, List.length_replicate]; omega
+    simp only [offViewScalingAdversary, hne, ↓reduceIte] at hbad
+    exact not_isQueryBounded_iterate_query bad.length Q
+      (by simp only [bad, List.length_replicate]; omega) hbad
+  · have hlen : (Turing.MultiTapeTM.encProd (Cslib.Matrix.encBinary κ κ 1)
+        (encEncryptHelper κ κ κ 1) (M, pStar)).length = idViewLen κ := by
+      simp only [Turing.MultiTapeTM.encProd_apply, List.length_append,
+        Turing.MultiTapeTM.length_delimit, Cslib.Matrix.encBinary, Function.Embedding.coeFn_mk,
+        Cslib.Matrix.length_toBinary, length_encEncryptHelper, idViewLen]
+      ring
+    simp only [LWEFamily.typedAdversary, WordReuseAdversary.toReuseAdversary,
+      offViewScalingAdversary, id_eq, hlen, ↓reduceIte, OracleCodec.adapt_pure]
+    exact OracleComp.IsCostBounded.pure [] 0
+  · exact stronglyReusable_lweEncryptFuzzyExtractor_of_polySamples (m := id) (n := id) (l := id)
+      (w := fun _ => 1) Turing.MultiTapeTM.ComputableInPolyTime.id'
+      Turing.MultiTapeTM.ComputableInPolyTime.id' Turing.MultiTapeTM.ComputableInPolyTime.id'
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+      (fun _ => PMF.uniformOfFintype (ZMod (2 ^ 1)))
+      (fun κ => ProbComp.uniform (Fin κ → ZMod (2 ^ 1)))
+      (fun _ => by rw [Probability.PMF.pi_uniformOfFintype]; exact ProbComp.eval_uniform _) decode
+      (fun Q _ => by
+        have h := decisionLWEWithErrors_uniform id (fun κ => id κ + (Q κ + 1) * id κ) fun _ => 1
+        rwa [DecisionLWE, funext fun κ => Probability.PMF.pi_uniformOfFintype])
+      _ (Set.mem_singleton _) offViewScalingAdversary isPPT_offViewScalingAdversary
+
+/-- Negative boundary witness: a word adversary sending `2` valid shift requests fails the typed
+`IsQueryBounded 1` admissibility condition of `stronglyReusable_lweEncryptFuzzyExtractor`. -/
+private example (M : Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 1))) (pStar : EncryptHelper 1 1 1 (2 ^ 1)) :
+    let twoShifts : WordReuseAdversary :=
+      { query := fun κ _ => do
+          let _ ← ProbOracleComp.query ((), List.replicate κ false)
+          ProbOracleComp.query ((), List.replicate κ false)
+        guess := fun _ _ _ => pure false }
+    ¬ ((LWEFamily.typedAdversary id id id (fun _ => 1) twoShifts 1).query M pStar).IsQueryBounded
+      1 := by
+  intro twoShifts hq
+  simp only [LWEFamily.typedAdversary, WordReuseAdversary.toReuseAdversary, twoShifts, id_eq,
+    OracleCodec.adapt_bind, OracleCodec.adapt_query, OracleCodec.functionOracle, shiftCodec,
+    List.length_replicate, Nat.mul_one, ↓reduceIte, ProbOracleComp.IsQueryBounded] at hq
+  rcases OracleComp.IsCostBounded.liftBind_iff.mp hq with ⟨_, hcont⟩
+  rcases OracleComp.IsCostBounded.liftBind_iff.mp (hcont (pStar, fun _ => false)) with ⟨hle, _⟩
+  simp only [Sum.elim_inr] at hle
+  omega
 
 end CslibFrontierTests.Crypto.Computational.FuzzyExtractorTest

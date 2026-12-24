@@ -631,7 +631,8 @@ theorem strongReuse_indistinguishableWithin_lweEncrypt_of_reduction_le
     (Within : ℕ → Resource → WordReuseAdversary → Prop)
     (queries : ℕ → Resource → ℕ)
     (hQueryBound : ∀ κ r A, Within κ r A →
-      ∀ view, (A.query κ view).IsQueryBounded (queries κ r))
+      ∀ M pStar, ((LWEFamily.typedAdversary m n l w A κ).query M pStar).IsQueryBounded
+        (queries κ r))
     (εReal εIdeal : ℕ → Resource → ℝ≥0)
     (hRealBound : ∀ κ r A, Within κ r A →
       LWE.advantage (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
@@ -656,7 +657,7 @@ theorem strongReuse_indistinguishableWithin_lweEncrypt_of_reduction_le
   intro κ r A hw
   have hle := strongReuseAdvantage_lweEncryptFuzzyExtractor_le (E κ) (decode κ)
     (PMF.pi fun _ => χ κ) (t κ) (queries κ r) (LWEFamily.typedAdversary m n l w A κ)
-    (fun _ _ => OracleCodec.isQueryBounded_adapt _ (hQueryBound κ r A hw _))
+    (hQueryBound κ r A hw)
   rw [hE, encryptLWEErrorLaw_pi] at hle
   exact hle.trans (add_le_add (hRealBound κ r A hw) (hIdealBound κ r A hw))
 
@@ -681,7 +682,8 @@ theorem strongReuse_indistinguishableWithin_lweEncrypt_of_lwe_of_reduction_withi
         (PMF.pi fun _ : Fin (m κ + (Q κ + 1) * l κ) => χ κ) (D κ))
       (fun D κ => LWE.randomGame (D κ)) LWEWithin εLWE)
     {Within : ℕ → Resource → WordReuseAdversary → Prop}
-    (hQueryBound : ∀ κ r A, Within κ r A → ∀ view, (A.query κ view).IsQueryBounded (Q κ))
+    (hQueryBound : ∀ κ r A, Within κ r A →
+      ∀ M pStar, ((LWEFamily.typedAdversary m n l w A κ).query M pStar).IsQueryBounded (Q κ))
     (mapReal mapIdeal : ℕ → Resource → LWERes)
     (hReal : ∀ κ r A, Within κ r A →
       LWEWithin κ (mapReal κ r)
@@ -749,7 +751,8 @@ theorem stronglyReusable_lweEncrypt_of_lweWithin
         (encEncryptHelper (m κ) (n κ) (l κ) (w κ)))
       (fun κ => encEncryptHelper (m κ) (n κ) (l κ) (w κ))
       (fun κ => encBitString (l κ))
-      (fun A => A.IsPPT ∧ ∀ κ view, (A.query κ view).IsQueryBounded (Q κ)) :=
+      (fun A => A.IsPPT ∧ ∀ κ M pStar,
+        ((LWEFamily.typedAdversary m n l w A κ).query M pStar).IsQueryBounded (Q κ)) :=
   stronglyReusable_lweEncryptFuzzyExtractor hm hn hl hw ht Q χ E hE decode
     (hLWE.indistinguishable PolyLWERes
       (fun D hD =>

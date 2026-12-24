@@ -22,7 +22,6 @@ import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 public import CslibFrontier.Languages.Probabilistic.Presample
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
@@ -121,8 +120,13 @@ Given a public matrix `A : Matrix (Fin m) (Fin n) (ZMod q)`, an encryption error
 * `Cslib.Crypto.FuzzyExtractor.LWEFamily.isPPT_encryptRealReduction`,
   `Cslib.Crypto.FuzzyExtractor.LWEFamily.isPPT_encryptIdealReduction`: the reductions are uniform
   strict PPT LWE distinguishers when the word adversary is uniform strict oracle PPT.
+* `Cslib.Crypto.FuzzyExtractor.length_encEncryptHelper`: exact encoded bit-length of
+  `encEncryptHelper m n l w p`.
 * `Cslib.Crypto.FuzzyExtractor.stronglyReusable_lweEncryptFuzzyExtractor`: the Section 5 claim,
-  `StronglyReusable` from `DecisionLWE`, against adversaries that make at most `Q κ` shift queries.
+  `StronglyReusable` from `DecisionLWE`, against adversaries whose typed shift-query program on
+  encoded game views makes at most `Q κ` queries.
+* `Cslib.Crypto.FuzzyExtractor.stronglyReusable_lweEncryptFuzzyExtractor_of_polySamples`: all-PPT
+  corollary from `DecisionLWE` over every polynomially bounded query schedule `Q`.
 
 ## The reductions' word programs
 
@@ -138,8 +142,9 @@ so the certificate is proved for the program.
 
 * The modulus is `2 ^ w κ`, the modulus of `DecisionLWE`; Definition 4 allows any integer `q ≥ 2`.
   The fixed-parameter results allow any modulus `q`.
-* Adversaries are uniform strict oracle PPT programs on bit words (`WordReuseAdversary`) that make
-  at most `Q κ` shift queries.
+* Adversaries are uniform strict oracle PPT programs on bit words (`WordReuseAdversary`) whose
+  typed shift-query program on encoded game views makes at most `Q κ` shift queries (or arbitrary
+  `WordReuseAdversary.IsPPT` in `stronglyReusable_lweEncryptFuzzyExtractor_of_polySamples`).
 * A shift of Hamming weight above `t` is answered as the shift `0` (`clampShift`), where
   Definition 3 admits only shifts of weight at most `t`.
 * The key length `l` may differ from `m`, which the source takes equal (p. 11).
@@ -841,6 +846,17 @@ enc_structure encEncryptHelper (m : ℕ) (n : ℕ) (l : ℕ) (w : ℕ) : Encrypt
   codeOffset : (LWEFamily.encVector m w), encMatrix : (Cslib.Matrix.encBinary l n w),
   ciphertext : (LWEFamily.encVector l w)
 
+/-- Every encoded Section 5 helper has `2 * (m * w) + 2 * (l * n * w) + l * w + 2` bits. -/
+theorem length_encEncryptHelper (m n l w : ℕ) (p : EncryptHelper m n l (2 ^ w)) :
+    (encEncryptHelper m n l w p).length = 2 * (m * w) + 2 * (l * n * w) + l * w + 2 := by
+  simp only [encEncryptHelper_apply, encEncryptHelperFields, encProd_apply, List.length_append,
+    length_delimit]
+  change 2 * (LWEFamily.keyWord p.codeOffset).length + 1 +
+      (2 * (Cslib.Matrix.toBinary p.encMatrix).length + 1 +
+        (LWEFamily.keyWord p.ciphertext).length) = _
+  simp only [LWEFamily.keyWord, Cslib.Matrix.length_toBinary, Nat.one_mul]
+  ring
+
 /-- The row of block `k`, entry `i`, of an `(m + (Q + 1) * l)`-row family is `m + l + l * k + i`. -/
 private theorem val_rowIndexEquiv_query {m l Q : ℕ} (k : Fin Q) (i : Fin l) :
     (rowIndexEquiv m l Q (Sum.inr (Sum.inr (k, i)))).val = m + l + l * k.val + i.val := by
@@ -1310,7 +1326,8 @@ coordinates drawn from `χ κ`. If decision LWE with `n κ` secret coordinates,
 (`DecisionLWE`), then the family `κ ↦ lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (E κ)
 (decode κ)`, whose public parameter is a uniform matrix, is `StronglyReusable` for the source
 `κ ↦ χ κ ^ m κ`, with shifts of Hamming weight at most `t κ`, against uniform strict oracle PPT
-word adversaries that make at most `Q κ` shift queries.
+word adversaries whose typed shift-query program (`LWEFamily.typedAdversary`) makes at most `Q κ`
+queries on encoded game views `(M, p*)` (ignoring malformed requests and arbitrary off-view inputs).
 
 Section 5 states no numbered theorem. It sketches a proof of strong reusability "based on
 hardness of the `LWE_{n,(t+2)m,q,χ}` problem, where the adversary makes at most `t` oracle calls
@@ -1351,14 +1368,64 @@ theorem stronglyReusable_lweEncryptFuzzyExtractor {m n l w : ℕ → ℕ}
       (fun κ => encProd (Cslib.Matrix.encBinary (m κ) (n κ) (w κ))
         (encEncryptHelper (m κ) (n κ) (l κ) (w κ)))
       (fun κ => encEncryptHelper (m κ) (n κ) (l κ) (w κ)) (fun κ => encBitString (l κ))
-      (fun A => A.IsPPT ∧ ∀ κ view, (A.query κ view).IsQueryBounded (Q κ)) := by
+      (fun A => A.IsPPT ∧ ∀ κ M pStar,
+        ((LWEFamily.typedAdversary m n l w A κ).query M pStar).IsQueryBounded (Q κ)) := by
   rintro _ rfl A ⟨hA, hQ⟩
   refine negligible_of_le
     ((hLWE _ (LWEFamily.isPPT_encryptRealReduction hm hn hl hw ht (Q := Q) hA)).add
       (hLWE _ (LWEFamily.isPPT_encryptIdealReduction hm hn hl hw ht (Q := Q) hA))) fun κ => ?_
   have h := strongReuseAdvantage_lweEncryptFuzzyExtractor_le (E κ) (decode κ)
-    (PMF.pi fun _ => χ κ) (t κ) (Q κ) (LWEFamily.typedAdversary m n l w A κ)
-    fun _ _ => OracleCodec.isQueryBounded_adapt _ (hQ κ _)
+    (PMF.pi fun _ => χ κ) (t κ) (Q κ) (LWEFamily.typedAdversary m n l w A κ) (hQ κ)
   rwa [hE, encryptLWEErrorLaw_pi] at h
+
+/-- **All-PPT strong reusability of the Section 5 fuzzy extractor**
+([AponChoEldefrawyKatz2017], Section 5, pp. 11–12): if `DecisionLWE` holds for every polynomially
+bounded query schedule `Q` (`m κ + (Q κ + 1) * l κ` samples), then the Section 5 family is
+`StronglyReusable` against **all** uniform strict oracle PPT word adversaries
+(`WordReuseAdversary.IsPPT`), with no external query-count cap. Every `WordReuseAdversary.IsPPT`
+makes polynomially many queries on fixed-length encoded game views `(M, p*)`
+(`IsOraclePPT.query_bounds`), so this follows directly from
+`stronglyReusable_lweEncryptFuzzyExtractor`. -/
+theorem stronglyReusable_lweEncryptFuzzyExtractor_of_polySamples {m n l w : ℕ → ℕ}
+    (hm : ComputableInPolyTime m encUnary encUnary)
+    (hn : ComputableInPolyTime n encUnary encUnary)
+    (hl : ComputableInPolyTime l encUnary encUnary)
+    (hw : ComputableInPolyTime w encUnary encUnary)
+    {t : ℕ → ℕ} (ht : ComputableInPolyTime t encUnary encUnary)
+    (χ : (κ : ℕ) → PMF (ZMod (2 ^ w κ)))
+    (E : (κ : ℕ) → ProbComp (Fin (l κ) → ZMod (2 ^ w κ)))
+    (hE : ∀ κ, ProbComp.eval (E κ) = PMF.pi fun _ => χ κ)
+    (decode : (κ : ℕ) → _root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ)) →
+      (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (n κ) → ZMod (2 ^ w κ))))
+    (hLWE : ∀ Q : ℕ → ℕ, PolynomiallyBounded Q →
+      DecisionLWE n (fun κ => m κ + (Q κ + 1) * l κ) w χ) :
+    StronglyReusable
+      (fun κ => ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
+      (fun κ => lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (E κ) (decode κ)) t
+      {fun κ => PMF.pi fun _ => χ κ}
+      (fun κ => encProd (Cslib.Matrix.encBinary (m κ) (n κ) (w κ))
+        (encEncryptHelper (m κ) (n κ) (l κ) (w κ)))
+      (fun κ => encEncryptHelper (m κ) (n κ) (l κ) (w κ)) (fun κ => encBitString (l κ))
+      WordReuseAdversary.IsPPT := by
+  rintro _ rfl A hA
+  obtain ⟨c, d, hbound⟩ := hA.query.query_bounds
+  have toPoly {f : ℕ → ℕ} (hf : ComputableInPolyTime f encUnary encUnary) :
+      PolynomiallyBounded f :=
+    PolyBounded.polynomiallyBounded
+      (by simpa only [encUnary_apply, List.length_replicate] using hf.polyBounded_length :
+        PolyBounded (fun κ : ℕ => κ) f)
+  have _ := toPoly hm; have _ := toPoly hn; have _ := toPoly hl; have _ := toPoly hw
+  let viewLen (κ : ℕ) : ℕ :=
+    2 * (m κ * n κ * w κ) + 2 * (m κ * w κ) + 2 * (l κ * n κ * w κ) + l κ * w κ + 3
+  let Q (κ : ℕ) : ℕ := c * (κ + viewLen κ + 2) ^ d
+  have hQpoly : PolynomiallyBounded Q := by dsimp only [Q, viewLen]; fun_prop
+  refine stronglyReusable_lweEncryptFuzzyExtractor hm hn hl hw ht Q χ E hE decode
+    (hLWE Q hQpoly) _ rfl A ⟨hA, fun κ M pStar => ?_⟩
+  have hlen : (encProd (Cslib.Matrix.encBinary (m κ) (n κ) (w κ))
+      (encEncryptHelper (m κ) (n κ) (l κ) (w κ)) (M, pStar)).length = viewLen κ := by
+    simp only [encProd_apply, List.length_append, length_delimit, Cslib.Matrix.encBinary,
+      Function.Embedding.coeFn_mk, Cslib.Matrix.length_toBinary, length_encEncryptHelper, viewLen]
+    ring
+  exact OracleCodec.isQueryBounded_adapt _ (by dsimp only [Q]; rw [← hlen]; exact (hbound κ _).1)
 
 end Cslib.Crypto.FuzzyExtractor
