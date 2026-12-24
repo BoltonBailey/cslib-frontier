@@ -23,11 +23,13 @@ with a compressing fixed-length tag (`Tag7 = ZMod 7`, `|Tag7| = |Key| = 7 < 7^5 
    negative MAC-collision witness where fixed-tag recovery succeeds on tampered credentials and on
    a wrong `randomizedPwd`.
 2. **RFC 9497 OPRF + OPAQUE-3DH registration and login (`Protocol.lean`):** concrete honest
-   registration, end-to-end session-key and export-key agreement, forged-`clientMac` rejection in
-   `serverFinish`, positive wrong-password abort (`generateKE3_wrong_password_aborts_of_noCollision`
-   including a run reaching `authClientFinalize`), negative witnesses refuting global `hSMac` on a
-   transcript-dependent `|Key| = |Tag|` MAC and showing a colliding `serverMac` lets `generateKE3`
-   succeed on a wrong password, and positive/negative `offlineVerifyRecord` witnesses.
+   registration, end-to-end session-key and export-key agreement, direct `authClientFinalize`
+   positive and negative zero-keyshare / zero-`serverPublicKey` / mismatched-`serverPublicKey`
+   witnesses, forged-`clientMac` rejection in `serverFinish`, positive wrong-password abort
+   (`generateKE3_wrong_password_aborts_of_noCollision` including a run reaching
+   `authClientFinalize`), negative witnesses refuting global `hSMac` on a transcript-dependent
+   `|Key| = |Tag|` MAC and showing a colliding `serverMac` lets `generateKE3` succeed on a wrong
+   password, and positive/negative `offlineVerifyRecord` witnesses.
 3. **Pre-compromise and idealized offline-oracle security (`Security.lean`):** concrete `KE1`
    password hiding, multi-user `cross_user_compromise_isolation` on `ZMod 7`, positive
    idealized offline-oracle bounds (`≤ 1 / 4` and `≤ 2 / 4`) on a compressing tag under
@@ -205,6 +207,94 @@ private example :
   intro heq
   have h10 : (1 : ZMod 7) = 0 := add_left_cancel (heq.trans (add_zero _).symm)
   exact absurd h10 (by decide)
+
+/-- Positive witness for `authClientFinalize`: with nonzero recovered `serverPublicKey = 3 ≠ 0`,
+nonzero `serverPublicKeyshare = 4 ≠ 0`, and matching 3DH `serverMac`, `authClientFinalize` succeeds
+with `some` and binds `dh2 = clientEphemeralSk • rec.cleartextCredentials.serverPublicKey`. -/
+private example :
+    let ke1 : KE1 (ZMod 7) (ZMod 7) := ⟨⟨3⟩, ⟨1, 2⟩⟩
+    let st : ClientLoginState 7 (ZMod 7) (ZMod 7) (ZMod 7) := ⟨2, unit5, unit2, ke1⟩
+    let recGood : EnvelopeRecovery 7 (ZMod 7) (ZMod 7) (ZMod 7) :=
+      ⟨unit2, createCleartextCredentials id 3 2 (some 1) (some 2), 6⟩
+    let credResp : CredentialResponse (ZMod 7) (ZMod 7) Mask7 := ⟨2, 2, 0⟩
+    let t : AKETranscript (ZMod 7) (ZMod 7) Mask7 (ZMod 7) :=
+      ⟨params7.context, recGood.cleartextCredentials.clientIdentity, ke1,
+        recGood.cleartextCredentials.serverIdentity, credResp, 3, 4⟩
+    let keys := params7.deriveKeys (unit2 • (4 : ZMod 7)) (unit2 • (3 : ZMod 7))
+      (unit2 • (4 : ZMod 7)) t
+    let sMac := params7.serverMacFn keys.km2 t
+    let ke2 : KE2 (ZMod 7) (ZMod 7) Mask7 Tag7 := ⟨credResp, ⟨3, 4, sMac⟩⟩
+    recGood.cleartextCredentials.serverPublicKey ≠ 0 ∧
+    ke2.authResponse.serverPublicKeyshare ≠ 0 ∧
+    authClientFinalize params7 st ke2 recGood =
+      some ⟨⟨params7.clientMacFn keys.km3 t sMac⟩, keys.sessionKey, 6⟩ := by
+  intro ke1 st recGood credResp t keys sMac ke2
+  refine ⟨by decide, by decide, ?_⟩
+  simp only [authClientFinalize,
+    show ¬ (ke2.authResponse.serverPublicKeyshare = 0 ∨
+      recGood.cleartextCredentials.serverPublicKey = 0) by decide,
+    ↓reduceIte]
+  exact ite_eq_left rfl
+
+/-- Negative and boundary witnesses for `authClientFinalize` (`authClientFinalize_eq_none_iff`):
+(1) `serverPublicKeyshare = 0` aborts with `none` even when `serverMac` matches the
+`dh1 = dh3 = 0`, `dh2 = clientEphemeralSk • 3` transcript (`expectedServerMac = 6`) with
+`rec.cleartextCredentials.serverPublicKey = 3 ≠ 0`;
+(2) `rec.cleartextCredentials.serverPublicKey = 0` aborts with `none` even when
+`serverPublicKeyshare = 4 ≠ 0` and `serverMac` matches the `dh2 = 0` transcript
+(`expectedServerMac = 5`);
+(3) a `serverMac` computed for a mismatched `serverPk' = 0` or `5 ≠ 3` aborts with `none` on
+nonzero `serverPublicKeyshare = 4` and `rec.cleartextCredentials.serverPublicKey = 3`. -/
+private example :
+    let ke1 : KE1 (ZMod 7) (ZMod 7) := ⟨⟨3⟩, ⟨1, 2⟩⟩
+    let st : ClientLoginState 7 (ZMod 7) (ZMod 7) (ZMod 7) := ⟨2, unit5, unit2, ke1⟩
+    let recGood : EnvelopeRecovery 7 (ZMod 7) (ZMod 7) (ZMod 7) :=
+      ⟨unit2, createCleartextCredentials id 3 2 (some 1) (some 2), 6⟩
+    let recZeroPk : EnvelopeRecovery 7 (ZMod 7) (ZMod 7) (ZMod 7) :=
+      ⟨unit2, createCleartextCredentials id 0 2 (some 1) (some 2), 6⟩
+    let credResp : CredentialResponse (ZMod 7) (ZMod 7) Mask7 := ⟨2, 2, 0⟩
+    let tZeroShare : AKETranscript (ZMod 7) (ZMod 7) Mask7 (ZMod 7) :=
+      ⟨params7.context, 2, ke1, 1, credResp, 3, 0⟩
+    let ke2ZeroShare : KE2 (ZMod 7) (ZMod 7) Mask7 Tag7 :=
+      ⟨credResp, ⟨3, 0, params7.serverMacFn
+        (params7.deriveKeys 0 (unit2 • (3 : ZMod 7)) 0 tZeroShare).km2 tZeroShare⟩⟩
+    let tFour : AKETranscript (ZMod 7) (ZMod 7) Mask7 (ZMod 7) :=
+      ⟨params7.context, 2, ke1, 1, credResp, 3, 4⟩
+    let ke2ZeroPk : KE2 (ZMod 7) (ZMod 7) Mask7 Tag7 :=
+      ⟨credResp, ⟨3, 4, params7.serverMacFn
+        (params7.deriveKeys (unit2 • (4 : ZMod 7)) 0 (unit2 • (4 : ZMod 7)) tFour).km2 tFour⟩⟩
+    let ke2WrongPk : KE2 (ZMod 7) (ZMod 7) Mask7 Tag7 :=
+      ⟨credResp, ⟨3, 4, params7.serverMacFn
+        (params7.deriveKeys (unit2 • (4 : ZMod 7)) (unit2 • (5 : ZMod 7))
+          (unit2 • (4 : ZMod 7)) tFour).km2 tFour⟩⟩
+    let expectedServerMac (ke2 : KE2 (ZMod 7) (ZMod 7) Mask7 Tag7)
+        (rec : EnvelopeRecovery 7 (ZMod 7) (ZMod 7) (ZMod 7)) : Tag7 :=
+      let t : AKETranscript (ZMod 7) (ZMod 7) Mask7 (ZMod 7) :=
+        ⟨params7.context, rec.cleartextCredentials.clientIdentity, st.ke1,
+          rec.cleartextCredentials.serverIdentity, ke2.credentialResponse,
+          ke2.authResponse.serverNonce, ke2.authResponse.serverPublicKeyshare⟩
+      let keys := params7.deriveKeys
+        (st.clientEphemeralSk • ke2.authResponse.serverPublicKeyshare)
+        (st.clientEphemeralSk • rec.cleartextCredentials.serverPublicKey)
+        (rec.clientPrivateKey • ke2.authResponse.serverPublicKeyshare)
+        t
+      params7.serverMacFn keys.km2 t
+    recGood.cleartextCredentials.serverPublicKey ≠ 0 ∧
+    ke2ZeroShare.authResponse.serverMac = expectedServerMac ke2ZeroShare recGood ∧
+    expectedServerMac ke2ZeroShare recGood = 6 ∧
+    authClientFinalize params7 st ke2ZeroShare recGood = none ∧
+    ke2ZeroPk.authResponse.serverPublicKeyshare ≠ 0 ∧
+    ke2ZeroPk.authResponse.serverMac = expectedServerMac ke2ZeroPk recZeroPk ∧
+    expectedServerMac ke2ZeroPk recZeroPk = 5 ∧
+    authClientFinalize params7 st ke2ZeroPk recZeroPk = none ∧
+    authClientFinalize params7 st ke2ZeroPk recGood = none ∧
+    authClientFinalize params7 st ke2WrongPk recGood = none := by
+  refine ⟨by decide, by decide, by decide,
+    (authClientFinalize_eq_none_iff ..).mpr (.inl rfl),
+    by decide, by decide, by decide,
+    (authClientFinalize_eq_none_iff ..).mpr (.inr (.inl rfl)),
+    (authClientFinalize_eq_none_iff ..).mpr (.inr (.inr (by decide))),
+    (authClientFinalize_eq_none_iff ..).mpr (.inr (.inr (by decide)))⟩
 
 /-- Positive witness on transcript-dependent `|Key| = |Tag7| = 7` `params7`: wrong-password login
 (`pw' = 3 ≠ 2`) aborts inside `generateKE3` via

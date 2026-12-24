@@ -104,6 +104,7 @@ This module models the RFC 9807 Sections 5–6 protocol over an abstract prime-o
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.finalizeRegistrationRequest_eq_none_iff`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.generateKE1_eq_none_iff`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.generateKE2_eq_none_iff`,
+  `Cslib.Crypto.Protocols.PAKE.OPAQUE.authClientFinalize_eq_none_iff`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.generateKE3_zero_evaluatedMessage`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.generateKE3_zero_serverKeyshare`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.generateKE3_of_recoverEnvelope_none`,
@@ -595,36 +596,42 @@ computes `serverMac` and `expectedClientMac`. -/
           sessionKey := keys.sessionKey
         } }
 
-/-- `AuthClientFinalize` ([BourdrezKrawczykLewiWood2025], Section 6.4.3): given a recovered
-credential bundle `rec` and `serverPk`, computes the matching 3DH shared secrets `(x_c • X_s,
-x_c • pk_s, sk_c • X_s)`, derives `(Km2, Km3, sessionKey)`, verifies `ke2.authResponse.serverMac`
-(aborting with `none` on mismatch), and outputs `(KE3, sessionKey, exportKey)`. -/
-@[expose] def authClientFinalize [DecidableEq Tag]
+/-- `AuthClientFinalize` ([BourdrezKrawczykLewiWood2025], Sections 6.4.3 and 10.7): rejects
+`ke2.authResponse.serverPublicKeyshare = 0` or `rec.cleartextCredentials.serverPublicKey = 0`,
+computes the matching 3DH shared secrets `(x_c • X_s, x_c • pk_s, sk_c • X_s)` from the
+authenticated `rec.cleartextCredentials.serverPublicKey`, derives `(Km2, Km3, sessionKey)`,
+verifies `ke2.authResponse.serverMac` (aborting with `none` on mismatch), and outputs
+`(KE3, sessionKey, exportKey)`. -/
+@[expose] def authClientFinalize [DecidableEq G] [DecidableEq Tag]
     (p : OPAQUEParams q G PW CredId Nonce Mask Key Tag Id) (st : ClientLoginState q G PW Nonce)
-    (ke2 : KE2 G Nonce Mask Tag) (serverPk : G) (rec : EnvelopeRecovery q G Id Key) :
+    (ke2 : KE2 G Nonce Mask Tag) (rec : EnvelopeRecovery q G Id Key) :
     Option (ClientFinishOutput Key Tag) :=
-  let dh1 := st.clientEphemeralSk • ke2.authResponse.serverPublicKeyshare
-  let dh2 := st.clientEphemeralSk • serverPk
-  let dh3 := rec.clientPrivateKey • ke2.authResponse.serverPublicKeyshare
-  let transcript : AKETranscript G Nonce Mask Id := {
-    context := p.context
-    clientIdentity := rec.cleartextCredentials.clientIdentity
-    ke1 := st.ke1
-    serverIdentity := rec.cleartextCredentials.serverIdentity
-    credentialResponse := ke2.credentialResponse
-    serverNonce := ke2.authResponse.serverNonce
-    serverPublicKeyshare := ke2.authResponse.serverPublicKeyshare
-  }
-  let keys := p.deriveKeys dh1 dh2 dh3 transcript
-  let expectedServerMac := p.serverMacFn keys.km2 transcript
-  if ke2.authResponse.serverMac = expectedServerMac then
-    some {
-      ke3 := ⟨p.clientMacFn keys.km3 transcript expectedServerMac⟩
-      sessionKey := keys.sessionKey
-      exportKey := rec.exportKey
-    }
-  else
+  if ke2.authResponse.serverPublicKeyshare = 0 ∨
+      rec.cleartextCredentials.serverPublicKey = 0 then
     none
+  else
+    let dh1 := st.clientEphemeralSk • ke2.authResponse.serverPublicKeyshare
+    let dh2 := st.clientEphemeralSk • rec.cleartextCredentials.serverPublicKey
+    let dh3 := rec.clientPrivateKey • ke2.authResponse.serverPublicKeyshare
+    let transcript : AKETranscript G Nonce Mask Id := {
+      context := p.context
+      clientIdentity := rec.cleartextCredentials.clientIdentity
+      ke1 := st.ke1
+      serverIdentity := rec.cleartextCredentials.serverIdentity
+      credentialResponse := ke2.credentialResponse
+      serverNonce := ke2.authResponse.serverNonce
+      serverPublicKeyshare := ke2.authResponse.serverPublicKeyshare
+    }
+    let keys := p.deriveKeys dh1 dh2 dh3 transcript
+    let expectedServerMac := p.serverMacFn keys.km2 transcript
+    if ke2.authResponse.serverMac = expectedServerMac then
+      some {
+        ke3 := ⟨p.clientMacFn keys.km3 transcript expectedServerMac⟩
+        sessionKey := keys.sessionKey
+        exportKey := rec.exportKey
+      }
+    else
+      none
 
 /-- `GenerateKE3` ([BourdrezKrawczykLewiWood2025], Sections 6.2.3, 6.3.2.3, and 6.4.3): validates
 `serverPublicKeyshare ≠ 0`, calls `RFC9497.finalize`, unmasks `(serverPk, env)`, authenticates
@@ -647,7 +654,7 @@ x_c • pk_s, sk_c • X_s)`, derives `(Km2, Km3, sessionKey)`, verifies `ke2.au
       none
     else do
       let rec ← recoverEnvelope p.envelope rpwd unmasked.1 unmasked.2 serverId? clientId?
-      authClientFinalize p st ke2 unmasked.1 rec
+      authClientFinalize p st ke2 rec
 
 /-- `ServerFinish` ([BourdrezKrawczykLewiWood2025], Sections 6.2.4 and 6.4.4): verifies
 `ke3.clientMac = st.expectedClientMac` and returns `some st.sessionKey`, aborting with `none`
@@ -683,6 +690,39 @@ client static public key, or blinded OPRF message is `0`. -/
     tauto
   · simp only [Option.map_eq_none_iff, RFC9497.blindEvaluate_eq_none_iff]
     tauto
+
+/-- `authClientFinalize` aborts with `none` iff `ke2.authResponse.serverPublicKeyshare = 0`,
+`rec.cleartextCredentials.serverPublicKey = 0`, or `ke2.authResponse.serverMac` disagrees with
+the server MAC recomputed from `rec.cleartextCredentials.serverPublicKey`. -/
+theorem authClientFinalize_eq_none_iff [DecidableEq G] [DecidableEq Tag]
+    (p : OPAQUEParams q G PW CredId Nonce Mask Key Tag Id) (st : ClientLoginState q G PW Nonce)
+    (ke2 : KE2 G Nonce Mask Tag) (rec : EnvelopeRecovery q G Id Key) :
+    authClientFinalize p st ke2 rec = none ↔
+      ke2.authResponse.serverPublicKeyshare = 0 ∨
+        rec.cleartextCredentials.serverPublicKey = 0 ∨
+        let transcript : AKETranscript G Nonce Mask Id := {
+          context := p.context
+          clientIdentity := rec.cleartextCredentials.clientIdentity
+          ke1 := st.ke1
+          serverIdentity := rec.cleartextCredentials.serverIdentity
+          credentialResponse := ke2.credentialResponse
+          serverNonce := ke2.authResponse.serverNonce
+          serverPublicKeyshare := ke2.authResponse.serverPublicKeyshare
+        }
+        let keys := p.deriveKeys
+          (st.clientEphemeralSk • ke2.authResponse.serverPublicKeyshare)
+          (st.clientEphemeralSk • rec.cleartextCredentials.serverPublicKey)
+          (rec.clientPrivateKey • ke2.authResponse.serverPublicKeyshare)
+          transcript
+        ke2.authResponse.serverMac ≠ p.serverMacFn keys.km2 transcript := by
+  simp only [authClientFinalize]
+  split_ifs with h₁ h₂
+  · simp only [true_iff]
+    tauto
+  · simp only [false_iff]
+    tauto
+  · simp only [true_iff]
+    exact .inr (.inr h₂)
 
 /-- `generateKE3` aborts when `ke2.credentialResponse.evaluatedMessage = 0` (invalid OPRF
 evaluation). -/
@@ -765,8 +805,11 @@ theorem generateKE3_wrong_serverMac [DecidableEq G] [DecidableEq Tag]
   · simp only [hoprf, Option.bind_eq_bind, Option.bind_some, hdec]
     split_ifs
     · rfl
-    · simp only [hrec, Option.bind_some, authClientFinalize]
-      rw [ite_eq_right hmac]
+    · simp only [hrec, Option.bind_some]
+      have hpk : rec.cleartextCredentials.serverPublicKey = serverPk := by
+        rw [((recoverEnvelope_eq_some_iff ..).mp hrec).2,
+          createCleartextCredentials_serverPublicKey]
+      exact (authClientFinalize_eq_none_iff p st ke2 rec).mpr (.inr (.inr (hpk.symm ▸ hmac)))
 
 /-- `serverFinish` aborts with `none` if and only if `ke3.clientMac ≠ st.expectedClientMac`. -/
 @[simp, scoped grind =] theorem serverFinish_eq_none_iff [DecidableEq Tag]
@@ -834,10 +877,11 @@ private theorem generateKE3_honest_eq_some [Fact q.Prime] [DecidableEq G] [Decid
   refine ⟨ke1Res, ke2Res, ⟨⟨ke2Res.state.expectedClientMac⟩, ke2Res.state.sessionKey,
     regOut.exportKey⟩, hke1, hke2, ?_, by simp [serverFinish], rfl⟩
   rw [← hke2Def]
-  simp only [generateKE3, authClientFinalize, ke1Res, ite_eq_right hServerEphNe, hoprfDo,
+  simp only [generateKE3, authClientFinalize, ke1Res, hoprfDo,
     Option.bind_eq_bind, Option.bind_some, regOut, idealRegistrationOutput,
     ServerSetup.serverPublicKey, createEnvelope_maskingKey, neg_add_cancel_left,
-    p.decodeMasked_encodeMasked, ite_eq_right hServerPkNe, recoverEnvelope_createEnvelope,
+    p.decodeMasked_encodeMasked, recoverEnvelope_createEnvelope,
+    createCleartextCredentials_serverPublicKey, hServerEphNe, hServerPkNe, or_self,
     createEnvelope_clientPublicKey, createEnvelope_exportKey,
     smul_comm clientEphSk serverEphSk, smul_comm clientEphSk setup.serverPrivateKey,
     smul_comm _ serverEphSk, ↓reduceIte]
@@ -999,15 +1043,11 @@ theorem generateKE3_wrong_password_aborts_of_noCollision [Fact q.Prime] [Decidab
     · cases hrec : recoverEnvelope p.envelope _ unmasked.1 unmasked.2 serverId? clientId? with
       | none => rfl
       | some rec =>
-        simp only [Option.bind_some, authClientFinalize]
+        simp only [Option.bind_some]
         obtain ⟨hSkNe, hKm2, hSMac⟩ := hNoColl unmasked.1 unmasked.2 rec hdec hzero hrec
-        have hrecSk : rec.clientPrivateKey =
-            p.envelope.deriveClientSk
-              (p.deriveRandomizedPwd
-                (p.oprfH2 pw' (p.deriveOprfKey setup.oprfSeed credId • p.oprfH1 pw')))
-              unmasked.2.envelopeNonce :=
-          congrArg EnvelopeRecovery.clientPrivateKey
-            ((recoverEnvelope_eq_some_iff ..).mp hrec).2
+        have hrecEq := ((recoverEnvelope_eq_some_iff ..).mp hrec).2
+        have hrecPk : rec.cleartextCredentials.serverPublicKey = unmasked.1 := by
+          rw [hrecEq, createCleartextCredentials_serverPublicKey]
         have hdh3 : rec.clientPrivateKey • (serverEphSk • p.envelope.generator) ≠
             serverEphSk • regOut.record.clientPublicKey := by
           intro heq
@@ -1015,9 +1055,11 @@ theorem generateKE3_wrong_password_aborts_of_noCollision [Fact q.Prime] [Decidab
           have hpk : rec.clientPrivateKey • p.envelope.generator =
               regOut.record.clientPublicKey := by
             simpa only [inv_smul_smul] using congrArg (serverEphSk⁻¹ • ·) heq
-          exact hSkNe (hrecSk ▸ Units.ext (smul_left_injective (ZMod q) hg hpk))
-        rw [smul_comm clientEphSk serverEphSk]
-        exact ite_eq_right (hSMac (hKm2 hdh3)).symm
+          exact hSkNe ((congrArg EnvelopeRecovery.clientPrivateKey hrecEq).symm.trans
+            (Units.ext (smul_left_injective (ZMod q) hg hpk)))
+        refine (authClientFinalize_eq_none_iff ..).mpr (.inr (.inr ?_))
+        rw [hrecPk, smul_comm clientEphSk serverEphSk]
+        exact (hSMac (hKm2 hdh3)).symm
 
 /-- Offline verification check against a compromised `RegistrationRecord` using a known per-user
 OPRF key `oprfKey`: evaluates RFC 9497 `evaluate`, derives `randomizedPwd`, and checks
