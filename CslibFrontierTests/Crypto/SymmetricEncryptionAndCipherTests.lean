@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger, Karn Seth, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Fin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Computational.Encryption.Bitwise.Concrete
@@ -20,14 +19,16 @@ import CslibFrontier.Crypto.Computational.Encryption.ParityPrediction.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.RandomFunctionHybrid.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.RepeatingCiphertexts.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.Roulette.Concrete
-import CslibFrontier.Crypto.Computational.FlipHeadBit
-import CslibFrontier.Crypto.Game.HiddenBit
+import CslibFrontier.Crypto.Game.UntilBad
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.Guessing.UniformList
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.PPT
 import CslibFrontierTests.Crypto.RepeatingCiphertexts
 
 /-!
@@ -1182,19 +1183,444 @@ end ParityPredictionConcreteTests
 
 section RepeatingCiphertextsConcreteTests
 
-/-- Query-bounded reduction `repeatCiphertextGame_withinQueries_of_cpa` instantiated for any
-symmetric cipher `E` assuming a 2-query CPA hypothesis `hcpa` with schedule
-`fun _ q => if q ≤ 2 then (1 / 8 : ℝ≥0) else 1`, giving non-trivial `q = 2` collision bound
-`2 * (1 / 8) = 1 / 4 < 1` at `n = 1, q = 2` (and `1` at `n = 0`). -/
-private theorem symmetricCipher_withinQueries_bound (E : SymmetricCipher)
-    (hcpa : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (E.cpaGame B false n))
-      (fun B n => ProbComp.eval (E.cpaGame B true n))
-      Game.WithinQueries (fun _ q => if q ≤ 2 then (1 / 8 : ℝ≥0) else 1)) :
-    Game.SuccWithin (E.repeatCiphertextGame (α := Unit)) Game.WithinQueries
-        (fun n q => if 1 ≤ n then 2 * (if q ≤ 2 then (1 / 8 : ℝ≥0) else 1) else 1) ∧
-      (if 1 ≤ (1 : ℕ) then 2 * (if (2 : ℕ) ≤ 2 then (1 / 8 : ℝ≥0) else 1) else 1) < 1 :=
-  ⟨repeatCiphertextGame_withinQueries_of_cpa E hcpa, by norm_num⟩
+private def selectPad : ℕ → List Bool → ℕ → List Bool → List Bool
+  | 0, _, n, k => k.take n
+  | b + 1, false :: rs, n, k => selectPad b rs n (k.take (2 ^ b * n))
+  | b + 1, true :: rs, n, k => selectPad b rs n (k.drop (2 ^ b * n))
+  | _ + 1, [], n, k => k.take n
+
+private theorem length_selectPad :
+    ∀ (b : ℕ) {r k : List Bool} {n : ℕ}, r.length = b → k.length = 2 ^ b * n →
+      (selectPad b r n k).length = n
+  | 0, r, k, n, _, hk => by
+    simp only [pow_zero, one_mul] at hk
+    simp [selectPad, hk]
+  | _ + 1, [], _, _, hr, _ => by simp at hr
+  | b + 1, false :: rs, k, n, hr, hk => by
+    have hmul : 2 ^ b * n ≤ 2 ^ (b + 1) * n := by
+      rw [pow_succ, mul_right_comm]
+      exact Nat.le_mul_of_pos_right _ (by norm_num)
+    exact length_selectPad b (by simpa using hr) (by simp [hk, hmul])
+  | b + 1, true :: rs, k, n, hr, hk => by
+    have hsub : 2 ^ (b + 1) * n - 2 ^ b * n = 2 ^ b * n := by
+      rw [pow_succ, mul_two, add_mul, Nat.add_sub_cancel]
+    exact length_selectPad b (by simpa using hr) (by simp [hk, hsub])
+
+private theorem computableInPolyTime_selectPad :
+    ∀ b : ℕ, ComputableInPolyTime (fun p : List Bool × (ℕ × List Bool) =>
+      selectPad b p.1 p.2.1 p.2.2)
+      (encProd encBits (encProd encUnary encBits)) encBits
+  | 0 => by
+    change ComputableInPolyTime (fun p : List Bool × (ℕ × List Bool) => p.2.2.take p.2.1) _ _
+    polytime
+  | b + 1 => by
+    have ih := computableInPolyTime_selectPad b
+    have hbody : (fun p : List Bool × (ℕ × List Bool) => selectPad (b + 1) p.1 p.2.1 p.2.2) =
+        fun p =>
+          if p.1.isEmpty then p.2.2.take p.2.1
+          else if p.1.headD false then
+            selectPad b p.1.tail p.2.1 (p.2.2.drop (2 ^ b * p.2.1))
+          else
+            selectPad b p.1.tail p.2.1 (p.2.2.take (2 ^ b * p.2.1)) := by
+      funext ⟨r, n, k⟩
+      cases r with
+      | nil => rfl
+      | cons hd tl => cases hd <;> rfl
+    rw [hbody]
+    have h1 : ComputableInPolyTime
+        (fun p : List Bool × (ℕ × List Bool) =>
+          selectPad b p.1.tail p.2.1 (p.2.2.drop (2 ^ b * p.2.1)))
+        (encProd encBits (encProd encUnary encBits)) encBits :=
+      ih.comp ((by polytime : ComputableInPolyTime
+        (fun p : List Bool × (ℕ × List Bool) => (p.1.tail, (p.2.1, p.2.2.drop (2 ^ b * p.2.1))))
+        (encProd encBits (encProd encUnary encBits))
+        (encProd encBits (encProd encUnary encBits))))
+    have h2 : ComputableInPolyTime
+        (fun p : List Bool × (ℕ × List Bool) =>
+          selectPad b p.1.tail p.2.1 (p.2.2.take (2 ^ b * p.2.1)))
+        (encProd encBits (encProd encUnary encBits)) encBits :=
+      ih.comp ((by polytime : ComputableInPolyTime
+        (fun p : List Bool × (ℕ × List Bool) => (p.1.tail, (p.2.1, p.2.2.take (2 ^ b * p.2.1))))
+        (encProd encBits (encProd encUnary encBits))
+        (encProd encBits (encProd encUnary encBits))))
+    polytime
+
+private theorem multiPad_keyGen_ppt (b : ℕ) :
+    IsPPTOn encUnary encBits (fun n => BitString.sampleList (2 ^ b * n)) := by
+  ppt
+
+private theorem multiPad_encrypt_ppt (b : ℕ) :
+    IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
+      (fun p => do
+        let r ← BitString.sampleList b
+        return r ++ List.zipWith xor (selectPad b r p.1 p.2.1) p.2.2) := by
+  have _ := computableInPolyTime_selectPad b
+  ppt
+
+private theorem multiPad_decrypt_polyTime (b : ℕ) :
+    ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool =>
+        if p.2.2.length == b + p.1 then
+          some (List.zipWith xor (selectPad b (p.2.2.take b) p.1 p.2.1) (p.2.2.drop b))
+        else none)
+      (encProd encUnary (encProd encBits encBits)) (encOption encBits) := by
+  have _ := computableInPolyTime_selectPad b
+  polytime
+
+private theorem multiPad_decrypt_encrypt (b n : ℕ) (k : List Bool)
+    (hk : k ∈ (ProbComp.eval (BitString.sampleList (2 ^ b * n))).support)
+    (msg : List Bool) (hmsg : msg.length = n) (ct : List Bool)
+    (hct : ct ∈ (ProbComp.eval (do
+      let r ← BitString.sampleList b
+      return r ++ List.zipWith xor (selectPad b r n k) msg)).support) :
+    (if ct.length == b + n then
+      some (List.zipWith xor (selectPad b (ct.take b) n k) (ct.drop b))
+    else none) = some msg := by
+  have hkLen : k.length = 2 ^ b * n :=
+    BitString.length_of_mem_support_uniformList (BitString.eval_sampleList _ ▸ hk)
+  simp only [ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hct
+  obtain ⟨r, hr, rfl⟩ := hct
+  have hrLen : r.length = b := BitString.length_of_mem_support_uniformList hr
+  have hpLen : (selectPad b r n k).length = n := length_selectPad b hrLen hkLen
+  have hcLen : (List.zipWith xor (selectPad b r n k) msg).length = n := by simp [hpLen, hmsg]
+  simp only [List.length_append, hrLen, hcLen, beq_self_eq_true, ↓reduceIte,
+    List.take_left' hrLen, List.drop_left' hrLen]
+  exact congrArg some (BitString.zipWith_xor_self_left _ msg (hpLen.trans hmsg.symm))
+
+/-- Long-key random-slot multi-pad `SymmetricCipher` with `2 ^ b` independent `n`-bit pads
+(key length `2 ^ b * n`): encryption samples a uniform `b`-bit slot `r` and outputs
+`r ++ (pad_r ⊕ msg)`. Provides a concrete information-theoretic witness realizing `< 1` multi-query
+`Game.WithinQueries` security below the Shannon key-length barrier. -/
+private noncomputable def multiPadCipher (b : ℕ) : SymmetricCipher where
+  keyGen n := BitString.sampleList (2 ^ b * n)
+  encrypt n k msg := do
+    let r ← BitString.sampleList b
+    return r ++ List.zipWith xor (selectPad b r n k) msg
+  decrypt n k ct :=
+    if ct.length == b + n then
+      some (List.zipWith xor (selectPad b (ct.take b) n k) (ct.drop b))
+    else none
+  ctSpace n ct := ct.length == b + n
+  keyGen_ppt := multiPad_keyGen_ppt b
+  encrypt_ppt := multiPad_encrypt_ppt b
+  decrypt_polyTime := multiPad_decrypt_polyTime b
+  decrypt_encrypt n k hk msg hmsg ct hct := multiPad_decrypt_encrypt b n k hk msg hmsg ct hct
+  decrypt_eq_none_of_ctSpace_eq_false _ _ _ h := by simp [h]
+
+private def selectPadTable (b n : ℕ) (k : List Bool) (r : BitString b) : BitString n :=
+  BitString.ofList n (selectPad b (List.ofFn r) n k)
+
+private theorem uniformList_map_selectPadTable (b n : ℕ) :
+    (BitString.uniformList (2 ^ b * n)).map (selectPadTable b n) =
+      PMF.pi (fun _ : BitString b => PMF.uniformOfFintype (BitString n)) := by
+  induction b with
+  | zero =>
+    rw [pow_zero, one_mul]
+    ext f
+    simp only [BitString.uniformList, PMF.map_comp, PMF.pi_apply, Fintype.prod_unique,
+      PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype]
+    have htab (x : BitString n) : selectPadTable 0 n (List.ofFn x) = fun _ => x := by
+      funext _; simp [selectPadTable, selectPad, List.take_of_length_le List.length_ofFn.le,
+        BitString.ofList_ofFn]
+    rw [Finset.sum_eq_single (f default)]
+    · have hf : (fun _ : BitString 0 => f default) = f :=
+        funext fun r => congrArg f (Subsingleton.elim default r)
+      simp only [Function.comp_apply, htab, hf, ↓reduceIte]
+    · intro x _ hne
+      simp [htab, show f ≠ fun _ => x from fun h => hne (congrFun h default).symm]
+    · intro h; exact (h (Finset.mem_univ _)).elim
+  | succ b ih =>
+    have hsplit : 2 ^ (b + 1) * n = 2 ^ b * n + 2 ^ b * n := by rw [pow_succ, mul_two, add_mul]
+    rw [hsplit, BitString.uniformList_add, PMF.map_bind]
+    have hstep :
+        ((BitString.uniformList (2 ^ b * n)).bind fun k0 =>
+          ((BitString.uniformList (2 ^ b * n)).map (k0 ++ ·)).map (selectPadTable (b + 1) n)) =
+        ((BitString.uniformList (2 ^ b * n)).map (selectPadTable b n)).bind fun f0 =>
+          ((BitString.uniformList (2 ^ b * n)).map (selectPadTable b n)).map fun f1 r =>
+            if r 0 then f1 (r ∘ Fin.succ) else f0 (r ∘ Fin.succ) := by
+      simp only [PMF.bind_map, PMF.map_comp, Function.comp_def]
+      refine Probability.PMF.bind_congr_on_support _ _ _ fun k0 hk0 =>
+        Probability.PMF.map_congr_on_support _ _ _ fun _ _ => funext fun r => ?_
+      have hk0Len := BitString.length_of_mem_support_uniformList hk0
+      cases hr0 : r 0 <;> simp [selectPadTable, List.ofFn_succ, hr0, selectPad,
+        List.take_left' hk0Len, List.drop_left' hk0Len]
+    rw [hstep, ih]
+    ext f
+    let f0 : BitString b → BitString n := fun rs => f (Fin.cons false rs)
+    let f1 : BitString b → BitString n := fun rs => f (Fin.cons true rs)
+    simp only [PMF.bind_apply, PMF.map_apply, tsum_fintype]
+    rw [Finset.sum_eq_single f0, Finset.sum_eq_single f1]
+    · have hrec : (fun r : BitString (b + 1) =>
+          if r 0 then f1 (r ∘ Fin.succ) else f0 (r ∘ Fin.succ)) = f := funext fun r => by
+        cases hr0 : r 0 <;>
+          exact congrArg f (funext fun i => by cases i using Fin.cases <;> simp [hr0])
+      simp only [hrec, ↓reduceIte, PMF.pi_apply]
+      rw [← Fintype.prod_equiv (Fin.consEquiv fun _ : Fin (b + 1) => Bool)
+        (fun p => PMF.uniformOfFintype (BitString n) (f (Fin.cons p.1 p.2)))
+        (fun r => PMF.uniformOfFintype (BitString n) (f r)) (fun _ => rfl),
+        Fintype.prod_prod_type, Fintype.prod_bool, mul_comm]
+    · intro g1 _ hne
+      simp [show f ≠ fun r : BitString (b + 1) =>
+          if r 0 then g1 (r ∘ Fin.succ) else f0 (r ∘ Fin.succ) from fun h =>
+        hne (funext fun rs => by simpa [f1] using (congrFun h (Fin.cons true rs)).symm)]
+    · intro h; exact (h (Finset.mem_univ _)).elim
+    · intro g0 _ hne
+      refine mul_eq_zero_of_right _ (Finset.sum_eq_zero fun g1 _ => ?_)
+      simp [show f ≠ fun r : BitString (b + 1) =>
+          if r 0 then g1 (r ∘ Fin.succ) else g0 (r ∘ Fin.succ) from fun h =>
+        hne (funext fun rs => by simpa [f0] using (congrFun h (Fin.cons false rs)).symm)]
+    · intro h; exact (h (Finset.mem_univ _)).elim
+
+private abbrev MultiPadCache (b n : ℕ) := RandomOracle.Cache (fun _ : BitString b => BitString n)
+
+private noncomputable def multiPadLazyStep (b n : ℕ) (bit : Bool)
+    (req : Unit × List Bool) (cache : MultiPadCache b n) :
+    PMF (List Bool × (MultiPadCache b n × Bool)) :=
+  let m0 := undelimit req.2
+  let m1 := dropDelimited req.2
+  if (m0.length == n) && (m1.length == n) then
+    (PMF.uniformOfFintype (BitString b)).bind fun r =>
+      let m := if bit then m1 else m0
+      match cache r with
+      | some pad => PMF.pure (List.ofFn r ++ List.zipWith xor (List.ofFn pad) m, (cache, true))
+      | none => (PMF.uniformOfFintype (BitString n)).map fun pad =>
+          (List.ofFn r ++ List.zipWith xor (List.ofFn pad) m,
+            (Function.update cache r (some pad), false))
+  else PMF.pure ([], (cache, false))
+
+private noncomputable def multiPadFreshStep (b n : ℕ) (bit : Bool)
+    (req : Unit × List Bool) (cache : MultiPadCache b n) :
+    PMF (List Bool × (MultiPadCache b n × Bool)) :=
+  let m0 := undelimit req.2
+  let m1 := dropDelimited req.2
+  if (m0.length == n) && (m1.length == n) then
+    (PMF.uniformOfFintype (BitString b)).bind fun r =>
+      let m := if bit then m1 else m0
+      (PMF.uniformOfFintype (BitString n)).map fun pad =>
+        (List.ofFn r ++ List.zipWith xor (List.ofFn pad) m,
+          (Function.update cache r (some pad), (cache r).isSome))
+  else PMF.pure ([], (cache, false))
+
+private noncomputable def multiPadIdealOracle (b n : ℕ)
+    (req : Unit × List Bool) : StateT Unit PMF (List Bool) :=
+  fun _ =>
+    if ((undelimit req.2).length == n) && ((dropDelimited req.2).length == n) then
+      (PMF.uniformOfFintype (BitString b)).bind fun r =>
+        (BitString.uniformList n).map fun c => (List.ofFn r ++ c, ())
+    else PMF.pure ([], ())
+
+private theorem eval_cpaGame_multiPadCipher_eq_lazy (b n : ℕ) (bit : Bool)
+    (A : OracleDistinguisher) :
+    ProbComp.eval ((multiPadCipher b).cpaGame A bit n) =
+      (ProbOracleComp.runWith (OracleComp.withBadFlag (multiPadLazyStep b n bit))
+        (A n []) (fun _ => none, false)).map Prod.fst := by
+  let dist : (r : BitString b) → PMF (BitString n) := fun _ => PMF.uniformOfFintype (BitString n)
+  let unflagged : (Unit × List Bool) → StateT (MultiPadCache b n) PMF (List Bool) :=
+    fun req cache => (multiPadLazyStep b n bit req cache).map (Prod.map id Prod.fst)
+  let tableStep : (Unit × List Bool) → (BitString b → BitString n) → PMF (List Bool) :=
+    fun req table =>
+      if ((undelimit req.2).length == n) && ((dropDelimited req.2).length == n) then
+        (PMF.uniformOfFintype (BitString b)).map fun r =>
+          List.ofFn r ++ List.zipWith xor (List.ofFn (table r))
+            (if bit then dropDelimited req.2 else undelimit req.2)
+      else PMF.pure []
+  have hdrop := congrArg (PMF.map Prod.fst)
+    (ProbOracleComp.runWith_withBadFlag_map_fst (multiPadLazyStep b n bit) unflagged
+      (fun _ _ => rfl) (A n []) (fun _ => none) false)
+  have hsim := congrArg (PMF.map Prod.fst)
+    (ProbOracleComp.runWith_simulation unflagged
+      (fun req table => (tableStep req table).map (·, table)) (RandomOracle.complete dist)
+      (fun req cache => by
+        dsimp only [unflagged, tableStep, multiPadLazyStep]
+        by_cases hv : ((undelimit req.2).length == n && (dropDelimited req.2).length == n) = true
+        · simp only [hv, ↓reduceIte, PMF.bind_bind, PMF.map, Function.comp_def]
+          rw [PMF.bind_comm (RandomOracle.complete dist cache)]
+          refine congrArg (PMF.bind _) (funext fun r => ?_)
+          have hm := congrArg (PMF.map fun p : BitString n × (BitString b → BitString n) =>
+              (List.ofFn r ++ List.zipWith xor (List.ofFn p.1)
+                (if bit then dropDelimited req.2 else undelimit req.2), p.2))
+            (RandomOracle.answer_complete dist cache r)
+          cases hcr : cache r <;>
+            simpa [RandomOracle.answer, hcr, dist, PMF.monad_bind_eq_bind, PMF.map_bind,
+              PMF.bind_map, PMF.map, Function.comp_def] using hm
+        · simp [hv, PMF.map, Function.comp_def]) (A n []) (fun _ => none))
+  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, RandomOracle.complete_empty,
+    ProbOracleComp.runWith_readOnly] at hsim
+  simp only [PMF.map, Function.comp_def, PMF.bind_const, PMF.bind_pure] at hsim
+  simp only [SymmetricCipher.cpaGame, symmetricCPAGameOn, multiPadCipher,
+    BitString.eval_sampleList, ProbComp.eval_bind, PMF.map_comp, Function.comp_def,
+    Prod.map_fst, id_eq] at hdrop ⊢
+  rw [hdrop, PMF.map, Function.comp_def, hsim, ← uniformList_map_selectPadTable b n, PMF.bind_map]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
+  rw [ProbOracleComp.eval_run_eq_evalWith]
+  refine congrArg (fun h => OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle h)
+    (A n [])) (funext fun req => ?_)
+  dsimp only [tableStep, symmetricCPAReplyOn]
+  by_cases hv : ((undelimit req.2).length == n && (dropDelimited req.2).length == n) = true
+  · simp only [hv, ↓reduceIte, ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure,
+      BitString.uniformList, PMF.bind_map, Function.comp_def]
+    refine Probability.PMF.map_congr_on_support _ _ _ fun r _ => ?_
+    simp [selectPadTable, BitString.ofFn_ofList
+      (length_selectPad b List.length_ofFn (BitString.length_of_mem_support_uniformList hk))]
+  · simp [hv]
+
+private theorem runWith_multiPadFreshStep_eq_ideal (b n : ℕ) (bit : Bool)
+    (A : OracleDistinguisher) :
+    (ProbOracleComp.runWith (OracleComp.withBadFlag (multiPadFreshStep b n bit))
+      (A n []) (fun _ => none, false)).map Prod.fst =
+      (ProbOracleComp.runWith (multiPadIdealOracle b n) (A n []) ()).map Prod.fst := by
+  have hsim := ProbOracleComp.runWith_map_state
+    (OracleComp.withBadFlag (multiPadFreshStep b n bit))
+    (multiPadIdealOracle b n) (fun _ => ())
+    (fun req ⟨cache, flg⟩ => by
+      dsimp only [OracleComp.withBadFlag, multiPadFreshStep, multiPadIdealOracle]
+      by_cases hv : ((undelimit req.2).length == n && (dropDelimited req.2).length == n) = true
+      · simp only [hv, ↓reduceIte, PMF.map_bind, PMF.map_comp, Function.comp_def]
+        obtain ⟨hm0, hm1⟩ := by simpa only [Bool.and_eq_true, beq_iff_eq] using hv
+        have hmLen : (if bit then dropDelimited req.2 else undelimit req.2).length = n := by
+          cases bit <;> assumption
+        refine congrArg (PMF.bind _) (funext fun r => ?_)
+        have hxor := congrArg (PMF.map fun c => (List.ofFn r ++ c, ()))
+          (BitString.uniformList_map_zipWith_xor
+            (if bit then dropDelimited req.2 else undelimit req.2))
+        rw [hmLen] at hxor
+        simpa only [BitString.uniformList, PMF.map_comp, Function.comp_def, Prod.map_apply,
+          id_eq] using hxor
+      · simp [hv]) (A n []) (fun _ => none, false)
+  simpa only [PMF.map_comp, Function.comp_def, Prod.map_fst, id_eq] using
+    congrArg (PMF.map Prod.fst) hsim
+
+private theorem step_bad_multiPadFreshStep_le (b n : ℕ) (bit : Bool)
+    (req : Unit × List Bool) (cache : MultiPadCache b n) :
+    (OracleComp.withBadFlag (multiPadFreshStep b n bit) req (cache, false)).toOuterMeasure
+        {x | OracleComp.FlagBad x.2} ≤
+      ((Finset.univ.filter fun r : BitString b => (cache r).isSome).card : ENNReal) *
+        ((2 : ENNReal) ^ b)⁻¹ := by
+  dsimp only [OracleComp.withBadFlag, multiPadFreshStep]
+  by_cases hv : ((undelimit req.2).length == n && (dropDelimited req.2).length == n) = true
+  · simp only [hv, ↓reduceIte, PMF.map_bind, PMF.map_comp, Function.comp_def, Prod.map_apply,
+      id_eq, Bool.false_or]
+    refine (Probability.PMF.toOuterMeasure_bind_failure_le
+      (PMF.uniformOfFintype (BitString b)) _ {r | (cache r).isSome = false}
+      {x : List Bool × (MultiPadCache b n × Bool) | OracleComp.FlagBad x.2} 0
+      fun r _ hr => nonpos_iff_eq_zero.mpr <| (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr <|
+        Set.disjoint_left.mpr fun x hx hbad => by
+          rcases (PMF.mem_support_map_iff _ _ _).mp hx with ⟨_, -, rfl⟩
+          exact Bool.false_ne_true (hr.symm.trans hbad)).trans ?_
+    rw [show {r : BitString b | (cache r).isSome = false}ᶜ =
+        {r : BitString b | (cache r).isSome = true} from
+          Set.ext fun r => by cases h : cache r <;> simp [h],
+      add_zero, Probability.PMF.toOuterMeasure_uniformOfFintype]
+    simp
+  · simp [hv, OracleComp.FlagBad]
+
+private theorem multiPadCipher_cpa_withinQueries (b : ℕ) :
+    Game.IndistinguishableWithin
+      (fun B n => ProbComp.eval ((multiPadCipher b).cpaGame B false n))
+      (fun B n => ProbComp.eval ((multiPadCipher b).cpaGame B true n))
+      Game.WithinQueries (fun _ q => 2 * ((q.choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ b)) := by
+  intro n q A hq
+  have hhop (bit : Bool) :
+      (Game.advantage (ProbComp.eval ((multiPadCipher b).cpaGame A bit n))
+        ((ProbOracleComp.runWith (multiPadIdealOracle b n) (A n []) ()).map Prod.fst) : ℝ) ≤
+        ((q.choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ b : ℝ≥0) := by
+    rw [eval_cpaGame_multiPadCipher_eq_lazy b n bit A,
+      ← runWith_multiPadFreshStep_eq_ideal b n bit A]
+    have hiub : ProbOracleComp.IdenticalUntilBad
+        (OracleComp.withBadFlag (multiPadFreshStep b n bit))
+        (OracleComp.withBadFlag (multiPadLazyStep b n bit)) OracleComp.FlagBad :=
+      ProbOracleComp.identicalUntilBad_withBadFlag _ _ fun req cache _ _ => by
+        dsimp only [multiPadFreshStep, multiPadLazyStep]
+        by_cases hv : ((undelimit req.2).length == n && (dropDelimited req.2).length == n) = true
+        · simp only [hv, ↓reduceIte, PMF.bind_apply]
+          exact tsum_congr fun r => congrArg (_ * ·) (by cases cache r <;> simp)
+        · simp [hv]
+    have hadv := hiub.advantage_le (A n []) (fun _ => none, false) (fun x => PMF.pure x.1)
+    have hbad := ProbOracleComp.toOuterMeasure_bad_choose_two_le
+      (handler := OracleComp.withBadFlag (multiPadFreshStep b n bit)) (bad := OracleComp.FlagBad)
+      (size := fun st : MultiPadCache b n × Bool =>
+        (Finset.univ.filter fun r : BitString b => (st.1 r).isSome).card)
+      (δ := ((2 : ENNReal) ^ b)⁻¹)
+      (fun req ⟨cache, flg⟩ hgood => by
+        obtain rfl : flg = false := Bool.eq_false_iff.mpr hgood
+        exact step_bad_multiPadFreshStep_le b n bit req cache)
+      (fun req ⟨cache, _⟩ _ x hx _ => by
+        dsimp only [OracleComp.withBadFlag, multiPadFreshStep] at hx
+        by_cases hv : ((undelimit req.2).length == n && (dropDelimited req.2).length == n) = true
+        · simp only [hv, ↓reduceIte, PMF.map_bind, PMF.map_comp, Function.comp_def, Prod.map_apply,
+            id_eq, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hx
+          obtain ⟨r, -, _, -, rfl⟩ := hx
+          refine (Finset.card_le_card (t := insert r
+            (Finset.univ.filter fun u : BitString b => (cache u).isSome)) fun u hu => by
+              simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert] at hu ⊢
+              by_cases hur : u = r
+              · exact Or.inl hur
+              · exact Or.inr (by simpa [Function.update_of_ne hur] using hu)).trans
+            (Finset.card_insert_le _ _)
+        · simp only [hv, Bool.false_eq_true, ↓reduceIte, PMF.pure_map,
+            PMF.mem_support_pure_iff] at hx
+          subst hx; exact Nat.le_succ _)
+      hq (s := (fun _ => none, false)) (by simp [OracleComp.FlagBad])
+    simp only [Option.isSome_none, Bool.false_eq_true, Finset.filter_false, Finset.card_empty,
+      mul_zero, zero_add] at hbad
+    rw [Game.advantage_comm, PMF.map, PMF.map]
+    refine hadv.trans ((ENNReal.toReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
+      (ENNReal.inv_ne_top.mpr (by positivity))) hbad).trans_eq (by simp [div_eq_mul_inv]))
+  exact NNReal.coe_le_coe.mp <| (NNReal.coe_le_coe.mpr (Game.advantage_triangle
+    (ProbComp.eval ((multiPadCipher b).cpaGame A false n))
+    ((ProbOracleComp.runWith (multiPadIdealOracle b n) (A n []) ()).map Prod.fst)
+    (ProbComp.eval ((multiPadCipher b).cpaGame A true n)))).trans <| by
+    have h0 := hhop false; have h1 := hhop true; rw [Game.advantage_comm] at h1
+    push_cast at h0 h1 ⊢; linarith
+
+-- Positive non-vacuity witness for `repeatCiphertextGame_withinQueries_of_cpa`:
+-- with zero assumed CPA hypotheses, the long-key `multiPadCipher 4` (`16` independent `n`-bit
+-- pads, key length `16 * n`) satisfies `Game.WithinQueries` CPA security with bound
+-- `2 * (q.choose 2 / 16)`, yielding concrete `repeatCiphertextGame` collision security that
+-- evaluates to `0` at `q = 1` (even at `n = 0`), `1 / 4 < 1` at `n = 1, q = 2`, and `1` at
+-- `n = 0, q = 2`.
+example :
+    let bound : ℕ → ℕ → ℝ≥0 := fun n q =>
+      if q ≤ 1 then 0 else if 1 ≤ n then 2 * (2 * ((q.choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4)) else 1
+    Game.SuccWithin ((multiPadCipher 4).repeatCiphertextGame (α := Unit))
+        Game.WithinQueries bound ∧
+      bound 0 1 = 0 ∧ bound 1 2 < 1 ∧ bound 0 2 = 1 :=
+  ⟨repeatCiphertextGame_withinQueries_of_cpa (multiPadCipher 4)
+      (multiPadCipher_cpa_withinQueries 4),
+    by norm_num, by norm_num, by norm_num⟩
+
+-- Negative and boundary witnesses for the `q ≤ 1` regime and Shannon key-length barrier:
+-- (1) at `q = 1, n = 0`, even deterministic `expandingOtpCipher` has `repeatCiphertextGame`
+-- success probability `0`; (2) `expandingOtpCipher` (`keyLen n = n ≤ n`) hits
+-- `cpa_withinQueries_shortKey_collapse`, refuting any `≤ 1 / 8` `2`-query `Game.WithinQueries`
+-- CPA bound; and (3) `exists_keyLen_cpa_withinQueries_collapse` applies unconditionally even to
+-- long-key `multiPadCipher 4` once `q` exceeds its polynomial key-length barrier
+-- `K n + 3 ≤ n * q`.
+example :
+    Game.succProbability
+        (expandingOtpCipher.repeatCiphertextGame (fun n _ => do
+          let _ ← ProbOracleComp.query ((), List.replicate n false)
+          pure ()) 0) = 0 ∧
+      ¬ Game.IndistinguishableWithin
+          (fun B n => ProbComp.eval (expandingOtpCipher.cpaGame B false n))
+          (fun B n => ProbComp.eval (expandingOtpCipher.cpaGame B true n))
+          Game.WithinQueries (fun _ q => if q ≤ 2 then (1 / 8 : ℝ≥0) else 1) ∧
+      ∃ K : ℕ → ℕ, PolynomiallyBounded K ∧
+        ∀ {n q : ℕ}, K n + 3 ≤ n * q →
+          (3 : ℝ≥0) / 2 ≤ 2 * (2 * ((q.choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4)) := by
+  refine ⟨?_, ?_, ?_⟩
+  · exact succProbability_repeatCiphertextGame_eq_zero_of_le_one expandingOtpCipher _
+      ((ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0) le_rfl
+  · intro hcpa
+    have hkey : ∀ k ∈ (ProbComp.eval (expandingOtpCipher.keyGen 1)).support, k.length = 1 :=
+      fun k hk => BitString.length_of_mem_support_uniformList (BitString.eval_sampleList 1 ▸ hk)
+    have hcol := (cpa_withinQueries_shortKey_collapse expandingOtpCipher 1 hcpa
+      (n := 1) (q := 2) hkey le_rfl le_rfl).2.1 le_rfl
+    exact absurd (NNReal.coe_le_coe.mpr hcol) (by norm_num)
+  · obtain ⟨K, hpoly, hcol⟩ := exists_keyLen_cpa_withinQueries_collapse (multiPadCipher 4)
+      (multiPadCipher_cpa_withinQueries 4)
+    exact ⟨K, hpoly, fun hq => (hcol hq).2⟩
 
 /-- Concrete 2-query `Game.WithinQueries` refutations for both `repeatCiphertextGame` and
 `cpaGame` on `expandingOtpCipher`. -/
