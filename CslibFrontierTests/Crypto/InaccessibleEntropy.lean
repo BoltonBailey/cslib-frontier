@@ -8,9 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.Pseudoentropy.HashPair
-import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Amplify
 import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Concrete
-import CslibFrontier.Probability.Collision
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -533,18 +531,25 @@ example (G : ShrinkingCollisionGrid) :
   refine ⟨succProbability_targetCollisionGame_uowhfTreeHash_overflow_eq_one
     (rompelCompression G).eval (rompelCompression G).keyLen (rompelCompression G).blockLen 0,
     ?_⟩
+  let adv : TargetCollisionFinder :=
+    { choose := fun _ => pure ([false, false], [])
+      find := fun _ _ _ => pure [false, true] }
   obtain ⟨B₁, _, hw₁⟩ :=
-    exists_withinControlProfile_of_isPPTOn (isPPT_fixedTreeOverflowFinder 0).choose
+    exists_withinControlProfile_of_isPPTOn (ComputableInPolyTime.const ([false, false], [])).isPPTOn
   obtain ⟨B₂, _, hw₂⟩ :=
-    exists_withinControlProfile_of_isPPTOn (isPPT_fixedTreeOverflowFinder 0).find
-  exact Game.SuccWithin.not_of_lt 0 (B₁, B₂) (fixedTreeOverflowFinder 0)
+    exists_withinControlProfile_of_isPPTOn
+      (ComputableInPolyTime.const (encIn := encProd encUnary (encProd encBits encBits))
+        [false, true]).isPPTOn
+  exact Game.SuccWithin.not_of_lt 0 (B₁, B₂) adv
     (by unfold WithinTargetCollisionControl; exact ⟨hw₁ 0, hw₂ 0⟩) <| by
-    change 1 / 2 < Game.succProbability (ProbComp.eval
-      (targetCollisionGame (fun m => (m + 1) * (rompelCompression G).keyLen m)
+    have hgame : targetCollisionGame (rompelHash G).keyLen (rompelHash G).eval (fun _ _ => true)
+        adv 0 =
+      targetCollisionGame (fun m => (m + 1) * (rompelCompression G).keyLen m)
         (uowhfTreeHash (rompelCompression G).eval (rompelCompression G).keyLen
-          (rompelCompression G).blockLen) (fun _ _ => true)
-        (fixedTreeOverflowFinder 0) 0))
-    rw [succProbability_targetCollisionGame_uowhfTreeHash_fixedOverflow_eq_one
+          (rompelCompression G).blockLen) (fun _ _ => true) treeOverflowFinder 0 := by
+      simp only [targetCollisionGame, adv, treeOverflowFinder_choose, treeOverflowFinder_find]
+      rfl
+    rw [hgame, succProbability_targetCollisionGame_uowhfTreeHash_overflow_eq_one
       (rompelCompression G).eval (rompelCompression G).keyLen (rompelCompression G).blockLen 0]
     norm_num
 

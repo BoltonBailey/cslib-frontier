@@ -61,7 +61,7 @@ sharpness witnesses across the
   zero-gap full-fiber non-escapability, finite-domain pigeonhole colliding pairs, and leading-bit
   collisions). Combine the `= 1` / `≥ ε` bounds directly with `Game.SuccWithin.not_of_lt` in
   `CslibFrontier/Crypto/Game/Concrete.lean` to refute any incompatible concrete security claim (and
-  combine with `succProbability_targetCollisionGame_uowhfTreeHash_*overflow_eq_one` for the
+  combine with `succProbability_targetCollisionGame_uowhfTreeHash_overflow_eq_one` for the
   `> 2 ^ n` tree-capacity overflow on `rompelHash`).
 
 ## Main definitions

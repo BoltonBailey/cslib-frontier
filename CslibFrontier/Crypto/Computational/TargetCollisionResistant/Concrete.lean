@@ -34,8 +34,31 @@ finite-parameter counterexamples over
   `#5285`, do not instantiate `Within` predicates with asymptotic `IsPPT` / `IsOraclePPT` or with
   unbounded-control predicates (such as `Game.WithinUnboundedControlTime` / `ComputesInTime`,
   which omit control-state count, work-tape count, and transition-table size and thus permit
-  per-parameter lookup tables); computational instantiations must restrict encoded machine/circuit
-  descriptions.
+  per-parameter lookup tables): freezing a target parameter `n₀` outside `IsPPT`
+  (`∀ n₀, (A n₀).IsPPT`) absorbs `Ω(2 ^ n₀)` output size and runtime as `O(1)` in `n`.
+  Computational instantiations must restrict encoded machine/circuit descriptions at the attacked
+  parameter `n`.
+* **Non-compressing raw-game separations:** The unconditional separation and sharpness witnesses in
+  this module (`targetedPairHash`, `xorTargetHash id`, and `appendTailKeyHash (fun n _ m => f n m)`
+  for key-independent injective `f`) separate the raw `valid`-restricted game predicates
+  (`collisionGame`, `targetCollisionGame`, `enhancedTargetCollisionGame`), **not** compressing
+  `KeyedCompressionFamily` (`2 * blockLen n → blockLen n`) or unrestricted fixed-digest
+  `KeyedHashFamily` (`List Bool → digestLen n`):
+  - `targetedPairHash` and `xorTargetHash id` are length-preserving (`n → n`, non-compressing) on
+    `n`-bit words (`valid := fun m x => x.length == m`). For `targetedPairHash`, the upper bound
+    `2 / 2 ^ n` is strictly below `1` only for `n ≥ 2` (it equals `1` at `n = 1`, while `n = 0` has
+    exact bound `0` and `collisionGame` requires `1 ≤ n`); outside `n`-bit inputs,
+    `BitString.listRow k.length 0` truncates/pads so `[]` and `[false]` collide under every key
+    (breaking unrestricted `KeyedHashFamily` TCR with probability `1`; see
+    `TCRSignature.targetedPairHashFamily` in
+    `CslibFrontier/Crypto/Computational/TCRSignature/Concrete.lean`) and `0^(2n)` and `0^n ++ 1^n`
+    collide for `n ≥ 1` (failing `2n → n` `KeyedCompressionFamily` TCR with probability `1`).
+  - `xorTargetHash id` maps `m ↦ BitString.listXor n [k, m]`, an injective length-`n` map (a
+    bijection with zero compression) on `n`-bit words.
+  - `appendTailKeyHash (fun n _ m => f n m)` with key-independent injective `f` is injective in `m`
+    (for `f := fun _ m => m`, `(m ++ k.tail).length = m.length + keyLen n - 1` expands when
+    `keyLen n ≥ 2` and varies with `m.length`, so it is not a fixed-digest `KeyedHashFamily`).
+    Compressing separations require assuming a TCR `KeyedCompressionFamily` or `KeyedHashFamily`.
 * **Negated refutations:** Rather than bundling per-attack negated wrappers, combine the exact
   success-probability equalities below with the generic `Game.SuccWithin.not_of_lt` lemma in
   `CslibFrontier/Crypto/Game/Concrete.lean`.
@@ -49,16 +72,18 @@ finite-parameter counterexamples over
 
 * `Cslib.Crypto.TargetCollisionFinder.WithinMsgLen`: support-level input-length predicate for
   two-stage target-collision finders.
-* `Cslib.Crypto.treeOverflowFinder`: explicit `2 ^ n + 1`-bit overflow finder breaking
-  `uowhfTreeHash` beyond its `< 2 ^ n` capacity at every `n`.
-* `Cslib.Crypto.fixedTreeOverflowFinder`: uniform strict-PPT constant-length overflow finder
-  targeting an arbitrary fixed security parameter `n₀`.
-* `Cslib.Crypto.targetedPairHash`: keyed hash with a single collapsing pair `{k, flipHeadBit k}`
-  per key `k`, separating collision resistance from target collision resistance on `n`-bit inputs.
+* `Cslib.Crypto.treeOverflowFinder`: explicit `(2 ^ n + 1)`-bit overflow finder (`Ω(2 ^ n)` output
+  size and runtime, outside `WithinMsgLen` for stage-1 bounds `≤ 2 ^ n` and not `IsPPT` across `n`)
+  breaking `uowhfTreeHash` beyond its `< 2 ^ n` capacity at every `n`.
+* `Cslib.Crypto.targetedPairHash`: non-compressing (`n → n`) keyed map with a single collapsing pair
+  `{k, flipHeadBit k}` per key `k` on `n`-bit inputs, separating raw `collisionGame` from
+  `targetCollisionGame` on `n`-bit words for `n ≥ 2` (not compressing `KeyedCompressionFamily` or
+  unrestricted `KeyedHashFamily`).
 * `Cslib.Crypto.targetedPairCollisionFinder`: uniform strict-PPT collision finder breaking
-  `targetedPairHash` in `collisionGame`.
-* `Cslib.Crypto.flipPairEnhancedAdversary`: uniform strict-PPT adversary breaking `xorTargetHash id`
-  in `enhancedTargetCollisionGame`.
+  `targetedPairHash` in `collisionGame` on `n`-bit words for `n ≥ 1`.
+* `Cslib.Crypto.flipPairEnhancedAdversary`: uniform strict-PPT adversary breaking the
+  non-compressing (`n → n` bijection) `xorTargetHash id` in `enhancedTargetCollisionGame` on
+  `n`-bit words.
 * `Cslib.Crypto.appendTailKeyHash`: partial key-append construction `H n k msg ++ k.tail`
   dropping only the leading bit of `k`, sharpening Exercise 8.27(d) (`++ k`).
 * `Cslib.Crypto.keyFlipEnhancedAdversary`: uniform strict-PPT two-stage enhanced target-collision
@@ -77,29 +102,36 @@ finite-parameter counterexamples over
 * `Cslib.Crypto.isPPT_keyFlipEnhancedAdversary`,
   `Cslib.Crypto.succProbability_enhancedTargetCollisionGame_keyFlip_eq_one_of_eq`,
   `Cslib.Crypto.succWithin_targetCollisionGame_appendTailKeyHash`,
-  `Cslib.Crypto.succProbability_enhancedTargetCollisionGame_appendTailKeyHash_eq_one`: Exercise
-  8.27(d) sharpness showing that for key-independent injective `f`
-  (`appendTailKeyHash (fun n _ m => f n m)`), omitting even 1 bit of `++ k` preserves exact
-  `0`-error plain TCR while breaking eTCR with probability `1`.
+  `Cslib.Crypto.succProbability_enhancedTargetCollisionGame_appendTailKeyHash_eq_one`:
+  non-compressing raw-game Exercise 8.27(d) sharpness showing that for key-independent injective `f`
+  (`appendTailKeyHash (fun n _ m => f n m)`, injective/expanding and variable-length for
+  `f := fun _ m => m`), omitting even 1 bit of `++ k` preserves exact `0`-error plain
+  `targetCollisionGame` while breaking `enhancedTargetCollisionGame` with probability `1` (without
+  separating compressing `KeyedCompressionFamily` or fixed-digest `KeyedHashFamily`).
 * `Cslib.Crypto.succWithin_targetCollisionGame_uowhfTreeHash_of_reduction`: conditional
   domain-extension transfer step for `uowhfTreeHash` inside the `< 2 ^ n` capacity regime (`#4088`,
   `#5285`).
 * `Cslib.Crypto.uowhfTreeHash_overflow_eq`,
   `Cslib.Crypto.succProbability_targetCollisionGame_uowhfTreeHash_overflow_eq_one`,
-  `Cslib.Crypto.isPPT_fixedTreeOverflowFinder`,
-  `Cslib.Crypto.succProbability_targetCollisionGame_uowhfTreeHash_fixedOverflow_eq_one`: sharp
-  `> 2 ^ n` overflow collisions and probability-`1` attacks for every compression function `h`.
+  `Cslib.Crypto.not_withinMsgLen_treeOverflowFinder`: sharp `> 2 ^ n` overflow collisions
+  (`2 ^ n + 1` bits, `Ω(2 ^ n)` output length and runtime) outside `WithinMsgLen` for stage-1 bounds
+  `≤ 2 ^ n`, without refuting `KeyedCompressionFamily.targetCollisionResistant_treeHash` or any
+  `≤ 2 ^ n`-bounded concrete `Within` class.
 * `Cslib.Crypto.length_targetedPairHash`, `Cslib.Crypto.targetedPairHash_self_eq_flipHeadBit`,
   `Cslib.Crypto.succProbability_targetCollisionGame_targetedPairHash_le`,
   `Cslib.Crypto.succWithin_targetCollisionGame_targetedPairHash`,
   `Cslib.Crypto.isPPT_targetedPairCollisionFinder`,
-  `Cslib.Crypto.succProbability_collisionGame_targetedPairHash_eq_one`: unconditional concrete CR
-  vs. TCR separation on `n`-bit words.
+  `Cslib.Crypto.succProbability_collisionGame_targetedPairHash_eq_one`: unconditional
+  non-compressing (`n → n`) raw-game separation between `collisionGame` and `targetCollisionGame`
+  restricted to `n`-bit words (strict for `n ≥ 2`, where `2 / 2 ^ n < 1`; does not separate
+  compressing `KeyedCompressionFamily` or unrestricted `KeyedHashFamily`).
 * `Cslib.Crypto.succProbability_targetCollisionGame_xorTargetHash_id_eq_zero`,
   `Cslib.Crypto.succWithin_targetCollisionGame_xorTargetHash_id`,
   `Cslib.Crypto.isPPT_flipPairEnhancedAdversary`,
   `Cslib.Crypto.succProbability_enhancedTargetCollisionGame_xorTargetHash_id_eq_one`: unconditional
-  concrete TCR vs. eTCR separation on `n`-bit words reusing `xorTargetHash id`.
+  non-compressing (`n → n` bijection) raw-game separation between `targetCollisionGame` and
+  `enhancedTargetCollisionGame` restricted to `n`-bit words reusing `xorTargetHash id` (does not
+  separate compressing `KeyedCompressionFamily` or unrestricted `KeyedHashFamily`).
 
 ## References
 
@@ -259,9 +291,12 @@ private theorem succProbability_targetCollisionGame_eq_zero_of_inj
     simp only [targetCollisionGame, ProbComp.eval_bind, ProbComp.eval_pure,
       BitString.eval_sampleList, hno, PMF.bind_const]
 
-/-- **Exact `0`-error plain TCR for `appendTailKeyHash (fun n _ m => f n m)`**: fixing `k` fixes
-`k.tail`, so `m ↦ f n m ++ k.tail` inherits injectivity on `valid n` (covering unrestricted
-`List Bool` via `f := fun _ m => m`). -/
+/-- **Zero-error raw-game `targetCollisionGame` bound for non-compressing
+`appendTailKeyHash (fun n _ m => f n m)`**: for key-independent `f` injective on `valid n`, fixing
+`k` fixes `k.tail`, so `m ↦ f n m ++ k.tail` is injective on `valid n`. For `f := fun _ m => m`,
+`(m ++ k.tail).length = m.length + keyLen n - 1` expands when `keyLen n ≥ 2` and varies with
+`m.length`, so this raw-game witness is neither a compressing `KeyedCompressionFamily` nor a
+fixed-digest `KeyedHashFamily`. -/
 theorem succWithin_targetCollisionGame_appendTailKeyHash
     {Resource : Type*} (Within : ℕ → Resource → TargetCollisionFinder → Prop)
     (keyLen : ℕ → ℕ) (f : ℕ → List Bool → List Bool) (valid : ℕ → List Bool → Bool)
@@ -273,10 +308,12 @@ theorem succWithin_targetCollisionGame_appendTailKeyHash
   fun n _ A _ => (succProbability_targetCollisionGame_eq_zero_of_inj A n fun _ m₀ m₁ hm₀ hm₁ heq =>
     hinj n m₀ m₁ hm₀ hm₁ (List.append_cancel_right heq)).le
 
-/-- **Omitting even 1 bit of `++ k` (`appendTailKeyHash`) breaks eTCR with probability `1`**: since
+/-- **Omitting even 1 bit of `++ k` in `appendTailKeyHash (fun n _ m => f n m)` breaks raw
+`enhancedTargetCollisionGame` with probability `1`**: for any key-independent `f`, since
 `(flipHeadBit k).tail = k.tail`, `keyFlipEnhancedAdversary m₀` wins with probability `1` whenever
 `1 ≤ keyLen n` and `valid n m₀ = true`. Combine with `Game.SuccWithin.not_of_lt` to refute any
-admitting `(Within, ε)` with `ε n r < 1`. -/
+admitting `(Within, ε)` with `ε n r < 1` (for key-independent injective `f`, this separates raw
+`targetCollisionGame` from `enhancedTargetCollisionGame` without compression). -/
 theorem succProbability_enhancedTargetCollisionGame_appendTailKeyHash_eq_one
     {keyLen : ℕ → ℕ} {f : ℕ → List Bool → List Bool} {valid : ℕ → List Bool → Bool}
     {n : ℕ} {m₀ : List Bool} (hkey : 1 ≤ keyLen n) (hm₀ : valid n m₀ = true) :
@@ -385,16 +422,33 @@ theorem uowhfTreeHash_overflow_eq (h : ℕ → List Bool → List Bool → List 
 
 /-- Explicit two-stage overflow finder outputting `0^{2^n + 1}` and `0^{2^n} ++ [true]` at
 parameter `n`, exercising the `> 2 ^ n` tree-capacity boundary of `uowhfTreeHash` for arbitrary
-compression functions `h`. -/
+compression functions `h`. Its output length and runtime grow as `Ω(2 ^ n)`, so it is neither
+`IsPPT` across `n` nor admitted by any concrete `Within` predicate bounding steps or output length
+by `≤ 2 ^ n` (see `not_withinMsgLen_treeOverflowFinder`), and it does **not** refute
+`KeyedCompressionFamily.targetCollisionResistant_treeHash`. -/
 def treeOverflowFinder : TargetCollisionFinder where
   choose n := pure (List.replicate (2 ^ n + 1) false, [])
   find n _ _ := pure (List.replicate (2 ^ n) false ++ [true])
 
+/-- Stage-1 equation for `treeOverflowFinder`: outputs `(0^{2^n + 1}, [])`. -/
+@[simp]
+theorem treeOverflowFinder_choose (n : ℕ) :
+    treeOverflowFinder.choose n = pure (List.replicate (2 ^ n + 1) false, []) := by rfl
+
+/-- Stage-2 equation for `treeOverflowFinder`: outputs `0^{2^n} ++ [true]`. -/
+@[simp]
+theorem treeOverflowFinder_find (n : ℕ) (st K : List Bool) :
+    treeOverflowFinder.find n st K = pure (List.replicate (2 ^ n) false ++ [true]) := by rfl
+
 /-- `treeOverflowFinder` wins `targetCollisionGame` against `uowhfTreeHash` with probability `1`
 at every security parameter `n : ℕ` and for every compression function `h`, showing that bounding
 message lengths below `2 ^ n` in `succWithin_targetCollisionGame_uowhfTreeHash_of_reduction` is
-sharp. Combine with `Game.SuccWithin.not_of_lt` to refute any admitting `(Within, ε)` with
-`ε n r < 1`. -/
+sharp. Because `treeOverflowFinder` uses `(2 ^ n + 1)`-bit messages (`Ω(2 ^ n)` output size and
+runtime), it refutes neither `KeyedCompressionFamily.targetCollisionResistant_treeHash` nor any
+`≤ 2 ^ n`-bounded concrete `Within` class (freezing `n = n₀` into a constant `(2 ^ n₀ + 1)`-bit
+finder would satisfy asymptotic `IsPPT` only by absorbing `Ω(2 ^ n₀)` work as `O(1)` in `n`;
+`#5285`). Combine with `Game.SuccWithin.not_of_lt` only against `(Within, ε)` classes that admit
+`(2 ^ n + 1)`-bit outputs at `n` (such as `2`-bit outputs at `n = 0`). -/
 theorem succProbability_targetCollisionGame_uowhfTreeHash_overflow_eq_one
     (h : ℕ → List Bool → List Bool → List Bool) (keyLen blockLen : ℕ → ℕ) (n : ℕ) :
     Game.succProbability
@@ -407,39 +461,31 @@ theorem succProbability_targetCollisionGame_uowhfTreeHash_overflow_eq_one
     Game.succProbability_eq_one_iff.mpr <| congrArg PMF.pure <| isCollision_eq_true_iff.mpr
       ⟨rfl, rfl, by simp [List.replicate_add], uowhfTreeHash_overflow_eq h keyLen blockLen n K⟩
 
-/-- Constant-length uniform strict-PPT overflow finder targeting an arbitrary fixed parameter `n₀`
-(`2 ^ n₀ + 1` bits): outputs `0^{2^n₀ + 1}` and `0^{2^n₀} ++ [true]`, demonstrating that at every
-fixed `n₀` even a uniform strict-PPT adversary breaks `uowhfTreeHash` with probability `1` beyond
-the `2 ^ n₀`-bit capacity. -/
-def fixedTreeOverflowFinder (n₀ : ℕ) : TargetCollisionFinder where
-  choose _ := pure (List.replicate (2 ^ n₀ + 1) false, [])
-  find _ _ _ := pure (List.replicate (2 ^ n₀) false ++ [true])
+/-- `treeOverflowFinder` outputs a `(2 ^ n + 1)`-bit target in stage 1, so it violates
+`TargetCollisionFinder.WithinMsgLen` whenever the stage-1 message-length bound satisfies
+`b₁ ≤ 2 ^ n` (in particular for `(2 ^ n, 2 ^ n)` and for `(maxBlocks n, 2 ^ n - 1)` when
+`maxBlocks n < 2 ^ n`). -/
+theorem not_withinMsgLen_treeOverflowFinder (keyLen : ℕ → ℕ) (n : ℕ) {b₁ b₂ : ℕ}
+    (hb : b₁ ≤ 2 ^ n) :
+    ¬ treeOverflowFinder.WithinMsgLen keyLen n (b₁, b₂) := fun ⟨hchoose, _⟩ => by
+  have hlen := hchoose (List.replicate (2 ^ n + 1) false, []) (by simp [treeOverflowFinder])
+  simp only [List.length_replicate] at hlen
+  omega
 
-/-- For every fixed `n₀ : ℕ`, `fixedTreeOverflowFinder n₀` is uniformly strict PPT in both
-stages. -/
-theorem isPPT_fixedTreeOverflowFinder (n₀ : ℕ) : (fixedTreeOverflowFinder n₀).IsPPT where
-  choose := by realize_ppt [fixedTreeOverflowFinder]
-  find := by realize_ppt [fixedTreeOverflowFinder]
+/-! ### Non-compressing `n`-bit raw-game CR vs. TCR separation (`targetedPairHash`) -/
 
-/-- `fixedTreeOverflowFinder n₀` wins `targetCollisionGame` against `uowhfTreeHash` with
-probability `1` at `n = n₀` for every compression function `h`. Combine with
-`Game.SuccWithin.not_of_lt` to refute any admitting `(Within, ε)` with `ε n₀ r < 1`. -/
-theorem succProbability_targetCollisionGame_uowhfTreeHash_fixedOverflow_eq_one
-    (h : ℕ → List Bool → List Bool → List Bool) (keyLen blockLen : ℕ → ℕ) (n₀ : ℕ) :
-    Game.succProbability
-      (ProbComp.eval
-        (targetCollisionGame (fun m => (m + 1) * keyLen m)
-          (uowhfTreeHash h keyLen blockLen) (fun _ _ => true)
-          (fixedTreeOverflowFinder n₀) n₀)) = 1 :=
-  succProbability_targetCollisionGame_uowhfTreeHash_overflow_eq_one h keyLen blockLen n₀
-
-/-! ### Unconditional concrete CR vs. TCR separation (`targetedPairHash`) -/
-
-/-- Separating keyed hash mapping `(k, m)` on `k.length`-bit inputs to `k` when `m = flipHeadBit k`
-and to `m` otherwise (`BitString.listRow k.length 0 m`). Every key `k` has a colliding pair
-`{k, flipHeadBit k}` (`collisionGame` is broken with probability `1` for `1 ≤ n`), whereas a
-two-stage `TargetCollisionFinder` committing `m₀` before seeing `k` hits `{k, flipHeadBit k}` with
-probability at most `2 / 2 ^ n` (and `0` at `n = 0`). -/
+/-- Non-compressing (`k.length → k.length`) keyed map taking `(k, m)` on `k.length`-bit inputs to
+`k` when `m = flipHeadBit k` and to `m` otherwise (`BitString.listRow k.length 0 m`). On `n`-bit
+words (`valid := fun m x => x.length == m`), every key `k` has a colliding pair `{k, flipHeadBit k}`
+(`collisionGame` is broken with probability `1` for `1 ≤ n`), whereas a two-stage
+`TargetCollisionFinder` committing `m₀` before seeing `k` hits `{k, flipHeadBit k}` with probability
+at most `2 / 2 ^ n` (strictly `< 1` for `n ≥ 2`, equal to `1` at `n = 1`, and `0` at `n = 0`).
+Because `BitString.listRow k.length 0` truncates/pads outside `n`-bit words, `[]` and `[false]`
+collide under every key (breaking unrestricted `KeyedHashFamily` TCR with probability `1`; see
+`TCRSignature.targetedPairHashFamily` in
+`CslibFrontier/Crypto/Computational/TCRSignature/Concrete.lean`) and `0^(2n)` and `0^n ++ 1^n`
+collide for `n ≥ 1` (failing `2n → n` `KeyedCompressionFamily` TCR with probability `1`), so this
+does not separate compressing `KeyedCompressionFamily` or unrestricted `KeyedHashFamily`. -/
 @[expose]
 def targetedPairHash (k m : List Bool) : List Bool :=
   let mn := BitString.listRow k.length 0 m
@@ -476,10 +522,14 @@ private theorem targetedPairHash_collision_mem {n : ℕ}
     | exact Or.inr (h₀ ▸ (flipHeadBit_involutive fun h => hne (by grind)).symm)
     | grind
 
-/-- **Unconditional concrete TCR security of `targetedPairHash`**: for every
-`TargetCollisionFinder` (with no computational restriction) and every `n : ℕ`, the target collision
-probability on `n`-bit inputs is at most `2 / 2 ^ n` (see
-`succWithin_targetCollisionGame_targetedPairHash` for exact `0` at `n = 0`). -/
+/-- **Information-theoretic `n`-bit `targetCollisionGame` upper bound for non-compressing
+`targetedPairHash`**: for every `TargetCollisionFinder` (with no computational restriction) and
+every `n : ℕ`, the `targetCollisionGame` probability restricted to `n`-bit inputs
+(`valid := fun m x => x.length == m`) is at most `2 / 2 ^ n` (strictly `< 1` for `n ≥ 2`, equal to
+`1` at `n = 1`, and refined to `0` at `n = 0` in `succWithin_targetCollisionGame_targetedPairHash`).
+Because `targetedPairHash` is length-preserving (`n → n`) and collides on `[]` vs. `[false]` and on
+`0^(2n)` vs. `0^n ++ 1^n` (`n ≥ 1`), this does not apply to compressing `KeyedCompressionFamily` or
+unrestricted `KeyedHashFamily`. -/
 theorem succProbability_targetCollisionGame_targetedPairHash_le
     (adversary : TargetCollisionFinder) (n : ℕ) :
     Game.succProbability
@@ -509,9 +559,12 @@ theorem succProbability_targetCollisionGame_targetedPairHash_le
     simp [targetedPairHash_collision_mem (BitString.length_of_mem_support_uniformList hk)
       (beq_iff_eq.mp hm₀) (beq_iff_eq.mp hm₁) hne heq]
 
-/-- **Unconditional concrete `Game.SuccWithin` TCR security for `targetedPairHash`**: holds against
-every resource predicate `Within` with bound `if n = 0 then 0 else 2 / 2 ^ n` (exact `0` at `n = 0`
-since `[]` is the unique `0`-bit word). -/
+/-- **`Game.SuccWithin` `n`-bit `targetCollisionGame` bound for non-compressing
+`targetedPairHash`**: restricted to `n`-bit inputs (`valid := fun m x => x.length == m`), holds
+against every resource predicate `Within` with bound `if n = 0 then 0 else 2 / 2 ^ n` (exact `0` at
+`n = 0` since `[]` is the unique `0`-bit word, `1` at `n = 1`, and `< 1` for `n ≥ 2`; length
+preserving `n → n` only, not compressing `KeyedCompressionFamily` or unrestricted
+`KeyedHashFamily`). -/
 theorem succWithin_targetCollisionGame_targetedPairHash
     {Resource : Type*} (Within : ℕ → Resource → TargetCollisionFinder → Prop) :
     Game.SuccWithin
@@ -553,12 +606,15 @@ theorem succProbability_collisionGame_targetedPairHash_eq_one {n : ℕ} (hn : 1 
           (List.ne_nil_of_length_pos (hk_len ▸ hn))).trans hk_len),
         (flipHeadBit_ne_self k).symm, targetedPairHash_self_eq_flipHeadBit k⟩
 
-/-! ### Unconditional concrete TCR vs. eTCR separation (`xorTargetHash id`) -/
+/-! ### Non-compressing `n`-bit raw-game TCR vs. eTCR separation (`xorTargetHash id`) -/
 
-/-- **Unconditional exact zero-error TCR security of `xorTargetHash id`**: for every
-`TargetCollisionFinder` and every `n : ℕ`, `targetCollisionGame` against `xorTargetHash id` on
-`n`-bit words has success probability `0` because `m ↦ k ⊕ m` is injective on `n`-bit words for
-every fixed key `k`. -/
+/-- **Zero-error `n`-bit `targetCollisionGame` bound for non-compressing `xorTargetHash id`**: for
+every `TargetCollisionFinder` and every `n : ℕ`, `targetCollisionGame` against `xorTargetHash id`
+restricted to `n`-bit words (`valid := fun m x => x.length == m`) has success probability `0`
+because `m ↦ BitString.listXor n [k, m]` is a length-preserving (`n → n`, non-compressing) bijection
+on `n`-bit words for every fixed key `k` (so this separates raw `targetCollisionGame` from
+`enhancedTargetCollisionGame` on `n`-bit words without separating compressing
+`KeyedCompressionFamily` or unrestricted `KeyedHashFamily`). -/
 theorem succProbability_targetCollisionGame_xorTargetHash_id_eq_zero
     (adversary : TargetCollisionFinder) (n : ℕ) :
     Game.succProbability
@@ -570,8 +626,10 @@ theorem succProbability_targetCollisionGame_xorTargetHash_id_eq_zero
     rw [BitString.listXor_pair_comm n k m₀, BitString.listXor_pair_comm n k m₁] at heq
     exact (BitString.listXor_pair_left_inj (beq_iff_eq.mp hm₀) (beq_iff_eq.mp hm₁) k).mp heq
 
-/-- **Unconditional `Game.SuccWithin` zero-error TCR security for `xorTargetHash id`** against every
-resource predicate `Within`. -/
+/-- **`Game.SuccWithin` zero-error `n`-bit `targetCollisionGame` bound for non-compressing
+`xorTargetHash id`**: restricted to `n`-bit inputs (`valid := fun m x => x.length == m`), holds
+against every resource predicate `Within` (length-preserving `n → n` bijection only, not compressing
+`KeyedCompressionFamily` or unrestricted `KeyedHashFamily`). -/
 theorem succWithin_targetCollisionGame_xorTargetHash_id
     {Resource : Type*} (Within : ℕ → Resource → TargetCollisionFinder → Prop) :
     Game.SuccWithin

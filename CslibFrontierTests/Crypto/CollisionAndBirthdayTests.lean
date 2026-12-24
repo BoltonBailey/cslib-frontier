@@ -580,9 +580,54 @@ example (n : ℕ) :
     subst hm₁
     exact (BitString.length_of_mem_support_uniformList hK).le
 
+private example (n : ℕ) :
+    ¬ treeOverflowFinder.WithinMsgLen (fun m => m) n (2 ^ n, 2 ^ n) ∧
+      treeOverflowFinder.WithinMsgLen (fun m => m) n (2 ^ n + 1, 2 ^ n + 1) :=
+  ⟨not_withinMsgLen_treeOverflowFinder (fun m => m) n le_rfl,
+    ⟨fun _ h => by simp_all, fun _ _ _ _ _ h => by simp_all⟩⟩
+
 private example :
     appendTailKeyHash (fun _ _ m => m) 2 [false, true] [true] = [true, true] :=
   rfl
+
+private example :
+    (∀ A, Game.succProbability
+        (ProbComp.eval
+          (targetCollisionGame id (fun _ => targetedPairHash) (fun m x => x.length == m) A 2)) ≤
+        (1 / 2 : ℝ≥0)) ∧
+      ¬ Game.SuccWithin
+          (fun C m => ProbComp.eval
+            (collisionGame targetedPairHash (fun j x => x.length == j) C m))
+          (fun _ (_ : Unit) C => C = targetedPairCollisionFinder)
+          (fun m _ => if m = 0 then 0 else (2 : ℝ≥0) / (2 ^ m : ℝ≥0)) ∧
+      (∀ k : List Bool, ([] : List Bool) ≠ [false] ∧
+        targetedPairHash k [] = targetedPairHash k [false]) ∧
+      (∀ {n : ℕ}, 1 ≤ n → ∀ k : List Bool, k.length = n →
+        List.replicate (2 * n) false ≠ List.replicate n false ++ List.replicate n true ∧
+          targetedPairHash k (List.replicate (2 * n) false) =
+            targetedPairHash k (List.replicate n false ++ List.replicate n true)) := by
+  refine ⟨fun A => ?_,
+    Game.SuccWithin.not_of_lt 2 () targetedPairCollisionFinder rfl ?_,
+    fun k => ⟨by decide, ?_⟩,
+    fun {n} hn k hk => ⟨?_, ?_⟩⟩
+  · simpa only [show ((2 : ℝ≥0) / (2 ^ 2 : ℝ≥0)) = 1 / 2 by norm_num] using
+      succProbability_targetCollisionGame_targetedPairHash_le A 2
+  · rw [succProbability_collisionGame_targetedPairHash_eq_one (by decide : 1 ≤ 2)]
+    norm_num
+  · have hrow : BitString.listRow k.length 0 [false] = BitString.listRow k.length 0 [] := by
+      simp [BitString.listRow, ← List.replicate_succ]
+    simp [targetedPairHash, hrow]
+  · rw [Nat.two_mul, List.replicate_add]
+    intro heq
+    have hrep := List.append_cancel_left heq
+    obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hn
+    cases hrep
+  · have hrow (s : List Bool) :
+        BitString.listRow k.length 0 (List.replicate n false ++ s) = List.replicate n false := by
+      subst hk
+      simp [BitString.listRow, List.append_assoc]
+    rw [Nat.two_mul, List.replicate_add]
+    simp only [targetedPairHash, hrow]
 
 private example :
     Game.SuccWithin
