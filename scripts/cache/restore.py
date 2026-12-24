@@ -362,6 +362,32 @@ def read_output_mapping(path):
     return header, entries
 
 
+# The HTTP answers that curl's `--retry` tries again.
+RETRIED_HTTP = {"408", "429", "500", "502", "503", "504"}
+
+
+def lookup_mapping(root, mapping, url):
+    """Fetch one revision's output mapping, trying up to three times on the answers curl's
+    `--retry` tries again.
+
+    The retries are here rather than in curl: some curl builds (Apple's 8.14.1) exit 0, and
+    report `%{exitcode}` 0, after `--fail --retry` meets an HTTP error or a truncated transfer,
+    so a missing revision looked like a hit with no file and the origin was given up."""
+    for attempt in range(3):
+        if attempt:
+            time.sleep(attempt)
+        mapping.unlink(missing_ok=True)
+        result = subprocess.run([
+            "curl", "--disable", "--fail", "--silent",
+            "--connect-timeout", "5", "--max-time", "20",
+            "--max-filesize", str(8 * 1024 * 1024),
+            "--output", str(mapping), "--write-out", "%{http_code}", url], cwd=root,
+            stdout=subprocess.PIPE, text=True)
+        if result.stdout.strip() not in RETRIED_HTTP:
+            return result
+    return result
+
+
 def one_origin(root, origin, work, missing, branch=None):
     """This worker and all curl/Lake children share the parent's supervised group."""
     if work is None:
@@ -403,14 +429,8 @@ def one_origin(root, origin, work, missing, branch=None):
     result = None
     for back, revision in enumerate(revisions):
         checked += 1
-        mapping.unlink(missing_ok=True)
-        result = subprocess.run([
-            "curl", "--disable", "--fail", "--silent",
-            "--connect-timeout", "5", "--max-time", "20", "--retry", "2",
-            "--retry-max-time", "20", "--max-filesize", str(8 * 1024 * 1024),
-            "--output", str(mapping), "--write-out", "%{http_code}",
-            f"{origin}/r0/{SCOPE}/tc/{toolchain}/{revision}.jsonl"], cwd=root,
-            stdout=subprocess.PIPE, text=True)
+        result = lookup_mapping(root, mapping,
+                                f"{origin}/r0/{SCOPE}/tc/{toolchain}/{revision}.jsonl")
         if result.returncode == 0:
             found = (back, revision)
             break
