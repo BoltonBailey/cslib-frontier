@@ -179,7 +179,9 @@ theorem ckks_decrypt_approx_error_of_sum {d q B_e B_sm : ℕ} {ι : Type*}
     intro r
     rw [Negacyclic.coeffs_sub, Pi.sub_apply, Int.cast_sub]
     have hsum : |((∑ i ∈ S, e_sm i).coeffs r : ℝ)| ≤ (S.card : ℝ) * (B_sm : ℝ) := by
-      exact_mod_cast abs_sum_poly_le S e_sm hsm r
+      exact_mod_cast (by simpa only [Finset.sum_const, nsmul_eq_mul] using
+        Negacyclic.abs_sum_coeffs_le S e_sm r (fun i hi => hsm i hi r) :
+        |(∑ i ∈ S, e_sm i).coeffs r| ≤ (S.card : ℤ) * (B_sm : ℤ))
     exact (abs_sub _ _).trans (add_le_add (by exact_mod_cast he r) hsum)
   rw [hrew]
   exact (norm_add_le _ _).trans (add_le_add (hm j') (CKKS.norm_embedInt_le hd _ herr_bd j'))
@@ -388,9 +390,10 @@ private theorem centerLiftPoly_threshold_combine_eq {d q n M_max B_e B_sm : ℕ}
     add_sub_assoc]
   refine CKKS.centerLiftPoly_castPoly_eq_of_real fun r => ?_
   have hsum : |((∑ i : Fin n, e_sm i).coeffs r : ℝ)| ≤ (n : ℝ) * (B_sm : ℝ) := by
-    have hbd := abs_sum_poly_le Finset.univ e_sm
-      (fun i _ r' => mem_support_pi_polyUniformPMF hsm i r') r
-    exact_mod_cast (hbd.trans_eq (by simp))
+    have hbd := Negacyclic.abs_sum_coeffs_le Finset.univ e_sm r
+      (fun i _ => mem_support_pi_polyUniformPMF hsm i r)
+    exact_mod_cast (by simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+      nsmul_eq_mul] using hbd : |(∑ i : Fin n, e_sm i).coeffs r| ≤ (n : ℤ) * (B_sm : ℤ))
   rw [Negacyclic.coeffs_add, Negacyclic.coeffs_sub, Pi.add_apply, Pi.sub_apply, Int.cast_add,
     Int.cast_sub]
   have htri :
@@ -429,9 +432,9 @@ theorem ckksThresholdDecPMF_coeff_error_le {d q n M_max B_e B_sm : ℕ}
     intro r
     rw [show m.poly + e - ∑ i : Fin n, e_sm i - m.poly = e - ∑ i : Fin n, e_sm i by ring,
       Negacyclic.coeffs_sub, Pi.sub_apply]
-    have hsum := abs_sum_poly_le Finset.univ e_sm
-      (fun i _ r' => mem_support_pi_polyUniformPMF hsm i r') r
-    simp only [Finset.card_univ, Fintype.card_fin] at hsum
+    have hsum := Negacyclic.abs_sum_coeffs_le Finset.univ e_sm r
+      (fun i _ => mem_support_pi_polyUniformPMF hsm i r)
+    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at hsum
     exact (abs_sub _ _).trans (add_le_add (he r) hsum)
   refine ⟨hcoeff, fun hd Δ hΔ j => ?_⟩
   rw [CKKS.decode_apply, CKKS.decode_apply, ← CKKS.embedInt_apply, ← CKKS.embedInt_apply,
@@ -654,7 +657,8 @@ private example :
     intro l
     have hm_bd : |m.coeffs l| ≤ 10 := by fin_cases l <;> decide
     have hs_bd : |(∑ i ∈ ({0, 1} : Finset (Fin 3)), e_sm i).coeffs l| ≤ 2 * 2 := by
-      simpa using abs_sum_poly_le ({0, 1} : Finset (Fin 3)) e_sm hsm l
+      simpa using Negacyclic.abs_sum_coeffs_le ({0, 1} : Finset (Fin 3)) e_sm l
+        (fun i hi => hsm i hi l)
     rw [Negacyclic.coeffs_sub, Negacyclic.coeffs_add, Pi.sub_apply, Pi.add_apply, Int.cast_sub,
       Int.cast_add]
     have htri : |((m.coeffs l : ℝ) + (e.coeffs l : ℝ)) -
@@ -704,10 +708,8 @@ private example :
     have hm_bd : |m.coeffs l| ≤ 10 := by fin_cases l <;> decide
     have hsum_bd : |(∑ i ∈ ({0, 1} : Finset (Fin 3)),
         ThresholdRSA.lagrangeInt 3 {0, 1} i • e_sm i).coeffs l| ≤ 2 * 36 * 2 := by
-      rw [Negacyclic.coeffs_sum, Finset.sum_apply]
-      refine (Finset.abs_sum_le_sum_abs _ _).trans
-        ((Finset.sum_le_sum fun i hi => ?_).trans_eq
-          (show ∑ _i ∈ ({0, 1} : Finset (Fin 3)), (36 * 2 : ℤ) = 2 * 36 * 2 by decide))
+      refine (Negacyclic.abs_sum_coeffs_le _ _ l (B := fun _ => (36 * 2 : ℤ))
+        fun i hi => ?_).trans_eq (by decide)
       rw [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul]
       exact mul_le_mul (by simpa [Nat.factorial] using abs_lagrangeInt_le 3 {0, 1} i)
         (hsm i hi l) (abs_nonneg _) (by norm_num)

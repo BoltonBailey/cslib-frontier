@@ -300,22 +300,17 @@ theorem fullDomainPBS_correct {n d q ℓ_br ℓ_ks ℓ_pf : ℕ} [NeZero d]
         f m + (e_out : ZMod q) ∧
       |e_out| ≤ (fullDomainPBSNoiseBound
         n d b_br ℓ_br B_br B_S b_ks ℓ_ks B_ks b_pf ℓ_pf B_pf b_out ℓ_out : ℕ) := by
-  obtain ⟨k_wrap, htol_k⟩ := htol
   obtain ⟨μ_ms, hms_ph, hms_bd⟩ := phase_lweModSwitch_error_le hq_odd.pos
     (Nat.mul_pos two_pos (NeZero.pos d)) s_in ct μ_q hct
   obtain ⟨e_out, hph, hbd⟩ := fullDomainPBS_phase b_br b_ks b_pf b_out ℓ_out B_br B_S B_ks B_pf
     hq_odd hq_br hq_ks hq_pf hq_out s_in S hS cbk e_br0 e_br1 em0 em1 eb0 eb1 hcbk he_br0 he_br1
     hem0 heb0 hem1 heb1 ksk e_ksk hksk he_ksk f ct hmargin
-  let δ : ℤ := μ_ms - ((m.val : ℤ) + k_wrap * (2 * (d : ℤ)))
-  have hδ : |(δ : ℚ)| ≤ tol + (1 + (BitString.weight s_in : ℚ)) / 2 := by
-    rw [abs_le]
-    push_cast [δ]
-    constructor <;> linarith [abs_le.mp (by simpa only [Nat.cast_mul, Nat.cast_ofNat] using hms_bd),
-      abs_le.mp htol_k]
-  have h2d : (2 : ZMod (2 * d)) * (d : ZMod (2 * d)) = 0 := by
-    exact_mod_cast ZMod.natCast_self (2 * d)
-  rw [hms_ph, show (μ_ms : ZMod (2 * d)) = m + (δ : ZMod (2 * d)) by simp [δ, h2d],
-    hflat δ hδ] at hph
+  have : NeZero (2 * d) := ⟨Nat.mul_ne_zero (by decide) (NeZero.ne d)⟩
+  obtain ⟨δ, hδ, hwrap⟩ := exists_offset_mod_eq μ_ms m
+    ((2 * d : ℚ) / q * μ_q) tol ((1 + (BitString.weight s_in : ℚ)) / 2)
+    (by simpa only [Nat.cast_mul, Nat.cast_ofNat] using hms_bd)
+    (by simpa only [Nat.cast_mul, Nat.cast_ofNat] using htol)
+  rw [hms_ph, hwrap, hflat δ hδ] at hph
   exact ⟨e_out, hph, hbd⟩
 
 /-- **End-to-end `fullDomainPBS` decoding correctness (`fullDomainPBS_decode_correct`)**: when

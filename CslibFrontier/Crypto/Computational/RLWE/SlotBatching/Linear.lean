@@ -188,21 +188,17 @@ swapped-row `bsgsDiag` applied after `τ_{2 * 2 ^ m - 1}`. -/
 private theorem coprime_odd_two_pow {k m : ℕ} (hk : Odd k) : Nat.Coprime k (2 ^ m) :=
   (Nat.coprime_two_right.mpr hk).pow_right m
 
-private theorem abs_sum_coeffs_le {d : ℕ} {ι : Type*} [Fintype ι] (f : ι → Negacyclic ℤ d)
-    {B : ι → ℕ} (hf : ∀ k i, |(f k).coeffs i| ≤ B k) (i : Fin d) :
-    |(∑ k : ι, f k).coeffs i| ≤ (∑ k : ι, B k : ℕ) := by
-  rw [Negacyclic.coeffs_sum, Finset.sum_apply, Nat.cast_sum]
-  exact (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun k _ => hf k i)
-
 private theorem abs_sum_galois_le {m k B : ℕ} {p : Negacyclic ℤ (2 ^ m)}
     (hp : ∀ i, |p.coeffs i| ≤ B) (i : Fin (2 ^ m)) :
     |(∑ r : Fin k, galoisAutomorph (5 ^ r.val) (Odd.pow odd_five) p).coeffs i| ≤
       ((k * B : ℕ) : ℤ) := by
-  simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] using
-    abs_sum_coeffs_le (fun r : Fin k => galoisAutomorph (5 ^ r.val) (Odd.pow odd_five) p)
-      (B := fun _ => B)
-      (fun r j => abs_galoisAutomorph_le (Odd.pow odd_five)
-        (coprime_odd_two_pow (Odd.pow odd_five)) hp j) i
+  simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+    Nat.cast_mul] using
+    Negacyclic.abs_sum_coeffs_le Finset.univ
+      (fun r : Fin k => galoisAutomorph (5 ^ r.val) (Odd.pow odd_five) p)
+      (B := fun _ => (B : ℤ)) i
+      (fun r _ => abs_galoisAutomorph_le (Odd.pow odd_five)
+        (coprime_odd_two_pow (Odd.pow odd_five)) hp i)
 
 private theorem abs_mul_coeffs_le {d α β : ℕ} {a b : Negacyclic ℤ d}
     (ha : ∀ i, |a.coeffs i| ≤ α) (hb : ∀ i, |b.coeffs i| ≤ β) (i : Fin d) :
@@ -269,24 +265,25 @@ private theorem abs_bsgsPoly_le {m n₁ n₂ B_d B_p : ℕ}
     (hd : ∀ i j idx, |(d i j).coeffs idx| ≤ B_d) (hp : ∀ idx, |p.coeffs idx| ≤ B_p)
     (idx : Fin (2 ^ m)) :
     |(bsgsPoly d p).coeffs idx| ≤ ((n₂ * n₁ * 2 ^ m * B_d * B_p : ℕ) : ℤ) := by
-  have h1 := abs_sum_coeffs_le
+  have h1 := Negacyclic.abs_sum_coeffs_le Finset.univ
     (fun i : Fin n₂ => ∑ j : Fin n₁,
       galoisAutomorph (5 ^ (i.val * n₁)) (Odd.pow odd_five) (d i j) *
         galoisAutomorph (5 ^ (i.val * n₁ + j.val)) (Odd.pow odd_five) p)
-    (B := fun _ => n₁ * (2 ^ m * B_d * B_p))
-    (fun i k => by
-      simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] using
-        abs_sum_coeffs_le
+    (B := fun _ => ((n₁ * (2 ^ m * B_d * B_p) : ℕ) : ℤ)) idx
+    (fun i _ => by
+      simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+        Nat.cast_mul] using
+        Negacyclic.abs_sum_coeffs_le Finset.univ
           (fun j : Fin n₁ => galoisAutomorph (5 ^ (i.val * n₁)) (Odd.pow odd_five) (d i j) *
             galoisAutomorph (5 ^ (i.val * n₁ + j.val)) (Odd.pow odd_five) p)
-          (B := fun _ => 2 ^ m * B_d * B_p)
-          (fun j l => abs_mul_coeffs_le
+          (B := fun _ => ((2 ^ m * B_d * B_p : ℕ) : ℤ)) idx
+          (fun j _ => abs_mul_coeffs_le
             (abs_galoisAutomorph_le (Odd.pow odd_five)
               (coprime_odd_two_pow (Odd.pow odd_five)) (hd i j))
             (abs_galoisAutomorph_le (Odd.pow odd_five)
-              (coprime_odd_two_pow (Odd.pow odd_five)) hp) l) k) idx
-  simpa only [bsgsPoly, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul,
-    mul_assoc] using h1
+              (coprime_odd_two_pow (Odd.pow odd_five)) hp) idx))
+  simpa only [bsgsPoly, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+    Nat.cast_mul, mul_assoc] using h1
 
 private theorem phase_automorph_scaled {m q b ℓ η B_ksk : ℕ} [NeZero q] (hq : q ≤ 2 ^ (ℓ * b))
     (k : ℕ) (hk : Odd k) (s : Negacyclic (ZMod q) (2 ^ m)) (ksk : KeySwitchKey (2 ^ m) q ℓ)
@@ -518,8 +515,10 @@ theorem bsgsDiag_phase_and_noise_le {m q : ℕ} [NeZero q] (b ℓ n₁ n₂ η B
   let errIn (i : Fin n₂) : Negacyclic ℤ (2 ^ m) := ∑ j : Fin n₁, diagPt i j * eb j
   have herrIn_bd (i : Fin n₂) (l : Fin (2 ^ m)) :
       |(errIn i).coeffs l| ≤ (((n₁ - 1) * 2 ^ m * B_d * K : ℕ) : ℤ) := by
-    refine (abs_sum_coeffs_le (fun j => diagPt i j * eb j)
-      (fun j k => abs_mul_coeffs_le (hdiag i j) (heb_bd j) k) l).trans_eq (congrArg _ ?_)
+    refine (Negacyclic.abs_sum_coeffs_le Finset.univ (fun j => diagPt i j * eb j) l
+      (fun j _ => abs_mul_coeffs_le (hdiag i j) (heb_bd j) l)).trans_eq ?_
+    rw [← Nat.cast_sum]
+    congr 1
     have hmul : ∑ j : Fin n₁, 2 ^ m * B_d * (if j.val = 0 then 0 else K) =
         (∑ j : Fin n₁, (if j.val = 0 then 0 else 1)) * (2 ^ m * B_d * K) := by
       rw [Finset.sum_mul]; exact Finset.sum_congr rfl fun j _ => by split_ifs <;> ring
@@ -551,7 +550,10 @@ theorem bsgsDiag_phase_and_noise_le {m q : ℕ} [NeZero q] (b ℓ n₁ n₂ η B
       by_cases hi : i.val = 0
       · simp [hi]
       · simp only [hi, ↓reduceIte]; split_ifs <;> omega
-    refine (abs_sum_coeffs_le eTot heTot idx).trans_eq (congrArg _ ?_)
+    refine (Negacyclic.abs_sum_coeffs_le Finset.univ eTot idx
+      (fun i _ => heTot i idx)).trans_eq ?_
+    rw [← Nat.cast_sum]
+    congr 1
     rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
     have h2 : ∑ i : Fin n₂, (if i.val = 0 then 0 else K) = (n₂ - 1) * K := by
       rw [← sum_ite_val_zero n₂, Finset.sum_mul]

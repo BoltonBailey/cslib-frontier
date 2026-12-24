@@ -188,18 +188,6 @@ def autBlindRotate {m q ℓ_g ℓ_ak n : ℕ} (b_g b_ak : ℕ)
 
 /-! ### 2. Algebraic Helpers and Coset Coverage -/
 
-private theorem negacyclicMonomial_zmod_add {m q : ℕ} (x y : ZMod (2 * 2 ^ m)) :
-    negacyclicMonomial (R := ZMod q) (d := 2 ^ m) x.val *
-      negacyclicMonomial (R := ZMod q) (d := 2 ^ m) y.val =
-      negacyclicMonomial (R := ZMod q) (d := 2 ^ m) (x + y).val := by
-  have : NeZero (2 * 2 ^ m) := ⟨by positivity⟩
-  rw [← negacyclicMonomial_add, ← negacyclicMonomial_mod_two_mul,
-    ← negacyclicMonomial_mod_two_mul (x + y).val]
-  congr 1
-  have h := congrArg ZMod.val (show ((x.val + y.val : ℕ) : ZMod (2 * 2 ^ m)) = x + y by simp)
-  rw [ZMod.val_natCast] at h
-  exact h.trans (Nat.mod_eq_of_lt (ZMod.val_lt _)).symm
-
 private theorem galoisAutomorph_negacyclicMonomial_zmod {m q : ℕ} (k : ℕ) (hk : Odd k)
     (x : ZMod (2 * 2 ^ m)) :
     galoisAutomorph k hk (negacyclicMonomial (R := ZMod q) (d := 2 ^ m) x.val) =
@@ -427,7 +415,7 @@ private theorem phase_mulBucket {m q ℓ_g n : ℕ} [NeZero q]
       refine ⟨e_rot + e_ext, ?_, fun i => ?_⟩
       · rw [hfold, ite_eq_left hm, phase_rgswExternalProduct b_g ℓ_g hq_g S _ (bk (Fin.last k))
           (e₀ (Fin.last k)) (e₁ (Fin.last k)) (hbk (Fin.last k)) acc_prev, hprev_ph, hsum,
-          ite_eq_left hm, mul_add, ← mul_assoc, negacyclicMonomial_zmod_add,
+          ite_eq_left hm, mul_add, ← mul_assoc, negacyclicMonomial_val_add,
           show (s_in (Fin.last k) : ZMod (2 * 2 ^ m)) +
             (x + bucketSum (Fin.init a) (Fin.init s_in) target) =
             x + (bucketSum (Fin.init a) (Fin.init s_in) target +
@@ -946,18 +934,11 @@ theorem autPBS_correct {m q ℓ_g ℓ_ak ℓ_ks n : ℕ} [NeZero q] (hm : 1 ≤ 
   obtain ⟨μ_ms, e_out, _, hms_bd, hpbs_ph, hpbs_bd⟩ :=
     phase_autPBS hm b_g b_ak b_ks B_rgsw B_ak B_lweks hq_g hq_ak hq_ks S s_in abk e₀ e₁ e₅ e_neg
       habk he₀ he₁ he₅ he_neg ksk e_ksk hksk he_ksk f hf ct_in μ_q hct
-  obtain ⟨k, hk⟩ := htol
-  have hδ : |((μ_ms - ((mSlot.val : ℤ) + k * (2 * 2 ^ m : ℤ)) : ℤ) : ℚ)| ≤
-      tol + (1 / 2 + ∑ i : Fin n, |(s_in i : ℚ)|) := by
-    rw [abs_le]
-    simp only [Int.cast_sub, Int.cast_add, Int.cast_mul, Int.cast_natCast, Int.cast_pow,
-      Int.cast_ofNat]
-    constructor <;> linarith [abs_le.mp hms_bd, abs_le.mp hk]
-  have hwrap : (μ_ms : ZMod (2 * 2 ^ m)) =
-      mSlot + ((μ_ms - ((mSlot.val : ℤ) + k * (2 * 2 ^ m : ℤ)) : ℤ) : ZMod (2 * 2 ^ m)) := by
-    have hz : ((2 * 2 ^ m : ℤ) : ZMod (2 * 2 ^ m)) = 0 := by exact_mod_cast ZMod.natCast_self _
-    simp [hz]
-  exact ⟨e_out, by rwa [hwrap, hflat _ hδ] at hpbs_ph, hpbs_bd⟩
+  obtain ⟨δ, hδ, hwrap⟩ := exists_offset_mod_eq μ_ms mSlot
+    ((2 * 2 ^ m : ℚ) / q * μ_q) tol (1 / 2 + ∑ i : Fin n, |(s_in i : ℚ)|)
+    (by simpa only [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using hms_bd)
+    (by simpa only [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using htol)
+  exact ⟨e_out, by rwa [hwrap, hflat δ hδ] at hpbs_ph, hpbs_bd⟩
 
 /-- **End-to-end automorphic PBS decoding correctness (`autPBS_decode_correct`)**: under the strict
 noise budget `2 * p * autPBSNoiseBound ... + 2 * (p - 1) * (q % p) < q`, nearest-integer decoding

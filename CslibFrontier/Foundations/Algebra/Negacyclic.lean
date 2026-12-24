@@ -61,6 +61,8 @@ becomes the dot product `⬝ᵥ` over `Negacyclic R n` (`Negacyclic.ofCoeffs_inn
   sharpness of `abs_negacyclicMul_le`.
 * `Cslib.Negacyclic.instCommRing`, `Cslib.Negacyclic.instAlgebra`: the commutative `R`-algebra
   structure, with `Negacyclic.coeffs_mul` and `Negacyclic.coeffs_one`.
+* `Cslib.Negacyclic.abs_sum_coeffs_le`: `Finset`-indexed triangle inequality for coefficient
+  magnitudes over `ℤ`.
 * `Cslib.Negacyclic.ofCoeffs_innerPoly`: `innerPoly` is the dot product over `Negacyclic R n`.
 -/
 
@@ -603,6 +605,13 @@ def coeffsLinearEquiv (S : Type*) [Semiring S] [AddCommGroup R] [Module S R] :
 theorem ofCoeffs_sum [AddCommGroup R] {ι : Type*} (s : Finset ι) (f : ι → Fin n → R) :
     ofCoeffs (∑ i ∈ s, f i) = ∑ i ∈ s, ofCoeffs (f i) :=
   map_sum (coeffsLinearEquiv ℕ).symm f s
+
+/-- Variable-bound triangle inequality for finite sums of integer negacyclic polynomials. -/
+theorem abs_sum_coeffs_le {d : ℕ} {ι : Type*} (S : Finset ι) (f : ι → Negacyclic ℤ d)
+    {B : ι → ℤ} (i : Fin d) (hf : ∀ k ∈ S, |(f k).coeffs i| ≤ B k) :
+    |(∑ k ∈ S, f k).coeffs i| ≤ ∑ k ∈ S, B k := by
+  rw [coeffs_sum, Finset.sum_apply]
+  exact (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum hf)
 
 section Ring
 

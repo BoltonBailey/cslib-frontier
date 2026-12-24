@@ -19,8 +19,8 @@ Formalizes deterministic 1-round partial decryption and combination for Ring-LWE
 ciphertexts over `Negacyclic (ZMod q) d`, supporting both:
 
 1. **Additive `n`-of-`n` secret sharing** (`partialScaled`, `bfvPartial`, `bgvPartial`, `combine`,
-   `bfvDecrypt`, `bgvDecrypt`, `abs_sum_poly_le`, `bfv_decrypt_correct_of_sum`,
-   `bfv_decrypt_correct`, `bgv_decrypt_correct_of_sum`, `bgv_decrypt_correct`): exact recovery
+   `bfvDecrypt`, `bgvDecrypt`, `bfv_decrypt_correct_of_sum`, `bfv_decrypt_correct`,
+   `bgv_decrypt_correct_of_sum`, `bgv_decrypt_correct`): exact recovery
    whenever `2 * (t * (B_e + |S| * B_sm) + (q % t) * (t - 1)) < q` (BFV, unscaled error
    `‖e‖_∞ ≤ B_e`) or `2 * (B_v + |S| * t * B_sm) < q` (BGV, full lifted phase `‖v‖_∞ ≤ B_v`,
    distinct from the unscaled error bound `B_e` used in simulation).
@@ -28,11 +28,6 @@ ciphertexts over `Negacyclic (ZMod q) d`, supporting both:
    (`replicatedOwner`, `replicatedEffectiveShare`, `sum_replicatedEffectiveShare`,
    `bfv_replicated_decrypt_correct`, `bgv_replicated_decrypt_correct`): local conversion of
    `replicatedAccessScheme` shares into effective additive shares for any authorized coalition `S`.
-
-## Main results
-
-* `Cslib.Crypto.RLWE.ThresholdFHE.abs_sum_poly_le`: coefficientwise `ℓ_∞` bound on a finite sum
-  of bounded integer polynomials.
 
 ## References
 
@@ -108,14 +103,6 @@ private theorem phase_zero_combine_scaled {d q : ℕ} {ι : Type*} (S : Finset �
       ct.phase s - castPoly (scale • ∑ i ∈ S, e_sm i) := by
   rw [Ciphertext.phase, mul_zero, sub_zero, combine_scaled_eq S scale s s_share hs ct e_sm]
 
-/-- Coefficientwise `ℓ_∞` bound on a finite sum of bounded integer polynomials over `S`. -/
-theorem abs_sum_poly_le {d B : ℕ} {ι : Type*} (S : Finset ι)
-    (e_sm : ι → Negacyclic ℤ d) (he : ∀ i ∈ S, ∀ k : Fin d, |(e_sm i).coeffs k| ≤ (B : ℤ))
-    (k : Fin d) : |(∑ i ∈ S, e_sm i).coeffs k| ≤ (S.card : ℤ) * (B : ℤ) := by
-  rw [Negacyclic.coeffs_sum, Finset.sum_apply]
-  exact (Finset.abs_sum_le_sum_abs _ _).trans
-    ((Finset.sum_le_sum fun i hi => he i hi k).trans_eq (by simp))
-
 /-- General coalition threshold BFV decryption correctness: any coalition `S` holding additive
 shares `∑ i ∈ S, s_share i = s` recovers `m` whenever
 `2 * (t * (B_e + S.card * B_sm) + (q % t) * (t - 1)) < q`. -/
@@ -134,7 +121,9 @@ theorem bfv_decrypt_correct_of_sum {d t q B_e B_sm : ℕ} [NeZero t]
       phase_zero_combine_scaled S 1 s s_share hs ct e_sm)
     (fun k => by
       simpa only [Negacyclic.coeffs_sub, Pi.sub_apply, Nat.cast_add, Nat.cast_mul] using
-        (abs_sub _ _).trans (add_le_add (he k) (abs_sum_poly_le S e_sm hsm k))) hq
+        (abs_sub _ _).trans (add_le_add (he k)
+          (by simpa [Finset.sum_const] using
+            Negacyclic.abs_sum_coeffs_le S e_sm k (fun i hi => hsm i hi k)))) hq
 
 /-- Additive `n`-of-`n` threshold BFV decryption correctness: for `s = ∑ i : Fin n, s_share i`,
 recovers `m` whenever `2 * (t * (B_e + n * B_sm) + (q % t) * (t - 1)) < q`. -/
@@ -171,7 +160,12 @@ theorem bgv_decrypt_correct_of_sum {d t q B_v B_sm : ℕ}
   rw [abs_mul, Int.abs_natCast] at htri
   have hq' : (2 : ℤ) * (B_v + S.card * t * B_sm) < q := by exact_mod_cast hq
   rw [Negacyclic.coeffs_sub, Negacyclic.coeffs_smul, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-  linarith [hv k, mul_le_mul_of_nonneg_left (abs_sum_poly_le S e_sm hsm k) (Int.natCast_nonneg t)]
+  have hsm_bd : |(∑ i ∈ S, e_sm i).coeffs k| ≤ (S.card : ℤ) * B_sm := by
+    simpa only [Finset.sum_const, nsmul_eq_mul] using
+      Negacyclic.abs_sum_coeffs_le S e_sm k (fun i hi => hsm i hi k)
+  have hmul : (t : ℤ) * |(∑ i ∈ S, e_sm i).coeffs k| ≤ (S.card : ℤ) * (t : ℤ) * (B_sm : ℤ) :=
+    (mul_le_mul_of_nonneg_left hsm_bd (Int.natCast_nonneg t)).trans_eq (by ring)
+  linarith [hv k]
 
 /-- Additive `n`-of-`n` threshold BGV decryption correctness: for `s = ∑ i : Fin n, s_share i` and
 full lifted phase `v` with `‖v‖_∞ ≤ B_v`, recovers `m` whenever

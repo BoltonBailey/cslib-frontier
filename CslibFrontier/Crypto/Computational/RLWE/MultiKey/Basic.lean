@@ -257,11 +257,6 @@ second CRS vector `a'` and each party's independently generated `MKRelinKey`. -/
 @[expose] def mkRelinNoiseBound (n d b ℓ B_s B_r B_b B_d B_f : ℕ) : ℕ :=
   n ^ 2 * (ℓ * d * (2 ^ b - 1) * (d * B_s * B_d + d * B_r * B_b + B_f))
 
-private theorem castPoly_dotProduct {d q ℓ : ℕ} (u e : Fin ℓ → Negacyclic ℤ d) (η : ℕ) :
-    ∑ k : Fin ℓ, castPoly (q := q) (u k) * castPoly ((η : ℤ) • e k) =
-      castPoly ((η : ℤ) • (u ⬝ᵥ e)) := by
-  simp only [dotProduct, map_zsmul, map_sum, map_mul, Finset.smul_sum, mul_smul_comm]
-
 private theorem mkRelin_pair {d q ℓ η b B_s B_r B_b B_d B_f : ℕ} [NeZero q]
     (hq : q ≤ 2 ^ (ℓ * b)) (a a' : Fin ℓ → Negacyclic (ZMod q) d)
     (s_i s_j r_i r_j : Negacyclic ℤ d) (rk_i rk_j : MKRelinKey d q ℓ)
@@ -283,37 +278,18 @@ private theorem mkRelin_pair {d q ℓ η b B_s B_r B_b B_d B_f : ℕ} [NeZero q]
         ((ℓ * d * (2 ^ b - 1) * (d * B_s * B_d + d * B_r * B_b + B_f) : ℕ) : ℤ) := by
   intro u x v
   refine ⟨s_j * (u ⬝ᵥ ed_i) - r_i * (u ⬝ᵥ eb_j) - (v ⬝ᵥ ef_i), ?_, fun p => ?_⟩
-  · have hb : ∀ k, rk_j.bVec k = a k * castPoly s_j + castPoly ((η : ℤ) • eb_j k) := fun k => by
-      have h := hj.1 k
-      simp only [Ciphertext.phase, smul_zero, zero_add] at h
-      linear_combination h
-    have hd : ∀ k, rk_i.dVec k = a k * castPoly r_i +
-        (2 ^ (k.val * b) : ZMod q) • castPoly s_i + castPoly ((η : ℤ) • ed_i k) := fun k => by
-      have h := hi.2.1 k
-      simp only [Ciphertext.phase] at h
-      linear_combination h
-    have hf : ∀ m, rk_i.fVec m = a' m * castPoly s_i +
-        (2 ^ (m.val * b) : ZMod q) • castPoly r_i + castPoly ((η : ℤ) • ef_i m) := fun m => by
-      have h := hi.2.2 m
-      simp only [Ciphertext.phase] at h
-      linear_combination h
-    have hx : x = (∑ k, castPoly (u k) * a k) * castPoly s_j +
+  · have hx : x = (∑ k, castPoly (u k) * a k) * castPoly s_j +
         castPoly ((η : ℤ) • (u ⬝ᵥ eb_j)) := by
-      simp only [x, hb, mul_add, Finset.sum_add_distrib, ← mul_assoc, ← Finset.sum_mul,
-        castPoly_dotProduct]
-    have hz : ∑ k, castPoly (u k) * rk_i.dVec k = (∑ k, castPoly (u k) * a k) * castPoly r_i +
-        c * castPoly s_i + castPoly ((η : ℤ) • (u ⬝ᵥ ed_i)) := by
-      simp only [hd, mul_add, Finset.sum_add_distrib, ← mul_assoc, ← Finset.sum_mul,
-        mul_smul_comm, ← smul_mul_assoc, castPoly_dotProduct]
-      rw [show (∑ i, (2 ^ (i.val * b) : ZMod q) • castPoly (u i)) = c from
-        polyDecomp_recompose b ℓ hq c]
-    have hy : ∑ m, castPoly (v m) * rk_i.fVec m = (∑ m, castPoly (v m) * a' m) * castPoly s_i +
-        x * castPoly r_i + castPoly ((η : ℤ) • (v ⬝ᵥ ef_i)) := by
-      simp only [hf, mul_add, Finset.sum_add_distrib, ← mul_assoc, ← Finset.sum_mul,
-        mul_smul_comm, ← smul_mul_assoc, castPoly_dotProduct]
-      rw [show (∑ m, (2 ^ (m.val * b) : ZMod q) • castPoly (v m)) = x from
-        polyDecomp_recompose b ℓ hq x]
-    rw [hz, hy, hx]
+      have h := IsKSK.sum_decomp_body hq (s' := 0) (ksk := ⟨fun k => ⟨a k, rk_j.bVec k⟩⟩)
+        (fun k => by simpa only [smul_zero, zero_add] using hj.1 k) c
+      simpa only [mul_zero, add_zero, ← Pi.smul_def, dotProduct_smul] using h
+    have hz := IsKSK.sum_decomp_body hq (ksk := ⟨fun k => ⟨a k, rk_i.dVec k⟩⟩) hi.2.1 c
+    have hy := IsKSK.sum_decomp_body hq (ksk := ⟨fun m => ⟨a' m, rk_i.fVec m⟩⟩) hi.2.2 x
+    dsimp only at hz hy
+    simp only [← Pi.smul_def, dotProduct_smul] at hz hy
+    rw [hz, hy, show x * castPoly r_i =
+        ((∑ k, castPoly (u k) * a k) * castPoly s_j + castPoly ((η : ℤ) • (u ⬝ᵥ eb_j))) *
+          castPoly r_i from congrArg (· * castPoly r_i) hx]
     simp only [smul_sub, map_sub, map_mul, zsmul_eq_mul]
     ring
   · have h1 := abs_negacyclicMul_le hs (abs_dotProduct_le (abs_polyDecomp_le b ℓ c) hed) p
@@ -471,9 +447,8 @@ theorem bfvDecrypt_correct {n d t q B_v B_sm : ℕ} [NeZero t]
       ← map_sub, add_sub_assoc]
   · intro p
     have hsum : |(∑ i, e_sm i).coeffs p| ≤ (n : ℤ) * B_sm := by
-      rw [Negacyclic.coeffs_sum, Finset.sum_apply]
-      exact (Finset.abs_sum_le_sum_abs _ _).trans
-        ((Finset.sum_le_sum fun i _ => hsm i p).trans_eq (by simp))
+      simpa [Finset.sum_const] using
+        Negacyclic.abs_sum_coeffs_le Finset.univ e_sm p (fun i _ => hsm i p)
     simpa only [Negacyclic.coeffs_sub, Pi.sub_apply, Nat.cast_add, Nat.cast_mul] using
       (abs_sub _ _).trans (add_le_add (hv p) hsum)
 
@@ -491,9 +466,8 @@ theorem bgvDecrypt_correct {n d t q B_v B_sm : ℕ}
   · rw [Ciphertext.phase, mul_zero, sub_zero, mkCombine_eq, hphase, ← map_sub]
   · rw [map_sub, hmod, castPoly_smul_self, sub_zero]
   · have hsum : |(∑ i, e_sm i).coeffs p| ≤ (n : ℤ) * B_sm := by
-      rw [Negacyclic.coeffs_sum, Finset.sum_apply]
-      exact (Finset.abs_sum_le_sum_abs _ _).trans
-        ((Finset.sum_le_sum fun i _ => hsm i p).trans_eq (by simp))
+      simpa [Finset.sum_const] using
+        Negacyclic.abs_sum_coeffs_le Finset.univ e_sm p (fun i _ => hsm i p)
     have htri := abs_sub (v.coeffs p) ((t : ℤ) * (∑ i, e_sm i).coeffs p)
     rw [abs_mul, Int.abs_natCast] at htri
     have hq' : (2 : ℤ) * (B_v + t * n * B_sm) < q := by exact_mod_cast hq

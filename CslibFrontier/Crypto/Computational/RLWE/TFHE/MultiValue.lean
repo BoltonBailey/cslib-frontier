@@ -379,20 +379,13 @@ theorem mvPBS_correct {d q ℓ ℓ_ks n k : ℕ} [NeZero d] (hq_odd : Odd q)
       |e_out r| ≤
         (mvPBSNoiseBound n d b_g ℓ B_rgsw b_ks ℓ_ks B_lweks (polyL1Norm (mvFactorPoly (gs r))) :
           ℕ) := by
-  obtain ⟨k_wrap, htol⟩ := htol
   obtain ⟨μ_ms, e_out, _, hms_bd, hph⟩ := mvPBS_phase hq_odd b_g b_ks B_rgsw B_lweks hq_g hq_ks S
     s_in bk e₀ e₁ hbk he₀ he₁ ksk e_ksk hksk he_ksk scale gs hgs ct_in μ_q hct
-  let δ : ℤ := μ_ms - ((m.val : ℤ) + k_wrap * ((2 * d : ℕ) : ℤ))
-  have hδ : |(δ : ℚ)| ≤ tol + (1 + (BitString.weight s_in : ℚ)) / 2 := by
-    have hms := abs_le.mp hms_bd
-    have ht := abs_le.mp htol
-    rw [abs_le]
-    simp only [δ, Int.cast_sub, Int.cast_add, Int.cast_natCast, Int.cast_mul, Nat.cast_mul,
-      Nat.cast_ofNat]
-    constructor <;> linarith
-  have hwrap : (μ_ms : ZMod (2 * d)) = m + (δ : ZMod (2 * d)) := by
-    simp only [δ, Int.cast_sub, Int.cast_add, Int.cast_natCast, Int.cast_mul, ZMod.natCast_zmod_val,
-      ZMod.natCast_self, mul_zero, add_zero, add_sub_cancel]
+  have : NeZero (2 * d) := ⟨Nat.mul_ne_zero (by decide) (NeZero.ne d)⟩
+  obtain ⟨δ, hδ, hwrap⟩ := exists_offset_mod_eq μ_ms m
+    ((2 * d : ℚ) / q * μ_q) tol ((1 + (BitString.weight s_in : ℚ)) / 2)
+    (by simpa only [Nat.cast_mul, Nat.cast_ofNat] using hms_bd)
+    (by simpa only [Nat.cast_mul, Nat.cast_ofNat] using htol)
   refine ⟨e_out, fun r => ?_⟩
   have hr := hph r
   rwa [hwrap, hflat r δ hδ] at hr

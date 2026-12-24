@@ -61,10 +61,11 @@ and circular/KDM assumptions for key-switching keys belong to scheme modules sta
   linearity, plaintext scaling, and Galois automorphism compatibility of `Ciphertext.phase`.
 * `Cslib.Crypto.RLWE.abs_dotProduct_le`: `ℓ_∞` bound `‖u ⬝ᵥ e‖_∞ ≤ ℓ * d * B_u * B_e` for integer
   negacyclic polynomial dot products.
-* `Cslib.Crypto.RLWE.phase_keySwitchWith`, `Cslib.Crypto.RLWE.phase_keySwitch`,
-  `Cslib.Crypto.RLWE.phase_keySwitch_noise_le`: general and modular key-switching phase identities
-  (supporting arbitrary KSK error polynomials) and integer-lifted noise bound
-  `≤ ℓ * d * (2^b - 1) * B_ksk`.
+* `Cslib.Crypto.RLWE.IsKSK.sum_decomp_body`,
+  `Cslib.Crypto.RLWE.phase_keySwitchWith`, `Cslib.Crypto.RLWE.phase_keySwitch`,
+  `Cslib.Crypto.RLWE.phase_keySwitch_noise_le`: key-entry body expansion under `IsKSK`, general and
+  modular key-switching phase identities (supporting arbitrary KSK error polynomials), and
+  integer-lifted noise bound `≤ ℓ * d * (2^b - 1) * B_ksk`.
 * `Cslib.Crypto.RLWE.phase_automorphKeySwitch`,
   `Cslib.Crypto.RLWE.phase_automorphKeySwitch_noise_le`: automorphism key-switching phase identity
   and explicit `ℓ_∞` noise bound.
@@ -265,6 +266,22 @@ theorem abs_dotProduct_le {d ℓ B_u B_e : ℕ} {u e : Fin ℓ → Negacyclic �
     (Negacyclic.ofCoeffs_innerPoly (fun j => (u j).coeffs) (fun j => (e j).coeffs))
   simp only [Function.comp_def, Negacyclic.ofCoeffs_coeffs] at h
   exact h ▸ abs_innerPoly_le hu he i
+
+/-- Expanding a base-`2^b` digit combination of `IsKSK` ciphertext bodies yields the mask
+combination times `s`, plus `c * s'`, plus the cast integer error dot product. -/
+theorem IsKSK.sum_decomp_body {d q b ℓ : ℕ} [NeZero q] (hq : q ≤ 2 ^ (ℓ * b))
+    {s s' : Negacyclic (ZMod q) d} {ksk : KeySwitchKey d q ℓ} {e : Fin ℓ → Negacyclic ℤ d}
+    (hksk : IsKSK b s s' ksk e) (c : Negacyclic (ZMod q) d) :
+    ∑ j : Fin ℓ, castPoly (polyDecomp b ℓ c j) * (ksk.entries j).body =
+      (∑ j : Fin ℓ, castPoly (polyDecomp b ℓ c j) * (ksk.entries j).mask) * s +
+        c * s' + castPoly (polyDecomp b ℓ c ⬝ᵥ e) := by
+  have hb (j : Fin ℓ) : (ksk.entries j).body =
+      (ksk.entries j).mask * s + (2 ^ (j.val * b) : ZMod q) • s' + castPoly (e j) := by
+    have h := hksk j
+    simp only [Ciphertext.phase] at h
+    linear_combination h
+  simp only [hb, mul_add, Finset.sum_add_distrib, ← mul_assoc, ← Finset.sum_mul,
+    mul_smul_comm, ← smul_mul_assoc, polyDecomp_recompose b ℓ hq c, dotProduct, map_sum, map_mul]
 
 /-- General RLWE key-switching phase identity for arbitrary gadget weights `g` and digit polynomials
 `u`: if every key entry has phase `g j • s_in + e j` under `s`, the switched phase is
