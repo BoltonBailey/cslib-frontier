@@ -49,6 +49,8 @@ cutoff), together with `fHComWord` (#1212, #5293, #8377, #11047).
   `Cslib.Crypto.Protocols.UC.HComWordState.stepBackdoor_toHComState`: exact simulation laws.
 * `Cslib.Crypto.Protocols.UC.eval_exec_fHComWord_eq`: exact UC execution equivalence with `fHCom`.
 * `Cslib.Crypto.Protocols.UC.fHComWord_isPPT`: uniform strict-PPT certificate for `fHComWord`.
+* `Cslib.Crypto.Protocols.UC.computable_xorBits_with`: `xorBits` over a polynomial-time table read,
+  shared with `AuthGMWMultiParty.MultiHComWordState`.
 * `Cslib.Crypto.Protocols.UC.computable_hcomWord_stepSender`,
   `Cslib.Crypto.Protocols.UC.computable_hcomWord_stepReceiver`,
   `Cslib.Crypto.Protocols.UC.computable_hcomWord_stepBackdoor`,
@@ -315,22 +317,37 @@ theorem eval_exec_fHComWord_eq (sender : Fin 2) (cap : ℕ → ℕ) {AdvQ AdvR :
 
 /-! ### Polynomial-time transitions and strict-PPT certificate for `fHComWord` -/
 
+/-- `xorBits` over a computed index list is computable in polynomial time whenever the table read
+`read x id` is. -/
+theorem computable_xorBits_with {γ : Type} {encIn : γ ↪ List Bool}
+    {read : γ → ℕ → Option Bool} {ids : γ → List ℕ}
+    (hr : ComputableInPolyTime (fun p : γ × ℕ => read p.1 p.2) (encProd encIn encNat)
+      (encSilentOption encBool))
+    (hi : ComputableInPolyTime ids encIn (encList encNat)) :
+    ComputableInPolyTime (fun x => xorBits (read x) (ids x)) encIn encBool := by
+  have harg : ComputableInPolyTime (fun p : (γ × Bool) × ℕ => (p.1.1, p.2))
+      (encProd (encProd encIn encBool) encNat) (encProd encIn encNat) := by
+    realize_ppt
+  have hread : ComputableInPolyTime (fun p : (γ × Bool) × ℕ => read p.1.1 p.2)
+      (encProd (encProd encIn encBool) encNat) (encSilentOption encBool) := hr.comp harg
+  have hstep : ComputableInPolyTime
+      (fun p : (γ × Bool) × ℕ => p.1.2 ^^ (read p.1.1 p.2).getD false)
+      (encProd (encProd encIn encBool) encNat) encBool := by
+    realize_ppt
+  exact ComputableInPolyTime.foldlWith_inv (encA := encNat) (encB := encBool)
+    (par := fun x => x) (list := ids) (init := fun _ => false)
+    (step := fun x acc id => acc ^^ (read x id).getD false)
+    .id' hi (.const false) hstep
+    (fun _ _ => True) (fun _ => trivial) (fun _ _ _ _ _ => trivial)
+    (size := fun _ => 1) (.const 1) (fun _ (b : Bool) _ => by cases b <;> rfl)
+
 @[local fun_prop]
 private theorem computable_xorBitsWord_with {γ : Type} {encIn : γ ↪ List Bool}
     {bits : γ → List (ℕ × Bool)} {ids : γ → List ℕ}
     (hb : ComputableInPolyTime bits encIn (encList (encProd encNat encBool)))
     (hi : ComputableInPolyTime ids encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => xorBitsWord (bits x) (ids x)) encIn encBool := by
-  have hstep : ComputableInPolyTime
-      (fun p : (List (ℕ × Bool) × Bool) × ℕ => p.1.2 ^^ (p.1.1.lookup p.2).getD false)
-      (encProd (encProd (encList (encProd encNat encBool)) encBool) encNat) encBool := by
-    realize_ppt
-  exact ComputableInPolyTime.foldlWith_inv (encA := encNat) (encB := encBool)
-    (par := bits) (list := ids) (init := fun _ => false)
-    (step := fun (bits : List (ℕ × Bool)) acc id => acc ^^ (bits.lookup id).getD false)
-    hb hi (.const false) hstep
-    (fun _ _ => True) (fun _ => trivial) (fun _ _ _ _ _ => trivial)
-    (size := fun _ => 1) (.const 1) (fun _ (b : Bool) _ => by cases b <;> rfl)
+    ComputableInPolyTime (fun x => xorBitsWord (bits x) (ids x)) encIn encBool :=
+  computable_xorBits_with (read := fun x id => (bits x).lookup id) (by realize_ppt) hi
 
 @[local fun_prop]
 private theorem computable_hcomWord_allCommitted :
