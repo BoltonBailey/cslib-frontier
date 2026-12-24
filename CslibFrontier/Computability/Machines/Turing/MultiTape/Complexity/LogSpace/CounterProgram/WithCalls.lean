@@ -311,6 +311,40 @@ theorem mono {n' : ℕ} (h : P.Runs w W G s x n x') (hn : n ≤ n') : P.Runs w W
   | loop_lt hc _ _ ih₁ ih₂ => exact .loop_lt hc (ih₁ hn) (ih₂ hn)
   | call hx hbody hx' hc _ => exact .call hx hbody hx' (hc.trans hn)
 
+/-- **Runs are deterministic**: two runs of a statement from the same registers end with the same
+registers, whatever their budgets. -/
+theorem det {n' : ℕ} {x'' : List ℕ × List ℕ} (h : P.Runs w W G s x n x')
+    (h' : P.Runs w W G s x n' x'') : x' = x'' := by
+  induction h generalizing n' x'' with
+  | skip => cases h'; rfl
+  | assign => cases h'; rfl
+  | read => cases h'; rfl
+  | load => cases h'; rfl
+  | store => cases h'; rfl
+  | prim => cases h'; rfl
+  | seq _ _ ih₁ ih₂ =>
+    cases h' with
+    | seq h₁ h₂ => exact ih₂ ((ih₁ h₁) ▸ h₂)
+  | ite_lt hc _ ih =>
+    cases h' with
+    | ite_lt _ h => exact ih h
+    | ite_ge hc' => omega
+  | ite_ge hc _ ih =>
+    cases h' with
+    | ite_lt hc' => omega
+    | ite_ge _ h => exact ih h
+  | loop_ge _ hc =>
+    cases h' with
+    | loop_ge => rfl
+    | loop_lt hc' => omega
+  | loop_lt hc _ _ ih₁ ih₂ =>
+    cases h' with
+    | loop_ge _ hc' => omega
+    | loop_lt _ h₁ h₂ => exact ih₂ ((ih₁ h₁) ▸ h₂)
+  | call _ _ _ _ ih =>
+    cases h' with
+    | call _ h _ _ => cases ih h; rfl
+
 end Runs
 
 /-- `P.Returns w W G p g args n v`: on the input word `w`, procedure `p` returns `v`, in its local

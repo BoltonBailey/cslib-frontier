@@ -76,6 +76,16 @@ theorem mono {n' : ℕ} (h : P.Triple w W G n pre s post) (hn : n ≤ n') :
   let ⟨x', hr, hq⟩ := h x hx
   ⟨x', hr.mono hn, hq⟩
 
+/-- **Postconditions combine**, since runs are deterministic: if the statement runs from every
+start with `pre` to registers with `Q i` for each `i`, it runs to registers with all of them. -/
+theorem forall_post {ι : Sort*} (i₀ : ι) {Q : ι → List ℕ × List ℕ → Prop}
+    (h : ∀ i, P.Triple w W G n pre s (Q i)) : P.Triple w W G n pre s fun y => ∀ i, Q i y := by
+  intro x hx
+  obtain ⟨y, hy, -⟩ := h i₀ x hx
+  refine ⟨y, hy, fun i => ?_⟩
+  obtain ⟨y', hy', hq⟩ := h i x hx
+  rwa [hy.det hy']
+
 /-- `skip`: the registers fit and meet the postcondition. -/
 theorem skip (h : ∀ x, pre x → Fits W G x ∧ post x) : P.Triple w W G n pre .skip post :=
   fun x hx => ⟨x, .skip (h x hx).1, (h x hx).2⟩
@@ -236,6 +246,18 @@ theorem HoldsAt.returns {p : ℕ} {g args : List ℕ} (h : S.HoldsAt P w W G p g
     ∃ v, P.Returns w W G p g args (S.need p g args) v ∧ ∃ g', S.post p g args g' v :=
   let ⟨x, hr, hq⟩ := h hpre _ rfl
   ⟨_, ⟨x, hr, rfl⟩, x.1, hq⟩
+
+/-- A call of a procedure that meets its specification, within its budget and with its
+postcondition. -/
+theorem HoldsAt.call {p : ℕ} {g args : List ℕ} (h : S.HoldsAt P w W G p g args)
+    (hpre : S.pre p g args) : S.Call P w W G p g args (S.need p g args) (S.post p g args) :=
+  ⟨h, hpre, le_rfl, fun _ _ hq => hq⟩
+
+/-- A call with a postcondition gives every weaker postcondition. -/
+theorem Call.imp {p : ℕ} {g args : List ℕ} {n : ℕ} {Q Q' : List ℕ → ℕ → Prop}
+    (h : S.Call P w W G p g args n Q) (hQ : ∀ g' v, Q g' v → Q' g' v) :
+    S.Call P w W G p g args n Q' :=
+  ⟨h.1, h.2.1, h.2.2.1, fun g' v hq => hQ g' v (h.2.2.2 g' v hq)⟩
 
 end Spec
 

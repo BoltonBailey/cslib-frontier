@@ -577,12 +577,6 @@ theorem tBuild {a : DescentIdx} {B : ℕ} (hW : 16 * (2 * s + 1) ≤ W) (hs : 0 
   rw [he]
   exact hQ
 
-theorem small_getD_lt {r : List ℕ} (h : Small 16 s r) (i : ℕ) : r.getD i 0 < 2 ^ s := by
-  rw [List.getD_eq_getElem?_getD]
-  cases hi : r[i]? with
-  | none => simp
-  | some v => simpa using h.2 v (List.mem_of_getElem? hi)
-
 theorem tNth {a : DescentIdx} (hW : 16 * (2 * s + 1) ≤ W) (hnth : PrimComputes P a.nth Nums.nth)
     {i j m : ℕ} (hg : width g ≤ G) (hr : Small 16 s r) (hi : i < 16)
     (k : Small 16 s (write r i (Nums.nth j (r.getD m 0))) →
@@ -591,7 +585,7 @@ theorem tNth {a : DescentIdx} (hW : 16 * (2 * s + 1) ≤ W) (hnth : PrimComputes
   have hv : (P.prim a.nth).f ([Expr.const j, .reg m].map (·.eval r), w) =
       Nums.nth j (r.getD m 0) := by simp [hnth]
   exact Triple.prim_seq_of_small (c := 16) hW hg hr hi
-    (hv ▸ lt_of_le_of_lt (Nums.nth_le _ _) (small_getD_lt hr m)) (hv ▸ k)
+    (hv ▸ lt_of_le_of_lt (Nums.nth_le _ _) (hr.getD_lt m)) (hv ▸ k)
 
 theorem tDrop {a : DescentIdx} (hW : 16 * (2 * s + 1) ≤ W) (hdrop : PrimComputes P a.drop Nums.drop)
     {i j m : ℕ} (hg : width g ≤ G) (hr : Small 16 s r) (hi : i < 16)
@@ -601,7 +595,7 @@ theorem tDrop {a : DescentIdx} (hW : 16 * (2 * s + 1) ≤ W) (hdrop : PrimComput
   have hv : (P.prim a.drop).f ([Expr.const j, .reg m].map (·.eval r), w) =
       Nums.drop j (r.getD m 0) := by simp [hdrop]
   exact Triple.prim_seq_of_small (c := 16) hW hg hr hi
-    (hv ▸ lt_of_le_of_lt (Nums.drop_le _ _) (small_getD_lt hr m)) (hv ▸ k)
+    (hv ▸ lt_of_le_of_lt (Nums.drop_le _ _) (hr.getD_lt m)) (hv ▸ k)
 
 theorem tPair {a : DescentIdx} (hW : 16 * (2 * s + 1) ≤ W) (hpair : PrimComputes P a.pair Nat.pair)
     {i j m : ℕ} (hg : width g ≤ G) (hr : Small 16 s r) (hi : i < 16)
@@ -702,10 +696,10 @@ theorem tRowCall {a : DescentIdx} {B : ℕ} {S : Spec} {s sB : ℕ} (hW : 16 * (
   have hpk : g'.getD a.node 0 = r.getD 1 0 := by rw [hnode, e1]
   have e2' : r.getD 1 0 / (2 * B * B * B) = r.getD 2 0 := by rw [e2, e1]
   refine Triple.load_seq_of_small (c := 16) hW hg' hr₀ (i := 1) (by omega)
-    (by rw [hpk]; exact small_getD_lt hr 1)
+    (by rw [hpk]; exact hr.getD_lt 1)
     fun hr₁ => Triple.assign_seq_of_small (c := 16) hW hg' hr₁ (i := 2) (by omega) ?_ fun hr₂ => ?_
   · simp only [Expr.eval, getD_write_self, hpk, e2']
-    exact small_getD_lt hr 2
+    exact hr.getD_lt 2
   refine Triple.prim fun _ _ h => ?_
   cases h
   have hd : (P.prim a.drop).f ([Expr.const 1, .reg 2].map (·.eval (write (write (write (cleared r)
@@ -713,7 +707,7 @@ theorem tRowCall {a : DescentIdx} {B : ℕ} {S : Spec} {s sB : ℕ} (hW : 16 * (
       (write (cleared r) i v) 1 (g'.getD a.node 0))))), w) = r.getD 4 0 := by
     simp [hdrop, Expr.eval, hpk, e2', e4]
   rw [hd]
-  have hr₃ := hr₂.write (i := 4) (by omega) (small_getD_lt hr 4)
+  have hr₃ := hr₂.write (i := 4) (by omega) (hr.getD_lt 4)
   refine ⟨fits_of_small hW hg' hr₂, fits_of_small hW hg' hr₃, g', v, hR, ?_⟩
   congr 1
   refine Cslib.ForMathlib.List.ext_getD 0 ?_ fun j _ => ?_

@@ -249,13 +249,6 @@ private theorem runs_store' {P : WithCalls} {w : List Bool} {W G n : ℕ} {g r :
     P.Runs w W G (.store j e) (g, r) n (write g j v, r) := by
   subst he; exact .store h₁ h₂
 
-private theorem getD_lt_of_bounded {K : ℕ} {g : List ℕ} (hg : Bounded K g) (j : ℕ) :
-    g.getD j 0 < 2 ^ K := by
-  rw [List.getD_eq_getElem?_getD]
-  cases h : g[j]? with
-  | none => exact Nat.two_pow_pos K
-  | some x => exact hg x (List.mem_of_getElem? h)
-
 /-- The locals of a pass, before and after each entry, are below `2 ^ K`. -/
 private theorem bounded_sweepLocals {K : ℕ} (sw : Sweep) {cs rl : List ℕ} {acc v : ℕ}
     (hcs : Bounded K cs) (hv : v < 2 ^ K) (hrl : rl.length = sw.len)
@@ -325,8 +318,9 @@ theorem runs_sweepBody {P : WithCalls} {w : List Bool} {W G K n : ℕ} (s : Swee
     match cs, hcs6 with
     | [c₀, c₁, c₂, c₃, c₄, c₅], _ => exact ⟨c₀, c₁, c₂, c₃, c₄, c₅, rfl⟩
   simp only [List.getD_cons_zero, List.getD_cons_succ] at hmask hnorm hdot
-  have hLK {i : ℕ} := bounded_sweepLocals (i := i) sw hcsK (hval ▸ getD_lt_of_bounded hgK _) hrl
-    hrlM (hacc ▸ getD_lt_of_bounded hgK _) (hlen ▸ getD_lt_of_bounded hgK _) hK
+  have hgS : Small g.length K g := ⟨le_rfl, hgK⟩
+  have hLK {i : ℕ} := bounded_sweepLocals (i := i) sw hcsK (hval ▸ hgS.getD_lt _) hrl
+    hrlM (hacc ▸ hgS.getD_lt _) (hlen ▸ hgS.getD_lt _) hK
   have hfit (r : List ℕ) (hr : Bounded K r) (hl : r.length ≤ 14) : Fits W G (g, r) :=
     fits_of_bounded hgK hG hr ((Nat.mul_le_mul_right _ hl).trans hW)
   -- the initialization
@@ -837,7 +831,8 @@ private theorem runs_callStage (outer : Bool)
   -- the call
   have hargs : ((sweepCoefs neg q).map Expr.const).map (·.eval r) = sweepCoefs neg q := by
     simp [List.map_map, Function.comp_def]
-  have hr3 : Bounded K (write r 3 (r'.getD 0 0)) := bounded_write hr (getD_lt_of_bounded hr'K 0)
+  have hr3 : Bounded K (write r 3 (r'.getD 0 0)) := bounded_write hr
+    (Small.getD_lt (c := r'.length) ⟨le_rfl, hr'K⟩ 0)
   have hl3 : (write r 3 (r'.getD 0 0)).length ≤ 14 := by rw [length_write_of_lt (by omega)]; omega
   have hf := fits_glob hK hpreK hpostK hG hW hm' hv hr3 hl3
   refine ⟨.seq (.call (fits_glob hK hpreK hpostK hG hW hm hv hr (by omega))
@@ -1199,6 +1194,20 @@ private theorem runs_leafPhase {u x y Bv nb : ℕ} (hu : u < 2 ^ K)
 
 end LeafPhase
 
+/-- A phase is below `2 ^ K` once `vertexCatBits B n ≤ K`: the catalytic bits are at least `8`,
+and a phase fits in `6` bits. -/
+theorem phase_lt_two_pow {B n K : ℕ} (hK : vertexCatBits B n ≤ K) (p : Fin 64) :
+    p.val < 2 ^ K := by
+  have h₁ : 3 ≤ innerAccBits B n := by
+    have := le_max_left 1 (outerChunkBits B / 2)
+    simp only [innerAccBits, innerChunkBits]
+    omega
+  have h₂ : 2 ^ 3 ≤ 2 ^ innerAccBits B n := Nat.pow_le_pow_right (by norm_num) h₁
+  have h₃ := (le_vertexCatBits B n).2.2.2.2.1
+  have h₄ : 2 ^ 6 ≤ 2 ^ K := Nat.pow_le_pow_right (by norm_num) (by omega)
+  have := p.isLt
+  omega
+
 /-- **A phase at an endpoint.** Let the program have the bodies of the passes and the key test at
 the indices `ix`. Called with a phase `p < 64` and a value `v`, while the twelve global registers
 from `ix.base` on hold the stored form of any catalytic state `T`, the procedure
@@ -1220,15 +1229,7 @@ theorem vertexPhaseBody_triple {P : WithCalls} {word : List Bool} {W G K : ℕ}
           z.2.getD 0 0 = ((vertexEqProc B n₀).step p v (T, 0)).2.val := by
   rintro _ rfl
   have h2K := two_le_two_pow_of_lt hK
-  have h64 : 64 ≤ 2 ^ K := by
-    have h₁ : 3 ≤ innerAccBits B n₀ := by
-      have := le_max_left 1 (outerChunkBits B / 2)
-      simp only [innerAccBits, innerChunkBits]; omega
-    have h₂ : 2 ^ 3 ≤ 2 ^ innerAccBits B n₀ := Nat.pow_le_pow_right (by norm_num) h₁
-    have h₃ : 2 ^ innerAccBits B n₀ ≤ vertexCatBits B n₀ := by simp only [vertexCatBits]; omega
-    have h₅ : 2 ^ 9 ≤ 2 ^ K := Nat.pow_le_pow_right (by norm_num) (by omega)
-    omega
-  have hp : p.val < 2 ^ K := by have := p.isLt; omega
+  have hp : p.val < 2 ^ K := phase_lt_two_pow hK.le p
   set s₀ := (vertexEqProc B n₀).step p v (T, 0)
   have hb : s₀.2.val < 2 := ZMod.val_lt _
   have hfit (T' : VertexCatState B n₀) (a : ℕ) (ha : a < 2 ^ K) {r : List ℕ} (hr : Bounded K r)
