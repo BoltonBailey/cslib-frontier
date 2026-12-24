@@ -736,10 +736,12 @@ theorem RaftReachable.trans {P V : Type*} [Fintype P] [DecidableEq P] [Decidable
 /-! ### Commitment and application predicates -/
 
 /-- Entry `e` at 1-based index `i` is *committed in term `t`* relative to cumulative trace messages
-`msgs` and state `s` when some leader `L` of term `t` in `s` holds an entry at index `k ≥ i` of
-term `t` replicated across a strict majority of servers in term `t`, and `L`'s log has `e` at
-index `i` (covering both direct current-term majority replication `k = i` and indirect prefix
-commitment `i < k`; [OngaroOusterhout2014], §5.3, pp. 310-311 and §5.4.2, p. 312). -/
+`msgs` and state `s` when some server `L` still leading in term `t` at `s` (`role = .leader`,
+`currentTerm = t`) holds an entry at index `k ≥ i` of term `t` replicated across a strict majority
+of servers in term `t`, and `L`'s log has `e` at index `i` (covering both direct current-term
+majority replication `k = i` and indirect prefix commitment `i < k`; [OngaroOusterhout2014], §5.3,
+pp. 310-311 and §5.4.2, p. 312). Note that `CommittedAt` requires `L` to still be `.leader` in
+term `t` at `s`. -/
 @[expose] def CommittedAt {P V : Type*} [Fintype P]
     (msgs : Finset (RaftMsg P V)) (s : RaftState P V) (t i : ℕ) (e : LogEntry V) : Prop :=
   ∃ L : P, (s.servers L).role = .leader ∧ (s.servers L).currentTerm = t ∧

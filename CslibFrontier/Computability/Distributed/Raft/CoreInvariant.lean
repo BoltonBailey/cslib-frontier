@@ -28,8 +28,10 @@ Internal Layer-4 commit invariant (`RaftCommitInv`), combined four-layer inducti
 
 * `Cslib.Distributed.Raft.raftInvariant_init`,
   `Cslib.Distributed.Raft.raftInvariant_of_mTr`: inductive soundness of `RaftInvariant`.
-* `Cslib.Distributed.Raft.shadow_mTr_mono`, `Cslib.Distributed.Raft.two_state_shadows`: multi-step
-  shadow monotonicity and two-state reachable shadow lifting for the Raft safety theorems.
+* `Cslib.Distributed.Raft.shadow_mTr_mono`,
+  `Cslib.Distributed.Raft.shadow_mTr_leaderLog_suffix`,
+  `Cslib.Distributed.Raft.two_state_shadows`: multi-step shadow monotonicity, leader-log suffix term
+  invariance, and two-state reachable shadow lifting for the Raft safety theorems.
 -/
 
 public section
@@ -365,6 +367,29 @@ theorem shadow_mTr_mono {sh₁ sh₂ : RaftShadow P V} {xl : List (RaftAction P 
     obtain ⟨L', hL', hp1⟩ := shadowStep_leaderLog_mono hinv₁.term hen hL
     obtain ⟨L'', hL'', hp2⟩ := hL2 t L' hL'
     exact ⟨L'', hL'', hp1.trans hp2⟩
+
+/-- Along any `shadowLts` execution preserving `RaftInvariant`, every entry appended to
+`leaderLog t` carries term `t`. -/
+theorem shadow_mTr_leaderLog_suffix {sh₁ sh₂ : RaftShadow P V} {xl : List (RaftAction P V)}
+    (hmtr : shadowLts.MTr sh₁ xl sh₂) (hinv₁ : RaftInvariant sh₁)
+    {t : ℕ} {L : List (LogEntry V)} (hL : sh₁.leaderLog t = some L) :
+    ∃ r, sh₂.leaderLog t = some (L ++ r) ∧ ∀ e ∈ r, e.term = t := by
+  induction hmtr generalizing L with
+  | refl => exact ⟨[], by simp [hL], by simp⟩
+  | @stepL sh a _ _ _ htr _ ih =>
+    obtain ⟨hen, rfl⟩ := htr
+    have hstep : ∃ r₁, (shadowStep sh a).leaderLog t = some (L ++ r₁) ∧ ∀ e ∈ r₁, e.term = t := by
+      rcases shadowStep_leaderLog_eq sh a t with
+        hll | ⟨p, rfl, rfl, _⟩ | ⟨p, cmd, rfl, rfl, hnew⟩
+      · exact ⟨[], by simp [hll, hL], by simp⟩
+      · obtain ⟨q, hq⟩ := hinv₁.term.leaderLog_elected _ L hL
+        cases (becomeLeader_elected_none hinv₁.term hen).symm.trans hq
+      · obtain rfl := Option.some.inj (hL.symm.trans (hinv₁.term.leader_log hen))
+        exact ⟨[⟨_, cmd⟩], hnew, by simp⟩
+    obtain ⟨r₁, hL₁, hr₁⟩ := hstep
+    obtain ⟨r₂, hL₂, hr₂⟩ := ih (raftInvariant_step hinv₁ hen) hL₁
+    exact ⟨r₁ ++ r₂, by simpa [List.append_assoc] using hL₂,
+      fun e he => (List.mem_append.mp he).elim (hr₁ e) (hr₂ e)⟩
 
 /-- Lifts any two reachable states `s₁ ⟶* s₂` along a `raftLts` execution to shadow states
 `sh₁, sh₂` satisfying `RaftInvariant` with matching server maps and monotone shadow history. -/
