@@ -22,53 +22,90 @@ import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Transcript-Bound SSH PQ Hybrid Key Exchange Security (RFC 10042 / RFC 9941)
+# Abstract Dual-PRF KEM-Combiner Key Indistinguishability (Passive Single-Key Model)
 
-This module formalizes key indistinguishability for transcript-bound post-quantum / classical
-hybrid key exchange modeling SSH hybrid KEX (`mlkem768x25519-sha256`, RFC 10042, locator not
-verified; `sntrup761x25519-sha512`, RFC 9941, locator not verified) with RFC 4253 §7.2 key
-derivation (locator not verified).
+This module formalizes passive single-key indistinguishability for a transcript-bound
+post-quantum / classical hybrid KEM-combiner construction inspired by SSH hybrid key exchange
+(`mlkem768x25519-sha256`, IETF RFC 10042, Sections 2.1-2.2, 2.3.3, 2.4, and 2.5;
+`sntrup761x25519-sha512`, IETF RFC 9941, Section 3) and IETF RFC 4253, Section 7.2 key derivation.
 
 ## Model and scope
 
-In a single-session passive transcript-bound handshake:
+In a single-session passive transcript-bound handshake at security parameter `n`:
 1. The client generates a post-quantum KEM keypair `(pqPk, pqSk) ← pqKeyGen n` and a classical
    KEM/DH keypair `(clPk, clSk) ← clKeyGen n` (modeling `C_INIT = C_PK2 ‖ C_PK1`).
-2. The server encapsulates under both keys to obtain `(ssPQ, pqCt) ← pqEncaps n pqPk` and
-   `(ssCL, clCt) ← clEncaps n clPk` (modeling `S_REPLY = S_CT2 ‖ S_PK1`).
-3. Both sides combine the two shared secrets `K := combine ssPQ ssCL` (modeling
-   `K = HASH(K_PQ ‖ K_CL)`) and derive `sk := sessionKDF K (encHybridKexTranscript tr)` bound to
-   the public transcript `tr = (context n, pqPk, clPk, pqCt, clCt)` (modeling the RFC 4253 §7.2
-   exchange-hash-bound key derivation `HASH(string(K) ‖ H ‖ label ‖ session_id)`).
+2. The server encapsulates `n`-bit component shared secrets under both keys to obtain
+   `(ssPQ, pqCt) ← pqEncaps n pqPk` and `(ssCL, clCt) ← clEncaps n clPk`
+   (modeling `S_REPLY = S_CT2 ‖ S_PK1`).
+3. Both sides combine the two `n`-bit shared secrets `K := combine ssPQ ssCL` into an `n`-bit
+   combined key (modeling `K = HASH(K_PQ ‖ K_CL)`) and derive
+   `sk := sessionKDF K (encHybridKexTranscript tr)` bound to the public transcript
+   `tr = (context n, pqPk, clPk, pqCt, clCt)` (abstracting RFC 4253 Section 7.2 key derivation).
 
 Security (`SSHHybridKexSecure`) requires `sk` to be computationally indistinguishable from a fresh
-uniform `skLen n`-bit word given `tr` against every uniform strict-PPT distinguisher.
+uniform `skLen n`-bit word given `tr` against every classical uniform strict-PPT distinguisher.
 
-Under the dual-PRF combiner assumption (`PseudorandomFunctionOn` in either input key, modeling the
-RFC 10042 / RFC 9941 combiner hash) and PRF security of `sessionKDF`:
+Under the fixed-width dual-PRF combiner assumption
+(`PseudorandomFunctionOn (fun n q => q.length == n) id` in either `n`-bit input key, so left and
+right combiner PRF assumptions are jointly satisfiable on a single fixed combiner) and PRF security
+of `sessionKDF`:
 * **Post-quantum leg** (`sshHybridKexSecure_of_pq`): secure whenever the PQ KEM satisfies
-  `Encryption.KEMINDCPA` ([CramerShoup2003], Section 7.1.2, pp. 38–39) and `combine` is a left PRF.
+  `Encryption.KEMINDCPA` ([CramerShoup2003], Section 7.1.2, pp. 38-39), supported classical
+  shared secrets have length `n`, and `combine` is a left PRF on `n`-bit queries.
 * **Classical leg** (`sshHybridKexSecure_of_cl`): secure whenever the classical KEM satisfies
-  `Encryption.KEMINDCPA` and `combine` is a right PRF.
-* **Best-of-both-worlds hybrid** (`sshHybridKexSecure_bestOfBothWorlds`): secure if **either** leg
-  holds.
+  `Encryption.KEMINDCPA`, supported PQ shared secrets have length `n`, and `combine` is a right PRF
+  on `n`-bit queries.
+* **Best-of-both-worlds hybrid** (`sshHybridKexSecure_bestOfBothWorlds`): secure if **either**
+  leg holds (and in particular whenever `combine` is simultaneously a left and right fixed-width
+  PRF and either KEM leg is `KEMINDCPA`).
 * **DDH classical instantiation** (`sshHybridKexSecure_of_pq_or_ddh`): instantiates the classical
-  leg with `PrimeOrderGroupFamily.elGamalKeyGenProb` / `hashedElGamalEncapsProb`, reducing
-  classical security directly to `PrimeOrderGroupFamily.DDH` + `PrimeOrderGroupFamily.SecureKDF`
-  via `PrimeOrderGroupFamily.DDH.kemINDCPA_hashedElGamalEncapsProb`.
+  leg with `PrimeOrderGroupFamily.elGamalKeyGenProb` / `hashedElGamalEncapsProb` (assuming `H`
+  maps encoded group elements to `n`-bit keys), reducing classical security to
+  `PrimeOrderGroupFamily.DDH` + `PrimeOrderGroupFamily.SecureKDF` via
+  `PrimeOrderGroupFamily.DDH.kemINDCPA_hashedElGamalEncapsProb`.
 * **Defensive negative witnesses**: `not_sshHybridKexSecure_constKdf` refutes security when the
-  KDF ignores `K` (advantage `≥ 1/2`), and `not_sshHybridKexSecure_clOnlyCombiner` proves that a
-  single-leg combiner omitting `ssPQ` fails with advantage `≥ 1/2` once the classical leg leaks its
-  shared secret — even when the post-quantum KEM is completely ideal.
+  KDF outputs `0^(skLen n)` on `n`-bit combined keys (advantage `≥ 1/2`), and
+  `not_sshHybridKexSecure_clOnlyCombiner` proves that a single-leg combiner omitting `ssPQ` fails
+  with advantage `≥ 1/2` once the classical leg leaks its shared secret, even when the post-quantum
+  KEM is completely ideal.
+
+### Model deviations from RFC 10042 / RFC 9941 and RFC 4253 Section 7.2
+
+* **Omitted `K`-dependent exchange hash `H`, signature `sig(K_S, H)`, and `session_id` exposure**:
+  in SSH (`CslibFrontier.Crypto.Protocols.SSH.HybridKEX`), `SSH_MSG_KEX_HYBRID_REPLY` transmits the
+  server's host-key signature `sig(K_S, H)` over the exchange hash
+  `H = HASH(string(V_C) ‖ ... ‖ string(S_REPLY) ‖ string(K))`, which embeds the secret `K` and also
+  serves as `session_id`. Here `sshHybridKexRealGame` withholds `H` and `sig(K_S, H)` from `D`
+  (exposing only `(tr, sk)` with `tr` independent of `K`); if `H` or `sig(K_S, H)` were exposed,
+  setting `sessionKDF := H` would fail immediately against passive signature verification.
+* **Single derived key vs. six labeled keys `'A'`..`'F'`**: `sshHybridKexRealGame` derives one
+  `skLen n`-bit key (`sshKexToSessionKDF` makes 1 query) rather than the six domain-separated
+  RFC 4253 Section 7.2 transport keys `'A'`..`'F'` sharing `(K, H)`.
+* **Equal `n`-bit shared secrets and combiner output (`id`)**: both KEM shared secrets and
+  `combine` output `n` bits on `n`-bit inputs (`fun n q => q.length == n`), matching equal-width
+  256-bit `mlkem768x25519-sha256` rather than RFC 9941 `sntrup761x25519-sha512`'s 32-byte to
+  64-byte SHA-512 combiner expansion (and avoiding variable-length Merkle-Damgard length-extension
+  issues on `HASH(K_PQ ‖ K_CL)`).
+* **Encapsulation-only passive game with deterministic `context`**: `HybridKexScheme` omits
+  `pqDecaps`/`clDecaps` agreement, RFC 10042 / RFC 9941 all-zero X25519 shared-secret rejection,
+  host-key authentication, active adversaries, and adversary-chosen preambles (`context n` is
+  fixed).
+* **Classical `IsPPT` adversaries only**: `SSHHybridKexSecure` quantifies over classical uniform
+  strict-PPT (`IsPPT encBool`) distinguishers, not quantum polynomial-time (QPT) adversaries.
+* **Unbridged byte-level `HybridKEX.lean` and pre-hashed prime-order ElGamal**: this module does
+  not import or bridge to byte-level `HybridKEX.lean`, and `sshHybridKexSecure_of_pq_or_ddh`
+  pre-hashes a prime-order group element via `H` before `combine` rather than feeding raw
+  cofactor-8 X25519 output directly into `HASH(K_PQ ‖ K_CL)`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.SSH.HybridKexTranscript`, `encHybridKexTranscript`,
   `HybridKexChallenge`, `encHybridKexChallenge`: canonical transcript and challenge encodings.
-* `Cslib.Crypto.Protocols.SSH.HybridKexScheme`, `HybridKexScheme.Efficient`: abstract SSH hybrid
-  KEX protocol family and uniform strict-PPT efficiency bundle.
+* `Cslib.Crypto.Protocols.SSH.HybridKexScheme`, `HybridKexScheme.Efficient`: abstract hybrid
+  KEM-combiner protocol family and uniform strict-PPT efficiency bundle.
 * `Cslib.Crypto.Protocols.SSH.sshHybridKexRealGame`, `sshHybridKexIdealGame`,
-  `SSHHybridKexSecure`: real/ideal key-indistinguishability games and security predicate.
+  `SSHHybridKexSecure`: passive single-key real/ideal games and classical strict-PPT security
+  predicate.
 * `Cslib.Crypto.Protocols.SSH.sshKexToPQKEM`, `sshKexToLeftCombPRF`, `sshKexToCLKEM`,
   `sshKexToRightCombPRF`, `sshKexToSessionKDF`: explicit certified reductions.
 * `Cslib.Crypto.Protocols.SSH.sshHybridKexZeroKeyDistinguisher`,
@@ -80,10 +117,11 @@ RFC 10042 / RFC 9941 combiner hash) and PRF security of `sessionKDF`:
   `isPPT_sshKexToCLKEM`, `isOraclePPT_sshKexToRightCombPRF`, `isOraclePPT_sshKexToSessionKDF`:
   uniform strict-PPT / oracle-PPT certificates for all five reductions.
 * `Cslib.Crypto.Protocols.SSH.advantage_sshHybridKex_le_pq`, `advantage_sshHybridKex_le_cl`:
-  concrete 3-hop game-hopping bounds for the PQ and classical legs.
+  concrete 3-hop game-hopping bounds for the PQ and classical legs on fixed-width `n`-bit secrets.
 * `Cslib.Crypto.Protocols.SSH.sshHybridKexSecure_of_pq`, `sshHybridKexSecure_of_cl`,
-  `sshHybridKexSecure_bestOfBothWorlds`, `sshHybridKexSecure_of_pq_or_ddh`:
-  asymptotic best-of-both-worlds hybrid KEX security theorems.
+  `Cslib.Crypto.Protocols.SSH.sshHybridKexSecure_bestOfBothWorlds`,
+  `Cslib.Crypto.Protocols.SSH.sshHybridKexSecure_of_pq_or_ddh`:
+  asymptotic passive single-key hybrid KEM-combiner security theorems.
 * `Cslib.Crypto.Protocols.SSH.not_sshHybridKexSecure_constKdf`,
   `not_sshHybridKexSecure_clOnlyCombiner`: defensive negative witnesses.
 
@@ -94,8 +132,14 @@ RFC 10042 / RFC 9941 combiner hash) and PRF security of `sessionKDF`:
   139–141), Section 11.5.2, Theorem 11.5 (pp. 449–451).
 * [R. Cramer and V. Shoup, *Design and Analysis of Practical Public-Key Encryption Schemes Secure
   against Adaptive Chosen Ciphertext Attack*][CramerShoup2003], Section 7.1.2, pp. 38–39.
-* RFC 10042 (`mlkem768x25519-sha256`), RFC 9941 (`sntrup761x25519-sha512`), and RFC 4253 §7.2
-  (locators not verified).
+* P. Kampanakis, D. Stebila, and T. Hansen, *Post-Quantum/Traditional Hybrid Key Exchange with
+  the Module-Lattice-Based Key-Encapsulation Mechanism for Use in SSH*, IETF RFC 10042,
+  August 2026, Sections 2.1-2.2, 2.3.3, 2.4, and 2.5.
+* M. Friedl, J. Mojzis, and S. Josefsson, *Secure Shell (SSH) Key Exchange Method Using Hybrid
+  Streamlined NTRU Prime sntrup761 and X25519 with SHA-512: sntrup761x25519-sha512*, IETF
+  RFC 9941, April 2026, Section 3.
+* T. Ylonen and C. Lonvick, *The Secure Shell (SSH) Transport Layer Protocol*, IETF RFC 4253,
+  January 2006, Section 7.2.
 -/
 
 public section
@@ -455,52 +499,71 @@ private theorem eval_kemIdealGame_sshKexToCLKEM (S : HybridKexScheme) (D : Disti
   peel_binds
   rfl
 
-private theorem eval_prfRealGameOn_leftComb (S : HybridKexScheme) (D : Distinguisher) (n : ℕ)
-    (hLen : ∀ key q, (S.combine key q).length = key.length) :
-    ProbComp.eval (prfRealGameOn (fun _ _ => true) S.combine (sshKexToLeftCombPRF S D) n) =
-      ProbComp.eval (sshHybridKexMid1PQ S D n) := by
-  simp only [prfRealGameOn, sshKexToLeftCombPRF, sshHybridKexMid1PQ, prfOracleOn, ↓reduceIte,
-    BitString.eval_sampleList, runWith_norm, pmf_norm]
-  peel_binds
-  have hkeyLen :=
-    BitString.length_of_mem_support_uniformList ‹_ ∈ (BitString.uniformList n).support›
-  rw [List.take_of_length_le (by rw [hLen, hkeyLen])]
+private theorem take_prfOracleOn_eq_of_length {F : List Bool → List Bool → List Bool} {n : ℕ}
+    {key q : List Bool} (hkey : key ∈ (BitString.uniformList n).support) (hq : q.length = n)
+    (hLen : ∀ k x, x.length = k.length → (F k x).length = k.length) :
+    (prfOracleOn (fun x => x.length == n) F key q).take n = F key q := by
+  have hk : key.length = n := BitString.length_of_mem_support_uniformList hkey
+  simp only [prfOracleOn, hq, beq_self_eq_true, ↓reduceIte]
+  exact List.take_of_length_le (by rw [hLen key q (hq.trans hk.symm), hk])
 
-private theorem eval_prfIdealGameOn_leftComb (S : HybridKexScheme) (D : Distinguisher) (n : ℕ) :
-    ProbComp.eval (prfIdealGameOn (fun _ _ => true) id (sshKexToLeftCombPRF S D) n) =
-      ProbComp.eval (sshHybridKexMid2 S D n) := by
-  simp only [prfIdealGameOn, sshKexToLeftCombPRF, sshHybridKexMid2, id_eq,
-    ProbComp.eval_map, ProbOracleComp.eval_run_interpret_eq_runWith, runWith_norm, pmf_norm,
-    eval_cachedSamplerOracle, cachedDistOracle, ↓reduceIte, memoize, List.lookup_nil,
-    BitString.eval_sampleList]
+private theorem bind_cachedDistOracle_nil_take_eq {n : ℕ} {q : List Bool}
+    (hq : q.length = n) (cont : List Bool → PMF Bool) :
+    (cachedDistOracle (fun x => x.length == n) (BitString.uniformList n) q []).bind
+        (fun r => cont (r.1.take n)) =
+      (BitString.uniformList n).bind cont := by
+  simp only [cachedDistOracle, hq, beq_self_eq_true, ↓reduceIte, memoize, List.lookup_nil,
+    pmf_norm]
   peel_binds
-  have hcombLen :=
-    BitString.length_of_mem_support_uniformList ‹_ ∈ (BitString.uniformList n).support›
-  rw [List.take_of_length_le hcombLen.le]
+  rw [List.take_of_length_le (BitString.length_of_mem_support_uniformList ‹_›).le]
+
+private theorem eval_prfRealGameOn_leftComb (S : HybridKexScheme) (D : Distinguisher) (n : ℕ)
+    (hclLen : ∀ keys ∈ (ProbComp.eval (S.clKeyGen n)).support,
+      ∀ enc ∈ (ProbComp.eval (S.clEncaps n keys.1)).support, enc.1.length = n)
+    (hLen : ∀ key q, q.length = key.length → (S.combine key q).length = key.length) :
+    ProbComp.eval
+        (prfRealGameOn (fun m q => q.length == m) S.combine (sshKexToLeftCombPRF S D) n) =
+      ProbComp.eval (sshHybridKexMid1PQ S D n) := by
+  simp only [prfRealGameOn, sshKexToLeftCombPRF, sshHybridKexMid1PQ, BitString.eval_sampleList,
+    runWith_norm, pmf_norm]
+  peel_binds
+  rw [take_prfOracleOn_eq_of_length ‹_› (hclLen _ ‹_› _ ‹_›) hLen]
+
+private theorem eval_prfIdealGameOn_leftComb (S : HybridKexScheme) (D : Distinguisher) (n : ℕ)
+    (hclLen : ∀ keys ∈ (ProbComp.eval (S.clKeyGen n)).support,
+      ∀ enc ∈ (ProbComp.eval (S.clEncaps n keys.1)).support, enc.1.length = n) :
+    ProbComp.eval (prfIdealGameOn (fun m q => q.length == m) id (sshKexToLeftCombPRF S D) n) =
+      ProbComp.eval (sshHybridKexMid2 S D n) := by
+  simp only [prfIdealGameOn, sshKexToLeftCombPRF, sshHybridKexMid2, id_eq, ProbComp.eval_map,
+    ProbOracleComp.eval_run_interpret_eq_runWith, runWith_norm, pmf_norm,
+    eval_cachedSamplerOracle, BitString.eval_sampleList]
+  peel_binds
+  exact bind_cachedDistOracle_nil_take_eq (hclLen _ ‹_› _ ‹_›) fun c =>
+    ProbComp.eval (D n (encHybridKexChallenge ⟨_, S.sessionKDF c _⟩))
 
 private theorem eval_prfRealGameOn_rightComb (S : HybridKexScheme) (D : Distinguisher) (n : ℕ)
-    (hLen : ∀ key q, (S.combine q key).length = key.length) :
-    ProbComp.eval (prfRealGameOn (fun _ _ => true) (fun k q => S.combine q k)
+    (hpqLen : ∀ keys ∈ (ProbComp.eval (S.pqKeyGen n)).support,
+      ∀ enc ∈ (ProbComp.eval (S.pqEncaps n keys.1)).support, enc.1.length = n)
+    (hLen : ∀ key q, q.length = key.length → (S.combine q key).length = key.length) :
+    ProbComp.eval (prfRealGameOn (fun m q => q.length == m) (fun k q => S.combine q k)
         (sshKexToRightCombPRF S D) n) =
       ProbComp.eval (sshHybridKexMid1CL S D n) := by
-  simp only [prfRealGameOn, sshKexToRightCombPRF, sshHybridKexMid1CL, prfOracleOn, ↓reduceIte,
-    BitString.eval_sampleList, runWith_norm, pmf_norm]
+  simp only [prfRealGameOn, sshKexToRightCombPRF, sshHybridKexMid1CL, BitString.eval_sampleList,
+    runWith_norm, pmf_norm]
   peel_binds
-  have hkeyLen :=
-    BitString.length_of_mem_support_uniformList ‹_ ∈ (BitString.uniformList n).support›
-  rw [List.take_of_length_le (by rw [hLen, hkeyLen])]
+  rw [take_prfOracleOn_eq_of_length ‹_› (hpqLen _ ‹_› _ ‹_›) hLen]
 
-private theorem eval_prfIdealGameOn_rightComb (S : HybridKexScheme) (D : Distinguisher) (n : ℕ) :
-    ProbComp.eval (prfIdealGameOn (fun _ _ => true) id (sshKexToRightCombPRF S D) n) =
+private theorem eval_prfIdealGameOn_rightComb (S : HybridKexScheme) (D : Distinguisher) (n : ℕ)
+    (hpqLen : ∀ keys ∈ (ProbComp.eval (S.pqKeyGen n)).support,
+      ∀ enc ∈ (ProbComp.eval (S.pqEncaps n keys.1)).support, enc.1.length = n) :
+    ProbComp.eval (prfIdealGameOn (fun m q => q.length == m) id (sshKexToRightCombPRF S D) n) =
       ProbComp.eval (sshHybridKexMid2 S D n) := by
-  simp only [prfIdealGameOn, sshKexToRightCombPRF, sshHybridKexMid2, id_eq,
-    ProbComp.eval_map, ProbOracleComp.eval_run_interpret_eq_runWith, runWith_norm, pmf_norm,
-    eval_cachedSamplerOracle, cachedDistOracle, ↓reduceIte, memoize, List.lookup_nil,
-    BitString.eval_sampleList]
+  simp only [prfIdealGameOn, sshKexToRightCombPRF, sshHybridKexMid2, id_eq, ProbComp.eval_map,
+    ProbOracleComp.eval_run_interpret_eq_runWith, runWith_norm, pmf_norm,
+    eval_cachedSamplerOracle, BitString.eval_sampleList]
   peel_binds
-  have hcombLen :=
-    BitString.length_of_mem_support_uniformList ‹_ ∈ (BitString.uniformList n).support›
-  rw [List.take_of_length_le hcombLen.le]
+  exact bind_cachedDistOracle_nil_take_eq (hpqLen _ ‹_› _ ‹_›) fun c =>
+    ProbComp.eval (D n (encHybridKexChallenge ⟨_, S.sessionKDF c _⟩))
 
 private theorem eval_prfRealGameOn_sessionKDF (S : HybridKexScheme) (D : Distinguisher) (n : ℕ)
     (hLen : ∀ key q, (S.sessionKDF key q).length = S.skLen key.length) :
@@ -528,11 +591,14 @@ private theorem eval_prfIdealGameOn_sessionKDF (S : HybridKexScheme) (D : Distin
 /-! ### 6. Concrete 3-hop bounds and best-of-both-worlds asymptotic security -/
 
 /-- **Concrete 3-hop security bound (post-quantum leg)**:
-the hybrid KEX distinguishing advantage of `D` is bounded by the sum of the PQ KEM IND-CPA
-advantage of `sshKexToPQKEM S D`, the left combiner PRF advantage of `sshKexToLeftCombPRF S D`,
+when supported classical encapsulations produce `n`-bit shared secrets, the passive single-key
+hybrid KEX distinguishing advantage of `D` is bounded by the sum of the PQ KEM IND-CPA advantage
+of `sshKexToPQKEM S D`, the fixed-width left combiner PRF advantage of `sshKexToLeftCombPRF S D`,
 and the session KDF PRF advantage of `sshKexToSessionKDF S D`. -/
 theorem advantage_sshHybridKex_le_pq (S : HybridKexScheme) (D : Distinguisher) (n : ℕ)
-    (hCombLen : ∀ key q, (S.combine key q).length = key.length)
+    (hclLen : ∀ keys ∈ (ProbComp.eval (S.clKeyGen n)).support,
+      ∀ enc ∈ (ProbComp.eval (S.clEncaps n keys.1)).support, enc.1.length = n)
+    (hCombLen : ∀ key q, q.length = key.length → (S.combine key q).length = key.length)
     (hKdfLen : ∀ key q, (S.sessionKDF key q).length = S.skLen key.length) :
     Game.advantage (ProbComp.eval (sshHybridKexRealGame S D n))
         (ProbComp.eval (sshHybridKexIdealGame S D n)) ≤
@@ -540,23 +606,28 @@ theorem advantage_sshHybridKex_le_pq (S : HybridKexScheme) (D : Distinguisher) (
         (ProbComp.eval (kemRealGame S.pqKeyGen S.pqEncaps (sshKexToPQKEM S D) n))
         (ProbComp.eval (kemIdealGame id S.pqKeyGen S.pqEncaps (sshKexToPQKEM S D) n)) +
       Game.advantage
-        (ProbComp.eval (prfRealGameOn (fun _ _ => true) S.combine (sshKexToLeftCombPRF S D) n))
-        (ProbComp.eval (prfIdealGameOn (fun _ _ => true) id (sshKexToLeftCombPRF S D) n)) +
+        (ProbComp.eval
+          (prfRealGameOn (fun m q => q.length == m) S.combine (sshKexToLeftCombPRF S D) n))
+        (ProbComp.eval
+          (prfIdealGameOn (fun m q => q.length == m) id (sshKexToLeftCombPRF S D) n)) +
       Game.advantage
         (ProbComp.eval (prfRealGameOn (fun _ _ => true) S.sessionKDF (sshKexToSessionKDF S D) n))
         (ProbComp.eval (prfIdealGameOn (fun _ _ => true) S.skLen (sshKexToSessionKDF S D) n)) := by
   rw [eval_kemRealGame_sshKexToPQKEM, eval_kemIdealGame_sshKexToPQKEM,
-    eval_prfRealGameOn_leftComb S D n hCombLen, eval_prfIdealGameOn_leftComb,
+    eval_prfRealGameOn_leftComb S D n hclLen hCombLen, eval_prfIdealGameOn_leftComb S D n hclLen,
     eval_prfRealGameOn_sessionKDF S D n hKdfLen, eval_prfIdealGameOn_sessionKDF]
   game_trans [ProbComp.eval (sshHybridKexMid1PQ S D n), ProbComp.eval (sshHybridKexMid2 S D n)]
     using [le_rfl, le_rfl, le_rfl]
 
 /-- **Concrete 3-hop security bound (classical leg)**:
-the hybrid KEX distinguishing advantage of `D` is bounded by the sum of the classical KEM IND-CPA
-advantage of `sshKexToCLKEM S D`, the right combiner PRF advantage of `sshKexToRightCombPRF S D`,
-and the session KDF PRF advantage of `sshKexToSessionKDF S D`. -/
+when supported post-quantum encapsulations produce `n`-bit shared secrets, the passive single-key
+hybrid KEX distinguishing advantage of `D` is bounded by the sum of the classical KEM IND-CPA
+advantage of `sshKexToCLKEM S D`, the fixed-width right combiner PRF advantage of
+`sshKexToRightCombPRF S D`, and the session KDF PRF advantage of `sshKexToSessionKDF S D`. -/
 theorem advantage_sshHybridKex_le_cl (S : HybridKexScheme) (D : Distinguisher) (n : ℕ)
-    (hCombLen : ∀ key q, (S.combine q key).length = key.length)
+    (hpqLen : ∀ keys ∈ (ProbComp.eval (S.pqKeyGen n)).support,
+      ∀ enc ∈ (ProbComp.eval (S.pqEncaps n keys.1)).support, enc.1.length = n)
+    (hCombLen : ∀ key q, q.length = key.length → (S.combine q key).length = key.length)
     (hKdfLen : ∀ key q, (S.sessionKDF key q).length = S.skLen key.length) :
     Game.advantage (ProbComp.eval (sshHybridKexRealGame S D n))
         (ProbComp.eval (sshHybridKexIdealGame S D n)) ≤
@@ -564,24 +635,29 @@ theorem advantage_sshHybridKex_le_cl (S : HybridKexScheme) (D : Distinguisher) (
         (ProbComp.eval (kemRealGame S.clKeyGen S.clEncaps (sshKexToCLKEM S D) n))
         (ProbComp.eval (kemIdealGame id S.clKeyGen S.clEncaps (sshKexToCLKEM S D) n)) +
       Game.advantage
-        (ProbComp.eval (prfRealGameOn (fun _ _ => true) (fun k q => S.combine q k)
+        (ProbComp.eval (prfRealGameOn (fun m q => q.length == m) (fun k q => S.combine q k)
           (sshKexToRightCombPRF S D) n))
-        (ProbComp.eval (prfIdealGameOn (fun _ _ => true) id (sshKexToRightCombPRF S D) n)) +
+        (ProbComp.eval
+          (prfIdealGameOn (fun m q => q.length == m) id (sshKexToRightCombPRF S D) n)) +
       Game.advantage
         (ProbComp.eval (prfRealGameOn (fun _ _ => true) S.sessionKDF (sshKexToSessionKDF S D) n))
         (ProbComp.eval (prfIdealGameOn (fun _ _ => true) S.skLen (sshKexToSessionKDF S D) n)) := by
   rw [eval_kemRealGame_sshKexToCLKEM, eval_kemIdealGame_sshKexToCLKEM,
-    eval_prfRealGameOn_rightComb S D n hCombLen, eval_prfIdealGameOn_rightComb,
+    eval_prfRealGameOn_rightComb S D n hpqLen hCombLen, eval_prfIdealGameOn_rightComb S D n hpqLen,
     eval_prfRealGameOn_sessionKDF S D n hKdfLen, eval_prfIdealGameOn_sessionKDF]
   game_trans [ProbComp.eval (sshHybridKexMid1CL S D n), ProbComp.eval (sshHybridKexMid2 S D n)]
     using [le_rfl, le_rfl, le_rfl]
 
-/-- **Asymptotic hybrid KEX security from the post-quantum leg**:
-if the PQ KEM is `KEMINDCPA`, the combiner is a left `PseudorandomFunctionOn`, and `sessionKDF` is
-a `PseudorandomFunctionOn`, then `S` satisfies `SSHHybridKexSecure`. -/
+/-- **Passive single-key hybrid KEM-combiner security from the post-quantum leg**:
+if the PQ KEM is `KEMINDCPA`, supported classical encapsulations output `n`-bit shared secrets,
+the combiner is a left `PseudorandomFunctionOn (fun n q => q.length == n) id`, and `sessionKDF` is
+a `PseudorandomFunctionOn`, then `S` satisfies `SSHHybridKexSecure` against classical strict-PPT
+distinguishers. -/
 theorem sshHybridKexSecure_of_pq {S : HybridKexScheme} (hEff : S.Efficient)
+    (hclLen : ∀ n, ∀ keys ∈ (ProbComp.eval (S.clKeyGen n)).support,
+      ∀ enc ∈ (ProbComp.eval (S.clEncaps n keys.1)).support, enc.1.length = n)
     (hPQ : KEMINDCPA id S.pqKeyGen S.pqEncaps)
-    (hComb : PseudorandomFunctionOn (fun _ _ => true) id S.combine)
+    (hComb : PseudorandomFunctionOn (fun n q => q.length == n) id S.combine)
     (hKdf : PseudorandomFunctionOn (fun _ _ => true) S.skLen S.sessionKDF) :
     SSHHybridKexSecure S := by
   intro D hD
@@ -589,16 +665,20 @@ theorem sshHybridKexSecure_of_pq {S : HybridKexScheme} (hEff : S.Efficient)
   have h2 := hComb.secure (sshKexToLeftCombPRF S D) (isOraclePPT_sshKexToLeftCombPRF hEff hD)
   have h3 := hKdf.secure (sshKexToSessionKDF S D) (isOraclePPT_sshKexToSessionKDF hEff hD)
   negligible using fun n =>
-    advantage_sshHybridKex_le_pq S D n
-      (fun k q => hComb.length_eq k q rfl)
+    advantage_sshHybridKex_le_pq S D n (hclLen n)
+      (fun k q hq => hComb.length_eq k q (beq_iff_eq.mpr hq))
       (fun k q => hKdf.length_eq k q rfl)
 
-/-- **Asymptotic hybrid KEX security from the classical leg**:
-if the classical KEM is `KEMINDCPA`, the combiner is a right `PseudorandomFunctionOn`, and
-`sessionKDF` is a `PseudorandomFunctionOn`, then `S` satisfies `SSHHybridKexSecure`. -/
+/-- **Passive single-key hybrid KEM-combiner security from the classical leg**:
+if the classical KEM is `KEMINDCPA`, supported post-quantum encapsulations output `n`-bit shared
+secrets, the combiner is a right `PseudorandomFunctionOn (fun n q => q.length == n) id`, and
+`sessionKDF` is a `PseudorandomFunctionOn`, then `S` satisfies `SSHHybridKexSecure` against
+classical strict-PPT distinguishers. -/
 theorem sshHybridKexSecure_of_cl {S : HybridKexScheme} (hEff : S.Efficient)
+    (hpqLen : ∀ n, ∀ keys ∈ (ProbComp.eval (S.pqKeyGen n)).support,
+      ∀ enc ∈ (ProbComp.eval (S.pqEncaps n keys.1)).support, enc.1.length = n)
     (hCL : KEMINDCPA id S.clKeyGen S.clEncaps)
-    (hComb : PseudorandomFunctionOn (fun _ _ => true) id (fun k q => S.combine q k))
+    (hComb : PseudorandomFunctionOn (fun n q => q.length == n) id (fun k q => S.combine q k))
     (hKdf : PseudorandomFunctionOn (fun _ _ => true) S.skLen S.sessionKDF) :
     SSHHybridKexSecure S := by
   intro D hD
@@ -606,30 +686,38 @@ theorem sshHybridKexSecure_of_cl {S : HybridKexScheme} (hEff : S.Efficient)
   have h2 := hComb.secure (sshKexToRightCombPRF S D) (isOraclePPT_sshKexToRightCombPRF hEff hD)
   have h3 := hKdf.secure (sshKexToSessionKDF S D) (isOraclePPT_sshKexToSessionKDF hEff hD)
   negligible using fun n =>
-    advantage_sshHybridKex_le_cl S D n
-      (fun k q => hComb.length_eq k q rfl)
+    advantage_sshHybridKex_le_cl S D n (hpqLen n)
+      (fun k q hq => hComb.length_eq k q (beq_iff_eq.mpr hq))
       (fun k q => hKdf.length_eq k q rfl)
 
-/-- **Best-of-both-worlds SSH PQ/classical hybrid KEX security**:
-`S` achieves `SSHHybridKexSecure` whenever `sessionKDF` is a PRF and **either** the post-quantum
-KEM + left combiner PRF **or** the classical KEM + right combiner PRF holds. -/
+/-- **Best-of-both-worlds passive single-key hybrid KEM-combiner security**:
+when both KEM legs output `n`-bit shared secrets on supported keys, `S` achieves
+`SSHHybridKexSecure` against classical strict-PPT distinguishers whenever `sessionKDF` is a PRF and
+**either** the post-quantum KEM + fixed-width left combiner PRF **or** the classical KEM +
+fixed-width right combiner PRF holds. -/
 theorem sshHybridKexSecure_bestOfBothWorlds {S : HybridKexScheme} (hEff : S.Efficient)
+    (hpqLen : ∀ n, ∀ keys ∈ (ProbComp.eval (S.pqKeyGen n)).support,
+      ∀ enc ∈ (ProbComp.eval (S.pqEncaps n keys.1)).support, enc.1.length = n)
+    (hclLen : ∀ n, ∀ keys ∈ (ProbComp.eval (S.clKeyGen n)).support,
+      ∀ enc ∈ (ProbComp.eval (S.clEncaps n keys.1)).support, enc.1.length = n)
     (hKdf : PseudorandomFunctionOn (fun _ _ => true) S.skLen S.sessionKDF)
     (hEither :
       (KEMINDCPA id S.pqKeyGen S.pqEncaps ∧
-        PseudorandomFunctionOn (fun _ _ => true) id S.combine) ∨
+        PseudorandomFunctionOn (fun n q => q.length == n) id S.combine) ∨
       (KEMINDCPA id S.clKeyGen S.clEncaps ∧
-        PseudorandomFunctionOn (fun _ _ => true) id (fun k q => S.combine q k))) :
+        PseudorandomFunctionOn (fun n q => q.length == n) id (fun k q => S.combine q k))) :
     SSHHybridKexSecure S := by
   rcases hEither with ⟨hPQ, hComb⟩ | ⟨hCL, hComb⟩
-  · exact sshHybridKexSecure_of_pq hEff hPQ hComb hKdf
-  · exact sshHybridKexSecure_of_cl hEff hCL hComb hKdf
+  · exact sshHybridKexSecure_of_pq hEff hclLen hPQ hComb hKdf
+  · exact sshHybridKexSecure_of_cl hEff hpqLen hCL hComb hKdf
 
-/-- **DDH-instantiated best-of-both-worlds SSH hybrid KEX security**:
+/-- **DDH-instantiated passive single-key hybrid KEM-combiner security**:
 instantiating the classical leg with hashed ElGamal over a prime-order group family `F`
-(`F.elGamalKeyGenProb d`, `F.hashedElGamalEncapsProb H d`) yields `SSHHybridKexSecure` whenever
-**either** the post-quantum KEM + left combiner PRF holds **or** `F.DDH` + `F.SecureKDF` + right
-combiner PRF holds (reusing `PrimeOrderGroupFamily.DDH.kemINDCPA_hashedElGamalEncapsProb`). -/
+(`F.elGamalKeyGenProb d`, `F.hashedElGamalEncapsProb H d`, where `H` maps encoded group elements to
+`n`-bit keys) yields `SSHHybridKexSecure` against classical strict-PPT distinguishers whenever
+**either** the post-quantum KEM + fixed-width left combiner PRF holds **or**
+`F.DDH` + `F.SecureKDF` + fixed-width right combiner PRF holds (reusing
+`PrimeOrderGroupFamily.DDH.kemINDCPA_hashedElGamalEncapsProb`). -/
 theorem sshHybridKexSecure_of_pq_or_ddh
     {F : PrimeOrderGroupFamily} {H : F.Desc × List Bool → List Bool} {d : ℕ → F.Desc}
     {pqKeyGen : ℕ → ProbComp (List Bool × List Bool)}
@@ -639,21 +727,19 @@ theorem sshHybridKexSecure_of_pq_or_ddh
     (hpqKeyGen : IsPPTOn encUnary (encProd encBits encBits) pqKeyGen)
     (hpqEncaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => pqEncaps p.1 p.2))
+    (hpqLen : ∀ n, ∀ keys ∈ (ProbComp.eval (pqKeyGen n)).support,
+      ∀ enc ∈ (ProbComp.eval (pqEncaps n keys.1)).support, enc.1.length = n)
     (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    (hHLen : ∀ n (g : F.Carrier (d n)), (H (d n, F.encode (d n) g)).length = n)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
-    (hCombP : ComputableInPolyTime (fun p : List Bool × List Bool => combine p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hKdfP : ComputableInPolyTime (fun p : List Bool × List Bool => sessionKDF p.1 p.2)
-      (encProd encBits encBits) encBits)
     (hCtxP : ComputableInPolyTime context encUnary encBits)
-    (hSkLenP : ComputableInPolyTime skLen encUnary encUnary)
     (hKdf : PseudorandomFunctionOn (fun _ _ => true) skLen sessionKDF)
     (hEither :
       (KEMINDCPA id pqKeyGen pqEncaps ∧
-        PseudorandomFunctionOn (fun _ _ => true) id combine) ∨
+        PseudorandomFunctionOn (fun n q => q.length == n) id combine) ∨
       (F.DDH (fun n => PMF.pure (d n)) ∧
         F.SecureKDF (fun n => PMF.pure (d n)) H id ∧
-        PseudorandomFunctionOn (fun _ _ => true) id (fun k q => combine q k))) :
+        PseudorandomFunctionOn (fun n q => q.length == n) id (fun k q => combine q k))) :
     SSHHybridKexSecure
       { pqKeyGen := pqKeyGen
         pqEncaps := pqEncaps
@@ -672,16 +758,36 @@ theorem sshHybridKexSecure_of_pq_or_ddh
       sessionKDF := sessionKDF
       context := context
       skLen := skLen }
+  have hCombP : ComputableInPolyTime (fun p : List Bool × List Bool => combine p.1 p.2)
+      (encProd encBits encBits) encBits := by
+    rcases hEither with ⟨_, hComb⟩ | ⟨_, _, hComb⟩
+    · exact hComb.polyTime
+    · exact hComb.polyTime.comp
+        ((ComputableInPolyTime.snd encBits encBits).prod
+          (ComputableInPolyTime.fst encBits encBits))
+  have hSkLenP : ComputableInPolyTime skLen encUnary encUnary :=
+    prfOutLen_polyTime_of_query hKdf.polyTime (query := fun _ => []) (by realize_ppt) fun n => by
+      simpa only [List.length_replicate] using hKdf.length_eq (List.replicate n false) [] rfl
   have hEff : S.Efficient :=
     { pqKeyGen := hpqKeyGen
       pqEncaps := hpqEncaps
       clKeyGen := F.isPPTOn_elGamalKeyGenProb hd
       clEncaps := F.isPPTOn_hashedElGamalEncapsProb hH hd
       combine := hCombP
-      sessionKDF := hKdfP
+      sessionKDF := hKdf.polyTime
       context := hCtxP
       skLen := hSkLenP }
-  refine sshHybridKexSecure_bestOfBothWorlds hEff hKdf ?_
+  have hclLen : ∀ n, ∀ keys ∈ (ProbComp.eval (S.clKeyGen n)).support,
+      ∀ enc ∈ (ProbComp.eval (S.clEncaps n keys.1)).support, enc.1.length = n := by
+    intro n keys hkeys enc henc
+    simp only [S, PrimeOrderGroupFamily.elGamalKeyGenProb,
+      PrimeOrderGroupFamily.hashedElGamalEncapsProb, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.mem_support_bind_iff, PMF.support_pure, Set.mem_singleton_iff] at hkeys henc
+    obtain ⟨a, _, rfl⟩ := hkeys
+    obtain ⟨b, _, rfl⟩ := henc
+    simp only [encProd_apply, encBits_apply, dropDelimited_delimit_append,
+      PrimeOrderGroupFamily.encodeElGamalPublicKey_eq_encode, F.smul_encode, hHLen]
+  refine sshHybridKexSecure_bestOfBothWorlds hEff hpqLen hclLen hKdf ?_
   rcases hEither with ⟨hPQ, hComb⟩ | ⟨hDDH, hGroupKDF, hComb⟩
   · exact Or.inl ⟨hPQ, hComb⟩
   · exact Or.inr ⟨hDDH.kemINDCPA_hashedElGamalEncapsProb hGroupKDF hH, hComb⟩
@@ -750,13 +856,20 @@ private theorem half_le_advantage_of_one_and_le_half {g₁ g₂ : Game}
   exact_mod_cast hfinal
 
 /-- **Negative witness (constant/key-ignoring KDF)**:
-if `S.sessionKDF` always outputs the all-zero `S.skLen n`-bit word (with `1 ≤ S.skLen n` and
-polynomial-time `S.skLen`), then `sshHybridKexZeroKeyDistinguisher` achieves distinguishing
-advantage at least `1/2`, refuting `SSHHybridKexSecure S`. -/
+if every supported combined key `(S.combine pqEnc.1 clEnc.1)` at parameter `n` is mapped by
+`S.sessionKDF` to the all-zero `S.skLen n`-bit word (with `1 ≤ S.skLen n` and polynomial-time
+`S.skLen`, permitting growing `skLen` schedules such as `skLen n = n + 1`), then
+`sshHybridKexZeroKeyDistinguisher` achieves distinguishing advantage at least `1/2`, refuting
+`SSHHybridKexSecure S`. -/
 theorem not_sshHybridKexSecure_constKdf {S : HybridKexScheme}
     (hSkLen : ComputableInPolyTime S.skLen encUnary encUnary)
     (hPos : ∀ n, 1 ≤ S.skLen n)
-    (hZero : ∀ n k tr, S.sessionKDF k tr = List.replicate (S.skLen n) false) :
+    (hCombLen : ∀ n, ∀ pqKeys ∈ (ProbComp.eval (S.pqKeyGen n)).support,
+      ∀ clKeys ∈ (ProbComp.eval (S.clKeyGen n)).support,
+      ∀ pqEnc ∈ (ProbComp.eval (S.pqEncaps n pqKeys.1)).support,
+      ∀ clEnc ∈ (ProbComp.eval (S.clEncaps n clKeys.1)).support,
+      (S.combine pqEnc.1 clEnc.1).length = n)
+    (hZero : ∀ n k tr, k.length = n → S.sessionKDF k tr = List.replicate (S.skLen n) false) :
     ¬ SSHHybridKexSecure S := by
   intro hSec
   have hNeg := hSec (sshHybridKexZeroKeyDistinguisher S.skLen)
@@ -765,7 +878,12 @@ theorem not_sshHybridKexSecure_constKdf {S : HybridKexScheme}
     (negligible_of_le hNeg fun n => ?_)
   refine half_le_advantage_of_one_and_le_half ?_ ?_
   · simp only [sshHybridKexRealGame, sshHybridKexZeroKeyDistinguisher,
-      dropDelimited_encHybridKexChallenge, hZero n, beq_self_eq_true, pmf_norm, PMF.bind_const]
+      dropDelimited_encHybridKexChallenge, pmf_norm]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun pqKeys hpqK => ?_
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun clKeys hclK => ?_
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun pqEnc hpqE => ?_
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun clEnc hclE => ?_
+    rw [hZero n _ _ (hCombLen n pqKeys hpqK clKeys hclK pqEnc hpqE clEnc hclE), beq_self_eq_true]
   · simp only [sshHybridKexIdealGame, sshHybridKexZeroKeyDistinguisher,
       dropDelimited_encHybridKexChallenge, BitString.eval_sampleList, pmf_norm]
     refine Probability.PMF.bind_apply_le_on_support _ fun _ _ => ?_

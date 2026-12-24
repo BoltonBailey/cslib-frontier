@@ -1117,7 +1117,16 @@ theorem witness_strictKex_prfTaggedCipher
     (prfTaggedCipher_ctLen (fun k q => hF.length_eq k q rfl))
     (prfTaggedCipher_ciphertextIntegrity hF)
 
-/-- Concrete `HybridKexScheme` with a constant-zero session KDF witnessing both `Efficient` and
+private theorem sampleListPair_fst_length {n : ℕ} {enc : List Bool × List Bool}
+    (henc : enc ∈ (ProbComp.eval (do let s ← BitString.sampleList n; return (s, s))).support) :
+    enc.1.length = n := by
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
+    PMF.mem_support_bind_iff, PMF.support_pure, Set.mem_singleton_iff] at henc
+  obtain ⟨s, hs, rfl⟩ := henc
+  exact BitString.length_of_mem_support_uniformList hs
+
+/-- Concrete `HybridKexScheme` with a growing session-key length schedule (`skLen n = n + 1`) and
+all-zero session KDF (`0^(k.length + 1)`) witnessing both `Efficient` and
 `not_sshHybridKexSecure_constKdf`. -/
 private noncomputable def witnessConstKdfScheme : HybridKexScheme where
   pqKeyGen n := do
@@ -1133,9 +1142,9 @@ private noncomputable def witnessConstKdfScheme : HybridKexScheme where
     let s ← BitString.sampleList n
     return (s, s)
   combine ssPQ _ := ssPQ
-  sessionKDF _ _ := List.replicate 8 false
+  sessionKDF k _ := List.replicate (k.length + 1) false
   context _ := []
-  skLen _ := 8
+  skLen n := n + 1
 
 theorem witness_constKdfScheme_efficient : witnessConstKdfScheme.Efficient where
   pqKeyGen := by realize_ppt [witnessConstKdfScheme]
@@ -1152,7 +1161,8 @@ theorem witness_not_sshHybridKexSecure_constKdf :
   not_sshHybridKexSecure_constKdf
     witness_constKdfScheme_efficient.skLen
     (fun _ => by dsimp [witnessConstKdfScheme]; omega)
-    (fun _ _ _ => rfl)
+    (fun _ _ _ _ _ _ hpqE _ _ => sampleListPair_fst_length hpqE)
+    (fun _ _ _ hk => by simp [witnessConstKdfScheme, hk])
 
 /-- Concrete `HybridKexScheme` dropping `ssPQ` with a leaking classical leg witnessing
 `not_sshHybridKexSecure_clOnlyCombiner`. -/
@@ -1187,74 +1197,112 @@ theorem witness_not_sshHybridKexSecure_clOnlyCombiner :
   obtain ⟨s, _, rfl⟩ := henc
   rfl
 
-/-- Concrete `HybridKexScheme` with left-length-preserving combiner and key-preserving KDF,
-unconditionally witnessing `advantage_sshHybridKex_le_pq`. -/
-private noncomputable def witnessLeftBoundScheme : HybridKexScheme where
+/-- Concrete single `HybridKexScheme` using symmetric bitwise XOR (`List.zipWith Bool.xor`) as its
+combiner, jointly witnessing `Efficient`, both `n`-bit shared-secret length invariants, and both
+left and right restricted dual-PRF length laws (`q.length = k.length → (combine k q).length =
+k.length` and `q.length = k.length → (combine q k).length = k.length`) simultaneously on one
+scheme, as well as both `advantage_sshHybridKex_le_pq` and `advantage_sshHybridKex_le_cl`. -/
+private noncomputable def witnessXorDualScheme : HybridKexScheme where
   pqKeyGen n := do let s ← BitString.sampleList n; return (s, s)
   pqEncaps n _ := do let s ← BitString.sampleList n; return (s, s)
   clKeyGen n := do let s ← BitString.sampleList n; return (s, s)
   clEncaps n _ := do let s ← BitString.sampleList n; return (s, s)
-  combine ssPQ _ := ssPQ
+  combine a b := List.zipWith Bool.xor a b
   sessionKDF k _ := k
   context _ := []
   skLen := id
 
-/-- Concrete `HybridKexScheme` with right-length-preserving combiner and key-preserving KDF,
-unconditionally witnessing `advantage_sshHybridKex_le_cl`. -/
-private noncomputable def witnessRightBoundScheme : HybridKexScheme where
-  pqKeyGen n := do let s ← BitString.sampleList n; return (s, s)
-  pqEncaps n _ := do let s ← BitString.sampleList n; return (s, s)
-  clKeyGen n := do let s ← BitString.sampleList n; return (s, s)
-  clEncaps n _ := do let s ← BitString.sampleList n; return (s, s)
-  combine _ ssCL := ssCL
-  sessionKDF k _ := k
-  context _ := []
-  skLen := id
+/-- Concrete joint non-vacuity witness for `witnessXorDualScheme`: simultaneously satisfies
+`Efficient`, both `n`-bit shared-secret length invariants, and both left and right fixed-width
+combiner PRF length laws on a single fixed scheme. -/
+theorem witness_xorDualScheme_joint_dualPRF_laws :
+    witnessXorDualScheme.Efficient ∧
+    (∀ n, ∀ keys ∈ (ProbComp.eval (witnessXorDualScheme.pqKeyGen n)).support,
+      ∀ enc ∈ (ProbComp.eval (witnessXorDualScheme.pqEncaps n keys.1)).support,
+      enc.1.length = n) ∧
+    (∀ n, ∀ keys ∈ (ProbComp.eval (witnessXorDualScheme.clKeyGen n)).support,
+      ∀ enc ∈ (ProbComp.eval (witnessXorDualScheme.clEncaps n keys.1)).support,
+      enc.1.length = n) ∧
+    (∀ k q, (q.length == k.length) = true →
+      (witnessXorDualScheme.combine k q).length = id k.length) ∧
+    (∀ k q, (q.length == k.length) = true →
+      (witnessXorDualScheme.combine q k).length = id k.length) := by
+  refine ⟨?_, fun _ _ _ _ henc => sampleListPair_fst_length henc,
+    fun _ _ _ _ henc => sampleListPair_fst_length henc, ?_, ?_⟩
+  · exact
+      { pqKeyGen := by realize_ppt [witnessXorDualScheme]
+        pqEncaps := by realize_ppt [witnessXorDualScheme]
+        clKeyGen := by realize_ppt [witnessXorDualScheme]
+        clEncaps := by realize_ppt [witnessXorDualScheme]
+        combine := ComputableInPolyTime.bitsZipWith Bool.xor
+        sessionKDF := by realize_ppt [witnessXorDualScheme]
+        context := by realize_ppt [witnessXorDualScheme]
+        skLen := by realize_ppt [witnessXorDualScheme] }
+  · intro k q hq
+    have heq := beq_iff_eq.mp hq
+    simp [witnessXorDualScheme, heq]
+  · intro k q hq
+    have heq := beq_iff_eq.mp hq
+    simp [witnessXorDualScheme, heq]
 
-/-- Unconditional concrete non-vacuity witnesses for the 3-hop concrete bounds
-`advantage_sshHybridKex_le_pq` and `advantage_sshHybridKex_le_cl`. -/
+/-- Negative combiner boundary witness: a length-doubling concatenation combiner `fun a b => a ++ b`
+violates the `id` output-length law of `PseudorandomFunctionOn (fun n q => q.length == n) id`. -/
+theorem witness_expandingCombiner_not_prfOn_id :
+    ¬ PseudorandomFunctionOn (fun n q => q.length == n) id
+        (fun a b : List Bool => a ++ b) := by
+  intro hPRF
+  have hlen := hPRF.length_eq [false] [true] rfl
+  simp at hlen
+
+/-- Unconditional concrete non-vacuity witness for both 3-hop concrete bounds
+`advantage_sshHybridKex_le_pq` and `advantage_sshHybridKex_le_cl` on the single fixed dual-PRF
+scheme `witnessXorDualScheme`. -/
 theorem witness_advantage_sshHybridKex_le (D : Distinguisher) (n : ℕ) :
-    (Game.advantage (ProbComp.eval (sshHybridKexRealGame witnessLeftBoundScheme D n))
-        (ProbComp.eval (sshHybridKexIdealGame witnessLeftBoundScheme D n)) ≤
+    (Game.advantage (ProbComp.eval (sshHybridKexRealGame witnessXorDualScheme D n))
+        (ProbComp.eval (sshHybridKexIdealGame witnessXorDualScheme D n)) ≤
       Game.advantage
-        (ProbComp.eval (Encryption.kemRealGame witnessLeftBoundScheme.pqKeyGen
-          witnessLeftBoundScheme.pqEncaps (sshKexToPQKEM witnessLeftBoundScheme D) n))
-        (ProbComp.eval (Encryption.kemIdealGame id witnessLeftBoundScheme.pqKeyGen
-          witnessLeftBoundScheme.pqEncaps (sshKexToPQKEM witnessLeftBoundScheme D) n)) +
+        (ProbComp.eval (Encryption.kemRealGame witnessXorDualScheme.pqKeyGen
+          witnessXorDualScheme.pqEncaps (sshKexToPQKEM witnessXorDualScheme D) n))
+        (ProbComp.eval (Encryption.kemIdealGame id witnessXorDualScheme.pqKeyGen
+          witnessXorDualScheme.pqEncaps (sshKexToPQKEM witnessXorDualScheme D) n)) +
       Game.advantage
-        (ProbComp.eval (prfRealGameOn (fun _ _ => true) witnessLeftBoundScheme.combine
-          (sshKexToLeftCombPRF witnessLeftBoundScheme D) n))
-        (ProbComp.eval (prfIdealGameOn (fun _ _ => true) id
-          (sshKexToLeftCombPRF witnessLeftBoundScheme D) n)) +
+        (ProbComp.eval (prfRealGameOn (fun m q => q.length == m) witnessXorDualScheme.combine
+          (sshKexToLeftCombPRF witnessXorDualScheme D) n))
+        (ProbComp.eval (prfIdealGameOn (fun m q => q.length == m) id
+          (sshKexToLeftCombPRF witnessXorDualScheme D) n)) +
       Game.advantage
-        (ProbComp.eval (prfRealGameOn (fun _ _ => true) witnessLeftBoundScheme.sessionKDF
-          (sshKexToSessionKDF witnessLeftBoundScheme D) n))
-        (ProbComp.eval (prfIdealGameOn (fun _ _ => true) witnessLeftBoundScheme.skLen
-          (sshKexToSessionKDF witnessLeftBoundScheme D) n))) ∧
-    (Game.advantage (ProbComp.eval (sshHybridKexRealGame witnessRightBoundScheme D n))
-        (ProbComp.eval (sshHybridKexIdealGame witnessRightBoundScheme D n)) ≤
+        (ProbComp.eval (prfRealGameOn (fun _ _ => true) witnessXorDualScheme.sessionKDF
+          (sshKexToSessionKDF witnessXorDualScheme D) n))
+        (ProbComp.eval (prfIdealGameOn (fun _ _ => true) witnessXorDualScheme.skLen
+          (sshKexToSessionKDF witnessXorDualScheme D) n))) ∧
+    (Game.advantage (ProbComp.eval (sshHybridKexRealGame witnessXorDualScheme D n))
+        (ProbComp.eval (sshHybridKexIdealGame witnessXorDualScheme D n)) ≤
       Game.advantage
-        (ProbComp.eval (Encryption.kemRealGame witnessRightBoundScheme.clKeyGen
-          witnessRightBoundScheme.clEncaps (sshKexToCLKEM witnessRightBoundScheme D) n))
-        (ProbComp.eval (Encryption.kemIdealGame id witnessRightBoundScheme.clKeyGen
-          witnessRightBoundScheme.clEncaps (sshKexToCLKEM witnessRightBoundScheme D) n)) +
+        (ProbComp.eval (Encryption.kemRealGame witnessXorDualScheme.clKeyGen
+          witnessXorDualScheme.clEncaps (sshKexToCLKEM witnessXorDualScheme D) n))
+        (ProbComp.eval (Encryption.kemIdealGame id witnessXorDualScheme.clKeyGen
+          witnessXorDualScheme.clEncaps (sshKexToCLKEM witnessXorDualScheme D) n)) +
       Game.advantage
-        (ProbComp.eval (prfRealGameOn (fun _ _ => true)
-          (fun k q => witnessRightBoundScheme.combine q k)
-          (sshKexToRightCombPRF witnessRightBoundScheme D) n))
-        (ProbComp.eval (prfIdealGameOn (fun _ _ => true) id
-          (sshKexToRightCombPRF witnessRightBoundScheme D) n)) +
+        (ProbComp.eval (prfRealGameOn (fun m q => q.length == m)
+          (fun k q => witnessXorDualScheme.combine q k)
+          (sshKexToRightCombPRF witnessXorDualScheme D) n))
+        (ProbComp.eval (prfIdealGameOn (fun m q => q.length == m) id
+          (sshKexToRightCombPRF witnessXorDualScheme D) n)) +
       Game.advantage
-        (ProbComp.eval (prfRealGameOn (fun _ _ => true) witnessRightBoundScheme.sessionKDF
-          (sshKexToSessionKDF witnessRightBoundScheme D) n))
-        (ProbComp.eval (prfIdealGameOn (fun _ _ => true) witnessRightBoundScheme.skLen
-          (sshKexToSessionKDF witnessRightBoundScheme D) n))) :=
-  ⟨advantage_sshHybridKex_le_pq witnessLeftBoundScheme D n (fun _ _ => rfl) (fun _ _ => rfl),
-   advantage_sshHybridKex_le_cl witnessRightBoundScheme D n (fun _ _ => rfl) (fun _ _ => rfl)⟩
+        (ProbComp.eval (prfRealGameOn (fun _ _ => true) witnessXorDualScheme.sessionKDF
+          (sshKexToSessionKDF witnessXorDualScheme D) n))
+        (ProbComp.eval (prfIdealGameOn (fun _ _ => true) witnessXorDualScheme.skLen
+          (sshKexToSessionKDF witnessXorDualScheme D) n))) :=
+  ⟨advantage_sshHybridKex_le_pq witnessXorDualScheme D n
+      (fun _ _ _ henc => sampleListPair_fst_length henc)
+      (fun k q hq => by simp [witnessXorDualScheme, hq]) (fun _ _ => rfl),
+   advantage_sshHybridKex_le_cl witnessXorDualScheme D n
+      (fun _ _ _ henc => sampleListPair_fst_length henc)
+      (fun k q hq => by simp [witnessXorDualScheme, hq]) (fun _ _ => rfl)⟩
 
 /-- Conditional joint-satisfiability witness for `sshHybridKexSecure_of_pq`: discharges
-`HybridKexScheme.Efficient` for concrete `clKeyGen`, `clEncaps`, `context := fun _ => []`, and
-`skLen := id`, leaving only PQ KEM PPT/IND-CPA and left combiner / session KDF PRF premises. -/
+`HybridKexScheme.Efficient` and classical `n`-bit shared-secret length for concrete `clKeyGen`,
+`clEncaps`, `context := fun _ => []`, and `skLen := id`. -/
 theorem witness_sshHybridKexSecure_of_pq
     {pqKeyGen : ℕ → ProbComp (List Bool × List Bool)}
     {pqEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
@@ -1263,7 +1311,7 @@ theorem witness_sshHybridKexSecure_of_pq
     (hpqEncaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => pqEncaps p.1 p.2))
     (hPQ : Encryption.KEMINDCPA id pqKeyGen pqEncaps)
-    (hComb : PseudorandomFunctionOn (fun _ _ => true) id combine)
+    (hComb : PseudorandomFunctionOn (fun n q => q.length == n) id combine)
     (hKdf : PseudorandomFunctionOn (fun _ _ => true) id sessionKDF) :
     SSHHybridKexSecure
       { pqKeyGen := pqKeyGen
@@ -1283,12 +1331,12 @@ theorem witness_sshHybridKexSecure_of_pq
       sessionKDF := hKdf.polyTime
       context := by realize_ppt
       skLen := by realize_ppt }
+    (fun _ _ _ _ henc => sampleListPair_fst_length henc)
     hPQ hComb hKdf
 
 /-- Conditional joint-satisfiability witness for `sshHybridKexSecure_of_cl`: discharges
-`HybridKexScheme.Efficient` for concrete `pqKeyGen`, `pqEncaps`, `context := fun _ => []`, and
-`skLen := id`, leaving only classical KEM PPT/IND-CPA and right combiner / session KDF PRF
-premises. -/
+`HybridKexScheme.Efficient` and PQ `n`-bit shared-secret length for concrete `pqKeyGen`,
+`pqEncaps`, `context := fun _ => []`, and `skLen := id`. -/
 theorem witness_sshHybridKexSecure_of_cl
     {clKeyGen : ℕ → ProbComp (List Bool × List Bool)}
     {clEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
@@ -1297,7 +1345,7 @@ theorem witness_sshHybridKexSecure_of_cl
     (hclEncaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => clEncaps p.1 p.2))
     (hCL : Encryption.KEMINDCPA id clKeyGen clEncaps)
-    (hComb : PseudorandomFunctionOn (fun _ _ => true) id (fun k q => combine q k))
+    (hComb : PseudorandomFunctionOn (fun n q => q.length == n) id (fun k q => combine q k))
     (hKdf : PseudorandomFunctionOn (fun _ _ => true) id sessionKDF) :
     SSHHybridKexSecure
       { pqKeyGen := fun n => do let s ← BitString.sampleList n; return (s, s)
@@ -1318,13 +1366,14 @@ theorem witness_sshHybridKexSecure_of_cl
       sessionKDF := hKdf.polyTime
       context := by realize_ppt
       skLen := by realize_ppt }
+    (fun _ _ _ _ henc => sampleListPair_fst_length henc)
     hCL hComb hKdf
 
-/-- Conditional joint-satisfiability witness for `sshHybridKexSecure_bestOfBothWorlds`: takes the
-disjunction `hEither` rather than a conjunction (note that left and right
-`PseudorandomFunctionOn (fun _ _ => true) id` length laws cannot hold simultaneously on a single
-unrestricted combiner because `(combine [] [false]).length` cannot equal both `0` and `1`). -/
-theorem witness_sshHybridKexSecure_bestOfBothWorlds
+/-- Conditional joint-satisfiability witness for `sshHybridKexSecure_bestOfBothWorlds` under a
+**conjunctive** dual-PRF hypothesis `hCombL ∧ hCombR` on a single fixed combiner `combine` over the
+fixed-width domain `fun n q => q.length == n` (see `witness_xorDualScheme_joint_dualPRF_laws` for
+concrete joint satisfiability of the non-crypto efficiency and dual-length laws). -/
+theorem witness_sshHybridKexSecure_of_dualPRF
     {pqKeyGen clKeyGen : ℕ → ProbComp (List Bool × List Bool)}
     {pqEncaps clEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {combine sessionKDF : List Bool → List Bool → List Bool}
@@ -1334,12 +1383,15 @@ theorem witness_sshHybridKexSecure_bestOfBothWorlds
     (hclKeyGen : IsPPTOn encUnary (encProd encBits encBits) clKeyGen)
     (hclEncaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => clEncaps p.1 p.2))
+    (hpqLen : ∀ n, ∀ keys ∈ (ProbComp.eval (pqKeyGen n)).support,
+      ∀ enc ∈ (ProbComp.eval (pqEncaps n keys.1)).support, enc.1.length = n)
+    (hclLen : ∀ n, ∀ keys ∈ (ProbComp.eval (clKeyGen n)).support,
+      ∀ enc ∈ (ProbComp.eval (clEncaps n keys.1)).support, enc.1.length = n)
+    (hCombL : PseudorandomFunctionOn (fun n q => q.length == n) id combine)
+    (hCombR : PseudorandomFunctionOn (fun n q => q.length == n) id (fun k q => combine q k))
     (hKdf : PseudorandomFunctionOn (fun _ _ => true) id sessionKDF)
-    (hEither :
-      (Encryption.KEMINDCPA id pqKeyGen pqEncaps ∧
-        PseudorandomFunctionOn (fun _ _ => true) id combine) ∨
-      (Encryption.KEMINDCPA id clKeyGen clEncaps ∧
-        PseudorandomFunctionOn (fun _ _ => true) id (fun k q => combine q k))) :
+    (hKEM : Encryption.KEMINDCPA id pqKeyGen pqEncaps ∨
+      Encryption.KEMINDCPA id clKeyGen clEncaps) :
     SSHHybridKexSecure
       { pqKeyGen := pqKeyGen
         pqEncaps := pqEncaps
@@ -1348,27 +1400,21 @@ theorem witness_sshHybridKexSecure_bestOfBothWorlds
         combine := combine
         sessionKDF := sessionKDF
         context := fun _ => []
-        skLen := id } := by
-  have hCombP : ComputableInPolyTime (fun p : List Bool × List Bool => combine p.1 p.2)
-      (encProd encBits encBits) encBits := by
-    rcases hEither with ⟨_, hComb⟩ | ⟨_, hComb⟩
-    · exact hComb.polyTime
-    · exact hComb.polyTime.comp
-        ((ComputableInPolyTime.snd encBits encBits).prod (ComputableInPolyTime.fst encBits encBits))
-  exact sshHybridKexSecure_bestOfBothWorlds
+        skLen := id } :=
+  sshHybridKexSecure_bestOfBothWorlds
     { pqKeyGen := hpqKeyGen
       pqEncaps := hpqEncaps
       clKeyGen := hclKeyGen
       clEncaps := hclEncaps
-      combine := hCombP
+      combine := hCombL.polyTime
       sessionKDF := hKdf.polyTime
       context := by realize_ppt
       skLen := by realize_ppt }
-    hKdf hEither
+    hpqLen hclLen hKdf
+    (hKEM.imp (fun hPQ => ⟨hPQ, hCombL⟩) (fun hCL => ⟨hCL, hCombR⟩))
 
-/-- Conditional joint-satisfiability witness for `sshHybridKexSecure_of_pq_or_ddh`: discharges
-`context`, `skLen`, `combine`, and `sessionKDF` polytime premises from `hKdf` and the disjunction
-`hEither`. -/
+/-- Conditional joint-satisfiability witness for `sshHybridKexSecure_of_pq_or_ddh` on the
+fixed-width combiner PRF domain `fun n q => q.length == n`. -/
 theorem witness_sshHybridKexSecure_of_pq_or_ddh
     {F : PrimeOrderGroupFamily} {H : F.Desc × List Bool → List Bool} {d : ℕ → F.Desc}
     {pqKeyGen : ℕ → ProbComp (List Bool × List Bool)}
@@ -1377,15 +1423,18 @@ theorem witness_sshHybridKexSecure_of_pq_or_ddh
     (hpqKeyGen : IsPPTOn encUnary (encProd encBits encBits) pqKeyGen)
     (hpqEncaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => pqEncaps p.1 p.2))
+    (hpqLen : ∀ n, ∀ keys ∈ (ProbComp.eval (pqKeyGen n)).support,
+      ∀ enc ∈ (ProbComp.eval (pqEncaps n keys.1)).support, enc.1.length = n)
     (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    (hHLen : ∀ n (g : F.Carrier (d n)), (H (d n, F.encode (d n) g)).length = n)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hKdf : PseudorandomFunctionOn (fun _ _ => true) id sessionKDF)
     (hEither :
       (Encryption.KEMINDCPA id pqKeyGen pqEncaps ∧
-        PseudorandomFunctionOn (fun _ _ => true) id combine) ∨
+        PseudorandomFunctionOn (fun n q => q.length == n) id combine) ∨
       (F.DDH (fun n => PMF.pure (d n)) ∧
         F.SecureKDF (fun n => PMF.pure (d n)) H id ∧
-        PseudorandomFunctionOn (fun _ _ => true) id (fun k q => combine q k))) :
+        PseudorandomFunctionOn (fun n q => q.length == n) id (fun k q => combine q k))) :
     SSHHybridKexSecure
       { pqKeyGen := pqKeyGen
         pqEncaps := pqEncaps
@@ -1394,15 +1443,9 @@ theorem witness_sshHybridKexSecure_of_pq_or_ddh
         combine := combine
         sessionKDF := sessionKDF
         context := fun _ => []
-        skLen := id } := by
-  have hCombP : ComputableInPolyTime (fun p : List Bool × List Bool => combine p.1 p.2)
-      (encProd encBits encBits) encBits := by
-    rcases hEither with ⟨_, hComb⟩ | ⟨_, _, hComb⟩
-    · exact hComb.polyTime
-    · exact hComb.polyTime.comp
-        ((ComputableInPolyTime.snd encBits encBits).prod (ComputableInPolyTime.fst encBits encBits))
-  exact sshHybridKexSecure_of_pq_or_ddh hpqKeyGen hpqEncaps hH hd hCombP hKdf.polyTime
-    (by realize_ppt) (by realize_ppt) hKdf hEither
+        skLen := id } :=
+  sshHybridKexSecure_of_pq_or_ddh hpqKeyGen hpqEncaps hpqLen hH hHLen hd
+    (by realize_ppt) hKdf hEither
 
 /-- Non-vacuity witness for `not_ciphertextIntegrity_unauthenticatedLength`: all hypotheses are
 jointly satisfied on `witnessIdCipher` at `lenBits := 32`. -/
