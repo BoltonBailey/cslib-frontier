@@ -22,6 +22,9 @@ Nonvacuous instantiations and separations for `Cslib.GameTheory.FacilityLocation
      optSocialCost`, strictly below `socialCost ![0, 1, 10] 3 = 12`.
    - For even `n = 4` on `![0, 1, 2, 10]`, `Cslib.ForMathlib.Fintype.lowerMedian = 1` and
      `Cslib.ForMathlib.Fintype.upperMedian = 2` both attain `socialCost = 11 = optSocialCost`.
+   - By contrast, the minimum order-statistic mechanism `orderStatisticMechanism 0` on `Fin 3`
+     is group strategyproof yet fails `1`-approximation (optimality) on `![0, 1, 1]`, incurring
+     social cost `2` against the optimal median cost `1`.
 2. **Non-strategyproof counterexamples**:
    - `meanMechanism` fails strategyproofness on `Fin 3`, demonstrated both abstractly and
      explicitly on `![0, 1, 1]` (`2/3` vs `0` when agent `0` misreports `-2`).
@@ -130,6 +133,27 @@ example :
   rw [← (lowerMedian_isOptimal (![0, 1, 2, 10] : Fin 4 → ℝ)).socialCost_eq_optSocialCost,
     lowerMedian_vec4, upperMedian_vec4]
   exact ⟨h1, h2, h1⟩
+
+example :
+    (orderStatisticMechanism (ι := Fin 3) 0).IsGroupStrategyProof ∧
+      ¬ (orderStatisticMechanism (ι := Fin 3) 0).HasApproxRatio 1 := by
+  refine ⟨orderStatisticMechanism_isGroupStrategyProof 0, fun h => ?_⟩
+  rw [orderStatisticMechanism, Mechanism.hasApproxRatio_deterministic_iff _ zero_le_one] at h
+  let x : Fin 3 → ℝ := ![0, 1, 1]
+  have hmin : orderStatistic x 0 = 0 :=
+    orderStatistic_fin_eq (n := 2) 0 (by norm_num [x]) (by decide) (sLt := ∅) (sLe := {0})
+      (fun j => by fin_cases j <;> norm_num [x]) (fun j => by fin_cases j <;> norm_num [x])
+      (by decide) (by decide)
+  have hmed : lowerMedian x = 1 := by
+    rw [lowerMedian_def]
+    exact orderStatistic_fin_eq (n := 2) 1 (by norm_num [x]) (by decide)
+      (sLt := {0}) (sLe := {0, 1, 2})
+      (fun j => by fin_cases j <;> norm_num [x]) (fun j => by fin_cases j <;> norm_num [x])
+      (by decide) (by decide)
+  have hx := h x
+  rw [hmin, ← (lowerMedian_isOptimal x).socialCost_eq_optSocialCost, hmed, socialCost, socialCost,
+    Fin.sum_univ_three, Fin.sum_univ_three] at hx
+  norm_num [x, Real.dist_eq] at hx
 
 /-! ### Non-strategyproof counterexamples -/
 

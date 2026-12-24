@@ -439,6 +439,25 @@ example {L : Language Bool} (hag : ∀ x, x ∈ SuccinctMCSP ↔ SuccinctMCSP.en
     ((SubexponentiallyBounded.id.pow 2).add (.const 1)) SubexponentiallyBounded.id
     hag hL 2 (by decide)
 
+-- Boundary at `n = 0`: the `0`-leaf constant-`true` formula satisfies the one-sided cap
+-- `2 ^ (2 ^ 0 - 0) = 2`, so `n = 0` cannot witness a nonzero lower bound.
+example (s : ℕ → ℕ) :
+    (Formula.const true : Formula signature (2 ^ 0)).leafSize = 0 ∧
+    (∀ T : BitString (2 ^ 0), List.ofFn T ∈ GapMCSP.yesSet s →
+      (Formula.const true).eval interpretation T = true) ∧
+    (Finset.univ.filter fun T : BitString (2 ^ 0) =>
+      (Formula.const true).eval interpretation T = true).card ≤ 2 ^ (2 ^ 0 - 0) :=
+  ⟨rfl, fun _ _ => rfl, by decide⟩
+
+-- Negative witness for `1 ≤ n`: the trivial `0`-leaf constant-`true` formula violates the
+-- one-sided acceptance cap `2 ^ (2 ^ n - n)`.
+example {n : ℕ} (hn : 1 ≤ n) :
+    ¬ (Finset.univ.filter fun T : BitString (2 ^ n) =>
+      (Formula.const true).eval interpretation T = true).card ≤ 2 ^ (2 ^ n - n) := by
+  simp only [Formula.eval_const, Finset.filter_true, Finset.card_univ, Fintype.card_fun,
+    Fintype.card_bool, Fintype.card_fin]
+  exact not_le_of_gt (Nat.pow_lt_pow_right one_lt_two (Nat.sub_lt (by positivity) hn))
+
 end CslibFrontierTests.FormulaMagnificationAverageCase
 end Section_FormulaMagnificationAverageCase
 

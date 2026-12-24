@@ -3617,7 +3617,8 @@ register_result "facility-location-random-dictatorship" where
     remark), and strong group strategyproofness fails on ℝ for n = 3."
 
 register_result "facility-location-median" where
-  title := "Fixed order-statistic and median mechanisms on ℝ are group strategyproof and optimal"
+  title := "Fixed order-statistic mechanisms on ℝ are group strategyproof, and the median \
+    mechanism is optimal"
   topic := "game theory"
   sources := [
     { paper := ProcacciaTennenholtz2013, theorem := unverified,
@@ -4936,22 +4937,24 @@ register_result "formula-magnification-subexp" where
     contained in polynomial-size formulas."
 
 register_result "formula-magnification-average-case" where
-  title := "Oliveira–Santhanam: one-sided zero-error average-case formula lower bounds for MCSP \
-    give NP ⊄ Formula[poly]"
+  title := "One-sided zero-error average-case formula lower bounds for MCSP give \
+    NP ⊄ Formula[poly] (De Morgan specialization after Oliveira–Santhanam)"
   topic := "meta-complexity"
+  original := true
   sources := [
-    { paper := OliveiraSanthanam2018, theorem := "Theorem 27",
+    { paper := OliveiraSanthanam2018, theorem := "Theorem 27 (background)",
       locator := "ECCC TR18-139, Section 3.3, p. 21" }
   ]
   theorems := [
     Cslib.Circuits.Boolean.exists_NP_not_mem_FormulaPoly_of_zero_error_average_case_subexp_hard,
     Cslib.Circuits.Boolean.not_mem_FormulaPoly_of_zero_error_average_case_subexp_hard
   ]
-  scope := "Conditional, for De Morgan formulas only. Subexponentially bounded s; average-case \
-    solvers are one-sided formulas accepting every yes-instance of MCSP[s] and at most \
-    2^(2^n - n) truth tables, with the lower bound 2^(n/d) for fixed d > 0 at arbitrarily \
-    large n. The conclusion is a binary NP language without polynomial-size formulas, weaker \
-    than the source's 2^Omega(n)."
+  scope := "Conditional independent formulation for De Morgan formulas only; Oliveira–Santhanam \
+    Theorem 27 for general typical circuit classes under Definition 43 and 2^Omega(n) slice \
+    lower bounds remains open. Subexponentially bounded s; average-case solvers are one-sided \
+    formulas accepting every yes-instance of MCSP[s] and at most 2^(2^n - n) truth tables, \
+    with the lower bound 2^(n/d) for fixed d > 0 at arbitrarily large n. The conclusion is a \
+    binary NP language without polynomial-size formulas, weaker than Theorem 27's 2^Omega(n)."
 
 register_result "formula-magnification-ternary" where
   title := "Oliveira–Santhanam: sublinear zero-error average-case formula lower bounds for \
