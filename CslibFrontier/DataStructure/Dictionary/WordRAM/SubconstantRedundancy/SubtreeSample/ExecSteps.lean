@@ -310,20 +310,11 @@ private theorem canonicalStepBounds_mk
   have hrdy := Ops.canonical_seedEvalReady h hU hV hfr hclmul
   obtain ⟨hfb1, hfbw⟩ := canonical_descFieldBits_bounds h hU
   obtain ⟨hpb1, hpbw⟩ := canonical_ptrBits_bounds h hU
-  obtain ⟨-, -, halt_w, hw_arr⟩ := seedRegion_le_waitRegion P
-  obtain ⟨harr_tmp, htmp_cnt, hpref_f⟩ := workRadixArr_le_forest P
+  obtain ⟨-, htmp_cnt, hpref_f⟩ := workRadixArr_le_forest P
   have htmp_it : workRadixTmpOffOf P ≤ workSubtreeItemsOffOf P :=
     htmp_cnt.trans (Nat.le_add_right _ _)
-  have hseed_bd := (seedNodeBitOff_bounds P useAlt hjd curNode hcur).2
-  have hseed_it : seedNodeBitOff P useAlt j curNode + P.nodeHashSeedBits j ≤
-      workSubtreeItemsOffOf P := by
-    split_ifs at hseed_bd <;> omega
-  have hcap_cnt : workSubtreeItemsOffOf P +
-      workMaxSubtreeItems P * (6 * descFieldBits P + 1) ≤ workBucketCntOffOf P := le_rfl
-  have hlo_len' : lo + lenR ≤ workMaxSubtreeItems P := hlo_len
-  have hit_cnt : workSubtreeItemsOffOf P +
-      (lo + lenR) * (6 * descFieldBits P + 1) ≤ workBucketCntOffOf P := by
-    stride_omega [hcap_cnt, hlo_len']
+  have hseed_it := seedNodeBitOff_add_le_workSubtreeItemsOffOf P useAlt hjd hcur
+  have hit_cnt := workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf P hlo_len
   have hpref_lt : workRootPrefOffOf P < layoutTotalBits h :=
     hpref_f.trans_lt (forestBitOff_lt_layoutTotalBits h)
   have hcnt_lt : workBucketCntOffOf P < layoutTotalBits h :=
@@ -344,7 +335,7 @@ private theorem canonicalStepBounds_mk
       (canonical_workMax_lt_two_pow_ptrBits h),
     hseed_it, htmp_it, hit_cnt, hcnt_lt,
     fun hlt => ?_, hpref_lt,
-    ⟨rfl, hfb1, hfbw, rfl, hcap_cnt.trans hcnt_lt.le, hrdy.hfit_tb, hrdy.hfr_st⟩,
+    ⟨rfl, hfb1, hfbw, rfl, hcnt_lt.le, hrdy.hfit_tb, hrdy.hfr_st⟩,
     Set.Ico_disjoint_Ico.mpr ?_, hscr (hrdy.hid_tri_ready j h1j hjd), fun hlt => ?_⟩
   · dsimp only [workRootPrefOffOf]
     stride_omega [branchFactor_le_workBucketCntLen (canonicalSchedule h) hlt]

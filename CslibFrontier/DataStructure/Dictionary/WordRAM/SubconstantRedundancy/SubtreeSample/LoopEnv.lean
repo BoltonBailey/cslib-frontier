@@ -740,17 +740,16 @@ private example :
     have hnh := P.nHigh_one
     dsimp only [workMaxSubtreeItems]
     omega
-  have hitem_le : 1 * (6 * descFieldBits P + 1) ≤
-      workMaxSubtreeItems P * (6 * descFieldBits P + 1) := Nat.mul_le_mul_right _ hwm1
+  obtain ⟨-, -, hpf⟩ := workRadixArr_le_forest P
+  have hitem_bd : workSubtreeItemsOffOf P + (0 + 1) * (6 * descFieldBits P + 1) ≤
+      layoutTotalBits h :=
+    (workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf P hwm1).trans
+      ((Nat.le_add_right (workBucketCntOffOf P) _).trans (hpf.trans hfb_lt.le))
   dsimp only [forestBitOffOf, workRKeysOffOf, workRootOverflowSlotsOffOf, workRootOverflowCntOffOf,
     workBridgeSeedOffOf, workRootPrefOffOf, workBucketCntOffOf, workSubtreeItemsOffOf,
     workRadixCntOffOf, workRadixTmpOffOf] at hfb_lt
   have hdesc_bd : descBaseOffOf P + (P.depth + 1) * (24 * descFieldBits P) ≤ layoutTotalBits h :=
     by omega
-  have hitem_bd : workSubtreeItemsOffOf P + (0 + 1) * (6 * descFieldBits P + 1) ≤
-      layoutTotalBits h := by
-    dsimp only [workSubtreeItemsOffOf, workRadixCntOffOf, workRadixTmpOffOf]
-    omega
   refine ⟨2 ^ (2 * L), 2, 2 ^ L, 2 ^ L, w, h, fun s hfr =>
     ⟨fun _ => ⟨layoutTotalBits h, rfl, hfb.1, hfb.2, hitem_bd, hfit_tb, hfr⟩, fun hrep => ?_⟩⟩
   exact ⟨(readSubtreeLevelSpan_spec (P := P) (w := w) (d := ⟨cfg, 0, 0, 1⟩) rfl hfb.2 rfl hrep

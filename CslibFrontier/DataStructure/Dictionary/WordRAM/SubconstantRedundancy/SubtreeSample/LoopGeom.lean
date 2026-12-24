@@ -35,8 +35,10 @@ hash-seed slices toward `#5349` ([LiLiangYuZhou2024], Section 5.5, Algorithm 4).
 * `extractAllSeeds_eq_of_treeMemRep`: at `useAlt = 0`, `extractAllSeeds` recovers `st.seeds` from
   `TreeMemRep`.
 * `seedNodeBitOff_bounds`, `seedNodeBitOff_disjoint`, `seedRegion_le_waitRegion`,
-  `workRadixArr_le_forest`: offset monotonicity chains, seed-slice containment, and pairwise
-  disjointness of node hash-seed slices across all `0 ≤ ℓ ≤ depth`.
+  `workRadixArr_le_forest`, `seedNodeBitOff_add_le_workSubtreeItemsOffOf`,
+  `workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf`: offset monotonicity chains, seed-slice
+  containment, seed-to-item and bounded item-to-bucket bounds, and pairwise disjointness of node
+  hash-seed slices across all `0 ≤ ℓ ≤ depth`.
 * `canonical_idBits_le_descFieldBits`, `canonical_workMax_lt_two_pow_ptrBits`,
   `nHigh_le_workMax`, `branchFactor_le_workBucketCntLen`, `canonical_descFieldBits_bounds`,
   `canonical_ptrBits_bounds`: parameter and bit-width bounds across `TreeSchedule` and
@@ -208,6 +210,25 @@ theorem workRadixArr_le_forest (P : TreeSchedule) :
     workRootOverflowCntOffOf, workBridgeSeedOffOf, workRootPrefOffOf, workBucketCntOffOf,
     workSubtreeItemsOffOf, workRadixCntOffOf, workRadixTmpOffOf]
   omega
+
+/-- Every level-`ℓ` node hash-seed slice (`0 ≤ ℓ ≤ depth`) in either seed region ends at or before
+`workSubtreeItemsOffOf P`. -/
+theorem seedNodeBitOff_add_le_workSubtreeItemsOffOf (P : TreeSchedule) (useAlt : ℕ) {ℓ : ℕ}
+    (hℓ : ℓ ≤ P.depth) {u : ℕ} (hu : u < P.numNodes ℓ) :
+    seedNodeBitOff P useAlt ℓ u + P.nodeHashSeedBits ℓ ≤ workSubtreeItemsOffOf P := by
+  obtain ⟨-, -, haw, hwa⟩ := seedRegion_le_waitRegion P
+  obtain ⟨hat, htc, -⟩ := workRadixArr_le_forest P
+  have hci : workRadixCntOffOf P ≤ workSubtreeItemsOffOf P := Nat.le_add_right _ _
+  have hsb := (seedNodeBitOff_bounds P useAlt hℓ u hu).2
+  split_ifs at hsb <;> omega
+
+/-- Any prefix of `m ≤ workMaxSubtreeItems P` packed subtree-item slots (stride
+`6 * descFieldBits P + 1`) ends at or before `workBucketCntOffOf P`. -/
+theorem workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf (P : TreeSchedule) {m : ℕ}
+    (hm : m ≤ workMaxSubtreeItems P) :
+    workSubtreeItemsOffOf P + m * (6 * descFieldBits P + 1) ≤ workBucketCntOffOf P := by
+  dsimp only [workBucketCntOffOf]
+  stride_omega
 
 /-! ## Section 3: `TreeSchedule` & Canonical Bit-Width Bounds -/
 

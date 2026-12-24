@@ -105,10 +105,8 @@ private theorem canonicalLoopBounds_mk {U V n R p_min q_min p_max q_max w base :
     omega
   have hitem_bd : ∀ k ≤ workMaxSubtreeItems P,
       workSubtreeItemsOffOf P + k * (6 * descFieldBits P + 1) ≤ layoutTotalBits h :=
-    fun k hk => by
-      have hm := Nat.mul_le_mul_right (6 * descFieldBits P + 1) hk
-      dsimp only [P] at hwp_le hm ⊢
-      omega
+    fun k hk =>
+      (workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf P hk).trans (hwp_le.trans hf_lt.le)
   have hid_lt : ∀ j, 1 ≤ j → j ≤ P.depth → P.idBits j < w := fun j h1 hj => by
     have h2u : 2 * 2 ^ P.idBits j < U := (canonical_idBits_le_descFieldBits h h1 hj).1
     exact (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp (by omega)
