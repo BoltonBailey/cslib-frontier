@@ -9,13 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.ExactSampler
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ThresholdSearch
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Logics.Propositional.CNF.Eval
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -679,20 +675,43 @@ theorem hammingOne_fpaus_and_oracle_lift (A : Set (List Bool)) :
 /-- Expected fair-flip bounds: with `Probability.uniformFinTree` draws, the exact walk on
 `nonDyadicInst` (`len = 2`) uses at most `2 * 3` expected flips and none on the dead instance
 `⟨2, true, false⟩`, and one capped rejection step on `[0, 3)` costs at most `2 * Nat.size 3`
-expected fair coins. -/
+expected fair coins (pricing non-binary `unifSpec` queries at `⊤`). -/
 theorem hammingOne_expected_flips :
     hammingOneSelfReducible.exactSampleExpectedBits hammingOneCount nonDyadicInst ≤ 2 * (2 + 1) ∧
     hammingOneSelfReducible.exactSampleExpectedBits hammingOneCount ⟨2, true, false⟩ = 0 ∧
-    OracleComp.expectedCost ProbComp.unifOracle (fun _ => 1)
+    OracleComp.expectedCost ProbComp.unifOracle (fun n => if n = 1 then 1 else ⊤)
       (ProbComp.sampleUniformIntervalRetry 3 5) ≤
       2 * (Nat.size 3 : ℝ≥0∞) := by
   have h := hammingOneSelfReducible.exactSampleExpectedBits_le (count := hammingOneCount)
     (x := nonDyadicInst) (fun z _ => hammingOneCount_eq_card z)
   have h' := hammingOneSelfReducible.exactSampleExpectedBits_le (count := hammingOneCount)
     (x := ⟨2, true, false⟩) (fun z _ => hammingOneCount_eq_card z)
-  refine ⟨?_, h'.1 rfl, ProbComp.expectedCost_sampleUniformIntervalRetry_le 3 5⟩
+  refine ⟨?_, h'.1 rfl, ProbComp.expectedCost_sampleUniformIntervalRetry_fairBit_le 3 5⟩
   have hlen : hammingOneSelfReducible.len nonDyadicInst = 2 := rfl
   rw [hlen] at h
   exact_mod_cast h.2
+
+-- Fair-bit pricing rejects non-binary `unifSpec` queries (`ProbComp.uniform (Fin 3)` has cost `⊤`),
+-- while `sampleUniformIntervalRetry` queries only fair bits and costs `0` at `bound = 0`.
+example :
+    OracleComp.QueriesSatisfy (· = 1) (ProbComp.sampleUniformIntervalRetry 3 5) ∧
+    OracleComp.expectedCost ProbComp.unifOracle (fun n => if n = 1 then 1 else ⊤)
+      (ProbComp.sampleUniformIntervalRetry 0 5) = 0 ∧
+    OracleComp.expectedCost ProbComp.unifOracle (fun n => (n.size : ℝ≥0∞))
+      (ProbComp.sampleUniformIntervalRetry 3 5) ≤
+      2 * (Nat.size 3 : ℝ≥0∞) * (Nat.size 1 : ℝ≥0∞) ∧
+    OracleComp.expectedCost ProbComp.unifOracle (fun n => if n = 1 then 1 else ⊤)
+      (ProbComp.uniform (Fin 3)) = ⊤ ∧
+    ¬ OracleComp.QueriesSatisfy (· = 1) (ProbComp.uniform (Fin 3)) := by
+  refine ⟨ProbComp.queriesSatisfy_sampleUniformIntervalRetry 3 5,
+    le_antisymm (by simpa using ProbComp.expectedCost_sampleUniformIntervalRetry_fairBit_le 0 5)
+      zero_le,
+    ProbComp.expectedCost_sampleUniformIntervalRetry_le (fun n => (n.size : ℝ≥0∞)) 3 5,
+    by simp [ProbComp.uniform, ProbComp.unifFin], ?_⟩
+  intro hq
+  rw [ProbComp.uniform, PFunctor.FreeM.map_eq_map, OracleComp.queriesSatisfy_map_iff,
+    ProbComp.unifFin, OracleComp.query, PFunctor.FreeM.lift,
+    OracleComp.QueriesSatisfy.liftBind_iff] at hq
+  simp at hq
 
 end CslibFrontierTests.ThresholdAndExactSampling

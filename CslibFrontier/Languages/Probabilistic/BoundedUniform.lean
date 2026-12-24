@@ -60,8 +60,11 @@ transcript/error and an extractor's implementation require separate proofs.
 * `Cslib.ProbComp.le_eval_sampleUniformInterval_some`: each valid index has mass at least
   `(1 - (1 / 2) ^ attempts) / bound`.
 * `Cslib.ProbComp.eval_sampleUniformIntervalRetry`,
-  `Cslib.ProbComp.expectedCost_sampleUniformIntervalRetry_le`: early stopping keeps the law and
-  draws at most `2 * bound.size` fair bits in expectation.
+  `Cslib.ProbComp.queriesSatisfy_sampleUniformIntervalRetry`,
+  `Cslib.ProbComp.expectedCost_sampleUniformIntervalRetry_le`,
+  `Cslib.ProbComp.expectedCost_sampleUniformIntervalRetry_fairBit_le`: early stopping keeps the law,
+  queries only fair bits (`unifFin 1`), and has expected cost at most `2 * bound.size * cost 1` for
+  any query cost (at most `2 * bound.size` fair bits).
 * `Cslib.ProbComp.sampleUniformInterval_conditional`: conditional uniformity at observable
   success events.
 * `Cslib.ProbComp.sampleUniformInterval_test_error_le`: unconditional interval error,
@@ -273,8 +276,10 @@ strictly below `bound`. -/
   (fun value => if value < bound then some value else none) <$> sampleBinaryNat bound.size
 
 /-- At most `attempts` binary attempts for `[0, bound)`, stopping at the first accepted value.
-Its law is that of `sampleUniformInterval` (`eval_sampleUniformIntervalRetry`), and it draws at
-most `2 * bound.size` fair bits in expectation (`expectedCost_sampleUniformIntervalRetry_le`). -/
+Its law is that of `sampleUniformInterval` (`eval_sampleUniformIntervalRetry`), every oracle call
+is a fair bit (`queriesSatisfy_sampleUniformIntervalRetry`), and its expected cost under any query
+cost `cost` is at most `2 * bound.size * cost 1` (`expectedCost_sampleUniformIntervalRetry_le`,
+`expectedCost_sampleUniformIntervalRetry_fairBit_le`). -/
 @[expose] noncomputable def sampleUniformIntervalRetry (bound attempts : ℕ) : ProbComp (Option ℕ) :=
   Option.join <$>
     OracleComp.retry (fun o => o.isSome = true) (sampleUniformIntervalAttempt bound) attempts
@@ -315,28 +320,50 @@ private theorem eval_sampleUniformIntervalAttempt (bound : ℕ) :
   refine (PMF.bind_pure_comp _ _).symm.trans (congrArg (PMF.bind _) (funext fun value => ?_))
   by_cases hv : value < bound <;> simp [hv]
 
-private theorem expectedCost_sampleList (width : ℕ) :
-    OracleComp.expectedCost ProbComp.unifOracle (fun _ => 1) (BitString.sampleList width) =
-      width := by
-  have hu : OracleComp.expectedCost ProbComp.unifOracle (fun _ => 1)
-      (ProbComp.uniform Bool) = 1 := by
+private theorem expectedCost_sampleList (cost : ℕ → ℝ≥0∞) (width : ℕ) :
+    OracleComp.expectedCost ProbComp.unifOracle cost (BitString.sampleList width) =
+      width * cost 1 := by
+  have hu : OracleComp.expectedCost ProbComp.unifOracle cost (ProbComp.uniform Bool) = cost 1 := by
     simp [ProbComp.uniform, ProbComp.unifFin]
   induction width with
   | zero => simp [BitString.sampleList]
   | succ k ih =>
     rw [BitString.sampleList, OracleComp.expectedCost_bind, hu]
-    simp only [OracleComp.expectedCost_bind, OracleComp.expectedCost_pure, add_zero,
-      ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, ih, Nat.cast_succ, add_comm]
+    simp only [OracleComp.expectedCost_bind, OracleComp.expectedCost_pure, zero_add,
+      ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, ih, Nat.cast_succ, add_mul, add_comm]
 
-/-- **Expected fair-bit cost of early stopping.** Whatever the attempt budget,
-`sampleUniformIntervalRetry bound attempts` draws at most `2 * bound.size` fair bits in
-expectation: each attempt draws `bound.size` bits and, at a positive bound, rejects with
-probability at most `1 / 2`. -/
-theorem expectedCost_sampleUniformIntervalRetry_le (bound attempts : ℕ) :
-    OracleComp.expectedCost ProbComp.unifOracle (fun _ => 1)
-      (sampleUniformIntervalRetry bound attempts) ≤ 2 * (bound.size : ℝ≥0∞) := by
-  have hcost : OracleComp.expectedCost ProbComp.unifOracle (fun _ => 1)
-      (sampleUniformIntervalAttempt bound) = bound.size := by
+/-- Every oracle call made by `sampleUniformIntervalRetry bound attempts` is a fair-bit draw
+(`unifFin 1`). -/
+theorem queriesSatisfy_sampleUniformIntervalRetry (bound attempts : ℕ) :
+    OracleComp.QueriesSatisfy (· = 1) (sampleUniformIntervalRetry bound attempts) := by
+  have hlist (w : ℕ) : OracleComp.QueriesSatisfy (· = 1) (BitString.sampleList w) := by
+    induction w with
+    | zero => exact OracleComp.QueriesSatisfy.pure []
+    | succ k ih =>
+      refine OracleComp.QueriesSatisfy.bind ?_ fun _ =>
+        OracleComp.QueriesSatisfy.bind ih fun _ => OracleComp.QueriesSatisfy.pure _
+      simpa [ProbComp.uniform, ProbComp.unifFin, PFunctor.FreeM.map_eq_map] using
+        OracleComp.QueriesSatisfy.query (spec := unifSpec) (p := (· = 1)) rfl
+  have hattempt : OracleComp.QueriesSatisfy (· = 1) (sampleUniformIntervalAttempt bound) := by
+    simpa [sampleUniformIntervalAttempt, sampleBinaryNat] using hlist bound.size
+  rw [sampleUniformIntervalRetry, OracleComp.queriesSatisfy_map_iff]
+  induction attempts with
+  | zero => exact OracleComp.QueriesSatisfy.pure none
+  | succ k ih =>
+    refine OracleComp.QueriesSatisfy.bind hattempt fun o => ?_
+    split_ifs
+    · exact OracleComp.QueriesSatisfy.pure (some o)
+    · exact ih
+
+/-- **Expected query cost of early stopping.** Whatever the query cost `cost` and attempt budget,
+`sampleUniformIntervalRetry bound attempts` has expected cost at most `2 * bound.size * cost 1`:
+every query is a fair bit (`unifFin 1`), each attempt draws `bound.size` fair bits, and at a
+positive bound each attempt rejects with probability at most `1 / 2`. -/
+theorem expectedCost_sampleUniformIntervalRetry_le (cost : ℕ → ℝ≥0∞) (bound attempts : ℕ) :
+    OracleComp.expectedCost ProbComp.unifOracle cost
+      (sampleUniformIntervalRetry bound attempts) ≤ 2 * (bound.size : ℝ≥0∞) * cost 1 := by
+  have hcost : OracleComp.expectedCost ProbComp.unifOracle cost
+      (sampleUniformIntervalAttempt bound) = (bound.size : ℝ≥0∞) * cost 1 := by
     simp [sampleUniformIntervalAttempt, sampleBinaryNat, expectedCost_sampleList]
   rw [sampleUniformIntervalRetry, OracleComp.expectedCost_map]
   rcases Nat.eq_zero_or_pos bound with rfl | hbound
@@ -347,8 +374,17 @@ theorem expectedCost_sampleUniformIntervalRetry_le (bound attempts : ℕ) :
       {o : Option ℕ | ¬o.isSome = true} ≤ 2⁻¹ := by
     rw [hset, PMF.toOuterMeasure_apply_singleton, eval_sampleUniformIntervalAttempt]
     simpa using eval_sampleUniformInterval_none_le hbound 1
-  exact hcost.symm ▸ OracleComp.expectedCost_retry_le_two_mul _ _ ProbComp.unifOracle _ hfail
-    attempts
+  simpa [hcost, mul_assoc] using
+    OracleComp.expectedCost_retry_le_two_mul _ _ ProbComp.unifOracle cost hfail attempts
+
+/-- **Expected fair-bit cost of early stopping.** Charging `1` for each fair-bit query
+(`unifFin 1`) and `⊤` for every other `unifSpec` query, `sampleUniformIntervalRetry bound
+attempts` has expected cost at most `2 * bound.size`, whatever the attempt budget. -/
+theorem expectedCost_sampleUniformIntervalRetry_fairBit_le (bound attempts : ℕ) :
+    OracleComp.expectedCost ProbComp.unifOracle (fun n => if n = 1 then 1 else ⊤)
+      (sampleUniformIntervalRetry bound attempts) ≤ 2 * (bound.size : ℝ≥0∞) := by
+  simpa using expectedCost_sampleUniformIntervalRetry_le
+    (fun n => if n = 1 then 1 else ⊤) bound attempts
 
 private theorem option_false {α : Type} (μ : PMF (Option α)) :
     (μ.map Option.isSome) false = μ none :=
