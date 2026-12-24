@@ -7,12 +7,11 @@ Authors: Karn Seth, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Crypto.Computational.RSAHalfPredicate
-import CslibFrontier.Crypto.Computational.RSALeastSignificantBit
 import CslibFrontier.Crypto.Computational.RSAUnitInversion
 import CslibFrontier.Crypto.Computational.UnitSampling
 import Mathlib.Tactic.NormNum.Prime
+meta import CslibFrontier.Crypto.Computational.RSATrapdoor
 
 set_option linter.privateModule false
 
@@ -27,6 +26,9 @@ and `RSAUnitInversion`:
    and the `y = 0` branch.
 3. Exact unit-vs-uniform statistical distance (`13 / 33` at `N = 33`) and prime bit-length
    counterexamples (`N = 6`, `N = 10` at `ℓ = 3`).
+4. Large-exponent compiled `#guard` witnesses for `rsaEval`, `RSAPublicKey.eval`, and `rsaInvert`
+   on a 62-bit semiprime modulus (`e = 10000019`, `d > 2 ^ 61`, and `d = 8000000`) plus zero/unit
+   modulus and zero-exponent boundaries.
 -/
 
 namespace CslibFrontierTests.Crypto.RSALeastSignificantBit
@@ -203,5 +205,34 @@ example :
       halfToLSBPredictor (fun _ _ y => pure (decide (y.val = 0))) 0 desc6.publicKey
         ⟨4, by decide⟩ = pure true :=
   ⟨rfl, rfl⟩
+
+/-! ### 5. Large-exponent compiled `rsaEval`, `RSAPublicKey.eval`, and `rsaInvert` checks -/
+
+set_option linter.hashCommand false in
+#guard
+  let p := 2147483647
+  let q := 2147483629
+  let nMod := p * q
+  let phi := (p - 1) * (q - 1)
+  let eExp := 10000019
+  let dExp := 2334244691434557371
+  let pk : RSAPublicKey := ⟨nMod, eExp⟩
+  let x : Fin pk.N := ⟨123456789, by decide⟩
+  let ct := rsaEval nMod eExp x.val
+  (eExp * dExp) % phi == 1 &&
+    ct == 169439925871559504 &&
+    (pk.eval x).val == ct &&
+    rsaInvert nMod dExp ct == x.val &&
+    rsaInvert nMod 8000000 123456789 == 2583294304919867259
+
+set_option linter.hashCommand false in
+#guard
+  let nMod := 2147483647 * 2147483629
+  rsaEval 0 5 3 == 243 &&
+    rsaInvert 0 4 3 == 81 &&
+    rsaEval 1 8000000 123456789 == 0 &&
+    rsaInvert 1 8000000 123456789 == 0 &&
+    rsaEval nMod 0 123456789 == 1 &&
+    rsaInvert nMod 0 123456789 == 1
 
 end CslibFrontierTests.Crypto.RSALeastSignificantBit

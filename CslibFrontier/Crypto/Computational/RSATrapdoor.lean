@@ -16,10 +16,7 @@ public import CslibFrontier.Crypto.Game.Inversion
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -36,7 +33,8 @@ and the computational RSA inversion game and assumption.
 * `Cslib.Crypto.RSAPublicKey`, `Cslib.Crypto.RSADesc`: public `(N, e)` and full trapdoor
   `(p, q, e, d)` RSA parameters.
 * `Cslib.Crypto.rsaEval`, `Cslib.Crypto.rsaInvert`: RSA evaluation `x ^ e % N` and trapdoor
-  inversion `y ^ d % N`; `Cslib.Crypto.RSAPublicKey.eval` is evaluation on residues `Fin N`.
+  inversion `y ^ d % N` (compiled via `Cslib.Crypto.rsaEvalImpl` and `Cslib.Crypto.rsaInvertImpl`
+  using `Nat.powMod`); `Cslib.Crypto.RSAPublicKey.eval` is evaluation on residues `Fin N`.
 * `Cslib.Crypto.RSAInput`, `Cslib.Crypto.encRSAInput`: the input of an RSA inverter and its
   encoding.
 * `Cslib.Crypto.RSAInverter`, `Cslib.Crypto.RSAInverter.IsPPT`,
@@ -45,6 +43,8 @@ and the computational RSA inversion game and assumption.
 
 ## Main results
 
+* `Cslib.Crypto.rsaEval_eq_rsaEvalImpl`, `Cslib.Crypto.rsaInvert_eq_rsaInvertImpl`: `@[csimp]`
+  identities evaluating `rsaEval` and `rsaInvert` via `Nat.powMod`.
 * `Cslib.Crypto.rsaInvert_rsaEval`, `Cslib.Crypto.rsaEval_rsaInvert`: `rsaInvert N d` and
   `rsaEval N e` are mutual inverses on `{x // x < N}`.
 * `Cslib.Crypto.rsaEval_bijective_fin`, `Cslib.Crypto.rsaEval_bijective_units`: RSA evaluation is
@@ -93,8 +93,28 @@ open Probability Turing.MultiTapeTM
 /-- RSA evaluation: `x ^ e % N`. -/
 def rsaEval (N e x : ℕ) : ℕ := x ^ e % N
 
+/-- Compiler implementation of `rsaEval` using binary modular exponentiation (`Nat.powMod`) so
+compiled evaluation reduces modulo `N` at every squaring step. -/
+@[no_expose] def rsaEvalImpl (N e x : ℕ) : ℕ :=
+  Nat.powMod x e N
+
+/-- Proved compiler replacement of `rsaEval` by `rsaEvalImpl`. -/
+@[csimp] theorem rsaEval_eq_rsaEvalImpl : @rsaEval = @rsaEvalImpl := by
+  funext N e x
+  exact (Nat.powMod_def x e N).symm
+
 /-- RSA trapdoor inversion: `y ^ d % N`. -/
 def rsaInvert (N d y : ℕ) : ℕ := y ^ d % N
+
+/-- Compiler implementation of `rsaInvert` using binary modular exponentiation (`Nat.powMod`) so
+compiled trapdoor inversion reduces modulo `N` at every squaring step. -/
+@[no_expose] def rsaInvertImpl (N d y : ℕ) : ℕ :=
+  Nat.powMod y d N
+
+/-- Proved compiler replacement of `rsaInvert` by `rsaInvertImpl`. -/
+@[csimp] theorem rsaInvert_eq_rsaInvertImpl : @rsaInvert = @rsaInvertImpl := by
+  funext N d y
+  exact (Nat.powMod_def y d N).symm
 
 /-- Public RSA parameters: the modulus `N` and the public exponent `e`. -/
 structure RSAPublicKey where

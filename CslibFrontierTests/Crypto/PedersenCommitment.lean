@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Pedersen.Asymptotic
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.NormNum.Prime
+meta import CslibFrontier.Crypto.Computational.DiscreteLog.Extract
 
 set_option linter.privateModule false
 
@@ -27,6 +28,9 @@ Consolidates concrete witnesses for `PedersenCommitment`, `PedersenCommitment.Pr
    and concrete/asymptotic native Pedersen hiding under `pedersenKeyDistProb`.
 3. Asymptotic Pedersen VSS binding: positive `1 / 11` DL extraction witness, duplicate-node mod `q`
    rejection, and zero-node boundary admission.
+4. Large-prime compiled `#guard` witnesses for `extractNat` and `extractNatOrZero` at 26-bit
+   (`q = 50000017`) and 253-bit (`q = 2 ^ 252 + 27742317777372353535851937790883648493`) prime
+   orders, including congruent-challenge zero fallback.
 -/
 
 namespace CslibFrontierTests.Crypto.PedersenCommitment
@@ -266,5 +270,33 @@ example :
   · intro s hs
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
     rcases hs with rfl | rfl <;> simp [Shamir.Feldman.evalCommit]
+
+/-! ### 4. Large-prime compiled `extractNat` and `extractNatOrZero` checks -/
+
+set_option linter.hashCommand false in
+#guard
+  let q26 := 50000017
+  let x26 := 31415926
+  let w26 := 27182818
+  let z1 := (w26 + 5 * x26) % q26
+  let z2 := (w26 + 2 * x26) % q26
+  extractNat q26 5 11 2 3 == 16666675 &&
+    extractNatOrZero q26 5 11 2 3 == 16666675 &&
+    extractNat q26 5 z1 2 z2 == x26 &&
+    extractNatOrZero q26 5 z1 2 z2 == x26 &&
+    extractNatOrZero q26 5 z1 (5 + q26) z2 == 0
+
+set_option linter.hashCommand false in
+#guard
+  let q253 := 2 ^ 252 + 27742317777372353535851937790883648493
+  let x253 := 42424242424242424242424242424242424242
+  let w253 := 98765432109876543210987654321098765432
+  let c1 := 135792468013579246801357924680
+  let c2 := 24680135792468013579246801357
+  let z1 := (w253 + c1 * x253) % q253
+  let z2 := (w253 + c2 * x253) % q253
+  extractNat q253 c1 z1 c2 z2 == x253 &&
+    extractNatOrZero q253 c1 z1 c2 z2 == x253 &&
+    extractNatOrZero q253 c1 z1 (c1 + q253) z2 == 0
 
 end CslibFrontierTests.Crypto.PedersenCommitment
