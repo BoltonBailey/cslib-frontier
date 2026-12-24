@@ -11,8 +11,10 @@ top-level directories are covered automatically and never dropped silently.
 Each shard stays safely within a 16 GiB RAM runner (`ubuntu-24.04`) by:
 1. Resolving `LEAN_PATH` and `PATH` once via a short-lived `lake env printenv` call and
    invoking `leanexport` directly (avoiding ~700 MiB of resident parent `lake` memory).
-2. Sub-batching dense domain shards according to each shard's `max_batch_modules` budget
-   and deleting each temporary NDJSON export file immediately after checking it.
+2. Sub-batching dense domain shards according to each shard's `max_batch_modules`
+   (and tighter `paranoid_max_batch_modules` under `--paranoid`), emitting real-time
+   per-batch progress to stderr, and deleting each temporary NDJSON export file
+   immediately after checking it.
 3. Inspecting `CslibFrontierResults.*` `.olean` parts (`.olean`, `.olean.server`,
    `.olean.private`) via Lean's `readModuleDataParts`: declaration-bearing modules (such as
    `CslibFrontierResults.Registry` or any future module adding declarations) undergo full
@@ -39,7 +41,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import Sequence
+from typing import Sequence, TextIO
 
 ROOT = Path(__file__).resolve().parents[2]
 LIBRARY_ROOTS: tuple[str, ...] = ("CslibFrontier", "CslibFrontierResults")
@@ -60,7 +62,14 @@ class ShardSpec:
     prefixes: tuple[str, ...]
     description: str
     max_batch_modules: int
+    paranoid_max_batch_modules: int | None = None
     is_catch_all: bool = False
+
+    def effective_max_batch_modules(self, *, paranoid: bool = False) -> int:
+        """Return the module batch cap for default or `--paranoid` execution."""
+        if paranoid and self.paranoid_max_batch_modules is not None:
+            return self.paranoid_max_batch_modules
+        return self.max_batch_modules
 
     def matches(self, module: str) -> bool:
         """Return whether `module` is matched by this shard rule."""
@@ -74,8 +83,10 @@ class ShardSpec:
 
 # Ordered 20-shard layout: first matching rule owns the module. The final rule is the
 # catch-all `core-other` shard so any newly added top-level directory is covered
-# automatically. `max_batch_modules` bounds each `leanexport` invocation to <= 12 GiB
-# peak process-tree RSS on standard 16 GiB `ubuntu-24.04` runners.
+# automatically. `max_batch_modules` bounds each `leanexport` invocation to <= 11.5 GiB
+# peak process-tree RSS on standard 16 GiB `ubuntu-24.04` runners, while
+# `paranoid_max_batch_modules` gives `--paranoid` runs extra memory headroom without
+# pushing 4-vCPU wall times past the workflow timeout.
 SHARDS: tuple[ShardSpec, ...] = (
     ShardSpec(
         name="computability-circuit-boolean",
@@ -100,6 +111,7 @@ SHARDS: tuple[ShardSpec, ...] = (
         prefixes=("CslibFrontier.Computability.Complexity.Classes",),
         description="Complexity classes, hierarchies, and separations",
         max_batch_modules=400,
+        paranoid_max_batch_modules=380,
     ),
     ShardSpec(
         name="computability-complexity-other",
@@ -168,12 +180,14 @@ SHARDS: tuple[ShardSpec, ...] = (
         prefixes=("CslibFrontier.Crypto.Protocols.UC",),
         description="Universal composability protocols",
         max_batch_modules=800,
+        paranoid_max_batch_modules=350,
     ),
     ShardSpec(
         name="crypto-protocols-other",
         prefixes=("CslibFrontier.Crypto.Protocols",),
         description="Remaining cryptographic protocols (MPC, PIR, VOLE, KEM, etc.)",
         max_batch_modules=600,
+        paranoid_max_batch_modules=400,
     ),
     ShardSpec(
         name="crypto-other",
@@ -192,6 +206,7 @@ SHARDS: tuple[ShardSpec, ...] = (
         prefixes=("CslibFrontier.DataStructure",),
         description="Data structures",
         max_batch_modules=550,
+        paranoid_max_batch_modules=380,
     ),
     ShardSpec(
         name="logics",
@@ -248,6 +263,18 @@ def validate_shard_specs(specs: Sequence[ShardSpec] = SHARDS) -> None:
             raise ValueError(
                 f"shard {spec.name!r} max_batch_modules must be >= 1, got {spec.max_batch_modules}"
             )
+        if spec.paranoid_max_batch_modules is not None:
+            if spec.paranoid_max_batch_modules < 1:
+                raise ValueError(
+                    f"shard {spec.name!r} paranoid_max_batch_modules must be >= 1, "
+                    f"got {spec.paranoid_max_batch_modules}"
+                )
+            if spec.paranoid_max_batch_modules > spec.max_batch_modules:
+                raise ValueError(
+                    f"shard {spec.name!r} paranoid_max_batch_modules "
+                    f"({spec.paranoid_max_batch_modules}) must be <= max_batch_modules "
+                    f"({spec.max_batch_modules})"
+                )
         if spec.is_catch_all:
             catch_all_indices.append(idx)
             if spec.prefixes:
@@ -691,6 +718,12 @@ def build_shard_modules(
     return commands
 
 
+def _emit_progress(stream: TextIO | None, message: str) -> None:
+    """Write a flushed real-time progress line when `stream` is enabled."""
+    if stream is not None:
+        print(message, file=stream, flush=True)
+
+
 def _run_single_batch(
     batch_label: str,
     modules: Sequence[str],
@@ -703,25 +736,14 @@ def _run_single_batch(
     export_dir: Path | None,
     no_sandbox: bool,
     empty_constants: bool = False,
+    batch_index: int = 1,
+    batch_total: int = 1,
+    progress_stream: TextIO | None = None,
 ) -> dict:
     """Export one batch directly via `leanexport` and verify via `lake check --from-export`."""
     export_cmd = build_leanexport_cmd(
         modules, leanexport_bin=leanexport_bin, empty_constants=empty_constants
     )
-
-    if export_dir is not None:
-        export_dir.mkdir(parents=True, exist_ok=True)
-        tmp_dir_obj = None
-        fd, raw_path = tempfile.mkstemp(
-            prefix=f"lake-check-{batch_label}-",
-            suffix=".ndjson",
-            dir=str(export_dir),
-        )
-        os.close(fd)
-        export_path = Path(raw_path)
-    else:
-        tmp_dir_obj = tempfile.TemporaryDirectory(prefix=f"lake-check-{batch_label}-")
-        export_path = Path(tmp_dir_obj.name) / f"{batch_label}.ndjson"
 
     export_env = os.environ.copy()
     export_env["LEAN_PATH"] = lean_path
@@ -731,8 +753,30 @@ def _run_single_batch(
     check_env = os.environ.copy()
     check_env["LEAN_ABORT_ON_PANIC"] = "1"
 
+    export_path: Path | None = None
+    tmp_dir_obj: tempfile.TemporaryDirectory[str] | None = None
     started_batch = time.monotonic()
     try:
+        mod_word = "module" if len(modules) == 1 else "modules"
+        empty_note = " (empty constants)" if empty_constants else ""
+        _emit_progress(
+            progress_stream,
+            f"[lake-check] batch {batch_index}/{batch_total} ({batch_label}): "
+            f"exporting {len(modules)} {mod_word}{empty_note}...",
+        )
+
+        if export_dir is not None:
+            export_dir.mkdir(parents=True, exist_ok=True)
+            fd, raw_path = tempfile.mkstemp(
+                prefix=f"lake-check-{batch_label}-",
+                suffix=".ndjson",
+                dir=str(export_dir),
+            )
+            export_path = Path(raw_path)
+            os.close(fd)
+        else:
+            tmp_dir_obj = tempfile.TemporaryDirectory(prefix=f"lake-check-{batch_label}-")
+            export_path = Path(tmp_dir_obj.name) / f"{batch_label}.ndjson"
         t0 = time.monotonic()
         with export_path.open("wb") as out_fh:
             export_proc = subprocess.run(
@@ -757,6 +801,14 @@ def _run_single_batch(
                 f"{export_stderr.strip()}"
             )
         export_bytes = validate_export_file(export_path)
+        export_mib = export_bytes / (1024 * 1024)
+        mode_note = " --paranoid" if paranoid else ""
+        _emit_progress(
+            progress_stream,
+            f"[lake-check] batch {batch_index}/{batch_total} ({batch_label}): "
+            f"exported {export_mib:.2f} MiB in {export_seconds:.2f}s; "
+            f"starting lake check{mode_note}...",
+        )
 
         check_cmd = build_lake_check_cmd(
             export_path, paranoid=paranoid, no_sandbox=no_sandbox
@@ -799,22 +851,32 @@ def _run_single_batch(
             parsed_report, paranoid=paranoid, no_sandbox=no_sandbox
         )
         total_seconds = time.monotonic() - started_batch
+        kernels_str = ", ".join(
+            f"{k}={v}" for k, v in sorted(verdict["kernels"].items())
+        )
+        _emit_progress(
+            progress_stream,
+            f"[lake-check] batch {batch_index}/{batch_total} ({batch_label}): "
+            f"{verdict['judgement']} in {check_seconds:.2f}s "
+            f"(total {total_seconds:.2f}s; kernels: {kernels_str})",
+        )
         return {
             "batch": batch_label,
             "module_count": len(modules),
             "empty_constants": empty_constants,
             "export_bytes": export_bytes,
-            "export_mib": round(export_bytes / (1024 * 1024), 2),
+            "export_mib": round(export_mib, 2),
             "export_seconds": round(export_seconds, 2),
             "check_seconds": round(check_seconds, 2),
             "total_seconds": round(total_seconds, 2),
             **verdict,
         }
     finally:
-        try:
-            export_path.unlink(missing_ok=True)
-        except OSError:
-            pass
+        if export_path is not None:
+            try:
+                export_path.unlink(missing_ok=True)
+            except OSError:
+                pass
         if tmp_dir_obj is not None:
             tmp_dir_obj.cleanup()
 
@@ -824,6 +886,7 @@ def plan_shard_batches(
     modules: Sequence[str],
     *,
     max_batch_modules: int | None = None,
+    paranoid: bool = False,
     results_const_counts: dict[str, int] | None = None,
 ) -> list[tuple[str, list[str], bool]]:
     """Return ordered `(batch_label, batch_modules, empty_constants)` tuples for a shard."""
@@ -831,7 +894,11 @@ def plan_shard_batches(
     cap = (
         max_batch_modules
         if max_batch_modules is not None
-        else (spec.max_batch_modules if spec is not None else 500)
+        else (
+            spec.effective_max_batch_modules(paranoid=paranoid)
+            if spec is not None
+            else 500
+        )
     )
     cf_mods = [
         m
@@ -898,6 +965,7 @@ def run_shard_check(
     dry_run: bool = False,
     no_sandbox: bool = False,
     max_batch_modules: int | None = None,
+    progress_stream: TextIO | None = None,
 ) -> dict:
     """Export and kernel-check every batch of `modules` in `shard_name`."""
     if not modules:
@@ -905,7 +973,10 @@ def run_shard_check(
 
     if dry_run:
         batches = plan_shard_batches(
-            shard_name, modules, max_batch_modules=max_batch_modules
+            shard_name,
+            modules,
+            max_batch_modules=max_batch_modules,
+            paranoid=paranoid,
         )
         batch_previews = []
         for label, batch_mods, empty_consts in batches:
@@ -963,14 +1034,17 @@ def run_shard_check(
         shard_name,
         modules,
         max_batch_modules=max_batch_modules,
+        paranoid=paranoid,
         results_const_counts=const_counts,
     )
 
+    stream = sys.stderr if progress_stream is None else progress_stream
+    batch_total = len(batches)
     started_total = time.monotonic()
     batch_results: list[dict] = []
     all_axioms: list[str] = []
     merged_kernels: dict[str, str] = {}
-    for label, batch_mods, empty_consts in batches:
+    for batch_index, (label, batch_mods, empty_consts) in enumerate(batches, 1):
         res = _run_single_batch(
             label,
             batch_mods,
@@ -982,6 +1056,9 @@ def run_shard_check(
             export_dir=export_dir,
             no_sandbox=no_sandbox,
             empty_constants=empty_consts,
+            batch_index=batch_index,
+            batch_total=batch_total,
+            progress_stream=stream,
         )
         batch_results.append(res)
         for ax in res["axioms"]:
@@ -1108,7 +1185,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             for spec in SHARDS:
                 shard_mods = buckets[spec.name]
                 count = len(shard_mods)
-                batches = len(plan_shard_batches(spec.name, shard_mods)) if count else 0
+                batches = (
+                    len(
+                        plan_shard_batches(
+                            spec.name,
+                            shard_mods,
+                            max_batch_modules=args.max_batch_modules,
+                            paranoid=args.paranoid,
+                        )
+                    )
+                    if count
+                    else 0
+                )
                 suffix = "es" if batches != 1 else ""
                 print(
                     f"{spec.name:34s} {count:6d} mods  "
