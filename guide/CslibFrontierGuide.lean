@@ -15,6 +15,7 @@ import CslibFrontierGuide.Matching
 import CslibFrontierGuide.Streaming
 import CslibFrontierGuide.BooleanAnalysis
 import CslibFrontierGuide.GameTheoryAndLearning
+import CslibFrontierGuide.ErrorCorrectingCodes
 import CslibFrontierGuide.FirstOrderOperators
 import CslibFrontierGuide.ProofComplexity
 import CslibFrontierGuide.SQL
@@ -52,9 +53,11 @@ After *First Steps*, the chapters follow four threads:
   query/comparison bounds and machine-certified Word-RAM specifications), *Unweighted Graph
   Matching*, and *Streaming and Sketching* (the Count-Min sketch).
 * *Discrete analysis, economics and learning:* *Analysis of Boolean Functions* (Fourier expansion,
-  influences, noise stability, Kalai's proof of Arrow's theorem and Huang's sensitivity theorem)
-  and *Game Theory and Learning* (Nash equilibria, VCG and Myerson mechanisms, selfish routing
-  Price of Anarchy, VC dimension and the Fundamental Theorem of PAC Learning).
+  influences, noise stability, Kalai's proof of Arrow's theorem and Huang's sensitivity theorem),
+  *Error-Correcting Codes* (distance, the Hamming and Singleton bounds, Reed–Solomon codes and
+  Berlekamp–Welch decoding) and *Game Theory and Learning* (Nash equilibria, VCG and Myerson
+  mechanisms, selfish routing Price of Anarchy, VC dimension and the Fundamental Theorem of PAC
+  Learning).
 * *Logic and programming languages:* *First-Order Logic with Operators* (FO(LFP), FO(TC) and the
   Immerman–Vardi theorem), *Proof Complexity* (the pigeonhole principle in resolution, cutting
   planes and Frege systems, and width), *SQL Query Semantics* (three-valued bag semantics,
@@ -97,6 +100,8 @@ type, docstring and source. Other entry points:
 {include 1 CslibFrontierGuide.Streaming}
 
 {include 1 CslibFrontierGuide.BooleanAnalysis}
+
+{include 1 CslibFrontierGuide.ErrorCorrectingCodes}
 
 {include 1 CslibFrontierGuide.GameTheoryAndLearning}
 

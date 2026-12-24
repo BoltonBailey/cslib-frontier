@@ -63,7 +63,7 @@ chapter of the published guide. The archived chapters give background but no lon
 | `GameTheory/` | [Area guide](../CslibFrontier/GameTheory/AGENTS.md). Chapter: [Game Theory and Learning](https://www.cslib.io/cslib-frontier/guide/Game-Theory-and-Learning/). | [Strategic games](algorithms-and-memory/strategic-games.md), [mechanism design](algorithms-and-memory/mechanism-design.md) |
 | `Systems/` | Storage and crash recovery: a [single-byte transaction journal](../CslibFrontier/Systems/Storage/SingleByteJournal.lean), with [checked examples](../CslibFrontierTests/SingleByteJournal.lean). | — |
 | `Tactic/` | [Area guide](../CslibFrontier/Tactic/AGENTS.md), [tactic cookbook](tactic-cookbook.md). | [Proof automation](design-and-assurance/automation.md) |
-| `Foundations/` | [Area guide](../CslibFrontier/Foundations/AGENTS.md) to the [general mathematics](../CslibFrontier/Foundations/) used by the other areas. Chapter: [Analysis of Boolean Functions](https://www.cslib.io/cslib-frontier/guide/Analysis-of-Boolean-Functions/). | — |
+| `Foundations/` | [Area guide](../CslibFrontier/Foundations/AGENTS.md) to the [general mathematics](../CslibFrontier/Foundations/) used by the other areas. Chapters: [Analysis of Boolean Functions](https://www.cslib.io/cslib-frontier/guide/Analysis-of-Boolean-Functions/), [Error-Correcting Codes](https://www.cslib.io/cslib-frontier/guide/Error-Correcting-Codes/). | — |
 
 The deterministic polynomial-time examples build on Christian Reitwiessner's tidy machine
 calculus. The [Clique proof](../CslibFrontier/Computability/Complexity/Problems/Clique.lean)
