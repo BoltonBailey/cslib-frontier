@@ -20,17 +20,21 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Optimal `Ω(n / t)` multiparty number-in-hand set disjointness lower bounds
+# Optimal `Ω(n / t)` multiparty number-in-hand unique set disjointness lower bounds
 
-This module proves the optimal `Ω(n / t)` randomized communication-complexity lower bound for
-`t`-party number-in-hand (NIH) set disjointness (`DISJ_{n, t}`), even under the strict
-unique-intersection promise (`UniqueDisjointDomain t n`), over the canonical `ViewProtocol` /
-`NIH.view` layer in `CslibFrontier.Computability.Communication.NIH.Protocol`. It combines the
-information-statistics direct-sum framework of Bar-Yossef, Jayram, Kumar and Sivakumar
+This module proves the `Ω(n / t)` randomized communication-complexity lower bound for `t`-party
+number-in-hand (NIH) set disjointness (`DISJ_{n, t}`) under the strict unique-intersection
+promise (`UniqueDisjointDomain t n`), over the canonical `ViewProtocol` / `NIH.view` layer in
+`CslibFrontier.Computability.Communication.NIH.Protocol`. In the blackboard NIH model this
+`Ω(n / t)` bound is optimal for the unique-intersection promise problem `UniqueDisjointDomain t n`
+(for `2 ≤ t ≤ n`), whereas on the total domain `Set.univ` the problem `disjointness t n` requires
+`Ω(n + t)` communication. The proof combines the information-statistics direct-sum framework of
+Bar-Yossef, Jayram, Kumar and Sivakumar
 [BarYossefJayramKumarSivakumar2004, Section 5 (Theorem 5.6, Corollary 5.7); Section 6,
 Lemmas 6.2–6.5; Section 7, Theorem 7.1] with Jayram's *Hellinger Strikes Back* multiparty
 Hellinger inequality [Jayram2009], sharpening the `Ω(n / t²)` bound of
-[BarYossefJayramKumarSivakumar2004, Section 7, Theorem 7.1] to the optimal `Ω(n / t)`:
+[BarYossefJayramKumarSivakumar2004, Section 7, Theorem 7.1] to the optimal `Ω(n / t)` bound on
+`UniqueDisjointDomain t n`:
 
 1. **External information cost (`externalInfoCost_le_depth`, `condExternalInfoCost_le_depth`):**
    - For every deterministic NIH protocol `p : ViewProtocol X Z`,
@@ -62,8 +66,10 @@ Hellinger inequality [Jayram2009], sharpening the `Ω(n / t²)` bound of
        (`uniqueDisjoint_ecomplexity_ge`, `le_depth_of_solves_uniqueDisjoint`);
      * explicit `1 / 3`-error natural-number bound `n ≤ 72 * t * c`
        (`le_depth_of_solves_uniqueDisjoint_one_third`);
-     * and the corresponding total-domain lower bounds for `disjointness t n`
-       (`disjointness_ecomplexityFun_ge`, `le_depth_of_solves_disjointness_one_third`).
+     * and the weakened `Ω(n / t)` total-domain corollaries for `disjointness t n`
+       (`disjointness_ecomplexityFun_ge`, `le_depth_of_solves_disjointness_one_third`), derived by
+       monotonicity from `UniqueDisjointDomain t n ⊆ Set.univ` (not tight on `Set.univ`, where
+       total `disjointness t n` requires `Ω(n + t)`).
 
 ## Main definitions
 
@@ -99,13 +105,15 @@ Hellinger inequality [Jayram2009], sharpening the `Ω(n / t²)` bound of
 * `Cslib.Communication.NIH.uniqueDisjoint_condExternalInfoCost_ge`,
   `Cslib.Communication.NIH.uniqueDisjoint_ecomplexity_ge`,
   `Cslib.Communication.NIH.le_depth_of_solves_uniqueDisjoint`,
-  `Cslib.Communication.NIH.le_depth_of_solves_uniqueDisjoint_one_third`: optimal `Ω(n / t)`
-  information and communication lower bounds for `t`-party unique set disjointness
+  `Cslib.Communication.NIH.le_depth_of_solves_uniqueDisjoint_one_third`: `Ω(n / t)` information
+  and communication lower bounds for `t`-party unique set disjointness (optimal in the blackboard
+  NIH model for `2 ≤ t ≤ n`)
   [BarYossefJayramKumarSivakumar2004, Section 5 (Theorem 5.6, Corollary 5.7); Section 7,
   Theorem 7.1], [Jayram2009].
 * `Cslib.Communication.NIH.disjointness_ecomplexityFun_ge`,
-  `Cslib.Communication.NIH.le_depth_of_solves_disjointness_one_third`: total-domain `Ω(n / t)`
-  lower bounds for `t`-party set disjointness.
+  `Cslib.Communication.NIH.le_depth_of_solves_disjointness_one_third`: weakened `Ω(n / t)`
+  total-domain corollaries for `t`-party set disjointness (derived from the unique-intersection
+  bounds; total `disjointness t n` requires `Ω(n + t)`).
 
 ## References
 
@@ -512,8 +520,9 @@ theorem uniqueDisjoint_condExternalInfoCost_ge_of_hellingerSq_le
   exact Finset.sum_congr rfl fun d _ => mul_left_comm ..
 
 /-- **Optimal `Ω(n / t)` conditional external information lower bound for `t`-party unique set
-disjointness:** for every `2 ≤ t`, `n : ℕ`, `0 ≤ ε ≤ 1 / 2`, and every public-coin NIH protocol `π`
-solving `disjointness t n` on `UniqueDisjointDomain t n` with error at most `ε`,
+disjointness** (optimal in the blackboard NIH model for `2 ≤ t ≤ n` under the promise
+`UniqueDisjointDomain t n`): for every `2 ≤ t`, `n : ℕ`, `0 ≤ ε ≤ 1 / 2`, and every public-coin
+NIH protocol `π` solving `disjointness t n` on `UniqueDisjointDomain t n` with error at most `ε`,
 `n * (√(1 - ε) - √ε)² / (4 * t) ≤ condExternalInfoCost π (collapsingIndexDist _ n)
  (collapsingSlice t n)`
 [BarYossefJayramKumarSivakumar2004, Section 5 (Theorem 5.6, Corollary 5.7); Section 7,
@@ -528,7 +537,9 @@ theorem uniqueDisjoint_condExternalInfoCost_ge {t : ℕ} (ht : 2 ≤ t) (n : ℕ
     hellingerSq_leafDist_le_four_mul_sum π hε₀ hε hsolves
 
 /-- **Optimal `Ω(n / t)` public-coin NIH communication complexity lower bound for unique set
-disjointness:** for every `2 ≤ t`, `n : ℕ`, and `0 ≤ ε ≤ 1 / 2`,
+disjointness** (optimal in the blackboard NIH model for `2 ≤ t ≤ n` under the promise
+`UniqueDisjointDomain t n`, not on total `Set.univ`): for every `2 ≤ t`, `n : ℕ`, and
+`0 ≤ ε ≤ 1 / 2`,
 `n * (√(1 - ε) - √ε)² / (4 * t) ≤ ViewProtocol.PublicCoin.ecomplexity view ε
  (fun x b => disjointness t n x = b) (UniqueDisjointDomain t n)`
 [BarYossefJayramKumarSivakumar2004, Section 5 (Theorem 5.6, Corollary 5.7); Section 7,
@@ -579,11 +590,14 @@ theorem le_depth_of_solves_uniqueDisjoint_one_third {t n c : ℕ} (ht : 2 ≤ t)
   rw [← mul_div_assoc, div_le_iff₀ (by positivity)] at hreal
   exact_mod_cast (by push_cast; nlinarith : (n : ℝ) ≤ (72 * t * c : ℕ))
 
-/-- **Optimal `Ω(n / t)` public-coin NIH communication complexity lower bound for total `t`-party
-set disjointness:** for every `2 ≤ t`, `n : ℕ`, and `0 ≤ ε ≤ 1 / 2`,
-`n * (√(1 - ε) - √ε)² / (4 * t) ≤ ViewProtocol.PublicCoin.ecomplexityFun view ε (disjointness t n)`
-[BarYossefJayramKumarSivakumar2004, Section 7, Theorem 7.1],
-[Jayram2009]. -/
+/-- **`Ω(n / t)` public-coin NIH communication complexity lower bound for total `t`-party set
+disjointness** (weakened corollary of `uniqueDisjoint_ecomplexity_ge` via `Set.subset_univ`): for
+every `2 ≤ t`, `n : ℕ`, and `0 ≤ ε ≤ 1 / 2`,
+`n * (√(1 - ε) - √ε)² / (4 * t) ≤ ViewProtocol.PublicCoin.ecomplexityFun view ε (disjointness t n)`.
+This `Ω(n / t)` bound is optimal for the unique-intersection promise `UniqueDisjointDomain t n` in
+the blackboard NIH model (`2 ≤ t ≤ n`), not for total `Set.univ`, where `disjointness t n`
+requires `Ω(n + t)` communication
+[BarYossefJayramKumarSivakumar2004, Section 7, Theorem 7.1], [Jayram2009]. -/
 theorem disjointness_ecomplexityFun_ge {t : ℕ} (ht : 2 ≤ t) (n : ℕ) {ε : ℝ}
     (hε₀ : 0 ≤ ε) (hε : ε ≤ 1 / 2) :
     ENNReal.ofReal ((n : ℝ) * ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / (4 * t))) ≤
@@ -592,8 +606,9 @@ theorem disjointness_ecomplexityFun_ge {t : ℕ} (ht : 2 ≤ t) (n : ℕ) {ε : 
     (by exact_mod_cast ViewProtocol.PublicCoin.ecomplexity_mono (Set.subset_univ _))
 
 /-- Explicit `1 / 3`-error `Ω(n / t)` lower bound for total `t`-party set disjointness:
-`n ≤ 72 * t * c` whenever `π` computes `disjointness t n` with error at most `1 / 3` and depth
-at most `c`. -/
+`n ≤ 72 * t * c` whenever `π` computes `disjointness t n` on `Set.univ` with error at most `1 / 3`
+and depth at most `c`. This is a weakened corollary of
+`le_depth_of_solves_uniqueDisjoint_one_third` (total `disjointness t n` requires `Ω(n + t)`). -/
 theorem le_depth_of_solves_disjointness_one_third {t n c : ℕ} (ht : 2 ≤ t)
     (π : ViewProtocol.PublicCoin (fun _ : Fin t => BitString n) Bool)
     (hsolves : π.Solves view (1 / 3) (fun x b => disjointness t n x = b) Set.univ)
