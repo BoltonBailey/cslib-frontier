@@ -50,7 +50,9 @@ batched Fiat–Shamir Chaum–Pedersen DLEQ proofs, and ROM bounds):
     (identity `hashToGroup`, zero/order-multiple server keys across all three modes including empty
     batches, mismatched/identity `pkWord` in `.voprf`/`.poprf` single and batch evaluation,
     zero-tweak `.poprf` on empty batches, identity `st.requestWord`/`evalWord`/`pkWord`/`tpk`,
-    missing/bad DLEQ proofs, and concrete `ristretto255-SHA512` key-pair validation regressions).
+    `Spec` `finalize`/`voprfFinalize`/`poprfFinalize` zero-`evaluatedElement` rejection even under
+    accepting DLEQ proofs, missing/bad DLEQ proofs, and concrete `ristretto255-SHA512` key-pair
+    validation regressions).
   * Concrete `d23` batch collision bounds (`1 / 11`), `wireChallengeTranscript` injectivity,
     lazy-ROM completeness (`wordDleqRomVerify_complete`) and forged-proof rejection,
     `SigmaProtocol.chaumPedersen` equivalence, and the `schnorrGroups` / `d23` uniform-weight
@@ -571,6 +573,10 @@ example :
         [] [idSt] [[false, true]] none = none ∧
       wordProtocolFinalize schnorrDecodableGroups d23 (d23Cfg .oprf) d23H [false, true] [1] []
         okSt [true] none = none ∧
+      wordProtocolFinalize schnorrDecodableGroups d23 (d23Cfg .voprf) d23H [false, true] [1] []
+        okSt [true] (some ⟨3, 1⟩) = none ∧
+      wordProtocolFinalize schnorrDecodableGroups d23 (d23Cfg .poprf) d23H [false, true] [1] [1, 2]
+        okSt [true] (some ⟨3, 1⟩) = none ∧
       wordProtocolFinalize schnorrDecodableGroups d23 (d23Cfg .voprf) d23H [true] [1] []
         okSt [false, true] (some ⟨0, 0⟩) = none ∧
       wordProtocolFinalizeBatch schnorrDecodableGroups d23 (d23Cfg .voprf) d23H [true] [] []
@@ -599,6 +605,12 @@ example :
           decide)] at h1
       exact h1,
     wordProtocolFinalize_eq_none_of_wordCheckNonzero_false (d23Cfg .oprf) _ _ _ _ _ _ (by
+      simp only [WordPPT.wordCheckNonzero, schnorrDecodableGroups_isElem]
+      decide),
+    wordProtocolFinalize_eq_none_of_wordCheckNonzero_false (d23Cfg .voprf) _ _ _ _ _ _ (by
+      simp only [WordPPT.wordCheckNonzero, schnorrDecodableGroups_isElem]
+      decide),
+    wordProtocolFinalize_eq_none_of_wordCheckNonzero_false (d23Cfg .poprf) _ _ _ _ _ _ (by
       simp only [WordPPT.wordCheckNonzero, schnorrDecodableGroups_isElem]
       decide),
     wordProtocolFinalize_voprf_eq_none_of_pk_wordCheckNonzero_false rfl _ _ _ _ _ _ (by
@@ -714,6 +726,80 @@ example :
    wordProtocolEvaluate_poprf_eq_specPoprfEvaluate schnorrDecodableGroups d23 (d23Cfg .poprf)
     rfl d23H 3 (by decide) (fun _ => schnorrDecodableGroups.generator d23) [1] [1, 2]
     (d23H_group_eq_gen _ _)⟩
+
+/-- Concrete `d23` `Spec` zero-evaluation rejection across `finalize`, `voprfFinalize`, and
+`poprfFinalize`: with nonzero `blinded = g`, nonzero `pk = 3 • g`, nonzero
+`tweakedPublicKey = 6 • g`, and a proof `⟨3, 1⟩` that passes `verifyProof`, all three finalize
+functions reject `evaluatedElement = 0` with `none` (and `finalize` accepts nonzero `g`). -/
+example :
+    let g := schnorrDecodableGroups.generator d23
+    let pk := (3 : ZMod (schnorrDecodableGroups.order d23)) • g
+    let r : (ZMod (schnorrDecodableGroups.order d23))ˣ := ⟨2, 6, by decide, by decide⟩
+    let H3 : List Byte → ZMod (schnorrDecodableGroups.order d23) := fun _ => 3
+    let tpk := tweakedPublicKey g H3 pk [1, 2]
+    let hashesV := (d23Cfg .voprf).toDLEQHashes schnorrDecodableGroups d23 d23H
+    let hashesP := (d23Cfg .poprf).toDLEQHashes schnorrDecodableGroups d23 d23H
+    let stmtV := BatchedStatement.singleton pk g 0
+    let stmtP := BatchedStatement.singleton tpk 0 g
+    let prf : BatchedProof (schnorrDecodableGroups.order d23) := ⟨3, 1⟩
+    g ≠ 0 ∧ pk ≠ 0 ∧ tpk ≠ 0 ∧
+      verifyProof g hashesV.challenge stmtV (hashesV.weights stmtV) prf = true ∧
+      verifyProof g hashesP.challenge stmtP (hashesP.weights stmtP) prf = true ∧
+      finalize (fun _ u => u) ([1] : List Byte) r (0 : schnorrDecodableGroups.Carrier d23) =
+        none ∧
+      finalize (fun _ u => u) ([1] : List Byte) r g = some (r⁻¹ • g) ∧
+      voprfFinalize g hashesV (fun _ u => u) pk ([1] : List Byte) r g ⟨0, prf⟩ = none ∧
+      poprfFinalize g hashesP (fun _ _ u => u) H3 pk ([1] : List Byte) ([1, 2] : List Byte) r g
+        ⟨0, prf⟩ = none ∧
+      (∀ p : BatchedProof (schnorrDecodableGroups.order d23),
+        voprfFinalize g hashesV (fun _ u => u) pk ([1] : List Byte) r g ⟨0, p⟩ = none) ∧
+      (∀ p : BatchedProof (schnorrDecodableGroups.order d23),
+        poprfFinalize g hashesP (fun _ _ u => u) H3 pk ([1] : List Byte) ([1, 2] : List Byte) r g
+          ⟨0, p⟩ = none) := by
+  intro g pk r H3 tpk hashesV hashesP stmtV stmtP prf
+  have hgNe : g ≠ 0 := schnorrDecodableGroups.generator_ne_zero d23
+  have hpkNe : pk ≠ 0 := fun h => by
+    rw [← zero_smul (ZMod (schnorrDecodableGroups.order d23)) g] at h
+    exact absurd (schnorrDecodableGroups.smul_generator_injective d23 h)
+      (show (3 : ZMod 11) ≠ 0 by decide)
+  have htpkNe : tpk ≠ 0 := fun h => by
+    have hEq : ((3 : ZMod (schnorrDecodableGroups.order d23)) + 3) • g =
+        (0 : ZMod (schnorrDecodableGroups.order d23)) • g := by
+      simpa only [tpk, pk, tweakedPublicKey, H3, ← add_smul, zero_smul] using h
+    exact absurd (schnorrDecodableGroups.smul_generator_injective d23 hEq)
+      (show (3 : ZMod 11) + 3 ≠ 0 by decide)
+  have hchal (mode : Mode) (pk' M Z t2 t3 : schnorrDecodableGroups.Carrier d23) :
+      (d23Cfg mode).challengeHash schnorrDecodableGroups d23 d23H pk' M Z t2 t3 = 3 := by
+    obtain ⟨b1, h1, hl1⟩ := d23_hSer mode pk'
+    obtain ⟨b2, h2, hl2⟩ := d23_hSer mode M
+    obtain ⟨b3, h3, hl3⟩ := d23_hSer mode Z
+    obtain ⟨b4, h4, hl4⟩ := d23_hSer mode t2
+    obtain ⟨b5, h5, hl5⟩ := d23_hSer mode t3
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp
+      (Wire.challengeInput_isSome_iff.mpr ⟨hl1, hl2, hl3, hl4, hl5⟩)
+    simp only [GroupWireConfig.challengeHash, wordDleqChallenge, wireChallengeTranscript,
+      h1, h2, h3, h4, h5, hc, Option.bind_eq_bind, Option.bind_some, Option.map_some]
+    change ((3 % schnorrDecodableGroups.order d23 : ℕ) : ZMod (schnorrDecodableGroups.order d23)) =
+      (3 : ZMod (schnorrDecodableGroups.order d23))
+    rw [Nat.mod_eq_of_lt (by decide)]
+    simp only [Nat.cast_ofNat]
+  refine ⟨hgNe, hpkNe, htpkNe,
+    by
+      rw [verifyProof_eq_true_iff]
+      dsimp only [hashesV, GroupWireConfig.toDLEQHashes, prf]
+      exact (hchal .voprf _ _ _ _ _).symm,
+    by
+      rw [verifyProof_eq_true_iff]
+      dsimp only [hashesP, GroupWireConfig.toDLEQHashes, prf]
+      exact (hchal .poprf _ _ _ _ _).symm,
+    by simp only [finalize, ↓reduceIte],
+    by simp only [finalize, ite_eq_right hgNe],
+    by simp only [voprfFinalize, or_true, ↓reduceIte],
+    by simp only [poprfFinalize, or_true, ↓reduceIte],
+    fun p => voprfFinalize_of_evaluated_zero g hashesV (fun _ u => u) pk ([1] : List Byte) r g
+      (resp := ⟨0, p⟩) rfl,
+    fun p => poprfFinalize_of_evaluated_zero g hashesP (fun _ _ u => u) H3 pk ([1] : List Byte)
+      ([1, 2] : List Byte) r g (resp := ⟨0, p⟩) rfl⟩
 
 /-- Concrete `d23` server key-pair regression probes: valid nonzero key pair `(3, 3•g)` succeeds
 in `wordCheckKeyPair` and `wordProtocolEvaluate`; zero and order-multiple keys (`sk = 0, 11`) are

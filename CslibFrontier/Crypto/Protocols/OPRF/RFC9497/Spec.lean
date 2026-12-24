@@ -93,6 +93,7 @@ emulation, programmable random-oracle reductions, and strict-PPT realizations ar
   `Cslib.Crypto.Protocols.OPRF.RFC9497.poprfFinalize_of_tweakedPublicKey_zero`,
   `Cslib.Crypto.Protocols.OPRF.RFC9497.poprfFinalize_zero_blinded`,
   `Cslib.Crypto.Protocols.OPRF.RFC9497.poprfFinalize_zero_pk`,
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.poprfFinalize_of_evaluated_zero`,
   `Cslib.Crypto.Protocols.OPRF.RFC9497.decodeNonzero_eq_some_iff`: zero-tweak and identity-element
   rejection boundary theorems.
 
@@ -484,6 +485,14 @@ theorem poprfFinalize_zero_pk (g : G) (hashes : DLEQHashes q G)
     (r : (ZMod q)ˣ) (blinded : G) (resp : VerifiableEvaluation q G) :
     poprfFinalize g hashes H2 H3 0 x info r blinded resp = none := by
   simp only [poprfFinalize, true_or, or_true, ↓reduceIte]
+
+/-- `poprfFinalize` rejects a response whose evaluated element is the identity `0`. -/
+theorem poprfFinalize_of_evaluated_zero (g : G) (hashes : DLEQHashes q G)
+    (H2 : Input → Info → G → Output) (H3 : Info → ZMod q) (pk : G) (x : Input) (info : Info)
+    (r : (ZMod q)ˣ) (blinded : G) {resp : VerifiableEvaluation q G}
+    (heval : resp.evaluatedElement = 0) :
+    poprfFinalize g hashes H2 H3 pk x info r blinded resp = none := by
+  simp only [poprfFinalize, heval, or_true, ↓reduceIte]
 
 /-- **Exact honest-run correctness for RFC 9497 `POPRF` (`mode = 0x02`)**: for prime `q`,
 nonzero generator `g ≠ 0`, and nonzero server key `sk ≠ 0`, blinding, tweaked-key evaluation

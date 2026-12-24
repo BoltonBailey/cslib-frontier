@@ -30,8 +30,10 @@ byte-level wire framing (`Cslib.Crypto.Protocols.OPRF.RFC9497.Wire`) for
    `Pr[t2 = 0] = 0` vs `1 / 7` for an unconditioned `(c, s)` simulator, and evaluation of
    `computeComposites_falseBatch_prob_eq` on a corrupted 2-element batch.
 4. **Zero-tweak, identity-element, zero-key, and degenerate-generator boundaries:** `H1 0 = 0`,
-   `blinded = 0`, `evaluated = 0`, and `pk = 0` rejection across `finalize`, `voprfFinalize`, and
-   `poprfFinalize`, `sk + H3 info = 0` POPRF abort on both server and client sides, counterexamples
+   `blinded = 0`, `evaluated = 0` (including forged DLEQ proofs where `verifyProof = true` on
+   nonzero `blinded`, `pk`, and `tweakedPK`), and `pk = 0` rejection across `finalize`,
+   `voprfFinalize`, and `poprfFinalize`, `sk + H3 info = 0` POPRF abort on both server and client
+   sides, counterexamples
    at `sk = 0` showing `hsk : sk ≠ 0` is essential in `finalize_blindEvaluate_eq_evaluate`,
    `voprfFinalize_voprfBlindEvaluate_eq_evaluate`, and
    `poprfFinalize_poprfBlindEvaluate_eq_poprfEvaluate`, and counterexamples at `g = 0` showing
@@ -273,6 +275,32 @@ private example :
       poprfEvaluate H1_7 H2_poprf7 H3_7 sk7 0 2 = none := by
   refine ⟨by decide, by decide, by decide, by decide, by decide, by simp, by simp, by decide,
     by decide, by simp, by grind, by decide, by decide⟩
+
+/-- Explicit `evaluatedElement = 0` rejection even when `blinded ≠ 0`, `pk ≠ 0`,
+`tweakedPublicKey ≠ 0`, and the DLEQ proof itself satisfies `verifyProof = true`: both
+`voprfFinalize` (proof `⟨1, 1⟩`) and `poprfFinalize` (proof `⟨4, 2⟩`) still abort with `none`,
+matching `voprfFinalize_of_evaluated_zero` and `poprfFinalize_of_evaluated_zero` for all proofs. -/
+private example :
+    let tpk := tweakedPublicKey g7 H3_7 pk7 2
+    let stmtV := BatchedStatement.singleton pk7 (2 : ZMod 7) (0 : ZMod 7)
+    let stmtP := BatchedStatement.singleton tpk (0 : ZMod 7) (2 : ZMod 7)
+    let prfV : BatchedProof 7 := ⟨1, 1⟩
+    let prfP : BatchedProof 7 := ⟨4, 2⟩
+    (2 : ZMod 7) ≠ 0 ∧ pk7 ≠ 0 ∧ tpk ≠ 0 ∧
+      verifyProof g7 testHashes7.challenge stmtV (testHashes7.weights stmtV) prfV = true ∧
+      verifyProof g7 testHashes7.challenge stmtP (testHashes7.weights stmtP) prfP = true ∧
+      voprfFinalize g7 testHashes7 H2_oprf7 pk7 2 blind7 (2 : ZMod 7) ⟨0, prfV⟩ = none ∧
+      poprfFinalize g7 testHashes7 H2_poprf7 H3_7 pk7 2 2 blind7 (2 : ZMod 7) ⟨0, prfP⟩ = none ∧
+      (∀ prf : BatchedProof 7,
+        voprfFinalize g7 testHashes7 H2_oprf7 pk7 2 blind7 (2 : ZMod 7) ⟨0, prf⟩ = none) ∧
+      (∀ prf : BatchedProof 7,
+        poprfFinalize g7 testHashes7 H2_poprf7 H3_7 pk7 2 2 blind7 (2 : ZMod 7) ⟨0, prf⟩ =
+          none) := by
+  refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+    fun prf => voprfFinalize_of_evaluated_zero g7 testHashes7 H2_oprf7 pk7 2 blind7 (2 : ZMod 7)
+      (resp := ⟨0, prf⟩) rfl,
+    fun prf => poprfFinalize_of_evaluated_zero g7 testHashes7 H2_poprf7 H3_7 pk7 2 2 blind7
+      (2 : ZMod 7) (resp := ⟨0, prf⟩) rfl⟩
 
 /-- Counterexample at `sk = 0` showing `hsk : sk ≠ 0` is essential in
 `finalize_blindEvaluate_eq_evaluate`, `voprfFinalize_voprfBlindEvaluate_eq_evaluate`, and
