@@ -13,9 +13,7 @@ public import CslibFrontier.GameTheory.Extensive.SequenceForm
 public import Mathlib.Order.Bounds.Defs
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Two-player sequence-form equilibria, best-response LP duality, and zero-sum games
@@ -41,12 +39,15 @@ extensive-form games with perfect recall ([vonStengel2007], Sections 3.10–3.11
   player and information-set types of any size (`exists_isBehaviorNash`). This
   is the identity case of `exists_isBehaviorNash_map`.
 * **Two-player zero-sum sequence-form LP minimax theorem**
-  (`ExtensiveTree.IsZeroSum.exists_seq_lp_minimax`, [vonStengel2007], Theorem 3.13, Section 3.11,
-  p. 73): in a two-player zero-sum extensive-form game with perfect recall, applying
-  linear-programming strong duality directly to the sequence-form LP pair produces optimal
-  realization plans `(x*, y*)` forming a sequence-form Nash equilibrium / saddle point together with
-  induced minimax behavioral strategies via Kuhn's theorem
-  (`ExtensiveTree.IsZeroSum.exists_behavior_minimax`).
+  (`ExtensiveTree.IsZeroSum.isSeqNash_of_seq_lp_eq`,
+  `ExtensiveTree.IsZeroSum.exists_seq_lp_minimax`,
+  `ExtensiveTree.IsZeroSum.isSeqNash_iff_exists_seq_lp_optimal`, [vonStengel2007], Theorem 3.13,
+  Section 3.11, p. 73): in a two-player zero-sum extensive-form game with perfect recall, applying
+  linear-programming strong duality directly to the sequence-form LP pair proves primal and dual
+  attain a common optimal value `v`, any optimal primal-dual solutions `(x*, q*)`, `(y*, p*)` form
+  a sequence-form Nash equilibrium with payoff `v`, and conversely every sequence-form Nash
+  equilibrium extends to optimal LP solutions, together with induced minimax behavioral strategies
+  via Kuhn's theorem (`ExtensiveTree.IsZeroSum.exists_behavior_minimax`).
 
 ## Main definitions
 
@@ -76,10 +77,12 @@ extensive-form games with perfect recall ([vonStengel2007], Sections 3.10–3.11
   `Cslib.GameTheory.Extensive.exists_isSeqNash`,
   `Cslib.GameTheory.Extensive.exists_isBehaviorNash`: equivalence and existence of sequence-form
   and behavioral Nash equilibria.
-* `Cslib.GameTheory.Extensive.ExtensiveTree.IsZeroSum.exists_seq_lp_minimax`,
+* `Cslib.GameTheory.Extensive.ExtensiveTree.IsZeroSum.isSeqNash_of_seq_lp_eq`,
+  `Cslib.GameTheory.Extensive.ExtensiveTree.IsZeroSum.exists_seq_lp_minimax`,
+  `Cslib.GameTheory.Extensive.ExtensiveTree.IsZeroSum.isSeqNash_iff_exists_seq_lp_optimal`,
   `Cslib.GameTheory.Extensive.ExtensiveTree.IsZeroSum.exists_behavior_minimax`: **Theorem 3.13**
-  ([vonStengel2007], Section 3.11, p. 73) — zero-sum extensive-form minimax equilibrium directly
-  from sequence-form LP duality.
+  ([vonStengel2007], Section 3.11, p. 73): zero-sum extensive-form minimax equilibrium
+  construction and characterization directly from sequence-form LP duality.
 
 ## References
 
@@ -254,7 +257,7 @@ private theorem ExtensiveTree.IsRealizationPlan.dotProduct_seqMat_transpose_mulV
 open Classical in
 /-- **Sequence-form weak duality**: a payoff vector `c ≤ (seqMat T i)ᵀ *ᵥ q` pays a realization
 plan at most `q none`. -/
-private theorem ExtensiveTree.IsRealizationPlan.dotProduct_le [DecidableEq ι]
+theorem ExtensiveTree.IsRealizationPlan.dotProduct_le [DecidableEq ι]
     [∀ j h, Fintype (Act j h)] {T : ExtensiveTree ι H Act} {i : ι} [Fintype (H i)]
     {x c : SeqVar T i → ℝ} {q : Option {h : H i // T.OccursInfoSet i h} → ℝ}
     (hx : T.IsRealizationPlan i x) (hq : c ≤ (seqMat T i)ᵀ *ᵥ q) : x ⬝ᵥ c ≤ q none :=
@@ -263,7 +266,7 @@ private theorem ExtensiveTree.IsRealizationPlan.dotProduct_le [DecidableEq ι]
 open Classical in
 /-- **Sequence-form weak duality**: a payoff vector `c ≥ (seqMat T i)ᵀ *ᵥ q` pays a realization
 plan at least `q none`. -/
-private theorem ExtensiveTree.IsRealizationPlan.le_dotProduct [DecidableEq ι]
+theorem ExtensiveTree.IsRealizationPlan.le_dotProduct [DecidableEq ι]
     [∀ j h, Fintype (Act j h)] {T : ExtensiveTree ι H Act} {i : ι} [Fintype (H i)]
     {x c : SeqVar T i → ℝ} {q : Option {h : H i // T.OccursInfoSet i h} → ℝ}
     (hx : T.IsRealizationPlan i x) (hq : (seqMat T i)ᵀ *ᵥ q ≤ c) : q none ≤ x ⬝ᵥ c :=
@@ -767,7 +770,10 @@ theorem seqPayoffMat_true_of_perfectRecall [∀ i h, Fintype (Act i h)] [∀ i h
   linarith
 
 open Classical in
-private theorem seq_weak_duality_lower [∀ i h, Fintype (Act i h)] {T : ExtensiveTree Bool H Act}
+/-- One-sided lower weak duality for player `false`'s maximin sequence-form LP: any realization
+plan `y` for player `true` satisfies `q none ≤ x ⬝ᵥ (T.seqPayoffMat false *ᵥ y)` whenever
+`(seqMat T true)ᵀ *ᵥ q ≤ (T.seqPayoffMat false)ᵀ *ᵥ x`. -/
+theorem seq_weak_duality_lower [∀ i h, Fintype (Act i h)] {T : ExtensiveTree Bool H Act}
     [Fintype (H true)]
     {x : SeqVar T false → ℝ} {y : SeqVar T true → ℝ}
     {q : Option {h : H true // T.OccursInfoSet true h} → ℝ}
@@ -793,12 +799,36 @@ theorem seq_weak_duality [∀ i h, Fintype (Act i h)] {T : ExtensiveTree Bool H 
   ⟨seq_weak_duality_lower hy hq, hx.dotProduct_le hp⟩
 
 open Classical in
+/-- Any primal-feasible pair `(x, q)` and dual-feasible pair `(y, p)` of the zero-sum sequence-form
+LP pair ([vonStengel2007], Theorem 3.13, Section 3.11, p. 73) with equal objective values
+`q none = p none` form a sequence-form Nash equilibrium `(x, y)` with payoff
+`x ⬝ᵥ (T.seqPayoffMat false *ᵥ y) = q none`. -/
+theorem isSeqNash_of_seq_lp_eq [∀ i h, Fintype (Act i h)] [∀ i h, Nonempty (Act i h)]
+    {T : ExtensiveTree Bool H Act} [Fintype (H false)] [Fintype (H true)]
+    (hpr : ∀ i, T.PerfectRecall i) (hzs : T.IsZeroSum)
+    {x : SeqVar T false → ℝ} {y : SeqVar T true → ℝ}
+    {q : Option {h : H true // T.OccursInfoSet true h} → ℝ}
+    {p : Option {h : H false // T.OccursInfoSet false h} → ℝ}
+    (hx : T.IsRealizationPlan false x) (hy : T.IsRealizationPlan true y)
+    (hq : (seqMat T true)ᵀ *ᵥ q ≤ (T.seqPayoffMat false)ᵀ *ᵥ x)
+    (hp : T.seqPayoffMat false *ᵥ y ≤ (seqMat T false)ᵀ *ᵥ p)
+    (hqp : q none = p none) :
+    T.IsSeqNash x y ∧ x ⬝ᵥ (T.seqPayoffMat false *ᵥ y) = q none := by
+  have hmid : x ⬝ᵥ (T.seqPayoffMat false *ᵥ y) = q none :=
+    le_antisymm (hqp ▸ hx.dotProduct_le hp) (seq_weak_duality_lower hy hq)
+  refine ⟨⟨⟨hx, fun x' hx' => hmid ▸ hqp ▸ hx'.dotProduct_le hp⟩, ⟨hy, fun y' hy' => ?_⟩⟩, hmid⟩
+  rw [hzs.seqPayoffMat_true_of_perfectRecall hpr, neg_mulVec, dotProduct_neg, neg_mulVec,
+    dotProduct_neg, neg_le_neg_iff, hmid]
+  exact seq_weak_duality_lower hy' hq
+
+open Classical in
 /-- **Zero-sum sequence-form LP minimax theorem** ([vonStengel2007], Theorem 3.13, Section 3.11,
 p. 73): in a two-player zero-sum extensive-form game with perfect recall, the sequence-form LP pair
 `max { q none | x ≥ 0, E₁ x = e₁, E₂ᵀ q ≤ Aᵀ x }` and
 `min { p none | y ≥ 0, E₂ y = e₂, A y ≤ E₁ᵀ p }` attains a common optimal value `v`, and any
-optimal solutions `(x*, y*)` form a sequence-form Nash equilibrium / minimax saddle point with
-value `x* ⬝ᵥ A *ᵥ y* = v`. Proved directly from LP duality without fixed-point theorems. -/
+optimal solutions `(x*, q*)`, `(y*, p*)` form a sequence-form Nash equilibrium / minimax saddle
+point with value `x* ⬝ᵥ A *ᵥ y* = v`. Proved directly from LP duality without fixed-point
+theorems; see `isSeqNash_iff_exists_seq_lp_optimal` for the converse characterization. -/
 theorem exists_seq_lp_minimax [∀ i h, Fintype (Act i h)] [∀ i h, Nonempty (Act i h)]
     {T : ExtensiveTree Bool H Act} [Fintype (H false)] [Fintype (H true)]
     (hpr : ∀ i, T.PerfectRecall i) (hzs : T.IsZeroSum) :
@@ -815,7 +845,13 @@ theorem exists_seq_lp_minimax [∀ i h, Fintype (Act i h)] [∀ i h, Nonempty (A
       IsLeast
         ((fun w : (SeqVar T true → ℝ) × (Option {h : H false // T.OccursInfoSet false h} → ℝ) =>
           w.2 none) '' {w | T.IsRealizationPlan true w.1 ∧
-            T.seqPayoffMat false *ᵥ w.1 ≤ (seqMat T false)ᵀ *ᵥ w.2}) v := by
+            T.seqPayoffMat false *ᵥ w.1 ≤ (seqMat T false)ᵀ *ᵥ w.2}) v ∧
+      (∀ x' y' q' p',
+        T.IsRealizationPlan false x' → T.IsRealizationPlan true y' →
+        (seqMat T true)ᵀ *ᵥ q' ≤ (T.seqPayoffMat false)ᵀ *ᵥ x' →
+        T.seqPayoffMat false *ᵥ y' ≤ (seqMat T false)ᵀ *ᵥ p' →
+        q' none = v → p' none = v →
+        T.IsSeqNash x' y' ∧ x' ⬝ᵥ (T.seqPayoffMat false *ᵥ y') = v) := by
   classical
   let E₂ := seqMat T true
   let A₀ := T.seqPayoffMat false
@@ -851,18 +887,70 @@ theorem exists_seq_lp_minimax [∀ i h, Fintype (Act i h)] [∀ i h, Nonempty (A
   obtain ⟨p, hp, hwp⟩ := exists_vecMul_planMat_le (w := w₁) fun r => hw (.inl r)
   rw [add_neg_eq_zero.1 hwM.1] at hp
   simp only [sumElim_dotProduct_sumElim, dotProduct_zero, add_zero, hwp, hobj] at hwu
-  have hmid : x ⬝ᵥ (A₀ *ᵥ y) = q none :=
-    le_antisymm (hwu ▸ hu.1.dotProduct_le hp) (seq_weak_duality_lower hy hu.2)
-  refine ⟨q none, x, y, q, p, hu.1, hy, hu.2, hp, hmid, rfl, hwu,
-    ⟨⟨hu.1, fun x' hx' => hmid ▸ hwu ▸ hx'.dotProduct_le hp⟩, ⟨hy, fun y' hy' => ?_⟩⟩,
-    ⟨⟨(x, q), hu, rfl⟩, ?_⟩, ⟨⟨(y, p), ⟨hy, hp⟩, hwu⟩, ?_⟩⟩
-  · rw [hzs.seqPayoffMat_true_of_perfectRecall hpr, neg_mulVec, dotProduct_neg, neg_mulVec,
-      dotProduct_neg, neg_le_neg_iff, hmid]
-    exact seq_weak_duality_lower hy' hu.2
+  obtain ⟨hnash, hmid⟩ := hzs.isSeqNash_of_seq_lp_eq hpr hu.1 hy hu.2 hp hwu.symm
+  refine ⟨q none, x, y, q, p, hu.1, hy, hu.2, hp, hmid, rfl, hwu, hnash,
+    ⟨⟨(x, q), hu, rfl⟩, ?_⟩, ⟨⟨(y, p), ⟨hy, hp⟩, hwu⟩, ?_⟩,
+    fun _ _ _ _ hx' hy' hq' hp' hqv hpv =>
+      hqv ▸ hzs.isSeqNash_of_seq_lp_eq hpr hx' hy' hq' hp' (hqv.trans hpv.symm)⟩
   · rintro _ ⟨⟨x', q'⟩, hxq, rfl⟩
     exact ((seq_weak_duality_lower hy hxq.2).trans (hxq.1.dotProduct_le hp)).trans_eq hwu
   · rintro _ ⟨⟨y', p'⟩, ⟨hy', hp'⟩, rfl⟩
     exact (seq_weak_duality_lower hy' hu.2).trans (hu.1.dotProduct_le hp')
+
+open Classical in
+/-- **LP optimality characterization of zero-sum sequence-form Nash equilibria** ([vonStengel2007],
+Theorem 3.13, Section 3.11, p. 73): in a two-player zero-sum extensive-form game with perfect
+recall, `(x, y)` is a sequence-form Nash equilibrium iff `x` extends to an optimal solution
+`(x, q)` of the maximin sequence-form LP and `y` extends to an optimal solution `(y, p)` of the
+minimax sequence-form LP. -/
+theorem isSeqNash_iff_exists_seq_lp_optimal [∀ i h, Fintype (Act i h)] [∀ i h, Nonempty (Act i h)]
+    {T : ExtensiveTree Bool H Act} [Fintype (H false)] [Fintype (H true)]
+    (hpr : ∀ i, T.PerfectRecall i) (hzs : T.IsZeroSum)
+    (x : SeqVar T false → ℝ) (y : SeqVar T true → ℝ) :
+    T.IsSeqNash x y ↔
+      (∃ q : Option {h : H true // T.OccursInfoSet true h} → ℝ,
+        T.IsRealizationPlan false x ∧
+        (seqMat T true)ᵀ *ᵥ q ≤ (T.seqPayoffMat false)ᵀ *ᵥ x ∧
+        IsGreatest
+          ((fun u : (SeqVar T false → ℝ) × (Option {h : H true // T.OccursInfoSet true h} → ℝ) =>
+            u.2 none) '' {u | T.IsRealizationPlan false u.1 ∧
+              (seqMat T true)ᵀ *ᵥ u.2 ≤ (T.seqPayoffMat false)ᵀ *ᵥ u.1}) (q none)) ∧
+      (∃ p : Option {h : H false // T.OccursInfoSet false h} → ℝ,
+        T.IsRealizationPlan true y ∧
+        T.seqPayoffMat false *ᵥ y ≤ (seqMat T false)ᵀ *ᵥ p ∧
+        IsLeast
+          ((fun w : (SeqVar T true → ℝ) × (Option {h : H false // T.OccursInfoSet false h} → ℝ) =>
+            w.2 none) '' {w | T.IsRealizationPlan true w.1 ∧
+              T.seqPayoffMat false *ᵥ w.1 ≤ (seqMat T false)ᵀ *ᵥ w.2}) (p none)) := by
+  constructor
+  · intro hnash
+    obtain ⟨hx, hy, p, q', hp, hq', hcsx, hcsy⟩ := (isSeqNash_iff_complementarity hpr x y).1 hnash
+    have hzsA : T.seqPayoffMat true = -T.seqPayoffMat false :=
+      hzs.seqPayoffMat_true_of_perfectRecall hpr
+    have hq : (seqMat T true)ᵀ *ᵥ (-q') ≤ (T.seqPayoffMat false)ᵀ *ᵥ x := by
+      rw [hzsA, transpose_neg, neg_mulVec] at hq'
+      rw [mulVec_neg]
+      exact neg_le.1 hq'
+    have hp_eq : x ⬝ᵥ (T.seqPayoffMat false *ᵥ y) = p none := by
+      rw [← hx.dotProduct_seqMat_transpose_mulVec p]
+      exact sum_congr rfl fun σ _ => (hcsx σ).elim (fun h0 => by simp [h0]) fun heq => by rw [heq]
+    have hq_eq : x ⬝ᵥ (T.seqPayoffMat false *ᵥ y) = (-q') none := by
+      have h1 : y ⬝ᵥ ((seqMat T true)ᵀ *ᵥ q') = y ⬝ᵥ ((T.seqPayoffMat true)ᵀ *ᵥ x) :=
+        sum_congr rfl fun τ _ => (hcsy τ).elim (fun h0 => by simp [h0]) fun heq => by rw [heq]
+      rw [hy.dotProduct_seqMat_transpose_mulVec, hzsA, transpose_neg, neg_mulVec, dotProduct_neg,
+        dotProduct_comm, mulVec_transpose, ← dotProduct_mulVec] at h1
+      simpa only [Pi.neg_apply, neg_neg] using congrArg Neg.neg h1.symm
+    have hqp : (-q') none = p none := hq_eq.symm.trans hp_eq
+    refine ⟨⟨-q', hx, hq, ⟨(x, -q'), ⟨hx, hq⟩, rfl⟩, ?_⟩,
+      ⟨p, hy, hp, ⟨(y, p), ⟨hy, hp⟩, rfl⟩, ?_⟩⟩
+    · rintro _ ⟨⟨x', q''⟩, ⟨hx', hq''⟩, rfl⟩
+      exact ((seq_weak_duality_lower hy hq'').trans (hx'.dotProduct_le hp)).trans_eq hqp.symm
+    · rintro _ ⟨⟨y', p'⟩, ⟨hy', hp'⟩, rfl⟩
+      exact hqp.symm.trans_le ((seq_weak_duality_lower hy' hq).trans (hx.dotProduct_le hp'))
+  · rintro ⟨⟨q, hx, hq, hmax⟩, ⟨p, hy, hp, hmin⟩⟩
+    obtain ⟨v, _, _, _, _, _, _, _, _, _, _, _, _, hmaxV, hminV, hall⟩ :=
+      hzs.exists_seq_lp_minimax hpr
+    exact (hall x y q p hx hy hq hp (hmax.unique hmaxV) (hmin.unique hminV)).1
 
 /-- In a zero-sum extensive-form game with perfect recall, LP strong duality also constructs an
 explicit minimax behavioral Nash equilibrium profile `β` realizing the minimax game value. -/
@@ -874,7 +962,7 @@ theorem exists_behavior_minimax [∀ i h, Fintype (Act i h)] [∀ i h, Nonempty 
   classical
   let _ := Fintype.ofFinite (H false)
   let _ := Fintype.ofFinite (H true)
-  obtain ⟨v, _, _, _, _, _, _, _, _, hmid, _, _, hnash, _, _⟩ := hzs.exists_seq_lp_minimax hpr
+  obtain ⟨v, _, _, _, _, _, _, _, _, hmid, _, _, hnash, _, _, _⟩ := hzs.exists_seq_lp_minimax hpr
   obtain ⟨β, hβ_nash, hev⟩ := isBehaviorNash_of_isSeqNash hpr hnash
   have hev0 : T.evalBehavior β false = v := hev.trans hmid
   exact ⟨v, β, hβ_nash, hev0, by rw [hzs.evalBehavior_true, hev0]⟩

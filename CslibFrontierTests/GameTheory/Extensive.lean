@@ -4,10 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.GameTheory.Extensive.PerfectInfo
-import CslibFrontier.GameTheory.Extensive.Basic
-import CslibFrontier.GameTheory.Extensive.SequenceForm
-import Mathlib.Data.Fin.VecNotation
+import CslibFrontier.GameTheory.Extensive.ZeroSum
 
 /-!
 # Extensive-form games, backward induction, sequence form, and Kuhn's theorem
@@ -36,6 +33,12 @@ Non-vacuous checked examples exercising finite extensive-form games and [vonSten
   repeated-information-set sense) in which a mixed strategy `½(false, false) + ½(true, true)` has no
   realization-equivalent behavior strategy, showing perfect recall cannot be dropped from Kuhn's
   theorem.
+* Zero-sum sequence-form LP optimality witnesses (`zeroSumTieTree`, `zeroSumChoiceTree`):
+  verifies that on a 2-action zero-sum tree with multiple optimal LP solutions, both distinct
+  optimal realization plans are certified as sequence-form Nash equilibria
+  (`isSeqNash_of_seq_lp_eq`, `exists_seq_lp_minimax`, `isSeqNash_iff_exists_seq_lp_optimal`), and
+  on an asymmetric 2-action zero-sum tree a feasible suboptimal pair with `q none < p none` fails
+  `IsSeqNash`, whereas closing the duality gap certifies `IsSeqNash` with payoff `1`.
 -/
 
 namespace CslibFrontierTests.GameTheory.Extensive
@@ -742,5 +745,288 @@ theorem forgetfulGame_no_realizationEquiv_behavior :
       _ = 0 * 0 := by rw [← hft, ← htf]
       _ = 0 := by norm_num
   norm_num at hcontra
+
+/-! ### 5. Zero-sum sequence-form LP optimality witnesses -/
+
+/-- Single information set per player for the 2-action zero-sum LP witnesses. -/
+abbrev zeroSumLpH : Bool → Type := fun _ => Unit
+
+/-- Binary actions at every information set for the 2-action zero-sum LP witnesses. -/
+abbrev zeroSumLpAct : ∀ i : Bool, zeroSumLpH i → Type := fun _ _ => Bool
+
+/-- Zero-payoff 2-action extensive-form tree: player `false` picks `false` or `true`, both yielding
+payoff `(0, 0)`. -/
+abbrev zeroSumTieTree : ExtensiveTree Bool zeroSumLpH zeroSumLpAct :=
+  .decision false () fun _ => .leaf (fun _ => 0)
+
+/-- Asymmetric 2-action zero-sum tree: player `false` picks `false` for payoff `(1, -1)` or `true`
+for payoff `(0, 0)`. -/
+abbrev zeroSumChoiceTree : ExtensiveTree Bool zeroSumLpH zeroSumLpAct :=
+  .decision false () fun a => .leaf fun i =>
+    match a, i with
+    | false, false => 1
+    | false, true => -1
+    | true, _ => 0
+
+private theorem decision_leaf_perfectRecall (pay : Bool → Bool → ℝ) :
+    ∀ i, (ExtensiveTree.decision (H := zeroSumLpH) (Act := zeroSumLpAct) false ()
+      fun a => .leaf (pay a)).PerfectRecall i := by
+  intro i h v₁ v₂ hv₁ hv₂
+  cases i
+  · rcases v₁ with _ | ⟨⟩ | ⟨_, s₁⟩
+    · rcases v₂ with _ | ⟨⟩ | ⟨_, s₂⟩
+      · rfl
+      · cases s₂; simp at hv₂
+    · cases s₁; simp at hv₁
+  · rcases v₁ with _ | ⟨⟩ | ⟨_, s₁⟩
+    · simp at hv₁
+    · cases s₁; simp at hv₁
+
+private theorem decision_leaf_seqVar_true_eq_nil (pay : Bool → Bool → ℝ)
+    (τ : SeqVar (ExtensiveTree.decision (H := zeroSumLpH) (Act := zeroSumLpAct) false ()
+      fun a => .leaf (pay a)) true) :
+    τ = SeqVar.nil _ true := by
+  obtain ⟨z, rem, hz⟩ := τ.property
+  rcases z with _ | ⟨⟩ | ⟨_, l⟩
+  cases l
+  change τ.val ++ rem = [] at hz
+  exact Subtype.ext (List.append_eq_nil_iff.1 hz).1
+
+private theorem decision_leaf_infoSeq_false (pay : Bool → Bool → ℝ) :
+    (ExtensiveTree.decision (H := zeroSumLpH) (Act := zeroSumLpAct) false ()
+      fun a => .leaf (pay a)).infoSeq false () = [] := by
+  have hpr := decision_leaf_perfectRecall pay false
+  simpa [Node.playerSeq] using (hpr.playerSeq_eq_infoSeq (v := Node.here) rfl).symm
+
+open Classical in
+/-- Positive witness: on `zeroSumTieTree`, both distinct primal-optimal realization plans `x₁`
+(playing `false`) and `x₂` (playing `true`) paired with `y` are certified as sequence-form Nash
+equilibria with payoff `0`, exercising `seq_weak_duality_lower`, `dotProduct_le`, `le_dotProduct`,
+the universal clause of `exists_seq_lp_minimax`, `isSeqNash_of_seq_lp_eq`, and both directions of
+`isSeqNash_iff_exists_seq_lp_optimal`. -/
+theorem zeroSumTieTree_both_optimal_isSeqNash :
+    let x₁ := zeroSumTieTree.pureToRealizationPlan false (fun _ => false)
+    let x₂ := zeroSumTieTree.pureToRealizationPlan false (fun _ => true)
+    let y := zeroSumTieTree.pureToRealizationPlan true (fun _ => false)
+    x₁ ≠ x₂ ∧
+      zeroSumTieTree.IsSeqNash x₁ y ∧
+      zeroSumTieTree.IsSeqNash x₂ y ∧
+      x₁ ⬝ᵥ (zeroSumTieTree.seqPayoffMat false *ᵥ y) = 0 ∧
+      x₂ ⬝ᵥ (zeroSumTieTree.seqPayoffMat false *ᵥ y) = 0 := by
+  intro x₁ x₂ y
+  have hpr : ∀ i, zeroSumTieTree.PerfectRecall i := decision_leaf_perfectRecall _
+  have hzs : zeroSumTieTree.IsZeroSum := fun z => by
+    rcases z with _ | ⟨⟩ | ⟨_, l⟩
+    cases l
+    norm_num
+  have hA0 : zeroSumTieTree.seqPayoffMat false = 0 := by
+    ext σ₀ σ₁
+    rw [seqPayoffMat_apply]
+    exact sum_eq_zero fun z _ => by
+      rcases z with _ | ⟨⟩ | ⟨_, l⟩
+      cases l
+      simp
+  have hx₁ : zeroSumTieTree.IsRealizationPlan false x₁ :=
+    isRealizationPlan_pureToRealizationPlan (hpr false) _
+  have hx₂ : zeroSumTieTree.IsRealizationPlan false x₂ :=
+    isRealizationPlan_pureToRealizationPlan (hpr false) _
+  have hy : zeroSumTieTree.IsRealizationPlan true y :=
+    isRealizationPlan_pureToRealizationPlan (hpr true) _
+  let q₀ : Option {h : zeroSumLpH true // zeroSumTieTree.OccursInfoSet true h} → ℝ := 0
+  let p₀ : Option {h : zeroSumLpH false // zeroSumTieTree.OccursInfoSet false h} → ℝ := 0
+  have hq₁ : (seqMat zeroSumTieTree true)ᵀ *ᵥ q₀ ≤
+      (zeroSumTieTree.seqPayoffMat false)ᵀ *ᵥ x₁ := by
+    simp [q₀, hA0]
+  have hq₂ : (seqMat zeroSumTieTree true)ᵀ *ᵥ q₀ ≤
+      (zeroSumTieTree.seqPayoffMat false)ᵀ *ᵥ x₂ := by
+    simp [q₀, hA0]
+  have hp : zeroSumTieTree.seqPayoffMat false *ᵥ y ≤
+      (seqMat zeroSumTieTree false)ᵀ *ᵥ p₀ := by
+    simp [p₀, hA0]
+  have _ : q₀ none ≤ x₁ ⬝ᵥ (zeroSumTieTree.seqPayoffMat false *ᵥ y) :=
+    ExtensiveTree.IsZeroSum.seq_weak_duality_lower hy hq₁
+  have _ : x₁ ⬝ᵥ (zeroSumTieTree.seqPayoffMat false *ᵥ y) ≤ p₀ none := hx₁.dotProduct_le hp
+  have _ : q₀ none ≤ y ⬝ᵥ ((zeroSumTieTree.seqPayoffMat false)ᵀ *ᵥ x₁) := hy.le_dotProduct hq₁
+  obtain ⟨v, _, _, _, _, _, _, _, _, _, _, _, _, hmaxV, hminV, hall⟩ :=
+    hzs.exists_seq_lp_minimax hpr
+  have hv0 : v = 0 := by
+    have hle : (0 : ℝ) ≤ v := hmaxV.2 ⟨(x₁, q₀), ⟨hx₁, hq₁⟩, rfl⟩
+    have hge : v ≤ 0 := hminV.2 ⟨(y, p₀), ⟨hy, hp⟩, rfl⟩
+    linarith
+  have h1 := hall x₁ y q₀ p₀ hx₁ hy hq₁ hp hv0.symm hv0.symm
+  have h2_eq := hzs.isSeqNash_of_seq_lp_eq hpr hx₂ hy hq₂ hp rfl
+  have h1_nash : zeroSumTieTree.IsSeqNash x₁ y :=
+    (hzs.isSeqNash_iff_exists_seq_lp_optimal hpr x₁ y).2
+      ((hzs.isSeqNash_iff_exists_seq_lp_optimal hpr x₁ y).1 h1.1)
+  have hq₀v : v = q₀ none := hv0
+  have hp₀v : v = p₀ none := hv0
+  have h2_nash : zeroSumTieTree.IsSeqNash x₂ y :=
+    (hzs.isSeqNash_iff_exists_seq_lp_optimal hpr x₂ y).2
+      ⟨⟨q₀, hx₂, hq₂, hq₀v ▸ hmaxV⟩, ⟨p₀, hy, hp, hp₀v ▸ hminV⟩⟩
+  have hne : x₁ ≠ x₂ := by
+    intro heq
+    have hocc : zeroSumTieTree.OccursInfoSet false () := ⟨Node.here, rfl⟩
+    let σ := SeqVar.infoSeqExt (hpr false) hocc false
+    have hval := congrFun heq σ
+    simp only [x₁, x₂, σ, ExtensiveTree.pureToRealizationPlan_def, SeqVar.infoSeqExt_val,
+      decision_leaf_infoSeq_false, List.nil_append, MatchesSeq] at hval
+    norm_num at hval
+  exact ⟨hne, h1_nash, h2_nash, h1.2.trans hv0, h2_eq.2⟩
+
+private theorem zeroSumChoiceTree_isZeroSum : zeroSumChoiceTree.IsZeroSum := fun z => by
+  rcases z with _ | ⟨⟩ | ⟨a, l⟩
+  cases a <;> cases l <;> norm_num
+
+open Classical in
+private theorem zeroSumChoiceTree_dual_feasible :
+    let y := zeroSumChoiceTree.pureToRealizationPlan true (fun _ => false)
+    let p : Option {h : zeroSumLpH false // zeroSumChoiceTree.OccursInfoSet false h} → ℝ :=
+      fun _ => 1
+    zeroSumChoiceTree.seqPayoffMat false *ᵥ y ≤ (seqMat zeroSumChoiceTree false)ᵀ *ᵥ p := by
+  intro y p σ
+  have hpr : zeroSumChoiceTree.PerfectRecall false := decision_leaf_perfectRecall _ false
+  have hocc : zeroSumChoiceTree.OccursInfoSet false () := ⟨Node.here, rfl⟩
+  have hinfo : zeroSumChoiceTree.infoSeq false () = [] := decision_leaf_infoSeq_false _
+  have hE : ((seqMat zeroSumChoiceTree false)ᵀ *ᵥ p) σ = if σ.val = [] then 0 else 1 := by
+    have huniv :
+        (univ : Finset {h : zeroSumLpH false // zeroSumChoiceTree.OccursInfoSet false h}) =
+          {⟨(), hocc⟩} := by
+      ext ⟨h, hh⟩
+      cases h
+      simp
+    rw [Matrix.mulVec, dotProduct, Fintype.sum_option, huniv, sum_singleton]
+    simp only [Matrix.transpose_apply, p, mul_one, seqMat, hinfo, List.nil_append]
+    by_cases hnil : σ.val = []
+    · simp [hnil]
+    · obtain ⟨⟨h₀, _⟩, a₀, ha₀⟩ := exists_infoSeqExt_of_seqVar_ne_nil hpr σ hnil
+      cases h₀
+      have hσ : σ.val = [⟨(), a₀⟩] := by
+        simpa [SeqVar.infoSeqExt_val, hinfo] using congrArg Subtype.val ha₀
+      simp [hσ]
+  rw [hE, Matrix.mulVec, dotProduct, sum_eq_single (SeqVar.nil zeroSumChoiceTree true)
+    (fun τ _ hne => absurd (decision_leaf_seqVar_true_eq_nil _ τ) hne)
+    (fun h => absurd (mem_univ _) h)]
+  have hy_nil : y (SeqVar.nil zeroSumChoiceTree true) = 1 := by
+    simp [y, ExtensiveTree.pureToRealizationPlan_def, SeqVar.nil, MatchesSeq]
+  rw [hy_nil, mul_one, seqPayoffMat_apply]
+  by_cases hnil : σ.val = []
+  · simp only [hnil, ↓reduceIte]
+    refine (sum_eq_zero fun z _ => ?_).le
+    rcases z with _ | ⟨⟩ | ⟨_, l⟩
+    cases l
+    simp
+  · simp only [hnil, ↓reduceIte]
+    refine (sum_le_sum (g := fun z : Terminal zeroSumChoiceTree =>
+      if z = .decision false .leaf then (1 : ℝ) else 0) fun z _ => ?_).trans_eq (by simp)
+    rcases z with _ | ⟨⟩ | ⟨a, l⟩
+    cases a <;> cases l <;> simp only [↓reduceIte] <;> split_ifs <;> norm_num
+
+open Classical in
+private theorem zeroSumChoiceTree_payoff_eval (b : Bool) :
+    zeroSumChoiceTree.pureToRealizationPlan false (fun _ => b) ⬝ᵥ
+        (zeroSumChoiceTree.seqPayoffMat false *ᵥ
+          zeroSumChoiceTree.pureToRealizationPlan true (fun _ => false)) =
+      if b then 0 else 1 := by
+  let β : ∀ i, ∀ h : zeroSumLpH i, zeroSumLpAct i h → ℝ := fun
+    | false => pureToBehavior (fun _ => b)
+    | true => pureToBehavior (fun _ => false)
+  have h := evalBehavior_eq_seqPayoffMat zeroSumChoiceTree β false
+  rw [← pureToRealizationPlan_eq_behaviorToRealizationPlan,
+    ← pureToRealizationPlan_eq_behaviorToRealizationPlan] at h
+  rw [← h]
+  cases b <;> simp [β, ExtensiveTree.evalBehavior]
+
+open Classical in
+/-- Negative witness: on `zeroSumChoiceTree`, playing `true` with `q = 0` is primal-feasible and
+`p = 1` is dual-feasible with strict duality gap `q none = 0 < 1 = p none`, and the suboptimal
+pair fails `IsSeqNash`. -/
+theorem zeroSumChoiceTree_suboptimal_not_isSeqNash :
+    let xSub := zeroSumChoiceTree.pureToRealizationPlan false (fun _ => true)
+    let y := zeroSumChoiceTree.pureToRealizationPlan true (fun _ => false)
+    let q : Option {h : zeroSumLpH true // zeroSumChoiceTree.OccursInfoSet true h} → ℝ :=
+      fun _ => 0
+    let p : Option {h : zeroSumLpH false // zeroSumChoiceTree.OccursInfoSet false h} → ℝ :=
+      fun _ => 1
+    zeroSumChoiceTree.IsRealizationPlan false xSub ∧
+      zeroSumChoiceTree.IsRealizationPlan true y ∧
+      (seqMat zeroSumChoiceTree true)ᵀ *ᵥ q ≤ (zeroSumChoiceTree.seqPayoffMat false)ᵀ *ᵥ xSub ∧
+      zeroSumChoiceTree.seqPayoffMat false *ᵥ y ≤ (seqMat zeroSumChoiceTree false)ᵀ *ᵥ p ∧
+      q none < p none ∧
+      ¬ zeroSumChoiceTree.IsSeqNash xSub y := by
+  intro xSub y q p
+  have hpr : ∀ i, zeroSumChoiceTree.PerfectRecall i := decision_leaf_perfectRecall _
+  have hxSub : zeroSumChoiceTree.IsRealizationPlan false xSub :=
+    isRealizationPlan_pureToRealizationPlan (hpr false) _
+  have hxOpt : zeroSumChoiceTree.IsRealizationPlan false
+      (zeroSumChoiceTree.pureToRealizationPlan false (fun _ => false)) :=
+    isRealizationPlan_pureToRealizationPlan (hpr false) _
+  have hy : zeroSumChoiceTree.IsRealizationPlan true y :=
+    isRealizationPlan_pureToRealizationPlan (hpr true) _
+  have hA_nn : ∀ σ₀ σ₁, 0 ≤ zeroSumChoiceTree.seqPayoffMat false σ₀ σ₁ := fun σ₀ σ₁ => by
+    rw [seqPayoffMat_apply]
+    refine sum_nonneg fun z _ => ?_
+    split_ifs
+    · rcases z with _ | ⟨⟩ | ⟨a, l⟩
+      cases a <;> cases l <;> norm_num
+    · exact le_rfl
+  have hq : (seqMat zeroSumChoiceTree true)ᵀ *ᵥ q ≤
+      (zeroSumChoiceTree.seqPayoffMat false)ᵀ *ᵥ xSub := by
+    intro τ
+    have hlhs : ((seqMat zeroSumChoiceTree true)ᵀ *ᵥ q) τ = 0 := by
+      simp [q, Matrix.mulVec, dotProduct]
+    rw [hlhs, Matrix.mulVec, dotProduct]
+    exact sum_nonneg fun σ _ => mul_nonneg (hA_nn σ τ) (hxSub.1 σ)
+  have hnotNash : ¬ zeroSumChoiceTree.IsSeqNash xSub y := by
+    intro hN
+    have h0 := zeroSumChoiceTree_payoff_eval true
+    have h1 := zeroSumChoiceTree_payoff_eval false
+    simp only [↓reduceIte, Bool.false_eq_true] at h0 h1
+    linarith [hN.1.2 _ hxOpt]
+  exact ⟨hxSub, hy, hq, zeroSumChoiceTree_dual_feasible, by norm_num [q, p], hnotNash⟩
+
+open Classical in
+/-- Positive contrast on `zeroSumChoiceTree`: playing `false` with `q = 1` closes the duality gap
+against `p = 1` (`q none = 1 = p none`), certifying `IsSeqNash` with payoff `1` via
+`isSeqNash_of_seq_lp_eq`. -/
+theorem zeroSumChoiceTree_optimal_isSeqNash :
+    let xOpt := zeroSumChoiceTree.pureToRealizationPlan false (fun _ => false)
+    let y := zeroSumChoiceTree.pureToRealizationPlan true (fun _ => false)
+    zeroSumChoiceTree.IsSeqNash xOpt y ∧
+      xOpt ⬝ᵥ (zeroSumChoiceTree.seqPayoffMat false *ᵥ y) = 1 := by
+  intro xOpt y
+  have hpr : ∀ i, zeroSumChoiceTree.PerfectRecall i := decision_leaf_perfectRecall _
+  have hxOpt : zeroSumChoiceTree.IsRealizationPlan false xOpt :=
+    isRealizationPlan_pureToRealizationPlan (hpr false) _
+  have hy : zeroSumChoiceTree.IsRealizationPlan true y :=
+    isRealizationPlan_pureToRealizationPlan (hpr true) _
+  have hτ_nil : ∀ τ : SeqVar zeroSumChoiceTree true, τ = SeqVar.nil zeroSumChoiceTree true :=
+    decision_leaf_seqVar_true_eq_nil _
+  let qOpt : Option {h : zeroSumLpH true // zeroSumChoiceTree.OccursInfoSet true h} → ℝ :=
+    fun _ => 1
+  have hqOpt : (seqMat zeroSumChoiceTree true)ᵀ *ᵥ qOpt ≤
+      (zeroSumChoiceTree.seqPayoffMat false)ᵀ *ᵥ xOpt := by
+    intro τ
+    rw [hτ_nil τ]
+    have hempty : IsEmpty {h : zeroSumLpH true // zeroSumChoiceTree.OccursInfoSet true h} :=
+      ⟨fun ⟨_, v, hv⟩ => by
+        rcases v with _ | ⟨⟩ | ⟨_, s⟩
+        · simp at hv
+        · cases s
+          simp at hv⟩
+    have hlhs : ((seqMat zeroSumChoiceTree true)ᵀ *ᵥ qOpt) (SeqVar.nil zeroSumChoiceTree true) =
+        1 := by
+      rw [Matrix.mulVec, dotProduct, Fintype.sum_option]
+      simp [qOpt, seqMat, SeqVar.nil]
+    have hy_single : y = Pi.single (SeqVar.nil zeroSumChoiceTree true) (1 : ℝ) := by
+      ext τ'
+      rw [hτ_nil τ']
+      simp [y, ExtensiveTree.pureToRealizationPlan_def, SeqVar.nil, MatchesSeq]
+    have hrhs : xOpt ⬝ᵥ (zeroSumChoiceTree.seqPayoffMat false *ᵥ y) = 1 :=
+      zeroSumChoiceTree_payoff_eval false
+    rw [hy_single, dotProduct_mulVec, ← mulVec_transpose, dotProduct_comm,
+      single_dotProduct, one_mul] at hrhs
+    rw [hlhs, hrhs]
+  exact zeroSumChoiceTree_isZeroSum.isSeqNash_of_seq_lp_eq hpr hxOpt hy hqOpt
+    zeroSumChoiceTree_dual_feasible rfl
 
 end CslibFrontierTests.GameTheory.Extensive

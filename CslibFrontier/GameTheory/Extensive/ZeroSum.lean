@@ -11,9 +11,6 @@ public import CslibFrontier.GameTheory.Extensive.PerfectInfoEmbedding
 public import CslibFrontier.GameTheory.Extensive.SequenceFormLP
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Order.ConditionallyCompleteLattice.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.Linarith
 
 /-!
 # Zero-sum extensive-form games, sparse sequence form, minimax duality, and subgame perfection
@@ -570,7 +567,7 @@ theorem seq_minimax_duality [∀ i h, Fintype (Act i h)] [∀ i h, Nonempty (Act
       ∃ x y, T.IsSeqNash x y ∧ x ⬝ᵥ (T.seqPayoffMat false *ᵥ y) = v := by
   let _ := Fintype.ofFinite (H false)
   let _ := Fintype.ofFinite (H true)
-  obtain ⟨v, x, y, _, _, hx, hy, _, _, hmid, _, _, hnash, _, _⟩ := hzs.exists_seq_lp_minimax hpr
+  obtain ⟨v, x, y, _, _, hx, hy, _, _, hmid, _, _, hnash, _, _, _⟩ := hzs.exists_seq_lp_minimax hpr
   obtain ⟨_, _, hbest0, hbest1⟩ := (hzs.isSeqNash_iff_saddlePoint hpr x y).1 hnash
   obtain ⟨hlo_eq, hup_eq⟩ := seqLowerVal_seqUpperVal_eq_of_saddle hpr hx hy hbest0 hbest1
   have hlo : T.seqLowerVal x = v := hlo_eq.trans hmid

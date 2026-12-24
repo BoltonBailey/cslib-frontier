@@ -65,8 +65,11 @@ register_result "extensive-sequence-form-lp-minimax" where
     Cslib.GameTheory.Extensive.isBehaviorNash_iff_isSeqNash,
     Cslib.GameTheory.Extensive.exists_isSeqNash,
     Cslib.GameTheory.Extensive.exists_isBehaviorNash,
+    Cslib.GameTheory.Extensive.ExtensiveTree.IsZeroSum.seq_weak_duality_lower,
     Cslib.GameTheory.Extensive.ExtensiveTree.IsZeroSum.seq_weak_duality,
+    Cslib.GameTheory.Extensive.ExtensiveTree.IsZeroSum.isSeqNash_of_seq_lp_eq,
     Cslib.GameTheory.Extensive.ExtensiveTree.IsZeroSum.exists_seq_lp_minimax,
+    Cslib.GameTheory.Extensive.ExtensiveTree.IsZeroSum.isSeqNash_iff_exists_seq_lp_optimal,
     Cslib.GameTheory.Extensive.ExtensiveTree.IsZeroSum.exists_behavior_minimax
   ]
   scope := "Finite extensive-form game trees over ℝ with PerfectRecall and nonempty finite \
@@ -79,8 +82,10 @@ register_result "extensive-sequence-form-lp-minimax" where
     best-response and Nash complementarity characterizations (isSeqNash_iff_complementarity), \
     equivalences between mixed, behavioral, and sequence-form Nash equilibria, existence of \
     sequence-form Nash equilibria (exists_isSeqNash), and, under ExtensiveTree.IsZeroSum \
-    (z.payoff false + z.payoff true = 0 at every leaf), LP minimax duality and minimax \
-    behavioral Nash equilibria (exists_seq_lp_minimax, exists_behavior_minimax). For any \
+    (z.payoff false + z.payoff true = 0 at every leaf), LP minimax duality with universal \
+    optimality-to-equilibrium certification and exact LP-optimality characterization of \
+    sequence-form Nash equilibria (isSeqNash_of_seq_lp_eq, exists_seq_lp_minimax, \
+    isSeqNash_iff_exists_seq_lp_optimal, exists_behavior_minimax). For any \
     type ι of players with [DecidableEq ι], [∀ i h, Fintype (Act i h)] and [∀ i h, \
     Nonempty (Act i h)] (at every element of H i, occurring or not), and PerfectRecall T i for \
     every player, a behavioral Nash equilibrium exists (exists_isBehaviorNash). Here ι and \
