@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Crypto.Protocols.MPC.BatchOT.SequentialSecurityPPT
 import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridPPT.WordMachinery
@@ -78,6 +79,12 @@ A client of `Composition.ForallChallenge`, `composeRoundEnvProg`, `Protocol.real
   `ProtocolFamily.SemiHonestSecure.compose_seqBatchOT_fixedSchedule` on a zero-hypothesis
   concrete 1-round `SeqBatchOTSystem` over `noOracleWorld` with a non-constant choice-bit-reading
   PPT environment `Z`.
+* Family-indexed positive and negative witnesses for `ViewEncoding.lean`
+  (`isPPTOn_sampleSubCoins`, `isPPTOn_sampleCoins_compose`,
+  `isPPTOn_sampleCoins_randomizedWrapper`) and `semiHonestAdvantage_compose_le_sum_roundGame`:
+  a parameter-varying `coins := fun n => n` witness on `encUnary`, a non-dyadic `ZMod 3`
+  impossibility witness on `encUnit`, and an exponential `coins := fun n => 2 ^ n` impossibility
+  witness on `encUnary`.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -1373,5 +1380,201 @@ example :
       (fun _ => PMF.pure ()) {1} unitOTSubRealPPT (unitOTSubSecure {1})⟩
 
 end SeqBatchOTPPT
+
+section ComposedCoinSamplersPPT
+
+open Turing.MultiTapeTM
+
+private abbrev boolPairSpec : MultiOracleSpec where
+  Op := Unit
+  arity _ := 2
+  Query _ _ := Bool
+  Answer _ _ := Bool
+
+private abbrev varWidthOuterSchedule : Schedule 2 boolPairSpec :=
+  [.oracle () (Function.Embedding.refl (Fin 2))]
+
+private def varWidthOuterBase (n : ℕ) :
+    Protocol 2 boolPairSpec varWidthOuterSchedule (fun _ => Bool × BitString n)
+      (fun _ => Unit) (fun _ => Bool) where
+  sampleCoins _ := pure ()
+  steps := Steps.oracle (spec := boolPairSpec) (op := ())
+    (parties := Function.Embedding.refl (Fin 2))
+    (fun _ st => st.fst.fst) (Steps.done fun i st => st.snd i rfl)
+
+private def varWidthSubBase (n : ℕ) :
+    Protocol 2 noOracleSpec [] (fun _ => Bool × BitString n)
+      (fun _ => Unit) (fun _ => Bool) where
+  sampleCoins _ := pure ()
+  steps := Steps.done fun _ st => st.fst.fst
+
+private def varWidthOuterPlain :
+    Protocol 2 boolPairSpec varWidthOuterSchedule (fun _ => Bool)
+      (fun _ => Unit) (fun _ => Bool) where
+  sampleCoins _ := pure ()
+  steps := Steps.oracle (spec := boolPairSpec) (op := ())
+    (parties := Function.Embedding.refl (Fin 2))
+    (fun _ st => st.fst) (Steps.done fun i st => st.snd i rfl)
+
+/-- Positive family-indexed witness on `encUnary` with scaling coin width `coins n = n`:
+`isPPTOn_sampleCoins_randomizedWrapper`, `isPPTOn_sampleSubCoins`, and
+`isPPTOn_sampleCoins_compose` certify one uniform strict-PPT machine across all `n : ℕ`, while
+the sampled coin space genuinely scales (`n = 0` vs `n = 2`). -/
+example (i : Fin 2) :
+    let encWrap (n : ℕ) : (BitString n × Unit) ↪ List Bool := encProd (encBitString n) encUnit
+    IsPPTOn encUnary encBits
+      (fun n : ℕ => encWrap n <$> ((varWidthOuterBase n).randomizedWrapper n).sampleCoins i) ∧
+    IsPPTOn encUnary (encList encBits)
+      (fun n : ℕ => Schedule.subCoinsWords (fun _ _ => encWrap n) varWidthOuterSchedule <$>
+        sampleSubCoins (fun _ => (varWidthSubBase n).randomizedWrapper n)
+          varWidthOuterSchedule i) ∧
+    IsPPTOn encUnary encBits
+      (fun n : ℕ =>
+        Schedule.encComposedCoins (encWrap n) (fun _ _ => encWrap n) <$>
+          (((varWidthOuterBase n).randomizedWrapper n).compose
+            fun _ => (varWidthSubBase n).randomizedWrapper n).sampleCoins i) ∧
+    (encWrap 0 (0, ())).length < (encWrap 2 (0, ())).length := by
+  have hOuter : ∀ j : Fin 2, IsPPTOn encUnary encBits
+      (fun n : ℕ => encProd (encBitString n) encUnit <$>
+        ((varWidthOuterBase n).randomizedWrapper n).sampleCoins j) := fun j =>
+    isPPTOn_sampleCoins_randomizedWrapper .id' varWidthOuterBase (fun _ _ => encUnit)
+      (fun k => (ComputableInPolyTime.const (encUnit ())).isPPTOn.congr fun n => by
+        simp [varWidthOuterBase, pmf_norm]) j
+  have hSub : ∀ (_ : Unit) (s : Fin 2), IsPPTOn encUnary encBits
+      (fun n : ℕ => encProd (encBitString n) encUnit <$>
+        ((varWidthSubBase n).randomizedWrapper n).sampleCoins s) := fun _ s =>
+    isPPTOn_sampleCoins_randomizedWrapper .id' varWidthSubBase (fun _ _ => encUnit)
+      (fun k => (ComputableInPolyTime.const (encUnit ())).isPPTOn.congr fun n => by
+        simp [varWidthSubBase, pmf_norm]) s
+  exact ⟨hOuter i,
+    isPPTOn_sampleSubCoins (fun n _ => (varWidthSubBase n).randomizedWrapper n)
+      (fun n _ _ => encProd (encBitString n) encUnit) hSub varWidthOuterSchedule i,
+    isPPTOn_sampleCoins_compose (fun n => (varWidthOuterBase n).randomizedWrapper n)
+      (fun n _ => (varWidthSubBase n).randomizedWrapper n)
+      (fun n _ => encProd (encBitString n) encUnit)
+      (fun n _ _ => encProd (encBitString n) encUnit) hOuter hSub i,
+    by decide⟩
+
+/-- Concrete instantiation of `semiHonestAdvantage_compose_le_sum_roundGame` on the 1-oracle-round
+composed protocol `varWidthOuterPlain.compose` over `(varWidthSubBase 1).randomizedWrapper 1`. -/
+example (S₁ : (I : Finset (Fin 2)) →
+      CoalitionSimulator varWidthOuterSchedule (fun _ => Bool) (fun _ => Unit) (fun _ => Bool) I)
+    (S₂ : (op : Unit) → (J : Finset (Fin 2)) →
+      CoalitionSimulator [] (fun _ => Bool) (fun _ => BitString 1 × Unit) (fun _ => Bool) J)
+    (x : Fin 2 → Bool)
+    (D : ((i : ({1} : Finset (Fin 2))) →
+        PartyView (fun _ => Bool)
+          (Schedule.ComposedCoins (fun _ _ => BitString 1 × Unit) (fun _ => Unit)
+            varWidthOuterSchedule)
+          (Schedule.compose (fun _ => ([] : Schedule 2 noOracleSpec)) varWidthOuterSchedule) i) ×
+        (Fin 2 → Bool) → ProbComp Bool) :
+    semiHonestAdvantage
+        (varWidthOuterPlain.compose fun _ => (varWidthSubBase 1).randomizedWrapper 1) noOracleWorld
+        (.ofDeterministic id) {1} (composeSim varWidthOuterPlain (S₁ {1}) S₂) x D ≤
+      semiHonestAdvantage varWidthOuterPlain (fun _ q => pure q)
+        (.ofDeterministic id) {1} (S₁ {1}) x
+        (composeDistinguisher varWidthOuterPlain S₂ {1} x D) +
+      Game.advantage
+        ((composeRoundEnv varWidthOuterPlain (fun _ q => pure q) noOracleWorld
+          (fun _ => (varWidthSubBase 1).randomizedWrapper 1) S₂ {1} x D 0).bind
+          (roundGame fun op J q => ProbComp.eval (idealJoint (fun q' => pure q') J (S₂ op J) q)))
+        ((composeRoundEnv varWidthOuterPlain (fun _ q => pure q) noOracleWorld
+          (fun _ => (varWidthSubBase 1).randomizedWrapper 1) S₂ {1} x D 0).bind
+          (roundGame fun _ J q =>
+            ((varWidthSubBase 1).randomizedWrapper 1).realJoint noOracleWorld J q)) := by
+  simpa only [Schedule.oracleRounds, Nat.zero_add, Finset.sum_range_one] using
+    semiHonestAdvantage_compose_le_sum_roundGame varWidthOuterPlain
+      (fun _ q => pure q) noOracleWorld (fun _ => (varWidthSubBase 1).randomizedWrapper 1)
+      S₂ {1} x D (.ofDeterministic id) S₁
+
+/-- Negative single-instance witness: even on `encUnit`, `IsPPTOn` requires finite-support dyadic
+(fair-coin) output probabilities and therefore excludes `ProbComp.uniform (ZMod 3)` for every
+encoding `enc3 : ZMod 3 ↪ List Bool`. -/
+example (enc3 : ZMod 3 ↪ List Bool) :
+    ¬ IsPPTOn encUnit enc3 (fun _ : Unit => ProbComp.uniform (ZMod 3)) := by
+  intro h
+  obtain ⟨_, _, _, machine, c, d, hm⟩ := h.exists_coin_machine
+  let L := c * ((encUnit ()).length + 1) ^ d
+  have heval := congrArg (fun p : PMF (List Bool) => p (enc3 0)) (hm ())
+  let S := Finset.univ.filter fun bs : Fin L → Bool =>
+    enc3 0 = machine.runClosedCoins (List.ofFn bs) (encUnit ())
+  have hL :
+      ((ProbComp.eval (ProbComp.uniform (ZMod 3))).map enc3) (enc3 0) = (3 : ENNReal)⁻¹ := by
+    rw [ProbComp.eval_uniform, PMF.map_apply]
+    simp only [enc3.injective.eq_iff, tsum_fintype, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte,
+      PMF.uniformOfFintype_apply, ZMod.card, Nat.cast_ofNat]
+  have hR : ((BitString.uniformList L).map
+      (fun coins => machine.runClosedCoins coins (encUnit ()))) (enc3 0) =
+      (S.card : ENNReal) * ((2 ^ L : ℕ) : ENNReal)⁻¹ := by
+    rw [BitString.uniformList, PMF.map_comp, PMF.map_apply]
+    simp only [Function.comp_apply, PMF.uniformOfFintype_apply, tsum_fintype, Fintype.card_fun,
+      Fintype.card_fin, Fintype.card_bool, S, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
+  rw [hL, hR] at heval
+  have hmul : ((2 ^ L : ℕ) : ENNReal) = ((3 * S.card : ℕ) : ENNReal) := by
+    have h1 := congrArg (fun x : ENNReal => (3 : ENNReal) * ((2 ^ L : ℕ) : ENNReal) * x) heval
+    have h30 : (3 : ENNReal) ≠ 0 := by norm_num
+    have h3t : (3 : ENNReal) ≠ ⊤ := by norm_num
+    have h20 : ((2 ^ L : ℕ) : ENNReal) ≠ 0 := Nat.cast_ne_zero.mpr (by positivity)
+    have h2t : ((2 ^ L : ℕ) : ENNReal) ≠ ⊤ := ENNReal.natCast_ne_top _
+    calc ((2 ^ L : ℕ) : ENNReal)
+        = (3 : ENNReal) * (3 : ENNReal)⁻¹ * ((2 ^ L : ℕ) : ENNReal) := by
+          rw [ENNReal.mul_inv_cancel h30 h3t, one_mul]
+      _ = (3 : ENNReal) * ((2 ^ L : ℕ) : ENNReal) * (3 : ENNReal)⁻¹ := by ring
+      _ = (3 : ENNReal) * ((2 ^ L : ℕ) : ENNReal) *
+          ((S.card : ENNReal) * ((2 ^ L : ℕ) : ENNReal)⁻¹) := h1
+      _ = (3 : ENNReal) * (S.card : ENNReal) *
+          (((2 ^ L : ℕ) : ENNReal) * ((2 ^ L : ℕ) : ENNReal)⁻¹) := by ring
+      _ = ((3 * S.card : ℕ) : ENNReal) := by
+          rw [ENNReal.mul_inv_cancel h20 h2t, mul_one, Nat.cast_mul, Nat.cast_ofNat]
+  have hdvd : 3 ∣ 2 ^ L := ⟨S.card, Nat.cast_injective hmul⟩
+  exact absurd (Nat.Prime.dvd_of_dvd_pow (by decide : Nat.Prime 3) hdvd) (by decide)
+
+/-- Negative family-level witness: `randomizedWrapper (2 ^ n)` (which passed per-instance `encUnit`
+via `ComputableInPolyTime.const (2 ^ n)`) is refuted on `encUnary`, because `2 ^ n` is not
+polynomial-time computable in unary and exceeds every polynomial output-length bound. -/
+example :
+    ¬ IsPPTOn encUnary encBits
+      (fun n : ℕ => encProd (encBitString (2 ^ n)) encUnit <$>
+        (((varWidthSubBase (2 ^ n)).randomizedWrapper (2 ^ n)).sampleCoins 0)) := by
+  intro h
+  obtain ⟨c, d, hlen⟩ := h.length_le
+  let a := c + d + 1
+  let r := 2 * a + 2
+  let n := 2 ^ r
+  have hout :
+      2 ^ n ≤ (encProd (encBitString (2 ^ n)) encUnit ((0 : BitString (2 ^ n)), ())).length := by
+    refine (le_trans ?_ (length_le_encProd_left (encBitString (2 ^ n)) encUnit (0, ())))
+    simp [encBitString_apply]
+  have hsupp : encProd (encBitString (2 ^ n)) encUnit ((0 : BitString (2 ^ n)), ()) ∈
+      (ProbComp.eval (encProd (encBitString (2 ^ n)) encUnit <$>
+        (((varWidthSubBase (2 ^ n)).randomizedWrapper (2 ^ n)).sampleCoins 0))).support := by
+    simp [Protocol.randomizedWrapper, varWidthSubBase, pmf_norm]
+  have hpoly : 2 ^ n ≤ c * (n + 1) ^ d := by
+    refine hout.trans ?_
+    simpa only [encBits_apply, encUnary_apply, List.length_replicate] using hlen n _ hsupp
+  have hlt : c * (n + 1) ^ d < 2 ^ n := by
+    have ha : a + 1 ≤ 2 ^ a := Nat.succ_le_of_lt a.lt_two_pow_self
+    have hb : 2 * a + 3 ≤ 2 ^ (a + 2) := by
+      calc 2 * a + 3 ≤ 4 * (a + 1) := by omega
+        _ ≤ 4 * 2 ^ a := Nat.mul_le_mul_left 4 ha
+        _ = 2 ^ (a + 2) := by rw [Nat.pow_add]; ring
+    have hexp : r + (r + 1) * d ≤ n := by
+      calc r + (r + 1) * d ≤ (r + 1) * (d + 1) := by nlinarith
+        _ ≤ (2 * a + 3) * (a + 1) := Nat.mul_le_mul (by omega) (by omega)
+        _ ≤ 2 ^ (a + 2) * 2 ^ a := Nat.mul_le_mul hb ha
+        _ = 2 ^ r := by rw [← Nat.pow_add]; congr 1; omega
+    have hn1 : n + 1 ≤ 2 ^ (r + 1) :=
+      calc 2 ^ r + 1 ≤ 2 ^ r + 2 ^ r := Nat.add_le_add_left Nat.one_le_two_pow _
+        _ = 2 ^ (r + 1) := by rw [Nat.pow_succ]; ring
+    have hc : c < 2 ^ r := lt_of_lt_of_le (by omega : c < r) (Nat.le_of_lt r.lt_two_pow_self)
+    have hpos : 0 < (2 ^ (r + 1)) ^ d := by positivity
+    calc c * (n + 1) ^ d
+        ≤ c * (2 ^ (r + 1)) ^ d := Nat.mul_le_mul_left c (Nat.pow_le_pow_left hn1 d)
+      _ < 2 ^ r * (2 ^ (r + 1)) ^ d := Nat.mul_lt_mul_of_pos_right hc hpos
+      _ = 2 ^ (r + (r + 1) * d) := by rw [← Nat.pow_mul, ← Nat.pow_add]
+      _ ≤ 2 ^ n := Nat.pow_le_pow_right (by decide) hexp
+  omega
+
+end ComposedCoinSamplersPPT
 
 end CslibFrontierTests.Crypto.RoundEnvReductions

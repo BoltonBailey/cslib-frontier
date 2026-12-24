@@ -14,6 +14,14 @@ import CslibFrontier.Tactic.GameHop.HybridStep
 /-!
 # The round hybrids of a composed protocol as games of one environment
 
+Everything in this module is original distribution-level bookkeeping for the hybrid argument in
+the proof of Goldreich's composition theorem ([Goldreich2004], Section 7.5.2.1, Theorem 7.5.7),
+not a cited statement (#6045 remains open for general asymptotic composition). The statements are
+equalities of distributions and triangle inequalities: there is no security parameter, the first
+stage of an environment is a distribution rather than a program because it draws the earlier
+rounds from the real joint distributions, and nothing is claimed about the efficiency of either
+stage.
+
 `CslibFrontier/Crypto/Protocols/MPC/Composition/Hybrid.lean` bounds the subprotocol-replacement gap
 of a composed protocol by `Composition.replacementBound`, an expectation over the earlier rounds of
 the advantages of distinguishers that depend on the outcome of these rounds. The absolute value is
@@ -31,13 +39,6 @@ operation of that round, the corrupted slots, the query tuple, and a guessing st
 stage. The environment does not depend on `κ`, so for `κ` the ideal and the real joint distribution
 of a subprotocol the two games are the ideal and the real semi-honest game of that subprotocol
 against one environment that chooses the input tuple.
-
-Everything here is original bookkeeping for the hybrid argument in the proof of Goldreich's
-composition theorem (Section 7.5.2.1, Theorem 7.5.7), not a cited statement. The statements are
-equalities of distributions and triangle inequalities: there is no security parameter, the first
-stage of an environment is a distribution rather than a program, because it draws the earlier
-rounds from the real joint distributions, and nothing is claimed about the efficiency of either
-stage. The asymptotic composition theorem is not proved here (#6045).
 
 ## Main definitions
 
@@ -382,19 +383,21 @@ theorem composeRoundEnv_bind_roundGame_of_oracleRounds_le
   rw [roundEnv_bind_roundGame_of_oracleRounds_le W₁ S₂ _ I κ P.steps hj, PMF.bind_map]
   rfl
 
-/-- **Composition bound with one environment per oracle round.** For every outer protocol `P` in
-the oracle world `W₁`, outer simulators `S₁`, subprotocols `Sub` in `W₂` and subprotocol simulators
-`S₂`, the semi-honest advantage of `D` against `P.compose Sub` with the composed simulator is at
-most the advantage of the reduction `composeDistinguisher P S₂ I x D` against `P` with `S₁ I`, plus
-the sum over the oracle rounds `j` of `P` of the advantage of the environment `composeRoundEnv` of
-hop `j` between the ideal and the real game of its challenged round. Each summand is the absolute
-difference of two acceptance probabilities of one environment, which samples the outer coins and
-the earlier rounds itself; compare `semiHonestAdvantage_compose_le_replacementBound`, where the
-absolute value is inside the expectation over these.
+/-- **Concrete per-instance hybrid step toward Goldreich's Theorem 7.5.7 (not the cited theorem).**
+Distribution-level hybrid triangle inequality (a step of [Goldreich2004], Section 7.5.2.1,
+Theorem 7.5.7; #6045 remains open for general asymptotic composition): there is no security
+parameter, nothing is assumed about `P`, `Sub`, or the simulators, and no efficiency of the
+reduction or round environments is claimed.
 
-This is the concrete, per-instance form of the hybrid argument for Goldreich's Theorem 7.5.7, not
-the cited theorem: nothing is assumed about `P`, `Sub` or the simulators, and no efficiency of the
-environments is claimed. -/
+For every outer protocol `P` in the oracle world `W₁`, outer simulators `S₁`, subprotocols `Sub` in
+`W₂`, and subprotocol simulators `S₂`, the semi-honest advantage of `D` against `P.compose Sub`
+with the composed simulator is at most the advantage of the reduction
+`composeDistinguisher P S₂ I x D` against `P` with `S₁ I`, plus the sum over the oracle rounds `j`
+of `P` of the advantage of the environment `composeRoundEnv` of hop `j` between the ideal and the
+real game of its challenged round. Each summand is the absolute difference of two acceptance
+probabilities of one environment, which samples the outer coins and the earlier rounds itself;
+compare `semiHonestAdvantage_compose_le_replacementBound`, where the absolute value is inside the
+expectation over these. -/
 theorem semiHonestAdvantage_compose_le_sum_roundGame (f : Functionality m In Out)
     (S₁ : (I : Finset (Fin m)) → CoalitionSimulator sc₁ In Coins₁ Out I) :
     semiHonestAdvantage (P.compose Sub) W₂ f I (composeSim P (S₁ I) S₂) x D ≤
@@ -424,7 +427,12 @@ variable {α : Type} {m : α → ℕ} {spec₁ spec₂ : α → MultiOracleSpec}
   {In Coins₁ Out : (a : α) → Fin (m a) → Type}
   {Coins₂ : (a : α) → (op : (spec₁ a).Op) → Fin ((spec₁ a).arity op) → Type}
 
-/-- **Composition bound under common outer randomness, with one environment per oracle round.**
+/-- **Concrete mixture-level hybrid step toward Goldreich's Theorem 7.5.7 (not the cited theorem).**
+Distribution-level hybrid triangle inequality under a common outer stage `p` (a step of
+[Goldreich2004], Section 7.5.2.1, Theorem 7.5.7; #6045 remains open for general asymptotic
+composition, nothing is assumed about the protocols or the simulators, and no efficiency of the
+reductions or round environments is claimed).
+
 Let `p` be the distribution of an outer stage that either decides a bit or produces an index `a`,
 such as the description drawn by a trusted setup together with the inputs chosen by an
 environment, or the challenge of an environment of an enclosing composition. Let the outer protocol
@@ -435,10 +443,8 @@ outer stage, is at most the advantage between the ideal and the real game of the
 `P a` in `W₁ a` against `composeDistinguisher`, after the outer stage, plus the sum over `j < N` of
 the advantage of one environment between the ideal and the real game of its challenged round: this
 environment runs the outer stage and then `composeRoundEnv (P a) … j`. Every absolute value is
-outside the expectation over the outer stage, the outer coins and the earlier rounds.
-
-For an outer stage that never decides, take `p = q.map Sum.inr`. Nothing is assumed about the
-protocols or the simulators, and no efficiency is claimed. -/
+outside the expectation over the outer stage, the outer coins and the earlier rounds. For an outer
+stage that never decides, take `p = q.map Sum.inr`. -/
 theorem advantage_bind_compose_le_add_sum_roundGame (p : PMF (Bool ⊕ α))
     (P : (a : α) → Protocol (m a) (spec₁ a) (sc₁ a) (In a) (Coins₁ a) (Out a))
     (W₁ : (a : α) → MultiOracleWorld (spec₁ a)) (W₂ : (a : α) → MultiOracleWorld (spec₂ a))

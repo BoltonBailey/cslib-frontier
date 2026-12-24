@@ -445,18 +445,19 @@ private theorem isPPTOn_gmwOT14SampleCoins (m n k : ℕ) [NeZero m]
     (C : Circuit Boolean.signature (m * n) (m * k)) (i : Fin m) :
     IsPPTOn encUnit (gmwOT14CoinsEnc m n k C i)
       (fun _ : Unit => (gmwOT14Protocol m n k C).sampleCoins i) := by
-  refine isPPTOn_sampleCoins_compose
-    ((gmwCircuitProtocol m n k C).compose (fun _ => multiPartyMulProtocol m))
-    (fun _ => twoPartyMulProtocol)
-    (fun _ => Schedule.encComposedCoins (encPi (encPi encBool)) (fun _ _ => encUnit))
-    (fun _ s => match s with | ⟨0, _⟩ => encBool | ⟨_ + 1, _⟩ => encUnit)
-    (fun j => ?_) (fun _ s => ?_) i
-  · refine isPPTOn_sampleCoins_compose (gmwCircuitProtocol m n k C)
-      (fun _ => multiPartyMulProtocol m) (fun _ => encPi (encPi encBool)) (fun _ _ => encUnit)
-      (fun _ => isPPTOn_uniform_of_equiv_fin_bool
+  refine isPPTOn_iff_encoded.mpr <| isPPTOn_sampleCoins_compose
+    (fun _ : Unit => (gmwCircuitProtocol m n k C).compose (fun _ => multiPartyMulProtocol m))
+    (fun _ _ => twoPartyMulProtocol)
+    (fun _ _ => Schedule.encComposedCoins (encPi (encPi encBool)) (fun _ _ => encUnit))
+    (fun _ _ s => match s with | ⟨0, _⟩ => encBool | ⟨_ + 1, _⟩ => encUnit)
+    (fun j => ?_) (fun _ s => isPPTOn_iff_encoded.mp ?_) i
+  · refine isPPTOn_sampleCoins_compose (fun _ => gmwCircuitProtocol m n k C)
+      (fun _ _ => multiPartyMulProtocol m) (fun _ _ => encPi (encPi encBool))
+      (fun _ _ _ => encUnit)
+      (fun _ => isPPTOn_iff_encoded.mp <| isPPTOn_uniform_of_equiv_fin_bool
         ((Equiv.curry (Fin n) (Fin (m - 1)) Bool).symm.trans
           (Equiv.arrowCongr finProdFinEquiv (Equiv.refl Bool))) _)
-      (fun _ _ => (ComputableInPolyTime.const ()).isPPTOn) j
+      (fun _ _ => isPPTOn_iff_encoded.mp (ComputableInPolyTime.const ()).isPPTOn) j
   · fin_cases s
     · exact isPPTOn_uniform_bool encUnit
     · exact (ComputableInPolyTime.const ()).isPPTOn
@@ -468,31 +469,42 @@ private theorem isPPTOn_bcr2SampleCoins (s : Fin 2) :
   · exact isPPTOn_iff_encoded.mpr (ComputableInPolyTime.const 2).uniformBitString
   · exact (ComputableInPolyTime.const ()).isPPTOn
 
-/-- Coin sampler PPT witness for `gmwOT12Protocol m n k C`. -/
+/-- Fixed-circuit single-instance fair-coin (dyadic) coin-sampler witness on `encUnit` for
+`gmwOT12Protocol m n k C` (with `m`, `n`, `k`, and `C` fixed outside `IsPPTOn`, suitable for
+`.preprocess (.const ())` in fixed-circuit `DDH.negligible_advantage_gmwDDHOTProb`). -/
 theorem isPPTOn_gmwOT12SampleCoins (m n k : ℕ) [NeZero m]
     (C : Circuit Boolean.signature (m * n) (m * k)) (i : Fin m) :
     IsPPTOn encUnit (gmwOT12CoinsEnc m n k C i)
       (fun _ : Unit => (gmwOT12Protocol m n k C).sampleCoins i) :=
-  isPPTOn_sampleCoins_compose (gmwOT14Protocol m n k C) (fun _ => bcrOT1NProtocol 2 Bool)
-    (gmwOT14CoinsEnc m n k C) (fun _ => bcr2CoinsEnc)
-    (isPPTOn_gmwOT14SampleCoins m n k C) (fun _ => isPPTOn_bcr2SampleCoins) i
+  isPPTOn_iff_encoded.mpr <| isPPTOn_sampleCoins_compose
+    (fun _ => gmwOT14Protocol m n k C) (fun _ _ => bcrOT1NProtocol 2 Bool)
+    (fun _ => gmwOT14CoinsEnc m n k C) (fun _ _ => bcr2CoinsEnc)
+    (fun j => isPPTOn_iff_encoded.mp (isPPTOn_gmwOT14SampleCoins m n k C j))
+    (fun _ s => isPPTOn_iff_encoded.mp (isPPTOn_bcr2SampleCoins s)) i
 
-/-- Coin sampler PPT witness for `gmwOT12RandomizedProtocol m coins n k C`. -/
+/-- Fixed-circuit single-instance fair-coin (dyadic) coin-sampler witness on `encUnit` for
+`gmwOT12RandomizedProtocol m coins n k C` (with `m`, `coins`, `n`, `k`, and `C` fixed outside
+`IsPPTOn`, suitable for `.preprocess (.const ())` in fixed-circuit
+`DDH.negligible_advantage_gmwDDHOTProbRandomized`). -/
 theorem isPPTOn_gmwOT12RandomizedSampleCoins (m coins n k : ℕ) [NeZero m]
     (C : Circuit Boolean.signature (m * n + coins) (m * k)) (i : Fin m) :
     IsPPTOn encUnit (gmwOT12RandomizedCoinsEnc m coins n k C i)
       (fun _ : Unit => (gmwOT12RandomizedProtocol m coins n k C).sampleCoins i) :=
-  isPPTOn_sampleCoins_compose (gmwOT14RandomizedProtocol m coins n k C)
-    (fun _ => bcrOT1NProtocol 2 Bool)
-    (fun j => encProd (encBitString coins)
+  isPPTOn_iff_encoded.mpr <| isPPTOn_sampleCoins_compose
+    (fun _ => gmwOT14RandomizedProtocol m coins n k C)
+    (fun _ _ => bcrOT1NProtocol 2 Bool)
+    (fun _ j => encProd (encBitString coins)
       (gmwOT14CoinsEnc m (n + coins) k (C.comp (xorPreludeCircuit m n coins)) j))
-    (fun _ => bcr2CoinsEnc)
-    (fun j => isPPTOn_sampleCoins_randomizedWrapper coins
-      ((gmwOT14Protocol m (n + coins) k (C.comp (xorPreludeCircuit m n coins))).mapInput
+    (fun _ _ => bcr2CoinsEnc)
+    (fun j => isPPTOn_sampleCoins_randomizedWrapper (ComputableInPolyTime.const coins)
+      (fun _ => (gmwOT14Protocol m (n + coins) k
+        (C.comp (xorPreludeCircuit m n coins))).mapInput
         (fun _ (xr : BitString n × BitString coins) => Fin.append xr.1 xr.2))
-      (gmwOT14CoinsEnc m (n + coins) k (C.comp (xorPreludeCircuit m n coins)))
-      (isPPTOn_gmwOT14SampleCoins m (n + coins) k (C.comp (xorPreludeCircuit m n coins))) j)
-    (fun _ => isPPTOn_bcr2SampleCoins) i
+      (fun _ => gmwOT14CoinsEnc m (n + coins) k (C.comp (xorPreludeCircuit m n coins)))
+      (fun j' => isPPTOn_iff_encoded.mp
+        (isPPTOn_gmwOT14SampleCoins m (n + coins) k (C.comp (xorPreludeCircuit m n coins)) j'))
+      j)
+    (fun _ s => isPPTOn_iff_encoded.mp (isPPTOn_bcr2SampleCoins s)) i
 
 private theorem finite_gmwOT12Coins (m n k : ℕ) (C : Circuit Boolean.signature (m * n) (m * k))
     (Coins₁ : Fin m → Type) [∀ i, Finite (Coins₁ i)] (i : Fin m) :

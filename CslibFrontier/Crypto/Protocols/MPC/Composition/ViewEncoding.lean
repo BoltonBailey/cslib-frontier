@@ -24,8 +24,8 @@ import CslibFrontier.Tactic.RealizePPT
 
 This module provides word encodings of the parts of a party's view that protocol composition
 (`Schedule.compose`, `Schedule.ComposedCoins`) builds, for use in the `ProtocolFamily.Encoding` of
-a composed protocol, together with their structural laws and uniform strict-PPT certificates for
-composed coin samplers.
+a composed protocol, together with their structural laws and family-indexed uniform strict-PPT
+certificates for composed coin samplers over a caller parameter encoding `encIn : γ ↪ List Bool`.
 
 * **Plain view words.** `PlainViewWords` packages a party's encoded input, coin, and received
   message words, encoded by `encPlainViewWords`.
@@ -51,10 +51,17 @@ The received words follow the operations of `Schedule.compose`: along `sc₁ ++ 
 the words along `sc₁` followed by the words along `sc₂` (`Schedule.receivedWords_append`), and
 along a schedule lifted by `Round.embed parties` the party `parties s` receives the words of slot
 `s` (`Schedule.receivedWords_embed`, `Schedule.receivedWords_pushRestrict`) and a party outside the
-embedding receives none (`Schedule.receivedWords_embed_of_forall_ne`). Composed coin samplers
-(`Composition.sampleSubCoins`, `Protocol.compose`, `Protocol.randomizedWrapper`) preserve uniform
-strict-PPT sampling (`isPPTOn_sampleSubCoins`, `isPPTOn_sampleCoins_compose`,
-`isPPTOn_sampleCoins_randomizedWrapper`).
+embedding receives none (`Schedule.receivedWords_embed_of_forall_ne`). Parameterized composed coin
+samplers (`Composition.sampleSubCoins` along a fixed outer schedule `sc₁`, `Protocol.compose`, and
+`Protocol.randomizedWrapper` with unary-computable coin width `coins : γ → ℕ`) preserve uniform
+strict-PPT sampling on any caller parameter encoding `encIn : γ ↪ List Bool`
+(`isPPTOn_sampleSubCoins`, `isPPTOn_sampleCoins_compose`,
+`isPPTOn_sampleCoins_randomizedWrapper`). Specializing `encIn = encUnit` (and
+`hcoins = ComputableInPolyTime.const coins`) certifies only single-instance constant-clock
+fair-coin (finite-support dyadic) sampleability for one fixed `Protocol` (excluding non-dyadic
+laws such as `ProbComp.uniform (ZMod 3)`, suitable for `.preprocess (.const ())` when `P`, `Sub`,
+`sc₁`, and `coins` are independent of the security parameter), not uniformity or polynomial time in
+`m`, `sc₁.length`, `coins`, or a `ProtocolFamily` parameter.
 
 ## Main definitions
 
@@ -85,8 +92,9 @@ strict-PPT sampling (`isPPTOn_sampleSubCoins`, `isPPTOn_sampleCoins_compose`,
   subsingleton.
 * `Cslib.Crypto.Protocols.MPC.isPPTOn_sampleSubCoins`,
   `Cslib.Crypto.Protocols.MPC.isPPTOn_sampleCoins_compose`,
-  `Cslib.Crypto.Protocols.MPC.isPPTOn_sampleCoins_randomizedWrapper`: composed coin samplers are
-  uniform strict PPT when their component coin samplers are.
+  `Cslib.Crypto.Protocols.MPC.isPPTOn_sampleCoins_randomizedWrapper`: family-indexed composed coin
+  samplers are uniform strict PPT on `encIn : γ ↪ List Bool` when their component encoded coin
+  samplers (and unary `coins : γ → ℕ` for `randomizedWrapper`) are.
 -/
 
 public section
@@ -332,6 +340,8 @@ private theorem filterMap_dite_append_inj {α β : Type} {p : α → Prop} [Deci
       obtain ⟨ih, ht⟩ := filterMap_dite_append_inj l h
       exact ⟨List.forall_mem_cons.mpr ⟨fun ha' => absurd ha' ha, ih⟩, ht⟩
 
+section ComposedCoinsWords
+
 variable {spec₁ : MultiOracleSpec} {Coins₂ : (op : spec₁.Op) → Fin (spec₁.arity op) → Type}
 
 /-- The words of the coins that party `i` holds for the subprotocol calls along `sc₁`, in the order
@@ -401,115 +411,155 @@ coins `Coins₀ i` (the unit subcoins are a subsingleton). -/
     have := Schedule.subsingleton_unitSubCoins sc₀ i
     exact Prod.ext ((encCoins₀ i).injective h) (Subsingleton.elim c.2 c'.2)
 
-/-! ### Uniform strict-PPT certificates for composed coin samplers -/
+end ComposedCoinsWords
 
-/-- Sampling subprotocol coins along a fixed outer schedule `sc₁` and writing them via
-`Schedule.subCoinsWords` is uniform strict PPT when each subprotocol coin sampler is. -/
-theorem isPPTOn_sampleSubCoins {spec₂ : MultiOracleSpec}
-    {sc₂ : (op : spec₁.Op) → Schedule (spec₁.arity op) spec₂}
-    (Sub : (op : spec₁.Op) →
-      Protocol (spec₁.arity op) spec₂ (sc₂ op) (spec₁.Query op) (Coins₂ op) (spec₁.Answer op))
-    (enc₂ : (op : spec₁.Op) → (s : Fin (spec₁.arity op)) → Coins₂ op s ↪ List Bool)
-    (hSub : ∀ op s, IsPPTOn encUnit (enc₂ op s) (fun _ : Unit => (Sub op).sampleCoins s))
+/-! ### Family-indexed strict-PPT certificates for composed coin samplers -/
+
+section ComposedCoinsPPT
+
+variable {spec₁ : MultiOracleSpec} {γ : Type} {encIn : γ ↪ List Bool}
+
+/-- Sampling subprotocol coins for a `γ`-indexed family `Sub` along a fixed outer schedule `sc₁`
+and writing them via `Schedule.subCoinsWords` is uniform strict PPT on `encIn : γ ↪ List Bool`
+when each subprotocol slot's encoded coin sampler is uniform strict PPT on `encIn`.
+
+Specializing `encIn = encUnit` certifies only single-instance constant-clock fair-coin
+(finite-support dyadic) sampleability for one fixed `Sub` and `sc₁` (excluding non-dyadic laws such
+as `ProbComp.uniform (ZMod 3)`), not uniformity or polynomial time in `m` or `sc₁.length`. -/
+theorem isPPTOn_sampleSubCoins
+    {Coins₂ : γ → (op : spec₁.Op) → Fin (spec₁.arity op) → Type}
+    {spec₂ : γ → MultiOracleSpec}
+    {sc₂ : (a : γ) → (op : spec₁.Op) → Schedule (spec₁.arity op) (spec₂ a)}
+    (Sub : (a : γ) → (op : spec₁.Op) →
+      Protocol (spec₁.arity op) (spec₂ a) (sc₂ a op) (spec₁.Query op) (Coins₂ a op)
+        (spec₁.Answer op))
+    (enc₂ : (a : γ) → (op : spec₁.Op) → (s : Fin (spec₁.arity op)) →
+      Coins₂ a op s ↪ List Bool)
+    (hSub : ∀ op s, IsPPTOn encIn encBits fun a => enc₂ a op s <$> (Sub a op).sampleCoins s)
     (sc₁ : Schedule m spec₁) (i : Fin m) :
-    IsPPTOn encUnit (encList encBits)
-      (fun _ : Unit =>
-        Schedule.subCoinsWords enc₂ sc₁ <$> Composition.sampleSubCoins Sub sc₁ i) := by
+    IsPPTOn encIn (encList encBits)
+      (fun a =>
+        Schedule.subCoinsWords (enc₂ a) sc₁ <$> Composition.sampleSubCoins (Sub a) sc₁ i) := by
   induction sc₁ with
-  | nil => exact (by realize_ppt : IsPPTOn encUnit (encList encBits) fun _ : Unit => pure [])
+  | nil =>
+    exact (ComputableInPolyTime.const []).isPPTOn.congr fun _ => by
+      simp [Composition.sampleSubCoins, Schedule.subCoinsWords, pmf_norm]
   | cons r rest ih =>
     cases r with
     | message _ _ _ => exact ih
     | oracle op parties =>
-      let encSlot (s : Fin (spec₁.arity op)) : ((parties s = i) → Coins₂ op s) ↪ List Bool :=
-        { toFun f := if h : parties s = i then enc₂ op s (f h) else []
-          inj' f g hfg := funext fun h => by
-            simp only [dite_eq_left h] at hfg
-            exact (enc₂ op s).injective hfg }
-      have hslotPi : IsPPTOn encUnit (encDPi encSlot)
-          (fun _ : Unit => Composition.sampleSlotCoins parties (Sub op).sampleCoins i) := by
-        refine IsPPTOn.dpi fun s => ?_
+      let slotWord (a : γ) (s : Fin (spec₁.arity op)) : ProbComp (List Bool) :=
+        if parties s = i then enc₂ a op s <$> (Sub a op).sampleCoins s else pure []
+      have hslotPi : IsPPTOn encIn (encDPi fun _ : Fin (spec₁.arity op) => encBits)
+          (fun a => OracleComp.pi (slotWord a)) := IsPPTOn.dpi fun s => by
         by_cases h : parties s = i
-        · simp only [dite_eq_left h]
-          have hwrap : ComputableInPolyTime (fun c (_ : parties s = i) => c) (enc₂ op s)
-              (encSlot s) :=
-            (ComputableInPolyTime.id' (encIn := enc₂ op s)).of_enc_eq fun c => by simp [encSlot, h]
-          exact ((hSub op s).map hwrap).congr fun _ => by simp [pmf_norm]
-        · simp only [dite_eq_right h]
-          realize_ppt
-      have hfm : ∀ L : List (Fin (spec₁.arity op)),
-          ComputableInPolyTime
-            (fun c : (s : Fin (spec₁.arity op)) → (parties s = i) → Coins₂ op s =>
-              L.filterMap fun s => if h : parties s = i then some (enc₂ op s (c s h)) else none)
-            (encDPi encSlot) (encList encBits) := by
-        intro L
+        · simpa only [slotWord, ite_eq_left h] using hSub op s
+        · simpa only [slotWord, ite_eq_right h] using (ComputableInPolyTime.const []).isPPTOn
+      have hfm (L : List (Fin (spec₁.arity op))) :
+          ComputableInPolyTime (fun w : Fin (spec₁.arity op) → List Bool =>
+            L.filterMap fun s => if parties s = i then some (w s) else none)
+            (encDPi fun _ : Fin (spec₁.arity op) => encBits) (encList encBits) := by
         induction L with
         | nil => exact .const []
         | cons s L ihL =>
           by_cases h : parties s = i
-          · simp only [List.filterMap_cons, dite_eq_left h]
-            have _ : ComputableInPolyTime
-                (fun c : (s : Fin (spec₁.arity op)) → (parties s = i) → Coins₂ op s =>
-                  enc₂ op s (c s h))
-                (encDPi encSlot) encBits :=
-              ((ComputableInPolyTime.dpi_apply encSlot s).encoding_comp).of_enc_eq fun c => by
-                simp [encSlot, h]
+          · simp only [List.filterMap_cons, ite_eq_left h]
+            have _ := ComputableInPolyTime.dpi_apply (fun _ : Fin (spec₁.arity op) => encBits) s
             realize_ppt
-          · simp only [List.filterMap_cons, dite_eq_right h]
-            exact ihL
+          · simpa only [List.filterMap_cons, ite_eq_right h] using ihL
       have _ := hslotPi.map (hfm (List.finRange (spec₁.arity op)))
-      have hprog : IsPPTOn encUnit (encList encBits) (fun _ : Unit => do
-          let head ← (fun c => (List.finRange (spec₁.arity op)).filterMap
-            fun s => if h : parties s = i then some (enc₂ op s (c s h)) else none) <$>
-            Composition.sampleSlotCoins parties (Sub op).sampleCoins i
-          let tail ← Schedule.subCoinsWords enc₂ rest <$> Composition.sampleSubCoins Sub rest i
-          pure (head ++ tail)) := by
-        realize_ppt
-      exact hprog.congr fun _ => by
-        simp [Composition.sampleSubCoins, Schedule.subCoinsWords, pmf_norm]
+      have hprog : IsPPTOn encIn (encList encBits) (fun a => do
+          let head ← (fun w => (List.finRange (spec₁.arity op)).filterMap
+            fun s => if parties s = i then some (w s) else none) <$> OracleComp.pi (slotWord a)
+          let tail ← Schedule.subCoinsWords (enc₂ a) rest <$>
+            Composition.sampleSubCoins (Sub a) rest i
+          pure (head ++ tail)) := by realize_ppt
+      refine hprog.congr fun a => ?_
+      have hpi : ProbComp.eval (OracleComp.pi (slotWord a)) =
+          (ProbComp.eval (Composition.sampleSlotCoins parties (Sub a op).sampleCoins i)).map
+            (fun c s => if h : parties s = i then enc₂ a op s (c s h) else []) :=
+        (ProbComp.eval_pi_congr fun s => by
+          by_cases h : parties s = i <;> simp [slotWord, h, pmf_norm]).trans
+          (ProbComp.eval_pi_map _ fun s (cs : (parties s = i) → Coins₂ a op s) =>
+            if h : parties s = i then enc₂ a op s (cs h) else [])
+      have hfilter (c : (s : Fin (spec₁.arity op)) → (parties s = i) → Coins₂ a op s) :
+          ((List.finRange (spec₁.arity op)).filterMap fun s =>
+            if parties s = i then some (if h : parties s = i then enc₂ a op s (c s h) else [])
+            else none) =
+          (List.finRange (spec₁.arity op)).filterMap fun s =>
+            if h : parties s = i then some (enc₂ a op s (c s h)) else none :=
+        congrArg (List.filterMap · _) <| funext fun s => by by_cases h : parties s = i <;> simp [h]
+      simp [Composition.sampleSubCoins, Schedule.subCoinsWords, pmf_norm, hpi, hfilter]
 
-/-- The coin sampler of `P.compose Sub` is uniform strict PPT under `Schedule.encComposedCoins`
-when the coin samplers of `P` and `Sub` are uniform strict PPT. -/
-theorem isPPTOn_sampleCoins_compose {spec₂ : MultiOracleSpec}
-    {sc₁ : Schedule m spec₁} {sc₂ : (op : spec₁.Op) → Schedule (spec₁.arity op) spec₂}
-    {In Coins₁ Out : Fin m → Type} (P : Protocol m spec₁ sc₁ In Coins₁ Out)
-    (Sub : (op : spec₁.Op) →
-      Protocol (spec₁.arity op) spec₂ (sc₂ op) (spec₁.Query op) (Coins₂ op) (spec₁.Answer op))
-    (enc₁ : (i : Fin m) → Coins₁ i ↪ List Bool)
-    (enc₂ : (op : spec₁.Op) → (s : Fin (spec₁.arity op)) → Coins₂ op s ↪ List Bool)
-    (hP : ∀ i, IsPPTOn encUnit (enc₁ i) (fun _ : Unit => P.sampleCoins i))
-    (hSub : ∀ op s, IsPPTOn encUnit (enc₂ op s) (fun _ : Unit => (Sub op).sampleCoins s))
+/-- The encoded coin sampler of `(P a).compose (Sub a)` along a fixed outer schedule `sc₁` is
+uniform strict PPT on `encIn : γ ↪ List Bool` under `Schedule.encComposedCoins` when the encoded
+coin samplers of `P` and `Sub` are uniform strict PPT on `encIn`.
+
+Specializing `encIn = encUnit` (via `isPPTOn_iff_encoded`) certifies only single-instance
+constant-clock fair-coin (finite-support dyadic) sampleability for one fixed `P`, `Sub`, and `sc₁`
+(suitable for `.preprocess (.const ())` when independent of the security parameter), not uniformity
+or polynomial time in `m`, `sc₁.length`, or a `ProtocolFamily` parameter. -/
+theorem isPPTOn_sampleCoins_compose
+    {Coins₂ : γ → (op : spec₁.Op) → Fin (spec₁.arity op) → Type}
+    {spec₂ : γ → MultiOracleSpec}
+    {sc₁ : Schedule m spec₁}
+    {sc₂ : (a : γ) → (op : spec₁.Op) → Schedule (spec₁.arity op) (spec₂ a)}
+    {In Coins₁ Out : γ → Fin m → Type}
+    (P : (a : γ) → Protocol m spec₁ sc₁ (In a) (Coins₁ a) (Out a))
+    (Sub : (a : γ) → (op : spec₁.Op) →
+      Protocol (spec₁.arity op) (spec₂ a) (sc₂ a op) (spec₁.Query op) (Coins₂ a op)
+        (spec₁.Answer op))
+    (enc₁ : (a : γ) → (i : Fin m) → Coins₁ a i ↪ List Bool)
+    (enc₂ : (a : γ) → (op : spec₁.Op) → (s : Fin (spec₁.arity op)) →
+      Coins₂ a op s ↪ List Bool)
+    (hP : ∀ i, IsPPTOn encIn encBits fun a => enc₁ a i <$> (P a).sampleCoins i)
+    (hSub : ∀ op s, IsPPTOn encIn encBits fun a => enc₂ a op s <$> (Sub a op).sampleCoins s)
     (i : Fin m) :
-    IsPPTOn encUnit (Schedule.encComposedCoins (enc₁ i) enc₂)
-      (fun _ : Unit => (P.compose Sub).sampleCoins i) := by
-  have _ := (hP i).map (ComputableInPolyTime.id' (encIn := enc₁ i)).encoding_comp
+    IsPPTOn encIn encBits
+      (fun a =>
+        Schedule.encComposedCoins (enc₁ a i) (enc₂ a) <$>
+          ((P a).compose (Sub a)).sampleCoins i) := by
+  have _ := hP i
   have _ := isPPTOn_sampleSubCoins Sub enc₂ hSub sc₁ i
-  have hprog : IsPPTOn encUnit encBits (fun _ : Unit => do
-      let c₁ ← enc₁ i <$> P.sampleCoins i
-      let c₂ ← Schedule.subCoinsWords enc₂ sc₁ <$> Composition.sampleSubCoins Sub sc₁ i
+  have hprog : IsPPTOn encIn encBits (fun a => do
+      let c₁ ← enc₁ a i <$> (P a).sampleCoins i
+      let c₂ ← Schedule.subCoinsWords (enc₂ a) sc₁ <$> Composition.sampleSubCoins (Sub a) sc₁ i
       pure (encProd encBits (encList encBits) (c₁, c₂))) := by
     realize_ppt
-  exact isPPTOn_iff_encoded.mpr <| hprog.congr fun _ => by
+  exact hprog.congr fun a => by
     simp [Protocol.compose, Schedule.encComposedCoins, pmf_norm]
 
-/-- The coin sampler of `P.randomizedWrapper coins` is uniform strict PPT under
-`encProd (encBitString coins) (encCoins i)` when `P`'s coin sampler is uniform strict PPT. -/
-theorem isPPTOn_sampleCoins_randomizedWrapper {sc : Schedule m spec} {In Coins Out : Fin m → Type}
-    (coins : ℕ) (P : Protocol m spec sc (fun i => In i × BitString coins) Coins Out)
-    (encCoins : (i : Fin m) → Coins i ↪ List Bool)
-    (hP : ∀ i, IsPPTOn encUnit (encCoins i) (fun _ : Unit => P.sampleCoins i)) (i : Fin m) :
-    IsPPTOn encUnit (encProd (encBitString coins) (encCoins i))
-      (fun _ : Unit => (P.randomizedWrapper coins).sampleCoins i) := by
-  have _ : IsPPTOn encUnit (encBitString coins)
-      (fun _ : Unit => ProbComp.uniform (BitString coins)) :=
-    isPPTOn_iff_encoded.mpr (ComputableInPolyTime.const coins).uniformBitString
+/-- The encoded coin sampler of `(P a).randomizedWrapper (coins a)` is uniform strict PPT on
+`encIn : γ ↪ List Bool` under `encProd (encBitString (coins a)) (encCoins a i)` when the coin
+width `coins : γ → ℕ` is polynomial-time computable in unary (`encUnary`) and `P`'s encoded coin
+sampler is uniform strict PPT on `encIn`.
+
+Specializing `encIn = encUnit` and `hcoins = ComputableInPolyTime.const c` certifies only
+single-instance constant-clock fair-coin sampleability for one fixed width `c`, not polynomial
+time in `c`. -/
+theorem isPPTOn_sampleCoins_randomizedWrapper
+    {spec : γ → MultiOracleSpec} {sc : (a : γ) → Schedule m (spec a)}
+    {In Coins Out : γ → Fin m → Type}
+    {coins : γ → ℕ} (hcoins : ComputableInPolyTime coins encIn encUnary)
+    (P : (a : γ) → Protocol m (spec a) (sc a) (fun i => In a i × BitString (coins a))
+      (Coins a) (Out a))
+    (encCoins : (a : γ) → (i : Fin m) → Coins a i ↪ List Bool)
+    (hP : ∀ i, IsPPTOn encIn encBits fun a => encCoins a i <$> (P a).sampleCoins i)
+    (i : Fin m) :
+    IsPPTOn encIn encBits
+      (fun a =>
+        encProd (encBitString (coins a)) (encCoins a i) <$>
+          ((P a).randomizedWrapper (coins a)).sampleCoins i) := by
+  have _ := hcoins.uniformBitString
   have _ := hP i
-  have hprog : IsPPTOn encUnit (encProd (encBitString coins) (encCoins i)) (fun _ : Unit => do
-      let r ← ProbComp.uniform (BitString coins)
-      let c ← P.sampleCoins i
-      pure (r, c)) := by
+  have hprog : IsPPTOn encIn encBits (fun a => do
+      let r ← encBitString (coins a) <$> ProbComp.uniform (BitString (coins a))
+      let c ← encCoins a i <$> (P a).sampleCoins i
+      pure (encProd encBits encBits (r, c))) := by
     realize_ppt
-  exact hprog.congr fun _ => by
-    simp [Protocol.randomizedWrapper, pmf_norm]
+  exact hprog.congr fun a => by
+    simp [Protocol.randomizedWrapper, encProd_apply, pmf_norm]
+
+end ComposedCoinsPPT
 
 end Cslib.Crypto.Protocols.MPC
