@@ -8,9 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.Falcon.VerificationFrontend
-import CslibFrontier.Crypto.Computational.Falcon.BerExp
-import CslibFrontier.Crypto.Computational.Falcon.BerExpLazy
-import CslibFrontier.Crypto.Computational.Falcon.Concrete
 import CslibFrontier.Crypto.Computational.Falcon.NTRUTrapdoorQROM
 
 meta import CslibFrontier.Crypto.Computational.Falcon.BerExpLazy
@@ -263,12 +260,12 @@ private abbrev hardUnitParams : VerificationParams where
   squaredNormBound := 1
   q_pos := by decide
 
-private noncomputable def constFamily (P : VerificationParams) (hn : 0 < P.n) :
+private abbrev constFamily (P : VerificationParams) (hn : 0 < P.n) :
     FalconFamily where
   params _ := P
   n_pos _ := hn
-  n_poly := by fun_prop
-  q_poly := by fun_prop
+  n_poly := ComputableInPolyTime.const P.n
+  q_poly := ComputableInPolyTime.const P.q
 
 private abbrev falconToy : VerificationParams := CslibFrontierTests.Crypto.Falcon.toyParams
 
@@ -317,14 +314,12 @@ example :
   let setup : (κ : ℕ) → PMF (Polynomial (F.params κ)) := fun _ => PMF.pure 1
   have hno : ∀ z : Fin (2 * hardUnitParams.n) → ℤ,
       ¬ SIS.IsEll2Solution (falconVerificationMatrix hardUnitParams 1) (1 : ℝ) z := by
-    rintro z ⟨hne, hnorm, hker⟩
-    rw [← sq_le_sq₀ (norm_nonneg _) zero_le_one, EuclideanSpace.norm_sq_eq] at hnorm
+    intro z hsol
+    obtain ⟨hne, hnorm, hker⟩ :=
+      (SIS.isEll2Solution_nat_iff (falconVerificationMatrix hardUnitParams 1) 1 z).mp
+        (by simpa using hsol)
     have hsq : (z 0) ^ 2 + (z 1) ^ 2 ≤ 1 := by
-      have hsum : (∑ i : Fin (2 * hardUnitParams.n),
-          ‖(WithLp.toLp 2 fun i => (z i : ℝ)).ofLp i‖ ^ 2) =
-          (z 0 : ℝ) ^ 2 + (z 1 : ℝ) ^ 2 := by
-        simp [Finset.sum_fin_eq_sum_range, Finset.sum_range_succ]
-      exact_mod_cast (hsum ▸ hnorm)
+      simpa [Finset.sum_fin_eq_sum_range, Finset.sum_range_succ] using hnorm
     have hzpair : z = falconPairVec hardUnitParams (fun _ => z 0) (fun _ => z 1) := by
       ext i; fin_cases i <;> rfl
     have hk0 : ((z 0 + z 1 : ℤ) : ZMod 7) = 0 := by
@@ -346,17 +341,81 @@ example :
     classical
     intro κ B S _
     have hfun : (fun z =>
-        decide (SIS.IsEll2Solution (falconVerificationMatrix (F.params κ) 1) 1 z)) =
+        decide (IsFalconParityEll2Solution (F.params κ) 1 1 z)) =
         fun _ => false :=
-      funext fun z => decide_eq_false (hno z)
+      funext fun z => decide_eq_false (fun hz => hno z hz.2)
     simp [FalconFamily.falconParityEll2SISGame, setup, Game.succProbability, hfun]
   exact ⟨by
       obtain ⟨kGlue, sGlue, c, d, hc, hd, hzero⟩ :=
         F.falconVerifyZero_control_of_ell2SIS setup (fun _ => 1) hSIS
+          (fun _ => by dsimp [F, constFamily]; decide)
           (fun _ => by norm_num [F, constFamily, hardUnitParams])
       exact ⟨kGlue, sGlue, c, d, hc, hd, hzero⟩,
     F.falconVerifyZeroSecure_of_ell2SISControlWithin setup (fun _ => 1) hSIS
-      (fun _ => by norm_num [F, constFamily, hardUnitParams]) (fun _ _ => negligible_zero)⟩
+      (fun _ => by dsimp [F, constFamily]; decide)
+      (fun _ => by norm_num [F, constFamily, hardUnitParams])
+      (fun _ _ => negligible_zero)⟩
+
+/-- At `n = 1, q = 7, B = 1, h = 2`, every integer kernel vector `z` of `[1 | 2]` with
+`‖z‖₂ ≤ 2 = 2 * √B` satisfies `-6 ≤ z 0 + 2 * z 1 ≤ 6` and `7 ∣ (z 0 + 2 * z 1)`, hence
+`z 0 = -2 * z 1` and `5 * (z 1) ^ 2 ≤ 4`, forcing `z = 0`. Thus
+`falconVerifyCollision_control_of_ell2SIS` and
+`falconVerifyCollisionSecure_of_ell2SISControlWithin` hold non-vacuously with `ε = 0`. -/
+example :
+    let h₂ : Polynomial hardUnitParams := Cslib.Negacyclic.ofCoeffs fun _ => 2
+    (∃ _k₁ _s₁ c₁ d₁ _k₂ _s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
+      Game.SuccWithin (FalconFamily.falconVerifyCollisionGame
+          (constFamily hardUnitParams (by decide))
+          (fun _ => PMF.pure h₂)
+          (zeroTargetSampler (constFamily hardUnitParams (by decide))))
+        (FalconFamily.WithinFalconCollisionControl (constFamily hardUnitParams (by decide)))
+        (fun _ _ => (0 : ℝ≥0))) ∧
+    FalconFamily.FalconVerifyCollisionSecure (constFamily hardUnitParams (by decide))
+      (fun _ => PMF.pure h₂)
+      (zeroTargetSampler (constFamily hardUnitParams (by decide))) := by
+  intro h₂
+  let F := constFamily hardUnitParams (by decide)
+  let setup : (κ : ℕ) → PMF (Polynomial (F.params κ)) := fun _ => PMF.pure h₂
+  have hno : ∀ z : Fin (2 * hardUnitParams.n) → ℤ,
+      ¬ IsFalconParityEll2Solution hardUnitParams h₂ (2 : ℝ) z := by
+    rintro z ⟨_, hsol⟩
+    obtain ⟨hne, hnorm, hker⟩ :=
+      (SIS.isEll2Solution_nat_iff (falconVerificationMatrix hardUnitParams h₂) 2 z).mp
+        (by simpa using hsol)
+    have hsq : (z 0) ^ 2 + (z 1) ^ 2 ≤ 4 := by
+      simpa [Finset.sum_fin_eq_sum_range, Finset.sum_range_succ] using hnorm
+    have hzpair : z = falconPairVec hardUnitParams (fun _ => z 0) (fun _ => z 1) := by
+      ext i; fin_cases i <;> rfl
+    have hk0 : ((z 0 + z 1 * 2 : ℤ) : ZMod 7) = 0 := by
+      have hrel := (falconVerificationMatrix_mulVec_eq_zero_iff hardUnitParams h₂ _ _).mp
+        (hzpair ▸ hker)
+      have h0 := congrFun (congrArg Negacyclic.coeffs hrel) 0
+      simpa only [h₂, SigningRelation, reduce, Negacyclic.coeffs_add, Negacyclic.coeffs_mul,
+        Negacyclic.coeffs_ofCoeffs, Negacyclic.coeffs_zero, negacyclicMul, rotMatrix,
+        Matrix.mulVec, dotProduct, Matrix.of_apply, Fin.sum_univ_one, Fin.val_zero, Pi.add_apply,
+        Pi.zero_apply, Function.comp_apply, le_refl, ↓reduceDIte, Int.cast_add,
+        Int.cast_mul, Int.cast_ofNat] using h0
+    have h0b : -2 ≤ z 0 ∧ z 0 ≤ 2 := ⟨by nlinarith, by nlinarith⟩
+    have h1b : -2 ≤ z 1 ∧ z 1 ≤ 2 := ⟨by nlinarith, by nlinarith⟩
+    obtain ⟨k, hk⟩ := (ZMod.intCast_zmod_eq_zero_iff_dvd (z 0 + z 1 * 2) 7).mp hk0
+    have hrel0 : z 0 = -2 * z 1 := by omega
+    have hz1 : z 1 = 0 := by nlinarith
+    have hz0 : z 0 = 0 := by omega
+    exact hne (funext fun i => by fin_cases i <;> [exact hz0; exact hz1])
+  have hSIS : Game.SuccWithin (F.falconParityEll2SISGame setup (fun _ => 2))
+      (FalconFamily.WithinFalconSISControl F) (fun _ _ => (0 : ℝ≥0)) := by
+    classical
+    intro κ B S _
+    have hfun : (fun z =>
+        decide (IsFalconParityEll2Solution (F.params κ) h₂ 2 z)) =
+        fun _ => false :=
+      funext fun z => decide_eq_false (hno z)
+    simp [FalconFamily.falconParityEll2SISGame, setup, Game.succProbability, hfun]
+  exact ⟨F.falconVerifyCollision_control_of_ell2SIS setup (isPPT_zeroTargetSampler F)
+      (fun _ => 2) hSIS (fun _ => by norm_num [F, constFamily, hardUnitParams]),
+    F.falconVerifyCollisionSecure_of_ell2SISControlWithin setup (isPPT_zeroTargetSampler F)
+      (fun _ => 2) hSIS (fun _ => by norm_num [F, constFamily, hardUnitParams])
+      (fun _ _ => negligible_zero)⟩
 
 /-- Real uniform finite-control (`WithinFalconZeroControl`, `WithinFalconCollisionControl`,
 `WithinFalconSISControl`) witnesses transfer through `exists_falconZeroToEll2_controlProfile` and
@@ -387,8 +446,8 @@ example (setupZ : (κ : ℕ) → PMF (Polynomial normBallBreakParams)) :
       (FalconFamily.WithinFalconZeroControl (constFamily falconToy (by decide)))
       (fun _ _ => (1 / 2 : ℝ≥0)) ∧
     ¬ Game.SuccWithin (FalconFamily.falconParityEll2SISGame
-        (constFamily falconToy (by decide)) (fun _ => PMF.pure 0) (fun _ => 7))
-      (FalconFamily.WithinFalconSISControl (constFamily falconToy (by decide)))
+        (constFamily normBallBreakParams (by decide)) (fun _ => PMF.pure 0) (fun _ => 4))
+      (FalconFamily.WithinFalconSISControl (constFamily normBallBreakParams (by decide)))
       (fun _ _ => (1 / 2 : ℝ≥0)) := by
   let FT := constFamily falconToy (by decide)
   let FB := constFamily normBallBreakParams (by decide)
@@ -401,15 +460,14 @@ example (setupZ : (κ : ℕ) → PMF (Polynomial normBallBreakParams)) :
     FT.exists_falconCollisionToEll2_controlProfile (isPPT_zeroTargetSampler FT)
   obtain ⟨Bu, _, hwBu⟩ := exists_withinControlProfile_of_isPPTOn
     (isPPT_falconUnitBasisZeroSolver FB)
+  obtain ⟨kZB, sZB, cZB, dZB, _, _, hwrapZB⟩ := FB.exists_falconZeroToEll2_controlProfile
   obtain ⟨BcB, _, hwBcB⟩ := exists_withinControlProfile_of_isPPTOn
     (isPPT_falconTrivialCollisionSolver FB)
   obtain ⟨BuT, _, hwBuT⟩ := exists_withinControlProfile_of_isPPTOn
     (isPPT_falconUnitBasisZeroSolver FT)
-  have hmul : ComputableInPolyTime (fun κ => (FT.toSISParams).m κ) encUnary encUnary := by
-    change ComputableInPolyTime (fun _ : ℕ => 2 * 1) encUnary encUnary
-    fun_prop
-  obtain ⟨Bs, _, hwBs⟩ := exists_withinControlProfile_of_isPPTOn
-    (isPPT_qBasisSolver FT.toSISParams hmul FT.q_poly)
+  have hsqrt10 : Real.sqrt (((FB.params 0).n * ((FB.params 0).q / 2) ^ 2 + 1 : ℕ) : ℝ) ≤ 4 := by
+    rw [← sq_le_sq₀ (Real.sqrt_nonneg _) (by norm_num), Real.sq_sqrt (Nat.cast_nonneg _)]
+    norm_num [FB, constFamily, normBallBreakParams]
   exact ⟨⟨wrapControlProfile kZ sZ cZ dZ Bz, polynomiallyBounded_wrapSteps hBz,
       hwrapZ 0 Bz (falconQBasisZeroSolver FT) (hwBz 0)⟩,
     ⟨samplePrepareControlProfile k₁ s₁ c₁ d₁ (wrapControlProfile k₂ s₂ c₂ d₂ Bc),
@@ -417,11 +475,160 @@ example (setupZ : (κ : ℕ) → PMF (Polynomial normBallBreakParams)) :
       hwrapC 0 Bc (falconTrivialCollisionSolver FT) (hwBc 0)⟩,
     not_falconVerifyZero_of_normBall_le_bound FB setupZ 0 Bu (by decide) (hwBu 0) (by norm_num),
     not_falconVerifyCollision_of_normBall_le_bound FB setupZ (zeroTargetSampler FB) 0 BcB
-      (by decide) (hwBcB 0) (by norm_num),
+      (by decide) (by decide) (hwBcB 0) (by norm_num),
     not_falconVerifyZero_of_zeroSetup FT 0 BuT (by decide) (hwBuT 0) (by norm_num),
-    not_falconParityEll2SIS_of_q_le_beta FT (fun _ => PMF.pure 0) (fun _ => 7) 0 Bs
-      (by simp [FT, constFamily, falconToy, CslibFrontierTests.Crypto.Falcon.toyParams]) (hwBs 0)
-      (by norm_num)⟩
+    not_falconParityEll2SIS_of_normBall_le_beta FB (fun _ => PMF.pure 0) (fun _ => 4) 0
+      (wrapControlProfile kZB sZB cZB dZB Bu) (by decide) hsqrt10
+      (hwrapZB 0 Bu (falconUnitBasisZeroSolver FB) (hwBu 0)) (by norm_num)⟩
+
+/-- `FalconFamily.toSISParams.β` stores the unsquared norm bound `Nat.sqrt squaredNormBound`
+(`5833 < 12289` on Falcon-512 and `8382 < 12289` on Falcon-1024), whereas at a `q ^ 2 ≤ B`
+instance (`q = 7, B = 49`, `toSISParams.β 0 = 7`), `not_sisConcreteGame_succWithin_of_q_le_beta`
+refutes `sisConcreteGame` bounds `< 1`. -/
+example :
+    let qSqBreakParams : VerificationParams := { falconToy with squaredNormBound := 49 }
+    (constFamily .falcon512 (by decide)).toSISParams.β 0 = 5833 ∧
+      (constFamily .falcon512 (by decide)).toSISParams.β 0 < VerificationParams.falcon512.q ∧
+      (constFamily .falcon1024 (by decide)).toSISParams.β 0 = 8382 ∧
+      (constFamily .falcon1024 (by decide)).toSISParams.β 0 < VerificationParams.falcon1024.q ∧
+      ¬ Game.SuccWithin
+        (sisConcreteGame (constFamily qSqBreakParams (by decide)).toSISParams)
+        (FalconFamily.WithinFalconSISControl (constFamily qSqBreakParams (by decide)))
+        (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  intro qSqBreakParams
+  let FQ := constFamily qSqBreakParams (by decide)
+  have hm : ComputableInPolyTime FQ.toSISParams.m encUnary encUnary := by
+    change ComputableInPolyTime (fun _ : ℕ => 2 * 1) encUnary encUnary
+    fun_prop
+  obtain ⟨Bq, _, hwBq⟩ := exists_withinControlProfile_of_isPPTOn
+    (isPPT_qBasisSolver FQ.toSISParams hm FQ.q_poly)
+  have hb512 : (constFamily .falcon512 (by decide)).toSISParams.β 0 = 5833 := by
+    dsimp [constFamily, FalconFamily.toSISParams]
+    exact (Nat.eq_sqrt'.mpr ⟨by norm_num [VerificationParams.falcon512],
+      by norm_num [VerificationParams.falcon512]⟩).symm
+  have hb1024 : (constFamily .falcon1024 (by decide)).toSISParams.β 0 = 8382 := by
+    dsimp [constFamily, FalconFamily.toSISParams]
+    exact (Nat.eq_sqrt'.mpr ⟨by norm_num [VerificationParams.falcon1024],
+      by norm_num [VerificationParams.falcon1024]⟩).symm
+  have hqβ : FQ.toSISParams.q 0 ≤ FQ.toSISParams.β 0 := by
+    dsimp [FQ, constFamily, FalconFamily.toSISParams]
+    exact Nat.le_sqrt'.mpr (by norm_num [qSqBreakParams])
+  exact ⟨hb512, by rw [hb512]; decide, hb1024, by rw [hb1024]; decide,
+    not_sisConcreteGame_succWithin_of_q_le_beta FQ.toSISParams 0 Bq (by decide) hqβ
+      (hwBq 0) (by norm_num)⟩
+
+/-- On `VerificationParams.falcon1024` (`4 * 70265242 > 12289 ^ 2`), the uncentered polynomial
+`s₂ = 6145 · e₀` and its centered mod-`q` alias `s₂' = -6144 · e₀` satisfy `s₂ ≠ s₂'` and
+`reduce .falcon1024 s₂ = reduce .falcon1024 s₂'`, and both pass `verify` at target
+`c = reduce .falcon1024 s₂ * h` for every public key `h`, witnessing why
+`FalconFamily.falconVerifyCollisionGame` requires mod-`q` distinctness
+`reduce P s₂ ≠ reduce P s₂'`. -/
+example (h : Polynomial .falcon1024) :
+    let s₂ : IntegerPolynomial .falcon1024 := fun i => if (i : ℕ) = 0 then 6145 else 0
+    let s₂' : IntegerPolynomial .falcon1024 := fun i => if (i : ℕ) = 0 then -6144 else 0
+    s₂ ≠ s₂' ∧
+      reduce .falcon1024 s₂ = reduce .falcon1024 s₂' ∧
+      ¬ IsCentered .falcon1024 s₂ ∧
+      verify .falcon1024 h (reduce .falcon1024 s₂ * h) s₂ = true ∧
+      verify .falcon1024 h (reduce .falcon1024 s₂ * h) s₂' = true := by
+  intro s₂ s₂'
+  have hne : s₂ ≠ s₂' := fun heq =>
+    absurd (congrFun heq ⟨0, by decide⟩) (by decide)
+  have hred : reduce .falcon1024 s₂ = reduce .falcon1024 s₂' := by
+    ext i
+    by_cases hi : (i : ℕ) = 0 <;> simp only [reduce_coeffs, s₂, s₂', hi, ↓reduceIte]
+    decide
+  have hnot : ¬ IsCentered .falcon1024 s₂ := fun hc =>
+    absurd (hc ⟨0, by decide⟩) (by decide)
+  have haccept (c : ℤ) (hc : c.natAbs ^ 2 ≤ 70265242) :
+      let v : IntegerPolynomial .falcon1024 := fun i => if (i : ℕ) = 0 then c else 0
+      verify .falcon1024 h (reduce .falcon1024 v * h) v = true := by
+    intro v
+    refine verify_of_signingRelation_of_bound (s₁ := 0)
+      (by rw [SigningRelation]; ext i; simp [reduce]) ?_
+    have hsum : (∑ i : Fin VerificationParams.falcon1024.n, (v i).natAbs ^ 2) = c.natAbs ^ 2 := by
+      rw [Finset.sum_eq_single (⟨0, by decide⟩ : Fin VerificationParams.falcon1024.n)
+        (fun j _ hj => by simp [v, Fin.ext_iff.not.mp hj]) (by simp)]
+      simp [v]
+    change (∑ i, ((0 : IntegerPolynomial .falcon1024) i).natAbs ^ 2) + (∑ i, (v i).natAbs ^ 2) ≤
+      70265242
+    simpa [hsum] using hc
+  exact ⟨hne, hred, hnot, haccept 6145 (by decide),
+    hred ▸ haccept (-6144) (by decide)⟩
+
+/-- Concrete NIST `Falcon-512` and `Falcon-1024` regime checks: `Falcon-512` forces `IsCentered`
+and `reduce s₂ ≠ reduce s₂' ↔ s₂ ≠ s₂'` on all verified pairs, `Falcon-1024` has
+`q = 12289 < 2 * √70265242 ≤ 16765 < √(1024 * 6144 ^ 2 + 1)` with `qBasisSolver` scoring `0` in
+`falconParityEll2SISGame`, both instantiate concrete finite-control
+`falconVerifyCollision_control_of_ell2SIS`, and both constant families refute asymptotic
+`FalconVerifyZeroSecure` under uniform public keys (`not_falconVerifyZeroSecure_const_uniform`). -/
+example
+    (setup512 : ℕ → PMF (Polynomial .falcon512))
+    (setup1024 : ℕ → PMF (Polynomial .falcon1024))
+    {ε512 ε1024 : ℕ → ControlProfile → ℝ≥0}
+    (hSIS512 : Game.SuccWithin
+      ((constFamily .falcon512 (by decide)).falconParityEll2SISGame setup512 (fun _ => 11668))
+      (FalconFamily.WithinFalconSISControl (constFamily .falcon512 (by decide))) ε512)
+    (hSIS1024 : Game.SuccWithin
+      ((constFamily .falcon1024 (by decide)).falconParityEll2SISGame setup1024 (fun _ => 16765))
+      (FalconFamily.WithinFalconSISControl (constFamily .falcon1024 (by decide))) ε1024) :
+    (∀ (h c : Polynomial .falcon512) (s₂ s₂' : IntegerPolynomial .falcon512),
+      verify .falcon512 h c s₂ = true → verify .falcon512 h c s₂' = true →
+      (reduce .falcon512 s₂ ≠ reduce .falcon512 s₂' ↔ s₂ ≠ s₂')) ∧
+    (VerificationParams.falcon1024.q : ℝ) <
+      2 * Real.sqrt VerificationParams.falcon1024.squaredNormBound ∧
+    2 * Real.sqrt VerificationParams.falcon1024.squaredNormBound ≤ (16765 : ℝ) ∧
+    (16765 : ℝ) < Real.sqrt
+      ((VerificationParams.falcon1024.n * (VerificationParams.falcon1024.q / 2) ^ 2 + 1 : ℕ) : ℝ) ∧
+    Game.succProbability
+      ((constFamily .falcon1024 (by decide)).falconParityEll2SISGame setup1024 (fun _ => 16765)
+        (qBasisSolver (constFamily .falcon1024 (by decide)).toSISParams) 0) = 0 ∧
+    (∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
+      Game.SuccWithin
+        ((constFamily .falcon512 (by decide)).falconVerifyCollisionGame setup512
+          (zeroTargetSampler (constFamily .falcon512 (by decide))))
+        (FalconFamily.WithinFalconCollisionControl (constFamily .falcon512 (by decide)))
+        (fun κ B => ε512 κ (samplePrepareControlProfile k₁ s₁ c₁ d₁
+          (wrapControlProfile k₂ s₂ c₂ d₂ B)))) ∧
+    (∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
+      Game.SuccWithin
+        ((constFamily .falcon1024 (by decide)).falconVerifyCollisionGame setup1024
+          (zeroTargetSampler (constFamily .falcon1024 (by decide))))
+        (FalconFamily.WithinFalconCollisionControl (constFamily .falcon1024 (by decide)))
+        (fun κ B => ε1024 κ (samplePrepareControlProfile k₁ s₁ c₁ d₁
+          (wrapControlProfile k₂ s₂ c₂ d₂ B)))) ∧
+    ¬ (constFamily .falcon512 (by decide)).FalconVerifyZeroSecure
+      (fun _ => PMF.uniformOfFintype (Polynomial .falcon512)) ∧
+    ¬ (constFamily .falcon1024 (by decide)).FalconVerifyZeroSecure
+      (fun _ => PMF.uniformOfFintype (Polynomial .falcon1024)) := by
+  have h512 : ∀ κ,
+      2 * Real.sqrt ((constFamily .falcon512 (by decide)).params κ).squaredNormBound ≤ 11668 :=
+    fun _ => by
+      rw [← sq_le_sq₀ (by positivity) (by norm_num), mul_pow, Real.sq_sqrt (Nat.cast_nonneg _)]
+      norm_num [constFamily, VerificationParams.falcon512]
+  have h1024_gt : (VerificationParams.falcon1024.q : ℝ) <
+      2 * Real.sqrt VerificationParams.falcon1024.squaredNormBound := by
+    rw [← sq_lt_sq₀ (Nat.cast_nonneg _) (by positivity), mul_pow, Real.sq_sqrt (Nat.cast_nonneg _)]
+    norm_num [VerificationParams.falcon1024]
+  have h1024_le : 2 * Real.sqrt VerificationParams.falcon1024.squaredNormBound ≤ 16765 := by
+    rw [← sq_le_sq₀ (by positivity) (by norm_num), mul_pow, Real.sq_sqrt (Nat.cast_nonneg _)]
+    norm_num [VerificationParams.falcon1024]
+  have h1024_ball : (16765 : ℝ) < Real.sqrt ((VerificationParams.falcon1024.n *
+      (VerificationParams.falcon1024.q / 2) ^ 2 + 1 : ℕ) : ℝ) := by
+    rw [← sq_lt_sq₀ (by norm_num) (Real.sqrt_nonneg _), Real.sq_sqrt (Nat.cast_nonneg _)]
+    norm_num [VerificationParams.falcon1024]
+  exact ⟨fun _ _ _ _ hv hv' =>
+      not_congr (reduce_eq_iff_of_isCentered (isCentered_of_verify (by decide) hv)
+        (isCentered_of_verify (by decide) hv')),
+    h1024_gt, h1024_le, h1024_ball,
+    succProbability_falconParityEll2SIS_qBasisSolver_eq_zero
+      (constFamily .falcon1024 (by decide)) setup1024 (fun _ => 16765) 0,
+    (constFamily .falcon512 (by decide)).falconVerifyCollision_control_of_ell2SIS setup512
+      (isPPT_zeroTargetSampler _) (fun _ => 11668) hSIS512 h512,
+    (constFamily .falcon1024 (by decide)).falconVerifyCollision_control_of_ell2SIS setup1024
+      (isPPT_zeroTargetSampler _) (fun _ => 16765) hSIS1024 (fun _ => h1024_le),
+    not_falconVerifyZeroSecure_const_uniform .falcon512 (by decide) (by decide),
+    not_falconVerifyZeroSecure_const_uniform .falcon1024 (by decide) (by decide)⟩
 
 end CslibFrontierTests.Crypto.FalconConcrete
 
