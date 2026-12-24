@@ -20,27 +20,39 @@ import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
-# Amortized Fredman–Saks lower bound for dynamic prefix parity
+# Deterministic update-prefix chronogram lower bounds
 
-Extends `CslibFrontier/DataStructure/PrefixSums/CellProbe/LowerBound.lean` to deterministic
-step-indexed schemes `D : Cslib.CellProbe.IndexedScheme Op Result S w` bounded only in total
-(amortized) update probes across the bit-reversed chronogram update sequence `fsUpdates`
-[FredmanSaks1989].
+Extends `CslibFrontier/DataStructure/PrefixSums/CellProbe/LowerBound.lean` with **update-prefix
+variants** of the chronogram lower bound (crediting the chronogram method of [FredmanSaks1989] and
+the partial-sums exposition of [PatrascuDemaine2006], §3.1) for deterministic step-indexed schemes
+`D : Cslib.CellProbe.IndexedScheme Op Result S w`. Unlike [FredmanSaks1989] (STOC 1989, Section 4,
+Theorem 3' and Eq. (2), which lower-bounds work over alternating updates and queries, counts writes
+across that mixed history, and gives `log (b w log n)` in the denominator) and
+[PatrascuDemaine2006] (Section 3.1, in the regime where word width is at least `log n`), these
+theorems use bit-reversed update-only prefixes (`fsUpdates` / `fsPrefix`), count update probes, and
+give a separate single-query conclusion.
+
+The hypotheses allow reads and writes during queries and bound **actual query probes** (summed in
+`card_fs_mul_le_sum_probes` with no query-budget premise, and bounded pointwise in
+`le_mul_of_amortized`, `log_le_of_amortized`, and `log_le_of_amortized_word`), so an amortized query
+charge alone does not give the required probe bound.
 
 ## Main results
 
-* `Cslib.DataStructure.PrefixSums.CellProbe.card_fs_mul_le_sum_probes`: sum-form amortized
-  Fredman–Saks lower bound on `(X, t, q)`.
-* `Cslib.DataStructure.PrefixSums.CellProbe.le_mul_of_amortized`: probe-depth amortized
-  Fredman–Saks lower bound.
+* `Cslib.DataStructure.PrefixSums.CellProbe.card_fs_mul_le_sum_probes`: sum-form deterministic
+  update-prefix chronogram lower bound on `(X, t, q)` (no query-budget premise).
+* `Cslib.DataStructure.PrefixSums.CellProbe.le_mul_of_amortized`: probe-depth deterministic
+  update-prefix chronogram lower bound assuming a pointwise actual single-query probe bound.
 * `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_amortized`,
-  `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_amortized_word`: logarithmic amortized
-  Fredman–Saks lower bounds on `Op n`.
+  `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_amortized_word`: logarithmic deterministic
+  update-prefix chronogram lower bounds on `Op n`.
 
 ## References
 
 * [M. L. Fredman and M. E. Saks, *The cell probe complexity of dynamic data
   structures*][FredmanSaks1989]
+* [M. Pătraşcu and E. D. Demaine, *Logarithmic Lower Bounds in the Cell-Probe
+  Model*][PatrascuDemaine2006]
 -/
 
 public section
@@ -841,10 +853,14 @@ private theorem sum_card_fsBadSet_le_sum_probes (X : FSInput β L) (t : Fin (β 
           rw [runSeq_fsPrefix]
           rfl
 
-/-- **Amortized Fredman–Saks lower bound (sum form):** on the uniform distribution over
-`(X, t, q)`, any deterministic `IndexedScheme` answering all `(t, X, q)` instances of the
-amortized chronogram with average update probes `≤ β ^ L * tu` satisfies
-`#FSInput * (β ^ L) ^ 2 * L ≤ 1024 * ∑ X, ∑ t, ∑ q, queryProbes`. -/
+/-- **Deterministic update-prefix chronogram lower bound (sum form):** for radix `β` and depth `L`
+with `32 ≤ β`, `2 ∣ β`, `β ^ L ≤ n`, and parameter coupling
+`hH : (S * 2 ^ w + 1) ^ (16 * tu) ≤ 2 ^ (β / 2)` (coupling radix, update budget, and cell
+space/width), if a deterministic `IndexedScheme` answers all `(t, X, q)` instances of the
+bit-reversed update-prefix chronogram with average update probes `≤ β ^ L * tu` on `fsUpdates`
+(`htu`), then `#FSInput * (β ^ L) ^ 2 * L ≤ 1024 * ∑ X, ∑ t, ∑ q, queryProbes`, where each
+`queryProbes` counts actual probes (allowing reads and writes during queries) of a single
+post-prefix query after `fsPrefix` (no query-budget premise is assumed). -/
 theorem card_fs_mul_le_sum_probes {tu : ℕ} (hβ32 : 32 ≤ β) (hβ2 : 2 ∣ β)
     (hD : ∀ t X q, FSAnswersOn hβ hn D t X q)
     (htu : ∑ X : FSInput β L, D.seqProbes (fsUpdates hβ hn X) ≤
@@ -874,7 +890,9 @@ end AmortizedLowerBound
 
 namespace FredmanSaksInternal
 
-/-- Depth-form amortized lower bound assuming only pointwise `FSAnswersOn` correctness. -/
+/-- Depth-form deterministic update-prefix chronogram lower bound assuming pointwise `FSAnswersOn`
+correctness, the parameter coupling condition `hH`, and a pointwise bound `htq` on actual
+single-query probes. -/
 theorem le_mul_of_query_probe_bound {β L n S w tu tq : ℕ} (hβ : 0 < β) (hn : β ^ L ≤ n)
     (D : IndexedScheme (Op n) Result S w) (hβ32 : 32 ≤ β) (hβ2 : 2 ∣ β)
     (hD : ∀ t X q, FSAnswersOn hβ hn D t X q)
@@ -895,8 +913,8 @@ theorem le_mul_of_query_probe_bound {β L n S w tu tq : ℕ} (hβ : 0 < β) (hn 
       ((Nat.mul_le_mul_left 1024 hq).trans_eq (by ring)))
     (Nat.mul_pos Fintype.card_pos (pow_pos (pow_pos hβ L) 2))
 
-/-- Choose the radix `β = max 32 (2 * k * Tu * ((c + 1) * w + 1))` and `L = Nat.log β n` for a
-Fredman–Saks lower bound. -/
+/-- Choose the radix `β = max 32 (2 * k * Tu * ((c + 1) * w + 1))` and `L = Nat.log β n` for an
+update-prefix chronogram lower bound. -/
 theorem log_le_of_fs_params {n S c w k Tu rhs : ℕ} (hS : S ≤ 2 ^ (c * w))
     (hstep : ∀ {β L : ℕ}, 0 < β → β ^ L ≤ n →
       32 ≤ β → 2 ∣ β → (S * 2 ^ w + 1) ^ (k * Tu) ≤ 2 ^ (β / 2) → L ≤ rhs) :
@@ -939,7 +957,12 @@ section PublicAmortized
 
 variable {β L n S w : ℕ} (hβ : 0 < β) (hn : β ^ L ≤ n) (D : IndexedScheme (Op n) Result S w)
 
-/-- **Amortized Fredman–Saks lower bound (probe-depth form).** -/
+/-- **Deterministic update-prefix chronogram lower bound (probe-depth form):** for `32 ≤ β`,
+`2 ∣ β`, `β ^ L ≤ n`, and parameter coupling `hH : (S * 2 ^ w + 1) ^ (16 * tu) ≤ 2 ^ (β / 2)`
+(coupling radix, update budget, and cell space/width), amortizes update probes over `fsUpdates`
+(`htu`) and assumes a pointwise bound (`htq`) on actual single-query probes (allowing reads and
+writes during queries) on post-prefix memories, so an amortized query charge alone does not give
+`htq` (public name preserved for API stability). -/
 theorem le_mul_of_amortized {tu tq : ℕ} (hβ32 : 32 ≤ β) (hβ2 : 2 ∣ β)
     (hD : AnswersQueries D)
     (htu : ∑ X : FSInput β L, D.seqProbes (fsUpdates hβ hn X) ≤
@@ -953,12 +976,14 @@ theorem le_mul_of_amortized {tu tq : ℕ} (hβ32 : 32 ≤ β) (hβ2 : 2 ∣ β)
 
 end PublicAmortized
 
-/-- **Fredman–Saks amortized lower bound** [FredmanSaks1989] for dynamic prefix parity:
-any deterministic step-indexed scheme with `S ≤ 2 ^ (c * w)` cells of `w` bits answering prefix
-parity queries with amortized update cost `≤ initPot + ops.length * tu` on update-only sequences
-and query probes `(D.step ops.length (.query i)).probes (D.runSeq ops).2 ≤ tq` on reachable
-post-update memories satisfies
-`Nat.log (max 32 (32 * (initPot + tu) * ((c + 1) * w + 1))) n ≤ 1024 * tq`. -/
+/-- **Deterministic update-prefix chronogram lower bound** (update-prefix variant of the chronogram
+method of [FredmanSaks1989] and [PatrascuDemaine2006], §3.1): any deterministic step-indexed scheme
+with `S ≤ 2 ^ (c * w)` cells of `w` bits answering prefix parity queries with amortized update
+probes `≤ initPot + ops.length * tu` on update-only sequences and actual single-query probes
+`(D.step ops.length (.query i)).probes (D.runSeq ops).2 ≤ tq` on reachable post-update memories
+satisfies `Nat.log (max 32 (32 * (initPot + tu) * ((c + 1) * w + 1))) n ≤ 1024 * tq`. Reads and
+writes are allowed during queries, and `htq` bounds actual query probes, so an amortized query
+charge alone does not give `htq`; the public name is preserved for API stability. -/
 theorem log_le_of_amortized {n S c w initPot tu tq : ℕ}
     (D : IndexedScheme (Op n) Result S w) (hD : AnswersQueries D)
     (hS : S ≤ 2 ^ (c * w))
@@ -982,9 +1007,10 @@ theorem log_le_of_amortized {n S c w initPot tu tq : ℕ}
               (fsQueryIdx hn q))
         hH
 
-/-- Word-sized (`S ≤ 2 ^ w`, zero initial potential) specialization of `log_le_of_amortized`,
-assuming query probes `(D.step ops.length (.query i)).probes (D.runSeq ops).2 ≤ tq` on reachable
-post-update memories. -/
+/-- Word-sized (`S ≤ 2 ^ w`, zero initial potential) specialization of `log_le_of_amortized`, an
+update-prefix chronogram lower bound assuming a pointwise bound `htq` on actual single-query probes
+`(D.step ops.length (.query i)).probes (D.runSeq ops).2 ≤ tq` (allowing reads and writes during
+queries) on reachable post-update memories (public name preserved for API stability). -/
 theorem log_le_of_amortized_word {n S w tu tq : ℕ}
     (D : IndexedScheme (Op n) Result S w) (hD : AnswersQueries D)
     (hS : S ≤ 2 ^ w)

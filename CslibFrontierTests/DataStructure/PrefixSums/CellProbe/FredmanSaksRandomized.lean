@@ -673,4 +673,165 @@ public theorem witness_log_le_of_prefixSums_obliviousSequenceImpl :
   rw [hinit] at h
   exact hlog.trans h
 
+/-! ### Negative / scope witness: buffered `StateTransitionImpl` (`n = 4`) -/
+
+/-- Buffered `n = 4` cell-probe scheme (`9` cells of `1` bit): cells `0..3` store the `ZMod 2`
+array, cells `4..7` cache the `4` prefix sums, and cell `8` is a dirty flag. Updates mark cell `8`
+dirty (`3` probes); queries read cell `8` and either return the cached prefix sum (`≤ 2` probes) or
+flush all `4` cached prefix sums and clear cell `8` (`10` probes, paid by saved potential `8`). -/
+private def bufferedPrefix4Scheme :
+    Cslib.CellProbe.Scheme (PrefixSums.Op (ZMod 2)) (PrefixSums.Op.Result (ZMod 2)) 9 1 where
+  init := zeroMem 9 1
+  step
+    | .add pos δ =>
+      if h : pos < 4 then
+        ProbeTree.read ⟨pos, by omega⟩ >>= fun cur =>
+          ProbeTree.write ⟨pos, by omega⟩ (BitVec.ofNat 1 ((cur.toNat : ZMod 2) + δ).val) >>=
+            fun _ => (fun _ => ()) <$> ProbeTree.write (8 : Fin 9) 1
+      else pure ()
+    | .sum len =>
+      ProbeTree.read (8 : Fin 9) >>= fun dirty =>
+        if dirty = 0 then
+          match len with
+          | 0 => pure 0
+          | 1 => (fun v : BitVec 1 => (v.toNat : ZMod 2)) <$> ProbeTree.read (4 : Fin 9)
+          | 2 => (fun v : BitVec 1 => (v.toNat : ZMod 2)) <$> ProbeTree.read (5 : Fin 9)
+          | 3 => (fun v : BitVec 1 => (v.toNat : ZMod 2)) <$> ProbeTree.read (6 : Fin 9)
+          | _ => (fun v : BitVec 1 => (v.toNat : ZMod 2)) <$> ProbeTree.read (7 : Fin 9)
+        else
+          ProbeTree.read (0 : Fin 9) >>= fun a0 =>
+          ProbeTree.read (1 : Fin 9) >>= fun a1 =>
+          ProbeTree.read (2 : Fin 9) >>= fun a2 =>
+          ProbeTree.read (3 : Fin 9) >>= fun a3 =>
+          let p1 : ZMod 2 := (a0.toNat : ZMod 2)
+          let p2 : ZMod 2 := p1 + (a1.toNat : ZMod 2)
+          let p3 : ZMod 2 := p2 + (a2.toNat : ZMod 2)
+          let p4 : ZMod 2 := p3 + (a3.toNat : ZMod 2)
+          ProbeTree.write (4 : Fin 9) (BitVec.ofNat 1 p1.val) >>= fun _ =>
+          ProbeTree.write (5 : Fin 9) (BitVec.ofNat 1 p2.val) >>= fun _ =>
+          ProbeTree.write (6 : Fin 9) (BitVec.ofNat 1 p3.val) >>= fun _ =>
+          ProbeTree.write (7 : Fin 9) (BitVec.ofNat 1 p4.val) >>= fun _ =>
+          ProbeTree.write (8 : Fin 9) 0 >>= fun _ =>
+          pure (match len with | 0 => 0 | 1 => p1 | 2 => p2 | 3 => p3 | _ => p4)
+
+private def bufferedPrefix4Rep (s : List (ZMod 2)) (m : Mem 9 1) : Prop :=
+  s.length = 4 ∧
+  (∀ i : Fin 4, s.getD i.val 0 = ((m ⟨i.val, by omega⟩).toNat : ZMod 2)) ∧
+  (m (8 : Fin 9) = 0 →
+    ∀ i : Fin 4, (s.take (i.val + 1)).sum = ((m ⟨4 + i.val, by omega⟩).toNat : ZMod 2))
+
+private def bufferedPrefix4Charge : List (ZMod 2) → PrefixSums.Op (ZMod 2) → ℕ
+  | _, .add _ _ => 11
+  | _, .sum _ => 2
+
+private theorem bufferedPrefix4_step_exec (s : List (ZMod 2)) (m : Mem 9 1)
+    (o : PrefixSums.Op (ZMod 2)) (hrep : bufferedPrefix4Rep s m)
+    (_ : (PrefixSums.spec (ZMod 2)).valid s o) :
+    ((bufferedPrefix4Scheme.step o).run m).1 = ((PrefixSums.spec (ZMod 2)).stepFn s o).2 ∧
+    bufferedPrefix4Rep ((PrefixSums.spec (ZMod 2)).stepFn s o).1
+      ((bufferedPrefix4Scheme.step o).run m).2 ∧
+    (bufferedPrefix4Scheme.step o).probes m +
+        (if ((bufferedPrefix4Scheme.step o).run m).2 (8 : Fin 9) = 0 then 0 else 8) ≤
+      bufferedPrefix4Charge s o +
+        (if m (8 : Fin 9) = 0 then 0 else 8) := by
+  obtain ⟨hlen, harr, hcache⟩ := hrep
+  cases o with
+  | add pos δ =>
+    dsimp only [bufferedPrefix4Scheme, bufferedPrefix4Charge, PrefixSums.spec,
+      StateTransitionSpec.stepFn, PrefixSums.step]
+    by_cases hpos : pos < 4
+    · simp only [hpos, ↓reduceDIte, ProbeTree.run_bind, ProbeTree.probes_bind, ProbeTree.run_read,
+        ProbeTree.probes_read, ProbeTree.run_write, ProbeTree.probes_write, ProbeTree.run_map,
+        ProbeTree.probes_map, bufferedPrefix4Rep, Function.update_self]
+      refine ⟨trivial, ⟨by simp [hlen], fun i => ?_, fun h8 => by cases h8⟩, by
+        split_ifs <;> omega⟩
+      have hne8 : (⟨i.val, by omega⟩ : Fin 9) ≠ 8 := fun h => by
+        have hv := congrArg Fin.val h
+        simp at hv
+        omega
+      rw [PrefixSums.getD_addAt s δ (by omega) i.val, Function.update_of_ne hne8]
+      by_cases hi : i.val = pos
+      · rw [show (⟨i.val, by omega⟩ : Fin 9) = ⟨pos, by omega⟩ from Fin.ext hi,
+          Function.update_self]
+        simp only [hi, ↓reduceIte, BitVec.toNat_ofNat, pow_one,
+          Nat.mod_eq_of_lt (ZMod.val_lt _), ZMod.natCast_zmod_val, harr ⟨pos, hpos⟩]
+      · simp only [hi, ↓reduceIte, Function.update_of_ne (show (⟨i.val, by omega⟩ : Fin 9) ≠
+          ⟨pos, by omega⟩ from fun h => hi (congrArg Fin.val h)), harr i]
+    · simp only [hpos, ↓reduceDIte, ProbeTree.run_pure, ProbeTree.probes_pure]
+      rw [PrefixSums.addAt_of_length_le δ (by omega)]
+      exact ⟨trivial, ⟨hlen, harr, hcache⟩, by omega⟩
+  | sum len =>
+    simp only [bufferedPrefix4Scheme, bufferedPrefix4Charge, PrefixSums.spec,
+      StateTransitionSpec.stepFn, PrefixSums.step, ProbeTree.run_bind, ProbeTree.probes_bind,
+      ProbeTree.run_read, ProbeTree.probes_read]
+    by_cases hclean : m (8 : Fin 9) = 0
+    · simp only [hclean, ↓reduceIte]
+      rcases len with _ | _ | _ | _ | len'
+      · simp only [ProbeTree.run_pure, ProbeTree.probes_pure, List.take_zero, List.sum_nil,
+          hclean, ↓reduceIte]
+        exact ⟨trivial, ⟨hlen, harr, hcache⟩, by omega⟩
+      · exact ⟨by simpa using (hcache hclean 0).symm, ⟨hlen, harr, hcache⟩, by simp [hclean]⟩
+      · exact ⟨by simpa using (hcache hclean 1).symm, ⟨hlen, harr, hcache⟩, by simp [hclean]⟩
+      · exact ⟨by simpa using (hcache hclean 2).symm, ⟨hlen, harr, hcache⟩, by simp [hclean]⟩
+      · have htake4 : s.take (len' + 4) = s.take 4 := by
+          rw [List.take_of_length_le (by omega), List.take_of_length_le (by omega)]
+        exact ⟨by simpa [htake4] using (hcache hclean 3).symm,
+          ⟨hlen, harr, hcache⟩, by simp [hclean]⟩
+    · rcases s with _ | ⟨x0, _ | ⟨x1, _ | ⟨x2, _ | ⟨x3, _ | _⟩⟩⟩⟩ <;> simp at hlen
+      have h0 : ((m (0 : Fin 9)).toNat : ZMod 2) = x0 := (harr ⟨0, by omega⟩).symm
+      have h1 : ((m (1 : Fin 9)).toNat : ZMod 2) = x1 := (harr ⟨1, by omega⟩).symm
+      have h2 : ((m (2 : Fin 9)).toNat : ZMod 2) = x2 := (harr ⟨2, by omega⟩).symm
+      have h3 : ((m (3 : Fin 9)).toNat : ZMod 2) = x3 := (harr ⟨3, by omega⟩).symm
+      simp only [hclean, ↓reduceIte, ProbeTree.run_bind, ProbeTree.probes_bind,
+        ProbeTree.run_read, ProbeTree.probes_read, ProbeTree.run_write, ProbeTree.probes_write,
+        ProbeTree.run_pure, ProbeTree.probes_pure, bufferedPrefix4Rep, Function.update_self,
+        h0, h1, h2, h3]
+      refine ⟨by rcases len with _ | _ | _ | _ | len' <;> simp [add_assoc],
+        ⟨rfl, fun i => by fin_cases i <;> simp [h0, h1, h2, h3], fun _ i => by
+          fin_cases i <;>
+            simp [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (ZMod.val_lt _), add_assoc]⟩,
+        by omega⟩
+
+private def bufferedPrefix4Impl :
+    Cslib.DataStructure.CellProbe.StateTransitionImpl
+      (PrefixSums.spec (ZMod 2)) bufferedPrefix4Scheme (List.replicate 4 0) :=
+  Cslib.DataStructure.CellProbe.StateTransitionImpl.ofFn
+    bufferedPrefix4Rep
+    bufferedPrefix4Charge
+    ⟨rfl, fun i => by fin_cases i <;> decide, fun _ i => by fin_cases i <;> decide⟩
+    (fun m => if m (8 : Fin 9) = 0 then 0 else 8) 0 (by simp [bufferedPrefix4Scheme, zeroMem])
+    bufferedPrefix4_step_exec
+
+/-- Scope witness separating amortized `.sum` charge from unamortized post-update single-query
+probe counts: on `n = 4`, `bufferedPrefix4Impl` has zero initial potential, `.add` charge `11`,
+and `.sum` charge `2`, yet after the single in-bounds update `[.add 0 1]` its `.sum 4` query
+performs `10` probes (`2 < 10`), so the `htq` hypothesis of
+`log_le_of_prefixSums_det_stateTransitionImpl` fails at `tq = C.charge _ (.sum _) = 2`. -/
+public theorem witness_buffered_sum_charge_lt_postUpdate_probes :
+    ∃ (P : Cslib.CellProbe.Scheme (PrefixSums.Op (ZMod 2))
+        (PrefixSums.Op.Result (ZMod 2)) 9 1)
+      (C : Cslib.DataStructure.CellProbe.StateTransitionImpl
+        (PrefixSums.spec (ZMod 2)) P (List.replicate 4 0))
+      (ops : List (PrefixSums.Op (ZMod 2))),
+      C.initPotential = 0 ∧
+      (∀ s pos δ, pos < 4 → C.charge s (.add pos δ) ≤ 11) ∧
+      (∀ s len, C.charge s (.sum len) = 2) ∧
+      (∀ o ∈ ops, ∃ pos δ, pos < 4 ∧ o = .add pos δ) ∧
+      C.charge ((PrefixSums.spec (ZMod 2)).run (List.replicate 4 0) ops).1 (.sum 4) <
+        (P.step (.sum 4)).probes (P.runSeq ops).2 ∧
+      ¬ (∀ len, 1 ≤ len → len ≤ 4 → (P.step (.sum len)).probes (P.runSeq ops).2 ≤ 2) := by
+  refine ⟨bufferedPrefix4Scheme, bufferedPrefix4Impl, [.add 0 1], rfl,
+    fun _ _ _ _ => le_rfl, fun _ _ => rfl, ?_, ?_, ?_⟩
+  · intro o ho
+    simp only [List.mem_singleton] at ho
+    exact ⟨0, 1, by omega, ho⟩
+  · change 2 < (bufferedPrefix4Scheme.step (.sum 4)).probes
+      (bufferedPrefix4Scheme.runSeq [.add 0 1]).2
+    decide
+  · intro hle
+    have h10 : (bufferedPrefix4Scheme.step (.sum 4)).probes
+        (bufferedPrefix4Scheme.runSeq [.add 0 1]).2 = 10 := by decide
+    have h4 := hle 4 (by omega) le_rfl
+    omega
+
 end CslibFrontierTests.DataStructure.PrefixSums.CellProbe.FredmanSaksRandomized

@@ -17,26 +17,46 @@ import CslibFrontier.DataStructure.PrefixSums.CellProbe.FredmanSaksRandomized.Ra
 import CslibFrontier.Foundations.Data.List.Blocks
 
 /-!
-# Certified `PrefixSums.spec (ZMod 2)` bridges for Fredman–Saks lower bounds
+# Certified `PrefixSums.spec (ZMod 2)` bridges for update-prefix chronogram bounds
 
 Pulls back certified deterministic `DataStructure.CellProbe.StateTransitionImpl`, randomized
 `DataStructure.CellProbe.Randomized.StateTransitionImpl`, and `ObliviousSequenceImpl`
 implementations of `PrefixSums.spec (ZMod 2)` to dynamic prefix parity `Op n`, yielding
-logarithmic Fredman–Saks lower bounds directly on `PrefixSums.spec (ZMod 2)`.
+**update-prefix variants** of the chronogram lower bound directly on `PrefixSums.spec (ZMod 2)`
+(crediting the chronogram method of [FredmanSaks1989] and [PatrascuDemaine2006], §3.1; using
+bit-reversed update-only prefixes, update-probe counting, separate single-query conclusions, and
+finite-horizon two-budget averaging [Yao1977], rather than [FredmanSaks1989]'s STOC 1989 Section 4
+Theorem 3'/Eq. (2) mixed-history write count with `log (b w log n)` denominator or
+[PatrascuDemaine2006] Section 3.1's regime where word width is at least `log n`).
+
+All three bridges allow reads and writes during queries, read `C.charge` only on `.add` operations
+(`htu`), leave `C.charge` on `.sum` unused, and impose a pointwise bound (`htq`) on **actual
+post-update single-query probes** (or expected actual probes), so an amortized query charge alone
+does not give the required probe bound. For example, the `n = 4` buffered witness
+`bufferedPrefix4Impl` (`witness_buffered_sum_charge_lt_postUpdate_probes` in the
+`FredmanSaksRandomized` test suite) spends saved potential during queries, satisfies the
+deterministic bridge's query premise at `tq = 10`, and fails it at its amortized `.sum` charge
+`tq = 2`.
 
 ## Main results
 
 * `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_prefixSums_det_stateTransitionImpl`:
-  deterministic amortized lower bound for certified `StateTransitionImpl`.
+  deterministic update-prefix chronogram lower bound for certified `StateTransitionImpl`
+  (`C.charge` read on `.add` only; `htq` bounds actual post-update `.sum` probes).
 * `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_prefixSums_rand_stateTransitionImpl`:
-  Las Vegas randomized lower bound for certified `Randomized.StateTransitionImpl`.
+  Las Vegas randomized update-prefix chronogram lower bound for certified
+  `Randomized.StateTransitionImpl` (`C.charge` read on `.add` only; `htq` bounds actual expected
+  post-update `.sum` probes).
 * `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_prefixSums_obliviousSequenceImpl`:
-  Las Vegas randomized lower bound for certified `ObliviousSequenceImpl`.
+  Las Vegas randomized update-prefix chronogram lower bound for certified `ObliviousSequenceImpl`
+  (`C.charge` read on `.add` only; `htq` bounds actual expected post-update `.sum` probes).
 
 ## References
 
 * [M. L. Fredman and M. E. Saks, *The cell probe complexity of dynamic data
   structures*][FredmanSaks1989]
+* [M. Pătraşcu and E. D. Demaine, *Logarithmic Lower Bounds in the Cell-Probe
+  Model*][PatrascuDemaine2006]
 * [A. C.-C. Yao, *Probabilistic Computations: Toward a Unified Measure of Complexity*][Yao1977]
 -/
 
@@ -198,12 +218,18 @@ private theorem totalCost_prefixSums_le {n : ℕ} (c : List (ZMod 2) → PrefixS
   simpa only [length_fsUpdates] using
     hgen (List.replicate n 0) (fsUpdates hβ hn X) (fun _ ho => mem_fsUpdates_isUpdate hβ hn X ho)
 
-/-- **Deterministic Fredman–Saks amortized lower bound on `PrefixSums.spec (ZMod 2)`:**
-any certified deterministic `DataStructure.CellProbe.StateTransitionImpl` on an `n`-bit array
-with `S ≤ 2 ^ (c * w)` cells of `w` bits, update charge `≤ tu` on in-bounds `.add` operations,
-and query probes `(P.step (.sum len)).probes (P.runSeq ops).2 ≤ tq` on memories reachable after
-in-bounds `.add`-only sequences `ops` satisfies
-`Nat.log (max 32 (32 * (C.initPotential + tu) * ((c + 1) * w + 1))) n ≤ 1024 * tq`. -/
+/-- **Deterministic update-prefix chronogram lower bound on `PrefixSums.spec (ZMod 2)`**
+(update-prefix variant of the chronogram method of [FredmanSaks1989] and [PatrascuDemaine2006],
+§3.1): any certified deterministic `DataStructure.CellProbe.StateTransitionImpl` on an `n`-bit
+array with `S ≤ 2 ^ (c * w)` cells of `w` bits, update charge `≤ tu` on in-bounds `.add`
+operations (`C.charge` on `.sum` is unused), and actual single-query probes
+`(P.step (.sum len)).probes (P.runSeq ops).2 ≤ tq` on memories reachable after in-bounds
+`.add`-only sequences `ops` satisfies
+`Nat.log (max 32 (32 * (C.initPotential + tu) * ((c + 1) * w + 1))) n ≤ 1024 * tq`. Reads and writes
+are allowed during queries, and `htq` bounds actual query probes, so an amortized `.sum` charge
+alone does not give `htq` (for example, `bufferedPrefix4Impl` spends saved potential during queries,
+satisfies `htq` at `tq = 10`, and fails it at `tq = 2`); the public name is preserved for API
+stability. -/
 theorem log_le_of_prefixSums_det_stateTransitionImpl {n S c w tu tq : ℕ}
     (hS : S ≤ 2 ^ (c * w))
     {P : Cslib.CellProbe.Scheme (PrefixSums.Op (ZMod 2)) (PrefixSums.Op.Result (ZMod 2)) S w}
@@ -285,12 +311,16 @@ private theorem log_le_of_prefixSums_rand_aux {n S c w initPot tu tq : ℕ}
       exact htq _ (fun _ ho => mem_map_opToSpec_of_isUpdate hops ho)
         (i.val + 1) (Nat.succ_pos _) i.isLt)
 
-/-- **Las Vegas randomized Fredman–Saks lower bound on `PrefixSums.spec (ZMod 2)`:**
-any certified `Randomized.StateTransitionImpl` on an `n`-bit array with `S ≤ 2 ^ (c * w)` cells of
-`w` bits, update charge `≤ tu` on in-bounds `.add` operations, and expected query probes
-`P.expectedStepProbes ops (.sum len) ≤ tq` (averaged over `P.init` and all internal coins) after
-every in-bounds `.add`-only sequence `ops` satisfies
-`Nat.log (max 32 (64 * (C.initPotential + tu) * ((c + 1) * w + 1))) n ≤ 2048 * tq`. -/
+/-- **Las Vegas randomized update-prefix chronogram lower bound on `PrefixSums.spec (ZMod 2)`**
+(update-prefix variant of the chronogram method of [FredmanSaks1989] and [PatrascuDemaine2006],
+§3.1, via finite-horizon scheme-law fixing and simultaneous two-budget averaging [Yao1977]): any
+certified `Randomized.StateTransitionImpl` on an `n`-bit array with `S ≤ 2 ^ (c * w)` cells of `w`
+bits, update charge `≤ tu` on in-bounds `.add` operations (`C.charge` on `.sum` is unused), and
+actual expected single-query probes `P.expectedStepProbes ops (.sum len) ≤ tq` (averaged over
+`P.init` and all internal coins) after every in-bounds `.add`-only sequence `ops` satisfies
+`Nat.log (max 32 (64 * (C.initPotential + tu) * ((c + 1) * w + 1))) n ≤ 2048 * tq`. Reads and writes
+are allowed during queries, and `htq` bounds actual expected query probes, so an amortized `.sum`
+charge alone does not give `htq`; the public name is preserved for API stability. -/
 theorem log_le_of_prefixSums_rand_stateTransitionImpl {n S c w tu tq : ℕ}
     (hS : S ≤ 2 ^ (c * w))
     {P : Cslib.CellProbe.Randomized.Scheme (PrefixSums.Op (ZMod 2))
@@ -311,12 +341,18 @@ theorem log_le_of_prefixSums_rand_stateTransitionImpl {n S c w tu tq : ℕ}
         (by exact_mod_cast Nat.add_le_add_left (totalCost_prefixSums_le C.charge htu hβ hn X) _))
     htq
 
-/-- **Las Vegas randomized Fredman–Saks lower bound on `ObliviousSequenceImpl`:**
-any certified `ObliviousSequenceImpl` of `(PrefixSums.spec (ZMod 2)).toObliviousSequenceSpec
-(List.replicate n 0)` with `S ≤ 2 ^ (c * w)` cells of `w` bits, update charge `≤ tu` on in-bounds
-`.add` operations, and expected query probes `P.expectedStepProbes ops (.sum len) ≤ tq` (averaged
-over `P.init` and all internal coins) after every in-bounds `.add`-only sequence `ops` satisfies
-`Nat.log (max 32 (64 * (C.initPotential + tu) * ((c + 1) * w + 1))) n ≤ 2048 * tq`. -/
+/-- **Las Vegas randomized update-prefix chronogram lower bound on `ObliviousSequenceImpl`**
+(update-prefix variant of the chronogram method of [FredmanSaks1989] and [PatrascuDemaine2006],
+§3.1, via finite-horizon scheme-law fixing and simultaneous two-budget averaging [Yao1977]): any
+certified `ObliviousSequenceImpl` of
+`(PrefixSums.spec (ZMod 2)).toObliviousSequenceSpec (List.replicate n 0)` with `S ≤ 2 ^ (c * w)`
+cells of `w` bits, update charge `≤ tu` on in-bounds `.add` operations (`C.charge` on `.sum` is
+unused), and actual expected single-query probes `P.expectedStepProbes ops (.sum len) ≤ tq`
+(averaged over `P.init` and all internal coins) after every in-bounds `.add`-only sequence `ops`
+satisfies `Nat.log (max 32 (64 * (C.initPotential + tu) * ((c + 1) * w + 1))) n ≤ 2048 * tq`. Reads
+and writes are allowed during queries, and `htq` bounds actual expected query probes, so an
+amortized `.sum` charge alone does not give `htq`; the public name is preserved for API
+stability. -/
 theorem log_le_of_prefixSums_obliviousSequenceImpl {n S c w tu tq : ℕ}
     (hS : S ≤ 2 ^ (c * w))
     {P : Cslib.CellProbe.Randomized.Scheme (PrefixSums.Op (ZMod 2))
