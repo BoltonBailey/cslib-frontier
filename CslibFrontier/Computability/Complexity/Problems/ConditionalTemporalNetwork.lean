@@ -30,7 +30,9 @@ definitions of what a strategy can use:
   made (`CSTN.IsDynamicallyConsistent`). Here the time-point `zero` is at time `0`, no time is
   negative, and all times are at most some horizon.
 
-`ConditionalTemporalNetwork.Hardness` proves that both are `PSPACE`-hard.
+`ConditionalTemporalNetwork.Hardness` proves that both are `PSPACE`-hard, and
+`ConditionalTemporalNetwork.Membership` that they are `PSPACE`-complete, the first for times in an
+ordered field or integers.
 
 Bounds are integers in binary, and times lie in a linearly ordered ring `K`, for example the real
 numbers. A label is a list of literals. The proposition `p` is the one that the `p`-th observation
@@ -128,6 +130,16 @@ abbrev Point (N : ConditionalNetwork) : Type := {v // v ∈ N.zero :: (N.observa
   obs := N.obs
   label _ _ := none
   con := N.con K
+
+/-- All time-points are executed, since they have no labels. -/
+theorem isExecuted {K : Type*} [IntCast K] [LinearOrder K] {N : ConditionalNetwork}
+    (s : Fin N.observations.length → Bool) (x : N.Point) : (N.toLabeledCSTN K).IsExecuted s x :=
+  fun _ _ h => nomatch h
+
+/-- Different propositions have different observations if the list has no duplicates. -/
+theorem obs_injective {N : ConditionalNetwork} (hN : N.observations.Nodup) :
+    Function.Injective N.obs := fun _ _ h =>
+  Fin.ext (hN.getElem_inj_iff.mp (congrArg Subtype.val h))
 
 section Meets
 

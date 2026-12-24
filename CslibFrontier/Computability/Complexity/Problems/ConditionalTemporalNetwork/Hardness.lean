@@ -66,8 +66,8 @@ at a late time.
   time. All bounds are at most `n + 4` in absolute value, so hardness does not depend on the binary
   encoding.
 
-That the problem is in `PSPACE` for discrete bounds, such as integers, and real times
-[CairoRizzi2016, Theorem 2][CairoRizzi2016] is not proved here.
+`ConditionalTemporalNetwork.Membership` proves that the problem for these networks is in `PSPACE`.
+That is the case of [CairoRizzi2016, Theorem 2][CairoRizzi2016] without labels on time-points.
 
 ## Main results
 
@@ -610,11 +610,6 @@ private theorem alternation_of_strategy (hxs : xs.length = 2 * n)
   simpa [prefixOf] using this
 
 omit [IsStrictOrderedRing K] in
-/-- Without labels on the time-points, everything is executed. -/
-private theorem isExecuted {N : ConditionalNetwork} (s : Fin N.observations.length → Bool)
-    (x : N.Point) : (N.toLabeledCSTN K).IsExecuted s x := fun _ _ h => nomatch h
-
-omit [IsStrictOrderedRing K] in
 private theorem usesPast_of_strict {N : ConditionalNetwork}
     {σ : (Fin N.observations.length → Bool) → N.Point → K}
     (hσ : (N.toLabeledCSTN K).IsDynamic σ) : UsesPast N σ := by
@@ -631,8 +626,7 @@ omit [IsStrictOrderedRing K] in
 private theorem usesPast_of_instantaneous {N : ConditionalNetwork} (hN : N.observations.Nodup)
     {σ : CSTN.Strategy N.Point (Fin N.observations.length) K}
     (hσ : (N.toCSTN K).IsDynamic σ) : UsesPast N σ.time := by
-  have hinj : Function.Injective (N.toCSTN K).obs := fun p q h =>
-    Fin.ext (hN.getElem_inj_iff.mp (congrArg Subtype.val h))
+  have hinj : Function.Injective (N.toCSTN K).obs := obs_injective hN
   intro s s' T h x hx
   have he := hσ.history_eq hinj (s := s) (s' := s') (t := T) (d := ⊤) fun p hp => h p hp.1
   rcases hx with hx | hx
