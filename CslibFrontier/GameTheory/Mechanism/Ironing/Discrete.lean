@@ -53,6 +53,9 @@ invariance (`IsDiscreteIronedVirtualValue.last_eq_and_lt`), and `DiscretePrior.i
   `SingleParameter.IsDiscreteIronedVirtualValue.sum_virtualValue_mul_le`,
   `SingleParameter.IsDiscreteIronedVirtualValue.sum_virtualValue_mul_eq`: constructive discrete
   ironing, uniqueness, top-point invariance, ironing inequality, and pooling equality.
+* `SingleParameter.DiscretePrior.ironedVirtualBid_neg_of_lt_val_zero`,
+  `SingleParameter.DiscretePrior.monotone_ironedVirtualBid`: below-support bids are strictly
+  negative and `ironedVirtualBid` is monotone on `ℝ`.
 
 ## References
 
@@ -605,13 +608,19 @@ namespace DiscretePrior
 
 variable {m : ℕ} (D : DiscretePrior m)
 
-/-- Extension of `D.ironedVirtualValue` to arbitrary real bids `z`. -/
+/-- Real-bid extension of `D.ironedVirtualValue` to all `z : ℝ`:
+* above support (`D.val (Fin.last m) < z`): returns `z` (matching the `ε → 0⁺` top-point limit);
+* inside support (`D.val 0 ≤ z ≤ D.val (Fin.last m)`): right-continuous step function returning
+  `D.ironedVirtualValue k` for the largest support index `k` with `D.val k ≤ z`;
+* below support (`z < D.val 0`): returns `min (D.ironedVirtualValue 0 - 1) (z - D.val 0)`, which
+  is monotone on `ℝ`, strictly below `D.ironedVirtualValue 0`, and strictly negative for all
+  `z < D.val 0` (rejecting below-support bids at a `0` reserve). -/
 @[expose] noncomputable def ironedVirtualBid (z : ℝ) : ℝ :=
   if D.val (Fin.last m) < z then z
   else if h0 : D.val 0 ≤ z then
     let idx := Finset.univ.filter fun k : Fin (m + 1) => D.val k ≤ z
     D.ironedVirtualValue (idx.max' ⟨0, Finset.mem_filter.2 ⟨Finset.mem_univ _, h0⟩⟩)
-  else min (D.ironedVirtualValue 0 - 1) (z - 1)
+  else min (D.ironedVirtualValue 0 - 1) (z - D.val 0)
 
 /-- At each discrete support value `D.val k`, `D.ironedVirtualBid` agrees with
 `D.ironedVirtualValue k`. -/
@@ -642,7 +651,7 @@ theorem ironedVirtualBid_lt_last_of_lt {z : ℝ} (hz : z < D.val (Fin.last m)) :
     exact htop.2 k (lt_of_le_of_ne (Fin.le_last k) fun heq =>
       not_lt.2 (heq ▸ (Finset.mem_filter.1 (Finset.max'_mem idx _)).2) hz)
   · linarith [htop.1 ▸ his.monotone (Fin.zero_le _),
-      min_le_left (D.ironedVirtualValue 0 - 1) (z - 1)]
+      min_le_left (D.ironedVirtualValue 0 - 1) (z - D.val 0)]
 
 /-- A bid reaches `D.val (Fin.last m)` iff its ironed virtual bid reaches `D.val (Fin.last m)`. -/
 theorem ironedVirtualBid_ge_last_iff {z : ℝ} :
@@ -658,6 +667,37 @@ theorem ironedVirtualBid_gt_last_iff {z : ℝ} :
       (fun heq => by rw [heq, D.ironedVirtualBid_last]) fun hlt =>
       (D.ironedVirtualBid_lt_last_of_lt hlt).le),
     fun h => by simp [ironedVirtualBid, h]⟩
+
+/-- Every bid strictly below the minimum support value `D.val 0` has strictly negative ironed
+virtual bid, so below-support bids never clear a `0` reserve. -/
+theorem ironedVirtualBid_neg_of_lt_val_zero {z : ℝ} (hz : z < D.val 0) :
+    D.ironedVirtualBid z < 0 := by
+  have hlast : ¬ D.val (Fin.last m) < z :=
+    not_lt.2 (hz.le.trans (D.strictMono.monotone (Fin.zero_le _)))
+  simp only [ironedVirtualBid, hlast, ↓reduceIte, not_le.2 hz, ↓reduceDIte]
+  exact (min_le_right _ _).trans_lt (sub_neg.2 hz)
+
+/-- `D.ironedVirtualBid` is monotone on all real bids `ℝ`. -/
+theorem monotone_ironedVirtualBid : Monotone D.ironedVirtualBid := by
+  intro z₁ z₂ hle
+  have his := D.isDiscreteIronedVirtualValue_ironedVirtualValue
+  by_cases h1 : D.val (Fin.last m) < z₁
+  · have h2 : D.val (Fin.last m) < z₂ := h1.trans_le hle
+    simp only [ironedVirtualBid, h1, h2, ↓reduceIte]
+    exact hle
+  · by_cases h2 : D.val (Fin.last m) < z₂
+    · have hle1 : D.ironedVirtualBid z₁ ≤ D.val (Fin.last m) :=
+        (not_lt.1 h1).eq_or_lt.elim (fun heq => by rw [heq, D.ironedVirtualBid_last])
+          fun hlt => (D.ironedVirtualBid_lt_last_of_lt hlt).le
+      simp only [ironedVirtualBid, h2, ↓reduceIte]
+      exact hle1.trans h2.le
+    · simp only [ironedVirtualBid, h1, h2, ↓reduceIte]
+      split_ifs with hz₁ hz₂
+      · refine his.monotone (Finset.max'_subset _ fun k hk =>
+          Finset.mem_filter.2 ⟨Finset.mem_univ _, (Finset.mem_filter.1 hk).2.trans hle⟩)
+      · exact absurd (hz₁.trans hle) hz₂
+      · exact ((min_le_left _ _).trans (by linarith)).trans (his.monotone (Fin.zero_le _))
+      · exact min_le_min_left _ (sub_le_sub_right hle _)
 
 end DiscretePrior
 

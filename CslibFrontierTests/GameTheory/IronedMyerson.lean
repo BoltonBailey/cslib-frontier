@@ -1317,6 +1317,53 @@ example :
     rw [DiscretePrior.ironedVirtualBid]
     exact ite_eq_left htop12
 
+/-- **Below-support `DiscretePrior.ironedVirtualBid` witness on `discretePosPool`**: even though the
+lowest support type `4` has positive ironed virtual value `4/3`, any below-support bid (such as `2`)
+has strictly negative ironed virtual bid, is not served by single-bidder `Vickrey.ironedAllocation`,
+and yields `criticalBid = 4`, matching `discretePosPool.envelopePayment (fun _ => 1) 0`. -/
+example :
+    discretePosPool.ironedVirtualBid 2 < 0 ∧
+      discretePosPool.ironedVirtualBid 4 = 4 / 3 ∧
+      Vickrey.ironedAllocation (fun _ : Fin 1 => discretePosPool.ironedVirtualBid) ![2] 0 = 0 ∧
+      Vickrey.ironedAllocation (fun _ : Fin 1 => discretePosPool.ironedVirtualBid) ![4] 0 = 1 ∧
+      criticalBid (Vickrey.ironedAllocation (fun _ : Fin 1 => discretePosPool.ironedVirtualBid))
+        ![4] 0 = 4 ∧
+      discretePosPool.envelopePayment (fun _ => 1) 0 = 4 := by
+  have h4 : discretePosPool.ironedVirtualBid 4 = 4 / 3 := by
+    change discretePosPool.ironedVirtualBid (discretePosPool.val 0) = 4 / 3
+    rw [discretePosPool.ironedVirtualBid_val, ironedVirtualValue_discretePosPool]
+    rfl
+  have h2 : discretePosPool.ironedVirtualBid 2 < 0 :=
+    discretePosPool.ironedVirtualBid_neg_of_lt_val_zero (by norm_num [discretePosPool])
+  have hwins : ∀ w : Fin 1 → ℝ, Vickrey.Wins w 0 :=
+    fun _ j hj => (hj (Subsingleton.elim j 0)).elim
+  have halloc_iff : ∀ z : ℝ,
+      Vickrey.ironedAllocation (fun _ : Fin 1 => discretePosPool.ironedVirtualBid)
+        (Function.update ![4] 0 z) 0 = 1 ↔ 4 ≤ z := by
+    intro z
+    simp only [Vickrey.ironedAllocation, SingleParameter.ironedAllocation,
+      Vickrey.virtualWinnerAllocation, hwins, true_and, Function.update_self]
+    by_cases hz : 4 ≤ z
+    · have hnonneg : 0 ≤ discretePosPool.ironedVirtualBid z := by
+        have hmono := discretePosPool.monotone_ironedVirtualBid hz
+        linarith [h4]
+      simp [hz, hnonneg]
+    · have hneg : discretePosPool.ironedVirtualBid z < 0 :=
+        discretePosPool.ironedVirtualBid_neg_of_lt_val_zero
+          (show z < discretePosPool.val 0 by simpa [discretePosPool] using not_le.1 hz)
+      simp [hz, not_le.2 hneg]
+  refine ⟨h2, h4, ?_, ?_, ?_, ?_⟩
+  · simp only [Vickrey.ironedAllocation, SingleParameter.ironedAllocation,
+      Vickrey.virtualWinnerAllocation, hwins, true_and, Matrix.cons_val_zero]
+    exact ite_eq_right (not_le.2 h2)
+  · simp only [Vickrey.ironedAllocation, SingleParameter.ironedAllocation,
+      Vickrey.virtualWinnerAllocation, hwins, true_and, Matrix.cons_val_zero]
+    exact ite_eq_left (by linarith [h4])
+  · exact criticalBid_eq_of_threshold (by norm_num)
+      (fun z hz => (halloc_iff z).2 hz.le)
+      (fun z _ h => (halloc_iff z).1 h)
+  · simp [DiscretePrior.envelopePayment, discretePosPool]
+
 /-- Opponent empirical support, uniform probabilities, and raw virtual valuations `![-1, -6, 10]`
 of `![10, 1, 2, 10]` for bidder `0`. -/
 private theorem empiricalPrior_ex13_4_data
