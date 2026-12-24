@@ -71,6 +71,11 @@ mutations whenever the `clmul` table, `[0, workTmpHdrOffOf P)`, and
   `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.leavesRep_congr_all`:
   tight per-region congruence transfers backing both the non-workspace frames here and
   single-region update frames in `UpdateOps.Frame`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.level_slot_end_le`,
+  `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.sub3_slice_end_le`,
+  `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.leafSub_eq_ge3`:
+  cumulative level-slot end bound, level-3 DFS subtree slice end bound, and the `3 ≤ depth`
+  `leafSubBitOff` decomposition into `sub3NodeOff`.
 
 ## References
 
@@ -108,7 +113,9 @@ private theorem sum_range_add_le (f : ℕ → ℕ) {ℓ N : ℕ} (h : ℓ < N) :
     (∑ j ∈ Finset.range ℓ, f j) + f ℓ ≤ ∑ j ∈ Finset.range N, f j :=
   Finset.sum_range_succ f ℓ ▸ Finset.sum_le_sum_of_subset (Finset.range_mono h)
 
-private theorem level_slot_end_le (f : ℕ → ℕ) {b ℓ N u count s : ℕ}
+/-- Slot `u < count` of stride `s` inside level `ℓ < N` (with `f ℓ = count * s`) ends at or before
+the cumulative prefix offset of level `N`. -/
+theorem level_slot_end_le (f : ℕ → ℕ) {b ℓ N u count s : ℕ}
     (hℓN : ℓ < N) (hu : u < count) (hf : f ℓ = count * s) :
     b + (∑ j ∈ Finset.range ℓ, f j) + u * s + s ≤ b + ∑ j ∈ Finset.range N, f j := by
   have hsum := sum_range_add_le f hℓN
@@ -317,7 +324,8 @@ theorem innerMeta_bounds {U V n R p_min q_min p_max q_max : ℕ}
     level_slot_end_le (levelInnerMetaSliceBits (canonicalSchedule h)) hlt u.isLt
       (ite_eq_left ⟨h2, hlt⟩)⟩
 
-private theorem sub3_slice_end_le (P : TreeSchedule) (h3 : 3 ≤ P.depth)
+/-- When `3 ≤ P.depth`, level-3 subtree slice `u₃` ends at or before `leafSub2BaseOffOf P`. -/
+theorem sub3_slice_end_le (P : TreeSchedule) (h3 : 3 ≤ P.depth)
     (u₃ : Fin (P.numNodes 3)) :
     sub3BaseOffOf P + u₃.val * sub3TotalBits P (leafSubBitsOf P) +
       sub3TotalBits P (leafSubBitsOf P) ≤ leafSub2BaseOffOf P := by
@@ -332,7 +340,9 @@ private theorem sub3_slice_end_le (P : TreeSchedule) (h3 : 3 ≤ P.depth)
   sub3BaseOffOf P + u₃ * sub3TotalBits P (leafSubBitsOf P) +
     sub3RelOff P (leafSubBitsOf P) j + v_rel * sub3NodeBits P (leafSubBitsOf P) j
 
-private theorem leafSub_eq_ge3 {U V n R p_min q_min p_max q_max w base : ℕ}
+/-- When `3 ≤ P.depth`, `leafSubBitOff` for canonical leaf `u` lands right after its seed inside
+`sub3NodeOff`, with leaf stride `nodeHashSeedBits + leafSubBitsOf` and in-range level-3 ancestor. -/
+theorem leafSub_eq_ge3 {U V n R p_min q_min p_max q_max w base : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
     (h3 : 3 ≤ (canonicalSchedule h).depth)
     (u : Fin ((canonicalSchedule h).numNodes (canonicalSchedule h).depth)) :

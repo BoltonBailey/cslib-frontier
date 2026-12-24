@@ -41,7 +41,7 @@ Word-RAM environment builders and canonical split-leaf staging specialization (`
   `buildNodeInnerEnvGenProg_framedTriple`, `buildNodeInnerEnv_canonical_spec`,
   `realizes_buildNodeWaitEnvGen`, `buildNodeWaitEnvGenProg_framedTriple`,
   `buildNodeWaitEnv_canonical_spec`, `canonical_leaf_stage_bounds`, `stageLeaf_canonical_spec`,
-  `exists_validRegime_three_le_depth`
+  `exists_validRegime_four_le_depth`, `exists_validRegime_three_le_depth`
 
 ## Implementation notes
 Helper `_state_and_cost` lemmas support downstream callers of `buildNodeInnerEnvGenProg` and
@@ -925,13 +925,6 @@ private theorem witnessRegime :
   rw [Nat.log_pow Nat.one_lt_two]
   exact Nat.le_mul_of_pos_right _ Nat.one_le_two_pow
 
-private theorem witness_n0_ge : 1024 * (thresholdLogN 1 1 + 1) ≤ thresholdN 1 1 := by
-  have h23 := witnessBase_23
-  have hm := Nat.mul_le_mul_left (2 ^ 11) (Nat.lt_two_pow_self (n := thresholdLogN 1 1 - 11)).le
-  rw [← Nat.pow_add, Nat.add_sub_of_le (by omega),
-    show (2 ^ 11 : ℕ) = 1024 * 2 from by decide, Nat.mul_assoc] at hm
-  exact (Nat.mul_le_mul_left 1024 (by omega)).trans (hm.trans_eq (thresholdN_eq 1 1).symm)
-
 private theorem witnessBaseRegime :
     ValidRegime (thresholdN 1 1 ^ 2) 2 (thresholdN 1 1) (thresholdN 1 1) 1 1 1 1 :=
   ⟨le_rfl, le_rfl, le_rfl, by decide, le_rfl, by rw [pow_one], by rw [pow_one],
@@ -939,9 +932,13 @@ private theorem witnessBaseRegime :
       rw [thresholdN_eq, Nat.log_pow Nat.one_lt_two]
       exact Nat.le_mul_of_pos_right _ (Nat.lt_of_lt_of_le (by decide) witnessBase_23)⟩
 
-private theorem witnessRegime_depth : 3 ≤ (canonicalSchedule witnessRegime).depth := by
+private theorem witnessRegime_depth : 4 ≤ (canonicalSchedule witnessRegime).depth := by
   have h23 := witnessBase_23
-  have h2ls : 2 ^ Nat.logStar (2 ^ witnessLogN) ≤ 128 * (thresholdLogN 1 1 + 1) := by
+  have hlog2 : Nat.log 2 (Nat.log 2 (thresholdN 1 1)) = Nat.log 2 (thresholdLogN 1 1) := by
+    rw [thresholdN_eq 1 1, Nat.log_pow Nat.one_lt_two]
+  have ht300 : 300 ≤ Nat.log 2 (thresholdLogN 1 1) :=
+    witnessBaseRegime.three_hundred_le_log_log.trans_eq hlog2
+  have h2ls : 2 ^ Nat.logStar (2 ^ witnessLogN) ≤ 128 * (Nat.log 2 (thresholdLogN 1 1) + 1) := by
     have hls1 : Nat.logStar (2 ^ witnessLogN) = Nat.logStar witnessLogN + 1 :=
       (Nat.logStar_of_two_le witnessRegime.two_le_n).trans
         (congrArg (· + 1) (congrArg Nat.logStar (Nat.clog_pow _ _ Nat.one_lt_two)))
@@ -949,22 +946,25 @@ private theorem witnessRegime_depth : 3 ≤ (canonicalSchedule witnessRegime).de
       have hn0_pos : 1 ≤ thresholdN 1 1 := Nat.one_le_two_pow.trans_eq (thresholdN_eq 1 1).symm
       exact (Nat.logStar_of_two_le (Nat.pow_le_pow_right Nat.two_pos hn0_pos)).trans
         (congrArg (· + 1) (congrArg Nat.logStar (Nat.clog_pow _ _ Nat.one_lt_two)))
-    have hlog2 : Nat.log 2 (Nat.log 2 (thresholdN 1 1)) ≤ thresholdLogN 1 1 := by
-      rw [thresholdN_eq 1 1, Nat.log_pow Nat.one_lt_two]
-      exact Nat.log_le_self 2 _
     have hb := witnessBaseRegime.two_pow_logStar_le_log_log
     rw [hls1, hls2, Nat.pow_add, Nat.pow_add]
     omega
+  have htK : 2 ^ 11 * (Nat.log 2 (thresholdLogN 1 1) - 11) ≤ thresholdLogN 1 1 :=
+    (Nat.mul_le_mul_left (2 ^ 11) Nat.lt_two_pow_self.le).trans
+      ((Nat.pow_add 2 11 _).symm.le.trans
+        ((Nat.pow_le_pow_right Nat.two_pos (by omega)).trans (Nat.pow_log_le_self 2 (by omega))))
+  rw [show 2 ^ 11 = 2048 from by decide] at htK
   let M := max minRedundancyRatio (2 ^ Nat.logStar (2 ^ witnessLogN))
   let r := redundancyRatio (2 ^ witnessLogN) (2 ^ witnessLogN)
   have hM_pos : 0 < M := (Nat.two_pow_pos _).trans_le (le_max_right _ _)
-  have hM_le : M ≤ 128 * (thresholdLogN 1 1 + 1) := by
+  have hM_le : M ≤ 128 * (Nat.log 2 (thresholdLogN 1 1) + 1) := by
     dsimp only [M, minRedundancyRatio]
     omega
-  have h128 : 128 * (thresholdLogN 1 1 + 1) ≤ 1024 * (thresholdLogN 1 1 + 1) := by omega
-  have hM_le_n : M ≤ 2 ^ witnessLogN := hM_le.trans ((h128.trans witness_n0_ge).trans
-    ((Nat.lt_two_pow_self (n := thresholdN 1 1)).le.trans
-      (Nat.lt_two_pow_self (n := witnessLogN)).le))
+  have hM_le_n : M ≤ 2 ^ witnessLogN :=
+    (by omega : M ≤ thresholdLogN 1 1).trans
+      (((Nat.lt_two_pow_self (n := thresholdLogN 1 1)).le.trans_eq (thresholdN_eq 1 1).symm).trans
+        ((Nat.lt_two_pow_self (n := thresholdN 1 1)).le.trans
+          (Nat.lt_two_pow_self (n := witnessLogN)).le))
   have hdiv_pos : 1 ≤ (2 ^ witnessLogN) / M :=
     (Nat.le_div_iff_mul_le hM_pos).mpr ((one_mul M).symm ▸ hM_le_n)
   have hr_le : r ≤ 2 * M := by
@@ -975,19 +975,27 @@ private theorem witnessRegime_depth : 3 ≤ (canonicalSchedule witnessRegime).de
       (by omega : (2 ^ witnessLogN) / M + 1 ≤ 2 * ((2 ^ witnessLogN) / M))
     rw [Nat.mul_left_comm M 2, ← Nat.mul_assoc, Nat.mul_comm (2 * M)] at hmul
     exact hmul
-  have hit2 : Nat.iterLog 2 (2 ^ (2 * witnessLogN)) = thresholdN 1 1 + 1 := by
-    rw [Nat.iterLog_succ, Nat.iterLog_succ, Nat.iterLog_zero, Nat.log_pow Nat.one_lt_two,
-      Nat.mul_comm 2 witnessLogN, witnessLogN,
-      Nat.log_mul_base Nat.one_lt_two (Nat.ne_of_gt (Nat.two_pow_pos _)),
-      Nat.log_pow Nat.one_lt_two]
+  have hit3 : Nat.iterLog 3 (2 ^ witnessLogN) = thresholdLogN 1 1 := by
+    rw [Nat.iterLog_succ, Nat.iterLog_succ, Nat.iterLog_succ, Nat.iterLog_zero,
+      Nat.log_pow Nat.one_lt_two, witnessLogN, Nat.log_pow Nat.one_lt_two,
+      thresholdN_eq 1 1, Nat.log_pow Nat.one_lt_two]
   by_contra hlt
-  have := two_le_treeDepth (2 ^ (2 * witnessLogN)) r
-  have hle := iterLog_treeDepth_le (U := 2 ^ (2 * witnessLogN)) witnessRegime.one_le_redundancyRatio
   rw [canonicalSchedule_depth] at hlt
-  change ¬ 3 ≤ treeDepth (2 ^ (2 * witnessLogN)) r at hlt
-  rw [show treeDepth (2 ^ (2 * witnessLogN)) r = 2 by omega, hit2] at hle
-  have := witness_n0_ge
+  change ¬ 4 ≤ treeDepth (2 ^ (2 * witnessLogN)) r at hlt
+  have hle := hit3.symm.le.trans ((Nat.iterLog_mono 3 (Nat.pow_le_pow_right Nat.two_pos
+    (Nat.le_mul_of_pos_left witnessLogN Nat.two_pos))).trans ((Nat.iterLog_anti_left _
+    (by omega : treeDepth (2 ^ (2 * witnessLogN)) r ≤ 3)).trans
+    (iterLog_treeDepth_le witnessRegime.one_le_redundancyRatio)))
+  dsimp only [r] at hr_le
   omega
+
+/-- Closed existence witness of a `ValidRegime` with `U = 2 ^ (2 * L)`, `V = 2`, and
+`n = R = 2 ^ L` (`1 ≤ L`) whose canonical schedule satisfies `4 ≤ depth`, for non-vacuity checks
+over inner levels `3 ≤ ℓ < depth`. -/
+theorem exists_validRegime_four_le_depth :
+    ∃ (L : ℕ) (h : ValidRegime (2 ^ (2 * L)) 2 (2 ^ L) (2 ^ L) 1 1 1 1),
+      1 ≤ L ∧ 4 ≤ (canonicalSchedule h).depth :=
+  ⟨witnessLogN, witnessRegime, Nat.one_le_two_pow, witnessRegime_depth⟩
 
 /-- Closed existence witness of a `ValidRegime` with `U = 2 ^ (2 * L)`, `V = 2`, and
 `n = R = 2 ^ L` whose canonical schedule satisfies `3 ≤ depth`, for non-vacuity checks over inner
@@ -995,7 +1003,8 @@ levels `2 ≤ ℓ < depth`. -/
 theorem exists_validRegime_three_le_depth :
     ∃ (L : ℕ) (h : ValidRegime (2 ^ (2 * L)) 2 (2 ^ L) (2 ^ L) 1 1 1 1),
       3 ≤ (canonicalSchedule h).depth :=
-  ⟨witnessLogN, witnessRegime, witnessRegime_depth⟩
+  let ⟨L, h, _, hd⟩ := exists_validRegime_four_le_depth
+  ⟨L, h, Nat.le_of_succ_le hd⟩
 
 /-- Closed non-vacuity check instantiating `buildNodeInnerEnv_canonical_spec`,
 `buildNodeWaitEnv_canonical_spec`, and `stageLeaf_canonical_spec` under `TreeMemRep`. -/
@@ -1012,9 +1021,10 @@ private example :
   have hU_le := Nat.pow_le_pow_right Nat.two_pos (Nat.le_succ (2 * witnessLogN))
   have hV_le : 2 ≤ 2 ^ (2 * witnessLogN + 1) :=
     (by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right Nat.two_pos (Nat.le_add_left 1 _))
+  have hd3 : 3 ≤ (canonicalSchedule witnessRegime).depth := Nat.le_of_succ_le witnessRegime_depth
   refine ⟨2 ^ (2 * witnessLogN), 2, 2 ^ witnessLogN, 2 ^ witnessLogN, 2 * witnessLogN + 1, 0,
-    witnessRegime, hU_le, hV_le, witnessRegime_depth, fun scheme st padCard s hfr hwf hrep =>
-    ⟨(buildNodeInnerEnv_canonical_spec hU_le hV_le hfr hrep le_rfl witnessRegime_depth
+    witnessRegime, hU_le, hV_le, hd3, fun scheme st padCard s hfr hwf hrep =>
+    ⟨(buildNodeInnerEnv_canonical_spec hU_le hV_le hfr hrep le_rfl hd3
         ⟨0, (canonicalSchedule witnessRegime).numNodes_pos 2⟩).1,
       (buildNodeWaitEnv_canonical_spec hU_le hfr hrep le_rfl
         (canonicalSchedule witnessRegime).two_le_depth
