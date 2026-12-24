@@ -28,13 +28,17 @@ live in `CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT.Liveness`.
 
 ## Main definitions
 
-* `Cslib.Distributed.ByzantineQuorum.pbftQuorumSize`: Byzantine quorum threshold `|P| - f`.
+* `Cslib.Distributed.ByzantineQuorum.pbftQuorumSize`: Byzantine quorum threshold `|P| - f`
+  floored at `f + 1` (`max (|P| - f) (f + 1)`).
+* `Cslib.Distributed.ByzantineQuorum.IsPBFTQuorum`: subtraction-free PBFT quorum predicate
+  (`2 * f < |P| ∧ |P| ≤ f + |Q|`).
 * `Cslib.Distributed.ByzantineQuorum.SlotEntry`: `(view, slot, val)` record for accepted proposals
   and local commits.
 * `Cslib.Distributed.ByzantineQuorum.PreparedCert`,
   `Cslib.Distributed.ByzantineQuorum.PreparedCert.voters`,
   `Cslib.Distributed.ByzantineQuorum.PreparedCert.ValidIn`: PBFT prepared certificate (`PrePrepare`
-  from `primary view` plus matching backup `Prepare`s reaching `pbftQuorumSize P f`).
+  from `primary view` plus matching backup `Prepare`s forming a valid PBFT quorum via
+  `IsPBFTQuorum`).
 * `Cslib.Distributed.ByzantineQuorum.ViewChangeMsg`,
   `Cslib.Distributed.ByzantineQuorum.SlotProposal`,
   `Cslib.Distributed.ByzantineQuorum.PBFTMsg`,
@@ -74,10 +78,34 @@ open Cslib.ForMathlib.Finset (uniqueElem?)
 
 /-! ### Quorum size, certificates, and authenticated PBFT messages -/
 
-/-- Byzantine quorum certificate size `|P| - f` (which equals `2 * f + 1` when `|P| = 3 * f + 1`
-and satisfies dissemination intersection for every `3 * f < |P|`). -/
+/-- Byzantine quorum certificate size `max (|P| - f) (f + 1)` (equals `|P| - f` whenever
+`2 * f < |P|`, equals `2 * f + 1` when `|P| = 3 * f + 1`, and stays at least `f + 1 ≥ 1` so it
+never truncates to `0` when `|P| ≤ f`). -/
 @[expose] def pbftQuorumSize (P : Type*) [Fintype P] (f : ℕ) : ℕ :=
-  Fintype.card P - f
+  max (Fintype.card P - f) (f + 1)
+
+/-- A replica set `Q` forms a valid PBFT quorum for fault parameter `f`: `2 * f < |P|` (ruling out
+`Nat.sub` truncation and disjoint honest quorums so `0`-Byzantine split-brain is impossible) and
+`|P| ≤ f + Q.card` (the subtraction-free form of `|P| - f ≤ Q.card`). -/
+@[expose] def IsPBFTQuorum {P : Type*} [Fintype P] (f : ℕ) (Q : Finset P) : Prop :=
+  2 * f < Fintype.card P ∧ Fintype.card P ≤ f + Q.card
+
+/-- PBFT quorum membership is decidable. -/
+instance instDecidableIsPBFTQuorum {P : Type*} [Fintype P] (f : ℕ) (Q : Finset P) :
+    Decidable (IsPBFTQuorum f Q) :=
+  inferInstanceAs (Decidable (2 * f < Fintype.card P ∧ Fintype.card P ≤ f + Q.card))
+
+/-- Every valid PBFT quorum is nonempty (`f + 1 ≤ Q.card`). -/
+theorem IsPBFTQuorum.nonempty {P : Type*} [Fintype P] {f : ℕ} {Q : Finset P}
+    (h : IsPBFTQuorum f Q) : Q.Nonempty :=
+  Finset.card_pos.mp (by have := h.1; have := h.2; omega)
+
+/-- Under `2 * f < |P|`, `IsPBFTQuorum f Q` is equivalent to `pbftQuorumSize P f ≤ Q.card`. -/
+theorem isPBFTQuorum_iff_pbftQuorumSize_le {P : Type*} [Fintype P] {f : ℕ}
+    (hf : 2 * f < Fintype.card P) {Q : Finset P} :
+    IsPBFTQuorum f Q ↔ pbftQuorumSize P f ≤ Q.card := by
+  simp only [IsPBFTQuorum, pbftQuorumSize, hf, true_and]
+  omega
 
 /-- A `(view, slot, val)` protocol entry stored in a replica's accepted or committed log, where
 `val : Option V` represents either a client request `some r` or PBFT's `null` no-op `none`. -/
@@ -160,13 +188,13 @@ inductive PBFTMsg (P V : Type*) where
 
 /-- `c` is a valid prepared certificate over network log `net` when `primary c.view` sent the
 matching `prePrepare`, `primary c.view ∉ c.prepares`, every `q ∈ c.prepares` sent a matching
-`prepare`, and `{primary c.view} ∪ c.prepares` has size at least `pbftQuorumSize P f`. -/
+`prepare`, and `{primary c.view} ∪ c.prepares` satisfies `IsPBFTQuorum f`. -/
 @[expose] def PreparedCert.ValidIn {P V : Type*} [Fintype P] [DecidableEq P]
     (primary : ℕ → P) (f : ℕ) (net : Finset (PBFTMsg P V)) (c : PreparedCert P V) : Prop :=
   PBFTMsg.prePrepare c.view c.slot c.val ∈ net ∧
     primary c.view ∉ c.prepares ∧
     (∀ q ∈ c.prepares, PBFTMsg.prepare c.view c.slot c.val q ∈ net) ∧
-    pbftQuorumSize P f ≤ (c.voters primary).card
+    IsPBFTQuorum f (c.voters primary)
 
 instance instDecidablePreparedCertValidIn {P V : Type*} [Fintype P] [DecidableEq P]
     [DecidableEq V] (primary : ℕ → P) (f : ℕ) (net : Finset (PBFTMsg P V))
@@ -228,7 +256,7 @@ every slot `0 ≤ s ≤ max-s` via `computeSlotVal`. -/
 
 /-- Validity of `NEW-VIEW(v', vset, oset)` over `net` ([CastroLiskov1999], §4.4, p. 6): `0 < v'`,
 `newView` and all corresponding `prePrepare` messages in `oset` are on `net`, every `vc ∈ vset` is a
-valid `VIEW-CHANGE` for `v'`, at least `pbftQuorumSize P f` distinct replicas contributed to `vset`,
+valid `VIEW-CHANGE` for `v'`, the senders in `vset` form a valid PBFT quorum (`IsPBFTQuorum f`),
 and `computeOset vset = some oset`. -/
 @[expose] def NewViewValidIn {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
     (primary : ℕ → P) (f : ℕ) (net : Finset (PBFTMsg P V)) (v' : ℕ)
@@ -237,7 +265,7 @@ and `computeOset vset = some oset`. -/
     PBFTMsg.newView v' vset oset ∈ net ∧
     (∀ prop ∈ oset, PBFTMsg.prePrepare v' prop.slot prop.val ∈ net) ∧
     (∀ vc ∈ vset, vc.view = v' ∧ vc.ValidIn primary f net) ∧
-    pbftQuorumSize P f ≤ (vset.image ViewChangeMsg.sender).card ∧
+    IsPBFTQuorum f (vset.image ViewChangeMsg.sender) ∧
     computeOset vset = some oset
 
 instance instDecidableNewViewValidIn {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
@@ -308,7 +336,8 @@ inductive PBFTAction (P V : Type*) where
   | acceptPrePrepare (i : P) (v s : ℕ) (val : Option V)
   /-- Replica `i` logs valid `PreparedCert` `c` in view `c.view` and emits `commit`. -/
   | completePrepare (i : P) (c : PreparedCert P V)
-  /-- Replica `i` observes `pbftQuorumSize P f` matching `commit`s for prepared `c` and commits. -/
+  /-- Replica `i` observes a valid PBFT quorum of matching `commit`s for prepared `c` and commits.
+  -/
   | completeCommit (i : P) (c : PreparedCert P V) (committers : Finset P)
   /-- Replica `i` times out and initiates `VIEW-CHANGE` for `v' > effectiveView`. -/
   | startViewChange (i : P) (v' : ℕ)
@@ -357,7 +386,7 @@ inductive PBFTAction (P V : Type*) where
   | .completeCommit i c committers =>
     let r := st.replicas i
     if i ∉ F ∧ r.view = c.view ∧ r.inViewChange = false ∧
-        c ∈ r.preparedCerts ∧ pbftQuorumSize P f ≤ committers.card ∧
+        c ∈ r.preparedCerts ∧ IsPBFTQuorum f committers ∧
         (∀ q ∈ committers, PBFTMsg.commit c.view c.slot c.val q ∈ st.network) then
       { st with
         replicas := Function.update st.replicas i
@@ -378,7 +407,7 @@ inductive PBFTAction (P V : Type*) where
     | some oset =>
       if p ∉ F ∧ 0 < v' ∧ r.view < v' ∧ r.effectiveView ≤ v' ∧
           (∀ vc ∈ vset, vc.view = v' ∧ vc.ValidIn primary f st.network) ∧
-          pbftQuorumSize P f ≤ (vset.image ViewChangeMsg.sender).card then
+          IsPBFTQuorum f (vset.image ViewChangeMsg.sender) then
         let preMsgs := oset.image fun prop => PBFTMsg.prePrepare v' prop.slot prop.val
         let newEntries := oset.image fun prop => (⟨v', prop.slot, prop.val⟩ : SlotEntry V)
         { network := insert (PBFTMsg.newView v' vset oset) (st.network ∪ preMsgs)

@@ -124,8 +124,8 @@ private lemma foldl_perReplica_filter {P V : Type*} [Fintype P] [DecidableEq P] 
 enumeration `enumP` of `P`. -/
 private lemma pbft_honestPrimaryThreePhaseActions_commits {P V : Type*} [Fintype P] [DecidableEq P]
     [DecidableEq V] {primary : ℕ → P} {f : ℕ} {F : Finset P}
-    (hF : F.card ≤ f) {enumP : List P} (hnodup : enumP.Nodup) (hfull : ∀ i : P, i ∈ enumP)
-    {st : PBFTState P V} (hst : PBFTReachable primary f F st)
+    (hf : 2 * f < Fintype.card P) (hF : F.card ≤ f) {enumP : List P} (hnodup : enumP.Nodup)
+    (hfull : ∀ i : P, i ∈ enumP) {st : PBFTState P V} (hst : PBFTReachable primary f F st)
     {v s : ℕ} (val : Option V) (hp_honest : primary v ∉ F)
     (hactive : ∀ i, i ∉ F → (st.replicas i).view = v ∧ (st.replicas i).inViewChange = false)
     (hfresh : ∀ i, i ∉ F → ∀ e ∈ (st.replicas i).accepted, e.view = v → e.slot = s → False) :
@@ -139,41 +139,33 @@ private lemma pbft_honestPrimaryThreePhaseActions_commits {P V : Type*} [Fintype
   change ∀ i, i ∉ F → CommittedLocal (sched.foldl (pbftStep primary f F) st) i v s val
   simp only [sched, honestPrimaryThreePhaseActions, List.foldl_append, List.foldl_cons,
     List.foldl_nil]
-  -- Phase 1a: honest primary proposes `(v, s, val)`.
   let st₁ := pbftStep primary f F st (PBFTAction.propose v s val)
   obtain ⟨hp_v, hp_in⟩ := hactive (primary v) hp_honest
-  have hst₁_eq : st₁ =
-      { network := insert (PBFTMsg.prePrepare v s val) st.network
-        replicas := Function.update st.replicas (primary v)
-          { st.replicas (primary v) with
-            accepted := insert ⟨v, s, val⟩ (st.replicas (primary v)).accepted } } := by
-    have hfree : ((st.replicas (primary v)).accepted.filter fun e => e.view = v ∧ e.slot = s) = ∅ :=
+  have hst₁_eq : st₁ = ⟨insert (PBFTMsg.prePrepare v s val) st.network,
+      Function.update st.replicas (primary v)
+        { st.replicas (primary v) with
+          accepted := insert ⟨v, s, val⟩ (st.replicas (primary v)).accepted }⟩ := by
+    have h₀ : ((st.replicas (primary v)).accepted.filter fun e => e.view = v ∧ e.slot = s) = ∅ :=
       Finset.filter_eq_empty_iff.mpr fun e he ⟨hv', hs'⟩ => hfresh _ hp_honest e he hv' hs'
-    simp only [st₁, pbftStep, hp_honest, not_false_eq_true, hp_v, hp_in, hfree, and_self,
-      ↓reduceIte]
-  -- Phase 1b: all honest backups accept `PrePrepare` and emit `Prepare`.
-  obtain ⟨hnet₁₂, hbs_post, hp_unchanged⟩ :=
-    foldl_perReplica_filter (primary := primary) (f := f) (F := F) hnodup hfull
-      (fun j => j ∉ F ∧ j ≠ primary v) (fun j => PBFTAction.acceptPrePrepare j v s val)
-      (fun _ net r => PBFTMsg.prePrepare v s val ∈ net ∧ r.view = v ∧ r.inViewChange = false ∧
-        ∀ e ∈ r.accepted, e.view = v → e.slot = s → False)
-      (fun j net r => PBFTMsg.prepare v s val j ∈ net ∧ ⟨v, s, val⟩ ∈ r.accepted ∧ r.view = v ∧
-        r.inViewChange = false)
-      (fun _ _ _ _ hsub => ⟨fun h => ⟨hsub h.1, h.2⟩, fun h => ⟨hsub h.1, h.2⟩⟩)
-      (fun j hj st ⟨hpre, hv, hin, hfr⟩ => by
-        dsimp only [pbftStep]
-        split_ifs with hg
-        · exact ⟨Finset.subset_insert _ _, fun k hk => Function.update_of_ne hk _ _,
-            Finset.mem_insert_self _ _, by
-              simpa only [Function.update_self] using ⟨Finset.mem_insert_self _ _, hv, hin⟩⟩
-        · exact absurd ⟨hj.1, hj.2, hv, hin, hpre,
-            Finset.filter_eq_empty_iff.mpr fun e he ⟨hv', hs'⟩ => hfr e he hv' hs'⟩ hg)
-      st₁ fun j hj => by
-        simp only [hst₁_eq, Function.update_of_ne hj.2]
-        exact ⟨Finset.mem_insert_self _ _, (hactive j hj.1).1, (hactive j hj.1).2, hfresh j hj.1⟩
-  -- Phase 2: `cert` is valid on `st₂.network`; all honest replicas assemble `cert` and emit
-  -- `Commit`.
-  have hhonest_card : pbftQuorumSize P f ≤ honest.card := by finset_card [pbftQuorumSize]
+    simp only [st₁, pbftStep, hp_honest, not_false_eq_true, hp_v, hp_in, h₀, and_self, ↓reduceIte]
+  obtain ⟨hnet₁₂, hbs_post, hp_unchanged⟩ := foldl_perReplica_filter (primary := primary) (f := f)
+    (F := F) hnodup hfull (fun j => j ∉ F ∧ j ≠ primary v) (fun j => .acceptPrePrepare j v s val)
+    (fun _ net r => PBFTMsg.prePrepare v s val ∈ net ∧ r.view = v ∧ r.inViewChange = false ∧
+      ∀ e ∈ r.accepted, e.view = v → e.slot = s → False)
+    (fun j net r => PBFTMsg.prepare v s val j ∈ net ∧ ⟨v, s, val⟩ ∈ r.accepted ∧ r.view = v ∧
+      r.inViewChange = false)
+    (fun _ _ _ _ hsub => ⟨fun h => ⟨hsub h.1, h.2⟩, fun h => ⟨hsub h.1, h.2⟩⟩)
+    (fun j hj st ⟨hpre, hv, hin, hfr⟩ => by
+      dsimp only [pbftStep]
+      rw [ite_eq_left ⟨hj.1, hj.2, hv, hin, hpre,
+        Finset.filter_eq_empty_iff.mpr fun e he ⟨hv', hs'⟩ => hfr e he hv' hs'⟩]
+      exact ⟨Finset.subset_insert _ _, fun k hk => Function.update_of_ne hk _ _,
+        Finset.mem_insert_self _ _, by
+          simpa only [Function.update_self] using ⟨Finset.mem_insert_self _ _, hv, hin⟩⟩)
+    st₁ fun j hj => by
+      simp only [hst₁_eq, Function.update_of_ne hj.2]
+      exact ⟨Finset.mem_insert_self _ _, (hactive j hj.1).1, (hactive j hj.1).2, hfresh j hj.1⟩
+  have hhonest_quorum : IsPBFTQuorum f honest := ⟨hf, by finset_card⟩
   have hcert_valid : cert.ValidIn primary f (((enumP.filter fun j =>
       decide (j ∉ F ∧ j ≠ primary v)).map fun j =>
       PBFTAction.acceptPrePrepare j v s val).foldl (pbftStep primary f F) st₁).network :=
@@ -182,50 +174,41 @@ private lemma pbft_honestPrimaryThreePhaseActions_commits {P V : Type*} [Fintype
         (Finset.mem_erase.mp hq).1⟩).1,
       by simpa only [PreparedCert.voters, cert, honest,
         Finset.insert_erase (Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hp_honest⟩)]
-        using hhonest_card⟩
-  obtain ⟨-, hprep_post, -⟩ :=
-    foldl_perReplica_filter (primary := primary) (f := f) (F := F) hnodup hfull
-      (fun i => i ∉ F) (fun i => PBFTAction.completePrepare i cert)
-      (fun _ net r => cert.ValidIn primary f net ∧ r.view = cert.view ∧ r.inViewChange = false ∧
-        ⟨cert.view, cert.slot, cert.val⟩ ∈ r.accepted)
-      (fun i net r => PBFTMsg.commit cert.view cert.slot cert.val i ∈ net ∧
-        cert ∈ r.preparedCerts ∧ r.view = cert.view ∧ r.inViewChange = false)
-      (fun _ _ _ _ hsub => ⟨fun h => ⟨h.1.mono hsub, h.2⟩, fun h => ⟨hsub h.1, h.2⟩⟩)
-      (fun i hi st ⟨hc, hv, hin, hacc⟩ => by
-        dsimp only [pbftStep]
-        split_ifs with hg
-        · exact ⟨Finset.subset_insert _ _, fun k hk => Function.update_of_ne hk _ _,
-            Finset.mem_insert_self _ _, by
-              simpa only [Function.update_self] using ⟨Finset.mem_insert_self _ _, hv, hin⟩⟩
-        · exact absurd ⟨hi, hv, hin, hacc, hc⟩ hg)
-      _ fun i hi => by
-        refine ⟨hcert_valid, ?_⟩
-        by_cases hip : i = primary v
-        · subst hip
-          rw [hp_unchanged _ fun h => h.2 rfl, hst₁_eq]
-          simp only [Function.update_self]
-          exact ⟨hp_v, hp_in, Finset.mem_insert_self _ _⟩
-        · obtain ⟨_, hacc, hv_i, hin_i⟩ := hbs_post i ⟨hi, hip⟩
-          exact ⟨hv_i, hin_i, hacc⟩
-  -- Phase 3: all honest replicas observe `honest` commits (`≥ pbftQuorumSize P f`) and commit
-  -- locally.
-  obtain ⟨-, hcom_post, -⟩ :=
-    foldl_perReplica_filter (primary := primary) (f := f) (F := F) hnodup hfull
-      (fun i => i ∉ F) (fun i => PBFTAction.completeCommit i cert honest)
-      (fun _ net r => (∀ q ∈ honest, PBFTMsg.commit cert.view cert.slot cert.val q ∈ net) ∧
-        r.view = cert.view ∧ r.inViewChange = false ∧ cert ∈ r.preparedCerts)
-      (fun _ _ r => ⟨cert.view, cert.slot, cert.val⟩ ∈ r.committed)
-      (fun _ _ _ _ hsub => ⟨fun h => ⟨fun q hq => hsub (h.1 q hq), h.2⟩, id⟩)
-      (fun i hi st ⟨hcm, hv, hin, hc⟩ => by
-        dsimp only [pbftStep]
-        split_ifs with hg
-        · exact ⟨subset_rfl, fun k hk => Function.update_of_ne hk _ _, by
-            simpa only [Function.update_self] using Finset.mem_insert_self _ _⟩
-        · exact absurd ⟨hi, hv, hin, hc, hhonest_card, hcm⟩ hg)
-      _ fun i hi =>
-        have ⟨_, hc, hv, hin⟩ := hprep_post i hi
-        ⟨fun q hq => (hprep_post q (Finset.mem_sdiff.mp hq).2).1, hv, hin, hc⟩
-  exact hcom_post
+        using hhonest_quorum⟩
+  obtain ⟨-, hprep_post, -⟩ := foldl_perReplica_filter (primary := primary) (f := f) (F := F)
+    hnodup hfull (fun i => i ∉ F) (fun i => .completePrepare i cert)
+    (fun _ net r => cert.ValidIn primary f net ∧ r.view = v ∧ r.inViewChange = false ∧
+      ⟨v, s, val⟩ ∈ r.accepted)
+    (fun i net r => PBFTMsg.commit v s val i ∈ net ∧ cert ∈ r.preparedCerts ∧ r.view = v ∧
+      r.inViewChange = false)
+    (fun _ _ _ _ hsub => ⟨fun h => ⟨h.1.mono hsub, h.2⟩, fun h => ⟨hsub h.1, h.2⟩⟩)
+    (fun i hi st ⟨hc, hv, hin, hacc⟩ => by
+      dsimp only [pbftStep]
+      rw [ite_eq_left ⟨hi, hv, hin, hacc, hc⟩]
+      exact ⟨Finset.subset_insert _ _, fun k hk => Function.update_of_ne hk _ _,
+        Finset.mem_insert_self _ _, by
+          simpa only [Function.update_self] using ⟨Finset.mem_insert_self _ _, hv, hin⟩⟩)
+    _ fun i hi => by
+      refine ⟨hcert_valid, ?_⟩
+      by_cases hip : i = primary v
+      · subst hip
+        rw [hp_unchanged _ fun h => h.2 rfl, hst₁_eq]
+        simpa only [Function.update_self] using ⟨hp_v, hp_in, Finset.mem_insert_self _ _⟩
+      · obtain ⟨_, hacc, hv_i, hin_i⟩ := hbs_post i ⟨hi, hip⟩
+        exact ⟨hv_i, hin_i, hacc⟩
+  exact (foldl_perReplica_filter (primary := primary) (f := f) (F := F) hnodup hfull
+    (fun i => i ∉ F) (fun i => .completeCommit i cert honest)
+    (fun _ net r => (∀ q ∈ honest, PBFTMsg.commit v s val q ∈ net) ∧ r.view = v ∧
+      r.inViewChange = false ∧ cert ∈ r.preparedCerts)
+    (fun _ _ r => ⟨v, s, val⟩ ∈ r.committed)
+    (fun _ _ _ _ hsub => ⟨fun h => ⟨fun q hq => hsub (h.1 q hq), h.2⟩, id⟩)
+    (fun i hi st ⟨hcm, hv, hin, hc⟩ => by
+      dsimp only [pbftStep]
+      rw [ite_eq_left ⟨hi, hv, hin, hc, hhonest_quorum, hcm⟩]
+      exact ⟨subset_rfl, fun k hk => Function.update_of_ne hk _ _, by
+        simpa only [Function.update_self] using Finset.mem_insert_self _ _⟩)
+    _ fun i hi => have ⟨_, hc, hv, hin⟩ := hprep_post i hi
+      ⟨fun q hq => (hprep_post q (Finset.mem_sdiff.mp hq).2).1, hv, hin, hc⟩).2.1
 
 /-- Predicate characterizing honest normal-case 3-phase actions for view `v` and slot `s` among
 non-faulty replicas `i ∉ F`: accepts only `.propose v s _`, `.acceptPrePrepare i v s _` (`i ∉ F`),
@@ -249,16 +232,18 @@ instance instDecidablePBFTActionIsHonestNormalCase {P V : Type*} [DecidableEq P]
 
 /-- Existential honest-only normal-case 3-phase reachability step toward `#7506` (after [Castro and
 Liskov, §§4.2, 4.5.2, pp. 4–5, 7][CastroLiskov1999]; ideal-authentication checkpoint-free model):
-from any reachable configuration `st` (`F.card ≤ f`) in which `primary v ∉ F` and every honest
-replica `i ∉ F` is active in view `v` (`view = v`, `inViewChange = false`) with fresh slot `s`,
-there exists a finite schedule `acts` consisting exclusively of honest normal-case actions for
-`(v, s)` (`∀ a ∈ acts, a.IsHonestNormalCase F v s`, with no `byzSend` or view-change steps) reaching
-a configuration `st'` in which **every** honest replica `i ∉ F` has locally committed `(v, s, val)`.
-This certifies existential honest-only normal-case reachability from an already-synchronized view,
-not partial-synchrony/GST timer synchronization or view-change liveness. -/
+from any reachable configuration `st` (`2 * f < Fintype.card P`, `F.card ≤ f`) in which
+`primary v ∉ F` and every honest replica `i ∉ F` is active in view `v` (`view = v`,
+`inViewChange = false`) with fresh slot `s`, there exists a finite schedule `acts` consisting
+exclusively of honest normal-case actions for `(v, s)` (`∀ a ∈ acts, a.IsHonestNormalCase F v s`,
+with no `byzSend` or view-change steps) reaching a configuration `st'` in which **every** honest
+replica `i ∉ F` has locally committed `(v, s, val)`. This certifies existential honest-only
+normal-case reachability from an already-synchronized view, not partial-synchrony/GST timer
+synchronization or view-change liveness. -/
 theorem pbft_honest_primary_three_phase_liveness_idealAuth {P V : Type*} [Fintype P]
     [DecidableEq P] [DecidableEq V] {primary : ℕ → P} {f : ℕ} {F : Finset P}
-    (hF : F.card ≤ f) {st : PBFTState P V} (hst : PBFTReachable primary f F st)
+    (hf : 2 * f < Fintype.card P) (hF : F.card ≤ f) {st : PBFTState P V}
+    (hst : PBFTReachable primary f F st)
     {v s : ℕ} (val : Option V) (hp_honest : primary v ∉ F)
     (hactive : ∀ i, i ∉ F → (st.replicas i).view = v ∧ (st.replicas i).inViewChange = false)
     (hfresh : ∀ i, i ∉ F → ∀ e ∈ (st.replicas i).accepted, e.view = v → e.slot = s → False) :
@@ -268,7 +253,7 @@ theorem pbft_honest_primary_three_phase_liveness_idealAuth {P V : Type*} [Fintyp
       PBFTReachable primary f F st' ∧ ∀ i, i ∉ F → CommittedLocal st' i v s val := by
   let enumP := (Finset.univ : Finset P).toList
   refine ⟨honestPrimaryThreePhaseActions primary F enumP v s val, ?_,
-    pbft_honestPrimaryThreePhaseActions_commits hF (Finset.nodup_toList _)
+    pbft_honestPrimaryThreePhaseActions_commits hf hF (Finset.nodup_toList _)
       (fun i => Finset.mem_toList.mpr (Finset.mem_univ i)) hst val hp_honest hactive hfresh⟩
   intro a ha
   simp only [honestPrimaryThreePhaseActions, List.mem_append, List.mem_singleton, List.mem_map,

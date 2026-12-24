@@ -42,7 +42,7 @@ In [BenOr1983], §3, Protocol A (printed p. 28), messages carry their round numb
 (`(1, r, x_P)` in step 1; `(2, r, v, D)` or `(2, r, ?)` in step 2), and each process waits for
 `n - t` messages of the matching `(stage, r)` tag before advancing. Here a single phase is modeled
 by a per-recipient quorum pair `PhaseSchedule P` (`q1`, `q2 : P → Finset P`) satisfying
-`PhaseSchedule.Valid t` (`n - t ≤ (q1 p).card` and `n - t ≤ (q2 p).card`).
+`PhaseSchedule.Valid t` (`t < n`, `n ≤ (q1 p).card + t`, and `n ≤ (q2 p).card + t`).
 
 Each process maintains `ProcState` (`est : Bool`, write-once `decided : Option Bool`, matching §2
 printed p. 27) and continues executing subsequent phases after deciding (`step 4` of Protocol A,
@@ -93,9 +93,8 @@ Protocol A, [BenOr1983], §3, printed p. 28, with `0`-indexed `r : ℕ`):
 * `Cslib.Distributed.BenOr.phaseStep_lucky_coin`: for any state and Stage-1/Stage-2 quorums, there
   exists a bit `b` such that coin assignment `fun _ => b` aligns every process's next estimate to
   `b`.
-* `Cslib.Distributed.BenOr.phaseStep_lock_in`: when `2 * t < |P|` and `sched.Valid t`, if any
-  process newly decides `b` in Stage 2, every process sets its next estimate to `b` regardless of
-  the coins.
+* `Cslib.Distributed.BenOr.phaseStep_lock_in`: under `sched.Valid t`, if any process newly decides
+  `b` in Stage 2, every process sets its next estimate to `b` regardless of the coins.
 * `Cslib.Distributed.BenOr.run_validity`: unanimous input `b` causes every process to decide `b` at
   the end of phase `0`, without reading any coin.
 * `Cslib.Distributed.BenOr.run_decide_next_phase`: once any process has decided `b` by phase `r`,
@@ -160,7 +159,7 @@ theorem EstimateLocked.phaseStep {P : Type*} [Fintype P] {t : ℕ} {sched : Phas
     EstimateLocked (BenOr.phaseStep t sched coins st) := by
   intro p b hd q
   cases hcur : (st p).decided with
-  | none => exact phaseStep_lock_in ht hv hcur hd q
+  | none => exact phaseStep_lock_in hv hcur hd q
   | some d =>
     cases Option.some.inj ((phaseStep_decided_stable hcur).symm.trans hd)
     exact (phaseStep_of_est_eq ht hv coins (hinv p b hcur) q).1
@@ -250,25 +249,39 @@ structure CrashSchedule (P : Type*) where
   /-- Stage-2 sender quorums for processes completing Stage 2 of phase `r`. -/
   q2 : ℕ → P → Finset P
 
-/-- Validity of a dynamic crash schedule for fault bound `t`: crashes grow monotonically with at
-most `t` crashes in any phase, surviving processes receive at least `|P| - t` messages per stage,
-Stage-1 quorums in phase `r + 1` exclude processes already crashed in phase `r`, and Stage-2
-quorums exclude processes crashed before completing Stage 1. -/
+/-- Validity of a dynamic crash schedule for fault bound `t`: `t < |P|` (ruling out `Nat.sub`
+truncation and silent zero-message schedules), crashes grow monotonically with at most `t` crashes
+in any phase, surviving processes receive at least `|P| - t` messages per stage (written
+subtraction-free as `|P| ≤ (q r p).card + t`), Stage-1 quorums in phase `r + 1` exclude processes
+already crashed in phase `r`, and Stage-2 quorums exclude processes crashed before completing
+Stage 1. -/
 structure CrashSchedule.Valid {P : Type*} [Fintype P] (cs : CrashSchedule P) (t : ℕ) : Prop where
+  /-- Fault bound stays strictly below the process count so surviving quorums are nonempty. -/
+  t_lt_card : t < Fintype.card P
   /-- Processes crashed before Stage 1 remain crashed through Stage 2. -/
   crashed1_subset : ∀ r, cs.crashed1 r ⊆ cs.crashed2 r
   /-- Processes crashed in phase `r` remain crashed in phase `r + 1`. -/
   crashed2_subset : ∀ r, cs.crashed2 r ⊆ cs.crashed1 (r + 1)
   /-- At most `t` processes crash in total by Stage 2 of any phase. -/
   card_crashed2 : ∀ r, (cs.crashed2 r).card ≤ t
-  /-- Surviving Stage-1 recipients collect at least `|P| - t` reports. -/
-  card_q1 : ∀ r, ∀ p ∉ cs.crashed1 r, Fintype.card P - t ≤ (cs.q1 r p).card
-  /-- Surviving Stage-2 recipients collect at least `|P| - t` proposals. -/
-  card_q2 : ∀ r, ∀ p ∉ cs.crashed2 r, Fintype.card P - t ≤ (cs.q2 r p).card
+  /-- Surviving Stage-1 recipients collect at least `|P| - t` reports (subtraction-free). -/
+  card_q1 : ∀ r, ∀ p ∉ cs.crashed1 r, Fintype.card P ≤ (cs.q1 r p).card + t
+  /-- Surviving Stage-2 recipients collect at least `|P| - t` proposals (subtraction-free). -/
+  card_q2 : ∀ r, ∀ p ∉ cs.crashed2 r, Fintype.card P ≤ (cs.q2 r p).card + t
   /-- Stage-1 quorums in phase `r + 1` exclude senders that crashed in phase `r`. -/
   disjoint_q1 : ∀ r, ∀ p ∉ cs.crashed1 (r + 1), Disjoint (cs.q1 (r + 1) p) (cs.crashed2 r)
   /-- Stage-2 quorums exclude senders that crashed before completing Stage 1. -/
   disjoint_q2 : ∀ r, ∀ p ∉ cs.crashed2 r, Disjoint (cs.q2 r p) (cs.crashed1 r)
+
+/-- Every surviving Stage-1 recipient in a valid `CrashSchedule` receives a nonempty quorum. -/
+theorem CrashSchedule.Valid.q1_nonempty {P : Type*} [Fintype P] {cs : CrashSchedule P} {t : ℕ}
+    (hv : cs.Valid t) (r : ℕ) {p : P} (hp : p ∉ cs.crashed1 r) : (cs.q1 r p).Nonempty :=
+  Finset.card_pos.mp (by have := hv.t_lt_card; have := hv.card_q1 r p hp; omega)
+
+/-- Every surviving Stage-2 recipient in a valid `CrashSchedule` receives a nonempty quorum. -/
+theorem CrashSchedule.Valid.q2_nonempty {P : Type*} [Fintype P] {cs : CrashSchedule P} {t : ℕ}
+    (hv : cs.Valid t) (r : ℕ) {p : P} (hp : p ∉ cs.crashed2 r) : (cs.q2 r p).Nonempty :=
+  Finset.card_pos.mp (by have := hv.t_lt_card; have := hv.card_q2 r p hp; omega)
 
 /-- One phase of Ben-Or's protocol with mid-stage crashes: processes in `crashed1` emit no Stage-2
 proposal, and processes in `crashed2` freeze their local state (including any prior decision). -/
@@ -300,9 +313,9 @@ every phase. -/
 theorem CrashSchedule.Valid.valid_toSchedule {P : Type*} [Fintype P] [DecidableEq P]
     {cs : CrashSchedule P} {t : ℕ} (hv : cs.Valid t) (r : ℕ) :
     (cs.toSchedule r).Valid t := by
-  have hsdiff : Fintype.card P - t ≤ (Finset.univ \ cs.crashed2 r).card := by
+  have hsdiff : Fintype.card P ≤ (Finset.univ \ cs.crashed2 r).card + t := by
     finset_card [hv.card_crashed2 r]
-  refine ⟨fun p => ?_, fun p => ?_⟩ <;> simp only [toSchedule] <;> split_ifs with hp
+  refine ⟨hv.t_lt_card, fun p => ?_, fun p => ?_⟩ <;> simp only [toSchedule] <;> split_ifs with hp
   exacts [hsdiff, hv.card_q1 r p hp, hsdiff, hv.card_q2 r p hp]
 
 private lemma crashStep_eq_phaseStep_toSchedule {P : Type*} [Fintype P] [DecidableEq P]
@@ -386,7 +399,7 @@ private def fin3SplitSchedule : PhaseSchedule (Fin 3) where
     | 2 => {1, 2}
 
 private lemma valid_fin3SplitSchedule : fin3SplitSchedule.Valid 1 :=
-  ⟨by decide, by decide⟩
+  ⟨by decide, by decide, by decide⟩
 
 private def fin3SplitInput (c₀ : Bool) : Fin 3 → Bool
   | 0 => c₀

@@ -26,6 +26,8 @@ the ideal-authentication, checkpoint-free PBFT model of
   cross-view commit preservation across all views `v' ≥ v`.
 * `Cslib.Distributed.ByzantineQuorum.pbft_commit_agreement_idealAuth`: multi-slot SMR commit
   agreement across honest replicas and arbitrary views.
+* `Cslib.Distributed.ByzantineQuorum.pbft_commit_agreement_zero_byzantine`: unconditional
+  commit agreement under `F = ∅` for every fault parameter `f : ℕ`.
 * `Cslib.Distributed.ByzantineQuorum.pbft_smr_state_agreement_idealAuth`: identical deterministic
   service states after executing committed prefix `0, ..., k - 1`.
 
@@ -130,7 +132,7 @@ private structure PBFTInvariant (primary : ℕ → P) (f : ℕ) (F : Finset P)
   committed_witness : ∀ i, i ∉ F → ∀ e ∈ (st.replicas i).committed,
     ∃ (c : PreparedCert P V) (committers : Finset P),
       c.view = e.view ∧ c.slot = e.slot ∧ c.val = e.val ∧
-      c.ValidIn primary f st.network ∧ pbftQuorumSize P f ≤ committers.card ∧
+      c.ValidIn primary f st.network ∧ IsPBFTQuorum f committers ∧
       ∀ q ∈ committers, PBFTMsg.commit e.view e.slot e.val q ∈ st.network
 
 omit [Fintype P] [DecidableEq V] in
@@ -196,7 +198,7 @@ private lemma PBFTInvariant.of_replica_update {st : PBFTState P V}
     (h_committed : ∀ e ∈ r'.committed, e ∉ (st.replicas i).committed →
       ∃ (c : PreparedCert P V) (committers : Finset P),
         c.view = e.view ∧ c.slot = e.slot ∧ c.val = e.val ∧
-        c.ValidIn primary f net' ∧ pbftQuorumSize P f ≤ committers.card ∧
+        c.ValidIn primary f net' ∧ IsPBFTQuorum f committers ∧
         ∀ q ∈ committers, PBFTMsg.commit e.view e.slot e.val q ∈ net' := by exact fun _ => absurd)
     (h_msg : ∀ m ∈ net', m ∉ st.network → m.signer primary ∉ F →
       m.signer primary = i ∧ FreshMsgOK (st.replicas i) r' i net' m := by exact fun _ => absurd) :
@@ -257,28 +259,23 @@ private lemma PBFTInvariant.of_replica_update {st : PBFTState P V}
       exact ⟨hle.trans (le_update_replica ReplicaState.effectiveView heff k),
         c, le_update_replica ReplicaState.preparedCerts hcerts k hc, hcv⟩
     · obtain ⟨hsig, -, hok⟩ := h_msg _ hm hold hkF
-      simp only [PBFTMsg.signer] at hsig
-      subst hsig
-      simpa only [Function.update_self] using hok
+      simpa only [show k = i from hsig, Function.update_self] using hok
   viewChange_le_effective vc hvcF hm := by
     by_cases hold : PBFTMsg.viewChange vc ∈ st.network
     · exact (inv.viewChange_le_effective vc hvcF hold).trans
         (le_update_replica ReplicaState.effectiveView heff vc.sender)
     · obtain ⟨hsig, hok, -⟩ := h_msg _ hm hold hvcF
-      simp only [PBFTMsg.signer] at hsig
-      simpa only [hsig, Function.update_self] using hok
+      simpa only [show vc.sender = i from hsig, Function.update_self] using hok
   viewChange_contains_commit vc hvcF hm v s val hcm hlt := by
     by_cases hold : PBFTMsg.viewChange vc ∈ st.network
     · by_cases hcold : PBFTMsg.commit v s val vc.sender ∈ st.network
       · exact inv.viewChange_contains_commit vc hvcF hold v s val hcold hlt
       · obtain ⟨hsig, hle, -⟩ := h_msg _ hcm hcold hvcF
-        simp only [PBFTMsg.signer] at hsig
         have := inv.viewChange_le_effective vc hvcF hold
-        rw [hsig] at this
+        rw [show vc.sender = i from hsig] at this
         omega
     · obtain ⟨hsig, -, hok⟩ := h_msg _ hm hold hvcF
-      simp only [PBFTMsg.signer] at hsig
-      exact hok v s val (hsig ▸ hcm) hlt
+      exact hok v s val (show PBFTMsg.commit v s val i ∈ net' from hsig ▸ hcm) hlt
   committed_witness j hjF e he := by
     rcases mem_update_replica ReplicaState.committed he with he | ⟨rfl, he, hnew⟩
     · obtain ⟨c, comms, hv, hs, hval, hc, hcard, hcm⟩ := inv.committed_witness j hjF e he
@@ -478,12 +475,8 @@ end Invariants
 
 /-! ### Within-view non-equivocation, cross-view commit preservation, and SMR safety -/
 
-/-- Within-view non-equivocation step toward `#7506` (after [Castro and Liskov, §4.2,
-p. 4][CastroLiskov1999]; ideal-authentication checkpoint-free model): under `3 * f < Fintype.card P`
-and `F.card ≤ f`, any two valid `PreparedCert`s in a reachable state `st` for the same `view` and
-`slot` have equal `val`. -/
-theorem preparedCert_unique_idealAuth {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
-    {primary : ℕ → P} {f : ℕ} {F : Finset P} (hn : 3 * f < Fintype.card P) (hF : F.card ≤ f)
+private lemma preparedCert_unique_of_res {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
+    {primary : ℕ → P} {f : ℕ} {F : Finset P} (hres : 2 * f + F.card < Fintype.card P)
     {st : PBFTState P V} (hst : PBFTReachable primary f F st)
     {c₁ c₂ : PreparedCert P V}
     (hc₁ : c₁.ValidIn primary f st.network) (hc₂ : c₂.ValidIn primary f st.network)
@@ -492,21 +485,16 @@ theorem preparedCert_unique_idealAuth {P V : Type*} [Fintype P] [DecidableEq P] 
   obtain ⟨i, hi, hiF⟩ : ∃ i ∈ c₁.voters primary ∩ c₂.voters primary, i ∉ F := by
     have := hc₁.2.2.2
     have := hc₂.2.2.2
-    finset_card [pbftQuorumSize]
+    finset_card [IsPBFTQuorum]
   rw [Finset.mem_inter] at hi
   have inv := hst.invariant
   have hacc₁ := inv.voted_imp_accepted i hiF c₁.view c₁.slot c₁.val (hc₁.voter_honestVoted hi.1)
   have hacc₂ := inv.voted_imp_accepted i hiF c₂.view c₂.slot c₂.val (hc₂.voter_honestVoted hi.2)
   exact inv.accepted_unique i hiF _ hacc₁ _ hacc₂ hv hs
 
-/-- Cross-view commit-preservation step toward `#7506` (after [Castro and Liskov, §4.5.1,
-pp. 6–7][CastroLiskov1999]; ideal-authentication checkpoint-free model): if `3 * f < Fintype.card
-P`, `F.card ≤ f`, and some honest replica `i₀ ∉ F` locally commits `(v, s, val)` in reachable state
-`st`, then every valid `PreparedCert` `c'` on `st.network` at slot `s` in any view `v' ≥ v` carries
-`c'.val = val`. -/
-theorem committedLocal_preserves_higher_prepared_idealAuth {P V : Type*} [Fintype P]
+private lemma committedLocal_preserves_higher_prepared_of_res {P V : Type*} [Fintype P]
     [DecidableEq P] [DecidableEq V] {primary : ℕ → P} {f : ℕ} {F : Finset P}
-    (hn : 3 * f < Fintype.card P) (hF : F.card ≤ f)
+    (hres : 2 * f + F.card < Fintype.card P)
     {st : PBFTState P V} (hst : PBFTReachable primary f F st)
     {i₀ : P} (hi₀ : i₀ ∉ F) {v s : ℕ} {val : Option V}
     (hcom : CommittedLocal st i₀ v s val) :
@@ -522,67 +510,56 @@ theorem committedLocal_preserves_higher_prepared_idealAuth {P V : Type*} [Fintyp
     intro hvle c' hc'valid hc'v hc's
     rcases eq_or_lt_of_le hvle with rfl | hvlt
     · rw [← hc₀val]
-      exact preparedCert_unique_idealAuth hn hF hst hc'valid hc₀valid
+      exact preparedCert_unique_of_res hres hst hc'valid hc₀valid
         (hc'v.trans hc₀v.symm) (hc's.trans hc₀s.symm)
-    -- Honest voter `m ∉ F` in `c'.voters` accepted `(v', s, c'.val)` via a valid `NewView`.
     obtain ⟨m, hm, hmF⟩ : ∃ m ∈ c'.voters primary, m ∉ F := by
       have := hc'valid.2.2.2
-      finset_card [pbftQuorumSize]
+      finset_card [IsPBFTQuorum]
     have hm_acc := inv.voted_imp_accepted m hmF c'.view c'.slot c'.val
       (hc'valid.voter_honestVoted hm)
     rw [hc'v, hc's] at hm_acc
     obtain ⟨vset, oset, hnv, hoset_match⟩ :=
       inv.accepted_pos_newView m hmF _ hm_acc ((Nat.zero_le v).trans_lt hvlt)
     dsimp only at hnv hoset_match
-    -- Quorum intersection between `committers` and `vset` senders yields an honest `k ∉ F`.
     obtain ⟨k, hk, hkF⟩ : ∃ k ∈ committers ∩ vset.image ViewChangeMsg.sender, k ∉ F := by
       have := hnv.2.2.2.2.1
-      finset_card [pbftQuorumSize]
+      finset_card [IsPBFTQuorum]
     rw [Finset.mem_inter, Finset.mem_image] at hk
     obtain ⟨hk_comm, vc_k, hvc_k_mem, rfl⟩ := hk
     obtain ⟨hvc_k_view, hvc_k_val⟩ := hnv.2.2.2.1 vc_k hvc_k_mem
     obtain ⟨c_k, hc_k_pset, hc_k_v, hc_k_s, -⟩ := inv.viewChange_contains_commit vc_k hkF
       hvc_k_val.2.1 v s val (hcomm_msgs _ hk_comm) (hvc_k_view ▸ hvlt)
-    -- Inspect `computeOset vset = some oset` at slot `s`: `c_k` witnesses `s ≤ maxS` and
-    -- non-empty `sc`.
     let certs := vset.biUnion ViewChangeMsg.pset
     have hc_k_certs : c_k ∈ certs := Finset.mem_biUnion.mpr ⟨vc_k, hvc_k_mem, hc_k_pset⟩
+    have hne : (vset.biUnion ViewChangeMsg.pset).Nonempty := ⟨c_k, hc_k_certs⟩
     have hoset_eq := hnv.2.2.2.2.2
-    unfold computeOset at hoset_eq
-    dsimp only at hoset_eq
-    split_ifs at hoset_eq with hne_certs hall
-    swap
-    · exact absurd ⟨c_k, hc_k_certs⟩ hne_certs
+    simp only [computeOset, hne, ↓reduceDIte] at hoset_eq
+    split_ifs at hoset_eq with hall
     injection hoset_eq with hoset_def
-    have hs_in_slots :
-        s ∈ Finset.range ((certs.image PreparedCert.slot).max' (hne_certs.image _) + 1) :=
+    have hs_in : s ∈ Finset.range ((certs.image PreparedCert.slot).max' (hne.image _) + 1) :=
       Finset.mem_range.mpr <| Nat.lt_succ_of_le <|
         hc_k_s ▸ Finset.le_max' _ _ (Finset.mem_image_of_mem _ hc_k_certs)
-    obtain ⟨o_s, ho_s⟩ := Option.isSome_iff_exists.mp (hall s hs_in_slots)
-    have hc'val_eq : c'.val = o_s := hoset_match ⟨s, o_s⟩ (by
-      rw [← hoset_def, Finset.mem_biUnion]
-      exact ⟨s, hs_in_slots, by rw [ho_s]; exact Finset.mem_singleton_self _⟩) rfl
-    -- Unpack `computeSlotVal certs s = some o_s` to find a max-view certificate `c_max`.
+    obtain ⟨o_s, ho_s⟩ := Option.isSome_iff_exists.mp (hall s hs_in)
+    have hmem_oset : ⟨s, o_s⟩ ∈ oset :=
+      hoset_def ▸ Finset.mem_biUnion.mpr ⟨s, hs_in, by simp [ho_s]⟩
     have hc_k_sc : c_k ∈ certs.filter fun c => c.slot = s :=
       Finset.mem_filter.mpr ⟨hc_k_certs, hc_k_s⟩
     rw [computeSlotVal, ite_eq_right (Finset.ne_empty_iff_nonempty.mpr ⟨c_k, hc_k_sc⟩),
       uniqueElem?_eq_some_iff] at ho_s
     obtain ⟨c_max, hc_max_top, hc_max_val⟩ :=
       Finset.mem_image.mp (ho_s ▸ Finset.mem_singleton_self o_s)
-    obtain ⟨hc_max_sc, hc_max_ge⟩ := Finset.mem_filter.mp hc_max_top
-    obtain ⟨hc_max_certs, hc_max_s⟩ := Finset.mem_filter.mp hc_max_sc
+    obtain ⟨⟨hc_max_certs, hc_max_s⟩, hc_max_ge⟩ := by
+      simpa only [Finset.mem_filter] using hc_max_top
     obtain ⟨vc_m, hvc_m_mem, hc_max_pset⟩ := Finset.mem_biUnion.mp hc_max_certs
     obtain ⟨hvc_m_view, hvc_m_val⟩ := hnv.2.2.2.1 vc_m hvc_m_mem
     obtain ⟨hc_max_lt, hc_max_valid⟩ := hvc_m_val.2.2 c_max hc_max_pset
-    exact hc'val_eq.trans <| hc_max_val.symm.trans <| ih c_max.view (hvc_m_view ▸ hc_max_lt)
-      (hc_k_v ▸ hc_max_ge c_k hc_k_sc) hc_max_valid rfl hc_max_s
+    exact (hoset_match ⟨s, o_s⟩ hmem_oset rfl).trans <| hc_max_val.symm.trans <|
+      ih c_max.view (hvc_m_view ▸ hc_max_lt) (hc_k_v ▸ hc_max_ge c_k ⟨hc_k_certs, hc_k_s⟩)
+        hc_max_valid rfl hc_max_s
 
-/-- Multi-slot total-order SMR commit safety step toward `#7506` (after [Castro and Liskov, §4.5.1,
-pp. 6–7][CastroLiskov1999]; ideal-authentication checkpoint-free model): under `3 * f <
-Fintype.card P` and `F.card ≤ f`, any two honest replicas `i₁, i₂ ∉ F` that locally commit `(v₁, s,
-val₁)` and `(v₂, s, val₂)` at sequence slot `s` (even in distinct views) commit `val₁ = val₂`. -/
-theorem pbft_commit_agreement_idealAuth {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
-    {primary : ℕ → P} {f : ℕ} {F : Finset P} (hn : 3 * f < Fintype.card P) (hF : F.card ≤ f)
+private lemma pbft_commit_agreement_of_res {P V : Type*} [Fintype P] [DecidableEq P]
+    [DecidableEq V] {primary : ℕ → P} {f : ℕ} {F : Finset P}
+    (hres : 2 * f + F.card < Fintype.card P)
     {st : PBFTState P V} (hst : PBFTReachable primary f F st)
     {i₁ i₂ : P} (hi₁ : i₁ ∉ F) (hi₂ : i₂ ∉ F)
     {v₁ v₂ s : ℕ} {val₁ val₂ : Option V}
@@ -594,8 +571,65 @@ theorem pbft_commit_agreement_idealAuth {P V : Type*} [Fintype P] [DecidableEq P
     hst.invariant.committed_witness i₂ hi₂ ⟨v₂, s, val₂⟩ hcom₂
   dsimp only at hc₂v hc₂s hc₂val
   rw [← hc₂val]
-  exact (committedLocal_preserves_higher_prepared_idealAuth hn hF hst hi₁ hcom₁ hle hc₂valid
+  exact (committedLocal_preserves_higher_prepared_of_res hres hst hi₁ hcom₁ hle hc₂valid
     hc₂v hc₂s).symm
+
+/-- Within-view non-equivocation step toward `#7506` (after [Castro and Liskov, §4.2,
+p. 4][CastroLiskov1999]; ideal-authentication checkpoint-free model): under `3 * f < Fintype.card P`
+and `F.card ≤ f`, any two valid `PreparedCert`s in a reachable state `st` for the same `view` and
+`slot` have equal `val`. -/
+theorem preparedCert_unique_idealAuth {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
+    {primary : ℕ → P} {f : ℕ} {F : Finset P} (hn : 3 * f < Fintype.card P) (hF : F.card ≤ f)
+    {st : PBFTState P V} (hst : PBFTReachable primary f F st)
+    {c₁ c₂ : PreparedCert P V}
+    (hc₁ : c₁.ValidIn primary f st.network) (hc₂ : c₂.ValidIn primary f st.network)
+    (hv : c₁.view = c₂.view) (hs : c₁.slot = c₂.slot) :
+    c₁.val = c₂.val :=
+  preparedCert_unique_of_res (by omega) hst hc₁ hc₂ hv hs
+
+/-- Cross-view commit-preservation step toward `#7506` (after [Castro and Liskov, §4.5.1,
+pp. 6–7][CastroLiskov1999]; ideal-authentication checkpoint-free model): if `3 * f < Fintype.card
+P`, `F.card ≤ f`, and some honest replica `i₀ ∉ F` locally commits `(v, s, val)` in reachable state
+`st`, then every valid `PreparedCert` `c'` on `st.network` at slot `s` in any view `v' ≥ v` carries
+`c'.val = val`. -/
+theorem committedLocal_preserves_higher_prepared_idealAuth {P V : Type*} [Fintype P]
+    [DecidableEq P] [DecidableEq V] {primary : ℕ → P} {f : ℕ} {F : Finset P}
+    (hn : 3 * f < Fintype.card P) (hF : F.card ≤ f)
+    {st : PBFTState P V} (hst : PBFTReachable primary f F st)
+    {i₀ : P} (hi₀ : i₀ ∉ F) {v s : ℕ} {val : Option V}
+    (hcom : CommittedLocal st i₀ v s val) :
+    ∀ {v' : ℕ}, v ≤ v' → ∀ {c' : PreparedCert P V},
+      c'.ValidIn primary f st.network → c'.view = v' → c'.slot = s → c'.val = val :=
+  committedLocal_preserves_higher_prepared_of_res (by omega) hst hi₀ hcom
+
+/-- Multi-slot total-order SMR commit safety step toward `#7506` (after [Castro and Liskov, §4.5.1,
+pp. 6–7][CastroLiskov1999]; ideal-authentication checkpoint-free model): under `3 * f <
+Fintype.card P` and `F.card ≤ f`, any two honest replicas `i₁, i₂ ∉ F` that locally commit `(v₁, s,
+val₁)` and `(v₂, s, val₂)` at sequence slot `s` (even in distinct views) commit `val₁ = val₂`. -/
+theorem pbft_commit_agreement_idealAuth {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
+    {primary : ℕ → P} {f : ℕ} {F : Finset P} (hn : 3 * f < Fintype.card P) (hF : F.card ≤ f)
+    {st : PBFTState P V} (hst : PBFTReachable primary f F st)
+    {i₁ i₂ : P} (hi₁ : i₁ ∉ F) (hi₂ : i₂ ∉ F)
+    {v₁ v₂ s : ℕ} {val₁ val₂ : Option V}
+    (hcom₁ : CommittedLocal st i₁ v₁ s val₁) (hcom₂ : CommittedLocal st i₂ v₂ s val₂) :
+    val₁ = val₂ :=
+  pbft_commit_agreement_of_res (by omega) hst hi₁ hi₂ hcom₁ hcom₂
+
+/-- Zero-Byzantine commit agreement (`F = ∅`): because `IsPBFTQuorum` enforces `2 * f < |P|` and
+`|P| ≤ f + |Q|`, any two PBFT quorums intersect in at least one replica, so commit agreement holds
+unconditionally for every fault parameter `f : ℕ` whenever `F = ∅` (rejecting `Nat.sub`
+quorum-truncation split-brain). -/
+theorem pbft_commit_agreement_zero_byzantine {P V : Type*} [Fintype P] [DecidableEq P]
+    [DecidableEq V] {primary : ℕ → P} {f : ℕ} {st : PBFTState P V}
+    (hst : PBFTReachable primary f ∅ st) {i₁ i₂ : P} {v₁ v₂ s : ℕ} {val₁ val₂ : Option V}
+    (hcom₁ : CommittedLocal st i₁ v₁ s val₁) (hcom₂ : CommittedLocal st i₂ v₂ s val₂) :
+    val₁ = val₂ := by
+  obtain ⟨_, _, _, _, _, hc₁valid, _, _⟩ :=
+    hst.invariant.committed_witness i₁ (Finset.notMem_empty _) ⟨v₁, s, val₁⟩ hcom₁
+  have hres : 2 * f + (∅ : Finset P).card < Fintype.card P := by
+    simpa only [Finset.card_empty, add_zero] using hc₁valid.2.2.2.1
+  exact pbft_commit_agreement_of_res hres hst (Finset.notMem_empty _) (Finset.notMem_empty _)
+    hcom₁ hcom₂
 
 /-- Deterministic state-machine replication state-agreement step toward `#7506` (after
 [Castro and Liskov, §§3, 4.5.1, pp. 2–3, 6–7][CastroLiskov1999]; ideal-authentication

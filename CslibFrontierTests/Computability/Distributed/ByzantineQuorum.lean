@@ -284,7 +284,7 @@ theorem fin5_nonMinimal_quorum_liveness_and_safety :
   refine ⟨by decide, ?_⟩
   obtain ⟨acts, hhonest, hreach, hcom⟩ :=
     pbft_honest_primary_three_phase_liveness_idealAuth (P := Fin 5) (V := Bool)
-      (primary := fin5Primary) (f := 1) (F := {4}) (by decide) PBFTReachable.init
+      (primary := fin5Primary) (f := 1) (F := {4}) (by decide) (by decide) PBFTReachable.init
       (v := 0) (s := 0) (some true) (by decide)
       (fun _ _ => ⟨rfl, rfl⟩)
       (fun _ _ _ he => absurd he (Finset.notMem_empty _))
@@ -328,54 +328,9 @@ theorem fin4_no_byzSendFree_commit_of_three_faults :
   have hrep {st : PBFTState (Fin 4) Bool} (hcom : ∀ j, (st.replicas j).committed = ∅)
       (k : Fin 4) (r : ReplicaState (Fin 4) Bool) (hr : r.committed = ∅) (j : Fin 4) :
       (Function.update st.replicas k r j).committed = ∅ := by
-    rw [Function.update_apply]
-    split_ifs
-    · exact hr
-    · exact hcom j
-  have hstep : ∀ (st : PBFTState (Fin 4) Bool) (a : PBFTAction (Fin 4) Bool),
-      (∀ m, a ≠ .byzSend m) →
-      (∀ m ∈ st.network, m.signer primary ∉ F) →
-      (∀ j, (st.replicas j).committed = ∅) →
-      let st' := pbftStep primary 0 F st a
-      (∀ m ∈ st'.network, m.signer primary ∉ F) ∧ (∀ j, (st'.replicas j).committed = ∅) := by
-    intro st a ha hnet hcom
-    cases a with
-    | completeCommit k c committers =>
-      dsimp only [pbftStep]
-      split_ifs with hg
-      · have hsub : committers ⊆ ({0} : Finset (Fin 4)) := fun q hq =>
-          (by decide : ∀ x : Fin 4, x ∉ ({1, 2, 3} : Finset (Fin 4)) → x ∈ ({0} : Finset (Fin 4)))
-            q (hnet _ (hg.2.2.2.2.2 q hq))
-        have hle : committers.card ≤ 1 := (Finset.card_le_card hsub).trans (by decide)
-        exact absurd hg.2.2.2.2.1 (by change ¬ 4 ≤ committers.card; omega)
-      · exact ⟨hnet, hcom⟩
-    | formNewView _ vset =>
-      dsimp only [pbftStep]
-      cases computeOset vset with
-      | none => exact ⟨hnet, hcom⟩
-      | some oset =>
-        dsimp only []
-        split_ifs with hg
-        · refine ⟨fun m hm => (Finset.mem_insert.mp hm).elim (fun h => h ▸ hg.1) fun hm =>
-            (Finset.mem_union.mp hm).elim (hnet m) fun hm => ?_, hrep hcom _ _ (hcom _)⟩
-          obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hm
-          exact hg.1
-        · exact ⟨hnet, hcom⟩
-    | enterNewView _ _ _ _ =>
-      dsimp only [pbftStep]
-      split_ifs with hg
-      · refine ⟨fun m hm => (Finset.mem_union.mp hm).elim (hnet m) fun hm => ?_,
-          hrep hcom _ _ (hcom _)⟩
-        obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hm
-        exact hg.1
-      · exact ⟨hnet, hcom⟩
-    | byzSend m => exact absurd rfl (ha m)
-    | propose _ _ _ | acceptPrePrepare _ _ _ _ | completePrepare _ _ | startViewChange _ _ =>
-      dsimp only [pbftStep]
-      split_ifs with hg
-      · exact ⟨fun m hm => (Finset.mem_insert.mp hm).elim (fun h => h ▸ hg.1) (hnet m),
-          hrep hcom _ _ (hcom _)⟩
-      · exact ⟨hnet, hcom⟩
+    rcases eq_or_ne j k with rfl | hjk
+    · simpa only [Function.update_self] using hr
+    · simpa only [Function.update_of_ne hjk] using hcom j
   have hfold : ∀ (l : List (PBFTAction (Fin 4) Bool)) (st : PBFTState (Fin 4) Bool),
       (∀ a ∈ l, ∀ m, a ≠ .byzSend m) →
       (∀ m ∈ st.network, m.signer primary ∉ F) →
@@ -389,8 +344,47 @@ theorem fin4_no_byzSendFree_commit_of_three_faults :
       exact ⟨hnet, hcom⟩
     | cons a as ih =>
       intro st hl hnet hcom
-      obtain ⟨hnet', hcom'⟩ := hstep st a (hl a List.mem_cons_self) hnet hcom
-      exact ih (pbftStep primary 0 F st a) (fun b hb => hl b (.tail _ hb)) hnet' hcom'
+      have hstep : let st' := pbftStep primary 0 F st a
+          (∀ m ∈ st'.network, m.signer primary ∉ F) ∧ (∀ j, (st'.replicas j).committed = ∅) := by
+        cases a with
+        | completeCommit k c committers =>
+          dsimp only [pbftStep]
+          split_ifs with hg
+          · have hsub : committers ⊆ ({0} : Finset (Fin 4)) := fun q hq =>
+              (by decide : ∀ x : Fin 4, x ∉ F → x ∈ ({0} : Finset (Fin 4)))
+                q (hnet _ (hg.2.2.2.2.2 q hq))
+            have hle : committers.card ≤ 1 := (Finset.card_le_card hsub).trans (by decide)
+            have hq : 4 ≤ 0 + committers.card := hg.2.2.2.2.1.2
+            omega
+          · exact ⟨hnet, hcom⟩
+        | formNewView _ vset =>
+          dsimp only [pbftStep]
+          cases computeOset vset with
+          | none => exact ⟨hnet, hcom⟩
+          | some oset =>
+            dsimp only []
+            split_ifs with hg
+            · refine ⟨fun m hm => (Finset.mem_insert.mp hm).elim (fun h => h ▸ hg.1) fun hm =>
+                (Finset.mem_union.mp hm).elim (hnet m) fun hm => ?_, hrep hcom _ _ (hcom _)⟩
+              obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hm
+              exact hg.1
+            · exact ⟨hnet, hcom⟩
+        | enterNewView _ _ _ _ =>
+          dsimp only [pbftStep]
+          split_ifs with hg
+          · refine ⟨fun m hm => (Finset.mem_union.mp hm).elim (hnet m) fun hm => ?_,
+              hrep hcom _ _ (hcom _)⟩
+            obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hm
+            exact hg.1
+          · exact ⟨hnet, hcom⟩
+        | byzSend m => exact absurd rfl (hl _ List.mem_cons_self m)
+        | propose _ _ _ | acceptPrePrepare _ _ _ _ | completePrepare _ _ | startViewChange _ _ =>
+          dsimp only [pbftStep]
+          split_ifs with hg
+          · exact ⟨fun m hm => (Finset.mem_insert.mp hm).elim (fun h => h ▸ hg.1) (hnet m),
+              hrep hcom _ _ (hcom _)⟩
+          · exact ⟨hnet, hcom⟩
+      exact ih _ (fun b hb => hl b (.tail _ hb)) hstep.1 hstep.2
   have hempty : ((acts.foldl (pbftStep primary 0 F) (initPBFTState (Fin 4) Bool)).replicas
       i).committed = ∅ :=
     (hfold acts (initPBFTState (Fin 4) Bool) hnoByz
@@ -414,5 +408,55 @@ theorem fin3_splitBrain_divergent_smr_states :
         executeSlotLog false (fun _ b => !b) (fun _ => some true) 1 := by
   obtain ⟨hcard, h0, h1, primary, st, hreach, hc0, hc1⟩ := exists_pbft_splitBrain_fin3
   exact ⟨{2}, primary, st, hcard, h0, h1, hreach, hc0, hc1, by decide⟩
+
+/-! ### 5. Quorum-truncation and zero-Byzantine split-brain regression witnesses -/
+
+/-- Positive quorum witness on `Fin 4, f = 1`: `{0, 1, 2}` satisfies `IsPBFTQuorum 1`, agrees with
+`pbftQuorumSize (Fin 4) 1 = 3`, and is nonempty. -/
+theorem fin4_valid_pbftQuorum_positive :
+    let Q : Finset (Fin 4) := {0, 1, 2}
+    IsPBFTQuorum 1 Q ∧ pbftQuorumSize (Fin 4) 1 = 3 ∧
+      pbftQuorumSize (Fin 4) 1 ≤ Q.card ∧ Q.Nonempty := by
+  have hq : IsPBFTQuorum 1 ({0, 1, 2} : Finset (Fin 4)) := by decide
+  exact ⟨hq, by decide,
+    (isPBFTQuorum_iff_pbftQuorumSize_le (P := Fin 4) (f := 1) (by decide)).mp hq,
+    hq.nonempty⟩
+
+/-- Negative regression witness (`Fin 4, f = 4, F = ∅`): `pbftQuorumSize (Fin 4) 4 = 5` never
+truncates to `0`, empty backup prepare sets and empty `NEW-VIEW` sets are rejected, and the
+`7`-step zero-Byzantine split-brain trace produces no local commits. -/
+theorem fin4_f4_zero_byzantine_splitBrain_rejected :
+    let certTrue : PreparedCert (Fin 4) Bool := ⟨0, 0, some true, ∅⟩
+    let certFalse : PreparedCert (Fin 4) Bool := ⟨1, 0, some false, ∅⟩
+    let trace : List (PBFTAction (Fin 4) Bool) :=
+      [ .propose 0 0 (some true)
+      , .completePrepare 0 certTrue
+      , .completeCommit 0 certTrue ∅
+      , .formNewView 1 ∅
+      , .propose 1 0 (some false)
+      , .completePrepare 1 certFalse
+      , .completeCommit 1 certFalse ∅ ]
+    let st := trace.foldl (pbftStep fin4Primary 4 ∅) (initPBFTState (Fin 4) Bool)
+    pbftQuorumSize (Fin 4) 4 = 5 ∧
+      ¬ IsPBFTQuorum 4 (∅ : Finset (Fin 4)) ∧
+      ¬ certTrue.ValidIn fin4Primary 4 st.network ∧
+      ¬ NewViewValidIn fin4Primary 4 st.network 1 ∅ ∅ ∧
+      ¬ CommittedLocal st 0 0 0 (some true) ∧
+      ¬ CommittedLocal st 1 1 0 (some false) := by
+  decide
+
+/-- Negative regression witnesses on `Fin 4` for non-intersecting fault parameters (`f = 2, 3`)
+together with unconditional zero-Byzantine (`F = ∅`) commit agreement across all `f : ℕ`. -/
+theorem fin4_nonIntersecting_quorums_rejected_and_zeroByz_safe :
+    ¬ IsPBFTQuorum 3 ({0} : Finset (Fin 4)) ∧
+      ¬ IsPBFTQuorum 2 ({0, 2} : Finset (Fin 4)) ∧
+      ∀ (f : ℕ) (primary : ℕ → Fin 4) (st : PBFTState (Fin 4) Bool)
+        (i₁ i₂ : Fin 4) (v₁ v₂ s : ℕ) (val₁ val₂ : Option Bool),
+        PBFTReachable primary f ∅ st →
+        CommittedLocal st i₁ v₁ s val₁ →
+        CommittedLocal st i₂ v₂ s val₂ →
+        val₁ = val₂ :=
+  ⟨by decide, by decide, fun _ _ _ _ _ _ _ _ _ _ hst h₁ h₂ =>
+    pbft_commit_agreement_zero_byzantine hst h₁ h₂⟩
 
 end CslibFrontierTests.Distributed.ByzantineQuorum

@@ -90,20 +90,35 @@ structure PhaseSchedule (P : Type*) where
   /-- Senders whose Stage-2 (`propose`) messages arrive at process `p` before `p` advances. -/
   q2 : P → Finset P
 
-/-- A phase schedule is valid for fault bound `t` if every process receives Stage-1 and Stage-2
-messages from at least `|P| - t` distinct senders. -/
+/-- A phase schedule is valid for fault bound `t` if `t < |P|` (ruling out `Nat.sub` truncation
+and empty quorums) and every process receives Stage-1 and Stage-2 messages from at least `|P| - t`
+distinct senders (written subtraction-free as `|P| ≤ (q p).card + t`). -/
 structure PhaseSchedule.Valid {P : Type*} [Fintype P] (sched : PhaseSchedule P) (t : ℕ) :
     Prop where
-  /-- Stage-1 quorum size bound. -/
-  card_q1 : ∀ p, Fintype.card P - t ≤ (sched.q1 p).card
-  /-- Stage-2 quorum size bound. -/
-  card_q2 : ∀ p, Fintype.card P - t ≤ (sched.q2 p).card
+  /-- Fault bound stays strictly below the process count so quorums are nonempty. -/
+  t_lt_card : t < Fintype.card P
+  /-- Stage-1 quorum size bound (`|P| - t ≤ (sched.q1 p).card`, subtraction-free). -/
+  card_q1 : ∀ p, Fintype.card P ≤ (sched.q1 p).card + t
+  /-- Stage-2 quorum size bound (`|P| - t ≤ (sched.q2 p).card`, subtraction-free). -/
+  card_q2 : ∀ p, Fintype.card P ≤ (sched.q2 p).card + t
 
-/-- A schedule valid for fault threshold `t` is valid for any larger threshold `t' ≥ t`. -/
+/-- Every Stage-1 quorum in a valid `PhaseSchedule` is nonempty. -/
+theorem PhaseSchedule.Valid.q1_nonempty {P : Type*} [Fintype P] {sched : PhaseSchedule P} {t : ℕ}
+    (h : sched.Valid t) (p : P) : (sched.q1 p).Nonempty :=
+  Finset.card_pos.mp (by have := h.t_lt_card; have := h.card_q1 p; omega)
+
+/-- Every Stage-2 quorum in a valid `PhaseSchedule` is nonempty. -/
+theorem PhaseSchedule.Valid.q2_nonempty {P : Type*} [Fintype P] {sched : PhaseSchedule P} {t : ℕ}
+    (h : sched.Valid t) (p : P) : (sched.q2 p).Nonempty :=
+  Finset.card_pos.mp (by have := h.t_lt_card; have := h.card_q2 p; omega)
+
+/-- A schedule valid for fault threshold `t` is valid for any larger threshold `t' ≥ t` still
+satisfying `t' < |P|`. -/
 theorem PhaseSchedule.Valid.mono {P : Type*} [Fintype P] {sched : PhaseSchedule P} {t t' : ℕ}
-    (h : sched.Valid t) (ht : t ≤ t') : sched.Valid t' where
-  card_q1 p := (Nat.sub_le_sub_left ht _).trans (h.card_q1 p)
-  card_q2 p := (Nat.sub_le_sub_left ht _).trans (h.card_q2 p)
+    (h : sched.Valid t) (ht : t ≤ t') (ht' : t' < Fintype.card P) : sched.Valid t' where
+  t_lt_card := ht'
+  card_q1 p := (h.card_q1 p).trans (Nat.add_le_add_left ht _)
+  card_q2 p := (h.card_q2 p).trans (Nat.add_le_add_left ht _)
 
 /-- Static quorum schedule in which every process hears from all non-faulty processes `univ \ F`. -/
 @[expose] def PhaseSchedule.honestQuorum {P : Type*} [Fintype P] [DecidableEq P]
@@ -111,24 +126,18 @@ theorem PhaseSchedule.Valid.mono {P : Type*} [Fintype P] {sched : PhaseSchedule 
   q1 _ := Finset.univ \ F
   q2 _ := Finset.univ \ F
 
-/-- Whenever at most `t` processes are faulty, `honestQuorum F` is a valid `n - t` schedule. -/
+/-- Whenever at most `t` processes are faulty and `t < |P|`, `honestQuorum F` is a valid `n - t`
+schedule. -/
 theorem PhaseSchedule.valid_honestQuorum {P : Type*} [Fintype P] [DecidableEq P]
-    {F : Finset P} {t : ℕ} (hF : F.card ≤ t) : (PhaseSchedule.honestQuorum F).Valid t := by
-  have hcard : Fintype.card P - t ≤ (Finset.univ \ F).card := by finset_card
-  exact ⟨fun _ => hcard, fun _ => hcard⟩
+    {F : Finset P} {t : ℕ} (ht : t < Fintype.card P) (hF : F.card ≤ t) :
+    (PhaseSchedule.honestQuorum F).Valid t := by
+  have hcard : Fintype.card P ≤ (Finset.univ \ F).card + t := by finset_card
+  exact ⟨ht, fun _ => hcard, fun _ => hcard⟩
 
 /-! ### Threshold arithmetic -/
 
 /-- Strict majority threshold `⌊n / 2⌋ + 1`. -/
 @[expose] def majorityThreshold (n : ℕ) : ℕ := n / 2 + 1
-
-private lemma majorityThreshold_le_sub {n t : ℕ} (h : 2 * t < n) :
-    majorityThreshold n ≤ n - t := by
-  simp only [majorityThreshold]
-  omega
-
-private lemma add_one_le_sub {n t : ℕ} (h : 2 * t < n) : t + 1 ≤ n - t := by
-  omega
 
 /-! ### Stage 1 (`report`) and proposal uniqueness -/
 
@@ -172,10 +181,11 @@ theorem stage1Proposal_unique {P : Type*} [Fintype P] (st : P → ProcState)
 
 private lemma stage1Proposal_of_forall_est {P : Type*} [Fintype P] {st : P → ProcState}
     {S : Finset P} {t : ℕ} {b : Bool} (ht : 2 * t < Fintype.card P)
-    (hS : Fintype.card P - t ≤ S.card) (hest : ∀ j ∈ S, (st j).est = b) :
+    (hS : Fintype.card P ≤ S.card + t) (hest : ∀ j ∈ S, (st j).est = b) :
     stage1Proposal st S = some b := by
   rw [stage1Proposal_eq_some_iff, reportCount, Finset.filter_true_of_mem hest]
-  exact (majorityThreshold_le_sub ht).trans hS
+  simp only [majorityThreshold]
+  omega
 
 /-! ### Stage 2 (`propose`) and phase execution -/
 
@@ -319,8 +329,9 @@ theorem phaseStep_of_est_eq {P : Type*} [Fintype P] {t : ℕ} {sched : PhaseSche
   have huniq : ∀ j₁ j₂ b₁ b₂, prop j₁ = some b₁ → prop j₂ = some b₂ → b₁ = b₂ :=
     fun j₁ j₂ _ _ h₁ h₂ => Option.some.inj ((hprop j₁ ▸ h₁).symm.trans (hprop j₂ ▸ h₂))
   have hge : t + 1 ≤ proposalCount prop (sched.q2 p) b := by
-    simpa only [proposalCount, hprop, Finset.filter_true] using
-      (add_one_le_sub ht).trans (hv.card_q2 p)
+    have hq2 := hv.card_q2 p
+    simp only [proposalCount, hprop, Finset.filter_true]
+    omega
   exact ⟨stage2Update_est_of_unique huniq
       ((proposalCount_pos_iff prop (sched.q2 p) b).mp (by omega)),
     fun hd => (stage2Update_decided_eq_some_iff_of_none huniq hd b).mpr hge⟩
@@ -332,11 +343,10 @@ theorem IsUnanimous.phaseStep {P : Type*} [Fintype P] {t : ℕ} {sched : PhaseSc
     IsUnanimous (BenOr.phaseStep t sched coins st) :=
   hu.imp fun _ hb p => (phaseStep_of_est_eq ht hv coins hb p).1
 
-/-- **Single-phase lock-in:** if process `p` newly decides `b` in Stage 2 of a valid phase (when
-`2 * t < |P|`), then **every** process `q` adopts next estimate `b` in that phase, regardless of
-`coins`. -/
+/-- **Single-phase lock-in:** if process `p` newly decides `b` in Stage 2 of a valid phase, then
+**every** process `q` adopts next estimate `b` in that phase, regardless of `coins`. -/
 theorem phaseStep_lock_in {P : Type*} [Fintype P] {t : ℕ} {sched : PhaseSchedule P}
-    (ht : 2 * t < Fintype.card P) (hv : sched.Valid t) {coins : P → Bool}
+    (hv : sched.Valid t) {coins : P → Bool}
     {st : P → ProcState} {p : P} {b : Bool}
     (hnone : (st p).decided = none)
     (hdec : (phaseStep t sched coins st p).decided = some b) (q : P) :

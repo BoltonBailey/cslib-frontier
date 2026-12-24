@@ -123,6 +123,7 @@ private def fin3PostDecisionCrash : CrashSchedule (Fin 3) where
     | _ + 1 => fun _ => {1, 2}
 
 private theorem valid_fin3PostDecisionCrash : fin3PostDecisionCrash.Valid 1 where
+  t_lt_card := by decide
   crashed1_subset r := by cases r <;> (dsimp only [fin3PostDecisionCrash]; decide)
   crashed2_subset r := by cases r <;> (dsimp only [fin3PostDecisionCrash]; decide)
   card_crashed2 r := by cases r <;> (dsimp only [fin3PostDecisionCrash]; decide)
@@ -159,7 +160,7 @@ example :
     fin2SingletonSched.Valid 1 ∧
     (∀ p : Fin 2,
       (run 1 (fun _ => fin2SingletonSched) (fun _ _ => true) (fun _ => true) 3 p).decided = none) :=
-  ⟨⟨by decide, by decide⟩, by decide⟩
+  ⟨⟨by decide, by decide, by decide⟩, by decide⟩
 
 /-! ### `Fin 5, t = 2` (`2 * 2 < 5`): `decide`-checked concrete executions -/
 
@@ -202,6 +203,50 @@ example :
     fin5AdvSched.Valid 2 ∧
     (∀ p : Fin 5, s₁ p = ⟨true, none⟩) ∧
     (∀ p : Fin 5, s₂ p = ⟨true, some true⟩) :=
-  ⟨⟨by decide, by decide⟩, by decide, by decide⟩
+  ⟨⟨by decide, by decide, by decide⟩, by decide, by decide⟩
+
+/-! ### Quorum-truncation and empty-quorum regression witnesses -/
+
+-- Positive witnesses: `valid_honestQuorum`, `Valid.mono`, and quorum nonemptiness for both
+-- `PhaseSchedule.Valid` and `CrashSchedule.Valid`.
+example :
+    (PhaseSchedule.honestQuorum ({4} : Finset (Fin 5))).Valid 1 ∧
+    (PhaseSchedule.honestQuorum ({4} : Finset (Fin 5))).Valid 2 ∧
+    ∀ p : Fin 5,
+      ((PhaseSchedule.honestQuorum ({4} : Finset (Fin 5))).q1 p).Nonempty ∧
+      ((PhaseSchedule.honestQuorum ({4} : Finset (Fin 5))).q2 p).Nonempty := by
+  have h1 : (PhaseSchedule.honestQuorum ({4} : Finset (Fin 5))).Valid 1 :=
+    PhaseSchedule.valid_honestQuorum (by decide) (by decide)
+  have h2 : (PhaseSchedule.honestQuorum ({4} : Finset (Fin 5))).Valid 2 :=
+    h1.mono (by decide) (by decide)
+  exact ⟨h1, h2, fun p => ⟨h1.q1_nonempty p, h1.q2_nonempty p⟩⟩
+
+example :
+    (fin3PostDecisionCrash.q1 0 0).Nonempty ∧ (fin3PostDecisionCrash.q2 0 0).Nonempty :=
+  ⟨valid_fin3PostDecisionCrash.q1_nonempty 0 (by decide),
+    valid_fin3PostDecisionCrash.q2_nonempty 0 (by decide)⟩
+
+-- Negative regression witness for `PhaseSchedule.Valid`: the empty phase schedule is rejected on
+-- `Fin 3, t = 3` (and universally for every finite type `P` and fault bound `t`).
+theorem empty_phaseSchedule_not_valid (P : Type*) [Fintype P] (t : ℕ) :
+    ¬ (⟨fun _ => ∅, fun _ => ∅⟩ : PhaseSchedule P).Valid t := by
+  intro hv
+  obtain ⟨p⟩ := Fintype.card_pos_iff.mp (Nat.lt_of_le_of_lt (Nat.zero_le t) hv.t_lt_card)
+  exact (hv.q1_nonempty p).ne_empty rfl
+
+example : ¬ (⟨fun _ => ∅, fun _ => ∅⟩ : PhaseSchedule (Fin 3)).Valid 3 :=
+  empty_phaseSchedule_not_valid (Fin 3) 3
+
+-- Negative regression witness for `CrashSchedule.Valid`: the silent zero-crash schedule delivering
+-- zero messages is rejected on `Fin 3, t = 3` (and universally for every `P` and `t`).
+theorem silent_zeroCrashSchedule_not_valid (P : Type*) [Fintype P] (t : ℕ) :
+    ¬ (⟨fun _ => ∅, fun _ => ∅, fun _ _ => ∅, fun _ _ => ∅⟩ : CrashSchedule P).Valid t := by
+  intro hv
+  obtain ⟨p⟩ := Fintype.card_pos_iff.mp (Nat.lt_of_le_of_lt (Nat.zero_le t) hv.t_lt_card)
+  exact (hv.q1_nonempty 0 (Finset.notMem_empty p)).ne_empty rfl
+
+example :
+    ¬ (⟨fun _ => ∅, fun _ => ∅, fun _ _ => ∅, fun _ _ => ∅⟩ : CrashSchedule (Fin 3)).Valid 3 :=
+  silent_zeroCrashSchedule_not_valid (Fin 3) 3
 
 end CslibFrontierTests.Distributed.BenOr

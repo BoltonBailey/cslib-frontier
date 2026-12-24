@@ -517,7 +517,7 @@ theorem benOr_run_validity_drop_unanimous_inp :
       ¬ (∀ q, inp q = b) ∧
       (run t sched coins inp 1 p).decided ≠ some b := by
   refine ⟨1, fun _ => benOrFin3AdvSched, fun _ _ => false, ![false, true, true], true, 0,
-    by decide, ⟨by decide, by decide⟩, ?_, by decide⟩
+    by decide, ⟨by decide, by decide, by decide⟩, ?_, by decide⟩
   intro h
   have h0 := h 0
   cases h0
@@ -542,11 +542,11 @@ theorem benOr_run_agreement_drop_quorum_bound :
     ?_, by decide, by decide, by decide, by decide⟩
   intro k _
   match k with
-  | 0 => exact ⟨by decide, by decide⟩
-  | 1 => exact ⟨by decide, by decide⟩
+  | 0 => exact ⟨by decide, by decide, by decide⟩
+  | 1 => exact ⟨by decide, by decide, by decide⟩
   | _ + 2 =>
     change PhaseSchedule.Valid ⟨fun _ => Finset.univ, fun _ => Finset.univ⟩ 1
-    exact ⟨by decide, by decide⟩
+    exact ⟨by decide, by decide, by decide⟩
 
 /-- Necessity of `hv` in `run_agreement`: on `Fin 3, t = 1` (`2 * 1 < 3`), dropping quorum validity
 in phase `0` lets process `0` decide `true` while processes `1, 2` flip `false` and force `1` to
@@ -584,11 +584,11 @@ theorem benOr_run_exists_inp_eq_of_decided_drop_quorum_bound :
     ?_, by decide, by decide, ?_⟩
   · intro k _
     match k with
-    | 0 => exact ⟨by decide, by decide⟩
-    | 1 => exact ⟨by decide, by decide⟩
+    | 0 => exact ⟨by decide, by decide, by decide⟩
+    | 1 => exact ⟨by decide, by decide, by decide⟩
     | _ + 2 =>
       change PhaseSchedule.Valid ⟨fun _ => Finset.univ, fun _ => Finset.univ⟩ 1
-      exact ⟨by decide, by decide⟩
+      exact ⟨by decide, by decide, by decide⟩
   · rintro ⟨_, h⟩
     cases h
 
