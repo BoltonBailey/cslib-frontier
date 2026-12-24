@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Digital.Netlist
-import Mathlib.Data.List.GetD
 
 /-!
 # Runs of a netlist and the cone of influence
@@ -64,16 +63,88 @@ def run (us : ℕ → BitString N.inputs) (x : BitString N.regs) : ℕ → BitSt
   | 0 => x
   | t + 1 => N.step (us t) (run us x t)
 
-/-- The value of signal `j` at cycle `t` of the run over `us` from `x`. -/
-def value (us : ℕ → BitString N.inputs) (x : BitString N.regs) (t j : ℕ) : Bool :=
-  (N.signals (us t) (N.run us x t)).getD j false
-
 /-- The run from the step at cycle `0` is the run over the shifted inputs. -/
 theorem run_succ' (us : ℕ → BitString N.inputs) (x : BitString N.regs) (t : ℕ) :
     N.run us x (t + 1) = N.run (fun s => us (s + 1)) (N.step (us 0) x) t := by
   induction t with
   | zero => simp [run]
   | succ t ih => rw [run, ih]; rfl
+
+/-- Tail-recursive cycle fold over a materialized `Vector Bool N.regs` flip-flop state,
+evaluating `N.signals` once per clock cycle. -/
+private def runVecLoop (N : Netlist) (us : ℕ → BitString N.inputs) (nextVec : Vector ℕ N.regs) :
+    ℕ → ℕ → Vector Bool N.regs → Vector Bool N.regs
+  | 0, _, st => st
+  | rem + 1, k, st =>
+    let sigs := (N.signals (us k) st.get).toArray
+    let st' : Vector Bool N.regs :=
+      Vector.ofFn fun i : Fin N.regs => sigs.getD nextVec[i] false
+    runVecLoop N us nextVec rem (k + 1) st'
+
+private theorem get_runVecLoop (N : Netlist) (us : ℕ → BitString N.inputs)
+    (hnext : N.next.toArray.size = N.regs) :
+    ∀ (rem k : ℕ) (st : Vector Bool N.regs),
+      (runVecLoop N us ⟨N.next.toArray, hnext⟩ rem k st).get =
+        N.run (fun s => us (k + s)) st.get rem
+  | 0, _, _ => rfl
+  | rem + 1, k, st => by
+    rw [runVecLoop, get_runVecLoop N us hnext rem (k + 1), N.run_succ']
+    have hstep :
+        (Vector.ofFn fun i : Fin N.regs =>
+          (N.signals (us k) st.get).toArray.getD
+            (⟨N.next.toArray, hnext⟩ : Vector ℕ N.regs)[i] false).get =
+          N.step (us k) st.get := by
+      funext i
+      simp only [Vector.get, Vector.toArray_ofFn, Array.getElem_ofFn]
+      change (N.signals (us k) st.get).toArray.getD N.next[i.val] false =
+        (N.signals (us k) st.get).getD (N.next.getD i 0) false
+      simp only [Array.getD, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem i.isLt,
+        Option.getD_some]
+      split_ifs with h
+      · rw [List.getElem?_eq_getElem (by simpa [List.size_toArray] using h)]
+        rfl
+      · rw [List.getElem?_eq_none (by simpa [List.size_toArray] using Nat.le_of_not_lt h)]
+        rfl
+    rw [hstep]
+    have hshift : (fun s => us (k + 1 + s)) = (fun s => us (k + (s + 1))) := by
+      funext s
+      exact congrArg us (by omega)
+    rw [hshift, Nat.add_zero]
+
+private theorem get_vector_ofFn {n : ℕ} (x : BitString n) : (Vector.ofFn x).get = x := by
+  funext i
+  simp only [Vector.get, Vector.toArray_ofFn, Array.getElem_ofFn]
+  rfl
+
+/-- Materialized flip-flop state vector after `t` clock cycles over `us` from `x`. -/
+@[no_expose] def runVec (us : ℕ → BitString N.inputs) (x : BitString N.regs)
+    (t : ℕ) : Vector Bool N.regs :=
+  match t with
+  | 0 => Vector.ofFn x
+  | _ + 1 =>
+    runVecLoop N us ⟨N.next.toArray, by simp only [List.size_toArray, regs]⟩ t 0 (Vector.ofFn x)
+
+/-- Compiler implementation of `Netlist.run` that binds the materialized `Netlist.runVec` state
+before projecting flip-flop indices, preventing per-register multi-cycle recomputation under arity
+lifting. -/
+@[macro_inline] def runVecImpl (us : ℕ → BitString N.inputs) (x : BitString N.regs)
+    (t : ℕ) : BitString N.regs :=
+  have st : Vector Bool N.regs := N.runVec us x t
+  fun i => st[i.val]
+
+/-- Proved compiler replacement of `Netlist.run` by `Netlist.runVecImpl`. -/
+@[csimp] theorem run_eq_runVecImpl : @Netlist.run = @Netlist.runVecImpl := by
+  funext N us x t i
+  cases t with
+  | zero =>
+    simp only [run, runVecImpl, runVec, Vector.getElem_ofFn]
+  | succ t =>
+    change N.run us x (t + 1) i = (N.runVec us x (t + 1)).get i
+    simp only [runVec, get_runVecLoop, Nat.zero_add, get_vector_ofFn]
+
+/-- The value of signal `j` at cycle `t` of the run over `us` from `x`. -/
+def value (us : ℕ → BitString N.inputs) (x : BitString N.regs) (t j : ℕ) : Bool :=
+  (N.signals (us t) (N.run us x t)).getD j false
 
 /-- The signals that signal `j` is computed from within one cycle: none for an input, the input
 `D` for a flip-flop, the operands for a gate, and none beyond the last signal. -/

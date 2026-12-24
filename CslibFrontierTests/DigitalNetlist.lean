@@ -8,8 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Languages.Digital.Circuit
-import CslibFrontier.Languages.Digital.Linear
-import CslibFrontier.Languages.Digital.Matrix
+meta import CslibFrontier.Languages.Digital.Cone
 import CslibFrontier.Languages.Digital.Period
 import CslibFrontier.Languages.Digital.NetlistPrint
 import CslibFrontier.Computability.Circuit.Boolean.Iteration
@@ -47,6 +46,10 @@ import CslibFrontier.Tactic.DecideParse
   `X` has order `93`, every state returns after `93` cycles and the unit state has period `93`.
 * **Coprimality**: run together with a system of period `2^k`, the LFSR has combined period
   `127 * 2^k`.
+* **Materialized multi-cycle simulation**: executable `#guard` checks exercise `Netlist.run`,
+  `Netlist.step`, and `Netlist.value` up to cycles `64`, `65`, `109`, `127`, `128`, and `254` on
+  7-, 8-, and 64-flip-flop netlists (including multi-output `List.ofFn` projections) as well as
+  malformed and 0-register boundary netlists, alongside a kernel-checked boundary witness.
 -/
 
 set_option linter.privateModule false
@@ -477,5 +480,137 @@ theorem lfsr_combined_period {β : Type*} (g : β → β) (y : β) (k : ℕ)
     Function.minimalPeriod (Prod.map (lfsr.step 0) g) (x, y) = 127 * 2 ^ k := by
   rw [Function.minimalPeriod_prodMap, lfsr_minimalPeriod hx, hy]
   exact ((by decide : Nat.Coprime 127 2).pow_right k).lcm_eq_mul
+
+/-! ### Materialized multi-cycle simulation (`Netlist.run` and `Netlist.value`) -/
+
+/-- An 8-flip-flop netlist whose first seven registers hold their state and whose eighth register
+toggles via an `XOR` gate with input `0`. -/
+private def toggle8Netlist : Netlist where
+  inputs := 1
+  next := [1, 2, 3, 4, 5, 6, 7, 9]
+  gates := [(.xor, [0, 8])]
+
+/-- An 8-flip-flop shift-feedback netlist (`q0` shifts out, `q7` takes `din ^^ q0`). -/
+private def shiftFeedback8Netlist : Netlist where
+  inputs := 1
+  next := [2, 3, 4, 5, 6, 7, 8, 9]
+  gates := [(.xor, [0, 1])]
+
+/-- A 64-flip-flop shift-feedback netlist exercising multi-output `List.ofFn` state projections. -/
+private def shiftFeedback64Netlist : Netlist where
+  inputs := 1
+  next := (List.range 64).map (· + 2)
+  gates := [(.xor, [0, 1])]
+
+private def loadThenRotate64 : ℕ → BitString shiftFeedback64Netlist.inputs :=
+  fun t _ => decide (t < 64) && (t % 5 == 0)
+
+private def zero64 : BitString shiftFeedback64Netlist.regs := fun _ => false
+
+/-- A 0-register combinational `XOR` netlist exercising the `regs = 0` boundary. -/
+private def combXorNetlist : Netlist where
+  inputs := 2
+  next := []
+  gates := [(.xor, [0, 1])]
+
+private def unit7 : BitString 7 := ![true, false, false, false, false, false, false]
+
+-- Runtime regressions: multi-cycle `Netlist.run` and `Netlist.value` complete in milliseconds
+-- without exponential per-register re-evaluation across cycles (`t = 9, 64, 65, 127, 254`).
+set_option linter.hashCommand false in
+#guard
+  let constTrue : ℕ → BitString toggle8Netlist.inputs := fun _ _ => true
+  let zero8 : BitString toggle8Netlist.regs := fun _ => false
+  toggle8Netlist.value constTrue zero8 0 1 == false &&
+    toggle8Netlist.value constTrue zero8 0 8 == false &&
+    toggle8Netlist.value constTrue zero8 0 9 == true &&
+    toggle8Netlist.value constTrue zero8 9 1 == false &&
+    toggle8Netlist.value constTrue zero8 9 8 == true &&
+    toggle8Netlist.value constTrue zero8 9 9 == false &&
+    toggle8Netlist.run constTrue zero8 9 ⟨7, by decide⟩ == true &&
+    toggle8Netlist.value constTrue zero8 64 1 == false &&
+    toggle8Netlist.value constTrue zero8 64 8 == false &&
+    toggle8Netlist.value constTrue zero8 64 9 == true &&
+    toggle8Netlist.value constTrue zero8 65 8 == true &&
+    toggle8Netlist.run constTrue zero8 65 ⟨7, by decide⟩ == true
+
+set_option linter.hashCommand false in
+#guard
+  let pulse3 : ℕ → BitString shiftFeedback8Netlist.inputs := fun t _ => t % 3 == 0
+  let zero8 : BitString shiftFeedback8Netlist.regs := fun _ => false
+  List.ofFn (shiftFeedback8Netlist.run pulse3 zero8 9) ==
+      [false, false, true, false, false, true, false, true] &&
+    shiftFeedback8Netlist.value pulse3 zero8 9 3 == true &&
+    shiftFeedback8Netlist.value pulse3 zero8 9 9 == true &&
+    shiftFeedback8Netlist.value pulse3 zero8 9 99 == false &&
+    List.ofFn (shiftFeedback8Netlist.run pulse3 zero8 64) ==
+      [true, true, false, true, true, false, true, true] &&
+    shiftFeedback8Netlist.value pulse3 zero8 64 9 == true &&
+    shiftFeedback8Netlist.value pulse3 zero8 64 99 == false
+
+set_option linter.hashCommand false in
+#guard
+  let zeroIn : ℕ → BitString lfsr.inputs := fun _ => 0
+  List.ofFn (lfsr.run zeroIn unit7 0) == [true, false, false, false, false, false, false] &&
+    List.ofFn (lfsr.run zeroIn unit7 1) == [false, false, false, false, false, false, true] &&
+    List.ofFn (lfsr.run zeroIn unit7 127) == [true, false, false, false, false, false, false] &&
+    List.ofFn (lfsr.run zeroIn unit7 254) == [true, false, false, false, false, false, false] &&
+    lfsr.value zeroIn unit7 127 0 == true &&
+    lfsr.value zeroIn unit7 127 1 == false &&
+    lfsr.value zeroIn unit7 127 7 == true &&
+    lfsr.value zeroIn unit7 128 0 == false &&
+    lfsr.value zeroIn unit7 128 6 == true
+
+-- Larger-register (`R = 64`, `t = 109, 128`) multi-output regressions exercising hoisted
+-- `Netlist.runVec` and `Netlist.stepVec` materialization across `List.ofFn` and `Netlist.signals`.
+set_option linter.hashCommand false in
+#guard List.ofFn (shiftFeedback64Netlist.run loadThenRotate64 zero64 109) ==
+  (List.range 64).map (fun j => ((j + 45) % 64) % 5 == 0)
+
+set_option linter.hashCommand false in
+#guard List.ofFn (shiftFeedback64Netlist.step (fun _ => false)
+    (shiftFeedback64Netlist.run loadThenRotate64 zero64 109)) ==
+  (List.range 64).map (fun j => ((j + 46) % 64) % 5 == 0)
+
+set_option linter.hashCommand false in
+#guard (shiftFeedback64Netlist.signals (loadThenRotate64 109)
+    (shiftFeedback64Netlist.run loadThenRotate64 zero64 109)).drop 1 ==
+  (List.range 64).map (fun j => ((j + 45) % 64) % 5 == 0) ++ [true]
+
+set_option linter.hashCommand false in
+#guard List.ofFn (shiftFeedback64Netlist.run loadThenRotate64 zero64 128) ==
+  (List.range 64).map (fun j => j % 5 == 0)
+
+-- Malformed netlist and 0-register boundary checks under compiled execution.
+set_option linter.hashCommand false in
+#guard
+  let ones4 : BitString rawNetlist.regs := fun _ => true
+  let zeroIn : ℕ → BitString rawNetlist.inputs := fun _ => 0
+  rawNetlist.signals 0 ones4 == [true, true, true, true, true, true, true] &&
+    List.ofFn (rawNetlist.step 0 ones4) == [true, true, true, false] &&
+    List.ofFn (rawNetlist.run zeroIn ones4 1) == [true, true, true, false] &&
+    List.ofFn (rawNetlist.run zeroIn ones4 16) == [true, true, true, false] &&
+    rawNetlist.value zeroIn ones4 16 3 == false &&
+    rawNetlist.value zeroIn ones4 16 4 == true &&
+    rawNetlist.value zeroIn ones4 16 100 == false
+
+set_option linter.hashCommand false in
+#guard
+  let altIn : ℕ → BitString combXorNetlist.inputs :=
+    fun t i => if i.val == 0 then t % 2 == 1 else true
+  combXorNetlist.value altIn Fin.elim0 0 2 == true &&
+    combXorNetlist.value altIn Fin.elim0 1 2 == false &&
+    combXorNetlist.value altIn Fin.elim0 16 2 == true &&
+    combXorNetlist.value altIn Fin.elim0 17 2 == false
+
+/-- Kernel-checked boundary witness for `shiftFeedback8Netlist` at cycles `0`, `1`, and `2`. -/
+theorem shiftFeedback8_kernel_boundary :
+    let pulse3 : ℕ → BitString shiftFeedback8Netlist.inputs := fun t _ => t % 3 == 0
+    let zero8 : BitString shiftFeedback8Netlist.regs := fun _ => false
+    shiftFeedback8Netlist.value pulse3 zero8 0 9 = true ∧
+      shiftFeedback8Netlist.value pulse3 zero8 1 8 = true ∧
+      shiftFeedback8Netlist.value pulse3 zero8 2 7 = true ∧
+      shiftFeedback8Netlist.value pulse3 zero8 2 8 = false := by
+  decide +kernel
 
 end CslibFrontierTests.DigitalNetlist

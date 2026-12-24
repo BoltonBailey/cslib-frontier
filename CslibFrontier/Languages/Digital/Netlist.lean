@@ -163,14 +163,79 @@ to the next state. -/
 def circuit (h : N.WellFormed = true) : Circuit signature (N.inputs + N.regs) N.regs :=
   (Circuit.ofCode _ _ N.code).get ((N.wellFormed_iff).1 h)
 
+/-- Evaluate `gates` sequentially into a growing `Array Bool`, appending each gate output. -/
+private def evalGatesArr (init : Array Bool) (gates : List (Op × List ℕ)) : Array Bool :=
+  gates.foldl (init := init) fun vals g =>
+    vals.push (interpretation g.1 fun a => g.2[a.val]?.elim false (vals.getD · false))
+
+private theorem array_getD_eq_toList_getD (a : Array Bool) (idx : ℕ) :
+    a.getD idx false = a.toList.getD idx false := by
+  simp only [Array.getD, List.getD_eq_getElem?_getD]
+  split_ifs with h
+  · rw [List.getElem?_eq_getElem (by simpa [Array.length_toList] using h)]
+    rfl
+  · rw [List.getElem?_eq_none (by simpa [Array.length_toList] using Nat.le_of_not_lt h)]
+    rfl
+
+private theorem toList_evalGatesArr (init : Array Bool) (gates : List (Op × List ℕ)) :
+    (evalGatesArr init gates).toList = evalCode interpretation false init.toList gates := by
+  induction gates generalizing init with
+  | nil => rfl
+  | cons g gs ih =>
+    rcases g with ⟨op, args⟩
+    simp only [evalGatesArr, evalCode, List.foldl_cons, evalCodeStep]
+    rw [← evalGatesArr, ih, Array.toList_push]
+    congr 4
+    funext a
+    cases args[a.val]? with
+    | none => rfl
+    | some w => exact array_getD_eq_toList_getD init w
+
 /-- The values of all signals in one clock cycle, from the inputs `u` and the state `x`. -/
 def signals (u : BitString N.inputs) (x : BitString N.regs) : List Bool :=
   evalCode interpretation false (List.ofFn u ++ List.ofFn x) N.gates
+
+/-- Compiler implementation of `Netlist.signals` evaluating gates sequentially in an
+`Array Bool`. -/
+@[no_expose] def signalsArrImpl (u : BitString N.inputs) (x : BitString N.regs) : List Bool :=
+  (evalGatesArr (Array.ofFn u ++ Array.ofFn x) N.gates).toList
+
+/-- Proved compiler replacement of `Netlist.signals` by `Netlist.signalsArrImpl`. -/
+@[csimp] theorem signals_eq_signalsArrImpl : @Netlist.signals = @Netlist.signalsArrImpl := by
+  funext N u x
+  simp only [signals, signalsArrImpl, toList_evalGatesArr, Array.toList_append, Array.toList_ofFn]
 
 /-- **The step map**: the state after one clock cycle, from the inputs `u` and the state `x`.
 Flip-flop `i` takes the value of its input `D`. -/
 def step (u : BitString N.inputs) (x : BitString N.regs) : BitString N.regs :=
   fun i => (N.signals u x).getD (N.next.getD i 0) false
+
+/-- Materialized next-state vector for one clock cycle, evaluating all gates once in an
+`Array Bool` and collecting all `N.regs` flip-flop `D` signals into a `Vector Bool N.regs`. -/
+@[no_expose] def stepVec (u : BitString N.inputs) (x : BitString N.regs) : Vector Bool N.regs :=
+  let sigs := evalGatesArr (Array.ofFn u ++ Array.ofFn x) N.gates
+  let nextVec : Vector ℕ N.regs := ⟨N.next.toArray, by simp only [List.size_toArray, regs]⟩
+  Vector.ofFn fun i : Fin N.regs => sigs.getD nextVec[i] false
+
+/-- Compiler implementation of `Netlist.step` that binds the materialized `Netlist.stepVec` state
+before projecting flip-flop indices, preventing per-register gate recomputation under arity
+lifting. -/
+@[macro_inline] def stepArrImpl (u : BitString N.inputs) (x : BitString N.regs) :
+    BitString N.regs :=
+  have st : Vector Bool N.regs := N.stepVec u x
+  fun i => st[i.val]
+
+/-- Proved compiler replacement of `Netlist.step` by `Netlist.stepArrImpl`. -/
+@[csimp] theorem step_eq_stepArrImpl : @Netlist.step = @Netlist.stepArrImpl := by
+  funext N u x i
+  simp only [step, stepArrImpl, stepVec, Vector.getElem_ofFn]
+  change (N.signals u x).getD (N.next.getD i 0) false =
+    (evalGatesArr (Array.ofFn u ++ Array.ofFn x) N.gates).getD N.next[i.val] false
+  have hnext : N.next.getD i 0 = N.next[i.val] := by
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem i.isLt, Option.getD_some]
+  rw [hnext]
+  simp only [signals, array_getD_eq_toList_getD, toList_evalGatesArr, Array.toList_append,
+    Array.toList_ofFn]
 
 /-- **The step map is the evaluation of the netlist's circuit** on the inputs followed by the
 state. -/
