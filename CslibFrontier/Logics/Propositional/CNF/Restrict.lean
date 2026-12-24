@@ -43,6 +43,8 @@ restriction (`Cslib.Logic.PL.CNF.restrictBy`).
 * `Cslib.Logic.PL.CNF.eval_restrictList`, `Cslib.Logic.PL.CNF.satisfiable_restrictBy_iff`,
   `Cslib.Logic.PL.CNF.restrictBy_append`, `Cslib.Logic.PL.CNF.restrictBy_relabel`:
   iterated and partial-map restriction properties.
+* `Cslib.Logic.PL.CNF.restrictBy_eq_of_agree_on_boundary`: live partial assignments on the
+  same domain agreeing on boundary variables produce identical residual CNFs.
 -/
 
 public section
@@ -518,6 +520,69 @@ theorem satisfiable_restrictBy_iff (φ : CNF V) (ρ : V → Option Bool) :
       (eval_restrictBy fun _ _ hb => by simp [hb]).symm.trans <|
         (eval_congr fun v hv => by simp [(vars_restrictBy_subset φ ρ v hv).2]).trans hσ⟩,
    fun ⟨σ, hσρ, hσ⟩ => ⟨σ, (eval_restrictBy hσρ).trans hσ⟩⟩
+
+omit [DecidableEq V] in
+/-- Two partial assignments on the same domain yield identical residual CNFs when each satisfies
+every fully assigned clause and they agree on the assigned literals of every clause that also
+contains an unassigned variable (the boundary). Clause and literal order and multiplicities are
+preserved. Adapted from Ilakkuvaselvi Manoharan's
+[boundary-agreement formalization](https://github.com/ilakkmanoharan/LemmaPilot-evidence/blob/a4b6be7d065ab797dac7c3460eab0f260081fbc7/research/pnp-resolution-replay/SatBoundary.lean#L48). -/
+theorem restrictBy_eq_of_agree_on_boundary (φ : CNF V) (ρ τ : V → Option Bool)
+    (hdom : ∀ v, ρ v = none ↔ τ v = none)
+    (hρ : ∀ c ∈ φ, (∀ l ∈ c, ρ l.1 ≠ none) → ∃ l ∈ c, ρ l.1 = some l.2)
+    (hτ : ∀ c ∈ φ, (∀ l ∈ c, τ l.1 ≠ none) → ∃ l ∈ c, τ l.1 = some l.2)
+    (hagree : ∀ c ∈ φ, (∃ u ∈ c, ρ u.1 = none) →
+      ∀ l ∈ c, ρ l.1 ≠ none → ρ l.1 = τ l.1) :
+    φ.restrictBy ρ = φ.restrictBy τ := by
+  have hkeep :
+      φ.filter (fun c => decide (∀ l ∈ c, ρ l.1 ≠ some l.2)) =
+        φ.filter (fun c => decide (∀ l ∈ c, τ l.1 ≠ some l.2)) := by
+    apply List.filter_congr
+    intro c hc
+    apply decide_eq_decide.mpr
+    by_cases hmix : ∃ u ∈ c, ρ u.1 = none
+    · have hall (l : Literal V) (hl : l ∈ c) : ρ l.1 = τ l.1 := by
+        by_cases hn : ρ l.1 = none
+        · exact hn.trans ((hdom l.1).mp hn).symm
+        · exact hagree c hc hmix l hl hn
+      exact forall₂_congr fun l hl => by rw [hall l hl]
+    · obtain ⟨l, hl, hval⟩ := hρ c hc (fun l hl hn => hmix ⟨l, hl, hn⟩)
+      obtain ⟨m, hm, hval'⟩ := hτ c hc
+        (fun l hl hn => hmix ⟨l, hl, (hdom l.1).mpr hn⟩)
+      exact ⟨fun h => (h l hl hval).elim, fun h => (h m hm hval').elim⟩
+  unfold CNF.restrictBy
+  rw [hkeep]
+  apply List.map_congr_left
+  intro c _
+  exact List.filter_congr fun l _ => decide_eq_decide.mpr (hdom l.1)
+
+-- Variables 0 and 1 form a fully decided component; 2 shares a clause with unassigned 3.
+private def boundaryExample : CNF (Fin 4) :=
+  [[(0, false), (1, true)], [(0, true), (1, false)], [(2, true), (3, true)]]
+
+private def boundaryExampleAssign (b : Bool) (v : Fin 4) : Option Bool :=
+  if v = 3 then none else if v = 2 then some false else some b
+
+private example :
+    boundaryExample.restrictBy (boundaryExampleAssign false) =
+      boundaryExample.restrictBy (boundaryExampleAssign true) :=
+  restrictBy_eq_of_agree_on_boundary _ _ _ (by decide) (by decide) (by decide) (by decide)
+
+private example :
+    boundaryExample.restrictBy (boundaryExampleAssign false) = [[(3, true)]] := by decide
+
+-- Keeping the same domain is insufficient when assignments disagree on a mixed clause.
+private example :
+    CNF.restrictBy (V := Bool) [[(false, false), (true, true)]]
+        (fun v => if v then none else some false) ≠
+      CNF.restrictBy (V := Bool) [[(false, false), (true, true)]]
+        (fun v => if v then none else some true) := by decide
+
+-- Without the satisfied-fully-assigned-clauses hypotheses, one restriction can retain an empty
+-- clause while the other deletes it.
+private example :
+    CNF.restrictBy (V := Bool) [[(false, false)]] (fun _ => some false) ≠
+      CNF.restrictBy (V := Bool) [[(false, false)]] (fun _ => some true) := by decide
 
 omit [DecidableEq V] in
 /-- Partial-map restriction distributes over formula concatenation. -/
