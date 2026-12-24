@@ -7,13 +7,14 @@ Authors: Brandon Weeks
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Algorithms.TemporalNetworks.Decoupling
 import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalDispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
 import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
 import CslibFrontier.Algorithms.TemporalNetworks.SimultaneousTimePoints
 
-/-! # Simple temporal networks: consistency, the minimal network and dispatchability -/
+/-! # Simple temporal networks: consistency, the minimal network, dispatchability and decoupling -/
 
 register_result "dechter-meiri-pearl-stp-consistency" where
   title := "A simple temporal network is consistent iff path consistency closes its matrix \
@@ -244,3 +245,49 @@ register_result "stn-minimum-dispatchable-merged" where
     (2016), not the controller of the source. The comparison with networks that keep simultaneous \
     time-points apart, and its proof, are not in the source. No algorithm is given for finding \
     the time-points to merge, and there is no claim about running time."
+
+register_result "hunsberger-temporal-decoupling" where
+  title := "A simple temporal network can be split between agents exactly when it has a schedule, \
+    and a greedy algorithm finds a split"
+  topic := "graph algorithms"
+  sources := [
+    { paper := Hunsberger2002,
+      theorem := "Results 8 and 9; Theorems 10 and 11; Theorem 19 and Corollary 23, both for the \
+        strategy of Theorem 21",
+      locator := "Results 8 and 9 and Theorems 10 and 11, p. 470; Figure 2, p. 472; Theorem 19, \
+        p. 473; Theorem 21 and Corollary 23, p. 474" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.exists_isDecoupling_iff,
+    Cslib.Algorithms.TemporalNetworks.isDecoupling_iff_of_close_eq_inr,
+    Cslib.Algorithms.TemporalNetworks.isDecoupling_of_decouple_eq_some,
+    Cslib.Algorithms.TemporalNetworks.isSome_decouple_iff
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.isDecoupling_iff_merge,
+    Cslib.Algorithms.TemporalNetworks.isDecoupling_close_iff,
+    Cslib.Algorithms.TemporalNetworks.IsDecoupling.exists_decouple_eq_some
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit eeb366958192fb47b68ead156fb2b9c96c2c2f7c, \
+    recorded on #21652 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21652#issuecomment-8016228578). \
+    It read the definitions, results and algorithm of the source and compared them with \
+    the statements and the program. It did not review the proofs line by line."
+  scope := "Any number of agents, where the source treats two, and times in a linearly ordered \
+    commutative group (nontrivial for Theorem 10), where the source has real times. A \
+    decoupling is one matrix whose finite entries each belong to one agent; \
+    isDecoupling_iff_merge gives the source's definition with one network per agent. \
+    Theorems 10 and 11 are stated with the distances of the combined matrix and the entries \
+    of the network, where the source uses the distance matrices of each agent's network and \
+    of the whole one; that the combined distances agree with each agent's is not proved. The \
+    program is for time-points numbered from 0 to n - 1. It is a variant of the algorithm of \
+    Figure 2 with the greedy strategy of Theorem 21 and a free choice of how to divide each \
+    reduction. It also processes edges that are not tight, which the source skips by Lemma \
+    14, so it can reduce more than the source's algorithm would. It closes the whole matrix \
+    after each step and processes a fixed list of pairs, so it stops; the bound of Theorem \
+    21 on the number of iterations is not stated, and there is no claim about running time. \
+    The strategy of Theorem 22 and the measure of rigidity are not covered. The last \
+    corollary, that every decoupling lies within an output of the program, is not in the \
+    source."
