@@ -25,6 +25,8 @@ A finite-vector sum agrees with a shorter range sum when all omitted summands va
 `Finset.two_mul_sum_range_natCast_succ` computes the sum of the first positive integers
 without division. `Fin.sum_filter_lt_eq_sum_fin`, `Fin.sum_ite_lt_eq_sum_fin`, and
 `Fin.card_filter_lt` reindex prefix subsets `{s : Fin n | s.val < m}` onto `Fin m`.
+`Cslib.ForMathlib.Fin.sum_le_of_add_le_shift` bounds a sum of costs, each paid by the growth
+of a bounded potential over a fixed shift.
 `sum_univ_adjacent_differences` telescopes differences along a sequence of indexed pairs.
 `sum_univ_smul_by_parts_prefix` and `sum_univ_smul_by_parts_tail` express summation by parts
 using cumulative sums from the left or from the right.
@@ -185,3 +187,25 @@ theorem sum_univ_smul_by_parts_tail {R M : Type*} [Ring R] [AddCommGroup M] [Mod
     (Equiv.sum_comp revPerm fun i => (∑ j ∈ Ici i.succ, a j) • (b i.succ - b i.castSucc)))
 
 end Fin
+
+namespace Cslib.ForMathlib.Fin
+
+/-- Amortized bound for a sum of costs paid by a bounded potential. If for each `i < N` the
+cost at `i`, plus the potential at `i`, is at most the potential `K` steps later plus `a`, and
+`B` bounds the potential at the `K` indices from `N`, the first `N` costs total at most
+`K * B + a * N`. -/
+theorem sum_le_of_add_le_shift (f cost : ℕ → ℕ) {B K a : ℕ} (N : ℕ)
+    (hB : ∀ i < K, f (N + i) ≤ B) (h : ∀ i < N, cost i + f i ≤ f (i + K) + a) :
+    ∑ i : Fin N, cost i ≤ K * B + a * N := by
+  rw [Fin.sum_univ_eq_sum_range cost]
+  have hsum := Finset.sum_le_sum (s := range N) fun i hi => h i (mem_range.mp hi)
+  simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul,
+    Nat.add_comm _ K, Nat.mul_comm N] at hsum
+  have hsplit := Finset.sum_range_add f K N
+  rw [Nat.add_comm K N, Finset.sum_range_add] at hsplit
+  have htail := Finset.sum_le_card_nsmul (range K) (fun i => f (N + i)) B fun i hi =>
+    hB i (mem_range.mp hi)
+  rw [Finset.card_range, smul_eq_mul] at htail
+  omega
+
+end Cslib.ForMathlib.Fin

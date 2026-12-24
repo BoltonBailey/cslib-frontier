@@ -27,6 +27,7 @@ whole remaining subtree. The result counts leaves and can equal their number.
 ## Main results
 
 * `offset_le` bounds the offset by the number of leaves.
+* `offset_mono` shows that a later query has at least as large an offset.
 * `exec` computes the offset in at most seventeen ticks per row plus ten.
 -/
 
@@ -54,6 +55,19 @@ theorem offset_le (tbl : List (ℕ × ℕ)) (g : ℕ) :
     have h' := ih (g - wL)
     simp only [offset, List.length_cons, pow_succ]
     split_ifs <;> omega
+
+/-- A later query has at least as many leaves before it. -/
+theorem offset_mono (tbl : List (ℕ × ℕ)) : Monotone (offset tbl) := by
+  intro g₁ g₂ h
+  induction tbl generalizing g₁ g₂ with
+  | nil => simp only [offset]; split_ifs <;> omega
+  | cons p rest ih =>
+    rcases p with ⟨wL, wR⟩
+    have := offset_le rest g₁
+    have := offset_le rest (g₁ - wL)
+    have := ih (Nat.sub_le_sub_right h wL)
+    simp only [offset, pow_succ]
+    split_ifs <;> first | omega | exact ih h
 
 /-- Next pair of subtree widths. -/
 abbrev tabPtr : Fin 11 := 0
