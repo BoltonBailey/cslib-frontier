@@ -18,6 +18,10 @@ Direct evaluation and non-vacuity checks for the definitions and parameter regim
 * direct evaluation of concrete 3-bit integer-weight halfspaces (`ltfEval && ltfEval` taking both
   `true` and `false`) together with satisfiability of the BRS / Newman weight hypothesis;
 * direct evaluation of `dyadicBlockHalfspace 2 1` taking both `true` and `false`;
+* executable coordinate checks on `twoHalfspacesWeightsLeft 5 1 0` and
+  `twoHalfspacesWeightsRight 5 1 0` (zero padding at index `4`, disjoint support on `Fin 5`, and
+  exact weight vectors) together with concrete `true` and `false` evaluations of
+  `twoHalfspacesFin 5 1 0`;
 * explicit non-trivial regime witness at `(N = 252, W = 2 ^ 41, d = 2)` where both the lower bound
   `deg_± > 2` and the BRS upper bound `deg_± ≤ 180` lie strictly below `N = 252`.
 -/
@@ -67,6 +71,48 @@ example :
       dyadicBlockWeights, Bool.toNat_true, Bool.toNat_false, Nat.cast_one, Nat.cast_zero, mul_one,
       mul_zero, Finset.sum_const_zero, zero_add, Int.cast_neg, Int.cast_pow, Int.cast_ofNat]
     norm_num
+
+-- Executable coordinate checks on `twoHalfspacesWeightsLeft 5 1 0`,
+-- `twoHalfspacesWeightsRight 5 1 0`, and `twoHalfspacesFin 5 1 0`: zero padding at index `4`,
+-- disjoint support across `Fin 5`, exact weight vectors `![1, -2, 0, 0, 0]` and
+-- `![0, 0, 1, -2, 0]`, and concrete `true` and `false` evaluations of `twoHalfspacesFin 5 1 0`.
+example :
+    twoHalfspacesWeightsLeft 5 1 0 4 = 0 ∧
+    twoHalfspacesWeightsRight 5 1 0 4 = 0 ∧
+    (∀ i : Fin 5,
+      twoHalfspacesWeightsLeft 5 1 0 i = 0 ∨ twoHalfspacesWeightsRight 5 1 0 i = 0) ∧
+    twoHalfspacesWeightsLeft 5 1 0 = ![1, -2, 0, 0, 0] ∧
+    twoHalfspacesWeightsRight 5 1 0 = ![0, 0, 1, -2, 0] ∧
+    twoHalfspacesFin 5 1 0 ![true, false, true, false, false] = true ∧
+    twoHalfspacesFin 5 1 0 ![false, true, true, false, false] = false ∧
+    twoHalfspacesFin 5 1 0 ![true, false, false, true, false] = false := by
+  have hL : twoHalfspacesWeightsLeft 5 1 0 = ![1, -2, 0, 0, 0] := funext (by decide)
+  have hR : twoHalfspacesWeightsRight 5 1 0 = ![0, 0, 1, -2, 0] := funext (by decide)
+  refine ⟨by decide, by decide, by decide, hL, hR, ?_, ?_, ?_⟩
+  · simp only [twoHalfspacesFin, hL, hR, ltfEval, Fin.sum_univ_five]
+    norm_num
+  · simp only [twoHalfspacesFin, hL, hR, ltfEval, Fin.sum_univ_five]
+    norm_num
+  · simp only [twoHalfspacesFin, hL, hR, ltfEval, Fin.sum_univ_five]
+    norm_num
+
+-- Fixed small per-coordinate ceiling `W = 2` forces `d = 0` even at `N = 252`, yielding the
+-- constant upper bound `4 * (1 + Nat.clog 2 3 + 1) = 16` rather than growing with `N`.
+example :
+    ((∀ d : ℕ, 2 ^ (20 * d + 1) ≤ 2 ↔ d = 0) ∧ 4 * (1 + Nat.clog 2 3 + 1) = 16) ∧
+    ∃ a₁ a₂ : Fin 252 → ℤ,
+      (∀ i, |a₁ i| ≤ (2 : ℤ) ∧ |a₂ i| ≤ (2 : ℤ)) ∧
+      ¬ IsPTF 0 (fun x =>
+          ltfEval (fun i => (a₁ i : ℝ)) 0 x && ltfEval (fun i => (a₂ i : ℝ)) 0 x) ∧
+      IsPTF (4 * (1 + Nat.clog 2 3 + 1)) (fun x =>
+          ltfEval (fun i => (a₁ i : ℝ)) 0 x && ltfEval (fun i => (a₂ i : ℝ)) 0 x) :=
+  ⟨⟨fun d => ⟨fun h => by
+      have h1 : 20 * d + 1 ≤ 1 := (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp h
+      omega,
+    by
+      rintro rfl
+      decide⟩, by decide⟩,
+   exists_two_ltfEval_threshold_degree_bounds (N := 252) (W := 2) (d := 0) (by decide) le_rfl⟩
 
 -- Non-vacuity and strict non-triviality below `N` at `(N = 252, W = 2 ^ 41, d = 2)`:
 -- `2 < 4 * (41 + Nat.clog 2 7 + 1) = 180 < 252`.

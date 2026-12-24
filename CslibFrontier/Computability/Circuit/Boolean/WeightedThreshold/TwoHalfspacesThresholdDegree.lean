@@ -17,36 +17,15 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Algebra.Polynomial.DyadicSignProduct
-import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Polynomial
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
-import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.IndividualDegreeEval
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Field.GeomSum
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Complex.Polynomial.Basic
-import Mathlib.Analysis.Convex.Basic
-import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.Analysis.Normed.Module.FiniteDimension
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Basic.Complex.Basic
-import Mathlib.Basic.Real.Basic
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
-import Mathlib.Topology.Order.Basic
 
 /-!
 # Threshold degree of the intersection of two halfspaces
@@ -94,8 +73,8 @@ pattern-matrix discrepancy and communication-complexity corollaries.
      tight `Θ(log n)` threshold degree for the intersection of two majority functions
      `majority n (x) && majority n (y)` (settling the O'Donnell–Servedio conjecture).
 
-4. **Explicit `Θ(√n)` and `Ω(min(√n, log W))` two-halfspace threshold-degree bounds**
-   [Sherstov2013Halfspaces]:
+4. **Explicit `Θ(min(√N, log W))` two-halfspace threshold-degree bounds (`Θ(√N)` for
+   `log W = Ω(√N)`)** [Sherstov2013Halfspaces]:
    * `Cslib.BitString.dyadicBlockHalfspace`: an explicit integer-weight halfspace (`ltfEval`) on
      `(L + 1) * (d + 1)` bits with per-coordinate weights in `[-2 ^ L, 2 ^ L]` formed from `d + 1`
      copies of each power `2 ^ t` (`t < L`) minus `2 ^ L` times `d + 1` carry-subtraction bits.
@@ -105,10 +84,17 @@ pattern-matrix discrepancy and communication-complexity corollaries.
      intersection of two disjoint copies has threshold degree `> d`, matching the BRS upper bound
      `isPTF_and_dyadicBlockHalfspace` up to constants (`Θ(√N)` at `L = 20 * d + 1`; both upper and
      lower bounds sit strictly below the trivial degree ceiling `N` starting at `d = 2`, `N = 252`).
-   * `Cslib.BitString.twoHalfspacesFin`, `Cslib.BitString.not_isPTF_twoHalfspacesFin`,
-     `Cslib.BitString.isPTF_twoHalfspacesFin`: re-indexed `Fin N → Bool` explicit two-halfspace
-     intersections achieving threshold degree `Ω(min(√N, log W))` and tight `Θ(√N)` (for
-     per-coordinate weight ceiling `W`).
+   * `Cslib.BitString.twoHalfspacesEquiv`, `Cslib.BitString.twoHalfspacesWeightsLeft`,
+     `Cslib.BitString.twoHalfspacesWeightsRight`, `Cslib.BitString.twoHalfspacesFin`,
+     `Cslib.BitString.not_isPTF_twoHalfspacesFin`, `Cslib.BitString.isPTF_twoHalfspacesFin`:
+     explicit computable integer weight vectors on `Fin N` (reindexing and zero-padding
+     `dyadicBlockWeights` across disjoint supports in `[0, 2 * (L + 1) * (d + 1))`) and the
+     resulting `Fin N → Bool` two-halfspace intersection, together with their existential corollary
+     `Cslib.BitString.exists_two_ltfEval_threshold_degree_bounds` giving explicit finite bounds
+     `d < deg_± ≤ 4 * (20 * d + 1 + Nat.clog 2 (2 * d + 3) + 1)` under
+     `2 * (20 * d + 2) * (d + 1) ≤ N` and per-coordinate weight ceiling `2 ^ (20 * d + 1) ≤ W`
+     (`Θ(min(√N, log W))` for `W ≥ 2`, and tight `Θ(√N)` for this family in the sufficiently large
+     weight regime `log W = Ω(√N)`).
 
 5. **Pattern-matrix discrepancy and randomized communication lower bounds**
    [Sherstov2011PatternMatrix], [Sherstov2013Halfspaces]:
@@ -118,17 +104,20 @@ pattern-matrix discrepancy and communication-complexity corollaries.
    * `Cslib.BitString.exists_discrepancy_patternFun_twoHalfspacesFin_le`,
      `Cslib.BitString.publicCoin_ecomplexityFun_patternFun_twoHalfspacesFin_ge`,
      `Cslib.BitString.privateCoin_ecomplexityFun_patternFun_twoHalfspacesFin_ge`: `2 ^ (-Ω(√N))`
-     discrepancy, weakly unbounded-error (`PP`), and `Ω(√N)` / `Ω(min(√N, log W))` bounded-error
-     randomized communication lower bounds for the pattern-matrix lift of two halfspaces.
+     discrepancy, weakly unbounded-error (`PP`), and `Ω(min(√N, log W))` (`Ω(√N)` when
+     `log W = Ω(√N)`) bounded-error randomized communication lower bounds for the pattern-matrix
+     lift of two halfspaces.
 
 ## Scope
 
 This module formalizes the Beigel–Reingold–Spielman / Newman `O(M)` (`O(log W_margin)`) upper
 bounds together with Sherstov's *SIAM J. Comput.* 2013 (`FOCS 2009`) results (`Θ(log n)` for
 `MAJ_n ∧ MAJ_n`, the one-way disjunctive rational-approximation necessity lemma for disjoint
-conjunctions paired with the two-factor `ε₁ + ε₂ ≤ 1` converse, and the explicit `Θ(√n)` /
-`Ω(min(√n, log W))` two-halfspace lower bounds and pattern-matrix corollaries, where both `Θ(√N)`
-halves beat the trivial ceiling `N` from `d = 2`, `N = 252`). The subsequent non-constructive
+conjunctions paired with the two-factor `ε₁ + ε₂ ≤ 1` converse, and the explicit
+`Θ(min(√N, log W))` two-halfspace threshold-degree bounds, giving tight `Θ(√N)` for this family in
+the sufficiently large weight regime `log W = Ω(√N)` where both finite bounds beat the trivial
+ceiling `N` starting at `d = 2`, `N = 252`, `W ≥ 2 ^ 41`, together with pattern-matrix
+corollaries). The subsequent non-constructive
 `Ω(√n) → Ω(n)` upgrade from Sherstov (STOC 2010 / *Combinatorica* 2013) and the explicit `Ω(n)`
 hardest-halfspace construction remain open for follow-up work.
 
@@ -939,7 +928,7 @@ theorem not_isPTF_and_majority_of_pow_le {n d : ℕ} (hn : 289 ^ (2 * d) ≤ n) 
   rcases hasRationalApprox_or_of_isPTF_and hptf with h | h <;>
     exact not_hasRationalApprox_majority_of_pow_le hn h
 
-/-! ### Part 4: Explicit `Θ(√n)` and `Ω(min(√n, log W))` two-halfspace lower bounds -/
+/-! ### Part 4: Explicit `Θ(min(√N, log W))` two-halfspace bounds (`Θ(√N)` for `log W = Ω(√N)`) -/
 
 /-- Coordinate index type for the explicit hard halfspace `dyadicBlockHalfspace L d`:
 `L` dyadic blocks of `d + 1` positive-weight bits (`Sum.inl (t, i)` with weight `2 ^ t`)
@@ -1344,26 +1333,29 @@ theorem not_isPTF_and_dyadicBlockHalfspace {L d : ℕ} (hL : 20 * d < L) :
   rcases hasRationalApprox_or_of_isPTF_and hptf with h | h <;>
     exact not_hasRationalApprox_dyadicBlockHalfspace hL h
 
-private theorem card_dyadicBlockIdx_sum (L d : ℕ) :
-    Fintype.card (DyadicBlockIdx L d ⊕ DyadicBlockIdx L d) = 2 * (L + 1) * (d + 1) := by
-  simp only [DyadicBlockIdx, Fintype.card_sum, Fintype.card_prod, Fintype.card_fin]
-  ring
-
-private noncomputable def twoHalfspacesEquiv (L d : ℕ) :
+/-- Explicit computable coordinate equivalence between two disjoint copies of `DyadicBlockIdx L d`
+and `Fin (2 * (L + 1) * (d + 1))`. -/
+@[expose] def twoHalfspacesEquiv (L d : ℕ) :
     (DyadicBlockIdx L d ⊕ DyadicBlockIdx L d) ≃ Fin (2 * (L + 1) * (d + 1)) :=
-  (Fintype.equivFin (DyadicBlockIdx L d ⊕ DyadicBlockIdx L d)).trans
-    (finCongr (card_dyadicBlockIdx_sum L d))
+  let blockEquiv : DyadicBlockIdx L d ≃ Fin ((L + 1) * (d + 1)) :=
+    ((finProdFinEquiv.sumCongr (Equiv.refl (Fin (d + 1)))).trans finSumFinEquiv).trans
+      (finCongr (Nat.succ_mul L (d + 1)).symm)
+  ((blockEquiv.sumCongr blockEquiv).trans finSumFinEquiv).trans
+    (finCongr <|
+      (Nat.two_mul ((L + 1) * (d + 1))).symm.trans (Nat.mul_assoc 2 (L + 1) (d + 1)).symm)
 
-/-- Left integer weight vector on `Fin N` embedding `dyadicBlockWeights L d` into the first
-`2 * (L + 1) * (d + 1)` coordinates (and `0` on any padding coordinates). -/
-noncomputable def twoHalfspacesWeightsLeft (N L d : ℕ) (i : Fin N) : ℤ :=
+/-- Computable left integer weight vector on `Fin N` embedding `dyadicBlockWeights L d` into the
+first `2 * (L + 1) * (d + 1)` coordinates via `twoHalfspacesEquiv` (and `0` on any padding
+coordinates). -/
+@[expose] def twoHalfspacesWeightsLeft (N L d : ℕ) (i : Fin N) : ℤ :=
   if h : (i : ℕ) < 2 * (L + 1) * (d + 1) then
     Sum.elim (dyadicBlockWeights L d) (fun _ => 0) ((twoHalfspacesEquiv L d).symm ⟨i, h⟩)
   else 0
 
-/-- Right integer weight vector on `Fin N` embedding the disjoint second copy of
-`dyadicBlockWeights L d` into the first `2 * (L + 1) * (d + 1)` coordinates. -/
-noncomputable def twoHalfspacesWeightsRight (N L d : ℕ) (i : Fin N) : ℤ :=
+/-- Computable right integer weight vector on `Fin N` embedding the disjoint second copy of
+`dyadicBlockWeights L d` into the first `2 * (L + 1) * (d + 1)` coordinates via
+`twoHalfspacesEquiv` (and `0` on any padding coordinates). -/
+@[expose] def twoHalfspacesWeightsRight (N L d : ℕ) (i : Fin N) : ℤ :=
   if h : (i : ℕ) < 2 * (L + 1) * (d + 1) then
     Sum.elim (fun _ => 0) (dyadicBlockWeights L d) ((twoHalfspacesEquiv L d).symm ⟨i, h⟩)
   else 0
@@ -1452,14 +1444,19 @@ theorem not_isPTF_twoHalfspacesFin {N L d : ℕ} (hL : 20 * d < L)
     exact congrArg (dyadicBlockHalfspace L d) (funext fun idx => by
       simp [embed, M, (twoHalfspacesEquiv L d _).isLt])
 
-/-- **Explicit `Ω(min(√N, log W))` and tight `Θ(√N)` two-halfspace threshold-degree theorem**
+/-- **Existential `Ω(min(√N, log W))` two-halfspace threshold-degree corollary of
+`twoHalfspacesFin`** (`not_isPTF_twoHalfspacesFin` and `isPTF_twoHalfspacesFin`, witnessed by
+`twoHalfspacesWeightsLeft` and `twoHalfspacesWeightsRight`)
 [Sherstov2013Halfspaces], [BeigelReingoldSpielman1995]: for any `N, W, d` with
 `2 * (20 * d + 2) * (d + 1) ≤ N` and `2 ^ (20 * d + 1) ≤ W` (where `W` is the per-coordinate
 integer weight ceiling `|a_k i| ≤ W`, distinct from the odd-shifted margin bound `2 ^ M` in
 `isPTF_and_ltfEval`), there exist integer weight vectors `a₁, a₂ : Fin N → ℤ` bounded in magnitude
 by `W` whose halfspace intersection has threshold degree strictly greater than `d` and at most
-`4 * (20 * d + 1 + Nat.clog 2 (2 * d + 3) + 1)` (both halves are simultaneously non-trivial, i.e.
-strictly below `N`, starting at `d = 2`, `N = 252`, where `deg_± > 2` and `deg_± ≤ 180`). -/
+`4 * (20 * d + 1 + Nat.clog 2 (2 * d + 3) + 1)`. Maximizing `d` subject to both hypotheses gives
+`Θ(min(√N, log W))` for `W ≥ 2` (a fixed ceiling such as `W = 2` forces `d = 0` for every
+admissible `N`, giving a constant upper bound), and tight `Θ(√N)` for this family in the
+sufficiently large weight regime `log W = Ω(√N)` (both finite bounds sit strictly below `N`
+starting at `d = 2`, `N = 252`, `W ≥ 2 ^ 41`, where `2 < deg_± ≤ 180`). -/
 theorem exists_two_ltfEval_threshold_degree_bounds {N W d : ℕ}
     (hN : 2 * (20 * d + 2) * (d + 1) ≤ N) (hW : 2 ^ (20 * d + 1) ≤ W) :
     ∃ a₁ a₂ : Fin N → ℤ,
