@@ -31,9 +31,10 @@ Section 5.1, pp. 27–28):
    `select1_isSome_iff` and `select0_isSome_iff`. The `Table` structure formalizes specification
    agreement; physical precomputed Word-RAM lookup tables are deferred to Stage A4.
 2. **Mini-Array (`MiniArray`)** (Section 4.2, pp. 24–25): abstract array specification supporting
-   point-update semantics and unary delimiter bitmap sizing with exact bit-length theorem
-   `delimiters_length_eq_totalBits` matching total bits $K + \sum_i s_i$; physical bit-packed
-   Word-RAM representation is deferred to Stage A4.
+   point-update semantics and unary delimiter bitmap sizing with exact delimiter-bitmap length
+   theorem `delimiters_length_eq_delimiterBits` ($K + \sum_i s_i$ bits for the unary delimiter
+   bitmap alone, separate from the payload stream); physical bit-packed Word-RAM representation is
+   deferred to Stage A4.
 3. **Local Query Router (`LocalQueryRouter` / `PrefixTrie`)** (Section 4.3, pp. 25–26): binary
    prefix-trie router (adapting Lemma 15 for prefix-free key sets: callers supply prefix-free
    keys and `insert?` rejects collisions instead of extending stored prefixes via oracle $g$),
@@ -87,8 +88,8 @@ Section 5.1, pp. 27–28):
 * `FourRussians.rank1_select1`, `FourRussians.rank0_select0`,
   `FourRussians.select1_rank1_of_testBit`: rank-select inversion theorems.
 * `FourRussians.select1_isSome_iff`, `FourRussians.select0_isSome_iff`: domain completeness.
-* `MiniArray.delimiters_length_eq_totalBits`, `MiniArray.delimiters_count_delimiters`:
-  exact bit length and delimiter count for mini-array packed representations.
+* `MiniArray.delimiters_length_eq_delimiterBits`, `MiniArray.delimiters_count_delimiters`:
+  exact bit length and delimiter count for mini-array unary delimiter bitmaps.
 * `PrefixTrie.query_insert_prefix`, `PrefixTrie.query_insert_of_diverge`,
   `PrefixTrie.query_insert_two_distinct`: prefix trie routing correctness and framing.
 * `PrefixTrie.decode_encode`: roundtrip DFS trie deserialization.
@@ -347,11 +348,15 @@ theorem write_comm (A : MiniArray α K) {i j : Fin K} (h : i ≠ j) (u v : α) :
     (A.write i u).write j v = (A.write j v).write i u := by
   simp [write, Function.update_comm h]
 
-/-- Total packed bit length: one delimiter bit per item plus the sum of item sizes. -/
-@[expose] def totalBits (A : MiniArray α K) (sizeOf : α → ℕ) : ℕ :=
+/-- Bit length of the unary delimiter bitmap: one delimiter 1-bit per item plus `sizeOf (A.data i)`
+0-bits per item (`K + ∑ i, sizeOf (A.data i)`). This counts only the unary delimiter bitmap and
+omits the separate payload stream. -/
+@[expose] def delimiterBits (A : MiniArray α K) (sizeOf : α → ℕ) : ℕ :=
   K + (List.ofFn (fun i => sizeOf (A.data i))).sum
 
-/-- Starting bit-offset of item `i` within the packed sequence. -/
+/-- Starting offset of item `i` within the separate undelimited payload stream (`∑ j < i, s_j`).
+In the unary `delimiters` bitmap, item `i`'s 0-run starts at index
+`i.val + A.itemOffset sizeOf i`. -/
 @[expose] def itemOffset (A : MiniArray α K) (sizeOf : α → ℕ) (i : Fin K) : ℕ :=
   ((List.ofFn (fun j : Fin K => sizeOf (A.data j))).take i.val).sum
 
@@ -361,10 +366,10 @@ theorem write_comm (A : MiniArray α K) {i j : Fin K} (h : i ≠ j) (u v : α) :
     (List.replicate (sizeOf (A.data i)) false).concat true
   (List.ofFn itemBits).flatten
 
-/-- The total bit length of the unary delimiters equals `totalBits`. -/
-theorem delimiters_length_eq_totalBits (A : MiniArray α K) (sizeOf : α → ℕ) :
-    (A.delimiters sizeOf).length = A.totalBits sizeOf := by
-  simp [delimiters, totalBits, List.map_ofFn, List.sum_ofFn, Finset.sum_add_distrib,
+/-- The total bit length of the unary delimiters equals `delimiterBits`. -/
+theorem delimiters_length_eq_delimiterBits (A : MiniArray α K) (sizeOf : α → ℕ) :
+    (A.delimiters sizeOf).length = A.delimiterBits sizeOf := by
+  simp [delimiters, delimiterBits, List.map_ofFn, List.sum_ofFn, Finset.sum_add_distrib,
     Function.comp_def, Nat.add_comm]
 
 /-- Delimiter count: the total number of delimiter 1-bits across all `K` items is exactly `K`. -/

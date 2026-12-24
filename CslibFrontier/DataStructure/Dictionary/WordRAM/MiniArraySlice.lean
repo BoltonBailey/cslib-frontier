@@ -146,10 +146,10 @@ theorem nibblePref_full_eq_sum {G : ℕ} (A : MiniArray ℕ G) :
     nibblePref A G = ∑ j : Fin G, nibbleSize (A.data j) := by
   simp [nibblePref]
 
-/-- `A.totalBits nibbleSize` equals `G + nibblePref A G`. -/
-theorem totalBits_nibbleSize_eq {G : ℕ} (A : MiniArray ℕ G) :
-    A.totalBits nibbleSize = G + nibblePref A G := by
-  unfold MiniArray.totalBits
+/-- `A.delimiterBits nibbleSize` equals `G + nibblePref A G`. -/
+theorem delimiterBits_nibbleSize_eq {G : ℕ} (A : MiniArray ℕ G) :
+    A.delimiterBits nibbleSize = G + nibblePref A G := by
+  unfold MiniArray.delimiterBits
   rw [List.sum_ofFn, nibblePref_full_eq_sum]
 
 private theorem foldr_or_testBit {α : Type} (f : α → ℕ) (l : List α) (b : ℕ) :

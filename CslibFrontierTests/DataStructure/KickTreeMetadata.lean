@@ -12,7 +12,6 @@ public import CslibFrontier.DataStructure.Dictionary.KickTree.Facility
 public import CslibFrontier.DataStructure.Dictionary.KickTree.Metadata
 public import Mathlib.Data.Fintype.Basic
 import Mathlib.Tactic.FinCases
-import CslibFrontier.Foundations.Data.BitString.Basic
 
 /-!
 # Tests for KickTree Pure Metadata and Multi-Tier Facility Layer
@@ -25,8 +24,8 @@ Unit and non-vacuity tests covering:
 2. **Mini-Array**:
    - Sequential read and write operations.
    - Point update correctness (`read_write_same` and `read_write_of_ne`).
-   - Packed bit-size calculation and delimiter bitmap structure.
-   - `delimiters_length_eq_totalBits` and `delimiters_count_delimiters` validation.
+   - Delimiter-bitmap length, payload-stream offsets, and delimiter bitmap structure.
+   - `delimiters_length_eq_delimiterBits` and `delimiters_count_delimiters` validation.
 3. **Local Query Router (Prefix Trie)**:
    - Unique prefix insertion and routing queries (`query_insert_prefix`, `query_insert_same`).
    - Querying deleted prefix returning none (`query_delete_same`).
@@ -150,16 +149,56 @@ example : updatedMiniArray4.read ⟨2, by decide⟩ = 30 := by decide
 
 def sampleItemSize (n : ℕ) : ℕ := n / 10
 
-example : sampleMiniArray4.totalBits sampleItemSize = 4 + (1 + 2 + 3 + 4) := by decide
+example : sampleMiniArray4.delimiterBits sampleItemSize = 14 := by decide
 
 example : sampleMiniArray4.itemOffset sampleItemSize ⟨2, by decide⟩ = 3 := by decide
 
+-- In `delimiters`, item 2's 0-run begins at `2 + itemOffset = 5`, after item 1's delimiter at 4.
+example : (sampleMiniArray4.delimiters sampleItemSize)[4]? = some true := by decide
+example : (sampleMiniArray4.delimiters sampleItemSize)[5]? = some false := by decide
+
 example : (sampleMiniArray4.delimiters sampleItemSize).length =
-    sampleMiniArray4.totalBits sampleItemSize :=
-  sampleMiniArray4.delimiters_length_eq_totalBits sampleItemSize
+    sampleMiniArray4.delimiterBits sampleItemSize :=
+  sampleMiniArray4.delimiters_length_eq_delimiterBits sampleItemSize
 
 example : ((sampleMiniArray4.delimiters sampleItemSize).filter id).length = 4 :=
   sampleMiniArray4.delimiters_count_delimiters sampleItemSize
+
+-- Cardinality witness (`K = 2, S = 4`): there are `C(5, 1) * 2^4 = 80 > 64 = 2^6` distinct
+-- 2-item bitstring mini-arrays with `delimiterBits List.length = 6`, so `delimiterBits` alone
+-- cannot hold an injective encoding of the items.
+private abbrev SplitPair4 := (k : Fin 5) × ((Fin k.val → Bool) × (Fin (4 - k.val) → Bool))
+
+private def splitPair4ToMiniArray (p : SplitPair4) : MiniArray (List Bool) 2 :=
+  ⟨fun i => if i.val = 0 then List.ofFn p.2.1 else List.ofFn p.2.2⟩
+
+private theorem splitPair4ToMiniArray_injective : Function.Injective splitPair4ToMiniArray := by
+  intro ⟨k₁, f₁, g₁⟩ ⟨k₂, f₂, g₂⟩ h
+  have h0 : List.ofFn f₁ = List.ofFn f₂ := congrFun (congrArg MiniArray.data h) ⟨0, by decide⟩
+  have h1 : List.ofFn g₁ = List.ofFn g₂ := congrFun (congrArg MiniArray.data h) ⟨1, by decide⟩
+  have hk : k₁ = k₂ := Fin.ext <| by simpa using congrArg List.length h0
+  subst hk
+  exact Sigma.ext rfl (heq_of_eq <| Prod.ext (List.ofFn_injective h0) (List.ofFn_injective h1))
+
+private theorem card_splitPair4 : Fintype.card SplitPair4 = 80 := by
+  simp only [SplitPair4, Fintype.card_sigma, Fintype.card_prod, Fintype.card_pi,
+    Fintype.card_bool, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
+  decide
+
+example : ¬∃ enc : { A : MiniArray (List Bool) 2 // A.delimiterBits List.length = 6 } → Fin (2 ^ 6),
+    Function.Injective enc := by
+  rintro ⟨enc, henc⟩
+  have hbits : ∀ p : SplitPair4, (splitPair4ToMiniArray p).delimiterBits List.length = 6 := by
+    rintro ⟨k, f, g⟩
+    simp only [splitPair4ToMiniArray, MiniArray.delimiterBits, List.sum_ofFn, Fin.sum_univ_two,
+      Fin.val_zero, Fin.val_one, ↓reduceIte, Nat.one_ne_zero, List.length_ofFn]
+    omega
+  have hcomp : Function.Injective (fun p : SplitPair4 =>
+      enc ⟨splitPair4ToMiniArray p, hbits p⟩) :=
+    fun _ _ h => splitPair4ToMiniArray_injective (congrArg Subtype.val (henc h))
+  have hle := Fintype.card_le_of_injective _ hcomp
+  rw [card_splitPair4, Fintype.card_fin] at hle
+  omega
 
 /-! ## 3. Local Query Router (Prefix Trie) Tests -/
 
