@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.ShortestPaths.Potential
+public import CslibFrontier.Algorithms.ShortestPaths.TightenArc
 public import CslibFrontier.Algorithms.ShortestPaths.Semiring
 public import Mathlib.Algebra.Tropical.Basic
 public import Mathlib.Algebra.Order.Monoid.Unbundled.WithTop
@@ -157,6 +158,31 @@ theorem isFeasiblePotential_distanceGraph_iff {D : V → V → WithTop G} {s : V
     have := hs i j
     simp only [distanceGraph, ← hw, WithTop.untop_coe] at this ⊢
     exact_mod_cast this
+
+/-- Moving all times by `c` keeps a schedule. -/
+theorem isFeasiblePotential_add_const_iff [IsOrderedCancelAddMonoid G] {D : V → V → WithTop G}
+    {s : V → G} (c : G) :
+    (distanceGraph D).IsFeasiblePotential (fun _ => True) (fun v => s v + c) ↔
+      (distanceGraph D).IsFeasiblePotential (fun _ => True) s := by
+  simp only [isFeasiblePotential_distanceGraph_iff, WithTop.coe_add,
+    add_right_comm _ (c : WithTop G), WithTop.add_le_add_iff_right WithTop.coe_ne_top]
+
+/-- The schedules of a network with one more constraint. -/
+theorem isFeasiblePotential_tightenArc_iff [IsOrderedAddMonoid G] [DecidableEq V]
+    {D : V → V → WithTop G} {u v : V} {c : G} {s : V → G} :
+    (distanceGraph (tightenArc D u v c)).IsFeasiblePotential (fun _ => True) s ↔
+      (distanceGraph D).IsFeasiblePotential (fun _ => True) s ∧ s v ≤ s u + c := by
+  simp only [isFeasiblePotential_distanceGraph_iff]
+  constructor
+  · intro h
+    refine ⟨fun i j => (h i j).trans (add_le_add_right (tightenArc_le D u v _ i j) _), ?_⟩
+    exact_mod_cast (h u v).trans (add_le_add_right (tightenArc_apply_le D u v (c : WithTop G)) _)
+  · rintro ⟨h, hc⟩ i j
+    unfold tightenArc
+    split_ifs with hij
+    · rw [← min_add_add_left]
+      exact le_min (h i j) (by rw [hij.1, hij.2]; exact_mod_cast hc)
+    · exact h i j
 
 /-! ### Path consistency -/
 
@@ -437,6 +463,16 @@ theorem le_add_of_close_eq_inr {D D' : V → V → WithTop G} {ks : List V}
   have := close_spec D ks D [] (sound_self D) (fun _ _ => le_rfl) (by simp)
   rw [h] at this
   exact this.2.1 k (by simpa using hk) i j
+
+omit [IsOrderedAddMonoid G] in
+/-- A matrix that satisfies the triangle inequality is closed. -/
+theorem close_eq_inr_self [IsOrderedCancelAddMonoid G] {D : V → V → WithTop G}
+    (tri : ∀ i j k, D i j ≤ D i k + D k j) : ∀ ks, close D ks = .inr D
+  | [] => rfl
+  | k :: ks => by
+    have hk : relax D k = D := funext₂ fun i j => min_eq_left (tri i j k)
+    have ih := close_eq_inr_self tri ks
+    simpa only [close, closeWith, not_lt.mpr (zero_le_diag tri k), ite_false, hk] using ih
 
 /-- **Closed entries are walk weights**: a finite entry of a closed matrix is the weight of a walk
 in the original distance graph. The pivots need not include every time-point. -/

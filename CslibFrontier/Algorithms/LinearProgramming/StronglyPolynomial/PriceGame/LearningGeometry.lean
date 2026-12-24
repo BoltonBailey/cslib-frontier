@@ -7,6 +7,7 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.ShortestPaths.TightenArc
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
@@ -280,18 +281,13 @@ theorem accepts_integer {n : ℕ} (o : Observation n) (v : Fin n → ℤ) :
   simpa [accepts, realizes, Int.cast_sub] using
     tightenedCut_int_iff o.side o.threshold (v o.i - v o.j)
 
-/-- Intersect one directed inequality with the system. -/
-@[expose] def tightenArc {n : ℕ} (d : Bounds n) (i j : Fin n) (c : ℤ) : Bounds n :=
-  fun s t => if s = i ∧ t = j then min (d s t) c else d s t
+open Cslib.Algorithms.ShortestPaths (tightenArc tightenArc_le tightenArc_apply_le)
 
 /-- Tightening arc `(i, j)` to `c` adjoins the constraint `v j - v i ≤ c`. -/
 theorem respects_tightenArc {n : ℕ} (d : Bounds n) (v : Fin n → ℚ) (i j : Fin n) (c : ℤ) :
     respects (tightenArc d i j c) v ↔ respects d v ∧ v j - v i ≤ c := by
-  refine ⟨fun h => ⟨fun s t => (h s t).trans (by
-    exact_mod_cast (show tightenArc d i j c s t ≤ d s t by
-      by_cases hs : s = i ∧ t = j <;> simp [tightenArc, hs])),
-    (h i j).trans (by exact_mod_cast (by simp [tightenArc] : tightenArc d i j c i j ≤ c))⟩,
-    fun ⟨h, hc⟩ s t => ?_⟩
+  refine ⟨fun h => ⟨fun s t => (h s t).trans (by exact_mod_cast tightenArc_le d i j c s t),
+    (h i j).trans (by exact_mod_cast tightenArc_apply_le d i j c)⟩, fun ⟨h, hc⟩ s t => ?_⟩
   by_cases heq : s = i ∧ t = j
   · obtain ⟨rfl, rfl⟩ := heq
     simpa [tightenArc, Int.cast_min] using le_min (h s t) hc
