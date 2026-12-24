@@ -35,6 +35,7 @@ signal is integrable (`integrable_of_band`).
 ## Main definitions
 
 * `Cslib.SamplingTheorem.aliasFreq`: the alias of a frequency.
+* `Cslib.SamplingTheorem.folded`: the sum of the shifted copies of a spectrum, cut to one band.
 
 ## Main results
 
@@ -124,14 +125,24 @@ private theorem fourierChar_aliasFreq (T f : ℝ) (n : ℤ) :
   rw [this, AddChar.map_add_eq_mul, Real.fourierChar_apply' (Int.cast _), Circle.exp_two_pi_mul_int,
     mul_one]
 
-/-- The copies of the spectrum shifted by the multiples of `1 / T`, added up over one band. -/
-private noncomputable def folded (T : ℝ) (X : ℝ → ℂ) : ℝ → ℂ :=
+/-- The copies of the spectrum shifted by the multiples of `1 / T`, added up over the band from
+`-1 / (2 T)`, excluded, to `1 / (2 T)`, included. It is `0` outside the band and
+where the sum does not converge absolutely. For `T ≤ 0` the band is empty, so it is `0`. -/
+noncomputable def folded (T : ℝ) (X : ℝ → ℂ) : ℝ → ℂ :=
   (Ioc (-(1 / (2 * T))) (-(1 / (2 * T)) + T⁻¹)).indicator fun f => ∑' m : ℤ, X (f + m * T⁻¹)
 
-private theorem folded_band {f : ℝ} (hf : 1 / (2 * T) < |f|) : folded T X f = 0 := by
+/-- The folded spectrum vanishes above half the sampling rate. -/
+theorem folded_band {f : ℝ} (hf : 1 / (2 * T) < |f|) : folded T X f = 0 := by
   refine indicator_of_notMem (fun h => hf.not_ge ?_) _
   rw [show -(1 / (2 * T)) + T⁻¹ = 1 / (2 * T) by ring] at h
   exact abs_le.mpr ⟨h.1.le, h.2⟩
+
+/-- Folding does not change the spectrum at a frequency of the band that the other copies do not
+reach. -/
+theorem folded_eq_self {f : ℝ} (hf : f ∈ Ioc (-(1 / (2 * T))) (1 / (2 * T)))
+    (h : ∀ m : ℤ, m ≠ 0 → X (f + m * T⁻¹) = 0) : folded T X f = X f := by
+  rw [folded, show -(1 / (2 * T)) + T⁻¹ = 1 / (2 * T) by ring, indicator_of_mem hf,
+    tsum_eq_single 0 h, Int.cast_zero, zero_mul, add_zero]
 
 private theorem fourierInv_folded (hT : 0 < T) (hX : Integrable X) (t : ℝ) :
     𝓕⁻ (folded T X) t = ∫ f, 𝐞 (aliasFreq T f * t) * X f := by
@@ -147,13 +158,21 @@ private theorem fourierInv_folded (hT : 0 < T) (hX : Integrable X) (t : ℝ) :
     simp only [aliasFreq_add T, aliasFreq_eq_self h.1.le (h.2.lt_of_ne hf)]
   · rw [folded, indicator_of_notMem h, indicator_of_notMem h, mul_zero]
 
-private theorem fourierInv_folded_sample (hT : 0 < T) (hX : Integrable X) (n : ℤ) :
+/-- Folding the spectrum does not change the samples. -/
+theorem fourierInv_folded_sample (hT : 0 < T) (hX : Integrable X) (n : ℤ) :
     𝓕⁻ (folded T X) (n * T) = 𝓕⁻ X (n * T) := by
   rw [fourierInv_folded hT hX, fourierInv_apply]
   simp only [fourierChar_aliasFreq T]
 
-private theorem memLp_folded (hT : 0 < T) (hX : Integrable X)
+/-- The folded spectrum is square integrable when the samples are square summable. -/
+theorem memLp_folded (hX : Integrable X)
     (hs : Summable fun n : ℤ => ‖𝓕⁻ X (n * T)‖ ^ 2) : MemLp (folded T X) 2 := by
+  rcases le_or_gt T 0 with hT | hT
+  · have : folded T X = 0 := by
+      rw [folded, Ioc_eq_empty (by simpa using hT), indicator_empty]
+      rfl
+    rw [this]
+    exact MemLp.zero
   have hP : Fact (0 < T⁻¹) := ⟨inv_pos.mpr hT⟩
   have per := ForMathlib.PeriodicSum.periodic_tsum X T⁻¹
   have int : Integrable per.lift AddCircle.haarAddCircle := by
@@ -174,7 +193,7 @@ theorem hasSum_sample_mul_sinc_aliasFreq (hT : 0 < T) (hX : Integrable X)
     (hs : Summable fun n : ℤ => ‖𝓕⁻ X (n * T)‖ ^ 2) (t : ℝ) :
     HasSum (fun n : ℤ => 𝓕⁻ X (n * T) * Real.sinc (π * (t / T - n)))
       (∫ f, 𝐞 (aliasFreq T f * t) * X f) := by
-  have h := hasSum_sample_mul_sinc hT (memLp_folded hT hX hs)
+  have h := hasSum_sample_mul_sinc hT (memLp_folded hX hs)
     (ae_of_all _ fun f => folded_band) t
   simpa only [fourierInv_folded_sample hT hX, fourierInv_folded hT hX t] using h
 

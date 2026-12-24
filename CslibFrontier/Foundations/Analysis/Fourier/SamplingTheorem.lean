@@ -163,7 +163,7 @@ private theorem hasSum_mul_conj_spectrum (hT : 0 < T) (hX : MemLp X 2) (hY : Mem
   field_simp
 
 /-- Plancherel's theorem for the inverse Fourier integral of two integrable functions. -/
-private theorem integral_fourierInv_mul_conj (hX₁ : Integrable X) (hX : MemLp X 2)
+theorem integral_fourierInv_mul_conj (hX₁ : Integrable X) (hX : MemLp X 2)
     (hY₁ : Integrable Y) (hY : MemLp Y 2) :
     ∫ t, 𝓕⁻ X t * conj (𝓕⁻ Y t) = ∫ f, X f * conj (Y f) := by
   have h : inner ℂ (𝓕⁻ (hY.toLp Y)) (𝓕⁻ (hX.toLp X)) = inner ℂ (hY.toLp Y) (hX.toLp X) := by
