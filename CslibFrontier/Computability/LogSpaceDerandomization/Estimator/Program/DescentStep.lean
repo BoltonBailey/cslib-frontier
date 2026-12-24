@@ -75,6 +75,14 @@ def recNums : List Record → List ℕ
   | [] => []
   | r :: rs => r.code :: r.term :: r.token :: recNums rs
 
+/-- A list of records has three numbers per record. -/
+theorem length_recNums (rs : List Record) : (recNums rs).length = 3 * rs.length := by
+  induction rs with
+  | nil => rfl
+  | cons r rs ih =>
+    simp only [recNums, List.length_cons, ih]
+    omega
+
 /-- The numbers of a node: a tag, its own numbers, and the numbers of its records. -/
 def Node.nums : Node → List ℕ
   | .start i => [0, i]
