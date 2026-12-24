@@ -148,7 +148,8 @@ private theorem foldl_colorStep (G : Graph) {σ : List ℕ} (hnd : σ.Nodup) :
   | cons v rest ih =>
     obtain ⟨hv, hnd⟩ := List.nodup_cons.mp hnd
     rw [List.reverse_cons, List.foldl_append, ih hnd, List.foldl_cons, List.foldl_nil, colorStep,
-      List.map_cons, GreedyColoring.greedy, Function.update_self, List.filter_map, List.map_map]
+      List.map_cons, GreedyColoring.greedy_cons, Function.update_self, List.filter_map,
+      List.map_map]
     have hset : ((rest.filter (G.adjBool v)).map
         (GreedyColoring.greedy G.adjBool rest)).toFinset =
         (rest.toFinset.filter fun w => G.adjBool v w).image
