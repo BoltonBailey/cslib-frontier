@@ -44,9 +44,22 @@ Worst-Case to Average-Case Reductions*, ECCC TR26-360 / arXiv:2612.09000):
 
 > **Scope & quantitative-bound disclosure (`#18399` remains open):**
 > * The theorems below formalize the **existential, algebraic, combinatorial, and query-complexity
->   components** of TR26-360 §§4.3, 6–7, and Appendix A — not the full end-to-end quantum circuit /
+>   components** of TR26-360 §§4.3, 6-7, and Appendix A, not the full end-to-end quantum circuit /
 >   runtime reduction of Theorem 7.1 (or the algorithmic sampler of Theorem 4.9), which remain open
 >   in `#18399`.
+> * In Appendix A.1, `exists_randomness_avg_success_ge`, `freivalds_vec_eq_error_le`,
+>   `tv_advice_amplification_tail_le`, `poly_degree_inclusion_exclusion`, and
+>   `poly_inclusion_exclusion_self_correct` formalize only the finite expectation-averaging,
+>   scalar-powered Freivalds vector-equality error, scalar exponential-tail arithmetic, and
+>   inclusion-exclusion self-correction steps; full Lemmas A.3, A.4, A.5 and Theorem A.1 (with
+>   concrete computational models, Trevisan-Vadhan advice/runtime bounds, and a folded-polynomial
+>   verifier) remain open in `#18399`.
+> * In Appendix A.2, `singleMonomial_queryTree_success_le` formalizes only the single-monomial
+>   coefficient-query-tree step of Theorem A.7 (giving an `Ω(n^{d+1})` lower bound for fixed `d`);
+>   the two-oracle RSR model with an `ε`-average-case evaluation oracle `𝒪`, elimination of `𝒪_0`
+>   and non-multilinear/lower-degree coefficient queries, wiring to
+>   `zero_oracle_valid_for_singleMonomial`, and worst-case `∃ P 𝒪` impossibility of Theorem A.7
+>   remain open in `#18399`.
 > * The unconditional `𝔽₂ⁿ` sparse-shift 7-point recovery results
 >   (`exists_quad_bogolyubov_seven_point_f2_exp`, `exists_verified_sparse_shift_recovery_f2_exp`)
 >   are restricted to `p = 2` and consume Layer A's `robust_quadratic_bogolyubov_f2_exp` (via
@@ -78,18 +91,21 @@ Worst-Case to Average-Case Reductions*, ECCC TR26-360 / arXiv:2612.09000):
    genuinely wires `verified_goodSet_density_and_quality`, Layer A robust quadratic Bogolyubov,
    `exists_sparse_shift_in_quadraticVariety`, quantitative punctured-3-cube density,
    `QuadMap.seven_point_recovery`, and `QuadMap.shiftRecover_eq`.
-4. **Classical non-uniform WC→AC components for degree-`d` maps (Appendix A.1):**
-   `from_tv_advice_to_nonuniform` (Lemma A.3 / `lem:fromTVtoNU`),
-   `freivalds_poly_verification` (Lemma A.4 / `lem:verification`, via
-   `Cslib.Probability.Freivalds`),
-   `tv_advice_amplification` (Lemma A.5 / `lem:TV`),
+4. **Classical non-uniform WC-to-AC component steps for degree-`d` maps (Appendix A.1):**
+   `exists_randomness_avg_success_ge` (finite expectation-averaging step of Lemma A.3 /
+   `lem:fromTVtoNU`),
+   `freivalds_vec_eq_error_le` (scalar-powered Freivalds vector-equality error-bound step of
+   Lemma A.4 / `lem:verification`, via `Cslib.Probability.Freivalds`),
+   `tv_advice_amplification_tail_le` (scalar exponential-tail arithmetic step of Lemma A.5 /
+   `lem:TV`),
    `poly_degree_inclusion_exclusion` (Eq. `eq:incl-excl`, via `MvPolynomial.shift`), and
    `poly_inclusion_exclusion_self_correct` (randomized inclusion-exclusion self-correction step of
    Theorem A.1 / `thm:nonuniform`).
-5. **Unconditional `Ω(n^{d+1})` impossibility of uniform classical RSRs (Appendix A.2):**
+5. **Single-monomial coefficient-query-tree step for uniform classical RSRs (Appendix A.2):**
    `singleMonomialEval`, `zero_oracle_valid_for_singleMonomial`, `singleMonomialOracle`,
-   `card_singleMonomial_tree_wins_le`, and `no_uniform_classical_rsr_degree_d` (Theorem A.7,
-   directly over `Cslib.QueryTree`).
+   `card_singleMonomial_tree_wins_le`, and `singleMonomial_queryTree_success_le`
+   (single-monomial coefficient-query-tree step of Theorem A.7 over `Cslib.QueryTree`, yielding
+   an `Ω(n^{d+1})` lower bound for fixed `d`).
 
 ## References
 
@@ -486,13 +502,15 @@ theorem exists_verified_sparse_shift_recovery_of_relative_u3_inverse {C₀ k₀ 
       (hqual _ (mem_inter.mp h23).1) (hqual _ (mem_inter.mp h123).1),
     fun Q => by rw [← hrec Q, QuadMap.shiftRecover_eq]⟩
 
-/-! ### Part 2: Classical Non-Uniform WC→AC Components for Degree-`d` Maps (Appendix A.1) -/
+/-! ### Part 2: Classical Non-Uniform WC-to-AC Component Steps for Degree-`d` Maps (App. A.1) -/
 
-/-- **Lemma A.3 (`lem:fromTVtoNU`) of TR26-360**: fixing the best randomness string `r*` turns a
-randomized algorithm `B(x, r)` (with Trevisan–Vadhan advice determined by `r`) into a
-deterministic non-uniform algorithm `C(x) = B(x, r*)` with at least the same average-case success
-probability. -/
-theorem from_tv_advice_to_nonuniform {X R Y : Type*} [Fintype X] [Fintype R] [Nonempty R]
+/-- **Finite expectation-averaging step of TR26-360 Lemma A.3 (`lem:fromTVtoNU`)**: this lemma
+falls short of TR26-360 Lemma A.3 (it formalizes only the finite expectation-averaging step over
+arbitrary functions, without a computational model, Trevisan-Vadhan advice string `a(r)`,
+advice-length/randomness-length bounds, or runtime/size preservation for `x ↦ B x r₀`, which
+remain open in `#18399`). Over finite types `X` and nonempty `R`, there exists a fixed coin string
+`r₀ : R` achieving at least the double-expectation agreement with `f : X → Y`. -/
+theorem exists_randomness_avg_success_ge {X R Y : Type*} [Fintype X] [Fintype R] [Nonempty R]
     [DecidableEq Y] (f : X → Y) (B : X → R → Y) :
     ∃ r₀ : R,
       (𝔼 r : R, 𝔼 x : X, if B x r = f x then (1 : ℝ) else 0) ≤
@@ -502,11 +520,39 @@ theorem from_tv_advice_to_nonuniform {X R Y : Type*} [Fintype X] [Fintype R] [No
   exact ⟨r₀, (Finset.expect_le_expect fun r _ => hr₀ r (mem_univ r)).trans_eq
     (Finset.expect_const Finset.univ_nonempty (g r₀))⟩
 
-/-- **Lemma A.4 (`lem:verification`) of TR26-360 — Freivalds verification of polynomial map
-evaluation**: repeating the random linear-combination check `k = ⌈log_{|F|}(1 / ε)⌉` times accepts
-every valid evaluation `y = v` with probability `1` and rejects every invalid `y ≠ v` with
-probability at least `1 - ε`, proved via `Cslib.Probability.card_filter_mulVec_eq_mul_card_le`. -/
-theorem freivalds_poly_verification {n : ℕ} {F : Type*} [Field F] [Fintype F] [DecidableEq F]
+private example :
+    let f : Bool → Bool := id
+    let B : Bool → Bool → Bool := fun x r => if r then x else !x
+    (𝔼 r : Bool, 𝔼 x : Bool, if B x r = f x then (1 : ℝ) else 0) = 1 / 2 ∧
+    ∃ r₀ : Bool, r₀ = true ∧
+      (𝔼 r : Bool, 𝔼 x : Bool, if B x r = f x then (1 : ℝ) else 0) <
+        𝔼 x : Bool, if B x r₀ = f x then (1 : ℝ) else 0 := by
+  intro f B
+  have havg : (𝔼 r : Bool, 𝔼 x : Bool, if B x r = f x then (1 : ℝ) else 0) = 1 / 2 := by
+    simp only [Fintype.expect_eq_sum_div_card, Fintype.sum_bool, Fintype.card_bool, B, f, id_eq]
+    norm_num
+  have htrue : (𝔼 x : Bool, if B x true = f x then (1 : ℝ) else 0) = 1 := by
+    simp only [Fintype.expect_eq_sum_div_card, Fintype.sum_bool, Fintype.card_bool, B, f, id_eq]
+    norm_num
+  have hfalse : (𝔼 x : Bool, if B x false = f x then (1 : ℝ) else 0) = 0 := by
+    simp only [Fintype.expect_eq_sum_div_card, Fintype.sum_bool, Fintype.card_bool, B, f, id_eq]
+    norm_num
+  obtain ⟨r₀, hr₀⟩ := exists_randomness_avg_success_ge f B
+  have hr₀_eq : r₀ = true := by
+    cases r₀
+    · rw [havg, hfalse] at hr₀; norm_num at hr₀
+    · rfl
+  exact ⟨havg, r₀, hr₀_eq, by rw [hr₀_eq, havg, htrue]; norm_num⟩
+
+/-- **Scalar-powered Freivalds vector-equality error-bound step of TR26-360 Lemma A.4
+(`lem:verification`)**: this lemma falls short of TR26-360 Lemma A.4 (it proves only the
+scalar-powered `acceptOne ^ k` error bound for bare vectors `v, y : Fin n → F`, omitting the
+polynomial map `P : Fin n → MvPolynomial (Fin n) F`, folded polynomial `∑ i, r i • P i`,
+`k`-repetition sample space, and advice/evaluation-time bounds, which remain open in `#18399`).
+Repeating the random linear-combination check `k = ⌈log_{|F|}(1 / ε)⌉` times accepts every valid
+`y = v` with probability `1` and bounds `acceptOne ^ k ≤ ε` whenever `y ≠ v`, proved via
+`Cslib.Probability.card_filter_mulVec_eq_mul_card_le`. -/
+theorem freivalds_vec_eq_error_le {n : ℕ} {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     (v y : Fin n → F) {ε : ℝ} (hε : 0 < ε) :
     let k := Nat.clog (Fintype.card F) (Nat.ceil (1 / ε))
     let acceptOne : ℝ :=
@@ -546,10 +592,34 @@ theorem freivalds_poly_verification {n : ℕ} {F : Type*} [Field F] [Fintype F] 
       simpa [one_div] using (Nat.le_ceil (1 / ε)).trans (by exact_mod_cast hclog)
     exact (pow_le_pow_left₀ (by dsimp only [acceptOne]; positivity) hle1 k).trans hpow
 
-/-- **Lemma A.5 (`lem:TV`) of TR26-360 — Exponential-tail amplification bound**:
-for `α ≤ 1`, `β > 0`, and `t ≥ 1` with `Real.log (2 / β) ≤ t * α`,
+private example :
+    let v : Fin 2 → ZMod 2 := ![1, 0]
+    let y : Fin 2 → ZMod 2 := ![0, 0]
+    let k := Nat.clog (Fintype.card (ZMod 2)) (Nat.ceil (1 / (1 / 4 : ℝ)))
+    let accept (u : Fin 2 → ZMod 2) : ℝ :=
+      ((univ.filter fun r : Fin 2 → ZMod 2 => dotProduct r v = dotProduct r u).card : ℝ) /
+        (Fintype.card (ZMod 2) : ℝ) ^ 2
+    k = 2 ∧ accept v ^ k = 1 ∧ accept y ^ k ≤ 1 / 4 ∧ accept y ^ k < 1 := by
+  intro v y k accept
+  have hk : k = 2 := by
+    have hceil : Nat.ceil (1 / (1 / 4 : ℝ)) = 4 := by norm_num
+    simp only [k, ZMod.card, hceil]
+    decide
+  have hε : (0 : ℝ) < 1 / 4 := by norm_num
+  have h1 := (freivalds_vec_eq_error_le v v hε).1 rfl
+  have hne : y ≠ v := fun h => by
+    have h0 := congrFun h 0
+    simp only [y, v, Matrix.cons_val_zero] at h0
+    exact zero_ne_one h0
+  have h2 := (freivalds_vec_eq_error_le v y hε).2 hne
+  exact ⟨hk, h1, h2, lt_of_le_of_lt h2 (by norm_num)⟩
+
+/-- **Scalar exponential-tail arithmetic step of TR26-360 Lemma A.5 (`lem:TV`)**: this lemma falls
+short of TR26-360 Lemma A.5 (it proves only the real-number exponential-tail inequality, with no
+randomized solver, verifier, Trevisan-Vadhan advice, probability space, or union bound, which
+remain open in `#18399`). For `α ≤ 1`, `β > 0`, and `t ≥ 1` with `Real.log (2 / β) ≤ t * α`,
 `(1 - α) ^ t + t * (β / (2 * t)) ≤ β`. -/
-theorem tv_advice_amplification {α β : ℝ} {t : ℕ} (hα1 : α ≤ 1)
+theorem tv_advice_amplification_tail_le {α β : ℝ} {t : ℕ} (hα1 : α ≤ 1)
     (hβ0 : 0 < β) (ht1 : 1 ≤ t) (ht : Real.log (2 / β) ≤ (t : ℝ) * α) :
     (1 - α) ^ t + (t : ℝ) * (β / (2 * (t : ℝ))) ≤ β := by
   have ht0 : (0 : ℝ) < t := by positivity
@@ -561,6 +631,25 @@ theorem tv_advice_amplification {α β : ℝ} {t : ℕ} (hα1 : α ≤ 1)
     exact Real.exp_le_exp.mpr (by linarith)
   have h3 : (t : ℝ) * (β / (2 * (t : ℝ))) = β / 2 := by field_simp
   linarith
+
+private example :
+    (1 - (1 / 2 : ℝ)) ^ (5 : ℕ) + (5 : ℝ) * ((1 / 4 : ℝ) / (2 * (5 : ℝ))) ≤ 1 / 4 := by
+  have hexp : (2 / (1 / 4 : ℝ)) ≤ Real.exp ((5 : ℝ) * (1 / 2)) := by
+    have hstep : (5 / 4 : ℝ) ≤ Real.exp (1 / 4) := by
+      linarith [Real.add_one_le_exp (1 / 4 : ℝ)]
+    have hpow : (5 / 4 : ℝ) ^ 10 ≤ (Real.exp (1 / 4)) ^ 10 :=
+      pow_le_pow_left₀ (by norm_num) hstep 10
+    rw [← Real.exp_natCast_mul] at hpow
+    have hnum : (2 / (1 / 4 : ℝ)) ≤ (5 / 4 : ℝ) ^ 10 := by norm_num
+    have harg : ((10 : ℕ) : ℝ) * (1 / 4 : ℝ) = (5 : ℝ) * (1 / 2) := by norm_num
+    rw [harg] at hpow
+    exact hnum.trans hpow
+  have hlog : Real.log (2 / (1 / 4 : ℝ)) ≤ (5 : ℝ) * (1 / 2) := by
+    calc Real.log (2 / (1 / 4 : ℝ))
+        ≤ Real.log (Real.exp ((5 : ℝ) * (1 / 2))) := Real.log_le_log (by norm_num) hexp
+      _ = (5 : ℝ) * (1 / 2) := Real.log_exp _
+  exact tv_advice_amplification_tail_le (α := 1 / 2) (β := 1 / 4) (t := 5)
+    (by norm_num) (by norm_num) (by omega) hlog
 
 /-- Splitting a sum over subsets `S : Finset (Fin (d + 2))` according to membership of
 `Fin.last (d + 1)` via `Fin.castSuccEmb`. -/
@@ -736,7 +825,7 @@ theorem poly_inclusion_exclusion_self_correct {n d : ℕ} {F : Type*} [CommRing 
     _ ≤ 𝔼 r : Fin (d + 1) → (Fin n → F), if selfCorrect r = evalP x then (1 : ℝ) else 0 :=
         Finset.expect_le_expect fun r _ => hpt r
 
-/-! ### Part 3: Unconditional Impossibility of Uniform Classical RSRs (Appendix A.2, Thm. A.7) -/
+/-! ### Part 3: Single-Monomial Query-Tree Step for Uniform Classical RSRs (App. A.2, Thm. A.7) -/
 
 /-- Index type `(i, S)` of single-monomial degree-`d` polynomial maps `p_{i,S} : F^n → F^n`
 (`p_i(x) = ∏_{s ∈ S} x_s`, `p_j = 0` for `j ≠ i`, TR26-360 §A.2). -/
@@ -781,9 +870,11 @@ theorem singleMonomialEval_ones {n : ℕ} {F : Type*} [CommRing F]
 
 /-- **Validity of the constant-zero oracle `𝒪_0` for every `p_{i,S}` (TR26-360 §A.2)**:
 for any finite field `F` and `d ≥ 1` with `|S| = d`,
-`Pr_x[p_{i,S}(x) = 0] = 1 - (1 - 1 / |F|)^d ≥ 1 / |F|`. -/
+`Pr_x[p_{i,S}(x) = 0] = 1 - (1 - 1 / |F|)^d` and `1 / |F| ≤ Pr_x[p_{i,S}(x) = 0]`. -/
 theorem zero_oracle_valid_for_singleMonomial {n d : ℕ} {F : Type*} [Field F] [Fintype F]
     [DecidableEq F] (hd : 1 ≤ d) (i : Fin n) {S : Finset (Fin n)} (hS : S.card = d) :
+    ((univ.filter fun x : Fin n → F => singleMonomialEval i S x = 0).card : ℝ) /
+        (Fintype.card F : ℝ) ^ n = 1 - (1 - 1 / (Fintype.card F : ℝ)) ^ d ∧
     (1 : ℝ) / (Fintype.card F : ℝ) ≤
       ((univ.filter fun x : Fin n → F => singleMonomialEval i S x = 0).card : ℝ) /
         (Fintype.card F : ℝ) ^ n := by
@@ -841,13 +932,25 @@ theorem zero_oracle_valid_for_singleMonomial {n d : ℕ} {F : Type*} [Field F] [
     have hdiv := congrArg (fun t => t / (Fintype.card F : ℝ) ^ n) hpartR
     rw [add_div, div_self (by positivity), hnz_div] at hdiv
     linarith
-  rw [hzero_div]
-  have hbase : 0 ≤ 1 - 1 / (Fintype.card F : ℝ) := by linarith [(div_le_one hq_pos).mpr hq_ge1]
-  have hle1 : 1 - 1 / (Fintype.card F : ℝ) ≤ 1 := by
-    linarith [show (0 : ℝ) ≤ 1 / Fintype.card F by positivity]
   have hpow_le : (1 - 1 / (Fintype.card F : ℝ)) ^ d ≤ 1 - 1 / (Fintype.card F : ℝ) := by
+    have hbase : 0 ≤ 1 - 1 / (Fintype.card F : ℝ) := by linarith [(div_le_one hq_pos).mpr hq_ge1]
+    have hle1 : 1 - 1 / (Fintype.card F : ℝ) ≤ 1 := by
+      linarith [show (0 : ℝ) ≤ 1 / Fintype.card F by positivity]
     simpa using pow_le_pow_of_le_one hbase hle1 hd
-  linarith
+  exact ⟨hzero_div, by linarith⟩
+
+private example :
+    let S : Finset (Fin 4) := {0, 1}
+    ((univ.filter fun x : Fin 4 → ZMod 2 => singleMonomialEval 0 S x = 0).card : ℝ) /
+        (Fintype.card (ZMod 2) : ℝ) ^ 4 = 3 / 4 ∧
+    (1 / 2 : ℝ) ≤
+      ((univ.filter fun x : Fin 4 → ZMod 2 => singleMonomialEval 0 S x = 0).card : ℝ) /
+        (Fintype.card (ZMod 2) : ℝ) ^ 4 := by
+  intro S
+  have h := zero_oracle_valid_for_singleMonomial (n := 4) (d := 2) (F := ZMod 2)
+    (by omega) (0 : Fin 4) (S := S) (by decide)
+  rw [ZMod.card] at h ⊢
+  exact ⟨by rw [h.1]; norm_num, by linarith [h.2]⟩
 
 /-- Coefficient oracle of the single-monomial map `p_{i,S}`: returns `1` at `idx = (i, S)` and
 `0` everywhere else. -/
@@ -912,16 +1015,18 @@ theorem card_singleMonomial_tree_wins_le {n d : ℕ} {F : Type*} [Field F] [Deci
     have hih := card_singleMonomial_tree_wins_le (next 0)
     finset_card [hsub, hih]
 
-/-- **Theorem A.7 of TR26-360 — Impossibility of `o(n^{d+1})`-query uniform classical random
-self-reductions for degree-`d` polynomial maps**:
-for any finite field `F`, any `n, d ≥ 1` with `d ≤ n`, and any randomized uniform adaptive
-coefficient-query algorithm (`alg : Ω → Cslib.QueryTree (MonomialIdx n d) F (Fin n → F) t` over a
-nonempty finite coin space `Ω`), its average success probability over uniform `p_{i,S}` at
-`x = 1^n` with the valid `ε`-average-case zero oracle `𝒪_0` (`ε ≤ 1 / |F|`) is at most
-`t / (n * C(n, d)) + 1 / n`.
-Consequently, no uniform `ε`-tolerant classical RSR with `t / (n * C(n, d)) + 1 / n < 2 / 3` can
-achieve worst-case success `≥ 2 / 3` across all degree-`d` polynomial maps. -/
-theorem no_uniform_classical_rsr_degree_d {n d t : ℕ} {F Ω : Type*}
+/-- **Single-monomial coefficient-query-tree step of TR26-360 Theorem A.7**: this lemma falls
+short of TR26-360 Theorem A.7 (it bounds only query trees over `MonomialIdx n d` querying the
+point function `singleMonomialOracle (i, S)`, omitting the two-oracle RSR model with an
+`ε`-average-case evaluation oracle `𝒪`, elimination of `𝒪_0` and non-multilinear/lower-degree
+coefficient queries, wiring to `zero_oracle_valid_for_singleMonomial`, and the worst-case `∃ P 𝒪`
+impossibility; full Theorem A.7 remains open in `#18399`). For any field `F`, `n ≥ 1`, `d ≤ n`,
+and randomized adaptive coefficient-query tree
+`alg : Ω → Cslib.QueryTree (MonomialIdx n d) F (Fin n → F) t` over a nonempty finite coin space
+`Ω`, the average success probability over uniform `p_{i,S}` at `x = 1^n` is at most
+`t / (n * C(n, d)) + 1 / n` (giving an `Ω(n^{d+1})` query lower bound for fixed `d`, where
+`t = o(n^{d+1})` makes the bound `o(1)`). -/
+theorem singleMonomial_queryTree_success_le {n d t : ℕ} {F Ω : Type*}
     [Field F] [DecidableEq F] [Fintype Ω] [Nonempty Ω]
     (hn : 1 ≤ n) (hdn : d ≤ n)
     (alg : Ω → QueryTree (MonomialIdx n d) F (Fin n → F) t) :
@@ -957,5 +1062,16 @@ theorem no_uniform_classical_rsr_degree_d {n d t : ℕ} {F Ω : Type*}
         congr 1
         have hchR : (Nat.choose n d : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hch_pos.ne'
         field_simp
+
+private example (alg : Unit → QueryTree (MonomialIdx 4 2) (ZMod 2) (Fin 4 → ZMod 2) 1) :
+    (𝔼 idx : MonomialIdx 4 2, 𝔼 ω : Unit,
+      let (i, S) := idx
+      if (alg ω).eval (singleMonomialOracle (i, S)) = singleMonomialEval i S.val (fun _ => 1)
+      then (1 : ℝ) else 0) < 2 / 3 := by
+  have hle := singleMonomial_queryTree_success_le (n := 4) (d := 2) (t := 1) (F := ZMod 2)
+    (by omega) (by omega) alg
+  have hch : Nat.choose 4 2 = 6 := by decide
+  rw [hch] at hle
+  linarith [show (1 : ℝ) / ((4 * 6 : ℕ) : ℝ) + 1 / (4 : ℝ) < 2 / 3 by norm_num]
 
 end Cslib.Complexity.Quantum.WorstToAverage
