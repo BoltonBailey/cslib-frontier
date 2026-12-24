@@ -334,13 +334,15 @@ theorem evalQuotHash_keyQuotient_eq (U n_max : ℕ) (θ : QuotHashSeed U n_max) 
 
 theorem feistelBucketHash_val_eq_hValOfSeed (U n_max : ℕ) (θ : QuotHashSeed U n_max) (u : Fin U) :
     (feistelBucketHash n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot u).val =
-      feistelBucket (bucketBits n_max) (hValOfSeed U n_max θ) u.val :=
-  feistelBucketHash_val_eq_feistelBucket ..
+      feistelBucket (bucketBits n_max) (hValOfSeed U n_max θ) u.val := by
+  rw [feistelBucketHash_val_eq_feistelBucket, feistelBucket, feistelBucket,
+    hValOfSeed, evalQuotHash_keyQuotient_eq]
 
 theorem feistelLocalMicro_val_eq_mOfSeed (U n_max : ℕ) (θ : QuotHashSeed U n_max) (u : Fin U) :
     (feistelLocalMicro n_max (qStage1 U n_max θ.top) (polyStage2 U n_max) θ.bot u).val =
-      mOfSeed U n_max θ (keyQuotient (bucketBits n_max) u.val) :=
-  (Nat.shiftRight_eq_div_pow _ _).symm
+      mOfSeed U n_max θ (keyQuotient (bucketBits n_max) u.val) := by
+  rw [feistelLocalMicro, mOfSeed, hValOfSeed, evalQuotHash_keyQuotient_eq,
+    Nat.shiftRight_eq_div_pow]
 
 /-- Per-bucket quotient-to-value map induced by an abstract dictionary state
 `s_abs : Dictionary.State U` via `feistelReconstruct`. -/

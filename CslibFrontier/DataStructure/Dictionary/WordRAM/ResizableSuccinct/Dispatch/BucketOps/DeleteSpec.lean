@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.DeletePrep
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.DeleteFinish
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
 # Dictionary-Level Two-Phase Deletion Specification (`DictStateInv`)
@@ -90,20 +89,20 @@ theorem compDeleteWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items :
   obtain ⟨L, hb_inv⟩ := hinv.hbucket
   set b := feistelBucket (bucketBits N) (hValOfSeed U N θ) u.val
   set m := mOfSeed U N θ q
+  have hbf : feistelBucket (bucketBits N) (fun _ => h_q) u.val = b := by
+    simp only [b, h_q, q, feistelBucket]
   obtain ⟨hb_eq, hq_eq, hm_eq, hb_lt, hm_lt, hslot, hpre_prep⟩ :=
     compDispatch_spec henv hfit_off hinv hcpl hm_items u
   have hwf := ghostDictParamsWf henv.pos_w henv.le_U henv.lt_pow_U henv.le_pow_V
   have hg_env := ghostDictEnvGen henv.pos_w henv.le_U henv.lt_pow_U henv.le_pow_V
   obtain ⟨found, j_del, phys_del, q_last, hres_fix_prep, _, _, hq_last_lt, _, _, _, hinv_fix', _⟩ :=
     deleteWithHashProg_dict_spec (w := ghostW w) hwf hg_env θ hinv u
-  have hchain : IsDLChain N (lmHead N (compLmAt metaBase U w N s.mem) b m)
-      (lmPrev N (compLmAt metaBase U w N s.mem) b)
-      (lmNext N (compLmAt metaBase U w N s.mem) b) (L b m) := by
-    rw [hcpl.lm_eq]; exact hb_inv.hchains.1 b hb_lt m hm_lt
-  have hc_lt : ∀ j ∈ L b m, j < bCount N (compGmAt metaBase U w N s.mem) b := fun j hj => by
-    rw [hcpl.gm_eq]; exact ((hb_inv.hchain_mem b hb_lt m hm_lt j).mp hj).1
+  have hchain := hcpl.lm_eq.symm ▸ hb_inv.hchains.1 b hb_lt m hm_lt
+  have hc_lt (j : ℕ) (hj : j ∈ L b m) :=
+    hcpl.gm_eq.symm ▸ ((hb_inv.hchain_mem b hb_lt m hm_lt j).mp hj).1
   obtain ⟨hst_dp, hres_dp, hcost_dp⟩ := compDeletePrepWithHashGenProg_spec (u := u.val) (h_q := h_q)
-    henv hcpl hslot hm_items hb_lt hm_lt hchain hc_lt
+    henv hcpl hslot hm_items (hbf.symm ▸ hb_lt) hm_lt (hbf.symm ▸ hchain) (hbf.symm ▸ hc_lt)
+  rw [hbf] at hres_dp hcost_dp
   have hfix_prep_eq : (Memory.spec 0).clientResult s_fix
       (deletePrepWithHashProg U V (ghostW w) N ⟨0, u.val, h_q⟩) =
       (Memory.spec 0).clientResult s_fix
@@ -112,20 +111,17 @@ theorem compDeleteWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items :
       (Prod.ext (Prod.ext (Prod.ext rfl (and_mask_xor_eq_feistelBucket (bucketBits N) u.val h_q))
         (Nat.shiftRight_eq_div_pow u.val (bucketBits N))) rfl)
   obtain ⟨hlen_pr, hovf_pr, _⟩ := chain_and_overflow_le_probeExcess θ hb_inv u
-  have henv_mid : CompEpochEnv U V w N metaBase itemBase m_items s_mid :=
-    henv.of_mem_eq hmid_fr.ge
+  have henv_mid := henv.of_mem_eq hmid_fr.ge
   obtain ⟨hgm_mid, hcpl_mid⟩ := fixedCoupled_of_above_lm henv.pos_w henv.meta_le_item hcpl hmid_out
   refine ⟨found, j_del, phys_del, q_last, ?_⟩
   intro prep h_q_last d_fin prog_fin s' gm₀ gm'
   set m_last := mOfSeed U N θ q_last
-  have hm_last_lt : m_last < numMicroPerBucket N := mOfSeed_lt U N θ q_last
+  have hm_last_lt := mOfSeed_lt U N θ q_last
   have hgm_eq : compGmAt metaBase U w N s.mem =
       gmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem := hcpl.gm_eq
-  have hprep_comp_cost : memoryCost prog_prep s ≤
-      42 + 12 * probeExcess N (qStage1 U N θ.top) (polyStage2 U N) θ.bot
-        (Dictionary.dom s_abs) u := by
-    have hbf : feistelBucket (bucketBits N) (fun _ => h_q) u.val = b := rfl
-    rw [hgm_eq, hbf] at hcost_dp
+  have hprep_comp_cost : memoryCost prog_prep s ≤ 42 + 12 *
+      probeExcess N (qStage1 U N θ.top) (polyStage2 U N) θ.bot (Dictionary.dom s_abs) u := by
+    rw [hgm_eq] at hcost_dp
     dsimp only [prog_prep, d_prep, b, q, m, probeExcess] at hcost_dp hlen_pr hovf_pr ⊢
     omega
   have hfit_hq_last : Fits w h_q_last :=
@@ -149,8 +145,7 @@ theorem compDeleteWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items :
       obtain ⟨hf1, hj_lt_fix, hq_del, hphys_eq_fix, hq_last_eq⟩ := hbr
       refine ⟨⟨fun _ => hbm_eq.symm ▸ (hb_inv.hmap_dom b hb_lt q).mpr hex, fun _ => hf1⟩,
         fun _ => ?_⟩
-      dsimp only [gm_mid]
-      rw [hgm_mid, hgm_eq]
+      simp only [gm_mid, hgm_mid, hgm_eq]
       exact ⟨hj_lt_fix, hphys_eq_fix,
         fun hj_cap => (hb_inv.hchain_mem b hb_lt m hm_lt j_del).mpr
           ⟨hj_lt_fix, hj_cap, by rw [hq_del]⟩,
@@ -165,16 +160,19 @@ theorem compDeleteWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items :
         (u.isLt.trans henv.lt_pow_U) (hValOfSeed_lt U N θ q))
       hfit_hq_last (fits_const_of_offCompItems hfit_off (by decide)) fun hf1 => by
         obtain ⟨hj_lt, hphys_eq, hmem_del, hmem_last⟩ := hfound_slot hf1
+        rw [hbf]
         exact ⟨henv_mid, hcpl_mid, hgm_mid.symm ▸ hslot, hgm_mid.symm ▸ hm_items, hb_lt, hm_lt,
           hm_last_lt, hj_lt, hphys_eq, hb_inv.hchains, hmem_del, hmem_last⟩
-  unfold deleteFinishWithHashProg deleteFinishWithHashGenProg at hinv_fix'
-  simp only [succinct_param_simps, pure_bind, and_mask_xor_eq_feistelBucket,
-    deleteFinishGenProg, deleteFoundGenProg_mk] at hinv_fix'
+  simp only [deleteFinishWithHashProg, deleteFinishWithHashGenProg, succinct_param_simps,
+    pure_bind, and_mask_xor_eq_feistelBucket, deleteFinishGenProg, deleteFoundGenProg_mk,
+    ← feistelBucket.eq_1 (bucketBits N) (hValOfSeed U N θ) u.val] at hinv_fix'
   obtain ⟨hfr_fin, hcpl_fin, hcost_fin⟩ :=
-    compDeleteFinishWithHashGenProg_effect hcpl_mid fun hf1 =>
-      let ⟨hj_lt, hphys_eq, hmem_del, hmem_last⟩ := hfound_slot hf1
-      ⟨henv_mid, hgm_mid.symm ▸ hslot, hgm_mid.symm ▸ hm_items, hb_lt, hm_lt, hm_last_lt,
+    compDeleteFinishWithHashGenProg_effect hcpl_mid fun hf1 => by
+      obtain ⟨hj_lt, hphys_eq, hmem_del, hmem_last⟩ := hfound_slot hf1
+      rw [hbf]
+      exact ⟨henv_mid, hgm_mid.symm ▸ hslot, hgm_mid.symm ▸ hm_items, hb_lt, hm_lt, hm_last_lt,
         hj_lt, hphys_eq, hb_inv.hchains, hmem_del, hmem_last⟩
+  rw [hbf] at hcpl_fin
   rw [hgm_mid] at hcost_fin
   refine ⟨(hres_dp.trans hfix_prep_eq.symm).trans hres_fix_prep, hfound_iff, hpre_prep, hst_dp,
     hq_last_lt, hpre_fin, hfr_fin, ⟨_, ?_, hcpl_fin⟩, ?_⟩

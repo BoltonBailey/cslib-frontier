@@ -603,8 +603,8 @@ theorem readOldItemKeyValGenProg_spec {w U V N n oldMetaBase oldItemBase idx_d :
     rw [(hq_ro _ _).2.1, (hv_ro _ _).2.1, (hb_ro _ _).2.1, prog_clientResult_bind, hres_eh,
       prog_clientResult_bind,
       clientResult_feistelReconstructProg oldCp _ _ _ (cpBucketMask_mk U V w N),
-      cpBucketBits_mk, prog_clientResult_pure]
-    rfl
+      cpBucketBits_mk, prog_clientResult_pure, reconstructKeyAt, feistelReconstruct,
+      feistelReconstruct]
 
 theorem realizesBounded_readOldItemKeyValGen :
     RealizesBounded .exact readOldItemKeyValGenProg
@@ -638,7 +638,10 @@ theorem realizesBounded_readOldItemKeyValGen :
         (fits_compFeistelCoords (V := V) (s := s) hw hNU hU hV hfit (Nat.two_pow_pos w)
           (hValOfSeed_lt U N θ _)).2.1,
         hcp_fit ⟨20, by decide⟩, hcp_fit ⟨21, by decide⟩, cpBucketMask_mk U V w N,
-        by rw [cpBucketBits_mk]; exact hrec_lt.trans hU⟩)
+        by
+          rw [cpBucketBits_mk, feistelReconstruct]
+          rw [reconstructKeyAt, feistelReconstruct] at hrec_lt
+          exact hrec_lt.trans hU⟩)
 
 /-! ## Section 4: Fresh-Key Streaming Insertion (`streamInsertFreshGenProg`) -/
 
@@ -783,8 +786,8 @@ theorem streamInsertFreshGenProg_spec {w U V N m_cap newMetaBase arenaBase u v :
         (feistelBucket (bucketBits N) (hValOfSeed U N θ) u,
           mOfSeed U N θ (keyQuotient (bucketBits N) u))), (u, v))) := by
     dsimp only [s', prog, d, streamInsertFreshGenProg]
-    rw [(hq_ro _ _).1, StateTransitionSpec.clientState_bind, hres_eh, (hc_ro _ _).1]
-    rfl
+    rw [(hq_ro _ _).1, StateTransitionSpec.clientState_bind, hres_eh, (hc_ro _ _).1,
+      pure_bind, feistelBucket, feistelBucket, mOfSeed]
   have hlm_le := offCompLM_le_offCompItems U w N
   refine ⟨⟨U, V, N, m_cap, θ, s_abs, s_fix, hu, henv, hfit, rfl, rfl, hrep, hinv, hcpl,
       htot_lt, hm_cap, hv, hfresh⟩,
@@ -796,7 +799,9 @@ theorem streamInsertFreshGenProg_spec {w U V N m_cap newMetaBase arenaBase u v :
   · dsimp only [prog, d, streamInsertFreshGenProg]
     rw [(hq_ro _ _).2.2.2]
     exact validProg_bind (fun _ => hv_eh) (by
-      rw [hres_eh, (hc_ro _ _).2.2.2]; exact validProg_compInsertAppendNewGen hpre_app)
+      rw [hres_eh, (hc_ro _ _).2.2.2, pure_bind, feistelBucket]
+      rw [feistelBucket, mOfSeed] at hpre_app
+      exact validProg_compInsertAppendNewGen hpre_app)
   · rw [hs'_eq]
     dsimp only [prog, d, streamInsertFreshGenProg]
     rw [(hq_ro _ _).2.2.1, memoryCost_compExtractQuotGenProg, memoryCost_bind', hres_eh,
@@ -830,8 +835,11 @@ theorem realizesBounded_streamInsertFreshGen :
     | exact heh_pre
     | exact fits_compFeistelCoords henv.pos_w henv.le_U henv.lt_pow_U henv.le_pow_V hfit
         (hu.trans henv.lt_pow_U) (hValOfSeed_lt U N θ _)
-    | exact (streamInsertFresh_afterHash hu henv hfit hrep hinv hcpl htot_lt hm_cap hv
-        hfresh).2.2.2.2.2.2.2.1)
+    | have hpre := (streamInsertFresh_afterHash hu henv hfit hrep hinv hcpl htot_lt hm_cap hv
+          hfresh).2.2.2.2.2.2.2.1
+      rw [feistelBucket, mOfSeed] at hpre
+      rw [feistelBucket]
+      exact hpre)
 
 /-! ## Section 5: Full `n`-Item Single-Tape Streaming Loop and Relocation -/
 

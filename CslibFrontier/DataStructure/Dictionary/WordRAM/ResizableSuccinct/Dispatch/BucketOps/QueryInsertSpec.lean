@@ -83,9 +83,11 @@ theorem compQueryWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items : 
   obtain ⟨hlen_pr, hovf_pr, _⟩ := chain_and_overflow_le_probeExcess θ hb_inv u
   obtain ⟨hst_qh, hres_qh, hcost_qh⟩ :=
     compQueryWithHashGenProg_exec U V w N metaBase itemBase u.val h_q s
-  have hbf : feistelBucket (bucketBits N) (fun _ => h_q) u.val = b := rfl
+  have hbf : feistelBucket (bucketBits N) (fun _ => h_q) u.val = b := by
+    dsimp only [b]
+    rw [feistelBucket, feistelBucket]
   have hmf : h_q >>> bucketBits N = m := rfl
-  rw [hbf, hmf] at hcost_qh
+  rw [hbf, hmf] at hst_qh hres_qh hcost_qh
   have heh : epochHashSpace U (ghostW w) N = hashSpace U (ghostW w) N := rfl
   have hfix_eq : (Memory.spec 0).clientResult s_fix
       (queryWithHashProg U V (ghostW w) N ⟨0, u.val, h_q⟩) =
@@ -94,7 +96,10 @@ theorem compQueryWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items : 
     simp only [queryWithHashProg, queryWithHashGenProg, succinct_param_simps,
       queryBodyGenProg_mk, pure_bind]
     rw [and_mask_xor_eq_feistelBucket (bucketBits N) u.val h_q,
-      Nat.shiftRight_eq_div_pow u.val (bucketBits N)]
+      Nat.shiftRight_eq_div_pow u.val (bucketBits N),
+      show (h_q % 2 ^ bucketBits N) ^^^ keyLow (bucketBits N) u.val = b by
+        dsimp only [b]
+        rw [feistelBucket]]
     rfl
   refine ⟨hpre, hst_qh.trans hst_qb,
     hres_qh.trans (hres_qb.trans (hfix_eq.symm.trans hfix_spec.2.2.1)), ?_⟩
@@ -150,9 +155,11 @@ theorem compInsertSearchWithHashGenProg_dict_spec {metaBase itemBase U V w N m_i
   have hbm := bucketMapOfState_feistelBucket henv.le_U (hValOfSeed U N θ) s_abs u
   obtain ⟨hst_ish, hres_ish, hcost_ish⟩ :=
     compInsertSearchWithHashGenProg_exec U V w N metaBase itemBase u.val h_q s
-  have hbf : feistelBucket (bucketBits N) (fun _ => h_q) u.val = b := rfl
+  have hbf : feistelBucket (bucketBits N) (fun _ => h_q) u.val = b := by
+    dsimp only [b]
+    rw [feistelBucket, feistelBucket]
   have hmf : h_q >>> bucketBits N = m := rfl
-  rw [hbf, hmf] at hres_ish hcost_ish
+  rw [hbf, hmf] at hst_ish hres_ish hcost_ish
   have hres_sb_eq : res_sb = (Memory.spec 0).clientResult s_fix
       (searchBucketProg U V (ghostW w) N (hashSpace U (ghostW w) N) (((0, b), q), m)) := by
     dsimp only [res_sb]
