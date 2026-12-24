@@ -11,8 +11,10 @@ import CslibFrontier.Logics.Propositional.CuttingPlanes.Resolution
 import CslibFrontier.Logics.Propositional.CuttingPlanes.Separation
 import CslibFrontier.Logics.Propositional.Frege.Pigeonhole
 import CslibFrontier.Logics.Propositional.Resolution.CDCLSimulation
+import CslibFrontier.Logics.Propositional.Resolution.ExactWidth
 import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
 import CslibFrontier.Logics.Propositional.Resolution.Space
+import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 
 open Verso.Genre Manual
 open Verso.Genre.Manual.InlineLean
@@ -29,12 +31,15 @@ If `n + 1` pigeons sit in `n` holes, some hole holds two pigeons. This is easy t
 is a proof of it? The answer depends on the rules of the proof system. Proof complexity studies how
 long the shortest proof of a statement must be when the rules are fixed.
 
-This chapter follows the pigeonhole principle through two proof systems. In resolution, which
+This chapter follows the pigeonhole principle through three proof systems. In resolution, which
 underlies many SAT solvers, its proofs are exponentially long. In cutting planes, which can count,
-they are short.
+and in Frege systems, which reason with arbitrary formulas, they have polynomial size.
 
 ```
 import CslibFrontier.Logics.Propositional.CuttingPlanes.Separation
+import CslibFrontier.Logics.Propositional.Frege.Pigeonhole
+import CslibFrontier.Logics.Propositional.Resolution.ExactWidth
+import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
 
 open Cslib Cslib.Logic.PL
 ```
@@ -213,7 +218,7 @@ example :
 Rounding matters from three pigeons on. Adding the inequalities for the three pairs of pigeons in
 one hole gives `-2a - 2b - 2c ≥ -3`. Dividing by two gives `-a - b - c ≥ -3/2`, which rounds up to
 `-1`. This says that at most one of the three pigeons is in the hole. In Lean, `a`, `b` and `c` are
-the coefficients of the three variables:
+the coefficient vectors of the three variables:
 
 ```lean
 example (a b c : ℕ →₀ ℤ) :
@@ -254,6 +259,111 @@ variables, the number of lines grows by a factor of at most `8 * N + 1`
 Both sizes here count lines, not symbols. A cutting planes line can contain large numbers, so in
 general the number of lines may hide how long a proof is to write down.
 
+# Reasoning With Arbitrary Formulas
+%%%
+tag := "pc-frege"
+%%%
+
+_Frege systems_ are the usual textbook systems. Their lines are arbitrary propositional formulas
+rather than clauses or inequalities. The library fixes one of them. It has axiom schemes for `→`,
+`∧` and `∨`, listed in {name}`Cslib.Logic.PL.Frege.IsAxiom`, and one rule, _modus ponens_: from `φ`
+and `φ → ψ`, derive `ψ`.
+
+{name}`Cslib.Logic.PL.Frege.IsProof` `Γ L` says that the list `L` is a proof from the hypotheses
+`Γ`. As before, the last line comes first. Even `p → p` takes five lines here, two of them obtained by
+modus ponens. Read the proof below from the bottom up:
+
+```lean
+open Frege Frege.Formula in
+example (p : Formula ℕ) : IsProof []
+    [imp p p,
+     imp p (imp p p),
+     imp (imp p (imp p p)) (imp p p),
+     imp p (imp (imp p p) p),
+     imp (imp p (imp (imp p p) p))
+       (imp (imp p (imp p p)) (imp p p))] := by
+  have h₁ := IsProof.nil (Γ := []).ax (.s p (imp p p) p)
+  have h₂ := h₁.ax (.k p (imp p p))
+  have h₃ := h₂.mp (φ := imp p (imp (imp p p) p))
+    (ψ := imp (imp p (imp p p)) (imp p p)) (by simp) (by simp)
+  have h₄ := h₃.ax (.k p p)
+  exact h₄.mp (φ := imp p (imp p p)) (by simp) (by simp)
+```
+
+To refute a CNF formula, {name}`Cslib.Logic.PL.Clause.toFormula` turns each clause into a
+hypothesis, and the goal is a proof that contains `⊥`.
+
+There are no numbers here, so it is not obvious that a Frege system can count. Buss showed that it
+can: formulas can describe the binary digits of a sum, and short proofs can establish the facts
+about addition that the counting argument needs. So the pigeonhole principle has refutations of
+polynomial size:
+
+```lean
+example (n : ℕ) :
+    ∃ L, Frege.IsProof
+        ((CNF.pigeonhole (n + 1) n).map Clause.toFormula) L ∧
+      (⊥ : Frege.Formula (Fin (n + 1) × Fin n)) ∈ L ∧
+      Frege.proofSize L ≤ 2 ^ 92 * (n + 2) ^ 20 :=
+  CNF.exists_frege_refutation_pigeonhole_poly n
+```
+
+This time the size counts symbols: {name}`Cslib.Logic.PL.Frege.proofSize` adds up the sizes of all
+the formulas in the proof, counting each variable as one symbol. Every line has at least one
+symbol, so this also bounds the number of lines. The constants are enormous, and what matters is
+that the bound is a polynomial. Resolution therefore cannot keep up with Frege systems either
+({name}`Cslib.Logic.PL.CNF.not_exists_polynomiallyBounded_frege_to_resolution_pigeonhole`).
+
+For Frege systems in general, nobody knows a family of formulas that needs refutations of more than
+polynomial size.
+
+# Short Proofs Are Narrow
+%%%
+tag := "pc-width"
+%%%
+
+Haken's argument is tailored to the pigeonhole formulas. A more general way to prove that
+resolution refutations are long is to prove that they are _wide_. The width of a clause is its
+number of distinct literals, and {name}`Cslib.Logic.PL.CNF.RefutableInWidth` `φ w` says that `φ`
+has a refutation in which every line has width at most `w`. The length of that refutation does not
+matter.
+
+For the pigeonhole formulas with at least two holes, the smallest possible width is the number of
+holes:
+
+```lean
+example {n w : ℕ} (hn : 2 ≤ n) :
+    (CNF.pigeonhole (n + 1) n).RefutableInWidth w ↔ n ≤ w := by
+  rw [CNF.refutableInWidth_pigeonhole_iff (Nat.lt_succ_self n),
+    ite_eq_right (by omega), max_eq_right hn]
+```
+
+Ben-Sasson and Wigderson showed that a short refutation can be turned into a narrow one. Suppose
+that the clauses of `φ` have width at most `k` and that `φ` has at most `N` variables. If `φ` has a
+refutation with `s` lines, it also has one of width at most `k + 2 * √(2 * N * log s) + 2`, where
+`log` is the natural logarithm:
+
+```lean
+example {V : Type} [DecidableEq V] {φ : CNF V} {k s N : ℕ}
+    (hk : ∀ c ∈ φ, c.width ≤ k) (hN : φ.vars.toFinset.card ≤ N)
+    (hs : φ.RefutableInSize s) :
+    ∃ w : ℕ, φ.RefutableInWidth w ∧
+      (w : ℝ) ≤ k + 2 * √(2 * N * Real.log s) + 2 :=
+  CNF.exists_refutableInWidth_le_of_refutableInSize hk hN hs
+```
+
+The narrow refutation may be much longer than the short one. Read backwards, the theorem turns
+lower bounds on width into lower bounds on size. If every refutation of `φ` has width at least `W`,
+and `W ≥ k + 2`, then every refutation has at least `exp ((W - k - 2) ^ 2 / (8 * N))` lines
+({name}`Cslib.Logic.PL.CNF.exp_le_of_refutableInSize`).
+
+This says nothing about the pigeonhole formulas themselves. A pigeon's clause already has one
+literal for each hole, so `k` is as large as the width of the best refutation. The method works
+when the clauses are narrow but every refutation is wide. The library applies it to _Tseitin
+formulas_, which state an impossible parity condition on the edges of a graph. On well-chosen
+graphs these give formulas with clauses of bounded width whose resolution refutations are
+exponentially long in the number of vertices, once the graphs are large enough
+({name}`Cslib.Logic.PL.CNF.exists_forall_refutableInSize_exp_le`).
+
 # Why It Matters and Where to Go Next
 %%%
 tag := "pc-next"
@@ -262,19 +372,14 @@ tag := "pc-next"
 Is there a proof system in which every unsatisfiable formula has a short refutation? Cook and
 Reckhow showed that this is a question about complexity classes. A
 {name}`Cslib.Complexity.ProofSystem` is any polynomial-time function that maps strings to the
-statements they prove and reaches exactly the true ones, and it is polynomially bounded if every true statement has a proof of polynomial length.
-For unsatisfiable CNF formulas, such a system exists exactly when `NP = coNP`
+statements they prove and reaches exactly the true ones. It is polynomially bounded if every true
+statement has a proof of polynomial length. For unsatisfiable CNF formulas, such a system exists
+exactly when `NP = coNP`
 ({name}`Cslib.Complexity.ProofSystem.NP_eq_coNP_iff_exists_polynomiallyBounded`). Lower bounds like
 Haken's rule out one proof system at a time.
 
 From here, the library continues in several directions:
 
-* *Frege systems.* These are the usual textbook systems, whose lines are arbitrary formulas. They can
-  count well enough to refute the pigeonhole formulas in polynomial size, here measured in symbols
-  ({name}`Cslib.Logic.PL.CNF.exists_frege_refutation_pigeonhole_poly`).
-* *Width.* A short resolution refutation can be turned into one whose clauses are all fairly narrow,
-  so a lower bound on width gives one on size
-  ({name}`Cslib.Logic.PL.CNF.exists_refutableInWidth_le_of_refutableInSize`).
 * *Space.* {name}`Cslib.Logic.PL.CNF.RefutableInSpace` bounds how many clauses must be remembered at
   once, rather than how many are written.
 * *SAT solvers.* Conflict-driven clause learning can match resolution with polynomially many steps, if
@@ -285,9 +390,11 @@ From here, the library continues in several directions:
   refutations.
 
 The [area guide][logics-guide] lists the main modules, and the [test clients][pc-tests] contain more
-small refutations. The lower bound is due to Haken, _The intractability of resolution_, and the
-short cutting planes refutations to Cook, Coullard and Turán, _On the complexity of cutting-plane
-proofs_. The library's docstrings give exact references, including where its statements differ from
+small refutations. The lower bound is due to Haken, _The intractability of resolution_; the short
+cutting planes refutations to Cook, Coullard and Turán, _On the complexity of cutting-plane proofs_;
+the Frege refutations to Buss, _Polynomial size proofs of the propositional pigeonhole principle_;
+and the width bound to Ben-Sasson and Wigderson, _Short proofs are narrow—resolution made simple_.
+The library's docstrings give exact references, including where its statements differ from
 the originals.
 
 [logics-guide]: https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontier/Logics/AGENTS.md

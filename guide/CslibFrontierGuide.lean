@@ -56,10 +56,10 @@ After *First Steps*, the chapters follow four threads:
   and *Game Theory and Learning* (Nash equilibria, VCG and Myerson mechanisms, selfish routing
   Price of Anarchy, VC dimension and the Fundamental Theorem of PAC Learning).
 * *Logic and programming languages:* *First-Order Logic with Operators* (FO(LFP), FO(TC) and the
-  Immerman–Vardi theorem), *Proof Complexity* (resolution, cutting planes and the pigeonhole
-  principle), *SQL Query Semantics* (three-valued bag semantics, equijoins and verified query
-  rewrites) and *Finite Relational Queries* (joins, semijoins and Yannakakis'
-  algorithm on join trees).
+  Immerman–Vardi theorem), *Proof Complexity* (the pigeonhole principle in resolution, cutting
+  planes and Frege systems, and width), *SQL Query Semantics* (three-valued bag semantics,
+  equijoins and verified query rewrites) and *Finite Relational Queries* (joins, semijoins and
+  Yannakakis' algorithm on join trees).
 
 Names in the examples link to the [API documentation][api], which lists every declaration with its
 type, docstring and source. Other entry points:
