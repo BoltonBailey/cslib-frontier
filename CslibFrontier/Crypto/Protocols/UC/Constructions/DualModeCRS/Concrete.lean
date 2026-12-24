@@ -25,11 +25,13 @@ import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Concrete Call-Budget, Finite-Control, and `RuntimeBudget` Separation for Dual-Mode DDH CRS
+# Concrete Call-Budget, Asymptotic DDH Transfer, and Dummy-Adversary `RuntimeBudget` Separation
 
-This module gives concrete call-budget, exact-uniform transfer, finite-control DDH transfer,
-asymptotic `Computational.EmulatesOn` recovery, and separation/sharpness witnesses in a standalone
-leaf module for the dual-mode DDH CRS samplers over `CRSTriple`
+This module gives concrete call-budget bounds, exact-uniform closeness, a pointwise DDH advantage
+reduction, asymptotic `Computational.EmulatesOn` recovery (from both `F.DDH` and
+`PrimeOrderGroupFamily.WithinDDHControl`), a non-explicit post-adversary polynomial-profile bridge
+step, and separation/sharpness witnesses in a standalone leaf module for the dual-mode DDH CRS
+samplers over `CRSTriple`
 (`CslibFrontier/Crypto/Protocols/UC/Constructions/DualModeCRS.lean`, via `fcrs` in
 `CslibFrontier/Crypto/Protocols/UC/Functionality/CRS.lean`). Its `dualModeDDHSample` and
 `dualModeMessySample` samplers match the `PrimeOrderGroupFamily.smul_encode` image of downstream
@@ -40,12 +42,24 @@ samplers such as `CRSCommitment.Core.crsSample` and `UCObliviousTransfer.DualMod
 * **Single-session local `fcrs` model**: static corruption `C : Finset (Fin n)`, eager single-shot
   CRS sampling in `init`, pullable party and backdoor ports, and approximate exponent sampling via
   `PrimeOrderGroupFamily.sampleExp` (`1 / 2 ^ κ` statistical error per draw).
-* **No constructed-reduction premises**: `dualModeCRS_emulatesOn_of_ddh` takes standard `F.DDH`
-  security directly (with `dualModeCRS_advantage_of_ddhControlWithin` and
-  `*_of_ddhControlWithin` recovering the finite-control `WithinDDHControl` forms via
-  `PrimeOrderGroupFamily.ddh_of_controlWithin`), while `dualModeCRS_advantage_of_ddhControlWithin`
-  extracts a uniform `ControlProfile` `B` with `PolynomiallyBounded B.profile` directly from
-  `isPPT_dualModeCRSDistinguisher` without assuming efficiency of any constructed object.
+* **Asymptotic DDH transfer with no constructed-reduction premises**:
+  `dualModeCRS_emulatesOn_of_ddh` takes standard `F.DDH` security directly, and
+  `dualModeCRS_emulatesOn_of_ddhControlWithin` (with its symmetric sibling) recovers full asymptotic
+  `Computational.EmulatesOn` from finite-control `PrimeOrderGroupFamily.WithinDDHControl` bounds
+  whose error is negligible on polynomial profiles.
+* **No pre-adversary concrete finite-control budget map**:
+  `exists_polyControlProfile_dualModeCRS_advantage_of_isPPT` takes only asymptotic strict-PPT
+  certificates (`hA`, `hZ`, `hdraw`) rather than concrete `RuntimeBudget` or `ControlProfile`
+  bounds, and quantifies a non-explicit post-adversary `(A, C, Z, draw)`-dependent polynomial
+  `ControlProfile` `B` witnessing `WithinDDHControl` for `dualModeCRSDistinguisher`. Because `B` is
+  chosen existentially after `(A, C, Z, draw)` with no explicit relation to a caller-supplied
+  budget, it gives no finite-`κ` concrete bound; pre-adversary `RuntimeBudget`-to-`ControlProfile`
+  lifting for interactive oracle-PTM UC environments remains open.
+* **Dummy-adversary `RuntimeBudget` source profile**: `dualModeCRSDummyRuntimeSource` restricts
+  both `adversary` and `tester` to `dummyAdversary` on `dualModeCRSRoutedNetPort n`, where
+  `dualModeCRSReplyCap F (d κ) = 5 * F.elemLenBound (d κ) + 4` bounds every reachable encoded
+  `fcrs` reply; non-dummy adversaries on arbitrary control ports can emit longer replies and are
+  excluded from this `RuntimeBudget` source profile.
 * **Sharpness and non-vacuity**:
   * `dualModeCRSSepEnv` is a `1`-call (`ucWithinCalls ... 1`) honest-party environment separating
     DDH and messy modes by `1 - ((F.order (d κ))⁻¹ + 1 / 2 ^ κ)` against every unbounded simulator
@@ -54,8 +68,9 @@ samplers such as `CRSCommitment.Core.crsSample` and `UCObliviousTransfer.DualMod
   * `dualModeZeroEnv` is a uniform strict-PPT environment witnessing `RuntimeBudget` separation on
     any constant prime-order group schedule `fun _ => desc` whenever an honest party `i ∉ C`
     exists, achieving advantage at least `((q - 1) : ℝ≥0) / q ^ 2 - 3 / 2 ^ κ` against every
-    simulator `S` and refuting `ConcreteWitness`, `ConcreteEmulates`, `Witness`, `EmulatesOn`, and
-    `F.DDH` on `fun _ => PMF.pure desc`.
+    simulator `S` and refuting `ConcreteWitness` and `ConcreteEmulates` on
+    `dualModeCRSDummyRuntimeSource`, as well as `Witness`, `EmulatesOn`, and `F.DDH` on
+    `fun _ => PMF.pure desc`.
 
 ## Main definitions
 
@@ -71,14 +86,15 @@ samplers such as `CRSCommitment.Core.crsSample` and `UCObliviousTransfer.DualMod
   `Cslib.Crypto.Protocols.UC.dualModeCRSReplyCap`: routed network word port and reachable reply
   cap `5 * F.elemLenBound desc + 4`.
 * `Cslib.Crypto.Protocols.UC.dualModeCRSSource`, `Cslib.Crypto.Protocols.UC.dualModeCRSTarget`,
-  `Cslib.Crypto.Protocols.UC.dualModeCRSRuntimeSource`,
-  `Cslib.Crypto.Protocols.UC.dualModeCRSRuntimeTarget`: asymptotic and `RuntimeBudget`-indexed UC
-  profiles for dual-mode `fcrs`.
+  `Cslib.Crypto.Protocols.UC.dualModeCRSDummyProfile`,
+  `Cslib.Crypto.Protocols.UC.dualModeCRSDummyRuntimeSource`,
+  `Cslib.Crypto.Protocols.UC.dualModeCRSRuntimeTarget`: asymptotic UC profiles and
+  dummy-adversary-restricted `RuntimeBudget`-indexed source/target profiles for dual-mode `fcrs`.
 * `Cslib.Crypto.Protocols.UC.fixedFcrsMachine`,
   `Cslib.Crypto.Protocols.UC.dualModeCRSDistinguisher`,
   `Cslib.Crypto.Protocols.UC.dualModeCRSConcreteBound`: explicit fixed-CRS execution machine,
-  DDH distinguisher (over `DualModeCRS.ddhCRS`), and concrete error surface
-  `εDDH κ B + 5 / 2 ^ κ`.
+  DDH distinguisher (over `DualModeCRS.ddhCRS`), and additive DDH-plus-`sampleExp` error expression
+  `εDDH κ B + 5 / 2 ^ κ` evaluated at a `ControlProfile` `B`.
 * `Cslib.Crypto.Protocols.UC.dualModeCRSSepEnv`, `Cslib.Crypto.Protocols.UC.dualModeZeroEnv`:
   `1`-call statistical and uniform strict-PPT `RuntimeBudget` separation environments.
 
@@ -92,17 +108,21 @@ samplers such as `CRSCommitment.Core.crsSample` and `UCObliviousTransfer.DualMod
   `Cslib.Crypto.Protocols.UC.dualModeDDHFcrs_isPPT`,
   `Cslib.Crypto.Protocols.UC.dualModeMessyFcrs_isPPT`: concrete coin-query budgets and uniform
   strict-PPT certificates.
+* `Cslib.Crypto.Protocols.UC.dualModeCRSDummyRuntimeSource_adversary_iff`,
+  `Cslib.Crypto.Protocols.UC.dualModeCRSDummyRuntimeSource_tester_iff`: characterization of
+  dummy-adversary admission and reply-cap enforcement on `dualModeCRSDummyRuntimeSource`.
 * `Cslib.Crypto.Protocols.UC.advantage_dualModeCRS_dummy_le`,
   `Cslib.Crypto.Protocols.UC.advantage_dualModeCRS_le`,
   `Cslib.Crypto.Protocols.UC.isPPT_dualModeCRSDistinguisher`: pointwise DDH advantage reduction
   (`+ 5 / 2 ^ κ`) and uniform strict-PPT certificate for `dualModeCRSDistinguisher`.
-* `Cslib.Crypto.Protocols.UC.dualModeCRS_advantage_of_ddhControlWithin`,
-  `Cslib.Crypto.Protocols.UC.dualModeCRS_emulatesOn_of_ddh`,
+* `Cslib.Crypto.Protocols.UC.exists_polyControlProfile_dualModeCRS_advantage_of_isPPT`:
+  intermediate post-adversary `(A, C, Z, draw)`-dependent polynomial-profile step (falling short of
+  a pre-adversary concrete finite-`κ` budget map).
+* `Cslib.Crypto.Protocols.UC.dualModeCRS_emulatesOn_of_ddh`,
   `Cslib.Crypto.Protocols.UC.dualModeMessy_emulatesOn_dualModeDDH_of_ddh`,
   `Cslib.Crypto.Protocols.UC.dualModeCRS_emulatesOn_of_ddhControlWithin`,
   `Cslib.Crypto.Protocols.UC.dualModeMessy_emulatesOn_dualModeDDH_of_ddhControlWithin`:
-  finite-control DDH transfer and bidirectional asymptotic `Computational.EmulatesOn` recovery
-  from `F.DDH` and `WithinDDHControl`.
+  bidirectional asymptotic `Computational.EmulatesOn` recovery from `F.DDH` and `WithinDDHControl`.
 * `Cslib.Crypto.Protocols.UC.dualModeCRSSep_advantage_ge`,
   `Cslib.Crypto.Protocols.UC.dualModeCRSSep_not_ucWithinCalls`: `1`-call statistical separation
   under `ucWithinCalls`.
@@ -341,14 +361,58 @@ theorem dualModeMessyFcrs_isPPT (F : PrimeOrderGroupFamily) {n : ℕ} [NeZero n]
     Computational.Profile n Unit CRSTriple Unit CRSTriple AdvQ AdvR :=
   Computational.Profile.all (dualModeCRSRoutedNetPort n)
 
-/-- Concrete `RuntimeBudget`-indexed source profile for dual-mode `fcrs` with minimum reply-cap
-schedule `fun κ => dualModeCRSReplyCap F (d κ)`. -/
-@[expose] noncomputable def dualModeCRSRuntimeSource (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (n : ℕ) [NeZero n] {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR) :
-    Computational.ConcreteProfile n Unit CRSTriple Unit CRSTriple AdvQ AdvR
+/-- Dummy-adversary computational UC profile for dual-mode `fcrs` over
+`dualModeCRSRoutedNetPort n`: admits only `dummyAdversary` in both `adversary` and `tester`, where
+`dualModeCRSReplyCap F (d κ)` upper-bounds every reachable encoded `fcrs` reply. -/
+@[expose] def dualModeCRSDummyProfile (n : ℕ) [NeZero n] :
+    Computational.Profile n Unit CRSTriple Unit CRSTriple
+      (RoutedNetQ n Unit Unit) (RoutedNetR CRSTriple CRSTriple) where
+  network := dualModeCRSRoutedNetPort n
+  adversary A := A = dummyAdversary n (RoutedNetQ n Unit Unit) (RoutedNetR CRSTriple CRSTriple)
+  tester A _ _ := A = dummyAdversary n (RoutedNetQ n Unit Unit) (RoutedNetR CRSTriple CRSTriple)
+
+/-- Concrete `RuntimeBudget`-indexed dummy-adversary source profile for dual-mode `fcrs` over
+`dualModeCRSRoutedNetPort n` with minimum reply-cap schedule
+`fun κ => dualModeCRSReplyCap F (d κ)`.
+
+Because `ConcreteProfile.ofRuntime` bounds only `(Z, draw)` (not `A`) and enforces only the
+`dummyAdversary` reply-cap floor `dualModeCRSReplyCap F (d κ)`, both `adversary` and `tester` are
+restricted to `dummyAdversary` on `dualModeCRSRoutedNetPort n`, where every reachable `fcrs` reply
+fits within `5 * F.elemLenBound (d κ) + 4` bits. Non-dummy adversaries over arbitrary control ports
+can emit longer replies and are excluded. -/
+@[expose] noncomputable def dualModeCRSDummyRuntimeSource (F : PrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (n : ℕ) [NeZero n] :
+    Computational.ConcreteProfile n Unit CRSTriple Unit CRSTriple
+      (RoutedNetQ n Unit Unit) (RoutedNetR CRSTriple CRSTriple)
       Computational.RuntimeBudget :=
-  Computational.ConcreteProfile.ofRuntime (crsPartyPort n crsTripleDecoder) control
-    (dualModeCRSSource n control) (fun κ => dualModeCRSReplyCap F (d κ))
+  Computational.ConcreteProfile.ofRuntime (crsPartyPort n crsTripleDecoder)
+    (dualModeCRSRoutedNetPort n) (dualModeCRSDummyProfile n)
+    (fun κ => dualModeCRSReplyCap F (d κ))
+
+/-- Adversary admission under `dualModeCRSDummyRuntimeSource` holds iff `A` is `dummyAdversary`. -/
+theorem dualModeCRSDummyRuntimeSource_adversary_iff (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    (n : ℕ) [NeZero n]
+    (A : ExecAdversary n Unit CRSTriple Unit CRSTriple
+      (RoutedNetQ n Unit Unit) (RoutedNetR CRSTriple CRSTriple)) :
+    (dualModeCRSDummyRuntimeSource F d n).adversary A ↔
+      A = dummyAdversary n (RoutedNetQ n Unit Unit) (RoutedNetR CRSTriple CRSTriple) :=
+  ⟨fun h => h.2, fun h => h ▸ ⟨Adversary.isPPT_dummyAdversary n _, rfl⟩⟩
+
+/-- Test admission under `dualModeCRSDummyRuntimeSource` holds iff `A` is `dummyAdversary`,
+`b.replyCap` covers `dualModeCRSReplyCap F (d κ)`, and `(Z, draw)` satisfies `WithinRuntime`. -/
+theorem dualModeCRSDummyRuntimeSource_tester_iff (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    (n : ℕ) [NeZero n] (κ : ℕ) (b : Computational.RuntimeBudget)
+    (A : ExecAdversary n Unit CRSTriple Unit CRSTriple
+      (RoutedNetQ n Unit Unit) (RoutedNetR CRSTriple CRSTriple))
+    (C : Finset (Fin n))
+    (Z : Environment n Unit CRSTriple (RoutedNetQ n Unit Unit) (RoutedNetR CRSTriple CRSTriple))
+    (draw : Computational.Sampler) :
+    (dualModeCRSDummyRuntimeSource F d n).tester κ b A C Z draw ↔
+      A = dummyAdversary n (RoutedNetQ n Unit Unit) (RoutedNetR CRSTriple CRSTriple) ∧
+        dualModeCRSReplyCap F (d κ) ≤ b.replyCap ∧
+        Computational.WithinRuntime (crsPartyPort n crsTripleDecoder)
+          (dualModeCRSRoutedNetPort n) κ b Z draw :=
+  Iff.rfl
 
 /-- Concrete `RuntimeBudget`-indexed target profile for `fcrs` over `control`. -/
 @[expose] noncomputable def dualModeCRSRuntimeTarget (n : ℕ) [NeZero n] {AdvQ AdvR : Type}
@@ -431,7 +495,7 @@ private theorem eval_exec_fcrs_dummy {n : ℕ} (sample : ℕ → ProbComp CRSTri
     refine (congrArg (PMF.map _) (closeEval_fcrs_handle sample κ C q c)).trans ?_
     rcases q with ⟨i, ⟨⟩⟩ | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩ <;> uc_norm [fixedFcrsMachine, StateT.run]
 
-/-! ### 3. Explicit finite-control DDH reduction and transfer (no constructed premises) -/
+/-! ### 3. Pointwise DDH reduction, post-adversary profile step, and asymptotic transfer -/
 
 /-- Explicit DDH distinguisher running `Z` against `fixedFcrsMachine` with `ddhCRS` and
 auxiliary-input sampler `draw`. -/
@@ -662,17 +726,26 @@ theorem isPPT_dualModeCRSDistinguisher (F : PrimeOrderGroupFamily) {n : ℕ} [Ne
         (fun q _ => runWith_dualModeCRSOracle_lowerQuery F C a.1 a.2 q) (Z a.1.secParam a.2)
   exact (hdraw.preprocess (F.encDDHInput_secParam_polyTime .id')).bind_with hclosed
 
-/-- Explicit concrete UC error surface from finite-control DDH bound `εDDH` and `sampleExp`
-approximation error `5 / 2 ^ κ`. -/
+/-- Additive DDH-plus-`sampleExp` error expression `εDDH κ B + 5 / 2 ^ κ` evaluated at a
+`ControlProfile` `B`. When paired with `exists_polyControlProfile_dualModeCRS_advantage_of_isPPT`,
+`B` is chosen existentially after `(A, C, Z, draw)` and therefore yields no finite-`κ` concrete
+bound. -/
 @[expose] noncomputable def dualModeCRSConcreteBound (εDDH : ℕ → ControlProfile → ℝ≥0)
     (κ : ℕ) (B : ControlProfile) : ℝ≥0 :=
   εDDH κ B + 5 / (2 : ℝ≥0) ^ κ
 
-/-- **Finite-control DDH transfer (arbitrary admissible adversary `A`, no constructed-reduction
-premise)**: transfers `PrimeOrderGroupFamily.WithinDDHControl F` directly to `S = A` for any `hA`
-and `hZ`. -/
-theorem dualModeCRS_advantage_of_ddhControlWithin (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    {n : ℕ} [NeZero n] {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
+/-- Intermediate step (falls short of a concrete finite-`κ` resource-mapping bound): from
+asymptotic strict-PPT certificates `(hA, hZ, hdraw)` (not a concrete `RuntimeBudget` or
+`ControlProfile` bound), extracts a non-explicit post-adversary `(A, C, Z, draw)`-dependent
+polynomial `ControlProfile` `B` witnessing `WithinDDHControl F κ B` for the absorbed
+`dualModeCRSDistinguisher` and bounding the mode-switching advantage by
+`dualModeCRSConcreteBound εDDH κ B` at every `κ`. Because `B` is chosen existentially after
+`(A, C, Z, draw)` with no explicit relation to a caller-supplied budget, this yields no finite-`κ`
+concrete bound; pre-adversary `RuntimeBudget`-to-`ControlProfile` lifting for interactive
+oracle-PTM UC environments remains open (asymptotic UC realization is recovered directly by
+`dualModeCRS_emulatesOn_of_ddhControlWithin`). -/
+theorem exists_polyControlProfile_dualModeCRS_advantage_of_isPPT (F : PrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) {n : ℕ} [NeZero n] {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
     {εDDH : ℕ → ControlProfile → ℝ≥0}
     (hDDH : Game.IndistinguishableWithin
       (F.ddhRealGame (fun k => PMF.pure (d k)))
@@ -684,6 +757,8 @@ theorem dualModeCRS_advantage_of_ddhControlWithin (F : PrimeOrderGroupFamily) (d
     (hZ : (dualModeCRSSource n control).Tests (crsPartyPort n crsTripleDecoder) control A C Z)
     {draw : ℕ → ProbComp (List Bool)} (hdraw : IsPPTOn encUnary encBits draw) :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      (∀ κ, PrimeOrderGroupFamily.WithinDDHControl F κ B
+        (dualModeCRSDistinguisher F C (absorbAdversary C A Z) draw)) ∧
       ∀ κ, Game.advantage
         (Computational.sampled (exec (dualModeDDHCRSProtocol F d n) A C Z) draw κ)
         (Computational.sampled (exec (dualModeMessyCRSProtocol F d n) A C Z) draw κ) ≤
@@ -693,7 +768,7 @@ theorem dualModeCRS_advantage_of_ddhControlWithin (F : PrimeOrderGroupFamily) (d
     hZ.1.absorbAdversary_of_reachable hA.1 C hZ.2.2
   obtain ⟨B, hB_poly, hB_ctrl⟩ :=
     exists_withinControlProfile_of_isPPTOn (isPPT_dualModeCRSDistinguisher F C hZ' hdraw)
-  refine ⟨B, hB_poly, fun κ => ?_⟩
+  refine ⟨B, hB_poly, hB_ctrl, fun κ => ?_⟩
   exact (advantage_dualModeCRS_le F d A C Z draw κ).trans
     (add_le_add (hDDH κ B (dualModeCRSDistinguisher F C (absorbAdversary C A Z) draw)
       (hB_ctrl κ)) le_rfl)
@@ -757,7 +832,10 @@ theorem dualModeCRS_emulatesOn_of_ddhControlWithin (F : PrimeOrderGroupFamily) (
     Computational.EmulatesOn (crsPartyPort n crsTripleDecoder) control
       (dualModeCRSSource n control) (dualModeCRSTarget n AdvQ AdvR)
       (dualModeDDHCRSProtocol F d n) (dualModeMessyCRSProtocol F d n) :=
-  dualModeCRS_emulatesOn_of_ddh F d control (PrimeOrderGroupFamily.ddh_of_controlWithin hDDH hneg)
+  fun A hA => ⟨A, ⟨hA.1, trivial⟩, fun _ _ hZ => ⟨hZ.1, trivial⟩, fun C Z hZ _ hdraw => by
+    obtain ⟨B, hB_poly, _, hbd⟩ :=
+      exists_polyControlProfile_dualModeCRS_advantage_of_isPPT F d control hDDH A hA C Z hZ hdraw
+    exact negligible_of_le ((hneg B hB_poly).add (negligible_const_div_two_pow 5)) hbd⟩
 
 /-- Symmetric asymptotic UC mode-switch recovery (`dualModeMessyCRSProtocol` realizing
 `dualModeDDHCRSProtocol`) from finite-control DDH. -/
@@ -1114,15 +1192,15 @@ private theorem dualModeZero_not_concreteWitness (F : PrimeOrderGroupFamily) (de
     (hlt : ∃ κ, ε κ (budget κ) <
       ((F.order desc - 1 : ℕ) : ℝ≥0) / (F.order desc : ℝ≥0) ^ 2 - 3 / (2 : ℝ≥0) ^ κ) :
     ¬ Computational.ConcreteWitness
-      (dualModeCRSRuntimeSource F (fun _ => desc) n (dualModeCRSRoutedNetPort n))
+      (dualModeCRSDummyRuntimeSource F (fun _ => desc) n)
       (dualModeCRSRuntimeTarget n (dualModeCRSRoutedNetPort n))
       (dualModeDDHCRSProtocol F (fun _ => desc) n) (dualModeMessyCRSProtocol F (fun _ => desc) n)
       (crsDummy n) S Φ ε := fun hw =>
   let ⟨κ, hlt⟩ := hlt
   ((dualModeZero_advantage_ge F desc hi S κ).trans
     (hw.bound κ (budget κ) C (dualModeZeroEnv F desc i) (fun _ => pure [])
-      ⟨(dualModeCRSSource_tests_dummy n C (isPPT_dualModeZeroEnv F desc i)).2,
-        hcap κ, hrun κ⟩)).not_gt hlt
+      ((dualModeCRSDummyRuntimeSource_tester_iff F (fun _ => desc) n κ (budget κ) (crsDummy n) C
+        (dualModeZeroEnv F desc i) (fun _ => pure [])).mpr ⟨rfl, hcap κ, hrun κ⟩))).not_gt hlt
 
 private theorem dualModeZero_not_witness (F : PrimeOrderGroupFamily) (desc : F.Desc)
     {n : ℕ} [NeZero n] {C : Finset (Fin n)} {i : Fin n} (hi : i ∉ C) (S : CRSAdv n) :
@@ -1149,8 +1227,8 @@ for any prime-order group family `F`, any fixed descriptor `desc : F.Desc`, any 
 honest party `i ∉ C`, `dualModeZeroEnv F desc i` runs in `WithinRuntime` along a
 `RuntimeBudget.IsPolynomial` schedule `budget` covering `dualModeCRSReplyCap`, attains advantage at
 least `((F.order desc - 1) : ℝ≥0) / (F.order desc) ^ 2 - 3 / 2 ^ κ` against every simulator `S`,
-and refutes `ConcreteWitness`, `ConcreteEmulates`, `Witness`, `EmulatesOn`, and
-`F.DDH (fun _ => PMF.pure desc)`. -/
+and refutes `ConcreteWitness` and `ConcreteEmulates` on `dualModeCRSDummyRuntimeSource`, as well as
+`Witness`, `EmulatesOn`, and `F.DDH (fun _ => PMF.pure desc)`. -/
 theorem dualModeZero_runtime_separation (F : PrimeOrderGroupFamily) (desc : F.Desc)
     {n : ℕ} [NeZero n] {C : Finset (Fin n)} {i : Fin n} (hi : i ∉ C) :
     let d : ℕ → F.Desc := fun _ => desc
@@ -1179,7 +1257,7 @@ theorem dualModeZero_runtime_separation (F : PrimeOrderGroupFamily) (desc : F.De
           (ε : ℕ → Computational.RuntimeBudget → ℝ≥0),
         (∃ κ, ε κ (budget κ) < gap κ) →
         ¬ Computational.ConcreteWitness
-          (dualModeCRSRuntimeSource F d n (dualModeCRSRoutedNetPort n))
+          (dualModeCRSDummyRuntimeSource F d n)
           (dualModeCRSRuntimeTarget n (dualModeCRSRoutedNetPort n))
           (dualModeDDHCRSProtocol F d n) (dualModeMessyCRSProtocol F d n)
           (dummyAdversary n (RoutedNetQ n Unit Unit) (RoutedNetR CRSTriple CRSTriple)) S Φ ε) ∧
@@ -1187,7 +1265,7 @@ theorem dualModeZero_runtime_separation (F : PrimeOrderGroupFamily) (desc : F.De
           (ε : ℕ → Computational.RuntimeBudget → ℝ≥0),
         (∃ κ, ε κ (budget κ) < gap κ) →
         ¬ Computational.ConcreteEmulates
-          (dualModeCRSRuntimeSource F d n (dualModeCRSRoutedNetPort n))
+          (dualModeCRSDummyRuntimeSource F d n)
           (dualModeCRSRuntimeTarget n (dualModeCRSRoutedNetPort n))
           (dualModeDDHCRSProtocol F d n) (dualModeMessyCRSProtocol F d n) Φ ε) ∧
       (∀ (S : ExecAdversary n Unit CRSTriple Unit CRSTriple (RoutedNetQ n Unit Unit)
@@ -1209,7 +1287,8 @@ theorem dualModeZero_runtime_separation (F : PrimeOrderGroupFamily) (desc : F.De
     (polynomiallyBounded_dualModeCRSReplyCap F (.const desc))
   refine ⟨budget, hZ, hdraw, hpoly, hcap, hrun, dualModeZero_advantage_ge F desc hi,
     fun S Φ ε hlt => dualModeZero_not_concreteWitness F desc hi hcap hrun S Φ ε hlt,
-    fun Φ ε hlt hEm => let ⟨S, wS⟩ := hEm _ (dualModeCRSSource_eligible_dummy n)
+    fun Φ ε hlt hEm =>
+      let ⟨S, wS⟩ := hEm _ ((dualModeCRSDummyRuntimeSource_adversary_iff F _ n _).mpr rfl)
       dualModeZero_not_concreteWitness F desc hi hcap hrun S Φ ε hlt wS,
     dualModeZero_not_witness F desc hi,
     fun hEm => let ⟨S, wS⟩ := hEm _ (dualModeCRSSource_eligible_dummy n)

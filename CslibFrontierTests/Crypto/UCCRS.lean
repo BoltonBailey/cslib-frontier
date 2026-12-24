@@ -7,17 +7,12 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Protocols.SSP.Basic
-import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Concrete
-import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Core
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS.Concrete
-import CslibFrontier.Crypto.Protocols.UC.Functionality.CRS
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.NormNum.Prime
 
@@ -982,12 +977,132 @@ open scoped NNReal
 
 /-! ### Concrete dual-mode CRS mode-switching checks (`DualModeCRS.Concrete`) -/
 
-/-- Concrete `< 1` regime for `dualModeCRSConcreteBound` at `κ = 3, εDDH = 1 / 8`. -/
+/-- Profile-dependent evaluation of `dualModeCRSConcreteBound` at `εDDH κ B = B.profile κ / 2 ^ κ`:
+strictly `< 1` at `κ = 4` for `B.profile m = m + 1`, and `≥ 1` (vacuous at finite `κ = 4`) for
+`B.profile _ = 2 ^ 4`. -/
 example :
-    ∀ B : ControlProfile, dualModeCRSConcreteBound (fun _ _ => (1 / 8 : ℝ≥0)) 3 B < 1 := by
-  intro _
+    let εDDH : ℕ → ControlProfile → ℝ≥0 := fun κ B => (B.profile κ : ℝ≥0) / (2 : ℝ≥0) ^ κ
+    dualModeCRSConcreteBound εDDH 4 ⟨1, 1, fun m => m + 1⟩ < 1 ∧
+      1 ≤ dualModeCRSConcreteBound εDDH 4 ⟨1, 1, fun _ => 2 ^ 4⟩ := by
   dsimp only [dualModeCRSConcreteBound]
-  norm_num
+  constructor
+  · norm_num
+  · rw [← NNReal.coe_le_coe]
+    push_cast
+    norm_num
+
+/-- Non-vacuity check for `exists_polyControlProfile_dualModeCRS_advantage_of_isPPT`: its strict-PPT
+premises are satisfied by `(dummyAdversary, dualModeZeroEnv, fun _ => pure [])` and retain a
+`WithinDDHControl` witness for the absorbed `dualModeCRSDistinguisher`. -/
+example :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      (∀ κ, PrimeOrderGroupFamily.WithinDDHControl schnorrGroups κ B
+        (dualModeCRSDistinguisher schnorrGroups ∅
+          (absorbAdversary ∅
+            (dummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR CRSTriple CRSTriple))
+            (dualModeZeroEnv schnorrGroups UCCRS.d23 (0 : Fin 1)))
+          (fun _ => pure []))) ∧
+      ∀ κ, Game.advantage
+        (Computational.sampled
+          (exec (dualModeDDHCRSProtocol schnorrGroups UCCRS.constD23 1)
+            (dummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR CRSTriple CRSTriple))
+            ∅ (dualModeZeroEnv schnorrGroups UCCRS.d23 (0 : Fin 1))) (fun _ => pure []) κ)
+        (Computational.sampled
+          (exec (dualModeMessyCRSProtocol schnorrGroups UCCRS.constD23 1)
+            (dummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR CRSTriple CRSTriple))
+            ∅ (dualModeZeroEnv schnorrGroups UCCRS.d23 (0 : Fin 1))) (fun _ => pure []) κ) ≤
+        dualModeCRSConcreteBound (fun _ _ => (1 : ℝ≥0)) κ B :=
+  exists_polyControlProfile_dualModeCRS_advantage_of_isPPT schnorrGroups UCCRS.constD23
+    (dualModeCRSRoutedNetPort 1) (fun _ _ _ _ => Game.advantage_le_one _ _)
+    (dummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR CRSTriple CRSTriple))
+    (dualModeCRSSource_eligible_dummy 1) ∅
+    (dualModeZeroEnv schnorrGroups UCCRS.d23 (0 : Fin 1))
+    (dualModeCRSSource_tests_dummy 1 ∅ (isPPT_dualModeZeroEnv schnorrGroups UCCRS.d23 0))
+    (ComputableInPolyTime.const (encIn := encUnary) (encOut := encBits) []).isPPTOn
+
+/-- Positive and boundary witness for `dualModeCRSDummyRuntimeSource`: `dummyAdversary` is eligible
+and admitted at exact reply cap `b.replyCap = dualModeCRSReplyCap schnorrGroups UCCRS.d23`, while
+dropping `b.replyCap` by `1` rejects even `dummyAdversary`. -/
+example :
+    ∃ b : Computational.RuntimeBudget,
+      b.replyCap = dualModeCRSReplyCap schnorrGroups UCCRS.d23 ∧
+      (dualModeCRSDummyRuntimeSource schnorrGroups UCCRS.constD23 1).adversary
+        (dummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR CRSTriple CRSTriple)) ∧
+      (dualModeCRSDummyRuntimeSource schnorrGroups UCCRS.constD23 1).tester 0 b
+        (dummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR CRSTriple CRSTriple))
+        ∅ (dualModeZeroEnv schnorrGroups UCCRS.d23 (0 : Fin 1)) (fun _ => pure []) ∧
+      ¬ (dualModeCRSDummyRuntimeSource schnorrGroups UCCRS.constD23 1).tester 0
+        { b with replyCap := dualModeCRSReplyCap schnorrGroups UCCRS.d23 - 1 }
+        (dummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR CRSTriple CRSTriple))
+        ∅ (dualModeZeroEnv schnorrGroups UCCRS.d23 (0 : Fin 1)) (fun _ => pure []) := by
+  obtain ⟨budget, _, _, _, hcap, hrun, _⟩ :=
+    dualModeZero_runtime_separation schnorrGroups UCCRS.d23 (Finset.notMem_empty (0 : Fin 1))
+  let cap := dualModeCRSReplyCap schnorrGroups UCCRS.d23
+  let b : Computational.RuntimeBudget := { budget 0 with replyCap := cap }
+  obtain ⟨⟨T, k, Control, hfin, M, hk, hst, hT, hM⟩, hS, hA⟩ := hrun 0
+  have hrun' : Computational.WithinRuntime (crsPartyPort 1 crsTripleDecoder)
+      (dualModeCRSRoutedNetPort 1) 0 b
+      (dualModeZeroEnv schnorrGroups UCCRS.d23 (0 : Fin 1)) (fun _ => pure []) :=
+    ⟨⟨T, k, Control, hfin, M, hk, hst,
+      fun rc hrc z hz => hT rc (hrc.trans (hcap 0)) z hz, hM⟩, hS, hA⟩
+  refine ⟨b, rfl, (dualModeCRSDummyRuntimeSource_adversary_iff ..).mpr rfl,
+    (dualModeCRSDummyRuntimeSource_tester_iff ..).mpr ⟨rfl, le_rfl, hrun'⟩, fun h => ?_⟩
+  have hle : cap ≤ cap - 1 := ((dualModeCRSDummyRuntimeSource_tester_iff ..).mp h).2.1
+  have hpos : 0 < cap := by
+    dsimp only [cap, dualModeCRSReplyCap]
+    omega
+  omega
+
+/-- Stateless adversary ignoring its network port and emitting a `(cap κ + 4)`-bit reply on
+`dualModeCRSRoutedNetPort 1`. -/
+private noncomputable def overCapReplyAdv :
+    ExecAdversary 1 Unit CRSTriple Unit CRSTriple
+      (RoutedNetQ 1 Unit Unit) (RoutedNetR CRSTriple CRSTriple) :=
+  fun κ _ =>
+    { State := Unit
+      init := pure ()
+      handle := fun _ _ =>
+        pure (.inr (CRSTriple.mk [] []
+          (List.replicate (dualModeCRSReplyCap schnorrGroups (UCCRS.constD23 κ) + 1) false)), ()) }
+
+/-- Negative witness: `overCapReplyAdv` emits a `(cap + 4)`-bit reply exceeding
+`dualModeCRSReplyCap schnorrGroups UCCRS.d23` and is rejected by both `adversary` and `tester` of
+`dualModeCRSDummyRuntimeSource` at `b.replyCap = dualModeCRSReplyCap schnorrGroups UCCRS.d23`. -/
+example (κ : ℕ) (b : Computational.RuntimeBudget)
+    (C : Finset (Fin 1))
+    (Z : Environment 1 Unit CRSTriple (RoutedNetQ 1 Unit Unit) (RoutedNetR CRSTriple CRSTriple))
+    (draw : Computational.Sampler) :
+    let cap := dualModeCRSReplyCap schnorrGroups UCCRS.d23
+    let r : RoutedNetR CRSTriple CRSTriple :=
+      .inr (CRSTriple.mk [] [] (List.replicate (cap + 1) false))
+    ((dualModeCRSRoutedNetPort 1).reply r).length = cap + 4 ∧
+      ¬ (dualModeCRSDummyRuntimeSource schnorrGroups UCCRS.constD23 1).adversary overCapReplyAdv ∧
+      ¬ (dualModeCRSDummyRuntimeSource schnorrGroups UCCRS.constD23 1).tester κ
+        { b with replyCap := cap } overCapReplyAdv C Z draw := by
+  have hne : overCapReplyAdv ≠
+      dummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR CRSTriple CRSTriple) := by
+    intro h
+    let o : RoutedNetQ 1 Unit Unit → StateT Unit PMF (RoutedNetR CRSTriple CRSTriple) :=
+      fun _ s => PMF.pure (.inl none, s)
+    let evalInr (A : ExecAdversary 1 Unit CRSTriple Unit CRSTriple
+        (RoutedNetQ 1 Unit Unit) (RoutedNetR CRSTriple CRSTriple)) :
+        PMF (RoutedNetR CRSTriple CRSTriple) :=
+      (A 0 ∅).init.eval.bind fun s =>
+        (ProbOracleComp.runWith o (((A 0 ∅).handle (.inr ())).run s) ()).map
+          (Prod.fst ∘ Prod.fst)
+    have hstep := congrArg (fun A => evalInr A (.inl none)) h
+    simp only [evalInr, overCapReplyAdv, dummyAdversary, Machine.id, StateT.run, StateT.lift,
+      ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, o, PMF.pure_map, Function.comp_def, PMF.pure_apply,
+      ↓reduceIte, reduceCtorEq] at hstep
+    exact one_ne_zero hstep.symm
+  refine ⟨?_,
+    fun h => hne ((dualModeCRSDummyRuntimeSource_adversary_iff ..).mp h),
+    fun h => hne ((dualModeCRSDummyRuntimeSource_tester_iff ..).mp h).1⟩
+  change (encSum (encSilentOption encCRSTriple) encCRSTriple (.inr _)).length = _
+  rw [encSum_inr, List.length_cons, length_encCRSTriple]
+  simp only [List.length_nil, List.length_replicate]
+  omega
 
 /-- Concrete `1`-call (`ucWithinCalls ... 1`) separation on `UCCRS.d23` (`order = 11`): at `κ = 3`
 and `qZ = 1`, `1 - (11⁻¹ + 1 / 2 ^ 3) > 1 / 2`, so no unbounded simulator `S` achieves constant
@@ -1018,7 +1133,7 @@ example :
           (ε : ℕ → Computational.RuntimeBudget → ℝ≥0),
         (∃ κ ≥ 7, ε κ (budget κ) < (1 : ℝ≥0) / 20) →
         ¬ Computational.ConcreteEmulates
-          (dualModeCRSRuntimeSource schnorrGroups UCCRS.constD23 1 (dualModeCRSRoutedNetPort 1))
+          (dualModeCRSDummyRuntimeSource schnorrGroups UCCRS.constD23 1)
           (dualModeCRSRuntimeTarget 1 (dualModeCRSRoutedNetPort 1))
           (dualModeDDHCRSProtocol schnorrGroups UCCRS.constD23 1)
           (dualModeMessyCRSProtocol schnorrGroups UCCRS.constD23 1) Φ ε) ∧
