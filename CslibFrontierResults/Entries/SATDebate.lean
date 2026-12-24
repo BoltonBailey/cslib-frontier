@@ -9,6 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.GameTheory.Debate.SAT.Clone
 import CslibFrontier.GameTheory.Debate.SAT.CrossExamination
+import CslibFrontier.GameTheory.Debate.SAT.Notebook
 import CslibFrontier.GameTheory.Debate.SAT.PerfectInformation
 import CslibFrontier.GameTheory.Debate.SAT.SwapBranch
 
@@ -281,3 +282,43 @@ register_result "sat-debate-swap-branch" where
     source uses its Section 3 graph and 0 < q < 1. Graph existence is outside this \
     result. The source is an unrefereed preprint whose acknowledgements credit AI \
     systems with the proofs."
+
+register_result "sat-debate-notebook-average" where
+  title := "A notebook averages over consistent swaps in SAT debate"
+  topic := "game theory"
+  sources := [
+    { paper := HeckettCostaWaldchen2026,
+      theorem := "Lemma 5 (a notebook averages over swaps)",
+      locator := "Section 4.4, p. 21" }
+  ]
+  theorems := [
+    Cslib.GameTheory.Debate.SAT.Recall.notebook_average
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent on the authoring account, \
+    not a human review. Claude Code (Claude Opus 5.6), session \
+    00c17806-915e-4921-848c-f3ea70c8f15e, 2026-12-23, checked commit ae727e55c0 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22020#issuecomment-8040419608) \
+    against HeckettCostaWaldchen2026 at commit deed6e6fce011d3c988b1259a7799b975d1b631d \
+    (SHA-256 a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8), Sections 2 \
+    and 2.1 (pp. 2-5), Sections 3.4 to 3.6 (pp. 12-16), Section 4 through Section 4.7 \
+    (pp. 16-24), including Lemma 5, its proof and footnote 3 (p. 21), footnote 4 (p. 26), \
+    the acknowledgements and the statement of graph existence (p. 30). After that commit \
+    only the scope sentences the check requested and the docstring of Notebook it suggested \
+    changed."
+  scope := "On the right-hand-side-true parity formula of a finite relation, assume that \
+    every set of more than r and at most 2r constraints has at least N/100 odd neighbors and \
+    that each terminal path has at most N/100 arguments. For any player with perfect recall \
+    and any behavior strategy σ, there exists a behavior strategy realizing the notebook \
+    process Rσ. The process is specified by its realization probabilities: the sum over \
+    consistent swaps of the realization probability of σ on the swapped history, weighted by \
+    a product of reciprocal counts of consistent choices at first exposures. The source \
+    describes a step-by-step procedure and derives this formula at the start of its proof. \
+    That derivation is not formalized here. On every reachable experience (a prefix of a \
+    terminal player sequence, including those of probability zero and those ending at the \
+    fuel cutoff in our bounded game), the \
+    realization probability equals the uniform average of those of σ on histories swapped on \
+    the variables shown or supplied. We allow any user distribution and 0 ≤ q ≤ 1. The paper \
+    uses its Section 3 graph, strict length bound and 0 < q < 1. No graph existence or \
+    equilibrium conclusion is claimed. The source is an unrefereed preprint whose \
+    acknowledgements credit AI systems with the proofs."
