@@ -19,11 +19,17 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# High-Girth 1-Detectors and Moderate-Shrinkage Linear `B₂` Hash (CLY22 §3.1–3.2)
+# High-Girth 1-Detectors and Moderate-Shrinkage `B₂` Hash Steps (after CLY22 §3.1–3.2)
 
-This module constructs CLY22's moderate-shrinkage linear `ε`-almost-universal hash family `Hmd`
-over full `B₂` circuits of size at most `2 * n` (Chen, Li, and Yang, CCC 2022, ECCC TR22-086,
-Theorem 3.4):
+Fixed-`n` nonuniform steps after Chen, Li, and Yang, CCC 2022, ECCC TR22-086 (Constructions 1–3
+and Theorem 3.4) toward a moderate-shrinkage `ε`-almost-universal hash family over full `B₂`
+circuits of size at most `2 * n`. In this module the final theorem `exists_moderateHashB2` fixes
+`n` and concludes `Nonempty (AlmostUniversalHashB2 n (m + b) (2 * n) ε)`, which erases
+uniformity/explicitness, `𝔽₂`-linearity, and seed-cardinality bounds (the proof uses
+`exists_highGirth_simpleGraph`, `Classical.choose`, and `Equiv.Perm (Fin n)`). See
+`ExplicitHighGirth.lean` for the executable greedy high-girth graph construction and
+`AsymptoticHash.lean` (`clyModerateHashB2` and `clyFinalHashB2`) for the explicit binary-seeded
+polylogarithmic-seed hash families.
 
 1. **Greedy high-girth graphs** (`exists_highGirth_simpleGraph`):
    Whenever `2 ≤ m`, `1 ≤ d`, `3 ≤ g`, `(2 * d + 1) ^ (g - 2) ≤ m / 2`, and `E ≤ d * m / 2`, there
@@ -37,9 +43,11 @@ Theorem 3.4):
    Partitioning `Fin n` modulo `b` into `b` groups of size `≤ 2 * n / b` and sampling one
    coordinate per group misses any vector of Hamming weight `≥ r` with probability at most
    `Real.exp (-(b * r : ℝ) / (2 * n))`.
-4. **Combined linear `B₂` hash family** (`exists_moderateHashB2`, CLY22 Constructions 1–3):
+4. **Combined `B₂` hash family step** (`exists_moderateHashB2`, after CLY22 Constructions 1–3 and
+   Theorem 3.4):
    Permuting coordinates by `σ : Equiv.Perm (Fin n)` into the high-girth 1-detector and appending
-   `b` coordinate projections yields an `AlmostUniversalHashB2 n (m + b) (2 * n) ε` family.
+   `b` coordinate projections yields a fixed-`n` nonuniform `Nonempty (AlmostUniversalHashB2 ...)`
+   witness of circuit size at most `2 * n`.
 
 ## References
 
@@ -991,11 +999,15 @@ theorem exists_incidenceHashB2 {n k m b r : ℕ} {ι κ : Type}
     exact hlarge (x + y) (lt_of_not_ge hr)
 
 open Classical in
-/-- CLY22 Theorem 3.4: explicit moderate-shrinkage linear `B₂` almost-universal hash family of
-circuit size at most `2 * n` from a high-girth 1-detector combined with modulo-group coordinate
-sampling. Non-trivial shrinkage (`m + b < n`) with collision probability strictly below `1` holds
-for instance at `n = 210, m = 42, b = 60, d = 10, g = 3, r = 10` (output length `102 < 210`,
-collision probability `1 / 201 + exp (-10 / 7) < 1`). -/
+/-- Fixed-`n` nonuniform step after CLY22 Theorem 3.4: moderate-shrinkage `B₂` almost-universal
+hash family of circuit size at most `2 * n` from a high-girth 1-detector combined with modulo-group
+coordinate sampling. Because the conclusion is `Nonempty (AlmostUniversalHashB2 ...)` for fixed `n`
+(constructed via `exists_highGirth_simpleGraph`, `Classical.choose`, and `Equiv.Perm (Fin n)`),
+this theorem erases uniformity/explicitness, `𝔽₂`-linearity, and seed-cardinality bounds; see
+`ExplicitHighGirth.lean` and `AsymptoticHash.lean` (`clyModerateHashB2` / `clyFinalHashB2`) for the
+explicit binary-seeded families. Non-trivial shrinkage (`m + b < n`) with collision probability
+strictly below `1` holds for instance at `n = 210, m = 42, b = 60, d = 10, g = 3, r = 10` (output
+length `102 < 210`, collision probability `1 / 201 + exp (-10 / 7) < 1`). -/
 theorem exists_moderateHashB2 {n m b d g r : ℕ}
     (hn : 1 ≤ n) (hb : 1 ≤ b) (hbn : b ≤ n)
     (hg : 3 ≤ g) (hEdm : n ≤ d * m / 2)
