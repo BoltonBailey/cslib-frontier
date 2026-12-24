@@ -1,5 +1,6 @@
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 import CslibFrontier.Algorithms.ShortestPaths.TransitiveReduction
 import CslibFrontier.Algorithms.TemporalNetworks.SmallestNetwork
 

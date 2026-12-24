@@ -449,7 +449,7 @@ register_result "morris-stnu-dispatchable-form" where
 
 register_result "cairo-rizzi-stnu-extreme-durations" where
   title := "Dynamic controllability does not change if durations can only be least or greatest, or \
-    are revealed early (Cairo and Rizzi 2017)"
+    are revealed early, but not before the least duration (Cairo and Rizzi 2017)"
   topic := "graph algorithms"
   sources := [
     { paper := CairoRizzi2017,
@@ -463,19 +463,25 @@ register_result "cairo-rizzi-stnu-extreme-durations" where
   corollaries := [
     Cslib.Algorithms.TemporalNetworks.STNU.isDynamicallyControllableOn_extremes_iff
   ]
-  review := .agentReviewed
-  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
-    Claude (Opus 5.6), 2026-12-23, at commit 9b32e4aa391785d74ab684498af8c273cebf4029, \
-    recorded on #21539 \
+  review := .externalAgentReviewed
+  reviewNote := "Source check by Codex, a non-author agent outside the authoring fleet, not a \
+    human review, 2026-12-24, at commit 33bfee2cfab2c47606c3dd5c824e57404200cc89, \
+    recorded on #22082 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22082#issuecomment-8044960228). \
+    It compared the definitions and all statements of this entry with the source, \
+    and did not review the proofs. Earlier source checks: by a non-author agent of \
+    the authoring fleet, not a human review: Claude (Opus 5.6), 2026-12-23, at \
+    commit 9b32e4aa391785d74ab684498af8c273cebf4029, recorded on #21539 \
     (https://github.com/cslib-community/cslib-frontier/pull/21539#issuecomment-8009655026). \
-    It read all of the source and compared Definition 2, Lemma 6 and Corollary 14 with \
-    the statements. It did not check the proofs. A later change, which weakens the \
-    hypotheses of a lemma and rewords the documentation, was checked by another such \
-    agent at commit e99da38f05a50e198870557b8d250bb1239de398 \
+    It read all of the source and compared Definition 2, Lemma 6 and Corollary 14 \
+    with the statements. It did not check the proofs. A later change, which weakens \
+    the hypotheses of a lemma and rewords the documentation, was checked by another \
+    such agent at commit e99da38f05a50e198870557b8d250bb1239de398 \
     (https://github.com/cslib-community/cslib-frontier/pull/21539#issuecomment-8010422481). \
-    The theorem on durations that are revealed early was added later, with Definition 3 \
-    and Lemma 4 of the source, and compared with the source by another such agent on \
-    2026-12-24 at commit b4222c0e952c7898dc4dca75d522768886150522, recorded on #22082 \
+    The theorem on durations that are revealed early was added later, with \
+    Definition 3 and Lemma 4 of the source, and compared with the source by another \
+    such agent on 2026-12-24 at commit b4222c0e952c7898dc4dca75d522768886150522, \
+    recorded on #22082 \
     (https://github.com/cslib-community/cslib-frontier/pull/22082#issuecomment-8044616384)."
   scope := "Well-formed networks (in particular, positive least durations) with finitely many \
     time-points, times in any linearly ordered commutative group (the source uses the \
@@ -483,7 +489,7 @@ register_result "cairo-rizzi-stnu-extreme-durations" where
     The durations are known to form a situation in a set that is extremal-closed in the \
     sense of Definition 2 and not empty, as in Section 2 of the source. No time horizon is \
     needed, where Theorem 12 of the source assumes one. The second half of Corollary 14 is \
-    about least and greatest durations only, and that is the corollary here; the theorem is for \
+    about least and greatest durations only, and that is the corollary here; the theorems are for \
     every such set, as is Lemma 6 of the source, which is the soundness direction. For the \
     first half, the time from the activation of a link until its duration is revealed is any \
     function of the link and the duration, from the least duration up to the duration itself. \

@@ -199,8 +199,8 @@ def IsDynamicallyControllableOn [Add G] [Sub G] [LE G] [LT G] (N : STNU V K G) (
   ∃ σ, N.IsViableOn Ω σ ∧ N.IsDynamicOn Ω σ r
 
 /-- The durations known at time `t` in a schedule if the duration `d` of a link `k` is revealed
-`ρ k d` after the activation of the link, which may be before its end. In a group this is
-`history` if `ρ k d = d`. -/
+`ρ k d` after the activation of the link, which may be before its end. In a commutative
+group this is `history` if `ρ k d = d`. -/
 def revealedHistory [Add G] [Sub G] [LE G] [LT G] (N : STNU V K G) (ρ : K → G → G) (s : V → G)
     (t : G) (r : Reaction := .delayed) : Set (K × G) :=
   {p | r.Seen (s (N.act p.1) + ρ p.1 p.2) t ∧ s (N.tgt p.1) - s (N.act p.1) = p.2}

@@ -173,16 +173,17 @@ register_result "muscettola-morris-tsamardinos-minimal-dispatchability" where
     finitely many time-points (the source uses the reals and a connected network). No two \
     time-points may be at a fixed distance from each other, so tasks of fixed duration are not \
     covered. The source has no such condition; Morris (2016), p. 246, notes that its algorithm \
-    can then give a network that is not equivalent, and the module has examples. Only the \
-    lower bound allows fixed distances. It needs a nontrivial G. That the schedules stay the \
-    same also holds in linearly ordered cancellative commutative monoids. Dispatchability is \
-    that of Morris (2016), not the controller of the source, which begins with a start \
-    time-point. The last two corollaries show that they agree on a network with an entry for \
-    every other time-point which says that it does not come before the start. It is not enough \
-    that this follows from other entries. The fewest edges can differ in any case: an example has \
-    a network where the controller needs fewer. Domination is the triangle rule of Theorem 3, not \
-    Definition 1; that these agree is not proved. Theorems 2 and 4 are not stated separately. \
-    The proof uses vee-paths. No running-time claim."
+    can then give a network that is not equivalent, and the module has examples. Only the lower \
+    bound allows fixed distances. It needs a nontrivial G. That the schedules stay the same also \
+    holds in linearly ordered cancellative commutative monoids. Dispatchability is that of \
+    Morris (2016), not the controller of the source, which begins with a start time-point. The \
+    last two corollaries compare them: a network is dispatchable by that controller exactly when \
+    it is dispatchable after adding, for every other time-point, an entry which says that it \
+    does not come before the start. So they agree on a network that has these entries. It is not \
+    enough that this follows from other entries. The fewest edges can differ in any case: an \
+    example has a network where the controller needs fewer. Domination is the triangle rule of \
+    Theorem 3, not Definition 1; that these agree is not proved. Theorems 2 and 4 are not stated \
+    separately. The proof uses vee-paths. No running-time claim."
 
 register_result "tsamardinos-muscettola-morris-minimal-form" where
   title := "A minimum dispatchable network for plans with fixed distances (after Tsamardinos, \
@@ -419,22 +420,22 @@ register_result "hunsberger-relative-decoupling" where
     fleet, Claude (Opus 5.6), on 2026-12-24 at commit \
     50112b50956953e5df6fd599e1f4ffced3ea1bcf, recorded on #22087 \
     (https://github.com/cslib-community/cslib-frontier/pull/22087#issuecomment-8044982876)."
-  scope := "Any number of agents, finitely many time-points for the results about distances, and \
-    times in a linearly ordered commutative group (nontrivial for the results about distances), \
-    where the source has real times. A relative decoupling is one matrix whose finite entries \
-    each belong to one agent and avoid the points left out; isRelativeDecoupling_iff_merge \
-    gives the source's definition with one network per agent. The characterization by distances \
-    uses the distances of the combined matrix, where the source has one per agent. It is \
-    Theorems 5.69 and 5.70 of the thesis that the source refers to for its proofs. The program is \
-    for time-points numbered from 0 to n - 1, and has no output if the reference time-point is \
-    left out, which the source does not allow. Like the algorithm of Theorem 16, it runs the one \
-    for ordinary decouplings on a network with added constraints, but it adds those between all \
-    pairs of time-points and then deletes the points left out, where Figure 11 looks for \
-    shortest paths through these. \
-    Theorem 18 is proved with the assumption that the network implies the agents' constraints. \
-    The source does not state it, and the bounds are not necessary without it; an example shows \
-    this. tightenArc_iff gives exact bounds without the assumption, in terms of the agents' \
-    distances. The bounds use the distances of Definition 17, along paths inside the points left \
+  scope := "Any number of agents, finitely many time-points for the results about distances, \
+    and times in a linearly ordered commutative group (nontrivial for the results about \
+    distances), where the source has real times. A relative decoupling is one matrix whose \
+    finite entries each belong to one agent and avoid the points left out; \
+    isRelativeDecoupling_iff_merge gives the source's definition with one network per agent. The \
+    characterization by distances uses the distances of the combined matrix, where the source \
+    has one per agent. It corresponds to Theorems 5.69 and 5.70 of the thesis that the source \
+    refers to for its proofs. The program is for time-points numbered from 0 to n - 1, and has \
+    no output if the reference time-point is left out, which the source does not allow. Like the \
+    algorithm of Theorem 16, it runs the one for ordinary decouplings on a network with added \
+    constraints, but it adds those between all pairs of time-points and then deletes the points \
+    left out, where Figure 11 looks for shortest paths through these. Theorem 18 is proved with \
+    the assumption that the network implies the agents' constraints. The source does not state \
+    it, and the bounds are not necessary without it; an example shows this. tightenArc_iff gives \
+    exact bounds without the assumption, in terms of the agents' distances. The bounds use the \
+    distances of Definition 17, along paths whose arcs all end, or all begin, in the points left \
     out, but they are inequalities and not a maximum. tightenArc_iff_of_le has the same bounds \
     with distances in the whole network. The part of the source about the present moment is not \
     covered, and there is no claim about running time."

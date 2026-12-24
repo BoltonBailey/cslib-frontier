@@ -819,8 +819,6 @@ time-points joined by a path are joined by a shortest path whose negative arcs c
 Consistency is not assumed: an inconsistent network has neither property. -/
 theorem isDispatchable_iff_hasVeePaths [IsOrderedAddMonoid G] [Finite V]
     {D : V → V → WithTop G} : IsDispatchable D ↔ HasVeePaths D := by
-  classical
-  have := Fintype.ofFinite V
   constructor
   · intro h
     obtain ⟨π, hπ⟩ := h.exists_schedule
@@ -970,8 +968,6 @@ negative entries form no cycle. -/
 theorem hasVeePaths_of_merge [Finite V] {rank : V → ℕ} (hr : ∀ u v, D u v < 0 → rank u < rank v)
     (hD : ∀ u v x, ∀ c e : G, D u v = c → D v x = e → 0 ≤ c → e < 0 →
       D u x ≤ (c + e : G) ∨ u = x ∧ 0 ≤ c + e) : HasVeePaths D := by
-  classical
-  have := Fintype.ofFinite V
   have hM : Merges D := by
     rintro ⟨⟨u, v⟩, ha⟩ ⟨⟨v', x⟩, hb⟩ (rfl : v = v') h₁ h₂
     rcases hD u v x _ _ (WithTop.coe_untop _ ha).symm (WithTop.coe_untop _ hb).symm h₁ h₂ with

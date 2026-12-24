@@ -18,6 +18,8 @@ import Mathlib.Data.Set.Finite.Lemmas
 A feasible potential of a weighted graph is a function `s` on its vertices with `s j ≤ s i + w` for
 every arc `i → j` of weight `w`. This file relates these to the shortest distances `d` of the graph.
 
+## Main results
+
 * A finite graph has shortest distances if and only if it has a feasible potential
   (`exists_isShortestDistanceMatrix_iff`). Then the feasible potentials are the functions with
   `s j ≤ s i + d i j` for all `i` and `j` (`IsShortestDistanceMatrix.isFeasiblePotential_iff`).
@@ -37,13 +39,15 @@ and a smallest upper bound, and the triangle inequality puts the first below the
 ## Relation to the source
 
 `exists_isShortestDistanceMatrix_iff` corresponds to [Schrijver2003], Theorem 8.2, where the
-condition is that no directed circuit has negative length; that form is
-`exists_isShortestDistanceMatrix_iff_walkWeight_nonneg`. `IsShortestDistanceMatrix.isGreatest_sub`
-is after Theorem 8.3 (both p. 108). There, a potential has to meet only the arcs that lie on a walk
-from `s` to `t`; here it meets all arcs. The statement of Theorem 8.3 does not repeat the
-assumption of the chapter (p. 107) that no directed circuit has negative length, which is needed
-for a potential to exist. Here it follows from the existence of shortest distances. Weights lie in
-any linearly ordered commutative group rather than the reals.
+condition is that no directed circuit has negative length. For potentials that form is
+`ArcGraph.exists_isFeasiblePotential_iff_not_exists_negSimpleCycle`. For shortest distances, with
+closed walks, it is `exists_isShortestDistanceMatrix_iff_walkWeight_nonneg`.
+`IsShortestDistanceMatrix.isGreatest_sub` is after Theorem 8.3 (both p. 108). There, a potential has
+to meet only the arcs that lie on a walk from `s` to `t`; here it meets all arcs. The statement of
+Theorem 8.3 does not repeat the assumption of the chapter (p. 107) that no directed circuit has
+negative length, which is needed for a potential to exist. Here it follows from the existence of
+shortest distances. Weights lie in any linearly ordered commutative group rather than the reals; for
+the first theorem a cancellative monoid is enough.
 
 ## References
 
@@ -62,6 +66,20 @@ variable {V G : Type*}
 section Monoid
 
 variable [AddCommMonoid G] [LinearOrder G]
+
+/-- **Shortest distances exist exactly when a feasible potential does.** -/
+theorem exists_isShortestDistanceMatrix_iff [IsOrderedCancelAddMonoid G] [Finite V]
+    {D : V → V → WithTop G} : (∃ d, IsShortestDistanceMatrix D d) ↔
+      ∃ s, (distanceGraph D).IsFeasiblePotential (fun _ => True) s := by
+  classical
+  have := Fintype.ofFinite V
+  rw [exists_isShortestDistanceMatrix_iff_walkWeight_nonneg]
+  refine ⟨fun h => (ArcGraph.exists_isFeasiblePotential_iff_not_exists_negSimpleCycle
+    (vs := Finset.univ.toList) (arcs := Finset.univ.toList) (by simp) (by simp) (by simp)).mpr ?_,
+    fun ⟨s, hs⟩ _ _ hp => hs.walkWeight_nonneg hp⟩
+  rintro ⟨_ | ⟨a, c⟩, hc, hlt⟩
+  · exact hc.elim
+  · exact (h _ _ hc.1).not_gt hlt
 
 /-- Walks keep the feasible potentials: a matrix below `D` whose finite entries are weights of walks
 has the same ones. -/
@@ -147,17 +165,6 @@ theorem IsDistanceMatrix.exists_isFeasiblePotential_eqOn [Finite V] (hd : IsDist
       · simpa [hne j hj] using hout j hj
       · simpa [hne i hi] using hin i hi
       · simpa [hne i hi, hne j hj] using hs i hi j hj
-
-/-- **Shortest distances exist exactly when a feasible potential does.** -/
-theorem exists_isShortestDistanceMatrix_iff [Finite V] : (∃ d, IsShortestDistanceMatrix D d) ↔
-    ∃ s, (distanceGraph D).IsFeasiblePotential (fun _ => True) s := by
-  constructor
-  · rintro ⟨d, hd⟩
-    obtain ⟨s, hs, -⟩ := hd.exists_isFeasiblePotential_eqOn (S := ∅) (t := 0) (by simp)
-    exact ⟨s, hd.isFeasiblePotential_iff.mpr hs⟩
-  · rintro ⟨s, hs⟩
-    exact exists_isShortestDistanceMatrix_iff_walkWeight_nonneg.mpr
-      fun _ _ hp => hs.walkWeight_nonneg hp
 
 /-! ### The distances are tight -/
 

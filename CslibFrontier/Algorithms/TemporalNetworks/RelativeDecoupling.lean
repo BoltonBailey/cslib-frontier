@@ -57,8 +57,8 @@ agents' choices or keeps within bounds that leave these choices open. This file 
   assumption.
 * The Lambda Bounds are stated as inequalities, not as a maximum, because entries can be `⊤`. In
   `IsRelativeDecoupling.tightenArc_iff_of_le` they use the distances of the whole network.
-  `IsRelativeDecoupling.tightenArc_iff_lambdaBounds` has the source's distances, along paths inside
-  `W`. The new constraint may be between any two time-points.
+  `IsRelativeDecoupling.tightenArc_iff_lambdaBounds` has the source's distances, along paths whose
+  arcs all end, or all begin, in `W`. The new constraint may be between any two time-points.
 * The source's networks with a time-point for the present moment are not covered, and there is no
   claim about running time.
 * The reduction to ordinary decouplings, and that every relative decoupling lies within an output of
@@ -510,9 +510,7 @@ private theorem lambdaBounds_iff (hd : IsShortestDistanceMatrix D d)
         | top => exact ⟨i, hi, le_top⟩
         | coe w =>
           obtain ⟨p, hp, rfl⟩ := hd.walk i u w h
-          rcases exists_last_outside hd he hu hp with ⟨i', hi', h⟩ | ⟨h, -⟩
-          · exact ⟨i', hi', h⟩
-          · exact absurd h hi
+          exact (exists_last_outside hd he hu hp).resolve_right fun h => hi h.1
       · exact ⟨u, hu, by simp [he.self]⟩
     obtain ⟨j', hj', h₂⟩ : ∃ j' ∉ W, f v j' + d j' j ≤ d v j := by
       by_cases hv : v ∈ W
@@ -520,8 +518,7 @@ private theorem lambdaBounds_iff (hd : IsShortestDistanceMatrix D d)
         | top => exact ⟨j, hj, le_top⟩
         | coe w =>
           obtain ⟨p, hp, rfl⟩ := hd.walk v j w h
-          obtain ⟨j', hj', h⟩ := exists_first_outside hd hf hj hv hp
-          exact ⟨j', hj', h⟩
+          exact exists_first_outside hd hf hj hv hp
       · exact ⟨v, hv, by simp [hf.self]⟩
     calc d i j ≤ d i i' + (d i' j' + d j' j) :=
           (hd.tri i j i').trans (add_le_add_right (hd.tri i' j j') _)

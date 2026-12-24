@@ -134,7 +134,7 @@ private def closeStepsAux {m : ℕ} (kv : Vector V m) (t : ℕ)
     .inr []
 termination_by m - t
 
-private theorem closeStepsAux_spec {m : ℕ} (kv : Vector V m) (t : ℕ) (ht : t ≤ m)
+private theorem closeStepsAux_spec {m : ℕ} (kv : Vector V m) (t : ℕ)
     (D : V → V → WithTop G) (P : Vector (Vector (WithTop G) m) m)
     (hP : ∀ a b : Fin m, (P.get a).get b = D (kv.get a) (kv.get b)) :
     (closeStepsAux kv t P).map id (fun steps i j =>
@@ -163,7 +163,7 @@ private theorem closeStepsAux_spec {m : ℕ} (kv : Vector V m) (t : ℕ) (ht : t
         Vector.ofFn fun b => min (rowA.get b) (ca + rowP.get b)
       have hP' : ∀ a b : Fin m, (P'.get a).get b = relax D (kv.get idx) (kv.get a) (kv.get b) :=
         fun a b => by simp [P', colP, rowP, relax, hP]
-      have ih := closeStepsAux_spec kv (t + 1) hlt (relax D (kv.get idx)) P' hP'
+      have ih := closeStepsAux_spec kv (t + 1) (relax D (kv.get idx)) P' hP'
       rw [ite_eq_right hneg, hdrop, close, closeWith, ite_eq_right hdiag, ← close, ← ih,
         Sum.map_map]
       congr 1
@@ -190,7 +190,7 @@ def closeImpl (D : V → V → WithTop G) (ks : List V) : V ⊕ (V → V → Wit
   let kv : Vector V ks.length := ⟨ks.toArray, List.size_toArray⟩
   let P₀ := Vector.ofFn fun a : Fin ks.length => Vector.ofFn fun b : Fin ks.length =>
     D (kv.get a) (kv.get b)
-  have h := closeStepsAux_spec kv 0 (Nat.zero_le _) D P₀ (fun a b => by simp [P₀])
+  have h := closeStepsAux_spec kv 0 D P₀ (fun a b => by simp [P₀])
   simpa [closeImpl, kv, P₀] using h.symm
 
 /-- If its rounds are those of `relax`, then a representation of a matrix is closed exactly as the

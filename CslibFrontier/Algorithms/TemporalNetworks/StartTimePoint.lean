@@ -18,12 +18,20 @@ import Mathlib.Data.Fin.VecNotation
 
 [MuscettolaMorrisTsamardinos1998] defines dispatchability by a controller that first executes a
 given start time-point. [Morris2016] has no start time-point: a run may begin with any time-point
-that is enabled. This file compares the two (`IsDispatchableFrom` and `IsDispatchable`).
+that is enabled. This file compares the two.
 
-They agree if every time-point `i ≠ z` has an entry `D i z ≤ 0`, which says that it does not come
-before the start `z` (`isDispatchable_iff_isDispatchableFrom`). In general, a network is
-dispatchable from `z` exactly when it is dispatchable after these entries are added
-(`isDispatchable_startingAt_iff`).
+## Main definitions
+
+* `IsDispatchableFrom z D`: the network `D` is dispatchable by runs that begin with `z`.
+* `startingAt z D`: the network `D` with an entry for every time-point `i ≠ z` which says that it
+  does not come before `z`.
+
+## Main results
+
+* `isDispatchable_startingAt_iff`: a network is dispatchable from `z` exactly when it is
+  dispatchable after these entries are added.
+* `isDispatchable_iff_isDispatchableFrom`: so the two notions agree if there is already an entry
+  `D i z ≤ 0` for every `i ≠ z`.
 
 Without them the two can differ, even if the constraints follow from other entries. In the example
 at the end, a network with two entries is dispatchable from its start, but not dispatchable. Every
@@ -248,9 +256,7 @@ theorem isDispatchable_startingAt_iff [IsOrderedCancelAddMonoid G] :
       by_contra! hj
       have hmem := ht.mem_of_neg z (by simp) j hj
       refine (nonneg_of_coe_le_coe_add (ht.le_add z (by simp) j hmem) ?_).not_gt hj
-      rcases List.mem_cons.mp hmem with rfl | hmem
-      · exact le_rfl
-      · exact (List.pairwise_cons.mp ht.monotone).1 j hmem
+      exact le_time ht j hmem
     have complete : ∀ {s l}, IsDispatch (startingAt z D) s (z :: l) → ∃ s' r,
         (∀ i ∈ z :: l, s' i = s i) ∧ IsExecution (startingAt z D) s' (z :: l ++ r) ∧
           ∀ v, v ∈ z :: l ++ r := fun {s l} hs => by

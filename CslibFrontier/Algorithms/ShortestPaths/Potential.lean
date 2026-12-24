@@ -55,9 +55,9 @@ and vertex enumeration `vs : List V` for the executable algorithm).
 * `Cslib.Algorithms.ShortestPaths.ArcGraph.exists_isFeasiblePotential_iff_not_exists_negSimpleCycle`
   characterizes when a finite weighted arc graph admits a feasible vertex potential (if and only if
   it contains no negative-weight simple directed cycle).
-* `Cslib.Algorithms.ShortestPaths.ArcGraph.IsWalk.exists_sublist_length_lt_card`: without closed
-  walks of negative weight, a walk can be shortened to fewer arcs than there are vertices, and does
-  not get heavier.
+* `Cslib.Algorithms.ShortestPaths.ArcGraph.IsWalk.exists_sublist_length_lt_card`: if all closed
+  walks have nonnegative weight, a walk can be shortened to fewer arcs than there are vertices, and
+  does not get heavier.
 -/
 
 public section
@@ -345,7 +345,7 @@ private theorem extractSimpleCycleTo_some {G : ArcGraph V E W} {p : E → Prop} 
       else G.peelNegCycleAux v fuel (r.pre ++ r.post)
 
 omit [DecidableEq V] in
-/-- Without closed walks of negative weight, some of the arcs of a walk form a walk that is no
+/-- If all closed walks have nonnegative weight, some of the arcs of a walk form a walk that is no
 heavier and has fewer arcs than there are vertices. -/
 theorem IsWalk.exists_sublist_length_lt_card [Fintype V] [AddCommMonoid W] [PartialOrder W]
     [IsOrderedAddMonoid W] {G : ArcGraph V E W} {p : E → Prop} {u v : V} {arcs : List E}
