@@ -70,10 +70,11 @@ nonce-based AEAD syntax (`Cslib.Crypto.NonceCipher`):
 6. **Epoch / KID Forward-Secure Key Ratcheting (RFC 9605, Sections 5.1-5.2):**
    `ratchetBaseKey`, `ratchetBaseKeyIter`, `senderKeysKid`, and `mlsKid` formalize the Sender Keys
    HKDF ratchet `base_key[i+1] = HKDF-Expand(HKDF-Extract("", base_key[i]), "SFrame 1.0 Ratchet",
-   Nh)` together with Sender Keys and bounds-checked MLS bit-packed `KID` layouts (`mlsKid`
-   enforcing `sBits + eBits ≤ 64`, `senderIndex < 2^sBits`, and `context < 2^(64 - (sBits + eBits))`
-   so `senderIndex` cannot carry into `context` bits and `KID < 2^64`) and exact field-extraction
-   and injectivity identities.
+   Nh)` together with bounds-checked Sender Keys and MLS bit-packed `KID` layouts (`senderKeysKid`
+   enforcing `rBits ≤ 64` and `keyGen < 2^(64 - rBits)`, and `mlsKid` enforcing
+   `sBits + eBits ≤ 64`, `senderIndex < 2^sBits`, and `context < 2^(64 - (sBits + eBits))`, so
+   neither `senderIndex` carries into `context` bits nor `KID` exceeds `2^64`), together with exact
+   field-extraction, injectivity, and Figure 7 / Figure 8 agreement identities.
 
 As a deliberate model boundary, this module specifies executable byte-level SFrame algorithms and
 structural correctness; constant-time tag comparison, hardware timing, and GCM multiplication for
@@ -142,12 +143,17 @@ and defensive counterexamples live in the companion modules under
   exact domain characterization, decryption correctness, key/salt/plaintext length validation
   soundness, and full-tag authentication soundness.
 * `Cslib.Crypto.Protocols.SFrame.length_ratchetBaseKey`,
+  `Cslib.Crypto.Protocols.SFrame.senderKeysKid_isSome_iff`,
+  `Cslib.Crypto.Protocols.SFrame.senderKeysKid_lt_two_pow_64`,
   `Cslib.Crypto.Protocols.SFrame.senderKeysKid_extract`,
+  `Cslib.Crypto.Protocols.SFrame.senderKeysKid_injective`,
+  `Cslib.Crypto.Protocols.SFrame.senderKeysKid_eq_mlsKid`,
   `Cslib.Crypto.Protocols.SFrame.mlsKid_isSome_iff`,
   `Cslib.Crypto.Protocols.SFrame.mlsKid_lt_two_pow_64`,
   `Cslib.Crypto.Protocols.SFrame.mlsKid_extract`,
   `Cslib.Crypto.Protocols.SFrame.mlsKid_injective`: ratchet length invariant and bounds-checked
-  `KID` field extraction and injectivity.
+  `KID` domain characterization, 64-bit bounds, field extraction, injectivity, and Figure 7 /
+  Figure 8 agreement.
 
 ## References
 
@@ -1448,22 +1454,69 @@ def ratchetBaseKeyIter (suite : CipherSuite) (baseKey : List Byte) : ℕ → Lis
   length_of_suiteHkdfExpand_eq_some (Option.some_get _).symm
 
 /-- RFC 9605 Section 5.1 Sender Keys `KID` bit packing (Figure 7):
-`KID = (key_generation << rBits) + (ratchet_step % (1 << rBits))`. -/
-def senderKeysKid (rBits keyGen ratchetStep : ℕ) : ℕ :=
-  (keyGen <<< rBits) + (ratchetStep % (1 <<< rBits))
+`KID = (key_generation << rBits) + (ratchet_step % (1 << rBits))`.
+Returns `none` unless `rBits ≤ 64` and `keyGen < 2 ^ (64 - rBits)`, ensuring the packed `KID` fits
+in RFC 9605's 64-bit `KID` range (`< 2 ^ 64`). -/
+def senderKeysKid (rBits keyGen ratchetStep : ℕ) : Option ℕ :=
+  if rBits ≤ 64 ∧ keyGen < 2 ^ (64 - rBits) then
+    some ((keyGen <<< rBits) + (ratchetStep % (1 <<< rBits)))
+  else
+    none
 
-/-- Exact extraction of `keyGen` and `ratchetStep mod 2^rBits` from `senderKeysKid`. -/
-theorem senderKeysKid_extract (rBits keyGen ratchetStep : ℕ) :
-    senderKeysKid rBits keyGen ratchetStep >>> rBits = keyGen ∧
-      senderKeysKid rBits keyGen ratchetStep % (1 <<< rBits) = ratchetStep % (1 <<< rBits) := by
-  have hpow : 1 <<< rBits = 2 ^ rBits := by simp [Nat.shiftLeft_eq]
-  have hsh : keyGen <<< rBits = keyGen * 2 ^ rBits := by simp [Nat.shiftLeft_eq]
+/-- `senderKeysKid` succeeds if and only if `rBits ≤ 64` and `keyGen < 2 ^ (64 - rBits)`. -/
+@[simp, scoped grind =]
+theorem senderKeysKid_isSome_iff (rBits keyGen ratchetStep : ℕ) :
+    (senderKeysKid rBits keyGen ratchetStep).isSome ↔
+      rBits ≤ 64 ∧ keyGen < 2 ^ (64 - rBits) := by
+  unfold senderKeysKid
+  split_ifs with h
+  · exact ⟨fun _ => h, fun _ => rfl⟩
+  · exact ⟨fun hsome => by simp only [Option.isSome_none, Bool.false_eq_true] at hsome,
+      fun hdom => absurd hdom h⟩
+
+/-- Every successfully packed Sender Keys `KID` fits in RFC 9605's 64-bit `KID` domain
+(`< 2 ^ 64`). -/
+theorem senderKeysKid_lt_two_pow_64 {rBits keyGen ratchetStep kid : ℕ}
+    (h : senderKeysKid rBits keyGen ratchetStep = some kid) : kid < 2 ^ 64 := by
+  unfold senderKeysKid at h
+  split_ifs at h with hdom
+  rcases Option.some.inj h with rfl
+  have hlt : ratchetStep % (1 <<< rBits) < 2 ^ rBits := by
+    simpa only [Nat.shiftLeft_eq, Nat.one_mul] using
+      Nat.mod_lt ratchetStep (Nat.two_pow_pos rBits)
+  have hpow : 2 ^ (64 - rBits) * 2 ^ rBits = 2 ^ 64 := by
+    rw [← Nat.pow_add, Nat.sub_add_cancel hdom.1]
+  have hle : (keyGen + 1) * 2 ^ rBits ≤ 2 ^ 64 :=
+    hpow ▸ Nat.mul_le_mul_right (2 ^ rBits) hdom.2
+  rw [Nat.shiftLeft_eq]
+  rw [Nat.add_mul, Nat.one_mul] at hle
+  omega
+
+/-- Exact extraction of `keyGen` and `ratchetStep mod 2^rBits` from any successfully packed
+`senderKeysKid`. -/
+theorem senderKeysKid_extract {rBits keyGen ratchetStep kid : ℕ}
+    (h : senderKeysKid rBits keyGen ratchetStep = some kid) :
+    kid >>> rBits = keyGen ∧ kid % (1 <<< rBits) = ratchetStep % (1 <<< rBits) := by
+  unfold senderKeysKid at h
+  split_ifs at h
+  rcases Option.some.inj h with rfl
+  have hpow : 1 <<< rBits = 2 ^ rBits := by simp only [Nat.shiftLeft_eq, Nat.one_mul]
   have hpos : 0 < 2 ^ rBits := Nat.two_pow_pos rBits
   have hlt : ratchetStep % 2 ^ rBits < 2 ^ rBits := Nat.mod_lt _ hpos
-  simp only [senderKeysKid, hpow, hsh, Nat.shiftRight_eq_div_pow]
+  simp only [hpow, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
   constructor
   · rw [Nat.mul_comm, Nat.mul_add_div hpos, Nat.div_eq_of_lt hlt, Nat.add_zero]
   · rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hlt]
+
+/-- **Sender Keys `KID` packing injectivity**: for fixed `rBits`, any collision between successful
+`senderKeysKid` calls forces identical `keyGen` and identical low `rBits` of `ratchetStep`. -/
+theorem senderKeysKid_injective {rBits g₁ g₂ r₁ r₂ kid : ℕ}
+    (h₁ : senderKeysKid rBits g₁ r₁ = some kid)
+    (h₂ : senderKeysKid rBits g₂ r₂ = some kid) :
+    g₁ = g₂ ∧ r₁ % (1 <<< rBits) = r₂ % (1 <<< rBits) := by
+  have ex₁ := senderKeysKid_extract h₁
+  have ex₂ := senderKeysKid_extract h₂
+  exact ⟨ex₁.1.symm.trans ex₂.1, ex₁.2.symm.trans ex₂.2⟩
 
 /-- RFC 9605 Section 5.2 MLS `KID` bit packing (Figure 8):
 `KID = (context << (sBits + eBits)) + (sender_index << eBits) + (epoch % (1 << eBits))`.
@@ -1554,5 +1607,13 @@ theorem mlsKid_injective {sBits eBits c₁ c₂ s₁ s₂ e₁ e₂ kid : ℕ}
   have ex₁ := mlsKid_extract h₁
   have ex₂ := mlsKid_extract h₂
   exact ⟨ex₁.2.2.symm.trans ex₂.2.2, ex₁.2.1.symm.trans ex₂.2.1, ex₁.1.symm.trans ex₂.1⟩
+
+/-- RFC 9605 Figure 7 (`senderKeysKid`) agrees identically with the `sBits = 0, senderIndex = 0`
+specialization of Figure 8 (`mlsKid`), including 64-bit domain validation. -/
+theorem senderKeysKid_eq_mlsKid (rBits keyGen ratchetStep : ℕ) :
+    senderKeysKid rBits keyGen ratchetStep = mlsKid 0 rBits keyGen 0 ratchetStep := by
+  unfold senderKeysKid mlsKid
+  simp only [Nat.zero_add, Nat.pow_zero, Nat.zero_lt_one, true_and, Nat.zero_shiftLeft,
+    Nat.add_zero]
 
 end Cslib.Crypto.Protocols.SFrame

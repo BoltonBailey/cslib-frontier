@@ -34,9 +34,10 @@ reductions:
    `sframeCtrHmacEncrypt` / `sframeCtrHmacDecrypt` for `0x0001`-`0x0003`, `2^36`-byte frame
    boundary acceptance and overflow rejection, and positive/negative salt/key length validation
    regressions for `deriveNonce`, `sframeEncryptWith`, and `sframeDecryptWith`.
-4. **Section 5.1-5.2 Key Management:** Sender Keys `KID` bit packing, HKDF ratchet step length and
-   distinctness, MLS Figure 9 `KID` examples, and out-of-range `senderIndex`/`context`/bit-width
-   overflow rejection in `mlsKid`.
+4. **Section 5.1-5.2 Key Management:** Sender Keys `KID` bit packing, 64-bit domain boundary
+   acceptance and overflow rejection in `senderKeysKid`, HKDF ratchet step length and distinctness,
+   MLS Figure 9 `KID` examples, and out-of-range `senderIndex`/`context`/bit-width overflow
+   rejection in `mlsKid`.
 5. **Non-Vacuity & Instantiability Witnesses:** concrete models satisfying all hypotheses of
    `succProbability_muTruncTagGame_rfc9605_profile`, `advantage_sframeMuIndDollar_le`,
    `baseIndDollarAdv_eq_aeAdv`, `advantage_sframeRatchetFS_le`, and the KID-collision and short-tag
@@ -575,12 +576,56 @@ theorem rfc9605_mlsKid_bounds_and_overflow_rejected :
     have hinj := mlsKid_injective h₁ h₂
     exact ⟨hinj.1, hinj.2.1⟩
 
-/-- RFC 9605 Section 5.1 Sender Keys `KID` packing and ratchet distinctness check. -/
+/-- RFC 9605 Section 5.1 Sender Keys `KID` packing (including positive 64-bit boundary vectors at
+`rBits = 0`, `rBits = 4`, `rBits = 64` and negative out-of-domain rejections at
+`keyGen = 2 ^ (64 - rBits)` and `rBits = 65`) and ratchet distinctness check. -/
 theorem rfc9605_sender_keys_ratchet_check :
-    senderKeysKid 4 2 19 = 0x23 ∧
+    senderKeysKid 4 2 19 = some 0x23 ∧
+    senderKeysKid 4 (2 ^ 60 - 1) 15 = some (2 ^ 64 - 1) ∧
+    senderKeysKid 64 0 (2 ^ 64 - 1) = some (2 ^ 64 - 1) ∧
+    senderKeysKid 64 0 (2 ^ 64 + 7) = some 7 ∧
+    senderKeysKid 0 (2 ^ 64 - 1) 42 = some (2 ^ 64 - 1) ∧
+    senderKeysKid 4 (2 ^ 60) 3 = none ∧
+    senderKeysKid 64 1 0 = none ∧
+    senderKeysKid 65 0 (2 ^ 64) = none ∧
+    senderKeysKid 65 0 0 = none ∧
+    senderKeysKid 0 (2 ^ 64) 0 = none ∧
     (ratchetBaseKey .aes128CtrHmacSha256_80 c3BaseKey).length = 32 ∧
     ratchetBaseKey .aes128CtrHmacSha256_80 c3BaseKey ≠ c3BaseKey := by
   decide +kernel
+
+/-- RFC 9605 Section 5.1 Sender Keys `KID` overflow rejection, 64-bit header/KDF compatibility,
+field extraction, injectivity, and Figure 7 / Figure 8 agreement witnesses. -/
+theorem rfc9605_senderKeysKid_bounds_and_overflow_rejected :
+    (∀ rBits keyGen ratchetStep : ℕ,
+      2 ^ (64 - rBits) ≤ keyGen → senderKeysKid rBits keyGen ratchetStep = none) ∧
+    (∀ rBits keyGen ratchetStep : ℕ,
+      64 < rBits → senderKeysKid rBits keyGen ratchetStep = none) ∧
+    (∀ kid, senderKeysKid 4 (2 ^ 60 - 1) 15 = some kid →
+      kid < 2 ^ 64 ∧ kid >>> 4 = 2 ^ 60 - 1 ∧ kid % (1 <<< 4) = 15) ∧
+    (∀ rBits g₁ g₂ r₁ r₂ kid₁ kid₂,
+      senderKeysKid rBits g₁ r₁ = some kid₁ → senderKeysKid rBits g₂ r₂ = some kid₂ →
+      kid₁ % 2 ^ 64 = kid₂ % 2 ^ 64 →
+      g₁ = g₂ ∧ r₁ % (1 <<< rBits) = r₂ % (1 <<< rBits)) ∧
+    (∀ rBits keyGen ratchetStep ctr kid,
+      senderKeysKid rBits keyGen ratchetStep = some kid → ctr < 2 ^ 64 →
+      mlsKid 0 rBits keyGen 0 ratchetStep = some kid ∧
+      (encodeHeader ⟨kid, ctr⟩).isSome ∧
+      (deriveKeySalt .aes128CtrHmacSha256_80 kid c3BaseKey).isSome) := by
+  refine ⟨fun r g s hge => by rw [← Option.not_isSome_iff_eq_none]; grind,
+    fun r g s hgt => by rw [← Option.not_isSome_iff_eq_none]; grind, ?_, ?_, ?_⟩
+  · intro kid hkid
+    have hex := senderKeysKid_extract hkid
+    exact ⟨senderKeysKid_lt_two_pow_64 hkid, hex.1, hex.2⟩
+  · intro r g₁ g₂ r₁ r₂ kid₁ kid₂ h₁ h₂ hmod
+    rw [Nat.mod_eq_of_lt (senderKeysKid_lt_two_pow_64 h₁),
+      Nat.mod_eq_of_lt (senderKeysKid_lt_two_pow_64 h₂)] at hmod
+    exact senderKeysKid_injective h₁ (hmod ▸ h₂)
+  · intro r g s ctr kid hkid hctr
+    have hlt := senderKeysKid_lt_two_pow_64 hkid
+    refine ⟨(senderKeysKid_eq_mlsKid r g s).symm.trans hkid,
+      (encodeHeader_isSome_iff ⟨kid, ctr⟩).mpr ⟨hlt, hctr⟩,
+      (deriveKeySalt_isSome_iff .aes128CtrHmacSha256_80 kid c3BaseKey).mpr hlt⟩
 
 /-! ## Non-Vacuity & Instantiability Witnesses for L2 Counterexamples and L3 Reductions -/
 
