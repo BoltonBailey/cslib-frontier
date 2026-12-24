@@ -45,11 +45,13 @@ This module complements (and does not duplicate) the RFC 10073 Appendix D
   - Exact `serializePublicKey`/`deserializePublicKey`, `serializePrivateKey`/
     `deserializePrivateKey`, and `serializeSignatureValue`/`deserializeSignatureValue` round-trips
     across all three FIPS 204 [NISTFIPS204] levels (`ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`),
-    empty-tail exact-threshold checks, and `-1` / empty rejection boundaries.
+    ML-DSA-only truncated (0-byte traditional component) rejections, and `-1` / empty rejection
+    boundaries.
   - `signEd25519Component` and `verifyMLDSAEd25519` positive/negative boundaries: non-Ed25519
-    algorithm gating (`none`), 256-byte context rejection (`none`), malformed PK/signature length
-    rejection (`some false`), invalid ML-DSA signature decoding (`some false`), and 1-bit `R`/`S`
-    tamper plus cross-algorithm Ed25519 replay rejection (`false`).
+    algorithm gating (`none`), non-32-byte Ed25519 secret-key rejection (`0`, `16`, `31`, `33`, and
+    `64` bytes returning `none`), 256-byte context rejection (`none`), malformed PK/signature
+    length rejection (`some false`), invalid ML-DSA signature decoding (`some false`), and 1-bit
+    `R`/`S` tamper plus cross-algorithm Ed25519 replay rejection (`false`).
 -/
 
 -- This test module verifies the exported CompositeSig API and exports no test fixtures.
@@ -329,10 +331,11 @@ theorem compositeSig_messageRepresentative_shake256_ed448 :
 
 /-! ### 5. Wire serialization round-trips and boundary rejections -/
 
-/-- RFC 10073 Sections 4.1–4.2 (locators not verified): exact `serializePublicKey`/
-`deserializePublicKey` round-trips across all three FIPS 204 levels (`1312`, `1952`, `2592`) for
-both empty and non-empty traditional tails, short/empty PK rejections (`1951`, `2591`), and
-`serializePrivateKey`/`deserializePrivateKey` 32-byte threshold and short rejections. -/
+/-- RFC 10073 Sections 4.1-4.2: exact `serializePublicKey`/`deserializePublicKey` round-trips
+across all three FIPS 204 levels (`1312`, `1952`, `2592`) for non-empty traditional public keys,
+rejection of ML-DSA-only truncated public keys (`[]` traditional component), short/empty PK
+rejections (`1311`, `1951`, `2591`), and `serializePrivateKey`/`deserializePrivateKey` valid
+composite round-trip plus 32-byte seed-only and short rejections. -/
 theorem compositeSig_key_serialization_all_levels_and_rejections :
     let pk44 := List.replicate 1312 (0x44 : Byte)
     let pk65 := List.replicate 1952 (0x65 : Byte)
@@ -340,45 +343,54 @@ theorem compositeSig_key_serialization_all_levels_and_rejections :
     let tradPk := seqBytes 0x10 3 32
     let seed32 := seqBytes 0x20 5 32
     let tradSk := seqBytes 0x90 7 32
-    deserializePublicKey .mlDSA44ECDSAP256SHA256 (serializePublicKey pk44 []) = some (pk44, []) ∧
+    deserializePublicKey .mlDSA44RSA2048PssSHA256 (serializePublicKey pk44 []) = none ∧
+    deserializePublicKey .mlDSA44Ed25519SHA512 pk44 = none ∧
+    deserializePublicKey .mlDSA44ECDSAP256SHA256 (serializePublicKey pk44 []) = none ∧
     deserializePublicKey .mlDSA44ECDSAP256SHA256 (serializePublicKey pk44 tradPk) =
       some (pk44, tradPk) ∧
-    deserializePublicKey .mlDSA65Ed25519SHA512 (serializePublicKey pk65 []) = some (pk65, []) ∧
+    deserializePublicKey .mlDSA65Ed25519SHA512 (serializePublicKey pk65 []) = none ∧
     deserializePublicKey .mlDSA65Ed25519SHA512 (serializePublicKey pk65 tradPk) =
       some (pk65, tradPk) ∧
-    deserializePublicKey .mlDSA87Ed448SHAKE256 (serializePublicKey pk87 []) = some (pk87, []) ∧
+    deserializePublicKey .mlDSA87Ed448SHAKE256 (serializePublicKey pk87 []) = none ∧
     deserializePublicKey .mlDSA87Ed448SHAKE256 (serializePublicKey pk87 tradPk) =
       some (pk87, tradPk) ∧
     deserializePublicKey .mlDSA44ECDSAP256SHA256 [] = none ∧
+    deserializePublicKey .mlDSA44Ed25519SHA512 (List.replicate 1311 (0x44 : Byte)) = none ∧
     deserializePublicKey .mlDSA65Ed25519SHA512 (List.replicate 1951 (0x65 : Byte)) = none ∧
     deserializePublicKey .mlDSA87Ed448SHAKE256 (List.replicate 2591 (0x87 : Byte)) = none ∧
-    deserializePrivateKey (serializePrivateKey seed32 []) = some (seed32, []) ∧
+    deserializePrivateKey (serializePrivateKey seed32 []) = none ∧
     deserializePrivateKey (serializePrivateKey seed32 tradSk) = some (seed32, tradSk) ∧
     deserializePrivateKey [] = none ∧
-    deserializePrivateKey [0x01] = none := by
+    deserializePrivateKey [0x01] = none ∧
+    deserializePrivateKey (List.replicate 31 (0x20 : Byte)) = none := by
   decide +kernel
 
-/-- RFC 10073 Section 4.3 (locator not verified): exact `serializeSignatureValue`/
-`deserializeSignatureValue` round-trips across all three FIPS 204 levels (`2420`, `3309`, `4627`)
-for both empty and 64-byte traditional tails, plus empty and `-1` rejections (`3308`, `4626`). -/
+/-- RFC 10073 Section 4.3: exact `serializeSignatureValue`/`deserializeSignatureValue` round-trips
+across all three FIPS 204 levels (`2420`, `3309`, `4627`) for non-empty traditional signatures,
+rejection of ML-DSA-only truncated signatures (`[]` traditional component), and empty/`-1`
+rejections (`2419`, `3308`, `4626`). -/
 theorem compositeSig_signature_serialization_all_levels_and_rejections :
     let sig44 := List.replicate 2420 (0x44 : Byte)
     let sig65 := List.replicate 3309 (0x65 : Byte)
     let sig87 := List.replicate 4627 (0x87 : Byte)
     let tradSig := seqBytes 0x30 1 64
+    deserializeSignatureValue .mlDSA44RSA2048PssSHA256 (serializeSignatureValue sig44 []) =
+      none ∧
+    deserializeSignatureValue .mlDSA44Ed25519SHA512 sig44 = none ∧
     deserializeSignatureValue .mlDSA44ECDSAP256SHA256 (serializeSignatureValue sig44 []) =
-      some (sig44, []) ∧
+      none ∧
     deserializeSignatureValue .mlDSA44ECDSAP256SHA256 (serializeSignatureValue sig44 tradSig) =
       some (sig44, tradSig) ∧
     deserializeSignatureValue .mlDSA65Ed25519SHA512 (serializeSignatureValue sig65 []) =
-      some (sig65, []) ∧
+      none ∧
     deserializeSignatureValue .mlDSA65Ed25519SHA512 (serializeSignatureValue sig65 tradSig) =
       some (sig65, tradSig) ∧
     deserializeSignatureValue .mlDSA87Ed448SHAKE256 (serializeSignatureValue sig87 []) =
-      some (sig87, []) ∧
+      none ∧
     deserializeSignatureValue .mlDSA87Ed448SHAKE256 (serializeSignatureValue sig87 tradSig) =
       some (sig87, tradSig) ∧
     deserializeSignatureValue .mlDSA44ECDSAP256SHA256 [] = none ∧
+    deserializeSignatureValue .mlDSA44Ed25519SHA512 (List.replicate 2419 (0x44 : Byte)) = none ∧
     deserializeSignatureValue .mlDSA65Ed25519SHA512 (List.replicate 3308 (0x65 : Byte)) = none ∧
     deserializeSignatureValue .mlDSA87Ed448SHAKE256 (List.replicate 4626 (0x87 : Byte)) = none := by
   decide +kernel
@@ -423,6 +435,35 @@ theorem compositeSig_ed25519_mldsa65_sign_and_gating :
     signEd25519Component .mlDSA65RSA3072PssSHA512 rfc8032Test1Sk msgABC ctxEd65 = none ∧
     signEd25519Component .mlDSA87ECDSAP521SHA512 rfc8032Test1Sk msgABC ctxEd65 = none := by
   decide +kernel
+
+/-- RFC 8032 Section 5.1.5 [JosefssonLiusvaara2017] and RFC 10073 Sections 3.2 and 4:
+`signEd25519Component` succeeds on 32-byte Ed25519 secret keys and rejects 0-, 16-, 31-, 33-, and
+64-byte secret keys on both `id-MLDSA44-Ed25519-SHA512` and `id-MLDSA65-Ed25519-SHA512`. -/
+theorem compositeSig_signEd25519Component_secret_key_length_guards :
+    (signEd25519Component .mlDSA44Ed25519SHA512 rfc8032Test1Sk msgABC []).isSome = true ∧
+    signEd25519Component .mlDSA65Ed25519SHA512 rfc8032Test1Sk msgABC ctxEd65 =
+      some mldsa65Ed25519SigAbcCtx ∧
+    signEd25519Component .mlDSA44Ed25519SHA512 [] msgABC [] = none ∧
+    signEd25519Component .mlDSA44Ed25519SHA512 (List.replicate 16 0x42) msgABC [] = none ∧
+    signEd25519Component .mlDSA44Ed25519SHA512 (List.replicate 31 0x42) msgABC [] = none ∧
+    signEd25519Component .mlDSA44Ed25519SHA512 (List.replicate 33 0x42) msgABC [] = none ∧
+    signEd25519Component .mlDSA44Ed25519SHA512 (List.replicate 64 0x42) msgABC [] = none ∧
+    signEd25519Component .mlDSA65Ed25519SHA512 [] msgABC ctxEd65 = none ∧
+    signEd25519Component .mlDSA65Ed25519SHA512 (List.replicate 16 0x42) msgABC ctxEd65 = none ∧
+    signEd25519Component .mlDSA65Ed25519SHA512 (List.replicate 31 0x42) msgABC ctxEd65 = none ∧
+    signEd25519Component .mlDSA65Ed25519SHA512 (List.replicate 33 0x42) msgABC ctxEd65 = none ∧
+    signEd25519Component .mlDSA65Ed25519SHA512 (List.replicate 64 0x42) msgABC ctxEd65 = none := by
+  decide +kernel
+
+/-- Downstream client check for `verify_signEd25519Component`: on `rfc8032Test1Sk` (32 bytes) and
+`ctxEd65` (16 bytes), the component signature verifies under `Ed25519.keygen`. -/
+theorem compositeSig_verify_signEd25519Component_rfc8032Test1 :
+    ∃ m' tradSig,
+      messageRepresentative .mlDSA65Ed25519SHA512 ctxEd65 msgABC = some m' ∧
+      signEd25519Component .mlDSA65Ed25519SHA512 rfc8032Test1Sk msgABC ctxEd65 = some tradSig ∧
+      Ed25519.verify (Ed25519.keygen rfc8032Test1Sk) m' tradSig = true :=
+  verify_signEd25519Component .mlDSA65Ed25519SHA512 rfc8032Test1Sk msgABC ctxEd65
+    rfl (by decide) (by decide)
 
 /-- Spec-derived RFC 8032 Ed25519 verification checks on the `id-MLDSA65-Ed25519-SHA512`
 component signature: accepts honest framed `M'`, rejects 1-bit tampers in `R` (byte 0) and `S`
