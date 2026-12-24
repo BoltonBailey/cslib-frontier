@@ -31,7 +31,8 @@ probe `fastProbeProg` and `fastQueryProg` follow in `LargeEpochProbeProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.shadowRoleOf`, `tryRoleOf`,
   `fastKeyAt`: per-bucket B+-tree role rotation and Feistel key reconstruction helpers.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FastBucketMetaBounds`,
-  `FastBufTrieTierInv`, `FastBTreeSliceInv`, `FastShadowCompInv`, `FastTrySaltInv`,
+  `FastBufTrieTierInv`, `FastBTreeSliceInv`, `FastOldClearBound`, `FastShadowSliceOk`,
+  `FastShadowCompInv`, `FastTrySaltInv`,
   `FastEpochTiers`, `FastEpochTiersInv`, `FastEpochInvGen`, `FastEpochInv`, `FastEpochInvPre`,
   `FastEpochQueryPre`, `FastCheckTrieArgs`, `FastCheckTrieResult`, `FastCheckTriePre`,
   `FastCheckBTreeArgs`, `FastCheckBTreeResult`:
@@ -242,6 +243,24 @@ structure FastBTreeSliceInv (fl : FastEpochLayout) (bp : BlockPoolState)
       (∀ b₂ loc₂, mapOld (fpReducedKey fl.c fl.U fl.N θ_fp u) = some (b₂, loc₂) →
         fastKeyAt fl bp θ_bkt mem b₂ loc₂ ≠ u.val)
 
+/-- Clear-half `BufOld` clearability and remaining-node-count bound at sub-epoch step `subStep`. -/
+abbrev FastOldClearBound (fl : FastEpochLayout) (subStep : ℕ) (oldTr : BufTrie) : Prop :=
+  ClearableBufTrie oldTr ∧
+  oldTr.nodeAlloc ≤ max 1 ((1 + cTabWhp fl.c * qEpochWhp fl.N) -
+    4 * (cTabWhp fl.c + 2) * (subStep - qEpochWhp fl.N / 2))
+
+/-- Single-bucket shadow compaction slice representation and `[0, shPos)` prefix refinement of
+`mb`. -/
+abbrev FastShadowSliceOk (fl : FastEpochLayout) (mem : ℕ → ℕ) (b role ins shPos : ℕ)
+    (mb : ℕ → Option ℕ) : Prop :=
+  ∃ (slSh : BTreeSlice) (shMap : ℕ → Option ℕ),
+    (fl.btL.toSliceRef b (shadowRoleOf role)).MemRep fl.btL.nSlice slSh mem ∧
+    ValidWhpSlice fl.N ins slSh shMap ∧
+    ∀ fp, shMap fp =
+      match mb fp with
+      | some loc => if loc < shPos then some loc else none
+      | none => none
+
 /-- Deamortized shadow compaction invariant (`shadowCode b = 1 + shPos`). -/
 structure FastShadowCompInv (fl : FastEpochLayout) (bp : BlockPoolState) (mem : ℕ → ℕ)
     (mapBTree : ℕ → ℕ → Option ℕ) (b : ℕ) : Prop where
@@ -259,14 +278,9 @@ structure FastShadowCompInv (fl : FastEpochLayout) (bp : BlockPoolState) (mem : 
       (bp.bktCount b - ((extractFastMeta fl mem).shadowCode b - 1)) ≤ 4 * slabScale fl.N ^ 12
   /-- Shadow slice `shadowRoleOf (curRole b)` matches the `[0, shPos)` prefix of `mapBTree b`. -/
   slice_refines :
-    ∃ (slSh : BTreeSlice) (shMap : ℕ → Option ℕ),
-      (fl.btL.toSliceRef b (shadowRoleOf ((extractFastMeta fl mem).curRole b))).MemRep
-        fl.btL.nSlice slSh mem ∧
-      ValidWhpSlice fl.N ((extractFastMeta fl mem).shadowIns b) slSh shMap ∧
-      ∀ fp, shMap fp =
-        match mapBTree b fp with
-        | some loc => if loc < (extractFastMeta fl mem).shadowCode b - 1 then some loc else none
-        | none => none
+    FastShadowSliceOk fl mem b ((extractFastMeta fl mem).curRole b)
+      ((extractFastMeta fl mem).shadowIns b) ((extractFastMeta fl mem).shadowCode b - 1)
+      (mapBTree b)
 
 /-- Active candidate salt-search invariant (`tryAct = 1`). -/
 structure FastTrySaltInv (fl : FastEpochLayout) (bp : BlockPoolState)
@@ -341,9 +355,7 @@ structure FastEpochTiers (slackCur : ℕ) (fl : FastEpochLayout) (bp : BlockPool
     else
       mapOld = (fun _ => none) ∧
       fm.tryAct = 0 ∧
-      ClearableBufTrie oldTr ∧
-      oldTr.nodeAlloc ≤ max 1 ((1 + cTabWhp fl.c * Q) -
-        4 * (cTabWhp fl.c + 2) * (fm.subStep - Q / 2))
+      FastOldClearBound fl fm.subStep oldTr
   /-- Tier 3 (`BTree(b, curRole b)`) representation and soundness for every bucket. -/
   bt_tier : ∀ (b : ℕ) (hb : b < numBucketsWhp fl.N),
     FastBTreeSliceInv fl bp θ_bkt θ_fp mem mapCur mapOld b (hsalt b hb) (mapBTree b)

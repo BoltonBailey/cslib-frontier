@@ -765,8 +765,7 @@ theorem shadow_cur_old_preserves
         ∃ u : Fin fl.U, fpReducedKey fl.c fl.U fl.N θ_fp u = rk ∧
           fastKeyAt fl bp θ_bkt t.mem b loc = u.val)
     else mapOld = (fun _ => none) ∧ (extractFastMeta fl t.mem).tryAct = 0 ∧
-      ClearableBufTrie oldTr ∧ oldTr.nodeAlloc ≤ max 1 ((1 + cTabWhp fl.c * qEpochWhp fl.N) -
-        4 * (cTabWhp fl.c + 2) * ((extractFastMeta fl t.mem).subStep - qEpochWhp fl.N / 2))) := by
+      FastOldClearBound fl (extractFastMeta fl t.mem).subStep oldTr) := by
   have hcur := htiers.cur_tier
   refine ⟨⟨hcb.symm ▸ htr' _ curTr hcur.mem_rep, hcur.valid, fun rk b' loc' hm =>
       let ⟨hb', hl', u', hrk', hk'⟩ := hcur.sound rk b' loc' hm
