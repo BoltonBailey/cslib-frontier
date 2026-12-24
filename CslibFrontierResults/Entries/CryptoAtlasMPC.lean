@@ -35,16 +35,11 @@ section
 open Cslib.Crypto.Protocols.MPC
 
 register_result "mpc-semi-honest-composition-and-ot14-completeness" where
-  title := "Multi-party exact-PMF perfect semi-honest composition, randomized wrapper, and \
-    OT₁⁴ completeness (unrestricted simulators)"
+  title := "Multi-party exact-PMF perfect semi-honest composition, proper-coalition randomized \
+    wrapper, and proper-coalition OT₁⁴ completeness (unrestricted simulators)"
   topic := "cryptography"
-  sources := [
-    { paper := Goldreich2004,
-      theorem := "Theorems 7.3.3, 7.3.11, 7.5.7, and 7.5.12; Proposition 7.3.4 and Equation \
-        7.48 (perfect semi-honest)",
-      locator := "Sections 7.3.1, 7.3.4, 7.5.2.1, and 7.5.2.4, printed pp. 636–640, 648, \
-        701–703, and 707" }
-  ]
+  original := true
+  sources := []
   theorems := [
     PerfectSemiHonestPrivate.compose,
     PerfectSemiHonestPrivateProper.compose,
@@ -52,13 +47,18 @@ register_result "mpc-semi-honest-composition-and-ot14-completeness" where
     perfectSemiHonestPrivate_gmwOT14,
     perfectSemiHonestPrivateProper_gmwOT14Randomized
   ]
-  scope := "Proves k-ary subprotocol composition for m-party perfectly semi-honest private \
-    protocols over exact PMF equality with unrestricted ProbComp simulators (no PPT simulator \
-    certification; PPT composition is tracked separately in MPC.Composition.HybridPPT), reduces \
-    randomized functionalities to deterministic ones via shared coin tossing, and reduces \
-    arbitrary m-party Boolean circuits to ideal 1-out-of-4 OT for proper static coalitions \
-    I ≠ Finset.univ (PerfectSemiHonestPrivateProper, narrower than Goldreich Def. 7.5.1 / \
-    Thm. 7.5.12)."
+  scope := "Library-original formalization (motivated by Goldreich 2004 Sections 7.3.1, 7.3.4, \
+    7.5.2.1, and 7.5.2.4, Theorems 7.3.3, 7.3.11, 7.5.7, and 7.5.12, Proposition 7.3.4, and \
+    Equation 7.48, printed pp. 636-640, 648, 701-703, and 707 as background references, claiming \
+    no source-endpoint coverage): proves k-ary subprotocol composition for m-party perfectly \
+    semi-honest private protocols over exact PMF equality with unrestricted ProbComp simulators \
+    (no PPT simulator certification; fixed-schedule PPT composition lives separately in \
+    MPC.Composition.HybridPPT without full-coalition randomized reduction), reduces deterministic \
+    m-party Boolean circuits to ideal 1-out-of-4 OT for all static coalitions \
+    (perfectSemiHonestPrivate_gmwOT14), and reduces randomized functionalities and randomized \
+    m-party Boolean circuits to deterministic ones and ideal 1-out-of-4 OT via shared coin \
+    tossing for proper static coalitions I ≠ Finset.univ only (PerfectSemiHonestPrivateProper, \
+    narrower than Goldreich Def. 7.5.1 and Thms. 7.5.7 / 7.5.12)."
   review := .recorded
 
 register_result "beaver-squaring-triples-spdz-lifting-and-randbits" where
@@ -308,22 +308,26 @@ register_result "shamir-secret-sharing-homomorphisms-and-marginal-uniformity" wh
   review := .recorded
 
 register_result "shamir-robust-reconstruction-and-welch-berlekamp" where
-  title := "Robust Shamir secret reconstruction via Reed–Solomon Welch–Berlekamp decoding"
+  title := "Robust Shamir secret reconstruction via noncomputable Reed-Solomon Welch-Berlekamp \
+    key-equation decoding"
   topic := "cryptography"
-  sources := [
-    { paper := Shamir1979, theorem := unverified, locator := unverified },
-    { paper := ReedSolomon1960, theorem := unverified, locator := unverified },
-    { paper := WelchBerlekamp1986, theorem := unverified, locator := unverified },
-    { paper := BenOrGoldwasserWigderson1988, theorem := unverified, locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     mem_reedSolomon_iff_exists_share,
     hammingDist_share_ge,
     robustReconstruct_share_eq_some,
-    robustReconstruct_eq_some_iff
+    robustReconstruct_eq_some_iff,
+    keyEquation_div_eq
   ]
-  scope := "Identifies Shamir sharings with Reed–Solomon codewords of minimum distance n - t \
-    and proves exact secret recovery of noncomputable Welch–Berlekamp decoding under up to e \
+  scope := "Library-original formalization (motivated by Shamir 1979, Reed-Solomon 1960, \
+    Welch-Berlekamp 1986, and Ben-Or-Goldwasser-Wigderson 1988 as background references, claiming \
+    no source-endpoint or polynomial-time runtime coverage): identifies Shamir (t, n) sharings \
+    with Reed-Solomon codewords of minimum Hamming distance n - t, proves the Welch-Berlekamp \
+    key-equation division identity (keyEquation_div_eq) for arbitrary nonzero error locators \
+    (E, Q), and proves exact secret recovery and iff characterization of the noncomputable \
+    decoder robustReconstruct (wrapping Cslib.Code.berlekampWelch, which selects a key-equation \
+    solution via Classical.choose with no executable solver or runtime bound) under up to e \
     active corruptions whenever 2 * e + t < n (specializing to the BGW threshold n ≥ 3t + 1 \
     at e = t)."
   review := .recorded
@@ -406,11 +410,13 @@ register_result "circuit-psi-semi-honest-opprf-eq-hybrid" where
   review := .recorded
 
 register_result "dh-oprf-rom-pseudorandomness-from-cdh" where
-  title := "Computational ROM pseudorandomness of Diffie–Hellman OPRF1 and OPRF2 from CDH"
+  title := "Standalone non-interactive ROM PRF security of 2HashDH F'(k, x) = H'(x, k • H(x)) \
+    (with and without public key, underlying OPRF1/OPRF2) from CDH and OPRF2 deviating-sender \
+    bound"
   topic := "cryptography"
   sources := [
     { paper := BonehShoup2023, theorem := "Equation (11.21) and Exercise 11.3",
-      locator := "Section 11.6.3, printed pp. 454–456 & 458" }
+      locator := "Section 11.6.3, printed pp. 454-456 & 458" }
   ]
   theorems := [
     Cslib.Crypto.Protocols.OPRF.isPPTOn_oprfToCDHWord,
@@ -418,13 +424,24 @@ register_result "dh-oprf-rom-pseudorandomness-from-cdh" where
     Cslib.Crypto.Protocols.OPRF.CDH.oprfWordPRF,
     Cslib.Crypto.Protocols.OPRF.closeTo_oprf2_deviating_sender_rom_eval
   ]
-  scope := "Certifies a uniform strict-PPT ROM reduction from F'(k, x) = H'(x, k • H(x)) \
-    pseudorandomness to standard WordCDH (over any PrimeOrderGroupFamily) and CDH (over a \
-    DecodablePrimeOrderGroupFamily), covering both unkeyed OPRF1 and public-keyed OPRF2, \
-    assuming unary-polytime outLen (ComputableInPolyTime outLen encUnary encUnary) and \
-    polynomially bounded (F.encDesc d).length on setup support. Also proves the deviating-\
-    sender wrong-output closeness bound cache.length / (F.order d - 1) + 2 / 2 ^ n for OPRF2 \
-    against any fixed sender RO cache."
+  scope := "Certifies a uniform strict-PPT ROM reduction for standalone non-interactive PRF \
+    security (OPRFWordPRF) of F'(k, x) = H'(x, k • H(x)) to standard WordCDH (over any \
+    PrimeOrderGroupFamily) and CDH (over a DecodablePrimeOrderGroupFamily), both without public \
+    key (includePK = false, still keyed by kp.secretKey, for OPRF1) and with public key \
+    pk = k • g (includePK = true, for OPRF2), assuming unary-polytime outLen \
+    (ComputableInPolyTime outLen encUnary encUnary) and polynomially bounded (F.encDesc d).length \
+    on setup support. OPRFOp exposes only .hashIn (H), .hashOut (H'), and .eval (returning \
+    H'(x, k • H(x)) in real vs. independent R(x) in ideal): there is no interactive OPRF1/OPRF2 \
+    protocol execution, no blind-evaluation oracle v ↦ k • v, no exposed intermediate unblinded \
+    element k • H(x), and no receiver privacy or malicious-receiver OPRF security (interactive \
+    blinding/evaluation/unblinding and receiver blindness live separately in OPRF/Scheme.lean, \
+    and algebraic/PMF blinding laws are registered in oprf-dh-blinding-laws). Both real and ideal \
+    handlers sample H via oprfSampleGroupWord using approximate fair-coin F.sampleExp n d \
+    (within 1 / 2 ^ n of uniform). Also proves closeTo_oprf2_deviating_sender_rom_eval: assuming \
+    a deterministic deviation dev : F.Carrier d → F.Carrier d with everywhere-nonzero \
+    hdev : ∀ v, dev v ≠ 0 and a pre-v fixed H' cache (non-adaptive; no post-v adaptive queries), \
+    bounds only the marginal output H'(x, uWord) (dropping v and the updated RO state) within \
+    cache.length / (F.order d - 1) + 2 / 2 ^ n of BitString.uniformList outLen."
   review := .recorded
 
 register_result "okvs-opprf-table-layer-ideal-oprf-hybrid" where
