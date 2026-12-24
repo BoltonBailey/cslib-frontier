@@ -185,11 +185,6 @@ private theorem width_frame {K : ℕ} {r : List ℕ} (hl : r.length ≤ 4) (h : 
     width r ≤ 4 * (2 * (encNat (K + 12)).length + 1) :=
   width_le_of_le h (Nat.mul_le_mul_right _ hl)
 
-/-- A load to an explicit end state. -/
-private theorem runs_load_to {i j n : ℕ} {g r r' : List ℕ} (h₁ : Fits W G (g, r))
-    (h₂ : Fits W G (g, r')) (h : write r i (g.getD j 0) = r') :
-    P.Runs w W G (.load i j) (g, r) n (g, r') := h ▸ .load h₁ (h ▸ h₂)
-
 /-- A call that meets its specification, with the width of its value bounded. -/
 private theorem runs_call_of_call {p m i n V : ℕ} {g r vals : List ℕ} {args : List Expr}
     {Q : List ℕ → ℕ → Prop} (hC : S.Call P w W G p g vals m Q)
@@ -221,10 +216,10 @@ private theorem runs_load_up (h : MovedHyp S P w W G a pl Ok get set mv ℓ e K 
   have hf : ∀ r : List ℕ, r.length ≤ 4 → (∀ v ∈ r, v ≤ K + 12) → Fits W G (write g pl t, r) :=
     fun r hl hr => ⟨hG, (width_frame hl hr).trans hW⟩
   have hl₁ : P.Runs w W G (.load 0 a.lr) (write g pl t, []) n (write g pl t, [ℓ]) :=
-    runs_load_to (hf [] (by simp) (by simp)) (hf [ℓ] (by simp) (by bound_entries))
+    runs_load_eq (hf [] (by simp) (by simp)) (hf [ℓ] (by simp) (by bound_entries))
       (by simp [write, hℓ])
   have hl₂ : P.Runs w W G (.load 1 a.er) (write g pl t, [ℓ]) n (write g pl t, [ℓ, e]) :=
-    runs_load_to (hf [ℓ] (by simp) (by bound_entries)) (hf [ℓ, e] (by simp) (by bound_entries))
+    runs_load_eq (hf [ℓ] (by simp) (by bound_entries)) (hf [ℓ, e] (by simp) (by bound_entries))
       (by simp [write, he])
   have hw₂ : width [ℓ, e] ≤ 4 * (2 * (encNat (K + 12)).length + 1) :=
     width_frame (by simp) (by bound_entries)
