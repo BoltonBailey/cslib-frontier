@@ -10,7 +10,6 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.NodeQuery
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Query
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeQuery
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
 import CslibFrontier.Tactic.Realize
 
@@ -52,6 +51,11 @@ dictionary lookup `queryRealGenProg`:
   `queryRealGenProg`.
 * `queryReal_spec`: canonical `QueryRealPre` and `Memory.FramedTriple` specification
   (`CanonicalCoordPost` over `TreeMemRep`, `WellFormed`, and `queryModSet`).
+* `CanonicalCoordPost.trans`, `canonical_step_fwd`, `eq_none_of_misses_ge3`,
+  `nodeQuery_hit_or_miss`, `canonical_step_and_dfsProbe`, `canonical_rootQuery_probe`: shared
+  postcondition composition, canonical forward coordinate step, `WellFormedPadded` probe hit/miss
+  reductions, and level-`1` / level-`2 → 3` DFS probe bundles for root-to-leaf lookup and
+  overwrite.
 
 ## References
 
@@ -361,20 +365,25 @@ private theorem eqHitFlag_branch {w c : ℕ} {a : EqHitArgs} {s : Memory.State}
   · rw [ite_eq_right hc, ite_eq_right Nat.zero_ne_one]
     exact hMiss hc
 
-private theorem CanonicalCoordPost.trans
+/-- Compose two sequential `CanonicalCoordPost` certificates, keeping the second step's result and
+updated abstract tree state `st'` while chaining frontier and `rootForestPot` equalities. -/
+theorem CanonicalCoordPost.trans
     {U V n R p_min q_min p_max q_max w base padCard : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
     {scheme : DynamicMatching.Scheme
       (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
       ((canonicalSchedule h).nLow (canonicalSchedule h).depth)}
-    {st : (canonicalSchedule h).TreeState} {s t s' : Memory.State}
+    {st st' : (canonicalSchedule h).TreeState} {s t s' : Memory.State}
     {α β : Type} {e₁ r₁ : α} {e₂ r₂ : β}
     (h1 : CanonicalCoordPost h w base padCard scheme st s e₁ r₁ t)
-    (h2 : CanonicalCoordPost h w base padCard scheme st t e₂ r₂ s') :
-    CanonicalCoordPost h w base padCard scheme st s e₂ r₂ s' :=
+    (h2 : CanonicalCoordPost h w base padCard scheme st' t e₂ r₂ s') :
+    CanonicalCoordPost h w base padCard scheme st' s e₂ r₂ s' :=
   ⟨h2.result_eq, h2.frontier_eq.trans h1.frontier_eq, h2.wf, h2.rep, h2.pot_eq.trans h1.pot_eq⟩
 
-private theorem canonical_step_fwd
+/-- Canonical forward coordinate step `m → m + 1` along `x`'s `levelCoordEquiv` path, returning
+`StepGlobalCoordFwdPre`, the `Memory.FramedTriple` producing level-`(m + 1)` coordinates, and the
+preserved post-state frontier bound. -/
+theorem canonical_step_fwd
     {U V n R p_min q_min p_max q_max w base padCard m : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
     {scheme : DynamicMatching.Scheme
@@ -410,7 +419,9 @@ private theorem canonical_step_fwd
   obtain ⟨_, _, _, hpost⟩ := framedTriple_iff_realization.mp hft
   exact ⟨hpre, hft, hpost.frontier_eq ▸ hfr⟩
 
-private theorem eq_none_of_misses_ge3 {P : TreeSchedule}
+/-- Under `WellFormedPadded`, missing levels `1` and `2` together with every `nodeDom` at levels
+`3 ≤ j ≤ P.depth` forces `d x = none`. -/
+theorem eq_none_of_misses_ge3 {P : TreeSchedule}
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
     {st : P.TreeState} {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
     (hwfp : st.WellFormedPadded scheme d storeLvl) (x : Fin P.paddedUniv)
@@ -448,7 +459,10 @@ private theorem nodeQuery_mem_result_eq {P : TreeSchedule}
       rw [← hm_d]
       rfl
 
-private theorem nodeQuery_hit_or_miss {P : TreeSchedule}
+/-- Classify a decoded `(f, qHit, vHit)` probe of `st.nodeQuery` at level `ℓ` along `x`'s routed
+path under `WellFormedPadded`: a flag-and-quotient match gives `storeLvl x = ℓ` and
+`(d x).map Fin.val = some vHit`, while a mismatch gives `storeLvl x ≠ ℓ`. -/
+theorem nodeQuery_hit_or_miss {P : TreeSchedule}
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
     {st : P.TreeState} {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
     (hwfp : st.WellFormedPadded scheme d storeLvl) {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth)
@@ -458,7 +472,7 @@ private theorem nodeQuery_hit_or_miss {P : TreeSchedule}
     (hsome : ∀ q v, st.nodeQuery scheme ℓ h1 hℓ (st.seeds.nodeAt ℓ hℓ x)
       (st.seeds.idAt ℓ h1 hℓ x) = some (q, v) → f = 1 ∧ qHit = q.val ∧ vHit = v.val) :
     (f = 1 ∧ qHit = (st.seeds.quotAt ℓ h1 hℓ x).val →
-      queryResultOf ((d x).map Fin.val) = ⟨1, vHit⟩) ∧
+      storeLvl x = ℓ ∧ (d x).map Fin.val = some vHit) ∧
     (¬(f = 1 ∧ qHit = (st.seeds.quotAt ℓ h1 hℓ x).val) → storeLvl x ≠ ℓ) := by
   have hm := TreeSchedule.TreeState.nodeQuery_match_iff hwfp h1 hℓ x
   rcases hq : st.nodeQuery scheme ℓ h1 hℓ (st.seeds.nodeAt ℓ hℓ x)
@@ -477,7 +491,7 @@ private theorem nodeQuery_hit_or_miss {P : TreeSchedule}
     by_cases hsl : storeLvl x = ℓ
     · rw [ite_eq_left hsl] at hm
       rw [← hm]
-      rfl
+      exact ⟨hsl, rfl⟩
     · rw [ite_eq_right hsl] at hm
       cases hm
 
@@ -517,6 +531,123 @@ private theorem canonical_dfsProbeReady
     hr'.descField_le_w, hq_fit, ho1, ho1.trans_lt hrdy.hfit_tb, ho2,
     ho2.trans_lt hrdy.hfit_tb, ho3, ho3.trans_lt hrdy.hfit_tb, hrdy.hfr_st,
     hrep.descRep⟩
+
+/-- Canonical level-`2 → 3` forward step followed by `dfsProbeGenProg` along `x`'s routed path
+(`3 ≤ depth`): returns both preconditions, the post-step `CanonicalCoordPost`, a continuation rule
+sequencing any `k : DfsProbeResult → Memory.Prog α` from `s1` and `rD`, and the miss/hit-level
+classification expressed directly in terms of `x`. -/
+theorem canonical_step_and_dfsProbe
+    {U V n R p_min q_min p_max q_max w base padCard : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max}
+    {scheme : DynamicMatching.Scheme
+      (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
+      ((canonicalSchedule h).nLow (canonicalSchedule h).depth)}
+    {st : (canonicalSchedule h).TreeState} {s : Memory.State}
+    (hU : U ≤ 2 ^ w) (hfr : base + totalSpaceWords h w ≤ s.frontier)
+    (hwf : Memory.WellFormed w s)
+    (hrep : TreeMemRep h w base scheme st padCard s.mem)
+    (h3 : 3 ≤ (canonicalSchedule h).depth)
+    (x : Fin (canonicalSchedule h).paddedUniv) :
+    let P := canonicalSchedule h
+    let tl := canonicalTreeLayout h w base
+    let c2 := st.seeds.levelCoordEquiv 2 (by decide) (Nat.le_of_succ_le h3) x
+    let c3 := st.seeds.levelCoordEquiv 3 (by decide) h3 x
+    let sprog := stepGlobalCoordFwdGenProg
+      ⟨(subQueryEnvOf tl).descEnv, 2, ⟨c2.node.val, c2.id.val, c2.quot.val⟩⟩
+    let s1 := (Memory.spec 0).clientState s sprog
+    let dprog := dfsProbeGenProg ⟨tl.dfs, c3.node.val, c3.id.val, c3.quot.val⟩
+    let rD := (Memory.spec 0).clientResult s1 dprog
+    StepGlobalCoordFwdPre w
+      ⟨(subQueryEnvOf tl).descEnv, 2, ⟨c2.node.val, c2.id.val, c2.quot.val⟩⟩ s ∧
+    DfsProbePre w ⟨tl.dfs, c3.node.val, c3.id.val, c3.quot.val⟩ s1 ∧
+    CanonicalCoordPost h w base padCard scheme st s
+      ⟨c3.node.val, c3.id.val, c3.quot.val⟩ ((Memory.spec 0).clientResult s sprog) s1 ∧
+    (∀ {α : Type} {c : ℕ} {M : Set ℕ} {Q : α → Memory.State → Prop}
+        (k : DfsProbeResult → Memory.Prog α),
+      Set.Ico base (base + scratchWords P w) ⊆ M →
+      Memory.FramedTriple w s1 (k rD) c M Q →
+      Memory.FramedTriple w s
+        (sprog >>= fun c3' =>
+          dfsProbeGenProg ⟨(subQueryEnvOf tl).dfsEnv, c3'.node, c3'.id, c3'.quot⟩ >>= k)
+        (96 + (routerRoundCostBound P 2 P.cap + idCompressorCostBound P 3 P.cap) + (10 + c)) M Q) ∧
+    ((rD.level = 0 ∧
+        ∀ (j : ℕ) (hj3 : 3 ≤ j) (hjd : j ≤ P.depth),
+          st.seeds.idAt j (Nat.le_trans (by decide : 1 ≤ 3) hj3) hjd x ∉
+            st.nodeDom j (Nat.le_trans (by decide : 1 ≤ 3) hj3) hjd (st.seeds.nodeAt j hjd x)) ∨
+      (∃ (hj3 : 3 ≤ rD.level) (hjd : rD.level ≤ P.depth),
+        (st.seeds.nodeAt rD.level hjd x).val = rD.node ∧
+        (st.seeds.idAt rD.level (Nat.le_trans (by decide : 1 ≤ 3) hj3) hjd x).val = rD.id ∧
+        (st.seeds.quotAt rD.level (Nat.le_trans (by decide : 1 ≤ 3) hj3) hjd x).val = rD.quot ∧
+        st.seeds.idAt rD.level (Nat.le_trans (by decide : 1 ≤ 3) hj3) hjd x ∈
+          st.nodeDom rD.level (Nat.le_trans (by decide : 1 ≤ 3) hj3) hjd
+            (st.seeds.nodeAt rD.level hjd x))) := by
+  intro P tl c2 c3 sprog s1 dprog rD
+  obtain ⟨hsf_pre, hsf_ft, hfr1⟩ := canonical_step_fwd hU hfr hwf hrep (m := 2) (by decide) h3 x
+  obtain ⟨_, _, _, hsf_post⟩ := framedTriple_iff_realization.mp hsf_ft
+  have hdp_pre := canonical_dfsProbePre hU hfr1 hsf_post.rep h3 c3.node c3.id c3.quot
+  have hdp_ft := dfsProbe_framedTriple (canonical_dfsProbeReady hU hfr1 hsf_post.rep h3)
+    hsf_post.rep.dfsTabRep c3.node c3.id c3.quot (hsf_post.rep.sub3Matches h3 c3.node)
+  have hx_c3 : (st.seeds.levelCoordEquiv 3 (Nat.le_add_left 1 2) h3).symm
+      ⟨c3.node, c3.id, c3.quot⟩ = x := Equiv.symm_apply_apply _ x
+  obtain ⟨_, _, _, _, hdp_cases⟩ := framedTriple_iff_realization.mp hdp_ft
+  refine ⟨hsf_pre, hdp_pre, hsf_post, fun k hM hk => ?_, ?_⟩
+  · refine hsf_ft.seq hM ?_
+    rw [hsf_post.result_eq]
+    refine hdp_ft.seq (Set.empty_subset _) ?_
+    rwa [clientState_dfsProbeGenProg]
+  · rcases hdp_cases with ⟨hj0, hmiss⟩ | ⟨hj3, hjd, hu, hid, hq, hmem⟩
+    · exact Or.inl ⟨hj0, fun j hj3 hjd => hx_c3 ▸ hmiss j hj3 hjd⟩
+    · rw [hx_c3] at hu hid hq hmem
+      exact Or.inr ⟨hj3, hjd, hu, hid, hq, hmem⟩
+
+/-- Canonical level-`1` `rootQueryGenProg` probe along `x`'s routed path from `RootStorageRep` under
+`U ≤ 2 ^ w` and `V ≤ 2 ^ w`: returns `RootPointOpPre`, the read-only cost-`270`
+`Memory.FramedTriple`, exact `clientState` preservation, and the `WellFormedPadded` hit/miss
+classification at level `1`. -/
+theorem canonical_rootQuery_probe
+    {U V n R p_min q_min p_max q_max w base : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max}
+    {scheme : DynamicMatching.Scheme
+      (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
+      ((canonicalSchedule h).nLow (canonicalSchedule h).depth)}
+    {st : (canonicalSchedule h).TreeState} {d : (canonicalSchedule h).PaddedDict}
+    {storeLvl : Fin (canonicalSchedule h).paddedUniv → ℕ} {s : Memory.State}
+    (hU : U ≤ 2 ^ w) (hV : V ≤ 2 ^ w)
+    (hfr : base + totalSpaceWords h w ≤ s.frontier)
+    (hroot : RootStorageRep h (canonicalTreeLayout h w base).fe
+      (fun v => (st.roots v).table) s.mem)
+    (hwfp : st.WellFormedPadded scheme d storeLvl)
+    (x : Fin (canonicalSchedule h).paddedUniv) :
+    let P := canonicalSchedule h
+    let tl := canonicalTreeLayout h w base
+    let c1 := st.seeds.levelCoordEquiv 1 le_rfl (Nat.one_le_of_lt P.two_le_depth) x
+    let prog := rootQueryGenProg (tl.fe, (c1.node.val, c1.id.val))
+    let r1 := (Memory.spec 0).clientResult s prog
+    RootPointOpPre w (tl.fe, (c1.node.val, c1.id.val)) s ∧
+    Memory.FramedTriple w s prog 270 ∅ (fun _ t => t = s) ∧
+    (Memory.spec 0).clientState s prog = s ∧
+    (r1.hitFlag = 1 ∧ r1.quot = c1.quot.val →
+      storeLvl x = 1 ∧ (d x).map Fin.val = some r1.val) ∧
+    (¬(r1.hitFlag = 1 ∧ r1.quot = c1.quot.val) → storeLvl x ≠ 1) := by
+  intro P tl c1 prog r1
+  have h1_le : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
+  have hv_rf := canonical_rootForestEnvValid h hU hV hfr
+  have hrq_ft := rootQueryGenProg_framedTriple hv_rf hroot c1.node c1.id
+  obtain ⟨vals, hcore, _⟩ := hroot
+  have hrq_pre : RootPointOpPre w (tl.fe, (c1.node.val, c1.id.val)) s :=
+    ⟨U, V, n, R, p_min, q_min, p_max, q_max, layoutTotalBits h, vals, h, hv_rf, hcore,
+      hcore.fe_eq ▸ c1.node.isLt, hcore.fe_eq ▸ c1.id.isLt⟩
+  obtain ⟨_, _, _, hrq_st, hrq_res⟩ := framedTriple_iff_realization.mp hrq_ft
+  have hr1 : r1 = match st.nodeQuery scheme 1 le_rfl h1_le
+      (st.seeds.nodeAt 1 h1_le x) (st.seeds.idAt 1 le_rfl h1_le x) with
+    | none => ⟨0, 0, 0⟩ | some (q, v) => ⟨1, q.val, v.val⟩ := by
+    rw [← st.seeds.levelCoordEquiv_node le_rfl h1_le x, st.nodeQuery_one scheme le_rfl h1_le]
+    exact hrq_res
+  obtain ⟨hhit_d, hmiss_lvl⟩ := nodeQuery_hit_or_miss hwfp le_rfl h1_le x
+    (fun hq => congrArg RootQueryResult.hitFlag (hq ▸ hr1))
+    (fun _ _ hq => ⟨congrArg RootQueryResult.hitFlag (hq ▸ hr1),
+      congrArg RootQueryResult.quot (hq ▸ hr1), congrArg RootQueryResult.val (hq ▸ hr1)⟩)
+  exact ⟨hrq_pre, hrq_ft.mono le_rfl fun _ _ hp => hp.1, hrq_st, hhit_d, hmiss_lvl⟩
 
 /-! ## Section 3: Level-3 DFS Step and Candidate Verification (`stepAndProbeDfsGenProg`) -/
 
@@ -588,45 +719,31 @@ private theorem stepAndProbeDfs_spec
       (queryModSet h w base)
       (CanonicalCoordPost h w base padCard scheme st s (queryResultOf ((d x).map Fin.val))) := by
   intro P tl c2 arg
-  obtain ⟨hsf_pre, hsf_ft, hfr1⟩ := canonical_step_fwd hU hfr hwf hrep (m := 2) (by decide) h3 x
-  obtain ⟨_, _, _, hsf_post⟩ := framedTriple_iff_realization.mp hsf_ft
+  obtain ⟨hsf_pre, hdp_pre, hsf_post, hrun, hdp_cases⟩ :=
+    canonical_step_and_dfsProbe hU hfr hwf hrep h3 x
   set c3 := st.seeds.levelCoordEquiv 3 (by decide) h3 x
   set s1 := (Memory.spec 0).clientState s (stepGlobalCoordFwdGenProg
     ⟨(subQueryEnvOf tl).descEnv, 2, ⟨c2.node.val, c2.id.val, c2.quot.val⟩⟩)
-  have hdp_pre := canonical_dfsProbePre hU hfr1 hsf_post.rep h3 c3.node c3.id c3.quot
-  have hdp_ft := dfsProbe_framedTriple (canonical_dfsProbeReady hU hfr1 hsf_post.rep h3)
-    hsf_post.rep.dfsTabRep c3.node c3.id c3.quot (hsf_post.rep.sub3Matches h3 c3.node)
-  have hx_c3 : (st.seeds.levelCoordEquiv 3 (Nat.le_add_left 1 2) h3).symm
-      ⟨c3.node, c3.id, c3.quot⟩ = x := Equiv.symm_apply_apply _ x
   set rD := (Memory.spec 0).clientResult s1
     (dfsProbeGenProg ⟨tl.dfs, c3.node.val, c3.id.val, c3.quot.val⟩)
-  obtain ⟨_, _, _, _, hdp_cases⟩ := framedTriple_iff_realization.mp hdp_ft
-  let Q := CanonicalCoordPost h w base padCard scheme st s (queryResultOf ((d x).map Fin.val))
-  have hrun (hk : Memory.FramedTriple w s1 (if rD.level = 0 then pure ⟨0, 0⟩ else do
-        let res ← nodeQuerySubGenProg ⟨nodeSubEnvOf tl, rD.level, rD.node, rD.id⟩
-        if res.found = 1 then if res.quot = rD.quot then pure ⟨1, res.val⟩ else pure ⟨0, 0⟩
-        else pure ⟨0, 0⟩) 54 (queryModSet h w base) Q) :
-      Memory.FramedTriple w s (stepAndProbeDfsGenProg arg) (stepAndProbeDfsCost P)
-        (queryModSet h w base) Q := by
-    dsimp only [stepAndProbeDfsGenProg, arg, stepAndProbeDfsCost]
-    refine hsf_ft.seq Set.subset_union_left ?_
-    rw [hsf_post.result_eq]
-    refine hdp_ft.seq (c₂ := 54) (Set.empty_subset _) ?_
-    rwa [clientState_dfsProbeGenProg]
   have hpre (hh : rD.level ≠ 0 → NodeQuerySubPre w ⟨arg.env.ns, rD.level, rD.node, rD.id⟩ s1) :
       StepAndProbeDfsPre w arg s := by
     refine ⟨hsf_pre, ?_, ?_⟩ <;> dsimp only [arg] <;> rw [hsf_post.result_eq] <;> assumption
   rcases hdp_cases with ⟨hj0, hmiss⟩ | ⟨hj3, hjd, hu_eq, hid_eq, hq_eq, hmem⟩
-  · have hd_none := eq_none_of_misses_ge3 hwfp x hm1 hm2 fun j hj3 hjd => hx_c3 ▸ hmiss j hj3 hjd
-    refine ⟨hpre fun hne => absurd hj0 hne, hrun ?_⟩
+  · have hd_none := eq_none_of_misses_ge3 hwfp x hm1 hm2 hmiss
+    refine ⟨hpre fun hne => absurd hj0 hne, ?_⟩
+    dsimp only [stepAndProbeDfsGenProg, arg, stepAndProbeDfsCost]
+    refine hrun (c := 54) _ Set.subset_union_left ?_
     rw [ite_eq_left hj0]
     exact (Memory.FramedTriple.pure ⟨hd_none ▸ rfl, hsf_post.frontier_eq, hsf_post.wf,
       hsf_post.rep, hsf_post.pot_eq⟩).mono (Nat.zero_le 54) fun _ _ hp => hp
-  · rw [hx_c3] at hu_eq hid_eq hq_eq hmem
-    have h1_j0 : 1 ≤ rD.level := Nat.le_trans (by decide) hj3
-    obtain ⟨hnq_pre, hnq_ft⟩ := nodeQuerySub_spec hU hV hfr1 hsf_post.wf hsf_post.rep
-      (Nat.le_of_succ_le hj3) hjd (st.seeds.nodeAt rD.level hjd x) (st.seeds.idAt _ h1_j0 hjd x)
-    refine ⟨hpre fun _ => hu_eq ▸ hid_eq ▸ hnq_pre, hrun ?_⟩
+  · have h1_j0 : 1 ≤ rD.level := Nat.le_trans (by decide) hj3
+    obtain ⟨hnq_pre, hnq_ft⟩ := nodeQuerySub_spec hU hV (hsf_post.frontier_eq ▸ hfr) hsf_post.wf
+      hsf_post.rep (Nat.le_of_succ_le hj3) hjd (st.seeds.nodeAt rD.level hjd x)
+      (st.seeds.idAt _ h1_j0 hjd x)
+    refine ⟨hpre fun _ => hu_eq ▸ hid_eq ▸ hnq_pre, ?_⟩
+    dsimp only [stepAndProbeDfsGenProg, arg, stepAndProbeDfsCost]
+    refine hrun (c := 54) _ Set.subset_union_left ?_
     rw [ite_eq_right (Nat.ne_of_gt (Nat.lt_of_lt_of_le (by decide) hj3)), ← hu_eq, ← hid_eq]
     refine hnq_ft.call (c₂ := 0) Set.subset_union_right fun res t hres _ => ?_
     rw [← apply_ite pure, ← apply_ite pure, hres.result_eq, ← hq_eq]
@@ -739,8 +856,9 @@ private theorem querySub2_spec
     rw [hsf_post.result_eq]
     refine hnq_ft.seq Set.subset_union_right
       (eqHitFlag_branch (fun hhit2 => ?_) fun hnot => ?_)
-    · exact (Memory.FramedTriple.pure ⟨(hhit_d hhit2).symm, hpost2.frontier_eq, hpost2.wf,
-        hpost2.rep, hpost2.pot_eq⟩).mono (Nat.zero_le _) fun _ _ hp => hp
+    · exact (Memory.FramedTriple.pure ⟨(congrArg queryResultOf (hhit_d hhit2).2).symm,
+        hpost2.frontier_eq, hpost2.wf, hpost2.rep, hpost2.pot_eq⟩).mono
+        (Nat.zero_le _) fun _ _ hp => hp
     · by_cases h3 : 3 ≤ P.depth
       · rw [ite_eq_left (show 3 ≤ (subQueryEnvOf tl).ns.ls.depth from h3), ite_eq_left h3]
         exact (stepAndProbeDfs_spec hU hV (hnq_post.frontier_eq ▸ hfr1) hnq_post.wf
@@ -808,36 +926,17 @@ private theorem queryCoordOne_spec
       (queryModSet h w base)
       (CanonicalCoordPost h w base padCard scheme st s (queryResultOf ((d x).map Fin.val))) := by
   intro P tl c1 arg
-  have h1_le : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
-  have hv_rf := canonical_rootForestEnvValid h hU hV.le hfr
-  obtain ⟨vals, hcore, _⟩ := hrep.rootRep
-  have hrq_pre : RootPointOpPre w (tl.fe, (c1.node.val, c1.id.val)) s :=
-    ⟨U, V, n, R, p_min, q_min, p_max, q_max, layoutTotalBits h, vals, h, hv_rf, hcore,
-      hcore.fe_eq ▸ c1.node.isLt, hcore.fe_eq ▸ c1.id.isLt⟩
-  have hrq_ft := rootQueryGenProg_framedTriple hv_rf hrep.rootRep c1.node c1.id
-  set r1 := (Memory.spec 0).clientResult s (rootQueryGenProg (tl.fe, (c1.node.val, c1.id.val)))
-  obtain ⟨_, _, _, hrq_st, hrq_res⟩ := framedTriple_iff_realization.mp hrq_ft
-  have hc1_n : c1.node = st.seeds.nodeAt 1 h1_le x := st.seeds.levelCoordEquiv_node le_rfl h1_le x
-  have hc1_id : c1.id = st.seeds.idAt 1 le_rfl h1_le x := rfl
-  have hc1_q : c1.quot = st.seeds.quotAt 1 le_rfl h1_le x := rfl
-  have hr1 : r1 = match st.nodeQuery scheme 1 le_rfl h1_le
-      (st.seeds.nodeAt 1 h1_le x) (st.seeds.idAt 1 le_rfl h1_le x) with
-    | none => ⟨0, 0, 0⟩ | some (q, v) => ⟨1, q.val, v.val⟩ := by
-    rw [← hc1_n, ← hc1_id, st.nodeQuery_one scheme le_rfl h1_le]
-    exact hrq_res
-  obtain ⟨hhit_d, hmiss_lvl⟩ := nodeQuery_hit_or_miss hwfp le_rfl h1_le x
-    (fun hq => congrArg RootQueryResult.hitFlag (hq ▸ hr1))
-    (fun _ _ hq => ⟨congrArg RootQueryResult.hitFlag (hq ▸ hr1),
-      congrArg RootQueryResult.quot (hq ▸ hr1), congrArg RootQueryResult.val (hq ▸ hr1)⟩)
+  obtain ⟨hrq_pre, hrq_ft, hrq_st, hhit_d, hmiss_lvl⟩ :=
+    canonical_rootQuery_probe hU hV.le hfr hrep.rootRep hwfp x
   refine ⟨⟨hrq_pre, fun hnot => hrq_st.symm ▸
-      (querySub2_spec hU hV hfr hwf hrep hwfp x (hmiss_lvl (hc1_q ▸ hnot))).1⟩, ?_⟩
+      (querySub2_spec hU hV hfr hwf hrep hwfp x (hmiss_lvl hnot)).1⟩, ?_⟩
   dsimp only [queryCoordOneGenProg, arg, queryCoordOneCost]
   refine hrq_ft.seq (Set.empty_subset _) ?_
   rw [hrq_st]
   refine eqHitFlag_branch (fun hhit1 => ?_) fun hnot => ?_
-  · exact (Memory.FramedTriple.pure ⟨(hhit_d (hc1_q ▸ hhit1)).symm, rfl, hwf, hrep, rfl⟩).mono
-      (Nat.zero_le _) fun _ _ hp => hp
-  · exact (querySub2_spec hU hV hfr hwf hrep hwfp x (hmiss_lvl (hc1_q ▸ hnot))).2
+  · exact (Memory.FramedTriple.pure ⟨(congrArg queryResultOf (hhit_d hhit1).2).symm,
+      rfl, hwf, hrep, rfl⟩).mono (Nat.zero_le _) fun _ _ hp => hp
+  · exact (querySub2_spec hU hV hfr hwf hrep hwfp x (hmiss_lvl hnot)).2
 
 /-! ## Section 6: External Worst-Case `O(1)` Dictionary Query (`queryRealGenProg`) -/
 

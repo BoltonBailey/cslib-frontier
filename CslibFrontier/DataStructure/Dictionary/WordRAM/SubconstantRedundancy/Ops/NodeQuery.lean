@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.NodeEnv
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.StepCoord
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
 import CslibFrontier.Tactic.Realize
 
@@ -51,6 +52,9 @@ and leaf level (`ℓ = depth`) to `Layout.stageLeafHdrGenProg` and `minimapQuery
 
 * `realizes_nodeQuerySubGen`: uniform parameter-free `Realizes .exact` certificate (`work = 0`)
   for `nodeQuerySubGenProg`.
+* `canonical_stageLeaf_ctx`: canonical split-leaf staging bundle (`StageLeafHdrPre`, cost-`10`
+  `Memory.FramedTriple`, `CanonicalCoordPost`, and staged `LeafCtxValid`) under `U ≤ 2 ^ w` and
+  `V < 2 ^ w`.
 * `nodeQuerySub_spec`: canonical `NodeQuerySubPre` and `Memory.FramedTriple` (`cost ≤ 54`,
   `CanonicalCoordPost`) refinement of `nodeQuerySubGenProg` against `TreeState.nodeQuery` over
   `TreeMemRep`.
@@ -244,6 +248,75 @@ private theorem nodeQuerySub_inner_spec
   rw [TreeSchedule.TreeState.nodeQuery_inner scheme st (Nat.one_le_of_lt h2) h2 hlt hlt.le u k]
   exact unpackQueryResult_framedTriple hout ⟨rfl, rfl, hwf, hrep, rfl⟩
 
+/-- Canonical split-leaf staging bundle for leaf `u`: establishes `StageLeafHdrPre`, the cost-`10`
+`Memory.FramedTriple` pinning the staged post-state `s₁`, `CanonicalCoordPost` preserving
+`TreeMemRep` and `rootForestPot`, and `LeafCtxValid` at
+`⟨tl.wl.workTmpHdrOff, leafSlotsBitOff tl.leafStageEnv tl.sp.memBits u.val⟩` in `s₁`. -/
+theorem canonical_stageLeaf_ctx
+    {U V n R p_min q_min p_max q_max w base padCard : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max}
+    {scheme : DynamicMatching.Scheme
+      (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
+      ((canonicalSchedule h).nLow (canonicalSchedule h).depth)}
+    {st : (canonicalSchedule h).TreeState} {s : Memory.State}
+    (hU : U ≤ 2 ^ w) (hV : V < 2 ^ w)
+    (hfr : base + totalSpaceWords h w ≤ s.frontier)
+    (hwf : Memory.WellFormed w s)
+    (hrep : TreeMemRep h w base scheme st padCard s.mem)
+    (u : Fin ((canonicalSchedule h).numNodes (canonicalSchedule h).depth)) :
+    let P := canonicalSchedule h
+    let tl := canonicalTreeLayout h w base
+    let s₁ := (Memory.spec 0).clientState s (stageLeafHdrGenProg (tl.leafStageEnv, u.val))
+    let slotsOff := leafSlotsBitOff tl.leafStageEnv tl.sp.memBits u.val
+    StageLeafHdrPre w (tl.leafStageEnv, u.val) s ∧
+    Memory.FramedTriple w s (stageLeafHdrGenProg (tl.leafStageEnv, u.val)) 10
+      (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w))
+      (fun _ t => t = s₁) ∧
+    CanonicalCoordPost h w base padCard scheme st s () () s₁ ∧
+    LeafCtxValid w (layoutTotalBits h) (P.quotUniv P.depth) P.valBound
+      ⟨tl.mm, tl.sp, ⟨tl.wl.workTmpHdrOff, slotsOff⟩⟩
+      scheme (st.leaves u).toFixedEncoded s₁ := by
+  intro P tl s₁ slotsOff
+  have hrdy := canonical_seedEvalReady h hU hV.le hfr hrep.clmulRep
+  have hrdy_f := canonical_seedEvalReady_forest h hU hfr hrep.clmulRep
+  have r := canonical_region_order h
+  obtain ⟨hwth_fbo, hfbo_tb⟩ := canonical_workTmpHdr_bounds h
+  have htab_wth : mmLookupEndOff tl.mm ≤ workTmpHdrOffOf P :=
+    r.lkp_alt.trans (r.alt_w.trans (r.w_m.trans (r.m_s3.trans
+      (r.s3_l2.trans (r.l2_lsh.trans r.lsh_lt_wth.le)))))
+  obtain ⟨hsl_pre, _, _, hsl_fr, hsl_wf, hrep₁, hleaf₁, hsl_pot, _⟩ :=
+    stageLeaf_canonical_spec hU hfr hwf hrep u
+  have ⟨tb, _, _, _, hhb_w, _, hsub_bd, hsp_bd, htab_bd, _, _, _, hfr_tb⟩ := hsl_pre
+  have hst_ft : Memory.FramedTriple w s (stageLeafHdrGenProg (tl.leafStageEnv, u.val)) 10
+      (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w))
+      fun _ t => t = s₁ :=
+    (stageLeafHdrGenProg_framedTriple (totalBitsR := tb) (totalBitsW := forestBitOffOf P)
+      (ls := tl.leafStageEnv) (u := u.val) rfl hwf hhb_w
+      (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hsub_bd)
+      (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hsp_bd)
+      ((Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.le_succ _)) _).trans_lt htab_bd)
+      (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hwth_fbo) hfr_tb hrdy_f.hfr_st).mono le_rfl
+      fun _ _ ht => ht.trans (clientState_stageLeafHdrGenProg tl.leafStageEnv u.val s).symm
+  have h11 : 11 ≤ w := by
+    have := h.mul_param_le_log (c := 3) (by decide)
+    have := (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp
+      ((Nat.pow_log_le_self 2 (Nat.zero_lt_of_lt h.two_le_n).ne').trans
+        ((Nat.le_mul_of_pos_left n Nat.two_pos).trans (h.two_mul_n_le_univ.trans hU)))
+    omega
+  have hsl_bd : slotsOff + tl.mm.nLeaf * tl.sp.memBits ≤ layoutTotalBits h := by
+    have hm := (Nat.succ_mul u.val _).symm ▸
+      Nat.mul_le_mul_right (tl.mm.nLeaf * tl.sp.memBits) u.isLt
+    dsimp only [slotsOff, leafSlotsBitOff, TreeLayout.leafStageEnv, tl, canonicalTreeLayout,
+      canonicalMinimapEnv, layoutTotalBits, P] at hm ⊢
+    omega
+  exact ⟨hsl_pre, hst_ft, ⟨rfl, hsl_fr, hsl_wf, hrep₁, hsl_pot⟩,
+    ⟨rfl, rfl, h11, rfl, (canonicalSchedule_valBound h).symm ▸ hV, rfl,
+      (Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left _ (by decide))
+        (two_mul_quotUniv_lt_univ h (Nat.one_le_of_lt P.two_le_depth) le_rfl)).le.trans hU,
+      (hwth_fbo.trans hfbo_tb).le, hsl_bd,
+      (htab_wth.trans (Nat.le_add_right _ _)).trans (hwth_fbo.trans hfbo_tb).le,
+      hsl_fr ▸ hrdy.hfr_st, hrep₁.mmTabRep, hleaf₁⟩⟩
+
 private theorem nodeQuerySub_leaf_spec
     {U V n R p_min q_min p_max q_max w base padCard : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
@@ -268,54 +341,10 @@ private theorem nodeQuerySub_leaf_spec
           (Nat.one_le_of_lt P.two_le_depth) le_rfl u k))) := by
   intro P tl arg
   have hrdy := canonical_seedEvalReady h hU hV.le hfr hrep.clmulRep
-  have hrdy_f := canonical_seedEvalReady_forest h hU hfr hrep.clmulRep
-  obtain ⟨hwth_fbo, hfbo_tb⟩ := canonical_workTmpHdr_bounds h
-  have htab_wth : mmLookupEndOff tl.mm ≤ workTmpHdrOffOf P := by
-    dsimp only [tl, canonicalTreeLayout, canonicalMinimapEnv, canonicalMinimapReplaceLayout,
-      workTmpHdrOffOf, leafSpillHdrBaseOffOf, leafSub2BaseOffOf, sub3BaseOffOf, metaRegionOffOf,
-      waitRegionOffOf, altSeedRegionOffOf, seedRegionOffOf, dfsTabOffOf, dfsScratchOffOf,
-      descBaseOffOf, mmBufOffOf, mmActOffOf, elemTabOffOf, chooseTabOffOf, mmTablesEndOff,
-      mmRelocOff, mmTransMetaOff, mmLookupEndOff, mmSubTabOff, P]
-    omega
-  obtain ⟨hsl_pre, _, _, hsl_fr, hsl_wf, hrep₁, hleaf₁, hsl_pot, _⟩ :=
-    stageLeaf_canonical_spec hU hfr hwf hrep u
-  set s₁ := (Memory.spec 0).clientState s (stageLeafHdrGenProg (tl.leafStageEnv, u.val))
-  have ⟨tb, _, _, _, hhb_w, _, hsub_bd, hsp_bd, htab_bd, _, _, _, hfr_tb⟩ := hsl_pre
-  have hst_ft : Memory.FramedTriple w s (stageLeafHdrGenProg (tl.leafStageEnv, u.val)) 10
-      (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w))
-      fun _ t => t = s₁ :=
-    (stageLeafHdrGenProg_framedTriple (totalBitsR := tb) (totalBitsW := forestBitOffOf P)
-      (ls := tl.leafStageEnv) (u := u.val) rfl hwf hhb_w
-      (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hsub_bd)
-      (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hsp_bd)
-      ((Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.le_succ _)) _).trans_lt htab_bd)
-      (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hwth_fbo) hfr_tb hrdy_f.hfr_st).mono le_rfl
-      fun _ _ ht => ht.trans (clientState_stageLeafHdrGenProg tl.leafStageEnv u.val s).symm
-  have h11 : 11 ≤ w := by
-    have := h.mul_param_le_log (c := 3) (by decide)
-    have := (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp
-      ((Nat.pow_log_le_self 2 (Nat.zero_lt_of_lt h.two_le_n).ne').trans
-        ((Nat.le_mul_of_pos_left n Nat.two_pos).trans (h.two_mul_n_le_univ.trans hU)))
-    omega
-  have hsl_bd : leafSlotsBitOff tl.leafStageEnv tl.sp.memBits u.val +
-      tl.mm.nLeaf * tl.sp.memBits ≤ layoutTotalBits h := by
-    have hm := (Nat.succ_mul u.val _).symm ▸
-      Nat.mul_le_mul_right (tl.mm.nLeaf * tl.sp.memBits) u.isLt
-    dsimp only [leafSlotsBitOff, TreeLayout.leafStageEnv, tl, canonicalTreeLayout,
-      canonicalMinimapEnv, layoutTotalBits, P] at hm ⊢
-    omega
-  have hc : LeafCtxValid w (layoutTotalBits h) (P.quotUniv P.depth) P.valBound
-      ⟨tl.mm, tl.sp, ⟨tl.wl.workTmpHdrOff, leafSlotsBitOff tl.leafStageEnv tl.sp.memBits u.val⟩⟩
-      scheme (st.leaves u).toFixedEncoded s₁ :=
-    ⟨rfl, rfl, h11, rfl, (canonicalSchedule_valBound h).symm ▸ hV, rfl,
-      (Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left _ (by decide))
-        (two_mul_quotUniv_lt_univ h (Nat.one_le_of_lt P.two_le_depth) le_rfl)).le.trans hU,
-      (hwth_fbo.trans hfbo_tb).le, hsl_bd,
-      (htab_wth.trans (Nat.le_add_right _ _)).trans (hwth_fbo.trans hfbo_tb).le,
-      hsl_fr ▸ hrdy.hfr_st, hrep₁.mmTabRep, hleaf₁⟩
+  obtain ⟨hsl_pre, hst_ft, hpost₁, hc⟩ := canonical_stageLeaf_ctx hU hV hfr hwf hrep u
   refine ⟨⟨P.two_le_depth, le_rfl, fun hlt => absurd hlt (lt_irrefl _), fun _ => ⟨hsl_pre,
-    hrdy.hfit_tb.of_le ((Nat.le_add_left _ _).trans hsl_bd),
-    hrdy.hfit_tb.of_le ((Nat.le_add_right _ _).trans hsl_bd),
+    hrdy.hfit_tb.of_le ((Nat.le_add_left _ _).trans hc.slots_bd),
+    hrdy.hfit_tb.of_le ((Nat.le_add_right _ _).trans hc.slots_bd),
     ⟨layoutTotalBits h, P.quotUniv P.depth, scheme, (st.leaves u).toFixedEncoded,
       hc, rfl, rfl, k.isLt, hrdy.hfit_tb⟩⟩⟩, ?_⟩
   dsimp only [nodeQuerySubGenProg, arg]
@@ -324,7 +353,8 @@ private theorem nodeQuerySub_leaf_spec
     ((minimapQuery_framedTriple hc rfl rfl k).frame_mono (Set.empty_subset _)).mono le_rfl
       fun out t' ⟨ht', hout⟩ => ht' ▸
         (TreeSchedule.TreeState.nodeQuery_depth scheme st (Nat.one_le_of_lt P.two_le_depth)
-          le_rfl u k).symm ▸ ⟨match_eq_nodeQueryResultOf hout, hsl_fr, hsl_wf, hrep₁, hsl_pot⟩).mono
+          le_rfl u k).symm ▸ ⟨match_eq_nodeQueryResultOf hout, hpost₁.frontier_eq, hpost₁.wf,
+            hpost₁.rep, hpost₁.pot_eq⟩).mono
     (by decide) fun _ _ hp => hp
 
 /-- Canonical `NodeQuerySubPre` and `Memory.FramedTriple` specification for `nodeQuerySubGenProg`

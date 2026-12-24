@@ -30,6 +30,13 @@ Wasted Bits per Key* ([LiLiangYuZhou2024, Section 5.3];
 * `TreeSchedule.TreeState.rawQuery_eq`, `TreeSchedule.TreeState.query_eq_apply`: exact query
   correctness (rejecting false-positive ID collisions via global `levelCoordEquiv` bijectivity,
   `Footnote 10`).
+* `TreeSchedule.TreeState.overwriteAtNode_one_of_mem`,
+  `TreeSchedule.TreeState.overwriteAtNode_inner_of_mem`,
+  `TreeSchedule.TreeState.overwriteAtNode_depth_of_mem`: level-specific reduction equations for
+  `overwriteAtNode` on present IDs.
+* `TreeSchedule.TreeState.rawOverwrite_eq_overwriteAtNode`,
+  `TreeSchedule.TreeState.rawOverwrite_eq_self_of_notMem`: exact reduction of `rawOverwrite` under
+  `WellFormedPadded` for active and absent keys.
 * `TreeSchedule.TreeState.wellFormedPadded_rawOverwrite`: preservation of `WellFormedPadded` under
   in-place value updates.
 
@@ -202,6 +209,43 @@ def overwriteAtNode (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.n
       (motive := fun m => Fin (P.numNodes m) → Fin (2 ^ P.idBits m) →
         Fin (P.quotUniv m) × Fin P.valBound → P.TreeState)
       (overwriteLeafAt scheme st) hd.symm uL k qv
+
+/-- At level `1`, `overwriteAtNode` on a present ID updates root `u`'s storage table. -/
+theorem overwriteAtNode_one_of_mem
+    (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
+    (st : P.TreeState) (u : Fin (P.numNodes 1)) (k : Fin (2 ^ P.idBits 1))
+    (qv : Fin (P.quotUniv 1) × Fin P.valBound)
+    (hk : k ∈ (st.roots u).table.tableMeta.dom) :
+    st.overwriteAtNode scheme 1 le_rfl (Nat.one_le_of_lt P.two_le_depth) u k qv =
+      st.updateRoot u { (st.roots u) with table := (st.roots u).table.overwrite k qv hk } := by
+  simp only [overwriteAtNode, ↓reduceDIte, overwriteRootAt, hk]
+
+/-- At an inner level `2 ≤ L < P.depth`, `overwriteAtNode` on a present ID updates inner node
+`(L, u)`'s storage table. -/
+theorem overwriteAtNode_inner_of_mem
+    (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
+    (st : P.TreeState) {L : ℕ} (h2 : 2 ≤ L) (hlt : L < P.depth)
+    (u : Fin (P.numNodes L)) (k : Fin (2 ^ P.idBits L))
+    (qv : Fin (P.quotUniv L) × Fin P.valBound)
+    (hk : k ∈ (st.inner L h2 hlt u).table.tableMeta.dom) :
+    st.overwriteAtNode scheme L (Nat.one_le_of_lt h2) hlt.le u k qv =
+      st.updateInner L h2 hlt u
+        { (st.inner L h2 hlt u) with
+          table := (st.inner L h2 hlt u).table.overwrite k qv hk } := by
+  simp only [overwriteAtNode, (Nat.one_lt_two.trans_le h2).ne', hlt, ↓reduceDIte,
+    overwriteInnerAt, hk]
+
+/-- At the leaf level `P.depth`, `overwriteAtNode` on a present ID updates leaf `u` via
+`LeafNode.overwrite`. -/
+theorem overwriteAtNode_depth_of_mem
+    (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
+    (st : P.TreeState) (u : Fin (P.numNodes P.depth)) (k : Fin (2 ^ P.idBits P.depth))
+    (qv : Fin (P.quotUniv P.depth) × Fin P.valBound)
+    (hk : k ∈ (st.leaves u).dom) :
+    st.overwriteAtNode scheme P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl u k qv =
+      st.updateLeaf u ((st.leaves u).overwrite scheme k qv) := by
+  simp only [overwriteAtNode, (Nat.one_lt_two.trans_le P.two_le_depth).ne', lt_irrefl,
+    ↓reduceDIte, overwriteLeafAt, hk, ↓reduceIte]
 
 private theorem overwriteAtNode_frame
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
@@ -390,6 +434,95 @@ theorem nodeWait_rawOverwrite
   (st.rawOverwriteLoop_preserves scheme v_new 1 le_rfl
     (Nat.one_le_of_lt P.two_le_depth) _).2.2 h2 hj u
 
+private theorem rawOverwriteLoop_of_storeLvl_ne
+    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
+    {st : P.TreeState} {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
+    (hwf : st.WellFormedPadded scheme d storeLvl) {x : Fin P.paddedUniv}
+    (v_new : Fin P.valBound) {m : ℕ} (h1 : 1 ≤ m) (hmd : m ≤ P.depth)
+    (hne : storeLvl x ≠ m) :
+    st.rawOverwriteLoop scheme v_new m h1 hmd (st.seeds.levelCoordEquiv m h1 hmd x) =
+      if hlt : m < P.depth then
+        st.rawOverwriteLoop scheme v_new (m + 1) (Nat.le_succ_of_le h1) hlt
+          (st.seeds.levelCoordEquiv (m + 1) (Nat.le_succ_of_le h1) hlt x)
+      else st := by
+  have hnm := nodeQuery_match_iff hwf h1 hmd x
+  rw [ite_eq_right hne] at hnm
+  simp only [SeedAssignment.idAt, SeedAssignment.quotAt] at hnm
+  rw [rawOverwriteLoop, st.seeds.levelCoordEquiv_node h1 hmd x]
+  have hstep (hlt : m < P.depth) :
+      st.seeds.stepCoordEquiv h1 hlt (st.seeds.levelCoordEquiv m h1 hmd x) =
+        st.seeds.levelCoordEquiv (m + 1) (Nat.le_succ_of_le h1) hlt x := by
+    rw [st.seeds.levelCoordEquiv_succ h1 hlt, Equiv.trans_apply]
+  rcases hqm : st.nodeQuery scheme m h1 hmd (st.seeds.nodeAt m hmd x)
+      (st.seeds.levelCoordEquiv m h1 hmd x).id with _ | ⟨q, _⟩
+  · by_cases hlt : m < P.depth
+    · simp only [hlt, ↓reduceDIte, hstep hlt]
+    · simp only [hlt, ↓reduceDIte]
+  · simp only [hqm, beq_iff_eq] at hnm ⊢
+    have hq : q ≠ (st.seeds.levelCoordEquiv m h1 hmd x).quot := fun he => by
+      rw [ite_eq_left he] at hnm
+      cases hnm
+    by_cases hlt : m < P.depth
+    · simp only [hq, ↓reduceIte, hlt, ↓reduceDIte, hstep hlt]
+    · simp only [hq, ↓reduceIte, hlt, ↓reduceDIte]
+
+/-- Under `WellFormedPadded`, `rawOverwrite` on an active key `x ∈ P.paddedDom d` reduces to a
+single `overwriteAtNode` at `storeLvl x`. -/
+theorem rawOverwrite_eq_overwriteAtNode
+    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
+    {st : P.TreeState} {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
+    (hwf : st.WellFormedPadded scheme d storeLvl) {x : Fin P.paddedUniv}
+    (hx : x ∈ P.paddedDom d) (v_new : Fin P.valBound) :
+    let L := storeLvl x
+    have hb := hwf.storeLvl_bounds x hx
+    st.rawOverwrite scheme x v_new =
+      st.overwriteAtNode scheme L hb.1 hb.2 (st.seeds.nodeAt L hb.2 x)
+        (st.seeds.idAt L hb.1 hb.2 x) (st.seeds.quotAt L hb.1 hb.2 x, v_new) := by
+  obtain ⟨hlo_x, hhi_x⟩ := hwf.storeLvl_bounds x hx
+  set L := storeLvl x
+  obtain ⟨vx, hvx⟩ := Option.isSome_iff_exists.mp ((P.mem_paddedDom_iff d x).mp hx)
+  have hgen {m : ℕ} (h1 : 1 ≤ m) (hmL : m ≤ L) :
+      st.rawOverwriteLoop scheme v_new m h1 (hmL.trans hhi_x)
+        (st.seeds.levelCoordEquiv m h1 (hmL.trans hhi_x) x) =
+      st.overwriteAtNode scheme L hlo_x hhi_x (st.seeds.nodeAt L hhi_x x)
+        (st.seeds.idAt L hlo_x hhi_x x) (st.seeds.quotAt L hlo_x hhi_x x, v_new) := by
+    induction hmL using Nat.decreasingInduction with
+    | self =>
+      have hcoord : st.seeds.levelCoordEquiv L h1 hhi_x x =
+          ⟨st.seeds.nodeAt L hhi_x x, st.seeds.idAt L h1 hhi_x x,
+            st.seeds.quotAt L h1 hhi_x x⟩ :=
+        LevelCoord.ext (st.seeds.levelCoordEquiv_node h1 hhi_x x) rfl rfl
+      rw [rawOverwriteLoop]
+      simp only [hcoord, hwf.query_eq_of_storeLvl L h1 hhi_x _ x vx hvx rfl rfl,
+        beq_self_eq_true, ↓reduceIte]
+    | of_succ m hm_lt ih =>
+      rw [rawOverwriteLoop_of_storeLvl_ne hwf v_new h1 (hm_lt.le.trans hhi_x) (by omega),
+        dite_eq_left (hm_lt.trans_le hhi_x)]
+      exact ih (Nat.le_succ_of_le h1)
+  simpa only [rawOverwrite, ← st.seeds.levelCoordEquiv_one] using hgen le_rfl hlo_x
+
+/-- Under `WellFormedPadded`, `rawOverwrite` on an absent key `x ∉ P.paddedDom d` leaves `st`
+unchanged. -/
+theorem rawOverwrite_eq_self_of_notMem
+    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
+    {st : P.TreeState} {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
+    (hwf : st.WellFormedPadded scheme d storeLvl) {x : Fin P.paddedUniv}
+    (hx : x ∉ P.paddedDom d) (v_new : Fin P.valBound) :
+    st.rawOverwrite scheme x v_new = st := by
+  have hsl0 := hwf.storeLvl_outside x hx
+  have hgen {m : ℕ} (h1 : 1 ≤ m) (hmd : m ≤ P.depth) :
+      st.rawOverwriteLoop scheme v_new m h1 hmd (st.seeds.levelCoordEquiv m h1 hmd x) = st := by
+    induction hmd using Nat.decreasingInduction with
+    | self =>
+      rw [rawOverwriteLoop_of_storeLvl_ne hwf v_new h1 le_rfl (by omega),
+        dite_eq_right (lt_irrefl _)]
+    | of_succ m hm_lt ih =>
+      rw [rawOverwriteLoop_of_storeLvl_ne hwf v_new h1 hm_lt.le (by omega),
+        dite_eq_left hm_lt]
+      exact ih (Nat.le_succ_of_le h1)
+  simpa only [rawOverwrite, ← st.seeds.levelCoordEquiv_one] using
+    hgen le_rfl (Nat.one_le_of_lt P.two_le_depth)
+
 theorem wellFormedPadded_rawOverwrite
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
     {st : P.TreeState} {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
@@ -408,33 +541,8 @@ theorem wellFormedPadded_rawOverwrite
       st.seeds.idAt L hlo_x hhi_x x ∈ st.nodeDom L hlo_x hhi_x (st.seeds.nodeAt L hhi_x x) := by
     rw [hwf.dom_eq L hlo_x hhi_x]
     exact mem_image_of_mem _ (mem_filter.mpr ⟨SeedAssignment.mem_activeAt_iff.mpr ⟨hx, rfl⟩, rfl⟩)
-  have heq_target : st.rawOverwrite scheme x v_new = st_target := by
-    obtain ⟨vx, hvx⟩ := Option.isSome_iff_exists.mp ((P.mem_paddedDom_iff d x).mp hx)
-    have hgen {m : ℕ} (h1 : 1 ≤ m) (hmL : m ≤ L) :
-        st.rawOverwriteLoop scheme v_new m h1 (hmL.trans hhi_x)
-          (st.seeds.levelCoordEquiv m h1 (hmL.trans hhi_x) x) = st_target := by
-      induction hmL using Nat.decreasingInduction with
-      | self =>
-        have hcoord : st.seeds.levelCoordEquiv L h1 hhi_x x =
-            ⟨st.seeds.nodeAt L hhi_x x, st.seeds.idAt L h1 hhi_x x,
-              st.seeds.quotAt L h1 hhi_x x⟩ :=
-          LevelCoord.ext (st.seeds.levelCoordEquiv_node h1 hhi_x x) rfl rfl
-        rw [rawOverwriteLoop]
-        simp [hcoord, hwf.query_eq_of_storeLvl L h1 hhi_x _ x vx hvx rfl rfl, st_target]
-      | of_succ m hm_lt ih =>
-        have hnm := nodeQuery_match_iff hwf h1 (hm_lt.le.trans hhi_x) x
-        rw [ite_eq_right (by omega : storeLvl x ≠ m)] at hnm
-        simp only [SeedAssignment.idAt, SeedAssignment.quotAt] at hnm
-        rw [rawOverwriteLoop, st.seeds.levelCoordEquiv_node h1 _ x]
-        simp only [dite_eq_left (hm_lt.trans_le hhi_x), ← Equiv.trans_apply,
-          ← st.seeds.levelCoordEquiv_succ h1 (hm_lt.trans_le hhi_x), ih (by omega)]
-        rcases hqm : st.nodeQuery scheme m h1 (hm_lt.le.trans hhi_x)
-            (st.seeds.nodeAt m (hm_lt.le.trans hhi_x) x)
-            (st.seeds.levelCoordEquiv m h1 (hm_lt.le.trans hhi_x) x).id with _ | ⟨q, w⟩ <;>
-          simp only [hqm, beq_iff_eq] at hnm ⊢
-        split_ifs at hnm ⊢
-        rfl
-    simpa only [rawOverwrite, ← st.seeds.levelCoordEquiv_one] using hgen le_rfl hlo_x
+  have heq_target : st.rawOverwrite scheme x v_new = st_target :=
+    rawOverwrite_eq_overwriteAtNode hwf hx v_new
   rw [heq_target]
   exact
     { goodSeeds := by simpa [st_target, hdom_upd] using hwf.goodSeeds
