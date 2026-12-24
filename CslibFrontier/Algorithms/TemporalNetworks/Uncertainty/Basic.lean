@@ -61,6 +61,8 @@ says when it makes a difference.
 `STNU.IsDynamicallyControllableOn` restricts the situations that can occur, as in
 [CairoRizzi2017][CairoRizzi2017], Section 2. `ExtremeDurations` shows that this makes no difference
 for the sets of their Definition 2 (`STNU.IsExtremalClosed`), if they are not empty.
+`STNU.IsDynamicallyControllableRevealing` also lets the agent learn a duration before the link ends.
+Their Definition 3 is the case in which it does so when the least duration has passed.
 
 ## References
 
@@ -73,8 +75,8 @@ for the sets of their Definition 2 (`STNU.IsExtremalClosed`), if they are not em
 * [Cairo, Comin and Rizzi, *Instantaneous Reaction-Time in Dynamic-Consistency Checking of
   Conditional Simple Temporal Networks*][CairoCominRizzi2016], Definitions 14-16 of the extended
   version, on the order within an instant.
-* [Cairo and Rizzi, *Dynamic Controllability Made Simple*][CairoRizzi2017], Definition 2, on
-  restricted sets of situations.
+* [Cairo and Rizzi, *Dynamic Controllability Made Simple*][CairoRizzi2017], Definitions 2
+  and 3, on restricted sets of situations and durations that are revealed early.
 -/
 
 @[expose] public section
@@ -195,6 +197,28 @@ viable and dynamic when the durations are known to form a situation in `Ω`. -/
 def IsDynamicallyControllableOn [Add G] [Sub G] [LE G] [LT G] (N : STNU V K G) (Ω : Set (K → G))
     (r : Reaction := .delayed) : Prop :=
   ∃ σ, N.IsViableOn Ω σ ∧ N.IsDynamicOn Ω σ r
+
+/-- The durations known at time `t` in a schedule if the duration `d` of a link `k` is revealed
+`ρ k d` after the activation of the link, which may be before its end. In a group this is
+`history` if `ρ k d = d`. -/
+def revealedHistory [Add G] [Sub G] [LE G] [LT G] (N : STNU V K G) (ρ : K → G → G) (s : V → G)
+    (t : G) (r : Reaction := .delayed) : Set (K × G) :=
+  {p | r.Seen (s (N.act p.1) + ρ p.1 p.2) t ∧ s (N.tgt p.1) - s (N.act p.1) = p.2}
+
+/-- A strategy is dynamic on a set `Ω` of situations if durations are revealed at the times `ρ`:
+each executable time-point has a time that depends only on the durations revealed by then. For the
+least duration `ρ k d = N.lower k` this is Definition 3 of [CairoRizzi2017][CairoRizzi2017]. -/
+def IsDynamicRevealing [Add G] [Sub G] [LE G] [LT G] (N : STNU V K G) (ρ : K → G → G)
+    (Ω : Set (K → G)) (σ : (K → G) → V → G) (r : Reaction := .delayed) : Prop :=
+  ∀ ω₁ ∈ Ω, ∀ ω₂ ∈ Ω, ∀ x, ¬ N.IsContingent x →
+    N.revealedHistory ρ (σ ω₁) (σ ω₁ x) r = N.revealedHistory ρ (σ ω₂) (σ ω₁ x) r →
+      σ ω₁ x = σ ω₂ x
+
+/-- A network is dynamically controllable on a set `Ω` of situations, with durations revealed at
+the times `ρ`, if it has a strategy that is viable on `Ω` and dynamic for these times. -/
+def IsDynamicallyControllableRevealing [Add G] [Sub G] [LE G] [LT G] (N : STNU V K G)
+    (ρ : K → G → G) (Ω : Set (K → G)) (r : Reaction := .delayed) : Prop :=
+  ∃ σ, N.IsViableOn Ω σ ∧ N.IsDynamicRevealing ρ Ω σ r
 
 /-- A set of situations is *extremal-closed* if in each of them any one duration can be replaced by
 the least or the greatest duration of its link ([CairoRizzi2017][CairoRizzi2017],
