@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.GeneralEscape
 import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSTour
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
-import Mathlib.Tactic.Ring
 
 /-!
 # Generalized KMPS compress-or-compute engine (`modes 40..56`)
@@ -72,14 +71,10 @@ theorem isKMPSCompMachine_kmpsStepMachine {k : ℕ} {State : Type} [Fintype Stat
     IsKMPSCompMachine M eS (kmpsStepMachine M eS dM pM) where
   toIsKMPSCoreMachine := isKMPSCoreMachine_kmpsStepMachine M eS dM pM
   comp_eq x h40 _ hi hc := by
-    have h0 : ¬ x.state.head.mode = 0 := by omega
-    have h4 : ¬ x.state.head.mode ≤ 4 := by omega
-    have h13 : ¬ x.state.head.mode ≤ 13 := by omega
-    have h17 : ¬ x.state.head.mode ≤ 17 := by omega
-    have h24 : ¬ x.state.head.mode ≤ 24 := by omega
-    have h32 : ¬ x.state.head.mode ≤ 32 := by omega
-    have h39 : ¬ x.state.head.mode ≤ 39 := by omega
-    simp [kmpsStepMachine, kmpsStep, h0, hi, hc, h4, h13, h17, h24, h32, h39]
+    simp [kmpsStepMachine, kmpsStep, hi, hc, show x.state.head.mode ≠ 0 by omega,
+      show ¬x.state.head.mode ≤ 4 by omega, show ¬x.state.head.mode ≤ 13 by omega,
+      show ¬x.state.head.mode ≤ 17 by omega, show ¬x.state.head.mode ≤ 24 by omega,
+      show ¬x.state.head.mode ≤ 32 by omega, show ¬x.state.head.mode ≤ 39 by omega]
 
 /-- Parameter invariant required by the generalized KMPS compress-or-compute loop (`modes 40..56`)
 for arbitrary clean window `s`, active catalyst length `c`, register bound `B`, and total catalyst
@@ -109,32 +104,37 @@ theorem KMPSCompParamsOk.derived {k : ℕ} {State : Type} [Fintype State]
   have hex := hp.extraBase_eq
   have hdiv : c ≤ (c / p.b + 1) * p.b := by
     rw [add_mul, one_mul]
-    have := Nat.div_add_mod c p.b
-    have := Nat.mod_lt c (by omega : 0 < p.b)
-    nlinarith
-  have hm_le_mb : p.mSteps ≤ p.mSteps * p.b := Nat.le_mul_of_pos_right _ hb
+    nlinarith [Nat.div_add_mod c p.b, Nat.mod_lt c (by omega : 0 < p.b)]
+  have hm_le_mb := Nat.le_mul_of_pos_right p.mSteps hb
   have hmb_ge : c ≤ p.mSteps * p.b := hdiv.trans (Nat.mul_le_mul_right p.b (by omega))
   have h2b_le : 2 ^ p.b ≤ 2 ^ (2 * p.b) := Nat.pow_le_pow_right (by decide) (by omega)
-  have h2kB := hp.two_kThr_le_B
-  rw [hp.kThr_eq] at h2kB
-  have hms_sub : p.mSteps - 1 = c / p.b + 1 := by rw [hms]; simp
-  have h2c : 2 * c ≤ p.extraBase := by omega
-  exact ⟨by omega, hm_le_mb.trans ((Nat.le_add_left _ _).trans (hex ▸ hp.extraBase_le_B)),
-    (Nat.le_add_right _ _).trans (hex ▸ hp.extraBase_le_B), by rwa [hms_sub],
-    h2c, by omega, h2b_le.trans (by omega)⟩
+  have h2kB : 2 * 2 ^ (2 * p.b) ≤ B := hp.kThr_eq ▸ hp.two_kThr_le_B
+  exact ⟨hms ▸ Nat.succ_pos _,
+    hm_le_mb.trans ((Nat.le_add_left _ _).trans (hex ▸ hp.extraBase_le_B)),
+    (Nat.le_add_right _ _).trans (hex ▸ hp.extraBase_le_B), by simpa [hms] using hdiv,
+    by omega, by omega, h2b_le.trans (by omega)⟩
 
 /-- Shared compression-stack offset bounds for `reaches_compPush_gen` and `reaches_compPop_gen`. -/
 private theorem KMPSCompParamsOk.compOffsets {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
-    {w : List Bool} {s c B cTot t : ℕ} {p : KMPSParams}
-    (hp : KMPSCompParamsOk M eS w s c p B cTot) (ht : t + 1 < p.mSteps) :
-    0 + c ≤ p.extraBase ∧ (c + t * p.b) + 2 * p.b ≤ p.extraBase ∧
-    (c + (t + 1) * p.b) + p.b ≤ p.extraBase := by
+    {w : List Bool} {s c B cTot t actOff : ℕ} {p : KMPSParams}
+    (hp : KMPSCompParamsOk M eS w s c p B cTot) (hact : actOff = 0) (ht : t + 1 < p.mSteps) :
+    actOff + c ≤ B ∧ actOff + c ≤ cTot ∧ (c + t * p.b) + 2 * p.b ≤ p.extraBase ∧
+    (c + (t + 1) * p.b) + p.b ≤ p.extraBase ∧ (t + 1) * p.b = t * p.b + p.b := by
   have hmul : (t + 2) * p.b ≤ p.mSteps * p.b := Nat.mul_le_mul_right p.b (by omega)
   have h1 : (c + t * p.b) + 2 * p.b = c + (t + 2) * p.b := by ring
   have h2 : (c + (t + 1) * p.b) + p.b = (c + t * p.b) + 2 * p.b := by ring
-  have hex := hp.extraBase_eq
-  omega
+  have ⟨_, _, _⟩ : _ ∧ _ ∧ _ := ⟨hp.extraBase_eq, hp.extraBase_le_B, hp.extraBase_le_cTot⟩
+  exact ⟨by omega, by omega, by omega, by omega, add_one_mul t p.b⟩
+
+/-- Every encoded forest vertex code fits strictly below `2 ^ p.b`. -/
+private theorem KMPSCompParamsOk.valOf_lt {k : ℕ} {State : Type} [Fintype State]
+    {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
+    {w : List Bool} {s c B cTot : ℕ} {p : KMPSParams}
+    (hp : KMPSCompParamsOk M eS w s c p B cTot)
+    (v : Option (Fin (ptmWCard k (Fintype.card State) w.length s c))) :
+    valOf v < 2 ^ p.b := by
+  linarith [valOf_le v, hp.wCard_eq, hp.two_wCard_le]
 
 /-- `kmpsGenParams` satisfies `KMPSCompParamsOk` for any `B ≥ kmpsGenRegBound` and
 `cTot ≥ kmpsGenCatFactor * (c + 1)` whenever `Nat.log2 w.length ≤ c` and `s' ≤ c`. -/
@@ -151,196 +151,12 @@ theorem kmpsGenParams_compOk {k : ℕ} {State : Type} [Fintype State]
   mSteps_eq := rfl
   extraBase_eq := rfl
   extraBase_le_B := by
-    have hreg : (kmpsGenParams k (Fintype.card State) w.length s' c 0).extraBase ≤ B := by
-      unfold kmpsGenRegBound at hB; dsimp only at hB; omega
-    exact hreg
+    simp only [kmpsGenRegBound, kmpsGenParams] at hB ⊢
+    omega
   extraBase_le_cTot := (kmpsGenParams_extraBase_le (k := k) (cardS := Fintype.card State)
     (ic := initCleanCode (k := k) eS w.length s' c M.initial) hlog hs').trans hcTot
 
-/-! ### `kmpsStepComp` mode equations and Euler/bit helpers -/
-
-/-- Exact `kmpsStepComp` equation at `mode = 40`. -/
-private theorem kmpsStepComp_mode40 (x : StepInput KMPSState) (h : x.state.head.mode = 40) :
-    kmpsStepComp x =
-      .cont { x.state with
-        head := { x.state.head with mode := 10 },
-        tour := { x.state.tour with
-          fwd := true, node := 0, dir := true, steps := 0, goal := 2 * x.state.params.kThr,
-          loopRet := 41 } } .stay false .stay := by
-  unfold kmpsStepComp
-  simp only [h, ↓reduceIte]
-
-/-- Exact `kmpsStepComp` equation at `mode = 41`. -/
-private theorem kmpsStepComp_mode41 (x : StepInput KMPSState) (h : x.state.head.mode = 41) :
-    kmpsStepComp x =
-      if x.state.tour.steps < 2 * x.state.params.kThr then
-        .cont { x.state with head := { x.state.head with mode := 33 } } .stay false .stay
-      else
-        .cont { x.state with
-          head := { x.state.head with mode := 9 },
-          tour := { x.state.tour with
-            fwd := false, goal := 2 * x.state.params.kThr, steps := 0, loopRet := 42 } }
-          .stay false .stay := by
-  unfold kmpsStepComp
-  simp only [h, show ¬(41 = 40) by decide, ↓reduceIte]
-
-/-- Exact `kmpsStepComp` equation at `mode = 42`. -/
-private theorem kmpsStepComp_mode42 (x : StepInput KMPSState) (h : x.state.head.mode = 42) :
-    kmpsStepComp x =
-      if x.state.comp.compT + 1 < x.state.params.mSteps then
-        .cont { x.state with
-          head := { x.state.head with mode := 14 },
-          bits := KMPSBits.mk (x.state.params.c + x.state.comp.compT * x.state.params.b)
-            (2 * x.state.params.b) 0 0 1 true 43 } .stay false .stay
-      else
-        .cont { x.state with
-          head := { x.state.head with mode := 46 },
-          comp := { x.state.comp with actOff := x.state.params.c, inBrute := true } }
-          .stay false .stay := by
-  unfold kmpsStepComp
-  simp only [h, show ¬(42 = 40) by decide, show ¬(42 = 41) by decide, ↓reduceIte]
-
-/-- Exact `kmpsStepComp` equation at `mode = 43`. -/
-private theorem kmpsStepComp_mode43 (x : StepInput KMPSState) (h : x.state.head.mode = 43) :
-    kmpsStepComp x =
-      .cont { x.state with
-        head := { x.state.head with mode := 11 },
-        tour := { x.state.tour with
-          fwd := true, node := 0, dir := true, steps := 0, cnt := 0,
-          goal := x.state.bits.acc, loopRet := 44 } } .stay false .stay := by
-  unfold kmpsStepComp
-  simp only [h, show ¬(43 = 40) by decide, show ¬(43 = 41) by decide, show ¬(43 = 42) by decide,
-    ↓reduceIte]
-
-/-- Exact `kmpsStepComp` equation at `mode = 44`. -/
-private theorem kmpsStepComp_mode44 (x : StepInput KMPSState) (h : x.state.head.mode = 44) :
-    kmpsStepComp x =
-      .cont { x.state with
-        head := { x.state.head with mode := 16 },
-        bits := KMPSBits.mk (x.state.params.c + (x.state.comp.compT + 1) * x.state.params.b)
-          x.state.params.b 0 x.state.tour.node 1 false 45 } .stay false .stay := by
-  unfold kmpsStepComp
-  simp only [h, show ¬(44 = 40) by decide, show ¬(44 = 41) by decide, show ¬(44 = 42) by decide,
-    show ¬(44 = 43) by decide, ↓reduceIte]
-
-/-- Exact `kmpsStepComp` equation at `mode = 45`. -/
-private theorem kmpsStepComp_mode45 (x : StepInput KMPSState) (h : x.state.head.mode = 45) :
-    kmpsStepComp x =
-      .cont { x.state with
-        head := { x.state.head with mode := 40 },
-        comp := { x.state.comp with compT := x.state.comp.compT + 1 } } .stay false .stay := by
-  unfold kmpsStepComp
-  simp only [h, show ¬(45 = 40) by decide, show ¬(45 = 41) by decide, show ¬(45 = 42) by decide,
-    show ¬(45 = 43) by decide, show ¬(45 = 44) by decide, ↓reduceIte]
-
-/-- Exact `kmpsStepComp` equation at `mode = 46`. -/
-private theorem kmpsStepComp_mode46 (x : StepInput KMPSState) (h : x.state.head.mode = 46) :
-    kmpsStepComp x =
-      .cont { x.state with
-        head := { x.state.head with mode := 10 },
-        tour := { x.state.tour with
-          fwd := true, node := 0, dir := true, steps := 0, goal := 2 * x.state.params.kThr,
-          loopRet := 47 } } .stay false .stay := by
-  unfold kmpsStepComp
-  simp only [h, show ¬(46 = 40) by decide, show ¬(46 = 41) by decide, show ¬(46 = 42) by decide,
-    show ¬(46 = 43) by decide, show ¬(46 = 44) by decide, show ¬(46 = 45) by decide, ↓reduceIte]
-
-/-- Exact `kmpsStepComp` equation at `mode = 47`. -/
-private theorem kmpsStepComp_mode47 (x : StepInput KMPSState) (h : x.state.head.mode = 47) :
-    kmpsStepComp x =
-      if x.state.tour.steps < 2 * x.state.params.kThr then
-        .cont { x.state with head := { x.state.head with mode := 33 } } .stay false .stay
-      else
-        .cont { x.state with
-          head := { x.state.head with mode := 9 },
-          tour := { x.state.tour with
-            fwd := false, goal := 2 * x.state.params.kThr, steps := 0, loopRet := 48 } }
-          .stay false .stay := by
-  unfold kmpsStepComp
-  simp only [h, show ¬(47 = 40) by decide, show ¬(47 = 41) by decide, show ¬(47 = 42) by decide,
-    show ¬(47 = 43) by decide, show ¬(47 = 44) by decide, show ¬(47 = 45) by decide,
-    show ¬(47 = 46) by decide, ↓reduceIte]
-
-/-- Exact `kmpsStepComp` equation at `mode = 48`. -/
-private theorem kmpsStepComp_mode48 (x : StepInput KMPSState) (h : x.state.head.mode = 48) :
-    kmpsStepComp x =
-      .cont { x.state with
-        head := { x.state.head with mode := 49 },
-        comp := { x.state.comp with brIdx := 0 } } .stay false .stay := by
-  unfold kmpsStepComp
-  simp only [h, show ¬(48 = 40) by decide, show ¬(48 = 41) by decide, show ¬(48 = 42) by decide,
-    show ¬(48 = 43) by decide, show ¬(48 = 44) by decide, show ¬(48 = 45) by decide,
-    show ¬(48 = 46) by decide, show ¬(48 = 47) by decide, ↓reduceIte]
-
-/-- Exact `kmpsStepComp` equation at `mode = 49`. -/
-private theorem kmpsStepComp_mode49 (x : StepInput KMPSState) (h : x.state.head.mode = 49) :
-    kmpsStepComp x =
-      if x.state.comp.brIdx < x.state.params.c then
-        .cont { x.state with head := { x.state.head with
-          mode := 50, tgtCat := x.state.params.c + x.state.comp.brIdx } } .stay false .stay
-      else .halt false := by
-  unfold kmpsStepComp
-  simp only [h, show ¬(49 = 40) by decide, show ¬(49 = 41) by decide, show ¬(49 = 42) by decide,
-    show ¬(49 = 43) by decide, show ¬(49 = 44) by decide, show ¬(49 = 45) by decide,
-    show ¬(49 = 46) by decide, show ¬(49 = 47) by decide, show ¬(49 = 48) by decide, ↓reduceIte]
-
-/-- Exact `kmpsStepComp` equation at `mode = 50`. -/
-private theorem kmpsStepComp_mode50 (x : StepInput KMPSState) (h : x.state.head.mode = 50) :
-    kmpsStepComp x =
-      if x.catSym.getD false then
-        .cont { x.state with
-          head := { x.state.head with mode := 49 },
-          comp := { x.state.comp with brIdx := x.state.comp.brIdx + 1 } } .stay true .stay
-      else .cont { x.state with head := { x.state.head with mode := 46 } } .stay true .stay := by
-  unfold kmpsStepComp
-  simp only [h, show ¬(50 = 40) by decide, show ¬(50 = 41) by decide, show ¬(50 = 42) by decide,
-    show ¬(50 = 43) by decide, show ¬(50 = 44) by decide, show ¬(50 = 45) by decide,
-    show ¬(50 = 46) by decide, show ¬(50 = 47) by decide, show ¬(50 = 48) by decide,
-    show ¬(50 = 49) by decide, ↓reduceIte]
-
-/-- Exact `kmpsStepComp` equation at `mode = 51`. -/
-private theorem kmpsStepComp_mode51 (x : StepInput KMPSState) (h : x.state.head.mode = 51) :
-    kmpsStepComp x =
-      if x.state.comp.inBrute then
-        .cont { x.state with
-          head := { x.state.head with mode := 52 },
-          comp := { x.state.comp with brIdx := 0 } } .stay false .stay
-      else .cont { x.state with head := { x.state.head with mode := 54 } } .stay false .stay := by
-  unfold kmpsStepComp
-  simp only [h, show ¬(51 = 40) by decide, show ¬(51 = 41) by decide, show ¬(51 = 42) by decide,
-    show ¬(51 = 43) by decide, show ¬(51 = 44) by decide, show ¬(51 = 45) by decide,
-    show ¬(51 = 46) by decide, show ¬(51 = 47) by decide, show ¬(51 = 48) by decide,
-    show ¬(51 = 49) by decide, show ¬(51 = 50) by decide, ↓reduceIte]
-
-/-- Exact `kmpsStepComp` equation at `mode = 52`. -/
-private theorem kmpsStepComp_mode52 (x : StepInput KMPSState) (h : x.state.head.mode = 52) :
-    kmpsStepComp x =
-      if x.state.comp.brIdx < x.state.params.c then
-        .cont { x.state with head := { x.state.head with
-          mode := 53, tgtCat := x.state.params.c + x.state.comp.brIdx } } .stay false .stay
-      else
-        .cont { x.state with
-          head := { x.state.head with mode := 54 },
-          comp := { x.state.comp with actOff := 0, inBrute := false } } .stay false .stay := by
-  unfold kmpsStepComp
-  simp only [h, show ¬(52 = 40) by decide, show ¬(52 = 41) by decide, show ¬(52 = 42) by decide,
-    show ¬(52 = 43) by decide, show ¬(52 = 44) by decide, show ¬(52 = 45) by decide,
-    show ¬(52 = 46) by decide, show ¬(52 = 47) by decide, show ¬(52 = 48) by decide,
-    show ¬(52 = 49) by decide, show ¬(52 = 50) by decide, show ¬(52 = 51) by decide, ↓reduceIte]
-
-/-- Exact `kmpsStepComp` equation at `mode = 53`. -/
-private theorem kmpsStepComp_mode53 (x : StepInput KMPSState) (h : x.state.head.mode = 53) :
-    kmpsStepComp x =
-      .cont { x.state with
-        head := { x.state.head with mode := 52 },
-        comp := { x.state.comp with brIdx := x.state.comp.brIdx + 1 } }
-        .stay (x.catSym.getD false) .stay := by
-  unfold kmpsStepComp
-  simp only [h, show ¬(53 = 40) by decide, show ¬(53 = 41) by decide, show ¬(53 = 42) by decide,
-    show ¬(53 = 43) by decide, show ¬(53 = 44) by decide, show ¬(53 = 45) by decide,
-    show ¬(53 = 46) by decide, show ¬(53 = 47) by decide, show ¬(53 = 48) by decide,
-    show ¬(53 = 49) by decide, show ¬(53 = 50) by decide, show ¬(53 = 51) by decide,
-    show ¬(53 = 52) by decide, ↓reduceIte]
+/-! ### `kmpsStepComp` mode equation and Euler/bit helpers -/
 
 /-- Exact `kmpsStepComp` equation at `mode = 54`. -/
 theorem kmpsStepComp_mode54 (x : StepInput KMPSState) (h : x.state.head.mode = 54) :
@@ -353,42 +169,7 @@ theorem kmpsStepComp_mode54 (x : StepInput KMPSState) (h : x.state.head.mode = 5
           comp := { x.state.comp with compT := t' },
           bits := KMPSBits.mk (x.state.params.c + (t' + 1) * x.state.params.b)
             x.state.params.b 0 0 1 true 55 } .stay false .stay := by
-  unfold kmpsStepComp
-  simp only [h, show ¬(54 = 40) by decide, show ¬(54 = 41) by decide, show ¬(54 = 42) by decide,
-    show ¬(54 = 43) by decide, show ¬(54 = 44) by decide, show ¬(54 = 45) by decide,
-    show ¬(54 = 46) by decide, show ¬(54 = 47) by decide, show ¬(54 = 48) by decide,
-    show ¬(54 = 49) by decide, show ¬(54 = 50) by decide, show ¬(54 = 51) by decide,
-    show ¬(54 = 52) by decide, show ¬(54 = 53) by decide, ↓reduceIte]
-
-/-- Exact `kmpsStepComp` equation at `mode = 55`. -/
-private theorem kmpsStepComp_mode55 (x : StepInput KMPSState) (h : x.state.head.mode = 55) :
-    kmpsStepComp x =
-      .cont { x.state with
-        head := { x.state.head with mode := 13 },
-        tour := { x.state.tour with
-          fwd := false, node := x.state.bits.acc, dir := true, steps := 0, cnt := 0,
-          goal := 2 * x.state.params.kThr, loopRet := 56 } } .stay false .stay := by
-  unfold kmpsStepComp
-  simp only [h, show ¬(55 = 40) by decide, show ¬(55 = 41) by decide, show ¬(55 = 42) by decide,
-    show ¬(55 = 43) by decide, show ¬(55 = 44) by decide, show ¬(55 = 45) by decide,
-    show ¬(55 = 46) by decide, show ¬(55 = 47) by decide, show ¬(55 = 48) by decide,
-    show ¬(55 = 49) by decide, show ¬(55 = 50) by decide, show ¬(55 = 51) by decide,
-    show ¬(55 = 52) by decide, show ¬(55 = 53) by decide, show ¬(55 = 54) by decide, ↓reduceIte]
-
-/-- Exact `kmpsStepComp` equation at `mode = 56`. -/
-private theorem kmpsStepComp_mode56 (x : StepInput KMPSState) (h : x.state.head.mode = 56) :
-    kmpsStepComp x =
-      .cont { x.state with
-        head := { x.state.head with mode := 16 },
-        bits := KMPSBits.mk (x.state.params.c + x.state.comp.compT * x.state.params.b)
-          (2 * x.state.params.b) 0 x.state.tour.cnt 1 false 54 } .stay false .stay := by
-  unfold kmpsStepComp
-  simp only [h, show ¬(56 = 40) by decide, show ¬(56 = 41) by decide, show ¬(56 = 42) by decide,
-    show ¬(56 = 43) by decide, show ¬(56 = 44) by decide, show ¬(56 = 45) by decide,
-    show ¬(56 = 46) by decide, show ¬(56 = 47) by decide, show ¬(56 = 48) by decide,
-    show ¬(56 = 49) by decide, show ¬(56 = 50) by decide, show ¬(56 = 51) by decide,
-    show ¬(56 = 52) by decide, show ¬(56 = 53) by decide, show ¬(56 = 54) by decide,
-    show ¬(56 = 55) by decide, ↓reduceIte]
+  simp only [kmpsStepComp, h, Nat.reduceEqDiff, ↓reduceIte]
 
 /-- Backward Euler-tour return to a root-entering edge inside `treeFinset σ` recovers
 `((none, σ), true)`. -/
@@ -399,27 +180,23 @@ private theorem tourPrev_eq_root_of_isNone_and_dir {W c : ℕ} (F : LocalCatFore
     F.tourPrev^[s] (F.tourNext^[t] ((none, σ), true)) = ((none, σ), true) := by
   let x₀ : LocalCatForest.Vertex W c × Bool := ((none, σ), true)
   let N := 2 * (F.treeFinset σ).card
-  have hNpos : 0 < N := by
-    have := Finset.card_pos.mpr ⟨_, F.mem_treeFinset.mpr (F.root_inTree σ)⟩; omega
-  have hper : ∀ q r : ℕ, F.tourNext^[q * N + r] x₀ = F.tourNext^[r] x₀ := fun q => by
+  have hNpos : 0 < N :=
+    Nat.mul_pos Nat.two_pos (Finset.card_pos.mpr ⟨_, F.mem_treeFinset.mpr (F.root_inTree σ)⟩)
+  have hper (q r : ℕ) : F.tourNext^[q * N + r] x₀ = F.tourNext^[r] x₀ := by
     induction q with
-    | zero => intro r; simp
+    | zero => simp
     | succ q ih =>
-      intro r
       rw [show (q + 1) * N + r = (q * N + r) + N by ring, Function.iterate_add_apply,
-        (F.tourNext_tree_spec σ).1, ih r]
-  have hmod : ∀ m : ℕ, F.tourNext^[m] x₀ = F.tourNext^[m % N] x₀ := fun m => by
-    conv_lhs => rw [← Nat.div_add_mod m N, mul_comm N (m / N)]
-    exact hper (m / N) (m % N)
-  have hle : s ≤ s * N + t := (Nat.le_mul_of_pos_right s hNpos).trans (Nat.le_add_right _ _)
-  have hshift : F.tourPrev^[s] (F.tourNext^[t] x₀) = F.tourNext^[s * N + t - s] x₀ := by
-    conv_lhs =>
-      rw [← hper s t, show s * N + t = s + (s * N + t - s) by omega,
-        Function.iterate_add_apply, F.tourPrev_iterate_tourNext]
-  rw [hshift, hmod] at hnone hdir ⊢
-  have hrem0 : (s * N + t - s) % N = 0 := by
-    by_contra hne
-    exact F.tourNext_ne_root_true (Nat.pos_of_ne_zero hne) (Nat.mod_lt _ hNpos) ⟨hnone, hdir⟩
+        (F.tourNext_tree_spec σ).1, ih]
+  have hshift : F.tourPrev^[s] (F.tourNext^[t] x₀) = F.tourNext^[(s * N + t - s) % N] x₀ := by
+    have := (Nat.le_mul_of_pos_right s hNpos).trans (Nat.le_add_right _ t)
+    rw [← hper s t, show s * N + t = s + (s * N + t - s) by omega, Function.iterate_add_apply,
+      F.tourPrev_iterate_tourNext, Nat.add_sub_cancel_left]
+    conv_lhs => rw [← Nat.div_add_mod (s * N + t - s) N, mul_comm N _]
+    exact hper _ _
+  rw [hshift] at hnone hdir ⊢
+  have hrem0 : (s * N + t - s) % N = 0 := Classical.byContradiction fun hne =>
+    F.tourNext_ne_root_true (Nat.pos_of_ne_zero hne) (Nat.mod_lt _ hNpos) ⟨hnone, hdir⟩
   rw [hrem0, Function.iterate_zero_apply]
 
 /-- Round-trip of `encodeCatTape` on `catalyticTape (List.ofFn σ)`. -/
@@ -435,12 +212,10 @@ private theorem readBitsVal_of_bits_eq {cat : List Bool} {off len x : ℕ} (hx :
     readBitsVal cat off len = x := by
   refine Nat.eq_of_testBit_eq fun i => ?_
   rw [testBit_readBitsVal]
-  by_cases hi : i < len
-  · simp only [hi, ↓reduceIte]
-    exact hget i hi
-  · simp only [hi, ↓reduceIte]
-    exact (Nat.testBit_lt_two_pow
-      (lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) (by omega)))).symm
+  split_ifs with hi
+  · exact hget i hi
+  · exact (Nat.testBit_lt_two_pow
+      (hx.trans_le (Nat.pow_le_pow_right (by decide) (by omega)))).symm
 
 /-- Extract root return and rank match from `reaches_unwindBounded_gen` output and `boundedRank`. -/
 theorem unwindBounded_of_rank {W c : ℕ} (F : LocalCatForest W c) {σ : Fin c → Bool}
@@ -453,16 +228,13 @@ theorem unwindBounded_of_rank {W c : ℕ} (F : LocalCatForest W c) {σ : Fin c �
       cnt = r ∧ F.tourPrev^[s] x = ((none, σ), true) := by
   have hbr' : (if (LocalCatForest.tourCode (F.tourPrev^[s] x)).isNone && (F.tourPrev^[s] x).2
       then some cnt else none) = some r := by
-    rw [← hbr]; unfold boundedRank; rw [show (x.1, true) = x from Prod.ext rfl hd.symm]; exact hbrU
-  have hnone : LocalCatForest.tourCode (F.tourPrev^[s] x) = none := by
-    cases h : LocalCatForest.tourCode (F.tourPrev^[s] x) <;> simp [h] at hbr' ⊢
-  have hdir : (F.tourPrev^[s] x).2 = true := by
-    cases h : (F.tourPrev^[s] x).2 <;> simp [h] at hbr' ⊢
-  have hcnt : cnt = r := by simpa [hnone, hdir] using hbr'
-  have heq : F.tourPrev^[s] x = ((none, σ), true) := by
-    rw [← hT] at hnone hdir ⊢
-    exact tourPrev_eq_root_of_isNone_and_dir F hnone hdir
-  exact ⟨hnone, hdir, hcnt, heq⟩
+    simpa only [← hbr, boundedRank, show (x.1, true) = x from Prod.ext rfl hd.symm] using hbrU
+  rcases h1 : LocalCatForest.tourCode (F.tourPrev^[s] x) with _ | _
+  · rcases h2 : (F.tourPrev^[s] x).2 with _ | _
+    · simp [h1, h2] at hbr'
+    · exact ⟨rfl, rfl, Option.some.inj (by simpa [h1, h2] using hbr'),
+        hT ▸ tourPrev_eq_root_of_isNone_and_dir F (hT ▸ h1) (hT ▸ h2)⟩
+  · simp [h1] at hbr'
 
 /-- A bit-slice update starting at `off ≥ c` leaves the prefix slice `catSlice _ 0 c` unchanged. -/
 private theorem catSlice_eq_of_disjoint_getD {cat cat' : List Bool} {c off len cTot : ℕ}
@@ -472,7 +244,20 @@ private theorem catSlice_eq_of_disjoint_getD {cat cat' : List Bool} {c off len c
     catSlice cat' 0 c = catSlice cat 0 c := by
   funext i
   dsimp only [catSlice]
-  rw [zero_add, hget i.val (lt_of_lt_of_le i.isLt hc), ite_eq_right (by have := i.isLt; omega)]
+  rw [zero_add, hget i.val (lt_of_lt_of_le i.isLt hc), ite_eq_right (by omega)]
+
+/-- Reconstruct full list equality when `cat'` agrees with `cat` on `[off .. off + len)` and
+outside `[off .. off + len)`. -/
+private theorem cat_eq_of_region_and_outside {cat' cat : List Bool} {off len cTot : ℕ}
+    (hlen' : cat'.length = cTot) (hlen : cat.length = cTot)
+    (hin : ∀ i < len, cat'.getD (off + i) false = cat.getD (off + i) false)
+    (hout : ∀ j < cTot, (j < off ∨ off + len ≤ j) → cat'.getD j false = cat.getD j false) :
+    cat' = cat :=
+  list_eq_of_length_and_getD false (hlen'.trans hlen.symm) fun j hj => by
+    rw [hlen'] at hj
+    by_cases h : off ≤ j ∧ j < off + len
+    · simpa only [Nat.add_sub_cancel' h.1] using hin (j - off) (by omega)
+    · exact hout j hj (by omega)
 
 /-! ### Generalized compress-or-compute engine (`modes 40..56`, pure `KMPSGenReaches`) -/
 
@@ -565,15 +350,11 @@ private theorem reaches_zeroPrefix_loop_gen {k : ℕ} {State : Type} [Fintype St
           stR.Bounded B := by
   obtain ⟨_, _, hcB, _, h2c, _, _⟩ := hp.derived
   obtain ⟨hc1, hc2, _⟩ := hB.comp_le
-  have h64 := hp.sixtyfour_le_B
-  have hexB := hp.extraBase_le_B
-  have hexC := hp.extraBase_le_cTot
+  have ⟨hexB, hexC⟩ : _ ∧ _ := ⟨hp.extraBase_le_B, hp.extraBase_le_cTot⟩
   intro r
   induction r with
   | zero =>
     intro _
-    have hal := reaches_align_gen hcomp.toIsKMPSCoreMachine st cat (by omega) hB hin htgtIn hcat
-      htgtCat
     have hstEq :
         { st with head := { st.head with inPos := st.head.tgtIn, catPos := st.head.tgtCat } } =
         { st with
@@ -581,50 +362,41 @@ private theorem reaches_zeroPrefix_loop_gen {k : ℕ} {State : Type} [Fintype St
             mode := mLoop, inPos := st.head.tgtIn, catPos := st.head.tgtCat,
             tgtCat := st.head.tgtCat },
           comp := { st.comp with brIdx := 0 } } := by
-      rcases st with ⟨⟨m, ip, ti, cp, tc⟩, pr, ⟨ct, ao, bi, ib, an⟩, tr, bs, q, sr, pw, rp⟩
-      dsimp only at hmode hidx0; subst hmode; subst hidx0; rfl
+      rcases st with ⟨⟨_, _, _, _, _⟩, _, ⟨_, _, _, _, _⟩, _, _, _, _, _, _⟩
+      simp_all
     exact ⟨cat, st.head.tgtCat, hlenCat, htgtCat,
-      fun j _ => by rw [ite_eq_right (by omega)], by simpa only [← hstEq] using hal,
+      fun j _ => by rw [ite_eq_right (by omega)],
+      by simpa only [← hstEq] using
+        reaches_align_gen hcomp.toIsKMPSCoreMachine st cat (by omega) hB hin htgtIn hcat htgtCat,
       hstEq ▸ hB.with_head_align⟩
   | succ r ih =>
     intro hr
     obtain ⟨catR, tcR, hlenR, htcR, hgetR, hreachR, hBR⟩ := ih (by omega)
-    let stR : KMPSState :=
-      { st with
-        head := { st.head with
-          mode := mLoop, inPos := st.head.tgtIn, catPos := tcR, tgtCat := tcR },
-        comp := { st.comp with brIdx := r } }
-    let addr := c + r
-    have haddr_lt : addr < cTot := by dsimp only [addr]; omega
-    have haddrB : addr ≤ B := by dsimp only [addr]; omega
-    let fl := catR.getD addr false
-    let cat' := if fl then flipBitList catR addr else catR
-    let stNext : KMPSState :=
-      { st with
-        head := { st.head with
-          mode := mLoop, inPos := st.head.tgtIn, catPos := addr, tgtCat := addr },
-        comp := { st.comp with brIdx := r + 1 } }
-    have hrStep := reaches_seekCat_step_gen hcomp.toIsKMPSCoreMachine (m2 := mFlip) (addr := addr)
-      (st := stR) (st' := stNext) (hin := htgtIn) (htgtIn := htgtIn) (cat := catR) (fl := fl)
-      (by dsimp only [stR]; omega) (by omega) (hmFlip64.trans h64) hBR htcR htcR haddr_lt.le
-      haddrB
-      ((hcomp.comp_eq _ (by dsimp only [stR]; omega) (fun h => absurd h hmLoop54) rfl rfl).trans
+    let stR : KMPSState := { st with
+      head := { st.head with mode := mLoop, inPos := st.head.tgtIn, catPos := tcR, tgtCat := tcR },
+      comp := { st.comp with brIdx := r } }
+    have ⟨haddr_lt, haddrB⟩ : c + r < cTot ∧ c + r ≤ B := ⟨by omega, by omega⟩
+    let stNext : KMPSState := { st with
+      head := { st.head with
+        mode := mLoop, inPos := st.head.tgtIn, catPos := c + r, tgtCat := c + r },
+      comp := { st.comp with brIdx := r + 1 } }
+    have hrStep := reaches_seekCat_step_gen hcomp.toIsKMPSCoreMachine (m2 := mFlip) (addr := c + r)
+      (st := stR) (st' := stNext) (hin := htgtIn) (htgtIn := htgtIn) (cat := catR)
+      (fl := catR.getD (c + r) false) (ne_of_gt (lt_of_lt_of_le (by decide : 0 < 40) hmLoop))
+      (ne_of_gt (lt_of_lt_of_le (by decide : 0 < 40) hmFlip)) (hmFlip64.trans hp.sixtyfour_le_B)
+      hBR htcR htcR haddr_lt.le haddrB
+      ((hcomp.comp_eq _ hmLoop (fun h => absurd h hmLoop54) rfl rfl).trans
         (hstep1 r catR tcR (by omega)))
-      ((hcomp.comp_eq _ (by dsimp only; omega) (fun h => absurd h hmFlip54) rfl rfl).trans
+      ((hcomp.comp_eq _ hmFlip (fun h => absurd h hmFlip54) rfl rfl).trans
         (hstep2 r catR (by omega) hlenR hgetR)) rfl rfl
-    obtain ⟨_, _, htiB, _, _⟩ := hBR.head_le
-    have hBNext : stNext.Bounded B :=
-      (hBR.with_head (hmLoop64.trans h64) htiB htiB haddrB haddrB).with_comp hc1 hc2 (by omega)
-    refine ⟨cat', addr, by rw [length_ite_flipBitList, hlenR], haddr_lt.le, fun j hj => ?_,
-      hreachR.trans hrStep, hBNext⟩
+    refine ⟨_, c + r, by rw [length_ite_flipBitList, hlenR], haddr_lt.le, fun j hj => ?_,
+      hreachR.trans hrStep, (hBR.with_head (hmLoop64.trans hp.sixtyfour_le_B)
+        hBR.head_le.2.2.1 hBR.head_le.2.2.1 haddrB haddrB).with_comp hc1 hc2 (by omega)⟩
     rw [getD_ite_flipBitList (hlenR.symm ▸ haddr_lt)]
-    by_cases hja : j = addr
-    · subst hja
-      have hinR : c ≤ addr ∧ addr < c + (r + 1) := by dsimp only [addr]; omega
-      simp only [fl, Bool.xor_self, hinR, and_self, ↓reduceIte]
+    by_cases hja : j = c + r
+    · simp [hja, show c ≤ c + r ∧ c + r < c + (r + 1) from ⟨Nat.le_add_right _ _, by omega⟩]
     · rw [ite_eq_right hja, hgetR j hj]
-      have : (c ≤ j ∧ j < c + r) ↔ (c ≤ j ∧ j < c + (r + 1)) := by dsimp only [addr] at hja; omega
-      simp [this]
+      simp [show (c ≤ j ∧ j < c + r) ↔ (c ≤ j ∧ j < c + (r + 1)) by omega]
 
 private theorem reaches_clearSlice_gen {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
@@ -646,47 +418,35 @@ private theorem reaches_clearSlice_gen {k : ℕ} {State : Type} [Fintype State]
       KMPSGenReaches mach w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st' htgtIn cat') ∧
         st'.Bounded B := by
   obtain ⟨_, _, hcB, _, h2c, _, _⟩ := hp.derived
-  obtain ⟨hc1, _, _⟩ := hB.comp_le
-  have h64 := hp.sixtyfour_le_B
-  have hpc := hp.c_eq
   have hexC := hp.extraBase_le_cTot
   obtain ⟨cat', tc', hlen', htc', hget', hreach', hB'⟩ :=
     reaches_zeroPrefix_loop_gen hcomp (mLoop := 52) (mFlip := 53) (N := c) st cat hlenCat hp
       hmode (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) hidx0 le_rfl
-      hB hin htgtIn hcat htgtCat
-      (fun r _ _ hr => by
-        dsimp only; rw [kmpsStepComp_mode52 _ rfl]; simp only [hpc, hr, ↓reduceIte])
+      hB hin htgtIn hcat htgtCat (fun r _ _ hr => by simp [kmpsStepComp, hp.c_eq, hr])
       (fun r catR hr hlenR _ => by
-        dsimp only; rw [kmpsStepComp_mode53 _ rfl]
-        have hlt : c + r < catR.length := by omega
-        simp only [catalyticTape_at_nat hlt, Option.getD_some])
-      c le_rfl
-  let stEnd : KMPSState :=
-    { st with
-      head := { st.head with mode := 52, inPos := st.head.tgtIn, catPos := tc', tgtCat := tc' },
-      comp := { st.comp with brIdx := c } }
-  let stOut : KMPSState :=
-    { stEnd with
+        dsimp only
+        rw [catalyticTape_at_nat (show c + r < catR.length by omega)]
+        simp [kmpsStepComp]) c le_rfl
+  let stEnd : KMPSState := { st with
+    head := { st.head with mode := 52, inPos := st.head.tgtIn, catPos := tc', tgtCat := tc' },
+    comp := { st.comp with brIdx := c } }
+  have hrEnd := kmpsSingle_comp_noflip_gen hcomp (w := w) (st := stEnd)
+    (st' := { stEnd with
       head := { stEnd.head with mode := 54 },
-      comp := { stEnd.comp with actOff := 0, inBrute := false } }
-  have hrEnd := kmpsSingle_comp_noflip_gen hcomp (w := w) (st := stEnd) (st' := stOut)
-    (hin := htgtIn) (cat := cat') (by dsimp only [stEnd]; omega)
-    (fun h => by simp [stEnd] at h) rfl rfl
-    (by rw [kmpsStepComp_mode52 _ rfl]; simp only [stEnd, stOut, hpc, lt_irrefl, ↓reduceIte])
-    hB' htc'
+      comp := { stEnd.comp with actOff := 0, inBrute := false } })
+    (hin := htgtIn) (cat := cat') (show 40 ≤ 52 by decide) (fun h => by simp [stEnd] at h) rfl rfl
+    (by simp [kmpsStepComp, stEnd, hp.c_eq]) hB' htc'
   exact ⟨cat', tc', hlen', htc', fun j hj => by rw [hget' j hj, two_mul], hreach'.trans hrEnd,
-    (hB'.with_head_mode ((by decide : 54 ≤ 64).trans h64)).with_comp hc1 (Nat.zero_le _) hcB⟩
+    (hB'.with_head_mode ((by decide : 54 ≤ 64).trans hp.sixtyfour_le_B)).with_comp hB.comp_le.1
+      (Nat.zero_le _) hcB⟩
 
 private theorem exists_zero_bit_of_succ_lt {c m : ℕ} (hm : m + 1 < 2 ^ c) :
     ∃ z < c, m.testBit z = false := by
   by_contra hall
   push Not at hall
-  have hmod : m % 2 ^ c = 2 ^ c - 1 := by
-    refine Nat.eq_of_testBit_eq fun j => ?_
+  have hmod : m % 2 ^ c = 2 ^ c - 1 := Nat.eq_of_testBit_eq fun j => by
     rw [Nat.testBit_mod_two_pow, Nat.testBit_two_pow_sub_one]
-    by_cases hj : j < c
-    · simp [hj, Bool.eq_true_of_not_eq_false (hall j hj)]
-    · simp [hj]
+    by_cases hj : j < c <;> simp [hj, hall]
   have := Nat.mod_le m (2 ^ c)
   omega
 
@@ -715,87 +475,60 @@ private theorem reaches_incBrute_gen {k : ℕ} {State : Type} [Fintype State]
         st'.Bounded B := by
   obtain ⟨_, _, _, _, h2c, _, _⟩ := hp.derived
   obtain ⟨hc1, hc2, _⟩ := hB.comp_le
-  have h64 := hp.sixtyfour_le_B
-  have hpc := hp.c_eq
-  have hexB := hp.extraBase_le_B
-  have hexC := hp.extraBase_le_cTot
+  have ⟨hpc, hexB, hexC⟩ : _ ∧ _ ∧ _ := ⟨hp.c_eq, hp.extraBase_le_B, hp.extraBase_le_cTot⟩
   have hzero := exists_zero_bit_of_succ_lt hm
   let z0 := Nat.find hzero
-  have hz0_lt : z0 < c := (Nat.find_spec hzero).1
-  have hz0_false : m.testBit z0 = false := (Nat.find_spec hzero).2
-  have hz0_ones : ∀ j < z0, m.testBit j = true := fun j hj =>
+  have ⟨hz0_lt, hz0_false⟩ := Nat.find_spec hzero
+  have hz0_ones (j) (hj : j < z0) : m.testBit j = true :=
     Bool.eq_true_of_not_eq_false fun hf => Nat.find_min hzero hj ⟨hj.trans hz0_lt, hf⟩
-  let st49 : KMPSState :=
-    { st with
-      head := { st.head with mode := 49, inPos := st.head.tgtIn, catPos := st.head.tgtCat },
-      comp := { st.comp with brIdx := 0 } }
+  let st49 : KMPSState := { st with
+    head := { st.head with mode := 49, inPos := st.head.tgtIn, catPos := st.head.tgtCat },
+    comp := { st.comp with brIdx := 0 } }
   have hr48 := reaches_align_comp_noflip_gen hcomp (w := w) (st := st) (st' := st49) (hin := hin)
     (htgtIn := htgtIn) (cat := cat) (by omega) (by omega) hB hcat htgtCat
-    (by rw [kmpsStepComp_mode48 _ hmode])
-  have hB49 : st49.Bounded B :=
-    (hB.with_head_align.with_head_mode ((by decide : 49 ≤ 64).trans h64)).with_comp hc1 hc2
-      (Nat.zero_le _)
+    (by simp [kmpsStepComp, hmode, st49])
   obtain ⟨catZ, tcZ, hlenZ, htcZ, hgetZ, hreachZ, hBZ⟩ :=
     reaches_zeroPrefix_loop_gen hcomp (mLoop := 49) (mFlip := 50) (N := z0) st49 cat hlenCat hp
       rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) rfl hz0_lt.le
-      hB49 htgtIn htgtIn htgtCat htgtCat
-      (fun r _ _ hr => by
-        dsimp only
-        rw [kmpsStepComp_mode49 _ rfl]
-        simp only [st49, hpc, show r < c by omega, ↓reduceIte])
+      ((hB.with_head_align.with_head_mode ((by decide : 49 ≤ 64).trans hp.sixtyfour_le_B)).with_comp
+        hc1 hc2 (Nat.zero_le _)) htgtIn htgtIn htgtCat htgtCat
+      (fun r _ _ hr => by simp [kmpsStepComp, st49, hpc, show r < c by omega])
       (fun r catR hr hlenR hgetR => by
         dsimp only
-        rw [kmpsStepComp_mode50 _ rfl]
-        have hlt : c + r < cTot := by omega
-        have hbit1 : catR.getD (c + r) false = true := by
-          rw [hgetR (c + r) hlt, ite_eq_right (by omega), hbits ⟨r, hr.trans hz0_lt⟩]
-          exact hz0_ones r hr
-        simp only [st49, catalyticTape_at_nat (hlenR.symm ▸ hlt), Option.getD_some, hbit1,
-          ↓reduceIte])
-      z0 le_rfl
-  let stZ : KMPSState :=
-    { st49 with
-      head := { st49.head with catPos := tcZ, tgtCat := tcZ },
-      comp := { st49.comp with brIdx := z0 } }
-  let addrZ := c + z0
-  have haddrZ_lt : addrZ < cTot := by dsimp only [addrZ]; omega
-  have haddrZB : addrZ ≤ B := by dsimp only [addrZ]; omega
-  have hbit0 : catZ.getD addrZ false = false := by
-    rw [hgetZ addrZ haddrZ_lt]
-    dsimp only [addrZ]
-    rw [ite_eq_right (by omega), hbits ⟨z0, hz0_lt⟩]
-    exact hz0_false
-  let stOut : KMPSState :=
-    { stZ with head := { stZ.head with mode := 46, catPos := addrZ, tgtCat := addrZ } }
-  have hr49_50 := reaches_seekCat_step_gen hcomp.toIsKMPSCoreMachine (m2 := 50) (addr := addrZ)
-    (st := stZ) (st' := stOut) (hin := htgtIn) (htgtIn := htgtIn) (cat := catZ) (fl := true)
-    (by dsimp only [stZ, st49]; omega) (by decide) ((by decide : 50 ≤ 64).trans h64)
-    hBZ htcZ htcZ haddrZ_lt.le haddrZB
-    ((hcomp.comp_eq _ (by dsimp only [stZ, st49]; omega) (by simp [stZ, st49]) rfl rfl).trans
-      (by
-        rw [kmpsStepComp_mode49 _ rfl]
-        simp only [stZ, st49, hpc, hz0_lt, addrZ, ↓reduceIte]))
-    ((hcomp.comp_eq _ (show 40 ≤ 50 by decide) (fun h => by simp at h) rfl rfl).trans
-      (by
-        rw [kmpsStepComp_mode50 _ rfl]
-        simp only [stZ, st49, stOut, catalyticTape_at_nat (hlenZ.symm ▸ haddrZ_lt),
-          Option.getD_some, hbit0, Bool.false_eq_true, ↓reduceIte])) rfl rfl
-  obtain ⟨_, _, htiB, _, _⟩ := hBZ.head_le
-  refine ⟨flipBitList catZ addrZ, addrZ, z0, by simp [hlenZ], haddrZ_lt.le,
+        rw [catalyticTape_at_nat (show c + r < catR.length by omega), hgetR (c + r) (by omega),
+          ite_eq_right (by omega), hbits ⟨r, hr.trans hz0_lt⟩, hz0_ones r hr]
+        simp [kmpsStepComp, st49]) z0 le_rfl
+  let stZ : KMPSState := { st49 with
+    head := { st49.head with catPos := tcZ, tgtCat := tcZ },
+    comp := { st49.comp with brIdx := z0 } }
+  have ⟨haddrZ_lt, haddrZB⟩ : c + z0 < cTot ∧ c + z0 ≤ B := ⟨by omega, by omega⟩
+  have hbit0 : catZ.getD (c + z0) false = false := by
+    rw [hgetZ (c + z0) haddrZ_lt, ite_eq_right (by omega), hbits ⟨z0, hz0_lt⟩, hz0_false]
+  have hr49_50 := reaches_seekCat_step_gen hcomp.toIsKMPSCoreMachine (m2 := 50) (addr := c + z0)
+    (st := stZ) (st' := { stZ with
+      head := { stZ.head with mode := 46, catPos := c + z0, tgtCat := c + z0 } })
+    (hin := htgtIn) (htgtIn := htgtIn) (cat := catZ) (fl := true) (show (49 : ℕ) ≠ 0 by decide)
+    (by decide) ((by decide : 50 ≤ 64).trans hp.sixtyfour_le_B) hBZ htcZ htcZ haddrZ_lt.le haddrZB
+    ((hcomp.comp_eq _ (show 40 ≤ 49 by decide) (fun h => by simp [stZ, st49] at h) rfl rfl).trans
+      (by simp +zetaDelta [kmpsStepComp, hpc, hz0_lt]))
+    ((hcomp.comp_eq _ (show 40 ≤ 50 by decide) (fun h => by simp at h) rfl rfl).trans (by
+      rw [catalyticTape_at_nat (hlenZ.symm ▸ haddrZ_lt), hbit0]
+      simp [kmpsStepComp, stZ, st49])) rfl rfl
+  refine ⟨flipBitList catZ (c + z0), c + z0, z0, by simp [hlenZ], haddrZ_lt.le,
     fun i => ?_, fun j hj hout => ?_,
     (hr48.trans hreachZ).trans (by simpa only [↓reduceIte] using hr49_50),
-    hBZ.with_head ((by decide : 46 ≤ 64).trans h64) htiB htiB haddrZB haddrZB⟩
-  · rw [getD_flipBitList (hlenZ.symm ▸ haddrZ_lt),
-      Nat.testBit_add_one_of_lowest hz0_false hz0_ones i.val]
-    by_cases hiz : i.val = z0
-    · rw [ite_eq_left (by dsimp only [addrZ]; omega), ite_eq_left (by omega), hbit0, hiz, hz0_false]
-    · rw [ite_eq_right (by dsimp only [addrZ]; omega), hgetZ (c + i.val) (by omega)]
-      by_cases hlt : i.val < z0
-      · rw [ite_eq_left (by omega), ite_eq_left (by omega), hz0_ones i.val hlt]
-        rfl
-      · rw [ite_eq_right (by omega), ite_eq_right (by omega), hbits i]
-  · rw [getD_flipBitList (hlenZ.symm ▸ haddrZ_lt), ite_eq_right (by dsimp only [addrZ]; omega),
-      hgetZ j hj, ite_eq_right (by omega)]
+    hBZ.with_head ((by decide : 46 ≤ 64).trans hp.sixtyfour_le_B) hBZ.head_le.2.2.1
+      hBZ.head_le.2.2.1 haddrZB haddrZB⟩
+  · rw [getD_flipBitList (hlenZ.symm ▸ haddrZ_lt), Nat.testBit_add_one_of_lowest hz0_false hz0_ones]
+    rcases lt_trichotomy i.val z0 with hlt | hiz | hgt
+    · rw [ite_eq_right (by omega), hgetZ _ (by omega), ite_eq_left ⟨by omega, by omega⟩,
+        ite_eq_left hlt.le, hz0_ones _ hlt]
+      rfl
+    · rw [hiz, ite_eq_left rfl, hbit0, ite_eq_left le_rfl, hz0_false]
+    · rw [ite_eq_right (by omega), hgetZ _ (by omega), ite_eq_right (by omega),
+        ite_eq_right (not_le_of_gt hgt), hbits i]
+  · rw [getD_flipBitList (hlenZ.symm ▸ haddrZ_lt), ite_eq_right (by omega), hgetZ j hj,
+      ite_eq_right (by omega)]
 
 private theorem reaches_compSizeTest_gen {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
@@ -829,28 +562,24 @@ private theorem reaches_compSizeTest_gen {k : ℕ} {State : Type} [Fintype State
       KMPSGenReaches mach w B cTot (kmpsCfg w st hin cat) (kmpsCfg w stNext hin1 cat1) ∧
         stNext.Bounded B := by
   intro F σ T1 x1
-  have h64 := hp.sixtyfour_le_B
-  let st10 : KMPSState :=
-    { st with
-      head := { st.head with mode := 10, inPos := st.head.tgtIn, catPos := st.head.tgtCat },
-      tour := { st.tour with
-        fwd := true, node := 0, dir := true, steps := 0, goal := 2 * st.params.kThr,
-        loopRet := st.head.mode + 1 } }
+  let st10 : KMPSState := { st with
+    head := { st.head with mode := 10, inPos := st.head.tgtIn, catPos := st.head.tgtCat },
+    tour := { st.tour with
+      fwd := true, node := 0, dir := true, steps := 0,
+      goal := 2 * st.params.kThr, loopRet := st.head.mode + 1 } }
   have hr40 := reaches_align_comp_noflip_gen hcomp (w := w) (st := st) (st' := st10) (hin := hin)
     (htgtIn := htgtIn) (cat := cat) (by omega) (by omega) hB hcat htgtCat
-    (by
-      rcases hmode with hm | hm
-      · rw [kmpsStepComp_mode40 _ hm]; simp only [st10, hm]
-      · rw [kmpsStepComp_mode46 _ hm]; simp only [st10, hm])
+    (by rcases hmode with hm | hm <;> simp [kmpsStepComp, st10, hm])
   obtain ⟨_, htsi, htr, _, htc2, _, _⟩ := hB.tour_le
-  have hB10 : st10.Bounded B :=
-    (hB.with_head_align.with_head_mode ((by decide : 10 ≤ 64).trans h64)).with_tour
-      (Nat.zero_le _) htsi htr (Nat.zero_le _) htc2 hp.two_kThr_le_B (by omega)
   obtain ⟨cat1, in1, cat1Pos, scanI1, ret1, scanU1, hin1, hlen1, hcat1, hslice1, hout1,
     hrest1, hreach10, hB1⟩ :=
     reaches_sizeTest_gen hcomp.toIsKMPSCoreMachine st10 cat hlenCat hp.toKMPSCoreParamsOk
       rfl rfl rfl rfl rfl rfl (hoff.trans hp.extraBase_le_B) (hoff.trans hp.extraBase_le_cTot)
-      hB10 htgtIn htgtIn htgtCat htgtCat
+      ((hB.with_head_align.with_head_mode
+        ((by decide : 10 ≤ 64).trans hp.sixtyfour_le_B)).with_tour
+        (Nat.zero_le _) htsi htr (Nat.zero_le _) htc2 hp.two_kThr_le_B
+        ((show st.head.mode + 1 ≤ 64 by omega).trans hp.sixtyfour_le_B))
+      htgtIn htgtIn htgtCat htgtCat
   exact ⟨cat1, in1, cat1Pos, scanI1, ret1, scanU1, hin1, hlen1, hcat1, hslice1, hout1, hrest1,
     hr40.trans hreach10, hB1⟩
 
@@ -882,50 +611,38 @@ private theorem reaches_compWalkBack_gen {k : ℕ} {State : Type} [Fintype State
       let stNext := compBranchState st (st.head.mode + 1) in2 cat2Pos tr2
       KMPSGenReaches mach w B cTot (kmpsCfg w st hin1 cat1) (kmpsCfg w stNext hin2 cat) ∧
         stNext.Bounded B := by
-  let W := ptmWCard k (Fintype.card State) w.length s c
-  let F := ptmForest M eS w s c
-  let σ := catSlice cat st.comp.actOff c
-  let x1 := F.tourNext^[2 * st.params.kThr] ((none, σ), true)
-  have h64 := hp.sixtyfour_le_B
-  let st9 : KMPSState :=
-    { st with
-      head := { st.head with mode := 9 },
-      tour := { st.tour with
-        fwd := false, goal := 2 * st.params.kThr, steps := 0, loopRet := st.head.mode + 1 } }
+  let x1 := (ptmForest M eS w s c).tourNext^[2 * st.params.kThr]
+    ((none, catSlice cat st.comp.actOff c), true)
+  let st9 : KMPSState := { st with
+    head := { st.head with mode := 9 },
+    tour := { st.tour with
+      fwd := false, goal := 2 * st.params.kThr, steps := 0, loopRet := st.head.mode + 1 } }
   have hrStep := kmpsSingle_comp_noflip_gen hcomp (w := w) (st := st) (st' := st9) (hin := hin1)
     (cat := cat1) (by omega) (by omega) hieq hceq
-    (by
-      rcases hmode with hm | hm
-      · rw [kmpsStepComp_mode41 _ hm]; simp only [st9, hm, hsteps, lt_irrefl, ↓reduceIte]
-      · rw [kmpsStepComp_mode47 _ hm]; simp only [st9, hm, hsteps, lt_irrefl, ↓reduceIte])
-    hB1 hcat1
+    (by rcases hmode with hm | hm <;> simp [kmpsStepComp, st9, hm, hsteps]) hB1 hcat1
   obtain ⟨htn1, htsi1, htr1, _, htc1, _, _⟩ := hB1.tour_le
   have hB9 : st9.Bounded B :=
-    (hB1.with_head_mode ((by decide : 9 ≤ 64).trans h64)).with_tour htn1 htsi1 htr1
-      (Nat.zero_le _) htc1 hp.two_kThr_le_B (by omega)
-  have hnode9 : st9.tour.node ≤ st9.params.wCard := by
-    rw [show st9.params.wCard = W from hp.wCard_eq]
-    dsimp only [st9]; rw [hnode]; exact valOf_le (LocalCatForest.tourCode x1)
+    (hB1.with_head_mode ((by decide : 9 ≤ 64).trans hp.sixtyfour_le_B)).with_tour htn1 htsi1 htr1
+      (Nat.zero_le _) htc1 hp.two_kThr_le_B
+      ((show st.head.mode + 1 ≤ 64 by omega).trans hp.sixtyfour_le_B)
+  have hnode9 : st9.tour.node ≤ st9.params.wCard :=
+    hp.wCard_eq.symm ▸ hnode ▸ valOf_le (LocalCatForest.tourCode x1)
   obtain ⟨cat2, in2, cat2Pos, scanI2, ret2, scanU2, hin2, hlen2, hcat2, hslice2, hout2,
     hreach9, hB2⟩ :=
     reaches_tourWalkN_gen hcomp.toIsKMPSCoreMachine st9 cat1 hlen1 hp.toKMPSCoreParamsOk
       rfl hnode9 (Nat.zero_le _) (hoff.trans hp.extraBase_le_B) (hoff.trans hp.extraBase_le_cTot)
       hB9 hin1 (hieq ▸ hin1) hcat1 (hceq ▸ hcat1)
-  have hst9x : ((nodeOf W st9.tour.node (le_of_le_of_eq hnode9 hp.wCard_eq),
+  have hst9x : ((nodeOf _ st9.tour.node (le_of_le_of_eq hnode9 hp.wCard_eq),
       catSlice cat1 st9.comp.actOff c), st9.tour.dir) = x1 :=
-    Prod.ext (Prod.ext (by simp only [st9, x1, F, σ, hnode, LocalCatForest.tourCode, nodeOf_valOf])
+    Prod.ext (Prod.ext (by simp only [st9, x1, hnode, LocalCatForest.tourCode, nodeOf_valOf])
       hslice1) hdir
   have hcat2_eq : cat2 = cat := list_eq_of_slice_and_outside hlenCat hlen2
-    (by
-      dsimp only [st9, W, F, σ] at hst9x hslice2 ⊢
-      simp only [Nat.sub_zero, Bool.false_eq_true, ↓reduceIte] at hslice2
-      rw [hst9x, F.tourPrev_iterate_tourNext] at hslice2
-      exact hslice2)
+    (by simpa only [st9, x1, Nat.sub_zero, Bool.false_eq_true, ↓reduceIte, hst9x,
+      LocalCatForest.tourPrev_iterate_tourNext, LocalCatForest.tourTape] using hslice2)
     (fun j hj hout => (hout2 j hj hout).trans (hout1 j hj hout))
   exact ⟨in2, cat2Pos, _, hin2, hcat2,
-    hrStep.trans (by
-      simpa only [st9, Nat.sub_zero, Bool.false_eq_true, ↓reduceIte, hst9x, hcat2_eq] using
-        hreach9),
+    hrStep.trans (by simpa only [st9, Nat.sub_zero, Bool.false_eq_true, ↓reduceIte, hst9x,
+      hcat2_eq] using hreach9),
     by simpa only [st9, Nat.sub_zero, Bool.false_eq_true, ↓reduceIte, hst9x] using hB2⟩
 
 private theorem reaches_compTest_branch_gen {k : ℕ} {State : Type} [Fintype State]
@@ -942,10 +659,10 @@ private theorem reaches_compTest_branch_gen {k : ℕ} {State : Type} [Fintype St
     let σ := catSlice cat st.comp.actOff c
     ((F.treeFinset σ).card < st.params.kThr ∧
       ∃ (in1 cat1Pos : ℕ) (tr1 : KMPSTour) (hin1 : in1 < w.length + 2),
-        cat1Pos ≤ cTot ∧ tr1.steps < 2 * st.params.kThr ∧
-        let st1 := compBranchState st (st.head.mode + 1) in1 cat1Pos tr1
-        KMPSGenReaches mach w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st1 hin1 cat) ∧
-          st1.Bounded B) ∨
+        cat1Pos ≤ cTot ∧
+        let st33 := compBranchState st 33 in1 cat1Pos tr1
+        KMPSGenReaches mach w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st33 hin1 cat) ∧
+          st33.Bounded B) ∨
     (st.params.kThr ≤ (F.treeFinset σ).card ∧
       ∃ (in2 cat2Pos : ℕ) (tr2 : KMPSTour) (hin2 : in2 < w.length + 2),
         cat2Pos ≤ cTot ∧
@@ -957,80 +674,84 @@ private theorem reaches_compTest_branch_gen {k : ℕ} {State : Type} [Fintype St
     hrest1, hreachT, hB1⟩ :=
     reaches_compSizeTest_gen hcomp st cat hlenCat hp hmode hoff hB hin htgtIn hcat htgtCat
   let T1 := min (2 * (F.treeFinset σ).card) (2 * st.params.kThr)
-  let stMid : KMPSState :=
-    { st with
-      head := { st.head with
-        mode := st.head.mode + 1, inPos := in1, tgtIn := in1,
-        catPos := cat1Pos, tgtCat := cat1Pos },
-      tour := { st.tour with
-        fwd := true,
-        node := valOf (LocalCatForest.tourCode (F.tourNext^[T1] ((none, σ), true))),
-        dir := (F.tourNext^[T1] ((none, σ), true)).2, scanUp := scanU1, scanIdx := scanI1,
-        ret := ret1, steps := T1, goal := 2 * st.params.kThr, loopRet := st.head.mode + 1 } }
+  let stMid := compBranchState st (st.head.mode + 1) in1 cat1Pos
+    { st.tour with
+      fwd := true,
+      node := valOf (LocalCatForest.tourCode (F.tourNext^[T1] ((none, σ), true))),
+      dir := (F.tourNext^[T1] ((none, σ), true)).2, scanUp := scanU1, scanIdx := scanI1,
+      ret := ret1, steps := T1, goal := 2 * st.params.kThr, loopRet := st.head.mode + 1 }
   by_cases hsm : (F.treeFinset σ).card < st.params.kThr
-  · exact Or.inl ⟨hsm, in1, cat1Pos, stMid.tour, hin1, hcat1, by dsimp only [stMid, T1]; omega,
-      by rw [hrest1 hsm] at hreachT; exact hreachT, hB1⟩
-  · have hT1_eq : T1 = 2 * st.params.kThr := by dsimp only [T1]; omega
+  · have hr33 := kmpsSingle_comp_noflip_gen hcomp (w := w) (st := stMid)
+      (st' := compBranchState st 33 in1 cat1Pos stMid.tour) (hin := hin1) (cat := cat)
+      (show 40 ≤ st.head.mode + 1 by omega) (fun (h : st.head.mode + 1 = 54) => by omega) rfl rfl
+      (by rcases hmode with hm | hm <;> simp +zetaDelta [kmpsStepComp, hm, hsm]) hB1 hcat1
+    exact Or.inl ⟨hsm, in1, cat1Pos, stMid.tour, hin1, hcat1, (hrest1 hsm ▸ hreachT).trans hr33,
+      hB1.with_head_mode ((by decide : 33 ≤ 64).trans hp.sixtyfour_le_B)⟩
+  · have hT1_eq : T1 = 2 * st.params.kThr := min_eq_right (by omega)
     obtain ⟨in2, cat2Pos, tr2, hin2, hcat2, hreachBack, hB2⟩ :=
       reaches_compWalkBack_gen hcomp stMid cat cat1 hlenCat hlen1 hp
-        (hmode.imp (fun h => by dsimp only [stMid]; omega) (fun h => by dsimp only [stMid]; omega))
-        hoff hT1_eq (by dsimp only [stMid, σ]; rw [hT1_eq]) (by dsimp only [stMid, σ]; rw [hT1_eq])
-        (by dsimp only [stMid]; dsimp only [T1, σ] at hT1_eq; rwa [hT1_eq] at hslice1)
-        hout1 hB1 hin1 rfl hcat1 rfl
+        (hmode.imp (by simp [stMid, ·]) (by simp [stMid, ·])) hoff hT1_eq
+        (by simp +zetaDelta [hT1_eq]) (by simp +zetaDelta [hT1_eq])
+        (by simpa only [F, σ, T1, hT1_eq] using hslice1) hout1 hB1 hin1 rfl hcat1 rfl
     exact Or.inr ⟨by omega, in2, cat2Pos, tr2, hin2, hcat2, hreachT.trans hreachBack, hB2⟩
 
 /-- Shared bit-slice read-and-load phase (`modeStart → 14 → retMode → tourMode`) reused by both
 compression push (`42 → 14 → 43 → 11`) and compression pop (`54 → 14 → 55 → 13`). -/
-private theorem reaches_compReadBitsToTour {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_compStackRead {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {mach : CatalyticStepMachine KMPSState} (hcomp : IsKMPSCompMachine M eS mach)
-    {w : List Bool} {B cTot off len val retMode tourMode : ℕ}
-    (st0 : KMPSState) (comp' : KMPSComp) (tour' : KMPSTour)
-    (cat : List Bool) (hlenCat : cat.length = cTot)
+    {w : List Bool} {s c B cTot off len val retMode tourMode node' goal' loopRet' : ℕ}
+    {fwd' : Bool} (st0 : KMPSState) (comp' : KMPSComp) (cat : List Bool)
+    (hlenCat : cat.length = cTot) (hp : KMPSCompParamsOk M eS w s c st0.params B cTot)
     (hm0 : 40 ≤ st0.head.mode) (hm0_ne54 : st0.head.mode = 54 → st0.comp.compT ≠ 0)
     (hieq : st0.head.inPos = st0.head.tgtIn) (hceq : st0.head.catPos = st0.head.tgtCat)
     (hin0 : st0.head.inPos < w.length + 2) (hcat0 : st0.head.catPos ≤ cTot)
     (hstep0 : kmpsStepComp ⟨st0, inputSymAt w ⟨st0.head.inPos, hin0⟩,
       catalyticTape cat (st0.head.catPos : ℤ)⟩ =
-      .cont
-        { st0 with
-          head := { st0.head with mode := 14 }, comp := comp',
-          bits := KMPSBits.mk off len 0 0 1 true retMode } .stay false .stay)
-    (hret40 : 40 ≤ retMode) (hret_ne54 : retMode ≠ 54) (hretB : retMode ≤ 64)
-    (htourB : tourMode ≤ 64)
-    (hendC : off + len ≤ cTot) (hendB : off + len ≤ B) (h2lenB : 2 ^ len ≤ B)
-    (hval : readBitsVal cat off len = val) (h64 : 64 ≤ B) (hB0 : st0.Bounded B)
-    (hcompB : comp'.compT ≤ B ∧ comp'.actOff ≤ B ∧ comp'.brIdx ≤ B)
-    (htourF : tour'.node ≤ B ∧ tour'.scanIdx ≤ B ∧ tour'.ret ≤ B ∧
-      tour'.steps ≤ B ∧ tour'.cnt ≤ B ∧ tour'.goal ≤ B ∧ tour'.loopRet ≤ B)
+      .cont { st0 with
+        head := { st0.head with mode := 14 }, comp := comp',
+        bits := KMPSBits.mk off len 0 0 1 true retMode } .stay false .stay)
+    (hret : 40 ≤ retMode ∧ retMode ≠ 54 ∧ retMode ≤ 64)
+    (htourB : tourMode ≤ 64 ∧ loopRet' ≤ 64)
+    (hc_off : c ≤ off) (hend : off + len ≤ st0.params.extraBase) (h2lenB : 2 ^ len ≤ B)
+    (hval : readBitsVal cat off len = val) (hnodeB : node' ≤ B) (hgoalB : goal' ≤ B)
+    (hB0 : st0.Bounded B) (hcompB : comp'.compT ≤ B ∧ comp'.actOff ≤ B ∧ comp'.brIdx ≤ B)
     (hstepRet : ∀ tc (cat3 : List Bool) (hinT : st0.head.tgtIn < w.length + 2),
       let stRet : KMPSState :=
         { st0 with
-          head :=
-            { st0.head with
-              mode := retMode, inPos := st0.head.tgtIn, catPos := tc, tgtCat := tc },
+          head := { st0.head with
+            mode := retMode, inPos := st0.head.tgtIn, catPos := tc, tgtCat := tc },
           comp := comp', bits := KMPSBits.mk off len len val (2 ^ len) true retMode }
       kmpsStepComp ⟨stRet, inputSymAt w ⟨st0.head.tgtIn, hinT⟩, catalyticTape cat3 (tc : ℤ)⟩ =
-        .cont { stRet with head := { stRet.head with mode := tourMode }, tour := tour' }
-          .stay false .stay) :
+        .cont { stRet with
+          head := { stRet.head with mode := tourMode },
+          tour := { st0.tour with
+            fwd := fwd', node := node', dir := true, steps := 0, cnt := 0, goal := goal',
+            loopRet := loopRet' } } .stay false .stay) :
     ∃ (cat3 : List Bool) (tc3 : ℕ),
       cat3.length = cTot ∧ tc3 ≤ cTot ∧
+      catSlice cat3 0 c = catSlice cat 0 c ∧
       (∀ j < cTot, cat3.getD j false =
         if off ≤ j ∧ j < off + len then false else cat.getD j false) ∧
       let stOut : KMPSState :=
         { st0 with
-          head :=
-            { st0.head with
-              mode := tourMode, inPos := st0.head.tgtIn, catPos := tc3, tgtCat := tc3 },
-          comp := comp', tour := tour',
+          head := { st0.head with
+            mode := tourMode, inPos := st0.head.tgtIn, catPos := tc3, tgtCat := tc3 },
+          comp := comp',
+          tour := { st0.tour with
+            fwd := fwd', node := node', dir := true, steps := 0, cnt := 0, goal := goal',
+            loopRet := loopRet' },
           bits := KMPSBits.mk off len len val (2 ^ len) true retMode }
       KMPSGenReaches mach w B cTot (kmpsCfg w st0 hin0 cat)
         (kmpsCfg w stOut (show st0.head.tgtIn < w.length + 2 from hieq ▸ hin0) cat3) ∧
         stOut.Bounded B := by
+  have h64 := hp.sixtyfour_le_B
   let st14 : KMPSState :=
     { st0 with
       head := { st0.head with mode := 14 }, comp := comp',
       bits := KMPSBits.mk off len 0 0 1 true retMode }
+  have hendC := hend.trans hp.extraBase_le_cTot
+  have hendB := hend.trans hp.extraBase_le_B
   have hB14 : st14.Bounded B := by
     simp only [KMPSState.Bounded, st14] at hB0 ⊢
     omega
@@ -1042,28 +763,34 @@ private theorem reaches_compReadBitsToTour {k : ℕ} {State : Type} [Fintype Sta
       hendC hendB h2lenB hB14 h64 hin0 hinT hcat0 (hceq ▸ hcat0)
   let stRet : KMPSState :=
     { st0 with
-      head :=
-        { st0.head with
-          mode := retMode, inPos := st0.head.tgtIn, catPos := tc3, tgtCat := tc3 },
+      head := { st0.head with
+        mode := retMode, inPos := st0.head.tgtIn, catPos := tc3, tgtCat := tc3 },
       comp := comp', bits := KMPSBits.mk off len len val (2 ^ len) true retMode }
   have hBRet : stRet.Bounded B := by simpa only [stRet, st14, hval] using hB3
   have hrRet := kmpsSingle_comp_noflip_gen hcomp (w := w) (st := stRet)
-    (st' := { stRet with head := { stRet.head with mode := tourMode }, tour := tour' })
-    (hin := hinT) (cat := cat3) hret40 (fun h => absurd h hret_ne54) rfl rfl
+    (st' := { stRet with
+      head := { stRet.head with mode := tourMode },
+      tour := { st0.tour with
+        fwd := fwd', node := node', dir := true, steps := 0, cnt := 0, goal := goal',
+        loopRet := loopRet' } })
+    (hin := hinT) (cat := cat3) hret.1 (fun h => absurd h hret.2.1) rfl rfl
     (hstepRet tc3 cat3 hinT) hBRet htc3
-  refine ⟨cat3, tc3, hlen3, htc3, fun j hj => by simpa only [st14, true_and] using hget3 j hj,
-    (hr0.trans (by simpa only [stRet, st14, hval] using hreach14)).trans hrRet, ?_⟩
+  have hget3' (j) (hj : j < cTot) := by simpa only [st14, true_and] using hget3 j hj
+  refine ⟨cat3, tc3, hlen3, htc3,
+    catSlice_eq_of_disjoint_getD (hc_off.trans ((Nat.le_add_right _ _).trans hendC)) hc_off hget3',
+    hget3', (hr0.trans (by simpa only [stRet, st14, hval] using hreach14)).trans hrRet, ?_⟩
   simp only [KMPSState.Bounded, stRet] at hBRet ⊢
   omega
 
-/-- Shared bit-slice XOR-write transition (`mode_0 → 16 → retMode`) for both compression push
-(`44 → 16 → 45`) and pop (`56 → 16 → 54`). -/
-private theorem reaches_compWriteBits {k : ℕ} {State : Type} [Fintype State]
+/-- Shared zero-slice bit-write transition (`mode_0 → 16 → retMode`) reused by both compression
+push (`44 → 16 → 45`) and compression pop (`56 → 16 → 54`). -/
+private theorem reaches_compStackWrite {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {mach : CatalyticStepMachine KMPSState} (hcomp : IsKMPSCompMachine M eS mach)
-    {w : List Bool} {B cTot off len val retMode : ℕ}
+    {w : List Bool} {s c B cTot off len val retMode : ℕ}
     (st0 : KMPSState) (cat : List Bool) (hlenCat : cat.length = cTot)
-    (hm0 : 40 ≤ st0.head.mode) (hm0_ne54 : st0.head.mode ≠ 54)
+    (hp : KMPSCompParamsOk M eS w s c st0.params B cTot)
+    (hm0 : 40 ≤ st0.head.mode ∧ st0.head.mode ≠ 54)
     (hieq : st0.head.inPos = st0.head.tgtIn) (hceq : st0.head.catPos = st0.head.tgtCat)
     (hin0 : st0.head.inPos < w.length + 2) (hcat0 : st0.head.catPos ≤ cTot)
     (hstep0 : kmpsStepComp ⟨st0, inputSymAt w ⟨st0.head.inPos, hin0⟩,
@@ -1071,35 +798,66 @@ private theorem reaches_compWriteBits {k : ℕ} {State : Type} [Fintype State]
       .cont { st0 with
         head := { st0.head with mode := 16 },
         bits := KMPSBits.mk off len 0 val 1 false retMode } .stay false .stay)
-    (hendC : off + len ≤ cTot) (hendB : off + len ≤ B) (hvalB : val ≤ B) (hretB : retMode ≤ 64)
-    (h64 : 64 ≤ B) (hB0 : st0.Bounded B) :
+    (hc_off : c ≤ off) (hend : off + len ≤ st0.params.extraBase)
+    (hvalB : val ≤ B) (hretB : retMode ≤ 64) (hB0 : st0.Bounded B)
+    (hzero : ∀ j < cTot, off ≤ j ∧ j < off + len → cat.getD j false = false) :
     ∃ (cat' : List Bool) (tc' : ℕ),
       cat'.length = cTot ∧ tc' ≤ cTot ∧
-      (∀ j < cTot, cat'.getD j false =
-        if off ≤ j ∧ j < off + len then (cat.getD j false) ^^ val.testBit (j - off)
-        else cat.getD j false) ∧
+      catSlice cat' 0 c = catSlice cat 0 c ∧
+      (∀ i < len, cat'.getD (off + i) false = val.testBit i) ∧
+      (∀ j < cTot, (j < off ∨ off + len ≤ j) → cat'.getD j false = cat.getD j false) ∧
       let stOut : KMPSState :=
         { st0 with
-          head :=
-            { st0.head with
-              mode := retMode, inPos := st0.head.tgtIn, catPos := tc', tgtCat := tc' },
+          head := { st0.head with
+            mode := retMode, inPos := st0.head.tgtIn, catPos := tc', tgtCat := tc' },
           bits := KMPSBits.mk off len len val 1 false retMode }
       KMPSGenReaches mach w B cTot (kmpsCfg w st0 hin0 cat)
         (kmpsCfg w stOut (show st0.head.tgtIn < w.length + 2 from hieq ▸ hin0) cat') ∧
         stOut.Bounded B := by
-  let st16 : KMPSState :=
-    { st0 with
-      head := { st0.head with mode := 16 },
-      bits := KMPSBits.mk off len 0 val 1 false retMode }
+  have h64 := hp.sixtyfour_le_B
+  have hendC := hend.trans hp.extraBase_le_cTot
+  have hendB := hend.trans hp.extraBase_le_B
+  let st16 : KMPSState := { st0 with
+    head := { st0.head with mode := 16 },
+    bits := KMPSBits.mk off len 0 val 1 false retMode }
   have hr0 := kmpsSingle_comp_noflip_gen hcomp (w := w) (st := st0) (st' := st16) (hin := hin0)
-    (cat := cat) hm0 (fun h => absurd h hm0_ne54) hieq hceq hstep0 hB0 hcat0
+    (cat := cat) hm0.1 (fun h => absurd h hm0.2) hieq hceq hstep0 hB0 hcat0
   have hB16 : st16.Bounded B := by
     simp only [KMPSState.Bounded, st16] at hB0 ⊢
     omega
   obtain ⟨cat', tc', hlen', htc', _, hget', hreach16, hB'⟩ :=
     reaches_writeBits_gen hcomp.toIsKMPSCoreMachine st16 cat hlenCat rfl rfl hendC hendB hB16 h64
       hin0 (show st0.head.tgtIn < w.length + 2 from hieq ▸ hin0) hcat0 (hceq ▸ hcat0)
-  exact ⟨cat', tc', hlen', htc', hget', hr0.trans hreach16, hB'⟩
+  refine ⟨cat', tc', hlen', htc',
+    catSlice_eq_of_disjoint_getD (hc_off.trans ((Nat.le_add_right _ _).trans hendC)) hc_off hget',
+    fun i hi => ?_, fun j hj hout => ?_, hr0.trans hreach16, hB'⟩
+  · have hjC : off + i < cTot := (Nat.add_lt_add_left hi off).trans_le hendC
+    have hinW : off ≤ off + i ∧ off + i < off + len :=
+      ⟨Nat.le_add_right _ _, Nat.add_lt_add_left hi off⟩
+    rw [hget' (off + i) hjC, ite_eq_left hinW, hzero (off + i) hjC hinW, Bool.false_xor,
+      add_tsub_cancel_left]
+  · rw [hget' j hj, ite_eq_right (show ¬(off ≤ j ∧ j < off + len) by omega)]
+
+/-- Aligned compression-stack state with updated mode, heads, `comp`, `tour`, and `bits`. -/
+private abbrev compStackStage (st : KMPSState) (mode inP catP : ℕ) (comp' : KMPSComp)
+    (tr : KMPSTour) (bs : KMPSBits) : KMPSState :=
+  { st with
+    head := { st.head with
+      mode := mode, inPos := inP, tgtIn := inP, catPos := catP, tgtCat := catP },
+    comp := comp', tour := tr, bits := bs }
+
+/-- Shared post-tour non-active tape read (`c ≤ j`) used by both `reaches_compPush_gen` and
+`reaches_compPop_gen`. -/
+private theorem compStack_mid_getD {catMid catRead cat0 : List Bool}
+    {actOff c cTot offR lenR j : ℕ}
+    (hact : actOff = 0) (hj : j < cTot) (hge : c ≤ j)
+    (hout : ∀ j < cTot, (j < actOff ∨ actOff + c ≤ j) →
+      catMid.getD j false = catRead.getD j false)
+    (hget : ∀ j < cTot, catRead.getD j false =
+      if offR ≤ j ∧ j < offR + lenR then false else cat0.getD j false) :
+    catMid.getD j false =
+      if offR ≤ j ∧ j < offR + lenR then false else cat0.getD j false :=
+  (hout j hj (Or.inr (by simpa only [hact, zero_add] using hge))).trans (hget j hj)
 
 /-- One recursive compression push step (`modes 42 → 14 → 43 → 11 → 44 → 16 → 45 → 40`): reads
 and clears the `2 * b`-bit rank `rT`, advances the Euler tour to rank `rT`, writes the `b`-bit
@@ -1140,147 +898,59 @@ private theorem reaches_compPush_gen {k : ℕ} {State : Type} [Fintype State]
       KMPSGenReaches mach w B cTot (kmpsCfg w st42 hin2 cat) (kmpsCfg w st40' hin4 cat5) ∧
         st40'.Bounded B := by
   intro p F σ off1 off2 rT
-  obtain ⟨_, hmB, _, _, _, h2b_le_B, _⟩ := hp.derived
-  obtain ⟨hc_ex, hoff1_end, hoff2_end⟩ := hp.compOffsets htLt
-  have h64 := hp.sixtyfour_le_B
-  obtain ⟨cat3, tc3, hlen3, htc3, hget3, hrRead, hB11⟩ :=
-    reaches_compReadBitsToTour hcomp st42 st42.comp
-      { st42.tour with
-        fwd := true, node := 0, dir := true, steps := 0, cnt := 0, goal := rT, loopRet := 44 }
-      cat hlenCat (by omega) (by omega) hieq hceq hin2 hcat2
-      (by rw [kmpsStepComp_mode42 _ hmode]; simp only [hp.c_eq, htLt, ↓reduceIte])
-      (by decide) (by decide) (by decide) (by decide) (hoff1_end.trans hp.extraBase_le_cTot)
-      (hoff1_end.trans hp.extraBase_le_B) h2b_le_B rfl h64 hB42 hB42.comp_le
-      ⟨Nat.zero_le _, hB42.tour_le.2.1, hB42.tour_le.2.2.1, Nat.zero_le _, Nat.zero_le _,
-        (readBitsVal_lt cat off1 (2 * p.b)).le.trans h2b_le_B, (by decide : 44 ≤ 64).trans h64⟩
-      (fun _ _ _ => kmpsStepComp_mode43 _ rfl)
-  let st11 : KMPSState :=
-    { st42 with
-      head := { st42.head with mode := 11, inPos := st42.head.tgtIn, catPos := tc3, tgtCat := tc3 },
-      tour := { st42.tour with
-        fwd := true, node := 0, dir := true, steps := 0, cnt := 0, goal := rT, loopRet := 44 },
-      bits := KMPSBits.mk off1 (2 * p.b) (2 * p.b) rT (2 ^ (2 * p.b)) true 43 }
+  obtain ⟨_, hmB, _, _, _, h2b_le_B, hpb_le_B⟩ := hp.derived
+  obtain ⟨hcB, hcC, hoff1_end, hoff2_end, h1b⟩ := hp.compOffsets hact htLt
+  obtain ⟨cat3, tc3, hlen3, htc3, hslice3, hget3, hrRead, hB11⟩ :=
+    reaches_compStackRead (retMode := 43) (tourMode := 11) (node' := 0) (goal' := rT)
+      (loopRet' := 44) (fwd' := true) hcomp st42 st42.comp cat hlenCat hp (by omega) (by omega)
+      hieq hceq hin2 hcat2 (by simp [kmpsStepComp, hmode, hp.c_eq, htLt])
+      ⟨by decide, by decide, by decide⟩ ⟨by decide, by decide⟩ (Nat.le_add_right _ _) hoff1_end
+      h2b_le_B rfl (Nat.zero_le _) ((readBitsVal_lt cat off1 (2 * p.b)).le.trans h2b_le_B)
+      hB42 hB42.comp_le (fun _ _ _ => by simp +zetaDelta [kmpsStepComp])
+  let st11 := compStackStage st42 11 st42.head.tgtIn tc3 st42.comp
+    { st42.tour with
+      fwd := true, node := 0, dir := true, steps := 0, cnt := 0, goal := rT, loopRet := 44 }
+    (KMPSBits.mk off1 (2 * p.b) (2 * p.b) rT (2 ^ (2 * p.b)) true 43)
   have hrT_lt : rT < p.kThr := hp.kThr_eq.symm ▸ readBitsVal_lt cat off1 (2 * p.b)
-  have hslice3 : catSlice cat3 0 c = σ :=
-    catSlice_eq_of_disjoint_getD ((Nat.zero_add _ ▸ hc_ex).trans hp.extraBase_le_cTot)
-      (Nat.le_add_right _ _) hget3
   have hslice3' : catSlice cat3 st11.comp.actOff c = σ := by simpa only [st11, hact] using hslice3
+  have hinT : st42.head.tgtIn < w.length + 2 := hieq ▸ hin2
   obtain ⟨T2, cnt2, cat4, in4, cat4Pos, scanI4, ret4, scanU4, hin4, hT2_2K, hlen4, hcat4,
     hslice4, hout4, hltSpec4, _, hreach11, hB4⟩ :=
     reaches_findRank_gen hcomp.toIsKMPSCoreMachine st11 cat3 hlen3 hp.toKMPSCoreParamsOk
       rfl rfl rfl rfl rfl rfl hrT_lt.le (Or.inl (hslice3'.symm ▸ lt_of_lt_of_le hrT_lt hbig))
-      (by simpa only [st11, hact] using hc_ex.trans hp.extraBase_le_B)
-      (by simpa only [st11, hact] using hc_ex.trans hp.extraBase_le_cTot)
-      hB11 (show st42.head.tgtIn < w.length + 2 from hieq ▸ hin2)
-        (show st42.head.tgtIn < w.length + 2 from hieq ▸ hin2) htc3 htc3
+      hcB hcC hB11 hinT hinT htc3 htc3
   obtain ⟨hT2_card, hd2, hcnt2, _⟩ := hltSpec4 (hslice3'.symm ▸ lt_of_lt_of_le hrT_lt hbig)
   rw [hslice3'] at hT2_card hd2 hcnt2
   let x2 := F.tourNext^[T2] ((none, σ), true)
-  let node2 := valOf (LocalCatForest.tourCode x2)
-  let st44 : KMPSState :=
-    { st11 with
-      head := { st11.head with
-        mode := 44, inPos := in4, tgtIn := in4, catPos := cat4Pos, tgtCat := cat4Pos },
-      tour := { st11.tour with
-        node := node2, dir := x2.2, scanUp := scanU4, scanIdx := scanI4, ret := ret4,
-        steps := T2, cnt := cnt2 } }
-  have hB44 : st44.Bounded B := by
-    simpa only [st44, st11, node2, x2, F, σ, p, hact, hslice3] using hB4
-  obtain ⟨cat5, tc5, hlen5, htc5, hget5, hrWrite, hB5⟩ :=
-    reaches_compWriteBits (retMode := 45) hcomp st44 cat4 hlen4 (show 40 ≤ 44 by decide)
-      (show 44 ≠ 54 by decide) rfl rfl hin4 hcat4
-      ((kmpsStepComp_mode44 _ rfl).trans (by
-        simp only [st44, st11, hp.c_eq]
-        rfl))
-      (hoff2_end.trans hp.extraBase_le_cTot) (hoff2_end.trans hp.extraBase_le_B)
-      ((le_of_le_of_eq (valOf_le (LocalCatForest.tourCode x2)) hp.wCard_eq.symm).trans
-        ((Nat.le_mul_of_pos_left _ (by decide)).trans hp.two_wCard_le_B))
-      (by decide) h64 hB44
-  let st45 : KMPSState :=
-    { st44 with
-      head := { st44.head with mode := 45, inPos := in4, catPos := tc5, tgtCat := tc5 },
-      bits := KMPSBits.mk off2 p.b p.b node2 1 false 45 }
+  let st44 := compStackStage st11 44 in4 cat4Pos st11.comp
+    { st11.tour with
+      node := valOf (LocalCatForest.tourCode x2), dir := x2.2, scanUp := scanU4,
+      scanIdx := scanI4, ret := ret4, steps := T2, cnt := cnt2 } st11.bits
+  obtain ⟨cat5, tc5, hlen5, htc5, hslice5, hnode5, hout5, hrWrite, hB5⟩ :=
+    reaches_compStackWrite (off := off2) (len := p.b) (val := valOf (LocalCatForest.tourCode x2))
+      (retMode := 45) hcomp st44 cat4 hlen4 hp ⟨show 40 ≤ 44 by decide, show 44 ≠ 54 by decide⟩
+      rfl rfl hin4 hcat4 (by simp +zetaDelta [kmpsStepComp, hp.c_eq]) (Nat.le_add_right _ _)
+      hoff2_end ((hp.valOf_lt _).le.trans hpb_le_B)
+      (by decide) (by simpa only [st44, st11, x2, F, σ, p, hact, hslice3] using hB4)
+      (fun j hj ⟨h1, h2⟩ => by
+        dsimp only [off1, off2, p] at h1 h2 hget3
+        exact (compStack_mid_getD hact hj ((Nat.le_add_right _ _).trans h1) hout4 hget3).trans
+          (ite_eq_left (by omega)))
+  let st45 := compStackStage st44 45 in4 tc5 st44.comp st44.tour
+    (KMPSBits.mk off2 p.b p.b (valOf (LocalCatForest.tourCode x2)) 1 false 45)
   have hr45 := kmpsSingle_comp_noflip_gen hcomp (w := w) (st := st45)
     (st' := { st45 with
       head := { st45.head with mode := 40 },
-      comp := { st45.comp with compT := st42.comp.compT + 1 } }) (hin := hin4)
-    (cat := cat5) (show 40 ≤ 45 by decide) (fun h => by simp [st45] at h) rfl rfl
-    (kmpsStepComp_mode45 _ rfl) hB5 htc5
-  have hcat4_out : ∀ j < cTot, c ≤ j → cat4.getD j false = cat3.getD j false := fun j hj hge =>
-    hout4 j hj (Or.inr (by simpa only [st11, hact, zero_add] using hge))
-  refine ⟨T2, cat5, in4, tc5, st44.tour, st45.bits, hin4, hT2_card, hT2_2K, hd2,
-    hcnt2, hlen5, htc5, ?_, ?_, ?_,
-    ((hrRead.trans (by
-        simpa only [st44, st11, node2, x2, F, σ, p, hact, hslice3] using hreach11)).trans
+      comp := { st45.comp with compT := st42.comp.compT + 1 } }) (hin := hin4) (cat := cat5)
+    (show 40 ≤ 45 by decide) (fun h => by simp [st45] at h) rfl rfl
+    (by simp [kmpsStepComp, st45, st44, st11]) hB5 htc5
+  exact ⟨T2, cat5, in4, tc5, st44.tour, st45.bits, hin4, hT2_card, hT2_2K, hd2, hcnt2, hlen5,
+    htc5, hslice5.trans (by simpa only [st11, x2, F, σ, p, hact, hslice3] using hslice4), hnode5,
+    fun j hj hge ho => (hout5 j hj ho).trans (compStack_mid_getD hact hj hge hout4 hget3),
+    ((hrRead.trans (by simpa only [st44, st11, x2, F, σ, p, hact, hslice3] using hreach11)).trans
       hrWrite).trans hr45,
-    (hB5.with_head_mode ((by decide : 40 ≤ 64).trans h64)).with_comp
+    (hB5.with_head_mode ((by decide : 40 ≤ 64).trans hp.sixtyfour_le_B)).with_comp
       (htLt.le.trans hmB) (hact.symm ▸ Nat.zero_le _) hB42.comp_le.2.2⟩
-  · rw [catSlice_eq_of_disjoint_getD ((Nat.zero_add _ ▸ hc_ex).trans hp.extraBase_le_cTot)
-      (Nat.le_add_right _ _) hget5]
-    simpa only [st11, x2, F, σ, p, hact, hslice3] using hslice4
-  · intro i hi
-    have hjC : off2 + i < cTot :=
-      (Nat.add_lt_add_left hi off2).trans_le (hoff2_end.trans hp.extraBase_le_cTot)
-    rw [hget5 (off2 + i) hjC, ite_eq_left ⟨Nat.le_add_right _ _, Nat.add_lt_add_left hi off2⟩,
-      add_tsub_cancel_left,
-      hcat4_out (off2 + i) hjC ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)),
-      hget3 (off2 + i) hjC]
-    have hin1 : c + st42.comp.compT * st42.params.b ≤ off2 + i ∧
-        off2 + i < c + st42.comp.compT * st42.params.b + 2 * st42.params.b := by
-      dsimp only [off2, p] at hi ⊢
-      rw [Nat.add_mul, Nat.one_mul]
-      omega
-    simp [hin1, x2]
-  · intro j hj hge hout2
-    rw [hget5 j hj, ite_eq_right (show ¬ (off2 ≤ j ∧ j < off2 + p.b) by omega),
-      hcat4_out j hj hge, hget3 j hj]
-
-/-- Pure tape-restoration lemma for compression pop: once `[0 .. c)` matches `catSlice cat 0 c`,
-`[off1 .. off1 + 2 * b)` is restored by XORing `readBitsVal cat off1 (2 * b)` onto zeros, and all
-other indices match `cat`, the full tape equals `cat`. -/
-private theorem cat_eq_of_compPop_write {cat cat6 cat7 cat8 : List Bool} {c cTot tCur b : ℕ}
-    (hlenCat : cat.length = cTot) (hlen8 : cat8.length = cTot)
-    (hout5 : ∀ j < cTot, c ≤ j →
-      (j < c + (tCur + 1) * b ∨ c + (tCur + 1) * b + b ≤ j) →
-      cat6.getD j false =
-        if c + tCur * b ≤ j ∧ j < c + tCur * b + 2 * b then false else cat.getD j false)
-    (hclr6 : ∀ j < cTot, c + (tCur + 1) * b ≤ j ∧ j < c + (tCur + 1) * b + b →
-      cat6.getD j false = false)
-    (hout7 : ∀ j < cTot, c ≤ j → cat7.getD j false = cat6.getD j false)
-    (hslice7 : ∀ j : Fin c, cat7.getD j.val false = cat.getD j.val false)
-    (hget8 : ∀ j < cTot, cat8.getD j false =
-      if c + tCur * b ≤ j ∧ j < c + tCur * b + 2 * b then
-        xor (cat7.getD j false)
-          ((readBitsVal cat (c + tCur * b) (2 * b)).testBit (j - (c + tCur * b)))
-      else cat7.getD j false) :
-    cat8 = cat := by
-  let off1 := c + tCur * b
-  let off2 := c + (tCur + 1) * b
-  have hcat7_out : ∀ j < cTot, c ≤ j →
-      cat7.getD j false = if off1 ≤ j ∧ j < off1 + 2 * b then false else cat.getD j false := by
-    intro j hj hge
-    rw [hout7 j hj hge]
-    by_cases hin2 : off2 ≤ j ∧ j < off2 + b
-    · have hin1 : off1 ≤ j ∧ j < off1 + 2 * b := by
-        dsimp only [off1, off2] at hin2 ⊢
-        rw [Nat.add_mul, Nat.one_mul] at hin2
-        omega
-      rw [ite_eq_left hin1]
-      exact hclr6 j hj hin2
-    · exact hout5 j hj hge (by omega)
-  refine list_eq_of_length_and_getD false (hlen8.trans hlenCat.symm) fun j hj => ?_
-  rw [hlen8] at hj
-  rw [hget8 j hj]
-  by_cases hin1 : off1 ≤ j ∧ j < off1 + 2 * b
-  · simp only [off1, hin1, hcat7_out j hj ((Nat.le_add_right _ _).trans hin1.1), and_self,
-      ↓reduceIte, Bool.false_xor]
-    have htb := testBit_readBitsVal cat off1 (2 * b) (j - off1)
-    rw [show off1 + (j - off1) = j by omega] at htb
-    simpa only [off1, show j - off1 < 2 * b by omega, and_self, ↓reduceIte] using htb
-  · simp only [off1, hin1, ↓reduceIte]
-    by_cases hinA : j < c
-    · exact hslice7 ⟨j, hinA⟩
-    · simpa only [off1, hin1, ↓reduceIte] using hcat7_out j hj (Nat.le_of_not_lt hinA)
 
 /-- One recursive compression pop/unwind step (`modes 54 → 14 → 55 → 13 → 56 → 16 → 54`): reads
 and clears the `b`-bit vertex code, unwinds the Euler tour back to root `((none, σ), true)`, and
@@ -1323,100 +993,63 @@ private theorem reaches_compPop_gen {k : ℕ} {State : Type} [Fintype State]
       KMPSGenReaches mach w B cTot (kmpsCfg w st54 hin5 cat5) (kmpsCfg w stOut hin7 cat) ∧
         stOut.Bounded B := by
   let p := st54.params
-  let W := ptmWCard k (Fintype.card State) w.length s c
   let F := ptmForest M eS w s c
-  let off1 := c + tCur * p.b
-  let off2 := c + (tCur + 1) * p.b
-  let rT := readBitsVal cat off1 (2 * p.b)
   let x2 := F.tourNext^[T2] ((none, catSlice cat 0 c), true)
   let node2 := valOf (LocalCatForest.tourCode x2)
-  obtain ⟨_, hmB, _, _, _, h2b_le_B, h2b1_le_B⟩ := hp.derived
-  obtain ⟨hc_ex, hoff1_end, hoff2_end⟩ := hp.compOffsets htLt
-  have h64 := hp.sixtyfour_le_B
-  have hnode2_le : node2 ≤ W := valOf_le (LocalCatForest.tourCode x2)
-  have hnode2_lt : node2 < 2 ^ p.b := by
-    have h := hp.two_wCard_le
-    rw [hp.wCard_eq] at h
-    dsimp only [p, W] at *
-    omega
-  have hinTgt : st54.head.tgtIn < w.length + 2 := hieq ▸ hin5
-  obtain ⟨cat6, tc6, hlen6, htc6, hget6, hrRead, hB13u⟩ :=
-    reaches_compReadBitsToTour hcomp st54 { st54.comp with compT := tCur }
-      { st54.tour with
-        fwd := false, node := node2, dir := true, steps := 0, cnt := 0, goal := 2 * p.kThr,
-        loopRet := 56 }
-      cat5 hlen5 (by omega) (fun _ => by omega) hieq hceq hin5 hcat5
-      (by rw [kmpsStepComp_mode54 _ hmode]
-          simp only [hp.c_eq, hcompT, Nat.succ_ne_zero, add_tsub_cancel_right, ↓reduceIte])
-      (by decide) (by decide) (by decide) (by decide) (hoff2_end.trans hp.extraBase_le_cTot)
-      (hoff2_end.trans hp.extraBase_le_B) h2b1_le_B (readBitsVal_of_bits_eq hnode2_lt hnode5) h64
-      hB54 ⟨(Nat.le_succ tCur).trans (htLt.le.trans hmB), hact.symm ▸ Nat.zero_le _,
-        hB54.comp_le.2.2⟩
-      ⟨hnode2_lt.le.trans h2b1_le_B, hB54.tour_le.2.1, hB54.tour_le.2.2.1, Nat.zero_le _,
-        Nat.zero_le _, hp.two_kThr_le_B, (by decide : 56 ≤ 64).trans h64⟩
-      (fun _ _ _ => kmpsStepComp_mode55 _ rfl)
-  let st13u : KMPSState :=
-    { st54 with
-      head := { st54.head with mode := 13, inPos := st54.head.tgtIn, catPos := tc6, tgtCat := tc6 },
-      comp := { st54.comp with compT := tCur },
-      tour := { st54.tour with
-        fwd := false, node := node2, dir := true, steps := 0, cnt := 0,
-        goal := 2 * p.kThr, loopRet := 56 },
-      bits := KMPSBits.mk off2 p.b p.b node2 (2 ^ p.b) true 55 }
-  have hslice6 : catSlice cat6 0 c = LocalCatForest.tourTape x2 :=
-    (catSlice_eq_of_disjoint_getD ((Nat.zero_add _ ▸ hc_ex).trans hp.extraBase_le_cTot)
-      (Nat.le_add_right _ _) hget6).trans hslice5
+  obtain ⟨hd, hcB, hcC, hoff1_end, hoff2_end, h1b⟩ :=
+    And.intro hp.derived (hp.compOffsets hact htLt)
+  obtain ⟨cat6, tc6, hlen6, htc6, hslice6, hget6, hrRead, hB13u⟩ :=
+    reaches_compStackRead (retMode := 55) (tourMode := 13) (node' := node2) (goal' := 2 * p.kThr)
+      (loopRet' := 56) (fwd' := false) hcomp st54 { st54.comp with compT := tCur } cat5 hlen5 hp
+      (by omega) (by omega) hieq hceq hin5 hcat5
+      (by simp [kmpsStepComp_mode54 ⟨st54, _, _⟩ hmode, hp.c_eq, hcompT])
+      ⟨by decide, by decide, by decide⟩ ⟨by decide, by decide⟩ (Nat.le_add_right _ _) hoff2_end
+      hd.2.2.2.2.2.2 (readBitsVal_of_bits_eq (hp.valOf_lt (LocalCatForest.tourCode x2)) hnode5)
+      ((hp.valOf_lt (LocalCatForest.tourCode x2)).le.trans hd.2.2.2.2.2.2)
+      hp.two_kThr_le_B hB54 ⟨(Nat.le_succ _).trans (htLt.le.trans hd.2.1),
+        hact.symm ▸ Nat.zero_le _, hB54.comp_le.2.2⟩ fun _ _ _ => by simp +zetaDelta [kmpsStepComp]
+  let st13u := compStackStage st54 13 st54.head.tgtIn tc6 { st54.comp with compT := tCur }
+    { st54.tour with fwd := false, node := node2, dir := true, steps := 0, cnt := 0,
+                     goal := 2 * p.kThr, loopRet := 56 }
+    (KMPSBits.mk (c + (tCur + 1) * p.b) p.b p.b node2 (2 ^ p.b) true 55)
   obtain ⟨sU, cntU, cat7, in7, cat7Pos, scanI7, ret7, fwd7, scanU7, hin7, _, hlen7, hcat7,
     hslice7, hout7, hbrU, hreach13u, hB7⟩ :=
-    reaches_unwindBounded_gen hcomp.toIsKMPSCoreMachine st13u cat6 hlen6 hp.toKMPSCoreParamsOk
-      rfl (hp.wCard_eq.symm ▸ hnode2_le) (Nat.zero_le _)
-      (by simpa only [st13u, Nat.zero_add, Nat.sub_zero] using hp.two_kThr_le_B)
-      (by simpa only [st13u, hact] using hc_ex.trans hp.extraBase_le_B)
-      (by simpa only [st13u, hact] using hc_ex.trans hp.extraBase_le_cTot)
-      hB13u hinTgt hinTgt htc6 htc6
-  have hx2_pair : ((nodeOf W node2 hnode2_le, catSlice cat6 st13u.comp.actOff c), true) = x2 := by
-    dsimp only [st13u, node2, LocalCatForest.tourCode]
-    rw [hact, hslice6, nodeOf_valOf]
-    exact Prod.ext rfl hd2.symm
+    reaches_unwindBounded_gen hcomp.toIsKMPSCoreMachine st13u cat6 hlen6 hp.toKMPSCoreParamsOk rfl
+      (hp.wCard_eq.symm ▸ valOf_le _) (Nat.zero_le _) (by simpa [st13u] using hp.two_kThr_le_B) hcB
+      hcC hB13u (hieq ▸ hin5 : st54.head.tgtIn < _) (hieq ▸ hin5 : st54.head.tgtIn < _) htc6 htc6
+  have hx2_pair : ((nodeOf _ node2 (valOf_le _), catSlice cat6 st13u.comp.actOff c), true) = x2 :=
+    tourState_eta (valOf_le _) rfl (by simpa only [st13u, hact] using hslice6.trans hslice5)
+      hd2.symm
   obtain ⟨_, _, hcntU_eq, hxU_eq⟩ := unwindBounded_of_rank F rfl hd2
-    (boundedRank_eq_some_of_mem F hT2_card hT2_2K (Prod.ext rfl hd2) hcnt2) (by
-      dsimp only [st13u, p, W, F] at hx2_pair hbrU ⊢
-      rwa [Nat.sub_zero, hx2_pair] at hbrU)
-  let st56 : KMPSState :=
-    { st13u with
-      head := { st13u.head with
-        mode := 56, inPos := in7, tgtIn := in7, catPos := cat7Pos, tgtCat := cat7Pos },
-      tour := { st13u.tour with
-        fwd := fwd7, node := valOf (LocalCatForest.tourCode (F.tourPrev^[sU] x2)),
-        dir := (F.tourPrev^[sU] x2).2, scanUp := scanU7, scanIdx := scanI7, ret := ret7,
-        steps := 0 + sU, cnt := rT } }
-  have hB56 : st56.Bounded B := by
-    dsimp only [st56, st13u, p, W, F] at hx2_pair hB7 ⊢
-    rwa [hx2_pair, hcntU_eq] at hB7
-  obtain ⟨cat8, tc8, hlen8, htc8, hget8, hrWrite, hB8⟩ :=
-    reaches_compWriteBits (retMode := 54) hcomp st56 cat7 hlen7 (by dsimp only [st56]; decide)
-      (by dsimp only [st56]; decide) rfl rfl hin7 hcat7
-      (by rw [kmpsStepComp_mode56 _ rfl]; simp only [st56, st13u, hp.c_eq]; rfl)
-      (hoff1_end.trans hp.extraBase_le_cTot) (hoff1_end.trans hp.extraBase_le_B)
-      ((readBitsVal_lt cat off1 (2 * p.b)).le.trans h2b_le_B) (by decide) h64 hB56
-  have hcat8_eq : cat8 = cat := cat_eq_of_compPop_write (c := c) (tCur := tCur) (b := p.b)
-    hlenCat hlen8
-    (fun j hj hge ho => by
-      rw [hget6 j hj, ite_eq_right (by dsimp only [p] at ho ⊢; omega)]
-      exact hout5 j hj hge ho)
-    (fun j hj hi => by rw [hget6 j hj, ite_eq_left (by dsimp only [p] at hi ⊢; exact hi)])
-    (fun j hj hge => hout7 j hj (Or.inr (by simpa only [st13u, hact, zero_add] using hge)))
-    (fun j => by
-      have h := congrFun hslice7 j
-      dsimp only [catSlice, st13u, p, W, F] at h hx2_pair ⊢
-      rw [hact] at hx2_pair
-      rw [hact, zero_add, hx2_pair, hxU_eq] at h
-      simpa only [LocalCatForest.tourTape, catSlice, zero_add] using h)
-    (fun j hj => by simpa only [off1, rT, p] using hget8 j hj)
-  exact ⟨in7, tc8, st56.tour, KMPSBits.mk off1 (2 * p.b) (2 * p.b) rT 1 false 54, hin7, htc8,
-    (hrRead.trans (by
-      dsimp only [st56, st13u, p, W, F] at hx2_pair hreach13u ⊢
-      rwa [hx2_pair, hcntU_eq] at hreach13u)).trans (by simpa only [hcat8_eq] using hrWrite), hB8⟩
+    (boundedRank_eq_some_of_mem F hT2_card hT2_2K (Prod.ext rfl hd2) hcnt2)
+    (by simpa only [st13u, Nat.sub_zero, hx2_pair] using hbrU)
+  let st56 := compStackStage st13u 56 in7 cat7Pos st13u.comp { st13u.tour with
+    fwd := fwd7, node := valOf (LocalCatForest.tourCode (F.tourPrev^[sU] x2)),
+    dir := (F.tourPrev^[sU] x2).2, scanUp := scanU7, scanIdx := scanI7, ret := ret7,
+    steps := 0 + sU, cnt := readBitsVal cat (c + tCur * p.b) (2 * p.b) } st13u.bits
+  have hcat7_out (j) (hj : j < cTot) (hge : c ≤ j) : cat7.getD j false =
+      if c + tCur * st54.params.b ≤ j ∧ j < c + tCur * st54.params.b + 2 * st54.params.b
+      then false else cat.getD j false := (compStack_mid_getD hact hj hge hout7 hget6).trans
+    (if h2 : c + (tCur + 1) * st54.params.b ≤ j ∧ j < c + (tCur + 1) * st54.params.b + st54.params.b
+      then (ite_eq_left h2).trans (ite_eq_left (by omega)).symm
+      else (ite_eq_right h2).trans (hout5 j hj hge (by omega)))
+  obtain ⟨cat8, tc8, hlen8, htc8, hslice8, hbits8, hout8, hrWrite, hB8⟩ :=
+    reaches_compStackWrite (off := c + tCur * st54.params.b) (len := 2 * st54.params.b)
+      (val := st56.tour.cnt) (retMode := 54) hcomp st56 cat7 hlen7 hp
+      ⟨show 40 ≤ 56 by decide, show 56 ≠ 54 by decide⟩ rfl rfl hin7 hcat7
+      (by simp +zetaDelta [kmpsStepComp, hp.c_eq]) (Nat.le_add_right _ _) hoff1_end
+      ((readBitsVal_lt ..).le.trans hd.2.2.2.2.2.1) (by decide)
+      (by simpa only [st56, st13u, hx2_pair, hcntU_eq] using hB7)
+      fun j hj h1 => (hcat7_out j hj ((Nat.le_add_right _ _).trans h1.1)).trans (ite_eq_left h1)
+  exact ⟨in7, tc8, st56.tour, _, hin7, htc8, (hrRead.trans
+    (by simpa only [st56, st13u, hx2_pair, hcntU_eq] using hreach13u)).trans
+    (cat_eq_of_region_and_outside hlen8 hlenCat
+      (fun i hi => (hbits8 i hi).trans ((testBit_readBitsVal ..).trans (ite_eq_left hi)))
+      (fun j hj ho => if hjc : j < c then by
+        simpa +zetaDelta [catSlice, hact, hact ▸ hx2_pair, hxU_eq, LocalCatForest.tourTape] using
+          congrFun (hslice8.trans (hact ▸ hslice7)) ⟨j, hjc⟩
+      else (hout8 j hj ho).trans ((hcat7_out j hj (Nat.le_of_not_lt hjc)).trans
+        (ite_eq_right (by omega)))) ▸ hrWrite), hB8⟩
 
 /-- Universal unwinding continuation from any post-solver state (`mode = 51`, same `catMid`) back
 to `mode = 54` with `cat` restored bit-for-bit, preserving `comp.ans`, `query`, `stream`, `pow`,
@@ -1444,45 +1077,52 @@ and `rip`. -/
       KMPSGenReaches mach w B cTot (kmpsCfg w st51 hin2 catMid) (kmpsCfg w st54 hin' cat) ∧
         st54.Bounded B
 
+/-- `KMPSUnwindCont` depends on `stStart` only through `params`, `comp.compT`, `comp.actOff`, and
+`comp.inBrute`. -/
+private theorem KMPSUnwindCont.of_eq_fields {mach : CatalyticStepMachine KMPSState}
+    {w : List Bool} {B cTot : ℕ} {st₁ st₂ st33 : KMPSState} {cat catMid : List Bool}
+    (hp : st₁.params = st₂.params) (hct : st₁.comp.compT = st₂.comp.compT)
+    (hao : st₁.comp.actOff = st₂.comp.actOff) (hib : st₁.comp.inBrute = st₂.comp.inBrute)
+    (h : KMPSUnwindCont mach w B cTot st₁ st33 cat catMid) :
+    KMPSUnwindCont mach w B cTot st₂ st33 cat catMid := by
+  have hstEq (inP' catP' brIdx' : ℕ) (ans' : Bool) (tr' : KMPSTour) (bs' : KMPSBits)
+      (q2 : KMPSQuery) (sr2 : KMPSStream) (pw2 : KMPSPow) (rp2 : KMPSRip) :
+      ({ st₁ with
+        head := { st₁.head with
+          mode := 54, inPos := inP', tgtIn := inP', catPos := catP', tgtCat := catP' },
+        comp := { st₁.comp with brIdx := brIdx', ans := ans' },
+        tour := tr', bits := bs', query := q2, stream := sr2, pow := pw2, rip := rp2 } :
+          KMPSState) =
+      { st₂ with
+        head := { st₂.head with
+          mode := 54, inPos := inP', tgtIn := inP', catPos := catP', tgtCat := catP' },
+        comp := { st₂.comp with brIdx := brIdx', ans := ans' },
+        tour := tr', bits := bs', query := q2, stream := sr2, pow := pw2, rip := rp2 } := by
+    rcases st₁ with ⟨⟨_, _, _, _, _⟩, _, ⟨_, _, _, _, _⟩, _, _, _, _, _, _⟩
+    rcases st₂ with ⟨⟨_, _, _, _, _⟩, _, ⟨_, _, _, _, _⟩, _, _, _, _, _, _⟩
+    simp_all
+  intro in2 cat2Pos ans' tr2 q2 sr2 pw2 rp2 hin2 hcat2 _ hB51
+  obtain ⟨inP', catP', brIdx', tr', bs', hin', hcatP', hr, hB⟩ :=
+    h in2 cat2Pos ans' tr2 q2 sr2 pw2 rp2 hin2 hcat2 hB51
+  exact ⟨inP', catP', brIdx', tr', bs', hin', hcatP',
+    by simpa only [hstEq] using hr, hstEq .. ▸ hB⟩
+
 /-- Direct small-tree exit continuation (`mode 51 → 54`, `inBrute = false`). -/
 private theorem KMPSUnwindCont.ofDirect {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {mach : CatalyticStepMachine KMPSState} (hcomp : IsKMPSCompMachine M eS mach)
     {w : List Bool} {B cTot : ℕ} {st st33 : KMPSState} {cat : List Bool}
     (h64 : 64 ≤ B) (hp : st33.params = st.params) (hcompEq : st33.comp = st.comp)
-    (hbr : st.comp.inBrute = false) (hbits : st33.bits = st.bits) :
+    (hbr : st.comp.inBrute = false) :
     KMPSUnwindCont mach w B cTot st st33 cat cat := by
+  refine KMPSUnwindCont.of_eq_fields hp (congrArg KMPSComp.compT hcompEq)
+    (congrArg KMPSComp.actOff hcompEq) (congrArg KMPSComp.inBrute hcompEq) ?_
   intro in2 cat2Pos ans' tr2 q2 sr2 pw2 rp2 hin2 hcat2 st51 hB51
-  let st54 : KMPSState := { st51 with head := { st51.head with mode := 54 } }
-  have hr51 := kmpsSingle_comp_noflip_gen hcomp (w := w) (st := st51) (st' := st54)
-    (hin := hin2) (cat := cat) (show 40 ≤ 51 by decide) (fun h => by simp [st51] at h) rfl rfl
-    (by rw [kmpsStepComp_mode51 _ rfl]
-        simp only [st51, st54, hcompEq, hbr, Bool.false_eq_true, ↓reduceIte]) hB51 hcat2
-  have hstEq : st54 =
-      { st with
-        head := { st.head with
-          mode := 54, inPos := in2, tgtIn := in2, catPos := cat2Pos, tgtCat := cat2Pos },
-        comp := { st.comp with brIdx := st.comp.brIdx, ans := ans' },
-        tour := tr2, bits := st.bits, query := q2, stream := sr2, pow := pw2, rip := rp2 } := by
-    rcases st with ⟨hd, pr, ⟨ct, ao, bi, ib, an⟩, tr, bs, q, sr, pw, rp⟩
-    rcases st33 with ⟨hd3, pr3, cp3, tr3, bs3, q3, sr3, pw3, rp3⟩
-    dsimp only [st54, st51] at hp hcompEq hbits ⊢
-    subst hp
-    subst hcompEq
-    subst hbits
-    rfl
-  exact ⟨in2, cat2Pos, st.comp.brIdx, tr2, st.bits, hin2, hcat2,
-    by
-      have hcfg : kmpsCfg w st54 hin2 cat = kmpsCfg w
-          { st with
-            head := { st.head with
-              mode := 54, inPos := in2, tgtIn := in2, catPos := cat2Pos, tgtCat := cat2Pos },
-            comp := { st.comp with brIdx := st.comp.brIdx, ans := ans' },
-            tour := tr2, bits := st.bits, query := q2, stream := sr2, pow := pw2, rip := rp2 }
-          hin2 cat := by
-        simp only [kmpsCfg, hstEq]
-      exact hcfg ▸ hr51,
-    hstEq ▸ hB51.with_head_mode ((by decide : 54 ≤ 64).trans h64)⟩
+  exact ⟨in2, cat2Pos, st33.comp.brIdx, tr2, st33.bits, hin2, hcat2,
+    kmpsSingle_comp_noflip_gen hcomp (w := w) (st := st51) (hin := hin2) (cat := cat)
+      (show 40 ≤ 51 by decide) (fun h => by simp [st51] at h) rfl rfl
+      (by simp [kmpsStepComp, st51, hcompEq, hbr]) hB51 hcat2,
+    hB51.with_head_mode ((by decide : 54 ≤ 64).trans h64)⟩
 
 /-- Brute-force fallback unwinding continuation (`mode 51 → 52 → clearSlice → 54`,
 `inBrute = true`): zeroes the brute-force region `[c .. 2*c)` and restores `cat` bit-for-bit. -/
@@ -1493,95 +1133,53 @@ private theorem KMPSUnwindCont.ofBruteClear {k : ℕ} {State : Type} [Fintype St
     (hlenCat : cat.length = cTot) (hlenR : catR.length = cTot)
     (hp : KMPSCompParamsOk M eS w s c st33.params B cTot)
     (hpEq : st33.params = st.params) (hctEq : st33.comp.compT = st.comp.compT)
-    (hbr : st33.comp.inBrute = true) (hbits : st33.bits = st.bits)
+    (hbr : st33.comp.inBrute = true)
     (hzeroB : ∀ i : Fin c, cat.getD (c + i.val) false = false)
     (houtR : ∀ j < cTot, (j < c ∨ 2 * c ≤ j) → catR.getD j false = cat.getD j false) :
     KMPSUnwindCont mach w B cTot
       { st with comp := { st.comp with actOff := 0, inBrute := false } } st33 cat catR := by
+  refine KMPSUnwindCont.of_eq_fields (st₁ := { st33 with comp := { st33.comp with
+      actOff := 0, inBrute := false } }) hpEq hctEq rfl rfl ?_
   intro in2 cat2Pos ans' tr2 q2 sr2 pw2 rp2 hin2 hcat2 st51 hB51
   have h64 := hp.sixtyfour_le_B
   let st52 : KMPSState :=
-    { st51 with
-      head := { st51.head with mode := 52 },
-      comp := { st51.comp with brIdx := 0 } }
+    { st51 with head := { st51.head with mode := 52 }, comp := { st51.comp with brIdx := 0 } }
   have hr51 := kmpsSingle_comp_noflip_gen hcomp (w := w) (st := st51) (st' := st52)
     (hin := hin2) (cat := catR) (show 40 ≤ 51 by decide) (fun h => by simp [st51] at h) rfl rfl
-    (by rw [kmpsStepComp_mode51 _ rfl]; simp only [st51, st52, hbr, ↓reduceIte]) hB51 hcat2
+    (by simp [kmpsStepComp, st51, st52, hbr]) hB51 hcat2
   obtain ⟨hc1, hc2, _⟩ := hB51.comp_le
   obtain ⟨catClr, tcClr, hlenClr, htcClr, hgetClr, hreach52, hBClr⟩ :=
     reaches_clearSlice_gen hcomp st52 catR hlenR hp rfl rfl
-      ((hB51.with_head_mode ((by decide : 52 ≤ 64).trans h64)).with_comp hc1 hc2
-        (Nat.zero_le _)) hin2 hin2 hcat2 hcat2
-  have hcatClr_eq : catClr = cat :=
-    list_eq_of_length_and_getD false (hlenClr.trans hlenCat.symm) fun j hj => by
-      rw [hlenClr] at hj
-      rw [hgetClr j hj]
-      by_cases hinB : c ≤ j ∧ j < 2 * c
-      · rw [ite_eq_left hinB]
-        have h0 := hzeroB ⟨j - c, by omega⟩
-        rw [show c + (j - c) = j by omega] at h0
-        exact h0.symm
-      · rw [ite_eq_right hinB]
-        exact houtR j hj (by omega)
-  let stBase : KMPSState := { st with comp := { st.comp with actOff := 0, inBrute := false } }
-  have hstEq : { st52 with
-      head := { st52.head with
-        mode := 54, inPos := st52.head.tgtIn, catPos := tcClr, tgtCat := tcClr },
-      comp := { st52.comp with actOff := 0, brIdx := c, inBrute := false } } =
-      { stBase with
-        head := { stBase.head with
-          mode := 54, inPos := in2, tgtIn := in2, catPos := tcClr, tgtCat := tcClr },
-        comp := { stBase.comp with brIdx := c, ans := ans' },
-        tour := tr2, bits := st.bits, query := q2, stream := sr2, pow := pw2, rip := rp2 } := by
-    rcases st with ⟨hd, pr, ⟨ct, ao, bi, ib, an⟩, tr, bs, q, sr, pw, rp⟩
-    rcases st33 with ⟨hd3, pr3, ⟨ct3, ao3, bi3, ib3, an3⟩, tr3, bs3, q3, sr3, pw3, rp3⟩
-    dsimp only [stBase, st52, st51] at hpEq hctEq hbits ⊢
-    subst hpEq
-    subst hctEq
-    subst hbits
-    rfl
-  have hcfg : kmpsCfg w
-      { st52 with
-        head := { st52.head with
-          mode := 54, inPos := st52.head.tgtIn, catPos := tcClr, tgtCat := tcClr },
-        comp := { st52.comp with actOff := 0, brIdx := c, inBrute := false } } hin2 catClr =
-      kmpsCfg w
-        { stBase with
-          head := { stBase.head with
-            mode := 54, inPos := in2, tgtIn := in2, catPos := tcClr, tgtCat := tcClr },
-          comp := { stBase.comp with brIdx := c, ans := ans' },
-          tour := tr2, bits := st.bits, query := q2, stream := sr2, pow := pw2, rip := rp2 }
-        hin2 cat := by
-    simp only [kmpsCfg, hcatClr_eq, hstEq, st52, st51]
-  exact ⟨in2, tcClr, c, tr2, st.bits, hin2, htcClr, hcfg ▸ hr51.trans hreach52, hstEq ▸ hBClr⟩
+      ((hB51.with_head_mode ((by decide : 52 ≤ 64).trans h64)).with_comp hc1 hc2 (Nat.zero_le _))
+      hin2 hin2 hcat2 hcat2
+  have hcatClr_eq : catClr = cat := cat_eq_of_region_and_outside hlenClr hlenCat
+    (fun i hi => by
+      have hj : c + i < cTot := (Nat.add_lt_add_left hi c).trans_le
+        ((two_mul c ▸ hp.derived.2.2.2.2.1).trans hp.extraBase_le_cTot)
+      rw [hgetClr (c + i) hj, ite_eq_left ⟨Nat.le_add_right _ _, by omega⟩, hzeroB ⟨i, hi⟩])
+    (fun j hj ho => (hgetClr j hj).trans
+      ((ite_eq_right (show ¬(c ≤ j ∧ j < 2 * c) by omega)).trans
+        (houtR j hj (by simpa only [two_mul] using ho))))
+  exact ⟨in2, tcClr, c, tr2, st33.bits, hin2, htcClr,
+    hcatClr_eq ▸ hr51.trans hreach52, hBClr⟩
 
-/-- Shared small-tree exit step (`mode 41` or `mode 47` → `mode 33`) used by both
-`reaches_bruteSearch_to_solve` and `reaches_compress_to_solve`. -/
-private theorem reaches_compExit33 {k : ℕ} {State : Type} [Fintype State]
-    {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
-    {mach : CatalyticStepMachine KMPSState} (hcomp : IsKMPSCompMachine M eS mach)
-    {w : List Bool} {B cTot in1 cat1Pos : ℕ} {st : KMPSState} {tr1 : KMPSTour}
-    {cat : List Bool} (h64 : 64 ≤ B) (hm : st.head.mode = 40 ∨ st.head.mode = 46)
-    (htLt : tr1.steps < 2 * st.params.kThr)
-    (hB1 : (compBranchState st (st.head.mode + 1) in1 cat1Pos tr1).Bounded B)
-    (hin1 : in1 < w.length + 2) (hcat1 : cat1Pos ≤ cTot) :
-    let st33 : KMPSState :=
-      { compBranchState st (st.head.mode + 1) in1 cat1Pos tr1 with
-        head := { (compBranchState st (st.head.mode + 1) in1 cat1Pos tr1).head with mode := 33 } }
-    KMPSGenReaches mach w B cTot
-      (kmpsCfg w (compBranchState st (st.head.mode + 1) in1 cat1Pos tr1) hin1 cat)
-      (kmpsCfg w st33 hin1 cat) ∧ st33.Bounded B := by
-  let stB := compBranchState st (st.head.mode + 1) in1 cat1Pos tr1
-  refine ⟨kmpsSingle_comp_noflip_gen hcomp (w := w) (st := stB)
-      (st' := { stB with head := { stB.head with mode := 33 } }) (hin := hin1) (cat := cat)
-      (by dsimp only [stB, compBranchState]; omega)
-      (by dsimp only [stB, compBranchState]; omega) rfl rfl ?_ hB1 hcat1,
-    hB1.with_head_mode ((by decide : 33 ≤ 64).trans h64)⟩
-  rcases hm with hm | hm
-  · rw [kmpsStepComp_mode41 _ (by dsimp only [stB, compBranchState]; omega)]
-    simp only [stB, htLt, ↓reduceIte]
-  · rw [kmpsStepComp_mode47 _ (by dsimp only [stB, compBranchState]; omega)]
-    simp only [stB, htLt, ↓reduceIte]
+/-- Internal brute-force postcondition packaging the 12 small-tree solver entry properties. -/
+private def KMPSBruteGoal {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    (mach : CatalyticStepMachine KMPSState) (w : List Bool) (s c B cTot : ℕ)
+    (stBase stR : KMPSState) (hinR : stR.head.inPos < w.length + 2)
+    (cat catR : List Bool) : Prop :=
+  ∃ (st33 : KMPSState) (hin33 : st33.head.inPos < w.length + 2) (catMid : List Bool),
+    st33.head.mode = 33 ∧ st33.head.inPos = st33.head.tgtIn ∧
+    st33.head.catPos = st33.head.tgtCat ∧ st33.head.catPos ≤ cTot ∧
+    st33.params = stBase.params ∧ st33.comp.actOff = c ∧
+    st33.comp.actOff + c ≤ stBase.params.extraBase ∧
+    st33.Bounded B ∧ catMid.length = cTot ∧
+    ((ptmForest M eS w s c).treeFinset (catSlice catMid st33.comp.actOff c)).card <
+      stBase.params.kThr ∧
+    KMPSGenReaches mach w B cTot (kmpsCfg w stR hinR catR) (kmpsCfg w st33 hin33 catMid) ∧
+    KMPSUnwindCont mach w B cTot
+      { stBase with comp := { stBase.comp with actOff := 0, inBrute := false } } st33 cat catMid
 
 /-- Brute-force fallback search (`modes 46..53`) finding a small-tree catalyst in region `B` and
 supplying the universal clear-and-return unwinding continuation (`mode 51 → 52 → 54`). -/
@@ -1596,25 +1194,11 @@ private theorem reaches_bruteSearch_to_solve {k : ℕ} {State : Type} [Fintype S
     (hB : st.Bounded B) (hin : st.head.inPos < w.length + 2)
     (htgtIn : st.head.tgtIn < w.length + 2) (hcat : st.head.catPos ≤ cTot)
     (htgtCat : st.head.tgtCat ≤ cTot) :
-    ∃ (st33 : KMPSState) (hin33 : st33.head.inPos < w.length + 2) (catMid : List Bool),
-      st33.head.mode = 33 ∧ st33.head.inPos = st33.head.tgtIn ∧
-      st33.head.catPos = st33.head.tgtCat ∧ st33.head.catPos ≤ cTot ∧
-      st33.params = st.params ∧ st33.comp.actOff = c ∧
-      st33.comp.actOff + c ≤ st.params.extraBase ∧
-      st33.Bounded B ∧ catMid.length = cTot ∧
-      ((ptmForest M eS w s c).treeFinset (catSlice catMid st33.comp.actOff c)).card <
-        st.params.kThr ∧
-      KMPSGenReaches mach w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st33 hin33 catMid) ∧
-      KMPSUnwindCont mach w B cTot
-        { st with comp := { st.comp with actOff := 0, inBrute := false } } st33 cat catMid := by
+    KMPSBruteGoal M eS mach w s c B cTot st st hin cat cat := by
   obtain ⟨_, _, _, _, h2c, _, _⟩ := hp.derived
-  have h64 := hp.sixtyfour_le_B
-  let F := ptmForest M eS w s c
-  obtain ⟨τGood, hτGood⟩ := F.exists_treeFinset_card_lt (K := st.params.kThr) (by
-    have := hp.two_wCard_le
-    have := hp.two_pow_b_le
-    rw [hp.wCard_eq] at *
-    omega)
+  have h2W := (hp.wCard_eq ▸ hp.two_wCard_le).trans hp.two_pow_b_le
+  obtain ⟨τGood, hτGood⟩ := (ptmForest M eS w s c).exists_treeFinset_card_lt (K := st.params.kThr)
+    (by omega)
   have : NeZero (2 ^ c) := ⟨(Nat.two_pow_pos c).ne'⟩
   let mGood : ℕ := (Catalytic.ofBits τGood).val
   have hmGood_lt : mGood < 2 ^ c := ZMod.val_lt _
@@ -1623,65 +1207,50 @@ private theorem reaches_bruteSearch_to_solve {k : ℕ} {State : Type} [Fintype S
       (hinR : stR.head.inPos < w.length + 2),
       stR.head.tgtIn < w.length + 2 → m ≤ mGood → mGood - m = rem → catR.length = cTot →
       stR.params = st.params → stR.head.mode = 46 → stR.comp.compT = st.comp.compT →
-      stR.comp.actOff = c → stR.comp.inBrute = true → stR.bits = st.bits →
+      stR.comp.actOff = c → stR.comp.inBrute = true →
       (∀ i : Fin c, catR.getD (c + i.val) false = m.testBit i.val) →
       (∀ j < cTot, (j < c ∨ 2 * c ≤ j) → catR.getD j false = cat.getD j false) →
       stR.Bounded B → stR.head.catPos ≤ cTot → stR.head.tgtCat ≤ cTot →
-      ∃ (st33 : KMPSState) (hin33 : st33.head.inPos < w.length + 2) (catMid : List Bool),
-        st33.head.mode = 33 ∧ st33.head.inPos = st33.head.tgtIn ∧
-        st33.head.catPos = st33.head.tgtCat ∧ st33.head.catPos ≤ cTot ∧
-        st33.params = st.params ∧ st33.comp.actOff = c ∧
-        st33.comp.actOff + c ≤ st.params.extraBase ∧
-        st33.Bounded B ∧ catMid.length = cTot ∧
-        (F.treeFinset (catSlice catMid st33.comp.actOff c)).card < st.params.kThr ∧
-        KMPSGenReaches mach w B cTot (kmpsCfg w stR hinR catR) (kmpsCfg w st33 hin33 catMid) ∧
-        KMPSUnwindCont mach w B cTot
-          { st with comp := { st.comp with actOff := 0, inBrute := false } } st33 cat catMid := by
+      KMPSBruteGoal M eS mach w s c B cTot st stR hinR cat catR := by
     intro rem
     induction rem using Nat.strong_induction_on with
     | ind rem ih =>
-      intro m stR catR hinR htgtInR hmLe hrem hlenR hpR hmR hctR hactR hbrR hbitsR hbitsM houtR
-        hBR hcatR htgtCatR
+      intro m stR catR hinR htgtInR hmLe hrem hlenR hpR hmR hctR hactR hbrR hbitsM houtR hBR
+        hcatR htgtCatR
       have hpR' : KMPSCompParamsOk M eS w s c stR.params B cTot := hpR.symm ▸ hp
       rcases reaches_compTest_branch_gen hcomp stR catR hlenR hpR' (Or.inr hmR)
-          (by rw [hpR, hactR]; omega) hBR hinR htgtInR hcatR htgtCatR with
-        ⟨hsm, in1, cat1Pos, tr1, hin1, hcat1, htLt, hreach46, hB1⟩ |
+          (hpR.symm ▸ hactR.symm ▸ show c + c ≤ st.params.extraBase by omega) hBR hinR htgtInR
+          hcatR htgtCatR with
+        ⟨hsm, in1, cat1Pos, tr1, hin1, hcat1, hreach33, hB33⟩ |
         ⟨hbig, in2, cat2Pos, tr2, hin2, hcat2, hreach48, hB2⟩
-      · obtain ⟨hr47, hB33⟩ := reaches_compExit33 hcomp h64 (Or.inr hmR) htLt hB1 hin1 hcat1
-        let stB := compBranchState stR (stR.head.mode + 1) in1 cat1Pos tr1
-        exact ⟨{ stB with head := { stB.head with mode := 33 } }, hin1, catR, rfl, rfl, rfl, hcat1,
-          hpR, hactR, by dsimp only [stB, compBranchState]; rw [hactR]; omega, hB33, hlenR,
-          hpR ▸ hsm, hreach46.trans hr47,
-          KMPSUnwindCont.ofBruteClear hcomp hlenCat hlenR hpR' hpR hctR hbrR hbitsR hzeroB houtR⟩
+      · exact ⟨compBranchState stR 33 in1 cat1Pos tr1, hin1, catR, rfl, rfl, rfl, hcat1, hpR, hactR,
+          hactR.symm ▸ show c + c ≤ st.params.extraBase by omega, hB33, hlenR, hpR ▸ hsm,
+          hreach33,
+          KMPSUnwindCont.ofBruteClear hcomp hlenCat hlenR hpR' hpR hctR hbrR hzeroB houtR⟩
       · cases rem with
         | zero =>
-          have hmeq : m = mGood := by omega
-          have hsliceEq : catSlice catR stR.comp.actOff c = τGood := by
-            funext i
+          have hsliceEq : catSlice catR stR.comp.actOff c = τGood := funext fun i => by
             dsimp only [catSlice]
-            rw [hactR, hbitsM i, hmeq, ← hmGood_tb]
-          dsimp only [F] at hτGood
+            rw [hactR, hbitsM i, show m = mGood by omega, congrFun hmGood_tb i]
           rw [hsliceEq, hpR] at hbig
           omega
         | succ rem' =>
           let st48 := compBranchState stR (stR.head.mode + 2) in2 cat2Pos tr2
           obtain ⟨cat3, tc3, br3, hlen3, htc3, hbits3, hout3, hreachInc, hB3⟩ :=
-            reaches_incBrute_gen hcomp st48 catR hlenR hpR'
-              (by dsimp only [st48, compBranchState]; omega) (by omega) hbitsM hB2 hin2 hin2
-              hcat2 hcat2
-          let stNext : KMPSState :=
-            { st48 with
-              head := { st48.head with mode := 46, inPos := in2, catPos := tc3, tgtCat := tc3 },
-              comp := { st48.comp with brIdx := br3 } }
+            reaches_incBrute_gen hcomp st48 catR hlenR hpR' (by simp [st48, hmR])
+              (by omega) hbitsM hB2 hin2 hin2 hcat2 hcat2
+          let st46' : KMPSState := { st48 with
+            head := { st48.head with mode := 46, inPos := in2, catPos := tc3, tgtCat := tc3 },
+            comp := { st48.comp with brIdx := br3 } }
           obtain ⟨st33, hin33, catMid, hm33, hi33, hc33, hcp33, hp33, ha33, hex33, hB33, hlenM,
             hsmM, hreachRest, hcont⟩ :=
-            ih rem' (Nat.lt_succ_self _) (m + 1) stNext cat3 hin2 hin2 (by omega) (by omega) hlen3
-              hpR rfl hctR hactR hbrR hbitsR hbits3
+            ih rem' (Nat.lt_succ_self _) (m + 1) st46' cat3 hin2 hin2 (by omega) (by omega) hlen3
+              hpR rfl hctR hactR hbrR hbits3
               (fun j hj hout => (hout3 j hj hout).trans (houtR j hj hout)) hB3 htc3 htc3
           exact ⟨st33, hin33, catMid, hm33, hi33, hc33, hcp33, hp33, ha33, hex33, hB33, hlenM,
             hsmM, (hreach48.trans hreachInc).trans hreachRest, hcont⟩
   exact hloop mGood 0 st cat hin htgtIn (Nat.zero_le _) (Nat.sub_zero _) hlenCat rfl hmode rfl hact
-    hbr rfl (fun i => by rw [hzeroB i]; simp) (fun _ _ _ => rfl) hB hcat htgtCat
+    hbr (fun i => (hzeroB i).trans (Nat.zero_testBit i.val).symm) (fun _ _ _ => rfl) hB hcat htgtCat
 
 /-- Recursive pop continuation combinator: lifts an inner `KMPSUnwindCont` through one
 `reaches_compPop_gen` step. -/
@@ -1715,53 +1284,19 @@ private theorem KMPSUnwindCont.ofPop {k : ℕ} {State : Type} [Fintype State]
         then false else cat.getD j false)
     (hcontRec : KMPSUnwindCont mach w B cTot st40' st33 cat5 catMid) :
     KMPSUnwindCont mach w B cTot st st33 cat catMid := by
+  refine KMPSUnwindCont.of_eq_fields (st₁ := { st40' with comp := { st40'.comp with
+      compT := st.comp.compT } }) hp' rfl (hact'.trans hact.symm) hbr' ?_
   intro in2 cat2Pos ans' tr2 q2 sr2 pw2 rp2 hin2 hcat2 _ hB51
   obtain ⟨in5, cat5Pos, br5, tr5, bs5', hin5, hcat5, hreachUnw, hBRec⟩ :=
     hcontRec in2 cat2Pos ans' tr2 q2 sr2 pw2 rp2 hin2 hcat2 hB51
   let st54' : KMPSState :=
-    { st40' with
-      head := { st40'.head with
-        mode := 54, inPos := in5, tgtIn := in5, catPos := cat5Pos, tgtCat := cat5Pos },
-      comp := { st40'.comp with brIdx := br5, ans := ans' },
-      tour := tr5, bits := bs5', query := q2, stream := sr2, pow := pw2, rip := rp2 }
+    { (compStackStage st40' 54 in5 cat5Pos { st40'.comp with brIdx := br5, ans := ans' } tr5 bs5')
+      with query := q2, stream := sr2, pow := pw2, rip := rp2 }
   obtain ⟨in7, tc8, tr7, bs8, hin7, htc8, hreachPop, hBPop⟩ :=
     reaches_compPop_gen hcomp st54' cat cat5 hlenCat hlen5 (hp'.symm ▸ hp) rfl hact' hct'
       (hp'.symm ▸ htLt) hT2_card (hp'.symm ▸ hT2_2K) hd2 (hp'.symm ▸ hcnt2) hslice5
       (hp'.symm ▸ hnode5) (hp'.symm ▸ hout5) hBRec hin5 rfl hcat5 rfl
-  have hstEq : { st54' with
-      head := { st54'.head with
-        mode := 54, inPos := in7, tgtIn := in7, catPos := tc8, tgtCat := tc8 },
-      comp := { st54'.comp with compT := st.comp.compT }, tour := tr7, bits := bs8 } =
-      { st with
-        head := { st.head with
-          mode := 54, inPos := in7, tgtIn := in7, catPos := tc8, tgtCat := tc8 },
-        comp := { st.comp with brIdx := br5, ans := ans' },
-        tour := tr7, bits := bs8, query := q2, stream := sr2, pow := pw2, rip := rp2 } := by
-    rcases st with ⟨hd, pr, ⟨ct, ao, bi, ib, an⟩, tr, bs, q, sr, pw, rp⟩
-    rcases st40' with ⟨hd', pr', ⟨ct', ao', bi', ib', an'⟩, tr', bs', q', sr', pw', rp'⟩
-    dsimp only [st54'] at hp' hact hact' hbr' ⊢
-    subst hp'
-    subst hact
-    subst hact'
-    subst hbr'
-    rfl
-  exact ⟨in7, tc8, br5, tr7, bs8, hin7, htc8,
-    (by
-      have hcfg : kmpsCfg w
-          { st54' with
-            head := { st54'.head with
-              mode := 54, inPos := in7, tgtIn := in7, catPos := tc8, tgtCat := tc8 },
-            comp := { st54'.comp with compT := st.comp.compT }, tour := tr7, bits := bs8 }
-            hin7 cat =
-          kmpsCfg w
-            { st with
-              head := { st.head with
-                mode := 54, inPos := in7, tgtIn := in7, catPos := tc8, tgtCat := tc8 },
-              comp := { st.comp with brIdx := br5, ans := ans' },
-              tour := tr7, bits := bs8, query := q2, stream := sr2, pow := pw2, rip := rp2 }
-            hin7 cat := by
-        simp only [kmpsCfg, hstEq]
-      exact hcfg ▸ hreachUnw.trans hreachPop), hstEq ▸ hBPop⟩
+  exact ⟨in7, tc8, br5, tr7, bs8, hin7, htc8, hreachUnw.trans hreachPop, hBPop⟩
 
 /-- **Generalized KMPS compress-or-compute engine (`modes 40..56`)**: from `mode = 40`, pure
 `KMPSGenReaches` reaches a small-tree entry configuration `(st33, catMid)` (`|treeFinset| < K`)
@@ -1792,80 +1327,57 @@ theorem reaches_compress_to_solve {k : ℕ} {State : Type} [Fintype State]
   induction rem using Nat.strong_induction_on generalizing st cat hin htgtIn hcat htgtCat with
   | ind rem ih =>
     obtain ⟨_, _, hcB, hc_mb, h2c, _, _⟩ := hp.derived
-    have h64 := hp.sixtyfour_le_B
-    have hexC := hp.extraBase_le_cTot
-    have hexEq := hp.extraBase_eq
     have hc_ex : 0 + c ≤ st.params.extraBase := by omega
     rcases reaches_compTest_branch_gen hcomp st cat hlenCat hp (Or.inl hmode)
         (hact.symm ▸ hc_ex) hB hin htgtIn hcat htgtCat with
-      ⟨hsm, in1, cat1Pos, tr1, hin1, hcat1, htLt, hreach40, hB1⟩ |
+      ⟨hsm, in1, cat1Pos, tr1, hin1, hcat1, hreach33, hB33⟩ |
       ⟨hbig0, in2, cat2Pos, tr2, hin2, hcat2, hreach42, hB42⟩
-    · obtain ⟨hr41, hB33⟩ := reaches_compExit33 hcomp h64 (Or.inl hmode) htLt hB1 hin1 hcat1
-      let stB := compBranchState st (st.head.mode + 1) in1 cat1Pos tr1
-      exact ⟨{ stB with head := { stB.head with mode := 33 } }, hin1, cat, rfl, rfl, rfl, hcat1,
-        rfl, by dsimp only [stB, compBranchState]; rw [hact]; exact hc_ex, hB33, hlenCat, hsm,
-        hreach40.trans hr41, KMPSUnwindCont.ofDirect hcomp h64 rfl rfl hbr rfl⟩
+    · exact ⟨compBranchState st 33 in1 cat1Pos tr1, hin1, cat, rfl, rfl, rfl, hcat1, rfl,
+        hact.symm ▸ hc_ex, hB33, hlenCat, hsm, hreach33,
+        KMPSUnwindCont.ofDirect hcomp hp.sixtyfour_le_B rfl rfl hbr⟩
     · let st42 := compBranchState st (st.head.mode + 2) in2 cat2Pos tr2
-      have hm42 : st42.head.mode = 42 := by dsimp only [st42, compBranchState]; omega
       cases rem with
       | zero =>
-        let st46 : KMPSState :=
-          { st42 with
-            head := { st42.head with mode := 46 },
-            comp := { st42.comp with actOff := c, inBrute := true } }
+        let st46 : KMPSState := { st42 with
+          head := { st42.head with mode := 46 },
+          comp := { st42.comp with actOff := c, inBrute := true } }
         have hr42 := kmpsSingle_comp_noflip_gen hcomp (w := w) (st := st42) (st' := st46)
-          (hin := hin2) (cat := cat) (by omega) (by omega) rfl rfl
-          (by rw [kmpsStepComp_mode42 _ hm42]
-              have hnotLt : ¬ st.comp.compT + 1 < st.params.mSteps := by omega
-              simp only [st42, st46, hp.c_eq, hnotLt, ↓reduceIte]) hB42 hcat2
-        obtain ⟨hc1, _, hc3⟩ := hB.comp_le
-        have hc_le_tb : c ≤ st.comp.compT * st.params.b := by
-          have : st.comp.compT = st.params.mSteps - 1 := by omega
-          rwa [this]
+          (hin := hin2) (cat := cat) (show 40 ≤ st.head.mode + 2 by omega) (by simp [st42, hmode])
+          rfl rfl (by simp [kmpsStepComp, st42, st46, hmode, hp.c_eq,
+            show ¬ st.comp.compT + 1 < st.params.mSteps by omega]) hB42 hcat2
         obtain ⟨st33, hin33, catMid, hm33, hi33, hc33, hcp33, hp33, _, hex33, hB33, hlenM,
           hsmM, hreach46, hcont⟩ :=
           reaches_bruteSearch_to_solve hcomp st46 cat hlenCat hp rfl rfl rfl
-            (fun i => hzeroPref i.val (lt_of_lt_of_le i.isLt hc_le_tb))
-            ((hB42.with_head_mode ((by decide : 46 ≤ 64).trans h64)).with_comp hc1 hcB hc3)
-            hin2 hin2 hcat2 hcat2
-        refine ⟨st33, hin33, catMid, hm33, hi33, hc33, hcp33, hp33, hex33, hB33, hlenM, hsmM,
-          (hreach42.trans hr42).trans hreach46, fun in2 cat2Pos ans' tr2 q2 sr2 pw2 rp2 hin2 hcat2
-            hB51 => ?_⟩
-        obtain ⟨inP', catP', brIdx', tr', bs', hin', hcatP', hrU, hBU⟩ :=
-          hcont in2 cat2Pos ans' tr2 q2 sr2 pw2 rp2 hin2 hcat2 hB51
-        exact ⟨inP', catP', brIdx', tr', bs', hin', hcatP',
-          by simpa only [st46, st42, compBranchState, hact, hbr] using hrU,
-          by simpa only [st46, st42, compBranchState, hact, hbr] using hBU⟩
+            (fun i => hzeroPref i.val (i.isLt.trans_le
+              ((show st.comp.compT = st.params.mSteps - 1 by omega) ▸ hc_mb)))
+            ((hB42.with_head_mode ((by decide : 46 ≤ 64).trans hp.sixtyfour_le_B)).with_comp
+              hB.comp_le.1 hcB hB.comp_le.2.2) hin2 hin2 hcat2 hcat2
+        exact ⟨st33, hin33, catMid, hm33, hi33, hc33, hcp33, hp33, hex33, hB33, hlenM, hsmM,
+          (hreach42.trans hr42).trans hreach46, KMPSUnwindCont.of_eq_fields
+            (st₁ := { st46 with comp := { st46.comp with actOff := 0, inBrute := false } })
+            rfl rfl hact.symm hbr.symm hcont⟩
       | succ rem' =>
         have htLt : st.comp.compT + 1 < st.params.mSteps := by omega
         obtain ⟨T2, cat5, in4, tc5, tr4, bs5, hin4, hT2_card, hT2_2K, hd2, hcnt2, hlen5, htc5,
           hslice5, hnode5, hout5, hreachPush, hB40'⟩ :=
-          reaches_compPush_gen hcomp st42 cat hlenCat hp hm42 hact htLt (hact ▸ hbig0) hB42 hin2
-            rfl hcat2 rfl
-        let st40' : KMPSState :=
-          { st42 with
-            head := { st42.head with
-              mode := 40, inPos := in4, tgtIn := in4, catPos := tc5, tgtCat := tc5 },
-            comp := { st42.comp with compT := st.comp.compT + 1 }, tour := tr4, bits := bs5 }
-        have hzero_rec : ∀ j < (st.comp.compT + 1) * st.params.b,
+          reaches_compPush_gen hcomp st42 cat hlenCat hp (by simp [st42, hmode]) hact htLt
+            (hact ▸ hbig0) hB42 hin2 rfl hcat2 rfl
+        let st40' := compStackStage st42 40 in4 tc5
+          { st42.comp with compT := st.comp.compT + 1 } tr4 bs5
+        have hzero_rec (j) (hj : j < (st.comp.compT + 1) * st.params.b) :
             cat5.getD (c + j) false = false := by
-          intro j hj
-          have hjC : c + j < cTot := by
-            have := Nat.mul_le_mul_right st.params.b htLt.le
-            omega
-          rw [hout5 (c + j) hjC (Nat.le_add_right _ _) (Or.inl (Nat.add_lt_add_left hj c))]
-          by_cases hge1 : st.comp.compT * st.params.b ≤ j
-          · have : (st.comp.compT + 1) * st.params.b =
-                st.comp.compT * st.params.b + st.params.b := by ring
-            dsimp only [st42, compBranchState]
-            rw [ite_eq_left (by omega)]
-          · dsimp only [st42, compBranchState] at hge1 ⊢
-            rw [ite_eq_right (by omega)]
-            exact hzeroPref j (by omega)
+          dsimp only [st42, compBranchState] at hout5
+          have : (st.comp.compT + 1) * st.params.b =
+              st.comp.compT * st.params.b + st.params.b := by ring
+          rw [hout5 (c + j) (lt_of_lt_of_le (Nat.add_lt_add_left hj c)
+            ((Nat.add_le_add_left (Nat.mul_le_mul_right _ htLt.le) c).trans
+              (hp.extraBase_eq ▸ hp.extraBase_le_cTot)))
+            (Nat.le_add_right _ _) (Or.inl (Nat.add_lt_add_left hj c))]
+          exact if h1 : _ then ite_eq_left h1 else (ite_eq_right h1).trans (hzeroPref j (by omega))
         obtain ⟨st33, hin33, catMid, hm33, hi33, hc33, hcp33, hp33, hex33, hB33, hlenM, hsmM,
           hreachRec, hcontRec⟩ :=
           ih rem' (Nat.lt_succ_self _) st40' cat5 hlen5 hp rfl hact hbr htLt hzero_rec hB40'
-            hin4 hin4 htc5 htc5 (by dsimp only [st40', st42, compBranchState]; omega)
+            hin4 hin4 htc5 htc5 (show st.params.mSteps - 1 - (st.comp.compT + 1) = rem' by omega)
         exact ⟨st33, hin33, catMid, hm33, hi33, hc33, hcp33, hp33, hex33, hB33, hlenM, hsmM,
           (hreach42.trans hreachPush).trans hreachRec,
           KMPSUnwindCont.ofPop (st40' := st40') hcomp hlenCat hlen5 hp rfl hact hact rfl rfl htLt
