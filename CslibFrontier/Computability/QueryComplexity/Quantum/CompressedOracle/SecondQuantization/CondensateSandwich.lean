@@ -1299,51 +1299,64 @@ theorem normBound_prod_krausOp_sub_sandwiched {n ℓ m r R : ℕ} {κ ε : ℝ}
       (((List.ofFn fun i : Fin m => krausOp n ℓ κ (x i) (y i)).prod -
         (List.ofFn fun i : Fin m => sandwichedKrausOp n ℓ κ R r (x i) (y i)).prod) *
         conProj n ℓ 0) ε := by
-  let K_op (i : Fin m) := krausOp n ℓ κ (x i) (y i)
-  let M_op (i : Fin m) := conProj n ℓ r * K_op i * conProj n ℓ r
-  let S_op (i : Fin m) := sandwichedKrausOp n ℓ κ R r (x i) (y i)
-  have hhyb1 :=
-    normBound_prod_krausOp_sub_conProj_sandwiched (n := n) (ℓ := ℓ) hκ0 hκ1 hε0 hε1 hr x y
-  have hhyb2 : NormBound (((List.ofFn M_op).prod - (List.ofFn S_op).prod) * conProj n ℓ 0)
-      (ε / 2) := by
-    have hstep (i : Fin m) : NormBound (M_op i - S_op i) (ε / (2 * (m + 1 : ℝ))) := by
+  have hcomb (K_op M_op S_op : Fin m → Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)
+      (P0 : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)
+      (h1 : NormBound (((List.ofFn K_op).prod - (List.ofFn M_op).prod) * P0) (ε / 2))
+      (hM1 : ∀ i, NormBound (M_op i) 1) (hS1 : ∀ i, NormBound (S_op i) 1)
+      (hstep : ∀ i, NormBound (M_op i - S_op i) (ε / (2 * (m + 1 : ℝ))))
+      (hP0 : NormBound P0 1) :
+      NormBound (((List.ofFn K_op).prod - (List.ofFn S_op).prod) * P0) ε := by
+    have hb := normBound_listProd_sub (List.ofFn M_op) (List.ofFn S_op)
+      (b := 1) (δ := ε / (2 * (m + 1 : ℝ))) le_rfl (by positivity) (by simp)
+      (fun A hA => by
+        obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hA
+        exact hM1 i)
+      (fun B hB => by
+        obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hB
+        exact hS1 i)
+      (fun i => by
+        simp only [Fin.getElem_fin, List.getElem_ofFn, Fin.val_cast]
+        exact hstep ⟨i.val, by simpa using i.isLt⟩)
+    simp only [List.length_ofFn, one_pow, mul_one] at hb
+    have hhyb2 : NormBound (((List.ofFn M_op).prod - (List.ofFn S_op).prod) * P0) (ε / 2) := by
+      refine (hb.mul hP0).mono ?_
+      rw [mul_one, mul_div_assoc', div_le_div_iff₀ (by positivity) (by norm_num)]
+      nlinarith
+    have hsplit : ((List.ofFn K_op).prod - (List.ofFn S_op).prod) * P0 =
+        ((List.ofFn K_op).prod - (List.ofFn M_op).prod) * P0 +
+        ((List.ofFn M_op).prod - (List.ofFn S_op).prod) * P0 := by
+      simp only [Matrix.sub_mul]
+      abel
+    rw [hsplit]
+    simpa only [add_halves] using h1.add hhyb2
+  refine hcomb (fun i => krausOp n ℓ κ (x i) (y i))
+    (fun i => conProj n ℓ r * krausOp n ℓ κ (x i) (y i) * conProj n ℓ r)
+    (fun i => sandwichedKrausOp n ℓ κ R r (x i) (y i)) (conProj n ℓ 0)
+    (normBound_prod_krausOp_sub_conProj_sandwiched (n := n) (ℓ := ℓ) hκ0 hκ1 hε0 hε1 hr x y)
+    (fun i => by
+      simpa only [one_mul] using
+        ((normBound_conProj n ℓ r).mul (normBound_krausOp n ℓ hκ0 _ _)).mul
+          (normBound_conProj n ℓ r))
+    (fun i => normBound_sandwichedKrausOp n ℓ hκ0 R r _ _)
+    (fun i => by
       by_cases hy0 : y i = 0
-      · have heq : S_op i = M_op i := by
-          simp only [S_op, M_op, K_op, hy0]
-          exact sandwichedKrausOp_zero_eq (by rw [sandwichOuterRad_eq] at hR; omega) κ (x i)
+      · have hrR : r ≤ R := by
+          rw [sandwichOuterRad_eq] at hR
+          omega
+        have heq : sandwichedKrausOp n ℓ κ R r (x i) (y i) =
+            conProj n ℓ r * krausOp n ℓ κ (x i) (y i) * conProj n ℓ r := by
+          rw [hy0]
+          exact sandwichedKrausOp_zero_eq hrR κ (x i)
         rw [heq, sub_self]
         exact normBound_zero (by positivity)
       · have hε2 : ε / (2 * (m + 1 : ℝ)) / 2 = ε / (4 * (m + 1 : ℝ)) := by
           field_simp
           ring
         have hR' : r + 2 * aKrausDeg 1 r (ε / (2 * (m + 1 : ℝ)) / 2) ≤ R := by
-          rw [hε2]
+          rw [hε2, ← sandwichOuterRad_eq]
           exact hR
-        exact normBound_single_krausOp_sub_sandwiched hκ0 hκ1 (by positivity) (x i) hy0 hR'
-    have hM1 (i : Fin m) : NormBound (M_op i) 1 := by
-      simpa only [one_mul] using
-        ((normBound_conProj n ℓ r).mul (normBound_krausOp n ℓ hκ0 _ _)).mul
-          (normBound_conProj n ℓ r)
-    have hb := normBound_listProd_sub (List.ofFn M_op) (List.ofFn S_op)
-      (b := 1) (δ := ε / (2 * (m + 1 : ℝ))) le_rfl (by positivity) (by simp)
-      (fun A hA => by obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hA; exact hM1 i)
-      (fun B hB => by
-        obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hB
-        exact normBound_sandwichedKrausOp n ℓ hκ0 R r _ _)
-      (fun i => by
-        simp only [Fin.getElem_fin, List.getElem_ofFn, Fin.val_cast]
-        exact hstep ⟨i.val, by simpa using i.isLt⟩)
-    simp only [List.length_ofFn, one_pow, mul_one] at hb
-    refine (hb.mul (normBound_conProj n ℓ 0)).mono ?_
-    rw [mul_one, mul_div_assoc', div_le_div_iff₀ (by positivity) (by norm_num)]
-    nlinarith
-  have hsplit : ((List.ofFn K_op).prod - (List.ofFn S_op).prod) * conProj n ℓ 0 =
-      ((List.ofFn K_op).prod - (List.ofFn M_op).prod) * conProj n ℓ 0 +
-      ((List.ofFn M_op).prod - (List.ofFn S_op).prod) * conProj n ℓ 0 := by
-    simp only [Matrix.sub_mul]
-    abel
-  rw [hsplit]
-  simpa only [add_halves] using hhyb1.add hhyb2
+        exact normBound_single_krausOp_sub_sandwiched hκ0 hκ1 (by positivity) (x i) hy0 hR')
+    (normBound_conProj n ℓ 0)
 
 end CondensateContainmentAndSandwich
 
