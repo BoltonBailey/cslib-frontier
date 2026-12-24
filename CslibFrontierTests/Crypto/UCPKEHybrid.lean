@@ -27,9 +27,11 @@ This regression suite imports `UCPKE.Hybrid` via ordinary imports and exercises:
    (not an IND-CCA2 witness).
 2. **Hybrid execution, profile admission, and first-write-wins collision**: separates real
    `pkeProtocol idPKE` and `hybridMachine idPKE 0` from `hybridMachine idPKE 1`, verifies
-   non-vacuous admission of `probeEnv` at `C = ∅` via real/ideal endpoint `Computational.ReplyCap`s
-   (`PKEReplyFit`, without unfolding `hybridMachine`), and checks first-write-wins ciphertext
-   collision on `hybridMachine idPKE 2`.
+   non-vacuous simulator-independent admission of `probeEnv` at `C = ∅` via source-side
+   `Computational.ProtocolCap` on `pkeProtocol idPKE` (without unfolding `hybridMachine` or
+   depending on `pkeSim`), checks `C = {1}` sealed-coin black-box port corruption (and `fpke`
+   corrupt-encryptor masking), and checks first-write-wins ciphertext collision on
+   `hybridMachine idPKE 2`.
 -/
 
 namespace CslibFrontierTests.Crypto.UCPKEHybrid
@@ -110,61 +112,112 @@ private theorem probeEnv_isPPT : probeEnv.IsPPT pkePartyPort pkeRealNetPort := b
     map_eq_bind_pure_comp]
   rfl
 
-private theorem probeEnv_replyFit :
-    PKEReplyFit idPKE ∅ (absorbAdversary ∅ (dummyAdversary 2 _ _) probeEnv) := by
-  refine ⟨⟨fun _ => 10, .const 10, fun e State oracle sO s0 hs0 => ?_⟩,
-    ⟨fun _ => 10, .const 10, fun e State oracle sO s0 hs0 => ?_⟩⟩
-  · have hs0' : (s0 : RealPKEState) = ⟨none, none, none, none, none⟩ :=
-      (PMF.mem_support_pure_iff _ _).mp hs0
-    cases hs0'
-    simp only [absorbAdversary, dummyAdversary, Machine.liftRight_id, Machine.link_id,
-      probeEnv, queryParty, queryAdv]
-    let s1 : RealPKEState := ⟨none, some (.keyGen ([true], [true])), none, none, none⟩
-    let s2 : RealPKEState := ⟨some ([true], [true]), none, some .keyReady, none, none⟩
-    let s3 : RealPKEState := { s2 with pending1 := some [true, false] }
-    let s4 : RealPKEState := { s2 with ready1 := some (.ciphertext [true, false]) }
-    exact RepliesFitOn.query_of_run_eq_pure _ _ s1 rfl (by decide)
+private theorem probeEnv_protocolCap :
+    Computational.ProtocolCap pkePartyPort pkeNetPort (pkeProtocol idPKE)
+      (dummyAdversary 2 _ _) ∅ probeEnv := by
+  refine ⟨fun _ => 10, .const 10, fun e State oracle sO s0 hs0 => ?_⟩
+  have hs0' : (s0 : RealPKEState) = ⟨none, none, none, none, none⟩ :=
+    (PMF.mem_support_pure_iff _ _).mp hs0
+  cases hs0'
+  simp only [absorbAdversary, dummyAdversary, Machine.liftRight_id, Machine.link_id,
+    probeEnv, queryParty, queryAdv]
+  let s1 : RealPKEState := ⟨none, some (.keyGen ([true], [true])), none, none, none⟩
+  let s2 : RealPKEState := ⟨some ([true], [true]), none, some .keyReady, none, none⟩
+  let s3 : RealPKEState := { s2 with pending1 := some [true, false] }
+  let s4 : RealPKEState := { s2 with ready1 := some (.ciphertext [true, false]) }
+  exact RepliesFitOn.query_of_run_eq_pure _ _ s1 rfl (by decide)
+    (RepliesFitOn.query_of_run_eq_pure _ _ s2 rfl (by decide)
       (RepliesFitOn.query_of_run_eq_pure _ _ s2 rfl (by decide)
-        (RepliesFitOn.query_of_run_eq_pure _ _ s2 rfl (by decide)
-          (RepliesFitOn.query_of_run_eq_pure _ _ s3 rfl (by decide)
-            (RepliesFitOn.query_of_run_eq_pure _ _ s4 rfl (by decide)
-              (RepliesFitOn.query_of_run_eq_pure _ _ s4 rfl (by decide) (.pure _ _ _))))))
-  · let f0 : PKEState := { secParam := e.secParam, decryptorCorrupt := false }
-    have hs0' : (s0 : Option (List Bool × List Bool) × PKEState) = (none, f0) := by
-      have hinit : (execMachine (fpke idPKE.validMsg idPKE.dummy).toProtocol
-          (pkeSim idPKE) e.secParam ∅).init.eval = PMF.pure (none, f0) := by
-        simp [execMachine, Machine.comp, Machine.liftRight, corruptRouter,
-          IdealFunctionality.toProtocol, fpke, liftAdversary, pkeSim, f0]
-      exact (PMF.mem_support_pure_iff _ _).mp (hinit ▸ hs0)
-    cases hs0'
-    simp only [absorbAdversary, dummyAdversary, Machine.liftRight_id, Machine.link_id,
-      probeEnv, queryParty, queryAdv]
-    let s1 : Option (List Bool × List Bool) × PKEState :=
-      (none, { f0 with pending0 := some .keyGen })
-    let f2 : PKEState := { f0 with pk := some [true], ready0 := some (.publicKey [true]) }
-    let s2 : Option (List Bool × List Bool) × PKEState := (some ([true], [true]), f2)
-    let s3 : Option (List Bool × List Bool) × PKEState :=
-      (some ([true], [true]), { f2 with pending1 := some ([true], [true, false]) })
-    let s4 : Option (List Bool × List Bool) × PKEState :=
-      (some ([true], [true]),
-        { f2 with ready1 := some (.ciphertext []), table := [([], [true, false])] })
-    exact RepliesFitOn.query_of_run_eq_pure _ _ (r := none) s1 rfl (by decide)
-      (RepliesFitOn.query_of_run_eq_pure _ _ (r := Sum.inr ()) s2 rfl (by decide)
-        (RepliesFitOn.query_of_run_eq_pure _ _ (r := some (.publicKey [true])) s2 rfl (by decide)
-          (RepliesFitOn.query_of_run_eq_pure _ _ (r := none) s3 rfl (by decide)
-            (RepliesFitOn.query_of_run_eq_pure _ _ (r := Sum.inr ()) s4 rfl (by decide)
-              (RepliesFitOn.query_of_run_eq_pure _ _ (r := some (.ciphertext [])) s4 rfl
-                (by decide) (.pure _ _ _))))))
+        (RepliesFitOn.query_of_run_eq_pure _ _ s3 rfl (by decide)
+          (RepliesFitOn.query_of_run_eq_pure _ _ s4 rfl (by decide)
+            (RepliesFitOn.query_of_run_eq_pure _ _ s4 rfl (by decide) (.pure _ _ _))))))
 
-/-- Non-vacuous admission of `dummyAdversary` and `probeEnv` at `C = ∅`. -/
+/-- Non-vacuous simulator-independent admission of `dummyAdversary` and `probeEnv` at `C = ∅`. -/
 example :
     (pkeSourceProfile idPKE pkeRealNetPort).Eligible pkeRealNetPort (dummyAdversary 2 _ _) ∧
     (pkeSourceProfile idPKE pkeRealNetPort).Tests pkePartyPort pkeRealNetPort
       (dummyAdversary 2 _ _) ∅ probeEnv := by
   refine ⟨⟨Adversary.isPPT_dummyAdversary 2 pkeRealNetPort, trivial⟩, probeEnv_isPPT,
-    fun _ => ⟨?_, probeEnv_replyFit⟩⟩
+    fun _ => ⟨?_, probeEnv_protocolCap⟩⟩
   apply Computational.ReplyCap.of_global
   exact (Machine.isReplyBounded_id (WordInterface.net pkeRealNetPort)).liftRight
+
+private def corruptEncProbeEnv : ProbeEnv := fun _ _ => do
+  let _ ← queryParty 0 .keyGen
+  let _ ← queryAdv (.inr .deliver0)
+  let _ ← queryParty 0 .poll
+  let _ ← queryAdv (.inl (1, .encrypt [true] [true, false]))
+  let _ ← queryAdv (.inr .deliver1)
+  let ctOut ← queryAdv (.inl (1, .poll))
+  pure (decide (ctOut = .inl (some (.ciphertext [true, false]))))
+
+/-- `C = {1}` sealed-coin black-box port corruption witness: `corruptRouter {1}` routes party `1`'s
+encryption and poll through the adversary port; `pkeProtocol idPKE` and `hybridMachine idPKE 0`
+return `true` (encrypting `[true, false]` with sealed coins), while `hybridMachine idPKE 1` and
+`fpke` + `pkeSim idPKE` mask the corrupt encryptor's message to `dummy = []` under the registered
+key `[true]`, returning `false`. -/
+example (κ : ℕ) (z : List Bool) :
+    (exec (pkeProtocol idPKE) (dummyAdversary 2 _ _) {1} corruptEncProbeEnv κ z).eval =
+      PMF.pure true ∧
+    ((corruptRouter {1} (hybridMachine idPKE 0 κ {1})).run (corruptEncProbeEnv κ z)).eval =
+      PMF.pure true ∧
+    ((corruptRouter {1} (hybridMachine idPKE 1 κ {1})).run (corruptEncProbeEnv κ z)).eval =
+      PMF.pure false ∧
+    (exec (fpke idPKE.validMsg idPKE.dummy).toProtocol
+      (compSim (pkeSim idPKE) (dummyAdversary 2 _ _)) {1} corruptEncProbeEnv κ z).eval =
+      PMF.pure false := by
+  have hr : (exec (pkeProtocol idPKE) (dummyAdversary 2 _ _) {1} corruptEncProbeEnv κ z).eval =
+      PMF.pure true := by
+    rw [exec_dummyAdversary]
+    have hprog : (corruptRouter {1} (pkeProtocol idPKE κ {1})).run (corruptEncProbeEnv κ z) =
+        pure true := rfl
+    rw [hprog, ProbComp.eval_pure]
+  have h0 : ((corruptRouter {1} (hybridMachine idPKE 0 κ {1})).run (corruptEncProbeEnv κ z)).eval =
+      PMF.pure true := by
+    have hprog : (corruptRouter {1} (hybridMachine idPKE 0 κ {1})).run (corruptEncProbeEnv κ z) =
+        pure true := rfl
+    rw [hprog, ProbComp.eval_pure]
+  have h1 : ((corruptRouter {1} (hybridMachine idPKE 1 κ {1})).run (corruptEncProbeEnv κ z)).eval =
+      PMF.pure false := by
+    have hprog : (corruptRouter {1} (hybridMachine idPKE 1 κ {1})).run (corruptEncProbeEnv κ z) =
+        pure false := rfl
+    rw [hprog, ProbComp.eval_pure]
+  have hi : (exec (fpke idPKE.validMsg idPKE.dummy).toProtocol
+      (compSim (pkeSim idPKE) (dummyAdversary 2 _ _)) {1} corruptEncProbeEnv κ z).eval =
+      PMF.pure false := by
+    rw [exec_compSim, absorbAdversary_dummy, exec, Protocols.SSP.eval_run_eq_runWith]
+    let M := execMachine (fpke idPKE.validMsg idPKE.dummy).toProtocol (pkeSim idPKE) κ {1}
+    let o := fun q (t : M.State) => Machine.closeEval ((M.handle q).run t)
+    have step : ∀ (q) (s : M.State) {r} (s' : M.State) {k : _ → ProbOracleComp _ Bool},
+        (M.handle q).run s = pure (r, s') →
+        ProbOracleComp.runWith o (ProbOracleComp.query q >>= k) s =
+          ProbOracleComp.runWith o (k r) s' := fun q s r s' k hq => by
+      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
+      dsimp only [o]; rw [hq, Machine.closeEval_pure, PMF.pure_bind]
+    let f0 : PKEState := { secParam := κ, decryptorCorrupt := false }
+    let s0 : M.State := (none, f0)
+    have hinit : M.init.eval = PMF.pure s0 := by
+      simp [M, s0, f0, execMachine, Machine.comp, Machine.liftRight, corruptRouter,
+        IdealFunctionality.toProtocol, fpke, liftAdversary, pkeSim]
+    change M.init.eval.bind _ = _
+    rw [hinit, PMF.pure_bind]
+    let s1 : M.State := (none, { f0 with pending0 := some .keyGen })
+    let f2 : PKEState := { f0 with pk := some [true], ready0 := some (.publicKey [true]) }
+    let s2 : M.State := (some ([true], [true]), f2)
+    let s3 : M.State :=
+      (some ([true], [true]), { f2 with pending1 := some ([true], [true, false]) })
+    let s4 : M.State := (some ([true], [true]),
+      { f2 with ready1 := some (.ciphertext []), table := [([], [true, false])] })
+    have hrun : ProbOracleComp.runWith o (corruptEncProbeEnv κ z) s0 =
+        PMF.pure (false, s4) := by
+      dsimp only [corruptEncProbeEnv, queryParty, queryAdv]
+      rw [step _ _ (r := none) s1 rfl, step _ _ (r := Sum.inr ()) s2 rfl,
+        step _ _ (r := some (.publicKey [true])) s2 rfl, step _ _ (r := Sum.inl none) s3 rfl,
+        step _ _ (r := Sum.inr ()) s4 rfl,
+        step _ _ (r := Sum.inl (some (.ciphertext []))) s4 rfl]
+      exact ProbOracleComp.runWith_pure o false s4
+    rw [hrun, PMF.pure_map]
+  exact ⟨hr, h0, h1, hi⟩
 
 private def collisionEnv : ProbeEnv := fun _ _ => do
   let _ ← queryParty 0 .keyGen

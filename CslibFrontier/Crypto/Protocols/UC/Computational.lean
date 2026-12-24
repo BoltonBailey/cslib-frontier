@@ -50,6 +50,8 @@ corruption set, which lets a second replacement use the simulator chosen by the 
   from child emulation when these premises hold for every simulator witnessing the dummy case.
 * `Cslib.Crypto.Protocols.UC.Computational.innerTester_ppt_of_cuts` proves strict PPT of the
   child tester from reachable reply bounds at the adversary and parent.
+* `Cslib.Crypto.Protocols.UC.Computational.adversaryCap_compSim`: composing any adversary with a
+  globally reply-bounded simulator preserves `AdversaryCap`.
 * `Cslib.Crypto.Protocols.UC.Computational.Witness.isPPT_ideal_exec`: under `ExecCap`, the output
   law of untruncated `UC.exec` is realized by one strict-PPT machine (given polynomial-time
   party-index extraction). A target profile built with `Profile.execCut` admits a simulator only on
@@ -410,6 +412,19 @@ theorem oneChild_of_emulates
     oneChildWitness P X F S party control childParty childControl p t px pf witness A
       (sim S witness A ha) (absorb A ha) (carry S witness A ha)⟩
 end OneChild
+
+/-- Composing any adversary `A` with a globally reply-bounded simulator `D` preserves
+`AdversaryCap`: every exported reply of `liftAdversary D` fits in a polynomial-time computable
+bound, so instantiating `A`'s `AdversaryCap` at that reply bound bounds `compSim D A`. -/
+theorem adversaryCap_compSim {n : ℕ} {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ AdvQ AdvR : Type}
+    {party : WordPort (Fin n × In) (Option Out)}
+    {net₁ : WordPort NetQ₁ NetR₁} {net₂ : WordPort NetQ₂ NetR₂} {control : WordPort AdvQ AdvR}
+    {D : Adversary n NetQ₁ NetR₁ NetQ₂ NetR₂} {A : Adversary n AdvQ AdvR NetQ₁ NetR₁}
+    (hDR : Machine.IsReplyBounded D (WordInterface.net net₂) (WordInterface.net net₁))
+    {C : Finset (Fin n)} {Z : Environment n In Out AdvQ AdvR}
+    (hcapA : AdversaryCap party net₁ control A C Z) :
+    AdversaryCap party net₂ control (compSim D A) C Z :=
+  ReplyCap.compSim hDR hcapA
 
 section ExecHardening
 

@@ -503,9 +503,44 @@ theorem eval_cca2GameOn_pkeCCA2Adversary (E : WordPKEScheme) (C : Finset (Fin 2)
           decPKESavedState.decode_enc, ProbOracleComp.runWith_pure, PMF.pure_bind, PMF.bind_const]
   rw [hL, ProbComp.eval_bind_sampleDyadicIndex_guard]; rfl
 
+/-- Telescoping identity relating the `0`-to-`hops κ` `hybridWordGame` endpoint advantage to
+`dyadicSize (hops κ)` times the single-challenge `cca2GameOn` advantage of `pkeCCA2Adversary`. -/
+theorem advantage_hybridWordGame_endpoints_eq_cca2 (E : WordPKEScheme) (C : Finset (Fin 2))
+    (draw : Computational.Sampler) (clk : ℕ → List Bool → ℕ) (decBound : ℕ → List Bool → ℕ)
+    {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control pkeExecWire.Channel)
+    (hops : ℕ → ℕ) (κ : ℕ)
+    (hdummyValid : ∀ m, E.validMsg κ m = true → E.validMsg κ (E.dummy κ m) = true)
+    (hdummyIdem : ∀ m, E.validMsg κ m = true → E.dummy κ (E.dummy κ m) = E.dummy κ m)
+    (hdecSat : ∀ keys, keys ∈ (E.keyGen κ).eval.support → ∀ c,
+      (encSilentOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c) :
+    let adv := pkeCCA2Adversary E C draw clk decBound machine hops
+    Game.advantage (hybridWordGame E C draw clk machine 0 κ)
+      (hybridWordGame E C draw clk machine (hops κ) κ) =
+      dyadicSize (hops κ) * Game.advantage
+        (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt adv false κ).eval
+        (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt
+          adv true κ).eval := by
+  have htel := Game.succProbability_hybrid_reduction
+    (fun sp => hybridWordGame E C draw clk machine sp κ)
+    (fun sp => (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt
+      (pkeCCA2AdversaryAt E C draw clk decBound machine sp) false κ).eval)
+    (fun sp => (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt
+      (pkeCCA2AdversaryAt E C draw clk decBound machine sp) true κ).eval)
+    (hops κ) (dyadicSize (hops κ)) (lt_dyadicSize (hops κ)).le 1
+    (fun sp _ => by
+      rw [one_mul]
+      exact succProbability_hybridWordGame_sub_eq E C draw clk decBound machine sp κ
+        hdummyValid hdummyIdem hdecSat)
+  rw [← eval_cca2GameOn_pkeCCA2Adversary E C draw clk decBound machine hops false κ,
+    ← eval_cca2GameOn_pkeCCA2Adversary E C draw clk decBound machine hops true κ, mul_one] at htel
+  apply NNReal.eq
+  rw [NNReal.coe_mul, Game.coe_advantage, Game.coe_advantage, NNReal.coe_natCast, htel,
+    abs_mul, Nat.abs_cast]
+
 /-- Original library algebraic identity helper (not a security theorem; #5293, #8377): for
-`0 ∉ C`, equates the UC distinguishing advantage of `(A, C, Z, draw)` between `pkeProtocol E`
-(which uses a sealed-key `0 ∈ C` corruption model when `0 ∈ C`) and
+`0 ∉ C` (including `C = {1}` under sealed-coin black-box port corruption), equates the UC
+distinguishing advantage of `(A, C, Z, draw)` between `pkeProtocol E` (which also uses a
+sealed-key corruption model when `0 ∈ C`) and
 `(fpke E.validMsg E.dummy).toProtocol` with simulator `compSim (pkeSim E) A` to
 `dyadicSize (hops κ)` times the 1CCA advantage of `pkeCCA2Adversary E C draw clk decBound machine
 hops`, given leakage self-consistency (`hdummyValid`, `hdummyIdem`), reply-fitting bounds `hfitR`
@@ -580,21 +615,7 @@ theorem advantage_pkeProtocol_eq_cca2 {E : WordPKEScheme}
           (Z' κ aux) (hfitI aux haux) (hqb aux haux)]
     exact eval_runWith_hybridOracle_eq_hybridWordGame E C draw clk machine prog (hops κ) κ hsaved
   rw [hreal, hideal]
-  have htel := Game.succProbability_hybrid_reduction
-    (fun sp => hybridWordGame E C draw clk machine sp κ)
-    (fun sp => (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt
-      (pkeCCA2AdversaryAt E C draw clk decBound machine sp) false κ).eval)
-    (fun sp => (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt
-      (pkeCCA2AdversaryAt E C draw clk decBound machine sp) true κ).eval)
-    (hops κ) (dyadicSize (hops κ)) (lt_dyadicSize (hops κ)).le 1
-    (fun sp _ => by
-      rw [one_mul]
-      exact succProbability_hybridWordGame_sub_eq E C draw clk decBound machine sp κ
-        hdummyValid hdummyIdem hdecSat)
-  rw [← eval_cca2GameOn_pkeCCA2Adversary E C draw clk decBound machine hops false κ,
-    ← eval_cca2GameOn_pkeCCA2Adversary E C draw clk decBound machine hops true κ, mul_one] at htel
-  apply NNReal.eq
-  rw [NNReal.coe_mul, Game.coe_advantage, Game.coe_advantage, NNReal.coe_natCast, htel,
-    abs_mul, Nat.abs_cast]
+  exact advantage_hybridWordGame_endpoints_eq_cca2 E C draw clk decBound machine hops κ
+    hdummyValid hdummyIdem hdecSat
 
 end Cslib.Crypto.Protocols.UC

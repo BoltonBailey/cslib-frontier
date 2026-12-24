@@ -15,7 +15,6 @@ import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
 
 /-!
 # UC Public-Key Encryption: Hybrid Machine, Endpoints, and Profiles
@@ -23,7 +22,7 @@ import CslibFrontier.Probability.PMF.Map
 This module defines the scheme companion predicates (`WordPKEScheme.validPair`,
 `WordPKEScheme.Correct`, `WordPKEScheme.LeakagePPT`), the deferred
 hybrid machine `hybridMachine E split`, its two exact zero-error lowered endpoint equalities, and
-the real-world computational UC profile (`PKEReplyFit`, `pkeSourceProfile`) for realizing
+the simulator-independent real-world computational UC profile (`pkeSourceProfile`) for realizing
 `fpke` (the `cslib-frontier` single-session, pull-port variant of plain
 $\mathcal{F}_{\mathrm{pke}}$; see `CslibFrontier.Crypto.Protocols.UC.Functionality.PKE` for
 observable differences from Canetti and Herzog 2011, Appendix B.2, Figure 14) with `pkeProtocol E`
@@ -32,20 +31,21 @@ under static corruptions ([Canetti2020], Section 7.2, p. 28:74).
 `pkeSourceProfile` imposes no extra predicate on the adversary: every strict-PPT adversary `A` is
 eligible. For each `(A, C)`, when the decryptor is corrupted (`(0 : Fin 2) ∈ C`, i.e., `C = {0}` or
 `C = {0, 1}`), every strict-PPT environment `Z` is admitted unconditionally
-(`eval_exec_pkeProtocol_of_mem` gives exact zero advantage without extra reply bounds); this uses
-`pkeProtocol`'s sealed-key corruption model, where `pkeProtocol E` ignores `C`, seals `(pk, sk)`
-inside `RealPKEState` (`pending0` before `.deliver0`, `keys` thereafter), and discards
-key-generation coins without exposing them on any port, so a corrupted decryptor `0 ∈ C` only
-drives party `0`'s port interface via `corruptRouter C` and neither learns `sk`/coins nor chooses
-`pk` (strictly weaker than Canetti–Herzog Byzantine decryptor corruption with key exposure). When
-the decryptor is honest (`(0 : Fin 2) ∉ C`, i.e., `C = ∅` or `C = {1}`), `pkeSourceProfile`
-restricts to strict-PPT testers `Z` satisfying both `Computational.AdversaryCap` (for absorbing `A`
-into `Z`) and `PKEReplyFit` (polynomial-time computable `Computational.ReplyCap` bounds on both the
-real protocol `pkeProtocol E` and the ideal execution with `fpke` and `pkeSim E`, independent of
-any proof-internal hybrid machine), tracked for lifting in #5293. No implication to or from
-[Canetti2020]'s cumulative-import ITM runtime model (Definition 6) is claimed.
+(`eval_exec_pkeProtocol_of_mem` gives exact zero advantage without extra reply bounds). Both
+`(0 : Fin 2) ∈ C` and `C = {1}` use `pkeProtocol`'s sealed-coin black-box port corruption model:
+`pkeProtocol E` ignores `C`, seals `(pk, sk)` inside `RealPKEState` (`pending0` before `.deliver0`,
+`keys` thereafter), and discards key-generation and encryption coins without exposing them on any
+port. Thus a corrupted decryptor `0 ∈ C` only drives party `0`'s port interface via
+`corruptRouter C` and neither learns `sk`/coins nor chooses `pk`, and a corrupted encryptor at
+`C = {1}` only drives party `1`'s port interface without exposing encryption coins (while `fpke`
+still masks and records its honest-key encryptions; strictly weaker than Canetti-Herzog Byzantine
+corruption with coin exposure). When the decryptor is honest (`(0 : Fin 2) ∉ C`, i.e., `C = ∅` or
+`C = {1}`), `pkeSourceProfile` restricts to strict-PPT testers `Z` satisfying purely source-side
+`Computational.ExecCap` (`Computational.AdversaryCap` plus `Computational.ProtocolCap` on
+`pkeProtocol E`, independent of `pkeSim E` and any proof-internal hybrid machine). No implication to
+or from [Canetti2020]'s cumulative-import ITM runtime model (Definition 6) is claimed.
 
-The admissible-tester UC emulation theorems over `PKEReplyFit` and `pkeSourceProfile` live in
+The UC emulation and `BoundedEmulation` theorems over `pkeSourceProfile` live in
 `CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Realize`, while the test module
 `CslibFrontierTests.Crypto.UCPKEHybrid` checks concrete admission here.
 
@@ -59,18 +59,20 @@ The admissible-tester UC emulation theorems over `PKEReplyFit` and `pkeSourcePro
 * `Cslib.Crypto.Protocols.UC.HybridReady0`, `Cslib.Crypto.Protocols.UC.HybridPKEState`,
   `Cslib.Crypto.Protocols.UC.hybridMachine`, `Cslib.Crypto.Protocols.UC.hybridOracle`: deferred
   hybrid protocol machine and its routed step oracle.
-* `Cslib.Crypto.Protocols.UC.PKEReplyFit`, `Cslib.Crypto.Protocols.UC.pkeSourceProfile`:
-  real-world computational UC profile for `pkeProtocol E` and its reply-cap condition.
+* `Cslib.Crypto.Protocols.UC.pkeSourceProfile`: simulator-independent real-world computational UC
+  profile for `pkeProtocol E` (unrestricted for `0 ∈ C`; source-side `ExecCap` for `0 ∉ C`).
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.wordPKEScheme_validPair`: equivalence of default
   `WordPKEScheme.validPair` and bit-length equality `m₀.length == m₁.length`.
-* `Cslib.Crypto.Protocols.UC.eval_run_pkeProtocol_eq_runWith_hybrid_zero`: exact lowered endpoint
-  equality between `pkeProtocol E` and `hybridOracle E 0` under `E.Correct` and `RepliesFitOn`.
-* `Cslib.Crypto.Protocols.UC.eval_run_ideal_eq_runWith_hybrid_of_queryBounded`: exact lowered
+* `Cslib.Crypto.Protocols.UC.eval_runWith_hybrid_zero_eq_real`,
+  `Cslib.Crypto.Protocols.UC.eval_run_pkeProtocol_eq_runWith_hybrid_zero`: exact lowered endpoint
+  equality between `pkeProtocol E` and `hybridOracle E 0` under `E.Correct`.
+* `Cslib.Crypto.Protocols.UC.eval_runWith_hybrid_eq_ideal_of_queryBounded`,
+  `Cslib.Crypto.Protocols.UC.eval_run_ideal_eq_runWith_hybrid_of_queryBounded`: exact lowered
   endpoint equality between `fpke` + `pkeSim E` and `hybridOracle E split` for `(0 : Fin 2) ∉ C`
-  under `RepliesFitOn` and a query bound `split`.
+  under a query bound `split`.
 
 ## References
 
@@ -237,37 +239,23 @@ recording the real plaintext `m` in `table`, and later honest-key encryptions en
 
 /-! ### Computational UC profiles -/
 
-/-- Library construction (no cited definition): polynomial-time computable caps, in the sense of
-`Computational.ReplyCap`, on the encoded replies that both the corruption-routed real protocol
-`pkeProtocol E` and `execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E)` give to `Z` on
-its reachable activations. -/
-@[expose] def PKEReplyFit (E : WordPKEScheme) (C : Finset (Fin 2))
-    (Z : Environment 2 PKEInput PKEOutput (RoutedNetQ 2 PKEInput PKENetQ)
-      (RoutedNetR PKEOutput Unit)) : Prop :=
-  Computational.ReplyCap (fun κ set => corruptRouter set (pkeProtocol E κ set))
-    WordInterface.empty pkePartyPort pkeRealNetPort C Z ∧
-  Computational.ReplyCap
-    (fun κ set => execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E) κ set)
-    WordInterface.empty pkePartyPort pkeRealNetPort C Z
-
-/-- Library construction (no cited definition): real-world computational UC profile for
-`pkeProtocol E`. Every strict-PPT adversary `A` is eligible (no extra restriction on `A`). When
-`(0 : Fin 2) ∈ C`, every strict-PPT environment `Z` is admitted unconditionally under
-`pkeProtocol`'s sealed-key corruption model (`pkeProtocol E` ignores `C`, seals `(pk, sk)` inside
-`RealPKEState` (`pending0` before `.deliver0`, `keys` thereafter), and discards key-generation
-coins without exposing them on any port, so a corrupted decryptor only controls party `0`'s port
-interface via `corruptRouter C` and neither learns `sk`/coins nor chooses `pk`). When
-`(0 : Fin 2) ∉ C`, `Z` is restricted to strict-PPT testers satisfying both
-`Computational.AdversaryCap` (for absorbing `A` into `Z`) and `PKEReplyFit` (real and ideal
-endpoint `Computational.ReplyCap`s; tracked in #5293). -/
+/-- Library construction (no cited definition): simulator-independent real-world computational UC
+profile for `pkeProtocol E`. Every strict-PPT adversary `A` is eligible (no extra restriction on
+`A`). When `(0 : Fin 2) ∈ C`, every strict-PPT environment `Z` is admitted unconditionally. Both
+`(0 : Fin 2) ∈ C` and `C = {1}` use `pkeProtocol`'s sealed-coin black-box port corruption model
+(`pkeProtocol E` ignores `C`, seals `(pk, sk)` inside `RealPKEState`, and discards key-generation
+and encryption coins without exposing them on any port, while `fpke` still masks and records
+party `1`'s honest-key encryptions at `C = {1}`). When `(0 : Fin 2) ∉ C`, `Z` is restricted to
+strict-PPT testers satisfying purely source-side `Computational.ExecCap`
+(`Computational.AdversaryCap` plus `Computational.ProtocolCap` on `pkeProtocol E`), with no
+dependence on `pkeSim E` or `fpke`. -/
 @[expose] def pkeSourceProfile (E : WordPKEScheme) {Q R : Type} (control : WordPort Q R) :
     Computational.Profile 2 PKEInput PKEOutput PKENetQ Unit Q R where
   network := pkeRealNetPort
   adversary _ := True
   tester A C Z :=
     (0 : Fin 2) ∉ C →
-      Computational.AdversaryCap pkePartyPort pkeRealNetPort control A C Z ∧
-        PKEReplyFit E C (absorbAdversary C A Z)
+      Computational.ExecCap pkePartyPort pkeNetPort control (pkeProtocol E) A C Z
 
 /-! ### Shared `corruptRouter` preservation and lowering helpers -/
 
@@ -613,35 +601,21 @@ private theorem hybrid0_to_real_step (E : WordPKEScheme) (κ : ℕ) (C : Finset 
       exact (Machine.closeEval_pure (Sum.inl none, r)).symm
   · exact (closeEval_corruptRouter_inr_inr C (pkeProtocol E κ C) nq r).symm
 
-/-- Exact lowered endpoint equality at `split = 0`: under `E.Correct` and a `RepliesFitOn` reply
-cap `L` on `corruptRouter C (pkeProtocol E κ C)`, running `prog` against `pkeProtocol E` yields the
-same output distribution as running its lowered word program against
-`pkeExecWire.encodeOracle (hybridOracle E 0 κ C)`. -/
-theorem eval_run_pkeProtocol_eq_runWith_hybrid_zero {E : WordPKEScheme} (hCorr : E.Correct)
-    (κ : ℕ) (C : Finset (Fin 2)) (b L : ℕ) {α : Type}
-    (prog : ProbOracleComp (execSpec 2 PKEInput PKEOutput
-      (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)) α)
-    (hfit : ∀ s0 ∈ (corruptRouter C (pkeProtocol E κ C)).init.eval.support,
-      RepliesFitOn (corruptRouter C (pkeProtocol E κ C))
-        WordInterface.empty pkeExecWire b L (fun q => q.1.elim) prog s0 ()) :
-    ((corruptRouter C (pkeProtocol E κ C)).run prog).eval =
-      (ProbOracleComp.runWith (pkeExecWire.encodeOracle (hybridOracle E 0 κ C))
-        (prog.lowerWith pkeExecWire L) {}).map Prod.fst := by
-  let sR0 : (corruptRouter C (pkeProtocol E κ C)).State :=
-    (⟨none, none, none, none, none⟩ : RealPKEState)
+/-- Exact word-oracle endpoint equality at `split = 0`: under `E.Correct`, running any word
+program `wprog` against `pkeExecWire.encodeOracle (hybridOracle E 0 κ C)` yields the same output
+distribution as running `wprog` against the encoded step oracle of
+`corruptRouter C (pkeProtocol E κ C)` from its initial state. -/
+theorem eval_runWith_hybrid_zero_eq_real {E : WordPKEScheme} (hCorr : E.Correct)
+    (κ : ℕ) (C : Finset (Fin 2)) {α : Type}
+    (wprog : FunctionOracleComp pkeExecWire.Channel α) :
+    (ProbOracleComp.runWith (pkeExecWire.encodeOracle (hybridOracle E 0 κ C)) wprog {}).map
+        Prod.fst =
+      (ProbOracleComp.runWith
+        (pkeExecWire.encodeOracle fun q s =>
+          Machine.closeEval (((corruptRouter C (pkeProtocol E κ C)).handle q).run s))
+        wprog ⟨none, none, none, none, none⟩).map Prod.fst := by
   let oReal : (q : _) → StateT RealPKEState PMF _ := fun q s =>
     Machine.closeEval (((corruptRouter C (pkeProtocol E κ C)).handle q).run s)
-  have hinit : (corruptRouter C (pkeProtocol E κ C)).init.eval = PMF.pure sR0 := by
-    simp [corruptRouter, pkeProtocol, sR0]
-  have hs0 : sR0 ∈ (corruptRouter C (pkeProtocol E κ C)).init.eval.support :=
-    hinit ▸ (PMF.mem_support_pure_iff _ _).mpr rfl
-  have hreal : ((corruptRouter C (pkeProtocol E κ C)).run prog).eval =
-      (ProbOracleComp.runWith (pkeExecWire.encodeOracle oReal)
-        (prog.lowerWith pkeExecWire L) sR0).map Prod.fst := by
-    rw [SSP.eval_run_eq_runWith, hinit, PMF.pure_bind]
-    exact congrArg (PMF.map Prod.fst) (runWith_encodeOracle_lowerWith_of_repliesFit
-      (corruptRouter C (pkeProtocol E κ C)) pkeExecWire b L prog sR0 () (hfit sR0 hs0)).symm
-  rw [hreal]
   have hinv0 : Hybrid0Inv E κ {} :=
     ⟨fun _ h => (by cases h), fun h => (by cases h), fun _ h => (by cases h),
       fun _ h => (by cases h), fun _ h => (by cases h), fun _ _ h => (by cases h),
@@ -663,20 +637,42 @@ theorem eval_run_pkeProtocol_eq_runWith_hybrid_zero {E : WordPKEScheme} (hCorr :
       (relateHybridToReal E κ s).bind (fun r => pkeExecWire.encodeOracle oReal q r) := by
     intro ⟨ch, w⟩ s hs
     simp only [WordInterface.encodeOracle_apply]
-    have hst : (hybridOracle E 0 κ C (pkeExecWire.decodeQuery ch w) s).bind
-        (fun p => (relateHybridToReal E κ p.2).map (p.1, ·)) =
-        (relateHybridToReal E κ s).bind (oReal (pkeExecWire.decodeQuery ch w)) :=
-      hybrid0_to_real_step E κ C (pkeExecWire.decodeQuery ch w) s hs
     exact sim_step_map (relateHybridToReal E κ) s
-      (pkeExecWire.reply (pkeExecWire.decodeQuery ch w)) _ _ hst
+      (pkeExecWire.reply (pkeExecWire.decodeQuery ch w)) _ _
+      (hybrid0_to_real_step E κ C (pkeExecWire.decodeQuery ch w) s hs)
   have hsim := congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_simulation_of_invariant
     (pkeExecWire.encodeOracle (hybridOracle E 0 κ C)) (pkeExecWire.encodeOracle oReal)
-    (relateHybridToReal E κ) (Hybrid0Inv E κ) hpres hstep (prog.lowerWith pkeExecWire L) {} hinv0)
+    (relateHybridToReal E κ) (Hybrid0Inv E κ) hpres hstep wprog {} hinv0)
   have hrel0 : relateHybridToReal E κ {} =
       PMF.pure (⟨none, none, none, none, none⟩ : RealPKEState) := by
     simp [relateHybridToReal, hybridPending0Dist, hybridPending1Dist, toRealReady0]
   uc_norm [hrel0, PMF.map, PMF.bind_const] at hsim
-  exact hsim.symm
+  exact hsim
+
+/-- Exact lowered endpoint equality at `split = 0`: under `E.Correct` and a `RepliesFitOn` reply
+cap `L` on `corruptRouter C (pkeProtocol E κ C)`, running `prog` against `pkeProtocol E` yields the
+same output distribution as running its lowered word program against
+`pkeExecWire.encodeOracle (hybridOracle E 0 κ C)`. -/
+theorem eval_run_pkeProtocol_eq_runWith_hybrid_zero {E : WordPKEScheme} (hCorr : E.Correct)
+    (κ : ℕ) (C : Finset (Fin 2)) (b L : ℕ) {α : Type}
+    (prog : ProbOracleComp (execSpec 2 PKEInput PKEOutput
+      (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)) α)
+    (hfit : ∀ s0 ∈ (corruptRouter C (pkeProtocol E κ C)).init.eval.support,
+      RepliesFitOn (corruptRouter C (pkeProtocol E κ C))
+        WordInterface.empty pkeExecWire b L (fun q => q.1.elim) prog s0 ()) :
+    ((corruptRouter C (pkeProtocol E κ C)).run prog).eval =
+      (ProbOracleComp.runWith (pkeExecWire.encodeOracle (hybridOracle E 0 κ C))
+        (prog.lowerWith pkeExecWire L) {}).map Prod.fst := by
+  let sR0 : (corruptRouter C (pkeProtocol E κ C)).State :=
+    (⟨none, none, none, none, none⟩ : RealPKEState)
+  have hinit : (corruptRouter C (pkeProtocol E κ C)).init.eval = PMF.pure sR0 := by
+    simp [corruptRouter, pkeProtocol, sR0]
+  have hs0 : sR0 ∈ (corruptRouter C (pkeProtocol E κ C)).init.eval.support :=
+    hinit ▸ (PMF.mem_support_pure_iff _ _).mpr rfl
+  rw [SSP.eval_run_eq_runWith, hinit, PMF.pure_bind]
+  exact (congrArg (PMF.map Prod.fst) (runWith_encodeOracle_lowerWith_of_repliesFit
+    (corruptRouter C (pkeProtocol E κ C)) pkeExecWire b L prog sR0 () (hfit sR0 hs0)).symm).trans
+    (eval_runWith_hybrid_zero_eq_real hCorr κ C (prog.lowerWith pkeExecWire L)).symm
 
 /-! ### Endpoint 2: `hybridOracle E split` equals `fpke` + `pkeSim E` (`0 ∉ C`) -/
 
@@ -852,6 +848,35 @@ private theorem runWith_hybrid_eq_ideal_of_queryBounded (E : WordPKEScheme) (spl
         hybridStep_count_and_inv E split κ C (pkeExecWire.decodeQuery ch w) s hs a u hu
       exact ⟨hinv1, show u.encCount + r ≤ split by omega⟩
 
+/-- Exact word-oracle endpoint equality at query bound `split`: when decryptor `0 : Fin 2` is
+honest (`0 ∉ C`) and `wprog` issues at most `split` external queries, running `wprog` against
+`pkeExecWire.encodeOracle (hybridOracle E split κ C)` yields the same output distribution as
+running `wprog` against the encoded step oracle of
+`execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E) κ C` from its initial state (with no
+ideal-side `RepliesFitOn` assumption). -/
+theorem eval_runWith_hybrid_eq_ideal_of_queryBounded (E : WordPKEScheme) (split κ : ℕ)
+    {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) {α : Type}
+    (wprog : FunctionOracleComp pkeExecWire.Channel α)
+    (hqb : wprog.IsQueryBounded split) :
+    (ProbOracleComp.runWith (pkeExecWire.encodeOracle (hybridOracle E split κ C)) wprog {}).map
+        Prod.fst =
+      (execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E) κ C).init.eval.bind fun s0 =>
+        (ProbOracleComp.runWith
+          (pkeExecWire.encodeOracle fun q st =>
+            Machine.closeEval (((execMachine (fpke E.validMsg E.dummy).toProtocol
+              (pkeSim E) κ C).handle q).run st))
+          wprog s0).map Prod.fst := by
+  let M := execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E) κ C
+  have hinit : M.init.eval = PMF.pure (show M.State from hybridToIdeal κ {}) := by
+    simp [M, execMachine, Machine.comp, Machine.liftRight, corruptRouter,
+      IdealFunctionality.toProtocol, fpke, liftAdversary, pkeSim, h0, hybridToIdeal]
+  have h := congrArg (PMF.map Prod.fst) (runWith_hybrid_eq_ideal_of_queryBounded E split κ C
+    wprog {} split hqb (fun h => by cases h) (by simp))
+  rw [PMF.map_comp] at h
+  change _ = M.init.eval.bind _
+  rw [hinit, PMF.pure_bind]
+  exact h
+
 /-- Exact lowered endpoint equality at query bound `split`: when decryptor `0 : Fin 2` is honest
 (`0 ∉ C`), replies of the ideal execution fit `L`, and the lowered word program issues at most
 `split` external queries, running `prog` against `fpke` with `pkeSim E` yields the same output
@@ -870,22 +895,10 @@ theorem eval_run_ideal_eq_runWith_hybrid_of_queryBounded (E : WordPKEScheme) (sp
       (ProbOracleComp.runWith (pkeExecWire.encodeOracle (hybridOracle E split κ C))
         (prog.lowerWith pkeExecWire L) {}).map Prod.fst := by
   let M := execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E) κ C
-  let sI0 : M.State := hybridToIdeal κ {}
-  have hinit : M.init.eval = PMF.pure sI0 := by
-    simp [M, sI0, execMachine, Machine.comp, Machine.liftRight, corruptRouter,
-      IdealFunctionality.toProtocol, fpke, liftAdversary, pkeSim, h0, hybridToIdeal]
-  have hs0 : sI0 ∈ M.init.eval.support := hinit ▸ (PMF.mem_support_pure_iff _ _).mpr rfl
-  have hideal : (M.run prog).eval =
-      (ProbOracleComp.runWith
-        (pkeExecWire.encodeOracle fun q st => Machine.closeEval ((M.handle q).run st))
-        (prog.lowerWith pkeExecWire L) sI0).map Prod.fst := by
-    rw [SSP.eval_run_eq_runWith, hinit, PMF.pure_bind]
-    exact congrArg (PMF.map Prod.fst)
-      (runWith_encodeOracle_lowerWith_of_repliesFit M pkeExecWire b L prog sI0 ()
-        (hfit sI0 hs0)).symm
-  have h := congrArg (PMF.map Prod.fst) (runWith_hybrid_eq_ideal_of_queryBounded E split κ C
-    (prog.lowerWith pkeExecWire L) {} split hqb (fun h => by cases h) (by simp))
-  rw [PMF.map_comp] at h
-  exact hideal.trans h.symm
+  rw [eval_runWith_hybrid_eq_ideal_of_queryBounded E split κ h0 (prog.lowerWith pkeExecWire L) hqb,
+    SSP.eval_run_eq_runWith]
+  refine PMF.bind_congr_on_support _ _ _ fun s0 hs0 => ?_
+  exact congrArg (PMF.map Prod.fst)
+    (runWith_encodeOracle_lowerWith_of_repliesFit M pkeExecWire b L prog s0 () (hfit s0 hs0)).symm
 
 end Cslib.Crypto.Protocols.UC

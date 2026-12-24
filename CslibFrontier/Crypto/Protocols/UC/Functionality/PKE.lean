@@ -89,8 +89,9 @@ validity `validMsg` and leakage function `dummy`. Static corruptions (`0 ∈ C`)
 * **Poll-time `table` lookup (`PKEReady0.decryptTable`)**: on `deliverDecrypt` for a recorded
   honest-owner ciphertext `c`, `fpke` stores `PKEReady0.decryptTable c` and resolves
   `table.lookup c` at `poll` time, keeping `onBackdoor .deliverDecrypt` state growth `O(1)` beyond
-  `c` (matching the additive state-growth obligation of `IdealFunctionality.PPTCertificate`; no
-  strict-PPT certificate for `fpke` is proved yet).
+  `c` (matching the additive state-growth obligation of `IdealFunctionality.PPTCertificate`; a
+  strict-PPT certificate `fpke_isPPT` is proved in
+  `CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Certificates`).
 * **Per-request pull backdoor vs. registered algorithms**: instead of Canetti–Herzog Figure 14's
   push-model algorithm registration, the backdoor polls `readPending0`/`readPending1` and answers
   each request individually via `deliverKeyGen`/`deliverEncrypt`/`deliverDecrypt`. Delivery is
@@ -119,6 +120,12 @@ validity `validMsg` and leakage function `dummy`. Static corruptions (`0 ∈ C`)
   (`none` or `some m`, not forced to match across repeated calls), whereas the canonical simulator
   `pkeSim` decrypts misses with its saved secret key. The zero call budget below counts
   deterministic oracle calls, not constant running time for `table` lookup.
+* **Corrupt-encryptor (`C = {1}`) masking and recording**: `fpke` records only
+  `decryptorCorrupt := (0 ∈ C)` and ignores whether `1 ∈ C`. Consequently, when `C = {1}`
+  (`0 ∉ C`, `1 ∈ C`), encryptions submitted through party `1`'s corrupted port under the registered
+  key `s.pk = some pk'` are still masked as `dummy s.secParam m` on `readPending1` and recorded in
+  `table`. This matches `pkeProtocol E`'s sealed-coin black-box port corruption model for party `1`
+  (where party `1`'s encryption coins are not exposed to the adversary).
 
 ## How to audit this file
 
@@ -129,9 +136,12 @@ statements on the unrouted functionality ports depend on `pkePartyPort` and `pke
 `pkeIdealNetPort` enters when the backdoor is combined with corruption routing (for example in
 `pkeSim_isPPT` and `pkeTargetProfile`). Computational realization theorems in
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCPKE/Realize.lean` additionally depend on
-`pkeSourceProfile` (e.g., reply-fit conditions) and `pkeTargetProfile`, together with each
-theorem's hardness premise (`Encryption.INDCCA2On` in `emulatesOn_pkeProtocol_admissibleTesters`,
-and `Encryption.WordINDCCA2` in `emulatesOn_pkeProtocol_wordINDCCA2_admissibleTesters`).
+simulator-independent `pkeSourceProfile` (source-side `Computational.ExecCap` on `pkeProtocol E`
+when `0 ∉ C`) and uncapped `pkeTargetProfile` (`#10521`) or, for `OutputBounded` schemes (such as
+Cramer-Shoup over `schnorrDecodableGroups`), matched `Profile.execCut` profiles in
+`Computational.BoundedEmulation` (`boundedEmulation_pkeProtocol_of_outputBounded`,
+`boundedEmulation_cramerShoup`), together with each theorem's hardness premise
+(`Encryption.INDCCA2On`, `Encryption.WordINDCCA2`, or DDH plus collision resistance).
 
 ## Main definitions
 

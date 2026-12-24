@@ -599,50 +599,59 @@ register_result "uc-unconditional-string-ot-from-bit-ot" where
   review := .recorded
 
 register_result "uc-pke-realization-from-ind-cca2-and-cramer-shoup" where
-  title := "Static, sealed-key, simulator-dependent-tester two-party word-port UC emulation step \
-    of fpke from IND-CCA2 and deterministic-setup Cramer–Shoup"
+  title := "Static, sealed-coin two-party word-port UC emulation and BoundedEmulation of fpke \
+    from IND-CCA2 and deterministic-setup Cramer-Shoup"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
     witness_pkeProtocol,
+    witness_pkeProtocol_wordINDCCA2,
+    witness_cramerShoup,
     emulatesOn_pkeProtocol_admissibleTesters,
     emulatesOn_pkeProtocol_wordINDCCA2_admissibleTesters,
-    emulatesOn_cramerShoup_admissibleTesters
+    emulatesOn_cramerShoup_admissibleTesters,
+    boundedEmulation_pkeProtocol_of_outputBounded,
+    boundedEmulation_cramerShoup
   ]
-  scope := "Library-original intermediate computational UC emulation step (not a full \
-    Byzantine-corrupting UC realization of `F_pke`; tracked in #5293 and #8377) in this library's \
-    fixed two-party (`Fin 2`: decryptor `0`, encryptor `1`), pull-based, static-corruption, \
-    uniform strict-PPT word-port model (no unrestricted ITM UC theorem is claimed; background \
-    context: Canetti 2020 Section 7.2, Canetti–Herzog 2011 Appendix B.2 Figure 14, Boneh–Shoup \
-    2023 Sections 12.1 and 12.5 and Exercise 12.27, and Cramer–Shoup 1998/2003; non-UC \
-    Cramer–Shoup IND-CCA2 is separately registered as `cramer-shoup-ddh-cca`). Observable \
-    deviations of single-session pull-port `fpke` from Canetti–Herzog 2011 Appendix B.2 Figure 14 \
-    include first-write-wins ciphertext collisions (`insertTableIfAbsent`), recording only \
-    honest-owner encryptions under the registered key, per-request backdoor delivery where \
-    `pkeSim E` serves unrecorded decryption misses with its saved secret key `sk`, a single \
-    pending slot per role (inputs while pending are ignored), non-consuming `poll` with \
-    overwriting deliveries, and silently ignored invalid messages (`validMsg κ m = false`). \
-    Proves admissible-tester `Computational.EmulatesOn` of `fpke` from a perfectly correct \
-    strict-PPT IND-CCA2 `WordPKEScheme` with PPT leakage (`INDCCA2On` / `WordINDCCA2`), and \
-    instantiates it with multiplicative Cramer–Shoup over a `DecodablePrimeOrderGroupFamily` `F` \
-    with deterministic poly-time group selector `d`, unary-poly-time `keyLen` \
-    (`ComputableInPolyTime keyLen encUnary encUnary`), `F.isElem` message validity, constant \
-    generator-encoding leakage `dummy`, DDH for `fun n => PMF.pure (d n)`, and full collision \
-    resistance (`hCR`) on well-formed inputs of the mod-`F.order` reduced hash \
-    `(ofBits (H (p, x)) : ZMod (F.order p.1))` (not raw bit-string `H`). Uses sealed-key \
-    corruption for `0 ∈ C`: `pkeProtocol E` ignores `C`, seals `(pk, sk)` inside `RealPKEState`, \
-    discards key-generation coins, and neither exposes `sk`/coins nor lets a corrupt decryptor \
-    choose `pk` (giving `0` advantage via `eval_exec_pkeProtocol_of_mem` without `E.Correct` or \
-    `INDCCA2On`). For `0 ∉ C`, restricts testers via `Computational.AdversaryCap` and \
-    simulator-dependent `PKEReplyFit`, which assumes a `Computational.ReplyCap` on \
-    `execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E)` (depending on the proof-built \
-    simulator `pkeSim E`; tracked in #5293 and #8377); `PKEReplyFit` is non-vacuously witnessed \
-    with `dummyAdversary` at `C = ∅` only for concrete `trivialPKE` (`emptyRoundTripEnv`, \
-    positive) and `idPKEWord` (`wordDistEnv`, negative separation refuting `EmulatesOn` and \
-    `WordINDCCA2`) in `CslibFrontierTests/Crypto/UCPKERealize.lean` (no general all-PPT-\
-    environment `dummyAdversary` admission lemma, and no `C = {1}` or `cramerShoupWordPKEScheme` \
-    `PKEReplyFit` witness)."
+  scope := "Library-original computational UC emulation and `Computational.BoundedEmulation` \
+    result (not a Byzantine key/coin-exposing UC realization of `F_pke`; tracked in #5293, #8377, \
+    and #10521) in this library's fixed two-party (`Fin 2`: decryptor `0`, encryptor `1`), \
+    pull-based, static-corruption, uniform strict-PPT word-port model (no unrestricted ITM UC \
+    theorem is claimed; background context: Canetti 2020 Section 7.2, Canetti-Herzog 2011 \
+    Appendix B.2 Figure 14, Boneh-Shoup 2023 Sections 12.1 and 12.5 and Exercise 12.27, and \
+    Cramer-Shoup 1998/2003; non-UC Cramer-Shoup IND-CCA2 is separately registered as \
+    `cramer-shoup-ddh-cca`). Observable deviations of single-session pull-port `fpke` from \
+    Canetti-Herzog 2011 Appendix B.2 Figure 14 include (1) first-write-wins ciphertext collisions \
+    (`insertTableIfAbsent`), (2) recording only honest-owner encryptions under the registered \
+    key, (3) per-request backdoor delivery where `pkeSim E` serves unrecorded decryption misses \
+    with its saved secret key `sk`, (4) corrupt-encryptor (`C = {1}`) masking via `dummy` and \
+    recording under the registered key, plus a single pending slot per role, non-consuming `poll` \
+    with overwriting deliveries, and silently ignored invalid messages (`validMsg κ m = false`). \
+    Proves uniform strict-PPT certificates `pkeProtocol_isPPT` and `fpke_isPPT`, simulator-\
+    independent source-profile `Computational.EmulatesOn` (and designated `Witness` theorems) \
+    from a perfectly correct strict-PPT IND-CCA2 `WordPKEScheme` with `LeakagePPT` (`INDCCA2On` / \
+    `WordINDCCA2`), and full matched-`Profile.execCut` `Computational.BoundedEmulation` for \
+    `WordPKEScheme.OutputBounded` schemes (including multiplicative Cramer-Shoup over \
+    `schnorrDecodableGroups` with deterministic poly-time group selector `d`, unary-poly-time \
+    `keyLen`, `isElem` message validity, generator-encoding leakage `dummy`, DDH for \
+    `fun n => PMF.pure (d n)`, and collision resistance `hCR` on well-formed inputs of the \
+    mod-`order` reduced hash). Uses sealed-coin black-box port corruption for both `0 ∈ C` and \
+    `C = {1}`: `pkeProtocol E` ignores `C`, seals `(pk, sk)` inside `RealPKEState`, and discards \
+    key-generation and encryption coins without exposing them on any port (giving `0` advantage \
+    for `0 ∈ C` via `eval_exec_pkeProtocol_of_mem` without `E.Correct` or `INDCCA2On`). For \
+    `0 ∉ C`, `pkeSourceProfile` depends only on source-side `Computational.ExecCap` on \
+    `pkeProtocol E` (no dependency on `pkeSim E`; ideal-side reply truncation is bounded via an \
+    IND-CCA2 overflow-event reduction). Generic `emulatesOn_*` targets uncapped \
+    `pkeTargetProfile := Profile.all` (which does not enforce ideal-side `ExecCap`, does not \
+    exclude `#10521` self-echo simulators on `C = {1}`/`{0}`, and does not by itself supply \
+    `Witness.isPPT_ideal_exec`); `boundedEmulation_pkeProtocol_of_outputBounded` and \
+    `boundedEmulation_cramerShoup` target matched `Profile.execCut` profiles (excluding self-echo \
+    simulators and certifying `BoundedEmulation.exists_efficient_exec`), and \
+    `pkeSourceProfile_tests_dummy_cramerShoup` admits every strict-PPT environment paired with \
+    `dummyAdversary` across all `C ⊆ Fin 2` (witnessed with positive, `C = {1}` sealed-coin, \
+    `idPKEWord` separation, and `C = {1}` echo-doubling negative tests in \
+    `CslibFrontierTests/Crypto/UCPKEHybrid.lean` and `UCPKERealize.lean`)."
   review := .recorded
 
 register_result "uc-unconditional-homomorphic-commitment-and-and-from-bit-ot" where

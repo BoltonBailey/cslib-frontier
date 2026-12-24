@@ -28,9 +28,11 @@ corruption sets `C ⊆ Fin 2`, in `cslib-frontier`'s single-session, pull-port U
   on any port, and restricts a corrupted decryptor `0 ∈ C` to party `0`'s port interface via
   `corruptRouter C` (strictly weaker than Canetti–Herzog Byzantine decryptor corruption with key
   exposure).
-* **Honest decryptor (`(0 : Fin 2) ∉ C`):** `advantage_pkeProtocol_eq_cca2`
+* **Honest decryptor (`(0 : Fin 2) ∉ C`, including `C = {1}`):** `advantage_pkeProtocol_eq_cca2`
   (`CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Reduction`) gives the exact
   multiplicative concrete identity `Adv_UC = dyadicSize (hops κ) * Adv_1CCA(pkeCCA2Adversary ...)`.
+  When `C = {1}`, `pkeProtocol E` likewise uses sealed-coin black-box port corruption for party `1`
+  while `fpke` masks and records party `1`'s encryptions under the registered key.
   Because concrete runtime/query overhead of `pkeCCA2Adversary` is not tracked separately from
   `(A, Z)` (#5293, #8377), `PKESavedCoinWithin` embeds `WithinCCA κ (mapRes κ r)` on the
   proof-constructed `pkeCCA2Adversary` and also depends on the designated simulator `pkeSim E` via
@@ -132,10 +134,11 @@ theorem pkeProtocol_corruptDecryptor_indistinguishableWithin (E : WordPKEScheme)
 
 /-- Conditional algebraic transfer step (not a concrete security theorem; #5293, #8377): combines
 `pkeProtocol_corruptDecryptor_indistinguishableWithin` (`0 ∈ C`, sealed-key corruption model) and
-`advantage_pkeProtocol_eq_cca2` (`0 ∉ C`) across all static corruption sets `C ⊆ Fin 2` with error
-`0` if `0 ∈ C` and `dyadicSize (hops κ r) * εCCA κ (mapRes κ r)` if `0 ∉ C`. For `0 ∉ C`,
-`PKESavedCoinWithin` depends on `pkeSim E` via `RepliesFitOn` and assumes `WithinCCA` on the
-proof-constructed `pkeCCA2Adversary`. -/
+`advantage_pkeProtocol_eq_cca2` (`0 ∉ C`, with sealed-coin black-box port corruption for `C = {1}`)
+across all static corruption sets `C ⊆ Fin 2` with error `0` if `0 ∈ C` and
+`dyadicSize (hops κ r) * εCCA κ (mapRes κ r)` if `0 ∉ C`. For `0 ∉ C`, `PKESavedCoinWithin` depends
+on `pkeSim E` via `RepliesFitOn` and assumes `WithinCCA` on the proof-constructed
+`pkeCCA2Adversary`. -/
 theorem pkeProtocol_indistinguishableWithin_of_reduction_within {E : WordPKEScheme}
     (hdummyValid : ∀ κ m, E.validMsg κ m = true → E.validMsg κ (E.dummy κ m) = true)
     (hdummyIdem : ∀ κ m, E.validMsg κ m = true → E.dummy κ (E.dummy κ m) = E.dummy κ m)
@@ -171,8 +174,9 @@ theorem pkeProtocol_indistinguishableWithin_of_reduction_within {E : WordPKESche
 
 /-- Conditional algebraic transfer step (not a concrete security theorem; #5293, #8377):
 specializes `pkeProtocol_indistinguishableWithin_of_reduction_within` to `fpkeWord` (bit-string PKE
-with length-only leakage), inheriting the sealed-key `0 ∈ C` model and `PKESavedCoinWithin`'s
-`pkeSim`-dependent `RepliesFitOn` and `WithinCCA` reduction-membership assumptions. -/
+with length-only leakage), inheriting the sealed-coin corruption model (`0 ∈ C` and `C = {1}`) and
+`PKESavedCoinWithin`'s `pkeSim`-dependent `RepliesFitOn` and `WithinCCA` reduction-membership
+assumptions. -/
 theorem pkeProtocol_wordINDCCA2_indistinguishableWithin_of_reduction_within
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
