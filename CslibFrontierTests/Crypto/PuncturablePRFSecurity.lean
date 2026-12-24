@@ -11,6 +11,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Crypto.Computational.PuncturablePRF.Concrete
 import CslibFrontier.Crypto.Primitives.PuncturablePRF
+meta import CslibFrontier.Crypto.Primitives.PuncturablePRF
 import Mathlib.Data.Fin.VecNotation
 
 set_option linter.privateModule false
@@ -46,6 +47,10 @@ Exercises `CslibFrontier.Crypto.Primitives.PuncturablePRF` (absorbed from `Punct
    `CslibFrontier.Crypto.Computational.PuncturablePRF.Concrete` (`WithinPPRFControl`,
    `TwoStage.IsPPT.exists_withinPPRFControl` on `zeroTargetAdversary`, and the `< 1`
    `dyadicSize` parameter-regime check).
+6. **Executable depth-`32` and depth-`64` GGM puncturing regression (`#guard`):** verifies that
+   `ggmPuncture` and `ggmEvalPunc` execute at `κ = 8` for depths `0`, `32`, and `64` (including
+   divergence at the first bit, mid-depth, and last bit, plus localized co-path corruption) and
+   agree with `GGM.eval (listGenerator _)`.
 -/
 
 namespace CslibFrontierTests.Crypto.PuncturablePRFSecurity
@@ -229,5 +234,47 @@ example : 2 * (Probability.dyadicSize 4 : ℝ) * (1 / 100) < 1 := by
   have hle : (Probability.dyadicSize 4 : ℝ) ≤ 2 * ((4 : ℝ) + 1) := by
     exact_mod_cast Probability.dyadicSize_le 4
   nlinarith
+
+/-! ### 6. Executable depth-32 and depth-64 GGM puncturing regression -/
+
+private def toyPRG8 : PRG.Generator (BitString 8) (BitString 16) where
+  toFun s i :=
+    if h : i.val < 8 then
+      xor (s ⟨i.val, h⟩) (xor (s ⟨(i.val + 3) % 8, Nat.mod_lt _ (by omega)⟩) (decide (i.val = 0)))
+    else
+      let j := i.val - 8
+      xor (s ⟨j, by omega⟩) (xor (s ⟨(j + 5) % 8, Nat.mod_lt _ (by omega)⟩) (decide (j % 2 = 0)))
+
+private def testSeed8 : BitString 8 := fun i => i.val % 2 == 0
+
+private def checkGGMPunctureAt (n mid : ℕ) (hn : 0 < n) : Bool :=
+  let xStar : BitString n := fun i => i.val % 3 == 1
+  let xDiff0 : BitString n := fun i => if i.val = 0 then !(xStar i) else xStar i
+  let xDiffMid : BitString n := fun i => if i.val = mid then !(xStar i) else xStar i
+  let xDiffLast : BitString n := fun i => if i.val + 1 = n then !(xStar i) else xStar i
+  let pk := ggmPuncture toyPRG8 testSeed8 xStar
+  let ref (x : BitString n) : List Bool :=
+    GGM.eval (listGenerator toyPRG8) (List.ofFn testSeed8) (List.ofFn x)
+  let corruptLast : PuncturedKey 8 n :=
+    ⟨pk.puncturedPoint, fun i =>
+      if i.val + 1 = n then fun b => if b.val = 0 then !(pk.copath i b) else pk.copath i b
+      else pk.copath i⟩
+  List.ofFn pk.puncturedPoint == List.ofFn xStar &&
+    (ggmEvalPunc toyPRG8 pk xStar).isNone &&
+    (ggmEvalPunc toyPRG8 pk xDiff0).map List.ofFn == some (ref xDiff0) &&
+    (ggmEvalPunc toyPRG8 pk xDiffMid).map List.ofFn == some (ref xDiffMid) &&
+    (ggmEvalPunc toyPRG8 pk xDiffLast).map List.ofFn == some (ref xDiffLast) &&
+    List.ofFn (pk.copath ⟨n - 1, by omega⟩) != ref xStar &&
+    (ggmEvalPunc toyPRG8 corruptLast xDiffLast).map List.ofFn != some (ref xDiffLast) &&
+    (ggmEvalPunc toyPRG8 corruptLast xDiff0).map List.ofFn == some (ref xDiff0)
+
+set_option linter.hashCommand false in
+#guard (ggmEvalPunc toyPRG8 (ggmPuncture toyPRG8 testSeed8 Fin.elim0) Fin.elim0).isNone
+
+set_option linter.hashCommand false in
+#guard checkGGMPunctureAt 32 16 (by decide)
+
+set_option linter.hashCommand false in
+#guard checkGGMPunctureAt 64 32 (by decide)
 
 end CslibFrontierTests.Crypto.PuncturablePRFSecurity

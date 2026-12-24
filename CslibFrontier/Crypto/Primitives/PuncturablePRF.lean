@@ -36,6 +36,8 @@ Zacharias 2013).
 * `Cslib.Crypto.ggmEvalPunc`: evaluates a punctured key on `x : BitString n`, returning `none` at
   `x = x*` and `some (GGM.evalBits G seed x)` for every `x ≠ x*` by resuming `GGM.evalBits` from
   the sibling seed at the first bit where `x` diverges from `x*`.
+* `Cslib.Crypto.ggmPunctureImpl`, `Cslib.Crypto.ggmEvalPuncImpl`: materialized `Vector`-backed
+  compiler implementations of `ggmPuncture` and `ggmEvalPunc`.
 * `Cslib.Crypto.pprfRealDist`, `Cslib.Crypto.pprfIdealDist`: the real and ideal selective
   single-point challenge distributions at a fixed punctured point `x*`.
 * `Cslib.Crypto.packPPRF`: packs `(k, y) : PuncturedKey κ n × BitString κ` into
@@ -45,6 +47,9 @@ Zacharias 2013).
 
 * `Cslib.Crypto.ggmEvalPunc_puncturedPoint`, `Cslib.Crypto.ggmEvalPunc_of_ne`,
   `Cslib.Crypto.ggmEvalPunc_eq_none_iff`: exact punctured correctness at and away from `x*`.
+* `Cslib.Crypto.ggmPuncture_eq_ggmPunctureImpl`, `Cslib.Crypto.ggmEvalPunc_eq_ggmEvalPuncImpl`:
+  `@[csimp]` compiler replacements of `ggmPuncture` and `ggmEvalPunc` by their materialized
+  `Vector` implementations, leaving logical definitions and kernel reduction unchanged.
 * `Cslib.Crypto.ggmPPRF_selective_privacy_of_circuit_secure`: selective single-point PPRF
   privacy against deterministic De Morgan circuits (`IsCircuitTest`) with loss `(2 * n) * ε`.
 
@@ -173,6 +178,189 @@ theorem ggmEvalPunc_of_ne {κ n : ℕ}
       have hflip : Bool.not (xStar 0) = x 0 := by
         cases hx : x 0 <;> cases hxs : xStar 0 <;> simp_all
       simp only [hnot, ↓reduceIte, Fin.cons_zero, GGM.evalBits_succ, hflip]
+
+/-! ### Materialized compiler implementations -/
+
+/-- Materialize the `κ`-bit half of `out : BitString (2 * κ)` selected by `b` into a `Vector`. -/
+private def ggmBlockVec {κ : ℕ} (out : BitString (2 * κ)) (b : Bool) : Vector Bool κ :=
+  Vector.ofFn fun j : Fin κ =>
+    out ⟨if b then j.val + κ else j.val, by cases b <;> dsimp <;> omega⟩
+
+private theorem ggmBlockVec_get {κ : ℕ} (out : BitString (2 * κ)) (b : Bool) :
+    (fun j : Fin κ => (ggmBlockVec out b)[j.val]) =
+      BitString.block out (finTwoEquiv.symm b) := by
+  funext j
+  simp only [ggmBlockVec, Vector.getElem_ofFn, BitString.block_apply]
+  cases b <;> exact congrArg out (Fin.ext (by simp [finProdFinEquiv, finTwoEquiv]))
+
+/-- Tail-recursive co-path builder materializing each level's seed and sibling into a `Vector`. -/
+private def ggmPunctureLoop {κ n : ℕ}
+    (G : PRG.Generator (BitString κ) (BitString (2 * κ)))
+    (xStar : Vector Bool n) :
+    (m i : ℕ) → i + m = n → Vector Bool κ → Vector (Vector Bool κ) i →
+      Vector (Vector Bool κ) n
+  | 0, _, hi, _, acc => acc.cast hi
+  | m + 1, i, hi, cur, acc =>
+      let bit := xStar[i]'(by omega)
+      let out := G.toFun fun j => cur[j.val]
+      let sib := ggmBlockVec out (!bit)
+      let next := ggmBlockVec out bit
+      ggmPunctureLoop G xStar m (i + 1) (by omega) next (acc.push sib)
+
+private theorem ggmPunctureLoop_get {κ n : ℕ}
+    (G : PRG.Generator (BitString κ) (BitString (2 * κ)))
+    (xStar : Vector Bool n) :
+    ∀ (m i : ℕ) (hi : i + m = n) (cur : Vector Bool κ) (acc : Vector (Vector Bool κ) i)
+      (j : Fin n),
+      (fun l : Fin κ => (ggmPunctureLoop G xStar m i hi cur acc)[j.val][l.val]) =
+        if hj : j.val < i then
+          fun l : Fin κ => acc[j.val][l.val]
+        else
+          (ggmPuncture G (fun l => cur[l.val])
+            (fun r : Fin m => xStar[i + r.val]'(by omega))).copath ⟨j.val - i, by omega⟩
+  | 0, i, hi, _, acc, j => by
+      have hj : j.val < i := by omega
+      simp only [ggmPunctureLoop, hj, ↓reduceDIte, Vector.getElem_cast]
+  | m + 1, i, hi, cur, acc, j => by
+      dsimp only [ggmPunctureLoop]
+      rw [ggmPunctureLoop_get G xStar m (i + 1) (by omega)]
+      by_cases hlt : j.val < i
+      · have hlt' : j.val < i + 1 := by omega
+        simp only [hlt, hlt', ↓reduceDIte, Vector.getElem_push_lt hlt]
+      · by_cases heq : j.val = i
+        · have hlt' : j.val < i + 1 := by omega
+          simp only [hlt, hlt', ↓reduceDIte]
+          have hpush :
+              (acc.push (ggmBlockVec (G.toFun fun l => cur[l.val]) (!xStar[i])))[j.val] =
+                ggmBlockVec (G.toFun fun l => cur[l.val]) (!xStar[i]) := by
+            subst heq
+            exact Vector.getElem_push_eq
+          simp only [hpush, ggmBlockVec_get]
+          have hidx : (⟨j.val - i, by omega⟩ : Fin (m + 1)) = 0 := Fin.ext (by dsimp; omega)
+          rw [hidx]
+          simp only [ggmPuncture, Fin.cons_zero, Fin.val_zero, Nat.add_zero]
+          rfl
+        · have hge' : ¬ j.val < i + 1 := by omega
+          simp only [hlt, hge', ↓reduceDIte]
+          have hidx : (⟨j.val - i, by omega⟩ : Fin (m + 1)) =
+              (⟨j.val - (i + 1), by omega⟩ : Fin m).succ := Fin.ext (by dsimp [Fin.succ]; omega)
+          rw [hidx]
+          simp only [ggmPuncture, Fin.cons_succ, Fin.val_zero, Nat.add_zero]
+          rw [ggmBlockVec_get]
+          congr 2
+          funext r
+          simp only [Fin.tail, Fin.val_succ]
+          congr 1
+          omega
+
+/-- Materialized compiler implementation of `ggmPuncture`, computing each level's seed and co-path
+sibling once into a `Vector` table instead of nested `BitString.block` and `Fin.cons` closures. -/
+def ggmPunctureImpl {κ : ℕ} (G : PRG.Generator (BitString κ) (BitString (2 * κ)))
+    {n : ℕ} (seed : BitString κ) (xStar : BitString n) : PuncturedKey κ n :=
+  let xStarVec := Vector.ofFn xStar
+  let copathVec := ggmPunctureLoop G xStarVec n 0 (Nat.zero_add n)
+    (Vector.ofFn seed) ⟨Array.emptyWithCapacity n, rfl⟩
+  ⟨fun i => xStarVec[i.val], fun i l => copathVec[i.val][l.val]⟩
+
+/-- Compiled code replaces `ggmPuncture` with `ggmPunctureImpl`, avoiding exponential closure
+nesting across recursion levels and `Fin.cons` co-path lookups. -/
+@[csimp] theorem ggmPuncture_eq_ggmPunctureImpl : @ggmPuncture = @ggmPunctureImpl := by
+  funext κ G n seed xStar
+  refine PuncturedKey.ext ?_ (funext fun j => ?_)
+  · exact (puncturedPoint_ggmPuncture G seed xStar).trans
+      (funext fun i => (Vector.getElem_ofFn (f := xStar) (i := i.val) i.isLt).symm)
+  · dsimp only [ggmPunctureImpl]
+    rw [ggmPunctureLoop_get]
+    simp only [Nat.not_lt_zero, ↓reduceDIte, Nat.sub_zero]
+    have hseed : (fun l : Fin κ => (Vector.ofFn seed)[l.val]) = seed :=
+      funext fun l => Vector.getElem_ofFn (f := seed) l.isLt
+    have hx : (fun r : Fin n => (Vector.ofFn xStar)[0 + r.val]'(by omega)) = xStar := by
+      funext r
+      simp
+    rw [hseed, hx]
+
+/-- Tail-recursive materialized GGM tree evaluation from a starting level `i` to the leaf. -/
+private def ggmEvalBitsLoop {κ n : ℕ}
+    (G : PRG.Generator (BitString κ) (BitString (2 * κ)))
+    (x : BitString n) :
+    (m i : ℕ) → i + m = n → Vector Bool κ → Vector Bool κ
+  | 0, _, _, cur => cur
+  | m + 1, i, hi, cur =>
+      let bit := x ⟨i, by omega⟩
+      let out := G.toFun fun j => cur[j.val]
+      ggmEvalBitsLoop G x m (i + 1) (by omega) (ggmBlockVec out bit)
+
+private theorem ggmEvalBitsLoop_get {κ n : ℕ}
+    (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (x : BitString n) :
+    ∀ (m i : ℕ) (hi : i + m = n) (cur : Vector Bool κ),
+      (fun l : Fin κ => (ggmEvalBitsLoop G x m i hi cur)[l.val]) =
+        GGM.evalBits G (fun l => cur[l.val]) (fun r : Fin m => x ⟨i + r.val, by omega⟩)
+  | 0, _, _, _ => rfl
+  | m + 1, i, hi, cur => by
+      rw [ggmEvalBitsLoop, ggmEvalBitsLoop_get G x m (i + 1) (by omega),
+        ggmBlockVec_get, GGM.evalBits_succ]
+      refine congrArg₂ (GGM.evalBits G) ?_
+        (funext fun r => congrArg x (Fin.ext (by dsimp [Fin.tail]; omega)))
+      exact congrArg (BitString.block (G fun l => cur[l.val]))
+        (congrArg finTwoEquiv.symm (congrArg x (Fin.ext (Nat.add_zero i).symm)))
+
+/-- Tail-recursive scan for the first bit where `x` diverges from `pk.puncturedPoint`, followed
+by materialized subtree evaluation from the corresponding co-path sibling seed. -/
+private def ggmEvalPuncLoop {κ n : ℕ}
+    (G : PRG.Generator (BitString κ) (BitString (2 * κ)))
+    (pk : PuncturedKey κ n) (x : BitString n) :
+    (m i : ℕ) → i + m = n → Option (BitString κ)
+  | 0, _, _ => none
+  | m + 1, i, hi =>
+      if x ⟨i, by omega⟩ = pk.puncturedPoint ⟨i, by omega⟩ then
+        ggmEvalPuncLoop G pk x m (i + 1) (by omega)
+      else
+        let leaf := ggmEvalBitsLoop G x m (i + 1) (by omega)
+          (Vector.ofFn (pk.copath ⟨i, by omega⟩))
+        some fun l => leaf[l.val]
+
+private theorem ggmEvalPuncLoop_eq {κ n : ℕ}
+    (G : PRG.Generator (BitString κ) (BitString (2 * κ)))
+    (pk : PuncturedKey κ n) (x : BitString n) :
+    ∀ (m i : ℕ) (hi : i + m = n),
+      ggmEvalPuncLoop G pk x m i hi =
+        ggmEvalPunc G
+          ⟨fun r : Fin m => pk.puncturedPoint ⟨i + r.val, by omega⟩,
+           fun r : Fin m => pk.copath ⟨i + r.val, by omega⟩⟩
+          (fun r : Fin m => x ⟨i + r.val, by omega⟩)
+  | 0, _, _ => rfl
+  | m + 1, i, hi => by
+      by_cases h0 : x ⟨i, by omega⟩ = pk.puncturedPoint ⟨i, by omega⟩
+      · simp only [ggmEvalPuncLoop, ggmEvalPunc, Fin.val_zero, Nat.add_zero, h0, ↓reduceIte]
+        rw [ggmEvalPuncLoop_eq G pk x m (i + 1) (by omega)]
+        congr 1
+        · exact PuncturedKey.ext
+            (funext fun r => congrArg pk.puncturedPoint (Fin.ext (by dsimp [Fin.tail]; omega)))
+            (funext fun r => congrArg pk.copath (Fin.ext (by dsimp [Fin.tail]; omega)))
+        · exact funext fun r => congrArg x (Fin.ext (by dsimp [Fin.tail]; omega))
+      · simp only [ggmEvalPuncLoop, ggmEvalPunc, Fin.val_zero, Nat.add_zero, h0, ↓reduceIte]
+        rw [ggmEvalBitsLoop_get]
+        congr 1
+        refine congrArg₂ (GGM.evalBits G)
+          (funext fun l => Vector.getElem_ofFn (f := pk.copath ⟨i, by omega⟩) l.isLt) ?_
+        exact funext fun r => congrArg x (Fin.ext (by dsimp [Fin.tail]; omega))
+
+/-- Materialized compiler implementation of `ggmEvalPunc`, scanning directly by index and
+materializing each intermediate subtree seed into a `Vector`. -/
+def ggmEvalPuncImpl {κ : ℕ} (G : PRG.Generator (BitString κ) (BitString (2 * κ)))
+    {n : ℕ} (pk : PuncturedKey κ n) (x : BitString n) : Option (BitString κ) :=
+  ggmEvalPuncLoop G pk x n 0 (Nat.zero_add n)
+
+/-- Compiled code replaces `ggmEvalPunc` with `ggmEvalPuncImpl`, avoiding nested `Fin.tail`
+closures and unmemoized `BitString.block` evaluations along the remaining subtree path. -/
+@[csimp] theorem ggmEvalPunc_eq_ggmEvalPuncImpl : @ggmEvalPunc = @ggmEvalPuncImpl := by
+  funext κ G n pk x
+  rw [ggmEvalPuncImpl, ggmEvalPuncLoop_eq]
+  congr 1
+  · exact PuncturedKey.ext
+      (funext fun r => congrArg pk.puncturedPoint (Fin.ext (Nat.zero_add r.val).symm))
+      (funext fun r => congrArg pk.copath (Fin.ext (Nat.zero_add r.val).symm))
+  · exact funext fun r => congrArg x (Fin.ext (Nat.zero_add r.val).symm)
 
 /-! ### Explicit `n`-hop PRG hybrid security reduction -/
 
