@@ -19,6 +19,7 @@ public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Computational.LWE.PrimeModulus
 public import CslibFrontier.Crypto.Computational.Lattice.BDD
 public import CslibFrontier.Crypto.Computational.Lattice.GapSVPFromBDD
+public import CslibFrontier.Crypto.Computational.Lattice.QAdicLift
 public import CslibFrontier.Crypto.Computational.SIS.MR07Core.Grid
 public import CslibFrontier.Foundations.Probability.Gaussian.RegevSample
 public import CslibFrontier.Languages.Probabilistic.Repeat
@@ -28,7 +29,6 @@ import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.LWE.NormalForm
-import CslibFrontier.Crypto.Computational.Lattice.QAdicLift
 import CslibFrontier.Crypto.Computational.SIS.MR07Samplers
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
@@ -782,6 +782,14 @@ def bddFromLWE (q m : ℕ) (samp : List ℚ → ProbComp (List ℕ × ℕ))
   qAdicLiftProb (regevModQOracle m samp W)
     ⟨q, dualLiftRounds inp.basisB inp.distSq, intTableDualBasis inp.basisB, inp.target⟩
 
+/-- Unfolding equation for `bddFromLWE` in terms of `qAdicLiftProb` and `regevModQOracle`. -/
+theorem bddFromLWE_eq (q m : ℕ) (samp : List ℚ → ProbComp (List ℕ × ℕ))
+    (W : List (List ℕ × ℕ) → ProbComp (List ℤ)) (inp : BDDInput) :
+    bddFromLWE q m samp W inp =
+      qAdicLiftProb (regevModQOracle m samp W)
+        ⟨q, dualLiftRounds inp.basisB inp.distSq, intTableDualBasis inp.basisB, inp.target⟩ := by
+  rw [bddFromLWE]
+
 /-! ### 5. Unconditional Strict-PPT Certificates -/
 
 section PPTCertificates
@@ -792,8 +800,9 @@ attribute [local irreducible] encRat encIntBin encNat encUnary
   IntTable.enc RatTable.enc BDDInput.enc QAdicLiftInput.enc
   LinearSystemInput.enc LinearSolveResult.enc
 
-@[local fun_prop]
-private theorem computableInPolyTime_intTableDualBasis :
+/-- `intTableDualBasis` is computable in polynomial time on multi-tape Turing machines. -/
+@[fun_prop]
+theorem computableInPolyTime_intTableDualBasis :
     ComputableInPolyTime intTableDualBasis IntTable.enc RatTable.enc := by
   have _ := computableInPolyTime_intTableToRatTable
   realize_ppt [intTableDualBasis]
@@ -803,8 +812,10 @@ private theorem computableInPolyTime_intTableFrobSq :
     ComputableInPolyTime intTableFrobSq IntTable.enc encNat := by
   realize_ppt [intTableFrobSq]
 
-@[local fun_prop]
-private theorem computableInPolyTime_dualLiftRounds :
+/-- `dualLiftRounds` is computable in polynomial time in unary from a basis table and a binary
+rational squared distance bound. -/
+@[fun_prop]
+theorem computableInPolyTime_dualLiftRounds :
     ComputableInPolyTime (fun p : IntTable × ℚ => dualLiftRounds p.1 p.2)
       (encProd IntTable.enc encRat) encUnary := by
   have hlog : ComputableInPolyTime (Nat.log 2) encNat encUnary :=

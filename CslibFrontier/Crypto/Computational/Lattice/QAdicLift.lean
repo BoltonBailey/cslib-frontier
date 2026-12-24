@@ -19,6 +19,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.RationalElimination
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Computational.SIS.MR07Core.Grid
+public import CslibFrontier.Probability.IID
 public import Mathlib.Algebra.Order.Round
 public import Mathlib.Data.ZMod.Defs
 
@@ -31,6 +32,7 @@ import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonsingularInverse
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
@@ -67,8 +69,9 @@ the primal lattice `intLattice B` (`M = matR B`) and the inner-product dual latt
   framed bit encoding (`encProd encNat (encProd encUnary (encProd RatTable.enc
   (encList encRat)))`: binary modulus `q`, unary round count `rounds`, row-major `RatTable.enc`
   encoding of `basis`, and framed rational target list).
-* `Cslib.Crypto.qAdicLiftProb`: computable `ProbComp (List ℤ)` finite-round `q`-adic coordinate
-  lifting combinator (solving `basis *ᵥ y_K = t_K` internally via `ratSolve`).
+* `Cslib.Crypto.qAdicLiftProb`, `Cslib.Crypto.qAdicLiftProbIndexed`: computable `ProbComp (List ℤ)`
+  finite-round `q`-adic coordinate lifting combinator (solving `basis *ᵥ y_K = t_K` internally via
+  `ratSolve`) and its round-indexed variant accepting `O : ℕ → List ℚ → ProbComp (List ℤ)`.
 
 ## Main results
 
@@ -76,10 +79,12 @@ the primal lattice `intLattice B` (`M = matR B`) and the inner-product dual latt
   invertible `M`, given caller-supplied `K` and `∀ j, |(M⁻¹ *ᵥ e₀) j| / q^K < 1 / 2`.
 * `Cslib.Crypto.qAdicLift_exact_primal`, `Cslib.Crypto.qAdicLift_exact_dual`: specializations of
   `qAdicLift_exact` to primal `intLattice B` and dual `(intLattice B)*`.
-* `Cslib.Crypto.isPPTOn_qAdicLiftProb`: unconditional strict-PPT certificate uniformly over
-  arbitrary ambient context `(α, encCtx)` via `IsPPTOn.iterateWith_spec`, bounding intermediate
-  state bit-sizes via exact rational target recomputation and
-  `ComputableInPolyTime.polyBounded_length`.
+* `Cslib.Crypto.isPPTOn_qAdicLiftProbIndexed`, `Cslib.Crypto.isPPTOn_qAdicLiftProb`: unconditional
+  strict-PPT certificates uniformly over arbitrary ambient context `(α, encCtx)` via
+  `IsPPTOn.iterateWith_spec`, bounding intermediate state bit-sizes via exact rational target
+  recomputation and `ComputableInPolyTime.polyBounded_length`.
+* `Cslib.Crypto.bind_iid_eval_qAdicLiftProbIndexed`: feeding `inp.rounds` independent pre-sampled
+  per-round inputs to `qAdicLiftProbIndexed` matches `qAdicLiftProb` on the marginalized oracle.
 * `Cslib.Crypto.qAdicLiftProb_succProb_ge`, `Cslib.Crypto.qAdicLiftProb_succProb_ge_primal`,
   `Cslib.Crypto.qAdicLiftProb_succProb_ge_dual`: finite-round adaptive union-bound success step
   (`≥ 1 - K * δ`) via `ProbComp.iterate_failure_toReal_le_mul`.
@@ -400,6 +405,104 @@ reconstructs `q^K * c_K + ∑_{i < K} q^i * s_i`. -/
 def qAdicLiftProb (O : List ℚ → ProbComp (List ℤ)) (inp : QAdicLiftInput) : ProbComp (List ℤ) :=
   qAdicLiftFinish inp <$> OracleComp.iterate inp.rounds (qAdicLiftStep O inp) (qAdicLiftInit inp)
 
+private def qAdicLiftIndexedStep (O : ℕ → List ℚ → ProbComp (List ℤ))
+    (inp : QAdicLiftInput) (p : ℕ × QAdicLiftState) : ProbComp (ℕ × QAdicLiftState) :=
+  (fun raw => (p.1 + 1, qAdicLiftAdvance inp p.2 raw)) <$> O p.1 p.2.target
+
+/-- Round-indexed variant of `qAdicLiftProb`: in round `i` (`0 ≤ i < inp.rounds`), queries
+`O i t_i` so callers can supply a distinct pre-sampled input slice per round while reusing the same
+`q`-adic lifting update and `ratSolve` reconstruction. -/
+def qAdicLiftProbIndexed (O : ℕ → List ℚ → ProbComp (List ℤ)) (inp : QAdicLiftInput) :
+    ProbComp (List ℤ) :=
+  (fun p => qAdicLiftFinish inp p.2) <$>
+    OracleComp.iterate inp.rounds (qAdicLiftIndexedStep O inp) (0, qAdicLiftInit inp)
+
+/-- Ignoring the round index in `qAdicLiftProbIndexed` recovers `qAdicLiftProb`. -/
+theorem qAdicLiftProbIndexed_const (O : List ℚ → ProbComp (List ℤ)) (inp : QAdicLiftInput) :
+    qAdicLiftProbIndexed (fun _ => O) inp = qAdicLiftProb O inp := by
+  unfold qAdicLiftProbIndexed qAdicLiftProb
+  rw [OracleComp.iterate_map inp.rounds (qAdicLiftIndexedStep (fun _ => O) inp)
+    (qAdicLiftStep O inp) Prod.snd
+    (fun _ => by simp [qAdicLiftIndexedStep, qAdicLiftStep, Functor.map_map])
+    (0, qAdicLiftInit inp), Functor.map_map]
+
+private theorem iterate_qAdicLiftIndexedStep_succ (O : ℕ → List ℚ → ProbComp (List ℤ))
+    (inp : QAdicLiftInput) (k r : ℕ) (st : QAdicLiftState) :
+    OracleComp.iterate k (qAdicLiftIndexedStep O inp) (r + 1, st) =
+      (fun p => (p.1 + 1, p.2)) <$>
+        OracleComp.iterate k (qAdicLiftIndexedStep (fun i => O (i + 1)) inp) (r, st) :=
+  OracleComp.iterate_map k _ _ (fun p => (p.1 + 1, p.2))
+    (fun _ => by simp [qAdicLiftIndexedStep, Functor.map_map]) (r, st)
+
+private theorem bind_iid_eval_iterate_qAdicLiftIndexedStep {β : Type} (ν : PMF β) (fallback : β)
+    (O : β → List ℚ → ProbComp (List ℤ)) (O' : List ℚ → ProbComp (List ℤ))
+    (hO : ∀ t, ν.bind (fun b => ProbComp.eval (O b t)) = ProbComp.eval (O' t))
+    (inp : QAdicLiftInput) :
+    ∀ (k : ℕ) (st : QAdicLiftState),
+      ((PMF.iid ν k).map List.ofFn).bind (fun bs =>
+        (ProbComp.eval (OracleComp.iterate k
+          (qAdicLiftIndexedStep (fun i t => O (bs.getD i fallback) t) inp) (0, st))).map
+          Prod.snd) =
+        ProbComp.eval (OracleComp.iterate k (qAdicLiftStep O' inp) st)
+  | 0, st => by
+    rw [show PMF.iid ν 0 = PMF.pure Fin.elim0 from rfl]
+    simp [pmf_norm]
+  | k + 1, st => by
+    rw [show PMF.iid ν (k + 1) = ν.bind fun a => (PMF.iid ν k).map (Fin.cons a) from rfl]
+    simp only [pmf_norm, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ,
+      OracleComp.iterate_succ_bind]
+    have hfirst (b : β) (v : Fin k → β) :
+        (ProbComp.eval (qAdicLiftIndexedStep
+          (fun i t => O ((b :: List.ofFn v).getD i fallback) t) inp (0, st))).bind (fun p =>
+            (ProbComp.eval (OracleComp.iterate k
+              (qAdicLiftIndexedStep (fun i t => O ((b :: List.ofFn v).getD i fallback) t) inp)
+              p)).map Prod.snd) =
+        (ProbComp.eval (O b st.target)).bind fun raw =>
+          (ProbComp.eval (OracleComp.iterate k
+            (qAdicLiftIndexedStep (fun i t => O ((List.ofFn v).getD i fallback) t) inp)
+            (0, qAdicLiftAdvance inp st raw))).map Prod.snd := by
+      conv_lhs =>
+        arg 1
+        rw [qAdicLiftIndexedStep]
+      simp only [List.getD_cons_zero, ProbComp.eval_map, PMF.bind_map, Function.comp_def]
+      refine congrArg _ (funext fun raw => ?_)
+      rw [iterate_qAdicLiftIndexedStep_succ, ProbComp.eval_map, PMF.map_comp]
+      simp only [Function.comp_def, List.getD_cons_succ]
+    simp_rw [hfirst]
+    have hswap (b : β) :
+        (PMF.iid ν k).bind (fun v =>
+          (ProbComp.eval (O b st.target)).bind fun raw =>
+            (ProbComp.eval (OracleComp.iterate k
+              (qAdicLiftIndexedStep (fun i t => O ((List.ofFn v).getD i fallback) t) inp)
+              (0, qAdicLiftAdvance inp st raw))).map Prod.snd) =
+        (ProbComp.eval (O b st.target)).bind fun raw =>
+          ProbComp.eval (OracleComp.iterate k (qAdicLiftStep O' inp)
+            (qAdicLiftAdvance inp st raw)) := by
+      pmf_swap with raw
+      simpa only [pmf_norm] using
+        bind_iid_eval_iterate_qAdicLiftIndexedStep ν fallback O O' hO inp k
+          (qAdicLiftAdvance inp st raw)
+    simp_rw [hswap]
+    rw [← PMF.bind_bind, hO st.target]
+    simp [qAdicLiftStep, PMF.bind_map, Function.comp_def]
+
+/-- Feeding `inp.rounds` independent draws from `ν : PMF β` as per-round inputs to
+`qAdicLiftProbIndexed` yields the exact output distribution of `qAdicLiftProb O'` whenever each
+single-round marginal `ν.bind (fun b => ProbComp.eval (O b t))` agrees with `ProbComp.eval (O' t)`.
+-/
+theorem bind_iid_eval_qAdicLiftProbIndexed {β : Type} (ν : PMF β) (fallback : β)
+    (O : β → List ℚ → ProbComp (List ℤ)) (O' : List ℚ → ProbComp (List ℤ))
+    (hO : ∀ t, ν.bind (fun b => ProbComp.eval (O b t)) = ProbComp.eval (O' t))
+    (inp : QAdicLiftInput) :
+    ((PMF.iid ν inp.rounds).map List.ofFn).bind (fun bs =>
+      ProbComp.eval (qAdicLiftProbIndexed (fun i t => O (bs.getD i fallback) t) inp)) =
+      ProbComp.eval (qAdicLiftProb O' inp) := by
+  have h := congrArg (PMF.map (qAdicLiftFinish inp))
+    (bind_iid_eval_iterate_qAdicLiftIndexedStep ν fallback O O' hO inp inp.rounds
+      (qAdicLiftInit inp))
+  simpa only [qAdicLiftProbIndexed, qAdicLiftProb, ProbComp.eval_map, PMF.map_bind, PMF.map_comp,
+    Function.comp_def] using h
+
 /-! ### 3. Unconditional Strict-PPT Certificate (`isPPTOn_qAdicLiftProb`) -/
 
 section PPTCertificate
@@ -532,6 +635,63 @@ private theorem length_qAdicLiftStateEnc_le (inp : QAdicLiftInput) {i c d L : �
   dsimp only [B] at ht ⊢
   omega
 
+/-- **Unconditional strict-PPT certificate for `qAdicLiftProbIndexed`**: whenever the
+round-indexed mod-`q` oracle `O : α → ℕ → List ℚ → ProbComp (List ℤ)` is strict PPT uniformly in
+ambient context `α`, unary round index, and rational target list,
+`fun p => qAdicLiftProbIndexed (O p.1) p.2` is unconditionally strict PPT on
+`encProd encCtx QAdicLiftInput.enc` (including degenerate inputs such as `q = 0`). -/
+theorem isPPTOn_qAdicLiftProbIndexed {α : Type} {encCtx : α ↪ List Bool}
+    {O : α → ℕ → List ℚ → ProbComp (List ℤ)}
+    (hO : IsPPTOn (encProd (encProd encCtx encUnary) (encList encRat)) (encList encIntBin)
+      (fun p => O p.1.1 p.1.2 p.2)) :
+    IsPPTOn (encProd encCtx QAdicLiftInput.enc) (encList encIntBin)
+      (fun p => qAdicLiftProbIndexed (O p.1) p.2) := by
+  let encIn := encProd encCtx QAdicLiftInput.enc
+  let encSt := encProd encUnary encQAdicLiftState
+  have _ : ComputableInPolyTime (fun p : ℤ × ℕ => ((p.1 % (p.2 : ℤ)).toNat : ℤ))
+      (encProd encIntBin encNat) encIntBin := intBin_natCast.comp intBin_emodNat
+  have hrecomp : ComputableInPolyTime
+      (fun p : QAdicLiftInput × List ℤ × ℕ => qAdicLiftRecomputeTarget p.1 p.2.1 p.2.2)
+      (encProd QAdicLiftInput.enc (encProd (encList encIntBin) encNat)) (encList encRat) := by
+    realize_ppt [qAdicLiftRecomputeTarget]
+  obtain ⟨c, d, hrecomp_bd⟩ := hrecomp.polyBounded_length.exists_le
+  have hstep : IsPPTOn (encProd encIn encSt) encSt
+      (fun p => qAdicLiftIndexedStep (O p.1.1) p.1.2 p.2) :=
+    (hO.preprocess (input := encProd encIn encSt)
+      (prepare := fun p : (α × QAdicLiftInput) × (ℕ × QAdicLiftState) =>
+        ((p.1.1, p.2.1), p.2.2.target))
+      (by realize_ppt)).map_with
+      (f := fun (p : (α × QAdicLiftInput) × (ℕ × QAdicLiftState)) raw =>
+        (p.2.1 + 1, qAdicLiftAdvance p.1.2 p.2.2 raw))
+      (by realize_ppt [qAdicLiftAdvance])
+  let stateBound (p : α × QAdicLiftInput) : ℕ :=
+    let L := (encIn p).length
+    let B := 2 * L + 1 + (2 * (L * (2 * (L ^ 2 + 2) + 1)) + 1 + (L ^ 2 + 1))
+    2 * L + 1 + (2 * (c * (B + 1) ^ d) + 1 + B)
+  have hloop : IsPPTOn encIn encSt
+      (fun p => OracleComp.iterate p.2.rounds
+        (qAdicLiftIndexedStep (O p.1) p.2) (0, qAdicLiftInit p.2)) :=
+    (IsPPTOn.iterateWith_spec (by realize_ppt) (by realize_ppt [qAdicLiftInit]) hstep
+      (fun p i s => s.1 = i ∧ QAdicLiftSizeInv p.2 i s.2)
+      (fun p => ⟨rfl, qAdicLiftSizeInv_init p.2⟩)
+      (fun p _ s _ ⟨hs1, hinv⟩ next hnext => by
+        rw [qAdicLiftIndexedStep, ProbComp.eval_map, PMF.mem_support_map_iff] at hnext
+        obtain ⟨raw, -, rfl⟩ := hnext
+        exact ⟨by simp [hs1], qAdicLiftSizeInv_advance p.2 hinv raw⟩)
+      (size := stateBound) (by
+        dsimp only [stateBound]
+        growth_poly)
+      (fun p i s hi ⟨hs1, hinv⟩ => by
+        have hL := length_le_encProd_right encCtx QAdicLiftInput.enc p
+        have hst := length_qAdicLiftStateEnc_le p.2 hi hinv hrecomp_bd hL
+        have hiL : i ≤ (encIn p).length :=
+          (hi.trans (qAdicLiftInput_enc_bounds p.2).2.1).trans hL
+        have hlen : (encSt s).length = 2 * i + 1 + (encQAdicLiftState s.2).length := by
+          simp only [encSt, length_encProd, encUnary_apply, List.length_replicate, hs1]
+        exact hlen.trans_le (Nat.add_le_add (by omega) hst))).1
+  exact hloop.map_with (f := fun (p : α × QAdicLiftInput) s => qAdicLiftFinish p.2 s.2)
+    (by realize_ppt [qAdicLiftFinish])
+
 /-- **Unconditional strict-PPT certificate for `qAdicLiftProb`** (step toward `#1213`): whenever
 the mod-`q` oracle `O : α → List ℚ → ProbComp (List ℤ)` is strict PPT uniformly in ambient
 context `α` (`IsPPTOn (encProd encCtx (encList encRat)) (encList encIntBin) (fun p => O p.1 p.2)`),
@@ -543,34 +703,9 @@ theorem isPPTOn_qAdicLiftProb {α : Type} {encCtx : α ↪ List Bool}
     (hO : IsPPTOn (encProd encCtx (encList encRat)) (encList encIntBin) (fun p => O p.1 p.2)) :
     IsPPTOn (encProd encCtx QAdicLiftInput.enc) (encList encIntBin)
       (fun p => qAdicLiftProb (O p.1) p.2) := by
-  let encIn := encProd encCtx QAdicLiftInput.enc
-  have _ : ComputableInPolyTime (fun p : ℤ × ℕ => ((p.1 % (p.2 : ℤ)).toNat : ℤ))
-      (encProd encIntBin encNat) encIntBin := intBin_natCast.comp intBin_emodNat
-  have hrecomp : ComputableInPolyTime
-      (fun p : QAdicLiftInput × List ℤ × ℕ => qAdicLiftRecomputeTarget p.1 p.2.1 p.2.2)
-      (encProd QAdicLiftInput.enc (encProd (encList encIntBin) encNat)) (encList encRat) := by
-    realize_ppt [qAdicLiftRecomputeTarget]
-  obtain ⟨c, d, hrecomp_bd⟩ := hrecomp.polyBounded_length.exists_le
-  have hstep : IsPPTOn (encProd encIn encQAdicLiftState) encQAdicLiftState
-      (fun p => qAdicLiftStep (O p.1.1) p.1.2 p.2) :=
-    (hO.preprocess (input := encProd encIn encQAdicLiftState)
-      (prepare := fun p : (α × QAdicLiftInput) × QAdicLiftState => (p.1.1, p.2.target))
-      (by realize_ppt)).map_with
-      (f := fun (p : (α × QAdicLiftInput) × QAdicLiftState) raw => qAdicLiftAdvance p.1.2 p.2 raw)
-      (by realize_ppt [qAdicLiftAdvance])
-  have hloop : IsPPTOn encIn encQAdicLiftState
-      (fun p => OracleComp.iterate p.2.rounds (qAdicLiftStep (O p.1) p.2) (qAdicLiftInit p.2)) :=
-    (IsPPTOn.iterateWith_spec (by realize_ppt) (by realize_ppt [qAdicLiftInit]) hstep
-      (fun p => QAdicLiftSizeInv p.2) (fun p => qAdicLiftSizeInv_init p.2)
-      (fun p _ st _ hinv next hnext => by
-        rw [qAdicLiftStep, ProbComp.eval_map, PMF.mem_support_map_iff] at hnext
-        obtain ⟨raw, -, rfl⟩ := hnext
-        exact qAdicLiftSizeInv_advance p.2 hinv raw)
-      (by growth_poly)
-      (fun p _ _ hi hinv => length_qAdicLiftStateEnc_le p.2 hi hinv hrecomp_bd
-        (length_le_encProd_right encCtx QAdicLiftInput.enc p))).1
-  exact hloop.map_with (f := fun (p : α × QAdicLiftInput) st => qAdicLiftFinish p.2 st)
-    (by realize_ppt [qAdicLiftFinish])
+  simpa only [qAdicLiftProbIndexed_const] using
+    isPPTOn_qAdicLiftProbIndexed (O := fun a _ t => O a t)
+      (hO.preprocess (prepare := fun p : (α × ℕ) × List ℚ => (p.1.1, p.2)) (by realize_ppt))
 
 end PPTCertificate
 

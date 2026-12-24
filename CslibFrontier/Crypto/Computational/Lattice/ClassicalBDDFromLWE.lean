@@ -18,6 +18,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Computational.Lattice.BDDFromLWE
 public import CslibFrontier.Crypto.Computational.Lattice.GapSVPFromBDD
+public import CslibFrontier.Crypto.Computational.Lattice.RegevSampler
 public import CslibFrontier.Crypto.Computational.SIS.MR07Core.Grid
 public import CslibFrontier.Foundations.Data.Matrix.RowTable
 public import CslibFrontier.Foundations.Probability.Gaussian.Discrete
@@ -29,7 +30,6 @@ public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Data.Nat.Log
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
-import CslibFrontier.Crypto.Computational.Lattice.RegevSampler
 import CslibFrontier.Crypto.Computational.Lattice.SampleDPolyTime
 import CslibFrontier.Foundations.Probability.Gaussian.SmoothingFiltrationClosure
 import CslibFrontier.Tactic.LinarithCast
@@ -148,6 +148,17 @@ noncomputable def bddFromDGSAndLWE (q m : ℕ) (alphaSq : ℚ) (noiseBits : ℕ)
     (fun t => sampleRegevRounded dgs
       (RegevSamplerInput.ofPrecision inp.basisB q (alphaSq / 2) noiseBits t))
     W inp
+
+/-- Unfolding equation for `bddFromDGSAndLWE` in terms of `bddFromLWE` and `sampleRegevRounded`. -/
+theorem bddFromDGSAndLWE_eq (q m : ℕ) (alphaSq : ℚ) (noiseBits : ℕ)
+    (dgs : ProbComp (List ℤ)) (W : List (List ℕ × ℕ) → ProbComp (List ℤ))
+    (inp : BDDInput) :
+    bddFromDGSAndLWE q m alphaSq noiseBits dgs W inp =
+      bddFromLWE q m
+        (fun t => sampleRegevRounded dgs
+          (RegevSamplerInput.ofPrecision inp.basisB q (alphaSq / 2) noiseBits t))
+        W inp := by
+  rw [bddFromDGSAndLWE]
 
 /-- Discharges the per-target `CloseTo` sampler premise of `bddFromLWE` on `intLattice B`: given an
 approximate `D_{intLattice B, r}` sampler `dgs` in `intLatticeBasis B hB` coordinates with error

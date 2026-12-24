@@ -632,6 +632,12 @@ noncomputable def sampleRegevRounded (dgs : ProbComp (List ℤ)) (inp : RegevSam
     ⟨inp.q, inp.alphaSq, qMu, inp.gridBits, inp.tail, inp.prec, inp.maxTrials⟩
   pure (a, b)
 
+/-- `sampleRegevRounded` draws from `dgs` once and passes the resulting coordinate list to
+`sampleRegevRounded (pure ·) inp`. -/
+theorem sampleRegevRounded_eq_bind (dgs : ProbComp (List ℤ)) (inp : RegevSamplerInput) :
+    sampleRegevRounded dgs inp = dgs >>= fun z => sampleRegevRounded (pure z) inp := by
+  simp only [sampleRegevRounded, pure_bind]
+
 private theorem computableInPolyTime_basisVecDotRat :
     ComputableInPolyTime (fun p : (IntTable × List ℤ) × List ℚ => basisVecDotRat p.1.1 p.1.2 p.2)
       (encProd (encProd IntTable.enc (encList encIntBin)) (encList encRat)) encRat := by
