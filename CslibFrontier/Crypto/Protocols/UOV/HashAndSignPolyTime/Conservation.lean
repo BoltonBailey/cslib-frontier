@@ -21,7 +21,7 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# End-to-end asymptotic extracted+ROM VOLE-ACT credit conservation for UOV
+# Asymptotic extracted+ROM VOLE-ACT credit conservation for hash-and-sign trapdoor signatures
 
 Equates `detCommitmentBindingReductionWord` and `saltedCommitmentBindingReductionWord`
 with `HashAndSign` binding experiments
@@ -32,10 +32,15 @@ compatibility equalities `eval_detCommitmentBindingReductionWord_eq` and
 bounds `romExtractedConservationWordGame_succProbability_le`,
 `negligible_romExtractedConservationWord_detScheme_of_wordPreimageSimulatable`, and
 `negligible_romExtractedConservationWord_saltedScheme_of_wordPreimageSimulatable`
-for the promoted word-level schemes `wordDetScheme` and `wordSaltedScheme` (classical
-no-retry ROM under novel `WordPreimageSimulatable`, after `[KosugeXagawa2022]`, Figs. 3–4,
-Defs. 4 & 7, Thm. 1; typed query-bounded reductions and idealized inversion-table
-`detScheme`/`saltedScheme` in `HashAndSign.lean` retain their original scope).
+over a generic `WordTrapdoorPreimageSystem` (no concrete UOV instance supplied; strict
+(oracle-)PPT reductions and adversaries in the classical no-retry ROM under novel
+`WordPreimageSimulatable`, after `[KosugeXagawa2022]`, Figs. 3-4, Defs. 4 & 7, Thm. 1).
+Both `wordDetScheme` (no PRF derandomization) and `wordSaltedScheme` (in `SignCoins`)
+retain the idealized, non-PPT `wordInvTable` (`PMF.pi`) signing interface; note commitments
+use a separate standard-model keyed CRHF `H` (not the RO), and VOLEitH witness-extraction
+error and `(V4)` range checks are outside this extracted-model game. The typed query-bounded
+reductions and idealized inversion-table `detScheme`/`saltedScheme` in `HashAndSign.lean`
+retain their original scope.
 -/
 
 public section
@@ -1036,9 +1041,14 @@ theorem romBindingExperiment_wordDetScheme_eq_detCommitmentBindingReductionWord
     PMF.monad_pure_eq_pure, ← PMF.bind_pure_comp] using hMap
 
 /-- Extracted + ROM credit conservation step for deterministic unsalted hash-and-sign trapdoor
-signatures (`wordDetScheme`): combines `wordDetScheme_eufCma_of_wordPreimageSimulatable` with
-collision resistance of `H` to give negligible overspending probability in
-`romExtractedConservationWordGame`. -/
+signatures (`wordDetScheme`) over a generic `WordTrapdoorPreimageSystem` (no concrete UOV instance
+supplied): combines `wordDetScheme_eufCma_of_wordPreimageSimulatable` (under the no-retry
+`WordPreimageSimulatable` assumption, with `wordDetScheme` retaining the idealized, non-PPT
+`wordInvTable` (`PMF.pi`) and no PRF derandomization) with collision resistance of the separate
+standard-model keyed CRHF `H` (not the RO) to give negligible overspending probability in
+`romExtractedConservationWordGame`. As in `AnonymousToken.Conservation` and
+`romExtractedConservationExperiment`, VOLEitH witness-extraction error and `(V4)` range checks are
+outside this extracted-model game. -/
 theorem negligible_romExtractedConservationWord_detScheme_of_wordPreimageSimulatable
     (sys : WordTrapdoorPreimageSystem)
     (hPR : WordPreimageResistant sys) (hPS : WordPreimageSimulatable sys)
@@ -1091,9 +1101,14 @@ theorem romBindingExperiment_wordSaltedScheme_eq_saltedCommitmentBindingReductio
     PMF.monad_pure_eq_pure, ← PMF.bind_pure_comp] using hMap
 
 /-- Extracted + ROM credit conservation step for salted hash-and-sign trapdoor signatures
-(`wordSaltedScheme`): combines `wordSaltedScheme_eufCma_of_wordPreimageSimulatable` with
-collision resistance of `H` to give negligible overspending probability in
-`romExtractedConservationWordGame`. -/
+(`wordSaltedScheme`) over a generic `WordTrapdoorPreimageSystem` (no concrete UOV instance
+supplied): combines `wordSaltedScheme_eufCma_of_wordPreimageSimulatable` (under the no-retry
+`WordPreimageSimulatable` assumption, with `wordSaltedScheme` retaining the idealized, non-PPT
+`wordInvTable` (`PMF.pi`) in `SignCoins` and no retry on `none`) with collision resistance of the
+separate standard-model keyed CRHF `H` (not the RO) to give negligible overspending probability in
+`romExtractedConservationWordGame`. As in `AnonymousToken.Conservation` and
+`romExtractedConservationExperiment`, VOLEitH witness-extraction error and `(V4)` range checks are
+outside this extracted-model game. -/
 theorem negligible_romExtractedConservationWord_saltedScheme_of_wordPreimageSimulatable
     (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ)
     (hsaltLen : ComputableInPolyTime saltLen encUnary encUnary)

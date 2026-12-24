@@ -81,7 +81,10 @@ pairing tag `tag : List Bool → ℕ → List Bool`. -/
 
 /-- Word-level extracted-model VOLE-ACT credit-conservation game in the classical lazy ROM:
 samples commitment key `ck ← BitString.sampleList n` and runs `romExtractedConservationExperiment`
-under `Conservation.wordNoteCom H n ck` and `pairROMScheme (scheme n) Conservation.wordTag`. -/
+under the separate standard-model keyed CRHF `H` (not the RO; via `Conservation.wordNoteCom H n ck`)
+and `pairROMScheme (scheme n) Conservation.wordTag`. As in `AnonymousToken.Conservation` and
+`romExtractedConservationExperiment`, VOLEitH witness-extraction error and `(V4)` range checks are
+outside this extracted-model game. -/
 @[expose] noncomputable def romExtractedConservationWordGame {SK : Type} {Digest : ℕ → Type}
     [(n : ℕ) → Fintype (Digest n)] [(n : ℕ) → Nonempty (Digest n)]
     (digestEncoding : (n : ℕ) → Digest n ↪ List Bool)

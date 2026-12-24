@@ -36,10 +36,12 @@ Barrel module re-exporting the submodules under
 
 ## Scope
 
-This module promotes the finite typed classical-ROM reductions of `HashAndSign.lean`
-specifically to the concrete word-level schemes `wordDetScheme` and `wordSaltedScheme`
-in the classical no-retry ROM under novel `WordPreimageSimulatable` (`PS`) alongside
-`WordPreimageResistant` (after `[KosugeXagawa2022]`, Figs. 3–4, Defs. 4 & 7, Thm. 1).
-The typed query-bounded theorems and idealized inversion-table schemes (`detScheme`,
-`saltedScheme`) in `HashAndSign.lean` keep their existing scope.
+This module promotes the finite typed classical-ROM reductions of `HashAndSign.lean` to strict
+(oracle-)PPT word reductions and adversaries over a generic `WordTrapdoorPreimageSystem` (no
+concrete UOV instance supplied) in the classical no-retry ROM under novel
+`WordPreimageSimulatable` (`PS`) alongside `WordPreimageResistant` (after `[KosugeXagawa2022]`,
+Figs. 3-4, Defs. 4 & 7, Thm. 1). The word-level schemes `wordDetScheme` (no PRF derandomization)
+and `wordSaltedScheme` (in `SignCoins`) themselves retain the idealized, non-PPT `wordInvTable`
+(`PMF.pi`) signing interface; the typed query-bounded theorems and idealized inversion-table
+schemes (`detScheme`, `saltedScheme`) in `HashAndSign.lean` keep their existing scope.
 -/

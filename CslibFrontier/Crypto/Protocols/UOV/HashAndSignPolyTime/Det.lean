@@ -17,14 +17,17 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 
 /-!
-# Asymptotic ROM EUF-CMA security for deterministic unsalted UOV hash-and-sign
+# Asymptotic ROM EUF-CMA security for deterministic unsalted hash-and-sign trapdoor signatures
 
 Establishes exact `PMF` correspondence between `wordDetScheme` games/reductions and
 their typed counterparts in `CslibFrontier/Crypto/Protocols/UOV/HashAndSign.lean`,
 yielding `wordDetScheme_eufCma_of_wordPreimageSimulatable`. This promotes the finite
-typed classical no-retry ROM reduction to the strict PPT word instance `wordDetScheme`
+typed classical no-retry ROM reduction to strict (oracle-)PPT word reductions and
+forgers over a generic `WordTrapdoorPreimageSystem` (no concrete UOV instance supplied)
 under novel `WordPreimageSimulatable` (`PS`) and `WordPreimageResistant` (cf.
-`[KosugeXagawa2022]`, Figs. 3–4, Defs. 4 & 7, Thm. 1), while the typed query-bounded
+`[KosugeXagawa2022]`, Figs. 3-4, Defs. 4 & 7, Thm. 1). The word-level scheme
+`wordDetScheme` itself remains an idealized, non-PPT `wordInvTable` (`PMF.pi`) scheme
+with no PRF derandomization (matching `Basic.lean`), and the typed query-bounded
 theorems and idealized inversion-table `detScheme` in `HashAndSign.lean` retain their
 original scope.
 
@@ -520,10 +523,12 @@ end SavedCoinReplay
 
 /-! ### Asymptotic ROM EUF-CMA security theorem -/
 
-/-- Classical ROM EUF-CMA reduction step for `wordDetScheme` under `WordPreimageResistant` and
+/-- Classical ROM EUF-CMA reduction step for `wordDetScheme` over a generic
+`WordTrapdoorPreimageSystem` (no concrete UOV instance supplied) under `WordPreimageResistant` and
 the novel no-retry `WordPreimageSimulatable` assumption (original to this library, adapting the
-`(q_H + 1)` programming argument after `[KosugeXagawa2022]` Theorem 1 with no retry and a random
-inversion table instead of a PRF; uniform classical oracle-PPT forgers). -/
+`(q_H + 1)` programming argument after `[KosugeXagawa2022]` Theorem 1 with no retry and an
+idealized, non-PPT `wordInvTable` (`PMF.pi`) instead of a PRF; uniform classical oracle-PPT
+forgers and strict (oracle-)PPT reductions). -/
 theorem wordDetScheme_eufCma_of_wordPreimageSimulatable (sys : WordTrapdoorPreimageSystem)
     (hInv : WordPreimageResistant sys) (hPS : WordPreimageSimulatable sys) :
     ROMSignature.EUFCMA (fun n => encBitString (sys.targetLen n)) (wordDetScheme sys) := by

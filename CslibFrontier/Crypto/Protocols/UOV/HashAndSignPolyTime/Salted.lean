@@ -17,11 +17,14 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 
 /-!
-# Asymptotic ROM EUF-CMA security for salted UOV hash-and-sign
+# Asymptotic ROM EUF-CMA security for salted hash-and-sign trapdoor signatures
 
 Establishes exact `PMF` correspondence between `wordSaltedScheme` games/reductions and
 their typed counterparts in `CslibFrontier/Crypto/Protocols/UOV/HashAndSign.lean`,
-yielding `wordSaltedScheme_eufCma_of_wordPreimageSimulatable`.
+yielding `wordSaltedScheme_eufCma_of_wordPreimageSimulatable` for strict (oracle-)PPT
+word reductions and forgers over a generic `WordTrapdoorPreimageSystem` (no concrete UOV
+instance supplied). As in `Basic.lean`, `wordSaltedScheme` itself retains an idealized,
+non-PPT `wordInvTable` (`PMF.pi`) in `SignCoins` with no retry on `none`.
 
 ## Implementation notes
 
@@ -490,7 +493,9 @@ end SavedCoinReplay
 
 /-! ### Asymptotic ROM EUF-CMA security theorem -/
 
-/-- Classical ROM EUF-CMA reduction step for `wordSaltedScheme` under `WordPreimageResistant`,
+/-- Classical ROM EUF-CMA reduction step for `wordSaltedScheme` over a generic
+`WordTrapdoorPreimageSystem` (no concrete UOV instance supplied; idealized, non-PPT
+`wordInvTable` (`PMF.pi`) in `SignCoins` with no retry on `none`) under `WordPreimageResistant`,
 the novel no-retry `WordPreimageSimulatable` assumption, polynomial-time `saltLen`, and
 negligible inverse salt space `2^(-saltLen n)` (specialized from `[KosugeXagawa2022]`, Theorem 1,
 classical ROM bound on p. 18 without preimage retry). -/
