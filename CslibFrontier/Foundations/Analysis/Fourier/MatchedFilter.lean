@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Analysis.Fourier.NyquistCriterion
 public import Mathlib.Analysis.Fourier.LpSpace
+import CslibFrontier.Foundations.Analysis.Fourier.InverseIntegral
 import Mathlib.MeasureTheory.Function.Holder
 
 /-!
@@ -80,6 +81,19 @@ signal at `t`, over the noise power `N₀ / 2 * ∫ ‖H f‖ ^ 2`. It is `0` wh
 as for the zero filter. -/
 noncomputable def outputSNR (N₀ : ℝ) (S H : ℝ → ℂ) (t : ℝ) : ℝ :=
   ‖𝓕⁻ (fun f => H f * S f) t‖ ^ 2 / (N₀ / 2 * ∫ f, ‖H f‖ ^ 2)
+
+/-- The matched filter of `S` at time `t` is the spectrum of `s ↦ conj (x (t - s))`, where `x` is
+the signal with spectrum `S`. -/
+theorem conj_fourierInv_matchedFilter (S : ℝ → ℂ) (t s : ℝ) :
+    conj (𝓕⁻ (matchedFilter S t) s) = 𝓕⁻ S (t - s) := by
+  rw [ForMathlib.Analysis.Fourier.fourierInv_apply, ForMathlib.Analysis.Fourier.fourierInv_apply,
+    ← integral_conj]
+  refine integral_congr_ae (ae_of_all _ fun f => ?_)
+  simp only [matchedFilter, Circle.smul_def, smul_eq_mul, map_mul, Complex.conj_conj,
+    ← Circle.coe_inv_eq_conj, ← AddChar.map_neg_eq_inv, ← mul_assoc, ← Circle.coe_mul,
+    ← AddChar.map_add_eq_mul]
+  congr 3
+  ring
 
 private theorem fourierInv_matchedFilter_mul (S : ℝ → ℂ) (t s : ℝ) :
     𝓕⁻ (fun f => matchedFilter S t f * S f) (t + s) = 𝓕⁻ (fun f => ((‖S f‖ ^ 2 : ℝ) : ℂ)) s := by

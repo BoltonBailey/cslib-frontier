@@ -144,17 +144,6 @@ theorem hasSum_sample_mul_conj_of_add_le (hX : MemLp X 2) (hY : MemLp Y 2)
     ← integral_fourierInv_mul_conj hX₁ hX hY₁ hY] at h
   exact h
 
-/-- The matched filter of `Y` at time `t` is the spectrum of `s ↦ conj (y (t - s))`. -/
-private theorem conj_fourierInv_matchedFilter (t s : ℝ) :
-    conj (𝓕⁻ (matchedFilter Y t) s) = 𝓕⁻ Y (t - s) := by
-  rw [fourierInv_apply, fourierInv_apply, ← integral_conj]
-  refine integral_congr_ae (ae_of_all _ fun f => ?_)
-  simp only [matchedFilter, Circle.smul_def, smul_eq_mul, map_mul, Complex.conj_conj,
-    ← Circle.coe_inv_eq_conj, ← AddChar.map_neg_eq_inv, ← mul_assoc, ← Circle.coe_mul,
-    ← AddChar.map_add_eq_mul]
-  congr 3
-  ring
-
 private theorem matchedFilter_band (t : ℝ) (bandY : ∀ᵐ f, W' < |f| → Y f = 0) :
     ∀ᵐ f, W' < |f| → matchedFilter Y t f = 0 :=
   bandY.mono fun f h hf => by rw [matchedFilter, h hf, map_zero, smul_zero]
