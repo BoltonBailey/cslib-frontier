@@ -26,9 +26,10 @@ and dyadic complex scaling with dyadic decryption ([HaleviPolyakovShoup2019]), a
 Multiplication extends both input ciphertexts from `B` to an auxiliary basis `B'` and a redundant
 modulus `m_sk` (`rnsExtend`), tensors limbwise in every modulus, scales by `t / Q` with
 `hpsComplexScalingPolyRNS` / `hpsComplexScalingMod`, and converts the result back to `B` exactly
-(`rnsScaleRound`). Relinearization decomposes the quadratic component into its centered CRT digits
-`[c₂ · Q_i⁻¹]_{q_i}` and multiplies them with a key encrypting `Q_i · s²` in every limb
-(`rnsRelin`).
+(`rnsScaleRound`). Relinearization uses the shared `RLWE.rnsRelin` and `RLWE.IsRNSRelinKey` from
+`CslibFrontier.Crypto.Computational.RLWE.RNSArithmetic`, decomposing the quadratic component into
+its centered CRT digits `[c₂ · Q_i⁻¹]_{q_i}` and multiplying them with a key encrypting `Q_i · s²`
+in every limb.
 
 ## Scope
 
@@ -58,16 +59,15 @@ no sampling, NTT or security statement. No `CslibFrontierResults/` entry is clai
   exact back-conversion to `B`.
 * `Cslib.Crypto.RLWE.BFV.rnsTensorMul`, `Cslib.Crypto.RLWE.BFV.rnsTensorNoiseBound`: pure-RNS
   tensor multiplication and its noise bound.
-* `Cslib.Crypto.RLWE.BFV.IsRNSRelinKey`, `Cslib.Crypto.RLWE.BFV.rnsRelin`,
-  `Cslib.Crypto.RLWE.BFV.rnsMul`: RNS relinearization keys, relinearization and multiplication.
+* `Cslib.Crypto.RLWE.BFV.rnsMul`: pure-RNS multiplication (`rnsTensorMul` followed by
+  `Cslib.Crypto.RLWE.rnsRelin`).
 * `Cslib.Crypto.RLWE.BFV.rnsDecrypt`: dyadic decryption from the limb phases.
 
 ## Main results
 
 * `Cslib.Crypto.RLWE.BFV.rnsTensorMul_phase_and_noise_le`: every limb of the RNS tensor has phase
   `Δ • (m₁ * m₂) + v` with `|v| ≤ rnsTensorNoiseBound`.
-* `Cslib.Crypto.RLWE.BFV.rnsRelin_phase_and_noise_le`,
-  `Cslib.Crypto.RLWE.BFV.rnsMul_phase_and_noise_le`: relinearization and multiplication phases.
+* `Cslib.Crypto.RLWE.BFV.rnsMul_phase_and_noise_le`: multiplication phase and noise bound.
 * `Cslib.Crypto.RLWE.BFV.rnsDecrypt_eq`, `Cslib.Crypto.RLWE.BFV.rnsDecrypt_rnsEncrypt`,
   `Cslib.Crypto.RLWE.BFV.rnsDecrypt_rnsMul`: decryption correctness.
 
@@ -140,21 +140,6 @@ fast-base-extension overflow term, and the dyadic scale-and-round term. -/
     ((d * (k / 2 * (1 + d * B_s)) * (2 * (Q % t) * (t - 1) + t * (B₁ + B₂)) : ℕ) : ℚ) +
     (((1 + k * t / 2 ^ prec) * (1 + d * B_s + d ^ 2 * B_s ^ 2) : ℕ) : ℚ)
 
-/-- An RNS relinearization key: in every limb `j`, the `i`-th key ciphertext has phase
-`Q_i • s_j² + e_i`, where `Q_i = B.cofactor i`. -/
-@[expose] def IsRNSRelinKey (B : RNSBasis k) (s : ∀ i : Fin k, Negacyclic (ZMod (B.q i)) d)
-    (rlk : Fin k → ∀ j : Fin k, Ciphertext d (B.q j)) (e : Fin k → Negacyclic ℤ d) : Prop :=
-  ∀ i j, (rlk i j).phase (s j) = B.cofactor i • s j ^ 2 + castPoly (e i)
-
-/-- Pure-RNS relinearization: the centered CRT digits `u_i = [c₂ · Q_i⁻¹]_{q_i}` of the quadratic
-component, computed from its residues, multiply the key ciphertexts in every limb. -/
-@[expose] def rnsRelin (B : RNSBasis k) (rlk : Fin k → ∀ j : Fin k, Ciphertext d (B.q j))
-    (qct : ∀ j : Fin k, QuadCiphertext (ZMod (B.q j)) d) : ∀ j : Fin k, Ciphertext d (B.q j) :=
-  let u : Fin k → Negacyclic ℤ d := fun i => Negacyclic.ofCoeffs fun r =>
-    rnsCoeffCentered B (fun l => (qct l).c2.coeffs r) i
-  fun j => ⟨-(qct j).c1 + ∑ i, castPoly (u i) * (rlk i j).mask,
-    (qct j).c0 + ∑ i, castPoly (u i) * (rlk i j).body⟩
-
 /-- Pure-RNS BFV multiplication: `rnsTensorMul` followed by `rnsRelin`. -/
 @[expose] def rnsMul (B : RNSBasis k) (B' : RNSBasis k') (m_sk t prec : ℕ)
     (rlk : Fin k → ∀ j : Fin k, Ciphertext d (B.q j))
@@ -169,16 +154,6 @@ component, computed from its residues, multiply the key ciphertexts in every lim
 
 /-! ### CRT lifts -/
 
-private theorem cast_sum_centered (B : RNSBasis k) (r : ∀ i : Fin k, ZMod (B.q i)) (j : Fin k) :
-    ((∑ i, rnsCoeffCentered B r i * B.cofactor i : ℤ) : ZMod (B.q j)) = r j := by
-  push_cast
-  rw [sum_eq_single j (fun i _ hij => by
-      rw [RNSBasis.cofactor_eq_natCast, Int.cast_natCast,
-        (ZMod.natCast_eq_zero_iff _ _).mpr (B.q_dvd_cofactorNat hij.symm), mul_zero])
-    (fun h => absurd (mem_univ j) h)]
-  rw [rnsCoeffCentered, ZMod.coe_valMinAbs, RNSBasis.cofactor_eq_natCast, Int.cast_natCast,
-    mul_assoc, mul_comm (B.invZMod j), B.cofactorNat_mul_invZMod j, mul_one]
-
 /-- Integer CRT lift `∑ i, c_i^± Q_i` of an RNS polynomial, from centered CRT coefficients. -/
 private def crtLift (B : RNSBasis k) (r : ∀ i : Fin k, Negacyclic (ZMod (B.q i)) d) :
     Negacyclic ℤ d :=
@@ -187,7 +162,7 @@ private def crtLift (B : RNSBasis k) (r : ∀ i : Fin k, Negacyclic (ZMod (B.q i
 private theorem castPoly_crtLift (B : RNSBasis k) (r : ∀ i : Fin k, Negacyclic (ZMod (B.q i)) d)
     (i : Fin k) : castPoly (q := B.q i) (crtLift B r) = r i := by
   ext j
-  simpa [crtLift] using cast_sum_centered B (fun l => (r l).coeffs j) i
+  simpa [crtLift] using rnsCoeffCentered_sum_cast B (fun l => (r l).coeffs j) i
 
 private theorem rnsExtend_eq (B : RNSBasis k) (rct : ∀ i : Fin k, Ciphertext d (B.q i)) (p : ℕ) :
     rnsExtend B rct p =
@@ -229,11 +204,6 @@ private theorem crtLift_eq_toCt (B : RNSBasis k) (rct : ∀ i : Fin k, Ciphertex
   obtain ⟨αb, hb, hαb⟩ := crtLift_eq B fun i => (rct i).body
   exact ⟨αa, αb, ha, hb, hαa, hαb⟩
 
-private theorem rnsPolyEquiv_castPoly (B : RNSBasis k) (x : Negacyclic ℤ d) (i : Fin k) :
-    rnsPolyEquiv B d (castPoly x) i = castPoly x := by
-  ext j
-  simp
-
 private theorem phase_toCt {B : RNSBasis k} {rct : ∀ i : Fin k, Ciphertext d (B.q i)}
     {s w : Negacyclic ℤ d} (h : ∀ i, (rct i).phase (castPoly s) = castPoly w) :
     (toCt B rct).phase (castPoly s) = castPoly w := by
@@ -241,10 +211,6 @@ private theorem phase_toCt {B : RNSBasis k} {rct : ∀ i : Fin k, Ciphertext d (
   funext i
   rw [rnsPolyEquiv_phase, rnsPolyEquiv_castPoly, rnsPolyEquiv_castPoly, ← h i]
   simp only [toCt, RingEquiv.apply_symm_apply]
-
-private theorem castPoly_Q_smul (B : RNSBasis k) (W : Negacyclic ℤ d) (i : Fin k) :
-    castPoly (q := B.q i) ((B.Q : ℤ) • W) = 0 := by
-  rw [← B.q_mul_cofactorNat i, Nat.cast_mul, mul_smul, castPoly_smul_self]
 
 private theorem phase_map_castPoly {q : ℕ} (Z : QuadCiphertext ℤ d) (s : Negacyclic ℤ d) :
     (Z.map (castPoly (q := q))).phase (castPoly s) = castPoly (Z.phase s) := by
@@ -557,51 +523,6 @@ theorem rnsTensorMul_phase_and_noise_le {B : RNSBasis k} {B' : RNSBasis k'}
     unfold rnsTensorNoiseBound
     linarith [hvt j, abs_add_le ((v_t.coeffs j : ℚ) + (vc.coeffs j : ℚ)) ((δ.phase s).coeffs j),
       abs_add_le (v_t.coeffs j : ℚ) (vc.coeffs j : ℚ)]
-
-/-- **Pure-RNS relinearization.** With an RNS relinearization key whose errors have
-`‖e_i‖_∞ ≤ B_ksk`, every limb of `rnsRelin` has phase `c₀ + c₁ s + c₂ s² + e_ks` modulo its `q_j`,
-for one integer `e_ks` with `‖e_ks‖_∞` at most `d * (∑ i, q_i / 2) * B_ksk`. -/
-theorem rnsRelin_phase_and_noise_le {B : RNSBasis k} {B_ksk : ℕ}
-    (s : ∀ i : Fin k, Negacyclic (ZMod (B.q i)) d)
-    (rlk : Fin k → ∀ j : Fin k, Ciphertext d (B.q j)) (e : Fin k → Negacyclic ℤ d)
-    (hrlk : IsRNSRelinKey B s rlk e) (he : ∀ i r, |(e i).coeffs r| ≤ B_ksk)
-    (qct : ∀ j : Fin k, QuadCiphertext (ZMod (B.q j)) d) :
-    ∃ e_ks : Negacyclic ℤ d,
-      (∀ j, (rnsRelin B rlk qct j).phase (s j) = (qct j).phase (s j) + castPoly e_ks) ∧
-      ∀ r, |e_ks.coeffs r| ≤ (d * (∑ i, B.q i / 2) * B_ksk : ℕ) := by
-  set u : Fin k → Negacyclic ℤ d := fun i => Negacyclic.ofCoeffs fun r =>
-    rnsCoeffCentered B (fun l => (qct l).c2.coeffs r) i with hu
-  refine ⟨∑ i, u i * e i, fun j => ?_, fun r => ?_⟩
-  · have hc2 : castPoly (q := B.q j) (∑ i, B.cofactor i • u i) = (qct j).c2 := by
-      ext r
-      rw [← cast_sum_centered B (fun l => (qct l).c2.coeffs r) j]
-      simp only [castPoly, coeffs_mapPoly, Int.coe_castRingHom, Negacyclic.coeffs_sum,
-        Finset.sum_apply, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, u, mul_comm]
-    have hterm (i : Fin k) : castPoly (u i) * (rlk i j).body =
-        castPoly (u i) * (rlk i j).mask * s j +
-          (castPoly (B.cofactor i • u i) * s j ^ 2 + castPoly (u i * e i)) := by
-      have hb : (rlk i j).body = (rlk i j).mask * s j +
-          (B.cofactor i • s j ^ 2 + castPoly (e i)) := by
-        rw [← hrlk i j, Ciphertext.phase]
-        ring
-      rw [hb]
-      simp only [map_mul, zsmul_eq_mul, map_intCast]
-      ring
-    simp only [rnsRelin, Ciphertext.phase, QuadCiphertext.phase]
-    rw [sum_congr rfl fun i _ => hterm i, sum_add_distrib, sum_add_distrib, ← sum_mul, ← sum_mul,
-      ← map_sum, ← map_sum, hc2]
-    ring
-  · rw [Negacyclic.coeffs_sum, Finset.sum_apply]
-    refine (abs_sum_le_sum_abs _ _).trans ?_
-    rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_sum, Finset.mul_sum, Finset.sum_mul]
-    refine sum_le_sum fun i _ => ?_
-    have : NeZero (B.q i) := ⟨B.q_ne_zero i⟩
-    have hui (r : Fin d) : |(u i).coeffs r| ≤ (B.q i / 2 : ℕ) := by
-      rw [← Int.natCast_natAbs]
-      exact Int.ofNat_le.mpr (ZMod.natAbs_valMinAbs_le _)
-    have h := abs_negacyclicMul_le hui (he i) r
-    rw [← Negacyclic.coeffs_mul] at h
-    linarith
 
 /-- **Pure-RNS multiplication.** Under the hypotheses of `rnsTensorMul_phase_and_noise_le` and an
 RNS relinearization key with `‖e_i‖_∞ ≤ B_ksk`, every limb of `rnsMul` has phase
