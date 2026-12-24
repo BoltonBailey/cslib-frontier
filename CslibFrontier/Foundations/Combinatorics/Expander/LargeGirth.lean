@@ -21,9 +21,10 @@ import Mathlib.Logic.Equiv.Fintype
 
 For all `d` and `s` there is a finite `d`-regular bipartite graph in which every set `S` of at most
 `s` left vertices has at least `(d - 1) |S|` neighbours
-(`Cslib.Bipartite.exists_isBiregular_isVertexExpander`). The graphs are not expanders of linear
-sized sets: the number of vertices grows much faster than `s`. They serve as explicit witnesses
-for statements whose hypotheses ask for a regular graph with expansion on small sets.
+(`Cslib.Bipartite.exists_isBiregular_isVertexExpander`). The expansion is proved only for sets up
+to the stated `s`; the number of vertices grows much faster than `s`, so the construction gives no
+expansion guarantee for sets of linear size. The graphs serve as explicit witnesses for statements
+whose hypotheses ask for a regular graph with expansion on small sets.
 
 ## Construction
 
