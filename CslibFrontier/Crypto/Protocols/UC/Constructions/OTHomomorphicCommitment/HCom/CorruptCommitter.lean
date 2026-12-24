@@ -854,7 +854,7 @@ private theorem stepCC_recvOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
     else stepCC_recvOpen_mismatch h0 h1 ids y tag hI habF hspT hroNone hallD hchal hext hU hy
       hallF hids
 
-/-! ### Exact steps (`sub`, `startVerifierSetup`, `recvCommit`, `abort`, party inputs) -/
+/-! ### Exact steps (`sub`, `startVerifierSetup`, `recvCommit`, party inputs) -/
 
 private theorem stepCC_sub {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∉ C) (sid : ℕ)
@@ -1022,12 +1022,6 @@ theorem closeTo_exec_corruptCommitter (cap : ℕ → ℕ) {C : Finset (Fin 2)}
     | verifySetup resp => exact stepCC_verifySetup h0 h1 resp hI
     | recvCommit id d => exact stepCC_recvCommit h0 h1 id d hI
     | recvOpen ids y tag => exact stepCC_recvOpen h0 h1 ids y tag hI
-    | abort =>
-      exact stepCC_outer_pure (sS' := { sS with aborted := true })
-        (sF' := { sF with aborted := true }) .ack
-        (by simp [simOuter, h1, runWith_qIdeal_backdoor, HComState.stepBackdoor])
-        (fun _ _ => by simp [hComHybrid0, realStateCC, h1, StateT.run]) (invCC_abort_same hI)
-        (by simp)
   · exact stepCC_sub h0 h1 sid rq hI
 
 end Cslib.Crypto.Protocols.UC.HCom

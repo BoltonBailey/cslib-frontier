@@ -1120,12 +1120,6 @@ theorem eval_exec_honestCommitter (cap : ℕ → ℕ) {C : Finset (Fin 2)} (h0 :
         | verifySetup resp => exact stepHC_honVer_verifySetup h0 h1 resp hI
         | recvCommit id d => exact stepHC_honVer_recvCommit h0 h1 id d hI
         | recvOpen ids y tag => exact stepHC_honVer_recvOpen h0 h1 ids y tag hI
-        | abort =>
-          exact stepHC_outer_pure (sS' := { sS with aborted := true })
-            (sF' := { sF with aborted := true }) .ack
-            (by simp [simOuter, h1, runWith_qIdeal_backdoor, HComState.stepBackdoor])
-            (fun _ _ _ _ _ => by simp [hComHybrid0, realStateHC, h1, StateT.run])
-            { hI with honVer_ab := fun _ => rfl }
     · by_cases hdel : (1 : Fin 2) ∈ C ∧ rq = .inr .deliver
       · rcases hdel with ⟨h1, rfl⟩
         exact stepHC_sub_deliver_corruptVerifier h0 h1 sid hI

@@ -695,11 +695,6 @@ private theorem simOpenTagLoop_isQueryBounded {c κ : ℕ} (ids : List ℕ) (v :
       let _ ← qIdeal (.inr (.deliverOpen ids))
       return (.ack, { s with recvOpen := Function.update s.recvOpen ids (some y) })
     else pure (.ack, s)
-  | .abort =>
-    if (1 : Fin 2) ∈ C then pure (.ack, s)
-    else do
-      let _ ← qIdeal (.inr .abort)
-      return (.ack, { s with aborted := true })
 
 end HCom
 

@@ -110,7 +110,6 @@ inductive HComNetQ : Type
   | recvCommit (id : ℕ) (d : Bool)
   | sendOpen (ids : List ℕ)
   | recvOpen (ids : List ℕ) (y : Bool) (tag : List Bool)
-  | abort
   deriving DecidableEq, Repr
 
 /-- Outer network replies of `hComHybrid0`. -/
@@ -475,10 +474,7 @@ end HCom
                     recvOpen := Function.update s.receiver.recvOpen ids (some y) } })
               else
                 pure (.ack, { s with receiver := { s.receiver with aborted := true } })
-            | _, _ => pure (.ack, s)
-        | .inr .abort =>
-          if (1 : Fin 2) ∈ C then pure (.ack, s)
-          else pure (.ack, { s with receiver := { s.receiver with aborted := true } }) }
+            | _, _ => pure (.ack, s) }
 
 /-- Composed `fotFixedLen`-hybrid protocol realizing `fHCom 0 cap`. -/
 abbrev hComProtocol0 (cap : ℕ → ℕ) :=
@@ -520,5 +516,172 @@ theorem hComProtocol0_polyBounded (cap : ℕ → ℕ) :
   (composeDyn_polyBounded (hComHybrid0_polyBounded cap)
       (fotFixedLen_polyBounded (hComOTLen cap))).mono fun κ => by
     simp
+
+/-! ### Checked honest-execution and non-abortability boundary witnesses -/
+
+/-- At `C = ∅`, once setup has passed (`setupPassed = true`, `aborted = false`, with setup,
+delta, and challenge populated and any published opening passing `checkOpenMsg`), no outer
+network query `nq : HComNetQ` can set `s.receiver.aborted = true`. -/
+private theorem hComHybrid0_empty_not_aborted (cap : ℕ → ℕ) (κ : ℕ) (s : HComHybridState)
+    (hsetup : s.sender.setup.isSome = true) (hdelta : s.receiver.delta.isSome = true)
+    (hchal : s.receiver.chal.isSome = true) (hsp : s.receiver.setupPassed = true)
+    (hab : s.receiver.aborted = false)
+    (hopen : ∀ ids y tag delta qs es, s.sender.sentOpen ids = some (y, tag) →
+      s.receiver.delta = some delta → s.receiver.chal = some (qs, es) →
+      checkOpenMsg κ delta qs s.receiver.recvD ids y tag = true)
+    (nq : HComNetQ) :
+    ∃ r s', ((hComHybrid0 cap κ ∅).handle (.inr nq)).run s = pure (r, s') ∧
+      s'.receiver.aborted = false := by
+  cases nq with
+  | startCommitterSetup => exact ⟨.ack, s, by simp [hComHybrid0, StateT.run, hsetup], hab⟩
+  | startVerifierSetup => exact ⟨.ack, s, by simp [hComHybrid0, StateT.run, hdelta], hab⟩
+  | sendSetupChallenge =>
+    obtain ⟨⟨_, es⟩, hc⟩ := Option.isSome_iff_exists.mp hchal
+    exact ⟨.challenge (some es), s, by simp [hComHybrid0, StateT.run, hc], hab⟩
+  | sendSetupResponse es =>
+    dsimp only [hComHybrid0, StateT.run]
+    simp only [Finset.notMem_empty, ↓reduceIte]
+    cases s.sender.setupResp <;> cases s.sender.setup <;> split_ifs <;> exact ⟨_, _, rfl, hab⟩
+  | verifySetup resp => exact ⟨.ack, s, by simp [hComHybrid0, StateT.run, hsp], hab⟩
+  | sendCommit id =>
+    dsimp only [hComHybrid0, StateT.run]
+    simp only [Finset.notMem_empty, ↓reduceIte]
+    cases s.sender.sentD id <;> cases s.sender.setup <;> cases s.sender.bits id <;>
+      exact ⟨_, _, rfl, hab⟩
+  | recvCommit id d =>
+    dsimp only [hComHybrid0, StateT.run]
+    split_ifs <;> exact ⟨_, _, rfl, hab⟩
+  | sendOpen ids =>
+    dsimp only [hComHybrid0, StateT.run]
+    simp only [Finset.notMem_empty, ↓reduceIte]
+    cases s.sender.sentOpen ids <;> cases s.sender.setup <;> cases s.sender.opened ids <;>
+      split_ifs <;> exact ⟨_, _, rfl, hab⟩
+  | recvOpen ids y tag =>
+    dsimp only [hComHybrid0, StateT.run]
+    simp only [Finset.notMem_empty, ↓reduceIte]
+    obtain ⟨delta, hd⟩ := Option.isSome_iff_exists.mp hdelta
+    obtain ⟨⟨qs, es⟩, hc⟩ := Option.isSome_iff_exists.mp hchal
+    simp only [hd, hc]
+    split_ifs with hguard hnotauth hck
+    · exact ⟨_, _, rfl, hab⟩
+    · exact ⟨_, _, rfl, hab⟩
+    · exact ⟨_, _, rfl, hab⟩
+    · exfalso
+      have hauth : s.sender.sentOpen ids = some (y, tag) := by
+        simpa [Bool.not_eq_true', beq_iff_eq] using hnotauth
+      exact hck (hopen ids y tag delta qs es hauth hd hc)
+
+/-- Positive honest commit-and-open completeness witness at `cap := fun _ => 1`, `κ := 1`, `C = ∅`.
+-/
+private example :
+    let r : List Bool := [true, false]
+    let m0s : List (List Bool) := [[false, true], [true, false], [true, true], [false, false]]
+    let delta : List Bool := [true, false, true, false]
+    let qs : List (List Bool) := List.ofFn fun j : Fin 4 =>
+      if delta.getD j.val false then listXor 2 [m0s.getD j.val [], r] else m0s.getD j.val []
+    let es : List (List Bool) := [[true]]
+    let resp := mkSetupResp 1 1 r m0s es
+    let d : Bool := true ^^ r.getD 0 false
+    let tag := mkOpenTag 1 m0s [0]
+    let upd {α β : Type} [DecidableEq α] (k : α) (v : β) : α → Option β :=
+      Function.update (fun _ => none) k (some v)
+    let sPre : HComHybridState :=
+      { sender := { setup := some (r, m0s) }
+        receiver := { delta := some delta, chal := some (qs, es) } }
+    let sResp := { sPre with sender := { sPre.sender with setupResp := some resp } }
+    let sPass := { sResp with receiver := { sResp.receiver with setupPassed := true } }
+    let sCom := { sPass with sender := { sPass.sender with bits := upd 0 true } }
+    let sSentD := { sCom with sender := { sCom.sender with sentD := upd 0 d } }
+    let sRecvD := { sSentD with receiver := { sSentD.receiver with recvD := upd 0 d } }
+    let sOpen := { sRecvD with sender := { sRecvD.sender with opened := upd [0] true } }
+    let sSentOpen := { sOpen with sender := { sOpen.sender with sentOpen := upd [0] (true, tag) } }
+    let sRecvOpen :=
+      { sSentOpen with receiver := { sSentOpen.receiver with recvOpen := upd [0] true } }
+    let h := (hComHybrid0 (fun _ => 1) 1 ∅).handle
+    (h (.inr (.sendSetupResponse es))).run sPre = pure (.setupResp (some resp), sResp) ∧
+    (h (.inr (.verifySetup resp))).run sResp = pure (.ack, sPass) ∧
+    (h (.inl (0, .commit 0 true))).run sPass = pure (none, sCom) ∧
+    (h (.inr (.sendCommit 0))).run sCom = pure (.commitBit (some d), sSentD) ∧
+    (h (.inr (.recvCommit 0 d))).run sSentD = pure (.ack, sRecvD) ∧
+    (h (.inl (0, .openLin [0]))).run sRecvD = pure (none, sOpen) ∧
+    (h (.inr (.sendOpen [0]))).run sOpen = pure (.openMsg (some (true, tag)), sSentOpen) ∧
+    (h (.inr (.recvOpen [0] true tag))).run sSentOpen = pure (.ack, sRecvOpen) ∧
+    (h (.inl (1, .queryCommit 0))).run sRecvOpen = pure (some (.committed 0), sRecvOpen) ∧
+    (h (.inl (1, .queryOpen [0]))).run sRecvOpen = pure (some (.openedLin [0] true), sRecvOpen) :=
+  by
+  intro r m0s delta qs es resp d tag upd sPre sResp sPass sCom sSentD sRecvD sOpen sSentOpen
+    sRecvOpen h
+  have hsetupOk : checkSetupResp 1 1 delta qs es resp = true := by decide
+  have hopenOk : checkOpenMsg 1 delta qs (Function.update (fun _ => none) 0 (some d)) [0] true tag =
+      true := by decide
+  refine ⟨by simp [h, hComHybrid0, StateT.run, sPre, sResp, es, resp],
+    by simp [h, hComHybrid0, StateT.run, sPre, sResp, sPass, hsetupOk],
+    by simp [h, hComHybrid0, StateT.run, sPre, sResp, sPass, sCom, upd],
+    by simp [h, hComHybrid0, StateT.run, sPre, sResp, sPass, sCom, sSentD, upd, d],
+    by simp [h, hComHybrid0, StateT.run, sPre, sResp, sPass, sCom, sSentD, sRecvD, upd],
+    by simp [h, hComHybrid0, StateT.run, sPre, sResp, sPass, sCom, sSentD, sRecvD, sOpen, upd,
+      xorBits],
+    by simp [h, hComHybrid0, StateT.run, sPre, sResp, sPass, sCom, sSentD, sRecvD, sOpen,
+      sSentOpen, upd, tag],
+    by simp [h, hComHybrid0, StateT.run, sPre, sResp, sPass, sCom, sSentD, sRecvD, sOpen,
+      sSentOpen, sRecvOpen, upd, hopenOk],
+    by simp [h, hComHybrid0, StateT.run, sPre, sResp, sPass, sCom, sSentD, sRecvD, sOpen,
+      sSentOpen, sRecvOpen, upd],
+    by simp [h, hComHybrid0, StateT.run, sPre, sResp, sPass, sCom, sSentD, sRecvD, sOpen,
+      sSentOpen, sRecvOpen, upd]⟩
+
+/-- Negative boundary witness at `cap := fun _ => 1`, `κ := 1`: at `C = ∅`, once setup passes no
+outer network query can set `aborted = true` (before or after `sendOpen`) and `queryOpen [0]`
+returns `none` prior to `recvOpen`, whereas at `C = {0}` an invalid `recvOpen` aborts verifier `1`.
+-/
+private example :
+    let r : List Bool := [true, false]
+    let m0s : List (List Bool) := [[false, true], [true, false], [true, true], [false, false]]
+    let delta : List Bool := [true, false, true, false]
+    let qs : List (List Bool) := List.ofFn fun j : Fin 4 =>
+      if delta.getD j.val false then listXor 2 [m0s.getD j.val [], r] else m0s.getD j.val []
+    let es : List (List Bool) := [[true]]
+    let d : Bool := true ^^ r.getD 0 false
+    let tag := mkOpenTag 1 m0s [0]
+    let upd {α β : Type} [DecidableEq α] (k : α) (v : β) : α → Option β :=
+      Function.update (fun _ => none) k (some v)
+    let sOpen : HComHybridState :=
+      { sender :=
+          { bits := upd 0 true, opened := upd [0] true, setup := some (r, m0s)
+            setupResp := some (mkSetupResp 1 1 r m0s es), sentD := upd 0 d }
+        receiver :=
+          { delta := some delta, chal := some (qs, es), setupPassed := true, recvD := upd 0 d } }
+    let sSentOpen := { sOpen with sender := { sOpen.sender with sentOpen := upd [0] (true, tag) } }
+    let sAb := { sOpen with receiver := { sOpen.receiver with aborted := true } }
+    ((hComHybrid0 (fun _ => 1) 1 ∅).handle (.inl (1, .queryOpen [0]))).run sOpen =
+      pure (none, sOpen) ∧
+    (∀ nq : HComNetQ, ∃ r' s', ((hComHybrid0 (fun _ => 1) 1 ∅).handle (.inr nq)).run sOpen =
+      pure (r', s') ∧ s'.receiver.aborted = false) ∧
+    (∀ nq : HComNetQ, ∃ r' s', ((hComHybrid0 (fun _ => 1) 1 ∅).handle (.inr nq)).run sSentOpen =
+      pure (r', s') ∧ s'.receiver.aborted = false) ∧
+    ((hComHybrid0 (fun _ => 1) 1 {0}).handle
+      (.inr (.recvOpen [0] false [false, false, false, false]))).run sOpen = pure (.ack, sAb) ∧
+    ((hComHybrid0 (fun _ => 1) 1 {0}).handle (.inl (1, .queryOpen [0]))).run sAb =
+      pure (some .aborted, sAb) := by
+  intro r m0s delta qs es d tag upd sOpen sSentOpen sAb
+  have hopenOk : checkOpenMsg 1 delta qs (upd 0 d) [0] true tag = true := by decide
+  have hbadOk : checkOpenMsg 1 delta qs (upd 0 d) [0] false
+      [false, false, false, false] = false := by decide
+  refine ⟨by simp [hComHybrid0, StateT.run, sOpen],
+    hComHybrid0_empty_not_aborted (fun _ => 1) 1 sOpen rfl rfl rfl rfl rfl
+      (fun _ _ _ _ _ _ h => by cases h), ?_, ?_,
+    by simp [hComHybrid0, StateT.run, sOpen, sAb]⟩
+  · refine hComHybrid0_empty_not_aborted (fun _ => 1) 1 sSentOpen rfl rfl rfl rfl rfl
+      fun ids y' tag' δ' qs' es' hso hδ hch => ?_
+    by_cases hids : ids = [0]
+    · subst hids
+      simp only [sSentOpen, upd, Function.update_self, Option.some.injEq, Prod.mk.injEq] at hso
+      obtain ⟨rfl, rfl⟩ := hso
+      obtain rfl : δ' = delta := Option.some.inj hδ.symm
+      obtain ⟨rfl, rfl⟩ : qs' = qs ∧ es' = es := Prod.mk.inj (Option.some.inj hch.symm)
+      exact hopenOk
+    · simp [sSentOpen, upd, Function.update_of_ne hids] at hso
+  · have hrecv : (upd 0 d 0).isSome = true := by simp [upd]
+    simp [hComHybrid0, StateT.run, sOpen, sAb, hrecv, hbadOk]
 
 end Cslib.Crypto.Protocols.UC
