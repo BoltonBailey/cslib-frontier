@@ -220,6 +220,12 @@ example : crtPrecBits 1 = 6 := by decide
 example : inPosBand 6 6 := by decide
 example : inMidBand 6 6 := by decide
 example : ¬inPosBand 6 4 := by decide
+example : inPosBand 4 2 := by decide
+example : inMidBand 4 2 := by decide
+example : ¬inPosBand 4 5 := by decide
+example : ¬inMidBand 4 15 := by decide
+example : ¬inMidBand 4 20 := by decide
+example : ¬inMidBand 0 1 := by decide
 
 example :
     ∃ k ≤ 2 * 5,

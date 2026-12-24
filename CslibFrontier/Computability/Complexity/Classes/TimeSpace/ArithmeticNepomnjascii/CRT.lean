@@ -736,13 +736,17 @@ theorem crtInv_eq_pow_sub_two {P : Finset ℕ} (hP : ∀ q ∈ P, q.Prime) {p : 
 /-- Dyadic precision parameter `B(Y) = Nat.log2 (32 * Y) + 1`, guaranteeing `32 * Y < 2 ^ B(Y)`. -/
 @[expose] def crtPrecBits (Y : ℕ) : ℕ := Nat.log2 (32 * Y) + 1
 
-/-- Middle band `[3/32, 29/32)` in `B`-bit fixed-point arithmetic (`v < 2 ^ B`). -/
+/-- Middle band `[3/32, 29/32)` in `B`-bit fixed-point arithmetic (`v / 2 ^ B ∈ [3/32, 29/32)`),
+stated denominator-cleared without truncated subtraction so it holds for all `B : ℕ` and implies
+`v < 2 ^ B`. -/
 @[expose] def inMidBand (B v : ℕ) : Prop :=
-  3 * 2 ^ (B - 5) ≤ v ∧ v < 29 * 2 ^ (B - 5)
+  3 * 2 ^ B ≤ 32 * v ∧ 32 * v < 29 * 2 ^ B
 
-/-- Positive band `[3/32, 10/32)` in `B`-bit fixed-point arithmetic (`v < 2 ^ B`). -/
+/-- Positive band `[3/32, 10/32)` in `B`-bit fixed-point arithmetic (`v / 2 ^ B ∈ [3/32, 10/32)`),
+stated denominator-cleared without truncated subtraction so it holds for all `B : ℕ` and implies
+`v < 2 ^ B`. -/
 @[expose] def inPosBand (B v : ℕ) : Prop :=
-  3 * 2 ^ (B - 5) ≤ v ∧ v < 10 * 2 ^ (B - 5)
+  3 * 2 ^ B ≤ 32 * v ∧ 32 * v < 10 * 2 ^ B
 
 instance (B v : ℕ) : Decidable (inMidBand B v) :=
   inferInstanceAs (Decidable (_ ∧ _))
@@ -756,18 +760,18 @@ instance (B v : ℕ) : Decidable (inPosBand B v) :=
   ∑ p ∈ oddPrimesUpTo Y, (2 ^ B * crtResidue (oddPrimesUpTo Y) ((2 : ℤ) ^ k * X) p) / p
 
 private lemma inPosBand_imp_inMidBand {B v : ℕ} (hv : inPosBand B v) : inMidBand B v :=
-  ⟨hv.1, hv.2.trans (by linarith [Nat.two_pow_pos (B - 5)])⟩
+  ⟨hv.1, hv.2.trans (by linarith [Nat.two_pow_pos B])⟩
 
 private theorem crtDoublingSum_mod_bounds {Y : ℕ} (hY : 1 ≤ Y) (X : ℤ) (k : ℕ) :
     let B := crtPrecBits Y
     let v := crtDoublingSum Y B X k % 2 ^ B
     let α : ℚ := (2 : ℚ) ^ k * (X : ℚ) / (oddPrimorial Y : ℚ)
     ∃ m : ℤ,
-      (v : ℚ) ≤ 32 * (2 : ℚ) ^ (B - 5) * (α + (m : ℚ)) ∧
-      32 * (2 : ℚ) ^ (B - 5) * (α + (m : ℚ)) < (v : ℚ) + (2 : ℚ) ^ (B - 5) ∧
-      (0 : ℚ) < (2 : ℚ) ^ (B - 5) ∧
+      (v : ℚ) ≤ (2 : ℚ) ^ B * (α + (m : ℚ)) ∧
+      32 * ((2 : ℚ) ^ B * (α + (m : ℚ))) < 32 * (v : ℚ) + (2 : ℚ) ^ B ∧
+      (0 : ℚ) < (2 : ℚ) ^ B ∧
       (0 : ℚ) ≤ (v : ℚ) ∧
-      (v : ℚ) < 32 * (2 : ℚ) ^ (B - 5) := by
+      (v : ℚ) < (2 : ℚ) ^ B := by
   intro B v α
   have h32Y : 32 * Y < 2 ^ B := by
     rw [show B = Nat.log 2 (32 * Y) + 1 by simp [B, crtPrecBits, Nat.log2_eq_log_two]]
@@ -812,12 +816,12 @@ private theorem crtDoublingSum_mod_bounds {Y : ℕ} (hY : 1 ≤ Y) (X : ℤ) (k 
   let q : ℕ := crtDoublingSum Y B X k / 2 ^ B
   have hs_div : (crtDoublingSum Y B X k : ℚ) = (v : ℚ) + (2 : ℚ) ^ B * (q : ℚ) := by
     exact_mod_cast (Nat.mod_add_div (crtDoublingSum Y B X k) (2 ^ B)).symm
-  have hsub : 32 * (2 : ℚ) ^ (B - 5) * (α + ((K - (q : ℤ) : ℤ) : ℚ)) =
+  have hsub : (2 : ℚ) ^ B * (α + ((K - (q : ℤ) : ℤ) : ℚ)) =
       (2 : ℚ) ^ B * (α + (K : ℚ)) - (2 : ℚ) ^ B * (q : ℚ) := by
-    rw [← h2B, Int.cast_sub, Int.cast_natCast]
+    rw [Int.cast_sub, Int.cast_natCast]
     ring
   exact ⟨K - (q : ℤ), by linarith, by linarith, by positivity, Nat.cast_nonneg _,
-    by exact_mod_cast (Nat.mod_lt _ (Nat.two_pow_pos B)).trans_eq h2B_nat⟩
+    by exact_mod_cast Nat.mod_lt _ (Nat.two_pow_pos B)⟩
 
 private theorem band_of_pos {Y : ℕ} (hY : 1 ≤ Y) (X : ℤ) (k : ℕ)
     (hα0 : 0 < (2 : ℚ) ^ k * (X : ℚ) / (oddPrimorial Y : ℚ))
@@ -831,11 +835,11 @@ private theorem band_of_pos {Y : ℕ} (hY : 1 ≤ Y) (X : ℤ) (k : ℕ)
     · cast_nlinarith
     · rcases hcond with h8 | ⟨_, hmid2⟩ <;> cast_nlinarith
   rw [hm0, Int.cast_zero, add_zero] at hm1 hm2
-  refine ⟨?_, by exact_mod_cast (by nlinarith : ((crtDoublingSum Y (crtPrecBits Y) X k %
-      2 ^ crtPrecBits Y : ℕ) : ℚ) < 10 * (2 : ℚ) ^ (crtPrecBits Y - 5))⟩
+  refine ⟨?_, by exact_mod_cast (by nlinarith : 32 * ((crtDoublingSum Y (crtPrecBits Y) X k %
+      2 ^ crtPrecBits Y : ℕ) : ℚ) < 10 * (2 : ℚ) ^ crtPrecBits Y)⟩
   rcases hcond with h8 | ⟨hmid1, _⟩
-  · exact_mod_cast (by nlinarith : 3 * (2 : ℚ) ^ (crtPrecBits Y - 5) ≤
-      ((crtDoublingSum Y (crtPrecBits Y) X k % 2 ^ crtPrecBits Y : ℕ) : ℚ))
+  · exact_mod_cast (by nlinarith : 3 * (2 : ℚ) ^ crtPrecBits Y ≤
+      32 * ((crtDoublingSum Y (crtPrecBits Y) X k % 2 ^ crtPrecBits Y : ℕ) : ℚ))
   · exact hmid1
 
 private theorem band_of_neg {Y : ℕ} (hY : 1 ≤ Y) (X : ℤ) (k : ℕ)
@@ -849,10 +853,10 @@ private theorem band_of_neg {Y : ℕ} (hY : 1 ≤ Y) (X : ℤ) (k : ℕ)
     rcases lt_or_gt_of_ne hne with hlt | hgt <;> cast_nlinarith
   rw [hm1', Int.cast_one] at hm1 hm2
   refine ⟨fun ⟨_, hpos2⟩ => by cast_nlinarith, fun hle => ⟨?_, ?_⟩⟩
-  · exact_mod_cast (by nlinarith : 3 * (2 : ℚ) ^ (crtPrecBits Y - 5) ≤
-      ((crtDoublingSum Y (crtPrecBits Y) X k % 2 ^ crtPrecBits Y : ℕ) : ℚ))
-  · exact_mod_cast (by nlinarith : ((crtDoublingSum Y (crtPrecBits Y) X k %
-      2 ^ crtPrecBits Y : ℕ) : ℚ) < 29 * (2 : ℚ) ^ (crtPrecBits Y - 5))
+  · exact_mod_cast (by nlinarith : 3 * (2 : ℚ) ^ crtPrecBits Y ≤
+      32 * ((crtDoublingSum Y (crtPrecBits Y) X k % 2 ^ crtPrecBits Y : ℕ) : ℚ))
+  · exact_mod_cast (by nlinarith : 32 * ((crtDoublingSum Y (crtPrecBits Y) X k %
+      2 ^ crtPrecBits Y : ℕ) : ℚ) < 29 * (2 : ℚ) ^ crtPrecBits Y)
 
 private theorem oddPrimorial_le_two_pow_two_mul (Y : ℕ) : oddPrimorial Y ≤ 2 ^ (2 * Y) := by
   have h1 : oddPrimorial Y ≤ primorial Y :=
@@ -926,7 +930,7 @@ theorem crt_doubling_sign_recovery_iff {Y : ℕ} (hY : 1 ≤ Y) {X : ℤ}
     have hsum0 : crtDoublingSum Y B 0 k = 0 :=
       Finset.sum_eq_zero fun _ _ => by simp [crtResidue]
     rw [hsum0, Nat.zero_mod] at hposk
-    have := Nat.two_pow_pos (B - 5)
+    have := Nat.two_pow_pos B
     unfold inPosBand at hposk
     omega
   · refine iff_of_true hpos ?_
