@@ -189,19 +189,24 @@ intermediate step toward Liu–Wei–Wong, ACISP 2004, `#5293`, `#640`). -/
       (pk == F.smul (d, ofBits skWord, F.encode d (F.generator d)))
 
 /-- Linkability acceptance check: valid corruptions, all signatures verify with rings drawn from
-`pkList ∪ corruptKeys`, all pairwise unlinked, and `sigs.length > #corrupt + #signedHonest`. -/
+`pkList ∪ corruptKeys`, all pairwise unlinked, and strictly more signatures than distinct
+corrupted or `Sign`-queried honest keys appearing in `out.sigs` (`usedPks`). -/
 @[expose] def lsagLinkabilityAccept (d : F.Desc) (pkList : List (List Bool))
     (out : WordLSAGLinkOut) (st : LSAGOracleState) (verifies : List Bool) : Bool :=
   let corruptPks := out.corruptKeys.map Prod.fst
+  let usedPks := out.sigs.flatMap WordLSAGForge.ring
   F.lsagValidCorruptPairs d out.corruptKeys &&
     (verifies.length == out.sigs.length) &&
     verifies.all id &&
     out.sigs.all (fun fg => fg.ring.all fun pk =>
       pkList.contains pk || corruptPks.contains pk) &&
     lsagAllUnlinked (out.sigs.map WordLSAGForge.sig) &&
-    decide (out.corruptKeys.length + st.signedHonestKeys.dedup.length < out.sigs.length)
+    decide (((corruptPks ++ st.signedHonestKeys).filter usedPks.contains).dedup.length <
+      out.sigs.length)
 
-/-- Word-level LSAG computational `t`-linkability game in the shared random-oracle model. -/
+/-- Word-level LSAG computational `t`-linkability game in the shared random-oracle model, accepting
+via `lsagLinkabilityAccept` when `out.sigs` has strictly more pairwise-unlinked verifying signatures
+than distinct corrupted or `Sign`-queried honest keys appearing across its rings. -/
 @[expose] noncomputable def lsagLinkabilityGame (setup : ℕ → PMF F.Desc)
     (ringSize chalBits : ℕ → ℕ)
     (program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool WordLSAGLinkOut)
@@ -221,9 +226,10 @@ intermediate step toward Liu–Wei–Wong, ACISP 2004, `#5293`, `#640`). -/
   return F.lsagLinkabilityAccept d pkList res.1 res.2 ver.1
 
 /-- Asymptotic word-level LSAG fixed-tag-base `t`-linkability against uniform oracle-PPT
-adversaries with adversary-supplied witnessed `(pk, sk)` pairs chosen at game end
-(`lsagValidCorruptPairs` over `pkList ∪ corruptPks`, fixed `h` vs. `H₂(ring)`; intermediate step
-toward Liu–Wei–Wong, ACISP 2004, `#5293`, `#640`). -/
+adversaries with adaptive `Hash` and `Sign` queries and adversary-supplied witnessed `(pk, sk)`
+pairs chosen at game end (`lsagValidCorruptPairs` over `pkList ∪ corruptPks`, threshold counting
+distinct corrupted or `Sign`-queried honest keys appearing in `out.sigs`, fixed `h` vs. `H₂(ring)`;
+intermediate step toward Liu-Wei-Wong, ACISP 2004, `#5293`, `#640`). -/
 @[expose] def LSAGFixedBaseWitnessedLinkableSecure (setup : ℕ → PMF F.Desc)
     (ringSize chalBits : ℕ → ℕ) : Prop :=
   ∀ program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool WordLSAGLinkOut,

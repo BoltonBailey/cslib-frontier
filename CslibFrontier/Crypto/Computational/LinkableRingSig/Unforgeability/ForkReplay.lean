@@ -335,45 +335,67 @@ theorem lsagTypedVerifyList_interpret_eq (d : F.Desc) (m : ℕ) (hWord : List Bo
 
 private theorem lsag_exists_unaccounted_of_allUnlinked (ctx : WordLSAGForkContext F)
     (out : WordLSAGLinkOut) (st : LSAGOracleState)
+    (htb : ctx.tagBase =
+      F.encode ctx.desc ((ctx.beta : ZMod (F.order ctx.desc)) • F.generator ctx.desc))
+    (hcor : F.lsagValidCorruptPairs ctx.desc out.corruptKeys = true)
     (hunl : lsagAllUnlinked (out.sigs.map WordLSAGForge.sig) = true)
-    (hlt : out.corruptKeys.length + st.signedHonestKeys.dedup.length < out.sigs.length) :
-    let knownKI := (out.corruptKeys.map fun p => F.smul (ctx.desc, ofBits p.2, ctx.tagBase)) ++
-      (st.signedHonestKeys.map fun pk => F.smul (ctx.desc, ctx.beta, pk))
+    (hlt : (((out.corruptKeys.map Prod.fst ++ st.signedHonestKeys).filter
+      (out.sigs.flatMap WordLSAGForge.ring).contains).dedup).length < out.sigs.length) :
+    let usedPks := out.sigs.flatMap WordLSAGForge.ring
+    let knownKI :=
+      ((out.corruptKeys.filter fun p => usedPks.contains p.1).map fun p =>
+        F.smul (ctx.desc, ofBits p.2, ctx.tagBase)) ++
+      ((st.signedHonestKeys.filter usedPks.contains).map fun pk =>
+        F.smul (ctx.desc, ctx.beta, pk))
     (out.sigs.find? fun fg => !knownKI.contains fg.sig.keyImage).isSome = true := by
   classical
-  intro knownKI
+  intro usedPks knownKI
   by_contra hnone
   have hfn : out.sigs.find? (fun fg => !knownKI.contains fg.sig.keyImage) = none := by
     cases h : out.sigs.find? (fun fg => !knownKI.contains fg.sig.keyImage) with
     | none => rfl
     | some _ => rw [h] at hnone; exact False.elim (hnone rfl)
-  have hsub : (out.sigs.map fun fg => fg.sig.keyImage).toFinset ⊆ knownKI.toFinset := by
+  set usedKnownPks :=
+    ((out.corruptKeys.map Prod.fst ++ st.signedHonestKeys).filter usedPks.contains).dedup
+  have hkiSub : ∀ ki ∈ knownKI,
+      ki ∈ usedKnownPks.map fun pk => F.smul (ctx.desc, ctx.beta, pk) := by
+    intro ki hki
+    rcases List.mem_append.mp hki with hkiCor | hkiHon
+    · rcases List.mem_map.mp hkiCor with ⟨⟨pk, skWord⟩, hpFilt, rfl⟩
+      obtain ⟨hpMem, hpUsed⟩ := List.mem_filter.mp hpFilt
+      have hval := List.all_eq_true.mp hcor (pk, skWord) hpMem
+      simp only [Bool.and_eq_true, beq_iff_eq] at hval
+      have hpkEnc : pk = F.encode ctx.desc
+          ((ofBits skWord : ZMod (F.order ctx.desc)) • F.generator ctx.desc) := by
+        rw [hval.2, F.smul_encode]
+      have hkiEq : F.smul (ctx.desc, ofBits skWord, ctx.tagBase) =
+          F.smul (ctx.desc, ctx.beta, pk) := by
+        rw [htb, hpkEnc, F.smul_encode, F.smul_encode, ← mul_smul, ← mul_smul,
+          mul_comm (ofBits skWord : ZMod (F.order ctx.desc)) _]
+      refine List.mem_map.mpr ⟨pk, List.mem_dedup.mpr (List.mem_filter.mpr
+        ⟨List.mem_append_left _ (List.mem_map.mpr ⟨(pk, skWord), hpMem, rfl⟩), hpUsed⟩),
+        hkiEq.symm⟩
+    · rcases List.mem_map.mp hkiHon with ⟨pk, hpFilt, rfl⟩
+      obtain ⟨hpMem, hpUsed⟩ := List.mem_filter.mp hpFilt
+      exact List.mem_map.mpr ⟨pk, List.mem_dedup.mpr (List.mem_filter.mpr
+        ⟨List.mem_append_right _ hpMem, hpUsed⟩), rfl⟩
+  have hsub : (out.sigs.map fun fg => fg.sig.keyImage).toFinset ⊆
+      (usedKnownPks.map fun pk => F.smul (ctx.desc, ctx.beta, pk)).toFinset := by
     intro ki hmem
     rcases List.mem_map.mp (List.mem_toFinset.mp hmem) with ⟨fg, hfg, rfl⟩
-    simpa [List.mem_toFinset, List.contains_iff_mem] using List.find?_eq_none.mp hfn fg hfg
+    have hmemKI : fg.sig.keyImage ∈ knownKI := by
+      simpa [List.contains_iff_mem] using List.find?_eq_none.mp hfn fg hfg
+    exact List.mem_toFinset.mpr (hkiSub _ hmemKI)
   have hnodup : (out.sigs.map fun fg => fg.sig.keyImage).Nodup := by
     simpa [List.map_map, Function.comp_def] using lsagAllUnlinked_nodup hunl
-  have hcard1 : out.sigs.length ≤ knownKI.toFinset.card := by
+  have hcard1 : out.sigs.length ≤
+      (usedKnownPks.map fun pk => F.smul (ctx.desc, ctx.beta, pk)).toFinset.card := by
     have := Finset.card_le_card hsub
     rwa [List.toFinset_card_of_nodup hnodup, List.length_map] at this
-  have hmap : (st.signedHonestKeys.map fun pk => F.smul (ctx.desc, ctx.beta, pk)).toFinset.card ≤
-      st.signedHonestKeys.dedup.length := by
-    have h1 : (st.signedHonestKeys.map fun pk => F.smul (ctx.desc, ctx.beta, pk)).toFinset =
-        st.signedHonestKeys.toFinset.image (fun pk => F.smul (ctx.desc, ctx.beta, pk)) := by
-      ext x; simp
-    have h2 : st.signedHonestKeys.toFinset.card = st.signedHonestKeys.dedup.length := by
-      simpa [List.toFinset_dedup] using
-        List.toFinset_card_of_nodup (List.nodup_dedup st.signedHonestKeys)
-    exact h2 ▸ h1 ▸ Finset.card_image_le
-  have hcard2 : knownKI.toFinset.card ≤
-      out.corruptKeys.length + st.signedHonestKeys.dedup.length := by
-    have hU : knownKI.toFinset =
-        (out.corruptKeys.map fun p => F.smul (ctx.desc, ofBits p.2, ctx.tagBase)).toFinset ∪
-        (st.signedHonestKeys.map fun pk => F.smul (ctx.desc, ctx.beta, pk)).toFinset := by
-      ext x; simp [knownKI]
-    rw [hU]
-    exact (Finset.card_union_le _ _).trans
-      (Nat.add_le_add ((List.toFinset_card_le _).trans (by simp)) hmap)
+  have hcard2 := (List.toFinset_card_le
+    (usedKnownPks.map fun pk => F.smul (ctx.desc, ctx.beta, pk))).trans
+    (by simp : (usedKnownPks.map fun pk => F.smul (ctx.desc, ctx.beta, pk)).length ≤
+      usedKnownPks.length)
   omega
 
 /-- EUF-CMA acceptance implies `lsagSelectTarget false` succeeds on `[fg]`. -/
@@ -391,6 +413,8 @@ theorem lsagSelectTarget_of_eufCmaAccept (ctx : WordLSAGForkContext F) (fg : Wor
 /-- Linkability acceptance implies `lsagSelectTarget true` selects an unaccounted target forgery. -/
 theorem lsagSelectTarget_of_linkAccept (ctx : WordLSAGForkContext F) (out : WordLSAGLinkOut)
     (forkSt : WordLSAGForkState)
+    (htb : ctx.tagBase =
+      F.encode ctx.desc ((ctx.beta : ZMod (F.order ctx.desc)) • F.generator ctx.desc))
     (hfmt : ∀ fg ∈ out.sigs,
       F.lsagVerifyFormat ctx.desc ctx.chalBits ctx.tagBase fg.ring fg.sig = true)
     (hacc : F.lsagLinkabilityAccept ctx.desc ctx.pkList out
@@ -399,14 +423,16 @@ theorem lsagSelectTarget_of_linkAccept (ctx : WordLSAGForkContext F) (out : Word
     sel.preOk = true ∧ sel.verifySigs = out.sigs ∧ 0 < sel.target.ring.length := by
   simp only [lsagLinkabilityAccept, Bool.and_eq_true, lsagForkEraseState] at hacc
   rcases hacc with ⟨⟨⟨⟨⟨hcor, _⟩, _⟩, hring⟩, hunl⟩, hlt⟩
-  have hopt := F.lsag_exists_unaccounted_of_allUnlinked ctx out (lsagForkEraseState forkSt) hunl
-    (of_decide_eq_true hlt)
+  have hopt := F.lsag_exists_unaccounted_of_allUnlinked ctx out (lsagForkEraseState forkSt) htb
+    hcor hunl (of_decide_eq_true hlt)
   simp only [lsagSelectTarget, ↓reduceIte, decoderWordLSAGLinkOut.decode_enc out,
     beq_self_eq_true, Bool.true_and, Bool.and_eq_true]
-  cases hf : out.sigs.find? (fun fg => !((out.corruptKeys.map fun p =>
-      F.smul (ctx.desc, ofBits p.2, ctx.tagBase)) ++
-      (forkSt.signedHonestKeys.map fun pk => F.smul (ctx.desc, ctx.beta, pk))).contains
-        fg.sig.keyImage) with
+  cases hf : out.sigs.find? (fun fg => !(((out.corruptKeys.filter fun p =>
+      (out.sigs.flatMap WordLSAGForge.ring).contains p.1).map fun p =>
+        F.smul (ctx.desc, ofBits p.2, ctx.tagBase)) ++
+      ((forkSt.signedHonestKeys.filter
+        (out.sigs.flatMap WordLSAGForge.ring).contains).map fun pk =>
+        F.smul (ctx.desc, ctx.beta, pk))).contains fg.sig.keyImage) with
   | none => rw [lsagForkEraseState] at hopt; dsimp only at hopt; rw [hf] at hopt; contradiction
   | some tfg =>
     exact ⟨⟨⟨hcor, hring⟩, rfl⟩, trivial,

@@ -700,8 +700,12 @@ theorem lsagSelectTarget_link_spec
     (ctx : WordLSAGForkContext F) (rawOut : List Bool) (st : WordLSAGForkState)
     (hsel : (F.lsagSelectTarget true ctx rawOut st).preOk = true) :
     let out := decoderWordLSAGLinkOut.decode rawOut
-    let knownKI := (out.corruptKeys.map fun p => F.smul (ctx.desc, ofBits p.2, ctx.tagBase)) ++
-      (st.signedHonestKeys.map fun pk => F.smul (ctx.desc, ctx.beta, pk))
+    let usedPks := out.sigs.flatMap WordLSAGForge.ring
+    let knownKI :=
+      ((out.corruptKeys.filter fun p => usedPks.contains p.1).map fun p =>
+        F.smul (ctx.desc, ofBits p.2, ctx.tagBase)) ++
+      ((st.signedHonestKeys.filter usedPks.contains).map fun pk =>
+        F.smul (ctx.desc, ctx.beta, pk))
     ∃ tfg ∈ out.sigs,
       out.sigs.find? (fun fg => !knownKI.contains fg.sig.keyImage) = some tfg ∧
       (F.lsagSelectTarget true ctx rawOut st).verifySigs = out.sigs ∧
@@ -713,8 +717,12 @@ theorem lsagSelectTarget_link_spec
   dsimp only [lsagSelectTarget] at hsel ⊢
   simp only [↓reduceIte] at hsel
   set out := decoderWordLSAGLinkOut.decode rawOut
-  set knownKI := (out.corruptKeys.map fun p => F.smul (ctx.desc, ofBits p.2, ctx.tagBase)) ++
-    (st.signedHonestKeys.map fun pk => F.smul (ctx.desc, ctx.beta, pk))
+  set usedPks := out.sigs.flatMap WordLSAGForge.ring
+  set knownKI :=
+    ((out.corruptKeys.filter fun p => usedPks.contains p.1).map fun p =>
+      F.smul (ctx.desc, ofBits p.2, ctx.tagBase)) ++
+    ((st.signedHonestKeys.filter usedPks.contains).map fun pk =>
+      F.smul (ctx.desc, ctx.beta, pk))
   have hselAnd : (rawOut == encWordLSAGLinkOut out &&
       F.lsagValidCorruptPairs ctx.desc out.corruptKeys &&
       out.sigs.all (fun fg => fg.ring.all fun pk =>

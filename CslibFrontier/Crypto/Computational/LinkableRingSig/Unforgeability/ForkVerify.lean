@@ -791,8 +791,12 @@ private theorem computableInPolyTime_lsagValidCorruptPairs_comp
   if isLink then
     let out := decoderWordLSAGLinkOut.decode rawOut
     let corruptPks := out.corruptKeys.map Prod.fst
-    let knownKI := (out.corruptKeys.map fun p => F.smul (ctx.desc, ofBits p.2, ctx.tagBase)) ++
-      (st.signedHonestKeys.map fun pk => F.smul (ctx.desc, ctx.beta, pk))
+    let usedPks := out.sigs.flatMap WordLSAGForge.ring
+    let knownKI :=
+      ((out.corruptKeys.filter fun p => usedPks.contains p.1).map fun p =>
+        F.smul (ctx.desc, ofBits p.2, ctx.tagBase)) ++
+      ((st.signedHonestKeys.filter usedPks.contains).map fun pk =>
+        F.smul (ctx.desc, ctx.beta, pk))
     let tOpt := out.sigs.find? fun fg => !knownKI.contains fg.sig.keyImage
     let preOk := (rawOut == encWordLSAGLinkOut out) &&
       F.lsagValidCorruptPairs ctx.desc out.corruptKeys &&

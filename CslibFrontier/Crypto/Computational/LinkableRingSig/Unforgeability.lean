@@ -210,6 +210,7 @@ private structure LSAGGameSpec where
       ((sigsOf out).mapM fun fg => F.lsagVerifyWord d m hWord fg.ring fg.msg fg.sig)
       tbl).map (fun r => (r.1.all id, r.2))
   hselAcc : ∀ ctx out st,
+    ctx.tagBase = F.encode ctx.desc ((ctx.beta : ZMod (F.order ctx.desc)) • F.generator ctx.desc) →
     (∀ fg ∈ sigsOf out,
       F.lsagVerifyFormat ctx.desc ctx.chalBits ctx.tagBase fg.ring fg.sig = true) →
     acceptBool ctx.desc ctx.pkList out (lsagForkEraseState st) true = true →
@@ -284,7 +285,7 @@ private noncomputable def lsagEufCmaSpec : F.LSAGGameSpec where
   haccFunc := fun _ _ _ _ _ => rfl
   haccEq := fun _ _ _ _ _ => rfl
   hverEq := fun fg m d hWord tbl => F.lsagVerifyWord_mapM_singleton_eq d m hWord fg tbl
-  hselAcc := fun ctx fg st hfmt hacc =>
+  hselAcc := fun ctx fg st _ hfmt hacc =>
     F.lsagSelectTarget_of_eufCmaAccept ctx fg st (hfmt fg (List.mem_singleton_self _)) hacc
   haccFalse := fun _ pkList fg st => lsagEufCmaAccept_false pkList fg st
   hlenVer := lsagTotalVerifyLen_le_encForge
@@ -305,10 +306,10 @@ private noncomputable def lsagLinkabilitySpec : F.LSAGGameSpec where
   haccFunc := fun _ _ _ _ _ => rfl
   haccEq := fun _ _ _ _ _ => rfl
   hverEq := fun _ _ _ _ _ => rfl
-  hselAcc := fun ctx out st hfmt hacc => by
+  hselAcc := fun ctx out st htb hfmt hacc => by
     have hall : (out.sigs.all fun _ : WordLSAGForge => true) = true :=
       List.all_eq_true.mpr fun _ _ => rfl
-    exact F.lsagSelectTarget_of_linkAccept ctx out st hfmt
+    exact F.lsagSelectTarget_of_linkAccept ctx out st htb hfmt
       (by simpa only [lsagLinkabilityAccept, lsagLinkabilityAcceptOk, List.length_map,
         beq_self_eq_true, Bool.and_true, List.all_map, Function.comp_def, id_eq, hall] using hacc)
   haccFalse := fun _ _ _ _ => by simp [lsagLinkabilityAcceptOk]
@@ -539,10 +540,9 @@ private theorem lsag_gameCoreProg_det_sel (spec : F.LSAGGameSpec) (t : F.LSAGCor
     (by change 0 + t.Q_adv ≤ t.Q_fork; omega)
   simp only [List.length_nil, List.drop_zero, List.nil_append] at hrep
   have hctx : F.lsagTypedSeedCtx t.n t.Q_adv (t.seed 0 0) = t.ctx0 := rfl
-  have hsb : (t.seed 0 0).simBanks = t.simBanks := rfl
-  have htp : (t.seed 0 0).tape = t.tape := rfl
   dsimp only [lsagGameCoreProg] at hcore
-  simp only [hctx, hsb, htp] at hcore
+  simp only [hctx, show (t.seed 0 0).simBanks = t.simBanks from rfl,
+    show (t.seed 0 0).tape = t.tape from rfl] at hcore
   rw [OracleComp.runWithAnswers_bind] at hcore
   generalize OracleComp.runWithAnswers defaultAns
     ((OracleComp.interpret
@@ -581,8 +581,10 @@ private theorem lsag_gameCoreProg_det_sel (spec : F.LSAGGameSpec) (t : F.LSAGCor
       (F.lsagVerifyListDet_mem_spec t.ctx0.desc t.m t.ctx0.tagBase t.answers
         (spec.sigsOf (spec.decOut.decode t.detRun.1)) t.detRun.2.table t.detRun.2.hashCount
         (by dsimp only [LSAGCoreTrial.answers]; simp only [List.length_ofFn]; omega) hver1 hfg).1
-    obtain ⟨hs1, hs2, hs3⟩ := spec.hselAcc t.ctx0 (spec.decOut.decode t.detRun.1) t.detRun.2 hfmt
-      (by simpa only [hver1] using hcoreVer)
+    obtain ⟨hs1, hs2, hs3⟩ := spec.hselAcc t.ctx0 (spec.decOut.decode t.detRun.1) t.detRun.2
+      (congrArg (fun b : ZMod (F.order t.d) => F.encode t.d (b • F.generator t.d))
+        (ZMod.natCast_zmod_val t.beta).symm)
+      hfmt (by simpa only [hver1] using hcoreVer)
     rw [← hrawEq] at hs1 hs2 hs3
     have hvEq' : _ = t.ver spec := hvEq
     rw [hvEq'] at hvSpec hvCnt
@@ -1419,8 +1421,9 @@ theorem DiscreteLog.lsagFixedBaseHonestRingEufCmaSecure {F : DecodablePrimeOrder
 LSAG fixed-tag-base computational `t`-linkability against adversary-supplied witnessed `(pk, sk)`
 pairs in the random-oracle model under `DiscreteLog`.** Any uniform oracle-PPT adversary returning
 valid witnessed `(pk, sk)` pairs chosen at game end (`lsagValidCorruptPairs`) and strictly more
-valid pairwise-unlinked signatures over `pkList ∪ corruptPks` than `#corrupt + #signedHonest`
-succeeds with negligible probability (against fixed setup tag base `h` vs. `H₂(ring)`).
+valid pairwise-unlinked signatures over `pkList ∪ corruptPks` than distinct corrupted or
+`Sign`-queried honest keys appearing across `out.sigs` (`usedPks`) succeeds with negligible
+probability (against fixed setup tag base `h` vs. `H₂(ring)`).
 
 Requires a growing-order `DecodablePrimeOrderGroupFamily` so that `DiscreteLog`, `hchal_ord`, and
 `hchal_neg` are jointly satisfiable; on any fixed-order curve (`ristretto255`, `P-256`, `P-384`),

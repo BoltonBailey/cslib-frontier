@@ -51,20 +51,20 @@ variable (F : DecodablePrimeOrderGroupFamily)
 @[expose] def LSAGZeroTagInv (ctx : WordLSAGForkContext F) (st : WordLSAGForkState) : Prop :=
   ∀ e ∈ st.table, e.tag = 0 →
     ∃ ring msg pk lhs rhs,
-      (ring, msg) ∈ st.signedPairs ∧ pk ∈ st.signedHonestKeys ∧
+      (ring, msg) ∈ st.signedPairs ∧ pk ∈ st.signedHonestKeys ∧ pk ∈ ring ∧
       e.point = lsagHashPointWord ring (F.smul (ctx.desc, ctx.beta, pk)) msg lhs rhs
 
 private theorem lsagInsertForkTable_zeroTagInv (ctx : WordLSAGForkContext F)
     (entries : List (List Bool × List Bool)) (tbl : List WordLSAGForkEntry)
     (pairs : List (List (List Bool) × List Bool)) (keys : List (List Bool))
     (hold : ∀ e ∈ tbl, e.tag = 0 →
-      ∃ ring msg pk lhs rhs, (ring, msg) ∈ pairs ∧ pk ∈ keys ∧
+      ∃ ring msg pk lhs rhs, (ring, msg) ∈ pairs ∧ pk ∈ keys ∧ pk ∈ ring ∧
       e.point = lsagHashPointWord ring (F.smul (ctx.desc, ctx.beta, pk)) msg lhs rhs)
     (hnew : ∀ kv ∈ entries,
-      ∃ ring msg pk lhs rhs, (ring, msg) ∈ pairs ∧ pk ∈ keys ∧
+      ∃ ring msg pk lhs rhs, (ring, msg) ∈ pairs ∧ pk ∈ keys ∧ pk ∈ ring ∧
       kv.1 = lsagHashPointWord ring (F.smul (ctx.desc, ctx.beta, pk)) msg lhs rhs) :
     ∀ e ∈ lsagInsertForkTable entries tbl, e.tag = 0 →
-      ∃ ring msg pk lhs rhs, (ring, msg) ∈ pairs ∧ pk ∈ keys ∧
+      ∃ ring msg pk lhs rhs, (ring, msg) ∈ pairs ∧ pk ∈ keys ∧ pk ∈ ring ∧
       e.point = lsagHashPointWord ring (F.smul (ctx.desc, ctx.beta, pk)) msg lhs rhs := by
   induction entries generalizing tbl with
   | nil => exact hold
@@ -84,15 +84,24 @@ private theorem lsagForkStep_zeroTagInv (ctx : WordLSAGForkContext F) (banks : W
     F.LSAGZeroTagInv ctx (F.lsagForkStep ctx banks q st).2 := by
   rcases q with ⟨_ | _, word⟩
   · simp only [lsagForkStep, Bool.false_eq_true, ↓reduceIte]
-    split_ifs
+    split_ifs with hpre
     · refine F.lsagInsertForkTable_zeroTagInv ctx _ _ _ _ ?_ ?_
       · intro e he hz
-        obtain ⟨r, m, p, l, rh, hr, hp, hpt⟩ := hinv e he hz
-        exact ⟨r, m, p, l, rh, List.mem_cons_of_mem _ hr, List.mem_cons_of_mem _ hp, hpt⟩
-      · intro kv hkv
+        obtain ⟨r, m, p, l, rh, hr, hp, hpr, hpt⟩ := hinv e he hz
+        exact ⟨r, m, p, l, rh, List.mem_cons_of_mem _ hr, List.mem_cons_of_mem _ hp, hpr, hpt⟩
+      · have hlt : (decoderWordLSAGSignReq.decode word).signerIdx <
+            (decoderWordLSAGSignReq.decode word).ring.length := by
+          simp only [lsagSignPrecheck, Bool.and_eq_true, decide_eq_true_eq] at hpre
+          exact hpre.1.2
+        have hmemRing : (decoderWordLSAGSignReq.decode word).ring.getD
+            (decoderWordLSAGSignReq.decode word).signerIdx [] ∈
+            (decoderWordLSAGSignReq.decode word).ring := by
+          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
+          exact List.getElem_mem hlt
+        intro kv hkv
         dsimp only [lsagIdealEntries] at hkv
         rcases List.mem_map.mp hkv with ⟨t, _, rfl⟩
-        exact ⟨_, _, _, _, _, List.mem_cons_self, List.mem_cons_self, rfl⟩
+        exact ⟨_, _, _, _, _, List.mem_cons_self, List.mem_cons_self, hmemRing, rfl⟩
     · exact hinv
     · exact hinv
   · simp only [lsagForkStep, ↓reduceIte]
@@ -176,7 +185,7 @@ theorem lsag_entry_tag_pos_of_sel (isLink : Bool) (ctx : WordLSAGForkContext F)
   have hz : e.tag = 0 := Nat.eq_zero_of_not_pos hnpos
   have heSt : e ∈ st.table := F.lsagVerifyListDet_zeroTag_mem ctx.desc ctx.chalBits ctx.tagBase
     answers _ st.table st.hashCount he hz
-  obtain ⟨reqRing, reqMsg, reqPk, lhs, rhs, hpair, hpk, heq⟩ := hinv e heSt hz
+  obtain ⟨reqRing, reqMsg, reqPk, lhs, rhs, hpair, hpk, hpkRing, heq⟩ := hinv e heSt hz
   rw [hpt, lsagStepPt, lsagHashPointWord, lsagHashPointWord] at heq
   have hinj := encWordLSAGHashQuery.injective heq
   have hringEq := congrArg WordLSAGHashQuery.ring hinj
@@ -190,12 +199,24 @@ theorem lsag_entry_tag_pos_of_sel (isLink : Bool) (ctx : WordLSAGForkContext F)
     have hmem : st.signedPairs.contains (reqRing, reqMsg) = true := List.contains_iff_mem.mpr hpair
     rw [hringEq, hmsgEq, hmem] at hsel
     exact Bool.false_ne_true hsel.2.symm
-  · obtain ⟨tfg, _, _, _, hselTfg, hnot, _⟩ := F.lsagSelectTarget_link_spec ctx rawOut st hsel
+  · obtain ⟨tfg, htfgMem, _, _, hselTfg, hnot, _⟩ := F.lsagSelectTarget_link_spec ctx rawOut st hsel
+    have hused : reqPk ∈ (decoderWordLSAGLinkOut.decode rawOut).sigs.flatMap
+        WordLSAGForge.ring := by
+      refine List.mem_flatMap.mpr ⟨tfg, htfgMem, ?_⟩
+      rwa [← hselTfg, hringEq]
+    have hpkFilt : reqPk ∈ st.signedHonestKeys.filter
+        ((decoderWordLSAGLinkOut.decode rawOut).sigs.flatMap WordLSAGForge.ring).contains :=
+      List.mem_filter.mpr ⟨hpk, List.contains_iff_mem.mpr hused⟩
     have hmemKi : F.smul (ctx.desc, ctx.beta, reqPk) ∈
-        ((decoderWordLSAGLinkOut.decode rawOut).corruptKeys.map fun p =>
+        (((decoderWordLSAGLinkOut.decode rawOut).corruptKeys.filter fun p =>
+            ((decoderWordLSAGLinkOut.decode rawOut).sigs.flatMap
+              WordLSAGForge.ring).contains p.1).map fun p =>
           F.smul (ctx.desc, ofBits p.2, ctx.tagBase)) ++
-        (st.signedHonestKeys.map fun pk => F.smul (ctx.desc, ctx.beta, pk)) :=
-      List.mem_append_right _ (List.mem_map.mpr ⟨reqPk, hpk, rfl⟩)
+        ((st.signedHonestKeys.filter
+            ((decoderWordLSAGLinkOut.decode rawOut).sigs.flatMap
+              WordLSAGForge.ring).contains).map fun pk =>
+          F.smul (ctx.desc, ctx.beta, pk)) :=
+      List.mem_append_right _ (List.mem_map.mpr ⟨reqPk, hpkFilt, rfl⟩)
     rw [hselTfg] at hkiEq; rw [hkiEq, List.contains_iff_mem.mpr hmemKi] at hnot
     exact Bool.false_ne_true hnot.symm
 
@@ -271,12 +292,25 @@ private theorem lsag_pkTarget_mem_pkList_of_sel (isLink : Bool) (ctx : WordLSAGF
       rw [hselTfg] at hpkTfg
       rw [F.smul_encode, hpkTfg] at hpkSM
       have hskEq := F.smul_generator_injective ctx.desc (F.encode_injective ctx.desc hpkSM)
+      have hused : tfg.ring.getD nextIdx [] ∈
+          (decoderWordLSAGLinkOut.decode rawOut).sigs.flatMap WordLSAGForge.ring :=
+        List.mem_flatMap.mpr ⟨tfg, htfgMem, hselTfg ▸ hget⟩
+      have hpairFilt : (tfg.ring.getD nextIdx [], skWord) ∈
+          (decoderWordLSAGLinkOut.decode rawOut).corruptKeys.filter fun p =>
+            ((decoderWordLSAGLinkOut.decode rawOut).sigs.flatMap
+              WordLSAGForge.ring).contains p.1 :=
+        List.mem_filter.mpr ⟨hpairMem, List.contains_iff_mem.mpr hused⟩
       have hkiIn : tfg.sig.keyImage ∈
-          ((decoderWordLSAGLinkOut.decode rawOut).corruptKeys.map fun p =>
+          (((decoderWordLSAGLinkOut.decode rawOut).corruptKeys.filter fun p =>
+              ((decoderWordLSAGLinkOut.decode rawOut).sigs.flatMap
+                WordLSAGForge.ring).contains p.1).map fun p =>
             F.smul (ctx.desc, ofBits p.2, ctx.tagBase)) ++
-          (st.signedHonestKeys.map fun pk => F.smul (ctx.desc, ctx.beta, pk)) := by
+          ((st.signedHonestKeys.filter
+              ((decoderWordLSAGLinkOut.decode rawOut).sigs.flatMap
+                WordLSAGForge.ring).contains).map fun pk =>
+            F.smul (ctx.desc, ctx.beta, pk)) := by
         refine List.mem_append_left _ (List.mem_map.mpr
-          ⟨(tfg.ring.getD nextIdx [], skWord), hpairMem, ?_⟩)
+          ⟨(tfg.ring.getD nextIdx [], skWord), hpairFilt, ?_⟩)
         have hkiTfg := hkiEq
         rw [hselTfg] at hkiTfg
         rw [htb, F.smul_encode, ← hskEq, hkiTfg]

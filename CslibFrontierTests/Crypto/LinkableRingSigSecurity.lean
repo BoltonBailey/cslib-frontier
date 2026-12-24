@@ -63,6 +63,14 @@ private def sampleSigB : WordLSAGSig :=
 private def sampleSigC : WordLSAGSig :=
   ⟨Nat.bits 13, [true, true, false], [Nat.bits 1, Nat.bits 2, Nat.bits 3]⟩
 
+/-- Singleton-ring sample `WordLSAGSig` with key image `Nat.bits 9`. -/
+private def sampleSig1A : WordLSAGSig :=
+  ⟨Nat.bits 9, [true, false, true], [Nat.bits 1]⟩
+
+/-- Second singleton-ring sample `WordLSAGSig` with a distinct key image `Nat.bits 13`. -/
+private def sampleSig1C : WordLSAGSig :=
+  ⟨Nat.bits 13, [true, true, false], [Nat.bits 2]⟩
+
 /-- Canonical group-element, scalar, precheck, linking, and corrupt-key validation checks on
 `d23`. -/
 private theorem d23_canonical_checks_decide :
@@ -128,6 +136,45 @@ private theorem acceptance_boundaries_decide :
     DecodablePrimeOrderGroupFamily.lsagSignPrecheck,
     DecodablePrimeOrderGroupFamily.lsagLinkabilityAccept,
     DecodablePrimeOrderGroupFamily.lsagValidCorruptPairs, schnorrDecodableGroups_isElem,
+    show schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23) =
+      [false, true] from (SchnorrGroup.encode_generator d23).trans rfl]
+  decide
+
+-- Positive and negative `usedPks`-restricted threshold witnesses for `lsagLinkabilityAccept` on
+-- `d23` (`pk_0 = 2`, `pk_1 = 4`, corrupt `pk_c = 2^4 = 16 ∉ ring23`):
+-- (1) Positive: 1 sig on `[pk_0]` with out-of-ring `signedHonestKeys := [pk_1]` accepts (`0 < 1`).
+-- (2) Negative: 1 sig on `[pk_0]` with in-ring `signedHonestKeys := [pk_0]` rejects (`1 < 1`).
+-- (3) Positive: 2 unlinked sigs on `[pk_c]` (`corruptKeys := [(16, 4)]`) with out-of-ring
+--     `signedHonestKeys := [pk_0]` accepts (`1 < 2`).
+-- (4) Negative: 2 unlinked sigs across `[pk_c]` and `[pk_0]` with `corruptKeys := [(16, 4)]` and
+--     `signedHonestKeys := [pk_0]` rejects (`2 < 2`).
+-- (5) Positive: overlapping key `pk_1` in both `corruptKeys` and `signedHonestKeys` is counted once
+--     for 2 unlinked sigs on `[pk_1]` (`1 < 2`), and out-of-ring `corruptKeys` do not block 1 sig
+--     on `[pk_0]` (`0 < 1`).
+example :
+    schnorrDecodableGroups.lsagLinkabilityAccept d23 ring23
+      ⟨[], [⟨[Nat.bits 2], [false], sampleSig1A⟩]⟩
+      { signedHonestKeys := [Nat.bits 4] } [true] = true ∧
+    schnorrDecodableGroups.lsagLinkabilityAccept d23 ring23
+      ⟨[], [⟨[Nat.bits 2], [false], sampleSig1A⟩]⟩
+      { signedHonestKeys := [Nat.bits 2] } [true] = false ∧
+    schnorrDecodableGroups.lsagLinkabilityAccept d23 ring23
+      ⟨[(Nat.bits 16, Nat.bits 4)],
+        [⟨[Nat.bits 16], [false], sampleSig1A⟩, ⟨[Nat.bits 16], [true], sampleSig1C⟩]⟩
+      { signedHonestKeys := [Nat.bits 2] } [true, true] = true ∧
+    schnorrDecodableGroups.lsagLinkabilityAccept d23 ring23
+      ⟨[(Nat.bits 16, Nat.bits 4)],
+        [⟨[Nat.bits 16], [false], sampleSig1A⟩, ⟨[Nat.bits 2], [true], sampleSig1C⟩]⟩
+      { signedHonestKeys := [Nat.bits 2] } [true, true] = false ∧
+    schnorrDecodableGroups.lsagLinkabilityAccept d23 ring23
+      ⟨[(Nat.bits 4, Nat.bits 2)],
+        [⟨[Nat.bits 4], [false], sampleSig1A⟩, ⟨[Nat.bits 4], [true], sampleSig1C⟩]⟩
+      { signedHonestKeys := [Nat.bits 4] } [true, true] = true ∧
+    schnorrDecodableGroups.lsagLinkabilityAccept d23 ring23
+      ⟨[(Nat.bits 16, Nat.bits 4)], [⟨[Nat.bits 2], [false], sampleSig1A⟩]⟩
+      { signedHonestKeys := [] } [true] = true := by
+  simp only [DecodablePrimeOrderGroupFamily.lsagLinkabilityAccept,
+    DecodablePrimeOrderGroupFamily.lsagValidCorruptPairs,
     show schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23) =
       [false, true] from (SchnorrGroup.encode_generator d23).trans rfl]
   decide

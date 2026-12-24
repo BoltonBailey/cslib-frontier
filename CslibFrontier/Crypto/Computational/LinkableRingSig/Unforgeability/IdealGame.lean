@@ -229,22 +229,26 @@ theorem lsagEufCmaGame_eq_genericReal (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (pkList : List (List Bool)) (out : WordLSAGLinkOut)
     (st : LSAGOracleState) (ok : Bool) : Bool :=
   let corruptPks := out.corruptKeys.map Prod.fst
+  let usedPks := out.sigs.flatMap WordLSAGForge.ring
   F.lsagValidCorruptPairs d out.corruptKeys && ok &&
     out.sigs.all (fun fg => fg.ring.all fun pk =>
       pkList.contains pk || corruptPks.contains pk) &&
     lsagAllUnlinked (out.sigs.map WordLSAGForge.sig) &&
-    decide (out.corruptKeys.length + st.signedHonestKeys.dedup.length < out.sigs.length)
+    decide (((corruptPks ++ st.signedHonestKeys).filter usedPks.contains).dedup.length <
+      out.sigs.length)
 
 /-- Functional-state view of `lsagLinkabilityAcceptOk`. -/
 @[expose] def lsagLinkabilityAcceptFunc (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (pkList : List (List Bool)) (out : WordLSAGLinkOut)
     (st : LSAGFuncState) (ok : Bool) : Bool :=
   let corruptPks := out.corruptKeys.map Prod.fst
+  let usedPks := out.sigs.flatMap WordLSAGForge.ring
   F.lsagValidCorruptPairs d out.corruptKeys && ok &&
     out.sigs.all (fun fg => fg.ring.all fun pk =>
       pkList.contains pk || corruptPks.contains pk) &&
     lsagAllUnlinked (out.sigs.map WordLSAGForge.sig) &&
-    decide (out.corruptKeys.length + st.signedHonestKeys.dedup.length < out.sigs.length)
+    decide (((corruptPks ++ st.signedHonestKeys).filter usedPks.contains).dedup.length <
+      out.sigs.length)
 
 /-- Verification oracle program checking every signature in `out.sigs`. -/
 @[expose] noncomputable def lsagVerifyListProg (F : DecodablePrimeOrderGroupFamily)
