@@ -72,9 +72,11 @@ evaluate directly in the Lean kernel (`decide`/`rfl`).
   secret on 32-byte inputs.
 * `Cslib.Crypto.Protocols.Handshake.PQXDH.pqxdhX25519_x25519KeyGen`,
   `Cslib.Crypto.Protocols.Handshake.PQXDH.pqxdhX25519_allZero32_right`,
-  `Cslib.Crypto.Protocols.Handshake.PQXDH.pqct_and_usedOPK_of_pqxdhInitiatorBytes_eq_some`: honest
-  32-byte X25519 key agreement succeeds, low-order `allZero32` inputs are rejected, and every
-  accepted initiator header records `(pqct, bundle.opkBPub.isSome)`.
+  `Cslib.Crypto.Protocols.Handshake.PQXDH.pqct_and_usedOPK_of_pqxdhInitiatorBytes_eq_some`,
+  `Cslib.Crypto.Protocols.Handshake.PQXDH.pqxdhResponderBytes_eq_none_of_usedOPK_none`: honest
+  32-byte X25519 key agreement succeeds, low-order `allZero32` inputs are rejected, every accepted
+  initiator header records `(pqct, bundle.opkBPub.isSome)`, and `pqxdhResponderBytes` rejects when
+  `hdr.usedOPK = true` with `opkBSk = none`.
 * `Cslib.Crypto.Protocols.Handshake.PQXDH.pqxdhBytes_honest_agreement`,
   `Cslib.Crypto.Protocols.Handshake.PQXDH.pqxdhBytes_honest_agreement_unused_opk`: honest initiator
   and responder key/AD agreement over `Curve25519` + `HKDF-SHA-256` on 32-byte scalars (including
@@ -292,9 +294,10 @@ theorem pqxdhX25519_allZero32_right (sk : List Byte) :
 
 /-- Byte-level PQXDH initiator key agreement using `pqxdhX25519` and `HKDF.hkdfSHA256`, given
 Alice's 32-byte private X25519 scalars `(ikASk, ekASk)`, Bob's prekey bundle, and the PQKEM
-encapsulation output `(pqct, ssPQ)`. Rejects (`= none`) if `ssPQ` or any X25519 key is not 32
-bytes, or if any X25519 Diffie-Hellman output is `Curve25519.allZero32` (RFC 7748 Section 6.1;
-Signal PQXDH Section 3.3). -/
+encapsulation output `(pqct, ssPQ)` (PQKEM encapsulation under `bundle.pqpkB` is supplied by the
+caller via `(pqct, ssPQ)`; see `pqxdhBytes_mlkem_agreement`). Rejects (`= none`) if `ssPQ` or any
+X25519 key is not 32 bytes, or if any X25519 Diffie-Hellman output is `Curve25519.allZero32`
+(RFC 7748 Section 6.1; Signal PQXDH Section 3.3). -/
 def pqxdhInitiatorBytes {PK_PQ CT_PQ : Type}
     (ikASk ekASk : List Byte) (bundle : PQXDHBytePrekeyBundle PK_PQ)
     (pqct : CT_PQ) (ssPQ info : List Byte) :
@@ -353,6 +356,15 @@ theorem pqct_and_usedOPK_of_pqxdhInitiatorBytes_eq_some {PK_PQ CT_PQ : Type}
     cases hEq
     exact ⟨rfl, rfl⟩
   · cases h
+
+/-- Whenever `hdr.usedOPK = true` but Bob supplies `opkBSk = none`, `pqxdhResponderBytes`
+unconditionally rejects (`= none`). -/
+theorem pqxdhResponderBytes_eq_none_of_usedOPK_none {CT_PQ : Type}
+    (ikBSk spkBSk : List Byte) (hdr : PQXDHByteInitialHeader CT_PQ) (ssPQ info : List Byte)
+    (hUsed : hdr.usedOPK = true) :
+    pqxdhResponderBytes ikBSk spkBSk none hdr ssPQ info = none := by
+  simp only [pqxdhResponderBytes, hUsed, ↓reduceIte, Bind.bind, Option.bind_none,
+    Option.bind_fun_none, ite_self]
 
 /-- **Honest byte-level PQXDH agreement over Curve25519 and HKDF-SHA-256**: for arbitrary 32-byte
 scalars `(ikASk, ekASk, ikBSk, spkBSk, opkBSk)` (both with and without `OPK_B`) and any 32-byte

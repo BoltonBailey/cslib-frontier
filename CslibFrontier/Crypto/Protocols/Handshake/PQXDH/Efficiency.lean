@@ -37,8 +37,8 @@ clock. The classical DDH reduction directly discharges
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.Handshake.PQXDH.encPQXDHClassicalView`, `encPQXDHPQView`,
-  `encPQXDHHybridView`, `encPQXDHKEMChallenge`: polynomial-time encodings for PQXDH views and
-  KEM challenges.
+  `encPQXDHHybridView`, `encPQXDHKEMChallenge`, `encPQXDHPrekeyBundle`: polynomial-time encodings
+  for PQXDH views, KEM challenges, and prekey bundles.
 * `Cslib.Crypto.Protocols.Handshake.PQXDH.PQXDHEncCtx`: uniform `(1^n, d)`-indexed encoding and
   primitive-PPT context for a family of `PQXDHScheme` instances over a `PrimeOrderGroupFamily`.
 
@@ -65,7 +65,7 @@ open PQXDHScheme
 
 section Encodings
 
-variable {G PK_PQ SK_PQ CT_PQ K_PQ K : Type} {q : ℕ}
+variable {G PK_PQ SK_PQ CT_PQ K_PQ PK_Sig Sig K : Type} {q : ℕ}
 
 /-- Polynomial-time encoding of `PQXDHClassicalView`. -/
 enc_structure encPQXDHClassicalView (encExp : ZMod q ↪ List Bool) (encG : G ↪ List Bool)
@@ -95,6 +95,13 @@ enc_structure encPQXDHKEMChallenge (encPKPQ : PK_PQ ↪ List Bool)
     (encCTPQ : CT_PQ ↪ List Bool) (encKPQ : K_PQ ↪ List Bool) :
     KEM.Challenge PK_PQ CT_PQ K_PQ where
   pk : encPKPQ, ct : encCTPQ, key : encKPQ
+
+/-- Polynomial-time encoding of `PQXDHPrekeyBundle`. -/
+enc_structure encPQXDHPrekeyBundle (encG : G ↪ List Bool) (encPKPQ : PK_PQ ↪ List Bool)
+    (encPKSig : PK_Sig ↪ List Bool) (encSig : Sig ↪ List Bool) :
+    PQXDHPrekeyBundle G PK_PQ PK_Sig Sig where
+  ikBPub : encG, ikBSigPub : encPKSig, spkBPub : encG, sigSPK : encSig,
+  opkBPub : (encOption encG), pqpkB : encPKPQ, sigPQPK : encSig
 
 end Encodings
 
@@ -257,9 +264,9 @@ abbrev PQXDHEncCtx.encBundleAuthIn (ctx : PQXDHEncCtx F S) :=
     (fun p => encProd (ctx.encPKSig p)
       (encProd (ctx.encG p) (encProd (ctx.encSig p) (encProd (ctx.encPKPQ p) (ctx.encSig p)))))
 
-/-- Bundle-authentication adversary output `(spk', s1', pqpk', s2')` encoding at `p` for `ctx`. -/
+/-- Bundle-authentication adversary output `PQXDHPrekeyBundle` encoding at `p` for `ctx`. -/
 abbrev PQXDHEncCtx.encBundleAuthOut (ctx : PQXDHEncCtx F S) (p : HandshakeParam F) :=
-  encProd (ctx.encG p) (encProd (ctx.encSig p) (encProd (ctx.encPKPQ p) (ctx.encSig p)))
+  encPQXDHPrekeyBundle (ctx.encG p) (ctx.encPKPQ p) (ctx.encPKSig p) (ctx.encSig p)
 
 /-- EUF-CMA forgery output `(msg, sig)` encoding at `p` for `ctx`. -/
 abbrev PQXDHEncCtx.encForgeOut (ctx : PQXDHEncCtx F S) (p : HandshakeParam F) :=
@@ -807,12 +814,11 @@ theorem isOraclePPTOn_pqxdhBundleAuthToEUFCMA
         ((S x.param).encodeSPKMsg spkBPub)
       let sigPQPK ← (c x.param).queryWord (fun _ => maxReply x.param) (fun _ => decSig x.param)
         ((S x.param).encodePQPKMsg pqpkB)
-      let (spk', sigSPK', pqpk', sigPQPK') ←
-        ProbOracleComp.sample (A x.param x.val spkBPub sigSPK pqpkB sigPQPK)
-      if decide (spk' ≠ spkBPub) then
-        return ctx.encForgeOut x.param ((S x.param).encodeSPKMsg spk', sigSPK')
+      let b' ← ProbOracleComp.sample (A x.param x.val spkBPub sigSPK pqpkB sigPQPK)
+      if decide (b'.spkBPub ≠ spkBPub) then
+        return ctx.encForgeOut x.param ((S x.param).encodeSPKMsg b'.spkBPub, b'.sigSPK)
       else
-        return ctx.encForgeOut x.param ((S x.param).encodePQPKMsg pqpk', sigPQPK')) := by
+        return ctx.encForgeOut x.param ((S x.param).encodePQPKMsg b'.pqpkB, b'.sigPQPK)) := by
     have hp0 := encParamInput_param_polyTime F _ ctx.encPKSig .id'
     refine IsOraclePPTOn.dsample (hs.preprocess hp0) fun s1 hspkB => ?_
     have hp1 := hp0.comp s1
@@ -835,23 +841,22 @@ theorem isOraclePPTOn_pqxdhBundleAuthToEUFCMA
         (encProd_mk (hsig1.comp s4) (encProd_mk (hpqpk2.comp (s3.comp s4)) hsig2))))))
       fun s5 hout => ?_
     have hp5 := hp4.comp s5
-    have hspk' := encProd_fst hout
-    have hr1 := encProd_snd hout
-    have hsig1' := encProd_fst hr1
-    have hpqpk' := encProd_fst (encProd_snd hr1)
-    have hsig2' := encProd_snd (encProd_snd hr1)
+    have hr2 := encProd_snd (encProd_snd (hout.of_enc_eq fun _ => rfl))
+    have hspk' := encProd_fst hr2
+    have hsig1' := encProd_fst (encProd_snd hr2)
+    have hr5 := encProd_snd (encProd_snd (encProd_snd hr2))
     refine IsOraclePPTOn.cond (decide_ne_of_enc hspk' (hspkPub4.comp s5))
       (encProd_mk (ctx.hEncodeSPK.comp (encParamInput_mk_polyTime F _ _ hp5 hspk'))
         hsig1').isOraclePPTOn
-      (encProd_mk (ctx.hEncodePQPK.comp (encParamInput_mk_polyTime F _ _ hp5 hpqpk'))
-        hsig2').isOraclePPTOn
+      (encProd_mk (ctx.hEncodePQPK.comp (encParamInput_mk_polyTime F _ _ hp5 (encProd_fst hr5)))
+        (encProd_snd hr5)).isOraclePPTOn
   refine hProg.congr fun x State oracle s =>
     congrArg (fun prog => ProbOracleComp.runWith oracle prog s) ?_
   simp only [pqxdhBundleAuthToEUFCMA, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
     OracleCodec.toWord_query, map_bind]
   refine congrArg (Bind.bind _) (funext fun spkB => congrArg (Bind.bind _) (funext fun _ =>
     congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
-      congrArg (Bind.bind _) (funext fun ⟨spk', sigSPK', pqpk', sigPQPK'⟩ => ?_)))))
+      congrArg (Bind.bind _) (funext fun b' => ?_)))))
   simp only [decide_eq_true_eq]
   split_ifs <;> simp only [OracleCodec.toWord_pure, map_pure]
 

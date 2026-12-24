@@ -36,8 +36,12 @@ Fixed-parameter algebraic security formalization of Signal **PQXDH** over a `ZMo
 
 1. **Honest agreement (`pqxdh_honest_agreement`, `pqxdh_honest_agreement_unused_opk`)**: under
    `pqKem.Correct`, `sig.Correct`, and `aead.Correct`, Alice and Bob agree on `(SK, AD, m₀)` in
-   both 3-DH and 4-DH modes (with `pqxdhResponder` checking `msg.usedOPK` so 3-DH messages omit
-   `DH4` even when Bob holds an unused `opkB`, while `usedOPK = true` with `opkB = none` rejects).
+   both 3-DH and 4-DH modes. `pqxdhVerifyBundle` and `pqxdhInitiator` verify Bob's bundle against
+   Bob's authenticated expected signing key `expectedPKSig` (rejecting any bundle with
+   `b.ikBSigPub ≠ expectedPKSig`, `pqxdhVerifyBundle_eq_false_of_ikBSigPub_ne`,
+   `pqxdhInitiator_eq_pure_none_of_ikBSigPub_ne`), while `pqxdhResponder` checks `msg.usedOPK` so
+   3-DH messages omit `DH4` even when Bob holds an unused `opkB` and `usedOPK = true` with
+   `opkB = none` rejects (`pqxdhResponder_eq_none_of_usedOPK_none`).
 2. **Classical pre-AEAD key-indistinguishability leg (`pqxdh_classical_keyInd_adv_le`, bridged to
    `pqxdhInitiator` via `eval_pqxdhClassicalInitiatorExperiment_eq`)**: even when Bob's PQ secret
    key `skPQ`, both long-term identity private keys `(ikA, ikB)`, and the one-time prekey scalar
@@ -61,9 +65,10 @@ Fixed-parameter algebraic security formalization of Signal **PQXDH** over a `ZMo
    distinguishing advantage is bounded by `min classicalBound pqBound`, remaining small whenever
    *either* the classical DH leg *or* the post-quantum KEM leg is secure.
 5. **Active prekey-bundle authentication (`pqxdh_active_bundleAuth_adv_le`)**: any active server
-   substituting `SPK_B' ≠ SPK_B` or `PQPK_B' ≠ PQPK_B` that passes Alice's signature check breaks
-   `Signature.Scheme.eufCmaExperiment` (under domain separation and injectivity of `encodeSPKMsg`
-   and `encodePQPKMsg`).
+   outputting a candidate `PQXDHPrekeyBundle` `b'` with `b'.spkBPub ≠ SPK_B` or `b'.pqpkB ≠ PQPK_B`
+   that passes `S.pqxdhVerifyBundle pkSig b'` (requiring `b'.ikBSigPub = pkSig` and valid signatures
+   under Bob's pinned `pkSig`) breaks `Signature.Scheme.eufCmaExperiment` (under domain separation
+   and injectivity of `encodeSPKMsg` and `encodePQPKMsg`).
 
 ## Minimal defensive counterexamples
 
@@ -89,7 +94,11 @@ fair-coin exponent sampler `sampleExp` (`CloseTo ($ᵗ ZMod q) sampleExp δ`); u
 `(1^n, d)`-indexed strict-PPT and strict oracle-PPT efficiency certificates for every reduction
 over `PrimeOrderGroupFamily` live in `CslibFrontier.Crypto.Protocols.Handshake.PQXDH.Efficiency`.
 This models single-session PQXDH initial key agreement (not multi-session Double Ratchet
-continuation or key-server equivocation).
+continuation or key-server equivocation). Because the algebraic `PQXDHScheme` separates the DH
+group `G` from the abstract signature key type `PK_Sig` (whereas Signal XEdDSA derives both from
+one Curve25519 identity key `IK_B`), Alice supplies Bob's authenticated expected signing key
+`expectedPKSig : PK_Sig` to `pqxdhVerifyBundle` and `pqxdhInitiator`, rejecting any bundle whose
+`b.ikBSigPub ≠ expectedPKSig`.
 
 ## References
 
@@ -180,17 +189,32 @@ variable {G PK_PQ SK_PQ CT_PQ K_PQ PK_Sig SK_Sig Msg_Sig Sig K M AD CT : Type} {
   [AddCommGroup G] [Module (ZMod q) G]
   (S : PQXDHScheme G q PK_PQ SK_PQ CT_PQ K_PQ PK_Sig SK_Sig Msg_Sig Sig K M AD CT)
 
-/-- Verify both of Bob's prekey signatures (`sigSPK` on `SPK_B` and `sigPQPK` on `PQPK_B`). -/
-@[expose] def pqxdhVerifyBundle (b : PQXDHPrekeyBundle G PK_PQ PK_Sig Sig) : Bool :=
-  S.sig.verify b.ikBSigPub (S.encodeSPKMsg b.spkBPub) b.sigSPK &&
-    S.sig.verify b.ikBSigPub (S.encodePQPKMsg b.pqpkB) b.sigPQPK
+/-- Verify Bob's prekey bundle against Bob's authenticated expected signature verification key
+`expectedPKSig`: checks `b.ikBSigPub = expectedPKSig` and verifies both prekey signatures
+(`sigSPK` on `SPK_B` and `sigPQPK` on `PQPK_B`) under `expectedPKSig`. -/
+@[expose] def pqxdhVerifyBundle [DecidableEq PK_Sig] (expectedPKSig : PK_Sig)
+    (b : PQXDHPrekeyBundle G PK_PQ PK_Sig Sig) : Bool :=
+  decide (b.ikBSigPub = expectedPKSig) &&
+    S.sig.verify expectedPKSig (S.encodeSPKMsg b.spkBPub) b.sigSPK &&
+    S.sig.verify expectedPKSig (S.encodePQPKMsg b.pqpkB) b.sigPQPK
 
-/-- Alice's probabilistic PQXDH initiation step: verifies Bob's bundle signatures, encapsulates
-under `b.pqpkB`, computes `DH1..DH3 [∥ DH4]` and `SK = hkdfCombine ...`, forms
+omit [AddCommGroup G] [Module (ZMod q) G] in
+/-- Any bundle whose advertised signing key `b.ikBSigPub` differs from Bob's pinned
+`expectedPKSig` is rejected by `pqxdhVerifyBundle`, even when self-signed under `b.ikBSigPub`. -/
+theorem pqxdhVerifyBundle_eq_false_of_ikBSigPub_ne [DecidableEq PK_Sig]
+    {expectedPKSig : PK_Sig} {b : PQXDHPrekeyBundle G PK_PQ PK_Sig Sig}
+    (hne : b.ikBSigPub ≠ expectedPKSig) :
+    S.pqxdhVerifyBundle expectedPKSig b = false := by
+  simp only [pqxdhVerifyBundle, decide_eq_false hne, Bool.false_and]
+
+/-- Alice's probabilistic PQXDH initiation step: verifies Bob's bundle against Bob's authenticated
+expected signature verification key `expectedPKSig` (`pqxdhVerifyBundle`), encapsulates under
+`b.pqpkB`, computes `DH1..DH3 [∥ DH4]` and `SK = hkdfCombine ...`, forms
 `AD = encodeAD IK_A IK_B`, and AEAD-encrypts `m₀`. -/
-@[expose] def pqxdhInitiator (ikA ekA : ZMod q) (b : PQXDHPrekeyBundle G PK_PQ PK_Sig Sig)
+@[expose] def pqxdhInitiator [DecidableEq PK_Sig] (ikA ekA : ZMod q) (expectedPKSig : PK_Sig)
+    (b : PQXDHPrekeyBundle G PK_PQ PK_Sig Sig)
     (m₀ : M) : ProbComp (Option (PQXDHInitialMessage G CT_PQ CT × K × AD)) := do
-  if !S.pqxdhVerifyBundle b then
+  if !S.pqxdhVerifyBundle expectedPKSig b then
     return none
   let (pqct, ssPQ) ← S.pqKem.encaps b.pqpkB
   let ikAPub := ikA • S.g
@@ -203,6 +227,15 @@ under `b.pqpkB`, computes `DH1..DH3 [∥ DH4]` and `SK = hkdfCombine ...`, forms
   let ad := S.encodeAD ikAPub b.ikBPub
   let ct := S.aead.encrypt sk m₀ ad 0
   return some (⟨ikAPub, ekAPub, pqct, ct, b.opkBPub.isSome⟩, sk, ad)
+
+/-- Any bundle whose advertised signing key `b.ikBSigPub` differs from Bob's pinned
+`expectedPKSig` causes `pqxdhInitiator` to abort (`= pure none`). -/
+theorem pqxdhInitiator_eq_pure_none_of_ikBSigPub_ne [DecidableEq PK_Sig]
+    (ikA ekA : ZMod q) {expectedPKSig : PK_Sig} {b : PQXDHPrekeyBundle G PK_PQ PK_Sig Sig}
+    (m₀ : M) (hne : b.ikBSigPub ≠ expectedPKSig) :
+    S.pqxdhInitiator ikA ekA expectedPKSig b m₀ = pure none := by
+  simp only [pqxdhInitiator, S.pqxdhVerifyBundle_eq_false_of_ikBSigPub_ne hne,
+    Bool.not_false, ↓reduceIte]
 
 /-- Bob's deterministic PQXDH reception step: decapsulates `msg.pqct`, checks `msg.usedOPK`
 (omitting `DH4` when `msg.usedOPK = false`, requiring `opkB = some o` when `msg.usedOPK = true`, and
@@ -220,7 +253,15 @@ derives `SK` and `AD`, and AEAD-decrypts the initial ciphertext. -/
   let m₀ ← S.aead.decrypt sk msg.initCiphertext ad 0
   return ⟨sk, ad, m₀⟩
 
-private theorem pqxdh_responder_of_initiator_support
+/-- Whenever `msg.usedOPK = true` but Bob supplies `opkB = none`, `pqxdhResponder`
+unconditionally rejects (`= none`). -/
+theorem pqxdhResponder_eq_none_of_usedOPK_none (ikB spkB : ZMod q) (skPQ : SK_PQ)
+    (msg : PQXDHInitialMessage G CT_PQ CT) (hUsed : msg.usedOPK = true) :
+    S.pqxdhResponder ikB spkB none skPQ msg = none := by
+  simp only [pqxdhResponder, hUsed, ↓reduceIte, Option.map_none, Bind.bind, Option.bind]
+  cases S.pqKem.decaps skPQ msg.pqct <;> rfl
+
+private theorem pqxdh_responder_of_initiator_support [DecidableEq PK_Sig]
     (hKEM : S.pqKem.Correct) (hSig : S.sig.Correct)
     (ikA₁ ekA ikB spkB : ZMod q) (ikA₂Pub : G) (bundleOPK respOPK : Option (ZMod q)) (m₀ : M)
     (hOPK : ∀ o, bundleOPK = some o → respOPK = some o)
@@ -233,7 +274,7 @@ private theorem pqxdh_responder_of_initiator_support
     (hSPK : sigSPK ∈ (ProbComp.eval (S.sig.sign skSig (S.encodeSPKMsg (spkB • S.g)))).support)
     (hPQPK : sigPQPK ∈ (ProbComp.eval (S.sig.sign skSig (S.encodePQPKMsg pkPQ))).support)
     {out : Option (PQXDHInitialMessage G CT_PQ CT × K × AD)}
-    (hOut : out ∈ (ProbComp.eval (S.pqxdhInitiator ikA₁ ekA
+    (hOut : out ∈ (ProbComp.eval (S.pqxdhInitiator ikA₁ ekA pkSig
       ⟨ikB • S.g, pkSig, spkB • S.g, sigSPK, bundleOPK.map (· • S.g), pkPQ, sigPQPK⟩ m₀)).support) :
     ∃ msg pqct ssPQ,
       (pqct, ssPQ) ∈ (ProbComp.eval (S.pqKem.encaps pkPQ)).support ∧
@@ -247,8 +288,8 @@ private theorem pqxdh_responder_of_initiator_support
           fun m => ⟨sk, S.encodeAD ikA₂Pub (ikB • S.g), m⟩ := by
   have hv1 := hSig _ hSigK _ _ hSPK
   have hv2 := hSig _ hSigK _ _ hPQPK
-  supp_cases hOut [pqxdhInitiator, pqxdhVerifyBundle, hv1, hv2, Bool.and_self, Bool.not_true,
-    Bool.false_eq_true] with ⟨⟨pqct, ssPQ⟩, hEnc, rfl⟩
+  supp_cases hOut [pqxdhInitiator, pqxdhVerifyBundle, decide_true, hv1, hv2, Bool.and_self,
+    Bool.not_true, Bool.false_eq_true] with ⟨⟨pqct, ssPQ⟩, hEnc, rfl⟩
   refine ⟨_, pqct, ssPQ, hEnc, rfl, rfl, ?_⟩
   rcases bundleOPK with _ | o
   · simp only [pqxdhResponder, Bind.bind, Option.bind, hKEM _ hPQ _ hEnc, Option.map_none,
@@ -264,7 +305,7 @@ private theorem pqxdh_responder_of_initiator_support
 /-- **Honest agreement for algebraic PQXDH**: under `pqKem.Correct`, `sig.Correct`, and
 `aead.Correct`, for every key tuple (both with and without `OPK_B`), every supported execution of
 `pqxdhInitiator` succeeds and `pqxdhResponder` recovers the exact same `(SK, AD, m₀)`. -/
-theorem pqxdh_honest_agreement (hKEM : S.pqKem.Correct) (hSig : S.sig.Correct)
+theorem pqxdh_honest_agreement [DecidableEq PK_Sig] (hKEM : S.pqKem.Correct) (hSig : S.sig.Correct)
     (hAEAD : S.aead.Correct)
     (ikA ekA ikB spkB : ZMod q) (opkB : Option (ZMod q)) (m₀ : M)
     {pkPQ : PK_PQ} {skPQ : SK_PQ}
@@ -275,7 +316,7 @@ theorem pqxdh_honest_agreement (hKEM : S.pqKem.Correct) (hSig : S.sig.Correct)
     (hSPK : sigSPK ∈ (ProbComp.eval (S.sig.sign skSig (S.encodeSPKMsg (spkB • S.g)))).support)
     (hPQPK : sigPQPK ∈ (ProbComp.eval (S.sig.sign skSig (S.encodePQPKMsg pkPQ))).support)
     {out : Option (PQXDHInitialMessage G CT_PQ CT × K × AD)}
-    (hOut : out ∈ (ProbComp.eval (S.pqxdhInitiator ikA ekA
+    (hOut : out ∈ (ProbComp.eval (S.pqxdhInitiator ikA ekA pkSig
       ⟨ikB • S.g, pkSig, spkB • S.g, sigSPK, opkB.map (· • S.g), pkPQ, sigPQPK⟩ m₀)).support) :
     ∃ msg sk ad, out = some (msg, sk, ad) ∧
       S.pqxdhResponder ikB spkB opkB skPQ msg = some ⟨sk, ad, m₀⟩ := by
@@ -289,8 +330,8 @@ theorem pqxdh_honest_agreement (hKEM : S.pqKem.Correct) (hSig : S.sig.Correct)
 /-- **3-DH agreement when Bob holds an unused `OPK_B`**: when Alice initiates against a prekey
 bundle with `opkBPub = none` (setting `msg.usedOPK = false`), `pqxdhResponder` ignores any unused
 `opkB` scalar held by Bob and recovers the exact same 3-DH `(SK, AD, m₀)`. -/
-theorem pqxdh_honest_agreement_unused_opk (hKEM : S.pqKem.Correct) (hSig : S.sig.Correct)
-    (hAEAD : S.aead.Correct)
+theorem pqxdh_honest_agreement_unused_opk [DecidableEq PK_Sig] (hKEM : S.pqKem.Correct)
+    (hSig : S.sig.Correct) (hAEAD : S.aead.Correct)
     (ikA ekA ikB spkB : ZMod q) (opkB : Option (ZMod q)) (m₀ : M)
     {pkPQ : PK_PQ} {skPQ : SK_PQ}
     (hPQ : (pkPQ, skPQ) ∈ (ProbComp.eval S.pqKem.keyGen).support)
@@ -300,7 +341,7 @@ theorem pqxdh_honest_agreement_unused_opk (hKEM : S.pqKem.Correct) (hSig : S.sig
     (hSPK : sigSPK ∈ (ProbComp.eval (S.sig.sign skSig (S.encodeSPKMsg (spkB • S.g)))).support)
     (hPQPK : sigPQPK ∈ (ProbComp.eval (S.sig.sign skSig (S.encodePQPKMsg pkPQ))).support)
     {out : Option (PQXDHInitialMessage G CT_PQ CT × K × AD)}
-    (hOut : out ∈ (ProbComp.eval (S.pqxdhInitiator ikA ekA
+    (hOut : out ∈ (ProbComp.eval (S.pqxdhInitiator ikA ekA pkSig
       ⟨ikB • S.g, pkSig, spkB • S.g, sigSPK, none, pkPQ, sigPQPK⟩ m₀)).support) :
     ∃ msg sk ad, out = some (msg, sk, ad) ∧
       S.pqxdhResponder ikB spkB opkB skPQ msg = some ⟨sk, ad, m₀⟩ := by
@@ -390,7 +431,8 @@ opkB` leaked, prior to encrypting `initCiphertext` under `SK`). -/
 honestly generated and signed prekey bundle and projecting out `initCiphertext` and bundle
 signatures; any abort returns `ideal` so a reject-all scheme cannot collapse both worlds to zero
 advantage. -/
-@[expose] noncomputable def pqxdhClassicalInitiatorExperiment (useOPK : Bool) (m₀ : M)
+@[expose] noncomputable def pqxdhClassicalInitiatorExperiment [DecidableEq PK_Sig]
+    (useOPK : Bool) (m₀ : M)
     (A : PQXDHClassicalAdversary G q PK_PQ SK_PQ CT_PQ K) (ideal : Bool) : Experiment := do
   let ikA ← $ᵗ ZMod q
   let ekA ← $ᵗ ZMod q
@@ -403,7 +445,7 @@ advantage. -/
   let sigPQPK ← S.sig.sign skSig (S.encodePQPKMsg pkPQ)
   let bundle : PQXDHPrekeyBundle G PK_PQ PK_Sig Sig :=
     ⟨ikB • S.g, pkSig, spkB • S.g, sigSPK, opkB.map (· • S.g), pkPQ, sigPQPK⟩
-  match ← S.pqxdhInitiator ikA ekA bundle m₀ with
+  match ← S.pqxdhInitiator ikA ekA pkSig bundle m₀ with
   | none => return ideal
   | some (msg, sk, _) =>
     let key ← if ideal then $ᵗ K else pure sk
@@ -411,13 +453,14 @@ advantage. -/
 
 omit [NeZero q] [Fintype G] [DecidableEq G] [Fintype K_PQ] [Nonempty K_PQ] [DecidableEq K_PQ]
   [Fintype K] [Nonempty K] in
-private theorem eval_signBundle_pqxdhInitiator {α : Type} (hSig : S.sig.Correct)
+private theorem eval_signBundle_pqxdhInitiator [DecidableEq PK_Sig] {α : Type}
+    (hSig : S.sig.Correct)
     (ikA ekA ikB spkB : ZMod q) (opkB : Option (ZMod q)) (pkPQ : PK_PQ) (m₀ : M)
     (cont : Option (PQXDHInitialMessage G CT_PQ CT × K × AD) → PMF α) :
     ((ProbComp.eval S.sig.keyGen).bind fun pkskSig =>
       (ProbComp.eval (S.sig.sign pkskSig.2 (S.encodeSPKMsg (spkB • S.g)))).bind fun sigSPK =>
         (ProbComp.eval (S.sig.sign pkskSig.2 (S.encodePQPKMsg pkPQ))).bind fun sigPQPK =>
-          (ProbComp.eval (S.pqxdhInitiator ikA ekA
+          (ProbComp.eval (S.pqxdhInitiator ikA ekA pkskSig.1
             ⟨ikB • S.g, pkskSig.1, spkB • S.g, sigSPK, opkB.map (· • S.g), pkPQ, sigPQPK⟩
             m₀)).bind cont) =
     (ProbComp.eval (S.pqKem.encaps pkPQ)).bind fun ctss =>
@@ -435,7 +478,7 @@ private theorem eval_signBundle_pqxdhInitiator {α : Type} (hSig : S.sig.Correct
     hconst _ _ _ fun sigPQPK hS2 => ?_
   have hv1 := hSig _ hK _ _ hS1
   have hv2 := hSig _ hK _ _ hS2
-  simp only [pqxdhInitiator, pqxdhVerifyBundle, hv1, hv2, Bool.and_self, Bool.not_true,
+  simp only [pqxdhInitiator, pqxdhVerifyBundle, decide_true, hv1, hv2, Bool.and_self, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte, pmf_norm, smul_smul, hdh4]
 
 omit [Fintype G] [DecidableEq G] [Fintype K_PQ] [Nonempty K_PQ] [DecidableEq K_PQ] in
@@ -443,7 +486,7 @@ omit [Fintype G] [DecidableEq G] [Fintype K_PQ] [Nonempty K_PQ] [DecidableEq K_P
 honestly signed bundle and projecting out `initCiphertext`) has the exact same output distribution
 as `pqxdhClassicalKeyIndExperiment` in both real (`ideal = false`) and ideal (`ideal = true`)
 worlds. -/
-theorem eval_pqxdhClassicalInitiatorExperiment_eq (hSig : S.sig.Correct)
+theorem eval_pqxdhClassicalInitiatorExperiment_eq [DecidableEq PK_Sig] (hSig : S.sig.Correct)
     (useOPK : Bool) (m₀ : M)
     (A : PQXDHClassicalAdversary G q PK_PQ SK_PQ CT_PQ K) (ideal : Bool) :
     ProbComp.eval (S.pqxdhClassicalInitiatorExperiment useOPK m₀ A ideal) =
@@ -636,7 +679,8 @@ scalars `(ikA, ekA, ikB, spkB, opkB)` leaked, prior to encrypting `initCiphertex
 honestly generated and signed prekey bundle and projecting out `initCiphertext` and bundle
 signatures; any abort returns `ideal` so a reject-all scheme cannot collapse both worlds to zero
 advantage. -/
-@[expose] noncomputable def pqxdhPQInitiatorExperiment (useOPK : Bool) (m₀ : M)
+@[expose] noncomputable def pqxdhPQInitiatorExperiment [DecidableEq PK_Sig]
+    (useOPK : Bool) (m₀ : M)
     (A : PQXDHPQAdversary q PK_PQ CT_PQ K) (ideal : Bool) : Experiment := do
   let ikA ← $ᵗ ZMod q
   let ekA ← $ᵗ ZMod q
@@ -649,7 +693,7 @@ advantage. -/
   let sigPQPK ← S.sig.sign skSig (S.encodePQPKMsg pkPQ)
   let bundle : PQXDHPrekeyBundle G PK_PQ PK_Sig Sig :=
     ⟨ikB • S.g, pkSig, spkB • S.g, sigSPK, opkB.map (· • S.g), pkPQ, sigPQPK⟩
-  match ← S.pqxdhInitiator ikA ekA bundle m₀ with
+  match ← S.pqxdhInitiator ikA ekA pkSig bundle m₀ with
   | none => return ideal
   | some (msg, sk, _) =>
     let key ← if ideal then $ᵗ K else pure sk
@@ -659,7 +703,7 @@ omit [Fintype G] [DecidableEq G] [Fintype K_PQ] [Nonempty K_PQ] [DecidableEq K_P
 /-- Under `S.sig.Correct`, `pqxdhPQInitiatorExperiment` (running `pqxdhInitiator` on an honestly
 signed bundle and projecting out `initCiphertext`) has the exact same output distribution as
 `pqxdhPQKeyIndExperiment` in both real (`ideal = false`) and ideal (`ideal = true`) worlds. -/
-theorem eval_pqxdhPQInitiatorExperiment_eq (hSig : S.sig.Correct)
+theorem eval_pqxdhPQInitiatorExperiment_eq [DecidableEq PK_Sig] (hSig : S.sig.Correct)
     (useOPK : Bool) (m₀ : M)
     (A : PQXDHPQAdversary q PK_PQ CT_PQ K) (ideal : Bool) :
     ProbComp.eval (S.pqxdhPQInitiatorExperiment useOPK m₀ A ideal) =
@@ -803,7 +847,8 @@ abbrev PQXDHHybridAdversary (G PK_PQ CT_PQ K : Type) :=
 on an honestly generated and signed prekey bundle and projecting out `initCiphertext` and bundle
 signatures; any abort returns `ideal` so a reject-all scheme cannot collapse both worlds to zero
 advantage. -/
-@[expose] noncomputable def pqxdhHybridInitiatorExperiment (useOPK : Bool) (m₀ : M)
+@[expose] noncomputable def pqxdhHybridInitiatorExperiment [DecidableEq PK_Sig]
+    (useOPK : Bool) (m₀ : M)
     (A : PQXDHHybridAdversary G PK_PQ CT_PQ K) (ideal : Bool) : Experiment := do
   let ikA ← $ᵗ ZMod q
   let ekA ← $ᵗ ZMod q
@@ -816,7 +861,7 @@ advantage. -/
   let sigPQPK ← S.sig.sign skSig (S.encodePQPKMsg pkPQ)
   let bundle : PQXDHPrekeyBundle G PK_PQ PK_Sig Sig :=
     ⟨ikB • S.g, pkSig, spkB • S.g, sigSPK, opkB.map (· • S.g), pkPQ, sigPQPK⟩
-  match ← S.pqxdhInitiator ikA ekA bundle m₀ with
+  match ← S.pqxdhInitiator ikA ekA pkSig bundle m₀ with
   | none => return ideal
   | some (msg, sk, _) =>
     let key ← if ideal then $ᵗ K else pure sk
@@ -828,7 +873,7 @@ omit [Fintype G] [DecidableEq G] [Fintype K_PQ] [Nonempty K_PQ] [DecidableEq K_P
 signed bundle and projecting out `initCiphertext` and bundle signatures) has the exact same output
 distribution as `pqxdhHybridKeyIndExperiment` in both real (`ideal = false`) and ideal
 (`ideal = true`) worlds. -/
-theorem eval_pqxdhHybridInitiatorExperiment_eq (hSig : S.sig.Correct)
+theorem eval_pqxdhHybridInitiatorExperiment_eq [DecidableEq PK_Sig] (hSig : S.sig.Correct)
     (useOPK : Bool) (m₀ : M)
     (A : PQXDHHybridAdversary G PK_PQ CT_PQ K) (ideal : Bool) :
     ProbComp.eval (S.pqxdhHybridInitiatorExperiment useOPK m₀ A ideal) =
@@ -889,22 +934,23 @@ end HybridSecurity
 
 /-! ### 5. Active prekey-bundle authentication (`EUF-CMA` reduction) -/
 
-/-- Active prekey-bundle tampering adversary: receives Bob's signature verification key and honest
-signed prekeys `(pkSig, SPK_B, sigSPK, PQPK_B, sigPQPK)` and outputs a candidate tampered bundle
-`(SPK_B', sigSPK', PQPK_B', sigPQPK')`. -/
+/-- Active prekey-bundle tampering adversary: receives Bob's pinned signature verification key and
+honest signed prekeys `(pkSig, SPK_B, sigSPK, PQPK_B, sigPQPK)` and outputs a candidate tampered
+prekey bundle `b'` (including an adversary-chosen `b'.ikBSigPub`). -/
 abbrev PQXDHBundleAuthAdversary (G PK_PQ PK_Sig Sig : Type) :=
-  PK_Sig → G → Sig → PK_PQ → Sig → ProbComp (G × Sig × PK_PQ × Sig)
+  PK_Sig → G → Sig → PK_PQ → Sig → ProbComp (PQXDHPrekeyBundle G PK_PQ PK_Sig Sig)
 
 section BundleAuth
 
 variable {G PK_PQ SK_PQ CT_PQ K_PQ PK_Sig SK_Sig Msg_Sig Sig K M AD CT : Type} {q : ℕ}
   [NeZero q] [AddCommGroup G] [Module (ZMod q) G]
-  [DecidableEq G] [DecidableEq PK_PQ] [DecidableEq Msg_Sig] [Inhabited Sig]
+  [DecidableEq G] [DecidableEq PK_PQ] [DecidableEq PK_Sig] [DecidableEq Msg_Sig] [Inhabited Sig]
   (S : PQXDHScheme G q PK_PQ SK_PQ CT_PQ K_PQ PK_Sig SK_Sig Msg_Sig Sig K M AD CT)
 
 /-- Active prekey-bundle authentication experiment: Bob publishes honestly signed
-`(SPK_B, PQPK_B)`, and `A` wins iff its output `(SPK_B', sigSPK', PQPK_B', sigPQPK')` passes both
-of Alice's signature checks while substituting `SPK_B' ≠ SPK_B` or `PQPK_B' ≠ PQPK_B`. -/
+`(SPK_B, PQPK_B)` under `pkSig`, and `A` wins iff its candidate bundle `b'` passes Alice's
+`S.pqxdhVerifyBundle pkSig b'` check (requiring `b'.ikBSigPub = pkSig` and valid signatures under
+`pkSig`) while substituting `b'.spkBPub ≠ SPK_B` or `b'.pqpkB ≠ PQPK_B`. -/
 @[expose] noncomputable def pqxdhBundleAuthExperiment
     (A : PQXDHBundleAuthAdversary G PK_PQ PK_Sig Sig) : Experiment := do
   let (pkSig, skSig) ← S.sig.keyGen
@@ -913,11 +959,11 @@ of Alice's signature checks while substituting `SPK_B' ≠ SPK_B` or `PQPK_B' �
   let (pqpkB, _) ← S.pqKem.keyGen
   let sigSPK ← S.sig.sign skSig (S.encodeSPKMsg spkBPub)
   let sigPQPK ← S.sig.sign skSig (S.encodePQPKMsg pqpkB)
-  let (spk', sigSPK', pqpk', sigPQPK') ← A pkSig spkBPub sigSPK pqpkB sigPQPK
-  return S.sig.verify pkSig (S.encodeSPKMsg spk') sigSPK' &&
-    S.sig.verify pkSig (S.encodePQPKMsg pqpk') sigPQPK' &&
-    (decide (spk' ≠ spkBPub) || decide (pqpk' ≠ pqpkB))
+  let b' ← A pkSig spkBPub sigSPK pqpkB sigPQPK
+  return S.pqxdhVerifyBundle pkSig b' &&
+    (decide (b'.spkBPub ≠ spkBPub) || decide (b'.pqpkB ≠ pqpkB))
 
+omit [DecidableEq PK_Sig] in
 /-- Explicit EUF-CMA forger reducing active prekey-bundle tampering to `S.sig.eufCmaExperiment`. -/
 @[expose] def pqxdhBundleAuthToEUFCMA (sampleExp : ProbComp (ZMod q))
     (A : PQXDHBundleAuthAdversary G PK_PQ PK_Sig Sig) :
@@ -927,19 +973,19 @@ of Alice's signature checks while substituting `SPK_B' ≠ SPK_B` or `PQPK_B' �
   let (pqpkB, _) ← ProbOracleComp.sample S.pqKem.keyGen
   let sigSPK ← ProbOracleComp.query (S.encodeSPKMsg spkBPub)
   let sigPQPK ← ProbOracleComp.query (S.encodePQPKMsg pqpkB)
-  let (spk', sigSPK', pqpk', sigPQPK') ←
-    ProbOracleComp.sample (A pkSig spkBPub sigSPK pqpkB sigPQPK)
-  if spk' ≠ spkBPub then
-    return (S.encodeSPKMsg spk', sigSPK')
+  let b' ← ProbOracleComp.sample (A pkSig spkBPub sigSPK pqpkB sigPQPK)
+  if b'.spkBPub ≠ spkBPub then
+    return (S.encodeSPKMsg b'.spkBPub, b'.sigSPK)
   else
-    return (S.encodePQPKMsg pqpk', sigPQPK')
+    return (S.encodePQPKMsg b'.pqpkB, b'.sigPQPK)
 
 /-- Concrete active prekey-bundle authentication reduction bound (`pqxdh_active_bundleAuth_adv_le`,
 fixed-parameter algebraic reduction lemma): under domain separation
 (`encodeSPKMsg x ≠ encodePQPKMsg y`) and injectivity of both message encoders, the probability that
-an active server tricks Alice into accepting a substituted `SPK_B' ≠ SPK_B` or `PQPK_B' ≠ PQPK_B`
-is bounded by `S.sig.eufCmaExperiment` plus `δ`. Uniform `(1^n, d)` strict oracle-PPT certificates
-for the reduction live in `CslibFrontier.Crypto.Protocols.Handshake.PQXDH.Efficiency`. -/
+an active server tricks Alice into accepting a bundle `b'` via `S.pqxdhVerifyBundle pkSig b'` with
+substituted `b'.spkBPub ≠ SPK_B` or `b'.pqpkB ≠ PQPK_B` is bounded by `S.sig.eufCmaExperiment`
+plus `δ`. Uniform `(1^n, d)` strict oracle-PPT certificates for the reduction live in
+`CslibFrontier.Crypto.Protocols.Handshake.PQXDH.Efficiency`. -/
 theorem pqxdh_active_bundleAuth_adv_le
     (hDomSep : ∀ x y, S.encodeSPKMsg x ≠ S.encodePQPKMsg y)
     (hSPKInj : Function.Injective S.encodeSPKMsg)
@@ -962,17 +1008,16 @@ theorem pqxdh_active_bundleAuth_adv_le
         Game.succProbability_bind_mono_on_support _ fun ⟨pqpkB, _⟩ _ =>
           Game.succProbability_bind_mono_on_support _ fun _ _ =>
             Game.succProbability_bind_mono_on_support _ fun _ _ =>
-              Game.succProbability_bind_mono_on_support _
-                fun ⟨spk', sigSPK', pqpk', sigPQPK'⟩ _ => ?_
-    cases h : (S.sig.verify pkSig (S.encodeSPKMsg spk') sigSPK' &&
-      S.sig.verify pkSig (S.encodePQPKMsg pqpk') sigPQPK' &&
-      (decide (spk' ≠ spkB • S.g) || decide (pqpk' ≠ pqpkB)))
+              Game.succProbability_bind_mono_on_support _ fun b' _ => ?_
+    cases h : (S.pqxdhVerifyBundle pkSig b' &&
+      (decide (b'.spkBPub ≠ spkB • S.g) || decide (b'.pqpkB ≠ pqpkB)))
     · simp [Game.succProbability]
-    · simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
+    · simp only [pqxdhVerifyBundle, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
+      obtain ⟨⟨⟨_, hVerSPK⟩, hVerPQPK⟩, hDiff⟩ := h
       split_ifs with h1
-      · simp [Game.succProbability, freshMessage, h.1.1, hSPKInj.ne h1, hDomSep, runWith_norm,
+      · simp [Game.succProbability, freshMessage, hVerSPK, hSPKInj.ne h1, hDomSep, runWith_norm,
           pmf_norm]
-      · simp [Game.succProbability, freshMessage, h.1.2, hPQInj.ne (h.2.resolve_left h1),
+      · simp [Game.succProbability, freshMessage, hVerPQPK, hPQInj.ne (hDiff.resolve_left h1),
           (hDomSep _ _).symm, runWith_norm, pmf_norm]
   · refine Game.succProbability_le_add_of_advantage_le (Game.closeTo_iff_advantage_le.mp ?_)
     simp only [Signature.Scheme.eufCmaExperiment, forgeExperiment, pqxdhBundleAuthToEUFCMA,
@@ -1090,8 +1135,8 @@ standard 128-bit-tag and 256-bit-tag AEADs with `|CT| < |AD|`). Whenever `ikA₁
 `c ↦ c • g` is bijective, or a cofactor-torsion shift `ikA₂Pub = ikA₁ • g + T` outside `⟨g⟩`
 annihilated by clamped `spkB` with `spkB • g ≠ 0`), re-attributing Alice's `PQXDHInitialMessage`
 to `{ msg with ikAPub := ikA₂Pub }` is accepted by `SConst.pqxdhResponder` with `(sk, ad₀, m₀)`. -/
-theorem pqxdh_omitted_ad_misbinding_counterexample (hKEM : S.pqKem.Correct) (hSig : S.sig.Correct)
-    (hAEAD : S.aead.Correct)
+theorem pqxdh_omitted_ad_misbinding_counterexample [DecidableEq PK_Sig] (hKEM : S.pqKem.Correct)
+    (hSig : S.sig.Correct) (hAEAD : S.aead.Correct)
     (ikA₁ ekA ikB spkB : ZMod q) (ikA₂Pub : G) (opkB : Option (ZMod q)) (m₀ : M) (ad₀ : AD)
     (hNe : ikA₁ • S.g ≠ ikA₂Pub)
     (hColl : spkB • (ikA₁ • S.g) = spkB • ikA₂Pub)
@@ -1106,7 +1151,7 @@ theorem pqxdh_omitted_ad_misbinding_counterexample (hKEM : S.pqKem.Correct) (hSi
       ⟨ikB • S.g, pkSig, spkB • S.g, sigSPK, opkB.map (· • S.g), pkPQ, sigPQPK⟩
     let SConst : PQXDHScheme G q PK_PQ SK_PQ CT_PQ K_PQ PK_Sig SK_Sig Msg_Sig Sig K M AD CT :=
       { S with encodeAD := fun _ _ => ad₀ }
-    ∀ out ∈ (ProbComp.eval (SConst.pqxdhInitiator ikA₁ ekA bundle m₀)).support,
+    ∀ out ∈ (ProbComp.eval (SConst.pqxdhInitiator ikA₁ ekA pkSig bundle m₀)).support,
       ∃ msg sk, out = some (msg, sk, ad₀) ∧
         msg.ikAPub ≠ ikA₂Pub ∧
         SConst.pqxdhResponder ikB spkB opkB skPQ { msg with ikAPub := ikA₂Pub } =
@@ -1128,8 +1173,8 @@ pigeonhole whenever `|CT| < |AD|`), this step assumes pointwise AEAD rejection `
 session's derived `sk` and the specific pair `(encodeAD (ikA₁ • g) (ikB • g), encodeAD ikA₂Pub
 (ikB • g))` at nonce `0` (bounding tag-collision probability over random `sk` requires reducing to
 1-query `NonceCipher.CiphertextIntegrity` plus key indistinguishability of `sk`). -/
-theorem pqxdh_ad_misbinding_rejects_of_aead_reject (hKEM : S.pqKem.Correct) (hSig : S.sig.Correct)
-    (hAEAD : S.aead.Correct)
+theorem pqxdh_ad_misbinding_rejects_of_aead_reject [DecidableEq PK_Sig] (hKEM : S.pqKem.Correct)
+    (hSig : S.sig.Correct) (hAEAD : S.aead.Correct)
     (ikA₁ ekA ikB spkB : ZMod q) (ikA₂Pub : G) (opkB : Option (ZMod q)) (m₀ : M)
     (hColl : spkB • (ikA₁ • S.g) = spkB • ikA₂Pub)
     {pkPQ : PK_PQ} {skPQ : SK_PQ}
@@ -1146,7 +1191,7 @@ theorem pqxdh_ad_misbinding_rejects_of_aead_reject (hKEM : S.pqKem.Correct) (hSi
         (S.encodeAD ikA₂Pub (ikB • S.g)) 0 = none) :
     let bundle : PQXDHPrekeyBundle G PK_PQ PK_Sig Sig :=
       ⟨ikB • S.g, pkSig, spkB • S.g, sigSPK, opkB.map (· • S.g), pkPQ, sigPQPK⟩
-    ∀ out ∈ (ProbComp.eval (S.pqxdhInitiator ikA₁ ekA bundle m₀)).support,
+    ∀ out ∈ (ProbComp.eval (S.pqxdhInitiator ikA₁ ekA pkSig bundle m₀)).support,
       ∃ msg sk ad, out = some (msg, sk, ad) ∧
         msg.ikAPub ≠ ikA₂Pub ∧
         S.pqxdhResponder ikB spkB opkB skPQ { msg with ikAPub := ikA₂Pub } = none := by
