@@ -27,17 +27,18 @@ Given a public key `pk` and equal-length lists `Cs = [C_0, ..., C_{m-1}]` and
 `Ds = [D_0, ..., D_{m-1}]` (`BatchedStatement`), the batching step `computeComposites` forms the
 linear combination `M = ∑ d_i • C_i`, `Z = ∑ d_i • D_i` from per-index weights
 `d : Fin m → ZMod q` (modeling RFC 9497's `ComputeComposites`). A prover holding `sk : ZMod q`
-and nonce `r : ZMod q` commits to `t2 = r • g`, `t3 = r • M`, derives the Fiat–Shamir challenge
-`c = H_chal pk M Z t2 t3`, and outputs `BatchedProof.mk c s` in RFC 9497's subtraction sign
-convention `s = r - c * sk`. The verifier reconstructs `t2 = s • g + c • pk` and
-`t3 = s • M + c • Z` (`reconstructCommitment`) and checks `c = H_chal pk M Z t2 t3`
-(`verifyProof`).
+and a nonzero commitment nonce `r : (ZMod q)ˣ` (`RandomScalar()`) commits to `t2 = r • g`,
+`t3 = r • M`, derives the Fiat-Shamir challenge `c = H_chal pk M Z t2 t3`, and outputs
+`BatchedProof.mk c s` in RFC 9497's subtraction sign convention `s = r - c * sk`. The verifier
+reconstructs `t2 = s • g + c • pk` and `t3 = s • M + c • Z` (`reconstructCommitment`) and checks
+`c = H_chal pk M Z t2 t3` (`verifyProof`).
 
 Algebraically, this subtraction sign convention is `SigmaProtocol.chaumPedersen` instantiated with
 the negation challenge embedding `(Equiv.neg (ZMod q)).toEmbedding`, so 2-special soundness
 (`batchedDLEQ_specialSoundness`) reduces directly to `SigmaProtocol.chaumPedersen_specialSoundness`,
-exact honest-verifier zero knowledge (`batchedDLEQ_honestVerifierZK`) follows by uniform nonce
-relabeling (`relabel_uniform`), and random-weight batching soundness
+exact honest-verifier zero knowledge (`batchedDLEQ_honestVerifierZK`) over nonzero
+`RandomScalar()` nonces `(ZMod q)ˣ` and `t2 ≠ 0`-conditioned simulator responses follows by
+uniform nonce relabeling (`relabel_uniform`), and random-weight batching soundness
 (`computeComposites_falseBatch_prob_le` and `computeComposites_falseBatch_prob_eq`) reduces
 directly to `BatchVerify.eval_batchCheckAdd_le_inv_q` and `BatchVerify.eval_batchCheckAdd_eq_inv_q`.
 
@@ -88,7 +89,9 @@ are out of scope here and tracked under `#17987` (Milestones 3–5).
   batching soundness (`≤ 1 / q` in any `ZMod q`-module; exact `= 1 / q` in a prime-order cyclic
   group `Fintype.card G = q`).
 * `Cslib.Crypto.Protocols.OPRF.RFC9497.batchedDLEQ_honestVerifierZK`: exact distribution equality
-  between honest uniform-challenge transcripts and simulated transcripts drawing `(c, s)` uniformly.
+  between honest uniform-challenge transcripts (with nonzero `RandomScalar()` nonces
+  `r : (ZMod q)ˣ`) and simulated transcripts drawing `(c, s)` conditioned on
+  `s • g + c • pk ≠ 0`.
 
 ## References
 
@@ -229,11 +232,12 @@ theorem computeComposites_Z_eq_smul_M {stmt : BatchedStatement G} {sk : ZMod q}
   t2 := proof.s • g + proof.c • pk
   t3 := proof.s • comp.M + proof.c • comp.Z
 
-/-- Generate a batched Chaum–Pedersen DLEQ proof for `stmt` with weights `d`, secret key `sk`, and
-commitment nonce `r`, using RFC 9497's sign convention `s = r - c * sk`
-([DavidsonFazHernandezSullivanWood2023], Section 2.2.1). Note that `BatchedStatement` currently
-permits empty lists (`Cs = Ds = []`), whereas RFC 9497 Section 2.2.1 requires non-empty element
-lists (`m ≥ 1`); enforcing non-emptiness is deferred to a coordinated follow-up with
+/-- Generate a batched Chaum-Pedersen DLEQ proof for `stmt` with weights `d`, secret key `sk`, and
+explicit commitment nonce `r`, using RFC 9497's sign convention `s = r - c * sk`
+([DavidsonFazHernandezSullivanWood2023], Section 2.2.1; RFC 9497 samples `r` via nonzero
+`RandomScalar()`, modeled distributionally in `honestTranscript`). Note that `BatchedStatement`
+currently permits empty lists (`Cs = Ds = []`), whereas RFC 9497 Section 2.2.1 requires non-empty
+element lists (`m ≥ 1`); enforcing non-emptiness is deferred to a coordinated follow-up with
 `Protocol.lean` and `WordPPT.lean` (`#17987`, `#21329`). -/
 @[expose] def generateProof (g : G) (H_chal : G → G → G → G → G → ZMod q)
     (stmt : BatchedStatement G) (d : Fin stmt.Cs.length → ZMod q) (sk r : ZMod q) :
@@ -376,45 +380,85 @@ theorem computeComposites_falseBatch_prob_eq [Fact q.Prime] [Fintype G] [Decidab
 
 /-! ### Exact honest-verifier zero knowledge -/
 
-/-- Honest uniform-challenge transcript distribution for RFC 9497 batched Chaum–Pedersen DLEQ on
-composite base `M` with secret key `sk`: draw independent uniform `r, c : ZMod q` and output
-`commitment = ⟨r • g, r • M⟩` with `proof = ⟨c, r - c * sk⟩`. -/
+/-- For any nonzero generator `g ≠ 0`, public key `pk`, and challenge `c : ZMod q`, at least one
+response `s : ZMod q` (among `0` and `1`) yields a nonzero reconstructed generator commitment
+`s • g + c • pk ≠ 0`. -/
+theorem nonempty_response_t2_ne_zero {g : G} (hg : g ≠ 0) (pk : G) (c : ZMod q) :
+    Nonempty {s : ZMod q // s • g + c • pk ≠ 0} := by
+  by_cases h0 : (0 : ZMod q) • g + c • pk = 0
+  · refine ⟨⟨1, ?_⟩⟩
+    rw [zero_smul, zero_add] at h0
+    rwa [one_smul, h0, add_zero]
+  · exact ⟨⟨0, h0⟩⟩
+
+/-- Honest uniform-challenge transcript distribution for RFC 9497 batched Chaum-Pedersen DLEQ on
+composite base `M` with secret key `sk` ([DavidsonFazHernandezSullivanWood2023], Sections 2.1 and
+2.2.1): draw an independent uniform nonzero nonce `r : (ZMod q)ˣ` (`RandomScalar()`) and uniform
+challenge `c : ZMod q`, and output `commitment = ⟨(r : ZMod q) • g, (r : ZMod q) • M⟩` with
+`proof = ⟨c, (r : ZMod q) - c * sk⟩`. -/
 @[expose] noncomputable def honestTranscript [NeZero q] (g M : G) (sk : ZMod q) :
     PMF (BatchedTranscript q G) := do
-  let r ← PMF.uniformOfFintype (ZMod q)
+  let r ← PMF.uniformOfFintype (ZMod q)ˣ
   let c ← PMF.uniformOfFintype (ZMod q)
-  return ⟨⟨r • g, r • M⟩, ⟨c, r - c * sk⟩⟩
+  return ⟨⟨(r : ZMod q) • g, (r : ZMod q) • M⟩, ⟨c, (r : ZMod q) - c * sk⟩⟩
 
-/-- Simulator transcript distribution for RFC 9497 batched Chaum–Pedersen DLEQ on composite
-statement `(pk, comp)`: draw independent uniform `c, s : ZMod q` and reconstruct
-`commitment = reconstructCommitment g pk comp ⟨c, s⟩` with `proof = ⟨c, s⟩`. -/
-@[expose] noncomputable def simulateTranscript [NeZero q] (g pk : G) (comp : CompositePair G) :
-    PMF (BatchedTranscript q G) := do
+/-- Simulator transcript distribution for RFC 9497 batched Chaum-Pedersen DLEQ on composite
+statement `(pk, comp)` with nonzero generator `g ≠ 0` ([DavidsonFazHernandezSullivanWood2023],
+Sections 2.1 and 2.2.1): draw uniform `c : ZMod q` and uniform `s : ZMod q` conditioned on nonzero
+reconstructed generator commitment `s • g + c • pk ≠ 0` (matching nonzero `RandomScalar()` without
+`sk`), and output `commitment = reconstructCommitment g pk comp ⟨c, s.val⟩` with
+`proof = ⟨c, s.val⟩`. -/
+@[expose] noncomputable def simulateTranscript [NeZero q] [DecidableEq G] {g : G} (hg : g ≠ 0)
+    (pk : G) (comp : CompositePair G) : PMF (BatchedTranscript q G) := do
   let c ← PMF.uniformOfFintype (ZMod q)
-  let s ← PMF.uniformOfFintype (ZMod q)
-  let proof : BatchedProof q := ⟨c, s⟩
+  let s ← @PMF.uniformOfFintype {s : ZMod q // s • g + c • pk ≠ 0} _
+    (nonempty_response_t2_ne_zero hg pk c)
+  let proof : BatchedProof q := ⟨c, s.val⟩
   return ⟨reconstructCommitment g pk comp proof, proof⟩
 
-/-- **Exact honest-verifier zero knowledge of RFC 9497 batched Chaum–Pedersen DLEQ**: for every
-valid batch statement (`stmt.Valid g sk`) and weight vector `d`, the honest uniform-challenge
-transcript distribution equals `simulateTranscript` (which draws `(c, s)` uniformly without
-`sk`). -/
-theorem batchedDLEQ_honestVerifierZK [NeZero q] (g : G) {stmt : BatchedStatement G} {sk : ZMod q}
-    (hvalid : stmt.Valid g sk) (d : Fin stmt.Cs.length → ZMod q) :
+/-- **Exact honest-verifier zero knowledge of RFC 9497 batched Chaum-Pedersen DLEQ**: for prime
+`q`, nonzero generator `g ≠ 0`, every valid batch statement (`stmt.Valid g sk`), and every weight
+vector `d`, the honest uniform-challenge transcript distribution (with nonzero `RandomScalar()`
+nonce `r : (ZMod q)ˣ`) equals `simulateTranscript` (which draws `(c, s)` conditioned on
+`s • g + c • stmt.pk ≠ 0` without `sk`). -/
+theorem batchedDLEQ_honestVerifierZK [Fact q.Prime] [DecidableEq G] {g : G} (hg : g ≠ 0)
+    {stmt : BatchedStatement G} {sk : ZMod q} (hvalid : stmt.Valid g sk)
+    (d : Fin stmt.Cs.length → ZMod q) :
     honestTranscript g (computeComposites stmt d).M sk =
-      simulateTranscript g stmt.pk (computeComposites stmt d) := by
-  have hZ : (computeComposites stmt d).Z = sk • (computeComposites stmt d).M :=
-    computeComposites_Z_eq_smul_M hvalid.2 d
+      simulateTranscript hg stmt.pk (computeComposites stmt d) := by
+  rcases stmt with ⟨pk, Cs, Ds, hlen⟩
+  rcases hvalid with ⟨hpk, hDs⟩
+  dsimp only at hpk hDs ⊢
+  subst hpk
+  have hZ : (computeComposites ⟨sk • g, Cs, Ds, hlen⟩ d).Z =
+      sk • (computeComposites ⟨sk • g, Cs, Ds, hlen⟩ d).M :=
+    computeComposites_Z_eq_smul_M hDs d
+  let e (c : ZMod q) : (ZMod q)ˣ ≃ {s : ZMod q // s • g + c • (sk • g) ≠ 0} :=
+    { toFun := fun r => ⟨(r : ZMod q) - c * sk, by
+        rw [sub_smul, mul_smul, sub_add_cancel]
+        exact smul_ne_zero r.ne_zero hg⟩
+      invFun := fun s => Units.mk0 (s.val + c * sk) fun h0 => by
+        have hsum : s.val • g + c • (sk • g) = (s.val + c * sk) • g := by
+          rw [add_smul, mul_smul]
+        exact s.property (by rw [hsum, h0, zero_smul])
+      left_inv := fun r => Units.ext (by simp only [Units.val_mk0, sub_add_cancel])
+      right_inv := fun s => Subtype.ext (by simp only [Units.val_mk0, add_sub_cancel_right]) }
   have hinner (c : ZMod q) :
-      ((PMF.uniformOfFintype (ZMod q)).bind fun r =>
-        PMF.pure (⟨⟨r • g, r • (computeComposites stmt d).M⟩, ⟨c, r - c * sk⟩⟩ :
-          BatchedTranscript q G)) =
-      (PMF.uniformOfFintype (ZMod q)).bind fun s =>
-        PMF.pure ⟨⟨s • g + c • (sk • g),
-          s • (computeComposites stmt d).M + c • (sk • (computeComposites stmt d).M)⟩, ⟨c, s⟩⟩ := by
-    relabel_uniform (· - c * sk) with r
-    simp only [sub_smul, mul_smul, sub_add_cancel]
-  simp only [honestTranscript, simulateTranscript, reconstructCommitment, hvalid.1, hZ,
+      ((PMF.uniformOfFintype (ZMod q)ˣ).bind fun r =>
+        PMF.pure (⟨⟨(r : ZMod q) • g,
+          (r : ZMod q) • (computeComposites ⟨sk • g, Cs, Ds, hlen⟩ d).M⟩,
+          ⟨c, (r : ZMod q) - c * sk⟩⟩ : BatchedTranscript q G)) =
+      (@PMF.uniformOfFintype {s : ZMod q // s • g + c • (sk • g) ≠ 0} _
+        (nonempty_response_t2_ne_zero hg (sk • g) c)).bind fun s =>
+        PMF.pure ⟨⟨s.val • g + c • (sk • g),
+          s.val • (computeComposites ⟨sk • g, Cs, Ds, hlen⟩ d).M +
+            c • (sk • (computeComposites ⟨sk • g, Cs, Ds, hlen⟩ d).M)⟩,
+          ⟨c, s.val⟩⟩ := by
+    have : Nonempty {s : ZMod q // s • g + c • (sk • g) ≠ 0} :=
+      nonempty_response_t2_ne_zero hg (sk • g) c
+    relabel_uniform (e c) with r
+    simp only [e, Equiv.coe_fn_mk, sub_smul, mul_smul, sub_add_cancel]
+  simp only [honestTranscript, simulateTranscript, reconstructCommitment, hZ,
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ← hinner]
   pmf_swap
 

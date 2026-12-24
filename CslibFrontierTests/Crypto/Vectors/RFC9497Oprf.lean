@@ -722,6 +722,9 @@ private theorem pTk_ne_zero : pTk ≠ 0 := by rw [pTk_eq]; exact zmod_ne_of_mod_
 private theorem pTk_inv_eq : pTk⁻¹ = (pT2Inv : ZMod p256N) := by
   rw [pTk_eq]; exact inv_eq_of_mul_eq_one_right (by
     rw [← Nat.cast_mul, ← Nat.cast_one]; exact zmod_eq_of_mod_eq (by decide +kernel))
+private theorem pPk_ne_zero : pSk • torsionG ≠ 0 :=
+  smul_ne_zero (zmod_ne_of_mod_ne (by decide +kernel))
+    (torsion_ne_zero (by change (P256.toRaw P256.G).isSome = true; rw [P256.toRaw_G]; rfl))
 private theorem pTpk_toRaw : P256.toRaw (pTk • torsionG).val = some pRawTpk := by
   rw [pTk_eq]; exact toRaw_g_smul rfl (by decide) (by rw [P256.toRaw_G]; decide +kernel)
 private theorem pBl_toRaw : P256.toRaw pBl.val = some pRawBl := by
@@ -786,8 +789,10 @@ theorem rfc9497_a33_tv1_poprf :
     by rw [encodeCompressed_eq_encOpt, pEv_toRaw]; decide +kernel,
     encodeProofP256_eq (by decide) (by decide) (by decide +kernel), ?_⟩
   rw [poprfFinalize, tweakedPublicKey_smul_eq,
-    ite_eq_right (not_or3 (by rw [pBl_toRaw]; rfl) (by rw [pTpk_toRaw]; rfl)
-      (by rw [pEv_toRaw]; rfl)), ite_eq_left hVer, unblind_smul]
+    ite_eq_right (not_or.mpr ⟨hBlNe, not_or.mpr ⟨pPk_ne_zero,
+      not_or.mpr ⟨torsion_ne_zero (by rw [pTpk_toRaw]; rfl),
+        torsion_ne_zero (by rw [pEv_toRaw]; rfl)⟩⟩⟩),
+    ite_eq_left hVer, unblind_smul]
   simp only [h2Poprf, encodeCompressed_eq_encOpt, Option.some.injEq]
   rw [pTk_inv_eq, toRaw_sub_smul (by decide), pP2_toRaw.left]; decide +kernel
 /-- Spec-derived wrong-`info` rejection on RFC 9497 Appendix A.3.3.1:
@@ -818,8 +823,10 @@ theorem rfc9497_a33_tv1_wrong_info_rejection :
   have hVerW' : verifyProof torsionG poprfHashes.challenge
       (BatchedStatement.singleton ((pTW : ZMod p256N) • torsionG) pEv pBl)
       (poprfHashes.weights _) poprfTv1Proof = false := hVerW
-  dsimp only; rw [poprfFinalize, tweakedPublicKey_smul_eq, htW, ite_eq_right (not_or3
-    (by rw [pBl_toRaw]; rfl) (by rw [htpkW]; rfl) (by rw [pEv_toRaw]; rfl)),
+  dsimp only; rw [poprfFinalize, tweakedPublicKey_smul_eq, htW, ite_eq_right (not_or.mpr
+    ⟨torsion_ne_zero (by rw [pBl_toRaw]; rfl), not_or.mpr ⟨pPk_ne_zero,
+      not_or.mpr ⟨torsion_ne_zero (by rw [htpkW]; rfl),
+        torsion_ne_zero (by rw [pEv_toRaw]; rfl)⟩⟩⟩),
     ite_eq_right (Bool.eq_false_iff.mp hVerW')]
 /-! ### Spec-derived concrete `BatchedDLEQ` witness directly on `P256Subgroup` -/
 private def p256SubgroupVoprfHashes : DLEQHashes p256N P256Subgroup :=

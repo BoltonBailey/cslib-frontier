@@ -196,6 +196,9 @@ private instance : Module (ZMod (schnorrDecodableGroups.order d23))
 private instance : DecidableEq (ZMod (schnorrDecodableGroups.order d23)) :=
   inferInstanceAs (DecidableEq (ZMod 11))
 
+private instance : NeZero (schnorrDecodableGroups.order d23) :=
+  ⟨(schnorrDecodableGroups.prime_order d23).ne_zero⟩
+
 private instance : DecidableEq (schnorrDecodableGroups.Carrier d23) := fun x y =>
   decidable_of_iff (schnorrDecodableGroups.encode d23 x = schnorrDecodableGroups.encode d23 y)
     (schnorrDecodableGroups.encode_injective d23).eq_iff
@@ -468,9 +471,9 @@ example {optSt : Option OPRF1BlindState}
       true :=
   wordProtocolFinalize_wordProtocolBlindEvaluate_wordProtocolBlind schnorrDecodableGroups
     (d23Cfg .poprf) d23H 3 [1] [1, 2] (schnorrDecodableGroups.generator_ne_zero d23) rfl
-    (by decide) (fun _ => by decide) (fun _ _ => by
+    (by decide) (fun _ => by decide) ⟨by decide, fun _ _ => by
       simp only
-      decide) (d23_hSer .poprf)
+      decide⟩ (d23_hSer .poprf)
     (fun _ => d23_hSeedLen) hSt hEval
 
 /-- Concrete `d23` checks of individual mode correctness theorems (`wordProtocol_correct_oprf`,
@@ -541,8 +544,8 @@ example {optSt : Option OPRF1BlindState}
     (((3 + 3 : ZMod 11)⁻¹) • schnorrDecodableGroups.generator d23)
   obtain ⟨_, hFin⟩ := Option.isSome_iff_exists.mp
     ((@Wire.poprfFinalizeInput_isSome_iff [1] [1, 2] unbB).mpr ⟨by decide, by decide, hLen⟩)
-  exact (wordProtocol_correct_poprf schnorrDecodableGroups (d23Cfg .poprf) d23H rfl 3 [1] [1, 2]
-    (schnorrDecodableGroups.generator_ne_zero d23) rfl rfl (by decide) (d23_hSer .poprf)
+  exact (wordProtocol_correct_poprf schnorrDecodableGroups (d23Cfg .poprf) d23H rfl 3 (by decide)
+    [1] [1, 2] (schnorrDecodableGroups.generator_ne_zero d23) rfl rfl (by decide) (d23_hSer .poprf)
     d23_hSeedLen hSt hEval hSerOut hFin).1
 
 /-- Concrete `d23` abort and nonzero-guard probes: identity `hashToGroup`, zero-tweak `.poprf`
@@ -625,6 +628,62 @@ example :
           simp only [wordDleqChallenge, Option.map_eq_some_iff] at hchal
           obtain ⟨_, -, hchal⟩ := hchal
           exact absurd hchal (show 3 % schnorrDecodableGroups.order d23 ≠ 0 by decide))⟩
+
+/-- Concrete `d23` `.poprf` invalid and identity `pkWord` rejection probes (single and batch):
+non-canonical `[false, true, false]` (`ofBits = 2`), out-of-range `(25 : ℕ).bits` (`25 ≡ 2 mod 23`),
+and identity `[true]` (`encode d23 0`) all yield nonzero `wordPoprfTweakedPK` under `h3 = 3`, yet
+are rejected by `wordProtocolFinalize` and `wordProtocolFinalizeBatch`. -/
+example (prfOpt : Option WordDleqProof) :
+    let okSt : OPRF1BlindState := ⟨1, [false, true]⟩
+    let badTrail : List Bool := [false, true, false]
+    let badRange : List Bool := (25 : ℕ).bits
+    let idPk : List Bool := [true]
+    WordPPT.wordCheckNonzero schnorrDecodableGroups d23
+        (WordPPT.wordPoprfTweakedPK schnorrDecodableGroups.toPrimeOrderGroupFamily d23
+          badTrail 3) = true ∧
+      WordPPT.wordCheckNonzero schnorrDecodableGroups d23
+        (WordPPT.wordPoprfTweakedPK schnorrDecodableGroups.toPrimeOrderGroupFamily d23
+          badRange 3) = true ∧
+      WordPPT.wordCheckNonzero schnorrDecodableGroups d23
+        (WordPPT.wordPoprfTweakedPK schnorrDecodableGroups.toPrimeOrderGroupFamily d23
+          idPk 3) = true ∧
+      wordProtocolFinalize schnorrDecodableGroups d23 (d23Cfg .poprf) d23H badTrail [1] [1, 2]
+        okSt [false, true] prfOpt = none ∧
+      wordProtocolFinalizeBatch schnorrDecodableGroups d23 (d23Cfg .poprf) d23H badTrail [[1]]
+        [1, 2] [okSt] [[false, true]] prfOpt = none ∧
+      wordProtocolFinalize schnorrDecodableGroups d23 (d23Cfg .poprf) d23H badRange [1] [1, 2]
+        okSt [false, true] prfOpt = none ∧
+      wordProtocolFinalizeBatch schnorrDecodableGroups d23 (d23Cfg .poprf) d23H badRange [[1]]
+        [1, 2] [okSt] [[false, true]] prfOpt = none ∧
+      wordProtocolFinalize schnorrDecodableGroups d23 (d23Cfg .poprf) d23H idPk [1] [1, 2]
+        okSt [false, true] prfOpt = none ∧
+      wordProtocolFinalizeBatch schnorrDecodableGroups d23 (d23Cfg .poprf) d23H idPk [[1]] [1, 2]
+        [okSt] [[false, true]] prfOpt = none := by
+  have hchk (pk : List Bool)
+      (hbad : WordPPT.wordCheckNonzero schnorrDecodableGroups d23 pk = false) :
+      wordProtocolFinalize schnorrDecodableGroups d23 (d23Cfg .poprf) d23H pk [1] [1, 2]
+        ⟨1, [false, true]⟩ [false, true] prfOpt = none ∧
+      wordProtocolFinalizeBatch schnorrDecodableGroups d23 (d23Cfg .poprf) d23H pk [[1]] [1, 2]
+        [⟨1, [false, true]⟩] [[false, true]] prfOpt = none := by
+    have h1 := wordProtocolFinalize_poprf_eq_none_of_pk_wordCheckNonzero_false
+      (cfg := d23Cfg .poprf) rfl d23H [1] [1, 2] ⟨1, [false, true]⟩ [false, true] prfOpt hbad
+    have h2 := wordProtocolFinalizeBatch_singleton schnorrDecodableGroups d23 (d23Cfg .poprf) d23H
+      pk [1] [1, 2] ⟨1, [false, true]⟩ [false, true] prfOpt
+    rw [h1] at h2
+    exact ⟨h1, h2⟩
+  have h1 := hchk [false, true, false] (by
+    simp only [WordPPT.wordCheckNonzero, schnorrDecodableGroups_isElem]
+    decide)
+  have h2 := hchk (25 : ℕ).bits (by
+    simp only [WordPPT.wordCheckNonzero, schnorrDecodableGroups_isElem]
+    decide)
+  have h3 := hchk [true] (by
+    simp only [WordPPT.wordCheckNonzero, schnorrDecodableGroups_isElem]
+    decide)
+  refine ⟨?_, ?_, ?_, h1.1, h1.2, h2.1, h2.2, h3.1, h3.2⟩ <;>
+    · simp only [WordPPT.wordCheckNonzero, WordPPT.wordPoprfTweakedPK,
+        schnorrDecodableGroups_isElem]
+      decide
 
 /-- Concrete `d23` `Spec.evaluate` / `Spec.poprfEvaluate` bridges and `wordProtocolBlind`
 request blindness (`2 / 2 ^ 4`). -/
@@ -777,6 +836,95 @@ example (st : WordPPT.WordDleqCommitState) :
   have hnone : (d23Cfg .voprf).serializeElem [false] = none := by decide
   have hlt : ¬ (11 < schnorrDecodableGroups.order d23) := by decide
   simp [wordDleqRomProve, wordDleqRomVerify, wireChallengeTranscript, hnone, hlt]
+
+/-- Negative cross-mode and cross-suite lazy-ROM domain-separation witness: `.voprf` vs `.poprf`
+and `.p256Sha256` vs `.p384Sha384` query pairwise distinct `(cfg.hashToScalarDST, chalIn)` oracle
+keys, so a proof produced under `cfgV` verifies under `cfgV` (`PMF.pure true`) and is rejected
+under `cfgP` and `cfg384` (`PMF.pure false`) on a domain-separating cache. -/
+example :
+    let cfgV := d23Cfg .voprf
+    let cfgP := d23Cfg .poprf
+    let cfg384 := GroupWireConfig.ofI2osp schnorrDecodableGroups d23 .voprf .p384Sha384 2
+    let g := schnorrDecodableGroups.generator d23
+    let pkW := schnorrDecodableGroups.encode d23 g
+    let idW := schnorrDecodableGroups.encode d23 0
+    let comp : WordPPT.WordCompositePair := ⟨pkW, pkW⟩
+    let st : WordPPT.WordDleqCommitState := ⟨0, ⟨idW, idW⟩⟩
+    let chalIn := (wireChallengeTranscript cfgV pkW comp st.commitment).getD []
+    let cache : List ((List Byte × List Byte) × ZMod (schnorrDecodableGroups.order d23)) :=
+      [((cfgV.hashToScalarDST, chalIn), 0),
+       ((cfgP.hashToScalarDST, chalIn), 1),
+       ((cfg384.hashToScalarDST, chalIn), 2)]
+    let rom := Cslib.Crypto.Protocols.ROMSignature.oracle (ZMod (schnorrDecodableGroups.order d23))
+    cfgV.hashToScalarDST ≠ cfgP.hashToScalarDST ∧
+      cfgV.hashToScalarDST ≠ cfg384.hashToScalarDST ∧
+      cfgP.hashToScalarDST ≠ cfg384.hashToScalarDST ∧
+      (do
+        let (prfOpt, cache') ←
+          (Cslib.OracleComp.interpret rom
+            (wordDleqRomProve schnorrDecodableGroups d23 cfgV 1 pkW comp st)).run cache
+        let some prf := prfOpt | return (false, true, true)
+        let (accV, cache₁) ←
+          (Cslib.OracleComp.interpret rom
+            (wordDleqRomVerify schnorrDecodableGroups d23 cfgV pkW comp prf)).run cache'
+        let (accP, cache₂) ←
+          (Cslib.OracleComp.interpret rom
+            (wordDleqRomVerify schnorrDecodableGroups d23 cfgP pkW comp prf)).run cache₁
+        let (acc384, _) ←
+          (Cslib.OracleComp.interpret rom
+            (wordDleqRomVerify schnorrDecodableGroups d23 cfg384 pkW comp prf)).run cache₂
+        return (accV, accP, acc384)) = PMF.pure (true, false, false) := by
+  intro cfgV cfgP cfg384 g pkW idW comp st chalIn cache rom
+  have hdstVP : cfgV.hashToScalarDST ≠ cfgP.hashToScalarDST := by decide
+  have hdstV384 : cfgV.hashToScalarDST ≠ cfg384.hashToScalarDST := by decide
+  have hdstP384 : cfgP.hashToScalarDST ≠ cfg384.hashToScalarDST := by decide
+  refine ⟨hdstVP, hdstV384, hdstP384, ?_⟩
+  have htrV : wireChallengeTranscript cfgV pkW comp st.commitment = some chalIn := by
+    obtain ⟨bg, hbg, hbgL⟩ := d23_hSer .voprf g
+    obtain ⟨b0, hb0, hb0L⟩ := d23_hSer .voprf 0
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp
+      (Wire.challengeInput_isSome_iff.mpr ⟨hbgL, hbgL, hbgL, hb0L, hb0L⟩)
+    have hb : wireChallengeTranscript cfgV pkW comp st.commitment = some c := by
+      dsimp only [wireChallengeTranscript, cfgV, pkW, idW, comp, st, g] at hbg hb0 ⊢
+      simp only [hbg, hb0, hc, Option.bind_eq_bind, Option.bind_some]
+    simp only [chalIn, hb, Option.getD_some]
+  have hresp : WordPPT.wordDleqRespond schnorrDecodableGroups.toPrimeOrderGroupFamily d23
+      1 st.nonce 0 = 0 := by decide
+  have hrec : WordPPT.wordDleqReconstruct schnorrDecodableGroups d23 pkW comp 0 0 =
+      some st.commitment := by
+    have h0 := WordPPT.wordDleqReconstruct_encode schnorrDecodableGroups d23 g g g 0 0
+    simpa only [Nat.cast_zero, zero_smul, add_zero, pkW, idW, comp, st] using h0
+  let _ : BEq (List Byte × List Byte) := instBEqOfDecidableEq
+  have hlV : cache.lookup (cfgV.hashToScalarDST, chalIn) =
+      some (0 : ZMod (schnorrDecodableGroups.order d23)) := by
+    simp only [cache, List.lookup, beq_self_eq_true]
+  have hlP : cache.lookup (cfgP.hashToScalarDST, chalIn) =
+      some (1 : ZMod (schnorrDecodableGroups.order d23)) := by
+    have hne : ((cfgP.hashToScalarDST, chalIn) == (cfgV.hashToScalarDST, chalIn)) = false :=
+      decide_eq_false fun h => hdstVP (Prod.mk.inj h).1.symm
+    simp only [cache, List.lookup, hne, beq_self_eq_true]
+  have hl384 : cache.lookup (cfg384.hashToScalarDST, chalIn) =
+      some (2 : ZMod (schnorrDecodableGroups.order d23)) := by
+    have hne1 : ((cfg384.hashToScalarDST, chalIn) == (cfgV.hashToScalarDST, chalIn)) = false :=
+      decide_eq_false fun h => hdstV384 (Prod.mk.inj h).1.symm
+    have hne2 : ((cfg384.hashToScalarDST, chalIn) == (cfgP.hashToScalarDST, chalIn)) = false :=
+      decide_eq_false fun h => hdstP384 (Prod.mk.inj h).1.symm
+    simp only [cache, List.lookup, hne1, hne2, beq_self_eq_true]
+  have htrP : wireChallengeTranscript cfgP pkW comp st.commitment = some chalIn := htrV
+  have htr384 : wireChallengeTranscript cfg384 pkW comp st.commitment = some chalIn := htrV
+  have hlt0 : 0 < schnorrDecodableGroups.order d23 := by decide
+  have h0val : ((0 : ZMod (schnorrDecodableGroups.order d23))).val = 0 := by decide
+  have h1val : ((1 : ZMod (schnorrDecodableGroups.order d23))).val = 1 := by decide
+  have h2val : ((2 : ZMod (schnorrDecodableGroups.order d23))).val = 2 := by decide
+  dsimp only [rom]
+  simp only [wordDleqRomProve, htrV, Cslib.OracleComp.interpret_bind,
+    Cslib.OracleComp.interpret_query, Cslib.OracleComp.interpret_pure, StateT.run_bind,
+    StateT.run_pure, Cslib.Crypto.Protocols.ROMSignature.run_oracle_of_lookup_eq_some hlV,
+    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind, h0val, hresp,
+    wordDleqRomVerify, hlt0, decide_true, Bool.and_self, ↓reduceIte, hrec, htrP, htr384,
+    Cslib.Crypto.Protocols.ROMSignature.run_oracle_of_lookup_eq_some hlP,
+    Cslib.Crypto.Protocols.ROMSignature.run_oracle_of_lookup_eq_some hl384, h1val, h2val]
+  rfl
 
 example :
     let g := schnorrDecodableGroups.generator d23
