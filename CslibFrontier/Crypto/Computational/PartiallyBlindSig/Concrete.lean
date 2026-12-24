@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
 public import CslibFrontier.Crypto.Computational.PartiallyBlindSig.Security
+public import CslibFrontier.Crypto.Computational.SchnorrSignature.Concrete
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle.Concrete
 import CslibFrontier.Crypto.Game.Eval
@@ -23,20 +24,23 @@ import CslibFrontier.Tactic.SuppCases
 # Concrete security for computational partially blind signatures
 
 This module complements `CslibFrontier.Crypto.Computational.PartiallyBlindSig.Security` with
-concrete, non-asymptotic security theorems across the interactive word-level privacy games
-(`pbsWitnessIndistIdealGame`, `pbsWitnessIndistWordGame`, `pbsTwoSessionDiffTagWordView`) and the
-unblinded static-info ROM EUF-CMA step (`pbsStaticInfoNativeROMScheme`, rather than interactive
-blind-signature one-more unforgeability OMUF; left open under `#5293`) of the Abe–Okamoto
-partially blind signature scheme, together with explicit `< 1` parameter regimes, without
-re-quantifying an abstract `Polynomial` over every statement.
+concrete `Game.IndistinguishableWithin` security bounds across the interactive word-level privacy
+games (`pbsWitnessIndistIdealGame`, `pbsWitnessIndistWordGame`, `pbsTwoSessionDiffTagWordView`),
+per-machine unblinded static-info ROM EUF-CMA forking reduction certificates and step bounds for
+`pbsStaticInfoNativeROMScheme` (neither interactive blind-signature one-more unforgeability OMUF,
+left open under `#5293`, nor an adversary-independent finite-control oracle `Game.SuccWithin`
+transfer, left open under `#5285`) of the Abe–Okamoto partially blind signature scheme, and
+explicit `< 1` parameter regimes and fixed-group refutations.
 
-Note on resource model (tracked under `#5285`): `ComputesOracleInTime` and `ComputesInTimeOn`
-charge halting step counts on an explicit `MultiTapePTM` without bounding finite-control size
-`(k, |Control|)`. In `exists_computesInTimeOn_pbsConcreteForkingAdversary` and
-`exists_pbsConcreteForkingReduction_of_computesOracleInTime`, the realizing machine of
-`ComputesInTimeOn` is quantified inside `∀ clock q pkLen` / `∀ n clock` (so `(C, D)` are
-parameter-independent, while the realizing machine's control size is neither bounded nor fixed
-across `n`).
+Note on resource model (tracked under `#5285`): `ComputesInControlTimeOn` and
+`WithinDiscreteLogControl` fix finite-control dimensions `(tapes, states)` for a single uncurried
+reduction machine over `F.encSchnorrConcreteForkInput` across all unary parameter triples
+`(clock, q, pkLen)` and all discrete-logarithm inputs `(n, d, pk)`. However, because
+`ComputesOracleInTime` does not bound or expose the input forger's finite-control size
+`(k, |Control|)` before unpacking, `exists_pbsConcreteForkingReduction_of_computesOracleInTime` and
+`exists_uniformPbsConcreteForkingReduction_of_computesOracleInTime` remain per-machine reduction
+steps whose existential bounds `(tapes, states, C, D)` (raising `clock` to `D`) and
+`ControlProfile` depend post-adversary on the unpacked forger machine.
 
 ## Main definitions
 
@@ -49,14 +53,17 @@ across `n`).
   `Cslib.Crypto.PrimeOrderGroupFamily.pbsTwoSessionWordExperiment`,
   `Cslib.Crypto.PrimeOrderGroupFamily.pbsDiffTagAdversary`: concrete adaptive concurrent
   two-session partial blindness adversary, experiment, and distinct-tag separator.
-* `Cslib.Crypto.PrimeOrderGroupFamily.pbsConcreteForkingAdversary`: concrete `(clock, q, pkLen)`
-  coin-flipped two-branch ROM forking discrete-logarithm adversary backed by
-  `MultiTapePTM.runCoins`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.pbsConcreteForkCore`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.pbsConcreteForkingAdversary`: uncurried concrete forking
+  solver (over `PrimeOrderGroupFamily.encSchnorrConcreteForkInput`) and parameter-indexed
+  two-branch ROM forking discrete-logarithm adversary backed by `MultiTapePTM.runCoins`.
 
 ## Main results
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.pbsSlack_lt_one`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.pbsConcreteError_lt_one`: explicit `< 1` regime criteria.
+  `Cslib.Crypto.PrimeOrderGroupFamily.pbsConcreteError_lt_one`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.pbsConcreteError_mono`: explicit `< 1` regime criteria and
+  monotonicity in the discrete-logarithm advantage.
 * `Cslib.Crypto.PrimeOrderGroupFamily.pbsWitnessIndistIdeal_indistinguishableWithin`,
   `Cslib.Crypto.PrimeOrderGroupFamily.pbsWitnessIndist_indistinguishableWithin`: concrete
   ideal (`0`) and word-level (`≤ 6 / 2 ^ n`) witness indistinguishability.
@@ -65,13 +72,17 @@ across `n`).
   `Cslib.Crypto.PrimeOrderGroupFamily.not_pbsDiffTag_indistinguishableWithin`: concrete concurrent
   two-session partial blindness (`≤ 16 / 2 ^ n`, arbitrary interleaving, no `ViewValid` restriction)
   and exact `1` distinct-tag separation.
-* `Cslib.Crypto.PrimeOrderGroupFamily.exists_computesInTimeOn_pbsConcreteForkingAdversary`,
+* `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_pbsConcreteForkCore`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.exists_computesInControlTimeOn_pbsConcreteForkingAdversary`,
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_pbsConcreteForkingAdversary`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.exists_withinDiscreteLogControl_pbsConcreteForkingAdversary`,
   `succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le`,
   `exists_pbsConcreteForkingReduction_of_computesOracleInTime`,
+  `exists_uniformPbsConcreteForkingReduction_of_computesOracleInTime`,
   `eufCma_pbsStaticInfoNativeROMScheme_of_discreteLogControlWithin`:
-  concrete unblinded static-info ROM EUF-CMA bounds, runtime certificates, and
-  asymptotic EUF-CMA recovery under `WithinDiscreteLogControl`.
+  single-machine joint-input and schedule-uniform finite-control certificates, per-machine
+  unblinded static-info ROM EUF-CMA forking reduction steps, and asymptotic EUF-CMA recovery under
+  `WithinDiscreteLogControl`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.withinAllQueries_pbsConstGroupForger`,
   `Cslib.Crypto.PrimeOrderGroupFamily.wordEufCmaGame_pbsConstGroupForger_eq_one`,
   `Cslib.Crypto.PrimeOrderGroupFamily.not_wordEufCma_pbsStaticInfo_succWithin_const_group`,
@@ -389,7 +400,10 @@ private noncomputable def pbsConcreteForkPairFromKey (F : PrimeOrderGroupFamily)
       ⟨transcripts, answers.take (first.1 - 1) ++ answers'.drop (first.1 - 1)⟩⟩)
   return F.pbsForkOutput d coin answers answers' first second
 
-private noncomputable def pbsConcreteForkCore (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Type}
+/-- Uncurried concrete coin-flipped two-branch ROM forking discrete-logarithm solver taking a unary
+parameter triple `(clock, q, pkLen)` paired with a discrete-logarithm input `(n, d, uWord)` and
+running `machine` for at most `clock` steps via `MultiTapePTM.runCoins`. -/
+noncomputable def pbsConcreteForkCore (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Type}
     (machine : MultiTapePTM k Bool Control Bool) (width : ℕ → ℕ)
     (args : (ℕ × ℕ × ℕ) × ℕ × F.Desc × List Bool) : ProbComp (List Bool) := do
   let (params, (n, d, uWord)) := args
@@ -400,21 +414,26 @@ private noncomputable def pbsConcreteForkCore (F : PrimeOrderGroupFamily) {k : �
   let pkz := if coin then encPbsKeyPairWord (vWord, uWord) else encPbsKeyPairWord (uWord, vWord)
   pbsConcreteForkPairFromKey F machine width params n d pkz coin
 
-/-- **Concrete parameter-indexed two-branch forking discrete-logarithm adversary** backed by
-an explicit `MultiTapePTM` machine `machine` (run for at most `clock` steps via `args.2.tape.take
-clock`, without an external halting hypothesis), query budget `q`, and key-pair length `pkLen`. -/
-noncomputable def pbsConcreteForkingAdversary (F : PrimeOrderGroupFamily) {k : ℕ}
+/-- Concrete parameter-indexed coin-flipped two-branch forking discrete-logarithm adversary backed
+by an explicit `MultiTapePTM` machine `machine` (run for at most `clock` steps via
+`MultiTapePTM.runCoins`, without an external halting hypothesis), query budget `q`, and key-pair
+length cap `pkLen`. Uncurries directly to `pbsConcreteForkCore`. -/
+@[expose] noncomputable def pbsConcreteForkingAdversary (F : PrimeOrderGroupFamily) {k : ℕ}
     {Control : Type} (machine : MultiTapePTM k Bool Control Bool) (width : ℕ → ℕ)
     (clock q pkLen : ℕ) (n : ℕ) (input : F.Desc × List Bool) : ProbComp (List Bool) :=
   pbsConcreteForkCore F machine width ((clock, q, pkLen), (n, input))
 
 attribute [local fun_prop] IsPPTOn.replicate PrimeOrderGroupFamily.isPPTOn_sampleExp
 
-private theorem isPPTOn_pbsConcreteForkCore (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Type}
+/-- Uniform single-machine strict PPT certificate for `pbsConcreteForkCore` over unary-encoded
+`(clock, q, pkLen)` paired with `F.encDiscreteLogInput` (`F.encSchnorrConcreteForkInput`): one
+fixed finite-control machine handles all parameter triples `(clock, q, pkLen)` and all
+discrete-logarithm inputs `(n, d, pk)`. -/
+@[program_certificate]
+theorem isPPTOn_pbsConcreteForkCore (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Type}
     [Finite Control] (machine : MultiTapePTM k Bool Control Bool) {width : ℕ → ℕ}
     (hwidth : ComputableInPolyTime width encUnary encUnary) :
-    IsPPTOn (encProd (encProd encUnary (encProd encUnary encUnary)) F.encDiscreteLogInput)
-      encBits (pbsConcreteForkCore F machine width) := by
+    IsPPTOn F.encSchnorrConcreteForkInput encBits (pbsConcreteForkCore F machine width) := by
   have _ := F.computableInPolyTime_pbsForkOutput
   have hpair : IsPPTOn
       (encProd (encProd encUnary (encProd encUnary encUnary))
@@ -428,37 +447,74 @@ private theorem isPPTOn_pbsConcreteForkCore (F : PrimeOrderGroupFamily) {k : ℕ
       realize_ppt
     have _ := isPPTOn_pbsConcreteForkPass F machine
     realize_ppt [pbsConcreteForkPairFromKey]
-  realize_ppt [pbsConcreteForkCore]
+  realize_ppt [pbsConcreteForkCore, encSchnorrConcreteForkInput]
 
-/-- **Parameter-independent polynomial runtime bound** for `pbsConcreteForkingAdversary`:
-constants `(C, D)` depend only on `(F, machine, width)` and hold for every `(clock, q, pkLen)`.
-Per `#5285`, `ComputesInTimeOn` charges halting step counts without bounding the realizing
-machine's finite-control size `(k, |Control|)` inside `∀ clock q pkLen`. -/
-theorem exists_computesInTimeOn_pbsConcreteForkingAdversary (F : PrimeOrderGroupFamily) {k : ℕ}
-    {Control : Type} [Finite Control] (machine : MultiTapePTM k Bool Control Bool)
+/-- Uniform single-machine finite-control explicit-time bound for `pbsConcreteForkCore`
+(uncurried `pbsConcreteForkingAdversary`) over `F.encSchnorrConcreteForkInput`: there exist
+existential finite-control bounds `(tapes, states)` and polynomial constants `(C, D)` depending
+only on `(F, machine, width)` such that one fixed finite-control machine halts within
+`C * (n + (F.encDesc d).length + pk.length + clock + q + pkLen + 1) ^ D` steps (raising `clock` to
+`D`) across all `(clock, q, pkLen)` and `(n, d, pk)`. -/
+theorem exists_computesInControlTimeOn_pbsConcreteForkingAdversary (F : PrimeOrderGroupFamily)
+    {k : ℕ} {Control : Type} [Finite Control] (machine : MultiTapePTM k Bool Control Bool)
     {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary) :
-    ∃ C D : ℕ, ∀ clock q pkLen : ℕ,
-      ComputesInTimeOn F.encDiscreteLogInput encBits
-        (fun (n, d, pk) =>
+    ∃ tapes states C D : ℕ,
+      ComputesInControlTimeOn F.encSchnorrConcreteForkInput encBits tapes states
+        (fun ((clock, q, pkLen), (n, d, pk)) =>
           C * (n + (F.encDesc d).length + pk.length + clock + q + pkLen + 1) ^ D)
-        (fun (n, d, pk) =>
-          F.pbsConcreteForkingAdversary machine width clock q pkLen n (d, pk)) :=
-  F.exists_computesInTimeOn_of_isPPTOn_tripleUnary _ (isPPTOn_pbsConcreteForkCore F machine hwidth)
+        (pbsConcreteForkCore F machine width) := by
+  obtain ⟨tapes, states, c, d, -, -, hctrl⟩ := ControlTime.exists_computesInControlTimeOn_of_isPPTOn
+    (F.isPPTOn_pbsConcreteForkCore machine hwidth)
+  refine ⟨tapes, states, c * 10 ^ d, d,
+    hctrl.mono le_rfl le_rfl fun ⟨⟨clock, q, pkLen⟩, n, desc, pk⟩ => ?_⟩
+  dsimp only [ControlTime.gluePoly]
+  rw [mul_assoc, ← Nat.mul_pow]
+  exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left
+    (by enc_len [encSchnorrConcreteForkInput, encDiscreteLogInput]) d)
 
 end ConcreteAdversary
 
 section ConcreteSecurity
 
-/-- **Uniform strict PPT certificate** for `pbsConcreteForkingAdversary`. -/
+/-- Schedule-uniform strict PPT certificate for `pbsConcreteForkingAdversary`: whenever `width`,
+`clock`, `q`, and `pkLen` are unary polynomial-time computable in `n` (hence polynomially bounded in
+`n`), a single uniform strict PPT machine realizes
+`n ↦ F.pbsConcreteForkingAdversary machine width (clock n) (q n) (pkLen n) n` across all security
+parameters `n` (specializing to constant schedules via `ComputableInPolyTime.const`). -/
 @[program_certificate]
 theorem isPPTOn_pbsConcreteForkingAdversary (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Type}
-    [Finite Control] (machine : MultiTapePTM k Bool Control Bool) {width : ℕ → ℕ}
-    (hwidth : ComputableInPolyTime width encUnary encUnary) (clock q pkLen : ℕ) :
+    [Finite Control] (machine : MultiTapePTM k Bool Control Bool)
+    {width clock q pkLen : ℕ → ℕ}
+    (hwidth : ComputableInPolyTime width encUnary encUnary)
+    (hclock : ComputableInPolyTime clock encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encUnary)
+    (hpkLen : ComputableInPolyTime pkLen encUnary encUnary) :
     IsPPTOn F.encDiscreteLogInput encBits
       (fun input =>
-        F.pbsConcreteForkingAdversary machine width clock q pkLen input.1 input.2) := by
-  have _ := isPPTOn_pbsConcreteForkCore F machine hwidth
-  realize_ppt [pbsConcreteForkingAdversary]
+        F.pbsConcreteForkingAdversary machine width
+          (clock input.1) (q input.1) (pkLen input.1) input.1 input.2) :=
+  (F.isPPTOn_pbsConcreteForkCore machine hwidth).preprocess
+    (prepare := fun input => ((clock input.1, q input.1, pkLen input.1), input))
+    (by realize_ppt [encSchnorrConcreteForkInput])
+
+/-- Schedule-uniform finite-control certificate for `pbsConcreteForkingAdversary`: whenever `width`,
+`clock`, `q`, and `pkLen` are unary polynomial-time computable in `n`, one fixed polynomially
+bounded `ControlProfile` certifies `F.WithinDiscreteLogControl` uniformly across all security
+parameters `n`. -/
+theorem exists_withinDiscreteLogControl_pbsConcreteForkingAdversary (F : PrimeOrderGroupFamily)
+    {k : ℕ} {Control : Type} [Finite Control] (machine : MultiTapePTM k Bool Control Bool)
+    {width clock q pkLen : ℕ → ℕ}
+    (hwidth : ComputableInPolyTime width encUnary encUnary)
+    (hclock : ComputableInPolyTime clock encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encUnary)
+    (hpkLen : ComputableInPolyTime pkLen encUnary encUnary) :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n : ℕ, F.WithinDiscreteLogControl n B
+        (fun m input =>
+          F.pbsConcreteForkingAdversary machine width
+            (clock m) (q m) (pkLen m) m input) :=
+  ControlTime.exists_withinControlProfile_of_isPPTOn
+    (F.isPPTOn_pbsConcreteForkingAdversary machine hwidth hclock hq hpkLen)
 
 private theorem coe_pbsConcreteError (q n m : ℕ) (ε_DL : ℝ≥0) :
     (pbsConcreteError q n m ε_DL : ℝ) =
@@ -467,6 +523,12 @@ private theorem coe_pbsConcreteError (q n m : ℕ) (ε_DL : ℝ≥0) :
   unfold pbsConcreteError pbsSlack
   push_cast
   rfl
+
+/-- Monotonicity of `pbsConcreteError` in the discrete-logarithm advantage `ε_DL`. -/
+theorem pbsConcreteError_mono (q n m : ℕ) {ε₁ ε₂ : ℝ≥0} (hε : ε₁ ≤ ε₂) :
+    pbsConcreteError q n m ε₁ ≤ pbsConcreteError q n m ε₂ := by
+  rw [← NNReal.coe_le_coe, coe_pbsConcreteError, coe_pbsConcreteError]
+  gcongr
 
 private theorem keyGen_length_le_of_pair_le (F : PrimeOrderGroupFamily) (n pkLen m : ℕ)
     (d : F.Desc)
@@ -536,48 +598,123 @@ theorem succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le
   simp only [discreteLogGame] at hforgery ⊢
   linarith
 
-/-- **Unblinded static-info one-shot concrete forking reduction** from any halting oracle machine
-specification `ComputesOracleInTime (encProd encBits encBits) t adv` on
-`pbsStaticInfoNativeROMScheme` (not interactive OMUF; `#5293`) across all security parameters `n`
-and clocks `clock` covering `t n m` for `m ≤ pkLen n`. Per `#5285`, the realizing machine inside
-`ComputesInTimeOn` is quantified under `∀ n clock` without control-size bounds. -/
+/-- Per-machine unpacked concrete forking reduction step after [PointchevalStern2000],
+[BellareNeven2006], and Abe–Okamoto (CRYPTO 2000) for the unblinded static-info scheme
+`pbsStaticInfoNativeROMScheme`.
+
+This theorem falls short of both interactive blind-signature one-more unforgeability (OMUF, left
+open under `#5293`) and an adversary-independent finite-control oracle `Game.SuccWithin` transfer
+(left open under `#5285`): unpacking `ComputesOracleInTime` chooses the forger's machine
+`(k, Control, machine)` and existential reduction bounds `(tapes, states, C, D)` (raising `clock`
+to `D`) post-adversary. Those bounds are fixed once outside all `(n, clock, q, pkLen, d)` over
+`F.encSchnorrConcreteForkInput` while tying `machine` back to `adv`. For a single `n`-uniform
+`IsPPTOn` and `WithinDiscreteLogControl` solver under unary polynomial-time schedules, see
+`exists_uniformPbsConcreteForkingReduction_of_computesOracleInTime`. -/
 theorem exists_pbsConcreteForkingReduction_of_computesOracleInTime (F : PrimeOrderGroupFamily)
-    {description : ℕ → F.Desc} {width q pkLen : ℕ → ℕ}
-    (hwidth : ComputableInPolyTime width encUnary encUnary)
-    (hwq : ∀ n, 2 ^ width n ≤ F.order (description n))
-    (hpk : ∀ n (u v : F.Carrier (description n)),
-      (encPbsKeyPairWord (F.encode (description n) u, F.encode (description n) v)).length ≤
-        pkLen n)
+    {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary)
     {t : ℕ → ℕ → ℕ} {adv : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
-    (hcomp : ComputesOracleInTime (encProd encBits encBits) t adv)
-    (hq : ∀ n (pkz : List Bool), pkz.length ≤ pkLen n → (adv n pkz).IsQueryBounded (q n)) :
+    (hcomp : ComputesOracleInTime (encProd encBits encBits) t adv) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
-        (machine : MultiTapePTM k Bool Control Bool) (C D : ℕ),
-      ∀ n clock : ℕ, (∀ m ≤ pkLen n, t n m ≤ clock) →
-        ComputesInTimeOn F.encDiscreteLogInput encBits
-          (fun (n', d', pk') =>
-            C * (n' + (F.encDesc d').length + pk'.length + clock + q n + pkLen n + 1) ^ D)
-          (fun (n', d', pk') =>
-            F.pbsConcreteForkingAdversary machine width clock (q n) (pkLen n) n' (d', pk')) ∧
-        IsPPTOn F.encDiscreteLogInput encBits
-          (fun input =>
-            F.pbsConcreteForkingAdversary machine width clock (q n) (pkLen n) input.1 input.2) ∧
+        (machine : MultiTapePTM k Bool Control Bool) (tapes states C D : ℕ),
+      (∀ (n : ℕ) (pkz : List Bool) (State : Type)
+        (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s : State),
+        ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> adv n pkz) s =
+          ProbOracleComp.runWith oracle
+            (machine.runOracle (t n pkz.length) (encProd encUnary encBits (n, pkz))) s ∧
+        ∀ final ∈ (ProbOracleComp.runWith oracle
+            (machine.runOracleConfigFrom (t n pkz.length)
+              (machine.initialConfig (encProd encUnary encBits (n, pkz)))) s).support,
+          final.1.tapes.state = none) ∧
+      ComputesInControlTimeOn F.encSchnorrConcreteForkInput encBits tapes states
+        (fun ((clock, q, pkLen), (n, d, pk)) =>
+          C * (n + (F.encDesc d).length + pk.length + clock + q + pkLen + 1) ^ D)
+        (pbsConcreteForkCore F machine width) ∧
+      IsPPTOn F.encSchnorrConcreteForkInput encBits (pbsConcreteForkCore F machine width) ∧
+      ∀ (n clock q pkLen : ℕ) (d : F.Desc),
+        2 ^ width n ≤ F.order d →
+        (∀ u v : F.Carrier d, (encPbsKeyPairWord (F.encode d u, F.encode d v)).length ≤ pkLen) →
+        (∀ pkz : List Bool, pkz.length ≤ pkLen → (adv n pkz).IsQueryBounded q) →
+        (∀ m ≤ pkLen, t n m ≤ clock) →
         Game.succProbability (wordEufCmaGame (encBitString (width n))
-            (F.pbsStaticInfoNativeROMScheme n (description n) (width n)) (adv n)) ≤
-          pbsConcreteError (q n) n (width n) (Game.succProbability
-            (F.discreteLogGame (fun _ => PMF.pure (description n))
-              (F.pbsConcreteForkingAdversary machine width clock (q n) (pkLen n)) n)) := by
+            (F.pbsStaticInfoNativeROMScheme n d (width n)) (adv n)) ≤
+          pbsConcreteError q n (width n) (Game.succProbability
+            (F.discreteLogGame (fun _ => PMF.pure d)
+              (F.pbsConcreteForkingAdversary machine width clock q pkLen) n)) := by
   obtain ⟨_, k, Control, hfin, machine, hmach⟩ := hcomp
-  obtain ⟨C, D, htime⟩ := F.exists_computesInTimeOn_pbsConcreteForkingAdversary machine hwidth
-  refine ⟨k, Control, hfin, machine, C, D, fun n clock hclock => ?_⟩
-  refine ⟨htime clock (q n) (pkLen n),
-    F.isPPTOn_pbsConcreteForkingAdversary machine hwidth clock (q n) (pkLen n),
-    F.succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le machine width n clock (q n)
-      (pkLen n) (description n) (hwq n) (hpk n) (adv n) (hq n)
-      fun pkz hpkz State oracle s => ?_⟩
+  obtain ⟨tapes, states, C, D, htime⟩ :=
+    F.exists_computesInControlTimeOn_pbsConcreteForkingAdversary machine hwidth
+  refine ⟨k, Control, hfin, machine, tapes, states, C, D,
+    fun n pkz State oracle s => hmach (n, pkz) State oracle s, htime,
+    F.isPPTOn_pbsConcreteForkCore machine hwidth,
+    fun n clock q pkLen d hwq hpk hq hclock =>
+      F.succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le machine width n clock q
+        pkLen d hwq hpk (adv n) hq fun pkz hpkz State oracle s => ?_⟩
   obtain ⟨hlaw, hhalt⟩ := hmach (n, pkz) State oracle s
   rw [hlaw, ← run_interpret_runOracle_eq_of_halted machine oracle _ (hclock pkz.length hpkz) s
     hhalt]
+
+/-- Per-machine schedule-uniform concrete forking reduction step after [PointchevalStern2000],
+[BellareNeven2006], and Abe–Okamoto (CRYPTO 2000) for `pbsStaticInfoNativeROMScheme`.
+
+This theorem falls short of both interactive blind-signature OMUF (left open under `#5293`) and an
+adversary-independent finite-control oracle `Game.SuccWithin` transfer (left open under `#5285`):
+for unary polynomial-time computable schedules `(width, clock, q, pkLen)`, unpacking
+`ComputesOracleInTime` chooses the forger's machine `machine` (tied to `adv`), existential
+uncurried bounds `(tapes, states, C, D)`, and one polynomially bounded `ControlProfile` `B`
+post-adversary (independently of `description`), exporting a single discrete-logarithm adversary
+`dlAdv` certified both `IsPPTOn` (for `F.DiscreteLog`) and `WithinDiscreteLogControl n B` across
+all `n`. -/
+theorem exists_uniformPbsConcreteForkingReduction_of_computesOracleInTime
+    (F : PrimeOrderGroupFamily) {width clock q pkLen : ℕ → ℕ}
+    (hwidth : ComputableInPolyTime width encUnary encUnary)
+    (hclock : ComputableInPolyTime clock encUnary encUnary)
+    (hqPoly : ComputableInPolyTime q encUnary encUnary)
+    (hpkLen : ComputableInPolyTime pkLen encUnary encUnary)
+    {t : ℕ → ℕ → ℕ} {adv : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
+    (hcomp : ComputesOracleInTime (encProd encBits encBits) t adv)
+    (ht : ∀ n m, m ≤ pkLen n → t n m ≤ clock n)
+    (hq : ∀ n (pkz : List Bool), pkz.length ≤ pkLen n → (adv n pkz).IsQueryBounded (q n)) :
+    ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
+        (machine : MultiTapePTM k Bool Control Bool) (tapes states C D : ℕ)
+        (B : ControlProfile),
+      let dlAdv : ℕ → F.Desc × List Bool → ProbComp (List Bool) :=
+        fun n input =>
+          F.pbsConcreteForkingAdversary machine width (clock n) (q n) (pkLen n) n input
+      (∀ (n : ℕ) (pkz : List Bool) (State : Type)
+        (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s : State),
+        ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> adv n pkz) s =
+          ProbOracleComp.runWith oracle
+            (machine.runOracle (t n pkz.length) (encProd encUnary encBits (n, pkz))) s ∧
+        ∀ final ∈ (ProbOracleComp.runWith oracle
+            (machine.runOracleConfigFrom (t n pkz.length)
+              (machine.initialConfig (encProd encUnary encBits (n, pkz)))) s).support,
+          final.1.tapes.state = none) ∧
+      PolynomiallyBounded B.profile ∧
+      ComputesInControlTimeOn F.encSchnorrConcreteForkInput encBits tapes states
+        (fun ((clock', q', pkLen'), (n', d', pk')) =>
+          C * (n' + (F.encDesc d').length + pk'.length + clock' + q' + pkLen' + 1) ^ D)
+        (pbsConcreteForkCore F machine width) ∧
+      IsPPTOn F.encDiscreteLogInput encBits (fun input => dlAdv input.1 input.2) ∧
+      (∀ n : ℕ, F.WithinDiscreteLogControl n B dlAdv) ∧
+      ∀ {description : ℕ → F.Desc},
+        (∀ n, 2 ^ width n ≤ F.order (description n)) →
+        (∀ n (u v : F.Carrier (description n)),
+          (encPbsKeyPairWord (F.encode (description n) u, F.encode (description n) v)).length ≤
+            pkLen n) →
+        ∀ n : ℕ,
+          Game.succProbability (wordEufCmaGame (encBitString (width n))
+              (F.pbsStaticInfoNativeROMScheme n (description n) (width n)) (adv n)) ≤
+            pbsConcreteError (q n) n (width n) (Game.succProbability
+              (F.discreteLogGame (fun m => PMF.pure (description m)) dlAdv n)) := by
+  obtain ⟨k, Control, hfin, machine, tapes, states, C, D, hmach, htime, -, hred⟩ :=
+    F.exists_pbsConcreteForkingReduction_of_computesOracleInTime hwidth hcomp
+  obtain ⟨B, hBpoly, hBwithin⟩ :=
+    F.exists_withinDiscreteLogControl_pbsConcreteForkingAdversary machine hwidth hclock hqPoly
+      hpkLen
+  exact ⟨k, Control, hfin, machine, tapes, states, C, D, B, hmach, hBpoly, htime,
+    F.isPPTOn_pbsConcreteForkingAdversary machine hwidth hclock hqPoly hpkLen,
+    hBwithin, fun {description} hwq hpk n =>
+      hred n (clock n) (q n) (pkLen n) (description n) (hwq n) (hpk n) (hq n) (ht n)⟩
 
 /-- **Concrete-to-asymptotic EUF-CMA bridge**: concrete `WithinDiscreteLogControl` bounds with
 negligible error along polynomially bounded `ControlProfile`s imply asymptotic unblinded

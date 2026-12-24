@@ -10,8 +10,11 @@ module
 import CslibFrontier.Crypto.Computational.PartiallyBlindSig.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontierTests.Crypto.PrimeFieldGroups
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
 
@@ -27,10 +30,14 @@ fork failure conditions). Also checks strict-PPT certificates for keygen, signin
 forking pass, and `pbsForkingAdversary`; honest session completeness; concrete interactive WI
 and two-session partial-blindness bounds on `d23`; asymptotic `EUFCMA` and partial-blindness
 instantiations over `schnorrGroups` and generic groups, negative Bertrand-prime checks,
-resource-bounded WI/partial-blindness/forking bounds, and both asymptotic and concrete boundary
-refutations (`not_partialBlindness_diffTag`, `not_eufCma_pbsStaticInfo_const_group`,
-`not_pbsDiffTag_indistinguishableWithin`, and
-`not_wordEufCma_pbsStaticInfo_withinAllQueries_const_group`).
+Resource-bounded WI/partial-blindness/forking bounds, uniform joint-input and schedule-uniform
+concrete forking certificates (`pbsConcreteForkCore`, `isPPTOn_pbsConcreteForkCore`,
+`exists_computesInControlTimeOn_pbsConcreteForkingAdversary`,
+`exists_uniformPbsConcreteForkingReduction_of_computesOracleInTime`), and both asymptotic and
+concrete boundary refutations (`not_partialBlindness_diffTag`,
+`not_eufCma_pbsStaticInfo_const_group`, `not_pbsDiffTag_indistinguishableWithin`,
+`not_wordEufCma_pbsStaticInfo_withinAllQueries_const_group`, constant-group concrete forking
+extraction on `ZMod 17`, exponential-schedule rejection, and zero-state finite-control rejection).
 -/
 
 namespace CslibFrontierTests.Crypto.PartiallyBlindSigSecurity
@@ -516,5 +523,190 @@ example {ε : ℕ → ℕ → ℝ≥0} {n₀ : ℕ} (hlt : ε n₀ 1 < 1) :
   ⟨schnorrGroups.withinAllQueries_pbsConstGroupForger d23 (fun _ => 2) n₀,
    schnorrGroups.wordEufCmaGame_pbsConstGroupForger_eq_one d23 (fun _ => 2) n₀,
    schnorrGroups.not_wordEufCma_pbsStaticInfo_withinAllQueries_const_group d23 (fun _ => 2) hlt⟩
+
+/-- Concrete `1`-query input-reading word forger for `pbsStaticInfoNativeROMScheme` tests:
+queries the random oracle on `pkz` (capping the reply to `3` bits) and outputs `(pkz, reply)`. -/
+private def pbsOneQueryProbeForger :
+    ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool) :=
+  fun _ pkz => do
+    let c ← List.take 3 <$> ProbOracleComp.query (true, pkz)
+    return (pkz, c)
+
+private theorem isOraclePPT_pbsOneQueryProbeForger :
+    IsOraclePPT (encProd encBits encBits) pbsOneQueryProbeForger := by
+  realize_ppt [pbsOneQueryProbeForger]
+
+private theorem isQueryBounded_pbsOneQueryProbeForger (n : ℕ) (pkz : List Bool) :
+    (pbsOneQueryProbeForger n pkz).IsQueryBounded 1 := by
+  dsimp only [pbsOneQueryProbeForger]
+  exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+    (ProbOracleComp.IsQueryBounded.query (true, pkz))).bind fun _ => .pure _ 0
+
+private theorem encPbsKeyPairWord_d23_length_le (u v : schnorrGroups.Carrier d23) :
+    (encPbsKeyPairWord (schnorrGroups.encode d23 u, schnorrGroups.encode d23 v)).length ≤ 17 := by
+  have hmod : NeZero d23.modulus := ⟨d23.prime_modulus.ne_zero⟩
+  have hu : (schnorrGroups.encode d23 u).length ≤ 5 :=
+    (show (schnorrGroups.encode d23 u).length ≤ d23.modulus.size by
+      simpa only [schnorrGroups, SchnorrGroup.encode, Nat.size_eq_bits_len] using
+        Nat.size_le_size (Nat.le_of_lt (ZMod.val_lt _))).trans (by decide)
+  have hv : (schnorrGroups.encode d23 v).length ≤ 5 :=
+    (show (schnorrGroups.encode d23 v).length ≤ d23.modulus.size by
+      simpa only [schnorrGroups, SchnorrGroup.encode, Nat.size_eq_bits_len] using
+        Nat.size_le_size (Nat.le_of_lt (ZMod.val_lt _))).trans (by decide)
+  enc_len [encPbsKeyPairWord]
+
+-- Positive witness on `d23` (`q = 1`, `pkLen = 17`, zero uninstantiated hypotheses): exercises
+-- exposed `pbsConcreteForkCore`, `isPPTOn_pbsConcreteForkCore`, `ComputesInControlTimeOn`,
+-- `succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le`, and
+-- `exists_pbsConcreteForkingReduction_of_computesOracleInTime` with `machine` tied to `adv`.
+example :
+    IsPPTOn schnorrGroups.encSchnorrConcreteForkInput encBits
+        (schnorrGroups.pbsConcreteForkCore probeMachine (fun _ => 3)) ∧
+      ∃ (t : ℕ → ℕ → ℕ) (k : ℕ) (Control : Type) (_ : Finite Control)
+          (machine : MultiTapePTM k Bool Control Bool) (tapes states C D : ℕ),
+        (∀ (n : ℕ) (pkz : List Bool) (State : Type)
+          (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s : State),
+          ProbOracleComp.runWith oracle ((encProd encBits encBits) <$>
+              pbsOneQueryProbeForger n pkz) s =
+            ProbOracleComp.runWith oracle
+              (machine.runOracle (t n pkz.length) (encProd encUnary encBits (n, pkz))) s) ∧
+        ComputesInControlTimeOn schnorrGroups.encSchnorrConcreteForkInput encBits tapes states
+          (fun ((clock, q, pkLen), (n, d, pk)) =>
+            C * (n + (schnorrGroups.encDesc d).length + pk.length + clock + q + pkLen + 1) ^ D)
+          (schnorrGroups.pbsConcreteForkCore machine (fun _ => 3)) ∧
+        ∀ n : ℕ,
+          Game.succProbability (wordEufCmaGame (encBitString 3)
+              (schnorrGroups.pbsStaticInfoNativeROMScheme n d23 3)
+              (pbsOneQueryProbeForger n)) ≤
+            pbsConcreteError 1 n 3 (Game.succProbability
+              (schnorrGroups.discreteLogGame (fun _ => PMF.pure d23)
+                (schnorrGroups.pbsConcreteForkingAdversary machine (fun _ => 3)
+                  (Finset.sup (Finset.range 18) (t n)) 1 17) n)) := by
+  refine ⟨schnorrGroups.isPPTOn_pbsConcreteForkCore probeMachine (by fun_prop), ?_⟩
+  obtain ⟨t, -, hcomp⟩ :=
+    isOraclePPT_iff_exists_polyBounded_computesOracleInTime.mp isOraclePPT_pbsOneQueryProbeForger
+  obtain ⟨k, Control, hfin, machine, tapes, states, C, D, hmach, htime, -, _⟩ :=
+    schnorrGroups.exists_pbsConcreteForkingReduction_of_computesOracleInTime
+      (width := fun _ => 3) (by fun_prop) hcomp
+  refine ⟨t, k, Control, hfin, machine, tapes, states, C, D,
+    fun n pkz State oracle s => (hmach n pkz State oracle s).1, htime, fun n => ?_⟩
+  have hle : ∀ m ≤ 17, t n m ≤ Finset.sup (Finset.range 18) (t n) := fun m hm =>
+    Finset.le_sup (f := t n) (Finset.mem_range.mpr (by omega))
+  exact schnorrGroups.succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le
+    machine (fun _ => 3) n (Finset.sup (Finset.range 18) (t n)) 1 17 d23 (by decide)
+    encPbsKeyPairWord_d23_length_le (pbsOneQueryProbeForger n)
+    (fun pkz _ => isQueryBounded_pbsOneQueryProbeForger n pkz) fun pkz hpkz State oracle s => by
+      obtain ⟨hlaw, hhalt⟩ := hmach n pkz State oracle s
+      rw [hlaw, ← Turing.MultiTapePTM.run_interpret_runOracle_eq_of_halted machine oracle _
+        (hle pkz.length hpkz) s hhalt]
+
+-- Positive generic-family witness: schedule-uniform concrete forking reduction discharges both
+-- `F.DiscreteLog` (yielding `Negligible` EUF-CMA success probability) and
+-- `Game.SuccWithin ... F.WithinDiscreteLogControl` (via `pbsConcreteError_mono`).
+example (F : PrimeOrderGroupFamily) (description : ℕ → F.Desc) {pkLen : ℕ → ℕ}
+    (hpkLen : ComputableInPolyTime pkLen encUnary encUnary)
+    (hwq : ∀ n, 2 ^ n ≤ F.order (description n))
+    (hpk : ∀ n (u v : F.Carrier (description n)),
+      (encPbsKeyPairWord (F.encode (description n) u, F.encode (description n) v)).length ≤
+        pkLen n)
+    (hDL : F.DiscreteLog fun n => PMF.pure (description n))
+    {εDL : ℕ → Cslib.Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin (F.discreteLogGame fun n => PMF.pure (description n))
+      F.WithinDiscreteLogControl εDL) :
+    Negligible (fun n => Game.succProbability (wordEufCmaGame (encBitString n)
+        (F.pbsStaticInfoNativeROMScheme n (description n) n) (pbsOneQueryProbeForger n))) ∧
+      ∃ B : Cslib.Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+        ∀ n : ℕ,
+          Game.succProbability (wordEufCmaGame (encBitString n)
+              (F.pbsStaticInfoNativeROMScheme n (description n) n) (pbsOneQueryProbeForger n)) ≤
+            pbsConcreteError 1 n n (εDL n B) := by
+  obtain ⟨t, ht, hcomp⟩ :=
+    isOraclePPT_iff_exists_polyBounded_computesOracleInTime.mp isOraclePPT_pbsOneQueryProbeForger
+  obtain ⟨c, d, hle⟩ := ht.exists_le
+  have hcap : ∀ n m, m ≤ pkLen n → t n m ≤ c * (n + pkLen n + 1) ^ d := fun n m hm =>
+    (hle (n, m)).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by dsimp; omega) d))
+  obtain ⟨_, _, _, machine, -, -, -, -, B, -, hBpoly, -, hppt, hwithin, hred⟩ :=
+    F.exists_uniformPbsConcreteForkingReduction_of_computesOracleInTime
+      (width := fun n => n) (clock := fun n => c * (n + pkLen n + 1) ^ d)
+      (q := fun _ => 1) (pkLen := pkLen) (by fun_prop) (by fun_prop) (by fun_prop) hpkLen
+      hcomp hcap (fun n pkz _ => isQueryBounded_pbsOneQueryProbeForger n pkz)
+  let dlAdv : ℕ → F.Desc × List Bool → ProbComp (List Bool) := fun n input =>
+    F.pbsConcreteForkingAdversary machine (fun m => m) (c * (n + pkLen n + 1) ^ d) 1
+      (pkLen n) n input
+  have hdlNeg := hDL dlAdv hppt
+  refine ⟨?_, B, hBpoly, fun n => (hred hwq hpk n).trans (pbsConcreteError_mono 1 n n
+    (hdlog n B dlAdv (hwithin n)))⟩
+  have hbound : ∀ n,
+      (Game.succProbability (wordEufCmaGame (encBitString n)
+          (F.pbsStaticInfoNativeROMScheme n (description n) n) (pbsOneQueryProbeForger n)) : ℝ) ≤
+        ((11 : ℝ) / 2 ^ n) + ((4 : ℝ) / 2 ^ n) +
+          √((2 : ℝ) * (2 * (Game.succProbability
+            (F.discreteLogGame (fun m => PMF.pure (description m)) dlAdv n) : ℝ) +
+            (2 : ℝ) / 2 ^ n)) := fun n => by
+    have hleR := NNReal.coe_le_coe.mpr (hred hwq hpk n)
+    simp only [pbsConcreteError, pbsSlack, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul,
+      NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat, Real.coe_sqrt,
+      Nat.cast_one, one_add_one_eq_two, show ((9 * 1 + 2 : ℕ) : ℝ) = 11 by norm_num,
+      show ((2 * 1 ^ 2 + 1 + 1 : ℕ) : ℝ) = 4 by norm_num] at hleR
+    exact hleR
+  negligible using hbound
+
+-- Negative and boundary witnesses:
+-- 1. Pairing the schedule-uniform concrete forking reduction with the 1-query fixed-group break
+--    `pbsConstGroupForger` on `ZMod 17` (`width = 4`, `n = 6`, `pbsConcreteError 1 6 4 0 < 1`)
+--    forces the extracted strict-PPT discrete-logarithm solver `dlAdv` to achieve strictly
+--    positive success probability `0 < Game.succProbability (primeFields.discreteLogGame ...)`.
+-- 2. Exponential schedules (`2 ^ n`) are rejected by `ComputableInPolyTime _ encUnary encUnary`,
+--    and zero control states cannot satisfy `ComputesInControlTimeOn`.
+example {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool) (tapes C D : ℕ) :
+    let d17 : primeFields.Desc := ⟨17, by norm_num⟩
+    (pbsConcreteError 1 6 4 0 < 1 ∧
+      ∃ dlAdv : ℕ → primeFields.Desc × List Bool → ProbComp (List Bool),
+        IsPPTOn primeFields.encDiscreteLogInput encBits (fun input => dlAdv input.1 input.2) ∧
+        0 < Game.succProbability
+          (primeFields.discreteLogGame (fun _ => PMF.pure d17) dlAdv 6)) ∧
+    ¬ ComputableInPolyTime (fun n : ℕ => 2 ^ n) encUnary encUnary ∧
+    ¬ ComputesInControlTimeOn schnorrGroups.encSchnorrConcreteForkInput encBits tapes 0
+      (fun ((clock, q, pkLen), (n, d, pk)) =>
+        C * (n + (schnorrGroups.encDesc d).length + pk.length + clock + q + pkLen + 1) ^ D)
+      (schnorrGroups.pbsConcreteForkCore machine (fun _ => 3)) := by
+  intro d17
+  have herr0 : pbsConcreteError 1 6 4 0 < 1 := by
+    have hslack : pbsSlack 1 6 4 < 1 :=
+      pbsSlack_lt_one (q := 1) (n := 6) (m := 4) (by norm_num) (by norm_num)
+    refine pbsConcreteError_lt_one hslack ?_
+    rw [← NNReal.coe_lt_coe]
+    push_cast [NNReal.coe_sub hslack.le]
+    norm_num [pbsSlack]
+  have hpk17 : ∀ u v : primeFields.Carrier d17,
+      (encPbsKeyPairWord (primeFields.encode d17 u, primeFields.encode d17 v)).length ≤ 17 := by
+    change ∀ u v : ZMod 17, _
+    decide
+  obtain ⟨t, ht, hcomp⟩ := isOraclePPT_iff_exists_polyBounded_computesOracleInTime.mp
+    (primeFields.isOraclePPT_pbsConstGroupForger d17 (width := fun _ => 4) (by fun_prop))
+  obtain ⟨c, d, hle⟩ := ht.exists_le
+  have hcap : ∀ n m, m ≤ 17 → t n m ≤ c * (n + 18) ^ d := fun n m hm =>
+    (hle (n, m)).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by dsimp; omega) d))
+  obtain ⟨_, _, _, mach17, -, -, -, -, -, -, -, -, hppt17, -, hred17⟩ :=
+    primeFields.exists_uniformPbsConcreteForkingReduction_of_computesOracleInTime
+      (width := fun _ => 4) (clock := fun n => c * (n + 18) ^ d)
+      (q := fun _ => 1) (pkLen := fun _ => 17)
+      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) hcomp hcap
+      (fun n pkz _ => primeFields.withinAllQueries_pbsConstGroupForger d17 (fun _ => 4) n pkz)
+  let dlAdv17 : ℕ → primeFields.Desc × List Bool → ProbComp (List Bool) := fun n input =>
+    primeFields.pbsConcreteForkingAdversary mach17 (fun _ => 4) (c * (n + 18) ^ d) 1 17 n input
+  have hge1 : 1 ≤ pbsConcreteError 1 6 4
+      (Game.succProbability (primeFields.discreteLogGame (fun _ => PMF.pure d17) dlAdv17 6)) := by
+    simpa only [primeFields.wordEufCmaGame_pbsConstGroupForger_eq_one d17 (fun _ => 4) 6] using
+      hred17 (description := fun _ => d17) (fun _ => by decide) (fun _ => hpk17) 6
+  refine ⟨⟨herr0, dlAdv17, hppt17, pos_iff_ne_zero.mpr fun hzero => ?_⟩,
+    fun hexp => ?_, Cslib.Probability.not_computesInControlTimeOn_zero_states⟩
+  · rw [hzero] at hge1
+    exact not_lt_of_ge hge1 herr0
+  · have hb : PolyBounded (fun n : ℕ => n) (fun n : ℕ => 2 ^ n) := by
+      simpa only [encUnary_apply, List.length_replicate] using hexp.polyBounded
+    obtain ⟨n, hn⟩ :=
+      (PolyBounded.polynomiallyBounded (f := fun n => 2 ^ n) hb).eventually_lt_two_pow.exists
+    exact lt_irrefl _ hn
 
 end CslibFrontierTests.Crypto.PartiallyBlindSigSecurity
