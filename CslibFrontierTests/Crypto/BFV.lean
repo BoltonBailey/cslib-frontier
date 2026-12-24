@@ -8,12 +8,14 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.RLWE.BFV.Concrete
+import CslibFrontier.Crypto.Computational.RLWE.MultiKey.Basic
 import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PPT
 import CslibFrontierTests.Crypto.RLWEZeroSecret
+meta import CslibFrontier.Crypto.Computational.RLWE.MultiKey.Basic
 
 /-!
 # Concrete Witnesses and Non-Vacuity Tests for BFV Scale-Invariant RLWE FHE
@@ -36,6 +38,7 @@ External-module witnesses for `CslibFrontier.Crypto.Computational.RLWE.BFV`:
 -/
 
 set_option linter.privateModule false
+set_option linter.hashCommand false
 
 namespace CslibFrontierTests.Crypto.BFV
 
@@ -622,5 +625,56 @@ example :
     (fun _ _ => ⟨0, by norm_num⟩)
 
 end ThresholdFHEConcrete
+
+/-! ### Multi-Key RLWE Relinearization Compiled `@[csimp]` Scaling and Boundary Checks -/
+
+section MultiKeyRelinScaling
+
+open Cslib.Crypto.RLWE.MultiKey
+
+-- Compiled `@[csimp]` evaluation of `MultiKey.bgvMul` at `n = 3, d = 16, q = 67108859, t = 3,
+-- b = 9`, multiplying `m₁ = 1 + X^9` (party `0`) by `m₂ = 2 + X^8` (party `2`) across degree-16
+-- negacyclic wrap-around `(1 + X^9) * (2 + X^8) = 2 + 2 X + X^8 + 2 X^9` in
+-- `(ZMod 3)[X]/(X^16 + 1)`. Succeeds at `ℓ = 3` (`q ≤ 2 ^ 27`, within the worst-case
+-- `mkRelinNoiseBound` decryption margin) and fails when under-decomposed at `ℓ = 1` (`q > 2 ^ 9`).
+private def checkScaledMultiKeyBGVMul (ℓ : ℕ) : Bool :=
+  let q := 67108859
+  let t : ℕ := 3
+  let b := 9
+  let s : Fin 3 → Negacyclic (ZMod q) 16 := fun i =>
+    Negacyclic.ofCoeffs fun p => if p.val = i.val then 1 else if p.val = i.val + 1 then -1 else 0
+  let r : Fin 3 → Negacyclic (ZMod q) 16 := fun i =>
+    Negacyclic.ofCoeffs fun p => if p.val = i.val + 2 then 1 else 0
+  let a : Fin ℓ → Negacyclic (ZMod q) 16 := fun k =>
+    Negacyclic.ofCoeffs fun p => ((1024 * (k.val + 1) + 17 * p.val + 3 : ℕ) : ZMod q)
+  let a' : Fin ℓ → Negacyclic (ZMod q) 16 := fun k =>
+    Negacyclic.ofCoeffs fun p => ((2048 * (k.val + 1) + 29 * p.val + 5 : ℕ) : ZMod q)
+  let e : Negacyclic ℤ 16 := Negacyclic.ofCoeffs fun p => if p.val = 0 then 1 else 0
+  let rks : Fin 3 → MKRelinKey 16 q ℓ := fun i =>
+    { bVec := fun k => a k * s i + castPoly ((t : ℤ) • e)
+      dVec := fun k => a k * r i + (2 ^ (k.val * b) : ZMod q) • s i + castPoly ((t : ℤ) • e)
+      fVec := fun k => a' k * s i + (2 ^ (k.val * b) : ZMod q) • r i + castPoly ((t : ℤ) • e) }
+  let m₁ : Negacyclic (ZMod t) 16 :=
+    Negacyclic.ofCoeffs fun p => if p.val = 0 then 1 else if p.val = 9 then 1 else 0
+  let m₂ : Negacyclic (ZMod t) 16 :=
+    Negacyclic.ofCoeffs fun p => if p.val = 0 then 2 else if p.val = 8 then 1 else 0
+  let ct₁ : MKCiphertext 3 16 q :=
+    MKCiphertext.ofSingle 0 (BGV.encrypt t (s 0)
+      (Negacyclic.ofCoeffs fun p => ((5000 * (p.val + 1) + 11 : ℕ) : ZMod q)) e m₁)
+  let ct₂ : MKCiphertext 3 16 q :=
+    MKCiphertext.ofSingle 2 (BGV.encrypt t (s 2)
+      (Negacyclic.ofCoeffs fun p => ((7000 * (p.val + 1) + 13 : ℕ) : ZMod q)) e m₂)
+  let v₁ : Negacyclic ℤ 16 := centerLiftPoly m₁ + (t : ℤ) • e
+  let v₂ : Negacyclic ℤ 16 := centerLiftPoly m₂ + (t : ℤ) • e
+  let prod := bgvMul b a' rks ct₁ ct₂
+  decide (∀ p, |v₁.coeffs p| ≤ 4) &&
+    decide (∀ p, |v₂.coeffs p| ≤ 2) &&
+    (2 * (16 * 4 * 2 + t * mkRelinNoiseBound 3 16 b ℓ 1 1 1 1 1 + t * 3 * 1) < q) &&
+    decide (bgvDecrypt t prod (fun i => mkPartial t prod i (s i) e) = m₁ * m₂)
+
+#guard checkScaledMultiKeyBGVMul 3
+#guard !checkScaledMultiKeyBGVMul 1
+
+end MultiKeyRelinScaling
 
 end CslibFrontierTests.Crypto.BFV

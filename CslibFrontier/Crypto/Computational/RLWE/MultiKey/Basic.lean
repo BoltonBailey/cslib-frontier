@@ -55,12 +55,15 @@ and scale-invariant BFV [FanVercauteren2012].
   `Cslib.Crypto.RLWE.MultiKey.MKCiphertext.expand`: `n`-party RLWE ciphertext, decryption phase,
   homomorphic addition, plaintext-polynomial scaling, single-key lifting, and party-set expansion.
 * `Cslib.Crypto.RLWE.MultiKey.MKQuadCiphertext`,
-  `Cslib.Crypto.RLWE.MultiKey.MKQuadCiphertext.phase`, `Cslib.Crypto.RLWE.MultiKey.tensorMul`:
-  quadratic multi-key ciphertext, its phase, and tensor product.
+  `Cslib.Crypto.RLWE.MultiKey.MKQuadCiphertext.phase`, `Cslib.Crypto.RLWE.MultiKey.tensorMul`,
+  `Cslib.Crypto.RLWE.MultiKey.tensorMulImpl`: quadratic multi-key ciphertext, its phase, tensor
+  product, and materialized `Vector`-backed `@[csimp]` compiler implementation.
 * `Cslib.Crypto.RLWE.MultiKey.MKRelinKey`, `Cslib.Crypto.RLWE.MultiKey.IsMKRelinKey`,
-  `Cslib.Crypto.RLWE.MultiKey.mkRelin`, `Cslib.Crypto.RLWE.MultiKey.mkRelinNoiseBound`,
-  `Cslib.Crypto.RLWE.MultiKey.bgvMul`: non-interactive CRS-based relinearization key and its
-  `IsKSK`-based validity predicate, relinearization, its `ℓ_∞` noise bound, and BGV multiplication.
+  `Cslib.Crypto.RLWE.MultiKey.mkRelin`, `Cslib.Crypto.RLWE.MultiKey.mkRelinImpl`,
+  `Cslib.Crypto.RLWE.MultiKey.mkRelinNoiseBound`, `Cslib.Crypto.RLWE.MultiKey.bgvMul`,
+  `Cslib.Crypto.RLWE.MultiKey.bgvMulImpl`: non-interactive CRS-based relinearization key and its
+  `IsKSK`-based validity predicate, relinearization, its `ℓ_∞` noise bound, BGV multiplication,
+  and their materialized `Vector`-backed `@[csimp]` compiler implementations.
 * `Cslib.Crypto.RLWE.MultiKey.mkPartial`, `Cslib.Crypto.RLWE.MultiKey.mkCombine`,
   `Cslib.Crypto.RLWE.MultiKey.bfvDecrypt`, `Cslib.Crypto.RLWE.MultiKey.bgvDecrypt`,
   `Cslib.Crypto.RLWE.MultiKey.mkPartialReal`, `Cslib.Crypto.RLWE.MultiKey.mkPartialSim`: 1-round
@@ -204,6 +207,39 @@ structure MKQuadCiphertext (n d q : ℕ) where
   c1 := fun i => -(ct₁.masks i * ct₂.body + ct₂.masks i * ct₁.body)
   c2 := fun i j => ct₁.masks i * ct₂.masks j
 
+private def polyToVec {R : Type*} {d : ℕ} (p : Negacyclic R d) : Vector R d :=
+  Vector.ofFn p.coeffs
+
+private def vecToPoly {R : Type*} {d : ℕ} (v : Vector R d) : Negacyclic R d :=
+  Negacyclic.ofCoeffs fun r => v[r.val]
+
+private theorem vecToPoly_polyToVec {R : Type*} {d : ℕ} (p : Negacyclic R d) :
+    vecToPoly (polyToVec p) = p := by
+  ext r
+  exact Vector.getElem_ofFn r.isLt
+
+/-- Materialized `Vector`-backed compiler implementation of `tensorMul`, tabulating the input
+masks and bodies together with `c0`, `c1 i`, and `c2 i j` into `Vector (ZMod q) d` tables once so
+downstream coefficient reads do not re-evaluate negacyclic products. -/
+def tensorMulImpl {n d q : ℕ} (ct₁ ct₂ : MKCiphertext n d q) : MKQuadCiphertext n d q :=
+  let m₁ : Vector (Vector (ZMod q) d) n := Vector.ofFn fun i => polyToVec (ct₁.masks i)
+  let b₁ : Vector (ZMod q) d := polyToVec ct₁.body
+  let m₂ : Vector (Vector (ZMod q) d) n := Vector.ofFn fun i => polyToVec (ct₂.masks i)
+  let b₂ : Vector (ZMod q) d := polyToVec ct₂.body
+  let c0Vec : Vector (ZMod q) d := polyToVec (vecToPoly b₁ * vecToPoly b₂)
+  let c1Tbl : Vector (Vector (ZMod q) d) n := Vector.ofFn fun i =>
+    polyToVec (-(vecToPoly m₁[i.val] * vecToPoly b₂ + vecToPoly m₂[i.val] * vecToPoly b₁))
+  let c2Tbl : Vector (Vector (Vector (ZMod q) d) n) n := Vector.ofFn fun i =>
+    Vector.ofFn fun j => polyToVec (vecToPoly m₁[i.val] * vecToPoly m₂[j.val])
+  { c0 := vecToPoly c0Vec
+    c1 := fun i => vecToPoly c1Tbl[i.val]
+    c2 := fun i j => vecToPoly c2Tbl[i.val][j.val] }
+
+/-- Compiled code replaces `tensorMul` with `tensorMulImpl`. -/
+@[csimp] theorem tensorMul_eq_tensorMulImpl : @tensorMul = @tensorMulImpl := by
+  funext n d q ct₁ ct₂
+  simp only [tensorMul, tensorMulImpl, Vector.getElem_ofFn, Fin.eta, vecToPoly_polyToVec]
+
 /-- The quadratic phase of `tensorMul ct₁ ct₂` equals the product of the input phases. -/
 theorem phase_tensorMul {n d q : ℕ} (s : Fin n → Negacyclic (ZMod q) d)
     (ct₁ ct₂ : MKCiphertext n d q) :
@@ -252,6 +288,59 @@ second CRS vector `a'` and each party's independently generated `MKRelinKey`. -/
   let yMask (i j : Fin n) := ∑ m : Fin ℓ, castPoly (polyDecomp b ℓ (x i j) m) * a' m
   { masks := fun t => -qct.c1 t - ∑ i, z i t - ∑ j, yMask t j
     body := qct.c0 - ∑ i, ∑ j, yBody i j }
+
+private structure PairRelinVec (q d : ℕ) where
+  z : Vector (ZMod q) d
+  yBody : Vector (ZMod q) d
+  yMask : Vector (ZMod q) d
+
+/-- Materialized `Vector`-backed compiler implementation of `mkRelin`, tabulating the CRS/key
+polynomials together with `qct.c2 i j`, `polyDecomp b ℓ (qct.c2 i j)`, `x i j`,
+`polyDecomp b ℓ (x i j)`, and the output masks and body into `Vector (ZMod q) d` and `Vector ℤ d`
+tables once per `(i, j)` pair instead of nested `Fin d → ZMod q` closures. -/
+def mkRelinImpl {n d q ℓ : ℕ} (b : ℕ) (a' : Fin ℓ → Negacyclic (ZMod q) d)
+    (rks : Fin n → MKRelinKey d q ℓ) (qct : MKQuadCiphertext n d q) : MKCiphertext n d q :=
+  let a'Tbl : Vector (Vector (ZMod q) d) ℓ := Vector.ofFn fun m => polyToVec (a' m)
+  let rkVec : Vector (MKRelinKey d q ℓ) n := Vector.ofFn rks
+  let bTbl : Vector (Vector (Vector (ZMod q) d) ℓ) n :=
+    Vector.ofFn fun i => Vector.ofFn fun k => polyToVec (rkVec[i.val].bVec k)
+  let dTbl : Vector (Vector (Vector (ZMod q) d) ℓ) n :=
+    Vector.ofFn fun i => Vector.ofFn fun k => polyToVec (rkVec[i.val].dVec k)
+  let fTbl : Vector (Vector (Vector (ZMod q) d) ℓ) n :=
+    Vector.ofFn fun i => Vector.ofFn fun k => polyToVec (rkVec[i.val].fVec k)
+  let pairs : Vector (Vector (PairRelinVec q d) n) n :=
+    Vector.ofFn fun i => Vector.ofFn fun j =>
+      let c2Vec : Vector (ZMod q) d := polyToVec (qct.c2 i j)
+      let uIntTbl : Vector (Vector ℤ d) ℓ :=
+        Vector.ofFn fun k => polyToVec (polyDecomp b ℓ (vecToPoly c2Vec) k)
+      let uModTbl : Vector (Vector (ZMod q) d) ℓ :=
+        Vector.ofFn fun k => polyToVec (castPoly (vecToPoly uIntTbl[k.val]))
+      let zVec : Vector (ZMod q) d :=
+        polyToVec (∑ k : Fin ℓ, vecToPoly uModTbl[k.val] * vecToPoly dTbl[i.val][k.val])
+      let xVec : Vector (ZMod q) d :=
+        polyToVec (∑ k : Fin ℓ, vecToPoly uModTbl[k.val] * vecToPoly bTbl[j.val][k.val])
+      let vIntTbl : Vector (Vector ℤ d) ℓ :=
+        Vector.ofFn fun m => polyToVec (polyDecomp b ℓ (vecToPoly xVec) m)
+      let vModTbl : Vector (Vector (ZMod q) d) ℓ :=
+        Vector.ofFn fun m => polyToVec (castPoly (vecToPoly vIntTbl[m.val]))
+      let yBodyVec : Vector (ZMod q) d :=
+        polyToVec (∑ m : Fin ℓ, vecToPoly vModTbl[m.val] * vecToPoly fTbl[i.val][m.val])
+      let yMaskVec : Vector (ZMod q) d :=
+        polyToVec (∑ m : Fin ℓ, vecToPoly vModTbl[m.val] * vecToPoly a'Tbl[m.val])
+      ⟨zVec, yBodyVec, yMaskVec⟩
+  let masksTbl : Vector (Vector (ZMod q) d) n :=
+    Vector.ofFn fun t =>
+      polyToVec (-qct.c1 t - ∑ i : Fin n, vecToPoly pairs[i.val][t.val].z -
+        ∑ j : Fin n, vecToPoly pairs[t.val][j.val].yMask)
+  let bodyVec : Vector (ZMod q) d :=
+    polyToVec (qct.c0 - ∑ i : Fin n, ∑ j : Fin n, vecToPoly pairs[i.val][j.val].yBody)
+  { masks := fun t => vecToPoly masksTbl[t.val]
+    body := vecToPoly bodyVec }
+
+/-- Compiled code replaces `mkRelin` with `mkRelinImpl`. -/
+@[csimp] theorem mkRelin_eq_mkRelinImpl : @mkRelin = @mkRelinImpl := by
+  funext n d q ℓ b a' rks qct
+  simp only [mkRelin, mkRelinImpl, Vector.getElem_ofFn, Fin.eta, vecToPoly_polyToVec]
 
 /-- Worst-case unscaled `ℓ_∞` noise bound for `mkRelin`. -/
 @[expose] def mkRelinNoiseBound (n d b ℓ B_s B_r B_b B_d B_f : ℕ) : ℕ :=
@@ -362,6 +451,18 @@ theorem mkRelin_phase_and_noise_le {n d q ℓ η b B_s B_r B_b B_d B_f : ℕ} [N
 @[expose] def bgvMul {n d q ℓ : ℕ} (b : ℕ) (a' : Fin ℓ → Negacyclic (ZMod q) d)
     (rks : Fin n → MKRelinKey d q ℓ) (ct₁ ct₂ : MKCiphertext n d q) : MKCiphertext n d q :=
   mkRelin b a' rks (tensorMul ct₁ ct₂)
+
+/-- Materialized `Vector`-backed compiler implementation of `bgvMul`, composing `tensorMulImpl`
+with `mkRelinImpl` so quadratic tensor terms and two-stage gadget decompositions are evaluated once
+per party pair. -/
+def bgvMulImpl {n d q ℓ : ℕ} (b : ℕ) (a' : Fin ℓ → Negacyclic (ZMod q) d)
+    (rks : Fin n → MKRelinKey d q ℓ) (ct₁ ct₂ : MKCiphertext n d q) : MKCiphertext n d q :=
+  mkRelinImpl b a' rks (tensorMulImpl ct₁ ct₂)
+
+/-- Compiled code replaces `bgvMul` with `bgvMulImpl`. -/
+@[csimp] theorem bgvMul_eq_bgvMulImpl : @bgvMul = @bgvMulImpl := by
+  funext n d q ℓ b a' rks ct₁ ct₂
+  rw [bgvMul, mkRelin_eq_mkRelinImpl, tensorMul_eq_tensorMulImpl, bgvMulImpl]
 
 /-- Phase and `ℓ_∞` noise bound for `bgvMul` (`η = t`): under `[NeZero q]` and `q ≤ 2 ^ (ℓ * b)`,
 given valid relinearization keys and input phases `castPoly vᵣ` reducing to `mᵣ` modulo `t` with
@@ -599,6 +700,56 @@ private example :
         Negacyclic.ofCoeffs ![256] ∧
       ct.masks 1 * s 1 ≠ 0 ∧
       bgvDecrypt 3 ct ![mkPartial 3 ct 0 (s 0) 0, 0] ≠ Negacyclic.ofCoeffs ![0] := by
+  decide +kernel
+
+-- Non-scalar degree `d = 2` positive and negative gadget-boundary witness for the materialized
+-- `tensorMulImpl`, `mkRelinImpl`, and `bgvMulImpl` implementations (`n = 2, q = 262139, t = 3,
+-- b = 9`): multiplying `m₁ = X` (party `0`) by `m₂ = 1 + X` (party `1`) in `(ZMod 3)[X]/(X^2 + 1)`
+-- exercises negacyclic wrap-around `X^2 = -1 ≡ 2` (`m₁ * m₂ = ![2, 1]`) under `ℓ = 2`
+-- (`q ≤ 2 ^ 18`), agrees with `bgvMul`, handles the `n = 0, ℓ = 0` empty-party boundary, and fails
+-- decryption when truncated to `ℓ_bad = 1` (`q > 2 ^ 9 = 512`).
+private example :
+    let q := 262139
+    let t : ℕ := 3
+    let b := 9
+    let s : Fin 2 → Negacyclic (ZMod q) 2 :=
+      ![Negacyclic.ofCoeffs ![1, 1], Negacyclic.ofCoeffs ![1, -1]]
+    let r : Fin 2 → Negacyclic (ZMod q) 2 :=
+      ![Negacyclic.ofCoeffs ![-1, 1], Negacyclic.ofCoeffs ![1, 0]]
+    let a : Fin 2 → Negacyclic (ZMod q) 2 :=
+      fun k => Negacyclic.ofCoeffs ![((k.val + 2 : ℕ) : ZMod q), 5]
+    let a' : Fin 2 → Negacyclic (ZMod q) 2 :=
+      fun k => Negacyclic.ofCoeffs ![7, ((k.val + 3 : ℕ) : ZMod q)]
+    let e : Negacyclic ℤ 2 := Negacyclic.ofCoeffs ![1, -1]
+    let rks (ℓ : ℕ) (aL a'L : Fin ℓ → Negacyclic (ZMod q) 2) : Fin 2 → MKRelinKey 2 q ℓ :=
+      fun i =>
+        { bVec := fun k => aL k * s i + castPoly ((t : ℤ) • e)
+          dVec := fun k => aL k * r i + (2 ^ (k.val * b) : ZMod q) • s i + castPoly ((t : ℤ) • e)
+          fVec := fun k => a'L k * s i + (2 ^ (k.val * b) : ZMod q) • r i + castPoly ((t : ℤ) • e) }
+    let m₁ : Negacyclic (ZMod t) 2 := Negacyclic.ofCoeffs ![0, 1]
+    let m₂ : Negacyclic (ZMod t) 2 := Negacyclic.ofCoeffs ![1, 1]
+    let v₁ : Negacyclic ℤ 2 := centerLiftPoly m₁ + (t : ℤ) • e
+    let v₂ : Negacyclic ℤ 2 := centerLiftPoly m₂ + (t : ℤ) • e
+    let ct₁ : MKCiphertext 2 2 q :=
+      MKCiphertext.ofSingle 0 (BGV.encrypt t (s 0) (Negacyclic.ofCoeffs ![1200, 750]) e m₁)
+    let ct₂ : MKCiphertext 2 2 q :=
+      MKCiphertext.ofSingle 1 (BGV.encrypt t (s 1) (Negacyclic.ofCoeffs ![900, 1100]) e m₂)
+    let prodOk := bgvMulImpl b a' (rks 2 a a') ct₁ ct₂
+    let prodBad := bgvMulImpl b (fun k : Fin 1 => a' ⟨k.val, by omega⟩)
+      (rks 1 (fun k : Fin 1 => a ⟨k.val, by omega⟩) (fun k : Fin 1 => a' ⟨k.val, by omega⟩)) ct₁ ct₂
+    let emptyProd := bgvMulImpl b (Fin.elim0 : Fin 0 → Negacyclic (ZMod 17) 2) Fin.elim0
+      ⟨Fin.elim0, Negacyclic.ofCoeffs ![3, 4]⟩ ⟨Fin.elim0, Negacyclic.ofCoeffs ![5, 6]⟩
+    q ≤ 2 ^ (2 * b) ∧
+      (∀ p, |v₁.coeffs p| ≤ 3) ∧
+      (∀ p, |v₂.coeffs p| ≤ 4) ∧
+      2 * (2 * 3 * 4 + t * mkRelinNoiseBound 2 2 b 2 1 1 1 1 1 + t * 2 * 1) < q ∧
+      (∀ i, prodOk.masks i = (bgvMul b a' (rks 2 a a') ct₁ ct₂).masks i) ∧
+      prodOk.body = (bgvMul b a' (rks 2 a a') ct₁ ct₂).body ∧
+      bgvDecrypt t prodOk (fun i => mkPartial t prodOk i (s i) e) = Negacyclic.ofCoeffs ![2, 1] ∧
+      emptyProd.body = Negacyclic.ofCoeffs ![3, 4] * Negacyclic.ofCoeffs ![5, 6] ∧
+      ¬ (q ≤ 2 ^ (1 * b)) ∧
+      bgvDecrypt t prodBad (fun i => mkPartial t prodBad i (s i) e) ≠
+        Negacyclic.ofCoeffs ![2, 1] := by
   decide +kernel
 
 end Cslib.Crypto.RLWE.MultiKey
