@@ -632,13 +632,11 @@ theorem realizes_csrAdjustBody :
     | exact henv.fits_const (by decide) | exact henv.fits_of_le_n_max (by omega)
     | exact henv.fbStart_safe (by omega) | omega)
 
-private theorem csrAdjustStarts_unchanged_ge (b : ℕ) (dec : Bool) :
-    ∀ k (f : ℕ → ℕ) x, b + 1 + k ≤ x → csrAdjustStarts b dec k f x = f x
-  | 0, _, _, _ => rfl
-  | k + 1, f, x, hx => by
-    dsimp only [csrAdjustStarts]
-    rw [Function.update_of_ne (by omega)]
-    exact csrAdjustStarts_unchanged_ge b dec k f x (by omega)
+private theorem csrAdjustStarts_unchanged_ge (b : ℕ) (dec : Bool)
+    (k : ℕ) (f : ℕ → ℕ) (x : ℕ) (hx : b + 1 + k ≤ x) :
+    csrAdjustStarts b dec k f x = f x := by
+  simp only [csrAdjustStarts]
+  split_ifs <;> omega
 
 /-- Postcondition for the `csrAdjustBodyProg` range-fold loop. -/
 structure CsrAdjustLoopSpec (c U V w n_max base b : ℕ) (dec : Bool) (m : ℕ)
@@ -689,7 +687,8 @@ theorem csrAdjustLoop_spec {c U V w n_max base b : ℕ} {dec : Bool}
         base + offFbStart c U V w n_max +
           packedWords (numBucketsWhp n_max + 1) (globalPtrBits n_max) w ≤ x) →
         t.mem x = s.mem x)
-    ⟨rfl, hfb, fun _ _ => rfl⟩ fun j hj ⟨⟩ t ⟨hfr, hfb_t, hout⟩ => by
+    ⟨rfl, fun x hx => (hfb x hx).trans (congrFun (csrAdjustStarts_zero b dec f₀) x).symm,
+      fun _ _ => rfl⟩ fun j hj ⟨⟩ t ⟨hfr, hfb_t, hout⟩ => by
       set idx := b + 1 + j
       have hfk_idx := csrAdjustStarts_unchanged_ge b dec j f₀ idx le_rfl
       set nxtVal :=
@@ -720,8 +719,9 @@ theorem csrAdjustLoop_spec {c U V w n_max base b : ℕ} {dec : Bool}
           · rw [ite_eq_right hpos_fk]
             exact (by simp only [nxtVal, ↓reduceIte]; omega : nxtVal = 0) ▸ hwr 0
       exact ⟨trivial, hrun.validProg, hrun.clientState_eq ▸ ⟨hfr,
-        fun x hx => readPacked_writePacked_update hw
-          (lt_two_pow_globalPtrBits_of_le_n_max hnxt_le) (hfb_t x hx),
+        fun x hx => (readPacked_writePacked_update hw
+          (lt_two_pow_globalPtrBits_of_le_n_max hnxt_le) (hfb_t x hx)).trans
+          (congrFun (csrAdjustStarts_succ b dec j f₀) x).symm,
         fun x hx => (writePacked_outside hw _
           (by omega : idx < numBucketsWhp n_max + 1) _ (by omega)).trans (hout x hx)⟩⟩
   exact ⟨hfr, hvp, hfb', hout⟩

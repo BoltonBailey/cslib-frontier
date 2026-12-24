@@ -37,9 +37,9 @@ succinct dynamic dictionary (`Cslib.DataStructure.Dictionary.SuccinctWhp`):
   `smallInsert`, `smallDelete`, `ValidSmallState`: deterministic small-regime dictionary model.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.permuteByTarget`: in-place cycle-following slot
   rearrangement.
-* `Cslib.DataStructure.Dictionary.SuccinctWhp.CsrState`, `csrQuery`, `csrInsert`, `csrDelete`,
-  `ValidCsrState`, `checkBalancedBucketNat`, `checkGoodSeedOnState`: CSR fallback dictionary and
-  self-healing eligibility checker.
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.CsrState`, `csrAdjustStarts`, `csrQuery`,
+  `csrInsert`, `csrDelete`, `ValidCsrState`, `checkBalancedBucketNat`, `checkGoodSeedOnState`:
+  CSR fallback dictionary and self-healing eligibility checker.
 
 ## Main results
 
@@ -47,9 +47,10 @@ succinct dynamic dictionary (`Cslib.DataStructure.Dictionary.SuccinctWhp`):
   `smallDelete_spec`: exact `Dynamic.step` refinement in the small regime.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.permuteByTarget_spec`: exact in-place bijection
   specification of `permuteByTarget`.
-* `Cslib.DataStructure.Dictionary.SuccinctWhp.csrQuery_spec`, `csrInsert_spec`, `csrDelete_spec`,
-  `checkGoodSeedOnState_spec`: exact `Dynamic.step` refinement in CSR fallback mode and exact
-  equivalence with `GoodSeedOnState`.
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.csrAdjustStarts_zero`, `csrAdjustStarts_succ`,
+  `csrQuery_spec`, `csrInsert_spec`, `csrDelete_spec`, `checkGoodSeedOnState_spec`: exact
+  `Function.update` recurrence for `csrAdjustStarts`, `Dynamic.step` refinement in CSR fallback
+  mode, and exact equivalence with `GoodSeedOnState`.
 -/
 
 public section
@@ -473,13 +474,14 @@ structure CsrState where
     (Function.update q1 idx (q1 (idx - 1)), Function.update v1 idx (v1 (idx - 1)))
 
 /-- Adjust `fbStart (b + 1 + k)` by `-1` (if `dec = true`) or `+1` (if `dec = false`) for
-`k = 0 .. cnt - 1`. -/
-@[expose] def csrAdjustStarts (b : ℕ) (dec : Bool) : ℕ → (ℕ → ℕ) → (ℕ → ℕ)
-  | 0, f => f
-  | cnt + 1, f =>
-    let f1 := csrAdjustStarts b dec cnt f
-    let idx := b + 1 + cnt
-    Function.update f1 idx (if dec then f1 idx - 1 else f1 idx + 1)
+`k = 0 .. cnt - 1`. Defined directly by range membership `[b + 1, b + 1 + cnt)` so each
+lookup evaluates `f x` at most once (`O(1)` overhead per update rather than `Θ(2 ^ cnt)`
+eta-expanded `Function.update` recursion). -/
+@[expose] def csrAdjustStarts (b : ℕ) (dec : Bool) (cnt : ℕ) (f : ℕ → ℕ) (x : ℕ) : ℕ :=
+  if b + 1 ≤ x ∧ x < b + 1 + cnt then
+    if dec then f x - 1 else f x + 1
+  else
+    f x
 
 /-- CSR fallback lookup of `(b, q_val)`. -/
 @[expose] def csrQuery (csr : CsrState) (b q_val : ℕ) : Option ℕ :=
@@ -607,21 +609,29 @@ theorem csrShiftUp_apply (N cnt : ℕ) (hcnt : cnt ≤ N) (qArr vArr : ℕ → �
     have := ih (by omega)
     grind
 
+/-- Zero-step identity for `csrAdjustStarts`. -/
+theorem csrAdjustStarts_zero (b : ℕ) (dec : Bool) (f : ℕ → ℕ) :
+    csrAdjustStarts b dec 0 f = f := by
+  funext x
+  simp only [csrAdjustStarts]
+  split_ifs <;> omega
+
+/-- One-step `Function.update` recurrence for `csrAdjustStarts`, matching the imperative
+in-place bucket-start adjustment loop. -/
+theorem csrAdjustStarts_succ (b : ℕ) (dec : Bool) (cnt : ℕ) (f : ℕ → ℕ) :
+    csrAdjustStarts b dec (cnt + 1) f =
+      Function.update (csrAdjustStarts b dec cnt f) (b + 1 + cnt)
+        (if dec then csrAdjustStarts b dec cnt f (b + 1 + cnt) - 1
+         else csrAdjustStarts b dec cnt f (b + 1 + cnt) + 1) := by
+  funext x
+  grind [csrAdjustStarts, Function.update_apply]
+
 private theorem csrAdjustStarts_apply {b M : ℕ} (hb : b < M) (dec : Bool)
     (f : ℕ → ℕ) (x : ℕ) :
     csrAdjustStarts b dec (M - b) f x =
       if b + 1 ≤ x ∧ x ≤ M then (if dec then f x - 1 else f x + 1) else f x := by
-  have hlim : b + 1 + (M - b) = M + 1 := by omega
-  simp only [adjust (M - b), hlim, Nat.lt_succ_iff]
-where
-  adjust (cnt : ℕ) :
-      csrAdjustStarts b dec cnt f x =
-        if b + 1 ≤ x ∧ x < b + 1 + cnt then (if dec then f x - 1 else f x + 1) else f x := by
-    induction cnt generalizing x with
-    | zero => simp [csrAdjustStarts]
-    | succ cnt ih =>
-      dsimp only [csrAdjustStarts]
-      grind
+  simp only [csrAdjustStarts]
+  split_ifs <;> omega
 
 private theorem csrAdjustStarts_props {b M : ℕ} {f : ℕ → ℕ}
     (hadj : ∀ j < M, f j ≤ f (j + 1)) (hb : b < M) (dec : Bool)
@@ -959,6 +969,119 @@ theorem csrInsert_spec {U V n_max : ℕ} (hnU : n_max ≤ U) {h1 : ℕ → ℕ} 
               (hqi'.symm.trans hqv_new.1))) hxu
           · obtain ⟨hqe, hve⟩ := hqv_orig hbx_lt hhi hne
             exact ⟨_, hlo, hhi, hqe.symm.trans hqi', hve.symm.trans hwi'⟩
+
+-- Positive executable large-`M` scaling witness (`M = numBucketsWhp (2 ^ 128) ≥ 2 ^ 25` buckets):
+-- exercises multi-bucket `csrInsert` (fresh inserts + overwrite), `csrDelete` (with `csrShiftDown`
+-- across buckets), `csrQuery`, and `fbStart` reads well beyond `M = 25`.
+private example :
+    let M := numBucketsWhp (2 ^ 128)
+    let csr₀ : CsrState := ⟨fun _ => 0, fun _ => 0, fun _ => 0⟩
+    let csr₁ := csrInsert M csr₀ 0 42 100
+    let csr₂ := csrInsert M csr₁ 5 77 200
+    let csr₃ := csrInsert M csr₂ 0 42 300
+    let csr₄ := csrDelete M csr₃ 0 42
+    2 ^ 25 ≤ M ∧
+    csr₃.fbStart 0 = 0 ∧ csr₃.fbStart 1 = 1 ∧ csr₃.fbStart 5 = 1 ∧
+    csr₃.fbStart 6 = 2 ∧ csr₃.fbStart M = 2 ∧
+    csrQuery csr₃ 0 42 = some 300 ∧ csrQuery csr₃ 5 77 = some 200 ∧
+    csr₄.fbStart 0 = 0 ∧ csr₄.fbStart 1 = 0 ∧ csr₄.fbStart 5 = 0 ∧
+    csr₄.fbStart 6 = 1 ∧ csr₄.fbStart M = 1 ∧
+    csrQuery csr₄ 0 42 = none ∧ csrQuery csr₄ 5 77 = some 200 := by
+  decide
+
+private theorem validCsrState_empty (U V n_max : ℕ) (h1 : ℕ → ℕ) :
+    ValidCsrState U V n_max h1 ⟨fun _ => 0, fun _ => 0, fun _ => 0⟩ (Dictionary.empty U) :=
+  ⟨rfl, fun _ _ => le_rfl, Nat.zero_le _, fun _ _ _ _ h => absurd h (Nat.not_lt_zero _),
+    fun _ _ _ _ _ h => absurd h (Nat.not_lt_zero _),
+    fun _ => ⟨iff_of_true rfl fun _ _ h => absurd h (Nat.not_lt_zero _),
+      fun _ => iff_of_false (by simp [Dictionary.empty]) fun ⟨_, _, h, _⟩ =>
+        Nat.not_lt_zero _ h⟩⟩
+
+-- Positive `ValidCsrState` refinement witness on two distinct Feistel buckets (`0` and `5`) sharing
+-- quotient `0` across `numBucketsWhp (2 ^ 128)` buckets via `csrInsert_spec`, `csrDelete_spec`,
+-- and `csrQuery_spec`.
+private example :
+    let U := 2 ^ 128
+    let h1 : ℕ → ℕ := fun _ => 0
+    let M := numBucketsWhp U
+    let u₀ : Fin U := ⟨0, by positivity⟩
+    let u₅ : Fin U := ⟨5, by norm_num⟩
+    let csr₀ : CsrState := ⟨fun _ => 0, fun _ => 0, fun _ => 0⟩
+    let csr₁ :=
+      csrInsert M csr₀ (feistelBucket (bWhp U) h1 u₀.val) (keyQuotient (bWhp U) u₀.val) 100
+    let csr₂ :=
+      csrInsert M csr₁ (feistelBucket (bWhp U) h1 u₅.val) (keyQuotient (bWhp U) u₅.val) 200
+    let csr₃ :=
+      csrDelete M csr₂ (feistelBucket (bWhp U) h1 u₀.val) (keyQuotient (bWhp U) u₀.val)
+    let dict₃ := Function.update
+      (Function.update (Function.update (Dictionary.empty U) u₀ (some 100)) u₅ (some 200)) u₀ none
+    ValidCsrState U 1000 U h1 csr₃ dict₃ ∧
+    csrQuery csr₃ (feistelBucket (bWhp U) h1 u₀.val) (keyQuotient (bWhp U) u₀.val) = none ∧
+    csrQuery csr₃ (feistelBucket (bWhp U) h1 u₅.val) (keyQuotient (bWhp U) u₅.val) = some 200 := by
+  intro U h1 M u₀ u₅ csr₀ csr₁ csr₂ csr₃ dict₃
+  have hv₁ := csrInsert_spec le_rfl (validCsrState_empty U 1000 U h1) (u := u₀) (v := 100)
+    ⟨Or.inl (by simp only [Dictionary.dom_empty, card_empty]; positivity), by decide⟩
+  have hcard₁ : #(Dictionary.dom (Function.update (Dictionary.empty U) u₀ (some 100))) < U := by
+    have hle := Dictionary.card_dom_insert_le (Dictionary.empty U) u₀ 100
+    simp only [Dictionary.dom_empty, card_empty, zero_add] at hle
+    exact lt_of_le_of_lt hle (by norm_num [U])
+  have hv₂ := csrInsert_spec le_rfl hv₁ (u := u₅) (v := 200) ⟨Or.inl hcard₁, by decide⟩
+  have hv₃ : ValidCsrState U 1000 U h1 csr₃ dict₃ := csrDelete_spec hv₂ u₀
+  have hne : u₅ ≠ u₀ := by decide
+  refine ⟨hv₃, (csrQuery_spec hv₃ u₀).trans (Function.update_self ..),
+    (csrQuery_spec hv₃ u₅).trans ?_⟩
+  simp only [dict₃, Function.update_of_ne hne, Function.update_self]
+
+-- Boundary witness for `csrAdjustStarts` half-open interval endpoints, recurrence equations,
+-- zero-decrement saturation, and absent-quotient / wrong-bucket `csrDelete` no-ops.
+private example :
+    let M := 2 ^ 25
+    let f : ℕ → ℕ := fun x => 10 * x
+    let g := csrAdjustStarts 3 false (M - 3) f
+    let csr₀ : CsrState := ⟨fun _ => 0, fun _ => 0, fun _ => 0⟩
+    let csr₂ := csrInsert M (csrInsert M csr₀ 0 42 100) 5 77 200
+    csrAdjustStarts 3 false 0 f 4 = 40 ∧
+    csrAdjustStarts 3 false 2 f 5 =
+      Function.update (csrAdjustStarts 3 false 1 f) 5 (csrAdjustStarts 3 false 1 f 5 + 1) 5 ∧
+    g 3 = 30 ∧ g 4 = 41 ∧ g M = 10 * M + 1 ∧ g (M + 1) = 10 * (M + 1) ∧
+    csrAdjustStarts 0 true M (fun _ => 0) 1 = 0 ∧
+    (csrDelete M csr₂ 0 999).fbStart M = 2 ∧
+    csrQuery (csrDelete M csr₂ 5 42) 0 42 = some 100 := by
+  intro M f g csr₀ csr₂
+  rw [csrAdjustStarts_zero, csrAdjustStarts_succ]
+  decide
+
+-- Negative witness: when `CsrState` is at full capacity (`#(Dictionary.dom dict₁) = n_max = 1`),
+-- inserting a fresh key `u₁` fails `Dynamic.valid` and falsifies `ValidCsrState` on the unguarded
+-- `csrInsert` output (`fbStart M = 2 > 1 = n_max`).
+private example :
+    let h1 : ℕ → ℕ := fun _ => 0
+    let M := numBucketsWhp 1
+    let u₀ : Fin 2 := ⟨0, by decide⟩
+    let u₁ : Fin 2 := ⟨1, by decide⟩
+    let csr₀ : CsrState := ⟨fun _ => 0, fun _ => 0, fun _ => 0⟩
+    let csr₁ :=
+      csrInsert M csr₀ (feistelBucket (bWhp 1) h1 u₀.val) (keyQuotient (bWhp 1) u₀.val) 7
+    let dict₁ := Function.update (Dictionary.empty 2) u₀ (some 7)
+    let csrBad :=
+      csrInsert M csr₁ (feistelBucket (bWhp 1) h1 u₁.val) (keyQuotient (bWhp 1) u₁.val) 5
+    ValidCsrState 2 10 1 h1 csr₁ dict₁ ∧
+    ¬ Dynamic.valid 10 1 dict₁ (.insert u₁ 5) ∧
+    ¬ ValidCsrState 2 10 1 h1 csrBad (Function.update dict₁ u₁ (some 5)) := by
+  intro h1 M u₀ u₁ csr₀ csr₁ dict₁ csrBad
+  have hv₁ : ValidCsrState 2 10 1 h1 csr₁ dict₁ :=
+    csrInsert_spec (by decide) (validCsrState_empty 2 10 1 h1) (u := u₀) (v := 7)
+      ⟨Or.inl (by simp), by decide⟩
+  have hcard₁ : #(Dictionary.dom dict₁) = 1 := by
+    rw [hv₁.bucket_and_dom_card.2]
+    decide
+  have hnone₁ : dict₁ u₁ = none := by
+    simp [dict₁, Dictionary.empty, u₀, u₁]
+  have hbadM : csrBad.fbStart (numBucketsWhp 1) = 2 := by decide
+  refine ⟨hv₁, fun hval => ?_, fun hvBad => by have hle := hvBad.2.2.1; omega⟩
+  rcases hval.1 with hlt | hsome
+  · omega
+  · simp [hnone₁] at hsome
 
 /-! ### Overflow-free `GoodSeedOnState` decision & salt-discovery procedure on `CsrState` -/
 
