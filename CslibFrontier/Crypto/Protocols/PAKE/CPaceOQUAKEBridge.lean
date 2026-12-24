@@ -550,16 +550,12 @@ theorem bridgedCPaceOquake_honest_correctness [DecidableEq G] (p : CPaceOquakeBr
       secCtx ya yb hg hpub hya hyb
   have ⟨hs1KeyLen, hs1ThLen⟩ := cfg.stage1.respond_lengths _ _ _ _ _ _ hs1Resp
   dsimp only [cfg, cpaceOquakeConfig, cpaceSymmetricPAKE] at hs1KeyLen hs1ThLen
+  have hthLt : 8 + s1Out.th.length < 65536 := hs1ThLen ▸ hf.pubCtx2_lt
   obtain ⟨pubCtx2, hpub2⟩ := Option.isSome_iff_exists.mp
-    ((encodePublicContext_isSome_iff (ctx := { sid := s1Out.th })).mpr (by
-      simp only [List.length_nil, hs1ThLen]
-      have := hf.pubCtx2_lt
-      omega))
+    ((encodePublicContext_isSome_iff (ctx := { sid := s1Out.th })).mpr
+      (by simpa only [List.length_nil, Nat.add_zero] using hthLt))
   have hpub2Len : pubCtx2.length < 65536 := by
-    rw [encodePublicContext_length hpub2]
-    simp only [List.length_nil, hs1ThLen]
-    have := hf.pubCtx2_lt
-    omega
+    simpa only [encodePublicContext_length hpub2, List.length_nil, Nat.add_zero] using hthLt
   obtain ⟨framed, hframed⟩ := Option.isSome_iff_exists.mp
     ((OPRF.RFC9497.Wire.frameFields_isSome_iff (fs := [prs, pubCtx2, s1Out.key])).mpr (by
       simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
@@ -577,10 +573,11 @@ theorem bridgedCPaceOquake_honest_correctness [DecidableEq G] (p : CPaceOquakeBr
   let ctx2 : OquakeState :=
     { effectivePRS := ePRS, sk := (p.bua.keyGen kgRand).1, pk, rho, s, t, publicContext := pubCtx2 }
   let oqInit : OquakeInitMsg := { s, t, rho }
+  have hr' : rOquake.length = p.oquakeConfig.nR := hr
   have hoqInit : oquakeInit p.oquakeConfig prs pubCtx2 (some s1Out.key) kgRand rOquake =
       some (ctx2, oqInit) := by
-    simp only [oquakeInit, Option.bind_eq_bind, hePRS, Option.bind_some, ctx2, oqInit, pk, ut, rho,
-      s, t]
+    simp only [oquakeInit, hr', ↓reduceIte, Option.bind_eq_bind, hePRS, Option.bind_some,
+      ctx2, oqInit, pk, ut, rho, s, t]
     rfl
   have hResp : cpaceOquakeRespond cfg prs pubCtx secCtx
       (cpaceOquakeInit cfg prs pubCtx secCtx ya).2 yb kgRand rOquake =
@@ -595,26 +592,28 @@ theorem bridgedCPaceOquake_honest_correctness [DecidableEq G] (p : CPaceOquakeBr
     (p.dst ++ asciiBytes "OQUAKE" ++ s ++ t ++ rho ++ pk ++ enc.2 ++ enc.1)
   let confirm := p.kdf.expand prk2 (p.dst ++ asciiBytes "confirm") p.nKc
   let key2 := p.kdf.expand prk2 (p.dst ++ asciiBytes "key") p.nKey
+  have hpkLen := p.bua.keyGen_pk_length kgRand
+  have hsLen : s.length = p.oquakeConfig.nR := by
+    simp only [s, xorBytes_length, oquakeSPad_length, hr', min_self]
+  have htLen : t.length = p.oquakeConfig.bua.nUt := by
+    simp only [t, ut, xorBytes_length,
+      show (p.bua.split pk).1.length = p.oquakeConfig.bua.nUt from p.bua.split_ut_length pk hpkLen,
+      oquakeTPad_length, min_self]
+  have hrhoLen : rho.length = p.oquakeConfig.bua.nRho := p.bua.split_rho_length pk hpkLen
   obtain ⟨th2, hth2⟩ := Option.isSome_iff_exists.mp
     ((transcriptHash_isSome_iff (kdf := p.kdf) (dst := p.dst) (label := "OQUAKE")
       (fields := [pubCtx2, s, t, rho, enc.2, confirm])).mpr (by
         simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
-          s, t, ut, rho, enc, confirm, xorBytes_length, hr, oquakeSPad_length, oquakeTPad_length,
-          p.bua.split_ut_length pk (p.bua.keyGen_pk_length kgRand),
-          p.bua.split_rho_length pk (p.bua.keyGen_pk_length kgRand),
-          p.bua.encaps_ct_length pk encRand (p.bua.keyGen_pk_length kgRand),
-          KDFSpec.expand_length, CPaceOquakeBridgeParams.oquakeConfig, min_self]
+          hsLen, htLen, hrhoLen, enc, confirm, p.bua.encaps_ct_length pk encRand hpkLen,
+          KDFSpec.expand_length]
         exact ⟨hpub2Len, hf.nR_lt, hf.nUt_lt, hf.nRho_lt, hf.nCt_lt, hf.nKc_lt⟩))
   have hoqResp : oquakeRespond p.oquakeConfig prs pubCtx2 (some s1Out.key) oqInit encRand =
       some { msg := { ct := enc.2, confirm }, key := key2, th := th2 } := by
-    have hpkEq' : p.oquakeConfig.bua.combine
-        (xorBytes t (oquakeTPad p.oquakeConfig ePRS rho
-          (xorBytes s (oquakeSPad p.oquakeConfig ePRS rho t)))) rho = pk := hpkEq
-    simp only [oquakeRespond, Option.bind_eq_bind, hePRS, Option.bind_some, oqInit]
-    rw [hpkEq']
-    change (transcriptHash p.kdf p.dst "OQUAKE" [pubCtx2, s, t, rho, enc.2, confirm]).bind _ = _
-    rw [hth2, Option.bind_some]
-    rfl
+    simp only [oquakeRespond, oqInit, hsLen, htLen, hrhoLen, and_self, ↓reduceIte,
+      Option.bind_eq_bind, hePRS, Option.bind_some]
+    rw [show p.oquakeConfig.bua.combine (xorBytes t (oquakeTPad p.oquakeConfig ePRS rho
+      (xorBytes s (oquakeSPad p.oquakeConfig ePRS rho t)))) rho = pk from hpkEq]
+    exact Option.bind_eq_some_iff.mpr ⟨th2, hth2, rfl⟩
   let clientOut : CPaceOquakeClientOutput :=
     { key := p.kdf.expand (p.kdf.extract key2 (p.dst ++
         asciiBytes "CPaceOQUAKE" ++ th2 ++ s1Out.key))
@@ -624,12 +623,11 @@ theorem bridgedCPaceOquake_honest_correctness [DecidableEq G] (p : CPaceOquakeBr
       (cpaceOquakeInit cfg prs pubCtx secCtx ya).1
       { yb := s1Out.msg, oquakeInit := oqInit } encRand = some clientOut := by
     simp only [cpaceOquakeInitiatorFinish, cpaceOquakeInit, cfg, cpaceOquakeConfig,
-      Option.bind_eq_bind]
-    rw [hs1Fin, Option.bind_some, hpub2, Option.bind_some, hoqResp, Option.bind_some]
+      Option.bind_eq_bind, hs1Fin, Option.bind_some, hpub2, hoqResp, clientOut]
     rfl
   exact ⟨_, _, clientOut, hResp, hIF,
     cpaceOquake_honest_correctness cfg prs pubCtx secCtx ya yb kgRand rOquake encRand fallbackKey
-      _ _ clientOut hr hDec hResp hIF⟩
+      _ _ clientOut hDec hResp hIF⟩
 
 /-- **Constructive end-to-end 5-message honest-run correctness of concrete `CPaceOQUAKE+`**
 (`draft-vos-cfrg-pqpake.md`, §8.3, §9, and Appendix B): under Draft §9 `DST`/`PAKE-KDF` binding
@@ -675,7 +673,8 @@ theorem bridgedCPaceOquakePlus_honest_correctness [DecidableEq G]
         some { key := clientOut.clientKey, th := clientOut.th } := by
   intro cfg ver
   have hVer : genVerifier cfg.pc prs salt clientID serverID kemBlind = some ver := by
-    simp only [genVerifier, cfg, cpaceOquakePlusConfig, Option.bind_eq_bind, hVM, Option.bind_some]
+    simp only [genVerifier, hBlind, ↓reduceIte, cfg, cpaceOquakePlusConfig, Option.bind_eq_bind,
+      hVM, Option.bind_some, ver]
     rfl
   obtain ⟨rState1, msg2, coqOut, hResp, hIF, hRF⟩ :=
     bridgedCPaceOquake_honest_correctness p.toCPaceOquakeBridgeParams vm.v pubCtx rOquake
@@ -691,22 +690,23 @@ theorem bridgedCPaceOquakePlus_honest_correctness [DecidableEq G]
   have hIC : cpaceOquakePlusInitiatorContinue cfg iState1 msg2 buaEncRand =
       some ({ sk := coqOut.key, th := coqOut.th, seed := vm.seed }, coqOut.msg) := by
     simp only [cpaceOquakePlusInitiatorContinue, cfg, cpaceOquakePlusConfig, Option.bind_eq_bind,
-      iState1]
-    rw [hIF, Option.bind_some]
+      iState1, hIF, Option.bind_some]
   obtain ⟨k, c, hKemEnc, hKemDec⟩ := hKem
   have hcoqThLen : coqOut.th.length = p.kdf.nx := by
     simp only [cpaceOquakeInitiatorFinish, oquakeRespond, Option.bind_eq_bind,
       Option.bind_eq_some_iff, Option.some.injEq] at hIF
-    obtain ⟨_, _, _, _, _, ⟨_, _, _, hth, rfl⟩, rfl⟩ := hIF
-    exact transcriptHash_length hth
+    obtain ⟨_, _, _, _, oq, hoq, rfl⟩ := hIF
+    split at hoq
+    · simp only [Option.bind_eq_some_iff, Option.some.injEq] at hoq
+      obtain ⟨_, _, _, hth, rfl⟩ := hoq
+      exact transcriptHash_length hth
+    · cases hoq
   let encCt := xorBytes (c ++ kemBlind)
     (p.pcKdf.expand coqOut.key (p.dst ++ asciiBytes "OTP") (p.kem.nCt + 32))
   let prkPC := p.pcKdf.extract coqOut.key
     (p.dst ++ asciiBytes "PC" ++ coqOut.th ++ encCt ++ k)
-  let clientConfirm := p.pcKdf.expand prkPC
-    (p.dst ++ asciiBytes "client_confirm") p.nKc
-  let serverConfirm := p.pcKdf.expand prkPC
-    (p.dst ++ asciiBytes "server_confirm") p.nKc
+  let clientConfirm := p.pcKdf.expand prkPC (p.dst ++ asciiBytes "client_confirm") p.nKc
+  let serverConfirm := p.pcKdf.expand prkPC (p.dst ++ asciiBytes "server_confirm") p.nKc
   obtain ⟨thOut, hthOut⟩ := Option.isSome_iff_exists.mp
     ((transcriptHash_isSome_iff (kdf := p.pcKdf) (dst := p.dst) (label := "PC")
       (fields := [coqOut.th, encCt, clientConfirm, serverConfirm])).mpr (by
@@ -714,28 +714,23 @@ theorem bridgedCPaceOquakePlus_honest_correctness [DecidableEq G]
           encCt, clientConfirm, serverConfirm, xorBytes_length, List.length_append,
           p.kem.encaps_ct_length _ _ _ _ hKemEnc, hBlind, KDFSpec.expand_length, min_self,
           hcoqThLen]
-        have := hf.pubCtx2_lt
-        exact ⟨by omega, hf.encCt_lt, hf.nKc_lt, hf.nKc_lt⟩))
+        exact ⟨Nat.lt_of_le_of_lt (Nat.le_add_left _ 8) hf.pubCtx2_lt,
+          hf.encCt_lt, hf.nKc_lt, hf.nKc_lt⟩))
   let rState2 : PCState :=
     { serverConfirm, serverKey := p.pcKdf.expand prkPC
         (p.dst ++ asciiBytes "key") p.nKey, thOut }
   let msg4 : PCChallengeMsg := { encCt, clientConfirm }
   have hRC : cpaceOquakePlusResponderContinue cfg rState1 coqOut.msg ver.pk ver.kemBlind
       fallbackKey kemEncRand = some (rState2, msg4) := by
-    simp only [cpaceOquakePlusResponderContinue, cfg, cpaceOquakePlusConfig, Option.bind_eq_bind]
-    rw [hRF, Option.bind_some]
-    simp only [pcChallenge, Option.bind_eq_bind, ver]
-    change (p.kem.encaps (p.kem.deriveKeyPair (deriveKEMSeed p.pcConfig vm.seed kemBlind)).2
-      kemEncRand).bind _ = _
+    simp only [cpaceOquakePlusResponderContinue, cfg, cpaceOquakePlusConfig, Option.bind_eq_bind,
+      hRF, Option.bind_some, pcChallenge, ver, hBlind, ↓reduceIte]
+    change (p.kem.encaps _ kemEncRand).bind _ = _
     rw [hKemEnc, Option.bind_some]
-    change (transcriptHash p.pcKdf p.dst "PC"
-      [coqOut.th, encCt, clientConfirm, serverConfirm]).bind _ = _
-    rw [hthOut, Option.bind_some]
-    rfl
+    exact Option.bind_eq_some_iff.mpr ⟨thOut, hthOut, rfl⟩
   obtain ⟨clientOut, hFin, hVerFin⟩ :=
     cpaceOquakePlus_honest_correctness cfg prs salt clientID serverID pubCtx kemBlind rOquake
       fallbackKey secCtx ya yb kgRand buaEncRand kemEncRand ver iState1 _ rState1 msg2 _ coqOut.msg
-      rState2 msg4 hr hBlind hBuaDec
+      rState2 msg4 hBuaDec
       (fun k' c' h' => by
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (h'.symm.trans hKemEnc))
         exact hKemDec)

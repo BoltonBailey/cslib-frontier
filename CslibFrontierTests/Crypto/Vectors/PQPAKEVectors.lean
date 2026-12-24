@@ -20,7 +20,7 @@ exercising the canonical definitions in `CslibFrontier.Crypto.Protocols.PAKE.PQP
 directly alongside RFC 5869 HKDF-SHA-256 [RFC5869] and FIPS 180-4 SHA-256 [NISTFIPS1804].
 
 This module complements (and does not duplicate) the 23 inline `private example`s in
-`CslibFrontier/Crypto/Protocols/PAKE/PQPAKE/Encoding.lean`, the 8 toy-KDF inline `private example`s
+`CslibFrontier/Crypto/Protocols/PAKE/PQPAKE/Encoding.lean`, the 9 toy-KDF inline `private example`s
 in `CslibFrontier/Crypto/Protocols/PAKE/PQPAKE/Spec.lean`, and the 4 edge-case checks in
 `CslibFrontierTests/Crypto/AdversarialVectors/PAKEAndFraming.lean`:
 
@@ -44,7 +44,8 @@ in `CslibFrontier/Crypto/Protocols/PAKE/PQPAKE/Spec.lean`, and the 4 edge-case c
   test stubs** (`sha256KDF`, `sha256KSF`, `sha256Stage1`, `detKEM`, and `detBUA`, disjoint from
   `toyKEM`/`toyBUA` in `PQPAKE/Spec.lean`), pinning intermediate messages and final `(key, th)`
   outputs and verifying framing separation, wrong-password, corrupted-tag, corrupted-ciphertext
-  (`decaps = none`), and mismatched-`PublicContext` rejections across all four protocols.
+  (`decaps = none`), mismatched-`PublicContext`, and randomness/blinding/XOR-field length-mismatch
+  rejections across all four protocols.
 -/
 
 -- This test module verifies the exported PQ-PAKE API and exports no test fixtures.
@@ -827,6 +828,148 @@ theorem pqpake_synthetic_stub_framing_and_counter_separation :
   refine ⟨by decide +kernel, by decide +kernel, h257, ?_, by decide +kernel, by decide +kernel⟩
   unfold sha256ExpandBlock
   rw [h257]
+  decide +kernel
+
+/-- Universal randomness, blinding, and XOR-field length-validation regression checks:
+* `oquakeInit` rejects any `r.length ≠ cfg.nR` (both short and overlong) with `none`, and every
+  accepted `oquakeInit` message passes `encodeOquakeInit`.
+* `oquakeRespond` rejects any `initMsg` violating `(Nr, Nt, Nrho)` field lengths with `none`.
+* `genVerifier` and `pcChallenge` reject any `kemBlind.length ≠ 32` (both short and overlong) with
+  `none`, and every accepted `pcChallenge` message passes `encodePCChallenge`.
+* `pcRespond` rejects any `challenge.encCt.length ≠ cfg.kem.nCt + 32` with `none`. -/
+theorem pqpake_randomness_and_blind_length_validation :
+    (∀ (cfg : OquakeConfig) prs pubCtx secCtx kgRand r,
+      r.length ≠ cfg.nR → oquakeInit cfg prs pubCtx secCtx kgRand r = none) ∧
+    (∀ (cfg : OquakeConfig) prs pubCtx secCtx kgRand r st msg,
+      oquakeInit cfg prs pubCtx secCtx kgRand r = some (st, msg) →
+      (encodeOquakeInit cfg.nR cfg.bua.nUt cfg.bua.nRho msg).isSome = true) ∧
+    (∀ (cfg : OquakeConfig) prs pubCtx secCtx initMsg encRand,
+      initMsg.s.length ≠ cfg.nR ∨ initMsg.t.length ≠ cfg.bua.nUt ∨
+        initMsg.rho.length ≠ cfg.bua.nRho →
+      oquakeRespond cfg prs pubCtx secCtx initMsg encRand = none) ∧
+    (∀ (cfg : PCConfig) prs salt clientID serverID sk th pk kemBlind encRand,
+      kemBlind.length ≠ 32 →
+      genVerifier cfg prs salt clientID serverID kemBlind = none ∧
+      pcChallenge cfg sk th pk kemBlind encRand = none) ∧
+    (∀ (cfg : PCConfig) sk th pk kemBlind encRand st chal,
+      pcChallenge cfg sk th pk kemBlind encRand = some (st, chal) →
+      (encodePCChallenge cfg.kem.nCt cfg.nKc chal).isSome = true) ∧
+    (∀ (cfg : PCConfig) sk th seed challenge,
+      challenge.encCt.length ≠ cfg.kem.nCt + 32 →
+      pcRespond cfg sk th seed challenge = none) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro cfg prs pubCtx secCtx kgRand r hne
+    simp only [oquakeInit, hne, ↓reduceIte]
+  · intro cfg prs pubCtx secCtx kgRand r st msg hInit
+    simp only [oquakeInit] at hInit
+    split at hInit
+    · next hr =>
+      simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq,
+        Prod.mk.injEq] at hInit
+      obtain ⟨_, _, rfl, rfl⟩ := hInit
+      have hpk := cfg.bua.keyGen_pk_length kgRand
+      simp only [encodeOquakeInit, xorBytes_length, hr, oquakeSPad_length, oquakeTPad_length,
+        cfg.bua.split_ut_length _ hpk, cfg.bua.split_rho_length _ hpk, min_self, and_self,
+        ↓reduceIte, Option.isSome_some]
+    · cases hInit
+  · intro cfg prs pubCtx secCtx initMsg encRand hbad
+    have hnot : ¬ (initMsg.s.length = cfg.nR ∧ initMsg.t.length = cfg.bua.nUt ∧
+        initMsg.rho.length = cfg.bua.nRho) := by
+      rcases hbad with hs | ht | hrho <;> intro ⟨hs', ht', hrho'⟩
+      · exact hs hs'
+      · exact ht ht'
+      · exact hrho hrho'
+    simp only [oquakeRespond, hnot, ↓reduceIte]
+  · intro cfg prs salt clientID serverID sk th pk kemBlind encRand hne
+    exact ⟨by simp only [genVerifier, hne, ↓reduceIte],
+      by simp only [pcChallenge, hne, ↓reduceIte]⟩
+  · intro cfg sk th pk kemBlind encRand st chal hChal
+    simp only [pcChallenge] at hChal
+    split at hChal
+    · next hBlind =>
+      simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq,
+        Prod.mk.injEq] at hChal
+      obtain ⟨⟨k, c⟩, henc, _, _, rfl, rfl⟩ := hChal
+      simp only [encodePCChallenge, xorBytes_length, List.length_append,
+        cfg.kem.encaps_ct_length _ _ _ _ henc, hBlind, KDFSpec.expand_length, min_self, and_self,
+        ↓reduceIte, Option.isSome_some]
+    · cases hChal
+  · intro cfg sk th seed challenge hne
+    simp only [pcRespond, hne, ↓reduceIte]
+
+/-- Concrete positive and negative regression checks for short (`< cfg.nR`, `< 32`, `< nCt + 32`)
+and overlong (`> cfg.nR`, `> 32`, `> nCt + 32`) randomness, blinding, and XOR-masked wire fields
+across `OQUAKE`, `CPaceOQUAKE`, `GenVerifier`, `PC`, `OQUAKE+`, and `CPaceOQUAKE+`. -/
+theorem pqpake_length_mismatch_regression_vectors :
+    let shortR := testFeistelR.take 7
+    let longR := testFeistelR ++ [0x00]
+    let shortBlind := testKemBlind.take 31
+    let longBlind := testKemBlind ++ [0x00]
+    -- Positive: exact-length `r` and `kemBlind` succeed and produce wire-encodable messages
+    -- (full message round-trips and session agreement are pinned in the protocol vector theorems
+    -- above).
+    ((oquakeInit hkdfOquakeCfg testPrs testPubCtx none testKgRand testFeistelR).bind
+      fun (_, m) => encodeOquakeInit 8 4 4 m).isSome = true ∧
+    (genVerifier shaPCCfg testPrs testSalt testClientID testServerID testKemBlind).isSome =
+      true ∧
+    ((pcChallenge shaPCCfg oqKeyExpected oqThExpected verPkPinned testKemBlind testKemEncRand).bind
+      fun (_, c) => encodePCChallenge 8 8 c).isSome = true ∧
+    -- Negative: short and overlong `r` return `none` across `OQUAKE`, `CPaceOQUAKE`, `OQUAKE+`,
+    -- and `CPaceOQUAKE+`.
+    (oquakeInit hkdfOquakeCfg testPrs testPubCtx none testKgRand []).isNone = true ∧
+    (oquakeInit hkdfOquakeCfg testPrs testPubCtx none testKgRand shortR).isNone = true ∧
+    (oquakeInit hkdfOquakeCfg testPrs testPubCtx none testKgRand longR).isNone = true ∧
+    (cpaceOquakeRespond shaCPaceOquakeCfg testPrs testPubCtx none s1YaPinned testS1RespRand
+      testKgRand shortR).isNone = true ∧
+    (cpaceOquakeRespond shaCPaceOquakeCfg testPrs testPubCtx none s1YaPinned testS1RespRand
+      testKgRand longR).isNone = true ∧
+    (oquakePlusInit shaOquakePlusCfg testPrs testSalt testClientID testServerID testPubCtx none
+      testKgRand shortR).isNone = true ∧
+    (oquakePlusInit shaOquakePlusCfg testPrs testSalt testClientID testServerID testPubCtx none
+      testKgRand longR).isNone = true ∧
+    (cpaceOquakePlusRespond shaCPaceOquakePlusCfg verVPinned testPubCtx none s1YaPinned
+      testS1RespRand testKgRand shortR).isNone = true ∧
+    (cpaceOquakePlusRespond shaCPaceOquakePlusCfg verVPinned testPubCtx none s1YaPinned
+      testS1RespRand testKgRand longR).isNone = true ∧
+    -- Negative: short and overlong `s`/`t`/`rho` return `none` in `oquakeRespond`.
+    (oquakeRespond hkdfOquakeCfg testPrs testPubCtx none
+      { oqMsg1Pinned with s := oqMsg1Pinned.s.take 7 } testBuaEncRand).isNone = true ∧
+    (oquakeRespond hkdfOquakeCfg testPrs testPubCtx none
+      { oqMsg1Pinned with s := oqMsg1Pinned.s ++ [0x00] } testBuaEncRand).isNone = true ∧
+    (oquakeRespond hkdfOquakeCfg testPrs testPubCtx none
+      { oqMsg1Pinned with t := oqMsg1Pinned.t.take 3 } testBuaEncRand).isNone = true ∧
+    (oquakeRespond hkdfOquakeCfg testPrs testPubCtx none
+      { oqMsg1Pinned with t := oqMsg1Pinned.t ++ [0x00] } testBuaEncRand).isNone = true ∧
+    (oquakeRespond hkdfOquakeCfg testPrs testPubCtx none
+      { oqMsg1Pinned with rho := oqMsg1Pinned.rho.take 3 } testBuaEncRand).isNone = true ∧
+    (oquakeRespond hkdfOquakeCfg testPrs testPubCtx none
+      { oqMsg1Pinned with rho := oqMsg1Pinned.rho ++ [0x00] } testBuaEncRand).isNone = true ∧
+    -- Negative: short and overlong `kemBlind` return `none` in `genVerifier`, `pcChallenge`,
+    -- `oquakePlusRespond`, and `cpaceOquakePlusResponderContinue`.
+    (genVerifier shaPCCfg testPrs testSalt testClientID testServerID []).isNone = true ∧
+    (genVerifier shaPCCfg testPrs testSalt testClientID testServerID shortBlind).isNone = true ∧
+    (genVerifier shaPCCfg testPrs testSalt testClientID testServerID longBlind).isNone = true ∧
+    (pcChallenge shaPCCfg oqKeyExpected oqThExpected verPkPinned [] testKemEncRand).isNone =
+      true ∧
+    (pcChallenge shaPCCfg oqKeyExpected oqThExpected verPkPinned shortBlind testKemEncRand).isNone =
+      true ∧
+    (pcChallenge shaPCCfg oqKeyExpected oqThExpected verPkPinned longBlind testKemEncRand).isNone =
+      true ∧
+    (oquakePlusRespond shaOquakePlusCfg verVPinned testPubCtx none oqpMsg1Pinned verPkPinned
+      shortBlind testBuaEncRand testKemEncRand).isNone = true ∧
+    (oquakePlusRespond shaOquakePlusCfg verVPinned testPubCtx none oqpMsg1Pinned verPkPinned
+      longBlind testBuaEncRand testKemEncRand).isNone = true ∧
+    (cpaceOquakePlusResponderContinue shaCPaceOquakePlusCfg coqpRespSt1Pinned coqpMsg3Pinned
+      verPkPinned shortBlind testFallback testKemEncRand).isNone = true ∧
+    (cpaceOquakePlusResponderContinue shaCPaceOquakePlusCfg coqpRespSt1Pinned coqpMsg3Pinned
+      verPkPinned longBlind testFallback testKemEncRand).isNone = true ∧
+    -- Negative: short and overlong `encCt` return `none` in `pcRespond`.
+    (pcRespond shaPCCfg oqKeyExpected oqThExpected verSeedPinned
+      { oqpMsg2Pinned.challenge with encCt := oqpMsg2Pinned.challenge.encCt.take 39 }).isNone =
+      true ∧
+    (pcRespond shaPCCfg oqKeyExpected oqThExpected verSeedPinned
+      { oqpMsg2Pinned.challenge with encCt := oqpMsg2Pinned.challenge.encCt ++ [0x00] }).isNone =
+      true := by
   decide +kernel
 
 end CslibFrontierTests.Crypto.Vectors.PQPAKEVectors

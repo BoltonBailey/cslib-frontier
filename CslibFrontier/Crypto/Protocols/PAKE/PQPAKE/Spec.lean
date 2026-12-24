@@ -35,10 +35,12 @@ deterministic functional correctness and authentication failure theorems:
 This module formalizes deterministic protocol transitions (parameterized by explicit randomness
 arguments matching Appendix E), honest-run correctness, Feistel inversion, and failure-handling
 semantics. Protocol transitions operate on decoded message structures (`OquakeInitMsg`,
-`OquakeRespMsg`, `PCChallengeMsg`, `OquakePlusRespMsg`, `CPaceOquakeRespMsg`) and assume untrusted
-wire bytes are first length-validated by the `decode*` parsers in
-`CslibFrontier.Crypto.Protocols.PAKE.PQPAKE.Encoding` (in particular, `xorBytes` uses
-`List.zipWith` and relies on validated field lengths).
+`OquakeRespMsg`, `PCChallengeMsg`, `OquakePlusRespMsg`, `CPaceOquakeRespMsg`); `oquakeInit`,
+`oquakeRespond`, `genVerifier`, `pcChallenge`, and `pcRespond` validate fixed randomness,
+blinding, and XOR-masked message field lengths directly (returning `none` on length mismatch
+instead of silently truncating via `xorBytes`), while callers receiving untrusted wire bytes should
+still validate full message framing via the `decode*` parsers in
+`CslibFrontier.Crypto.Protocols.PAKE.PQPAKE.Encoding`.
 
 `CPaceOQUAKE` and `CPaceOQUAKE+` are formalized here as generic sequential combiners over an opaque
 Stage-1 `SymmetricPAKEInterface`: `CPaceOquakePlusConfig.dst_eq` enforces shared `DST` between
@@ -381,36 +383,45 @@ rho || T), DST || "s_pad", Nr)` (§6.1–§6.2). -/
 
 /-- `OQUAKE.Init(PRS, public_context, secret_context)` (§6.1 of `draft-vos-cfrg-pqpake.md`),
 parameterized by explicit key-generation randomness `kgRand` and `Nr`-byte Feistel randomness `r`.
-Returns `none` only if `oquakeEffectivePRS` fails on a `≥ 65536`-byte input. -/
+Returns `none` if `r.length ≠ cfg.nR` or `oquakeEffectivePRS` fails on a `≥ 65536`-byte input. -/
 @[expose] def oquakeInit (cfg : OquakeConfig) (prs publicContext : List Byte)
     (secretContext : Option (List Byte)) (kgRand : cfg.bua.KeyGenRand) (r : List Byte) :
-    Option (OquakeState × OquakeInitMsg) := do
-  let effectivePRS ← oquakeEffectivePRS cfg prs publicContext secretContext
-  let (sk, pk) := cfg.bua.keyGen kgRand
-  let (ut, rho) := cfg.bua.split pk
-  let t := xorBytes ut (oquakeTPad cfg effectivePRS rho r)
-  let s := xorBytes r (oquakeSPad cfg effectivePRS rho t)
-  some ({ effectivePRS, sk, pk, rho, s, t, publicContext }, { s, t, rho })
+    Option (OquakeState × OquakeInitMsg) :=
+  if r.length = cfg.nR then do
+    let effectivePRS ← oquakeEffectivePRS cfg prs publicContext secretContext
+    let (sk, pk) := cfg.bua.keyGen kgRand
+    let (ut, rho) := cfg.bua.split pk
+    let t := xorBytes ut (oquakeTPad cfg effectivePRS rho r)
+    let s := xorBytes r (oquakeSPad cfg effectivePRS rho t)
+    some ({ effectivePRS, sk, pk, rho, s, t, publicContext }, { s, t, rho })
+  else
+    none
 
 /-- `OQUAKE.Respond(PRS, public_context, secret_context, init_msg)` (§6.2 of
-`draft-vos-cfrg-pqpake.md`), parameterized by encapsulation randomness `encRand`. Callers
-receiving untrusted wire bytes must first validate fixed field lengths via `decodeOquakeInit`.
-Returns `none` only if `oquakeEffectivePRS` or `transcriptHash` fails on a `≥ 65536`-byte field. -/
+`draft-vos-cfrg-pqpake.md`), parameterized by encapsulation randomness `encRand`. Validates that
+`initMsg` has exact `(Nr, Nt, Nrho)` field lengths before unmasking with `xorBytes`, and returns
+`none` on field-length mismatch or if `oquakeEffectivePRS` or `transcriptHash` fails on a
+`≥ 65536`-byte field. Callers receiving untrusted wire bytes should still decode via
+`decodeOquakeInit`. -/
 @[expose] def oquakeRespond (cfg : OquakeConfig) (prs publicContext : List Byte)
     (secretContext : Option (List Byte)) (initMsg : OquakeInitMsg)
-    (encRand : cfg.bua.EncRand) : Option OquakeRespOutput := do
-  let effectivePRS ← oquakeEffectivePRS cfg prs publicContext secretContext
-  let r := xorBytes initMsg.s (oquakeSPad cfg effectivePRS initMsg.rho initMsg.t)
-  let ut := xorBytes initMsg.t (oquakeTPad cfg effectivePRS initMsg.rho r)
-  let pk := cfg.bua.combine ut initMsg.rho
-  let (k, ct) := cfg.bua.encaps pk encRand
-  let prk := cfg.kdf.extract effectivePRS
-    (cfg.dst ++ asciiBytes "OQUAKE" ++ initMsg.s ++ initMsg.t ++ initMsg.rho ++ pk ++ ct ++ k)
-  let confirm := cfg.kdf.expand prk (cfg.dst ++ asciiBytes "confirm") cfg.nKc
-  let key := cfg.kdf.expand prk (cfg.dst ++ asciiBytes "key") cfg.nKey
-  let th ← transcriptHash cfg.kdf cfg.dst "OQUAKE"
-    [publicContext, initMsg.s, initMsg.t, initMsg.rho, ct, confirm]
-  some { msg := { ct, confirm }, key, th }
+    (encRand : cfg.bua.EncRand) : Option OquakeRespOutput :=
+  if initMsg.s.length = cfg.nR ∧ initMsg.t.length = cfg.bua.nUt ∧
+      initMsg.rho.length = cfg.bua.nRho then do
+    let effectivePRS ← oquakeEffectivePRS cfg prs publicContext secretContext
+    let r := xorBytes initMsg.s (oquakeSPad cfg effectivePRS initMsg.rho initMsg.t)
+    let ut := xorBytes initMsg.t (oquakeTPad cfg effectivePRS initMsg.rho r)
+    let pk := cfg.bua.combine ut initMsg.rho
+    let (k, ct) := cfg.bua.encaps pk encRand
+    let prk := cfg.kdf.extract effectivePRS
+      (cfg.dst ++ asciiBytes "OQUAKE" ++ initMsg.s ++ initMsg.t ++ initMsg.rho ++ pk ++ ct ++ k)
+    let confirm := cfg.kdf.expand prk (cfg.dst ++ asciiBytes "confirm") cfg.nKc
+    let key := cfg.kdf.expand prk (cfg.dst ++ asciiBytes "key") cfg.nKey
+    let th ← transcriptHash cfg.kdf cfg.dst "OQUAKE"
+      [publicContext, initMsg.s, initMsg.t, initMsg.rho, ct, confirm]
+    some { msg := { ct, confirm }, key, th }
+  else
+    none
 
 /-- `OQUAKE.Finish(state, resp_msg)` (§6.3 of `draft-vos-cfrg-pqpake.md`), parameterized by the
 fresh `Nkey`-byte `fallbackKey` (`random(Nkey)`) returned silently whenever decapsulation or key
@@ -452,28 +463,36 @@ theorem oquake_feistel_invert (cfg : OquakeConfig) (ePRS pk r : List Byte)
     (by rw [cfg.bua.split_ut_length pk hpk, oquakeTPad_length])
   exact ⟨hr', hr'.symm ▸ hut', hr'.symm ▸ hut'.symm ▸ cfg.bua.combine_split pk hpk⟩
 
-/-- Honest-run correctness of `OQUAKE` (§6): for matching `(prs, pubCtx, secCtx)`,
-`r.length = cfg.nR`, and non-failing BUA-sKEM decapsulation `hDec` (discharged universally by
-`BUASkemSpec.IsPerfectlyCorrect`), `oquakeFinish` agrees with `oquakeRespond` on `(key, th)`. -/
+/-- Honest-run correctness of `OQUAKE` (§6): for matching `(prs, pubCtx, secCtx)` and non-failing
+BUA-sKEM decapsulation `hDec` (discharged universally by `BUASkemSpec.IsPerfectlyCorrect`),
+`oquakeFinish` agrees with `oquakeRespond` on `(key, th)` whenever `oquakeInit` and `oquakeRespond`
+succeed. -/
 theorem oquake_honest_correctness (cfg : OquakeConfig) (prs pubCtx : List Byte)
     (secCtx : Option (List Byte)) (kgRand : cfg.bua.KeyGenRand) (r : List Byte)
     (encRand : cfg.bua.EncRand) (fallbackKey : List Byte) (st : OquakeState)
-    (initMsg : OquakeInitMsg) (resp : OquakeRespOutput) (hr : r.length = cfg.nR)
+    (initMsg : OquakeInitMsg) (resp : OquakeRespOutput)
     (hDec : cfg.bua.decaps (cfg.bua.encaps (cfg.bua.keyGen kgRand).2 encRand).2
       (cfg.bua.keyGen kgRand).1 = some (cfg.bua.encaps (cfg.bua.keyGen kgRand).2 encRand).1)
     (hInit : oquakeInit cfg prs pubCtx secCtx kgRand r = some (st, initMsg))
     (hResp : oquakeRespond cfg prs pubCtx secCtx initMsg encRand = some resp) :
     oquakeFinish cfg st resp.msg fallbackKey = some { key := resp.key, th := resp.th } := by
-  simp only [oquakeInit, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq,
-    Prod.mk.injEq] at hInit
-  obtain ⟨ePRS, hePRS, rfl, rfl⟩ := hInit
-  simp only [oquakeRespond, Option.bind_eq_bind, hePRS, Option.bind_some, Option.bind_eq_some_iff,
-    Option.some.injEq] at hResp
-  obtain ⟨th, hth, rfl⟩ := hResp
-  obtain ⟨_, _, hpk_eq⟩ := oquake_feistel_invert cfg ePRS (cfg.bua.keyGen kgRand).2 r
-    (cfg.bua.keyGen_pk_length kgRand) hr
-  simp only [hpk_eq] at hth ⊢
-  simp only [oquakeFinish, Option.bind_eq_bind, hth, Option.bind_some, hDec, ↓reduceIte]
+  simp only [oquakeInit] at hInit
+  split at hInit
+  · next hr =>
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq,
+      Prod.mk.injEq] at hInit
+    obtain ⟨ePRS, hePRS, rfl, rfl⟩ := hInit
+    simp only [oquakeRespond] at hResp
+    split at hResp
+    · simp only [Option.bind_eq_bind, hePRS, Option.bind_some, Option.bind_eq_some_iff,
+        Option.some.injEq] at hResp
+      obtain ⟨th, hth, rfl⟩ := hResp
+      obtain ⟨_, _, hpk_eq⟩ := oquake_feistel_invert cfg ePRS (cfg.bua.keyGen kgRand).2 r
+        (cfg.bua.keyGen_pk_length kgRand) hr
+      simp only [hpk_eq] at hth ⊢
+      simp only [oquakeFinish, Option.bind_eq_bind, hth, Option.bind_some, hDec, ↓reduceIte]
+    · cases hResp
+  · cases hInit
 
 /-- Silent fallback on decapsulation failure in `OQUAKE.Finish` (§6.3). -/
 theorem oquake_finish_decaps_error_returns_fallback (cfg : OquakeConfig) (st : OquakeState)
@@ -578,7 +597,7 @@ theorem cpaceOquake_honest_correctness (cfg : CPaceOquakeConfig) (prs pubCtx : L
     (secCtx : Option (List Byte)) (rInit : cfg.stage1.InitRand) (rStage1 : cfg.stage1.RespRand)
     (kgRand : cfg.oquake.bua.KeyGenRand) (rOquake : List Byte) (encRand : cfg.oquake.bua.EncRand)
     (fallbackKey : List Byte) (rState : CPaceOquakeResponderState) (msg2 : CPaceOquakeRespMsg)
-    (clientOut : CPaceOquakeClientOutput) (hr : rOquake.length = cfg.oquake.nR)
+    (clientOut : CPaceOquakeClientOutput)
     (hDec : cfg.oquake.bua.decaps (cfg.oquake.bua.encaps (cfg.oquake.bua.keyGen kgRand).2
       encRand).2 (cfg.oquake.bua.keyGen kgRand).1 =
       some (cfg.oquake.bua.encaps (cfg.oquake.bua.keyGen kgRand).2 encRand).1)
@@ -597,7 +616,7 @@ theorem cpaceOquake_honest_correctness (cfg : CPaceOquakeConfig) (prs pubCtx : L
     Option.bind_eq_some_iff, Option.some.injEq] at hIF
   obtain ⟨oq, hoqResp, rfl⟩ := hIF
   have hoqFin := oquake_honest_correctness cfg.oquake prs pubCtx2 (some s1.key) kgRand rOquake
-    encRand fallbackKey ctx2 oqInit oq hr hDec hoqInit hoqResp
+    encRand fallbackKey ctx2 oqInit oq hDec hoqInit hoqResp
   simp only [cpaceOquakeResponderFinish, Option.bind_eq_bind, hoqFin, Option.bind_some]
 
 /-! ### Protocols 3 & 4: `PAKE-to-aPAKE` (`PC`), `OQUAKE+`, and `CPaceOQUAKE+` (§8) -/
@@ -696,47 +715,58 @@ theorem genVerifierMaterial_lengths {cfg : PCConfig} {prs salt clientID serverID
   cfg.kdf.expand_length _ _ _
 
 /-- `GenVerifier(PRS, salt, U, S)` (§8.1.1.1 of `draft-vos-cfrg-pqpake.md`), parameterized by the
-32-byte registration blinding value `kemBlind`. -/
+32-byte registration blinding value `kemBlind`. Returns `none` if `kemBlind.length ≠ 32` or
+`genVerifierMaterial` fails on a `≥ 65536`-byte input. -/
 @[expose] def genVerifier (cfg : PCConfig) (prs salt clientID serverID kemBlind : List Byte) :
-    Option Verifier := do
-  let vm ← genVerifierMaterial cfg prs salt clientID serverID
-  let (_, pk) := cfg.kem.deriveKeyPair (deriveKEMSeed cfg vm.seed kemBlind)
-  some { v := vm.v, pk, kemBlind }
+    Option Verifier :=
+  if kemBlind.length = 32 then do
+    let vm ← genVerifierMaterial cfg prs salt clientID serverID
+    let (_, pk) := cfg.kem.deriveKeyPair (deriveKEMSeed cfg vm.seed kemBlind)
+    some { v := vm.v, pk, kemBlind }
+  else
+    none
 
 /-- `PC.Challenge(SK, th, pk, kem_blind)` (§8.1.2 of `draft-vos-cfrg-pqpake.md`), parameterized by
-KEM encapsulation randomness `encRand`. Returns `none` on `EncapsError` or `TH` framing overflow. -/
+the 32-byte `kemBlind` and KEM encapsulation randomness `encRand`. Returns `none` if
+`kemBlind.length ≠ 32`, on `EncapsError`, or on `TH` framing overflow. -/
 @[expose] def pcChallenge (cfg : PCConfig) (sk th pk kemBlind : List Byte)
-    (encRand : cfg.kem.EncRand) : Option (PCState × PCChallengeMsg) := do
-  let (k, c) ← cfg.kem.encaps pk encRand
-  let otp := cfg.kdf.expand sk (cfg.dst ++ asciiBytes "OTP") (cfg.kem.nCt + 32)
-  let encCt := xorBytes (c ++ kemBlind) otp
-  let prk := cfg.kdf.extract sk (cfg.dst ++ asciiBytes "PC" ++ th ++ encCt ++ k)
-  let clientConfirm := cfg.kdf.expand prk (cfg.dst ++ asciiBytes "client_confirm") cfg.nKc
-  let serverConfirm := cfg.kdf.expand prk (cfg.dst ++ asciiBytes "server_confirm") cfg.nKc
-  let serverKey := cfg.kdf.expand prk (cfg.dst ++ asciiBytes "key") cfg.nKey
-  let thOut ← transcriptHash cfg.kdf cfg.dst "PC" [th, encCt, clientConfirm, serverConfirm]
-  some ({ serverConfirm, serverKey, thOut }, { encCt, clientConfirm })
-
-/-- `PC.Respond(SK, th, seed, challenge)` (§8.1.2 of `draft-vos-cfrg-pqpake.md`). Callers
-receiving untrusted wire bytes must first validate fixed field lengths via `decodePCChallenge`.
-Returns `none` on `DecapsError`, confirmation mismatch (`AuthenticationError`), or `TH` framing
-overflow. -/
-@[expose] def pcRespond (cfg : PCConfig) (sk th seed : List Byte)
-    (challenge : PCChallengeMsg) : Option PCRespondOutput := do
-  let otp := cfg.kdf.expand sk (cfg.dst ++ asciiBytes "OTP") (cfg.kem.nCt + 32)
-  let cAndBlind := xorBytes challenge.encCt otp
-  let c := cAndBlind.take cfg.kem.nCt
-  let kemBlind := (cAndBlind.drop cfg.kem.nCt).take 32
-  let (kemSk, _) := cfg.kem.deriveKeyPair (deriveKEMSeed cfg seed kemBlind)
-  let k ← cfg.kem.decaps c kemSk
-  let prk := cfg.kdf.extract sk (cfg.dst ++ asciiBytes "PC" ++ th ++ challenge.encCt ++ k)
-  let clientConfirm := cfg.kdf.expand prk (cfg.dst ++ asciiBytes "client_confirm") cfg.nKc
-  if clientConfirm = challenge.clientConfirm then
+    (encRand : cfg.kem.EncRand) : Option (PCState × PCChallengeMsg) :=
+  if kemBlind.length = 32 then do
+    let (k, c) ← cfg.kem.encaps pk encRand
+    let otp := cfg.kdf.expand sk (cfg.dst ++ asciiBytes "OTP") (cfg.kem.nCt + 32)
+    let encCt := xorBytes (c ++ kemBlind) otp
+    let prk := cfg.kdf.extract sk (cfg.dst ++ asciiBytes "PC" ++ th ++ encCt ++ k)
+    let clientConfirm := cfg.kdf.expand prk (cfg.dst ++ asciiBytes "client_confirm") cfg.nKc
     let serverConfirm := cfg.kdf.expand prk (cfg.dst ++ asciiBytes "server_confirm") cfg.nKc
-    let clientKey := cfg.kdf.expand prk (cfg.dst ++ asciiBytes "key") cfg.nKey
-    let thOut ← transcriptHash cfg.kdf cfg.dst "PC"
-      [th, challenge.encCt, clientConfirm, serverConfirm]
-    some { clientKey, serverConfirm, th := thOut }
+    let serverKey := cfg.kdf.expand prk (cfg.dst ++ asciiBytes "key") cfg.nKey
+    let thOut ← transcriptHash cfg.kdf cfg.dst "PC" [th, encCt, clientConfirm, serverConfirm]
+    some ({ serverConfirm, serverKey, thOut }, { encCt, clientConfirm })
+  else
+    none
+
+/-- `PC.Respond(SK, th, seed, challenge)` (§8.1.2 of `draft-vos-cfrg-pqpake.md`). Validates that
+`challenge.encCt.length = cfg.kem.nCt + 32` before unmasking with `xorBytes`, and returns `none` on
+length mismatch, `DecapsError`, confirmation mismatch (`AuthenticationError`), or `TH` framing
+overflow. Callers receiving untrusted wire bytes should still decode via `decodePCChallenge`. -/
+@[expose] def pcRespond (cfg : PCConfig) (sk th seed : List Byte)
+    (challenge : PCChallengeMsg) : Option PCRespondOutput :=
+  if challenge.encCt.length = cfg.kem.nCt + 32 then do
+    let otp := cfg.kdf.expand sk (cfg.dst ++ asciiBytes "OTP") (cfg.kem.nCt + 32)
+    let cAndBlind := xorBytes challenge.encCt otp
+    let c := cAndBlind.take cfg.kem.nCt
+    let kemBlind := (cAndBlind.drop cfg.kem.nCt).take 32
+    let (kemSk, _) := cfg.kem.deriveKeyPair (deriveKEMSeed cfg seed kemBlind)
+    let k ← cfg.kem.decaps c kemSk
+    let prk := cfg.kdf.extract sk (cfg.dst ++ asciiBytes "PC" ++ th ++ challenge.encCt ++ k)
+    let clientConfirm := cfg.kdf.expand prk (cfg.dst ++ asciiBytes "client_confirm") cfg.nKc
+    if clientConfirm = challenge.clientConfirm then
+      let serverConfirm := cfg.kdf.expand prk (cfg.dst ++ asciiBytes "server_confirm") cfg.nKc
+      let clientKey := cfg.kdf.expand prk (cfg.dst ++ asciiBytes "key") cfg.nKey
+      let thOut ← transcriptHash cfg.kdf cfg.dst "PC"
+        [th, challenge.encCt, clientConfirm, serverConfirm]
+      some { clientKey, serverConfirm, th := thOut }
+    else
+      none
   else
     none
 
@@ -748,13 +778,12 @@ overflow. -/
   else
     none
 
-/-- Honest-run correctness of password confirmation `PC` (§8.1.2): when `kemBlind` has 32 bytes,
-`pk` is derived from `(seed, kemBlind)`, and KEM decapsulation succeeds on this run (`hDec`,
-discharged for all runs by `KEMSpec.IsPerfectlyCorrect`), `pcRespond` recovers the server's
+/-- Honest-run correctness of password confirmation `PC` (§8.1.2): when `pk` is derived from
+`(seed, kemBlind)`, KEM decapsulation succeeds on this run (`hDec`, discharged for all runs by
+`KEMSpec.IsPerfectlyCorrect`), and `pcChallenge` succeeds, `pcRespond` recovers the server's
 confirmation tag, session key, and transcript hash, and `pcVerify` accepts with `(key, th)`. -/
 theorem pc_honest_correctness (cfg : PCConfig) (sk th seed kemBlind : List Byte)
     (encRand : cfg.kem.EncRand) (st : PCState) (challenge : PCChallengeMsg)
-    (hBlind : kemBlind.length = 32)
     (hDec : ∀ k c,
       cfg.kem.encaps (cfg.kem.deriveKeyPair (deriveKEMSeed cfg seed kemBlind)).2 encRand =
         some (k, c) →
@@ -765,21 +794,29 @@ theorem pc_honest_correctness (cfg : PCConfig) (sk th seed kemBlind : List Byte)
     pcRespond cfg sk th seed challenge =
       some { clientKey := st.serverKey, serverConfirm := st.serverConfirm, th := st.thOut } ∧
     pcVerify st st.serverConfirm = some { key := st.serverKey, th := st.thOut } := by
-  simp only [pcChallenge, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq,
-    Prod.mk.injEq] at hChal
-  obtain ⟨⟨k, c⟩, henc, thOut, hthOut, rfl, rfl⟩ := hChal
-  have hcLen : c.length = cfg.kem.nCt := cfg.kem.encaps_ct_length _ _ _ _ henc
-  have hxor : xorBytes (xorBytes (c ++ kemBlind)
-      (cfg.kdf.expand sk (cfg.dst ++ asciiBytes "OTP") (cfg.kem.nCt + 32)))
-      (cfg.kdf.expand sk (cfg.dst ++ asciiBytes "OTP") (cfg.kem.nCt + 32)) = c ++ kemBlind :=
-    xorBytes_cancel_right (by rw [List.length_append, hcLen, hBlind, cfg.kdf.expand_length])
-  have htake : (c ++ kemBlind).take cfg.kem.nCt = c := by rw [← hcLen, List.take_left]
-  have hdrop : ((c ++ kemBlind).drop cfg.kem.nCt).take 32 = kemBlind := by
-    rw [← hcLen, List.drop_left, ← hBlind, List.take_length]
-  have hdec := hDec k c henc
-  refine ⟨?_, by simp only [pcVerify, ↓reduceIte]⟩
-  simp only [pcRespond, Option.bind_eq_bind, hxor, htake, hdrop, hdec, Option.bind_some, ↓reduceIte,
-    hthOut]
+  simp only [pcChallenge] at hChal
+  split at hChal
+  · next hBlind =>
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq,
+      Prod.mk.injEq] at hChal
+    obtain ⟨⟨k, c⟩, henc, thOut, hthOut, rfl, rfl⟩ := hChal
+    have hcLen : c.length = cfg.kem.nCt := cfg.kem.encaps_ct_length _ _ _ _ henc
+    have hEncLen : (xorBytes (c ++ kemBlind)
+        (cfg.kdf.expand sk (cfg.dst ++ asciiBytes "OTP") (cfg.kem.nCt + 32))).length =
+        cfg.kem.nCt + 32 := by
+      rw [xorBytes_length, List.length_append, hcLen, hBlind, cfg.kdf.expand_length, min_self]
+    have hxor : xorBytes (xorBytes (c ++ kemBlind)
+        (cfg.kdf.expand sk (cfg.dst ++ asciiBytes "OTP") (cfg.kem.nCt + 32)))
+        (cfg.kdf.expand sk (cfg.dst ++ asciiBytes "OTP") (cfg.kem.nCt + 32)) = c ++ kemBlind :=
+      xorBytes_cancel_right (by rw [List.length_append, hcLen, hBlind, cfg.kdf.expand_length])
+    have htake : (c ++ kemBlind).take cfg.kem.nCt = c := by rw [← hcLen, List.take_left]
+    have hdrop : ((c ++ kemBlind).drop cfg.kem.nCt).take 32 = kemBlind := by
+      rw [← hcLen, List.drop_left, ← hBlind, List.take_length]
+    have hdec := hDec k c henc
+    refine ⟨?_, by simp only [pcVerify, ↓reduceIte]⟩
+    simp only [pcRespond, hEncLen, ↓reduceIte, Option.bind_eq_bind, hxor, htake, hdrop, hdec,
+      Option.bind_some, hthOut]
+  · cases hChal
 
 /-- `PC.Respond` raises `AuthenticationError` (`none`) when `KEM.Decaps` fails (§8.1.2). -/
 theorem pc_respond_decaps_error_returns_none (cfg : PCConfig) (sk th seed : List Byte)
@@ -790,7 +827,10 @@ theorem pc_respond_decaps_error_returns_none (cfg : PCConfig) (sk th seed : List
               (cfg.kem.deriveKeyPair (deriveKEMSeed cfg seed
                 ((cAndBlind.drop cfg.kem.nCt).take 32))).1 = none) :
     pcRespond cfg sk th seed challenge = none := by
-  simp only [pcRespond, Option.bind_eq_bind, hdec, Option.bind_none]
+  simp only [pcRespond]
+  split
+  · simp only [Option.bind_eq_bind, hdec, Option.bind_none]
+  · rfl
 
 /-- `PC.Respond` raises `AuthenticationError` (`none`) on a tampered `client_confirm` (§8.1.2). -/
 theorem pc_respond_rejects_wrong_client_confirm (cfg : PCConfig) (sk th seed : List Byte)
@@ -798,15 +838,20 @@ theorem pc_respond_rejects_wrong_client_confirm (cfg : PCConfig) (sk th seed : L
     (hGood : pcRespond cfg sk th seed challenge = some out)
     (hBad : badConfirm ≠ challenge.clientConfirm) :
     pcRespond cfg sk th seed { encCt := challenge.encCt, clientConfirm := badConfirm } = none := by
-  simp only [pcRespond, Option.bind_eq_bind, Option.bind_eq_some_iff] at hGood
-  obtain ⟨k, hdec, hite⟩ := hGood
-  split at hite
-  · next hmatch =>
-    have hne : cfg.kdf.expand (cfg.kdf.extract sk
-        (cfg.dst ++ asciiBytes "PC" ++ th ++ challenge.encCt ++ k))
-        (cfg.dst ++ asciiBytes "client_confirm") cfg.nKc ≠ badConfirm := hmatch ▸ hBad.symm
-    simp only [pcRespond, Option.bind_eq_bind, hdec, Option.bind_some, hne, ↓reduceIte]
-  · cases hite
+  simp only [pcRespond] at hGood ⊢
+  split at hGood
+  · next hLen =>
+    simp only [hLen, ↓reduceIte]
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at hGood
+    obtain ⟨k, hdec, hite⟩ := hGood
+    split at hite
+    · next hmatch =>
+      have hne : cfg.kdf.expand (cfg.kdf.extract sk
+          (cfg.dst ++ asciiBytes "PC" ++ th ++ challenge.encCt ++ k))
+          (cfg.dst ++ asciiBytes "client_confirm") cfg.nKc ≠ badConfirm := hmatch ▸ hBad.symm
+      simp only [Option.bind_eq_bind, hdec, Option.bind_some, hne, ↓reduceIte]
+    · cases hite
+  · cases hGood
 
 /-- `PC.Verify` raises `AuthenticationError` (`none`) on a mismatched `server_confirm` (§8.1.2). -/
 theorem pc_verify_rejects_wrong_server_confirm (st : PCState) (serverConfirmTarget : List Byte)
@@ -867,14 +912,14 @@ structure OquakePlusInitState where
 @[expose] def oquakePlusVerify (st : PCState) (response : List Byte) : Option SessionOutput :=
   pcVerify st response
 
-/-- End-to-end 3-message honest-run correctness of `OQUAKE+` (§8.2) under `r.length = nR`,
-`kemBlind.length = 32`, and non-failing BUA-sKEM / KEM decapsulation on this run. -/
+/-- End-to-end 3-message honest-run correctness of `OQUAKE+` (§8.2) under non-failing BUA-sKEM /
+KEM decapsulation on this run. -/
 theorem oquakePlus_honest_correctness (cfg : OquakePlusConfig)
     (prs salt clientID serverID pubCtx kemBlind r fallbackKey : List Byte)
     (secCtx : Option (List Byte)) (kgRand : cfg.oquake.bua.KeyGenRand)
     (buaEncRand : cfg.oquake.bua.EncRand) (kemEncRand : cfg.pc.kem.EncRand) (ver : Verifier)
     (iState : OquakePlusInitState) (msg1 : OquakeInitMsg) (rState : PCState)
-    (msg2 : OquakePlusRespMsg) (hr : r.length = cfg.oquake.nR) (hBlind : kemBlind.length = 32)
+    (msg2 : OquakePlusRespMsg)
     (hBuaDec : cfg.oquake.bua.decaps (cfg.oquake.bua.encaps (cfg.oquake.bua.keyGen kgRand).2
       buaEncRand).2 (cfg.oquake.bua.keyGen kgRand).1 =
       some (cfg.oquake.bua.encaps (cfg.oquake.bua.keyGen kgRand).2 buaEncRand).1)
@@ -890,21 +935,24 @@ theorem oquakePlus_honest_correctness (cfg : OquakePlusConfig)
       buaEncRand kemEncRand = some (rState, msg2)) :
     ∃ out, oquakePlusFinish cfg iState msg2 fallbackKey = some out ∧
       oquakePlusVerify rState out.serverConfirm = some { key := out.clientKey, th := out.th } := by
-  simp only [genVerifier, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hVer
-  obtain ⟨vm, hvm, rfl⟩ := hVer
-  simp only [oquakePlusInit, Option.bind_eq_bind, hvm, Option.bind_some, Option.bind_eq_some_iff,
-    Option.some.injEq, Prod.mk.injEq] at hInit
-  obtain ⟨⟨oqState, oqMsg⟩, hoqInit, rfl, rfl⟩ := hInit
-  simp only [oquakePlusRespond, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq,
-    Prod.mk.injEq] at hResp
-  obtain ⟨oqResp, hoqResp, ⟨pcSt, chal⟩, hchal, rfl, rfl⟩ := hResp
-  have hoqFin := oquake_honest_correctness cfg.oquake vm.v pubCtx secCtx kgRand r buaEncRand
-    fallbackKey oqState oqMsg oqResp hr hBuaDec hoqInit hoqResp
-  obtain ⟨hpcResp, hpcVer⟩ := pc_honest_correctness cfg.pc oqResp.key oqResp.th vm.seed kemBlind
-    kemEncRand pcSt chal hBlind hKemDec hchal
-  refine ⟨{ clientKey := pcSt.serverKey, serverConfirm := pcSt.serverConfirm, th := pcSt.thOut },
-    ?_, hpcVer⟩
-  simp only [oquakePlusFinish, Option.bind_eq_bind, hoqFin, Option.bind_some, hpcResp]
+  simp only [genVerifier] at hVer
+  split at hVer
+  · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hVer
+    obtain ⟨vm, hvm, rfl⟩ := hVer
+    simp only [oquakePlusInit, Option.bind_eq_bind, hvm, Option.bind_some, Option.bind_eq_some_iff,
+      Option.some.injEq, Prod.mk.injEq] at hInit
+    obtain ⟨⟨oqState, oqMsg⟩, hoqInit, rfl, rfl⟩ := hInit
+    simp only [oquakePlusRespond, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq,
+      Prod.mk.injEq] at hResp
+    obtain ⟨oqResp, hoqResp, ⟨pcSt, chal⟩, hchal, rfl, rfl⟩ := hResp
+    have hoqFin := oquake_honest_correctness cfg.oquake vm.v pubCtx secCtx kgRand r buaEncRand
+      fallbackKey oqState oqMsg oqResp hBuaDec hoqInit hoqResp
+    obtain ⟨hpcResp, hpcVer⟩ := pc_honest_correctness cfg.pc oqResp.key oqResp.th vm.seed kemBlind
+      kemEncRand pcSt chal hKemDec hchal
+    refine ⟨{ clientKey := pcSt.serverKey, serverConfirm := pcSt.serverConfirm, th := pcSt.thOut },
+      ?_, hpcVer⟩
+    simp only [oquakePlusFinish, Option.bind_eq_bind, hoqFin, Option.bind_some, hpcResp]
+  · cases hVer
 
 /-! #### `CPaceOQUAKE+` (§8.3) -/
 
@@ -993,8 +1041,8 @@ structure CPaceOquakePlusContinueState where
     Option SessionOutput :=
   pcVerify st msg5
 
-/-- End-to-end 5-message honest-run correctness of `CPaceOQUAKE+` (§8.3) under `rOquake.length =
-nR`, `kemBlind.length = 32`, and non-failing BUA-sKEM / KEM decapsulation on this run. -/
+/-- End-to-end 5-message honest-run correctness of `CPaceOQUAKE+` (§8.3) under non-failing BUA-sKEM
+/ KEM decapsulation on this run. -/
 theorem cpaceOquakePlus_honest_correctness (cfg : CPaceOquakePlusConfig)
     (prs salt clientID serverID pubCtx kemBlind rOquake fallbackKey : List Byte)
     (secCtx : Option (List Byte)) (rInit : cfg.cpaceOquake.stage1.InitRand)
@@ -1003,8 +1051,7 @@ theorem cpaceOquakePlus_honest_correctness (cfg : CPaceOquakePlusConfig)
     (ver : Verifier) (iState1 : CPaceOquakePlusInitState cfg) (msg1 : List Byte)
     (rState1 : CPaceOquakeResponderState) (msg2 : CPaceOquakeRespMsg)
     (iState2 : CPaceOquakePlusContinueState) (msg3 : OquakeRespMsg) (rState2 : PCState)
-    (msg4 : PCChallengeMsg) (hr : rOquake.length = cfg.cpaceOquake.oquake.nR)
-    (hBlind : kemBlind.length = 32)
+    (msg4 : PCChallengeMsg)
     (hBuaDec : cfg.cpaceOquake.oquake.bua.decaps
       (cfg.cpaceOquake.oquake.bua.encaps (cfg.cpaceOquake.oquake.bua.keyGen kgRand).2
         buaEncRand).2 (cfg.cpaceOquake.oquake.bua.keyGen kgRand).1 =
@@ -1026,21 +1073,25 @@ theorem cpaceOquakePlus_honest_correctness (cfg : CPaceOquakePlusConfig)
     ∃ out, cpaceOquakePlusInitiatorFinish cfg iState2 msg4 = some out ∧
       cpaceOquakePlusResponderFinish rState2 out.serverConfirm =
         some { key := out.clientKey, th := out.th } := by
-  simp only [genVerifier, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hVer
-  obtain ⟨vm, hvm, rfl⟩ := hVer
-  simp only [cpaceOquakePlusInit, Option.bind_eq_bind, hvm, Option.bind_some, Option.some.injEq,
-    Prod.mk.injEq] at hInit
-  obtain ⟨rfl, rfl⟩ := hInit
-  simp only [cpaceOquakePlusInitiatorContinue, Option.bind_eq_bind, Option.bind_eq_some_iff,
-    Option.some.injEq, Prod.mk.injEq] at hIC
-  obtain ⟨coqOut, hcoqIF, rfl, rfl⟩ := hIC
-  have hcoqRF := cpaceOquake_honest_correctness cfg.cpaceOquake vm.v pubCtx secCtx rInit rStage1
-    kgRand rOquake buaEncRand fallbackKey rState1 msg2 coqOut hr hBuaDec hResp hcoqIF
-  simp only [cpaceOquakePlusResponderContinue, Option.bind_eq_bind, hcoqRF, Option.bind_some] at hRC
-  obtain ⟨hpcResp, hpcVer⟩ := pc_honest_correctness cfg.pc coqOut.key coqOut.th vm.seed kemBlind
-    kemEncRand rState2 msg4 hBlind hKemDec hRC
-  exact ⟨{ clientKey := rState2.serverKey, serverConfirm := rState2.serverConfirm,
-           th := rState2.thOut }, hpcResp, hpcVer⟩
+  simp only [genVerifier] at hVer
+  split at hVer
+  · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hVer
+    obtain ⟨vm, hvm, rfl⟩ := hVer
+    simp only [cpaceOquakePlusInit, Option.bind_eq_bind, hvm, Option.bind_some, Option.some.injEq,
+      Prod.mk.injEq] at hInit
+    obtain ⟨rfl, rfl⟩ := hInit
+    simp only [cpaceOquakePlusInitiatorContinue, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.some.injEq, Prod.mk.injEq] at hIC
+    obtain ⟨coqOut, hcoqIF, rfl, rfl⟩ := hIC
+    have hcoqRF := cpaceOquake_honest_correctness cfg.cpaceOquake vm.v pubCtx secCtx rInit rStage1
+      kgRand rOquake buaEncRand fallbackKey rState1 msg2 coqOut hBuaDec hResp hcoqIF
+    simp only [cpaceOquakePlusResponderContinue, Option.bind_eq_bind, hcoqRF,
+      Option.bind_some] at hRC
+    obtain ⟨hpcResp, hpcVer⟩ := pc_honest_correctness cfg.pc coqOut.key coqOut.th vm.seed kemBlind
+      kemEncRand rState2 msg4 hKemDec hRC
+    exact ⟨{ clientKey := rState2.serverKey, serverConfirm := rState2.serverConfirm,
+             th := rState2.thOut }, hpcResp, hpcVer⟩
+  · cases hVer
 
 /-! ### Concrete 4-protocol execution, boundary, and wrong-password witnesses -/
 
@@ -1289,6 +1340,46 @@ private example :
       let wrongPwd := (cpaceOquakePlusInitiatorFinish toyCPaceOquakePlusCfg wSt2 wMsg4).isNone
       some (sOut.key == cOut.clientKey && sOut.th == cOut.th &&
         badClient && badServer && wrongPwd)) = some true := by decide
+
+-- Witness 5: Positive wire-round-trip agreement for exact lengths and negative length-mismatch
+-- rejections before `xorBytes` across `oquakeInit`, `oquakeRespond`, `genVerifier`, `pcChallenge`,
+-- and `pcRespond` (both short and overlong inputs return `none`).
+private example :
+    (do
+      let (st, msg1) ← oquakeInit toyOquakeCfg [0xaa, 0xbb] toyPubCtx none toyKg toyR
+      let w1 ← encodeOquakeInit toyOquakeCfg.nR toyOquakeCfg.bua.nUt toyOquakeCfg.bua.nRho msg1
+      let msg1' ← decodeOquakeInit toyOquakeCfg.nR toyOquakeCfg.bua.nUt toyOquakeCfg.bua.nRho w1
+      let resp ← oquakeRespond toyOquakeCfg [0xaa, 0xbb] toyPubCtx none msg1' toyEnc
+      let fin ← oquakeFinish toyOquakeCfg st resp.msg toyFb
+      let vm ← genVerifierMaterial toyPCCfg [0xaa, 0xbb] [0x55] [0x20] [0x30]
+      let ver ← genVerifier toyPCCfg [0xaa, 0xbb] [0x55] [0x20] [0x30] toyBlind
+      let (pcSt, chal) ← pcChallenge toyPCCfg [0x10, 0x20] [0x30, 0x40] ver.pk ver.kemBlind toyKEnc
+      let wc ← encodePCChallenge toyPCCfg.kem.nCt toyPCCfg.nKc chal
+      let chal' ← decodePCChallenge toyPCCfg.kem.nCt toyPCCfg.nKc wc
+      let pcResp ← pcRespond toyPCCfg [0x10, 0x20] [0x30, 0x40] vm.seed chal'
+      let pcVer ← pcVerify pcSt pcResp.serverConfirm
+      some (msg1'.s == msg1.s && msg1'.t == msg1.t && msg1'.rho == msg1.rho &&
+        fin.key == resp.key && fin.th == resp.th &&
+        chal'.encCt == chal.encCt && chal'.clientConfirm == chal.clientConfirm &&
+        pcVer.key == pcResp.clientKey && pcVer.th == pcResp.th &&
+        (oquakeInit toyOquakeCfg [0xaa, 0xbb] toyPubCtx none toyKg (toyR.take 3)).isNone &&
+        (oquakeInit toyOquakeCfg [0xaa, 0xbb] toyPubCtx none toyKg (toyR ++ [0])).isNone &&
+        (oquakeRespond toyOquakeCfg [0xaa, 0xbb] toyPubCtx none
+          { msg1 with s := msg1.s.take 3 } toyEnc).isNone &&
+        (oquakeRespond toyOquakeCfg [0xaa, 0xbb] toyPubCtx none
+          { msg1 with s := msg1.s ++ [0] } toyEnc).isNone &&
+        (oquakeRespond toyOquakeCfg [0xaa, 0xbb] toyPubCtx none
+          { msg1 with t := msg1.t.take 3 } toyEnc).isNone &&
+        (oquakeRespond toyOquakeCfg [0xaa, 0xbb] toyPubCtx none
+          { msg1 with rho := msg1.rho ++ [0] } toyEnc).isNone &&
+        (genVerifier toyPCCfg [0xaa, 0xbb] [0x55] [0x20] [0x30] (toyBlind.take 31)).isNone &&
+        (genVerifier toyPCCfg [0xaa, 0xbb] [0x55] [0x20] [0x30] (toyBlind ++ [0])).isNone &&
+        (pcChallenge toyPCCfg [0x10, 0x20] [0x30, 0x40] ver.pk (toyBlind.take 31) toyKEnc).isNone &&
+        (pcChallenge toyPCCfg [0x10, 0x20] [0x30, 0x40] ver.pk (toyBlind ++ [0]) toyKEnc).isNone &&
+        (pcRespond toyPCCfg [0x10, 0x20] [0x30, 0x40] vm.seed
+          { chal with encCt := chal.encCt.take 35 }).isNone &&
+        (pcRespond toyPCCfg [0x10, 0x20] [0x30, 0x40] vm.seed
+          { chal with encCt := chal.encCt ++ [0] }).isNone)) = some true := by decide
 
 end ConcreteWitnesses
 
