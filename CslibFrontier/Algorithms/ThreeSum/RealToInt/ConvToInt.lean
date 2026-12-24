@@ -30,21 +30,23 @@ not formalize a comparison-addition or Word-RAM machine decider or certified run
    `embedVal W a i = i * W + a[i]` embeds a partial sequence `a : ℤ → Option ℝ` on `[-n, n]`
    into a `(2 * Δ)`-spaced set `indexedSet n W a` preserving 3-sums, additive quadruples, and
    5-tuples identically (`embed_threeSum_iff`, `embed_quad_iff`, `embed_fiveTuple_iff`).
-2. **Approximation threshold & `P ⊔ Q ⊔ U` decomposition (Lemmas 5.3–5.4, Corollary 5.5,
-   Lemma 5.6, §5.3, pp. 26–28):**
-   * `exists_approx_threshold` establishes the exact trichotomy (`HasSymmRealConv n a`,
+2. **Approximation threshold & `P ⊔ Q ⊔ U` decomposition (combinatorial steps of Lemmas 5.3-5.4,
+   Corollary 5.5, Lemma 5.6, §5.3, pp. 26-28; sampling algorithm omitted):**
+   * `exists_approx_threshold` establishes the exact combinatorial trichotomy
+     (`#(convIdxTriples n) ≤ K * #(approxConvTriples n a 0)`,
      `K * #(validConvTriples n a) < #(convIdxTriples n)`, or `Δ > 0` with
      `K * #(approxConvTriples n a Δ) < #(convIdxTriples n) ≤ K * #(approxConvTriples n a (2 * Δ))`).
    * `exists_conv_PQU_decomp` partitions `activeDom n a = P ⊔ Q ⊔ U` with popular/quasi-popular
      representation lower bounds and unpopular energy upper bounds.
    * `conv_four_type_cover`, `card_nonPop_approxConv_le`, and `popular_card_lower_bound` prove the
      4-type cover and `2 * K * (#P) ^ 2 ≥ (n + 1) ^ 2` (`#P = Ω(n / √K)`).
-3. **Type 1 & Type 2 hashing steps (a step of Lemmas 5.7–5.8, §5.4, pp. 29–31):**
+3. **Type 1 & Type 2 hashing steps (a step of Lemmas 5.7-5.8, §5.4, pp. 29-31):**
    `conv_pop_hash_to_int_listing`, `type1_to_int_listing`, and `type2_to_int_listing` reuse
-   `ComposedPopHash` (from `RealToConv.lean`) to achieve `1 / (2 * 27 * 25 ^ 3)` simultaneous
-   completeness and zero false positives outside `±Δ`, bounding hashed preimage zero-sum triples
-   by `K * #preimages < #(convIdxTriples n)` (Type 1) and
-   `L * (#preimages) ^ 2 ≤ 9 * (2 * n + 1) ^ 4` (Type 2).
+   `ComposedPopHash` (from `RealToConv.lean`) while retaining the explicit Lemma 3.9
+   `convPopHashBound` inner-hash bound and Bertrand-bounded seed cardinality, achieving
+   `1 / (2 * 27 * 25 ^ 3)` simultaneous completeness and zero false positives outside `±Δ`, and
+   bounding hashed preimage zero-sum triples by `K * #preimages < #(convIdxTriples n)` (Type 1)
+   and `L * (#preimages) ^ 2 ≤ 9 * (2 * n + 1) ^ 4` (Type 2).
 4. **Type 3 Fredman's trick for convolutions (a step of Lemmas 5.9–5.10, §5.5, pp. 31–33):**
    `card_fiveTuples_slice_sq_le` and `card_fiveTuples_le` bound 5-tuples by
    `3 * (2 * n + 1) ^ 4 / √M`, `type3_fredman_completeness` proves `4 * L * hitCount ≥ (#P) ^ 2`,
@@ -62,11 +64,14 @@ not formalize a comparison-addition or Word-RAM machine decider or certified run
   `Cslib.Algorithms.ThreeSum.RealToInt.embedVal`,
   `Cslib.Algorithms.ThreeSum.RealToInt.indexedSet`: §5.2 indexed-sequence embedding.
 * `Cslib.Algorithms.ThreeSum.RealToInt.ConvPQUDecomp`: Corollary 5.5 `P ⊔ Q ⊔ U` partition.
+* `Cslib.Algorithms.ThreeSum.RealToInt.convPopHashBound`: explicit Lemma 3.9 integer-hash bound
+  at `C = 200, t = 1`.
 * `Cslib.Algorithms.ThreeSum.RealToInt.fredmanCandidates`: §5.5 Type-3 Fredman filter.
 
 ## Main results
 
-* `Cslib.Algorithms.ThreeSum.RealToInt.exists_approx_threshold`: Lemma 5.3.
+* `Cslib.Algorithms.ThreeSum.RealToInt.exists_approx_threshold`: combinatorial trichotomy step of
+  Lemma 5.3 (sampling algorithm omitted).
 * `Cslib.Algorithms.ThreeSum.RealToInt.exists_conv_PQU_decomp`: Lemma 5.4 & Corollary 5.5.
 * `Cslib.Algorithms.ThreeSum.RealToInt.card_nonPop_approxConv_le`,
   `Cslib.Algorithms.ThreeSum.RealToInt.popular_card_lower_bound`: Lemma 5.6.
@@ -331,26 +336,40 @@ private theorem card_convIdxTriples_bounds (n : ℕ) :
     exact Prod.ext rfl (Prod.ext rfl hk)
 
 /-- Sorted-list prefix count bounds for Lemma 5.3: if `L` is a nodup list sorted by `key`,
-`r ≥ 1`, and `v = key L[r - 1] > 0`, then strictly fewer than `r` elements satisfy
-`key t ≤ v / 2` and at least `r` elements satisfy `key t ≤ v`. -/
+`r ≥ 1`, and `v = key L[r - 1]`, then at least `r` elements satisfy `key t ≤ v`, and whenever
+`0 < v`, strictly fewer than `r` elements satisfy `key t ≤ v / 2`. -/
 private theorem approxConv_sorted_prefix_bounds {n r : ℕ} {a : ℤ → Option ℝ}
     {L : List (ℤ × ℤ × ℤ)} (hr : 1 ≤ r) (hrL : r ≤ L.length) (hnd : L.Nodup)
     (hmemL : ∀ t, t ∈ L ↔ t ∈ validConvTriples n a)
     (hsort : L.Pairwise (fun u v =>
       |(a u.1).getD 0 + (a u.2.1).getD 0 + (a u.2.2).getD 0| ≤
-      |(a v.1).getD 0 + (a v.2.1).getD 0 + (a v.2.2).getD 0|))
-    (hv_pos : 0 < |(a (L[r - 1]'(by omega)).1).getD 0 + (a (L[r - 1]'(by omega)).2.1).getD 0 +
-      (a (L[r - 1]'(by omega)).2.2).getD 0|) :
+      |(a v.1).getD 0 + (a v.2.1).getD 0 + (a v.2.2).getD 0|)) :
     let v := |(a (L[r - 1]'(by omega)).1).getD 0 + (a (L[r - 1]'(by omega)).2.1).getD 0 +
       (a (L[r - 1]'(by omega)).2.2).getD 0|
-    #(approxConvTriples n a (v / 2)) ≤ r - 1 ∧ r ≤ #(approxConvTriples n a v) := by
+    r ≤ #(approxConvTriples n a v) ∧ (0 < v → #(approxConvTriples n a (v / 2)) ≤ r - 1) := by
   classical
   dsimp only
   have hrm1_lt : r - 1 < L.length := by omega
   set piv := L[r - 1]'hrm1_lt
   set v := |(a piv.1).getD 0 + (a piv.2.1).getD 0 + (a piv.2.2).getD 0|
   constructor
-  · have hsub : approxConvTriples n a (v / 2) ⊆ (L.take (r - 1)).toFinset := by
+  · have hsub : (L.take r).toFinset ⊆ approxConvTriples n a v := by
+      intro t ht
+      obtain ⟨idx, hidx_lt, hget⟩ := List.getElem_of_mem (List.mem_toFinset.mp ht)
+      rw [List.length_take] at hidx_lt
+      rw [List.getElem_take] at hget
+      have htV : t ∈ validConvTriples n a := (hmemL t).mp (hget ▸ List.getElem_mem (by omega))
+      refine mem_filter.mpr ⟨htV, ?_⟩
+      rw [← hget]
+      rcases eq_or_lt_of_le (show idx ≤ r - 1 by omega) with rfl | hlt
+      · exact le_refl _
+      · exact List.pairwise_iff_getElem.mp hsort idx (r - 1) (by omega) hrm1_lt hlt
+    have hcard_take : #(L.take r).toFinset = r := by
+      rw [List.toFinset_card_of_nodup hnd.take, List.length_take]
+      omega
+    exact hcard_take ▸ card_le_card hsub
+  · intro hv_pos
+    have hsub : approxConvTriples n a (v / 2) ⊆ (L.take (r - 1)).toFinset := by
       intro t ht
       obtain ⟨htV, hkey⟩ := mem_filter.mp ht
       have htL : t ∈ L := (hmemL t).mpr htV
@@ -375,30 +394,17 @@ private theorem approxConv_sorted_prefix_bounds {n r : ℕ} {a : ℤ → Option 
       exact hget ▸ List.getElem_mem _
     exact (card_le_card hsub).trans
       ((List.toFinset_card_le _).trans (by rw [List.length_take]; omega))
-  · have hsub : (L.take r).toFinset ⊆ approxConvTriples n a v := by
-      intro t ht
-      obtain ⟨idx, hidx_lt, hget⟩ := List.getElem_of_mem (List.mem_toFinset.mp ht)
-      rw [List.length_take] at hidx_lt
-      rw [List.getElem_take] at hget
-      have htV : t ∈ validConvTriples n a := (hmemL t).mp (hget ▸ List.getElem_mem (by omega))
-      refine mem_filter.mpr ⟨htV, ?_⟩
-      rw [← hget]
-      rcases eq_or_lt_of_le (show idx ≤ r - 1 by omega) with rfl | hlt
-      · exact le_refl _
-      · exact List.pairwise_iff_getElem.mp hsort idx (r - 1) (by omega) hrm1_lt hlt
-    have hcard_take : #(L.take r).toFinset = r := by
-      rw [List.toFinset_card_of_nodup hnd.take, List.length_take]
-      omega
-    exact hcard_take ▸ card_le_card hsub
 
-/-- **Approximation Threshold Trichotomy** ([FischerPolakSchmidt2026], Lemma 5.3, p. 26):
-for any sequence `a` on `[-n, n]` and parameter `K ≥ 1`, either:
-1. `a` already has an exact convolution 3SUM solution (`HasSymmRealConv n a`), OR
+/-- **Combinatorial Approximation Threshold Trichotomy** (combinatorial trichotomy step of
+[FischerPolakSchmidt2026], Lemma 5.3, p. 26; sampling algorithm omitted): for any sequence `a` on
+`[-n, n]` and parameter `K ≥ 1`, either:
+1. at least a `1 / K` fraction of index triples are exact zero-sums
+   (`#(convIdxTriples n) ≤ K * #(approxConvTriples n a 0)`), OR
 2. `K * #(validConvTriples n a) < #(convIdxTriples n)`, OR
 3. there exists `Δ > 0` with `K * #(approxConvTriples n a Δ) < #(convIdxTriples n)` and
    `#(convIdxTriples n) ≤ K * #(approxConvTriples n a (2 * Δ))`. -/
 theorem exists_approx_threshold (n : ℕ) (a : ℤ → Option ℝ) {K : ℕ} (hK : 1 ≤ K) :
-    HasSymmRealConv n a ∨
+    #(convIdxTriples n) ≤ K * #(approxConvTriples n a 0) ∨
     K * #(validConvTriples n a) < #(convIdxTriples n) ∨
     ∃ Δ : ℝ, 0 < Δ ∧
       K * #(approxConvTriples n a Δ) < #(convIdxTriples n) ∧
@@ -439,25 +445,15 @@ theorem exists_approx_threshold (n : ℕ) (a : ℤ → Option ℝ) {K : ℕ} (hK
     have hrm1_lt : r - 1 < L.length := by omega
     set piv := L[r - 1]'hrm1_lt
     set v := key piv
+    obtain ⟨hge_r, hle_rm1_of_pos⟩ :=
+      approxConv_sorted_prefix_bounds hr_pos (by omega) hnd hmemL hsort
     by_cases hv0 : v = 0
-    · left
-      have hpiv_mem : piv ∈ validConvTriples n a := (hmemL piv).mp (List.getElem_mem hrm1_lt)
-      obtain ⟨hprod, hijk⟩ := mem_filter.mp hpiv_mem
-      obtain ⟨hi, hjk⟩ := mem_product.mp hprod
-      obtain ⟨hj, hk⟩ := mem_product.mp hjk
-      obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp (mem_filter.mp hi).2
-      obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp (mem_filter.mp hj).2
-      obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp (mem_filter.mp hk).2
-      have habs0 : x + y + z = 0 := by
-        simpa only [key, hx, hy, hz, Option.getD_some] using abs_eq_zero.mp hv0
-      exact ⟨piv.1, (mem_filter.mp hi).1, piv.2.1, (mem_filter.mp hj).1,
-        piv.2.2, (mem_filter.mp hk).1, hijk, x, y, z, hx, hy, hz, habs0⟩
+    · exact Or.inl (hKr_ge.trans (Nat.mul_le_mul_left K (hv0 ▸ hge_r)))
     · right
       right
       have hv_pos : 0 < v := lt_of_le_of_ne (abs_nonneg _) (Ne.symm hv0)
-      obtain ⟨hle_rm1, hge_r⟩ :=
-        approxConv_sorted_prefix_bounds hr_pos (by omega) hnd hmemL hsort hv_pos
-      refine ⟨v / 2, by linarith, (Nat.mul_le_mul_left K hle_rm1).trans_lt hKr_pred, ?_⟩
+      refine ⟨v / 2, by linarith,
+        (Nat.mul_le_mul_left K (hle_rm1_of_pos hv_pos)).trans_lt hKr_pred, ?_⟩
       rw [show 2 * (v / 2) = v by ring]
       exact hKr_ge.trans (Nat.mul_le_mul_left K hge_r)
 
@@ -798,12 +794,55 @@ theorem popular_card_lower_bound {n K L M : ℕ} {a : ℤ → Option ℝ} {Δ W 
 
 /-! ### Section 5.4: Type 1 and Type 2 Reduction to Integer 3SUM Listing (Lemmas 5.7 & 5.8) -/
 
+/-- Explicit Lemma 3.9 (`exists_popularIntHash`) integer-hash magnitude bound at `C = 200`,
+spacing `t = 1`, popularity parameter `R`, and subset cardinality `sCard`. -/
+@[expose] def convPopHashBound (R sCard : ℕ) : ℕ :=
+  let t' := (2 * 200 + 1) * 1
+  let dMax := 4 * t' * R +
+    2 * (4 * t' * R * (Nat.log 2 sCard + 1) ^ 2 + 1) * (Nat.log 2 sCard + 1) +
+    2 * (Nat.log 2 200 + 1)
+  10 * dMax * 2 ^ (5 * ((dMax + 1) * 14) ^ 3) + 2
+
+/-- Monotonicity of `convPopHashBound` in both the popularity parameter `R` and subset size
+`sCard`. -/
+theorem convPopHashBound_mono {R₁ R₂ s₁ s₂ : ℕ} (hR : R₁ ≤ R₂) (hs : s₁ ≤ s₂) :
+    convPopHashBound R₁ s₁ ≤ convPopHashBound R₂ s₂ := by
+  unfold convPopHashBound
+  dsimp only
+  have hlog : Nat.log 2 s₁ ≤ Nat.log 2 s₂ := Nat.log_mono_right hs
+  have hd : 4 * ((2 * 200 + 1) * 1) * R₁ +
+      2 * (4 * ((2 * 200 + 1) * 1) * R₁ * (Nat.log 2 s₁ + 1) ^ 2 + 1) * (Nat.log 2 s₁ + 1) +
+      2 * (Nat.log 2 200 + 1) ≤
+      4 * ((2 * 200 + 1) * 1) * R₂ +
+      2 * (4 * ((2 * 200 + 1) * 1) * R₂ * (Nat.log 2 s₂ + 1) ^ 2 + 1) * (Nat.log 2 s₂ + 1) +
+      2 * (Nat.log 2 200 + 1) := by
+    gcongr
+  gcongr
+
+private theorem conv_seed_card_le {Δ : ℝ} {m R : ℕ} {S : Finset ℝ}
+    (H : ComposedPopHash Δ 1 m S) (hbound : H.popHash.bound ≤ convPopHashBound R #S) :
+    Fintype.card H.Seed ≤ 75 ^ #S * (2 * max (4 * convPopHashBound R #S + 1) m) ^ 2 := by
+  have : NeZero H.linFam.prime := H.linFam.instNeZero
+  have hp_le : H.linFam.prime ≤ 2 * max (4 * convPopHashBound R #S + 1) m :=
+    H.linFam.prime_le.trans (by gcongr)
+  have h25 : (#(shiftSet3 m)) ^ #S ≤ 25 ^ #S := Nat.pow_le_pow_left (card_shiftSet3_le m) #S
+  calc Fintype.card H.Seed
+      = 3 ^ #S * H.linFam.prime ^ 2 * (#(shiftSet3 m)) ^ #S := by
+        simp only [ComposedPopHash.Seed, Fintype.card_prod, Fintype.card_fun, Fintype.card_coe,
+          Fintype.card_fin, ZMod.card, sq]
+        ring
+    _ ≤ 3 ^ #S * (2 * max (4 * convPopHashBound R #S + 1) m) ^ 2 * 25 ^ #S := by gcongr
+    _ = 75 ^ #S * (2 * max (4 * convPopHashBound R #S + 1) m) ^ 2 := by
+        rw [show (75 : ℕ) ^ #S = 3 ^ #S * 25 ^ #S by rw [← Nat.mul_pow]]
+        ring
+
 /-- Unified hashing step for popular subsets `S ⊆ activeDom n a` (a step of
-[FischerPolakSchmidt2026], Lemmas 5.7 & 5.8, pp. 29–31): reuses `ComposedPopHash` at threshold
+[FischerPolakSchmidt2026], Lemmas 5.7-5.8, pp. 29-31): reuses `ComposedPopHash` at threshold
 `Δ / 100` (`C = 200`) and range `m ≥ 2 * (27 * 25 ^ 3) * 50 * (#S) ^ 3 + 1` to obtain a seed family
-where, for every exact convolution triple `(i, j, k) ∈ S ^ 3`, at least a `1 / (2 * 27 * 25 ^ 3)`
-fraction of seeds simultaneously preserve `(i, j, k)` as an integer zero-sum AND introduce ZERO
-false positives outside `±Δ`. -/
+retaining the explicit Lemma 3.9 `convPopHashBound R #S` inner-hash bound and Bertrand-bounded seed
+cardinality, where for every exact convolution triple `(i, j, k) ∈ S ^ 3`, at least a
+`1 / (2 * 27 * 25 ^ 3)` fraction of seeds simultaneously preserve `(i, j, k)` as an integer
+zero-sum AND introduce ZERO false positives outside `±Δ`. -/
 theorem conv_pop_hash_to_int_listing {n R m : ℕ}
     {a : ℤ → Option ℝ} {Δ W : ℝ} (hΔ : 0 ≤ Δ) (hW : seqEmbedScale n a Δ ≤ W)
     {S : Finset ℤ} (hS_sub : S ⊆ activeDom n a)
@@ -811,6 +850,8 @@ theorem conv_pop_hash_to_int_listing {n R m : ℕ}
     (hPop : ∀ i ∈ S, (#S) ^ 2 ≤
       R * approxRepTriple (2 * Δ) (S.image (embedVal W a)) (embedVal W a i)) :
     ∃ (H : ComposedPopHash (Δ / 100) 1 m (S.image (embedVal W a))),
+      H.popHash.bound ≤ convPopHashBound R #S ∧
+      Fintype.card H.Seed ≤ 75 ^ #S * (2 * max (4 * convPopHashBound R #S + 1) m) ^ 2 ∧
       ∀ i ∈ S, ∀ j ∈ S, ∀ k ∈ S,
         i + j + k = 0 → (a i).getD 0 + (a j).getD 0 + (a k).getD 0 = 0 →
         Fintype.card H.Seed ≤ (2 * 27 * 25 ^ 3) *
@@ -830,13 +871,18 @@ theorem conv_pop_hash_to_int_listing {n R m : ℕ}
       ⟨(mem_filter.mp hy).1, by linarith [(mem_filter.mp hy).2]⟩).trans (h2 x hx)
   have hShat_card : #Shat = #S := card_image_of_injOn ((embedVal_injOn hΔ hW).mono hS_sub)
   have hCeq : ((200 : ℕ) : ℝ) * (Δ / 100) = 2 * Δ := by push_cast; ring
-  obtain ⟨h₁, _⟩ := exists_popularIntHash (Δ := Δ / 100) (by linarith) (C := 200) (t := 1) (K := R)
-    (by decide) hShat_sp (fun x hx => by
+  obtain ⟨h₁, hh₁_bound⟩ := exists_popularIntHash (Δ := Δ / 100) (by linarith) (C := 200) (t := 1)
+    (K := R) (by decide) hShat_sp (fun x hx => by
       obtain ⟨i, hiS, rfl⟩ := mem_image.mp hx
       rw [hShat_card, hCeq]; exact hPop i hiS)
   obtain ⟨F⟩ := exists_linearHashFamily h₁.bound m
   let H : ComposedPopHash (Δ / 100) 1 m Shat := ⟨h₁, F⟩
-  refine ⟨H, fun i hi j hj k hk hijk habs0 => ?_⟩
+  have hH_bound : H.popHash.bound ≤ convPopHashBound R #S := by
+    simpa only [H, convPopHashBound, hShat_card] using hh₁_bound
+  have hH_seed : Fintype.card H.Seed ≤
+      75 ^ #S * (2 * max (4 * convPopHashBound R #S + 1) m) ^ 2 := by
+    simpa only [hShat_card] using conv_seed_card_le H (hShat_card.symm ▸ hH_bound)
+  refine ⟨H, hH_bound, hH_seed, fun i hi j hj k hk hijk habs0 => ?_⟩
   have hcomp : Fintype.card H.Seed ≤ (27 * 25 ^ 3) *
       #(Finset.univ.filter fun ω : H.Seed =>
         H.eval ω (embedVal W a i) + H.eval ω (embedVal W a j) + H.eval ω (embedVal W a k) = 0) :=
@@ -904,9 +950,10 @@ theorem conv_pop_hash_to_int_listing {n R m : ℕ}
   have hcard_le := (card_le_card hsub).trans (card_union_le Good BadSeeds)
   nlinarith
 
-/-- **Type-1 Hashing Step** (a step of [FischerPolakSchmidt2026], Lemma 5.7, pp. 29–30):
+/-- **Type-1 Hashing Step** (a step of [FischerPolakSchmidt2026], Lemma 5.7, pp. 29-30):
 instantiating `conv_pop_hash_to_int_listing` on `d.P` with `R = 4 * L` yields a hash family
-whose zero-false-positive seeds satisfy `K * #preimages < #(convIdxTriples n)` for hashed
+preserving `H.popHash.bound ≤ convPopHashBound (4 * L) #d.P` and the Bertrand seed-cardinality
+bound, whose zero-false-positive seeds satisfy `K * #preimages < #(convIdxTriples n)` for hashed
 zero-sum triples in `d.P ^ 3`. -/
 theorem type1_to_int_listing {n K L M m : ℕ}
     {a : ℤ → Option ℝ} {Δ W : ℝ} (hΔ : 0 ≤ Δ) (hW : seqEmbedScale n a Δ ≤ W)
@@ -914,6 +961,9 @@ theorem type1_to_int_listing {n K L M m : ℕ}
     (d : ConvPQUDecomp n L M a Δ W)
     (hm : 2 * (27 * 25 ^ 3) * 50 * (#d.P) ^ 3 + 1 ≤ m) :
     ∃ (H : ComposedPopHash (Δ / 100) 1 m (d.P.image (embedVal W a))),
+      H.popHash.bound ≤ convPopHashBound (4 * L) #d.P ∧
+      Fintype.card H.Seed ≤
+        75 ^ #d.P * (2 * max (4 * convPopHashBound (4 * L) #d.P + 1) m) ^ 2 ∧
       ∀ i ∈ d.P, ∀ j ∈ d.P, ∀ k ∈ d.P,
         i + j + k = 0 → (a i).getD 0 + (a j).getD 0 + (a k).getD 0 = 0 →
         Fintype.card H.Seed ≤ (2 * 27 * 25 ^ 3) *
@@ -925,8 +975,9 @@ theorem type1_to_int_listing {n K L M m : ℕ}
   classical
   have hP_sub : d.P ⊆ activeDom n a :=
     (subset_union_left.trans subset_union_left).trans d.union_eq.subset
-  obtain ⟨H, hH⟩ := conv_pop_hash_to_int_listing (R := 4 * L) hΔ hW hP_sub hm d.pop_P
-  refine ⟨H, fun i hi j hj k hk hijk h0 => (hH i hi j hj k hk hijk h0).trans
+  obtain ⟨H, hbound, hseed, hH⟩ :=
+    conv_pop_hash_to_int_listing (R := 4 * L) hΔ hW hP_sub hm d.pop_P
+  refine ⟨H, hbound, hseed, fun i hi j hj k hk hijk h0 => (hH i hi j hj k hk hijk h0).trans
     (Nat.mul_le_mul_left _ (card_le_card fun ω hω => ?_))⟩
   obtain ⟨-, hhit, hsound⟩ := mem_filter.mp hω
   refine mem_filter.mpr ⟨mem_univ _, hhit, ?_⟩
@@ -941,15 +992,19 @@ theorem type1_to_int_listing {n K L M m : ℕ}
       ⟨mem_product.mpr ⟨hP_sub hu, mem_product.mpr ⟨hP_sub hv, hP_sub hw⟩⟩, huvw⟩, habs⟩
   exact (Nat.mul_le_mul_left K (card_le_card hsub)).trans_lt hΔ_lt
 
-/-- **Type-2 Hashing Step** (a step of [FischerPolakSchmidt2026], Lemma 5.8, pp. 30–31):
+/-- **Type-2 Hashing Step** (a step of [FischerPolakSchmidt2026], Lemma 5.8, pp. 30-31):
 instantiating `conv_pop_hash_to_int_listing` on `S = d.P ∪ d.Q` with `R = 4 * M` yields a hash
-family whose zero-false-positive seeds satisfy `L * (#preimages) ^ 2 ≤ 9 * (2 * n + 1) ^ 4` for
-hashed zero-sum triples in `S × Q × S`. -/
+family preserving `H.popHash.bound ≤ convPopHashBound (4 * M) #(d.P ∪ d.Q)` and the Bertrand
+seed-cardinality bound, whose zero-false-positive seeds satisfy
+`L * (#preimages) ^ 2 ≤ 9 * (2 * n + 1) ^ 4` for hashed zero-sum triples in `S × Q × S`. -/
 theorem type2_to_int_listing {n L M m : ℕ}
     {a : ℤ → Option ℝ} {Δ W : ℝ} (hΔ : 0 ≤ Δ) (hW : seqEmbedScale n a Δ ≤ W)
     (d : ConvPQUDecomp n L M a Δ W)
     (hm : 2 * (27 * 25 ^ 3) * 50 * (#(d.P ∪ d.Q)) ^ 3 + 1 ≤ m) :
     ∃ (H : ComposedPopHash (Δ / 100) 1 m ((d.P ∪ d.Q).image (embedVal W a))),
+      H.popHash.bound ≤ convPopHashBound (4 * M) #(d.P ∪ d.Q) ∧
+      Fintype.card H.Seed ≤
+        75 ^ #(d.P ∪ d.Q) * (2 * max (4 * convPopHashBound (4 * M) #(d.P ∪ d.Q) + 1) m) ^ 2 ∧
       ∀ i ∈ d.P ∪ d.Q, ∀ j ∈ d.Q, ∀ k ∈ d.P ∪ d.Q,
         i + j + k = 0 → (a i).getD 0 + (a j).getD 0 + (a k).getD 0 = 0 →
         Fintype.card H.Seed ≤ (2 * 27 * 25 ^ 3) *
@@ -962,8 +1017,9 @@ theorem type2_to_int_listing {n L M m : ℕ}
   set S := d.P ∪ d.Q
   have hS_sub : S ⊆ activeDom n a := d.union_eq ▸ subset_union_left
   have hQ_sub : d.Q ⊆ S := subset_union_right
-  obtain ⟨H, hH⟩ := conv_pop_hash_to_int_listing (R := 4 * M) hΔ hW hS_sub hm d.pop_PQ
-  refine ⟨H, fun i hi j hj k hk hijk h0 =>
+  obtain ⟨H, hbound, hseed, hH⟩ :=
+    conv_pop_hash_to_int_listing (R := 4 * M) hΔ hW hS_sub hm d.pop_PQ
+  refine ⟨H, hbound, hseed, fun i hi j hj k hk hijk h0 =>
     (hH i hi j (hQ_sub hj) k hk hijk h0).trans
       (Nat.mul_le_mul_left _ (card_le_card fun ω hω => ?_))⟩
   obtain ⟨-, hhit, hsound⟩ := mem_filter.mp hω
@@ -1321,11 +1377,12 @@ theorem peeling_rounds_sq_le {n K : ℕ} {rounds : List (Finset ℤ)}
   have hfin : (rounds.length : ℝ) ^ 2 ≤ 8 * (K : ℝ) := by nlinarith
   exact_mod_cast hfin
 
-/-- **Supporting Single Stage-2 Peeling Round** (a step of [FischerPolakSchmidt2026], §5.3–§5.6,
-Theorem 5.1, pp. 24, 26–34; single combinatorial peeling round, not a full comparison-addition
+/-- **Supporting Single Stage-2 Peeling Round** (a step of [FischerPolakSchmidt2026], §5.3-§5.6,
+Theorem 5.1, pp. 24, 26-34; single combinatorial peeling round, not a full comparison-addition
 runtime reduction): given a sequence `a` on `[-n, n]` and threshold `Δ > 0` satisfying Lemma 5.3's
 bracket with `L ≤ M` and `20736 * K ^ 2 ≤ L`, constructs a `ConvPQUDecomp` `d`, Type-1 and Type-2
-`ComposedPopHash` families `H₁, H₂`, and the peeled remainder `a_rem` deleting `d.P` such that:
+`ComposedPopHash` families `H₁, H₂` (retaining explicit `convPopHashBound` inner-hash and
+Bertrand seed-cardinality bounds), and the peeled remainder `a_rem` deleting `d.P` such that:
 1. **Progress (Lemma 5.6):** `(n + 1) ^ 2 ≤ 2 * K * (#d.P) ^ 2` (bounding peeling rounds via
    `peeling_rounds_sq_le`).
 2. **Soundness of peeling:** `HasSymmRealConv n a_rem → HasSymmRealConv n a`.
@@ -1346,6 +1403,12 @@ theorem conv3Sum_peeling_round {n K L M : ℕ} {a : ℤ → Option ℝ} {Δ : �
       (H₁ : ComposedPopHash (Δ / 100) 1 m (d.P.image (embedVal W a)))
       (H₂ : ComposedPopHash (Δ / 100) 1 m ((d.P ∪ d.Q).image (embedVal W a))),
       let a_rem : ℤ → Option ℝ := fun i => if i ∈ d.P then none else a i
+      H₁.popHash.bound ≤ convPopHashBound (4 * L) #d.P ∧
+      Fintype.card H₁.Seed ≤
+        75 ^ #d.P * (2 * max (4 * convPopHashBound (4 * L) #d.P + 1) m) ^ 2 ∧
+      H₂.popHash.bound ≤ convPopHashBound (4 * M) #(d.P ∪ d.Q) ∧
+      Fintype.card H₂.Seed ≤
+        75 ^ #(d.P ∪ d.Q) * (2 * max (4 * convPopHashBound (4 * M) #(d.P ∪ d.Q) + 1) m) ^ 2 ∧
       (n + 1) ^ 2 ≤ 2 * K * (#d.P) ^ 2 ∧
       Disjoint d.P (activeDom n a_rem) ∧
       (HasSymmRealConv n a_rem → HasSymmRealConv n a) ∧
@@ -1390,9 +1453,10 @@ theorem conv3Sum_peeling_round {n K L M : ℕ} {a : ℤ → Option ℝ} {Δ : �
   have hm2 : 2 * (27 * 25 ^ 3) * 50 * (#(d.P ∪ d.Q)) ^ 3 + 1 ≤ m :=
     Nat.add_le_add_right (Nat.mul_le_mul_left _
       (Nat.pow_le_pow_left ((card_le_card hPQ_sub).trans hA_le) 3)) 1
-  obtain ⟨H₁, hH₁⟩ := type1_to_int_listing hΔ (le_refl W) hΔ_lt d hm1
-  obtain ⟨H₂, hH₂⟩ := type2_to_int_listing hΔ (le_refl W) d hm2
-  refine ⟨d, H₁, H₂, popular_card_lower_bound hΔ (le_refl W) hLM hLK h2Δ d, ?_, ?_,
+  obtain ⟨H₁, hH₁_bound, hH₁_seed, hH₁⟩ := type1_to_int_listing hΔ (le_refl W) hΔ_lt d hm1
+  obtain ⟨H₂, hH₂_bound, hH₂_seed, hH₂⟩ := type2_to_int_listing hΔ (le_refl W) d hm2
+  refine ⟨d, H₁, H₂, hH₁_bound, hH₁_seed, hH₂_bound, hH₂_seed,
+    popular_card_lower_bound hΔ (le_refl W) hLM hLK h2Δ d, ?_, ?_,
     type3_fredman_expected_work hΔ (le_refl W) d, ?_⟩
   · rw [Finset.disjoint_left]
     intro i hiP hiR

@@ -696,10 +696,11 @@ instance LinearHashFamily.instNeZero {U m : ℕ} (F : LinearHashFamily U m) :
     (seed : ZMod F.prime × ZMod F.prime) (x : ℤ) : ℤ :=
   linearHash F.prime m seed x
 
-/-- **Existence of an almost-additive pairwise-independent linear hash family**
-([FischerPolakSchmidt2026], Lemma 3.11, p. 19; [Dietzfelbinger1996]):
-for every universe bound `U : ℕ` and target range `m : ℕ`, Bertrand's postulate yields a prime
-modulus `p ≤ 2 * max (4 * U + 1) m` forming a `LinearHashFamily U m`. -/
+/-- **Combinatorial existence step for an almost-additive pairwise-independent linear hash
+family** (a step of [FischerPolakSchmidt2026], Lemma 3.11, p. 19; [Dietzfelbinger1996];
+existence only, no machine sampling or evaluation runtime is proved): for every universe bound
+`U : ℕ` and target range `m : ℕ`, Bertrand's postulate yields a prime modulus
+`p ≤ 2 * max (4 * U + 1) m` forming a `LinearHashFamily U m`. -/
 theorem exists_linearHashFamily (U m : ℕ) : Nonempty (LinearHashFamily U m) := by
   obtain ⟨p, hp_prime, hp_gt, hp_le⟩ :=
     Nat.exists_prime_lt_and_le_two_mul (max (4 * U + 1) m) (by omega)
@@ -723,5 +724,11 @@ private example :
   have h := linearHash_triple_sub_mem_shiftSet3 (p := 11) (m := 5)
     ((3 : ZMod 11), (2 : ZMod 11)) 1 2 (-3)
   simpa only [show (1 : ℤ) + 2 + (-3) = 0 by decide, linearHash_zero, sub_zero] using h
+
+private example :
+    (∃ F : LinearHashFamily 1 1, F.prime = 7 ∧ F.prime ≤ 2 * max (4 * 1 + 1) 1) ∧
+    (Nat.Prime 11 ∧ 4 * 1 < 11 ∧ 1 ≤ 11 ∧ ¬ (11 ≤ 2 * max (4 * 1 + 1) 1)) :=
+  ⟨⟨⟨7, by decide, by decide, by decide, by decide⟩, rfl, by decide⟩,
+    by decide, by decide, by decide, by decide⟩
 
 end Cslib.Algorithms.ThreeSum.RealToInt

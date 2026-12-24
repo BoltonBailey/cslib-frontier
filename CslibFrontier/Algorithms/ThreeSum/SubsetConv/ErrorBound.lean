@@ -31,8 +31,9 @@ This module analyzes the pure finite randomized experiment (`oneRoundOfPrime`, `
 `amplified`) over the dyadic prime window `primeWindow d = (2^d, 2^(d + 1)] ∩ Primes` and
 independent uniform affine scramblings `HashParams p`. It does **not** yet compile the outer loop
 into a standalone randomized Word-RAM program (open in #4667); the per-trial convolution cost
-`trialConvWork` is six times the verified Word-RAM `TrimmedYates.program` bound from
-`executesList_trialInstance`.
+`trialConvWork` charges `max 1 (highCount (2 * t) s)` per active query (matching
+`TrimmedYates.Instance.timeBound` for all `s, t` and coinciding with six calls of
+`executesList_trialInstance` whenever `s ≤ 2 * t`).
 
 ## Main definitions
 
@@ -1062,23 +1063,26 @@ theorem roundBadWork_eq (p : ℕ) (A B : Finset ℤ) :
     roundBadWork p A B = #(heavy A p) * #B + #A * #(heavy B p) := by
   rfl
 
-/-- Six-call Word-RAM instruction budget for computing `σ(c)` and `τ(c)` in one trial via
-`executesList_trialInstance` ([ChanItakuraMaYu2026], Theorems 2.2–2.3). -/
+/-- Six-call Word-RAM instruction budget for computing `σ(c)` and `τ(c)` in one trial, charging
+`max 1 (highCount (2 * t) s)` per active query to match `TrimmedYates.Instance.timeBound` for
+all `s, t` and coinciding with six calls of `executesList_trialInstance` whenever `s ≤ 2 * t`
+([ChanItakuraMaYu2026], Theorems 2.2-2.3). -/
 def trialConvWork (p d t s : ℕ) (h : HashParams p) (A B C : Finset ℤ) : ℕ :=
   6 * (250 * (d + 1) ^ 2 *
     (#(activeA p d t h A) + #(activeB p d t h B) + lowCount d s +
-      #(activeC p d t h C) * highCount (2 * t) s))
+      #(activeC p d t h C) * max 1 (highCount (2 * t) s)))
 
 /-- Definitional equation for `trialConvWork`. -/
 theorem trialConvWork_eq (p d t s : ℕ) (h : HashParams p) (A B C : Finset ℤ) :
     trialConvWork p d t s h A B C =
       6 * (250 * (d + 1) ^ 2 *
         (#(activeA p d t h A) + #(activeB p d t h B) + lowCount d s +
-          #(activeC p d t h C) * highCount (2 * t) s)) := by
+          #(activeC p d t h C) * max 1 (highCount (2 * t) s))) := by
   rfl
 
 /-- Expected per-round bad-bucket pair work plus `μ` trials of the six-call `TrimmedYates.program`
-convolution budget, averaged uniformly over `p ∈ primeWindow d` and `h : HashParams p`. -/
+convolution budget (charging `max 1 (highCount (2 * t) s)` per active query), averaged uniformly
+over `p ∈ primeWindow d` and `h : HashParams p`. -/
 noncomputable def expectedRoundWork (d t s μ : ℕ) (A B C : Finset ℤ) : ℝ :=
   (∑ p : {p // p ∈ primeWindow d},
       letI : NeZero p.val := ⟨(prime_of_mem_primeWindow p.property).ne_zero⟩
@@ -1145,16 +1149,18 @@ theorem expectedBadWork_le {d U : ℕ} (hd : 1 ≤ d) {A B : Finset ℤ}
           field_simp [hd_pos.ne', h2d_pos.ne']
 
 /-- **Expected per-trial six-call convolution budget over `HashParams p`** ([ChanItakuraMaYu2026],
-§2.2, pp. 7–8): for any prime `p ≥ 2^d`, averaging `trialConvWork` uniformly over `HashParams p`
+§2.2, pp. 7-8): for any prime `p ≥ 2^d`, averaging `trialConvWork` uniformly over `HashParams p`
 gives at most
-`1500 * (d + 1)^2 * (|A| + |B| + lowCount d s + (C(d, 2t) / 2^d) * |C| * highCount (2t) s)`. -/
+`1500 * (d + 1)^2 * (|A| + |B| + lowCount d s + (C(d, 2t) / 2^d) * |C| * max 1 (highCount (2t) s))`.
+-/
 theorem expectedTrialConvWork_le {p d t s : ℕ} [NeZero p] (hp : p.Prime)
     (hdp : 2 ^ d ≤ p) (A B C : Finset ℤ) :
     (∑ h : HashParams p, (trialConvWork p d t s h A B C : ℝ)) /
         (Fintype.card (HashParams p) : ℝ) ≤
       1500 * ((d + 1 : ℕ) : ℝ) ^ 2 *
         ((#A : ℝ) + (#B : ℝ) + (lowCount d s : ℝ) +
-          ((d.choose (2 * t) : ℝ) / (2 ^ d : ℝ)) * (#C : ℝ) * (highCount (2 * t) s : ℝ)) := by
+          ((d.choose (2 * t) : ℝ) / (2 ^ d : ℝ)) * (#C : ℝ) *
+            ((max 1 (highCount (2 * t) s) : ℕ) : ℝ)) := by
   have hp_pos : (0 : ℝ) < (p : ℝ) := by exact_mod_cast hp.pos
   have hp1_pos : (0 : ℝ) < ((p - 1 : ℕ) : ℝ) := by exact_mod_cast Nat.sub_pos_of_lt hp.one_lt
   have hcard : (Fintype.card (HashParams p) : ℝ) = ((p - 1 : ℕ) : ℝ) * (p : ℝ) ^ 2 := by
@@ -1166,14 +1172,14 @@ theorem expectedTrialConvWork_le {p d t s : ℕ} [NeZero p] (hp : p.Prime)
       (trialConvWork p d t s h A B C : ℝ) ≤
         1500 * ((d + 1 : ℕ) : ℝ) ^ 2 *
           ((#A : ℝ) + (#B : ℝ) + (lowCount d s : ℝ) +
-            (#(activeC p d t h C) : ℝ) * (highCount (2 * t) s : ℝ)) := by
+            (#(activeC p d t h C) : ℝ) * ((max 1 (highCount (2 * t) s) : ℕ) : ℝ)) := by
     intro h
     have hA_le : (#(activeA p d t h A) : ℝ) ≤ (#A : ℝ) := by
       exact_mod_cast (Finset.card_filter_le _ _).trans (Finset.card_le_card Finset.sdiff_subset)
     have hB_le : (#(activeB p d t h B) : ℝ) ≤ (#B : ℝ) := by
       exact_mod_cast (Finset.card_filter_le _ _).trans (Finset.card_le_card Finset.sdiff_subset)
     unfold trialConvWork
-    push_cast
+    simp only [Nat.cast_mul, Nat.cast_add, Nat.cast_pow, Nat.cast_ofNat]
     nlinarith
   have hCavg :
       (∑ h : HashParams p, (#(activeC p d t h C) : ℝ)) / (Fintype.card (HashParams p) : ℝ) ≤
@@ -1196,27 +1202,29 @@ theorem expectedTrialConvWork_le {p d t s : ℕ} [NeZero p] (hp : p.Prime)
         (Fintype.card (HashParams p) : ℝ)
         ≤ (∑ h : HashParams p, 1500 * ((d + 1 : ℕ) : ℝ) ^ 2 *
             ((#A : ℝ) + (#B : ℝ) + (lowCount d s : ℝ) +
-              (#(activeC p d t h C) : ℝ) * (highCount (2 * t) s : ℝ))) /
+              (#(activeC p d t h C) : ℝ) * ((max 1 (highCount (2 * t) s) : ℕ) : ℝ))) /
             (Fintype.card (HashParams p) : ℝ) := by
           gcongr with h _
           exact hpt h
     _ = 1500 * ((d + 1 : ℕ) : ℝ) ^ 2 *
           ((#A : ℝ) + (#B : ℝ) + (lowCount d s : ℝ) +
             ((∑ h : HashParams p, (#(activeC p d t h C) : ℝ)) /
-              (Fintype.card (HashParams p) : ℝ)) * (highCount (2 * t) s : ℝ)) := by
+              (Fintype.card (HashParams p) : ℝ)) * ((max 1 (highCount (2 * t) s) : ℕ) : ℝ)) := by
           rw [← Finset.mul_sum, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
             nsmul_eq_mul, ← Finset.sum_mul]
           field_simp [hcard_pos.ne']
     _ ≤ 1500 * ((d + 1 : ℕ) : ℝ) ^ 2 *
           ((#A : ℝ) + (#B : ℝ) + (lowCount d s : ℝ) +
-            ((d.choose (2 * t) : ℝ) / (2 ^ d : ℝ)) * (#C : ℝ) * (highCount (2 * t) s : ℝ)) := by
+            ((d.choose (2 * t) : ℝ) / (2 ^ d : ℝ)) * (#C : ℝ) *
+              ((max 1 (highCount (2 * t) s) : ℕ) : ℝ)) := by
           gcongr
 
-/-- **Per-round expected-work step toward [ChanItakuraMaYu2026], Theorem 2.3** (§2.2, pp. 6–9;
+/-- **Per-round expected-work step toward [ChanItakuraMaYu2026], Theorem 2.3** (§2.2, pp. 6-9;
 tracked in #4667): for `1 ≤ d`, combines `expectedBadWork_le` and `expectedTrialConvWork_le` to
-bound the expected per-round bad-bucket pair count plus `μ` trials of the verified six-call
-`TrimmedYates.program` convolution budget (excluding outer prime sampling, bad-bucket
-sorting/lookup, hashing, and worst-case conversion). -/
+bound the expected per-round bad-bucket pair count plus `μ` trials of the six-call
+`TrimmedYates.program` convolution budget (charging `max 1 (highCount (2 * t) s)` per active query,
+coinciding with `executesList_trialInstance` for `s ≤ 2 * t`, and excluding outer prime sampling,
+bad-bucket sorting/lookup, hashing, and worst-case conversion). -/
 theorem expectedRoundWork_le {d t s μ U : ℕ} (hd : 1 ≤ d) {A B C : Finset ℤ}
     (hA : Bdd U A) (hB : Bdd U B) :
     expectedRoundWork d t s μ A B C ≤
@@ -1224,7 +1232,8 @@ theorem expectedRoundWork_le {d t s μ U : ℕ} (hd : 1 ≤ d) {A B C : Finset �
         ((#A : ℝ) ^ 2 * (#B : ℝ) + (#A : ℝ) * (#B : ℝ) ^ 2) +
       1500 * ((d + 1 : ℕ) : ℝ) ^ 2 * (μ : ℝ) *
         ((#A : ℝ) + (#B : ℝ) + (lowCount d s : ℝ) +
-          ((d.choose (2 * t) : ℝ) / (2 ^ d : ℝ)) * (#C : ℝ) * (highCount (2 * t) s : ℝ)) := by
+          ((d.choose (2 * t) : ℝ) / (2 ^ d : ℝ)) * (#C : ℝ) *
+            ((max 1 (highCount (2 * t) s) : ℕ) : ℝ)) := by
   have hWpos : (0 : ℝ) < (#(primeWindow d) : ℝ) := by
     exact_mod_cast Finset.card_pos.mpr (primeWindow_nonempty d)
   rw [expectedRoundWork, Finset.sum_add_distrib, add_div]
@@ -1239,7 +1248,8 @@ theorem expectedRoundWork_le {d t s μ U : ℕ} (hd : 1 ≤ d) {A B C : Finset �
   · let Bnd : ℝ :=
       1500 * ((d + 1 : ℕ) : ℝ) ^ 2 * (μ : ℝ) *
         ((#A : ℝ) + (#B : ℝ) + (lowCount d s : ℝ) +
-          ((d.choose (2 * t) : ℝ) / (2 ^ d : ℝ)) * (#C : ℝ) * (highCount (2 * t) s : ℝ))
+          ((d.choose (2 * t) : ℝ) / (2 ^ d : ℝ)) * (#C : ℝ) *
+            ((max 1 (highCount (2 * t) s) : ℕ) : ℝ))
     calc
       (∑ p : {p // p ∈ primeWindow d},
           letI : NeZero p.val := ⟨(prime_of_mem_primeWindow p.property).ne_zero⟩
@@ -1257,7 +1267,7 @@ theorem expectedRoundWork_le {d t s μ U : ℕ} (hd : 1 ≤ d) {A B C : Finset �
                   ≤ (μ : ℝ) * (1500 * ((d + 1 : ℕ) : ℝ) ^ 2 *
                       ((#A : ℝ) + (#B : ℝ) + (lowCount d s : ℝ) +
                         ((d.choose (2 * t) : ℝ) / (2 ^ d : ℝ)) * (#C : ℝ) *
-                          (highCount (2 * t) s : ℝ))) := by gcongr
+                          ((max 1 (highCount (2 * t) s) : ℕ) : ℝ))) := by gcongr
               _ = Bnd := by
                     dsimp only [Bnd]
                     ring

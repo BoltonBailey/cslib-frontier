@@ -456,10 +456,11 @@ private theorem card_image_zeroSum_le (A B C : Finset ℤ) (f : ℤ → ℤ) :
     mem_filter.mpr ⟨mem_product.mpr ⟨hu, mem_product.mpr ⟨hv, hw⟩⟩, hsum⟩, rfl⟩
 
 /-- **Supporting Single Stage-2 Peeling Round Wired to a Boolean `HasSolution` Oracle**
-(a step of [FischerPolakSchmidt2026], Theorem 5.1 + Lemma 5.2, pp. 24–34; single peeling round with
+(a step of [FischerPolakSchmidt2026], Theorem 5.1 + Lemma 5.2, pp. 24-34; single peeling round with
 a correctness-specified Boolean oracle, not a full comparison-addition runtime reduction): composes
 `conv3Sum_peeling_round` directly with constructive `listThreeSumBoxes` / `listThreeSumOut` driven
-by a canonical `Cslib.Algorithms.ThreeSum.HasSolution` Boolean oracle `intOracle`. If
+by a canonical `Cslib.Algorithms.ThreeSum.HasSolution` Boolean oracle `intOracle`, preserving the
+explicit `convPopHashBound` inner-hash and Bertrand seed-cardinality bounds on `H₁` and `H₂`. If
 `HasSymmRealConv n a` holds, then some exact solution `(i, j, k)` satisfies one of:
 1. on at least a `1 / (2 * 27 * 25 ^ 3)` fraction of seeds `ω : H₁.Seed`, the hashed triple
    `(f i, f j, f k)` appears inside `listThreeSumOut` on the Type-1 hashed integer instance sized
@@ -493,6 +494,12 @@ theorem conv3Sum_peeling_round_via_hasSolution
       (H₁ : ComposedPopHash (Δ / 100) 1 m (d.P.image (embedVal W a)))
       (H₂ : ComposedPopHash (Δ / 100) 1 m ((d.P ∪ d.Q).image (embedVal W a))),
       let a_rem : ℤ → Option ℝ := fun i => if i ∈ d.P then none else a i
+      H₁.popHash.bound ≤ convPopHashBound (4 * L) #d.P ∧
+      Fintype.card H₁.Seed ≤
+        75 ^ #d.P * (2 * max (4 * convPopHashBound (4 * L) #d.P + 1) m) ^ 2 ∧
+      H₂.popHash.bound ≤ convPopHashBound (4 * M) #(d.P ∪ d.Q) ∧
+      Fintype.card H₂.Seed ≤
+        75 ^ #(d.P ∪ d.Q) * (2 * max (4 * convPopHashBound (4 * M) #(d.P ∪ d.Q) + 1) m) ^ 2 ∧
       (n + 1) ^ 2 ≤ 2 * K * (#d.P) ^ 2 ∧
       Disjoint d.P (activeDom n a_rem) ∧
       (HasSymmRealConv n a_rem → HasSymmRealConv n a) ∧
@@ -539,14 +546,16 @@ theorem conv3Sum_peeling_round_via_hasSolution
               (j, k) ∈ fredmanCandidates n a d.U Δ g h)) ∨
         HasSymmRealConv n a_rem) := by
   classical
-  obtain ⟨d, H₁, H₂, hlb, hdisj, hsound, hwork, hcov⟩ :=
+  obtain ⟨d, H₁, H₂, hH₁_bound, hH₁_seed, hH₂_bound, hH₂_seed, hlb, hdisj, hsound, hwork, hcov⟩ :=
     conv3Sum_peeling_round hΔ hLM hLK hΔ_lt h2Δ
   have hPQ_sub : d.P ∪ d.Q ⊆ activeDom n a := d.union_eq ▸ subset_union_left
   have hQ_sub : d.Q ⊆ activeDom n a := subset_union_right.trans hPQ_sub
   have hA_le : #(activeDom n a) ≤ 2 * n + 1 :=
     (card_le_card (filter_subset _ _)).trans (by simp [idxDom]; omega)
-  have hL_pos : 0 < L := by nlinarith
-  refine ⟨d, H₁, H₂, hlb, hdisj, hsound, hwork, fun hsym => ?_⟩
+  have hK2 : 1 ≤ K ^ 2 := Nat.one_le_pow 2 K hK
+  have hL_pos : 0 < L := by omega
+  refine ⟨d, H₁, H₂, hH₁_bound, hH₁_seed, hH₂_bound, hH₂_seed,
+    hlb, hdisj, hsound, hwork, fun hsym => ?_⟩
   rcases hcov hsym with
     ⟨i, hi, j, hj, k, hk, hijk, h0, hseeds⟩ |
     ⟨i, hi, j, hj, k, hk, hijk, h0, hseeds⟩ | hT3 | hT4

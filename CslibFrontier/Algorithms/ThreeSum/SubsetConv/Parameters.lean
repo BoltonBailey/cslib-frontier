@@ -1086,10 +1086,10 @@ theorem exists_corollary24_work_bound (κ : ℕ) :
       50000000 * ((κ + 2 : ℕ) : ℝ) ^ 2 * Kp * (nHat ^ (1965 / 1000 : ℝ) +
         (N : ℝ) * nHat ^ (899 / 1000 : ℝ) + (#C : ℝ) * nHat ^ (965 / 1000 : ℝ)) from
     hmain.trans (mul_le_mul_of_nonneg_right (by linarith) (by positivity))
-  refine (mul_le_mul_of_nonneg_left
-    (expectedRoundWork_le (d := d) (t := t) (s := s) (μ := μ) (C := C)
-      (le_trans (by decide) (two_le_paramD P U)) hA hB)
-    (Nat.cast_nonneg R)).trans ?_
+  have hround := expectedRoundWork_le (d := d) (t := t) (s := s) (μ := μ) (C := C)
+    (le_trans (by decide) (two_le_paramD P U)) hA hB
+  rw [Nat.max_eq_right (highCount_pos (paramS_le_two_mul_paramT P))] at hround
+  refine (mul_le_mul_of_nonneg_left hround (Nat.cast_nonneg R)).trans ?_
   rw [show (#A : ℝ) + (#B : ℝ) = (N : ℝ) by exact_mod_cast rfl, mul_add,
     mul_add (1500 * ((d + 1 : ℕ) : ℝ) ^ 2 * (μ : ℝ)),
     mul_add (1500 * ((d + 1 : ℕ) : ℝ) ^ 2 * (μ : ℝ)),

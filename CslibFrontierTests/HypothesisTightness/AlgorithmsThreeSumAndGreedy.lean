@@ -22,6 +22,18 @@ flagship theorems in `ConvToInt`, `ModeledReduction`, `LinearHash`, `ListingToDe
 
 ## Mapping from flagship theorems to counterexamples
 
+* `Cslib.Algorithms.ThreeSum.RealToInt.exists_approx_threshold`:
+  * Single-zero YES-instance forcing `Δ > 0` (`n = 1`, `K = 2`):
+    `exists_approx_threshold_single_zero_forces_delta`.
+  * Dense-zero instance hitting the `1 / K`-density branch (`n = 1`, `K = 2`):
+    `exists_approx_threshold_dense_zero_hits_first`.
+* `Cslib.Algorithms.ThreeSum.RealToInt.conv_pop_hash_to_int_listing`:
+  * Positive bound witness and `convPopHashBound_mono` check (`n = 0`, `R = 1`):
+    `conv_pop_hash_to_int_listing_bound_witness`.
+  * Failure of `hPop` for `R = 1` on dissociated `{0, 1}` (`n = 1`):
+    `conv_pop_hash_hPop_fails_small_R_dissociated`.
+  * Uncompressed `ComposedPopHash` violating `H.popHash.bound ≤ convPopHashBound 1 1`:
+    `conv_pop_hash_uncompressed_exceeds_bound`.
 * `Cslib.Algorithms.ThreeSum.RealToInt.peeling_rounds_sq_le`:
   * Drop `hsub : ∀ P ∈ rounds, P ⊆ idxDom n`: `peeling_rounds_drop_subset` (`n = 0`, `K = 1`).
   * Drop `hpw : rounds.Pairwise Disjoint`: `peeling_rounds_drop_pairwise` (`n = 0`, `K = 1`).
@@ -247,6 +259,233 @@ theorem realToConv_zero_slack_ceil_fails :
   have hexp := (Real.rpow_le_rpow_left_iff (by norm_num : (1 : ℝ) < 2)).mp hle
   dsimp only [α, δ, γ] at hexp
   norm_num at hexp
+
+/-- Single-zero YES-instance (`n = 1, K = 2`, `a 0 = some 0`, `a (±1) = some 1`) for
+`exists_approx_threshold`: `HasSymmRealConv 1 a` holds via `(0, 0, 0)`, yet exact-zero density
+fails (`2 * 1 < 7`) and valid-triple sparsity fails (`2 * 7 ≥ 7`), forcing the `Δ > 0` branch. -/
+theorem exists_approx_threshold_single_zero_forces_delta :
+    let a : ℤ → Option ℝ := fun i => if i = 0 then some 0 else some 1
+    HasSymmRealConv 1 a ∧
+    ¬ (#(convIdxTriples 1) ≤ 2 * #(approxConvTriples 1 a 0)) ∧
+    ¬ (2 * #(validConvTriples 1 a) < #(convIdxTriples 1)) ∧
+    ∃ Δ : ℝ, 0 < Δ ∧
+      2 * #(approxConvTriples 1 a Δ) < #(convIdxTriples 1) ∧
+      #(convIdxTriples 1) ≤ 2 * #(approxConvTriples 1 a (2 * Δ)) := by
+  classical
+  intro a
+  have hconv : #(convIdxTriples 1) = 7 := by decide
+  have hact : activeDom 1 a = idxDom 1 := by
+    ext i
+    simp only [activeDom, mem_filter, and_iff_left_iff_imp]
+    intro _
+    dsimp only [a]
+    split_ifs <;> rfl
+  have hval : validConvTriples 1 a = convIdxTriples 1 := by
+    simp only [validConvTriples, convIdxTriples, hact]
+  have hzero_eq : approxConvTriples 1 a 0 = {(0, 0, 0)} := by
+    ext ⟨i, j, k⟩
+    simp only [approxConvTriples, hval, convIdxTriples, idxDom, mem_filter, mem_product, mem_Icc,
+      mem_singleton, Prod.mk.injEq]
+    constructor
+    · rintro ⟨⟨⟨⟨hi1, hi2⟩, ⟨hj1, hj2⟩, ⟨hk1, hk2⟩⟩, hijk⟩, habs⟩
+      have hsum : (a i).getD 0 + (a j).getD 0 + (a k).getD 0 = 0 := by
+        have h0 := abs_nonpos_iff.mp habs
+        exact h0
+      dsimp only [a] at hsum
+      split_ifs at hsum with hi hj hk <;> norm_num at hsum
+      exact ⟨hi, hj, hk⟩
+    · rintro ⟨rfl, rfl, rfl⟩
+      refine ⟨⟨⟨by omega, by omega, by omega⟩, by omega⟩, ?_⟩
+      simp [a]
+  have hnot1 : ¬ (#(convIdxTriples 1) ≤ 2 * #(approxConvTriples 1 a 0)) := by
+    rw [hconv, hzero_eq, card_singleton]
+    omega
+  have hnot2 : ¬ (2 * #(validConvTriples 1 a) < #(convIdxTriples 1)) := by
+    rw [hval, hconv]
+    omega
+  have hsym : HasSymmRealConv 1 a :=
+    ⟨0, by decide, 0, by decide, 0, by decide, by decide, 0, 0, 0, rfl, rfl, rfl, by norm_num⟩
+  rcases exists_approx_threshold 1 a (K := 2) (by decide) with h1 | h2 | h3
+  · exact absurd h1 hnot1
+  · exact absurd h2 hnot2
+  · exact ⟨hsym, hnot1, hnot2, h3⟩
+
+/-- Dense-zero instance (`n = 1, K = 2`, `a i = some 0`) for `exists_approx_threshold`: every
+convolution triple has exact sum `0`, hitting the `1 / K`-density first disjunct while ruling out
+both the sparse-valid and `Δ > 0` branches. -/
+theorem exists_approx_threshold_dense_zero_hits_first :
+    let a : ℤ → Option ℝ := fun _ => some 0
+    #(convIdxTriples 1) ≤ 2 * #(approxConvTriples 1 a 0) ∧
+    ¬ (2 * #(validConvTriples 1 a) < #(convIdxTriples 1)) ∧
+    ¬ ∃ Δ : ℝ, 0 < Δ ∧
+      2 * #(approxConvTriples 1 a Δ) < #(convIdxTriples 1) ∧
+      #(convIdxTriples 1) ≤ 2 * #(approxConvTriples 1 a (2 * Δ)) := by
+  classical
+  intro a
+  have hconv : #(convIdxTriples 1) = 7 := by decide
+  have hact : activeDom 1 a = idxDom 1 := by
+    ext i
+    simp [activeDom, a]
+  have hval : validConvTriples 1 a = convIdxTriples 1 := by
+    simp only [validConvTriples, convIdxTriples, hact]
+  have happrox : ∀ {Δ : ℝ}, 0 ≤ Δ → approxConvTriples 1 a Δ = convIdxTriples 1 := fun hΔ => by
+    ext t
+    simp only [approxConvTriples, hval, mem_filter, and_iff_left_iff_imp]
+    intro _
+    simpa [a] using hΔ
+  refine ⟨?_, ?_, ?_⟩
+  · rw [happrox le_rfl, hconv]
+    omega
+  · rw [hval, hconv]
+    omega
+  · rintro ⟨Δ, hΔ, hlt, -⟩
+    rw [happrox hΔ.le, hconv] at hlt
+    omega
+
+/-- Positive witness for `conv_pop_hash_to_int_listing` and `convPopHashBound_mono`: on the
+singleton popular set `S = {0}` (`n = 0`, `a 0 = some 0`, `Δ = 0`, `R = 1`), the constructed
+`ComposedPopHash` satisfies both `H.popHash.bound ≤ convPopHashBound 1 1` and the explicit
+Bertrand seed-cardinality bound. -/
+theorem conv_pop_hash_to_int_listing_bound_witness :
+    let a : ℤ → Option ℝ := fun _ => some 0
+    let W : ℝ := seqEmbedScale 0 a 0
+    let S : Finset ℤ := {0}
+    let m : ℕ := 2 * (27 * 25 ^ 3) * 50 * (#S) ^ 3 + 1
+    ∃ (H : ComposedPopHash (0 / 100) 1 m (S.image (embedVal W a))),
+      H.popHash.bound ≤ convPopHashBound 1 1 ∧
+      H.popHash.bound ≤ convPopHashBound 2 2 ∧
+      Fintype.card H.Seed ≤ 75 ^ 1 * (2 * max (4 * convPopHashBound 1 1 + 1) m) ^ 2 := by
+  classical
+  intro a W S m
+  have hS_sub : S ⊆ activeDom 0 a := by
+    intro i hi
+    simp only [S, mem_singleton] at hi
+    subst hi
+    simp [activeDom, idxDom, a]
+  have hPop : ∀ i ∈ S, (#S) ^ 2 ≤
+      1 * approxRepTriple (2 * 0) (S.image (embedVal W a)) (embedVal W a i) := by
+    intro i hi
+    simp only [S, mem_singleton] at hi
+    subst hi
+    have hmem : embedVal W a 0 ∈ S.image (embedVal W a) :=
+      mem_image_of_mem _ (mem_singleton_self 0)
+    have hpos : 1 ≤ approxRepTriple (2 * 0) (S.image (embedVal W a)) (embedVal W a 0) :=
+      card_pos.mpr ⟨(embedVal W a 0, embedVal W a 0, embedVal W a 0),
+        mem_filter.mpr ⟨mem_product.mpr ⟨hmem, mem_product.mpr ⟨hmem, hmem⟩⟩, by norm_num⟩⟩
+    simpa only [S, card_singleton, one_pow, one_mul] using hpos
+  obtain ⟨H, hbound, hseed, -⟩ :=
+    conv_pop_hash_to_int_listing (n := 0) (R := 1) (m := m) (a := a) (Δ := 0) (W := W)
+      le_rfl le_rfl hS_sub le_rfl hPop
+  have hcard1 : #S = 1 := card_singleton 0
+  rw [hcard1] at hbound hseed
+  exact ⟨H, hbound, hbound.trans (convPopHashBound_mono (by decide) (by decide)), hseed⟩
+
+/-- Negative witness showing `hPop` in `conv_pop_hash_to_int_listing` genuinely constrains `R`:
+for `n = 1`, `a _ = some 0`, `Δ = 0`, `W = seqEmbedScale 1 a 0`, and dissociated `S = {0, 1}`,
+`embedVal W a 0 = 0` has exactly `3` triples in `S.image (embedVal W a)` (namely `(0, 0, 0)`,
+`(0, W, W)`, `(W, 0, W)`), so `hPop` fails for `R = 1` (`4 > 1 * 3`) while holding for `R = 2`. -/
+theorem conv_pop_hash_hPop_fails_small_R_dissociated :
+    let a : ℤ → Option ℝ := fun _ => some 0
+    let W : ℝ := seqEmbedScale 1 a 0
+    let S : Finset ℤ := {0, 1}
+    (¬ ∀ i ∈ S, (#S) ^ 2 ≤
+      1 * approxRepTriple (2 * 0) (S.image (embedVal W a)) (embedVal W a i)) ∧
+    (∀ i ∈ S, (#S) ^ 2 ≤
+      2 * approxRepTriple (2 * 0) (S.image (embedVal W a)) (embedVal W a i)) := by
+  classical
+  intro a W S
+  have hW_val : W = 20 := by
+    have hsum : ∑ i ∈ idxDom 1, (a i).elim (0 : ℝ) (fun x => |x|) = 0 := by
+      refine Finset.sum_eq_zero fun i _ => ?_
+      simp [a]
+    simp only [W, seqEmbedScale, hsum, max_self, add_zero, mul_one]
+  have h0 : embedVal W a 0 = 0 := by simp [embedVal, a]
+  have h1 : embedVal W a 1 = 20 := by simp [embedVal, a, hW_val]
+  have himg : S.image (embedVal W a) = ({0, 20} : Finset ℝ) := by
+    simp only [S, image_insert, image_singleton, h0, h1]
+  have hrep0 : approxRepTriple (2 * 0) ({0, 20} : Finset ℝ) 0 = 3 := by
+    have hfilt : (({0, 20} : Finset ℝ) ×ˢ ({0, 20} : Finset ℝ) ×ˢ ({0, 20} : Finset ℝ)).filter
+        (fun (u, v, w) => |(u + v - w) - 0| ≤ 2 * 0) =
+        ({(0, 0, 0), (0, 20, 20), (20, 0, 20)} : Finset (ℝ × ℝ × ℝ)) := by
+      ext ⟨u, v, w⟩
+      simp only [mem_filter, mem_product, mem_insert, mem_singleton, Prod.mk.injEq]
+      constructor
+      · rintro ⟨⟨hu, hv, hw⟩, habs⟩
+        rcases hu with rfl | rfl <;> rcases hv with rfl | rfl <;> rcases hw with rfl | rfl
+        all_goals first | (norm_num at habs; done) | norm_num
+      · rintro (⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩) <;> norm_num
+    rw [approxRepTriple, hfilt]
+    rw [card_insert_of_notMem (by simp only [mem_insert, mem_singleton, Prod.mk.injEq]; norm_num),
+      card_insert_of_notMem (by simp only [mem_singleton, Prod.mk.injEq]; norm_num),
+      card_singleton]
+  have hrep20 : approxRepTriple (2 * 0) ({0, 20} : Finset ℝ) 20 = 3 := by
+    have hfilt : (({0, 20} : Finset ℝ) ×ˢ ({0, 20} : Finset ℝ) ×ˢ ({0, 20} : Finset ℝ)).filter
+        (fun (u, v, w) => |(u + v - w) - 20| ≤ 2 * 0) =
+        ({(20, 20, 20), (20, 0, 0), (0, 20, 0)} : Finset (ℝ × ℝ × ℝ)) := by
+      ext ⟨u, v, w⟩
+      simp only [mem_filter, mem_product, mem_insert, mem_singleton, Prod.mk.injEq]
+      constructor
+      · rintro ⟨⟨hu, hv, hw⟩, habs⟩
+        rcases hu with rfl | rfl <;> rcases hv with rfl | rfl <;> rcases hw with rfl | rfl
+        all_goals first | (norm_num at habs; done) | norm_num
+      · rintro (⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩) <;> norm_num
+    rw [approxRepTriple, hfilt]
+    rw [card_insert_of_notMem (by simp only [mem_insert, mem_singleton, Prod.mk.injEq]; norm_num),
+      card_insert_of_notMem (by simp only [mem_singleton, Prod.mk.injEq]; norm_num),
+      card_singleton]
+  have hcardS : #S = 2 := by decide
+  refine ⟨fun h => ?_, fun i hi => ?_⟩
+  · have hfail := h 0 (by decide)
+    rw [hcardS, himg, h0, hrep0] at hfail
+    omega
+  · simp only [S, mem_insert, mem_singleton] at hi
+    rcases hi with rfl | rfl
+    · rw [hcardS, himg, h0, hrep0]; omega
+    · rw [hcardS, himg, h1, hrep20]; omega
+
+private lemma two_le_convPopHashBound (R sCard : ℕ) : 2 ≤ convPopHashBound R sCard :=
+  Nat.le_add_left 2 _
+
+/-- Negative witness showing the strengthened `convPopHashBound` postcondition rules out
+uncompressed `ComposedPopHash` instances: on `{0}` with `Δ = 0` and `R = 1`, there exists a valid
+`ComposedPopHash (0 / 100) 1 1 {0}` whose `popHash.bound = convPopHashBound 1 1 + 1` strictly
+exceeds `convPopHashBound 1 1`. -/
+theorem conv_pop_hash_uncompressed_exceeds_bound :
+    ∃ (H : ComposedPopHash (0 / 100) 1 1 ({0} : Finset ℝ)),
+      ¬ (H.popHash.bound ≤ convPopHashBound 1 1) := by
+  classical
+  suffices hgen : ∀ B : ℕ, 2 ≤ B →
+      ∃ (H : ComposedPopHash (0 / 100) 1 1 ({0} : Finset ℝ)), ¬ (H.popHash.bound ≤ B) from
+    hgen (convPopHashBound 1 1) (two_le_convPopHashBound 1 1)
+  intro B hB2
+  let h₁ : PopularIntHash (0 / 100) 1 ({0} : Finset ℝ) :=
+    { base := fun _ => 0
+      bound := B + 1
+      abs_le := fun σ a _ => by
+        have hle : ((σ a).val : ℤ) ≤ 2 := by omega
+        have hpos : (2 : ℤ) ≤ (B + 1 : ℕ) := by exact_mod_cast (by omega : 2 ≤ B + 1)
+        simp only [zero_add, abs_of_nonneg (Int.natCast_nonneg _)]
+        exact hle.trans hpos
+      completeness := fun x hx y hy z hz _ => by
+        have h0 : (fun _ : ↥({0} : Finset ℝ) => (0 : Fin 3)) ∈
+            Finset.univ.filter fun σ : ↥({0} : Finset ℝ) → Fin 3 =>
+              (0 + ((σ ⟨x, hx⟩).val : ℤ)) + (0 + ((σ ⟨y, hy⟩).val : ℤ)) +
+                (0 + ((σ ⟨z, hz⟩).val : ℤ)) = 0 :=
+          mem_filter.mpr ⟨mem_univ _, by simp only [Fin.val_zero, Nat.cast_zero, add_zero]⟩
+        have hcard1 : 1 ≤ #(Finset.univ.filter fun σ : ↥({0} : Finset ℝ) → Fin 3 =>
+            (0 + ((σ ⟨x, hx⟩).val : ℤ)) + (0 + ((σ ⟨y, hy⟩).val : ℤ)) +
+              (0 + ((σ ⟨z, hz⟩).val : ℤ)) = 0) := card_pos.mpr ⟨_, h0⟩
+        have htot : Fintype.card (↥({0} : Finset ℝ) → Fin 3) = 3 := by
+          simp only [Fintype.card_fun, Fintype.card_coe, card_singleton, Fintype.card_fin, pow_one]
+        omega
+      soundness := fun _ x hx y hy z hz _ => by
+        simp only [mem_singleton] at hx hy hz
+        subst hx; subst hy; subst hz
+        norm_num
+      bucket_le := fun _ _ _ =>
+        (card_filter_le _ _).trans (by simp) }
+  obtain ⟨F⟩ := exists_linearHashFamily h₁.bound 1
+  exact ⟨⟨h₁, F⟩, Nat.not_succ_le_self B⟩
 
 end ConvToIntAndModeledReduction
 

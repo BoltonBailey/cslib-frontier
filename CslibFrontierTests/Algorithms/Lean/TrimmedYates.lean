@@ -392,4 +392,30 @@ example :
     obtain ⟨hs, -, rfl⟩ := hS₁
     exact Finset.filter_subset _ _
 
+/-- Boundary check for `trialConvWork` when `s > 2 * t` (`d = 2, t = 0, s = 1`, where
+`highCount 0 1 = 0`): the guarded `max 1 (highCount (2 * t) s)` factor keeps the per-query budget
+proportional to `#(activeC 5 2 0 ⟨1, 0, 0⟩ C)` (`54000` for `{0}` and `67500` for `{0, 5}`,
+strictly above the query-independent `40500`), while agreeing with `highCount (2 * t) s` whenever
+`s ≤ 2 * t` (as at `d = 4, t = 1, s = 1`). -/
+example :
+    highCount (2 * 0) 1 = 0 ∧
+    max 1 (highCount (2 * 1) 1) = highCount (2 * 1) 1 ∧
+    (∀ C : Finset ℤ,
+      trialConvWork 5 2 0 1 ⟨1, 0, 0⟩ ∅ ∅ C =
+        13500 * (3 + #(activeC 5 2 0 ⟨1, 0, 0⟩ C))) ∧
+    trialConvWork 5 2 0 1 ⟨1, 0, 0⟩ ∅ ∅ {0} = 54000 ∧
+    trialConvWork 5 2 0 1 ⟨1, 0, 0⟩ ∅ ∅ {0, 5} = 67500 := by
+  refine ⟨by decide, by decide, fun C => ?_, ?_, ?_⟩
+  · rw [trialConvWork_eq]
+    have hA : activeA 5 2 0 ⟨1, 0, 0⟩ ∅ = ∅ := by decide
+    have hB : activeB 5 2 0 ⟨1, 0, 0⟩ ∅ = ∅ := by decide
+    have hlow : lowCount 2 1 = 3 := by decide
+    have hhigh : max 1 (highCount (2 * 0) 1) = 1 := by decide
+    rw [hA, hB, hlow, hhigh, Finset.card_empty]
+    omega
+  · rw [trialConvWork_eq]
+    decide +kernel
+  · rw [trialConvWork_eq]
+    decide +kernel
+
 end CslibFrontierTests.Algorithms.Lean.TrimmedYates
