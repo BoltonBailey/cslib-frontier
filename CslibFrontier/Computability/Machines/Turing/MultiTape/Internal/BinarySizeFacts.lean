@@ -7,8 +7,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
+public import Mathlib.Data.Nat.Size
 import CslibFrontier.Foundations.Data.Nat.BinarySize
-import Mathlib.Data.Nat.Size
 
 /-! # Pure binary-size facts
 
@@ -62,6 +62,20 @@ public lemma length_encNat_add_le (n i : ℕ) : (encNat (n + i)).length ≤ (enc
     have := Nat.one_le_two_pow (n := (n + i).size)
     omega
 
+/-- The binary encoding length of `n` under `encNat` equals its bit-length `Nat.size n`. -/
+public theorem length_encNat_eq_size (n : ℕ) : (encNat n).length = n.size := by
+  rw [encNat_apply, Nat.size_eq_bits_len]
 
+/-- The binary length of a sum is bounded by the sum of the input lengths plus one. -/
+public theorem length_encNat_add_le_add (a b : ℕ) :
+    (encNat (a + b)).length ≤ (encNat a).length + (encNat b).length + 1 := by
+  simp only [length_encNat_eq_size]
+  exact Nat.size_add_le a b
+
+/-- A product is at most as long as its factors together. -/
+public theorem length_encNat_mul_le (a b : ℕ) :
+    (encNat (a * b)).length ≤ (encNat a).length + (encNat b).length := by
+  simp only [length_encNat_eq_size]
+  exact Nat.size_mul_le a b
 
 end Turing.MultiTapeTM

@@ -27,14 +27,14 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Fun
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.LinearClock
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Linear
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryAddition
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedInit
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Foundations.Data.Nat.SizePow
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Windowed virtual-padding contraction from `coNTIME(n^r)` to `Σ₂TIME(n^{1 + ε})`

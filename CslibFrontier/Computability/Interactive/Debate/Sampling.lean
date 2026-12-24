@@ -17,6 +17,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 
 /-!
 # Sampling programs of the debate as oracle machines

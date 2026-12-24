@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate (after crei/tidy-universal lands)
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 import CslibFrontier.Foundations.Data.List.RowMajor
 
 /-!

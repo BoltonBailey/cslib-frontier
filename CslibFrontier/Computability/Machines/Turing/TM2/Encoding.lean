@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import Mathlib.Computability.TuringMachine.Computable
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 
 /-!
 # Binary encodings of Mathlib's stack-machine configurations

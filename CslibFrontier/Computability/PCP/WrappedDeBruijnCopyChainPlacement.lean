@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnCopyChainPorts
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnEncodedClause
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnTableRoute
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Foundations.Data.List.RowMajor

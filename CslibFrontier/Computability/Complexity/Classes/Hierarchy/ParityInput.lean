@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ParityPrelude
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.InputFromTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork.ExtendTapes
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Fin.Tuple.Embedding
 import Mathlib.Tactic.FinCases

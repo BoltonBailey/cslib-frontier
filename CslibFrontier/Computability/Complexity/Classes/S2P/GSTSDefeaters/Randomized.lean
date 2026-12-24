@@ -10,6 +10,7 @@ module
 public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Computability.Complexity.Classes.BPP
 public import CslibFrontier.Computability.Complexity.Classes.S2P.GSTSDefeaters.Pinning
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Order.Filter.AtTopBot.Defs

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 import CslibFrontier.Computability.Complexity.Classes.Time.SigmaTwoChain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
+import CslibFrontier.Foundations.Data.Nat.Bits
 
 /-!
 # Canonical epoch views, local checker correctness, and verifier soundness

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.Exec
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.ProductBounds
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.Completeness
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.Soundness

@@ -13,11 +13,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import Mathlib.Data.Nat.Digits.Defs
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.Log2
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Linarith
 
 /-!
 # Split-half LTFs, radix keys, metadata scan, and grouped collection for `ThrEval`

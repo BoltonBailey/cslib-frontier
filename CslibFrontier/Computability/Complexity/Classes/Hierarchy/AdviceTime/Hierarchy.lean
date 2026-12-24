@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.AdviceTime.Diagonal
 public import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
 public import Mathlib.Order.Filter.AtTopBot.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 
 /-!
 # Infinitely-often deterministic time hierarchy with `n + α(n)` advice

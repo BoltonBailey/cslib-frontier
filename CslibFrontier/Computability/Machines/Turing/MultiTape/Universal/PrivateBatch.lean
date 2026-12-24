@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Signed
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Counting the private jobs in one processor chunk

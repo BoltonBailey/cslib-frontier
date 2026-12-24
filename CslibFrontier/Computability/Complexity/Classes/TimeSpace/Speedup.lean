@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.InputPrefix
 import Mathlib.Data.Set.Finite.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.NatLog
 

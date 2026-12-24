@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Complexity
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderPrimitives
 
 /-!
 # Decoding descriptions of machines
@@ -53,9 +54,10 @@ def signOf (q : Bool × Bool) : SignType := if q.1 then 0 else if q.2 then 1 els
 def signDecoder : Decoder encSign where
   decode w := signOf (w.isEmpty, w.headD false)
   decode_enc m := by cases m <;> rfl
-  computable := ⟨_, _, (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
-    (encMid := encSign) signOf).comp
-      (Internal.DecoderWords.empty_degree.prod Internal.DecoderWords.bool_degree)⟩
+  computable := by
+    exact ⟨_, _, (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
+      (encMid := encSign) signOf).comp
+        (Internal.DecoderWords.empty_degree.prod Internal.DecoderWords.bool_degree)⟩
 
 /-- Symbols and blanks. -/
 def symDecoder : Decoder eSym := .option .unary

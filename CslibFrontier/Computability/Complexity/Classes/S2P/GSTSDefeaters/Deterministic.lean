@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.S2P.GSTSDefeaters.Pinning
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import Mathlib.Order.Filter.AtTopBot.Defs
 
 import CslibFrontier.Computability.Complexity.Classes.S2P.GSTSDefeaters.Internal.Primitives
@@ -16,7 +17,6 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.Units
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Ring
 
 /-!
 # GSTS Deterministic Polynomial-Time Triple `SAT` and `PSAT` Defeaters

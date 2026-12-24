@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ReplayMachine
 import CslibFrontier.Foundations.Data.List.Fold
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Native verification of parsed private job batches

@@ -11,6 +11,7 @@ import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Computational.SchnorrLeakedNonce
 import CslibFrontier.Crypto.Computational.SchnorrSignature.ForkPass
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.NormNum.Prime

@@ -11,9 +11,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.PopulationCount
 public import CslibFrontier.Computability.Circuit.Balanced
 public import CslibFrontier.Computability.Circuit.SatCount
 public import CslibFrontier.Computability.Complexity.Problems.SAT
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Foundations.Data.BitString.Weight
-import Mathlib.Algebra.BigOperators.Fin
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 
 /-!

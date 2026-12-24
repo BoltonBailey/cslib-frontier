@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Co
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Space
 public import Mathlib.Logic.Relation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Space
-import Mathlib.Data.List.GetD
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Descriptions of nondeterministic machines
