@@ -135,10 +135,10 @@ example :
             cases hbk : b ⟨k, hlt⟩ <;> simp [boolToField, hbk] at hxk hxk1
   obtain ⟨T, hTd, hTev⟩ :=
     hbuild N 0 (Nat.zero_le N) (Nat.sub_zero N) (fun _ h => absurd h (Nat.not_lt_zero _)) 0
-  refine ⟨T, hTd, fun x => ?_⟩
-  simp only [AlgTree.Accepts, AlgTree.eval,
-    hTev x Fin.elim0 (fun _ h => absurd h (Nat.not_lt_zero _))]
-  simp
+  exact ⟨T, hTd, fun x =>
+    have h := hTev x Fin.elim0 (fun _ h => absurd h (Nat.not_lt_zero _))
+    ⟨fun hx => h.trans (congrArg some (decide_eq_true hx)),
+     fun hx => h.trans (congrArg some (decide_eq_false hx))⟩⟩
 
 private theorem sumLoop_reachIn {prog : List (BSSInstr ℚ 2 2 EqBranch)} {base exit : ℕ}
     (hp0 : prog[base]? = some (.idxBranchEq 1 0 exit))
@@ -689,8 +689,8 @@ example :
   have hL_adt : L ∈ ADT_poly (ZMod 2) :=
     ⟨Cslib.PolynomiallyBounded.id, id, Cslib.PolynomiallyBounded.id, fun n =>
       ⟨zmod2Tree fun x => decide (x ∈ L.mem n), zmod2TreeAux_depth .., fun x => by
-        simp only [AlgTree.Accepts, AlgTree.eval, AlgTree.evalFrom, zmod2Tree_runFrom,
-          Option.map_some, Option.some.injEq, decide_eq_true_eq]⟩⟩
+        simp only [AlgTree.eval, AlgTree.evalFrom, zmod2Tree_runFrom, Option.map_some]
+        exact ⟨(congrArg some <| decide_eq_true ·), (congrArg some <| decide_eq_false ·)⟩⟩⟩
   have hf_adt : f ∈ FP_ADT_poly (ZMod 2) :=
     ⟨Cslib.PolynomiallyBounded.id, ⟨f.eval, fun _ _ => rfl⟩, id, Cslib.PolynomiallyBounded.id,
       fun n => ⟨zmod2Tree fun x => AlgArg.const (f.eval n x), zmod2TreeAux_depth .., fun x => by
@@ -699,13 +699,74 @@ example :
   exact ⟨⟨L, hL_adt, hL_not⟩, ⟨f, hf_adt, FP_ADT_poly_subset_SumFP_ADT_poly (ZMod 2) hf_adt,
     fun hf => hf_not_sum (FP_BSS_poly_subset_SumFP_BSS_poly (ZMod 2) hf), hf_not_sum⟩⟩
 
-/-- Branchless `P_BSS_poly_subset_ADT_poly` witness (`β = Empty`): over `ZMod 2`, the language
-`L n = {x : Fin 1 → ZMod 2 | x 0 = 1}` is decided without any branch instructions by loading and
-returning `x 0`, so `P_BSS_poly_subset_ADT_poly` places `L` in `ADT_poly (ZMod 2) Empty`. -/
+/-- Unique leaf Boolean of a branchless (`β = Empty`) decision tree. -/
+private def emptyTreeLeaf {K : Type*} {σ : Type*} :
+    {k : ℕ} → AlgTree K σ (fun _ => Bool) Empty k → Bool
+  | _, .leaf b => b
+  | _, .comp _ _ _ next => emptyTreeLeaf next
+  | _, .branch e _ _ _ => e.elim
+
+private theorem evalFrom_eq_some_emptyTreeLeaf {K : Type*} [Field K] {σ : Type*}
+    [BranchSem Empty K] :
+    ∀ {k : ℕ} (T : AlgTree K σ (fun _ => Bool) Empty k) (x : σ → K) (vals : Fin k → K)
+      (b : Bool), T.evalFrom x vals = some b → b = emptyTreeLeaf T
+  | _, .leaf _, _, _, _, h => by
+    rw [AlgTree.evalFrom_leaf] at h
+    exact (Option.some.inj h).symm
+  | _, .comp .add _ _ next, x, vals, b, h =>
+    evalFrom_eq_some_emptyTreeLeaf next x _ b (by simpa only [AlgTree.evalFrom_comp_add] using h)
+  | _, .comp .sub _ _ next, x, vals, b, h =>
+    evalFrom_eq_some_emptyTreeLeaf next x _ b (by simpa only [AlgTree.evalFrom_comp_sub] using h)
+  | _, .comp .mul _ _ next, x, vals, b, h =>
+    evalFrom_eq_some_emptyTreeLeaf next x _ b (by simpa only [AlgTree.evalFrom_comp_mul] using h)
+  | _, .comp .div _ b' next, x, vals, b, h => by
+    rw [AlgTree.evalFrom_comp_div] at h
+    by_cases hdiv : b'.eval x vals = 0
+    · rw [ite_eq_left hdiv] at h
+      cases h
+    · rw [ite_eq_right hdiv] at h
+      exact evalFrom_eq_some_emptyTreeLeaf next x _ b h
+  | _, .branch e _ _ _, _, _, _, _ => e.elim
+
+/-- Positive total-tree witnesses (`EqBranch` and `PosBranch`) and negative branchless witness
+(`β = Empty`) for `{x : Fin 1 → ℚ | x 0 ≠ 0}` under total `ADT_poly` semantics. -/
+example :
+    letI : BranchSem Empty ℚ := ⟨fun e _ => e.elim⟩
+    let L : AlgLanguage ℚ := ⟨fun _ => 1, fun _ => {x | x 0 ≠ 0}⟩
+    let Teq : AlgTree ℚ (Fin 1) (fun _ => Bool) EqBranch 0 :=
+      AlgTree.zeroTest (.input 0) false true
+    let Tpos : AlgTree ℚ (Fin 1) (fun _ => Bool) PosBranch 0 :=
+      AlgTree.zeroTest (.input 0) false true
+    Teq.eval ![1] = some true ∧ Teq.eval ![0] = some false ∧
+      Tpos.eval ![1] = some true ∧ Tpos.eval ![-1] = some true ∧ Tpos.eval ![0] = some false ∧
+      L ∈ ADT_poly ℚ EqBranch ∧ L ∈ ADT_poly ℚ PosBranch ∧ L ∉ ADT_poly ℚ Empty := by
+  let : BranchSem Empty ℚ := ⟨fun e _ => e.elim⟩
+  intro L Teq Tpos
+  have hmem (β : Type) [BranchSem β ℚ] [HasZeroTest β ℚ] : L ∈ ADT_poly ℚ β :=
+    ⟨Cslib.PolynomiallyBounded.const 1, fun _ => 3, Cslib.PolynomiallyBounded.const 3, fun _ =>
+      ⟨AlgTree.zeroTest (.input 0) false true, AlgTree.depth_zeroTest_le _ _ _, fun x =>
+        ⟨fun hx => AlgTree.evalFrom_zeroTest_ne_zero _ _ _ x Fin.elim0 hx,
+         fun hx => AlgTree.evalFrom_zeroTest_eq_zero _ _ _ x Fin.elim0 (not_not.mp hx)⟩⟩⟩
+  refine ⟨AlgTree.evalFrom_zeroTest_ne_zero _ _ _ ![1] Fin.elim0 (by norm_num),
+    AlgTree.evalFrom_zeroTest_eq_zero _ _ _ ![0] Fin.elim0 rfl,
+    AlgTree.evalFrom_zeroTest_ne_zero _ _ _ ![1] Fin.elim0 (by norm_num),
+    AlgTree.evalFrom_zeroTest_ne_zero _ _ _ ![-1] Fin.elim0 (by norm_num),
+    AlgTree.evalFrom_zeroTest_eq_zero _ _ _ ![0] Fin.elim0 rfl,
+    hmem EqBranch, hmem PosBranch, ?_⟩
+  rintro ⟨_, _, _, hT⟩
+  obtain ⟨T, _, hdec⟩ := hT 0
+  have ht := evalFrom_eq_some_emptyTreeLeaf T ![1] Fin.elim0 true ((hdec ![1]).1 (by simp [L]))
+  have hf := evalFrom_eq_some_emptyTreeLeaf T ![0] Fin.elim0 false ((hdec ![0]).2 (by simp [L]))
+  exact Bool.false_ne_true (hf.trans ht.symm)
+
+/-- Negative `β = Empty` witness showing why `HasZeroTest` is required for
+`P_BSS_poly_subset_ADT_poly`: over `ZMod 2`, `{x : Fin 1 → ZMod 2 | x 0 = 1}` lies in
+`P_BSS_poly (ZMod 2) Empty` (via a branchless load-and-halt machine) but not in total
+`ADT_poly (ZMod 2) Empty`. -/
 example :
     letI : BranchSem Empty (ZMod 2) := ⟨fun e _ => e.elim⟩
     let L : AlgLanguage (ZMod 2) := ⟨fun _ => 1, fun _ => {x | x 0 = 1}⟩
-    L ∈ P_BSS_poly (ZMod 2) Empty ∧ L ∈ ADT_poly (ZMod 2) Empty := by
+    L ∈ P_BSS_poly (ZMod 2) Empty ∧ L ∉ ADT_poly (ZMod 2) Empty := by
   let : BranchSem Empty (ZMod 2) := ⟨fun e _ => e.elim⟩
   intro L
   let M : BSSMachine (ZMod 2) Empty := ⟨1, 1, [.idxZero 0, .load 0 0, .halt 0]⟩
@@ -719,7 +780,13 @@ example :
       simp [Function.update, Fin.append, Fin.addCases]
     exact ⟨fun hx => hrun.trans (congrArg BSSOutcome.halted hx),
       fun hx => hrun.trans (congrArg BSSOutcome.halted (ZMod.ne_one_iff_eq_zero.1 hx))⟩
-  exact ⟨hL, P_BSS_poly_subset_ADT_poly (ZMod 2) hL⟩
+  refine ⟨hL, ?_⟩
+  rintro ⟨_, _, _, hT⟩
+  obtain ⟨T, _, hdec⟩ := hT 0
+  have ht := evalFrom_eq_some_emptyTreeLeaf T ![1] Fin.elim0 true ((hdec ![1]).1 rfl)
+  have hf := evalFrom_eq_some_emptyTreeLeaf T ![0] Fin.elim0 false
+    ((hdec ![0]).2 (by decide))
+  exact Bool.false_ne_true (hf.trans ht.symm)
 
 end CslibTests.BSS.AlgTree
 

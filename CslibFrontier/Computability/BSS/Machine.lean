@@ -732,42 +732,44 @@ theorem FP_BSS_poly.exists_algTree {K : Type u} [Field K] {β : Type} [BranchSem
   · rw [AlgTree.evalArg_fixRight]
     exact M.evalArg_unroll_of_halted (hrun n x)
 
-/-- Every language in `P_BSS_poly K β` lies in `ADT_poly K β`: unrolling the advice-assisted
-`BSSMachine`, substituting the advice suffix as constants, and dividing `1` by each leaf's
-`{0, 1}` output before `.leaf true` yields an `AlgTree` of depth `≤ T (L.inputDim n) + 1` that
-evaluates to `some true` on `L.mem n` and aborts (`none`) outside `L.mem n`, for any branch
-alphabet `β` (including branchless `β = Empty`). -/
-theorem P_BSS_poly_subset_ADT_poly (K : Type u) [Field K] {β : Type} [BranchSem β K] :
+/-- Every language in `P_BSS_poly K β` lies in `ADT_poly K β` whenever the branch alphabet `β`
+supports a constant-depth zero test (`HasZeroTest β K`, including `EqBranch` over any field and
+`PosBranch` over any linearly ordered field): unrolling the advice-assisted `BSSMachine`,
+substituting the advice suffix as constants, and replacing each `{0, 1}` leaf output with
+`AlgTree.zeroTest` yields a total `AlgTree` of depth `≤ T (L.inputDim n) + 3` returning
+`some true` on `L.mem n` and `some false` outside `L.mem n`. -/
+theorem P_BSS_poly_subset_ADT_poly (K : Type u) [Field K] {β : Type}
+    [BranchSem β K] [HasZeroTest β K] :
     P_BSS_poly K β ⊆ ADT_poly K β := by
-  classical
   rintro L ⟨hdim, M, adv, T, a, _, hT, hdec⟩
-  refine ⟨hdim, fun n => T (L.inputDim n) + 1,
-    (hT.comp hdim).add (PolynomiallyBounded.const 1), fun n => ?_⟩
+  refine ⟨hdim, fun n => T (L.inputDim n) + 3,
+    (hT.comp hdim).add (PolynomiallyBounded.const 3), fun n => ?_⟩
   let leafDec : ∀ {k}, AlgArg K (Fin (L.inputDim n + adv (L.inputDim n))) k →
       AlgTree K (Fin (L.inputDim n)) (fun _ => Bool) β k :=
-    fun out => .comp .div (.const 1) (out.fixRight (a (L.inputDim n))) (.leaf true)
+    fun out => AlgTree.zeroTest (out.fixRight (a (L.inputDim n))) false true
   let tree := (M.unroll (L.inputDim n + adv (L.inputDim n)) (T (L.inputDim n))).fixRightBind
     (a (L.inputDim n)) leafDec
   refine ⟨tree, ?_, fun x => ?_⟩
-  · exact (AlgTree.depth_fixRightBind_le _ _ (fun _ => le_rfl) _).trans
-      (Nat.add_le_add_right (M.depth_unroll_le _ _) 1)
+  · exact (AlgTree.depth_fixRightBind_le _ _ (fun _ => AlgTree.depth_zeroTest_le _ _ _) _).trans
+      (Nat.add_le_add_right (M.depth_unroll_le _ _) 3)
   · have heval (y : K)
         (hy : M.run (T (L.inputDim n)) (Fin.append x (a (L.inputDim n))) = .halted y) :
-        tree.eval x = if y = 0 then none else some true := by
+        ∃ (k : ℕ) (out : AlgArg K (Fin (L.inputDim n + adv (L.inputDim n))) k)
+            (vals : Fin k → K),
+          (out.fixRight (a (L.inputDim n))).eval x vals = y ∧
+          tree.eval x = (leafDec out).evalFrom x vals := by
       have hun := M.evalArg_unroll_of_halted hy
       simp only [AlgTree.evalArg, AlgTree.evalArgFrom, Option.map_eq_some_iff] at hun
       obtain ⟨r, hrun, hrval⟩ := hun
-      simp only [AlgTree.eval, AlgTree.evalFrom, tree,
-        AlgTree.runFrom_fixRightBind, hrun, Option.bind_some, leafDec, AlgTree.runFrom_comp_div,
-        AlgArg.eval_fixRight, hrval]
-      split_ifs
-      · rfl
-      · simp only [AlgTree.runFrom_leaf, Option.map_some]
-    by_cases hx : x ∈ L.mem n
-    · rw [AlgTree.Accepts, heval 1 ((hdec n x).1 hx), ite_eq_right one_ne_zero]
-      exact iff_of_true rfl hx
-    · rw [AlgTree.Accepts, heval 0 ((hdec n x).2 hx), ite_eq_left rfl]
-      exact iff_of_false (fun h => nomatch h) hx
+      exact ⟨r.len, r.out, r.vals, by simpa only [AlgArg.eval_fixRight] using hrval, by
+        simp only [AlgTree.eval, AlgTree.evalFrom, tree,
+          AlgTree.runFrom_fixRightBind, hrun, Option.bind_some]⟩
+    exact ⟨fun hx =>
+        let ⟨_, _, _, hy, htree⟩ := heval 1 ((hdec n x).1 hx)
+        htree.trans (AlgTree.evalFrom_zeroTest_ne_zero _ _ _ _ _ (hy.trans_ne one_ne_zero)),
+      fun hx =>
+        let ⟨_, _, _, hy, htree⟩ := heval 0 ((hdec n x).2 hx)
+        htree.trans (AlgTree.evalFrom_zeroTest_eq_zero _ _ _ _ _ hy)⟩
 
 /-- Every uniform polynomial-time BSS function family lies in `FP_BSS_poly`. -/
 theorem FP_BSS_subset_FP_BSS_poly (K : Type u) [Field K] {β : Type} [BranchSem β K] :

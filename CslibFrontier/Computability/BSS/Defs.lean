@@ -27,8 +27,9 @@ families (`Permanent`, `HamiltonianCycle`, `RootCircuit`).
 
 ## Main definitions
 
-* `Cslib.BSS.EqBranch`, `Cslib.BSS.PosBranch`, `Cslib.BSS.BranchSem`: branch-test alphabets and
-  semantic interpretation (`= 0` vs `0 < ·`).
+* `Cslib.BSS.EqBranch`, `Cslib.BSS.PosBranch`, `Cslib.BSS.BranchSem`, `Cslib.BSS.HasZeroTest`:
+  branch-test alphabets, semantic interpretation (`= 0` vs `0 < ·`), and constant-depth zero-test
+  support.
 * `Cslib.BSS.AlgOp`, `Cslib.BSS.AlgArg`: arithmetic operations and intrinsically scoped operands
   referencing input coordinates `σ`, constants in `K`, or previously computed values `Fin k`.
 * `Cslib.BSS.AlgTree`, `Cslib.BSS.OrdAlgTree`, `Cslib.BSS.AlgRunResult`: scope-indexed algebraic
@@ -36,8 +37,8 @@ families (`Permanent`, `HamiltonianCycle`, `RootCircuit`).
 * `Cslib.BSS.AlgTree.depth`, `Cslib.BSS.AlgTree.IsDivFree`, `Cslib.BSS.AlgTree.mulDepth`:
   structural depth, division-freeness, and multiplicative depth.
 * `Cslib.BSS.AlgTree.runFrom`, `Cslib.BSS.AlgTree.evalFrom`, `Cslib.BSS.AlgTree.eval`,
-  `Cslib.BSS.AlgTree.evalArgFrom`, `Cslib.BSS.AlgTree.evalArg`, `Cslib.BSS.AlgTree.Accepts`:
-  division-safe operational semantics.
+  `Cslib.BSS.AlgTree.evalArgFrom`, `Cslib.BSS.AlgTree.evalArg`, `Cslib.BSS.AlgTree.Accepts`,
+  `Cslib.BSS.AlgTree.zeroTest`: division-safe operational semantics and total zero-test gadget.
 * `Cslib.BSS.AlgLanguage`, `Cslib.BSS.ADT_poly`: nonuniform algebraic language families and
   index-parameterized polynomial-depth algebraic decision tree classes.
 
@@ -92,6 +93,36 @@ theorem branchPred_zero {K : Type u} [Zero K] (v : K) :
 @[simp, scoped grind =]
 theorem branchPred_pos {R : Type u} [Zero R] [LT R] (v : R) :
     BranchSem.branchPred PosBranch.pos v ↔ 0 < v := Iff.rfl
+
+/-- Typeclass witnessing that branch-test alphabet `β` over a field `K` admits a constant-depth
+division-free zero test: either a direct `v = 0` test (`directZero = true`, as in `EqBranch`) or
+a strict sign test satisfying `branchPred zeroKind v ∨ branchPred zeroKind (-v) ↔ v ≠ 0`
+(`directZero = false`, as in `PosBranch` over a linearly ordered field). -/
+class HasZeroTest (β : Type) (K : Type u) [Field K] [BranchSem β K] : Type where
+  /-- Branch kind used to test whether a field element is zero. -/
+  zeroKind : β
+  /-- Whether `branchPred zeroKind` directly tests `v = 0` (`true`) or tests a strict sign with
+  `branchPred zeroKind v ∨ branchPred zeroKind (-v) ↔ v ≠ 0` (`false`). -/
+  directZero : Bool
+  /-- Soundness of `zeroKind` as a zero test over `K`. -/
+  zeroKind_spec : ∀ v : K,
+    if directZero then
+      (BranchSem.branchPred zeroKind v ↔ v = 0)
+    else
+      (BranchSem.branchPred zeroKind v ∨ BranchSem.branchPred zeroKind (-v) ↔ v ≠ 0)
+
+instance instHasZeroTestEqBranch (K : Type u) [Field K] : HasZeroTest EqBranch K where
+  zeroKind := .zero
+  directZero := true
+  zeroKind_spec _ := Iff.rfl
+
+instance instHasZeroTestPosBranch (R : Type u) [Field R] [LinearOrder R] [IsStrictOrderedRing R] :
+    HasZeroTest PosBranch R where
+  zeroKind := .pos
+  directZero := false
+  zeroKind_spec v := by
+    simp only [Bool.false_eq_true, ↓reduceIte, branchPred_pos, Left.neg_pos_iff]
+    exact ⟨fun h => h.elim ne_of_gt ne_of_lt, fun h => (lt_or_gt_of_ne h).symm⟩
 
 /-! ### Arithmetic operations and intrinsically scoped operands -/
 
@@ -531,6 +562,80 @@ theorem AlgTree.evalArg_eq_evalArgFrom {K : Type u} [Field K] {σ : Type*} {β :
     [BranchSem β K] (T : AlgTree K σ (AlgArg K σ) β 0) (x : σ → K) :
     T.evalArg x = T.evalArgFrom x Fin.elim0 := rfl
 
+/-- Constant-depth (`≤ 3`), division-free Boolean zero-test tree returning `some ifZero` when
+`v.eval x vals = 0` and `some ifNonZero` when `v.eval x vals ≠ 0`. -/
+@[expose] def AlgTree.zeroTest {K : Type u} [Field K] {σ : Type*} {β : Type}
+    [BranchSem β K] [HasZeroTest β K] {k : ℕ}
+    (v : AlgArg K σ k) (ifZero ifNonZero : Bool) :
+    AlgTree K σ (fun _ => Bool) β k :=
+  if HasZeroTest.directZero (β := β) (K := K) then
+    .branch (HasZeroTest.zeroKind (K := K)) v (.leaf ifZero) (.leaf ifNonZero)
+  else
+    .branch (HasZeroTest.zeroKind (K := K)) v (.leaf ifNonZero)
+      (.comp .sub (.const 0) v
+        (.branch (HasZeroTest.zeroKind (K := K)) (.val (Fin.last k))
+          (.leaf ifNonZero) (.leaf ifZero)))
+
+/-- `AlgTree.zeroTest` has depth at most `3`. -/
+theorem AlgTree.depth_zeroTest_le {K : Type u} [Field K] {σ : Type*} {β : Type}
+    [BranchSem β K] [HasZeroTest β K] {k : ℕ}
+    (v : AlgArg K σ k) (ifZero ifNonZero : Bool) :
+    (AlgTree.zeroTest (β := β) v ifZero ifNonZero).depth ≤ 3 := by
+  unfold AlgTree.zeroTest
+  split_ifs <;> simp only [AlgTree.depth_branch, AlgTree.depth_comp, AlgTree.depth_leaf] <;> decide
+
+/-- `AlgTree.zeroTest` returns `some ifZero` when `v` evaluates to `0`. -/
+theorem AlgTree.evalFrom_zeroTest_eq_zero {K : Type u} [Field K] {σ : Type*} {β : Type}
+    [BranchSem β K] [HasZeroTest β K] {k : ℕ}
+    (v : AlgArg K σ k) (ifZero ifNonZero : Bool) (x : σ → K) (vals : Fin k → K)
+    (hv : v.eval x vals = 0) :
+    (AlgTree.zeroTest (β := β) v ifZero ifNonZero).evalFrom x vals = some ifZero := by
+  have hspec := HasZeroTest.zeroKind_spec (β := β) (v.eval x vals)
+  unfold AlgTree.zeroTest
+  cases hd : HasZeroTest.directZero (β := β) (K := K) with
+  | true =>
+    simp only [hd, ↓reduceIte] at hspec ⊢
+    rw [AlgTree.evalFrom_branch]
+    split_ifs with h
+    · exact AlgTree.evalFrom_leaf ..
+    · exact absurd (hspec.mpr hv) h
+  | false =>
+    simp only [hd, Bool.false_eq_true, ↓reduceIte] at hspec ⊢
+    rw [AlgTree.evalFrom_branch]
+    split_ifs with h1
+    · exact absurd hv (hspec.mp (.inl h1))
+    · rw [AlgTree.evalFrom_comp_sub, AlgTree.evalFrom_branch]
+      split_ifs with h2
+      · simp only [AlgArg.eval_val, Fin.snoc_last, AlgArg.eval_const, zero_sub] at h2
+        exact absurd hv (hspec.mp (.inr h2))
+      · exact AlgTree.evalFrom_leaf ..
+
+/-- `AlgTree.zeroTest` returns `some ifNonZero` when `v` evaluates to a nonzero value. -/
+theorem AlgTree.evalFrom_zeroTest_ne_zero {K : Type u} [Field K] {σ : Type*} {β : Type}
+    [BranchSem β K] [HasZeroTest β K] {k : ℕ}
+    (v : AlgArg K σ k) (ifZero ifNonZero : Bool) (x : σ → K) (vals : Fin k → K)
+    (hv : v.eval x vals ≠ 0) :
+    (AlgTree.zeroTest (β := β) v ifZero ifNonZero).evalFrom x vals = some ifNonZero := by
+  have hspec := HasZeroTest.zeroKind_spec (β := β) (v.eval x vals)
+  unfold AlgTree.zeroTest
+  cases hd : HasZeroTest.directZero (β := β) (K := K) with
+  | true =>
+    simp only [hd, ↓reduceIte] at hspec ⊢
+    rw [AlgTree.evalFrom_branch]
+    split_ifs with h
+    · exact absurd (hspec.mp h) hv
+    · exact AlgTree.evalFrom_leaf ..
+  | false =>
+    simp only [hd, Bool.false_eq_true, ↓reduceIte] at hspec ⊢
+    rw [AlgTree.evalFrom_branch]
+    split_ifs with h1
+    · exact AlgTree.evalFrom_leaf ..
+    · rw [AlgTree.evalFrom_comp_sub, AlgTree.evalFrom_branch]
+      split_ifs with h2
+      · exact AlgTree.evalFrom_leaf ..
+      · simp only [AlgArg.eval_val, Fin.snoc_last, AlgArg.eval_const, zero_sub] at h2
+        exact absurd ((hspec.mpr hv).resolve_left h1) h2
+
 /-! ### Nonuniform algebraic language families and `ADT_poly` -/
 
 /-- A nonuniform language family over a field `K`: at size parameter `n`, a subset of
@@ -542,14 +647,17 @@ structure AlgLanguage (K : Type u) : Type u where
   mem (n : ℕ) : Set (Fin (inputDim n) → K)
 
 /-- Index-parameterized polynomial-depth algebraic decision tree class `ADT_poly`: languages
-whose input dimension is polynomially bounded and that are decided by `AlgTree`s of depth
-`T.depth ≤ d n` (allowing up to `2 ^ (d n)` leaves and `2 ^ (d n + 1) - 1` total nodes, with no
+whose input dimension is polynomially bounded and that are totally decided by `AlgTree`s of depth
+`T.depth ≤ d n`, returning `some true` on `L.mem n` and `some false` outside `L.mem n` without
+dividing by zero (allowing up to `2 ^ (d n)` leaves and `2 ^ (d n + 1) - 1` total nodes, with no
 polynomial bound on tree size or restriction on hardcoded field constants). -/
 @[expose, nolint defsWithUnderscore] def ADT_poly (K : Type u) [Field K]
     (β : Type := EqBranch) [BranchSem β K] : Set (AlgLanguage K) :=
   {L | PolynomiallyBounded L.inputDim ∧
     ∃ d : ℕ → ℕ, PolynomiallyBounded d ∧
       ∀ n, ∃ T : AlgTree K (Fin (L.inputDim n)) (fun _ => Bool) β 0,
-        T.depth ≤ d n ∧ ∀ x, T.Accepts x ↔ x ∈ L.mem n}
+        T.depth ≤ d n ∧
+        ∀ x, (x ∈ L.mem n → T.eval x = some true) ∧
+          (x ∉ L.mem n → T.eval x = some false)}
 
 end Cslib.BSS
