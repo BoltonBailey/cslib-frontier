@@ -336,15 +336,6 @@ theorem ckks_shamir_decrypt_approx_error_le {d q k n B_e B_sm : ℕ} [Fact q.Pri
 
 /-! ### 2. Single-Honest-Party Additive Flooding and IND-CPA^D Security (`C ⊂ Fin n`) -/
 
-private theorem ofReal_smudging_eq_coe (d B_e B_sm : ℕ) :
-    ENNReal.ofReal (((d : ℝ) * (B_e : ℝ)) / (2 * (B_sm : ℝ) + 1)) =
-      ((((d * B_e : ℕ) : ℝ≥0) / (2 * B_sm + 1) : ℝ≥0)) := by
-  rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.coe_div (by positivity),
-    ← Nat.cast_mul, ENNReal.ofReal_natCast, ENNReal.coe_natCast,
-    show (2 * (B_sm : ℝ) + 1 : ℝ) = ((2 * B_sm + 1 : ℕ) : ℝ) by push_cast; rfl,
-    show (2 * (B_sm : ℝ≥0) + 1 : ℝ≥0) = ((2 * B_sm + 1 : ℕ) : ℝ≥0) by push_cast; rfl,
-    ENNReal.ofReal_natCast, ENNReal.coe_natCast]
-
 /-- Real `n`-party additive threshold CKKS flooded decryption distribution for corrupt coalition
 `C`: draws independent uniform smudging polynomials `e_sm : Fin n → Negacyclic ℤ d` from
 `polyUniformPMF d B_sm`, evaluates `partialScaled 1 ct (s_share i) (e_sm i)`, and outputs
@@ -464,59 +455,22 @@ theorem closeTo_ckksThresholdDec_ideal {d q n M_max B_e B_sm : ℕ}
         (m.poly + e - ∑ i : Fin n, e_sm i, fun i : C => e_sm i.val) :=
     PMF.map_congr_on_support _ _ _ fun e_sm hsm => Prod.ext
       (centerLiftPoly_threshold_combine_eq s s_share hs ct m e hphase he hnowrap hsm) rfl
-  let x₀ : ↥(Finset.univ : Finset (Fin n)) := ⟨canonicalHonest C hC, Finset.mem_univ _⟩
-  have hnotC : x₀.val ∉ C := (Finset.mem_sdiff.mp (canonicalHonest_mem_sdiff C hC)).2
-  have hpi_univ : (piFintype fun _ : Fin n => polyUniformPMF d B_sm) =
-      (piFintype fun _ : ↥(Finset.univ : Finset (Fin n)) => polyUniformPMF d B_sm).map
-        (fun f i => f ⟨i, Finset.mem_univ i⟩) := by
-    ext w
-    rw [PMF.map_apply, tsum_eq_single (fun i => w i.val)]
-    · simp only [piFintype_apply, ite_true]
-      exact (Fintype.prod_equiv
-        ⟨Subtype.val, fun i => ⟨i, Finset.mem_univ i⟩, fun _ => rfl, fun _ => rfl⟩
-        (fun i => polyUniformPMF d B_sm (w i.val))
-        (fun i => polyUniformPMF d B_sm (w i)) fun _ => rfl).symm
-    · exact fun f hf => ite_eq_right fun h =>
-        absurd (funext fun ⟨i, _⟩ => congrFun h.symm i) hf
-  have hsum_comb (z : Negacyclic ℤ d)
-      (e_rem : ↥((Finset.univ : Finset (Fin n)).erase x₀.val) → Negacyclic ℤ d) :
-      ∑ i : Fin n, combineFinsetElem x₀ z e_rem ⟨i, Finset.mem_univ i⟩ =
-        z + ∑ j : ↥((Finset.univ : Finset (Fin n)).erase x₀.val), e_rem j := by
-    rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ x₀.val)]
-    refine congrArg₂ (· + ·) (by simp [combineFinsetElem]) ?_
-    rw [← Finset.sum_attach ((Finset.univ : Finset (Fin n)).erase x₀.val)]
-    simp only [Finset.univ_eq_attach]
-    exact Finset.sum_congr rfl fun ⟨j, hj⟩ _ => by
-      simp [combineFinsetElem, show (⟨j, Finset.mem_univ j⟩ :
-        ↥(Finset.univ : Finset (Fin n))) ≠ x₀ from
-        fun h => (Finset.mem_erase.mp hj).1 (congrArg Subtype.val h)]
-  have hcoins (z : Negacyclic ℤ d)
-      (e_rem : ↥((Finset.univ : Finset (Fin n)).erase x₀.val) → Negacyclic ℤ d) (i : C) :
-      combineFinsetElem x₀ z e_rem ⟨i.val, Finset.mem_univ i.val⟩ =
-        e_rem ⟨i.val, Finset.mem_erase.mpr
-          ⟨fun h => hnotC (h ▸ i.property), Finset.mem_univ _⟩⟩ := by
-    have hne : (⟨i.val, Finset.mem_univ _⟩ : ↥(Finset.univ : Finset (Fin n))) ≠ x₀ :=
-      fun h => hnotC (congrArg Subtype.val h ▸ i.property)
-    simp [combineFinsetElem, hne]
-  rw [hmap_real, ckksThresholdIdealDecPMF, hpi_univ,
-    piFintype_finset_eq_bind_erase x₀ (fun _ => polyUniformPMF d B_sm)]
-  simp only [_root_.PMF.map_bind]
-  refine CloseTo.bind_right _ fun e_rem _ => ?_
-  simp only [_root_.PMF.map_comp, Function.comp_def, hsum_comb, hcoins]
-  let g : Negacyclic ℤ d → Negacyclic ℤ d × ((i : C) → Negacyclic ℤ d) := fun x =>
-    ((m.poly - ∑ j : ↥((Finset.univ : Finset (Fin n)).erase x₀.val), e_rem j) - x,
-      fun i : C => e_rem ⟨i.val, Finset.mem_erase.mpr
-        ⟨fun h => hnotC (h ▸ i.property), Finset.mem_univ _⟩⟩)
-  rw [show (fun z => (m.poly + e - (z + ∑ j, e_rem j),
-      fun i : C => e_rem ⟨i.val, Finset.mem_erase.mpr
-        ⟨fun h => hnotC (h ▸ i.property), Finset.mem_univ _⟩⟩)) = g ∘ (· - e) from
-      funext fun z => Prod.ext (by dsimp [g]; abel) rfl,
-    show (fun z => (m.poly - (z + ∑ j, e_rem j),
-      fun i : C => e_rem ⟨i.val, Finset.mem_erase.mpr
-        ⟨fun h => hnotC (h ▸ i.property), Finset.mem_univ _⟩⟩)) = g from
-      funext fun z => Prod.ext (by dsimp [g]; abel) rfl, ← _root_.PMF.map_comp]
-  exact ofReal_smudging_eq_coe d B_e B_sm ▸
-    (polySmudging_sub_closeTo (B_sm := B_sm) e he).symm.map g
+  let f : Negacyclic ℤ d × ((i : C) → Negacyclic ℤ d) →
+      Negacyclic ℤ d × ((i : C) → Negacyclic ℤ d) := fun p => (m.poly + p.1, p.2)
+  have hreal : ckksThresholdDecPMF C B_sm s_share ct =
+      ((piFintype fun _ : Fin n => polyUniformPMF d B_sm).map fun e_sm =>
+        (e - ∑ i : Fin n, e_sm i, fun i : C => e_sm i.val)).map f := by
+    rw [hmap_real, _root_.PMF.map_comp]
+    exact congrArg (fun g => (piFintype fun _ : Fin n => polyUniformPMF d B_sm).map g)
+      (funext fun _ => Prod.ext (add_sub_assoc _ _ _) rfl)
+  have hideal : ckksThresholdIdealDecPMF (n := n) C B_sm m =
+      ((piFintype fun _ : Fin n => polyUniformPMF d B_sm).map fun e_sm =>
+        (-(∑ i : Fin n, e_sm i), fun i : C => e_sm i.val)).map f := by
+    rw [ckksThresholdIdealDecPMF, _root_.PMF.map_comp]
+    exact congrArg (fun g => (piFintype fun _ : Fin n => polyUniformPMF d B_sm).map g)
+      (funext fun _ => Prod.ext (sub_eq_add_neg _ _) rfl)
+  rw [hreal, hideal]
+  exact (polySmudging_sum_sub_closeTo_of_ne_univ (B_sm := B_sm) C hC e he).map f
 
 /-- `n`-party additive threshold CKKS `INDCPAD.ApproxHEScheme` over `BoundedPoly d M_max`
 (`Op = Empty`): samples `s ~ secretLaw`, additively splits `s` into `s_share : Fin n → _`,

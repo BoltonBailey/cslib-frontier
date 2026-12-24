@@ -25,7 +25,7 @@ for Ring-LWE BFV and BGV ciphertexts over `Negacyclic (ZMod q) d`:
 * `CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Smudging`: `d`-dimensional polynomial
   noise smudging (`polyUniformPMF`, `polyUniformPMF_apply`, `mem_support_polyUniformPMF`,
   `polySmudging_closeTo`, `polySmudging_sub_closeTo`) wrapping `Cslib.Probability.sampleBox` with
-  statistical distance `≤ (d * B_e : ℝ) / (2 * B_sm + 1)`.
+  statistical distance `≤ ((d * B_e : ℕ) : ℝ≥0) / (2 * B_sm + 1)`.
 * `CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Decrypt`: 1-round threshold BFV and BGV
   partial decryption and combination for additive `n`-of-`n` secret sharing
   (`bfv_decrypt_correct`, `bgv_decrypt_correct`) and arbitrary monotone access structures via
@@ -160,8 +160,10 @@ private example :
       bgv_replicated_decrypt_correct A hEmpty S2 hS2 r s ct_bgv
         (centerLiftPoly m + ((2 : ℕ) : ℤ) • e) m sm hph_bgv hmod_bgv hv_bgv
         (fun i _ => hsm i) (by rw [hS2_card]; norm_num)⟩
-  · exact ((Cslib.Probability.closeTo_ofReal_iff_dist_le (by positivity)).mp
-      ((polySmudging_closeTo e he).map (castPoly (q := 2048)))).trans_eq h4129
+  · exact (Cslib.Probability.closeTo_coe_iff_dist_le.mp
+      ((polySmudging_closeTo e he).map (castPoly (q := 2048)))).trans_eq (by
+        push_cast
+        norm_num)
   · exact (bfv_partialDecrypt_sim_dist_le (B_e := 1) (B_sm := 64)
       s ct_bfv m e hph_bfv he S2 hS2_ne).trans_eq h4129
   · exact (bgv_partialDecrypt_sim_dist_le (B_e := 1) (B_sm := 64)

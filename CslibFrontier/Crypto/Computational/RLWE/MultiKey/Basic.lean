@@ -621,9 +621,9 @@ theorem mkPartial_closeTo_singleHonest {n d q B_v : ℕ} (η B_sm : ℕ)
       hmask]
     abel
   rw [hreal]
-  refine ((ThresholdFHE.polySmudging_sub_closeTo v hv).symm.map simFn).mono ?_
-  rw [← ENNReal.ofReal_coe_nnreal]
-  exact le_of_eq (congrArg ENNReal.ofReal (by push_cast; rfl))
+  exact ((ThresholdFHE.polySmudging_sub_closeTo v hv).symm.map simFn).mono (le_of_eq (by
+    push_cast
+    rfl))
 
 /-! ### 5. Boundary and Non-Vacuity Witnesses -/
 

@@ -520,15 +520,12 @@ theorem cksShare_closeTo_singleHonest (η B_sm B_v : ℕ) {d q n : ℕ}
               castPoly ((η : ℤ) • v) := by abel
     simp only [cksShare, partialScaled, f, Function.comp_apply, smul_sub, map_sub, hdiff]
     abel
-  have hbd : ENNReal.ofReal (((d : ℝ) * (B_v : ℝ)) / (2 * (B_sm : ℝ) + 1)) =
-      (((d * B_v : ℕ) : ℝ≥0) / ((2 * B_sm + 1 : ℕ) : ℝ≥0)) := by
-    rw [ENNReal.ofReal_div_of_pos (by positivity)]
-    congr 1
-    · simp [← Nat.cast_mul, ENNReal.ofReal_natCast]
-    · simp [ENNReal.ofReal_add, ENNReal.ofReal_mul]
   rw [hreal_eq, show cksSimShare η B_sm ct targetBody h corruptDelta =
-      (polyUniformPMF d B_sm).map f from rfl, ← hbd]
-  exact ((polySmudging_sub_closeTo v hv).symm).map f
+      (polyUniformPMF d B_sm).map f from rfl]
+  exact (((polySmudging_sub_closeTo v hv).symm).map f).mono (le_of_eq (by
+    rw [ENNReal.coe_div (by positivity)]
+    push_cast
+    rfl))
 
 /-! ### Inline Witnesses -/
 

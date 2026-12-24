@@ -633,9 +633,11 @@ theorem multiShamir_closeTo {d q k n Q : ℕ} [Fact q.Prime]
           rw [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul, Nat.cast_mul]
           exact mul_le_mul (hc_bd i.val) (herr cIdx j) (abs_nonneg _)
             (Int.natCast_nonneg _)).symm)).mono (Finset.sum_le_sum fun cIdx _ => ?_)
-  rw [Finset.sum_const, Finset.card_univ, Fintype.card_coe, nsmul_eq_mul,
-    ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg _), ← ENNReal.ofReal_coe_nnreal]
-  exact le_of_eq (congrArg ENNReal.ofReal (by push_cast; ring))
+  rw [Finset.sum_const, Finset.card_univ, Fintype.card_coe, nsmul_eq_mul, ← ENNReal.coe_natCast,
+    ← ENNReal.coe_mul]
+  refine le_of_eq (congrArg ENNReal.ofNNReal ?_)
+  push_cast
+  ring
 
 /-! ### 4. Boundary and Non-Vacuity Witnesses -/
 

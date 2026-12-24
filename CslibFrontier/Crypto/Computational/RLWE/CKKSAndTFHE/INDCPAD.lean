@@ -22,7 +22,6 @@ import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -938,23 +937,9 @@ theorem closeTo_ckksFloodedDec_ideal {d q M_max B_e B_sm : ℕ}
     rw [ckksIdealDecComp, polyUniformPMF]
     simp only [pmf_norm, Function.comp_def, PMF.map]
   rw [hL, hR] at hsm
-  refine hsm.mono (le_of_eq ?_)
-  rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.coe_div (by positivity)]
-  have hnumR : ((d : ℝ) * (B_e : ℝ)) = ((d * B_e : ℕ) : ℝ) := by
+  exact hsm.mono (le_of_eq (by
     push_cast
-    rfl
-  have hnumNN : ((d : ℝ≥0) * (B_e : ℝ≥0)) = ((d * B_e : ℕ) : ℝ≥0) := by
-    push_cast
-    rfl
-  have hdenR : (2 * (B_sm : ℝ) + 1 : ℝ) = ((2 * B_sm + 1 : ℕ) : ℝ) := by
-    push_cast
-    rfl
-  have hdenNN : (2 * (B_sm : ℝ≥0) + 1 : ℝ≥0) = ((2 * B_sm + 1 : ℕ) : ℝ≥0) := by
-    push_cast
-    rfl
-  congr 1
-  · rw [hnumR, hnumNN, ENNReal.ofReal_natCast, ENNReal.coe_natCast]
-  · rw [hdenR, hdenNN, ENNReal.ofReal_natCast, ENNReal.coe_natCast]
+    rfl))
 
 /-- Fresh-encryption noise-flooded CKKS `ApproxHEScheme` over bounded plaintexts `BoundedPoly d
 M_max` (`PK = Unit` symmetric-key, `Op = Empty`, un-decoded `Negacyclic ℤ d` output), decrypting

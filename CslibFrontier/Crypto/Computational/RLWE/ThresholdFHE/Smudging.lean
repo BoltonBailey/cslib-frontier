@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Algebra.Negacyclic
 public import CslibFrontier.Probability.StatisticalDistance.BoxSmudging
 
 import CslibFrontier.Probability.PMF.Pointwise
-import Mathlib.Tactic.Positivity
 
 /-!
 # Polynomial Noise Smudging (Flooding) over `Negacyclic ℤ d`
@@ -24,7 +23,7 @@ wrapper over the shared uniform box sampler `Cslib.Probability.sampleBox`:
 * `polyUniformPMF_apply`, `mem_support_polyUniformPMF`: uniform mass on `[-B, B]^d` and support
   characterization `∀ i, |p.coeffs i| ≤ B` transported from `mem_support_eval_sampleBox_iff`.
 * `polySmudging_closeTo`, `polySmudging_sub_closeTo`: shifting `polyUniformPMF d B_sm` by `± e`
-  with `‖e‖_∞ ≤ B_e` incurs statistical distance `≤ (d * B_e : ℝ) / (2 * B_sm + 1)`.
+  with `‖e‖_∞ ≤ B_e` incurs statistical distance `≤ ((d * B_e : ℕ) : ℝ≥0) / (2 * B_sm + 1)`.
 
 ## References
 
@@ -66,11 +65,11 @@ theorem mem_support_polyUniformPMF (d B : ℕ) (p : Negacyclic ℤ d) :
 
 /-- Polynomial smudging (`CloseTo`): for any `e : Negacyclic ℤ d` with `‖e‖_∞ ≤ B_e`,
 shifting `polyUniformPMF d B_sm` by `+ e` incurs statistical distance at most
-`(d * B_e : ℝ) / (2 * B_sm + 1)`. -/
+`((d * B_e : ℕ) : ℝ≥0) / (2 * B_sm + 1)`. -/
 theorem polySmudging_closeTo {d B_e B_sm : ℕ} (e : Negacyclic ℤ d)
     (he : ∀ i : Fin d, |e.coeffs i| ≤ (B_e : ℤ)) :
     CloseTo (polyUniformPMF d B_sm) ((polyUniformPMF d B_sm).map (· + e))
-      (ENNReal.ofReal (((d : ℝ) * (B_e : ℝ)) / (2 * (B_sm : ℝ) + 1))) := by
+      ((((d * B_e : ℕ) : ℝ≥0) / (2 * B_sm + 1 : ℝ≥0) : ℝ≥0)) := by
   have h := (smudging_closeTo B_sm e.coeffs (T := B_e) fun i => by
       have := abs_le.mp (he i)
       omega).symm.map
@@ -79,21 +78,14 @@ theorem polySmudging_closeTo {d B_e B_sm : ℕ} (e : Negacyclic ℤ d)
       Negacyclic.ofCoeffs = (polyUniformPMF d B_sm).map (· + e) := by
     rw [polyUniformPMF, _root_.PMF.map_comp, _root_.PMF.map_comp]
     rfl
-  rw [hrhs] at h
-  refine h.mono (le_of_eq ?_)
-  rw [Fintype.card_fin, ENNReal.coe_div (by positivity), ENNReal.ofReal_div_of_pos (by positivity)]
-  congr 1
-  · rw [ENNReal.coe_natCast, ← Nat.cast_mul, ENNReal.ofReal_natCast]
-  · rw [show (2 * (B_sm : ℝ≥0) + 1 : ℝ≥0) = ((2 * B_sm + 1 : ℕ) : ℝ≥0) by push_cast; rfl,
-      show (2 * (B_sm : ℝ) + 1 : ℝ) = ((2 * B_sm + 1 : ℕ) : ℝ) by push_cast; rfl,
-      ENNReal.coe_natCast, ENNReal.ofReal_natCast]
+  rwa [hrhs, Fintype.card_fin] at h
 
 /-- Polynomial smudging with subtraction (`CloseTo`): shifting `polyUniformPMF d B_sm` by `- e`
-has the same statistical distance bound `(d * B_e : ℝ) / (2 * B_sm + 1)`. -/
+has the same statistical distance bound `((d * B_e : ℕ) : ℝ≥0) / (2 * B_sm + 1)`. -/
 theorem polySmudging_sub_closeTo {d B_e B_sm : ℕ} (e : Negacyclic ℤ d)
     (he : ∀ i : Fin d, |e.coeffs i| ≤ (B_e : ℤ)) :
     CloseTo (polyUniformPMF d B_sm) ((polyUniformPMF d B_sm).map (· - e))
-      (ENNReal.ofReal (((d : ℝ) * (B_e : ℝ)) / (2 * (B_sm : ℝ) + 1))) := by
+      ((((d * B_e : ℕ) : ℝ≥0) / (2 * B_sm + 1 : ℝ≥0) : ℝ≥0)) := by
   have hneg : ∀ i : Fin d, |(-e).coeffs i| ≤ (B_e : ℤ) := fun i => by
     simpa [Negacyclic.coeffs_neg, abs_neg] using he i
   have hsub : (fun x : Negacyclic ℤ d => x - e) = (fun x => x + (-e)) :=

@@ -30,7 +30,8 @@ and fixed-`Q` shared-key multi-ciphertext (`CloseTo`) transcripts under:
    `partialDecrypt_sim_dist_le`, `bfv_partialDecrypt_sim_dist_le`,
    `bgv_partialDecrypt_sim_dist_le`) and shared-key `Q`-ciphertext (`MultiAdditiveView`,
    `multiAdditiveReal`, `multiAdditiveSim`, `partialDecrypt_multi_closeTo`, with canonical honest
-   pivot `canonicalHonest`, `canonicalHonest_mem_sdiff`). For any proper corrupt coalition
+   pivot `canonicalHonest`, `canonicalHonest_mem_sdiff`, and the shared combined-smudging pivot
+   lemma `polySmudging_sum_sub_closeTo_of_ne_univ`). For any proper corrupt coalition
    `C ≠ Finset.univ`, real and simulated transcripts (given only `(cts, targets)`) satisfy
    `CloseTo` within `∑ k, ENNReal.ofReal ((d * B_e k : ℝ) / (2 * B_sm + 1))` (and `dist` at most
    `(d * B_e : ℝ) / (2 * B_sm + 1)` for a single ciphertext).
@@ -182,8 +183,12 @@ private theorem pivot_singleRow_closeTo {Party : Type*} [DecidableEq Party]
         (pivotSingleRow S C hstar scale ct target_pub eff e_rem) := by
     rw [_root_.PMF.map_comp]; rfl
   rw [hL]
-  exact ((polySmudging_sub_closeTo (B_sm := B_sm) e he).map
-    (pivotSingleRow S C hstar scale ct target_pub eff e_rem)).symm
+  refine (((polySmudging_sub_closeTo (B_sm := B_sm) e he).map
+    (pivotSingleRow S C hstar scale ct target_pub eff e_rem)).symm).mono (le_of_eq ?_)
+  rw [← ENNReal.ofReal_coe_nnreal]
+  congr 1
+  push_cast
+  rfl
 
 private theorem pivot_multiPartialDecrypt_closeTo {Party α β V : Type*} [DecidableEq Party]
     {d q Q B_sm : ℕ} (S C : Finset Party) {hstar : Party} (hhstar : hstar ∈ S \ C)
@@ -245,6 +250,64 @@ theorem canonicalHonest_mem_sdiff {n : ℕ} (C : Finset (Fin n)) (hC : C ≠ Fin
 private theorem canonicalHonest_not_mem {n : ℕ} (C : Finset (Fin n)) (hC : C ≠ Finset.univ) :
     canonicalHonest C hC ∉ C :=
   (Finset.mem_sdiff.mp (canonicalHonest_mem_sdiff C hC)).2
+
+/-- Combined-smudging pivot lemma: for any proper corrupt coalition `C ≠ Finset.univ` and bounded
+polynomial `e` (`∀ r, |e.coeffs r| ≤ B_e`), pivoting on `canonicalHonest C hC ∉ C` absorbs `e` into
+that honest party's uniform smudging polynomial while keeping `C`'s exposed smudging coins
+identical, giving `CloseTo` distance at most `(d * B_e) / (2 * B_sm + 1)`. -/
+theorem polySmudging_sum_sub_closeTo_of_ne_univ {d n B_e B_sm : ℕ}
+    (C : Finset (Fin n)) (hC : C ≠ Finset.univ)
+    (e : Negacyclic ℤ d) (he : ∀ r : Fin d, |e.coeffs r| ≤ (B_e : ℤ)) :
+    CloseTo
+      ((piFintype fun _ : Fin n => polyUniformPMF d B_sm).map fun e_sm =>
+        (e - ∑ i : Fin n, e_sm i, fun i : C => e_sm i.val))
+      ((piFintype fun _ : Fin n => polyUniformPMF d B_sm).map fun e_sm =>
+        (-(∑ i : Fin n, e_sm i), fun i : C => e_sm i.val))
+      ((((d * B_e : ℕ) : ℝ≥0) / (2 * B_sm + 1 : ℝ≥0) : ℝ≥0)) := by
+  let x₀ : ↥(Finset.univ : Finset (Fin n)) := ⟨canonicalHonest C hC, Finset.mem_univ _⟩
+  have hnotC : x₀.val ∉ C := canonicalHonest_not_mem C hC
+  let σ : Fin n ≃ ↥(Finset.univ : Finset (Fin n)) := (Equiv.subtypeUnivEquiv Finset.mem_univ).symm
+  have hpi : (piFintype fun _ : Fin n => polyUniformPMF d B_sm) =
+      (piFintype fun _ : ↥(Finset.univ : Finset (Fin n)) => polyUniformPMF d B_sm).map
+        fun f i => f (σ i) := by
+    rw [piFintype_eq_map_piFin _ (Equiv.refl (Fin n)), piFintype_eq_map_piFin _ σ,
+      _root_.PMF.map_comp]
+    rfl
+  have hsum_comb z (e_rem : ↥((Finset.univ : Finset (Fin n)).erase x₀.val) → Negacyclic ℤ d) :
+      ∑ i : Fin n, combineFinsetElem x₀ z e_rem (σ i) =
+        z + ∑ j : ↥((Finset.univ : Finset (Fin n)).erase x₀.val), e_rem j := by
+    rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ x₀.val),
+      ← Finset.sum_coe_sort ((Finset.univ : Finset (Fin n)).erase x₀.val)]
+    refine congrArg₂ (· + ·) (by simp [combineFinsetElem, σ]) (Finset.sum_congr rfl fun j _ => ?_)
+    exact dite_eq_right fun h => (Finset.mem_erase.mp j.property).1 (congrArg Subtype.val h)
+  have hcoins z (e_rem : ↥((Finset.univ : Finset (Fin n)).erase x₀.val) → Negacyclic ℤ d) (i : C) :
+      combineFinsetElem x₀ z e_rem (σ i.val) =
+        e_rem ⟨i.val, Finset.mem_erase.mpr
+          ⟨fun h => hnotC (h ▸ i.property), Finset.mem_univ _⟩⟩ :=
+    dite_eq_right fun h => hnotC (congrArg Subtype.val h ▸ i.property)
+  rw [hpi, piFintype_finset_eq_bind_erase x₀ (fun _ => polyUniformPMF d B_sm)]
+  simp only [_root_.PMF.map_bind]
+  refine CloseTo.bind_right _ fun e_rem _ => ?_
+  let c : (i : C) → Negacyclic ℤ d := fun i =>
+    e_rem ⟨i.val, Finset.mem_erase.mpr ⟨fun h => hnotC (h ▸ i.property), Finset.mem_univ _⟩⟩
+  let g : Negacyclic ℤ d → Negacyclic ℤ d × ((i : C) → Negacyclic ℤ d) := fun x =>
+    (-(∑ j : ↥((Finset.univ : Finset (Fin n)).erase x₀.val), e_rem j) - x, c)
+  have hL : ∀ z, (e - ∑ i : Fin n, combineFinsetElem x₀ z e_rem (σ i),
+      fun i : C => combineFinsetElem x₀ z e_rem (σ i.val)) = g (z - e) := fun z =>
+    Prod.ext (by
+      rw [hsum_comb]
+      dsimp only [g]
+      abel) (funext (hcoins z e_rem))
+  have hR : ∀ z, (-(∑ i : Fin n, combineFinsetElem x₀ z e_rem (σ i)),
+      fun i : C => combineFinsetElem x₀ z e_rem (σ i.val)) = g z := fun z =>
+    Prod.ext (by
+      rw [hsum_comb]
+      exact neg_add_rev _ _ |>.trans (sub_eq_add_neg _ _).symm) (funext (hcoins z e_rem))
+  simp only [_root_.PMF.map_comp, Function.comp_def, hL, hR]
+  rw [show ((polyUniformPMF d B_sm).map fun z => g (z - e)) =
+    ((polyUniformPMF d B_sm).map (· - e)).map g from
+      (_root_.PMF.map_comp (· - e) (polyUniformPMF d B_sm) g).symm]
+  exact (polySmudging_sub_closeTo (B_sm := B_sm) e he).symm.map g
 
 /-- Real 1-round threshold partial-decryption transcript under uniform additive `n`-of-`n` secret
 sharing: adversary sees corrupt shares `(s_i)_{i ∈ C}` and honest partial decryptions
