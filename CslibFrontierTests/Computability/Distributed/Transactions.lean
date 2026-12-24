@@ -21,10 +21,10 @@ import CslibFrontier.Foundations.Semantics.LTS.PartialStep
    intra-transaction `ReadYourOwnWrites` violations (both stale `.init` self-read and overwritten
    self-write) refuting `IsReadCommitted`, `IsSnapshotIsolation`, `IsSerializable`,
    `IsStrictSerializable`, and `IsS2PL` while remaining `WellFormed`.
-3. Concrete Serializable Snapshot Isolation (`SSI`) traces — including a strictly serial
+3. Concrete dangerous-structure-free Snapshot Isolation traces (including a strictly serial
    3-transaction chain with two consecutive direct `RWEdge`s that does not trigger
-   `HasDangerousStructure` — discharging item-level `IsSerializable` via
-   `ssi_implies_serializable`.
+   `HasDangerousStructure`) discharging item-level `IsSerializable` via
+   `IsSnapshotIsolation.isSerializable_of_not_hasDangerousStructure`.
 4. Concrete 2-shard, 3-transaction global-commit-coupled `DistributedTwoPCS2PL` trace with
    `LTS.foldlM_eq_some_iff_mTr`-verified `TwoPCReachable` snapshots, exercising
    `DistributedTwoPCS2PL.uniformAgreement`, `DistributedTwoPCS2PL.not_committed_of_vote_no`,
@@ -232,7 +232,7 @@ example :
     fun hss => hnoRYOW hss.1,
     fun hs2pl => hnoRYOW hs2pl.read_own_write⟩
 
-/-! ### 3. Serializable Snapshot Isolation (`SSI`) traces -/
+/-! ### 3. Dangerous-structure-free Snapshot Isolation traces -/
 
 private def ssiHistory : TxnHistory (Fin 2) (Fin 2) ℕ where
   events :=
@@ -326,7 +326,7 @@ example :
       simpa using List.all_eq_true.mp honly (.read t₂ k₂ ver₂ v₂) (List.mem_of_getElem? hr₂)
     exact hne₁₂ (ht₁.trans ht₂.symm)
   exact ⟨hwf, ssiHistory_snapshotIsolation, hrw10, hnoDang,
-    ssi_implies_serializable hwf ssiHistory_snapshotIsolation hnoDang⟩
+    ssiHistory_snapshotIsolation.isSerializable_of_not_hasDangerousStructure hwf hnoDang⟩
 
 /-- Concurrent blind writes on the same key with overlapping execution intervals `[0, 2]` and
 `[1, 3]`: well-formed, yet rejected by `IsSnapshotIsolation` because `snap_le_event` pins
@@ -372,8 +372,8 @@ example :
 
 /-- Strictly serial 3-transaction trace (`0 ; 1 ; 2`) exhibiting two consecutive direct `RWEdge`s
 (`0 —rw→ 1 —rw→ 2`) with `commitPos 0 < commitPos 1 < commitPos 2`: excluded from
-`HasDangerousStructure` by the commit-order guard `c₃ < c₂`, so `ssi_implies_serializable`
-applies directly. -/
+`HasDangerousStructure` by the commit-order guard `c₃ < c₂`, so
+`IsSnapshotIsolation.isSerializable_of_not_hasDangerousStructure` applies directly. -/
 private def serialRWChainHistory : TxnHistory (Fin 3) (Fin 2) ℕ where
   events :=
     [ .read 0 0 .init 0,
@@ -495,7 +495,7 @@ example :
     rw [commitRank_of_commitPos hc₂, commitRank_of_commitPos hc₃] at hlt₂₃
     omega
   exact ⟨hwf, serialRWChain_snapshotIsolation, hrw01, hrw12, hnoDang,
-    ssi_implies_serializable hwf serialRWChain_snapshotIsolation hnoDang⟩
+    serialRWChain_snapshotIsolation.isSerializable_of_not_hasDangerousStructure hwf hnoDang⟩
 
 /-! ### 4. Global-commit-coupled `DistributedTwoPCS2PL` trace and interface boundary witnesses -/
 

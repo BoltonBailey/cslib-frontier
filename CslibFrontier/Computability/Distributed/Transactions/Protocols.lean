@@ -14,7 +14,7 @@ import CslibFrontier.Foundations.Relation.Acyclic
 import Mathlib.Data.Finset.Max
 
 /-!
-# Serializable Snapshot Isolation (SSI), Strong Strict 2PL, and Fail-Stop 2PC + S2PL
+# Snapshot Isolation Dangerous-Structure Corollary, Strong Strict 2PL, and Fail-Stop 2PC + S2PL
 
 This module provides intermediate formalization steps (pending primary-source verification for the
 cited concurrency-control papers; locators not verified for [FeketeEtAl2005],
@@ -23,8 +23,8 @@ hierarchy (`CslibFrontier.Computability.Distributed.Transactions.AdyaDSG`) and t
 register-state Two-Phase Commit (`2PC`) step
 (`CslibFrontier.Computability.Distributed.AtomicCommit.TwoPhaseCommit`, tracking #7289):
 
-1. **Dangerous-Structure Theorem (`si_cycle_has_consecutive_rw`) & SSI Correctness
-   (`ssi_implies_serializable`):**
+1. **Dangerous-Structure Theorem (`si_cycle_has_consecutive_rw`) & Dangerous-Structure-Freedom
+   Corollary (`IsSnapshotIsolation.isSerializable_of_not_hasDangerousStructure`):**
    In any well-formed `IsSnapshotIsolation` history `H`, every direct `WWEdge` or `WREdge`
    satisfies `commitPos t₁ < snapPos t₂ ≤ commitPos t₂`, whereas every direct `RWEdge` satisfies
    `snapPos t₁ < commitPos t₂`. Taking the earliest-committing transaction `t₃` in any `DSGEdge`
@@ -36,7 +36,11 @@ register-state Two-Phase Commit (`2PC`) step
    [FeketeEtAl2005] and [CahillRohmFekete2009], locators not verified). Because
    `HasDangerousStructure` includes the commit-order guard `c₃ < c₂ ∧ c₃ ≤ c₁`, strictly serial
    traces with consecutive `rw` edges do not trigger it, and any Snapshot Isolation history
-   satisfying `¬ HasDangerousStructure H` is item-level Serializable (`ssi_implies_serializable`).
+   satisfying `¬ HasDangerousStructure H` is item-level Serializable
+   (`IsSnapshotIsolation.isSerializable_of_not_hasDangerousStructure`). This is only the
+   dangerous-structure-freedom corollary, not full Serializable Snapshot Isolation protocol
+   correctness: SIREAD locks, `inConflict`/`outConflict` flags, and the runtime abort rule proving
+   `¬ HasDangerousStructure H` remain unformalized.
 2. **Strong Strict / Rigorous Two-Phase Locking (`IsS2PL`, `s2pl_implies_strictSerializable`):**
    `IsS2PL` models **Strong Strict / Rigorous Two-Phase Locking** (`SS2PL` / Rigorous `2PL`), in
    which *both* shared read locks and exclusive write locks are held until commit (stronger than
@@ -83,8 +87,9 @@ register-state Two-Phase Commit (`2PC`) step
   `HasDangerousStructure` under a `SnapshotIsolationWitness` consists of two concurrent `rw` pairs.
 * `Cslib.Distributed.Transactions.si_cycle_has_consecutive_rw`: every `G2-item` cycle in a
   well-formed Snapshot Isolation history satisfies `HasDangerousStructure`.
-* `Cslib.Distributed.Transactions.ssi_implies_serializable`: Snapshot Isolation with no dangerous
-  structure implies item-level `IsSerializable`.
+* `IsSnapshotIsolation.isSerializable_of_not_hasDangerousStructure`: dangerous-structure-freedom
+  corollary showing Snapshot Isolation with `¬ HasDangerousStructure H` implies item-level
+  `IsSerializable H` (not full SSI protocol correctness).
 * `Cslib.Distributed.Transactions.s2pl_implies_strictSerializable`: every well-formed `IsS2PL`
   history satisfies `IsStrictSerializable`.
 * `Cslib.Distributed.Transactions.DistributedTwoPCS2PL.uniformAgreement`,
@@ -114,7 +119,7 @@ open Relation Cslib.ForMathlib.Relation TxnHistory Cslib.Distributed.AtomicCommi
 
 variable {T K V : Type*}
 
-/-! ### 1. Serializable Snapshot Isolation (SSI) and the Dangerous-Structure Theorem -/
+/-! ### 1. Snapshot Isolation Dangerous-Structure Theorem and Corollary -/
 
 /-- A **dangerous structure** (intermediate step toward [FeketeEtAl2005] and
 [CahillRohmFekete2009], locators not verified): two consecutive direct anti-dependency (`rw`) edges
@@ -229,12 +234,14 @@ theorem si_cycle_has_consecutive_rw [DecidableEq T] {H : TxnHistory T K V}
     · exact hrw
   exact ⟨t₁, t₂, t₃, c₁, c₂, c₃, hrw₁₂, hrw₂₃, hc₁, hc₂, hc₃, hlt₃₂, hle₁⟩
 
-/-- **Serializable Snapshot Isolation (SSI) Correctness** (intermediate step toward
+/-- **Dangerous-Structure-Freedom Corollary** (not full Serializable Snapshot Isolation protocol
+correctness, since SIREAD locks, `inConflict`/`outConflict` flags, and the runtime abort rule
+proving `¬ HasDangerousStructure H` remain unformalized; intermediate step toward
 [CahillRohmFekete2009] and [FeketeEtAl2005], locators not verified): any well-formed Snapshot
 Isolation history with no dangerous structure (`¬ HasDangerousStructure H`) is item-level
 Serializable. -/
-theorem ssi_implies_serializable [DecidableEq T] {H : TxnHistory T K V}
-    (hwf : H.WellFormed) (hsi : IsSnapshotIsolation H)
+theorem IsSnapshotIsolation.isSerializable_of_not_hasDangerousStructure [DecidableEq T]
+    {H : TxnHistory T K V} (hsi : IsSnapshotIsolation H) (hwf : H.WellFormed)
     (hno : ¬ HasDangerousStructure H) : IsSerializable H := by
   have ⟨hryow, hno1a, hnoUnc, hno1b, hno1c⟩ := hsi.toReadCommitted hwf
   exact ⟨hryow, hno1a, hnoUnc, hno1b, hno1c,
