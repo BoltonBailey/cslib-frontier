@@ -15,12 +15,16 @@ public import CslibFrontier.Computability.WordRAM.Time
 
 A program halts with an address. The final memory stores the output code there, within the
 addressable range, and the halt counts as an instruction. Input encodings are placed at address
-zero with no extra header. The input encoding and the selection of code from a width-indexed
-family are uncharged. The algebraic predicates admit only widths at which the input fits and
-require at least one such width for each valid input. A logarithmic lower threshold permits larger
-widths when the encoded words require them. A search solution can depend on the input and must be
-the same at every admitted fitting width. The time bound may depend on width. The asymptotic
-bound is in input size alone and its constants are shared across widths.
+zero with no extra header, registers start at `.inl 0`, and addresses beyond the encoded input
+start with arbitrary width-admissible values (`InitialMemory`), so programs may return or overwrite
+slices inside the input prefix without pre-zeroed cells beyond the input acting as uncharged
+output. The input encoding and, in nonuniform predicates, the selection of code and width-bounded
+literals (`ProgramLiteralsFit`) from a width-indexed family are uncharged advice. The algebraic
+predicates admit only widths at which the input fits and require at least one such width for each
+valid input. A logarithmic lower threshold permits larger widths when the encoded words require
+them. A search solution can depend on the input and must be the same across all admitted fitting
+widths and admissible initial memories. The time bound may depend on width. The uniform asymptotic
+bound `c * (T (size a) + 1)` applies on every valid input with constants shared across widths.
 -/
 
 public section
@@ -111,55 +115,122 @@ theorem InputFits.exists_ge (input : List (ℕ ⊕ K)) (lower : ℕ) :
         | inr _ => rfl
       · exact (hfit.mono hw').2 u hu
 
+/-- An initial memory at width `w` places `input` starting at address zero and fills all cells
+beyond `input.length` with arbitrary `w`-admissible values. Quantifying over all such memories
+prevents unwritten cells beyond the input from acting as pre-zeroed output while allowing in-place
+reuse of the input slice. -/
+@[expose]
+def InitialMemory (w : ℕ) (input : List (ℕ ⊕ K)) (mem : ℕ → ℕ ⊕ K) : Prop :=
+  OutputsSlice mem 0 input ∧ ∀ i, input.length ≤ i → admissible w (mem i) = true
+
+/-- Within the input prefix, any valid initial memory agrees with `input`. -/
+theorem InitialMemory.mem_eq_getElem {w : ℕ} {input : List (ℕ ⊕ K)} {mem : ℕ → ℕ ⊕ K}
+    (h : InitialMemory w input mem) {i : ℕ} (hi : i < input.length) :
+    mem i = input[i] := by
+  simpa only [zero_add] using h.1 i hi
+
+/-- Padding cells beyond `input` with any `w`-admissible default value yields an admissible initial
+memory. -/
+theorem InitialMemory.getD {w : ℕ} (input : List (ℕ ⊕ K)) {default : ℕ ⊕ K}
+    (hdefault : admissible w default = true) :
+    InitialMemory w input (fun i => input.getD i default) :=
+  ⟨outputsSlice_getD input default, fun _ hi => by
+    simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_none hi, Option.getD_none]
+      using hdefault⟩
+
+/-- Zero-padded initial memory (`State.initList (.inl 0) input`) is an admissible initial memory at
+every width. -/
+theorem InitialMemory.initList (w : ℕ) (input : List (ℕ ⊕ K)) :
+    InitialMemory w input (fun i => input.getD i (.inl 0)) :=
+  InitialMemory.getD input (by simp only [admissible, decide_eq_true_eq, Nat.two_pow_pos])
+
+/-- Padding cells beyond `input` with a field element yields an admissible initial memory at every
+width, witnessing that unwritten cells beyond the input need not contain `.inl 0`. -/
+theorem InitialMemory.padField (w : ℕ) (input : List (ℕ ⊕ K)) (x : K) :
+    InitialMemory w input (fun i => input.getD i (.inr x)) :=
+  InitialMemory.getD input rfl
+
+/-- A literal constant fits width `w` when natural-word literals, rational numerators in magnitude,
+and rational denominators are strictly below `2 ^ w`. -/
+@[expose]
+def Const.Fits (w : ℕ) : Const → Prop
+  | .word n => n < 2 ^ w
+  | .rational q => q.num.natAbs < 2 ^ w ∧ q.den < 2 ^ w
+
 variable [Field K] [DecidableEq K] {less : K → K → Option Bool} {α β : Type*}
+
+/-- An instruction uses only width-`w` literals (`Const.Fits w`). -/
+@[expose]
+def InstrLiteralsFit (w : ℕ) : Instr (model K less) r → Prop
+  | .op (.const _ c) => c.Fits w
+  | _ => True
+
+/-- Every constant instruction in `p` uses literals fitting width `w`. -/
+@[expose]
+def ProgramLiteralsFit (w : ℕ) (p : Program (model K less) r) : Prop :=
+  ∀ instr ∈ p, InstrLiteralsFit w instr
+
 variable (encIn : ValueEncoding (model K less) α) (encOut : ValueEncoding (model K less) β)
 
-/-- A family indexed by word width solves the relation within the given time bound. Each valid
-input admits a fitting width, and its output is shared across all admitted fitting widths. -/
+/-- A family indexed by word width solves the relation within the given time bound across every
+admissible initial memory extending the input slice. Each valid input admits a fitting width, and
+its output is shared across all admitted fitting widths and initial memories. -/
 @[expose]
 def ProgramsSolveInTime (P : ℕ → Program (model K less) r) (valid : α → Prop)
     (R : α → β → Prop) (time : α → ℕ → ℕ) (allowed : α → ℕ → Prop) : Prop :=
   ∀ a, valid a →
     (∃ w, allowed a w ∧ InputFits w (encIn.encode a)) ∧
     ∃ b, R a b ∧ ∀ w, allowed a w → InputFits w (encIn.encode a) →
-      ∃ n, ExecutesSlice w (P w) (.initList (.inl 0) (encIn.encode a)) (encOut.encode b) n ∧
-        n ≤ time a w
+      ∀ mem, InitialMemory w (encIn.encode a) mem →
+        ∃ n, ExecutesSlice w (P w) ⟨0, Data.init (.inl 0) mem⟩ (encOut.encode b) n ∧
+          n ≤ time a w
 
-/-- A width-indexed program family of bounded code length solves the search relation on valid
-inputs, with the same output across all admitted fitting widths for each input. -/
+/-- Nonuniform search: a width-indexed program family of bounded code length and width-bounded
+literals (`ProgramLiteralsFit`) solves the search relation on valid inputs, with the same output
+across all admitted fitting widths and admissible initial memories for each input. Selecting `P w`
+and its width-dependent literals is uncharged nonuniform advice; no computability of `w ↦ P w` is
+asserted. -/
 @[expose]
 def SearchComputableInTime (valid : α → Prop) (R : α → β → Prop) (time : α → ℕ → ℕ)
     (allowed : α → ℕ → Prop) : Prop :=
   ∃ r, ∃ P : ℕ → Program (model K less) r,
-    (∃ L, ∀ w, (P w).length ≤ L) ∧ ProgramsSolveInTime encIn encOut P valid R time allowed
+    (∃ L, ∀ w, (P w).length ≤ L) ∧
+    (∀ w, ProgramLiteralsFit w (P w)) ∧
+    ProgramsSolveInTime encIn encOut P valid R time allowed
 
-/-- A single program solves the search relation at all admitted fitting widths of valid inputs. -/
+/-- A single fixed program solves the search relation at all admitted fitting widths and admissible
+initial memories of valid inputs. -/
 @[expose]
 def UniformSearchComputableInTime (valid : α → Prop) (R : α → β → Prop) (time : α → ℕ → ℕ)
     (allowed : α → ℕ → Prop) : Prop :=
   ∃ r, ∃ p : Program (model K less) r,
     ProgramsSolveInTime encIn encOut (fun _ => p) valid R time allowed
 
-/-- A bounded-code width-indexed family computes the encoded function. -/
+/-- Nonuniform function computation by a width-indexed family of bounded code length and
+width-bounded literals. Code selection and width-dependent literals are uncharged nonuniform
+advice. -/
 @[fun_prop]
 abbrev ComputableInTime (f : α → β) (time : α → ℕ → ℕ) (allowed : α → ℕ → Prop) : Prop :=
   SearchComputableInTime encIn encOut (fun _ => True) (fun a b => b = f a) time allowed
 
-/-- A single program computes the encoded function. -/
+/-- A single fixed program computes the encoded function across all admitted fitting widths and
+admissible initial memories. -/
 @[fun_prop]
 abbrev UniformComputableInTime (f : α → β) (time : α → ℕ → ℕ) (allowed : α → ℕ → Prop) : Prop :=
   UniformSearchComputableInTime encIn encOut (fun _ => True) (fun a b => b = f a) time allowed
 
-/-- Uniform search with a shared eventual bound `c * T (size a)` across all admitted fitting
-widths. The program must still terminate correctly on smaller valid inputs. -/
+/-- Uniform search with a shared all-input bound `c * (T (size a) + 1)` across all admitted fitting
+widths. Bounding every valid input rather than only inputs above an unguarded size cutoff prevents
+unbounded runtime on infinite fixed-size fibers when cells store arbitrary field elements. -/
 @[expose]
 def UniformSearchComputableInO (valid : α → Prop) (R : α → β → Prop) (size : α → ℕ)
     (T : ℕ → ℕ) (allowed : α → ℕ → Prop) : Prop :=
   ∃ time, UniformSearchComputableInTime encIn encOut valid R time allowed ∧
-    ∃ c n₀, 0 < c ∧ ∀ a w, valid a → n₀ ≤ size a → allowed a w →
-      InputFits w (encIn.encode a) → time a w ≤ c * T (size a)
+    ∃ c, 0 < c ∧ ∀ a w, valid a → allowed a w →
+      InputFits w (encIn.encode a) → time a w ≤ c * (T (size a) + 1)
 
-/-- Uniform function computation in asymptotic time with constants shared across widths. -/
+/-- Uniform function computation in all-input asymptotic time `c * (T (size a) + 1)` with constants
+shared across widths. -/
 @[fun_prop]
 abbrev UniformComputableInO (f : α → β) (size : α → ℕ) (T : ℕ → ℕ)
     (allowed : α → ℕ → Prop) : Prop :=
@@ -178,39 +249,51 @@ abbrev UniformComputableInOLogWord (f : α → β) (size : α → ℕ) (T : ℕ 
 
 variable {encIn encOut}
 
-/-- Certify logarithmic-width search directly with one program and a bound valid on every
-input size. A fitting width above the threshold exists automatically. -/
+/-- Certify logarithmic-width search directly with one program and an all-input bound
+`c * (T (size a) + 1)` valid across every admissible initial memory. A fitting width above the
+threshold exists automatically. -/
 theorem UniformSearchComputableInOLogWord.of_program {valid : α → Prop} {R : α → β → Prop}
     {size : α → ℕ} {T : ℕ → ℕ} {k c : ℕ} (p : Program (model K less) r)
     (hk : 0 < k) (hc : 0 < c)
     (h : ∀ a, valid a → ∃ b, R a b ∧
       ∀ w, WordRAM.logWidth k (size a) ≤ w → InputFits w (encIn.encode a) →
-        ∃ n, ExecutesSlice w p (.initList (.inl 0) (encIn.encode a)) (encOut.encode b) n ∧
-          n ≤ c * T (size a)) :
+        ∀ mem, InitialMemory w (encIn.encode a) mem →
+          ∃ n, ExecutesSlice w p ⟨0, Data.init (.inl 0) mem⟩ (encOut.encode b) n ∧
+            n ≤ c * (T (size a) + 1)) :
     UniformSearchComputableInOLogWord encIn encOut valid R size T :=
-  ⟨k, hk, fun a _ => c * T (size a),
+  ⟨k, hk, fun a _ => c * (T (size a) + 1),
     ⟨r, p, fun a ha => ⟨InputFits.exists_ge _ _, h a ha⟩⟩,
-    c, 0, hc, fun _ _ _ _ _ _ => le_rfl⟩
+    c, hc, fun _ _ _ _ _ => le_rfl⟩
 
-/-- Certify logarithmic-width function computation directly with one program and a time bound
-valid on every input size. -/
+/-- Certify logarithmic-width function computation directly with one program and an all-input time
+bound `c * (T (size a) + 1)` valid across every admissible initial memory. -/
 theorem UniformComputableInOLogWord.of_program {f : α → β} {size : α → ℕ} {T : ℕ → ℕ}
     {k c : ℕ} (p : Program (model K less) r) (hk : 0 < k) (hc : 0 < c)
     (h : ∀ a w, WordRAM.logWidth k (size a) ≤ w → InputFits w (encIn.encode a) →
-      ∃ n, ExecutesSlice w p (.initList (.inl 0) (encIn.encode a)) (encOut.encode (f a)) n ∧
-        n ≤ c * T (size a)) :
+      ∀ mem, InitialMemory w (encIn.encode a) mem →
+        ∃ n, ExecutesSlice w p ⟨0, Data.init (.inl 0) mem⟩ (encOut.encode (f a)) n ∧
+          n ≤ c * (T (size a) + 1)) :
     UniformComputableInOLogWord encIn encOut f size T :=
   UniformSearchComputableInOLogWord.of_program p hk hc fun a _ => ⟨f a, rfl, h a⟩
 
-/-- Exact Real RAM function computation with the standard encodings and a logarithmic word
-threshold. Size defaults to the number of encoded input cells. -/
+/-- Exact Real RAM function computation with the standard encodings, a logarithmic word threshold,
+and an all-input bound `c * (T (size x) + 1)` across every admissible initial memory extending the
+input slice. Size defaults to the number of encoded input cells (`a.encoding.size`); on
+fixed-cell-count types such as `ℕ` (size `1`), `ℝ` (size `1`), `EuclideanSpace ℝ (Fin d)`
+(size `d`), and `List (EuclideanSpace ℝ (Fin 0))` (size `1`), the default `size` requires a single
+constant instruction bound across all values, so magnitude- or length-dependent bounds must supply
+an explicit `size`. -/
 @[fun_prop]
 abbrev RealComputableInO [a : RealEncodable α] [b : RealEncodable β] (f : α → β) (T : ℕ → ℕ)
     (size : α → ℕ := a.encoding.size) : Prop :=
   UniformComputableInOLogWord a.encoding b.encoding f size T
 
-/-- Exact Real RAM search on inputs satisfying `valid`, with the standard encodings and a
-logarithmic word threshold. Size defaults to the number of encoded input cells. -/
+/-- Exact Real RAM search on inputs satisfying `valid`, with the standard encodings, a logarithmic
+word threshold, and an all-input bound `c * (T (size x) + 1)` across every admissible initial
+memory extending the input slice. Size defaults to `a.encoding.size`, which is constant on
+fixed-cell-count types (`ℕ`, `ℝ`, `EuclideanSpace ℝ (Fin d)`, and
+`List (EuclideanSpace ℝ (Fin 0))`), requiring a single constant step bound unless an explicit
+`size` is supplied. -/
 abbrev RealSearchComputableInO [a : RealEncodable α] [b : RealEncodable β] (valid : α → Prop)
     (R : α → β → Prop) (T : ℕ → ℕ) (size : α → ℕ := a.encoding.size) : Prop :=
   UniformSearchComputableInOLogWord a.encoding b.encoding valid R size T

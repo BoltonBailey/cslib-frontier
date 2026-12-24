@@ -39,8 +39,8 @@ private noncomputable def body : Code real 7 :=
 private noncomputable def sumCode : Code real 7 :=
   .seq setup (.seq (.loop test body) (storeAt 4 6 0 0))
 
-private noncomputable abbrev initial (l : List ℝ) : Data real 7 :=
-  (State.initList (M := real) (r := 7) (.inl 0) (entries.encode l)).data
+private noncomputable abbrev initial (mem : ℕ → real.Value) : Data real 7 :=
+  Data.init (.inl 0) mem
 
 private theorem entries_layout (l : List ℝ) :
     entries.encode l = .inl l.length :: l.map Sum.inr := by
@@ -48,37 +48,37 @@ private theorem entries_layout (l : List ℝ) :
     funext fun x => encField_encode x
   simp only [entries, encList_encode, h, ← List.map_eq_flatMap]
 
-private theorem initial_cells (l : List ℝ) :
-    (initial l).mem 0 = .inl l.length ∧
-      ∀ i (hi : i < l.length), (initial l).mem (1 + i) = .inr l[i] := by
-  have h : OutputsSlice (initial l).mem 0 (entries.encode l) :=
-    State.outputsSlice_initList (M := real) (r := 7) (.inl 0) (entries.encode l) rfl
-  have hcells : OutputsSlice (initial l).mem 0 (.inl l.length :: l.map Sum.inr) := by
+private theorem initial_cells {w : ℕ} (l : List ℝ) {mem : ℕ → real.Value}
+    (hmem : InitialMemory w (entries.encode l) mem) :
+    (initial mem).mem 0 = .inl l.length ∧
+      ∀ i (hi : i < l.length), (initial mem).mem (1 + i) = .inr l[i] := by
+  have hcells : OutputsSlice (initial mem).mem 0 (.inl l.length :: l.map Sum.inr) := by
     rw [← entries_layout]
-    exact h
+    exact hmem.1
   obtain ⟨hhead, htail⟩ := outputsSlice_cons.mp hcells
   refine ⟨hhead, ?_⟩
   intro i hi
   exact (htail i (by simpa using hi)).trans (List.getElem_map (Sum.inr (α := ℕ)))
 
-private structure Scan (l : List ℝ) (i : ℕ) (x : Data real 7) : Prop where
+private structure Scan (l : List ℝ) (mem : ℕ → real.Value) (i : ℕ) (x : Data real 7) : Prop where
   bound : i ≤ l.length
-  memory : x.mem = (initial l).mem
+  memory : x.mem = mem
   zero : x.regs 0 = .inl 0
   length : x.regs 1 = .inl l.length
   index : x.regs 2 = .inl i
   one : x.regs 3 = .inl 1
   acc : x.regs 4 = .inr ((l.take i).foldl (· + ·) 0)
 
-private theorem setup_exec (l : List ℝ) (w : ℕ) (hw : 1 < 2 ^ w) (hlen : l.length < 2 ^ w) :
-    ∃ x, Exec w setup (initial l) x 3 ∧ Scan l 0 x := by
-  let y := (initial l).set 1 (.inl l.length)
+private theorem setup_exec (l : List ℝ) (w : ℕ) {mem : ℕ → real.Value}
+    (hmem : InitialMemory w (entries.encode l) mem) (hw : 1 < 2 ^ w) (hlen : l.length < 2 ^ w) :
+    ∃ x, Exec w setup (initial mem) x 3 ∧ Scan l mem 0 x := by
+  let y := (initial mem).set 1 (.inl l.length)
   let z := y.set 3 (.inl 1)
-  have hload : Exec (M := real) w (.op (.load 1 0)) (initial l) y 1 := by
-    have hl := (initial_cells l).1
+  have hload : Exec (M := real) w (.op (.load 1 0)) (initial mem) y 1 := by
+    have hl := (initial_cells l hmem).1
     simpa only [hl] using
-      (Exec.load (x := initial l) (dst := 1) (addr := 0) (a := 0)
-        (by simp [initial, real, model, address, show 0 < 2 ^ w by omega])
+      (Exec.load (x := initial mem) (dst := 1) (addr := 0) (a := 0)
+        (by simp [initial, Data.init, real, model, address])
         (by simp [real, model, hl, admissible, hlen]))
   have hone : Exec (M := real) w (.op (.const 3 (.word 1))) y z 1 := by
     apply Cslib.Program.Exec.op
@@ -88,20 +88,22 @@ private theorem setup_exec (l : List ℝ) (w : ℕ) (hw : 1 < 2 ^ w) (hlen : l.l
     simp [instructionSet, Op.eval, constant, Data.put, admissible]
   exact ⟨_, hload.seq (hone.seq hzero), ⟨by omega, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
 
-private theorem test_eval {l : List ℝ} {i w : ℕ} {x : Data real 7} (h : Scan l i x)
-    (hlen : l.length < 2 ^ w) : test.eval w x = some (decide (i < l.length)) := by
+private theorem test_eval {l : List ℝ} {mem : ℕ → real.Value} {i w : ℕ} {x : Data real 7}
+    (h : Scan l mem i x) (hlen : l.length < 2 ^ w) :
+    test.eval w x = some (decide (i < l.length)) := by
   have hi := h.bound.trans_lt hlen
   simp [test, Cond.eval, admissible, evalTest, Fin.forall_fin_two,
     h.index, h.length, hi, hlen]
 
-private theorem iteration {l : List ℝ} {i w : ℕ} {x : Data real 7} (h : Scan l i x)
+private theorem iteration {l : List ℝ} {mem : ℕ → real.Value} {i w : ℕ} {x : Data real 7}
+    (hmem : InitialMemory w (entries.encode l) mem) (h : Scan l mem i x)
     (hlen : l.length < 2 ^ w) (hi : i < l.length) :
-    ∃ y, Exec w body x y 4 ∧ Scan l (i + 1) y := by
+    ∃ y, Exec w body x y 4 ∧ Scan l mem (i + 1) y := by
   let a := (l.take i).foldl (· + ·) 0
   let loaded := (x.set 6 (.inl (1 + i))).set 5 (.inr l[i])
   let added := loaded.set 4 (.inr (a + l[i]))
   have hfit : 1 + i < 2 ^ w := by omega
-  have hcell : x.mem (1 + i) = .inr l[i] := h.memory ▸ (initial_cells l).2 i hi
+  have hcell : x.mem (1 + i) = .inr l[i] := h.memory ▸ (initial_cells l hmem).2 i hi
   have hload : Exec w (loadAt 5 6 3 2) x loaded 2 := by
     simpa only [hcell] using
       (exec_loadAt (dst := 5) (tmp := 6) h.one h.index hfit (by simp [hcell, admissible]))
@@ -126,18 +128,19 @@ private theorem iteration {l : List ℝ} {i w : ℕ} {x : Data real 7} (h : Scan
   · rw [List.take_succ_eq_append_getElem hi, List.foldl_append]
     rfl
 
-private theorem scan {l : List ℝ} {w : ℕ} {x : Data real 7} (hstart : Scan l 0 x)
+private theorem scan {l : List ℝ} {mem : ℕ → real.Value} {w : ℕ} {x : Data real 7}
+    (hmem : InitialMemory w (entries.encode l) mem) (hstart : Scan l mem 0 x)
     (hlen : l.length < 2 ^ w) :
-    ∃ y, ExecWithin w (.loop test body) x y (l.length * 6 + 2) ∧ Scan l l.length y := by
-  have hbody (i : ℕ) (d : Data real 7) (h : Scan l i d)
+    ∃ y, ExecWithin w (.loop test body) x y (l.length * 6 + 2) ∧ Scan l mem l.length y := by
+  have hbody (i : ℕ) (d : Data real 7) (h : Scan l mem i d)
       (ht : (instructionSet (M := real) w 7).Holds test d) :
-      ∃ j y, ExecWithin w body d y 4 ∧ Scan l j y ∧ l.length - j < l.length - i := by
+      ∃ j y, ExecWithin w body d y 4 ∧ Scan l mem j y ∧ l.length - j < l.length - i := by
     change test.eval w d = some true at ht
     have hi : i < l.length := by simpa only [test_eval h hlen, Option.some.injEq,
       decide_eq_true_eq] using ht
-    obtain ⟨y, he, hy⟩ := iteration h hlen hi
+    obtain ⟨y, he, hy⟩ := iteration hmem h hlen hi
     exact ⟨i + 1, y, he.within, hy, by omega⟩
-  have htotal (i : ℕ) (d : Data real 7) (h : Scan l i d)
+  have htotal (i : ℕ) (d : Data real 7) (h : Scan l mem i d)
       (ht : ¬(instructionSet (M := real) w 7).Holds test d) :
       (instructionSet (M := real) w 7).Rejects test d := by
     change ¬test.eval w d = some true at ht
@@ -146,7 +149,7 @@ private theorem scan {l : List ℝ} {w : ℕ} {x : Data real 7} (hstart : Scan l
     simpa only [Option.some.injEq, decide_eq_true_eq, decide_eq_false_iff_not] using ht
   obtain ⟨j, y, he, hscan, hf⟩ :=
     Cslib.Program.ExecWithin.loop_invariant_state (I := instructionSet (M := real) w 7)
-      (t := test) (x := x) (fun i d => Scan l i d) (fun i => l.length - i) hbody hstart htotal
+      (t := test) (x := x) (fun i d => Scan l mem i d) (fun i => l.length - i) hbody hstart htotal
   change test.eval w y = some false at hf
   have hj : ¬j < l.length := by
     simpa only [test_eval hscan hlen, Option.some.injEq, decide_eq_false_iff_not] using hf
@@ -158,7 +161,7 @@ example : RealComputableInO (fun l : List ℝ => l.foldl (· + ·) 0) (· + 1)
     (size := List.length) := by
   apply UniformComputableInOLogWord.of_program (k := 4) (c := 8)
     (sumCode.program 0) (by decide) (by decide)
-  intro l w hw hinput
+  intro l w hw hinput mem hmem
   change InputFits w (entries.encode l) at hinput
   have hlen : l.length < 2 ^ w := by
     have h := hinput.2 (.inl l.length) (by simp)
@@ -166,8 +169,8 @@ example : RealComputableInO (fun l : List ℝ => l.foldl (· + ·) 0) (· + 1)
   have hwidth : 4 ≤ w := by unfold Cslib.WordRAM.logWidth at hw; omega
   have hpow : (2 : ℕ) ^ 4 ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) hwidth
   have hpc : sumCode.size < 2 ^ w := (by decide : sumCode.size < 2 ^ 4).trans_le hpow
-  obtain ⟨x, hsetup, hx⟩ := setup_exec l w (by omega) hlen
-  obtain ⟨y, ⟨n, hn, hloop⟩, hy⟩ := scan hx hlen
+  obtain ⟨x, hsetup, hx⟩ := setup_exec l w hmem (by omega) hlen
+  obtain ⟨y, ⟨n, hn, hloop⟩, hy⟩ := scan hmem hx hlen
   let total := l.foldl (· + ·) 0
   let z := (y.set 6 (.inl 0)).write 0 (.inr total)
   have hacc : y.regs 4 = .inr total := by simpa [total] using hy.acc
@@ -176,7 +179,7 @@ example : RealComputableInO (fun l : List ℝ => l.foldl (· + ·) 0) (· + 1)
       (exec_storeAt (x := y) (src := 4) (tmp := 6) hy.zero hy.zero
         (by omega) (by decide)
         (by simp [hacc, admissible]))
-  have he : Exec w sumCode (initial l) z (3 + (n + 2)) := hsetup.seq (hloop.seq hstore)
+  have he : Exec w sumCode (initial mem) z (3 + (n + 2)) := hsetup.seq (hloop.seq hstore)
   have hmem : OutputsSlice z.mem 0 (encReal.encode total) := by
     rw [encField_encode, outputsSlice_cons]
     exact ⟨by simp [z, Data.write], by simp [OutputsSlice]⟩

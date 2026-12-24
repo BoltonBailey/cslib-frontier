@@ -115,6 +115,13 @@ theorem OutputsSlice.congr {V : Type*} {mem mem' : ℕ → V} {ptr : ℕ} {xs : 
     OutputsSlice mem' ptr xs :=
   fun i hi => (heq (ptr + i) (Nat.le_add_right _ _) (Nat.add_lt_add_left hi _)).trans (h i hi)
 
+/-- Indexing a list with fallback `default` places its elements in consecutive cells starting at
+zero. -/
+theorem outputsSlice_getD {V : Type*} (input : List V) (default : V) :
+    OutputsSlice (fun i => input.getD i default) 0 input := by
+  intro i hi
+  simp [hi]
+
 /-- Start at instruction zero, writing the input into consecutive cells starting at zero.
 All registers and all other addresses contain `default`. -/
 @[expose]
@@ -148,7 +155,6 @@ theorem State.outputsSlice_initList (default : M.Value) (input : List M.Value)
     (address_eq : M.Address = ℕ) :
     OutputsSlice (fun i => (State.initList (r := r) default input address_eq).data.mem
       (cast address_eq.symm i)) 0 input := by
-  intro i hi
-  simp [hi]
+  simpa only [initList_mem] using outputsSlice_getD input default
 
 end Cslib.GenericRAM
