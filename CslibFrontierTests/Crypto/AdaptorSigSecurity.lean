@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Computational.AdaptorSig.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.NormNum.Prime
@@ -118,6 +119,13 @@ private theorem sampleKnownWitnessPreSigForger_ppt :
       (fun p => sampleKnownWitnessPreSigForger p.1 p.2) := by
   realize_ppt [sampleKnownWitnessPreSigForger, PrimeOrderGroupFamily.encDiscreteLogInput,
     encAdaptorTriple]
+
+private theorem sampleKnownWitnessPreSigForger_queryBounded (n : ℕ)
+    (input : schnorrGroups.Desc × List Bool) :
+    (sampleKnownWitnessPreSigForger n input).IsQueryBounded 2 := by
+  dsimp only [sampleKnownWitnessPreSigForger]
+  simp only [map_eq_pure_bind, bind_assoc, pure_bind]
+  exact .liftBind _ _ 1 fun _ => .liftBind _ _ 0 fun _ => .pure _ 0
 
 example (description : ℕ → schnorrGroups.Desc)
     (hdesc : ComputableInPolyTime description encUnary schnorrGroups.encDesc)
@@ -304,39 +312,121 @@ example (n : ℕ) :
         (schnorrGroups.knownWitnessBruteForger 11 3 n)) = 1 :=
   schnorrGroups.succProbability_knownWitnessPreSigEufCmaGame_brute_eq_one 11 n d23 3 (by decide)
 
-example (description : ℕ → schnorrGroups.Desc)
-    (hdesc : ComputableInPolyTime description encUnary schnorrGroups.encDesc)
-    (hwq : ∀ n, 2 ^ 3 ≤ schnorrGroups.order (description n))
-    (pkLen : ℕ → ℕ)
-    (hpk : ∀ n (u : schnorrGroups.Carrier (description n)),
-      (schnorrGroups.encode (description n) u).length ≤ pkLen n) :
-    ∃ (t : ℕ → ℕ → ℕ) (k : ℕ) (Control : Type) (_ : Finite Control)
-        (machine : MultiTapePTM k Bool Control Bool) (tapes states C D : ℕ),
-      ComputesOracleInTime (encProd encBits encBits) t
-        (schnorrGroups.knownWitnessPreSigToSigForger description
-          (schnorrGroups.knownWitnessBruteForger 11 3)) ∧
+-- Positive witness on concrete `d23` (zero uninstantiated hypotheses): derives a polynomial
+-- `clock` from the retained `PolyBounded` schedule, keeps `(C, D)` and the `machine` realization,
+-- and certifies `IsPPTOn schnorrGroups.encDiscreteLogInput` for the specialized DL solver.
+example :
+    ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
+        (machine : MultiTapePTM k Bool Control Bool) (tapes states C D c e : ℕ),
+      let clock : ℕ → ℕ := fun n => c * (n + 6) ^ e
+      let dlAdv : ℕ → schnorrGroups.Desc × List Bool → ProbComp (List Bool) :=
+        fun n input =>
+          schnorrGroups.schnorrConcreteForkingAdversary machine (fun _ => 3) (clock n) 1 5 n input
       ComputesInControlTimeOn schnorrGroups.encSchnorrConcreteForkInput encBits tapes states
-        (fun ((clock, queryBound, pkLen'), (n', d', pk')) =>
+        (fun ((clock', queryBound', pkLen'), (n', d', pk')) =>
           C * (n' + (schnorrGroups.encDesc d').length + pk'.length +
-            clock + queryBound + pkLen' + 1) ^ D)
-        (fun ((clock, queryBound, pkLen'), (n', d', pk')) =>
-          schnorrGroups.schnorrConcreteForkingAdversary machine (fun _ => 3) clock queryBound
+            clock' + queryBound' + pkLen' + 1) ^ D)
+        (fun ((clock', queryBound', pkLen'), (n', d', pk')) =>
+          schnorrGroups.schnorrConcreteForkingAdversary machine (fun _ => 3) clock' queryBound'
             pkLen' n' (d', pk')) ∧
-      ∀ n clock : ℕ, (∀ m ≤ pkLen n, t n m ≤ clock) →
+      IsPPTOn schnorrGroups.encDiscreteLogInput encBits (fun input => dlAdv input.1 input.2) ∧
+      ∀ n : ℕ,
         Game.succProbability
-            (schnorrGroups.knownWitnessPreSigEufCmaGame n (description n) 3
+            (schnorrGroups.knownWitnessPreSigEufCmaGame n d23 3
               (schnorrGroups.knownWitnessBruteForger 11 3 n)) ≤
           schnorrConcreteError 1 n 3 (Game.succProbability
-            (schnorrGroups.discreteLogGame (fun _ => PMF.pure (description n))
-              (schnorrGroups.schnorrConcreteForkingAdversary machine (fun _ => 3) clock 1
-                (pkLen n)) n)) := by
-  obtain ⟨t, k, Control, hfin, machine, tapes, states, C, D, hcomp, htime, -, hred⟩ :=
+            (schnorrGroups.discreteLogGame (fun _ => PMF.pure d23) dlAdv n)) := by
+  have hpk : ∀ (_ : ℕ) (u : schnorrGroups.Carrier d23), (schnorrGroups.encode d23 u).length ≤ 5 :=
+    fun _ u => by
+      have : NeZero d23.modulus := ⟨d23.prime_modulus.ne_zero⟩
+      have hsize : d23.modulus.size = 5 := by decide
+      simpa [schnorrGroups, SchnorrGroup.encode, Nat.size_eq_bits_len] using
+        (Nat.size_le_size (Nat.le_of_lt (ZMod.val_lt _))).trans_eq hsize
+  obtain ⟨t, k, Control, hfin, machine, tapes, states, C, D, ht, -, htime, -, hred⟩ :=
     schnorrGroups.exists_knownWitnessPreSig_concreteForkingReduction
-      (width := fun _ => 3) (q := fun _ => 1) (pkLen := pkLen)
-      hdesc (.const 3) hwq hpk
+      (description := fun _ => d23) (width := fun _ => 3) (q := fun _ => 1) (pkLen := fun _ => 5)
+      (.const d23) (.const 3) (fun _ => by decide) hpk
       (schnorrGroups.isOraclePPTOn_knownWitnessBruteForger 11 3)
       (fun n _ _ => schnorrGroups.isQueryBounded_knownWitnessBruteForger 11 3 n _)
-  exact ⟨t, k, Control, hfin, machine, tapes, states, C, D, hcomp, htime, hred⟩
+  obtain ⟨c, e, hle⟩ := ht.exists_le
+  have hclock : ComputableInPolyTime (fun n => c * (n + 6) ^ e) encUnary encUnary := by fun_prop
+  have hcap : ∀ n m, m ≤ 5 → t n m ≤ c * (n + 6) ^ e := fun n m hm =>
+    (hle (n, m)).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by dsimp; omega) e))
+  exact ⟨k, Control, hfin, machine, tapes, states, C, D, c, e, htime,
+    schnorrGroups.isPPTOn_schnorrConcreteForkingAdversary machine (.const 3) hclock (.const 1)
+      (.const 5),
+    fun n => hred n (c * (n + 6) ^ e) (hcap n)⟩
+
+-- Positive witness for `exists_uniformKnownWitnessPreSig_concreteForkingReduction`: discharges
+-- `DiscreteLog` and `WithinDiscreteLogControl` directly for `sampleKnownWitnessPreSigForger`.
+example (description : ℕ → schnorrGroups.Desc)
+    (hdesc : ComputableInPolyTime description encUnary schnorrGroups.encDesc)
+    {pkLen : ℕ → ℕ} (hpkLen : ComputableInPolyTime pkLen encUnary encUnary)
+    (hwq : ∀ n, 2 ^ n ≤ schnorrGroups.order (description n))
+    (hpk : ∀ n (u : schnorrGroups.Carrier (description n)),
+      (schnorrGroups.encode (description n) u).length ≤ pkLen n)
+    (hDL : schnorrGroups.DiscreteLog fun n => PMF.pure (description n))
+    {εDL : ℕ → ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin (schnorrGroups.discreteLogGame fun n => PMF.pure (description n))
+      schnorrGroups.WithinDiscreteLogControl εDL) :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      (∀ n : ℕ,
+        Game.succProbability
+            (schnorrGroups.knownWitnessPreSigEufCmaGame n (description n) n
+              (sampleKnownWitnessPreSigForger n)) ≤
+          schnorrConcreteError 2 n n (εDL n B)) ∧
+      ∃ dlAdv : ℕ → schnorrGroups.Desc × List Bool → ProbComp (List Bool),
+        IsPPTOn schnorrGroups.encDiscreteLogInput encBits (fun input => dlAdv input.1 input.2) ∧
+        Negligible (fun n => Game.succProbability
+          (schnorrGroups.discreteLogGame (fun m => PMF.pure (description m)) dlAdv n)) := by
+  obtain ⟨_, _, _, machine, -, -, -, -, c, e, B, -, hBpoly, -, hppt, hwithin, hred⟩ :=
+    schnorrGroups.exists_uniformKnownWitnessPreSig_concreteForkingReduction
+      (width := fun n => n) (q := fun _ => 2) (pkLen := pkLen)
+      hdesc (by fun_prop) (.const 2) hpkLen hwq hpk sampleKnownWitnessPreSigForger_ppt
+      (fun n pk _ => sampleKnownWitnessPreSigForger_queryBounded n (description n, pk))
+  let dlAdv : ℕ → schnorrGroups.Desc × List Bool → ProbComp (List Bool) :=
+    fun n input =>
+      schnorrGroups.schnorrConcreteForkingAdversary machine (fun m => m)
+        (c * (n + pkLen n + 1) ^ e) 2 (pkLen n) n input
+  exact ⟨B, hBpoly, fun n => (hred n).trans (schnorrConcreteError_mono 2 n n
+    (hdlog n B dlAdv (hwithin n))), dlAdv, hppt, hDL dlAdv hppt⟩
+
+-- Negative / boundary witnesses: `PolyBounded` rules out exponential runtime schedules, unary
+-- computability rules out exponential schedules, and machine-pinning prevents one machine from
+-- realizing distinct forgers (ruling out forger-ignoring substitutions).
+example {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool) (clock : ℕ) :
+    ¬ PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry fun n _ => 2 ^ n) ∧
+    ¬ ComputableInPolyTime (fun n : ℕ => 2 ^ n) encUnary encUnary ∧
+    ¬ (ProbOracleComp.runWith (fun (_ : Bool × List Bool) (s : Unit) => PMF.pure ([], s))
+          ((encProd encBits encBits) <$>
+            schnorrGroups.knownWitnessPreSigToSigForger (fun _ => d23)
+              sampleKnownWitnessPreSigForger 0 pk23) () =
+        ProbOracleComp.runWith (fun (_ : Bool × List Bool) (s : Unit) => PMF.pure ([], s))
+          (machine.runOracle clock (encProd encUnary encBits (0, pk23))) () ∧
+       ProbOracleComp.runWith (fun (_ : Bool × List Bool) (s : Unit) => PMF.pure ([], s))
+          ((encProd encBits encBits) <$>
+            schnorrGroups.knownWitnessPreSigToSigForger (fun _ => d23)
+              (fun _ _ => pure ([true], [], [], [])) 0 pk23) () =
+        ProbOracleComp.runWith (fun (_ : Bool × List Bool) (s : Unit) => PMF.pure ([], s))
+          (machine.runOracle clock (encProd encUnary encBits (0, pk23))) ()) := by
+  refine ⟨fun h => ?_, fun h => ?_, fun ⟨h0, h1⟩ => ?_⟩
+  · obtain ⟨c, d, hle⟩ := h.exists_le
+    have hpoly : PolynomiallyBounded fun n : ℕ => 2 ^ n :=
+      PolynomiallyBounded.of_forall_le c d fun n => by simpa using hle (n, 0)
+    obtain ⟨n, hn⟩ := hpoly.eventually_lt_two_pow.exists
+    exact lt_irrefl _ hn
+  · have hb : PolyBounded (fun n : ℕ => n) (fun n : ℕ => 2 ^ n) := by
+      simpa [encUnary_apply] using h.polyBounded
+    obtain ⟨n, hn⟩ := (PolyBounded.polynomiallyBounded hb).eventually_lt_two_pow.exists
+    exact lt_irrefl _ hn
+  · have heq := h0.trans h1.symm
+    simp only [knownWitnessPreSigToSigForger, sampleKnownWitnessPreSigForger, map_eq_pure_bind,
+      bind_assoc, pure_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_pure, PMF.pure_bind, List.take_nil] at heq
+    have hpair := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp
+      (heq ▸ (PMF.mem_support_pure_iff _ _).mpr rfl))
+    have hmsg := Prod.mk.inj ((encProd encBits encBits).injective hpair.1)
+    cases hmsg.1
 
 example :
     Game.succProbability
@@ -349,14 +439,36 @@ example :
   rw [hord]
   norm_num
 
-example (description : ℕ → schnorrGroups.Desc) (εDL : ℕ → ControlProfile → ℝ≥0)
-    (hdlog : Game.SuccWithin (schnorrGroups.discreteLogGame fun n => PMF.pure (description n))
-      (WithinDiscreteLogControl schnorrGroups) εDL) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧ ∀ n : ℕ,
-      Game.succProbability (schnorrGroups.witnessFreeAdaptGame n (description n) n
-        (sampleWitnessFreeAdaptForger n)) ≤ εDL n B :=
-  schnorrGroups.succProbability_witnessFreeAdaptGame_le_of_controlWithin
-    hdlog (width := fun n => n) (by fun_prop) sampleWitnessFreeAdaptForger_ppt
+-- Hoisted existential `ControlProfile` bridge: `B` depends only on `(width, forger)` (before
+-- `description` and `εDL`) and retains `WithinDiscreteLogControl` for the DL reduction.
+example :
+    ∃ B : ControlProfile,
+      PolynomiallyBounded B.profile ∧
+      (∀ n : ℕ, schnorrGroups.WithinDiscreteLogControl n B
+        (schnorrGroups.witnessFreeAdaptToDLAdversary (fun n => n) sampleWitnessFreeAdaptForger)) ∧
+      ∀ {description : ℕ → schnorrGroups.Desc} {εDL : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (schnorrGroups.discreteLogGame fun n => PMF.pure (description n))
+          (WithinDiscreteLogControl schnorrGroups) εDL →
+        ∀ n : ℕ,
+          Game.succProbability (schnorrGroups.witnessFreeAdaptGame n (description n) n
+            (sampleWitnessFreeAdaptForger n)) ≤ εDL n B :=
+  schnorrGroups.exists_witnessFreeAdaptGame_le_of_controlWithin
+    (width := fun n => n) (by fun_prop) sampleWitnessFreeAdaptForger_ppt
+
+-- Concrete `d23` boundary check for the hoisted bridge: `d23PreSignBreaker` forces `1 ≤ εDL n B`
+-- on `fun _ => d23`, ruling out any `< 1` `WithinDiscreteLogControl` bound at `B`.
+example :
+    ∃ B : ControlProfile,
+      PolynomiallyBounded B.profile ∧
+      ∀ {εDL : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (schnorrGroups.discreteLogGame fun _ => PMF.pure d23)
+          (WithinDiscreteLogControl schnorrGroups) εDL →
+        ∀ n : ℕ, ¬ (εDL n B < 1) := by
+  obtain ⟨B, hB, -, hbound⟩ :=
+    schnorrGroups.exists_witnessFreeAdaptGame_le_of_controlWithin
+      (width := fun _ => 4) (.const 4) d23PreSignBreaker_ppt
+  exact ⟨B, hB, fun hdlog n hlt =>
+    not_le_of_gt hlt (by simpa [preSignBreaker_wins_d23] using hbound hdlog n)⟩
 
 example :
     Game.IndistinguishableWithin
