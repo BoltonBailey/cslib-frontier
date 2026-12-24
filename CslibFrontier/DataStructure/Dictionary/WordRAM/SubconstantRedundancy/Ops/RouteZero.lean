@@ -43,7 +43,11 @@ Section 5.1 and Section 5.6). Connects the `Ops.RouteZeroProg` Word-RAM programs
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.canonical_seedBound`:
   canonical per-node hash seed bounds inside `workTmpHdrOffOf`, `layoutTotalBits`, and `U`.
-* `buildPrimZeroOne_canonical_spec`: canonical recovery of `mkPrimZeroOneParams` from `TreeMemRep`.
+* `canonical_descBase_le`, `canonical_scratchSafe_sub`: canonical descriptor-table end bound inside
+  `forestBitOffOf` and trinomial scratch containment inside
+  `Set.Ico base (base + scratchWords P w)`.
+* `buildPrimZeroOne_raw_spec`, `buildPrimZeroOne_canonical_spec`: canonical recovery of
+  `mkPrimZeroOneParams` from `LevelDescTableRep` and from `TreeMemRep`.
 * `routeKeyToCoordOne_spec`: framed canonical refinement for `routeKeyToCoordOneGenProg`,
   preserving `TreeMemRep` and `rootForestPot`.
 
@@ -108,7 +112,8 @@ theorem canonical_seedBound {U V n R p_min q_min p_max q_max : ℕ}
 
 /-! ## Section 2: Canonical Level-`0 ↔ 1` Recovery (`buildPrimZeroOne_canonical_spec`) -/
 
-private theorem canonical_descBase_le {U V n R p_min q_min p_max q_max : ℕ}
+/-- The canonical level-descriptor table fits inside the pre-forest prefix `forestBitOffOf P`. -/
+theorem canonical_descBase_le {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
     let P := canonicalSchedule h
     descBaseOffOf P + (P.depth + 1) * (24 * descFieldBits P) ≤ forestBitOffOf P := by
@@ -118,19 +123,18 @@ private theorem canonical_descBase_le {U V n R p_min q_min p_max q_max : ℕ}
     dfsScratchOffOf]
   omega
 
-/-- Canonical `buildPrimZeroOneGenProg` specification over `canonicalTreeLayout h w base`: proves
-`BuildZeroOneStepPre` and `Memory.FramedTriple` (`cost ≤ 96`, frame `∅`) producing
-`mkPrimZeroOneParams`, under `U ≤ 2 ^ w`, frontier fit, and `TreeMemRep`. -/
-theorem buildPrimZeroOne_canonical_spec
-    {U V n R p_min q_min p_max q_max w base padCard : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max}
-    {scheme : DynamicMatching.Scheme
-      (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
-      ((canonicalSchedule h).nLow (canonicalSchedule h).depth)}
-    {st : (canonicalSchedule h).TreeState} {s : Memory.State}
+/-- `TreeMemRep`-free canonical `buildPrimZeroOneGenProg` specification over
+`canonicalTreeLayout h w base`: proves `BuildZeroOneStepPre` and `Memory.FramedTriple` (`cost ≤ 96`,
+frame `∅`) producing `mkPrimZeroOneParams`, under `U ≤ 2 ^ w`, frontier fit, and
+`LevelDescTableRep`. -/
+theorem buildPrimZeroOne_raw_spec
+    {U V n R p_min q_min p_max q_max w base : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max} {s : Memory.State}
     (hU : U ≤ 2 ^ w)
     (hfr : base + totalSpaceWords h w ≤ s.frontier)
-    (hrep : TreeMemRep h w base scheme st padCard s.mem) :
+    (hdesc : LevelDescTableRep (canonicalSchedule h) (canonicalLayoutOffsets (canonicalSchedule h))
+      (canonicalTreeLayout h w base).mm.streamBase (canonicalTreeLayout h w base).dfs.descBaseOff
+      (canonicalTreeLayout h w base).dfs.descFieldBits w (canonicalSchedule h).cap s.mem) :
     let P := canonicalSchedule h
     let tl := canonicalTreeLayout h w base
     let de := descEnvOf tl
@@ -141,23 +145,24 @@ theorem buildPrimZeroOne_canonical_spec
         tl.dfs.sc.clmulBase base P.cap ∧
       t = s := by
   intro P tl de
-  have hrdy := canonical_seedEvalReady_forest h hU hfr hrep.clmulRep
+  obtain ⟨_, _, hfbo_lt⟩ := forestBitOff_slack_and_lt h
+  have hfr_fbo : tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w ≤ s.frontier :=
+    ((Nat.add_le_add_left (packedWords_mono (forestBitOff_lt_layoutTotalBits h).le le_rfl)
+      _).trans_eq (canonical_streamBase_add_eq (w := w) (base := base) h)).trans hfr
   have h0d : 0 < P.depth := Nat.lt_of_lt_of_le (by decide) P.two_le_depth
   have hany_of : P.usesDoubleTabRouter 0 →
       ((Finset.range P.depth).filter fun ℓ => P.usesDoubleTabRouter ℓ).Nonempty := fun hdt =>
     ⟨0, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr h0d, hdt⟩⟩
-  have hfb_w : descFieldBits P ≤ w := by
-    dsimp only [descFieldBits, P]
-    exact (canonicalSchedule_univ h).symm ▸ Nat.clog_le_of_le_pow hU
+  have hfb_w : descFieldBits P ≤ w := show Nat.clog 2 (canonicalSchedule h).univ ≤ w from
+    (canonicalSchedule_univ h).symm ▸ Nat.clog_le_of_le_pow hU
   have hrd_pre : ∀ ℓ ≤ P.depth, LevelDescAccessPre w
       ⟨de.sc.streamBase, de.descBaseOff, de.descFieldBits, de.sc.w, ℓ⟩ s := fun ℓ hℓ =>
     have hbd_ℓ := (Nat.add_le_add_left (Nat.mul_le_mul_right (24 * descFieldBits P)
       (Nat.add_le_add_right hℓ 1)) (descBaseOffOf P)).trans (canonical_descBase_le h)
-    ⟨_, rfl, hrep.descRep.fieldBits_pos, hfb_w, hbd_ℓ, hrdy.hfit_tb.of_le hbd_ℓ, hrdy.hfr_st⟩
-  have h1w : 1 < w := by
-    have := h.two_mul_n_le_univ
-    have := h.two_le_n
-    exact (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp ((by omega : 2 ^ 1 < U).trans_le hU)
+    ⟨_, rfl, hdesc.fieldBits_pos, hfb_w, hbd_ℓ, hbd_ℓ.trans_lt (hfbo_lt.trans_le hU), hfr_fbo⟩
+  have h1w : 1 < w := (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp
+    ((show 2 ^ 1 < 2 * n from Nat.mul_lt_mul_of_pos_left h.two_le_n Nat.two_pos).trans_le
+      (h.two_mul_n_le_univ.trans hU))
   have hsc_eq : de.sc = mkCanonicalScalars P w tl.mm.streamBase tl.dfs.sc.clmulBase base P.cap :=
     rfl
   have hbs_pre : BuildStepCoordPre w
@@ -181,11 +186,10 @@ theorem buildPrimZeroOne_canonical_spec
     · rw [decide_eq_false (fun h0 => hdt h0.2)] at hu1
       simp only [Bool.false_eq_true, ↓reduceIte, zero_ne_one] at hu1
   have hd0 : readLevelDescPure ⟨de.sc.streamBase, de.descBaseOff, de.descFieldBits, de.sc.w, 0⟩
-      s.mem = mkCanonicalLevelDesc P (canonicalLayoutOffsets P) P.cap 0 :=
-    hrep.descRep 0 (Nat.zero_le _)
+      s.mem = mkCanonicalLevelDesc P (canonicalLayoutOffsets P) P.cap 0 := hdesc 0 (Nat.zero_le _)
   have hd1 : readLevelDescPure ⟨de.sc.streamBase, de.descBaseOff, de.descFieldBits, de.sc.w, 1⟩
       s.mem = mkCanonicalLevelDesc P (canonicalLayoutOffsets P) P.cap 1 :=
-    hrep.descRep 1 (Nat.one_le_of_lt P.two_le_depth)
+    hdesc 1 (Nat.one_le_of_lt P.two_le_depth)
   have hpre : BuildZeroOneStepPre w de s :=
     ⟨hrd_pre 0 (Nat.zero_le _), hrd_pre 1 (Nat.one_le_of_lt P.two_le_depth), by
       rw [hd0, hd1]
@@ -199,6 +203,30 @@ theorem buildPrimZeroOne_canonical_spec
   · simp only [h0d, hdt, and_self, decide_true, ↓reduceIte, hany_of hdt, Nat.le_refl]
   · simp only [h0d, hdt, and_false, decide_false, Bool.false_eq_true, ↓reduceIte,
       zero_ne_one, Nat.le_refl]
+
+/-- Canonical `buildPrimZeroOneGenProg` specification over `canonicalTreeLayout h w base`: proves
+`BuildZeroOneStepPre` and `Memory.FramedTriple` (`cost ≤ 96`, frame `∅`) producing
+`mkPrimZeroOneParams`, under `U ≤ 2 ^ w`, frontier fit, and `TreeMemRep`. -/
+theorem buildPrimZeroOne_canonical_spec
+    {U V n R p_min q_min p_max q_max w base padCard : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max}
+    {scheme : DynamicMatching.Scheme
+      (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
+      ((canonicalSchedule h).nLow (canonicalSchedule h).depth)}
+    {st : (canonicalSchedule h).TreeState} {s : Memory.State}
+    (hU : U ≤ 2 ^ w)
+    (hfr : base + totalSpaceWords h w ≤ s.frontier)
+    (hrep : TreeMemRep h w base scheme st padCard s.mem) :
+    let P := canonicalSchedule h
+    let tl := canonicalTreeLayout h w base
+    let de := descEnvOf tl
+    BuildZeroOneStepPre w de s ∧
+    Memory.FramedTriple w s (buildPrimZeroOneGenProg de) 96 ∅ fun p0 t =>
+      p0 = mkPrimZeroOneParams P w tl.mm.streamBase
+        (seedBaseOffOf P 0) (seedBaseOffOf P 1) (P.nodeHashSeedBits 1)
+        tl.dfs.sc.clmulBase base P.cap ∧
+      t = s :=
+  buildPrimZeroOne_raw_spec hU hfr hrep.descRep
 
 /-! ## Section 3: Canonical Top-Level Routing (`routeKeyToCoordOne_spec`) -/
 
@@ -240,7 +268,9 @@ private theorem canonical_routeZero_inputs_ok
     · rw [← hx_eq, ← hp0_2]
       exact hr_fit
 
-private theorem canonical_scratchSafe_sub {U V n R p_min q_min p_max q_max w base L₀ cEff : ℕ}
+/-- Any canonical `ScratchSafeAt` trinomial scratch interval rooted at `base` lies inside
+`Set.Ico base (base + scratchWords P w)`. -/
+theorem canonical_scratchSafe_sub {U V n R p_min q_min p_max q_max w base L₀ cEff : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {s : Memory.State} {tp : TrinomialEvalParams}
     (htp : triScratchSet w tp = Set.Ico base (base + packedWords (6 * L₀) cEff w))
     (hsafe : ScratchSafeAt w (forestBitOffOf (canonicalSchedule h))
