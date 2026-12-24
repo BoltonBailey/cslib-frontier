@@ -11,59 +11,76 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.INDCPAD
 public import Mathlib.Algebra.GroupWithZero.Units.Fintype
 
+import CslibFrontier.Crypto.Computational.RLWE.CRT
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
-# Li–Micciancio Key-Recovery Attack and One-Time Passive vs. IND-CPA^D Separation on CKKS
+# Li-Micciancio Key-Recovery Attack Steps and Unit-Mask CKKS One-Time Indistinguishability
 
-Formalizes the Li–Micciancio key-recovery attack [LiMicciancio2021] against approximate CKKS
-decryption (`Cslib.Crypto.RLWE.CKKS`) and proves a simultaneous one-time (single-ciphertext)
-passive indistinguishability vs. `IND-CPA^D` break separation with zero novel assumptions:
+Formalizes algebraic secret-key recovery following Li and Micciancio [LiMicciancio2021] against
+approximate CKKS decryption (`Cslib.Crypto.RLWE.CKKS`), one-time (single-ciphertext) passive
+indistinguishability of unit-mask CKKS from rank-1 `DecisionModuleLWEWith` at power-of-two
+splitting primes, and unbounded/non-PPT 2-Enc/1-Dec query-level `IND-CPA^D` attack witnesses on
+symmetric-key (`PK = Unit`) CKKS. These results do **not** establish a PPT or multi-query
+`IND-CPA` vs. `IND-CPA^D` separation (see Scope):
 
-1. **General algebraic Li–Micciancio key recovery** (`recoverSecret`, `recoverSecret_encrypt_eq`,
+1. **General algebraic Li-Micciancio key recovery** (`recoverSecret`, `recoverSecret_encrypt_eq`,
    `encode_decode_eq_self`, `encode_decrypt_eq_centerLiftPoly`, `recoverSecret_of_decrypt_eq`):
    for any CKKS ciphertext `ct = encrypt s u.val m e` over `Negacyclic (ZMod q) d` with invertible
-   mask `u`, observing `y = centerLiftPoly (ct.phase s)` — or, for `d = 2 ^ m`, the complex-slot
-   `CKKS.decrypt` output re-encoded via `CKKS.encode` — deterministically recovers the exact secret
+   mask `u`, observing `y = centerLiftPoly (ct.phase s)` (or, for `d = 2 ^ m`, the complex-slot
+   `CKKS.decrypt` output re-encoded via `CKKS.encode`) deterministically recovers the exact secret
    key `s = u⁻¹ * (ct.body - castPoly y)` unconditionally (with no wrap-around precondition on the
    key-recovery ciphertext, because `castPoly (centerLiftPoly p) = p`).
 2. **Unit-mask CKKS one-time passive indistinguishability from `DecisionModuleLWEWith`**
-   (`unitMaskLaw`, `closeTo_unitMaskLaw_uniform`, `closeTo_unitMaskLaw_uniform_prime`,
-   `unitMaskCiphertextLaw`, `unitMaskCiphertextLaw_uniformSecret_eq`,
-   `unitMask_oneTime_advantage_le`, `unitMask_oneTime_advantage_le_prime`,
+   (`unitMaskLaw`, `closeTo_unitMaskLaw_uniform`, `nonUnitFraction_negacyclic_two_pow_prime_eq`,
+   `nonUnitFraction_negacyclic_two_pow_prime_le`, `unitFraction_negacyclic_two_pow_prime_eq`,
+   `closeTo_unitMaskLaw_uniform_two_pow_prime`, `unitMaskCiphertextLaw`,
+   `unitMaskCiphertextLaw_uniformSecret_eq`, `unitMask_oneTime_advantage_le`,
+   `unitMask_oneTime_advantage_le_two_pow_prime`,
    `unitMask_oneTime_indistinguishable_of_moduleLWEWith`,
-   `unitMask_oneTime_indistinguishable_of_moduleLWEWith_prime`): sampling `a ← Uniform(R_qˣ)`
-   stays within statistical distance `(card R_q - card R_qˣ) / card R_q` (`= 1 / q` at `d = 1`
-   for prime `q`) of `CKKS.ciphertextLaw`, giving both concrete (`+ 2 / q`) and asymptotic
-   `ComputationallyIndistinguishable` one-time (single-ciphertext) passive indistinguishability for
-   arbitrary/short secret distributions directly from rank-1 `DecisionModuleLWEWith` (while for a
-   uniform secret `s ← Uniform(R_q)`, a single unit-mask ciphertext is already an unconditional
-   one-time pad).
-3. **Exact `IND-CPA^D` break witnesses** (`unitMaskCKKSScheme`, `unitMaskCKKSDecodedScheme`,
-   `standardCKKSScheme`, `liMicciancioAdversary`, `liMicciancioDecodedAdversary`,
+   `unitMask_oneTime_indistinguishable_of_moduleLWEWith_two_pow_prime`): sampling
+   `a ← Uniform(R_qˣ)` stays within statistical distance `nonUnitFraction R_q` of
+   `CKKS.ciphertextLaw`. At splitting primes `2 * 2 ^ m ∣ q - 1`, CRT (`negacyclicCRTEquiv`) yields
+   `nonUnitFraction (Negacyclic (ZMod q) (2 ^ m)) = 1 - (1 - q⁻¹) ^ (2 ^ m) ≤ 2 ^ m / q`, giving
+   both concrete (`+ 2 * (2 ^ m / q)`) and asymptotic `ComputationallyIndistinguishable` one-time
+   (single-ciphertext) passive indistinguishability for power-of-two degrees `d κ = 2 ^ (m κ + 1)`
+   from rank-1 `DecisionModuleLWEWith` whenever `Negligible (fun κ => 2 ^ (m κ + 1) / q κ)` (e.g.,
+   in the non-LLL subexponential modulus regime `q κ = 2 ^ ((d κ) ^ ε)`, `0 < ε < 1`, with growing
+   `poly(κ)` degree `d κ`; note that 1D `d = 1` Module-LWE is broken in PPT whenever
+   `B_s * B_e = o(q)`). For a uniform secret `s ← Uniform(R_q)`, a single unit-mask ciphertext is
+   already an unconditional one-time pad.
+3. **Unbounded/non-PPT 2-Enc/1-Dec query-level `IND-CPA^D` attack witnesses**
+   (`unitMaskCKKSScheme`, `unitMaskCKKSDecodedScheme`, `standardCKKSScheme`,
+   `liMicciancioAdversary`, `liMicciancioDecodedAdversary`,
    `indCPADAdvantage_unitMaskCKKSScheme_eq_one`,
    `indCPADAdvantage_unitMaskCKKSDecodedScheme_eq_one`,
-   `indCPADAdvantage_standardCKKSScheme_eq`, `indCPADAdvantage_standardCKKSScheme_prime_eq`):
-   an explicit 1-decryption-query adversary achieves exact `IND-CPA^D` advantage `1` on unit-mask
-   CKKS (for both centered-lift and complex-slot `CKKS.decrypt` oracles) and exact advantage
-   `card R_qˣ / card R_q` (`= 1 - 1 / q` at `d = 1` for prime `q`) on unmodified
-   `CKKS.ciphertextLaw`.
+   `indCPADAdvantage_standardCKKSScheme_eq`,
+   `indCPADAdvantage_standardCKKSScheme_two_pow_prime_eq`,
+   `indCPADAdvantage_standardCKKSScheme_prime_eq`): explicit unbounded `ProbOracleComp` adversaries
+   making 2 `Enc` queries and 1 `Dec` query against symmetric-key (`PK = Unit`) CKKS achieve exact
+   advantage `1` on unit-mask CKKS (using exact infinite-precision `ℂ` `CKKS.decrypt`/`CKKS.encode`
+   in the decoded-slot variant) and exact advantage `card R_qˣ / card R_q` (`= (1 - 1 / q) ^ (2^m)`
+   at splitting primes `2 * 2 ^ m ∣ q - 1`) on unmodified `CKKS.ciphertextLaw`.
 
 ## Scope
 
 * `[LiMicciancio2021]` and `[CheonKimKimSong2017]` are cited as literature references; primary
   paper PDFs were not locally inspected for internal theorem or page locators.
-* Passive security proves single-ciphertext, fixed-two-message one-time indistinguishability via
-  `CKKS.oneTime_indistinguishable_of_moduleLWEWith`, matching `CKKS.lean`.
-* `liMicciancioAdversary` and `liMicciancioDecodedAdversary` are `noncomputable` typed
-  `ProbOracleComp` adversaries (not certified `IsOraclePPT`).
+* Passive security proves only single-ciphertext (1-Enc), fixed-two-message one-time
+  indistinguishability via `CKKS.oneTime_indistinguishable_of_moduleLWEWith`, matching `CKKS.lean`.
+  It does **not** prove multi-query passive `indCPAGame` security, and in symmetric-key
+  (`PK = Unit`) mode 1-Enc security does not imply 2-Enc passive security (a 2-Enc, 0-Dec passive
+  adversary already breaks zero-noise/low-noise symmetric CKKS).
+* `liMicciancioAdversary` and `liMicciancioDecodedAdversary` are unbounded `noncomputable`
+  `ProbOracleComp` adversaries with no `IsOraclePPT` efficiency certificate, and
+  `unitMaskCKKSDecodedScheme` / `liMicciancioDecodedAdversary` rely on exact infinite-precision `ℂ`
+  `CKKS.decrypt` and `CKKS.encode`.
+* A full PPT, multi-query `IND-CPA` vs. `IND-CPA^D` separation remains open.
 
 ## Main definitions
 
@@ -77,25 +94,30 @@ passive indistinguishability vs. `IND-CPA^D` break separation with zero novel as
   `Cslib.Crypto.RLWE.CKKSAndTFHE.unitMaskCKKSDecodedScheme`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.standardCKKSScheme`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.liMicciancioAdversary`,
-  `Cslib.Crypto.RLWE.CKKSAndTFHE.liMicciancioDecodedAdversary`: CKKS `ApproxHEScheme` instances
-  and 1-decryption-query `IND-CPA^D` adversaries.
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.liMicciancioDecodedAdversary`: symmetric-key CKKS
+  `ApproxHEScheme` instances and unbounded 2-Enc/1-Dec `IND-CPA^D` attack adversaries.
 
 ## Main results
 
 * `Cslib.Crypto.RLWE.CKKSAndTFHE.recoverSecret_encrypt_eq`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.encode_decode_eq_self`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.recoverSecret_of_decrypt_eq`: exact deterministic key recovery.
-* `Cslib.Crypto.RLWE.CKKSAndTFHE.closeTo_unitMaskLaw_uniform_prime`,
+* `Cslib.Crypto.RLWE.CKKSAndTFHE.nonUnitFraction_negacyclic_two_pow_prime_eq`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.nonUnitFraction_negacyclic_two_pow_prime_le`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.unitFraction_negacyclic_two_pow_prime_eq`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.closeTo_unitMaskLaw_uniform_two_pow_prime`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.unitMaskCiphertextLaw_uniformSecret_eq`,
-  `Cslib.Crypto.RLWE.CKKSAndTFHE.unitMask_oneTime_advantage_le_prime`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.unitMask_oneTime_advantage_le_two_pow_prime`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.unitMask_oneTime_indistinguishable_of_moduleLWEWith`,
-  `Cslib.Crypto.RLWE.CKKSAndTFHE.unitMask_oneTime_indistinguishable_of_moduleLWEWith_prime`:
-  one-time passive indistinguishability of unit-mask CKKS from `DecisionModuleLWEWith`.
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.unitMask_oneTime_indistinguishable_of_moduleLWEWith_two_pow_prime`:
+  one-time passive indistinguishability of unit-mask CKKS from `DecisionModuleLWEWith` at
+  power-of-two splitting primes.
 * `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADAdvantage_unitMaskCKKSScheme_eq_one`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADAdvantage_unitMaskCKKSDecodedScheme_eq_one`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADAdvantage_standardCKKSScheme_eq`,
-  `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADAdvantage_standardCKKSScheme_prime_eq`: exact `= 1` and
-  `= card R_qˣ / card R_q` (`1 - 1 / q`) `IND-CPA^D` attack witnesses.
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADAdvantage_standardCKKSScheme_two_pow_prime_eq`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADAdvantage_standardCKKSScheme_prime_eq`: unbounded/non-PPT
+  2-Enc/1-Dec query-level `IND-CPA^D` attack steps.
 
 ## References
 
@@ -192,7 +214,7 @@ theorem recoverSecret_of_decrypt_eq {m q : ℕ} (hm : 1 ≤ m) {Δ : ℝ} (hΔ :
   rw [encode_decrypt_eq_centerLiftPoly hm hΔ s ct]
   exact recoverSecret_encrypt_eq s u msg err
 
-/-! ### 2. Unit-Mask CKKS Passive IND-CPA Security from `DecisionModuleLWE` -/
+/-! ### 2. Unit-Mask CKKS One-Time Passive Indistinguishability from `DecisionModuleLWEWith` -/
 
 /-- Fraction of non-units in a finite ring `R`: `(card R - card Rˣ) / card R`. -/
 @[expose] noncomputable def nonUnitFraction (R : Type*) [CommRing R] [Fintype R] [DecidableEq R] :
@@ -307,12 +329,89 @@ theorem unitFraction_negacyclic_one_prime (q : ℕ) [Fact q.Prime] :
   rw [Nat.cast_sub hq, Nat.cast_one, sub_div,
     div_self (by exact_mod_cast (Fact.out : q.Prime).ne_zero), one_div]
 
-/-- At `d = 1` and prime `q`, `unitMaskLaw 1 q` is within statistical distance `q⁻¹` of uniform. -/
+/-- At `d = 1` and prime `q`, `unitMaskLaw 1 q` is within statistical distance `q⁻¹` of uniform.
+This is a degree-`1` statistical fact only; short-secret/short-error 1D Module-LWE is broken in
+PPT whenever `B_s * B_e = o(q)` (use `closeTo_unitMaskLaw_uniform_two_pow_prime` for
+`d = 2 ^ m`). -/
 theorem closeTo_unitMaskLaw_uniform_prime (q : ℕ) [Fact q.Prime] :
     CloseTo (unitMaskLaw 1 q) (PMF.uniformOfFintype (Negacyclic (ZMod q) 1))
       ((((q : ℝ≥0)⁻¹ : ℝ≥0)) : ℝ≥0∞) := by
   have h := closeTo_unitMaskLaw_uniform 1 q
   rwa [nonUnitFraction_negacyclic_one_prime q] at h
+
+private theorem card_negacyclic_two_pow_zmod_prime (m q : ℕ) [Fact q.Prime]
+    (hdvd : 2 * 2 ^ m ∣ q - 1) :
+    Fintype.card (Negacyclic (ZMod q) (2 ^ m)) = q ^ (2 ^ m) ∧
+      Fintype.card (Negacyclic (ZMod q) (2 ^ m))ˣ = (q - 1) ^ (2 ^ m) := by
+  obtain ⟨ζ, hprim, _⟩ := exists_negacyclic_root hdvd
+  let e := negacyclicCRTEquiv ζ hprim
+  have h1 : Fintype.card (Negacyclic (ZMod q) (2 ^ m)) = q ^ (2 ^ m) := by
+    rw [Fintype.card_congr e.toEquiv, Fintype.card_fun, ZMod.card, Fintype.card_fin]
+  have h2 : Fintype.card (Negacyclic (ZMod q) (2 ^ m))ˣ = (q - 1) ^ (2 ^ m) := by
+    rw [Fintype.card_congr
+        ((Units.mapEquiv e.toMulEquiv).trans MulEquiv.piUnits).toEquiv,
+      Fintype.card_fun, Fintype.card_units, ZMod.card, Fintype.card_fin]
+  exact ⟨h1, h2⟩
+
+/-- For prime `q` with `2 * 2 ^ m ∣ q - 1`, `Negacyclic (ZMod q) (2 ^ m)` splits via
+`negacyclicCRTEquiv` into `2 ^ m` copies of `ZMod q`, so its unit fraction equals
+`(1 - q⁻¹) ^ (2 ^ m)`. -/
+theorem unitFraction_negacyclic_two_pow_prime_eq (m q : ℕ) [Fact q.Prime]
+    (hdvd : 2 * 2 ^ m ∣ q - 1) :
+    unitFraction (Negacyclic (ZMod q) (2 ^ m)) = (1 - (q : ℝ≥0)⁻¹) ^ (2 ^ m) := by
+  obtain ⟨hR, hU⟩ := card_negacyclic_two_pow_zmod_prime m q hdvd
+  have hq : 1 ≤ q := (Fact.out : q.Prime).one_le
+  have hq0 : (q : ℝ) ≠ 0 := by exact_mod_cast (Fact.out : q.Prime).ne_zero
+  apply NNReal.eq
+  simp only [unitFraction, hR, hU, NNReal.coe_div, NNReal.coe_pow, NNReal.coe_natCast,
+    NNReal.coe_sub (inv_le_one_of_one_le₀ (by exact_mod_cast hq : (1 : ℝ≥0) ≤ q)),
+    NNReal.coe_one, NNReal.coe_inv]
+  rw [Nat.cast_pow, Nat.cast_pow, ← div_pow, Nat.cast_sub hq, Nat.cast_one, sub_div, div_self hq0,
+    one_div]
+
+/-- For prime `q` with `2 * 2 ^ m ∣ q - 1`, the non-unit fraction of
+`Negacyclic (ZMod q) (2 ^ m)` equals `1 - (1 - q⁻¹) ^ (2 ^ m)`. -/
+theorem nonUnitFraction_negacyclic_two_pow_prime_eq (m q : ℕ) [Fact q.Prime]
+    (hdvd : 2 * 2 ^ m ∣ q - 1) :
+    nonUnitFraction (Negacyclic (ZMod q) (2 ^ m)) = 1 - (1 - (q : ℝ≥0)⁻¹) ^ (2 ^ m) := by
+  obtain ⟨hR, hU⟩ := card_negacyclic_two_pow_zmod_prime m q hdvd
+  have hq : 1 ≤ q := (Fact.out : q.Prime).one_le
+  have hq0 : (q : ℝ) ≠ 0 := by exact_mod_cast (Fact.out : q.Prime).ne_zero
+  have hle : (q - 1) ^ (2 ^ m) ≤ q ^ (2 ^ m) := Nat.pow_le_pow_left (Nat.sub_le q 1) _
+  have hinv : ((q : ℝ≥0)⁻¹) ≤ 1 := inv_le_one_of_one_le₀ (by exact_mod_cast hq)
+  have hpow_le : (1 - (q : ℝ≥0)⁻¹) ^ (2 ^ m) ≤ 1 := pow_le_one₀ (by positivity) tsub_le_self
+  apply NNReal.eq
+  simp only [nonUnitFraction, hR, hU, NNReal.coe_div, NNReal.coe_natCast,
+    NNReal.coe_sub hpow_le, NNReal.coe_pow, NNReal.coe_sub hinv, NNReal.coe_one, NNReal.coe_inv]
+  rw [Nat.cast_sub hle, sub_div, Nat.cast_pow, Nat.cast_pow, div_self (pow_ne_zero _ hq0),
+    ← div_pow, Nat.cast_sub hq, Nat.cast_one, sub_div, div_self hq0, one_div]
+
+/-- Splitting-prime union/Bernoulli upper bound on `nonUnitFraction`: for prime `q` with
+`2 * 2 ^ m ∣ q - 1`, `nonUnitFraction (Negacyclic (ZMod q) (2 ^ m)) ≤ 2 ^ m / q`. -/
+theorem nonUnitFraction_negacyclic_two_pow_prime_le (m q : ℕ) [Fact q.Prime]
+    (hdvd : 2 * 2 ^ m ∣ q - 1) :
+    nonUnitFraction (Negacyclic (ZMod q) (2 ^ m)) ≤ ((2 ^ m : ℕ) : ℝ≥0) / (q : ℝ≥0) := by
+  rw [nonUnitFraction_negacyclic_two_pow_prime_eq m q hdvd]
+  have hq : (1 : ℝ) ≤ q := by exact_mod_cast (Fact.out : q.Prime).one_le
+  have hinv : ((q : ℝ≥0)⁻¹) ≤ 1 := inv_le_one_of_one_le₀ (by exact_mod_cast hq)
+  have hpow_le : (1 - (q : ℝ≥0)⁻¹) ^ (2 ^ m) ≤ 1 := pow_le_one₀ (by positivity) tsub_le_self
+  rw [← NNReal.coe_le_coe]
+  simp only [NNReal.coe_sub hpow_le, NNReal.coe_pow, NNReal.coe_sub hinv, NNReal.coe_one,
+    NNReal.coe_inv, NNReal.coe_div, NNReal.coe_natCast]
+  have hbern : 1 + ((2 ^ m : ℕ) : ℝ) * (-(q : ℝ)⁻¹) ≤ (1 + (-(q : ℝ)⁻¹)) ^ (2 ^ m) :=
+    one_add_mul_le_pow (by linarith [inv_le_one_of_one_le₀ hq]) (2 ^ m)
+  rw [← sub_eq_add_neg] at hbern
+  rw [div_eq_mul_inv]
+  linarith
+
+/-- For prime `q` with `2 * 2 ^ m ∣ q - 1`, `unitMaskLaw (2 ^ m) q` is within statistical
+distance `2 ^ m / q` of the uniform polynomial law on `Negacyclic (ZMod q) (2 ^ m)`. -/
+theorem closeTo_unitMaskLaw_uniform_two_pow_prime (m q : ℕ) [Fact q.Prime]
+    (hdvd : 2 * 2 ^ m ∣ q - 1) :
+    CloseTo (unitMaskLaw (2 ^ m) q) (PMF.uniformOfFintype (Negacyclic (ZMod q) (2 ^ m)))
+      ((((2 ^ m : ℕ) : ℝ≥0) / (q : ℝ≥0) : ℝ≥0)) :=
+  (closeTo_unitMaskLaw_uniform (2 ^ m) q).mono
+    (ENNReal.coe_le_coe.mpr (nonUnitFraction_negacyclic_two_pow_prime_le m q hdvd))
 
 /-- Distribution of a unit-mask CKKS ciphertext `⟨a, a * s + e + castPoly m⟩` with
 `a ← unitMaskLaw`. -/
@@ -414,23 +513,27 @@ theorem unitMask_oneTime_advantage_le {d q : ℕ} [NeZero q]
         ProbComp.eval (D ct)]
     using [hhop m₀, hlwe, hhop m₁]
 
-/-- Prime-modulus degree-`1` one-time (single-ciphertext) passive distinguishing advantage bound
-for unit-mask CKKS: `Adv ≤ Adv_MLWE(m₀) + Adv_MLWE(m₁) + 2 / q`. -/
-theorem unitMask_oneTime_advantage_le_prime {q : ℕ} [Fact q.Prime]
-    (secretLaw errorLaw : PMF (Fin 1 → Fin 1 → ZMod q)) (m₀ m₁ : Negacyclic ℤ 1)
-    (D : Ciphertext 1 q → ProbComp Bool) :
+/-- Concrete power-of-two splitting-prime one-time (single-ciphertext) passive distinguishing
+advantage bound for unit-mask CKKS: for prime `q` with `2 * 2 ^ m ∣ q - 1`,
+`Adv ≤ Adv_MLWE(m₀) + Adv_MLWE(m₁) + 2 * (2 ^ m / q)`. -/
+theorem unitMask_oneTime_advantage_le_two_pow_prime {m q : ℕ} [Fact q.Prime]
+    (hdvd : 2 * 2 ^ m ∣ q - 1)
+    (secretLaw errorLaw : PMF (Fin 1 → Fin (2 ^ m) → ZMod q))
+    (m₀ m₁ : Negacyclic ℤ (2 ^ m))
+    (D : Ciphertext (2 ^ m) q → ProbComp Bool) :
     Game.advantage
         ((unitMaskCiphertextLaw (polyLaw secretLaw) (polyLaw errorLaw) m₀).bind fun ct =>
           ProbComp.eval (D ct))
         ((unitMaskCiphertextLaw (polyLaw secretLaw) (polyLaw errorLaw) m₁).bind fun ct =>
           ProbComp.eval (D ct)) ≤
       ModuleLWE.advantage secretLaw errorLaw (fun A b =>
-        D (shiftCt (castPoly m₀) (pairToCtEquiv 1 q (A, b)))) +
+        D (shiftCt (castPoly m₀) (pairToCtEquiv (2 ^ m) q (A, b)))) +
       ModuleLWE.advantage secretLaw errorLaw (fun A b =>
-        D (shiftCt (castPoly m₁) (pairToCtEquiv 1 q (A, b)))) +
-      2 * (q : ℝ≥0)⁻¹ := by
-  simpa only [nonUnitFraction_negacyclic_one_prime q] using
-    unitMask_oneTime_advantage_le secretLaw errorLaw m₀ m₁ D
+        D (shiftCt (castPoly m₁) (pairToCtEquiv (2 ^ m) q (A, b)))) +
+      2 * (((2 ^ m : ℕ) : ℝ≥0) / (q : ℝ≥0)) :=
+  (unitMask_oneTime_advantage_le secretLaw errorLaw m₀ m₁ D).trans
+    (add_le_add le_rfl (mul_le_mul_of_nonneg_left
+      (nonUnitFraction_negacyclic_two_pow_prime_le m q hdvd) (by positivity)))
 
 /-- Encoded unit-mask CKKS ciphertext ensemble encrypting plaintext family `m κ`. -/
 @[expose] noncomputable def unitMaskEncodedEnsemble (d q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
@@ -473,32 +576,38 @@ theorem unitMask_oneTime_indistinguishable_of_moduleLWEWith (d q : ℕ → ℕ) 
     ((CKKS.oneTime_indistinguishable_of_moduleLWEWith d q secret error m₀ m₁ hq hm₀ hm₁ hlwe).trans
       (hstat m₁).symm)
 
-/-- Prime-modulus degree-`1` specialization of `unitMask_oneTime_indistinguishable_of_moduleLWEWith`
-for arbitrary/short secret distributions: one-time passive indistinguishability follows directly
-from `DecisionModuleLWEWith` and `Negligible (fun κ => (q κ)⁻¹)`. -/
-theorem unitMask_oneTime_indistinguishable_of_moduleLWEWith_prime (q : ℕ → ℕ)
+/-- Power-of-two splitting-prime specialization of
+`unitMask_oneTime_indistinguishable_of_moduleLWEWith`: for degree `d κ = 2 ^ (m κ + 1)`
+(ensuring `1 ≤ m κ + 1`, nonempty CKKS complex slots, and excluding degenerate 1D `d = 1`, where
+short-secret/short-error Module-LWE is broken in PPT whenever `B_s * B_e = o(q)`), splitting prime
+moduli `2 * 2 ^ (m κ + 1) ∣ q κ - 1`, and `Negligible (fun κ => 2 ^ (m κ + 1) / q κ)` (for
+example in the non-LLL subexponential modulus regime `q κ = 2 ^ ((d κ) ^ ε)`, `0 < ε < 1`, with
+growing `poly(κ)` degree `d κ`), one-time passive indistinguishability follows from rank-1
+`DecisionModuleLWEWith`. -/
+theorem unitMask_oneTime_indistinguishable_of_moduleLWEWith_two_pow_prime (m q : ℕ → ℕ)
     [∀ κ, Fact (q κ).Prime]
-    (secret error : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod (q κ)))
-    (m₀ m₁ : (κ : ℕ) → Negacyclic ℤ 1)
+    (hdvd : ∀ κ, 2 * 2 ^ (m κ + 1) ∣ q κ - 1)
+    (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (2 ^ (m κ + 1)) → ZMod (q κ)))
+    (m₀ m₁ : (κ : ℕ) → Negacyclic ℤ (2 ^ (m κ + 1)))
     (hq : ComputableInPolyTime q encUnary encNat)
     (hm₀ : ComputableInPolyTime (fun κ => coeffResidues (castPoly (q := q κ) (m₀ κ)))
       encUnary (encList encNat))
     (hm₁ : ComputableInPolyTime (fun κ => coeffResidues (castPoly (q := q κ) (m₁ κ)))
       encUnary (encList encNat))
-    (hq_neg : Negligible fun κ => (q κ : ℝ≥0)⁻¹)
-    (hlwe : DecisionModuleLWEWith (fun _ => 1) (fun _ => 1) (fun _ => 1) q secret error) :
+    (hfrac : Negligible fun κ => ((2 ^ (m κ + 1) : ℕ) : ℝ≥0) / (q κ : ℝ≥0))
+    (hlwe : DecisionModuleLWEWith (fun _ => 1) (fun _ => 1) (fun κ => 2 ^ (m κ + 1)) q
+      secret error) :
     ComputationallyIndistinguishable
-      (unitMaskEncodedEnsemble (fun _ => 1) q (fun κ => polyLaw (secret κ))
+      (unitMaskEncodedEnsemble (fun κ => 2 ^ (m κ + 1)) q (fun κ => polyLaw (secret κ))
         (fun κ => polyLaw (error κ)) m₀)
-      (unitMaskEncodedEnsemble (fun _ => 1) q (fun κ => polyLaw (secret κ))
+      (unitMaskEncodedEnsemble (fun κ => 2 ^ (m κ + 1)) q (fun κ => polyLaw (secret κ))
         (fun κ => polyLaw (error κ)) m₁) :=
-  unitMask_oneTime_indistinguishable_of_moduleLWEWith (fun _ => 1) q secret error m₀ m₁ hq hm₀ hm₁
-    (by
-      have hEq : (fun κ => nonUnitFraction (Negacyclic (ZMod (q κ)) 1)) =
-          fun κ => (q κ : ℝ≥0)⁻¹ := funext fun κ => nonUnitFraction_negacyclic_one_prime (q κ)
-      rwa [hEq]) hlwe
+  unitMask_oneTime_indistinguishable_of_moduleLWEWith (fun κ => 2 ^ (m κ + 1)) q secret error m₀ m₁
+    hq hm₀ hm₁
+    (negligible_of_le hfrac fun κ => nonUnitFraction_negacyclic_two_pow_prime_le _ _ (hdvd κ))
+    hlwe
 
-/-! ### 3. Explicit `IND-CPA^D` Break Witnesses (Advantage `= 1` and `= card Rˣ / card R`) -/
+/-! ### 3. Unbounded/Non-PPT 2-Enc/1-Dec Query-Level `IND-CPA^D` Attack Witnesses -/
 
 /-- Unit-mask symmetric CKKS `ApproxHEScheme` with homomorphic addition (`Op = Unit`) and
 centered-lift approximate decryption `centerLiftPoly (ct.phase s)`. -/
@@ -562,9 +671,11 @@ private def liMicciancioProgram {M Ct Op Out : Type} (zeroMsg m₀ m₁ : M)
   let ct₁ ← ProbOracleComp.query (INDCPADQuery.enc m₀ m₁)
   return decideOut ct₀ yOpt ct₁
 
-/-- Explicit 1-decryption-query Li–Micciancio `IND-CPA^D` adversary (centered-lift oracle):
-queries `ct₀ ← Enc(0, 0)`, `y ← Dec(0)`, recovers `s` via `recoverSecret` whenever `ct₀.mask` is a
-unit, queries the challenge `ct₁ ← Enc(m₀, m₁)`, and tests whether `ct₁` decrypts within radius
+/-- Unbounded/non-PPT 2-Enc/1-Dec query-level attack adversary on symmetric-key (`PK = Unit`) CKKS
+(centered-lift oracle): falls short of a PPT or `IND-CPA` vs. `IND-CPA^D` separation because it
+carries no `IsOraclePPT` witness and issues 2 `Enc` queries (outside single-ciphertext security).
+Queries `ct₀ ← Enc(0, 0)`, `y ← Dec(0)`, recovers `s` via classical `IsUnit` inversion whenever
+`ct₀.mask` is a unit, queries `ct₁ ← Enc(m₀, m₁)`, and tests whether `ct₁` decrypts within radius
 `B_e` of `m₁`. -/
 noncomputable def liMicciancioAdversary {d q : ℕ} (B_e : ℕ)
     (m₀ m₁ : Negacyclic ℤ d) :
@@ -577,9 +688,10 @@ noncomputable def liMicciancioAdversary {d q : ℕ} (B_e : ℕ)
         | none => false
     | none => false
 
-/-- Explicit 1-decryption-query Li–Micciancio `IND-CPA^D` adversary against the complex-slot
-`CKKS.decrypt` oracle: applies `CKKS.encode hm Δ` to the decoded slot vector to recover `m + e`,
-then recovers `s` and decrypts the challenge ciphertext. -/
+/-- Unbounded/non-PPT, exact-`ℂ` 2-Enc/1-Dec query-level attack adversary on symmetric-key
+(`PK = Unit`) CKKS against the complex-slot `CKKS.decrypt` oracle: falls short of a PPT or
+`IND-CPA` vs. `IND-CPA^D` separation because it carries no `IsOraclePPT` witness, issues 2 `Enc`
+queries, and invokes `CKKS.encode hm Δ` on exact infinite-precision `ℂ` slot vectors. -/
 noncomputable def liMicciancioDecodedAdversary {m q : ℕ} (hm : 1 ≤ m) (Δ : ℝ)
     (B_e : ℕ) (m₀ m₁ : Negacyclic ℤ (2 ^ m)) :
     INDCPADAdversary (Negacyclic ℤ (2 ^ m)) (Ciphertext (2 ^ m) q) Unit Unit
@@ -685,10 +797,12 @@ private theorem runWith_liMicciancioProgram_eq {d q : ℕ} {Out : Type}
     indCPADOracle, henc, hdec, runWith_norm, pmf_norm, List.nil_append, List.getElem?_cons_zero,
     ite_self, ite_true]
 
-/-- **Exact `IND-CPA^D` advantage `= 1` break on unit-mask CKKS**: for any secret distribution and
-bounded noise distribution (`|e| ≤ B_e`) satisfying no-wrap on the challenge messages `m₀, m₁` and
-`2 * B_e < |m₁ - m₀|` in at least one coordinate, the 1-decryption-query `liMicciancioAdversary`
-achieves advantage `1`. -/
+/-- Unbounded/non-PPT 2-Enc/1-Dec query-level attack step on symmetric-key (`PK = Unit`)
+unit-mask CKKS: falls short of and does not establish a PPT or multi-query `IND-CPA` vs.
+`IND-CPA^D` separation (single-ciphertext passive security does not cover 2-Enc symmetric queries,
+and `liMicciancioAdversary` is not `IsOraclePPT`). Under bounded noise (`|e| ≤ B_e`), no-wrap on
+`m₀, m₁`, and `2 * B_e < |m₁ - m₀|` in at least one coordinate, `liMicciancioAdversary` achieves
+exact advantage `1`. -/
 theorem indCPADAdvantage_unitMaskCKKSScheme_eq_one {d q : ℕ} [NeZero q] (B_e : ℕ)
     (secretLaw : PMF (Negacyclic (ZMod q) d)) (errorIntLaw : PMF (Negacyclic ℤ d))
     (m₀ m₁ : Negacyclic ℤ d)
@@ -720,9 +834,11 @@ theorem indCPADAdvantage_unitMaskCKKSScheme_eq_one {d q : ℕ} [NeZero q] (B_e :
   rw [indCPADAdvantage, hgame false, hgame true, Game.advantage_pure_false_left]
   simp [Game.succProbability]
 
-/-- **Exact `IND-CPA^D` advantage `= 1` break on complex-slot `CKKS.decrypt` unit-mask CKKS**:
-observing only the complex slot vector `CKKS.decrypt hd Δ s ct` (`Δ ≠ 0`) and re-encoding via
-`CKKS.encode hm Δ` still recovers `s` deterministically and achieves exact advantage `1`. -/
+/-- Unbounded/non-PPT, exact-`ℂ` 2-Enc/1-Dec query-level attack step on symmetric-key (`PK = Unit`)
+complex-slot `CKKS.decrypt` unit-mask CKKS: falls short of and does not establish a PPT or
+multi-query `IND-CPA` vs. `IND-CPA^D` separation (`liMicciancioDecodedAdversary` is not
+`IsOraclePPT`, issues 2 `Enc` queries, and applies `CKKS.encode hm Δ` to exact infinite-precision
+`ℂ` outputs). Achieves exact advantage `1`. -/
 theorem indCPADAdvantage_unitMaskCKKSDecodedScheme_eq_one {m q : ℕ} [NeZero q] (hm : 1 ≤ m)
     {Δ : ℝ} (hΔ : Δ ≠ 0) (B_e : ℕ)
     (secretLaw : PMF (Negacyclic (ZMod q) (2 ^ m))) (errorIntLaw : PMF (Negacyclic ℤ (2 ^ m)))
@@ -768,8 +884,9 @@ private theorem uniform_map_decide_isUnit_true (R : Type*) [CommRing R] [Fintype
   rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr hcardR.ne'), ENNReal.coe_natCast, ENNReal.coe_natCast,
     div_eq_mul_inv]
 
-/-- **Exact `IND-CPA^D` break on unmodified `CKKS.ciphertextLaw` (uniform `a ∈ R_q`)**: the
-1-decryption-query `liMicciancioAdversary` achieves exact advantage
+/-- Unbounded/non-PPT 2-Enc/1-Dec query-level attack step on symmetric-key (`PK = Unit`)
+unmodified `CKKS.ciphertextLaw` (uniform `a ∈ R_q`): falls short of and does not establish a PPT
+or multi-query `IND-CPA` vs. `IND-CPA^D` separation. Achieves exact advantage
 `unitFraction (Negacyclic (ZMod q) d) = card R_qˣ / card R_q` for all `d` and `[NeZero q]`. -/
 theorem indCPADAdvantage_standardCKKSScheme_eq {d q : ℕ} [NeZero q] (B_e : ℕ)
     (secretLaw : PMF (Negacyclic (ZMod q) d)) (errorIntLaw : PMF (Negacyclic ℤ d))
@@ -829,8 +946,27 @@ theorem indCPADAdvantage_standardCKKSScheme_eq {d q : ℕ} [NeZero q] (B_e : ℕ
   rw [indCPADAdvantage, hfalse, htrue, Game.advantage_pure_false_left, Game.succProbability,
     uniform_map_decide_isUnit_true, ENNReal.toNNReal_coe]
 
-/-- **Prime-modulus degree-`1` break on unmodified `CKKS.ciphertextLaw`**: for prime `q`,
-`liMicciancioAdversary` achieves exact advantage `1 - 1 / q` on unmodified `CKKS.ciphertextLaw`. -/
+/-- Unbounded/non-PPT 2-Enc/1-Dec query-level attack step on symmetric-key (`PK = Unit`)
+unmodified `CKKS.ciphertextLaw` at power-of-two splitting primes `2 * 2 ^ m ∣ q - 1`: falls short
+of a PPT or multi-query `IND-CPA` vs. `IND-CPA^D` separation; achieves exact advantage
+`(1 - 1 / q) ^ (2 ^ m)`. -/
+theorem indCPADAdvantage_standardCKKSScheme_two_pow_prime_eq {m q : ℕ} [Fact q.Prime]
+    (hdvd : 2 * 2 ^ m ∣ q - 1) (B_e : ℕ)
+    (secretLaw : PMF (Negacyclic (ZMod q) (2 ^ m))) (errorIntLaw : PMF (Negacyclic ℤ (2 ^ m)))
+    (m₀ m₁ : Negacyclic ℤ (2 ^ m))
+    (herr : ∀ e ∈ errorIntLaw.support, ∀ i : Fin (2 ^ m), |e.coeffs i| ≤ (B_e : ℤ))
+    (hnwL : ∀ e ∈ errorIntLaw.support, ∀ i : Fin (2 ^ m), |((m₀ + e).coeffs i : ℝ)| < (q : ℝ) / 2)
+    (hnwR : ∀ e ∈ errorIntLaw.support, ∀ i : Fin (2 ^ m), |((m₁ + e).coeffs i : ℝ)| < (q : ℝ) / 2)
+    (hsep : ∃ i : Fin (2 ^ m), 2 * (B_e : ℤ) < |m₁.coeffs i - m₀.coeffs i|) :
+    indCPADAdvantage (standardCKKSScheme secretLaw errorIntLaw)
+      (liMicciancioAdversary B_e m₀ m₁) = (1 - (q : ℝ≥0)⁻¹) ^ (2 ^ m) := by
+  rw [indCPADAdvantage_standardCKKSScheme_eq B_e secretLaw errorIntLaw m₀ m₁ herr hnwL hnwR
+    hsep, unitFraction_negacyclic_two_pow_prime_eq m q hdvd]
+
+/-- Unbounded/non-PPT 2-Enc/1-Dec query-level attack step on symmetric-key (`PK = Unit`)
+unmodified `CKKS.ciphertextLaw` at degree `d = 1` and prime `q`: falls short of a PPT or
+multi-query `IND-CPA` vs. `IND-CPA^D` separation (and 1D short-secret/short-error Module-LWE is
+broken in PPT whenever `B_s * B_e = o(q)`); achieves exact advantage `1 - 1 / q`. -/
 theorem indCPADAdvantage_standardCKKSScheme_prime_eq {q : ℕ} [Fact q.Prime] (B_e : ℕ)
     (secretLaw : PMF (Negacyclic (ZMod q) 1)) (errorIntLaw : PMF (Negacyclic ℤ 1))
     (m₀ m₁ : Negacyclic ℤ 1)

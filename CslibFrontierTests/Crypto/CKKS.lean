@@ -9,8 +9,10 @@ module
 
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.Concrete
 import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.LiMicciancio
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm -- shake: keep
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.RealizePPT
 
 set_option linter.privateModule false
 
@@ -23,10 +25,12 @@ Exercises the CKKS API on concrete parameters:
 3. `d = 4` (`m = 2`, 2 complex slots): verifies cyclic slot swap under `τ_5`, encode-decode bound
    `≤ 1 / 500` at `Δ = 1000`, and end-to-end `(z₀ + z₁) * z₂` add + mul + relin + rescale
    decryption error `≤ 1 / 20` with ternary secret and non-zero fresh/KSK noise.
-4. `IND-CPA^D` & Li–Micciancio witnesses (`section INDCPADAndLiMicciancio`): exercises the stateful
-   `indCPADOracle` `m₀ = m₁` gate and `Eval` tracking, `< 1` noise-flooding restoration (`4 / 21`),
-   unconditional `d = 2, q = 17` algebraic key recovery (centered-lift and complex-slot), and exact
-   `= 1` / `= 16 / 17` 1-decryption-query `IND-CPA^D` separation witnesses.
+4. `IND-CPA^D` & Li-Micciancio witnesses (`section INDCPADAndLiMicciancio`): exercises the stateful
+   `indCPADOracle` `m₀ = m₁` gate and `Eval` tracking, precision-preserving noise-flooding
+   simulation and approximate-correctness bounds alongside a `B_sm > M_max` precision-loss witness,
+   splitting-prime `d = 2 ^ 1, q = 17` non-unit fraction and attack witnesses, a strict-PPT `d = 1`
+   ternary-secret/error 1D Module-LWE distinguisher refutation, unconditional `d = 2, q = 17`
+   algebraic key recovery, and a 2-Enc/0-Dec passive break on zero-noise symmetric unit-mask CKKS.
 -/
 
 namespace CslibFrontierTests.Crypto.CKKS
@@ -298,25 +302,114 @@ example :
     exact CKKS.centerLiftPoly_castPoly_eq_of_real hnw2
   rw [hph1, hph2]
 
-/-- Concrete CKKS noise-flooding restoration witness at `d = 2, q = 101, M_max = 4, B_e = 1,
-B_sm = 10, q_D = 1`: bounds `IND-CPA^D` advantage by `indCPADSimAdvantage + 4 / 21` with
-`4 / 21 < 1`. -/
-example
-    (secretLaw : PMF (Negacyclic (ZMod 101) 2)) (errorIntLaw : PMF (Negacyclic ℤ 2))
-    (herr : ∀ e ∈ errorIntLaw.support, ∀ i : Fin 2, |e.coeffs i| ≤ (1 : ℤ))
-    (A : INDCPADAdversary (BoundedPoly 2 4) (Ciphertext 2 101) Unit Empty (Negacyclic ℤ 2))
-    (hA : DecQueryBounded A 1) :
-    indCPADAdvantage (ckksFloodedFreshScheme (M_max := 4) 10 secretLaw errorIntLaw) A ≤
-      indCPADSimAdvantage (ckksFloodedFreshScheme (M_max := 4) 10 secretLaw errorIntLaw)
-        (fun _ m => ProbComp.eval (ckksIdealDecComp 10 m)) A +
-      (4 / 21 : ℝ≥0) ∧ (4 / 21 : ℝ≥0) < 1 := by
-  have hbase := indCPADAdvantage_ckksFloodedFreshScheme_le (d := 2) (q := 101) (M_max := 4)
-    (B_e := 1) (B_sm := 10) secretLaw errorIntLaw herr (by decide) A hA
+/-- Concrete 1-decryption-query adversary used in the CKKS noise-flooding positive witness. -/
+private def floodedProbeAdversary (m₀ m₁ : BoundedPoly 2 4000) :
+    INDCPADAdversary (BoundedPoly 2 4000) (Ciphertext 2 10007) Unit Empty (Negacyclic ℤ 2) :=
+  fun _ => do
+    let _ ← ProbOracleComp.query (INDCPADQuery.enc m₀ m₀)
+    let yOpt ← ProbOracleComp.query (INDCPADQuery.dec 0)
+    let _ ← ProbOracleComp.query (INDCPADQuery.enc m₀ m₁)
+    return match yOpt with
+      | some y => decide (0 ≤ y.coeffs 0)
+      | none => false
+
+private noncomputable def ternaryErr (d : ℕ) : PMF (Negacyclic ℤ d) :=
+  (PMF.uniformOfFintype (Fin 3)).map fun k =>
+    Negacyclic.ofCoeffs fun _ => if k = 0 then (-1 : ℤ) else if k = 1 then 0 else 1
+
+private theorem abs_le_one_of_mem_ternaryErr {d : ℕ} {e : Negacyclic ℤ d}
+    (he : e ∈ (ternaryErr d).support) (i : Fin d) : |e.coeffs i| ≤ (1 : ℤ) := by
+  simp only [ternaryErr, PMF.support_map, Set.mem_image] at he
+  obtain ⟨k, _, rfl⟩ := he
+  fin_cases k <;> simp
+
+/-- Paired positive CKKS noise-flooding witness in a precision-preserving regime (`d = 2,
+q = 10007, M_max = 4000, B_e = 1, B_sm = 10, q_D = 1, Δ = 1000`, concrete `ternaryErr 2` noise and
+concrete 1-Dec adversary `A`): bounds `IND-CPA^D` advantage by `indCPADSimAdvantage + 4 / 21`
+(`4 / 21 < 1`) while guaranteeing coefficient error `≤ 11 ≪ 4000` and decoded-slot error
+`≤ 22 / 1000` on fresh encryptions. -/
+example :
+    let m₀ : BoundedPoly 2 4000 := ⟨Negacyclic.ofCoeffs ![2000, -1000], fun i => by
+      fin_cases i <;> decide⟩
+    let m₁ : BoundedPoly 2 4000 := ⟨Negacyclic.ofCoeffs ![-2000, 1000], fun i => by
+      fin_cases i <;> decide⟩
+    let secretLaw := PMF.uniformOfFintype (Negacyclic (ZMod 10007) 2)
+    let scheme := ckksFloodedFreshScheme (M_max := 4000) 10 secretLaw (ternaryErr 2)
+    let A := floodedProbeAdversary m₀ m₁
+    DecQueryBounded A 1 ∧
+    (indCPADAdvantage scheme A ≤
+      indCPADSimAdvantage scheme (fun _ m => ProbComp.eval (ckksIdealDecComp 10 m)) A +
+        (4 / 21 : ℝ≥0) ∧ (4 / 21 : ℝ≥0) < 1) ∧
+    (∀ s ct, ct ∈ (scheme.enc () s m₀).support → ∀ y, y ∈ (scheme.dec s ct).support →
+      (∀ i : Fin 2, |(y - m₀.poly).coeffs i| ≤ 11) ∧
+      (∀ j : Fin (2 / 2),
+        ‖CKKS.decode (by decide) 1000 y j - CKKS.decode (by decide) 1000 m₀.poly j‖ ≤
+          22 / 1000)) := by
+  intro m₀ m₁ secretLaw scheme A
+  have hA : DecQueryBounded A 1 := fun _ => by
+    have h1 := ProbOracleComp.isCostBounded_query decQueryCost
+      (spec := indCPADSpec (BoundedPoly 2 4000) (Ciphertext 2 10007) Empty (Negacyclic ℤ 2))
+      (INDCPADQuery.enc m₀ m₀)
+    have h2 := ProbOracleComp.isCostBounded_query decQueryCost
+      (spec := indCPADSpec (BoundedPoly 2 4000) (Ciphertext 2 10007) Empty (Negacyclic ℤ 2))
+      (INDCPADQuery.dec 0)
+    have h3 := ProbOracleComp.isCostBounded_query decQueryCost
+      (spec := indCPADSpec (BoundedPoly 2 4000) (Ciphertext 2 10007) Empty (Negacyclic ℤ 2))
+      (INDCPADQuery.enc m₀ m₁)
+    simpa [A, floodedProbeAdversary] using h1.bind fun _ => h2.bind fun yOpt => h3.bind fun _ =>
+      OracleComp.IsCostBounded.pure _ 0
+  have hbase := indCPADAdvantage_ckksFloodedFreshScheme_le (d := 2) (q := 10007) (M_max := 4000)
+    (B_e := 1) (B_sm := 10) secretLaw (ternaryErr 2) (fun _ => abs_le_one_of_mem_ternaryErr)
+    (by decide) A hA
   have hval : (2 : ℝ≥0) * ((1 : ℕ) : ℝ≥0) *
-      (((2 : ℕ) * (1 : ℕ) : ℝ≥0) / (2 * (10 : ℕ) + 1 : ℝ≥0)) = (4 / 21 : ℝ≥0) := by
-    norm_num
-  refine ⟨?_, by norm_num⟩
-  simpa only [hval] using hbase
+      (((2 : ℕ) * (1 : ℕ) : ℝ≥0) / (2 * (10 : ℕ) + 1 : ℝ≥0)) = (4 / 21 : ℝ≥0) := by norm_num
+  refine ⟨hA, ⟨by simpa only [hval] using hbase, by norm_num⟩, fun s ct hct y hy => ?_⟩
+  obtain ⟨hcoeff, hdec⟩ := ckksFloodedFreshScheme_dec_error_le (d := 2) (q := 10007) (M_max := 4000)
+    (B_e := 1) (B_sm := 10) secretLaw (ternaryErr 2) (fun _ => abs_le_one_of_mem_ternaryErr)
+    (by decide) s m₀ hct hy
+  exact ⟨fun i => by simpa using hcoeff i,
+    fun j => (hdec (by decide) (by norm_num : (0 : ℝ) < 1000) j).trans (by norm_num)⟩
+
+/-- Negative CKKS noise-flooding precision-loss witness when `B_sm > M_max` (`d = 2, q = 101,
+M_max = 4, B_sm = 10`): even at zero encryption noise, flooded decryption of `m = ![4, 0]` admits
+an output `y = ![-6, 0]` with error `10 > 2 * M_max` (flipping the sign), and `0` lies in the
+flooded decryption support of both `![4, 0]` and `![-4, 0]`. -/
+example :
+    let mPlus : BoundedPoly 2 4 := ⟨Negacyclic.ofCoeffs ![4, 0], fun i => by fin_cases i <;> decide⟩
+    let mMinus : BoundedPoly 2 4 := ⟨Negacyclic.ofCoeffs ![-4, 0], fun i => by
+      fin_cases i <;> decide⟩
+    let ctPlus := CKKS.encrypt (0 : Negacyclic (ZMod 101) 2) 0 mPlus.poly 0
+    let ctMinus := CKKS.encrypt (0 : Negacyclic (ZMod 101) 2) 0 mMinus.poly 0
+    (∃ y ∈ (ProbComp.eval (ckksFloodedDecComp 10 0 ctPlus)).support,
+      (2 * 4 : ℤ) < |(y - mPlus.poly).coeffs 0|) ∧
+    0 ∈ (ProbComp.eval (ckksFloodedDecComp 10 0 ctPlus)).support ∧
+    0 ∈ (ProbComp.eval (ckksFloodedDecComp 10 0 ctMinus)).support := by
+  intro mPlus mMinus ctPlus ctMinus
+  have hlift (m : BoundedPoly 2 4) :
+      centerLiftPoly ((CKKS.encrypt (0 : Negacyclic (ZMod 101) 2) 0 m.poly 0).phase 0) =
+        m.poly := by
+    rw [CKKS.phase_encrypt, add_zero]
+    exact CKKS.centerLiftPoly_castPoly_eq_of_real fun i => by
+      have hm : |(m.poly.coeffs i : ℝ)| ≤ 4 := by exact_mod_cast m.bound i
+      linarith
+  have hmem (m : BoundedPoly 2 4) (v : Fin 2 → ℤ) (hv : ∀ i, |v i| ≤ (10 : ℤ)) :
+      m.poly + Negacyclic.ofCoeffs v ∈
+        (ProbComp.eval (ckksFloodedDecComp 10 (0 : Negacyclic (ZMod 101) 2)
+          (CKKS.encrypt 0 0 m.poly 0))).support := by
+    rw [ckksFloodedDecComp]
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff, hlift m]
+    exact ⟨v, mem_support_eval_sampleBox_iff.mpr hv, rfl⟩
+  refine ⟨⟨mPlus.poly + Negacyclic.ofCoeffs ![-10, 0], hmem mPlus ![-10, 0] (fun i => by
+      fin_cases i <;> decide), by decide⟩, ?_, ?_⟩
+  · have h0 : mPlus.poly + Negacyclic.ofCoeffs ![-4, 0] = 0 := by
+      ext i; fin_cases i <;> decide
+    rw [← h0]
+    exact hmem mPlus ![-4, 0] (fun i => by fin_cases i <;> decide)
+  · have h0 : mMinus.poly + Negacyclic.ofCoeffs ![4, 0] = 0 := by
+      ext i; fin_cases i <;> decide
+    rw [← h0]
+    exact hmem mMinus ![4, 0] (fun i => by fin_cases i <;> decide)
 
 /-- Concrete unit `1 + 2X ∈ Negacyclic (ZMod 17) 2` with inverse `7 + 3X`. -/
 private def unitMask2_17 : (Negacyclic (ZMod 17) 2)ˣ where
@@ -329,7 +422,7 @@ private def unitMask2_17 : (Negacyclic (ZMod 17) 2)ˣ where
     ext i
     fin_cases i <;> decide
 
-/-- Concrete unconditional Li–Micciancio secret-key recovery at `d = 2, q = 17` for both
+/-- Concrete unconditional Li-Micciancio secret-key recovery at `d = 2, q = 17` for both
 centered-lift and complex-slot `CKKS.decrypt` (`Δ = 100`) observations. -/
 example :
     let s : Negacyclic (ZMod 17) 2 := Negacyclic.ofCoeffs ![3, 5]
@@ -343,16 +436,6 @@ example :
   ⟨recoverSecret_encrypt_eq _ unitMask2_17 _ _,
     recoverSecret_of_decrypt_eq (m := 1) le_rfl (by norm_num : (100 : ℝ) ≠ 0) _ unitMask2_17 _ _⟩
 
-private noncomputable def ternaryErr (d : ℕ) : PMF (Negacyclic ℤ d) :=
-  (PMF.uniformOfFintype (Fin 3)).map fun k =>
-    Negacyclic.ofCoeffs fun _ => if k = 0 then (-1 : ℤ) else if k = 1 then 0 else 1
-
-private theorem abs_le_one_of_mem_ternaryErr {d : ℕ} {e : Negacyclic ℤ d}
-    (he : e ∈ (ternaryErr d).support) (i : Fin d) : |e.coeffs i| ≤ (1 : ℤ) := by
-  simp only [ternaryErr, PMF.support_map, Set.mem_image] at he
-  obtain ⟨k, _, rfl⟩ := he
-  fin_cases k <;> simp
-
 private theorem nowrap17_of_mem_ternaryErr {d : ℕ} {m e : Negacyclic ℤ d}
     (hm : ∀ i : Fin d, |m.coeffs i| ≤ (3 : ℤ))
     (he : e ∈ (ternaryErr d).support) (i : Fin d) :
@@ -362,9 +445,311 @@ private theorem nowrap17_of_mem_ternaryErr {d : ℕ} {m e : Negacyclic ℤ d}
   rw [Negacyclic.coeffs_add, Pi.add_apply, Int.cast_add]
   linarith [abs_add_le (m.coeffs i : ℝ) (e.coeffs i : ℝ)]
 
-/-- Simultaneous passive-closeness (`1 / 17`) and exact 1-decryption-query `IND-CPA^D` break
-(`= 1` on unit-mask CKKS, `= 16 / 17` on unmodified `CKKS.ciphertextLaw`) at prime
-`q = 17, d = 1`. -/
+/-- Positive splitting-prime `d = 2 ^ 1` (`m = 1, q = 17`, `4 ∣ 16`) witness:
+`nonUnitFraction = 33 / 289 ≤ 2 / 17`, `CloseTo unitMaskLaw uniform (2 / 17)`, and
+`indCPADAdvantage = 256 / 289` on unmodified `standardCKKSScheme`. -/
+example (secretLaw : PMF (Negacyclic (ZMod 17) (2 ^ 1))) :
+    let m₀ : Negacyclic ℤ (2 ^ 1) := Negacyclic.ofCoeffs ![0, 0]
+    let m₁ : Negacyclic ℤ (2 ^ 1) := Negacyclic.ofCoeffs ![3, 0]
+    haveI : Fact (Nat.Prime 17) := ⟨by decide⟩
+    nonUnitFraction (Negacyclic (ZMod 17) (2 ^ 1)) = 33 / 289 ∧
+    nonUnitFraction (Negacyclic (ZMod 17) (2 ^ 1)) ≤ ((2 ^ 1 : ℕ) : ℝ≥0) / (17 : ℝ≥0) ∧
+    CloseTo (unitMaskLaw (2 ^ 1) 17) (PMF.uniformOfFintype (Negacyclic (ZMod 17) (2 ^ 1)))
+      ((((2 ^ 1 : ℕ) : ℝ≥0) / (17 : ℝ≥0) : ℝ≥0)) ∧
+    indCPADAdvantage (standardCKKSScheme secretLaw (ternaryErr (2 ^ 1)))
+      (liMicciancioAdversary 1 m₀ m₁) = 256 / 289 := by
+  intro m₀ m₁
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  have hdvd : 2 * 2 ^ 1 ∣ 17 - 1 := by decide
+  have hm₀ : ∀ i : Fin (2 ^ 1), |m₀.coeffs i| ≤ (3 : ℤ) := fun i => by fin_cases i <;> decide
+  have hm₁ : ∀ i : Fin (2 ^ 1), |m₁.coeffs i| ≤ (3 : ℤ) := fun i => by fin_cases i <;> decide
+  have h16 : (1 : ℝ≥0) - ((17 : ℕ) : ℝ≥0)⁻¹ = 16 / 17 := by
+    apply NNReal.coe_injective
+    have hle : (((17 : ℕ) : ℝ≥0)⁻¹ : ℝ≥0) ≤ 1 := by rw [← NNReal.coe_le_coe]; norm_num
+    rw [NNReal.coe_sub hle]; norm_num
+  have hnon : nonUnitFraction (Negacyclic (ZMod 17) (2 ^ 1)) = 33 / 289 := by
+    rw [nonUnitFraction_negacyclic_two_pow_prime_eq 1 17 hdvd, h16]
+    apply NNReal.coe_injective
+    have hle : ((16 / 17 : ℝ≥0) ^ (2 ^ 1)) ≤ 1 := by rw [← NNReal.coe_le_coe]; norm_num
+    rw [NNReal.coe_sub hle]; norm_num
+  have hstd := indCPADAdvantage_standardCKKSScheme_two_pow_prime_eq hdvd 1 secretLaw
+    (ternaryErr (2 ^ 1)) m₀ m₁ (fun _ => abs_le_one_of_mem_ternaryErr)
+    (fun _ => nowrap17_of_mem_ternaryErr hm₀) (fun _ => nowrap17_of_mem_ternaryErr hm₁)
+    ⟨0, by decide⟩
+  have h256 : ((16 / 17 : ℝ≥0) ^ (2 ^ 1)) = 256 / 289 := by
+    apply NNReal.coe_injective; norm_num
+  exact ⟨hnon, nonUnitFraction_negacyclic_two_pow_prime_le 1 17 hdvd,
+    closeTo_unitMaskLaw_uniform_two_pow_prime 1 17 hdvd, by rwa [h16, h256] at hstd⟩
+
+private def isNearMod (q x y : ℕ) : Bool :=
+  decide (x % q = y % q) || decide (x % q = (y + 1) % q) || decide ((x + 1) % q = y % q)
+
+private def ternary1DDistinguisher (q : ℕ → ℕ) :
+    ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) (fun _ => 1) q :=
+  fun κ A b =>
+    let a0 := (A 0 0 0).val
+    let b0 := (b 0 0).val
+    pure (isNearMod (q κ) b0 0 || isNearMod (q κ) b0 a0 || isNearMod (q κ) (b0 + a0) 0)
+
+private noncomputable def ternary1DVec (q : ℕ) : PMF (Fin 1 → Fin 1 → ZMod q) :=
+  (ternaryErr 1).map fun p _ i => (castPoly (q := q) p).coeffs i
+
+private theorem isNearMod_iff {q : ℕ} (m n : ℕ) :
+    isNearMod q m n = true ↔
+      (m : ZMod q) = n ∨ (m : ZMod q) = n + 1 ∨ (m : ZMod q) + 1 = n := by
+  simp only [isNearMod, Bool.or_eq_true, decide_eq_true_eq, ← ZMod.natCast_eq_natCast_iff',
+    Nat.cast_add, Nat.cast_one, or_assoc]
+
+private theorem ternary1DCheck_iff {q : ℕ} [NeZero q] (a b : ZMod q) :
+    (isNearMod q b.val 0 || isNearMod q b.val a.val || isNearMod q (b.val + a.val) 0) = true ↔
+      b ∈ ({0, 1, -1, a, a + 1, a - 1, -a, -a + 1, -a - 1} : Finset (ZMod q)) := by
+  simp only [Bool.or_eq_true, isNearMod_iff, Nat.cast_add, ZMod.natCast_zmod_val,
+    Nat.cast_zero, zero_add, Finset.mem_insert, Finset.mem_singleton]
+  constructor
+  · rintro (((h | h | h) | (h | h | h)) | (h | h | h))
+    · exact Or.inl h
+    · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr (Or.inl (eq_neg_of_add_eq_zero_left h)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (eq_sub_of_add_eq h))))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
+        (eq_neg_of_add_eq_zero_left h)))))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (by
+        linear_combination h))))))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (by
+        linear_combination h))))))))
+  · rintro (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl) <;> grind
+
+private theorem isPPT_ternary1DDistinguisher (q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (hq : Turing.MultiTapeTM.ComputableInPolyTime q
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encNat) :
+    (ternary1DDistinguisher q).IsPPT := by
+  open Turing.MultiTapeTM in
+  let encIn := ModuleLWE.encInput (fun _ => 1) (fun _ => 1) (fun _ => 1) q
+  have hκ : ComputableInPolyTime
+      (fun x : ModuleLWE.Input (fun _ => 1) (fun _ => 1) (fun _ => 1) q => x.secParam)
+      encIn encUnary :=
+    ModuleLWE.Input.computableInPolyTime_secParam ComputableInPolyTime.id'
+  have _hq' : ComputableInPolyTime
+      (fun x : ModuleLWE.Input (fun _ => 1) (fun _ => 1) (fun _ => 1) q => q x.secParam)
+      encIn encNat := hq.comp hκ
+  have _hmat := ModuleLWE.Input.computableInPolyTime_matrixResidues
+    (ComputableInPolyTime.id' (encIn := encIn))
+    (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 1)
+  have _htgt := ModuleLWE.Input.computableInPolyTime_targetResidues
+    (ComputableInPolyTime.id' (encIn := encIn))
+    (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 1)
+  have _ha : ComputableInPolyTime
+      (fun x : ModuleLWE.Input (fun _ => 1) (fun _ => 1) (fun _ => 1) q => (x.matrix 0 0 0).val)
+      encIn encNat := by
+    refine (by realize_ppt : ComputableInPolyTime
+      (fun x : ModuleLWE.Input (fun _ => 1) (fun _ => 1) (fun _ => 1) q =>
+        (((List.ofFn fun i => polyVecResidues (x.matrix i)).headD []).headD []).headD 0)
+      encIn encNat).of_enc_eq fun x => ?_
+    simp [polyVecResidues, polyResidues]
+  have _hb : ComputableInPolyTime
+      (fun x : ModuleLWE.Input (fun _ => 1) (fun _ => 1) (fun _ => 1) q => (x.target 0 0).val)
+      encIn encNat := by
+    refine (by realize_ppt : ComputableInPolyTime
+      (fun x : ModuleLWE.Input (fun _ => 1) (fun _ => 1) (fun _ => 1) q =>
+        ((polyVecResidues x.target).headD []).headD 0)
+      encIn encNat).of_enc_eq fun x => ?_
+    simp [polyVecResidues, polyResidues]
+  change Probability.IsPPTOn encIn encBool fun x =>
+    pure (isNearMod (q x.secParam) (x.target 0 0).val 0 ||
+      isNearMod (q x.secParam) (x.target 0 0).val (x.matrix 0 0 0).val ||
+      isNearMod (q x.secParam) ((x.target 0 0).val + (x.matrix 0 0 0).val) 0)
+  exact (by realize_ppt [isNearMod] : ComputableInPolyTime
+    (fun x : ModuleLWE.Input (fun _ => 1) (fun _ => 1) (fun _ => 1) q =>
+      isNearMod (q x.secParam) (x.target 0 0).val 0 ||
+      isNearMod (q x.secParam) (x.target 0 0).val (x.matrix 0 0 0).val ||
+      isNearMod (q x.secParam) ((x.target 0 0).val + (x.matrix 0 0 0).val) 0)
+    encIn encBool).isPPTOn
+
+private theorem realGame_ternary1D_eq_pure_true (q : ℕ → ℕ) [∀ κ, NeZero (q κ)] (κ : ℕ) :
+    ModuleLWE.realGame (ternary1DVec (q κ)) (ternary1DVec (q κ))
+      (ternary1DDistinguisher q κ) = PMF.pure true := by
+  simp only [ModuleLWE.realGame, ModuleLWE.eval_realExperiment, ternary1DDistinguisher, pmf_norm,
+    ProbComp.eval_pure]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun s hs =>
+    Probability.PMF.bind_eq_pure_of_forall_mem_support fun e he =>
+    Probability.PMF.bind_eq_pure_of_forall_mem_support fun A _ => ?_
+  have hmem {v : Fin 1 → Fin 1 → ZMod (q κ)} (hv : v ∈ (ternary1DVec (q κ)).support) :
+      v 0 0 = -1 ∨ v 0 0 = 0 ∨ v 0 0 = 1 := by
+    simp only [ternary1DVec, ternaryErr, PMF.support_map, Set.mem_image] at hv
+    obtain ⟨_, ⟨k, _, rfl⟩, rfl⟩ := hv
+    fin_cases k <;> simp [Negacyclic.castPoly]
+  have hsam : ModuleLWE.sample A s e 0 0 = A 0 0 0 * s 0 0 + e 0 0 := by
+    have hof := congrFun (congrArg Negacyclic.coeffs
+      (congrFun (ModuleLWE.ofCoeffs_comp_sample A s e) 0)) 0
+    simpa [Matrix.mulVec, dotProduct, Negacyclic.coeffs_mul, negacyclicMul, rotMatrix] using hof
+  refine congrArg PMF.pure ((ternary1DCheck_iff (A 0 0 0) (ModuleLWE.sample A s e 0 0)).mpr ?_)
+  rw [hsam]
+  rcases hmem hs with hs' | hs' | hs' <;> rcases hmem he with he' | he' | he' <;>
+    simp [hs', he', sub_eq_add_neg]
+
+private theorem randomGame_ternary1D_succ_le (q : ℕ → ℕ) [∀ κ, NeZero (q κ)] (κ : ℕ) :
+    Game.succProbability (ModuleLWE.randomGame (ternary1DDistinguisher q κ)) ≤
+      9 * (q κ : ℝ≥0)⁻¹ := by
+  have hinner (A : Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod (q κ))) :
+      ((PMF.uniformOfFintype (Fin 1 → Fin 1 → ZMod (q κ))).bind fun b =>
+        PMF.pure (isNearMod (q κ) (b 0 0).val 0 || isNearMod (q κ) (b 0 0).val (A 0 0 0).val ||
+          isNearMod (q κ) ((b 0 0).val + (A 0 0 0).val) 0)) true ≤
+      ((9 : ℝ≥0) * (q κ : ℝ≥0)⁻¹ : ℝ≥0) := by
+    let e1 : (Fin 1 → Fin 1 → ZMod (q κ)) ≃ ZMod (q κ) :=
+      { toFun := fun b => b 0 0
+        invFun := fun z _ _ => z
+        left_inv := fun b => funext fun i => funext fun j => by
+          rw [Fin.eq_zero i, Fin.eq_zero j]
+        right_inv := fun _ => rfl }
+    have hcard : (Finset.univ.filter fun b : Fin 1 → Fin 1 → ZMod (q κ) =>
+        (isNearMod (q κ) (b 0 0).val 0 || isNearMod (q κ) (b 0 0).val (A 0 0 0).val ||
+          isNearMod (q κ) ((b 0 0).val + (A 0 0 0).val) 0) = true).card ≤ 9 := by
+      let S : Finset (ZMod (q κ)) :=
+        {0, 1, -1, A 0 0 0, A 0 0 0 + 1, A 0 0 0 - 1, -A 0 0 0, -A 0 0 0 + 1, -A 0 0 0 - 1}
+      have hsub : (Finset.univ.filter fun b : Fin 1 → Fin 1 → ZMod (q κ) =>
+          (isNearMod (q κ) (b 0 0).val 0 || isNearMod (q κ) (b 0 0).val (A 0 0 0).val ||
+            isNearMod (q κ) ((b 0 0).val + (A 0 0 0).val) 0) = true).card ≤ S.card :=
+        Finset.card_le_card_of_injOn e1
+          (fun b hb => (ternary1DCheck_iff (A 0 0 0) (b 0 0)).mp (Finset.mem_filter.mp hb).2)
+          (fun _ _ _ _ h => e1.injective h)
+      exact hsub.trans (by
+        refine (Finset.card_insert_le _ _).trans (Nat.succ_le_succ ?_)
+        refine (Finset.card_insert_le _ _).trans (Nat.succ_le_succ ?_)
+        refine (Finset.card_insert_le _ _).trans (Nat.succ_le_succ ?_)
+        refine (Finset.card_insert_le _ _).trans (Nat.succ_le_succ ?_)
+        refine (Finset.card_insert_le _ _).trans (Nat.succ_le_succ ?_)
+        refine (Finset.card_insert_le _ _).trans (Nat.succ_le_succ ?_)
+        refine (Finset.card_insert_le _ _).trans (Nat.succ_le_succ ?_)
+        exact (Finset.card_insert_le _ _).trans (by simp))
+    rw [PMF.bind_apply, tsum_fintype]
+    simp only [PMF.uniformOfFintype_apply, PMF.pure_apply, Fintype.card_congr e1, ZMod.card,
+      mul_ite, mul_one, mul_zero, eq_comm (a := true), Finset.sum_ite, Finset.sum_const_zero,
+      add_zero, Finset.sum_const, nsmul_eq_mul, ENNReal.coe_mul, ENNReal.coe_ofNat,
+      ENNReal.coe_inv (Nat.cast_ne_zero.mpr (NeZero.ne (q κ))), ENNReal.coe_natCast]
+    exact mul_le_mul_of_nonneg_right (by exact_mod_cast hcard) (by positivity)
+  have hprob : ModuleLWE.randomGame (ternary1DDistinguisher q κ) true ≤
+      ((9 : ℝ≥0) * (q κ : ℝ≥0)⁻¹ : ℝ≥0) := by
+    simp only [ModuleLWE.randomGame, ModuleLWE.eval_randomExperiment, ternary1DDistinguisher,
+      ProbComp.eval_pure, PMF.bind_apply]
+    calc ∑' A, PMF.uniformOfFintype _ A * _
+        ≤ ∑' A, PMF.uniformOfFintype (Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod (q κ))) A *
+            ((9 : ℝ≥0) * (q κ : ℝ≥0)⁻¹ : ℝ≥0) :=
+          tsum_le_tsum fun A => mul_le_mul_of_nonneg_left (hinner A) (by positivity)
+      _ = ((9 : ℝ≥0) * (q κ : ℝ≥0)⁻¹ : ℝ≥0) := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  rw [Game.succProbability]
+  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hprob).trans_eq (ENNReal.toNNReal_coe _)
+
+/-- Negative `d = 1` witness: for any poly-time computable modulus family `q` with negligible `q⁻¹`
+(matching the premises of the retired degree-`1` prime theorem), rank-1 degree-`1`
+`DecisionModuleLWEWith` fails for ternary secrets and ternary errors via the strict-PPT
+distinguisher `ternary1DDistinguisher`. -/
+private theorem not_decisionModuleLWEWith_degOne_ternary (q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (hq : Turing.MultiTapeTM.ComputableInPolyTime q
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encNat)
+    (hq_neg : Negligible fun κ => (q κ : ℝ≥0)⁻¹) :
+    ¬ DecisionModuleLWEWith (fun _ => 1) (fun _ => 1) (fun _ => 1) q
+        (fun κ => ternary1DVec (q κ)) (fun κ => ternary1DVec (q κ)) := by
+  intro hlwe
+  have hneg := hlwe (ternary1DDistinguisher q) (isPPT_ternary1DDistinguisher q hq)
+  have hsum : Negligible fun κ =>
+      Game.advantage (ModuleLWE.realGame (ternary1DVec (q κ)) (ternary1DVec (q κ))
+        (ternary1DDistinguisher q κ))
+        (ModuleLWE.randomGame (ternary1DDistinguisher q κ)) +
+      9 * (q κ : ℝ≥0)⁻¹ :=
+    hneg.add (hq_neg.const_mul 9)
+  refine Cslib.Crypto.not_negligible_const (c := (1 : ℝ≥0)) one_ne_zero
+    (negligible_of_le hsum fun κ => ?_)
+  have hreal : Game.succProbability (ModuleLWE.realGame (ternary1DVec (q κ)) (ternary1DVec (q κ))
+      (ternary1DDistinguisher q κ)) = 1 := by
+    rw [realGame_ternary1D_eq_pure_true q κ, Game.succProbability]
+    simp
+  have hrand := randomGame_ternary1D_succ_le q κ
+  rw [Game.advantage, hreal, NNReal.nnDist_eq]
+  exact le_trans (tsub_le_iff_right.mp le_rfl) (add_le_add (le_max_left _ _) hrand)
+
+/-- Concrete parameter-free negative `d = 1` witness at `q κ = 2 ^ κ + 1`: refutes
+`DecisionModuleLWEWith` at degree `d = 1` for ternary secrets and errors with zero free
+parameters. -/
+example :
+    let q : ℕ → ℕ := fun κ => 2 ^ κ + 1
+    have : ∀ κ, NeZero (q κ) := fun κ => ⟨by positivity⟩
+    ¬ DecisionModuleLWEWith (fun _ => 1) (fun _ => 1) (fun _ => 1) q
+        (fun κ => ternary1DVec (q κ)) (fun κ => ternary1DVec (q κ)) := by
+  intro q
+  have : ∀ κ, NeZero (q κ) := fun κ => ⟨by positivity⟩
+  have hq : Turing.MultiTapeTM.ComputableInPolyTime q
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encNat := by
+    have hpow := Turing.MultiTapeTM.ComputableInPolyTime.binary_two_pow
+    realize_ppt [q]
+  have hneg : Negligible fun κ => (q κ : ℝ≥0)⁻¹ :=
+    negligible_of_le Cslib.Crypto.negligible_inv_two_pow fun κ => by
+      refine inv_anti₀ (by positivity) ?_
+      have hle : (2 : ℕ) ^ κ ≤ q κ := Nat.le_succ _
+      exact_mod_cast hle
+  exact not_decisionModuleLWEWith_degOne_ternary q hq hneg
+
+open Classical in
+/-- Explicit 2-Enc, 0-Dec passive `INDCPAAdversary` breaking zero-noise symmetric unit-mask CKKS. -/
+private noncomputable def twoEncZeroNoisePassiveBreak {d q : ℕ} (m₀ m₁ : Negacyclic ℤ d) :
+    INDCPAAdversary (Negacyclic ℤ d) (Ciphertext d q) Unit Unit :=
+  fun _ => do
+    let ct₀ ← ProbOracleComp.query (INDCPAQuery.enc 0 0)
+    let ct₁ ← ProbOracleComp.query (INDCPAQuery.enc m₀ m₁)
+    if h : IsUnit ct₀.mask then
+      return decide (ct₁.phase (h.unit⁻¹.val * ct₀.body) = castPoly m₁)
+    else
+      return false
+
+/-- Negative 2-Enc / 0-Dec passive-break witness on zero-noise symmetric unit-mask CKKS at
+`d = 2, q = 17`: single-ciphertext passive advantage is identically `0`
+(`unitMaskCiphertextLaw_uniformSecret_eq`), yet `twoEncZeroNoisePassiveBreak` achieves
+`indCPAAdvantage = 1` (and `indCPADAdvantage = 1` via `liftPassiveAdversary`) with `0` decryption
+queries, confirming that 1-Enc security does not isolate `Dec` or imply 2-Enc passive `IND-CPA`. -/
+example :
+    let secretLaw := PMF.uniformOfFintype (Negacyclic (ZMod 17) 2)
+    let scheme := unitMaskCKKSScheme (d := 2) (q := 17) secretLaw (PMF.pure 0)
+    let B := twoEncZeroNoisePassiveBreak (d := 2) (q := 17) 0 1
+    unitMaskCiphertextLaw secretLaw (PMF.pure 0) 0 =
+      unitMaskCiphertextLaw secretLaw (PMF.pure 0) 1 ∧
+    DecQueryBounded (Out := Negacyclic ℤ 2) (liftPassiveAdversary B) 0 ∧
+    indCPAAdvantage scheme B = 1 ∧
+    indCPADAdvantage scheme (liftPassiveAdversary B) = 1 := by
+  intro secretLaw scheme B
+  have hgame (b : Bool) : indCPAGame scheme b B = PMF.pure b := by
+    unfold indCPAGame
+    simp only [scheme, unitMaskCKKSScheme, B, twoEncZeroNoisePassiveBreak, unitMaskLaw,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, indCPAOracle, runWith_norm,
+      pmf_norm, ite_self]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun s _ =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun u₀ _ =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun u₁ _ => ?_
+    have hmask : (CKKS.encrypt s u₀.val 0 0).mask = u₀.val := by rw [CKKS.encrypt_eq]
+    have hu : IsUnit (CKKS.encrypt s u₀.val 0 0).mask := by rw [hmask]; exact u₀.isUnit
+    have hrec : hu.unit⁻¹.val * (CKKS.encrypt s u₀.val 0 0).body = s := by
+      have hval : hu.unit.val = u₀.val := hu.unit_spec.trans hmask
+      have hbody : (CKKS.encrypt s u₀.val 0 0).body = hu.unit.val * s := by
+        rw [hval, CKKS.encrypt_eq]; simp
+      rw [hbody, ← mul_assoc, Units.inv_mul, one_mul]
+    rw [dite_eq_left hu]
+    simp only [runWith_norm, pmf_norm, hrec, CKKS.phase_encrypt, add_zero]
+    cases b
+    · have hne : (0 : Negacyclic (ZMod 17) 2) ≠ 1 := fun h => by
+        have h0 := congrArg (fun p : Negacyclic (ZMod 17) 2 => p.coeffs 0) h
+        exact absurd h0 (by decide)
+      simp [hne]
+    · simp
+  have hadv : indCPAAdvantage scheme B = 1 := by
+    rw [indCPAAdvantage, hgame false, hgame true, Game.advantage_pure_false_left]
+    simp [Game.succProbability]
+  exact ⟨unitMaskCiphertextLaw_uniformSecret_eq (PMF.pure 0) 0 1,
+    decQueryBounded_liftPassiveAdversary B, hadv,
+    (indCPADAdvantage_liftPassiveAdversary scheme B).trans hadv⟩
+
+/-- Degree-`1` prime `q = 17` sanity check exercising `closeTo_unitMaskLaw_uniform_prime`,
+`liMicciancioAdversary` (`DecQueryBounded _ 1`), and exact `= 1` / `= 16 / 17` query-level attack
+advantages (see the negative `d = 1` witness above for why short-secret 1D Module-LWE fails). -/
 example (secretLaw : PMF (Negacyclic (ZMod 17) 1)) :
     let m₀ : Negacyclic ℤ 1 := Negacyclic.ofCoeffs ![0]
     let m₁ : Negacyclic ℤ 1 := Negacyclic.ofCoeffs ![3]

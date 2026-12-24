@@ -12,14 +12,14 @@ public import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.LiMicciancio
 public import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.TFHEVariance
 
 /-!
-# CKKS `IND-CPA^D`, Li–Micciancio Key-Recovery Separation, and TFHE Blind-Rotation Noise Variance
+# CKKS `IND-CPA^D` Simulation Bounds, Li-Micciancio Attacks, and TFHE Blind-Rotation Noise Variance
 
 Umbrella module publicly re-exporting three FHE depth components built directly on
 `CslibFrontier.Crypto.Computational.RLWE.CKKS`, `CslibFrontier.Crypto.Computational.RLWE.TFHE`,
 `CslibFrontier.Crypto.Computational.RLWE.RGSW`, and
 `CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Smudging`:
 
-1. **Approximate HE `IND-CPA^D` security & noise-flooding restoration**
+1. **Approximate HE `IND-CPA^D` game & concrete noise-flooding simulation lemmas**
    (`CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.INDCPAD`):
    * Structured stateful `IND-CPA^D` oracle (`ApproxHEScheme`, `INDCPADEntry`, `INDCPADState`,
      `INDCPADQuery`, `indCPADOracle`, `indCPADRealGame`, `indCPADAdvantage`) restricting decryption
@@ -27,25 +27,37 @@ Umbrella module publicly re-exporting three FHE depth components built directly 
    * Exact game-law equivalence at `q_D = 0` with passive `IND-CPA`
      (`indCPADRealGame_eq_passive_of_decQueryBounded_zero`) and simulated-to-passive game-law
      equivalence (`indCPADSimGame_eq_indCPAGame_toPassiveAdversary`).
-   * Smudging / noise-flooding restoration theorem (`indCPADAdvantage_le_sim_add_two_mul`,
-     `indCPADGuessAdvantage_le_sim_add_mul`): bounding `IND-CPA^D` advantage by
-     `indCPADSimAdvantage + 2 * q_D * δ` whenever each valid decryption query is within
-     total-variation distance `δ` of a key-independent simulator, instantiated for fresh CKKS
-     encryptions (`Op = Empty`) via `ThresholdFHE.polySmudging_closeTo`.
-2. **Li–Micciancio key-recovery attack & one-time passive vs. `IND-CPA^D` separation on CKKS**
+   * Concrete smudging / noise-flooding statistical-simulation lemmas
+     (`indCPADAdvantage_le_sim_add_two_mul`, `indCPADGuessAdvantage_le_sim_add_mul`,
+     `indCPADAdvantage_ckksFloodedFreshScheme_le`): bounding `IND-CPA^D` advantage by
+     `indCPADSimAdvantage + 2 * q_D * δ` for unbounded `ProbOracleComp` adversaries, instantiated
+     on symmetric-key (`PK = Unit`) fresh CKKS encryptions (`Op = Empty`) with un-decoded
+     `Negacyclic ℤ d` output via `ThresholdFHE.polySmudging_closeTo` (not an end-to-end
+     computational `IND-CPA^D` security theorem: no `IsOraclePPT` witness for `toPassiveAdversary`
+     and no RLWE / Module-LWE passive composition), paired with coefficientwise and `CKKS.decode`
+     approximate-correctness bounds (`ckksFloodedDecComp_coeff_error_le`,
+     `ckksFloodedDecComp_decode_error_le`, `ckksFloodedFreshScheme_dec_error_le`).
+2. **Li-Micciancio algebraic key recovery, unit-mask CKKS one-time indistinguishability, and
+   unbounded 2-Enc/1-Dec query-level attack steps**
    (`CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.LiMicciancio`):
    * General algebraic key recovery (`recoverSecret_encrypt_eq`, `recoverSecret_of_decrypt_eq`)
      over `Negacyclic (ZMod q) d` for both centered-lift phase and complex-slot `CKKS.decrypt`.
-   * One-time (single-ciphertext) passive indistinguishability of unit-mask CKKS for arbitrary/short
-     secrets directly from rank-1 `DecisionModuleLWEWith` with zero novel assumptions
-     (`unitMask_oneTime_advantage_le_prime`, `unitMask_oneTime_indistinguishable_of_moduleLWEWith`,
-     `unitMask_oneTime_indistinguishable_of_moduleLWEWith_prime`, plus unconditional one-time-pad
-     equality `unitMaskCiphertextLaw_uniformSecret_eq` for a uniform secret).
-   * Explicit 1-decryption-query `IND-CPA^D` break witnesses achieving exact advantage `1` on
-     unit-mask CKKS (`indCPADAdvantage_unitMaskCKKSScheme_eq_one`,
-     `indCPADAdvantage_unitMaskCKKSDecodedScheme_eq_one`) and exact advantage
-     `card R_qˣ / card R_q` (`= 1 - 1 / q` for prime `q`, `d = 1`) on unmodified
+   * One-time (single-ciphertext) passive indistinguishability of unit-mask CKKS from rank-1
+     `DecisionModuleLWEWith` at power-of-two splitting primes `d κ = 2 ^ (m κ + 1)` with
+     `2 * 2 ^ (m κ + 1) ∣ q κ - 1` (`nonUnitFraction_negacyclic_two_pow_prime_le`,
+     `unitMask_oneTime_advantage_le_two_pow_prime`,
+     `unitMask_oneTime_indistinguishable_of_moduleLWEWith`,
+     `unitMask_oneTime_indistinguishable_of_moduleLWEWith_two_pow_prime`, plus unconditional
+     one-time-pad equality `unitMaskCiphertextLaw_uniformSecret_eq` for a uniform secret; degree
+     `d = 1` short-secret/short-error 1D Module-LWE is broken in PPT whenever `B_s * B_e = o(q)`).
+   * Unbounded/non-PPT, 2-Enc/1-Dec query-level `IND-CPA^D` attack steps on symmetric-key
+     (`PK = Unit`) CKKS (relying on exact infinite-precision `ℂ` in the decoded-slot variant; these
+     do not establish a PPT or multi-query `IND-CPA` vs. `IND-CPA^D` separation): exact advantage
+     `1` on unit-mask CKKS (`indCPADAdvantage_unitMaskCKKSScheme_eq_one`,
+     `indCPADAdvantage_unitMaskCKKSDecodedScheme_eq_one`) and exact advantage `card R_qˣ / card R_q`
+     (`= (1 - 1 / q) ^ (2 ^ m)` at splitting primes `2 * 2 ^ m ∣ q - 1`) on unmodified
      `CKKS.ciphertextLaw` (`indCPADAdvantage_standardCKKSScheme_eq`,
+     `indCPADAdvantage_standardCKKSScheme_two_pow_prime_eq`,
      `indCPADAdvantage_standardCKKSScheme_prime_eq`).
 3. **TFHE external-product & `n`-step blind-rotation additive noise-variance bounds**
    (`CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.TFHEVariance`):
