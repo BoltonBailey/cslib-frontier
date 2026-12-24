@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.MeasureTheory.Function.Round
 import CslibFrontier.Foundations.MeasureTheory.Group.UnitAddCircle
 import CslibFrontier.Foundations.MeasureTheory.Measure.ProdMap
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Mixture
+import CslibFrontier.Foundations.Probability.Gaussian.InnerProductTail
 import CslibFrontier.Foundations.Probability.Gaussian.MassBounds
 import CslibFrontier.Foundations.Probability.Gaussian.Periodization
 import CslibFrontier.Foundations.Probability.Gaussian.Projection
@@ -30,6 +31,7 @@ import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.UniformRelabel
+import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.MeasureTheory.Function.Floor
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
@@ -104,6 +106,10 @@ is formalized or claimed here.
   `Cslib.ForMathlib.ZLattice.closeTo_map_roundMod_discreteGaussianInt`: elementary 1-D periodic
   unit-interval Gaussian tail bound (`1 / Δ + 3 / s` for `0 < Δ`), continuous-to-discrete floor
   discretization (`1 / s`), and shifted `roundMod` discretization (`1 / 2 ^ k + 4 / s`).
+* `Cslib.ForMathlib.ProbabilityTheory.roundedGaussian_tail_le` and
+  `Cslib.ForMathlib.ProbabilityTheory.discreteLWESample_wrongSecret_prob_le`: symmetric
+  interval-tail bound for `roundedGaussian q β` and 1-D LWE wrong-secret agreement probability
+  bound.
 
 ## References
 
@@ -944,6 +950,107 @@ theorem roundedGaussian_eq_toPMF (q : ℕ) [NeZero q] (α : ℝ) :
     roundedGaussian q α =
       ((gaussianReal 0 ((α ^ 2 / (2 * Real.pi)).toNNReal)).map (roundMod q)).toPMF := by
   rfl
+
+/-- Symmetric interval-tail bound for `ProbabilityTheory.roundedGaussian q β`: the event that a
+sample lies strictly outside `[-rad, rad]` modulo `q` (encoded as `2 * rad < (e + rad).val`) has
+probability at most `2 * Real.exp (-Real.pi * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2)`. -/
+theorem roundedGaussian_tail_le (q : ℕ) [NeZero q] (rad : ℕ) (β : ℝ) :
+    ((roundedGaussian q β).toOuterMeasure
+      {e : ZMod q | 2 * rad < (e + (rad : ZMod q)).val}).toReal ≤
+      2 * Real.exp (-Real.pi * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2) := by
+  let E : Set (ZMod q) := {e | 2 * rad < (e + (rad : ZMod q)).val}
+  by_cases hrad : 2 * rad < q
+  · set v : NNReal := ((β * (q : ℝ)) ^ 2 / (2 * Real.pi)).toNNReal
+    have hv_eq : (v : ℝ) = (β * (q : ℝ)) ^ 2 / (2 * Real.pi) := Real.coe_toNNReal _ (by positivity)
+    let fl : ℝ → ZMod q := fun x => ((⌊x + 1 / 2⌋ : ℤ) : ZMod q)
+    have hfl : Measurable fl :=
+      (measurable_of_countable (Int.cast : ℤ → ZMod q)).comp
+        ((Monotone.measurable fun _ _ h => Int.floor_mono h).comp
+          (measurable_id.add measurable_const))
+    have hmeas : ((roundedGaussian q β).toOuterMeasure E).toReal =
+        (gaussianReal 0 v).real (fl ⁻¹' E) := by
+      rw [measureReal_def,
+        ← PMF.toMeasure_apply_eq_toOuterMeasure_apply _ MeasurableSet.of_discrete,
+        roundedGaussian_eq_toPMF_map_floor, Measure.toPMF_toMeasure,
+        Measure.map_apply hfl MeasurableSet.of_discrete]
+    have hsub : fl ⁻¹' E ⊆ {x : ℝ | (rad : ℝ) ≤ x} ∪ {x : ℝ | (rad : ℝ) ≤ -x} := by
+      intro x hx
+      by_contra hnot
+      simp only [Set.mem_union, Set.mem_ofPred_eq, not_or, not_le] at hnot
+      have hlo : -(rad : ℤ) ≤ ⌊x + 1 / 2⌋ := Int.le_floor.mpr (by push_cast; linarith)
+      have hhi : ⌊x + 1 / 2⌋ < (rad : ℤ) + 1 := Int.floor_lt.mpr (by push_cast; linarith)
+      have hcast : fl x + (rad : ZMod q) = (((⌊x + 1 / 2⌋ + (rad : ℤ)).toNat : ℕ) : ZMod q) := by
+        have hz : ((⌊x + 1 / 2⌋ + (rad : ℤ)).toNat : ℤ) = ⌊x + 1 / 2⌋ + (rad : ℤ) :=
+          Int.toNat_of_nonneg (by omega)
+        simpa only [fl, Int.cast_natCast, Int.cast_add] using
+          (congrArg (Int.cast (R := ZMod q)) hz).symm
+      have hval : (fl x + (rad : ZMod q)).val ≤ 2 * rad := by
+        rw [hcast, ZMod.val_natCast_of_lt (by omega)]
+        omega
+      exact (not_lt.mpr hval) hx
+    have hsg := hasSubgaussianMGF_id_gaussianReal_zero v
+    have hpos := hsg.measure_ge_le (ε := (rad : ℝ)) (Nat.cast_nonneg rad)
+    have hneg := hsg.neg.measure_ge_le (ε := (rad : ℝ)) (Nat.cast_nonneg rad)
+    have hexp : -(rad : ℝ) ^ 2 / (2 * (v : ℝ)) =
+        -Real.pi * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2 := by
+      rw [hv_eq]
+      by_cases hβ : β = 0
+      · simp [hβ]
+      · have hq0 : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
+        field_simp [hβ, hq0]
+    rw [hmeas]
+    refine ((measureReal_mono hsub).trans (measureReal_union_le _ _)).trans ?_
+    refine (add_le_add hpos hneg).trans_eq ?_
+    rw [← two_mul, hexp]
+  · have hE : {e : ZMod q | 2 * rad < (e + (rad : ZMod q)).val} = ∅ :=
+      Set.eq_empty_iff_forall_notMem.mpr fun e he =>
+        hrad ((he : 2 * rad < (e + (rad : ZMod q)).val).trans (ZMod.val_lt _))
+    rw [hE, measure_empty, ENNReal.toReal_zero]
+    positivity
+
+/-- For any `1`-D LWE secret `s`, error distribution `χ`, wrong guess `s' ≠ s 0` modulo prime `q`,
+shift `w`, and threshold `k`, the probability that all `m` samples simultaneously satisfy
+`((X i).1 0 * (s' - s 0) + w).val ≤ k` is at most `(((k + 1 : ℕ) : ℝ) / q) ^ m`. -/
+theorem discreteLWESample_wrongSecret_prob_le {q m : ℕ} [Fact q.Prime]
+    (s : Fin 1 → ZMod q) (χ : PMF (ZMod q)) {s' : ZMod q} (hne : s' ≠ s 0)
+    (w : ZMod q) (k : ℕ) :
+    (PMF.pi fun _ : Fin m => discreteLWESample q s χ).toOuterMeasure
+        {X | ∀ i : Fin m, ((X i).1 0 * (s' - s 0) + w).val ≤ k} ≤
+      ENNReal.ofReal ((((k + 1 : ℕ) : ℝ) / (q : ℝ)) ^ m) := by
+  let μ₁ := discreteLWESample q s χ
+  let A : Finset (ZMod q) := Finset.univ.filter fun a => (a * (s' - s 0) + w).val ≤ k
+  have hcard : A.card ≤ k + 1 := by
+    refine (Finset.card_le_card_of_injOn (fun a : ZMod q => (a * (s' - s 0) + w).val)
+      (t := Finset.range (k + 1))
+      (fun a ha => Finset.mem_range.mpr (Nat.lt_succ_of_le (Finset.mem_filter.mp ha).2))
+      fun a₁ _ a₂ _ h => ?_).trans_eq (Finset.card_range _)
+    exact mul_right_cancel₀ (sub_ne_zero.mpr hne) (add_right_cancel (ZMod.val_injective q h))
+  have h1 : μ₁.map (fun p => p.1 0) = PMF.uniformOfFintype (ZMod q) := by
+    simp only [μ₁, discreteLWESample, PMF.map_bind, PMF.map_comp, Function.comp_def]
+    refine (congrArg (PMF.bind (PMF.uniformOfFintype (Fin 1 → ZMod q)))
+      (funext fun a => PMF.map_const χ (a 0))).trans ?_
+    exact (PMF.bind_pure_comp (fun a : Fin 1 → ZMod q => a 0) _).trans
+      (PMF.uniformOfFintype_map_equiv (Equiv.funUnique (Fin 1) (ZMod q)))
+  have hma : (PMF.pi fun _ : Fin m => μ₁).map (fun X i => (X i).1 0) =
+      PMF.uniformOfFintype (Fin m → ZMod q) := by
+    rw [← PMF.iid_eq_pi μ₁ m]
+    exact (PMF.iid_map μ₁ (fun p => p.1 0) m).symm.trans (h1 ▸ PMF.iid_uniformOfFintype m)
+  have hrew : (PMF.pi fun _ : Fin m => μ₁).toOuterMeasure
+      {X | ∀ i : Fin m, ((X i).1 0 * (s' - s 0) + w).val ≤ k} =
+      (PMF.uniformOfFintype (Fin m → ZMod q)).toOuterMeasure
+        ((Fintype.piFinset fun _ : Fin m => A : Finset (Fin m → ZMod q)) : Set _) := by
+    rw [← hma, PMF.toOuterMeasure_map_apply]
+    congr 1
+    ext X
+    simp [A]
+  rw [hrew, PMF.toOuterMeasure_apply_finset]
+  simp only [PMF.uniformOfFintype_apply, Finset.sum_const, nsmul_eq_mul, Fintype.card_piFinset,
+    Finset.prod_const, Finset.card_univ, Fintype.card_fin, Fintype.card_fun, ZMod.card]
+  have hqR : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr (NeZero.pos q)
+  rw [div_pow, ENNReal.ofReal_div_of_pos (by positivity), div_eq_mul_inv,
+    ENNReal.ofReal_pow (Nat.cast_nonneg _), ENNReal.ofReal_pow (Nat.cast_nonneg _),
+    ENNReal.ofReal_natCast, ENNReal.ofReal_natCast, Nat.cast_pow, Nat.cast_pow]
+  exact mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.pow_le_pow_left hcard m) zero_le
 
 end ProbabilityTheory
 

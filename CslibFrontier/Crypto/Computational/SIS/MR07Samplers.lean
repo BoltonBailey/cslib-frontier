@@ -81,6 +81,7 @@ list samplers directly to `idealGridSample` on `GridRep B q × intLattice B` (vi
 
 * `Cslib.Crypto.SIS.MR07.computableInPolyTime_intTableToRatTable`,
   `Cslib.Crypto.SIS.MR07.computableInPolyTime_intTableMulVec`,
+  `Cslib.Crypto.SIS.MR07.length_intTableMulVec`,
   `Cslib.Crypto.SIS.MR07.intTableMulVec_getD`,
   `Cslib.Crypto.SIS.MR07.ratSolve_intTable_real_spec`,
   `Cslib.Crypto.SIS.MR07.closeTo_eval_sampleModNat_clog_add_zmod`: shared polynomial-time
@@ -158,6 +159,10 @@ theorem computableInPolyTime_intTableToRatTable :
 def intTableMulVec (B : IntTable) (v : List ℤ) : List ℤ :=
   (List.range B.numRows).map fun r =>
     ListMatrix.dotProduct B.numCols (B.rows.getD r []) v
+
+@[simp] theorem length_intTableMulVec (B : IntTable) (v : List ℤ) :
+    (intTableMulVec B v).length = B.numRows := by
+  simp [intTableMulVec]
 
 /-- Polynomial-time certificate for `intTableMulVec`. -/
 @[local fun_prop]

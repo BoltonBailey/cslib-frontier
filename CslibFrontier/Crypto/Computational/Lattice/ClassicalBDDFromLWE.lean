@@ -299,40 +299,13 @@ private theorem closeTo_eval_sampleDComp_zero_coords {n : ℕ}
           (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hrSq)) 0).map
         fun v => List.ofFn fun j => (intLatticeBasis B hB).repr v j)
       (ENNReal.ofReal ((1 / 2 : ℝ) ^ precBits)) := by
-  let inp := SampleDInput.ofPrecision (RowTable.ofMatrix B) (List.replicate n 0) rSq precBits
-  let b := intLatticeBasis B hB
-  have : DiscreteTopology (Submodule.span ℤ (Set.range
-      fun j : Fin n => WithLp.toLp 2 fun i : Fin n => (B i j : ℝ))) :=
-    inferInstanceAs (DiscreteTopology (intLattice B))
-  have hbase := closeTo_eval_sampleDComp_ofPrecision (RowTable.ofMatrix B) (List.replicate n 0)
-    rSq precBits B rfl rfl (fun i j => RowTable.entry_ofMatrix_of_lt B i.isLt j.isLt)
-    ((linearIndependent_intCol_iff_det_ne_zero B).mpr hB) hrSq hs
-  have hc0 : (WithLp.toLp 2 fun i : Fin n => ((List.replicate n (0 : ℚ)).getD i.val 0 : ℝ)) = 0 :=
-    by
-    ext i
-    simp [List.getD_eq_getElem?_getD]
-  rw [hc0] at hbase
-  let toLat : List ℤ → intLattice B := fun z =>
-    ⟨∑ j : Fin n, z.getD j.val 0 • intCol B j,
-      Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)⟩
-  let toCoords : intLattice B → List ℤ := fun v => List.ofFn fun j => b.repr v j
-  have hbase' : CloseTo ((ProbComp.eval (sampleDComp inp)).map toLat)
-      (discreteGaussian (intLattice B) (Real.sqrt (rSq : ℝ))
-        (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hrSq)) 0)
-      (ENNReal.ofReal ((1 / 2 : ℝ) ^ precBits)) := hbase
-  have hmap := hbase'.map toCoords
-  rw [PMF.map_comp] at hmap
-  have hlhs : (ProbComp.eval (sampleDComp inp)).map (toCoords ∘ toLat) =
-      ProbComp.eval (sampleDComp inp) := by
-    refine (Cslib.Probability.PMF.map_congr_on_support _ _ id fun z hz => ?_).trans (PMF.map_id _)
-    have hlen : z.length = n := length_eq_of_mem_support_sampleDComp inp hz
-    have hsum : toLat z = ∑ j : Fin n, z.getD j.val 0 • b j := by
-      apply Subtype.ext
-      simp [toLat, b]
-    refine List.ext_getElem (by simp [toCoords, hlen]) fun k _ hk₂ => ?_
-    have hkz : k < z.length := hk₂
-    simp [toCoords, hsum, Finsupp.single_apply, hkz]
-  rwa [hlhs] at hmap
+  have hc0 : (WithLp.toLp 2 fun i : Fin n =>
+      ((List.replicate n (0 : ℚ)).getD i.val 0 : ℝ)) = 0 :=
+    PiLp.ext fun _ => by simp [List.getD_eq_getElem?_getD]
+  simpa only [hc0] using closeTo_eval_sampleDComp_ofPrecision_basis_coords
+    (RowTable.ofMatrix B) (List.replicate n 0) rSq precBits B (intLattice B)
+    (intLatticeBasis B hB) (fun j => coe_intLatticeBasis_apply B hB j) rfl rfl
+    (fun i j => RowTable.entry_ofMatrix_of_lt B i.isLt j.isLt) hrSq hs
 
 private theorem isPPTOn_sampleDComp_zero {α : Type} {encCtx : α ↪ List Bool}
     {basis : α → IntTable} {rSq : α → ℚ} {precBits : α → ℕ}
