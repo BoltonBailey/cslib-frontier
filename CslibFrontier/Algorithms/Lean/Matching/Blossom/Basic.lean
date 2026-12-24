@@ -61,10 +61,12 @@ the bases of consecutive sub-blossoms. Consequently:
 ## Main results
 
 * `Blossom.base_mem_verts`: `b.base ∈ b.verts`.
-* `Blossom.endpoints_internalMatching_perm`:
-  `(b.base :: endpoints b.internalMatching).Perm b.verts.toList`.
-* `Blossom.odd_card_verts`, `Blossom.three_le_card_verts`: odd cardinality and size `≥ 3` for
-  non-trivial blossoms.
+* `Blossom.endpoints_internalMatching_perm`, `Blossom.perm_bases_append_internalMatching`:
+  `(b.base :: endpoints b.internalMatching).Perm b.verts.toList` and its extension across lists of
+  blossoms.
+* `Blossom.odd_card_verts`, `Blossom.three_le_card_verts`, `Blossom.mem_verts_of_mem_allEdges`,
+  `Blossom.two_mul_nonTrivialCount_le_card`: odd cardinality, size `≥ 3`, cycle-edge endpoint
+  containment, and non-trivial blossom count bound.
 * `Blossom.countP_crossesCut_eq_one_of_extends`: every nested odd cut in `b` is crossed once by
   any perfect matching extending `b.internalMatching`.
 * `Blossom.verts_reroot`, `Blossom.oddSetEntries_reroot_perm`, `Blossom.allEdges_reroot_symm`,
@@ -415,44 +417,22 @@ theorem structValid_node_iff (w : ℕ) (head : BlossomSlot (Blossom n) n)
 
 /-! ### Internal matching coverage and nested cut fullness -/
 
-private theorem perm_foldr_union_toList {l : List (Finset (Fin n))}
-    (hdisj : l.Pairwise Disjoint) :
-    (l.flatMap Finset.toList).Perm (l.foldr (· ∪ ·) (∅ : Finset (Fin n))).toList := by
-  induction l with
-  | nil => simp
-  | cons s l ih =>
-    rw [List.pairwise_cons] at hdisj
-    rw [List.flatMap_cons, List.foldr_cons]
-    refine ((ih hdisj.2).append_left _).trans ?_
-    have hd := Cslib.ForMathlib.Finset.disjoint_foldr_union hdisj.1
-    rw [List.perm_ext_iff_of_nodup
-      (List.nodup_append.mpr ⟨Finset.nodup_toList _, Finset.nodup_toList _,
-        fun _ hx1 _ hx2 heq => Finset.disjoint_left.mp hd (Finset.mem_toList.mp hx1)
-          (heq ▸ Finset.mem_toList.mp hx2)⟩)
-      (Finset.nodup_toList _)]
-    simp
-
-private theorem perm_bases_append_flatMap {l : List (BlossomSlot (Blossom n) n)}
-    (hval : ∀ s ∈ l, (s.sub.base :: endpoints s.sub.internalMatching).Perm s.sub.verts.toList) :
-    ((l.map fun s => s.sub.base) ++ endpoints (l.flatMap fun s => s.sub.internalMatching)).Perm
-      (l.flatMap fun s => s.sub.verts.toList) := by
-  induction l with
-  | nil => simp [endpoints]
-  | cons s l ih =>
-    rw [List.map_cons, List.flatMap_cons, endpoints_append, List.flatMap_cons]
-    have hs := hval s List.mem_cons_self
-    have hl := ih fun t ht => hval t (List.mem_cons_of_mem _ ht)
-    have hswap : ((s.sub.base :: l.map fun t => t.sub.base) ++
-        (endpoints s.sub.internalMatching ++
-          endpoints (l.flatMap fun t => t.sub.internalMatching))).Perm
-        ((s.sub.base :: endpoints s.sub.internalMatching) ++
-          ((l.map fun t => t.sub.base) ++
-            endpoints (l.flatMap fun t => t.sub.internalMatching))) := by
-      simp only [List.cons_append]
-      refine List.Perm.cons _ ?_
-      rw [← List.append_assoc, ← List.append_assoc]
-      exact List.perm_append_comm.append_right _
-    exact hswap.trans (hs.append hl)
+/-- Across a list of blossoms whose bases and internal matching endpoints each permute their vertex
+lists, the bases together with all internal matching endpoints form a permutation of the
+concatenated vertex lists. -/
+theorem perm_bases_append_internalMatching {α : Type*} (f : α → Blossom n) {l : List α}
+    (hval : ∀ x ∈ l,
+      ((f x).base :: endpoints (f x).internalMatching).Perm (f x).verts.toList) :
+    ((l.map fun x => (f x).base) ++
+      endpoints (l.flatMap fun x => (f x).internalMatching)).Perm
+      (l.flatMap fun x => (f x).verts.toList) := by
+  have hend : endpoints (l.flatMap fun x => (f x).internalMatching) =
+      l.flatMap fun x => endpoints (f x).internalMatching := by
+    simp only [endpoints_eq_flatMap, List.flatMap_assoc]
+  rw [hend]
+  exact (List.map_append_flatMap_perm l (fun x => (f x).base)
+    (fun x => endpoints (f x).internalMatching)).trans
+    (List.Perm.flatMap_left l fun x hx => hval x hx)
 
 /-- **Internal matching coverage**: for a structurally valid blossom `b`, its base together with
 the endpoints of `b.internalMatching` form a permutation of `b.verts.toList`. -/
@@ -478,8 +458,8 @@ theorem endpoints_internalMatching_perm :
     have hflat_eq : ((head :: tail).flatMap fun s => s.sub.verts.toList) =
         (((head :: tail).map fun s => s.sub.verts).flatMap Finset.toList) := by
       rw [List.flatMap_map]
-    exact (h1.trans (perm_bases_append_flatMap hrec)).trans
-      (hflat_eq ▸ perm_foldr_union_toList (List.pairwise_map.mpr hdisj))
+    exact (h1.trans (perm_bases_append_internalMatching BlossomSlot.sub hrec)).trans
+      (hflat_eq ▸ Cslib.ForMathlib.Finset.perm_foldr_union_toList (List.pairwise_map.mpr hdisj))
 termination_by b => sizeOf b
 decreasing_by simpa only [Blossom.node.sizeOf_spec] using hsz
 
@@ -506,6 +486,77 @@ theorem three_le_card_verts {w : ℕ} {head : BlossomSlot (Blossom n) n}
     simp only [oddSlotEdges, List.length_append, List.length_cons] at hcard
     omega
   | [] | [_] => simp at hlen
+
+/-- Every cycle edge in `b.allEdges` connects two distinct vertices inside `b.verts`. -/
+theorem mem_verts_of_mem_allEdges :
+    ∀ {b : Blossom n}, b.StructValid → ∀ {e : Fin n × Fin n}, e ∈ b.allEdges →
+      e.1 ∈ b.verts ∧ e.2 ∈ b.verts ∧ e.1 ≠ e.2
+  | .leaf _, _, _, he => by rw [allEdges_leaf] at he; cases he
+  | .node w head tail, hb, e, he => by
+    obtain ⟨htail, hsub, hdisj, halign, _⟩ := (structValid_node_iff w head tail).mp hb
+    rw [allEdges_node, List.mem_append] at he
+    rcases he with he | he
+    · obtain ⟨s, hs, hes⟩ := List.mem_flatMap.mp he
+      have hsz := sizeOf_sub_lt_node_of_mem w head tail hs
+      obtain ⟨h1, h2, hne⟩ := mem_verts_of_mem_allEdges (hsub s hs) hes
+      exact ⟨mem_verts_node_iff.mpr ⟨s, hs, h1⟩,
+        mem_verts_node_iff.mpr ⟨s, hs, h2⟩, hne⟩
+    · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp he
+      obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hs
+      have ha := halign k hk
+      have hne_idx : k ≠ (k + 1) % (head :: tail).length := by
+        have hlen : 3 ≤ (head :: tail).length := by simp only [List.length_cons]; omega
+        by_cases hlast : k + 1 < (head :: tail).length
+        · rw [Nat.mod_eq_of_lt hlast]; omega
+        · have : k + 1 = (head :: tail).length := by omega
+          rw [this, Nat.mod_self]; omega
+      have hk' : (k + 1) % (head :: tail).length < (head :: tail).length :=
+        Nat.mod_lt _ (List.length_pos_of_ne_nil (List.cons_ne_nil head tail))
+      have hdisj_k : Disjoint (head :: tail)[k].sub.verts
+          (head :: tail)[(k + 1) % (head :: tail).length].sub.verts := by
+        rcases Nat.lt_or_gt_of_ne hne_idx with hlt | hgt
+        · exact List.pairwise_iff_getElem.mp hdisj k _ hk hk' hlt
+        · exact (List.pairwise_iff_getElem.mp hdisj _ k hk' hk hgt).symm
+      exact ⟨mem_verts_node_iff.mpr ⟨_, List.getElem_mem hk, ha.1⟩,
+        mem_verts_node_iff.mpr ⟨_, List.getElem_mem hk', ha.2⟩,
+        fun heq => by
+          simp only [CycleEdge.toPair] at heq
+          exact Finset.disjoint_left.mp hdisj_k ha.1 (heq ▸ ha.2)⟩
+termination_by b => sizeOf b
+decreasing_by simpa only [Blossom.node.sizeOf_spec] using hsz
+
+/-- Every structurally valid blossom satisfies `2 * nonTrivialCount + 1 ≤ verts.card`. -/
+theorem two_mul_nonTrivialCount_le_card :
+    ∀ {b : Blossom n}, b.StructValid → 2 * b.nonTrivialCount + 1 ≤ b.verts.card
+  | .leaf v, _ => by
+    rw [nonTrivialCount_leaf, verts_leaf]
+    simp
+  | .node w head tail, hb => by
+    obtain ⟨htail, hsub, hdisj, _, _⟩ := (structValid_node_iff w head tail).mp hb
+    have hnt := nonTrivialCount_node w head tail
+    have hcard : (Blossom.node w head tail).verts.card =
+        ((head :: tail).map fun s => s.sub.verts.card).sum := by
+      rw [verts_node]
+      have hp : ((head :: tail).map fun s => s.sub.verts).Pairwise Disjoint :=
+        List.pairwise_map.mpr hdisj
+      simpa only [List.map_map, Function.comp_def] using
+        Cslib.ForMathlib.Finset.card_foldr_union_of_pairwise hp
+    have hih : ∀ s ∈ head :: tail, 2 * s.sub.nonTrivialCount + 1 ≤ s.sub.verts.card :=
+      fun s hs => by
+      have hsz := sizeOf_sub_lt_node_of_mem w head tail hs
+      exact two_mul_nonTrivialCount_le_card (hsub s hs)
+    have hsum : ((head :: tail).map fun s => 2 * s.sub.nonTrivialCount + 1).sum ≤
+        ((head :: tail).map fun s => s.sub.verts.card).sum :=
+      List.sum_le_sum hih
+    have hlin : ((head :: tail).map fun s => 2 * s.sub.nonTrivialCount + 1).sum =
+        2 * ((head :: tail).map fun s => s.sub.nonTrivialCount).sum + (head :: tail).length := by
+      rw [List.sum_map_add, List.sum_map_mul_left, List.map_const', List.sum_replicate_nat,
+        mul_one]
+    rw [hnt, hcard]
+    simp only [List.length_cons] at hlin
+    omega
+termination_by b => sizeOf b
+decreasing_by simpa only [Blossom.node.sizeOf_spec] using hsz
 
 /-- Every entry in `b.oddSetEntries` has odd vertex cardinality. -/
 theorem odd_card_of_mem_oddSetEntries :

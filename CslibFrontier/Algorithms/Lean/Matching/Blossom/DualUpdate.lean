@@ -63,8 +63,9 @@ top-level blossom is unchanged, and every cross-blossom edge changes by
 * `DualState.edgeDual_update_same_blossom`: edges inside a top-level blossom are dual-invariant.
 * `DualState.edgeDual_update_diff_blossom`: cross-blossom edges change by `(l₁.sign + l₂.sign) * Δ`.
 * `DualState.isFeasible_update`: feasibility preservation under valid step size `Δ`.
-* `OddSetDual.even_slack_of_same_effPot_parity`, `DualState.effPot_parity_update`: exact
-  integrality of the outer–outer half-slack step under `2 * δ` scaling.
+* `OddSetDual.even_slack_of_same_effPot_parity`, `DualState.effPot_parity_update`,
+  `effPot_parity_inside_blossom`: exact integrality of the outer–outer half-slack step under
+  `2 * δ` scaling and uniform effective-potential parity within tight blossoms.
 * `OddSetDual.effPot_eq_of_filter_pos_perm`, `OddSetDual.edgeDual_eq_of_filter_pos_perm`,
   `OddSetDual.isFeasible_iff_of_filter_pos_perm`: dual invariance under zero-weight shells and
   permutations of odd sets.
@@ -636,6 +637,57 @@ theorem isFeasible_iff_of_filter_pos_perm {d₁ d₂ : OddSetDual n}
   simp only [IsFeasible, edgeDual_eq_of_filter_pos_perm hv hperm]
 
 end OddSetDual
+
+/-- Within any structurally valid blossom whose cycle edges all have even `edgeDual`, all vertices
+have the same parity of `effPot`. -/
+theorem effPot_parity_inside_blossom {d : OddSetDual n} :
+    ∀ {b : Blossom n}, b.StructValid →
+      (∀ e ∈ b.allEdges, Even (d.edgeDual e)) →
+      ∀ u ∈ b.verts, ∀ v ∈ b.verts, Even (d.effPot u) ↔ Even (d.effPot v)
+  | .leaf x, _, _, u, hu, v, hv => by
+    rw [Blossom.verts_leaf, Finset.mem_singleton] at hu hv
+    subst hu
+    subst hv
+    rfl
+  | .node w head tail, hb, heven, u, hu, v, hv => by
+    obtain ⟨_, hsub, _, halign, _⟩ := (Blossom.structValid_node_iff w head tail).mp hb
+    set ring := head :: tail
+    have hslot_par : ∀ s ∈ ring, ∀ x ∈ s.sub.verts, ∀ y ∈ s.sub.verts,
+        Even (d.effPot x) ↔ Even (d.effPot y) := fun s hs => by
+      have hsz := Blossom.sizeOf_sub_lt_node_of_mem w head tail hs
+      exact effPot_parity_inside_blossom (hsub s hs) (fun e he =>
+        heven e (by
+          rw [Blossom.allEdges_node, List.mem_append]
+          exact Or.inl (List.mem_flatMap.mpr ⟨s, hs, he⟩)))
+    have hstep : ∀ (k : ℕ) (hk : k + 1 < ring.length),
+        Even (d.effPot ring[k].sub.base) ↔ Even (d.effPot ring[k + 1].sub.base) := by
+      intro k hk
+      have hk0 : k < ring.length := by omega
+      have ha := halign k hk0
+      have hmod : (k + 1) % ring.length = k + 1 := Nat.mod_eq_of_lt hk
+      simp only [hmod] at ha
+      have he_mem : ring[k].edge.toPair ∈ (Blossom.node w head tail).allEdges := by
+        rw [Blossom.allEdges_node, List.mem_append]
+        exact Or.inr (List.mem_map.mpr ⟨ring[k], List.getElem_mem hk0, rfl⟩)
+      have hpar_e := (d.even_edgeDual_iff_effPot_parity _ _).mp (heven _ he_mem)
+      have hp1 := hslot_par ring[k] (List.getElem_mem hk0) _ (Blossom.base_mem_verts _) _ ha.1
+      have hp2 := hslot_par ring[k + 1] (List.getElem_mem hk) _ ha.2 _ (Blossom.base_mem_verts _)
+      exact hp1.trans (hpar_e.trans hp2)
+    have hto0 : ∀ (k : ℕ) (hk : k < ring.length),
+        Even (d.effPot ring[k].sub.base) ↔ Even (d.effPot ring[0].sub.base) := by
+      intro k
+      induction k with
+      | zero => intro _; rfl
+      | succ k ih => intro hk; exact (hstep k hk).symm.trans (ih (by omega))
+    obtain ⟨su, hsu, hus⟩ := Blossom.mem_verts_node_iff.mp hu
+    obtain ⟨sv, hsv, hvs⟩ := Blossom.mem_verts_node_iff.mp hv
+    obtain ⟨iu, hiu, rfl⟩ := List.mem_iff_getElem.mp hsu
+    obtain ⟨iv, hiv, rfl⟩ := List.mem_iff_getElem.mp hsv
+    exact (hslot_par _ (List.getElem_mem hiu) _ hus _ (Blossom.base_mem_verts _)).trans
+      ((hto0 iu hiu).trans ((hto0 iv hiv).symm.trans
+        (hslot_par _ (List.getElem_mem hiv) _ (Blossom.base_mem_verts _) _ hvs)))
+termination_by b => sizeOf b
+decreasing_by simpa only [Blossom.node.sizeOf_spec] using hsz
 
 /-! ### Non-vacuity witness -/
 
