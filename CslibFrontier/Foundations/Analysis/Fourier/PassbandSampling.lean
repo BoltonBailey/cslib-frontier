@@ -58,6 +58,8 @@ before, by arithmetic on `W` complex numbers per second.
   baseband representations of the filter and of the input.
 * `Cslib.SamplingTheorem.hasSum_filter_mul_sinc`: the output of a real integrable filter at any
   time, from the same samples.
+* `Cslib.SamplingTheorem.abs_filter_sub_sum_le`: the error at any time if only finitely many samples
+  of the filter are used.
 
 ## References
 
@@ -81,13 +83,14 @@ book assumes a real signal in Theorem 7.7.12 (vi); `baseband_eq_convolution` doe
 Proposition 7.7.11 assumes a real signal and a real integrable filter; `baseband_fourier_mul` does
 not, but it says nothing about a filter that is not integrable, for which both sides are `0`. The
 exercise is stated for integrable signals and has no printed answer. The formula for the samples and
-its use in `hasSum_filter_mul_sinc` are the answer given here.
+its use in `hasSum_filter_mul_sinc` are the answer given here. `abs_filter_sub_sum_le` is not in the
+book.
 -/
 
 public section
 
 open MeasureTheory Set Filter ContinuousLinearMap
-open scoped FourierTransform ComplexConjugate Real Convolution Topology
+open scoped FourierTransform ComplexConjugate Real Convolution DiscreteConvolution Topology
 
 namespace Cslib.SamplingTheorem
 
@@ -495,6 +498,14 @@ theorem hasSum_basebandFilter_mul_baseband (h : ℝ → ℂ) (hX : MemLp X 2)
     baseband_eq_fourierInv]
   exact H
 
+/-- The output of a real filter is real. -/
+private theorem convolution_im_eq_zero {h x : ℝ → ℂ} (realh : ∀ t, (h t).im = 0)
+    (real : ∀ t, (x t).im = 0) (t : ℝ) : ((h ⋆[mul ℂ ℂ] x) t).im = 0 := by
+  have e (s : ℝ) : mul ℂ ℂ (h s) (x (t - s)) = (((h s).re * (x (t - s)).re : ℝ) : ℂ) := by
+    rw [mul_apply']
+    apply Complex.ext <;> simp [realh, real]
+  simp only [convolution_def, e, integral_complex_ofReal, Complex.ofReal_im]
+
 /-- **Filtering a passband signal by its complex samples.** The output of a real integrable filter,
 at every time, from the samples of the baseband representations of the input and the filter: the
 samples are convolved, and the result is the sequence of samples from which
@@ -509,11 +520,94 @@ theorem hasSum_filter_mul_sinc {h : ℝ → ℂ} (hh : Integrable h) (realh : �
   rw [out]
   refine (hasSum_baseband_mul_sinc (memLp_fourier_mul hh hX) (fun t => ?_)
     (band.mono fun f hf h' => by rw [hf h', mul_zero]) hW t).congr_fun fun n => ?_
-  · rw [← out, convolution_def]
-    have e (s : ℝ) : mul ℂ ℂ (h s) (𝓕⁻ X (t - s)) = (((h s).re * (𝓕⁻ X (t - s)).re : ℝ) : ℂ) := by
-      rw [mul_apply']
-      apply Complex.ext <;> simp [realh, real]
-    simp only [e, integral_complex_ofReal, Complex.ofReal_im]
+  · rw [← out, convolution_im_eq_zero realh real]
   · simp only [sub_mul, (hasSum_basebandFilter_mul_baseband h hX band hW (n * T)).tsum_eq]
+
+/-- The energy of a real passband signal from samples taken at the times `t - n T`. -/
+private theorem hasSum_norm_baseband_sub_sq (hX : MemLp X 2) (real : ∀ t, (𝓕⁻ X t).im = 0)
+    (band : ∀ᵐ f, W / 2 < |(|f| - f₀)| → X f = 0) (hW : W ≤ 1 / T) (t : ℝ) :
+    HasSum (fun n : ℤ => 2 * T * ‖baseband f₀ X (t - n * T)‖ ^ 2) (∫ s, ‖𝓕⁻ X s‖ ^ 2) := by
+  have move (Z : ℝ → ℂ) (s : ℝ) : 𝓕⁻ (fun f => 𝐞 (t * f) * Z f) s = 𝓕⁻ Z (s + t) := by
+    rw [fourierInv_apply, fourierInv_apply]
+    refine integral_congr_ae (ae_of_all _ fun f => ?_)
+    beta_reduce
+    rw [← mul_assoc, ← coe_fourierChar_add]
+    congr 3
+    ring
+  have hX' : MemLp (fun f => (𝐞 (t * f) : ℂ) * X f) 2 := by
+    refine hX.of_le (.mul (by have := Real.continuous_fourierChar; fun_prop)
+      hX.aestronglyMeasurable) (ae_of_all _ fun f => by simp)
+  have h := hasSum_norm_baseband_sq hX' (fun s => by rw [move]; exact real _)
+    (band.mono fun f hf h' => by rw [hf h', mul_zero]) hW
+  simp only [move] at h
+  rw [integral_add_right_eq_self (fun s => ‖𝓕⁻ X s‖ ^ 2) t] at h
+  refine ((Equiv.neg ℤ).hasSum_iff.mpr h).congr_fun fun n => ?_
+  have e : (Ioi 0).indicator (fun f => (𝐞 (t * f) : ℂ) * X f) =
+      fun f => 𝐞 (t * f) * (Ioi 0).indicator X f :=
+    funext fun _ => indicator_mul_right _ _ _
+  simp only [Function.comp_apply, baseband, shiftDown, e, move, norm_mul, Circle.norm_coe, one_mul]
+  rw [Equiv.neg_apply, Int.cast_neg, neg_mul, neg_add_eq_sub]
+
+/-- **Filtering a passband signal with finitely many coefficients.** If only the samples of
+`basebandFilter` at the times `k T` with `k ∈ S` are used, the output of a real integrable filter
+changes at no time by more than `√(2 * T * E) * √E'`. Here `E` is the sum of the squared absolute
+values of the samples left out, and `E'` is the energy of the input. -/
+theorem abs_filter_sub_sum_le {h : ℝ → ℂ} (hh : Integrable h) (realh : ∀ t, (h t).im = 0)
+    (hX : MemLp X 2) (real : ∀ t, (𝓕⁻ X t).im = 0)
+    (band : ∀ᵐ f, W / 2 < |(|f| - f₀)| → X f = 0) (hW : W ≤ 1 / T) (S : Finset ℤ) (t : ℝ) :
+    |((h ⋆[mul ℂ ℂ] 𝓕⁻ X) t).re - 2 * (𝐞 (f₀ * t) *
+        ∑ k ∈ S, T * (basebandFilter f₀ W h (k * T) * baseband f₀ X (t - k * T))).re| ≤
+      √(2 * T * ∑' k : {k // k ∉ S}, ‖basebandFilter f₀ W h (k * T)‖ ^ 2) *
+        √(∫ s, ‖𝓕⁻ X s‖ ^ 2) := by
+  rcases le_or_gt T 0 with hT | hT
+  · simp [fourierInv_eq_zero_of_nonpos hT hW band]
+  have hX₁ := integrable_of_passband hX band
+  have out (t : ℝ) := convolution_fourierInv hh hX₁ t
+  have band' : ∀ᵐ f, W / 2 < |(|f| - f₀)| → 𝓕 h f * X f = 0 :=
+    band.mono fun f hf h' => by rw [hf h', mul_zero]
+  have hY := memLp_fourier_mul hh hX
+  set a : ℤ → ℂ := fun k => basebandFilter f₀ W h (k * T)
+  set b : ℤ → ℂ := fun k => baseband f₀ X (t + k * T)
+  -- The coefficients and the samples have finite energy.
+  have ha : Summable fun k => ‖a k‖ ^ 2 := by
+    have hH := memLp_passband_fourier hh f₀ W
+    have := (hasSum_norm_sample_sq hT (memLp_baseband hH f₀)
+      ((baseband_band (passband_fourier_band h f₀ W)).mono fun f h hf =>
+        h ((half_band hW).trans_lt hf))).summable
+    rw [← baseband_eq_fourierInv, summable_mul_left_iff hT.ne'] at this
+    exact this
+  have hb : HasSum (fun k => 2 * T * ‖b k‖ ^ 2) (∫ s, ‖𝓕⁻ X s‖ ^ 2) := by
+    refine ((Equiv.neg ℤ).hasSum_iff.mpr
+      (hasSum_norm_baseband_sub_sq hX real band hW t)).congr_fun fun k => ?_
+    simp [b]
+  have hc : Summable fun k => ‖((S : Set ℤ)ᶜ.indicator a) k‖ ^ 2 :=
+    ha.of_nonneg_of_le (fun _ => by positivity) fun k => by
+      gcongr
+      exact norm_indicator_le_norm_self _ _
+  have hb' : Summable fun k => ‖b k‖ ^ 2 := (summable_mul_left_iff (by positivity)).mp hb.summable
+  have bound := (summable_and_norm_convolution_le hc hb' 0).2
+  have tail : baseband f₀ (fun f => 𝓕 h f * X f) t -
+      ∑ k ∈ S, T * (basebandFilter f₀ W h (k * T) * baseband f₀ X (t - k * T)) =
+        T * ((S : Set ℤ)ᶜ.indicator a ⋆ᵣ₊ b) 0 := by
+    have all := hasSum_basebandFilter_mul_baseband h hX band hW t
+    rw [← all.tsum_eq, ← all.summable.sum_add_tsum_subtype_compl S, add_sub_cancel_left,
+      convolution_apply, ← tsum_mul_left]
+    refine (tsum_subtype (S : Set ℤ)ᶜ fun k : ℤ =>
+      (T * (basebandFilter f₀ W h (k * T) * baseband f₀ X (t - k * T)) : ℂ)).trans
+      (tsum_congr fun k => ?_)
+    by_cases hk : k ∈ S <;> simp [hk, a, b, sub_eq_add_neg]
+  have energy : ∑' k, ‖((S : Set ℤ)ᶜ.indicator a) k‖ ^ 2 =
+      ∑' k : {k // k ∉ S}, ‖basebandFilter f₀ W h (k * T)‖ ^ 2 := by
+    refine Eq.trans (tsum_congr fun k => ?_) (tsum_subtype (S : Set ℤ)ᶜ fun k => ‖a k‖ ^ 2).symm
+    by_cases hk : k ∈ S <;> simp [hk]
+  rw [out, fourierInv_eq_two_mul_re (integrable_of_passband hY band') hY (fun s => by
+      rw [← out, convolution_im_eq_zero realh real]) f₀ t, Complex.ofReal_re, ← mul_sub,
+    ← Complex.sub_re, ← mul_sub, tail, abs_mul, abs_two, ← hb.tsum_eq, tsum_mul_left, ← energy,
+    Real.sqrt_mul (by positivity : 0 ≤ 2 * T), Real.sqrt_mul (by positivity : 0 ≤ 2 * T),
+    mul_mul_mul_comm, Real.mul_self_sqrt (by positivity)]
+  refine (mul_le_mul_of_nonneg_left (Complex.abs_re_le_norm _) zero_le_two).trans ?_
+  rw [norm_mul, Circle.norm_coe, one_mul, norm_mul, Complex.norm_real, Real.norm_of_nonneg hT.le,
+    ← mul_assoc]
+  gcongr
 
 end Cslib.SamplingTheorem

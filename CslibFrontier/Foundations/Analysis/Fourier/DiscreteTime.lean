@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Complex.Circle
 public import Mathlib.Topology.Algebra.InfiniteSum.DiscreteConvolution
 import CslibFrontier.Foundations.RingTheory.RootsOfUnity.Principal
+import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.Normed.Group.FunctionSeries
 import Mathlib.Analysis.Normed.Module.FiniteDimension
 import Mathlib.LinearAlgebra.Complex.FiniteDimensional
@@ -103,6 +104,22 @@ private def fiberEquiv (n : ℤ) : ℤ ≃ DiscreteConvolution.addFiber n where
 theorem convolution_apply (h x : ℤ → ℂ) (n : ℤ) : (h ⋆ᵣ₊ x) n = ∑' k, h k * x (n - k) := by
   rw [DiscreteConvolution.addRingConvolution_apply, ← (fiberEquiv n).tsum_eq]
   rfl
+
+/-- **Cauchy-Schwarz inequality for filters.** If the impulse response and the input have finite
+energy, the convolution sum converges absolutely, and no output sample exceeds the product of the
+square roots of the two energies. -/
+theorem summable_and_norm_convolution_le (hh : Summable fun n => ‖h n‖ ^ 2)
+    (hx : Summable fun n => ‖x n‖ ^ 2) (n : ℤ) : Summable (fun k => h k * x (n - k)) ∧
+      ‖(h ⋆ᵣ₊ x) n‖ ≤ √(∑' k, ‖h k‖ ^ 2) * √(∑' k, ‖x k‖ ^ 2) := by
+  have hx' : Summable fun k => ‖x (n - k)‖ ^ 2 := (Equiv.subLeft n).summable_iff.mpr hx
+  have e : ∑' k, ‖x (n - k)‖ ^ 2 = ∑' k, ‖x k‖ ^ 2 :=
+    (Equiv.subLeft n).tsum_eq fun k => ‖x k‖ ^ 2
+  have cs := Real.summable_and_inner_le_Lp_mul_Lq_tsum_of_nonneg Real.HolderConjugate.two_two
+    (f := fun k => ‖h k‖) (g := fun k => ‖x (n - k)‖) (fun _ => norm_nonneg _)
+    (fun _ => norm_nonneg _) (by simpa using hh) (by simpa using hx')
+  simp only [Real.rpow_two, ← Real.sqrt_eq_rpow, ← norm_mul, e] at cs
+  rw [convolution_apply]
+  exact ⟨cs.1.of_norm, (norm_tsum_le_tsum_norm cs.1).trans cs.2⟩
 
 /-- **Complex exponentials are eigenfunctions of every filter**, and the frequency response is the
 eigenvalue. The source assumes a stable filter, that is, a summable `h`. For any other `h` both
