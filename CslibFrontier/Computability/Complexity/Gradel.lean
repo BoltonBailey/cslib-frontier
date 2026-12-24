@@ -19,10 +19,25 @@ import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.Power
 /-!
 # Grädel's characterization of polynomial time
 
-Grädel's theorem says that SO∃-Horn logic captures polynomial time on ordered structures with
-successor. On the library's canonically ordered finite structures (`Fin n` with `n ≥ 2`), this
-module proves the full equivalence between `HornDefinable` and native `P` over the source-only
-binary structure encoding `encStructure`:
+Grädel's theorem ([Gradel1992]; [Gradel2007, Theorems 3.2.17–3.2.18 and Exercise 3.2.20]) says
+that existential second-order Horn logic (`SO∃-Horn`) captures polynomial time on ordered
+structures with successor. On the library's canonically ordered finite structures (`Fin n` with
+`n ≥ 2`), this module proves the BIT-proviso form of that equivalence between `HornDefinable` and
+native `P` over the source-only binary structure encoding `encStructure`.
+
+**Guard-syntax and vocabulary scope:** `HornDefinable` (defined in
+`CslibFrontier/Logics/SecondOrder/Horn/Ordered.lean`) quantifies over
+`ESO.Horn.Sentence (language (succLanguage L))` with quantifier-free guards. Here `succLanguage L`
+adds primitive non-wrapping successor `succ` to `L`, and `Ordered.language` further adjoins the
+canonical numeric vocabulary (`≤`, `BIT`, and the constants `0`, `1`, and `max`, computed from the
+universe size rather than supplied as input tables, as in `ImmermanVardi.lean` and
+`GradelKrom.lean`). In the converse direction (`P ⊆ SO∃-Horn`:
+`HornDefinable.of_encodedLanguage_mem_P` and `hornDefinable_iff_encodedLanguage_mem_P`), built-in
+`BIT` (alongside `≤`, `0`, `1`, and `max`) remains available in the quantifier-free guards without
+elimination, whereas in the upper bound (`SO∃-Horn ⊆ P`: `HornDefinable.encodedLanguage_mem_P`)
+allowing these extra numeric symbols strengthens the inclusion. The `BIT`-free
+successor-plus-endpoints form of [Gradel1992] and [Gradel2007, Exercise 3.2.20] (quantifier-free
+guards over `L`, successor, `0`, and `max` without built-in `BIT`) is not proved here.
 
 * **Upper bound (`SO∃-Horn ⊆ P`):** every `HornDefinable` query translates into FO(LFP)
   (`HornDefinable.lfpDefinable`) and is decided in polynomial time by the FO(LFP) model checker
@@ -32,7 +47,7 @@ binary structure encoding `encStructure`:
   universe `Fin (n ^ k)`. Pulling that sentence back along `Vocabulary.orderedPowerInterpretation`
   via `FullTupleInterpretation.onHornSentence` and eliminating first-order quantifiers from clause
   guards on successor structures (`HornDefinable.of_sentence`) yields a quantifier-free guarded
-  SO∃-Horn sentence over `succLanguage L`.
+  SO∃-Horn sentence over `language (succLanguage L)`.
 
 It also places `HornDefinable` inside ordered ESO definability: the SO∃-Horn sentence translates
 into an existential second-order sentence with the same meaning (`ESO.Horn.Sentence.toESO`).
@@ -40,11 +55,13 @@ into an existential second-order sentence with the same meaning (`ESO.Horn.Sente
 ## Main results
 
 * `Cslib.Logic.FO.Ordered.HornDefinable.encodedLanguage_mem_P`: SO∃-Horn definable ordered
-  queries are in native `P`.
+  queries over `language (succLanguage L)` are in native `P`.
 * `Cslib.Logic.FO.Ordered.HornDefinable.of_encodedLanguage_mem_P`: native polynomial-time ordered
-  queries are `HornDefinable`.
-* `Cslib.Logic.FO.Ordered.hornDefinable_iff_encodedLanguage_mem_P`: **Grädel's theorem** —
-  `SO∃-Horn` captures native polynomial time on canonically ordered finite structures.
+  queries are `HornDefinable` (with quantifier-free guards over `language (succLanguage L)`,
+  including built-in `≤`, `BIT`, `0`, `1`, and `max`).
+* `Cslib.Logic.FO.Ordered.hornDefinable_iff_encodedLanguage_mem_P`: **Grädel's theorem** (with
+  canonical numeric symbols) — `SO∃-Horn` over `language (succLanguage L)` captures native
+  polynomial time on canonically ordered finite structures.
 * `Cslib.Logic.FO.Ordered.HornDefinable.compl`: `SO∃-Horn` definability is closed under complement.
 * `Cslib.Logic.FO.Ordered.ESODefinable.of_horn`,
   `Cslib.Logic.FO.Ordered.HornDefinable.esoDefinable`: SO∃-Horn definability implies ordered
@@ -54,10 +71,12 @@ into an existential second-order sentence with the same meaning (`ESO.Horn.Sente
 
 * [E. Grädel, *Finite Model Theory and Descriptive Complexity*][Gradel2007], Theorems 3.2.17–3.2.18
   (pp. 147–148) and Exercise 3.2.20 (p. 148), for the upper bound, the Horn computation tableau on
-  ordered structures, and guard quantifier elimination using successor.
+  ordered structures, and guard quantifier elimination using successor. The textbook exercise uses
+  successor and endpoint constants without `BIT`; here `HornDefinable` uses
+  `language (succLanguage L)` with built-in `≤`, `BIT`, `0`, `1`, and `max`.
 * [E. Grädel, *Capturing complexity classes by fragments of second-order logic*][Gradel1992],
-  for the SO∃-Horn characterization of polynomial time on successor structures. Section and
-  theorem locators are unverified.
+  for the SO∃-Horn characterization of polynomial time on successor structures (without `BIT`, not
+  proved here). Section and theorem locators are unverified.
 * [N. Immerman, *Relational Queries Computable in Polynomial Time*][Immerman1986], Theorem 1,
   for the FO(LFP) step.
 -/
@@ -73,15 +92,21 @@ open Cslib.Complexity
 variable {L : Language}
 
 /-- **SO∃-Horn definable queries are in polynomial time.** This is the upper bound of Grädel's
-theorem, for the existing source-only structure encoding. -/
+theorem for `HornDefinable` (quantifier-free guards over `language (succLanguage L)`, including
+built-in `≤`, `BIT`, `0`, `1`, `max`, and successor) under the source-only structure encoding. -/
 theorem HornDefinable.encodedLanguage_mem_P [L.IsRelational] {K : Query L}
     (hK : HornDefinable K) (v : Vocabulary L) : K.encodedLanguage v ∈ P encStructure :=
   hK.lfpDefinable.encodedLanguage_mem_P v
 
-/-- **Every native polynomial-time ordered query is SO∃-Horn definable.** This is the converse
-direction of Grädel's theorem: the deterministic polynomial-time tableau is expressed as an
-SO∃-Horn sentence over `Fin (M.size ^ k)`, pulled back along the full-tuple power interpretation,
-and lowered to quantifier-free guards over `succLanguage L`. -/
+/-- **Every native polynomial-time ordered query is SO∃-Horn definable (with canonical numeric
+symbols).** This is the converse direction of Grädel's theorem on the library's canonical ordered
+structures: the deterministic polynomial-time tableau is expressed as an SO∃-Horn sentence over
+`Fin (M.size ^ k)`, pulled back along the full-tuple power interpretation, and lowered to
+quantifier-free guards over `language (succLanguage L)`. Because `HornDefinable` uses
+`language (succLanguage L)` rather than `succLanguage L` alone, the resulting quantifier-free
+guards may use built-in `≤`, `BIT`, `0`, `1`, and `max` alongside successor; the `BIT`-free
+successor-plus-endpoints form of [Gradel1992] and [Gradel2007, Exercise 3.2.20] is not proved
+here. -/
 theorem HornDefinable.of_encodedLanguage_mem_P [L.IsRelational]
     (v : Vocabulary L) {K : Query L} (hK : K.encodedLanguage v ∈ P encStructure) :
     HornDefinable K := by
@@ -104,8 +129,12 @@ theorem HornDefinable.of_encodedLanguage_mem_P [L.IsRelational]
     (encStructure (encode v M))
     (fun s p => v.realize_inputSymbol hw ((Nat.lt_succ_self _).trans hlen) s p) hlen).symm
 
-/-- **Grädel's theorem (`SO∃-Horn = P`):** an ordered query is SO∃-Horn definable if and only if
-its source-only encoded language is decidable in native polynomial time. -/
+/-- **Grädel's theorem (`SO∃-Horn = P`, with canonical numeric symbols):** on canonically ordered
+finite structures (`Fin n`, `n ≥ 2`), an ordered query is `HornDefinable` (quantifier-free guards
+over `language (succLanguage L)`, including built-in `≤`, `BIT`, `0`, `1`, `max`, and successor)
+if and only if its source-only encoded language is decidable in native polynomial time. The
+`BIT`-free successor-plus-endpoints form of [Gradel1992] and [Gradel2007, Exercise 3.2.20] is not
+proved here. -/
 theorem hornDefinable_iff_encodedLanguage_mem_P [L.IsRelational]
     (v : Vocabulary L) (K : Query L) :
     HornDefinable K ↔ K.encodedLanguage v ∈ P encStructure :=

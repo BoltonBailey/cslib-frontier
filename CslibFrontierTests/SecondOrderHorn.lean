@@ -34,7 +34,9 @@ checking both positive and negative structures at `n = 2` and `n = 3`. The third
 `FullTupleInterpretation.onHornSentence` at dimension `k = 2` on concrete positive and negative
 structures. The fourth part tests `HornDefinable.of_encodedLanguage_mem_P` and
 `hornDefinable_iff_encodedLanguage_mem_P` end-to-end on native polynomial-time deciders, alongside
-positive and negative machine controls for `Gradel.Tableau.acceptanceHornSentence`. -/
+positive and negative machine controls for `Gradel.Tableau.acceptanceHornSentence` and a
+vocabulary-scope witness confirming that `HornDefinable` guards inhabit
+`language (succLanguage L)` with built-in `BIT`. -/
 
 @[expose] public section
 
@@ -859,6 +861,50 @@ example :
     exact absurd h (by decide)
 
 end TableauControls
+
+/-- Single-clause SO∃-Horn sentence over `G = language (succLanguage Language.graph)` with an
+atomic `Ordered.bit` guard forbidding `BIT(max, 0)`, witnessing that `HornDefinable` allows
+built-in `BIT` directly in quantifier-free guards without eliminating `BIT` into `succLanguage`. -/
+noncomputable def evenMaxBitSentence : ESO.Horn.Sentence G where
+  Var := Empty
+  arity := Empty.elim
+  clauses :=
+    [ { width := 0
+        guard := Ordered.bit (succLanguage Language.graph) (Ordered.max _) (Ordered.zero _)
+        body := []
+        head := none } ]
+
+/-- Vocabulary-scope witness: `evenMaxBitSentence` is quantifier-free over
+`language (succLanguage Language.graph)`, witnesses `HornDefinable` for the query
+`¬ (M.size - 1).testBit 0`, holds on `Fin 3` (`max = 2`, bit `0` is `false`), and fails on
+`Fin 2` (`max = 1`, bit `0` is `true`). -/
+theorem hornDefinable_evenMaxBit_scope_witness :
+    evenMaxBitSentence.IsQF ∧
+    HornDefinable { M : Ordered.Structure Language.graph | ¬ (M.size - 1).testBit 0 } ∧
+    evenMaxBitSentence.Realize (loopGraph 3 (by decide) (fun _ => false)) ∧
+    ¬ evenMaxBitSentence.Realize (loopGraph 2 (by decide) (fun _ => false)) := by
+  have hqf : evenMaxBitSentence.IsQF := by
+    intro C hC
+    rcases List.mem_singleton.mp hC with rfl
+    exact (BoundedFormula.IsAtomic.rel _ _).isQF
+  have hreal : ∀ M : Ordered.Structure Language.graph,
+      evenMaxBitSentence.Realize M ↔ ¬ (M.size - 1).testBit 0 := fun M => by
+    let _ : Fact (2 ≤ M.size) := ⟨M.size_ge_two⟩
+    constructor
+    · rintro ⟨R, hR⟩ hbit
+      have h0 := hR _ (List.mem_cons_self ..) Fin.elim0
+      simp only [Ordered.realize_bit, Ordered.realize_max_val, Ordered.realize_zero_val] at h0
+      exact h0 hbit (fun _ h => nomatch h)
+    · intro hbit
+      refine ⟨fun i => i.elim, fun C hC => ?_⟩
+      rcases List.mem_singleton.mp hC with rfl
+      intro v hguard _
+      simp only [Ordered.realize_bit, Ordered.realize_max_val,
+        Ordered.realize_zero_val] at hguard
+      exact hbit hguard
+  refine ⟨hqf, ⟨evenMaxBitSentence, hqf, fun M => (hreal M).symm⟩, ?_, ?_⟩
+  · exact (hreal _).mpr (by decide)
+  · exact mt (hreal _).mp (by decide)
 
 end GradelCapture
 
