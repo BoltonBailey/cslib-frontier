@@ -22,8 +22,9 @@ and party `1 : Fin 2` is the client (input holder).
 
 This is an original library construction adapting the verifiable `2HashDH` VOPRF idealization of
 [JareckiKiayiasKrawczyk2014] (locator not verified), the ticket-counted UC OPRF framework of
-[JareckiKiayiasKrawczykXu2016] (locator not verified), and IETF RFC 9497 (2023), mode `0x01`
-(locator not verified) to this library's pull-based port model; it is not a literal transcription
+[JareckiKiayiasKrawczykXu2016] (locator not verified),
+and IRTF RFC 9497 (2023), Section 3.1 (`modeVOPRF = 0x01`) and Section 3.3.2 (VOPRF Protocol) to
+this library's pull-based port model; it is not a literal transcription
 of a published box. Key departures from textbook push-based UC boxes:
 
 * *Two fixed parties, one session, one pending slot.* There are no session identifiers, no party
@@ -139,7 +140,9 @@ are tracked in `#17987` (Milestones 2 and 5) and `#5293`.
   (locator not verified): ticketed UC OPRF framework.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   Section 11.6.3 (pp. 454–456): OPRF background.
-* IETF RFC 9497 (2023), mode `0x01` (VOPRF; locator not verified): protocol background.
+* [A. Davidson, A. Faz-Hernandez, N. Sullivan, C. A. Wood, *Oblivious Pseudorandom Functions
+  (OPRFs) Using Prime-Order Groups*][DavidsonFazHernandezSullivanWood2023], IRTF RFC 9497, December
+  2023, Section 3.1 (`modeVOPRF = 0x01`) and Section 3.3.2 (VOPRF Protocol): protocol background.
 -/
 
 public section

@@ -33,7 +33,8 @@ witnesses, and finite-field non-vacuity checks live in
   and `Cslib.ProbComp.sampleEach`; static secret-share views reuse
   `Cslib.Crypto.Protocols.Threshold.Signature.corruptKeys`.
 * **RFC 9591 `H1`–`H5` framing:** `RFC9591HashDomain`, `RFC9591HashDomain.tagBytes`,
-  `rfc9591Concat` (fixed-context RFC 9591 Section 6 concatenation, locator not verified),
+  `rfc9591Concat` (fixed-context IRTF RFC 9591 Section 6.2 `FROST(ristretto255, SHA-512)`
+  concatenation `contextString || tag || m`),
   `rfc9591H1Input`–`rfc9591H5Input`, and `RFC9591HashSuite` (`H1`–`H5`, `frostBindingPrefix`,
   `frostBindingFactor`, `frostChallenge`), consumed by `frostThresholdSignatureOfSuite` in
   `CslibFrontier.Crypto.Protocols.Signatures.Unified`.
@@ -71,8 +72,11 @@ witnesses, and finite-field non-vacuity checks live in
 ## Scope and model boundaries
 
 * **RFC 9591 framing (`#18079`):** `RFC9591HashSuite` fixes a ciphersuite `context` and routes
-  `H1`–`H5` through fixed-context concatenation `rfc9591Concat` (`context ++ dom.tagBytes ++
-  payload`). Separation holds for any fixed `context` (`rfc9591Concat_injective`); cross-context
+  `H1`-`H5` through fixed-context concatenation `rfc9591Concat` (`context ++ dom.tagBytes ++
+  payload`, matching IRTF RFC 9591 Section 6.2 `FROST(ristretto255, SHA-512)`; in Sections 6.1 and
+  6.3 only `H2` alters its hash input while `H1` and `H3` differ only in scalar reduction, and
+  Sections 6.4-6.5 use `hash_to_field` for `H1`-`H3`). Separation holds for any fixed `context`
+  (`rfc9591Concat_injective`); cross-context
   separation is not claimed unless callers choose prefix-free context strings. `H3` and bit-level
   `bytesToBitsBE_rfc9591Concat_injective` are included as the framing surface for downstream
   RFC 9591 ROM reductions tracked in `#18079`.
@@ -96,8 +100,14 @@ witnesses, and finite-field non-vacuity checks live in
 
 ## References
 
-* RFC 9591, *The Flexible Round-Optimized Schnorr Threshold (FROST) Protocol for Two-Round Schnorr
-  Signatures*, Sections 4–6 (locator not verified; <https://www.rfc-editor.org/rfc/rfc9591.html>).
+* [D. Connolly, C. Komlo, I. Goldberg, C. A. Wood, *The Flexible Round-Optimized Schnorr Threshold
+  (FROST) Protocol for Two-Round Schnorr Signatures*][ConnollyKomloGoldbergWood2024], IRTF
+  RFC 9591, June 2024, Section 4.1 (`nonce_generate` via `H3`), Section 4.4
+  (`compute_binding_factors`), Section 4.6 (`compute_challenge`), Section 5 (Sections 5.1-5.4:
+  Two-Round FROST Signing Protocol and Identifiable Abort), and Section 6.2
+  (`FROST(ristretto255, SHA-512)` fixed-prefix `H(contextString || tag || m)` for `H1`-`H5`; in
+  Sections 6.1 and 6.3 only `H2` alters its hash input while `H1` and `H3` differ only in scalar
+  reduction, and Sections 6.4-6.5 use `hash_to_field` for `H1`-`H3`).
 * C. Komlo, I. Goldberg, *FROST: Flexible Round-Optimized Schnorr Threshold Signatures*, SAC 2020
   (locator not verified).
 * J. Nick, T. Ruffing, Y. Seurin, *MuSig2: Simple Two-Round Schnorr Multi-Signatures*, CRYPTO 2021,
@@ -168,8 +178,8 @@ theorem takeOpenSession_cons_self {St : Type} (sid : ℕ) (s : St) (rest : List 
 
 /-! ### 2. RFC 9591 `H1`–`H5` Domain-Separated Hash and Binding-Factor Framing -/
 
-/-- The five RFC 9591 hash domains for FROST ciphersuites (RFC 9591, Sections 4 and 6; locator not
-verified). -/
+/-- The five IRTF RFC 9591 hash domains for FROST ciphersuites (IRTF RFC 9591, Sections 4.1, 4.4,
+4.6, and Section 6.2 `FROST(ristretto255, SHA-512)`). -/
 inductive RFC9591HashDomain : Type where
   /-- `H1`: binding factor domain (`"rho"`). -/ | H1
   /-- `H2`: signature challenge domain (`"chal"`). -/ | H2
@@ -198,8 +208,10 @@ theorem RFC9591HashDomain.tagBytes_append_injective {d₁ d₂ : RFC9591HashDoma
     | (exfalso
        omega)
 
-/-- Fixed-context RFC 9591 Section 6 domain-separated concatenation
-`context ++ dom.tagBytes ++ payload` (locator not verified). -/
+/-- Fixed-context IRTF RFC 9591 Section 6.2 (`FROST(ristretto255, SHA-512)`) domain-separated
+concatenation `context ++ dom.tagBytes ++ payload` (`contextString || tag || m`; in Sections 6.1
+and 6.3 only `H2` alters its hash input while `H1` and `H3` differ only in scalar reduction, and
+Sections 6.4-6.5 use `hash_to_field` for `H1`-`H3`). -/
 @[expose] def rfc9591Concat (context : List Byte) (dom : RFC9591HashDomain) (payload : List Byte) :
     List Byte :=
   context ++ (dom.tagBytes ++ payload)
@@ -242,9 +254,10 @@ theorem bytesToBitsBE_rfc9591Concat_injective {context : List Byte} {d₁ d₂ :
     d₁ = d₂ ∧ p₁ = p₂ :=
   rfc9591Concat_injective (Cslib.Crypto.bytesToBitsBE_injective h)
 
-/-- An RFC 9591 domain-separated hash suite routing `H1`–`H5` through fixed-context concatenation
-`rfc9591Concat` (`context ++ dom.tagBytes ++ payload`; RFC 9591, Section 6, locator not verified)
-into a single byte-level hash `rawHash` and scalar reduction `toScalar`. -/
+/-- An IRTF RFC 9591 domain-separated hash suite routing `H1`-`H5` through fixed-context
+concatenation `rfc9591Concat` (`context ++ dom.tagBytes ++ payload`; IRTF RFC 9591, Section 6.2
+`FROST(ristretto255, SHA-512)`) into a single byte-level hash `rawHash` and scalar reduction
+`toScalar`. -/
 structure RFC9591HashSuite (q : ℕ) where
   /-- Fixed ciphersuite context string bytes. -/
   context : List Byte
@@ -271,19 +284,19 @@ namespace RFC9591HashSuite
 @[expose] def H5 {q : ℕ} (S : RFC9591HashSuite q) (payload : List Byte) : List Byte :=
   S.rawHash (rfc9591H5Input S.context payload)
 
-/-- RFC 9591 Section 4.4 (locator not verified) binding-factor input prefix
+/-- IRTF RFC 9591 Section 4.4 (`compute_binding_factors`) binding-factor input prefix
 `pkBytes ++ H4(msg) ++ H5(encodedCommits)`. -/
 @[expose] def frostBindingPrefix {q : ℕ} (S : RFC9591HashSuite q)
     (pkBytes encodedCommits msgBytes : List Byte) : List Byte :=
   pkBytes ++ S.H4 msgBytes ++ S.H5 encodedCommits
 
-/-- RFC 9591 Section 4.4 (locator not verified) binding factor
+/-- IRTF RFC 9591 Section 4.4 (`compute_binding_factors`) binding factor
 `H1(rho_input_prefix ++ signerIdBytes)`. -/
 @[expose] def frostBindingFactor {q : ℕ} (S : RFC9591HashSuite q)
     (pkBytes encodedCommits msgBytes signerIdBytes : List Byte) : ZMod q :=
   S.H1 (S.frostBindingPrefix pkBytes encodedCommits msgBytes ++ signerIdBytes)
 
-/-- RFC 9591 Section 4.6 (locator not verified) signature challenge
+/-- IRTF RFC 9591 Section 4.6 (`compute_challenge`) signature challenge
 `H2(RBytes ++ pkBytes ++ msgBytes)`. -/
 @[expose] def frostChallenge {q : ℕ} (S : RFC9591HashSuite q)
     (RBytes pkBytes msgBytes : List Byte) : ZMod q :=

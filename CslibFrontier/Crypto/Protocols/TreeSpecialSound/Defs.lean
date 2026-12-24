@@ -32,8 +32,11 @@ toward #12979).
 
 ## References
 
-* [T. Attema, S. Fehr, M. Klooß, *Fiat–Shamir Transformation of Multi-Round Interactive
-  Proofs*][AFK2022], TCC 2022, LNCS 13747 (locator not verified).
+* [T. Attema, S. Fehr, M. Klooß, *Fiat-Shamir Transformation of Multi-Round Interactive
+  Proofs*][AFK2022], *J. Cryptol.* 36:36 (2023) open-access extended version of TCC 2022 (LNCS
+  13747, pp. 113-142), Section 2.1 (printed/PDF pp. 7-8: Definition 1 on p. 7 and Definition 3 on
+  p. 8) and Section 2.2 (printed/PDF pp. 8-10: Definition 6 and Figure 1 on pp. 8-9, and
+  Definition 7 on p. 9).
 * J. Bootle, A. Cerulli, P. Chaidos, J. Groth, C. Petit, *Efficient Zero-Knowledge Arguments for
   Arithmetic Circuits in the Discrete Log Setting*, EUROCRYPT 2016 (background motivation for tree
   special soundness).

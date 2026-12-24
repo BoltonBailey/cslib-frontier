@@ -43,10 +43,14 @@ Couples each named-query branch of `romTreeExtract1` to `detExtract` via
 
 ## References
 
-* [T. Attema, S. Fehr, M. Klooß, *Fiat-Shamir Transformation of Multi-Round Interactive Proofs*]
-  [AFK2022] (TCC 2022, LNCS 13747, locator not verified).
+* [T. Attema, S. Fehr, M. Klooß, *Fiat-Shamir Transformation of Multi-Round Interactive
+  Proofs*][AFK2022], *J. Cryptol.* 36:36 (2023) open-access extended version of TCC 2022 (LNCS
+  13747, pp. 113-142), Section 3 (printed/PDF pp. 16-21; Figure 2 and Lemma 2 on pp. 17-19, and
+  Lemma 3 `P <= Q + 1` bound on pp. 20-21) and Section 4 (printed/PDF pp. 21-23; Figure 3 on p. 22,
+  Lemma 4 1-round ROM extractor bounds on pp. 22-23, and Theorem 1 on p. 23).
 * [M. Bellare, G. Neven, *Multi-Signatures in the Plain Public-Key Model and a General Forking
-  Lemma*][BellareNeven2006] (locator not verified).
+  Lemma*][BellareNeven2006], Section 3, Lemma 1 (General Forking Lemma, 10-page author PDF pp. 4-5;
+  ACM CCS 2006 printed pp. 393-394).
 -/
 
 public section

@@ -78,7 +78,10 @@ corrupted-server Fiat–Shamir DLEQ soundness, and honest-server ZK collision) a
 * [D. Chaum, T. P. Pedersen, *Wallet Databases with Observers*][ChaumPedersen1992] (locator not
   verified): DLEQ proof of equality of discrete logarithms.
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: static-corruption UC execution.
-* IETF RFC 9497 (2023), mode `0x01` (VOPRF; locator not verified): protocol background.
+* [A. Davidson, A. Faz-Hernandez, N. Sullivan, C. A. Wood, *Oblivious Pseudorandom Functions
+  (OPRFs) Using Prime-Order Groups*][DavidsonFazHernandezSullivanWood2023], IRTF RFC 9497, December
+  2023, Sections 2.2.1-2.2.2 (DLEQ `GenerateProof` and `VerifyProof`), Section 3.1
+  (`modeVOPRF = 0x01`), and Section 3.3.2 (VOPRF Protocol): protocol background.
 -/
 
 public section

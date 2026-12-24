@@ -21,9 +21,10 @@ import Mathlib.Tactic.Ring
 
 Original explicit-constant probabilistic extractor for a single random-linear-combination (RLC)
 aggregation round, extending `CslibFrontier.Crypto.Protocols.TreeSpecialSound.CoordFork` and
-motivated by the aggregation-round extractors of [BeullensSeiler2023] and the single-round
-presampling coupling of [AFK2022] (no internal theorem, lemma, or section locators are attributed;
-locators not verified).
+motivated by the aggregation-round extractors of [BeullensSeiler2023] (locator not verified) and
+the single-round without-replacement sampling game of [AFK2022] (*J. Cryptol.* 36:36 (2023)
+open-access extended version, Section 2.7, printed/PDF pp. 15-16, Lemma 1 on p. 15, and Section 3,
+printed/PDF pp. 16-21, Figure 2 and Lemma 2 on pp. 17-19; no theorem is directly transcribed).
 
 Given a randomized cost-tracking sub-extractor `sub : X → PMF (Option (B ⊕ E) × ℕ)` returning
 either a committed bundle `b : B` or a break `e : E`:
@@ -55,9 +56,11 @@ sub-extractor succeeding on `3` of `4` challenges (`1` good, `2` bad), yielding
   arbitrary finite nonempty challenge type `X`; concrete RLC bad-set bounds and collision
   extractors live in downstream protocol modules (such as the LaBRADOR fold stack, #16535).
 * **Source correspondence:** original explicit-constant construction and bounds motivated by
-  [BeullensSeiler2023] and [AFK2022]; the primary sources were not inspected locally, so no internal
-  theorem, lemma, or section locators are attributed and exact constant correspondence is not
-  verified.
+  [BeullensSeiler2023] (locator not verified, so exact constant correspondence with
+  [BeullensSeiler2023] is not claimed) and the single-round without-replacement sampling game of
+  [AFK2022] (*J. Cryptol.* 36:36 (2023) open-access extended version, Section 2.7, printed/PDF
+  pp. 15-16, Lemma 1 on p. 15, and Section 3, printed/PDF pp. 16-21, Figure 2 and Lemma 2 on
+  pp. 17-19).
 
 ## Main definitions
 
@@ -78,8 +81,11 @@ sub-extractor succeeding on `3` of `4` challenges (`1` good, `2` bad), yielding
 
 * [W. Beullens and G. Seiler, *LaBRADOR: Compact Proofs for R1CS from
   Module-SIS*][BeullensSeiler2023], CRYPTO 2023 (locator not verified).
-* [T. Attema, S. Fehr, and M. Klooß, *Fiat–Shamir Transformation of Multi-Round Interactive
-  Proofs*][AFK2022], TCC 2022 (locator not verified).
+* [T. Attema, S. Fehr, and M. Klooß, *Fiat-Shamir Transformation of Multi-Round Interactive
+  Proofs*][AFK2022], *J. Cryptol.* 36:36 (2023) open-access extended version of TCC 2022 (LNCS
+  13747, pp. 113-142), Section 2.7 (negative hypergeometric distribution, printed/PDF pp. 15-16;
+  Lemma 1 on p. 15) and Section 3 (abstract without-replacement sampling game, printed/PDF
+  pp. 16-21; Figure 2 and Lemma 2 on pp. 17-19).
 -/
 
 public section
@@ -358,9 +364,10 @@ private theorem bindForkAt_expCost_le {X B E : Type} [Fintype X] [DecidableEq X]
   ennreal_to_real at hE
   exact hE
 
-/-- Original expected-cost bound for `bindFork` (motivated by [BeullensSeiler2023] and [AFK2022],
-locators not verified): at most `2 * 𝔼 x, extExpCost (sub x)` whenever `sub` has a hard worst-case
-cost cap `M`. -/
+/-- Original expected-cost bound for `bindFork` (motivated by [BeullensSeiler2023], locator not
+verified, and [AFK2022], *J. Cryptol.* 36:36 (2023) open-access extended version, Section 2.7
+Lemma 1, printed/PDF p. 15, and Section 3 Lemma 2, printed/PDF pp. 17-19): at most
+`2 * 𝔼 x, extExpCost (sub x)` whenever `sub` has a hard worst-case cost cap `M`. -/
 theorem bindFork_expCost_le {X B E : Type} [Fintype X] [Nonempty X] [DecidableEq X]
     {M : ℕ} {sub : X → PMF (Option (B ⊕ E) × ℕ)} (isGood : B → Bool)
     (collide : B → B → Option E) (hM : ∀ x o d, (o, d) ∈ (sub x).support → d ≤ M) :
@@ -497,9 +504,10 @@ private theorem extSuccProb_le_bindForkAt_add {X B E : Type} [Fintype X] [Decida
   ennreal_to_real at hE
   exact hE
 
-/-- Original success-probability bound for `bindFork` (motivated by [BeullensSeiler2023] and
-[AFK2022], locators not verified): at least `(𝔼 x, extSuccProb (sub x)) - Bmax / |X|`, with no
-cost-cap hypothesis on `sub`. -/
+/-- Original success-probability bound for `bindFork` (motivated by [BeullensSeiler2023], locator
+not verified, and [AFK2022], *J. Cryptol.* 36:36 (2023) open-access extended version, Section 3
+Figure 2 and Lemma 2, printed/PDF pp. 17-19): at least `(𝔼 x, extSuccProb (sub x)) - Bmax / |X|`,
+with no cost-cap hypothesis on `sub`. -/
 theorem le_bindFork_prob {X B E : Type} [Fintype X] [Nonempty X] [DecidableEq X]
     (sub : X → PMF (Option (B ⊕ E) × ℕ)) (isGood : B → Bool) (collide : B → B → Option E)
     {P : X → B → Prop} (bad : B → Finset X) (Bmax : ℕ)

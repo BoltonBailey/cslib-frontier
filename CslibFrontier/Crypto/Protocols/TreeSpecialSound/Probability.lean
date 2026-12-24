@@ -78,7 +78,12 @@ Markov-truncated extraction bounds (`le_treeExtract_truncated_prob`,
 ## References
 
 * [T. Attema, S. Fehr, and M. Klooß, *Fiat-Shamir Transformation of Multi-Round Interactive
-  Proofs*][AFK2022] (step toward #12979, locator not verified).
+  Proofs*][AFK2022], *J. Cryptol.* 36:36 (2023) open-access extended version of TCC 2022 (LNCS
+  13747, pp. 113-142; step toward #12979), Section 2.2 (printed/PDF pp. 8-10; Definition 7 on p. 9
+  and knowledge-error Eqs. (1)-(2) on pp. 9-10), Section 3 (printed/PDF pp. 16-21; Figure 2 and
+  Lemma 2 on pp. 17-19, and Lemma 3 on pp. 20-21), Section 6.1 (printed/PDF pp. 29-34;
+  Proposition 2 on pp. 32-34 and Theorem 2 on p. 34), and Section 6.2 (Theorem 3, printed/PDF
+  pp. 34-35).
 * `CslibFrontier.Crypto.Protocols.TreeSpecialSound.ExpectedRuns`,
   `CslibFrontier.Probability.PMF.Markov`.
 -/

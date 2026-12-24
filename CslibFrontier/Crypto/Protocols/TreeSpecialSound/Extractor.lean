@@ -63,8 +63,12 @@ compatibility relation in a follow-up layer.
 
 ## References
 
-* [T. Attema, S. Fehr, M. Klooß, *Fiat–Shamir Transformation of Multi-Round Interactive
-  Proofs*][AFK2022], TCC 2022, LNCS 13747 (locator not verified).
+* [T. Attema, S. Fehr, M. Klooß, *Fiat-Shamir Transformation of Multi-Round Interactive
+  Proofs*][AFK2022], *J. Cryptol.* 36:36 (2023) open-access extended version of TCC 2022 (LNCS
+  13747, pp. 113-142), Section 2.2 (printed/PDF pp. 8-10; Definition 6 on pp. 8-9), Section 3
+  (printed/PDF pp. 16-21; Figure 2 and Lemma 2 on pp. 17-19), Section 6.1 (printed/PDF pp. 29-34;
+  Figure 4 recursive sub-extractors `E_1, ..., E_mu` on p. 30 and Proposition 1 on pp. 31-32), and
+  Section 6.2 (arbitrary per-round challenge sets, printed/PDF pp. 34-35).
 -/
 
 public section

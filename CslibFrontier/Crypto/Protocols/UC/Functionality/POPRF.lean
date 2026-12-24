@@ -24,7 +24,9 @@ metadata `info : List Bool` on every evaluation.
 
 This is an original library construction adapted from the partially oblivious PRF idealization of
 Tyagi, Celi, Ristenpart, Sullivan, Tessaro, and Wood (`3HashSDHI`, EUROCRYPT 2022 / ePrint
-2021/864, locator not verified) and RFC 9497 mode `0x02` (`POPRF`, locator not verified), building
+2021/864, locator not verified)
+and IRTF RFC 9497, Section 3.1 (`modePOPRF = 0x02`), Section 3.3.3 (POPRF Protocol), and
+Section 7.2.2 (POPRF Assumptions, `3HashSDHI`), building
 on the ticketed UC OPRF framework of [JareckiKiayiasKrawczykXu2016] (locator not verified) and
 [JareckiKiayiasKrawczyk2014] (locator not verified), to this library's pull-based port model; it is
 not a literal transcription of a published box. Key departures from textbook push-based ideal
@@ -151,11 +153,13 @@ Diffie–Hellman inversion (`OM-Gap-SDHI`) remain tracked in #17987.
   (locator not verified): ticketed UC OPRF framework.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   Section 11.6.3 (pp. 454–456): OPRF background.
-* Mathematical background context (locator not verified): N. Tyagi, S. Celi, T. Ristenpart,
-  N. Sullivan, S. Tessaro, and C. A. Wood, *A Fast and Simple Partially Oblivious PRF, with
-  Applications* (EUROCRYPT 2022 / IACR ePrint 2021/864, `3HashSDHI`, `OM-Gap-SDHI`), and
-  A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
-  (OPRFs) Using Prime-Order Groups*, RFC 9497 mode `0x02` (`POPRF`).
+* N. Tyagi, S. Celi, T. Ristenpart, N. Sullivan, S. Tessaro, and C. A. Wood, *A Fast and Simple
+  Partially Oblivious PRF, with Applications*, EUROCRYPT 2022 / IACR ePrint 2021/864 (`3HashSDHI`,
+  `OM-Gap-SDHI` mathematical background; locator not verified).
+* [A. Davidson, A. Faz-Hernandez, N. Sullivan, C. A. Wood, *Oblivious Pseudorandom Functions
+  (OPRFs) Using Prime-Order Groups*][DavidsonFazHernandezSullivanWood2023], IRTF RFC 9497, December
+  2023, Section 3.1 (`modePOPRF = 0x02`), Section 3.3.3 (POPRF Protocol), and Section 7.2.2 (POPRF
+  Assumptions, `3HashSDHI`).
 -/
 
 public section

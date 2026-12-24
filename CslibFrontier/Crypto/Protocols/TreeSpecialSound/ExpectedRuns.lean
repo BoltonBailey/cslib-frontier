@@ -37,8 +37,13 @@ uniform permutations `π : Fin |C| ≃ C` by `(k / |C|) · ∑ c, (ω c).2` via 
 
 ## References
 
-* [T. Attema, S. Fehr, M. Klooß, *Fiat–Shamir Transformation of Multi-Round Interactive
-  Proofs*][AFK2022], TCC 2022, LNCS 13747 (locator not verified).
+* [T. Attema, S. Fehr, M. Klooß, *Fiat-Shamir Transformation of Multi-Round Interactive
+  Proofs*][AFK2022], *J. Cryptol.* 36:36 (2023) open-access extended version of TCC 2022 (LNCS
+  13747, pp. 113-142), Section 2.7 (printed/PDF pp. 15-16; Lemma 1 on p. 15), Section 3
+  (printed/PDF pp. 16-21; Figure 2 and Lemma 2 on pp. 17-19), Section 5 (printed/PDF pp. 23-29;
+  Lemma 5 on pp. 24-28), Section 6.1 (printed/PDF pp. 29-34; Figure 4 on p. 30, Proposition 2
+  giving `E[runs] <= prod k_i` at `Q = 0` on pp. 32-34, and Theorem 2 on p. 34), and Section 6.2
+  (arbitrary per-round challenge sets, Theorem 3, printed/PDF pp. 34-35).
 -/
 
 public section
@@ -333,9 +338,10 @@ theorem summable_treeExtract_runs {Resp : Type} {rs : List RoundSpec} {ks : List
   · rw [((treeExtract hLen P check).apply_eq_zero_iff out).mpr hMem,
       ENNReal.toReal_zero, zero_mul, zero_mul]
 
-/-- **Unconditional expected-run bound in `ℝ≥0∞`** (step toward #12979 / [AFK2022], locator not
-verified): for any multi-round prover `P`, the expected number of base-leaf calls made by
-`treeExtract` is at most `ks.prod`. -/
+/-- **Unconditional expected-run bound in `ℝ≥0∞`** (step toward #12979 / [AFK2022], *J. Cryptol.*
+36:36 (2023) open-access extended version, Section 6.1 Proposition 2 at `Q = 0`, printed/PDF
+pp. 32-34, and Section 6.2, pp. 34-35): for any multi-round prover `P`, the expected number of
+base-leaf calls made by `treeExtract` is at most `ks.prod`. -/
 theorem treeExtract_expected_runs_ennreal_le {Resp : Type} :
     ∀ {rs : List RoundSpec} {ks : List ℕ} (hLen : ks.length = rs.length)
       (P : InteractiveProver Resp rs) (check : AllMsgs rs → AllChals rs → Resp → Bool),
@@ -398,9 +404,10 @@ theorem treeExtract_expected_runs_ennreal_le {Resp : Type} :
           rw [← mul_assoc, ENNReal.div_mul_cancel
             (Nat.cast_ne_zero.mpr Fintype.card_ne_zero) (ENNReal.natCast_ne_top _)]
 
-/-- **Unconditional expected-run bound in `ℝ`** (step toward #12979 / [AFK2022], locator not
-verified): for any multi-round prover `P`, the expected number of base-leaf calls made by
-`treeExtract` is at most `K = ks.prod`. -/
+/-- **Unconditional expected-run bound in `ℝ`** (step toward #12979 / [AFK2022], *J. Cryptol.*
+36:36 (2023) open-access extended version, Section 6.1 Proposition 2 at `Q = 0`, printed/PDF
+pp. 32-34, and Section 6.2, pp. 34-35): for any multi-round prover `P`, the expected number of
+base-leaf calls made by `treeExtract` is at most `K = ks.prod`. -/
 theorem treeExtract_expected_runs_le {Resp : Type}
     {rs : List RoundSpec} {ks : List ℕ} (hLen : ks.length = rs.length)
     (P : InteractiveProver Resp rs) (check : AllMsgs rs → AllChals rs → Resp → Bool) :

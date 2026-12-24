@@ -103,10 +103,16 @@ simulator `voprfSim` (`CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.S
 * [A. Fiat, A. Shamir, *How to Prove Yourself: Practical Solutions to Identification and Signature
   Problems*][FiatShamir1986] (locator not verified): Fiat–Shamir transform background.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Theorem 4.7 (`IdenticalUntilBad`) and Sections 11.6.3, 19.5.2, 20.3.3 (Sections 19.5.2 and
-  20.3.3 locators not verified).
+  Theorem 4.7 (Difference Lemma, `IdenticalUntilBad`, printed p. 136 / PDF p. 152), Section 11.6.3
+  (printed pp. 454-456 / PDF pp. 470-472), Section 19.5.2 (The Chaum-Pedersen protocol for
+  DH-triples, printed pp. 777-778 / PDF pp. 791-792), and Section 20.3.3 (The Fiat-Shamir
+  transform, printed pp. 833-834 / PDF pp. 847-848; non-interactive zero knowledge and
+  Chaum-Pedersen instantiation in Sections 20.3.5-20.3.6, printed pp. 834-838 / PDF pp. 848-852).
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC security framework.
-* IETF RFC 9497 (2023), mode `0x01` (VOPRF; locator not verified): protocol background.
+* [A. Davidson, A. Faz-Hernandez, N. Sullivan, C. A. Wood, *Oblivious Pseudorandom Functions
+  (OPRFs) Using Prime-Order Groups*][DavidsonFazHernandezSullivanWood2023], IRTF RFC 9497, December
+  2023, Sections 2.2.1-2.2.2 (DLEQ `GenerateProof` and `VerifyProof`), Section 3.1
+  (`modeVOPRF = 0x01`), and Section 3.3.2 (VOPRF Protocol): protocol background.
 -/
 
 public section

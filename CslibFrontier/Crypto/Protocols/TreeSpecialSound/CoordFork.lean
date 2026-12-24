@@ -27,9 +27,10 @@ import Mathlib.Tactic.Ring
 
 Original explicit-constant probabilistic without-replacement coordinate-wise extraction primitives
 extending `CslibFrontier.Crypto.Protocols.TreeSpecialSound.Extractor`, motivated by the
-coordinate-wise special-soundness extractor of [BeullensSeiler2023] and the single-round
-presampling coupling of [AFK2022] (no internal theorem, lemma, or section locators are attributed;
-locators not verified).
+coordinate-wise special-soundness extractor of [BeullensSeiler2023] (locator not verified) and the
+single-round without-replacement sampling game of [AFK2022] (*J. Cryptol.* 36:36 (2023)
+open-access extended version, Section 2.7, printed/PDF pp. 15-16, Lemma 1 on p. 15, and Section 3,
+printed/PDF pp. 16-21, Figure 2 and Lemma 2 on pp. 17-19; no theorem is directly transcribed).
 
 Given a randomized cost-tracking sub-extractor `sub : (Fin r → C) → PMF (Option α × ℕ)`,
 `coordStarFork` outputs a 2-level `CoordStar C r α` (storing `1 + 2 * r + r * (r - 1) / 2` points
@@ -55,9 +56,11 @@ file checks `C = Fin 7`, `r = 2`, `S = Finset.univ.erase 0` (`|S| = 48`, density
   arbitrary finite challenge type `C`; algebraic extraction (e.g., LaBRADOR folding, random linear
   combination bounds, and binding-fork reduction) lives in downstream protocol modules.
 * **Source correspondence:** original explicit-constant constructions and bounds motivated by
-  [BeullensSeiler2023] and [AFK2022]; the primary sources were not inspected locally, so no internal
-  theorem, lemma, or section locators are attributed and exact constant correspondence is not
-  verified.
+  [BeullensSeiler2023] (locator not verified, so exact constant correspondence with
+  [BeullensSeiler2023] is not claimed) and the single-round without-replacement sampling game of
+  [AFK2022] (*J. Cryptol.* 36:36 (2023) open-access extended version, Section 2.7, printed/PDF
+  pp. 15-16, Lemma 1 on p. 15, and Section 3, printed/PDF pp. 16-21, Figure 2 and Lemma 2 on
+  pp. 17-19).
 
 ## Main definitions
 
@@ -93,8 +96,11 @@ file checks `C = Fin 7`, `r = 2`, `S = Finset.univ.erase 0` (`|S| = 48`, density
 
 * [W. Beullens and G. Seiler, *LaBRADOR: Compact Proofs for R1CS from
   Module-SIS*][BeullensSeiler2023], CRYPTO 2023 (locator not verified).
-* [T. Attema, S. Fehr, and M. Klooß, *Fiat–Shamir Transformation of Multi-Round Interactive
-  Proofs*][AFK2022], TCC 2022 (locator not verified).
+* [T. Attema, S. Fehr, and M. Klooß, *Fiat-Shamir Transformation of Multi-Round Interactive
+  Proofs*][AFK2022], *J. Cryptol.* 36:36 (2023) open-access extended version of TCC 2022 (LNCS
+  13747, pp. 113-142), Section 2.7 (negative hypergeometric distribution, printed/PDF pp. 15-16;
+  Lemma 1 on p. 15) and Section 3 (abstract without-replacement sampling game, printed/PDF
+  pp. 16-21; Figure 2 and Lemma 2 on pp. 17-19).
 -/
 
 public section

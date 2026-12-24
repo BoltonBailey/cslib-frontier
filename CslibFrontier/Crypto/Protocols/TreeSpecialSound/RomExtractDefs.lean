@@ -20,7 +20,9 @@ on `Cslib.Probability.Forking.glue`), and the constructive 1-round `Q`-query cla
 extractor `romTreeExtract1`, together with soundness (`romTreeExtract1_sound`), hard per-execution
 run ceiling (`romTreeExtract1_cost_le`), run-count summability (`summable_romTreeExtract1_runs`),
 and presampling coupling to `detExtract` (`bind_branchStep_eq_detExtract`) (step toward #12979 /
-`[AFK2022]`, locator not verified).
+[AFK2022], *J. Cryptol.* 36:36 (2023) open-access extended version, Section 3, printed/PDF
+pp. 16-21, Figure 2, Lemma 2 on pp. 17-19, and Lemma 3 on pp. 20-21, and Section 4, printed/PDF
+pp. 21-23, Figure 3 on p. 22 and Lemma 4 on pp. 22-23).
 
 **Model scope:** `romTreeExtract1` operates in `Cslib.OracleComp.runWithAnswers`'s Bellare–Neven
 fresh-answer-tape model (distinct-query tapes padded by `default` past `Q`). A consistent
@@ -47,10 +49,15 @@ this base extractor.
 
 ## References
 
-* [T. Attema, S. Fehr, M. Klooß, *Fiat-Shamir Transformation of Multi-Round Interactive Proofs*]
-  [AFK2022] (TCC 2022, LNCS 13747, locator not verified).
+* [T. Attema, S. Fehr, M. Klooß, *Fiat-Shamir Transformation of Multi-Round Interactive
+  Proofs*][AFK2022], *J. Cryptol.* 36:36 (2023) open-access extended version of TCC 2022 (LNCS
+  13747, pp. 113-142), Section 3 (printed/PDF pp. 16-21; Figure 2 and Lemma 2 on pp. 17-19, and
+  Lemma 3 on pp. 20-21) and Section 4 (printed/PDF pp. 21-23; Figure 3 on p. 22 and Lemma 4
+  without-replacement 1-round ROM extractor on pp. 22-23).
 * [M. Bellare, G. Neven, *Multi-Signatures in the Plain Public-Key Model and a General Forking
-  Lemma*][BellareNeven2006] (locator not verified).
+  Lemma*][BellareNeven2006], Section 3, Lemma 1 (General Forking Lemma, fresh-answer-tape
+  `h_1, ..., h_q` model and named index `J in {0, ..., q}`, 10-page author PDF pp. 4-5; ACM CCS
+  2006 printed pp. 393-394).
 -/
 
 public section

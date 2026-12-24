@@ -46,10 +46,16 @@ never queried by `A`, including `Q = 0`), into `romTreeExtract1 default (Q + 1) 
 
 ## References
 
-* [T. Attema, S. Fehr, M. Klooß, *Fiat–Shamir Transformation of Multi-round Interactive
-  Proofs*][AFK2022], TCC 2022, LNCS 13747 (locator not verified).
+* [T. Attema, S. Fehr, M. Klooß, *Fiat-Shamir Transformation of Multi-Round Interactive
+  Proofs*][AFK2022], *J. Cryptol.* 36:36 (2023) open-access extended version of TCC 2022 (LNCS
+  13747, pp. 113-142), Section 2.3 (Definitions 8-9, `Q`-query NIROP model, printed/PDF pp. 10-11)
+  and Section 4 (printed/PDF pp. 21-23: `(Q + 1)`-query verifier-check wrapper `A` on p. 21,
+  Figure 3 on p. 22, Lemma 4 on pp. 22-23, and Theorem 1 on p. 23).
 * [M. Bellare, G. Neven, *Multi-Signatures in the Plain Public-Key Model and a General Forking
-  Lemma*][BellareNeven2006], CCS 2006 (locator not verified).
+  Lemma*][BellareNeven2006], Section 3, Lemma 1 (General Forking Lemma, 10-page author PDF pp. 4-5;
+  ACM CCS 2006 printed pp. 393-394) and Section 5, Proof of Theorem 4 (10-page author PDF pp. 7-9 /
+  CCS 2006 printed pp. 396-398; lazy-RO-to-presampled-tape wrapper `A` performing final
+  verification hash queries on author PDF p. 8 / CCS 2006 printed p. 397).
 -/
 
 public section

@@ -36,9 +36,11 @@ nonzero (aborting cleanly when $t = 0$), accompanied by a Fiat–Shamir Chaum–
 `π = (c, s)` in RFC 9497's subtraction sign convention (`s = w - c * t`, verifier recomputing
 `t₁ = s • g + c • tweakedPK` and `t₂ = s • b + c • a`) for `(g, tweakedPK, b, a)` with
 `tweakedPK = pk + H₃(d, info) • g = t • g` and `t • b = a` (after Tyagi et al., EUROCRYPT 2022 /
-ePrint 2021/864 `3HashSDHI`, locator not verified; RFC 9497 mode `0x02` and DLEQ sign convention,
-locator not verified; Chaum–Pedersen DLEQ [ChaumPedersen1992], locator not verified, and
-[BonehShoup2023], Section 19.5.2; Fiat–Shamir [FiatShamir1986], locator not verified).
+ePrint 2021/864 `3HashSDHI`, locator not verified;
+IRTF RFC 9497, Sections 2.2.1-2.2.2 DLEQ subtraction sign convention `s = r - c * k`, Section 3.1
+`modePOPRF = 0x02`, Section 3.3.3 POPRF Protocol, and Section 7.2.2 `3HashSDHI`; Chaum-Pedersen
+DLEQ [ChaumPedersen1992], locator not verified, and [BonehShoup2023], Section 19.5.2; Fiat-Shamir
+[FiatShamir1986], locator not verified).
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────────┐
@@ -171,11 +173,15 @@ Diffie–Hellman inversion (`OM-Gap-SDHI`) are not proved here** and remain trac
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   Section 11.6.3 (pp. 454–456) and Section 19.5.2 (pp. 777–778): OPRF and Chaum–Pedersen
   background.
-* Mathematical background context (locator not verified): N. Tyagi, S. Celi, T. Ristenpart,
-  N. Sullivan, S. Tessaro, and C. A. Wood, *A Fast and Simple Partially Oblivious PRF, with
-  Applications* (EUROCRYPT 2022 / IACR ePrint 2021/864, `3HashSDHI`, `OM-Gap-SDHI`), and
-  A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
-  (OPRFs) Using Prime-Order Groups*, RFC 9497 mode `0x02` (`POPRF`).
+* N. Tyagi, S. Celi, T. Ristenpart, N. Sullivan, S. Tessaro, and C. A. Wood, *A Fast and Simple
+  Partially Oblivious PRF, with Applications*, EUROCRYPT 2022 / IACR ePrint 2021/864 (`3HashSDHI`,
+  `OM-Gap-SDHI` mathematical background; locator not verified).
+* [A. Davidson, A. Faz-Hernandez, N. Sullivan, C. A. Wood, *Oblivious Pseudorandom Functions
+  (OPRFs) Using Prime-Order Groups*][DavidsonFazHernandezSullivanWood2023], IRTF RFC 9497, December
+  2023, Sections 2.2.1-2.2.2 (`GenerateProof` subtraction convention `s = r - c * k` and
+  `VerifyProof` commitment reconstruction), Section 3.1 (`modePOPRF = 0x02`), Section 3.3.3 (POPRF
+  Protocol: `Blind`, `BlindEvaluate`, `Finalize`, and `Evaluate`), and Section 7.2.2 (POPRF
+  Assumptions, `3HashSDHI`).
 -/
 
 public section
