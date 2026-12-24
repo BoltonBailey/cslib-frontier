@@ -27,7 +27,9 @@ gate wire of a half is read in that half and, through the outputs of the half th
 of the members that may read an input wire lets it skip a range none of whose members is listed.
 The search of `op` itself is a callback, and the outputs of a half are found by `dagBalOut`.
 Every call costs one unit of a step budget, which the callback may also spend. When the budget or
-the halving fuel runs out, the search answers `unknown`.
+the halving fuel runs out, the search answers `unknown`. When the members and `op` have one output
+each, a gate wire follows a single path down the halving tree, so its budget grows with the depth,
+while an input wire is also searched in every half that holds a listed member.
 
 The search of a whole `Dag` takes one step at every other combining node too. At two codes side by
 side and at copies of a code, the wire determines the code, or the copy, that can read it. At a
@@ -54,6 +56,12 @@ only by the member that contains it, and an input wire only by the listed member
   gates and `2 * o` inputs, every member has `o` outputs and reads only the `n` inputs and its
   gates, `ts` lists every member that reads or outputs an input wire, and the halving fuel
   suffices.
+* `dagBalArgPrev_budget_gate`, `dagBalArgPrev_budget_input`: let the members of `[0, m)` and the
+  operator have one output each, and let every search of the operator started with at least `Cop`
+  budget answer and spend at most `Cop`. Then the search of a nonempty range inside `[0, m)` with
+  `2 * len ≤ 2 ^ balFuel`, started with at least the following budget, answers and spends at most
+  it: `(balFuel + 1) * (Cop + 1)` for a gate wire, and `3 * c * (balFuel + 1) * (Cop + 1) + 1` for
+  an input wire, where `c` counts the entries of `ts` in the range.
 * `dagParallelPrev_sound`, `dagReplicatePrev_sound`, `dagCompPrev_sound`: each step is sound when
   the searches it calls are.
 * `listPrevIdx?_argWires_appendCodes`: `dagPiPrev` is exact.
@@ -357,6 +365,164 @@ theorem dagBalArgPrev_sound (n : ℕ) (fam : F) (opc unit : List (Op × List ℕ
       rw [dagBalancedRange_split n opc unit (DagCodeFamily.member fam) hge2,
         argWires_compCode] at hnot
       exact listPrevIdx?_beq_eq_none hnot
+
+/-! ### Budget of the balanced search -/
+
+section Budget
+
+variable {n sop aop Cop m : ℕ} {fam : F} {opOut : ℕ → Option ℕ}
+  {opPrev : ℕ → ℕ → ℕ → PrevResult × ℕ} {ts : List ℕ}
+
+/-- Budget form of `sound_op_fallback`: searching the operator for at most `M` outputs costs at
+most `M * Cop` before the fallback starts. -/
+private theorem budget_op_fallback
+    (hop : ∀ r u lim, Cop ≤ r → (opPrev r u lim).1 ≠ .unknown ∧ r - Cop ≤ (opPrev r u lim).2)
+    {k off rem M target : ℕ} {os : List ℕ} {fallback : ℕ → PrevResult × ℕ}
+    (hos : os.length ≤ M) (hrem : M * Cop ≤ rem) (ht : target ≤ rem - M * Cop)
+    (hf : ∀ b, rem - M * Cop ≤ b → (fallback b).1 ≠ .unknown ∧ target ≤ (fallback b).2) :
+    let res : PrevResult × ℕ :=
+      match (if k ≤ off then (PrevResult.miss, rem)
+            else PrevResult.maxList (fun b u => opPrev b u (k - off)) rem os) with
+      | (.hit j, b) => (PrevResult.hit (off + j), b)
+      | (.unknown, b) => (PrevResult.unknown, b)
+      | (.miss, b) => fallback b
+    res.1 ≠ .unknown ∧ target ≤ res.2 := by
+  refine PrevResult.budget_fallback ?_ ht hf
+  split_ifs
+  · exact ⟨by simp, by omega⟩
+  · have hmul := Nat.mul_le_mul_right Cop hos
+    exact (PrevResult.budget_maxList os rem (fun r u _ => hop r u (k - off))
+      (hmul.trans hrem)).imp_right (le_trans (Nat.sub_le_sub_left hmul rem))
+
+/-- A range of members with one output each has one output. -/
+private theorem dagBalOutputs_one (hfam : ∀ t < m, (DagCodeFamily.member fam t).2.length = 1)
+    {lo len : ℕ} (h : lo + len ≤ m) : dagBalOutputs 1 fam lo len = 1 := by
+  unfold dagBalOutputs
+  split
+  · rw [DagCodeFamilySums.memberOutputSum_eq, DagCodeFamilySums.memberOutputSum_eq,
+      dagPrefix_succ, hfam lo (by omega), Nat.add_sub_cancel_left]
+  · rfl
+
+/-- **Budget at a gate wire.** If every member of `[0, m)` has one output, the operator has one
+output, and every search of the operator started with at least `Cop` budget answers and spends at
+most `Cop`, then the balanced search of a nonempty range inside `[0, m)` for a gate wire `w ≥ n`,
+with halving fuel `2 * len ≤ 2 ^ balFuel` and started with at least `(balFuel + 1) * (Cop + 1)`
+budget, answers and spends at most that budget. -/
+theorem dagBalArgPrev_budget_gate
+    (hop : ∀ r u lim, Cop ≤ r → (opPrev r u lim).1 ≠ .unknown ∧ r - Cop ≤ (opPrev r u lim).2)
+    (hfam : ∀ t < m, (DagCodeFamily.member fam t).2.length = 1) :
+    ∀ balFuel rem lo len w k, n ≤ w → 0 < len → lo + len ≤ m → 2 * len ≤ 2 ^ balFuel →
+      (balFuel + 1) * (Cop + 1) ≤ rem →
+      let res := dagBalArgPrev n fam sop 1 aop opOut opPrev ts balFuel rem lo len w k
+      res.1 ≠ .unknown ∧ rem - (balFuel + 1) * (Cop + 1) ≤ res.2
+  | 0, _, _, _, _, _, _, hlen, _, hpow, _ => absurd hpow (by rw [pow_zero]; omega)
+  | balFuel + 1, 0, _, _, _, _, _, _, _, _, hrem => absurd hrem (Nat.not_le.mpr (by positivity))
+  | balFuel + 1, rem + 1, lo, len, w, k, hnw, hlen, hm, hpow, hrem => by
+    have hcost := Nat.add_one_mul (balFuel + 1) (Cop + 1)
+    unfold dagBalArgPrev
+    by_cases hk0 : k = 0
+    · rw [ite_eq_left hk0]; exact ⟨by simp, by omega⟩
+    rw [ite_eq_right hk0]
+    by_cases hle1 : len ≤ 1
+    · rw [ite_eq_left hle1]; exact ⟨PrevResult.ofOption_ne_unknown _, by omega⟩
+    rw [ite_eq_right hle1]
+    have hhalves := two_mul_halves_le_two_pow (by omega : 2 ≤ len) hpow
+    have ih := dagBalArgPrev_budget_gate hop hfam balFuel
+    dsimp only
+    rw [dagBalOutputs_one hfam (lo := lo) (by omega),
+      dagBalOutputs_one hfam (lo := lo + len / 2) (by omega)]
+    set sL := dagBalSize sop fam lo (len / 2)
+    set sR := dagBalSize sop fam (lo + len / 2) (len - len / 2)
+    by_cases h1 : n + sL + sR ≤ w
+    · rw [ite_eq_left h1]
+      split_ifs
+      · exact ⟨by simp, by omega⟩
+      · exact (hop rem _ _ (by omega)).imp (PrevResult.shift_ne_unknown _) fun _ => by omega
+    rw [ite_eq_right h1]
+    by_cases h2 : n + sL ≤ w
+    · rw [ite_eq_left h2]
+      refine budget_op_fallback hop (M := 1) ?_ (by omega) (by omega) fun b hb => ?_
+      · exact (List.length_map ..).trans_le ((List.length_filter_le _ _).trans (by simp))
+      split_ifs
+      · exact ⟨by simp, by omega⟩
+      · exact (ih b (lo + len / 2) (len - len / 2) (w - sL) _ (by omega) (by omega) (by omega)
+          hhalves.2 (by omega)).imp (PrevResult.shift_ne_unknown _) fun _ => by omega
+    rw [ite_eq_right h2, ite_eq_left hnw]
+    refine budget_op_fallback hop (M := 1) ((List.length_filter_le _ _).trans (by simp))
+      (by omega) (by omega) fun b hb => ?_
+    exact (ih b lo (len / 2) w _ hnw (by omega) (by omega) hhalves.1 (by omega)).imp_right
+      fun _ => by omega
+
+/-- Counting the entries of a list in `[lo, lo + (a + b))` splits at `lo + a`. -/
+private theorem countP_Ico_add (ts : List ℕ) (lo a b : ℕ) :
+    ts.countP (fun t => decide (lo ≤ t ∧ t < lo + (a + b))) =
+      ts.countP (fun t => decide (lo ≤ t ∧ t < lo + a)) +
+        ts.countP (fun t => decide (lo + a ≤ t ∧ t < lo + a + b)) := by
+  induction ts with
+  | nil => rfl
+  | cons t ts ih =>
+    simp only [List.countP_cons, ih, decide_eq_true_eq]
+    split_ifs <;> omega
+
+/-- **Budget at an input wire.** Under the hypotheses on the members and the operator of
+`dagBalArgPrev_budget_gate`, the balanced search of a nonempty range `[lo, lo + len)` inside
+`[0, m)` for an input wire `w < n`, with halving fuel `2 * len ≤ 2 ^ balFuel` and started with at
+least `3 * c * (balFuel + 1) * (Cop + 1) + 1` budget, where `c` counts the entries of `ts` in the
+range, answers and spends at most that budget. -/
+theorem dagBalArgPrev_budget_input
+    (hop : ∀ r u lim, Cop ≤ r → (opPrev r u lim).1 ≠ .unknown ∧ r - Cop ≤ (opPrev r u lim).2)
+    (hfam : ∀ t < m, (DagCodeFamily.member fam t).2.length = 1) :
+    ∀ balFuel rem lo len w k, w < n → 0 < len → lo + len ≤ m → 2 * len ≤ 2 ^ balFuel →
+      let cost := 3 * ts.countP (fun t => decide (lo ≤ t ∧ t < lo + len)) * (balFuel + 1) *
+        (Cop + 1) + 1
+      cost ≤ rem →
+      let res := dagBalArgPrev n fam sop 1 aop opOut opPrev ts balFuel rem lo len w k
+      res.1 ≠ .unknown ∧ rem - cost ≤ res.2
+  | 0, _, _, _, _, _, _, hlen, _, hpow, _ => absurd hpow (by rw [pow_zero]; omega)
+  | balFuel + 1, 0, _, _, _, _, _, _, _, _, hrem => absurd hrem (by omega)
+  | balFuel + 1, rem + 1, lo, len, w, k, hwn, hlen, hm, hpow, hrem => by
+    dsimp only at hrem ⊢
+    unfold dagBalArgPrev
+    by_cases hk0 : k = 0
+    · rw [ite_eq_left hk0]; exact ⟨by simp, by omega⟩
+    rw [ite_eq_right hk0]
+    by_cases hle1 : len ≤ 1
+    · rw [ite_eq_left hle1]; exact ⟨PrevResult.ofOption_ne_unknown _, by omega⟩
+    rw [ite_eq_right hle1]
+    have hhalves := two_mul_halves_le_two_pow (by omega : 2 ≤ len) hpow
+    have ih (b lo' len' k') := dagBalArgPrev_budget_input hop hfam balFuel b lo' len' w k' hwn
+    dsimp only
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
+    by_cases hany : ts.any (fun t => decide (lo ≤ t ∧ t < lo + len)) = true
+    swap
+    · rw [Bool.not_eq_true] at hany
+      simp only [hany, Bool.not_false, ↓reduceIte]
+      exact ⟨by simp, by omega⟩
+    simp only [hany, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    have hpos := List.countP_pos_iff.mpr (List.any_eq_true.mp hany)
+    have hsplit := countP_Ico_add ts lo (len / 2) (len - len / 2)
+    rw [show len / 2 + (len - len / 2) = len by omega] at hsplit
+    have hcost : ∀ c, 3 * c * (balFuel + 1 + 1) * (Cop + 1) =
+        3 * c * (balFuel + 1) * (Cop + 1) + 3 * (c * (Cop + 1)) := fun c => by ring
+    have hsum : ∀ a b, 3 * (a + b) * (balFuel + 1) * (Cop + 1) =
+        3 * a * (balFuel + 1) * (Cop + 1) + 3 * b * (balFuel + 1) * (Cop + 1) := fun a b => by ring
+    rw [hcost, hsplit, hsum] at hrem ⊢
+    have hQ := Nat.le_mul_of_pos_left (Cop + 1) (hsplit ▸ hpos)
+    rw [dagBalOutputs_one hfam (lo := lo) (by omega),
+      dagBalOutputs_one hfam (lo := lo + len / 2) (by omega)]
+    refine budget_op_fallback hop (M := 2) ?_ (by omega) (by omega) fun b hb => ?_
+    · exact (List.length_append ..).trans_le (Nat.add_le_add (b := 1) (d := 1)
+        ((List.length_filter_le _ _).trans (by simp))
+        ((List.length_map ..).trans_le ((List.length_filter_le _ _).trans (by simp))))
+    split_ifs
+    · exact (ih b lo (len / 2) k (by omega) (by omega) hhalves.1 (by omega)).imp_right
+        fun _ => by omega
+    · refine PrevResult.budget_fallback (ih b (lo + len / 2) (len - len / 2) _ (by omega)
+        (by omega) hhalves.2 (by omega)) (by omega) fun b' hb' => ?_
+      exact (ih b' lo (len / 2) _ (by omega) (by omega) hhalves.1 (by omega)).imp_right
+        fun _ => by omega
+
+end Budget
 
 end Balanced
 

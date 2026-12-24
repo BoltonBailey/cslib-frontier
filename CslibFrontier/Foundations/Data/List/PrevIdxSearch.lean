@@ -18,7 +18,9 @@ A budgeted search for `listPrevIdx?` answers with a `PrevResult`: a hit, a certi
 `unknown` is always sound, and `PrevResult.sound_pred_append` combines the searches of the two
 parts of a concatenation with a budgeted fallback into the left part. A search for a key whose
 occurrences lie in one part shifts that part's answer (`PrevResult.shift`), and a search for
-several keys takes the maximum of their answers (`PrevResult.max`, `PrevResult.maxList`).
+several keys takes the maximum of their answers (`PrevResult.max`, `PrevResult.maxList`). The
+budget lemmas bound how much of the budget such combinations spend when the parts never answer
+`unknown`.
 
 `replicatePrevSearch` searches a concatenation of `m` equal-length blocks whose matches lie in a
 stride-`n` interval `[lo, hi)`, such as the copies of a replicated circuit. It clips the blocks to
@@ -38,6 +40,12 @@ block, given as a callback, from the last block downward while its budget lasts.
 * `PrevResult.sound_append_right`, `PrevResult.sound_append_fallback`: the same for a key that
   occurs only in the right part, and for a key that the right part reads only as itself.
 * `PrevResult.sound_maxList`: searching every key soundly is sound for the maximum answer.
+* `PrevResult.budget_maxList`: if each search started with at least `C` budget answers and spends
+  at most `C`, then their maximum over `l` keys, started with at least `l * C` budget, answers and
+  spends at most `l * C`.
+* `PrevResult.budget_fallback`: if a search answers leaving at least `r`, and its fallback started
+  with at least `r` answers leaving at least `target`, then the combined search answers leaving at
+  least `target`.
 * `listPrevIdx?_eq_none_of_support`: a predicate supported in an empty interval has no match.
 * `replicatePrevLoop_sound`, `replicatePrevSearch_sound`: the search over blocks is sound if each
   block's search is.
@@ -212,6 +220,51 @@ theorem sound_maxList {β : Type*} {f : ℕ → β → PrevResult × ℕ} {g : �
     ∀ rem os, (maxList f rem os).1.Sound ((os.map g).foldr Max.max none)
   | _, [] => rfl
   | rem, o :: os => sound_max (hf rem o) (sound_maxList hf (f rem o).2 os)
+
+/-! ### Budgets -/
+
+/-- An exact answer is never `unknown`. -/
+@[simp] theorem ofOption_ne_unknown (x : Option ℕ) : ofOption x ≠ unknown := by
+  cases x <;> simp [ofOption]
+
+/-- Shifting keeps a known answer known. -/
+theorem shift_ne_unknown {r : PrevResult} (off : ℕ) (h : r ≠ unknown) : r.shift off ≠ unknown := by
+  cases r <;> simp_all [shift]
+
+/-- If every search of a key in `os` that starts with at least `C` budget answers and spends at
+most `C`, then `maxList` over `os`, started with at least `os.length * C` budget, answers and
+spends at most `os.length * C`. -/
+theorem budget_maxList {β : Type*} {f : ℕ → β → PrevResult × ℕ} {C : ℕ} :
+    ∀ (os : List β) (rem : ℕ),
+      (∀ r o, o ∈ os → C ≤ r → (f r o).1 ≠ unknown ∧ r - C ≤ (f r o).2) →
+      os.length * C ≤ rem →
+      (maxList f rem os).1 ≠ unknown ∧ rem - os.length * C ≤ (maxList f rem os).2
+  | [], _, _, _ => by simp [maxList]
+  | o :: os, rem, hf, hrem => by
+    simp only [List.length_cons, Nat.add_mul, Nat.one_mul] at hrem ⊢
+    obtain ⟨ho, hcost⟩ := hf rem o List.mem_cons_self (by omega)
+    obtain ⟨hos, hrest⟩ := budget_maxList os (f rem o).2
+      (fun r x hx => hf r x (List.mem_cons_of_mem _ hx)) (by omega)
+    have hmax {a b : PrevResult} (ha : a ≠ unknown) (hb : b ≠ unknown) : a.max b ≠ unknown := by
+      cases a <;> cases b <;> simp_all [max]
+    exact ⟨hmax ho hos, le_trans (by omega) hrest⟩
+
+/-- Budget form of `sound_fallback`: if the first search answers with at least `r` budget left,
+and the fallback answers with at least `target ≤ r` left whenever it starts with at least `r`,
+then the combined search answers with at least `target` left. -/
+theorem budget_fallback {off r target : ℕ} {p : PrevResult × ℕ} {fallback : ℕ → PrevResult × ℕ}
+    (hp : p.1 ≠ unknown ∧ r ≤ p.2) (ht : target ≤ r)
+    (hf : ∀ b, r ≤ b → (fallback b).1 ≠ unknown ∧ target ≤ (fallback b).2) :
+    let res : PrevResult × ℕ := match (generalizing := false) p with
+      | (.hit j, b) => (hit (off + j), b)
+      | (.unknown, b) => (unknown, b)
+      | (.miss, b) => fallback b
+    res.1 ≠ unknown ∧ target ≤ res.2 := by
+  obtain ⟨res, b⟩ := p
+  cases res with
+  | hit j => exact ⟨by simp, ht.trans hp.2⟩
+  | miss => exact hf b hp.2
+  | unknown => exact absurd rfl hp.1
 
 end PrevResult
 
