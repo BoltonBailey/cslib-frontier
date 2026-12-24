@@ -13,8 +13,8 @@ import CslibFrontier.Algorithms.Lean.TreeDecomposition.FeedbackMorse.Algorithm
 
 Exercises `dpTable_eq_rfmoOpt` on a valid `SimpleGraph.EdgeNiceTree` join node with a nonempty
 common bag `{0, 1}`, a shared backward arc `(1, 0)` present in both children, and forgotten
-vertices `2` and `3` outside the common bag, plus the self-loop boundary counterexample for
-order-induced acyclicity.
+vertices `2` and `3` outside the common bag, plus boundary witnesses for self-loop order-induced
+acyclicity, `listBackwardArcs` support restriction, and `IsConsistentRFMO` subset invariants.
 -/
 
 set_option linter.privateModule false
@@ -140,5 +140,54 @@ theorem rfmoOpt_sharedBackwardArcJoinTree_empty (ω : Fin 4 → ℝ) :
     sharedBag]
   have hne : ¬ ({0, 1} : Finset (Fin 4)) ⊆ ∅ := by decide
   simp [hne]
+
+/-- Boundary witness for `listBackwardArcs` and `rfmoCost`: an incoming arc `1 → 0` from a vertex
+`1 ∉ [0]` is not a backward arc of `[0]`, so vertex `0` remains unmatched and contributes `ω 0`
+to `rfmoCost`, whereas `(1, 0)` is a backward arc of `[0, 1]`. -/
+theorem listBackwardArcs_support_and_rfmoCost_boundary (ω : Fin 2 → ℝ) :
+    let G : _root_.Digraph (Fin 2) := ⟨fun u v => u = 1 ∧ v = 0⟩
+    ¬ (listBackwardArcs G [0]).Adj 1 0 ∧
+    (listBackwardArcs G [0, 1]).Adj 1 0 ∧
+    rfmoCost ω {0} ∅ G [0] = ω 0 := by
+  intro G
+  refine ⟨?_, ?_, ?_⟩
+  · intro h
+    exact absurd h.2.1 (by decide)
+  · exact ⟨⟨rfl, rfl⟩, by decide, by decide⟩
+  · classical
+    rw [rfmoCost_eq_sum]
+    have hunm : MorseDigraph.IsUnmatched (listBackwardArcs G [0]) 0 := by
+      rintro (⟨w, hw⟩ | ⟨u, hu⟩)
+      · exact absurd hw.1.1 (by decide)
+      · exact absurd (hu.1.1 ▸ hu.2.1) (by decide)
+    simp only [Finset.sdiff_empty, Finset.filter_singleton, hunm, ↓reduceIte,
+      Finset.sum_singleton]
+
+/-- Boundary witness for `IsSubgraphFMO`: multiple incoming arcs `1 → 0` and `2 → 0` from outside
+`W = {0}` do not enter `listBackwardArcs G [0]`, so `[0]` remains a valid feedback Morse order on
+`({0}, G)`. -/
+theorem isSubgraphFMO_ignores_outside_incoming_arcs :
+    let G : _root_.Digraph (Fin 3) := ⟨fun u v => (u = 1 ∧ v = 0) ∨ (u = 2 ∧ v = 0)⟩
+    IsSubgraphFMO ({0} : Finset (Fin 3)) G [0] := by
+  intro G
+  have hbot : listBackwardArcs G [0] = ⊥ := by
+    ext u v
+    simp only [listBackwardArcs_adj, Digraph.bot_adj, iff_false, not_and]
+    rintro (⟨rfl, _⟩ | ⟨rfl, _⟩) hu _ <;> exact absurd hu (by decide)
+  exact ⟨⟨by decide, fun x => by simp⟩, hbot ▸ MorseDigraph.IsArcMatching.bot G⟩
+
+/-- Boundary witness for `IsConsistentRFMO`: a boundary mask `U = {0} ⊈ ∅ = X` is rejected even
+when every element of `X = ∅` satisfies the membership equivalence vacuously. -/
+theorem not_isConsistentRFMO_of_not_subset :
+    ¬ IsConsistentRFMO ({0} : Finset (Fin 2)) ⊥ ∅ [] {0} [0] := by
+  rintro ⟨_, _, _, hsub, _⟩
+  exact Finset.notMem_empty (0 : Fin 2) (hsub (Finset.mem_singleton_self 0))
+
+/-- Boundary witness for `IsConsistentRFMO`: a boundary vertex set `X = {0} ⊈ ∅ = W` is rejected
+even when `g = π = []`, `U = ∅`, and `G = ⊥` satisfy all filtering and matching conditions. -/
+theorem not_isConsistentRFMO_of_boundary_not_subset :
+    ¬ IsConsistentRFMO (∅ : Finset (Fin 2)) ⊥ {0} [] ∅ [] := by
+  rintro ⟨_, hXW, _, _, _⟩
+  exact Finset.notMem_empty (0 : Fin 2) (hXW (Finset.mem_singleton_self 0))
 
 end CslibFrontierTests.Algorithms.Lean.TreeDecomposition.FeedbackMorse

@@ -7,7 +7,6 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.FeedbackMorse.EdgeNiceTree
-import Mathlib.Data.Finset.Powerset
 
 /-!
 # Dynamic Programming Specification for Weighted Feedback Morse Matching
@@ -148,7 +147,7 @@ private theorem filter_mem_erase {l : List V} (hnd : l.Nodup) (X : Finset V) (v 
 
 private theorem listBackwardArcs_sup_singleArc (G : _root_.Digraph V) (u v : V) (π : List V) :
     listBackwardArcs (G ⊔ singleArc u v) π =
-      if π.idxOf v < π.idxOf u then
+      if u ∈ π ∧ π.idxOf v < π.idxOf u then
         listBackwardArcs G π ⊔ singleArc u v
       else listBackwardArcs G π := by
   ext a b
@@ -175,7 +174,10 @@ private theorem listBackwardArcs_sublist_eq {t : EdgeNiceTree V} (ht : DigraphVa
   simp only [listBackwardArcs_adj]
   refine and_congr_right fun hab => ?_
   obtain ⟨ha, hb, _⟩ := ht.adj_mem_subtreeVerts hab
-  exact sublist_idxOf_lt_iff hsub hnd ((hvo.2 b).mpr hb) ((hvo.2 a).mpr ha)
+  have ha₁ : a ∈ π₁ := (hvo.2 a).mpr ha
+  have ha₂ : a ∈ π₂ := hsub.subset ha₁
+  simp only [ha₁, ha₂, true_and]
+  exact sublist_idxOf_lt_iff hsub hnd ((hvo.2 b).mpr hb) ha₁
 
 omit [DecidableEq V] in
 private theorem isArcMatching_of_le {G₁ G₂ M₁ M₂ : _root_.Digraph V}
@@ -194,6 +196,7 @@ private theorem isConsistentRFMO_filter {s : EdgeNiceTree V} (hs : DigraphValid 
     (hvo : IsVertexOrder W π) (hW : s.subtreeVerts ⊆ W) (hle : processedGraph s ≤ G)
     (hmatch : MorseDigraph.IsArcMatching G (listBackwardArcs G π))
     (hfil : π.filter (· ∈ s.bag) = g)
+    (hU_sub : U ⊆ s.bag)
     (hU : ∀ x ∈ s.bag,
       x ∈ U ↔ MorseDigraph.IsMatched (listBackwardArcs (processedGraph s) π) x) :
     IsConsistentRFMO s.subtreeVerts (processedGraph s) s.bag g U
@@ -206,7 +209,7 @@ private theorem isConsistentRFMO_filter {s : EdgeNiceTree V} (hs : DigraphValid 
       exact ⟨And.right, fun hx => ⟨hW hx, hx⟩⟩⟩
   have hback := listBackwardArcs_sublist_eq hs List.filter_sublist hvo.1 hvo_s
   refine ⟨⟨⟨hvo_s, hback ▸ isArcMatching_of_le hmatch (fun _ _ h => h.1)
-    fun _ _ h => ⟨hle h.1, h.2⟩⟩, ?_, hback ▸ hU⟩, hback⟩
+    fun _ _ h => ⟨hle h.1, h.2⟩⟩, s.bag_subset_subtreeVerts, ?_, hU_sub, hback ▸ hU⟩, hback⟩
   rw [List.filter_filter, ← hfil]
   refine List.filter_congr fun x _ => ?_
   by_cases hx : x ∈ s.bag
@@ -287,7 +290,7 @@ private theorem dpTable_eq_rfmoOpt_leaf (ω : V → ℝ) : DPTableEq ω .leaf :=
   · have hcons : IsConsistentRFMO (∅ : Finset V) ⊥ ∅ [] ∅ [] :=
       ⟨⟨⟨List.nodup_nil, by simp⟩,
         isArcMatching_of_le (MorseDigraph.IsArcMatching.bot ⊥) (fun _ _ h => h.1)
-          (fun _ _ h => h.1)⟩, rfl, by simp⟩
+          (fun _ _ h => h.1)⟩, Finset.Subset.refl _, rfl, Finset.Subset.refl _, by simp⟩
     exact (rfmoOpt_le_of_consistent hcons).trans (by rw [rfmoCost_eq_sum]; simp)
 
 private theorem dpTable_eq_rfmoOpt_introduceVertex (ω : V → ℝ) (v : V) (c : EdgeNiceTree V)
@@ -307,8 +310,8 @@ private theorem dpTable_eq_rfmoOpt_introduceVertex (ω : V → ℝ) (v : V) (c :
       hv_not_W (hc_val.adj_mem_subtreeVerts huv).2.1]
   by_cases hvU : v ∈ U
   · simp only [hvU, ↓reduceIte]
-    exact (rfmoOpt_eq_top_of_forall_not_consistent fun π hπ =>
-      hv_unmatched π ((hπ.2.2 v (Finset.mem_insert_self _ _)).mp hvU)).symm
+    exact (rfmoOpt_eq_top_of_forall_not_consistent fun π ⟨_, _, _, _, hmask⟩ =>
+      hv_unmatched π ((hmask v (Finset.mem_insert_self _ _)).mp hvU)).symm
   · simp only [hvU, ↓reduceIte]
     have hU_sub_c : U ⊆ c.bag := fun x hx =>
       (Finset.mem_insert.mp (hU hx)).resolve_left fun hxv => hvU (hxv ▸ hx)
@@ -318,18 +321,19 @@ private theorem dpTable_eq_rfmoOpt_introduceVertex (ω : V → ℝ) (v : V) (c :
     have hsdiff_eq : insert v c.subtreeVerts \ insert v c.bag = c.subtreeVerts \ c.bag := by
       ext x; simp only [Finset.mem_sdiff, Finset.mem_insert]; grind
     apply le_antisymm
-    · refine rfmoOpt_le_rfmoOpt fun π_t ⟨⟨hvo_t, hmatch_t⟩, hfil_t, hmask_t⟩ => ?_
+    · refine rfmoOpt_le_rfmoOpt fun π_t ⟨⟨hvo_t, hmatch_t⟩, _, hfil_t, _, hmask_t⟩ => ?_
       have hfil_s : π_t.filter (· ∈ c.bag) = g.erase v := by
         rw [← hfil_t, filter_mem_erase hvo_t.1, Finset.erase_insert hv_not_X]
       obtain ⟨hcons_s, hback_eq⟩ := isConsistentRFMO_filter hc_val hvo_t
-        (Finset.subset_insert _ _) le_rfl hmatch_t hfil_s
+        (Finset.subset_insert _ _) le_rfl hmatch_t hfil_s hU_sub_c
         fun x hx => hmask_t x (Finset.mem_insert_of_mem hx)
       exact ⟨_, hcons_s, by simp only [rfmoCost_eq_sum, hsdiff_eq, hback_eq]⟩
-    · refine rfmoOpt_le_rfmoOpt fun π_s ⟨⟨hvo_s, hmatch_s⟩, hfil_s, hmask_s⟩ => ?_
+    · refine rfmoOpt_le_rfmoOpt fun π_s ⟨⟨hvo_s, hmatch_s⟩, _, hfil_s, _, hmask_s⟩ => ?_
       obtain ⟨hvo_t, hsub, hfil_t⟩ :=
         extendOrderIntro_props c.bag_subset_subtreeVerts hv_not_W hg hvo_s hfil_s
       have hback_eq := (listBackwardArcs_sublist_eq hc_val hsub hvo_t.1 hvo_s).symm
-      refine ⟨_, ⟨⟨hvo_t, hback_eq ▸ hmatch_s⟩, hfil_t, fun x hx => ?_⟩,
+      refine ⟨_, ⟨⟨hvo_t, hback_eq ▸ hmatch_s⟩,
+        Finset.insert_subset_insert v c.bag_subset_subtreeVerts, hfil_t, hU, fun x hx => ?_⟩,
         by simp only [rfmoCost_eq_sum, hsdiff_eq, hback_eq]⟩
       rw [hback_eq]
       rcases Finset.mem_insert.mp hx with rfl | hx_c
@@ -346,42 +350,44 @@ private theorem dpTable_eq_rfmoOpt_introduceEdge (ω : V → ℝ) (u v : V) (c :
     processedGraph_introduceEdge, EdgeNiceTree.bag]
   have hu_g : u ∈ g := (hg.2 u).mpr hu_bag
   have hv_g : v ∈ g := (hg.2 v).mpr hv_bag
+  have hu_W : u ∈ c.subtreeVerts := c.bag_subset_subtreeVerts hu_bag
   by_cases hfwd : g.idxOf u < g.idxOf v
   · simp only [hfwd, ↓reduceIte]
     rw [ih hg hU]
     have hback : ∀ {π : List V}, IsVertexOrder c.subtreeVerts π → π.filter (· ∈ c.bag) = g →
         listBackwardArcs (processedGraph c ⊔ singleArc u v) π =
           listBackwardArcs (processedGraph c) π := fun hvo hfil => by
-      simp only [listBackwardArcs_sup_singleArc,
+      simp only [listBackwardArcs_sup_singleArc, (hvo.2 u).mpr hu_W, true_and,
         ← sublist_idxOf_lt_iff (hfil ▸ List.filter_sublist) hvo.1 hv_g hu_g,
         not_lt.mpr hfwd.le, ↓reduceIte]
-    refine rfmoOpt_eq_of_consistent_iff (fun π => ?_) fun π hπ => by
-      simp only [rfmoCost_eq_sum, hback hπ.1.1 hπ.2.1]
-    exact ⟨fun ⟨⟨hvo, hm⟩, hfil, hmask⟩ =>
-        ⟨⟨hvo, hback hvo hfil ▸ { hm with le := hm.le.trans le_sup_left }⟩, hfil,
+    refine rfmoOpt_eq_of_consistent_iff (fun π => ?_) fun π ⟨⟨hvo, _⟩, _, hfil, _, _⟩ => by
+      simp only [rfmoCost_eq_sum, hback hvo hfil]
+    exact ⟨fun ⟨⟨hvo, hm⟩, hXW, hfil, hU_s, hmask⟩ =>
+        ⟨⟨hvo, hback hvo hfil ▸ { hm with le := hm.le.trans le_sup_left }⟩, hXW, hfil, hU_s,
           hback hvo hfil ▸ hmask⟩,
-      fun ⟨⟨hvo, hm⟩, hfil, hmask⟩ =>
-        ⟨⟨hvo, { hback hvo hfil ▸ hm with le := fun _ _ h => h.1 }⟩, hfil,
+      fun ⟨⟨hvo, hm⟩, hXW, hfil, hU_t, hmask⟩ =>
+        ⟨⟨hvo, { hback hvo hfil ▸ hm with le := fun _ _ h => h.1 }⟩, hXW, hfil, hU_t,
           hback hvo hfil ▸ hmask⟩⟩
   · have hv_lt_u : g.idxOf v < g.idxOf u :=
       lt_of_le_of_ne (not_lt.mp hfwd) fun heq => hne_uv ((List.idxOf_inj hu_g).mp heq.symm)
     simp only [hfwd, hv_lt_u, true_and, ↓reduceIte]
     by_cases huvU : u ∈ U ∧ v ∈ U
     · simp only [huvU, and_self, ↓reduceIte]
-      rw [ih hg (((Finset.erase_subset _ _).trans (Finset.erase_subset _ _)).trans hU)]
+      have hU_erase := ((Finset.erase_subset v _).trans (Finset.erase_subset u U)).trans hU
+      rw [ih hg hU_erase]
       have hback_add : ∀ {π : List V}, IsVertexOrder c.subtreeVerts π → π.filter (· ∈ c.bag) = g →
           listBackwardArcs (processedGraph c ⊔ singleArc u v) π =
             listBackwardArcs (processedGraph c) π ⊔ singleArc u v := fun hvo hfil => by
-        simp only [listBackwardArcs_sup_singleArc,
+        simp only [listBackwardArcs_sup_singleArc, (hvo.2 u).mpr hu_W, true_and,
           ← sublist_idxOf_lt_iff (hfil ▸ List.filter_sublist) hvo.1 hv_g hu_g, hv_lt_u, ↓reduceIte]
-      refine rfmoOpt_eq_of_consistent_iff (fun π => ⟨?_, ?_⟩) fun π hπ => ?_
-      · rintro ⟨⟨hvo, hmatch_s⟩, hfil, hmask_s⟩
+      refine rfmoOpt_eq_of_consistent_iff (fun π => ⟨?_, ?_⟩) fun π ⟨⟨hvo, _⟩, _, hfil, _, _⟩ => ?_
+      · rintro ⟨⟨hvo, hmatch_s⟩, hXW, hfil, _, hmask_s⟩
         have hunm : ∀ x, (x = u ∨ x = v) →
             ¬ MorseDigraph.IsMatched (listBackwardArcs (processedGraph c) π) x := by
           rintro _ (rfl | rfl) hm
           · exact absurd ((hmask_s _ hu_bag).mpr hm) (by simp)
           · exact absurd ((hmask_s _ hv_bag).mpr hm) (by simp)
-        refine ⟨⟨hvo, ?_⟩, hfil, fun x hx => ?_⟩
+        refine ⟨⟨hvo, ?_⟩, hXW, hfil, hU, fun x hx => ?_⟩
         · rw [hback_add hvo hfil]
           refine hmatch_s.sup (.of_eq_of_adj le_rfl (fun _ h => hne_uv (h.1.symm.trans h.2))
             fun _ _ _ _ _ h₁ h₂ _ _ => ⟨h₁.1.trans h₂.1.symm, h₁.2.trans h₂.2.symm⟩) ?_
@@ -393,7 +399,7 @@ private theorem dpTable_eq_rfmoOpt_introduceEdge (ω : V → ℝ) (u v : V) (c :
           rcases eq_or_ne x v with rfl | hxv
           · exact ⟨fun _ => Or.inr ⟨u, Or.inr ⟨rfl, rfl⟩⟩, fun _ => huvU.2⟩
           simpa [hxu, hxv, isMatched_sup_singleArc_of_ne hxu hxv] using hmask_s x hx
-      · rintro ⟨⟨hvo, hmatch_t⟩, hfil, hmask_t⟩
+      · rintro ⟨⟨hvo, hmatch_t⟩, hXW, hfil, _, hmask_t⟩
         rw [hback_add hvo hfil] at hmatch_t hmask_t
         have hunm : ∀ x, (x = u ∨ x = v) →
             ¬ MorseDigraph.IsMatched (listBackwardArcs (processedGraph c) π) x := by
@@ -402,24 +408,22 @@ private theorem dpTable_eq_rfmoOpt_introduceEdge (ω : V → ℝ) (u v : V) (c :
           obtain ⟨rfl, rfl⟩ := hmatch_t.eq_of_adj (Or.inl hab) (Or.inr ⟨rfl, rfl⟩) hxab hx
           exact hnot_adj hab.1
         refine ⟨⟨hvo, isArcMatching_of_le hmatch_t (fun _ _ h => h.1) (fun _ _ h => Or.inl h)⟩,
-          hfil, fun x hx => ?_⟩
+          hXW, hfil, hU_erase, fun x hx => ?_⟩
         rcases eq_or_ne x u with rfl | hxu
         · exact iff_of_false (by simp) (hunm _ (Or.inl rfl))
         rcases eq_or_ne x v with rfl | hxv
         · exact iff_of_false (by simp) (hunm _ (Or.inr rfl))
         simpa [hxu, hxv, isMatched_sup_singleArc_of_ne hxu hxv] using hmask_t x hx
-      · rw [rfmoCost_eq_sum, rfmoCost_eq_sum]
-        refine Finset.sum_congr (Finset.filter_congr fun z hz => ?_) fun _ _ => rfl
-        have hzu : z ≠ u := fun h => (Finset.mem_sdiff.mp hz).2 (h ▸ hu_bag)
-        have hzv : z ≠ v := fun h => (Finset.mem_sdiff.mp hz).2 (h ▸ hv_bag)
-        rw [hback_add hπ.1.1 hπ.2.1]
-        exact not_congr (isMatched_sup_singleArc_of_ne hzu hzv).symm
+      · rw [rfmoCost_eq_sum, rfmoCost_eq_sum, hback_add hvo hfil]
+        refine Finset.sum_congr (Finset.filter_congr fun z hz => not_congr
+          (isMatched_sup_singleArc_of_ne (fun h : z = u => (Finset.mem_sdiff.mp hz).2 (h ▸ hu_bag))
+            (fun h : z = v => (Finset.mem_sdiff.mp hz).2 (h ▸ hv_bag))).symm) fun _ _ => rfl
     · simp only [huvU, ↓reduceIte]
-      refine (rfmoOpt_eq_top_of_forall_not_consistent fun π ⟨⟨hvo, _⟩, hfil, hmask⟩ => ?_).symm
+      refine (rfmoOpt_eq_top_of_forall_not_consistent fun π ⟨⟨hvo, _⟩, _, hfil, _, hm⟩ => ?_).symm
       have hadj : (listBackwardArcs (processedGraph c ⊔ singleArc u v) π).Adj u v :=
-        ⟨Or.inr ⟨rfl, rfl⟩,
+        ⟨Or.inr ⟨rfl, rfl⟩, (hvo.2 u).mpr hu_W,
           (sublist_idxOf_lt_iff (hfil ▸ List.filter_sublist) hvo.1 hv_g hu_g).mp hv_lt_u⟩
-      exact huvU ⟨(hmask u hu_bag).mpr (Or.inl ⟨v, hadj⟩), (hmask v hv_bag).mpr (Or.inr ⟨u, hadj⟩)⟩
+      exact huvU ⟨(hm u hu_bag).mpr (Or.inl ⟨v, hadj⟩), (hm v hv_bag).mpr (Or.inr ⟨u, hadj⟩)⟩
 
 private theorem dpTable_eq_rfmoOpt_forget (ω : V → ℝ) (v : V) (c : EdgeNiceTree V)
     (ht : DigraphValid (.forget v c)) (ih : DPTableEq ω c) :
@@ -445,7 +449,7 @@ private theorem dpTable_eq_rfmoOpt_forget (ω : V → ℝ) (v : V) (c : EdgeNice
     rw [ih (hins_vo i hi) hU_sub_c, ih (hins_vo i hi) (Finset.insert_subset hv_bag hU_sub_c)]]
   apply le_antisymm
   · -- Completeness
-    refine le_rfmoOpt_iff.mpr fun π ⟨⟨hvo, hmatch⟩, hfil, hmask⟩ => ?_
+    refine le_rfmoOpt_iff.mpr fun π ⟨⟨hvo, hmatch⟩, _, hfil, _, hmask⟩ => ?_
     let g_c := π.filter (· ∈ c.bag)
     have hv_gc : v ∈ g_c := List.mem_filter.mpr ⟨(hvo.2 v).mpr hv_W, decide_eq_true hv_bag⟩
     have herase_gc : g_c.erase v = g := (filter_mem_erase hvo.1 c.bag v).trans hfil
@@ -460,8 +464,8 @@ private theorem dpTable_eq_rfmoOpt_forget (ω : V → ℝ) (v : V) (c : EdgeNice
     by_cases hv_mat : MorseDigraph.IsMatched (listBackwardArcs (processedGraph c) π) v
     · refine (min_le_right _ _).trans ?_
       have hcons : IsConsistentRFMO c.subtreeVerts (processedGraph c) c.bag
-          (g.insertIdx i v) (insert v U) π :=
-        ⟨⟨hvo, hmatch⟩, hins_gc.symm, fun x hx => by
+          (g.insertIdx i v) (insert v U) π := ⟨⟨hvo, hmatch⟩, c.bag_subset_subtreeVerts,
+        hins_gc.symm, Finset.insert_subset hv_bag hU_sub_c, fun x hx => by
           rcases eq_or_ne x v with rfl | hxv
           · exact iff_of_true (Finset.mem_insert_self _ _) hv_mat
           · simpa [hxv] using hmask x (Finset.mem_erase.mpr ⟨hxv, hx⟩)⟩
@@ -471,7 +475,7 @@ private theorem dpTable_eq_rfmoOpt_forget (ω : V → ℝ) (v : V) (c : EdgeNice
     · refine (min_le_left _ _).trans ?_
       have hcons : IsConsistentRFMO c.subtreeVerts (processedGraph c) c.bag
           (g.insertIdx i v) U π :=
-        ⟨⟨hvo, hmatch⟩, hins_gc.symm, fun x hx => by
+        ⟨⟨hvo, hmatch⟩, c.bag_subset_subtreeVerts, hins_gc.symm, hU_sub_c, fun x hx => by
           rcases eq_or_ne x v with rfl | hxv
           · exact iff_of_false hv_not_U hv_mat
           · exact hmask x (Finset.mem_erase.mpr ⟨hxv, hx⟩)⟩
@@ -483,19 +487,19 @@ private theorem dpTable_eq_rfmoOpt_forget (ω : V → ℝ) (v : V) (c : EdgeNice
     have hcons : ∀ {U' : Finset V} {π : List V}, (∀ x ∈ c.bag.erase v, x ∈ U' ↔ x ∈ U) →
         IsConsistentRFMO c.subtreeVerts (processedGraph c) c.bag (g.insertIdx i v) U' π →
         IsConsistentRFMO c.subtreeVerts (processedGraph c) (c.bag.erase v) g U π := by
-      rintro U' π hU' ⟨hsub, hfil_c, hmask_c⟩
-      refine ⟨hsub, ?_,
+      rintro U' π hU' ⟨hsub, hXW, hfil_c, _, hmask_c⟩
+      refine ⟨hsub, (Finset.erase_subset v c.bag).trans hXW, ?_, hU,
         fun x hx => (hU' x hx).symm.trans (hmask_c x (Finset.erase_subset v c.bag hx))⟩
       rw [← filter_mem_erase hsub.1.1 c.bag v, hfil_c, (hins_vo i hi).1.erase_eq_filter]
       exact filter_ne_insertIdx hv_not_g (Nat.lt_succ_iff.mp (Finset.mem_range.mp hi))
     refine le_min (le_rfmoOpt_add fun π hπ => ?_) (le_rfmoOpt_iff.mpr fun π hπ => ?_)
     · have hunm : ¬ MorseDigraph.IsMatched (listBackwardArcs (processedGraph c) π) v :=
-        fun h => hv_not_U ((hπ.2.2 v hv_bag).mpr h)
+        fun h => hv_not_U ((hπ.2.2.2.2 v hv_bag).mpr h)
       refine (rfmoOpt_le_of_consistent (hcons (fun _ _ => Iff.rfl) hπ)).trans ?_
       rw [← WithTop.coe_add, rfmoCost_erase ω hv_W hv_bag]
       simp only [hunm, ↓reduceIte, le_rfl]
     · have hmat : MorseDigraph.IsMatched (listBackwardArcs (processedGraph c) π) v :=
-        (hπ.2.2 v hv_bag).mp (Finset.mem_insert_self v U)
+        (hπ.2.2.2.2 v hv_bag).mp (Finset.mem_insert_self v U)
       refine (rfmoOpt_le_of_consistent
         (hcons (fun x hx => by simp [(Finset.mem_erase.mp hx).1]) hπ)).trans ?_
       rw [rfmoCost_erase ω hv_W hv_bag]
@@ -508,15 +512,17 @@ private theorem mem_bagInternalMatched_iff {G : _root_.Digraph V} {X : Finset V}
     (hx : x ∈ X) :
     x ∈ bagInternalMatched G X g ↔
       ∃ a ∈ X, ∃ b ∈ X, (listBackwardArcs G π).Adj a b ∧ (x = a ∨ x = b) := by
+  have hmem_π : ∀ a ∈ X, a ∈ π := fun a ha =>
+    (List.mem_filter.mp (hfil.symm ▸ (hg.2 a).mpr ha)).1
   have hlt : ∀ a ∈ X, ∀ b ∈ X, g.idxOf b < g.idxOf a ↔ π.idxOf b < π.idxOf a :=
     fun a ha b hb => sublist_idxOf_lt_iff (hfil ▸ List.filter_sublist) hnd
       ((hg.2 b).mpr hb) ((hg.2 a).mpr ha)
   simp only [bagInternalMatched, Finset.mem_filter, hx, true_and, listBackwardArcs_adj]
   constructor
   · rintro ⟨y, hy, ⟨h, hyx⟩ | ⟨h, hxy⟩⟩
-    exacts [⟨x, hx, y, hy, ⟨h, (hlt x hx y hy).mp hyx⟩, Or.inl rfl⟩,
-      ⟨y, hy, x, hx, ⟨h, (hlt y hy x hx).mp hxy⟩, Or.inr rfl⟩]
-  · rintro ⟨a, ha, b, hb, ⟨h, hab⟩, rfl | rfl⟩
+    exacts [⟨x, hx, y, hy, ⟨h, hmem_π x hx, (hlt x hx y hy).mp hyx⟩, Or.inl rfl⟩,
+      ⟨y, hy, x, hx, ⟨h, hmem_π y hy, (hlt y hy x hx).mp hxy⟩, Or.inr rfl⟩]
+  · rintro ⟨a, ha, b, hb, ⟨h, _, hab⟩, rfl | rfl⟩
     exacts [⟨b, hb, Or.inl ⟨h, (hlt _ ha b hb).mpr hab⟩⟩,
       ⟨a, ha, Or.inr ⟨h, (hlt a ha _ hb).mpr hab⟩⟩]
 
@@ -542,15 +548,14 @@ private theorem dpTable_eq_rfmoOpt_join (ω : V → ℝ) (l r : EdgeNiceTree V)
     by_contra fun hy => Finset.disjoint_left.mp hdisj (Finset.mem_sdiff.mpr ⟨hyL, hy⟩) hyR
   by_cases hMI_sub : MI ⊆ U
   · simp only [hMI_sub, ↓reduceIte]
+    have hU_sub : ∀ {B : Finset V}, B ⊆ U \ MI → MI ∪ B ⊆ l.bag := fun hB =>
+      Finset.union_subset (hMI_sub.trans hU) ((hB.trans Finset.sdiff_subset).trans hU)
     rw [Finset.inf_congr rfl fun A hA => by
-      have hA_sub : A ⊆ U \ MI := Finset.mem_powerset.mp hA
-      rw [ihL hg (Finset.union_subset (hMI_sub.trans hU)
-          ((hA_sub.trans Finset.sdiff_subset).trans hU)),
-        ihR (hbag_eq ▸ hg) (hbag_eq ▸ Finset.union_subset (hMI_sub.trans hU)
-          ((Finset.sdiff_subset.trans Finset.sdiff_subset).trans hU))]]
+      rw [ihL hg (hU_sub (Finset.mem_powerset.mp hA)),
+        ihR (hbag_eq ▸ hg) (hbag_eq ▸ hU_sub Finset.sdiff_subset)]]
     apply le_antisymm
     · -- Completeness: split an optimal order on the join into its two children.
-      refine le_rfmoOpt_iff.mpr fun π_t ⟨⟨hvo_t, hmatch_t⟩, hfil_t, hmask_t⟩ => ?_
+      refine le_rfmoOpt_iff.mpr fun π_t ⟨⟨hvo_t, hmatch_t⟩, _, hfil_t, _, hmask_t⟩ => ?_
       simp only [listBackwardArcs_sup, MorseDigraph.isMatched_sup] at hmask_t
       set M_l := listBackwardArcs (processedGraph l) π_t
       set M_r := listBackwardArcs (processedGraph r) π_t
@@ -576,20 +581,20 @@ private theorem dpTable_eq_rfmoOpt_join (ω : V → ℝ) (l r : EdgeNiceTree V)
           have := hmask_t x hx; have := fun h : x ∈ MI => (hMI_mat hvo_t.1 hfil_t h).2
           have := hboth x hx
           simp only [A, Finset.mem_union, Finset.mem_filter, Finset.mem_sdiff]; grind
-      obtain ⟨hcons_l, hback_l⟩ := isConsistentRFMO_filter hl_val hvo_t
-        Finset.subset_union_left le_sup_left hmatch_t hfil_t hU_l
-      obtain ⟨hcons_r, hback_r⟩ := isConsistentRFMO_filter hr_val hvo_t
-        Finset.subset_union_right le_sup_right hmatch_t (hbag_eq ▸ hfil_t) hU_r
-      refine (Finset.inf_le (Finset.mem_powerset.mpr
-        (Finset.filter_subset (MorseDigraph.IsMatched M_l) (U \ MI)))).trans ?_
+      have hA_sub : A ⊆ U \ MI := Finset.filter_subset _ _
+      obtain ⟨hcons_l, hback_l⟩ := isConsistentRFMO_filter hl_val hvo_t Finset.subset_union_left
+        le_sup_left hmatch_t hfil_t (hU_sub hA_sub) hU_l
+      obtain ⟨hcons_r, hback_r⟩ := isConsistentRFMO_filter hr_val hvo_t Finset.subset_union_right
+        le_sup_right hmatch_t (hbag_eq ▸ hfil_t) (hbag_eq ▸ hU_sub Finset.sdiff_subset) hU_r
+      refine (Finset.inf_le (Finset.mem_powerset.mpr hA_sub)).trans ?_
       refine (add_le_add (rfmoOpt_le_of_consistent hcons_l)
         (rfmoOpt_le_of_consistent hcons_r)).trans ?_
       rw [← WithTop.coe_add, rfmoCost_join_eq ω hl_val hr_val hbag_eq hdisj hback_l hback_r]
     · -- Soundness: merge optimal orders of the two children along the bag.
       refine Finset.le_inf fun A hA =>
-        le_rfmoOpt_add fun π_l ⟨⟨hvo_l, hmatch_l⟩, hfil_l, hmask_l⟩ => ?_
+        le_rfmoOpt_add fun π_l ⟨⟨hvo_l, hmatch_l⟩, _, hfil_l, _, hmask_l⟩ => ?_
       rw [add_comm]
-      refine le_rfmoOpt_add fun π_r ⟨⟨hvo_r, hmatch_r⟩, hfil_r, hmask_r⟩ => ?_
+      refine le_rfmoOpt_add fun π_r ⟨⟨hvo_r, hmatch_r⟩, _, hfil_r, _, hmask_r⟩ => ?_
       rw [add_comm]
       have hA_sub : A ⊆ U \ MI := Finset.mem_powerset.mp hA
       obtain ⟨hvo_t, hsub_l, hsub_r, hfil_t⟩ :=
@@ -620,7 +625,8 @@ private theorem dpTable_eq_rfmoOpt_join (ω : V → ℝ) (l r : EdgeNiceTree V)
       have hcons_t : IsConsistentRFMO (l.subtreeVerts ∪ r.subtreeVerts)
           (processedGraph l ⊔ processedGraph r) l.bag g U π_t := by
         rw [IsConsistentRFMO, IsSubgraphFMO, listBackwardArcs_sup]
-        refine ⟨⟨hvo_t, hmatch_l.sup hmatch_r hcross⟩, hfil_t, fun x hx => ?_⟩
+        refine ⟨⟨hvo_t, hmatch_l.sup hmatch_r hcross⟩,
+          l.bag_subset_subtreeVerts.trans Finset.subset_union_left, hfil_t, hU, fun x hx => ?_⟩
         rw [MorseDigraph.isMatched_sup, ← hmask_l x hx, ← hmask_r x (hbag_eq ▸ hx)]
         have : x ∈ A → x ∈ U ∧ x ∉ MI := fun h => Finset.mem_sdiff.mp (hA_sub h)
         have : x ∈ MI → x ∈ U := fun h => hMI_sub h
@@ -628,7 +634,7 @@ private theorem dpTable_eq_rfmoOpt_join (ω : V → ℝ) (l r : EdgeNiceTree V)
       refine (rfmoOpt_le_of_consistent hcons_t).trans ?_
       rw [← WithTop.coe_add, rfmoCost_join_eq ω hl_val hr_val hbag_eq hdisj hback_l hback_r]
   · simp only [hMI_sub, ↓reduceIte]
-    refine (rfmoOpt_eq_top_of_forall_not_consistent fun π_t ⟨⟨hvo_t, _⟩, hfil_t, hmask_t⟩ =>
+    refine (rfmoOpt_eq_top_of_forall_not_consistent fun π_t ⟨⟨hvo_t, _⟩, _, hfil_t, _, hmask_t⟩ =>
       hMI_sub fun x hxMI => (hmask_t x (bagInternalMatched_subset _ _ _ hxMI)).mpr ?_).symm
     rw [listBackwardArcs_sup, MorseDigraph.isMatched_sup]
     exact Or.inl (hMI_mat hvo_t.1 hfil_t hxMI).1

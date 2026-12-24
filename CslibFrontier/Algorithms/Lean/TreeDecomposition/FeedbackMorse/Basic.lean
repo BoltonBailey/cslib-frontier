@@ -13,8 +13,6 @@ public import Mathlib.Combinatorics.Digraph.Orientation
 public import Mathlib.Basic.Real.Basic
 import Cslib.Foundations.Relation.Basic
 import CslibFrontier.Foundations.Relation.TopologicalOrder
-import Mathlib.Data.Finset.Sort
-import Mathlib.Data.List.Perm.Basic
 
 /-!
 # Feedback Morse Matchings, Feedback Morse Orders, and Boundary Restrictions
@@ -297,19 +295,21 @@ theorem mem_vertexOrders {V : Type*} [DecidableEq V] {X : Finset V} {g : List V}
     simp [hmem]
 
 /-- Given a digraph `G` on `V` and an ordering list `π : List V`, the subdigraph of backward arcs
-`(u, v)` of `G` where `v` precedes `u` in `π`. -/
+`(u, v)` of `G` with `u, v ∈ π` where `v` precedes `u` in `π` (`u ∈ π` implies `v ∈ π` because
+`π.idxOf v < π.idxOf u < π.length`). -/
 @[expose] def listBackwardArcs {V : Type*} [DecidableEq V] (G : _root_.Digraph V) (π : List V) :
     _root_.Digraph V where
-  Adj u v := G.Adj u v ∧ π.idxOf v < π.idxOf u
+  Adj u v := G.Adj u v ∧ u ∈ π ∧ π.idxOf v < π.idxOf u
 
 @[simp]
 theorem listBackwardArcs_adj {V : Type*} [DecidableEq V] (G : _root_.Digraph V) (π : List V)
     (u v : V) :
-    (listBackwardArcs G π).Adj u v ↔ G.Adj u v ∧ π.idxOf v < π.idxOf u :=
+    (listBackwardArcs G π).Adj u v ↔ G.Adj u v ∧ u ∈ π ∧ π.idxOf v < π.idxOf u :=
   Iff.rfl
 
 /-- An ordering list `π` of `W : Finset V` is a *feedback Morse order on `(W, G)`* when `π` orders
-`W` without duplicates and `listBackwardArcs G π` is an arc matching of `G`. -/
+`W` without duplicates and `listBackwardArcs G π` (which considers only arcs whose endpoints lie in
+`W`) is an arc matching of `G`. -/
 @[expose] def IsSubgraphFMO {V : Type*} [DecidableEq V] (W : Finset V) (G : _root_.Digraph V)
     (π : List V) : Prop :=
   IsVertexOrder W π ∧ MorseDigraph.IsArcMatching G (listBackwardArcs G π)
@@ -417,7 +417,7 @@ theorem fmmOpt_eq_fmoOpt {V : Type*} [Fintype V] [DecidableEq V] {D : _root_.Dig
     have hsto : IsStrictTotalOrder V lt := hinj.isStrictTotalOrder_onFun (· < ·)
     have hback_lt : MorseDigraph.backwardArcs D lt = listBackwardArcs D π := by
       ext u v
-      simp [lt]
+      simp [lt, (hmem u).mpr (Finset.mem_univ u)]
     have hfmo : MorseDigraph.IsFeedbackMorseOrder D lt := ⟨hsto, hback_lt ▸ hmatch⟩
     have hfmm : MorseDigraph.IsFeedbackMorseMatching D (listBackwardArcs D π) :=
       hback_lt ▸ hfmo.isFeedbackMorseMatching hD
@@ -429,7 +429,7 @@ theorem fmmOpt_eq_fmoOpt {V : Type*} [Fintype V] [DecidableEq V] {D : _root_.Dig
     obtain ⟨π, hvo, hidx⟩ := exists_vertexOrder_of_strictTotalOrder lt
     have hback : listBackwardArcs D π = MorseDigraph.backwardArcs D lt := by
       ext u v
-      simp [hidx]
+      simp [hidx, (hvo.2 u).mpr (Finset.mem_univ u)]
     have hπ : π ∈ (vertexOrders (Finset.univ : Finset V)).filter (IsSubgraphFMO Finset.univ D) := by
       refine Finset.mem_filter.mpr ⟨mem_vertexOrders.mpr hvo, hvo, ?_⟩
       rw [hback]
@@ -438,14 +438,16 @@ theorem fmmOpt_eq_fmoOpt {V : Type*} [Fintype V] [DecidableEq V] {D : _root_.Dig
     exact Finset.inf_le hπ
 
 /-- Consistency of a subgraph feedback Morse order `π` on `(W, G)` with a boundary state `(g, U)` on
-`X ⊆ W`:
+`X`:
 1. `π` is a feedback Morse order on `(W, G)`;
-2. restricting `π` to `X` yields `g`;
-3. the vertices of `X` matched in `listBackwardArcs G π` are precisely `U`. -/
+2. `X ⊆ W` and restricting `π` to `X` yields `g`;
+3. `U ⊆ X`, and the vertices of `X` matched in `listBackwardArcs G π` are precisely `U`. -/
 @[expose] def IsConsistentRFMO {V : Type*} [DecidableEq V] (W : Finset V) (G : _root_.Digraph V)
     (X : Finset V) (g : List V) (U : Finset V) (π : List V) : Prop :=
   IsSubgraphFMO W G π ∧
+    X ⊆ W ∧
     π.filter (· ∈ X) = g ∧
+    U ⊆ X ∧
     ∀ x ∈ X, x ∈ U ↔ MorseDigraph.IsMatched (listBackwardArcs G π) x
 
 /-- Total weight of vertices in `W \ X` that are unmatched in `listBackwardArcs G π`. -/
