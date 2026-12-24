@@ -211,6 +211,30 @@ theorem BinaryAnchors.bounds {G : RankedTermGraph L (Fin n)} {arrow : L.Function
       (mem (layout.left.cell i)).val = (args 0).val ∧
       (mem (layout.right.cell i)).val = (args 1).val
 
+/-- The tag at a flat label is zero exactly when its class has no constructor. -/
+theorem BinaryGraphReads.leaf_iff {layout : BinaryPeelingLayout n M} {memory : Memory M w}
+    {labels : Fin n → Fin n} {G : RankedTermGraph L (Fin n)} {arrow : L.Functions 2}
+    (desc : BinaryGraphReads layout memory (paddedQuotient G labels) arrow)
+    (flat : ∀ i, labels (labels i) = labels i) (v : Fin n) :
+    (memory (layout.tag.cell (labels v))).val = 0 ↔
+      (G.quotientGraph (Setoid.ker labels)).node (Quotient.mk _ v) = .var := by
+  have h := desc (labels v)
+  have eq : Quotient.mk (Setoid.ker labels) (labels v) = Quotient.mk _ v :=
+    Quotient.sound (flat v)
+  simp only [paddedQuotient, flat v, ↓reduceIte, eq] at h
+  cases hv : (G.quotientGraph (Setoid.ker labels)).node (Quotient.mk _ v) with
+  | var =>
+    rw [hv] at h
+    rcases h with ⟨_, zero⟩ | ⟨_, eq, _⟩
+    · exact iff_of_true zero rfl
+    · cases eq
+  | app f args =>
+    rw [hv] at h
+    rcases h with ⟨eq, _⟩ | ⟨_, _, one, _⟩
+    · cases eq
+    · rw [one]
+      simp
+
 /-- Decode the ordered descriptor columns of a binary graph. A constructor row
 must carry tag one and two in-range child addresses. -/
 def decodeBinaryGraph (layout : BinaryPeelingLayout n M) (mem : Memory M w)
@@ -224,6 +248,12 @@ def decodeBinaryGraph (layout : BinaryPeelingLayout n M) (mem : Memory M w)
       else .var
     else .var
 
+/-- A zero tag decodes to a leaf regardless of the two unused child words. -/
+theorem decodeBinaryGraph_var {layout : BinaryPeelingLayout n M} {mem : Memory M w}
+    (arrow : L.Functions 2) {i : Fin n} (tag : (mem (layout.tag.cell i)).val = 0) :
+    (decodeBinaryGraph layout mem arrow).node i = .var := by
+  simp only [decodeBinaryGraph, tag, Nat.zero_ne_one, ite_false]
+
 /-- Decoding represented columns recovers the whole ordered graph. -/
 theorem BinaryGraphReads.decode_eq {G : RankedTermGraph L (Fin n)} {arrow : L.Functions 2}
     {layout : BinaryPeelingLayout n M} {mem : Memory M w}
@@ -231,7 +261,7 @@ theorem BinaryGraphReads.decode_eq {G : RankedTermGraph L (Fin n)} {arrow : L.Fu
   have eq : (decodeBinaryGraph layout mem arrow).node = G.node := by
     funext i
     rcases reads i with ⟨hn, htag⟩ | ⟨args, hn, htag, hl, hr⟩
-    · simp only [decodeBinaryGraph, htag, hn, Nat.zero_ne_one, ite_false]
+    · exact (decodeBinaryGraph_var arrow htag).trans hn.symm
     · have bounds : (mem (layout.left.cell i)).val < n ∧ (mem (layout.right.cell i)).val < n :=
         ⟨hl ▸ (args 0).isLt, hr ▸ (args 1).isLt⟩
       simp only [decodeBinaryGraph, htag, ite_true, dite_eq_left bounds, hn]

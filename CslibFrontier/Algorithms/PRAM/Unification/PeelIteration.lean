@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.PRAM.Unification.PeelingWave
-import CslibFrontier.Computability.PRAM.OrReduction
+import CslibFrontier.Computability.PRAM.BlockOr
 import CslibFrontier.Computability.PRAM.BlockWrite
 
 /-!
@@ -108,10 +108,6 @@ private def updateMarks : Program P :=
   let save := layout.bits.write (P := P) fun i => .readAt (layout.binary.done.cell i)
   (Program.stage save).seq (.stage (peelingStage layout.binary))
 
-private def reduceFlags (code : Fin n → Expr) : Program P :=
-  let padded (i : Fin (2 ^ e)) := if h : i.val < n then code ⟨i.val, h⟩ else .literal 0
-  (Program.stage (layout.scratch.write padded)).seq (orReduce e layout.scratch)
-
 private def setGuard : Program P :=
   .stage (layout.running.write fun _ =>
     .select (.readAt layout.flagRoot) (.readAt (layout.running.cell 0)) (.literal 0))
@@ -120,51 +116,27 @@ private def report : Program P :=
   let progress i := Expr.less (.readAt (layout.bits.cell i)) (.readAt (layout.binary.done.cell i))
   let save := layout.running.write (P := P) fun _ => .readAt layout.flagRoot
   let missing i := Expr.equal (.readAt (layout.binary.done.cell i)) (.literal 0)
-  (reduceFlags layout progress).seq <| (Program.stage save).seq <|
-    (reduceFlags layout missing).seq (setGuard layout)
+  (reduceFlags layout.scratch progress).seq <| (Program.stage save).seq <|
+    (reduceFlags layout.scratch missing).seq (setGuard layout)
 
 /-- Execute one wave and classify the update using global progress and missing-mark bits. -/
 def peelIteration : Program P :=
   (updateMarks layout).seq (report layout)
 
-private theorem reduceFlags_spec (memory : Memory M w) (lanes : 2 ^ e ≤ P) (width : M ≤ 2 ^ w)
+private theorem testFlags_spec (memory : Memory M w) (lanes : 2 ^ e ≤ P) (width : M ≤ 2 ^ w)
     {code : Fin n → Expr} {p : Fin n → Prop} [DecidablePred p]
     (eval : ∀ i, Evaluates memory (code i) (if p i then 1 else 0) 5 2) (rule : WriteRule) :
-    (reduceFlags layout code : Program P).FramedSpec rule memory (Set.range layout.scratch.cell)
-      ⟨8 + 8 * e, 1 + 15 * 2 ^ e, M + 3 * 2 ^ e⟩
+    (reduceFlags layout.scratch code : Program P).FramedSpec rule memory
+      (Set.range layout.scratch.cell) ⟨8 + 8 * e, 1 + 15 * 2 ^ e, M + 3 * 2 ^ e⟩
       (fun m => (m layout.flagRoot).val ≤ 1 ∧ ((m layout.flagRoot).val = 1 ↔ ∃ i, p i)) := by
-  let value (i : Fin (2 ^ e)) :=
-    if h : i.val < n then (if p ⟨i.val, h⟩ then 1 else 0) else 0
-  unfold reduceFlags
-  refine ((layout.scratch.write_spec lanes (fun _ => Fin.val_lt_of_le _ width)
-    (value := value) (steps := 5) (registers := 2) ?_ rule).seqWithin Set.Subset.rfl
-    (q := orReduce e layout.scratch)
-    (lq := ⟨8 * e, 7 * (2 ^ e - 1) + e, M + 3 * (2 ^ e / 2)⟩) ?_).mono
-    Set.Subset.rfl ?_ (fun {_} h => h)
-  · intro i
-    dsimp only [value]
-    split
-    · exact eval _
-    · exact (Evaluates.literal memory (WordRAM.fits_zero w)).mono (by decide) (by decide)
-  · intro mid stored
-    have bits (i) : (mid (layout.scratch.cell i)).val ≤ 1 := by
-      rw [stored]
-      unfold value
-      split_ifs <;> decide
-    refine (orReduce_spec layout.scratch mid ((Nat.div_le_self _ 2).trans lanes)
-      (fun _ => layout.scratch.bounds.trans width) bits rule).map ?_
-    rintro m ⟨bit, hit⟩
-    refine ⟨bit, hit.trans ⟨?_, ?_⟩⟩
-    · rintro ⟨i, hi⟩
-      rw [stored] at hi
-      unfold value at hi
-      split_ifs at hi
-      exact ⟨_, by assumption⟩
-    · rintro ⟨i, hi⟩
-      exact ⟨i.castLE layout.size, by simp [stored, value, i.isLt, hi]⟩
+  refine (reduceFlags_spec layout.scratch lanes layout.size memory
+    (layout.scratch.bounds.trans width) eval (fun i => by split <;> decide) rule).mono
+      Set.Subset.rfl ?_ ?_
   · have : e < 2 ^ e := Nat.lt_two_pow_self
-    simp only [Usage.le_iff, Usage.thenDo]
+    simp [Usage.le_iff, reduceFlagsLimit]
     omega
+  · rintro m ⟨bit, hit, _⟩
+    exact ⟨bit, hit.trans (exists_congr fun i => by simp)⟩
 
 private theorem setGuard_spec (lanes : 1 ≤ P) (memory : Memory M w) (width : M ≤ 2 ^ w)
     (rule : WriteRule) :
@@ -242,7 +214,7 @@ private theorem report_spec {before memory : Memory M w}
   have control := pos.trans_le lanes
   have disjoint := Block.cells_disjoint_of_before layout.afterScratch
   obtain ⟨a, ha, fa, ca, progress, progressIff⟩ :=
-    reduceFlags_spec layout memory lanes width
+    testFlags_spec layout memory lanes width
       (p := fun i => (memory (layout.bits.cell i)).val < (memory (layout.binary.done.cell i)).val)
       (fun i => (Evaluates.readAt memory (layout.bits.cell i) (Fin.val_lt_of_le _ width)).less
         (Evaluates.readAt memory (layout.binary.done.cell i) (Fin.val_lt_of_le _ width))) rule
@@ -250,7 +222,7 @@ private theorem report_spec {before memory : Memory M w}
     (fun _ => Fin.val_lt_of_le _ width)
     (fun _ => Evaluates.readAt a.memory layout.flagRoot (Fin.val_lt_of_le _ width)) rule
   obtain ⟨c, hc, fc, cc, missing, missingIff⟩ :=
-    reduceFlags_spec layout b.memory lanes width
+    testFlags_spec layout b.memory lanes width
       (p := fun i => (b.memory (layout.binary.done.cell i)).val = 0)
       (fun i => ((Evaluates.readAt b.memory (layout.binary.done.cell i)
         (Fin.val_lt_of_le _ width)).equal (Evaluates.literal b.memory (WordRAM.fits_zero w))

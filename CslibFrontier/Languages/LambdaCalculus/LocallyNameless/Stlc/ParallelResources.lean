@@ -117,7 +117,7 @@ theorem crcwWorkspaceWords_le (n : ℕ) : crcwWorkspaceWords n ≤ 85 * (n + 1) 
   omega
 
 /-- Size of the logarithmic overhead expressed in terms of the source row count. -/
-private theorem scratchExponent_le (n : ℕ) : scratchExponent n ≤ Nat.clog 2 (n + 2) + 2 := by
+theorem scratchExponent_le (n : ℕ) : scratchExponent n ≤ Nat.clog 2 (n + 2) + 2 := by
   apply Nat.clog_le_of_le_pow
   rw [pow_add]
   have h := Nat.le_pow_clog (b := 2) (by decide) (n + 2)
@@ -239,7 +239,7 @@ variable (solver : ClosedSolver rule n M P w)
 abbrev layout : InferenceLayout n M := workspace n M solver.fit
 
 /-- A program for all resolved arrays with `n` rows. -/
-def program : Program P :=
+@[expose] def program : Program P :=
   solver.layout.program solver.kernels
 
 /-- The span bound for `k` iterations, all active work and peak live storage.

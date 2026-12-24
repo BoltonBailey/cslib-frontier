@@ -172,7 +172,7 @@ theorem InferenceResult.joint_readback {layout : InferenceLayout n M}
     exact funext (fun c => addr.injective.extend_apply σ fallback c)
 
 /-- Success bounds the peeling count by the maximum quotient height plus one. -/
-private theorem InferenceResult.waves_le_height {layout : InferenceLayout n M}
+theorem InferenceResult.waves_le_height {layout : InferenceLayout n M}
     {rows : Fin n → ScopedRow n} {memory : Memory M w} {waves d : ℕ}
     (result : InferenceResult layout Base rows memory waves)
     (h : WellFounded (quotient Base rows).Child)
@@ -219,10 +219,9 @@ private theorem wellFounded_iff_principalDepth_lt_top {Var : Type*} {row : Fin n
     obtain ⟨_, model, _⟩ := (numeric_iff_model rows τ).mp solves
     exact wellFounded_child model.closure_clashFree_acyclic.2
 
-private theorem phase_bounds {Var : Type*} {row : Fin n} {t : Term Var}
-    {rows : Fin n → ScopedRow n} (source : ResolvedLayout rows [] row t)
-    (covers : source.preorder.Perm (List.finRange n))
-    {d : ℕ} (bound : 3 * n ≤ d ∨ principalDepth t ≤ d) :
+private theorem phase_bounds {rows : Fin n → ScopedRow n} {d : ℕ}
+    (bound : 3 * n ≤ d ∨ ∃ h : WellFounded (quotient Base rows).Child,
+      ∀ q, (quotient Base rows).height h q ≤ d) :
     (graph Base rows).rounds (requests rows) (min d (3 * n)) =
       (graph Base rows).closure (requests rows) ∧
     (∀ {layout : InferenceLayout n M} {m : Memory M w} {waves : ℕ},
@@ -232,15 +231,41 @@ private theorem phase_bounds {Var : Type*} {row : Fin n} {t : Term Var}
     exact ⟨by simpa using (graph Base rows).rounds_eq_closure_card (requests rows),
       fun {_ _ _} result => (result.waveBound.trans size).trans (Nat.le_succ d)⟩
   rw [min_eq_left (le_of_not_ge size)]
-  have depth := bound.resolve_left size
-  have h := (wellFounded_iff_principalDepth_lt_top (Base := Base) source covers).mpr
-    (depth.trans_lt (ENat.natCast_lt_top d))
-  let : Fintype (Classes Base rows) := Fintype.ofFinite _
-  rw [← source.indexedGraph_height_sup_eq covers h, ENat.natCast_le_natCast] at depth
-  have heights (q : Classes Base rows) : (quotient Base rows).height h q ≤ d :=
-    (Finset.le_sup (f := (quotient Base rows).height h) (Finset.mem_univ q)).trans depth
+  obtain ⟨h, heights⟩ := bound.resolve_left size
   exact ⟨rounds_eq_closure_of_height_bound (graph_clashFree Base rows _) h heights,
     fun {_ _ _} result => result.waves_le_height h heights⟩
+
+/-- Solve an arbitrary table of binary rows. The vertex count always suffices.
+A height bound on an acyclic quotient bounds both saturation and peeling. -/
+theorem InferenceLayout.binary_spec (layout : InferenceLayout n M)
+    (kernels : layout.finish.round.Kernels rule P w) (lanes : 16 * (n + 1) ≤ P)
+    (worker : 2 ^ layout.finish.round.exponent ≤ P)
+    {rows : Fin n → ScopedRow n} (memory : Memory M w)
+    (encoded : layout.compiler.Encodes memory rows)
+    (width : M ≤ 2 ^ w) (Base : Type*) {d : ℕ}
+    (bound : 3 * n ≤ d ∨ ∃ h : WellFounded (quotient Base rows).Child,
+      ∀ q, (quotient Base rows).height h q ≤ d) :
+    (layout.program kernels).FramedSpec rule memory Set.univ
+      (layout.limit kernels d (d + 1)) (fun m =>
+        ∃ waves, InferenceResult layout Base rows m waves) := by
+  obtain ⟨stable, wavesLe⟩ := phase_bounds (M := M) (w := w) bound
+  obtain ⟨ready, setup, _, cost, label, labels, initial, data, running, clash⟩ :=
+    layout.setup_spec lanes kernels memory encoded width Base
+  have eq := packedInputs_label rows label (fun _ => 0)
+  obtain ⟨waves, out, solved, _, solveCost, result⟩ :=
+    layout.finish.solve_spec (graph Base rows) TypeSymbol.arrow (graph_binary Base rows)
+      (requests rows) rule kernels worker ready.memory width _
+      (packed rows label (fun _ => 0)) (arrowTagEncoding Base rows) data
+      (by rw [eq]; exact labels) (by rw [eq]; exact initial) running clash
+      (Nat.add_le_add_right (min_le_right _ _) 1) stable
+  refine ⟨_, Program.run_seq setup solved, fun a h => (h (Set.mem_univ a)).elim,
+    (Usage.thenDo_mono cost solveCost).trans ?_, waves, result⟩
+  unfold InferenceLayout.limit FinishLayout.limit
+  have hw := wavesLe result
+  gcongr
+  · exact min_le_left _ _
+  · exact ⟨Nat.add_le_add_left (Nat.mul_le_mul_right _ hw) _,
+      Nat.add_le_add_left (Nat.mul_le_mul_right _ hw) _, le_rfl⟩
 
 /-- The vertex count bounds the number of strict rounds for any input.
 A bound on principal depth suffices for both phases on a well-typed input.
@@ -257,25 +282,18 @@ theorem InferenceLayout.program_spec (layout : InferenceLayout n M)
       (layout.limit kernels d (d + 1)) (fun m =>
         (layout.Accepts m ↔ principalDepth t < ⊤) ∧
         ∃ waves, InferenceResult layout Base rows m waves) := by
-  obtain ⟨stable, wavesLe⟩ := phase_bounds (Base := Base) (M := M) (w := w) source covers bound
-  obtain ⟨ready, setup, _, cost, label, labels, initial, data, running, clash⟩ :=
-    layout.setup_spec lanes kernels memory encoded width Base
-  have eq := packedInputs_label rows label (fun _ => 0)
-  obtain ⟨waves, out, solved, _, solveCost, result⟩ :=
-    layout.finish.solve_spec (graph Base rows) TypeSymbol.arrow (graph_binary Base rows)
-      (requests rows) rule kernels worker ready.memory width _
-      (packed rows label (fun _ => 0)) (arrowTagEncoding Base rows) data
-      (by rw [eq]; exact labels) (by rw [eq]; exact initial) running clash
-      (Nat.add_le_add_right (min_le_right _ _) 1) stable
-  refine ⟨_, Program.run_seq setup solved, fun a h => (h (Set.mem_univ a)).elim,
-    (Usage.thenDo_mono cost solveCost).trans ?_, ?_, waves, result⟩
-  · unfold InferenceLayout.limit FinishLayout.limit
-    have hw := wavesLe result
-    gcongr
-    · exact min_le_left _ _
-    · exact ⟨Nat.add_le_add_left (Nat.mul_le_mul_right _ hw) _,
-        Nat.add_le_add_left (Nat.mul_le_mul_right _ hw) _, le_rfl⟩
-  · rw [InferenceLayout.Accepts, result.accepts,
+  refine (layout.binary_spec kernels lanes worker memory encoded width Base
+    (d := d) (bound.imp_right ?_)).map ?_
+  · intro depth
+    have h := (wellFounded_iff_principalDepth_lt_top (Base := Base) source covers).mpr
+      (depth.trans_lt (ENat.natCast_lt_top d))
+    let : Fintype (Classes Base rows) := Fintype.ofFinite _
+    rw [← source.indexedGraph_height_sup_eq covers h, ENat.natCast_le_natCast] at depth
+    exact ⟨h, fun q =>
+      (Finset.le_sup (f := (quotient Base rows).height h) (Finset.mem_univ q)).trans depth⟩
+  · rintro m ⟨waves, result⟩
+    refine ⟨?_, waves, result⟩
+    rw [InferenceLayout.Accepts, result.accepts,
       ← wellFounded_iff_principalDepth_lt_top (Base := Base) source covers]
     exact ⟨wellFounded_child, fun h => ⟨h.transGen.irrefl.irrefl⟩⟩
 
