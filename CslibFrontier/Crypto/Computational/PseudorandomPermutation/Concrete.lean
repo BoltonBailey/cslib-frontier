@@ -7,11 +7,12 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.TwoQueryCollapse
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation.BirthdayAttack
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation.StrongSwitching
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.Negligible
-import Mathlib.Tactic.NormNum
 
 /-!
 # Concrete query-bounded PRP/PRF switching and birthday tightness bounds
@@ -36,11 +37,17 @@ birthday lower bounds and existential-schedule refutations:
    birthday lower bounds for arbitrary `Q : ℕ → ℕ`, uniform polynomial-time `WithinTimeAndQueries`
    realization (`withinTimeAndQueries_wordBirthdayDistinguisher`), and uniform existential-schedule
    `(t, q)` refutations where a single schedule `T` is exhibited independently of `n` and `ε`.
+4. **Two-query key-enumeration collapse (`BlockCipher.prpKeyEnumDistinguisher`):** Delegates to
+   `Cslib.Crypto.PRF.twoQueryKeyEnumDist` and `advantage_prpIdealGame_prfIdealGame_le` to prove a
+   universal `2`-query PRP lower bound for every `BlockCipher`, refuting every non-trivial
+   `Game.WithinQueries` PRP bound whenever `E.keyLen n ≤ E.blockLen n` and `2 ≤ q`.
 
 ## Main definitions
 
 * `Cslib.Crypto.strongPRPForgetfulGame`: run of a `StrongPRPDistinguisher` against the lazy
   forgetful permutation sampler via `strongBitStringCodec`.
+* `Cslib.Crypto.BlockCipher.prpKeyEnumDistinguisher`: time-unbounded `2`-query key-enumeration
+  PRP distinguisher delegating to `Cslib.Crypto.PRF.twoQueryKeyEnumDist`.
 
 ## Main results
 
@@ -60,6 +67,11 @@ birthday lower bounds and existential-schedule refutations:
   `Cslib.Crypto.not_indistinguishableWithin_prpRealGame_prfIdealGame_half`,
   `Cslib.Crypto.not_indistinguishableWithin_prfRealGame_of_birthday`: uniform existential-schedule
   concrete birthday refutations in `Game.WithinTimeAndQueries`.
+* `Cslib.Crypto.BlockCipher.isQueryBounded_prpKeyEnumDistinguisher`,
+  `Cslib.Crypto.BlockCipher.prpAdvantage_prpKeyEnumDistinguisher_ge`,
+  `Cslib.Crypto.BlockCipher.not_prp_indistinguishableWithin_queries_of_keyLen_le_blockLen`:
+  `2`-query key-enumeration PRP lower bound and `Game.WithinQueries` collapse for short-key block
+  ciphers.
 
 ## References
 
@@ -251,5 +263,102 @@ theorem not_indistinguishableWithin_prfRealGame_of_birthday (E : BlockCipher) (h
     Game.IndistinguishableWithin.not_of_lt n (T n 0, min (Q n) (2 ^ E.blockLen n))
       (wordBirthdayDistinguisher E.blockLen Q) (hw n)
       (lt_of_lt_of_le hsmall (nnReal_min_le_prfAdvantage_wordBirthdayDistinguisher E hkey Q n))⟩
+
+/-! ### Two-query key-enumeration PRP collapse under `Game.WithinQueries` -/
+
+namespace BlockCipher
+
+/-- Non-executable (time-unbounded) `2`-query key-enumeration PRP distinguisher: queries
+`0^(blockLen n)` and `1^(blockLen n)` and decides whether some `keyLen n`-bit key maps both blocks
+to the observed replies. -/
+@[expose] noncomputable def prpKeyEnumDistinguisher (E : BlockCipher) : OracleDistinguisher :=
+  PRF.twoQueryKeyEnumDist E.keyLen E.blockLen E.encrypt
+
+/-- `prpKeyEnumDistinguisher E` makes at most `2` external queries on every input `(n, aux)`. -/
+theorem isQueryBounded_prpKeyEnumDistinguisher (E : BlockCipher) (n : ℕ) (aux : List Bool) :
+    (E.prpKeyEnumDistinguisher n aux).IsQueryBounded 2 :=
+  PRF.isQueryBounded_twoQueryKeyEnumDist E.keyLen E.blockLen E.encrypt n aux
+
+/-- **Universal `2`-query key-enumeration PRP lower bound:** for every `BlockCipher E` and security
+parameter `n`, the `2`-query key-enumeration distinguisher `E.prpKeyEnumDistinguisher` achieves PRP
+advantage at least `1 - (2 ^ E.keyLen n / (2 ^ E.blockLen n * 2 ^ E.blockLen n) +
+1 / 2 ^ E.blockLen n)`. -/
+theorem prpAdvantage_prpKeyEnumDistinguisher_ge (E : BlockCipher) (n : ℕ) :
+    1 - ((2 : ℝ≥0) ^ E.keyLen n / ((2 : ℝ≥0) ^ E.blockLen n * (2 : ℝ≥0) ^ E.blockLen n) +
+        1 / (2 : ℝ≥0) ^ E.blockLen n) ≤
+      Game.advantage
+        (ProbComp.eval (E.prpRealGame E.prpKeyEnumDistinguisher n))
+        (ProbComp.eval (prpIdealGame E.blockLen E.prpKeyEnumDistinguisher n)) := by
+  by_cases hb : 1 ≤ E.blockLen n
+  · set b := E.blockLen n
+    let c : ℝ≥0 := (2 : ℝ≥0) ^ E.keyLen n / ((2 : ℝ≥0) ^ b * (2 : ℝ≥0) ^ b)
+    have hreal : ProbComp.eval (E.prpRealGame E.prpKeyEnumDistinguisher n) = PMF.pure true :=
+      PRF.eval_real_twoQueryKeyEnumDist E.keyLen E.blockLen E.encrypt n
+    have hprf_adv :
+        1 - c ≤
+          Game.advantage
+            (ProbComp.eval (E.prpRealGame E.prpKeyEnumDistinguisher n))
+            (ProbComp.eval (prfIdealGame E.blockLen E.blockLen E.prpKeyEnumDistinguisher n)) :=
+      Game.tsub_le_advantage_of_le (by simp [hreal, Game.succProbability])
+        (PRF.succProbability_prfIdealGame_twoQueryKeyEnumDist_le
+          E.keyLen E.blockLen E.blockLen E.encrypt hb)
+    have hswitch :
+        (Game.advantage
+          (ProbComp.eval (prpIdealGame E.blockLen E.prpKeyEnumDistinguisher n))
+          (ProbComp.eval (prfIdealGame E.blockLen E.blockLen E.prpKeyEnumDistinguisher n)) : ℝ) ≤
+          1 / (2 : ℝ) ^ b := by
+      simpa only [Nat.choose_self, Nat.cast_one, one_mul, one_div] using
+        advantage_prpIdealGame_prfIdealGame_le E.blockLen E.prpKeyEnumDistinguisher n 2
+          (E.isQueryBounded_prpKeyEnumDistinguisher n [])
+    have htri := Game.advantage_triangle
+      (ProbComp.eval (E.prpRealGame E.prpKeyEnumDistinguisher n))
+      (ProbComp.eval (prpIdealGame E.blockLen E.prpKeyEnumDistinguisher n))
+      (ProbComp.eval (prfIdealGame E.blockLen E.blockLen E.prpKeyEnumDistinguisher n))
+    by_cases hle : c + 1 / (2 : ℝ≥0) ^ b ≤ 1
+    · have hcle : c ≤ 1 := le_trans le_self_add hle
+      refine NNReal.coe_le_coe.mp ?_
+      rw [NNReal.coe_sub hle]
+      have hprf' := NNReal.coe_le_coe.mpr hprf_adv
+      rw [NNReal.coe_sub hcle] at hprf'
+      have htri' := NNReal.coe_le_coe.mpr htri
+      push_cast at hprf' hswitch htri' ⊢
+      linarith
+    · rw [tsub_eq_zero_of_le (le_of_not_ge hle)]
+      exact zero_le
+  · have hb0 : E.blockLen n = 0 := by omega
+    rw [hb0, pow_zero, one_div_one, tsub_eq_zero_of_le le_add_self]
+    exact zero_le
+
+/-- **Query-only PRP collapse for short-key block ciphers:** for every `BlockCipher E` with
+`E.keyLen n ≤ E.blockLen n`, no `Game.WithinQueries` PRP bound `εPRP` can satisfy
+`εPRP n q < 1 - 2 / 2 ^ E.blockLen n` at any multi-block query budget `2 ≤ q`. In particular,
+whenever `2 ≤ E.blockLen n`, every `Game.WithinQueries` PRP bound forces `1 ≤ 2 * εPRP n q` (and
+`1 < 3 / 2 ≤ 2 * εPRP n q` when `3 ≤ E.blockLen n`). -/
+theorem not_prp_indistinguishableWithin_queries_of_keyLen_le_blockLen
+    (E : BlockCipher) {εPRP : ℕ → ℕ → ℝ≥0} {n q : ℕ}
+    (hkey : E.keyLen n ≤ E.blockLen n) (hq : 2 ≤ q)
+    (hε : εPRP n q < 1 - 2 / (2 : ℝ≥0) ^ E.blockLen n) :
+    ¬ Game.IndistinguishableWithin
+      (fun adversary m => ProbComp.eval (E.prpRealGame adversary m))
+      (fun adversary m => ProbComp.eval (prpIdealGame E.blockLen adversary m))
+      Game.WithinQueries εPRP := by
+  have hdiv :
+      (2 : ℝ≥0) ^ E.keyLen n / ((2 : ℝ≥0) ^ E.blockLen n * (2 : ℝ≥0) ^ E.blockLen n) +
+        1 / (2 : ℝ≥0) ^ E.blockLen n ≤ 2 / (2 : ℝ≥0) ^ E.blockLen n := by
+    have hpow : (2 : ℝ≥0) ^ E.keyLen n ≤ (2 : ℝ≥0) ^ E.blockLen n :=
+      pow_le_pow_right₀ (by norm_num) hkey
+    have h1 : (2 : ℝ≥0) ^ E.keyLen n / ((2 : ℝ≥0) ^ E.blockLen n * (2 : ℝ≥0) ^ E.blockLen n) ≤
+        1 / (2 : ℝ≥0) ^ E.blockLen n := by
+      rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul]
+      gcongr
+    calc _ ≤ 1 / (2 : ℝ≥0) ^ E.blockLen n + 1 / (2 : ℝ≥0) ^ E.blockLen n :=
+          add_le_add_left h1 _
+      _ = 2 / (2 : ℝ≥0) ^ E.blockLen n := by rw [← add_div, one_add_one_eq_two]
+  exact Game.IndistinguishableWithin.not_of_lt n q E.prpKeyEnumDistinguisher
+    ((E.isQueryBounded_prpKeyEnumDistinguisher n []).mono hq)
+    (lt_of_lt_of_le hε ((tsub_le_tsub_left hdiv 1).trans
+      (E.prpAdvantage_prpKeyEnumDistinguisher_ge n)))
+
+end BlockCipher
 
 end Cslib.Crypto

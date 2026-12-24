@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Primitives.BlockCipher.ECB
-import CslibFrontier.Crypto.Computational.Encryption.ECB
+import CslibFrontier.Crypto.Computational.Encryption.ECB.Concrete
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.XorConcrete
+import CslibFrontier.Crypto.Computational.PseudorandomPermutation.Concrete
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -106,6 +107,7 @@ section
 namespace Cslib.Tests.ECBWord
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open scoped NNReal
 
 /-- The key-masking cipher on `n`-bit keys and blocks. -/
 def xorCipher : BlockCipher where
@@ -312,6 +314,85 @@ example (E : BlockCipher) (ℓ : ℕ → ℕ) (A : Encryption.AdversaryOf (List 
   ⟨E.eval_prpRealGame_ecbToPrpDistinguisher ℓ A n,
     E.prpIdealGame_ecbToPrpDistinguisher ℓ A n,
     E.eval_demKeyGameOn_ecbTwoBlockAdversary hℓ hw bit⟩
+
+/-- Positive single-block `BlockCipher` concrete witness: `xorCipher` (`keyLen = blockLen = id`)
+achieves exact `0` PRP advantage against every `≤ 1`-query distinguisher, so
+`ecb_indistinguishableWithin_oneQuery` gives exact `0 < 1` one-time ECB security on
+`xorCipher.ecbAdmissible (fun _ => 1)`. -/
+example :
+    Game.IndistinguishableWithin
+      (fun A n => ProbComp.eval (Encryption.demKeyGameOn (xorCipher.ecbAdmissible fun _ => 1)
+        xorCipher.keyLen xorCipher.ecbEncrypt A false n))
+      (fun A n => ProbComp.eval (Encryption.demKeyGameOn (xorCipher.ecbAdmissible fun _ => 1)
+        xorCipher.keyLen xorCipher.ecbEncrypt A true n))
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧ (0 : ℝ≥0) < 1 := by
+  refine ⟨?_, zero_lt_one⟩
+  have hPRP : Game.IndistinguishableWithin
+      (fun D n => ProbComp.eval (xorCipher.prpRealGame D n))
+      (fun D n => ProbComp.eval (prpIdealGame xorCipher.blockLen D n))
+      (fun n q D => q ≤ 1 ∧ Game.WithinQueries n q D) (fun _ _ => 0) := by
+    intro n q D ⟨hq1, hq⟩
+    have hq' : (D n []).IsQueryBounded 1 := hq.mono hq1
+    have hprf : Game.advantage (ProbComp.eval (xorCipher.prpRealGame D n))
+        (ProbComp.eval (prfIdealGame id id D n)) = 0 := by
+      rw [eval_prpRealGame_eq_eval_prfRealGame rfl]
+      exact PRF.advantage_prf_zipWithXor_oneQuery_eq_zero id le_rfl hq'
+    have hsw : Game.advantage (ProbComp.eval (prfIdealGame id id D n))
+        (ProbComp.eval (prpIdealGame xorCipher.blockLen D n)) = 0 := by
+      rw [Game.advantage_comm]
+      have hle := advantage_prpIdealGame_prfIdealGame_le xorCipher.blockLen D n 1 hq'
+      have h0 : (Game.advantage (ProbComp.eval (prpIdealGame xorCipher.blockLen D n))
+          (ProbComp.eval (prfIdealGame xorCipher.blockLen xorCipher.blockLen D n)) : ℝ) ≤ 0 := by
+        simpa using hle
+      exact le_antisymm (NNReal.coe_le_coe.mp h0) zero_le
+    exact (Game.advantage_triangle _ (ProbComp.eval (prfIdealGame id id D n)) _).trans
+      (by simp only [hprf, hsw, add_zero, le_rfl])
+  simpa only [mul_zero] using
+    xorCipher.ecb_indistinguishableWithin_oneQuery (fun _ => 1) (fun _ => le_rfl) hPRP
+
+/-- Negative multi-block collapse witness on `xorCipher`: at `n = 2` no `Game.WithinQueries` PRP
+bound can satisfy `2 * εPRP 2 q < 1` for `2 ≤ q`, and at `n = 3` none can satisfy
+`2 * εPRP 3 q < 3 / 2` (forcing the ECB bound `2 * εPRP` strictly above `1`). -/
+example {εPRP : ℕ → ℕ → ℝ≥0} {q : ℕ} (hq : 2 ≤ q) :
+    (2 * εPRP 2 q < 1 →
+      ¬ Game.IndistinguishableWithin
+          (fun D m => ProbComp.eval (xorCipher.prpRealGame D m))
+          (fun D m => ProbComp.eval (prpIdealGame xorCipher.blockLen D m))
+          Game.WithinQueries εPRP) ∧
+    (2 * εPRP 3 q < 3 / 2 →
+      ¬ Game.IndistinguishableWithin
+          (fun D m => ProbComp.eval (xorCipher.prpRealGame D m))
+          (fun D m => ProbComp.eval (prpIdealGame xorCipher.blockLen D m))
+          Game.WithinQueries εPRP) := by
+  have hrefute (n : ℕ) {d : ℝ≥0} (hge : 1 ≤ n) (hd : (d : ℝ) = 2 * (1 - 2 / (2 : ℝ) ^ n))
+      (hlt : 2 * εPRP n q < d) :
+      ¬ Game.IndistinguishableWithin
+          (fun D m => ProbComp.eval (xorCipher.prpRealGame D m))
+          (fun D m => ProbComp.eval (prpIdealGame xorCipher.blockLen D m))
+          Game.WithinQueries εPRP :=
+    xorCipher.not_prp_indistinguishableWithin_queries_of_keyLen_le_blockLen le_rfl hq <| by
+      refine NNReal.coe_lt_coe.mp ?_
+      have hle : (2 : ℝ≥0) / (2 : ℝ≥0) ^ n ≤ 1 := by
+        rw [div_le_one (by positivity)]
+        simpa only [pow_one] using pow_le_pow_right₀ (a := (2 : ℝ≥0)) (by norm_num) hge
+      rw [show xorCipher.blockLen n = n from rfl, NNReal.coe_sub hle]
+      have hlt' := NNReal.coe_lt_coe.mpr hlt
+      push_cast at hlt' ⊢
+      linarith
+  exact ⟨hrefute 2 (by omega) (by push_cast; norm_num),
+    hrefute 3 (by omega) (by push_cast; norm_num)⟩
+
+/-- Negative repeated-block concrete witness on `xorCipher`: at `n ≥ 1` and `ℓ = fun _ => 2`,
+`ecbTwoBlockAdversary` refutes every concrete bound `< 1` on `xorCipher.ecbAdmissible`. -/
+example {n : ℕ} (hn : 1 ≤ n) {ε : ℕ → Unit → ℝ≥0} (hε : ε n () < 1) :
+    ¬ Game.IndistinguishableWithin
+      (fun A m => ProbComp.eval (Encryption.demKeyGameOn (xorCipher.ecbAdmissible fun _ => 2)
+        xorCipher.keyLen xorCipher.ecbEncrypt A false m))
+      (fun A m => ProbComp.eval (Encryption.demKeyGameOn (xorCipher.ecbAdmissible fun _ => 2)
+        xorCipher.keyLen xorCipher.ecbEncrypt A true m))
+      (fun _ (_ : Unit) _ => True) ε :=
+  Game.IndistinguishableWithin.not_of_lt n () xorCipher.ecbTwoBlockAdversary trivial <|
+    hε.trans_eq (xorCipher.advantage_demKeyGameOn_ecbTwoBlockAdversary le_rfl hn).symm
 
 end Cslib.Tests.ECBWord
 
