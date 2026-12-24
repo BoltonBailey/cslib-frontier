@@ -525,6 +525,34 @@ example : mutualInfo ((vigenereScheme (ZMod 2) 3 1).jointDist
   rw [caesar_mutualInfo_uniform, ZMod.card]
   norm_num
 
+/-- `true false true` has one letter that occurs once and one that occurs twice, and none absent. -/
+example : (countProfile (L := 3) ![true, false, true] 1 : ℕ) = 1 ∧
+    (countProfile (L := 3) ![true, false, true] 2 : ℕ) = 1 ∧
+    (countProfile (L := 3) ![true, false, true] 0 : ℕ) = 0 := by decide
+
+/-- Written in two columns, `0 0 1 1` has no repeat within a column: its first two positions carry
+the same letter, but in different columns. -/
+example : columnPattern (L := 4) 2 ![(0 : Fin 2), 0, 1, 1] 0 1 = false ∧
+    columnPattern (L := 4) 2 ![(0 : Fin 2), 0, 1, 1] 0 2 = false ∧
+    columnPattern (L := 4) 2 ![(0 : Fin 2), 0, 1, 1] 1 1 = true := by decide
+
+/-- A substitution followed by a transposition on two-letter words over two letters can leak one
+bit, whether the two letters are the same: the leakage is not zero. -/
+example : ∃ msgDist : PMF (Fin 2 → Bool),
+    mutualInfo ((substTranspositionScheme Bool 2).jointDist msgDist) = 1 := by
+  obtain ⟨msgDist, h⟩ := exists_substTranspositionScheme_mutualInfo_eq (α := Bool) (L := 2)
+  refine ⟨msgDist, h.trans ?_⟩
+  rw [show (Finset.univ.image (countProfile (α := Bool) (L := 2))).card = 2 by decide]
+  norm_num
+
+/-- With as many independent alphabets as letters, each column has one position, so the periodic
+cipher leaks nothing, whatever the prior. -/
+example (msgDist : PMF (Fin 2 → Bool)) :
+    mutualInfo ((periodicScheme Bool 2 2).jointDist msgDist) = 0 := by
+  refine le_antisymm ((periodicScheme_mutualInfo_le msgDist).trans_eq ?_) (mutualInfo_nonneg _)
+  rw [show (Finset.univ.image (columnPattern (α := Bool) (L := 2) 2)).card = 1 by decide,
+    Nat.cast_one, Real.logb_one]
+
 /-- Stinson–Paterson's Exercise 3.16 over `ℤ₂₆`: with keys and plaintexts equiprobable, the key
 equivocation is `log₂ 312`. -/
 example : conditionalEntropy ((affineScheme (ZMod 26)).jointKeyCiphertextDist

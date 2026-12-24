@@ -394,6 +394,66 @@ register_result "permutation-cipher-leaks-letter-counts" where
     (agent review, not human review): FAIL on attribution, since Shannon gives the residue class \
     and the frequency facts; after he was credited, two delta re-checks passed."
 
+register_result "substituted-transposition-leaks-count-profile" where
+  title := "A uniformly random substitution followed by a transposition leaks exactly the count \
+    profile of the message"
+  topic := "cryptography"
+  original := true
+  sources := [
+    { paper := Shannon1949Secrecy,
+      theorem := "Substitution followed by transposition as a product; substitution and \
+        transposition commute; Theorem 2 (background)",
+      locator := "§6, pp. 671–672; §7, p. 674" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.substTranspositionScheme_mutualInfo,
+    Cslib.Crypto.Protocols.PerfectSecrecy.substTranspositionScheme_mutualInfo_le,
+    Cslib.Crypto.Protocols.PerfectSecrecy.exists_substTranspositionScheme_mutualInfo_eq]
+  scope := "For words Fin L → α over a finite alphabet α : Type, enciphered as k ∘ m ∘ σ with k a \
+    uniformly random permutation of α and σ an independent uniformly random permutation of the \
+    positions, and any prior on words: I(M; C) is the entropy of the count profile (for each \
+    n ≤ L, how many letters occur n times), at most log₂ of the number of count profiles that \
+    words Fin L → α realize, which some prior reaches for a nonempty alphabet. Shannon gives a \
+    substitution followed by a transposition as an example of product encipherment, which is \
+    often used (p. 671), says substitution and transposition commute (p. 672) and that the \
+    product of two commuting pure ciphers is pure (Theorem 2, p. 674), but does not give its \
+    residue class, the information identity or the bound. No adversary or computational bound."
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Shannon 1949, §6, \
+    pp. 671–672 and §7, p. 674 (agent review, not human review): PASS with notes; the background \
+    passages were added and a paraphrase reworded, and a delta re-check passed."
+
+register_result "periodic-cipher-leaks-column-pattern" where
+  title := "A periodic cipher with independent uniformly random alphabets leaks exactly the column \
+    pattern of the message"
+  topic := "cryptography"
+  original := true
+  sources := [
+    { paper := Shannon1949Secrecy,
+      theorem := "Multiple mixed alphabet substitution; mixed alphabet Vigenère (background)",
+      locator := "§4, item 8, p. 668; §7, p. 673; §15, p. 698" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.periodicScheme_mutualInfo,
+    Cslib.Crypto.Protocols.PerfectSecrecy.periodicScheme_mutualInfo_le,
+    Cslib.Crypto.Protocols.PerfectSecrecy.exists_periodicScheme_mutualInfo_eq]
+  scope := "For words Fin L → α over a finite alphabet, a period p > 0 and a key of p independent \
+    uniformly random permutations of α, position i enciphered by the permutation of column \
+    i mod p, and any prior on words: I(M; C) is the entropy of the column pattern (which \
+    positions in the same column carry the same letter), at most log₂ of the number of column \
+    patterns that words Fin L → α realize, which some prior reaches for a nonempty alphabet. \
+    Shannon describes this cipher as a set of simple substitutions used in sequence (p. 668), \
+    lists the mixed alphabet Vigenère with each key equally likely among the ciphers homogeneous \
+    in the key (p. 673), and describes it as d alphabets mixed independently and used \
+    sequentially (p. 698), but does not give its residue class, the information identity or the \
+    bound. No adversary or computational bound."
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Shannon 1949, §4, \
+    p. 668, §7, p. 673 and §15, p. 698 (agent review, not human review): PASS with notes; the \
+    background passages were added and a paraphrase reworded, and a delta re-check passed."
+
 register_result "key-equivocation-at-least-message-equivocation" where
   title := "Key equivocation is at least message equivocation: H(M | C) ≤ H(K | C)"
   topic := "cryptography"

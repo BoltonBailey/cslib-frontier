@@ -30,6 +30,13 @@ ciphers it is a familiar invariant of the text.
 * `transpositionScheme α L`: the Permutation Cipher on words of `L` letters with a uniformly random
   permutation of the positions ([StinsonPaterson2019], Cryptosystem 2.6, p. 33).
 * `letterCounts m`: how often each letter occurs in a word.
+* `countProfile m`: for each `n`, how many letters occur `n` times in a word.
+* `substTranspositionScheme α L`: a uniformly random simple substitution followed by a uniformly
+  random transposition.
+* `columnPattern p m`: which positions of the same column carry the same letter when a word is
+  written in `p` columns.
+* `periodicScheme α L p`: a periodic cipher with `p` independent uniformly random alphabets
+  (Shannon's multiple mixed alphabet substitution, [Shannon1949Secrecy], §4, p. 668).
 
 ## Main results
 
@@ -53,20 +60,36 @@ ciphers it is a familiar invariant of the text.
   transposition leaks exactly the letter counts, at most `|α| log₂ (L + 1)` bits.
   `transpositionScheme_mutualInfo_le_card` and `exists_transpositionScheme_mutualInfo_eq`: at most
   `log₂` of the number of letter counts, and some prior reaches it.
+* `substTranspositionScheme_mutualInfo`: a substitution followed by a transposition leaks exactly
+  the count profile of the message, its letter counts up to renaming the letters.
+* `periodicScheme_mutualInfo`: a periodic cipher with independent alphabets leaks exactly the
+  column pattern of the message.
+* `exists_substTranspositionScheme_mutualInfo_eq`, `exists_periodicScheme_mutualInfo_eq`: and
+  some prior reaches `log₂` of the number of count profiles or column patterns.
+* `exists_perm_apply_eq_of_iff`: two words over any index set that repeat letters in the same
+  places differ by a permutation of the alphabet.
 
-None of these is stated in the sources as an identity or a bound, but Shannon says each of them
-informally. A cryptogram tells the enemy only its residue class ([Shannon1949Secrecy], §1, p. 659;
-for transposition, §7, p. 678). The class is the pattern for simple substitution, which "leaves
-precisely that information which is cryptanalytically pertinent"; the first differences for the
-Caesar; the differences of letters `d` apart for the Vigenère of period `d`; and, for transposition
-of period `d`, the arrangements that keep each letter in its block and letters `d` apart at
-distance `d`, which on one block are all its rearrangements (§7, p. 677). Transposition keeps the
-letter frequencies, which give no information about the key (§15, p. 694; §23, p. 708).
+None of these is stated in the sources as an identity or a bound, but Shannon says those for the
+Vigenère, the Caesar, simple substitution and transposition informally. A cryptogram tells the enemy
+only its residue class ([Shannon1949Secrecy], §1, p. 659; for transposition, §7, p. 678). The class
+is the pattern for simple substitution, which "leaves precisely that information which is
+cryptanalytically pertinent"; the first differences for the Caesar; the differences of letters `d`
+apart for the Vigenère of period `d`; and, for transposition of period `d`, the arrangements that
+keep each letter in its block and letters `d` apart at distance `d`, which on one block are all its
+rearrangements (§7, p. 677). Transposition keeps the letter frequencies, which give no information
+about the key (§15, p. 694; §23, p. 708). Shannon describes the multiple mixed alphabet
+substitution, "a set of `l` simple substitutions which are used in sequence" (§4, p. 668), lists the
+mixed alphabet Vigenère "(all with each key equally likely)" among the ciphers homogeneous in the
+key (§7, p. 673), with "each of `d` alphabets mixed independently and used sequentially" (§15,
+p. 698). He gives a substitution followed by a transposition as an example of product encipherment,
+which "is often used" (§6, p. 671), notes that substitution and transposition commute (§6, p. 672),
+and that the product of two pure ciphers which commute is pure (§7, p. 674, Theorem 2). He gives the
+residue class of neither cipher.
 
 ## References
 
-* [C. E. Shannon, *Communication Theory of Secrecy Systems*][Shannon1949Secrecy], §1, §7, §15
-  and §23.
+* [C. E. Shannon, *Communication Theory of Secrecy Systems*][Shannon1949Secrecy], §1, §4, §6,
+  §7, §15 and §23.
 * [D. R. Stinson, M. B. Paterson, *Cryptography: Theory and Practice*][StinsonPaterson2019],
   §2.1.6.
 -/
@@ -266,15 +289,14 @@ variable {α : Type u} [DecidableEq α] {L : ℕ}
 /-- The **pattern** of a word: which of its positions carry the same letter. -/
 @[expose] def pattern (m : Fin L → α) : Fin L → Fin L → Bool := fun i j => decide (m i = m j)
 
-/-- Words with the same pattern differ by a permutation of the alphabet. -/
-theorem exists_perm_apply_eq_of_pattern_eq [Finite α] {m m' : Fin L → α}
-    (h : pattern m = pattern m') : ∃ τ : Equiv.Perm α, ∀ i, τ (m i) = m' i := by
+/-- Two words over any index set that repeat letters in the same places differ by a permutation of
+the alphabet. `exists_perm_apply_eq_of_pattern_eq` is the case of words `Fin L → α`. -/
+theorem exists_perm_apply_eq_of_iff {ι α : Type*} [Finite α] {m m' : ι → α}
+    (hp : ∀ i j, m i = m j ↔ m' i = m' j) : ∃ τ : Equiv.Perm α, ∀ i, τ (m i) = m' i := by
   classical
   have := Fintype.ofFinite α
-  have hp (i j : Fin L) : m i = m j ↔ m' i = m' j := by
-    simpa [pattern] using congrFun (congrFun h i) j
   let f : α → α := fun a => if ha : ∃ i, m i = a then m' ha.choose else a
-  have hf (i : Fin L) : f (m i) = m' i := by
+  have hf (i : ι) : f (m i) = m' i := by
     have ha : ∃ j, m j = m i := ⟨i, rfl⟩
     simp only [f, ha, ↓reduceDIte]
     exact (hp _ _).1 ha.choose_spec
@@ -286,6 +308,12 @@ theorem exists_perm_apply_eq_of_pattern_eq [Finite α] {m m' : Fin L → α}
     (by simp) (fun _ _ => Finset.mem_coe.2 (Finset.mem_univ _)) hinj
   exact ⟨g.trans (Equiv.subtypeUnivEquiv fun _ => Finset.mem_univ _), fun i => by
     simp [hg (m i) ⟨i, rfl⟩, hf]⟩
+
+/-- Words with the same pattern differ by a permutation of the alphabet. -/
+theorem exists_perm_apply_eq_of_pattern_eq [Finite α] {m m' : Fin L → α}
+    (h : pattern m = pattern m') : ∃ τ : Equiv.Perm α, ∀ i, τ (m i) = m' i :=
+  exists_perm_apply_eq_of_iff fun i j => by
+    simpa [pattern] using congrFun (congrFun h i) j
 
 /-- A substitution keeps the pattern. -/
 theorem pattern_comp (k : Equiv.Perm α) (m : Fin L → α) : pattern (k ∘ m) = pattern m := by
@@ -432,5 +460,200 @@ theorem exists_transpositionScheme_mutualInfo_eq [Fintype α] [Nonempty α] :
   exact ⟨msgDist, (transpositionScheme_mutualInfo msgDist).trans h⟩
 
 end Transposition
+
+section SubstTransposition
+
+variable {α : Type} [DecidableEq α] [Fintype α] {L : ℕ}
+
+omit [Fintype α] in
+/-- Renaming the letters renames the letter counts. -/
+theorem letterCounts_perm_comp_apply (k : Equiv.Perm α) (m : Fin L → α) (a : α) :
+    letterCounts (k ∘ m) (k a) = letterCounts m a := by
+  refine Fin.ext ?_
+  change Fintype.card {i // k (m i) = k a} = Fintype.card {i // m i = a}
+  exact Fintype.card_congr (Equiv.subtypeEquivRight fun i => k.apply_eq_iff_eq)
+
+/-- The **count profile** of a word: for each `n`, how many letters of the alphabet occur `n` times
+in it. It is the word's letter counts up to renaming the letters: the frequency count of a
+cryptogram, sorted. -/
+@[expose] def countProfile (m : Fin L → α) : Fin (L + 1) → Fin (Fintype.card α + 1) := fun n =>
+  ⟨Fintype.card {a // letterCounts m a = n}, Nat.lt_succ_of_le (Fintype.card_subtype_le _)⟩
+
+/-- A substitution followed by a transposition keeps the count profile. -/
+theorem countProfile_comp (k : Equiv.Perm α) (σ : Equiv.Perm (Fin L)) (m : Fin L → α) :
+    countProfile (k ∘ m ∘ σ) = countProfile m := by
+  funext n
+  refine Fin.ext (Fintype.card_congr (Equiv.subtypeEquiv k.symm fun a => ?_))
+  change letterCounts ((k ∘ m) ∘ σ) a = n ↔ _
+  rw [letterCounts_comp, ← letterCounts_perm_comp_apply k m (k.symm a), Equiv.apply_symm_apply]
+
+/-- Words with the same count profile differ by a substitution and a transposition. -/
+theorem exists_perm_of_countProfile_eq {m m' : Fin L → α}
+    (h : countProfile m = countProfile m') :
+    ∃ (k : Equiv.Perm α) (τ : Equiv.Perm (Fin L)), m' ∘ τ = k ∘ m := by
+  have hc (n : Fin (L + 1)) : Fintype.card {a // letterCounts m a = n} =
+      Fintype.card {a // letterCounts m' a = n} := Fin.ext_iff.1 (congrFun h n)
+  let k : Equiv.Perm α := Equiv.ofFiberEquiv fun n => Fintype.equivOfCardEq (hc n)
+  have hk : letterCounts (k ∘ m) = letterCounts m' := by
+    funext b
+    rw [← k.apply_symm_apply b, letterCounts_perm_comp_apply]
+    exact (Equiv.ofFiberEquiv_map _ _).symm
+  obtain ⟨τ, hτ⟩ := exists_perm_comp_eq_of_letterCounts_eq hk
+  exact ⟨k, τ, hτ⟩
+
+variable (α L) in
+/-- **Substitution then transposition** on words of `L` letters: the key is a permutation `k` of
+the alphabet and one `σ` of the positions, and the ciphertext is `k ∘ m ∘ σ`, Shannon's example
+of product encipherment, which "is often used" ([Shannon1949Secrecy], §6, p. 671). The key is
+drawn uniformly at random. -/
+@[expose] noncomputable def substTranspositionScheme :
+    EncScheme (Fin L → α) (Equiv.Perm α × Equiv.Perm (Fin L)) (Fin L → α) :=
+  .ofPure (uniformOfFintype _) (fun kσ m => kσ.1 ∘ m ∘ kσ.2)
+    (fun kσ c => kσ.1.symm ∘ c ∘ kσ.2.symm) fun kσ m => by
+      funext i; simp
+
+/-- Words with the same count profile have the same ciphertext law. -/
+theorem substTranspositionScheme_ciphertextDist_eq {m m' : Fin L → α}
+    (h : countProfile m = countProfile m') :
+    (substTranspositionScheme α L).ciphertextDist m =
+      (substTranspositionScheme α L).ciphertextDist m' := by
+  obtain ⟨k₀, τ, hτ⟩ := exists_perm_of_countProfile_eq h
+  rw [substTranspositionScheme, EncScheme.ciphertextDist_ofPure,
+    EncScheme.ciphertextDist_ofPure]
+  ext c
+  rw [uniformOfFintype_map_apply, uniformOfFintype_map_apply]
+  congr 2
+  refine Nat.card_congr (Equiv.subtypeEquiv
+    ((Equiv.mulRight k₀⁻¹).prodCongr (Equiv.mulLeft τ)) fun x => ?_)
+  have : (x.1 * k₀⁻¹) ∘ m' ∘ ⇑(τ * x.2) = x.1 ∘ m ∘ x.2 := by
+    funext i
+    simp only [Function.comp_apply, Equiv.Perm.coe_mul]
+    rw [show m' (τ (x.2 i)) = k₀ (m (x.2 i)) from congrFun hτ (x.2 i)]
+    simp
+  simp only [Equiv.prodCongr_apply, Prod.map, Equiv.coe_mulRight, Equiv.coe_mulLeft, this]
+
+/-- **A substituted transposition leaks exactly the count profile.** With a uniformly random
+substitution and transposition, for every prior on words, the ciphertext carries exactly the
+entropy of how many letters occur once, twice, and so on in the message. -/
+theorem substTranspositionScheme_mutualInfo (msgDist : PMF (Fin L → α)) :
+    mutualInfo ((substTranspositionScheme α L).jointDist msgDist) =
+      entropy (msgDist.map countProfile) := by
+  refine mutualInfo_bind_eq_entropy_map msgDist _ _ countProfile
+    (fun m m' h => substTranspositionScheme_ciphertextDist_eq h) (fun m c hc => ?_)
+  rw [substTranspositionScheme, EncScheme.ciphertextDist_ofPure, PMF.mem_support_map_iff] at hc
+  obtain ⟨k, -, rfl⟩ := hc
+  exact countProfile_comp k.1 k.2 m
+
+/-- So a substituted transposition leaks at most `log₂` of the number of count profiles. -/
+theorem substTranspositionScheme_mutualInfo_le (msgDist : PMF (Fin L → α)) :
+    mutualInfo ((substTranspositionScheme α L).jointDist msgDist) ≤
+      Real.logb 2 (Finset.univ.image (countProfile (α := α) (L := L))).card := by
+  rw [substTranspositionScheme_mutualInfo]
+  exact entropy_map_le_logb_card_image _ _
+
+/-- **The bound is reached**, by a prior with one word of each count profile. -/
+theorem exists_substTranspositionScheme_mutualInfo_eq [Nonempty α] :
+    ∃ msgDist : PMF (Fin L → α), mutualInfo ((substTranspositionScheme α L).jointDist msgDist) =
+      Real.logb 2 (Finset.univ.image (countProfile (α := α) (L := L))).card := by
+  obtain ⟨msgDist, h⟩ := exists_entropy_map_eq_logb_card_image (countProfile (α := α) (L := L))
+  exact ⟨msgDist, (substTranspositionScheme_mutualInfo msgDist).trans h⟩
+
+end SubstTransposition
+
+section Periodic
+
+variable {α : Type u} [DecidableEq α] [Fintype α] {L p : ℕ} [NeZero p]
+
+/-- The column of position `i` when a word is written in `p` columns. -/
+@[expose] def column (p : ℕ) [NeZero p] (i : Fin L) : Fin p :=
+  ⟨i % p, Nat.mod_lt _ (Nat.pos_of_neZero p)⟩
+
+/-- The **column pattern** of a word written in `p` columns: which positions of the same column
+carry the same letter. -/
+@[expose] def columnPattern (p : ℕ) [NeZero p] (m : Fin L → α) : Fin L → Fin L → Bool :=
+  fun i j => decide (column p i = column p j ∧ m i = m j)
+
+variable (α L p) in
+/-- The **periodic cipher with independent alphabets**: the key is a permutation of the alphabet
+for each of the `p` columns, and position `i` is enciphered by the alphabet of its column:
+Shannon's multiple mixed alphabet substitution, "a set of `l` simple substitutions which are used
+in sequence" ([Shannon1949Secrecy], §4, p. 668). The key is drawn uniformly at random, so the
+alphabets are independent. -/
+@[expose] noncomputable def periodicScheme :
+    EncScheme (Fin L → α) (Fin p → Equiv.Perm α) (Fin L → α) :=
+  .ofPure (uniformOfFintype _) (fun k m i => k (column p i) (m i))
+    (fun k c i => (k (column p i)).symm (c i)) fun k m => by
+      funext i; simp
+
+omit [Fintype α] in
+/-- A periodic cipher keeps the column pattern. -/
+theorem columnPattern_enc (k : Fin p → Equiv.Perm α) (m : Fin L → α) :
+    columnPattern p (fun i => k (column p i) (m i)) = columnPattern p m := by
+  funext i j
+  by_cases h : column p i = column p j <;> simp [columnPattern, h]
+
+omit [Fintype α] in
+/-- Words with the same column pattern differ by a permutation of the alphabet in each column. -/
+theorem exists_perm_of_columnPattern_eq [Finite α] {m m' : Fin L → α}
+    (h : columnPattern p m = columnPattern p m') :
+    ∃ τ : Fin p → Equiv.Perm α, ∀ i, τ (column p i) (m i) = m' i := by
+  have hp (r : Fin p) (i j : {i : Fin L // column p i = r}) :
+      m i = m j ↔ m' i = m' j := by
+    have := congrFun (congrFun h i) j
+    simpa [columnPattern, i.property, j.property] using this
+  choose τ hτ using fun r => exists_perm_apply_eq_of_iff
+    (m := fun i : {i : Fin L // column p i = r} => m i)
+    (m' := fun i : {i : Fin L // column p i = r} => m' i) (hp r)
+  exact ⟨τ, fun i => hτ (column p i) ⟨i, rfl⟩⟩
+
+/-- Words with the same column pattern have the same ciphertext law. -/
+theorem periodicScheme_ciphertextDist_eq {m m' : Fin L → α}
+    (h : columnPattern p m = columnPattern p m') :
+    (periodicScheme α L p).ciphertextDist m = (periodicScheme α L p).ciphertextDist m' := by
+  obtain ⟨τ, hτ⟩ := exists_perm_of_columnPattern_eq h
+  rw [periodicScheme, EncScheme.ciphertextDist_ofPure, EncScheme.ciphertextDist_ofPure]
+  ext c
+  rw [uniformOfFintype_map_apply, uniformOfFintype_map_apply]
+  congr 2
+  refine Nat.card_congr (Equiv.subtypeEquiv
+    (Equiv.piCongrRight fun r => Equiv.mulRight (τ r)⁻¹) fun k => ?_)
+  have : (fun i => (k (column p i) * (τ (column p i))⁻¹) (m' i)) =
+      fun i => k (column p i) (m i) := by
+    funext i
+    rw [← hτ i]
+    simp
+  change _ ↔ (fun i => (k (column p i) * (τ (column p i))⁻¹) (m' i)) = c
+  rw [this]
+
+/-- **A periodic cipher with independent alphabets leaks exactly the column pattern.** With a
+uniformly random permutation of the alphabet for each of the `p` columns, for every prior on
+words, the ciphertext carries exactly the entropy of the pattern of each column of the message.
+-/
+theorem periodicScheme_mutualInfo (msgDist : PMF (Fin L → α)) :
+    mutualInfo ((periodicScheme α L p).jointDist msgDist) =
+      entropy (msgDist.map (columnPattern p)) := by
+  refine mutualInfo_bind_eq_entropy_map msgDist _ _ (columnPattern p)
+    (fun m m' h => periodicScheme_ciphertextDist_eq h) (fun m c hc => ?_)
+  rw [periodicScheme, EncScheme.ciphertextDist_ofPure, PMF.mem_support_map_iff] at hc
+  obtain ⟨k, -, rfl⟩ := hc
+  exact columnPattern_enc k m
+
+/-- So a periodic cipher with independent alphabets leaks at most `log₂` of the number of column
+patterns. -/
+theorem periodicScheme_mutualInfo_le (msgDist : PMF (Fin L → α)) :
+    mutualInfo ((periodicScheme α L p).jointDist msgDist) ≤
+      Real.logb 2 (Finset.univ.image (columnPattern (α := α) (L := L) p)).card := by
+  rw [periodicScheme_mutualInfo]
+  exact entropy_map_le_logb_card_image _ _
+
+/-- **The bound is reached**, by a prior with one word of each column pattern. -/
+theorem exists_periodicScheme_mutualInfo_eq [Nonempty α] :
+    ∃ msgDist : PMF (Fin L → α), mutualInfo ((periodicScheme α L p).jointDist msgDist) =
+      Real.logb 2 (Finset.univ.image (columnPattern (α := α) (L := L) p)).card := by
+  obtain ⟨msgDist, h⟩ := exists_entropy_map_eq_logb_card_image
+    (columnPattern (α := α) (L := L) p)
+  exact ⟨msgDist, (periodicScheme_mutualInfo msgDist).trans h⟩
+
+end Periodic
 
 end Cslib.Crypto.Protocols.PerfectSecrecy
