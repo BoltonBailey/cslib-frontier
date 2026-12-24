@@ -7,12 +7,15 @@ Authors: Karn Seth, Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.BitString
 import CslibFrontier.Crypto.Computational.Encryption.CBCMode.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.NonceCTR.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.RealIdealAE.Concrete
 import CslibFrontier.Crypto.Computational.EvenMansour.Concrete
 import CslibFrontier.Crypto.Computational.LubyRackoff
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.XorConcrete
+import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.BlockCipher.CBCMAC
@@ -22,6 +25,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.BitString.AffineHash.ThreeWise
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Probability.UniformEmbedding
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontierTests.Crypto.CTRModeUniform
 
@@ -1040,33 +1044,302 @@ example :
   ⟨by decide, by decide, cbcCollisionError_le_two_mul_sq (2 * 49) 16,
    cbcConcreteError_lt_one_of_bounds (Q := 2) (L := 49) (w := 16) (by norm_num) (by decide)⟩
 
-example
-    (hPRP : Game.IndistinguishableWithin
-      (fun A m => ProbComp.eval
-        (CslibFrontierTests.Crypto.CBCModeUniform.revXorCipher.prpRealGame A m))
-      (fun A m => ProbComp.eval
-        (prpIdealGame CslibFrontierTests.Crypto.CBCModeUniform.revXorCipher.blockLen A m))
-      Game.WithinQueries (fun _ _ => 1 / 8))
-    (adversary : OracleDistinguisher) (hadv : CBCWithinQueries 16 (2, 49) adversary) :
+private abbrev perm16Card : ℕ := Fintype.card (Equiv.Perm (BitString 16))
+private abbrev perm16KeyLen : ℕ := 16 * 2 ^ 16 + 3
+
+private noncomputable def perm16OfIndex (i : Fin perm16Card) : Equiv.Perm (BitString 16) :=
+  (Fintype.equivFin (Equiv.Perm (BitString 16))).symm i
+
+private noncomputable def perm16OfKey (key : List Bool) : Equiv.Perm (BitString 16) :=
+  perm16OfIndex ⟨BitString.binaryValue key % perm16Card, Nat.mod_lt _ Fintype.card_pos⟩
+
+private def encFinNat (m : ℕ) : Fin m ↪ List Bool :=
+  ⟨fun i => encNat i.val, fun _ _ h => Fin.ext (encNat.injective h)⟩
+
+private theorem computableInPolyTime_perm16Action
+    (g : Equiv.Perm (BitString 16) → Equiv.Perm (BitString 16)) :
+    ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool =>
+        List.ofFn (g (perm16OfKey p.2.1) (BitString.ofList 16 p.2.2)))
+      (encProd encUnary (encProd encBits encBits)) encBits := by
+  have hidx : ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool =>
+        (⟨BitString.binaryValue p.2.1 % perm16Card, Nat.mod_lt _ Fintype.card_pos⟩ :
+          Fin perm16Card))
+      (encProd encUnary (encProd encBits encBits)) (encFinNat perm16Card) :=
+    (ComputableInPolyTime.binary_mod'
+      (ComputableInPolyTime.bitsBinaryValue.comp
+        (ComputableInPolyTime.fst' (ComputableInPolyTime.snd' ComputableInPolyTime.id')))
+      (ComputableInPolyTime.const perm16Card)).of_enc_eq fun _ => rfl
+  have hblk : ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool => BitString.ofList 16 p.2.2)
+      (encProd encUnary (encProd encBits encBits)) (encBitString 16) :=
+    (Decoder.bitString 16).computableInPolyTime.comp
+      (ComputableInPolyTime.snd' (ComputableInPolyTime.snd' ComputableInPolyTime.id'))
+  exact (ComputableInPolyTime.of_finite
+    (fun q : Fin perm16Card × BitString 16 => List.ofFn (g (perm16OfIndex q.1) q.2))).comp
+    (hidx.prod hblk)
+
+/-- Constant-block-length (`16`-bit) long-key `BlockCipher` indexing `Equiv.Perm (BitString 16)`
+modulo `(2 ^ 16)!` using `16 * 2 ^ 16 + 3` key bits, unconditionally within statistical distance
+`1 / 8` of a uniform `16`-bit permutation against arbitrary query-bounded adversaries. -/
+private noncomputable def perm16Cipher : BlockCipher where
+  keyLen _ := perm16KeyLen
+  blockLen _ := 16
+  keyLen_polyTime := ComputableInPolyTime.const _
+  blockLen_polyTime := ComputableInPolyTime.const _
+  encrypt _ key block := List.ofFn (perm16OfKey key (BitString.ofList 16 block))
+  decrypt _ key block := List.ofFn ((perm16OfKey key).symm (BitString.ofList 16 block))
+  encrypt_polyTime := computableInPolyTime_perm16Action id
+  decrypt_polyTime := computableInPolyTime_perm16Action Equiv.symm
+  length_encrypt _ _ _ _ _ := List.length_ofFn
+  length_decrypt _ _ _ _ _ := List.length_ofFn
+  decrypt_encrypt _ key block _ hblk := by
+    simp only [BitString.ofList_ofFn, Equiv.symm_apply_apply, BitString.ofFn_ofList hblk]
+  encrypt_decrypt _ key block _ hblk := by
+    simp only [BitString.ofList_ofFn, Equiv.apply_symm_apply, BitString.ofFn_ofList hblk]
+
+private theorem perm16Cipher_prp_withinQueries :
+    Game.IndistinguishableWithin
+      (fun A m => ProbComp.eval (perm16Cipher.prpRealGame A m))
+      (fun A m => ProbComp.eval (prpIdealGame perm16Cipher.blockLen A m))
+      Game.WithinQueries (fun _ _ => 1 / 8) := by
+  intro m _ adversary _
+  have : NeZero perm16Card := ⟨Fintype.card_ne_zero⟩
+  let cont (r : ℕ) : Game := ProbComp.eval ((adversary m []).run fun req =>
+    pure (randomPermOracle 16
+      (perm16OfIndex ⟨r % perm16Card, Nat.mod_lt _ Fintype.card_pos⟩) req.2))
+  have hreal : ProbComp.eval (perm16Cipher.prpRealGame adversary m) =
+      (ProbComp.eval (ProbComp.sampleModNat perm16KeyLen perm16Card)).bind cont := by
+    simp only [BlockCipher.prpRealGame, ProbComp.sampleModNat, ProbComp.sampleBinaryNat,
+      ProbComp.eval_bind, ProbComp.eval_map, BitString.eval_sampleList, PMF.bind_map,
+      Function.comp_def, perm16Cipher]
+    refine PMF.bind_congr_on_support _ _ _ fun key _ => ?_
+    congr 2
+    funext req
+    simp only [BlockCipher.prpOracle, randomPermOracle, randomFunctionOracle, perm16OfKey,
+      Nat.mod_mod]
+  have hideal : ProbComp.eval (prpIdealGame perm16Cipher.blockLen adversary m) =
+      (PMF.uniformOfFintype (Fin perm16Card)).bind fun i => cont i.val := by
+    simp only [prpIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform]
+    change (PMF.uniformOfFintype (Equiv.Perm (BitString 16))).bind
+        (fun a => ProbComp.eval ((adversary m []).run fun req =>
+          pure (randomPermOracle 16 a req.2))) = _
+    rw [← Probability.PMF.uniformOfFintype_map_equiv
+        (Fintype.equivFin (Equiv.Perm (BitString 16))).symm, PMF.bind_map]
+    refine PMF.bind_congr_on_support _ _ _ fun i _ => ?_
+    simp only [cont, Function.comp_def, perm16OfIndex, Nat.mod_eq_of_lt i.isLt, Fin.eta]
+  dsimp only
+  rw [hreal, hideal]
+  refine (Game.advantage_bind_sampleModNat_fin_le perm16KeyLen perm16Card cont).trans ?_
+  have hcard : perm16Card ≤ 2 ^ (16 * 2 ^ 16) := by
+    have hfact : perm16Card = (2 ^ 16).factorial := by
+      simp only [perm16Card, Fintype.card_perm, BitString.card]
+    rw [hfact, pow_mul]
+    exact Nat.factorial_le_pow (2 ^ 16)
+  have hmul : 8 * perm16Card ≤ 2 ^ perm16KeyLen := by
+    calc 8 * perm16Card ≤ 2 ^ 3 * 2 ^ (16 * 2 ^ 16) := by omega
+      _ = 2 ^ perm16KeyLen := by rw [← pow_add, add_comm]
+  rw [div_le_div_iff₀ (by positivity) (by norm_num : (0 : ℝ≥0) < 8), one_mul, mul_comm]
+  exact_mod_cast hmul
+
+/-- Positive unconditional witness for `BlockCipher.cbcEncrypt_indistinguishableWithin_queries`:
+for the concrete `16`-bit long-key cipher `perm16Cipher` and concrete `IsOraclePPT` distinguisher
+`cbcTwoQueryCollisionAttack perm16Cipher` in `CBCWithinQueries 16 (2, 49)`, CPA advantage is
+sandwiched strictly between `0 < 2 ^ (-16)` and `cbcConcreteError (1 / 8) 2 49 16 < 1`. -/
+example :
+    ((2 : ℝ≥0) ^ 16)⁻¹ ≤
+      Game.advantage
+        (ProbComp.eval (symmetricCPAGameOn
+          (fun m => blockPairValid (perm16Cipher.blockLen m))
+          (fun m => BitString.sampleList (perm16Cipher.keyLen m))
+          perm16Cipher.cbcEncrypt (cbcTwoQueryCollisionAttack perm16Cipher) false 16))
+        (ProbComp.eval (symmetricCPAGameOn
+          (fun m => blockPairValid (perm16Cipher.blockLen m))
+          (fun m => BitString.sampleList (perm16Cipher.keyLen m))
+          perm16Cipher.cbcEncrypt (cbcTwoQueryCollisionAttack perm16Cipher) true 16)) ∧
     Game.advantage
       (ProbComp.eval (symmetricCPAGameOn
-        (fun m => blockPairValid
-          (CslibFrontierTests.Crypto.CBCModeUniform.revXorCipher.blockLen m))
-        (fun m => BitString.sampleList
-          (CslibFrontierTests.Crypto.CBCModeUniform.revXorCipher.keyLen m))
-        CslibFrontierTests.Crypto.CBCModeUniform.revXorCipher.cbcEncrypt adversary false 16))
+        (fun m => blockPairValid (perm16Cipher.blockLen m))
+        (fun m => BitString.sampleList (perm16Cipher.keyLen m))
+        perm16Cipher.cbcEncrypt (cbcTwoQueryCollisionAttack perm16Cipher) false 16))
       (ProbComp.eval (symmetricCPAGameOn
-        (fun m => blockPairValid
-          (CslibFrontierTests.Crypto.CBCModeUniform.revXorCipher.blockLen m))
-        (fun m => BitString.sampleList
-          (CslibFrontierTests.Crypto.CBCModeUniform.revXorCipher.keyLen m))
-        CslibFrontierTests.Crypto.CBCModeUniform.revXorCipher.cbcEncrypt adversary true 16)) ≤
+        (fun m => blockPairValid (perm16Cipher.blockLen m))
+        (fun m => BitString.sampleList (perm16Cipher.keyLen m))
+        perm16Cipher.cbcEncrypt (cbcTwoQueryCollisionAttack perm16Cipher) true 16)) ≤
       cbcConcreteError (1 / 8) 2 49 16 ∧
     cbcConcreteError (1 / 8) 2 49 16 < 1 :=
-  ⟨by simpa [CBCModeUniform.revXorCipher] using
-      CBCModeUniform.revXorCipher.cbcEncrypt_indistinguishableWithin_queries
-        hPRP 16 (2, 49) adversary hadv,
+  ⟨inv_two_pow_le_advantage_cbcTwoQueryCollisionAttack perm16Cipher (n := 16) (by decide),
+   perm16Cipher.cbcEncrypt_indistinguishableWithin_queries
+     perm16Cipher_prp_withinQueries 16 (2, 49) (cbcTwoQueryCollisionAttack perm16Cipher)
+     (cbcWithinQueries_twoQueryCollisionAttack perm16Cipher 16),
    cbcConcreteError_lt_one_of_bounds (Q := 2) (L := 49) (w := 16) (by norm_num) (by decide)⟩
+
+/-- Concrete `2`-query XOR distinguisher refuting `revXorCipher` as a PRP: queries `0^m` and `1^m`
+and tests whether the bitwise XOR of the two replies equals `1^m`. -/
+private def revXorTwoQueryDist : OracleDistinguisher :=
+  fun m _ => do
+    let y₀ ← ProbOracleComp.query ((), List.replicate m false)
+    let y₁ ← ProbOracleComp.query ((), List.replicate m true)
+    return decide (List.zipWith xor y₀ y₁ = List.replicate m true)
+
+private theorem withinQueries_revXorTwoQueryDist {m q : ℕ} (hq : 2 ≤ q) :
+    Game.WithinQueries m q revXorTwoQueryDist :=
+  (ProbOracleComp.isCostBounded_query_bind fun _ =>
+    ProbOracleComp.isCostBounded_query_bind fun _ => .pure _ 0).mono hq
+
+private theorem eval_prpRealGame_revXorTwoQueryDist (m : ℕ) :
+    ProbComp.eval (CBCModeUniform.revXorCipher.prpRealGame revXorTwoQueryDist m) =
+      PMF.pure true := by
+  simp only [BlockCipher.prpRealGame, revXorTwoQueryDist, ProbComp.eval_bind,
+    BitString.eval_sampleList, ProbOracleComp.run_bind, ProbOracleComp.run_query,
+    ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.pure_bind]
+  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun key hkey => ?_).trans
+    (PMF.bind_const _ _)
+  have hkLen : key.length = m := BitString.length_of_mem_support_uniformList hkey
+  simp only [BlockCipher.prpOracle, CBCModeUniform.revXorCipher, id_eq, List.length_replicate,
+    ↓reduceIte]
+  rw [decide_eq_true]
+  refine List.ext_getElem (by simp [hkLen]) fun i hi₁ hi₂ => ?_
+  have him : i < m := by simpa using hi₂
+  simp only [List.getElem_zipWith, List.getElem_reverse, List.length_zipWith,
+    List.length_replicate, hkLen, min_self, List.getElem_replicate, Bool.xor_false, Bool.xor_true,
+    Bool.xor_not_self]
+
+private def revXorPairEmb {m : ℕ} (hm : 1 ≤ m) : Fin 2 ↪ BitString m :=
+  ⟨fun b => if b = 0 then (fun _ => false) else (fun _ => true), by
+    intro a b hab
+    fin_cases a <;> fin_cases b
+    · rfl
+    · exact False.elim (Bool.false_ne_true (congrFun hab ⟨0, hm⟩))
+    · exact False.elim (Bool.false_ne_true.symm (congrFun hab ⟨0, hm⟩))
+    · rfl⟩
+
+private theorem eval_prpIdealGame_revXorTwoQueryDist {m : ℕ} (hm : 1 ≤ m) :
+    let _ : Nonempty (Fin 2 ↪ BitString m) := ⟨revXorPairEmb hm⟩
+    ProbComp.eval (prpIdealGame CBCModeUniform.revXorCipher.blockLen revXorTwoQueryDist m) =
+      (PMF.uniformOfFintype (Fin 2 ↪ BitString m)).map
+        (fun f => decide (f 1 = fun i => !(f 0 i))) := by
+  have : Nonempty (Fin 2 ↪ BitString m) := ⟨revXorPairEmb hm⟩
+  have hmap := Cslib.Probability.uniformPerm_map_embedding_eq_uniform (revXorPairEmb hm)
+  have hcompl (a b : BitString m) :
+      (List.zipWith xor (List.ofFn a) (List.ofFn b) = List.replicate m true) ↔
+        b = fun i => !(a i) := by
+    constructor
+    · intro h
+      funext i
+      have hi : (List.zipWith xor (List.ofFn a) (List.ofFn b))[i.val]'(by simp) =
+          (List.replicate m true)[i.val]'(by simp) := by simp only [h]
+      simp only [List.getElem_zipWith, List.getElem_ofFn, List.getElem_replicate] at hi
+      cases h1 : a i <;> cases h2 : b i <;> simp [h1, h2] at hi ⊢
+    · rintro rfl
+      refine List.ext_getElem (by simp) fun i _ hi => ?_
+      simp only [List.getElem_zipWith, List.getElem_ofFn, List.getElem_replicate, Bool.xor_not_self]
+  simp only [prpIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform]
+  simp only [CBCModeUniform.revXorCipher, id_eq, revXorTwoQueryDist, ProbOracleComp.run_bind,
+    ProbOracleComp.run_query, ProbOracleComp.run_pure, randomPermOracle, randomFunctionOracle,
+    List.length_replicate, ↓reduceIte]
+  rw [← hmap, PMF.map_comp]
+  change (PMF.uniformOfFintype (Equiv.Perm (BitString m))).map _ = _
+  refine congrArg (PMF.map · _) (funext fun π => ?_)
+  have h0 : BitString.ofList m (List.replicate m false) = revXorPairEmb hm 0 :=
+    funext fun i => by simp only [BitString.ofList, List.getD_eq_getElem?_getD,
+      List.getElem?_replicate, i.isLt, ↓reduceIte, Option.getD_some]; rfl
+  have h1 : BitString.ofList m (List.replicate m true) = revXorPairEmb hm 1 :=
+    funext fun i => by simp only [BitString.ofList, List.getD_eq_getElem?_getD,
+      List.getElem?_replicate, i.isLt, ↓reduceIte, Option.getD_some]; rfl
+  simp only [Function.comp_def, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
+    h0, h1, decide_eq_decide, hcompl]
+  exact Iff.rfl
+
+private theorem eval_prpIdealGame_revXorTwoQueryDist_true {m : ℕ} (hm : 1 ≤ m) :
+    ProbComp.eval (prpIdealGame CBCModeUniform.revXorCipher.blockLen revXorTwoQueryDist m) true =
+      ((2 ^ m - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
+  classical
+  have : Nonempty (Fin 2 ↪ BitString m) := ⟨revXorPairEmb hm⟩
+  let mkComp (y : BitString m) : Fin 2 ↪ BitString m :=
+    ⟨fun b => if b = 0 then y else (fun i => !(y i)), by
+      intro a b hab
+      fin_cases a <;> fin_cases b
+      · rfl
+      · have h0 := congrFun hab ⟨0, hm⟩; cases h : y ⟨0, hm⟩ <;> simp [h] at h0
+      · have h0 := congrFun hab ⟨0, hm⟩; cases h : y ⟨0, hm⟩ <;> simp [h] at h0
+      · rfl⟩
+  have hfilter : (Finset.univ.filter fun f : Fin 2 ↪ BitString m => f 1 = fun i => !(f 0 i)) =
+      Finset.univ.image mkComp := by
+    ext f
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
+    refine ⟨fun hf => ⟨f 0, ?_⟩, fun ⟨y, hy⟩ => hy ▸ rfl⟩
+    ext b i
+    fin_cases b
+    · rfl
+    · exact congrFun hf.symm i
+  have hmkInj : Function.Injective mkComp := fun _ _ h =>
+    congrArg (fun f : Fin 2 ↪ BitString m => f 0) h
+  have hcard : Fintype.card (Fin 2 ↪ BitString m) = 2 ^ m * (2 ^ m - 1) := by
+    simp only [Fintype.card_embedding_eq, Fintype.card_fin, BitString.card,
+      Nat.descFactorial_succ, Nat.descFactorial_zero, Nat.sub_zero, one_mul, mul_comm]
+  rw [eval_prpIdealGame_revXorTwoQueryDist hm, PMF.map_apply, tsum_fintype]
+  simp only [PMF.uniformOfFintype_apply, hcard, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+  rw [show (∑ f : Fin 2 ↪ BitString m,
+        if true = decide (f 1 = fun i => !(f 0 i)) then
+          (((2 : ℝ≥0∞) ^ m * ((2 ^ m - 1 : ℕ) : ℝ≥0∞))⁻¹) else 0) =
+      ((Finset.univ.filter fun f : Fin 2 ↪ BitString m => f 1 = fun i => !(f 0 i)).card : ℝ≥0∞) *
+        (((2 : ℝ≥0∞) ^ m * ((2 ^ m - 1 : ℕ) : ℝ≥0∞))⁻¹) by
+    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
+    congr 3; ext f; simp]
+  rw [hfilter, Finset.card_image_of_injective _ hmkInj, Finset.card_univ, BitString.card,
+    Nat.cast_pow, Nat.cast_ofNat, ENNReal.mul_inv (Or.inl (by positivity))
+      (Or.inl (ENNReal.pow_ne_top ENNReal.ofNat_ne_top)),
+    ← mul_assoc, ENNReal.mul_inv_cancel (by positivity) (ENNReal.pow_ne_top ENNReal.ofNat_ne_top),
+    one_mul]
+
+private theorem advantage_revXorTwoQueryDist {m : ℕ} (hm : 1 ≤ m) :
+    Game.advantage
+        (ProbComp.eval (CBCModeUniform.revXorCipher.prpRealGame revXorTwoQueryDist m))
+        (ProbComp.eval
+          (prpIdealGame CBCModeUniform.revXorCipher.blockLen revXorTwoQueryDist m)) =
+      1 - ((2 ^ m - 1 : ℕ) : ℝ≥0)⁻¹ := by
+  rw [eval_prpRealGame_revXorTwoQueryDist, Game.advantage_pure_true_left, Game.failProbability_eq,
+    Game.succProbability, eval_prpIdealGame_revXorTwoQueryDist_true hm]
+  simp only [ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+
+/-- Negative `2`-query witness for `revXorCipher`: `revXorTwoQueryDist` achieves exact PRP
+advantage `2 / 3` at `m = 2` and `65534 / 65535` at `m = 16`, refuting both the constant `1 / 8`
+bound at `(m, q) = (2, 2)` and the gated `(m = 16 ∧ q ≤ 6)` bound at `(m, q) = (16, 2)`. -/
+example :
+    Game.advantage
+        (ProbComp.eval (CBCModeUniform.revXorCipher.prpRealGame revXorTwoQueryDist 2))
+        (ProbComp.eval
+          (prpIdealGame CBCModeUniform.revXorCipher.blockLen revXorTwoQueryDist 2)) = 2 / 3 ∧
+    (¬ Game.IndistinguishableWithin
+      (fun A m => ProbComp.eval (CBCModeUniform.revXorCipher.prpRealGame A m))
+      (fun A m => ProbComp.eval (prpIdealGame CBCModeUniform.revXorCipher.blockLen A m))
+      Game.WithinQueries (fun _ _ => 1 / 8)) ∧
+    (¬ Game.IndistinguishableWithin
+      (fun A m => ProbComp.eval (CBCModeUniform.revXorCipher.prpRealGame A m))
+      (fun A m => ProbComp.eval (prpIdealGame CBCModeUniform.revXorCipher.blockLen A m))
+      Game.WithinQueries (fun m q => if m = 16 ∧ q ≤ 6 then 1 / 8 else 1)) := by
+  have hadv2 :
+      Game.advantage
+          (ProbComp.eval (CBCModeUniform.revXorCipher.prpRealGame revXorTwoQueryDist 2))
+          (ProbComp.eval
+            (prpIdealGame CBCModeUniform.revXorCipher.blockLen revXorTwoQueryDist 2)) = 2 / 3 := by
+    rw [advantage_revXorTwoQueryDist (by decide)]
+    exact tsub_eq_of_eq_add (by norm_num)
+  have hadv16 :
+      Game.advantage
+          (ProbComp.eval (CBCModeUniform.revXorCipher.prpRealGame revXorTwoQueryDist 16))
+          (ProbComp.eval
+            (prpIdealGame CBCModeUniform.revXorCipher.blockLen revXorTwoQueryDist 16)) =
+        65534 / 65535 := by
+    rw [advantage_revXorTwoQueryDist (by decide)]
+    exact tsub_eq_of_eq_add (by norm_num)
+  exact ⟨hadv2,
+    Game.IndistinguishableWithin.not_of_lt 2 2 revXorTwoQueryDist
+      (withinQueries_revXorTwoQueryDist le_rfl) (hadv2.symm ▸ by norm_num),
+    Game.IndistinguishableWithin.not_of_lt 16 2 revXorTwoQueryDist
+      (withinQueries_revXorTwoQueryDist le_rfl) (by rw [hadv16]; norm_num)⟩
 
 example :
     (¬ Game.IndistinguishableWithin
