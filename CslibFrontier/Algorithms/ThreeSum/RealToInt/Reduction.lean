@@ -48,8 +48,9 @@ costs; the full comparison-addition runtime endpoints for Theorem 1.1 and Coroll
      `badSet ω ×ˢ A`, and good-bucket `HasSymmRealConv` instances.
    * `conv3Sum_peeling_round_via_hasSolution` wires a single Stage-2 peeling round
      (`conv3Sum_peeling_round`) into `listThreeSumOut` driven by a correctness-specified Boolean
-     `HasSolution` oracle, with Type 3 hitting `fredmanCandidates` and Type 4 passing to the
-     smaller peeled remainder `a_rem`.
+     `HasSolution` oracle (sizing the Type-1 listing call by `#d.P` and preserving the preimage
+     zero-sum count and `#out ≤ T` bounds), with Type 3 hitting `fredmanCandidates` and Type 4
+     passing to the smaller peeled remainder `a_rem`.
    * `realToInt_3sum_exponent_transfer` proves numerical real-exponent inequalities
      (`2 - ε ↦ 2 - ε ^ 4 / (64000000 * D ^ 2)`) on the chosen Stage-1, Stage-2, and Lemma 5.2 work
      terms (quantifying over real `ε, D, n` rather than certifying comparison-addition runtime).
@@ -422,6 +423,7 @@ private theorem mem_listThreeSumOut_of_card_le
     let k := Nat.sqrt T + 1
     let blkSize := (N + k - 1) / k + 1
     (x, y, z) ∈ listThreeSumOut oracle N T X Y Z ∧
+    #(listThreeSumOut oracle N T X Y Z) ≤ T ∧
     (listThreeSumBoxes oracle N T X Y Z).2.length ≤ 3 * k ^ 2 + 2 * T * Nat.clog 2 blkSize ∧
     (∀ q ∈ (listThreeSumBoxes oracle N T X Y Z).2,
       #q.first + #q.second + #q.third ≤ 3 * blkSize) := by
@@ -432,7 +434,7 @@ private theorem mem_listThreeSumOut_of_card_le
     refine Finset.eq_of_subset_of_card_le hspec.2.2.2.1 ?_
     have hmin : min T #totalSols = #totalSols := min_eq_right hT
     exact hmin ▸ hspec.2.2.2.2.1
-  refine ⟨?_, hspec.2.2.2.2.2.1, hspec.2.2.2.2.2.2⟩
+  refine ⟨?_, heq ▸ hT, hspec.2.2.2.2.2.1, hspec.2.2.2.2.2.2⟩
   rw [heq]
   exact mem_filter.mpr ⟨mem_product.mpr ⟨hx, mem_product.mpr ⟨hy, hz⟩⟩, hxyz⟩
 
@@ -457,15 +459,22 @@ private theorem card_image_zeroSum_le (A B C : Finset ℤ) (f : ℤ → ℤ) :
 (a step of [FischerPolakSchmidt2026], Theorem 5.1 + Lemma 5.2, pp. 24–34; single peeling round with
 a correctness-specified Boolean oracle, not a full comparison-addition runtime reduction): composes
 `conv3Sum_peeling_round` directly with constructive `listThreeSumBoxes` / `listThreeSumOut` driven
-by a canonical `Cslib.Algorithms.ThreeSum.HasSolution` Boolean oracle `intOracle`. Every exact
-solution in `HasSymmRealConv n a` either:
-1. appears explicitly inside `listThreeSumOut` on the Type-1 hashed integer instance (`T₁ = N / K`,
-   `≤ 3 * k₁² + 2 * T₁ * ⌈log₂ blk₁⌉` queries of length `≤ 3 * blk₁`),
-2. appears explicitly inside `listThreeSumOut` on the Type-2 hashed integer instance
-   (`T₂ = ⌊3 * (2n+1)² / √L⌋`, `≤ 3 * k₂² + 2 * T₂ * ⌈log₂ blk₂⌉` queries of length `≤ 3 * blk₂`),
-3. hits `fredmanCandidates` on `≥ (#d.P)² / (4L)` shift pairs (with Type-3 work bound), or
-4. survives in the strictly smaller peeled remainder `HasSymmRealConv n a_rem` (disjoint from
-   `d.P`, with `(n + 1)² ≤ 2 * K * (#d.P)²`). -/
+by a canonical `Cslib.Algorithms.ThreeSum.HasSolution` Boolean oracle `intOracle`. If
+`HasSymmRealConv n a` holds, then some exact solution `(i, j, k)` satisfies one of:
+1. on at least a `1 / (2 * 27 * 25 ^ 3)` fraction of seeds `ω : H₁.Seed`, the hashed triple
+   `(f i, f j, f k)` appears inside `listThreeSumOut` on the Type-1 hashed integer instance sized
+   by `#d.P` (listing cap `T₁ = #(convIdxTriples n) / K`, `blk₁ = (#d.P + k₁ - 1) / k₁ + 1`,
+   `#out ≤ T₁`, `K * #preimages < #(convIdxTriples n)`, `≤ 3 * k₁² + 2 * T₁ * ⌈log₂ blk₁⌉`
+   queries of length `≤ 3 * blk₁`),
+2. on at least a `1 / (2 * 27 * 25 ^ 3)` fraction of seeds `ω : H₂.Seed`, the hashed triple
+   `(f i, f j, f k)` appears inside `listThreeSumOut` on the Type-2 hashed integer instance
+   (listing cap `T₂ = Nat.sqrt (9 * N ^ 4 / L)`, `#out ≤ T₂`, `L * (#preimages)² ≤ 9 * N⁴`,
+   `≤ 3 * k₂² + 2 * T₂ * ⌈log₂ blk₂⌉` queries of length `≤ 3 * blk₂`),
+3. `(j, k)` hits `fredmanCandidates` on `4 * L * #shifts ≥ (#d.P)²` shift pairs (with Type-3 work
+   bound), or
+4. `HasSymmRealConv n a_rem` holds on the strictly smaller peeled remainder (disjoint from `d.P`,
+   with `(n + 1)² ≤ 2 * K * (#d.P)²`, bounding pairwise-disjoint rounds by `I = O(√K)` via
+   `peeling_rounds_sq_le`). -/
 theorem conv3Sum_peeling_round_via_hasSolution
     (intOracle : ∀ {m : ℕ}, (Fin m → ℤ) → Bool)
     (hintOracle : ∀ {m : ℕ} (x : Fin m → ℤ), intOracle x = true ↔ HasSolution x)
@@ -497,11 +506,14 @@ theorem conv3Sum_peeling_round_via_hasSolution
               let f := fun u => H₁.eval ω (embedVal W a u)
               let S₁ := d.P.image f
               let k₁ := Nat.sqrt T₁ + 1
-              let blk₁ := (N + k₁ - 1) / k₁ + 1
-              (f i, f j, f k) ∈ listThreeSumOut oracle N T₁ S₁ S₁ S₁ ∧
-              (listThreeSumBoxes oracle N T₁ S₁ S₁ S₁).2.length ≤
+              let blk₁ := (#d.P + k₁ - 1) / k₁ + 1
+              K * #((d.P ×ˢ d.P ×ˢ d.P).filter fun (u, v, w) => f u + f v + f w = 0) <
+                #(convIdxTriples n) ∧
+              (f i, f j, f k) ∈ listThreeSumOut oracle #d.P T₁ S₁ S₁ S₁ ∧
+              #(listThreeSumOut oracle #d.P T₁ S₁ S₁ S₁) ≤ T₁ ∧
+              (listThreeSumBoxes oracle #d.P T₁ S₁ S₁ S₁).2.length ≤
                 3 * k₁ ^ 2 + 2 * T₁ * Nat.clog 2 blk₁ ∧
-              (∀ q ∈ (listThreeSumBoxes oracle N T₁ S₁ S₁ S₁).2,
+              (∀ q ∈ (listThreeSumBoxes oracle #d.P T₁ S₁ S₁ S₁).2,
                 #q.first + #q.second + #q.third ≤ 3 * blk₁))) ∨
         (∃ i ∈ d.P ∪ d.Q, ∃ j ∈ d.Q, ∃ k ∈ d.P ∪ d.Q,
           i + j + k = 0 ∧ (a i).getD 0 + (a j).getD 0 + (a k).getD 0 = 0 ∧
@@ -512,7 +524,10 @@ theorem conv3Sum_peeling_round_via_hasSolution
               let Q₂ := d.Q.image f
               let k₂ := Nat.sqrt T₂ + 1
               let blk₂ := (N + k₂ - 1) / k₂ + 1
+              L * (#(((d.P ∪ d.Q) ×ˢ d.Q ×ˢ (d.P ∪ d.Q)).filter fun (u, v, w) =>
+                f u + f v + f w = 0)) ^ 2 ≤ 9 * N ^ 4 ∧
               (f i, f j, f k) ∈ listThreeSumOut oracle N T₂ S₂ Q₂ S₂ ∧
+              #(listThreeSumOut oracle N T₂ S₂ Q₂ S₂) ≤ T₂ ∧
               (listThreeSumBoxes oracle N T₂ S₂ Q₂ S₂).2.length ≤
                 3 * k₂ ^ 2 + 2 * T₂ * Nat.clog 2 blk₂ ∧
               (∀ q ∈ (listThreeSumBoxes oracle N T₂ S₂ Q₂ S₂).2,
@@ -526,8 +541,6 @@ theorem conv3Sum_peeling_round_via_hasSolution
   classical
   obtain ⟨d, H₁, H₂, hlb, hdisj, hsound, hwork, hcov⟩ :=
     conv3Sum_peeling_round hΔ hLM hLK hΔ_lt h2Δ
-  have hP_sub : d.P ⊆ activeDom n a :=
-    (subset_union_left.trans subset_union_left).trans d.union_eq.subset
   have hPQ_sub : d.P ∪ d.Q ⊆ activeDom n a := d.union_eq ▸ subset_union_left
   have hQ_sub : d.Q ⊆ activeDom n a := subset_union_right.trans hPQ_sub
   have hA_le : #(activeDom n a) ≤ 2 * n + 1 :=
@@ -546,9 +559,9 @@ theorem conv3Sum_peeling_round_via_hasSolution
           fun (x, y, z) => x + y + z = 0) ≤ #(convIdxTriples n) / K := by
       refine (card_image_zeroSum_le d.P d.P d.P _).trans ?_
       exact (Nat.le_div_iff_mul_le hK).mpr (by rw [mul_comm]; exact Nat.le_of_lt hcnt)
-    have hS₁ : #(d.P.image fun u => H₁.eval ω (embedVal (seqEmbedScale n a Δ) a u)) ≤ 2 * n + 1 :=
-      card_image_le.trans ((card_le_card hP_sub).trans hA_le)
-    exact mem_filter.mpr ⟨mem_univ _,
+    have hS₁ : #(d.P.image fun u => H₁.eval ω (embedVal (seqEmbedScale n a Δ) a u)) ≤ #d.P :=
+      card_image_le
+    exact mem_filter.mpr ⟨mem_univ _, hcnt,
       mem_listThreeSumOut_of_card_le intOracle hintOracle hS₁ hS₁ hS₁ hT₁
         (mem_image_of_mem _ hi) (mem_image_of_mem _ hj) (mem_image_of_mem _ hk) hzero⟩
   · refine Or.inr (Or.inl ⟨i, hi, j, hj, k, hk, hijk, h0,
@@ -565,7 +578,7 @@ theorem conv3Sum_peeling_round_via_hasSolution
         2 * n + 1 := card_image_le.trans ((card_le_card hPQ_sub).trans hA_le)
     have hQ₂ : #(d.Q.image fun u => H₂.eval ω (embedVal (seqEmbedScale n a Δ) a u)) ≤
         2 * n + 1 := card_image_le.trans ((card_le_card hQ_sub).trans hA_le)
-    exact mem_filter.mpr ⟨mem_univ _,
+    exact mem_filter.mpr ⟨mem_univ _, hcnt,
       mem_listThreeSumOut_of_card_le intOracle hintOracle hS₂ hQ₂ hS₂ hT₂
         (mem_image_of_mem _ hi) (mem_image_of_mem _ hj) (mem_image_of_mem _ hk) hzero⟩
   · exact Or.inr (Or.inr (Or.inl hT3))
@@ -819,5 +832,39 @@ private example :
       (by norm_num) (by norm_num) (by norm_num) (by norm_num)).1,
     (realExactTriangle_to_real3Sum_exponent_transfer (ε := 1) (D := 9) (n := 2)
       (by norm_num) (by norm_num) (by norm_num)).1⟩
+
+-- Concrete check: an admissible popular set size `#d.P = 2 < 2 * n + 1 = 5` at `n = 2, K = 4`
+-- satisfies Lemma 5.6's progress bound `(n + 1) ^ 2 ≤ 2 * K * (#d.P) ^ 2` and strictly shrinks the
+-- Type-1 block size `blk₁` relative to ambient `2 * n + 1`.
+private example :
+    let T₁ := #(convIdxTriples 2) / 4
+    let k₁ := Nat.sqrt T₁ + 1
+    (2 + 1) ^ 2 ≤ 2 * 4 * 2 ^ 2 ∧
+    (2 + k₁ - 1) / k₁ + 1 < (5 + k₁ - 1) / k₁ + 1 := by
+  dsimp only
+  have hcard : #(convIdxTriples 2) = 19 := by decide
+  have hsqrt : Nat.sqrt (19 / 4) = 2 := by
+    rw [show 19 / 4 = 2 * 2 from rfl, Nat.sqrt_eq]
+  rw [hcard, hsqrt]
+  decide
+
+-- Boundary check: the all-zero map `f := fun _ => 0` fails the retained Type-1 preimage-count
+-- filter on `P = idxDom 1` (`K * (#P) ^ 3 = 27 ≥ 7 = #(convIdxTriples 1)`), while
+-- `mem_listThreeSumOut_of_card_le` certifies both membership and `#out ≤ T`.
+private example :
+    let P : Finset ℤ := idxDom 1
+    let f : ℤ → ℤ := fun _ => 0
+    ¬ (1 * #((P ×ˢ P ×ˢ P).filter fun (u, v, w) => f u + f v + f w = 0) < #(convIdxTriples 1)) ∧
+    (∀ (intOracle : ∀ {m : ℕ}, (Fin m → ℤ) → Bool),
+      (∀ {m : ℕ} (x : Fin m → ℤ), intOracle x = true ↔ HasSolution x) →
+      let oracle : Finset ℤ → Finset ℤ → Finset ℤ → Bool :=
+        fun X Y Z => intOracle (threeSetsToArray X Y Z)
+      (0, 0, 0) ∈ listThreeSumOut oracle 1 1 {0} {0} {0} ∧
+      #(listThreeSumOut oracle 1 1 {0} {0} {0}) ≤ 1) := by
+  refine ⟨by decide, fun intOracle hintOracle => ?_⟩
+  have h := mem_listThreeSumOut_of_card_le intOracle hintOracle (N := 1) (T := 1)
+    (X := {0}) (Y := {0}) (Z := {0}) (by decide) (by decide) (by decide) (by decide)
+    (mem_singleton_self 0) (mem_singleton_self 0) (mem_singleton_self 0) rfl
+  exact ⟨h.1, h.2.1⟩
 
 end Cslib.Algorithms.ThreeSum.RealToInt

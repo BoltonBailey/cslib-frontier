@@ -32,8 +32,9 @@ not formalize a comparison-addition or Word-RAM machine decider or certified run
    5-tuples identically (`embed_threeSum_iff`, `embed_quad_iff`, `embed_fiveTuple_iff`).
 2. **Approximation threshold & `P ⊔ Q ⊔ U` decomposition (Lemmas 5.3–5.4, Corollary 5.5,
    Lemma 5.6, §5.3, pp. 26–28):**
-   * `exists_approx_threshold` establishes the exact trichotomy (exact solution, `< N / K` valid
-     triples, or `Δ > 0` with `approxConvCount Δ < N / K ≤ approxConvCount (2 * Δ)`).
+   * `exists_approx_threshold` establishes the exact trichotomy (`HasSymmRealConv n a`,
+     `K * #(validConvTriples n a) < #(convIdxTriples n)`, or `Δ > 0` with
+     `K * #(approxConvTriples n a Δ) < #(convIdxTriples n) ≤ K * #(approxConvTriples n a (2 * Δ))`).
    * `exists_conv_PQU_decomp` partitions `activeDom n a = P ⊔ Q ⊔ U` with popular/quasi-popular
      representation lower bounds and unpopular energy upper bounds.
    * `conv_four_type_cover`, `card_nonPop_approxConv_le`, and `popular_card_lower_bound` prove the
@@ -41,8 +42,9 @@ not formalize a comparison-addition or Word-RAM machine decider or certified run
 3. **Type 1 & Type 2 hashing steps (a step of Lemmas 5.7–5.8, §5.4, pp. 29–31):**
    `conv_pop_hash_to_int_listing`, `type1_to_int_listing`, and `type2_to_int_listing` reuse
    `ComposedPopHash` (from `RealToConv.lean`) to achieve `1 / (2 * 27 * 25 ^ 3)` simultaneous
-   completeness and zero false positives outside `±Δ`, bounding integer solutions by
-   `T₁ < N / K` (Type 1) and `T₂ ≤ 3 * (2 * n + 1) ^ 2 / √L` (Type 2).
+   completeness and zero false positives outside `±Δ`, bounding hashed preimage zero-sum triples
+   by `K * #preimages < #(convIdxTriples n)` (Type 1) and
+   `L * (#preimages) ^ 2 ≤ 9 * (2 * n + 1) ^ 4` (Type 2).
 4. **Type 3 Fredman's trick for convolutions (a step of Lemmas 5.9–5.10, §5.5, pp. 31–33):**
    `card_fiveTuples_slice_sq_le` and `card_fiveTuples_le` bound 5-tuples by
    `3 * (2 * n + 1) ^ 4 / √M`, `type3_fredman_completeness` proves `4 * L * hitCount ≥ (#P) ^ 2`,
@@ -904,8 +906,8 @@ theorem conv_pop_hash_to_int_listing {n R m : ℕ}
 
 /-- **Type-1 Hashing Step** (a step of [FischerPolakSchmidt2026], Lemma 5.7, pp. 29–30):
 instantiating `conv_pop_hash_to_int_listing` on `d.P` with `R = 4 * L` yields a hash family
-whose zero-false-positive seeds have strictly fewer than `#(convIdxTriples n) / K` integer
-3SUM triples. -/
+whose zero-false-positive seeds satisfy `K * #preimages < #(convIdxTriples n)` for hashed
+zero-sum triples in `d.P ^ 3`. -/
 theorem type1_to_int_listing {n K L M m : ℕ}
     {a : ℤ → Option ℝ} {Δ W : ℝ} (hΔ : 0 ≤ Δ) (hW : seqEmbedScale n a Δ ≤ W)
     (hΔ_lt : K * #(approxConvTriples n a Δ) < #(convIdxTriples n))
@@ -941,8 +943,8 @@ theorem type1_to_int_listing {n K L M m : ℕ}
 
 /-- **Type-2 Hashing Step** (a step of [FischerPolakSchmidt2026], Lemma 5.8, pp. 30–31):
 instantiating `conv_pop_hash_to_int_listing` on `S = d.P ∪ d.Q` with `R = 4 * M` yields a hash
-family whose zero-false-positive seeds have at most `3 * (2 * n + 1) ^ 2 / √L` integer triples
-in `S × Q × S`. -/
+family whose zero-false-positive seeds satisfy `L * (#preimages) ^ 2 ≤ 9 * (2 * n + 1) ^ 4` for
+hashed zero-sum triples in `S × Q × S`. -/
 theorem type2_to_int_listing {n L M m : ℕ}
     {a : ℤ → Option ℝ} {Δ W : ℝ} (hΔ : 0 ≤ Δ) (hW : seqEmbedScale n a Δ ≤ W)
     (d : ConvPQUDecomp n L M a Δ W)
@@ -1328,10 +1330,12 @@ bracket with `L ≤ M` and `20736 * K ^ 2 ≤ L`, constructs a `ConvPQUDecomp` `
    `peeling_rounds_sq_le`).
 2. **Soundness of peeling:** `HasSymmRealConv n a_rem → HasSymmRealConv n a`.
 3. **Type-3 expected work (Lemma 5.9):** `M * (∑ gh, #fredmanCandidates)^2 ≤ 9 * (2n + 1)^8`.
-4. **Complete 4-type cover:** every exact solution in `HasSymmRealConv n a` is captured by Type 1
-   (`H₁` integer 3SUM listing with `< N / K` solutions), Type 2 (`H₂` integer 3SUM listing with
-   `≤ 3 * (2n + 1)^2 / √L` solutions), Type 3 (`fredmanCandidates` on `≥ (#d.P)^2 / (4L)` shifts),
-   or Type 4 (`HasSymmRealConv n a_rem` on `d.Q ∪ d.U`, disjoint from `d.P`). -/
+4. **Complete 4-type cover:** if `HasSymmRealConv n a` holds, some exact solution `(i, j, k)` is
+   captured by Type 1 (`H₁` integer 3SUM listing with `K * #preimages < #(convIdxTriples n)` on at
+   least a `1 / (2 * 27 * 25 ^ 3)` fraction of seeds), Type 2 (`H₂` integer 3SUM listing with
+   `L * (#preimages) ^ 2 ≤ 9 * (2n + 1) ^ 4` on at least a `1 / (2 * 27 * 25 ^ 3)` fraction of
+   seeds), Type 3 (`fredmanCandidates` on `≥ (#d.P) ^ 2 / (4L)` shifts), or Type 4
+   (`HasSymmRealConv n a_rem` on `d.Q ∪ d.U`, disjoint from `d.P`). -/
 theorem conv3Sum_peeling_round {n K L M : ℕ} {a : ℤ → Option ℝ} {Δ : ℝ}
     (hΔ : 0 ≤ Δ) (hLM : L ≤ M) (hLK : 20736 * K ^ 2 ≤ L)
     (hΔ_lt : K * #(approxConvTriples n a Δ) < #(convIdxTriples n))
