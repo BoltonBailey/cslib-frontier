@@ -43,9 +43,12 @@ directions from the zero-knowledge roadmap:
    * `Reduction.ComputationalHVZK`, `Reduction.ComputationalAuxHVZK`: computational
      honest-verifier zero knowledge over a parameter distribution `setup : ℕ → PMF I` and
      uniformly polynomially bounded valid families against uniform strict-PPT auxiliary-input
-     distinguishers. The statistical-to-computational bridges require non-negligible setup
-     mass on valid inputs below a polynomial cap
-     (`SimulatorRealizedBy.computationalHVZK`, `AuxSimulatorRealizedBy.computationalAuxHVZK`,
+     distinguishers, both fixing the auxiliary-input domain to `List Bool` (under `encBits`)
+     matching [Goldreich2001], Definition 4.3.10; `ComputationalAuxHVZK` shares `z : List Bool`
+     with the simulator `program`, whereas `ComputationalHVZK` withholds `z` from `program`. The
+     statistical-to-computational bridges require non-negligible setup mass on valid inputs below a
+     polynomial cap (`SimulatorRealizedBy.computationalHVZK`,
+     `AuxSimulatorRealizedBy.computationalAuxHVZK`,
      `Reduction.EfficientHVZK.exists_computationalHVZK`,
      `Reduction.EfficientAuxHVZK.exists_computationalAuxHVZK`,
      `Reduction.EfficientHVZK.exists_computationalHVZK_zero`) and the lifting theorem
@@ -559,16 +562,19 @@ structure Reduction.ComputationalHVZK
 open Classical in
 /-- **Computational auxiliary-input honest-verifier zero knowledge** over an indexed family of
 reductions and a parameter distribution `setup : ℕ → PMF I`: one uniform strict PPT simulator
-`program` on `(i, enc.statement i x, encAux i z)` produces encoded transcripts that are
-computationally indistinguishable from honest encoded transcripts when `i ← setup n`, across all
-abstention-gated per-`(n, i)` choices `choice n i : Option (StmtI i × WitI i × AuxI i)` and
-polynomially bounded length caps `b`, against every uniform strict PPT distinguisher clocked on
-`((1^n, i, enc.statement i x, encAux i z), τ)`.
+`program` on `(i, enc.statement i x, z)` produces encoded transcripts that are computationally
+indistinguishable from honest encoded transcripts when `i ← setup n`, across all abstention-gated
+per-`(n, i)` choices `choice n i : Option (StmtI i × WitI i × List Bool)` and polynomially bounded
+length caps `b`, against every uniform strict PPT distinguisher clocked on
+`((1^n, i, enc.statement i x, z), τ)`.
 
-Branches where `choice n i = none`, `¬ rel i x w`, `(enc.statement i x).length > b n`, or
-`(encAux i z).length > b n` abstain by outputting `PMF.pure false` in both games. The
-`admissible` field requires non-negligible setup mass admitting valid `(x, w, z)` below some
-polynomial cap. It permits a relation or `AuxI` empty on some supported indices.
+Fixing the auxiliary-input domain to `List Bool` (under `encBits`) matches [Goldreich2001], §4.3.3,
+Definition 4.3.10 and prevents a caller from choosing a degenerate `AuxI := fun _ => Unit` or a
+secret-bearing subtype. Branches where `choice n i = none`, `¬ rel i x w`,
+`(enc.statement i x).length > b n`, or `z.length > b n` abstain by outputting `PMF.pure false` in
+both games. The `admissible` field requires non-negligible setup mass admitting valid `(x, w)`
+below some polynomial cap; an empty auxiliary word `[]` is always allowed (encoded via `encUnit`,
+matching `ComputationalHVZK`). It permits a relation empty on some supported indices.
 
 Material deviations from [Goldreich2001], §4.3.3, Definition 4.3.10 (locator not verified against
 the book text) and from `SigmaProtocol.ComputationalSpecialHVZK`:
@@ -578,6 +584,8 @@ the book text) and from `SigmaProtocol.ComputationalSpecialHVZK`:
 * Auxiliary-input lengths are capped polynomially in `n` rather than unbounded `z` read by a
   verifier clocked only in `|x|`, and distinguishers are uniform strict PPT charged for their full
   encoded input `((1^n, i, x, z), τ)`;
+* As in [Goldreich2001], Definition 4.3.10, `z : List Bool` is shared with both `program` and `D`
+  (unlike `ComputationalHVZK`, which withholds `z` from `program`);
 * Unlike `SigmaProtocol.ComputationalSpecialHVZK`'s uniform strict-PPT two-stage chooser
   `A.choose (1^n, i)`, `choice n i` is an arbitrary (unbounded) function of `(n, i)`, granting
   per-sample non-uniform advice on randomized `setup` (which could include a trapdoor of `i`, so
@@ -587,18 +595,17 @@ structure Reduction.ComputationalAuxHVZK
     (R : ∀ i, Reduction OracleSpec.empty OracleSpec.empty (sI i) (StmtI i) (WitI i) (StmtOutI i)
       (WitOutI i))
     (rel : ∀ i, StmtI i → WitI i → Prop) (enc : Encoding I sI StmtI)
-    (encAux : ∀ i, AuxI i ↪ List Bool)
     (setup : ℕ → PMF I)
     (program : I × List Bool × List Bool → ProbComp (List Bool)) : Prop where
-  /-- Valid bounded statement and auxiliary-input pairs have non-negligible setup mass. -/
-  admissible : enc.HasAdmissibleInputs rel encAux setup
-  /-- The simulator program is uniform strict PPT in `(i, enc.statement i x, encAux i z)`. -/
+  /-- Valid bounded statements have non-negligible setup mass. -/
+  admissible : enc.HasAdmissibleInputs rel (fun _ => encUnit) setup
+  /-- The simulator program is uniform strict PPT in `(i, enc.statement i x, z)`. -/
   ppt : IsPPTOn enc.encStatementAux encBits program
   /-- Honest and simulated encoded transcripts drawn over `i ← setup n` have negligible
   distinguishing advantage across all abstention-gated per-`(n, i)` valid choices and polynomially
   bounded length caps `b`. -/
   indistinguishable :
-    ∀ (choice : ℕ → ∀ (i : I), Option (StmtI i × WitI i × AuxI i))
+    ∀ (choice : ℕ → ∀ (i : I), Option (StmtI i × WitI i × List Bool))
       (b : ℕ → ℕ), PolynomiallyBounded b →
       ∀ D : ℕ → I → List Bool → List Bool → List Bool → ProbComp Bool,
         IsPPTOn
@@ -608,42 +615,35 @@ structure Reduction.ComputationalAuxHVZK
           ((setup n).bind fun i =>
             match choice n i with
             | some (x, w, z) =>
-              if rel i x w ∧ (enc.statement i x).length ≤ b n ∧
-                  (encAux i z).length ≤ b n then
+              if rel i x w ∧ (enc.statement i x).length ≤ b n ∧ z.length ≤ b n then
                 (((R i).honestTranscript x w).map (enc.transcript i)).bind
-                  fun τw => ProbComp.eval (D n i (enc.statement i x) (encAux i z) τw)
+                  fun τw => ProbComp.eval (D n i (enc.statement i x) z τw)
               else PMF.pure false
             | none => PMF.pure false)
           ((setup n).bind fun i =>
             match choice n i with
             | some (x, w, z) =>
-              if rel i x w ∧ (enc.statement i x).length ≤ b n ∧
-                  (encAux i z).length ≤ b n then
-                (ProbComp.eval (program (i, enc.statement i x, encAux i z))).bind
-                  fun τw => ProbComp.eval (D n i (enc.statement i x) (encAux i z) τw)
+              if rel i x w ∧ (enc.statement i x).length ≤ b n ∧ z.length ≤ b n then
+                (ProbComp.eval (program (i, enc.statement i x, z))).bind
+                  fun τw => ProbComp.eval (D n i (enc.statement i x) z τw)
               else PMF.pure false
             | none => PMF.pure false))
 
-/-- An admissible auxiliary-input family lifts `ComputationalHVZK` to `ComputationalAuxHVZK`.
-The simulator ignores the auxiliary input and the distinguisher still receives it. -/
+/-- Every `ComputationalHVZK` reduction is automatically `ComputationalAuxHVZK`: the simulator
+ignores the auxiliary input `z : List Bool` while the distinguisher still receives `z`. -/
 theorem Reduction.ComputationalHVZK.computationalAuxHVZK
     {R : ∀ i, Reduction OracleSpec.empty OracleSpec.empty (sI i) (StmtI i) (WitI i) (StmtOutI i)
       (WitOutI i)}
     {rel : ∀ i, StmtI i → WitI i → Prop} {enc : Encoding I sI StmtI}
-    (encAux : ∀ i, AuxI i ↪ List Bool) {setup : ℕ → PMF I}
+    {setup : ℕ → PMF I}
     {program : I × List Bool → ProbComp (List Bool)}
-    (h : Reduction.ComputationalHVZK R rel enc setup program)
-    (hvalid : enc.HasAdmissibleInputs rel encAux setup) :
-    Reduction.ComputationalAuxHVZK R rel enc encAux setup
+    (h : Reduction.ComputationalHVZK R rel enc setup program) :
+    Reduction.ComputationalAuxHVZK R rel enc setup
       (fun (i, xw, _) => program (i, xw)) where
-  admissible := hvalid
+  admissible := h.admissible
   ppt := h.ppt.preprocess (prepare := fun p : I × List Bool × List Bool => (p.1, p.2.1))
     (by fun_prop)
-  indistinguishable choice b hb D hD := by
-    have hcomp := h.indistinguishable
-      (fun n i => (choice n i).map fun ⟨x, w, z⟩ => (x, w, encAux i z)) b hb D hD
-    exact negligible_of_le hcomp fun n => le_of_eq (by
-      congr 1 <;> (congr 1; funext i; cases choice n i <;> rfl))
+  indistinguishable := h.indistinguishable
 
 /-- Statistical `SimulatorRealizedBy` with total error `ε i + δ i` bounded by a negligible sequence
 along an admissible `setup` implies `Reduction.ComputationalHVZK` (against arbitrary, even unbounded
@@ -676,24 +676,23 @@ theorem SimulatorRealizedBy.computationalHVZK
           ((hreal.closeTo_run hzk hbranch.1).mono (hle n i hi)) _
       · simp
 
-/-- Statistical `AuxSimulatorRealizedBy` with total error `ε i + δ i` bounded by a negligible
-sequence along an admissible `setup` implies `Reduction.ComputationalAuxHVZK` (even for unbounded
-distinguishers). -/
+/-- Statistical `AuxSimulatorRealizedBy` over `List Bool` auxiliary inputs (`encBits`) with total
+error `ε i + δ i` bounded by a negligible sequence along an admissible `setup` implies
+`Reduction.ComputationalAuxHVZK` (even for unbounded distinguishers). -/
 theorem AuxSimulatorRealizedBy.computationalAuxHVZK
     {R : ∀ i, Reduction OracleSpec.empty OracleSpec.empty (sI i) (StmtI i) (WitI i) (StmtOutI i)
       (WitOutI i)}
     {rel : ∀ i, StmtI i → WitI i → Prop} {enc : Encoding I sI StmtI}
-    {encAux : ∀ i, AuxI i ↪ List Bool}
-    {Sim : ∀ i, StmtI i → AuxI i → ProbComp (Transcript (sI i))}
+    {Sim : ∀ i, StmtI i → List Bool → ProbComp (Transcript (sI i))}
     {program : I × List Bool × List Bool → ProbComp (List Bool)} {ε δ : I → ℝ≥0∞}
     {setup : ℕ → PMF I}
     (hzk : ∀ i, (R i).AuxHVZK (rel i) (Sim i) (fun _ _ => ε i))
     (hppt : IsPPTOn enc.encStatementAux encBits program)
-    (hreal : AuxSimulatorRealizedBy enc encAux Sim program δ)
-    (hvalid : enc.HasAdmissibleInputs rel encAux setup)
+    (hreal : AuxSimulatorRealizedBy enc (fun _ => encBits) Sim program δ)
+    (hvalid : enc.HasAdmissibleInputs rel (fun _ => encUnit) setup)
     (hnegl : ∃ η : ℕ → ℝ≥0, Negligible η ∧
       ∀ n, ∀ i ∈ (setup n).support, ε i + δ i ≤ η n) :
-    Reduction.ComputationalAuxHVZK R rel enc encAux setup program where
+    Reduction.ComputationalAuxHVZK R rel enc setup program where
   admissible := hvalid
   ppt := hppt
   indistinguishable choice b _ _ _ := by
@@ -724,20 +723,20 @@ theorem Reduction.EfficientHVZK.exists_computationalHVZK
   obtain ⟨program, hppt, hreal⟩ := h.realized
   exact ⟨program, hreal.computationalHVZK h.hvzk hppt hvalid hnegl⟩
 
-/-- **Efficient statistical `EfficientAuxHVZK` implies `ComputationalAuxHVZK`** whenever `ε + δ` is
-bounded by a negligible function along an admissible `setup`. -/
+/-- **Efficient statistical `EfficientAuxHVZK` over `List Bool` (`encBits`) implies
+`ComputationalAuxHVZK`** whenever `ε + δ` is bounded by a negligible function along an admissible
+`setup`. -/
 theorem Reduction.EfficientAuxHVZK.exists_computationalAuxHVZK
     {R : ∀ i, Reduction OracleSpec.empty OracleSpec.empty (sI i) (StmtI i) (WitI i) (StmtOutI i)
       (WitOutI i)}
     {rel : ∀ i, StmtI i → WitI i → Prop} {enc : Encoding I sI StmtI}
-    {encAux : ∀ i, AuxI i ↪ List Bool}
-    {Sim : ∀ i, StmtI i → AuxI i → ProbComp (Transcript (sI i))} {ε δ : I → ℝ≥0∞}
+    {Sim : ∀ i, StmtI i → List Bool → ProbComp (Transcript (sI i))} {ε δ : I → ℝ≥0∞}
     {setup : ℕ → PMF I}
-    (h : Reduction.EfficientAuxHVZK R rel enc encAux Sim ε δ)
-    (hvalid : enc.HasAdmissibleInputs rel encAux setup)
+    (h : Reduction.EfficientAuxHVZK R rel enc (fun _ => encBits) Sim ε δ)
+    (hvalid : enc.HasAdmissibleInputs rel (fun _ => encUnit) setup)
     (hnegl : ∃ η : ℕ → ℝ≥0, Negligible η ∧
       ∀ n, ∀ i ∈ (setup n).support, ε i + δ i ≤ η n) :
-    ∃ program, Reduction.ComputationalAuxHVZK R rel enc encAux setup program := by
+    ∃ program, Reduction.ComputationalAuxHVZK R rel enc setup program := by
   obtain ⟨program, hppt, hreal⟩ := h.realized
   exact ⟨program, hreal.computationalAuxHVZK h.auxHVZK hppt hvalid hnegl⟩
 

@@ -155,15 +155,13 @@ theorem exists_computationalHVZK_sendWitness_eqRel (setup : ℕ → PMF ℕ) :
       (fun _ => eqRel) wordEncoding setup program :=
   efficientHVZK_sendWitness_eqRel.exists_computationalHVZK_zero setup (admissible_eqRel setup)
 
-/-- Lifting `ComputationalHVZK` yields `ComputationalAuxHVZK` for an admissible auxiliary
-family `encAux` and parameter distribution `setup`. -/
-theorem exists_computationalAuxHVZK_sendWitness_eqRel
-    {AuxI : ℕ → Type} (encAux : ∀ n, AuxI n ↪ List Bool) (setup : ℕ → PMF ℕ)
-    (hvalid : wordEncoding.HasAdmissibleInputs (fun _ => eqRel) encAux setup) :
+/-- Lifting `ComputationalHVZK` yields `ComputationalAuxHVZK` for every parameter distribution
+`setup`. -/
+theorem exists_computationalAuxHVZK_sendWitness_eqRel (setup : ℕ → PMF ℕ) :
     ∃ program, Reduction.ComputationalAuxHVZK (fun _ : ℕ => sendWitness eqRel)
-      (fun _ => eqRel) wordEncoding encAux setup program := by
+      (fun _ => eqRel) wordEncoding setup program := by
   obtain ⟨program, hcomp⟩ := exists_computationalHVZK_sendWitness_eqRel setup
-  exact ⟨_, hcomp.computationalAuxHVZK encAux hvalid⟩
+  exact ⟨_, hcomp.computationalAuxHVZK⟩
 
 /-- Noisy strict-PPT simulator that perturbs the honest transcript `(x, ())` to `(false :: x, ())`
 with probability `1 / 2 ^ i` (whenever `i` fair bits are all `true`). -/
@@ -218,21 +216,19 @@ private theorem hnegl_noisyEqSim_pure :
 /-- Non-collapse witness for `ComputationalHVZK` and `ComputationalAuxHVZK` (#12583):
 `noisyEqSimWord` satisfies both notions over `setup n = PMF.pure n` (with strictly positive
 negligible error `1 / 2 ^ n`) while its transcript distribution differs from the honest transcript
-at every `(i, x)`. -/
-theorem exists_computationalAuxHVZK_nonzero_error {AuxI : ℕ → Type}
-    (encAux : ∀ n, AuxI n ↪ List Bool)
-    (hvalid : wordEncoding.HasAdmissibleInputs (fun _ => eqRel) encAux PMF.pure) :
+at every `(i, x, z)`. -/
+theorem exists_computationalAuxHVZK_nonzero_error :
     Reduction.ComputationalHVZK (fun _ : ℕ => sendWitness eqRel) (fun _ => eqRel)
       wordEncoding PMF.pure noisyEqSimWord ∧
     (∃ program, Reduction.ComputationalAuxHVZK (fun _ : ℕ => sendWitness eqRel) (fun _ => eqRel)
-      wordEncoding encAux PMF.pure program ∧
-      ∀ i x z, ProbComp.eval (program (i, x, encAux i z)) ≠
+      wordEncoding PMF.pure program ∧
+      ∀ i x z, ProbComp.eval (program (i, x, z)) ≠
         ((sendWitness eqRel).honestTranscript x x).map (wordEncoding.transcript i)) := by
   have hchvzk : Reduction.ComputationalHVZK (fun _ : ℕ => sendWitness eqRel) (fun _ => eqRel)
       wordEncoding PMF.pure noisyEqSimWord :=
     simulatorRealizedBy_noisyEqSim.computationalHVZK (setup := PMF.pure)
       hvzk_noisyEqSim isPPTOn_noisyEqSimWord (admissible_eqRel PMF.pure) hnegl_noisyEqSim_pure
-  refine ⟨hchvzk, _, hchvzk.computationalAuxHVZK encAux hvalid, fun i x _ heq => ?_⟩
+  refine ⟨hchvzk, _, hchvzk.computationalAuxHVZK, fun i x _ heq => ?_⟩
   have hmem : false :: x ∈ (ProbComp.eval (noisyEqSimWord (i, x))).support := by
     rw [noisyEqSimWord, ProbComp.eval_map, BitString.eval_sampleList, PMF.mem_support_map_iff]
     exact ⟨List.replicate i true, BitString.mem_support_uniformList_iff.mpr (by simp), by simp⟩
@@ -242,12 +238,11 @@ theorem exists_computationalAuxHVZK_nonzero_error {AuxI : ℕ → Type}
 
 /-- `Reduction.EfficientAuxHVZK.exists_computationalAuxHVZK` instantiates with strictly positive
 negligible error `1 / 2 ^ n` over `PMF.pure`. -/
-example {AuxI : ℕ → Type} (encAux : ∀ n, AuxI n ↪ List Bool)
-    (hvalid : wordEncoding.HasAdmissibleInputs (fun _ => eqRel) encAux PMF.pure) :
+example :
     ∃ program, Reduction.ComputationalAuxHVZK (fun _ : ℕ => sendWitness eqRel) (fun _ => eqRel)
-      wordEncoding encAux PMF.pure program :=
-  (efficientHVZK_noisyEqSim.efficientAuxHVZK encAux).exists_computationalAuxHVZK
-    hvalid hnegl_noisyEqSim_pure
+      wordEncoding PMF.pure program :=
+  (efficientHVZK_noisyEqSim.efficientAuxHVZK (fun _ => encBits)).exists_computationalAuxHVZK
+    (admissible_eqRel PMF.pure) hnegl_noisyEqSim_pure
 
 /-- Paired `(secParam, sysParam)` word encoding on `I = ℕ × List Bool` with
 `enc.index = encProd encUnary encBits`. -/
@@ -268,7 +263,7 @@ simulation. This holds even at the valid empty auxiliary input. -/
 theorem exists_computationalAuxHVZK_paired_nonzero_error
     (paramSetup : ℕ → PMF (List Bool)) :
     Reduction.ComputationalAuxHVZK (fun _ : ℕ × List Bool => sendWitness eqRel)
-      (fun _ => eqRel) pairedWordEncoding (fun _ => encBits)
+      (fun _ => eqRel) pairedWordEncoding
       (fun n => (paramSetup n).map (n, ·)) pairedNoisyEqSimWord ∧
     ∀ i x z, (((sendWitness eqRel).honestTranscript x x).map
       (pairedWordEncoding.transcript i)) (false :: x) <
@@ -292,8 +287,7 @@ theorem exists_computationalAuxHVZK_paired_nonzero_error
       rw [PMF.support_map, Set.mem_image] at hi
       rcases hi with ⟨_, _, rfl⟩
       simp
-    exact hc.computationalAuxHVZK (fun _ => encBits)
-      (.of_support (fun _ => 0) (.const _) fun _ _ _ => ⟨[], [], [], rfl, le_rfl, le_rfl⟩)
+    exact hc.computationalAuxHVZK
   · intro i x z
     have hmem : false :: x ∈ (ProbComp.eval (pairedNoisyEqSimWord (i, x, z))).support := by
       rw [pairedNoisyEqSimWord, noisyEqSimWord, ProbComp.eval_map, BitString.eval_sampleList,
@@ -327,12 +321,11 @@ private def unitBoolEncoding :
 /-- **Failing (`¬ ComputationalAuxHVZK`) witness on singleton index `I = Unit`**:
 even on `I = Unit` (`enc.index = encUnit`, `setup n = PMF.pure ()`), revealing a Boolean witness
 fails `ComputationalAuxHVZK` for every simulator program `program`. -/
-theorem not_computationalAuxHVZK_sendWitness_unit {AuxI : Unit → Type}
-    (encAux : ∀ i, AuxI i ↪ List Bool) (z₀ : AuxI ())
+theorem not_computationalAuxHVZK_sendWitness_unit (z₀ : List Bool)
     (program : Unit × List Bool × List Bool → ProbComp (List Bool)) :
     ¬ Reduction.ComputationalAuxHVZK
         (fun _ : Unit => sendWitness fun (_ : Unit) (_ : Bool) => True)
-        (fun _ _ _ => True) unitBoolEncoding encAux (fun _ => PMF.pure ()) program := by
+        (fun _ _ _ => True) unitBoolEncoding (fun _ => PMF.pure ()) program := by
   intro h
   let D : ℕ → Unit → List Bool → List Bool → List Bool → ProbComp Bool :=
     fun _ _ _ _ τw => pure (τw == encBool true)
@@ -343,15 +336,14 @@ theorem not_computationalAuxHVZK_sendWitness_unit {AuxI : Unit → Type}
         (fun p : (ℕ × Unit × List Bool × List Bool) × List Bool => p.2 == encBool true)
         (encProd (encProd encUnary unitBoolEncoding.encStatementAux) encBits) encBool by
       fun_prop).isPPTOn
-  let b : ℕ → ℕ := fun _ => max (encUnit ()).length (encAux () z₀).length
+  let b : ℕ → ℕ := fun _ => max (encUnit ()).length z₀.length
   have hb : PolynomiallyBounded b := by fun_prop
   have htrue := h.indistinguishable (fun _ i => match i with | () => some ((), true, z₀)) b hb D hD
   have hfalse := h.indistinguishable (fun _ i => match i with | () => some ((), false, z₀))
     b hb D hD
   refine not_negligible_const (c := 1) one_ne_zero (negligible_of_le (htrue.add hfalse) fun n => ?_)
   dsimp only [Pi.add_apply]
-  have hcond : True ∧ (unitBoolEncoding.statement () ()).length ≤ b n ∧
-      (encAux () z₀).length ≤ b n :=
+  have hcond : True ∧ (unitBoolEncoding.statement () ()).length ≤ b n ∧ z₀.length ≤ b n :=
     ⟨trivial, le_max_left _ _, le_max_right _ _⟩
   simp only [PMF.pure_bind, ite_eq_left hcond, Reduction.honestTranscript, D, ProbComp.eval_pure]
   rw [sendWitness_transcript, sendWitness_transcript, PMF.pure_map, PMF.pure_map, PMF.pure_bind,
@@ -368,8 +360,7 @@ theorem not_computationalHVZK_sendWitness_unit
     ¬ Reduction.ComputationalHVZK
         (fun _ : Unit => sendWitness fun (_ : Unit) (_ : Bool) => True)
         (fun _ _ _ => True) unitBoolEncoding (fun _ => PMF.pure ()) program :=
-  fun h => not_computationalAuxHVZK_sendWitness_unit (fun _ => encUnit) () _
-    (h.computationalAuxHVZK (fun _ => encUnit) h.admissible)
+  fun h => not_computationalAuxHVZK_sendWitness_unit [] _ h.computationalAuxHVZK
 
 /-- Unary-indexed encoding (`I = ℕ`, `enc.index = encUnary`) for a Boolean witness-revealing
 protocol whose relation may be empty at `n = 0`. -/
@@ -411,7 +402,7 @@ theorem not_computationalAuxHVZK_sendWitness_empty_zero
     (program : ℕ × List Bool × List Bool → ProbComp (List Bool)) :
     ¬ Reduction.ComputationalAuxHVZK
         (fun _ : ℕ => sendWitness fun (_ : Unit) (_ : Bool) => True)
-        (fun n _ _ => 1 ≤ n) natBoolEncoding (fun _ => encUnit) PMF.pure program := by
+        (fun n _ _ => 1 ≤ n) natBoolEncoding PMF.pure program := by
   intro h
   let D : ℕ → ℕ → List Bool → List Bool → List Bool → ProbComp Bool :=
     fun _ _ _ _ τw => pure (τw == encBool true)
@@ -425,16 +416,16 @@ theorem not_computationalAuxHVZK_sendWitness_empty_zero
   let b : ℕ → ℕ := fun _ => (encUnit ()).length
   have hb : PolynomiallyBounded b := by fun_prop
   have htrue := h.indistinguishable
-    (fun _ i => if 1 ≤ i then some ((), true, ()) else none) b hb D hD
+    (fun _ i => if 1 ≤ i then some ((), true, []) else none) b hb D hD
   have hfalse := h.indistinguishable
-    (fun _ i => if 1 ≤ i then some ((), false, ()) else none) b hb D hD
+    (fun _ i => if 1 ≤ i then some ((), false, []) else none) b hb D hD
   have h0 := ((htrue.add hfalse) 0).eventually (gt_mem_nhds (by norm_num : (0 : ℝ≥0) < 1))
   obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp h0
   let n : ℕ := max N 1
   have hlt := hN n (le_max_left N 1)
   have hn1 : 1 ≤ n := le_max_right N 1
   have hcond : 1 ≤ n ∧ (natBoolEncoding.statement n ()).length ≤ b n ∧
-      (encUnit ()).length ≤ b n := ⟨hn1, le_rfl, le_rfl⟩
+      ([] : List Bool).length ≤ b n := ⟨hn1, le_rfl, Nat.zero_le _⟩
   simp only [pow_zero, one_mul, Pi.add_apply] at hlt
   refine not_le_of_gt hlt ?_
   simp only [PMF.pure_bind, ite_eq_left hn1, ite_eq_left hcond, Reduction.honestTranscript, D,
@@ -453,8 +444,69 @@ theorem not_computationalHVZK_sendWitness_empty_zero
     ¬ Reduction.ComputationalHVZK
         (fun _ : ℕ => sendWitness fun (_ : Unit) (_ : Bool) => True)
         (fun n _ _ => 1 ≤ n) natBoolEncoding PMF.pure program :=
-  fun h => not_computationalAuxHVZK_sendWitness_empty_zero _
-    (h.computationalAuxHVZK (fun _ => encUnit) h.admissible)
+  fun h => not_computationalAuxHVZK_sendWitness_empty_zero _ h.computationalAuxHVZK
+
+/-- Unary-indexed encoding (`I = ℕ`, `enc.index = encUnary`) for a bitstring witness-revealing
+protocol whose transcripts carry `List Bool` words directly. -/
+private def natListEncoding :
+    Interactive.Encoding ℕ (fun _ => witnessSpec (List Bool)) (fun _ => Unit) where
+  index := encUnary
+  statement _ := encUnit
+  transcript _ := messageEncoding encBits
+
+/-- **Failing (`¬ ComputationalAuxHVZK`) witness against a growing auxiliary-input distinguisher**:
+with auxiliary inputs fixed to `List Bool`, a witness-leaking protocol cannot hide behind a trivial
+`AuxI` and fails against the uniform PPT distinguisher `D` testing `τw == zw` on `n`-bit auxiliary
+words `z = List.replicate n true` (shared with `program` in both games). -/
+theorem not_computationalAuxHVZK_sendWitness_auxDistinguisher
+    (program : ℕ × List Bool × List Bool → ProbComp (List Bool)) :
+    ¬ Reduction.ComputationalAuxHVZK
+        (fun _ : ℕ => sendWitness fun (_ : Unit) (_ : List Bool) => True)
+        (fun n _ w => w.length = n) natListEncoding PMF.pure program := by
+  intro h
+  let D : ℕ → ℕ → List Bool → List Bool → List Bool → ProbComp Bool :=
+    fun _ _ _ zw τw => pure (τw == zw)
+  have hD : IsPPTOn
+      (encProd (encProd encUnary natListEncoding.encStatementAux) encBits)
+      encBool (fun ⟨⟨n, i, xw, zw⟩, τw⟩ => D n i xw zw τw) :=
+    (show ComputableInPolyTime
+        (fun p : (ℕ × ℕ × List Bool × List Bool) × List Bool => p.2 == p.1.2.2.2)
+        (encProd (encProd encUnary natListEncoding.encStatementAux) encBits) encBool by
+      fun_prop).isPPTOn
+  let b : ℕ → ℕ := fun n => n
+  have hb : PolynomiallyBounded b := by fun_prop
+  have htrue := h.indistinguishable
+    (fun _ i => some ((), List.replicate i true, List.replicate i true)) b hb D hD
+  have hfalse := h.indistinguishable
+    (fun _ i => some ((), List.replicate i false, List.replicate i true)) b hb D hD
+  have h0 := ((htrue.add hfalse) 0).eventually (gt_mem_nhds (by norm_num : (0 : ℝ≥0) < 1))
+  obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp h0
+  let n : ℕ := max N 1
+  have hlt := hN n (le_max_left N 1)
+  have hn1 : 1 ≤ n := le_max_right N 1
+  have hcondT : (List.replicate n true).length = n ∧
+      (natListEncoding.statement n ()).length ≤ b n ∧
+      (List.replicate n true).length ≤ b n :=
+    ⟨List.length_replicate, Nat.zero_le _, List.length_replicate.le⟩
+  have hcondF : (List.replicate n false).length = n ∧
+      (natListEncoding.statement n ()).length ≤ b n ∧
+      (List.replicate n true).length ≤ b n :=
+    ⟨List.length_replicate, Nat.zero_le _, List.length_replicate.le⟩
+  have hne : List.replicate n false ≠ List.replicate n true := by
+    intro heq
+    rcases Nat.exists_eq_succ_of_ne_zero (by omega : n ≠ 0) with ⟨m, hm⟩
+    rw [hm, List.replicate_succ, List.replicate_succ] at heq
+    exact Bool.false_ne_true (List.cons.inj heq).1
+  simp only [pow_zero, one_mul, Pi.add_apply] at hlt
+  refine not_le_of_gt hlt ?_
+  simp only [PMF.pure_bind, ite_eq_left hcondT, ite_eq_left hcondF, Reduction.honestTranscript, D,
+    ProbComp.eval_pure]
+  rw [sendWitness_transcript, sendWitness_transcript, PMF.pure_map, PMF.pure_map, PMF.pure_bind,
+    PMF.pure_bind]
+  change 1 ≤ Game.advantage (PMF.pure (List.replicate n true == List.replicate n true)) _ +
+    Game.advantage (PMF.pure (List.replicate n false == List.replicate n true)) _
+  simp only [beq_self_eq_true, beq_false_of_ne hne]
+  exact one_le_advantage_pure_true_add_false _
 
 /-- **Unbounded malicious-verifier ZK holds even when sending the discrete-logarithm witness**:
 because `Reduction.UnboundedAuxZK` places no efficiency constraint on `Sim`, `sendWitnessDL` is
