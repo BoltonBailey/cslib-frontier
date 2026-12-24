@@ -17,14 +17,23 @@ import CslibFrontier.Foundations.Analysis.Convex.LorenzHull.PolygonGeometry
 General piecewise-affine Euclidean projection building block motivated by Steinberger and Zhang
 ([SteinbergerZhang2026], Section 5, Lemma 4, pp. 4–5): for every probability Lorenz polygon `L`,
 there exist coefficient functions `lam : Fin L.gens.length → ℝ² → [0, 1]` representing
-`L.euclidProj` such that every threshold set `{t | u ≤ lam j t}` is a union of at most
-`6 * L.gens.length` convex regions, each defined by at most `4` affine half-plane inequalities.
+`L.euclidProj` together with a single threshold-independent cover of `ℝ²` by `m ≤ 6 * L.gens.length`
+convex regions, each defined by at most `3` affine half-planes, on which every `lam j` agrees with
+an explicit affine function `t ↦ a r j * t.1 + b r j * t.2 + c r j`. Intersecting each region with
+the threshold half-plane `u ≤ a r j * t.1 + b r j * t.2 + c r j` yields the `≤ 4`-half-plane
+`RegionHalfplaneRep` superlevel-set bound as an immediate corollary.
 
 ## Main results
 
-* `Cslib.Analysis.Convex.LorenzHull.exists_piecewiseAffine_lorenzProj`: piecewise-affine
-  projection coefficient decomposition handling both non-degenerate polygons and degenerate
-  diagonal segments (Section 5, Lemma 4, pp. 4–5).
+* `Cslib.Analysis.Convex.LorenzHull.exists_piecewiseAffine_lorenzProj`: `u`-independent
+  piecewise-affine projection coefficient decomposition on at most `6 * L.gens.length` regions of
+  at most `3` affine half-planes, handling both non-degenerate polygons and degenerate diagonal
+  segments (motivated by [SteinbergerZhang2026], Section 5, Lemma 4, pp. 4–5).
+* `Cslib.Analysis.Convex.LorenzHull.exists_regionHalfplaneRep_superlevel_of_piecewiseAffine`:
+  superlevel-set `RegionHalfplaneRep` derivation adding one threshold half-plane per piece.
+* `Cslib.Analysis.Convex.LorenzHull.exists_lorenzProj_halfplane_superlevel`: threshold-set
+  corollary representing `{t | u ≤ lam j t}` with at most `6 * L.gens.length` regions of at most
+  `4` affine half-planes.
 
 ## References
 
@@ -672,14 +681,6 @@ private theorem poly_reg_agree (W : LorenzPolygon) (hK : 2 ≤ W.gens.length)
         rw [hval₁ i, hval₂ i, poly_boundary_coeff_unique W hW_lt m₁ hcq₁_Icc hcq₂_Icc
           (hcq₁_sum.symm ▸ hq₁_bd) (hcq₂_sum.trans hcq₁_sum.symm)]
 
-private theorem regionHalfplaneRep_single {K : ℕ} (hK : 1 ≤ K) (h : AffineHalfplane) :
-    let rep : RegionHalfplaneRep := ⟨[[h]]⟩
-    rep.regions.length ≤ 6 * K ∧ (∀ hs ∈ rep.regions, hs.length ≤ 4) ∧
-      ∀ t, rep.mem t ↔ h.mem t :=
-  ⟨by simp only [List.length_singleton]; omega,
-   fun hs hhs => by rw [List.mem_singleton.mp hhs]; simp,
-   fun t => by simp only [RegionHalfplaneRep.mem, List.mem_singleton, exists_eq_left, forall_eq]⟩
-
 private def polyAllRegs (K : ℕ) : List (PolyReg K) :=
   (List.finRange (2 * K)).map Sum.inl ++
   (List.finRange (2 * K)).map (Sum.inr ∘ Sum.inl) ++
@@ -695,85 +696,167 @@ private theorem mem_polyAllRegs {K : ℕ} (reg : PolyReg K) : reg ∈ polyAllReg
 
 private theorem exists_piecewiseAffine_lorenzProj_one (W : LorenzPolygon)
     (hK1 : W.gens.length = 1) :
-    ∃ lam : Fin W.gens.length → (ℝ × ℝ) → ℝ,
+    ∃ (lam : Fin W.gens.length → (ℝ × ℝ) → ℝ)
+      (m : ℕ) (hps : Fin m → List AffineHalfplane)
+      (a b c : Fin m → Fin W.gens.length → ℝ),
+      m ≤ 6 * W.gens.length ∧
       (∀ j t, 0 ≤ lam j t ∧ lam j t ≤ 1) ∧
       (∀ t, ∑ j, lam j t • W.gens[j] = W.euclidProj t) ∧
-      ∀ j (u : ℝ), ∃ rep : RegionHalfplaneRep,
-        rep.regions.length ≤ 6 * W.gens.length ∧
-        (∀ hs ∈ rep.regions, hs.length ≤ 4) ∧
-        ∀ t, u ≤ lam j t ↔ rep.mem t := by
+      (∀ r : Fin m, (hps r).length ≤ 3) ∧
+      (∀ t, ∃ r : Fin m, ∀ h ∈ hps r, h.mem t) ∧
+      (∀ r : Fin m, ∀ t, (∀ h ∈ hps r, h.mem t) →
+        ∀ j, lam j t = a r j * t.1 + b r j * t.2 + c r j) := by
   have hj0 : Fin W.gens.length := ⟨0, W.one_le_gens_length⟩
-  have huniq : ∀ i : Fin W.gens.length, i = hj0 := fun i => Fin.ext (by omega)
-  have hW_eq : W.gens[hj0] = (1, 1) := by
-    simpa [Finset.sum_eq_single hj0 (fun i _ hi => absurd (huniq i) hi)] using W.sum_fin_gens
-  have hsum_single : ∀ c : Fin W.gens.length → ℝ,
-      ∑ i : Fin W.gens.length, c i • W.gens[i] = (c hj0, c hj0) := fun c => by
-    rw [Finset.sum_eq_single hj0 (fun i _ hi => absurd (huniq i) hi)
-      (fun h => absurd (Finset.mem_univ _) h), hW_eq, Prod.smul_mk, smul_eq_mul, mul_one]
+  have hsingle (f : Fin W.gens.length → ℝ × ℝ) : ∑ i, f i = f hj0 :=
+    Finset.sum_eq_single hj0 (fun i _ hi => absurd (Fin.ext (by omega)) hi)
+      (fun h => absurd (Finset.mem_univ _) h)
+  have hW : W.gens[hj0] = (1, 1) := (hsingle _).symm.trans W.sum_fin_gens
+  have hsum (c : Fin W.gens.length → ℝ) : ∑ i, c i • W.gens[i] = (c hj0, c hj0) := by
+    rw [hsingle, hW, Prod.smul_mk, smul_eq_mul, mul_one]
   let lam : Fin W.gens.length → (ℝ × ℝ) → ℝ := fun _ t => min 1 (max 0 ((t.1 + t.2) / 2))
-  have hIcc : ∀ j t, 0 ≤ lam j t ∧ lam j t ≤ 1 := fun _ _ =>
+  let hps : Fin 3 → List AffineHalfplane := fun r =>
+    if r.val = 0 then [⟨-1, -1, 0⟩] else if r.val = 1 then [⟨1, 1, 0⟩, ⟨-1, -1, 2⟩]
+    else [⟨1, 1, -2⟩]
+  have hIcc (j t) : 0 ≤ lam j t ∧ lam j t ≤ 1 :=
     ⟨le_min zero_le_one (le_max_left _ _), min_le_left _ _⟩
-  refine ⟨lam, hIcc, fun t => ?_, fun _ u => ?_⟩
+  refine ⟨lam, 3, hps, fun r _ => if r.val = 1 then 1 / 2 else 0,
+    fun r _ => if r.val = 1 then 1 / 2 else 0, fun r _ => if r.val = 2 then 1 else 0,
+    by omega, hIcc, fun t => ?_, fun r => by fin_cases r <;> decide, fun t => ?_,
+    fun r t ht _ => ?_⟩
   · refine (W.euclidProj_eq_of_dot2_le (W.sum_smul_mem_hull (fun i => hIcc i t))
-      fun _ ⟨c, hc, hce⟩ => ?_).symm
-    rw [hce, hsum_single, hsum_single]
+      fun _ ⟨d, hd, hde⟩ => ?_).symm
+    rw [hde, hsum, hsum]
     simp only [dot2_def, Prod.fst_sub, Prod.snd_sub, lam]
-    rcases le_total ((t.1 + t.2) / 2) 0 with h0 | h0
-    · rw [max_eq_left h0, min_eq_right zero_le_one]
-      nlinarith [(hc hj0).1]
-    · rcases le_total 1 ((t.1 + t.2) / 2) with h1 | h1
-      · rw [max_eq_right h0, min_eq_left h1]
-        nlinarith [(hc hj0).2]
-      · rw [max_eq_right h0, min_eq_right h1]
-        linarith
-  · obtain ⟨h1, h2, h3⟩ := regionHalfplaneRep_single W.one_le_gens_length
-      (if u ≤ 0 then ⟨0, 0, 1⟩ else if u ≤ 1 then ⟨1 / 2, 1 / 2, -u⟩ else ⟨0, 0, -1⟩)
-    refine ⟨_, h1, h2, fun t => Iff.trans ?_ (h3 t).symm⟩
-    split_ifs with hu0 hu1
-    · simp [AffineHalfplane.mem, lam, hu0.trans (hIcc hj0 t).1]
-    · simp only [AffineHalfplane.mem, lam, le_min_iff, le_max_iff]
-      exact ⟨fun ⟨_, hm⟩ => by rcases hm with h | h <;> linarith,
-        fun h => ⟨hu1, Or.inr (by linarith)⟩⟩
-    · exact iff_of_false (not_le.mpr ((min_le_left _ _).trans_lt (lt_of_not_ge hu1)))
-        (by simp [AffineHalfplane.mem])
+    rcases min_cases 1 (max 0 ((t.1 + t.2) / 2)) with ⟨h, _⟩ | ⟨h, _⟩ <;>
+      rcases max_cases 0 ((t.1 + t.2) / 2) with ⟨_, _⟩ | ⟨_, _⟩ <;>
+      nlinarith [(hd hj0).1, (hd hj0).2]
+  · rcases le_total (t.1 + t.2) 0 with h0 | h0
+    · exact ⟨0, fun _ h => (List.mem_singleton.mp h).symm ▸
+        (by linarith : 0 ≤ -1 * t.1 + -1 * t.2 + 0)⟩
+    · rcases le_total (t.1 + t.2) 2 with h2 | h2
+      · exact ⟨1, fun _ h => (List.mem_cons.mp h).elim
+          (fun h1 => h1.symm ▸ (by linarith : 0 ≤ 1 * t.1 + 1 * t.2 + 0))
+          (fun h2' => (List.mem_singleton.mp h2').symm ▸
+            (by linarith : 0 ≤ -1 * t.1 + -1 * t.2 + 2))⟩
+      · exact ⟨2, fun _ h => (List.mem_singleton.mp h).symm ▸
+          (by linarith : 0 ≤ 1 * t.1 + 1 * t.2 + -2)⟩
+  · fin_cases r <;>
+      simp only [hps, lam, zero_ne_one, one_ne_zero, OfNat.zero_ne_ofNat, OfNat.one_ne_ofNat,
+        OfNat.ofNat_ne_zero, OfNat.ofNat_ne_one, ↓reduceIte, List.mem_cons, List.not_mem_nil,
+        or_false, forall_eq_or_imp, forall_eq, AffineHalfplane.mem] at ht ⊢ <;>
+      rcases min_cases 1 (max 0 ((t.1 + t.2) / 2)) with ⟨h, _⟩ | ⟨h, _⟩ <;>
+      rcases max_cases 0 ((t.1 + t.2) / 2) with ⟨_, _⟩ | ⟨_, _⟩ <;>
+      linarith
 
 private theorem exists_piecewiseAffine_lorenzProj_strict (W : LorenzPolygon)
     (hW_lt : ∀ i j : Fin W.gens.length, i < j → 0 < det2 W.gens[i] W.gens[j]) :
-    ∃ lam : Fin W.gens.length → (ℝ × ℝ) → ℝ,
+    ∃ (lam : Fin W.gens.length → (ℝ × ℝ) → ℝ)
+      (m : ℕ) (hps : Fin m → List AffineHalfplane)
+      (a b c : Fin m → Fin W.gens.length → ℝ),
+      m ≤ 6 * W.gens.length ∧
       (∀ j t, 0 ≤ lam j t ∧ lam j t ≤ 1) ∧
       (∀ t, ∑ j, lam j t • W.gens[j] = W.euclidProj t) ∧
-      ∀ j (u : ℝ), ∃ rep : RegionHalfplaneRep,
-        rep.regions.length ≤ 6 * W.gens.length ∧
-        (∀ hs ∈ rep.regions, hs.length ≤ 4) ∧
-        ∀ t, u ≤ lam j t ↔ rep.mem t := by
+      (∀ r : Fin m, (hps r).length ≤ 3) ∧
+      (∀ t, ∃ r : Fin m, ∀ h ∈ hps r, h.mem t) ∧
+      (∀ r : Fin m, ∀ t, (∀ h ∈ hps r, h.mem t) →
+        ∀ j, lam j t = a r j * t.1 + b r j * t.2 + c r j) := by
   by_cases hK1 : W.gens.length = 1
   · exact exists_piecewiseAffine_lorenzProj_one W hK1
   have hK2 : 2 ≤ W.gens.length := lt_of_le_of_ne W.one_le_gens_length (Ne.symm hK1)
   have hcover := poly_reg_cover W hK2 hW_lt
   have hsound := fun t => poly_reg_sound W hK2 hW_lt _ t (Classical.choose_spec (hcover t))
-  let lam : Fin W.gens.length → (ℝ × ℝ) → ℝ := fun i t =>
-    (polyRegFun W (Classical.choose (hcover t)) i).eval t
-  refine ⟨lam, fun i t => (hsound t).1 i, fun t => (hsound t).2,
-    fun i u => ⟨⟨(polyAllRegs W.gens.length).map fun reg =>
-        polyRegHps W reg ++ [(polyRegFun W reg i).geHalfplane u]⟩,
-      by simp [polyAllRegs]; omega,
-      fun hs hhs => by rcases List.mem_map.mp hhs with ⟨_ | _ | _, _, rfl⟩ <;> simp [polyRegHps],
-      fun t => ⟨fun hu => ⟨_, List.mem_map.mpr ⟨_, mem_polyAllRegs _, rfl⟩,
-          fun h hh => (List.mem_append.mp hh).elim (Classical.choose_spec (hcover t) h) fun hh2 =>
-            (List.mem_singleton.mp hh2).symm ▸ (AffineFun.mem_geHalfplane ..).mpr hu⟩,
-        fun ⟨_, hhs, ht_hs⟩ => by
-          rcases List.mem_map.mp hhs with ⟨reg, _, rfl⟩
-          exact ((AffineFun.mem_geHalfplane ..).mp
-              (ht_hs _ (List.mem_append_right _ (List.mem_singleton.mpr rfl)))).trans_eq
-            (poly_reg_agree W hK2 hW_lt _ reg t (Classical.choose_spec (hcover t))
-              (fun h hh => ht_hs h (List.mem_append_left _ hh)) i).symm⟩⟩⟩
+  let regs := polyAllRegs W.gens.length
+  refine ⟨fun i t => (polyRegFun W (Classical.choose (hcover t)) i).eval t,
+    regs.length, fun r => polyRegHps W regs[r],
+    fun r i => (polyRegFun W regs[r] i).a, fun r i => (polyRegFun W regs[r] i).b,
+    fun r i => (polyRegFun W regs[r] i).c,
+    by simp only [regs, polyAllRegs, List.length_append, List.length_map, List.length_finRange]
+       omega,
+    fun i t => (hsound t).1 i, fun t => (hsound t).2,
+    fun r => by rcases h : regs[r] with _ | _ | _ <;> simp [polyRegHps, h],
+    fun t =>
+      let ⟨idx, hidx, hget⟩ :=
+        List.mem_iff_getElem.mp (mem_polyAllRegs (Classical.choose (hcover t)))
+      ⟨⟨idx, hidx⟩, by simpa only [polyRegMem, regs, Fin.getElem_fin, hget] using
+        Classical.choose_spec (hcover t)⟩,
+    fun r t ht i => poly_reg_agree W hK2 hW_lt _ regs[r] t (Classical.choose_spec (hcover t)) ht i⟩
 
-/-- Piecewise-affine Euclidean projection coefficients ([SteinbergerZhang2026], Section 5,
-Lemma 4, pp. 4–5): for every probability Lorenz polygon `L`, there exist coefficient functions
-`lam : Fin L.gens.length → ℝ² → [0, 1]` representing the Euclidean projection `L.euclidProj`
-such that every threshold `{t | u ≤ lam j t}` is a union of at most `6 * L.gens.length` regions,
-each defined by at most `4` affine half-plane inequalities. -/
+/-- Piecewise-affine Euclidean projection coefficients (motivated by [SteinbergerZhang2026],
+Section 5, Lemma 4, pp. 4–5): for every probability Lorenz polygon `L`, there exist coefficient
+functions `lam : Fin L.gens.length → ℝ² → [0, 1]` representing `L.euclidProj` and a single
+threshold-independent cover of `ℝ²` by `m ≤ 6 * L.gens.length` regions, each defined by at most `3`
+affine half-plane inequalities, such that on every region `r : Fin m` each coefficient `lam j`
+equals the affine function `t ↦ a r j * t.1 + b r j * t.2 + c r j`. -/
 theorem exists_piecewiseAffine_lorenzProj (L : LorenzPolygon) :
+    ∃ (lam : Fin L.gens.length → (ℝ × ℝ) → ℝ)
+      (m : ℕ) (hps : Fin m → List AffineHalfplane)
+      (a b c : Fin m → Fin L.gens.length → ℝ),
+      m ≤ 6 * L.gens.length ∧
+      (∀ j t, 0 ≤ lam j t ∧ lam j t ≤ 1) ∧
+      (∀ t, ∑ j, lam j t • L.gens[j] = L.euclidProj t) ∧
+      (∀ r : Fin m, (hps r).length ≤ 3) ∧
+      (∀ t, ∃ r : Fin m, ∀ h ∈ hps r, h.mem t) ∧
+      (∀ r : Fin m, ∀ t, (∀ h ∈ hps r, h.mem t) →
+        ∀ j, lam j t = a r j * t.1 + b r j * t.2 + c r j) := by
+  classical
+  obtain ⟨W, cls, hW_len, hW_hull, _, hW_lt, hcls_none, hcls_sum⟩ :=
+    exists_strictSlope_equiv_lorenzPolygon L
+  obtain ⟨μ, m, hps, aW, bW, cW, hm_le, hμ_Icc, hμ_proj, hhps_le, hcover, haff⟩ :=
+    exists_piecewiseAffine_lorenzProj_strict W hW_lt
+  let lam : Fin L.gens.length → (ℝ × ℝ) → ℝ := fun j t => (cls j).elim 0 (fun k => μ k t)
+  refine ⟨lam, m, hps, fun r j => (cls j).elim 0 (aW r), fun r j => (cls j).elim 0 (bW r),
+    fun r j => (cls j).elim 0 (cW r), hm_le.trans (by omega),
+    fun j t => by cases h : cls j <;> simp [lam, h, hμ_Icc], fun t => ?_, hhps_le, hcover,
+    fun r t ht j => by cases h : cls j <;> simp [lam, h, haff r t ht]⟩
+  rw [← (L.euclidProj_eq_of_isMin (hW_hull ▸ W.euclidProj_mem t) fun r hr =>
+    W.euclidProj_isMin t r (hW_hull.symm ▸ hr)).symm, ← hμ_proj t]
+  simp_rw [← hcls_sum, Finset.smul_sum, smul_ite, Prod.mk_zero_zero, smul_zero]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  cases h : cls j <;> simp [lam, h, hcls_none]
+
+/-- Superlevel-set `RegionHalfplaneRep` corollary for any piecewise-affine function on a finite
+half-plane cover `hps : Fin m → List AffineHalfplane` of `ℝ²`: appending the threshold half-plane
+`0 ≤ a r * t.1 + b r * t.2 + (c r - u)` to each region `hps r` represents `{t | u ≤ f t}` with
+`m` regions of `(hps r).length + 1` half-planes. -/
+theorem exists_regionHalfplaneRep_superlevel_of_piecewiseAffine {m : ℕ}
+    (hps : Fin m → List AffineHalfplane) (a b c : Fin m → ℝ) (f : ℝ × ℝ → ℝ)
+    (hcover : ∀ t, ∃ r : Fin m, ∀ h ∈ hps r, h.mem t)
+    (haff : ∀ r : Fin m, ∀ t, (∀ h ∈ hps r, h.mem t) → f t = a r * t.1 + b r * t.2 + c r)
+    (u : ℝ) :
+    ∃ rep : RegionHalfplaneRep,
+      rep.regions.length = m ∧
+      (∀ hs ∈ rep.regions, ∃ r : Fin m, hs.length = (hps r).length + 1) ∧
+      ∀ t, u ≤ f t ↔ rep.mem t := by
+  refine ⟨⟨(List.finRange m).map fun r => hps r ++ [⟨a r, b r, c r - u⟩]⟩,
+    by simp only [List.length_map, List.length_finRange],
+    fun hs hhs => by
+      obtain ⟨r, _, rfl⟩ := List.mem_map.mp hhs
+      exact ⟨r, by simp only [List.length_append, List.length_singleton]⟩,
+    fun t => ?_⟩
+  constructor
+  · intro hu
+    obtain ⟨r, hr⟩ := hcover t
+    refine ⟨hps r ++ [⟨a r, b r, c r - u⟩],
+      List.mem_map.mpr ⟨r, List.mem_finRange r, rfl⟩, fun h hh => ?_⟩
+    rcases List.mem_append.mp hh with h1 | h2
+    · exact hr h h1
+    · rw [List.mem_singleton.mp h2]
+      dsimp only [AffineHalfplane.mem]
+      linarith [haff r t hr]
+  · rintro ⟨hs, hhs, ht⟩
+    obtain ⟨r, _, rfl⟩ := List.mem_map.mp hhs
+    have hr : ∀ h ∈ hps r, h.mem t := fun h hh => ht h (List.mem_append_left _ hh)
+    have hthr : (⟨a r, b r, c r - u⟩ : AffineHalfplane).mem t :=
+      ht _ (List.mem_append_right _ (List.mem_singleton.mpr rfl))
+    dsimp only [AffineHalfplane.mem] at hthr
+    linarith [haff r t hr]
+
+/-- Superlevel-set corollary of `exists_piecewiseAffine_lorenzProj` (motivated by
+[SteinbergerZhang2026], Section 5, Lemma 4, pp. 4–5): every threshold set `{t | u ≤ lam j t}` of
+the piecewise-affine projection coefficients is a `RegionHalfplaneRep` with at most
+`6 * L.gens.length` regions, each defined by at most `4` affine half-plane inequalities. -/
+theorem exists_lorenzProj_halfplane_superlevel (L : LorenzPolygon) :
     ∃ lam : Fin L.gens.length → (ℝ × ℝ) → ℝ,
       (∀ j t, 0 ≤ lam j t ∧ lam j t ≤ 1) ∧
       (∀ t, ∑ j, lam j t • L.gens[j] = L.euclidProj t) ∧
@@ -781,28 +864,22 @@ theorem exists_piecewiseAffine_lorenzProj (L : LorenzPolygon) :
         rep.regions.length ≤ 6 * L.gens.length ∧
         (∀ hs ∈ rep.regions, hs.length ≤ 4) ∧
         ∀ t, u ≤ lam j t ↔ rep.mem t := by
-  classical
-  obtain ⟨W, cls, hW_len, hW_hull, _, hW_lt, hcls_none, hcls_sum⟩ :=
-    exists_strictSlope_equiv_lorenzPolygon L
-  obtain ⟨μ, hμ_Icc, hμ_proj, hμ_rep⟩ := exists_piecewiseAffine_lorenzProj_strict W hW_lt
-  let lam : Fin L.gens.length → (ℝ × ℝ) → ℝ := fun j t => (cls j).elim 0 (fun k => μ k t)
-  refine ⟨lam, fun j t => by cases h : cls j <;> simp [lam, h, hμ_Icc], fun t => ?_, fun j u => ?_⟩
-  · rw [← (L.euclidProj_eq_of_isMin (hW_hull ▸ W.euclidProj_mem t) fun r hr =>
-      W.euclidProj_isMin t r (hW_hull.symm ▸ hr)).symm, ← hμ_proj t]
-    simp_rw [← hcls_sum, Finset.smul_sum, smul_ite, Prod.mk_zero_zero, smul_zero]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    cases h : cls j with
-    | none => simp [lam, h, hcls_none j h]
-    | some k => simp [lam, h]
-  · cases h : cls j with
-    | none =>
-      obtain ⟨h1, h2, h3⟩ := regionHalfplaneRep_single L.one_le_gens_length ⟨0, 0, -u⟩
-      exact ⟨_, h1, h2, fun t => by simp [lam, h, h3, AffineHalfplane.mem]⟩
-    | some k =>
-      obtain ⟨rep, hlen, h4, hiff⟩ := hμ_rep k u
-      exact ⟨rep, hlen.trans (by omega), h4, fun t => by simpa [lam, h] using hiff t⟩
+  obtain ⟨lam, m, hps, a, b, c, hm_le, hIcc, hproj, hhps_le, hcover, haff⟩ :=
+    exists_piecewiseAffine_lorenzProj L
+  refine ⟨lam, hIcc, hproj, fun j u => ?_⟩
+  obtain ⟨rep, hlen, h4, hiff⟩ :=
+    exists_regionHalfplaneRep_superlevel_of_piecewiseAffine hps
+      (fun r => a r j) (fun r => b r j) (fun r => c r j) (lam j)
+      hcover (fun r t ht => haff r t ht j) u
+  refine ⟨rep, hlen ▸ hm_le, fun hs hhs => ?_, hiff⟩
+  obtain ⟨r, hr⟩ := h4 hs hhs
+  have := hhps_le r
+  omega
 
+/-- Positive witness: `exists_piecewiseAffine_lorenzProj` returns a `u`-independent finite cover of
+`ℝ²` by at most `6 * L.gens.length` regions of at most `3` half-planes with exact per-region affine
+formulas for `lam`, and `exists_lorenzProj_halfplane_superlevel` derives the `≤ 4`-half-plane
+superlevel sets. -/
 private example :
     let boxPoly : LorenzPolygon :=
       { gens := [(1, 0), (0, 1)]
@@ -810,9 +887,11 @@ private example :
           simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
           rcases hv with rfl | rfl <;> constructor <;> norm_num
         sum_eq := by ext <;> simp }
-    (∃ lam : Fin boxPoly.gens.length → (ℝ × ℝ) → ℝ,
-      (∀ j t, 0 ≤ lam j t ∧ lam j t ≤ 1) ∧
-      (∀ t, ∑ j, lam j t • boxPoly.gens[j] = boxPoly.euclidProj t) ∧
+    (∃ (lam : Fin boxPoly.gens.length → (ℝ × ℝ) → ℝ)
+      (m : ℕ) (hps : Fin m → List AffineHalfplane) (a b c : Fin m → Fin boxPoly.gens.length → ℝ),
+      m ≤ 12 ∧ (∀ r, (hps r).length ≤ 3) ∧
+      (∀ t, ∃ r, ∀ h ∈ hps r, h.mem t) ∧
+      (∀ r t, (∀ h ∈ hps r, h.mem t) → ∀ j, lam j t = a r j * t.1 + b r j * t.2 + c r j) ∧
       ∃ rep : RegionHalfplaneRep,
         rep.regions.length ≤ 12 ∧ (∀ hs ∈ rep.regions, hs.length ≤ 4) ∧
         ∀ t, (1 / 2 : ℝ) ≤ lam ⟨0, by decide⟩ t ↔ rep.mem t) ∧
@@ -823,11 +902,88 @@ private example :
         rep.regions.length ≤ 6 ∧ (∀ hs ∈ rep.regions, hs.length ≤ 4) ∧
         ∀ t, (1 / 3 : ℝ) ≤ lam ⟨0, by decide⟩ t ↔ rep.mem t) := by
   intro boxPoly
-  obtain ⟨lam₁, hIcc₁, hproj₁, hrep₁⟩ := exists_piecewiseAffine_lorenzProj boxPoly
-  obtain ⟨rep₁, hlen₁, h4₁, hiff₁⟩ := hrep₁ ⟨0, by decide⟩ (1 / 2)
-  obtain ⟨lam₂, hIcc₂, hproj₂, hrep₂⟩ := exists_piecewiseAffine_lorenzProj LorenzPolygon.one
+  obtain ⟨lam₁, m₁, hps₁, a₁, b₁, c₁, hm₁, _, _, hhps₁, hcov₁, haff₁⟩ :=
+    exists_piecewiseAffine_lorenzProj boxPoly
+  obtain ⟨rep₁, hlen₁, h4₁, hiff₁⟩ :=
+    exists_regionHalfplaneRep_superlevel_of_piecewiseAffine hps₁
+      (fun r => a₁ r ⟨0, by decide⟩) (fun r => b₁ r ⟨0, by decide⟩)
+      (fun r => c₁ r ⟨0, by decide⟩) (lam₁ ⟨0, by decide⟩)
+      hcov₁ (fun r t ht => haff₁ r t ht ⟨0, by decide⟩) (1 / 2)
+  obtain ⟨lam₂, hIcc₂, hproj₂, hrep₂⟩ := exists_lorenzProj_halfplane_superlevel LorenzPolygon.one
   obtain ⟨rep₂, hlen₂, h4₂, hiff₂⟩ := hrep₂ ⟨0, by decide⟩ (1 / 3)
-  exact ⟨⟨lam₁, hIcc₁, hproj₁, rep₁, hlen₁, h4₁, hiff₁⟩,
+  exact ⟨⟨lam₁, m₁, hps₁, a₁, b₁, c₁, hm₁, hhps₁, hcov₁, haff₁, rep₁, hlen₁ ▸ hm₁,
+      fun hs hhs => by
+        obtain ⟨r, hr⟩ := h4₁ hs hhs
+        have := hhps₁ r
+        omega,
+      hiff₁⟩,
     ⟨lam₂, hIcc₂, hproj₂, rep₂, hlen₂, h4₂, hiff₂⟩⟩
+
+/-- Negative witness: the quadratic projection coefficient
+`t ↦ (min 1 (max 0 ((t.1 + t.2) / 2))) ^ 2` admits a `1`-region, `1`-half-plane
+`RegionHalfplaneRep` for every superlevel set `{t | u ≤ f t}`, yet cannot agree with affine
+functions on any finite cover of `ℝ²`. -/
+private example :
+    let f : ℝ × ℝ → ℝ := fun t => (min 1 (max 0 ((t.1 + t.2) / 2))) ^ 2
+    ¬ ∃ (m : ℕ) (hps : Fin m → List AffineHalfplane) (a b c : Fin m → ℝ),
+      (∀ t, ∃ r : Fin m, ∀ h ∈ hps r, h.mem t) ∧
+      (∀ r : Fin m, ∀ t, (∀ h ∈ hps r, h.mem t) → f t = a r * t.1 + b r * t.2 + c r) := by
+  classical
+  intro f
+  rintro ⟨m, hps, a, b, c, hcover, haff⟩
+  let x : Fin (2 * m + 1) → ℝ := fun k => ((k.val + 1 : ℕ) : ℝ) / ((2 * m + 2 : ℕ) : ℝ)
+  let reg : Fin (2 * m + 1) → Fin m := fun k => Classical.choose (hcover (x k, x k))
+  have hreg_mem : ∀ k, ∀ h ∈ hps (reg k), h.mem (x k, x k) :=
+    fun k => Classical.choose_spec (hcover (x k, x k))
+  have hsum : ∑ r : Fin m, (Finset.univ.filter fun k : Fin (2 * m + 1) => reg k = r).card =
+      2 * m + 1 := by
+    rw [← Finset.card_biUnion]
+    · convert Finset.card_univ (α := Fin (2 * m + 1))
+      · ext k
+        simp only [Finset.mem_biUnion, Finset.mem_univ, Finset.mem_filter, true_and, exists_eq']
+      · exact (Fintype.card_fin _).symm
+    · intro r₁ _ r₂ _ hne
+      exact Finset.disjoint_filter.mpr fun _ _ h1 h2 => hne (h1.symm.trans h2)
+  have hex_r : ∃ r : Fin m,
+      3 ≤ (Finset.univ.filter fun k : Fin (2 * m + 1) => reg k = r).card := by
+    by_contra hall
+    push Not at hall
+    have hle : ∑ r : Fin m, (Finset.univ.filter fun k : Fin (2 * m + 1) => reg k = r).card ≤
+        ∑ _r : Fin m, 2 := Finset.sum_le_sum fun r _ => Nat.lt_succ_iff.mp (hall r)
+    rw [hsum, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] at hle
+    omega
+  obtain ⟨r, hr3⟩ := hex_r
+  obtain ⟨k₁, hk₁, k₂, hk₂, k₃, hk₃, h12, h13, h23⟩ :=
+    Finset.two_lt_card.mp (by omega :
+      2 < (Finset.univ.filter fun k : Fin (2 * m + 1) => reg k = r).card)
+  have hx_sq : ∀ k : Fin (2 * m + 1), reg k = r →
+      (x k) ^ 2 = (a r + b r) * x k + c r := fun k hk => by
+    have hden : (0 : ℝ) < ((2 * m + 2 : ℕ) : ℝ) := by positivity
+    have hx0 : 0 ≤ x k := div_nonneg (Nat.cast_nonneg _) hden.le
+    have hx1 : x k ≤ 1 := (div_le_one hden).mpr (Nat.cast_le.mpr (by omega))
+    have hmid : ((x k, x k).1 + (x k, x k).2) / 2 = x k := by ring
+    have hf : f (x k, x k) = (x k) ^ 2 := by
+      simp only [f, hmid, max_eq_right hx0, min_eq_right hx1]
+    have ha := haff r (x k, x k) (hk ▸ hreg_mem k)
+    linarith
+  have h1 := hx_sq k₁ (Finset.mem_filter.mp hk₁).2
+  have h2 := hx_sq k₂ (Finset.mem_filter.mp hk₂).2
+  have h3 := hx_sq k₃ (Finset.mem_filter.mp hk₃).2
+  have hx_inj : Function.Injective x := fun i j hij => by
+    have hden : ((2 * m + 2 : ℕ) : ℝ) ≠ 0 := by positivity
+    have hnum : ((i.val + 1 : ℕ) : ℝ) = ((j.val + 1 : ℕ) : ℝ) :=
+      (div_left_inj₀ hden).mp hij
+    have hnat : i.val + 1 = j.val + 1 := Nat.cast_injective hnum
+    exact Fin.ext (by omega)
+  have hne12 : x k₁ - x k₂ ≠ 0 := sub_ne_zero.mpr fun h => h12 (hx_inj h)
+  have hne13 : x k₁ - x k₃ ≠ 0 := sub_ne_zero.mpr fun h => h13 (hx_inj h)
+  have hne23 : x k₂ - x k₃ ≠ 0 := sub_ne_zero.mpr fun h => h23 (hx_inj h)
+  have heq12 : x k₁ + x k₂ = a r + b r := by
+    have hfac : (x k₁ - x k₂) * (x k₁ + x k₂ - (a r + b r)) = 0 := by linarith
+    linarith [(mul_eq_zero.mp hfac).resolve_left hne12]
+  have heq13 : x k₁ + x k₃ = a r + b r := by
+    have hfac : (x k₁ - x k₃) * (x k₁ + x k₃ - (a r + b r)) = 0 := by linarith
+    linarith [(mul_eq_zero.mp hfac).resolve_left hne13]
+  exact hne23 (by linarith)
 
 end Cslib.Analysis.Convex.LorenzHull

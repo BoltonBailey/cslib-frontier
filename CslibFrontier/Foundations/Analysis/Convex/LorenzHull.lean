@@ -30,9 +30,10 @@ foundations.
 * `LorenzHull.GridHalfplane`: affine half-planes, region representations, and exact small-integer
   grid half-plane representation with coefficients bounded by `6 * m ^ 2` via vertex-and-Cramer
   rounding (Lemma 4, p. 5).
-* `LorenzHull.Projection`: piecewise-affine Euclidean projection coefficients with at most
-  `6 * L.gens.length` regions of at most `4` affine half-planes (Lemma 4, pp. 4–5; supported
-  internally by `LorenzHull.PolygonGeometry`).
+* `LorenzHull.Projection`: `u`-independent piecewise-affine Euclidean projection coefficients on at
+  most `6 * L.gens.length` regions of at most `3` affine half-planes, together with the derived
+  `RegionHalfplaneRep` superlevel-set corollary using at most `4` half-planes per region (Lemma 4,
+  pp. 4–5; supported internally by `LorenzHull.PolygonGeometry`).
 * `LorenzHull.ScoreRegularity`: quadratic potential-descent grid-score regularity with an explicit
   update trace of length `< m ^ 2` and `errBox (4 / m)` hull domination (Lemma 6, pp. 6–7).
 
