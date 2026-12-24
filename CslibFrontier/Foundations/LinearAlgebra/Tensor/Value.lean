@@ -221,15 +221,11 @@ end Semiring
 /-- The tensor product of two nonzero tensors over a ring without zero divisors is nonzero. -/
 theorem tprod_ne_zero [MulZeroClass R] [NoZeroDivisors R] {T : Tensor R X Y Z}
     {T' : Tensor R X' Y' Z'} (hT : T ≠ 0) (hT' : T' ≠ 0) : tprod T T' ≠ 0 := by
-  obtain ⟨x, hx⟩ := Function.ne_iff.mp hT
-  obtain ⟨y, hy⟩ := Function.ne_iff.mp hx
-  obtain ⟨z, hz⟩ := Function.ne_iff.mp hy
-  obtain ⟨x', hx'⟩ := Function.ne_iff.mp hT'
-  obtain ⟨y', hy'⟩ := Function.ne_iff.mp hx'
-  obtain ⟨z', hz'⟩ := Function.ne_iff.mp hy'
+  obtain ⟨x, y, z, hz⟩ := exists_apply_ne_zero hT
+  obtain ⟨x', y', z', hz'⟩ := exists_apply_ne_zero hT'
   intro h
   have := congrFun (congrFun (congrFun h (x, x')) (y, y')) (z, z')
-  simp only [tprod_apply, Pi.zero_apply] at this hz hz'
+  simp only [tprod_apply, Pi.zero_apply] at this
   exact mul_ne_zero hz hz' this
 
 /-! ### Lower bounds on the value -/

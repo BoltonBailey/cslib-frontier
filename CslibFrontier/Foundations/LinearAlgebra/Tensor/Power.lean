@@ -67,6 +67,13 @@ theorem tpow_tprod {X' Y' Z' : Type*} (k : ℕ) (T : Tensor R X Y Z) (T' : Tenso
   simp only [tpow_apply, tprod_apply, reindex_apply, Equiv.symm_symm]
   exact Finset.prod_mul_distrib
 
+/-- The positive tensor powers of the zero tensor are zero, as `zero_pow` for powers. -/
+theorem zero_tpow {S : Type*} [CommMonoidWithZero S] {n : ℕ} (hn : n ≠ 0) :
+    tpow n (0 : Tensor S X Y Z) = 0 :=
+  funext fun _ => funext fun _ => funext fun _ => by
+    rw [tpow_apply]
+    exact Finset.prod_eq_zero (Finset.mem_univ ⟨0, Nat.pos_of_ne_zero hn⟩) rfl
+
 /-- `unit (n ^ k)` is `tpow k (unit n)`, reindexed on each leg by `finFunctionFinEquiv`. -/
 theorem unit_pow {S : Type*} [CommMonoidWithZero S] (n k : ℕ) :
     (unit (n ^ k) : Tensor S _ _ _) =

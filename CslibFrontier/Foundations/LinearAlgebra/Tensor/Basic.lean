@@ -69,7 +69,8 @@ Matrix multiplication of `p × q` by `q × r` matrices is the tensor `Tensor.mm 
 * `Cslib.Tensor.tprod_comm`, `Cslib.Tensor.tprod_assoc`, `Cslib.Tensor.tprod_dsum`,
   `Cslib.Tensor.dsum_dsum`, `Cslib.Tensor.swap12_dsum`, `Cslib.Tensor.tprod_tprod_tprod_comm`:
   rearrangements, as equalities up to reindexing ([Pass][Pass2026], Lemma 2.10).
-* `Cslib.Tensor.swap12_mm`, `Cslib.Tensor.swap13_mm`, `Cslib.Tensor.tprod_mm_mm`,
+* `Cslib.Tensor.swap12_mm`, `Cslib.Tensor.swap12_unit`, `Cslib.Tensor.swap13_mm`,
+  `Cslib.Tensor.tprod_mm_mm`,
   `Cslib.Tensor.isRestriction_mm_tprod_swaps`, `Cslib.Tensor.isRestriction_mm_of_le_rect`,
   `Cslib.Tensor.isRestriction_mm_of_le`, `Cslib.Tensor.isRestriction_mm_mul_dsum`,
   `Cslib.Tensor.isRestriction_mm_pow_tpow`: role exchanges, products, padding, block-packing, and
@@ -120,6 +121,14 @@ def map (f : R → R') (T : Tensor R X Y Z) : Tensor R' X Y Z :=
 @[simp] theorem map_apply (f : R → R') (T : Tensor R X Y Z) (x : X) (y : Y) (z : Z) :
     map f T x y z = f (T x y z) :=
   rfl
+
+/-- **A nonzero tensor has a nonzero coefficient.** -/
+theorem exists_apply_ne_zero [Zero R] {T : Tensor R X Y Z} (h : T ≠ 0) :
+    ∃ x y z, T x y z ≠ 0 := by
+  obtain ⟨x, hx⟩ := Function.ne_iff.mp h
+  obtain ⟨y, hy⟩ := Function.ne_iff.mp hx
+  obtain ⟨z, hz⟩ := Function.ne_iff.mp hy
+  exact ⟨x, y, z, hz⟩
 
 /-- Exchange the two input legs. -/
 def swap12 (T : Tensor R X Y Z) : Tensor R Y X Z := fun y x z => T x y z
@@ -195,6 +204,11 @@ def tpow [CommMonoid R] (d : ℕ) (T : Tensor R X Y Z) :
     (y : Fin d → Y) (z : Fin d → Z) : tpow d T x y z = ∏ i, T (x i) (y i) (z i) :=
   rfl
 
+/-- Exchanging the first two legs commutes with tensor powers. -/
+@[simp] theorem swap12_tpow [CommMonoid R] (d : ℕ) (T : Tensor R X Y Z) :
+    swap12 (tpow d T) = tpow d (swap12 T) :=
+  rfl
+
 /-- The direct sum of a family of tensors: block diagonal on all three legs. -/
 def dsum [Zero R] {ι : Type*} [DecidableEq ι] (G : ι → Tensor R X Y Z) :
     Tensor R (ι × X) (ι × Y) (ι × Z) :=
@@ -229,6 +243,13 @@ def unit [Zero R] [One R] (n : ℕ) : Tensor R (Fin n) (Fin n) (Fin n) :=
 @[simp] theorem unit_apply [Zero R] [One R] (n : ℕ) (i j k : Fin n) :
     unit n i j k = (if i = j ∧ j = k then 1 else 0 : R) :=
   rfl
+
+/-- The unit tensor is invariant under exchanging the first two legs. -/
+@[simp] theorem swap12_unit [Zero R] [One R] (n : ℕ) :
+    swap12 (unit n : Tensor R _ _ _) = unit n := by
+  funext i j k
+  simp only [swap12_apply, unit_apply]
+  exact if_congr (by grind) rfl rfl
 
 /-- The matrix multiplication tensor `⟨p, q, r⟩`: multiply a `p × q` matrix by a `q × r`
 matrix. The left input is indexed by `(i, j)`, the right by `(j, k)`, the output by `(i, k)`. -/
@@ -881,9 +902,7 @@ theorem Rank.dsum {T : Tensor R X Y Z} {r : ℕ} (n : ℕ) (h : Rank r T) :
   dsum_const n T ▸ Rank.tprod (IsRestriction.refl _) h
 
 theorem Rank.swap12 {T : Tensor R X Y Z} {r : ℕ} (h : Rank r T) : Rank r (swap12 T) := by
-  have hu : Tensor.swap12 (unit r : Tensor R _ _ _) = unit r :=
-    funext fun _ => funext fun _ => funext fun _ => by grind [swap12_apply, unit_apply]
-  simpa only [Rank, hu] using IsRestriction.swap12 h
+  simpa only [Rank, swap12_unit] using IsRestriction.swap12 h
 
 theorem Rank.swap23 {T : Tensor R X Y Z} {r : ℕ} (h : Rank r T) : Rank r (swap23 T) := by
   have hu : Tensor.swap23 (unit r : Tensor R _ _ _) = unit r :=

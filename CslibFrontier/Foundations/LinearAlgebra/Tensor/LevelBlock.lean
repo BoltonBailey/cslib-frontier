@@ -24,6 +24,11 @@ superscripts). The level functions may take values in any types with decidable e
 
 * `Cslib.Tensor.levelBlock`: the block of a tensor at a level triple.
 
+## Main results
+
+* `Cslib.Tensor.swap12_levelBlock`: exchanging the first two legs of a block gives the block of
+  the exchanged tensor at the exchanged level triple.
+
 ## References
 
 * [D. Coppersmith, S. Winograd, *Matrix multiplication via arithmetic
@@ -51,5 +56,23 @@ theorem levelBlock_apply {R X Y Z I J L : Type*} [Zero R] [DecidableEq I] [Decid
     levelBlock lx ly lz s T x y z = if (lx x, ly y, lz z) = s then T x y z else 0 := by
   unfold levelBlock
   rfl
+
+/-- A nonzero coefficient of `T` makes the block of `T` at its level triple nonzero. -/
+theorem levelBlock_ne_zero_of_apply_ne_zero {R X Y Z I J L : Type*} [Zero R] [DecidableEq I]
+    [DecidableEq J] [DecidableEq L] {lx : X → I} {ly : Y → J} {lz : Z → L} {T : Tensor R X Y Z}
+    {x : X} {y : Y} {z : Z} (h : T x y z ≠ 0) : levelBlock lx ly lz (lx x, ly y, lz z) T ≠ 0 :=
+  fun h0 => h (by
+    simpa only [levelBlock_apply, ite_true, Pi.zero_apply] using
+      congrFun (congrFun (congrFun h0 x) y) z)
+
+/-- Exchanging the first two legs of the block of `T` at `(i, j, k)` gives the block of
+`swap12 T` at `(j, i, k)`. -/
+theorem swap12_levelBlock {R X Y Z I J L : Type*} [Zero R] [DecidableEq I] [DecidableEq J]
+    [DecidableEq L] (lx : X → I) (ly : Y → J) (lz : Z → L) (i : I) (j : J) (k : L)
+    (T : Tensor R X Y Z) :
+    swap12 (levelBlock lx ly lz (i, j, k) T) = levelBlock ly lx lz (j, i, k) (swap12 T) := by
+  funext y x z
+  simp only [swap12_apply, levelBlock_apply, Prod.mk.injEq]
+  exact if_congr (by tauto) rfl rfl
 
 end Cslib.Tensor

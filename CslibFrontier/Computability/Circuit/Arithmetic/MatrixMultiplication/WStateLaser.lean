@@ -194,9 +194,6 @@ ones in the first `i`, the next `j` and the last `k` positions give a coefficien
 theorem levelBlock_tpow_wState_ne_zero (R : Type*) [CommMonoidWithZero R] [Nontrivial R] {n : ℕ}
     (i j k : Fin (n + 1)) (hs : (i : ℕ) + j + k = n) :
     levelBlock hammingLevel hammingLevel hammingLevel (i, j, k) (tpow n (wState R)) ≠ 0 := by
-  intro h
-  have := congrFun (congrFun (congrFun h (intervalVec n 0 i))
-    (intervalVec n i (i + j))) (intervalVec n (i + j) n)
   have hl : (hammingLevel (intervalVec n 0 i), hammingLevel (intervalVec n i (i + j)),
       hammingLevel (intervalVec n (i + j) n)) = (i, j, k) := by
     simp only [Prod.ext_iff, Fin.ext_iff]
@@ -208,7 +205,8 @@ theorem levelBlock_tpow_wState_ne_zero (R : Type*) [CommMonoidWithZero R] [Nontr
     have := t.isLt
     simp only [intervalVec]
     split_ifs <;> simp only [Fin.val_one, Fin.val_zero] <;> omega
-  simp [levelBlock_apply, hl, hT] at this
+  rw [← hl]
+  exact levelBlock_ne_zero_of_apply_ne_zero (by simp [hT])
 
 end Cslib.Tensor
 
@@ -227,12 +225,8 @@ theorem val_hammingLevel_add_of_tpow_wState_ne_zero {R : Type*} [CommMonoidWithZ
 /-- The Hamming-weight decomposition of `W^{⊗ n}` is tight: the levels of every nonzero
 coefficient sum to `n`. -/
 theorem isTight_tpow_wState (R : Type*) [CommMonoidWithZero R] (n : ℕ) :
-    IsTight hammingLevel hammingLevel hammingLevel (tpow n (wState R)) := by
-  refine ⟨fun i => (i : ℤ), fun i => (i : ℤ), fun i => (i : ℤ) - n,
-    fun _ _ h => Fin.ext (by simpa using h), fun _ _ h => Fin.ext (by simpa using h),
-    fun _ _ h => Fin.ext (by simpa using h), fun x y z hxyz => ?_⟩
-  push_cast [← val_hammingLevel_add_of_tpow_wState_ne_zero hxyz]
-  ring
+    IsTight hammingLevel hammingLevel hammingLevel (tpow n (wState R)) :=
+  IsTight.of_levels_eq fun _ _ _ => val_hammingLevel_add_of_tpow_wState_ne_zero
 
 /-- The block of `W^{⊗ n}` at `(0, j, k)` has value at least `C(n, j) ^ {ρ/3}`. -/
 theorem leLogValue_levelBlock_tpow_wState_zero_left {K : Type*} [CommRing K] {n : ℕ} (ρ : ℝ)
@@ -253,10 +247,8 @@ theorem val_add_val_add_val_of_levelBlock_tpow_wState_ne_zero {R : Type*} [CommM
     {n : ℕ} {i j k : Fin (n + 1)}
     (hs : levelBlock hammingLevel hammingLevel hammingLevel (i, j, k) (tpow n (wState R)) ≠ 0) :
     (i : ℕ) + j + k = n := by
-  obtain ⟨x, hx⟩ := Function.ne_iff.mp hs
-  obtain ⟨y, hy⟩ := Function.ne_iff.mp hx
-  obtain ⟨z, hz⟩ := Function.ne_iff.mp hy
-  simp only [levelBlock_apply, Pi.zero_apply, ne_eq, ite_eq_right_iff, Classical.not_imp] at hz
+  obtain ⟨x, y, z, hz⟩ := exists_apply_ne_zero hs
+  simp only [levelBlock_apply, ne_eq, ite_eq_right_iff, Classical.not_imp] at hz
   obtain ⟨hl, hT⟩ := hz
   obtain ⟨rfl, rfl, rfl⟩ : _ ∧ _ ∧ _ := by simpa only [Prod.mk.injEq] using hl
   exact val_hammingLevel_add_of_tpow_wState_ne_zero hT

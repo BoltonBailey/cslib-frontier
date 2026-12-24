@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplicatio
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.WStateLaserExponent
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.NineQuarters
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.StrassenRank
+import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.WStateRecursion
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -86,34 +87,29 @@ variable {K : Type*} [CommRing K]
 
 /-! ### The block `(1, 1, 2)` of `W^{⊗ 4}` -/
 
-/-- The level of the first two positions of a vector of `W^{⊗ 4}`: the weight `x 0 + x 1`. -/
-private def pairLevel (x : Fin 4 → Fin 2) : Fin 3 :=
-  ⟨(x 0 : ℕ) + x 1, by omega⟩
-
 /-- The block of `W^{⊗ 4}` at the level triple `(1, 1, 2)`. -/
 private abbrev block112 (K : Type*) [CommRing K] : Tensor K (Fin 4 → Fin 2) (Fin 4 → Fin 2)
     (Fin 4 → Fin 2) :=
   levelBlock hammingLevel hammingLevel hammingLevel (1, 1, 2) (tpow 4 (wState K))
 
+/-- The nonzero blocks of the block `(1, 1, 2)` at first-half levels `s` are those with `s`
+summing to `2` and `s ≤ (1, 1, 2)` (`levelBlock_firstLevel_ne_zero_iff` at `m = 2`). -/
+private theorem levelBlock_block112_ne_zero_iff [Nontrivial K] (i j k : Fin 3) :
+    levelBlock (firstLevel 2) (firstLevel 2) (firstLevel 2) (i, j, k) (block112 K) ≠ 0 ↔
+      (i : ℕ) + j + k = 2 ∧ (i : ℕ) ≤ 1 ∧ (j : ℕ) ≤ 1 ∧ (k : ℕ) ≤ 2 :=
+  levelBlock_firstLevel_ne_zero_iff 2 (a := 1) (b := 1) (c := 2) rfl i j k
+
 /-- The levels of the first two positions are a tight decomposition of the block `(1, 1, 2)`:
 they sum to `2`. -/
 private theorem isTight_block112 [Nontrivial K] :
-    IsTight pairLevel pairLevel pairLevel (block112 K) := by
-  refine ⟨fun i => (i : ℤ), fun i => (i : ℤ), fun i => (i : ℤ) - 2,
-    fun _ _ h => Fin.ext (by simpa using h), fun _ _ h => Fin.ext (by simpa using h),
-    fun _ _ h => Fin.ext (by simpa using h), fun x y z hxyz => ?_⟩
-  simp only [levelBlock_apply, tpow_wState_apply, ne_eq, ite_eq_right_iff, Classical.not_imp,
-    one_ne_zero, not_false_eq_true, and_true] at hxyz
-  have h0 := hxyz.2 0
-  have h1 := hxyz.2 1
-  simp only [pairLevel]
-  push_cast
-  omega
+    IsTight (firstLevel 2) (firstLevel 2) (firstLevel 2) (block112 K) :=
+  IsTight.of_levels_eq fun _ _ _ hxyz =>
+    ((levelBlock_block112_ne_zero_iff _ _ _).mp (levelBlock_ne_zero_of_apply_ne_zero hxyz)).1
 
 /-- The rewriting used to evaluate a block of a block of `W^{⊗ 4}` at basis vectors. -/
 private theorem levelBlock_block112_apply (s : Fin 3 × Fin 3 × Fin 3) (x y z : Fin 4 → Fin 2) :
-    levelBlock pairLevel pairLevel pairLevel s (block112 K) x y z =
-      if (pairLevel x, pairLevel y, pairLevel z) = s ∧
+    levelBlock (firstLevel 2) (firstLevel 2) (firstLevel 2) s (block112 K) x y z =
+      if (firstLevel 2 x, firstLevel 2 y, firstLevel 2 z) = s ∧
           (hammingLevel x, hammingLevel y, hammingLevel z) =
             ((1 : Fin 5), (1 : Fin 5), (2 : Fin 5)) ∧
           ∀ i, (x i : ℕ) + (y i : ℕ) + (z i : ℕ) = 1 then 1 else 0 := by
@@ -123,7 +119,7 @@ private theorem levelBlock_block112_apply (s : Fin 3 × Fin 3 × Fin 3) (x y z :
 `a ∈ {0, 1}`, `{2 + b}` with `b ∈ {0, 1}`, and the complement. -/
 private theorem isRestriction_mm_block112_one_zero_one :
     IsRestriction (mm 2 1 2 : Tensor K _ _ _)
-      (levelBlock pairLevel pairLevel pairLevel (1, 0, 1) (block112 K)) := by
+      (levelBlock (firstLevel 2) (firstLevel 2) (firstLevel 2) (1, 0, 1) (block112 K)) := by
   refine ⟨incl fun a => fun t : Fin 4 => if (t : ℕ) = a.1 then 1 else 0,
     incl fun b => fun t : Fin 4 => if (t : ℕ) = 2 + b.2 then 1 else 0,
     (incl fun c => fun t : Fin 4 => if (t : ℕ) = c.1 ∨ (t : ℕ) = 2 + c.2 then 0 else 1)ᵀ, ?_⟩
@@ -135,7 +131,7 @@ private theorem isRestriction_mm_block112_one_zero_one :
 /-- The block `(1, 1, 0)` of the block `(1, 1, 2)` is `⟨1, 2, 1⟩`. -/
 private theorem isRestriction_mm_block112_one_one_zero :
     IsRestriction (mm 1 2 1 : Tensor K _ _ _)
-      (levelBlock pairLevel pairLevel pairLevel (1, 1, 0) (block112 K)) := by
+      (levelBlock (firstLevel 2) (firstLevel 2) (firstLevel 2) (1, 1, 0) (block112 K)) := by
   refine ⟨incl fun a => fun t : Fin 4 => if (t : ℕ) = a.2 then 1 else 0,
     incl fun b => fun t : Fin 4 => if (t : ℕ) = 1 - b.1 then 1 else 0,
     (incl fun _ => fun t : Fin 4 => if 2 ≤ (t : ℕ) then 1 else 0)ᵀ, ?_⟩
@@ -148,8 +144,8 @@ private theorem isRestriction_mm_block112_one_one_zero :
 block `(1, 1, 2)` to the block at the complementary levels `s'`, with `s + s' = (1, 1, 2)`. -/
 private theorem isRestriction_levelBlock_block112_swap {s s' : Fin 3 × Fin 3 × Fin 3}
     (h₁ : (s.1 : ℕ) + s'.1 = 1) (h₂ : (s.2.1 : ℕ) + s'.2.1 = 1) (h₃ : (s.2.2 : ℕ) + s'.2.2 = 2) :
-    IsRestriction (levelBlock pairLevel pairLevel pairLevel s' (block112 K))
-      (levelBlock pairLevel pairLevel pairLevel s (block112 K)) := by
+    IsRestriction (levelBlock (firstLevel 2) (firstLevel 2) (firstLevel 2) s' (block112 K))
+      (levelBlock (firstLevel 2) (firstLevel 2) (firstLevel 2) s (block112 K)) := by
   refine ⟨incl fun x => x ∘ (· + 2), incl fun y => y ∘ (· + 2), (incl fun z => z ∘ (· + 2))ᵀ, ?_⟩
   rw [restrict_incl]
   funext x y z
@@ -160,8 +156,10 @@ private theorem isRestriction_levelBlock_block112_swap {s s' : Fin 3 × Fin 3 ×
       ∀ i, (x i : ℕ) + (y i : ℕ) + (z i : ℕ) = 1 :=
     ⟨fun H i => by simpa [hσ] using H (i + 2), fun H i => H (i + 2)⟩
   rw [hall]
-  simp only [Prod.ext_iff, Fin.ext_iff, pairLevel, val_hammingLevel, Fin.sum_univ_four,
-    Function.comp_apply, Fin.reduceAdd, Fin.isValue, Fin.val_one, Fin.val_two]
+  have c₀ : (Fin.castAdd 2 (0 : Fin 2) : Fin 4) = 0 := rfl
+  have c₁ : (Fin.castAdd 2 (1 : Fin 2) : Fin 4) = 1 := rfl
+  simp only [Prod.ext_iff, Fin.ext_iff, firstLevel, val_hammingLevel, Fin.sum_univ_two, c₀, c₁,
+    Fin.sum_univ_four, Function.comp_apply, Fin.reduceAdd, Fin.isValue, Fin.val_one, Fin.val_two]
   constructor <;> rintro ⟨⟨a₁, a₂, a₃⟩, ⟨b₁, b₂, b₃⟩, c⟩ <;>
     exact ⟨⟨by omega, by omega, by omega⟩, ⟨by omega, by omega, by omega⟩, c⟩
 
@@ -172,19 +170,14 @@ private def support112 : Finset (Fin 3 × Fin 3 × Fin 3) :=
 /-- The nonzero blocks of the block `(1, 1, 2)` are at the four level triples of
 `support112`: the first two parties have weight `1`, so level at most `1`, and the levels sum
 to `2`. -/
-private theorem mem_support112_of_ne_zero {s : Fin 3 × Fin 3 × Fin 3}
-    (hs : levelBlock pairLevel pairLevel pairLevel s (block112 K) ≠ 0) : s ∈ support112 := by
-  obtain ⟨x, hx⟩ := Function.ne_iff.mp hs
-  obtain ⟨y, hy⟩ := Function.ne_iff.mp hx
-  obtain ⟨z, hz⟩ := Function.ne_iff.mp hy
-  simp only [Pi.zero_apply] at hz
-  rw [levelBlock_block112_apply] at hz
-  split_ifs at hz with hc
-  · obtain ⟨rfl, hl, hT⟩ := hc
-    clear hs hx hy hz
-    revert x y z
-    decide +kernel
-  · exact absurd rfl hz
+private theorem mem_support112_of_ne_zero [Nontrivial K] {s : Fin 3 × Fin 3 × Fin 3}
+    (hs : levelBlock (firstLevel 2) (firstLevel 2) (firstLevel 2) s (block112 K) ≠ 0) :
+    s ∈ support112 := by
+  obtain ⟨i, j, k⟩ := s
+  have h := (levelBlock_block112_ne_zero_iff i j k).mp hs
+  clear hs
+  revert i j k
+  decide
 
 /-- The weights `x/2, x/2, (1-x)/2, (1-x)/2` on the levels `(1,0,1), (0,1,1), (1,1,0), (0,0,2)`
 of the block `(1, 1, 2)`. -/
@@ -227,8 +220,8 @@ private theorem ne_zero_and_leLogValue_of_isRestriction_mm [Nontrivial K] {X Y Z
 /-- Each of the four blocks of the block `(1, 1, 2)` is nonzero with value bound `value112`. -/
 private theorem block112_bounds [Nontrivial K] {s : Fin 3 × Fin 3 × Fin 3} (hs : s ∈ support112)
     (ρ : ℝ) :
-    levelBlock pairLevel pairLevel pairLevel s (block112 K) ≠ 0 ∧
-      LeLogValue ρ (levelBlock pairLevel pairLevel pairLevel s (block112 K))
+    levelBlock (firstLevel 2) (firstLevel 2) (firstLevel 2) s (block112 K) ≠ 0 ∧
+      LeLogValue ρ (levelBlock (firstLevel 2) (firstLevel 2) (firstLevel 2) s (block112 K))
         (value112 ρ s.1 s.2.1 s.2.2) := by
   simp only [support112, Finset.mem_insert, Finset.mem_singleton] at hs
   rcases hs with rfl | rfl | rfl | rfl
@@ -315,8 +308,8 @@ theorem leLogValue_block_one_one_two_of_laserMethodZeroPenalty [Nontrivial K]
     simp [Fintype.sum_prod_type, Fin.sum_univ_three, weight112, value112]
     ring
   rw [e4, laser112_closedForm hA hx]
-  simp only [Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two,
-    Matrix.head_cons, Matrix.tail_cons, Real.negMulLog_zero]
+  simp only [Fin.sum_univ_succ, Fin.sum_univ_zero, Matrix.cons_val_zero, Matrix.cons_val_succ,
+    Real.negMulLog_zero]
   ring
 
 /-! ### The blocks of `W^{⊗ 4}` -/

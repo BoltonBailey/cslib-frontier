@@ -172,9 +172,7 @@ variable {K X Y Z : Type*} [Field K] [Fintype X] [Fintype Y] [Fintype Z]
 restricts it to `unit 1`. -/
 theorem one_le_subrank {T : Tensor K X Y Z} (hT : T ≠ 0) : 1 ≤ subrank T := by
   classical
-  obtain ⟨x, y, z, hxyz⟩ : ∃ x y z, T x y z ≠ 0 := by
-    by_contra! h
-    exact hT (funext fun x => funext fun y => funext fun z => h x y z)
+  obtain ⟨x, y, z, hxyz⟩ := exists_apply_ne_zero hT
   refine isRestriction_unit_iff_le_subrank.1 ⟨incl fun _ => x, incl fun _ => y,
     Matrix.of fun _ z' => if z' = z then (T x y z)⁻¹ else 0, ?_⟩
   funext i j k
@@ -183,19 +181,10 @@ theorem one_le_subrank {T : Tensor K X Y Z} (hT : T ≠ 0) : 1 ≤ subrank T := 
 omit [Fintype X] [Fintype Y] [Fintype Z] in
 /-- The tensor powers of a nonzero tensor over a field are nonzero. -/
 private theorem tpow_ne_zero {T : Tensor K X Y Z} (hT : T ≠ 0) (n : ℕ) : tpow n T ≠ 0 := by
-  obtain ⟨x, y, z, hxyz⟩ : ∃ x y z, T x y z ≠ 0 := by
-    by_contra! h
-    exact hT (funext fun x => funext fun y => funext fun z => h x y z)
+  obtain ⟨x, y, z, hxyz⟩ := exists_apply_ne_zero hT
   intro h0
   have h := congrFun (congrFun (congrFun h0 fun _ => x) fun _ => y) fun _ => z
   simp [tpow_apply, hxyz] at h
-
-omit [Fintype X] [Fintype Y] [Fintype Z] in
-/-- The positive tensor powers of the zero tensor are zero. -/
-private theorem tpow_zero_left {n : ℕ} (hn : n ≠ 0) : tpow n (0 : Tensor K X Y Z) = 0 :=
-  funext fun _ => funext fun _ => funext fun _ => by
-    rw [tpow_apply]
-    exact Finset.prod_eq_zero (Finset.mem_univ ⟨0, Nat.pos_of_ne_zero hn⟩) rfl
 
 /-- **Fekete's lemma for the subrank**: the roots `Q(T^{⊗ n}) ^ (1 / n)` converge to the
 asymptotic subrank. -/
@@ -207,11 +196,11 @@ theorem tendsto_subrank_tpow (T : Tensor K X Y Z) :
     have hev : ∀ᶠ n : ℕ in atTop,
         (subrank (tpow n (0 : Tensor K X Y Z)) : ℝ) ^ (n : ℝ)⁻¹ = 0 := by
       filter_upwards [eventually_ge_atTop 1] with n hn
-      rw [tpow_zero_left (by omega), subrank_zero, Nat.cast_zero,
+      rw [zero_tpow (by omega), subrank_zero, Nat.cast_zero,
         Real.zero_rpow (inv_ne_zero (Nat.cast_ne_zero.2 (by omega)))]
     have hQ : asymptoticSubrank (0 : Tensor K X Y Z) = 0 := by
       refine le_antisymm (asymptoticSubrank_le fun n hn => ?_) (asymptoticSubrank_nonneg _)
-      rw [tpow_zero_left (by omega), subrank_zero, Nat.cast_zero,
+      rw [zero_tpow (by omega), subrank_zero, Nat.cast_zero,
         Real.zero_rpow (inv_ne_zero (Nat.cast_ne_zero.2 (by omega)))]
     rw [hQ]
     exact tendsto_const_nhds.congr' (hev.mono fun _ h => h.symm)

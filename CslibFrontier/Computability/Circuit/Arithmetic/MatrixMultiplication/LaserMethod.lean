@@ -108,6 +108,18 @@ nonzero coefficient of `T` ([Le Gall][LeGall2014], Definition 3.1, after relabel
   ∃ (a : I → ℤ) (b : J → ℤ) (c : L → ℤ), Function.Injective a ∧ Function.Injective b ∧
     Function.Injective c ∧ ∀ x y z, T x y z ≠ 0 → a (lx x) + b (ly y) + c (lz z) = 0
 
+/-- **Levels with a constant sum are tight**: labels in `Fin (m + 1)` whose values sum to `m` at
+every nonzero coefficient of `T` are a tight decomposition, with the maps `i ↦ i`, `i ↦ i` and
+`i ↦ i - m`. -/
+theorem IsTight.of_levels_eq {K X Y Z : Type*} [Zero K] {m : ℕ} {lx : X → Fin (m + 1)}
+    {ly : Y → Fin (m + 1)} {lz : Z → Fin (m + 1)} {T : Tensor K X Y Z}
+    (h : ∀ x y z, T x y z ≠ 0 → (lx x : ℕ) + ly y + lz z = m) : IsTight lx ly lz T := by
+  refine ⟨fun i => (i : ℤ), fun i => (i : ℤ), fun i => (i : ℤ) - m,
+    fun _ _ h => Fin.ext (by simpa using h), fun _ _ h => Fin.ext (by simpa using h),
+    fun _ _ h => Fin.ext (by simpa using h), fun x y z hxyz => ?_⟩
+  push_cast [← h x y z hxyz]
+  ring
+
 /-- **The laser method without penalty** ([Le Gall][LeGall2014], Theorem 4.1, in the case
 `Γ_S(P) = 0`), over the commutative ring `K`, for decompositions along bases. For every tensor
 `T` with a tight block decomposition along `lx`, `ly`, `lz`, every distribution `P` on label
