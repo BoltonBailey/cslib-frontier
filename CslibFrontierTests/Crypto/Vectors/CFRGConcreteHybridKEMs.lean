@@ -48,6 +48,12 @@ from `CslibFrontierTests.Crypto.Vectors.FIPS202Sha3AndShake`):
   for `mlkem768P256KEM_decaps_encaps_of_noise_le`, `mlkem768X25519KEM_decaps_encaps_of_noise_le`,
   and `mlkem1024P384KEM_decaps_encaps_of_noise_le` directly over pinned `fipsMLKEMByteOracles` on
   official vector `[0]` (`vec0Seed`, `vec0Msg`, `B = 830`).
+* **Full FIPS 203 NTT wire regression KATs**: kernel-verified bit-for-bit wire tests directly over
+  `matrixFromSeedPrefix 840`, `mlkemKeyGenInternal`, `mlkemEncapsInternal`, `mlkemDecaps`, and the
+  concrete hybrid profiles (`mlkem768P256KEM`, `mlkem768X25519KEM`, `mlkem1024P384KEM`) against
+  NIST ACVP ML-KEM-512 `tc1` (KeyGen `ek` and Encaps `ct`/`K`) and official CFRG vector `[0]`
+  (`ML-KEM-768` and `ML-KEM-1024` KeyGen, Encaps, Decaps round-trip, 1-bit ciphertext tamper
+  implicit rejection, and end-to-end hybrid `deriveKeyPair`, `encaps`, and `decaps`).
 -/
 
 set_option linter.privateModule false
@@ -1172,28 +1178,29 @@ private theorem rawCoefficient_pack12Pair (xs : List ℕ) (hxs : xs.length = 256
     exact Nat.testBit_lt_two_pow ((hLt j.val j.isLt).trans_le
       ((by decide : 3329 ≤ 2 ^ 12).trans (Nat.pow_le_pow_right (by decide) (by omega))))
 
-private theorem getElem_flatten_chunk384 (l : List (List Byte)) (hAll : ∀ x ∈ l, x.length = 384)
-    (a b : ℕ) (ha : a < l.length) (hb : b < 384) (hflt : a * 384 + b < l.flatten.length) :
-    l.flatten[a * 384 + b]'hflt =
+private theorem getElem_flatten_chunk (chunk : ℕ) (l : List (List Byte))
+    (hAll : ∀ x ∈ l, x.length = chunk) (a b : ℕ) (ha : a < l.length) (hb : b < chunk)
+    (hflt : a * chunk + b < l.flatten.length) :
+    l.flatten[a * chunk + b]'hflt =
       (l[a]'ha)[b]'(by rw [hAll _ (List.getElem_mem ha)]; exact hb) := by
   induction l generalizing a with
   | nil => simp at ha
   | cons hd tl ih =>
-    have hhd : hd.length = 384 := hAll hd (by simp)
+    have hhd : hd.length = chunk := hAll hd (by simp)
     cases a with
     | zero =>
       simp only [Nat.zero_mul, Nat.zero_add, List.flatten_cons, List.getElem_cons_zero]
       rw [List.getElem_append_left (by omega)]
     | succ a' =>
-      have hflt' : a' * 384 + b < tl.flatten.length := by
+      have hflt' : a' * chunk + b < tl.flatten.length := by
         rw [List.flatten_cons, List.length_append, hhd, Nat.succ_mul, Nat.add_right_comm,
-          Nat.add_comm 384] at hflt
+          Nat.add_comm chunk] at hflt
         exact Nat.lt_of_add_lt_add_right hflt
       have ha' : a' < tl.length := by simpa using ha
       have hstep := ih (fun x hx => hAll x (by simp [hx])) a' ha' hflt'
       simp only [List.flatten_cons, List.getElem_cons_succ]
       rw [List.getElem_append_right (by rw [hhd, Nat.succ_mul]; omega)]
-      have heq : (a' + 1) * 384 + b - hd.length = a' * 384 + b := by
+      have heq : (a' + 1) * chunk + b - hd.length = a' * chunk + b := by
         rw [hhd, Nat.succ_mul, Nat.add_right_comm, Nat.add_sub_cancel]
       have hcongr : ∀ {m n : ℕ} (hm : m < tl.flatten.length) (hn : n < tl.flatten.length),
           m = n → tl.flatten[m]'hm = tl.flatten[n]'hn := fun _ _ h => by
@@ -1240,7 +1247,7 @@ private theorem encodeEncapsKeyBytes_pack12 {P : Params} (h : P.IsStandard)
       have : (i.val + 1) * 384 ≤ P.k * 384 := Nat.mul_le_mul_right 384 i.isLt
       have : r.val < 384 := r.isLt
       omega
-    have hmem := getElem_flatten_chunk384 (List.ofFn fun j => pack12Pair (eList j))
+    have hmem := getElem_flatten_chunk 384 (List.ofFn fun j => pack12Pair (eList j))
       (fun x hx => by obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hx; exact hP384 j)
       i.val r.val (by simp) r.isLt hltFlat
     simpa only [bs, hpos, List.getElem_append_left hltFlat, List.getElem_ofFn] using hmem
@@ -1606,7 +1613,7 @@ private def vec0MsgSeed : Seed32 := FixedBytes.ofListExact vec0Msg (by decide)
 
 private def vec0Coins (k : ℕ) (hk : k ≤ 4) (rho sigma : List Byte) : List Byte :=
   let ekBytes := (List.ofFn fun j : Fin k =>
-    pack12Pair (fastCBD2 sigma ⟨k + j.val, by omega⟩)).flatten ++ rho
+    pack12Pair (nttList (fastCBD2 sigma ⟨k + j.val, by omega⟩))).flatten ++ rho
   let hEK := evalByteSpongeFast Keccak.shake256Layout 0x06 ekBytes 32
   (evalByteSpongeFast Keccak.sha3512Layout 0x06 (vec0Msg ++ hEK) 64).drop 32
 
@@ -1632,9 +1639,9 @@ private def vec0Sigma768 : List Byte :=
    0x35, 0xa6, 0x4f, 0x48, 0x72, 0xb3, 0x1d, 0x46]
 
 private def vec0Coins768 : List Byte :=
-  [0x60, 0x6b, 0x2f, 0x23, 0xa3, 0xeb, 0x39, 0x88, 0x31, 0xf9, 0xce, 0xaa,
-   0x00, 0xaf, 0x5e, 0x71, 0xf5, 0xc4, 0x7a, 0x67, 0xbc, 0xbb, 0x47, 0xb2,
-   0xdf, 0xe2, 0xef, 0xea, 0x6d, 0x48, 0xb9, 0x4f]
+  [0x6a, 0x13, 0x85, 0xf7, 0x61, 0x15, 0x3d, 0xbf, 0x7f, 0x80, 0x09, 0xa0,
+   0xa7, 0xb6, 0x2b, 0x77, 0xef, 0xeb, 0x4c, 0x9c, 0x49, 0xe4, 0xad, 0xc1,
+   0x2d, 0x00, 0xc6, 0xff, 0x83, 0xea, 0xff, 0x49]
 
 private def vec0Rho1024 : List Byte :=
   [0x7e, 0x26, 0x4d, 0x5e, 0x1d, 0xbb, 0xfe, 0x95, 0x61, 0xa5, 0x67, 0xd5,
@@ -1647,9 +1654,9 @@ private def vec0Sigma1024 : List Byte :=
    0xd9, 0x41, 0xfe, 0x8e, 0x8d, 0x93, 0xee, 0xc4]
 
 private def vec0Coins1024 : List Byte :=
-  [0xdc, 0x56, 0x4d, 0xee, 0x7d, 0x88, 0x61, 0xe2, 0x4d, 0xdc, 0x34, 0x94,
-   0x52, 0x0f, 0x28, 0xde, 0x86, 0x32, 0xed, 0x6c, 0xcf, 0x17, 0x9c, 0x28,
-   0x09, 0xd3, 0x4c, 0xa3, 0x39, 0xe3, 0x4f, 0x63]
+  [0xe9, 0x3e, 0x35, 0x6b, 0x37, 0x24, 0x36, 0xf9, 0xa1, 0x95, 0xaf, 0xb2,
+   0x3b, 0x3c, 0xa8, 0xce, 0x02, 0x63, 0xb2, 0x93, 0xeb, 0x9f, 0x8c, 0x5b,
+   0xbe, 0xd8, 0x42, 0xc4, 0x07, 0x0c, 0xca, 0xc2]
 
 private theorem vec0_768_g1_eq :
     evalByteSpongeFast Keccak.sha3512Layout 0x06 (vec0DkPQ.take 32 ++ [0x03]) 64 =
@@ -1758,24 +1765,27 @@ private theorem mlkem_vec0_noise_le {P : Params} (h : P.IsStandard)
     dsimp only
     rw [fastCBD2_eq_prf, hsigma]
   have hek : (mlkemKeyGenInternal O vec0PQSeed).1 =
-      (List.ofFn fun j : Fin k => pack12Pair (fastCBD2 sigmaLit ⟨k + j.val, by omega⟩)).flatten ++
-        rhoLit := by
-    have hpk : (moduleLWEKeyGen (O.expandMatrix rho) (O.expandKeyNoise sigma).1
-        (O.expandKeyNoise sigma).2).2 =
-        fun (j : Fin k) l =>
-          ((fastCBD2 sigmaLit ⟨k + j.val, by omega⟩).getD l.val 0 : ZMod 3329) := by
-      funext j l
+      (List.ofFn fun j : Fin k =>
+        pack12Pair (nttList (fastCBD2 sigmaLit ⟨k + j.val, by omega⟩))).flatten ++ rhoLit := by
+    have hpk (j : Fin k) : nttPoly h ((moduleLWEKeyGen (O.expandMatrix rho)
+        (O.expandKeyNoise sigma).1 (O.expandKeyNoise sigma).2).2 j) =
+        fun l => ((nttList (fastCBD2 sigmaLit ⟨k + j.val, by omega⟩)).getD l.val 0 :
+          ZMod 3329) := by
+      funext l
+      rw [nttPoly_eq_ntt h, getD_nttList]
+      refine congrFun (congrArg ntt (funext fun x => ?_)) l
       simp only [moduleLWEKeyGen, hA0, Pi.add_apply]
-      have h0 : moduleSISMap (0 : Matrix (Fin k) (Fin k) (Fin 256 → ZMod 3329))
-          (O.expandKeyNoise sigma).1 j l = 0 := by
-        change innerPoly (0 : Fin k → Fin 256 → ZMod 3329) (O.expandKeyNoise sigma).1 l = 0
-        rw [innerPoly_zero_left]
-        rfl
-      rw [h0, zero_add]
-      exact heEq j l
+      rw [show moduleSISMap (0 : Matrix (Fin k) (Fin k) (Fin 256 → ZMod 3329))
+        (O.expandKeyNoise sigma).1 j x = 0 from congrFun (innerPoly_zero_left _) x, zero_add]
+      exact heEq j x
     simp only [mlkemKeyGenInternal]
-    rw [hpk, encodeEncapsKeyBytes_pack12 h _ (fun _ => length_fastCBD2 _ _)
-      (fun _ _ _ => getD_cbd2FromBytes_lt _ _) rho, hrho]
+    rw [show (fun i => nttPoly h ((moduleLWEKeyGen (O.expandMatrix rho)
+          (O.expandKeyNoise sigma).1 (O.expandKeyNoise sigma).2).2 i)) =
+        (fun i l => ((nttList (fastCBD2 sigmaLit ⟨k + i.val, by
+          have := i.isLt; dsimp only at this; omega⟩)).getD l.val 0 :
+          ZMod 3329)) from funext hpk]
+    rw [encodeEncapsKeyBytes_pack12 h _ (fun _ => length_nttList _)
+      (fun _ _ _ => getD_nttList_lt _ _) rho, hrho]
   set coins := (O.deriveKeyCoins vec0MsgSeed (O.hashEK (mlkemKeyGenInternal O vec0PQSeed).1)).2
   have hcoins : coins.toList = coinsLit := by
     have hG2 := fipsMLKEMByteOracles_deriveKeyCoins ⟨256, 3329, k, 2, 2, du, dv⟩ h (zeroMat _)
@@ -1783,7 +1793,7 @@ private theorem mlkem_vec0_noise_le {P : Params} (h : P.IsStandard)
     have hHEK : (O.hashEK (mlkemKeyGenInternal O vec0PQSeed).1).toList =
         evalByteSpongeFast Keccak.shake256Layout 0x06
           ((List.ofFn fun j : Fin k =>
-            pack12Pair (fastCBD2 sigmaLit ⟨k + j.val, by omega⟩)).flatten ++ rhoLit) 32 :=
+            pack12Pair (nttList (fastCBD2 sigmaLit ⟨k + j.val, by omega⟩))).flatten ++ rhoLit) 32 :=
       (congrArg FixedBytes.toList (fipsMLKEMByteOracles_hashEK _ h (zeroMat _) _)).trans
         (by rw [FixedBytes.toList_ofListExact, hek, sha3256_eq_evalByteSpongeFast])
     refine hG2.2.trans ?_
@@ -1925,5 +1935,1840 @@ theorem cfrg_mlkem1024_p384_pointwise_correct :
   exact ⟨_, _, hres.2.choose, hres.1, hres.2.choose_spec.1, hres.2.choose_spec.2⟩
 
 end PointwiseCorrectnessWitnesses
+
+/-! ### 6. Full FIPS 203 NTT Wire Regression KATs (`matrixFromSeedPrefix 840`) -/
+
+section NTTWireRegressionKATs
+
+open Cslib.Crypto.MLKEM
+
+private def fastSampleNTT (rho : List Byte) (row col : Byte) : List ℕ :=
+  let a := sampleNTTPrefix (evalByteSpongeFast Keccak.shake128Layout 0x1f (rho ++ [col, row]) 840)
+  a.take 256 ++ List.replicate (256 - a.length) 0
+
+private theorem getD_fastSampleNTT_eq (rho : Seed32) (row col : Byte) (c : Fin 256) :
+    (fastSampleNTT rho.toList row col).getD c.val 0 =
+      (matrixAcceptedPrefix rho row col 840).getD c.val 0 := by
+  have hin : (matrixXofInput rho row col).toList = rho.toList ++ [col, row] := by
+    apply List.ext_getElem
+    · simp only [FixedBytes.length_toList, List.length_append, List.length_cons, List.length_nil]
+    · intro i hi1 _
+      simp only [FixedBytes.length_toList] at hi1
+      simp only [FixedBytes.toList, List.getElem_ofFn, matrixXofInput]
+      by_cases h32 : i < 32
+      · rw [List.getElem_append_left (by simp [h32]), List.getElem_ofFn]
+        exact Fin.append_left rho _ ⟨i, h32⟩
+      · rw [List.getElem_append_right (by simp; omega)]
+        have h32' : i - 32 < 2 := by omega
+        have happ : Fin.append rho (fun index : Fin 2 => if index.val = 0 then col else row)
+            ⟨i, hi1⟩ = if (i - 32) = 0 then col else row := by
+          have := Fin.append_right rho (fun index : Fin 2 => if index.val = 0 then col else row)
+            ⟨i - 32, h32'⟩
+          simpa only [Fin.natAdd, show 32 + (i - 32) = i by omega] using this
+        rw [happ]
+        simp only [List.length_ofFn]
+        by_cases h0 : i - 32 = 0
+        · simp [h0]
+        · have h1 : i - 32 = 1 := by omega
+          simp [h1]
+  have hpref : sampleNTTPrefix (evalByteSpongeFast Keccak.shake128Layout 0x1f
+        (rho.toList ++ [col, row]) 840) =
+      matrixAcceptedPrefix rho row col 840 := by
+    rw [matrixAcceptedPrefix, matrixXofBytes, hin, Keccak.shake128, Keccak.byteXof,
+      byteSponge_eq_evalByteSpongeFast Keccak.shake128Layout [true, true, true, true] 0x1f _ _
+        (by decide) (by decide) (by decide)]
+  simp only [fastSampleNTT, hpref]
+  set a := matrixAcceptedPrefix rho row col 840
+  have hL : (a.take 256 ++ List.replicate (256 - a.length) 0).length = 256 := by
+    simp only [List.length_append, List.length_take, List.length_replicate]
+    omega
+  rw [list_getD_eq_getElem _ _ (by rw [hL]; exact c.isLt)]
+  by_cases hlt : c.val < a.length
+  · rw [List.getElem_append_left (by simp only [List.length_take]; omega), List.getElem_take,
+      list_getD_eq_getElem _ _ hlt]
+  · rw [List.getElem_append_right (by simp only [List.length_take]; omega), List.getElem_replicate,
+      List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega), Option.getD_none]
+
+private theorem nttPoly_matrixFromSeedPrefix {P : Params} (h : P.IsStandard) (rho : Seed32)
+    (i j : Fin P.k) (c : Fin 256) :
+    nttPoly h (matrixFromSeedPrefix 840 P h rho i j) (c.cast h.bounds.1.symm) =
+      ((fastSampleNTT rho.toList
+        ⟨i.val, by rcases h with rfl | rfl | rfl <;> exact lt_trans i.isLt (by decide)⟩
+        ⟨j.val, by rcases h with rfl | rfl | rfl <;> exact lt_trans j.isLt (by decide)⟩).getD
+        c.val 0 : ZMod P.q) := by
+  simp only [matrixFromSeedPrefix, nttPoly_invNttPoly, Fin.val_cast]
+  rw [getD_fastSampleNTT_eq]
+
+private theorem ntt_innerPoly_eq_sumModZip {k : ℕ} (a b : Fin k → Fin 256 → ZMod 3329)
+    (aHat bHat : Fin k → List ℕ)
+    (ha : ∀ j c, ntt (a j) c = ((aHat j).getD c.val 0 : ZMod 3329))
+    (hb : ∀ j c, ntt (b j) c = ((bHat j).getD c.val 0 : ZMod 3329)) (c : Fin 256) :
+    ntt (innerPoly a b) c =
+      ((sumModZip (List.ofFn fun j => mulNTTsList (aHat j) (bHat j))).getD c.val 0 :
+        ZMod 3329) := by
+  have hmulL : ∀ x ∈ List.ofFn (fun j => mulNTTsList (aHat j) (bHat j)), x.length = 256 := by
+    intro x hx
+    obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hx
+    exact length_mulNTTsList _ _
+  rw [getD_sumModZip _ hmulL c, List.map_ofFn, List.sum_ofFn, innerPoly]
+  rw [ntt_sum (s := Finset.univ) (f := fun j => negacyclicMul (a j) (b j)), Finset.sum_apply]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [Function.comp_apply, getD_mulNTTsList (aHat j) (bHat j) c, ntt_negacyclicMul]
+  exact congrFun (congrArg₂ mulNTTs (funext (ha j)) (funext (hb j))) c
+
+private theorem innerPoly_eq_invNttList {k : ℕ} (a b : Fin k → Fin 256 → ZMod 3329)
+    (aHat bHat : Fin k → List ℕ)
+    (ha : ∀ j c, ntt (a j) c = ((aHat j).getD c.val 0 : ZMod 3329))
+    (hb : ∀ j c, ntt (b j) c = ((bHat j).getD c.val 0 : ZMod 3329)) (c : Fin 256) :
+    innerPoly a b c =
+      ((invNttList (sumModZip (List.ofFn fun j => mulNTTsList (aHat j) (bHat j)))).getD c.val 0 :
+        ZMod 3329) := by
+  rw [getD_invNttList _ c, ← congrFun (invNtt_ntt (innerPoly a b)) c]
+  exact congrFun (congrArg invNtt (funext (ntt_innerPoly_eq_sumModZip a b aHat bHat ha hb))) c
+
+private def cbd3Bits6 (x : ℕ) : ℕ :=
+  (3329 + (x % 2) + ((x / 2) % 2) + ((x / 4) % 2) -
+    ((x / 8) % 2) - ((x / 16) % 2) - ((x / 32) % 2)) % 3329
+
+private def cbdFromBytes : ℕ → List Byte → List ℕ
+  | 3, b0 :: b1 :: b2 :: bs =>
+    cbd3Bits6 (b0.val % 64) ::
+    cbd3Bits6 (b0.val / 64 + 4 * (b1.val % 16)) ::
+    cbd3Bits6 (b1.val / 16 + 16 * (b2.val % 4)) ::
+    cbd3Bits6 (b2.val / 4) ::
+    cbdFromBytes 3 bs
+  | 3, _ => []
+  | _, bs => cbd2FromBytes bs
+
+private theorem length_cbd3FromBytes : ∀ (bs : List Byte), bs.length % 3 = 0 →
+    (cbdFromBytes 3 bs).length = 4 * (bs.length / 3)
+  | [], _ => rfl
+  | [_], h => by simp at h
+  | [_, _], h => by simp at h
+  | _ :: _ :: _ :: bs, h => by
+    simp only [cbdFromBytes, List.length_cons]
+    have h3 : bs.length % 3 = 0 := by simp at h; omega
+    rw [length_cbd3FromBytes bs h3]
+    omega
+
+private theorem getD_cbd3FromBytes_eq : ∀ (bs : List Byte) (i : ℕ)
+    (hi : 3 * (i / 4) + 2 < bs.length),
+    (cbdFromBytes 3 bs).getD i 0 =
+      let g := i / 4
+      let b0 := (bs[3 * g]'(by omega)).val
+      let b1 := (bs[3 * g + 1]'(by omega)).val
+      let b2 := (bs[3 * g + 2]'(by omega)).val
+      match i % 4 with
+      | 0 => cbd3Bits6 (b0 % 64)
+      | 1 => cbd3Bits6 (b0 / 64 + 4 * (b1 % 16))
+      | 2 => cbd3Bits6 (b1 / 16 + 16 * (b2 % 4))
+      | _ => cbd3Bits6 (b2 / 4)
+  | [], _, hi => by simp at hi
+  | [_], _, hi => by simp at hi
+  | [_, _], _, hi => by simp at hi
+  | b0 :: b1 :: b2 :: bs, i, hi => by
+    match i with
+    | 0 | 1 | 2 | 3 => rfl
+    | k + 4 =>
+      have hk : 3 * (k / 4) + 2 < bs.length := by simp only [List.length_cons] at hi; omega
+      have ih := getD_cbd3FromBytes_eq bs k hk
+      simp only [cbdFromBytes, List.getD_cons_succ]
+      rw [ih]
+      have hmod : (k + 4) % 4 = k % 4 := by omega
+      have hidx0 : 3 * ((k + 4) / 4) = 3 * (k / 4) + 3 := by omega
+      simp only [hmod, hidx0, List.getElem_cons_succ]
+
+private theorem cbd3_six_bits (b0 b1 b2 b3 b4 b5 : Bool) :
+    (cbdValue 3 [b0, b1, b2, b3, b4, b5] % (3329 : ℤ)).toNat =
+      cbd3Bits6 (b0.toNat + 2 * b1.toNat + 4 * b2.toNat + 8 * b3.toNat +
+        16 * b4.toNat + 32 * b5.toNat) := by
+  revert b0 b1 b2 b3 b4 b5
+  decide +kernel
+
+private theorem byteBitsLE_getD_eq (b : Byte) (k : ℕ) (hk : k < 8) :
+    (Keccak.byteBitsLE b).getD k false = b.val.testBit k := by
+  revert b k
+  decide +kernel
+
+private theorem cbd3_bit_pack (b0 b1 b2 : Byte) (m : Fin 4) :
+    let bits (r : ℕ) := (Keccak.bytesToBitsLE [b0, b1, b2]).getD (6 * m.val + r) false
+    (bits 0).toNat + 2 * (bits 1).toNat + 4 * (bits 2).toNat + 8 * (bits 3).toNat +
+      16 * (bits 4).toNat + 32 * (bits 5).toNat =
+      match m.val with
+      | 0 => b0.val % 64
+      | 1 => b0.val / 64 + 4 * (b1.val % 16)
+      | 2 => b1.val / 16 + 16 * (b2.val % 4)
+      | _ => b2.val / 4 := by
+  have hmod2 (n : ℕ) : (decide (n % 2 = 1)).toNat = n % 2 := by
+    by_cases h : n % 2 = 1
+    · rw [h]
+      rfl
+    · have h0 : n % 2 = 0 := by omega
+      rw [h0]
+      rfl
+  have hbit (r : ℕ) (hr : r < 6) :
+      (Keccak.bytesToBitsLE [b0, b1, b2]).getD (6 * m.val + r) false =
+        ([b0, b1, b2][(6 * m.val + r) / 8]'(by simp; omega)).val.testBit ((6 * m.val + r) % 8) := by
+    rw [getD_bytesToBitsLE [b0, b1, b2] (6 * m.val + r) (by simp; omega),
+      byteBitsLE_getD_eq _ _ (Nat.mod_lt _ (by decide))]
+  have h0 := b0.isLt
+  have h1 := b1.isLt
+  have h2 := b2.isLt
+  fin_cases m <;>
+    (dsimp only; rw [hbit 0 (by decide), hbit 1 (by decide), hbit 2 (by decide),
+      hbit 3 (by decide), hbit 4 (by decide), hbit 5 (by decide)];
+     simp only [Nat.testBit_eq_decide_div_mod_eq, Nat.reduceMul, Nat.reduceAdd,
+       Nat.reduceDiv, Nat.reduceMod, Nat.reducePow, List.getElem_cons_zero,
+       List.getElem_cons_succ, hmod2]; omega)
+
+private theorem getElem_triple {α : Type*} (bs : List α) {base q : ℕ}
+    (hb : base + 2 < bs.length) (hq : q < 3) :
+    ([bs[base]'(by omega), bs[base + 1]'(by omega), bs[base + 2]'(by omega)][q]'(by simp; omega)) =
+      bs[base + q]'(by omega) := by
+  match q, hq with
+  | 0, _ | 1, _ | 2, _ => rfl
+
+private theorem cbdResidues_eq_cbd3FromBytes (bs : List Byte) (hlen : bs.length = 192) :
+    cbdResidues 256 3329 3 (Keccak.bytesToBitsLE bs) = cbdFromBytes 3 bs := by
+  apply List.ext_getElem
+  · simp only [cbdResidues, BitString.listRows, List.length_map, List.length_range,
+      length_cbd3FromBytes bs (by omega), hlen]
+  · intro i hi1 hi2
+    have hi : i < 256 := by
+      simpa only [cbdResidues, BitString.listRows, List.length_map, List.length_range] using hi1
+    have hrow : BitString.listRow 6 i (Keccak.bytesToBitsLE bs) =
+        let g := i / 4
+        let t := [bs[3 * g]'(by omega), bs[3 * g + 1]'(by omega), bs[3 * g + 2]'(by omega)]
+        let m := i % 4
+        [0, 1, 2, 3, 4, 5].map fun r => (Keccak.bytesToBitsLE t).getD (6 * m + r) false := by
+      apply List.ext_getElem
+      · simp [BitString.length_listRow]
+      · intro r hr1 _
+        have hr : r < 6 := by simpa [BitString.length_listRow] using hr1
+        have hdrop : r < ((Keccak.bytesToBitsLE bs).drop (i * 6)).length := by
+          rw [List.length_drop, Keccak.length_bytesToBitsLE]; omega
+        simp only [BitString.listRow, List.getElem_take, List.getElem_append_left hdrop,
+          List.getElem_drop, List.getElem_map]
+        have hidx : [0, 1, 2, 3, 4, 5][r]'(by simp; omega) = r := by
+          match r, hr with
+          | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ => rfl
+        rw [← list_getD_eq_getElem _ false (by rw [Keccak.length_bytesToBitsLE]; omega),
+          getD_bytesToBitsLE bs (i * 6 + r) (by omega), hidx,
+          getD_bytesToBitsLE _ (6 * (i % 4) + r) (by simp; omega)]
+        have hdiv : (i * 6 + r) / 8 = 3 * (i / 4) + (6 * (i % 4) + r) / 8 := by omega
+        have hmod : (i * 6 + r) % 8 = (6 * (i % 4) + r) % 8 := by omega
+        have hget := getElem_triple bs (base := 3 * (i / 4)) (q := (6 * (i % 4) + r) / 8)
+          (by omega) (by omega)
+        simp only [hdiv, hmod, hget]
+    have h1 : (cbdResidues 256 3329 3 (Keccak.bytesToBitsLE bs))[i]'hi1 =
+        (cbdValue 3 (BitString.listRow 6 i (Keccak.bytesToBitsLE bs)) % (3329 : ℤ)).toNat := by
+      simp only [cbdResidues, BitString.listRows, List.getElem_map, List.getElem_range]
+      rfl
+    rw [h1, hrow, ← list_getD_eq_getElem _ 0 hi2, getD_cbd3FromBytes_eq bs i (by omega)]
+    simp only [List.map_cons, List.map_nil]
+    rw [cbd3_six_bits, cbd3_bit_pack _ _ _ ⟨i % 4, Nat.mod_lt _ (by decide)⟩]
+    dsimp only
+    have hm4 : i % 4 < 4 := Nat.mod_lt _ (by decide)
+    match i % 4, hm4 with
+    | 0, _ | 1, _ | 2, _ | 3, _ => rfl
+
+private def fastCBD3 (seed : List Byte) (ctr : Byte) : List ℕ :=
+  cbdFromBytes 3 (evalByteSpongeFast Keccak.shake256Layout 0x1f (seed ++ [ctr]) 192)
+
+private theorem length_fastCBD3 (seed : List Byte) (ctr : Byte) :
+    (fastCBD3 seed ctr).length = 256 := by
+  have hlen : (evalByteSpongeFast Keccak.shake256Layout 0x1f (seed ++ [ctr]) 192).length = 192 := by
+    rw [← shake256_eq_evalByteSpongeFast, Keccak.length_shake256]
+  rw [fastCBD3, length_cbd3FromBytes _ (by omega), hlen]
+
+private theorem fastCBD3_eq_prf (seed : Seed32) (ctr : Byte) :
+    cbdResidues 256 3329 3 (Keccak.bytesToBitsLE (prf ⟨3, by decide⟩ seed ctr)) =
+      fastCBD3 seed.toList ctr := by
+  have hin : (prfInput seed ctr).toList = seed.toList ++ [ctr] := by
+    apply List.ext_getElem
+    · simp only [FixedBytes.length_toList, List.length_append, List.length_cons, List.length_nil]
+    · intro i hi1 _
+      simp only [FixedBytes.length_toList] at hi1
+      simp only [FixedBytes.toList, List.getElem_ofFn, prfInput]
+      by_cases h32 : i < 32
+      · rw [List.getElem_append_left (by simp [h32]), List.getElem_ofFn]
+        exact Fin.append_left seed _ ⟨i, h32⟩
+      · obtain rfl : i = 32 := by omega
+        rw [List.getElem_append_right (by simp)]
+        exact Fin.append_right seed _ ⟨0, by decide⟩
+  have hprf : prf ⟨3, by decide⟩ seed ctr =
+      evalByteSpongeFast Keccak.shake256Layout 0x1f (seed.toList ++ [ctr]) 192 := by
+    rw [prf, hin, shake256_eq_evalByteSpongeFast]
+    rfl
+  rw [hprf]
+  exact cbdResidues_eq_cbd3FromBytes _
+    (by rw [← shake256_eq_evalByteSpongeFast]; exact Keccak.length_shake256 _ _)
+
+private def fastNoise (eta : ℕ) (seed : List Byte) (ctr : Byte) : List ℕ :=
+  if eta = 3 then fastCBD3 seed ctr else fastCBD2 seed ctr
+
+private theorem length_fastNoise (eta : ℕ) (seed : List Byte) (ctr : Byte) :
+    (fastNoise eta seed ctr).length = 256 := by
+  unfold fastNoise
+  split_ifs
+  · exact length_fastCBD3 _ _
+  · exact length_fastCBD2 _ _
+
+private theorem fastNoise_eq_prf {eta : ℕ} (heta : eta = 2 ∨ eta = 3) (seed : Seed32) (ctr : Byte) :
+    cbdResidues 256 3329 eta (Keccak.bytesToBitsLE (prf ⟨eta, heta⟩ seed ctr)) =
+      fastNoise eta seed.toList ctr := by
+  rcases heta with rfl | rfl
+  · simpa only [fastNoise, show ¬ (2 = 3) by decide, ↓reduceIte] using fastCBD2_eq_prf seed ctr
+  · simpa only [fastNoise, ↓reduceIte] using fastCBD3_eq_prf seed ctr
+
+private def packBitsLE (d : ℕ) : List ℕ → ℕ → ℕ → ℕ
+  | [], _, acc => acc
+  | c :: cs, shift, acc => packBitsLE d cs (shift + d) (acc + (c % 2 ^ d) <<< shift)
+
+private def packWidthBytes (d : ℕ) (cs : List ℕ) : List Byte :=
+  natToBytesLE (32 * d) (packBitsLE d cs 0 0)
+
+private theorem getElem_natToBytesLE : ∀ (n x r : ℕ) (hr : r < n),
+    ((natToBytesLE n x)[r]'(by rw [length_natToBytesLE]; exact hr)).val = (x / 256 ^ r) % 256
+  | 0, _, _, hr => by omega
+  | _ + 1, _, 0, _ => by simp only [natToBytesLE, List.getElem_cons_zero, pow_zero, Nat.div_one]
+  | n + 1, x, r + 1, hr => by
+    simp only [natToBytesLE, List.getElem_cons_succ,
+      getElem_natToBytesLE n (x / 256) r (by omega), Nat.div_div_eq_div_mul, pow_succ']
+
+private theorem testBit_packBitsLE {d : ℕ} (hd : 0 < d) :
+    ∀ (cs : List ℕ) (shift acc k : ℕ), acc < 2 ^ shift →
+      (packBitsLE d cs shift acc).testBit k =
+        if k < shift then acc.testBit k
+        else if k < shift + cs.length * d then
+          ((cs.getD ((k - shift) / d) 0) % 2 ^ d).testBit ((k - shift) % d)
+        else false
+  | [], shift, acc, k, hacc => by
+    simp only [packBitsLE, List.length_nil, Nat.zero_mul, Nat.add_zero]
+    by_cases hk : k < shift
+    · simp only [hk, ↓reduceIte]
+    · simp only [hk, ↓reduceIte]
+      exact Nat.testBit_lt_two_pow (hacc.trans_le (Nat.pow_le_pow_right (by decide) (by omega)))
+  | c :: cs, shift, acc, k, hacc => by
+    have hlt : acc + (c % 2 ^ d) <<< shift < 2 ^ (shift + d) := by
+      rw [Nat.shiftLeft_eq, pow_add, Nat.mul_comm (2 ^ shift)]
+      have h1 := Nat.mod_lt c (Nat.two_pow_pos d)
+      nlinarith
+    rw [packBitsLE, testBit_packBitsLE hd cs (shift + d) _ k hlt]
+    have hadd : (acc + (c % 2 ^ d) <<< shift).testBit k =
+        if k < shift then acc.testBit k else (c % 2 ^ d).testBit (k - shift) := by
+      rw [Nat.shiftLeft_eq, Nat.mul_comm _ (2 ^ shift), Nat.add_comm,
+        Nat.testBit_two_pow_mul_add _ hacc]
+    by_cases hk1 : k < shift
+    · have hk2 : k < shift + d := by omega
+      simp only [hk1, hk2, ↓reduceIte, hadd]
+    · by_cases hk2 : k < shift + d
+      · have hlen : k < shift + (c :: cs).length * d := by
+          simp only [List.length_cons, Nat.add_mul, Nat.one_mul]; omega
+        have hdiv : (k - shift) / d = 0 := Nat.div_eq_of_lt (by omega)
+        have hmod : (k - shift) % d = k - shift := Nat.mod_eq_of_lt (by omega)
+        simp only [hk1, hk2, hlen, ↓reduceIte, hadd, hdiv, hmod, List.getD_cons_zero]
+      · have hlen : (k < shift + d + cs.length * d) ↔ (k < shift + (c :: cs).length * d) := by
+          simp only [List.length_cons, Nat.add_mul, Nat.one_mul]; omega
+        simp only [hk1, hk2, ↓reduceIte, hlen]
+        split_ifs with hlt2
+        · have hdiv : (k - shift) / d = (k - (shift + d)) / d + 1 := by
+            have heq : k - shift = (k - (shift + d)) + d := by omega
+            rw [heq, Nat.add_div_right _ hd]
+          have hmod : (k - shift) % d = (k - (shift + d)) % d := by
+            have heq : k - shift = (k - (shift + d)) + d := by omega
+            rw [heq, Nat.add_mod_right]
+          simp only [hdiv, hmod, List.getD_cons_succ]
+        · rfl
+
+private theorem byteEncode_eq_packWidthBytes (dw : CodecWidth) (hdw : dw.val ≤ 11) (cs : List ℕ)
+    (hLen : cs.length = 256) :
+    (byteEncode dw fun i => (cs.getD i.val 0 : ZMod (codecModulus dw))).toList =
+      packWidthBytes dw.val cs := by
+  have hmod : codecModulus dw = 2 ^ dw.val := codecModulus_eq_two_pow hdw
+  apply List.ext_getElem
+  · simp only [FixedBytes.length_toList, packWidthBytes, length_natToBytesLE]
+  · intro r hr1 hr2
+    have hr : r < 32 * dw.val := by simpa only [FixedBytes.length_toList] using hr1
+    apply Fin.ext
+    rw [show ((packWidthBytes dw.val cs)[r]'hr2).val =
+      ((natToBytesLE (32 * dw.val) (packBitsLE dw.val cs 0 0))[r]'(by
+        rw [length_natToBytesLE]; exact hr)).val from rfl,
+      getElem_natToBytesLE _ _ _ hr]
+    simp only [FixedBytes.toList, List.getElem_ofFn, byteEncode, BitString.packWords]
+    apply Nat.eq_of_testBit_eq
+    intro b
+    by_cases hb : b < 8
+    · rw [Nat.testBit_ofBits_lt _ _ hb, show (256 : ℕ) = 2 ^ 8 by decide,
+        Nat.testBit_mod_two_pow, decide_eq_true hb, Bool.true_and,
+        ← pow_mul, Nat.testBit_div_two_pow,
+        testBit_packBitsLE dw.pos cs 0 0 (b + 8 * r) (by decide)]
+      have hlt : b + 8 * r < 0 + cs.length * dw.val := by rw [hLen]; omega
+      simp only [Nat.not_lt_zero, ↓reduceIte, hlt, Nat.sub_zero]
+      have hcomm : b + 8 * r = r * 8 + b := by omega
+      have hidx : (r * 8 + b) / dw.val < 256 :=
+        (Nat.div_lt_iff_lt_mul dw.pos).mpr (by omega)
+      rw [hcomm, ZMod.val_natCast, hmod, show (2 ^ 8 : ℕ) = 256 by decide, Nat.mod_eq_of_lt hidx]
+    · rw [Nat.testBit_ofBits_ge _ _ (by omega), show (256 : ℕ) = 2 ^ 8 by decide,
+        Nat.testBit_mod_two_pow, decide_eq_false hb, Bool.false_and]
+
+private theorem byteEncodeVector_eq_flatten_packWidthBytes (dw : CodecWidth) (hdw : dw.val ≤ 11)
+    {k : ℕ} (uList : Fin k → List ℕ) (hLen : ∀ i, (uList i).length = 256) :
+    (byteEncodeVector dw k fun i j => ((uList i).getD j.val 0 : ZMod (codecModulus dw))).toList =
+      (List.ofFn fun i : Fin k => packWidthBytes dw.val (uList i)).flatten := by
+  set chunk := 32 * dw.val
+  have hChunkPos : 0 < chunk := Nat.mul_pos (by decide) dw.pos
+  have hAll : ∀ x ∈ List.ofFn (fun i : Fin k => packWidthBytes dw.val (uList i)),
+      x.length = chunk := by
+    intro x hx
+    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hx
+    exact length_natToBytesLE chunk _
+  have hFlatLen : (List.ofFn fun i : Fin k => packWidthBytes dw.val (uList i)).flatten.length =
+      k * chunk := by
+    rw [List.length_flatten, List.map_ofFn]
+    simp only [Function.comp_def, packWidthBytes, length_natToBytesLE, List.sum_ofFn,
+      Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, chunk]
+  apply List.ext_getElem
+  · rw [FixedBytes.length_toList, hFlatLen]
+  · intro r hr1 hr2
+    have hr : r < k * chunk := by simpa only [FixedBytes.length_toList] using hr1
+    have hq : r / chunk < k := (Nat.div_lt_iff_lt_mul hChunkPos).mpr hr
+    have hm : r % chunk < chunk := Nat.mod_lt r hChunkPos
+    have hsplit : (r / chunk) * chunk + r % chunk = r := by
+      have hdm := Nat.div_add_mod r chunk
+      rw [Nat.mul_comm] at hdm
+      exact hdm
+    have hpair : finProdFinEquiv.symm (⟨r, hr⟩ : Fin (k * chunk)) =
+        (⟨r / chunk, hq⟩, ⟨r % chunk, hm⟩) := by
+      rw [Equiv.symm_apply_eq]
+      apply Fin.ext
+      symm
+      change r % chunk + chunk * (r / chunk) = r
+      linarith [Nat.div_add_mod r chunk]
+    have hget := getElem_flatten_chunk chunk
+      (List.ofFn fun i : Fin k => packWidthBytes dw.val (uList i))
+      hAll (r / chunk) (r % chunk) (by simp only [List.length_ofFn]; exact hq) hm (by rwa [hsplit])
+    simp only [FixedBytes.toList, List.getElem_ofFn, byteEncodeVector, hpair]
+    have hBE := congrArg (fun l => l[r % chunk]?) (byteEncode_eq_packWidthBytes dw hdw
+      (uList ⟨r / chunk, hq⟩) (hLen ⟨r / chunk, hq⟩))
+    have hm' : r % chunk < 32 * dw.val := hm
+    have hPLen : r % chunk < (packWidthBytes dw.val (uList ⟨r / chunk, hq⟩)).length := by
+      rw [packWidthBytes, length_natToBytesLE]; exact hm'
+    simp only [FixedBytes.toList, List.getElem?_ofFn, hm', ↓reduceDIte,
+      List.getElem?_eq_getElem hPLen, Option.some.injEq] at hBE
+    rw [hBE]
+    simpa only [hsplit, List.getElem_ofFn] using hget.symm
+
+private theorem encodeCiphertextBytes_packWidth {P : Params} (h : P.IsStandard)
+    {duW dvW : CodecWidth} (hdu : duW.val = P.du) (hdv : dvW.val = P.dv)
+    (hduLe : duW.val ≤ 11) (hdvLe : dvW.val ≤ 11)
+    (uList : Fin P.k → List ℕ) (vList : List ℕ)
+    (huLen : ∀ i, (uList i).length = 256) (hvLen : vList.length = 256) :
+    encodeCiphertextBytes h
+        (fun i c => ((uList i).getD c.val 0 : ZMod (2 ^ P.du)),
+         fun c => (vList.getD c.val 0 : ZMod (2 ^ P.dv))) =
+      (List.ofFn fun i : Fin P.k => packWidthBytes P.du (uList i)).flatten ++
+        packWidthBytes P.dv vList := by
+  rw [encodeCiphertextBytes, toList_byteEncodeCiphertext h hdu hdv]
+  have hmodU : codecModulus duW = 2 ^ P.du := by rw [codecModulus_eq_two_pow hduLe, hdu]
+  have hmodV : codecModulus dvW = 2 ^ P.dv := by rw [codecModulus_eq_two_pow hdvLe, hdv]
+  have hcastU (i : Fin P.k) (j : Fin 256) :
+      ((((uList i).getD (j.cast h.bounds.1.symm).val 0 : ZMod (2 ^ P.du)).val) :
+        ZMod (codecModulus duW)) = ((uList i).getD j.val 0 : ZMod (codecModulus duW)) := by
+    rw [Fin.val_cast, ZMod.val_natCast, ← hmodU, ZMod.natCast_mod]
+  have hcastV (j : Fin 256) :
+      (((vList.getD (j.cast h.bounds.1.symm).val 0 : ZMod (2 ^ P.dv)).val) :
+        ZMod (codecModulus dvW)) = (vList.getD j.val 0 : ZMod (codecModulus dvW)) := by
+    rw [Fin.val_cast, ZMod.val_natCast, ← hmodV, ZMod.natCast_mod]
+  simp only [hcastU, hcastV]
+  rw [byteEncodeVector_eq_flatten_packWidthBytes duW hduLe uList huLen,
+    byteEncode_eq_packWidthBytes dvW hdvLe vList hvLen, hdu, hdv]
+
+private theorem length_zipWith3 {α β γ δ : Type*} (f : α → β → γ → δ) :
+    ∀ (as : List α) (bs : List β) (cs : List γ),
+      (List.zipWith3 f as bs cs).length = min as.length (min bs.length cs.length)
+  | [], _, _ => rfl
+  | _ :: _, [], _ => by simp only [List.zipWith3, List.length_nil, Nat.zero_min, Nat.min_zero]
+  | _ :: _, _ :: _, [] => by simp only [List.zipWith3, List.length_nil, Nat.min_zero]
+  | _ :: as, _ :: bs, _ :: cs => by
+    simp only [List.zipWith3, List.length_cons, length_zipWith3 f as bs cs]
+    omega
+
+private theorem getD_zipWith3 {α β γ δ : Type*} (f : α → β → γ → δ) (da : α) (db : β) (dc : γ)
+    (dd : δ) : ∀ (as : List α) (bs : List β) (cs : List γ) (i : ℕ),
+      i < as.length → i < bs.length → i < cs.length →
+      (List.zipWith3 f as bs cs).getD i dd = f (as.getD i da) (bs.getD i db) (cs.getD i dc)
+  | [], _, _, _, ha, _, _ => by simp at ha
+  | _ :: _, [], _, _, _, hb, _ => by simp at hb
+  | _ :: _, _ :: _, [], _, _, _, hc => by simp at hc
+  | _ :: _, _ :: _, _ :: _, 0, _, _, _ => rfl
+  | _ :: as, _ :: bs, _ :: cs, i + 1, ha, hb, hc => by
+    simp only [List.zipWith3, List.getD_cons_succ]
+    exact getD_zipWith3 f da db dc dd as bs cs i (by simp at ha; omega) (by simp at hb; omega)
+      (by simp at hc; omega)
+
+private def fastKeyGenRow (k eta1 : ℕ) (hk : k ≤ 4) (rho sigma : List Byte) (i : Fin k) : List ℕ :=
+  let rowSum := sumModZip (List.ofFn fun j : Fin k =>
+    mulNTTsList (fastSampleNTT rho ⟨i.val, by omega⟩ ⟨j.val, by omega⟩)
+      (nttList (fastNoise eta1 sigma ⟨j.val, by omega⟩)))
+  addModZip rowSum (nttList (fastNoise eta1 sigma ⟨k + i.val, by omega⟩))
+
+private theorem length_fastKeyGenRow (k eta1 : ℕ) (hk : k ≤ 4) (rho sigma : List Byte)
+    (i : Fin k) : (fastKeyGenRow k eta1 hk rho sigma i).length = 256 := by
+  refine length_addModZip (length_sumModZip _ fun x hx => ?_) (length_nttList _)
+  obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hx
+  exact length_mulNTTsList _ _
+
+private theorem getD_fastKeyGenRow_lt (k eta1 : ℕ) (hk : k ≤ 4) (rho sigma : List Byte)
+    (i : Fin k) (c : ℕ) (hc : c < 256) :
+    (fastKeyGenRow k eta1 hk rho sigma i).getD c 0 < 3329 := by
+  have hLen := length_fastKeyGenRow k eta1 hk rho sigma i
+  rw [list_getD_eq_getElem _ _ (by omega)]
+  simp only [fastKeyGenRow, addModZip, List.getElem_zipWith]
+  exact Nat.mod_lt _ (by decide)
+
+private def unpackWidthFast : ℕ → List Byte → List ℕ
+  | 4, b :: bs => (b.val % 16) :: (b.val / 16) :: unpackWidthFast 4 bs
+  | 5, b0 :: b1 :: b2 :: b3 :: b4 :: bs =>
+    let x := b0.val + 256 * (b1.val + 256 * (b2.val + 256 * (b3.val + 256 * b4.val)))
+    (x % 32) :: ((x >>> 5) % 32) :: ((x >>> 10) % 32) :: ((x >>> 15) % 32) ::
+      ((x >>> 20) % 32) :: ((x >>> 25) % 32) :: ((x >>> 30) % 32) :: (x >>> 35) ::
+      unpackWidthFast 5 bs
+  | 10, b0 :: b1 :: b2 :: b3 :: b4 :: bs =>
+    let x := b0.val + 256 * (b1.val + 256 * (b2.val + 256 * (b3.val + 256 * b4.val)))
+    (x % 1024) :: ((x >>> 10) % 1024) :: ((x >>> 20) % 1024) :: (x >>> 30) ::
+      unpackWidthFast 10 bs
+  | 11, b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: b8 :: b9 :: b10 :: bs =>
+    let x := b0.val + 256 * (b1.val + 256 * (b2.val + 256 * (b3.val + 256 * (b4.val +
+      256 * (b5.val + 256 * (b6.val + 256 * (b7.val + 256 * (b8.val + 256 * (b9.val +
+      256 * b10.val)))))))))
+    (x % 2048) :: ((x >>> 11) % 2048) :: ((x >>> 22) % 2048) :: ((x >>> 33) % 2048) ::
+      ((x >>> 44) % 2048) :: ((x >>> 55) % 2048) :: ((x >>> 66) % 2048) :: (x >>> 77) ::
+      unpackWidthFast 11 bs
+  | 12, b0 :: b1 :: b2 :: rest =>
+    (b0.val + 256 * (b1.val % 16)) :: (b1.val / 16 + 16 * b2.val) :: unpackWidthFast 12 rest
+  | _, _ => []
+
+private def decodeEkPolys (k : ℕ) (ekBytes : List Byte) : Fin k → List ℕ := fun i =>
+  unpackWidthFast 12 ((ekBytes.drop (i.val * 384)).take 384)
+
+private def compressNat (d x : ℕ) : ℕ :=
+  roundDiv (2 ^ d * (x % 3329)) 3329 % 2 ^ d
+
+private def decompressNat (d y : ℕ) : ℕ :=
+  roundDiv (3329 * (y % 2 ^ d)) (2 ^ d) % 3329
+
+private def fastEncapsU (k eta1 eta2 du : ℕ) (hk : k ≤ 4) (rho rSeed : List Byte) (i : Fin k) :
+    List ℕ :=
+  let colSum := sumModZip (List.ofFn fun j : Fin k =>
+    mulNTTsList (fastSampleNTT rho ⟨j.val, by omega⟩ ⟨i.val, by omega⟩)
+      (nttList (fastNoise eta1 rSeed ⟨j.val, by omega⟩)))
+  (addModZip (invNttList colSum) (fastNoise eta2 rSeed ⟨k + i.val, by omega⟩)).map (compressNat du)
+
+private theorem length_fastEncapsU (k eta1 eta2 du : ℕ) (hk : k ≤ 4) (rho rSeed : List Byte)
+    (i : Fin k) : (fastEncapsU k eta1 eta2 du hk rho rSeed i).length = 256 := by
+  simp only [fastEncapsU, List.length_map,
+    length_addModZip (length_invNttList _) (length_fastNoise _ _ _)]
+
+private def fastEncapsV (k eta1 eta2 dv : ℕ) (hk : k ≤ 4) (rSeed mBytes : List Byte)
+    (tHat : Fin k → List ℕ) : List ℕ :=
+  let vInner := invNttList (sumModZip (List.ofFn fun j : Fin k =>
+    mulNTTsList (tHat j) (nttList (fastNoise eta1 rSeed ⟨j.val, by omega⟩))))
+  let e2 := fastNoise eta2 rSeed ⟨2 * k, by omega⟩
+  List.zipWith3 (fun x y b => compressNat dv ((x + y + if b then 1665 else 0) % 3329))
+    vInner e2 (Keccak.bytesToBitsLE mBytes)
+
+private theorem length_fastEncapsV (k eta1 eta2 dv : ℕ) (hk : k ≤ 4) (rSeed mBytes : List Byte)
+    (hm : mBytes.length = 32) (tHat : Fin k → List ℕ) :
+    (fastEncapsV k eta1 eta2 dv hk rSeed mBytes tHat).length = 256 := by
+  simp only [fastEncapsV, length_zipWith3, length_invNttList, length_fastNoise,
+    Keccak.length_bytesToBitsLE, hm, min_self]
+
+private def bumpHeadMod (dv : ℕ) : List ℕ → List ℕ
+  | [] => []
+  | x :: xs => ((x + 1) % 2 ^ dv) :: xs
+
+private def fastDecryptBits (k eta1 du dv : ℕ) (hk : k ≤ 4) (sigma : List Byte)
+    (uLists : Fin k → List ℕ) (vList : List ℕ) : List Bool :=
+  let su := invNttList (sumModZip (List.ofFn fun j : Fin k =>
+    mulNTTsList (nttList ((uLists j).map (decompressNat du)))
+      (nttList (fastNoise eta1 sigma ⟨j.val, by omega⟩))))
+  List.zipWith (fun v s => decide (compressNat 1 ((3329 + decompressNat dv v - s) % 3329) = 1))
+    vList su
+
+private theorem seed32ToMsgBits_eq_bytesToBitsLE {P : Params} (h : P.IsStandard)
+    (m : Seed32) (c : Fin 256) :
+    seed32ToMsgBits h m (c.cast h.bounds.1.symm) =
+      (Keccak.bytesToBitsLE m.toList).getD c.val false := by
+  have h1 := congrArg (fun l => l.getD c.val false) (Keccak.ofFn_fixedBytesEquivBitsLE m)
+  rw [list_getD_eq_getElem _ _ (by rw [List.length_ofFn]; exact c.isLt), List.getElem_ofFn,
+    Fin.eta] at h1
+  simpa only [seed32ToMsgBits, Function.comp_apply, finCongr_apply, Fin.cast_cast, Fin.cast_refl,
+    id_eq] using h1
+
+private theorem compress_natCast_eq (d x : ℕ) :
+    compress 3329 d (x : ZMod 3329) = (compressNat d x : ZMod (2 ^ d)) := by
+  simp only [compress, compressNat, ZMod.val_natCast, ZMod.natCast_mod]
+
+private theorem decompress_natCast_eq (d y : ℕ) :
+    decompress 3329 d (y : ZMod (2 ^ d)) = (decompressNat d y : ZMod 3329) := by
+  simp only [decompress, decompressNat, ZMod.val_natCast, ZMod.natCast_mod]
+
+private theorem ntt_cbdNoise_eq {eta : ℕ} (heta : eta = 2 ∨ eta = 3) (seed : Seed32)
+    (seedLit : List Byte) (hseed : seed.toList = seedLit) (ctr : Byte)
+    (f : Fin 256 → ZMod 3329)
+    (hf : ∀ l : Fin 256, f l = ((cbdResidues 256 3329 eta
+        (Keccak.bytesToBitsLE (prf ⟨eta, heta⟩ seed ctr))).getD l.val 0 : ZMod 3329))
+    (c : Fin 256) :
+    ntt f c = ((nttList (fastNoise eta seedLit ctr)).getD c.val 0 : ZMod 3329) := by
+  rw [getD_nttList]
+  exact congrFun (congrArg ntt (funext fun l => by rw [hf l, fastNoise_eq_prf heta, hseed])) c
+
+private theorem mlkemKeyGenInternal_fst_eq_of_rows {P : Params} (h : P.IsStandard)
+    (pqSeed : MLKEMSeed) (rhoLit sigmaLit ekExp : List Byte) (hRhoLen : rhoLit.length = 32)
+    (ekRows : Fin P.k → List Byte)
+    (hG1 : evalByteSpongeFast Keccak.sha3512Layout 0x06
+      (pqSeed.d.toList ++ [⟨P.k, by rcases h with rfl | rfl | rfl <;> decide⟩]) 64 =
+      rhoLit ++ sigmaLit)
+    (hRows : ∀ i : Fin P.k,
+      pack12Pair (fastKeyGenRow P.k P.η₁ (by rcases h with rfl | rfl | rfl <;> decide)
+        rhoLit sigmaLit i) = ekRows i)
+    (hEk : (List.ofFn ekRows).flatten ++ rhoLit = ekExp) :
+    (mlkemKeyGenInternal (fipsMLKEMByteOracles P h (matrixFromSeedPrefix 840 P h)) pqSeed).1 =
+      ekExp := by
+  have hEqs : P.n = 256 ∧ P.q = 3329 ∧ (P.η₁ = 2 ∨ P.η₁ = 3) ∧ P.k ≤ 4 := by
+    rcases h with rfl | rfl | rfl <;> decide
+  cases P with | mk n q k η₁ η₂ du dv =>
+  obtain ⟨rfl, rfl, hη1, hk⟩ := hEqs
+  dsimp only at hη1 hk hG1 hRows
+  set O := fipsMLKEMByteOracles ⟨256, 3329, k, η₁, η₂, du, dv⟩ h (matrixFromSeedPrefix 840 _ h)
+  have hG1' := fipsMLKEMByteOracles_expandKeySeed _ h (matrixFromSeedPrefix 840 _ h) pqSeed.d
+  dsimp only at hG1'
+  rw [sha3512_eq_evalByteSpongeFast, hG1] at hG1'
+  set rho := (O.expandKeySeed pqSeed.d).1
+  set sigma := (O.expandKeySeed pqSeed.d).2
+  have hrho : rho.toList = rhoLit := hG1'.1.trans (List.take_left' hRhoLen)
+  have hsigma : sigma.toList = sigmaLit := hG1'.2.trans (List.drop_left' hRhoLen)
+  have hKN := fipsMLKEMByteOracles_expandKeyNoise _ h (matrixFromSeedPrefix 840 _ h) sigma
+  have hsHat (j : Fin k) (c : Fin 256) : ntt ((O.expandKeyNoise sigma).1 j) c =
+      ((nttList (fastNoise η₁ sigmaLit ⟨j.val, by omega⟩)).getD c.val 0 : ZMod 3329) :=
+    ntt_cbdNoise_eq hη1 sigma sigmaLit hsigma _ _
+      (fun l => by rw [congrFun (congrFun (congrArg Prod.fst hKN) j) l]) c
+  have heHat (i : Fin k) (c : Fin 256) : ntt ((O.expandKeyNoise sigma).2 i) c =
+      ((nttList (fastNoise η₁ sigmaLit ⟨k + i.val, by omega⟩)).getD c.val 0 : ZMod 3329) :=
+    ntt_cbdNoise_eq hη1 sigma sigmaLit hsigma _ _
+      (fun l => by rw [congrFun (congrFun (congrArg Prod.snd hKN) i) l]) c
+  have hpk (i : Fin k) :
+      nttPoly h ((moduleLWEKeyGen (O.expandMatrix rho)
+        (O.expandKeyNoise sigma).1 (O.expandKeyNoise sigma).2).2 i) =
+        fun c => ((fastKeyGenRow k η₁ hk rhoLit sigmaLit i).getD c.val 0 : ZMod 3329) := by
+    funext c
+    have hmulL : ∀ x ∈ List.ofFn (fun j : Fin k =>
+        mulNTTsList (fastSampleNTT rhoLit ⟨i.val, by omega⟩ ⟨j.val, by omega⟩)
+          (nttList (fastNoise η₁ sigmaLit ⟨j.val, by omega⟩))), x.length = 256 := by
+      intro x hx; obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hx; exact length_mulNTTsList _ _
+    rw [nttPoly_eq_ntt h]
+    simp only [moduleLWEKeyGen, Pi.add_apply]
+    rw [ntt_add, Pi.add_apply, fastKeyGenRow,
+      getD_addModZip (length_sumModZip _ hmulL) (length_nttList _), ← heHat i c]
+    have hA (j : Fin k) (l : Fin 256) : ntt (O.expandMatrix rho i j) l =
+        ((fastSampleNTT rhoLit ⟨i.val, by omega⟩ ⟨j.val, by omega⟩).getD l.val 0 : ZMod 3329) := by
+      rw [fipsMLKEMByteOracles_expandMatrix]
+      have hM := nttPoly_matrixFromSeedPrefix h rho i j l
+      rw [nttPoly_eq_ntt h, hrho] at hM; exact hM
+    rw [show ntt (moduleSISMap (O.expandMatrix rho) (O.expandKeyNoise sigma).1 i) c =
+        ((sumModZip (List.ofFn fun j : Fin k =>
+          mulNTTsList (fastSampleNTT rhoLit ⟨i.val, by omega⟩ ⟨j.val, by omega⟩)
+            (nttList (fastNoise η₁ sigmaLit ⟨j.val, by omega⟩)))).getD c.val 0 : ZMod 3329) from
+      ntt_innerPoly_eq_sumModZip (O.expandMatrix rho i) (O.expandKeyNoise sigma).1 _ _ hA hsHat c]
+  simp only [mlkemKeyGenInternal]
+  rw [show (fun i => nttPoly h ((moduleLWEKeyGen (O.expandMatrix rho)
+        (O.expandKeyNoise sigma).1 (O.expandKeyNoise sigma).2).2 i)) =
+      (fun i c => ((fastKeyGenRow k η₁ hk rhoLit sigmaLit i).getD c.val 0 : ZMod 3329))
+    from funext hpk,
+    encodeEncapsKeyBytes_pack12 h _ (length_fastKeyGenRow k η₁ hk rhoLit sigmaLit)
+      (getD_fastKeyGenRow_lt k η₁ hk rhoLit sigmaLit) rho, hrho,
+    show (fun i : Fin k => pack12Pair (fastKeyGenRow k η₁ hk rhoLit sigmaLit i)) = ekRows
+      from funext hRows, hEk]
+
+private theorem encrypt_eq_fastEncaps {k η₁ η₂ du dv : ℕ}
+    (h : (⟨256, 3329, k, η₁, η₂, du, dv⟩ : Params).IsStandard)
+    (hk : k ≤ 4) (rhoLit rSeedLit : List Byte) (hRhoLen : rhoLit.length = 32)
+    (tHat : Fin k → List ℕ) (mSeed : Seed32)
+    (r e₁ : Fin k → Fin 256 → ZMod 3329) (e₂ : Fin 256 → ZMod 3329)
+    (hrHat : ∀ j c, ntt (r j) c =
+      ((nttList (fastNoise η₁ rSeedLit ⟨j.val, by omega⟩)).getD c.val 0 : ZMod 3329))
+    (he1 : ∀ i c, e₁ i c = ((fastNoise η₂ rSeedLit ⟨k + i.val, by omega⟩).getD c.val 0 : ZMod 3329))
+    (he2 : ∀ c, e₂ c = ((fastNoise η₂ rSeedLit ⟨2 * k, by omega⟩).getD c.val 0 : ZMod 3329)) :
+    let P : Params := ⟨256, 3329, k, η₁, η₂, du, dv⟩
+    let O := fipsMLKEMByteOracles P h (matrixFromSeedPrefix 840 P h)
+    let ek : EncapsKey P :=
+      ⟨fun i c => ((tHat i).getD c.val 0 : ZMod 3329), FixedBytes.ofListExact rhoLit hRhoLen⟩
+    encrypt P (encapsKeyToPublicKey O ek) (seed32ToMsgBits h mSeed) (r, e₁, e₂) =
+      (fun i c => ((fastEncapsU k η₁ η₂ du hk rhoLit rSeedLit i).getD c.val 0 : ZMod (2 ^ du)),
+       fun c => ((fastEncapsV k η₁ η₂ dv hk rSeedLit mSeed.toList tHat).getD c.val 0 :
+         ZMod (2 ^ dv))) := by
+  refine Prod.ext (funext fun i => funext fun c => ?_) (funext fun c => ?_)
+  · simp only [encrypt, compressCiphertext, encryptRaw, compressPoly_apply, Pi.add_apply,
+      encapsKeyToPublicKey, fipsMLKEMByteOracles_expandMatrix]
+    change compress 3329 du (innerPoly (fun j =>
+        matrixFromSeedPrefix 840 _ h (FixedBytes.ofListExact rhoLit hRhoLen) j i) r c + e₁ i c) = _
+    rw [innerPoly_eq_invNttList _ _ _ _ (fun j l => by
+      have hA := nttPoly_matrixFromSeedPrefix h (FixedBytes.ofListExact rhoLit hRhoLen) j i l
+      rw [nttPoly_eq_ntt h, FixedBytes.toList_ofListExact] at hA; exact hA) hrHat c, he1 i c,
+      ← getD_addModZip (length_invNttList _) (length_fastNoise _ _ _) c,
+      compress_natCast_eq,
+      list_getD_eq_getElem (fastEncapsU k η₁ η₂ du hk rhoLit rSeedLit i) 0
+        (by rw [length_fastEncapsU]; exact c.isLt)]
+    simp only [fastEncapsU, List.getElem_map]
+    rw [← list_getD_eq_getElem _ 0
+      (by rw [length_addModZip (length_invNttList _) (length_fastNoise _ _ _)]; exact c.isLt)]
+  · simp only [encrypt, compressCiphertext, encryptRaw, compressPoly_apply, Pi.add_apply,
+      encapsKeyToPublicKey, messagePoly, decompressPoly_apply]
+    have hmsg : decompress 3329 1 (if seed32ToMsgBits h mSeed c then 1 else 0) =
+        (((if (Keccak.bytesToBitsLE mSeed.toList).getD c.val false then 1665 else 0 : ℕ)) :
+          ZMod 3329) := by
+      have hmb : seed32ToMsgBits h mSeed c =
+          (Keccak.bytesToBitsLE mSeed.toList).getD c.val false :=
+        seed32ToMsgBits_eq_bytesToBitsLE h mSeed c
+      rw [hmb]
+      cases (Keccak.bytesToBitsLE mSeed.toList).getD c.val false <;> decide
+    rw [innerPoly_eq_invNttList _ _ _ _ (fun j l => by
+      rw [← nttPoly_eq_ntt h, nttPoly_invNttPoly]) hrHat c, he2 c, hmsg,
+      ← Nat.cast_add, ← Nat.cast_add, ← ZMod.natCast_mod, compress_natCast_eq, fastEncapsV,
+      getD_zipWith3 _ 0 0 false 0 _ _ _ c.val (by rw [length_invNttList]; exact c.isLt)
+        (by rw [length_fastNoise]; exact c.isLt)
+        (by rw [Keccak.length_bytesToBitsLE, FixedBytes.length_toList]; exact c.isLt)]
+
+private theorem mlkemEncapsInternal_eq_of_chunks {P : Params} (h : P.IsStandard)
+    {duW dvW : CodecWidth} (hdu : duW.val = P.du) (hdv : dvW.val = P.dv)
+    (hduLe : duW.val ≤ 11) (hdvLe : dvW.val ≤ 11)
+    (ekBytes : List Byte) (mSeed : Seed32) (tHat : Fin P.k → List ℕ)
+    (rhoLit rSeedLit kLit ctVBytes ctExp : List Byte) (ctUChunks : Fin P.k → List Byte)
+    (hRhoLen : rhoLit.length = 32) (hKLen : kLit.length = 32)
+    (hTHatLen : ∀ i, (tHat i).length = 256)
+    (hTHatLt : ∀ i c, c < 256 → (tHat i).getD c 0 < 3329)
+    (hEkPack : (List.ofFn fun i : Fin P.k => pack12Pair (tHat i)).flatten ++ rhoLit = ekBytes)
+    (hG2 : evalByteSpongeFast Keccak.sha3512Layout 0x06
+      (mSeed.toList ++ evalByteSpongeFast Keccak.shake256Layout 0x06 ekBytes 32) 64 =
+      kLit ++ rSeedLit)
+    (hU : ∀ i : Fin P.k,
+      packWidthBytes P.du (fastEncapsU P.k P.η₁ P.η₂ P.du
+        (by rcases h with rfl | rfl | rfl <;> decide) rhoLit rSeedLit i) = ctUChunks i)
+    (hV : packWidthBytes P.dv (fastEncapsV P.k P.η₁ P.η₂ P.dv
+        (by rcases h with rfl | rfl | rfl <;> decide) rSeedLit mSeed.toList tHat) = ctVBytes)
+    (hCt : (List.ofFn ctUChunks).flatten ++ ctVBytes = ctExp) :
+    mlkemEncapsInternal (fipsMLKEMByteOracles P h (matrixFromSeedPrefix 840 P h)) ekBytes mSeed =
+      some (ctExp, kLit) := by
+  have hEqs : P.n = 256 ∧ P.q = 3329 ∧ (P.η₁ = 2 ∨ P.η₁ = 3) ∧ (P.η₂ = 2 ∨ P.η₂ = 3) ∧ P.k ≤ 4 := by
+    rcases h with rfl | rfl | rfl <;> decide
+  cases P with | mk n q k η₁ η₂ du dv =>
+  obtain ⟨rfl, rfl, hη1, hη2, hk⟩ := hEqs
+  dsimp only at hη1 hη2 hk hU hV
+  set O := fipsMLKEMByteOracles ⟨256, 3329, k, η₁, η₂, du, dv⟩ h (matrixFromSeedPrefix 840 _ h)
+  let rho : Seed32 := FixedBytes.ofListExact rhoLit hRhoLen
+  let ek : EncapsKey ⟨256, 3329, k, η₁, η₂, du, dv⟩ :=
+    ⟨fun i c => ((tHat i).getD c.val 0 : ZMod 3329), rho⟩
+  have hdecEK : decodeEncapsKeyBytes h ekBytes = some ek := by
+    rw [← hEkPack, ← FixedBytes.toList_ofListExact rhoLit hRhoLen,
+      ← encodeEncapsKeyBytes_pack12 h tHat hTHatLen hTHatLt rho, decodeEncapsKeyBytes_encode]
+  have hG2' := fipsMLKEMByteOracles_deriveKeyCoins _ h (matrixFromSeedPrefix 840 _ h)
+    mSeed (O.hashEK ekBytes)
+  have hHEK : (O.hashEK ekBytes).toList =
+      evalByteSpongeFast Keccak.shake256Layout 0x06 ekBytes 32 := by
+    rw [fipsMLKEMByteOracles_hashEK, FixedBytes.toList_ofListExact, sha3256_eq_evalByteSpongeFast]
+  dsimp only at hG2'
+  rw [hHEK, sha3512_eq_evalByteSpongeFast, hG2] at hG2'
+  set rSeed := (O.deriveKeyCoins mSeed (O.hashEK ekBytes)).2
+  have hrSeed : rSeed.toList = rSeedLit := hG2'.2.trans (List.drop_left' hKLen)
+  have hEN := fipsMLKEMByteOracles_expandEncNoise _ h (matrixFromSeedPrefix 840 _ h) rSeed
+  have hctEq := encrypt_eq_fastEncaps h hk rhoLit rSeedLit hRhoLen tHat mSeed
+    (O.expandEncNoise rSeed).1 (O.expandEncNoise rSeed).2.1 (O.expandEncNoise rSeed).2.2
+    (fun j c => ntt_cbdNoise_eq hη1 _ _ hrSeed _ _
+      (fun l => by rw [congrFun (congrFun (congrArg Prod.fst hEN) j) l]) c)
+    (fun i c => by
+      rw [congrFun (congrFun (congrArg (fun p => p.2.1) hEN) i) c]
+      dsimp only; rw [fastNoise_eq_prf hη2, hrSeed])
+    (fun c => by
+      rw [congrFun (congrArg (fun p => p.2.2) hEN) c]
+      dsimp only; rw [fastNoise_eq_prf hη2, hrSeed])
+  simp only [mlkemEncapsInternal, hdecEK, Option.map_some, Option.some.injEq, Prod.mk.injEq]
+  refine ⟨?_, hG2'.1.trans (List.take_left' hKLen)⟩
+  rw [hctEq, encodeCiphertextBytes_packWidth h hdu hdv hduLe hdvLe _ _
+    (length_fastEncapsU k η₁ η₂ du hk rhoLit rSeedLit)
+    (length_fastEncapsV k η₁ η₂ dv hk rSeedLit mSeed.toList (FixedBytes.length_toList _) tHat),
+    show (fun i : Fin k => packWidthBytes du (fastEncapsU k η₁ η₂ du hk rhoLit rSeedLit i)) =
+      ctUChunks from funext hU, hV, hCt]
+
+private theorem decrypt_eq_of_fastDecryptBits {P : Params} (h : P.IsStandard)
+    (pqSeed : MLKEMSeed) (rhoLit sigmaLit : List Byte) (hRhoLen : rhoLit.length = 32)
+    (uLists : Fin P.k → List ℕ) (vList : List ℕ) (hvLen : vList.length = 256)
+    (mSeed : Seed32)
+    (hG1 : evalByteSpongeFast Keccak.sha3512Layout 0x06
+      (pqSeed.d.toList ++ [⟨P.k, by rcases h with rfl | rfl | rfl <;> decide⟩]) 64 =
+      rhoLit ++ sigmaLit)
+    (hDec : fastDecryptBits P.k P.η₁ P.du P.dv
+      (by rcases h with rfl | rfl | rfl <;> decide) sigmaLit uLists vList =
+      Keccak.bytesToBitsLE mSeed.toList) :
+    let O := fipsMLKEMByteOracles P h (matrixFromSeedPrefix 840 P h)
+    let ct : Ciphertext P :=
+      (fun i c => ((uLists i).getD c.val 0 : ZMod (2 ^ P.du)),
+       fun c => (vList.getD c.val 0 : ZMod (2 ^ P.dv)))
+    decrypt P (mlkemKeyGenInternal O pqSeed).2.sk ct = seed32ToMsgBits h mSeed := by
+  have hEqs : P.n = 256 ∧ P.q = 3329 ∧ (P.η₁ = 2 ∨ P.η₁ = 3) ∧ P.k ≤ 4 := by
+    rcases h with rfl | rfl | rfl <;> decide
+  cases P with | mk n q k η₁ η₂ du dv =>
+  obtain ⟨rfl, rfl, hη1, hk⟩ := hEqs
+  dsimp only at hη1 hk hG1 hDec
+  set O := fipsMLKEMByteOracles ⟨256, 3329, k, η₁, η₂, du, dv⟩ h (matrixFromSeedPrefix 840 _ h)
+  have hG1' := fipsMLKEMByteOracles_expandKeySeed _ h (matrixFromSeedPrefix 840 _ h) pqSeed.d
+  dsimp only at hG1'
+  rw [sha3512_eq_evalByteSpongeFast, hG1] at hG1'
+  set sigma := (O.expandKeySeed pqSeed.d).2
+  have hsigma : sigma.toList = sigmaLit := hG1'.2.trans (List.drop_left' hRhoLen)
+  have hKN := fipsMLKEMByteOracles_expandKeyNoise _ h (matrixFromSeedPrefix 840 _ h) sigma
+  have hsHat (j : Fin k) (c : Fin 256) : ntt ((O.expandKeyNoise sigma).1 j) c =
+      ((nttList (fastNoise η₁ sigmaLit ⟨j.val, by omega⟩)).getD c.val 0 : ZMod 3329) :=
+    ntt_cbdNoise_eq hη1 sigma sigmaLit hsigma _ _
+      (fun l => by rw [congrFun (congrFun (congrArg Prod.fst hKN) j) l]) c
+  have huHat (j : Fin k) (c : Fin 256) :
+      ntt (decompressPoly 3329 du fun l => ((uLists j).getD l.val 0 : ZMod (2 ^ du))) c =
+        ((nttList ((uLists j).map (decompressNat du))).getD c.val 0 : ZMod 3329) := by
+    rw [getD_nttList]
+    refine congrFun (congrArg ntt (funext fun l => ?_)) c
+    rw [decompressPoly_apply, decompress_natCast_eq]
+    by_cases hl : l.val < (uLists j).length
+    · rw [list_getD_eq_getElem _ _ hl, list_getD_eq_getElem _ _ (by rw [List.length_map]; exact hl),
+        List.getElem_map]
+    · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega), Option.getD_none,
+        List.getD_eq_getElem?_getD, List.getElem?_eq_none (by rw [List.length_map]; omega),
+        Option.getD_none]
+      have hdiv0 : 2 ^ du / (2 * 2 ^ du) = 0 :=
+        Nat.div_eq_of_lt (by have := Nat.two_pow_pos du; omega)
+      simp only [decompressNat, Nat.zero_mod, mul_zero, roundDiv, Nat.zero_add, hdiv0]
+  funext c
+  have hbit := congrArg (fun l => l.getD c.val false) hDec
+  have hmb : seed32ToMsgBits h mSeed c = (Keccak.bytesToBitsLE mSeed.toList).getD c.val false :=
+    seed32ToMsgBits_eq_bytesToBitsLE h mSeed c
+  rw [← hmb] at hbit; rw [← hbit]
+  simp only [decrypt, mlkemKeyGenInternal, moduleLWEKeyGen, decompressCiphertext, Pi.sub_apply,
+    decompressPoly_apply, decompress_natCast_eq]
+  rw [innerPoly_eq_invNttList _ _ _ _ huHat hsHat c]
+  set su := invNttList (sumModZip (List.ofFn fun j : Fin k =>
+    mulNTTsList (nttList ((uLists j).map (decompressNat du)))
+      (nttList (fastNoise η₁ sigmaLit ⟨j.val, by omega⟩))))
+  have hsuLt : su.getD c.val 0 < 3329 := getD_invNttList_lt _ _
+  have hsub : (decompressNat dv (vList.getD c.val 0) : ZMod 3329) - (su.getD c.val 0 : ZMod 3329) =
+      (((3329 + decompressNat dv (vList.getD c.val 0) - su.getD c.val 0) % 3329 : ℕ) :
+        ZMod 3329) := by
+    rw [ZMod.natCast_mod, Nat.cast_sub (by omega), Nat.cast_add, ZMod.natCast_self, zero_add]
+  rw [hsub, compress_natCast_eq]; dsimp only [fastDecryptBits]
+  rw [list_getD_eq_getElem _ false
+        (by rw [List.length_zipWith, hvLen, length_invNttList, min_self]; exact c.isLt),
+    List.getElem_zipWith, ← list_getD_eq_getElem vList 0 (by rw [hvLen]; exact c.isLt),
+    ← list_getD_eq_getElem su 0 (by rw [length_invNttList]; exact c.isLt)]
+  have hlt2 : compressNat 1
+      ((3329 + decompressNat dv (vList.getD c.val 0) - su.getD c.val 0) % 3329) < 2 :=
+    Nat.mod_lt _ (by decide)
+  exact decide_eq_decide.mpr ⟨fun heq => by
+      have hv := congrArg ZMod.val heq
+      rw [ZMod.val_natCast, pow_one, Nat.mod_eq_of_lt hlt2, ZMod.val_one] at hv; exact hv,
+    fun heq => by rw [heq]; rfl⟩
+
+private theorem mlkemDecaps_eq_of_fastDecrypt {P : Params} (h : P.IsStandard)
+    {duW dvW : CodecWidth} (hdu : duW.val = P.du) (hdv : dvW.val = P.dv)
+    (hduLe : duW.val ≤ 11) (hdvLe : dvW.val ≤ 11)
+    (pqSeed : MLKEMSeed) (mSeed : Seed32) (rhoLit sigmaLit ekExp ctExp ssExp : List Byte)
+    (hRhoLen : rhoLit.length = 32)
+    (uLists : Fin P.k → List ℕ) (vList : List ℕ)
+    (huLen : ∀ i, (uLists i).length = 256) (hvLen : vList.length = 256)
+    (hG1 : evalByteSpongeFast Keccak.sha3512Layout 0x06
+      (pqSeed.d.toList ++ [⟨P.k, by rcases h with rfl | rfl | rfl <;> decide⟩]) 64 =
+      rhoLit ++ sigmaLit)
+    (hEk : (mlkemKeyGenInternal (fipsMLKEMByteOracles P h (matrixFromSeedPrefix 840 P h))
+      pqSeed).1 = ekExp)
+    (hEnc : mlkemEncapsInternal (fipsMLKEMByteOracles P h (matrixFromSeedPrefix 840 P h))
+      ekExp mSeed = some (ctExp, ssExp))
+    (hCtPack : (List.ofFn fun i : Fin P.k => packWidthBytes P.du (uLists i)).flatten ++
+      packWidthBytes P.dv vList = ctExp)
+    (hDec : fastDecryptBits P.k P.η₁ P.du P.dv
+      (by rcases h with rfl | rfl | rfl <;> decide) sigmaLit uLists vList =
+      Keccak.bytesToBitsLE mSeed.toList) :
+    mlkemDecaps (fipsMLKEMByteOracles P h (matrixFromSeedPrefix 840 P h))
+      (encodeMLKEMSeed pqSeed) ctExp = some ssExp := by
+  set O := fipsMLKEMByteOracles P h (matrixFromSeedPrefix 840 P h)
+  let ct : Ciphertext P :=
+    (fun i c => ((uLists i).getD c.val 0 : ZMod (2 ^ P.du)),
+     fun c => (vList.getD c.val 0 : ZMod (2 ^ P.dv)))
+  have hEncEq : mlkemEncapsInternal O (mlkemKeyGenInternal O pqSeed).1 mSeed =
+      some (encodeCiphertextBytes h (encrypt P (mlkemKeyGenInternal O pqSeed).2.pk
+        (seed32ToMsgBits h mSeed)
+        (O.expandEncNoise (O.deriveKeyCoins mSeed (O.hashEK (mlkemKeyGenInternal O pqSeed).1)).2)),
+        (O.deriveKeyCoins mSeed (O.hashEK (mlkemKeyGenInternal O pqSeed).1)).1.toList) := by
+    simp only [mlkemEncapsInternal, decodeEncapsKeyBytes_mlkemKeyGenInternal,
+      toPublicKey_mlkemKeyGenInternal, Option.map_some]
+  rw [← hEk] at hEnc
+  rw [hEnc] at hEncEq
+  simp only [Option.some.injEq, Prod.mk.injEq] at hEncEq
+  have hctEq : encrypt P (mlkemKeyGenInternal O pqSeed).2.pk (seed32ToMsgBits h mSeed)
+      (O.expandEncNoise (O.deriveKeyCoins mSeed
+        (O.hashEK (mlkemKeyGenInternal O pqSeed).1)).2) = ct :=
+    encodeCiphertextBytes_injective h (hEncEq.1.symm.trans
+      (hCtPack.symm.trans (encodeCiphertextBytes_packWidth h hdu hdv hduLe hdvLe uLists vList
+        huLen hvLen).symm))
+  have hdec := decrypt_eq_of_fastDecryptBits h pqSeed rhoLit sigmaLit hRhoLen uLists vList hvLen
+    mSeed hG1 hDec
+  change decrypt P (mlkemKeyGenInternal O pqSeed).2.sk ct = seed32ToMsgBits h mSeed at hdec
+  rw [← hctEq] at hdec
+  have hres := (mlkemDecaps_encapsInternal_of_decrypt_eq O pqSeed mSeed hdec).2
+  rwa [← hEncEq.1, ← hEncEq.2] at hres
+
+private theorem mlkemDecaps_tampered_eq_reject {P : Params} (h : P.IsStandard)
+    {duW dvW : CodecWidth} (hdu : duW.val = P.du) (hdv : dvW.val = P.dv)
+    (hduLe : duW.val ≤ 11) (hdvLe : dvW.val ≤ 11)
+    (pqSeed : MLKEMSeed) (mSeed : Seed32) (rhoLit sigmaLit ekExp ctExp ssExp ctBad : List Byte)
+    (hRhoLen : rhoLit.length = 32)
+    (uLists : Fin P.k → List ℕ) (vBad : List ℕ)
+    (huLen : ∀ i, (uLists i).length = 256) (hvLen : vBad.length = 256)
+    (hG1 : evalByteSpongeFast Keccak.sha3512Layout 0x06
+      (pqSeed.d.toList ++ [⟨P.k, by rcases h with rfl | rfl | rfl <;> decide⟩]) 64 =
+      rhoLit ++ sigmaLit)
+    (hEk : (mlkemKeyGenInternal (fipsMLKEMByteOracles P h (matrixFromSeedPrefix 840 P h))
+      pqSeed).1 = ekExp)
+    (hEnc : mlkemEncapsInternal (fipsMLKEMByteOracles P h (matrixFromSeedPrefix 840 P h))
+      ekExp mSeed = some (ctExp, ssExp))
+    (hCtBadPack : (List.ofFn fun i : Fin P.k => packWidthBytes P.du (uLists i)).flatten ++
+      packWidthBytes P.dv vBad = ctBad)
+    (hDecBad : fastDecryptBits P.k P.η₁ P.du P.dv
+      (by rcases h with rfl | rfl | rfl <;> decide) sigmaLit uLists vBad =
+      Keccak.bytesToBitsLE mSeed.toList)
+    (hne : ctExp ≠ ctBad) :
+    let O := fipsMLKEMByteOracles P h (matrixFromSeedPrefix 840 P h)
+    mlkemDecaps O (encodeMLKEMSeed pqSeed) ctBad = some (O.rejectKey pqSeed.z ctBad).toList := by
+  set O := fipsMLKEMByteOracles P h (matrixFromSeedPrefix 840 P h)
+  let ct : Ciphertext P :=
+    (fun i c => ((uLists i).getD c.val 0 : ZMod (2 ^ P.du)),
+     fun c => (vBad.getD c.val 0 : ZMod (2 ^ P.dv)))
+  have hEncBad : encodeCiphertextBytes h ct = ctBad :=
+    (encodeCiphertextBytes_packWidth h hdu hdv hduLe hdvLe uLists vBad huLen hvLen).trans hCtBadPack
+  have hDecBad' := decrypt_eq_of_fastDecryptBits h pqSeed rhoLit sigmaLit hRhoLen uLists vBad hvLen
+    mSeed hG1 hDecBad
+  dsimp only at hDecBad'
+  have hEncEq : mlkemEncapsInternal O (mlkemKeyGenInternal O pqSeed).1 mSeed =
+      some (encodeCiphertextBytes h (encrypt P (mlkemKeyGenInternal O pqSeed).2.pk
+        (seed32ToMsgBits h mSeed)
+        (O.expandEncNoise (O.deriveKeyCoins mSeed (O.hashEK (mlkemKeyGenInternal O pqSeed).1)).2)),
+        (O.deriveKeyCoins mSeed (O.hashEK (mlkemKeyGenInternal O pqSeed).1)).1.toList) := by
+    simp only [mlkemEncapsInternal, decodeEncapsKeyBytes_mlkemKeyGenInternal,
+      toPublicKey_mlkemKeyGenInternal, Option.map_some]
+  rw [← hEk] at hEnc
+  rw [hEnc] at hEncEq
+  simp only [Option.some.injEq, Prod.mk.injEq] at hEncEq
+  have hpkH : (mlkemKeyGenInternal O pqSeed).2.pkHash =
+      O.hashEK (mlkemKeyGenInternal O pqSeed).1 := by
+    simp only [mlkemKeyGenInternal]
+  have hreNe : encrypt P (mlkemKeyGenInternal O pqSeed).2.pk
+      (decrypt P (mlkemKeyGenInternal O pqSeed).2.sk ct)
+      (O.expandEncNoise (O.deriveKeyCoins
+        (msgBitsToSeed32 h (decrypt P (mlkemKeyGenInternal O pqSeed).2.sk ct))
+        (mlkemKeyGenInternal O pqSeed).2.pkHash).2) ≠ ct := by
+    rw [hDecBad', msgBitsToSeed32_seed32ToMsgBits, hpkH]
+    intro heq
+    have hbytes := congrArg (encodeCiphertextBytes h) heq
+    rw [hEncBad] at hbytes
+    exact hne (hEncEq.1.trans hbytes)
+  rw [← hEncBad]
+  exact mlkemDecaps_eq_rejectKey_of_reencrypt_ne O pqSeed ct hreNe
+
+private def width4 : CodecWidth := ⟨4, by decide, by decide⟩
+private def width5 : CodecWidth := ⟨5, by decide, by decide⟩
+
+/-! #### NIST ACVP ML-KEM-512 `tc1` (KeyGen & Encaps) Literals -/
+
+private def acvp512KgSeed : List Byte :=
+  [0x65, 0xc4, 0x7c, 0x50, 0x81, 0xa7, 0x88, 0x04, 0x40, 0x13, 0xae, 0xbd,
+   0x3f, 0x96, 0x9b, 0xb2, 0x55, 0xf3, 0x13, 0x33, 0xe0, 0x28, 0xc5, 0xea,
+   0x76, 0xae, 0xb0, 0x49, 0xba, 0x08, 0x6a, 0x67, 0xf7, 0x9e, 0x9f, 0x44,
+   0x3e, 0xa5, 0xc7, 0xa8, 0xe6, 0x87, 0xab, 0x79, 0xcf, 0x36, 0xac, 0x52,
+   0x1f, 0x40, 0xb7, 0x77, 0xbb, 0x09, 0x73, 0x05, 0x08, 0xba, 0xf6, 0x49,
+   0x50, 0x6e, 0x8c, 0xec]
+
+private def acvp512KgSeedRec : MLKEMSeed :=
+  ⟨FixedBytes.ofListExact (acvp512KgSeed.take 32) (by decide),
+   FixedBytes.ofListExact (acvp512KgSeed.drop 32) (by decide)⟩
+
+private def acvp512Rho : List Byte :=
+  [0xc5, 0x44, 0xd2, 0xc1, 0x95, 0x25, 0x50, 0x08, 0x0a, 0xb3, 0xb1, 0xae,
+   0x8c, 0xe7, 0xc2, 0xfd, 0x77, 0xc7, 0x72, 0xe6, 0x08, 0xad, 0xbd, 0xed,
+   0x1f, 0xc6, 0x36, 0x80, 0xda, 0x45, 0xce, 0xc9]
+
+private def acvp512Sigma : List Byte :=
+  [0x31, 0x89, 0xcd, 0x41, 0x7c, 0x87, 0x23, 0xd7, 0x4d, 0x0b, 0x8c, 0xae,
+   0x1d, 0x15, 0xdc, 0x5b, 0xc0, 0x53, 0x7b, 0x68, 0x7e, 0x22, 0x0b, 0x2e,
+   0x32, 0x79, 0x23, 0xb8, 0xcd, 0x2f, 0xfc, 0xc1]
+
+private def acvp512KgEk : List Byte :=
+  [0x4d, 0x95, 0x08, 0x24, 0xea, 0x67, 0xce, 0xf0, 0x88, 0x56, 0xf0, 0x17,
+   0x2e, 0xac, 0x02, 0x6e, 0x02, 0xc7, 0x13, 0xb4, 0x76, 0xcd, 0xd7, 0x68,
+   0xff, 0x07, 0xc8, 0x38, 0xf3, 0x6a, 0x65, 0xc8, 0x50, 0xb0, 0xa5, 0xaf,
+   0x11, 0xa6, 0x35, 0x88, 0x00, 0x98, 0xef, 0x3c, 0x41, 0x62, 0x5a, 0x99,
+   0x5b, 0x08, 0x67, 0x52, 0x74, 0x2a, 0x22, 0x74, 0x80, 0x53, 0x40, 0xba,
+   0xc5, 0x33, 0x6f, 0x16, 0x45, 0xba, 0x7a, 0xeb, 0x55, 0xed, 0x12, 0x31,
+   0x08, 0x9b, 0x5d, 0x5f, 0xe2, 0xc3, 0x9a, 0x20, 0x8b, 0xfa, 0x1b, 0xce,
+   0xb8, 0xfc, 0x8d, 0x24, 0x63, 0x7c, 0x78, 0x4a, 0xa0, 0x31, 0x8a, 0xc7,
+   0x91, 0x25, 0x68, 0x31, 0xc1, 0x04, 0x37, 0xcc, 0x9a, 0x39, 0x98, 0x12,
+   0x76, 0x34, 0xce, 0x6b, 0x5b, 0xbb, 0x20, 0xa5, 0x7d, 0xa1, 0x96, 0xaa,
+   0xb7, 0x04, 0x48, 0xe3, 0x10, 0x28, 0xf7, 0x68, 0x82, 0xa3, 0x6c, 0x5c,
+   0x3d, 0x19, 0x47, 0x65, 0x75, 0x52, 0x4d, 0x8a, 0x74, 0x2b, 0xa8, 0x35,
+   0x7e, 0x31, 0x28, 0xcd, 0x11, 0xc4, 0xa1, 0x50, 0x89, 0x7b, 0x14, 0x3c,
+   0x21, 0x69, 0x7c, 0x4d, 0xca, 0x87, 0x0e, 0xa3, 0x4b, 0x2a, 0x5a, 0x79,
+   0x19, 0x03, 0x17, 0xb9, 0x81, 0x8f, 0xcb, 0xd6, 0x35, 0x68, 0x0b, 0x09,
+   0xaa, 0xa8, 0x49, 0xe9, 0x04, 0x16, 0x4a, 0x11, 0x6f, 0x7a, 0x00, 0x6a,
+   0x6b, 0xf3, 0x09, 0xbb, 0x6a, 0x44, 0xf4, 0x02, 0xa8, 0xbc, 0x42, 0xa4,
+   0xea, 0x77, 0x59, 0x4b, 0xe7, 0x93, 0x10, 0x16, 0xb3, 0xbf, 0xdb, 0x4f,
+   0x9a, 0xac, 0xae, 0x37, 0xd3, 0x75, 0x15, 0x0c, 0x72, 0xcc, 0xb2, 0xcd,
+   0x06, 0xd4, 0x78, 0x8d, 0xa0, 0xa5, 0x9e, 0xb0, 0x4d, 0x87, 0x38, 0x24,
+   0x88, 0xf7, 0x3d, 0x49, 0x18, 0x0d, 0x0a, 0xbb, 0x56, 0x41, 0xb2, 0x09,
+   0xcc, 0x6c, 0x7f, 0x3a, 0x91, 0x5d, 0xa1, 0xb0, 0xb8, 0x8d, 0x47, 0x26,
+   0xb7, 0x10, 0x2d, 0x82, 0xa5, 0x30, 0xe1, 0xa5, 0x7f, 0x92, 0xfa, 0x47,
+   0x05, 0x15, 0x34, 0x2b, 0x20, 0x81, 0x21, 0x33, 0x19, 0x9f, 0x11, 0x04,
+   0x62, 0x74, 0xcc, 0x4e, 0xd3, 0xb6, 0x75, 0xc2, 0x5f, 0xea, 0xc7, 0x16,
+   0xa2, 0x49, 0x9e, 0x7c, 0xf5, 0xb9, 0x0c, 0xf5, 0x38, 0xd0, 0xb8, 0x33,
+   0xd9, 0x1c, 0x73, 0x61, 0x17, 0x4f, 0xc6, 0xeb, 0x6f, 0x95, 0x06, 0x31,
+   0xdb, 0x04, 0x45, 0x62, 0x19, 0xa7, 0x33, 0x5b, 0x85, 0x97, 0x8c, 0x9d,
+   0xeb, 0xb3, 0x24, 0xf2, 0xe0, 0x88, 0x99, 0xf9, 0x6c, 0x23, 0xc4, 0x80,
+   0x44, 0x0b, 0x63, 0xfb, 0xe4, 0xcc, 0xf8, 0x97, 0x59, 0x5d, 0x38, 0x40,
+   0x18, 0x71, 0x9e, 0xc2, 0x28, 0x1e, 0x81, 0x41, 0xa1, 0xaf, 0x18, 0x8f,
+   0x0d, 0x9c, 0x3f, 0x0a, 0x00, 0x5d, 0xb0, 0x6a, 0x57, 0x0b, 0xb7, 0x77,
+   0xdd, 0xd7, 0x11, 0x72, 0x25, 0x5a, 0x1d, 0x83, 0xa0, 0xfe, 0xc8, 0x52,
+   0xe8, 0xb2, 0x73, 0x32, 0xb8, 0x87, 0x80, 0x0c, 0x24, 0xdf, 0x5b, 0x06,
+   0xec, 0xec, 0x15, 0x5b, 0xd6, 0xcf, 0x52, 0x33, 0x4b, 0x7b, 0xa9, 0x23,
+   0x3e, 0x0a, 0x03, 0xc8, 0x2b, 0xc3, 0xf6, 0x34, 0x94, 0x4f, 0x17, 0x39,
+   0xc8, 0x00, 0xae, 0xb2, 0xf6, 0xca, 0x47, 0xb1, 0x00, 0x48, 0x56, 0xcd,
+   0x87, 0xd7, 0x5c, 0xb1, 0xca, 0xc2, 0x4f, 0x91, 0x91, 0x9f, 0x46, 0xae,
+   0xb2, 0x1c, 0xc6, 0xf5, 0x67, 0x8c, 0xa1, 0x43, 0xcd, 0x04, 0xf9, 0x8b,
+   0xd6, 0x68, 0x16, 0xe1, 0x02, 0xa7, 0x6a, 0x80, 0x35, 0x9e, 0xa5, 0xca,
+   0x52, 0x5b, 0x26, 0xd3, 0xb0, 0x5b, 0xe7, 0x6b, 0x5f, 0x30, 0x45, 0x13,
+   0x8f, 0x51, 0x05, 0xd8, 0x4b, 0x87, 0xca, 0x03, 0x2a, 0xd1, 0x36, 0xa0,
+   0x4e, 0x41, 0x60, 0x05, 0x11, 0x4e, 0x99, 0x2a, 0x93, 0x83, 0x48, 0x14,
+   0x32, 0x58, 0xcc, 0x29, 0x16, 0x0a, 0x89, 0x03, 0xaa, 0x12, 0xa4, 0x2e,
+   0x34, 0x39, 0x33, 0x8d, 0x65, 0x05, 0x5c, 0x71, 0x3e, 0x36, 0x3b, 0x54,
+   0xdd, 0x87, 0x04, 0x12, 0x57, 0x4d, 0xfd, 0x99, 0x0d, 0x41, 0x36, 0xa6,
+   0xa9, 0xfb, 0x3b, 0x0a, 0x99, 0x8f, 0x5a, 0x06, 0x23, 0xd7, 0x71, 0x5b,
+   0x91, 0x39, 0x05, 0xae, 0x83, 0xaf, 0x14, 0x31, 0x26, 0xf4, 0xd6, 0xa3,
+   0xc7, 0xb7, 0x9b, 0xf7, 0xd4, 0xb8, 0xff, 0x64, 0x18, 0x59, 0x45, 0x5c,
+   0xa8, 0x52, 0x8f, 0x6b, 0x53, 0x3b, 0x92, 0xb1, 0x70, 0x27, 0xd8, 0x06,
+   0xd5, 0x9c, 0xc3, 0xe8, 0xf0, 0xb9, 0x39, 0xb8, 0x16, 0x62, 0xc1, 0x15,
+   0xb8, 0x77, 0x24, 0x81, 0xf6, 0x16, 0x76, 0x46, 0x19, 0x42, 0x54, 0x66,
+   0xe9, 0x72, 0x07, 0x03, 0x01, 0x43, 0xdd, 0x82, 0x2c, 0x64, 0x3c, 0x2d,
+   0x78, 0xcc, 0x14, 0x63, 0x28, 0x3f, 0xaf, 0x50, 0x65, 0xec, 0xb8, 0xbc,
+   0xf0, 0xd7, 0x96, 0xf2, 0x14, 0x51, 0xab, 0xb5, 0x6e, 0x11, 0xc2, 0x41,
+   0x4f, 0x25, 0x32, 0x42, 0x98, 0x4f, 0x3a, 0x02, 0x10, 0xbe, 0xb0, 0x4a,
+   0xef, 0x11, 0x37, 0x35, 0xd4, 0x26, 0xf7, 0x8b, 0x92, 0x4d, 0x10, 0x86,
+   0x92, 0x04, 0x3c, 0x1a, 0x53, 0xc9, 0xe5, 0x62, 0xa2, 0xad, 0x49, 0x90,
+   0xf9, 0x9b, 0x9c, 0xee, 0x60, 0x49, 0x02, 0x1c, 0x48, 0x62, 0xe5, 0x73,
+   0xbb, 0x61, 0x5c, 0xdb, 0xe1, 0xc5, 0xdc, 0x45, 0xcd, 0xf5, 0xa4, 0x14,
+   0x59, 0xaa, 0x33, 0x30, 0x89, 0x60, 0x6f, 0x0c, 0xc9, 0x85, 0x09, 0x2b,
+   0xff, 0xb3, 0x90, 0x7d, 0x24, 0x97, 0x43, 0x04, 0x81, 0xae, 0x1c, 0xb6,
+   0xf1, 0x8b, 0x18, 0x8e, 0x9a, 0xa8, 0x78, 0x18, 0x60, 0xe3, 0xa6, 0xb8,
+   0x62, 0x32, 0x20, 0x73, 0x0c, 0x42, 0xd6, 0x3c, 0x4f, 0xba, 0x59, 0x1a,
+   0xc5, 0x44, 0xd2, 0xc1, 0x95, 0x25, 0x50, 0x08, 0x0a, 0xb3, 0xb1, 0xae,
+   0x8c, 0xe7, 0xc2, 0xfd, 0x77, 0xc7, 0x72, 0xe6, 0x08, 0xad, 0xbd, 0xed,
+   0x1f, 0xc6, 0x36, 0x80, 0xda, 0x45, 0xce, 0xc9]
+
+private def acvp512EncEk : List Byte :=
+  [0xd2, 0xd0, 0xbe, 0x12, 0xb9, 0x10, 0x56, 0x2b, 0x1e, 0xe7, 0xb6, 0x66,
+   0xcf, 0x46, 0x0b, 0x99, 0xc8, 0x3e, 0x22, 0x27, 0x28, 0x94, 0x98, 0x34,
+   0x4f, 0xbb, 0x04, 0x8d, 0xb8, 0x48, 0xef, 0xe8, 0x5d, 0x2a, 0x6b, 0x31,
+   0x32, 0x0b, 0x55, 0xf2, 0xba, 0x4f, 0x35, 0x34, 0xc7, 0x89, 0x71, 0xb3,
+   0xbc, 0x53, 0x50, 0x3a, 0xc6, 0xc7, 0x1f, 0x9c, 0x57, 0x80, 0xb5, 0x1e,
+   0xd8, 0xf9, 0x42, 0xa4, 0xd0, 0x15, 0x65, 0x44, 0x23, 0x6c, 0x63, 0x5d,
+   0xa1, 0x3c, 0x56, 0xd2, 0xd7, 0x62, 0xb5, 0x87, 0x8b, 0x75, 0x77, 0x15,
+   0x3a, 0x5b, 0x64, 0x71, 0x5c, 0x21, 0x20, 0xbc, 0x0c, 0x26, 0xca, 0x05,
+   0x0b, 0xca, 0x21, 0x36, 0x7c, 0x24, 0x81, 0xaa, 0x65, 0x19, 0xc1, 0x06,
+   0x8a, 0xc1, 0x65, 0xfa, 0x11, 0x81, 0x6a, 0xf8, 0x17, 0xda, 0x26, 0xb8,
+   0xdd, 0x70, 0xa8, 0xc7, 0x92, 0x2e, 0xd5, 0x2b, 0x5d, 0x80, 0x22, 0x39,
+   0xd6, 0xe5, 0xc9, 0xe7, 0x94, 0x81, 0x61, 0xcc, 0x2e, 0xfb, 0xda, 0x49,
+   0x8a, 0x36, 0x7b, 0xc2, 0x13, 0x95, 0x7e, 0x55, 0x65, 0x3b, 0x25, 0x9b,
+   0xc9, 0x67, 0x28, 0x4e, 0xe9, 0x23, 0x77, 0x33, 0x85, 0xc6, 0xb9, 0x60,
+   0xb2, 0xcb, 0x6c, 0xc7, 0x82, 0x6e, 0x44, 0xe1, 0x6b, 0x21, 0xe8, 0x36,
+   0x29, 0xe8, 0x32, 0xc0, 0x27, 0x55, 0x4e, 0x30, 0x5e, 0xf9, 0xa5, 0x7a,
+   0xed, 0x00, 0x55, 0x10, 0xf3, 0x3d, 0x82, 0x1a, 0x3c, 0xe7, 0xb5, 0xaf,
+   0xeb, 0xb0, 0x56, 0xe4, 0x21, 0x48, 0x90, 0x3c, 0x2c, 0x31, 0x58, 0xab,
+   0xd0, 0x88, 0x82, 0x73, 0x1b, 0x2c, 0x9a, 0x85, 0x4b, 0x3b, 0xa4, 0xa6,
+   0xff, 0x47, 0x1b, 0x49, 0x20, 0x23, 0x66, 0x43, 0x12, 0xe7, 0x65, 0x41,
+   0x18, 0xa3, 0xa5, 0x98, 0x8b, 0x4a, 0x12, 0x2c, 0x54, 0xe7, 0x7b, 0x62,
+   0x07, 0xbc, 0xa0, 0xef, 0x71, 0x5b, 0x20, 0x7a, 0x46, 0xe4, 0x22, 0x2c,
+   0x20, 0x57, 0x81, 0x58, 0x89, 0x77, 0x50, 0xf3, 0xbe, 0xa1, 0x74, 0x47,
+   0x2a, 0x31, 0x03, 0x94, 0x05, 0x57, 0xc4, 0xbb, 0xa3, 0x1e, 0x9b, 0x58,
+   0xc5, 0x32, 0xa5, 0x7e, 0x55, 0x4f, 0xfc, 0x97, 0x1f, 0x02, 0x9a, 0x12,
+   0x8b, 0xf3, 0x44, 0x2e, 0x66, 0x1a, 0x2d, 0xb3, 0xa4, 0x2e, 0xc5, 0x45,
+   0x7a, 0x98, 0x48, 0x71, 0x09, 0xaa, 0xb4, 0xc4, 0x11, 0xd6, 0x47, 0x93,
+   0x28, 0xb4, 0x78, 0x36, 0xf1, 0x07, 0x62, 0x91, 0xc9, 0x03, 0x42, 0xb4,
+   0x89, 0x82, 0x2f, 0x42, 0xd0, 0x68, 0x83, 0xe9, 0xc2, 0x1f, 0xbb, 0x43,
+   0x8e, 0x21, 0x13, 0x58, 0xb4, 0x3e, 0x44, 0xe5, 0xac, 0xfd, 0xb3, 0x8d,
+   0x74, 0xf6, 0x02, 0xc8, 0x3a, 0x2d, 0x17, 0x17, 0x86, 0x4f, 0xc0, 0x10,
+   0x18, 0x58, 0xb9, 0x29, 0xc6, 0x2b, 0x75, 0xdb, 0x4d, 0x0e, 0x13, 0x06,
+   0x45, 0x3b, 0x08, 0x06, 0x68, 0x7e, 0x6f, 0x56, 0xbe, 0xca, 0x46, 0x5a,
+   0x43, 0x2a, 0x04, 0x57, 0x70, 0x6d, 0x39, 0x05, 0x25, 0x88, 0x87, 0xb3,
+   0x27, 0xb4, 0x8b, 0x0f, 0xbc, 0x7a, 0xe3, 0x09, 0xb1, 0x4d, 0xf2, 0xac,
+   0x71, 0x8c, 0xc2, 0x68, 0x2c, 0x5e, 0x7b, 0xe5, 0x9f, 0xcb, 0xeb, 0x38,
+   0x84, 0x99, 0xba, 0xc6, 0x36, 0x67, 0x95, 0xac, 0x6b, 0x4f, 0x38, 0xcd,
+   0x97, 0x49, 0xb2, 0x94, 0xb6, 0x5f, 0x2a, 0x2a, 0xb1, 0x7e, 0x83, 0x27,
+   0xf7, 0x43, 0xa8, 0x60, 0x84, 0x33, 0xa9, 0xbb, 0x4c, 0x0d, 0xaa, 0x47,
+   0x0b, 0x64, 0x29, 0x8d, 0x85, 0xaf, 0x3d, 0xa5, 0x9a, 0x48, 0x1c, 0xb1,
+   0x92, 0x4c, 0x0e, 0xfe, 0x67, 0x31, 0x6f, 0x39, 0x92, 0x93, 0xb5, 0x0d,
+   0x9f, 0x30, 0x8e, 0x7f, 0x20, 0x52, 0xa3, 0x77, 0x18, 0xfb, 0x27, 0x01,
+   0x37, 0x4c, 0x45, 0x56, 0xc5, 0x7c, 0x90, 0x80, 0xbe, 0x73, 0x75, 0x6f,
+   0xfb, 0xa7, 0xb3, 0x64, 0x71, 0x75, 0x4f, 0x22, 0xcd, 0x43, 0xb7, 0x51,
+   0x1d, 0x88, 0x18, 0x46, 0x12, 0xbe, 0xff, 0x25, 0x7a, 0x27, 0x8c, 0x3b,
+   0x50, 0xc8, 0x74, 0x97, 0xa2, 0x7d, 0xf9, 0x75, 0x96, 0xa9, 0xf6, 0xc2,
+   0x6d, 0x62, 0x39, 0x79, 0xb3, 0x75, 0x43, 0x03, 0x25, 0x7a, 0x35, 0x6e,
+   0x25, 0x33, 0x5a, 0x64, 0x44, 0x74, 0x48, 0x86, 0x10, 0x8d, 0xd2, 0xb0,
+   0xdb, 0xb5, 0x64, 0xd9, 0x13, 0xbd, 0x70, 0x9b, 0x72, 0x07, 0xe2, 0x6b,
+   0xc9, 0xb8, 0xc6, 0x5a, 0xf2, 0x53, 0xec, 0xb9, 0x8d, 0x46, 0xe1, 0x83,
+   0xb1, 0xcc, 0x24, 0xd4, 0x06, 0x9b, 0x0a, 0x45, 0x0e, 0xaa, 0xc4, 0x24,
+   0xf4, 0xfa, 0x04, 0x14, 0xdb, 0xb9, 0xcc, 0x64, 0x80, 0xdb, 0x56, 0x00,
+   0xe9, 0x5c, 0x2f, 0xab, 0x35, 0x51, 0xcd, 0x50, 0x39, 0x3e, 0xd6, 0x09,
+   0xec, 0x95, 0x29, 0xb0, 0xb5, 0x45, 0xb6, 0x49, 0x0a, 0x9b, 0x90, 0x6d,
+   0xe1, 0x50, 0xa3, 0xdb, 0xa7, 0x98, 0x9b, 0x42, 0x05, 0x95, 0x13, 0x28,
+   0x6a, 0x38, 0x3f, 0x3e, 0x40, 0xc9, 0xdd, 0xe1, 0x3f, 0xc8, 0xe6, 0x60,
+   0x0d, 0x62, 0xcb, 0xb5, 0x13, 0x9e, 0x28, 0xa8, 0x01, 0x83, 0x6b, 0x29,
+   0xa5, 0x5c, 0x27, 0x23, 0x30, 0x43, 0x33, 0x0a, 0x98, 0x81, 0xd8, 0x3c,
+   0x81, 0x85, 0x18, 0x0e, 0x3a, 0xbe, 0x1b, 0x54, 0x52, 0xe6, 0xb5, 0x3d,
+   0x1d, 0x24, 0xaf, 0xfd, 0xa4, 0x2f, 0x7e, 0x06, 0x3c, 0xd4, 0x48, 0x3d,
+   0x43, 0x20, 0x14, 0x76, 0x96, 0x3f, 0xfe, 0x47, 0xb2, 0xeb, 0x00, 0x9e,
+   0xa7, 0x24, 0xce, 0x37, 0x45, 0x9b, 0xfa, 0x93, 0x4f, 0x7a, 0xea, 0x0c,
+   0xb0, 0xe2, 0x03, 0x15, 0xb6, 0x48, 0xfe, 0x99, 0x8b, 0xc5, 0xd6, 0x8e,
+   0x12, 0x5a, 0x5f, 0xc1, 0x42, 0xae, 0x00, 0x6a, 0xa6, 0x12, 0xc5, 0x23,
+   0x42, 0x50, 0x9e, 0xa3, 0x5c, 0x3c, 0xe1, 0x70, 0xc1, 0xa0, 0xd6, 0x44,
+   0x61, 0x64, 0xcb, 0x94, 0xcd, 0xa8, 0x0a, 0x7e, 0x98, 0x3b, 0xb7, 0xda,
+   0x5c, 0xf8, 0x28, 0xaa, 0x74, 0xd9, 0x94, 0x28]
+
+private def acvp512EncM : List Byte :=
+  [0x60, 0x76, 0x2b, 0x4f, 0xb5, 0xe7, 0xc5, 0xf3, 0xfa, 0x20, 0xa7, 0xd7,
+   0x01, 0xfe, 0xa5, 0x30, 0x0d, 0x4f, 0x64, 0x15, 0x81, 0xbf, 0x92, 0xd7,
+   0x00, 0x01, 0x66, 0x96, 0xe1, 0xc1, 0x31, 0x0b]
+
+private def acvp512EncMSeed : Seed32 := FixedBytes.ofListExact acvp512EncM (by decide)
+
+private def acvp512EncRSeed : List Byte :=
+  [0x35, 0xae, 0x78, 0x4c, 0x9f, 0x62, 0x79, 0xd1, 0xbd, 0x70, 0x60, 0x99,
+   0x17, 0x34, 0x79, 0x18, 0x59, 0xbe, 0x03, 0xcf, 0x65, 0x9b, 0xb0, 0x7f,
+   0x29, 0x6a, 0x4f, 0x98, 0x80, 0xfb, 0x22, 0x64]
+
+private def acvp512EncCt : List Byte :=
+  [0xef, 0x36, 0xb7, 0x5f, 0x79, 0xa1, 0x57, 0x1f, 0x8b, 0xd3, 0x0d, 0xc3,
+   0x2b, 0x78, 0x63, 0x1c, 0x91, 0xb9, 0xa8, 0xa0, 0x9a, 0xee, 0xdb, 0x50,
+   0x48, 0x72, 0x74, 0x61, 0x81, 0x41, 0x89, 0x8a, 0xed, 0x6e, 0xca, 0x76,
+   0xc1, 0xc0, 0x10, 0x4d, 0x9b, 0x0e, 0x7d, 0xe1, 0x34, 0x65, 0xa2, 0x16,
+   0xd9, 0x5f, 0x0a, 0xc8, 0x33, 0xa4, 0x21, 0x85, 0xcd, 0xba, 0x4e, 0xb0,
+   0xd0, 0x8d, 0x69, 0x65, 0x45, 0x08, 0x7c, 0x78, 0x4e, 0xbd, 0x2b, 0x49,
+   0xeb, 0x60, 0x53, 0x5a, 0x50, 0xb9, 0x16, 0x06, 0xf0, 0x39, 0x1f, 0xad,
+   0x06, 0xfa, 0x75, 0x2c, 0x12, 0xc8, 0xb9, 0xcb, 0x98, 0xbe, 0xf9, 0xd2,
+   0x73, 0xa3, 0x7f, 0xe0, 0x36, 0xd8, 0x0d, 0x1c, 0xf6, 0x07, 0xfe, 0xa1,
+   0xde, 0xab, 0xb6, 0xc2, 0x3c, 0x72, 0x9d, 0x3b, 0x25, 0xa5, 0xb5, 0xf6,
+   0xcb, 0x98, 0xcc, 0x5e, 0xc4, 0x14, 0x80, 0x96, 0xa1, 0x29, 0x06, 0xa5,
+   0x13, 0x89, 0xe5, 0xb6, 0x2a, 0x50, 0xaf, 0x11, 0x30, 0x69, 0xa0, 0xaf,
+   0x80, 0x14, 0xbe, 0x0e, 0x18, 0xfd, 0x04, 0xbb, 0x08, 0xcf, 0x6d, 0x4d,
+   0xd5, 0x6a, 0x3f, 0x2c, 0xba, 0xee, 0xeb, 0x44, 0x75, 0x17, 0xd7, 0x7c,
+   0x8a, 0x72, 0x6c, 0x2b, 0x1e, 0x82, 0xa8, 0x11, 0xde, 0xc3, 0x70, 0x53,
+   0x53, 0xde, 0xec, 0x60, 0x90, 0xc2, 0xeb, 0x93, 0x9d, 0x00, 0xc2, 0xcc,
+   0x3e, 0x3d, 0x68, 0x27, 0xe8, 0x47, 0xe1, 0x38, 0x22, 0xef, 0xab, 0x4b,
+   0x21, 0xb7, 0x8c, 0x3f, 0x2a, 0x06, 0xb5, 0x66, 0x3f, 0x27, 0x89, 0x62,
+   0x9c, 0x5b, 0x37, 0xed, 0x96, 0x2a, 0x66, 0x76, 0x17, 0xb0, 0x20, 0xcb,
+   0xbe, 0x2a, 0xcc, 0x01, 0xed, 0x33, 0x46, 0xc8, 0xf8, 0xf7, 0x98, 0x91,
+   0xe0, 0x9e, 0x8f, 0x2d, 0xc5, 0xd5, 0x57, 0x1b, 0xdf, 0xdf, 0x0d, 0x96,
+   0xa4, 0xe7, 0x79, 0x9c, 0x74, 0x97, 0x37, 0xa6, 0x6d, 0x62, 0x14, 0x67,
+   0x80, 0x26, 0xbe, 0xd4, 0x51, 0xaa, 0x36, 0x5d, 0x78, 0x8f, 0x15, 0xef,
+   0x59, 0xb7, 0x7e, 0xc9, 0x49, 0xea, 0xc1, 0xba, 0xf3, 0xde, 0x8e, 0x17,
+   0x32, 0x17, 0x04, 0x75, 0xa9, 0x9f, 0xdd, 0xab, 0x2f, 0x81, 0x1d, 0x63,
+   0xd3, 0xe9, 0xf2, 0xce, 0xf8, 0xe8, 0xa7, 0x27, 0x60, 0x9a, 0xcd, 0xad,
+   0x6c, 0xe4, 0xe9, 0xd4, 0xa5, 0x3b, 0x28, 0x0e, 0xe5, 0x7a, 0xa0, 0x48,
+   0x53, 0xe3, 0x14, 0x45, 0xdb, 0xee, 0xfe, 0x55, 0xa4, 0xeb, 0xe0, 0xa2,
+   0x3f, 0xbd, 0x84, 0x1e, 0x9d, 0xc1, 0x57, 0xaf, 0x40, 0xc2, 0x5c, 0xcb,
+   0x9e, 0x66, 0xf4, 0x49, 0x9a, 0xce, 0x75, 0xf1, 0xcc, 0xa3, 0xe3, 0x27,
+   0xaf, 0xd8, 0x14, 0xf4, 0x1f, 0x06, 0x7c, 0x07, 0x89, 0x3c, 0x1b, 0xe3,
+   0xcb, 0xb0, 0x0d, 0xc9, 0x51, 0xe7, 0x3c, 0x31, 0x76, 0x3a, 0xab, 0x0e,
+   0xca, 0xb5, 0x6e, 0x40, 0x7e, 0xa7, 0xf0, 0xf6, 0x86, 0x19, 0xcc, 0x3e,
+   0xf1, 0x64, 0xbd, 0x10, 0xa8, 0xc8, 0xa5, 0x7f, 0x92, 0xe9, 0x52, 0xe7,
+   0x90, 0x32, 0xf7, 0x43, 0x0f, 0x7f, 0x84, 0x36, 0xad, 0x23, 0x8f, 0x32,
+   0xa3, 0x9d, 0x55, 0xad, 0x02, 0xe4, 0x8e, 0x0d, 0x65, 0x60, 0x37, 0x1c,
+   0x5e, 0xba, 0xee, 0xfe, 0x5e, 0x3f, 0xee, 0x5c, 0xcc, 0xc6, 0x53, 0xfe,
+   0x58, 0xfd, 0x68, 0x01, 0x39, 0xcb, 0xcb, 0x38, 0x2f, 0x5f, 0x16, 0xfe,
+   0x09, 0xae, 0x2e, 0x7e, 0xdb, 0xa1, 0xb4, 0xed, 0x7a, 0xdb, 0x8d, 0x82,
+   0x78, 0x98, 0xe8, 0x36, 0x25, 0x9d, 0x6a, 0xa9, 0x44, 0x7e, 0xc9, 0xa8,
+   0x6a, 0x75, 0x61, 0x0d, 0x66, 0xb6, 0x23, 0x24, 0xd9, 0x1b, 0xa0, 0x35,
+   0x2e, 0x00, 0x54, 0x7c, 0xfd, 0xb6, 0x23, 0x66, 0x15, 0x8d, 0xe4, 0x2f,
+   0x90, 0xff, 0x92, 0xaa, 0x41, 0xa0, 0xe6, 0x72, 0xc4, 0x5f, 0x67, 0x7a,
+   0x9c, 0x54, 0x3f, 0x18, 0xf0, 0x68, 0xe1, 0x50, 0x49, 0x80, 0x2e, 0xd8,
+   0x01, 0x2c, 0xc3, 0xf5, 0x5c, 0x7e, 0x72, 0x00, 0xaa, 0x64, 0xc3, 0x9d,
+   0xaa, 0xd5, 0xc8, 0x0a, 0xbc, 0xe1, 0x91, 0x27, 0x95, 0x16, 0x60, 0xbf,
+   0xc7, 0xf9, 0x09, 0x0b, 0xe9, 0xab, 0x6d, 0x16, 0xe5, 0x44, 0xb8, 0x40,
+   0x3e, 0x02, 0xa0, 0xad, 0x79, 0xd3, 0x49, 0xdf, 0x47, 0x32, 0x68, 0x82,
+   0xaa, 0x52, 0x37, 0x57, 0x8f, 0x12, 0xb2, 0x28, 0x75, 0x24, 0x8d, 0xfb,
+   0x6a, 0xfe, 0x3d, 0xff, 0x6b, 0xe9, 0xd0, 0xcd, 0x3c, 0x42, 0x07, 0x7e,
+   0xf2, 0xa8, 0x99, 0x57, 0x77, 0x27, 0xf9, 0x91, 0x9a, 0xec, 0xfc, 0x25,
+   0x9b, 0x9c, 0xea, 0x4c, 0x5f, 0x58, 0xa3, 0xec, 0xe8, 0xd1, 0x90, 0x3d,
+   0x90, 0xd1, 0x20, 0x26, 0x2f, 0x00, 0x13, 0x3a, 0xc7, 0xda, 0x16, 0x1c,
+   0x4a, 0x08, 0x47, 0xad, 0x7c, 0xda, 0xa5, 0x15, 0xd9, 0xb9, 0x69, 0x0e,
+   0xf8, 0xa7, 0xba, 0x47, 0x84, 0x08, 0xa1, 0xe0, 0x50, 0xc5, 0xdb, 0x40,
+   0x09, 0x31, 0xbe, 0x74, 0x01, 0xa6, 0x52, 0x79, 0xb2, 0x03, 0xef, 0x59,
+   0x63, 0x5e, 0x78, 0x23, 0xb4, 0xcc, 0xa8, 0x79, 0x80, 0xdf, 0x60, 0x40,
+   0xd2, 0x35, 0xfa, 0x6c, 0x52, 0x08, 0x90, 0xde, 0xbf, 0x7f, 0x60, 0x1a,
+   0x85, 0xf4, 0xa5, 0x43, 0xca, 0x33, 0x4a, 0x7e, 0x15, 0x70, 0x9f, 0xdc,
+   0x6d, 0x7f, 0x86, 0x58, 0x34, 0x6e, 0x13, 0x2c, 0x9a, 0xfa, 0xc4, 0x9e,
+   0x2c, 0x9b, 0x91, 0x9c, 0xef, 0x1e, 0x22, 0x2b, 0x67, 0x51, 0xc5, 0xf2,
+   0x24, 0x97, 0x68, 0x9c, 0x28, 0x4e, 0x0c, 0xdb, 0x21, 0xb6, 0xa2, 0x5b,
+   0x02, 0xda, 0x2e, 0xd9, 0x31, 0x36, 0xdd, 0xda, 0xcb, 0x56, 0x45, 0xd0,
+   0x36, 0x4f, 0xac, 0x9b, 0x88, 0xc1, 0x72, 0x93, 0x21, 0x1e, 0x64, 0xf2]
+
+private def acvp512EncK : List Byte :=
+  [0x75, 0x07, 0x62, 0xff, 0xf9, 0x1f, 0x75, 0xf3, 0x5a, 0xf3, 0x6c, 0xda,
+   0x90, 0xe5, 0xa7, 0x7d, 0x1f, 0x2c, 0x93, 0xb3, 0xf8, 0x21, 0x35, 0xf4,
+   0x27, 0x9e, 0xef, 0x16, 0x9b, 0x23, 0x42, 0x70]
+
+/-! #### Official CFRG Vector `[0]` PQ Ciphertext Literals (`ML-KEM-768` & `ML-KEM-1024`) -/
+
+private def vec0CtPQ768 : List Byte :=
+  [0xd8, 0x10, 0x18, 0xa9, 0x4f, 0x80, 0x78, 0xe0, 0x21, 0x05, 0xbe, 0xaa,
+   0x81, 0x4e, 0x00, 0x33, 0x90, 0xbe, 0xfa, 0x45, 0x89, 0xbb, 0x61, 0x4f,
+   0x77, 0x39, 0x7a, 0xf4, 0x2d, 0x8e, 0x81, 0x50, 0x79, 0x6f, 0x2c, 0x88,
+   0xa4, 0xef, 0xca, 0x81, 0xb8, 0xcf, 0x93, 0xc0, 0xae, 0x37, 0x16, 0xc5,
+   0x4e, 0xc1, 0xb0, 0x45, 0xe3, 0x87, 0x5f, 0x38, 0xc2, 0xdd, 0x12, 0xd7,
+   0xf7, 0x17, 0xbd, 0x7f, 0xb7, 0x01, 0xa9, 0xfe, 0xcd, 0xa5, 0xed, 0x8b,
+   0x76, 0x4c, 0x9a, 0x35, 0xd4, 0xa5, 0xc1, 0xd8, 0x93, 0x0f, 0x60, 0x71,
+   0xf6, 0x53, 0xee, 0xbb, 0x2d, 0x1a, 0xfa, 0x77, 0xde, 0xbb, 0x83, 0x02,
+   0xd1, 0x6f, 0x17, 0xe0, 0xf5, 0xf3, 0x92, 0x0a, 0x71, 0xa4, 0xd4, 0x9b,
+   0xea, 0xfa, 0x0e, 0x1c, 0x7e, 0x44, 0x3f, 0x8a, 0xbc, 0xa6, 0x4a, 0x65,
+   0xa9, 0xe8, 0x1a, 0x97, 0xe7, 0x35, 0x7b, 0xf9, 0x02, 0x57, 0x33, 0x63,
+   0xc0, 0xe1, 0xa1, 0x2e, 0x52, 0x28, 0x03, 0x68, 0x28, 0xe3, 0xf7, 0x59,
+   0x12, 0x1f, 0xad, 0xa9, 0x24, 0x41, 0xfe, 0x33, 0x4e, 0x85, 0xd7, 0x93,
+   0x47, 0xe4, 0x70, 0xd2, 0xfe, 0xd9, 0x45, 0x54, 0x1d, 0x83, 0x2c, 0x54,
+   0xba, 0xaa, 0x3c, 0xb7, 0x52, 0x6c, 0x38, 0x53, 0x95, 0x4d, 0xb4, 0xf7,
+   0x35, 0x47, 0xcc, 0x7c, 0x27, 0xfd, 0x38, 0x39, 0x8b, 0xfa, 0x77, 0x04,
+   0x95, 0x2c, 0xb8, 0x41, 0xe3, 0x8b, 0x27, 0x0e, 0x4d, 0xb7, 0x43, 0x5f,
+   0x0e, 0xe2, 0x2f, 0x57, 0xd7, 0xad, 0x32, 0x70, 0xbd, 0x0c, 0x88, 0xe7,
+   0x1b, 0x4b, 0x86, 0x4c, 0xf2, 0x27, 0x7c, 0x65, 0xda, 0xa1, 0x0a, 0x6d,
+   0xad, 0x4c, 0x7a, 0xbe, 0xcd, 0x95, 0xcc, 0x4e, 0xbe, 0xc3, 0x9c, 0x08,
+   0x40, 0x4b, 0x52, 0x2e, 0x4e, 0xcc, 0x15, 0x45, 0x71, 0x3f, 0x76, 0xbe,
+   0xbd, 0x3b, 0x5a, 0x0f, 0x2f, 0xeb, 0x34, 0x61, 0x93, 0x60, 0x65, 0xdb,
+   0xd1, 0x3f, 0x6a, 0x1f, 0x61, 0xe1, 0xb1, 0x42, 0xa2, 0xaf, 0x2e, 0x5a,
+   0x48, 0x2b, 0xa2, 0xc5, 0x0c, 0xf0, 0x31, 0x70, 0x49, 0xc0, 0xb3, 0xbf,
+   0xd6, 0xd5, 0xe9, 0x24, 0x0e, 0xba, 0x91, 0x11, 0xd2, 0x03, 0x0f, 0xde,
+   0xa1, 0x7e, 0x33, 0xb6, 0x52, 0x40, 0x20, 0xd3, 0x0b, 0x0c, 0x4f, 0x80,
+   0x69, 0x28, 0x5f, 0x3a, 0x6c, 0xa2, 0x67, 0xd2, 0x87, 0xd0, 0x1e, 0x82,
+   0x7d, 0x84, 0x22, 0xbf, 0x54, 0x26, 0xe1, 0x16, 0x88, 0xbf, 0xc7, 0x37,
+   0x56, 0xaf, 0x18, 0x41, 0xb1, 0xc8, 0x7e, 0x12, 0x6c, 0xb5, 0x0c, 0x91,
+   0x4b, 0x5b, 0x2b, 0x86, 0x73, 0x48, 0x8a, 0xd3, 0xb0, 0x74, 0xca, 0xd7,
+   0x7a, 0x38, 0x40, 0xeb, 0x12, 0xdd, 0x68, 0x8f, 0x31, 0x3e, 0xe1, 0xe9,
+   0xff, 0x8c, 0x47, 0x9a, 0x67, 0x8f, 0x27, 0x63, 0x56, 0xfc, 0x9d, 0x65,
+   0xe1, 0xd5, 0xb4, 0xc1, 0xe9, 0x85, 0x5b, 0x41, 0x75, 0xdb, 0x14, 0x4f,
+   0x77, 0x67, 0xc1, 0x20, 0x61, 0x76, 0x91, 0x90, 0xfe, 0x6b, 0x5e, 0x51,
+   0x56, 0x3b, 0x91, 0xf9, 0x4d, 0x13, 0x1a, 0x2b, 0x79, 0x6b, 0xd2, 0x98,
+   0x0e, 0xd0, 0xda, 0xb4, 0xae, 0x7a, 0x71, 0x10, 0xe9, 0x20, 0x00, 0x7a,
+   0x75, 0x71, 0x58, 0xa5, 0xeb, 0x86, 0x62, 0xcb, 0xf8, 0x9d, 0xdf, 0xfe,
+   0x9d, 0x81, 0x96, 0x82, 0x13, 0x13, 0xcd, 0xc0, 0x01, 0x08, 0x85, 0x3f,
+   0xc4, 0x74, 0x6b, 0x11, 0x1d, 0x5b, 0x56, 0xda, 0x63, 0x8d, 0x8e, 0xd2,
+   0x97, 0x39, 0x18, 0x96, 0x0f, 0x5d, 0xfe, 0x93, 0xea, 0xd3, 0xae, 0x52,
+   0x1e, 0x95, 0x7c, 0xec, 0x3c, 0x8d, 0x84, 0x3e, 0x8f, 0xce, 0x23, 0x4c,
+   0x70, 0xad, 0x05, 0x51, 0x77, 0xf2, 0x35, 0x43, 0x9d, 0x60, 0x98, 0xbd,
+   0xd7, 0x71, 0xb1, 0xcf, 0xcf, 0xad, 0xaa, 0xb4, 0xf5, 0x0a, 0x73, 0x78,
+   0x18, 0x5c, 0x62, 0x40, 0x9f, 0x38, 0x3c, 0x8f, 0xf6, 0x58, 0xc2, 0xa2,
+   0xaf, 0x66, 0x49, 0x8c, 0xfd, 0x81, 0xe9, 0x62, 0x76, 0x6a, 0xc6, 0xb7,
+   0x74, 0xe8, 0x84, 0x24, 0xfb, 0x4f, 0x33, 0x18, 0x37, 0xd0, 0xa2, 0x85,
+   0x02, 0x70, 0x84, 0x77, 0xca, 0xf8, 0x78, 0x0a, 0x15, 0x6d, 0x72, 0x3f,
+   0x68, 0xfc, 0xa7, 0x91, 0xe1, 0xcd, 0x23, 0x97, 0xbf, 0xc2, 0xb2, 0x4c,
+   0x77, 0xc7, 0x65, 0xd9, 0xb2, 0xaf, 0x36, 0xf7, 0x32, 0xd5, 0x21, 0x07,
+   0x51, 0x7e, 0xfd, 0x81, 0x57, 0xb2, 0x83, 0xb4, 0x40, 0xa6, 0x13, 0xf7,
+   0x56, 0xc3, 0x64, 0xca, 0x10, 0x89, 0x71, 0xa8, 0x87, 0x81, 0x99, 0xa9,
+   0x3f, 0x26, 0x0b, 0xae, 0xc3, 0xe8, 0x50, 0x03, 0x3c, 0xc0, 0x32, 0xc2,
+   0xe5, 0x3f, 0x82, 0x35, 0x76, 0xaf, 0xfb, 0x4d, 0x3b, 0x11, 0x6e, 0x2d,
+   0x16, 0x04, 0x91, 0x52, 0xc3, 0x5a, 0xaa, 0x26, 0x3a, 0xb3, 0x76, 0xf0,
+   0xad, 0x5e, 0xde, 0x6a, 0x74, 0x96, 0x07, 0xa2, 0x83, 0xe3, 0x01, 0x6e,
+   0x62, 0x19, 0x1c, 0x0e, 0x8f, 0xde, 0x33, 0xe7, 0x18, 0xcd, 0x98, 0x95,
+   0x91, 0xc9, 0xa2, 0x05, 0xd6, 0x08, 0xd9, 0x9f, 0xcb, 0x8a, 0x74, 0x71,
+   0x60, 0x3d, 0x71, 0x6c, 0xb0, 0x1b, 0x56, 0x32, 0x8d, 0x7d, 0x88, 0x0a,
+   0xec, 0x28, 0x51, 0xf4, 0xe6, 0xd8, 0xb5, 0x01, 0x6c, 0x25, 0x64, 0x7e,
+   0x90, 0x26, 0xeb, 0xb4, 0x41, 0x54, 0x3e, 0x80, 0x12, 0xdb, 0xfc, 0xf0,
+   0x78, 0xd4, 0x01, 0x2b, 0x8c, 0x39, 0x18, 0x4d, 0xd6, 0x4f, 0x38, 0x21,
+   0xb4, 0x77, 0x4a, 0xe4, 0xe3, 0x63, 0x65, 0xf8, 0xba, 0xf2, 0xbd, 0x1f,
+   0x66, 0x67, 0xc0, 0x17, 0xa1, 0xe6, 0x5f, 0xf8, 0xa1, 0x55, 0x44, 0x58,
+   0xfb, 0x3f, 0x36, 0x7c, 0x02, 0x72, 0x17, 0x52, 0xbf, 0xa5, 0x6f, 0xc7,
+   0xfd, 0x56, 0x6a, 0xe9, 0x5f, 0xfb, 0x20, 0x8f, 0x91, 0x9e, 0xf1, 0x2f,
+   0x4c, 0xf8, 0xa2, 0xfd, 0xd1, 0x41, 0xa8, 0xdf, 0x55, 0x9b, 0xdd, 0xb7,
+   0xb8, 0xd1, 0xf0, 0x4e, 0xe6, 0xd4, 0xcf, 0x78, 0x05, 0xd1, 0x42, 0x98,
+   0x9c, 0xaf, 0x21, 0x6d, 0xfa, 0xe9, 0x85, 0xfa, 0xaa, 0xb9, 0x97, 0x4f,
+   0x6d, 0x9f, 0x8a, 0xa1, 0x12, 0x90, 0x84, 0xdb, 0x8d, 0xb9, 0x12, 0xb1,
+   0x65, 0x5f, 0x59, 0x5f, 0xfb, 0xaa, 0x66, 0x49, 0x1a, 0xb4, 0x65, 0x5f,
+   0xd7, 0x34, 0xcf, 0xd4, 0xbb, 0x0c, 0x02, 0x89, 0xd4, 0xbc, 0xc8, 0xfc,
+   0x5e, 0x99, 0x43, 0xb3, 0x51, 0xcb, 0x14, 0x7c, 0x8d, 0xb0, 0x59, 0xa2,
+   0x40, 0x04, 0xd1, 0xc3, 0xe3, 0xbb, 0x4c, 0x14, 0xa8, 0x81, 0xe5, 0x10,
+   0x1a, 0xcb, 0x73, 0x6c, 0x65, 0xc5, 0xd5, 0x79, 0xac, 0xb6, 0x7e, 0xe8,
+   0x5a, 0x56, 0x02, 0x77, 0xb4, 0x33, 0x38, 0xfe, 0x79, 0xd3, 0x4b, 0x77,
+   0x2c, 0x5d, 0xa0, 0x01, 0xda, 0x3b, 0x5a, 0x33, 0x83, 0xdd, 0x81, 0x31,
+   0x9a, 0x0b, 0x45, 0x42, 0xe6, 0xd7, 0xe4, 0x6e, 0xed, 0x53, 0x14, 0xcc,
+   0x70, 0xeb, 0x23, 0x1d, 0xe2, 0x7b, 0x6e, 0x76, 0x0d, 0xb5, 0x98, 0xba,
+   0x19, 0x99, 0x5c, 0xf6, 0x9b, 0xe0, 0xe4, 0x45, 0x8e, 0x35, 0xf3, 0xf2,
+   0x74, 0xac, 0xa2, 0x45, 0x5d, 0x43, 0xfe, 0x33, 0x44, 0xe1, 0x83, 0xc6,
+   0xdc, 0x47, 0xc8, 0x57, 0xdb, 0xe9, 0x90, 0x7b, 0x41, 0xe4, 0x10, 0x06,
+   0xd9, 0x1b, 0x25, 0xad, 0xca, 0xfc, 0x09, 0x8f, 0xe6, 0x6f, 0x75, 0x54,
+   0xbe, 0x8d, 0xad, 0x49, 0x3c, 0x4f, 0x4b, 0x1d, 0xbf, 0x7a, 0x51, 0x46,
+   0x41, 0x39, 0xdb, 0x47, 0x4a, 0xfa, 0xb5, 0x57, 0x2f, 0x92, 0xa2, 0x23,
+   0x2b, 0x59, 0xbe, 0x56, 0xa7, 0x2c, 0x05, 0x05, 0x14, 0x9d, 0xae, 0x5c,
+   0xde, 0x1e, 0x60, 0x28, 0x77, 0x03, 0x7d, 0xe7, 0x80, 0x2b, 0x5f, 0x6f,
+   0xa4, 0x7a, 0x4c, 0x9a, 0x3e, 0x52, 0xd6, 0xca, 0x15, 0x33, 0x99, 0x20,
+   0x25, 0x4e, 0x9f, 0xfb, 0x53, 0xc7, 0xb8, 0x34, 0xcc, 0x02, 0x88, 0xed,
+   0x99, 0x05, 0xa1, 0x84, 0x1e, 0x93, 0x90, 0xea, 0x94, 0xa8, 0x89, 0x8b,
+   0xd4, 0xc6, 0xb6, 0xd6, 0x02, 0x7e, 0x4d, 0x43, 0xc7, 0x86, 0x72, 0x42,
+   0x51, 0x5b, 0xbe, 0xef, 0xe1, 0x23, 0x40, 0xfc]
+
+private def vec0CtPQ1024 : List Byte :=
+  [0xdc, 0x63, 0xd1, 0x8b, 0xb9, 0x71, 0x5f, 0xb6, 0xe3, 0xba, 0x71, 0xcb,
+   0x43, 0x9f, 0xcd, 0x33, 0x77, 0xa7, 0x53, 0x05, 0xcc, 0x9b, 0x14, 0x4e,
+   0x67, 0x58, 0xbf, 0x57, 0x94, 0xa2, 0x72, 0xe6, 0xb4, 0xa0, 0xda, 0x33,
+   0x23, 0x4c, 0x0a, 0xc1, 0xbb, 0x5b, 0x4e, 0x60, 0xe4, 0xc8, 0x2e, 0xb1,
+   0xfb, 0x78, 0x0d, 0x59, 0xe4, 0xe4, 0x61, 0x66, 0x41, 0xa0, 0x59, 0x5b,
+   0xa0, 0x31, 0xe3, 0xae, 0x69, 0xd9, 0x71, 0xdc, 0xd5, 0xff, 0xf1, 0x4e,
+   0x21, 0x73, 0x1a, 0x8e, 0x1a, 0x22, 0x1f, 0x46, 0xc7, 0x82, 0x0d, 0x21,
+   0x46, 0x30, 0xb7, 0x07, 0xfa, 0x1b, 0x0d, 0xe3, 0xa4, 0x84, 0x69, 0x8f,
+   0x3d, 0x49, 0xe0, 0xa7, 0x5f, 0x12, 0x12, 0xb8, 0xc4, 0x2d, 0x33, 0x0d,
+   0xd9, 0x09, 0xf1, 0x5e, 0xac, 0x04, 0x02, 0xf1, 0x9e, 0xe7, 0x7f, 0xba,
+   0x94, 0x47, 0xe1, 0xc4, 0x43, 0x04, 0xb0, 0xd8, 0xc3, 0x71, 0xc1, 0x7c,
+   0x55, 0x49, 0xfd, 0xbd, 0xec, 0x1e, 0x0a, 0x2e, 0x7b, 0xe9, 0xf5, 0x77,
+   0xd7, 0xa4, 0xb5, 0xb2, 0x61, 0x8d, 0x9b, 0xa6, 0x7a, 0xb9, 0x5a, 0x02,
+   0x97, 0xcd, 0x5c, 0x5a, 0x13, 0xc8, 0x9c, 0xc5, 0xa5, 0x7c, 0xbd, 0x9a,
+   0x8a, 0xe3, 0x8d, 0x66, 0x45, 0x5c, 0x9a, 0x3d, 0x2b, 0xc5, 0x5b, 0x49,
+   0x87, 0x75, 0xfe, 0xe2, 0xf6, 0xdc, 0x22, 0x4d, 0x37, 0x6d, 0x5f, 0x52,
+   0x6a, 0x83, 0x54, 0xc8, 0xed, 0x72, 0x4f, 0x60, 0x33, 0x7e, 0x90, 0x0b,
+   0x85, 0x62, 0x79, 0x72, 0x38, 0x3e, 0x1f, 0xd9, 0x87, 0xd4, 0x07, 0xa8,
+   0x83, 0x40, 0x05, 0x81, 0x4a, 0x4f, 0xdc, 0x94, 0xc9, 0x47, 0xe5, 0xf3,
+   0x47, 0x14, 0x59, 0x28, 0x8c, 0xfb, 0x12, 0x79, 0x52, 0xb3, 0x20, 0x8f,
+   0x10, 0xc9, 0x14, 0x20, 0x0b, 0xba, 0xac, 0x5f, 0xce, 0xbd, 0x2b, 0xc9,
+   0xe2, 0x84, 0x84, 0x92, 0xba, 0xb1, 0x7b, 0x92, 0x88, 0xca, 0x8b, 0x81,
+   0xd1, 0xc2, 0xac, 0x95, 0x22, 0xdc, 0xc0, 0xb6, 0xd5, 0xf5, 0x1e, 0x10,
+   0xf3, 0xaf, 0xbb, 0x5d, 0x65, 0xfb, 0xf9, 0x19, 0xed, 0xef, 0x63, 0x23,
+   0xc4, 0xe9, 0x2c, 0x6b, 0x06, 0x90, 0xc1, 0x0d, 0xb2, 0x5a, 0x91, 0x82,
+   0xde, 0x9e, 0x91, 0x9e, 0xa1, 0xb3, 0xe6, 0x5a, 0xe6, 0x15, 0x06, 0x35,
+   0xd5, 0x18, 0x0e, 0xbd, 0x7d, 0x23, 0xa2, 0x26, 0x48, 0x28, 0xbc, 0x3e,
+   0xe1, 0xfd, 0x34, 0xdb, 0xa1, 0x92, 0x4a, 0xd0, 0xdb, 0x30, 0xc7, 0x47,
+   0xe0, 0x5b, 0xaa, 0x91, 0x48, 0xf1, 0xa0, 0x32, 0x76, 0x9c, 0x68, 0x5e,
+   0x04, 0x66, 0x5f, 0xd8, 0x02, 0xa7, 0x9c, 0x46, 0x24, 0xf6, 0x9a, 0x91,
+   0x98, 0xa4, 0x26, 0xea, 0xc1, 0xb2, 0x17, 0xd9, 0x03, 0xcd, 0xac, 0xf8,
+   0x84, 0x4e, 0x73, 0x36, 0x5f, 0x3a, 0x21, 0x9a, 0x70, 0x0d, 0xda, 0x27,
+   0xed, 0xf6, 0xbe, 0xa3, 0x36, 0x02, 0x61, 0x7c, 0x5f, 0xd1, 0x05, 0xb3,
+   0x01, 0xb8, 0x84, 0xbf, 0xaa, 0xa1, 0x16, 0x3b, 0x79, 0x1e, 0xc0, 0x9f,
+   0x82, 0x52, 0x3f, 0xef, 0x65, 0xc8, 0x7b, 0x75, 0xed, 0x06, 0x3c, 0xeb,
+   0x12, 0x77, 0x29, 0xb8, 0x2c, 0x87, 0x12, 0xe1, 0xf4, 0x1b, 0x54, 0x7d,
+   0x09, 0x5f, 0x55, 0xee, 0x71, 0xf3, 0xf8, 0xb4, 0x7a, 0x30, 0x6c, 0xb5,
+   0xd9, 0xbd, 0xd8, 0x17, 0x85, 0x4c, 0x74, 0xa4, 0x2e, 0xeb, 0xf9, 0x34,
+   0xa1, 0x13, 0x6d, 0xea, 0x3f, 0xbc, 0x54, 0x6a, 0xd8, 0xce, 0x51, 0xb3,
+   0x17, 0x19, 0x13, 0x72, 0x2f, 0x08, 0xb0, 0x26, 0x1d, 0x19, 0x75, 0x90,
+   0x34, 0x2b, 0xfe, 0x41, 0x08, 0xdc, 0xb0, 0x8c, 0x62, 0xa9, 0x86, 0x10,
+   0xcb, 0xfb, 0x8d, 0x3b, 0x28, 0x31, 0xf5, 0x6d, 0xca, 0xc2, 0x22, 0x0e,
+   0x29, 0xa5, 0x81, 0x1f, 0x38, 0xf0, 0x82, 0x4f, 0x21, 0xa6, 0xcb, 0xeb,
+   0xc6, 0x4f, 0xd8, 0x9a, 0x09, 0xb1, 0x10, 0xdf, 0xfb, 0xe0, 0x37, 0x99,
+   0xff, 0xc7, 0x4f, 0xe5, 0x65, 0xc8, 0x0d, 0xbf, 0x6a, 0x66, 0xac, 0xd7,
+   0xbf, 0xd1, 0x4c, 0xb9, 0x0a, 0xcb, 0xa0, 0x34, 0x05, 0xa7, 0x98, 0x2d,
+   0x4c, 0x1c, 0x68, 0xca, 0xa7, 0x5f, 0x8b, 0x72, 0xe4, 0xdd, 0x64, 0x01,
+   0xd7, 0xdc, 0xe4, 0xdb, 0x4f, 0x6b, 0x82, 0x0a, 0x78, 0x86, 0xa6, 0x04,
+   0xb6, 0x6b, 0x4e, 0x5b, 0x9e, 0xea, 0x5e, 0x5e, 0xdd, 0xc2, 0xbc, 0xa4,
+   0x58, 0xa2, 0x59, 0x77, 0xbd, 0x1f, 0x02, 0x87, 0x4c, 0x5d, 0x9d, 0xaf,
+   0x2b, 0xaf, 0x56, 0xb3, 0x04, 0x0f, 0x24, 0xce, 0x7f, 0xe1, 0x4c, 0xc1,
+   0x4d, 0x61, 0xc7, 0x96, 0x0d, 0xb4, 0xde, 0xcb, 0x37, 0xd9, 0x77, 0x9c,
+   0x8e, 0x36, 0xd6, 0x9a, 0x77, 0x63, 0x06, 0x6d, 0x8c, 0x11, 0x49, 0x31,
+   0x2d, 0x26, 0x88, 0x7a, 0x69, 0x3d, 0xc2, 0x22, 0xda, 0xa8, 0x92, 0xdd,
+   0x00, 0xcd, 0x8f, 0x3a, 0x55, 0x8c, 0xf6, 0x05, 0xe4, 0xc6, 0x5c, 0x01,
+   0x1c, 0x2e, 0x9f, 0x0d, 0x67, 0x1b, 0xa1, 0x0a, 0xf2, 0xbb, 0x90, 0xee,
+   0x03, 0x51, 0xae, 0x50, 0x78, 0xeb, 0x78, 0x78, 0x39, 0x9e, 0xc9, 0xeb,
+   0x4a, 0xce, 0x87, 0xa6, 0x82, 0x69, 0x61, 0x8b, 0xda, 0x12, 0xa7, 0xae,
+   0xd6, 0xfd, 0xa0, 0x38, 0x54, 0x96, 0xc5, 0xd1, 0x0a, 0xc3, 0x6b, 0x35,
+   0x25, 0x5f, 0x4a, 0x31, 0xed, 0xfa, 0x8a, 0x2c, 0x51, 0x6b, 0x65, 0xc6,
+   0x34, 0x31, 0x01, 0x3e, 0xd4, 0x90, 0x9e, 0xc7, 0xa7, 0x87, 0xa5, 0xef,
+   0xb9, 0xd3, 0xc3, 0x88, 0x7b, 0x80, 0xac, 0x18, 0xa4, 0x49, 0x34, 0xb6,
+   0x55, 0x9b, 0xd8, 0xa8, 0x4b, 0x18, 0xe8, 0x6f, 0xa1, 0xb0, 0xb9, 0xe1,
+   0xd9, 0xf9, 0x2b, 0xa4, 0x95, 0xba, 0x55, 0x95, 0xd8, 0x2e, 0x50, 0x95,
+   0x61, 0x2b, 0x79, 0xe8, 0x05, 0x15, 0x4b, 0xf4, 0x28, 0xa7, 0x07, 0x16,
+   0x62, 0xc7, 0xce, 0xfb, 0x64, 0x50, 0x16, 0x5c, 0x6f, 0x8f, 0x69, 0x54,
+   0xc3, 0x72, 0x19, 0xbf, 0xf4, 0xa4, 0x98, 0x94, 0xa8, 0xaa, 0x37, 0xf9,
+   0x40, 0xa4, 0x0f, 0x4e, 0xc9, 0x42, 0xc2, 0x81, 0xe6, 0xc4, 0x7e, 0xa4,
+   0x08, 0x19, 0x99, 0x27, 0xa7, 0x24, 0xff, 0x1c, 0x74, 0x60, 0xfc, 0x8f,
+   0xd4, 0x7a, 0x98, 0xd0, 0xc9, 0xd4, 0xd1, 0xf0, 0x79, 0x94, 0xd8, 0x08,
+   0x4f, 0x6e, 0x08, 0x49, 0x35, 0xad, 0x7c, 0x29, 0x85, 0x28, 0x2f, 0xab,
+   0xd5, 0xca, 0x13, 0xb9, 0x42, 0xe1, 0x0d, 0x35, 0x27, 0x8f, 0x4f, 0xf4,
+   0xcb, 0x1c, 0xb9, 0x6f, 0x3c, 0x86, 0x24, 0x10, 0xe7, 0x91, 0x44, 0xa4,
+   0x6b, 0x4d, 0xb1, 0xa3, 0xc3, 0xd4, 0xd6, 0x30, 0x18, 0xec, 0x5c, 0x01,
+   0xca, 0x48, 0xcb, 0x67, 0x08, 0x14, 0x82, 0xe7, 0xd4, 0x34, 0xb4, 0xab,
+   0xe5, 0xfa, 0x30, 0x71, 0xf2, 0xfb, 0xb5, 0x33, 0xf7, 0x45, 0x60, 0x2b,
+   0x0d, 0xa6, 0x18, 0x3b, 0x28, 0xe6, 0xc5, 0xdf, 0xa4, 0x2d, 0xab, 0x7a,
+   0xe0, 0xbb, 0xbf, 0x76, 0x38, 0xe1, 0x06, 0xbe, 0x1b, 0xd7, 0x31, 0x2c,
+   0xba, 0x39, 0x9e, 0x08, 0xc9, 0x6d, 0xbd, 0x69, 0xa1, 0x28, 0xa2, 0xfa,
+   0xce, 0x2d, 0x4a, 0x02, 0x95, 0x15, 0x33, 0xa2, 0x5e, 0x82, 0xfe, 0x63,
+   0xd0, 0xaa, 0xaa, 0x2e, 0x8c, 0x75, 0x15, 0x02, 0x15, 0xc9, 0x3a, 0xb0,
+   0x6c, 0x22, 0xf9, 0xca, 0xb8, 0xd1, 0xca, 0xe7, 0x42, 0x4f, 0x8b, 0xaa,
+   0x09, 0xb3, 0x26, 0x0e, 0xcf, 0xa3, 0xc7, 0xc8, 0xd5, 0x5a, 0x27, 0x6b,
+   0x4b, 0x31, 0x7f, 0x72, 0xec, 0x86, 0xb1, 0xb1, 0x45, 0xa6, 0x3a, 0xca,
+   0x83, 0xef, 0x8c, 0x12, 0x04, 0xd8, 0xab, 0x0c, 0x96, 0xea, 0x3f, 0x74,
+   0x2d, 0xe3, 0x9d, 0xb4, 0x70, 0x20, 0x61, 0x6e, 0x13, 0x92, 0x85, 0x81,
+   0x4f, 0x18, 0x80, 0x29, 0xac, 0xe4, 0x58, 0x7f, 0x14, 0xcf, 0x12, 0xb5,
+   0xed, 0x81, 0x08, 0x6d, 0x82, 0x13, 0xcf, 0x8c, 0xb5, 0x78, 0x34, 0x1e,
+   0x04, 0xe1, 0x6f, 0x51, 0x9b, 0x77, 0xff, 0x4c, 0x26, 0x44, 0xa5, 0x73,
+   0x26, 0x39, 0xd6, 0x58, 0xd0, 0xc4, 0xea, 0xf9, 0x92, 0xbd, 0x7d, 0xbd,
+   0x50, 0x11, 0xb7, 0x00, 0xa5, 0xfa, 0x63, 0xdc, 0x1b, 0x24, 0xa8, 0x4a,
+   0x3c, 0x80, 0x65, 0x6b, 0xab, 0x57, 0x05, 0xdc, 0x3a, 0x74, 0x31, 0x2c,
+   0x80, 0xe8, 0xbd, 0xb2, 0x4a, 0x7a, 0xc6, 0xe2, 0x7b, 0xcb, 0x8c, 0x07,
+   0xec, 0xe6, 0x2c, 0x6e, 0x57, 0x77, 0xdd, 0x3d, 0xc0, 0x65, 0x71, 0x81,
+   0xf4, 0x40, 0xc7, 0x52, 0x4d, 0x90, 0x7d, 0xd2, 0x79, 0x50, 0xbc, 0xb2,
+   0x52, 0xae, 0xf7, 0xf8, 0xcb, 0xf4, 0x53, 0xce, 0xe3, 0xfe, 0x31, 0x43,
+   0xa6, 0x65, 0x07, 0x2c, 0x78, 0x7c, 0xea, 0x76, 0xde, 0x32, 0x3a, 0xa4,
+   0x15, 0x37, 0xdf, 0x2f, 0x3a, 0x40, 0xa5, 0x18, 0xa6, 0x94, 0xb9, 0x18,
+   0x95, 0x3b, 0xde, 0x8d, 0x57, 0x08, 0x4e, 0x32, 0xd3, 0xb1, 0xfd, 0xcf,
+   0x9d, 0x15, 0x3e, 0x73, 0xf0, 0x26, 0x24, 0xbe, 0xaf, 0x6e, 0xbe, 0x23,
+   0xe6, 0x82, 0x8a, 0x6a, 0x48, 0x95, 0x83, 0x49, 0x4f, 0x3c, 0xd7, 0x90,
+   0xfc, 0x96, 0xbb, 0x6f, 0x5d, 0x8b, 0x19, 0x84, 0x02, 0x96, 0x5e, 0x2e,
+   0x66, 0x8e, 0x65, 0x81, 0xe7, 0xcf, 0x1c, 0x8a, 0x47, 0xa9, 0x21, 0x98,
+   0x38, 0x8f, 0x2b, 0x4c, 0xd3, 0x8d, 0xf6, 0x60, 0xf0, 0xdd, 0xd4, 0x8a,
+   0xd1, 0x26, 0x81, 0x9c, 0x44, 0x35, 0xaf, 0x3a, 0x12, 0xc8, 0x91, 0x13,
+   0xd7, 0x78, 0xac, 0x54, 0x4f, 0xd8, 0x07, 0x9c, 0xb8, 0xaa, 0xa9, 0x7d,
+   0x2f, 0xf1, 0xb6, 0x08, 0xda, 0x57, 0x4c, 0x4d, 0xcd, 0x87, 0xf4, 0x97,
+   0x93, 0x90, 0xde, 0x3b, 0xe4, 0x05, 0xf0, 0xe4, 0x77, 0x88, 0xdd, 0x0b,
+   0x01, 0x66, 0x28, 0x05, 0x07, 0x9f, 0xd7, 0x3c, 0x64, 0xe9, 0x27, 0x8c,
+   0x03, 0x65, 0x44, 0xad, 0xd3, 0x69, 0x4c, 0x83, 0x8b, 0xfc, 0xfb, 0x08,
+   0xc8, 0xa5, 0xef, 0xb0, 0x95, 0x49, 0x44, 0x21, 0x23, 0xea, 0xa5, 0x9f,
+   0xa3, 0x0f, 0xbb, 0x91, 0x98, 0x10, 0x5f, 0x6b, 0xe0, 0x01, 0x63, 0xba,
+   0xc0, 0x76, 0x19, 0x3f, 0x67, 0x21, 0xc5, 0x39, 0x71, 0x41, 0x08, 0xbb,
+   0xfa, 0xe1, 0x67, 0xf5, 0xdb, 0x80, 0x85, 0xc5, 0x83, 0x86, 0x18, 0xf3,
+   0x2a, 0x96, 0x8b, 0xbb, 0x25, 0xc4, 0x06, 0x45, 0xa1, 0x7c, 0x17, 0xb9,
+   0xbe, 0xc6, 0x4a, 0xea, 0x45, 0x83, 0x2e, 0xec, 0x5a, 0xdc, 0x25, 0xb5,
+   0x3e, 0x67, 0x7f, 0x67, 0x56, 0x6f, 0xbf, 0x5c, 0xe2, 0xd9, 0x19, 0x3a,
+   0x06, 0xbd, 0x9b, 0x47, 0x7e, 0x60, 0x1d, 0x58, 0x9b, 0x25, 0xf4, 0x22,
+   0xde, 0xfc, 0x49, 0x10, 0x52, 0x52, 0xcd, 0x9c, 0xa6, 0xad, 0xcb, 0xb3,
+   0x6b, 0xe8, 0xa0, 0x1a, 0x84, 0x72, 0xb4, 0xd4, 0x63, 0xf6, 0x55, 0xbe,
+   0x14, 0xcc, 0xff, 0x9b, 0x05, 0x71, 0xa2, 0x04, 0x8e, 0x31, 0xc1, 0x4b,
+   0x9b, 0x23, 0xe2, 0xd4, 0x3f, 0xaf, 0xa3, 0xf8, 0x5e, 0xce, 0x6f, 0xd4,
+   0x18, 0x96, 0xcc, 0x5c, 0x68, 0x99, 0x3d, 0xba, 0xa9, 0x26, 0xf2, 0x85,
+   0xec, 0x94, 0xc7, 0x28, 0x87, 0xde, 0x95, 0x64, 0x88, 0x1d, 0x73, 0x5c,
+   0x05, 0xf8, 0x3a, 0xa4, 0x74, 0xb3, 0xd4, 0xcd, 0x13, 0x3a, 0x63, 0x0a,
+   0xc6, 0x38, 0x50, 0x77, 0x1c, 0xb5, 0x27, 0x0f, 0x6c, 0xb7, 0xa3, 0x91,
+   0x17, 0x0d, 0x66, 0xaf, 0x3e, 0x49, 0x01, 0xb6, 0xeb, 0x02, 0x53, 0xf3,
+   0xf3, 0x4e, 0xf5, 0x7d, 0x6b, 0xab, 0xd9, 0x7a, 0xa9, 0x9c, 0xe7, 0x18,
+   0xc3, 0xbc, 0xb5, 0x3f, 0xf1, 0x3d, 0x40, 0x28, 0xa0, 0xc9, 0x43, 0xbb,
+   0x96, 0x81, 0x10, 0x6c, 0xe1, 0x76, 0x24, 0x2c, 0xcc, 0xb7, 0x5d, 0xf1,
+   0xd3, 0xf8, 0xd3, 0x70, 0x6e, 0x5b, 0x06, 0x8b]
+
+private def vec0CtU768 (i : Fin 3) : List ℕ :=
+  unpackWidthFast 10 ((vec0CtPQ768.drop (i.val * 320)).take 320)
+
+private def vec0CtV768 : List ℕ := unpackWidthFast 4 (vec0CtPQ768.drop 960)
+
+private def vec0CtPQ768Tampered : List Byte :=
+  (List.ofFn fun i : Fin 3 => packWidthBytes 10 (vec0CtU768 i)).flatten ++
+    packWidthBytes 4 (bumpHeadMod 4 vec0CtV768)
+
+private def vec0CtU1024 (i : Fin 4) : List ℕ :=
+  unpackWidthFast 11 ((vec0CtPQ1024.drop (i.val * 352)).take 352)
+
+private def vec0CtV1024 : List ℕ := unpackWidthFast 5 (vec0CtPQ1024.drop 1408)
+
+private def vec0CtPQ1024Tampered : List Byte :=
+  (List.ofFn fun i : Fin 4 => packWidthBytes 11 (vec0CtU1024 i)).flatten ++
+    packWidthBytes 5 (bumpHeadMod 5 vec0CtV1024)
+
+/-! #### Per-Row Kernel-Verified Computational Facts (`decide +kernel`) -/
+
+private theorem acvp512_g1_eq :
+    evalByteSpongeFast Keccak.sha3512Layout 0x06
+      (acvp512KgSeedRec.d.toList ++ [⟨2, by decide⟩]) 64 = acvp512Rho ++ acvp512Sigma := by
+  rw [acvp512KgSeedRec, FixedBytes.toList_ofListExact]
+  decide +kernel
+
+private theorem acvp512_kg_row0 :
+    pack12Pair (fastKeyGenRow 2 3 (by decide) acvp512Rho acvp512Sigma ⟨0, by decide⟩) =
+      acvp512KgEk.take 384 := by decide +kernel
+
+private theorem acvp512_kg_row1 :
+    pack12Pair (fastKeyGenRow 2 3 (by decide) acvp512Rho acvp512Sigma ⟨1, by decide⟩) =
+      (acvp512KgEk.drop 384).take 384 := by decide +kernel
+
+private theorem acvp512_enc_g2_eq :
+    evalByteSpongeFast Keccak.sha3512Layout 0x06
+      (acvp512EncMSeed.toList ++ evalByteSpongeFast Keccak.shake256Layout 0x06 acvp512EncEk 32)
+      64 = acvp512EncK ++ acvp512EncRSeed := by
+  rw [acvp512EncMSeed, FixedBytes.toList_ofListExact]
+  decide +kernel
+
+private theorem acvp512_enc_u0 :
+    packWidthBytes 10 (fastEncapsU 2 3 2 10 (by decide) (acvp512EncEk.drop 768) acvp512EncRSeed
+      ⟨0, by decide⟩) = acvp512EncCt.take 320 := by decide +kernel
+
+private theorem acvp512_enc_u1 :
+    packWidthBytes 10 (fastEncapsU 2 3 2 10 (by decide) (acvp512EncEk.drop 768) acvp512EncRSeed
+      ⟨1, by decide⟩) = (acvp512EncCt.drop 320).take 320 := by decide +kernel
+
+private theorem acvp512_enc_v :
+    packWidthBytes 4 (fastEncapsV 2 3 2 4 (by decide) acvp512EncRSeed acvp512EncMSeed.toList
+      (decodeEkPolys 2 acvp512EncEk)) = acvp512EncCt.drop 640 := by
+  rw [acvp512EncMSeed, FixedBytes.toList_ofListExact]
+  decide +kernel
+
+private theorem vec0_768_kg_row0 :
+    pack12Pair (fastKeyGenRow 3 2 (by decide) vec0Rho768 vec0Sigma768 ⟨0, by decide⟩) =
+      vec0EkPQ768.take 384 := by decide +kernel
+
+private theorem vec0_768_kg_row1 :
+    pack12Pair (fastKeyGenRow 3 2 (by decide) vec0Rho768 vec0Sigma768 ⟨1, by decide⟩) =
+      (vec0EkPQ768.drop 384).take 384 := by decide +kernel
+
+private theorem vec0_768_kg_row2 :
+    pack12Pair (fastKeyGenRow 3 2 (by decide) vec0Rho768 vec0Sigma768 ⟨2, by decide⟩) =
+      (vec0EkPQ768.drop 768).take 384 := by decide +kernel
+
+private theorem vec0_768_enc_g2_eq :
+    evalByteSpongeFast Keccak.sha3512Layout 0x06
+      (vec0MsgSeed.toList ++ evalByteSpongeFast Keccak.shake256Layout 0x06 vec0EkPQ768 32)
+      64 = vec0SsPQ768 ++ vec0GOut768.drop 32 := by
+  rw [vec0MsgSeed, FixedBytes.toList_ofListExact]
+  decide +kernel
+
+private theorem vec0_768_enc_u0 :
+    packWidthBytes 10 (fastEncapsU 3 2 2 10 (by decide) vec0Rho768 (vec0GOut768.drop 32)
+      ⟨0, by decide⟩) = vec0CtPQ768.take 320 := by decide +kernel
+
+private theorem vec0_768_enc_u1 :
+    packWidthBytes 10 (fastEncapsU 3 2 2 10 (by decide) vec0Rho768 (vec0GOut768.drop 32)
+      ⟨1, by decide⟩) = (vec0CtPQ768.drop 320).take 320 := by decide +kernel
+
+private theorem vec0_768_enc_u2 :
+    packWidthBytes 10 (fastEncapsU 3 2 2 10 (by decide) vec0Rho768 (vec0GOut768.drop 32)
+      ⟨2, by decide⟩) = (vec0CtPQ768.drop 640).take 320 := by decide +kernel
+
+private theorem vec0_768_enc_v :
+    packWidthBytes 4 (fastEncapsV 3 2 2 4 (by decide) (vec0GOut768.drop 32) vec0MsgSeed.toList
+      (decodeEkPolys 3 vec0EkPQ768)) = vec0CtPQ768.drop 960 := by
+  rw [vec0MsgSeed, FixedBytes.toList_ofListExact]
+  decide +kernel
+
+private theorem vec0_768_dec_ok :
+    fastDecryptBits 3 2 10 4 (by decide) vec0Sigma768 vec0CtU768 vec0CtV768 =
+      Keccak.bytesToBitsLE vec0MsgSeed.toList := by
+  rw [vec0MsgSeed, FixedBytes.toList_ofListExact]
+  decide +kernel
+
+private theorem vec0_768_dec_bad :
+    fastDecryptBits 3 2 10 4 (by decide) vec0Sigma768 vec0CtU768 (bumpHeadMod 4 vec0CtV768) =
+      Keccak.bytesToBitsLE vec0MsgSeed.toList := by
+  rw [vec0MsgSeed, FixedBytes.toList_ofListExact]
+  decide +kernel
+
+private theorem vec0_1024_kg_row0 :
+    pack12Pair (fastKeyGenRow 4 2 (by decide) vec0Rho1024 vec0Sigma1024 ⟨0, by decide⟩) =
+      vec0EkPQ1024.take 384 := by decide +kernel
+
+private theorem vec0_1024_kg_row1 :
+    pack12Pair (fastKeyGenRow 4 2 (by decide) vec0Rho1024 vec0Sigma1024 ⟨1, by decide⟩) =
+      (vec0EkPQ1024.drop 384).take 384 := by decide +kernel
+
+private theorem vec0_1024_kg_row2 :
+    pack12Pair (fastKeyGenRow 4 2 (by decide) vec0Rho1024 vec0Sigma1024 ⟨2, by decide⟩) =
+      (vec0EkPQ1024.drop 768).take 384 := by decide +kernel
+
+private theorem vec0_1024_kg_row3 :
+    pack12Pair (fastKeyGenRow 4 2 (by decide) vec0Rho1024 vec0Sigma1024 ⟨3, by decide⟩) =
+      (vec0EkPQ1024.drop 1152).take 384 := by decide +kernel
+
+private theorem vec0_1024_enc_g2_eq :
+    evalByteSpongeFast Keccak.sha3512Layout 0x06
+      (vec0MsgSeed.toList ++ evalByteSpongeFast Keccak.shake256Layout 0x06 vec0EkPQ1024 32)
+      64 = vec0SsPQ1024 ++ vec0GOut1024.drop 32 := by
+  rw [vec0MsgSeed, FixedBytes.toList_ofListExact]
+  decide +kernel
+
+private theorem vec0_1024_enc_u0 :
+    packWidthBytes 11 (fastEncapsU 4 2 2 11 (by decide) vec0Rho1024 (vec0GOut1024.drop 32)
+      ⟨0, by decide⟩) = vec0CtPQ1024.take 352 := by decide +kernel
+
+private theorem vec0_1024_enc_u1 :
+    packWidthBytes 11 (fastEncapsU 4 2 2 11 (by decide) vec0Rho1024 (vec0GOut1024.drop 32)
+      ⟨1, by decide⟩) = (vec0CtPQ1024.drop 352).take 352 := by decide +kernel
+
+private theorem vec0_1024_enc_u2 :
+    packWidthBytes 11 (fastEncapsU 4 2 2 11 (by decide) vec0Rho1024 (vec0GOut1024.drop 32)
+      ⟨2, by decide⟩) = (vec0CtPQ1024.drop 704).take 352 := by decide +kernel
+
+private theorem vec0_1024_enc_u3 :
+    packWidthBytes 11 (fastEncapsU 4 2 2 11 (by decide) vec0Rho1024 (vec0GOut1024.drop 32)
+      ⟨3, by decide⟩) = (vec0CtPQ1024.drop 1056).take 352 := by decide +kernel
+
+private theorem vec0_1024_enc_v :
+    packWidthBytes 5 (fastEncapsV 4 2 2 5 (by decide) (vec0GOut1024.drop 32) vec0MsgSeed.toList
+      (decodeEkPolys 4 vec0EkPQ1024)) = vec0CtPQ1024.drop 1408 := by
+  rw [vec0MsgSeed, FixedBytes.toList_ofListExact]
+  decide +kernel
+
+private theorem vec0_1024_dec_ok :
+    fastDecryptBits 4 2 11 5 (by decide) vec0Sigma1024 vec0CtU1024 vec0CtV1024 =
+      Keccak.bytesToBitsLE vec0MsgSeed.toList := by
+  rw [vec0MsgSeed, FixedBytes.toList_ofListExact]
+  decide +kernel
+
+private theorem vec0_1024_dec_bad :
+    fastDecryptBits 4 2 11 5 (by decide) vec0Sigma1024 vec0CtU1024 (bumpHeadMod 5 vec0CtV1024) =
+      Keccak.bytesToBitsLE vec0MsgSeed.toList := by
+  rw [vec0MsgSeed, FixedBytes.toList_ofListExact]
+  decide +kernel
+
+/-! #### Public Kernel-Verified NTT Wire Conformance Theorems -/
+
+private theorem getD_lt_of_all {l : List ℕ} (hlen : l.length = 256)
+    (hall : (l.all (· < 3329)) = true) {c : ℕ} (hc : c < 256) : l.getD c 0 < 3329 := by
+  rw [list_getD_eq_getElem _ _ (by omega)]
+  exact of_decide_eq_true ((List.all_eq_true.mp hall) _ (List.getElem_mem (by omega)))
+
+/-- Kernel-verified NIST ACVP `ML-KEM-512` `tc1` wire conformance directly on canonical
+`mlkemKeyGenInternal` and `mlkemEncapsInternal` instantiated with `matrixFromSeedPrefix 840`:
+verifies exact 800-byte NTT-domain encapsulation key (`4d950824...`), exact 768-byte compressed
+ciphertext (`ef36b75f...`), and exact 32-byte shared secret `K`. -/
+theorem acvp_mlkem512_keygen_and_encaps_tc1 :
+    let O := fipsMLKEMByteOracles mlkem512 mlkem512_isStandard
+      (matrixFromSeedPrefix 840 mlkem512 mlkem512_isStandard)
+    (mlkemKeyGenInternal O acvp512KgSeedRec).1 = acvp512KgEk ∧
+    mlkemEncapsInternal O acvp512EncEk acvp512EncMSeed = some (acvp512EncCt, acvp512EncK) := by
+  constructor
+  · refine mlkemKeyGenInternal_fst_eq_of_rows mlkem512_isStandard acvp512KgSeedRec acvp512Rho
+      acvp512Sigma acvp512KgEk (by decide) (fun i => (acvp512KgEk.drop (i.val * 384)).take 384)
+      acvp512_g1_eq ?_ (by decide +kernel)
+    intro i; fin_cases i
+    · exact acvp512_kg_row0
+    · exact acvp512_kg_row1
+  · refine mlkemEncapsInternal_eq_of_chunks mlkem512_isStandard (duW := width10) (dvW := width4)
+      rfl rfl (by decide) (by decide) acvp512EncEk acvp512EncMSeed
+      (decodeEkPolys 2 acvp512EncEk) (acvp512EncEk.drop 768) acvp512EncRSeed acvp512EncK
+      (acvp512EncCt.drop 640) acvp512EncCt (fun i => (acvp512EncCt.drop (i.val * 320)).take 320)
+      (by decide +kernel) (by decide)
+      (fun i => by fin_cases i <;> decide +kernel)
+      (fun i _ hc => getD_lt_of_all (by fin_cases i <;> decide +kernel)
+        (by fin_cases i <;> decide +kernel) hc)
+      (by decide +kernel) acvp512_enc_g2_eq ?_ acvp512_enc_v (by decide +kernel)
+    intro i; fin_cases i
+    · exact acvp512_enc_u0
+    · exact acvp512_enc_u1
+
+/-- Kernel-verified FIPS 203 NTT wire conformance for `ML-KEM-768` on official CFRG vector `[0]`
+instantiated with `matrixFromSeedPrefix 840`: verifies exact KeyGen (`1184B`), Encaps (`1088B` +
+`32B` shared secret), Decaps exact recovery, and 1-bit ciphertext tamper implicit rejection
+(`J(z ‖ ctBad) ≠ ss`). -/
+theorem cfrg_mlkem768_ntt_wire_kat :
+    let O768 := fipsMLKEMByteOracles mlkem768 mlkem768_isStandard
+      (matrixFromSeedPrefix 840 mlkem768 mlkem768_isStandard)
+    (mlkemKeyGenInternal O768 vec0PQSeed).1 = vec0EkPQ768 ∧
+    mlkemEncapsInternal O768 vec0EkPQ768 vec0MsgSeed = some (vec0CtPQ768, vec0SsPQ768) ∧
+    mlkemDecaps O768 vec0DkPQ vec0CtPQ768 = some vec0SsPQ768 ∧
+    mlkemDecaps O768 vec0DkPQ vec0CtPQ768Tampered =
+      some (O768.rejectKey vec0PQSeed.z vec0CtPQ768Tampered).toList ∧
+    (O768.rejectKey vec0PQSeed.z vec0CtPQ768Tampered).toList ≠ vec0SsPQ768 := by
+  have hG1 : evalByteSpongeFast Keccak.sha3512Layout 0x06
+      (vec0PQSeed.d.toList ++ [⟨3, by decide⟩]) 64 = vec0Rho768 ++ vec0Sigma768 := by
+    rw [vec0PQSeed, FixedBytes.toList_ofListExact]; exact vec0_768_g1_eq
+  have hKg : (mlkemKeyGenInternal (fipsMLKEMByteOracles mlkem768 mlkem768_isStandard
+      (matrixFromSeedPrefix 840 mlkem768 mlkem768_isStandard)) vec0PQSeed).1 = vec0EkPQ768 :=
+    mlkemKeyGenInternal_fst_eq_of_rows mlkem768_isStandard vec0PQSeed vec0Rho768 vec0Sigma768
+      vec0EkPQ768 (by decide) (fun i => (vec0EkPQ768.drop (i.val * 384)).take 384) hG1
+      (fun i => by
+        fin_cases i
+        · exact vec0_768_kg_row0
+        · exact vec0_768_kg_row1
+        · exact vec0_768_kg_row2) (by decide +kernel)
+  have hEnc : mlkemEncapsInternal (fipsMLKEMByteOracles mlkem768 mlkem768_isStandard
+      (matrixFromSeedPrefix 840 mlkem768 mlkem768_isStandard)) vec0EkPQ768 vec0MsgSeed =
+      some (vec0CtPQ768, vec0SsPQ768) :=
+    mlkemEncapsInternal_eq_of_chunks mlkem768_isStandard (duW := width10) (dvW := width4)
+      rfl rfl (by decide) (by decide) vec0EkPQ768 vec0MsgSeed (decodeEkPolys 3 vec0EkPQ768)
+      vec0Rho768 (vec0GOut768.drop 32) vec0SsPQ768 (vec0CtPQ768.drop 960) vec0CtPQ768
+      (fun i => (vec0CtPQ768.drop (i.val * 320)).take 320) (by decide) (by decide)
+      (fun i => by fin_cases i <;> decide +kernel)
+      (fun i _ hc => getD_lt_of_all (by fin_cases i <;> decide +kernel)
+        (by fin_cases i <;> decide +kernel) hc)
+      (by decide +kernel) vec0_768_enc_g2_eq
+      (fun i => by
+        fin_cases i
+        · exact vec0_768_enc_u0
+        · exact vec0_768_enc_u1
+        · exact vec0_768_enc_u2) vec0_768_enc_v (by decide +kernel)
+  have hDec : mlkemDecaps (fipsMLKEMByteOracles mlkem768 mlkem768_isStandard
+      (matrixFromSeedPrefix 840 mlkem768 mlkem768_isStandard)) vec0DkPQ vec0CtPQ768 =
+      some vec0SsPQ768 := by
+    rw [← encodeMLKEMSeed_vec0PQSeed]
+    exact mlkemDecaps_eq_of_fastDecrypt mlkem768_isStandard (duW := width10) (dvW := width4)
+      rfl rfl (by decide) (by decide) vec0PQSeed vec0MsgSeed vec0Rho768 vec0Sigma768 vec0EkPQ768
+      vec0CtPQ768 vec0SsPQ768 (by decide) vec0CtU768 vec0CtV768
+      (fun i => by fin_cases i <;> decide +kernel) (by decide +kernel) hG1 hKg hEnc
+      (by decide +kernel) vec0_768_dec_ok
+  have hBad : mlkemDecaps (fipsMLKEMByteOracles mlkem768 mlkem768_isStandard
+      (matrixFromSeedPrefix 840 mlkem768 mlkem768_isStandard)) vec0DkPQ vec0CtPQ768Tampered =
+      some ((fipsMLKEMByteOracles mlkem768 mlkem768_isStandard
+        (matrixFromSeedPrefix 840 mlkem768 mlkem768_isStandard)).rejectKey vec0PQSeed.z
+        vec0CtPQ768Tampered).toList := by
+    rw [← encodeMLKEMSeed_vec0PQSeed]
+    exact mlkemDecaps_tampered_eq_reject mlkem768_isStandard (duW := width10) (dvW := width4)
+      rfl rfl (by decide) (by decide) vec0PQSeed vec0MsgSeed vec0Rho768 vec0Sigma768 vec0EkPQ768
+      vec0CtPQ768 vec0SsPQ768 vec0CtPQ768Tampered (by decide) vec0CtU768
+      (bumpHeadMod 4 vec0CtV768) (fun i => by fin_cases i <;> decide +kernel) (by decide +kernel)
+      hG1 hKg hEnc rfl vec0_768_dec_bad (by decide +kernel)
+  have hRejNe : ((fipsMLKEMByteOracles mlkem768 mlkem768_isStandard
+      (matrixFromSeedPrefix 840 mlkem768 mlkem768_isStandard)).rejectKey vec0PQSeed.z
+      vec0CtPQ768Tampered).toList ≠ vec0SsPQ768 := by
+    rw [fipsMLKEMByteOracles_rejectKey, FixedBytes.toList_ofListExact, vec0PQSeed,
+      FixedBytes.toList_ofListExact, shake256_eq_evalByteSpongeFast]
+    decide +kernel
+  exact ⟨hKg, hEnc, hDec, hBad, hRejNe⟩
+
+/-- Kernel-verified FIPS 203 NTT wire conformance for `ML-KEM-1024` on official CFRG vector `[0]`
+instantiated with `matrixFromSeedPrefix 840`: verifies exact KeyGen (`1568B`), Encaps (`1568B` +
+`32B` shared secret), Decaps exact recovery, and 1-bit ciphertext tamper implicit rejection
+(`J(z ‖ ctBad) ≠ ss`). -/
+theorem cfrg_mlkem1024_ntt_wire_kat :
+    let O1024 := fipsMLKEMByteOracles mlkem1024 mlkem1024_isStandard
+      (matrixFromSeedPrefix 840 mlkem1024 mlkem1024_isStandard)
+    (mlkemKeyGenInternal O1024 vec0PQSeed).1 = vec0EkPQ1024 ∧
+    mlkemEncapsInternal O1024 vec0EkPQ1024 vec0MsgSeed = some (vec0CtPQ1024, vec0SsPQ1024) ∧
+    mlkemDecaps O1024 vec0DkPQ vec0CtPQ1024 = some vec0SsPQ1024 ∧
+    mlkemDecaps O1024 vec0DkPQ vec0CtPQ1024Tampered =
+      some (O1024.rejectKey vec0PQSeed.z vec0CtPQ1024Tampered).toList ∧
+    (O1024.rejectKey vec0PQSeed.z vec0CtPQ1024Tampered).toList ≠ vec0SsPQ1024 := by
+  have hG1 : evalByteSpongeFast Keccak.sha3512Layout 0x06
+      (vec0PQSeed.d.toList ++ [⟨4, by decide⟩]) 64 = vec0Rho1024 ++ vec0Sigma1024 := by
+    rw [vec0PQSeed, FixedBytes.toList_ofListExact]; exact vec0_1024_g1_eq
+  have hKg : (mlkemKeyGenInternal (fipsMLKEMByteOracles mlkem1024 mlkem1024_isStandard
+      (matrixFromSeedPrefix 840 mlkem1024 mlkem1024_isStandard)) vec0PQSeed).1 = vec0EkPQ1024 :=
+    mlkemKeyGenInternal_fst_eq_of_rows mlkem1024_isStandard vec0PQSeed vec0Rho1024 vec0Sigma1024
+      vec0EkPQ1024 (by decide) (fun i => (vec0EkPQ1024.drop (i.val * 384)).take 384) hG1
+      (fun i => by
+        fin_cases i
+        · exact vec0_1024_kg_row0
+        · exact vec0_1024_kg_row1
+        · exact vec0_1024_kg_row2
+        · exact vec0_1024_kg_row3) (by decide +kernel)
+  have hEnc : mlkemEncapsInternal (fipsMLKEMByteOracles mlkem1024 mlkem1024_isStandard
+      (matrixFromSeedPrefix 840 mlkem1024 mlkem1024_isStandard)) vec0EkPQ1024 vec0MsgSeed =
+      some (vec0CtPQ1024, vec0SsPQ1024) :=
+    mlkemEncapsInternal_eq_of_chunks mlkem1024_isStandard (duW := width11) (dvW := width5)
+      rfl rfl (by decide) (by decide) vec0EkPQ1024 vec0MsgSeed (decodeEkPolys 4 vec0EkPQ1024)
+      vec0Rho1024 (vec0GOut1024.drop 32) vec0SsPQ1024 (vec0CtPQ1024.drop 1408) vec0CtPQ1024
+      (fun i => (vec0CtPQ1024.drop (i.val * 352)).take 352) (by decide) (by decide)
+      (fun i => by fin_cases i <;> decide +kernel)
+      (fun i _ hc => getD_lt_of_all (by fin_cases i <;> decide +kernel)
+        (by fin_cases i <;> decide +kernel) hc)
+      (by decide +kernel) vec0_1024_enc_g2_eq
+      (fun i => by
+        fin_cases i
+        · exact vec0_1024_enc_u0
+        · exact vec0_1024_enc_u1
+        · exact vec0_1024_enc_u2
+        · exact vec0_1024_enc_u3) vec0_1024_enc_v (by decide +kernel)
+  have hDec : mlkemDecaps (fipsMLKEMByteOracles mlkem1024 mlkem1024_isStandard
+      (matrixFromSeedPrefix 840 mlkem1024 mlkem1024_isStandard)) vec0DkPQ vec0CtPQ1024 =
+      some vec0SsPQ1024 := by
+    rw [← encodeMLKEMSeed_vec0PQSeed]
+    exact mlkemDecaps_eq_of_fastDecrypt mlkem1024_isStandard (duW := width11) (dvW := width5)
+      rfl rfl (by decide) (by decide) vec0PQSeed vec0MsgSeed vec0Rho1024 vec0Sigma1024 vec0EkPQ1024
+      vec0CtPQ1024 vec0SsPQ1024 (by decide) vec0CtU1024 vec0CtV1024
+      (fun i => by fin_cases i <;> decide +kernel) (by decide +kernel) hG1 hKg hEnc
+      (by decide +kernel) vec0_1024_dec_ok
+  have hBad : mlkemDecaps (fipsMLKEMByteOracles mlkem1024 mlkem1024_isStandard
+      (matrixFromSeedPrefix 840 mlkem1024 mlkem1024_isStandard)) vec0DkPQ vec0CtPQ1024Tampered =
+      some ((fipsMLKEMByteOracles mlkem1024 mlkem1024_isStandard
+        (matrixFromSeedPrefix 840 mlkem1024 mlkem1024_isStandard)).rejectKey vec0PQSeed.z
+        vec0CtPQ1024Tampered).toList := by
+    rw [← encodeMLKEMSeed_vec0PQSeed]
+    exact mlkemDecaps_tampered_eq_reject mlkem1024_isStandard (duW := width11) (dvW := width5)
+      rfl rfl (by decide) (by decide) vec0PQSeed vec0MsgSeed vec0Rho1024 vec0Sigma1024 vec0EkPQ1024
+      vec0CtPQ1024 vec0SsPQ1024 vec0CtPQ1024Tampered (by decide) vec0CtU1024
+      (bumpHeadMod 5 vec0CtV1024) (fun i => by fin_cases i <;> decide +kernel) (by decide +kernel)
+      hG1 hKg hEnc rfl vec0_1024_dec_bad (by decide +kernel)
+  have hRejNe : ((fipsMLKEMByteOracles mlkem1024 mlkem1024_isStandard
+      (matrixFromSeedPrefix 840 mlkem1024 mlkem1024_isStandard)).rejectKey vec0PQSeed.z
+      vec0CtPQ1024Tampered).toList ≠ vec0SsPQ1024 := by
+    rw [fipsMLKEMByteOracles_rejectKey, FixedBytes.toList_ofListExact, vec0PQSeed,
+      FixedBytes.toList_ofListExact, shake256_eq_evalByteSpongeFast]
+    decide +kernel
+  exact ⟨hKg, hEnc, hDec, hBad, hRejNe⟩
+
+/-- Kernel-verified end-to-end wire conformance directly on all three concrete CFRG hybrid KEM
+profiles (`mlkem768P256KEM`, `mlkem768X25519KEM`, and `mlkem1024P384KEM`) instantiated with
+`matrixFromSeedPrefix 840` on official vector `[0]`: verifies exact wire `deriveKeyPair`
+(`1249B` / `1216B` / `1665B`), exact `encaps` support (`1153B` / `1120B` / `1665B`), and exact
+`decaps` shared-secret recovery. -/
+theorem cfrg_concrete_hybrid_profiles_ntt_wire_vec0 :
+    let kemP256 := mlkem768P256KEM (matrixFromSeedPrefix 840 mlkem768 mlkem768_isStandard)
+    let kemX25519 := mlkem768X25519KEM (matrixFromSeedPrefix 840 mlkem768 mlkem768_isStandard)
+    let kemP384 := mlkem1024P384KEM (matrixFromSeedPrefix 840 mlkem1024 mlkem1024_isStandard)
+    (kemP256.deriveKeyPair vec0Seed = some (vec0EkPQ768 ++ p256EkT, vec0Seed) ∧
+      some (vec0CtPQ768 ++ p256CtT, p256SsExpected) ∈
+        (ProbComp.eval (kemP256.encaps (vec0EkPQ768 ++ p256EkT))).support ∧
+      kemP256.decaps vec0Seed (vec0CtPQ768 ++ p256CtT) = some p256SsExpected) ∧
+    (kemX25519.deriveKeyPair vec0Seed = some (vec0EkPQ768 ++ x25519EkT, vec0Seed) ∧
+      some (vec0CtPQ768 ++ x25519CtT, x25519SsExpected) ∈
+        (ProbComp.eval (kemX25519.encaps (vec0EkPQ768 ++ x25519EkT))).support ∧
+      kemX25519.decaps vec0Seed (vec0CtPQ768 ++ x25519CtT) = some x25519SsExpected) ∧
+    (kemP384.deriveKeyPair vec0Seed = some (vec0EkPQ1024 ++ p384EkT, vec0Seed) ∧
+      some (vec0CtPQ1024 ++ p384CtT, p384SsExpected) ∈
+        (ProbComp.eval (kemP384.encaps (vec0EkPQ1024 ++ p384EkT))).support ∧
+      kemP384.decaps vec0Seed (vec0CtPQ1024 ++ p384CtT) = some p384SsExpected) := by
+  obtain ⟨hKg768, hEnc768, hDec768, _, _⟩ := cfrg_mlkem768_ntt_wire_kat
+  obtain ⟨hKg1024, hEnc1024, hDec1024, _, _⟩ := cfrg_mlkem1024_ntt_wire_kat
+  have hDec768' : mlkemDecaps (fipsMLKEMByteOracles mlkem768 mlkem768_isStandard
+      (matrixFromSeedPrefix 840 mlkem768 mlkem768_isStandard)) (encodeMLKEMSeed vec0PQSeed)
+      vec0CtPQ768 = some vec0SsPQ768 := by rw [encodeMLKEMSeed_vec0PQSeed]; exact hDec768
+  have hDec1024' : mlkemDecaps (fipsMLKEMByteOracles mlkem1024 mlkem1024_isStandard
+      (matrixFromSeedPrefix 840 mlkem1024 mlkem1024_isStandard)) (encodeMLKEMSeed vec0PQSeed)
+      vec0CtPQ1024 = some vec0SsPQ1024 := by rw [encodeMLKEMSeed_vec0PQSeed]; exact hDec1024
+  refine ⟨?_, ?_, ?_⟩
+  · obtain ⟨hexp, hdk, hske, hekT, hctT, _, hdhEnc, _, hkdf⟩ := cfrg_mlkem768_p256_vec0
+    rw [← encodeMLKEMSeed_vec0PQSeed] at hexp
+    dsimp only [mlkem768P256ExpandSeed, concreteCGExpandSeed] at hexp
+    have hres := cgByteKEM_mlkem_decaps_encaps_of_pq
+      (fipsMLKEMByteOracles mlkem768 mlkem768_isStandard
+        (matrixFromSeedPrefix 840 mlkem768 mlkem768_isStandard))
+      p256NominalGroup p256Sizes 32 (fun s => Keccak.shake256 s 192) Keccak.sha3256
+      mlkem768P256Label (FixedBytes.sampleList 32) p256NominalGroup_lawful
+      p256NominalGroup_byteWellFormed hexp hdk vec0MsgSeed
+      (FixedBytes.mem_support_sampleList_iff.mpr
+        (p256NominalGroup_byteWellFormed.length_of_randomScalar_eq_some _ _ hske))
+      hske hKg768 hEnc768 hDec768' (by rw [hekT]; exact hdhEnc)
+    dsimp only [mlkem768P256KEM, mlkem768ComponentKEM]
+    rw [← mlkemByteSizes_mlkem768 mlkem768_isStandard]
+    simpa only [hekT, hctT, hkdf] using hres
+  · obtain ⟨hexp, hdk, hske, hekT, hctT, _, hdhEnc, _, hkdf, _⟩ := cfrg_mlkem768_x25519_vec0
+    rw [← encodeMLKEMSeed_vec0PQSeed] at hexp
+    dsimp only [mlkem768X25519ExpandSeed, concreteCGExpandSeed] at hexp
+    have hres := cgByteKEM_mlkem_decaps_encaps_of_pq
+      (fipsMLKEMByteOracles mlkem768 mlkem768_isStandard
+        (matrixFromSeedPrefix 840 mlkem768 mlkem768_isStandard))
+      x25519NominalGroup x25519Sizes 32 (fun s => Keccak.shake256 s 96) Keccak.sha3256
+      xWingLabel (FixedBytes.sampleList 32) x25519NominalGroup_lawful
+      x25519NominalGroup_byteWellFormed hexp hdk vec0MsgSeed
+      (FixedBytes.mem_support_sampleList_iff.mpr
+        (x25519NominalGroup_byteWellFormed.length_of_randomScalar_eq_some _ _ hske))
+      hske hKg768 hEnc768 hDec768' (by rw [hekT]; exact hdhEnc)
+    dsimp only [mlkem768X25519KEM, mlkem768ComponentKEM]
+    rw [← mlkemByteSizes_mlkem768 mlkem768_isStandard]
+    simpa only [hekT, hctT, hkdf] using hres
+  · obtain ⟨hexp, hdk, hske, hekT, hctT, _, hdhEnc, _, hkdf⟩ := cfrg_mlkem1024_p384_vec0
+    rw [← encodeMLKEMSeed_vec0PQSeed] at hexp
+    dsimp only [mlkem1024P384ExpandSeed, concreteCGExpandSeed] at hexp
+    have hres := cgByteKEM_mlkem_decaps_encaps_of_pq
+      (fipsMLKEMByteOracles mlkem1024 mlkem1024_isStandard
+        (matrixFromSeedPrefix 840 mlkem1024 mlkem1024_isStandard))
+      p384NominalGroup p384Sizes 32 (fun s => Keccak.shake256 s 112) Keccak.sha3256
+      mlkem1024P384Label (FixedBytes.sampleList 32) p384NominalGroup_lawful
+      p384NominalGroup_byteWellFormed hexp hdk vec0MsgSeed
+      (FixedBytes.mem_support_sampleList_iff.mpr
+        (p384NominalGroup_byteWellFormed.length_of_randomScalar_eq_some _ _ hske))
+      hske hKg1024 hEnc1024 hDec1024' (by rw [hekT]; exact hdhEnc)
+    dsimp only [mlkem1024P384KEM, mlkem1024ComponentKEM]
+    rw [← mlkemByteSizes_mlkem1024 mlkem1024_isStandard]
+    simpa only [hekT, hctT, hkdf] using hres
+
+end NTTWireRegressionKATs
 
 end CslibFrontierTests.Crypto.Vectors.CFRGConcreteHybridKEMs

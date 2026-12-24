@@ -33,18 +33,20 @@ This module builds directly on `CslibFrontier.Crypto.Computational.SIS.MLKEM.Enc
 
 ## Model boundary
 
-* Polynomials in `EncapsKey` follow `CslibFrontier.Crypto.Computational.SIS.MLKEM.KPKE` in using
-  coefficient form `Fin P.n → ZMod P.q` rather than the NTT domain; the byte layout
-  `ByteEncode_12(t) ‖ ρ` and the Section 7.2 modulus check on 12-bit fields are identical.
-* `EncapsKey.toPublicKey` takes an explicit matrix-expansion function `FixedBytes 32 → Matrix …` so
-  downstream callers can instantiate it with any `SampleNTT` model without duplicating `KPKE`.
+* `EncapsKey` stores a vector of `k` 256-residue polynomials `Fin P.n → ZMod P.q` and a 32-byte
+  seed `ρ`. `byteEncodeEncapsKeyFixed`, `encodeEncapsKeyBytes`, and `decodeEncapsKeyBytes`
+  perform raw 12-bit coefficient serialization `ByteEncode_12(t) ‖ ρ` and the FIPS 203 Section 7.2
+  modulus check without applying `NTT` or `NTT⁻¹`; callers implementing FIPS 203 Algorithms 13-17
+  apply `nttPoly` before `encodeEncapsKeyBytes` and `invNttPoly` after `decodeEncapsKeyBytes` (see
+  `CslibFrontier.Crypto.Computational.SIS.MLKEM.NTT` and
+  `CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.Concrete.MLKEMAdapter`).
 
 ## Main definitions
 
 * `Cslib.Crypto.MLKEM.ekByteLength`, `Cslib.Crypto.MLKEM.EncapsKeyBytes`: exact FIPS 203
   encapsulation-key byte length (`384 * k + 32`) and fixed-length byte type.
-* `Cslib.Crypto.MLKEM.EncapsKey`, `Cslib.Crypto.MLKEM.EncapsKey.toPublicKey`: structured
-  encapsulation key `(t, ρ)` and lift to `PublicKey`.
+* `Cslib.Crypto.MLKEM.EncapsKey`: structured encapsulation key `(t, ρ)` (storing NTT-domain `t̂`
+  for FIPS 203 wire keys).
 * `Cslib.Crypto.MLKEM.ekPolySlice`, `Cslib.Crypto.MLKEM.ekRhoSlice`: fixed-width polynomial and
   seed slices of `EncapsKeyBytes`.
 * `Cslib.Crypto.MLKEM.IsValidEncapsKeyFixed`: FIPS 203 Section 7.2 Equation (7.1) modulus check
@@ -119,6 +121,9 @@ theorem ekByteLength_eq_fips (P : Params) (h : P.IsStandard) :
 /-- Exact fixed-length encapsulation-key byte boundary for a standard parameter set. -/
 abbrev EncapsKeyBytes (P : Params) (h : P.IsStandard) := FixedBytes (ekByteLength P h)
 
+/-- `mlkem512` satisfies `Params.IsStandard`. -/
+theorem mlkem512_isStandard : mlkem512.IsStandard := Or.inl rfl
+
 /-- `mlkem768` satisfies `Params.IsStandard`. -/
 theorem mlkem768_isStandard : mlkem768.IsStandard := Or.inr (Or.inl rfl)
 
@@ -139,21 +144,14 @@ theorem mlkem1024_isStandard : mlkem1024.IsStandard := Or.inr (Or.inr rfl)
 @[simp, scoped grind =] theorem ekByteLength_mlkem1024 (h : mlkem1024.IsStandard) :
     ekByteLength mlkem1024 h = 1568 := rfl
 
-/-- Structured ML-KEM encapsulation key storing the `k` public polynomials `t ∈ R_q^k` and the
-32-byte public matrix seed `ρ` ([NISTFIPS203], Algorithm 13). -/
+/-- Structured ML-KEM encapsulation key storing `k` 256-residue polynomials `t` (in NTT domain `t̂`
+for FIPS 203 wire keys) and the 32-byte public matrix seed `ρ` ([NISTFIPS203], Algorithm 13). -/
 @[ext] structure EncapsKey (P : Params) where
-  /-- Public polynomial vector `t ∈ R_q^k`. -/
+  /-- Public polynomial vector `t` (NTT-domain `t̂` for FIPS 203 wire keys). -/
   t : Fin P.k → Fin P.n → ZMod P.q
   /-- 32-byte public matrix seed `ρ`. -/
   rho : FixedBytes 32
   deriving DecidableEq
-
-/-- Lift an `EncapsKey` to a full K-PKE `PublicKey` `(A, t)` by expanding `ρ` via `expandMatrix`.
--/
-@[expose] def EncapsKey.toPublicKey {P : Params}
-    (expandMatrix : FixedBytes 32 → Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q))
-    (ek : EncapsKey P) : PublicKey P :=
-  (expandMatrix ek.rho, ek.t)
 
 /-- Equivalence between `Fin P.n → ZMod P.q` and `Coefficients width12` for standard parameters. -/
 private def keyPolyEquiv (P : Params) (h : P.IsStandard) :
@@ -184,7 +182,8 @@ instance {P : Params} (h : P.IsStandard) (B : EncapsKeyBytes P h) :
   unfold IsValidEncapsKeyFixed
   exact Fintype.decidableForallFintype
 
-/-- Serialize `ek : EncapsKey P` into exact FIPS 203 Algorithm 13 bytes `ByteEncode_12(t) ‖ ρ`. -/
+/-- Serialize `ek : EncapsKey P` as raw 12-bit bytes `ByteEncode_12(ek.t) ‖ ek.rho` (without
+applying `NTT`; FIPS 203 Algorithm 13 passes NTT-domain `t̂`). -/
 def byteEncodeEncapsKeyFixed {P : Params} (h : P.IsStandard) (ek : EncapsKey P) :
     EncapsKeyBytes P h :=
   Fin.append (byteEncodeVector width12 P.k fun i => keyPolyEquiv P h (ek.t i)) ek.rho
@@ -366,6 +365,21 @@ theorem decodeEncapsKeyBytes_eq_none_of_raw_ge {P : Params} {h : P.IsStandard}
     decodeEncapsKeyBytes h bytes = none := by
   simp only [decodeEncapsKeyBytes, hlen, ↓reduceDIte]
   exact byteDecodeEncapsKeyFixed_eq_none_iff.mpr ⟨i, j, hge⟩
+
+/-- **FIPS 203 Section 7.2 rejection of all-`0xff` keys**: an exact-length encapsulation key of
+`0xff` bytes has raw 12-bit coefficient `4095 ≥ 3329` and is rejected by `decodeEncapsKeyBytes`. -/
+theorem decodeEncapsKeyBytes_replicate_allFF {P : Params} (h : P.IsStandard) :
+    decodeEncapsKeyBytes h (List.replicate (ekByteLength P h) 0xff) = none := by
+  have hk : 0 < P.k := by rcases h with rfl | rfl | rfl <;> decide
+  have hlen : (List.replicate (ekByteLength P h) (0xff : Byte)).length = ekByteLength P h :=
+    List.length_replicate ..
+  refine decodeEncapsKeyBytes_eq_none_of_raw_ge hlen (i := ⟨0, hk⟩) (j := ⟨0, by decide⟩) ?_
+  have hslice : ekPolySlice h (FixedBytes.ofListExact
+      (List.replicate (ekByteLength P h) 0xff) hlen) ⟨0, hk⟩ = fun _ => 0xff := by
+    funext r
+    exact (ofListExact_apply _ hlen _).trans (List.getElem_replicate ..)
+  rw [hslice]
+  decide +kernel
 
 /-- Exact raw-coefficient characterization of `decodeEncapsKeyBytes h bytes = some ek`:
 `bytes` decodes to `ek` when it has length `ekByteLength P h`, every raw 12-bit coefficient of

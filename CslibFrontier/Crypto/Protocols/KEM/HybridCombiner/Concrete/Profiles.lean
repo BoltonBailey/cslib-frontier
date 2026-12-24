@@ -387,13 +387,88 @@ private theorem cgByteKEM_encaps_eval_eq_pure_none_of_deserialize_none {Elem Sca
     sampleSeed hPQ hTrad fun _ skE _ =>
       NominalGroup.dhSharedSecret_of_deserialize_none groupT hdes skE
 
-/-- Every byte list of length `n` lies in the support of `FixedBytes.sampleList n`. -/
-private theorem mem_support_fixedBytes_sampleList {n : ℕ} {bs : List Byte} (hlen : bs.length = n) :
-    bs ∈ (ProbComp.eval (FixedBytes.sampleList n)).support := by
-  simp only [FixedBytes.eval_sampleList, PMF.mem_support_map_iff]
-  refine ⟨FixedBytes.ofListExact bs hlen, ?_, FixedBytes.toList_ofListExact bs hlen⟩
-  rw [PMF.mem_support_iff, PMF.uniformOfFintype_apply]
-  exact ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _)
+/-- Pointwise exact key derivation, encapsulation support, and decapsulation for any ML-KEM +
+nominal-group `cgByteKEM` instantiation given exact post-quantum outputs `(ekPQ, ctPQ, ssPQ)`. -/
+theorem cgByteKEM_mlkem_decaps_encaps_of_pq {P : Params} {h : P.IsStandard}
+    (O : MLKEMByteOracles P h) {Elem Scalar : Type}
+    (groupT : NominalGroup Elem Scalar (List Byte) (List Byte) (List Byte))
+    (grpSizes : NominalGroup.Sizes) (nSeedH : ℕ) (prg kdf : List Byte → List Byte)
+    (label : List Byte) (sampleSeed : ProbComp (List Byte))
+    (hL : groupT.Lawful) (hGrpWF : groupT.ByteWellFormed grpSizes)
+    {seed : List Byte} {pqSeed : MLKEMSeed} {seedT : List Byte} {dkT : Scalar}
+    (hprg : prgExpandSeedBytes nSeedH 64 grpSizes.nSeed prg seed =
+      some (encodeMLKEMSeed pqSeed, seedT))
+    (hrandT : groupT.randomScalar seedT = some dkT)
+    (m : Seed32) {seedE : List Byte} {skE : Scalar}
+    (hseedE : seedE ∈ (ProbComp.eval groupT.sampleSeed).support)
+    (hrandE : groupT.randomScalar seedE = some skE)
+    {ekPQ ctPQ ssPQ : List Byte}
+    (hekPQ : (mlkemKeyGenInternal O pqSeed).1 = ekPQ)
+    (hencPQ : mlkemEncapsInternal O ekPQ m = some (ctPQ, ssPQ))
+    (hdecPQ : mlkemDecaps O (encodeMLKEMSeed pqSeed) ctPQ = some ssPQ)
+    {ssT : List Byte} (hdhEnc : groupT.dhSharedSecret (groupT.publicKey dkT) skE = some ssT) :
+    let kem := cgByteKEM (mlkemByteComponentKEM O) (mlkemByteSizes P h) groupT grpSizes nSeedH prg
+      kdf label sampleSeed
+    let ekT := groupT.publicKey dkT
+    let ctT := groupT.publicKey skE
+    let ssBytes := kdf (encodeC2PRIBytes ⟨ssPQ, ssT, ctT, ekT, label⟩)
+    kem.deriveKeyPair seed = some (ekPQ ++ ekT, seed) ∧
+      some (ctPQ ++ ctT, ssBytes) ∈ (ProbComp.eval (kem.encaps (ekPQ ++ ekT))).support ∧
+      kem.decaps seed (ctPQ ++ ctT) = some ssBytes := by
+  dsimp only
+  set ekT := groupT.publicKey dkT
+  set ctT := groupT.publicKey skE
+  have hdkValid : groupT.validScalar dkT := hL.randomScalar_valid seedT dkT hrandT
+  have hskEValid : groupT.validScalar skE := hL.randomScalar_valid seedE skE hrandE
+  have hExp : expandDecapsKeyG (mlkemByteComponentKEM O) groupT
+      (prgExpandSeedBytes nSeedH 64 grpSizes.nSeed prg) seed =
+      some ⟨encodeMLKEMSeed pqSeed, dkT, ekPQ, ekT⟩ := by
+    simp only [expandDecapsKeyG, hprg, Option.bind_some, mlkemByteComponentKEM, mlkemDeriveKeyPair,
+      decodeMLKEMSeed_encode, Option.map_some, NominalGroup.deriveKeyPair, hrandT, hekPQ, ekT]
+  have hdhDec : groupT.dhSharedSecret ctT dkT = some ssT :=
+    (hL.dhSharedSecret_publicKey_comm hdkValid hskEValid).symm ▸ hdhEnc
+  have hekPQLen : ekPQ.length = (mlkemByteSizes P h).nEK := by
+    rw [← hekPQ]
+    exact length_mlkemKeyGenInternal_fst O pqSeed
+  have hctPQLen : ctPQ.length = ciphertextByteLength P h :=
+    ((mlkemByteComponentKEM_byteWellFormed O).decaps_lengths _ _ _ hdecPQ).2.1
+  have hdecEK : decodeHybridPublicKeyBytes (mlkemByteSizes P h).nEK grpSizes.nElem (ekPQ ++ ekT) =
+      some ⟨ekPQ, ekT⟩ :=
+    decodeHybridPublicKeyBytes_encode (pk := ⟨ekPQ, ekT⟩) hekPQLen
+      (hGrpWF.length_publicKey hL hdkValid)
+  have hdecCT : decodeHybridCiphertextBytes (ciphertextByteLength P h) grpSizes.nElem
+      (ctPQ ++ ctT) = some ⟨ctPQ, ctT⟩ := by
+    simpa only [encodeHybridCiphertextBytes] using
+      decodeHybridCiphertextBytes_encode (ct := ⟨ctPQ, ctT⟩) hctPQLen
+        (hGrpWF.length_publicKey hL hskEValid)
+  have hpqSupp : some (ctPQ, ssPQ) ∈
+      (ProbComp.eval ((mlkemByteComponentKEM O).encaps ekPQ)).support := by
+    simp only [mlkemEncapsInternal, Option.map_eq_some_iff] at hencPQ
+    obtain ⟨ek, hdec, hpair⟩ := hencPQ
+    simp only [mlkemByteComponentKEM, mlkemEncaps, hdec, ProbComp.eval_map, ProbComp.eval_uniform,
+      PMF.mem_support_map_iff]
+    refine ⟨m, ?_, congrArg some hpair⟩
+    rw [PMF.mem_support_iff, PMF.uniformOfFintype_apply]
+    exact ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _)
+  refine ⟨by simp only [cgByteKEM, wrapWireByteKEM, (length_of_prgExpandSeedBytes_eq_some hprg).1,
+      ↓reduceIte, cgComponentKEM, ugComponentKEM, mlkemByteSizes, hExp, Option.map_some,
+      HybridSecretKey.publicKey, encodeHybridPublicKeyBytes], ?_, ?_⟩
+  · simp only [cgByteKEM, wrapWireByteKEM, hdecEK, cgComponentKEM, ugComponentKEM, ugEncaps,
+      ProbComp.eval_map, PMF.mem_support_map_iff]
+    refine ⟨some (⟨ctPQ, ctT⟩, kdf (encodeC2PRIBytes ⟨ssPQ, ssT, ctT, ekT, label⟩)),
+      ⟨some ⟨ssPQ, ssT, ctPQ, ctT⟩, ?_, rfl⟩, rfl⟩
+    simp only [prepareEncapsG, ProbComp.eval_bind, PMF.mem_support_bind_iff]
+    refine ⟨some (ctPQ, ssPQ), hpqSupp, ?_⟩
+    simp only [ProbComp.eval_bind, PMF.mem_support_bind_iff]
+    refine ⟨seedE, hseedE, ?_⟩
+    simp only [hrandE]
+    rw [show groupT.dhSharedSecret ekT skE = some ssT from hdhEnc, ProbComp.eval_pure,
+      PMF.mem_support_pure_iff]
+  · dsimp only [cgByteKEM, wrapWireByteKEM, cgComponentKEM, ugComponentKEM, mlkemByteSizes]
+    rw [ite_eq_left (length_of_prgExpandSeedBytes_eq_some hprg).1, hdecCT, Option.bind_some, hExp]
+    simp only [Option.map_some, Option.bind_some, ugDecapsExpanded, ugDecapsExpandedOracle,
+      evalPure_queryKDFOption, ugDecapsKDFInput, prepareDecapsG, mlkemByteComponentKEM, hdecPQ,
+      hdhDec, QSFInput.toC2PRIInput]
 
 /-- Pointwise bounded-noise exact decapsulation-of-encapsulation correctness for any ML-KEM +
 nominal-group `cgByteKEM` instantiation at a single concrete tuple `(seed, m, seedE)`. -/
@@ -432,65 +507,14 @@ private theorem cgByteKEM_mlkem_decaps_encaps_of_noise_le {P : Params} {h : P.Is
       ∃ ssBytes : List Byte,
         some (ctBytes, ssBytes) ∈ (ProbComp.eval (kem.encaps ekBytes)).support ∧
         kem.decaps seed ctBytes = some ssBytes := by
-  dsimp only
-  set ekPQ := (mlkemKeyGenInternal O pqSeed).1
-  set ekT := groupT.publicKey dkT
-  set derived := O.deriveKeyCoins m (O.hashEK ekPQ)
-  set ctPQ := encodeCiphertextBytes h (encrypt P (mlkemKeyGenInternal O pqSeed).2.pk
-    (seed32ToMsgBits h m) (O.expandEncNoise derived.2))
-  set ctT := groupT.publicKey skE
   have hdkValid : groupT.validScalar dkT := hL.randomScalar_valid seedT dkT hrandT
   have hskEValid : groupT.validScalar skE := hL.randomScalar_valid seedE skE hrandE
-  have hExp : expandDecapsKeyG (mlkemByteComponentKEM O) groupT
-      (prgExpandSeedBytes nSeedH 64 grpSizes.nSeed prg) seed =
-      some ⟨encodeMLKEMSeed pqSeed, dkT, ekPQ, ekT⟩ := by
-    simp only [expandDecapsKeyG, hprg, Option.bind_some, mlkemByteComponentKEM, mlkemDeriveKeyPair,
-      decodeMLKEMSeed_encode, Option.map_some, NominalGroup.deriveKeyPair, hrandT, ekPQ, ekT]
   obtain ⟨ssT, hdhEnc⟩ :=
     Option.isSome_iff_exists.mp (hL.dhSharedSecret_publicKey_isSome hdkValid hskEValid)
-  have hdhDec : groupT.dhSharedSecret ctT dkT = some ssT :=
-    (hL.dhSharedSecret_publicKey_comm hdkValid hskEValid).symm ▸ hdhEnc
-  have hdecEK_aux (x : List Byte) (hx : x.length = (mlkemByteSizes P h).nEK) :
-      decodeHybridPublicKeyBytes (mlkemByteSizes P h).nEK grpSizes.nElem (x ++ ekT) =
-        some ⟨x, ekT⟩ :=
-    decodeHybridPublicKeyBytes_encode (pk := ⟨x, ekT⟩) hx (hGrpWF.length_publicKey hL hdkValid)
-  have hdecCT :
-      decodeHybridCiphertextBytes (ciphertextByteLength P h) grpSizes.nElem (ctPQ ++ ctT) =
-        some ⟨ctPQ, ctT⟩ := by
-    simpa only [encodeHybridCiphertextBytes] using
-      decodeHybridCiphertextBytes_encode (ct := ⟨ctPQ, ctT⟩)
-        (length_encodeCiphertextBytes h _) (hGrpWF.length_publicKey hL hskEValid)
-  have hpqSupp : some (ctPQ, derived.1.toList) ∈
-      (ProbComp.eval ((mlkemByteComponentKEM O).encaps ekPQ)).support := by
-    simp only [mlkemByteComponentKEM, mlkemEncaps, ekPQ, decodeEncapsKeyBytes_mlkemKeyGenInternal,
-      toPublicKey_mlkemKeyGenInternal, ProbComp.eval_map, ProbComp.eval_uniform,
-      PMF.mem_support_map_iff]
-    refine ⟨m, ?_, rfl⟩
-    rw [PMF.mem_support_iff, PMF.uniformOfFintype_apply]
-    exact ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _)
-  refine ⟨by simp only [cgByteKEM, wrapWireByteKEM, (length_of_prgExpandSeedBytes_eq_some hprg).1,
-      ↓reduceIte, cgComponentKEM, ugComponentKEM, mlkemByteSizes, hExp, Option.map_some,
-      HybridSecretKey.publicKey, encodeHybridPublicKeyBytes],
-    kdf (encodeC2PRIBytes ⟨derived.1.toList, ssT, ctT, ekT, label⟩), ?_, ?_⟩
-  · simp only [cgByteKEM, wrapWireByteKEM,
-      hdecEK_aux ekPQ (length_mlkemKeyGenInternal_fst O pqSeed), cgComponentKEM, ugComponentKEM,
-      ugEncaps, ProbComp.eval_map, PMF.mem_support_map_iff]
-    refine ⟨some (⟨ctPQ, ctT⟩, kdf (encodeC2PRIBytes ⟨derived.1.toList, ssT, ctT, ekT, label⟩)),
-      ⟨some ⟨derived.1.toList, ssT, ctPQ, ctT⟩, ?_, rfl⟩, rfl⟩
-    simp only [prepareEncapsG, ProbComp.eval_bind, PMF.mem_support_bind_iff]
-    refine ⟨some (ctPQ, derived.1.toList), hpqSupp, ?_⟩
-    simp only [ProbComp.eval_bind, PMF.mem_support_bind_iff]
-    refine ⟨seedE, hseedE, ?_⟩
-    simp only [hrandE]
-    rw [show groupT.dhSharedSecret ekT skE = some ssT from hdhEnc, ProbComp.eval_pure,
-      PMF.mem_support_pure_iff]
-  · have hpqDec : mlkemDecaps O (encodeMLKEMSeed pqSeed) ctPQ = some derived.1.toList :=
-      (mlkemDecaps_encapsInternal_of_noise_le O pqSeed m hB hnoise).2
-    dsimp only [cgByteKEM, wrapWireByteKEM, cgComponentKEM, ugComponentKEM, mlkemByteSizes]
-    rw [ite_eq_left (length_of_prgExpandSeedBytes_eq_some hprg).1, hdecCT, Option.bind_some, hExp]
-    simp only [Option.map_some, Option.bind_some, ugDecapsExpanded, ugDecapsExpandedOracle,
-      evalPure_queryKDFOption, ugDecapsKDFInput, prepareDecapsG, mlkemByteComponentKEM, hpqDec,
-      hdhDec, QSFInput.toC2PRIInput]
+  obtain ⟨hencPQ, hdecPQ⟩ := mlkemDecaps_encapsInternal_of_noise_le O pqSeed m hB hnoise
+  have hres := cgByteKEM_mlkem_decaps_encaps_of_pq O groupT grpSizes nSeedH prg kdf label sampleSeed
+    hL hGrpWF hprg hrandT m hseedE hrandE rfl hencPQ hdecPQ hdhEnc
+  exact ⟨hres.1, _, hres.2.1, hres.2.2⟩
 
 /-- `sampleUniformBytes n` and `FixedBytes.sampleList n` induce the exact same probability
 distribution on `n`-byte lists. -/
@@ -595,8 +619,11 @@ component seeds (`192` bytes total; [ConnollyBarnes2026], Sections 3.1.1, 3.2.1,
   concreteCGExpandSeed 64 128
 
 /-- Concrete `MLKEM768-P256` hybrid KEM ([ConnollyBarnes2026], Section 4.1) instantiating
-`Frameworks.cgByteKEM` with `mlkem768ComponentKEM`, `p256NominalGroup`, `Keccak.shake256 · 192`,
-`Keccak.sha3256`, `mlkem768P256Label`, and uniform 32-byte hybrid seeds. -/
+`Frameworks.cgByteKEM` with `mlkem768ComponentKEM` (applying FIPS 203 `NTT`/`NTT⁻¹` at the wire
+boundary; pass coefficient-domain `expandMatrix` modeling `NTT⁻¹(SampleNTT(ρ))`, e.g.
+`matrixFromSeedPrefix 840 mlkem768 mlkem768_isStandard`), `p256NominalGroup`,
+`Keccak.shake256 · 192`, `Keccak.sha3256`, `mlkem768P256Label`, and uniform 32-byte hybrid seeds.
+-/
 @[expose] noncomputable def mlkem768P256KEM
     (expandMatrix : Seed32 → Matrix (Fin mlkem768.k) (Fin mlkem768.k)
       (Fin mlkem768.n → ZMod mlkem768.q)) :
@@ -675,7 +702,7 @@ theorem mlkem768P256KEM_decaps_encaps_of_noise_le
     (fipsMLKEMByteOracles mlkem768 mlkem768_isStandard expandMatrix) p256NominalGroup p256Sizes 32
     (fun s => Keccak.shake256 s 192) Keccak.sha3256 mlkem768P256Label (FixedBytes.sampleList 32)
     p256NominalGroup_lawful p256NominalGroup_byteWellFormed hprg hrandT m
-    (mem_support_fixedBytes_sampleList
+    (FixedBytes.mem_support_sampleList_iff.mpr
       (p256NominalGroup_byteWellFormed.length_of_randomScalar_eq_some seedE skE hrandE))
     hrandE hB hnoise
 
@@ -803,7 +830,9 @@ component seeds (`96` bytes total; [ConnollyBarnes2026], Sections 3.1.2, 3.2.1, 
   concreteCGExpandSeed 64 32
 
 /-- Concrete `MLKEM768-X25519` (`CG` X-Wing) hybrid KEM ([ConnollyBarnes2026], Section 4.2)
-instantiating `Frameworks.cgByteKEM` with `mlkem768ComponentKEM`, `x25519NominalGroup`,
+instantiating `Frameworks.cgByteKEM` with `mlkem768ComponentKEM` (applying FIPS 203 `NTT`/`NTT⁻¹`
+at the wire boundary; pass coefficient-domain `expandMatrix` modeling `NTT⁻¹(SampleNTT(ρ))`, e.g.
+`matrixFromSeedPrefix 840 mlkem768 mlkem768_isStandard`), `x25519NominalGroup`,
 `Keccak.shake256 · 96`, `Keccak.sha3256`, `xWingLabel`, and uniform 32-byte hybrid seeds. -/
 @[expose] noncomputable def mlkem768X25519KEM
     (expandMatrix : Seed32 → Matrix (Fin mlkem768.k) (Fin mlkem768.k)
@@ -885,7 +914,7 @@ theorem mlkem768X25519KEM_decaps_encaps_of_noise_le
     (fipsMLKEMByteOracles mlkem768 mlkem768_isStandard expandMatrix) x25519NominalGroup x25519Sizes
     32 (fun s => Keccak.shake256 s 96) Keccak.sha3256 xWingLabel (FixedBytes.sampleList 32)
     x25519NominalGroup_lawful x25519NominalGroup_byteWellFormed hprg hrandT m
-    (mem_support_fixedBytes_sampleList
+    (FixedBytes.mem_support_sampleList_iff.mpr
       (x25519NominalGroup_byteWellFormed.length_of_randomScalar_eq_some seedE skE hrandE))
     hrandE hB hnoise
 
@@ -1016,8 +1045,11 @@ component seeds (`112` bytes total; [ConnollyBarnes2026], Sections 3.1.1, 3.2.1,
   concreteCGExpandSeed 64 48
 
 /-- Concrete `MLKEM1024-P384` hybrid KEM ([ConnollyBarnes2026], Section 4.3) instantiating
-`Frameworks.cgByteKEM` with `mlkem1024ComponentKEM`, `p384NominalGroup`, `Keccak.shake256 · 112`,
-`Keccak.sha3256`, `mlkem1024P384Label`, and uniform 32-byte hybrid seeds. -/
+`Frameworks.cgByteKEM` with `mlkem1024ComponentKEM` (applying FIPS 203 `NTT`/`NTT⁻¹` at the wire
+boundary; pass coefficient-domain `expandMatrix` modeling `NTT⁻¹(SampleNTT(ρ))`, e.g.
+`matrixFromSeedPrefix 840 mlkem1024 mlkem1024_isStandard`), `p384NominalGroup`,
+`Keccak.shake256 · 112`, `Keccak.sha3256`, `mlkem1024P384Label`, and uniform 32-byte hybrid seeds.
+-/
 @[expose] noncomputable def mlkem1024P384KEM
     (expandMatrix : Seed32 → Matrix (Fin mlkem1024.k) (Fin mlkem1024.k)
       (Fin mlkem1024.n → ZMod mlkem1024.q)) :
@@ -1097,7 +1129,7 @@ theorem mlkem1024P384KEM_decaps_encaps_of_noise_le
     (fipsMLKEMByteOracles mlkem1024 mlkem1024_isStandard expandMatrix) p384NominalGroup p384Sizes
     32 (fun s => Keccak.shake256 s 112) Keccak.sha3256 mlkem1024P384Label (FixedBytes.sampleList 32)
     p384NominalGroup_lawful p384NominalGroup_byteWellFormed hprg hrandT m
-    (mem_support_fixedBytes_sampleList
+    (FixedBytes.mem_support_sampleList_iff.mpr
       (p384NominalGroup_byteWellFormed.length_of_randomScalar_eq_some seedE skE hrandE))
     hrandE hB hnoise
 
@@ -1650,9 +1682,81 @@ private example :
     cgByteKEM_mlkem_decaps_encaps_of_noise_le zeroO x25519NominalGroup x25519Sizes 32
       (fun _ => List.replicate 96 0x00) Keccak.sha3256 xWingLabel (FixedBytes.sampleList 32)
       x25519NominalGroup_lawful x25519NominalGroup_byteWellFormed hprg hrand zeroS32
-      (mem_support_fixedBytes_sampleList (List.length_replicate ..)) hrand (B := 200)
+      (FixedBytes.mem_support_sampleList_iff.mpr (List.length_replicate ..)) hrand (B := 200)
       (by decide) hnoise
   exact ⟨_, _, ssBytes, hdk, hsupp, hdec⟩
+
+/-- Positive NTT wire-format witness and FIPS 203 Section 7.2 rejection boundary directly at the
+hybrid `cgByteKEM` / `mlkem768X25519KEM` layer:
+1. On a unit-polynomial oracle (`A = 0`, `s = 0`, `e[0] = (1, 0, ..., 0)`), `deriveKeyPair` emits
+   a hybrid encapsulation key whose PQ prefix decodes in the NTT domain with coefficient `(0, 2) =
+   1` (rather than raw coefficient-domain `0`).
+2. `mlkem768X25519KEM.encaps` explicitly rejects a 1216-byte hybrid encapsulation key whose
+   1184-byte ML-KEM-768 prefix is all `0xff` (`rawCoefficient = 4095 ≥ 3329`). -/
+private example :
+    let zeroS32 : Seed32 := fun _ => 0
+    let unitPoly : Fin mlkem768.n → ZMod mlkem768.q := fun j => if j.val = 0 then 1 else 0
+    let unitO : MLKEMByteOracles mlkem768 mlkem768_isStandard :=
+      { expandKeySeed := fun _ => (zeroS32, zeroS32)
+        hashEK := fun _ => zeroS32
+        deriveKeyCoins := fun _ _ => (zeroS32, zeroS32)
+        rejectKey := fun _ _ => zeroS32
+        expandMatrix := zeroMat768
+        expandKeyNoise := fun _ => (0, fun i => if i.val = 0 then unitPoly else 0)
+        expandEncNoise := fun _ => (0, 0, 0) }
+    let hybridKEM := cgByteKEM (mlkemByteComponentKEM unitO) mlkem768ByteSizes
+      x25519NominalGroup x25519Sizes 32 (fun _ => List.replicate 96 0x00) Keccak.sha3256
+      xWingLabel (FixedBytes.sampleList 32)
+    (∃ ekBytes ekPQ, hybridKEM.deriveKeyPair (List.replicate 32 0x00) =
+        some (ekBytes, List.replicate 32 0x00) ∧
+      decodeEncapsKeyBytes mlkem768_isStandard (ekBytes.take 1184) = some ekPQ ∧
+      ekPQ.t ⟨0, by decide⟩ ⟨2, by decide⟩ = 1) ∧
+    ProbComp.eval ((mlkem768X25519KEM zeroMat768).encaps
+      (List.replicate 1184 0xff ++ List.replicate 32 0x00)) = PMF.pure none := by
+  intro zeroS32 unitPoly unitO hybridKEM
+  have hrej : ProbComp.eval ((mlkem768X25519KEM zeroMat768).encaps
+      (List.replicate 1184 0xff ++ List.replicate 32 0x00)) = PMF.pure none := by
+    unfold mlkem768X25519KEM
+    refine cgByteKEM_encaps_eval_eq_pure_none_of_pq_none (mlkem768ComponentKEM zeroMat768)
+      mlkem768ByteSizes x25519NominalGroup x25519Sizes 32 (fun s => Keccak.shake256 s 96)
+      Keccak.sha3256 xWingLabel (FixedBytes.sampleList 32)
+      (ekPQ := List.replicate 1184 0xff) (ekTrad := List.replicate 32 0x00)
+      (List.length_replicate ..) (List.length_replicate ..) ?_
+    simp only [mlkem768ComponentKEM, mlkemByteComponentKEM, mlkemEncaps]
+    rw [show (1184 : ℕ) = ekByteLength mlkem768 mlkem768_isStandard from rfl,
+      decodeEncapsKeyBytes_replicate_allFF mlkem768_isStandard]
+  refine ⟨?_, hrej⟩
+  let pqSeed : MLKEMSeed := ⟨zeroS32, zeroS32⟩
+  have hprg : prgExpandSeedBytes 32 64 32 (fun _ => List.replicate 96 0x00)
+      (List.replicate 32 0x00) = some (encodeMLKEMSeed pqSeed, List.replicate 32 0x00) := by
+    rw [show encodeMLKEMSeed pqSeed = List.replicate 64 0x00 by decide +kernel]
+    decide +kernel
+  have hrand : x25519NominalGroup.randomScalar (List.replicate 32 0x00) =
+      some (FixedBytes.ofListExact (List.replicate 32 0x00) (List.length_replicate ..)) := by
+    simp only [x25519NominalGroup, List.length_replicate, ↓reduceDIte]
+  have hder : hybridKEM.deriveKeyPair (List.replicate 32 0x00) =
+      some ((mlkemKeyGenInternal unitO pqSeed).1 ++
+        x25519NominalGroup.publicKey
+          (FixedBytes.ofListExact (List.replicate 32 0x00) (List.length_replicate ..)),
+        List.replicate 32 0x00) := by
+    simp only [hybridKEM, cgByteKEM, wrapWireByteKEM, List.length_replicate, ↓reduceIte,
+      cgComponentKEM, ugComponentKEM, expandDecapsKeyG, mlkem768ByteSizes,
+      x25519Sizes, hprg, Option.bind_some, mlkemByteComponentKEM, mlkemDeriveKeyPair,
+      decodeMLKEMSeed_encode, Option.map_some, NominalGroup.deriveKeyPair, hrand,
+      HybridSecretKey.publicKey, encodeHybridPublicKeyBytes]
+  refine ⟨_, ⟨fun i => nttPoly mlkem768_isStandard ((mlkemKeyGenInternal unitO pqSeed).2.pk.2 i),
+      (unitO.expandKeySeed pqSeed.d).1⟩, hder, ?_, ?_⟩
+  · rw [show (1184 : ℕ) = ekByteLength mlkem768 mlkem768_isStandard from rfl,
+      List.take_left' (length_mlkemKeyGenInternal_fst unitO pqSeed)]
+    exact decodeEncapsKeyBytes_mlkemKeyGenInternal unitO pqSeed
+  · have hpk : (mlkemKeyGenInternal unitO pqSeed).2.pk.2 ⟨0, by decide⟩ = unitPoly := by
+      funext j
+      simp only [mlkemKeyGenInternal, unitO, moduleLWEKeyGen, moduleSISMap, Pi.add_apply,
+        Pi.zero_apply, negacyclicMul_zero, Finset.sum_const_zero, zero_add, ↓reduceIte]
+    dsimp only
+    rw [hpk]
+    exact (congrFun (nttPoly_eq_ntt mlkem768_isStandard _) ⟨2, by decide⟩).trans
+      ((ntt_unitPoly ⟨2, by decide⟩).trans rfl)
 
 end BoundaryWitnesses
 

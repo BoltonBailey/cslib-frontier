@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Native
+public import CslibFrontier.Crypto.Computational.SIS.MLKEM.NTT
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.SeedExpansion
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.SharedSeed
 public import CslibFrontier.Crypto.Protocols.KEM.MLKEM
@@ -42,12 +43,19 @@ definitions:
 
 ## Model boundary
 
-* Consistent with `CslibFrontier.Crypto.Computational.SIS.MLKEM.KPKE`, polynomials use coefficient
-  form with negacyclic multiplication rather than the NTT domain (a ring isomorphism).
+* Consistent with `CslibFrontier.Crypto.Computational.SIS.MLKEM.KPKE`, internal K-PKE arithmetic
+  runs in coefficient form `R_q` with negacyclic multiplication. At the FIPS 203 wire boundary,
+  `mlkemKeyGenInternal` applies `nttPoly` (FIPS 203 Algorithm 9) to `pk.2` before `ByteEncode_12`,
+  `mlkemEncapsInternal` and `mlkemEncaps` apply `invNttPoly` (Algorithm 10) after `ByteDecode_12`
+  via `encapsKeyToPublicKey`, and `matrixFromSeedPrefix` applies `invNttPoly` to each `SampleNTT`
+  output `Â[i, j]`. Because `ntt` is a ring isomorphism `R_q ≃ T_q` (`ntt_negacyclicMul`), wire
+  encapsulation keys, hashes, ciphertexts, and shared secrets match FIPS 203 Algorithms 7, 9-10,
+  13-14, and 16-21.
 * Consistent with `CslibFrontier.Crypto.Computational.SIS.MLKEM.SeedExpansion`,
-  `MLKEMByteOracles` accepts an explicit matrix-expansion map `expandMatrix : Seed32 → Matrix …`;
-  `matrixFromSeedPrefix` supplies an executable finite-prefix truncation of FIPS 203 Algorithm 7
-  (`SampleNTT`) without claiming an unbounded rejection loop terminates.
+  `MLKEMByteOracles` accepts an explicit coefficient-domain matrix-expansion map
+  `expandMatrix : Seed32 → Matrix …` (modeling `NTT⁻¹(SampleNTT(ρ))`); `matrixFromSeedPrefix`
+  supplies an executable finite-prefix truncation of FIPS 203 Algorithm 7 (`SampleNTT`) followed by
+  `invNttPoly` without claiming an unbounded rejection loop terminates.
 * Real ML-KEM has nonzero decryption-failure probability `δ > 0`; accordingly, we do not claim
   unconditional zero-failure `ComponentKEM.Correct` for arbitrary noise. Instead, we prove
   unconditional `ComponentKEM.ByteWellFormed`, unconditional `DeriveKeyPairDistEq`, explicit
@@ -68,7 +76,8 @@ definitions:
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.matrixFromSeedPrefix`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.fipsMLKEMByteOracles`: byte-level FIPS 203
   hash, PRF, CBD, and matrix-expansion bundle.
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.mlkemKeyGenInternal`,
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.encapsKeyToPublicKey`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.mlkemKeyGenInternal`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.mlkemDeriveKeyPair`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.mlkemEncapsInternal`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.mlkemEncaps`,
@@ -169,8 +178,8 @@ open Cslib.Crypto.Protocols.KEM.HybridCombiner Probability
 
 /-- Concrete byte-level primitive suite for standard ML-KEM ([NISTFIPS203], Sections 4–6):
 key-seed expansion `G(d ‖ k)`, public-key hash `H(ek)`, encapsulation key/coin derivation
-`G(m ‖ h)`, implicit-rejection XOF `J(z ‖ ct)`, matrix expansion `SampleNTT(ρ)`, and centered-
-binomial noise expansion `SamplePolyCBD(PRF(·, N))`. -/
+`G(m ‖ h)`, implicit-rejection XOF `J(z ‖ ct)`, coefficient-domain matrix expansion
+`A = NTT⁻¹(SampleNTT(ρ))`, and centered-binomial noise expansion `SamplePolyCBD(PRF(·, N))`. -/
 structure MLKEMByteOracles (P : Params) (_h : P.IsStandard) where
   /-- Key-generation seed split `(ρ, σ) = G(d ‖ k)` ([NISTFIPS203], Algorithm 13). -/
   expandKeySeed : Seed32 → Seed32 × Seed32
@@ -180,7 +189,8 @@ structure MLKEMByteOracles (P : Params) (_h : P.IsStandard) where
   deriveKeyCoins : Seed32 → Seed32 → Seed32 × Seed32
   /-- Implicit-rejection key derivation `J(z ‖ ct)` ([NISTFIPS203], Algorithm 18). -/
   rejectKey : Seed32 → List Byte → Seed32
-  /-- Public matrix expansion `A = SampleNTT(ρ)` ([NISTFIPS203], Algorithm 13). -/
+  /-- Coefficient-domain public matrix expansion `A = NTT⁻¹(SampleNTT(ρ))` ([NISTFIPS203],
+  Algorithms 7, 10, and 13). -/
   expandMatrix : Seed32 → Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q)
   /-- Key-generation noise `(s, e)` from `σ` via `SamplePolyCBD_{η₁}`. -/
   expandKeyNoise : Seed32 → SecretKey P × SecretKey P
@@ -229,15 +239,17 @@ private def cbdPolyFromPRF (P : Params) (eta : NoiseWidth) (seed : Seed32) (coun
 
 /-- Finite-prefix `SampleNTT` matrix expansion reading `bufBytes` SHAKE128 bytes per entry via
 `SeedExpansion.matrixAcceptedPrefix` (zero-padding if a finite prefix yields fewer than `P.n`
-accepted coefficients). -/
+accepted coefficients) and applying `invNttPoly` (FIPS 203 Algorithm 10) so the resulting matrix
+`A = NTT⁻¹(Â)` lies in coefficient domain `R_q`. -/
 @[expose] def matrixFromSeedPrefix (bufBytes : ℕ) (P : Params) (h : P.IsStandard) (rho : Seed32) :
     Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q) :=
-  fun i j coeff =>
+  fun i j =>
     let row : Byte :=
       ⟨i.val, by rcases h with rfl | rfl | rfl <;> exact lt_trans i.isLt (by decide)⟩
     let col : Byte :=
       ⟨j.val, by rcases h with rfl | rfl | rfl <;> exact lt_trans j.isLt (by decide)⟩
-    ((matrixAcceptedPrefix rho row col bufBytes).getD coeff.val 0 : ZMod P.q)
+    invNttPoly h fun coeff =>
+      ((matrixAcceptedPrefix rho row col bufBytes).getD coeff.val 0 : ZMod P.q)
 
 /-- Canonical FIPS 203 byte-oracle instantiation wired directly to `Keccak.sha3512`,
 `Keccak.sha3256`, `Keccak.shake256`, `SeedExpansion.prf`, and `Native.cbdResidues`, parameterized
@@ -380,16 +392,22 @@ theorem length_of_mem_support_sampleUniformBytes {n : ℕ} {bs : List Byte}
   supp_cases hmem [sampleUniformBytes] with ⟨fb, -, rfl⟩
   exact FixedBytes.length_toList fb
 
+/-- Lift a decoded FIPS 203 NTT-domain `EncapsKey` `(t̂, ρ)` to its coefficient-domain K-PKE
+`PublicKey` `(O.expandMatrix ρ, NTT⁻¹(t̂))` via `invNttPoly` ([NISTFIPS203], Algorithms 10 & 14).
+-/
+@[expose] def encapsKeyToPublicKey (ek : EncapsKey P) : PublicKey P :=
+  (O.expandMatrix ek.rho, fun i => invNttPoly h (ek.t i))
+
 /-- `ML-KEM.KeyGen_internal(d, z)` ([NISTFIPS203], Algorithm 16): expand `d` into `(ρ, σ)`,
-derive `A = expandMatrix ρ` and `(s, e) = expandKeyNoise σ`, serialize `ek = ByteEncode_12(t) ‖ ρ`,
-and assemble the expanded `MLKEMTransform.DecapsKey`. -/
+derive `A = expandMatrix ρ` and `(s, e) = expandKeyNoise σ`, transform `t̂ = NTT(t)` via `nttPoly`,
+serialize `ek = ByteEncode_12(t̂) ‖ ρ`, and assemble the expanded `MLKEMTransform.DecapsKey`. -/
 @[expose] def mlkemKeyGenInternal (seed : MLKEMSeed) :
     List Byte × MLKEMTransform.DecapsKey (PublicKey P) (SecretKey P) Seed32 Seed32 :=
   let keySeeds := O.expandKeySeed seed.d
   let A := O.expandMatrix keySeeds.1
   let keyNoise := O.expandKeyNoise keySeeds.2
   let pk := moduleLWEKeyGen A keyNoise.1 keyNoise.2
-  let ekBytes := encodeEncapsKeyBytes h ⟨pk.2, keySeeds.1⟩
+  let ekBytes := encodeEncapsKeyBytes h ⟨fun i => nttPoly h (pk.2 i), keySeeds.1⟩
   (ekBytes, ⟨keyNoise.1, pk, O.hashEK ekBytes, seed.z⟩)
 
 /-- Exact byte length (`ekByteLength P h`) of the encapsulation key produced by
@@ -398,11 +416,12 @@ and assemble the expanded `MLKEMTransform.DecapsKey`. -/
     (mlkemKeyGenInternal O seed).1.length = ekByteLength P h := by
   simp only [mlkemKeyGenInternal, length_encodeEncapsKeyBytes]
 
-/-- Decoding the wire encapsulation key produced by `mlkemKeyGenInternal` recovers its public
-polynomial vector and matrix seed. -/
+/-- Decoding the wire encapsulation key produced by `mlkemKeyGenInternal` recovers its
+NTT-domain public polynomial vector `t̂ = NTT(t)` and matrix seed `ρ`. -/
 @[simp, scoped grind =] theorem decodeEncapsKeyBytes_mlkemKeyGenInternal (seed : MLKEMSeed) :
     decodeEncapsKeyBytes h (mlkemKeyGenInternal O seed).1 =
-      some ⟨(mlkemKeyGenInternal O seed).2.pk.2, (O.expandKeySeed seed.d).1⟩ := by
+      some ⟨fun i => nttPoly h ((mlkemKeyGenInternal O seed).2.pk.2 i),
+        (O.expandKeySeed seed.d).1⟩ := by
   simp only [mlkemKeyGenInternal, decodeEncapsKeyBytes_encode]
 
 /-- The decapsulation key returned by `mlkemKeyGenInternal` stores `O.hashEK` of the wire
@@ -411,12 +430,17 @@ encapsulation key. -/
     (mlkemKeyGenInternal O seed).2.pkHash = O.hashEK (mlkemKeyGenInternal O seed).1 := by
   simp only [mlkemKeyGenInternal]
 
-/-- Lifting the decoded `EncapsKey` from `mlkemKeyGenInternal` via `O.expandMatrix` recovers the
-K-PKE `PublicKey` stored in the decapsulation key. -/
+/-- Lifting the decoded NTT-domain `EncapsKey` from `mlkemKeyGenInternal` via
+`encapsKeyToPublicKey` (`invNttPoly` + `O.expandMatrix`) recovers the coefficient-domain K-PKE
+`PublicKey` stored in the decapsulation key. -/
 @[simp, scoped grind =] theorem toPublicKey_mlkemKeyGenInternal (seed : MLKEMSeed) :
-    (⟨(mlkemKeyGenInternal O seed).2.pk.2, (O.expandKeySeed seed.d).1⟩ : EncapsKey P).toPublicKey
-        O.expandMatrix = (mlkemKeyGenInternal O seed).2.pk :=
-  Prod.ext rfl rfl
+    encapsKeyToPublicKey O
+        ⟨fun i => nttPoly h ((mlkemKeyGenInternal O seed).2.pk.2 i),
+          (O.expandKeySeed seed.d).1⟩ =
+      (mlkemKeyGenInternal O seed).2.pk := by
+  refine Prod.ext rfl ?_
+  funext i
+  exact invNttPoly_nttPoly h _
 
 /-- `DeriveKeyPair(seed)` ([ConnollyBarnes2026], Section 3.2.1): parses a 64-byte seed `d ‖ z`,
 runs `KeyGen_internal(d, z)`, and returns `(ekBytes, seed)` (with `Ndk = 64` seed-form
@@ -425,27 +449,28 @@ decapsulation key), rejecting any length other than `64`. -/
   (decodeMLKEMSeed seedBytes).map fun seed => ((mlkemKeyGenInternal O seed).1, seedBytes)
 
 /-- `ML-KEM.Encaps_internal(ek, m)` ([NISTFIPS203], Algorithm 17 + Section 7.2 input check):
-validates `ekBytes` via `decodeEncapsKeyBytes` (length + modulus `< 3329`), derives
-`(K, r) = G(m ‖ H(ek))`, encrypts `m` with `K-PKE.Encrypt`, and serializes `ct` to
-`ciphertextByteLength P h` bytes. -/
+validates `ekBytes` via `decodeEncapsKeyBytes` (length + modulus `< 3329`), applies `NTT⁻¹` via
+`encapsKeyToPublicKey`, derives `(K, r) = G(m ‖ H(ek))`, encrypts `m` with `K-PKE.Encrypt`, and
+serializes `ct` to `ciphertextByteLength P h` bytes. -/
 @[expose] def mlkemEncapsInternal (ekBytes : List Byte) (m : Seed32) :
     Option (List Byte × List Byte) :=
   (decodeEncapsKeyBytes h ekBytes).map fun ek =>
-    let pk := ek.toPublicKey O.expandMatrix
+    let pk := encapsKeyToPublicKey O ek
     let derived := O.deriveKeyCoins m (O.hashEK ekBytes)
     let ct := encrypt P pk (seed32ToMsgBits h m) (O.expandEncNoise derived.2)
     (encodeCiphertextBytes h ct, derived.1.toList)
 
 /-- `ML-KEM.Encaps(ek)` ([NISTFIPS203], Algorithm 20): validates `ekBytes` first (returning
-`pure none` on invalid length or non-canonical coefficient `≥ 3329`), then samples a uniform
-32-byte message `m` and runs `mlkemEncapsInternal`. -/
+`pure none` on invalid length or non-canonical coefficient `≥ 3329`), applies `NTT⁻¹` via
+`encapsKeyToPublicKey`, then samples a uniform 32-byte message `m` and runs `mlkemEncapsInternal`.
+-/
 @[expose] noncomputable def mlkemEncaps (ekBytes : List Byte) :
     ProbComp (Option (List Byte × List Byte)) :=
   match decodeEncapsKeyBytes h ekBytes with
   | none => pure none
   | some ek =>
     (fun m : Seed32 =>
-      let pk := ek.toPublicKey O.expandMatrix
+      let pk := encapsKeyToPublicKey O ek
       let derived := O.deriveKeyCoins m (O.hashEK ekBytes)
       let ct := encrypt P pk (seed32ToMsgBits h m) (O.expandEncNoise derived.2)
       some (encodeCiphertextBytes h ct, derived.1.toList)) <$> ProbComp.uniform Seed32
@@ -600,20 +625,15 @@ theorem mlkemByteComponentKEM_byteWellFormed :
 
 /-! ### Bounded-Noise Correctness Bridge to `MLKEMTransform` -/
 
-/-- **Exact bounded-noise correctness of wire-level `mlkemDecaps` / `mlkemEncapsInternal`**:
-whenever the decryption noise of `(seed, m)` stays within `B` with `4 * B + 2 < 3329`,
-encapsulating `m` under the derived encapsulation key and decapsulating the wire ciphertext
-returns the exact 32-byte shared secret. -/
-theorem mlkemDecaps_encapsInternal_of_noise_le (seed : MLKEMSeed) (m : Seed32)
-    {B : ℕ} (hB : 4 * B + 2 < P.q)
-    (hnoise :
-      let (rho, sigma) := O.expandKeySeed seed.d
-      let A := O.expandMatrix rho
-      let (s, e) := O.expandKeyNoise sigma
-      let ekBytes := (mlkemKeyGenInternal O seed).1
-      let (_, coins) := O.deriveKeyCoins m (O.hashEK ekBytes)
-      let (r, e1, e2) := O.expandEncNoise coins
-      ∀ i, (decryptionNoise P A s e r e1 e2 (seed32ToMsgBits h m) i).valMinAbs.natAbs ≤ B) :
+/-- **Exact correctness of wire-level `mlkemDecaps` / `mlkemEncapsInternal`** whenever K-PKE
+decryption recovers the message bits `seed32ToMsgBits h m`. -/
+theorem mlkemDecaps_encapsInternal_of_decrypt_eq (seed : MLKEMSeed) (m : Seed32)
+    (hdec :
+      let dk := (mlkemKeyGenInternal O seed).2
+      let derived := O.deriveKeyCoins m (O.hashEK (mlkemKeyGenInternal O seed).1)
+      decrypt P dk.sk
+        (encrypt P dk.pk (seed32ToMsgBits h m) (O.expandEncNoise derived.2)) =
+        seed32ToMsgBits h m) :
     let ekBytes := (mlkemKeyGenInternal O seed).1
     let derived := O.deriveKeyCoins m (O.hashEK ekBytes)
     let ct := encrypt P (mlkemKeyGenInternal O seed).2.pk (seed32ToMsgBits h m)
@@ -635,13 +655,8 @@ theorem mlkemDecaps_encapsInternal_of_noise_le (seed : MLKEMSeed) (m : Seed32)
   refine ⟨hEnc, ?_⟩
   simp only [mlkemDecaps, decodeMLKEMSeed_encode, decodeCiphertextBytes_encode, Option.bind_some,
     Option.map_some, Option.some.injEq]
-  have hdecPKE : (toExplicitCoinPKE P).dec dk.sk ct = some (seed32ToMsgBits h m) := by
-    change some (decrypt P (O.expandKeyNoise (O.expandKeySeed seed.d).2).1
-      (encrypt P (moduleLWEKeyGen (O.expandMatrix (O.expandKeySeed seed.d).1)
-        (O.expandKeyNoise (O.expandKeySeed seed.d).2).1
-        (O.expandKeyNoise (O.expandKeySeed seed.d).2).2)
-        (seed32ToMsgBits h m) (O.expandEncNoise derived.2))) = some (seed32ToMsgBits h m)
-    exact congrArg some (decrypt_encrypt_eq_of_noise_le P hB _ _ _ _ _ _ _ hnoise)
+  have hdecPKE : (toExplicitCoinPKE P).dec dk.sk ct = some (seed32ToMsgBits h m) :=
+    congrArg some hdec
   have hGeq : mlkemByteG O (seed32ToMsgBits h m, dk.pkHash) =
       (derived.1.toList, O.expandEncNoise derived.2) := by
     simp only [mlkemByteG, msgBitsToSeed32_seed32ToMsgBits, dk, pkHash_mlkemKeyGenInternal,
@@ -652,6 +667,30 @@ theorem mlkemDecaps_encapsInternal_of_noise_le (seed : MLKEMSeed) (m : Seed32)
     rfl
   rw [← hctEq, MLKEMTransform.decapsWith_encT (toExplicitCoinPKE P) (mlkemByteG O) (mlkemByteJ O)
     dk (seed32ToMsgBits h m) (hctEq ▸ hdecPKE), hGeq]
+
+/-- **Exact bounded-noise correctness of wire-level `mlkemDecaps` / `mlkemEncapsInternal`**:
+whenever the decryption noise of `(seed, m)` stays within `B` with `4 * B + 2 < 3329`,
+encapsulating `m` under the derived encapsulation key and decapsulating the wire ciphertext
+returns the exact 32-byte shared secret. -/
+theorem mlkemDecaps_encapsInternal_of_noise_le (seed : MLKEMSeed) (m : Seed32)
+    {B : ℕ} (hB : 4 * B + 2 < P.q)
+    (hnoise :
+      let (rho, sigma) := O.expandKeySeed seed.d
+      let A := O.expandMatrix rho
+      let (s, e) := O.expandKeyNoise sigma
+      let ekBytes := (mlkemKeyGenInternal O seed).1
+      let (_, coins) := O.deriveKeyCoins m (O.hashEK ekBytes)
+      let (r, e1, e2) := O.expandEncNoise coins
+      ∀ i, (decryptionNoise P A s e r e1 e2 (seed32ToMsgBits h m) i).valMinAbs.natAbs ≤ B) :
+    let ekBytes := (mlkemKeyGenInternal O seed).1
+    let derived := O.deriveKeyCoins m (O.hashEK ekBytes)
+    let ct := encrypt P (mlkemKeyGenInternal O seed).2.pk (seed32ToMsgBits h m)
+      (O.expandEncNoise derived.2)
+    mlkemEncapsInternal O ekBytes m = some (encodeCiphertextBytes h ct, derived.1.toList) ∧
+      mlkemDecaps O (encodeMLKEMSeed seed) (encodeCiphertextBytes h ct) =
+        some derived.1.toList :=
+  mlkemDecaps_encapsInternal_of_decrypt_eq O seed m
+    (decrypt_encrypt_eq_of_noise_le P hB _ _ _ _ _ _ _ hnoise)
 
 /-- Conditional `ComponentKEM.Correct` for `mlkemByteComponentKEM` whenever every `(seed, m)` pair
 stays below the K-PKE decryption-noise bound `4 * B + 2 < P.q`. -/
@@ -682,8 +721,9 @@ end Adapter
 /-! ### Named `ML-KEM-768` and `ML-KEM-1024` Concrete `ComponentKEM` Specializations -/
 
 /-- Concrete byte-level `ComponentKEM` for `ML-KEM-768` (`Nseed = 64`, `Nek = 1184`, `Ndk = 64`,
-`Nct = 1088`, `Nss = 32`; [ConnollyBarnes2026], Section 3.2.1), parameterized by its `SampleNTT`
-matrix-expansion map `expandMatrix`. -/
+`Nct = 1088`, `Nss = 32`; [ConnollyBarnes2026], Section 3.2.1), parameterized by its
+coefficient-domain matrix-expansion map `expandMatrix` (modeling `NTT⁻¹(SampleNTT(ρ))`, e.g.,
+`matrixFromSeedPrefix 840 mlkem768 mlkem768_isStandard`). -/
 @[expose] noncomputable def mlkem768ComponentKEM
     (expandMatrix : Seed32 → Matrix (Fin mlkem768.k) (Fin mlkem768.k)
       (Fin mlkem768.n → ZMod mlkem768.q)) :
@@ -691,8 +731,9 @@ matrix-expansion map `expandMatrix`. -/
   mlkemByteComponentKEM (fipsMLKEMByteOracles mlkem768 mlkem768_isStandard expandMatrix)
 
 /-- Concrete byte-level `ComponentKEM` for `ML-KEM-1024` (`Nseed = 64`, `Nek = 1568`, `Ndk = 64`,
-`Nct = 1568`, `Nss = 32`; [ConnollyBarnes2026], Section 3.2.1), parameterized by its `SampleNTT`
-matrix-expansion map `expandMatrix`. -/
+`Nct = 1568`, `Nss = 32`; [ConnollyBarnes2026], Section 3.2.1), parameterized by its
+coefficient-domain matrix-expansion map `expandMatrix` (modeling `NTT⁻¹(SampleNTT(ρ))`, e.g.,
+`matrixFromSeedPrefix 840 mlkem1024 mlkem1024_isStandard`). -/
 @[expose] noncomputable def mlkem1024ComponentKEM
     (expandMatrix : Seed32 → Matrix (Fin mlkem1024.k) (Fin mlkem1024.k)
       (Fin mlkem1024.n → ZMod mlkem1024.q)) :
@@ -767,6 +808,45 @@ private example :
    by
      simp only [mlkem1024ComponentKEM, mlkemByteComponentKEM]
      exact mlkemDecaps_eq_none_of_ct_length_ne _ (by simp only [List.length_replicate]; decide)⟩
+
+/-- Positive NTT wire-format witness and FIPS 203 Section 7.2 modulus-check rejection boundary:
+1. For `t₀ = (1, 0, ..., 0)` (`A = 0`, `s = 0`, `e[0] = 1`), `mlkemKeyGenInternal` serializes
+   `ByteEncode_12(NTT(t₀)) ‖ ρ`, whose decoded coefficient `(0, 2)` is `1` (matching
+   `NTT(1) = (1, 0, 1, 0, ...)` rather than raw coefficient-domain `0`), and `encapsKeyToPublicKey`
+   recovers the coefficient-domain K-PKE `PublicKey`.
+2. An exact 1184-byte `ek` of `0xff` bytes has raw 12-bit coefficient `4095 ≥ 3329` and is
+   explicitly rejected by `mlkemEncaps`. -/
+private example :
+    let z32 : Seed32 := fun _ => 0
+    let unitPoly : Fin mlkem768.n → ZMod mlkem768.q := fun j => if j.val = 0 then 1 else 0
+    let unitO : MLKEMByteOracles mlkem768 mlkem768_isStandard :=
+      { expandKeySeed := fun _ => (z32, z32)
+        hashEK := fun _ => z32
+        deriveKeyCoins := fun _ _ => (z32, z32)
+        rejectKey := fun _ _ => z32
+        expandMatrix := zeroMatrix768
+        expandKeyNoise := fun _ => (0, fun i => if i.val = 0 then unitPoly else 0)
+        expandEncNoise := fun _ => (0, 0, 0) }
+    let seed : MLKEMSeed := ⟨z32, z32⟩
+    let ekBytes := (mlkemKeyGenInternal unitO seed).1
+    (∃ ek, decodeEncapsKeyBytes mlkem768_isStandard ekBytes = some ek ∧
+      ek.t ⟨0, by decide⟩ ⟨2, by decide⟩ = 1 ∧
+      encapsKeyToPublicKey unitO ek = (mlkemKeyGenInternal unitO seed).2.pk) ∧
+    (mlkem768ComponentKEM zeroMatrix768).encaps (List.replicate 1184 0xff) = pure none := by
+  intro z32 unitPoly unitO seed ekBytes
+  refine ⟨⟨_, decodeEncapsKeyBytes_mlkemKeyGenInternal unitO seed, ?_,
+      toPublicKey_mlkemKeyGenInternal unitO seed⟩, ?_⟩
+  · have hpk : (mlkemKeyGenInternal unitO seed).2.pk.2 ⟨0, by decide⟩ = unitPoly := by
+      funext j
+      simp only [mlkemKeyGenInternal, unitO, moduleLWEKeyGen, moduleSISMap, Pi.add_apply,
+        Pi.zero_apply, negacyclicMul_zero, Finset.sum_const_zero, zero_add, ↓reduceIte]
+    dsimp only
+    rw [hpk]
+    exact (congrFun (nttPoly_eq_ntt mlkem768_isStandard _) ⟨2, by decide⟩).trans
+      ((ntt_unitPoly ⟨2, by decide⟩).trans rfl)
+  · simp only [mlkem768ComponentKEM, mlkemByteComponentKEM, mlkemEncaps]
+    rw [show (1184 : ℕ) = ekByteLength mlkem768 mlkem768_isStandard from rfl,
+      decodeEncapsKeyBytes_replicate_allFF mlkem768_isStandard]
 
 end BoundaryWitnesses
 

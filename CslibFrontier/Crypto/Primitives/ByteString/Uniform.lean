@@ -55,6 +55,18 @@ theorem eval_sampleList (n : ℕ) :
     ProbComp.eval (sampleList n) = (PMF.uniformOfFintype (FixedBytes n)).map toList := by
   rw [sampleList, ProbComp.eval_map, eval_sample]
 
+/-- A byte list lies in the support of `FixedBytes.sampleList n` iff it has length `n`. -/
+theorem mem_support_sampleList_iff {n : ℕ} {bs : List Byte} :
+    bs ∈ (ProbComp.eval (sampleList n)).support ↔ bs.length = n := by
+  simp only [eval_sampleList, PMF.mem_support_map_iff]
+  constructor
+  · rintro ⟨b, -, rfl⟩
+    exact length_toList b
+  · intro hlen
+    refine ⟨ofListExact bs hlen, ?_, toList_ofListExact bs hlen⟩
+    rw [PMF.mem_support_iff, PMF.uniformOfFintype_apply]
+    exact ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _)
+
 /-- A test accepting at most one uniform byte string has success at most `2^(-8n)`. -/
 theorem uniform_test_le {n : ℕ} {win : FixedBytes n → Bool}
     (unique : {x | win x = true}.Subsingleton) :

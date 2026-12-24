@@ -39,6 +39,9 @@ cost, constant-time behavior or FIPS validation.
   ciphertext byte string round-trips.
 * `Cslib.Crypto.MLKEM.ciphertextByteLength_mlkem512`: the standard byte lengths, with analogous
   results for ML-KEM-768 and ML-KEM-1024.
+* `Cslib.Crypto.MLKEM.toList_byteEncodeCiphertext`: unfolds the serialized byte list of
+  `byteEncodeCiphertext` into its width-`d_u` vector encoding followed by its width-`d_v` scalar
+  encoding.
 
 ## References
 
@@ -182,5 +185,37 @@ and byte serialization. -/
     (B : CiphertextBytes P h) : byteEncodeCiphertext h (byteDecodeCiphertext h B) = B := by
   simp only [byteDecodeCiphertext, byteEncodeCiphertext, Equiv.apply_symm_apply]
   exact encodeCiphertextParts_decodeCiphertextParts _ _ _ (duWidth_le P h) (dvWidth_le P h) B
+
+/-- Unfold `(byteEncodeCiphertext h ct).toList` into the width-`d_u` vector encoding followed by
+the width-`d_v` scalar encoding for explicit codec widths matching `P.du` and `P.dv`. -/
+theorem toList_byteEncodeCiphertext {P : Params} (h : P.IsStandard)
+    {duW dvW : CodecWidth} (hdu : duW.val = P.du) (hdv : dvW.val = P.dv)
+    (ct : Ciphertext P) :
+    (byteEncodeCiphertext h ct).toList =
+      (byteEncodeVector duW P.k fun i j =>
+          ((ct.1 i (j.cast h.bounds.1.symm)).val : ZMod (codecModulus duW))).toList ++
+        (byteEncode dvW fun j =>
+          ((ct.2 (j.cast h.bounds.1.symm)).val : ZMod (codecModulus dvW))).toList := by
+  have hduEq : duW = duWidth P h := by cases duW; simp only [duWidth] at hdu ⊢; congr
+  have hdvEq : dvW = dvWidth P h := by cases dvW; simp only [dvWidth] at hdv ⊢; congr
+  subst hduEq
+  subst hdvEq
+  have hpoly {m : ℕ} (d : CodecWidth) (hm : m = codecModulus d) (f : Fin P.n → ZMod m)
+      (j : Fin 256) :
+      polyEquiv d h.bounds.1 hm f j =
+        ((f (j.cast h.bounds.1.symm)).val : ZMod (codecModulus d)) := by
+    subst hm
+    simp only [polyEquiv, Equiv.arrowCongr_apply, finCongr_symm, ZMod.ringEquivCongr_refl,
+      RingEquiv.toEquiv_eq_coe, RingEquiv.coe_toEquiv, ZMod.natCast_zmod_val]
+    rfl
+  have hcast : partsEquiv P h ct =
+      (fun i j => ((ct.1 i (j.cast h.bounds.1.symm)).val : ZMod (codecModulus (duWidth P h))),
+        fun j => ((ct.2 (j.cast h.bounds.1.symm)).val : ZMod (codecModulus (dvWidth P h)))) :=
+    Prod.ext (funext fun i => funext fun j => hpoly _ _ _ j) (funext fun j => hpoly _ _ _ j)
+  change FixedBytes.toList
+      (Fin.append (byteEncodeVector (duWidth P h) P.k (partsEquiv P h ct).1)
+        (byteEncode (dvWidth P h) (partsEquiv P h ct).2)) = _
+  rw [hcast]
+  exact List.ofFn_fin_append _ _
 
 end Cslib.Crypto.MLKEM
