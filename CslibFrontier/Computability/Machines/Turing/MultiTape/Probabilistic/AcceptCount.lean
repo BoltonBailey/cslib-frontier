@@ -42,6 +42,8 @@ for nondeterministic and bounded-error deciders are in
   is the accepting count divided by `2 ^ τ`.
 * `Turing.MultiTapePTM.half_lt_eval_runClosed_apply_iff`: strict majority acceptance, as an
   integer comparison `2 ^ τ < 2 * acceptCount`.
+* `Turing.MultiTapePTM.eval_runClosed_apply_ne_inv`: no closed fair-coin run emits any word with
+  probability `m⁻¹` when `m` is divisible by an odd prime.
 * `Turing.MultiTapePTM.runClosedCoins_eq_output_stepCoins`: the replay on upstream
   configurations.
 -/
@@ -77,6 +79,27 @@ theorem half_lt_eval_runClosed_apply_iff :
   rw [eval_runClosed_apply_eq_acceptCount, ENNReal.lt_div_iff_mul_lt (by simp) (by simp),
     ← ENNReal.div_eq_inv_mul, ENNReal.div_lt_iff (by simp) (by simp), mul_comm]
   exact_mod_cast Iff.rfl
+
+/-- **Non-dyadic point masses are unreachable.** No closed fair-coin run emits any word `w` with
+probability `m⁻¹` when `m` is divisible by an odd prime `p`. -/
+theorem eval_runClosed_apply_ne_inv (w : List Bool) {m p : ℕ}
+    (hp : Nat.Prime p) (hp2 : p ≠ 2) (hpm : p ∣ m) :
+    ProbComp.eval (machine.runClosed τ input) w ≠ (m : ℝ≥0∞)⁻¹ := by
+  intro heq
+  rw [eval_runClosed_eq_map_coins, BitString.uniformList_map_apply] at heq
+  set c := (Finset.univ.filter fun r : Fin τ → Bool =>
+    machine.runClosedCoins (List.ofFn r) input = w).card
+  rcases eq_or_ne m 0 with rfl | hm0
+  · simp only [Nat.cast_zero, ENNReal.inv_zero] at heq
+    exact ENNReal.div_ne_top (ENNReal.natCast_ne_top c) (by simp) heq
+  have h1 : (2 : ℝ≥0∞) ^ τ * (m : ℝ≥0∞)⁻¹ = (c : ℝ≥0∞) :=
+    (ENNReal.eq_div_iff (by simp) (ENNReal.pow_ne_top ENNReal.ofNat_ne_top)).mp heq.symm
+  have h2 : (2 : ℝ≥0∞) ^ τ = (m : ℝ≥0∞) * (c : ℝ≥0∞) := by
+    rw [← h1, mul_comm ((2 : ℝ≥0∞) ^ τ), ← mul_assoc,
+      ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr hm0) (ENNReal.natCast_ne_top m), one_mul]
+  have hnat : 2 ^ τ = m * c := by exact_mod_cast h2
+  have hdvd : p ∣ 2 ^ τ := hpm.trans ⟨c, hnat⟩
+  exact hp2 ((Nat.prime_dvd_prime_iff_eq hp Nat.prime_two).mp (hp.dvd_of_dvd_pow hdvd))
 
 /-- The replay on the configurations of the shared interpreter is the replay on upstream
 configurations, by deterministic steps under each coin. -/

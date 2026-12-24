@@ -1422,27 +1422,11 @@ private theorem not_isPPTOn_of_apply_true_eq_inv_six (p : ProbComp (List Bool))
     (hprob : (ProbComp.eval p) [true] = (6 : ENNReal)⁻¹) :
     ¬ IsPPTOn encUnit encBits (fun _ => p) := by
   intro hppt
-  obtain ⟨k, State, _, machine, c, d, hrun⟩ := hppt.exists_halting_polyClock
-  let τ : ℕ := c * ((encUnit ()).length + 1) ^ d
-  have heq : (ProbComp.eval p) [true] =
-      ProbComp.eval (machine.runClosed τ (encUnit ())) [true] := by
-    have h1 := congrArg (fun μ : PMF (List Bool) => μ [true]) (hrun ()).1
-    simpa only [show (encBits : List Bool → List Bool) = id from rfl, PMF.map_id] using h1
-  rw [hprob, Turing.MultiTapePTM.eval_runClosed_apply_eq_acceptCount] at heq
-  have hmul : (2 : ENNReal) ^ τ = 6 * (machine.acceptCount (encUnit ()) τ : ENNReal) := by
-    have h1 := congrArg (fun z : ENNReal => (6 : ENNReal) * ((2 : ENNReal) ^ τ * z)) heq
-    rw [← mul_assoc, mul_comm (6 : ENNReal) ((2 : ENNReal) ^ τ), mul_assoc,
-      ENNReal.mul_inv_cancel (by norm_num) (by norm_num), mul_one,
-      ENNReal.mul_div_cancel (by positivity) (ENNReal.pow_ne_top ENNReal.ofNat_ne_top)] at h1
-    exact h1
-  have hnat : 2 ^ τ = 6 * machine.acceptCount (encUnit ()) τ := by exact_mod_cast hmul
-  have hdvd : 3 ∣ 2 ^ τ := ⟨2 * machine.acceptCount (encUnit ()) τ, by omega⟩
-  obtain ⟨j, _, hj⟩ := (Nat.dvd_prime_pow Nat.prime_two).mp hdvd
-  cases j with
-  | zero => simp at hj
-  | succ j' =>
-    have h2 : 2 ∣ 3 := by rw [hj, pow_succ']; exact dvd_mul_right 2 (2 ^ j')
-    omega
+  obtain ⟨_, _, _, machine, _, _, hrun⟩ := hppt.exists_halting_polyClock
+  have heq := congrArg (fun μ : PMF (List Bool) => μ [true]) (hrun ()).1
+  rw [show (encBits : List Bool → List Bool) = id from rfl, PMF.map_id, hprob] at heq
+  exact machine.eval_runClosed_apply_ne_inv _ _ [true]
+    Nat.prime_three (by decide) (by decide) heq.symm
 
 /-- Toy KEM over `ZMod 6` (modeling the 6 units `(ZMod 7)ˣ` of `q = 7` DHKEM) with exact uniform
 `keyGen` and `encaps` (`1 / 6` atom probabilities). -/

@@ -1901,13 +1901,8 @@ private example (encZ : ZMod 3 ↪ List Bool) :
   let ind : ZMod 3 → List Bool := fun x => if x = 0 then [true] else []
   have hmapped : IsPPTOn encUnit encBits (fun _ => ind <$> ($ᵗ (ZMod 3))) :=
     hsample.map (ComputableInPolyTime.of_finite ind)
-  obtain ⟨k, State, _, machine, c, d, hrun⟩ := hmapped.exists_halting_polyClock
-  let τ : ℕ := c * ((encUnit ()).length + 1) ^ d
-  have heq :
-      ((ProbComp.eval (ind <$> ($ᵗ (ZMod 3)))).map encBits) [true] =
-        ProbComp.eval (machine.runClosed τ (encUnit ())) [true] :=
-    congrArg (fun p : PMF (List Bool) => p [true]) (hrun ()).1
-  rw [Turing.MultiTapePTM.eval_runClosed_apply_eq_acceptCount] at heq
+  obtain ⟨_, _, _, machine, _, _, hrun⟩ := hmapped.exists_halting_polyClock
+  have heq := congrArg (fun p : PMF (List Bool) => p [true]) (hrun ()).1
   have hlhs : ((ProbComp.eval (ind <$> ($ᵗ (ZMod 3)))).map encBits) [true] = (3 : ENNReal)⁻¹ := by
     rw [ProbComp.eval_map, ProbComp.eval_uniform, PMF.map_comp, PMF.map_apply]
     simp only [Function.comp_apply, encBits_apply, ind, tsum_fintype, PMF.uniformOfFintype_apply,
@@ -1918,23 +1913,8 @@ private example (encZ : ZMod 3 ↪ List Bool) :
       simp [hx]
     · intro hmem
       exact absurd (Finset.mem_univ (0 : ZMod 3)) hmem
-  rw [hlhs] at heq
-  have hmul : (2 : ENNReal) ^ τ = 3 * (machine.acceptCount (encUnit ()) τ : ENNReal) := by
-    have h1 := congrArg (fun z : ENNReal => (3 : ENNReal) * ((2 : ENNReal) ^ τ * z)) heq
-    rw [← mul_assoc, mul_comm (3 : ENNReal) ((2 : ENNReal) ^ τ), mul_assoc,
-      ENNReal.mul_inv_cancel (by norm_num) (by norm_num), mul_one,
-      ENNReal.mul_div_cancel (by positivity) (ENNReal.pow_ne_top ENNReal.ofNat_ne_top)] at h1
-    exact h1
-  have hnat : 2 ^ τ = 3 * machine.acceptCount (encUnit ()) τ := by exact_mod_cast hmul
-  have hdvd : 3 ∣ 2 ^ τ := ⟨machine.acceptCount (encUnit ()) τ, hnat⟩
-  obtain ⟨j, _, hj⟩ := (Nat.dvd_prime_pow Nat.prime_two).mp hdvd
-  cases j with
-  | zero => simp at hj
-  | succ j' =>
-    have h2 : 2 ∣ 3 := by
-      rw [hj, pow_succ']
-      exact dvd_mul_right 2 (2 ^ j')
-    omega
+  exact machine.eval_runClosed_apply_ne_inv _ _ [true]
+    Nat.prime_three (by decide) (dvd_refl 3) (heq.symm.trans hlhs)
 
 end FiniteWitnesses
 

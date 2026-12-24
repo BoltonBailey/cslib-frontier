@@ -16,6 +16,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.DrawnTransfer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Asymptotic
@@ -52,6 +53,20 @@ separation (`Yao.zeroKDF`) for plain-model two-party Yao garbled circuits
   over arbitrary side information `Φ`, rather than `[BellareHoangRogaway2012]`'s per-adversary
   `∀ A ∃ S` `PrvSimSecure` quantifier order; `hPrv` is instantiated directly at the reduction state
   `ComposedReductionState F.Desc`.
+* **Global admissibility in `WithinPlainYaoEnvControl`:** Matching
+  `ControlTime.WithinControlProfile` (and stage 2 of `TwoStageControlWithin`), the
+  security-parameter argument `n` of `WithinPlainYaoEnvControl` is unused. Stage 1 requires a
+  single total extension
+  `ext : ℕ × F.Desc → ProbComp ...` agreeing distributionally with `plainYaoChooseProg` on
+  `(setup m).support` for **all** `m : ℕ` (not only `m = n`) and halting within `B.choose`
+  globally across all `ℕ × F.Desc` (including off-support descriptors). Stage 2 (`Z.guess`) is
+  bounded globally across all `x : GuessInput` (every `x.secParam : ℕ` and every `x.desc : F.Desc`,
+  including off-support descriptors) by `polyControlBudgetToProfile B.guess`, forcing `Z.guess` to
+  be globally `IsPPTOn`. When `WithinPlainYaoEnvControl` appears in the concluded
+  `ProtocolFamily.SemiHonestWithin` statement of
+  `kdfDDHProbFamily_semiHonestWithin_evaluator_of_prvSimUniversal`, the admitted concrete
+  environment class is narrowed accordingly (while still admitting every uniform strict-PPT
+  environment via `exists_withinPlainYaoEnvControl_of_isPPT`).
 * **Weak-KDF separation scope:** Section 5 proves a separation only against a degenerate all-zero
   key-derivation function `zeroKDF n F` (which satisfies `hH_len` for `msgLen m = m + 2` only at
   `m = n`); no weak-DDH or weak-garbling separation is proved here.
@@ -130,9 +145,10 @@ open scoped NNReal
 
 section ResourceModel
 
-/-- Finite-control resource profile for a two-stage plain-model Yao environment `Z`: stage 1
-(`Z.choose`) runs within `ControlProfile`, and stage 2 (`Z.guess`) runs within a length-indexed
-polynomial `PolyControlBudget`. -/
+/-- Global finite-control resource profile for a two-stage plain-model Yao environment `Z`:
+stage 1 (`Z.choose`, via a total extension) runs globally within `ControlProfile`, and stage 2
+(`Z.guess`) runs globally within a length-indexed polynomial `PolyControlBudget` (forcing
+globally `IsPPTOn` stage-2 behavior). -/
 structure PlainYaoEnvControlProfile where
   /-- Stage-1 (`choose`) finite-control profile. -/
   choose : ControlProfile
@@ -151,11 +167,23 @@ structure PlainYaoEnvControlProfile where
     (fun ch => ((fun i => (kdfDDHProbEncoding Gs F H c).input.rep n d i (ch.inputs i)), ch.state))
       <$> Z.choose n d hd
 
-/-- Finite-control admissibility for a plain-model Yao environment `Z` at security parameter `n`
-under `B : PlainYaoEnvControlProfile`. Unlike `Environment.IsPPT.choose`, stage 1 requires a total
-extension `ext : ℕ × F.Desc → ProbComp ...` over all `ℕ × F.Desc` (including off-support
-descriptors) that agrees with `plainYaoChooseProg` on `(setup n).support` and satisfies
-`WithinControlProfile` under `B.choose` globally. -/
+/-- Global finite-control admissibility for a plain-model Yao environment `Z` under profile
+`B : PlainYaoEnvControlProfile`. The security-parameter argument `n` is unused (both conjuncts
+delegate to `ControlTime.WithinControlProfile`, matching the `ℕ`-indexed signature expected by
+`ProtocolFamily.SemiHonestWithin`):
+
+* Stage 1 (`choose`): unlike `Environment.IsPPT.choose`, requires a single total extension
+  `ext : ℕ × F.Desc → ProbComp ...` over all `ℕ × F.Desc` (including off-support descriptors)
+  that agrees distributionally with `plainYaoChooseProg` on `(setup m).support` for **all**
+  `m : ℕ` (not only `m = n`) and satisfies `WithinControlProfile` under `B.choose` globally.
+* Stage 2 (`guess`): bounded **globally across all `x : GuessInput`** (every `x.secParam : ℕ` and
+  every `x.desc : F.Desc`, including off-support descriptors) by `polyControlBudgetToProfile
+  B.guess` (at most `B.guess.tapes` tapes, `B.guess.states` control states, and `B.guess.eval
+  |(encGuessInput E x)|` halting steps). In particular, `Z.guess` must be globally `IsPPTOn`, so
+  environments whose stage 1 exceeds `B.choose` at some `m ≠ n` or whose stage 2 is not globally
+  polynomial-time (including at off-support descriptors) are rejected at every `n`; when
+  `WithinPlainYaoEnvControl` appears in a concluded `ProtocolFamily.SemiHonestWithin`, the
+  admitted concrete environment class is correspondingly narrowed. -/
 @[expose] def WithinPlainYaoEnvControl {Fn : Type} {Gs : Scheme Fn}
     (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bool) (c : ℕ → Params Gs)
     {setup : ℕ → PMF F.Desc} {I : Finset (Fin 2)} (n : ℕ) (B : PlainYaoEnvControlProfile)
@@ -791,7 +819,11 @@ Note: fixes a single universal `prv.sim` simulator `S : ℕ → PrvSimulator Λ`
 of the **novel** `Garbling.Scheme.PrvSimSecureUniversal`,
 `manual/programs-crypto-and-probability/assumptions.md`) instantiated at
 `ComposedReductionState F.Desc` over arbitrary side information `Φ`, rather than quantifying
-`∀ A ∃ S`. -/
+`∀ A ∃ S`. In addition, `WithinPlainYaoEnvControl` in the concluded `SemiHonestWithin` ignores
+`n`, requires stage-1 agreement with a single `B.choose`-bounded total extension on
+`(setup m).support` for all `m : ℕ`, and constrains `Z.guess` globally across all
+`x : GuessInput` (every `x.secParam : ℕ` and every `x.desc : F.Desc`, including off-support
+descriptors) to be `IsPPTOn`, narrowing the concluded concrete adversary class accordingly. -/
 theorem kdfDDHProbFamily_semiHonestWithin_evaluator_of_prvSimUniversal
     {Fn : Type} {Gs : Scheme Fn}
     {encFn : Fn ↪ List Bool} (F : PrimeOrderGroupFamily)
@@ -1585,5 +1617,164 @@ theorem not_semiHonestWithin_kdfDDHProbFamily_zeroKDF_control (F : PrimeOrderGro
     ⟨hn, hlen, hwithin⟩ hlt
 
 end WeakKDFSeparation
+
+/-! ### Private boundary witnesses for `WithinPlainYaoEnvControl` -/
+
+section ResourceModelBoundaries
+
+open scoped ENNReal
+
+/-- Positive and `n`-independence witness for `WithinPlainYaoEnvControl`:
+(1) admissibility is independent of the security-parameter index `n`;
+(2) any `WithinPlainYaoEnvControl` witness forces `Z.guess` to be globally `IsPPTOn` across all
+`x : GuessInput` (all `x.secParam` and all including off-support `x.desc`);
+(3) the class is non-empty on an input-reading environment (`zeroKDFEnv`). -/
+private example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (n m : ℕ)
+    (B : PlainYaoEnvControlProfile)
+    (Z : Environment (kdfDDHProbFamily (PointPermute.scheme (fun _ _ => [])) F (zeroKDF n F)
+      (fun _ => andGateParams (fun _ _ => []))) setup {1}) :
+    let family : List Bool → List Bool → List Bool := fun _ _ => []
+    let c := fun _ : ℕ => andGateParams family
+    let E := kdfDDHProbEncoding (PointPermute.scheme family) F (zeroKDF n F) c
+    (WithinPlainYaoEnvControl F (zeroKDF n F) c n B Z ↔
+      WithinPlainYaoEnvControl F (zeroKDF n F) c m B Z) ∧
+    (WithinPlainYaoEnvControl F (zeroKDF n F) c n B Z →
+      IsPPTOn (encGuessInput (I := {1}) E) encBool
+        (fun x => Z.guess x.secParam x.desc x.state (x.views, x.outputs))) ∧
+    (∃ B' : PlainYaoEnvControlProfile, PolynomiallyBounded B'.choose.profile ∧
+      ∀ k, WithinPlainYaoEnvControl F (zeroKDF n F) c k B'
+        (zeroKDFEnv F family n (setup := setup))) :=
+  ⟨Iff.rfl,
+    fun hZ => ControlTime.isPPTOn_of_withinControlProfile
+      (ControlTime.polynomiallyBounded_gluePoly B.guess.coeff B.guess.degree) hZ.2,
+    exists_withinPlainYaoEnvControl_of_isPPT
+      (isPPT_zeroKDFEnv F (ComputableInPolyTime.const []) n)⟩
+
+/-- Stage-1 boundary witness for `WithinPlainYaoEnvControl`: even when `Z.choose` agrees on
+`(setup n).support` with a constant-time total extension and `Z.guess` is constant (`pure false`),
+exceeding `B.choose.profile` at `m = n + 1` makes `WithinPlainYaoEnvControl` fail at `n`. -/
+private example (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bool)
+    (d₀ : F.Desc) (n : ℕ) (B : PlainYaoEnvControlProfile) :
+    let family : List Bool → List Bool → List Bool := fun _ _ => []
+    let c := fun _ : ℕ => andGateParams family
+    let setup : ℕ → PMF F.Desc := fun _ => PMF.pure d₀
+    let E := kdfDDHProbEncoding (PointPermute.scheme family) F H c
+    let padLen := B.choose.profile (encProd encUnary F.encDesc (n + 1, d₀)).length + 1
+    let Z : Environment (kdfDDHProbFamily (PointPermute.scheme family) F H c) setup {1} :=
+      { choose := fun m _ _ =>
+          pure ⟨Fin.cases (motive := fun i => Input (andGateParams family) i)
+              (fun _ => false) (fun _ _ => false),
+            if m = n then [] else List.replicate padLen false⟩
+        guess := fun _ _ _ _ => pure false }
+    let ext_n : ℕ × F.Desc → ProbComp (((i : Fin 2) → E.input.Rep i) × List Bool) :=
+      fun _ => pure (Fin.cases (motive := fun _ : Fin 2 => List Bool) [false] (fun _ => [false]),
+        [])
+    IsPPTOn (encProd encUnary E.desc) (encProd (encDPi E.input.enc) encBits) ext_n ∧
+      (∀ (d : F.Desc) (hd : d ∈ (setup n).support),
+        ProbComp.eval (ext_n (n, d)) = ProbComp.eval (plainYaoChooseProg F H c Z ⟨(n, d), hd⟩)) ∧
+      ¬ WithinPlainYaoEnvControl F H c n B Z := by
+  intro family c setup E padLen Z ext_n
+  refine ⟨(ComputableInPolyTime.const _).isPPTOn, fun d hd => ?_, ?_⟩
+  · simp only [ext_n, plainYaoChooseProg, Z, ↓reduceIte, ProbComp.eval_map, ProbComp.eval_pure,
+      PMF.pure_map]
+    refine congrArg PMF.pure (Prod.ext (funext fun i => ?_) rfl)
+    fin_cases i <;> rfl
+  · rintro ⟨⟨ext, hext, hctrl⟩, _⟩
+    let p : SupportedDesc (kdfDDHProbFamily (PointPermute.scheme family) F H c) setup :=
+      ⟨(n + 1, d₀), by simp only [setup, PMF.support_pure, Set.mem_singleton_iff]⟩
+    have hmem : ((fun i => E.input.rep (n + 1) d₀ i
+          (Fin.cases (motive := fun i => Input (andGateParams family) i)
+            (fun _ => false) (fun _ _ => false) i)),
+        List.replicate padLen false) ∈ (ProbComp.eval (ext (n + 1, d₀))).support := by
+      have hne : n + 1 ≠ n := by omega
+      rw [hext p]
+      simp only [p, plainYaoChooseProg, Z, hne, ↓reduceIte, ProbComp.eval_map, ProbComp.eval_pure,
+        PMF.pure_map, PMF.support_pure, Set.mem_singleton_iff]
+      rfl
+    have hcap : (encProd (encDPi E.input.enc) encBits
+        ((fun i => E.input.rep (n + 1) d₀ i
+            (Fin.cases (motive := fun i => Input (andGateParams family) i)
+              (fun _ => false) (fun _ _ => false) i)),
+          List.replicate padLen false)).length ≤
+        B.choose.profile (encProd encUnary F.encDesc (n + 1, d₀)).length :=
+      hctrl.length_le (n + 1, d₀) hmem
+    have hlen : padLen ≤ (encProd (encDPi E.input.enc) encBits
+        ((fun i => E.input.rep (n + 1) d₀ i
+            (Fin.cases (motive := fun i => Input (andGateParams family) i)
+              (fun _ => false) (fun _ _ => false) i)),
+          List.replicate padLen false)).length := by
+      simp only [encProd_apply, List.length_append, encBits_apply, List.length_replicate]
+      omega
+    omega
+
+/-- Stage-2 boundary witness for `WithinPlainYaoEnvControl`: even when `Z.choose` is constant
+everywhere and `Z.guess` is constant (`pure false`) either at the active security parameter
+`x.secParam = n` or across `(setup m).support` for all `m : ℕ`, non-PTM behavior of `Z.guess` at
+`x.secParam = n + 1` or at an off-support descriptor `d₁ = (d₀, [true])` in `F.withKey` makes
+`WithinPlainYaoEnvControl` fail at `n` for every `B : PlainYaoEnvControlProfile`. -/
+private example (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bool)
+    (H' : F.withKey.Desc × List Bool → List Bool) (d₀ : F.Desc) (n : ℕ) :
+    let family : List Bool → List Bool → List Bool := fun _ _ => []
+    let c := fun _ : ℕ => andGateParams family
+    let allFalse : (i : Fin 2) → Input (andGateParams family) i :=
+      Fin.cases (motive := fun i => Input (andGateParams family) i)
+        (fun _ => false) (fun _ _ => false)
+    let Z_sec : Environment (kdfDDHProbFamily (PointPermute.scheme family) F H c)
+        (fun _ => PMF.pure d₀) {1} :=
+      { choose := fun _ _ _ => pure ⟨allFalse, []⟩
+        guess := fun m _ _ _ =>
+          if m = n then pure false else (fun z : ZMod 3 => z == 0) <$> ProbComp.uniform (ZMod 3) }
+    let dK₀ : F.withKey.Desc := (d₀, [])
+    let Z_off : Environment (kdfDDHProbFamily (PointPermute.scheme family) F.withKey H' c)
+        (fun _ => PMF.pure dK₀) {1} :=
+      { choose := fun _ _ _ => pure ⟨allFalse, []⟩
+        guess := fun _ d' _ _ =>
+          open scoped Classical in
+          if d' = dK₀ then pure false
+          else (fun z : ZMod 3 => z == 0) <$> ProbComp.uniform (ZMod 3) }
+    (∀ d st r, Z_sec.guess n d st r = pure false) ∧
+      (∀ B, ¬ WithinPlainYaoEnvControl F H c n B Z_sec) ∧
+      (∀ m d' (_ : d' ∈ (PMF.pure dK₀).support) st r, Z_off.guess m d' st r = pure false) ∧
+      (∀ B, ¬ WithinPlainYaoEnvControl F.withKey H' c n B Z_off) := by
+  intro family c allFalse Z_sec dK₀ Z_off
+  have hmod3 : ((ProbComp.eval ((fun z : ZMod 3 => z == 0) <$> ProbComp.uniform (ZMod 3))).map
+      encBool) [true] = (3 : ℝ≥0∞)⁻¹ := by
+    rw [ProbComp.eval_map, ProbComp.eval_uniform, PMF.map_comp, PMF.map_apply, tsum_fintype,
+      Finset.sum_eq_single (0 : ZMod 3)]
+    · simp only [Function.comp_apply, Probability.PMF.uniformOfFintype_apply, ZMod.card,
+        Nat.cast_ofNat, beq_self_eq_true, encBool_apply, ↓reduceIte]
+    · intro z _ hz
+      simp only [Function.comp_apply, beq_eq_false_iff_ne.mpr hz, encBool_apply,
+        List.cons.injEq, Bool.true_eq_false, and_true, ↓reduceIte]
+    · intro hmem
+      exact absurd (Finset.mem_univ (0 : ZMod 3)) hmem
+  refine ⟨fun _ _ _ => by simp only [Z_sec, ↓reduceIte], fun B hZ => ?_, fun m d' hd' _ _ => ?_,
+    fun B hZ => ?_⟩
+  · let r := Classical.choose
+      (((kdfDDHProbFamily (PointPermute.scheme family) F H c).protocol (n + 1) d₀).realJoint
+        noOracleWorld {1} allFalse).support_nonempty
+    let x : GuessInput (kdfDDHProbFamily (PointPermute.scheme family) F H c) {1} :=
+      ⟨n + 1, d₀, [], r.1, r.2⟩
+    rcases hZ.2 with ⟨_, _, _, machine, -, -, hrun⟩
+    have heq := congrArg (fun μ : PMF (List Bool) => μ [true]) (hrun x).1
+    simp only [x, Z_sec, show n + 1 ≠ n by omega, ↓reduceIte] at heq
+    exact machine.eval_runClosed_apply_ne_inv _ _ [true]
+      Nat.prime_three (by decide) (dvd_refl 3) (heq.symm.trans hmod3)
+  · obtain rfl : d' = dK₀ := by simpa only [PMF.support_pure, Set.mem_singleton_iff] using hd'
+    simp only [Z_off, ↓reduceIte]
+  · let dK₁ : F.withKey.Desc := (d₀, [true])
+    let r := Classical.choose
+      (((kdfDDHProbFamily (PointPermute.scheme family) F.withKey H' c).protocol n dK₁).realJoint
+        noOracleWorld {1} allFalse).support_nonempty
+    let x : GuessInput (kdfDDHProbFamily (PointPermute.scheme family) F.withKey H' c) {1} :=
+      ⟨n, dK₁, [], r.1, r.2⟩
+    have hne : dK₁ ≠ dK₀ := fun h => List.cons_ne_nil true [] (congrArg Prod.snd h)
+    rcases hZ.2 with ⟨_, _, _, machine, -, -, hrun⟩
+    have heq := congrArg (fun μ : PMF (List Bool) => μ [true]) (hrun x).1
+    simp only [x, Z_off, hne, ↓reduceIte] at heq
+    exact machine.eval_runClosed_apply_ne_inv _ _ [true]
+      Nat.prime_three (by decide) (dvd_refl 3) (heq.symm.trans hmod3)
+
+end ResourceModelBoundaries
 
 end Cslib.Crypto.Protocols.MPC.Yao
