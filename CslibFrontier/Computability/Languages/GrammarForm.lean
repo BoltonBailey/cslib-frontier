@@ -1262,7 +1262,7 @@ theorem strictLanguageFamily_cnfForm (T : Type*) :
   refine Set.Subset.antisymm
     ((strictLanguageFamily_subset_generalLanguageFamily cnfForm).trans
       (generalLanguageFamily_subset_isContextFree cnfForm)) fun L hL => ?_
-  obtain ⟨G, hG⟩ := Language.isContextFree_iff_exists_chomskyNormalFormGrammar.mp hL
+  obtain ⟨G, hG, -⟩ := Language.isContextFree_iff_exists_chomskyNormalFormGrammar.mp hL
   exact ⟨G.toCFG, ⟨strictInterpretationOfCNF G⟩, hG⟩
 
 /-- Under general interpretation, the Chomsky normal form grammar form `S → S S | a | ε` generates
@@ -1277,7 +1277,7 @@ generates all context-free languages over any alphabet `T`. -/
 theorem generalLanguageFamily_cnfFormPos (T : Type*) :
     generalLanguageFamily cnfFormPos T = {L : Language T | L.IsContextFree} := by
   refine Set.Subset.antisymm (generalLanguageFamily_subset_isContextFree cnfFormPos) fun L hL => ?_
-  obtain ⟨G, hG⟩ := Language.isContextFree_iff_exists_chomskyNormalFormGrammar.mp hL
+  obtain ⟨G, hG, -⟩ := Language.isContextFree_iff_exists_chomskyNormalFormGrammar.mp hL
   exact ⟨G.toCFG, ⟨generalInterpretationOfCNFPos G⟩, hG⟩
 
 /-- Under strict interpretation, the `ε`-free Chomsky normal form grammar form `S → S S | a`
@@ -1287,7 +1287,7 @@ theorem strictLanguageFamily_cnfFormPos (T : Type*) :
   ext L
   refine ⟨fun ⟨G, ⟨μ⟩, h⟩ => h ▸ ⟨⟨G, rfl⟩, notMem_nil_of_strictInterpretation_cnfFormPos μ⟩,
     fun ⟨hL, hnil⟩ => ?_⟩
-  obtain ⟨G, hG⟩ := Language.isContextFree_iff_exists_chomskyNormalFormGrammar.mp hL
+  obtain ⟨G, hG, -⟩ := Language.isContextFree_iff_exists_chomskyNormalFormGrammar.mp hL
   have hnilRule : G.nilRule = false := by
     cases h : G.nilRule
     · rfl
