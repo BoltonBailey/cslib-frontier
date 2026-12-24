@@ -58,6 +58,10 @@ solver in `CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU`.
 
 ## Main results
 
+* `Cslib.Matrix.GaussianDyadic.fpExpTruncStep_idx`,
+  `Cslib.Matrix.GaussianDyadic.fpExpTruncStep_acc`,
+  `Cslib.Matrix.GaussianDyadic.fpExpTruncStep_term_succ`: index, partial-sum, and recurrence
+  unfoldings for iterated `fpExpTruncStep`.
 * `Cslib.Matrix.GaussianDyadic.isHermitian_fpMatDiv`,
   `Cslib.Matrix.GaussianDyadic.isHermitian_fpTraceNormalize`,
   `Cslib.Matrix.GaussianDyadic.isHermitian_fpExpTrunc`,
@@ -269,6 +273,9 @@ variable {m n ι : Type*}
   · change (-z.im).tdiv d = -(z.im.tdiv d)
     exact Int.neg_tdiv z.im d
 
+@[simp] theorem gTdiv_one (z : GaussianInt) : gTdiv z 1 = z := by
+  apply Zsqrtd.ext <;> simp [gTdiv]
+
 /-- `fpMatDiv` commutes with conjugate transposition. -/
 @[simp] theorem fpMatDiv_conjTranspose (d : ℤ) (A : Matrix m n GaussianInt) :
     (fpMatDiv d A)ᴴ = fpMatDiv d Aᴴ := by
@@ -468,6 +475,34 @@ structure FpExpState (ι : Type*) where
 @[expose] def fpExpTrunc [Fintype ι] [DecidableEq ι] (p K : ℕ)
     (H : Matrix ι ι GaussianInt) : Matrix ι ι GaussianInt :=
   ((fpExpTruncStep p H)^[K] (fpExpTruncInit p)).acc
+
+/-- After `k` iterations of `fpExpTruncStep`, the state index equals `k`. -/
+theorem fpExpTruncStep_idx [Fintype ι] [DecidableEq ι]
+    (p : ℕ) (H : Matrix ι ι GaussianInt) (k : ℕ) :
+    ((fpExpTruncStep p H)^[k] (fpExpTruncInit p)).idx = k := by
+  induction k with
+  | zero => rfl
+  | succ k ih => rw [Function.iterate_succ_apply']; simp [fpExpTruncStep, ih]
+
+/-- After `k` iterations of `fpExpTruncStep`, the accumulator equals the sum of the first `k`
+terms. -/
+theorem fpExpTruncStep_acc [Fintype ι] [DecidableEq ι]
+    (p : ℕ) (H : Matrix ι ι GaussianInt) (k : ℕ) :
+    ((fpExpTruncStep p H)^[k] (fpExpTruncInit p)).acc =
+      ∑ r ∈ range k, ((fpExpTruncStep p H)^[r] (fpExpTruncInit p)).term := by
+  induction k with
+  | zero => simp [fpExpTruncInit]
+  | succ k ih => rw [Function.iterate_succ_apply', sum_range_succ, ← ih]; rfl
+
+/-- One-step recurrence for the `term` component of iterated `fpExpTruncStep`. -/
+theorem fpExpTruncStep_term_succ [Fintype ι] [DecidableEq ι]
+    (p : ℕ) (H : Matrix ι ι GaussianInt) (k : ℕ) :
+    ((fpExpTruncStep p H)^[k + 1] (fpExpTruncInit p)).term =
+      fpMatDiv (2 * ((k + 1 : ℕ) : ℤ) * ((2 : ℕ) ^ p : ℤ))
+        (H * ((fpExpTruncStep p H)^[k] (fpExpTruncInit p)).term +
+          ((fpExpTruncStep p H)^[k] (fpExpTruncInit p)).term * H) := by
+  rw [Function.iterate_succ_apply']
+  simp [fpExpTruncStep, fpExpTruncStep_idx]
 
 private noncomputable def expErrSum (r : ℝ) (k : ℕ) : ℝ :=
   ∑ j ∈ Finset.range k, r ^ j * ((k - j).factorial : ℝ) / (k.factorial : ℝ)
