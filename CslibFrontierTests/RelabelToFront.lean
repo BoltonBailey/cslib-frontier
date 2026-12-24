@@ -98,21 +98,25 @@ example :
       out.ops.length ≤ 4 * 6 ^ 3 ∧
       curPotential (exactAdj clrsNet) (CAState.init clrsNet (exactAdj clrsNet)) ≤
         4 * 6 * clrsNet.posArcs.card := by
-  obtain ⟨hmax, hmin, _, hrun, _, _, hns, hlen⟩ := relabelToFrontExact_correct clrsNet_st
+  obtain ⟨hmax, hmin, _, hrun, _, _, hns, hlen, _⟩ := relabelToFrontExact_correct clrsNet_st
   exact ⟨hmax, hmin, hrun, hns, hlen, curPotential_init_exactAdj_le clrsNet⟩
 
 example :
     let out := relabelToFrontDense clrsNet
-    out.flow.IsMaxFlow ∧ clrsNet.IsMinCut out.cut ∧ out.ops.length ≤ 4 * 6 ^ 3 := by
-  obtain ⟨hmax, hmin, _, _, _, _, _, hlen⟩ := relabelToFrontDense_correct clrsNet_st
-  exact ⟨hmax, hmin, hlen⟩
+    out.flow.IsMaxFlow ∧ clrsNet.IsMinCut out.cut ∧ out.ops.length ≤ 4 * 6 ^ 3 ∧
+      ((PushRelabel.init clrsNet).run out.ops).flow.toFun = out.flow.toFun ∧
+      out.cut = gapCut ((PushRelabel.init clrsNet).run out.ops).height ∧
+      ∀ v, ¬ ((PushRelabel.init clrsNet).run out.ops).flow.IsActive v := by
+  obtain ⟨hmax, hmin, _, _, _, _, _, hlen, hflow, hcut, hinact⟩ :=
+    relabelToFrontDense_correct clrsNet_st
+  exact ⟨hmax, hmin, hlen, hflow, hcut, hinact⟩
 
 example :
     let out := relabelToFront clrsNet clrsAdj
     out.flow.IsMaxFlow ∧
       (PushRelabel.init clrsNet).numNonsatPushes out.ops ≤ 2 * 6 ^ 3 ∧
       out.ops.length ≤ 4 * 6 ^ 3 := by
-  obtain ⟨hmax, _, _, _, _, _, hns, hlen⟩ := relabelToFront_correct clrsAdj_valid clrsNet_st
+  obtain ⟨hmax, _, _, _, _, _, hns, hlen, _⟩ := relabelToFront_correct clrsAdj_valid clrsNet_st
   exact ⟨hmax, hns, hlen⟩
 
 /-- Generic (non-`Fin`) type instance on `Bool` exercising `relabelToFrontWith_correct`,
@@ -173,7 +177,7 @@ example : ¬ (PushRelabel.init mtfNet).flow.IsActive 1 ∧
 example :
     let out := relabelToFrontExact mtfNet
     out.flow.IsMaxFlow ∧ mtfNet.IsMinCut out.cut ∧ out.ops.length ≤ 4 * 5 ^ 3 := by
-  obtain ⟨hmax, hmin, _, _, _, _, _, hlen⟩ := relabelToFrontExact_correct mtfNet_st
+  obtain ⟨hmax, hmin, _, _, _, _, _, hlen, _⟩ := relabelToFrontExact_correct mtfNet_st
   exact ⟨hmax, hmin, hlen⟩
 
 /-! ### Model boundaries and edge cases -/
@@ -320,5 +324,20 @@ example :
   have hspec := discharge_spec (isAdjacency_exactAdj clrsNet) tabulateCA_eq 1
     (caInv_init clrsNet_st)
   exact ⟨hspec.inv, hspec.isRun, hspec.inactive, hspec.curPotential_le⟩
+
+/-! ### Trace-linking boundary witness on a 3-vertex path -/
+
+/-- Unit-capacity 3-vertex path `0 → 1 → 2`: the empty trace `[]` is a valid `PushRelabel` run
+whose terminal state still leaves vertex `1` active with excess `1`, illustrating why the
+correctness theorems must link `(PushRelabel.init N).run out.ops` to `out.flow` and inactivity. -/
+def path3Net : Network (Fin 3) where
+  cap u v := if (u.val = 0 ∧ v.val = 1) ∨ (u.val = 1 ∧ v.val = 2) then 1 else 0
+  s := 0
+  t := 2
+
+example :
+    (PushRelabel.init path3Net).IsRun [] ∧
+    ((PushRelabel.init path3Net).run []).flow.IsActive (1 : Fin 3) := by
+  refine ⟨trivial, by decide, by decide, by decide⟩
 
 end CslibFrontierTests.RelabelToFront

@@ -628,7 +628,7 @@ theorem outerCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.wordBound)
       exact List.eq_nil_of_length_eq_zero (by omega)
     have hca_eq : st_end.ca = r₀.2.ca := by
       simpa [htodo_nil, rtfLoop.eq_def] using hr_end_eq
-    obtain ⟨_, _, _, _, hrel_le, _, _, hops_le⟩ :=
+    obtain ⟨_, _, _, _, hrel_le, _, _, hops_le, _⟩ :=
       relabelToFrontDense_correct (N := inst.toNetwork) hst
     have hbound : outerPot inst x + 2 ≤ 590 * inst.n ^ 3 + 76 * inst.n ^ 2 + 2 := by
       rw [outerPot_eq inst hxrtf,

@@ -1143,10 +1143,13 @@ theorem relabelToFrontWith_correct {vs : List V} (hnodup : vs.Nodup)
     out.flow.IsMaxFlow ∧ N.IsMinCut out.cut ∧ out.flow.value = (N.cutCapacity out.cut : ℤ) ∧
       (PushRelabel.init N).IsRun out.ops ∧
       (PushRelabel.init N).numNonsatPushes out.ops ≤
-        (Fintype.card V - 2) * ((Fintype.card V - 2) * (2 * Fintype.card V - 1) + 1) := by
+        (Fintype.card V - 2) * ((Fintype.card V - 2) * (2 * Fintype.card V - 1) + 1) ∧
+      ((PushRelabel.init N).run out.ops).flow.toFun = out.flow.toFun ∧
+      out.cut = gapCut ((PushRelabel.init N).run out.ops).height ∧
+      ∀ v, ¬ ((PushRelabel.init N).run out.ops).flow.IsActive v := by
   have hmeas0 := rtfMeasure_init adj hnodup hmem hst
   have hlt_fuel : rtfMeasure V (RTFState.init N adj vs) < rtfFuel V := by simp [hmeas0, rtfFuel]
-  obtain ⟨hfinInv, htodo, hrun, _, hns⟩ :=
+  obtain ⟨hfinInv, htodo, hrun, hpr, hns⟩ :=
     rtfLoop_spec hadj hcaNorm hstNorm hst (rtfFuel V) (RTFState.init N adj vs)
       (rtfInv_init hst hnodup hmem) hlt_fuel
   have hnot_act : ∀ v, ¬ (rtfLoop adj caNorm stNorm (rtfFuel V)
@@ -1155,7 +1158,12 @@ theorem relabelToFrontWith_correct {vs : List V} (hnodup : vs.Nodup)
   have hz := excess_eq_zero_of_forall_not_isActive _ hnot_act
   obtain ⟨hmin, hval⟩ := hfinInv.caInv.prInv.valid.isMinCut_gapCut hz
   simp only [relabelToFrontWith, ite_eq_right hst, RelabelToFrontOutput.ofState, dite_eq_left hz]
-  exact ⟨hfinInv.caInv.prInv.valid.isMaxFlow_toFlow hz, hmin, hval, hrun, hns.trans_eq hmeas0⟩
+  refine ⟨hfinInv.caInv.prInv.valid.isMaxFlow_toFlow hz, hmin, hval, hrun, hns.trans_eq hmeas0, ?_⟩
+  have hpr' : (PushRelabel.init N).run
+      (rtfLoop adj caNorm stNorm (rtfFuel V) (RTFState.init N adj vs)).1 =
+      (rtfLoop adj caNorm stNorm (rtfFuel V) (RTFState.init N adj vs)).2.ca.pr := hpr.symm
+  rw [hpr']
+  exact ⟨rfl, rfl, hnot_act⟩
 
 private theorem ops_sum_bound (n : ℕ) (hn : 2 ≤ n) :
     (n - 2) * (2 * n - 1) + n * (n * (n - 1)) +
@@ -1179,7 +1187,7 @@ theorem relabelToFrontWith_bounds {vs : List V} (hnodup : vs.Nodup)
       (PushRelabel.init N).numSatPushes out.ops ≤ 2 * Fintype.card V * N.posArcs.card ∧
       (PushRelabel.init N).numNonsatPushes out.ops ≤ 2 * Fintype.card V ^ 3 ∧
       out.ops.length ≤ 4 * Fintype.card V ^ 3 := by
-  obtain ⟨_, _, _, hrun, hns⟩ :=
+  obtain ⟨_, _, _, hrun, hns, _⟩ :=
     relabelToFrontWith_correct hnodup hmem hadj hcaNorm hstNorm hst
   have h2n : 2 ≤ Fintype.card V := Finset.card_pair hst ▸ Finset.card_le_univ {N.s, N.t}
   refine ⟨(numRelabels_lt hst hrun).le, numSatPushes_le_posArcs hst hrun,
@@ -1251,13 +1259,18 @@ theorem relabelToFront_correct {n : ℕ} {N : Network (Fin n)} {adj : Fin n → 
       (PushRelabel.init N).numRelabels out.ops ≤ 2 * n ^ 2 ∧
       (PushRelabel.init N).numSatPushes out.ops ≤ 2 * n * N.posArcs.card ∧
       (PushRelabel.init N).numNonsatPushes out.ops ≤ 2 * n ^ 3 ∧
-      out.ops.length ≤ 4 * n ^ 3 := by
-  have h1 := relabelToFrontWith_correct (nodup_nonTermFin N) (mem_nonTermFin N) hadj
-    tabulateCA_eq tabulateRTF_eq hst
-  have h2 := relabelToFrontWith_bounds (nodup_nonTermFin N) (mem_nonTermFin N) hadj
-    tabulateCA_eq tabulateRTF_eq hst
-  simp only [Fintype.card_fin] at h2
-  exact ⟨h1.1, h1.2.1, h1.2.2.1, h1.2.2.2.1, h2⟩
+      out.ops.length ≤ 4 * n ^ 3 ∧
+      ((PushRelabel.init N).run out.ops).flow.toFun = out.flow.toFun ∧
+      out.cut = gapCut ((PushRelabel.init N).run out.ops).height ∧
+      ∀ v, ¬ ((PushRelabel.init N).run out.ops).flow.IsActive v := by
+  obtain ⟨hmax, hmin, hval, hrun, _, hflow, hcut, hinact⟩ :=
+    relabelToFrontWith_correct (nodup_nonTermFin N) (mem_nonTermFin N) hadj
+      tabulateCA_eq tabulateRTF_eq hst
+  obtain ⟨hrel, hsat, hns, hlen⟩ :=
+    relabelToFrontWith_bounds (nodup_nonTermFin N) (mem_nonTermFin N) hadj
+      tabulateCA_eq tabulateRTF_eq hst
+  simp only [Fintype.card_fin] at hrel hsat hns hlen
+  exact ⟨hmax, hmin, hval, hrun, hrel, hsat, hns, hlen, hflow, hcut, hinact⟩
 
 /-- Pure correctness and `PushRelabel` operation-count bounds for `relabelToFrontDense` on `Fin n`
 (pure specification step consumed by `CslibFrontier.Algorithms.WordRAM.PushRelabel`, `#3373`). -/
@@ -1268,7 +1281,10 @@ theorem relabelToFrontDense_correct {n : ℕ} {N : Network (Fin n)} (hst : N.s �
       (PushRelabel.init N).numRelabels out.ops ≤ 2 * n ^ 2 ∧
       (PushRelabel.init N).numSatPushes out.ops ≤ 2 * n * N.posArcs.card ∧
       (PushRelabel.init N).numNonsatPushes out.ops ≤ 2 * n ^ 3 ∧
-      out.ops.length ≤ 4 * n ^ 3 :=
+      out.ops.length ≤ 4 * n ^ 3 ∧
+      ((PushRelabel.init N).run out.ops).flow.toFun = out.flow.toFun ∧
+      out.cut = gapCut ((PushRelabel.init N).run out.ops).height ∧
+      ∀ v, ¬ ((PushRelabel.init N).run out.ops).flow.IsActive v :=
   relabelToFront_correct (adjValid_defaultAdj N) hst
 
 /-- Pure correctness and `PushRelabel` operation-count bounds for `relabelToFrontExact` on `Fin n`
@@ -1281,7 +1297,10 @@ theorem relabelToFrontExact_correct {n : ℕ} {N : Network (Fin n)} (hst : N.s �
       (PushRelabel.init N).numRelabels out.ops ≤ 2 * n ^ 2 ∧
       (PushRelabel.init N).numSatPushes out.ops ≤ 2 * n * N.posArcs.card ∧
       (PushRelabel.init N).numNonsatPushes out.ops ≤ 2 * n ^ 3 ∧
-      out.ops.length ≤ 4 * n ^ 3 :=
+      out.ops.length ≤ 4 * n ^ 3 ∧
+      ((PushRelabel.init N).run out.ops).flow.toFun = out.flow.toFun ∧
+      out.cut = gapCut ((PushRelabel.init N).run out.ops).height ∧
+      ∀ v, ¬ ((PushRelabel.init N).run out.ops).flow.IsActive v :=
   relabelToFront_correct (isAdjacency_exactAdj N) hst
 
 end Executable
