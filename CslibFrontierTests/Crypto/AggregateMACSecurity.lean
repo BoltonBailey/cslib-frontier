@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.AggregateMAC.Scheme
 public import CslibFrontier.Crypto.Computational.AggregateMAC.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Crypto.Computational.AggregateMAC.Concrete
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.TwoQueryCollapse
 
 /-!
 # Tests for Fixed-Sender Signing-Only XOR Aggregate MAC Security
@@ -351,8 +351,7 @@ private example (family : List Bool → List Bool → List Bool) :
       (WithinMultiAggMacQueries 0) (fun _ _ => 0) :=
   aggMacMultiEufCma_zero_succWithin family (WithinMultiAggMacQueries 0)
 
-/-- Concrete `⟨1, 1⟩` separation for `aggXorFamily` and `⟨0, 1⟩` refutation for constant-zero,
-plus `aggMacEufCma_succWithin_queries` / `aggMacMultiEufCma_succWithin_queries` instantiation. -/
+/-- Concrete `⟨1, 1⟩` separation for `aggXorFamily` and `⟨0, 1⟩` refutation for constant-zero. -/
 private example :
     ¬ Game.SuccWithin (fun adv m => ProbComp.eval (aggMacEufCmaGame aggXorFamily adv m))
         WithinAggMacQueries (fun _ _ => (1 / 2 : ℝ≥0)) ∧
@@ -367,21 +366,71 @@ private example :
       (by norm_num),
     not_aggMacEufCma_succWithin_constZero (n := 4) (by norm_num)⟩
 
-private example {family : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {εPRF : ℕ → ℕ → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun D n => ProbComp.eval (prfRealGame id family D n))
-      (fun D n => ProbComp.eval (prfIdealGame id id D n))
-      Game.WithinQueries εPRF)
-    (adv1 : AggMacForger) (hw1 : WithinAggMacQueries 4 ⟨2, 3⟩ adv1)
-    (adv3 : MultiAggMacForger 3) (hw3 : WithinMultiAggMacQueries 3 4 ⟨2, 3⟩ adv3) :
-    Game.succProbability (ProbComp.eval (aggMacEufCmaGame family adv1 4)) ≤ εPRF 4 5 + 1 / 16 ∧
-      Game.succProbability (ProbComp.eval (aggMacMultiEufCmaGame family 3 adv3 4)) ≤
-        3 * εPRF 4 5 + 1 / 16 := by
-  have h1 := aggMacEufCma_succWithin_queries hlen hPRF 4 ⟨2, 3⟩ adv1 hw1
-  have h3 := aggMacMultiEufCma_succWithin_queries hlen 3 hPRF 4 ⟨2, 3⟩ adv3 hw3
+/-- Positive non-vacuous `< 1` instantiation of `aggMacEufCma_succWithin_oneQuery` and
+`aggMacMultiEufCma_succWithin_oneQuery` on concrete inhabited `⟨0, 1⟩` forgers at `n = 4`
+(`1 / 16 < 1`), discharging the `≤ 1`-query PRF premise via `aggXorFamily`. -/
+private example :
+    let adv3 : MultiAggMacForger 3 :=
+      fun m _ => pure ⟨[⟨0, List.replicate m false⟩], List.replicate m false⟩
+    Game.succProbability (ProbComp.eval (aggMacEufCmaGame aggXorFamily zeroGuessForger 4)) ≤
+        1 / 16 ∧
+      Game.succProbability (ProbComp.eval (aggMacMultiEufCmaGame aggXorFamily 3 adv3 4)) ≤
+        1 / 16 ∧
+      (1 / 16 : ℝ≥0) < 1 := by
+  intro adv3
+  have hw3 : WithinMultiAggMacQueries 3 4 ⟨0, 1⟩ adv3 :=
+    ⟨.pure _ 0, fun _ hf => by
+      rcases OracleComp.eq_of_mem_supportWith_pure hf with rfl
+      simp⟩
+  have h1 := aggMacEufCma_succWithin_oneQuery length_aggXorFamily
+    prf_aggXorFamily_indistinguishableWithin_oneQuery 4 ⟨0, 1⟩ zeroGuessForger
+    ⟨by decide, withinAggMacQueries_zeroGuessForger 4⟩
+  have h3 := aggMacMultiEufCma_succWithin_oneQuery length_aggXorFamily 3
+    prf_aggXorFamily_indistinguishableWithin_oneQuery 4 ⟨0, 1⟩ adv3 ⟨by decide, hw3⟩
   norm_num at h1 h3 ⊢
   exact ⟨h1, h3⟩
+
+/-- Negative `2`-query lower-bound witness for fixed `n`-bit keys under `Game.WithinQueries`:
+for every `family` and `n`, any `Game.WithinQueries` PRF bound `εPRF` satisfies
+`1 - 1 / 2 ^ n ≤ εPRF n 2`, refuting `ε = 1 / 2` at `n = 4, q = 2` for both `prfRealGame` and
+`prfMultiRealGame`, and forcing `1 ≤ εPRF 4 5 + 1 / 16` and `46 / 16 ≤ 3 * εPRF 4 5 + 1 / 16`. -/
+private example (family : List Bool → List Bool → List Bool) :
+    (∀ (εPRF : ℕ → ℕ → ℝ≥0),
+      Game.IndistinguishableWithin
+        (fun D n => ProbComp.eval (prfRealGame id family D n))
+        (fun D n => ProbComp.eval (prfIdealGame id id D n))
+        Game.WithinQueries εPRF →
+      (∀ n, 1 - (1 : ℝ≥0) / 2 ^ n ≤ εPRF n 2) ∧
+        (1 : ℝ≥0) ≤ εPRF 4 5 + 1 / 16 ∧
+        (46 : ℝ≥0) / 16 ≤ 3 * εPRF 4 5 + 1 / 16 ∧
+        (1 : ℝ≥0) < 46 / 16) ∧
+    ¬ Game.IndistinguishableWithin
+        (fun D n => ProbComp.eval (prfRealGame id family D n))
+        (fun D n => ProbComp.eval (prfIdealGame id id D n))
+        Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+    ¬ Game.IndistinguishableWithin
+        (fun D n => ProbComp.eval (prfMultiRealGame family 3 D n))
+        (fun D n => ProbComp.eval (prfMultiIdealGame 3 D n))
+        Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have hsub : (1 : ℝ≥0) - 1 / 2 ^ 4 = 15 / 16 := tsub_eq_of_eq_add (by norm_num)
+  refine ⟨fun εPRF hPRF => ?_,
+    PRF.not_prf_indistinguishableWithin_queries_of_lt id family (n := 4) (q := 2)
+      (by decide) (by decide) (by rw [hsub]; norm_num),
+    PRF.not_prfMulti_indistinguishableWithin_queries_of_lt family (t := 3) (n := 4) (q := 2)
+      (by decide) (by decide) (by rw [hsub]; norm_num)⟩
+  have h2 : ∀ n, 1 - (1 : ℝ≥0) / 2 ^ n ≤ εPRF n 2 := fun n => by
+    rcases Nat.eq_zero_or_pos n with rfl | hn
+    · simp
+    · exact (PRF.advantage_prfTwoQueryKeyEnumDist_ge id family hn).trans
+        (hPRF n 2 _ (PRF.withinQueries_prfTwoQueryKeyEnumDist id family le_rfl))
+  have h45 : (15 : ℝ≥0) / 16 ≤ εPRF 4 5 := by
+    simpa only [hsub] using
+      (PRF.advantage_prfTwoQueryKeyEnumDist_ge id family (n := 4) (by decide)).trans
+        (hPRF 4 5 _ (PRF.withinQueries_prfTwoQueryKeyEnumDist id family (by decide)))
+  refine ⟨h2, ?_, ?_, by norm_num⟩
+  · calc (1 : ℝ≥0) = 15 / 16 + 1 / 16 := by norm_num
+      _ ≤ εPRF 4 5 + 1 / 16 := add_le_add h45 le_rfl
+  · calc (46 : ℝ≥0) / 16 = 3 * (15 / 16) + 1 / 16 := by norm_num
+      _ ≤ 3 * εPRF 4 5 + 1 / 16 := add_le_add (mul_le_mul_of_nonneg_left h45 zero_le) le_rfl
 
 end CslibFrontierTests.Crypto.AggregateMACSecurity
