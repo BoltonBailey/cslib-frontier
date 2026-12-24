@@ -161,12 +161,18 @@ theorem computableInPolyTime_flatInitState :
     ComputableInPolyTime flatInitState encUnary encFlatPhaseState := by
   polytime [flatInitState]
 
-/-- One step downward to the head child in `nodes` (no-op on leaves or out-of-range IDs). -/
+/-- One step downward to the head child in `nodes`: leaves and out-of-range IDs are fixed points,
+and an empty non-leaf falls back to `defaultFlatSlot.child = 0`. Kept `@[expose]` because the
+Milestone 4b simulation layer (`BlossomSim`) proves `flatBase` agreement by induction on iterates
+of `flatBaseStep`. -/
 @[expose] def flatBaseStep (nodes : List FlatNode) (id : ℕ) : ℕ :=
   let nd := nodes.getD id defaultFlatNode
   if nd.isLeaf then id else (nd.slots.headD defaultFlatSlot).child
 
-/-- Base vertex of node `id` in `nodes`, iterating at most `n` steps. -/
+/-- Base vertex of node `id` in `nodes`, iterating `flatBaseStep` `n` times and returning the final
+node's stored `vert` field (`0` if out of range, or the non-leaf's stored `vert` if fuel runs out
+before reaching a leaf; empty non-leaf slots step to child `0`). On a well-formed descending
+blossom tree with fuel `n` at least the tree height, this reaches the unique base leaf. -/
 @[expose] def flatBase (nodes : List FlatNode) (n id : ℕ) : ℕ :=
   (nodes.getD ((flatBaseStep nodes)^[n] id) defaultFlatNode).vert
 
@@ -186,10 +192,10 @@ private theorem flatBaseStep_le (nodes : List FlatNode) (id : ℕ) :
         have hsle := SizedListEncoding.length_elem_le (encA := encFlatSlot)
           (encL := encList encFlatSlot) (nodes[id]'hid).slots s
           (by rw [hs]; exact List.mem_cons_self)
-        have h1 : (encFlatSlot s).length ≤ (encList encFlatNode nodes).length := by
-          enc_len [encFlatNode_apply] at hnd ⊢
-        have h2 : s.child ≤ (encFlatSlot s).length := by
-          enc_len [encFlatSlot_apply]
+        have h1 : (encFlatSlot s).length ≤ (encList encFlatNode nodes).length :=
+          hsle.trans ((encFlatNode_slots_length_le (nodes[id]'hid)).trans hnd)
+        have h2 : s.child ≤ (encFlatSlot s).length :=
+          (by enc_len : s.child ≤ (encUnary s.child).length).trans (encFlatSlot_child_length_le s)
         exact (h2.trans h1).trans (le_max_right _ _)
   · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hid), defaultFlatNode]
 
@@ -220,8 +226,12 @@ theorem computableInPolyTime_flatBase {γ : Type} {encIn : γ ↪ List Bool}
     enc_len
   polytime [flatBase, defaultFlatNode]
 
-/-- One right-to-left DFS preorder step on `(done, stack)` collecting reachable node IDs
-`< nodes.length` without duplicates. -/
+/-- One guarded DFS worklist step on `(done, stack)`: pops the head ID `k`, appends `k` to
+`done` when `k < nodes.length` and `k ∉ done`, pushes reversed non-leaf children satisfying the
+strictly descending guard `c < k` and `c ∉ done`, and deduplicates the stack via `List.dedup`
+(which keeps the last occurrence on shared children). Kept `@[expose]` because the Milestone 4b
+simulation layer (`BlossomSim`) proves `flatAllSubNodes` agreement by induction on iterates of
+`flatSubNodesStep`. -/
 @[expose] def flatSubNodesStep (nodes : List FlatNode) (st : List ℕ × List ℕ) :
     List ℕ × List ℕ :=
   if st.2.isEmpty then st
@@ -237,8 +247,11 @@ theorem computableInPolyTime_flatBase {γ : Type} {encIn : γ ↪ List Bool}
       (st.1 ++ [k], (children ++ rest).dedup)
     else (st.1, rest)
 
-/-- Collect all node IDs reachable from `id` in right-to-left DFS preorder (within `2 * n` steps),
-deduplicated and bounded by `nodes.length`. -/
+/-- Iterates `flatSubNodesStep` for `2 * n` steps starting from `([], [id])` (or `([], [])` when
+`id ≥ nodes.length`), returning the visited list `done`. Every visited ID satisfies `< nodes.length`
+without duplicates, forward children (`c ≥ k`) are skipped, and `n = 0` always yields `[]`. On a
+well-formed descending disjoint blossom tree with `treeSize ≤ 2 * n`, this collects all reachable
+node IDs in exact right-to-left DFS preorder. -/
 @[expose] def flatAllSubNodes (nodes : List FlatNode) (n id : ℕ) : List ℕ :=
   let init : List ℕ × List ℕ := ([], if id < nodes.length then [id] else [])
   ((flatSubNodesStep nodes)^[2 * n] init).1
@@ -327,7 +340,9 @@ theorem computableInPolyTime_flatAllSubNodes {γ : Type} {encIn : γ ↪ List Bo
         enc_len)).1
   polytime [flatAllSubNodes]
 
-/-- All leaf vertices in the blossom rooted at `id`. -/
+/-- Leaf `vert` fields among `flatAllSubNodes nodes n id`. On a well-formed descending disjoint
+tree with sufficient fuel (`treeSize ≤ 2 * n`), this lists all vertices of the blossom; at zero
+fuel (`n = 0`), it returns `[]` even on a valid leaf. -/
 @[expose] def flatVerts (nodes : List FlatNode) (n id : ℕ) : List ℕ :=
   ((flatAllSubNodes nodes n id).filter fun k => (nodes.getD k defaultFlatNode).isLeaf).map
     fun k => (nodes.getD k defaultFlatNode).vert
@@ -342,7 +357,9 @@ theorem computableInPolyTime_flatVerts {γ : Type} {encIn : γ ↪ List Bool}
       encIn (encList encUnary) := by
   polytime [flatVerts, defaultFlatNode]
 
-/-- Odd-indexed slot edges of a slot tail list `(s₀, s₁), (s₂, s₃), …`. -/
+/-- Odd-position cycle matching edges extracted from a blossom ring's `tail` (`head :: tail`):
+positions `0, 2, …` in `tail` correspond to odd positions `1, 3, …` of the full ring, with any
+unpaired final slot dropped by `tail.length / 2`. -/
 @[expose] def flatOddSlotEdges (tail : List FlatSlot) : List (ℕ × ℕ) :=
   (List.range (tail.length / 2)).map fun k =>
     let s := tail.getD (2 * k) defaultFlatSlot
@@ -356,13 +373,17 @@ theorem computableInPolyTime_flatOddSlotEdges {γ : Type} {encIn : γ ↪ List B
       encIn (encList (encProd encUnary encUnary)) := by
   polytime [flatOddSlotEdges, defaultFlatSlot]
 
-/-- All internal matching edges of the blossom rooted at `id`. -/
+/-- Internal matching edges collected from `(flatAllSubNodes nodes n id).reverse` by taking
+`flatOddSlotEdges nd.slots.tail` at each visited non-leaf node. On a well-formed descending
+disjoint tree with sufficient fuel (`treeSize ≤ 2 * n`), reversing right-to-left preorder visits
+children before parents in left-to-right order. -/
 @[expose] def flatInternalMatching (nodes : List FlatNode) (n id : ℕ) : List (ℕ × ℕ) :=
   (flatAllSubNodes nodes n id).reverse.flatMap fun k =>
     let nd := nodes.getD k defaultFlatNode
     if nd.isLeaf then [] else flatOddSlotEdges nd.slots.tail
 
-/-- Full matching extracted from `st`: external edges plus internal matchings of all entries. -/
+/-- Full matching readout from `st`: retains `st.extMatch` verbatim and appends
+`flatInternalMatching st.nodes n fe.nodeId` for each top-level entry `fe ∈ st.entries`. -/
 @[expose] def flatFullMatching (n : ℕ) (st : FlatPhaseState) : List (ℕ × ℕ) :=
   st.extMatch ++ st.entries.flatMap fun fe => flatInternalMatching st.nodes n fe.nodeId
 
@@ -372,11 +393,17 @@ theorem computableInPolyTime_flatFullMatching :
       (encProd encUnary encFlatPhaseState) (encList (encProd encUnary encUnary)) := by
   polytime [flatFullMatching, flatInternalMatching, defaultFlatNode]
 
-
 /-! ### Checked boundary witnesses -/
 
-/-- Out-of-range totalization boundaries: on an empty arena, `flatBase` falls back to vertex `0`
-and `flatAllSubNodes` yields `[]`; in-range callers only query valid node IDs `< nodes.length`. -/
-private example : flatBase [] 0 9 = 0 ∧ flatAllSubNodes [] 0 9 = [] := by decide
+/-- Totalization and guard boundaries:
+* On an empty arena, `flatBase` falls back to vertex `0` and `flatAllSubNodes` yields `[]`.
+* A forward child (`child = 1 ≥ 0 = k`) is rejected by the descending-ID guard even with ample
+  fuel (`n = 4`), so `flatAllSubNodes` visits only root `0`.
+* At zero fuel (`n = 0`), `flatVerts` returns `[]` even on a valid leaf node. -/
+private example :
+    flatBase [] 0 9 = 0 ∧
+    flatAllSubNodes [] 0 9 = [] ∧
+    flatAllSubNodes [⟨false, 0, 0, [⟨1, 0, 0⟩]⟩, ⟨true, 0, 0, []⟩] 4 0 = [0] ∧
+    flatVerts [⟨true, 0, 0, []⟩] 0 0 = [] := by decide
 
 end Cslib.Complexity.Matching
