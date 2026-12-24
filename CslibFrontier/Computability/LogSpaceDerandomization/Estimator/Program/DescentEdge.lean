@@ -48,13 +48,14 @@ namespace PositionDescent
 variable {ρ σ : Type} {D : PositionDescent ρ σ} {root : ρ}
 
 variable (D root) in
-/-- The specification of the step procedure `a.step` and the predecessor procedure `a.pre` at the
-legal states in the global registers: they end as `PositionDescent.StepPost` and
-`PositionDescent.PrePost` say at the state in the global registers, within the budget `nS`. -/
-private def descSpec (Lb : σ → Prop) (Rb' : List ℕ → σ → Prop) (a : EdgeIdx) (B nS : ℕ) :
-    Spec where
-  pre p g args := ∃ z, EdgeR Rb' a.node (D.pk root B) g z ∧ D.Legal root Lb z ∧
-    (p = a.step ∧ args = [] ∨ p = a.pre ∧ ∃ i, args = [i] ∧ i < nc z.2)
+/-- The specification of the step procedure `a.step` at the states `Ls` and the predecessor
+procedure `a.pre` at the states `Lp` in the global registers: they end as
+`PositionDescent.StepPost` and `PositionDescent.PrePost` say at the state in the global registers,
+within the budget `nS`. -/
+private def descSpec (Ls Lp : σ × Node → Prop) (Rb' : List ℕ → σ → Prop) (a : EdgeIdx)
+    (B nS : ℕ) : Spec where
+  pre p g args := ∃ z, EdgeR Rb' a.node (D.pk root B) g z ∧
+    (p = a.step ∧ args = [] ∧ Ls z ∨ p = a.pre ∧ Lp z ∧ ∃ i, args = [i] ∧ i < nc z.2)
   post p g args g' v := ∃ z, EdgeR Rb' a.node (D.pk root B) g z ∧
     if p = a.step then D.StepPost root Rb' a.node B g z (g', [v])
     else D.PrePost root Rb' a.node B g z (args.getD 0 0) (g', [v])
@@ -64,8 +65,10 @@ section Assembly
 
 variable {S : Spec} {P : WithCalls} {w : List Bool} {W G : ℕ} {Lb : σ → Prop}
   {Rb' : List ℕ → σ → Prop} {a : PreIdx} {B : ℕ} {nRow nRoute : List Record → ℕ → ℕ} {nS : ℕ}
-  (hv : D.Valid root Lb) (hrow : D.RowHyp root S P w W G Lb Rb' a.toDescentIdx B nRow nRoute)
-  (hpr : D.PreRowHyp root S P w W G Lb Rb' a B nRow nRoute) (hB : 7 ≤ B)
+  {Ls Lp : σ × Node → Prop} (hLs : ∀ {z}, Ls z → D.Legal root Lb z)
+  (hLp : ∀ {z}, Lp z → D.Legal root Lb z) (hv : D.Valid root Lb)
+  (hrow : ∀ {z}, Ls z → D.RowHyp root S P w W G Lb Rb' a.toDescentIdx B nRow nRoute z.2)
+  (hpr : ∀ {z}, Lp z → D.PreRowHyp root S P w W G Lb Rb' a B nRow nRoute z.2) (hB : 7 ≤ B)
   (hnth : PrimComputes P a.nth Nums.nth) (hdrop : PrimComputes P a.drop Nums.drop)
   (hcons : PrimComputes P a.cons Nums.cons) (hpair : PrimComputes P a.pair Nat.pair)
   (hunpair : PrimComputes P a.unpair fun n s => if s = 0 then n.unpair.1 else n.unpair.2)
@@ -73,9 +76,9 @@ variable {S : Spec} {P : WithCalls} {w : List Bool} {W G : ℕ} {Lb : σ → Pro
   (hfit : ∀ {g z}, EdgeR Rb' a.node (D.pk root B) g z → D.Legal root Lb z → width g ≤ G)
   (hfitb : ∀ {g x}, EdgeRb Rb' a.node g x → Lb x → width g ≤ G)
   (hW : ∀ {z}, D.Legal root Lb z → 16 * (2 * D.szPre root B z.2 + 1) ≤ W)
-  (hn : ∀ {z}, D.Legal root Lb z →
+  (hn : ∀ {z}, Ls z →
     16 * (2 * D.sCall z.2 + 1) + 1 + stepNeed nRow nRoute z.2 ≤ nS)
-  (hnP : ∀ {z i}, D.Legal root Lb z → i < nc z.2 →
+  (hnP : ∀ {z i}, Lp z → i < nc z.2 →
     16 * (2 * D.sPre z.2 + 1) + 1 + preNeed nRow nRoute z.2 i ≤ nS)
   (hu : ∀ {g x x'}, Rb' g x → Rb' g x' → x = x')
   (hbs : P.body a.step = stepBody a.toDescentIdx B) (hbp : P.body a.pre = preBody a B D.ports)
@@ -89,27 +92,28 @@ private theorem step_ne_pre : a.step ≠ a.pre := by
   have := hbs.symm.trans hbp
   simp [stepBody, preBody, startStep, noStep] at this
 
-include hv hrow hpr hB hnth hdrop hcons hpair hunpair hRbw hfit hW hn hnP hu hbs hbp in
+include hLs hLp hv hrow hpr hB hnth hdrop hcons hpair hunpair hRbw hfit hW hn hnP hu hbs hbp in
 /-- **The step and predecessor procedures meet the hypotheses of the edge procedure** for the
-specification `descSpec` within the budget `nS`. -/
+specification `descSpec` within the budget `nS`: the step at the legal states `Ls` and the
+predecessor step at the legal states `Lp` whose row procedures fit that budget. -/
 private theorem descent_stepHyp {start : ℕ → Node} {sink : Node} {port' : Node → ℕ} :
-    StepHyp (D.descSpec root Lb Rb' a.toEdgeIdx B nS) P w W G (D.tour root) (D.Legal root Lb)
+    StepHyp (D.descSpec root Ls Lp Rb' a.toEdgeIdx B nS) P w W G (D.tour root) Ls Lp
       (EdgeR Rb' a.node (D.pk root B)) (EdgeRb Rb' a.node) start sink port' a.toEdgeIdx nS where
   step {g z} hR hz := by
-    refine ⟨fun _ => ?_, ⟨z, hR, hz, .inl ⟨rfl, rfl⟩⟩, le_rfl⟩
+    refine ⟨fun _ => ?_, ⟨z, hR, .inl ⟨rfl, rfl, hz⟩⟩, le_rfl⟩
     change P.Triple w W G nS (· = (g, [])) (P.body a.step) _
     rw [hbs]
-    refine (step_triple hv hrow hB hnth hdrop hcons hpair hRbw hfit hR hz
-      ((by simp only [sz, szPre]; omega : _ ≤ 16 * (2 * D.szPre root B z.2 + 1)).trans (hW hz))
-      (hn hz)).conseq (fun _ h => h) fun y hy => ⟨z, hR, ?_⟩
+    refine (step_triple hv hB hnth hdrop hcons hpair hRbw hfit (hrow hz) hR (hLs hz)
+      ((by simp only [sz, szPre]; omega : _ ≤ 16 * (2 * D.szPre root B z.2 + 1)).trans
+        (hW (hLs hz))) (hn hz)).conseq (fun _ h => h) fun y hy => ⟨z, hR, ?_⟩
     simp only [↓reduceIte]
     simpa [StepPost] using hy
   pre {g z i} hR hz hi := by
-    refine ⟨fun _ => ?_, ⟨z, hR, hz, .inr ⟨rfl, i, rfl, hi⟩⟩, le_rfl⟩
+    refine ⟨fun _ => ?_, ⟨z, hR, .inr ⟨rfl, hz, i, rfl, hi⟩⟩, le_rfl⟩
     change P.Triple w W G nS (· = (g, [i])) (P.body a.pre) _
     rw [hbp]
-    refine (pre_triple hv hrow hpr hB hnth hdrop hcons hunpair hRbw hfit hR hz hi (hW hz)
-      (hnP hz hi)).conseq (fun _ h => h) fun y hy => ⟨z, hR, ?_⟩
+    refine (pre_triple hv hB hnth hdrop hcons hunpair hRbw hfit (hpr hz) hR (hLp hz) hi
+      (hW (hLp hz)) (hnP hz hi)).conseq (fun _ h => h) fun y hy => ⟨z, hR, ?_⟩
     simp only [Ne.symm (step_ne_pre hbs hbp), ↓reduceIte, List.getD_cons_zero]
     simpa [PrePost] using hy
   step_post {g g' v} h := by
@@ -121,19 +125,22 @@ private theorem descent_stepHyp {start : ℕ → Node} {sink : Node} {port' : No
     simp only [Ne.symm (step_ne_pre hbs hbp), ↓reduceIte, List.getD_cons_zero] at h
     exact PrePost.edgeOK (Rb' := Rb') hB hu hR h
 
-include hv hrow hpr hB hnth hdrop hcons hpair hunpair hRbw hfit hfitb hW hn hnP hu hbs hbp in
+include hLs hLp hv hrow hpr hB hnth hdrop hcons hpair hunpair hRbw hfit hfitb hW hn hnP hu hbs
+  hbp in
 /-- **The edge procedure of the descent tour** meets `Turing.CounterProgram.WithCalls.Tour.EdgeHyp`
-within the budget of the step and predecessor procedures plus its two arguments, for a radix `B`
-above the ports of the legal states. Then `K ≤ B`, since the starts below `K` are legal, so the
-arguments of the edge procedure fit the widths of the step procedure. -/
-theorem descent_edgeHyp {K h E : ℕ}
+with the step at the legal states `Ls` and the predecessor step at the legal states `Lp`, at the
+states `Lc` in both, within the budget of the step and predecessor procedures there plus its two
+arguments, for a radix `B` above the ports of the legal states. Then `K ≤ B`, since the starts
+below `K` are legal, so the arguments of the edge procedure fit the widths of the step procedure. -/
+theorem descent_edgeHyp {K h E : ℕ} {Lc : σ × Node → Prop} (hcs : ∀ {z}, Lc z → Ls z)
+    (hcp : ∀ {z}, Lc z → Lp z)
     (hT : (D.tour root).Hyp (D.Legal root Lb) Lb .start (.done []) port K 5 h)
     (hport : ∀ {z}, D.Legal root Lb z → port z.2 < B)
     (hb : P.body E = edgeBody a.toEdgeIdx B (.mul (.const (2 * B * B)) (.reg 1))
       (D.pk root B (.done []))) :
-    EdgeHyp (edgeSpec (D.tour root) (D.Legal root Lb) Lb (EdgeR Rb' a.node (D.pk root B))
+    EdgeHyp (edgeSpec (D.tour root) Ls Lp Lb (EdgeR Rb' a.node (D.pk root B))
       (EdgeRb Rb' a.node) .start (.done []) port K (width [B + K + 8, B + K + 8] + 1 + nS))
-      P w W G (D.tour root) (D.Legal root Lb) Lb (EdgeR Rb' a.node (D.pk root B))
+      P w W G (D.tour root) Lc Lb (EdgeR Rb' a.node (D.pk root B))
       (EdgeRb Rb' a.node) .start (.done []) port K E (width [B + K + 8, B + K + 8] + 1 + nS) := by
   have hWe : ∀ {z}, D.Legal root Lb z → width [B + K + 8, B + K + 8, D.pk root B z.2] ≤ W := by
     intro z hz
@@ -148,11 +155,11 @@ theorem descent_edgeHyp {K h E : ℕ}
     simp only [width_cons, width_nil]
     simp only [szPre] at h3
     omega
-  exact edgeHyp hT (descent_stepHyp hv hrow hpr hB hnth hdrop hcons hpair hunpair hRbw hfit
-      hW hn hnP hu hbs hbp) (by omega) hport
+  exact edgeHyp hT hLs hLp (descent_stepHyp hLs hLp hv hrow hpr hB hnth hdrop hcons hpair hunpair
+      hRbw hfit hW hn hnP hu hbs hbp) (by omega) hport
     (fun i _ => by simp [pk_start]; ring) rfl hRbw hfit hfitb
     (fun hR hR' => congrArg Prod.snd
-      (EdgeR.unique (pk := D.pk root B) hu (pk_injective hB) hR hR')) hWe hb
+      (EdgeR.unique (pk := D.pk root B) hu (pk_injective hB) hR hR')) hWe hcs hcp hb
 
 end Assembly
 

@@ -67,7 +67,8 @@ attribute [local simp] List.getD_cons_zero List.getD_cons_succ
 variable {D root}
 variable {S : Spec} {P : WithCalls} {w : List Bool} {W G : ℕ} {Lb : σ → Prop}
   {Rb' : List ℕ → σ → Prop} {a : DescentIdx} {B : ℕ} {nRow nRoute : List Record → ℕ → ℕ}
-  {nS : ℕ} (hv : D.Valid root Lb) (hrow : D.RowHyp root S P w W G Lb Rb' a B nRow nRoute)
+  {nS : ℕ} {k₀ : Node} (hv : D.Valid root Lb)
+  (hrow : D.RowHyp root S P w W G Lb Rb' a B nRow nRoute k₀)
   (hB : 7 ≤ B)
   (hnth : PrimComputes P a.nth Nums.nth) (hdrop : PrimComputes P a.drop Nums.drop)
   (hcons : PrimComputes P a.cons Nums.cons) (hpair : PrimComputes P a.pair Nat.pair)
@@ -134,13 +135,15 @@ include hv hrow hB hnth hdrop hcons hRbw hfit in
 chosen term. -/
 private theorem walk_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ o : ℕ}
     (hR : EdgeR Rb' a.node (D.pk root B) g (x, .walk rs ℓ o))
-    (hz : D.Legal root Lb (x, .walk rs ℓ o)) (hW : 16 * (2 * D.sz root B (.walk rs ℓ o) + 1) ≤ W)
+    (hz : D.Legal root Lb (x, .walk rs ℓ o)) (hk₀ : k₀ = .walk rs ℓ o)
+    (hW : 16 * (2 * D.sz root B (.walk rs ℓ o) + 1) ≤ W)
     (hn : 16 * (2 * D.sCall (.walk rs ℓ o) + 1) + 1 + nRoute rs ℓ ≤ nS)
     (hr : Small 16 (D.sz root B (.walk rs ℓ o)) r)
     (hN : NodeRegs B (g.getD a.node 0) (D.sCall (.walk rs ℓ o)) r)
     (h4 : r.getD 4 0 = Nums.cons ℓ (Nums.cons o (recEnc rs))) :
     P.Triple w W G nS (· = (g, r)) (walkStep a B)
       (D.StepPost root Rb' a.node B g (x, .walk rs ℓ o)) := by
+  subst k₀
   have hsc := D.sCall_le_sz root B (.walk rs ℓ o)
   have hsC : D.sCall (.walk rs ℓ o) = Nat.size ℓ + Nat.size o + Nat.size D.tokens + 4 := rfl
   have hsz : D.sz root B (.walk rs ℓ o) = Nat.size (D.pk root B (.walk rs ℓ o)) +
@@ -155,7 +158,7 @@ private theorem walk_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ o : 
   refine tRead2 hW hnth hg hr hN h4 (lt_of_size_le (by omega)) (lt_of_size_le (by omega))
     fun hr₂ hN₂ => ?_
   refine tRowCall hW hsc hdrop (vals := [ℓ, o]) (by simp [cleared, getD_write])
-    (hrow.route hR hz) hg hr₂ hN₂ (by omega) (by omega) (by omega) (by omega) (by omega) ?_
+    (hrow.route rfl hR hz) hg hr₂ hN₂ (by omega) (by omega) (by omega) (by omega) (by omega) ?_
   rintro g' v ⟨rfl, rfl⟩
   simp only [hc, Option.bind_some]
   have hcode : routeCode (D.route c x ℓ o) ≤ 2 * D.bnd root (.walk rs ℓ o) + 2 := by
@@ -201,7 +204,7 @@ include hv hrow hB hdrop hcons hRbw hfit in
 in register `8`, with the global registers `g'` at `y`: the arrived node of a leaf, or the walk
 of the child row. -/
 private theorem chosen_child {g g' r : List ℕ} {x y : σ} {rs : List Record} {ℓ e t : ℕ}
-    {l : DescentLine ρ σ} (hz : D.Legal root Lb (x, .chosen rs ℓ e))
+    {l : DescentLine ρ σ} (hz : D.Legal root Lb (x, .chosen rs ℓ e)) (hk₀ : k₀ = .chosen rs ℓ e)
     (hW : 16 * (2 * D.sz root B (.chosen rs ℓ e) + 1) ≤ W)
     (hn : 16 * (2 * D.sCall (.chosen rs ℓ e) + 1) + 1 + nRow rs ℓ ≤ nS)
     (hl : D.lineAt root rs ℓ e = some l) (hup : l.move.up l.port x = some (t, y))
@@ -212,6 +215,7 @@ private theorem chosen_child {g g' r : List ℕ} {x y : σ} {rs : List Record} {
     (h6 : r.getD 6 0 = e) (h8 : r.getD 8 0 = t + 1) :
     P.Triple w W G nS (· = (g', r)) (childStep a B)
       (D.StepPost root Rb' a.node B g (x, .chosen rs ℓ e)) := by
+  subst k₀
   have hsc := D.sCall_le_sz root B (.chosen rs ℓ e)
   have hsz : D.sz root B (.chosen rs ℓ e) = Nat.size (D.pk root B (.chosen rs ℓ e)) +
       16 * Nat.size (D.bnd root (.chosen rs ℓ e)) + 4 * Nat.size B + 64 +
@@ -237,7 +241,7 @@ private theorem chosen_child {g g' r : List ℕ} {x y : σ} {rs : List Record} {
       split_ifs <;> omega
   unfold childStep
   refine tRowCall hW hsc hdrop (vals := [ℓ, e]) (by simp [cleared, getD_write, h5, h6])
-    (hrow.child hR hz') hg hr hN (by omega) (by omega) (by omega) (by omega) (by omega) ?_
+    (hrow.child rfl hR hz') hg hr hN (by omega) (by omega) (by omega) (by omega) (by omega) ?_
   rintro g'' v ⟨rfl, rfl⟩
   rw [hl]
   refine ⟨rfl, hg, lt_len_three (U := D.bnd root (.chosen rs ℓ e)) (by omega) (by omega),
@@ -267,7 +271,7 @@ include hv hrow hB hnth hdrop hcons hRbw hfit in
 /-- **The step at a chosen node**: the move of its line, then its child (`chosen_child`). -/
 private theorem chosen_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ e : ℕ}
     (hR : EdgeR Rb' a.node (D.pk root B) g (x, .chosen rs ℓ e))
-    (hz : D.Legal root Lb (x, .chosen rs ℓ e))
+    (hz : D.Legal root Lb (x, .chosen rs ℓ e)) (hk₀ : k₀ = .chosen rs ℓ e)
     (hW : 16 * (2 * D.sz root B (.chosen rs ℓ e) + 1) ≤ W)
     (hn : 16 * (2 * D.sCall (.chosen rs ℓ e) + 1) + 1 + nRow rs ℓ ≤ nS)
     (hr : Small 16 (D.sz root B (.chosen rs ℓ e)) r)
@@ -275,6 +279,7 @@ private theorem chosen_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ e 
     (h4 : r.getD 4 0 = Nums.cons ℓ (Nums.cons e (recEnc rs))) :
     P.Triple w W G nS (· = (g, r)) (chosenStep a B)
       (D.StepPost root Rb' a.node B g (x, .chosen rs ℓ e)) := by
+  subst k₀
   have hsc := D.sCall_le_sz root B (.chosen rs ℓ e)
   have hsC : D.sCall (.chosen rs ℓ e) = Nat.size ℓ + Nat.size e + Nat.size D.tokens + 4 := rfl
   have hg := hfit hR hz
@@ -282,7 +287,7 @@ private theorem chosen_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ e 
   refine tRead2 hW hnth hg hr hN h4 (lt_of_size_le (by omega)) (lt_of_size_le (by omega))
     fun hr₂ hN₂ => ?_
   refine tRowCall hW hsc hdrop (vals := [ℓ, e]) (by simp [cleared, getD_write])
-    (hrow.up hR hz) hg hr₂ hN₂ (by omega) (by omega) (by omega) (by omega) (by omega) ?_
+    (hrow.up rfl hR hz) hg hr₂ hN₂ (by omega) (by omega) (by omega) (by omega) (by omega) ?_
   intro g' v hm
   rcases hmv : (D.lineAt root rs ℓ e).bind (fun l => l.move.up l.port x) with _ | ⟨t, y⟩ <;>
     rw [hmv] at hm
@@ -300,7 +305,7 @@ private theorem chosen_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ e 
   have hR' : EdgeR Rb' a.node (D.pk root B) g' (y, .chosen rs ℓ e) := ⟨hb', hnode ▸ hR.2⟩
   refine ⟨hnode, hfit hR' ⟨(hv.cursor_up hl₀ he hup).mp hz.1, hz.2⟩,
     lt_of_lt_of_le ht (Nat.pow_le_pow_right (by omega) hsc), fun hr₃ => Triple.ite_of_ge
-      (by simp) (chosen_child hv hrow hB hdrop hcons hRbw hfit hz hW hn hl hup hR' hr₃ ?_
+      (by simp) (chosen_child hv hrow hB hdrop hcons hRbw hfit hz rfl hW hn hl hup hR' hr₃ ?_
         (by simp [getD_write, h4]) (by simp [getD_write]) (by simp [getD_write])
         (by simp))⟩
   rw [hnode]
@@ -311,13 +316,14 @@ include hv hrow hB hnth hdrop hcons hpair hRbw hfit in
 terminal test of its line, then the pop node of the record over the records behind it. -/
 private theorem close_case {g r : List ℕ} {x : σ} {rs : List Record} {rc : Record} {k : Node}
     (hk : k = .arrived rs rc ∨ k = .done (rc :: rs)) (hR : EdgeR Rb' a.node (D.pk root B) g (x, k))
-    (hz : D.Legal root Lb (x, k)) (hW : 16 * (2 * D.sz root B k + 1) ≤ W)
+    (hz : D.Legal root Lb (x, k)) (hk₀ : k₀ = k) (hW : 16 * (2 * D.sz root B k + 1) ≤ W)
     (hn : 16 * (2 * D.sCall k + 1) + 1 + stepNeed nRow nRoute k ≤ nS)
     (hr : Small 16 (D.sz root B k) r)
     (hN : NodeRegs B (g.getD a.node 0) (D.sCall k) r)
     (h4 : r.getD 4 0 = Nums.cons rc.code (Nums.cons rc.term (Nums.cons rc.token (recEnc rs)))) :
     P.Triple w W G nS (· = (g, r)) (readRecord a (closeStep a B))
       (D.StepPost root Rb' a.node B g (x, k)) := by
+  subst k₀
   have hsc := D.sCall_le_sz root B k
   obtain ⟨hsC, hsz, hstepk, hneed, hbndk, hErs⟩ : D.sCall k = rc.bits + Nat.size D.tokens + 4 ∧
       D.sz root B k = Nat.size (D.pk root B k) + 16 * Nat.size (D.bnd root k) +
@@ -440,11 +446,13 @@ include hv hrow hB hcons hRbw hfit in
 root row. -/
 private theorem start_case {g : List ℕ} {x : σ} {i : ℕ}
     (hR : EdgeR Rb' a.node (D.pk root B) g (x, .start i))
-    (hz : D.Legal root Lb (x, .start i)) (hW : 16 * (2 * D.sz root B (.start i) + 1) ≤ W)
+    (hz : D.Legal root Lb (x, .start i)) (hk₀ : k₀ = .start i)
+    (hW : 16 * (2 * D.sz root B (.start i) + 1) ≤ W)
     (hn : 16 * (2 * D.sCall (.start i) + 1) + 1 + nRow [] 0 ≤ nS)
     (hr : Small 16 (D.sz root B (.start i)) (write [] 1 (D.pk root B (.start i)))) :
     P.Triple w W G nS (· = (g, write [] 1 (D.pk root B (.start i)))) (startStep a B)
       (D.StepPost root Rb' a.node B g (x, .start i)) := by
+  subst k₀
   unfold startStep
   have hsc := D.sCall_le_sz root B (.start i)
   have hsC : D.sCall (.start i) = Nat.size i + Nat.size D.tokens + 4 := rfl
@@ -474,7 +482,8 @@ private theorem start_case {g : List ℕ} {x : σ} {i : ℕ}
     rw [e] at hv
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
     rcases hv with rfl | rfl | rfl <;> first | exact Nat.two_pow_pos _ | exact hib
-  refine tCallC hW hsc (vals := [i]) (by simp [getD_write]) (hrow.admits hR.1 hz.1 hz.2 hg) hg
+  refine tCallC hW hsc (vals := [i]) (by simp [getD_write]) 
+    (hrow.admits rfl hR.1 hz.1 hz.2 hg) hg
     hr₂ (by omega) (by omega) ?_
   rintro g' v ⟨rfl, rfl⟩
   refine ⟨hg, lt_len_three (U := D.bnd root (.start i)) (by cases D.admits x i <;> simp)
@@ -488,12 +497,14 @@ private theorem start_case {g : List ℕ} {x : σ} {i : ℕ}
   · rw [pk_eq (k := .walk [] 0 i) (c := 2) (i := 0) (f := 0) (by simp) rfl rfl rfl]
     simp [getD_write, consAll, Node.nums, Nums.enc, recNums]
 
-include hv hrow hB hnth hdrop hcons hpair hRbw hfit in
+include hv hB hnth hdrop hcons hpair hRbw hfit in
 /-- **The step procedure** makes the step of the descent tour: from a legal state stored in the
 global registers, with local registers and a need that fit at its node, it ends as
 `PositionDescent.StepPost` says. -/
-theorem step_triple {g : List ℕ} {z : σ × Node} (hR : EdgeR Rb' a.node (D.pk root B) g z)
-    (hz : D.Legal root Lb z) (hW : 16 * (2 * D.sz root B z.2 + 1) ≤ W)
+theorem step_triple {g : List ℕ} {z : σ × Node}
+    (hrow : D.RowHyp root S P w W G Lb Rb' a B nRow nRoute z.2)
+    (hR : EdgeR Rb' a.node (D.pk root B) g z) (hz : D.Legal root Lb z)
+    (hW : 16 * (2 * D.sz root B z.2 + 1) ≤ W)
     (hn : 16 * (2 * D.sCall z.2 + 1) + 1 + stepNeed nRow nRoute z.2 ≤ nS) :
     P.Triple w W G nS (· = (g, [])) (stepBody a B) (D.StepPost root Rb' a.node B g z) := by
   obtain ⟨x, k⟩ := z
@@ -507,7 +518,7 @@ theorem step_triple {g : List ℕ} {z : σ × Node} (hR : EdgeR Rb' a.node (D.pk
   by_cases hs : ∃ i, k = .start i
   · obtain ⟨i, rfl⟩ := hs
     exact Triple.ite_of_lt (by simp [pk_start_mod])
-      (start_case hv hrow hB hcons hRbw hfit hR hz hW hn hr)
+      (start_case hv hrow hB hcons hRbw hfit hR hz rfl hW hn hr)
   push Not at hs
   obtain ⟨hmod, hdiv⟩ := pk_mod_div (D := D) (root := root) hB hs
   refine Triple.ite_of_ge (by simp only [Expr.eval, getD_write_self, hmod]; omega) ?_
@@ -524,15 +535,15 @@ theorem step_triple {g : List ℕ} {z : σ × Node} (hR : EdgeR Rb' a.node (D.pk
   | start i => exact absurd rfl (hs i)
   | walk rs ℓ o =>
     refine Triple.ite_of_lt ?_ (Triple.ite_of_ge ?_
-      (walk_case hv hrow hB hnth hdrop hcons hRbw hfit hR hz hW hn hr₄ hN ?_)) <;>
+      (walk_case hv hrow hB hnth hdrop hcons hRbw hfit hR hz rfl hW hn hr₄ hN ?_)) <;>
       simp [getD_write, Node.nums, Nums.enc, recEnc]
   | chosen rs ℓ e =>
     refine Triple.ite_of_ge ?_ (Triple.ite_of_lt ?_
-      (chosen_case hv hrow hB hnth hdrop hcons hRbw hfit hR hz hW hn hr₄ hN ?_)) <;>
+      (chosen_case hv hrow hB hnth hdrop hcons hRbw hfit hR hz rfl hW hn hr₄ hN ?_)) <;>
       simp [getD_write, Node.nums, Nums.enc, recEnc]
   | arrived rs rc =>
     refine Triple.ite_of_ge ?_ (Triple.ite_of_ge ?_ (Triple.ite_of_lt ?_
-      (close_case hv hrow hB hnth hdrop hcons hpair hRbw hfit (Or.inl rfl) hR hz hW hn hr₄ hN
+      (close_case hv hrow hB hnth hdrop hcons hpair hRbw hfit (Or.inl rfl) hR hz rfl hW hn hr₄ hN
         ?_))) <;> simp [getD_write, Node.nums, Nums.enc, recEnc]
   | done rs =>
     refine Triple.ite_of_ge (by simp [getD_write, Node.nums, Nums.enc])
@@ -545,7 +556,7 @@ theorem step_triple {g : List ℕ} {z : σ × Node} (hR : EdgeR Rb' a.node (D.pk
         (tNoStep hfit hR hz hW hr₄ rfl)
     | cons rc rs =>
       refine Triple.ite_of_ge ?_ (close_case hv hrow hB hnth hdrop hcons hpair hRbw hfit
-        (Or.inr rfl) hR hz hW hn hr₄ hN ?_)
+        (Or.inr rfl) hR hz rfl hW hn hr₄ hN ?_)
       · simp only [Expr.eval, getD_write, ↓reduceIte, Node.nums, Nums.enc,
           recNums, Nums.drop_succ_cons, Nums.drop_zero]
         exact Nums.cons_pos_lt _ _

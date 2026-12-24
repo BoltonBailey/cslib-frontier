@@ -103,28 +103,33 @@ def edgeBody (a : EdgeIdx) (B : ℕ) (eStart : Expr) (sinkVal : ℕ) : Stmt :=
           (.ite (.reg 0) (.const 8) (.store a.node (.const sinkVal)) (.store a.node (.const 0))))
         (.assign 0 (.const 0))))
 
-/-- The hypotheses on the step procedure `a.step` and the predecessor procedure `a.pre`: at every
-legal state they meet their specification `S` within the budget `nS`, and make the step and the
-predecessor step of `Turing.CounterProgram.WithCalls.Tour.EdgeOK`. -/
+/-- The hypotheses on the step procedure `a.step` and the predecessor procedure `a.pre`: the step
+procedure at the states `Ls` and the predecessor procedure at the states `Lp` meet their
+specification `S` within the budget `nS`, and make the step and the predecessor step of
+`Turing.CounterProgram.WithCalls.Tour.EdgeOK`. -/
 structure StepHyp (S : Spec) (P : WithCalls) (w : List Bool) (W G : ℕ) (t : Tour σ κ)
-    (L : σ × κ → Prop) (R : List ℕ → σ × κ → Prop) (Rb : List ℕ → σ → Prop) (start : ℕ → κ)
-    (sink : κ) (port : κ → ℕ) (a : EdgeIdx) (nS : ℕ) : Prop where
-  step {g : List ℕ} {z : σ × κ} : R g z → L z →
+    (Ls Lp : σ × κ → Prop) (R : List ℕ → σ × κ → Prop) (Rb : List ℕ → σ → Prop)
+    (start : ℕ → κ) (sink : κ) (port : κ → ℕ) (a : EdgeIdx) (nS : ℕ) : Prop where
+  step {g : List ℕ} {z : σ × κ} : R g z → Ls z →
     S.HoldsAt P w W G a.step g [] ∧ S.pre a.step g [] ∧ S.need a.step g [] ≤ nS
-  pre {g : List ℕ} {z : σ × κ} {i : ℕ} : R g z → L z → i < t.nc z.2 →
+  pre {g : List ℕ} {z : σ × κ} {i : ℕ} : R g z → Lp z → i < t.nc z.2 →
     S.HoldsAt P w W G a.pre g [i] ∧ S.pre a.pre g [i] ∧ S.need a.pre g [i] ≤ nS
   step_post {g g' : List ℕ} {v : ℕ} : S.post a.step g [] g' v →
     EdgeOK t R Rb start sink port 0 0 g g' v
   pre_post {g g' : List ℕ} {i v : ℕ} : S.post a.pre g [i] g' v →
     EdgeOK t R Rb start sink port 1 i g g' v
 
-/-- The specification of the edge procedure: on `[k, i]` at a legal state or shared part, as
+/-- The specification of the edge procedure: on `[k, i]` at a state or shared part, as
 `Turing.CounterProgram.WithCalls.Tour.EdgeHyp` asks, it ends as
-`Turing.CounterProgram.WithCalls.Tour.EdgeOK` says, within the budget `nE`. -/
-def edgeSpec (t : Tour σ κ) (L : σ × κ → Prop) (Lb : σ → Prop) (R : List ℕ → σ × κ → Prop)
-    (Rb : List ℕ → σ → Prop) (start : ℕ → κ) (sink : κ) (port : κ → ℕ) (K nE : ℕ) : Spec where
+`Turing.CounterProgram.WithCalls.Tour.EdgeOK` says, within the budget `nE`. The step (`k = 0`) is
+asked at the states `Ls`, the predecessor step (`k = 1`) at the states `Lp`, and the reads and
+the clear at both. -/
+def edgeSpec (t : Tour σ κ) (Ls Lp : σ × κ → Prop) (Lb : σ → Prop)
+    (R : List ℕ → σ × κ → Prop) (Rb : List ℕ → σ → Prop) (start : ℕ → κ) (sink : κ)
+    (port : κ → ℕ) (K nE : ℕ) : Spec where
   pre _ g args := ∃ k i, args = [k, i] ∧
-    ((∃ z, R g z ∧ L z ∧ (k ≤ 5 ∨ k = 8) ∧ (k = 1 → i < t.nc z.2) ∧ i ≤ t.nc z.2) ∨
+    ((∃ z, R g z ∧ (k = 0 → Ls z) ∧ (k = 1 → Lp z) ∧ (Ls z ∨ Lp z) ∧ (k ≤ 5 ∨ k = 8) ∧
+      (k = 1 → i < t.nc z.2) ∧ i ≤ t.nc z.2) ∨
       ∃ x, Rb g x ∧ Lb x ∧ (k = 6 ∧ i < K ∨ k = 7 ∧ i = 0))
   post _ g args g' v := EdgeOK t R Rb start sink port (args.getD 0 0) (args.getD 1 0) g g' v
   need _ _ _ := nE
@@ -179,10 +184,11 @@ private theorem width_two {a b a' b' c : ℕ} (ha : a ≤ a') (hb : b ≤ b') :
 section Edge
 
 variable {SS : Spec} {P : WithCalls} {w : List Bool} {W G : ℕ} {t : Tour σ κ}
-  {L : σ × κ → Prop} {Lb : σ → Prop} {Rb' : List ℕ → σ → Prop} {start : ℕ → κ} {sink : κ}
+  {L Ls Lp : σ × κ → Prop} {Lb : σ → Prop} {Rb' : List ℕ → σ → Prop} {start : ℕ → κ}
+  {sink : κ}
   {port enc : κ → ℕ} {K Nc h B nS sinkVal : ℕ} {a : EdgeIdx} {eStart : Expr}
-  (hT : t.Hyp L Lb start sink port K Nc h)
-  (hS : StepHyp SS P w W G t L (EdgeR Rb' a.node (pack t port enc B)) (EdgeRb Rb' a.node) start
+  (hT : t.Hyp L Lb start sink port K Nc h) (hLs : ∀ {z}, Ls z → L z) (hLp : ∀ {z}, Lp z → L z)
+  (hS : StepHyp SS P w W G t Ls Lp (EdgeR Rb' a.node (pack t port enc B)) (EdgeRb Rb' a.node) start
     sink port a nS)
   (hB : Nc + 1 < B) (hport : ∀ {z}, L z → port z.2 < B)
   (hstart : ∀ i < K, eStart.eval [6, i] = pack t port enc B (start i))
@@ -289,13 +295,14 @@ private theorem edge_read {g : List ℕ} {z : σ × κ} {k i : ℕ}
       (hassign _ _ (pack_port hc hidx hpt) (by omega)
         fun z' hR' => ⟨rfl, by rw [hsame z' hR']⟩)))
 
-include hT hS hB hport hstart hsink hRbw hfit hfitb hRu hW in
+include hT hLs hLp hS hB hport hstart hsink hRbw hfit hfitb hRu hW in
 /-- **The edge procedure.** On the arguments `[k, i]` that
-`Turing.CounterProgram.WithCalls.Tour.EdgeHyp` admits, the body ends as
+`Turing.CounterProgram.WithCalls.Tour.EdgeHyp` admits, with the step at the states `Ls` and the
+predecessor step at the states `Lp` (among the legal states `L`), the body ends as
 `Turing.CounterProgram.WithCalls.Tour.EdgeOK` says, within the budget of the step and the
-predecessor procedure plus its two arguments. -/
+predecessor procedure there plus its two arguments. -/
 theorem edge_triple {g : List ℕ} {k i : ℕ}
-    (hpre : (edgeSpec t L Lb (EdgeR Rb' a.node (pack t port enc B)) (EdgeRb Rb' a.node) start
+    (hpre : (edgeSpec t Ls Lp Lb (EdgeR Rb' a.node (pack t port enc B)) (EdgeRb Rb' a.node) start
       sink port K (width [B + K + 8, B + K + 8] + 1 + nS)).pre 0 g [k, i]) :
     P.Triple w W G (width [B + K + 8, B + K + 8] + 1 + nS) (· = (g, [k, i]))
       (edgeBody a B eStart sinkVal) fun y =>
@@ -304,15 +311,17 @@ theorem edge_triple {g : List ℕ} {k i : ℕ}
   obtain ⟨k', i', hargs, hcase⟩ := hpre
   simp only [List.cons.injEq, and_true] at hargs
   obtain ⟨rfl, rfl⟩ := hargs
-  rcases hcase with ⟨z, hR, hz, hk, hk1, hiz⟩ | ⟨x, hRb, hx, ⟨rfl, hi⟩ | ⟨rfl, rfl⟩⟩
-  · have hiV : i ≤ B + K + 8 := (hiz.trans (hT.nc_le hz)).trans (by omega)
+  rcases hcase with ⟨z, hR, hzs, hzp, hzc, hk, hk1, hiz⟩ |
+    ⟨x, hRb, hx, ⟨rfl, hi⟩ | ⟨rfl, rfl⟩⟩
+  · have hz := hzc.elim hLs hLp
+    have hiV : i ≤ B + K + 8 := (hiz.trans (hT.nc_le hz)).trans (by omega)
     have hWz := hW hz
     rcases (show k = 0 ∨ k = 1 ∨ (2 ≤ k ∧ k ≤ 5) ∨ k = 8 by omega) with rfl | rfl | hk25 | rfl
-    · obtain ⟨hH, hpS, hn⟩ := hS.step hR hz
+    · obtain ⟨hH, hpS, hn⟩ := hS.step hR (hzs rfl)
       exact Triple.ite_of_lt (by simp) (Triple.ite_of_lt (by simp) (edge_call hfit hW hR hz
         (by omega) hiV hH hpS hn (fun _ => hT.sound.step_legal hz) fun _ _ hp =>
           ⟨hS.step_post hp, hS.step_post hp z hR⟩))
-    · obtain ⟨hH, hpS, hn⟩ := hS.pre hR hz (hk1 rfl)
+    · obtain ⟨hH, hpS, hn⟩ := hS.pre hR (hzp rfl) (hk1 rfl)
       exact Triple.ite_of_lt (by simp) (Triple.ite_of_ge (by simp) (edge_call hfit hW hR hz
         le_rfl hiV hH hpS hn (fun _ => hT.sound.pre_legal hz (hk1 rfl)) fun _ _ hp =>
           ⟨hS.pre_post hp, hS.pre_post hp z hR⟩))
@@ -355,26 +364,30 @@ theorem edge_triple {g : List ℕ} {k i : ℕ}
     exact ⟨⟨hfitb hRb hx, (width_two (by omega) (Nat.zero_le _)).trans hWz⟩,
       ⟨hfit hR' hz, (width_two (by omega) (Nat.zero_le _)).trans hWz⟩, rfl⟩
 
-include hT hS hB hport hstart hsink hRbw hfit hfitb hRu hW in
+include hT hLs hLp hS hB hport hstart hsink hRbw hfit hfitb hRu hW in
 /-- **The edge procedure meets `EdgeHyp`.** In every program that has `edgeBody` at `E`, and step
-and predecessor procedures that meet `Turing.CounterProgram.WithCalls.Tour.StepHyp` within `nS`,
-procedure `E` meets `Turing.CounterProgram.WithCalls.Tour.EdgeHyp` for the node packed in the
-global register `a.node`, within the budget of the two procedures plus that of its two
-arguments. -/
-theorem edgeHyp {E : ℕ} (hb : P.body E = edgeBody a B eStart sinkVal) :
-    EdgeHyp (edgeSpec t L Lb (EdgeR Rb' a.node (pack t port enc B)) (EdgeRb Rb' a.node) start
-      sink port K (width [B + K + 8, B + K + 8] + 1 + nS)) P w W G t L Lb
+and predecessor procedures that meet `Turing.CounterProgram.WithCalls.Tour.StepHyp` within `nS`
+at the states `Ls` and `Lp`, procedure `E` meets `Turing.CounterProgram.WithCalls.Tour.EdgeHyp`
+at the states `Lc` in both, for the node packed in the global register `a.node`, within the
+budget of the two procedures plus that of its two arguments. With all three the legal states
+this is the whole tour. Smaller regions allow a smaller budget, such as the states that a visit
+passes: it needs the step at all of them but the predecessor step only after a step. -/
+theorem edgeHyp {E : ℕ} {Lc : σ × κ → Prop} (hcs : ∀ {z}, Lc z → Ls z)
+    (hcp : ∀ {z}, Lc z → Lp z) (hb : P.body E = edgeBody a B eStart sinkVal) :
+    EdgeHyp (edgeSpec t Ls Lp Lb (EdgeR Rb' a.node (pack t port enc B)) (EdgeRb Rb' a.node) start
+      sink port K (width [B + K + 8, B + K + 8] + 1 + nS)) P w W G t Lc Lb
       (EdgeR Rb' a.node (pack t port enc B)) (EdgeRb Rb' a.node) start sink port K E
       (width [B + K + 8, B + K + 8] + 1 + nS) where
   holds _ _ := fun hpre => by
     obtain ⟨k, i, rfl, -⟩ := id hpre
     rw [hb]
-    exact edge_triple hT hS hB hport hstart hsink hRbw hfit hfitb hRu hW hpre
-  pre hR hz hk hk1 hi := ⟨_, _, rfl, .inl ⟨_, hR, hz, hk, hk1, hi⟩⟩
+    exact edge_triple hT hLs hLp hS hB hport hstart hsink hRbw hfit hfitb hRu hW hpre
+  pre hR hz hk hk1 hi :=
+    ⟨_, _, rfl, .inl ⟨_, hR, fun _ => hcs hz, fun _ => hcp hz, .inl (hcs hz), hk, hk1, hi⟩⟩
   pre_base hRb hx hk := ⟨_, _, rfl, .inr ⟨_, hRb, hx, hk⟩⟩
   need _ _ := le_rfl
   post h := h
-  fits := hfit
+  fits hR hz := hfit hR (hLs (hcs hz))
   fits_base := hfitb
 
 end Edge

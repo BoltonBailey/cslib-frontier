@@ -319,26 +319,38 @@ theorem capDescent_need (root : DescentRow P)
     DescentRow.slack_le_succ DescentRow.slack_succ_le hnRow hβ
 
 variable {S : Spec} {Q : WithCalls} {w : List Bool} {W G : ℕ} {a : PreIdx} {Lg cur ctx v E : ℕ}
-  {nRow : List PositionDescent.Record → ℕ → ℕ} {β A cR B : ℕ}
+  {nRow nRoute : List PositionDescent.Record → ℕ → ℕ} {B nS : ℕ}
+  {Ls Lp Lc : ℕ × PositionDescent.Node → Prop}
 
 /-- **The edge procedure of the capped descent** meets
 `Turing.CounterProgram.WithCalls.Tour.EdgeHyp` for the tour of the descent from the root row, with
 cursors below `P`, starts at the ports below `K` (radix `B ≥ K`, `B ≥ 7`, e.g. `max 7 K`),
 and the global registers in the layout that holds the cursor in register `cur`, the packed
-node in register `a.node`, the context `v` in register `ctx` and `0` elsewhere. It remains to
-give the row procedures (`hrow`, `hpr`) with their budget (`hnRow`), the primitives, and the
-bodies of the step, predecessor and edge procedures at their numbers; the widths `W` and `G` are
-linear in the budget of the root row and the digits of the context. -/
+node in register `a.node`, the context `v` in register `ctx` and `0` elsewhere. It asks the step
+at the legal states `Ls` and the predecessor step at the legal states `Lp`, whose procedures fit
+the budget `nS` (`hn`, `hnP`), and holds at the states `Lc` in both. For the whole tour all three
+are the legal states and `capDescent_need` gives a multiple of the budget of the root row. A
+visit needs the step at all the states that it passes, but the predecessor step only after a
+step, so its regions differ and may have a smaller budget. It remains to give the row
+procedures (`hrow`, `hpr`), the primitives, and the bodies of the step, predecessor and edge
+procedures at their numbers; the widths `W` and `G` are linear in the budget of the root row and
+the digits of the context. -/
 theorem capDescent_edgeHyp (hbaseV : base.Valid tokens (· < P))
     (hlowV : ∀ R, (low R).Valid tokens (· < P)) (hN : N ≤ tokens)
     (hadm : ∀ x i, admits x i = true → i < compatibleCapacity concreteParams.K 1 0)
     (root : DescentRow P)
-    (hrow : (𝒟).RowHyp root S Q w W G (· < P) (CtxRb Lg cur a.node ctx v) a.toDescentIdx
-      B nRow nRow)
-    (hpr : (𝒟).PreRowHyp root S Q w W G (· < P) (CtxRb Lg cur a.node ctx v) a B nRow nRow)
-    (hnRow : ∀ {rs r ℓ}, (𝒟).row root rs = some r → ℓ ≤ (𝒟).groups r →
-      nRow rs ℓ + β * r.slack ℓ ≤ A * r.budget + cR)
-    (hβ : 128 * descentDigits p.walk N tokens ≤ β)
+    (hLs : ∀ {z}, Ls z → (𝒟).Legal root (· < P) z) (hLp : ∀ {z}, Lp z → (𝒟).Legal root (· < P) z)
+    (hcs : ∀ {z}, Lc z → Ls z) (hcp : ∀ {z}, Lc z → Lp z)
+    (hrow : ∀ {z}, Ls z → (𝒟).RowHyp root S Q w W G (· < P) (CtxRb Lg cur a.node ctx v)
+      a.toDescentIdx B nRow nRoute z.2)
+    (hpr : ∀ {z}, Lp z →
+      (𝒟).PreRowHyp root S Q w W G (· < P) (CtxRb Lg cur a.node ctx v) a B nRow nRoute z.2)
+    (hn : ∀ {z : ℕ × PositionDescent.Node}, Ls z →
+      16 * (2 * (𝒟 : PositionDescent (DescentRow P) ℕ).sCall z.2 + 1) + 1 +
+        PositionDescent.stepNeed nRow nRoute z.2 ≤ nS)
+    (hnP : ∀ {z : ℕ × PositionDescent.Node} {i : ℕ}, Lp z → i < PositionDescent.nc z.2 →
+      16 * (2 * (𝒟 : PositionDescent (DescentRow P) ℕ).sPre z.2 + 1) + 1 +
+        PositionDescent.preNeed nRow nRoute z.2 i ≤ nS)
     (hnth : PrimComputes Q a.nth Nums.nth) (hdrop : PrimComputes Q a.drop Nums.drop)
     (hcons : PrimComputes Q a.cons Nums.cons) (hpair : PrimComputes Q a.pair Nat.pair)
     (hunpair : PrimComputes Q a.unpair fun n s => if s = 0 then n.unpair.1 else n.unpair.2)
@@ -351,11 +363,10 @@ theorem capDescent_edgeHyp (hbaseV : base.Valid tokens (· < P))
     (hG : Lg * (2 * (Nat.size P + Nat.size v +
       szBound (descentDigits p.walk N tokens) root.budget K tokens B) + 1) ≤ G) :
     let Rb := CtxRb Lg cur a.node ctx v
-    let n := width [B + K + 8, B + K + 8] + 1 + (A * root.budget + cR +
-      64 * descentDigits p.walk N tokens + 32 * Nat.size K + 32 * Nat.size tokens + 273)
-    EdgeHyp (edgeSpec ((𝒟).tour root) ((𝒟).Legal root (· < P)) (· < P)
+    let n := width [B + K + 8, B + K + 8] + 1 + nS
+    EdgeHyp (edgeSpec ((𝒟).tour root) Ls Lp (· < P)
       (EdgeR Rb a.node ((𝒟).pk root B)) (EdgeRb Rb a.node) .start (.done []) port K n) Q w W G
-      ((𝒟).tour root) ((𝒟).Legal root (· < P)) (· < P) (EdgeR Rb a.node ((𝒟).pk root B))
+      ((𝒟).tour root) Lc (· < P) (EdgeR Rb a.node ((𝒟).pk root B))
       (EdgeRb Rb a.node) .start (.done []) port K E n := by
   intro Rb n
   set S0 := szBound (descentDigits p.walk N tokens) root.budget K tokens B
@@ -380,7 +391,6 @@ theorem capDescent_edgeHyp (hbaseV : base.Valid tokens (· < P))
     (capLayout_width (pk := fun _ : Unit => 0) (z := (x, ())) h (hP hx)
       (Nat.two_pow_pos _) hv).trans hG
   have hu : ∀ {g x x'}, Rb g x → Rb g x' → x = x' := fun h h' => h.1.unique h'.1
-  obtain ⟨hn, hnP⟩ := capDescent_need (Lb := (· < P)) root hnRow hβ
   have hport : ∀ {z : ℕ × PositionDescent.Node}, (𝒟).Legal root (· < P) z → port z.2 < B := by
     rintro ⟨x, k⟩ hz
     cases k with
@@ -388,9 +398,9 @@ theorem capDescent_edgeHyp (hbaseV : base.Valid tokens (· < P))
     | _ =>
       simp only [port]
       omega
-  exact descent_edgeHyp (capDescent_valid hbaseV hlowV hN hadm root) hrow hpr hB hnth hdrop hcons
-    hpair hunpair hRbw hfit hfitb (fun hz => le_trans (by have := hsz hz; omega) hW) hn hnP
-    hu hbs hbp (capDescent_hyp hbaseV hlowV hN hadm root) hport hb
+  exact descent_edgeHyp hLs hLp (capDescent_valid hbaseV hlowV hN hadm root) hrow hpr hB hnth
+    hdrop hcons hpair hunpair hRbw hfit hfitb (fun hz => le_trans (by have := hsz hz; omega) hW) hn
+    hnP hu hbs hbp hcs hcp (capDescent_hyp hbaseV hlowV hN hadm root) hport hb
 
 end Capped
 
