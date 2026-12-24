@@ -36,14 +36,18 @@ Formalizes the SAE-PK and `SAE-PK+` security analysis motivated by Chen-Pan-Sani
 the lazy-ROM / DDH framework of `CslibFrontier.Crypto.Protocols.PAKE.WPA3SAE.Security`:
 
 1. **Asymptotic evil-twin unforgeability for SAE-PK and `SAE-PK+` (`saepk_evilTwin_unforgeable`,
-   `saepkPlus_evilTwin_unforgeable`, concrete lemmas `succProbability_saePkEvilTwinGame_le`,
+   `saepkPlus_evilTwin_unforgeable`, victim-STA specializations `saepk_evilTwin_unforgeable_sta`,
+   `saepkPlus_evilTwin_unforgeable_sta`, concrete lemmas `succProbability_saePkEvilTwinGame_le`,
    `succProbability_saePkPlusEvilTwinGame_le`):** Over a setup-parameterized fingerprint-hash
    family `SAEPKHashFamily` (with byte-aligned `keyGen` and post-keyGen honest modifier
-   provisioning `provision n d kAp` satisfying proof-of-work validity `SAEPKProvisionValid`), an
-   adaptive evil-twin adversary knowing `(d, pkAp, modifier, kck, kek)` and adaptively selecting
-   `(apMsg, scAP, payload)` after signing-oracle queries succeeds with negligible probability under
-   `WordSignatureScheme.EUFCMA` and `CollisionResistantForOn` on the full `8 * sec d + fpBits d`
-   prefix `saePkFullFpBitHash` restricted to byte-aligned inputs `saePkValidFpInput`.
+   provisioning `provision n d kAp` satisfying proof-of-work validity `SAEPKProvisionValid`) and a
+   polytime session-key derivation map `deriveKeys : CommitMsg q G → Option (BitString bKck ×
+   BitString bKek)` (canonically `saePkDeriveSessionKeys` via `processCommitGroup` and
+   `saeDeriveKeys`), an adaptive evil-twin adversary receiving `(d, pkAp, modifier)` and adaptively
+   selecting `(apMsg, scAP, payload)` after signing-oracle queries succeeds with negligible
+   probability under `WordSignatureScheme.EUFCMA` and `CollisionResistantForOn` on the full
+   `8 * sec d + fpBits d` prefix `saePkFullFpBitHash` restricted to byte-aligned inputs
+   `saePkValidFpInput`.
 2. **Standalone lazy-ROM proof-of-work target bound (`saepk_rom_fp_target_le`):** In the lazy ROM
    with an empty initial cache, finding any first preimage whose digest satisfies
    `saePkCheckFingerprint` (`8 * sec` leading zero bits followed by a target `fpBits`-bit
@@ -71,11 +75,15 @@ the lazy-ROM / DDH framework of `CslibFrontier.Crypto.Protocols.PAKE.WPA3SAE.Sec
 
 ## Model scope
 
-* In the evil-twin games (`saePkEvilTwinGame`, `saePkPlusEvilTwinGame`), `staMsg`, `kck`, and
-  `kek` are caller-supplied session inputs known to the evil twin, while `modifier` is provisioned
-  after `keyGen` via `provision n d kAp` (satisfying `SAEPKProvisionValid`) and the rogue AP
-  adaptively chooses `(apMsg, scAP, payload)`. `saepk_rom_fp_target_le` is a standalone empty-cache
-  first-preimage lazy-ROM bound not composed into the standard-model evil-twin theorems.
+* In the evil-twin games (`saePkEvilTwinGame`, `saePkPlusEvilTwinGame`), the victim STA's commit
+  `staMsg` and session-key derivation map `deriveKeys : CommitMsg q G → Option (BitString bKck ×
+  BitString bKek)` are supplied (canonically `saePkDeriveSessionKeys` combining
+  `processCommitGroup pwe secSTA` and `saeDeriveKeys`), so `(kck, kek)` are derived dynamically
+  from the rogue AP's adaptive `forged.apMsg`, while `modifier` is provisioned after `keyGen` via
+  `provision n d kAp` (satisfying `SAEPKProvisionValid`). Group and key-width parameters
+  `(q, G, bKck, bKek, bConfirm)` remain fixed outside `n`, and `saepk_rom_fp_target_le` is a
+  standalone empty-cache first-preimage lazy-ROM bound not composed into the standard-model
+  evil-twin theorems.
 * Standard SAE-PK offline recovery (`saepk_offline_modifier_recovery_ge`) models an offline
   dictionary of candidate modifiers `modOf : Dict → List Byte`, not a password-only dictionary
   without modifiers.
@@ -229,7 +237,19 @@ abbrev encSAEPKEvilTwinInput {Param : Type} (encParam : Param ↪ List Bool) :
     (ℕ × Param × List Bool × List Byte) ↪ List Bool :=
   encProd encUnary (encProd encParam (encProd encBits encByteList))
 
-variable {bKck bKek : ℕ}
+variable {bKck bPmk bKek : ℕ}
+
+/-- Silent-option framed encoding of derived SAE-PK session keys `Option (KCK, KEK)`
+(`encSilentOption (encProd (encBitString bKck) (encBitString bKek))`). -/
+abbrev encSAEPKDerivedKeys (bKck bKek : ℕ) :
+    Option (BitString bKck × BitString bKek) ↪ List Bool :=
+  encSilentOption (encProd (encBitString bKck) (encBitString bKek))
+
+/-- Framed tuple encoding of SAE-PK KDF output `(KCK, PMK, KEK)`
+(`encProd (encBitString bKck) (encProd (encBitString bPmk) (encBitString bKek))`). -/
+abbrev encSAEPKKdfOutput (bKck bPmk bKek : ℕ) :
+    (BitString bKck × BitString bPmk × BitString bKek) ↪ List Bool :=
+  encProd (encBitString bKck) (encProd (encBitString bPmk) (encBitString bKek))
 
 /-- Framed tuple encoding of `SAEPKApConfirmInput q bKck bKek G`. -/
 enc_structure encSAEPKApConfirmInput (encZ : ZMod q ↪ List Bool) (encG : G ↪ List Bool) :
@@ -433,6 +453,94 @@ private theorem computableInPolyTime_saeConfirmInput_comp {α : Type} [NeZero q]
     ComputableInPolyTime.of_finite _
   cases variant <;> realize_ppt [saeConfirmInput]
 
+private theorem computableInPolyTime_saeKdfContext_comp {α : Type} [NeZero q]
+    {encIn : α ↪ List Bool} {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
+    (p : DragonflyParams q G) (variant : SAEVariant) (ctx : SAESessionCtx)
+    (hEncodeG : ComputableInPolyTime p.encode encG encByteList)
+    {ownMsg peerMsg : α → CommitMsg q G}
+    (hown : ComputableInPolyTime ownMsg encIn (encCommitMsg encZ encG))
+    (hpeer : ComputableInPolyTime peerMsg encIn (encCommitMsg encZ encG)) :
+    ComputableInPolyTime
+      (fun a => saeKdfContext p variant ctx (ownMsg a) (peerMsg a))
+      encIn encByteList := by
+  have _ : ComputableInPolyTime (encodeScalar (q := q)) encZ encByteList :=
+    ComputableInPolyTime.of_finite _
+  have _ : ComputableInPolyTime (fun x : ZMod q × ZMod q => x.1 + x.2)
+      (encProd encZ encZ) encZ := ComputableInPolyTime.of_finite _
+  rcases ctx with ⟨ssid, pw, pwId, ownMac, peerMac, role⟩
+  cases variant
+  · realize_ppt [saeKdfContext]
+  · realize_ppt [saeKdfContext]
+  · cases role <;> realize_ppt [saeKdfContext]
+
+/-- Canonical victim-STA SAE-PK session-key derivation from a peer AP commit `apMsg`, combining
+`Dragonfly.processCommitGroup` and `Protocol.saeDeriveKeys` (`isPk := true`): returns `none` on
+reflection, invalid commit scalar/element, or neutral shared secret `K = 0`, and `some (kck, kek)`
+otherwise. -/
+def saePkDeriveSessionKeys [DecidableEq G] (p : DragonflyParams q G)
+    (ks : SAEKeySchedule bKck bPmk bKek bConfirm) (variant : SAEVariant)
+    (ctxSTA : SAESessionCtx) (pwe : G) (secSTA : CommitSecrets q)
+    (apMsg : CommitMsg q G) : Option (BitString bKck × BitString bKek) :=
+  (processCommitGroup pwe secSTA apMsg).bind fun kElem =>
+    let keys := saeDeriveKeys p ks variant true ctxSTA (commit pwe secSTA) apMsg kElem
+    keys.kek.map fun kek => (keys.kck, kek)
+
+/-- Unfolded form of `saePkDeriveSessionKeys` exposing `ks.kdfSAEPK` directly. -/
+@[simp, scoped grind =] theorem saePkDeriveSessionKeys_eq [DecidableEq G]
+    (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
+    (variant : SAEVariant) (ctxSTA : SAESessionCtx) (pwe : G) (secSTA : CommitSecrets q)
+    (apMsg : CommitMsg q G) :
+    saePkDeriveSessionKeys p ks variant ctxSTA pwe secSTA apMsg =
+      (processCommitGroup pwe secSTA apMsg).map fun kElem =>
+        let (kck, _, kek) := ks.kdfSAEPK (p.encodeShared kElem)
+          (saeKdfContext p variant ctxSTA (commit pwe secSTA) apMsg)
+        (kck, kek) := by
+  simp only [saePkDeriveSessionKeys, saeDeriveKeys, ↓reduceIte]
+  cases processCommitGroup pwe secSTA apMsg <;> rfl
+
+/-- Component-level polynomial-time certificate for `saePkDeriveSessionKeys`, derived from
+polynomial-time `deriveSharedGroup`, `p.encode`, `p.encodeShared`, and `ks.kdfSAEPK`. -/
+theorem computableInPolyTime_saePkDeriveSessionKeys [NeZero q] [DecidableEq G]
+    {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
+    (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
+    (variant : SAEVariant) (ctxSTA : SAESessionCtx) (pwe : G) (secSTA : CommitSecrets q)
+    (hDeriveShared : ComputableInPolyTime (deriveSharedGroup pwe secSTA.rand)
+      (encCommitMsg encZ encG) encG)
+    (hEncodeG : ComputableInPolyTime p.encode encG encByteList)
+    (hEncodeShared : ComputableInPolyTime p.encodeShared encG encByteList)
+    (hKdf : ComputableInPolyTime (fun y : List Byte × List Byte => ks.kdfSAEPK y.1 y.2)
+      (encProd encByteList encByteList) (encSAEPKKdfOutput bKck bPmk bKek)) :
+    ComputableInPolyTime (saePkDeriveSessionKeys p ks variant ctxSTA pwe secSTA)
+      (encCommitMsg encZ encG) (encSAEPKDerivedKeys bKck bKek) := by
+  have hProc : ComputableInPolyTime (processCommitGroup pwe secSTA)
+      (encCommitMsg encZ encG) (encSilentOption encG) := by
+    realize_ppt [processCommitGroup]
+  have hCtx : ComputableInPolyTime
+      (fun apMsg : CommitMsg q G => saeKdfContext p variant ctxSTA (commit pwe secSTA) apMsg)
+      (encCommitMsg encZ encG) encByteList :=
+    computableInPolyTime_saeKdfContext_comp p variant ctxSTA hEncodeG
+      (ComputableInPolyTime.const _) (by fun_prop)
+  have hBody : ComputableInPolyTime
+      (fun x : CommitMsg q G × G =>
+        let (kck, _, kek) := ks.kdfSAEPK (p.encodeShared x.2)
+          (saeKdfContext p variant ctxSTA (commit pwe secSTA) x.1)
+        (kck, kek))
+      (encProd (encCommitMsg encZ encG) encG)
+      (encProd (encBitString bKck) (encBitString bKek)) := by
+    have hPair : ComputableInPolyTime
+        (fun x : CommitMsg q G × G =>
+          (p.encodeShared x.2, saeKdfContext p variant ctxSTA (commit pwe secSTA) x.1))
+        (encProd (encCommitMsg encZ encG) encG) (encProd encByteList encByteList) :=
+      (hEncodeShared.comp (by fun_prop)).prod (hCtx.comp (by fun_prop))
+    have hOut := hKdf.comp hPair
+    realize_ppt
+  refine (hProc.optionMapWithInput
+    (f := fun apMsg kElem =>
+      let (kck, _, kek) := ks.kdfSAEPK (p.encodeShared kElem)
+        (saeKdfContext p variant ctxSTA (commit pwe secSTA) apMsg)
+      (kck, kek)) hBody).of_enc_eq fun apMsg => ?_
+  rw [saePkDeriveSessionKeys_eq]
+
 /-- Bit-level full SAE-PK fingerprint digest on byte-aligned inputs: returns `[]` on
 non-byte-aligned bit strings, and `(fpHash bs).take (8 * sec + fpBits)` on `bytesToBitsBE bs`,
 retaining the full `8 * sec` proof-of-work zero prefix together with the `fpBits` fingerprint. -/
@@ -487,34 +595,41 @@ abbrev SAEPKPlusEvilTwinForger (Param : Type) (q bConfirm : ℕ) (G : Type) :=
   ℕ → Param → List Bool → List Byte →
     FunctionOracleComp Unit (SAEPKPlusEvilTwinOutput q bConfirm G)
 
-/-- Deterministic signature-forgery extractor from a standard `SAEPKEvilTwinOutput`. -/
+/-- Deterministic signature-forgery extractor from a standard `SAEPKEvilTwinOutput` using the
+session keys derived from `forged.apMsg`. -/
 def saePkExtractSig (p : DragonflyParams q G) (modWrap : SAEPKWrap bKek (List Byte))
-    (ctxSTA : SAESessionCtx) (kek : BitString bKek) (staMsg : CommitMsg q G)
+    (ctxSTA : SAESessionCtx) (staMsg : CommitMsg q G)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
     (forged : SAEPKEvilTwinOutput q bConfirm G) : List Bool × List Bool :=
-  match modWrap.unwrap kek forged.payload.encModifier with
-  | some m' =>
-    (saePkSigData p forged.apMsg staMsg m' forged.payload.kAp ctxSTA.peerMac ctxSTA.ownMac,
-      forged.payload.keyAuth)
+  match deriveKeys forged.apMsg with
   | none => ([], [])
+  | some dk =>
+    (modWrap.unwrap dk.2 forged.payload.encModifier).elim ([], []) fun m' =>
+      (saePkSigData p forged.apMsg staMsg m' forged.payload.kAp ctxSTA.peerMac ctxSTA.ownMac,
+        forged.payload.keyAuth)
 
-/-- Deterministic signature-forgery extractor from a hardened `SAEPKPlusEvilTwinOutput`. -/
+/-- Deterministic signature-forgery extractor from a hardened `SAEPKPlusEvilTwinOutput` using the
+session keys derived from `forged.apMsg`. -/
 def saePkPlusExtractSig (p : DragonflyParams q G) (bundleWrap : SAEPKWrap bKek SAEPKBundle)
-    (ctxSTA : SAESessionCtx) (kek : BitString bKek) (staMsg : CommitMsg q G)
+    (ctxSTA : SAESessionCtx) (staMsg : CommitMsg q G)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
     (forged : SAEPKPlusEvilTwinOutput q bConfirm G) : List Bool × List Bool :=
-  match bundleWrap.unwrap kek forged.payload.encBundle with
-  | some b =>
-    (saePkSigData p forged.apMsg staMsg b.modifier b.kAp ctxSTA.peerMac ctxSTA.ownMac, b.keyAuth)
+  match deriveKeys forged.apMsg with
   | none => ([], [])
+  | some dk =>
+    (bundleWrap.unwrap dk.2 forged.payload.encBundle).elim ([], []) fun b =>
+      (saePkSigData p forged.apMsg staMsg b.modifier b.kAp ctxSTA.peerMac ctxSTA.ownMac, b.keyAuth)
 
 /-- Standard SAE-PK evil-twin impersonation game (Chen-Pan-Sanina, EUROCRYPT 2026 / ePrint
 2026/348): samples public parameter `d ← fam.setup n` and AP keys `(pkAp, skAp) ← keyGen n`,
 provisions a `kAp`-dependent modifier `modifier ← provision n d kAp`, gives `(n, d, pkAp,
-modifier)` and adaptive signing-oracle access to `E`, and accepts iff `E`'s adaptive output
-`(apMsg, scAP, payload)` passes `saePkStaVerify` on an unqueried signature transcript. -/
+modifier)` and adaptive signing-oracle access to `E`, derives session keys `(kck, kek)` from
+`E`'s adaptive commit `forged.apMsg` via `deriveKeys`, and accepts iff `forged` passes
+`saePkStaVerify` on an unqueried signature transcript. -/
 def saePkEvilTwinGame {Param : Type} (p : DragonflyParams q G)
     (ks : SAEKeySchedule bKck bPmk bKek bConfirm) (fam : SAEPKHashFamily Param bKek)
-    (variant : SAEVariant) (ctxSTA : SAESessionCtx)
-    (kck : BitString bKck) (kek : BitString bKek) (staMsg : CommitMsg q G)
+    (variant : SAEVariant) (ctxSTA : SAESessionCtx) (staMsg : CommitMsg q G)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
     (provision : ℕ → Param → List Byte → ProbComp (List Byte))
     (E : SAEPKEvilTwinForger Param q bConfirm G) (n : ℕ) : Experiment := do
   let d ← fam.setup n
@@ -528,23 +643,25 @@ def saePkEvilTwinGame {Param : Type} (p : DragonflyParams q G)
         (fam.sigScheme.signingOracle keys.2)) (E n d keys.1 modifier)).run []
     let forged := out.1
     let log := out.2
-    match fam.modWrap.unwrap kek forged.payload.encModifier with
+    match deriveKeys forged.apMsg with
     | none => return false
-    | some m' =>
-      let expectedFp := saePkExpectedFp (fam.fpHash d) (fam.sec d) (fam.fpBits d)
-        ctxSTA.ssid modifier kAp
-      let sigMsg := saePkSigData p forged.apMsg staMsg m' forged.payload.kAp
-        ctxSTA.peerMac ctxSTA.ownMac
-      return !log.contains sigMsg &&
-        saePkStaVerify p ks (fam.configAt d) variant ctxSTA kck kek forged.scAP staMsg
-          forged.apMsg expectedFp forged.payload
+    | some dk =>
+      (fam.modWrap.unwrap dk.2 forged.payload.encModifier).elim (return false) fun m' =>
+        let expectedFp := saePkExpectedFp (fam.fpHash d) (fam.sec d) (fam.fpBits d)
+          ctxSTA.ssid modifier kAp
+        let sigMsg := saePkSigData p forged.apMsg staMsg m' forged.payload.kAp
+          ctxSTA.peerMac ctxSTA.ownMac
+        return !log.contains sigMsg &&
+          saePkStaVerify p ks (fam.configAt d) variant ctxSTA dk.1 dk.2 forged.scAP staMsg
+            forged.apMsg expectedFp forged.payload
 
-/-- Hardened `SAE-PK+` evil-twin impersonation game with post-keyGen modifier provisioning and
-adaptive rogue-AP output `(apMsg, scAP, payload)`. -/
+/-- Hardened `SAE-PK+` evil-twin impersonation game with post-keyGen modifier provisioning,
+adaptive rogue-AP output `(apMsg, scAP, payload)`, and commit-dependent session-key derivation
+`deriveKeys forged.apMsg`. -/
 def saePkPlusEvilTwinGame {Param : Type} (p : DragonflyParams q G)
     (ks : SAEKeySchedule bKck bPmk bKek bConfirm) (fam : SAEPKHashFamily Param bKek)
-    (variant : SAEVariant) (ctxSTA : SAESessionCtx)
-    (kck : BitString bKck) (kek : BitString bKek) (staMsg : CommitMsg q G)
+    (variant : SAEVariant) (ctxSTA : SAESessionCtx) (staMsg : CommitMsg q G)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
     (provision : ℕ → Param → List Byte → ProbComp (List Byte))
     (E : SAEPKPlusEvilTwinForger Param q bConfirm G) (n : ℕ) : Experiment := do
   let d ← fam.setup n
@@ -558,21 +675,23 @@ def saePkPlusEvilTwinGame {Param : Type} (p : DragonflyParams q G)
         (fam.sigScheme.signingOracle keys.2)) (E n d keys.1 modifier)).run []
     let forged := out.1
     let log := out.2
-    match fam.bundleWrap.unwrap kek forged.payload.encBundle with
+    match deriveKeys forged.apMsg with
     | none => return false
-    | some b =>
-      let expectedFp := saePkExpectedFp (fam.fpHash d) (fam.sec d) (fam.fpBits d)
-        ctxSTA.ssid modifier kAp
-      let sigMsg := saePkSigData p forged.apMsg staMsg b.modifier b.kAp
-        ctxSTA.peerMac ctxSTA.ownMac
-      return !log.contains sigMsg &&
-        saePkPlusStaVerify p ks (fam.configAt d) variant ctxSTA kck kek forged.scAP staMsg
-          forged.apMsg expectedFp forged.payload
+    | some dk =>
+      (fam.bundleWrap.unwrap dk.2 forged.payload.encBundle).elim (return false) fun b =>
+        let expectedFp := saePkExpectedFp (fam.fpHash d) (fam.sec d) (fam.fpBits d)
+          ctxSTA.ssid modifier kAp
+        let sigMsg := saePkSigData p forged.apMsg staMsg b.modifier b.kAp
+          ctxSTA.peerMac ctxSTA.ownMac
+        return !log.contains sigMsg &&
+          saePkPlusStaVerify p ks (fam.configAt d) variant ctxSTA dk.1 dk.2 forged.scAP staMsg
+            forged.apMsg expectedFp forged.payload
 
 /-- Explicit `WordSignatureScheme.Forger` reduction extracted from an SAE-PK evil-twin attacker. -/
 def saePkEvilTwinToSigForger {Param : Type} (p : DragonflyParams q G)
-    (fam : SAEPKHashFamily Param bKek) (ctxSTA : SAESessionCtx) (kek : BitString bKek)
-    (staMsg : CommitMsg q G) (provision : ℕ → Param → List Byte → ProbComp (List Byte))
+    (fam : SAEPKHashFamily Param bKek) (ctxSTA : SAESessionCtx) (staMsg : CommitMsg q G)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
+    (provision : ℕ → Param → List Byte → ProbComp (List Byte))
     (E : SAEPKEvilTwinForger Param q bConfirm G) : Forger :=
   fun n pkAp => do
     let d ← ProbOracleComp.sample (fam.setup n)
@@ -581,13 +700,14 @@ def saePkEvilTwinToSigForger {Param : Type} (p : DragonflyParams q G)
     | some kAp =>
       let modifier ← ProbOracleComp.sample (provision n d kAp)
       let forged ← E n d pkAp modifier
-      return saePkExtractSig p fam.modWrap ctxSTA kek staMsg forged
+      return saePkExtractSig p fam.modWrap ctxSTA staMsg deriveKeys forged
 
 /-- Explicit `WordSignatureScheme.Forger` reduction extracted from an `SAE-PK+` evil-twin
 attacker. -/
 def saePkPlusEvilTwinToSigForger {Param : Type} (p : DragonflyParams q G)
-    (fam : SAEPKHashFamily Param bKek) (ctxSTA : SAESessionCtx) (kek : BitString bKek)
-    (staMsg : CommitMsg q G) (provision : ℕ → Param → List Byte → ProbComp (List Byte))
+    (fam : SAEPKHashFamily Param bKek) (ctxSTA : SAESessionCtx) (staMsg : CommitMsg q G)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
+    (provision : ℕ → Param → List Byte → ProbComp (List Byte))
     (E : SAEPKPlusEvilTwinForger Param q bConfirm G) : Forger :=
   fun n pkAp => do
     let d ← ProbOracleComp.sample (fam.setup n)
@@ -596,57 +716,172 @@ def saePkPlusEvilTwinToSigForger {Param : Type} (p : DragonflyParams q G)
     | some kAp =>
       let modifier ← ProbOracleComp.sample (provision n d kAp)
       let forged ← E n d pkAp modifier
-      return saePkPlusExtractSig p fam.bundleWrap ctxSTA kek staMsg forged
+      return saePkPlusExtractSig p fam.bundleWrap ctxSTA staMsg deriveKeys forged
+
+omit [AddCommGroup G] [Module (ZMod q) G] in
+private theorem computableInPolyTime_saePkUnwrap {Output Plain : Type}
+    {encOut : Output ↪ List Bool} {encPlain : Plain ↪ List Bool}
+    {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
+    (wrap : SAEPKWrap bKek Plain) (getApMsg : Output → CommitMsg q G) (getCt : Output → List Byte)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
+    (hAp : ComputableInPolyTime getApMsg encOut (encCommitMsg encZ encG))
+    (hCt : ComputableInPolyTime getCt encOut encByteList)
+    (hDeriveKeys : ComputableInPolyTime deriveKeys (encCommitMsg encZ encG)
+      (encSAEPKDerivedKeys bKck bKek))
+    (hUnwrap : ComputableInPolyTime
+      (fun x : BitString bKek × List Byte => wrap.unwrap x.1 x.2)
+      (encProd (encBitString bKek) encByteList) (encSilentOption encPlain)) :
+    ComputableInPolyTime
+      (fun pl : Output => (deriveKeys (getApMsg pl)).bind fun keys => wrap.unwrap keys.2 (getCt pl))
+      encOut (encSilentOption encPlain) := by
+  have hdk := hDeriveKeys.comp hAp
+  have hbody : ComputableInPolyTime
+      (fun x : Output × (BitString bKck × BitString bKek) => wrap.unwrap x.2.2 (getCt x.1))
+      (encProd encOut (encProd (encBitString bKck) (encBitString bKek)))
+      (encSilentOption encPlain) :=
+    hUnwrap.comp ((by fun_prop : ComputableInPolyTime
+      (fun x : Output × (BitString bKck × BitString bKek) => x.2.2)
+      (encProd encOut (encProd (encBitString bKck) (encBitString bKek)))
+      (encBitString bKek)).prod (hCt.comp (by fun_prop)))
+  refine (hdk.optionElimWithInput (body := fun pl keys => wrap.unwrap keys.2 (getCt pl))
+    (ComputableInPolyTime.const none) hbody).of_enc_eq fun pl => ?_
+  dsimp only [Function.comp_def]
+  cases deriveKeys (getApMsg pl) <;> rfl
+
+private theorem isOraclePPT_saePk_sigForger_aux [NeZero q] {Param Output Plain : Type}
+    {encParam : Param ↪ List Bool} {encOut : Output ↪ List Bool} {encPlain : Plain ↪ List Bool}
+    {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
+    (p : DragonflyParams q G) (fam : SAEPKHashFamily Param bKek) (ctxSTA : SAESessionCtx)
+    (staMsg : CommitMsg q G) (wrap : SAEPKWrap bKek Plain)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
+    (provision : ℕ → Param → List Byte → ProbComp (List Byte))
+    (getApMsg : Output → CommitMsg q G) (getCt : Output → List Byte)
+    (getMod getKAp : Output → Plain → List Byte) (getSig : Output → Plain → List Bool)
+    (extractSig : Output → List Bool × List Bool)
+    (hextract_eq : ∀ pl, extractSig pl =
+      ((deriveKeys (getApMsg pl)).bind fun dk => wrap.unwrap dk.2 (getCt pl)).elim ([], [])
+        fun w =>
+          (saePkSigData p (getApMsg pl) staMsg (getMod pl w) (getKAp pl w) ctxSTA.peerMac
+            ctxSTA.ownMac, getSig pl w))
+    (E : ℕ → Param → List Bool → List Byte → FunctionOracleComp Unit Output)
+    (hsetup : IsPPTOn encUnary encParam fam.setup)
+    (hprov : IsPPTOn (encSAEPKProvisionInput encParam) encByteList
+      (fun x => provision x.1 x.2.1 x.2.2))
+    (hDeriveKeys : ComputableInPolyTime deriveKeys (encCommitMsg encZ encG)
+      (encSAEPKDerivedKeys bKck bKek))
+    (hUnwrap : ComputableInPolyTime
+      (fun x : BitString bKek × List Byte => wrap.unwrap x.1 x.2)
+      (encProd (encBitString bKek) encByteList) (encSilentOption encPlain))
+    (hEncodeG : ComputableInPolyTime p.encode encG encByteList)
+    (hAp : ComputableInPolyTime getApMsg encOut (encCommitMsg encZ encG))
+    (hCt : ComputableInPolyTime getCt encOut encByteList)
+    (hMod : ComputableInPolyTime (fun x : Output × Plain => getMod x.1 x.2)
+      (encProd encOut encPlain) encByteList)
+    (hKAp : ComputableInPolyTime (fun x : Output × Plain => getKAp x.1 x.2)
+      (encProd encOut encPlain) encByteList)
+    (hSig : ComputableInPolyTime (fun x : Output × Plain => getSig x.1 x.2)
+      (encProd encOut encPlain) encBits)
+    (hE : IsOraclePPTOn (encSAEPKEvilTwinInput encParam) encOut
+      (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2)) :
+    IsOraclePPT (encProd encBits encBits) (fun n pkAp => do
+      let d ← ProbOracleComp.sample (fam.setup n)
+      match bitsToBytesBE? pkAp with
+      | none => return ([], [])
+      | some kAp =>
+        let modifier ← ProbOracleComp.sample (provision n d kAp)
+        let forged ← E n d pkAp modifier
+        return extractSig forged) := by
+  have hUnwrapOut := computableInPolyTime_saePkUnwrap wrap getApMsg getCt deriveKeys
+    hAp hCt hDeriveKeys hUnwrap
+  have hSigPair : ComputableInPolyTime
+      (fun x : Output × Plain =>
+        (saePkSigData p (getApMsg x.1) staMsg (getMod x.1 x.2) (getKAp x.1 x.2)
+          ctxSTA.peerMac ctxSTA.ownMac, getSig x.1 x.2))
+      (encProd encOut encPlain) (encProd encBits encBits) :=
+    (computableInPolyTime_saePkSigData_comp p hEncodeG (hAp.comp (by fun_prop))
+      (ComputableInPolyTime.const staMsg) hMod hKAp (ComputableInPolyTime.const ctxSTA.peerMac)
+      (ComputableInPolyTime.const ctxSTA.ownMac)).prod hSig
+  have _ : ComputableInPolyTime extractSig encOut (encProd encBits encBits) :=
+    (hUnwrapOut.optionElimWithInput
+      (body := fun pl w =>
+        (saePkSigData p (getApMsg pl) staMsg (getMod pl w) (getKAp pl w) ctxSTA.peerMac
+          ctxSTA.ownMac, getSig pl w))
+      (ComputableInPolyTime.const ([], [])) hSigPair).of_enc_eq fun pl => by
+      rw [hextract_eq]
+  realize_ppt
 
 /-- Uniform strict `IsOraclePPT` certificate for `saePkEvilTwinToSigForger`, derived from
-component-level polynomial-time `fam.modWrap.unwrap kek` and `p.encode`. -/
+component-level polynomial-time `deriveKeys`, uniform `(kek, ct) ↦ fam.modWrap.unwrap kek ct`,
+and `p.encode`. -/
 theorem isOraclePPT_saePkEvilTwinToSigForger [NeZero q] {Param : Type}
     {encParam : Param ↪ List Bool} {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
     (p : DragonflyParams q G) (fam : SAEPKHashFamily Param bKek) (ctxSTA : SAESessionCtx)
-    (kek : BitString bKek) (staMsg : CommitMsg q G)
+    (staMsg : CommitMsg q G)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
     (provision : ℕ → Param → List Byte → ProbComp (List Byte))
     {E : SAEPKEvilTwinForger Param q bConfirm G}
     (hsetup : IsPPTOn encUnary encParam fam.setup)
     (hprov : IsPPTOn (encSAEPKProvisionInput encParam) encByteList
       (fun x => provision x.1 x.2.1 x.2.2))
-    (hUnwrap : ComputableInPolyTime (fam.modWrap.unwrap kek) encByteList
-      (encSilentOption encByteList))
+    (hDeriveKeys : ComputableInPolyTime deriveKeys (encCommitMsg encZ encG)
+      (encSAEPKDerivedKeys bKck bKek))
+    (hUnwrap : ComputableInPolyTime
+      (fun x : BitString bKek × List Byte => fam.modWrap.unwrap x.1 x.2)
+      (encProd (encBitString bKek) encByteList) (encSilentOption encByteList))
     (hEncodeG : ComputableInPolyTime p.encode encG encByteList)
     (hE : IsOraclePPTOn (encSAEPKEvilTwinInput encParam)
       (encSAEPKEvilTwinOutput (bConfirm := bConfirm) encZ encG)
       (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2)) :
     IsOraclePPT (encProd encBits encBits)
-      (saePkEvilTwinToSigForger p fam ctxSTA kek staMsg provision E) := by
-  have _ : ComputableInPolyTime (encodeScalar (q := q)) encZ encByteList :=
-    ComputableInPolyTime.of_finite _
-  realize_ppt [saePkEvilTwinToSigForger, saePkExtractSig, saePkSigData]
+      (saePkEvilTwinToSigForger p fam ctxSTA staMsg deriveKeys provision E) :=
+  isOraclePPT_saePk_sigForger_aux p fam ctxSTA staMsg fam.modWrap deriveKeys provision
+    SAEPKEvilTwinOutput.apMsg (fun pl => pl.payload.encModifier) (fun _ m' => m')
+    (fun pl _ => pl.payload.kAp) (fun pl _ => pl.payload.keyAuth)
+    (saePkExtractSig p fam.modWrap ctxSTA staMsg deriveKeys)
+    (fun pl => by
+      dsimp only [saePkExtractSig]
+      cases deriveKeys pl.apMsg <;> rfl)
+    E hsetup hprov hDeriveKeys hUnwrap hEncodeG (by fun_prop) (by fun_prop) (by fun_prop)
+    (by fun_prop) (by fun_prop) hE
 
 /-- Uniform strict `IsOraclePPT` certificate for `saePkPlusEvilTwinToSigForger`, derived from
-component-level polynomial-time `fam.bundleWrap.unwrap kek` and `p.encode`. -/
+component-level polynomial-time `deriveKeys`, uniform `(kek, ct) ↦ fam.bundleWrap.unwrap kek ct`,
+and `p.encode`. -/
 theorem isOraclePPT_saePkPlusEvilTwinToSigForger [NeZero q] {Param : Type}
     {encParam : Param ↪ List Bool} {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
     (p : DragonflyParams q G) (fam : SAEPKHashFamily Param bKek) (ctxSTA : SAESessionCtx)
-    (kek : BitString bKek) (staMsg : CommitMsg q G)
+    (staMsg : CommitMsg q G)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
     (provision : ℕ → Param → List Byte → ProbComp (List Byte))
     {E : SAEPKPlusEvilTwinForger Param q bConfirm G}
     (hsetup : IsPPTOn encUnary encParam fam.setup)
     (hprov : IsPPTOn (encSAEPKProvisionInput encParam) encByteList
       (fun x => provision x.1 x.2.1 x.2.2))
-    (hUnwrap : ComputableInPolyTime (fam.bundleWrap.unwrap kek) encByteList
-      (encSilentOption encSAEPKBundle))
+    (hDeriveKeys : ComputableInPolyTime deriveKeys (encCommitMsg encZ encG)
+      (encSAEPKDerivedKeys bKck bKek))
+    (hUnwrap : ComputableInPolyTime
+      (fun x : BitString bKek × List Byte => fam.bundleWrap.unwrap x.1 x.2)
+      (encProd (encBitString bKek) encByteList) (encSilentOption encSAEPKBundle))
     (hEncodeG : ComputableInPolyTime p.encode encG encByteList)
     (hE : IsOraclePPTOn (encSAEPKEvilTwinInput encParam)
       (encSAEPKPlusEvilTwinOutput (bConfirm := bConfirm) encZ encG)
       (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2)) :
     IsOraclePPT (encProd encBits encBits)
-      (saePkPlusEvilTwinToSigForger p fam ctxSTA kek staMsg provision E) := by
-  have _ : ComputableInPolyTime (encodeScalar (q := q)) encZ encByteList :=
-    ComputableInPolyTime.of_finite _
-  realize_ppt [saePkPlusEvilTwinToSigForger, saePkPlusExtractSig, saePkSigData]
+      (saePkPlusEvilTwinToSigForger p fam ctxSTA staMsg deriveKeys provision E) :=
+  isOraclePPT_saePk_sigForger_aux p fam ctxSTA staMsg fam.bundleWrap deriveKeys provision
+    SAEPKPlusEvilTwinOutput.apMsg (fun pl => pl.payload.encBundle) (fun _ b => b.modifier)
+    (fun _ b => b.kAp) (fun _ b => b.keyAuth)
+    (saePkPlusExtractSig p fam.bundleWrap ctxSTA staMsg deriveKeys)
+    (fun pl => by
+      dsimp only [saePkPlusExtractSig]
+      cases deriveKeys pl.apMsg <;> rfl)
+    E hsetup hprov hDeriveKeys hUnwrap hEncodeG (by fun_prop) (by fun_prop) (by fun_prop)
+    (by fun_prop) (by fun_prop) hE
 
 /-- Explicit keyed fingerprint collision finder extracted from an SAE-PK evil-twin attacker. -/
 def saePkEvilTwinToFpCollision {Param : Type} (fam : SAEPKHashFamily Param bKek)
-    (ctxSTA : SAESessionCtx) (kek : BitString bKek)
+    (ctxSTA : SAESessionCtx)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
     (provision : ℕ → Param → List Byte → ProbComp (List Byte))
     (E : SAEPKEvilTwinForger Param q bConfirm G) : CollisionFinderFor Param :=
   fun n d => do
@@ -658,15 +893,17 @@ def saePkEvilTwinToFpCollision {Param : Type} (fam : SAEPKHashFamily Param bKek)
       let out ← (OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
           (fam.sigScheme.signingOracle keys.2)) (E n d keys.1 modifier)).run []
-      match fam.modWrap.unwrap kek out.1.payload.encModifier with
-      | some m' =>
-        return (bytesToBitsBE (lvCat [ctxSTA.ssid, modifier, kAp]),
-          bytesToBitsBE (lvCat [ctxSTA.ssid, m', out.1.payload.kAp]))
+      match deriveKeys out.1.apMsg with
       | none => return ([], [])
+      | some dk =>
+        (fam.modWrap.unwrap dk.2 out.1.payload.encModifier).elim (return ([], [])) fun m' =>
+          return (bytesToBitsBE (lvCat [ctxSTA.ssid, modifier, kAp]),
+            bytesToBitsBE (lvCat [ctxSTA.ssid, m', out.1.payload.kAp]))
 
 /-- Explicit keyed fingerprint collision finder extracted from an `SAE-PK+` evil-twin attacker. -/
 def saePkPlusEvilTwinToFpCollision {Param : Type} (fam : SAEPKHashFamily Param bKek)
-    (ctxSTA : SAESessionCtx) (kek : BitString bKek)
+    (ctxSTA : SAESessionCtx)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
     (provision : ℕ → Param → List Byte → ProbComp (List Byte))
     (E : SAEPKPlusEvilTwinForger Param q bConfirm G) : CollisionFinderFor Param :=
   fun n d => do
@@ -678,11 +915,12 @@ def saePkPlusEvilTwinToFpCollision {Param : Type} (fam : SAEPKHashFamily Param b
       let out ← (OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
           (fam.sigScheme.signingOracle keys.2)) (E n d keys.1 modifier)).run []
-      match fam.bundleWrap.unwrap kek out.1.payload.encBundle with
-      | some b =>
-        return (bytesToBitsBE (lvCat [ctxSTA.ssid, modifier, kAp]),
-          bytesToBitsBE (lvCat [ctxSTA.ssid, b.modifier, b.kAp]))
+      match deriveKeys out.1.apMsg with
       | none => return ([], [])
+      | some dk =>
+        (fam.bundleWrap.unwrap dk.2 out.1.payload.encBundle).elim (return ([], [])) fun b =>
+          return (bytesToBitsBE (lvCat [ctxSTA.ssid, modifier, kAp]),
+            bytesToBitsBE (lvCat [ctxSTA.ssid, b.modifier, b.kAp]))
 
 /-- Pointwise dichotomy for SAE-PK / `SAE-PK+` evil-twin forgery: given honest proof-of-work
 validity `hhonestFp` and an accepted forged payload on a fresh transcript, the output yields either
@@ -838,26 +1076,33 @@ private theorem isPPTOn_saePk_fpCollision_aux {Param Output : Type}
 
 omit [AddCommGroup G] [Module (ZMod q) G] in
 /-- Uniform strict `IsPPTOn` certificate for `saePkEvilTwinToFpCollision`, derived from
-component-level polynomial-time `fam.modWrap.unwrap kek`. -/
+component-level polynomial-time `deriveKeys` and uniform `(kek, ct) ↦ fam.modWrap.unwrap kek ct`. -/
 theorem isPPTOn_saePkEvilTwinToFpCollision {Param : Type} {encParam : Param ↪ List Bool}
     {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
-    (fam : SAEPKHashFamily Param bKek) (ctxSTA : SAESessionCtx) (kek : BitString bKek)
+    (fam : SAEPKHashFamily Param bKek) (ctxSTA : SAESessionCtx)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
     (provision : ℕ → Param → List Byte → ProbComp (List Byte))
     {E : SAEPKEvilTwinForger Param q bConfirm G}
     (hprov : IsPPTOn (encSAEPKProvisionInput encParam) encByteList
       (fun x => provision x.1 x.2.1 x.2.2))
-    (hUnwrap : ComputableInPolyTime (fam.modWrap.unwrap kek) encByteList
-      (encSilentOption encByteList))
+    (hDeriveKeys : ComputableInPolyTime deriveKeys (encCommitMsg encZ encG)
+      (encSAEPKDerivedKeys bKck bKek))
+    (hUnwrap : ComputableInPolyTime
+      (fun x : BitString bKek × List Byte => fam.modWrap.unwrap x.1 x.2)
+      (encProd (encBitString bKek) encByteList) (encSilentOption encByteList))
     (hE : IsOraclePPTOn (encSAEPKEvilTwinInput encParam) (encSAEPKEvilTwinOutput encZ encG)
       (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2)) :
     IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
-      (fun p => saePkEvilTwinToFpCollision fam ctxSTA kek provision E p.1 p.2) := by
+      (fun p => saePkEvilTwinToFpCollision fam ctxSTA deriveKeys provision E p.1 p.2) := by
   let unwrap (pl : SAEPKEvilTwinOutput q bConfirm G) : Option SAEPKBundle :=
-    (fam.modWrap.unwrap kek pl.payload.encModifier).map fun m' =>
-      ⟨m', pl.payload.kAp, pl.payload.keyAuth⟩
+    ((deriveKeys pl.apMsg).bind fun keys =>
+      fam.modWrap.unwrap keys.2 pl.payload.encModifier).map fun m' =>
+        ⟨m', pl.payload.kAp, pl.payload.keyAuth⟩
   have hUnwrap' : ComputableInPolyTime unwrap (encSAEPKEvilTwinOutput encZ encG)
       (encSilentOption encSAEPKBundle) :=
-    (hUnwrap.comp (by fun_prop)).optionMapWithInput (by fun_prop)
+    (computableInPolyTime_saePkUnwrap fam.modWrap SAEPKEvilTwinOutput.apMsg
+      (fun pl => pl.payload.encModifier) deriveKeys (by fun_prop) (by fun_prop) hDeriveKeys
+      hUnwrap).optionMapWithInput (by fun_prop)
   refine (isPPTOn_saePk_fpCollision_aux fam ctxSTA.ssid provision unwrap E hprov hUnwrap'
     hE).congr fun p => ?_
   simp only [saePkEvilTwinToFpCollision, unwrap, pmf_norm]
@@ -868,49 +1113,126 @@ theorem isPPTOn_saePkEvilTwinToFpCollision {Param : Type} {encParam : Param ↪ 
     dsimp only
     simp only [pmf_norm]
     refine congrArg _ (funext fun modifier => congrArg _ (funext fun out => ?_))
-    cases fam.modWrap.unwrap kek out.1.payload.encModifier <;> rfl
+    rcases deriveKeys out.1.apMsg with _ | ⟨_, kek⟩
+    · rfl
+    · simp only [Option.bind_some]
+      cases fam.modWrap.unwrap kek out.1.payload.encModifier <;> rfl
 
 omit [AddCommGroup G] [Module (ZMod q) G] in
 /-- Uniform strict `IsPPTOn` certificate for `saePkPlusEvilTwinToFpCollision`, derived from
-component-level polynomial-time `fam.bundleWrap.unwrap kek`. -/
+component-level polynomial-time `deriveKeys` and uniform
+`(kek, ct) ↦ fam.bundleWrap.unwrap kek ct`. -/
 theorem isPPTOn_saePkPlusEvilTwinToFpCollision {Param : Type} {encParam : Param ↪ List Bool}
     {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
-    (fam : SAEPKHashFamily Param bKek) (ctxSTA : SAESessionCtx) (kek : BitString bKek)
+    (fam : SAEPKHashFamily Param bKek) (ctxSTA : SAESessionCtx)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
     (provision : ℕ → Param → List Byte → ProbComp (List Byte))
     {E : SAEPKPlusEvilTwinForger Param q bConfirm G}
     (hprov : IsPPTOn (encSAEPKProvisionInput encParam) encByteList
       (fun x => provision x.1 x.2.1 x.2.2))
-    (hUnwrap : ComputableInPolyTime (fam.bundleWrap.unwrap kek) encByteList
-      (encSilentOption encSAEPKBundle))
+    (hDeriveKeys : ComputableInPolyTime deriveKeys (encCommitMsg encZ encG)
+      (encSAEPKDerivedKeys bKck bKek))
+    (hUnwrap : ComputableInPolyTime
+      (fun x : BitString bKek × List Byte => fam.bundleWrap.unwrap x.1 x.2)
+      (encProd (encBitString bKek) encByteList) (encSilentOption encSAEPKBundle))
     (hE : IsOraclePPTOn (encSAEPKEvilTwinInput encParam) (encSAEPKPlusEvilTwinOutput encZ encG)
       (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2)) :
     IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
-      (fun p => saePkPlusEvilTwinToFpCollision fam ctxSTA kek provision E p.1 p.2) :=
-  isPPTOn_saePk_fpCollision_aux fam ctxSTA.ssid provision
-    (fun pl : SAEPKPlusEvilTwinOutput q bConfirm G =>
-      fam.bundleWrap.unwrap kek pl.payload.encBundle)
-    E hprov (hUnwrap.comp (by fun_prop)) hE
+      (fun p => saePkPlusEvilTwinToFpCollision fam ctxSTA deriveKeys provision E p.1 p.2) := by
+  let unwrap (pl : SAEPKPlusEvilTwinOutput q bConfirm G) : Option SAEPKBundle :=
+    (deriveKeys pl.apMsg).bind fun keys => fam.bundleWrap.unwrap keys.2 pl.payload.encBundle
+  refine (isPPTOn_saePk_fpCollision_aux fam ctxSTA.ssid provision unwrap E hprov
+    (computableInPolyTime_saePkUnwrap fam.bundleWrap SAEPKPlusEvilTwinOutput.apMsg
+      (fun pl => pl.payload.encBundle) deriveKeys (by fun_prop) (by fun_prop) hDeriveKeys hUnwrap)
+    hE).congr fun p => ?_
+  simp only [saePkPlusEvilTwinToFpCollision, unwrap, pmf_norm]
+  refine congrArg _ (funext fun keys => ?_)
+  cases bitsToBytesBE? keys.1 with
+  | none => rfl
+  | some kAp =>
+    dsimp only
+    simp only [pmf_norm]
+    refine congrArg _ (funext fun modifier => congrArg _ (funext fun out => ?_))
+    rcases deriveKeys out.1.apMsg with _ | ⟨_, kek⟩
+    · rfl
+    · simp only [Option.bind_some]
+      cases fam.bundleWrap.unwrap kek out.1.payload.encBundle <;> rfl
 
-private theorem saePk_evilTwin_unforgeability_aux {Param Output : Type}
+private noncomputable def saePkEvilTwinJoint {Param Output : Type}
+    (fam : SAEPKHashFamily Param bKek)
+    (provision : ℕ → Param → List Byte → ProbComp (List Byte))
+    (E : ℕ → Param → List Bool → List Byte → FunctionOracleComp Unit Output) (n : ℕ) :
+    PMF (Param × (List Bool × List Bool) ×
+      Option (List Byte × List Byte × Output × List (List Bool))) :=
+  (ProbComp.eval (fam.setup n)).bind fun d =>
+    (ProbComp.eval (fam.sigScheme.keyGen n)).bind fun k => (bitsToBytesBE? k.1).elim
+      (PMF.pure (d, k, none)) fun kAp => (ProbComp.eval (provision n d kAp)).bind fun m =>
+        (ProbComp.eval ((OracleComp.interpret (OracleComp.sumHandler
+          (fun j => StateT.lift (ProbComp.unifFin j)) (fam.sigScheme.signingOracle k.2))
+          (E n d k.1 m)).run [])).map fun out => (d, k, some (kAp, m, out))
+
+omit [AddCommGroup G] [Module (ZMod q) G] in
+private theorem saePk_evilTwin_bind_eq {Param Output Plain Result : Type}
+    (fam : SAEPKHashFamily Param bKek)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
+    (provision : ℕ → Param → List Byte → ProbComp (List Byte))
+    (getApMsg : Output → CommitMsg q G) (unwrapAt : BitString bKek → Output → Option Plain)
+    (E : ℕ → Param → List Bool → List Byte → FunctionOracleComp Unit Output)
+    (dflt : Result)
+    (res : Param → List Byte → List Byte → Output × List (List Bool) →
+      BitString bKck × BitString bKek → Plain → Result)
+    (evalRes : Param → Result → Bool) (hdflt : ∀ d, evalRes d dflt = false) (n : ℕ) :
+    ((ProbComp.eval (fam.setup n)).bind fun d =>
+      (ProbComp.eval (fam.sigScheme.keyGen n)).bind fun k =>
+        (ProbComp.eval (match bitsToBytesBE? k.1 with
+          | none => return dflt
+          | some kAp => do
+            let m ← provision n d kAp
+            let out ← (OracleComp.interpret (OracleComp.sumHandler
+              (fun j => StateT.lift (ProbComp.unifFin j)) (fam.sigScheme.signingOracle k.2))
+              (E n d k.1 m)).run []
+            match deriveKeys (getApMsg out.1) with
+            | none => return dflt
+            | some dk =>
+              (unwrapAt dk.2 out.1).elim (return dflt) fun w =>
+                return res d kAp m out dk w)).bind fun r => PMF.pure (evalRes d r)) =
+    (saePkEvilTwinJoint fam provision E n).bind
+      fun ⟨d, _, o⟩ => PMF.pure (o.elim false fun ⟨kAp, m, out⟩ =>
+        (deriveKeys (getApMsg out.1)).elim false fun dk =>
+          (unwrapAt dk.2 out.1).elim false fun w => evalRes d (res d kAp m out dk w)) := by
+  simp only [saePkEvilTwinJoint, pmf_norm, PMF.map, Function.comp_def]
+  refine congrArg _ (funext fun d => congrArg _ (funext fun k => ?_))
+  cases bitsToBytesBE? k.1 <;> simp only [Option.elim, pmf_norm, hdflt]
+  refine congrArg _ (funext fun m => congrArg _ (funext fun out => ?_))
+  cases deriveKeys (getApMsg out.1) with
+  | none => simp [pmf_norm, hdflt]
+  | some dk => cases hu : unwrapAt dk.2 out.1 <;> simp [hu, pmf_norm, hdflt]
+
+private theorem saePk_evilTwin_unforgeability_aux {Param Output Plain : Type}
     (p : DragonflyParams q G) (fam : SAEPKHashFamily Param bKek) (ctxSTA : SAESessionCtx)
-    (staMsg : CommitMsg q G) (provision : ℕ → Param → List Byte → ProbComp (List Byte))
+    (staMsg : CommitMsg q G)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
+    (provision : ℕ → Param → List Byte → ProbComp (List Byte))
     (hprov : SAEPKProvisionValid fam ctxSTA.ssid provision)
-    (getApMsg : Output → CommitMsg q G) (unwrap : Output → Option SAEPKBundle)
-    (checkSta : Param → List Bool → Output → Bool)
-    (hcheck : ∀ d forged b expectedFp, unwrap forged = some b →
-      checkSta d expectedFp forged = true →
-      saePkCheckFingerprint (fam.fpHash d) (fam.sec d) (fam.fpBits d) ctxSTA.ssid b.modifier b.kAp
-          expectedFp = true ∧
-        fam.sigScheme.verify (bytesToBitsBE b.kAp)
-          (saePkSigData p (getApMsg forged) staMsg b.modifier b.kAp ctxSTA.peerMac ctxSTA.ownMac)
-          b.keyAuth = true)
+    (getApMsg : Output → CommitMsg q G) (unwrapAt : BitString bKek → Output → Option Plain)
+    (getMod getKAp : Output → Plain → List Byte) (getSig : Output → Plain → List Bool)
+    (checkSta : Param → BitString bKck → BitString bKek → List Bool → Output → Bool)
+    (hcheck : ∀ d kck kek forged w expectedFp, unwrapAt kek forged = some w →
+      checkSta d kck kek expectedFp forged = true →
+      saePkCheckFingerprint (fam.fpHash d) (fam.sec d) (fam.fpBits d) ctxSTA.ssid
+          (getMod forged w) (getKAp forged w) expectedFp = true ∧
+        fam.sigScheme.verify (bytesToBitsBE (getKAp forged w))
+          (saePkSigData p (getApMsg forged) staMsg (getMod forged w) (getKAp forged w)
+            ctxSTA.peerMac ctxSTA.ownMac)
+          (getSig forged w) = true)
     (E : ℕ → Param → List Bool → List Byte → FunctionOracleComp Unit Output) (n : ℕ) :
     let extractSig (forged : Output) : List Bool × List Bool :=
-      match unwrap forged with
-      | some b =>
-        (saePkSigData p (getApMsg forged) staMsg b.modifier b.kAp ctxSTA.peerMac ctxSTA.ownMac,
-          b.keyAuth)
+      match deriveKeys (getApMsg forged) with
       | none => ([], [])
+      | some dk =>
+        (unwrapAt dk.2 forged).elim ([], []) fun w =>
+          (saePkSigData p (getApMsg forged) staMsg (getMod forged w) (getKAp forged w)
+            ctxSTA.peerMac ctxSTA.ownMac, getSig forged w)
     let winGame : Experiment := do
       let d ← fam.setup n
       let keys ← fam.sigScheme.keyGen n
@@ -921,14 +1243,15 @@ private theorem saePk_evilTwin_unforgeability_aux {Param Output : Type}
         let out ← (OracleComp.interpret
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
             (fam.sigScheme.signingOracle keys.2)) (E n d keys.1 modifier)).run []
-        match unwrap out.1 with
+        match deriveKeys (getApMsg out.1) with
         | none => return false
-        | some b =>
-          let expectedFp := saePkExpectedFp (fam.fpHash d) (fam.sec d) (fam.fpBits d)
-            ctxSTA.ssid modifier kAp
-          let sigMsg := saePkSigData p (getApMsg out.1) staMsg b.modifier b.kAp
-            ctxSTA.peerMac ctxSTA.ownMac
-          return !out.2.contains sigMsg && checkSta d expectedFp out.1
+        | some dk =>
+          (unwrapAt dk.2 out.1).elim (return false) fun w =>
+            let expectedFp := saePkExpectedFp (fam.fpHash d) (fam.sec d) (fam.fpBits d)
+              ctxSTA.ssid modifier kAp
+            let sigMsg := saePkSigData p (getApMsg out.1) staMsg (getMod out.1 w) (getKAp out.1 w)
+              ctxSTA.peerMac ctxSTA.ownMac
+            return !out.2.contains sigMsg && checkSta d dk.1 dk.2 expectedFp out.1
     let sigForger : Forger := fun m pkAp => do
       let d ← ProbOracleComp.sample (fam.setup m)
       match bitsToBytesBE? pkAp with
@@ -946,76 +1269,73 @@ private theorem saePk_evilTwin_unforgeability_aux {Param Output : Type}
         let out ← (OracleComp.interpret
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
             (fam.sigScheme.signingOracle keys.2)) (E m d keys.1 modifier)).run []
-        match unwrap out.1 with
-        | some b =>
-          return (bytesToBitsBE (lvCat [ctxSTA.ssid, modifier, kAp]),
-            bytesToBitsBE (lvCat [ctxSTA.ssid, b.modifier, b.kAp]))
+        match deriveKeys (getApMsg out.1) with
         | none => return ([], [])
+        | some dk =>
+          (unwrapAt dk.2 out.1).elim (return ([], [])) fun w =>
+            return (bytesToBitsBE (lvCat [ctxSTA.ssid, modifier, kAp]),
+              bytesToBitsBE (lvCat [ctxSTA.ssid, getMod out.1 w, getKAp out.1 w]))
     Experiment.succProbability winGame ≤
       Experiment.succProbability (fam.sigScheme.eufCmaGame sigForger n) +
       Game.succProbability (collisionGameFor (fun m => ProbComp.eval (fam.setup m))
         (fun d => saePkFullFpBitHash (fam.fpHash d) (fam.sec d) (fam.fpBits d))
         saePkValidFpInput colFinder n) := by
   intro extractSig winGame sigForger colFinder
-  let sm o (b : SAEPKBundle) :=
-    saePkSigData p (getApMsg o) staMsg b.modifier b.kAp ctxSTA.peerMac ctxSTA.ownMac
-  let runE d (k : List Bool × List Bool) m := (OracleComp.interpret (OracleComp.sumHandler
-    (fun j => StateT.lift (ProbComp.unifFin j)) (fam.sigScheme.signingOracle k.2))
-    (E n d k.1 m)).run []
-  let joint := (ProbComp.eval (fam.setup n)).bind fun d =>
-    (ProbComp.eval (fam.sigScheme.keyGen n)).bind fun k => (bitsToBytesBE? k.1).elim
-      (PMF.pure (d, k, none)) fun kAp => (ProbComp.eval (provision n d kAp)).bind fun m =>
-        (ProbComp.eval (runE d k m)).map fun out => (d, k, some (kAp, m, out))
-  have hle := Game.succProbability_bind_pure_le_add joint
-    (f := fun ⟨d, _, o⟩ => o.elim false fun ⟨kAp, m, out⟩ => (unwrap out.1).elim false fun b =>
-      !out.2.contains (sm out.1 b) && checkSta d (saePkExpectedFp (fam.fpHash d) (fam.sec d)
-        (fam.fpBits d) ctxSTA.ssid m kAp) out.1)
+  let sm o w :=
+    saePkSigData p (getApMsg o) staMsg (getMod o w) (getKAp o w) ctxSTA.peerMac ctxSTA.ownMac
+  let ok d kAp m (out : Output × List (List Bool)) (dk : BitString bKck × BitString bKek) w :=
+    !out.2.contains (sm out.1 w) && checkSta d dk.1 dk.2
+      (saePkExpectedFp (fam.fpHash d) (fam.sec d) (fam.fpBits d) ctxSTA.ssid m kAp) out.1
+  let isCol d (pair : List Bool × List Bool) := isCollisionFor
+    (fun d' => saePkFullFpBitHash (fam.fpHash d') (fam.sec d') (fam.fpBits d'))
+    saePkValidFpInput n d pair.1 pair.2
+  have hle := Game.succProbability_bind_pure_le_add (saePkEvilTwinJoint fam provision E n)
+    (f := fun ⟨d, _, o⟩ => o.elim false fun ⟨kAp, m, out⟩ => (deriveKeys (getApMsg out.1)).elim
+      false fun dk => (unwrapAt dk.2 out.1).elim false fun w => ok d kAp m out dk w)
     (g₁ := fun ⟨_, k, o⟩ => o.elim (fam.sigScheme.verify k.1 [] []) fun ⟨_, _, out⟩ =>
       !(out.2.contains (extractSig out.1).1) &&
         fam.sigScheme.verify k.1 (extractSig out.1).1 (extractSig out.1).2)
-    (g₂ := fun ⟨d, _, o⟩ => o.elim false fun ⟨kAp, m, out⟩ => (unwrap out.1).elim false fun b =>
-      isCollisionFor (fun d' => saePkFullFpBitHash (fam.fpHash d') (fam.sec d') (fam.fpBits d'))
-        saePkValidFpInput n d (bytesToBitsBE (lvCat [ctxSTA.ssid, m, kAp]))
-        (bytesToBitsBE (lvCat [ctxSTA.ssid, b.modifier, b.kAp])))
+    (g₂ := fun ⟨d, _, o⟩ => o.elim false fun ⟨kAp, m, out⟩ => (deriveKeys (getApMsg out.1)).elim
+      false fun dk => (unwrapAt dk.2 out.1).elim false fun w =>
+        isCol d (bytesToBitsBE (lvCat [ctxSTA.ssid, m, kAp]),
+          bytesToBitsBE (lvCat [ctxSTA.ssid, getMod out.1 w, getKAp out.1 w])))
     fun ⟨d, keys, opt⟩ hsupp hwin => by
       rcases opt with _ | ⟨kAp, m, out⟩
       · simp at hwin
-      rcases hunw : unwrap out.1 with _ | b
-      · simp [hunw] at hwin
-      simp only [Option.elim, hunw, Bool.and_eq_true] at hwin
-      dsimp only [joint] at hsupp
+      rcases hdk : deriveKeys (getApMsg out.1) with _ | dk
+      · simp [hdk] at hwin
+      rcases hunw : unwrapAt dk.2 out.1 with _ | w
+      · simp [hdk, hunw] at hwin
+      simp only [Option.elim, ok, hdk, hunw, Bool.and_eq_true] at hwin
+      dsimp only [saePkEvilTwinJoint] at hsupp
       supp_cases hsupp with ⟨d', hd', keys', hkeys', hrest⟩
-      cases hdec : bitsToBytesBE? keys'.1 with
-      | none => simp [hdec, Option.elim, Prod.mk.injEq] at hrest
-      | some kAp' =>
-        simp only [hdec, Option.elim] at hrest
-        supp_cases hrest with ⟨mod', hmod', out', _, rfl, rfl, rfl, rfl, rfl⟩
-        simpa only [Option.elim, extractSig, hunw] using saePk_evilTwin_cases fam ctxSTA.ssid m
-          keys'.1 (sm out.1 b) b.keyAuth out.2 kAp b.modifier b.kAp n d' hdec hwin.1
-          (hprov n d' hd' keys' hkeys' kAp hdec m hmod') (hcheck d' out.1 b _ hunw hwin.2).1
-          (hcheck d' out.1 b _ hunw hwin.2).2
+      rcases hdec : bitsToBytesBE? keys'.1 with _ | kAp'
+      · simp [hdec, Option.elim, Prod.mk.injEq] at hrest
+      simp only [hdec, Option.elim] at hrest
+      supp_cases hrest with ⟨mod', hmod', out', _, rfl, rfl, rfl, rfl, rfl⟩
+      have hc := hcheck d' dk.1 dk.2 out.1 w _ hunw hwin.2
+      simpa only [Option.elim, extractSig, isCol, hdk, hunw] using
+        saePk_evilTwin_cases fam ctxSTA.ssid m keys'.1 (sm out.1 w) (getSig out.1 w) out.2
+          kAp (getMod out.1 w) (getKAp out.1 w) n d' hdec hwin.1
+          (hprov n d' hd' keys' hkeys' kAp hdec m hmod') hc.1 hc.2
   simp only [Experiment.succProbability]
   convert hle using 3
-  · simp only [winGame, joint, runE, sm, pmf_norm, PMF.map, Function.comp_def]
-    refine congrArg _ (funext fun d => congrArg _ (funext fun k => ?_))
-    cases bitsToBytesBE? k.1 <;> simp only [Option.elim, pmf_norm]
-    exact congrArg _ (funext fun _ => congrArg _ (funext fun out => by
-      cases unwrap out.1 <;> simp [pmf_norm]))
-  · simp only [WordSignatureScheme.eufCmaGame, sigForger, joint, runE, pmf_norm, PMF.map,
+  · simpa only [winGame, ok, sm, pmf_norm, PMF.map, Function.comp_def] using
+      saePk_evilTwin_bind_eq fam deriveKeys provision getApMsg unwrapAt E false ok
+        (fun _ b => b) (fun _ => rfl) n
+  · simp only [WordSignatureScheme.eufCmaGame, sigForger, saePkEvilTwinJoint, pmf_norm, PMF.map,
       Function.comp_def, eval_interpret_sample_bind]
     pmf_swap
     rename_i d k
-    cases bitsToBytesBE? k.1 with
-    | none => simp [Option.elim, pmf_norm]
-    | some _ =>
-      simp only [Option.elim, eval_interpret_sample_bind, pmf_norm]
-      simp [pmf_norm, PMF.map, Function.comp_def]
-  · simp only [collisionGameFor, Game.withSetup, collisionExperiment, colFinder, joint, runE,
-      pmf_norm, PMF.map, Function.comp_def]
-    refine congrArg _ (funext fun d => congrArg _ (funext fun k => ?_))
-    cases bitsToBytesBE? k.1 <;> simp only [Option.elim, pmf_norm, isCollisionFor_self]
-    exact congrArg _ (funext fun _ => congrArg _ (funext fun out => by
-      cases unwrap out.1 <;> simp [pmf_norm, isCollisionFor_self]))
+    cases bitsToBytesBE? k.1 <;> simp only [Option.elim, eval_interpret_sample_bind]
+    · simp [pmf_norm]
+    · simp [pmf_norm, PMF.map, Function.comp_def]
+  · simpa only [collisionGameFor, Game.withSetup, collisionExperiment, colFinder,
+      isCol, pmf_norm, PMF.map, Function.comp_def] using
+      saePk_evilTwin_bind_eq fam deriveKeys provision getApMsg unwrapAt E ([], [])
+        (fun _ kAp m out _ w => (bytesToBitsBE (lvCat [ctxSTA.ssid, m, kAp]),
+          bytesToBitsBE (lvCat [ctxSTA.ssid, getMod out.1 w, getKAp out.1 w])))
+        isCol (fun d => isCollisionFor_self _ _ n d []) n
 
 /-- Concrete pointwise reduction lemma for `saePkEvilTwinGame`: under honest post-keyGen
 proof-of-work provisioning `hprov`, the evil-twin success probability is bounded by the EUF-CMA
@@ -1024,67 +1344,32 @@ probability of `saePkEvilTwinToFpCollision`. See `saepk_evilTwin_unforgeable` fo
 headline theorem. -/
 theorem succProbability_saePkEvilTwinGame_le {Param : Type} (p : DragonflyParams q G)
     (ks : SAEKeySchedule bKck bPmk bKek bConfirm) (fam : SAEPKHashFamily Param bKek)
-    (variant : SAEVariant) (ctxSTA : SAESessionCtx)
-    (kck : BitString bKck) (kek : BitString bKek) (staMsg : CommitMsg q G)
+    (variant : SAEVariant) (ctxSTA : SAESessionCtx) (staMsg : CommitMsg q G)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
     (provision : ℕ → Param → List Byte → ProbComp (List Byte))
     (hprov : SAEPKProvisionValid fam ctxSTA.ssid provision)
     (E : SAEPKEvilTwinForger Param q bConfirm G) (n : ℕ) :
-    Experiment.succProbability (saePkEvilTwinGame p ks fam variant ctxSTA kck kek staMsg
+    Experiment.succProbability (saePkEvilTwinGame p ks fam variant ctxSTA staMsg deriveKeys
         provision E n) ≤
       Experiment.succProbability (fam.sigScheme.eufCmaGame
-        (saePkEvilTwinToSigForger p fam ctxSTA kek staMsg provision E) n) +
+        (saePkEvilTwinToSigForger p fam ctxSTA staMsg deriveKeys provision E) n) +
       Game.succProbability (collisionGameFor (fun m => ProbComp.eval (fam.setup m))
         (fun d => saePkFullFpBitHash (fam.fpHash d) (fam.sec d) (fam.fpBits d))
         saePkValidFpInput
-        (saePkEvilTwinToFpCollision fam ctxSTA kek provision E) n) := by
-  let unwrap (forged : SAEPKEvilTwinOutput q bConfirm G) : Option SAEPKBundle :=
-    (fam.modWrap.unwrap kek forged.payload.encModifier).map fun m' =>
-      ⟨m', forged.payload.kAp, forged.payload.keyAuth⟩
-  have haux := saePk_evilTwin_unforgeability_aux p fam ctxSTA staMsg provision hprov
-    SAEPKEvilTwinOutput.apMsg unwrap
-    (fun d fp forged => saePkStaVerify p ks (fam.configAt d) variant ctxSTA kck kek forged.scAP
-      staMsg forged.apMsg fp forged.payload)
-    (fun d forged b fp hunw hsta => by
-      simp only [unwrap, Option.map_eq_some_iff] at hunw
-      obtain ⟨m', hm', rfl⟩ := hunw
-      dsimp only [saePkStaVerify, SAEPKHashFamily.configAt] at hsta
-      split_ifs at hsta with h1
-      rw [hm'] at hsta
-      dsimp only at hsta
-      split_ifs at hsta with h2
-      exact ⟨by simpa using h2, hsta⟩)
-    E n
-  convert haux using 2
-  · simp only [saePkEvilTwinGame, unwrap]
-    refine congrArg _ (funext fun d => congrArg _ (funext fun keys => ?_))
-    cases bitsToBytesBE? keys.1 with
-    | none => rfl
-    | some kAp =>
-      dsimp only
-      refine congrArg _ (funext fun modifier => congrArg _ (funext fun out => ?_))
-      cases fam.modWrap.unwrap kek out.1.payload.encModifier <;> rfl
-  · refine congrArg Experiment.succProbability
-      (congrArg (fun F => fam.sigScheme.eufCmaGame F n) (funext fun m => funext fun pkAp => ?_))
-    simp only [saePkEvilTwinToSigForger, saePkExtractSig, unwrap]
-    refine congrArg _ (funext fun d => ?_)
-    cases bitsToBytesBE? pkAp with
-    | none => rfl
-    | some kAp =>
-      dsimp only
-      refine congrArg _ (funext fun modifier => congrArg _ (funext fun forged => ?_))
-      cases fam.modWrap.unwrap kek forged.payload.encModifier <;> rfl
-  · refine congrArg Game.succProbability
-      (congrArg (fun F => collisionGameFor (fun m => ProbComp.eval (fam.setup m))
-        (fun d => saePkFullFpBitHash (fam.fpHash d) (fam.sec d) (fam.fpBits d))
-        saePkValidFpInput F n) (funext fun m => funext fun d => ?_))
-    simp only [saePkEvilTwinToFpCollision, unwrap]
-    refine congrArg _ (funext fun keys => ?_)
-    cases bitsToBytesBE? keys.1 with
-    | none => rfl
-    | some kAp =>
-      dsimp only
-      refine congrArg _ (funext fun modifier => congrArg _ (funext fun out => ?_))
-      cases fam.modWrap.unwrap kek out.1.payload.encModifier <;> rfl
+        (saePkEvilTwinToFpCollision fam ctxSTA deriveKeys provision E) n) := by
+  delta saePkEvilTwinGame saePkEvilTwinToSigForger saePkEvilTwinToFpCollision
+  delta saePkExtractSig
+  simpa only using
+    saePk_evilTwin_unforgeability_aux p fam ctxSTA staMsg deriveKeys provision hprov
+      SAEPKEvilTwinOutput.apMsg
+      (fun kek forged => fam.modWrap.unwrap kek forged.payload.encModifier)
+      (fun _ m' => m') (fun forged _ => forged.payload.kAp) (fun forged _ => forged.payload.keyAuth)
+      (fun d kck kek fp forged => saePkStaVerify p ks (fam.configAt d) variant ctxSTA kck kek
+        forged.scAP staMsg forged.apMsg fp forged.payload)
+      (fun d kck kek forged m' fp hm' hsta => by
+        simp only [saePkStaVerify, SAEPKHashFamily.configAt, hm'] at hsta
+        grind)
+      E n
 
 /-- Concrete pointwise reduction lemma for `saePkPlusEvilTwinGame`: under honest post-keyGen
 proof-of-work provisioning `hprov`, the evil-twin success probability is bounded by the EUF-CMA
@@ -1093,46 +1378,46 @@ probability of `saePkPlusEvilTwinToFpCollision`. See `saepkPlus_evilTwin_unforge
 asymptotic headline theorem. -/
 theorem succProbability_saePkPlusEvilTwinGame_le {Param : Type} (p : DragonflyParams q G)
     (ks : SAEKeySchedule bKck bPmk bKek bConfirm) (fam : SAEPKHashFamily Param bKek)
-    (variant : SAEVariant) (ctxSTA : SAESessionCtx)
-    (kck : BitString bKck) (kek : BitString bKek) (staMsg : CommitMsg q G)
+    (variant : SAEVariant) (ctxSTA : SAESessionCtx) (staMsg : CommitMsg q G)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
     (provision : ℕ → Param → List Byte → ProbComp (List Byte))
     (hprov : SAEPKProvisionValid fam ctxSTA.ssid provision)
     (E : SAEPKPlusEvilTwinForger Param q bConfirm G) (n : ℕ) :
-    Experiment.succProbability (saePkPlusEvilTwinGame p ks fam variant ctxSTA kck kek staMsg
+    Experiment.succProbability (saePkPlusEvilTwinGame p ks fam variant ctxSTA staMsg deriveKeys
         provision E n) ≤
       Experiment.succProbability (fam.sigScheme.eufCmaGame
-        (saePkPlusEvilTwinToSigForger p fam ctxSTA kek staMsg provision E) n) +
+        (saePkPlusEvilTwinToSigForger p fam ctxSTA staMsg deriveKeys provision E) n) +
       Game.succProbability (collisionGameFor (fun m => ProbComp.eval (fam.setup m))
         (fun d => saePkFullFpBitHash (fam.fpHash d) (fam.sec d) (fam.fpBits d))
         saePkValidFpInput
-        (saePkPlusEvilTwinToFpCollision fam ctxSTA kek provision E) n) :=
-  saePk_evilTwin_unforgeability_aux p fam ctxSTA staMsg provision hprov
-    SAEPKPlusEvilTwinOutput.apMsg
-    (fun forged : SAEPKPlusEvilTwinOutput q bConfirm G =>
-      fam.bundleWrap.unwrap kek forged.payload.encBundle)
-    (fun d fp forged => saePkPlusStaVerify p ks (fam.configAt d) variant ctxSTA kck kek forged.scAP
-      staMsg forged.apMsg fp forged.payload)
-    (fun d forged b fp hunw hsta => by
-      dsimp only [saePkPlusStaVerify, SAEPKHashFamily.configAt] at hsta
-      split_ifs at hsta with h1
-      rw [hunw] at hsta
-      dsimp only at hsta
-      split_ifs at hsta with h2
-      exact ⟨by simpa using h2, hsta⟩)
-    E n
+        (saePkPlusEvilTwinToFpCollision fam ctxSTA deriveKeys provision E) n) := by
+  delta saePkPlusEvilTwinGame saePkPlusEvilTwinToSigForger saePkPlusEvilTwinToFpCollision
+  delta saePkPlusExtractSig
+  simpa only using
+    saePk_evilTwin_unforgeability_aux p fam ctxSTA staMsg deriveKeys provision hprov
+      SAEPKPlusEvilTwinOutput.apMsg
+      (fun kek forged => fam.bundleWrap.unwrap kek forged.payload.encBundle)
+      (fun _ b => b.modifier) (fun _ b => b.kAp) (fun _ b => b.keyAuth)
+      (fun d kck kek fp forged => saePkPlusStaVerify p ks (fam.configAt d) variant ctxSTA kck kek
+        forged.scAP staMsg forged.apMsg fp forged.payload)
+      (fun d kck kek forged b fp hb hsta => by
+        simp only [saePkPlusStaVerify, SAEPKHashFamily.configAt, hb] at hsta
+        grind)
+      E n
 
 /-- **Asymptotic Evil-Twin Unforgeability of Standard WPA3 SAE-PK (EUF-CMA + Full-Prefix
 Collision Resistance):** over a keyed setup-parameterized `SAEPKHashFamily` with PPT setup, PPT
-honest proof-of-work modifier provisioning (`SAEPKProvisionValid`), component-level polynomial-time
-`fam.modWrap.unwrap kek` and `p.encode`, `WordSignatureScheme.EUFCMA`, and `CollisionResistantForOn`
-on byte-aligned full `8 * sec d + fpBits d` fingerprints (`saePkFullFpBitHash` /
-`saePkValidFpInput`), every oracle-PPT adaptive evil-twin adversary `E` succeeds in
-`saePkEvilTwinGame` with negligible probability. -/
+honest proof-of-work modifier provisioning (`SAEPKProvisionValid`), polynomial-time commit-indexed
+session-key derivation `deriveKeys`, uniform polynomial-time `(kek, ct) ↦ fam.modWrap.unwrap kek ct`
+and `p.encode`, `WordSignatureScheme.EUFCMA`, and `CollisionResistantForOn` on byte-aligned full
+`8 * sec d + fpBits d` fingerprints (`saePkFullFpBitHash` / `saePkValidFpInput`), every oracle-PPT
+adaptive evil-twin adversary `E` succeeds in `saePkEvilTwinGame` with negligible probability. -/
 theorem saepk_evilTwin_unforgeable [NeZero q] {Param : Type} {encParam : Param ↪ List Bool}
     {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
     (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
     (fam : SAEPKHashFamily Param bKek) (variant : SAEVariant) (ctxSTA : SAESessionCtx)
-    (kck : BitString bKck) (kek : BitString bKek) (staMsg : CommitMsg q G)
+    (staMsg : CommitMsg q G)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
     (provision : ℕ → Param → List Byte → ProbComp (List Byte))
     (hEuf : fam.sigScheme.EUFCMA)
     (hCR : CollisionResistantForOn encParam (fun n => ProbComp.eval (fam.setup n))
@@ -1141,33 +1426,38 @@ theorem saepk_evilTwin_unforgeable [NeZero q] {Param : Type} {encParam : Param �
     (hsetup : IsPPTOn encUnary encParam fam.setup)
     (hprovPPT : IsPPTOn (encSAEPKProvisionInput encParam) encByteList
       (fun x => provision x.1 x.2.1 x.2.2))
-    (hUnwrap : ComputableInPolyTime (fam.modWrap.unwrap kek) encByteList
-      (encSilentOption encByteList))
+    (hDeriveKeys : ComputableInPolyTime deriveKeys (encCommitMsg encZ encG)
+      (encSAEPKDerivedKeys bKck bKek))
+    (hUnwrap : ComputableInPolyTime
+      (fun x : BitString bKek × List Byte => fam.modWrap.unwrap x.1 x.2)
+      (encProd (encBitString bKek) encByteList) (encSilentOption encByteList))
     (hEncodeG : ComputableInPolyTime p.encode encG encByteList)
     (E : SAEPKEvilTwinForger Param q bConfirm G)
     (hE : IsOraclePPTOn (encSAEPKEvilTwinInput encParam) (encSAEPKEvilTwinOutput encZ encG)
       (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2)) :
     Negligible (fun n => Experiment.succProbability
-      (saePkEvilTwinGame p ks fam variant ctxSTA kck kek staMsg provision E n)) := by
+      (saePkEvilTwinGame p ks fam variant ctxSTA staMsg deriveKeys provision E n)) := by
   have _ := hEuf.negligible _
-    (isOraclePPT_saePkEvilTwinToSigForger p fam ctxSTA kek staMsg provision hsetup hprovPPT hUnwrap
-      hEncodeG hE)
+    (isOraclePPT_saePkEvilTwinToSigForger p fam ctxSTA staMsg deriveKeys provision hsetup hprovPPT
+      hDeriveKeys hUnwrap hEncodeG hE)
   have _ := hCR.negligible _
-    (isPPTOn_saePkEvilTwinToFpCollision fam ctxSTA kek provision hprovPPT hUnwrap hE)
+    (isPPTOn_saePkEvilTwinToFpCollision fam ctxSTA deriveKeys provision hprovPPT hDeriveKeys
+      hUnwrap hE)
   negligible using fun n =>
-    succProbability_saePkEvilTwinGame_le p ks fam variant ctxSTA kck kek staMsg provision
+    succProbability_saePkEvilTwinGame_le p ks fam variant ctxSTA staMsg deriveKeys provision
       hprovValid E n
 
 /-- **Asymptotic Evil-Twin Unforgeability of Hardened `SAE-PK+` (EUF-CMA + Full-Prefix Collision
 Resistance):** under the same setup-parameterized `EUFCMA` and full-prefix byte-aligned
-`CollisionResistantForOn` assumptions with component-level polynomial-time
-`fam.bundleWrap.unwrap kek` and `p.encode`, every oracle-PPT adaptive evil-twin adversary `E`
-succeeds in `saePkPlusEvilTwinGame` with negligible probability. -/
+`CollisionResistantForOn` assumptions with polynomial-time commit-indexed `deriveKeys`, uniform
+polynomial-time `(kek, ct) ↦ fam.bundleWrap.unwrap kek ct`, and `p.encode`, every oracle-PPT
+adaptive evil-twin adversary `E` succeeds in `saePkPlusEvilTwinGame` with negligible probability. -/
 theorem saepkPlus_evilTwin_unforgeable [NeZero q] {Param : Type} {encParam : Param ↪ List Bool}
     {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
     (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
     (fam : SAEPKHashFamily Param bKek) (variant : SAEVariant) (ctxSTA : SAESessionCtx)
-    (kck : BitString bKck) (kek : BitString bKek) (staMsg : CommitMsg q G)
+    (staMsg : CommitMsg q G)
+    (deriveKeys : CommitMsg q G → Option (BitString bKck × BitString bKek))
     (provision : ℕ → Param → List Byte → ProbComp (List Byte))
     (hEuf : fam.sigScheme.EUFCMA)
     (hCR : CollisionResistantForOn encParam (fun n => ProbComp.eval (fam.setup n))
@@ -1176,22 +1466,104 @@ theorem saepkPlus_evilTwin_unforgeable [NeZero q] {Param : Type} {encParam : Par
     (hsetup : IsPPTOn encUnary encParam fam.setup)
     (hprovPPT : IsPPTOn (encSAEPKProvisionInput encParam) encByteList
       (fun x => provision x.1 x.2.1 x.2.2))
-    (hUnwrap : ComputableInPolyTime (fam.bundleWrap.unwrap kek) encByteList
-      (encSilentOption encSAEPKBundle))
+    (hDeriveKeys : ComputableInPolyTime deriveKeys (encCommitMsg encZ encG)
+      (encSAEPKDerivedKeys bKck bKek))
+    (hUnwrap : ComputableInPolyTime
+      (fun x : BitString bKek × List Byte => fam.bundleWrap.unwrap x.1 x.2)
+      (encProd (encBitString bKek) encByteList) (encSilentOption encSAEPKBundle))
     (hEncodeG : ComputableInPolyTime p.encode encG encByteList)
     (E : SAEPKPlusEvilTwinForger Param q bConfirm G)
     (hE : IsOraclePPTOn (encSAEPKEvilTwinInput encParam) (encSAEPKPlusEvilTwinOutput encZ encG)
       (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2)) :
     Negligible (fun n => Experiment.succProbability
-      (saePkPlusEvilTwinGame p ks fam variant ctxSTA kck kek staMsg provision E n)) := by
+      (saePkPlusEvilTwinGame p ks fam variant ctxSTA staMsg deriveKeys provision E n)) := by
   have _ := hEuf.negligible _
-    (isOraclePPT_saePkPlusEvilTwinToSigForger p fam ctxSTA kek staMsg provision hsetup hprovPPT
-      hUnwrap hEncodeG hE)
+    (isOraclePPT_saePkPlusEvilTwinToSigForger p fam ctxSTA staMsg deriveKeys provision hsetup
+      hprovPPT hDeriveKeys hUnwrap hEncodeG hE)
   have _ := hCR.negligible _
-    (isPPTOn_saePkPlusEvilTwinToFpCollision fam ctxSTA kek provision hprovPPT hUnwrap hE)
+    (isPPTOn_saePkPlusEvilTwinToFpCollision fam ctxSTA deriveKeys provision hprovPPT hDeriveKeys
+      hUnwrap hE)
   negligible using fun n =>
-    succProbability_saePkPlusEvilTwinGame_le p ks fam variant ctxSTA kck kek staMsg provision
+    succProbability_saePkPlusEvilTwinGame_le p ks fam variant ctxSTA staMsg deriveKeys provision
       hprovValid E n
+
+/-- **Canonical Victim-STA Specialization of Standard WPA3 SAE-PK Evil-Twin Unforgeability:**
+instantiates `saepk_evilTwin_unforgeable` with `staMsg := commit pwe secSTA` and
+`deriveKeys := saePkDeriveSessionKeys p ks variant ctxSTA pwe secSTA` (`processCommitGroup` +
+`saeDeriveKeys`) from component-level polynomial-time group and KDF primitives. -/
+theorem saepk_evilTwin_unforgeable_sta [NeZero q] [DecidableEq G] {Param : Type}
+    {encParam : Param ↪ List Bool} {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
+    (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
+    (fam : SAEPKHashFamily Param bKek) (variant : SAEVariant) (ctxSTA : SAESessionCtx)
+    (pwe : G) (secSTA : CommitSecrets q)
+    (provision : ℕ → Param → List Byte → ProbComp (List Byte))
+    (hEuf : fam.sigScheme.EUFCMA)
+    (hCR : CollisionResistantForOn encParam (fun n => ProbComp.eval (fam.setup n))
+      (fun d => saePkFullFpBitHash (fam.fpHash d) (fam.sec d) (fam.fpBits d)) saePkValidFpInput)
+    (hprovValid : SAEPKProvisionValid fam ctxSTA.ssid provision)
+    (hsetup : IsPPTOn encUnary encParam fam.setup)
+    (hprovPPT : IsPPTOn (encSAEPKProvisionInput encParam) encByteList
+      (fun x => provision x.1 x.2.1 x.2.2))
+    (hDeriveShared : ComputableInPolyTime (deriveSharedGroup pwe secSTA.rand)
+      (encCommitMsg encZ encG) encG)
+    (hEncodeG : ComputableInPolyTime p.encode encG encByteList)
+    (hEncodeShared : ComputableInPolyTime p.encodeShared encG encByteList)
+    (hKdf : ComputableInPolyTime (fun y : List Byte × List Byte => ks.kdfSAEPK y.1 y.2)
+      (encProd encByteList encByteList) (encSAEPKKdfOutput bKck bPmk bKek))
+    (hUnwrap : ComputableInPolyTime
+      (fun x : BitString bKek × List Byte => fam.modWrap.unwrap x.1 x.2)
+      (encProd (encBitString bKek) encByteList) (encSilentOption encByteList))
+    (E : SAEPKEvilTwinForger Param q bConfirm G)
+    (hE : IsOraclePPTOn (encSAEPKEvilTwinInput encParam) (encSAEPKEvilTwinOutput encZ encG)
+      (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2)) :
+    Negligible (fun n => Experiment.succProbability
+      (saePkEvilTwinGame p ks fam variant ctxSTA (commit pwe secSTA)
+        (saePkDeriveSessionKeys p ks variant ctxSTA pwe secSTA) provision E n)) :=
+  saepk_evilTwin_unforgeable p ks fam variant ctxSTA (commit pwe secSTA)
+    (saePkDeriveSessionKeys p ks variant ctxSTA pwe secSTA) provision hEuf hCR hprovValid hsetup
+    hprovPPT
+    (computableInPolyTime_saePkDeriveSessionKeys p ks variant ctxSTA pwe secSTA hDeriveShared
+      hEncodeG hEncodeShared hKdf)
+    hUnwrap hEncodeG E hE
+
+/-- **Canonical Victim-STA Specialization of Hardened `SAE-PK+` Evil-Twin Unforgeability:**
+instantiates `saepkPlus_evilTwin_unforgeable` with `staMsg := commit pwe secSTA` and
+`deriveKeys := saePkDeriveSessionKeys p ks variant ctxSTA pwe secSTA` (`processCommitGroup` +
+`saeDeriveKeys`) from component-level polynomial-time group and KDF primitives. -/
+theorem saepkPlus_evilTwin_unforgeable_sta [NeZero q] [DecidableEq G] {Param : Type}
+    {encParam : Param ↪ List Bool} {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
+    (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
+    (fam : SAEPKHashFamily Param bKek) (variant : SAEVariant) (ctxSTA : SAESessionCtx)
+    (pwe : G) (secSTA : CommitSecrets q)
+    (provision : ℕ → Param → List Byte → ProbComp (List Byte))
+    (hEuf : fam.sigScheme.EUFCMA)
+    (hCR : CollisionResistantForOn encParam (fun n => ProbComp.eval (fam.setup n))
+      (fun d => saePkFullFpBitHash (fam.fpHash d) (fam.sec d) (fam.fpBits d)) saePkValidFpInput)
+    (hprovValid : SAEPKProvisionValid fam ctxSTA.ssid provision)
+    (hsetup : IsPPTOn encUnary encParam fam.setup)
+    (hprovPPT : IsPPTOn (encSAEPKProvisionInput encParam) encByteList
+      (fun x => provision x.1 x.2.1 x.2.2))
+    (hDeriveShared : ComputableInPolyTime (deriveSharedGroup pwe secSTA.rand)
+      (encCommitMsg encZ encG) encG)
+    (hEncodeG : ComputableInPolyTime p.encode encG encByteList)
+    (hEncodeShared : ComputableInPolyTime p.encodeShared encG encByteList)
+    (hKdf : ComputableInPolyTime (fun y : List Byte × List Byte => ks.kdfSAEPK y.1 y.2)
+      (encProd encByteList encByteList) (encSAEPKKdfOutput bKck bPmk bKek))
+    (hUnwrap : ComputableInPolyTime
+      (fun x : BitString bKek × List Byte => fam.bundleWrap.unwrap x.1 x.2)
+      (encProd (encBitString bKek) encByteList) (encSilentOption encSAEPKBundle))
+    (E : SAEPKPlusEvilTwinForger Param q bConfirm G)
+    (hE : IsOraclePPTOn (encSAEPKEvilTwinInput encParam) (encSAEPKPlusEvilTwinOutput encZ encG)
+      (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2)) :
+    Negligible (fun n => Experiment.succProbability
+      (saePkPlusEvilTwinGame p ks fam variant ctxSTA (commit pwe secSTA)
+        (saePkDeriveSessionKeys p ks variant ctxSTA pwe secSTA) provision E n)) :=
+  saepkPlus_evilTwin_unforgeable p ks fam variant ctxSTA (commit pwe secSTA)
+    (saePkDeriveSessionKeys p ks variant ctxSTA pwe secSTA) provision hEuf hCR hprovValid hsetup
+    hprovPPT
+    (computableInPolyTime_saePkDeriveSessionKeys p ks variant ctxSTA pwe secSTA hDeriveShared
+      hEncodeG hEncodeShared hKdf)
+    hUnwrap hEncodeG E hE
 
 /-- Lazy-ROM SAE-PK fingerprint target game: given `sec` leading zero bytes and a target
 `fpBits`-bit fingerprint `expectedFp`, an attacker `F` makes at most `qMax` queries to a `w`-bit
@@ -2360,7 +2732,7 @@ private def pkKeySchedule : SAEKeySchedule 4 4 4 4 where
     (BitString.ofList 4 b, BitString.ofList 4 (b.drop 4))
   kdfSAEPK shared ctx :=
     let b := bytesToBitsBE (shared ++ ctx)
-    (BitString.ofList 4 b, BitString.ofList 4 (b.drop 4), BitString.ofList 4 (b.drop 8))
+    (BitString.ofList 4 (b.drop 4), BitString.ofList 4 b, BitString.ofList 4 (b.drop 4))
   confirmMac kck inp :=
     BitString.ofList 4 (List.ofFn kck ++ bytesToBitsBE inp)
 
@@ -2373,6 +2745,34 @@ private def pkSecA : CommitSecrets 7 :=
 
 private def pkSecB : CommitSecrets 7 :=
   ⟨⟨5, 3, by decide, by decide⟩, ⟨4, 2, by decide, by decide⟩⟩
+
+private def pkSecBAlt (alt : Bool) : CommitSecrets 7 :=
+  if alt then ⟨⟨4, 2, by decide, by decide⟩, ⟨2, 4, by decide, by decide⟩⟩ else pkSecB
+
+private def pkDeriveKeys : CommitMsg 7 (ZMod 7) → Option (BitString 4 × BitString 4) :=
+  saePkDeriveSessionKeys pkParamsZ7 pkKeySchedule .saev3 pkCtxSta (1 : ZMod 7) pkSecA
+
+private theorem pkDeriveKeys_msgB :
+    pkDeriveKeys (commit (1 : ZMod 7) pkSecB) =
+      let (kck, _, kek) := pkKeySchedule.kdfSAEPK (encZ7 (3 : ZMod 7))
+        (saeKdfContext pkParamsZ7 .saev3 pkCtxSta (commit (1 : ZMod 7) pkSecA)
+          (commit (1 : ZMod 7) pkSecB))
+      some (kck, kek) := by
+  simp only [pkDeriveKeys, saePkDeriveSessionKeys_eq,
+    processCommitGroup_honest_eq_some (1 : ZMod 7) pkSecA pkSecB (by decide) (by decide)
+      (by decide), Option.map_some]
+  rfl
+
+private theorem pkDeriveKeys_msgB2 :
+    pkDeriveKeys (commit (1 : ZMod 7) (pkSecBAlt true)) =
+      let (kck, _, kek) := pkKeySchedule.kdfSAEPK (encZ7 (1 : ZMod 7))
+        (saeKdfContext pkParamsZ7 .saev3 pkCtxSta (commit (1 : ZMod 7) pkSecA)
+          (commit (1 : ZMod 7) (pkSecBAlt true)))
+      some (kck, kek) := by
+  simp only [pkDeriveKeys, saePkDeriveSessionKeys_eq,
+    processCommitGroup_honest_eq_some (1 : ZMod 7) pkSecA (pkSecBAlt true) (by decide) (by decide)
+      (by decide), Option.map_some]
+  rfl
 
 private def pkTrivialWordSig : WordSignatureScheme where
   keyGen _ := pure (bytesToBitsBE [0xaa], [true])
@@ -2472,6 +2872,17 @@ private def pkTestFamily (S : WordSignatureScheme)
 private def pkProvSelf : ℕ → Unit → List Byte → ProbComp (List Byte) :=
   fun _ _ kAp => pure kAp
 
+private theorem pkNonConstFpHash_check (kAp : List Byte) :
+    saePkCheckFingerprint (pkNonConstFpHash pkCtxSta.ssid) 1 8 pkCtxSta.ssid kAp kAp
+      (saePkExpectedFp (pkNonConstFpHash pkCtxSta.ssid) 1 8 pkCtxSta.ssid kAp kAp) = true := by
+  refine (saePkCheckFingerprint_eq_true_iff ..).mpr ⟨?_, ?_⟩
+  · rw [pkNonConstFpHash_self]
+    simp only [List.length_append, List.length_replicate, List.length_take]
+    omega
+  · dsimp only [saePkFingerprint, saePkExpectedFp]
+    rw [pkNonConstFpHash_self]
+    simp
+
 private theorem pkProvSelf_valid (S : WordSignatureScheme)
     (hba : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
       (bitsToBytesBE? keys.1).isSome = true) :
@@ -2479,26 +2890,19 @@ private theorem pkProvSelf_valid (S : WordSignatureScheme)
   intro n d _ keys _ kAp _ m hm
   simp only [pkProvSelf, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hm
   subst hm
-  refine (saePkCheckFingerprint_eq_true_iff ..).mpr ⟨?_, ?_⟩
-  · dsimp only [pkTestFamily]
-    rw [pkNonConstFpHash_self]
-    simp only [List.length_append, List.length_replicate, List.length_take]
-    omega
-  · dsimp only [pkTestFamily, saePkFingerprint, saePkExpectedFp]
-    rw [pkNonConstFpHash_self]
-    simp
+  exact pkNonConstFpHash_check m
 
-/-- Positive evil-twin reduction witness with non-constant `pkNonConstFpHash` and `kAp`-dependent
-provisioning `pkProvSelf`: concrete reduction RHS is strictly `< 1` (`0 < 1`) even when the
-adversary proposes a distinct key `[0xbb] ≠ [0xaa]`, and `saepk_rom_fp_target_le` is `< 1`. -/
+/-- Positive evil-twin reduction witness with non-constant `pkNonConstFpHash`, `kAp`-dependent
+provisioning `pkProvSelf`, and victim-STA commit-dependent key derivation `pkDeriveKeys`:
+concrete reduction RHS is strictly `< 1` (`0 < 1`) even when the adversary proposes a distinct key
+`[0xbb] ≠ [0xaa]`, and `saepk_rom_fp_target_le` is `< 1`. -/
 private example :
     let fam := pkTestFamily pkTrivialWordSig fun _ _ hk => by
       simp only [pkTrivialWordSig, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hk
       subst hk; simp
     let msgA := commit (1 : ZMod 7) pkSecA
     let msgB := commit (1 : ZMod 7) pkSecB
-    let kck : BitString 4 := fun _ => false
-    let kek : BitString 4 := fun _ => true
+    let kek : BitString 4 := (pkDeriveKeys msgB).elim (fun _ => false) Prod.snd
     let E : SAEPKEvilTwinForger Unit 7 4 (ZMod 7) :=
       fun _ _ _ _ => pure ⟨msgB, 1, ⟨fun _ => false, [0xbb], [], [0x42]⟩⟩
     let EP : SAEPKPlusEvilTwinForger Unit 7 4 (ZMod 7) :=
@@ -2507,73 +2911,76 @@ private example :
     let F1 : FunctionOracleComp Unit (List Bool) :=
       ProbOracleComp.query ((), []) >>= fun _ => pure []
     Experiment.succProbability (saePkEvilTwinGame pkParamsZ7 pkKeySchedule fam .saev3 pkCtxSta
-        kck kek msgA pkProvSelf E 1) ≤
+        msgA pkDeriveKeys pkProvSelf E 1) ≤
       Experiment.succProbability (fam.sigScheme.eufCmaGame
-        (saePkEvilTwinToSigForger pkParamsZ7 fam pkCtxSta kek msgA pkProvSelf E) 1) +
+        (saePkEvilTwinToSigForger pkParamsZ7 fam pkCtxSta msgA pkDeriveKeys pkProvSelf E) 1) +
       Game.succProbability (collisionGameFor (fun m => ProbComp.eval (fam.setup m))
         (fun d => saePkFullFpBitHash (fam.fpHash d) (fam.sec d) (fam.fpBits d))
         saePkValidFpInput
-        (saePkEvilTwinToFpCollision fam pkCtxSta kek pkProvSelf E) 1) ∧
+        (saePkEvilTwinToFpCollision fam pkCtxSta pkDeriveKeys pkProvSelf E) 1) ∧
     Experiment.succProbability (fam.sigScheme.eufCmaGame
-        (saePkEvilTwinToSigForger pkParamsZ7 fam pkCtxSta kek msgA pkProvSelf E) 1) +
+        (saePkEvilTwinToSigForger pkParamsZ7 fam pkCtxSta msgA pkDeriveKeys pkProvSelf E) 1) +
       Game.succProbability (collisionGameFor (fun m => ProbComp.eval (fam.setup m))
         (fun d => saePkFullFpBitHash (fam.fpHash d) (fam.sec d) (fam.fpBits d))
         saePkValidFpInput
-        (saePkEvilTwinToFpCollision fam pkCtxSta kek pkProvSelf E) 1) < 1 ∧
+        (saePkEvilTwinToFpCollision fam pkCtxSta pkDeriveKeys pkProvSelf E) 1) < 1 ∧
     Experiment.succProbability (saePkPlusEvilTwinGame pkParamsZ7 pkKeySchedule fam .saev3 pkCtxSta
-        kck kek msgA pkProvSelf EP 1) ≤
+        msgA pkDeriveKeys pkProvSelf EP 1) ≤
       Experiment.succProbability (fam.sigScheme.eufCmaGame
-        (saePkPlusEvilTwinToSigForger pkParamsZ7 fam pkCtxSta kek msgA pkProvSelf EP) 1) +
+        (saePkPlusEvilTwinToSigForger pkParamsZ7 fam pkCtxSta msgA pkDeriveKeys pkProvSelf EP) 1) +
       Game.succProbability (collisionGameFor (fun m => ProbComp.eval (fam.setup m))
         (fun d => saePkFullFpBitHash (fam.fpHash d) (fam.sec d) (fam.fpBits d))
         saePkValidFpInput
-        (saePkPlusEvilTwinToFpCollision fam pkCtxSta kek pkProvSelf EP) 1) ∧
+        (saePkPlusEvilTwinToFpCollision fam pkCtxSta pkDeriveKeys pkProvSelf EP) 1) ∧
     Game.succProbability (saePkRomFpTargetGame 12 1 4 (fun _ => false) F1) ≤
       ((1 + 1 : ℕ) : ℝ≥0) / (2 ^ (8 * 1 + 4) : ℝ≥0) ∧
     (((1 + 1 : ℕ) : ℝ≥0) / (2 ^ (8 * 1 + 4) : ℝ≥0) < 1) := by
-  intro fam msgA msgB kck kek E EP F1
+  intro fam msgA msgB kek E EP F1
   have hQ1 : F1.IsQueryBounded 1 :=
     (ProbOracleComp.isCostBounded_query (fun _ => 1) ((), [])).bind fun _ => .pure [] 0
   have heuf0 : Experiment.succProbability (fam.sigScheme.eufCmaGame
-      (saePkEvilTwinToSigForger pkParamsZ7 fam pkCtxSta kek msgA pkProvSelf E) 1) = 0 := by
+      (saePkEvilTwinToSigForger pkParamsZ7 fam pkCtxSta msgA pkDeriveKeys pkProvSelf E) 1) = 0 := by
     have h0 : ProbComp.eval (fam.sigScheme.eufCmaGame
-        (saePkEvilTwinToSigForger pkParamsZ7 fam pkCtxSta kek msgA pkProvSelf E) 1) =
+        (saePkEvilTwinToSigForger pkParamsZ7 fam pkCtxSta msgA pkDeriveKeys pkProvSelf E) 1) =
         PMF.pure false := by
       simp only [WordSignatureScheme.eufCmaGame, saePkEvilTwinToSigForger, saePkExtractSig, fam,
         pkTestFamily, pkTrivialWordSig, pkProvSelf, E, OracleComp.interpret_pure, StateT.run_pure,
-        pmf_norm, bitsToBytesBE?_bytesToBitsBE, ProbOracleComp.sample_pure, pure_bind]
+        pmf_norm, bitsToBytesBE?_bytesToBitsBE, ProbOracleComp.sample_pure, pure_bind, Option.elim]
       congr 1
       decide
     simp [Experiment.succProbability, h0, Game.succProbability]
   have hcol0 : Game.succProbability (collisionGameFor (fun m => ProbComp.eval (fam.setup m))
       (fun d => saePkFullFpBitHash (fam.fpHash d) (fam.sec d) (fam.fpBits d))
       saePkValidFpInput
-      (saePkEvilTwinToFpCollision fam pkCtxSta kek pkProvSelf E) 1) = 0 := by
+      (saePkEvilTwinToFpCollision fam pkCtxSta pkDeriveKeys pkProvSelf E) 1) = 0 := by
     have h0 : collisionGameFor (fun m => ProbComp.eval (fam.setup m))
         (fun d => saePkFullFpBitHash (fam.fpHash d) (fam.sec d) (fam.fpBits d))
         saePkValidFpInput
-        (saePkEvilTwinToFpCollision fam pkCtxSta kek pkProvSelf E) 1 = PMF.pure false := by
+        (saePkEvilTwinToFpCollision fam pkCtxSta pkDeriveKeys pkProvSelf E) 1 = PMF.pure false := by
       simp only [collisionGameFor, Game.withSetup, collisionExperiment, saePkEvilTwinToFpCollision,
-        fam, pkTestFamily, pkTrivialWordSig, pkProvSelf, E, OracleComp.interpret_pure,
-        StateT.run_pure, pmf_norm, bitsToBytesBE?_bytesToBitsBE, isCollisionFor,
-        saePkFullFpBitHash_bytesToBitsBE, saePkValidFpInput_bytesToBitsBE, pkNonConstFpHash_self]
+        fam, pkTestFamily, pkTrivialWordSig, pkProvSelf, E, msgB, pkDeriveKeys_msgB,
+        OracleComp.interpret_pure, StateT.run_pure, pmf_norm, bitsToBytesBE?_bytesToBitsBE,
+        isCollisionFor, saePkFullFpBitHash_bytesToBitsBE, saePkValidFpInput_bytesToBitsBE,
+        pkNonConstFpHash_self, Option.elim]
       congr 1
     simp [h0, Game.succProbability]
   exact ⟨
-    succProbability_saePkEvilTwinGame_le pkParamsZ7 pkKeySchedule fam .saev3 pkCtxSta kck kek msgA
-      pkProvSelf (pkProvSelf_valid _ _) E 1,
+    succProbability_saePkEvilTwinGame_le pkParamsZ7 pkKeySchedule fam .saev3 pkCtxSta msgA
+      pkDeriveKeys pkProvSelf (pkProvSelf_valid _ _) E 1,
     by
       rw [heuf0, hcol0, add_zero]
       norm_num,
-    succProbability_saePkPlusEvilTwinGame_le pkParamsZ7 pkKeySchedule fam .saev3 pkCtxSta kck kek
-      msgA pkProvSelf (pkProvSelf_valid _ _) EP 1,
+    succProbability_saePkPlusEvilTwinGame_le pkParamsZ7 pkKeySchedule fam .saev3 pkCtxSta msgA
+      pkDeriveKeys pkProvSelf (pkProvSelf_valid _ _) EP 1,
     saepk_rom_fp_target_le (w := 12) (sec := 1) (fpBits := 4) (fun _ => false) F1 hQ1,
     by norm_num⟩
 
 /-- Negative evil-twin witnesses: under `pkAlwaysTrueSig` (`verify := true`) with `kAp`-dependent
-modifier provisioning `pkProvSelf`, 0-query evil twins win BOTH `saePkEvilTwinGame` and
-`saePkPlusEvilTwinGame` with exact probability `1`; under `pkTrivialWordSig`, a 1-query replay
-forger is rejected with exact probability `0`. -/
+modifier provisioning `pkProvSelf` and `pkDeriveKeys`, 0-query evil twins win BOTH
+`saePkEvilTwinGame` and `saePkPlusEvilTwinGame` with exact probability `1`; under
+`pkTrivialWordSig`, a 1-query replay forger is rejected with exact probability `0`; and a
+reflection evil twin returning `msgA` is rejected with probability `0` even under
+`pkAlwaysTrueSig`. -/
 private example :
     let famTrue := pkTestFamily pkAlwaysTrueSig fun _ _ hk => by
       simp only [pkAlwaysTrueSig, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hk
@@ -2585,8 +2992,8 @@ private example :
       simp
     let msgA := commit (1 : ZMod 7) pkSecA
     let msgB := commit (1 : ZMod 7) pkSecB
-    let kck : BitString 4 := fun _ => false
-    let kek : BitString 4 := fun _ => true
+    let kck : BitString 4 := (pkDeriveKeys msgB).elim (fun _ => false) Prod.fst
+    let kek : BitString 4 := (pkDeriveKeys msgB).elim (fun _ => false) Prod.snd
     let cAP := saeMakeConfirm pkParamsZ7 pkKeySchedule .saev3 pkCtxSta.peerCtx kck 1 msgB msgA
     let EWin : SAEPKEvilTwinForger Unit 7 4 (ZMod 7) :=
       fun _ _ _ m => pure ⟨msgB, 1, ⟨cAP, [0xaa], [], m⟩⟩
@@ -2596,35 +3003,48 @@ private example :
       let sigMsg := saePkSigData pkParamsZ7 msgB msgA m [0xaa] pkCtxSta.peerMac pkCtxSta.ownMac
       let sig ← ProbOracleComp.query ((), sigMsg)
       return ⟨msgB, 1, ⟨cAP, [0xaa], sig, m⟩⟩
+    let EReflect : SAEPKEvilTwinForger Unit 7 4 (ZMod 7) :=
+      fun _ _ _ m => pure ⟨msgA, 1, ⟨cAP, [0xaa], [], m⟩⟩
     Experiment.succProbability (saePkEvilTwinGame pkParamsZ7 pkKeySchedule famTrue .saev3 pkCtxSta
-        kck kek msgA pkProvSelf EWin 1) = 1 ∧
+        msgA pkDeriveKeys pkProvSelf EWin 1) = 1 ∧
     Experiment.succProbability (saePkPlusEvilTwinGame pkParamsZ7 pkKeySchedule famTrue .saev3
-        pkCtxSta kck kek msgA pkProvSelf EPWin 1) = 1 ∧
+        pkCtxSta msgA pkDeriveKeys pkProvSelf EPWin 1) = 1 ∧
     Experiment.succProbability (saePkEvilTwinGame pkParamsZ7 pkKeySchedule famTriv .saev3 pkCtxSta
-        kck kek msgA pkProvSelf EReplay 1) = 0 := by
-  intro famTrue famTriv msgA msgB kck kek cAP EWin EPWin EReplay
+        msgA pkDeriveKeys pkProvSelf EReplay 1) = 0 ∧
+    Experiment.succProbability (saePkEvilTwinGame pkParamsZ7 pkKeySchedule famTrue .saev3 pkCtxSta
+        msgA pkDeriveKeys pkProvSelf EReflect 1) = 0 := by
+  intro famTrue famTriv msgA msgB kck kek cAP EWin EPWin EReplay EReflect
+  have hdk : pkDeriveKeys msgB = some (kck, kek) := by
+    simp only [kck, kek, msgB, pkDeriveKeys_msgB, Option.elim]
   have h1 : ProbComp.eval (saePkEvilTwinGame pkParamsZ7 pkKeySchedule famTrue .saev3 pkCtxSta
-      kck kek msgA pkProvSelf EWin 1) = PMF.pure true := by
-    simp [saePkEvilTwinGame, famTrue, pkTestFamily, pkAlwaysTrueSig, pkProvSelf, EWin,
-      OracleComp.interpret_pure, StateT.run_pure, pmf_norm, saePkStaVerify, saeVerifyConfirm,
-      SAEPKHashFamily.configAt, cAP]
+      msgA pkDeriveKeys pkProvSelf EWin 1) = PMF.pure true := by
+    simp only [saePkEvilTwinGame, famTrue, pkTestFamily, pkAlwaysTrueSig, pkProvSelf, EWin,
+      OracleComp.interpret_pure, StateT.run_pure, pmf_norm, bitsToBytesBE?_bytesToBitsBE, hdk,
+      saePkStaVerify, saeVerifyConfirm, SAEPKHashFamily.configAt, cAP, decide_true, Bool.not_true,
+      Bool.false_eq_true, ↓reduceIte, Option.elim]
     congr 1
   have h2 : ProbComp.eval (saePkPlusEvilTwinGame pkParamsZ7 pkKeySchedule famTrue .saev3 pkCtxSta
-      kck kek msgA pkProvSelf EPWin 1) = PMF.pure true := by
-    simp [saePkPlusEvilTwinGame, famTrue, pkTestFamily, pkAlwaysTrueSig, pkProvSelf, EPWin,
-      OracleComp.interpret_pure, StateT.run_pure, pmf_norm, saePkPlusStaVerify, saeVerifyConfirm,
-      SAEPKHashFamily.configAt, pkTestBundleWrap.unwrap_wrap, cAP]
+      msgA pkDeriveKeys pkProvSelf EPWin 1) = PMF.pure true := by
+    simp only [saePkPlusEvilTwinGame, famTrue, pkTestFamily, pkAlwaysTrueSig, pkProvSelf, EPWin,
+      OracleComp.interpret_pure, StateT.run_pure, pmf_norm, bitsToBytesBE?_bytesToBitsBE, hdk,
+      saePkPlusStaVerify, saeVerifyConfirm, SAEPKHashFamily.configAt, pkTestBundleWrap.unwrap_wrap,
+      cAP, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.elim]
     congr 1
   have h3 : ProbComp.eval (saePkEvilTwinGame pkParamsZ7 pkKeySchedule famTriv .saev3 pkCtxSta
-      kck kek msgA pkProvSelf EReplay 1) = PMF.pure false := by
+      msgA pkDeriveKeys pkProvSelf EReplay 1) = PMF.pure false := by
     simp only [saePkEvilTwinGame, famTriv, pkTestFamily, pkTrivialWordSig, pkProvSelf, EReplay,
       OracleComp.interpret_bind, ProbOracleComp.interpret_query, OracleComp.interpret_pure,
       StateT.run_bind, StateT.run_pure, WordSignatureScheme.signingOracle,
-      SignatureScheme.signingOracleOf, pmf_norm, bitsToBytesBE?_bytesToBitsBE]
+      SignatureScheme.signingOracleOf, pmf_norm, bitsToBytesBE?_bytesToBitsBE, hdk, Option.elim]
     simp [StateT.run, SignatureScheme.signingOracleOn, pmf_norm]
+  have h4 : ProbComp.eval (saePkEvilTwinGame pkParamsZ7 pkKeySchedule famTrue .saev3 pkCtxSta
+      msgA pkDeriveKeys pkProvSelf EReflect 1) = PMF.pure false := by
+    simp [saePkEvilTwinGame, famTrue, pkTestFamily, pkAlwaysTrueSig, pkProvSelf, EReflect,
+      OracleComp.interpret_pure, StateT.run_pure, pmf_norm, pkDeriveKeys, msgA]
   exact ⟨by simp [Experiment.succProbability, h1, Game.succProbability],
     by simp [Experiment.succProbability, h2, Game.succProbability],
-    by simp [Experiment.succProbability, h3, Game.succProbability]⟩
+    by simp [Experiment.succProbability, h3, Game.succProbability],
+    by simp [Experiment.succProbability, h4, Game.succProbability]⟩
 
 /-- Positive and negative offline modifier-dictionary recovery witnesses on `ZMod 7`:
 `pkTrivialWordSig` achieves probability `1` recovery via `saepk_offline_modifier_recovery_ge` on
@@ -2754,48 +3174,68 @@ private def pkDecodeSAEPKBundle : Decoder encSAEPKBundle :=
     (fun t => ⟨t.1, t.2.1, t.2.2⟩) (fun b => (b.modifier, b.kAp, b.keyAuth))
     (fun _ => rfl) (fun _ => rfl)
 
-private def pkPolyBundleWrap : SAEPKWrap 4 SAEPKBundle where
-  wrap _ b := (encSAEPKBundle b).map fun bit => if bit then (1 : Byte) else 0
-  unwrap _ c := some (pkDecodeSAEPKBundle.decode (c.map fun byte => byte != 0))
-  unwrap_wrap _ b := by
-    have hbits : ((encSAEPKBundle b).map fun bit => if bit then (1 : Byte) else 0).map
-        (fun byte => byte != 0) = encSAEPKBundle b := by
-      rw [List.map_map]
-      have hfn : ((fun byte : Byte => byte != 0) ∘
-          fun bit : Bool => if bit then (1 : Byte) else 0) = id := by
-        funext bit; cases bit <;> decide
-      simp [hfn]
-    rw [hbits, pkDecodeSAEPKBundle.decode_enc]
+private def pkBitsToBytes (w : List Bool) : List Byte :=
+  w.map fun bit => if bit then (1 : Byte) else 0
 
-private theorem bytesToBitsBE_map_bool (w : List Bool) :
-    bytesToBitsBE (w.map fun bit => if bit then (1 : Byte) else 0) =
+private theorem pkMapNeZero_pkBitsToBytes (w : List Bool) :
+    (pkBitsToBytes w).map (fun byte : Byte => byte != 0) = w := by
+  rw [pkBitsToBytes, List.map_map]
+  have hfn : ((fun byte : Byte => byte != 0) ∘
+      fun bit : Bool => if bit then (1 : Byte) else 0) = id := by
+    funext bit
+    cases bit <;> decide
+  simp [hfn]
+
+private theorem bytesToBitsBE_pkBitsToBytes (w : List Bool) :
+    bytesToBitsBE (pkBitsToBytes w) =
       w.flatMap fun bit => byteBitsBE (if bit then (1 : Byte) else 0) := by
   induction w with
   | nil => rfl
-  | cons bit tl ih => simp [bytesToBitsBE, ih]
+  | cons bit tl ih =>
+    rw [pkBitsToBytes, List.map_cons, bytesToBitsBE, List.flatMap_cons, ← pkBitsToBytes, ih]
 
-private theorem computableInPolyTime_pkPolyBundleWrap_wrap (kek : BitString 4) :
-    ComputableInPolyTime (pkPolyBundleWrap.wrap kek) encSAEPKBundle encByteList := by
+private theorem computableInPolyTime_pkBitsToBytes :
+    ComputableInPolyTime pkBitsToBytes encBits encByteList := by
   have hbit : ComputableInPolyTime
-      (fun p : SAEPKBundle × Bool => byteBitsBE (if p.2 then (1 : Byte) else 0))
-      (encProd encSAEPKBundle encBool) encBits := by
+      (fun p : List Bool × Bool => byteBitsBE (if p.2 then (1 : Byte) else 0))
+      (encProd encBits encBool) encBits := by
     realize_ppt
   have hflat := ComputableInPolyTime.flatMapToBitsWithInput
-    (f := fun (_ : SAEPKBundle) (bit : Bool) => byteBitsBE (if bit then (1 : Byte) else 0))
-    (ComputableInPolyTime.bitsToList.comp
-      (ComputableInPolyTime.encoding_comp (by realize_ppt : ComputableInPolyTime
-        (id : SAEPKBundle → SAEPKBundle) encSAEPKBundle encSAEPKBundle))) hbit
-  exact hflat.of_enc_eq fun b => bytesToBitsBE_map_bool (encSAEPKBundle b)
+    (f := fun (_ : List Bool) (bit : Bool) => byteBitsBE (if bit then (1 : Byte) else 0))
+    ComputableInPolyTime.bitsToList hbit
+  exact hflat.of_enc_eq bytesToBitsBE_pkBitsToBytes
 
-private theorem computableInPolyTime_pkPolyBundleWrap_unwrap (kek : BitString 4) :
-    ComputableInPolyTime (pkPolyBundleWrap.unwrap kek) encByteList
-      (encSilentOption encSAEPKBundle) := by
-  have _ := pkDecodeSAEPKBundle.computableInPolyTime
-  have hbits : ComputableInPolyTime (fun c : List Byte => c.map fun byte => byte != 0)
+private def pkKeyedWrap {Plain : Type} (enc : Plain ↪ List Bool) (dec : Decoder enc) :
+    SAEPKWrap 4 Plain where
+  wrap kek x := pkBitsToBytes (List.ofFn kek ++ enc x)
+  unwrap kek c :=
+    let bits := c.map fun byte => byte != 0
+    if bits.take 4 == List.ofFn kek then some (dec.decode (bits.drop 4)) else none
+  unwrap_wrap kek x := by
+    simp only [pkMapNeZero_pkBitsToBytes, List.take_left' (List.length_ofFn (f := kek)),
+      List.drop_left' (List.length_ofFn (f := kek)), beq_self_eq_true, ↓reduceIte,
+      dec.decode_enc]
+
+private theorem computableInPolyTime_pkKeyedWrap_wrap {Plain : Type}
+    (enc : Plain ↪ List Bool) (dec : Decoder enc) :
+    ComputableInPolyTime (fun x : BitString 4 × Plain => (pkKeyedWrap enc dec).wrap x.1 x.2)
+      (encProd (encBitString 4) enc) encByteList := by
+  have _ := computableInPolyTime_pkBitsToBytes
+  have _ : ComputableInPolyTime (fun x : Plain => enc x) enc encBits :=
+    ComputableInPolyTime.encoding_comp (by realize_ppt : ComputableInPolyTime
+      (id : Plain → Plain) enc enc)
+  realize_ppt [pkKeyedWrap]
+
+private theorem computableInPolyTime_pkKeyedWrap_unwrap {Plain : Type}
+    (enc : Plain ↪ List Bool) (dec : Decoder enc) :
+    ComputableInPolyTime (fun x : BitString 4 × List Byte => (pkKeyedWrap enc dec).unwrap x.1 x.2)
+      (encProd (encBitString 4) encByteList) (encSilentOption enc) := by
+  have _ : ComputableInPolyTime (fun c : List Byte => c.map fun byte => byte != 0)
       encByteList encBits :=
     ComputableInPolyTime.mapToBitsWithInput (f := fun _ (byte : Byte) => byte != 0)
       ComputableInPolyTime.byteListToFramed (by realize_ppt)
-  realize_ppt [pkPolyBundleWrap]
+  have _ := dec.computableInPolyTime
+  realize_ppt [pkKeyedWrap]
 
 private def pkParamFpHash (ssid : List Byte) (d : ℕ) (bs : List Byte) : List Bool :=
   match parsePrependLen bs with
@@ -2820,171 +3260,423 @@ private def pkParamFamily (S : WordSignatureScheme)
   fpHash d := pkParamFpHash pkCtxSta.ssid d
   sigScheme := S
   modWrap := ⟨fun _ m => m, fun _ c => some c, fun _ _ => rfl⟩
-  bundleWrap := pkPolyBundleWrap
+  bundleWrap := pkKeyedWrap encSAEPKBundle pkDecodeSAEPKBundle
   keyGen_byteAligned := hba
 
-private def pkProvParam : ℕ → ℕ → List Byte → ProbComp (List Byte) :=
-  fun _ d kAp => pure (kAp ++ leb128Encode d)
-
-private theorem pkProvParam_valid (S : WordSignatureScheme)
+/-- Negative CRHF witness: the constant-width `pkParamFamily` collapses every byte list failing
+three nested `parsePrependLen` parses to `List.replicate 16 true`, so the constant `O(1)` PPT
+finder outputting `(bytesToBitsBE [], bytesToBitsBE [0])` wins `collisionGameFor` with exact
+probability `1` at every security parameter `n`, refuting `CollisionResistantForOn`. -/
+private example (S : WordSignatureScheme)
     (hba : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
       (bitsToBytesBE? keys.1).isSome = true) :
-    SAEPKProvisionValid (pkParamFamily S hba) pkCtxSta.ssid pkProvParam := by
-  intro n d _ keys _ kAp _ m hm
-  simp only [pkProvParam, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hm
+    ¬ CollisionResistantForOn encUnary (fun n => ProbComp.eval ((pkParamFamily S hba).setup n))
+      (fun d => saePkFullFpBitHash ((pkParamFamily S hba).fpHash d)
+        ((pkParamFamily S hba).sec d) ((pkParamFamily S hba).fpBits d))
+      saePkValidFpInput := by
+  let C : CollisionFinderFor ℕ := fun _ _ => pure (bytesToBitsBE [], bytesToBitsBE [0])
+  refine not_collisionResistantForOn_of_le_succProbability (c := 1) one_ne_zero C
+    (ComputableInPolyTime.const (bytesToBitsBE [], bytesToBitsBE [0])).isPPTOn fun n => ?_
+  have hcol : isCollisionFor (fun d => saePkFullFpBitHash (pkParamFpHash pkCtxSta.ssid d) 1 8)
+      saePkValidFpInput n n (bytesToBitsBE []) (bytesToBitsBE [0]) = true := by
+    refine isCollisionFor_eq_true_iff.mpr
+      ⟨saePkValidFpInput_bytesToBitsBE .., saePkValidFpInput_bytesToBitsBE .., by decide, ?_⟩
+    simp only [saePkFullFpBitHash_bytesToBitsBE, pkParamFpHash]
+    have h0 : parsePrependLen ([] : List Byte) = none := by decide
+    have h1 : parsePrependLen ([0] : List Byte) = some ([], []) := by decide
+    simp [h0, h1]
+  have hgame : collisionGameFor (fun m => ProbComp.eval ((pkParamFamily S hba).setup m))
+      (fun d => saePkFullFpBitHash ((pkParamFamily S hba).fpHash d)
+        ((pkParamFamily S hba).sec d) ((pkParamFamily S hba).fpBits d))
+      saePkValidFpInput C n = PMF.pure true := by
+    simp [collisionGameFor, Game.withSetup, collisionExperiment, pkParamFamily, C, pmf_norm, hcol]
+  simp [hgame, Game.succProbability]
+
+private def pkCrhfFpHash (H : List Bool → List Bool → List Bool)
+    (ssid : List Byte) (k : List Bool) (bs : List Byte) : List Bool :=
+  match parsePrependLen bs with
+  | some (s, r1) =>
+    match parsePrependLen r1 with
+    | some (m, r2) =>
+      match parsePrependLen r2 with
+      | some (kAp, []) =>
+        if s == ssid && m == kAp ++ leb128Encode k.length then
+          List.replicate 8 false ++ H k (bytesToBitsBE bs)
+        else List.replicate 8 true ++ H k (bytesToBitsBE bs)
+      | _ => List.replicate 8 true ++ H k (bytesToBitsBE bs)
+    | none => List.replicate 8 true ++ H k (bytesToBitsBE bs)
+  | none => List.replicate 8 true ++ H k (bytesToBitsBE bs)
+
+private noncomputable def pkCrhfFamily (H : List Bool → List Bool → List Bool)
+    (S : WordSignatureScheme)
+    (hba : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
+      (bitsToBytesBE? keys.1).isSome = true) : SAEPKHashFamily (List Bool) 4 where
+  setup n := BitString.sampleList n
+  sec _ := 1
+  fpBits k := k.length
+  fpHash k := pkCrhfFpHash H pkCtxSta.ssid k
+  sigScheme := S
+  modWrap := pkKeyedWrap encByteList Decoder.byteList
+  bundleWrap := pkKeyedWrap encSAEPKBundle pkDecodeSAEPKBundle
+  keyGen_byteAligned := hba
+
+private def pkProvCrhf : ℕ → List Bool → List Byte → ProbComp (List Byte) :=
+  fun _ k kAp => pure (kAp ++ leb128Encode k.length)
+
+private theorem pkProvCrhf_valid {H : List Bool → List Bool → List Bool} (hH : HashFamily H)
+    (S : WordSignatureScheme)
+    (hba : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
+      (bitsToBytesBE? keys.1).isSome = true) :
+    SAEPKProvisionValid (pkCrhfFamily H S hba) pkCtxSta.ssid pkProvCrhf := by
+  intro n k _ keys _ kAp _ m hm
+  simp only [pkProvCrhf, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hm
   subst hm
   have hlast : parsePrependLen (prependLen kAp) = some (kAp, []) := by
     simpa only [List.append_nil] using parsePrependLen_append kAp []
-  have hfp : pkParamFpHash pkCtxSta.ssid d (lvCat [pkCtxSta.ssid, kAp ++ leb128Encode d, kAp]) =
-      List.replicate 8 false ++ (bytesToBitsBE kAp).take 8 ++ List.replicate 8 false := by
-    simp only [pkParamFpHash, lvCat_cons, lvCat_nil, List.append_nil, parsePrependLen_append,
+  have hfp : pkCrhfFpHash H pkCtxSta.ssid k
+        (lvCat [pkCtxSta.ssid, kAp ++ leb128Encode k.length, kAp]) =
+      List.replicate 8 false ++
+        H k (bytesToBitsBE (lvCat [pkCtxSta.ssid, kAp ++ leb128Encode k.length, kAp])) := by
+    simp only [pkCrhfFpHash, lvCat_cons, lvCat_nil, List.append_nil, parsePrependLen_append,
       hlast, beq_self_eq_true, Bool.and_self, ↓reduceIte]
   refine (saePkCheckFingerprint_eq_true_iff ..).mpr ⟨?_, ?_⟩
-  · dsimp only [pkParamFamily]
-    rw [hfp]
-    simp only [List.length_append, List.length_replicate, List.length_take]
-    omega
-  · dsimp only [pkParamFamily, saePkFingerprint, saePkExpectedFp]
-    rw [hfp]
-    simp
+  · dsimp only [pkCrhfFamily]
+    rw [hfp, List.length_append, List.length_replicate, hH.length_eq]
+  · dsimp only [pkCrhfFamily, saePkFingerprint, saePkExpectedFp]
+    have hle :
+        (List.replicate 8 false ++
+          H k (bytesToBitsBE (lvCat [pkCtxSta.ssid, kAp ++ leb128Encode k.length, kAp]))).length ≤
+        8 * 1 + k.length := by
+      rw [List.length_append, List.length_replicate, hH.length_eq]
+    rw [hfp, List.take_of_length_le hle, List.drop_left' (by simp),
+      List.take_of_length_le (by simp [hH.length_eq])]
 
-private theorem isPPTOn_pkProvParam :
-    IsPPTOn (encSAEPKProvisionInput encUnary) encByteList
-      (fun x => pkProvParam x.1 x.2.1 x.2.2) :=
+private theorem isPPTOn_pkProvCrhf :
+    IsPPTOn (encSAEPKProvisionInput encBits) encByteList
+      (fun x => pkProvCrhf x.1 x.2.1 x.2.2) :=
   (ComputableInPolyTime.byteList_append' (by fun_prop)
     (computableInPolyTime_leb128Encode_unary.comp
-      (show ComputableInPolyTime (fun x : ℕ × ℕ × List Byte => x.2.1)
-        (encSAEPKProvisionInput encUnary) encUnary by fun_prop))).isPPTOn
+      ((ComputableInPolyTime.length encBool).comp
+        (show ComputableInPolyTime (fun x : ℕ × List Bool × List Byte => x.2.1)
+          (encSAEPKProvisionInput encBits) encBits by fun_prop)))).isPPTOn
 
-private def pkWitnessEvilTwin : SAEPKEvilTwinForger ℕ 7 4 (ZMod 7) :=
-  fun n d pkAp modifier => do
-    let msgB := commit (1 : ZMod 7) pkSecB
-    let q := pkAp ++ bytesToBitsBE modifier
-    let sig ← List.take (n + d + q.length) <$> ProbOracleComp.query ((), q)
-    return ⟨msgB, d, ⟨fun _ => false, modifier, sig, modifier⟩⟩
+private theorem collisionResistantForOn_pkCrhfFamily {H : List Bool → List Bool → List Bool}
+    (hH : HashFamily H) (S : WordSignatureScheme)
+    (hba : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
+      (bitsToBytesBE? keys.1).isSome = true) :
+    CollisionResistantForOn encBits
+      (fun n => ProbComp.eval ((pkCrhfFamily H S hba).setup n))
+      (fun k => saePkFullFpBitHash ((pkCrhfFamily H S hba).fpHash k)
+        ((pkCrhfFamily H S hba).sec k) ((pkCrhfFamily H S hba).fpBits k))
+      saePkValidFpInput := by
+  have hdrop : ∀ (k : List Bool) (bs : List Byte),
+      ((pkCrhfFpHash H pkCtxSta.ssid k bs).take (8 * 1 + k.length)).drop 8 =
+        H k (bytesToBitsBE bs) := by
+    intro k bs
+    have hpre : ∃ b : Bool,
+        pkCrhfFpHash H pkCtxSta.ssid k bs = List.replicate 8 b ++ H k (bytesToBitsBE bs) := by
+      unfold pkCrhfFpHash
+      repeat (first | split | exact ⟨_, rfl⟩)
+    obtain ⟨b, hb⟩ := hpre
+    rw [hb, List.take_of_length_le (by simp [hH.length_eq]; omega), List.drop_left' (by simp)]
+  simpa only [PMF.map_id, pkCrhfFamily] using
+    hH.collisionResistant.of_map (f := fun _ => id)
+      (H₂ := fun k => saePkFullFpBitHash (pkCrhfFpHash H pkCtxSta.ssid k) 1 k.length)
+      (valid₂ := saePkValidFpInput) (ComputableInPolyTime.snd encUnary encBits)
+      (Filter.Eventually.of_forall fun n k _ m₁ m₂ hm₁ hm₂ hdig => by
+        simp only [saePkValidFpInput, Option.isSome_iff_exists] at hm₁ hm₂
+        obtain ⟨bs₁, hbs₁⟩ := hm₁
+        obtain ⟨bs₂, hbs₂⟩ := hm₂
+        have h1 := bytesToBitsBE_of_bitsToBytesBE?_eq_some hbs₁
+        have h2 := bytesToBitsBE_of_bitsToBytesBE?_eq_some hbs₂
+        rw [← h1, ← h2] at hdig ⊢
+        have heq := congrArg (List.drop 8) hdig
+        simp only [saePkFullFpBitHash_bytesToBitsBE, hdrop] at heq
+        exact ⟨rfl, rfl, heq⟩)
 
-private def pkWitnessPlusEvilTwin : SAEPKPlusEvilTwinForger ℕ 7 4 (ZMod 7) :=
-  fun n d pkAp modifier => do
-    let msgB := commit (1 : ZMod 7) pkSecB
-    let kek : BitString 4 := fun _ => true
-    let q := pkAp ++ bytesToBitsBE modifier
-    let sig ← List.take (n + d + q.length) <$> ProbOracleComp.query ((), q)
-    return ⟨msgB, d, ⟨fun _ => false, pkPolyBundleWrap.wrap kek ⟨modifier, modifier, sig⟩⟩⟩
+private def pkWitnessEvilTwin : SAEPKEvilTwinForger (List Bool) 7 4 (ZMod 7) :=
+  fun n k pkAp modifier => do
+    let apMsg :=
+      if pkAp.headD false then commit (1 : ZMod 7) pkSecB else commit (1 : ZMod 7) (pkSecBAlt true)
+    let kek : BitString 4 := (pkDeriveKeys apMsg).elim (fun _ => false) Prod.snd
+    let q := k ++ pkAp ++ bytesToBitsBE modifier
+    let sig ← List.take (n + k.length + q.length) <$> ProbOracleComp.query ((), q)
+    return ⟨apMsg, k.length,
+      ⟨fun _ => false, modifier, sig, (pkKeyedWrap encByteList Decoder.byteList).wrap kek modifier⟩⟩
+
+private def pkWitnessPlusEvilTwin : SAEPKPlusEvilTwinForger (List Bool) 7 4 (ZMod 7) :=
+  fun n k pkAp modifier => do
+    let apMsg :=
+      if pkAp.headD false then commit (1 : ZMod 7) pkSecB else commit (1 : ZMod 7) (pkSecBAlt true)
+    let kek : BitString 4 := (pkDeriveKeys apMsg).elim (fun _ => false) Prod.snd
+    let q := k ++ pkAp ++ bytesToBitsBE modifier
+    let sig ← List.take (n + k.length + q.length) <$> ProbOracleComp.query ((), q)
+    return ⟨apMsg, k.length, ⟨fun _ => false,
+      (pkKeyedWrap encSAEPKBundle pkDecodeSAEPKBundle).wrap kek ⟨modifier, modifier, sig⟩⟩⟩
 
 private theorem isOraclePPTOn_pkWitnessQuery :
-    IsOraclePPTOn (Operation := Unit) (encSAEPKEvilTwinInput encUnary) encBits
-      (fun x => List.take (x.1 + x.2.1 + (x.2.2.1 ++ bytesToBitsBE x.2.2.2).length) <$>
-        ProbOracleComp.query ((), x.2.2.1 ++ bytesToBitsBE x.2.2.2)) := by
+    IsOraclePPTOn (Operation := Unit) (encSAEPKEvilTwinInput encBits) encBits
+      (fun x => List.take (x.1 + x.2.1.length + (x.2.1 ++ x.2.2.1 ++ bytesToBitsBE x.2.2.2).length)
+        <$> ProbOracleComp.query ((), x.2.1 ++ x.2.2.1 ++ bytesToBitsBE x.2.2.2)) := by
   have hreq : ComputableInPolyTime
-      (fun x : ℕ × ℕ × List Bool × List Byte => x.2.2.1 ++ bytesToBitsBE x.2.2.2)
-      (encSAEPKEvilTwinInput encUnary) encBits := by
+      (fun x : ℕ × List Bool × List Bool × List Byte =>
+        x.2.1 ++ x.2.2.1 ++ bytesToBitsBE x.2.2.2)
+      (encSAEPKEvilTwinInput encBits) encBits := by
     realize_ppt
+  have hlenK : ComputableInPolyTime
+      (fun x : ℕ × List Bool × List Bool × List Byte => x.2.1.length)
+      (encSAEPKEvilTwinInput encBits) encUnary :=
+    (ComputableInPolyTime.length encBool).comp (by fun_prop)
   have hlim : ComputableInPolyTime
-      (fun x : ℕ × ℕ × List Bool × List Byte =>
-        x.1 + x.2.1 + (x.2.2.1 ++ bytesToBitsBE x.2.2.2).length)
-      (encSAEPKEvilTwinInput encUnary) encUnary :=
-    ComputableInPolyTime.unary_add' (by realize_ppt)
+      (fun x : ℕ × List Bool × List Bool × List Byte =>
+        x.1 + x.2.1.length + (x.2.1 ++ x.2.2.1 ++ bytesToBitsBE x.2.2.2).length)
+      (encSAEPKEvilTwinInput encBits) encUnary :=
+    ComputableInPolyTime.unary_add'
+      (ComputableInPolyTime.unary_add' (by fun_prop) hlenK)
       ((ComputableInPolyTime.length encBool).comp hreq)
   exact IsOraclePPTOn.query_take () hreq hlim
 
 private theorem isOraclePPTOn_pkWitnessMap {α : Type} {encOut : α ↪ List Bool}
-    (f : (ℕ × ℕ × List Bool × List Byte) → List Bool → α)
+    (f : (ℕ × List Bool × List Bool × List Byte) → List Bool → α)
     (hf : ComputableInPolyTime
-        (fun p : (ℕ × ℕ × List Bool × List Byte) × List Bool => p.1.2.1)
-        (encProd (encSAEPKEvilTwinInput encUnary) encBits) encNat →
+        (fun p : (ℕ × List Bool × List Bool × List Byte) × List Bool => p.1.2.1.length)
+        (encProd (encSAEPKEvilTwinInput encBits) encBits) encNat →
       ComputableInPolyTime
-        (fun _ : (ℕ × ℕ × List Bool × List Byte) × List Bool => (fun _ => false : BitString 4))
-        (encProd (encSAEPKEvilTwinInput encUnary) encBits) (encBitString 4) →
+        (fun p : (ℕ × List Bool × List Bool × List Byte) × List Bool =>
+          if p.1.2.2.1.headD false then commit (1 : ZMod 7) pkSecB
+          else commit (1 : ZMod 7) (pkSecBAlt true))
+        (encProd (encSAEPKEvilTwinInput encBits) encBits)
+        (encCommitMsg pkEncZ7Bits pkEncZ7Bits) →
+      ComputableInPolyTime
+        (fun p : (ℕ × List Bool × List Bool × List Byte) × List Bool =>
+          (pkDeriveKeys (if p.1.2.2.1.headD false then commit (1 : ZMod 7) pkSecB
+            else commit (1 : ZMod 7) (pkSecBAlt true))).elim (fun _ => false) Prod.snd)
+        (encProd (encSAEPKEvilTwinInput encBits) encBits) (encBitString 4) →
+      ComputableInPolyTime
+        (fun _ : (ℕ × List Bool × List Bool × List Byte) × List Bool =>
+          (fun _ => false : BitString 4))
+        (encProd (encSAEPKEvilTwinInput encBits) encBits) (encBitString 4) →
       ComputableInPolyTime (fun p => f p.1 p.2)
-        (encProd (encSAEPKEvilTwinInput encUnary) encBits) encOut) :
-    IsOraclePPTOn (encSAEPKEvilTwinInput encUnary) encOut
-      (fun x => List.take (x.1 + x.2.1 + (x.2.2.1 ++ bytesToBitsBE x.2.2.2).length) <$>
-        ProbOracleComp.query ((), x.2.2.1 ++ bytesToBitsBE x.2.2.2) >>= fun sig =>
-          pure (f x sig)) :=
-  (isOraclePPTOn_pkWitnessQuery.map_with (f := f)
-    (hf (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
-      (ComputableInPolyTime.const _))).of_eq fun _ => by
+        (encProd (encSAEPKEvilTwinInput encBits) encBits) encOut) :
+    IsOraclePPTOn (encSAEPKEvilTwinInput encBits) encOut
+      (fun x => List.take (x.1 + x.2.1.length + (x.2.1 ++ x.2.2.1 ++ bytesToBitsBE x.2.2.2).length)
+        <$> ProbOracleComp.query ((), x.2.1 ++ x.2.2.1 ++ bytesToBitsBE x.2.2.2) >>= fun sig =>
+          pure (f x sig)) := by
+  have hhead : ComputableInPolyTime
+      (fun p : (ℕ × List Bool × List Bool × List Byte) × List Bool => p.1.2.2.1.headD false)
+      (encProd (encSAEPKEvilTwinInput encBits) encBits) encBool := by
+    realize_ppt
+  have hap : ComputableInPolyTime
+      (fun p : (ℕ × List Bool × List Bool × List Byte) × List Bool =>
+        if p.1.2.2.1.headD false then commit (1 : ZMod 7) pkSecB
+        else commit (1 : ZMod 7) (pkSecBAlt true))
+      (encProd (encSAEPKEvilTwinInput encBits) encBits) (encCommitMsg pkEncZ7Bits pkEncZ7Bits) :=
+    (ComputableInPolyTime.of_finite (fun b : Bool =>
+      if b then commit (1 : ZMod 7) pkSecB else commit (1 : ZMod 7) (pkSecBAlt true))).comp hhead
+  have hkek : ComputableInPolyTime
+      (fun p : (ℕ × List Bool × List Bool × List Byte) × List Bool =>
+        (pkDeriveKeys (if p.1.2.2.1.headD false then commit (1 : ZMod 7) pkSecB
+          else commit (1 : ZMod 7) (pkSecBAlt true))).elim (fun _ => false) Prod.snd)
+      (encProd (encSAEPKEvilTwinInput encBits) encBits) (encBitString 4) :=
+    (ComputableInPolyTime.of_finite (fun m : CommitMsg 7 (ZMod 7) =>
+      (pkDeriveKeys m).elim (fun _ => false) Prod.snd)).comp hap
+  have hsc : ComputableInPolyTime
+      (fun p : (ℕ × List Bool × List Bool × List Byte) × List Bool => p.1.2.1.length)
+      (encProd (encSAEPKEvilTwinInput encBits) encBits) encNat :=
+    ComputableInPolyTime.unary_to_binary.comp
+      ((ComputableInPolyTime.length encBool).comp (by fun_prop))
+  exact (isOraclePPTOn_pkWitnessQuery.map_with (f := f)
+    (hf hsc hap hkek (ComputableInPolyTime.const _))).of_eq fun _ => by
     simp only [map_eq_bind_pure_comp, Function.comp_def]
 
 private theorem isOraclePPTOn_pkWitnessEvilTwin :
-    IsOraclePPTOn (encSAEPKEvilTwinInput encUnary)
+    IsOraclePPTOn (encSAEPKEvilTwinInput encBits)
       (encSAEPKEvilTwinOutput (bConfirm := 4) pkEncZ7Bits pkEncZ7Bits)
       (fun x => pkWitnessEvilTwin x.1 x.2.1 x.2.2.1 x.2.2.2) :=
-  isOraclePPTOn_pkWitnessMap _ fun _ _ => by realize_ppt
-
-private theorem isOraclePPTOn_pkWitnessPlusEvilTwin :
-    IsOraclePPTOn (encSAEPKEvilTwinInput encUnary)
-      (encSAEPKPlusEvilTwinOutput (bConfirm := 4) pkEncZ7Bits pkEncZ7Bits)
-      (fun x => pkWitnessPlusEvilTwin x.1 x.2.1 x.2.2.1 x.2.2.2) :=
-  isOraclePPTOn_pkWitnessMap _ fun _ _ => by
-    have _ := computableInPolyTime_pkPolyBundleWrap_wrap (fun _ => true)
+  isOraclePPTOn_pkWitnessMap _ fun _ _ _ _ => by
+    have _ := computableInPolyTime_pkKeyedWrap_wrap encByteList Decoder.byteList
     realize_ppt
 
-/-- Non-vacuity witness exercising the changed evil-twin PPT adversary classes over non-`Unit`
-`Param := ℕ` (`encSAEPKEvilTwinInput`, `encSAEPKProvisionInput`, `encSAEPKEvilTwinOutput`,
-`encSAEPKPlusEvilTwinOutput`, `encSAEPKBundle`), all four evil-twin PPT/oracle-PPT reduction
-certificates, and both asymptotic evil-twin headlines (`saepk_evilTwin_unforgeable` and
-`saepkPlus_evilTwin_unforgeable`). -/
+private theorem isOraclePPTOn_pkWitnessPlusEvilTwin :
+    IsOraclePPTOn (encSAEPKEvilTwinInput encBits)
+      (encSAEPKPlusEvilTwinOutput (bConfirm := 4) pkEncZ7Bits pkEncZ7Bits)
+      (fun x => pkWitnessPlusEvilTwin x.1 x.2.1 x.2.2.1 x.2.2.2) :=
+  isOraclePPTOn_pkWitnessMap _ fun _ _ _ _ => by
+    have _ := computableInPolyTime_pkKeyedWrap_wrap encSAEPKBundle pkDecodeSAEPKBundle
+    realize_ppt
+
+private noncomputable def pkTwoKeySig (b0 b1 : Byte) : WordSignatureScheme where
+  keyGen _ := do
+    let b ← ProbComp.uniform Bool
+    return (bytesToBitsBE [if b then b1 else b0], [])
+  sign _ _ := pure []
+  verify _ _ _ := true
+  keyGen_ppt := by
+    have _ : ComputableInPolyTime
+        (fun b : Bool => (bytesToBitsBE [if b then b1 else b0], ([] : List Bool)))
+        encBool (encProd encBits encBits) := ComputableInPolyTime.of_finite _
+    realize_ppt
+  sign_ppt := (ComputableInPolyTime.const []).isPPTOn
+  verify_polyTime := ComputableInPolyTime.const true
+  verify_sign _ _ _ _ _ _ _ := rfl
+
+/-- Adaptive-commit witness where `E`'s chosen `forged.apMsg` varies with `pkAp` (selecting
+`commit 1 pkSecB` vs `commit 1 (pkSecBAlt true)` with distinct victim-STA derived `(kck, kek)`):
+under `pkTwoKeySig 0x00 0x80`, `E` wins both `saePkEvilTwinGame` and `saePkPlusEvilTwinGame` with
+exact probability `1` against dynamic `pkDeriveKeys`, whereas statically fixing `(kck, kek)` to
+`msgB`'s keys drops `E`'s success probability to `1 / 2`. -/
+private example :
+    let fam2 : SAEPKHashFamily Unit 4 :=
+      { pkTestFamily (pkTwoKeySig 0x00 0x80) fun _ _ hk => by
+          simp only [pkTwoKeySig, pmf_norm, PMF.mem_support_bind_iff,
+            PMF.mem_support_pure_iff] at hk
+          obtain ⟨b, _, rfl⟩ := hk
+          simp
+        with
+          modWrap := pkKeyedWrap encByteList Decoder.byteList
+          bundleWrap := pkKeyedWrap encSAEPKBundle pkDecodeSAEPKBundle }
+    let msgA := commit (1 : ZMod 7) pkSecA
+    let msgB := commit (1 : ZMod 7) pkSecB
+    let msgB2 := commit (1 : ZMod 7) (pkSecBAlt true)
+    let EAdapt : SAEPKEvilTwinForger Unit 7 4 (ZMod 7) := fun _ _ pkAp m =>
+      let apMsg := if pkAp.headD false then msgB else msgB2
+      let dk := (pkDeriveKeys apMsg).getD (fun _ => false, fun _ => false)
+      let cAP := saeMakeConfirm pkParamsZ7 pkKeySchedule .saev3 pkCtxSta.peerCtx dk.1 1 apMsg msgA
+      let kAp : List Byte := if pkAp.headD false then [0x80] else [0x00]
+      pure ⟨apMsg, 1, ⟨cAP, kAp, [], (pkKeyedWrap encByteList Decoder.byteList).wrap dk.2 m⟩⟩
+    let EPAdapt : SAEPKPlusEvilTwinForger Unit 7 4 (ZMod 7) := fun _ _ pkAp m =>
+      let apMsg := if pkAp.headD false then msgB else msgB2
+      let dk := (pkDeriveKeys apMsg).getD (fun _ => false, fun _ => false)
+      let cAP := saeMakeConfirm pkParamsZ7 pkKeySchedule .saev3 pkCtxSta.peerCtx dk.1 1 apMsg msgA
+      let kAp : List Byte := if pkAp.headD false then [0x80] else [0x00]
+      pure ⟨apMsg, 1, ⟨cAP,
+        (pkKeyedWrap encSAEPKBundle pkDecodeSAEPKBundle).wrap dk.2 ⟨m, kAp, []⟩⟩⟩
+    Experiment.succProbability (saePkEvilTwinGame pkParamsZ7 pkKeySchedule fam2 .saev3 pkCtxSta
+        msgA pkDeriveKeys pkProvSelf EAdapt 1) = 1 ∧
+    Experiment.succProbability (saePkPlusEvilTwinGame pkParamsZ7 pkKeySchedule fam2 .saev3
+        pkCtxSta msgA pkDeriveKeys pkProvSelf EPAdapt 1) = 1 ∧
+    Experiment.succProbability (saePkEvilTwinGame pkParamsZ7 pkKeySchedule fam2 .saev3 pkCtxSta
+        msgA (fun _ => pkDeriveKeys msgB) pkProvSelf EAdapt 1) = (2 : ℝ≥0)⁻¹ := by
+  intro fam2 msgA msgB msgB2 EAdapt EPAdapt
+  have h80 : (bytesToBitsBE [(0x80 : Byte)]).head?.getD false = true := by decide
+  have h00 : (bytesToBitsBE [(0x00 : Byte)]).head?.getD false = false := by decide
+  have h1 : ProbComp.eval (saePkEvilTwinGame pkParamsZ7 pkKeySchedule fam2 .saev3 pkCtxSta
+      msgA pkDeriveKeys pkProvSelf EAdapt 1) = PMF.pure true := by
+    simp only [saePkEvilTwinGame, fam2, pkTestFamily, pkTwoKeySig, pkProvSelf, EAdapt,
+      OracleComp.interpret_pure, StateT.run_pure, pmf_norm, ProbComp.eval_uniform]
+    refine (congrArg (PMF.bind (PMF.uniformOfFintype Bool)) (funext fun b => ?_)).trans
+      (PMF.bind_const _ _)
+    cases b with
+    | false => simp [h00, msgB2, pkDeriveKeys_msgB2, pmf_norm, saePkStaVerify, saeVerifyConfirm,
+        SAEPKHashFamily.configAt, pkNonConstFpHash_check]
+    | true => simp [h80, msgB, pkDeriveKeys_msgB, pmf_norm, saePkStaVerify, saeVerifyConfirm,
+        SAEPKHashFamily.configAt, pkNonConstFpHash_check]
+  have h2 : ProbComp.eval (saePkPlusEvilTwinGame pkParamsZ7 pkKeySchedule fam2 .saev3 pkCtxSta
+      msgA pkDeriveKeys pkProvSelf EPAdapt 1) = PMF.pure true := by
+    simp only [saePkPlusEvilTwinGame, fam2, pkTestFamily, pkTwoKeySig, pkProvSelf,
+      EPAdapt, OracleComp.interpret_pure, StateT.run_pure, pmf_norm, ProbComp.eval_uniform]
+    refine (congrArg (PMF.bind (PMF.uniformOfFintype Bool)) (funext fun b => ?_)).trans
+      (PMF.bind_const _ _)
+    cases b with
+    | false => simp [h00, msgB2, pkDeriveKeys_msgB2, pmf_norm, saePkPlusStaVerify, saeVerifyConfirm,
+        SAEPKHashFamily.configAt, pkNonConstFpHash_check]
+    | true => simp [h80, msgB, pkDeriveKeys_msgB, pmf_norm, saePkPlusStaVerify, saeVerifyConfirm,
+        SAEPKHashFamily.configAt, pkNonConstFpHash_check]
+  have h3 : ProbComp.eval (saePkEvilTwinGame pkParamsZ7 pkKeySchedule fam2 .saev3 pkCtxSta
+      msgA (fun _ => pkDeriveKeys msgB) pkProvSelf EAdapt 1) = PMF.uniformOfFintype Bool := by
+    simp only [saePkEvilTwinGame, fam2, pkTestFamily, pkTwoKeySig, pkProvSelf, EAdapt,
+      OracleComp.interpret_pure, StateT.run_pure, pmf_norm, ProbComp.eval_uniform]
+    refine (congrArg (PMF.bind (PMF.uniformOfFintype Bool)) (funext fun b => ?_)).trans
+      (PMF.bind_pure _)
+    cases b with
+    | true => simp [h80, msgB, pkDeriveKeys_msgB, pmf_norm, saePkStaVerify, saeVerifyConfirm,
+        SAEPKHashFamily.configAt, pkNonConstFpHash_check]
+    | false =>
+      have hbad : (pkKeyedWrap encByteList Decoder.byteList).unwrap
+          (pkKeySchedule.kdfSAEPK (encZ7 (3 : ZMod 7))
+            (saeKdfContext pkParamsZ7 .saev3 pkCtxSta (commit (1 : ZMod 7) pkSecA)
+              (commit (1 : ZMod 7) pkSecB))).2.2
+          ((pkKeyedWrap encByteList Decoder.byteList).wrap
+            (pkKeySchedule.kdfSAEPK (encZ7 (1 : ZMod 7))
+              (saeKdfContext pkParamsZ7 .saev3 pkCtxSta (commit (1 : ZMod 7) pkSecA)
+                (commit (1 : ZMod 7) (pkSecBAlt true)))).2.2 [0x00]) = none := by
+        simp only [pkKeyedWrap, pkMapNeZero_pkBitsToBytes,
+          List.take_left' (List.length_ofFn (f := _)), beq_iff_eq, ite_eq_right_iff]
+        intro h
+        have h2 := congrArg (fun f : BitString 4 => f ⟨2, by omega⟩) (List.ofFn_injective h)
+        simp only [pkKeySchedule, encZ7, bytesToBitsBE, byteBitsBE, BitString.ofList,
+          List.cons_append, List.nil_append, List.getD_eq_getElem?_getD, List.getElem?_drop] at h2
+        rw [List.getElem?_append_left (by decide), List.getElem?_append_left (by decide)] at h2
+        exact absurd h2 (by decide)
+      simp [h00, msgB, msgB2, pkDeriveKeys_msgB, pkDeriveKeys_msgB2, hbad, pmf_norm]
+  refine ⟨by simp [Experiment.succProbability, h1, Game.succProbability],
+    by simp [Experiment.succProbability, h2, Game.succProbability],
+    ENNReal.coe_injective ?_⟩
+  simp [Experiment.succProbability, h3, PMF.uniformOfFintype_apply]
+
+/-- Non-vacuity witness exercising the keyed `SAEPKHashFamily` (`Param := List Bool`,
+`setup := BitString.sampleList`), adaptive `pkAp`-dependent evil-twin adversaries, commit-indexed
+victim-STA session-key derivation (`saePkDeriveSessionKeys`), all four PPT/oracle-PPT reduction
+certificates, and both asymptotic victim-STA headlines (`saepk_evilTwin_unforgeable_sta` and
+`saepkPlus_evilTwin_unforgeable_sta`) under standard `S.EUFCMA` and `HashFamily H`. -/
 private example :
     let msgA := commit (1 : ZMod 7) pkSecA
-    let kck : BitString 4 := fun _ => false
-    let kek : BitString 4 := fun _ => true
-    let fam := pkParamFamily pkTrivialWordSig fun _ _ hk => by
+    let fam := pkCrhfFamily (fun k _ => k) pkTrivialWordSig fun _ _ hk => by
       simp only [pkTrivialWordSig, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hk
       subst hk; simp
     IsOraclePPT (encProd encBits encBits)
-      (saePkEvilTwinToSigForger pkParamsZ7 fam pkCtxSta kek msgA pkProvParam pkWitnessEvilTwin) ∧
+      (saePkEvilTwinToSigForger pkParamsZ7 fam pkCtxSta msgA pkDeriveKeys pkProvCrhf
+        pkWitnessEvilTwin) ∧
     IsOraclePPT (encProd encBits encBits)
-      (saePkPlusEvilTwinToSigForger pkParamsZ7 fam pkCtxSta kek msgA pkProvParam
+      (saePkPlusEvilTwinToSigForger pkParamsZ7 fam pkCtxSta msgA pkDeriveKeys pkProvCrhf
         pkWitnessPlusEvilTwin) ∧
-    IsPPTOn (encProd encUnary encUnary) (encProd encBits encBits)
-      (fun p => saePkEvilTwinToFpCollision fam pkCtxSta kek pkProvParam pkWitnessEvilTwin
+    IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
+      (fun p => saePkEvilTwinToFpCollision fam pkCtxSta pkDeriveKeys pkProvCrhf pkWitnessEvilTwin
         p.1 p.2) ∧
-    IsPPTOn (encProd encUnary encUnary) (encProd encBits encBits)
-      (fun p => saePkPlusEvilTwinToFpCollision fam pkCtxSta kek pkProvParam pkWitnessPlusEvilTwin
-        p.1 p.2) ∧
-    (∀ (S : WordSignatureScheme)
+    IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
+      (fun p => saePkPlusEvilTwinToFpCollision fam pkCtxSta pkDeriveKeys pkProvCrhf
+        pkWitnessPlusEvilTwin p.1 p.2) ∧
+    (∀ (H : List Bool → List Bool → List Bool) (S : WordSignatureScheme)
       (hba : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
         (bitsToBytesBE? keys.1).isSome = true),
-      S.EUFCMA →
-      CollisionResistantForOn encUnary (fun n => ProbComp.eval ((pkParamFamily S hba).setup n))
-        (fun d => saePkFullFpBitHash ((pkParamFamily S hba).fpHash d)
-          ((pkParamFamily S hba).sec d) ((pkParamFamily S hba).fpBits d))
-        saePkValidFpInput →
+      HashFamily H → S.EUFCMA →
       Negligible (fun n => Experiment.succProbability
-        (saePkEvilTwinGame pkParamsZ7 pkKeySchedule (pkParamFamily S hba) .saev3 pkCtxSta
-          kck kek msgA pkProvParam pkWitnessEvilTwin n)) ∧
+        (saePkEvilTwinGame pkParamsZ7 pkKeySchedule (pkCrhfFamily H S hba) .saev3 pkCtxSta
+          msgA pkDeriveKeys pkProvCrhf pkWitnessEvilTwin n)) ∧
       Negligible (fun n => Experiment.succProbability
-        (saePkPlusEvilTwinGame pkParamsZ7 pkKeySchedule (pkParamFamily S hba) .saev3 pkCtxSta
-          kck kek msgA pkProvParam pkWitnessPlusEvilTwin n))) := by
-  intro msgA kck kek fam
-  have hsetup : ∀ (S : WordSignatureScheme) hba,
-      IsPPTOn encUnary encUnary (pkParamFamily S hba).setup := fun _ _ =>
-    ComputableInPolyTime.id'.isPPTOn
-  have hmodU : ComputableInPolyTime (fam.modWrap.unwrap kek) encByteList
-      (encSilentOption encByteList) := ComputableInPolyTime.optionSome encByteList
-  have hbunU : ComputableInPolyTime (fam.bundleWrap.unwrap kek) encByteList
-      (encSilentOption encSAEPKBundle) := computableInPolyTime_pkPolyBundleWrap_unwrap kek
+        (saePkPlusEvilTwinGame pkParamsZ7 pkKeySchedule (pkCrhfFamily H S hba) .saev3 pkCtxSta
+          msgA pkDeriveKeys pkProvCrhf pkWitnessPlusEvilTwin n))) := by
+  intro msgA fam
+  have hdk : ComputableInPolyTime pkDeriveKeys (encCommitMsg pkEncZ7Bits pkEncZ7Bits)
+      (encSAEPKDerivedKeys 4 4) := ComputableInPolyTime.of_finite _
   have hencG : ComputableInPolyTime pkParamsZ7.encode pkEncZ7Bits encByteList :=
     ComputableInPolyTime.of_finite _
+  have hKdf : ComputableInPolyTime (fun y : List Byte × List Byte => pkKeySchedule.kdfSAEPK y.1 y.2)
+      (encProd encByteList encByteList) (encSAEPKKdfOutput 4 4 4) := by
+    have _ := (Decoder.bitString 4).computableInPolyTime
+    realize_ppt [pkKeySchedule]
+  have hModU := computableInPolyTime_pkKeyedWrap_unwrap encByteList Decoder.byteList
+  have hBunU := computableInPolyTime_pkKeyedWrap_unwrap encSAEPKBundle pkDecodeSAEPKBundle
   refine ⟨
-    isOraclePPT_saePkEvilTwinToSigForger pkParamsZ7 fam pkCtxSta kek msgA pkProvParam
-      (hsetup _ _) isPPTOn_pkProvParam hmodU hencG isOraclePPTOn_pkWitnessEvilTwin,
-    isOraclePPT_saePkPlusEvilTwinToSigForger pkParamsZ7 fam pkCtxSta kek msgA pkProvParam
-      (hsetup _ _) isPPTOn_pkProvParam hbunU hencG isOraclePPTOn_pkWitnessPlusEvilTwin,
-    isPPTOn_saePkEvilTwinToFpCollision fam pkCtxSta kek pkProvParam isPPTOn_pkProvParam hmodU
-      isOraclePPTOn_pkWitnessEvilTwin,
-    isPPTOn_saePkPlusEvilTwinToFpCollision fam pkCtxSta kek pkProvParam isPPTOn_pkProvParam hbunU
-      isOraclePPTOn_pkWitnessPlusEvilTwin,
-    fun S hba hEuf hCR => ⟨
-      saepk_evilTwin_unforgeable pkParamsZ7 pkKeySchedule (pkParamFamily S hba) .saev3 pkCtxSta
-        kck kek msgA pkProvParam hEuf hCR (pkProvParam_valid S hba) (hsetup S hba)
-        isPPTOn_pkProvParam (ComputableInPolyTime.optionSome encByteList) hencG pkWitnessEvilTwin
-        isOraclePPTOn_pkWitnessEvilTwin,
-      saepkPlus_evilTwin_unforgeable pkParamsZ7 pkKeySchedule (pkParamFamily S hba) .saev3 pkCtxSta
-        kck kek msgA pkProvParam hEuf hCR (pkProvParam_valid S hba) (hsetup S hba)
-        isPPTOn_pkProvParam (computableInPolyTime_pkPolyBundleWrap_unwrap kek) hencG
-        pkWitnessPlusEvilTwin isOraclePPTOn_pkWitnessPlusEvilTwin⟩⟩
+    isOraclePPT_saePkEvilTwinToSigForger pkParamsZ7 fam pkCtxSta msgA pkDeriveKeys pkProvCrhf
+      isPPTOn_sampleList isPPTOn_pkProvCrhf hdk hModU hencG isOraclePPTOn_pkWitnessEvilTwin,
+    isOraclePPT_saePkPlusEvilTwinToSigForger pkParamsZ7 fam pkCtxSta msgA pkDeriveKeys pkProvCrhf
+      isPPTOn_sampleList isPPTOn_pkProvCrhf hdk hBunU hencG isOraclePPTOn_pkWitnessPlusEvilTwin,
+    isPPTOn_saePkEvilTwinToFpCollision fam pkCtxSta pkDeriveKeys pkProvCrhf isPPTOn_pkProvCrhf hdk
+      hModU isOraclePPTOn_pkWitnessEvilTwin,
+    isPPTOn_saePkPlusEvilTwinToFpCollision fam pkCtxSta pkDeriveKeys pkProvCrhf isPPTOn_pkProvCrhf
+      hdk hBunU isOraclePPTOn_pkWitnessPlusEvilTwin,
+    fun H S hba hH hEuf => ⟨
+      saepk_evilTwin_unforgeable_sta pkParamsZ7 pkKeySchedule (pkCrhfFamily H S hba) .saev3
+        pkCtxSta (1 : ZMod 7) pkSecA pkProvCrhf hEuf
+        (collisionResistantForOn_pkCrhfFamily hH S hba) (pkProvCrhf_valid hH S hba)
+        isPPTOn_sampleList isPPTOn_pkProvCrhf (ComputableInPolyTime.of_finite _) hencG hencG hKdf
+        hModU pkWitnessEvilTwin isOraclePPTOn_pkWitnessEvilTwin,
+      saepkPlus_evilTwin_unforgeable_sta pkParamsZ7 pkKeySchedule (pkCrhfFamily H S hba) .saev3
+        pkCtxSta (1 : ZMod 7) pkSecA pkProvCrhf hEuf
+        (collisionResistantForOn_pkCrhfFamily hH S hba) (pkProvCrhf_valid hH S hba)
+        isPPTOn_sampleList isPPTOn_pkProvCrhf (ComputableInPolyTime.of_finite _) hencG hencG hKdf
+        hBunU pkWitnessPlusEvilTwin isOraclePPTOn_pkWitnessPlusEvilTwin⟩⟩
 
 /-- Non-vacuity witness exercising `encSAEPKApConfirmInput`, `isPPTOn_saePkApConfirm`,
 `isOraclePPT_saePkOfflineFalseMatchForger`, `saepk_offline_modifier_recovery_negligible_fail`, and
