@@ -44,7 +44,7 @@ structural preimage bounds of wire expressions.
 
 * `Dag.realizes_rowPins`, `Dag.realizes_prefixPins`, `Dag.realizes_headerPins`,
   `Dag.realizes_regPins`, `Dag.realizes_probePins`: the wiring nodes.
-* `Dag.realizes_readTracePins`, `Dag.realizes_commandPins`: the checker substitutions.
+* `DagWires.eval_readTraceExpr`, `DagWires.eval_commandExpr`: the checker substitutions.
 -/
 
 @[expose] public section
@@ -216,8 +216,6 @@ namespace Cslib.Circuits.Boolean.Dag
 open WireExpr Cslib.WordRAM.RegisterTrace.Compiler Cslib.WordRAM.RegisterTrace.Jobs
 open DagWires EventOutput PublicBuses
 
-section Wiring
-
 variable {S F : Type*} [DagSubstMap S] [DagCodeFamily F] {D : Dag WireExpr S F} {i : ℕ}
 
 /-- The interleaving `Circuit.rowPins`, used by `PublicClock.join`. -/
@@ -252,9 +250,11 @@ theorem realizes_probePins {checks t w : ℕ}
     D.Realizes i (Circuit.wiring signature (probePins checks t w)) :=
   realizes_wiring _ h fun j => eval_probePinsExpr checks t w j
 
-end Wiring
+end Cslib.Circuits.Boolean.Dag
 
-variable {F : Type*} [DagCodeFamily F] {D : Dag WireExpr SubstExpr F} {i : ℕ}
+namespace Cslib.WordRAM.RegisterTrace.Compiler.DagWires
+
+open Circuits Circuits.Boolean WireExpr Jobs
 
 -- Read and command rows are both `claimRowPins` rows. Only their tag, address source
 -- and the location of the claimed input differ.
@@ -291,17 +291,14 @@ private theorem eval_claimRow {a w inputs : ℕ} (tag : Bool) (addr : Fin (2 ^ a
     rw [SubstExpr.eval_cond_of_lt hw, ite_eq_right hs]
     rfl
 
-/-- The final reads' substitution `readTracePins addr` for consecutive read addresses
-`addr i = base + i`. -/
-theorem realizes_readTracePins {a w u n base : ℕ}
-    (addr : Fin n → Fin (2 ^ a))
-    (haddr : ∀ i, (addr i).val = base + i)
-    (h : D.nodes[i]? = some (.subst (u * ((a + (w + 1)) + 1) + n) ((u + n) * ((a + (w + 1)) + 1))
-      (readTraceExpr a w u base))) :
-    D.Realizes i (substituteCircuit (readTracePins (w := w) (u := u) addr)) := by
-  refine realizes_subst _ h fun j => ?_
+/-- `readTraceExpr a w u base` describes the final reads' substitution `readTracePins addr` for
+consecutive read addresses `addr i = base + i`. -/
+theorem eval_readTraceExpr {a w u n base : ℕ} (addr : Fin n → Fin (2 ^ a))
+    (haddr : ∀ i, (addr i).val = base + i) (j : Fin ((u + n) * ((a + (w + 1)) + 1))) :
+    (readTraceExpr a w u base).eval j =
+      (readTracePins (w := w) (u := u) addr j).map Fin.val id := by
   obtain ⟨⟨p, k⟩, rfl⟩ := finProdFinEquiv.surjective j
-  simp only [SubstExpr.subst_eq_eval, readTracePins, BitString.blocksEquiv_symm_apply,
+  simp only [readTracePins, BitString.blocksEquiv_symm_apply,
     Equiv.symm_apply_apply, finProdFinEquiv_apply_val, readTraceExpr]
   refine Fin.addCases (fun p => ?_) (fun p => ?_) p
   · simp only [Fin.append_left, Fin.val_castAdd]
@@ -316,15 +313,15 @@ theorem realizes_readTracePins {a w u n base : ℕ}
     simp [eval_affine, Nat.add_comm]
   · simp [Nat.add_comm]
 
-/-- The command writes' substitution `commandPins src` for command sources described by `srcE`,
-such as `writerSourceIndex` (described by `writerSourceExpr`). -/
-theorem realizes_commandPins {a w d u n : ℕ}
-    (src : Fin d → Fin (2 ^ a)) {srcE : WireExpr} (hsrc : ∀ i : Fin d, srcE.eval i = (src i).val)
-    (h : D.nodes[i]? = some (.subst (d + (u * ((a + (w + 1)) + 1) + n))
-      ((d + u) * ((a + (w + 1)) + 1) + n) (commandExpr a w d u srcE))) :
-    D.Realizes i (substituteCircuit (commandPins (w := w) (u := u) (n := n) src)) := by
-  refine realizes_subst _ h fun j => ?_
-  simp only [SubstExpr.subst_eq_eval, commandPins, commandExpr]
+/-- `commandExpr a w d u srcE` describes the command writes' substitution `commandPins src` when
+`srcE` evaluates to the command sources `src`, such as `writerSourceIndex` (described by
+`writerSourceExpr`). -/
+theorem eval_commandExpr {a w d u n : ℕ} (src : Fin d → Fin (2 ^ a)) {srcE : WireExpr}
+    (hsrc : ∀ i : Fin d, srcE.eval i = (src i).val)
+    (j : Fin ((d + u) * ((a + (w + 1)) + 1) + n)) :
+    (commandExpr a w d u srcE).eval j =
+      (commandPins (w := w) (u := u) (n := n) src j).map Fin.val id := by
+  simp only [commandPins, commandExpr]
   refine Fin.addCases (fun j => ?_) (fun j => ?_) j
   swap
   · rw [Fin.addCases_right, Fin.val_natAdd, SubstExpr.eval_cond_zero_add]
@@ -347,4 +344,4 @@ theorem realizes_commandPins {a w d u n : ℕ}
   rw [eval_comp, eval_digits_add_mul (by omega)]
   simpa [eval_affine] using hsrc p
 
-end Cslib.Circuits.Boolean.Dag
+end Cslib.WordRAM.RegisterTrace.Compiler.DagWires

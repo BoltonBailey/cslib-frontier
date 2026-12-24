@@ -216,15 +216,22 @@ key and the write tag, address, observed value and initial cell word as its payl
   packRows (keyedRow a rows (memoryRow a w m ∘ rows))
 
 /-- Drop the routing keys after sorting and expose the memory payloads to the checker. -/
-private def payloadPin (d k r : ℕ) (j : Fin (2 ^ d * r)) : Fin (arity d * (k + r)) :=
+def payloadPin (d k r : ℕ) (j : Fin (2 ^ d * r)) : Fin (arity d * (k + r)) :=
   let u := finProdFinEquiv.symm j
   finProdFinEquiv ((finArityEquiv d).symm u.1, Fin.natAdd k u.2)
 
+/-- `payloadPin d k r` sends bit `b` of record `t` to wire `k + b` of record `t`. -/
+theorem payloadPin_val (d k r : ℕ) (i : Fin (2 ^ d * r)) :
+    (payloadPin d k r i).val = k + i.val % r + (k + r) * (i.val / r) := by
+  unfold payloadPin
+  rfl
+
 /-- A single-output circuit which sorts chronological memory probes and performs all
 adjacent read tests in the resulting address/time order. -/
-def traceCheck (d a w : ℕ) : Circuit signature (arity d * ((a + d) + ((a + (w + w)) + 1))) 1 :=
+@[expose] def traceCheck (d a w : ℕ) :
+    Circuit signature (arity d * ((a + d) + ((a + (w + w)) + 1))) 1 :=
   let k := a + d
-  let r := width a w
+  let r := (a + (w + w)) + 1
   (adjacentCheck (2 ^ d) a w).toCircuit.comp
     ((Circuit.wiring signature (payloadPin d k r)).comp
       (bitonicSortCircuit (Fin.castAdd r : Fin k → _) d true))

@@ -49,7 +49,7 @@ low bit, which is the input `claim`. -/
 /-- Keep the writer's chronological probes, append one read at each reserved address,
 and test the entire sequence from the same fixed advice memory. The last inputs
 claim the individual bits delivered to the private processors. -/
-def augmentedReadCheck (a w u n : ℕ) (advice : List (Fin (2 ^ a) × Fin (2 ^ (w + 1))))
+@[expose] def augmentedReadCheck (a w u n : ℕ) (advice : List (Fin (2 ^ a) × Fin (2 ^ (w + 1))))
     (addr : Fin n → Fin (2 ^ a)) : Circuit signature (u * ((a + (w + 1)) + 1) + n) 1 :=
   (adviceTraceCheck a (w + 1) (u + n) advice).comp
     (substituteCircuit (readTracePins addr))

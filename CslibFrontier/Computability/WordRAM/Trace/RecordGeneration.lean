@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.AdjacentCircuit
 public import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.OpenBitNetwork
--- Keep width, rowPin, addrPin, wordPin, initPin and payloadPin private while
+-- Keep width, rowPin, addrPin, wordPin and initPin private while
 -- compiling adjacentCheck and traceCheck here, so AdjacentCircuit needs no PolyTime imports.
 import all CslibFrontier.Computability.WordRAM.Trace.AdjacentCircuit
 import CslibFrontier.Computability.Circuit.Boolean.Sorting.PolyTime
@@ -138,9 +138,6 @@ theorem adjacentCheck_uniform {α : Type} {enc : α ↪ List Bool} {n a w : α �
   · polytime
   simpa only [List.map_ofFn, Function.comp_def] using
     Circuit.computableInPolyTime_ofFn_unary hn (rowCheck_uniform hn ha hw)
-
-private theorem payloadPin_val (d k r : ℕ) (i : Fin (2 ^ d * r)) :
-    (payloadPin d k r i).val = k + i.val % r + (k + r) * (i.val / r) := rfl
 
 /-- Generate the exact address/time sorter and adjacency checker from unary dimensions. -/
 theorem traceCheck_uniform {α : Type} {enc : α ↪ List Bool} {d a w : α → ℕ}

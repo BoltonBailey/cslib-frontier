@@ -64,7 +64,7 @@ writer's chronological rows, then keep the final read claims. -/
 
 /-- A single sorter checks all writer memory accesses and final reads after the command
 wires have been written to their prescribed source cells. -/
-def augmentedWriterCheck (a w d u n : ℕ) (advice : List (Fin (2 ^ a) × Fin (2 ^ (w + 1))))
+@[expose] def augmentedWriterCheck (a w d u n : ℕ) (advice : List (Fin (2 ^ a) × Fin (2 ^ (w + 1))))
     (src : Fin d → Fin (2 ^ a)) (dst : Fin n → Fin (2 ^ a)) :
     Circuit signature (d + (u * ((a + (w + 1)) + 1) + n)) 1 :=
   (augmentedReadCheck a w (d + u) n advice dst).comp (substituteCircuit (commandPins src))
