@@ -21,7 +21,7 @@ import CslibFrontier.Tactic.SuppCases
 This module proves that when sender `0` is honest and receiver `1` is corrupted (`0 ∉ C ∧ 1 ∈ C`),
 the real execution `stringOTProtocol len` with `dummyAdversary` is within statistical distance
 `(2 : ℝ≥0∞)⁻¹ ^ (κ + 1)` of the ideal execution `fotFixedLen len` with `stringOTSim len`, against
-any adaptive environment scheduling of `deliverCipher` and dynamic bit-OT deliveries in arbitrary
+any adaptive environment scheduling of `readCipher` and dynamic bit-OT deliveries in arbitrary
 order.
 
 ## Main results
@@ -656,7 +656,7 @@ private theorem invCorruptRecv_sentCipher {l M : ℕ}
       cases Option.some.inj (hsm'.symm.trans hm)
       cases ext <;> exact hsurj }
 
-private theorem step_corruptRecv_deliverCipher_extract (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
+private theorem step_corruptRecv_readCipher_extract (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h1 : (1 : Fin 2) ∈ C)
     {sS : StringOTSimState (stringOTCount len κ)} {sF : FixedLenOTState}
     (hI : InvCorruptRecv (len κ) (stringOTHashInput len κ) sS sF)
@@ -741,7 +741,7 @@ private theorem step_corruptRecv_deliverCipher_extract (len : ℕ → ℕ) (κ :
   simpa only [hseedO, hctO, coupledRealState, h1, not_true_eq_false, ↓reduceIte, hsm,
     StringOTSimState.rev, StringOTSimState.val, stringOTCount, sF'] using hker
 
-private theorem step_corruptRecv_deliverCipher_good (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
+private theorem step_corruptRecv_readCipher_good (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h1 : (1 : Fin 2) ∈ C) {sS : StringOTSimState (stringOTCount len κ)} {sF : FixedLenOTState}
     (hI : InvCorruptRecv (len κ) (stringOTHashInput len κ) sS sF)
     (hsc : sS.sentCipher = none) {msgs : OTMessages (List Bool)}
@@ -767,7 +767,7 @@ private theorem step_corruptRecv_deliverCipher_good (len : ℕ → ℕ) (κ : �
       k₁ (.inr (.inl (.cipher (some c))),
         coupledRealState C { sS with sentCipher := some c } sF (some p))
     let rhs := ((ProbOracleComp.runWith (stringOTIdealOracle len C)
-      (simDeliverCipherCorruptRecv len κ seed0 seed1 sS) sF).map
+      (simReadCipherCorruptRecv len κ seed0 seed1 sS) sF).map
       fun ((r, sS'), sF') => (r, (sS', sF'))).bind k₂
     CloseTo lhs rhs 0 := by
   intro l M lhs rhs
@@ -776,7 +776,7 @@ private theorem step_corruptRecv_deliverCipher_good (len : ℕ → ℕ) (κ : �
   have hrcNone : sF.ot.receiverChoice = none := (hI.no_cipher_ext hsc).2
   by_cases hs0 : IsSurjOn A0 sS.rev0
   · by_cases hs1 : IsSurjOn A1 sS.rev1
-    · dsimp only [lhs, rhs, simDeliverCipherCorruptRecv]
+    · dsimp only [lhs, rhs, simReadCipherCorruptRecv]
       dsimp only [A0, A1, l, M] at hs0 hs1
       simp only [hs0, hs1, and_self, ↓reduceIte, stringot_simps, l]
       rw [maskLawCR_bind_symm false, branchLawCR_none (l := l) (M := M) hsc,
@@ -803,24 +803,24 @@ private theorem step_corruptRecv_deliverCipher_good (len : ℕ → ℕ) (κ : �
           (sS := { sS with sentCipher := some c, extracted := none }) (c := c) rfl
           (fun _ h => by simp at h) hs1] at hker
       exact hker
-    · dsimp only [rhs, simDeliverCipherCorruptRecv]
+    · dsimp only [rhs, simReadCipherCorruptRecv]
       dsimp only [A0, A1, l, M] at hs0 hs1
       simp only [hs0, hs1, and_false, not_false_eq_true, not_true_eq_false, and_self, ↓reduceIte,
         runWith_extractIdealMsg len h1 true hsm hrcNone hI.idealAb_false, stringot_simps,
         OTMessages.select]
-      exact step_corruptRecv_deliverCipher_extract len κ h1 hI hsc hsm seed0 seed1 hgood true
+      exact step_corruptRecv_readCipher_extract len κ h1 hI hsc hsm seed0 seed1 hgood true
         hs1 hs0 k₁ k₂ hk
   · have hs1 : IsSurjOn A1 sS.rev1 :=
       (goodMatrices_implies_surj hgood (invCorruptRecv_disjoint hI)).resolve_left hs0
-    dsimp only [rhs, simDeliverCipherCorruptRecv]
+    dsimp only [rhs, simReadCipherCorruptRecv]
     dsimp only [A0, A1, l, M] at hs0 hs1
     simp only [hs0, hs1, false_and, not_false_eq_true, and_self, Bool.false_eq_true, ↓reduceIte,
       runWith_extractIdealMsg len h1 false hsm hrcNone hI.idealAb_false, stringot_simps,
       OTMessages.select]
-    exact step_corruptRecv_deliverCipher_extract len κ h1 hI hsc hsm seed0 seed1 hgood false
+    exact step_corruptRecv_readCipher_extract len κ h1 hI hsc hsm seed0 seed1 hgood false
       hs0 hs1 k₁ k₂ hk
 
-private theorem step_corruptRecv_deliverCipher_active (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
+private theorem step_corruptRecv_readCipher_active (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∈ C)
     {sS : StringOTSimState (stringOTCount len κ)} {sF : FixedLenOTState}
     (hI : InvCorruptRecv (len κ) (stringOTHashInput len κ) sS sF)
@@ -835,8 +835,8 @@ private theorem step_corruptRecv_deliverCipher_active (len : ℕ → ℕ) (κ : 
         (k₂ (r, s'')) (budgetCR κ s'')) :
     CloseTo
       ((kernelCR C (len κ) (stringOTHashInput len κ) (sS, sF)).bind fun t =>
-        (realStep len κ C (.inr (.inr (.outer .deliverCipher))) t).bind k₁)
-      ((idealStep len κ C (.inr (.inr (.outer .deliverCipher))) (sS, sF)).bind k₂)
+        (realStep len κ C (.inr (.inr (.outer .readCipher))) t).bind k₁)
+      ((idealStep len κ C (.inr (.inr (.outer .readCipher))) (sS, sF)).bind k₂)
       (budgetCR κ (sS, sF)) := by
   classical
   let l := len κ
@@ -845,7 +845,7 @@ private theorem step_corruptRecv_deliverCipher_active (len : ℕ → ℕ) (κ : 
   let Good : Set (List Bool × List Bool) :=
     {p | GoodMatrices (block (ofList (l * M) p.1)) (block (ofList (l * M) p.2))}
   rw [← PMF.bind_bind, show ((kernelCR C l M (sS, sF)).bind
-        (realStep len κ C (.inr (.inr (.outer .deliverCipher))))).bind k₁ =
+        (realStep len κ C (.inr (.inr (.outer .readCipher))))).bind k₁ =
       seedLaw.bind fun sp => (maskLawCR l M msgs sS).bind fun p =>
         let c : StringOTCipher :=
           { seed0 := sp.1, seed1 := sp.2
@@ -854,23 +854,22 @@ private theorem step_corruptRecv_deliverCipher_active (len : ℕ → ℕ) (κ : 
         k₁ (.inr (.inl (.cipher (some c))),
           coupledRealState C { sS with sentCipher := some c } sF (some p)) from by
       dsimp only [kernelCR, senderMaskKernel]
-      rw [hsm, bind_realStep_outer_deliverCipher_active len κ h0 hsc hsm]
-      simp only [seedLaw, h1, not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true,
-        ↓reduceIte, stringot_simps]
+      rw [hsm, bind_realStep_outer_readCipher_active len κ h0 hsc hsm]
+      simp only [seedLaw, stringot_simps]
       rfl,
-    show ((idealStep len κ C (.inr (.inr (.outer .deliverCipher))) (sS, sF)).bind k₂) =
+    show ((idealStep len κ C (.inr (.inr (.outer .readCipher))) (sS, sF)).bind k₂) =
       seedLaw.bind fun sp => ((ProbOracleComp.runWith (stringOTIdealOracle len C)
-        (simDeliverCipherCorruptRecv len κ sp.1 sp.2 sS) sF).map
+        (simReadCipherCorruptRecv len κ sp.1 sp.2 sS) sF).map
         fun ((r, sS'), sF') => (r, (sS', sF'))).bind k₂ from by
       rw [idealStep_inr]
-      simp only [stringOTSim, simDeliverCipher, h0, decide_false, hsc, Option.isSome_none,
+      simp only [stringOTSim, simReadCipher, h0, decide_false, hsc, Option.isSome_none,
         Bool.or_false, Bool.false_eq_true, ↓reduceIte, stringot_simps, OTState.status, hsm,
         Option.isSome_some, Bool.not_true, h1, not_true_eq_false, seedLaw]
       rfl]
   refine (CloseTo.bind_right_tsum (err := Goodᶜ.indicator 1) seedLaw fun sp _ => ?_).mono ?_
   · by_cases hsp : sp ∈ Good
     · rw [Set.indicator_of_notMem (by simpa using hsp)]
-      exact step_corruptRecv_deliverCipher_good len κ h1 hI hsc hsm sp.1 sp.2 hsp k₁ k₂ hk
+      exact step_corruptRecv_readCipher_good len κ h1 hI hsc hsm sp.1 sp.2 hsp k₁ k₂ hk
     · exact fun e => by
         simp only [Set.indicator_of_mem (show sp ∈ Goodᶜ from hsp), Pi.one_apply]
         exact (PMF.toOuterMeasure_le_one _ e).trans le_add_self
@@ -982,11 +981,11 @@ theorem closeTo_exec_corruptReceiver (len : ℕ → ℕ) {C : Finset (Fin 2)}
       fun _ _ => rfl, fun h => by simp at h, fun _ => ⟨rfl, rfl⟩, fun _ => rfl,
       fun _ h => by simp at h, fun _ _ h _ => by simp at h⟩, by simp [budgetCR]⟩
     (fun q sS sF k₁ k₂ hs hk => ?_) Z z
-  by_cases hact : q = .inr (.inr (.outer .deliverCipher)) ∧ sS.sentCipher = none ∧
+  by_cases hact : q = .inr (.inr (.outer .readCipher)) ∧ sS.sentCipher = none ∧
       sF.ot.senderMsgs.isSome = true
   · obtain ⟨rfl, hsc, hsmS⟩ := hact
     obtain ⟨_, hsm⟩ := Option.isSome_iff_exists.mp hsmS
-    exact step_corruptRecv_deliverCipher_active len κ h0 h1 hs hsc hsm k₁ k₂
+    exact step_corruptRecv_readCipher_active len κ h0 h1 hs hsc hsm k₁ k₂
       (fun r s'' h => hk r s''.1 s''.2 h)
   · refine closeTo_step_of_kernelStep (q := q)
       (Inv := InvCorruptRecv (len κ) (stringOTHashInput len κ)) ?_ hk
@@ -996,12 +995,13 @@ theorem closeTo_exec_corruptReceiver (len : ℕ → ℕ) {C : Finset (Fin 2)}
       · exact step_inl_of_mem h1 x ⟨hs, le_rfl⟩
     · exact step_inr_inl i x ⟨hs, le_rfl⟩
     · cases nq with
-      | deliverCipher =>
+      | readCipher =>
         rcases hsc : sS.sentCipher with _ | _
         · rcases hsm : sF.ot.senderMsgs with _ | _
-          · exact step_outer_deliverCipher_noop_senderMask h0 (Or.inr hsm) ⟨hs, le_rfl⟩
+          · exact step_outer_readCipher_noop_senderMask h0 (Or.inr hsm) ⟨hs, le_rfl⟩
           · exact absurd ⟨rfl, hsc, by simp [hsm]⟩ hact
-        · exact step_outer_deliverCipher_noop_senderMask h0 (Or.inl (by simp [hsc])) ⟨hs, le_rfl⟩
+        · exact step_outer_readCipher_noop_senderMask h0 (Or.inl (by simp [hsc])) ⟨hs, le_rfl⟩
+      | deliverCipher => exact step_outer_deliverCipher_noop_of_mem (Or.inr h1) ⟨hs, le_rfl⟩
       | corruptCipher c => exact step_outer_corruptCipher_noop h0 c ⟨hs, le_rfl⟩
       | abort => exact step_outer_abort_noop h1 ⟨hs, le_rfl⟩
     · rcases sq with ⟨i, x⟩ | bq

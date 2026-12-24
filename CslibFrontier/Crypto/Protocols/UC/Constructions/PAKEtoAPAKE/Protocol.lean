@@ -28,9 +28,11 @@ three UC hybrid models:
 2. **Global non-programmable `(fpake, UC.gRO)`-hybrid (`pakeToApakeGROProtocol`):** Composed via
    `gCompose` over the shared bitstring random oracle `UC.gRO outLen`.
 3. **Global observable non-programmable `(fpake, ObservableRO.obsResource)`-hybrid
-   (`pakeToApakeGOROProtocol`):** Composed via `gCompose` over `goroSetup outBits`
+   (`pakeToApakeGOROProtocol`):** Composed via `gCompose` over the authenticated component view
+   `GOROInsideSpec outBits` (`GlobalPort.Inside Set.univ`), installed onto `goroSetup outBits`
    (`ObservableRO.obsResource` with `crossSessionLog`, so honest same-session party calls are not
-   logged while environment and adversary calls are logged).
+   logged while environment and adversary calls are logged) via
+   `GlobalPort.bindTarget (GlobalPort.inside Set.univ)`.
 
 All three instantiations share identical party logic, satisfy strict inter-party state isolation
 across login and session handlers (while `storePwdFile` on honest client `1` reads and writes
@@ -61,10 +63,12 @@ across login and session handlers (while `storePwdFile` on honest client `1` rea
   protocol.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.GOROVal`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.GOROSpec`,
+  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.GOROInsideSpec`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.goroSetup`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.pakeToApakeGOROHybrid`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.pakeToApakeGOROProtocol`:
-  `(fpake, ObservableRO.obsResource)`-hybrid global protocol.
+  `(fpake, ObservableRO.obsResource)`-hybrid global protocol over the authenticated component view
+  `GOROInsideSpec`.
 
 ## Main results
 
@@ -465,6 +469,13 @@ abbrev GOROSpec (outBits : ℕ) :
     Caller (Position Unit 2) × ObsRequest Unit PAKEtoAPAKEHashQuery → Type :=
   Stamped (Position Unit 2) (ObsReply Unit (GOROVal outBits))
 
+/-- Authenticated component-side view of `goroSetup outBits` over the shared reservation
+`Set.univ : Set (Position Unit 2)` (installed onto `GOROSpec outBits` via
+`GlobalPort.bindTarget (GlobalPort.inside Set.univ)`). -/
+abbrev GOROInsideSpec (outBits : ℕ) :
+    ↥(Set.univ : Set (Position Unit 2)) × ObsRequest Unit PAKEtoAPAKEHashQuery → Type :=
+  Inside (Set.univ : Set (Position Unit 2)) (ObsReply Unit (GOROVal outBits))
+
 /-- Observable non-programmable global random oracle `G_oRO` for `PAKE-to-aPAKE` under
 `crossSessionLog`: honest party calls `.component ⟨(), some p⟩` are unlogged while `.environment`
 and `.adversary` calls are logged in `obsLog ()`. -/
@@ -476,26 +487,31 @@ theorem goroSetup_polyBounded (outBits : ℕ) :
     ∀ κ, (goroSetup outBits κ).IsBounded 1 :=
   obsResource_isBounded crossSessionLog
 
-/-- Global-setup hybrid outer protocol of `PAKE-to-aPAKE` over `fpakeBundle` and `goroSetup`. -/
+/-- Authenticated global-setup hybrid outer protocol of `PAKE-to-aPAKE` over `fpakeBundle` and
+`goroSetup`, typed over `GOROInsideSpec outBits` so each party `p` queries its own reserved
+component position `⟨(), some p⟩`. -/
 @[expose] def pakeToApakeGOROHybrid (outBits : ℕ) (allowEnvCompromise : Bool)
     (saltLen : ℕ → ℕ) :
     GlobalHybridProtocol 2 APAKEInput (APAKEOutput (List Bool))
-      PAKEtoAPAKENetQ PAKEtoAPAKENetR PAKEInput (PAKEOutput PAKEKeyBundle) (GOROSpec outBits) :=
+      PAKEtoAPAKENetQ PAKEtoAPAKENetR PAKEInput (PAKEOutput PAKEKeyBundle)
+      (GOROInsideSpec outBits) :=
   fun κ C =>
     pakeToApakeCore allowEnvCompromise saltLen
       (fun p x => ProbOracleComp.query
-        (spec := partySpec 2 PAKEInput (PAKEOutput PAKEKeyBundle) ⊕ₒ GOROSpec outBits)
+        (spec := partySpec 2 PAKEInput (PAKEOutput PAKEKeyBundle) ⊕ₒ GOROInsideSpec outBits)
         (.inl (p, x)))
       (fun p q => List.ofFn <$> ProbOracleComp.query
-        (spec := partySpec 2 PAKEInput (PAKEOutput PAKEKeyBundle) ⊕ₒ GOROSpec outBits)
-        (.inr (.component ⟨(), some p⟩, .hash () q)))
+        (spec := partySpec 2 PAKEInput (PAKEOutput PAKEKeyBundle) ⊕ₒ GOROInsideSpec outBits)
+        (.inr (⟨⟨(), some p⟩, trivial⟩, .hash () q)))
       κ C
 
-/-- Composed `(fpakeBundle, ObservableRO.obsResource)`-hybrid global protocol via `gCompose`. -/
+/-- Composed `(fpakeBundle, ObservableRO.obsResource)`-hybrid global protocol via `gCompose`,
+typed over the authenticated component view `GOROInsideSpec outBits`. Install onto `GOROSpec` via
+`GlobalPort.bindTarget (GlobalPort.inside Set.univ)`. -/
 @[expose] def pakeToApakeGOROProtocol (outBits : ℕ) (allowEnvCompromise : Bool)
     (saltLen keyLen kcLen : ℕ → ℕ) :
     GlobalProtocol 2 APAKEInput (APAKEOutput (List Bool))
-      PAKEtoAPAKEGlobalNetQ PAKEtoAPAKEGlobalNetR (GOROSpec outBits) :=
+      PAKEtoAPAKEGlobalNetQ PAKEtoAPAKEGlobalNetR (GOROInsideSpec outBits) :=
   gCompose (pakeToApakeGOROHybrid outBits allowEnvCompromise saltLen)
     (fpakeBundle keyLen kcLen).toGlobalProtocol
 
@@ -515,11 +531,91 @@ theorem pakeToApakeGOROProtocol_polyBounded (outBits : ℕ) (allowEnvCompromise 
     (pakeToApakeGOROProtocol outBits allowEnvCompromise saltLen keyLen kcLen).PolyBounded 19 := by
   have h := gCompose_polyBounded (pakeToApakeGOROHybrid_polyBounded outBits allowEnvCompromise
       saltLen)
-    (fpakeBundle_toGlobalProtocol_polyBounded (GSpec := GOROSpec outBits) keyLen kcLen)
+    (fpakeBundle_toGlobalProtocol_polyBounded (GSpec := GOROInsideSpec outBits) keyLen kcLen)
   intro κ C
   refine (h κ C).mono ?_
   simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one, Polynomial.eval_ofNat,
     Polynomial.eval_C]
   norm_num
+
+/-- Installing `pakeToApakeGOROHybrid` onto `GOROSpec outBits` via `bindOuter (inside Set.univ)`
+stamps each party `p`'s oracle queries as `.component ⟨(), some p⟩`. -/
+private theorem bindOuter_inside_pakeToApakeGOROHybrid (outBits : ℕ) (allowEnvCompromise : Bool)
+    (saltLen : ℕ → ℕ) :
+    bindOuter (B := GOROSpec outBits) (inside Set.univ)
+      (pakeToApakeGOROHybrid outBits allowEnvCompromise saltLen) =
+    fun κ C =>
+      pakeToApakeCore allowEnvCompromise saltLen
+        (fun p x => ProbOracleComp.query
+          (spec := partySpec 2 PAKEInput (PAKEOutput PAKEKeyBundle) ⊕ₒ GOROSpec outBits)
+          (.inl (p, x)))
+        (fun p q => List.ofFn <$> ProbOracleComp.query
+          (spec := partySpec 2 PAKEInput (PAKEOutput PAKEKeyBundle) ⊕ₒ GOROSpec outBits)
+          (.inr (.component ⟨(), some p⟩, .hash () q)))
+        κ C := by
+  let hsim := onRight (B := GOROSpec outBits)
+    (partySpec 2 PAKEInput (PAKEOutput PAKEKeyBundle)) (inside Set.univ)
+  have hqL : ∀ p x, ProbOracleComp.simulate hsim
+      (ProbOracleComp.query (spec := _ ⊕ₒ GOROInsideSpec outBits) (.inl (p, x))) =
+      ProbOracleComp.query (spec := _ ⊕ₒ GOROSpec outBits) (.inl (p, x)) :=
+    fun _ _ => ProbOracleComp.simulate_query _ _
+  funext κ C
+  refine congrArg (Machine.mk _ _) (funext fun q => funext fun (s : PAKEtoAPAKEState) => ?_)
+  change ProbOracleComp.simulate hsim
+    (((pakeToApakeGOROHybrid outBits allowEnvCompromise saltLen κ C).handle q).run s) = _
+  dsimp only [pakeToApakeGOROHybrid, pakeToApakeCore, StateT.run]
+  rcases q with ⟨i, x⟩ | nq
+  · by_cases hi : i ∈ C
+    · simp only [hi, ↓reduceIte]; rfl
+    · cases x <;> simp only [hi, ↓reduceIte]
+      · cases s.getFile _ <;> rfl
+      · split_ifs
+        · cases s.getFile _ <;> rfl
+        · rfl
+      · split_ifs
+        · cases s.getFile _ <;> cases s.getServer _ <;> rfl
+        · rfl
+      · split_ifs
+        · cases s.getClient _ <;> rfl
+        · rfl
+      · split_ifs <;> rfl
+  · cases nq with
+    | readPwdFile _ | readServerSalt _ | deliverSalt _ _
+    | readServerConfirm _ | readClientConfirm _ =>
+      dsimp only
+      repeat' split
+      all_goals rfl
+    | deliverServerConfirm _ _ | deliverClientConfirm _ _ =>
+      dsimp only
+      repeat' split
+      all_goals first
+        | rfl
+        | (exact (ProbOracleComp.simulate_bind hsim _ _).trans (by
+            rw [hqL]
+            exact congrArg (_ >>= ·) (funext fun out => by cases extractBundle out <;> rfl)))
+
+/-- Installing `pakeToApakeGOROProtocol` onto `GOROSpec outBits` via `bindTarget (inside Set.univ)`
+distributes across `gCompose` and leaves `(fpakeBundle keyLen kcLen).toGlobalProtocol` unchanged. -/
+theorem bindTarget_inside_pakeToApakeGOROProtocol (outBits : ℕ) (allowEnvCompromise : Bool)
+    (saltLen keyLen kcLen : ℕ → ℕ) :
+    bindTarget (B := GOROSpec outBits) (inside Set.univ)
+      (pakeToApakeGOROProtocol outBits allowEnvCompromise saltLen keyLen kcLen) =
+    gCompose
+      (fun κ C => pakeToApakeCore allowEnvCompromise saltLen
+        (fun p x => ProbOracleComp.query
+          (spec := partySpec 2 PAKEInput (PAKEOutput PAKEKeyBundle) ⊕ₒ GOROSpec outBits)
+          (.inl (p, x)))
+        (fun p q => List.ofFn <$> ProbOracleComp.query
+          (spec := partySpec 2 PAKEInput (PAKEOutput PAKEKeyBundle) ⊕ₒ GOROSpec outBits)
+          (.inr (.component ⟨(), some p⟩, .hash () q)))
+        κ C)
+      (fpakeBundle keyLen kcLen).toGlobalProtocol :=
+  (bindTarget_gCompose (B := GOROSpec outBits) (inside Set.univ)
+    (pakeToApakeGOROHybrid outBits allowEnvCompromise saltLen)
+    (fpakeBundle keyLen kcLen).toGlobalProtocol).trans
+    (congrArg₂ gCompose
+      (bindOuter_inside_pakeToApakeGOROHybrid outBits allowEnvCompromise saltLen)
+      (bindTarget_toGlobalProtocol (B := GOROSpec outBits) (inside Set.univ)
+        (fpakeBundle keyLen kcLen)))
 
 end Cslib.Crypto.Protocols.UC.PAKEtoAPAKE

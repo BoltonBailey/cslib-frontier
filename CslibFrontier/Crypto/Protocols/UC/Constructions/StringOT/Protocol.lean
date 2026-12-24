@@ -34,14 +34,19 @@ The `N` dynamic `fot Bool` sessions `0, …, N - 1` carry independent random bit
    `⟨r₀[i], r₁[i]⟩` into dynamic `fot Bool` session `i` for `0 ≤ i < N`.
 2. **Receiver `1` (input `choose b`):** submits choice bit `b` to dynamic `fot Bool` session `i`
    for `0 ≤ i < N`.
-3. **Authenticated `0 → 1` ciphertext (`deliverCipher`):** sender `0` samples independent linear
-   hash seeds `H₀, H₁ ← uniformBits (l * M)` and sends `(H₀, H₁, c₀, c₁)` where
-   `c₀ = m₀ ⊕ r₀[0..l) ⊕ wordHash l H₀ r₀[l..l+M)` and
-   `c₁ = m₁ ⊕ r₁[l+M..2l+M) ⊕ wordHash l H₁ r₁[l..l+M)`.
+3. **Inline authenticated `0 → 1` channel (`readCipher` / `deliverCipher`):** on `readCipher`,
+   sender `0` samples independent linear hash seeds `H₀, H₁ ← uniformBits (l * M)` and leaks
+   `(H₀, H₁, c₀, c₁)` where `c₀ = m₀ ⊕ r₀[0..l) ⊕ wordHash l H₀ r₀[l..l+M)` and
+   `c₁ = m₁ ⊕ r₁[l+M..2l+M) ⊕ wordHash l H₁ r₁[l..l+M)` without touching `receiver`; a separate
+   `deliverCipher` activation copies `sentCipher` into `receiver.recvCipher` (matching `fauth`'s
+   separate leak and release, so a rushing adversary may inspect `c` before deciding to delay or
+   abort even after all `N` bit-OT sessions are delivered). Note that this authenticated `0 → 1`
+   channel is modeled inline on `StringOTNetQ` rather than factored over a `Channel.fauth` hybrid
+   subroutine (so `UC.compose` with an `fauth` realization does not apply directly).
    In matrix form, branches `0` and `1` apply `[I_l | H₀ | 0]` and `[0 | H₁ | I_l]` to `r₀` and
    `r₁`, guaranteeing full row rank on `C = ∅` (exact `0`-error simulation) and disjoint-support
    non-collapsing security against adaptive corrupted receivers (`C = {1}`) with failure probability
-   at most `2^{-(κ + 1)}` even when `(H₀, H₁, c₀, c₁)` is delivered before bit-OT choices are made.
+   at most `2^{-(κ + 1)}` even when `(H₀, H₁, c₀, c₁)` is leaked before bit-OT choices are made.
 4. **Receiver `1` decryption (input `query`):** once all `N` bit-OT sessions deliver `bits` and
    the wire ciphertext `c` has arrived (with no abort), receiver `1` outputs
    `c_b ⊕ branchMask b l M H_b bits = (fitOTMessages l msgs).select b`.
@@ -192,7 +197,11 @@ structure StringOTCipher : Type where
 
 /-- Outer network queries of `stringOTHybrid`. -/
 inductive StringOTNetQ : Type
-  /-- Deliver honest sender `0`'s `(H₀, H₁, c₀, c₁)` over the authenticated `0 → 1` channel. -/
+  /-- Leak honest sender `0`'s `(H₀, H₁, c₀, c₁)` over the inline authenticated `0 → 1` channel
+  without yet delivering it to receiver `1`. -/
+  | readCipher
+  /-- Deliver honest sender `0`'s previously leaked `sentCipher` to honest receiver `1`
+  (no-op if `0 ∈ C`, `1 ∈ C`, `sentCipher = none`, `aborted`, or `recvCipher.isSome`). -/
   | deliverCipher
   /-- Corrupted sender `0` injects `(H₀, H₁, c₀, c₁)` to honest receiver `1` (`0 ∈ C`). -/
   | corruptCipher (cipher : StringOTCipher)
@@ -202,7 +211,7 @@ inductive StringOTNetQ : Type
 
 /-- Outer network replies of `stringOTHybrid`. -/
 inductive StringOTNetR : Type
-  /-- Ciphertext revealed on `deliverCipher` (`none` if sender is corrupted or not ready). -/
+  /-- Ciphertext revealed on `readCipher` (`none` if sender is corrupted or not ready). -/
   | cipher (c : Option StringOTCipher)
   /-- Acknowledgement reply. -/
   | ack
@@ -224,7 +233,7 @@ structure StringOTSenderState : Type where
   msgs : Option (OTMessages (List Bool)) := none
   /-- Random bit-OT mask vectors `(r₀, r₁)` of length `stringOTCount len κ`. -/
   masks : Option (List Bool × List Bool) := none
-  /-- Wire ciphertext released on `deliverCipher` (write-once). -/
+  /-- Wire ciphertext released on `readCipher` (write-once). -/
   sentCipher : Option StringOTCipher := none
   deriving DecidableEq, Repr
 
@@ -357,7 +366,7 @@ length schedule `len : ℕ → ℕ`. Honest sender and receiver states are stric
                       return (some (.delivered (maskMsg b l M (c.ct b) (c.seed b) bits)), s)
                     | _, _ => return (none, s)
               | .send _ => pure (none, s)
-        | .inr .deliverCipher =>
+        | .inr .readCipher =>
           if (0 : Fin 2) ∈ C || s.sender.sentCipher.isSome then pure (.cipher none, s)
           else match s.sender.msgs, s.sender.masks with
             | some msgs, some (r0, r1) => do
@@ -367,13 +376,15 @@ length schedule `len : ℕ → ℕ`. Honest sender and receiver states are stric
                 { seed0, seed1
                   ct0 := maskMsg false l M msgs.m₀ seed0 r0
                   ct1 := maskMsg true l M msgs.m₁ seed1 r1 }
-              let sr' :=
-                if (1 : Fin 2) ∉ C && !s.receiver.aborted && s.receiver.recvCipher.isNone then
-                  { s.receiver with recvCipher := some c }
-                else s.receiver
-              return (.cipher (some c),
-                { sender := { s.sender with sentCipher := some c }, receiver := sr' })
+              return (.cipher (some c), { s with sender := { s.sender with sentCipher := some c } })
             | _, _ => pure (.cipher none, s)
+        | .inr .deliverCipher =>
+          if (0 : Fin 2) ∉ C && (1 : Fin 2) ∉ C && !s.receiver.aborted &&
+              s.receiver.recvCipher.isNone then
+            match s.sender.sentCipher with
+            | some c => pure (.ack, { s with receiver := { s.receiver with recvCipher := some c } })
+            | none => pure (.ack, s)
+          else pure (.ack, s)
         | .inr (.corruptCipher c) =>
           if (0 : Fin 2) ∈ C && (1 : Fin 2) ∉ C && !s.receiver.aborted &&
               s.receiver.recvCipher.isNone then
@@ -407,10 +418,11 @@ theorem stringOTHybrid_polyBounded {len : ℕ → ℕ} {pLen : Polynomial ℕ}
     omega
   refine Machine.IsBounded.mono ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩ hN
   have hub := isQueryBounded_sample_uniformBits
-  rcases q with ⟨_, _ | b | _⟩ | (_ | _ | _) <;>
+  rcases q with ⟨_, _ | b | _⟩ | (_ | _ | _ | _) <;>
     dsimp only [stringOTHybrid, StateT.run] <;> split_ifs
   all_goals rcases s.sender.msgs with _ | _
   all_goals rcases s.sender.masks with _ | ⟨_, _⟩
+  all_goals cases s.sender.sentCipher
   all_goals first
     | exact OracleComp.IsCostBounded.pure _ _
     | exact ((chooseBitOTLoop_isQueryBounded b _).bind_pure).mono (by omega)

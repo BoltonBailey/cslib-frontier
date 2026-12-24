@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveStorage
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Core
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Pre-corruption coupling for write-once `fsmtGroupAdaptive` and write-once `bhOTPChannel` stepping
@@ -65,7 +64,8 @@ open Machine (closeEval closeEval_pure closeEval_bind closeEval_map mem_support_
 abbrev FsmtWOView : Type := WriteOnceView SmtInput (List Bool) (Option (List Bool))
 
 /-- Write-once inner state type for `(fsmtGroupAdaptive F d).withWriteOnce .nonErasing`. -/
-abbrev FsmtWOState : Type := WriteOnceState SmtState SmtInput (List Bool) (Option (List Bool)) 2
+abbrev FsmtWOState : Type :=
+  WriteOnceState AdaptiveSmtState SmtInput (List Bool) (Option (List Bool)) 2
 
 /-- Router state abbreviation for `(fsmtGroupAdaptive F d).withWriteOnce .nonErasing`. -/
 abbrev FsmtWORouterState : Type := AdaptiveRouterState FsmtWOState FsmtWOView 2
@@ -75,22 +75,27 @@ state. -/
 @[expose] def fsmtWODead (rs : FsmtWORouterState) : Bool := decide (rs.corrupted ≠ ∅)
 
 /-- Pre-corruption relational invariant equating two write-once `fsmtGroupAdaptive` router states
-that agree on all `SmtState` flags while holding valid messages `w₁` and `w₂`, optionally
-forbidding `live`/`delivered` when `noLive = true`. Tapes and traces are unconstrained because
-neither is observable while `corrupted = ∅`. -/
+that agree on all `SmtState` flags (with `senderCorrupt = false`) while holding valid messages
+`w₁` and `w₂`, optionally forbidding `live`/`delivered` when `noLive = true`. Tapes and traces are
+unconstrained because neither is observable while `corrupted = ∅`. -/
 structure FsmtWORel (noLive : Bool) (w₁ w₂ : List Bool) (r₁ r₂ : FsmtWORouterState) : Prop where
   /-- No party is corrupted in the first state. -/
   cor1 : r₁.corrupted = ∅
   /-- No party is corrupted in the second state. -/
   cor2 : r₂.corrupted = ∅
+  /-- Sender is uncorrupted in the first state. -/
+  sc1 : r₁.inner.inner.senderCorrupt = false
+  /-- Sender is uncorrupted in the second state. -/
+  sc2 : r₂.inner.inner.senderCorrupt = false
   /-- First state holds message `w₁`. -/
-  msg1 : r₁.inner.inner.msg = some w₁
+  msg1 : r₁.inner.inner.smt.msg = some w₁
   /-- Second state holds message `w₂`. -/
-  msg2 : r₂.inner.inner.msg = some w₂
+  msg2 : r₂.inner.inner.smt.msg = some w₂
   /-- All `SmtState` fields other than `msg` coincide. -/
-  fieldsEq : { r₁.inner.inner with msg := none } = { r₂.inner.inner with msg := none }
+  fieldsEq : { r₁.inner.inner.smt with msg := none } = { r₂.inner.inner.smt with msg := none }
   /-- When `noLive = true`, the message is neither live nor delivered. -/
-  noLiveSpec : noLive = true → r₁.inner.inner.live = false ∧ r₁.inner.inner.delivered = false
+  noLiveSpec : noLive = true →
+    r₁.inner.inner.smt.live = false ∧ r₁.inner.inner.smt.delivered = false
 
 /-- Party-query restriction used while coupling pre-corruption write-once `fsmtGroupAdaptive`
 executions. -/
@@ -118,8 +123,7 @@ theorem fsmtWOExec_dead_keep {NetQ NetR : Type} (F : DecodablePrimeOrderGroupFam
     have hx' := congrArg (fun p => (closeEval p).support) h ▸ hx
     by_cases hi : i ∈ rs.corrupted <;>
       simp only [hi, ↓reduceIte, Fwo, AdaptiveProtocol.withWriteOnce, fsmtGroupAdaptive,
-        IdealFunctionality.toAdaptive, fsmt, StateT.run, ProbOracleComp.sample_pure,
-        recordCoins, recordCoinsFrom] at hx' <;>
+        StateT.run, recordCoins, recordCoinsFrom] at hx' <;>
       exact congrArg (fun x => fsmtWODead x.2.2) (mem_support_closeEval_pure.mp hx') ▸ hd
   · have h := adaptiveExecMachine_handle_inl_status .adaptive Fwo S κ sS rs
     have heq := mem_support_closeEval_pure.mp (congrArg (fun p => (closeEval p).support) h ▸ hx)
@@ -138,13 +142,21 @@ theorem fsmtWOExec_dead_keep {NetQ NetR : Type} (F : DecodablePrimeOrderGroupFam
 private theorem fsmtWORel_inner_eq {noLive : Bool} {w₁ w₂ : List Bool} {s₁ s₂ : FsmtWORouterState}
     (hs : FsmtWORel noLive w₁ w₂ s₁ s₂) :
     ∃ sp arm live ra del,
-      s₁.inner.inner = SmtState.mk sp (some w₁) arm live ra del ∧
-      s₂.inner.inner = SmtState.mk sp (some w₂) arm live ra del ∧
+      s₁.inner.inner = ⟨SmtState.mk sp (some w₁) arm live ra del, false⟩ ∧
+      s₂.inner.inner = ⟨SmtState.mk sp (some w₂) arm live ra del, false⟩ ∧
       (noLive = true → live = false ∧ del = false) := by
-  have hm1 := hs.msg1; have hm2 := hs.msg2; have hfl := hs.fieldsEq; have hnl := hs.noLiveSpec
-  cases hi1 : s₁.inner.inner; cases hi2 : s₂.inner.inner
-  simp only [hi1, hi2] at hm1 hm2 hfl hnl
-  subst hm1 hm2
+  have hsc1 := hs.sc1
+  have hsc2 := hs.sc2
+  have hm1 := hs.msg1
+  have hm2 := hs.msg2
+  have hfl := hs.fieldsEq
+  have hnl := hs.noLiveSpec
+  cases ha1 : s₁.inner.inner with | mk smt1 sc1 =>
+  cases ha2 : s₂.inner.inner with | mk smt2 sc2 =>
+  cases smt1
+  cases smt2
+  simp only [ha1, ha2] at hsc1 hsc2 hm1 hm2 hfl hnl
+  subst hsc1 hsc2 hm1 hm2
   have hf := congrArg (fun s : SmtState => (s.secParam, s.armed, s.live, s.receiverActive,
     s.delivered)) hfl
   simp only [Prod.mk.injEq] at hf
@@ -155,25 +167,31 @@ private theorem fsmtWORel_backdoor (F : DecodablePrimeOrderGroupFamily) (d : ℕ
     (κ : ℕ) (noLive : Bool) (w₁ w₂ : List Bool) (bq : SmtBackdoor) (s₁ s₂ : FsmtWORouterState)
     (hs : FsmtWORel noLive w₁ w₂ s₁ s₂) :
     let Fwo := (fsmtGroupAdaptive F d).withWriteOnce .nonErasing
-    (SmtState.backdoor bq s₁.inner.inner).1 = (SmtState.backdoor bq s₂.inner.inner).1 ∧
+    (AdaptiveSmtState.backdoor bq s₁.inner.inner).1 =
+      (AdaptiveSmtState.backdoor bq s₂.inner.inner).1 ∧
     FsmtWORel noLive w₁ w₂
-      (Fwo.recordSnapshot κ { s₁.inner with inner := (SmtState.backdoor bq s₁.inner.inner).2 }
-        ∅ s₁.trace)
-      (Fwo.recordSnapshot κ { s₂.inner with inner := (SmtState.backdoor bq s₂.inner.inner).2 }
-        ∅ s₂.trace) := by
+      (Fwo.recordSnapshot κ
+        { s₁.inner with inner := (AdaptiveSmtState.backdoor bq s₁.inner.inner).2 } ∅ s₁.trace)
+      (Fwo.recordSnapshot κ
+        { s₂.inner with inner := (AdaptiveSmtState.backdoor bq s₂.inner.inner).2 } ∅ s₂.trace) := by
   intro Fwo
   obtain ⟨sp, arm, live, ra, del, hi1, hi2, hnl⟩ := fsmtWORel_inner_eq hs
   rw [hi1, hi2]
   cases bq
-  · exact ⟨by simp [SmtState.backdoor], ⟨rfl, rfl, rfl, rfl, rfl, hnl⟩⟩
-  · exact ⟨by simp [SmtState.backdoor], ⟨rfl, rfl, rfl, rfl, rfl, hnl⟩⟩
-  · refine ⟨by simp only [SmtState.backdoor]; split_ifs <;> simp,
-      ⟨rfl, rfl, ?_, ?_, ?_, fun h => ?_⟩⟩
-    · simp only [AdaptiveProtocol.recordSnapshot, SmtState.backdoor]; split_ifs <;> rfl
-    · simp only [AdaptiveProtocol.recordSnapshot, SmtState.backdoor]; split_ifs <;> rfl
-    · simp only [AdaptiveProtocol.recordSnapshot, SmtState.backdoor]; split_ifs <;> rfl
-    · simp only [AdaptiveProtocol.recordSnapshot, SmtState.backdoor, (hnl h).1, Bool.false_eq_true,
-        ↓reduceIte]
+  · exact ⟨by simp [AdaptiveSmtState.backdoor, SmtState.backdoor],
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnl⟩⟩
+  · exact ⟨by simp [AdaptiveSmtState.backdoor, SmtState.backdoor],
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hnl⟩⟩
+  · refine ⟨by simp only [AdaptiveSmtState.backdoor, SmtState.backdoor]; split_ifs <;> simp,
+      ⟨rfl, rfl, rfl, rfl, ?_, ?_, ?_, fun h => ?_⟩⟩
+    · simp only [AdaptiveProtocol.recordSnapshot, AdaptiveSmtState.backdoor, SmtState.backdoor]
+      split_ifs <;> rfl
+    · simp only [AdaptiveProtocol.recordSnapshot, AdaptiveSmtState.backdoor, SmtState.backdoor]
+      split_ifs <;> rfl
+    · simp only [AdaptiveProtocol.recordSnapshot, AdaptiveSmtState.backdoor, SmtState.backdoor]
+      split_ifs <;> rfl
+    · simp only [AdaptiveProtocol.recordSnapshot, AdaptiveSmtState.backdoor, SmtState.backdoor,
+        (hnl h).1, Bool.false_eq_true, ↓reduceIte]
       exact ⟨trivial, (hnl h).2⟩
 
 private theorem fsmtWORouter_couple {α β : Type} (F : DecodablePrimeOrderGroupFamily)
@@ -219,19 +237,22 @@ private theorem fsmtWORouter_couple {α β : Type} (F : DecodablePrimeOrderGroup
       (hcont (.party none) s₁ s₂ hs)) (congrArg (fun p => closeEval p y) (pure_bind _ k₂)).symm.le
   · dsimp only [R, adaptiveRouter, StateT.run]
     simp only [hs.cor1, Finset.notMem_empty, ↓reduceIte, Finset.insert_empty]
-    have hd : fsmtWODead { s₁ with corrupted := {i} } = true :=
+    let s₁' : FsmtWORouterState :=
+      { s₁ with inner := Fwo.onCorrupt κ i s₁.inner, corrupted := {i} }
+    have hd : fsmtWODead s₁' = true :=
       decide_eq_true fun he => Finset.notMem_empty i (he ▸ Finset.mem_singleton_self i)
     exact (congrArg (fun p => closeEval p y) (pure_bind _ k₁)).le.trans
-      ((htrap _ { s₁ with corrupted := {i} } hd).le.trans zero_le)
+      ((htrap _ s₁' hd).le.trans zero_le)
   · have hp (s : FsmtWORouterState) (hc : s.corrupted = ∅)
         (k : _ → ProbOracleComp OracleSpec.empty β) :
         (R.handle (.inr (.net bq))).run s >>= k =
-          k (.net (SmtState.backdoor bq s.inner.inner).1,
+          k (.net (AdaptiveSmtState.backdoor bq s.inner.inner).1,
             Fwo.recordSnapshot κ
-              { s.inner with inner := (SmtState.backdoor bq s.inner.inner).2 } ∅ s.trace) := by
+              { s.inner with inner := (AdaptiveSmtState.backdoor bq s.inner.inner).2 }
+              ∅ s.trace) := by
       dsimp only [R, Fwo, adaptiveRouter, AdaptiveProtocol.withWriteOnce, fsmtGroupAdaptive,
-        IdealFunctionality.toAdaptive, fsmt, StateT.run]
-      simp only [hc, ProbOracleComp.sample_pure, pure_bind]
+        StateT.run]
+      simp only [hc, pure_bind]
       exact pure_bind _ _
     obtain ⟨hrep, hrel⟩ := fsmtWORel_backdoor F d κ noLive w₁ w₂ bq s₁ s₂ hs
     exact le_trans (le_trans (congrArg (fun p => closeEval p y) (hp s₁ hs.cor1 k₁)).le
@@ -244,12 +265,14 @@ private theorem fsmtWORel_input (F : DecodablePrimeOrderGroupFamily) (d : ℕ �
       List (PartyActivationRecord SmtInput (List Bool) (Option (List Bool)))) :
     let Fwo := (fsmtGroupAdaptive F d).withWriteOnce .nonErasing
     let valid := fun k w => F.isElem (d k, w)
-    (SmtState.input valid i u t₁.inner.inner).1 = (SmtState.input valid i u t₂.inner.inner).1 ∧
+    (AdaptiveSmtState.input valid i u t₁.inner.inner).1 =
+      (AdaptiveSmtState.input valid i u t₂.inner.inner).1 ∧
     FsmtWORel noLive w₁ w₂
       (Fwo.recordSnapshot κ
-        { inner := (SmtState.input valid i u t₁.inner.inner).2, tapes := tp₁ } ∅ t₁.trace)
+        { inner := (AdaptiveSmtState.input valid i u t₁.inner.inner).2, tapes := tp₁ } ∅ t₁.trace)
       (Fwo.recordSnapshot κ
-        { inner := (SmtState.input valid i u t₂.inner.inner).2, tapes := tp₂ } ∅ t₂.trace) := by
+        { inner := (AdaptiveSmtState.input valid i u t₂.inner.inner).2, tapes := tp₂ }
+        ∅ t₂.trace) := by
   intro Fwo valid
   obtain ⟨sp, arm, live, ra, del, hi1, hi2, hnl⟩ := fsmtWORel_inner_eq ht
   rw [hi1, hi2]
@@ -258,13 +281,14 @@ private theorem fsmtWORel_input (F : DecodablePrimeOrderGroupFamily) (d : ℕ �
     | send _ => exact hqp.elim
     | recv =>
       cases arm <;>
-        exact ⟨rfl, ⟨rfl, rfl, by simp [AdaptiveProtocol.recordSnapshot, SmtState.input],
-          by simp [AdaptiveProtocol.recordSnapshot, SmtState.input],
-          by simp [AdaptiveProtocol.recordSnapshot, SmtState.input],
+        exact ⟨rfl, ⟨rfl, rfl, rfl, rfl,
+          by simp [AdaptiveProtocol.recordSnapshot, AdaptiveSmtState.input],
+          by simp [AdaptiveProtocol.recordSnapshot, AdaptiveSmtState.input],
+          by simp [AdaptiveProtocol.recordSnapshot, AdaptiveSmtState.input],
           fun h => by simp [show noLive = false from hqp] at h⟩⟩
   · obtain ⟨hl, hd⟩ := hnl hqp
     subst hl hd
-    exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩⟩
+    exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩⟩
 
 /-- Pre-corruption relational coupling for
 `adaptiveExecMachine .adaptive ((fsmtGroupAdaptive F d).withWriteOnce .nonErasing) S κ`: runs on
@@ -299,7 +323,7 @@ theorem fsmtWOExec_couple {NetQ NetR α β : Type} (F : DecodablePrimeOrderGroup
   subst hs
   rcases q with (⟨i, u⟩ | _) | nq
   · let upd (t : FsmtWORouterState) : FsmtWOState :=
-      let res := SmtState.input (fun k w => F.isElem (d k, w)) i u t.inner.inner
+      let res := AdaptiveSmtState.input (fun k w => F.isElem (d k, w)) i u t.inner.inner
       let r_ : PartyActivationRecord SmtInput (List Bool) (Option (List Bool)) :=
         { input := u, output := res.1, coins := [], postView := fsmtGroupReveal κ res.2 i }
       { inner := res.2
@@ -307,13 +331,12 @@ theorem fsmtWOExec_couple {NetQ NetR α β : Type} (F : DecodablePrimeOrderGroup
     have hp (t : FsmtWORouterState) (hc : t.corrupted = ∅)
         (k : _ → ProbOracleComp OracleSpec.empty β) :
         (M.handle (.inl (.party i u))).run (sA, t) >>= k =
-          k ((SmtState.input (fun k w => F.isElem (d k, w)) i u t.inner.inner).1,
+          k ((AdaptiveSmtState.input (fun k w => F.isElem (d k, w)) i u t.inner.inner).1,
             (sA, Fwo.recordSnapshot κ (upd t) ∅ t.trace)) := by
       refine (congrArg (· >>= k) (adaptiveExecMachine_handle_inl_party .adaptive
         Fwo S κ i u sA t)).trans ?_
       simp only [hc, Finset.notMem_empty, ↓reduceIte, Fwo, AdaptiveProtocol.withWriteOnce,
-        fsmtGroupAdaptive, IdealFunctionality.toAdaptive, fsmt, StateT.run,
-        ProbOracleComp.sample_pure, recordCoins, recordCoinsFrom_pure, pure_bind]
+        fsmtGroupAdaptive, StateT.run, recordCoins, recordCoinsFrom_pure, pure_bind]
       exact pure_bind _ _
     obtain ⟨hrep, hrel⟩ := fsmtWORel_input F d κ noLive w₁ w₂ i u hqp t₁ t₂ ht
       (upd t₁).tapes (upd t₂).tapes

@@ -74,7 +74,8 @@ theorem eval_exec_bothCorrupt (len : ℕ → ℕ) {C : Finset (Fin 2)}
     · exact step_inl_of_mem (by fin_cases i <;> assumption) x trivial
     · exact step_inr_inl i x trivial
     · cases nq with
-      | deliverCipher => exact step_outer_deliverCipher_noop_of_mem h0 trivial
+      | readCipher => exact step_outer_readCipher_noop_of_mem h0 trivial
+      | deliverCipher => exact step_outer_deliverCipher_noop_of_mem (Or.inl h0) trivial
       | corruptCipher _ =>
         exact ⟨by simp [realStep_outer_corruptCipher_eq, idealStep_inr, stringOTSim, h1,
           stringot_simps], fun _ _ _ _ => trivial⟩
@@ -346,7 +347,8 @@ theorem eval_exec_corruptSender (len : ℕ → ℕ) {C : Finset (Fin 2)}
       · exact step_corruptSender_party1 len κ h0 h1 x hs
     · exact step_inr_inl i x hs
     · cases nq with
-      | deliverCipher => exact step_outer_deliverCipher_noop_of_mem h0 hs
+      | readCipher => exact step_outer_readCipher_noop_of_mem h0 hs
+      | deliverCipher => exact step_outer_deliverCipher_noop_of_mem (Or.inl h0) hs
       | corruptCipher c => exact step_corruptSender_corruptCipher len κ h0 h1 c hs
       | abort => exact step_corruptSender_abort len κ h0 h1 hs
     · rcases sq with ⟨i, x⟩ | bq

@@ -330,8 +330,8 @@ private theorem c0_step_commitV {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
     C0Step cap κ C (.inr (.inr (.outer (.commitV mId)))) (sS, sF) :=
   c0_p1_ready h1 hInv (.inl ⟨mId, rfl⟩) fun hg hr => by
   dsimp only [c0P1Guard, c0P1Ready] at hg hr
-  have ⟨hm, hbvN⟩ := (by simpa [Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none]
-    using hg : (mId < cap κ ∧ sS.hyb.p1.beaverV mId = none) ∧ _).1
+  have ⟨⟨hm, hbvN⟩, hab1⟩ := (by simpa [Bool.and_eq_true, Option.isNone_iff_eq_none] using hg :
+    (mId < cap κ ∧ sS.hyb.p1.beaverV mId = none) ∧ sS.hyb.p1.aborted mId = false)
   obtain ⟨e, hbe⟩ := Option.isSome_iff_exists.mp hr
   have hs : C0SessInv (cap κ) κ sS sF mId := hInv.sess mId
   obtain ⟨sp, hreqS, hpop, _⟩ := hs.barrierPop (hs.allReady_of_beaverE hbe)
@@ -381,7 +381,7 @@ private theorem c0_step_commitV {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
       · have hcap : sF.cap = cap κ := hInv.hcom.capF 0
         have hcm := simEval_corruptMulCommit (cap := cap) (κ := κ) (c := 0) (h := 1) (r := .ack)
           (sS' := sS') (advShare := uStar) h0 (by decide) hInv.corruptEq (hcap ▸ hm)
-          (hcap ▸ (hs.req1Bounds sp hreqF).2) hr0N hreqF hshN
+          (hcap ▸ (hs.req1Bounds sp hreqF).2) hr0N hreqF hshN (hs.abortEq.symm.trans hab1)
           ((hInv.hcom.corruptBits 0 h0 sp.idA hidA).symm.trans ha) hb (by simpa using hbitV)
         simp only [HComMulState.corruptMulShares, show (0 : Fin 2) ∈ sF.corrupt from
           hInv.corruptEq ▸ h0, ↓reduceIte] at hcm

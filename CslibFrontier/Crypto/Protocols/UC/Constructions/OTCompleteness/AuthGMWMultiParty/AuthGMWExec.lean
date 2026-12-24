@@ -877,12 +877,12 @@ private theorem runs_authGMWRunMul_finish {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
   let hm2 : HComMulState := ((sub e.succ).setMul mId sl2).setBankBit 0 sp.idU u
   have hst2 : hm1.stepBackdoor (.commitMulOut mId 0) = pure (.ack, hm2) := by
     simp [HComMulState.stepBackdoor, HComMulState.cap, hwf.pairCap e 0, hmId, hm1,
-      HComMulState.setMul, hreq0, hU, hm2, sl2]
+      HComMulState.setMul, hreq0, ha0, hU, hm2, sl2]
   let sl3 : MulSlot := { sl2 with outCommitted := Function.update sl2.outCommitted 1 true }
   let hm3 : HComMulState := (hm2.setMul mId sl3).setBankBit 1 sp.idV v
   have hst3 : hm2.stepBackdoor (.commitMulOut mId 1) = pure (.ack, hm3) := by
     simp [HComMulState.stepBackdoor, HComMulState.cap, hwf.pairCap e 0, hmId, hm2,
-      HComMulState.setMul, HComMulState.setBankBit, hreq0, hV, hm3, sl3, sl2]
+      HComMulState.setMul, HComMulState.setBankBit, hreq0, ha1, hV, hm3, sl3, sl2]
   let sl4 : MulSlot := { sl3 with delivered := Function.update sl3.delivered 0 true }
   let hm4 : HComMulState := hm3.setMul mId sl4
   have hst4 : hm3.stepBackdoor (.deliverMul mId 0) = pure (.ack, hm4) := by
@@ -921,6 +921,7 @@ private theorem runs_authGMWRunMul_finish {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
 
 private theorem hm_stepBackdoor_computeMul_honest (hm : HComMulState) {mId : ℕ} {sp : MulSpec}
     {vA vB : Bool} (hlt : mId < hm.cap) (hsh : (hm.mulSlots mId).shares = none)
+    (ha0 : (hm.mulSlots mId).aborted 0 = false)
     (hreq0 : (hm.mulSlots mId).req 0 = some sp) (hreq1 : (hm.mulSlots mId).req 1 = some sp)
     (hA : (hm.hcomAnd.hcom.bank 0).bits sp.idA = some vA)
     (hB : (hm.hcomAnd.hcom.bank 1).bits sp.idB = some vB) (hcor : hm.corrupt = ∅) :
@@ -928,7 +929,8 @@ private theorem hm_stepBackdoor_computeMul_honest (hm : HComMulState) {mId : ℕ
       (unifBool >>= fun u => pure (.ack, hm.setMul mId
         { hm.mulSlots mId with shares := some (u, u ^^ (vA && vB)) })) := by
   dsimp only [HComMulState.stepBackdoor]
-  rw [ite_eq_left hlt, hsh, Option.isNone_none, ite_eq_left rfl, hreq0, hreq1]
+  rw [ite_eq_left hlt, hsh, ha0, Option.isNone_none, Bool.false_and, Bool.not_false, Bool.and_self,
+    ite_eq_left rfl, hreq0, hreq1]
   dsimp only
   rw [ite_eq_left rfl, hA, hB]
   dsimp only
@@ -936,6 +938,7 @@ private theorem hm_stepBackdoor_computeMul_honest (hm : HComMulState) {mId : ℕ
 
 private theorem hm_stepBackdoor_computeMul_corrupt (hm : HComMulState) {mId : ℕ} {sp : MulSpec}
     {vA vB : Bool} (hlt : mId < hm.cap) (hsh : (hm.mulSlots mId).shares = none)
+    (ha0 : (hm.mulSlots mId).aborted 0 = false)
     (hreq0 : (hm.mulSlots mId).req 0 = some sp) (hreq1 : (hm.mulSlots mId).req 1 = some sp)
     (hA : (hm.hcomAnd.hcom.bank 0).bits sp.idA = some vA)
     (hB : (hm.hcomAnd.hcom.bank 1).bits sp.idB = some vB) (hcor : hm.corrupt ≠ ∅) :
@@ -943,7 +946,8 @@ private theorem hm_stepBackdoor_computeMul_corrupt (hm : HComMulState) {mId : �
       pure (.ack, hm.setMul mId
         { hm.mulSlots mId with shares := some (hm.corruptMulShares vA vB false) }) := by
   dsimp only [HComMulState.stepBackdoor]
-  rw [ite_eq_left hlt, hsh, Option.isNone_none, ite_eq_left rfl, hreq0, hreq1]
+  rw [ite_eq_left hlt, hsh, ha0, Option.isNone_none, Bool.false_and, Bool.not_false, Bool.and_self,
+    ite_eq_left rfl, hreq0, hreq1]
   dsimp only
   rw [ite_eq_left rfl, hA, hB]
   dsimp only
@@ -993,7 +997,7 @@ theorem runs_authGMWRunMul {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     rw [hwf.pairCap e 0]; exact hmId
   unfold authGMWEnvRunMul
   by_cases hcor : (sub e.succ).corrupt = ∅
-  · have hcm := hm_stepBackdoor_computeMul_honest (sub e.succ) hlt0 hsh hreq0 hreq1 hA hB hcor
+  · have hcm := hm_stepBackdoor_computeMul_honest (sub e.succ) hlt0 hsh ha0 hreq0 hreq1 hA hB hcor
     refine AuthGMWRunsUnit.step_unifBool
       (closeEval_authGMWEnvPairBack_unifBool e _ st sub hcm) fun u => ?_
     intro k p hk
@@ -1006,7 +1010,7 @@ theorem runs_authGMWRunMul {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     rw [hcor] at h1
     exact absurd (Finset.mem_singleton_self 1) (h1 ▸ Finset.notMem_empty 1)
   · let uv := (sub e.succ).corruptMulShares vA vB false
-    have hcm := hm_stepBackdoor_computeMul_corrupt (sub e.succ) hlt0 hsh hreq0 hreq1 hA hB hcor
+    have hcm := hm_stepBackdoor_computeMul_corrupt (sub e.succ) hlt0 hsh ha0 hreq0 hreq1 hA hB hcor
     refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvPairBack_pure e _ st sub hcm) ?_
     intro k p hk
     refine runs_authGMWRunMul_finish e mId sp uv.1 uv.2 hwf hmId hreq0 hd0 hd1 ha0 ha1

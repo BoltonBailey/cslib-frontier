@@ -1005,24 +1005,59 @@ example
   exact half_lt_of_one_le_add h (by norm_num)
 
 /-- Concrete `G_oRO` (`ObservableRO.obsResource`) separation witness: at `κ = 128` and 128-bit
-outputs, any simulator with budget `Polynomial.C 10` suffers distinguishing advantage strictly
-greater than `1/2`. -/
+outputs, any raw unstamped simulator `S` with budget `Polynomial.C 10` suffers distinguishing
+advantage strictly greater than `1/2` against the `.environment`-stamped `goroOfflineCheckEnv 128`,
+no `PolyBounded` simulator achieves negligible advantage, and `GlobalPort.AuthEmulatesWithin` fails
+for every negligible error family `ε`. -/
 example
     (S : GlobalExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
       (APAKEBackQ (List Bool)) APAKEBackR
       (RoutedNetQ 2 APAKEInput PAKEtoAPAKEGlobalNetQ)
       (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKEGlobalNetR)
       (GOROSpec 128))
-    (hS : S.PolyBounded (Polynomial.C 10)) :
+    (hS : S.PolyBounded (Polynomial.C 10))
+    (g : Polynomial ℕ) (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0)
+    (hε : ∀ pA pZ, Negligible (ε pA pZ)) :
     (1 / 2 : ℝ≥0) <
       gAdvantage (goroSetup 128)
-        (pakeToApakeGOROProtocol 128 true (fun _ => 128) (fun _ => 128) (fun _ => 128))
+        (GlobalPort.bindTarget (GlobalPort.inside Set.univ)
+          (pakeToApakeGOROProtocol 128 true (fun _ => 128) (fun _ => 128) (fun _ => 128)))
         (fapakeUniform (fun _ => 128)).toGlobalProtocol
-        (gDummyAdversary 2 _ _ _) S {0} (goroOfflineCheckEnv 128) 128 [] := by
+        (gDummyAdversary 2 _ _ _) S {0}
+        (GlobalPort.bindEnv (Prod.mk .environment) (goroOfflineCheckEnvAuth 128)) 128 [] ∧
+      ¬ Negligible (fun κ =>
+        gAdvantage (goroSetup 128)
+          (GlobalPort.bindTarget (GlobalPort.inside Set.univ)
+            (pakeToApakeGOROProtocol 128 true (fun _ => 128) (fun _ => 128) (fun _ => 128)))
+          (fapakeUniform (fun _ => 128)).toGlobalProtocol
+          (gDummyAdversary 2 _ _ _) S {0}
+          (GlobalPort.bindEnv (Prod.mk .environment) (goroOfflineCheckEnvAuth 128)) κ []) ∧
+      ¬ GlobalPort.AuthEmulatesWithin (goroSetup 128) ProgrammableRO.Position.party
+          (pakeToApakeGOROProtocol 128 true (fun _ => 128) (fun _ => 128) (fun _ => 128))
+          (fapakeUniform (fun _ => 128)).toGlobalProtocol g ε := by
   have h := gAdvantage_pakeToApakeGORO_offlineCheck_ge 128 true
     (fun _ => 128) (fun _ => 128) (fun _ => 128) S hS 128 []
   simp only [Polynomial.eval_C, add_assoc] at h
-  exact half_lt_of_one_le_add h (by norm_num)
+  exact ⟨half_lt_of_one_le_add h (by norm_num),
+    not_negligible_gAdvantage_pakeToApakeGORO_offlineCheck 128 (by decide) true _ _ _ S hS,
+    not_authEmulatesWithin_pakeToApakeGORO 128 (by decide) true _ _ _ g ε hε⟩
+
+/-- Negative boundary witness for raw vs. authenticated `G_oRO` ports: on raw `GOROSpec`, an
+unstamped caller can forge `.component ⟨(), none⟩` to read `obsLog ()` via `obsObserve` and forge
+`.component ⟨(), some 0⟩` to bypass `crossSessionLog`, whereas `.environment` and every caller in
+`GlobalPort.access Set.univ Position.party C` receive `obsObserve = none`. -/
+example (C : Finset (Fin 2))
+    (c : ↥(GlobalPort.access (Set.univ : Set (ProgrammableRO.Position Unit 2))
+      ProgrammableRO.Position.party C))
+    (s : ObservableRO.ObsState Unit (GOROVal 128)) :
+    ObservableRO.obsObserve (.component (⟨(), none⟩ : ProgrammableRO.Position Unit 2)) s =
+        some (s.obsLog ()) ∧
+      ObservableRO.crossSessionLog (n := 2) (.component ⟨(), some 0⟩) () = false ∧
+      ObservableRO.obsObserve (.environment : GlobalPort.Caller (ProgrammableRO.Position Unit 2))
+        s = none ∧
+      ObservableRO.obsObserve c.val s = none :=
+  ⟨rfl, ObservableRO.crossSessionLog_component_same () (some 0), rfl,
+    ObservableRO.obsObserve_access Set.univ C c s⟩
 
 /-- Concrete stolen-verifier separation witness: at `κ = 128`, any local simulator with budget
 `Polynomial.C 10` suffers distinguishing advantage strictly greater than `1/2` on `C = {1}`. -/

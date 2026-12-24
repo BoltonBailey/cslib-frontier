@@ -583,12 +583,15 @@ register_result "uc-unconditional-string-ot-from-bit-ot" where
   ]
   scope := "Library-original unconditional statistical UC realization (background motivation: \
     Brassard–Crépeau–Robert 1987, Crépeau 1988, and Canetti 2020) of `fotFixedLen len` by \
-    `stringOTProtocol len` in the dynamic-SID `fot Bool` hybrid (`composeDyn`). Proves exact \
-    `0`-error simulation for `C ≠ {1}`, `2^{-(κ + 1)}` statistical simulation for corrupted \
-    receiver `C = {1}`, honest-run completeness (`eval_exec_stringOTHonestEnv`), concrete \
-    realization (`compSimPoly 8`), and unconditional asymptotic realization in this library's \
-    call-bounded static-corruption pull-port UC model, with unbounded local computation and \
-    `noncomputable` simulator `stringOTSim len` (constant call budget `8`; no PPT ITM claim)."
+    `stringOTProtocol len` in the dynamic-SID `fot Bool` hybrid (`composeDyn`), with sender `0`'s \
+    authenticated `0 → 1` ciphertext channel modeled inline on `StringOTNetQ` via separate \
+    `readCipher` (leak) and `deliverCipher` (deliver) activations (not factored over \
+    `Channel.fauth`). Proves exact `0`-error simulation for `C ≠ {1}`, `2^{-(κ + 1)}` statistical \
+    simulation for corrupted receiver `C = {1}`, honest-run completeness \
+    (`eval_exec_stringOTHonestEnv`), concrete realization (`compSimPoly 8`), and unconditional \
+    asymptotic realization in this library's call-bounded static-corruption pull-port UC model, \
+    with unbounded local computation and `noncomputable` simulator `stringOTSim len` (constant \
+    call budget `8`; no PPT ITM claim)."
   review := .recorded
 
 register_result "uc-pke-realization-from-ind-cca2-and-cramer-shoup" where

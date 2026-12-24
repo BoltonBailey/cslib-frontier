@@ -41,8 +41,8 @@ and a corrupted-receiver zero-error impossibility witness:
    `Computational.ConcreteProfile.ofCalls`-indexed concrete witnesses and emulation statements
    carrying exact simulator overhead `ucCompSimBound 8 (qA κ)`.
 4. **Honest-run completeness non-vacuity & corrupted-receiver `0`-error refutation:**
-   `stringOTHonestEnv` achieves success probability `1` in exactly `stringOTCount len κ + 4` queries
-   (and fails `stringOTCount len κ + 3`). At `C = {1}` and `len := fun _ => 1`, the `4`-call check
+   `stringOTHonestEnv` achieves success probability `1` in exactly `stringOTCount len κ + 5` queries
+   (and fails `stringOTCount len κ + 4`). At `C = {1}` and `len := fun _ => 1`, the `4`-call check
    `stringOTDisjointCheckEnv` and `(9 * κ + 37)`-call recovery test `stringOTDisjointExtractEnv`
    force distinguishing advantage at least `(1 / 3) * (3 / 4) ^ (3 * κ + 9)` against every
    simulator `S`, refuting `0`-error concrete, `EmulatesDummyWithin`, and `RealizesWithin` bounds
@@ -53,13 +53,15 @@ and a corrupted-receiver zero-error impossibility witness:
 All bounds live in this library's statistical, unbounded-local-computation, call-bounded,
 static-corruption, pull-only UC port model (`#6043`, `#11047`). Both `ucWithinCalls` and
 `Machine.IsBounded` charge `1` per oracle query and private sample along every execution
-path. `stringOTSim` is `noncomputable` (sampling from linear fibers and deciding surjectivity
-via `Classical.propDecidable`), so no ITM polynomial-time equivalence to `[Canetti2020]` is
-claimed.
+path. Sender `0`'s authenticated `0 → 1` ciphertext channel is modeled inline on `StringOTNetQ`
+with separated `readCipher` (leak) and `deliverCipher` (deliver) activations rather than factored
+over `Channel.fauth`. `stringOTSim` is `noncomputable` (sampling from linear fibers and deciding
+surjectivity via `Classical.propDecidable`), so no ITM polynomial-time equivalence to
+`[Canetti2020]` is claimed.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.stringOTHonestTest`: `(stringOTCount len κ + 4)`-call honest
+* `Cslib.Crypto.Protocols.UC.stringOTHonestTest`: `(stringOTCount len κ + 5)`-call honest
   completeness distinguisher.
 * `Cslib.Crypto.Protocols.UC.stringOTDisjointCheckEnv`,
   `Cslib.Crypto.Protocols.UC.stringOTDisjointCheckTest`,
@@ -465,27 +467,29 @@ private theorem stringOTDeliverSubLoop_bind_queryBound {α : Type} :
     exact ⟨by omega, by simpa [Nat.sub_sub] using hcont (.inr (.inr (.inr .ack)))⟩
 
 /-- `stringOTHonestTest len msgs b z` satisfies `ucWithinCalls` at budget
-`stringOTCount len κ + 4 = 8 * len κ + 3 * κ + 7`. -/
+`stringOTCount len κ + 5 = 8 * len κ + 3 * κ + 8`. -/
 theorem ucWithinCalls_stringOTHonestTest (len : ℕ → ℕ) (msgs : OTMessages (List Bool))
     (b : Bool) (z : List Bool) (κ : ℕ) :
-    ucWithinCalls κ (stringOTCount len κ + 4) (stringOTHonestTest len msgs b z) :=
+    ucWithinCalls κ (stringOTCount len κ + 5) (stringOTHonestTest len msgs b z) :=
   ((OracleComp.IsCostBounded.query _).bind fun _ =>
     (OracleComp.IsCostBounded.query _).bind fun _ =>
       (stringOTDeliverSubLoop_isQueryBounded (stringOTCount len κ)).bind fun _ =>
         (OracleComp.IsCostBounded.query _).bind fun _ =>
-          (OracleComp.IsCostBounded.query _).bind_pure).mono (by omega)
+          (OracleComp.IsCostBounded.query _).bind fun _ =>
+            (OracleComp.IsCostBounded.query _).bind_pure).mono (by omega)
 
 /-- Query-budget sharpness for `stringOTHonestTest`: `stringOTHonestEnv` fails `ucWithinCalls` at
-`stringOTCount len κ + 3`. -/
+`stringOTCount len κ + 4`. -/
 theorem not_ucWithinCalls_stringOTHonestTest (len : ℕ → ℕ) (msgs : OTMessages (List Bool))
     (b : Bool) (z : List Bool) (κ : ℕ) :
-    ¬ ucWithinCalls κ (stringOTCount len κ + 3) (stringOTHonestTest len msgs b z) := fun h => by
+    ¬ ucWithinCalls κ (stringOTCount len κ + 4) (stringOTHonestTest len msgs b z) := fun h => by
   obtain ⟨_, h1⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h
   obtain ⟨_, h2⟩ := OracleComp.IsCostBounded.liftBind_iff.mp (h1 none)
   obtain ⟨_, h3⟩ := stringOTDeliverSubLoop_bind_queryBound (stringOTCount len κ) _ (h2 none)
   obtain ⟨_, h4⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h3
-  obtain ⟨hlast, _⟩ := OracleComp.IsCostBounded.liftBind_iff.mp (h4 (.inr (.inl (.cipher none))))
-  change 1 ≤ stringOTCount len κ + 3 - 1 - 1 - stringOTCount len κ - 1 at hlast
+  obtain ⟨_, h5⟩ := OracleComp.IsCostBounded.liftBind_iff.mp (h4 (.inr (.inl (.cipher none))))
+  obtain ⟨hlast, _⟩ := OracleComp.IsCostBounded.liftBind_iff.mp (h5 (.inr (.inl .ack)))
+  change 1 ≤ stringOTCount len κ + 4 - 1 - 1 - stringOTCount len κ - 1 - 1 at hlast
   omega
 
 /-- Honest-run completeness non-vacuity on `stringOTProtocol len`: success probability is `1`. -/
@@ -564,7 +568,7 @@ private def stringOTExtractTail (κ : ℕ)
   | _ => pure none
 
 /-- Shared `4`-call corrupted-receiver prefix sampling fresh uniform `(m₀, m₁)`, submitting
-`⟨[m₀], [m₁]⟩` to honest sender `0`, and triggering `deliverCipher`. -/
+`⟨[m₀], [m₁]⟩` to honest sender `0`, and triggering `readCipher`. -/
 private noncomputable def stringOTDisjointPrefix :
     ProbOracleComp StringOTExecSpec
       (Bool × Bool × RoutedNetR (OTOutput (List Bool)) StringOTCompNetR) := do
@@ -577,10 +581,10 @@ private noncomputable def stringOTDisjointPrefix :
   let r ← queryAdv (n := 2) (In := OTInput (List Bool)) (Out := OTOutput (List Bool))
     (AdvQ := RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
     (AdvR := RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)
-    (.inr (.outer .deliverCipher))
+    (.inr (.outer .readCipher))
   return (m0, m1, r)
 
-/-- `4`-call environment testing whether `deliverCipher` emits pointwise disjoint `M`-bit seeds
+/-- `4`-call environment testing whether `readCipher` emits pointwise disjoint `M`-bit seeds
 (`M = 3 * κ + 9`, `len = fun _ => 1`). -/
 noncomputable def stringOTDisjointCheckEnv (κ : ℕ) :
     Environment 2 (OTInput (List Bool)) (OTOutput (List Bool))
@@ -691,10 +695,9 @@ private theorem realRun_stringOTDisjointPrefix {α : Type} (κ : ℕ)
   simp only [uniformList, stringot_simps]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun _ _ =>
     Probability.PMF.bind_congr_on_support _ _ _ fun _ _ => ?_
-  rw [realRun_query_bind, realStep_outer_deliverCipher_active (len := fun _ => 1) κ h0 rfl rfl rfl,
+  rw [realRun_query_bind, realStep_outer_readCipher_active (len := fun _ => 1) κ h0 rfl rfl rfl,
     one_mul, hM]
-  simp only [Finset.mem_singleton_self, not_true_eq_false, decide_false, Bool.false_and,
-    Bool.false_eq_true, ↓reduceIte, uniformList, stringot_simps,
+  simp only [uniformList, stringot_simps,
     fitOTMessages_eq (l := 1) (msgs := ⟨[m0], [m1]⟩) rfl rfl, Fin.isValue]
 
 private theorem prob_uniformList_disjoint (M : ℕ) :
@@ -1016,7 +1019,7 @@ private theorem absorbAdversary_disjoint_eq (κ : ℕ) (z : List Bool)
         κ z).eval =
       (S κ {1}).init.eval.bind fun sS =>
         evalFotAvg κ false fun m0 m1 =>
-          ((S κ {1}).handle (.inr (.outer .deliverCipher))).run sS >>=
+          ((S κ {1}).handle (.inr (.outer .readCipher))).run sS >>=
             fun (r, sS') => (fun x => x.1) <$> (S κ {1}).runFrom (tail m0 m1 r) sS' := by
   let F := corruptRouter ({1} : Finset (Fin 2)) ((fotFixedLen (fun _ => 1)).toProtocol κ {1})
   let L := partySpec 2 (OTInput (List Bool)) (OTOutput (List Bool))
@@ -1033,7 +1036,7 @@ private theorem absorbAdversary_disjoint_eq (κ : ℕ) (z : List Bool)
       ProbOracleComp.sample (ProbComp.uniform Bool) >>= fun m0 =>
       ProbOracleComp.sample (ProbComp.uniform Bool) >>= fun m1 =>
       queryParty 0 (.send ⟨[m0], [m1]⟩) >>= fun _ =>
-      liftNet (((S κ {1}).handle (.inr (.outer .deliverCipher))).run sS >>= fun (r, sS') =>
+      liftNet (((S κ {1}).handle (.inr (.outer .readCipher))).run sS >>= fun (r, sS') =>
         (fun x => x.1) <$> (S κ {1}).runFrom (tail m0 m1 r) sS') from by
     simp only [stringOTDisjointPrefix, bind_assoc, pure_bind, Machine.runFrom_sample_bind, map_bind]
     refine bind_congr fun m0 => bind_congr fun m1 => ?_
@@ -1043,9 +1046,9 @@ private theorem absorbAdversary_disjoint_eq (κ : ℕ) (z : List Bool)
     exact bind_congr fun _ => by
       let s' : (S κ {1}).State := sS
       have h1 := congrArg (Prod.fst <$> ·) (Machine.runFrom_liftRight_liftRightProgram L (S κ {1})
-        (ProbOracleComp.query (.inr (.outer .deliverCipher)) >>= tail m0 m1) sS)
+        (ProbOracleComp.query (.inr (.outer .readCipher)) >>= tail m0 m1) sS)
       have h2 := congrArg (fun p => Prod.fst <$> Machine.liftRightProgram L p)
-        ((Machine.runFrom_bind (S κ {1}) (ProbOracleComp.query (.inr (.outer .deliverCipher)))
+        ((Machine.runFrom_bind (S κ {1}) (ProbOracleComp.query (.inr (.outer .readCipher)))
           (tail m0 m1) s').trans (congrArg (· >>= _) (Machine.runFrom_query (S κ {1}) _ s')))
       simpa only [liftNet, Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
         Machine.liftRightProgram_map, Machine.runFrom_bind, Machine.runFrom_query, map_bind] using
@@ -1061,7 +1064,7 @@ private theorem absorbAdversary_disjoint_eq (κ : ℕ) (z : List Bool)
   rw [Machine.closeEval_runFrom_bind (M := F), hsend, Machine.closeEval_pure, PMF.pure_bind]
   change (Machine.closeEval (F.runFrom (liftNet _) _)).map Prod.fst = _
   rw [show F.runFrom (liftNet _) _ = _ from runFrom_fotFixedLen_eq_fot κ ⟨[m0], [m1]⟩
-    (((S κ {1}).handle (.inr (.outer .deliverCipher))).run sS >>= fun (r, sS') =>
+    (((S κ {1}).handle (.inr (.outer .readCipher))).run sS >>= fun (r, sS') =>
       (fun x => x.1) <$> (S κ {1}).runFrom (tail m0 m1 r) sS')
     ⟨some ⟨[m0], [m1]⟩, none, false, false⟩ rfl]
   uc_norm [Machine.closeEval]
@@ -1240,7 +1243,7 @@ theorem succProbability_stringOTDisjointExtract_ideal_le_half_check
     exact mul_le_mul_of_nonneg_left (by
       simpa only [map_eq_pure_bind, Machine.runFrom_bind, Machine.runFrom_pure, bind_assoc,
         pure_bind] using ideal_preChoice_ratio κ false
-        (((S κ {1}).handle (.inr (.outer .deliverCipher))).run sS)
+        (((S κ {1}).handle (.inr (.outer .readCipher))).run sS)
         (fun x => disjointCipher (3 * κ + 9) x.1)
         (fun x => (fun res => Prod.fst res) <$> (S κ {1}).runFrom (stringOTExtractTail κ x.1) x.2))
       bot_le

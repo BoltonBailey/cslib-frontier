@@ -533,8 +533,8 @@ private theorem c1_step_commitU {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
     C1Step cap κ C (.inr (.inr (.outer (.commitU mId)))) (sS, sF) :=
   c1_p0_guard h0 hInv (.inr (.inr (.inl ⟨mId, rfl⟩))) fun hg => by
     dsimp only [c1P0Guard] at hg
-    have ⟨hm, hbuN⟩ := (by simpa [Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none]
-      using hg : (mId < cap κ ∧ sS.hyb.p0.beaverU mId = none) ∧ _).1
+    have ⟨⟨hm, hbuN⟩, hab0⟩ := (by simpa [Bool.and_eq_true, Option.isNone_iff_eq_none] using hg :
+      (mId < cap κ ∧ sS.hyb.p0.beaverU mId = none) ∧ sS.hyb.p0.aborted mId = false)
     cases hbd : sS.hyb.p0.beaverD mId with
     | none =>
       exact budgetedKernelStep_outer_noop_pure (prog := hComMulSimNetP0 ..) hInv .ack rfl
@@ -609,8 +609,8 @@ private theorem c1_step_commitU {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
           have hcm := simEval_corruptMulCommit (cap := cap) (κ := κ) (c := 1) (h := 0) (r := .ack)
             (sS' := sS') (advShare := vStar) h1 (by decide) hInv.corruptEq
             (hcap ▸ hm) (hcap ▸ (hs.req0Bounds sp hreqF).2)
-            hr1N hreqF hshN ha ((hInv.hcom.corruptBits 1 h1 sp.idB hidB).symm.trans hb)
-            (by simpa using hbitU)
+            hr1N hreqF hshN (hs.abortEq.symm.trans hab0) ha
+            ((hInv.hcom.corruptBits 1 h1 sp.idB hidB).symm.trans hb) (by simpa using hbitU)
           simp only [HComMulState.corruptMulShares, show (0 : Fin 2) ∉ sF.corrupt from
             hInv.corruptEq ▸ h0, ↓reduceIte] at hcm
           refine (closeEval_sim_outer cap κ C (.commitU mId) sS sF rfl).trans ?_

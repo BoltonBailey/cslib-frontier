@@ -1004,11 +1004,15 @@ theorem bh_step_commitV {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (h0 
     BHStepOk cap κ C (.inr (.inr (.outer (.commitV mId)))) sS sF :=
   bh_p1_ready hInv rfl (fun _ => rfl) fun h1 hg hr => by
   dsimp only [p1Guard, p1Ready] at hg hr
+  have ⟨⟨_, hbvN⟩, hab1⟩ : (mId < cap κ ∧ (sS.hyb.p1.beaverV mId).isNone = true) ∧
+      sS.hyb.p1.aborted mId = false := by
+    simpa [Bool.and_eq_true, Bool.not_eq_true'] using hg
   obtain ⟨e, hbe⟩ := Option.isSome_iff_exists.mp hr
   obtain ⟨hrvAll, sp, hq0, hq1, hbS⟩ := (hInv.sess mId).beaverEImp e hbe
   obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hbS
   have hqF1 := (hInv.sess mId).p1ReqSub sp hq1
   have ⟨hm, hbd⟩ := (hInv.sess mId).reqInB 1 sp hqF1
+  have hnab1 := (hInv.sess mId).aborted1_of_beaverV_none hm hbvN hab1
   have ⟨hidA, _, _, hidV⟩ := mulSpec_bounds hbd
   cases hv : (sF.hcomAnd.hcom.bank 1).bits sp.idV with
   | some _ =>
@@ -1039,7 +1043,7 @@ theorem bh_step_commitV {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (h0 
       obtain ⟨_, _, sp', hq0', _, haS⟩ := (hInv.sess mId).beaverDImp d hbd
       cases Option.some.inj (hq0'.symm.trans hq0)
       obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp haS
-      refine bhStepOk_commitOut 1 h0 h1 hInv hq0 ha hb hbd hbe (by simpa using hv) rfl
+      refine bhStepOk_commitOut 1 h0 h1 hInv hq0 ha hb hbd hbe hnab1 (by simpa using hv) rfl
         (by simp only [hComMulSimNetP1, h1, ↓reduceIte, hg, hq1, hbe, simEval_queryCommit, hqV,
           hod, h0, bhCommitOutS, Fin.reduceEq])
         (fun ω => ?_) (fun sF1 uI vI hInv1 hhcom hsh1 hvRel ω => ?_)
@@ -1086,7 +1090,7 @@ theorem bh_step_finish1 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (mId
           ((hInv.sess mId).reqInB 1 sp hqF1).2).2.2.1 (queryOpen_eq_openedLin_imp hou))
       cases Option.some.inj (hq0'.symm.trans hq0)
       rcases Prod.mk.inj (Option.some.inj (hsh2.symm.trans hsh)) with ⟨rfl, rfl⟩
-      refine bhStepOk_finish 1 mId hInv hsh vSim rfl ?_ fun ω => ?_
+      refine bhStepOk_finish 1 mId hInv hsh (by simp [hbv]) vSim rfl ?_ fun ω => ?_
       · simp only [hComMulSimNetP1, h1, ↓reduceIte, hg, hq1, hbe, hbv, hod, hou, hw,
           simEval_qIdealBack_bind, stepBackdoor_deliverMul_eq (hInv.capF_eq.symm ▸ hm)
             (((hInv.sess mId).ab1 hm hosN).symm.trans hab) ((hInv.sess mId).p0ReqSub sp hq0) hsh

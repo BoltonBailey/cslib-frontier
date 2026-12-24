@@ -155,8 +155,7 @@ and overwrites `recvKey`. -/
           let a ← ProbOracleComp.sample (Fin.val <$> ProbComp.unifFin (F.order desc - 1))
           let wA := F.encode desc ((a : ZMod (F.order desc)) • F.generator desc)
           let s₁ : BHState :=
-            { st.inner with pubA := some wA, senderExp := some a, pendingMsg := some w,
-                            honestSubmitted := true }
+            { st.inner with pubA := some wA, senderExp := some a, pendingMsg := some w }
           let st₂ ← bhMidFinishSender F desc useRand { st with inner := s₁ }
           pure (none, st₂)
         else do
@@ -361,7 +360,7 @@ private theorem real_mid_step_party0 {β : Type} (F : DecodablePrimeOrderGroupFa
     by_cases hc : (st.inner.pendingMsg.isNone && !st.inner.senderSent && F.isElem (d κ, w)) = true
     · let stOf (a : ℕ) : BHMidState := { st with inner := { st.inner with
         pubA := some (F.encode (d κ) ((a : ZMod (F.order (d κ))) • F.generator (d κ))),
-        senderExp := some a, pendingMsg := some w, honestSubmitted := true } }
+        senderExp := some a, pendingMsg := some w } }
       have h2 : (M.handle (.inl (.party 0 (.send w)))).run st =
           ProbOracleComp.sample (Fin.val <$> ProbComp.unifFin (F.order (d κ) - 1)) >>= fun a =>
             bhMidFinishSender F (d κ) false (stOf a) >>= fun st₂ => pure (none, st₂) := by
@@ -369,7 +368,7 @@ private theorem real_mid_step_party0 {β : Type} (F : DecodablePrimeOrderGroupFa
         rfl
       refine Eq.trans ?_ (congrArg (· >>= k₂) h2).symm
       dsimp only [bhSenderStep, bhOTPChannel]
-      simp only [hc, ↓reduceIte, hi, not_false_eq_true, decide_true, Bool.or_true, bind_assoc]
+      simp only [hc, ↓reduceIte, bind_assoc]
       exact bind_congr fun a => by
         simpa only [bhSenderStep, bhOTPChannel, bind_assoc] using hfin (stOf a) hR.2
     · have h2 : (M.handle (.inl (.party 0 (.send w)))).run st =
@@ -568,8 +567,7 @@ theorem mem_support_bhMidHandle_inl_p0 (F : DecodablePrimeOrderGroupFamily) (des
           x.2 ∈ (closeEval (bhMidFinishSender F desc useRand
             { st with inner := { st.inner with
               pubA := some (F.encode desc ((a : ZMod (F.order desc)) • F.generator desc)),
-              senderExp := some a, pendingMsg := some w,
-              honestSubmitted := true } })).support) := by
+              senderExp := some a, pendingMsg := some w } })).support) := by
   dsimp only [bhMidHandle] at hx
   simp only [h0, ↓reduceIte] at hx
   cases u with
@@ -597,7 +595,7 @@ theorem bhMidHandle_inl_p0_bind {β : Type} (F : DecodablePrimeOrderGroupFamily)
             (bhMidFinishSender F desc useRand
               { st with inner := { st.inner with
                 pubA := some (F.encode desc ((a : ZMod (F.order desc)) • F.generator desc)),
-                senderExp := some a, pendingMsg := some w, honestSubmitted := true } } >>=
+                senderExp := some a, pendingMsg := some w } } >>=
               fun y => pure ((none : Option (List Bool)), y)) >>= k
         else
           (bhMidFinishSender F desc useRand st >>=

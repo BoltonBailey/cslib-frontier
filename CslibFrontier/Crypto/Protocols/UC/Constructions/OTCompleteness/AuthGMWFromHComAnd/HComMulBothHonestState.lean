@@ -334,6 +334,10 @@ structure BHSessInv (c κ : ℕ) (sS : HComMulSimState) (sF : HComMulState) (m :
   /-- Party `1` output-share presence tracks ideal `delivered 1`. -/
   out1 : (sS.hyb.p1.outShare m).isSome = (sF.mulSlots m).delivered 1 ∧
     ((sS.hyb.p1.outShare m).isSome = true → (sF.mulSlots m).shares.isSome = true)
+  /-- Party `0` output-share presence implies `beaverU` was committed. -/
+  out0U : (sS.hyb.p0.outShare m).isSome = true → (sS.hyb.p0.beaverU m).isSome = true
+  /-- Party `1` output-share presence implies `beaverV` was committed. -/
+  out1V : (sS.hyb.p1.outShare m).isSome = true → (sS.hyb.p1.beaverV m).isSome = true
   /-- Party `0` abort flag matches ideal `aborted 0` before delivery. -/
   ab0 : m < c → (sS.hyb.p0.outShare m).isNone = true →
     sS.hyb.p0.aborted m = (sF.mulSlots m).aborted 0
@@ -393,7 +397,8 @@ theorem BHInv.init (c κ : ℕ) (C : Finset (Fin 2)) :
     fun _ => by
       refine ⟨?_, ?_, ?_, ?_, fun _ => rfl, ?_, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
         ?_, ?_, fun _ _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ => rfl, ?_, fun _ => rfl,
-        ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨rfl, ?_⟩, ⟨rfl, ?_⟩, fun _ _ => rfl, fun _ _ => rfl⟩ <;>
+        ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨rfl, ?_⟩, ⟨rfl, ?_⟩, ?_, ?_, fun _ _ => rfl,
+        fun _ _ => rfl⟩ <;>
         intro <;> simp [HComMulSimState.init, HComMulState.init] at *,
     fun i _ _ _ h => by
       fin_cases i <;> simp [HComMulSimState.init, HComAndState.init, HCom2State.init] at h,
@@ -629,6 +634,8 @@ theorem BHSessInv.of_core {c κ m : ℕ} {sS sS' : HComMulSimState} {sF sF' : HC
       ((sS'.hyb.p0.outShare m).isSome = true → (sF'.mulSlots m).shares.isSome = true))
     (hout1 : (sS'.hyb.p1.outShare m).isSome = (sF'.mulSlots m).delivered 1 ∧
       ((sS'.hyb.p1.outShare m).isSome = true → (sF'.mulSlots m).shares.isSome = true))
+    (hout0U : (sS'.hyb.p0.outShare m).isSome = true → (sS'.hyb.p0.beaverU m).isSome = true)
+    (hout1V : (sS'.hyb.p1.outShare m).isSome = true → (sS'.hyb.p1.beaverV m).isSome = true)
     (hab0 : m < c → (sS'.hyb.p0.outShare m).isNone = true →
       sS'.hyb.p0.aborted m = (sF'.mulSlots m).aborted 0)
     (hab1 : m < c → (sS'.hyb.p1.outShare m).isNone = true →
@@ -666,6 +673,8 @@ theorem BHSessInv.of_core {c κ m : ℕ} {sS sS' : HComMulSimState} {sF sF' : HC
   beaverVImp := hbvImp
   out0 := hout0
   out1 := hout1
+  out0U := hout0U
+  out1V := hout1V
   ab0 := hab0
   ab1 := hab1
 
@@ -683,6 +692,7 @@ theorem BHSessInv.frame {c κ m : ℕ} {sS sS' : HComMulSimState} {sF sF' : HCom
     hf.slot0 hf.slot1 (fun j h => hf.recvV ▸ hs.sessOkImp j (hf.sessOk ▸ h))
     (fun j h => hf.recvV ▸ hs.check2OkImp j (hf.c2Ok ▸ h))
     (hf.os0 ▸ hf.slot ▸ hs.out0) (hf.os1 ▸ hf.slot ▸ hs.out1)
+    (fun h => hf.bu ▸ hs.out0U (hf.os0 ▸ h)) (fun h => hf.bv ▸ hs.out1V (hf.os1 ▸ h))
     (fun hm h => hf.ab0 ▸ hf.slot ▸ hs.ab0 hm (hf.os0 ▸ h))
     (fun hm h => hf.ab1 ▸ hf.slot ▸ hs.ab1 hm (hf.os1 ▸ h))
 
@@ -705,6 +715,22 @@ theorem BHSessInv.of_same_bits {c κ m : ℕ} {sS sS' : HComMulSimState} {sF sF'
       slot1 := fun _ => by
         rw [hbS 1]
         exact ⟨fun _ _ => rfl, fun _ _ _ _ => rfl⟩ }
+
+/-- If party `0` has not yet recorded `beaverU` or aborted session `m`, the ideal slot `m` is not
+aborted for party `0`. -/
+theorem BHSessInv.aborted0_of_beaverU_none {c κ m : ℕ} {sS : HComMulSimState} {sF : HComMulState}
+    (hs : BHSessInv c κ sS sF m) (hm : m < c) (hbuN : (sS.hyb.p0.beaverU m).isNone = true)
+    (hab0 : sS.hyb.p0.aborted m = false) : (sF.mulSlots m).aborted 0 = false :=
+  (hs.ab0 hm (Option.isNone_iff_eq_none.mpr (Option.not_isSome_iff_eq_none.mp fun h => by
+    simpa [Option.isNone_iff_eq_none.mp hbuN] using hs.out0U h))).symm.trans hab0
+
+/-- If party `1` has not yet recorded `beaverV` or aborted session `m`, the ideal slot `m` is not
+aborted for party `1`. -/
+theorem BHSessInv.aborted1_of_beaverV_none {c κ m : ℕ} {sS : HComMulSimState} {sF : HComMulState}
+    (hs : BHSessInv c κ sS sF m) (hm : m < c) (hbvN : (sS.hyb.p1.beaverV m).isNone = true)
+    (hab1 : sS.hyb.p1.aborted m = false) : (sF.mulSlots m).aborted 1 = false :=
+  (hs.ab1 hm (Option.isNone_iff_eq_none.mpr (Option.not_isSome_iff_eq_none.mp fun h => by
+    simpa [Option.isNone_iff_eq_none.mp hbvN] using hs.out1V h))).symm.trans hab1
 
 /-- `bhEff` is unchanged when `sF`'s committed user bits grow monotonically and `shares` stay
 fixed (because `bhEff` only reads `sp.idA` / `sp.idB` when already committed). -/
@@ -1160,7 +1186,8 @@ private theorem BHSessInv.of_slot_ext {c κ m : ℕ} {sS sS' : HComMulSimState} 
     hcd1 hcd2 hreqExt hreqInB hshF hbF
     (fun _ => hhcomS ▸ ⟨rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl⟩)
     (fun _ => hhcomS ▸ ⟨fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
-    hsok hc2ok (hos0 ▸ hdelF ▸ hshF ▸ hs.out0) (hos1 ▸ hdelF ▸ hshF ▸ hs.out1) hab0 hab1
+    hsok hc2ok (hos0 ▸ hdelF ▸ hshF ▸ hs.out0) (hos1 ▸ hdelF ▸ hshF ▸ hs.out1)
+    (fun h => hbu ▸ hs.out0U (hos0 ▸ h)) (fun h => hbv ▸ hs.out1V (hos1 ▸ h)) hab0 hab1
 
 private theorem BHInv.of_abort {c κ : ℕ} {C : Finset (Fin 2)} {sS : HComMulSimState}
     {sF : HComMulState} (h : BHInv c κ C sS sF) (mId : ℕ) (i : Fin 2)

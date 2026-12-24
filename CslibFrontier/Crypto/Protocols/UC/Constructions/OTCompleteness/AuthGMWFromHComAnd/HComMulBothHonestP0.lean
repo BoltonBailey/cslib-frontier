@@ -1243,7 +1243,10 @@ theorem bh_step_commitU {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (h1 
     BHStepOk cap κ C (.inr (.inr (.outer (.commitU mId)))) sS sF :=
   bh_p0_guard hInv rfl (fun _ => rfl) fun h0 hg => by
   dsimp only [p0Guard] at hg
-  have hm : mId < cap κ := (by simpa [Bool.and_eq_true] using hg : (mId < cap κ ∧ _) ∧ _).1.1
+  have ⟨⟨hm, hbuN⟩, hab0⟩ : (mId < cap κ ∧ (sS.hyb.p0.beaverU mId).isNone = true) ∧
+      sS.hyb.p0.aborted mId = false := by
+    simpa [Bool.and_eq_true, Bool.not_eq_true'] using hg
+  have hnab0 := (hInv.sess mId).aborted0_of_beaverU_none hm hbuN hab0
   rcases hbd : sS.hyb.p0.beaverD mId with _ | d
   · exact bh_outer_pure_noop hInv .ack rfl
       (by simp only [hComMulSimNetP0, h0, ↓reduceIte, hg, hbd]
@@ -1273,7 +1276,7 @@ theorem bh_step_commitU {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (h1 
       obtain ⟨_, _, _, hq1', hbS⟩ := (hInv.sess mId).beaverEImp e hbe
       cases Option.some.inj (hq1'.symm.trans hq1)
       obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hbS
-      refine bhStepOk_commitOut 0 h0 h1 hInv hq0 ha hb hbd hbe (by simpa using hu) rfl
+      refine bhStepOk_commitOut 0 h0 h1 hInv hq0 ha hb hbd hbe hnab0 (by simpa using hu) rfl
         (by simp only [hComMulSimNetP0, h0, ↓reduceIte, hg, hq0, hrb, hbd, simEval_queryCommit,
               bne, backdoor_queryCommit_beq_isSome, hu, Option.isSome_none, Bool.not_false, hoe,
               h1, bhCommitOutS, Fin.reduceEq])
@@ -1334,7 +1337,7 @@ theorem bh_step_finish0 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (mId
         (hInv.openTag.openCheckV mId sp.idV d false hm hidV (queryOpen_eq_openedLin_imp hov))
       cases Option.some.inj (hq1'.symm.trans hq1)
       rcases Prod.mk.inj (Option.some.inj (hsh2.symm.trans hsh)) with ⟨rfl, rfl⟩
-      refine bhStepOk_finish 0 mId hInv hsh uSim rfl
+      refine bhStepOk_finish 0 mId hInv hsh (by simp [hbu]) uSim rfl
         (by
           simp only [hComMulSimNetP0, h0, ↓reduceIte, hg, hq0, hbd, hbu, hov,
             simEval_qIdealBack_bind, stepBackdoor_deliverMul_eq (hInv.capF_eq.symm ▸ hm)

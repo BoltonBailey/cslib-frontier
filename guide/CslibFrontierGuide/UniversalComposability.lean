@@ -945,18 +945,22 @@ pinpoints the sharp boundary between local programmable ROs, global non-programm
 3. *Non-programmable `G_RO` and `G_oRO` impossibilities* (`ImpossibilityGRO`, `ImpossibilityGORO`):
    placing the random oracle into a shared non-programmable global setup ({name}`gRO` or observable
    {name}`goroSetup`, built on {name}`ObservableRO.obsResource`) breaks GUC realization under server
-   compromise (`C = {0}`) ({name}`not_gRealizes_pakeToApakeGRO` and
-   {name}`not_gRealizes_pakeToApakeGORO`), because the simulator must hand the corrupted server a
-   password file before learning `pw` and cannot later program the global oracle at
-   `(uid, salt, pw)`. Positive pre-compromise extraction in the observable `G_oRO` model is tracked
-   as follow-up work.
+   compromise (`C = {0}`) ({name}`not_gRealizes_pakeToApakeGRO`, authenticated
+   {name}`not_authEmulatesWithin_pakeToApakeGORO`, and the raw-port corollary
+   {name}`not_gRealizes_pakeToApakeGORO` on
+   `GlobalPort.bindTarget (GlobalPort.inside Set.univ) (pakeToApakeGOROProtocol ...)`), because the
+   simulator must hand the corrupted server a password file before learning `pw` and cannot later
+   program the global oracle at `(uid, salt, pw)`. Positive pre-compromise extraction in the
+   observable `G_oRO` model is tracked as follow-up work.
 
 ```lean
 example {saltLen outLen keyLen kcLen : ℕ → ℕ}
     (hSalt : ∀ᶠ κ in Filter.atTop, κ ≤ saltLen κ)
     (hOut : ∀ᶠ κ in Filter.atTop, κ ≤ outLen κ)
     (hKc : ∀ᶠ κ in Filter.atTop, κ ≤ kcLen κ)
-    (outBits : ℕ) (hout : 1 ≤ outBits) :
+    (outBits : ℕ) (hout : 1 ≤ outBits)
+    (g : Polynomial ℕ) (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0)
+    (hε : ∀ pA pZ, Negligible (ε pA pZ)) :
     Realizes (pakeToApakeStaticProtocol saltLen outLen keyLen kcLen)
         (fapakeStaticUniform keyLen) ∧
       ¬ Realizes (pakeToApakeLocalProtocol saltLen outLen keyLen kcLen)
@@ -964,14 +968,21 @@ example {saltLen outLen keyLen kcLen : ℕ → ℕ}
       ¬ GRealizes (gRO outLen)
         (pakeToApakeGROProtocol saltLen keyLen kcLen)
         (fapakeUniform keyLen) ∧
-      ¬ GRealizes (goroSetup outBits)
+      ¬ GlobalPort.AuthEmulatesWithin (goroSetup outBits)
+        ProgrammableRO.Position.party
         (pakeToApakeGOROProtocol outBits true saltLen keyLen kcLen)
+        (fapakeUniform keyLen).toGlobalProtocol g ε ∧
+      ¬ GRealizes (goroSetup outBits)
+        (GlobalPort.bindTarget (GlobalPort.inside Set.univ)
+          (pakeToApakeGOROProtocol outBits true saltLen keyLen kcLen))
         (fapakeUniform keyLen) :=
   ⟨realizes_pakeToApakeStatic hSalt hOut hKc,
    not_realizes_pakeToApakeLocal_fapake saltLen outLen keyLen kcLen,
    not_gRealizes_pakeToApakeGRO saltLen outLen keyLen kcLen
      ((hOut.and (Filter.eventually_ge_atTop 1)).mono fun _ h =>
        le_trans h.2 h.1),
+   not_authEmulatesWithin_pakeToApakeGORO outBits hout true
+     saltLen keyLen kcLen g ε hε,
    not_gRealizes_pakeToApakeGORO outBits hout true saltLen keyLen kcLen⟩
 ```
 

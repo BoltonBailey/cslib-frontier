@@ -1513,21 +1513,22 @@ theorem stepInput_reqMul_eq {sF : HComMulState} {i : Fin 2} {mId : ℕ} {sp : Mu
 
 theorem stepBackdoor_computeMul_corrupt {sF : HComMulState} {mId : ℕ} {sp : MulSpec}
     {a b advShare : Bool} (hm : mId < sF.cap) (hsh : (sF.mulSlots mId).shares = none)
+    (hnab : ((sF.mulSlots mId).aborted 0 && (sF.mulSlots mId).aborted 1) = false)
     (hq0 : (sF.mulSlots mId).req 0 = some sp) (hq1 : (sF.mulSlots mId).req 1 = some sp)
     (ha : (sF.hcomAnd.hcom.bank 0).bits sp.idA = some a)
     (hb : (sF.hcomAnd.hcom.bank 1).bits sp.idB = some b) (hne : sF.corrupt ≠ ∅) :
     sF.stepBackdoor (.computeMul mId advShare) =
       pure (.ack, sF.setMul mId { sF.mulSlots mId with
         shares := some (sF.corruptMulShares a b advShare) }) := by
-  simp [HComMulState.stepBackdoor, hm, hsh, hq0, hq1, ha, hb, hne]
+  simp [HComMulState.stepBackdoor, hm, hsh, hnab, hq0, hq1, ha, hb, hne]
 
 theorem stepBackdoor_commitMulOut_eq {sF : HComMulState} {mId : ℕ} {i : Fin 2} {sp : MulSpec}
-    {u v : Bool} (hm : mId < sF.cap) (hq0 : (sF.mulSlots mId).req 0 = some sp)
-    (hsh : (sF.mulSlots mId).shares = some (u, v))
+    {u v : Bool} (hm : mId < sF.cap) (hnab : (sF.mulSlots mId).aborted i = false)
+    (hq0 : (sF.mulSlots mId).req 0 = some sp) (hsh : (sF.mulSlots mId).shares = some (u, v))
     (hnone : (sF.hcomAnd.hcom.bank i).bits (if i = 0 then sp.idU else sp.idV) = none) :
     sF.stepBackdoor (.commitMulOut mId i) = pure (.ack,
       sF.commitOutF mId i (if i = 0 then sp.idU else sp.idV) (if i = 0 then u else v)) := by
-  simp [HComMulState.stepBackdoor, HComMulState.commitOutF, hm, hq0, hsh, hnone]
+  simp [HComMulState.stepBackdoor, HComMulState.commitOutF, hm, hnab, hq0, hsh, hnone]
 
 /-- Pure ideal state after corrupt party `c` registers `reqMul mId sp`, `computeMul` sets shares
 `(u, v)`, and honest party `h` commits its output share. -/
@@ -1566,6 +1567,7 @@ theorem simEval_corruptMulCommit {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
     (hm : mId < sF.cap) (hsp : sp.inBounds sF.cap = true)
     (hrcN : (sF.mulSlots mId).req c = none) (hrh : (sF.mulSlots mId).req h = some sp)
     (hshN : (sF.mulSlots mId).shares = none)
+    (hnab : (sF.mulSlots mId).aborted h = false)
     (ha : (sF.hcomAnd.hcom.bank 0).bits sp.idA = some a)
     (hb : (sF.hcomAnd.hcom.bank 1).bits sp.idB = some b)
     (hbitOut : (sF.hcomAnd.hcom.bank h).bits (if h = 0 then sp.idU else sp.idV) = none) :
@@ -1577,6 +1579,8 @@ theorem simEval_corruptMulCommit {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
         pure (r, sS')) sF =
       PMF.pure (.inr (.inl r), (sS', sF.corruptMulCommitF c h mId sp sh.1 sh.2)) := by
   intro sh
+  have hnab2 : ((sF.mulSlots mId).aborted 0 && (sF.mulSlots mId).aborted 1) = false := by
+    fin_cases h <;> simp_all
   have hq : ∀ q : Fin 2, (Function.update (sF.mulSlots mId).req c (some sp)) q = some sp := by
     intro q
     rcases eq_or_ne q c with rfl | hqc
@@ -1587,14 +1591,14 @@ theorem simEval_corruptMulCommit {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
     simEval_qIdealBack_bind simOutTag,
     stepBackdoor_computeMul_corrupt (a := a) (b := b)
       (by simpa [HComMulState.cap, HComMulState.setMul] using hm)
-      (by simp [HComMulState.setMul, hshN]) (by simpa [HComMulState.setMul] using hq 0)
-      (by simpa [HComMulState.setMul] using hq 1) (by simpa [HComMulState.setMul] using ha)
-      (by simpa [HComMulState.setMul] using hb)
+      (by simp [HComMulState.setMul, hshN]) (by simp [HComMulState.setMul, hnab2])
+      (by simpa [HComMulState.setMul] using hq 0) (by simpa [HComMulState.setMul] using hq 1)
+      (by simpa [HComMulState.setMul] using ha) (by simpa [HComMulState.setMul] using hb)
       (by simpa [HComMulState.setMul, hcor] using Finset.ne_empty_of_mem hc)]
   simp only [ProbComp.eval_pure, PMF.pure_bind, HComMulState.setMul, Function.update_self,
     Function.update_idem, simEval_qIdealBack_bind]
   rw [stepBackdoor_commitMulOut_eq (mId := mId) (i := h) (sp := sp) (u := sh.1) (v := sh.2)
-      (by simpa [HComMulState.cap] using hm) (by simpa using hq 0)
+      (by simpa [HComMulState.cap] using hm) (by simpa using hnab) (by simpa using hq 0)
       (by simp [sh, HComMulState.corruptMulShares])
       (by simpa using hbitOut),
     ProbComp.eval_pure, PMF.pure_bind, simEval_pure]

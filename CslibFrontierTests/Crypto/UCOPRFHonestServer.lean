@@ -14,7 +14,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.HonestServerReduct
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
-# Tests for `OneMoreGapDH` and Honest-Server / All-Corruption `2HashDH` UC OPRF Security
+# Tests for `OneMoreGapDH` and Honest-Server / All-Corruption `2HashDH` OPRF Advantage Steps
 
 Exercises `CslibFrontier.Crypto.Computational.DiffieHellman.OneMoreGapDH` and
 `CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.HonestServerReduction`:
@@ -36,12 +36,17 @@ Exercises `CslibFrontier.Crypto.Computational.DiffieHellman.OneMoreGapDH` and
    `zProbe`, together with explicit query-budget certificates `isQueryBounded_oprfGapCDHRed`,
    `isQueryBounded_oprfOMGapDHRed`, and `isCostBounded_omDHEval_oprfOMGapDHRed`, plus a concrete
    `OPRFElemBoundedAt` witness.
+4. Concrete negative non-dyadic boundary witness on `d23` (order `11`, unit group order `10`):
+   a 1-query execution of exact-sampling `oprfReal` querying `.hashGroup d23 []` returns
+   `encode d23 (generator d23)` with exact probability `10⁻¹`, and `ProbComp.uniform (ZMod 11)`
+   (used by `simInitCore`) assigns `0` exact probability `11⁻¹`; neither equals any dyadic rational
+   `m / 2 ^ t`, witnessing why `oprfReal.IsPPT` / `oprfSim.IsPPT` require dyadic sampling.
 -/
 
 namespace CslibFrontierTests.Crypto.UCOPRFHonestServer
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.OPRF
-open scoped NNReal
+open scoped NNReal ENNReal
 
 /-! ### 1. Non-vacuity of `OneMoreGapDH` -/
 
@@ -217,5 +222,77 @@ example (inpGap : GapCDHInput schnorrDecodableGroups.toPrimeOrderGroupFamily)
   · exact isCostBounded_omDHEval_oprfOMGapDHRed schnorrDecodableGroups out8 (dummyAdversary 2 _ _)
       zProbe (fun _ => pure z) inpOM 2 (fun w => by
         simpa only [absorbAdversary_dummy] using isQueryBounded_zProbe inpOM.secParam w)
+
+/-! ### 4. Negative non-dyadic boundary witness for exact-sampling `oprfReal` / `oprfSim` -/
+
+/-- `1`-query environment querying `H₁(d23, [])` directly and testing whether the returned word
+equals `encode d23 (generator d23)`. -/
+private noncomputable def zNonDyadic :
+    Environment 2 OPRFInput (OPRFOutput schnorrDecodableGroups.Desc)
+      (RoutedNetQ 2 OPRFInput (OPRFRealNetQ schnorrDecodableGroups))
+      (RoutedNetR (OPRFOutput schnorrDecodableGroups.Desc) (OPRFRealNetR schnorrDecodableGroups)) :=
+  fun _ _ => do
+    let r ← ProbOracleComp.query (spec := OPRFExecSpec schnorrDecodableGroups)
+      (.inr (.inr (.inr (.inr (.hashGroup d23 [])))))
+    match r with
+    | .inr (.inr (.inr (.groupElem w))) =>
+      pure (decide (w = schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23)))
+    | _ => pure false
+
+private theorem inv_ne_dyadic_of_odd_prime {p q : ℕ} (hp : Nat.Prime p) (hp2 : p ≠ 2)
+    (hq : q ≠ 0) (hdvd : p ∣ q) (m t : ℕ) :
+    (q : ℝ≥0∞)⁻¹ ≠ (m : ℝ≥0∞) / (2 : ℝ≥0∞) ^ t := by
+  intro heq
+  have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hq
+  have h20 : (2 : ℝ≥0∞) ^ t ≠ 0 := by positivity
+  have hmul : (2 : ℝ≥0∞) ^ t = (q : ℝ≥0∞) * (m : ℝ≥0∞) := by
+    have h1 := congrArg (fun x => (q : ℝ≥0∞) * x * (2 : ℝ≥0∞) ^ t) heq
+    rw [ENNReal.mul_inv_cancel hq0 (ENNReal.natCast_ne_top q), one_mul, mul_assoc,
+      ENNReal.div_mul_cancel h20 (by finiteness)] at h1
+    exact h1
+  have hnat : 2 ^ t = q * m := by exact_mod_cast hmul
+  have hp_pow : p ∣ 2 ^ t := hnat ▸ dvd_mul_of_dvd_left hdvd m
+  have hp_two : p ∣ 2 := hp.dvd_of_dvd_pow hp_pow
+  exact hp2 ((Nat.prime_dvd_prime_iff_eq hp Nat.prime_two).mp hp_two)
+
+-- Negative boundary witness on `d23` (order `11`, unit group order `10`): exact-sampling
+-- `oprfReal` outputs `true` on `zNonDyadic` with exact non-dyadic probability `10⁻¹`, and
+-- `simInitCore`'s exact `ProbComp.uniform (ZMod 11)` gives `0` exact non-dyadic probability `11⁻¹`.
+example (κ : ℕ) (m t : ℕ) :
+    (exec (oprfReal schnorrDecodableGroups gen23 out8) (dummyAdversary 2 _ _) ∅
+        zNonDyadic κ []).eval true = (10 : ℝ≥0∞)⁻¹ ∧
+      (10 : ℝ≥0∞)⁻¹ ≠ (m : ℝ≥0∞) / (2 : ℝ≥0∞) ^ t ∧
+      (ProbComp.uniform (ZMod (schnorrDecodableGroups.order d23))).eval 0 = (11 : ℝ≥0∞)⁻¹ ∧
+      (11 : ℝ≥0∞)⁻¹ ≠ (m : ℝ≥0∞) / (2 : ℝ≥0∞) ^ t := by
+  have hord : schnorrDecodableGroups.order d23 = 11 := rfl
+  have htot : Nat.totient 11 = 10 := by decide
+  have hexec : (exec (oprfReal schnorrDecodableGroups gen23 out8) (dummyAdversary 2 _ _) ∅
+      zNonDyadic κ []).eval true = (10 : ℝ≥0∞)⁻¹ := by
+    rw [eval_exec_oprfReal_eq_realFn, absorbAdversary_dummy]
+    simp only [gen23, ProbComp.eval_pure, PMF.pure_bind, zNonDyadic, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, realFnHandler, stepROFn,
+      RandomOracle.answer, oprfROSample, sampleUnitElem, ProbComp.eval_bind, ProbComp.eval_uniform,
+      ProbComp.eval_pure, PMF.bind_bind, PMF.map_bind, PMF.pure_map, PMF.bind_const]
+    have hsmul : ∀ u : (ZMod (schnorrDecodableGroups.order d23))ˣ,
+        (schnorrDecodableGroups.encode d23 (u • schnorrDecodableGroups.generator d23) =
+          schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23)) ↔ u = 1 := by
+      intro u
+      constructor
+      · intro he
+        have hc := schnorrDecodableGroups.encode_injective d23 he
+        have hs := schnorrDecodableGroups.smul_generator_injective d23
+          (by simpa only [Units.smul_def] using
+            hc.trans (one_smul (ZMod (schnorrDecodableGroups.order d23)) _).symm)
+        exact Units.ext hs
+      · rintro rfl; simp
+    simp only [hsmul]
+    rw [PMF.bind_apply, tsum_eq_single (1 : (ZMod (schnorrDecodableGroups.order d23))ˣ)]
+    · simp [PMF.uniformOfFintype_apply, hord, htot]
+    · intro u hu; simp [hu]
+  refine ⟨hexec, inv_ne_dyadic_of_odd_prime (by norm_num : Nat.Prime 5) (by omega) (by omega)
+      (by omega : 5 ∣ 10) m t, ?_,
+    inv_ne_dyadic_of_odd_prime (by norm_num : Nat.Prime 11) (by omega) (by omega)
+      (dvd_refl 11) m t⟩
+  simp [ProbComp.eval_uniform, PMF.uniformOfFintype_apply, hord]
 
 end CslibFrontierTests.Crypto.UCOPRFHonestServer

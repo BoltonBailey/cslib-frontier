@@ -173,14 +173,19 @@ private theorem simStepBackdoor_snd_cases (q : HComMulBackdoor) (s : HComMulStat
   | queryMul _ | abortMul _ _ =>
     dsimp only [agmwSimStepBackdoor]
     split_ifs <;> first | exact Or.inl rfl | exact Or.inr (Or.inr (Or.inl ⟨_, _, rfl⟩))
-  | computeMul mId cs | commitMulOut mId i | deliverMul mId i =>
+  | computeMul mId cs =>
     dsimp only [agmwSimStepBackdoor]
     repeat' split
     all_goals first
       | exact Or.inl rfl
       | exact Or.inr (Or.inr (Or.inr (Or.inl
-          ⟨mId, cs, _, _, _, Option.isNone_iff_eq_none.mp ‹_›, ‹_›, by grind, ‹_›, ‹_›,
+          ⟨mId, cs, _, _, _, Option.isNone_iff_eq_none.mp (by grind), ‹_›, by grind, ‹_›, ‹_›,
             by simp [*]⟩)))
+  | commitMulOut mId i | deliverMul mId i =>
+    dsimp only [agmwSimStepBackdoor]
+    repeat' split
+    all_goals first
+      | exact Or.inl rfl
       | exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
           ⟨mId, i, _, _, _, ‹_›, ‹_›, by grind, by simp [*]⟩))))
       | exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr

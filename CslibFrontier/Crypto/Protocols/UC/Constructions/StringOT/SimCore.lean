@@ -315,7 +315,7 @@ private theorem pollSubState_eq_pending {sub : ℕ → OTState Bool} {k : ℕ}
 structure StringOTSimState (N : ℕ) : Type where
   /-- Simulated per-session state of dynamic `fot Bool` instances. -/
   sub : ℕ → OTState Bool := fun _ => {}
-  /-- Wire ciphertext emitted by the honest sender, if `deliverCipher` has fired. -/
+  /-- Wire ciphertext emitted by the honest sender, if `readCipher` has fired. -/
   sentCipher : Option StringOTCipher := none
   /-- Wire ciphertext delivered to the honest receiver, if any. -/
   recvCipher : Option StringOTCipher := none
@@ -464,8 +464,8 @@ private theorem extractIdealMsg_isQueryBounded (b : Bool) :
       (OracleComp.IsCostBounded.query _).bind_zero_right fun r => by
         rcases r with (_ | (_ | _)) | _ <;> exact OracleComp.IsCostBounded.pure _ 0
 
-/-- Post-seed branch of `simDeliverCipher` for a corrupted receiver (`C = {1}`, `≤ 5` calls). -/
-@[expose] noncomputable def simDeliverCipherCorruptRecv (len : ℕ → ℕ) (κ : ℕ)
+/-- Post-seed branch of `simReadCipher` for a corrupted receiver (`C = {1}`, `≤ 5` calls). -/
+@[expose] noncomputable def simReadCipherCorruptRecv (len : ℕ → ℕ) (κ : ℕ)
     (seed0 seed1 : List Bool) (s : StringOTSimState (stringOTCount len κ)) :
     ProbOracleComp IdealNetSpec
       (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR ×
@@ -506,8 +506,9 @@ private theorem extractIdealMsg_isQueryBounded (b : Bool) :
     let c : StringOTCipher := { seed0, seed1, ct0, ct1 }
     return (.inr (.inl (.cipher (some c))), { s with sentCipher := some c })
 
-/-- Helper handling `deliverCipher` in `stringOTSim` (`≤ 8` calls). -/
-@[expose] noncomputable def simDeliverCipher (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+/-- Helper handling `readCipher` in `stringOTSim` (`≤ 8` calls): leaks `sentCipher` without
+touching `recvCipher` or delivering `fotFixedLen`. -/
+@[expose] noncomputable def simReadCipher (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (s : StringOTSimState (stringOTCount len κ)) :
     ProbOracleComp IdealNetSpec
       (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR ×
@@ -525,15 +526,27 @@ private theorem extractIdealMsg_isQueryBounded (b : Bool) :
         let ct0 ← ProbOracleComp.sample (uniformBits l)
         let ct1 ← ProbOracleComp.sample (uniformBits l)
         let c : StringOTCipher := { seed0, seed1, ct0, ct1 }
-        let sr' := if !s.outerAborted && s.recvCipher.isNone then some c else s.recvCipher
-        let s1 := { s with sentCipher := some c, recvCipher := sr' }
-        if s1.allDelivered && s1.recvCipher.isSome && !s1.outerAborted &&
-            !s1.idealDelivered && !s1.idealAborted then do
-          let _ ← ProbOracleComp.query (spec := IdealNetSpec) (.inr .deliver)
-          return (.inr (.inl (.cipher (some c))), { s1 with idealDelivered := true })
-        else return (.inr (.inl (.cipher (some c))), s1)
+        return (.inr (.inl (.cipher (some c))), { s with sentCipher := some c })
       else
-        simDeliverCipherCorruptRecv len κ seed0 seed1 s
+        simReadCipherCorruptRecv len κ seed0 seed1 s
+
+/-- Helper handling `deliverCipher` in `stringOTSim` (`≤ 1` call): copies `sentCipher` into
+`recvCipher` for honest `0, 1 ∉ C` and delivers `fotFixedLen` once all bit-OTs are ready. -/
+@[expose] noncomputable def simDeliverCipher (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (s : StringOTSimState (stringOTCount len κ)) :
+    ProbOracleComp IdealNetSpec
+      (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR ×
+        StringOTSimState (stringOTCount len κ)) :=
+  if (0 : Fin 2) ∉ C && (1 : Fin 2) ∉ C && !s.outerAborted && s.recvCipher.isNone then
+    match s.sentCipher with
+    | some c =>
+      let s1 := { s with recvCipher := some c }
+      if s1.allDelivered && !s1.idealDelivered && !s1.idealAborted then do
+        let _ ← ProbOracleComp.query (spec := IdealNetSpec) (.inr .deliver)
+        return (.inr (.inl .ack), { s1 with idealDelivered := true })
+      else pure (.inr (.inl .ack), s1)
+    | none => pure (.inr (.inl .ack), s)
+  else pure (.inr (.inl .ack), s)
 
 /-- Helper handling `sub sid (.inr .deliver)` for `C = {1}` (`≤ 5` calls). -/
 @[expose] noncomputable def simDeliverSubCorruptRecv (len : ℕ → ℕ) (κ : ℕ)
@@ -672,9 +685,9 @@ private theorem isQueryBounded_dite {α : Type} {c : Prop} {inst : Decidable c}
   · exact ha h
   · exact hb h
 
-private theorem simDeliverCipher_isQueryBounded (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+private theorem simReadCipher_isQueryBounded (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (s : StringOTSimState (stringOTCount len κ)) :
-    OracleComp.IsQueryBounded (simDeliverCipher len κ C s) 8 :=
+    OracleComp.IsQueryBounded (simReadCipher len κ C s) 8 :=
   isQueryBounded_ite (OracleComp.IsCostBounded.pure _ _) <|
     isQueryBounded_bind_sub queryIdealStatus_isQueryBounded fun _ =>
       isQueryBounded_ite (OracleComp.IsCostBounded.pure _ _) <|
@@ -682,10 +695,8 @@ private theorem simDeliverCipher_isQueryBounded (len : ℕ → ℕ) (κ : ℕ) (
           isQueryBounded_bind_sub (isQueryBounded_uniformBits _) fun _ =>
             isQueryBounded_ite
               (isQueryBounded_bind_sub (isQueryBounded_uniformBits _) fun _ =>
-                isQueryBounded_bind_sub (isQueryBounded_uniformBits _) fun _ =>
-                  isQueryBounded_ite ((OracleComp.IsCostBounded.query _).bind_pure.mono (by omega))
-                    (OracleComp.IsCostBounded.pure _ _)) <| by
-              dsimp only [simDeliverCipherCorruptRecv]
+                (isQueryBounded_uniformBits _).bind_pure.mono (by omega)) <| by
+              dsimp only [simReadCipherCorruptRecv]
               split_ifs
               all_goals first
                 | exact isQueryBounded_bind_sub (isQueryBounded_uniformBits _) fun _ =>
@@ -694,6 +705,20 @@ private theorem simDeliverCipher_isQueryBounded (len : ℕ → ℕ) (κ : ℕ) (
                     isQueryBounded_bind_sub (Machine.isQueryBounded_sample
                       (ProbComp.sampleFinset_isQueryBounded _ (affSet_nonempty _ _))) fun _ =>
                       (isQueryBounded_uniformBits _).bind_pure
+
+private theorem simDeliverCipher_isQueryBounded (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (s : StringOTSimState (stringOTCount len κ)) :
+    OracleComp.IsQueryBounded (simDeliverCipher len κ C s) 8 := by
+  dsimp only [simDeliverCipher]
+  split_ifs
+  · cases s.sentCipher with
+    | none => exact OracleComp.IsCostBounded.pure _ _
+    | some _ =>
+      dsimp only
+      split_ifs
+      · exact (OracleComp.IsCostBounded.query _).bind_pure.mono (by omega)
+      · exact OracleComp.IsCostBounded.pure _ _
+  · exact OracleComp.IsCostBounded.pure _ _
 
 private theorem simDeliverSub_isQueryBounded (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sid : ℕ) (s : StringOTSimState (stringOTCount len κ)) :
@@ -794,6 +819,7 @@ call-bounded statistical UC model (`EmulatesWithin` / `Realizes`). -/
       init := pure {}
       handle
         | .inl _ => fun s => pure (.inl none, s)
+        | .inr (.outer .readCipher) => simReadCipher len κ C
         | .inr (.outer .deliverCipher) => simDeliverCipher len κ C
         | .inr (.outer (.corruptCipher c)) => fun s =>
           if (0 : Fin 2) ∈ C && (1 : Fin 2) ∉ C && !s.outerAborted && s.recvCipher.isNone then
@@ -846,8 +872,9 @@ theorem stringOTSim_polyBounded (len : ℕ → ℕ) : (stringOTSim len).PolyBoun
   intro κ C
   rw [Polynomial.eval_ofNat]
   refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
-  rcases q with _ | (⟨⟩ | _ | ⟨⟩) | ⟨sid, _ | (⟨⟩ | ⟨⟩ | ⟨⟩)⟩
+  rcases q with _ | (⟨⟩ | ⟨⟩ | _ | ⟨⟩) | ⟨sid, _ | (⟨⟩ | ⟨⟩ | ⟨⟩)⟩
   all_goals first
+    | exact simReadCipher_isQueryBounded len κ C s
     | exact simDeliverCipher_isQueryBounded len κ C s
     | exact simDeliverSub_isQueryBounded len κ C sid s
     | (dsimp only [stringOTSim, StateT.run]
@@ -1357,11 +1384,11 @@ theorem realStep_party1_query (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)
     | ready _ => cases s.1.receiver.choice <;> cases s.1.receiver.recvCipher <;>
         uc_norm [stringot_simps]
 
-theorem realStep_outer_deliverCipher_noop (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+theorem realStep_outer_readCipher_noop (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     {s : StringOTState × (ℕ → OTState Bool)}
     (h : ((0 : Fin 2) ∈ C || s.1.sender.sentCipher.isSome) = true ∨
       s.1.sender.msgs = none) :
-    realStep len κ C (.inr (.inr (.outer .deliverCipher))) s =
+    realStep len κ C (.inr (.inr (.outer .readCipher))) s =
       PMF.pure (.inr (.inl (.cipher none)), s) := by
   rw [realStep_outer]
   rcases h with h | h
@@ -1369,24 +1396,20 @@ theorem realStep_outer_deliverCipher_noop (len : ℕ → ℕ) (κ : ℕ) (C : Fi
   · simp only [stringOTHybrid, StateT.run, h]
     split_ifs <;> uc_norm [stringot_simps]
 
-theorem realStep_outer_deliverCipher_active (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
+theorem realStep_outer_readCipher_active (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) {s : StringOTState × (ℕ → OTState Bool)}
     {msgs : OTMessages (List Bool)} {r0 r1 : List Bool}
     (hsc : s.1.sender.sentCipher = none) (hsm : s.1.sender.msgs = some msgs)
     (hm : s.1.sender.masks = some (r0, r1)) :
-    realStep len κ C (.inr (.inr (.outer .deliverCipher))) s =
+    realStep len κ C (.inr (.inr (.outer .readCipher))) s =
       (uniformList (len κ * stringOTHashInput len κ)).bind fun seed0 =>
       (uniformList (len κ * stringOTHashInput len κ)).map fun seed1 =>
         let c : StringOTCipher :=
           { seed0, seed1
             ct0 := maskMsg false (len κ) (stringOTHashInput len κ) msgs.m₀ seed0 r0
             ct1 := maskMsg true (len κ) (stringOTHashInput len κ) msgs.m₁ seed1 r1 }
-        let recv' :=
-          if (1 : Fin 2) ∉ C && !s.1.receiver.aborted && s.1.receiver.recvCipher.isNone then
-            { s.1.receiver with recvCipher := some c }
-          else s.1.receiver
         (.inr (.inl (.cipher (some c))),
-          ({ sender := { s.1.sender with sentCipher := some c }, receiver := recv' }, s.2)) := by
+          ({ s.1 with sender := { s.1.sender with sentCipher := some c } }, s.2)) := by
   rw [realStep_outer]
   simp only [stringOTHybrid, StateT.run, h0, decide_false, hsc, Option.isSome_none, Bool.or_false,
     Bool.false_eq_true, ↓reduceIte, hsm, hm, closeEval_runFrom_liftDynParty_sample_bind,
@@ -1394,6 +1417,25 @@ theorem realStep_outer_deliverCipher_active (len : ℕ → ℕ) (κ : ℕ) {C : 
   refine Probability.PMF.bind_congr_on_support _ _ _ fun _ _ => ?_
   rw [PMF.map]
   exact Probability.PMF.bind_congr_on_support _ _ _ fun _ _ => by uc_norm [stringot_simps]
+
+/-- Real-world `deliverCipher` step on any eager state: copies `sender.sentCipher` into
+`receiver.recvCipher` iff `(0 ∉ C && 1 ∉ C && !aborted && recvCipher.isNone)` and
+`sentCipher = some c`. -/
+theorem realStep_outer_deliverCipher_eq (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (s : StringOTState × (ℕ → OTState Bool)) :
+    realStep len κ C (.inr (.inr (.outer .deliverCipher))) s =
+      PMF.pure (.inr (.inl .ack),
+        if (0 : Fin 2) ∉ C && (1 : Fin 2) ∉ C && !s.1.receiver.aborted &&
+            s.1.receiver.recvCipher.isNone then
+          match s.1.sender.sentCipher with
+          | some c => ({ s.1 with receiver := { s.1.receiver with recvCipher := some c } }, s.2)
+          | none => s
+        else s) := by
+  rw [realStep_outer]
+  simp only [stringOTHybrid, StateT.run]
+  split_ifs
+  · cases s.1.sender.sentCipher <;> uc_norm [stringot_simps]
+  · uc_norm [stringot_simps]
 
 theorem realStep_outer_corruptCipher_noop (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (c : StringOTCipher) (s : StringOTState × (ℕ → OTState Bool)) :
@@ -1457,18 +1499,27 @@ theorem idealStep_inr_inl (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (i
     idealStep len κ C (.inr (.inl (i, x))) (sS, sF) = PMF.pure (.inl none, (sS, sF)) := by
   simp [idealStep_inr, stringOTSim, stringot_simps]
 
-/-- Ideal-world `deliverCipher` step is a no-op when `0 ∈ C`, `sentCipher` is already set, or
+/-- Ideal-world `readCipher` step is a no-op when `0 ∈ C`, `sentCipher` is already set, or
 ideal `senderMsgs` is `none`. -/
-theorem idealStep_outer_deliverCipher_noop (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+theorem idealStep_outer_readCipher_noop (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     {sS : StringOTSimState (stringOTCount len κ)} {sF : FixedLenOTState}
     (h : ((0 : Fin 2) ∈ C || sS.sentCipher.isSome) = true ∨ sF.ot.senderMsgs = none) :
-    idealStep len κ C (.inr (.inr (.outer .deliverCipher))) (sS, sF) =
+    idealStep len κ C (.inr (.inr (.outer .readCipher))) (sS, sF) =
       PMF.pure (.inr (.inl (.cipher none)), (sS, sF)) := by
   rw [idealStep_inr]
   rcases h with hguard | hsm
-  · simp [stringOTSim, simDeliverCipher, hguard, stringot_simps]
-  · simp only [stringOTSim, simDeliverCipher]
+  · simp [stringOTSim, simReadCipher, hguard, stringot_simps]
+  · simp only [stringOTSim, simReadCipher]
     split_ifs <;> simp [stringot_simps, OTState.status, hsm]
+
+/-- Ideal-world `deliverCipher` step is a no-op when `0 ∈ C` or `1 ∈ C`. -/
+private theorem idealStep_outer_deliverCipher_noop_of_mem (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
+    (hC : (0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∈ C)
+    (sS : StringOTSimState (stringOTCount len κ)) (sF : FixedLenOTState) :
+    idealStep len κ C (.inr (.inr (.outer .deliverCipher))) (sS, sF) =
+      PMF.pure (.inr (.inl .ack), (sS, sF)) := by
+  rcases hC with h | h <;> simp [idealStep_inr, stringOTSim, simDeliverCipher, h,
+    stringot_simps]
 
 /-- Ideal-world `corruptCipher` step is a no-op when sender `0` is honest (`0 ∉ C`). -/
 theorem idealStep_outer_corruptCipher_noop (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
@@ -2070,22 +2121,35 @@ theorem step_sub_in_of_notMem {len : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)
   kernelStep_noop (.inr (.inr (.inl none))) (idealStep_sub_in_of_notMem len κ sid hi x sS sF)
     (fun t _ => realStep_sub_in_of_notMem len κ sid hi x t) hP
 
-/-- Universal `KernelStepProp` discharge for `deliverCipher` when sender `0` is corrupted. -/
-theorem step_outer_deliverCipher_noop_of_mem {len : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
+/-- Universal `KernelStepProp` discharge for `readCipher` when sender `0` is corrupted. -/
+theorem step_outer_readCipher_noop_of_mem {len : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     {kernel : StringOTSimState (stringOTCount len κ) × FixedLenOTState →
       PMF (StringOTState × (ℕ → OTState Bool))}
     {Post : StringOTSimState (stringOTCount len κ) → FixedLenOTState → Prop}
     (h0 : (0 : Fin 2) ∈ C)
     {sS : StringOTSimState (stringOTCount len κ)} {sF : FixedLenOTState}
     (hP : Post sS sF) :
-    KernelStepProp len κ C kernel Post (.inr (.inr (.outer .deliverCipher))) sS sF :=
+    KernelStepProp len κ C kernel Post (.inr (.inr (.outer .readCipher))) sS sF :=
   kernelStep_noop (.inr (.inl (.cipher none)))
-    (idealStep_outer_deliverCipher_noop len κ C (Or.inl (by simp [h0])))
-    (fun _ _ => realStep_outer_deliverCipher_noop len κ C (Or.inl (by simp [h0]))) hP
+    (idealStep_outer_readCipher_noop len κ C (Or.inl (by simp [h0])))
+    (fun _ _ => realStep_outer_readCipher_noop len κ C (Or.inl (by simp [h0]))) hP
 
-/-- `KernelStepProp` discharge for `deliverCipher` under `senderMaskKernel` when `sentCipher` is
+/-- Universal `KernelStepProp` discharge for `deliverCipher` when `0 ∈ C` or `1 ∈ C`. -/
+theorem step_outer_deliverCipher_noop_of_mem {len : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
+    {kernel : StringOTSimState (stringOTCount len κ) × FixedLenOTState →
+      PMF (StringOTState × (ℕ → OTState Bool))}
+    {Post : StringOTSimState (stringOTCount len κ) → FixedLenOTState → Prop}
+    (hC : (0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∈ C)
+    {sS : StringOTSimState (stringOTCount len κ)} {sF : FixedLenOTState}
+    (hP : Post sS sF) :
+    KernelStepProp len κ C kernel Post (.inr (.inr (.outer .deliverCipher))) sS sF :=
+  kernelStep_noop (.inr (.inl .ack))
+    (idealStep_outer_deliverCipher_noop_of_mem len κ hC sS sF)
+    (fun t _ => by rcases hC with h | h <;> simp [realStep_outer_deliverCipher_eq, h]) hP
+
+/-- `KernelStepProp` discharge for `readCipher` under `senderMaskKernel` when `sentCipher` is
 already set or `senderMsgs = none`. -/
-theorem step_outer_deliverCipher_noop_senderMask {len : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
+theorem step_outer_readCipher_noop_senderMask {len : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C)
     {maskLaw : OTMessages (List Bool) → StringOTSimState (stringOTCount len κ) →
       PMF (BitString (stringOTCount len κ) × BitString (stringOTCount len κ))}
@@ -2093,15 +2157,15 @@ theorem step_outer_deliverCipher_noop_senderMask {len : ℕ → ℕ} {κ : ℕ} 
     {sS : StringOTSimState (stringOTCount len κ)} {sF : FixedLenOTState}
     (h : sS.sentCipher.isSome = true ∨ sF.ot.senderMsgs = none) (hP : Post sS sF) :
     KernelStepProp len κ C (senderMaskKernel C maskLaw) Post
-      (.inr (.inr (.outer .deliverCipher))) sS sF :=
+      (.inr (.inr (.outer .readCipher))) sS sF :=
   h.elim
     (fun hsc => kernelStep_senderMask_pure_all (.inr (.inl (.cipher none))) sS sF
-      (idealStep_outer_deliverCipher_noop len κ C (Or.inl (by simp [hsc])))
-      (fun _ => realStep_outer_deliverCipher_noop len κ C
+      (idealStep_outer_readCipher_noop len κ C (Or.inl (by simp [hsc])))
+      (fun _ => realStep_outer_readCipher_noop len κ C
         (Or.inl (by simp [coupledRealState, h0, hsc]))) hP)
     (fun hsm => kernelStep_senderMask_pure (.inr (.inl (.cipher none))) sS sF
-      (idealStep_outer_deliverCipher_noop len κ C (Or.inr hsm))
-      (fun _ => realStep_outer_deliverCipher_noop len κ C
+      (idealStep_outer_readCipher_noop len κ C (Or.inr hsm))
+      (fun _ => realStep_outer_readCipher_noop len κ C
         (Or.inr (by simp [coupledRealState, h0, hsm])))
       (fun _ _ h' _ => by simp [hsm] at h') hP)
 
@@ -2202,14 +2266,14 @@ theorem step_honestSender_party0 (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin
     (fun msgs r0 r1 _ => coupledRealState_sendSubState h0 sS sF msgs r0 r1) hP0 hP1
 
 /-- Hoist fresh `(seed0, seed1)` sampling in front of an arbitrary mask distribution `μ` during an
-active honest-sender `deliverCipher` step on `coupledRealState C`. -/
-theorem bind_realStep_outer_deliverCipher_active (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
+active honest-sender `readCipher` step on `coupledRealState C`. -/
+theorem bind_realStep_outer_readCipher_active (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) {sS : StringOTSimState (stringOTCount len κ)} {sF : FixedLenOTState}
     {msgs : OTMessages (List Bool)}
     (hsc : sS.sentCipher = none) (hsm : sF.ot.senderMsgs = some msgs)
     (μ : PMF (BitString (stringOTCount len κ) × BitString (stringOTCount len κ))) :
     (μ.map fun p => coupledRealState C sS sF (some p)).bind
-        (realStep len κ C (.inr (.inr (.outer .deliverCipher)))) =
+        (realStep len κ C (.inr (.inr (.outer .readCipher)))) =
       (uniformList (len κ * stringOTHashInput len κ)).bind fun seed0 =>
       (uniformList (len κ * stringOTHashInput len κ)).bind fun seed1 =>
       μ.map fun p =>
@@ -2217,27 +2281,20 @@ theorem bind_realStep_outer_deliverCipher_active (len : ℕ → ℕ) (κ : ℕ) 
           { seed0, seed1
             ct0 := maskMsg false (len κ) (stringOTHashInput len κ) msgs.m₀ seed0 (List.ofFn p.1)
             ct1 := maskMsg true (len κ) (stringOTHashInput len κ) msgs.m₁ seed1 (List.ofFn p.2) }
-        let sS' : StringOTSimState (stringOTCount len κ) :=
-          { sS with
-            sentCipher := some c
-            recvCipher :=
-              if (1 : Fin 2) ∉ C && !sS.outerAborted && sS.recvCipher.isNone then some c
-              else sS.recvCipher }
-        (.inr (.inl (.cipher (some c))), coupledRealState C sS' sF (some p)) := by
+        (.inr (.inl (.cipher (some c))),
+          coupledRealState C { sS with sentCipher := some c } sF (some p)) := by
   rw [PMF.bind_map]
   simp only [PMF.map, Function.comp_def]
   rw [← Probability.PMF.bind_congr_on_support _ _ _ (fun _ _ => _root_.PMF.bind_comm μ _ _),
     ← _root_.PMF.bind_comm μ]
   refine Probability.PMF.bind_congr_on_support μ _ _ fun p _ => ?_
-  rw [realStep_outer_deliverCipher_active len κ h0 (msgs := msgs) (r0 := List.ofFn p.1)
+  rw [realStep_outer_readCipher_active len κ h0 (msgs := msgs) (r0 := List.ofFn p.1)
     (r1 := List.ofFn p.2) (by simp [coupledRealState, h0, hsc])
     (by simp [coupledRealState, h0, hsm]) (by simp [coupledRealState, h0])]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun _ _ => ?_
   rw [PMF.map]
   exact Probability.PMF.bind_congr_on_support _ _ _ fun _ _ => congrArg PMF.pure <| by
-    by_cases h1 : (1 : Fin 2) ∉ C <;>
-      by_cases ho : (!sS.outerAborted && sS.recvCipher.isNone) = true <;>
-      simp [coupledRealState, h0, h1, hsm, ho]
+    simp [coupledRealState, h0, hsm]
 
 /-- Real-world `corruptCipher` step on any eager state: sets `receiver.recvCipher := some c` iff
 the guard `(0 ∈ C && 1 ∉ C && !aborted && recvCipher.isNone)` holds. -/

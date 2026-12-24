@@ -11,49 +11,60 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.GapCDHPPT
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.OneMoreGapDHPPT
 
 /-!
-# Complete Honest-Server and All-Corruption UC Security for `2HashDH` OPRF
+# Sampled Distinguishing-Advantage Step for `2HashDH` OPRF (All Static Corruptions)
+
+Intermediate step toward `#8377` and `#11047`: proves only the `Close`-like sampled
+distinguishing-advantage half between `oprfReal` and `(foprf, compSim (oprfSim F outBits) A)` for
+the call-bounded exact-sampling simulator `oprfSim` under a directly assumed
+`(absorbAdversary C A Z).IsPPT`. Strict-PPT certificates for the simulator (`oprfSim.IsPPT`) and
+protocols (`oprfReal.IsPPT`, `oprfHybrid.IsPPT`, `oprfRO.IsPPT`), as well as packaged
+`Computational.Witness`, `Computational.EmulatesOn`, and `Computational.BoundedEmulation`
+statements, are **not** proved here: `oprfSim` and `oprfReal` sample exact `ProbComp.uniform` over
+`ZMod (F.order d)` and `(ZMod (F.order d))ˣ`, so exact-law fair-coin `IsPPT` requires replacing
+exact uniform sampling with dyadic approximate sampling.
 
 Combines the exact corrupted-server simulation (`0 ∈ C`, `RealUnified.lean`), the tight
 `C = ∅` Gap-CDH reduction (`GapCDHReduction.lean`, `GapCDHPPT.lean`), and the tight
 `C = {1}` One-More Gap-DH reduction (`OneMoreGapDHReduction.lean`,
-`OneMoreGapDHPPT.lean`) to establish real-vs-ideal UC indistinguishability of `oprfReal`
-realizing `foprf` (with black-box simulator `compSim (oprfSim F outBits) A`, or `oprfSim F outBits`
-for the dummy adversary) across every static corruption set `C : Finset (Fin 2)` (`∅`, `{0}`,
+`OneMoreGapDHPPT.lean`) across every static corruption set `C : Finset (Fin 2)` (`∅`, `{0}`,
 `{1}`, `{0, 1}`).
 
 ## Security model and layers
 
 Two distinct layers are proved honestly and kept separate:
 
-1. **Concrete call-bounded programmable-RO UC layer** (`advantage_oprf_all_corruptions`,
+1. **Concrete call-bounded programmable-RO distinguishing layer** (`advantage_oprf_all_corruptions`,
    `advantage_oprf_dummy_all_corruptions`): for any `q`-query-bounded absorbed execution
-   `absorbAdversary C A Z κ z`, bounds real-vs-ideal UC advantage at every `(C, κ, z)` by `0`
-   (`0 ∈ C`), `GapCDH` advantage of `oprfGapCDHRed` + `(2 * q) / 2 ^ κ` (`C = ∅`, tight factor `1`
-   via random self-reducibility of `H₁`), or `OneMoreGapDH` advantage of `oprfOMGapDHRed` +
-   `q / 2 ^ κ` (`C = {1}`), alongside explicit query-budget theorems
+   `absorbAdversary C A Z κ z`, bounds real-vs-ideal distinguishing advantage at every `(C, κ, z)`
+   by `0` (`0 ∈ C`), `GapCDH` advantage of `oprfGapCDHRed` + `(2 * q) / 2 ^ κ` (`C = ∅`, tight
+   factor `1` via random self-reducibility of `H₁`), or `OneMoreGapDH` advantage of
+   `oprfOMGapDHRed` + `q / 2 ^ κ` (`C = {1}`), alongside explicit query-budget theorems
    (`isQueryBounded_oprfGapCDHRed`, `isQueryBounded_oprfOMGapDHRed`,
    `isCostBounded_omDHEval_oprfOMGapDHRed`).
-2. **Asymptotic uniform strict oracle-PPT word-model UC layer**
+2. **Asymptotic uniform strict oracle-PPT sampled distinguishing-advantage step**
    (`negligible_sampled_advantage_oprf_all_corruptions_of_oneMoreGapDH`): under the single uniform
    strict oracle-PPT assumption `DecodablePrimeOrderGroupFamily.OneMoreGapDH` (which implies
    `DecodablePrimeOrderGroupFamily.GapCDH` via `OneMoreGapDH.gapCDH`), proves negligible sampled
    distinguishing advantage across all four static corruption sets `C : Finset (Fin 2)` for every
    strict-PPT absorbed environment `(absorbAdversary C A Z).IsPPT` satisfying `OPRFElemBoundedAt`
-   with a polynomial-time computable off-group element-length cap `elemCap`.
+   with a polynomial-time computable off-group element-length cap `elemCap`. Because simulator and
+   protocol `IsPPT` are unproved (exact `ZMod q` / `(ZMod q)ˣ` sampling is non-dyadic), this is an
+   intermediate step and does not establish `Computational.EmulatesOn` or `BoundedEmulation`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.OPRF.fin2_corruption_cases`: exhaustion of all four static corruption
   sets `C : Finset (Fin 2)`.
 * `Cslib.Crypto.Protocols.UC.OPRF.advantage_oprf_all_corruptions`: explicit concrete real-vs-ideal
-  UC distinguishing advantage bound across every `C : Finset (Fin 2)` for any adversary `A` and
+  distinguishing advantage bound across every `C : Finset (Fin 2)` for any adversary `A` and
   black-box simulator `compSim (oprfSim F outBits) A`.
 * `Cslib.Crypto.Protocols.UC.OPRF.advantage_oprf_dummy_all_corruptions`: concrete dummy-adversary
   specialization with core simulator `oprfSim F outBits`.
 * `Cslib.Crypto.Protocols.UC.OPRF.negligible_sampled_advantage_oprf_all_corruptions_of_oneMoreGapDH`
-  : asymptotic all-corruption sampled UC indistinguishability under
-  `DecodablePrimeOrderGroupFamily.OneMoreGapDH` in this library's uniform strict-PPT pull-based
-  programmable-RO UC word model.
+  : sampled distinguishing-advantage step (toward `#8377` / `#11047`) under
+  `DecodablePrimeOrderGroupFamily.OneMoreGapDH` for call-bounded exact-sampling `oprfSim` under
+  assumed `(absorbAdversary C A Z).IsPPT` (without `oprfSim.IsPPT`, `oprfReal.IsPPT`, or
+  `Computational.EmulatesOn`).
 
 All theorems here are original formalizations for this library's local pull-based programmable-RO
 UC model (`UCOPRF`).
@@ -143,12 +154,16 @@ theorem advantage_oprf_dummy_all_corruptions (F : DecodablePrimeOrderGroupFamily
   exact advantage_oprf_all_corruptions F gen outBits (dummyAdversary 2 _ _) C Z κ z
     (by simpa only [absorbAdversary_dummy] using hQ)
 
-/-! ### Asymptotic uniform strict-PPT all-corruption UC security under `OneMoreGapDH` -/
+/-! ### Sampled distinguishing-advantage step (toward `#8377` / `#11047`) under `OneMoreGapDH` -/
 
-/-- Under `DecodablePrimeOrderGroupFamily.OneMoreGapDH`, `oprfReal` and
-`(foprf, compSim (oprfSim F outBits) A)` have negligible sampled distinguishing advantage for every
-static corruption set `C : Finset (Fin 2)` (`∅`, `{0}`, `{1}`, `{0, 1}`) in this library's uniform
-strict-PPT pull-based programmable-RO UC word model. -/
+/-- Sampled distinguishing-advantage step (toward `#8377` / `#11047`): proves only the
+`Close`-like indistinguishability half between `oprfReal` and
+`(foprf, compSim (oprfSim F outBits) A)` for the call-bounded exact-sampling simulator `oprfSim`
+under `DecodablePrimeOrderGroupFamily.OneMoreGapDH` and a directly assumed
+`(absorbAdversary C A Z).IsPPT` across every static corruption set `C : Finset (Fin 2)`. Does not
+prove `oprfSim.IsPPT`, `oprfReal.IsPPT`, or `Computational.Witness` / `EmulatesOn` (which require
+replacing exact `ProbComp.uniform` sampling over `ZMod (F.order d)` and `(ZMod (F.order d))ˣ` with
+dyadic sampling). -/
 theorem negligible_sampled_advantage_oprf_all_corruptions_of_oneMoreGapDH
     (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (elemCap : ℕ → F.Desc → ℕ) {AdvQ AdvR : Type}

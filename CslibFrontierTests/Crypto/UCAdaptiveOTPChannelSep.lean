@@ -8,16 +8,9 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
-import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrIdentification
-import CslibFrontier.Crypto.Protocols.UC.AdaptiveConcrete
-import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversary
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStaticConcrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd.MaskConcrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Concrete
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Concrete
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Core
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingMid
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingPPT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingPre
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSim
@@ -25,11 +18,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Sepa
 import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Probability.IID
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # UC adaptive OTP channel separation, erasing DDH, dynamic concrete, and dummy-adversary tests
@@ -43,8 +32,10 @@ set_option linter.privateModule false
 Module-mode client exercising only `Core` and `Separation` (zero imports of `Erasing*` or the
 barrel) on the concrete prime-order Schnorr group `(p = 23, q = 11, g = 2)` via
 `schnorrDecodableGroups`: satisfiability and non-vacuity of the write-once separation against
-`(fsmtGroupAdaptive ...).withWriteOnce .nonErasing`, authenticated-slot rejection boundaries
-(`bhDeliverA`, `bhDeliverB`, `bhDeliverC` under `honestSubmitted`), write-once coin extraction, and
+`(fsmtGroupAdaptive ...).withWriteOnce .nonErasing`, authenticated-slot injection and rejection
+boundaries (`bhDeliverA`, `bhDeliverB`, `bhDeliverC` on empty vs populated `pubC`, and adaptive
+`fsmtGroupAdaptive` sender overwrite before `live` vs lock after `live`), write-once coin
+extraction, and
 concrete `bhSepCheck` acceptance/rejection exclusivity on a real DH transcript.
 -/
 namespace CslibFrontierTests.Crypto.UCAdaptiveOTPChannelSep
@@ -103,13 +94,67 @@ example (wB w : List Bool) (hne : wB ≠ w) :
   simp only [bhDeliverB, st, Option.isNone_some, Bool.false_and, Bool.or_false, Option.some.injEq,
     hne, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
 
--- Post-submission corruption integrity: when `honestSubmitted = true` and `pubC = none`,
--- `bhDeliverC` rejects an injected ciphertext even if sender `0` is corrupted.
-example (wK wC : List Bool) :
-    let st : BHState := { honestSubmitted := true, recvKey := some wK, corrupted := {0} }
-    bhDeliverC schnorrDecodableGroups d23 wC st = st := by
+-- Positive adaptive-corruption witness: when sender `0` is corrupted after round 1 while `pubC` is
+-- still `none` (even with `pendingMsg` already recorded), `bhDeliverC` accepts a valid injected
+-- ciphertext `wC' = encode (g + K)`, decrypts `g`, and erases `recvKey`.
+private theorem bhDeliverC_corrupt_inject_after_send (F : DecodablePrimeOrderGroupFamily)
+    (desc : F.Desc) (kElem : F.Carrier desc) :
+    let g := F.generator desc
+    let wK := F.encode desc kElem
+    let wC' := F.encode desc (g + kElem)
+    let st : BHState :=
+      { pendingMsg := some (F.encode desc 0), recvKey := some wK, corrupted := {0} }
+    bhDeliverC F desc wC' st =
+      { st with recvKey := none, delivered := some (F.encode desc g) } := by
+  intro g wK wC' st
+  simp [bhDeliverC, st, wK, wC', F.decode_encode]
+
+example :
+    ∃ w0 wC',
+      let wK := schnorrDecodableGroups.encode d23 g23
+      let st : BHState := { pendingMsg := some w0, recvKey := some wK, corrupted := {0} }
+      bhDeliverC schnorrDecodableGroups d23 wC' st =
+        { st with recvKey := none, delivered := some (schnorrDecodableGroups.encode d23 g23) } :=
+  ⟨_, _, bhDeliverC_corrupt_inject_after_send schnorrDecodableGroups d23 g23⟩
+
+-- Negative authenticated-slot boundary: once `pubC = some wC` is populated, `bhDeliverC` rejects
+-- any `wC' ≠ wC` even when sender `0` is corrupted.
+example (wC wC' wK : List Bool) (hne : wC ≠ wC') :
+    let st : BHState := { pubC := some wC, recvKey := some wK, corrupted := {0} }
+    bhDeliverC schnorrDecodableGroups d23 wC' st = st := by
   intro st
-  simp [bhDeliverC, st]
+  simp only [bhDeliverC, st, Option.isNone_none, Option.isNone_some, Option.some.injEq, hne,
+    decide_false, Bool.false_and, Bool.or_self, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+
+-- Adaptive `fsmtGroupAdaptive` overwrite vs. post-`live` lock witness: corrupting sender `0`
+-- (`onCorrupt _ 0`) allows `.send w'` to overwrite `msg` while `!live && !delivered`, whereas once
+-- `live = true`, `.send w'` leaves `msg` unchanged.
+private theorem fsmtGroupAdaptive_corrupt_overwrite_and_live_lock
+    (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
+    let w0 := F.encode (d 0) 0
+    let w1 := F.encode (d 0) (F.generator (d 0))
+    let dom := fun k w => F.isElem (d k, w)
+    let sPre : AdaptiveSmtState :=
+      (fsmtGroupAdaptive F d).onCorrupt 0 0 { smt := { secParam := 0, msg := some w0 } }
+    let sLive : AdaptiveSmtState := { sPre with smt := { sPre.smt with live := true } }
+    w0 ≠ w1 ∧
+      (AdaptiveSmtState.input dom 0 (.send w1) sPre).2.smt.msg = some w1 ∧
+      (AdaptiveSmtState.input dom 0 (.send w1) sLive).2.smt.msg = some w0 := by
+  intro w0 w1 dom sPre sLive
+  refine ⟨fun h => F.generator_ne_zero (d 0) (F.encode_injective (d 0) h.symm), ?_, ?_⟩
+  · simp [AdaptiveSmtState.input, sPre, fsmtGroupAdaptive, dom, w1, F.isElem_encode]
+  · simp [AdaptiveSmtState.input, sLive, sPre, fsmtGroupAdaptive]
+
+example :
+    ∃ w0 w1, w0 ≠ w1 ∧
+      let dom := fun k w => schnorrDecodableGroups.isElem (constD23 k, w)
+      let sPre : AdaptiveSmtState :=
+        (fsmtGroupAdaptive schnorrDecodableGroups constD23).onCorrupt 0 0
+          { smt := { secParam := 0, msg := some w0 } }
+      let sLive : AdaptiveSmtState := { sPre with smt := { sPre.smt with live := true } }
+      (AdaptiveSmtState.input dom 0 (.send w1) sPre).2.smt.msg = some w1 ∧
+        (AdaptiveSmtState.input dom 0 (.send w1) sLive).2.smt.msg = some w0 :=
+  ⟨_, _, fsmtGroupAdaptive_corrupt_overwrite_and_live_lock schnorrDecodableGroups constD23⟩
 
 -- Write-once coin extraction: returns `none` on `none`/empty tape and extracts the first logged
 -- `ProbComp.unifFin` draw on a one-record tape.
@@ -404,9 +449,9 @@ example :
     let wK := schnorrDecodableGroups.encode d23 ((6 : ZMod q) • g)
     let stLazy : BHSimState :=
       { bh := { pubC := some wC, senderSent := true }, lazyRecvKey := true }
-    let smt0 : SmtState :=
-      { secParam := 0, msg := some wM, armed := true, live := true,
-        receiverActive := true, delivered := false }
+    let smt0 : AdaptiveSmtState :=
+      { smt := { secParam := 0, msg := some wM, armed := true, live := true,
+                 receiverActive := true, delivered := false } }
     let rs0 : AdaptiveRouterState
         ((fsmtGroupAdaptive schnorrDecodableGroups constD23).machine 0).State
         (Option (List Bool)) 2 :=
@@ -414,7 +459,7 @@ example :
     (Machine.closeEval
       ((adaptiveRouter .adaptive (fsmtGroupAdaptive schnorrDecodableGroups constD23) 0 ∅).runFrom
         (liftAdaptiveNet (bhSimBody schnorrDecodableGroups d23 (.corrupt 1) stLazy))
-        rs0)).map (fun (res, rs') => (res, rs'.corrupted, rs'.inner.delivered)) =
+        rs0)).map (fun (res, rs') => (res, rs'.corrupted, rs'.inner.smt.delivered)) =
       PMF.pure
         ((.corrupt (some { current := .receiver (some wK) none, history := none }),
           { bh := { pubC := some wC, senderSent := true, corrupted := {1}, recvKey := some wK },
@@ -429,10 +474,9 @@ example :
     Machine.liftRightProgram_bind, Machine.liftRightProgram_pure, Machine.liftRightProgram_query,
     Finset.notMem_empty, Finset.insert_empty, Finset.mem_singleton,
     h10, ↓reduceIte, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
-    adaptiveRouter, fsmtGroupAdaptive, fsmt, IdealFunctionality.toAdaptive,
-    AdaptiveProtocol.recordSnapshot, SmtState.backdoor, SmtState.input, StateT.run,
-    ProbOracleComp.sample_pure, pure_bind, Option.bind_some,
-    schnorrDecodableGroups.decode_encode, fsmtPartyOutOf, hsub,
+    adaptiveRouter, fsmtGroupAdaptive, AdaptiveProtocol.recordSnapshot,
+    AdaptiveSmtState.backdoor, AdaptiveSmtState.input, SmtState.backdoor, StateT.run,
+    pure_bind, Option.bind_some, schnorrDecodableGroups.decode_encode, fsmtPartyOutOf, hsub,
     Machine.closeEval_pure, PMF.pure_map, wK, wC, wM]
 
 /-! ### `ErasingPPT`: strict-PPT certification, early-corruption abort, and asymptotic DDH hop -/

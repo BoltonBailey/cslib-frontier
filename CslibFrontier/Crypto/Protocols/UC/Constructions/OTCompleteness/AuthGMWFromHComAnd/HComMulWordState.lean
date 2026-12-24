@@ -271,7 +271,8 @@ private def HComMulWordState.pickMulShares (s : HComMulWordState) (coin a b cs :
 
 private def HComMulWordState.stepComputeMul (s : HComMulWordState) (coin : Bool) (mId : ℕ)
     (cs : Bool) : HComMulWordState :=
-  if mId < s.cap && (s.flags.shares.lookup mId).isNone then
+  if mId < s.cap && (s.flags.shares.lookup mId).isNone &&
+      !(s.flags.abort0.contains mId && s.flags.abort1.contains mId) then
     match s.req0.lookup mId, s.req1.lookup mId with
     | some sp0, some sp1 =>
       if sp0 == sp1 then
@@ -285,7 +286,7 @@ private def HComMulWordState.stepComputeMul (s : HComMulWordState) (coin : Bool)
 
 private def HComMulWordState.stepCommitMulOut (s : HComMulWordState) (mId : ℕ) (i : Fin 2) :
     HComMulWordState :=
-  if mId < s.cap then
+  if mId < s.cap && !s.isAbort i mId then
     match s.req0.lookup mId, s.flags.shares.lookup mId with
     | some sp, some (u, v) =>
       let idOut := if i = 0 then sp.idU else sp.idV
@@ -580,41 +581,50 @@ private theorem eval_stepComputeMul_toHComMulState (mId : ℕ) (cs : Bool) (s : 
   have hr0 : (s.toHComMulState.mulSlots mId).req 0 = s.req0.lookup mId := rfl
   have hr1 : (s.toHComMulState.mulSlots mId).req 1 = s.req1.lookup mId := rfl
   have hsh : (s.toHComMulState.mulSlots mId).shares = s.flags.shares.lookup mId := rfl
+  have ha0 : (s.toHComMulState.mulSlots mId).aborted 0 = s.flags.abort0.contains mId := rfl
+  have ha1 : (s.toHComMulState.mulSlots mId).aborted 1 = s.flags.abort1.contains mId := rfl
   have hb0 : ∀ id, (s.toHComMulState.hcomAnd.hcom.bank 0).bits id =
       s.hcomAnd.hcom.bank0.bits.lookup id := toHComMulState_bank_bits s 0
   have hb1 : ∀ id, (s.toHComMulState.hcomAnd.hcom.bank 1).bits id =
       s.hcomAnd.hcom.bank1.bits.lookup id := toHComMulState_bank_bits s 1
-  simp only [hr0, hr1, hsh, hb0, hb1, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
-  by_cases hcap : mId < s.cap <;> by_cases hnone : (s.flags.shares.lookup mId).isNone = true
-  · simp only [hcap, hnone, and_self, ↓reduceIte]
-    cases s.req0.lookup mId <;> cases s.req1.lookup mId <;>
-      try solve | simp [ProbComp.eval_pure, PMF.pure_map, PMF.bind_const]
-    rename_i sp0 sp1
-    by_cases hsp : sp0 = sp1
-    · subst hsp
-      simp only [↓reduceIte]
-      cases s.hcomAnd.hcom.bank0.bits.lookup sp0.idA <;>
-        cases s.hcomAnd.hcom.bank1.bits.lookup sp0.idB <;>
+  simp only [hr0, hr1, hsh, ha0, ha1, hb0, hb1, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq,
+    and_assoc]
+  by_cases hcap : mId < s.cap
+  · simp only [hcap, true_and, ↓reduceIte]
+    by_cases hcond : (s.flags.shares.lookup mId).isNone = true ∧
+        (!(s.flags.abort0.contains mId && s.flags.abort1.contains mId)) = true
+    · simp only [hcond.1, hcond.2, and_self, ↓reduceIte]
+      cases s.req0.lookup mId <;> cases s.req1.lookup mId <;>
         try solve | simp [ProbComp.eval_pure, PMF.pure_map, PMF.bind_const]
-      rename_i a b
-      by_cases hempty : s.corruptSet = ∅
-      · have hc := (corruptSet_eq_empty_iff s).mp hempty
-        have he' : s.toHComMulState.corrupt = ∅ := hempty
-        simp only [he', HComMulWordState.pickMulShares, hc, ↓reduceIte, ProbComp.eval_bind,
-          ProbComp.eval_pure, PMF.pure_map, Prod.map_apply, id_eq, toHComMulState_addShares]
-        rfl
-      · have hc : (!s.corrupt0 && !s.corrupt1) = false :=
-          Bool.eq_false_iff.mpr (mt (corruptSet_eq_empty_iff s).mpr hempty)
-        have he' : s.toHComMulState.corrupt ≠ ∅ := hempty
-        have hpick : ∀ u, s.pickMulShares u a b cs =
-            s.toHComMulState.corruptMulShares a b cs := fun _ => by
-          simp only [HComMulWordState.pickMulShares, hc, Bool.false_eq_true, ↓reduceIte,
-            HComMulState.corruptMulShares, HComMulWordState.toHComMulState, mem_corruptSet_zero]
-        simp only [he', hpick, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, Prod.map_apply,
-          id_eq, toHComMulState_addShares, PMF.bind_const]
-        rfl
-    · simp [hsp, ProbComp.eval_pure, PMF.pure_map, PMF.bind_const]
-  all_goals simp [hcap, hnone, ProbComp.eval_pure, PMF.pure_map, PMF.bind_const]
+      rename_i sp0 sp1
+      by_cases hsp : sp0 = sp1
+      · subst hsp
+        simp only [↓reduceIte]
+        cases s.hcomAnd.hcom.bank0.bits.lookup sp0.idA <;>
+          cases s.hcomAnd.hcom.bank1.bits.lookup sp0.idB <;>
+          try solve | simp [ProbComp.eval_pure, PMF.pure_map, PMF.bind_const]
+        rename_i a b
+        by_cases hempty : s.corruptSet = ∅
+        · have hc := (corruptSet_eq_empty_iff s).mp hempty
+          have he' : s.toHComMulState.corrupt = ∅ := hempty
+          simp only [he', HComMulWordState.pickMulShares, hc, ↓reduceIte, ProbComp.eval_bind,
+            ProbComp.eval_pure, PMF.pure_map, Prod.map_apply, id_eq, toHComMulState_addShares]
+          rfl
+        · have hc : (!s.corrupt0 && !s.corrupt1) = false :=
+            Bool.eq_false_iff.mpr (mt (corruptSet_eq_empty_iff s).mpr hempty)
+          have he' : s.toHComMulState.corrupt ≠ ∅ := hempty
+          have hpick : ∀ u, s.pickMulShares u a b cs =
+              s.toHComMulState.corruptMulShares a b cs := fun _ => by
+            simp only [HComMulWordState.pickMulShares, hc, Bool.false_eq_true, ↓reduceIte,
+              HComMulState.corruptMulShares, HComMulWordState.toHComMulState, mem_corruptSet_zero]
+          simp only [he', hpick, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, Prod.map_apply,
+            id_eq, toHComMulState_addShares, PMF.bind_const]
+          rfl
+      · simp [hsp, ProbComp.eval_pure, PMF.pure_map, PMF.bind_const]
+    · simp only [hcond, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, PMF.bind_const]
+      rfl
+  · simp only [hcap, false_and, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, PMF.bind_const]
+    rfl
 
 private theorem stepCommitMulOut_toHComMulState (mId : ℕ) (i : Fin 2) (s : HComMulWordState)
     (hwf : s.WF) :
@@ -624,9 +634,12 @@ private theorem stepCommitMulOut_toHComMulState (mId : ℕ) (i : Fin 2) (s : HCo
   rw [toHComMulState_cap]
   have hr0 : (s.toHComMulState.mulSlots mId).req 0 = s.req0.lookup mId := rfl
   have hsh : (s.toHComMulState.mulSlots mId).shares = s.flags.shares.lookup mId := rfl
-  rw [hr0, hsh]
-  by_cases hcap : mId < s.cap
-  · simp only [hcap, ↓reduceIte]
+  have ha : (s.toHComMulState.mulSlots mId).aborted i = s.isAbort i mId := rfl
+  rw [hr0, hsh, ha]
+  by_cases hcap : mId < s.cap <;> by_cases hna : (!s.isAbort i mId) = true
+  · have hg : (decide (mId < s.cap) && !s.isAbort i mId) = true := by
+      rw [hna, decide_eq_true hcap, Bool.and_self]
+    rw [ite_eq_left hg, ite_eq_left hcap, ite_eq_left hna]
     cases h0 : s.req0.lookup mId <;> cases hs : s.flags.shares.lookup mId <;> try rfl
     rename_i sp uv
     rcases uv with ⟨u, v⟩
@@ -641,7 +654,7 @@ private theorem stepCommitMulOut_toHComMulState (mId : ℕ) (i : Fin 2) (s : HCo
           (if i = 0 then sp.idU else sp.idV)).isNone = false :=
         Option.isNone_eq_false_iff.mpr (Option.isSome_iff_ne_none.mpr hbit)
       simp [hbit, hne]
-  · simp [hcap]
+  all_goals simp [hcap, hna]
 
 private theorem stepDeliverMul_toHComMulState (mId : ℕ) (i : Fin 2) (s : HComMulWordState) :
     pure (.ack, (s.stepDeliverMul mId i).toHComMulState) =
@@ -778,7 +791,7 @@ private theorem wf_stepInput (s : HComMulWordState) (hwf : s.WF) (i : Fin 2) (x 
 private theorem wf_stepCommitMulOut (s : HComMulWordState) (hwf : s.WF) (mId : ℕ) (i : Fin 2) :
     (s.stepCommitMulOut mId i).WF := by
   dsimp only [HComMulWordState.stepCommitMulOut]
-  by_cases hcap : mId < s.cap
+  by_cases hcap : (decide (mId < s.cap) && !s.isAbort i mId) = true
   · rw [ite_eq_left hcap]
     cases h0 : s.req0.lookup mId with
     | none => exact hwf
@@ -1322,7 +1335,7 @@ private theorem length_stepCommitMulOut_le (s : HComMulWordState) (mId : ℕ) (i
     (encHComMulWordState (s.stepCommitMulOut mId i)).length ≤
       (encHComMulWordState s).length + 192 := by
   dsimp only [HComMulWordState.stepCommitMulOut]
-  by_cases hcap : mId < s.cap
+  by_cases hcap : (decide (mId < s.cap) && !s.isAbort i mId) = true
   · rw [ite_eq_left hcap]
     cases s.req0.lookup mId with
     | none => exact Nat.le_add_right _ _

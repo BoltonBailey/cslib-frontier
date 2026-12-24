@@ -103,7 +103,7 @@ structure BHSimState : Type where
   if (0 : Fin 2) ∉ bh.corrupted && sm.submitted && bh.pubA.isNone then do
     let a ← ProbOracleComp.sample (Fin.val <$> ProbComp.unifFin (F.order desc - 1))
     let wA := F.encode desc ((a : ZMod (F.order desc)) • F.generator desc)
-    pure { bh with pubA := some wA, senderExp := some a, honestSubmitted := true }
+    pure { bh with pubA := some wA, senderExp := some a }
   else pure bh
 
 /-- Synchronize receiver activation and key derivation in `BHState` (`≤ 1` coin call). -/
@@ -161,13 +161,8 @@ structure BHSimState : Type where
     if st.bh.delivered.isNone && decide ((1 : Fin 2) ∉ st.bh.corrupted) then
       match bh'.delivered with
       | some wM' =>
-        if !st.bh.honestSubmitted then do
+        if (0 : Fin 2) ∈ st.bh.corrupted then do
           let _ ← queryNet (.party 0 (.send wM'))
-          let _ ← queryNet (.net .arm)
-          let _ ← queryNet (.party 0 .recv)
-          let _ ← queryNet (.net .deliver)
-          pure (.net .ack, { st with bh := bh' })
-        else if (0 : Fin 2) ∈ st.bh.corrupted then do
           let _ ← queryNet (.net .arm)
           let _ ← queryNet (.party 0 .recv)
           let _ ← queryNet (.net .deliver)
@@ -371,7 +366,7 @@ private abbrev FsmtRouterSpec :=
   adaptiveProtocolSpec 2 SmtInput (List Bool) SmtBackdoor SmtStatus (Option (List Bool))
 
 private def fsmtRun {α : Type} (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ)
-    (prog : ProbOracleComp FsmtRouterSpec α) (s : SmtState)
+    (prog : ProbOracleComp FsmtRouterSpec α) (s : AdaptiveSmtState)
     (tr : Fin 2 → List (Option (List Bool))) :
     ProbOracleComp OracleSpec.empty
       (α × AdaptiveRouterState ((fsmtGroupAdaptive F d).machine κ).State (Option (List Bool)) 2) :=
@@ -379,31 +374,30 @@ private def fsmtRun {α : Type} (F : DecodablePrimeOrderGroupFamily) (d : ℕ �
     { inner := s, corrupted := ∅, trace := tr }
 
 private theorem fsmtRun_party {α : Type} (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (i : Fin 2) (x : SmtInput) (s : SmtState) (tr : Fin 2 → List (Option (List Bool)))
+    (κ : ℕ) (i : Fin 2) (x : SmtInput) (s : AdaptiveSmtState)
+    (tr : Fin 2 → List (Option (List Bool)))
     (k : FsmtRouterSpec (.inl (.party i x)) → ProbOracleComp FsmtRouterSpec α) :
     fsmtRun F d κ (ProbOracleComp.query (spec := FsmtRouterSpec) (.inl (.party i x)) >>= k) s tr =
-      let p := SmtState.input (fun κ w => F.isElem (d κ, w)) i x s
+      let p := AdaptiveSmtState.input (fun κ w => F.isElem (d κ, w)) i x s
       fsmtRun F d κ (k p.1) p.2 (fun j => tr j ++ [fsmtGroupReveal κ p.2 j]) := by
   dsimp only [fsmtRun]
   refine (Machine.runFrom_bind _ _ _ _).trans ?_
-  simp only [Machine.runFrom_query, adaptiveRouter, fsmtGroupAdaptive, fsmt,
-    IdealFunctionality.toAdaptive, AdaptiveProtocol.recordSnapshot, StateT.run, Finset.notMem_empty,
-    ↓reduceIte, ProbOracleComp.sample_pure, pure_bind]
+  simp only [Machine.runFrom_query, adaptiveRouter, fsmtGroupAdaptive,
+    AdaptiveProtocol.recordSnapshot, StateT.run, Finset.notMem_empty, ↓reduceIte, pure_bind]
 
 private theorem fsmtRun_backdoor {α : Type} (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (q : SmtBackdoor) (s : SmtState) (tr : Fin 2 → List (Option (List Bool)))
+    (κ : ℕ) (q : SmtBackdoor) (s : AdaptiveSmtState) (tr : Fin 2 → List (Option (List Bool)))
     (k : FsmtRouterSpec (.inr (.net q)) → ProbOracleComp FsmtRouterSpec α) :
     fsmtRun F d κ (ProbOracleComp.query (spec := FsmtRouterSpec) (.inr (.net q)) >>= k) s tr =
-      let p := SmtState.backdoor q s
+      let p := AdaptiveSmtState.backdoor q s
       fsmtRun F d κ (k (.net p.1)) p.2 (fun j => tr j ++ [fsmtGroupReveal κ p.2 j]) := by
   dsimp only [fsmtRun]
   refine (Machine.runFrom_bind _ _ _ _).trans ?_
-  simp only [Machine.runFrom_query, adaptiveRouter, fsmtGroupAdaptive, fsmt,
-    IdealFunctionality.toAdaptive, AdaptiveProtocol.recordSnapshot, StateT.run,
-    ProbOracleComp.sample_pure, pure_bind]
+  simp only [Machine.runFrom_query, adaptiveRouter, fsmtGroupAdaptive,
+    AdaptiveProtocol.recordSnapshot, StateT.run, pure_bind]
 
 private theorem fsmtRun_sample {α β : Type} (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (p : ProbComp α) (s : SmtState) (tr : Fin 2 → List (Option (List Bool)))
+    (κ : ℕ) (p : ProbComp α) (s : AdaptiveSmtState) (tr : Fin 2 → List (Option (List Bool)))
     (k : α → ProbOracleComp FsmtRouterSpec β) :
     fsmtRun F d κ (ProbOracleComp.sample p >>= k) s tr =
       ProbOracleComp.sample p >>= fun a => fsmtRun F d κ (k a) s tr := by
@@ -412,7 +406,7 @@ private theorem fsmtRun_sample {α β : Type} (F : DecodablePrimeOrderGroupFamil
     ((congrArg (· >>= _) (Machine.runFrom_sample _ p _)).trans (bind_map_left _ _ _))
 
 private theorem fsmtRun_pure {α : Type} (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (a : α) (s : SmtState) (tr : Fin 2 → List (Option (List Bool))) :
+    (κ : ℕ) (a : α) (s : AdaptiveSmtState) (tr : Fin 2 → List (Option (List Bool))) :
     fsmtRun F d κ (pure a) s tr = pure (a, { inner := s, corrupted := ∅, trace := tr }) :=
   Machine.runFrom_pure _ a _
 
@@ -422,11 +416,11 @@ local syntax "fsmt_step" ("[" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
 local macro_rules
   | `(tactic| fsmt_step) => `(tactic| fsmt_step [])
   | `(tactic| fsmt_step [$xs,*]) =>
-    `(tactic| uc_norm [SmtState.input, SmtState.backdoor, Finset.notMem_empty,
-      not_false_eq_true, decide_true, Option.isNone_some, Option.isNone_none, Option.isSome_some,
-      Option.bind_some, Bool.not_false, Bool.not_true, Bool.true_or, Bool.true_and, Bool.and_true,
-      Bool.and_false, Bool.false_and, Bool.and_self, Bool.false_eq_true, ↓reduceIte, queryNet,
-      $xs,*])
+    `(tactic| uc_norm [AdaptiveSmtState.input, AdaptiveSmtState.backdoor, SmtState.backdoor,
+      Finset.notMem_empty, not_false_eq_true, decide_true, Option.isNone_some, Option.isNone_none,
+      Option.isSome_some, Option.bind_some, Bool.not_false, Bool.not_true, Bool.true_or,
+      Bool.false_or, Bool.true_and, Bool.and_true, Bool.and_false, Bool.false_and, Bool.and_self,
+      Bool.false_eq_true, ↓reduceIte, queryNet, $xs,*])
 
 /-- Honest-run completeness of `bhOTPSim` against `fsmtGroupAdaptive`: when both parties are honest
 (`C₀ = ∅`) and `bhHonestEnv` relays `A`, `B`, and `c` through `bhOTPSim`, receiver `1` recovers
@@ -443,10 +437,11 @@ theorem eval_adaptiveExec_fsmt_bhOTPSim_honest_complete (F : DecodablePrimeOrder
       Prod.fst <$> fsmtRun F d κ
         ((liftAdaptiveAdversary ((bhOTPSim F d (fun _ => ∅)).machine κ)).link
           (bhHonestEnv F d m κ z))
-        { secParam := κ } (fun j => [fsmtGroupReveal κ { secParam := κ } j]) := by
-    simp only [Machine.link, fsmtRun, adaptiveRouter, fsmtGroupAdaptive, fsmt,
-      IdealFunctionality.toAdaptive, AdaptiveProtocol.applyInitialCorruptions, Finset.notMem_empty,
-      ↓reduceIte, ProbOracleComp.sample_pure, pure_bind]
+        { smt := { secParam := κ } }
+        (fun j => [fsmtGroupReveal κ { smt := { secParam := κ } } j]) := by
+    simp only [Machine.link, fsmtRun, adaptiveRouter, fsmtGroupAdaptive,
+      AdaptiveProtocol.applyInitialCorruptions, Finset.notMem_empty, ↓reduceIte,
+      ProbOracleComp.sample_pure, pure_bind]
     rfl
   change Machine.closeEval ((adaptiveRouter .adaptive (fsmtGroupAdaptive F d) κ ∅).link
     ((liftAdaptiveAdversary ((bhOTPSim F d (fun _ => ∅)).machine κ)).link
@@ -492,8 +487,7 @@ theorem eval_adaptiveExec_fsmt_bhOTPSim_honest_complete (F : DecodablePrimeOrder
         if s.pendingMsg.isNone && !s.senderSent && F.isElem (desc, w) then do
           let a ← ProbOracleComp.sample (Fin.val <$> ProbComp.unifFin (F.order desc - 1))
           let wA := F.encode desc ((a : ZMod (F.order desc)) • F.generator desc)
-          let s₁ : BHState := { s with pubA := some wA, senderExp := some a, pendingMsg := some w,
-                                       honestSubmitted := true }
+          let s₁ : BHState := { s with pubA := some wA, senderExp := some a, pendingMsg := some w }
           let s₂ ← bhPlainFinish F desc s₁
           pure (none, s₂)
         else do let s₂ ← bhPlainFinish F desc s; pure (none, s₂)
@@ -557,7 +551,7 @@ private theorem bhPlainHandle_eq_map (F : DecodablePrimeOrderGroupFamily) (desc 
           · rw [map_bind]
             exact bind_congr fun a => hf { st with inner := { st.inner with
               pubA := some (F.encode desc ((a : ZMod (F.order desc)) • F.generator desc)),
-              senderExp := some a, pendingMsg := some w, honestSubmitted := true } }
+              senderExp := some a, pendingMsg := some w } }
           · exact hf st
       · simp only [hi, hi0, ↓reduceIte, map_bind, map_pure]
         exact (bind_pure _).symm

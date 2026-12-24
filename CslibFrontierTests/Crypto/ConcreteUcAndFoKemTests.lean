@@ -586,14 +586,14 @@ private theorem stringOT_concrete_and_compose_bounds :
     stringOT_exact_concreteEmulates (fun _ => 2) (fun _ => 1) fun _ h => h,
     stringOT_concreteEmulates (fun _ => 2) (fun _ => 1)⟩
 
--- Honest completeness non-vacuity and exact call-budget sharpness (`15` vs `14`).
+-- Honest completeness non-vacuity and exact call-budget sharpness (`16` vs `15`).
 private theorem stringOT_honest_completeness_and_sharpness :
     Game.succProbability (ucDummyGame (stringOTProtocol (fun _ => 1))
       (stringOTHonestTest (fun _ => 1) ⟨[true], [false]⟩ true []) 0) = 1 ∧
     Game.succProbability (ucGame (fotFixedLen (fun _ => 1)).toProtocol (stringOTSim (fun _ => 1))
       (stringOTHonestTest (fun _ => 1) ⟨[true], [false]⟩ true []) 0) = 1 ∧
-    ucWithinCalls 0 15 (stringOTHonestTest (fun _ => 1) ⟨[true], [false]⟩ true []) ∧
-    ¬ ucWithinCalls 0 14 (stringOTHonestTest (fun _ => 1) ⟨[true], [false]⟩ true []) := by
+    ucWithinCalls 0 16 (stringOTHonestTest (fun _ => 1) ⟨[true], [false]⟩ true []) ∧
+    ¬ ucWithinCalls 0 15 (stringOTHonestTest (fun _ => 1) ⟨[true], [false]⟩ true []) := by
   have hCount : stringOTCount (fun _ => 1) 0 = 11 := by
     simp [stringOTCount, stringOTHashInput]
   refine ⟨succProbability_stringOTHonestTest_real_eq_one (fun _ => 1) ⟨[true], [false]⟩ true [] 0,

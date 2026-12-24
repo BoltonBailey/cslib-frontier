@@ -96,7 +96,7 @@ structure BHPreState (q : ℕ) : Type where
             let wA := F.encode desc (st.a • F.generator desc)
             let s₁ : BHState :=
               { st.mid.inner with pubA := some wA, senderExp := some st.a.val,
-                                  pendingMsg := some w, honestSubmitted := true }
+                                  pendingMsg := some w }
             pure (none, bhPreFinish F desc useRand
               { st with a := 0, mid := { st.mid with inner := s₁ } })
           else pure (none, bhPreFinish F desc useRand st)

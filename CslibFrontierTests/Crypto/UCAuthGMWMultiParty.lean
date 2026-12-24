@@ -28,9 +28,12 @@ Exercises the public surface of `AuthGMWMultiParty/` from an external `module` c
   single-step laws under static corruption `C = {0, 2}`.
 * Simulator call-budget bounds (`authGMWSim_polyBounded`, `authGMWSimBudget`) across
   `n = 0, 1, 2, 3`.
-* Concrete witness that `AuthGMWNetQ.sendOpen` is a no-op when another honest party has not yet
-  executed `startOpen` for `(w, r)`, and that `authGMWAllOpenStarted` flips to `true` once all
-  honest parties have (regardless of corrupted parties' `openStarted` flags).
+* Concrete witness of the documented `#1212` barriers: `AuthGMWNetQ.sendOpen` is a no-op when
+  another honest party has not yet executed `startOpen` for `(w, r)`, `authGMWAllOpenStarted` flips
+  to `true` once all honest parties have (positive), and on the exact same `st`, changing `C` from
+  `{2}` to `{1, 2}` flips `authGMWAllOpenStarted` from `false` to `true` while
+  `authGMWPartyCanFinalize` returns `pure true` for `i ∈ C` and `pure false` for unready `i ∉ C`
+  (negative boundary).
 * All-corrupt exact simulation (`eval_exec_authGMW_allCorrupt`) for `n = 0` (`C = ∅`) and
   `n = 3, C = Finset.univ`, against arbitrary environments.
 -/
@@ -200,5 +203,22 @@ private example (cap : ℕ → ℕ) (κ : ℕ) (z : List Bool)
       (exec (fAuthGMW 3 cap).toProtocol (authGMWSim 3 cap) Finset.univ Z₃ κ z).eval :=
   ⟨eval_exec_authGMW_allCorrupt cap κ (fun i => i.elim0) Z₀ z,
     eval_exec_authGMW_allCorrupt cap κ (fun i => Finset.mem_univ i) Z₃ z⟩
+
+/-- Negative boundary witness for the documented `#1212` `C`-branching barriers: on the exact same
+hybrid state `st` (where party `0` has `openStarted (0, 2) = true` and party `1` has
+`openStarted (0, 2) = false`), `authGMWAllOpenStarted` is `false` under `C = {2}` and `true` under
+`C = {1, 2}`; and `authGMWPartyCanFinalize` returns `pure true` for corrupt `2 ∈ {2}` while
+returning `pure false` for unready honest `0 ∉ {2}`. -/
+private example (κ : ℕ) :
+    let p0 : AuthGMWPartyState 3 :=
+      { openStarted := fun wr => decide (wr = (0, 2)) }
+    let st : AuthGMWHybridState 3 := ({} : AuthGMWHybridState 3).updParty 0 p0
+    authGMWAllOpenStarted ({2} : Finset (Fin 3)) st 0 2 = false ∧
+    authGMWAllOpenStarted ({1, 2} : Finset (Fin 3)) st 0 2 = true ∧
+    authGMWPartyCanFinalize κ 2 ({2} : Finset (Fin 3)) 2 {} 0 (.input 0) = pure true ∧
+    authGMWPartyCanFinalize κ 2 ({2} : Finset (Fin 3)) 0 {} 0 (.input 0) = pure false := by
+  refine ⟨by decide, by decide, ?_, ?_⟩
+  · simp [authGMWPartyCanFinalize]
+  · simp [authGMWPartyCanFinalize]
 
 end CslibFrontierTests.Crypto.UCAuthGMWMultiParty

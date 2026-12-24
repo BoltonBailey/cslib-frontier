@@ -18,8 +18,9 @@ import CslibFrontier.Probability.PMF.Bind
 # Beaver–Haber erasing adaptive DH-OTP channel: core protocol and functionality
 
 Original construction in this library's model (not a cited theorem): defines the group-domain
-adaptive secure message transmission functionality `fsmtGroupAdaptive` (wrapping
-`Cslib.Crypto.Protocols.UC.fsmt` via `IdealFunctionality.toAdaptive`) and the two-party
+adaptive secure message transmission functionality `fsmtGroupAdaptive` (extending
+`Cslib.Crypto.Protocols.UC.SmtState` with `senderCorrupt` so an adaptively corrupted sender `0`
+may overwrite its pending message before `live`/`delivered`) and the two-party
 Beaver–Haber [BeaverHaber1992] erasing Diffie–Hellman one-time-pad protocol `bhOTPChannel` inside
 the call-bounded snapshot adaptive UC model of `CslibFrontier.Crypto.Protocols.UC.Adaptive`
 (inspired by [Canetti2020], Section 7.1.1; not Canetti's interactive Turing machine model).
@@ -52,16 +53,19 @@ Over a `DecodablePrimeOrderGroupFamily` `F` with description schedule `d : ℕ �
 
 ## Authenticated slots
 
-Slots `pubA`, `pubB`, and `pubC` model authenticated channels (`F_auth`-style): once a value is
-posted into a slot, `deliver*` accepts only that exact value. When a slot is empty and its sender
-is already corrupted, the adversary may inject any valid group element — with `deliverC`
-additionally gated on `!honestSubmitted` so a sender corrupted *after* submitting a valid message
-while honest cannot overwrite `fsmt`'s immutable first submission.
+Slots `pubA`, `pubB`, and `pubC` model authenticated channels (`F_auth`-style, inlined directly on
+`BHNetQ` rather than composed over `Channel.fauth`): once a value is posted into a slot, `deliver*`
+accepts only that exact value. When a slot is empty and its sender is corrupted, the adversary may
+inject any valid group element, including on `pubC` when sender `0` is adaptively corrupted after
+submitting a message in round 1 and before publishing `c` in round 3 (matching
+`fsmtGroupAdaptive`'s pre-`live` corrupt-sender message overwrite).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.fsmtGroupReveal`, `Cslib.Crypto.Protocols.UC.fsmtGroupAdaptive`:
-  group-domain adaptive wrapper around `fsmt`.
+* `Cslib.Crypto.Protocols.UC.AdaptiveSmtState`, `Cslib.Crypto.Protocols.UC.AdaptiveSmtState.input`,
+  `Cslib.Crypto.Protocols.UC.AdaptiveSmtState.backdoor`,
+  `Cslib.Crypto.Protocols.UC.fsmtGroupReveal`, `Cslib.Crypto.Protocols.UC.fsmtGroupAdaptive`:
+  group-domain adaptive secure message transmission functionality.
 * `Cslib.Crypto.Protocols.UC.BHNetQ`, `Cslib.Crypto.Protocols.UC.BHNetR`,
   `Cslib.Crypto.Protocols.UC.BHView`, `Cslib.Crypto.Protocols.UC.BHState`: typed ports, views, and
   protocol state for `bhOTPChannel`.
@@ -97,15 +101,60 @@ open Machine (closeEval)
 
 /-! ### Group-domain adaptive `fsmt` -/
 
-/-- Minimal corruption disclosure for `fsmt`: sender `0` reveals `s.msg` if submitted, and
-receiver `1` reveals `s.msg` only once `s.delivered` is `true`. -/
-def fsmtGroupReveal (_κ : ℕ) (s : SmtState) (i : Fin 2) : Option (List Bool) :=
-  if i = 0 then s.msg else if s.delivered then s.msg else none
+/-- State of `fsmtGroupAdaptive`, extending `SmtState` with `senderCorrupt` so a sender `0`
+corrupted before the message becomes `live` or `delivered` may overwrite its pending message. -/
+structure AdaptiveSmtState : Type where
+  /-- Underlying `fsmt` state fields. -/
+  smt : SmtState
+  /-- Whether sender `0` has been corrupted (`onCorrupt _ 0`). -/
+  senderCorrupt : Bool := false
+  deriving DecidableEq, Repr
 
-/-- Group-domain adaptive secure message transmission functionality wrapping `fsmt`. -/
+/-- Adaptive party-input transition of `fsmtGroupAdaptive`: identical to `SmtState.input` while
+sender `0` is honest (`senderCorrupt = false`), and permits a corrupted sender `0` to overwrite
+`smt.msg` with any valid group word while `!smt.live && !smt.delivered`. -/
+def AdaptiveSmtState.input (dom : ℕ → List Bool → Bool) (i : Fin 2) (x : SmtInput)
+    (s : AdaptiveSmtState) : Option (List Bool) × AdaptiveSmtState :=
+  if i = 0 then
+    let smt₁ : SmtState := match x with
+      | .send m =>
+        if (s.smt.msg.isNone || (s.senderCorrupt && !s.smt.live && !s.smt.delivered)) &&
+            dom s.smt.secParam m then
+          { s.smt with msg := some m }
+        else s.smt
+      | .recv => s.smt
+    let smt₂ := if smt₁.armed && smt₁.msg.isSome then { smt₁ with live := true } else smt₁
+    (none, { s with smt := smt₂ })
+  else
+    (if s.smt.delivered then s.smt.msg else none,
+      { s with smt := { s.smt with receiverActive := true } })
+
+/-- Backdoor transition of `fsmtGroupAdaptive`, delegating to `SmtState.backdoor`. -/
+def AdaptiveSmtState.backdoor (q : SmtBackdoor) (s : AdaptiveSmtState) :
+    SmtStatus × AdaptiveSmtState :=
+  let p := SmtState.backdoor q s.smt
+  (p.1, { s with smt := p.2 })
+
+/-- Minimal corruption disclosure for `fsmtGroupAdaptive`: sender `0` reveals `s.smt.msg` if
+submitted, and receiver `1` reveals `s.smt.msg` only once `s.smt.delivered` is `true`. -/
+def fsmtGroupReveal (_κ : ℕ) (s : AdaptiveSmtState) (i : Fin 2) : Option (List Bool) :=
+  if i = 0 then s.smt.msg else if s.smt.delivered then s.smt.msg else none
+
+/-- Group-domain adaptive secure message transmission functionality: tracks sender corruption via
+`onCorrupt` so a sender `0` corrupted after submitting a message and before `live`/`delivered` may
+replace the pending message (matching `bhDeliverC` when `pubC = none` and `0 ∈ corrupted`). -/
 def fsmtGroupAdaptive (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
-    AdaptiveProtocol 2 SmtInput (List Bool) SmtBackdoor SmtStatus (Option (List Bool)) :=
-  (fsmt (fun κ w => F.isElem (d κ, w))).toAdaptive fsmtGroupReveal
+    AdaptiveProtocol 2 SmtInput (List Bool) SmtBackdoor SmtStatus (Option (List Bool)) where
+  machine κ := {
+    State := AdaptiveSmtState
+    init := pure { smt := { secParam := κ } }
+    handle
+      | .inl (i, x) => fun s =>
+          pure (AdaptiveSmtState.input (fun k w => F.isElem (d k, w)) i x s)
+      | .inr q => fun s => pure (AdaptiveSmtState.backdoor q s) }
+  view κ i s := fsmtGroupReveal κ s i
+  onCorrupt _ i s := if i = 0 then { s with senderCorrupt := true } else s
+  memory := .erasing
 
 /-! ### Typed network ports, party views, and state -/
 
@@ -153,8 +202,6 @@ ephemeral key `K` are never stored. -/
   pendingMsg : Option (List Bool) := none
   /-- Whether sender `0` has emitted ciphertext `c`. -/
   senderSent : Bool := false
-  /-- Whether sender `0` accepted its first valid message while still honest. -/
-  honestSubmitted : Bool := false
   /-- Whether receiver `1` has been activated at least once. -/
   recvActive : Bool := false
   /-- Receiver `1`'s derived key `K = b • A`, erased upon decrypting `c`. -/
@@ -201,8 +248,7 @@ def bhSenderStep (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) (x : SmtIn
         { s with
           pubA := some wA
           senderExp := some a
-          pendingMsg := some w
-          honestSubmitted := s.honestSubmitted || decide ((0 : Fin 2) ∉ s.corrupted) }
+          pendingMsg := some w }
       pure (none, bhFinishSender F desc s₁)
     else
       pure (none, bhFinishSender F desc s)
@@ -262,13 +308,12 @@ def bhDeliverB (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) (w : List Bo
   else s
 
 /-- Authenticated `deliverC` step with atomic erasure of receiver key `K`: when `delivered` is
-empty and `recvKey = some wK`, accepts `w` if either `pubC = some w` or (`pubC = none`,
-`0 ∈ corrupted`, and `!honestSubmitted`), decrypts `m = c - K`, and clears `recvKey`. -/
+empty and `recvKey = some wK`, accepts `w` if either `pubC = some w` or (`pubC = none` and
+`0 ∈ corrupted`), decrypts `m = c - K`, and clears `recvKey`. -/
 def bhDeliverC (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) (w : List Bool)
     (s : BHState) : BHState :=
   if s.delivered.isNone &&
-      (decide (s.pubC = some w) ||
-        (s.pubC.isNone && decide ((0 : Fin 2) ∈ s.corrupted) && !s.honestSubmitted)) then
+      (decide (s.pubC = some w) || (s.pubC.isNone && decide ((0 : Fin 2) ∈ s.corrupted))) then
     match s.recvKey.bind (F.decode desc), F.decode desc w with
     | some kElem, some cElem =>
       { s with recvKey := none, delivered := some (F.encode desc (cElem - kElem)) }
@@ -315,7 +360,7 @@ theorem applyInitialCorruptions_bhOTPChannel (F : DecodablePrimeOrderGroupFamily
     bhOTPChannel]
   by_cases h0 : (0 : Fin 2) ∈ C₀ <;> by_cases h1 : (1 : Fin 2) ∈ C₀ <;>
     simp only [h0, h1, ↓reduceIte] <;>
-    (refine BHState.ext rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl ?_;
+    (refine BHState.ext rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl ?_;
      ext i; fin_cases i <;> simp [h0, h1])
 
 /-! ### Router-independent honest trace helpers -/
@@ -325,15 +370,14 @@ def bhHonestStateA (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (m : F.Carrier desc) (a : ℕ) : BHState :=
   { pubA := some (F.encode desc ((a : ZMod (F.order desc)) • F.generator desc))
     senderExp := some a
-    pendingMsg := some (F.encode desc m)
-    honestSubmitted := true }
+    pendingMsg := some (F.encode desc m) }
 
 /-- Honest `BHState` after delivering `A` to receiver `1` (before `1`'s first activation). -/
 def bhHonestStateADel (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (m : F.Carrier desc) (a : ℕ) : BHState :=
   let wA := F.encode desc ((a : ZMod (F.order desc)) • F.generator desc)
   { pubA := some wA, deliveredA := some wA, senderExp := some a,
-    pendingMsg := some (F.encode desc m), honestSubmitted := true }
+    pendingMsg := some (F.encode desc m) }
 
 /-- Honest `BHState` after receiver `1` derives `B = b • g` and `K = b • A` with exponent `b`. -/
 def bhHonestStateB (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
@@ -343,7 +387,7 @@ def bhHonestStateB (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
   { pubA := some wA, deliveredA := some wA
     pubB := some (F.encode desc ((b : ZMod q) • g))
     senderExp := some a, pendingMsg := some (F.encode desc m)
-    honestSubmitted := true, recvActive := true
+    recvActive := true
     recvKey := some (F.encode desc ((b : ZMod q) • ((a : ZMod q) • g))) }
 
 /-- Honest `BHState` after delivering `B` to sender `0`. -/
@@ -354,7 +398,7 @@ def bhHonestStateBDel (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
   let wB := F.encode desc ((b : ZMod q) • g)
   { pubA := some wA, deliveredA := some wA, pubB := some wB, deliveredB := some wB
     senderExp := some a, pendingMsg := some (F.encode desc m)
-    honestSubmitted := true, recvActive := true
+    recvActive := true
     recvKey := some (F.encode desc ((b : ZMod q) • ((a : ZMod q) • g))) }
 
 /-- Honest `BHState` after sender `0` finishes encryption and emits `c = m + a • B`. -/
@@ -365,7 +409,7 @@ def bhHonestStateC (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
   let wB := F.encode desc ((b : ZMod q) • g)
   { pubA := some wA, deliveredA := some wA, pubB := some wB, deliveredB := some wB
     pubC := some (F.encode desc (m + (a : ZMod q) • ((b : ZMod q) • g)))
-    senderSent := true, honestSubmitted := true, recvActive := true
+    senderSent := true, recvActive := true
     recvKey := some (F.encode desc ((b : ZMod q) • ((a : ZMod q) • g))) }
 
 /-- Honest step 1: sender `0` on a fresh state samples `a` and enters `bhHonestStateA`. -/
@@ -374,9 +418,8 @@ theorem bhSenderStep_honest_fresh (F : DecodablePrimeOrderGroupFamily) (desc : F
     bhSenderStep F desc (.send (F.encode desc m)) {} =
       ProbOracleComp.sample (Fin.val <$> ProbComp.unifFin (F.order desc - 1)) >>= fun a =>
         pure (none, bhHonestStateA F desc m a) := by
-  simp only [bhSenderStep, bhFinishSender, bhHonestStateA, F.isElem_encode, Finset.notMem_empty,
-    Option.isNone_none, Bool.true_and, Bool.not_false, Bool.false_or, ↓reduceIte]
-  rfl
+  simp only [bhSenderStep, bhFinishSender, bhHonestStateA, F.isElem_encode,
+    Option.isNone_none, Bool.true_and, Bool.not_false, ↓reduceIte]
 
 /-- Honest step 2: `deliverA` on `bhHonestStateA` delivers `A` without triggering early derivation.
 -/

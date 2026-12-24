@@ -866,6 +866,29 @@ theorem gAdvantage_of_offlineCheck_le {ιG : Type} {GSpec : ιG → Type}
       rw [add_comm, Game.succProbability_add_failProbability]
     _ ≤ _ := add_le_add_right hsucc _
 
+/-- If `1 ≤ ν κ + pS(κ) / 2 ^ κ + 1 / 2 ^ bits κ` with `1 ≤ bits κ` eventually, then `ν` is not
+negligible. -/
+theorem not_negligible_of_offlineCheck_ge {bits : ℕ → ℕ} {pS : Polynomial ℕ} {ν : ℕ → ℝ≥0}
+    (hbits : ∀ᶠ κ in Filter.atTop, 1 ≤ bits κ)
+    (hge : ∀ κ, (1 : ℝ≥0) ≤ ν κ + ((pS.eval κ : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ +
+      (1 : ℝ≥0) / (2 : ℝ≥0) ^ (bits κ)) :
+    ¬ Negligible ν := by
+  intro hν
+  have hpoly : Negligible (fun κ => ((pS.eval κ : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ) := by
+    have h2 : Negligible (fun κ => (1 : ℝ≥0) / (2 : ℝ≥0) ^ κ) :=
+      negligible_inv_two_pow_of_eventually_le (Filter.Eventually.of_forall fun _ => le_rfl)
+    simpa only [mul_one_div] using (by negligible :
+      Negligible (fun κ => ((pS.eval κ : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / (2 : ℝ≥0) ^ κ)))
+  refine not_negligible_of_eventually_ge (by norm_num : (1 / 2 : ℝ≥0) ≠ 0) ?_ (hν.add hpoly)
+  filter_upwards [hbits] with κ hκ
+  have hpow : (2 : ℝ≥0) ≤ (2 : ℝ≥0) ^ (bits κ) :=
+    (pow_one _).symm.trans_le (pow_le_pow_right₀ (by norm_num) hκ)
+  have hinv : (1 : ℝ≥0) / (2 : ℝ≥0) ^ (bits κ) ≤ 1 / 2 :=
+    one_div_le_one_div_of_le (by norm_num) hpow
+  have hle : (1 : ℝ≥0) ≤ ν κ + ((pS.eval κ : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ + (1 / 2 : ℝ≥0) :=
+    (hge κ).trans (by gcongr)
+  exact (NNReal.eq (by norm_num) : (1 / 2 : ℝ≥0) = 1 - 1 / 2).trans_le (tsub_le_iff_right.mpr hle)
+
 /-- Turns an eventual `1 ≤ gAdvantage + pS(κ) / 2 ^ κ + 1 / 2 ^ bits κ` lower bound for the `4`-call
 offline-check environment (with `1 ≤ bits κ` eventually) into `¬ GRealizes`. -/
 theorem not_gRealizes_of_offlineCheck_ge {ιG : Type} {GSpec : ιG → Type}
@@ -889,21 +912,10 @@ theorem not_gRealizes_of_offlineCheck_ge {ιG : Type} {GSpec : ιG → Type}
   obtain ⟨S, pS, hS, hsim⟩ := hreal _ _ (gDummyAdversary 2 _ _ _) 1
     (gDummyAdversary_polyBounded 2 _ _ _)
   obtain ⟨ν, hν, hadv⟩ := hsim 4
-  have hpoly : Negligible (fun κ => ((pS.eval κ : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ) := by
-    have h2 : Negligible (fun κ => (1 : ℝ≥0) / (2 : ℝ≥0) ^ κ) :=
-      negligible_inv_two_pow_of_eventually_le (Filter.Eventually.of_forall fun _ => le_rfl)
-    simpa only [mul_one_div] using (by negligible :
-      Negligible (fun κ => ((pS.eval κ : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / (2 : ℝ≥0) ^ κ)))
-  refine not_negligible_of_eventually_ge (by norm_num : (1 / 2 : ℝ≥0) ≠ 0) ?_ (hν.add hpoly)
-  filter_upwards [hbits] with κ hκ
-  have hpow : (2 : ℝ≥0) ≤ (2 : ℝ≥0) ^ (bits κ) :=
-    (pow_one _).symm.trans_le (pow_le_pow_right₀ (by norm_num) hκ)
-  have hinv : (1 : ℝ≥0) / (2 : ℝ≥0) ^ (bits κ) ≤ 1 / 2 :=
-    one_div_le_one_div_of_le (by norm_num) hpow
-  have ha := hadv {0} (globalOfflineCheckEnv envHashQ toBits)
-    (globalOfflineCheckEnv_polyBounded _ _) κ []
-  have hle : (1 : ℝ≥0) ≤ ν κ + ((pS.eval κ : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ + (1 / 2 : ℝ≥0) :=
-    (hge S pS hS κ).trans (by gcongr)
-  exact (NNReal.eq (by norm_num) : (1 / 2 : ℝ≥0) = 1 - 1 / 2).trans_le (tsub_le_iff_right.mpr hle)
+  exact not_negligible_of_offlineCheck_ge hbits (fun κ =>
+    (hge S pS hS κ).trans (by
+      gcongr
+      exact hadv {0} (globalOfflineCheckEnv envHashQ toBits)
+        (globalOfflineCheckEnv_polyBounded _ _) κ [])) hν
 
 end Cslib.Crypto.Protocols.UC.PAKEtoAPAKE

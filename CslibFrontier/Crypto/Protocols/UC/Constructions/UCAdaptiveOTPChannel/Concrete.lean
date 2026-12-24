@@ -205,8 +205,9 @@ private theorem bhZeroPadPrefix_mid_eval (F : DecodablePrimeOrderGroupFamily) (d
       (bhHonestStateA F desc 0 a.val) = pure (.ack, bhHonestStateADel F desc 0 a.val) :=
     bhDeliverA_honest_fresh F desc 0 a.val
   uc_norm [bhMidFinishSender, bhFinishArgs, bhMidHandle, StateT.run, bhNetStep, hdelA, h10,
-    show ({ pubA := some _, senderExp := some a.val, pendingMsg := some (F.encode desc 0),
-            honestSubmitted := true } : BHState) = bhHonestStateA F desc 0 a.val from rfl,
+    show ({ pubA := some _, senderExp := some a.val,
+            pendingMsg := some (F.encode desc 0) } : BHState) = bhHonestStateA F desc 0 a.val
+      from rfl,
     show (bhHonestStateA F desc 0 a.val).pubA =
       some (F.encode desc ((a.val : ZMod (F.order desc)) • F.generator desc)) from rfl,
     show (bhHonestStateADel F desc 0 a.val).corrupted = ∅ from rfl,

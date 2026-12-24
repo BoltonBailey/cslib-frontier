@@ -101,71 +101,74 @@ private theorem back_commitMulOut {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
     StepOK cap κ C (.inr (.inr (.inr (.inr (.commitMulOut mId i))))) (sS, sF) := by
   by_cases hlt : mId < sS.hm.cap
   on_goal 1 =>
-    cases hr0 : (sS.hm.mulSlots mId).req 0 <;> cases hsh : (sS.hm.mulSlots mId).shares
-    on_goal 4 =>
-      rename_i sp uv
-      cases hI.hm_shares_false mId uv hsh
-      obtain ⟨hU, hV⟩ := mulReq_outSlot ((hI.m_req 0 mId).symm.trans hr0)
-      have hid : (if i = 0 then sp.idU else sp.idV) = mulOutSlot mId := by split_ifs <;> assumption
-      by_cases hnone : (agmwBank sS.hm i).bits (mulOutSlot mId) = none
-      on_goal 1 =>
-        let sl' := { sS.hm.mulSlots mId with
-          outCommitted := Function.update (sS.hm.mulSlots mId).outCommitted i true }
-        have hS : agmwSimStepBackdoor (.commitMulOut mId i) sS.hm =
-            (.ack, (sS.hm.setMul mId sl').setBankBit i (mulOutSlot mId) false) := by
-          simp [agmwSimStepBackdoor, sl', hlt, hr0, hsh, hid, hnone]
-        refine stepOK_back_det (fun ω => ?_) ?_
-        · set f := coinAt ω
-          have hbit' : bhSlotBit (cap κ) { sS with hm := sS.hm.setMul mId sl' } sF.inputVal f i
-              (mulOutSlot mId) = agmwPickShare i (bhMulShares (cap κ) sS sF.inputVal f mId) := by
-            rw [(bhMul_slot_congr_hm (c := cap κ) (sS := sS) (hm' := sS.hm.setMul mId sl')
-              (iv := sF.inputVal) (f := f) (fun _ _ _ => rfl)
-              (fun m => by by_cases hm : m = mId <;> simp [hm, sl'])).2, bhSlotBit_mulOut]
-          rw [hS]
-          simp only [HComMulState.stepBackdoor, mkHM_cap, mkHM_req, mkHM_shares, mkHM_out,
-            mkHM_deliv, mkHM_abort, mkHM_bits_raw, hlt, hr0, hsh, Option.isSome_some, hid, hnone,
-            Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-          congr 2
-          rw [show (mkHM (cap κ) sS sF.inputVal f).setMul mId
-              { sS.hm.mulSlots mId with
-                shares := some (bhMulShares (cap κ) sS sF.inputVal f mId)
-                outCommitted := Function.update (sS.hm.mulSlots mId).outCommitted i true } =
-              mkHM (cap κ) { sS with hm := sS.hm.setMul mId sl' } sF.inputVal f from by
-            simpa [sl', hsh] using mkHM_setMul_same_req (cap κ) sS sF.inputVal f mId sl' rfl]
-          exact mkHM_setBankBit hbit'
-        · rw [hS]
-          have hms m : ((sS.hm.setMul mId sl').mulSlots m).req = (sS.hm.mulSlots m).req ∧
-              ((sS.hm.setMul mId sl').mulSlots m).shares = (sS.hm.mulSlots m).shares ∧
-              ((sS.hm.setMul mId sl').mulSlots m).delivered = (sS.hm.mulSlots m).delivered := by
-            by_cases hm : m = mId <;> simp [hm, sl']
-          exact { hI with
-            hm_cap := fun k => by simpa using hI.hm_cap k
-            hm_bits_false := bank_bits_false_set hI.hm_bits_false i _
-            hm_shares_false := fun m uv hs => hI.hm_shares_false m uv ((hms m).2.1 ▸ hs)
-            p_shCom_and := fun k w hs ha => by
-              simpa only [agmwMulSlots_setBankBit, (hms _).2.2] using hI.p_shCom_and k w hs ha
-            p_openSent := fun k w r ho =>
-              let ⟨a, b, d⟩ := hI.p_openSent k w r ho
-              ⟨a, b, (hms _).2.2.symm ▸ d⟩
-            p_openLin := fun k w r => by simpa using hI.p_openLin k w r
-            b_occ := fun k id => by
-              rw [bank_bits_set_isSome, agmwBank_setMul, hI.b_occ]
-              rcases slot_cases id with rfl | ⟨w, rfl⟩ | ⟨w, rfl⟩ | ⟨m, rfl⟩
-              · simp [(mulOutSlot_ne_zero mId).symm]
-              · simp [(mulOutSlot_ne_share mId w).symm]
-              · simp [(mulOutSlot_ne_locAnd mId w).symm]
-              · by_cases hm : m = mId <;> by_cases hk : k = i <;> simp [sl', hm, hk]
-            m_req := fun k m => by
-              simpa only [agmwMulSlots_setBankBit, (hms m).1] using hI.m_req k m
-            m_shares_req := fun m hs => by
-              simpa only [agmwMulSlots_setBankBit, (hms m).1] using
-                hI.m_shares_req m ((hms m).2.1 ▸ hs)
-            m_out_shares := fun m k ho => by
-              have := hI.m_out_shares m k
-              by_cases hm : m = mId <;> simp_all [sl']
-            m_deliv_out := fun m k hd => by
-              have := hI.m_deliv_out m k ((hms m).2.2 ▸ hd)
-              by_cases hm : m = mId <;> simp_all [sl', Function.update_apply] }
+    by_cases hnab : (!(sS.hm.mulSlots mId).aborted i) = true
+    on_goal 1 =>
+      cases hr0 : (sS.hm.mulSlots mId).req 0 <;> cases hsh : (sS.hm.mulSlots mId).shares
+      on_goal 4 =>
+        rename_i sp uv
+        cases hI.hm_shares_false mId uv hsh
+        obtain ⟨hU, hV⟩ := mulReq_outSlot ((hI.m_req 0 mId).symm.trans hr0)
+        have hid : (if i = 0 then sp.idU else sp.idV) = mulOutSlot mId := by
+          split_ifs <;> assumption
+        by_cases hnone : (agmwBank sS.hm i).bits (mulOutSlot mId) = none
+        on_goal 1 =>
+          let sl' := { sS.hm.mulSlots mId with
+            outCommitted := Function.update (sS.hm.mulSlots mId).outCommitted i true }
+          have hS : agmwSimStepBackdoor (.commitMulOut mId i) sS.hm =
+              (.ack, (sS.hm.setMul mId sl').setBankBit i (mulOutSlot mId) false) := by
+            simp [agmwSimStepBackdoor, sl', hlt, hnab, hr0, hsh, hid, hnone]
+          refine stepOK_back_det (fun ω => ?_) ?_
+          · set f := coinAt ω
+            have hbit' : bhSlotBit (cap κ) { sS with hm := sS.hm.setMul mId sl' } sF.inputVal f i
+                (mulOutSlot mId) = agmwPickShare i (bhMulShares (cap κ) sS sF.inputVal f mId) := by
+              rw [(bhMul_slot_congr_hm (c := cap κ) (sS := sS) (hm' := sS.hm.setMul mId sl')
+                (iv := sF.inputVal) (f := f) (fun _ _ _ => rfl)
+                (fun m => by by_cases hm : m = mId <;> simp [hm, sl'])).2, bhSlotBit_mulOut]
+            rw [hS]
+            simp only [HComMulState.stepBackdoor, mkHM_cap, mkHM_req, mkHM_shares, mkHM_out,
+              mkHM_deliv, mkHM_abort, mkHM_bits_raw, hlt, hnab, hr0, hsh, Option.isSome_some, hid,
+              hnone, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+            congr 2
+            rw [show (mkHM (cap κ) sS sF.inputVal f).setMul mId
+                { sS.hm.mulSlots mId with
+                  shares := some (bhMulShares (cap κ) sS sF.inputVal f mId)
+                  outCommitted := Function.update (sS.hm.mulSlots mId).outCommitted i true } =
+                mkHM (cap κ) { sS with hm := sS.hm.setMul mId sl' } sF.inputVal f from by
+              simpa [sl', hsh] using mkHM_setMul_same_req (cap κ) sS sF.inputVal f mId sl' rfl]
+            exact mkHM_setBankBit hbit'
+          · rw [hS]
+            have hms m : ((sS.hm.setMul mId sl').mulSlots m).req = (sS.hm.mulSlots m).req ∧
+                ((sS.hm.setMul mId sl').mulSlots m).shares = (sS.hm.mulSlots m).shares ∧
+                ((sS.hm.setMul mId sl').mulSlots m).delivered = (sS.hm.mulSlots m).delivered := by
+              by_cases hm : m = mId <;> simp [hm, sl']
+            exact { hI with
+              hm_cap := fun k => by simpa using hI.hm_cap k
+              hm_bits_false := bank_bits_false_set hI.hm_bits_false i _
+              hm_shares_false := fun m uv hs => hI.hm_shares_false m uv ((hms m).2.1 ▸ hs)
+              p_shCom_and := fun k w hs ha => by
+                simpa only [agmwMulSlots_setBankBit, (hms _).2.2] using hI.p_shCom_and k w hs ha
+              p_openSent := fun k w r ho =>
+                let ⟨a, b, d⟩ := hI.p_openSent k w r ho
+                ⟨a, b, (hms _).2.2.symm ▸ d⟩
+              p_openLin := fun k w r => by simpa using hI.p_openLin k w r
+              b_occ := fun k id => by
+                rw [bank_bits_set_isSome, agmwBank_setMul, hI.b_occ]
+                rcases slot_cases id with rfl | ⟨w, rfl⟩ | ⟨w, rfl⟩ | ⟨m, rfl⟩
+                · simp [(mulOutSlot_ne_zero mId).symm]
+                · simp [(mulOutSlot_ne_share mId w).symm]
+                · simp [(mulOutSlot_ne_locAnd mId w).symm]
+                · by_cases hm : m = mId <;> by_cases hk : k = i <;> simp [sl', hm, hk]
+              m_req := fun k m => by
+                simpa only [agmwMulSlots_setBankBit, (hms m).1] using hI.m_req k m
+              m_shares_req := fun m hs => by
+                simpa only [agmwMulSlots_setBankBit, (hms m).1] using
+                  hI.m_shares_req m ((hms m).2.1 ▸ hs)
+              m_out_shares := fun m k ho => by
+                have := hI.m_out_shares m k
+                by_cases hm : m = mId <;> simp_all [sl']
+              m_deliv_out := fun m k hd => by
+                have := hI.m_deliv_out m k ((hms m).2.2 ▸ hd)
+                by_cases hm : m = mId <;> simp_all [sl', Function.update_apply] }
   all_goals
     exact stepOK_back_noop hI (by simp [agmwSimStepBackdoor, *])
       (fun _ => by simp [HComMulState.stepBackdoor, *])
@@ -224,6 +227,7 @@ private theorem back_computeMul_fire {cap : ℕ → ℕ} {κ : ℕ} {C : Finset 
     {sS : AGMWSimState} {sF : AuthGMWState 2} (hI : Inv (cap κ) C (sS, sF))
     (hcor : sS.hm.corrupt = ∅) {mId : ℕ} (cs : Bool) {sp : MulSpec} {aS bS : Bool}
     (hlt : mId < sS.hm.cap) (hsh : (sS.hm.mulSlots mId).shares = none)
+    (hnab : (!((sS.hm.mulSlots mId).aborted 0 && (sS.hm.mulSlots mId).aborted 1)) = true)
     (hr0 : (sS.hm.mulSlots mId).req 0 = some sp) (hr1 : (sS.hm.mulSlots mId).req 1 = some sp)
     (haS : (agmwBank sS.hm 0).bits sp.idA = some aS)
     (hbS : (agmwBank sS.hm 1).bits sp.idB = some bS) :
@@ -248,17 +252,17 @@ private theorem back_computeMul_fire {cap : ℕ → ℕ} {κ : ℕ} {C : Finset 
   refine stepOK_coin_sample (sI' := ({ sS with hm := sS.hm.setMul mId sl' }, sF))
     (r := .inr (.inr (.inr .ack))) ⟨mId, hmLt⟩
     ((closeEval_authGMW2Ideal_subNet cap κ C (.inr (.computeMul mId cs)) sS sF).trans (by
-      simp only [routedPure_inr, agmwSimStepBackdoor, hlt, hsh, Option.isNone_none, hr0, hr1,
-        haS, hbS, hcor, ↓reduceIte, sl']
+      simp only [routedPure_inr, agmwSimStepBackdoor, hlt, hsh, hnab, Option.isNone_none,
+        Bool.and_self, hr0, hr1, haS, hbS, hcor, ↓reduceIte, sl']
       rfl))
     (fun ω => (closeEval_authGMW2Real_subNet_inr cap κ C (.computeMul mId cs) _ _).trans ?_)
     (hI.of_setMul mId sl' rfl rfl (fun _ h => h) (fun _ h => by simpa [sl'] using h.symm)
       (fun _ => ⟨sp, hr0, hr1⟩) (fun _ _ => rfl) (hI.m_deliv_out mId))
   set f := coinAt ω
   simp only [HComMulState.stepBackdoor, mkHM_cap, mkHM_shares, mkHM_req, mkHM_out, mkHM_deliv,
-    mkHM_abort, mkHM_bits_raw, mkHM_corrupt, hlt, hsh, Option.isSome_none, Bool.false_eq_true,
-    ↓reduceIte, Option.isNone_none, hr0, hr1, haS, hbS, Option.isSome_some, hcor, eval_unifBool,
-    pmf_norm]
+    mkHM_abort, mkHM_bits_raw, mkHM_corrupt, hlt, hsh, hnab, Option.isSome_none,
+    Bool.false_eq_true, ↓reduceIte, Option.isNone_none, Bool.and_self, hr0, hr1, haS, hbS,
+    Option.isSome_some, hcor, eval_unifBool, pmf_norm]
   refine congrArg (PMF.bind _) (funext fun u => ?_)
   set f' := coinAt (Function.update ω ⟨mId, hmLt⟩ u)
   obtain ⟨hpt_eq, hhm_eq⟩ := Prod.mk.inj
@@ -317,16 +321,18 @@ theorem step_backdoor {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
   | computeMul mId cs =>
     by_cases hlt : mId < sS.hm.cap
     on_goal 1 =>
-      cases hsh : (sS.hm.mulSlots mId).shares <;> cases hr0 : (sS.hm.mulSlots mId).req 0 <;>
-        cases hr1 : (sS.hm.mulSlots mId).req 1
-      on_goal 4 =>
-        rename_i sp0 sp1
-        by_cases hsp : sp0 = sp1
-        on_goal 1 =>
-          subst hsp
-          cases haS : (agmwBank sS.hm 0).bits sp0.idA <;>
-            cases hbS : (agmwBank sS.hm 1).bits sp0.idB
-          on_goal 4 => exact back_computeMul_fire hI hcor cs hlt hsh hr0 hr1 haS hbS
+      by_cases hnab : (!((sS.hm.mulSlots mId).aborted 0 && (sS.hm.mulSlots mId).aborted 1)) = true
+      on_goal 1 =>
+        cases hsh : (sS.hm.mulSlots mId).shares <;> cases hr0 : (sS.hm.mulSlots mId).req 0 <;>
+          cases hr1 : (sS.hm.mulSlots mId).req 1
+        on_goal 4 =>
+          rename_i sp0 sp1
+          by_cases hsp : sp0 = sp1
+          on_goal 1 =>
+            subst hsp
+            cases haS : (agmwBank sS.hm 0).bits sp0.idA <;>
+              cases hbS : (agmwBank sS.hm 1).bits sp0.idB
+            on_goal 4 => exact back_computeMul_fire hI hcor cs hlt hsh hnab hr0 hr1 haS hbS
     all_goals
       exact stepOK_back_noop hI (by simp [agmwSimStepBackdoor, *])
         (fun _ => by simp [HComMulState.stepBackdoor, *])

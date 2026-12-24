@@ -596,13 +596,13 @@ private theorem bhSepPrefix_step_honest (F : DecodablePrimeOrderGroupFamily) (d 
     (w : List Bool) (hw : F.isElem (d κ, w) = true) :
     let Fwo := (fsmtGroupAdaptive F d).withWriteOnce .nonErasing
     let M := adaptiveExecMachine .adaptive Fwo S κ
-    let ws₀ : FsmtWOState := ⟨{ secParam := κ }, fun _ => []⟩
+    let ws₀ : FsmtWOState := ⟨{ smt := { secParam := κ } }, fun _ => []⟩
     let rs₀ : FsmtWORouterState :=
       AdaptiveRouterState.mk ws₀ (S.initial κ) (fun i => [Fwo.view κ i ws₀])
     let r0 : PartyActivationRecord SmtInput (List Bool) (Option (List Bool)) :=
       { input := .send w, output := none, coins := [], postView := some w }
     let ws₁ : FsmtWOState :=
-      ⟨{ secParam := κ, msg := some w }, fun j => if j = 0 then [r0] else []⟩
+      ⟨{ smt := { secParam := κ, msg := some w } }, fun j => if j = 0 then [r0] else []⟩
     let rs₁ : FsmtWORouterState := Fwo.recordSnapshot κ ws₁ ∅ rs₀.trace
     (closeEval (M.runFrom (bhSepPrefix w) (sS, rs₀))).map Prod.fst =
       closeEval (M.runFrom bhSepPhase1 (sS, rs₁) >>= fun x =>
@@ -614,10 +614,9 @@ private theorem bhSepPrefix_step_honest (F : DecodablePrimeOrderGroupFamily) (d 
   have hp1 : (M.handle (.inl (.party 0 (.send w)))).run (sS, rs₀) = pure (none, (sS, rs₁)) := by
     refine (adaptiveExecMachine_handle_inl_party .adaptive Fwo S κ 0 (.send w) sS rs₀).trans ?_
     simp only [rs₀, rs₁, ws₀, ws₁, r0, hc0, Finset.notMem_empty, ↓reduceIte, Fwo,
-      AdaptiveProtocol.withWriteOnce, fsmtGroupAdaptive, IdealFunctionality.toAdaptive,
-      fsmtGroupReveal, fsmt, SmtState.input, StateT.run, ProbOracleComp.sample_pure,
-      recordCoins, recordCoinsFrom_pure, pure_bind, List.nil_append, hw, Option.isNone_none,
-      Bool.and_self]
+      AdaptiveProtocol.withWriteOnce, fsmtGroupAdaptive, fsmtGroupReveal,
+      AdaptiveSmtState.input, StateT.run, recordCoins, recordCoinsFrom_pure, pure_bind,
+      List.nil_append, hw, Option.isNone_none, Bool.true_or, Bool.and_self]
     rfl
   uc_norm [bhSepPrefix, hp1]
   refine PMF.bind_congr_on_support _ _ _ fun x _ => ?_
@@ -654,20 +653,31 @@ private theorem bhSepPrefix_map_le (F : DecodablePrimeOrderGroupFamily) (d : ℕ
     (hw₁ : F.isElem (d κ, w₁) = true) (hw₂ : F.isElem (d κ, w₂) = true) (t : BHWordTriple) :
     let Fwo := (fsmtGroupAdaptive F d).withWriteOnce .nonErasing
     let M := adaptiveExecMachine .adaptive Fwo S κ
-    let ws₀ : FsmtWOState := ⟨{ secParam := κ }, fun _ => []⟩
+    let ws₀ : FsmtWOState :=
+      ⟨{ smt := { secParam := κ }, senderCorrupt := decide ((0 : Fin 2) ∈ S.initial κ) },
+       fun _ => []⟩
     let rs₀ : FsmtWORouterState :=
       AdaptiveRouterState.mk ws₀ (S.initial κ) (fun i => [Fwo.view κ i ws₀])
     (closeEval (M.runFrom (bhSepPrefix w₁) (sS, rs₀))).map Prod.fst (some t) ≤
       (closeEval (M.runFrom (bhSepPrefix w₂) (sS, rs₀))).map Prod.fst (some t) := by
   intro Fwo M ws₀ rs₀
   by_cases hc0 : S.initial κ = ∅
-  · rw [bhSepPrefix_step_honest F d S κ hc0 sS w₁ hw₁,
+  · let ws0 : FsmtWOState := ⟨{ smt := { secParam := κ } }, fun _ => []⟩
+    have hws : ws₀ = ws0 := by simp [ws₀, ws0, hc0]
+    dsimp only [rs₀]
+    rw [hws]
+    change (PMF.map Prod.fst (closeEval ((adaptiveExecMachine .adaptive Fwo S κ).runFrom
+        (bhSepPrefix w₁) (sS, _)))) (some t) ≤
+      (PMF.map Prod.fst (closeEval ((adaptiveExecMachine .adaptive Fwo S κ).runFrom
+        (bhSepPrefix w₂) (sS, _)))) (some t)
+    rw [bhSepPrefix_step_honest F d S κ hc0 sS w₁ hw₁,
         bhSepPrefix_step_honest F d S κ hc0 sS w₂ hw₂]
     let mkR (w : List Bool) : FsmtWORouterState :=
       let r0 : PartyActivationRecord SmtInput (List Bool) (Option (List Bool)) :=
         { input := .send w, output := none, coins := [], postView := some w }
-      Fwo.recordSnapshot κ ⟨{ secParam := κ, msg := some w }, fun j => if j = 0 then [r0] else []⟩
-        ∅ rs₀.trace
+      Fwo.recordSnapshot κ
+        ⟨{ smt := { secParam := κ, msg := some w } }, fun j => if j = 0 then [r0] else []⟩
+        ∅ (AdaptiveRouterState.mk ws0 (S.initial κ) (fun i => [Fwo.view κ i ws0])).trace
     let f (x : Option (List Bool × List Bool) × ((S.machine κ).State × FsmtWORouterState)) :
         ProbOracleComp OracleSpec.empty (Option BHWordTriple) :=
       match x.1 with
@@ -681,7 +691,7 @@ private theorem bhSepPrefix_map_le (F : DecodablePrimeOrderGroupFamily) (d : ℕ
           exact (congrArg (fun μ : PMF _ => μ (some t)) ((closeEval_map _ _).trans
             (bhSepPhase2_dead_none F d S κ ab (sA, r) hr))).trans (by simp)
     refine fsmtWOExec_couple F d S κ true w₁ w₂ bhSepPhase1 queriesSatisfy_bhSepPhase1 sS
-      (mkR w₁) (mkR w₂) ⟨rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩ f f (some t)
+      (mkR w₁) (mkR w₂) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩ f f (some t)
       (fun ab? sA t₁ t₂ ht => ?_) hzero
     cases ab? with
     | none => exact le_rfl
@@ -700,8 +710,8 @@ private theorem bhSepPrefix_map_le (F : DecodablePrimeOrderGroupFamily) (d : ℕ
         uc_norm
       refine (hmask.le.trans ?_).trans hg.symm.le
       exact fsmtWOExec_couple F d S κ false w₁ w₂ (bhSepPhase2 ab) (queriesSatisfy_bhSepPhase2 ab)
-        sA t₁ t₂ ⟨ht.cor1, ht.cor2, ht.msg1, ht.msg2, ht.fieldsEq, fun h => nomatch h⟩ _ _
-        (some t) (fun a _ _ _ h' => by simp [fsmtWODead, h'.cor1])
+        sA t₁ t₂ ⟨ht.cor1, ht.cor2, ht.sc1, ht.sc2, ht.msg1, ht.msg2, ht.fieldsEq,
+          fun h => nomatch h⟩ _ _ (some t) (fun a _ _ _ h' => by simp [fsmtWODead, h'.cor1])
         (fun _ _ _ hx => by simp [hx, closeEval_pure])
   · exact (congrArg (fun μ : PMF _ => μ (some t))
       (bhSepPrefix_dead_none F d S κ w₁ (sS, rs₀) (decide_eq_true hc0))).le.trans (by simp)
@@ -737,7 +747,9 @@ private theorem bhSepGen_ideal_le_inv (F : DecodablePrimeOrderGroupFamily) (d : 
     (sS : (S.machine κ).State) :
     let Fwo := (fsmtGroupAdaptive F d).withWriteOnce .nonErasing
     let R := adaptiveExecMachine .adaptive Fwo S κ
-    let ws₀ : FsmtWOState := ⟨{ secParam := κ }, fun _ => []⟩
+    let ws₀ : FsmtWOState :=
+      ⟨{ smt := { secParam := κ }, senderCorrupt := decide ((0 : Fin 2) ∈ S.initial κ) },
+       fun _ => []⟩
     let rs₀ : FsmtWORouterState :=
       AdaptiveRouterState.mk ws₀ (S.initial κ) (fun i => [Fwo.view κ i ws₀])
     (closeEval (R.runFrom (ProbOracleComp.sample (spec := BHWriteOnceSpec)
@@ -788,21 +800,26 @@ theorem eval_adaptiveExec_bhWriteOnceSepEnvGen_ideal_le (F : DecodablePrimeOrder
     (adaptiveExec .adaptive ((fsmtGroupAdaptive F d).withWriteOnce .nonErasing) S
       (bhWriteOnceSepEnvGen F d M) κ z).eval true ≤ ((M : ℕ) : ℝ≥0∞)⁻¹ := by
   let Fwo := (fsmtGroupAdaptive F d).withWriteOnce .nonErasing
-  let ws₀ : FsmtWOState := ⟨{ secParam := κ }, fun _ => []⟩
-  have hfold : Fwo.applyInitialCorruptions κ (S.initial κ) ws₀ = ws₀ := by
+  let wsInit : FsmtWOState := ⟨{ smt := { secParam := κ } }, fun _ => []⟩
+  let ws₀ : FsmtWOState :=
+    ⟨{ smt := { secParam := κ }, senderCorrupt := decide ((0 : Fin 2) ∈ S.initial κ) },
+     fun _ => []⟩
+  have hfold : Fwo.applyInitialCorruptions κ (S.initial κ) wsInit = ws₀ := by
     have hfin : List.finRange 2 = [0, 1] := by decide
     refine (withWriteOnce_applyInitialCorruptions_eq (fsmtGroupAdaptive F d) .nonErasing κ
-      (S.initial κ) ws₀).trans ?_
+      (S.initial κ) wsInit).trans ?_
     simp only [AdaptiveProtocol.applyInitialCorruptions, hfin, List.foldl_cons, List.foldl_nil,
-      fsmtGroupAdaptive, IdealFunctionality.toAdaptive, ite_self]
-    rfl
+      fsmtGroupAdaptive, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte, ite_self, wsInit, ws₀]
+    by_cases h0 : (0 : Fin 2) ∈ S.initial κ <;>
+      simp only [h0, ↓reduceIte, decide_true, decide_false] <;> rfl
   change closeEval ((adaptiveExecMachine .adaptive Fwo S κ).link
     (bhWriteOnceSepEnvGen F d M κ z)) true ≤ ((M : ℕ) : ℝ≥0∞)⁻¹
   dsimp only [Machine.link]
   refine (congrArg (fun p => closeEval p true)
     (sample_adaptiveExecMachine_init .adaptive Fwo S κ _)).le.trans ?_
   change closeEval (ProbOracleComp.sample ((fun s₀ => WriteOnceState.mk s₀ (fun _ => [])) <$>
-    pure ({ secParam := κ } : SmtState)) >>= fun _ => _) true ≤ ((M : ℕ) : ℝ≥0∞)⁻¹
+    pure ({ smt := { secParam := κ } } : AdaptiveSmtState)) >>= fun _ => _) true ≤
+      ((M : ℕ) : ℝ≥0∞)⁻¹
   rw [map_pure, ProbOracleComp.sample_pure, pure_bind, closeEval_bind, closeEval_sample,
     PMF.bind_apply]
   refine (tsum_le_tsum (g := fun sS => (S.machine κ).init.eval sS * ((M : ℕ) : ℝ≥0∞)⁻¹) fun sS =>

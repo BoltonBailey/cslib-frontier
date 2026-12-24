@@ -15,15 +15,19 @@ import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 
 /-!
-# General `n`-Party `fAuthGMW` Protocol over `fMultiHCom` and Pairwise `fHComMul`
+# Intermediate `n`-Party `fAuthGMW` Protocol over `fMultiHCom` and `fHComMul` (`#1212`)
 
-Defines the general `n`-party hybrid protocol `authGMWHybrid n cap` and its heterogeneous
-multi-session composition `authGMWProtocol n cap := composeHetFamily (authGMWHybrid n cap)
-(authGMWSubFamily n cap)` over session `0` (`fMultiHCom n (authGMWMultiCap n cap)`) and
-`pairCount n` pairwise `fHComMul` sessions (`(fHComMul (authGMWPairCap cap)).toProtocol.embedPair`),
-targeting `fAuthGMW n cap` in this library's call-bounded, static-corruption, pull-based UC port
-model (`Execution.lean`, adapting [Canetti2020], Sections 4 and 6.3; oracle call and coin counts
-only, with unbounded local computation and no claim of PPT ITM UC).
+Intermediate idealization (tracked under `#1212`): defines the general `n`-party hybrid protocol
+`authGMWHybrid n cap` and its heterogeneous multi-session composition `authGMWProtocol n cap :=
+composeHetFamily (authGMWHybrid n cap) (authGMWSubFamily n cap)` over session `0`
+(`fMultiHCom n (authGMWMultiCap n cap)`) and `pairCount n` pairwise `fHComMul` sessions
+(`(fHComMul (authGMWPairCap cap)).toProtocol.embedPair`), targeting `fAuthGMW n cap` in this
+library's call-bounded, static-corruption, pull-based UC port model (`Execution.lean`, adapting
+[Canetti2020], Sections 4 and 6.3; oracle call and coin counts only, with unbounded local
+computation and no claim of PPT ITM UC). Call-bounded UC realization of `fAuthGMW n cap` is not
+proved here or in `AuthGMWSim.lean`, and `authGMWHybrid` currently uses monolithic synchronous
+barriers and shared-state idealizations (listed below) that must be replaced by explicit
+subroutine hybrids or per-party message-passing rounds before UC realization or composition.
 
 Slot layout, parity/sacrifice algebra (`parityOn_and_eq_diag_xor_cross`, `parityOn_sacrifice_eq`,
 `sacrifice_soundness_pmf`), and share-algebra steps are re-exported from `AuthGMWLayout.lean`;
@@ -47,9 +51,25 @@ gates (`const`, `not`, `xor`) open `mpGMWGateOpen` in `fMultiHCom n`; `and` gate
 `sacOpenCoin`, `sacOpenD`, `sacOpenV`, `sacVerify`) over `fMultiHCom n` so any additive error
 injected between colluding corrupt parties is caught by every honest party with error probability
 `2^{-(κ + 1)}`; and `openTo w r` masks each peer share with a fresh `0 × 0` pad in
-`fHComMul({j, r})`. Private state lives in `AuthGMWHybridState.party`; `finalizeWire`, `sendOpen`,
-and `abort` are synchronous public-control barriers matching `fAuthGMW`'s global `wires`,
-unanimous `openVote`, and `aborted` flags.
+`fHComMul({j, r})`. Private state lives in `AuthGMWHybridState.party`.
+
+**Intermediate idealizations (`#1212`, not yet realizable over `authGMWSubFamily` alone):**
+1. **Missing broadcast/synchrony hybrid:** `authGMWSubFamily` exposes only `fMultiHCom n` and
+   pairwise `fHComMul` (no `fbc` or synchronous barrier functionality), yet `finalizeWire`,
+   `sendOpen`, and `abort` act as monolithic cross-party synchronous barriers updating all honest
+   parties' `ready` or `aborted` flags atomically (matching `fAuthGMW`'s global `wires`, unanimous
+   `openVote`, and `aborted` flags).
+2. **Direct `C`-branching in honest-party control:** `authGMWAllOpenStarted` (`sendOpen`) and
+   `authGMWPartyCanFinalize` (`finalizeWire`, returning `pure true` for `i ∈ C`) directly branch on
+   the static corruption set `C` and inspect peers' local states `st.party k`, so behavior is not
+   `C`-oblivious on identical `(st, sub)`.
+3. **Implicit relay of owner's `mpGMWPairLinIn` check:** during `finalizeWire w (.input owner)`,
+   only `owner` queries `mpGMWPairLinIn κ w` on pairwise `fHComMul` (`authGMWCheckPeerWire`), yet
+   its pass/fail result gates every other honest party's `ready w` transition without an explicit
+   protocol message from `owner`.
+4. **Shared point-to-point sync transcript (`st.pub`):** `AuthGMWPubState` stores public sync
+   challenges and responses in shared hybrid state `st.pub` rather than an explicit authenticated
+   channel or broadcast subroutine in `authGMWSubFamily`.
 
 ## Main definitions
 
@@ -870,8 +890,12 @@ abbrev AuthGMWRealR (n : ℕ) : Type := RoutedNetR AuthGMWOutput (AuthGMWCompNet
     pure (.ack, { st with party := fun i =>
       if i ∈ C then st.party i else { st.party i with aborted := true } })
 
-/-- General `n`-party heterogeneous hybrid protocol targeting `fAuthGMW n cap` from `fMultiHCom n`
-and `pairCount n` pairwise `fHComMul` sessions. -/
+/-- Intermediate `n`-party heterogeneous hybrid protocol targeting `fAuthGMW n cap` from
+`fMultiHCom n` and `pairCount n` pairwise `fHComMul` sessions (`#1212`: retains monolithic
+synchronous barriers `finalizeWire`/`sendOpen`/`abort` with no broadcast/synchrony hybrid in
+`authGMWSubFamily`, direct `C`-branching in `authGMWAllOpenStarted`/`authGMWPartyCanFinalize`,
+implicit relay of `owner`'s `mpGMWPairLinIn` check inside `finalizeWire`, and shared `st.pub` sync
+transcript state). -/
 @[expose] def authGMWHybrid (n : ℕ) (cap : ℕ → ℕ) :
     HetMultiHybridProtocol (pairCount n + 1) n (AuthGMWInput n) AuthGMWOutput
       (AuthGMWNetQ n) AuthGMWNetR (AuthGMWSubIn n) (AuthGMWSubOut n) := fun κ C => {
@@ -885,17 +909,22 @@ and `pairCount n` pairwise `fHComMul` sessions. -/
         pure (res.1, st.updParty i res.2)
     | .inr q => authGMWNetHandle κ (cap κ) C q }
 
-/-- General `n`-party protocol composing `authGMWHybrid n cap` with `fMultiHCom n` and pairwise
-embedded `fHComMul` sessions via `composeHetFamily`.
+/-- Intermediate `n`-party protocol composing `authGMWHybrid n cap` with `fMultiHCom n` and
+pairwise embedded `fHComMul` sessions via `composeHetFamily` (no UC realization proved yet).
 
-Model idealization note: `AuthGMWNetQ.finalizeWire`, `AuthGMWNetQ.sendOpen`, and
-`AuthGMWNetQ.abort` are synchronous public-control barriers rather than explicit message-passing
-agreement rounds: `finalizeWire` and `abort` inspect all honest parties' local states and update
-their `ready` or `aborted` flags atomically (matching `fAuthGMW`'s global `wires` and `aborted`
-flags), and `sendOpen` checks `authGMWAllOpenStarted` so no honest sender releases a padded share
-before every honest party has started opening `(w, r)` (matching `fAuthGMW`'s unanimous `openVote`
-requirement and preventing split-vote share recombination across linearly related wires or
-multiple corrupted recipients). -/
+Intermediate idealization note (`#1212`): `authGMWSubFamily` contains only `fMultiHCom n` and
+pairwise `fHComMul` (no broadcast or synchronous-barrier hybrid), yet `AuthGMWNetQ.finalizeWire`,
+`AuthGMWNetQ.sendOpen`, and `AuthGMWNetQ.abort` are monolithic synchronous public-control barriers
+rather than explicit message-passing agreement rounds:
+* `finalizeWire` and `abort` inspect all honest parties' local states and update every honest
+  party's `ready` or `aborted` flag atomically (matching `fAuthGMW`'s global `wires` and `aborted`
+  flags), and `finalizeWire` implicitly relays `owner`'s pairwise `mpGMWPairLinIn` check
+  (`authGMWCheckPeerWire`) to non-owner honest parties without an explicit message from `owner`;
+* `authGMWAllOpenStarted` (in `sendOpen`) and `authGMWPartyCanFinalize` (in `finalizeWire`,
+  returning `pure true` for `i ∈ C`) directly branch on `C` and read peer `AuthGMWPartyState`
+  fields across honest parties;
+* `st.pub` (`AuthGMWPubState`) acts as a shared point-to-point sync transcript outside
+  `authGMWSubFamily`. -/
 @[expose] def authGMWProtocol (n : ℕ) (cap : ℕ → ℕ) :
     Protocol n (AuthGMWInput n) AuthGMWOutput (AuthGMWCompNetQ n) (AuthGMWCompNetR n) :=
   composeHetFamily (authGMWHybrid n cap) (authGMWSubFamily n cap)

@@ -221,7 +221,6 @@ private structure RelDDH (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
   hA0 : ds.pubA = none → ps.a = a₀ ∧ ps.mid.inner.senderExp = none ∧ ds.pendingMsg = none ∧
     ds.deliveredA = none ∧ ds.pubB = none ∧ ds.deliveredB = none ∧ ds.senderSent = false
   hA1 : ∀ wA, ds.pubA = some wA → wA = F.encode desc (a₀ • F.generator desc) ∧
-    ps.mid.inner.honestSubmitted = true ∧
     (ds.senderSent = false → ps.mid.inner.senderExp = some a₀.val ∧ ds.pendingMsg.isSome = true)
   hdA1 : ∀ wA, ds.deliveredA = some wA → wA = F.encode desc (a₀ • F.generator desc)
   hB0 : ds.pubB = none → ps.b = b₀ ∧ ds.deliveredB = none ∧ ds.senderSent = false ∧
@@ -233,7 +232,7 @@ private structure RelDDH (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (ds.recvHasKey = true →
       ps.mid.inner.recvKey = some (F.encode desc ((a₀ * b₀) • F.generator desc)))
   hS1 : ds.senderSent = true → ps.mid.inner.senderExp = none ∧ ds.pendingMsg = none ∧
-    ps.mid.inner.honestSubmitted = true ∧ ds.pubA.isSome = true ∧ ds.pubB.isSome = true ∧
+    ds.pubA.isSome = true ∧ ds.pubB.isSome = true ∧ ds.pubC.isSome = true ∧
     ps.mid.inner.recvKey = if ds.recvHasKey then
       some (F.encode desc (if useRand then z₀ • F.generator desc
         else (a₀ * b₀) • F.generator desc)) else none
@@ -257,7 +256,7 @@ private theorem relDDH_finish (F : DecodablePrimeOrderGroupFamily) (desc : F.Des
       simp only [(hR.hA0 ha).2.1, hR.hpm, (hR.hA0 ha).2.2.1]
       exact hR
     | some wA =>
-      obtain ⟨rfl, hhs, hse_fn⟩ := hR.hA1 wA ha
+      obtain ⟨rfl, hse_fn⟩ := hR.hA1 wA ha
       simp only [(hse_fn hsent).1, hR.hpm, hR.hdB]
       cases hm : ds.pendingMsg <;> cases hb : ds.deliveredB
       case some.some wM wB =>
@@ -279,12 +278,12 @@ private theorem relDDH_finish (F : DecodablePrimeOrderGroupFamily) (desc : F.Des
             and_self, ↓reduceIte, hke]
           exact ⟨hR.he, hR.hab, rfl, hR.hpA.trans ha, hR.hdA, hR.hpB, rfl, rfl, rfl, rfl,
             hR.hra, hR.hdel, rfl, (fun h => nomatch h),
-            (fun _ hw => ⟨Option.some.inj hw.symm, hhs, fun h => nomatch h⟩), hR.hdA1,
+            (fun _ hw => ⟨Option.some.inj hw.symm, fun h => nomatch h⟩), hR.hdA1,
             (fun h => by
               dsimp only at h
               simp [h] at hBp), hR.hB1, (fun _ hw => Option.some.inj hw.symm),
             (fun h => nomatch h),
-            fun _ => ⟨rfl, rfl, hhs, rfl, hBp, by cases useRand <;> simp [hrkT, hrkE hrkT]⟩⟩
+            fun _ => ⟨rfl, rfl, rfl, hBp, rfl, by cases useRand <;> simp [hrkT, hrkE hrkT]⟩⟩
       all_goals exact hR
 
 private theorem relDDH_unpack {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc}
@@ -292,12 +291,12 @@ private theorem relDDH_unpack {F : DecodablePrimeOrderGroupFamily} {desc : F.Des
     {ps : BHPreState (F.order desc)} {ds : BHDDHState}
     (hR : RelDDH F desc a₀ b₀ z₀ useRand ps ds) :
     ∃ (pa pb pz : ZMod (F.order desc)) (pse : Option ℕ)
-      (phs : Bool) (prk : Option (List Bool)) (dpA ddA dpB ddB dpC dpm : Option (List Bool))
+      (prk : Option (List Bool)) (dpA ddA dpB ddB dpC dpm : Option (List Bool))
       (dss dra drk : Bool) (ddel : Option (List Bool)) (dcor : Finset (Fin 2)),
-      ps = ⟨pa, pb, pz, ⟨⟨dpA, ddA, dpB, ddB, dpC, pse, dpm, dss, phs, dra, prk,
+      ps = ⟨pa, pb, pz, ⟨⟨dpA, ddA, dpB, ddB, dpC, pse, dpm, dss, dra, prk,
         ddel, dcor⟩, false, dss⟩⟩ ∧
       ds = ⟨false, dpA, ddA, dpB, ddB, dpC, dpm, dss, dra, drk, ddel, dcor⟩ := by
-  rcases ps with ⟨pa, pb, pz, ⟨⟨ppA, pdA, ppB, pdB, ppC, pse, ppm, pss, phs, pra, prk,
+  rcases ps with ⟨pa, pb, pz, ⟨⟨ppA, pdA, ppB, pdB, ppC, pse, ppm, pss, pra, prk,
     pdel, pcor⟩, pec, pbh⟩⟩
   rcases ds with ⟨dab, dpA, ddA, dpB, ddB, dpC, dpm, dss, dra, drk, ddel, dcor⟩
   obtain rfl : pec = false := hR.he; obtain rfl : dab = false := hR.hab
@@ -307,7 +306,7 @@ private theorem relDDH_unpack {F : DecodablePrimeOrderGroupFamily} {desc : F.Des
   obtain rfl : dpm = ppm := hR.hpm.symm; obtain rfl : dss = pss := hR.hss.symm
   obtain rfl : dra = pra := hR.hra.symm; obtain rfl : ddel = pdel := hR.hdel.symm
   obtain rfl : dcor = pcor := hR.hcor.symm
-  exact ⟨pa, pb, pz, pse, phs, prk, dpA, ddA, dpB, ddB, dpC, dpm, dss, dra, drk, ddel, dcor,
+  exact ⟨pa, pb, pz, pse, prk, dpA, ddA, dpB, ddB, dpC, dpm, dss, dra, drk, ddel, dcor,
     rfl, rfl⟩
 
 private theorem pre_ddh_step_inl_p1 (F : DecodablePrimeOrderGroupFamily)
@@ -321,7 +320,7 @@ private theorem pre_ddh_step_inl_p1 (F : DecodablePrimeOrderGroupFamily)
       bhDDHHandle F desc (a₀ • g) (b₀ • g) kElem (.inl (.party i u)) ds = pure (r, ds') ∧
       RelDDH F desc a₀ b₀ z₀ useRand ps' ds' := by
   intro g kElem
-  obtain ⟨pa, pb, pz, pse, phs, prk, dpA, ddA, dpB, ddB, dpC, dpm, dss, dra, drk, ddel, dcor,
+  obtain ⟨pa, pb, pz, pse, prk, dpA, ddA, dpB, ddB, dpC, dpm, dss, dra, drk, ddel, dcor,
     rfl, rfl⟩ := relDDH_unpack hR
   have hba : b₀ • (a₀ • g) = (a₀ * b₀) • g := by rw [smul_smul, mul_comm]
   simp only [bhPreHandle, bhDDHHandle, hi, hi0, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
@@ -368,7 +367,7 @@ private theorem pre_ddh_step_inl_party (F : DecodablePrimeOrderGroupFamily)
     exact ⟨none, ps, ds, rfl, rfl, hR⟩
   · by_cases hi0 : i = 0
     · subst hi0
-      obtain ⟨pa, pb, pz, pse, phs, prk, dpA, ddA, dpB, ddB, dpC, dpm, dss, dra, drk, ddel, dcor,
+      obtain ⟨pa, pb, pz, pse, prk, dpA, ddA, dpB, ddB, dpC, dpm, dss, dra, drk, ddel, dcor,
         rfl, rfl⟩ := relDDH_unpack hR
       simp only [bhPreHandle, bhDDHHandle, hi, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
         decide_eq_true_eq]
@@ -382,13 +381,13 @@ private theorem pre_ddh_step_inl_party (F : DecodablePrimeOrderGroupFamily)
             | none => rfl
             | some wA =>
               simp only [Bool.and_eq_true, Bool.not_eq_true'] at hc
-              have hpm := ((hR.hA1 wA h).2.2 hc.1.2).2
+              have hpm := ((hR.hA1 wA h).2 hc.1.2).2
               cases hm : dpm <;> simp [hm] at hpm hc
           obtain ⟨ha0, _, _, _, _, _, hssF⟩ := hR.hA0 hAn; obtain rfl : a₀ = pa := ha0.symm
           exact ⟨none, _, _, rfl, rfl, relDDH_finish F desc a₀ b₀ z₀ useRand _ _
             ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
               (fun h => by cases h),
-              (fun _ hw' => ⟨Option.some.inj hw'.symm, rfl, fun _ => ⟨rfl, rfl⟩⟩), hR.hdA1,
+              (fun _ hw' => ⟨Option.some.inj hw'.symm, fun _ => ⟨rfl, rfl⟩⟩), hR.hdA1,
               hR.hB0, hR.hB1, hR.hdB1, hR.hS0, fun h => by cases h.symm.trans hssF⟩⟩
         · simp only [hc, Bool.false_eq_true, ↓reduceIte]
           exact ⟨none, _, _, rfl, rfl, relDDH_finish F desc a₀ b₀ z₀ useRand _ _ hR⟩
@@ -405,7 +404,7 @@ private theorem pre_ddh_step_deliverA (F : DecodablePrimeOrderGroupFamily)
       bhDDHHandle F desc (a₀ • g) (b₀ • g) kElem (.inr (.net (.deliverA w))) ds = pure (r, ds') ∧
       RelDDH F desc a₀ b₀ z₀ useRand ps' ds' := by
   intro g kElem
-  obtain ⟨pa, pb, pz, pse, phs, prk, dpA, ddA, dpB, ddB, dpC, dpm, dss, dra, drk, ddel, dcor,
+  obtain ⟨pa, pb, pz, pse, prk, dpA, ddA, dpB, ddB, dpC, dpm, dss, dra, drk, ddel, dcor,
     rfl, rfl⟩ := relDDH_unpack hR
   have hba : b₀ • (a₀ • g) = (a₀ * b₀) • g := by rw [smul_smul, mul_comm]
   simp only [bhPreHandle, bhDDHHandle, Bool.false_eq_true, ↓reduceIte]
@@ -461,7 +460,7 @@ private theorem pre_ddh_step_deliverC (F : DecodablePrimeOrderGroupFamily)
       bhDDHHandle F desc (a₀ • g) (b₀ • g) kElem (.inr (.net (.deliverC w))) ds = pure (r, ds') ∧
       RelDDH F desc a₀ b₀ z₀ useRand ps' ds' := by
   intro g kElem
-  obtain ⟨pa, pb, pz, pse, phs, prk, dpA, ddA, dpB, ddB, dpC, dpm, dss, dra, drk, ddel, dcor,
+  obtain ⟨pa, pb, pz, pse, prk, dpA, ddA, dpB, ddB, dpC, dpm, dss, dra, drk, ddel, dcor,
     rfl, rfl⟩ := relDDH_unpack hR
   simp only [bhPreHandle, bhDDHHandle, bhNetStep, bhDeliverC, Bool.false_eq_true, ↓reduceIte,
     pure_bind]
@@ -473,9 +472,10 @@ private theorem pre_ddh_step_deliverC (F : DecodablePrimeOrderGroupFamily)
       Bool.false_and, Bool.or_self, Bool.false_eq_true, ↓reduceIte, reduceCtorEq]
     exact ⟨.net .ack, _, _, rfl, rfl, hR⟩
   | true =>
-    obtain ⟨hse, hpmN, hhs, hAp, hBp, hrk⟩ := hR.hS1 rfl
-    dsimp only at hhs hrk; subst hhs
-    simp only [Bool.not_true, Bool.and_false, Bool.or_false]
+    obtain ⟨hse, hpmN, hAp, hBp, hCp, hrk⟩ := hR.hS1 rfl
+    dsimp only at hCp hrk
+    have hCn : dpC.isNone = false := by cases h : dpC <;> simp [h] at hCp ⊢
+    simp only [hCn, Bool.false_and, Bool.or_false]
     by_cases hc : (ddel.isNone && decide (dpC = some w)) = true
     · cases drk with
       | false =>
@@ -493,7 +493,7 @@ private theorem pre_ddh_step_deliverC (F : DecodablePrimeOrderGroupFamily)
               hdel := rfl
               hB0 := fun h => by cases (hR.hB0 h).2.2.1
               hS0 := fun h => by cases h
-              hS1 := fun _ => ⟨hse, hpmN, rfl, hAp, hBp, rfl⟩ }⟩
+              hS1 := fun _ => ⟨hse, hpmN, hAp, hBp, hCp, rfl⟩ }⟩
     · simp only [hc, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
       exact ⟨.net .ack, _, _, rfl, rfl, hR⟩
 
@@ -518,7 +518,7 @@ private theorem pre_ddh_step_net (F : DecodablePrimeOrderGroupFamily) (desc : F.
       Bool.false_eq_true, ↓reduceIte, pure_bind, hps]
     exact ⟨_, ps, ds, rfl, rfl, hR⟩
   | deliverB w =>
-    obtain ⟨pa, pb, pz, pse, phs, prk, dpA, ddA, dpB, ddB, dpC, dpm, dss, dra, drk, ddel, dcor,
+    obtain ⟨pa, pb, pz, pse, prk, dpA, ddA, dpB, ddB, dpC, dpm, dss, dra, drk, ddel, dcor,
       rfl, rfl⟩ := relDDH_unpack hR
     simp only [bhPreHandle, bhDDHHandle, bhNetStep, bhDeliverB, Bool.false_eq_true, ↓reduceIte,
       pure_bind]
@@ -565,7 +565,7 @@ private theorem pre_ddh_step_corrupt (F : DecodablePrimeOrderGroupFamily) (desc 
     simp only [Bool.not_false, ↓reduceIte]
     exact ⟨_, _, _, _, rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩
   | true =>
-    obtain ⟨hse, hpmN, hhs, hAp, hBp, hrk⟩ := hR.hS1 rfl
+    obtain ⟨hse, hpmN, hAp, hBp, hCp, hrk⟩ := hR.hS1 rfl
     dsimp only at hse hpmN hrk
     have hpm : pIn.pendingMsg = dpm := hR.hpm
     have hss : pIn.senderSent = true := hR.hss
@@ -589,7 +589,7 @@ private theorem pre_ddh_step_corrupt (F : DecodablePrimeOrderGroupFamily) (desc 
         { hR with
           hcor := by simpa [him] using hcor'
           hS0 := fun h => by cases h
-          hS1 := fun _ => ⟨hse, hpmN, hhs, hAp, hBp, hrk⟩ }⟩⟩
+          hS1 := fun _ => ⟨hse, hpmN, hAp, hBp, hCp, hrk⟩ }⟩⟩
 
 private theorem pre_ddh_step (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (a₀ b₀ z₀ : ZMod (F.order desc)) (useRand : Bool)
@@ -626,7 +626,7 @@ private theorem pre_ddh_step (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc
         | false =>
           have hem : dcor = ∅ := (hR.hS0 h).2.1
           exact absurd (hem ▸ hi) (Finset.notMem_empty _)
-      obtain ⟨_, _, _, _, hBp, _⟩ := hR.hS1 hst
+      obtain ⟨_, _, _, hBp, _, _⟩ := hR.hS1 hst
       simp only [hi, not_true_eq_false, ↓reduceIte]
       by_cases hi0 : i = 0
       · subst hi0

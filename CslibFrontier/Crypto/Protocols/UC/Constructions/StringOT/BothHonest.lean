@@ -19,8 +19,9 @@ import CslibFrontier.Tactic.SuppCases
 This module proves exact distributional equality (`advantage = 0`) between `stringOTProtocol len`
 with `dummyAdversary` and `fotFixedLen len` with `stringOTSim len` when neither party is corrupted
 (`0 ∉ C ∧ 1 ∉ C`). Because the systematic branch matrices `[I_l | H₀ | 0]` and `[0 | H₁ | I_l]`
-are full row rank on `S = ∅` for every `(H₀, H₁)`, `deliverCipher` produces exact uniform
-ciphertexts and exact uniform preimages on the corresponding fibers.
+are full row rank on `S = ∅` for every `(H₀, H₁)`, `readCipher` produces exact uniform
+ciphertexts and exact uniform preimages on the corresponding fibers, while `deliverCipher`
+deterministically forwards `sentCipher` to honest receiver `1`.
 
 ## Main results
 
@@ -128,54 +129,7 @@ private theorem step_bothHonest_party1 (len : ℕ → ℕ) (κ : ℕ) {C : Finse
       exact ⟨msgs, hsm, by cases b <;> simp [OTMessages.select, hch, maskMsg_ofFn, hr0, hr1,
         BitString.add_cancel_left, ofFn_ofList hl0, ofFn_ofList hl1]⟩⟩
 
-private def nextCipherBH {N : ℕ} (sS : StringOTSimState N) (sF : FixedLenOTState)
-    (c : StringOTCipher) : StringOTSimState N × FixedLenOTState :=
-  let s1 := { sS with
-    sentCipher := some c
-    recvCipher := if !sS.outerAborted && sS.recvCipher.isNone then some c else sS.recvCipher }
-  if s1.allDelivered && s1.recvCipher.isSome && !s1.outerAborted &&
-      !s1.idealDelivered && !s1.idealAborted then
-    ({ s1 with idealDelivered := true }, (fotFixedLenBackdoor .deliver sF).2)
-  else (s1, sF)
-
-private theorem invBothHonest_nextCipher {l M : ℕ} (hpos : 0 < 2 * l + M)
-    {sS : StringOTSimState (2 * l + M)} {sF : FixedLenOTState}
-    (hI : InvBothHonest l M sS sF) (hsc : sS.sentCipher = none) {msgs : OTMessages (List Bool)}
-    (hsm : sF.ot.senderMsgs = some msgs) (c : StringOTCipher) :
-    InvBothHonest l M (nextCipherBH sS sF c).1 (nextCipherBH sS sF c).2 := by
-  have hnoRc : sS.recvCipher = none := by cases h : sS.recvCipher <;> simp_all [hI.recv_imp]
-  have hnd : sS.idealDelivered = false := by
-    cases h : sS.idealDelivered <;> simp_all [hI.base.del_iff]
-  let s1 := { sS with
-    sentCipher := some c
-    recvCipher := if !sS.outerAborted && sS.recvCipher.isNone then some c else sS.recvCipher }
-  dsimp only [nextCipherBH]
-  by_cases ht : (s1.allDelivered && s1.recvCipher.isSome && !s1.outerAborted &&
-      !s1.idealDelivered && !s1.idealAborted) = true
-  · have hall : sS.allDelivered = true := by simp_all [s1, StringOTSimState.allDelivered]
-    have hrcF := hI.base.sub_del_rc ⟨0, hpos⟩ ((allDelivered_eq_true_iff sS).mp hall ⟨0, hpos⟩)
-    have hnoAb : sS.idealAborted = false := by grind
-    rw [ite_eq_left ht, show (fotFixedLenBackdoor .deliver sF).2 =
-      { sF with ot := { sF.ot with delivered := true } } by
-        simp [fotFixedLenBackdoor, hsm, hrcF, hI.base.idealAb_eq, hnoAb]]
-    exact { hI with
-      base := { hI.base with
-        idealDel_eq := rfl, not_both := by simp [hnoAb]
-        del_iff := by simpa [show sS.outerAborted = false by grind, hnoRc,
-          StringOTSimState.allDelivered] using hall }
-      sub_del_sm := fun _ _ => by simp [hsm], cipher_imp := fun _ => by simp [hsm]
-      recv_imp := fun _ hc' => by grind }
-  · rw [ite_eq_right ht]
-    exact { hI with
-      base := { hI.base with
-        del_iff := iff_of_false (by simp [hnd]) fun ⟨ho, hall, _⟩ => by
-          have : sS.idealAborted = false := Bool.eq_false_iff.mpr fun ha =>
-            (hI.base.ab_iff.mp ha).elim (by grind) fun ⟨i, hi⟩ =>
-              hI.base.sub_not_both i ⟨(allDelivered_eq_true_iff sS).mp hall i, hi⟩
-          simp_all [s1, StringOTSimState.allDelivered] }
-      cipher_imp := fun _ => by simp [hsm], recv_imp := fun _ hc' => by grind }
-
-private theorem step_bothHonest_deliverCipher_active (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
+private theorem step_bothHonest_readCipher_active (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C)
     {sS : StringOTSimState (stringOTCount len κ)} {sF : FixedLenOTState}
     (hI : InvBothHonest (len κ) (stringOTHashInput len κ) sS sF)
@@ -183,28 +137,29 @@ private theorem step_bothHonest_deliverCipher_active (len : ℕ → ℕ) (κ : �
     (hsm : sF.ot.senderMsgs = some msgs) :
     KernelStepProp len κ C (senderMaskKernel C (maskLawBH (len κ) (stringOTHashInput len κ)))
       (InvBothHonest (len κ) (stringOTHashInput len κ))
-      (.inr (.inr (.outer .deliverCipher))) sS sF := by
+      (.inr (.inr (.outer .readCipher))) sS sF := by
   let l := len κ
   let M := stringOTHashInput len κ
-  have hideal : idealStep len κ C (.inr (.inr (.outer .deliverCipher))) (sS, sF) =
+  have hnoRc : sS.recvCipher = none := by cases h : sS.recvCipher <;> simp_all [hI.recv_imp]
+  have hideal : idealStep len κ C (.inr (.inr (.outer .readCipher))) (sS, sF) =
       (uniformList (l * M)).bind fun seed0 => (uniformList (l * M)).bind fun seed1 =>
       (uniformList l).bind fun ct0 => (uniformList l).map fun ct1 =>
-        (.inr (.inl (.cipher (some { seed0, seed1, ct0, ct1 }))),
-          nextCipherBH sS sF { seed0, seed1, ct0, ct1 }) := by
+        let c : StringOTCipher := { seed0, seed1, ct0, ct1 }
+        (.inr (.inl (.cipher (some c))), ({ sS with sentCipher := some c }, sF)) := by
     rw [idealStep_inr]
-    simp only [stringOTSim, simDeliverCipher, h0, decide_false, hsc, Option.isSome_none,
+    simp only [stringOTSim, simReadCipher, h0, decide_false, hsc, Option.isSome_none,
       Bool.or_false, Bool.false_eq_true, ↓reduceIte, stringot_simps, OTState.status, hsm,
       Option.isSome_some, Bool.not_true, h1, not_false_eq_true, PMF.map]
     repeat (refine Probability.PMF.bind_congr_on_support _ _ _ fun _ _ => ?_)
-    dsimp only [nextCipherBH, Function.comp_def]
-    split_ifs <;> simp [stringot_simps]
+    simp [stringot_simps]
   refine ⟨?_, fun _ _ _ hy => by
-    supp_cases hy [hideal] with ⟨s0, _, s1, _, ct0, _, ct1, _, _, hPair⟩
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hPair.symm
-    exact invBothHonest_nextCipher (stringOTCount_pos len κ) hI hsc hsm
-      { seed0 := s0, seed1 := s1, ct0, ct1 }⟩
+    supp_cases hy [hideal] with ⟨s0, _, s1, _, ct0, _, ct1, _, _, rfl, rfl⟩
+    exact { hI with
+      base := { hI.base with }
+      cipher_imp := fun _ => by simp [hsm]
+      recv_imp := fun _ hc => by simp [hnoRc] at hc }⟩
   dsimp only [senderMaskKernel]
-  rw [hsm, bind_realStep_outer_deliverCipher_active len κ h0 hsc hsm, hideal]
+  rw [hsm, bind_realStep_outer_readCipher_active len κ h0 hsc hsm, hideal]
   simp only [maskLawBH, hsc, PMF.map, stringot_simps]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun s0 _ =>
     Probability.PMF.bind_congr_on_support _ _ _ fun s1 _ => ?_
@@ -215,19 +170,76 @@ private theorem step_bothHonest_deliverCipher_active (len : ℕ → ℕ) (κ : �
       (isSurjOn_branchMat_empty true l M _) (f := fun ct0 ct1 r0 r1 =>
         let c : StringOTCipher := { seed0 := s0, seed1 := s1, ct0, ct1 }
         PMF.pure ((.inr (.inl (.cipher (some c))) : RoutedNetR (OTOutput (List Bool))
-          StringOTCompNetR), coupledRealState C
-            { sS with sentCipher := some c
-                      recvCipher := if (1 : Fin 2) ∉ C && !sS.outerAborted && sS.recvCipher.isNone
-                        then some c else sS.recvCipher } sF (some (r0, r1))))]
+          StringOTCompNetR), coupledRealState C { sS with sentCipher := some c } sF
+            (some (r0, r1))))]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun ct0 _ =>
     Probability.PMF.bind_congr_on_support _ _ _ fun ct1 _ => ?_
-  have hdelF : (fotFixedLenBackdoor .deliver sF).2.ot.senderMsgs = some msgs ∧
-      (fotFixedLenBackdoor .deliver sF).2.ot.receiverChoice = sF.ot.receiverChoice := by
-    simp only [fotFixedLenBackdoor, hsm]
-    split_ifs <;> simp [hsm]
-  dsimp only [nextCipherBH]
-  simp only [h1, not_false_eq_true, decide_true, Bool.true_and]
-  split_ifs <;> simp [hsm, hdelF.1, hdelF.2, coupledRealState, h0, h1, stringot_simps, l, M]
+  simp [hsm, coupledRealState, h0, h1, stringot_simps, l, M]
+
+private theorem step_bothHonest_deliverCipher (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
+    (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C)
+    {sS : StringOTSimState (stringOTCount len κ)} {sF : FixedLenOTState}
+    (hI : InvBothHonest (len κ) (stringOTHashInput len κ) sS sF) :
+    KernelStepProp len κ C (senderMaskKernel C (maskLawBH (len κ) (stringOTHashInput len κ)))
+      (InvBothHonest (len κ) (stringOTHashInput len κ))
+      (.inr (.inr (.outer .deliverCipher))) sS sF := by
+  by_cases hcond : (!sS.outerAborted && sS.recvCipher.isNone) = true
+  · rcases hsc : sS.sentCipher with _ | c
+    · exact kernelStep_senderMask_pure_all (.inr (.inl .ack)) sS sF
+        (by simp [idealStep_inr, stringOTSim, simDeliverCipher, h0, h1, hcond, hsc,
+          stringot_simps])
+        (fun _ => by simp [realStep_outer_deliverCipher_eq, coupledRealState, h0, h1, hcond, hsc])
+        hI
+    · have hnoOut : sS.outerAborted = false := by grind
+      have hnoRc : sS.recvCipher = none := Option.isNone_iff_eq_none.mp (by grind)
+      have hnd : sS.idealDelivered = false := by
+        cases h : sS.idealDelivered <;> simp_all [hI.base.del_iff]
+      have hsmS : sF.ot.senderMsgs.isSome = true := hI.cipher_imp (by simp [hsc])
+      have hreal (idDel : Bool) (sF' : FixedLenOTState)
+          (hsm' : sF'.ot.senderMsgs = sF.ot.senderMsgs)
+          (hrc' : sF'.ot.receiverChoice = sF.ot.receiverChoice) (om) :
+          realStep len κ C (.inr (.inr (.outer .deliverCipher))) (coupledRealState C sS sF om) =
+            PMF.pure (.inr (.inl .ack),
+              coupledRealState C
+                { sS with recvCipher := some c, idealDelivered := idDel } sF' om) := by
+        simp [realStep_outer_deliverCipher_eq, coupledRealState, h0, h1, hnoOut, hnoRc, hsc,
+          hsm', hrc']
+      by_cases hdel : sS.allDelivered = true
+      · have hdelAll : ∀ i : Fin (stringOTCount len κ), (sS.sub i).delivered = true :=
+          (allDelivered_eq_true_iff sS).mp hdel
+        have hnoAb : sS.idealAborted = false := Bool.eq_false_iff.mpr fun ha =>
+          (hI.base.ab_iff.mp ha).elim (by simp [hnoOut]) fun ⟨i, hi⟩ =>
+            hI.base.sub_not_both i ⟨hdelAll i, hi⟩
+        have hrcF := hI.base.sub_del_rc ⟨0, stringOTCount_pos len κ⟩
+          (hdelAll ⟨0, stringOTCount_pos len κ⟩)
+        let sF' := { sF with ot := { sF.ot with delivered := true } }
+        have hfb : (fotFixedLenBackdoor .deliver sF).2 = sF' := by
+          simp [fotFixedLenBackdoor, hsmS, hrcF, hI.base.idealAb_eq, hnoAb, sF']
+        exact kernelStep_senderMask_pure_all (.inr (.inl .ack))
+          { sS with recvCipher := some c, idealDelivered := true } sF'
+          (by rw [idealStep_inr]
+              simp [stringOTSim, simDeliverCipher, h0, h1, hnoOut, hnoRc, hsc, hnd, hnoAb,
+                StringOTSimState.allDelivered, hdelAll, hfb, stringot_simps])
+          (fun om => hreal true sF' rfl rfl om)
+          { hI with
+            base := { hI.base with
+              idealDel_eq := rfl, not_both := by simp [hnoAb]
+              del_iff := by simpa [hnoOut, StringOTSimState.allDelivered] using hdel }
+            recv_imp := fun _ hc => Option.some.inj hc ▸ hsc }
+      · have hnotAll : ¬ ∀ i : Fin (stringOTCount len κ), (sS.sub i).delivered = true :=
+          fun h => hdel ((allDelivered_eq_true_iff sS).mpr h)
+        exact kernelStep_senderMask_pure_all (.inr (.inl .ack)) { sS with recvCipher := some c } sF
+          (by rw [idealStep_inr]
+              simp [stringOTSim, simDeliverCipher, h0, h1, hnoOut, hnoRc, hsc,
+                StringOTSimState.allDelivered, hnotAll, stringot_simps])
+          (fun om => hreal sS.idealDelivered sF rfl rfl om)
+          { hI with
+            base := { hI.base with
+              del_iff := iff_of_false (by simp [hnd]) fun ⟨_, hd, _⟩ => hdel hd }
+            recv_imp := fun _ hc => Option.some.inj hc ▸ hsc }
+  · exact kernelStep_senderMask_pure_all (.inr (.inl .ack)) sS sF
+      (by simp [idealStep_inr, stringOTSim, simDeliverCipher, h0, h1, hcond, stringot_simps])
+      (fun _ => by simp [realStep_outer_deliverCipher_eq, coupledRealState, h0, h1, hcond]) hI
 
 private theorem step_bothHonest_abort (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C)
@@ -329,13 +341,14 @@ theorem eval_exec_bothHonest (len : ℕ → ℕ) {C : Finset (Fin 2)}
       · exact step_bothHonest_party1 len κ h0 h1 x hs
     · exact step_inr_inl i x hs
     · cases nq with
-      | deliverCipher =>
+      | readCipher =>
         cases hsc : sS.sentCipher with
-        | some _ => exact step_outer_deliverCipher_noop_senderMask h0 (Or.inl (by simp [hsc])) hs
+        | some _ => exact step_outer_readCipher_noop_senderMask h0 (Or.inl (by simp [hsc])) hs
         | none =>
           cases hsm : sF.ot.senderMsgs with
-          | none => exact step_outer_deliverCipher_noop_senderMask h0 (Or.inr hsm) hs
-          | some _ => exact step_bothHonest_deliverCipher_active len κ h0 h1 hs hsc hsm
+          | none => exact step_outer_readCipher_noop_senderMask h0 (Or.inr hsm) hs
+          | some _ => exact step_bothHonest_readCipher_active len κ h0 h1 hs hsc hsm
+      | deliverCipher => exact step_bothHonest_deliverCipher len κ h0 h1 hs
       | corruptCipher c => exact step_outer_corruptCipher_noop h0 c hs
       | abort => exact step_bothHonest_abort len κ h0 h1 hs
     · rcases sq with ⟨i, x⟩ | bq
