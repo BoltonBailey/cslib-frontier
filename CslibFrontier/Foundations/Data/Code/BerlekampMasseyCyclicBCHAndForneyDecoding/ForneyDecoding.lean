@@ -622,6 +622,29 @@ theorem LFSRConfig.coeff_connectionPoly (R : LFSRConfig F) (j : ℕ) :
   simp only [coeff_monomial_apply, sum_ite_eq, mem_range]
   exact ite_eq_left_iff.mpr fun hj => (R.conn_eq_zero_of_gt j (by omega)).symm
 
+open Polynomial in
+/-- A Berlekamp–Massey step subtracts a multiple of the shifted reference polynomial from the
+connection polynomial. The multiple is zero when the discrepancy is. -/
+theorem connectionPoly_bmStep [DecidableEq F] (st : BMState F) (s : ℕ → F) (m : ℕ)
+    (hbal : st.cur.len + st.prev.len + st.shift ≤ m + 1) :
+    (bmStep st s m).cur.connectionPoly = st.cur.connectionPoly -
+      C (lfsrDiscrepancy st.cur s m * st.prevDisc⁻¹) *
+        (X ^ st.shift * st.prev.connectionPoly) := by
+  ext j
+  simp only [LFSRConfig.coeff_connectionPoly, coeff_sub, coeff_C_mul, coeff_X_pow_mul']
+  unfold bmStep
+  extract_lets d newLen scale coeffs newConn nextCfg
+  by_cases hz : d = 0
+  · rw [ite_eq_left hz, show lfsrDiscrepancy st.cur s m = 0 from hz, zero_mul, zero_mul, sub_zero]
+  rw [ite_eq_right hz]
+  trans newConn j
+  · split_ifs <;> rfl
+  simp only [newConn, coeffs, Array.size_ofFn, Array.getElem_ofFn]
+  by_cases hj : j < newLen + 1
+  · rw [dite_eq_left hj, mul_ite, mul_zero]
+  · rw [dite_eq_right hj, st.cur.conn_eq_zero_of_gt j (by omega), ite_eq_left (by omega),
+      st.prev.conn_eq_zero_of_gt _ (by omega), mul_zero, sub_zero]
+
 /-- The connection and evaluator polynomials assembled from `R = berlekampMasseyLFSR syn (2 * t)`
 satisfy the key equation `lamR * S ≡ omgR (mod X ^ (2 * t))`. -/
 private theorem bmLFSR_syndrome_solves_key_eq [DecidableEq F]

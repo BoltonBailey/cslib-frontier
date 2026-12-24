@@ -112,24 +112,17 @@ private theorem step_ofState (Γ S : F[X]) (s m : ℕ) (st : BMState F)
   dsimp only
   unfold bmStep
   extract_lets d newLen scale coeffs newConn nextCfg
-  have hnext : nextCfg.connectionPoly = st.cur.connectionPoly -
-      C scale * (X ^ st.shift * st.prev.connectionPoly) := by
-    ext j
-    rw [LFSRConfig.coeff_connectionPoly, coeff_sub, LFSRConfig.coeff_connectionPoly,
-      coeff_C_mul, coeff_X_pow_mul', LFSRConfig.coeff_connectionPoly]
-    change newConn j = _
-    simp only [newConn, coeffs, Array.size_ofFn, Array.getElem_ofFn]
-    by_cases hj : j < newLen + 1
-    · rw [dite_eq_left hj]
-      split <;> simp
-    rw [dite_eq_right hj, st.cur.conn_eq_zero_of_gt j (by unfold newLen at hj; omega),
-      ite_eq_left (by unfold newLen at hj; omega),
-      st.prev.conn_eq_zero_of_gt (j - st.shift) (by unfold newLen at hj; omega)]
-    simp
   by_cases hz : d = 0
   · rw [ite_eq_left hz]
     unfold d at hz
     simp [ofState, hz]
+  have hnext : nextCfg.connectionPoly = st.cur.connectionPoly -
+      C scale * (X ^ st.shift * st.prev.connectionPoly) := by
+    rw [← connectionPoly_bmStep st seq m hbal.le]
+    unfold bmStep
+    rw [ite_eq_right hz]
+    dsimp only
+    split_ifs <;> rfl
   rw [ite_eq_right hz]
   by_cases hj : 2 * st.cur.len ≤ m
   · rw [ite_eq_left hj]

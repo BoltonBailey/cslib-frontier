@@ -25,6 +25,8 @@ Strict `module` client tests verifying:
   `ZMod 7`, and `ℚ`, plus symbolic witnesses over `ZMod 2` and `ℚ` (Fibonacci) exercising
   `massey_length_lower_bound`, `bmStep_len_eq`, `berlekampMasseyLFSR_generates_and_minimal`, both
   directions of `berlekampMasseyLFSR_unique_iff`, and `seqHankelMatrix_rank_eq_bmLen`;
+* the shortened run for binary BCH codes: agreement with the full run, a sequence without the
+  squaring relation on which they differ, and the locator of any set of at most `t` errors;
 * fixed-width synthesis at capacity, with spare space, on overflow and at zero capacity;
 * a selection with a repeated error location and an omitted error over `ZMod 7`;
 * the coefficient order and zero padding of the length-three generator matrix over ℕ;
@@ -102,6 +104,34 @@ example :
     rw [boundedBerlekampMassey_eq, ite_eq_left (by decide +kernel),
       Option.some.injEq, LFSRBuffer.mk.injEq]
     decide +kernel
+
+/-- The sequence `1, 1, 0, 1, 1, 0, …`, for which `s (2 * j + 1) = s j ^ 2`. -/
+def seqSquares : ℕ → ZMod 2 := fun j => if j % 3 = 2 then 0 else 1
+
+example : binaryBerlekampMasseyRun seqSquares 3 = berlekampMasseyRun seqSquares 6 :=
+  binaryBerlekampMasseyRun_eq (by decide)
+
+/-- Three steps of the shortened run find the register `1 + X + X ^ 2` of length 2. -/
+example :
+    let R := (binaryBerlekampMasseyRun seqSquares 3).cur
+    R.len = 2 ∧ R.conn 0 = 1 ∧ R.conn 1 = 1 ∧ R.conn 2 = 1 := by
+  decide +kernel
+
+/-- The relation is needed: on `0, 1` the skipped step has a nonzero discrepancy. -/
+example :
+    (binaryBerlekampMasseyRun (fun j => if j = 1 then (1 : ZMod 2) else 0) 1).cur.len = 0 ∧
+      (berlekampMasseyRun (fun j => if j = 1 then (1 : ZMod 2) else 0) 2).cur.len = 2 := by
+  decide +kernel
+
+/-- Any set of at most `t` errors in the zero word is located. -/
+example {F : Type} [Field F] [DecidableEq F] [CharP F 2] {n t : ℕ} (loc : Fin n → F)
+    (hne : ∀ i, loc i ≠ 0) (hinj : Function.Injective loc) (S : Finset (Fin n))
+    (hS : cyclicWordWeight (fun i => if i ∈ S then (1 : F) else 0) ≤ t) :
+    (binaryBerlekampMasseyRun
+        (fun j => ∑ i, (0 + fun i => if i ∈ S then (1 : F) else 0) i * loc i ^ (1 + j))
+        t).cur.connectionPoly = bchErrorLocator loc (fun i => if i ∈ S then (1 : F) else 0) :=
+  (binaryBerlekampMasseyRun_eq_locator loc hne hinj t (fun j => by simp) hS
+    (fun i => by simp) fun _ _ => rfl).2
 
 example : ¬ ∃ R : LFSRConfig (ZMod 2), R.len ≤ 2 ∧ GeneratesSeqPrefix R seqBin7 7 :=
   (boundedBerlekampMassey_eq_none_iff 2 seqBin7 7).mp
