@@ -51,6 +51,8 @@ No primary-source internal theorem/section locators or `register_result` entries
 
 ## Main results
 
+* `Cslib.Crypto.RLWE.BGV.abs_natSmul_coeffs_le`: scaling an integer polynomial by `t` scales its
+  `ℓ_∞` coefficient bound by `t`.
 * `Cslib.Crypto.RLWE.BGV.decrypt_correct`, `Cslib.Crypto.RLWE.BGV.decrypt_encrypt`: bounded-noise
   BGV decryption correctness under `2 * ‖v‖_∞ < q`.
 * `Cslib.Crypto.RLWE.BGV.add_phase_and_noise_le`, `Cslib.Crypto.RLWE.BGV.add_correct`: phase,
@@ -150,7 +152,7 @@ theorem decrypt_correct {d t q : ℕ}
     (by rw [map_add, castPoly_smul_self, add_zero]) hnoise
 
 /-- Scaling an integer polynomial by `t` scales its coefficient bound by `t`. -/
-private theorem abs_natSmul_coeffs_le {d t B : ℕ} {e : Negacyclic ℤ d}
+theorem abs_natSmul_coeffs_le {d t B : ℕ} {e : Negacyclic ℤ d}
     (he : ∀ i : Fin d, |e.coeffs i| ≤ B) (i : Fin d) : |((t : ℤ) • e).coeffs i| ≤ (t * B : ℕ) := by
   simpa only [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul, Int.abs_natCast,
     Nat.cast_mul] using mul_le_mul_of_nonneg_left (he i) (Int.natCast_nonneg t)
