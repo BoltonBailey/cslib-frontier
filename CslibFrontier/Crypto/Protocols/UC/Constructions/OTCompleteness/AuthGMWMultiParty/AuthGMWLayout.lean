@@ -81,6 +81,24 @@ theorem xorPeers_eq_parityOn {n : ℕ} (i : Fin n) (f : Fin n → Bool) :
   ext j
   simp
 
+/-- `xorPeers` congruence on peers `j ≠ i`. -/
+theorem xorPeers_congr {n : ℕ} {i : Fin n} {f g : Fin n → Bool} (h : ∀ j, j ≠ i → f j = g j) :
+    xorPeers i f = xorPeers i g := by
+  rw [xorPeers_eq_parityOn, xorPeers_eq_parityOn]
+  exact parityOn_congr fun j hj => h j (Finset.mem_erase.mp hj).1
+
+/-- Shifting `f` at a single peer `k ≠ i` by `d` shifts `xorPeers i f` by `d`. -/
+theorem xorPeers_update_xor {n : ℕ} {i k : Fin n} (hki : k ≠ i) (f : Fin n → Bool) (d : Bool) :
+    xorPeers i (Function.update f k (f k ^^ d)) = (xorPeers i f ^^ d) := by
+  rw [xorPeers_eq_parityOn, xorPeers_eq_parityOn, parityOn_eq_sum, parityOn_eq_sum]
+  have hmem : k ∈ Finset.univ.erase i := Finset.mem_erase.mpr ⟨hki, Finset.mem_univ k⟩
+  rw [← Finset.add_sum_erase _ _ hmem, ← Finset.add_sum_erase _ f hmem, Function.update_self]
+  have hrest : ∑ x ∈ (Finset.univ.erase i).erase k, Function.update f k (f k ^^ d) x =
+      ∑ x ∈ (Finset.univ.erase i).erase k, f x :=
+    Finset.sum_congr rfl fun x hx => Function.update_of_ne (Finset.mem_erase.mp hx).1 _ _
+  rw [hrest, Bool.add_eq_xor, Bool.add_eq_xor]
+  cases f k <;> cases d <;> cases ∑ x ∈ (Finset.univ.erase i).erase k, f x <;> rfl
+
 private theorem sum_erase_eq_sum_lt_pair {n : ℕ} (g : Fin n → Fin n → Bool) :
     (∑ i : Fin n, ∑ j ∈ Finset.univ.erase i, g i j) =
       ∑ i : Fin n, ∑ j ∈ Finset.univ.filter (i < ·), (g i j + g j i) := by
@@ -197,7 +215,8 @@ private theorem syncKind_toNat_inj {k₁ k₂ : AuthGMWSyncKind} (h : k₁.toNat
   cases k₁ <;> cases k₂ <;> simp only [AuthGMWSyncKind.toNat] at h <;>
     first | rfl | exact congrArg AuthGMWSyncKind.sacMask (by omega) | omega
 
-private theorem syncKind_toNat_lt {κ : ℕ} {k : AuthGMWSyncKind} (hk : k.inBounds κ) :
+/-- Canonical index `k.toNat` is bounded by `κ + 4` whenever `k.inBounds κ`. -/
+theorem syncKind_toNat_lt {κ : ℕ} {k : AuthGMWSyncKind} (hk : k.inBounds κ) :
     k.toNat < κ + 4 := by
   cases k with
   | share | locAnd | cross => simp [AuthGMWSyncKind.toNat]

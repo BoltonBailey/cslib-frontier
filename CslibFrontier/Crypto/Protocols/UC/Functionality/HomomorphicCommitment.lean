@@ -116,6 +116,15 @@ theorem xorBits_update_of_allCommitted {b : ℕ → Option Bool} {ids : List ℕ
   have hs := (List.all_eq_true.mp hall) id hid
   cases h : b id <;> simp [h] at hs hnone
 
+/-- `xorBits` is unchanged under write-once extension when all slots in `ids` are committed. -/
+theorem xorBits_eq_of_mono {b₁ b₂ : ℕ → Option Bool} {ids : List ℕ}
+    (hall : ids.all (fun id => (b₁ id).isSome) = true)
+    (hmono : ∀ id v, b₁ id = some v → b₂ id = some v) :
+    xorBits b₂ ids = xorBits b₁ ids := by
+  refine xorBits_congr fun id hid => ?_
+  obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp ((List.all_eq_true.mp hall) id hid)
+  exact (hmono id v hv).trans hv.symm
+
 /-- Committing a bit at any slot preserves `allCommitted` on any already-committed list. -/
 theorem allCommitted_update_of_allCommitted {b : ℕ → Option Bool} {ids : List ℕ} {id₀ : ℕ}
     {v : Bool} (hall : ids.all (fun id => (b id).isSome) = true) :

@@ -87,13 +87,6 @@ private theorem pair0_edge3_of_lt {i j : Fin 3} (h : i < j) : pair0 (edge3 i j) 
 private theorem pair1_edge3_of_lt {i j : Fin 3} (h : i < j) : pair1 (edge3 i j) = j := by
   fin_cases i <;> fin_cases j <;> first | decide | exact absurd h (by decide)
 
-private theorem pairRoleOf_of_lt {i j : Fin 3} (h : i < j) : pairRoleOf i j = 0 := by
-  simp [pairRoleOf, h]
-
-private theorem pairRoleOf_of_gt {i j : Fin 3} (h : j < i) : pairRoleOf i j = 1 := by
-  have hnl : ¬ i < j := not_lt.mpr (le_of_lt h)
-  simp [pairRoleOf, hnl]
-
 /-- Prove a property of all `(edge, role)` pairs by proving it for all distinct `(i, j)`. -/
 theorem forall_edge_role_of_peers {P : Fin (pairCount 3) → Fin 2 → Prop}
     (h : ∀ i j : Fin 3, i ≠ j → P (edge3 i j) (pairRoleOf i j))

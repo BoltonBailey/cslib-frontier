@@ -242,6 +242,14 @@ theorem pairRoleOf_comm {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
   dsimp only [pairRoleOf]
   split_ifs <;> first | decide | omega
 
+/-- `pairRoleOf i j = 0` when `i < j`. -/
+theorem pairRoleOf_of_lt {n : ℕ} {i j : Fin n} (h : i < j) : pairRoleOf i j = 0 := by
+  simp [pairRoleOf, h]
+
+/-- `pairRoleOf i j = 1` when `j < i`. -/
+theorem pairRoleOf_of_gt {n : ℕ} {i j : Fin n} (h : j < i) : pairRoleOf i j = 1 := by
+  simp [pairRoleOf, not_lt.mpr (le_of_lt h)]
+
 /-- `pairEmb` on `findPair i j hne` maps `pairRoleOf i j` to `i`. -/
 theorem pairEmb_findPair_self {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
     let e := findPair i j hne
