@@ -76,7 +76,7 @@ via `OracleComp.toOuterMeasure_bad_choose_two_le`.
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Section 4.5 (Theorem 4.9).
+  Version 0.6][BonehShoup2023], Section 4.5 (Theorem 4.9) and Exercise 7.8 (p. 279).
 * [M. Luby, C. Rackoff, *How to Construct Pseudorandom Permutations from Pseudorandom
   Functions*][LubyRackoff1988].
 -/
@@ -377,10 +377,10 @@ theorem randomFunctionGame_apply_le_feistel3HashIdealGame {seed₁ : PMF K₁} {
   exact add_le_add le_rfl (tsum_seed_toOuterMeasure_hasCollision_le hh₁ hQ)
 
 /-- **Information-theoretic 3-round Feistel bound with Δ-universal Round 1** ([BonehShoup2023],
-Section 4.5.1; [LubyRackoff1988]): when Round 1 is drawn from an `ε`-almost-Δ-universal hash
-family and Rounds 2 and 3 are independent uniform random functions on `G`, any `Q`-query adaptive
-adversary has distinguishing advantage against a uniform random function on `G × G` at most
-`Q.choose 2 * ε.toReal + Q.choose 2 / |G|`. -/
+Section 4.5 and Exercise 7.8 (p. 279); [LubyRackoff1988]): when Round 1 is drawn from an
+`ε`-almost-Δ-universal hash family and Rounds 2 and 3 are independent uniform random functions on
+`G`, any `Q`-query adaptive adversary has distinguishing advantage against a uniform random
+function on `G × G` at most `Q.choose 2 * ε.toReal + Q.choose 2 / |G|`. -/
 theorem advantage_feistel3HashIdealGame_randomFunctionGame_le
     {seed₁ : PMF K₁} {h₁ : K₁ → G → G} {ε : ℝ≥0∞} (hh₁ : IsDeltaUniversalHash seed₁ h₁ ε)
     (hε : ε ≠ ⊤) {program : OracleComp (fun _ : G × G => G × G) Bool} {Q : ℕ}

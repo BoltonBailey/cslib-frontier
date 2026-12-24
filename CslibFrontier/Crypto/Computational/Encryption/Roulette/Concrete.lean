@@ -18,7 +18,7 @@ import CslibFrontier.Probability.PMF.Support
 
 Quantitative winning-probability bounds and deterministic spin-recovery attacks complementing
 `CslibFrontier.Crypto.Computational.Encryption.Roulette` ([BonehShoup2023], Section 2.2.4,
-Attack Game 2.4, Theorem 2.9, pp. 22–24):
+Attack Game 2.1, Figure 2.4, Theorem 2.9, pp. 22-24):
 
 * **Explicit winning-probability bounds** (`succProbability_rouletteExperiment_le`,
   `succProbability_rouletteDEMExperiment_le`):

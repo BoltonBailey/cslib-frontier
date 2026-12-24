@@ -107,7 +107,7 @@ theorem nonemptyBlockWordValid_append {width ℓ : ℕ → ℕ} {n : ℕ}
   exact Bool.and_eq_true_iff.mpr
     ⟨decide_eq_true hNonempty, boundedBlockWordValid_append halign hlen hb⟩
 
-/-- Block extendability as in Definition 6.4 of [BonehShoup2023], v0.6, §6.5, printed p. 231.
+/-- Block extendability as in Definition 6.4 of [BonehShoup2023], v0.6, §6.5, printed p. 232.
 Appending the same whole block to two valid messages that collide preserves their collision.
 The validity test describes the smaller domain, before appending the block. -/
 @[expose] def IsBlockExtendableOn (blockWidth : ℕ → ℕ) (valid : ℕ → List Bool → Bool)

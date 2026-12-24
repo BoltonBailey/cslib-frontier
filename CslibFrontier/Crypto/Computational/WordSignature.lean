@@ -32,7 +32,7 @@ any security parameter:
   queries `S.signingOracle sk` on arbitrary messages, and wins by outputting any valid `(msg, sig)`
   pair whose message `msg` was never queried to the signing oracle
   (`[GoldwasserMicaliRivest1988]`, Section 3; `[Rompel1990]`; `[BonehShoup2023]`, Section 13.1,
-  Attack Game 13.1 and Definition 13.1).
+  Attack Game 13.1 and Definition 13.2).
 * **Restriction to `n`-bit messages (`WordSignatureScheme.toSignatureScheme`,
   `WordSignatureScheme.EUFCMA.toSignatureScheme`)**: every `WordSignatureScheme` restricts to a
   `SignatureScheme` with the same `keyGen`, `sign`, and `verify`. `SignatureScheme.eufCmaGame`
@@ -73,7 +73,7 @@ any security parameter:
   Chosen-Message Attacks*][GoldwasserMicaliRivest1988]
 * [J. Rompel, *One-Way Functions are Necessary and Sufficient for Secure Signatures*][Rompel1990]
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 13.1 (Attack Game 13.1 and Definition 13.1) and Section 13.2.1.
+  Section 13.1 (Definitions 13.1-13.2 and Attack Game 13.1) and Section 13.2.1.
 -/
 
 @[expose] public section
