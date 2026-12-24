@@ -58,10 +58,11 @@ private theorem computableInPolyTime_solveBits {γ : Type} {enc : γ ↪ List Bo
   exact hbase.comp hq
 
 private theorem jointWL1_iter_bounds (x : GraphIsomorphismInstance) (r : ℕ) :
-    let n := x.first.distinctVertices.length
+    let nG := x.first.distinctVertices.length
+    let nH := x.second.distinctVertices.length
     let st := (jointWL1Step x)^[r] (jointWL1Init x)
-    st.colorsG.length = n ∧ st.colorsH.length = n ∧
-      (∀ c ∈ st.colorsG, c ≤ n + n) ∧ (∀ c ∈ st.colorsH, c ≤ n + n) := by
+    st.colorsG.length = nG ∧ st.colorsH.length = nH ∧
+      (∀ c ∈ st.colorsG, c ≤ nG + nH) ∧ (∀ c ∈ st.colorsH, c ≤ nG + nH) := by
   induction r with
   | zero =>
     dsimp only [Function.iterate_zero_apply, jointWL1Init]
@@ -78,14 +79,18 @@ private theorem jointWL1_iter_bounds (x : GraphIsomorphismInstance) (r : ℕ) :
     · obtain ⟨_, _, rfl⟩ := List.mem_map.1 hc
       exact List.idxOf_le_length.trans (by simp)
 
-private theorem computableInPolyTime_wl1Sigs (fG : GraphIsomorphismInstance × WL1PairState → Graph)
+private theorem computableInPolyTime_wl1Sigs
+    (fG : GraphIsomorphismInstance × WL1PairState → Graph)
+    (fn : GraphIsomorphismInstance × WL1PairState → ℕ)
     (fc : GraphIsomorphismInstance × WL1PairState → List ℕ)
     (hG : ComputableInPolyTime fG (encProd encGraphIsomorphism encWL1PairState) encGraph)
+    (hn : ComputableInPolyTime fn (encProd encGraphIsomorphism encWL1PairState) encUnary)
     (hc : ComputableInPolyTime fc (encProd encGraphIsomorphism encWL1PairState)
       (encList encUnary)) :
     ComputableInPolyTime
-      (fun p => (List.range p.1.first.distinctVertices.length).map
-        (wl1Sig (fG p) p.1.first.distinctVertices.length (fc p)))
+      (fun p => (List.range (fn p)).map
+        (wl1Sig (fG p) (fn p)
+          (p.1.first.distinctVertices.length + p.1.second.distinctVertices.length) (fc p)))
       (encProd encGraphIsomorphism encWL1PairState) (encList (encList encUnary)) := by
   polytime [wl1Sig]
 
@@ -93,14 +98,18 @@ private theorem computableInPolyTime_jointWL1Step :
     ComputableInPolyTime (fun p : GraphIsomorphismInstance × WL1PairState => jointWL1Step p.1 p.2)
       (encProd encGraphIsomorphism encWL1PairState) encWL1PairState := by
   unfold jointWL1Step
-  have hsigsG := computableInPolyTime_wl1Sigs (·.1.first) (·.2.colorsG) (by polytime) (by polytime)
-  have hsigsH := computableInPolyTime_wl1Sigs (·.1.second) (·.2.colorsH) (by polytime) (by polytime)
+  have hsigsG := computableInPolyTime_wl1Sigs (·.1.first) (·.1.first.distinctVertices.length)
+    (·.2.colorsG) (by polytime) (by polytime) (by polytime)
+  have hsigsH := computableInPolyTime_wl1Sigs (·.1.second) (·.1.second.distinctVertices.length)
+    (·.2.colorsH) (by polytime) (by polytime) (by polytime)
   have hpal := listAppend' hsigsG hsigsH
   have hidx : ComputableInPolyTime
       (fun q : (GraphIsomorphismInstance × WL1PairState) × List ℕ =>
-        (let n := q.1.1.first.distinctVertices.length
-         (List.range n).map (wl1Sig q.1.1.first n q.1.2.colorsG) ++
-           (List.range n).map (wl1Sig q.1.1.second n q.1.2.colorsH)).idxOf q.2)
+        (let nG := q.1.1.first.distinctVertices.length
+         let nH := q.1.1.second.distinctVertices.length
+         let P := nG + nH
+         (List.range nG).map (wl1Sig q.1.1.first nG P q.1.2.colorsG) ++
+           (List.range nH).map (wl1Sig q.1.1.second nH P q.1.2.colorsH)).idxOf q.2)
       (encProd (encProd encGraphIsomorphism encWL1PairState) (encList encUnary)) encUnary := by
     have h0 := idxOfWithInput (hpal.comp (fst _ _)) (snd _ _)
     convert h0 using 1
@@ -119,8 +128,10 @@ private theorem computableInPolyTime_jointWL1Final {γ : Type} {enc : γ ↪ Lis
       (bound := fun x => 16 * ((encGraphIsomorphism x).length + 1) ^ 2)
       (PolyBounded.of_forall_le 16 2 fun _ => le_rfl) fun x i _ => ?_
     obtain ⟨hlenG, hlenH, hbG, hbH⟩ := jointWL1_iter_bounds x i
-    have hn_le : x.first.distinctVertices.length ≤ (encGraphIsomorphism x).length := by
-      have hlen := x.first.length_distinctVertices_le
+    have hn_le : x.first.distinctVertices.length + x.second.distinctVertices.length ≤
+        (encGraphIsomorphism x).length := by
+      have hlen1 := x.first.length_distinctVertices_le
+      have hlen2 := x.second.length_distinctVertices_le
       enc_len [encGraphIsomorphism_apply]
     have h1 := length_encList_unary_le hlenG.le hbG
     have h2 := length_encList_unary_le hlenH.le hbH

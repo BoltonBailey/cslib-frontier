@@ -77,6 +77,7 @@ theorem isTwinAffineResolved_of_iso {V W : Type*} [Fintype V] [Fintype W]
 /-! ### Index-isomorphism context, twin pairs, satisfiability, and solution decoding -/
 
 private structure IsoPerm (x : GraphIsomorphismInstance) where
+  hnH : x.second.distinctVertices.length = x.first.distinctVertices.length
   σ₀ : Equiv.Perm (Fin x.first.distinctVertices.length)
   hσ₀ : ∀ i j, x.second.adjIndex (σ₀ i).val (σ₀ j).val = x.first.adjIndex i.val j.val
 
@@ -113,7 +114,27 @@ private def gadgetMatchPred (x : GraphIsomorphismInstance) (a : List Bool) (u v�
 private theorem IsoPerm.equivariant {x : GraphIsomorphismInstance} (ctx : IsoPerm x)
     (i : Fin x.first.distinctVertices.length) :
     (jointWL1Final x).colorsH.getD (ctx.σ₀ i).val 0 = (jointWL1Final x).colorsG.getD i.val 0 :=
-  jointWL1Final_equivariant ctx.σ₀ ctx.hσ₀ i
+  jointWL1Final_equivariant ctx.hnH ctx.σ₀ ctx.hσ₀ i
+
+private theorem IsoPerm.colorsG_lt {x : GraphIsomorphismInstance} (ctx : IsoPerm x)
+    (i : Fin x.first.distinctVertices.length) :
+    (jointWL1Final x).colorsG.getD i.val 0 <
+      x.first.distinctVertices.length + x.first.distinctVertices.length :=
+  (jointWL1_colorsG_lt x _ i).trans_eq (by rw [ctx.hnH])
+
+private theorem twinAffineSystem_rows_of_eq {x : GraphIsomorphismInstance}
+    (hnH : x.second.distinctVertices.length = x.first.distinctVertices.length) :
+    let G := x.first
+    let n := G.distinctVertices.length
+    let st := jointWL1Final x
+    (twinAffineSystem x).rows =
+      (gadgetColors G n st.colorsG).flatMap fun gk =>
+        let v₀ := (classVerts n st.colorsG gk).headD 0
+        ((twinColors G n st.colorsG).filter fun tk =>
+          let TG := classVerts n st.colorsG tk
+          G.adjIndex v₀ (TG.getD 0 0) != G.adjIndex v₀ (TG.getD 1 0)).map
+            (twinAffineEqRow G x.second n st.colorsG st.colorsH gk) := by
+  simp only [twinAffineSystem, hnH, decide_true, ↓reduceIte]
 
 private theorem IsoPerm.colorsH_mem_iff {x : GraphIsomorphismInstance} (ctx : IsoPerm x) (k w : ℕ) :
     w ∈ classVerts x.first.distinctVertices.length (jointWL1Final x).colorsH k ↔
@@ -246,9 +267,9 @@ theorem satisfiable_twinAffineSystem {x : GraphIsomorphismInstance}
   let G := x.first
   let H := x.second
   let n := G.distinctVertices.length
-  obtain ⟨σ₀, hσ₀⟩ := (mem_GraphIsomorphism_iff_exists_perm
-    (length_distinctVertices_eq_of_mem_GraphIsomorphism hiso)).1 hiso
-  let ctx : IsoPerm x := ⟨σ₀, hσ₀⟩
+  have hnH := length_distinctVertices_eq_of_mem_GraphIsomorphism hiso
+  obtain ⟨σ₀, hσ₀⟩ := (mem_GraphIsomorphism_iff_exists_perm hnH).1 hiso
+  let ctx : IsoPerm x := ⟨hnH, σ₀, hσ₀⟩
   let st := jointWL1Final x
   let aStar₁ : List Bool := (List.range n).map fun i =>
     let CH := classVerts n st.colorsH (st.colorsG.getD i 0)
@@ -256,9 +277,9 @@ theorem satisfiable_twinAffineSystem {x : GraphIsomorphismInstance}
   let aStar₂ : List Bool := (List.range n).map fun v =>
     let CH := classVerts n st.colorsH (st.colorsG.getD v 0)
     if hv : v < n then decide ((σ₀ ⟨v, hv⟩).val = CH.headD 0) else false
-  refine ⟨aStar₁ ++ aStar₂, by simp [twinAffineSystem, aStar₁, aStar₂, G, n], ?_⟩
+  refine ⟨aStar₁ ++ aStar₂, by simp [twinAffineSystem, hnH, aStar₁, aStar₂, G, n], ?_⟩
   intro e he
-  dsimp only [twinAffineSystem] at he
+  rw [twinAffineSystem_rows_of_eq hnH] at he
   obtain ⟨gk, hgk_mem, he'⟩ := List.mem_flatMap.1 he
   obtain ⟨tk, htk_filt, rfl⟩ := List.mem_map.1 he'
   simp only [List.mem_filter, twinColors, gadgetColors, List.mem_range] at hgk_mem htk_filt
@@ -298,7 +319,8 @@ theorem satisfiable_twinAffineSystem {x : GraphIsomorphismInstance}
   rw [hbit1, hfilt, Finset.sum_singleton, ← hiStar_eq, tp.adjIndex_w1 iStar hiStar_opp]
   exact (show ∀ s bS b₀ : Bool, s + (bS + b₀) = (b₀ != s + bS) by decide) _ _ _
 
-private theorem twinAffineCandidatePerm_getD (x : GraphIsomorphismInstance) (a : List Bool)
+private theorem twinAffineCandidatePerm_getD {x : GraphIsomorphismInstance}
+    (hnH : x.second.distinctVertices.length = x.first.distinctVertices.length) (a : List Bool)
     (i : Fin x.first.distinctVertices.length) :
     let n := x.first.distinctVertices.length
     let st := jointWL1Final x
@@ -312,7 +334,7 @@ private theorem twinAffineCandidatePerm_getD (x : GraphIsomorphismInstance) (a :
         if ((!decide (i.val = u₀)) ^^ a.getD u₀ false) then CH.getD 1 0 else CH.getD 0 0
       else
         (CH.find? (gadgetMatchPred x a i.val (CG.headD 0))).getD 0 := by
-  change ((List.range x.first.distinctVertices.length).map _).getD i.val 0 = _
+  simp only [twinAffineCandidatePerm, hnH, decide_true, ↓reduceIte]
   rw [List.getD_eq_getElem _ _ (by simp [i.isLt]), List.getElem_map, List.getElem_range]
   rfl
 
@@ -328,7 +350,7 @@ private theorem twinAffineCandidatePerm_getD_of_twin {x : GraphIsomorphismInstan
       (jointWL1Final x).colorsG tk).length = 2 := by
     rw [tp.hTG]
     rfl
-  rw [twinAffineCandidatePerm_getD]
+  rw [twinAffineCandidatePerm_getD ctx.hnH]
   dsimp only
   rw [htk]
   simp only [hlen2, show decide (2 = 1) = false from rfl, Bool.false_eq_true, ↓reduceIte, ht]
@@ -396,9 +418,9 @@ private theorem twinAffineCandidatePerm_gadget_spec {x : GraphIsomorphismInstanc
         rw [wl1Class_eq_of_colorsG_eq (tp.hcol_u1.trans tp.hcol_u0.symm), (tp.equitable_G rfl).2]
         exact bne_eq_true_iff_toNat_add_eq_one.1 hact
       have hrow_eq := (twinAffineEqRow_holds_iff G x.second st.colorsG st.colorsH gk tk
-        tp.u₀.isLt tp.hTG tp.hTH a).1 (ha _ (List.mem_flatMap.2 ⟨gk, List.mem_filter.2
-          ⟨List.mem_range.2 (jointWL1_colorsG_lt x (n + n) u), hug⟩,
-          List.mem_map.2 ⟨tk, List.mem_filter.2 ⟨htk_mem, hact_raw⟩, rfl⟩⟩))
+        tp.u₀.isLt tp.hTG tp.hTH a).1 (ha _ (twinAffineSystem_rows_of_eq ctx.hnH ▸
+          List.mem_flatMap.2 ⟨gk, List.mem_filter.2 ⟨List.mem_range.2 (ctx.colorsG_lt u), hug⟩,
+            List.mem_map.2 ⟨tk, List.mem_filter.2 ⟨htk_mem, hact_raw⟩, rfl⟩⟩))
       have hcomb_bit := hwComb_adj (x.first.vertexEquiv tp.u₁) ht_u1 hcard1_v0
       simp only [Finset.sum_map, Equiv.toEmbedding_apply, G, hadj_dec] at hcomb_bit
       have htarg_bit := hwTarget_xor (x.first.vertexEquiv tp.u₁) ht_u1
@@ -417,7 +439,7 @@ private theorem twinAffineCandidatePerm_gadget_spec {x : GraphIsomorphismInstanc
   obtain ⟨zFound, hzFound⟩ := Option.isSome_iff_exists.1 (List.find?_isSome.2
     ⟨(ctx.σ₀ uTarget).val, (ctx.colorsH_mem_iff gk _).2 ⟨uTarget, rfl, huTarget_mem⟩, hpred_zT⟩)
   have hperm_eq : (twinAffineCandidatePerm x a).getD u.val 0 = zFound := by
-    rw [twinAffineCandidatePerm_getD]
+    rw [twinAffineCandidatePerm_getD ctx.hnH]
     simp only [decide_eq_false (Nat.ne_of_gt (Nat.lt_of_lt_of_le Nat.one_lt_two hug'.1)),
       hug'.2, Bool.false_eq_true, ↓reduceIte]
     exact congrArg (Option.getD · 0) hzFound
@@ -441,7 +463,7 @@ private theorem twinAffineCandidatePerm_mem_classVerts {x : GraphIsomorphismInst
   let st := jointWL1Final x
   let k := st.colorsG.getD i.val 0
   by_cases h1 : (classVerts n st.colorsG k).length = 1
-  · rw [twinAffineCandidatePerm_getD]
+  · rw [twinAffineCandidatePerm_getD ctx.hnH]
     dsimp only
     rw [show (classVerts n st.colorsG (st.colorsG.getD i.val 0)).length = 1 from h1]
     simp only [decide_true, ↓reduceIte]
@@ -504,7 +526,7 @@ private theorem twinAffineCandidatePerm_injective {x : GraphIsomorphismInstance}
       have htk := (isTwinColor_iff x jt).2 ht_ind
       obtain ⟨tp⟩ := ctx.exists_twinPair htk
       have htk_mem : st.colorsG.getD jt.val 0 ∈ twinColors G n st.colorsG :=
-        List.mem_filter.2 ⟨List.mem_range.2 (jointWL1_colorsG_lt x (n + n) jt), htk⟩
+        List.mem_filter.2 ⟨List.mem_range.2 (ctx.colorsG_lt jt), htk⟩
       obtain ⟨_, hv0_lt, hv0_col, _⟩ := ctx.gadget_heads hug1
       have hcnt_v0 := tp.equitable_G (v₁ := i₁)
         (v₂ := ⟨(classVerts n st.colorsG k).headD 0, hv0_lt⟩) hv0_col.symm
@@ -561,7 +583,7 @@ private theorem verifyPermIdx_adj_gadget_twin {x : GraphIsomorphismInstance}
   have hperm_j := twinAffineCandidatePerm_getD_of_twin tp a htk_def htk_j
   by_cases hact : (G.adjIndex v₀ tp.u₀.val != G.adjIndex v₀ tp.u₁.val) = true
   · have htk_mem : tk ∈ twinColors G n st.colorsG :=
-      List.mem_filter.2 ⟨List.mem_range.2 (htk_def ▸ jointWL1_colorsG_lt x (n + n) j), htk_j⟩
+      List.mem_filter.2 ⟨List.mem_range.2 (htk_def ▸ ctx.colorsG_lt j), htk_j⟩
     have hz_w1 := (twinAffineCandidatePerm_gadget_spec hx ctx ha hug_i).2 tp htk_mem hact
     rw [bne_eq_true_iff_toNat_add_eq_one.1 hact] at hcnt_G hcnt_H
     have hi_opp := bool_eq_not_of_toNat_add_eq_one hcnt_G
@@ -628,7 +650,7 @@ theorem verifyPermIdx_twinAffineCandidatePerm {x : GraphIsomorphismInstance}
   let st := jointWL1Final x
   have hnH := length_distinctVertices_eq_of_mem_GraphIsomorphism hiso
   obtain ⟨σ₀, hσ₀⟩ := (mem_GraphIsomorphism_iff_exists_perm hnH).1 hiso
-  let ctx : IsoPerm x := ⟨σ₀, hσ₀⟩
+  let ctx : IsoPerm x := ⟨hnH, σ₀, hσ₀⟩
   have hperm_mem := twinAffineCandidatePerm_mem_classVerts hx ctx ha
   have hperm_inj := twinAffineCandidatePerm_injective hx ctx ha
   let pG (k : Fin n) : Fin n :=
@@ -643,7 +665,7 @@ theorem verifyPermIdx_twinAffineCandidatePerm {x : GraphIsomorphismInstance}
     rw [← ctx.equivariant (pG k), congrArg Fin.val (σ₀.apply_symm_apply _)]
     exact (mem_classVerts_iff.1 (hperm_mem k)).2
   have hperm_len : (twinAffineCandidatePerm x a).length = x.first.distinctVertices.length := by
-    simp [twinAffineCandidatePerm]
+    simp [twinAffineCandidatePerm, hnH]
   simp only [verifyPermIdx, hnH, hperm_len, Bool.and_eq_true, List.all_eq_true, List.mem_range,
     Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq]
   refine ⟨⟨⟨trivial, trivial⟩, fun i hi => ⟨(mem_classVerts_iff.1 (hperm_mem ⟨i, hi⟩)).1,

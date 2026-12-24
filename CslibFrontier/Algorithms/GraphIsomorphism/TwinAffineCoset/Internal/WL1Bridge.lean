@@ -277,17 +277,18 @@ private theorem classVerts_any_eq_decide {n : ℕ} {c : List ℕ} {k j : ℕ} (h
 
 private theorem wl1Sig_mem_palette (x : GraphIsomorphismInstance) (st : WL1PairState)
     (i : Fin x.first.distinctVertices.length) :
-    let n := x.first.distinctVertices.length
-    wl1Sig x.first n st.colorsG i.val ∈
-      (List.range n).map (wl1Sig x.first n st.colorsG) ++
-        (List.range n).map (wl1Sig x.second n st.colorsH) :=
+    let nG := x.first.distinctVertices.length
+    let nH := x.second.distinctVertices.length
+    wl1Sig x.first nG (nG + nH) st.colorsG i.val ∈
+      (List.range nG).map (wl1Sig x.first nG (nG + nH) st.colorsG) ++
+        (List.range nH).map (wl1Sig x.second nH (nG + nH) st.colorsH) :=
   List.mem_append_left _ (List.mem_map.2 ⟨i.val, List.mem_range.2 i.isLt, rfl⟩)
 
-/-- Every color ID produced by `jointWL1Step` iteration is strictly less than `2 * n`. -/
+/-- Every color ID produced by `jointWL1Step` iteration is strictly less than `nG + nH`. -/
 theorem jointWL1_colorsG_lt (x : GraphIsomorphismInstance) :
     ∀ (r : ℕ) (i : Fin x.first.distinctVertices.length),
       ((jointWL1Step x)^[r] (jointWL1Init x)).colorsG.getD i.val 0 <
-        x.first.distinctVertices.length + x.first.distinctVertices.length
+        x.first.distinctVertices.length + x.second.distinctVertices.length
   | 0, i => by
     dsimp only [Function.iterate_zero_apply, jointWL1Init]
     rw [List.getD_eq_getElem _ _ (by simp [i.isLt]), List.getElem_replicate]
@@ -301,6 +302,7 @@ theorem jointWL1_colorsG_lt (x : GraphIsomorphismInstance) :
     simpa using List.idxOf_lt_length_of_mem (wl1Sig_mem_palette x _ i)
 
 private theorem jointWL1_equivariant {x : GraphIsomorphismInstance}
+    (hnH : x.second.distinctVertices.length = x.first.distinctVertices.length)
     (σ : Equiv.Perm (Fin x.first.distinctVertices.length))
     (hσ : ∀ i j : Fin x.first.distinctVertices.length,
       x.second.adjIndex (σ i).val (σ j).val = x.first.adjIndex i.val j.val) :
@@ -309,20 +311,23 @@ private theorem jointWL1_equivariant {x : GraphIsomorphismInstance}
         ((jointWL1Step x)^[r] (jointWL1Init x)).colorsG.getD i.val 0
   | 0, i => by
     dsimp only [Function.iterate_zero_apply, jointWL1Init]
-    rw [List.getD_eq_getElem _ _ (by simp), List.getD_eq_getElem _ _ (by simp)]
+    rw [List.getD_eq_getElem _ _ (by simp [hnH]), List.getD_eq_getElem _ _ (by simp)]
     simp
   | r + 1, i => by
     rw [Function.iterate_succ_apply']
     let st := (jointWL1Step x)^[r] (jointWL1Init x)
-    let n := x.first.distinctVertices.length
-    have ih := jointWL1_equivariant σ hσ r
-    have hsig_eq : wl1Sig x.second n st.colorsH (σ i).val = wl1Sig x.first n st.colorsG i.val := by
+    let nG := x.first.distinctVertices.length
+    let nH := x.second.distinctVertices.length
+    have ih := jointWL1_equivariant hnH σ hσ r
+    have hsig_eq : wl1Sig x.second nH (nG + nH) st.colorsH (σ i).val =
+        wl1Sig x.first nG (nG + nH) st.colorsG i.val := by
       unfold wl1Sig
       rw [ih i]
       congr 1
       refine List.map_congr_left fun k _ => ?_
-      rw [List.countP_range_eq_card_filter, List.countP_range_eq_card_filter]
-      refine Finset.card_bij (fun (j : Fin n) _ => σ.symm j)
+      rw [show nH = nG from hnH, List.countP_range_eq_card_filter,
+        List.countP_range_eq_card_filter]
+      refine Finset.card_bij (fun (j : Fin nG) _ => σ.symm j)
         (fun j hj => by
           simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
           have h1 := hσ i (σ.symm j)
@@ -334,18 +339,19 @@ private theorem jointWL1_equivariant {x : GraphIsomorphismInstance}
           simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
           rwa [hσ i j, ih j], σ.symm_apply_apply j⟩)
     dsimp only [jointWL1Step]
-    rw [List.getD_eq_getElem _ _ (by simp), List.getD_eq_getElem _ _ (by simp)]
+    rw [List.getD_eq_getElem _ _ (by simp [hnH]), List.getD_eq_getElem _ _ (by simp)]
     simp only [List.getElem_map, List.getElem_range]
     exact congrArg (fun s => List.idxOf s _) hsig_eq
 
-/-- Final joint `1`-WL color arrays satisfy `colorsH[σ i] = colorsG[i]`. -/
+/-- Final joint `1`-WL color arrays on equal-order pairs satisfy `colorsH[σ i] = colorsG[i]`. -/
 theorem jointWL1Final_equivariant {x : GraphIsomorphismInstance}
+    (hnH : x.second.distinctVertices.length = x.first.distinctVertices.length)
     (σ : Equiv.Perm (Fin x.first.distinctVertices.length))
     (hσ : ∀ i j : Fin x.first.distinctVertices.length,
       x.second.adjIndex (σ i).val (σ j).val = x.first.adjIndex i.val j.val)
     (i : Fin x.first.distinctVertices.length) :
     (jointWL1Final x).colorsH.getD (σ i).val 0 = (jointWL1Final x).colorsG.getD i.val 0 :=
-  jointWL1_equivariant σ hσ _ i
+  jointWL1_equivariant hnH σ hσ _ i
 
 private theorem countP_wl1_eq_count_neighbor_map (x : GraphIsomorphismInstance) (r : ℕ)
     (ih : ∀ i₁ i₂ : Fin x.first.distinctVertices.length,
@@ -430,11 +436,10 @@ private theorem jointWL1_colorsG_eq_iff (x : GraphIsomorphismInstance) :
       by_cases hex : ∃ j₀ : Fin n, χ (G.vertexEquiv j₀) = col
       · obtain ⟨j₀, rfl⟩ := hex
         have hget := congrArg (fun l => l.getD (st.colorsG.getD j₀.val 0) 0) hmap
-        have hk_lt : st.colorsG.getD j₀.val 0 < n + n := jointWL1_colorsG_lt x r j₀
         have hlen_m (f : ℕ → ℕ) :
-            st.colorsG.getD j₀.val 0 < ((List.range (n + n)).map f).length := by
-          rw [List.length_map, List.length_range]
-          exact hk_lt
+            st.colorsG.getD j₀.val 0 <
+              ((List.range (n + x.second.distinctVertices.length)).map f).length := by
+          simpa only [List.length_map, List.length_range] using jointWL1_colorsG_lt x r j₀
         rw [List.getD_eq_getElem _ _ (hlen_m _), List.getD_eq_getElem _ _ (hlen_m _),
           List.getElem_map, List.getElem_map, List.getElem_range] at hget
         rw [← hcnt_eq i₁ j₀, ← hcnt_eq i₂ j₀]
@@ -473,7 +478,7 @@ theorem jointWL1Final_colorsG_eq_iff (x : GraphIsomorphismInstance)
   unfold jointWL1Final
   rw [jointWL1_colorsG_eq_iff]
   have hcard : Fintype.card {v // v ∈ x.first.vertices} ≤
-      x.first.distinctVertices.length + x.first.distinctVertices.length := by
+      x.first.distinctVertices.length + x.second.distinctVertices.length := by
     rw [Graph.card_vertexSubtype, ← Graph.length_distinctVertices]
     omega
   exact Setoid.ext_iff.1 (x.first.induced.ker_stableColoring (χ₀ := fun _ => ()) hcard)

@@ -107,6 +107,36 @@ example : twinAffineGIDecide ⟨cycle8Graph, twoC4Graph⟩ = false := by decide
 -- `twinAffineGIDecide` soundly returns `false`.
 example : twinAffineGIDecide ⟨cycle8Graph, cycle8Graph⟩ = false := by decide
 
+-- Unequal-order and dangling-edge regression checks: `jointWL1Final` preserves each graph's own
+-- vertex count without label-0 cloning, dangling-edge leakage, or truncation, and
+-- `twinAffineSystem` / `twinAffineCandidatePerm` / `twinAffineGIDecide` stay clean.
+example :
+    let p3 : Graph := ⟨[0, 1, 2], [(0, 1), (0, 2)]⟩
+    let k2 : Graph := ⟨[0, 1], [(0, 1)]⟩
+    let x : GraphIsomorphismInstance := ⟨p3, k2⟩
+    let st := jointWL1Final x
+    st.colorsG.length = 3 ∧ st.colorsH.length = 2 ∧
+      (twinAffineSystem x).rows = [] ∧ twinAffineCandidatePerm x [] = [] ∧
+      twinAffineGIDecide x = false := by decide
+
+example :
+    let k2 : Graph := ⟨[0, 1], [(0, 1)]⟩
+    let danglingK1 : Graph := ⟨[1], [(0, 1)]⟩
+    let x : GraphIsomorphismInstance := ⟨k2, danglingK1⟩
+    let st := jointWL1Final x
+    st.colorsG.length = 2 ∧ st.colorsH.length = 1 ∧
+      st.colorsH.all (fun c => !st.colorsG.contains c) = true ∧
+      twinAffineGIDecide x = false := by decide
+
+example :
+    let twoK1 : Graph := ⟨[0, 1], []⟩
+    let p3 : Graph := ⟨[0, 1, 2], [(0, 2), (1, 2)]⟩
+    let x : GraphIsomorphismInstance := ⟨twoK1, p3⟩
+    let st := jointWL1Final x
+    st.colorsG.length = 2 ∧ st.colorsH.length = 3 ∧
+      st.colorsH.all (fun c => !st.colorsG.contains c) = true ∧
+      twinAffineGIDecide x = false := by decide
+
 /-! ## Closed 89-vertex rigid `STS(9)` (`AG(2, 3)`) multipede witnesses -/
 
 /-- Canonical `Fin 89` enumeration of the vertices of the `STS(9)` multipede at twist `b`. -/

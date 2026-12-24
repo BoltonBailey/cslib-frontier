@@ -26,7 +26,7 @@ verifier and decider (`verifyPermIdx`, `twinAffineGIDecide`, `verifyPermIdx_soun
 ## Main definitions
 
 * `solveBits`: lexicographically first satisfying assignment extracted via self-reducibility.
-* `WL1PairState`, `jointWL1Final`: `2 * n`-round joint `1`-WL color refinement on graph pairs.
+* `WL1PairState`, `jointWL1Final`: `(nG + nH)`-round joint `1`-WL color refinement on graph pairs.
 * `twinAffineSystem`, `twinAffineCandidatePerm`, `verifyPermIdx`, `twinAffineGIDecide`: dense `𝔽₂`
   twin-flip coset extractor, candidate permutation decoder, adjacency verifier, and GI decider.
 
@@ -64,35 +64,42 @@ open Cslib.Complexity.XORSAT.Dense
 
 /-! ### Joint `1`-WL color refinement and Twin-Affine GI solver -/
 
-/-- Joint 1-WL color arrays `(colorsG, colorsH)` on an `n`-vertex graph pair. -/
+/-- Joint 1-WL color arrays `(colorsG, colorsH)` on a graph pair `(G, H)` of orders `nG` and
+`nH`. -/
 @[ext] structure WL1PairState where
-  /-- Color IDs `< 2 * n` of positions `0, …, n - 1` of `first`. -/
+  /-- Color IDs `< nG + nH` of positions `0, …, nG - 1` of `first`. -/
   colorsG : List ℕ
-  /-- Color IDs `< 2 * n` of positions `0, …, n - 1` of `second`. -/
+  /-- Color IDs `< nG + nH` of positions `0, …, nH - 1` of `second`. -/
   colorsH : List ℕ
   deriving DecidableEq
 
-/-- 1-WL neighbor-color histogram signature of position `u` in `G`. -/
-@[expose] def wl1Sig (G : Graph) (n : ℕ) (c : List ℕ) (u : ℕ) : List ℕ :=
-  c.getD u 0 :: (List.range (n + n)).map fun k =>
+/-- 1-WL neighbor-color histogram signature of position `u` in an `n`-vertex graph `G` over a
+palette of size `P`. -/
+@[expose] def wl1Sig (G : Graph) (n P : ℕ) (c : List ℕ) (u : ℕ) : List ℕ :=
+  c.getD u 0 :: (List.range P).map fun k =>
     (List.range n).countP fun v => G.adjIndex u v && decide (c.getD v 0 = k)
 
-/-- One round of joint 1-WL color refinement on `(x.first, x.second)`. -/
+/-- One round of joint 1-WL color refinement on `(x.first, x.second)` using their respective vertex
+counts `nG := x.first.distinctVertices.length`, `nH := x.second.distinctVertices.length`, and
+combined palette bound `P := nG + nH`. -/
 @[expose] def jointWL1Step (x : GraphIsomorphismInstance) (st : WL1PairState) : WL1PairState :=
-  let n := x.first.distinctVertices.length
-  let sigsG := (List.range n).map (wl1Sig x.first n st.colorsG)
-  let sigsH := (List.range n).map (wl1Sig x.second n st.colorsH)
+  let nG := x.first.distinctVertices.length
+  let nH := x.second.distinctVertices.length
+  let P := nG + nH
+  let sigsG := (List.range nG).map (wl1Sig x.first nG P st.colorsG)
+  let sigsH := (List.range nH).map (wl1Sig x.second nH P st.colorsH)
   let palette := sigsG ++ sigsH
   ⟨sigsG.map palette.idxOf, sigsH.map palette.idxOf⟩
 
-/-- Initial uniform `0`-coloring of `(x.first, x.second)`. -/
+/-- Initial uniform `0`-coloring of `(x.first, x.second)` of lengths
+`(x.first.distinctVertices.length, x.second.distinctVertices.length)`. -/
 @[expose] def jointWL1Init (x : GraphIsomorphismInstance) : WL1PairState :=
-  let n := x.first.distinctVertices.length
-  ⟨List.replicate n 0, List.replicate n 0⟩
+  ⟨List.replicate x.first.distinctVertices.length 0,
+   List.replicate x.second.distinctVertices.length 0⟩
 
-/-- Joint 1-WL coloring after `2 * n` stabilization rounds. -/
+/-- Joint 1-WL coloring after `nG + nH` stabilization rounds on `(x.first, x.second)`. -/
 @[expose] def jointWL1Final (x : GraphIsomorphismInstance) : WL1PairState :=
-  (jointWL1Step x)^[x.first.distinctVertices.length + x.first.distinctVertices.length]
+  (jointWL1Step x)^[x.first.distinctVertices.length + x.second.distinctVertices.length]
     (jointWL1Init x)
 
 /-- Sorted list of vertex positions `< n` having color `k` in `c`. -/
@@ -134,54 +141,65 @@ open Cslib.Complexity.XORSAT.Dense
    G.adjIndex v₀ u₁ != H.adjIndex z₀ w₁⟩
 
 /-- Dense `𝔽₂` linear system of width `2 * n` encoding twin-flip compatibility across all
-non-twin multi-vertex 1-WL color classes of `x`. -/
+non-twin multi-vertex 1-WL color classes of `x`. Returns an empty system of width `2 * n` when
+`x.second.distinctVertices.length ≠ x.first.distinctVertices.length`. -/
 @[expose] def twinAffineSystem (x : GraphIsomorphismInstance) : Input :=
   let G := x.first
   let H := x.second
   let n := G.distinctVertices.length
-  let st := jointWL1Final x
-  ⟨n + n,
-   (gadgetColors G n st.colorsG).flatMap fun gk =>
-     let v₀ := (classVerts n st.colorsG gk).headD 0
-     ((twinColors G n st.colorsG).filter fun tk =>
-       let TG := classVerts n st.colorsG tk
-       G.adjIndex v₀ (TG.getD 0 0) != G.adjIndex v₀ (TG.getD 1 0)).map
-         (twinAffineEqRow G H n st.colorsG st.colorsH gk)⟩
+  if decide (H.distinctVertices.length = n) then
+    let st := jointWL1Final x
+    ⟨n + n,
+     (gadgetColors G n st.colorsG).flatMap fun gk =>
+       let v₀ := (classVerts n st.colorsG gk).headD 0
+       ((twinColors G n st.colorsG).filter fun tk =>
+         let TG := classVerts n st.colorsG tk
+         G.adjIndex v₀ (TG.getD 0 0) != G.adjIndex v₀ (TG.getD 1 0)).map
+           (twinAffineEqRow G H n st.colorsG st.colorsH gk)⟩
+  else
+    ⟨n + n, []⟩
 
 /-- Every row of `twinAffineSystem x` has exact width `2 * n`. -/
 theorem width_twinAffineSystem (x : GraphIsomorphismInstance) :
     Width (twinAffineSystem x).width (twinAffineSystem x).rows := by
   intro e he
   dsimp only [twinAffineSystem] at he ⊢
-  obtain ⟨gk, _, he'⟩ := List.mem_flatMap.1 he
-  obtain ⟨tk, _, rfl⟩ := List.mem_map.1 he'
-  simp [twinAffineEqRow]
+  by_cases h : x.second.distinctVertices.length = x.first.distinctVertices.length
+  · simp only [h, decide_true, ↓reduceIte] at he ⊢
+    obtain ⟨gk, _, he'⟩ := List.mem_flatMap.1 he
+    obtain ⟨tk, _, rfl⟩ := List.mem_map.1 he'
+    simp [twinAffineEqRow]
+  · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte, List.not_mem_nil] at he
 
-/-- Candidate vertex-position bijection reconstructed from a solution `a` of `twinAffineSystem`. -/
+/-- Candidate vertex-position bijection reconstructed from a solution `a` of `twinAffineSystem`.
+Returns `[]` when `x.second.distinctVertices.length ≠ x.first.distinctVertices.length`. -/
 @[expose] def twinAffineCandidatePerm (x : GraphIsomorphismInstance) (a : List Bool) : List ℕ :=
   let G := x.first
   let H := x.second
   let n := G.distinctVertices.length
-  let st := jointWL1Final x
-  let tCols := twinColors G n st.colorsG
-  (List.range n).map fun u =>
-    let k := st.colorsG.getD u 0
-    let CG := classVerts n st.colorsG k
-    let CH := classVerts n st.colorsH k
-    if decide (CG.length = 1) then CH.headD 0
-    else if isTwinColor G n st.colorsG k then
-      let u₀ := CG.getD 0 0
-      if ((!decide (u = u₀)) ^^ a.getD u₀ false) then CH.getD 1 0 else CH.getD 0 0
-    else
-      (CH.find? fun z => tCols.all fun tk =>
-        let TG := classVerts n st.colorsG tk
-        let TH := classVerts n st.colorsH tk
-        let u₀ := TG.getD 0 0
-        let u₁ := TG.getD 1 0
-        let w₁ := TH.getD 1 0
-        if G.adjIndex (CG.headD 0) u₀ != G.adjIndex (CG.headD 0) u₁ then
-          H.adjIndex z w₁ == (G.adjIndex u u₁ ^^ a.getD u₀ false)
-        else true).getD 0
+  if decide (H.distinctVertices.length = n) then
+    let st := jointWL1Final x
+    let tCols := twinColors G n st.colorsG
+    (List.range n).map fun u =>
+      let k := st.colorsG.getD u 0
+      let CG := classVerts n st.colorsG k
+      let CH := classVerts n st.colorsH k
+      if decide (CG.length = 1) then CH.headD 0
+      else if isTwinColor G n st.colorsG k then
+        let u₀ := CG.getD 0 0
+        if ((!decide (u = u₀)) ^^ a.getD u₀ false) then CH.getD 1 0 else CH.getD 0 0
+      else
+        (CH.find? fun z => tCols.all fun tk =>
+          let TG := classVerts n st.colorsG tk
+          let TH := classVerts n st.colorsH tk
+          let u₀ := TG.getD 0 0
+          let u₁ := TG.getD 1 0
+          let w₁ := TH.getD 1 0
+          if G.adjIndex (CG.headD 0) u₀ != G.adjIndex (CG.headD 0) u₁ then
+            H.adjIndex z w₁ == (G.adjIndex u u₁ ^^ a.getD u₀ false)
+          else true).getD 0
+  else
+    []
 
 /-- Exact `O(n²)` bijection and adjacency check on vertex-position map `perm`. -/
 @[expose] def verifyPermIdx (G H : Graph) (perm : List ℕ) : Bool :=
