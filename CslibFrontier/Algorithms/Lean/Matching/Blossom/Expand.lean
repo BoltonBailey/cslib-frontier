@@ -27,8 +27,6 @@ and polynomial-time Christofides `3/2`-approximation for metric TSP.
 
 ## Main results
 
-* `PhaseState.isPartition_of_unwrap`: unwrapping a blossom node into its cycle sub-blossoms
-  preserves `DualState.IsPartition`.
 * `PhaseState.exposedCount_expandStep`: expansion preserves `exposedCount` for any index `idx`.
 * `PhaseState.potential_expandStep_lt`: expanding a zero-weight `inner` blossom strictly decreases
   `potential`.
@@ -546,7 +544,7 @@ private theorem expand_branch_odd {d : OddSetDual n} {δ : Fin n → Fin n → �
 
 /-- Unwrapping a blossom node `Blossom.node w head tail` into its constituent sub-blossoms
 preserves `DualState.IsPartition`. -/
-theorem isPartition_of_unwrap {st₁ st₂ : PhaseState n}
+private theorem isPartition_of_unwrap {st₁ st₂ : PhaseState n}
     (hp₁ : st₁.toDualState.IsPartition)
     {w : ℕ} {head : BlossomSlot (Blossom n) n} {tail : List (BlossomSlot (Blossom n) n)}
     {rest : List (Blossom n)}
@@ -861,33 +859,6 @@ private theorem expand_innerSpec {st : PhaseState n} {δ : Fin n → Fin n → �
 
 /-! ### Main expansion theorems (`exposedCount`, `potential`, `Valid`) -/
 
-private theorem expand_sub_base_mem_endpoints {st : PhaseState n}
-    {head : BlossomSlot (Blossom n) n} {tail : List (BlossomSlot (Blossom n) n)}
-    (hmatched : Blossom.OddSlotsMatched tail) (hhead : head.sub.base ∈ endpoints st.extMatch)
-    {u v : Fin n} {j : ℕ} {fe : ForestEntry n}
-    (hfe : fe ∈ expandOnPath head tail u v j ++ expandOffPath tail j) :
-    fe.blossom.base ∈ endpoints (Blossom.oddSlotEdges tail ++ st.extMatch) := by
-  rw [endpoints_append, Blossom.endpoints_oddSlotEdges hmatched, List.mem_append]
-  obtain ⟨s, hs, heq⟩ := List.mem_map.mp
-    ((expand_blossom_perm head tail u v j).subset (List.mem_map_of_mem hfe))
-  rw [← heq]
-  rcases List.mem_cons.mp hs with rfl | hst
-  · exact Or.inr hhead
-  · exact Or.inl (List.mem_map_of_mem hst)
-
-private theorem expand_rest_base_not_mem_tail {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
-    (hv : st.Valid δ) {idx : ℕ} (hidx : idx < st.entries.length)
-    {head : BlossomSlot (Blossom n) n} {tail : List (BlossomSlot (Blossom n) n)}
-    (hb_eq : st.entries[idx].blossom = .node 0 head tail)
-    {fe : ForestEntry n} (hmem : fe ∈ st.entries) (hne : fe ≠ st.entries[idx]) :
-    fe.blossom.base ∉ tail.map fun s => s.sub.base := by
-  intro hmem_t
-  obtain ⟨s, hs, hbase⟩ := List.mem_map.mp hmem_t
-  have hvb : fe.blossom.base ∈ st.entries[idx].blossom.verts := by
-    rw [hb_eq, Blossom.mem_verts_node_iff]
-    exact ⟨s, List.mem_cons_of_mem _ hs, hbase ▸ Blossom.base_mem_verts _⟩
-  exact hne (hv.unique_entry_of_mem hmem (List.getElem_mem hidx) (Blossom.base_mem_verts _) hvb)
-
 private theorem expand_entry_of_getElem? {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     (hv : st.Valid δ) {idx : ℕ}
     {head : BlossomSlot (Blossom n) n} {tail : List (BlossomSlot (Blossom n) n)} {u v : Fin n}
@@ -906,6 +877,100 @@ private theorem expand_entry_of_getElem? {st : PhaseState n} {δ : Fin n → Fin
     rwa [hfe] at this
   exact ⟨hidx, hfe, hvalid_b⟩
 
+/-- Shared partition, base-permutation, endpoint, and exposed-count accounting for unwrapping
+`st.entries[idx]` (`Blossom.node 0 head tail`), used by both `exposedCount_expandStep` and
+`valid_expandStep`. -/
+private theorem expand_base_accounting {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
+    (hv : st.Valid δ) {idx : ℕ} (hidx : idx < st.entries.length)
+    {head : BlossomSlot (Blossom n) n} {tail : List (BlossomSlot (Blossom n) n)}
+    (hb_eq : st.entries[idx].blossom = .node 0 head tail)
+    (hvalid_b : (Blossom.node 0 head tail).StructValid) (u v : Fin n) (j : ℕ) :
+    let onPath := expandOnPath head tail u v j
+    let offPath := expandOffPath tail j
+    let rest := st.entries.take idx ++ st.entries.drop (idx + 1)
+    let st' : PhaseState n :=
+      ⟨st.vertexPot, st.entries.take idx ++ onPath ++ st.entries.drop (idx + 1) ++ offPath,
+        Blossom.oddSlotEdges tail ++ st.extMatch⟩
+    st'.toDualState.IsPartition ∧
+    (st'.entries.map ForestEntry.blossom).Perm
+      ((head :: tail).map BlossomSlot.sub ++ rest.map ForestEntry.blossom) ∧
+    (st.entries.map ForestEntry.blossom).Perm
+      (Blossom.node 0 head tail :: rest.map ForestEntry.blossom) ∧
+    (endpoints st'.extMatch).Nodup ∧
+    (∀ x ∈ endpoints st'.extMatch, ∃ fe ∈ st'.entries, fe.blossom.base = x) ∧
+    (∀ fe ∈ st.entries, fe.blossom.base ∉ tail.map fun s => s.sub.base) ∧
+    st'.exposedCount = st.exposedCount := by
+  intro onPath offPath rest st'
+  obtain ⟨_, _, _, _, hmatched⟩ := (Blossom.structValid_node_iff 0 head tail).mp hvalid_b
+  obtain ⟨hperm_e, hperm_orig_e⟩ := expandEntries_perm hidx onPath offPath
+  have hperm_b : (st'.entries.map ForestEntry.blossom).Perm
+      ((head :: tail).map BlossomSlot.sub ++ rest.map ForestEntry.blossom) :=
+    (hperm_e.map ForestEntry.blossom).trans <| by
+      rw [List.map_append]
+      exact (expand_blossom_perm head tail u v j).append_right _
+  have hperm_orig : (st.entries.map ForestEntry.blossom).Perm
+      (Blossom.node 0 head tail :: rest.map ForestEntry.blossom) := by
+    simpa only [hb_eq, List.map_cons] using hperm_orig_e.map ForestEntry.blossom
+  have hp' : st'.toDualState.IsPartition := isPartition_of_unwrap hv.isPart hperm_orig hperm_b
+  set tailBases := tail.map fun s => s.sub.base
+  set oldBases := st.entries.map fun fe => fe.blossom.base
+  set newBases := st'.entries.map fun fe => fe.blossom.base
+  have hold_bases : oldBases.Perm (head.sub.base :: rest.map fun fe => fe.blossom.base) := by
+    simpa only [oldBases, List.map_map, Function.comp_def, List.map_cons, Blossom.base_node] using
+      hperm_orig.map Blossom.base
+  have hnew_bases : newBases.Perm (tailBases ++ oldBases) := by
+    have h1 : newBases.Perm
+        ((head.sub.base :: tailBases) ++ rest.map fun fe => fe.blossom.base) := by
+      simpa only [newBases, tailBases, List.map_map, Function.comp_def, List.map_append,
+        List.map_cons] using hperm_b.map Blossom.base
+    have h2 : ((head.sub.base :: tailBases) ++ rest.map fun fe => fe.blossom.base).Perm
+        (tailBases ++ (head.sub.base :: rest.map fun fe => fe.blossom.base)) := by
+      simpa only [List.cons_append] using
+        (List.perm_middle (l₁ := tailBases) (l₂ := rest.map fun fe => fe.blossom.base)
+          (a := head.sub.base)).symm
+    exact h1.trans (h2.trans (hold_bases.symm.append_left tailBases))
+  have hnew_nd : newBases.Nodup := by
+    rw [List.Nodup, List.pairwise_map]
+    have hpw : st'.entries.Pairwise
+        fun fe₁ fe₂ => Disjoint fe₁.blossom.verts fe₂.blossom.verts := by
+      simpa only [toDualState, List.pairwise_map] using hp'.2.1
+    exact hpw.imp fun {fe₁ fe₂} hdisj (hbase : fe₁.blossom.base = fe₂.blossom.base) =>
+      Finset.disjoint_left.mp hdisj (Blossom.base_mem_verts _)
+        (hbase ▸ Blossom.base_mem_verts _)
+  obtain ⟨htail_nd, _, hdisj⟩ := List.nodup_append.mp (hnew_bases.nodup_iff.mp hnew_nd)
+  have hep_eq : endpoints st'.extMatch = tailBases ++ endpoints st.extMatch := by
+    rw [endpoints_append, Blossom.endpoints_oddSlotEdges hmatched]
+  have hold_not_tail : ∀ x ∈ oldBases, x ∉ tailBases := fun x hx hxt => hdisj x hxt x hx rfl
+  refine ⟨hp', hperm_b, hperm_orig, ?_, ?_,
+    fun fe hfe => hold_not_tail fe.blossom.base (List.mem_map_of_mem hfe), ?_⟩
+  · rw [hep_eq, List.nodup_append]
+    refine ⟨htail_nd, hv.extNodup, fun x hxt y hye hxy => ?_⟩
+    obtain ⟨fe, hfe, hfeb⟩ := hv.extBases y hye
+    exact hdisj x hxt y (hfeb ▸ List.mem_map_of_mem hfe) hxy
+  · intro x hx
+    rw [hep_eq, List.mem_append] at hx
+    have hx_mem : x ∈ tailBases ++ oldBases := hx.elim (List.mem_append_left _) fun hxe => by
+      obtain ⟨fe, hfe, hfeb⟩ := hv.extBases x hxe
+      exact List.mem_append_right _ (hfeb ▸ List.mem_map_of_mem hfe)
+    exact List.mem_map.mp (hnew_bases.symm.subset hx_mem)
+  · have hcount_new : st'.exposedCount =
+        newBases.countP fun x => decide (x ∉ endpoints st'.extMatch) := by
+      simp only [exposedCount, newBases, List.countP_map]
+      rfl
+    have hcount_old : st.exposedCount =
+        oldBases.countP fun x => decide (x ∉ endpoints st.extMatch) := by
+      simp only [exposedCount, oldBases, List.countP_map]
+      rfl
+    rw [hcount_new, hcount_old, hnew_bases.countP_eq, List.countP_append, hep_eq]
+    have htail_zero : tailBases.countP (fun x => decide (x ∉ tailBases ++ endpoints st.extMatch)) =
+        0 := List.countP_eq_zero.mpr fun x hx => by
+      simp [List.mem_append, hx]
+    have hold_eq : oldBases.countP (fun x => decide (x ∉ tailBases ++ endpoints st.extMatch)) =
+        oldBases.countP (fun x => decide (x ∉ endpoints st.extMatch)) :=
+      List.countP_congr fun x hx => by
+        simp [List.mem_append, hold_not_tail x hx]
+    rw [htail_zero, Nat.zero_add, hold_eq]
+
 /-- Expanding at any index `idx` preserves `exposedCount` (no-op indices leave `st` unchanged). -/
 theorem exposedCount_expandStep {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     (hv : st.Valid δ) (idx : ℕ) :
@@ -915,40 +980,9 @@ theorem exposedCount_expandStep {st : PhaseState n} {δ : Fin n → Fin n → �
   · rename_i head tail u v hget
     obtain ⟨hidx, hfe, hvalid_b⟩ := expand_entry_of_getElem? hv hget
     have hb_eq : st.entries[idx].blossom = .node 0 head tail := by rw [hfe]
-    have hinner : st.entries[idx].label = .inner := by rw [hfe]
-    obtain ⟨_, _, _, _, _, _, hpm_child⟩ := hv.innerSpec idx hidx hinner
-    obtain ⟨_, _, _, _, hmatched⟩ := (Blossom.structValid_node_iff 0 head tail).mp hvalid_b
-    rw [hb_eq] at hpm_child
-    simp only [exposedCount]
     set j := (head :: tail).findIdx fun s => decide (v ∈ s.sub.verts)
-    set rest := st.entries.take idx ++ st.entries.drop (idx + 1)
-    obtain ⟨hperm_e, hperm_orig⟩ := expandEntries_perm hidx
-      (expandOnPath head tail u v j) (expandOffPath tail j)
-    rw [hperm_e.countP_eq, hperm_orig.countP_eq, List.countP_append, List.countP_cons]
-    have hidx_not_exp : decide (st.entries[idx].blossom.base ∉ endpoints st.extMatch) = false := by
-      rw [hb_eq]
-      exact decide_eq_false (not_not.mpr hpm_child.mem_endpoints_left)
-    have hsub_zero : (expandOnPath head tail u v j ++ expandOffPath tail j).countP
-        (fun fe => decide
-          (fe.blossom.base ∉ endpoints (Blossom.oddSlotEdges tail ++ st.extMatch))) =
-        0 := by
-      rw [List.countP_eq_zero]
-      intro fe hfe_m
-      simp only [decide_eq_true_eq, not_not]
-      exact expand_sub_base_mem_endpoints hmatched
-        (by simpa [Blossom.base_node] using hpm_child.mem_endpoints_left) hfe_m
-    have hrest_eq : rest.countP
-        (fun fe => decide
-          (fe.blossom.base ∉ endpoints (Blossom.oddSlotEdges tail ++ st.extMatch))) =
-        rest.countP (fun fe => decide (fe.blossom.base ∉ endpoints st.extMatch)) := by
-      refine List.countP_congr fun fe hfe_m => ?_
-      have hmem_fe : fe ∈ st.entries := hperm_orig.symm.subset (List.mem_cons_of_mem _ hfe_m)
-      have hne_fe : fe ≠ st.entries[idx] := fun heq =>
-        (List.nodup_cons.mp (hperm_orig.nodup_iff.mp hv.nodup_entries)).1 (heq ▸ hfe_m)
-      have hnot_tail := expand_rest_base_not_mem_tail hv hidx hb_eq hmem_fe hne_fe
-      simp [endpoints_append, Blossom.endpoints_oddSlotEdges hmatched, List.mem_append, hnot_tail]
-    simp only [hidx_not_exp, hsub_zero, Bool.false_eq_true, ↓reduceIte, Nat.add_zero, Nat.zero_add]
-    exact hrest_eq
+    obtain ⟨_, _, _, _, _, _, hexp⟩ := expand_base_accounting hv hidx hb_eq hvalid_b u v j
+    exact hexp
   · rfl
 
 /-- Expanding a zero-weight `inner` blossom strictly decreases `potential` (its outer-vertex count
@@ -1016,7 +1050,7 @@ theorem valid_expandStep {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     obtain ⟨⟨p0, hp0, _, _, _, _, hv_mem, _⟩, _, _, _, _, _, hpm_child⟩ :=
       hv.innerSpec idx hidx hinner
     obtain rfl := Option.some.inj (hpar.symm.trans hp0)
-    obtain ⟨_, _, hsub_disj, _, hmatched⟩ := (Blossom.structValid_node_iff 0 head tail).mp hvalid_b
+    obtain ⟨_, _, _, _, hmatched⟩ := (Blossom.structValid_node_iff 0 head tail).mp hvalid_b
     rw [hb_eq] at hv_mem
     have htight_b : ∀ e ∈ (Blossom.node 0 head tail).allEdges,
         (st.toDualState.toOddSetDual hv.isPart).edgeDual e = 2 * (δ e.1 e.2 : ℤ) :=
@@ -1041,15 +1075,8 @@ theorem valid_expandStep {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     set st' : PhaseState n := ⟨st.vertexPot, entries', extMatch'⟩
     have hperm_sub := expand_blossom_perm head tail u v j
     obtain ⟨hperm_e, hperm_orig_e⟩ := expandEntries_perm hidx onPath offPath
-    have hperm_b : (entries'.map ForestEntry.blossom).Perm
-        ((head :: tail).map BlossomSlot.sub ++ rest.map ForestEntry.blossom) :=
-      (hperm_e.map ForestEntry.blossom).trans <| by
-        rw [List.map_append]
-        exact hperm_sub.append_right _
-    have hperm_orig : (st.entries.map ForestEntry.blossom).Perm
-        (Blossom.node 0 head tail :: rest.map ForestEntry.blossom) := by
-      simpa only [hb_eq, List.map_cons] using hperm_orig_e.map ForestEntry.blossom
-    have hp' : st'.toDualState.IsPartition := isPartition_of_unwrap hv.isPart hperm_orig hperm_b
+    obtain ⟨hp', hperm_b, hperm_orig, hnd_ext', hbases_ext', hold_not_tail, hexp_eq⟩ :=
+      expand_base_accounting hv hidx hb_eq hvalid_b u v j
     have hodd_perm := oddSets_filter_pos_perm_of_unwrap hv.isPart hp' hperm_orig hperm_b
     let d₁ := st.toDualState.toOddSetDual hv.isPart
     let d₂ := st'.toDualState.toOddSetDual hp'
@@ -1059,53 +1086,13 @@ theorem valid_expandStep {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
       (OddSetDual.effPot_eq_of_filter_pos_perm (d₁ := d₁) (d₂ := d₂) rfl hodd_perm x).symm
     have hrest_sub : ∀ fe ∈ rest, fe ∈ st.entries := fun fe hfe_m =>
       hperm_orig_e.symm.subset (List.mem_cons_of_mem _ hfe_m)
-    have hrest_ne : ∀ fe ∈ rest, fe ≠ st.entries[idx] := fun fe hfe_m heq =>
-      (List.nodup_cons.mp (hperm_orig_e.nodup_iff.mp hv.nodup_entries)).1 (heq ▸ hfe_m)
-    have hon_pos : 0 < onPath.length := by have := hbs.onOdd; omega
     have hhead_m : head.sub.base ∈ endpoints st.extMatch := by
       simpa [hb_eq, Blossom.base_node] using hpm_child.mem_endpoints_left
-    have hexp_eq : st'.exposedCount = st.exposedCount := by
-      simpa only [expandStep, hget] using exposedCount_expandStep hv idx
     refine ⟨hp',
       (OddSetDual.isFeasible_iff_of_filter_pos_perm (d₁ := d₁) (d₂ := d₂) rfl hodd_perm _).mp
         hv.feasible,
-      ?_, ?_, ?_, ?_, ?_, ?_, expand_outerChildSpec hv hidx hb_eq hbs, ?_, ?_,
+      hnd_ext', hbases_ext', ?_, ?_, ?_, ?_, expand_outerChildSpec hv hidx hb_eq hbs, ?_, ?_,
       hexp_eq ▸ hv.evenExposed, ?_⟩
-    · rw [endpoints_append, Blossom.endpoints_oddSlotEdges hmatched, List.nodup_append]
-      have htail_nd : (tail.map fun s => s.sub.base).Nodup := by
-        rw [List.Nodup, List.pairwise_map]
-        exact (List.pairwise_cons.mp hsub_disj).2.imp
-          fun {s₁ s₂} hdisj (hbase : s₁.sub.base = s₂.sub.base) =>
-          Finset.disjoint_left.mp hdisj (Blossom.base_mem_verts _)
-            (hbase ▸ Blossom.base_mem_verts _)
-      refine ⟨htail_nd, hv.extNodup, fun x hx₁ y hy₂ heq => ?_⟩
-      subst heq
-      obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hx₁
-      obtain ⟨fe', hfe'_mem, hfe'_base⟩ := hv.extBases s.sub.base hy₂
-      have hfe'_eq : fe' = st.entries[idx] :=
-        hv.unique_entry_of_mem hfe'_mem (List.getElem_mem hidx)
-          (hfe'_base ▸ Blossom.base_mem_verts _)
-          (hb_eq ▸ Blossom.mem_verts_node_iff.mpr
-            ⟨s, List.mem_cons_of_mem _ hs, Blossom.base_mem_verts _⟩)
-      have hbase_eq : head.sub.base = s.sub.base := by
-        rw [← hfe'_base, hfe'_eq, hb_eq, Blossom.base_node]
-      exact Finset.disjoint_left.mp ((List.pairwise_cons.mp hsub_disj).1 s hs)
-        (Blossom.base_mem_verts _) (hbase_eq ▸ Blossom.base_mem_verts _)
-    · intro x hx
-      rw [endpoints_append, Blossom.endpoints_oddSlotEdges hmatched, List.mem_append] at hx
-      rcases hx with htail_x | hext_x
-      · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp htail_x
-        obtain ⟨fe', hfe'_m, hfe'_b⟩ := List.mem_map.mp (hperm_b.symm.subset
-          (List.mem_append_left _ (List.mem_map_of_mem (List.mem_cons_of_mem _ hs))))
-        exact ⟨fe', hfe'_m, congrArg Blossom.base hfe'_b⟩
-      · obtain ⟨fe', hfe'_m, hfe'_b⟩ := hv.extBases x hext_x
-        by_cases hfe'_idx : fe' = st.entries[idx]
-        · refine ⟨onPath[onPath.length - 1]'(by omega),
-            hperm_e.symm.subset (List.mem_append_left _ (List.mem_append_left _
-              (List.getElem_mem (by omega)))), ?_⟩
-          rw [hbs.onLast hon_pos, ← Blossom.base_node 0 head tail, ← hb_eq, ← hfe'_idx, hfe'_b]
-        · exact ⟨fe', hperm_e.symm.subset (List.mem_append_right _
-            ((List.mem_cons.mp (hperm_orig_e.subset hfe'_m)).resolve_left hfe'_idx)), hfe'_b⟩
     · intro e he
       rw [hedge_eq]
       rcases List.mem_append.mp he with he_odd | he_ext
@@ -1141,8 +1128,7 @@ theorem valid_expandStep {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
         · exact absurd (houter.symm.trans (hbs.offSpec fe' hoff).1) (by decide)
       · rw [endpoints_append, Blossom.endpoints_oddSlotEdges hmatched, List.mem_append]
         rintro (htail_m | hext_m)
-        · exact expand_rest_base_not_mem_tail hv hidx hb_eq (hrest_sub fe' hrest)
-            (hrest_ne fe' hrest) htail_m
+        · exact hold_not_tail fe' (hrest_sub fe' hrest) htail_m
         · exact hv.outerRootSpec fe' (hrest_sub fe' hrest) houter hpar0 hext_m
     · intro i hi hin
       obtain ⟨⟨p, hpar_i, k, hk, hk_out, hp1, hp2, htp⟩, hchild⟩ :=
@@ -1162,7 +1148,11 @@ theorem valid_expandStep {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     · intro fe' hfe' hexp
       rw [heff_eq]
       rcases List.mem_append.mp (hperm_e.subset hfe') with hsub | hrest
-      · exact absurd (expand_sub_base_mem_endpoints hmatched hhead_m hsub) hexp
+      · obtain ⟨s, hs, hsb⟩ := List.mem_map.mp (hperm_sub.subset (List.mem_map_of_mem hsub))
+        apply absurd _ hexp
+        rw [← hsb, endpoints_append, Blossom.endpoints_oddSlotEdges hmatched, List.mem_append]
+        exact (List.mem_cons.mp hs).elim (fun h => Or.inr (h ▸ hhead_m))
+          (fun h => Or.inl (List.mem_map_of_mem h))
       · exact hv.exposedNonneg fe' (hrest_sub fe' hrest) fun hm =>
           hexp (by rw [endpoints_append]; exact List.mem_append_right _ hm)
   · exact hv
