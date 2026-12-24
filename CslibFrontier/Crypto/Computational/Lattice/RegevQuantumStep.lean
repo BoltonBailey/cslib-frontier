@@ -1244,13 +1244,9 @@ theorem dualScaledDualEquiv_symm_qftDualDecode {n : ℕ} {B : Matrix (Fin n) (Fi
         (qftDualDecode (scaledDualBasis B) (det_scaledDualBasis_ne_zero hB) M Q y) =
       qftPrimalDecode B M Q y := by
   have hd : (B.det : ℝ) ≠ 0 := Int.cast_ne_zero.mpr hB
-  have hinv : (matR (scaledDualBasis B))⁻¹ = (B.det : ℝ)⁻¹ • (matR B)ᵀ := by
-    refine Matrix.inv_eq_right_inv ?_
-    rw [matR_scaledDualBasis hB, Matrix.smul_mul, Matrix.mul_smul, smul_smul,
-      mul_inv_cancel₀ hd, one_smul, ← Matrix.transpose_mul, matR_mul_inv hB, Matrix.transpose_one]
   refine Subtype.ext (PiLp.ext fun i => ?_)
-  rw [coe_dualScaledDualEquiv_symm_apply, coe_qftDualDecode, hinv, Matrix.transpose_smul,
-    Matrix.transpose_transpose, Matrix.smul_mulVec]
+  rw [coe_dualScaledDualEquiv_symm_apply, coe_qftDualDecode, inv_matR_scaledDualBasis hB,
+    Matrix.transpose_smul, Matrix.transpose_transpose, Matrix.smul_mulVec]
   change (B.det : ℝ) * ((B.det : ℝ)⁻¹ * (matR B *ᵥ fun j =>
       (qftDualDecodeCoords (scaledDualBasis B) M Q y j : ℝ)) i) =
     (toVecℤ (B *ᵥ qftDualDecodeCoords (scaledDualBasis B) M Q y)).ofLp i

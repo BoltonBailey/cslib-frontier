@@ -7,10 +7,12 @@ Authors: Karn Seth, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Circuit.Quantum.ReversibleArith
 import CslibFrontier.Crypto.Computational.FuzzyExtractor.Concrete
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor.InvertCert
 import CslibFrontier.Crypto.Computational.Lattice.GIVP.Concrete
+import CslibFrontier.Crypto.Computational.Lattice.RegevStepParams
 import CslibFrontier.Crypto.Computational.Lattice.SampleDPolyTime
 import CslibFrontier.Crypto.Computational.MLDSA.Concrete
 import CslibFrontier.Crypto.Computational.SIS.Ajtai.Concrete
@@ -1600,3 +1602,74 @@ example :
 end CslibFrontierTests.Crypto.SampleDPolyTime
 
 end SampleDPolyTimeSection
+
+/-! ## Computational/Lattice/RegevStepParams -/
+
+section RegevStepParamsSection
+
+namespace CslibFrontierTests.Crypto.RegevStepParams
+
+open Cslib Cslib.Crypto Cslib.Crypto.SIS.MR07 Cslib.LinearAlgebra Cslib.Probability Cslib.Quantum
+open InnerProductSpace ZLattice
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
+open scoped ENNReal _root_.Matrix
+open scoped RegevScheduleInput RegevStepInput RegevStepParams
+
+/-- External `module` usability client: composing `RegevScheduleInput.stepInput` and unexposed
+`regevStepParams` produces a polynomial-time `AffineShiftInstance` and `GaussianStatePrepInstance`
+pair using only the exported `module` interface. -/
+example :
+    ComputableInPolyTime
+      (fun q : RegevScheduleInput × ℕ =>
+        let p := regevStepParams (q.1.stepInput q.2 8)
+        ((⟨p.bitWidth, (p.gridScale : ℤ), q.1.basisB⟩ : AffineShiftInstance), p.prepZ))
+      (encProd RegevScheduleInput.enc encUnary)
+      (encProd encAffineShiftInstance encGaussianStatePrepInstance) := by
+  have hsched := fst RegevScheduleInput.enc encUnary
+  have hk := snd RegevScheduleInput.enc encUnary
+  have hp := computableInPolyTime_regevStepParams.comp
+    (RegevScheduleInput.computableInPolyTime_stepInput hsched hk (const 8))
+  exact (encAffineShiftInstance_mk_polyTime
+    (RegevStepParams.enc_bitWidth_polyTime hp)
+    (intBin_natCast.comp (RegevStepParams.enc_gridScale_polyTime hp))
+    (RegevScheduleInput.enc_basisB_polyTime hsched)).prod
+    (RegevStepParams.enc_prepZ_polyTime hp)
+
+/-- External `module` usability client: `RegevScheduleInput.sampleD_width_le_sqrt_widthSq_zero`
+directly discharges `closeTo_eval_sampleDComp_ofPrecision` from `SampleDPolyTime` on a skewed
+negative-determinant 2-D lattice, and `regevStepParams` specs remain usable without `import all`. -/
+example :
+    let B : Matrix (Fin 2) (Fin 2) ℤ := !![1, 2; 3, 0]
+    let sched : RegevScheduleInput := ⟨RowTable.ofMatrix B, 6, 1 / 4, 2880, 20⟩
+    let p := regevStepParams (sched.stepInput 0 8)
+    p.invEps = 32 ∧ 1 ≤ p.bitWidth ∧ 0 < p.delta ∧ p.delta ≤ 1 / 4 ∧
+      CloseTo
+        ((ProbComp.eval (sampleDComp
+          (SampleDInput.ofPrecision (RowTable.ofMatrix B) [0, 0] (sched.widthSq 0) 20))).map
+          fun z => (⟨∑ j : Fin 2, z.getD j.val 0 • intCol B j,
+            Submodule.sum_mem _ fun j _ =>
+              Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)⟩ : intLattice B))
+        (discreteGaussian (intLattice B) √(sched.widthSq 0 : ℝ)
+          (Real.sqrt_pos.mpr (Rat.cast_pos.mpr
+            (sched.widthSq_pos (by decide) (by decide) (by norm_num [sched])
+              (by norm_num [sched]) 0)))
+          (WithLp.toLp 2 fun r : Fin 2 => (([0, 0] : List ℚ).getD r.val 0 : ℝ)))
+        (ENNReal.ofReal ((1 / 2 : ℝ) ^ 20)) := by
+  intro B sched p
+  have hB : B.det ≠ 0 := by decide
+  have hδ := regevStepParams_delta_bounds (sched.stepInput 0 8)
+  have : DiscreteTopology (Submodule.span ℤ (Set.range
+      fun j : Fin 2 => WithLp.toLp 2 fun r : Fin 2 => (B r j : ℝ))) :=
+    inferInstanceAs (DiscreteTopology (intLattice B))
+  refine ⟨by simp [p, RegevScheduleInput.stepInput], regevStepParams_bitWidth_pos _, hδ.1, hδ.2, ?_⟩
+  exact closeTo_eval_sampleDComp_ofPrecision (RowTable.ofMatrix B) [0, 0]
+    (sched.widthSq 0) 20 B rfl rfl
+    (fun r c => RowTable.entry_ofMatrix_of_lt B r.isLt c.isLt)
+    ((linearIndependent_intCol_iff_det_ne_zero B).mpr hB)
+    (sched.widthSq_pos (by decide) (by decide) (by norm_num [sched]) (by norm_num [sched]) 0)
+    (sched.sampleD_width_le_sqrt_widthSq_zero rfl hB (by decide)
+      (by norm_num [sched]) (by norm_num [sched]))
+
+end CslibFrontierTests.Crypto.RegevStepParams
+
+end RegevStepParamsSection

@@ -21,6 +21,8 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Circuit.Rational.Runtime.Determinant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Analysis.Complex.ExponentialBounds
+import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Data.List.GetD
 
 /-!
@@ -53,7 +55,8 @@ together with native multi-tape Turing-machine `ComputableInPolyTime` routines c
 ## Main results
 
 * `Cslib.Crypto.det_scaledDualBasis`, `Cslib.Crypto.det_scaledDualBasis_ne_zero`,
-  `Cslib.Crypto.matR_scaledDualBasis`, `Cslib.Crypto.toVecℤ_scaledDualBasis_mulVec`,
+  `Cslib.Crypto.matR_scaledDualBasis`, `Cslib.Crypto.inv_matR_scaledDualBasis`,
+  `Cslib.Crypto.toVecℤ_scaledDualBasis_mulVec`,
   `Cslib.Crypto.intLattice_scaledDualBasis_eq`, `Cslib.Crypto.dual_intLattice_scaledDualBasis_eq`,
   `Cslib.Crypto.mem_intLattice_scaledDualBasis_iff`,
   `Cslib.Crypto.mem_dual_intLattice_scaledDualBasis_iff`: algebraic and lattice identities for
@@ -64,8 +67,9 @@ together with native multi-tape Turing-machine `ComputableInPolyTime` routines c
   `Cslib.Crypto.covolume_dual_intLattice_scaledDualBasis`: first-minimum and covolume scaling laws.
 * `Cslib.Crypto.gaussianMass_intLattice_scaledDualBasis`,
   `Cslib.Crypto.gaussianMass_dual_intLattice_scaledDualBasis`,
-  `Cslib.Crypto.smoothingParameter_intLattice_scaledDualBasis`,
+* `Cslib.Crypto.smoothingParameter_intLattice_scaledDualBasis`,
   `Cslib.Crypto.smoothingParameter_dual_intLattice_scaledDualBasis`,
+  `Cslib.Crypto.half_lt_smoothingParameter_intLattice`,
   `Cslib.Crypto.discreteGaussian_map_scaledDualEquiv`,
   `Cslib.Crypto.discreteGaussian_map_scaledDualEquiv_symm`,
   `Cslib.Crypto.discreteGaussian_map_dualScaledDualEquiv`,
@@ -159,6 +163,14 @@ theorem matR_scaledDualBasis {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0)
       ((Int.castRingHom ℝ).map_adjugate B)
     simpa [scaledDualBasis, matR] using h
   rw [hmap, hadj, Matrix.transpose_smul]
+
+/-- Over `ℝ`, the inverse of `matR (scaledDualBasis B)` equals `(B.det : ℝ)⁻¹ • (matR B)ᵀ`. -/
+theorem inv_matR_scaledDualBasis {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) :
+    (matR (scaledDualBasis B))⁻¹ = (B.det : ℝ)⁻¹ • (matR B)ᵀ :=
+  Matrix.inv_eq_right_inv <| by
+    rw [matR_scaledDualBasis hB, Matrix.smul_mul, Matrix.mul_smul, smul_smul,
+      mul_inv_cancel₀ (Int.cast_ne_zero.mpr hB), one_smul, ← Matrix.transpose_mul,
+      matR_mul_inv hB, Matrix.transpose_one]
 
 /-- Integer combinations `scaledDualBasis B *ᵥ c` embed into `EuclideanSpace ℝ (Fin n)` as
 `(B.det : ℝ) • ((matR B)⁻¹ᵀ *ᵥ c)` with the exact same coordinate vector `c`. -/
@@ -377,6 +389,40 @@ theorem smoothingParameter_dual_intLattice_scaledDualBasis {B : Matrix (Fin n) (
   have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
   rw [dual_intLattice_scaledDualBasis_eq hB,
     ZLattice.smoothingParameter_smul _ (inv_ne_zero (Int.cast_ne_zero.mpr hB)) hε, abs_inv]
+
+/-- Smoothing-parameter lower bound `(1 / 2 : ℝ) < η_ε(intLattice B)` for every full-rank integer
+lattice in positive dimension and every `0 < ε ≤ 1 / 2`. -/
+theorem half_lt_smoothingParameter_intLattice (hn : 0 < n)
+    {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) {ε : ℝ} (hε0 : 0 < ε) (hε : ε ≤ 1 / 2) :
+    (1 / 2 : ℝ) < ZLattice.smoothingParameter (intLattice B) ε := by
+  have : Nontrivial (EuclideanSpace ℝ (Fin n)) :=
+    Module.nontrivial_of_finrank_pos (R := ℝ) (by simpa only [finrank_euclideanSpace_fin] using hn)
+  have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
+  let D := LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B)
+  have : DiscreteTopology D := discreteTopology_dualSubmodule (intLattice B)
+  have : IsZLattice ℝ D := isZLattice_dualSubmodule (intLattice B)
+  let e0 : EuclideanSpace ℝ (Fin n) := WithLp.toLp 2 (Pi.single ⟨0, hn⟩ (1 : ℝ))
+  have he0_mem : e0 ∈ D := by
+    refine (mem_dual_intLattice_iff hB e0).mpr ⟨fun j => B ⟨0, hn⟩ j, ?_⟩
+    have hrow : (fun j : Fin n => (B ⟨0, hn⟩ j : ℝ)) = (matR B)ᵀ *ᵥ e0.ofLp := funext fun j => by
+      simp [e0, Matrix.mulVec, dotProduct, matR, Pi.single_apply]
+    have hinvT : (matR B)⁻¹ᵀ * (matR B)ᵀ = 1 := by
+      rw [← Matrix.transpose_mul, matR_mul_inv hB, Matrix.transpose_one]
+    rw [hrow, Matrix.mulVec_mulVec, hinvT, Matrix.one_mulVec]
+  have he0_norm : ‖e0‖ = 1 := by
+    rw [EuclideanSpace.norm_eq]
+    simp [e0, Pi.single_apply]
+  have hmin_le : ZLattice.minimum D ≤ 1 :=
+    he0_norm ▸ minimum_le_norm he0_mem (norm_ne_zero_iff.mp (by linarith))
+  have h4 : (4 : ℝ) ≤ 2 / ε := (le_div_iff₀ hε0).mpr (by linarith)
+  have hlog : (1 : ℝ) < Real.log (2 / ε) :=
+    (Real.lt_log_iff_exp_lt (by linarith)).mpr (by linarith [Real.exp_one_lt_d9])
+  have hhalf : (1 / 2 : ℝ) < √(Real.log (2 / ε) / Real.pi) :=
+    (Real.lt_sqrt (by norm_num)).mpr
+      ((lt_div_iff₀ Real.pi_pos).mpr (by linarith [Real.pi_lt_four]))
+  have hsm := (div_le_iff₀ (minimum_pos (ne_bot D))).mp
+    (ZLattice.sqrt_log_div_minimum_dual_le_smoothingParameter (intLattice B) hε0)
+  nlinarith [smoothingParameter_nonneg (intLattice B) ε]
 
 /-- Pushforward of the dual discrete Gaussian under `scaledDualEquiv` is the discrete Gaussian on
 `intLattice (scaledDualBasis B)` at width `|det B| * r` and center `det B • c`. -/

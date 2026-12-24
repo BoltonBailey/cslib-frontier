@@ -38,6 +38,7 @@ the finite-parameter reduction step toward `[MicciancioRegev2007]` Lemma 5.10, p
 
 * Row-major `IntTable` column helpers (`intTableCol`, `intTableCol_getD`,
   `computableInPolyTime_intTableCol`, `intTableColSqNorm`, `intTableMaxColSqNorm`,
+  `intTableMaxColSqNorm_le_two_pow`, `norm_intCol_sq_le_intTableMaxColSqNorm`,
   `intTableMaxSqNormIdx`) matching `MR07Shorten.maxSqNormIndex`, plus the square well-formedness
   predicate `intTableIsSquareWF` (`intTableIsSquareWF_eq_true_iff`,
   `computableInPolyTime_intTableIsSquareWF`).
@@ -202,6 +203,17 @@ private theorem intTableColSqNorm_lt_two_pow (T : IntTable) (j : ℕ) :
     omega
   exact h1.trans_lt (hpow ▸ hmul)
 
+/-- `intTableMaxColSqNorm T` is at most `2 ^ (3 * (IntTable.enc T).length)`. -/
+theorem intTableMaxColSqNorm_le_two_pow (T : IntTable) :
+    intTableMaxColSqNorm T ≤ 2 ^ (3 * (IntTable.enc T).length) := by
+  refine intTableMaxColSqNorm_le T fun j _ => ?_
+  have hnr : T.numRows ≤ 2 ^ (IntTable.enc T).length :=
+    (IntTable.numRows_le_length_enc T).trans Nat.lt_two_pow_self.le
+  refine (intTableColSqNorm_le_numRows_mul_two_pow T j).trans
+    ((Nat.mul_le_mul_right _ hnr).trans_eq ?_)
+  rw [← pow_add]
+  exact congrArg (2 ^ ·) (by omega)
+
 private theorem computableInPolyTime_intTableColsFoldl {β : Type} {encB : β ↪ List Bool}
     (init : β) (step : IntTable → β → ℕ → β) (B : IntTable → ℕ)
     (hstep : ComputableInPolyTime (fun q : (IntTable × β) × ℕ => step q.1.1 q.1.2 q.2)
@@ -274,6 +286,17 @@ theorem intTableColSqNorm_cast_eq_norm_sq {n : ℕ} (T : IntTable)
     EuclideanSpace.norm_sq_eq]
   refine Finset.sum_congr rfl fun k _ => ?_
   simp [intCol, Real.norm_eq_abs, sq]
+
+/-- Squared Euclidean norm of column `j` of `A` is at most
+`intTableMaxColSqNorm (RowTable.ofMatrix A)`. -/
+theorem norm_intCol_sq_le_intTableMaxColSqNorm {n : ℕ} (A : Matrix (Fin n) (Fin n) ℤ)
+    (j : Fin n) :
+    ‖intCol A j‖ ^ 2 ≤ (intTableMaxColSqNorm (RowTable.ofMatrix A) : ℝ) := by
+  have hcol : ((intTableColSqNorm (RowTable.ofMatrix A) j.val : ℕ) : ℝ) = ‖intCol A j‖ ^ 2 := by
+    rw [intTableColSqNorm_cast_eq_norm_sq (RowTable.ofMatrix A) rfl j]
+    exact congrArg (fun v : EuclideanSpace ℝ (Fin n) => ‖v‖ ^ 2) (PiLp.ext fun i =>
+      congrArg (Int.cast : ℤ → ℝ) (RowTable.entry_ofMatrix_of_lt A i.isLt j.isLt))
+  exact hcol ▸ Nat.cast_le.mpr (intTableColSqNorm_le_max (RowTable.ofMatrix A) j.isLt)
 
 /-- Exact equality between executable `intTableMaxSqNormIdx T` and `MR07Shorten.maxSqNormIndex`. -/
 theorem intTableMaxSqNormIdx_eq_maxSqNormIndex {m : ℕ} (T : IntTable)

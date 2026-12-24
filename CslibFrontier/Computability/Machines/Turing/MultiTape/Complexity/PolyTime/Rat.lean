@@ -37,6 +37,8 @@ rounding.
   composition rules: rational zero, equality, and order tests.
 * `Turing.MultiTapeTM.ComputableInPolyTime.rat_floor`, `.rat_floor'`: rational floor `Rat.floor`.
 * `Turing.MultiTapeTM.ComputableInPolyTime.rat_round`, `.rat_round'`: rational rounding `round`.
+* `Turing.MultiTapeTM.ComputableInPolyTime.rat_natCeil`, `.rat_natCeil'`: rational natural ceiling
+  `Nat.ceil`.
 -/
 
 public section
@@ -354,5 +356,25 @@ theorem rat_round' {α : Type} {input : α ↪ List Bool} {f : α → ℚ}
     (hf : ComputableInPolyTime f input encRat) :
     ComputableInPolyTime (fun x => round (f x)) input encIntBin :=
   rat_round.comp hf
+
+/-- Rational natural ceiling `Nat.ceil` is computable in polynomial time under `encRat` and
+`encNat`. -/
+@[fun_prop]
+theorem rat_natCeil : ComputableInPolyTime (fun x : ℚ => ⌈x⌉₊) encRat encNat := by
+  have h : ComputableInPolyTime (fun x : ℚ => (-(-x).floor).toNat) encRat encNat :=
+    intBin_toNat.comp (intBin_neg.comp (rat_floor' (rat_neg' id')))
+  refine h.of_enc_eq fun x => congrArg encNat ?_
+  change ⌈x⌉₊ = (-⌊-x⌋).toNat
+  rw [Int.floor_neg, neg_neg]
+  refine le_antisymm (Nat.ceil_le.mpr ((Int.le_ceil x).trans ?_))
+    (Int.toNat_le.mpr (Int.ceil_le.mpr (by exact_mod_cast Nat.le_ceil x)))
+  exact_mod_cast (show ⌈x⌉ ≤ (⌈x⌉.toNat : ℤ) by omega)
+
+/-- Rational natural ceiling of a computed rational number. -/
+@[fun_prop]
+theorem rat_natCeil' {α : Type} {input : α ↪ List Bool} {f : α → ℚ}
+    (hf : ComputableInPolyTime f input encRat) :
+    ComputableInPolyTime (fun x => ⌈f x⌉₊) input encNat :=
+  rat_natCeil.comp hf
 
 end Turing.MultiTapeTM.ComputableInPolyTime
