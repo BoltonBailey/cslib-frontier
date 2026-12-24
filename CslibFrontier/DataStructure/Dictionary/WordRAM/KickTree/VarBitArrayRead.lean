@@ -14,7 +14,6 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Init
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.Fields
-import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.Ring
 
 /-!
@@ -33,10 +32,11 @@ and `∅`-frame `Memory.FramedTriple` specs, and capacity bounds toward `#5186`.
   `vbaActivePageCount`: safety envelope, `PoolInv`/`vbaGlobNext` rep, `O(1)` readers, owner map.
 
 ## Main results
-* `VarBitArrayRep.congr_mem`, `vbaRep_of_zero`, `realizesBounded_vbaReadSubChunkWordsGen`,
-  `realizesBounded_vbaReadGen`, `framedTriple_vbaReadSubChunkWordsGen`, `framedTriple_vbaReadGen`,
-  `vbaReadGenProg_spec`, `vbaOwnerFn_inj_and_mod`, `vbaCubby_capacity_bounds`,
-  `vbaActivePageCount_congr`, `vbaActiveGlob_bound`: frame/zero-init, `RealizesBounded .exact`,
+* `VBAPre.mono`, `VarBitArrayRep.congr_mem`, `vbaRep_of_zero`,
+  `realizesBounded_vbaReadSubChunkWordsGen`, `realizesBounded_vbaReadGen`,
+  `framedTriple_vbaReadSubChunkWordsGen`, `framedTriple_vbaReadGen`, `vbaReadGenProg_spec`,
+  `vbaOwnerFn_inj_and_mod`, `vbaCubby_capacity_bounds`, `vbaActivePageCount_congr`,
+  `vbaActiveGlob_bound`: frontier monotonicity, frame/zero-init, `RealizesBounded .exact`,
   `FramedTriple`/`FRQuerySpec`, owner injectivity, `< vbaPLocal vp.ell`, and bit-budget bound.
 
 ## Implementation notes
@@ -171,6 +171,12 @@ structure VBAEnv (w : ℕ) (vp : VBAParams) : Prop where
     vp.frp.base + vp.offAux + 3 * vp.regWords ≤ s.frontier ∧
     vp.frp.base + vp.offMeta +
       (((vp.instIdx + 1) * vp.maxPages) * vbaPageBits vp.ell) / w + 2 ≤ s.frontier
+
+/-- Frontier monotonicity for `VBAPre`. -/
+theorem VBAPre.mono {w : ℕ} {vp : VBAParams} {s t : Memory.State}
+    (h : VBAPre w vp s) (hle : s.frontier ≤ t.frontier) : VBAPre w vp t :=
+  let ⟨henv, hv, hA, hM⟩ := h
+  ⟨henv, hv.mono hle, hA.trans hle, hM.trans hle⟩
 
 private theorem twentyFour_mul_lt_two_pow (x : ℕ) (hx : 10 ≤ x) : 24 * x < 2 ^ x := by
   induction x, hx using Nat.le_induction with
@@ -1536,16 +1542,12 @@ private theorem vba_witness_init {b powB powBH rExp regW ell w k389 k390 : ℕ} 
     ⟨fun _ => 0, offPop + p1 + p2 + p3⟩ ⟨vba_witness_s0_fit (w := w) hb hpowB hpowBH hrExp hreg
       hw hpg_le rfl hb_lt hpw, fun _ => Nat.two_pow_pos _⟩ hv0).exists_eq
   have henv := hpre0.1
-  have hfr_eq := hpost.frontier_eq
-  dsimp only [offPop] at hfr_eq
   have hmem0 : ∀ a < offPop, t.mem a = 0 := fun a ha => hmod.mem_eq_of_not_mem (ha.trans_le
     (((Nat.le_add_right _ p1).trans (Nat.le_add_right _ p2)).trans (Nat.le_add_right _ p3)))
     (by rintro ((⟨h1, _⟩ | ⟨h1, _⟩) | ⟨h1, _⟩) <;> dsimp only [frp] at h1 <;> omega)
   have hvp : vp.frp.base = 0 ∧ vp.offAux = 64 ∧ vp.regWords = regW ∧ vp.instIdx = 0 ∧
       64 + 3 * regW < offPop := ⟨rfl, rfl, rfl, rfl, Nat.lt_succ_of_le (Nat.le_add_right _ _)⟩
-  have hpre : VBAPre w vp t := ⟨henv, hpost.frontier_eq ▸ hv0, by omega, by
-    simp only [vp, frp, Nat.zero_add, Nat.one_mul]
-    omega⟩
+  have hpre : VBAPre w vp t := hpre0.mono hpost.frontier_eq.symm.le
   have hrep := vbaRep_of_zero (henv.w_eq ▸ henv)
     ⟨hmem0 _ (by
       dsimp only [vp, frp, offPop]

@@ -11,7 +11,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SaltConc
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SlotPayloadProg
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Init
-import CslibFrontier.Tactic.Realize
 
 /-!
 # Salted Intra-Bucket Base Types, `evalSaltedAtProg`, and `AuxRegion 27` Framing
@@ -67,12 +66,13 @@ large-capacity quotiented `k`-kick tree (`kickThreshold c ≤ n_max`,
   `evalSaltedAtProg_framedTriple`, `evalSingleSeed_and_mask_self`, `evalSaltedAtProg_spec`:
   frontier-bounded compilation certificate, `∅`-frame `Memory.FramedTriple`, low-bit masking
   identity, and exact `evalSingleSeed` specs for `evalSaltedAtProg`.
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.offAuxRegion_mono`, `offAuxRegion_add`,
-  `offAuxRegion_succ_le`, `offAuxRegion_32_le_totalSpace`, `aux27_cap_fit`,
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.fits_hSpace_of_totalSpace`, `offAuxRegion_mono`,
+  `offAuxRegion_add`, `offAuxRegion_succ_le`, `offAuxRegion_32_le_totalSpace`,
+  `first32Seeds_le_offAux0`, `first32Seeds_le_totalSpace`, `aux27_cap_fit`,
   `frp_allRegion_bounds_mkSlotPayloadCtx`, `levelTabsRep_congr_mem`, `slotRecordAt_congr_mem`,
-  `slotDecodeInvs_of_outside_aux27`: auxiliary-region offset arithmetic, `AuxRegion 27` fit,
-  Four-Russians footprint bounds, reusable memory-congruence lemmas, and cross-region invariant
-  preservation.
+  `slotDecodeInvs_of_outside_aux27`: header/seed and auxiliary-region offset arithmetic,
+  `AuxRegion 27` fit, Four-Russians footprint bounds, reusable memory-congruence lemmas, and
+  cross-region invariant preservation.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.SaltBuildEnv.exists_init_witness`: initialized
   large-regime arena witness at `c = 1`, `U = V = n_max = kickThreshold 1`,
   `w = 2 * bMinKick 1 + 100`, `k = 1`, and `base = 0` preserving a given initial memory outside
@@ -100,6 +100,8 @@ open Cslib.DataStructure.Dictionary.KickTree
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.FourRussians
 open Cslib.DataStructure.HashFamily.WordRAM
+
+attribute [local wram_arith] offAuxRegion headerWords
 
 /-! ### 1. Zone-2 mini-table cell bound and canonical layout constructors -/
 
@@ -225,10 +227,16 @@ theorem bfr_bounds_of_kickThreshold {c n_max : ℕ} (hth : kickThreshold c ≤ n
     omega
   exact ⟨hbfr_eq, hbfr_le, by omega, hbfr_eq ▸ Nat.mul_div_le _ 64, hdiv2 ▸ hdiv128⟩
 
-private theorem baseSubChunk_bounds_of_ell {ell : ℕ} (hell : 65 ≤ ell) :
-    let G := 2 ^ (3 * Nat.log 2 ell)
-    2 ≤ G ∧ 8 * ell ≤ G ∧ G ≤ ell ^ 3 ∧ G ∣ 2 ^ (6 * ell) := by
-  intro G
+/-- Lower, upper, and cubby-divisibility bounds for `baseSubChunk n_max` whenever
+`65 ≤ Dynamic.logLogFactor n_max`. -/
+theorem baseSubChunk_bounds {n_max : ℕ} (hell : 65 ≤ Dynamic.logLogFactor n_max) :
+    let ell := Dynamic.logLogFactor n_max
+    2 ≤ baseSubChunk n_max ∧ 8 * ell ≤ baseSubChunk n_max ∧
+      baseSubChunk n_max ≤ ell ^ 3 ∧ baseSubChunk n_max ∣ 2 ^ (6 * ell) := by
+  unfold baseSubChunk
+  dsimp only
+  set ell := Dynamic.logLogFactor n_max
+  set G := 2 ^ (3 * Nat.log 2 ell)
   have hlg_ge : 6 ≤ Nat.log 2 ell :=
     Nat.le_log_of_pow_le Nat.one_lt_two (by omega : 2 ^ 6 ≤ ell)
   have hpow_le : 2 ^ Nat.log 2 ell ≤ ell := Nat.pow_log_le_self 2 (by omega)
@@ -254,14 +262,6 @@ private theorem baseSubChunk_bounds_of_ell {ell : ℕ} (hell : 65 ≤ ell) :
     exact Nat.pow_le_pow_left hpow_le 3
   have hlog_le : Nat.log 2 ell ≤ ell := Nat.log_le_self 2 ell
   exact ⟨by omega, h8, hle_cube, Nat.pow_dvd_pow 2 (by omega)⟩
-
-/-- Lower, upper, and cubby-divisibility bounds for `baseSubChunk n_max` whenever
-`65 ≤ Dynamic.logLogFactor n_max`. -/
-theorem baseSubChunk_bounds {n_max : ℕ} (hell : 65 ≤ Dynamic.logLogFactor n_max) :
-    let ell := Dynamic.logLogFactor n_max
-    2 ≤ baseSubChunk n_max ∧ 8 * ell ≤ baseSubChunk n_max ∧
-      baseSubChunk n_max ≤ ell ^ 3 ∧ baseSubChunk n_max ∣ 2 ^ (6 * ell) :=
-  baseSubChunk_bounds_of_ell hell
 
 private theorem coDepthG_ge_eight_mul {ell : ℕ} (hell : 65 ≤ ell) :
     8 * ell ≤ cubbyCoDepthG ell := by
@@ -333,14 +333,15 @@ private theorem w_pos_of_kickThreshold {c w n_max : ℕ}
     Nat.log_lt_of_lt_pow ((Nat.two_pow_pos _).trans_le hth).ne' hn
   omega
 
-private theorem fits_hSpace_of_totalSpace {c U V w k n_max base : ℕ}
+/-- If `base + totalSpace (largeParams ...)` fits in `w` bits, then the header, hash-seed region,
+and all `32` auxiliary regions also fit in `w` bits. -/
+theorem fits_hSpace_of_totalSpace {c U V w k n_max base : ℕ}
     (hfit : Fits w (base + totalSpace (largeParams c U V w k n_max))) :
-    Fits w (base + headerWords + hashTotalWords c w n_max + auxTotalWords w n_max) := by
-  have htot := totalSpace_eq (largeParams c U V w k n_max)
-  have hp_h : (largeParams c U V w k n_max).hSpace =
-      headerWords + hashTotalWords c w n_max + auxTotalWords w n_max := rfl
-  exact hfit.of_le (by
-    rw [htot, hp_h]
+    Fits w (base + headerWords + hashTotalWords c w n_max + auxTotalWords w n_max) :=
+  hfit.of_le (by
+    have hp_h : (largeParams c U V w k n_max).hSpace =
+        headerWords + hashTotalWords c w n_max + auxTotalWords w n_max := rfl
+    rw [totalSpace_eq, hp_h]
     omega)
 
 /-- Monotonicity of `offAuxRegion` in the auxiliary region index. -/
@@ -365,15 +366,26 @@ theorem offAuxRegion_succ_le {c w n_max r₁ r₂ : ℕ} (h : r₁ + 1 ≤ r₂)
 /-- All `32` auxiliary metadata regions end at or before `totalSpace (largeParams ...)`. -/
 theorem offAuxRegion_32_le_totalSpace (c U V w k n_max : ℕ) :
     offAuxRegion c w n_max 32 ≤ totalSpace (largeParams c U V w k n_max) := by
-  have haux_tot : auxTotalWords w n_max = 32 * auxRegionWords w n_max := by
-    unfold auxTotalWords auxRegionWords numAuxRegions
-    rfl
-  have hlp : (largeParams c U V w k n_max).hSpace = offAuxRegion c w n_max 32 := by
-    unfold offAuxRegion
-    rw [← haux_tot]
-    rfl
+  have hlp : (largeParams c U V w k n_max).hSpace = offAuxRegion c w n_max 32 := rfl
   rw [totalSpace_eq, hlp]
   omega
+
+/-- The header and first `32` hash seeds end at or before `offAuxRegion c w n_max 0`. -/
+theorem first32Seeds_le_offAux0 (c w n_max : ℕ) :
+    headerWords + 32 * seedSpace c w n_max ≤ offAuxRegion c w n_max 0 :=
+  (Nat.add_le_add_left
+    (Nat.mul_le_mul_right _ ((by decide : 32 ≤ 64).trans (sixtyFour_le_numHashSeeds c))) _).trans
+    (Nat.le_add_right _ _)
+
+/-- The header and first `32` hash seeds starting at `base` end at or before
+`base + totalSpace (largeParams ...)`. -/
+theorem first32Seeds_le_totalSpace (c U V w k n_max base : ℕ) :
+    base + headerWords + 32 * seedSpace c w n_max ≤
+      base + totalSpace (largeParams c U V w k n_max) :=
+  (Nat.add_assoc base _ _).trans_le (Nat.add_le_add_left
+    ((first32Seeds_le_offAux0 c w n_max).trans
+      ((offAuxRegion_mono (by decide : 0 ≤ 32)).trans
+        (offAuxRegion_32_le_totalSpace c U V w k n_max))) base)
 
 private theorem vbaBits_le_nMax {c n_max G : ℕ} (hth : kickThreshold c ≤ n_max)
     (hG8 : 8 * Dynamic.logLogFactor n_max ≤ G) :
@@ -424,21 +436,16 @@ private theorem vbaEnv_mkParams {c U V w k n_max base G offAux instIdx : ℕ}
       offAux, auxRegionWords w n_max, offMeta p, instIdx, vbaSlicePages p ell⟩ := by
   intro p ell
   have hw := w_pos_of_kickThreshold hth hn
-  have hfit_h := fits_hSpace_of_totalSpace hfit
-  have hrc := slotRouterEnv_mkSlotRouterCtx hth hn hfit_h
+  have hrc := slotRouterEnv_mkSlotRouterCtx hth hn (fits_hSpace_of_totalSpace hfit)
   have hell := sixtyFive_le_logLogFactor hth
   obtain ⟨-, hbfr_pow, h64e_b, h64b_log, -⟩ := bfr_bounds_of_kickThreshold hth
   have hlog_lt : Nat.log 2 n_max < w :=
     Nat.log_lt_of_lt_pow ((Nat.two_pow_pos _).trans_le hth).ne' hn
   have h64b_w : 64 * bfr n_max < w := h64b_log.trans_lt hlog_lt
   obtain ⟨hdir_bits, haux1_bits, hpgoff_bits⟩ := vbaBits_le_nMax hth hG8
-  have hfit_aux : Fits w (base + offAux + 3 * auxRegionWords w n_max) := by
-    have haux_tot : auxTotalWords w n_max = 32 * auxRegionWords w n_max := by
-      unfold auxTotalWords auxRegionWords numAuxRegions
-      rfl
-    unfold offAuxRegion at haux
-    rw [haux_tot] at hfit_h
-    exact hfit_h.of_le (by omega)
+  have hfit_aux : Fits w (base + offAux + 3 * auxRegionWords w n_max) :=
+    hfit.of_le ((Nat.add_assoc base _ _).trans_le
+      (Nat.add_le_add_left (haux.trans (offAuxRegion_32_le_totalSpace c U V w k n_max)) base))
   have hfit_meta : Fits w (base + offMeta p +
       ((instIdx + 1) * vbaSlicePages p ell * vbaPageBits ell) / w + 2) := by
     have hm_le : ((instIdx + 1) * vbaSlicePages p ell * vbaPageBits ell) / w + 2 ≤ metaWords p :=
@@ -464,7 +471,7 @@ private theorem vbaEnv_baseSubChunk {c U V w k n_max base offAux instIdx : ℕ}
   have hell := sixtyFive_le_logLogFactor hth
   set ell := Dynamic.logLogFactor n_max
   obtain ⟨-, -, -, -, h46⟩ := bfr_bounds_of_kickThreshold hth
-  obtain ⟨hb2, hb8, hbe3, hbdvd⟩ := baseSubChunk_bounds_of_ell hell
+  obtain ⟨hb2, hb8, hbe3, hbdvd⟩ := baseSubChunk_bounds hell
   have he3 : ell ^ 3 ≤ 46656 * ell ^ 6 :=
     (Nat.pow_le_pow_right (by omega) (by decide : 3 ≤ 6)).trans
       (Nat.le_mul_of_pos_left _ (by decide))
@@ -482,12 +489,10 @@ private theorem coOffVBAEnv_mkSlotPayloadCtx {c U V w k n_max base : ℕ}
     (coDepthG_ge_eight_mul hell) ((cubbyCoDepthG_le (by omega)).trans h46)
     (cubbyCoDepthG_dvd (ell := ell) (by omega)) (by decide) (by
       dsimp only [mkSlotPayloadCtx, mkSlotRouterCtx, SlotRouterCtx.offReg]
-      unfold offAuxRegion
-      omega),
+      wram_omega),
     vbaEnv_baseSubChunk hth hn hfit (by decide) (by
       dsimp only [mkSlotPayloadCtx, mkSlotRouterCtx, SlotRouterCtx.offReg]
-      unfold offAuxRegion
-      omega)⟩
+      wram_omega)⟩
 
 /-- Construct `SlotPayloadEnv w (mkSlotPayloadCtx c U V w k n_max base)` in the large-capacity
 regime when `U ≤ 2 ^ w`, `V ≤ 2 ^ w`, and `base + totalSpace (largeParams ...)` fits in
@@ -510,8 +515,7 @@ theorem sPrefVBAEnv_mkSlotPayloadCtx {c U V w k n_max base : ℕ}
     VBAEnv w (sPrefVBAParams (mkSlotPayloadCtx c U V w k n_max base)) :=
   vbaEnv_baseSubChunk hth hn hfit (by decide) (by
     dsimp only [sPrefVBAParams, mkSlotPayloadCtx, mkSlotRouterCtx, SlotRouterCtx.offReg]
-    unfold offAuxRegion
-    omega)
+    wram_omega)
 
 /-- Construct `(mkFRTablesParams c w n_max base).Valid frontier` whenever the `32` auxiliary
 regions lie below `frontier`. -/
@@ -533,24 +537,7 @@ theorem frTablesValid_mkFRTablesParams {c w n_max base frontier : ℕ}
   · change 4 * bfr n_max < w
     omega
   all_goals dsimp only [mkFRTablesParams]
-  · rw [Nat.add_assoc]
-    exact (Nat.add_le_add_left ((Nat.add_le_add_left hpw0 _).trans
-      (offAuxRegion_succ_le (by decide : 0 + 1 ≤ 32))) base).trans hfr
-  · rw [Nat.add_assoc]
-    exact (Nat.add_le_add_left ((Nat.add_le_add_left hpw2 _).trans
-      (offAuxRegion_succ_le (by decide : 2 + 1 ≤ 32))) base).trans hfr
-  · rw [Nat.add_assoc]
-    exact (Nat.add_le_add_left ((Nat.add_le_add_left hpw3 _).trans
-      (offAuxRegion_succ_le (by decide : 3 + 1 ≤ 32))) base).trans hfr
-  · rw [Nat.add_assoc]
-    exact (Nat.add_le_add_left (Nat.add_le_add_left hpw0 _) base).trans
-      (Nat.add_le_add_left (offAuxRegion_succ_le (by decide : 0 + 1 ≤ 2)) base)
-  · rw [Nat.add_assoc]
-    exact (Nat.add_le_add_left (Nat.add_le_add_left hpw0 _) base).trans
-      (Nat.add_le_add_left (offAuxRegion_succ_le (by decide : 0 + 1 ≤ 3)) base)
-  · rw [Nat.add_assoc]
-    exact (Nat.add_le_add_left (Nat.add_le_add_left hpw2 _) base).trans
-      (Nat.add_le_add_left (offAuxRegion_succ_le (by decide : 2 + 1 ≤ 3)) base)
+  all_goals wram_omega
 
 /-- Construct `SlotPayloadPre w (mkSlotPayloadCtx c U V w k n_max base) s` whenever
 `base + totalSpace (largeParams c U V w k n_max) ≤ s.frontier`. -/
@@ -573,11 +560,8 @@ theorem slotPayloadPre_mkSlotPayloadCtx {c U V w k n_max base : ℕ} {s : Memory
     exact (Nat.add_le_add_left (quot_end_le_totalSpace p) base).trans hfr
   · rw [Nat.add_assoc]
     exact (Nat.add_le_add_left (val_end_le_totalSpace p) base).trans hfr
-  · have hpo_le : packedWords n_max 1 w ≤ occWords p := by
-      unfold occWords occLen packedWords
-      exact Nat.add_le_add_right (Nat.div_le_div_right (Nat.sub_le_sub_right
-        (Nat.add_le_add_right (Nat.mul_le_mul_right 1
-          (Nat.le_mul_of_pos_left n_max (by decide : 0 < 4))) w) 1)) 2
+  · have hpo_le : packedWords n_max 1 w ≤ occWords p :=
+      packedWords_mono (Nat.le_mul_of_pos_left n_max (by decide : 0 < 4)) le_rfl
     rw [Nat.add_assoc]
     exact (Nat.add_le_add_left ((Nat.add_le_add_left hpo_le _).trans
       (occ_end_le_totalSpace p)) base).trans hfr
@@ -677,11 +661,9 @@ theorem SaltBuildEnv.sPrefVBAEnv {w : ℕ} {d : SaltBuildInput} (h : SaltBuildEn
 /-- Project `SaltedEvalEnv w d.qenv` from `SaltBuildEnv w d`. -/
 theorem SaltBuildEnv.saltedEvalEnv {w : ℕ} {d : SaltBuildInput} (h : SaltBuildEnv w d) :
     SaltedEvalEnv w d.qenv := by
-  obtain ⟨c, U, _, k, n_max, base, hth, hn, hnU, hU, _, hfit, _, hqenv, _, _, _, _, _, _⟩ := h
-  have hfit_h := fits_hSpace_of_totalSpace hfit
-  have h32 : 32 * seedSpace c w n_max ≤ hashTotalWords c w n_max :=
-    Nat.mul_le_mul_right _ ((by decide : 32 ≤ 64).trans (sixtyFour_le_numHashSeeds c))
-  exact SaltedEvalEnv.mk c U k n_max base hth hn hnU hU (hfit_h.of_le (by omega)) hqenv
+  obtain ⟨c, U, V, k, n_max, base, hth, hn, hnU, hU, _, hfit, _, hqenv, _, _, _, _, _, _⟩ := h
+  exact SaltedEvalEnv.mk c U k n_max base hth hn hnU hU
+    (hfit.of_le (first32Seeds_le_totalSpace c U V w k n_max base)) hqenv
 
 /-- Mini-table exponent and cell-count bounds projected from `SaltBuildEnv w d`. -/
 theorem SaltBuildEnv.bktTable_bounds {w : ℕ} {d : SaltBuildInput} (h : SaltBuildEnv w d) :
@@ -898,16 +880,10 @@ theorem aux27_cap_fit {c w n_max base : ℕ}
   have hbits := (routerAuxBits_le_nMax hth).2.2.2.2.2
   have hpw : packedWords cap27 (ptrBits n_max) w ≤ auxRegionWords w n_max :=
     packedWords_le_auxRegionWords hw hbits
-  have h28 : 28 * auxRegionWords w n_max ≤ 32 * auxRegionWords w n_max :=
-    Nat.mul_le_mul_right _ (by decide)
   have hfit27 : Fits w (rc.base + rc.offReg 27 + packedWords cap27 rc.ptrB w) := by
-    have haux_tot : auxTotalWords w n_max = 32 * auxRegionWords w n_max := by
-      unfold auxTotalWords auxRegionWords numAuxRegions
-      rfl
+    have haux_tot : auxTotalWords w n_max = 32 * auxRegionWords w n_max := rfl
     dsimp only [rc, mkSlotRouterCtx, SlotRouterCtx.offReg]
-    unfold offAuxRegion
-    rw [haux_tot] at hfit
-    exact hfit.of_le (by omega)
+    exact hfit.of_le (by wram_omega)
   have hcap_le_n : cap27 ≤ n_max :=
     (Nat.le_mul_of_pos_right _ (ptrBits_pos n_max)).trans hbits
   exact ⟨hpw, hfit27, hfit27.of_le (by omega), hcap_le_n.trans_lt hn⟩
@@ -1002,19 +978,11 @@ private theorem not_aux27_of_lt_or_hSpace {c U V w k n_max base : ℕ} :
     (∀ a < base + offAuxRegion c w n_max 27, a ∉ Aux27Footprint pcx.rc) ∧
       (∀ a, base + (largeParams c U V w k n_max).hSpace ≤ a → a ∉ Aux27Footprint pcx.rc) := by
   intro pcx
-  refine ⟨fun a ha hin => ?_, fun a ha hin => ?_⟩
-  · simp only [Aux27Footprint, Set.mem_Ico, pcx, mkSlotPayloadCtx, mkSlotRouterCtx,
-      SlotRouterCtx.offReg] at hin
-    unfold offAuxRegion at ha hin
-    omega
-  · simp only [Aux27Footprint, Set.mem_Ico, pcx, mkSlotPayloadCtx, mkSlotRouterCtx,
-      SlotRouterCtx.offReg] at hin
-    have hph : (largeParams c U V w k n_max).hSpace =
-        headerWords + hashTotalWords c w n_max + 32 * auxRegionWords w n_max := rfl
-    have h28 : 28 * auxRegionWords w n_max ≤ 32 * auxRegionWords w n_max :=
-      Nat.mul_le_mul_right _ (by decide)
-    unfold offAuxRegion at hin
-    omega
+  have hph : (largeParams c U V w k n_max).hSpace = offAuxRegion c w n_max 32 := rfl
+  refine ⟨fun a ha hin => ?_, fun a ha hin => ?_⟩ <;>
+    simp only [Aux27Footprint, Set.mem_Ico, pcx, mkSlotPayloadCtx, mkSlotRouterCtx,
+      SlotRouterCtx.offReg] at hin <;>
+    wram_omega
 
 private theorem readPacked_aux_congr_of_outside_aux27 {c U V w k n_max base : ℕ}
     {s s' : Memory.State} (hw : 0 < w)
@@ -1025,10 +993,7 @@ private theorem readPacked_aux_congr_of_outside_aux27 {c U V w k n_max base : �
   refine readPacked_congr hw (N := N) (fun addr haddr => hout addr ?_) hidx
   have hpw := packedWords_le_auxRegionWords hw hbits
   refine (not_aux27_of_lt_or_hSpace (c := c) (U := U) (V := V) (k := k)).1 addr ?_
-  unfold offAuxRegion at haddr ⊢
-  have : (j + 1) * auxRegionWords w n_max ≤ 27 * auxRegionWords w n_max :=
-    Nat.mul_le_mul_right _ (by omega)
-  rw [Nat.add_one_mul] at this
+  have := offAuxRegion_succ_le (c := c) (w := w) (n_max := n_max) (by omega : j + 1 ≤ 27)
   omega
 
 private theorem hvba_outside_aux27 {c U V w k n_max base : ℕ}
@@ -1046,8 +1011,7 @@ private theorem hvba_outside_aux27 {c U V w k n_max base : ℕ}
   have hhdr_lt : ∀ off < 2, vp.frp.base + 16 + 2 * vp.instIdx + off <
       base + offAuxRegion c w n_max 27 := fun off hoff => by
     rw [hvb]
-    unfold offAuxRegion headerWords
-    omega
+    wram_omega
   refine VarBitArrayRep.congr_mem hvba_env hrep
     ⟨by simpa only [Nat.add_zero] using hout _ (hnot_below _ (hhdr_lt 0 (by decide))),
       hout _ (hnot_below _ (hhdr_lt 1 (by decide)))⟩
@@ -1057,9 +1021,7 @@ private theorem hvba_outside_aux27 {c U V w k n_max base : ℕ}
     (fun p _ => ?_)
   rw [hout _ (hnot_above _ ?_)]
   rw [hvb, hvm]
-  unfold offMeta offElev offOcc offVal offQuot
-  have := Nat.zero_le (p / vp.frp.w)
-  omega
+  wram_omega [Nat.zero_le (p / vp.frp.w)]
 
 /-- Preservation of `SeedPrefixRep`, `FRTablesRep`, `LevelTabsRep`, `VarBitArrayRep` (`coVBA`,
 `offVBA`, `sPrefVBAParams`), and `slotRecordAt` across any transition modifying only
@@ -1100,9 +1062,8 @@ theorem slotDecodeInvs_of_outside_aux27 {c U V w k n_max base : ℕ}
     hvba_outside_aux27 (sPrefVBAParams pcx) hout hsp_env rfl rfl (hreg27 (by decide)) rfl, ?_⟩
   · intro hs
     refine hs.congr_mem hw fun a _ ha2 => hout a (hnot_below a ?_)
-    unfold offAuxRegion hashTotalWords
-    have : 32 * seedSpace c w n_max ≤ numHashSeeds c * seedSpace c w n_max :=
-      Nat.mul_le_mul_right _ ((by decide : 32 ≤ 64).trans (sixtyFour_le_numHashSeeds c))
+    have := (first32Seeds_le_offAux0 c w n_max).trans
+      (offAuxRegion_mono (by decide : 0 ≤ 27))
     omega
   · intro hrep
     refine FRTablesRep.congr hw hrep fun a ha => (hout a (hnot_below a ?_)).symm
@@ -1208,18 +1169,6 @@ private theorem wit_hfit0 :
     Fits witW (0 + totalSpace (largeParams 1 witNMax witNMax witW 1 witNMax)) :=
   Eq.mpr (congrArg (Fits witW) (Nat.zero_add _)) witness_total_fits
 
-private theorem wit_hle_seeds :
-    0 + headerWords + 32 * seedSpace 1 witW witNMax ≤ offAuxRegion 1 witW witNMax 0 ∧
-      offAuxRegion 1 witW witNMax 0 ≤
-        totalSpace (largeParams 1 witNMax witNMax witW 1 witNMax) := by
-  have h32s : 32 * seedSpace 1 witW witNMax ≤ hashTotalWords 1 witW witNMax :=
-    Nat.mul_le_mul_right _ ((by decide : 32 ≤ 64).trans (sixtyFour_le_numHashSeeds 1))
-  have h0_tot := (offAuxRegion_mono (c := 1) (w := witW) (n_max := witNMax)
-    (by decide : 0 ≤ 32)).trans (offAuxRegion_32_le_totalSpace 1 witNMax witNMax witW 1 witNMax)
-  refine ⟨?_, h0_tot⟩
-  unfold offAuxRegion
-  omega
-
 /-- Given any word-bounded initial memory `m₀` vanishing below `offAuxRegion 1 w n_max 32`,
 constructs an initialized large-regime arena witness at `c = 1`, `U = V = n_max = kickThreshold 1`,
 `w = 2 * bMinKick 1 + 100`, `k = 1`, and `base = 0`, with zeroed seeds, empty `VarBitArray`
@@ -1285,22 +1234,21 @@ theorem SaltBuildEnv.exists_init_witness (m₀ : ℕ → ℕ)
     have hlo := (hm hr.1).trans_eq hoff.symm
     have hhi : vp.offAux + 3 * vp.regWords ≤ offAuxRegion 1 witW witNMax 32 :=
       hoff ▸ hreg ▸ offAuxRegion_add ▸ hm hr.2
-    have h64 : 64 ≤ offAuxRegion 1 witW witNMax 0 :=
-      (Nat.le_add_right headerWords _).trans (Nat.le_add_right _ _)
+    have h64 : 64 ≤ offAuxRegion 1 witW witNMax 0 := by wram_omega
     exact vbaRep_of_zero henv
       ⟨hz (by omega) (Or.inl (by omega)), hz (by omega) (Or.inl (by omega))⟩
       fun a ⟨ha1, ha2⟩ => hz (by omega) (Or.inr (by omega))
   have hreg_off (r : ℕ) : pcx.rc.offReg r = offAuxRegion 1 witW witNMax r :=
     (offAuxRegion_add (c := 1) (w := witW) (n_max := witNMax) (r := 0) (k := r)).trans
       (by rw [Nat.zero_add])
+  have hs0 := first32Seeds_le_offAux0 1 witW witNMax
   refine ⟨t₂, hwf₂, hfr₂.trans hfr₁, hrep₂, hlvl₂,
     hvba0 pcx.coVBA hpre.env.coEnv rfl (by decide) (hreg_off 14) rfl,
     hvba0 pcx.offVBA hpre.env.offEnv rfl (by decide) (hreg_off 17) rfl,
     hvba0 (sPrefVBAParams pcx) hsp_env rfl (by decide) (hreg_off 20) rfl,
     SeedPrefixRep.congr_mem hpre.env.rcEnv.w_pos
       (fun _ => BitPackedDoubleTabulation.seedRep_extractSeed (Nat.two_pow_pos _))
-      fun a _ ha2 => hz (ha2.trans_le (wit_hle_seeds.1.trans h0_32))
-        (Or.inl (ha2.trans_le wit_hle_seeds.1)), hclr⟩
+      fun a _ ha2 => hz (by omega) (Or.inl (by omega)), hclr⟩
 
 private example :
     ∃ (c U V w k n_max base : ℕ) (s s' : Memory.State),
@@ -1336,7 +1284,8 @@ private example :
       ⟨pcx, qenv, ⟨2, bktTableExp 2, bktTableCells 2, 0, sMaxKick 1 witNMax⟩⟩ :=
     SaltBuildEnv.mk 1 witNMax witNMax 1 witNMax 0 wit_hth wit_hn_lt le_rfl wit_hn_lt.le
       wit_hn_lt.le wit_hfit0 rfl rfl le_rfl hm2_cap rfl rfl (by decide) rfl
-  have hle_seeds := wit_hle_seeds.1.trans wit_hle_seeds.2
+  have hle_seeds :=
+    (first32Seeds_le_totalSpace 1 witNMax witNMax witW 1 witNMax 0).trans_eq (Nat.zero_add _)
   have hqw := quotientWitness_of_seedPrefixRep (k := 1) wit_hth wit_hn_lt le_rfl wit_hn_lt.le
     (witness_total_fits.of_le hle_seeds) hseeds₂
   let s' : Memory.State := ⟨Function.update t₂.mem (pcx.rc.base + pcx.rc.offReg 27) 1, t₂.frontier⟩

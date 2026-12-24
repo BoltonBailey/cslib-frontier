@@ -63,12 +63,12 @@ Sections 4.2–4.3 and 5.1–5.3):
 * A closed source-level `private example` builds on `SaltBuildEnv.exists_init_witness` with an
   all-zero initial memory: it checks the realization safety preconditions (`VBAPre`, the header
   frontier bound, and `SaltedEvalEnv`), runs `sPrefRouterLookupGenProg_framedTriple` on the empty
-  Mode-0 bucket at slot `0`, writes the Mode-1 singleton `{(1, 0)}` (word `3`) at slot `0` via
-  `srWriteSPrefEntryProg_framedTriple` while preserving `FRTablesRep` and `SeedPrefixRep`, and on
-  the resulting state checks both `sPrefRouterLookupGenProg_framedTriple` (yielding `some 1`) and
-  `sPrefRouterKickUpdateGenProg_framedTriple` relocating `(1, 0)` to `(2, 0)`. It does not invoke
-  native compiled execution or exercise a collision-free multi-key (`m ≥ 2`) Mode-2 bucket under
-  `Seed 25`.
+  Mode-0 bucket at slot `0` (yielding `none`), writes the Mode-1 singleton `{(1, 0)}` (word `3`) at
+  slot `0` via `srWriteSPrefEntryProg_framedTriple` while preserving `FRTablesRep` and
+  `SeedPrefixRep`, and on the resulting state checks both `sPrefRouterLookupGenProg_framedTriple`
+  (yielding `some 1`) and `sPrefRouterKickUpdateGenProg_framedTriple` relocating `(1, 0)` to
+  `(2, 0)`. It does not invoke native compiled execution or exercise a collision-free multi-key
+  (`m ≥ 2`) Mode-2 bucket under `Seed 25`.
 
 ## References
 
@@ -98,17 +98,6 @@ attribute [local wram_arith] offAuxRegion headerWords
 
 /-! ### 1. Shared arithmetic, tag, and framing helpers -/
 
-private theorem first32Seeds_le_offAux0 (c w n_max : ℕ) :
-    headerWords + 32 * seedSpace c w n_max ≤ offAuxRegion c w n_max 0 :=
-  (Nat.add_le_add_left
-    (Nat.mul_le_mul_right _ ((by decide : 32 ≤ 64).trans (sixtyFour_le_numHashSeeds c))) _).trans
-    (Nat.le_add_right _ _)
-
-private theorem vbaPre_mono {w : ℕ} {vp : VBAParams} {s t : Memory.State}
-    (h : VBAPre w vp s) (hle : s.frontier ≤ t.frontier) : VBAPre w vp t :=
-  let ⟨henv, hv, hA, hM⟩ := h
-  ⟨henv, hv.mono hle, hA.trans hle, hM.trans hle⟩
-
 private theorem framedTriple_eq_comm {w c : ℕ} {α : Type} {s : Memory.State}
     {p : Memory.Prog α} {S : Set ℕ} {r r' : α}
     (h : Memory.FramedTriple w s p c S fun res t => t = s ∧ res = r) (hr : r = r') :
@@ -134,17 +123,6 @@ private theorem sPref_arith_of_env {w : ℕ} {pcx : SlotPayloadCtx}
 private theorem mode1_word_tags (x : ℕ) : 1 + 2 * x ≠ 0 ∧ (1 + 2 * x) &&& 1 = 1 := by
   rw [Nat.and_one_is_mod]
   omega
-
-private theorem sPrefEntryRep_singleton {c U n_max sPref r : ℕ}
-    (θ : KickSeedPrefix c U n_max 32) (u : Fin U)
-    (hs : sPref < cubbySize n_max) (hr : r < cubbySize n_max) :
-    SPrefEntryRep c U n_max θ sPref {(r, u)} (1 + 2 * (sPref ^^^ r)) :=
-  ⟨hs, fun _ hp => (congrArg Prod.fst (Finset.mem_singleton.mp hp)).trans_lt hr,
-    fun _ h1 _ h2 _ => (Finset.mem_singleton.mp h1).trans (Finset.mem_singleton.mp h2).symm,
-    (Finset.card_singleton _).le.trans ((by decide : 1 ≤ 4).trans (Nat.le_add_left 4 _)),
-    fun h => absurd ((Finset.card_singleton _).symm.trans h) Nat.one_ne_zero,
-    fun r' _ h => by rw [← show r = r' from congrArg Prod.fst (Finset.singleton_injective h)],
-    fun h => absurd ((Finset.card_singleton _) ▸ h) (by decide)⟩
 
 private theorem sPref_read_setup {c U V w k n_max base fc sPref : ℕ} {s : Memory.State}
     (hth : kickThreshold c ≤ n_max) (hn : n_max < 2 ^ w)
@@ -304,10 +282,7 @@ private theorem locateMode2CellProg_framedTriple {c U V w k n_max base sPref wEn
   have hT_lt_b : bktTableCells #items < (mkFRTablesParams c w n_max base).b :=
     show bktTableCells #items < bfr n_max by omega
   have hfr_seeds : base + headerWords + 32 * seedSpace c w n_max ≤ s.frontier :=
-    (Nat.add_assoc base _ _).trans_le ((Nat.add_le_add_left
-      ((first32Seeds_le_offAux0 c w n_max).trans
-        ((offAuxRegion_mono (by decide : 0 ≤ 32)).trans
-          (offAuxRegion_32_le_totalSpace c U V w k n_max))) base).trans hfr_tot)
+    (first32Seeds_le_totalSpace c U V w k n_max base).trans hfr_tot
   have hqw := quotientWitness_of_seedPrefixRep (k := k) (s := s) hth hn hnU hU
     (fits_first32Seeds_of_totalSpace hfit) hseeds
   have hunp := framedTriple_eq_comm (w := w)
@@ -419,7 +394,8 @@ theorem realizesBounded_sPrefRouterLookupGen :
 
 /-- Read-only `Memory.FramedTriple` specification (`cost ≤ singleEvalCost c + 23`, frame `∅`) for
 `sPrefRouterLookupGenProg`: preserves memory, always returns `none` or `some r` with
-`r < cubbySize n_max`, and returns `some r` whenever `(r, u) ∈ items`. -/
+`r < cubbySize n_max`, returns `some r` whenever `(r, u) ∈ items`, and returns `none` when
+`items = ∅`. -/
 theorem sPrefRouterLookupGenProg_framedTriple {c U V w k n_max base fc sPref : ℕ} {u : Fin U}
     {θ : KickSeedPrefix c U n_max 32} {s : Memory.State}
     (hth : kickThreshold c ≤ n_max) (hn : n_max < 2 ^ w)
@@ -442,7 +418,7 @@ theorem sPrefRouterLookupGenProg_framedTriple {c U V w k n_max base fc sPref : �
         ⟨mkSlotPayloadCtx c U V w k n_max base, mkQEnv c U w k n_max base, fc, sPref, u.val⟩)
       (singleEvalCost c + 23) ∅ fun out t =>
         t = s ∧ (∀ r, out = some r → r < cubbySize n_max) ∧
-          (∀ r, (r, u) ∈ items → out = some r) := by
+          (∀ r, (r, u) ∈ items → out = some r) ∧ (items = ∅ → out = none) := by
   have hsPref := hent.sPref_lt
   obtain ⟨hv, _, _, hsh, hfc', hfrp, hrd⟩ :=
     sPref_read_setup hth hn hfit hfr_tot hfr_rep hvba_rep hfc hsPref
@@ -459,13 +435,13 @@ theorem sPrefRouterLookupGenProg_framedTriple {c U V w k n_max base fc sPref : �
   by_cases hc0 : #items = 0
   · simp only [hent.mode0 hc0, ↓reduceIte]
     exact FramedTriple.pure ⟨rfl, (fun _ h => nomatch h),
-      fun _ h => (Finset.notMem_empty _ (Finset.card_eq_zero.mp hc0 ▸ h)).elim⟩
+      fun _ h => (Finset.notMem_empty _ (Finset.card_eq_zero.mp hc0 ▸ h)).elim, fun _ => rfl⟩
   · by_cases hc1 : #items = 1
     · obtain ⟨⟨r₀, u₀⟩, hsing⟩ := Finset.card_eq_one.mp hc1
       obtain ⟨hne0, hand1⟩ := mode1_word_tags (sPref ^^^ r₀)
       simp only [hent.mode1 r₀ u₀ hsing, hne0, hand1, ↓reduceIte]
       refine FramedTriple.pure ⟨rfl, fun _ h => (Option.some.inj h).symm.trans_lt (hlt_cub _),
-        fun r hr => ?_⟩
+        fun r hr => ?_, fun h => (hc0 (Finset.card_eq_zero.mpr h)).elim⟩
       have hr_eq : r₀ = r := (congrArg Prod.fst (Finset.mem_singleton.mp (hsing ▸ hr))).symm
       rw [hr_eq, Nat.shiftRight_eq_div_pow, pow_one,
         show (1 + 2 * (sPref ^^^ r)) / 2 = sPref ^^^ r by omega, hrec (hent.slot_lt _ hr)]
@@ -483,12 +459,12 @@ theorem sPrefRouterLookupGenProg_framedTriple {c U V w k n_max base fc sPref : �
       framed_triple_step
       by_cases hcz : A.read hFin = 0
       · simp only [hcz, ↓reduceIte]
-        refine FramedTriple.pure ⟨rfl, (fun _ h => nomatch h), fun r hr => ?_⟩
+        refine FramedTriple.pure ⟨rfl, (fun _ h => nomatch h), fun r hr => ?_, fun _ => rfl⟩
         have hhit : A.read hFin = 1 + (sPref ^^^ r) := hA.cell_hit (r, u) hr
         exact absurd (hcz.symm.trans hhit) (by omega)
       · simp only [hcz, ↓reduceIte]
         refine FramedTriple.pure ⟨rfl, fun _ h => (Option.some.inj h).symm.trans_lt (hlt_cub _),
-          fun r hr => ?_⟩
+          fun r hr => ?_, fun h => (hc0 (Finset.card_eq_zero.mpr h)).elim⟩
         rw [show A.read hFin = 1 + (sPref ^^^ r) from hA.cell_hit (r, u) hr,
           Nat.add_sub_cancel_left, hrec (hent.slot_lt _ hr)]
 
@@ -572,7 +548,7 @@ theorem realizesBounded_sPrefRouterKickUpdateGen :
     try unfold Fits
   all_goals first
     | exact hq
-    | refine vbaPre_mono hpre ?_
+    | refine hpre.mono ?_
     | refine hv.mono ?_
     | refine hfr32.trans ?_
     | omega
@@ -620,8 +596,7 @@ private theorem sPrefEntryRep_kickUpdate_mode2 {c U n_max sPref rOld rNew wEntry
       (bktTableCells #items + 2) + nibblePref A' (bktTableCells #items + 2) ≤ bfr n_max := by
   intro minS h hFin A' items'
   have hcard : #items' = #items := by
-    rw [card_insert_of_notMem fun m => hr_fresh _ m rfl, card_erase_of_mem hmem_old]
-    omega
+    rw [card_insert_of_notMem fun m => hr_fresh _ m rfl, card_erase_add_one hmem_old]
   have himg : items'.image Prod.snd = items.image Prod.snd := Finset.ext fun _ => by
     simp only [items', mem_image, mem_insert, mem_erase]
     exact ⟨fun ⟨p, hp, hx⟩ => hp.elim (fun e => ⟨_, hmem_old, (congrArg Prod.snd e).symm.trans hx⟩)
@@ -819,14 +794,14 @@ private theorem sPref_witness_mode1 :
     (Nat.add_le_add_left (vbaDisjoint_sPrefVBA (c := 1) (U := n) (V := n) (w := w) (k := 1)
       (n_max := n) (base := 0)).1 _).trans
       ((Nat.le_add_right _ _).trans (haA.trans_eq hfr_eq1.symm))
-  exact ⟨s₀, s₁, hn, hfit, hfr0, hfr0.trans_eq hfr_eq1.symm, vbaPre_mono hpre hfr_eq1.symm.le,
+  exact ⟨s₀, s₁, hn, hfit, hfr0, hfr0.trans_eq hfr_eq1.symm, hpre.mono hfr_eq1.symm.le,
     h32_fr, hpost.wf, hfr_r, hfr_r1, hseeds, hseeds1, hsp, hpost.rep, by omega, hfc0, h2_cub, hm1⟩
 
 /-- Closed source-level non-vacuity witness on the all-zero `SaltBuildEnv.exists_init_witness`
 arena: checks the realization safety preconditions (`VBAPre`, `pcx.frp.base + 32 ≤ s₁.frontier`,
 and `SaltedEvalEnv`), exercises `sPrefRouterLookupGenProg_framedTriple` on the empty Mode-0 bucket
-at slot `0`, writes the Mode-1 singleton `{(1, 0)}` (word `3`) at slot `0` while preserving
-`FRTablesRep` and `SeedPrefixRep`, and on the resulting state exercises both
+at slot `0` (yielding `none`), writes the Mode-1 singleton `{(1, 0)}` (word `3`) at slot `0` while
+preserving `FRTablesRep` and `SeedPrefixRep`, and on the resulting state exercises both
 `sPrefRouterLookupGenProg_framedTriple` (yielding `some 1`) and
 `sPrefRouterKickUpdateGenProg_framedTriple` relocating `(1, 0)` to `(2, 0)`. Does not invoke native
 compiled execution or exercise a collision-free multi-key (`m ≥ 2`) Mode-2 bucket under
@@ -844,8 +819,7 @@ private example :
     ∃ s₀ s₁ : Memory.State,
       VBAPre w vp s₁ ∧ pcx.frp.base + 32 ≤ s₁.frontier ∧ SaltedEvalEnv w qenv ∧
       Memory.FramedTriple w s₀ (sPrefRouterLookupGenProg ⟨pcx, qenv, 0, 0, 0⟩)
-        (singleEvalCost 1 + 23) ∅
-        (fun out t => t = s₀ ∧ ∀ r, out = some r → r < cubbySize n_max) ∧
+        (singleEvalCost 1 + 23) ∅ (fun out t => t = s₀ ∧ out = none) ∧
       Memory.FramedTriple w s₁ (sPrefRouterLookupGenProg ⟨pcx, qenv, 0, 0, 0⟩)
         (singleEvalCost 1 + 23) ∅ (fun out t => t = s₁ ∧ out = some 1) ∧
       Memory.FramedTriple w s₁ (sPrefRouterKickUpdateGenProg ⟨pcx, qenv, 0, 0, 2, 0⟩)
@@ -869,10 +843,10 @@ private example :
     SaltedEvalEnv.mk 1 n 1 n 0 le_rfl hn le_rfl hn.le (fits_first32Seeds_of_totalSpace hfit) rfl,
     (sPrefRouterLookupGenProg_framedTriple (c := 1) (n_max := n) (u := u₀) le_rfl hn le_rfl hn.le
       hfit hfr0 hseeds hfr_r hsp hfc0 (sPrefEntryRep_empty θ (Nat.two_pow_pos _))).mono le_rfl
-      fun _ _ ⟨ht, hlt, _⟩ => ⟨ht, hlt⟩,
+      fun _ _ ⟨ht, _, _, hemp⟩ => ⟨ht, hemp rfl⟩,
     (sPrefRouterLookupGenProg_framedTriple (c := 1) (n_max := n) (u := u₀) (sPrefArr := arr₁)
       le_rfl hn le_rfl hn.le hfit hfr1 hseeds1 hfr_r1 hsp1 hfc0 hent1).mono
-      le_rfl fun _ _ ⟨ht, _, hhit⟩ => ⟨ht, hhit 1 (Finset.mem_singleton_self _)⟩, ?_⟩
+      le_rfl fun _ _ ⟨ht, _, hhit, _⟩ => ⟨ht, hhit 1 (Finset.mem_singleton_self _)⟩, ?_⟩
   have hku := sPrefRouterKickUpdateGenProg_framedTriple (c := 1) (n_max := n) (rOld := 1)
     (rNew := 2) (u := u₀) (sPrefArr := arr₁) le_rfl hn le_rfl hn.le hfr1 hwf1 hseeds1 hfr_r1
     hsp1 (fun j hj => by

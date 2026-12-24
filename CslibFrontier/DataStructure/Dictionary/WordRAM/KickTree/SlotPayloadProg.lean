@@ -14,7 +14,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Z2PoolProg
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Init
 import CslibFrontier.Foundations.Data.Nat.Power
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -456,12 +455,6 @@ theorem slotPayloadPre_mono {w : ℕ} {pcx : SlotPayloadCtx} {s s' : Memory.Stat
   ⟨hpre.env, hpre.frpValid.mono hs, hpre.haAux.trans hs, hpre.haQuot.trans hs,
     hpre.haVal.trans hs, hpre.haOcc.trans hs, hpre.haMeta.trans hs⟩
 
-private theorem vbaPre_after_ltp {w : ℕ} {vp : VBAParams} {p : Memory.Prog ℕ} {s : Memory.State}
-    (hpre : VBAPre w vp s) :
-    VBAPre w vp ((Memory.spec 0).clientState s p) :=
-  have hs := Memory.frontier_le_clientState (w := 0) s p
-  ⟨hpre.1, hpre.2.1.mono hs, hpre.2.2.1.trans hs, hpre.2.2.2.trans hs⟩
-
 private theorem slotRouter_realize_bounds {w : ℕ} {rc : SlotRouterCtx} (hrc : SlotRouterEnv w rc) :
     (0 < rc.w) ∧ (65 ≤ rc.ell) ∧ (16 * rc.ell < rc.w) ∧ (2 < 2 ^ rc.w) ∧
       (1 <<< (6 * rc.ell) = 2 ^ (6 * rc.ell)) ∧ (2 ^ (6 * rc.ell) < 2 ^ rc.w) ∧
@@ -494,21 +487,19 @@ private theorem realizesBounded_readSlotZ1Sub :
     have hz1_prod : d.pcx.rc.numCubbies * 2 ^ (6 * d.pcx.rc.ell) < 2 ^ d.pcx.rc.w := hz1_w
     have haAux := h.haAux
     have hsf : s.frontier < 2 ^ d.pcx.rc.w := hmem.frontier_fits
-    have h2_6e : 2 ^ (6 * d.pcx.rc.ell) + 2 ^ (6 * d.pcx.rc.ell) ≤ 2 ^ d.pcx.rc.w := by
-      rw [show 2 ^ (6 * d.pcx.rc.ell) + 2 ^ (6 * d.pcx.rc.ell) =
-        2 ^ (6 * d.pcx.rc.ell + 1) by rw [Nat.pow_succ, ← Nat.two_mul, Nat.mul_comm]]
-      exact Nat.pow_le_pow_right two_pos (by omega)
+    have h2_6e : 2 ^ (6 * d.pcx.rc.ell) + 2 ^ (6 * d.pcx.rc.ell) ≤ 2 ^ d.pcx.rc.w :=
+      ((Nat.mul_two _).symm.trans (Nat.pow_succ 2 (6 * d.pcx.rc.ell)).symm).trans_le
+        (Nat.pow_le_pow_right two_pos (by omega))
   all_goals first
     | (have hpos : 0 < d.pcx.rc.numCubbies := Nat.pos_of_ne_zero fun h0 => by
          simp only [h0, zero_mul, Nat.not_lt_zero] at *
+       obtain ⟨hco, hoff, _⟩ := vbaPre_of_pre h hpos
        first
          | exact (by simpa only [SlotPayloadCtx.ltp, SlotRouterCtx.offReg, Nat.one_mul] using
              ltpEnv_of_env h.env hpos)
-         | exact vbaPre_after_ltp (by simpa only [SlotPayloadCtx.coVBA, SlotRouterCtx.offReg] using
-             (vbaPre_of_pre h hpos).1)
-         | exact vbaPre_after_ltp (vbaPre_after_ltp (by
-             simpa only [SlotPayloadCtx.offVBA, SlotRouterCtx.offReg] using
-               (vbaPre_of_pre h hpos).2.1)))
+         | exact hco.mono (Memory.frontier_le_clientState (w := 0) _ _)
+         | exact (hoff.mono (Memory.frontier_le_clientState (w := 0) _ _)).mono
+             (Memory.frontier_le_clientState (w := 0) _ _))
     | (rw [h1_6e] at *
        first
          | exact hcub_w
@@ -677,9 +668,7 @@ private theorem realizesBounded_readSlotZ2Sub :
       slotRouter_realize_bounds hrc
     have hpBw := hrc.ptrB_le
     have hsf : s.frontier < 2 ^ d.pcx.rc.w := hmem.frontier_fits
-    have hz2_w : d.pcx.rc.z2Cap < 2 ^ d.pcx.rc.w := by
-      unfold SlotRouterCtx.z2Cap
-      omega
+    have hz2_w : d.pcx.rc.z2Cap < 2 ^ d.pcx.rc.w := (Nat.sub_le _ _).trans_lt hn_w
     have hnc_w : d.pcx.rc.numCubbies < 2 ^ d.pcx.rc.w := h.env.coEnv.numCubbies_lt_two_pow_w
     have hfr7 : Fits d.pcx.rc.w (d.pcx.rc.base + (d.pcx.rc.offAux0 + 7 * d.pcx.rc.regWords) +
         packedWords d.pcx.rc.z2Cap d.pcx.rc.ptrB d.pcx.rc.w) :=
@@ -690,10 +679,8 @@ private theorem realizesBounded_readSlotZ2Sub :
       hmem.frontier_fits.of_le (auxReg_le_frontier h 23 (k := 1)
         (hrc.reg_z2Cap_6e.trans_eq (Nat.one_mul _).symm) (by decide))
   all_goals first
-    | (refine ⟨d.pcx.rc.z2Cap, rfl, hw, hpBw, by omega, ?_⟩
-       exact hfr7)
-    | (refine ⟨d.pcx.rc.z2Cap, rfl, hw, by omega, by omega, ?_⟩
-       exact hfr23)
+    | exact ⟨d.pcx.rc.z2Cap, rfl, hw, hpBw, by omega, hfr7⟩
+    | exact ⟨d.pcx.rc.z2Cap, rfl, hw, by omega, by omega, hfr23⟩
     | fits
     | omega
 
@@ -823,14 +810,10 @@ theorem realizesBounded_readSlotEKGen :
       auxReg_le_frontier h 4 (k := 1)
         (hrc.reg_nMax_1.trans_eq (Nat.one_mul _).symm) (by decide)
   all_goals first
-    | (refine ⟨pcx.rc.nMax, rfl, hw, Nat.succ_le_of_lt hw, by omega, ?_⟩
-       exact hmem.frontier_fits.of_le h.haOcc)
-    | (refine ⟨pcx.rc.nMax, rfl, hw, hqB_w, by omega, ?_⟩
-       exact hmem.frontier_fits.of_le h.haQuot)
-    | (refine ⟨pcx.rc.nMax, rfl, hw, hvB_w, by omega, ?_⟩
-       exact hmem.frontier_fits.of_le h.haVal)
-    | (refine ⟨pcx.rc.nMax, rfl, hw, Nat.succ_le_of_lt hw, by omega, ?_⟩
-       exact hmem.frontier_fits.of_le haB)
+    | exact ⟨pcx.rc.nMax, rfl, hw, hw, by omega, hmem.frontier_fits.of_le h.haOcc⟩
+    | exact ⟨pcx.rc.nMax, rfl, hw, hqB_w, by omega, hmem.frontier_fits.of_le h.haQuot⟩
+    | exact ⟨pcx.rc.nMax, rfl, hw, hvB_w, by omega, hmem.frontier_fits.of_le h.haVal⟩
+    | exact ⟨pcx.rc.nMax, rfl, hw, hw, by omega, hmem.frontier_fits.of_le haB⟩
     | refine slotPayloadPre_mono ?_ h
     | fits
     | omega

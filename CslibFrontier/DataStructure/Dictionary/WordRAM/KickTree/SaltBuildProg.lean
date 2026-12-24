@@ -12,7 +12,6 @@ import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SlotDecodeProg
-import CslibFrontier.Tactic.Realize
 
 /-!
 # Early-Exit Salted Intra-Bucket Table Builder (`SaltBuildProg`)
@@ -144,7 +143,6 @@ private structure Aux27Geom (c w n_max base : ℕ) : Prop where
   fit27 : Fits w (base + (offAuxRegion c w n_max 0 + 27 * auxRegionWords w n_max) +
     packedWords (aux27Cap c n_max) (ptrBits n_max) w)
   fit_cap : Fits w (aux27Cap c n_max)
-  seeds_le_aux0 : headerWords + 32 * seedSpace c w n_max ≤ offAuxRegion c w n_max 0
   fit_seeds : Fits w (base + headerWords + 32 * seedSpace c w n_max)
   sMax_lt_w : sMaxKick c n_max < 2 ^ w
 
@@ -154,25 +152,14 @@ private theorem aux27Geom_of {c U V w k n_max base : ℕ}
     (hfit : Fits w (base + totalSpace (largeParams c U V w k n_max))) :
     Aux27Geom c w n_max base := by
   have hrc := (slotPayloadEnv_mkSlotPayloadCtx hth hn hU hV hfit).rcEnv
-  have hfit_h : Fits w (base + headerWords + hashTotalWords c w n_max + auxTotalWords w n_max) :=
-    hrc.auxEnd_fits.of_le (by
-      have haux : auxTotalWords w n_max = 32 * auxRegionWords w n_max := rfl
-      dsimp only [mkSlotPayloadCtx, mkSlotRouterCtx]
-      unfold offAuxRegion
-      omega)
-  obtain ⟨hpw, hfit27, _, hfit_cap⟩ := aux27_cap_fit hth hn hfit_h
-  have h32 : 32 * seedSpace c w n_max ≤ hashTotalWords c w n_max :=
-    Nat.mul_le_mul_right _ ((by decide : 32 ≤ 64).trans (sixtyFour_le_numHashSeeds c))
-  have hs_aux0 : headerWords + 32 * seedSpace c w n_max ≤ offAuxRegion c w n_max 0 := by
-    unfold offAuxRegion
-    omega
+  obtain ⟨hpw, hfit27, _, hfit_cap⟩ := aux27_cap_fit hth hn (fits_hSpace_of_totalSpace hfit)
   have hlog_lt : Nat.log 2 n_max < w :=
     Nat.log_lt_of_lt_pow ((Nat.two_pow_pos _).trans_le hth).ne' hn
   have hb_lt : SuccinctWhp.bCharWhp n_max < w := (Nat.div_le_self _ 4).trans_lt hlog_lt
   have hell : 65 ≤ Dynamic.logLogFactor n_max := hrc.ell_ge
   have h16 : 16 * Dynamic.logLogFactor n_max < w := hrc.ell16_lt
-  exact ⟨hrc.w_pos, hell, by omega, hrc.ptrB_le, hpw, hfit27, hfit_cap, hs_aux0,
-    hfit_h.of_le (by omega),
+  exact ⟨hrc.w_pos, hell, by omega, hrc.ptrB_le, hpw, hfit27, hfit_cap,
+    hfit.of_le (first32Seeds_le_totalSpace c U V w k n_max base),
     (sMaxKick_lt_two_pow_bCharWhp hth).trans (Nat.pow_lt_pow_right Nat.one_lt_two hb_lt)⟩
 
 private theorem Aux27Geom.packed_safe {c w n_max base idx : ℕ}
@@ -300,7 +287,7 @@ private theorem realizes_probeSaltBody :
       exact (Nat.and_two_pow_sub_one_lt r _).trans_le (le_aux27Cap htc_le)
     have hsh : 1 <<< (6 * Dynamic.logLogFactor n_max + 2) = z2PageCells n_max :=
       Nat.one_shiftLeft _
-    have ⟨_, hell, he6, _, _, hfit27, hcap, _, _, _⟩ := g
+    have ⟨_, hell, he6, _, _, hfit27, hcap, _, _⟩ := g
     have hw_pow : w < 2 ^ w := Nat.lt_two_pow_self
     unfold Fits at hfit27 hcap
     dsimp only [mkSlotPayloadCtx, mkSlotRouterCtx, aux27Cap] at *
@@ -540,12 +527,9 @@ private theorem SaltBuildPre.geom_and_bounds {c U V w k n_max base m : ℕ}
   have haAux : base + offAuxRegion c w n_max 0 + 32 * auxRegionWords w n_max ≤ s₀.frontier :=
     hpay.haAux
   have h27 := offReg_succ_le (c := c) (r := 27) (by decide) g.pw_le
-  have hs := g.seeds_le_aux0
   rw [Nat.add_assoc, offReg_eq] at haAux
   exact ⟨hfit, g, hpay, by omega,
-    by
-      have := offAuxRegion_mono (c := c) (w := w) (n_max := n_max) (by decide : 0 ≤ 32)
-      omega,
+    (first32Seeds_le_totalSpace c U V w k n_max base).trans hpre.hfr_tot,
     (bktTableCells_le_z2PageCells hpre.hth hpre.hmCap).2⟩
 
 private theorem clearAux27_framedTriple {c w n_max base n : ℕ} {s₀ s : Memory.State}

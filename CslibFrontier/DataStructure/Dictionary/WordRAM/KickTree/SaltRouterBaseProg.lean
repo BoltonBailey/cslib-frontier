@@ -58,8 +58,9 @@ Sections 4.2–4.3 and 5.1–5.3):
 
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.packMode2Word_pos`, `packMode2Word_and_one`,
   `packMode2Word_lt`: positivity, evenness, and bit-width bound for `packMode2Word`.
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.SPrefEntryRep.key_inj`, `sPrefEntryRep_empty`:
-  derived key-injectivity of `SPrefEntryRep` and the empty-bucket Mode-0 constructor.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.SPrefEntryRep.key_inj`, `sPrefEntryRep_empty`,
+  `sPrefEntryRep_singleton`: derived key-injectivity of `SPrefEntryRep` and the empty-bucket
+  Mode-0 and singleton Mode-1 constructors.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.sMaxKick_lt_two_pow_two_ell`,
   `bktCapKick_lt_eight_ell`, `bktTableCells_mono`: large-regime salt-cap, bucket-capacity, and
   mini-table monotonicity bounds.
@@ -274,6 +275,19 @@ theorem sPrefEntryRep_empty {c U n_max sPref : ℕ} (θ : KickSeedPrefix c U n_m
     Nat.zero_le _, fun _ => rfl,
     fun r u h => (Finset.notMem_empty (r, u) (h ▸ Finset.mem_singleton_self _)).elim,
     fun h => absurd (Finset.card_empty ▸ h) (by decide)⟩
+
+/-- A singleton bucket `{(r, u)}` with `sPref, r < cubbySize n_max` and router word
+`1 + 2 * (sPref ^^^ r)` satisfies `SPrefEntryRep`. -/
+theorem sPrefEntryRep_singleton {c U n_max sPref r : ℕ}
+    (θ : KickSeedPrefix c U n_max 32) (u : Fin U)
+    (hs : sPref < cubbySize n_max) (hr : r < cubbySize n_max) :
+    SPrefEntryRep c U n_max θ sPref {(r, u)} (1 + 2 * (sPref ^^^ r)) :=
+  ⟨hs, fun _ hp => (congrArg Prod.fst (Finset.mem_singleton.mp hp)).trans_lt hr,
+    fun _ h1 _ h2 _ => (Finset.mem_singleton.mp h1).trans (Finset.mem_singleton.mp h2).symm,
+    (Finset.card_singleton _).le.trans ((by decide : 1 ≤ 4).trans (Nat.le_add_left 4 _)),
+    fun h => absurd ((Finset.card_singleton _).symm.trans h) Nat.one_ne_zero,
+    fun r' _ h => by rw [← show r = r' from congrArg Prod.fst (Finset.singleton_injective h)],
+    fun h => absurd ((Finset.card_singleton _) ▸ h) (by decide)⟩
 
 /-- Global Zone-1 `sPrefVBAParams` invariant across all `(fc, sPref)` with `fc < totalCubbies n_max`
 and `sPref < cubbySize n_max`. -/
@@ -594,12 +608,8 @@ theorem vbaDisjoint_sPrefVBA {c U V w k n_max base : ℕ} :
 seeds also fit in `w` bits. -/
 theorem fits_first32Seeds_of_totalSpace {c U V w k n_max base : ℕ}
     (hfit : Fits w (base + totalSpace (largeParams c U V w k n_max))) :
-    Fits w (base + headerWords + 32 * seedSpace c w n_max) := by
-  have h32 : 32 * seedSpace c w n_max ≤ hashTotalWords c w n_max :=
-    Nat.mul_le_mul_right _ ((by decide : 32 ≤ 64).trans (sixtyFour_le_numHashSeeds c))
-  have h0_tot := (offAuxRegion_mono (c := c) (w := w) (n_max := n_max) (by decide : 0 ≤ 32)).trans
-    (offAuxRegion_32_le_totalSpace c U V w k n_max)
-  exact hfit.of_le (by wram_omega)
+    Fits w (base + headerWords + 32 * seedSpace c w n_max) :=
+  hfit.of_le (first32Seeds_le_totalSpace c U V w k n_max base)
 
 /-- Construct `VBAPre w (sPrefVBAParams (mkSlotPayloadCtx ...)) s` whenever
 `base + totalSpace (largeParams ...)` fits in `w` bits and lies below `s.frontier`. -/
@@ -1143,14 +1153,9 @@ private example :
     Nat.mul_pos (Nat.two_pow_pos _) (cubbiesPerFac_bounds (c := 1) le_rfl).bot_lt
   have h1_cub : 1 < cubbySize n :=
     Nat.one_lt_two_pow (show 6 * Dynamic.logLogFactor n ≠ 0 by omega)
-  have hm1 : SPrefEntryRep 1 n n θ 0 {(1, ⟨0, Nat.two_pow_pos _⟩)} 3 :=
-    ⟨Nat.two_pow_pos _, fun _ hp => (Finset.mem_singleton.mp hp) ▸ h1_cub,
-      fun _ h1 _ h2 _ => (Finset.mem_singleton.mp h1).trans (Finset.mem_singleton.mp h2).symm,
-      (Finset.card_singleton _).le.trans ((by decide : 1 ≤ 4).trans (Nat.le_add_left 4 _)),
-      fun h => absurd ((Finset.card_singleton _).symm.trans h) Nat.one_ne_zero,
-      fun r _ h => by
-        rw [← show 1 = r from congrArg Prod.fst (Finset.singleton_injective h), Nat.zero_xor],
-      fun h => absurd ((Finset.card_singleton _) ▸ h) (by decide)⟩
+  have hm1 : SPrefEntryRep 1 n n θ 0 {(1, ⟨0, Nat.two_pow_pos _⟩)} 3 := by
+    rw [show (3 : ℕ) = 1 + 2 * (0 ^^^ 1) by decide]
+    exact sPrefEntryRep_singleton θ ⟨0, Nat.two_pow_pos _⟩ (Nat.two_pow_pos _) h1_cub
   have hfit_w := sPrefSubChunk_write_fit (c := 1) (n_max := n) le_rfl (MiniArray.init 0)
     ⟨(0 * cubbySize n + 0) % baseSubChunk n, Nat.mod_lt _ (Nat.two_pow_pos _)⟩
     (fun _ _ => Nat.zero_le _) (sPrefEntry_nibbleSize_le (c := 1) le_rfl hm1)
