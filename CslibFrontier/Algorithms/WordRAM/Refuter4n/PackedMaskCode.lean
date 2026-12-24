@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Foundations.Data.List.Range
 import Mathlib.Data.List.GetD
 
 /-!
@@ -333,14 +334,6 @@ private abbrev pHit : Fin 32 := 31
 private abbrev keepPair (i : Fin 32) : Prop :=
   i ∈ ([16, 17, 18, 19, 20, 21, 22, 24, 27, 28, 29] : List (Fin 32))
 
-private theorem getD_find?_range_eq (p : ℕ → Bool) (N : ℕ) :
-    ((List.range N).find? p).getD N = N ↔ ((List.range N).find? p).isSome = false := by
-  cases h : (List.range N).find? p with
-  | none => simp
-  | some j =>
-    have hj : j < N := List.mem_range.1 (List.mem_of_find?_eq_some h)
-    simp [Nat.ne_of_lt hj]
-
 open Reg in
 /-- Whether the gate `Reg.scanIdx` reads both names `pA` and `pB`, from the gate table at
 `Reg.passBase` and the gate mask. -/
@@ -560,11 +553,13 @@ private theorem exec_pairItem {w b N E n j A B : ℕ} {P : PackedState} (z : Dat
   have g₁ : (pSharesGate N P ((P.pairs.getD j (0, 0)).1 / 2)
         ((P.pairs.getD j (0, 0)).2 / 2)).getD N = N ↔
       (pSharesGate N P ((P.pairs.getD j (0, 0)).1 / 2)
-        ((P.pairs.getD j (0, 0)).2 / 2)).isSome = false := getD_find?_range_eq _ N
+        ((P.pairs.getD j (0, 0)).2 / 2)).isSome = false :=
+    Cslib.ForMathlib.List.find?_range_getD_eq_self_iff _ N
   have g₂ : (pSharesEqn N E P ((P.pairs.getD j (0, 0)).1 / 2)
         ((P.pairs.getD j (0, 0)).2 / 2)).getD E = E ↔
       (pSharesEqn N E P ((P.pairs.getD j (0, 0)).1 / 2)
-        ((P.pairs.getD j (0, 0)).2 / 2)).isSome = false := getD_find?_range_eq _ E
+        ((P.pairs.getD j (0, 0)).2 / 2)).isSome = false :=
+    Cslib.ForMathlib.List.find?_range_getD_eq_self_iff _ E
   rw [B₅]
   simp only [pairStep, g₁, g₂]
   cases (pSharesGate N P ((P.pairs.getD j (0, 0)).1 / 2)
