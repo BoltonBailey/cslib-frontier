@@ -8,9 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPureBuilder
+public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagSortSearch
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagBroadcast
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagWireAdvice
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagWireClock
+import CslibFrontier.Computability.Circuit.Boolean.CircuitDagOutPreBound
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Circuit-DAG builders for the memory checkers
@@ -35,6 +38,13 @@ the old one. The module also shows that `buildTraceCheck`, `buildAdviceTraceChec
 `buildAdviceTraceCheck`, `buildAugmentedWriterCheck`, `buildCheckMemorySlice` and the routing
 builders `buildBroadcast` and `buildRouteValues` of `CircuitDagBroadcast` are pure in the sense
 of `PureBuilder`, so they extend every state.
+
+Finally, it bounds the searches `Dag.outPreimagesDesc`, `Dag.argPrevDesc` and
+`Dag.argPrevPredDesc` at the roots of `buildRouteValues` and `buildTraceCheck`. Their sorters come
+from `DagState.buildSortTrace`, so `Dag.buildSortTrace_sortRootBudget` and
+`Dag.buildSortTrace_predSearchComplete` bound them. The later steps list at most one output for
+every wire, and the predicate search passes through them to the sorter
+(`Dag.PredSearchComplete.comp_allGates`).
 
 ## Main definitions
 
@@ -62,6 +72,13 @@ of `PureBuilder`, so they extend every state.
   circuit of `DagState.buildAdviceTraceCheckSlice_spec`, in `18 + 39 * Nat.clog 2 (adviceLen + t)`
   nodes. On the whole advice lists this is `EventOutput.checkMemory`
   (`DagState.buildCheckMemorySlice_spec_full`).
+* `Dag.buildRouteValues_outPreBound_argPrevOk`, `Dag.buildTraceCheck_outPreBound_argPrevOk`: at
+  the roots of `buildRouteValues` and `buildTraceCheck` of depth `d`, `Dag.outPreimagesDesc` lists
+  at most one output for every wire and the previous argument slot search costs
+  `9 * d * d + 47 * d + 4 * width + 19` and `49 * d + 79` steps.
+* `Dag.buildRouteValues_predSearchComplete`, `Dag.buildTraceCheck_predSearchComplete`: from
+  depth one on, these roots are marked in `Dag.allGates` and the predicate search there meets
+  `Dag.PredSearchComplete`.
 * `PureBuilder.buildTraceCheck`, `PureBuilder.buildAdviceTraceCheck`,
   `PureBuilder.buildAugmentedWriterCheck`, `PureBuilder.buildAdviceTraceCheckSlice`,
   `PureBuilder.buildCheckMemorySlice`, `PureBuilder.buildBroadcast`,
@@ -395,3 +412,138 @@ theorem buildRouteValues (k d width : ℕ) :
 end
 
 end Cslib.Circuits.Boolean.PureBuilder
+
+/-! ### Search budgets at the routing and checker roots -/
+
+namespace Cslib.Circuits.Boolean.Dag
+
+open BitonicSort (arity)
+open WordRAM.RegisterTrace
+open scoped DagState
+
+variable {D : Dag WireExpr SubstExpr Compiler.AugFamily} {K : DagCache}
+
+/-- **Search budgets at the value routing root.** Let `D` have its children before their parents
+and bounded wires, and let `K` be a valid cache for it. If the state after
+`DagState.buildRouteValues` of depth `d` sits in `D`, then `Dag.outPreimagesDesc` lists at most
+one output of its root for every wire, and the previous argument slot search at the root with
+fallback budget `budget` costs `9 * d * d + 47 * d + 4 * width + 19` steps. -/
+theorem buildRouteValues_outPreBound_argPrevOk (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
+    (hK : K.Valid D) {budget k d width : ℕ}
+    {st : DagState WireExpr SubstExpr Compiler.AugFamily}
+    (hIn : (st.buildRouteValues k d width).1.InDag D) :
+    let i := (st.buildRouteValues k d width).2
+    D.OutPreBound K i 1 ∧ D.ArgPrevOk K budget i (9 * d * d + 47 * d + 4 * width + 19) := by
+  dsimp only [DagState.buildRouteValues] at hIn ⊢
+  peel_pushes hIn => [h9x]
+  have hIn7 := ((PureBuilder.buildUnsort width d).extends _).inDag hIn
+  peel_pushes hIn7 => [h3x, h4x, h5x, h6x, h7x]
+  have hIn1 := ((PureBuilder.buildBroadcast (arity d) k width).extends _).inDag hIn7
+  have hST := buildSortTrace_sortRootBudget hD hB hK (budget := budget) hIn1
+  obtain ⟨hPbc, hAbc⟩ := buildBroadcast_outPreBound_argPrevOk hD hB hK (budget := budget) hIn7
+  obtain ⟨hPus, hAus⟩ := buildUnsort_outPreBound_argPrevOk hD hB hK (budget := budget) hIn
+  have hPaw : D.OutPreBound K _ 1 := outPreBound_wire_inj h3x fun _ _ _ _ heq =>
+    (DagBroadcast.strictMono_answerWiringExpr (k + 1) width).injective heq
+  have hAaw := argPrevOk_wire (K := K) (budget := budget) h3x
+  have hPans : D.OutPreBound K _ 1 := (outPreBound_comp hD h4x hPbc hPaw).mono (by simp)
+  have hAans := argPrevOk_comp_outPre hD hB hK h4x hPbc hAbc hAaw hAaw.toInput
+  have hPidn : D.OutPreBound K _ 1 := outPreBound_wire_inj h5x fun _ _ _ _ h => by simpa using h
+  have hPpar : D.OutPreBound K _ 1 := (outPreBound_parallel hD h6x hPidn hPans).mono (by simp)
+  have hApar := argPrevOk_parallel hD h6x (argPrevOk_wire (K := K) (budget := budget) h5x) hAans
+  have hPmid : D.OutPreBound K _ 1 :=
+    (outPreBound_comp hD h7x hST.outPreBound hPpar).mono (by simp)
+  have hAmid := argPrevOk_comp_outPre hD hB hK h7x hST.outPreBound hST.argPrevOk hApar
+    hApar.toInput
+  exact ⟨(outPreBound_comp hD h9x hPmid hPus).mono (by simp),
+    (argPrevOk_comp_outPre hD hB hK h9x hPmid hAmid hAus hAus.toInput).mono (by stride_omega)⟩
+
+/-- **Complete search at the value routing root.** Let `D` have its children before their parents
+and bounded wires, let `K` be a valid cache for it, and let `1 ≤ d`. If the state after
+`DagState.buildRouteValues` of depth `d` sits in `D`, then its root is marked in `Dag.allGates`,
+and the predicate search there meets `Dag.PredSearchComplete` for the `2 ^ (d - 1)` comparator
+leaves of its sorter, on records of `k + 1 + width` wires. -/
+theorem buildRouteValues_predSearchComplete (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
+    (hK : K.Valid D) {k d width : ℕ} (hd : 1 ≤ d)
+    {st : DagState WireExpr SubstExpr Compiler.AugFamily}
+    (hIn : (st.buildRouteValues k d width).1.InDag D) :
+    let i := (st.buildRouteValues k d width).2
+    D.allGates.getD i false = true ∧ D.PredSearchComplete K i (k + 1 + width) (2 ^ (d - 1)) := by
+  dsimp only [DagState.buildRouteValues] at hIn ⊢
+  peel_pushes hIn => [h9x]
+  have hIn7 := ((PureBuilder.buildUnsort width d).extends _).inDag hIn
+  peel_pushes hIn7 => [_h3x, _h4x, _h5x, _h6x, h7x]
+  have hIn1 := ((PureBuilder.buildBroadcast (arity d) k width).extends _).inDag hIn7
+  have hAG := (buildSortTrace_sortRootBudget hD hB hK (budget := 0) hIn1).allGates hd
+  exact ⟨allGates_comp_right hD h9x (allGates_comp_right hD h7x hAG),
+    .comp_allGates hD h9x (allGates_comp_right hD h7x hAG)
+      (.comp_allGates hD h7x hAG (buildSortTrace_predSearchComplete hD hB hK hd hIn1))⟩
+
+/-- **Search budgets at the memory checker root.** Let `D` have its children before their parents
+and bounded wires, and let `K` be a valid cache for it. If the state after
+`DagState.buildTraceCheck` of depth `d` sits in `D`, then `Dag.outPreimagesDesc` lists at most one
+output of its root for every wire, and the previous argument slot search at the root with
+fallback budget `budget` costs `49 * d + 79` steps. -/
+theorem buildTraceCheck_outPreBound_argPrevOk (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
+    (hK : K.Valid D) {budget d a w : ℕ} {st : DagState WireExpr SubstExpr Compiler.AugFamily}
+    (hIn : (st.buildTraceCheck d a w).1.InDag D) :
+    let i := (st.buildTraceCheck d a w).2
+    D.OutPreBound K i 1 ∧ D.ArgPrevOk K budget i (49 * d + 79) := by
+  dsimp only [DagState.buildTraceCheck, DagState.buildBitonicSort] at hIn ⊢
+  peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x, _h6x, h7x, h8x]
+  have hST := buildSortTrace_sortRootBudget hD hB hK (budget := budget) hIn
+  have hPsh : D.OutPreBound K _ 1 :=
+    (outPreBound_wire h1x (by simp [WireExpr.Nondeg])).mono (by simp [WireExpr.fanout])
+  have hAsh := argPrevOk_wire (K := K) (budget := budget) h1x
+  have hPsrt : D.OutPreBound K _ 1 :=
+    (outPreBound_comp hD h2x hST.outPreBound hPsh).mono (by simp)
+  have hAsrt := argPrevOk_comp_outPre hD hB hK h2x hST.outPreBound hST.argPrevOk hAsh
+    hAsh.toInput
+  have hPpin : D.OutPreBound K _ 1 := outPreBound_wire_inj h3x fun _ _ _ _ heq =>
+    (DagBroadcast.strictMono_answerWiringExpr (a + d) ((a + (w + w)) + 1)).injective heq
+  have hApin := argPrevOk_wire (K := K) (budget := budget) h3x
+  have hPmid : D.OutPreBound K _ 1 := (outPreBound_comp hD h4x hPsrt hPpin).mono (by simp)
+  have hAmid := argPrevOk_comp_outPre hD hB hK h4x hPsrt hAsrt hApin hApin.toInput
+  have hOpOut := ((hK _).2.1.trans (congrArg (List.length ∘ Prod.snd) (hD.code_eq h5x))).trans
+    (show _ = 1 by simp [DagNode.eval, Circuit.code_oneGate])
+  have hAdjOut := ((hK _).2.1.trans (congrArg (List.length ∘ Prod.snd) (hD.code_eq h7x))).trans
+    (show _ = 1 by
+      rw [Function.comp_apply, DagNode.eval, List.range_eq_range', ← dagBalancedRange,
+        ← dagBalOutputs_eq (h := Nat.two_pow_pos d)]
+      unfold dagBalOutputs
+      split_ifs
+      · simp [DagCodeFamilySums.memberOutputSum, Compiler.AugFamily.outputSum]
+      · exact (hK _).2.1.symm.trans hOpOut)
+  have hPadj : D.OutPreBound K _ 1 :=
+    (outPreBound_balanced h7x (Nat.two_pow_pos d)).mono hAdjOut.le
+  have hAadj := argPrevOk_balanced_one (B := 2) hD h7x (Nat.two_pow_pos d) hOpOut
+    (fun _ _ => by simp [DagCodeFamily.member, Compiler.AugFamily.memberCode])
+    (fun _ _ => (List.length_filter_le _ _).trans
+      (by simp [DagCodeFamilyPrev.inputMembers, Compiler.AugFamily.inputMembers]))
+    (argPrevOk_leaf (K := K) (budget := budget) h5x)
+  refine ⟨(outPreBound_comp hD h8x hPmid hPadj).mono (by simp),
+    (argPrevOk_comp_outPre hD hB hK h8x hPmid hAmid hAadj hAadj.toInput).mono ?_⟩
+  simp only [dagBalFuel, Nat.log_pow Nat.one_lt_two, show max 1 (3 * 2) = 6 from rfl]
+  omega
+
+/-- **Complete search at the memory checker root.** Let `D` have its children before their parents
+and bounded wires, let `K` be a valid cache for it, and let `1 ≤ d`. If the state after
+`DagState.buildTraceCheck` of depth `d` sits in `D`, then its root is marked in `Dag.allGates`,
+and the predicate search there meets `Dag.PredSearchComplete` for the `2 ^ (d - 1)` comparator
+leaves of its sorter, on records of `(a + d) + ((a + (w + w)) + 1)` wires. -/
+theorem buildTraceCheck_predSearchComplete (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
+    (hK : K.Valid D) {d a w : ℕ} (hd : 1 ≤ d)
+    {st : DagState WireExpr SubstExpr Compiler.AugFamily}
+    (hIn : (st.buildTraceCheck d a w).1.InDag D) :
+    let i := (st.buildTraceCheck d a w).2
+    D.allGates.getD i false = true ∧
+      D.PredSearchComplete K i ((a + d) + ((a + (w + w)) + 1)) (2 ^ (d - 1)) := by
+  dsimp only [DagState.buildTraceCheck, DagState.buildBitonicSort] at hIn ⊢
+  peel_pushes hIn => [_h1x, h2x, _h3x, h4x, _h5x, _h6x, _h7x, h8x]
+  have hAG := (buildSortTrace_sortRootBudget hD hB hK (budget := 0) hIn).allGates hd
+  have hAGsrt := allGates_comp_right hD h2x hAG
+  have hAGmid := allGates_comp_right hD h4x hAGsrt
+  exact ⟨allGates_comp_right hD h8x hAGmid, .comp_allGates hD h8x hAGmid
+    (.comp_allGates hD h4x hAGsrt (.comp_allGates hD h2x hAG
+      (buildSortTrace_predSearchComplete hD hB hK hd hIn)))⟩
+
+end Cslib.Circuits.Boolean.Dag
