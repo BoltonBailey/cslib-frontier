@@ -47,11 +47,13 @@ algebraic part is singular, is outside the supported class; no claim is made abo
 
 ## Stability
 
-`DescriptorSystem.IsExponentiallyStableAt S z₀` says that all solutions with zero input converge
-to `z₀` exponentially, uniformly, in the Euclidean norm of the full vector of unknowns. On its own
-this would hold vacuously for an inconsistent model without solutions, so the theorems that prove
-it also give the constant solution `z₀` (`IsEquilibrium.isSolutionOn`) and a solution through
-every consistent initial state (`IndexOneDecoupling.exists_isSolutionOn_Ici_iff`).
+`DescriptorSystem.IsExponentiallyStableAt S z₀` says that `z₀` is an equilibrium
+(`S.IsEquilibrium z₀`, ensuring the constant zero-input solution `IsEquilibrium.isSolutionOn`)
+and all classical solutions with zero input on `[0, ∞)` converge to `z₀` exponentially,
+uniformly, in the Euclidean norm of the full vector of unknowns. This rules out inconsistent
+models without solutions; it concerns classical solutions rather than impulse-freeness of
+higher-index pencils, while index-one decouplings additionally give a solution through every
+consistent initial state (`IndexOneDecoupling.exists_isSolutionOn_Ici_iff`).
 
 ## Main definitions
 
@@ -129,13 +131,15 @@ derivative `F z t + G u t + b` within `s`. No differentiability of `z` itself is
 /-- The deviation system `E ż = F z + G u`, without the constant term. -/
 @[expose] def deviation : DescriptorSystem ι m := { S with b := 0 }
 
-/-- `z₀` is (globally, uniformly) exponentially stable: there are constants `M` and `α > 0` such
-that every solution with zero input on `[0, ∞)` satisfies
-`‖z t - z₀‖ ≤ M * exp (-(α * t)) * ‖z 0 - z₀‖` in the Euclidean norm. This alone is vacuous for a
-system without solutions; see the module documentation. -/
+/-- `z₀` is (globally, uniformly) exponentially stable: `z₀` is an equilibrium
+(`S.IsEquilibrium z₀`, guaranteeing the constant zero-input solution `IsEquilibrium.isSolutionOn`),
+and there are constants `M` and `α > 0` such that every classical solution with zero input on
+`[0, ∞)` satisfies `‖z t - z₀‖ ≤ M * exp (-(α * t)) * ‖z 0 - z₀‖` in the Euclidean norm. This
+concerns classical solutions rather than impulse-freeness; see the module documentation. -/
 @[expose] def IsExponentiallyStableAt (z₀ : ι → ℝ) : Prop :=
-  ∃ M α : ℝ, 0 < α ∧ ∀ z : ℝ → ι → ℝ, S.IsSolutionOn 0 z (Ici 0) → ∀ t ≥ 0,
-    ‖WithLp.toLp 2 (z t - z₀)‖ ≤ M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (z 0 - z₀)‖
+  S.IsEquilibrium z₀ ∧
+    ∃ M α : ℝ, 0 < α ∧ ∀ z : ℝ → ι → ℝ, S.IsSolutionOn 0 z (Ici 0) → ∀ t ≥ 0,
+      ‖WithLp.toLp 2 (z t - z₀)‖ ≤ M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (z 0 - z₀)‖
 
 variable {S}
 
@@ -440,7 +444,7 @@ theorem isExponentiallyStableAt {z₀ : ι → ℝ} (hz₀ : S.IsEquilibrium z�
     (hA : (toEuclideanCLM (𝕜 := ℝ) D.A).IsExponentiallyStable) : S.IsExponentiallyStableAt z₀ := by
   obtain ⟨M, α, hα, hM⟩ := hA
   obtain ⟨M', hM'⟩ := exists_norm_le_exp hz₀ hM
-  exact ⟨M', α, hα, hM'⟩
+  exact ⟨hz₀, M', α, hα, hM'⟩
 
 end IndexOneDecoupling
 
@@ -630,5 +634,73 @@ theorem P₂_G_B_ofSchur {W : Matrix ρ m ℝ} {B : Matrix κ m ℝ}
 end Schur
 
 end IndexOneDecoupling
+
+private example :
+    let S : DescriptorSystem (Fin 1) Unit := ⟨!![1], !![-1], 0, ![1]⟩
+    S.IsExponentiallyStableAt ![1] := by
+  intro S
+  have hE : S.E = 1 := Matrix.ext fun i j => by
+    fin_cases i
+    fin_cases j
+    simp [S]
+  have hF : S.F = -(1 : Matrix (Fin 1) (Fin 1) ℝ) := Matrix.ext fun i j => by
+    fin_cases i
+    fin_cases j
+    simp [S]
+  let D : S.IndexOneDecoupling (Fin 1) Empty :=
+    { P₁ := 1, P₂ := 0, P₁' := 1, P₂' := 0, Q₁ := 1, Q₂ := 0, Q₁' := 1, Q₂' := 0
+      E₁₁ := by simp [hE]
+      E₁₂ := Matrix.ext fun _ j => Empty.elim j
+      E₂₁ := Matrix.ext fun i _ => Empty.elim i
+      E₂₂ := Matrix.ext fun i _ => Empty.elim i
+      F₁₂ := Matrix.ext fun _ j => Empty.elim j
+      F₂₁ := Matrix.ext fun i _ => Empty.elim i
+      F₂₂ := Matrix.ext fun i _ => Empty.elim i
+      P_inv := by simp
+      Q_inv := by simp }
+  have hz₀ : S.IsEquilibrium ![1] := by
+    ext i
+    fin_cases i
+    simp [S]
+  have hA_eq : toEuclideanCLM (𝕜 := ℝ) D.A = -1 := by
+    ext y i
+    simp [IndexOneDecoupling.A, D, hF]
+  have hA : (toEuclideanCLM (𝕜 := ℝ) D.A).IsExponentiallyStable := by
+    rw [hA_eq]
+    refine ContinuousLinearMap.isExponentiallyStable_of_inner_pos (P := 1)
+      (fun y hy => by simpa using real_inner_self_pos.2 hy) fun y hy => ?_
+    have hpos : (0 : ℝ) < @inner ℝ _ _ y y := real_inner_self_pos.2 hy
+    simp only [map_neg, mul_one, one_mul]
+    change @inner ℝ _ _ y (-(ContinuousLinearMap.adjoint (1 : _ →L[ℝ] _) y) + -y) < 0
+    rw [inner_add_right, inner_neg_right, inner_neg_right, ContinuousLinearMap.adjoint_inner_right]
+    change -@inner ℝ _ _ y y + -@inner ℝ _ _ y y < 0
+    linarith
+  exact D.isExponentiallyStableAt hz₀ hA
+
+private example :
+    let S : DescriptorSystem (Fin 2) Unit :=
+      ⟨!![1, 0; 0, 0], !![1, 0; 0, 0], 0, ![0, 1]⟩
+    (∀ z : ℝ → Fin 2 → ℝ, ¬ S.IsSolutionOn 0 z (Ici 0)) ∧
+      ∀ z₀ : Fin 2 → ℝ, ¬ S.IsExponentiallyStableAt z₀ := by
+  intro S
+  refine ⟨fun z hz => ?_, fun z₀ h => ?_⟩
+  · let P : Matrix (Fin 1) (Fin 2) ℝ := !![0, 1]
+    have h0 := hasDerivWithinAt_mulVec P (hz 0 self_mem_Ici)
+    have hfun : (fun τ => P *ᵥ (S.E *ᵥ z τ)) = fun _ => 0 := by
+      funext τ
+      ext i
+      fin_cases i
+      simp [P, S]
+    have hval : P *ᵥ (S.F *ᵥ z 0 + S.G *ᵥ (0 : ℝ → Unit → ℝ) 0 + S.b) = ![1] := by
+      ext i
+      fin_cases i
+      simp [P, S]
+    rw [hfun, hval] at h0
+    have h10 := congrFun
+      ((uniqueDiffOn_Ici (0 : ℝ) 0 self_mem_Ici).eq_deriv _ h0 (hasDerivWithinAt_const 0 (Ici 0) 0))
+      0
+    norm_num at h10
+  · have h1 := congrFun h.1 1
+    simp [S] at h1
 
 end DescriptorSystem

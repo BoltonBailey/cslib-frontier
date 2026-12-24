@@ -489,7 +489,7 @@ theorem isExponentiallyStable_of_decoupling {κ ρ : Type*} [Fintype κ] [Fintyp
     exact ⟨fun t j => z t (Fin.castAdd _ j), fun t b => z t (Fin.natAdd _ b),
       (isTrajectoryOn_iff hc hs).2 (by simpa only [append_split] using hz),
       by rw [append_split, h0, D.Q₁'_mulVec_reconstruct]⟩
-  · obtain ⟨M, α, hα, hM⟩ := D.isExponentiallyStableAt heq hA
+  · obtain ⟨_, M, α, hα, hM⟩ := D.isExponentiallyStableAt heq hA
     exact ⟨M, α, hα, fun φ i h t ht => hM _ ((isTrajectoryOn_iff hc hs).1 h) t ht⟩
 
 /-- **Certified exponential stability of a circuit.** Let the netlist be well formed, let `d`
