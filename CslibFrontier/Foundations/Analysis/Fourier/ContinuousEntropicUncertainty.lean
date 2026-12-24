@@ -699,6 +699,21 @@ theorem fourier_toLp_ae_eq_fourierIntegral {V : Type*} [NormedAddCommGroup V]
   exact (hB2.symm.trans hB1).trans (.of_forall <|
     congrFun (Real.fourierTransform_toLp (memLp_one_iff_integrable.2 hf1)))
 
+/-- Compatibility between the `L²` inverse Fourier transform of an `L¹ ∩ L²` function and the
+pointwise Bochner integral `𝓕⁻ f`. -/
+theorem fourierInv_toLp_ae_eq_fourierIntegralInv {V : Type*} [NormedAddCommGroup V]
+    [InnerProductSpace ℝ V] [FiniteDimensional ℝ V] [MeasurableSpace V] [BorelSpace V]
+    {f : V → ℂ} (hf1 : Integrable f volume) (hf2 : MemLp f 2 volume) :
+    ((𝓕⁻ (hf2.toLp f) : Lp ℂ 2 volume) : V → ℂ) =ᵐ[volume] 𝓕⁻ f := by
+  let R : V ≃ₗᵢ[ℝ] V := LinearIsometryEquiv.neg ℝ
+  have h := fourier_fourier_eq_compNeg (𝓕⁻ (hf2.toLp f) : Lp ℂ 2 volume)
+  rw [FourierTransform.fourier_fourierInv_eq] at h
+  have key : 𝓕 f =ᵐ[volume] fun x => ((𝓕⁻ (hf2.toLp f) : Lp ℂ 2 volume) : V → ℂ) (R x) :=
+    (fourier_toLp_ae_eq_fourierIntegral hf1 hf2).symm.trans
+      (h ▸ Lp.coeFn_compMeasurePreserving _ R.measurePreserving)
+  filter_upwards [R.measurePreserving.quasiMeasurePreserving.ae key] with x hx
+  simpa [R, Real.fourierInv_eq_fourier_neg] using hx.symm
+
 /-- Pointwise `L¹ ∩ L²` Białynicki-Birula–Mycielski inequality for the Fourier integral `𝓕 f`. -/
 theorem diffEntropy_add_fourierIntegral_ge {V : Type*} [NormedAddCommGroup V]
     [InnerProductSpace ℝ V] [FiniteDimensional ℝ V] [MeasurableSpace V] [BorelSpace V]
