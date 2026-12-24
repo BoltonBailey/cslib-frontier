@@ -17,7 +17,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Tape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Window
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ListOption
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
@@ -218,19 +217,6 @@ private theorem length_encBiTape_step_le (t : BiTape Bool)
   rw [hstep]
   rcases a with ⟨_, _ | _ | _⟩ <;>
     enc_len [encBiTape_apply, BiTape.moveLeft, BiTape.moveRight, hwl, hwr]
-
-/-- A table of values that each grow by at most `c` grows by at most `2 c` per entry. -/
-private theorem length_encPi_le_add {Index Value : Type} [Fintype Index]
-    (enc : Value ↪ List Bool) (f g : Index → Value) (c : ℕ)
-    (h : ∀ i, (enc (g i)).length ≤ (enc (f i)).length + c) :
-    (encPi enc g).length ≤ (encPi enc f).length + Fintype.card Index * (2 * c) := by
-  simp only [encPi_apply, length_encList, List.map_ofFn, List.sum_ofFn, Function.comp_def]
-  calc _ ≤ ∑ i : Fin (Fintype.card Index),
-        ((2 * (enc (f ((Fintype.equivFin Index).symm i))).length + 1) + 2 * c) :=
-        Finset.sum_le_sum fun i _ => by have := h ((Fintype.equivFin Index).symm i); omega
-    _ = _ := by
-      rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-        smul_eq_mul]
 
 /-- A step of `±1` adds at most two bits to a binary integer. -/
 private theorem length_encIntBin_add_sign_le (z : ℤ) (d : SignType) :

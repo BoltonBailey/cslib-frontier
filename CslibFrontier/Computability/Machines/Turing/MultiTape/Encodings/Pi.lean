@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import Mathlib.Data.Fintype.EquivFin
 public import Mathlib.Data.List.OfFn
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Encodings of fixed finite tables
@@ -26,6 +27,7 @@ have unbounded encodings, such as words or tapes. Every entry and its framing co
 
 * `Turing.MultiTapeTM.length_le_encPi`: bound an entry by its enclosing table.
 * `Turing.MultiTapeTM.length_encPi_le`: bound the whole table from the sizes of its entries.
+* `Turing.MultiTapeTM.length_encPi_le_add`: bound table growth from entrywise additive bounds.
 
 ## References
 
@@ -67,5 +69,19 @@ theorem length_encPi_le (enc : Value ↪ List Bool) (values : Index → Value)
   simpa only [encPi_apply, List.length_ofFn] using length_encList_le enc
     (List.ofFn (fun i => values ((Fintype.equivFin Index).symm i)))
     (fun value hvalue => by obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hvalue; exact hbound _)
+
+/-- A table whose entries each grow by at most `c` grows by at most `2 * c` per entry. -/
+theorem length_encPi_le_add (enc : Value ↪ List Bool) (f g : Index → Value) (c : ℕ)
+    (h : ∀ i, (enc (g i)).length ≤ (enc (f i)).length + c) :
+    (encPi enc g).length ≤ (encPi enc f).length + Fintype.card Index * (2 * c) := by
+  simp only [encPi_apply, Cslib.Encoding.length_encList, List.map_ofFn, List.sum_ofFn,
+    List.length_ofFn, Function.comp_def]
+  calc 2 * ∑ i, (enc (g ((Fintype.equivFin Index).symm i))).length + Fintype.card Index
+      ≤ 2 * ∑ i, ((enc (f ((Fintype.equivFin Index).symm i))).length + c) + Fintype.card Index :=
+        Nat.add_le_add_right (Nat.mul_le_mul_left 2 (Finset.sum_le_sum fun i _ => h _)) _
+    _ = _ := by
+        rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+          smul_eq_mul, Nat.mul_add, Nat.mul_left_comm 2 (Fintype.card Index) c]
+        omega
 
 end Turing.MultiTapeTM

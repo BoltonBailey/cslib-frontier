@@ -445,6 +445,19 @@ call costs the length of its request word plus one. -/
 abbrev WordInterface.requestCost (iJ : WordInterface J) : ℕ ⊕ ιJ → ℕ :=
   Sum.elim (fun _ => 0) fun q => (iJ.request q).length + 1
 
+/-- Lifting a right-port program past an arbitrary left `WordInterface` preserves its
+`WordInterface.requestCost` bound. -/
+theorem isCostBounded_liftRightProgram {ιL ιR α : Type} {L : ιL → Type} {R : ιR → Type}
+    (iL : WordInterface L) (iR : WordInterface R) {prog : ProbOracleComp R α} {B : ℕ}
+    (hp : OracleComp.IsCostBounded iR.requestCost prog B) :
+    OracleComp.IsCostBounded (iL.sum iR).requestCost (Machine.liftRightProgram L prog) B := by
+  induction hp with
+  | pure a m => exact .pure a m
+  | liftBind q cont m _ ih =>
+    cases q with
+    | inl k => exact OracleComp.IsCostBounded.liftBind (Sum.inl k) _ m ih
+    | inr r => exact OracleComp.IsCostBounded.liftBind (Sum.inr (Sum.inr r)) _ m ih
+
 /-- Spending `cost ≤ B` units of budget at rate `K` keeps the current step within the total
 budget `M` and pays for callee state growth plus the remaining budget. -/
 private theorem cost_step_bounds {s0 s1 cost B K M : ℕ} (hle : cost ≤ B)

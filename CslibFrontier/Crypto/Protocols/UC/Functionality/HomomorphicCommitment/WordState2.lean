@@ -44,8 +44,11 @@ encoded-state growth lemmas consumed by `HomomorphicCommitment.AndWordState`.
 * `Cslib.Crypto.Protocols.UC.computable_hcom2Word_stepInput`,
   `Cslib.Crypto.Protocols.UC.computable_hcom2Word_stepBackdoor`,
   `Cslib.Crypto.Protocols.UC.length_encHCom2WordState_stepInput_le`,
-  `Cslib.Crypto.Protocols.UC.length_encHCom2WordState_stepBackdoor_le`: step polytime and
-  encoded-state growth bounds consumed by `HomomorphicCommitment.AndWordState`.
+  `Cslib.Crypto.Protocols.UC.length_encHCom2WordState_stepBackdoor_le`,
+  `Cslib.Crypto.Protocols.UC.length_encHCom2WordState_reply_stepInput_le`,
+  `Cslib.Crypto.Protocols.UC.length_encHCom2WordState_reply_stepBackdoor_le`: step polytime,
+  encoded-state, and reply growth bounds consumed by `HomomorphicCommitment.AndWordState` and
+  downstream simulators.
 * `Cslib.Crypto.Protocols.UC.eval_exec_fHCom2Word_eq`: exact UC execution equivalence with
   `fHCom2`.
 * `Cslib.Crypto.Protocols.UC.fHCom2Word_isPPT`: uniform strict-PPT certificate for `fHCom2Word`.
@@ -343,6 +346,51 @@ theorem length_encHCom2WordState_stepBackdoor_le (q : HCom2Backdoor) (s : HCom2W
   have hset := length_encHCom2WordState_setBank_le s q.sender h1
   dsimp only [HCom2WordState.stepBackdoor]
   omega
+
+/-- Encoded-reply bound for `HCom2WordState.stepInput` over `encSilentOption encHComOutput`. -/
+theorem length_encHCom2WordState_reply_stepInput_le (role : Fin 2) (x : HComInput)
+    (st : HCom2WordState) :
+    (encSilentOption encHComOutput (st.stepInput role x).1).length ≤
+      2 * (encHComInput x).length + 8 := by
+  have hu : (encUnit ()).length = 0 := rfl
+  cases x with
+  | commit _ _ | openLin _ =>
+    dsimp only [HCom2WordState.stepInput, HComWordState.stepSender]
+    split_ifs <;> simp
+  | queryCommit _ =>
+    dsimp only [HCom2WordState.stepInput, HComWordState.stepReceiver]
+    split_ifs <;> enc_len [encHComInput_apply, encHComInput_toSum, encHComOutput_apply,
+      encHComOutput_toSum]
+  | queryOpen ids =>
+    dsimp only [HCom2WordState.stepInput, HComWordState.stepReceiver]
+    split_ifs
+    · cases (st.bank (1 - role)).opened.lookup ids <;>
+        enc_len [encHComInput_apply, encHComInput_toSum, encHComOutput_apply,
+          encHComOutput_toSum]
+    · enc_len [encHComOutput_apply, encHComOutput_toSum]
+    · simp
+
+/-- Encoded-reply bound for `HCom2WordState.stepBackdoor` over `encSilentOption encHComOutput`. -/
+theorem length_encHCom2WordState_reply_stepBackdoor_le (bq : HCom2Backdoor)
+    (st : HCom2WordState) :
+    (encSilentOption encHComOutput (st.stepBackdoor bq).1).length ≤
+      2 * (encHCom2Backdoor bq).length + 8 := by
+  have hu : (encUnit ()).length = 0 := rfl
+  rcases bq with ⟨sender, cmd⟩
+  cases cmd with
+  | queryCommit _ =>
+    dsimp only [HCom2WordState.stepBackdoor, HComWordState.stepBackdoor]
+    split_ifs <;> enc_len [encHCom2Backdoor_apply, encHCom2BackdoorFields,
+      encHComBackdoor_apply, encHComBackdoor_toSum, encHComOutput_apply, encHComOutput_toSum]
+  | queryOpen ids =>
+    dsimp only [HCom2WordState.stepBackdoor, HComWordState.stepBackdoor]
+    cases (st.bank sender).opened.lookup ids <;> dsimp only <;> try split_ifs
+    all_goals enc_len [encHCom2Backdoor_apply, encHCom2BackdoorFields,
+      encHComBackdoor_apply, encHComBackdoor_toSum, encHComOutput_apply, encHComOutput_toSum]
+  | deliverCommit _ | deliverOpen _ =>
+    dsimp only [HCom2WordState.stepBackdoor, HComWordState.stepBackdoor]
+    split_ifs <;> simp
+  | abort => simp [HCom2WordState.stepBackdoor, HComWordState.stepBackdoor]
 
 /-- In the word-port UC model over `(hcomPartyPort, hcom2BackPort)`, `fHCom2Word cap` is uniform
 strict PPT whenever `cap` is computable in polynomial time from unary `κ` to binary `encNat`. -/
