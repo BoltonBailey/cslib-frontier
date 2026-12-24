@@ -448,6 +448,25 @@ theorem HComMulState.setBankBit_bits_mono {s : HComMulState} {party : Fin 2} {id
     exact update_option_mono hnone hv
   · rwa [Function.update_of_ne hr]
 
+/-- `HComMulState.setBankBit` preserves `opened` on every bank. -/
+theorem HComMulState.setBankBit_opened (hs : HComMulState) (role : Fin 2) (id : ℕ)
+    (b : Bool) (r : Fin 2) :
+    ((hs.setBankBit role id b).hcomAnd.hcom.bank r).opened =
+      (hs.hcomAnd.hcom.bank r).opened := by
+  by_cases h : r = role <;> simp [HComMulState.setBankBit, h]
+
+/-- `HComMulState.setBankBit` preserves `cap` on every bank. -/
+theorem HComMulState.setBankBit_bank_cap (hs : HComMulState) (role : Fin 2) (id : ℕ)
+    (b : Bool) (r : Fin 2) :
+    ((hs.setBankBit role id b).hcomAnd.hcom.bank r).cap = (hs.hcomAnd.hcom.bank r).cap := by
+  by_cases h : r = role <;> simp [HComMulState.setBankBit, h]
+
+/-- `HComMulState.setBankBit` preserves the entire bank on other roles `r ≠ role`. -/
+theorem HComMulState.setBankBit_bank_of_ne (hs : HComMulState) {role r : Fin 2} (hr : r ≠ role)
+    (id : ℕ) (b : Bool) :
+    (hs.setBankBit role id b).hcomAnd.hcom.bank r = hs.hcomAnd.hcom.bank r :=
+  Function.update_of_ne hr _ _
+
 /-! ### Checked boundary witnesses -/
 
 /-- Sanity witness: `corruptMulShares` computes additive shares `(u, v)` with `u ^^ v = a && b`,
