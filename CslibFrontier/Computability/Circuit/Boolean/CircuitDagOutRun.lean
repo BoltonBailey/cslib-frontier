@@ -47,6 +47,9 @@ cache `K`, and a cap `wireCap` at least `dagWireCap D K`.
   budget per halving.
 * `outDescBounded_eq`: for a node `i` below the fuel and a budget of at least `dagOutSteps D i`
   steps, `outDescBounded` returns `Dag.outDesc`.
+
+Without any of these assumptions, `outDescBounded_le` bounds every wire that `outDescBounded`
+returns by the cap of its run.
 -/
 
 @[expose] public section
@@ -672,5 +675,45 @@ theorem outDescBounded_eq (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K
     rw [hv] at h
     obtain ⟨s, hs, hrun⟩ := h
     rw [extend hs hrun]
+
+/-! ### The cap on returned wires -/
+
+/-- A returned wire, if any, is at most `wireCap`. -/
+private def RetLe (wireCap : ℕ) : OutState → Prop
+  | .ret (some w) _ => w ≤ wireCap
+  | _ => True
+
+/-- Every step keeps a returned wire at most the cap: a new returned wire either passes the check
+of `outRetWire` or is `0`. -/
+private theorem retLe_outRunStep {st : OutState} (h : RetLe wireCap st) :
+    RetLe wireCap (outRunStep D K wireCap st) := by
+  have hw (w : ℕ) (ks : List OutCont) : RetLe wireCap (outRetWire wireCap w ks) := by
+    by_cases hle : w ≤ wireCap <;> simp [outRetWire, RetLe, hle]
+  have ho (v : Option ℕ) (ks : List OutCont) : RetLe wireCap (outRetOpt wireCap v ks) := by
+    cases v <;> first | trivial | exact hw _ _
+  unfold outRunStep
+  dsimp only
+  repeat' split
+  all_goals first | trivial | exact Nat.zero_le _ | exact hw _ _ | exact ho _ _
+
+/-- A wire returned by `outDescBounded` is at most the cap of its run, for every `Dag`, cache and
+budget: the machine checks every wire it returns against the cap. -/
+theorem outDescBounded_le {steps fuel i o w : ℕ}
+    (h : outDescBounded D K steps fuel i o = some (some w)) : w ≤ dagWireCap D K + o := by
+  have run (s : ℕ) :
+      RetLe (dagWireCap D K + o) (outRun D K (dagWireCap D K + o) s (.call fuel i o [])) := by
+    induction s with
+    | zero => trivial
+    | succ s ih =>
+      rw [outRun, Function.iterate_succ_apply']
+      exact retLe_outRunStep ih
+  have hs := run steps
+  unfold outDescBounded at h
+  split at h
+  next val hr =>
+    obtain rfl := Option.some.inj h
+    rw [hr] at hs
+    exact hs
+  next => cases h
 
 end Cslib.Circuits.Boolean
