@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.Common
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.Encoding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Foundations.Data.List.FilterMap
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -400,13 +401,6 @@ observe only `(n, ck, crsSim)`. -/
 
 end WordPresentationSystem
 
-private theorem filterMap_eq_flatMap {α β : Type} (f : α → Option β) (xs : List α) :
-    xs.filterMap f = xs.flatMap fun a => (f a).elim [] (fun b => [b]) := by
-  induction xs with
-  | nil => rfl
-  | cons a xs ih =>
-    cases hfa : f a <;> simp [List.flatMap_cons, hfa, ih]
-
 /-- `List.filterMap` with an input-dependent partial map is polynomial-time computable on framed
 lists. -/
 theorem computableInPolyTime_filterMapWithInput {γ α β : Type}
@@ -419,7 +413,8 @@ theorem computableInPolyTime_filterMapWithInput {γ α β : Type}
   have hflat : ComputableInPolyTime
       (fun x => (list x).flatMap fun a => (f x a).elim [] (fun b => [b])) encIn (encList encB) :=
     ComputableInPolyTime.flatMapWithInput hlist (by realize_ppt)
-  exact hflat.of_enc_eq fun x => congrArg (encList encB) (filterMap_eq_flatMap (f x) (list x))
+  exact hflat.of_enc_eq fun x =>
+    congrArg (encList encB) (Cslib.ForMathlib.List.filterMap_eq_flatMap (list x) (f x))
 
 /-! ### Positive and negative witnesses for CRS `WordPresentationSystem` -/
 

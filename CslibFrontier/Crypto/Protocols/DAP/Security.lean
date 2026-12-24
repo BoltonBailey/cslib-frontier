@@ -7,15 +7,19 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bytes
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 public import CslibFrontier.Crypto.Protocols.DAP.Games
 public import CslibFrontier.Crypto.Protocols.DAP.Spec
 public import CslibFrontier.Crypto.Protocols.HPKE.BaseSecurity
 public import CslibFrontier.Crypto.Protocols.VDAF.Basic
 public import CslibFrontier.Crypto.Protocols.VDAF.Prio3
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Foundations.Data.List.FilterMap
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
@@ -23,20 +27,27 @@ import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# DAP Report Confidentiality and End-to-End Single-Corrupt-Aggregator Privacy
+# DAP Report Confidentiality and Static Semi-Honest Passive Single-Corrupt-Aggregator Privacy
 
 This module composes the merged `HPKE` (`CslibFrontier.Crypto.Protocols.HPKE.BaseSecurity`) and
-`VDAF` (`CslibFrontier.Crypto.Protocols.VDAF.{Basic,Prio3}`) libraries read-only to prove the two
-protocol-level security reductions for the Distributed Aggregation Protocol
-(`draft-ietf-ppm-dap`, locator not verified):
+`VDAF` (`CslibFrontier.Crypto.Protocols.VDAF.{Basic,Prio3}`) libraries read-only to prove
+intermediate fixed-instance concrete reduction lemmas for the Distributed Aggregation Protocol
+(`draft-ietf-ppm-dap`, locator not verified; tracking issue `#18410`):
 
 1. **DAP report confidentiality from Base-mode HPKE `IND-CCA2` + AAD binding:**
    `dapToHpkeBaseAdv` translates every `DAPReportConfAdv` query into an `HPKEBaseCCAAdv` query
    bound to `(dapWordInfo labelBits targetRole, dapWordAAD taskId metaBits publicShare)`. Because
    `dapWordAAD_injective` makes the AAD framing injective, challenge rejection matches identically
    (`eval_dapReportConfExperiment_eq_hpkeBase`), yielding the fixed-instance concrete bound
-   `dap_reportConf_adv_le` via `HPKE.hpkeBase_indCca2_adv_le` together with strict oracle-PPT
-   certificates for `dapToHpkeBaseAdv`, `dapKemRed`, `dapKdfRed`, and `dapAeadRed`.
+   `dap_reportConf_adv_le` via `HPKE.hpkeBase_indCca2_adv_le`. Dynamic-input helpers
+   (`isOraclePPTOn_dapToHpkeBaseAdv_choose`, `isOraclePPTOn_dapToHpkeBaseAdv_guess`,
+   `isOraclePPTOn_dapKemRed`, `isOraclePPTOn_dapAeadRed_guess`) bound runtime polynomially in
+   bit-string inputs while holding fixed scheme parameters constant; the `encUnit`-domain helpers
+   (`isOraclePPTOn_dapKdfRed_fixedInstance`, `isPPTOn_dapAeadRed_choose_fixedInstance`) inherit
+   `HPKE.BaseSecurity`'s fixed-instance `kdfPrfExperiment`/`AEADCCAAdv.choose` interface and
+   certify only fixed-instance finite-time fair-coin realizability (not uniform polynomial runtime
+   in a growing security parameter; uniform lifting / bounded concrete resource accounting is
+   tracked in `#18408` / `#5293`).
    Note on `Spec.lean` bridge (`#18410`, `#18314`): `dapReportConfExperiment` and
    `dapEncryptOnePayload` operate over abstract word-level `(E, ks, aead)` with `dapWordInfo`
    (matching `Spec.dapInputShareInfo` via `bytesToBitsBE_dapInputShareInfo`) and bit-level
@@ -45,10 +56,13 @@ protocol-level security reductions for the Distributed Aggregation Protocol
 2. **Multi-report HPKE share-encryption hybrid with a certified 0-query reduction:**
    `dapMultiReportHpkeRed` replaces every honest-aggregator encrypted input share across `N`
    reports with an HPKE encryption of a fixed dummy share (`dap_multiReport_hpke_hybrid_le`),
-   with strict oracle-PPT certificates (`isOraclePPTOn_dapMultiReportHpkeRed_choose`,
-   `isOraclePPTOn_dapMultiReportHpkeRed_guess`) and zero Phase-1 oracle queries (`q₁ = 0`).
-3. **End-to-end single-upload fresh-per-batch-`verifyKey` DAP single-corrupt-aggregator privacy
-   & anti-replay batch isolation:**
+   with zero Phase-1 oracle queries (`q₁ = 0`), a uniform oracle-PPT certificate
+   `isOraclePPTOn_dapMultiReportHpkeRed_choose` parameterized over scaling transcript parameters
+   `param : Param`, unary report index `idx`, and `pkHon`, and dynamic-input oracle-PPT certificate
+   `isOraclePPTOn_dapMultiReportHpkeRed_guess`.
+3. **Intermediate static semi-honest passive fresh-per-batch-`verifyKey` single-corrupt-aggregator
+   DAP privacy & anti-replay batch isolation (falls short of full active/malicious-aggregator DAP
+   privacy, tracked in `#18410` and `#18077`):**
    Clients in a shared upload pool `uploads` shard each measurement **once**
    (`dapSingleUploadMultiBatchTranscript`), each batch in `batchPlan` samples a fresh per-batch
    `vk ← v.sampleVerifyKey` and prepares the already-uploaded shares selected by its `reportId`
@@ -56,50 +70,69 @@ protocol-level security reductions for the Distributed Aggregation Protocol
    upload-time view (`DAPUploadView`: `publicShare` and corrupt share `I.restrict inputShares`) and
    its HPKE-encrypted honest-aggregator share (`j₀`) so all `uploads.length` uploaded reports remain
    in the adversary view and hybrid sum.
-   - **Fresh-per-batch `verifyKey` scope (`#18410`):** `dapSingleUploadMultiBatchTranscript` and
-     `dapRealMultiBatchTranscript` sample an independent `vk ← v.sampleVerifyKey` per batch in
-     `batchPlan`, matching single-batch `VDAF.Basic.IsTPrivate` and `VDAF.Prio3`'s per-batch
-     `query_rand` rather than a single task-wide `verifyKey` shared across batches (noting the gap
-     with `VDAF.BatchCoalitionView.verifyKey`'s task-wide docstring; task-wide shared-`vk`
-     multi-batch privacy remains open under `#18410` and is separated below by an explicit negative
-     witness).
-   - **Exact single-corrupt-aggregator coalition (`I = Finset.univ.erase j₀`):** `I` contains the
-     single corrupted aggregator `1 - j₀` (whose shares appear in plaintext in the VDAF views) and
-     `j₀` is the unique honest aggregator (whose shares are HPKE-encrypted under `pkHon`), ruling
-     out the `I = ∅` passive-wire case where the second honest aggregator's ciphertexts would be
-     omitted.
+   - **Corruption, adaptivity, and oracle model (`#18410`):**
+     - **Static & semi-honest:** the single-corrupt-aggregator coalition
+       `I = Finset.univ.erase j₀` is fixed before `E.keyGen`, and both aggregators run `v.runPrep`
+       and `v.aggregate` honestly (matching `VDAF.IsTPrivate`).
+     - **Non-adaptive & honest-client-only:** `uploads` and `batchPlan` are fixed before `pkHon`,
+       shares, or prior batch outputs; every upload is honestly sharded via `v.shard`, all
+       collected reports carry valid measurements, and uncollected reports are never prepared (no
+       malicious-client or prepared-then-dropped reports).
+     - **Passive 0-oracle distinguisher `D` (CPA-level only):** `D` receives no HPKE decryption or
+       VDAF preparation oracle, so `dapMultiReportHpkeRed` issues `0` oracle queries in both phases
+       (the RHS `kemIndCcaExperiment`/`aeadIndCcaExperiment` terms are invoked only by a 0-query
+       adversary, separated below from active 1-query CCA via an AAD-ignoring OTP witness).
+     - **Fresh-per-batch `verifyKey` (`#18410`):** `dapSingleUploadMultiBatchTranscript` and
+       `dapRealMultiBatchTranscript` sample an independent `vk ← v.sampleVerifyKey` per batch in
+       `batchPlan`, matching single-batch `VDAF.Basic.IsTPrivate` and `VDAF.Prio3`'s per-batch
+       `query_rand` rather than a single task-wide `verifyKey` shared across batches (task-wide
+       shared-`vk` multi-batch privacy remains open under `#18410` and is separated below by an
+       explicit negative witness).
+     - **Computationally unbounded IT simulators & transcript efficiency:** `(sim, simUpload)` are
+       computationally unbounded information-theoretic simulators inherited from `VDAF.IsTPrivate`
+       / `hUploadPriv`. For fair-coin 2-aggregator VDAFs,
+       `isPPTOn_dapSingleUploadMultiBatchTranscript` certifies
+       `dapSingleUploadMultiBatchTranscript` uniformly in encoded `(uploads, batchPlan)`.
+       For `VDAF.prio3SingleChallengeCore` (`#18077`, intermediate single-challenge IT core, not
+       full computational CFRG `Prio3`), exact uniform sampling over odd-prime fields `F` (e.g.,
+       `ZMod 17`) or non-power-of-two `|flp.Challenge| = |F| - numMul` is not fair-coin
+       `IsPPTOn`-realizable, so `realTr` in the `Prio3` instantiation is uncertified.
    - Whenever `batchPlan` satisfies `BatchCollectionValid minBatchSize` (preventing within-batch
      Sybil replay and cross-batch overlap, `dap_batchCollectionValid_no_cross_batch_overlap`),
      `List.nodup_flatten` implies collected and uncollected reports partition `uploads` disjointly,
      so `eval_dapSingleUploadMultiBatchTranscript_eq_real` equates the single-upload distribution
      with independent sharding (`dapRealMultiBatchTranscript`). For any 2-aggregator VDAF `v`
      satisfying `v.IsTPrivate 1 valid aggFn` and single-report upload shard privacy,
-     `dap_endToEnd_privacy_le` produces ideal simulators `(sim, simUpload)` (independent of HPKE
-     primitives, encodings, upload pool `uploads`, batch plan `batchPlan`, and passive distinguisher
-     `D`) bounding the advantage by a sum over all `uploads.length` reports (fixed-instance concrete
-     bound lemma matching `HPKE.BaseSecurity`; not an asymptotic `Negligible` theorem).
-     `dap_prio3_endToEnd_privacy_le` discharges upload shard privacy directly via
-     `ProbComp.eval_restrict_sampleAdditiveShares` and instantiates the bound for
-     `VDAF.prio3SingleChallengeCore` + `HPKE.BaseSecurity`.
+     `dap_staticSemiHonest_passive_freshVk_privacy_le` produces unbounded IT simulators
+     `(sim, simUpload)` (independent of HPKE primitives, encodings, `uploads`, `batchPlan`, and
+     passive distinguisher `D`) bounding the advantage by a sum over all `uploads.length` reports
+     (fixed-instance concrete bound lemma matching `HPKE.BaseSecurity`; not an asymptotic
+     `Negligible` theorem).
+     `dap_prio3SingleChallengeCore_staticSemiHonest_passive_freshVk_privacy_le` discharges upload
+     shard privacy directly via `ProbComp.eval_restrict_sampleAdditiveShares` and instantiates the
+     bound for `VDAF.prio3SingleChallengeCore` + `HPKE.BaseSecurity`.
 
 ## Main definitions and theorems
 
 * `dapToHpkeBaseAdv`, `eval_dapReportConfExperiment_eq_hpkeBase`, `dap_reportConf_adv_le`:
   fixed-instance concrete DAP report confidentiality from HPKE `IND-CCA2` + AAD binding.
 * `isOraclePPTOn_dapToHpkeBaseAdv_choose`, `isOraclePPTOn_dapToHpkeBaseAdv_guess`,
-  `isOraclePPTOn_dapKemRed`, `isOraclePPTOn_dapKdfRed`, `isPPTOn_dapAeadRed_choose`,
-  `isOraclePPTOn_dapAeadRed_guess`: strict oracle-PPT / PPT reduction certificates.
+  `isOraclePPTOn_dapKemRed`, `isOraclePPTOn_dapAeadRed_guess`: dynamic-input oracle-PPT reduction
+  helpers (holding fixed scheme parameters constant).
+* `isOraclePPTOn_dapKdfRed_fixedInstance`, `isPPTOn_dapAeadRed_choose_fixedInstance`:
+  fixed-instance finite-time fair-coin realizability helpers on `encUnit` (`#18408` / `#5293`).
 * `DAPEncryptedPayload`, `dapEncryptPayloads`, `dapMultiReportView`, `dapMultiReportDummyView`,
   `dapMultiReportHpkeRed`, `isOraclePPTOn_dapMultiReportHpkeRed_choose`,
   `isOraclePPTOn_dapMultiReportHpkeRed_guess`, `dap_multiReport_hpke_hybrid_le`: certified
   multi-report HPKE share-encryption hybrid.
 * `DAPBatchReport`, `DAPUploadView`, `dapResolveBatch`, `dapUncollectedReports`,
   `dap_batchCollectionValid_no_cross_batch_overlap`, `dapSingleUploadMultiBatchTranscript`,
-  `dapRealMultiBatchTranscript`, `dapIdealMultiBatchTranscript`,
-  `eval_dapSingleUploadMultiBatchTranscript_eq_real`, `dap_endToEnd_privacy_le`,
-  `dap_prio3_endToEnd_privacy_le`: fixed-instance concrete end-to-end single-upload
-  fresh-per-batch-`verifyKey` single-corrupt-aggregator DAP privacy and anti-replay batch
-  isolation (including uncollected uploads).
+  `isPPTOn_dapSingleUploadMultiBatchTranscript`, `dapRealMultiBatchTranscript`,
+  `dapIdealMultiBatchTranscript`, `eval_dapSingleUploadMultiBatchTranscript_eq_real`,
+  `dap_staticSemiHonest_passive_freshVk_privacy_le`,
+  `dap_prio3SingleChallengeCore_staticSemiHonest_passive_freshVk_privacy_le`: intermediate
+  fixed-instance concrete static semi-honest passive fresh-per-batch-`verifyKey`
+  single-corrupt-aggregator DAP privacy bounds and uniform fair-coin transcript efficiency.
 -/
 
 public section
@@ -332,7 +365,7 @@ theorem dap_reportConf_adv_le
     (isQueryBounded_dapToHpkeBaseAdv_choose labelBits targetRole pad A hQ₁)
     hEncGuess hSSLen hKnCap hKnSupp hPtLen
 
-/-! ### 2. Strict Oracle-PPT Certificates for DAP Report-Confidentiality Reductions -/
+/-! ### 2. Efficiency and Realizability Helpers for DAP Report-Confidentiality Reductions -/
 
 private theorem isOraclePPTOn_dapQueryToHpkeHandler
     (labelBits : List Bool) (targetRole : Role) (pad : ℕ) :
@@ -341,7 +374,8 @@ private theorem isOraclePPTOn_dapQueryToHpkeHandler
   unfold dapQueryToHpkeHandler
   realize_ppt [dapWordInfo, dapWordAAD]
 
-/-- **Strict oracle-PPT certificate for `(dapToHpkeBaseAdv ...).choose`**. -/
+/-- Dynamic-input oracle-PPT helper for `(dapToHpkeBaseAdv ...).choose` (bounds runtime
+polynomially in `pk` while holding fixed `labelBits`, `targetRole`, `pad`, and `A` constant). -/
 theorem isOraclePPTOn_dapToHpkeBaseAdv_choose (labelBits : List Bool) (targetRole : Role)
     (pad : ℕ) (A : DAPReportConfAdv)
     (hChoose : IsOraclePPTOn encBits encDAPReportChoice A.choose) :
@@ -361,7 +395,9 @@ theorem isOraclePPTOn_dapToHpkeBaseAdv_choose (labelBits : List Bool) (targetRol
   dsimp only
   realize_ppt [dapWordInfo, dapWordAAD]
 
-/-- **Strict oracle-PPT certificate for `(dapToHpkeBaseAdv ...).guess`**. -/
+/-- Dynamic-input oracle-PPT helper for `(dapToHpkeBaseAdv ...).guess` (bounds runtime
+polynomially in `(state, encStar, ctStar)` while holding fixed `labelBits`, `targetRole`, `pad`,
+and `A` constant). -/
 theorem isOraclePPTOn_dapToHpkeBaseAdv_guess (labelBits : List Bool) (targetRole : Role)
     (pad : ℕ) (A : DAPReportConfAdv)
     (hGuess : IsOraclePPTOn encTripleBits encBool (fun p => A.guess p.1 p.2.1 p.2.2)) :
@@ -373,7 +409,9 @@ theorem isOraclePPTOn_dapToHpkeBaseAdv_guess (labelBits : List Bool) (targetRole
     (hHandler.preprocess (prepare := Prod.snd)
       (by dsimp only [encStatelessHandlerCall]; realize_ppt))
 
-/-- **Strict oracle-PPT certificate for `dapKemRed`**. -/
+/-- Dynamic-input oracle-PPT helper for `dapKemRed` (bounds runtime polynomially in the KEM
+challenge while holding fixed `ks`, `aead`, `labelBits`, `targetRole`, `valid`, `ssLen`, `pad`,
+and `A` constant). -/
 theorem isOraclePPTOn_dapKemRed
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
@@ -400,8 +438,11 @@ theorem isOraclePPTOn_dapKemRed
     (isOraclePPTOn_dapToHpkeBaseAdv_choose labelBits targetRole pad A hChoose)
     (isOraclePPTOn_dapToHpkeBaseAdv_guess labelBits targetRole pad A hGuess)
 
-/-- **Strict oracle-PPT certificate for `dapKdfRed`**. -/
-theorem isOraclePPTOn_dapKdfRed
+/-- Fixed-instance finite-time fair-coin realizability helper for `dapKdfRed`: falls short of a
+uniform security-parameter PPT certificate because the singleton domain `encUnit` collapses the
+polynomial step bound to a fixed constant for one frozen instance (delegates to
+`HPKE.isOraclePPTOn_hpkeBaseKdfRed`; tracked in `#18408` / `#5293`). -/
+theorem isOraclePPTOn_dapKdfRed_fixedInstance
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
@@ -432,9 +473,11 @@ theorem isOraclePPTOn_dapKdfRed
     (isOraclePPTOn_dapToHpkeBaseAdv_choose labelBits targetRole pad A hChoose)
     (isOraclePPTOn_dapToHpkeBaseAdv_guess labelBits targetRole pad A hGuess)
 
-/-- **Strict-PPT certificate for `(dapAeadRed ...).choose`**. -/
-@[program_certificate]
-theorem isPPTOn_dapAeadRed_choose
+/-- Fixed-instance finite-time fair-coin realizability helper for `(dapAeadRed ...).choose`: falls
+short of a uniform security-parameter PPT certificate because the singleton domain `encUnit`
+collapses the polynomial step bound to a fixed constant for one frozen instance (delegates to
+`HPKE.isPPTOn_hpkeBaseAeadRed_choose`; tracked in `#18408` / `#5293`). -/
+theorem isPPTOn_dapAeadRed_choose_fixedInstance
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
     (sampleKN : ProbComp (List Bool × List Bool))
@@ -458,7 +501,9 @@ theorem isPPTOn_dapAeadRed_choose
     hKeyGen hEncaps hDecaps hKs hDec
     (isOraclePPTOn_dapToHpkeBaseAdv_choose labelBits targetRole pad A hChoose)
 
-/-- **Strict oracle-PPT certificate for `(dapAeadRed ...).guess`**. -/
+/-- Dynamic-input oracle-PPT helper for `(dapAeadRed ...).guess` (bounds runtime polynomially in
+`(state, ct)` while holding fixed `E`, `ks`, `sampleKN`, `aead`, `labelBits`, `targetRole`, `knCap`,
+`pad`, and `A` constant). -/
 theorem isOraclePPTOn_dapAeadRed_guess
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
@@ -528,6 +573,16 @@ private dec_structure encDAPMultiReportState decDAPMultiReportState : DAPMultiRe
 abbrev encDAPMultiReportView :
     (List Bool × List Bool × List (List Bool × List Bool)) ↪ List Bool :=
   encProd encBits (encProd encBits (encList (encProd encBits encBits)))
+
+/-- Framed encoding of a DAP transcript output `(viewBits, encryptedPayloads)`. -/
+abbrev encDAPTranscriptOut : (List Bool × List DAPEncryptedPayload) ↪ List Bool :=
+  encProd encBits (encList encDAPEncryptedPayload)
+
+/-- Framed input encoding `((param, idx), pkHon)` for `isOraclePPTOn_dapMultiReportHpkeRed_choose`,
+with unary report index `idx` and raw bit-string `pkHon`. -/
+abbrev encDAPMultiReportChooseInput {Param : Type} (encParam : Param ↪ List Bool) :
+    ((Param × ℕ) × List Bool) ↪ List Bool :=
+  encProd (encProd encParam encUnary) encBits
 
 /-- Encrypt one report's honest-aggregator share (or `dummyShare` when `useDummy = true`) under
 `pkHon` with `(dapWordInfo labelBits targetRole, dapWordAAD p.taskId p.metaBits p.pubShareBits)`. -/
@@ -666,13 +721,17 @@ private theorem isPPTOn_dapEncryptOnePayload
   unfold dapEncryptOnePayload
   realize_ppt [dapWordInfo, dapWordAAD]
 
-/-- **Strict oracle-PPT certificate for `(dapMultiReportHpkeRed ...).choose`**. -/
+/-- **Uniform oracle-PPT certificate for `(dapMultiReportHpkeRed ...).choose`** over a scaling
+transcript parameter `param : Param` (e.g., `(uploads, batchPlan)`), unary report index `idx`, and
+honest public key `pkHon`, holding fixed protocol suite parameters
+`(E, ks, aead, labelBits, targetRole, dummyShare)` constant. -/
 theorem isOraclePPTOn_dapMultiReportHpkeRed_choose
+    {Param : Type} (encParam : Param ↪ List Bool)
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (labelBits : List Bool) (targetRole : Role) (dummyShare : List Bool)
-    (sampleTranscript : ProbComp (List Bool × List DAPEncryptedPayload)) (idx : ℕ)
+    (sampleTranscript : Param → ProbComp (List Bool × List DAPEncryptedPayload))
     (D : (List Bool × List Bool × List (List Bool × List Bool)) → ProbComp Bool)
     (hEncaps : IsPPTOn encBits (encProd encBits encBits) E.encaps)
     (hKs : ComputableInPolyTime (fun p : List Bool × List Bool => ks p.1 p.2)
@@ -681,44 +740,46 @@ theorem isOraclePPTOn_dapMultiReportHpkeRed_choose
       (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
         aead.encrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
       encAEADInputBits encBits)
-    (hSample : IsPPTOn encUnit (encProd encBits (encList encDAPEncryptedPayload))
-      (fun _ => sampleTranscript)) :
-    IsOraclePPTOn encBits encDAPReportChoice
-      (dapMultiReportHpkeRed E ks aead labelBits targetRole dummyShare sampleTranscript idx
-        D).choose := by
+    (hSample : IsPPTOn encParam encDAPTranscriptOut sampleTranscript) :
+    IsOraclePPTOn (encDAPMultiReportChooseInput encParam) encDAPReportChoice
+      (fun p => (dapMultiReportHpkeRed E ks aead labelBits targetRole dummyShare
+        (sampleTranscript p.1.1) p.1.2 D).choose p.2) := by
   have hOneD := isPPTOn_dapEncryptOnePayload E ks aead labelBits targetRole dummyShare true
     hEncaps hKs hEnc
   have hOneR := isPPTOn_dapEncryptOnePayload E ks aead labelBits targetRole [] false
     hEncaps hKs hEnc
-  have hPref : IsPPTOn (encProd encBits (encList encDAPEncryptedPayload))
+  have hPref : IsPPTOn (encProd (encProd encBits encUnary) (encList encDAPEncryptedPayload))
       (encList (encProd encBits encBits))
-      (fun p => dapEncryptPayloadsDummy E ks aead labelBits targetRole dummyShare p.1
-        (p.2.take idx)) :=
+      (fun p => dapEncryptPayloadsDummy E ks aead labelBits targetRole dummyShare p.1.1
+        (p.2.take p.1.2)) :=
     IsPPTOn.mapMWith
-      (input := encProd encBits (encList encDAPEncryptedPayload))
+      (input := encProd (encProd encBits encUnary) (encList encDAPEncryptedPayload))
       (element := encDAPEncryptedPayload)
-      (list := fun p => p.2.take idx)
+      (list := fun p => p.2.take p.1.2)
       (hOneD.preprocess
-        (input := encProd (encProd encBits (encList encDAPEncryptedPayload)) encDAPEncryptedPayload)
-        (prepare := fun p => (p.1.1, p.2)) (by realize_ppt))
+        (input := encProd (encProd (encProd encBits encUnary) (encList encDAPEncryptedPayload))
+          encDAPEncryptedPayload)
+        (prepare := fun p => (p.1.1.1, p.2)) (by realize_ppt))
       (by realize_ppt)
-  have hSuff : IsPPTOn (encProd encBits (encList encDAPEncryptedPayload))
+  have hSuff : IsPPTOn (encProd (encProd encBits encUnary) (encList encDAPEncryptedPayload))
       (encList (encProd encBits encBits))
-      (fun p => dapEncryptPayloads E ks aead labelBits targetRole p.1
-        (p.2.drop (idx + 1))) :=
+      (fun p => dapEncryptPayloads E ks aead labelBits targetRole p.1.1
+        (p.2.drop (p.1.2 + 1))) :=
     IsPPTOn.mapMWith
-      (input := encProd encBits (encList encDAPEncryptedPayload))
+      (input := encProd (encProd encBits encUnary) (encList encDAPEncryptedPayload))
       (element := encDAPEncryptedPayload)
-      (list := fun p => p.2.drop (idx + 1))
+      (list := fun p => p.2.drop (p.1.2 + 1))
       (hOneR.preprocess
-        (input := encProd (encProd encBits (encList encDAPEncryptedPayload)) encDAPEncryptedPayload)
-        (prepare := fun p => (p.1.1, p.2)) (by realize_ppt))
+        (input := encProd (encProd (encProd encBits encUnary) (encList encDAPEncryptedPayload))
+          encDAPEncryptedPayload)
+        (prepare := fun p => (p.1.1.1, p.2)) (by realize_ppt))
       (by realize_ppt)
   unfold dapMultiReportHpkeRed
   dsimp only
   realize_ppt [defaultDAPEncryptedPayload]
 
-/-- **Strict oracle-PPT certificate for `(dapMultiReportHpkeRed ...).guess`**. -/
+/-- Dynamic-input oracle-PPT certificate for `(dapMultiReportHpkeRed ...).guess` (bounds runtime
+polynomially in `(state, encStar, ctStar)` given `hD`). -/
 theorem isOraclePPTOn_dapMultiReportHpkeRed_guess
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
@@ -887,6 +948,94 @@ structure DAPUploadView (PublicShare InputShare : Type) (I : Finset (Fin 2)) whe
   publicShare : PublicShare
   /-- Private input shares received by the corrupted aggregators in `I`. -/
   inputShares : (j : I) → InputShare
+
+noncomputable section TranscriptEncodings
+
+variable {Measurement AggParam VerifyKey Nonce PublicShare InputShare
+  PrepShare PrepMessage OutShare AggShare : Type}
+variable {I : Finset (Fin 2)}
+
+/-- Framed bit-string encoding of `DAPBatchReport` as `(reportId, (time, (metaBits,
+(measurement, nonce))))` using big-endian `encByteList` for `reportId` and binary `encNat` for
+`time`. -/
+enc_structure encDAPBatchReport (encMeas : Measurement ↪ List Bool)
+    (encNonce : Nonce ↪ List Bool) : DAPBatchReport Measurement Nonce where
+  reportId : encByteList,
+  time : encNat,
+  metaBits : encBits,
+  measurement : encMeas,
+  nonce : encNonce
+
+/-- Framed bit-string encoding of `DAPUploadView` as `(publicShare, inputShares)` with `encPi`
+over the static coalition `I`. -/
+enc_structure encDAPUploadView (encPub : PublicShare ↪ List Bool)
+    (encInShare : InputShare ↪ List Bool) : DAPUploadView PublicShare InputShare I where
+  publicShare : encPub,
+  inputShares : (encPi (Index := I) encInShare)
+
+/-- Framed bit-string encoding of `VDAF.ShardOutput` (`s = 2`) as `(publicShare, inputShares)`. -/
+enc_structure encVDAFShardOutput (encPub : PublicShare ↪ List Bool)
+    (encInShare : InputShare ↪ List Bool) : VDAF.ShardOutput PublicShare InputShare 2 where
+  publicShare : encPub,
+  inputShares : (encPi (Index := Fin 2) encInShare)
+
+/-- Framed bit-string encoding of `VDAF.PrepRound` (`s = 2`) as `(shares, message)`. -/
+enc_structure encVDAFPrepRound (encPrepShare : PrepShare ↪ List Bool)
+    (encPrepMsg : PrepMessage ↪ List Bool) : VDAF.PrepRound PrepShare PrepMessage 2 where
+  shares : (encPi (Index := Fin 2) (encOption encPrepShare)),
+  message : (encOption encPrepMsg)
+
+/-- Framed bit-string encoding of `VDAF.PrepTranscript` (`s = 2`) as `(rounds, outShares)`. -/
+enc_structure encVDAFPrepTranscript (encPrepShare : PrepShare ↪ List Bool)
+    (encPrepMsg : PrepMessage ↪ List Bool) (encOutShare : OutShare ↪ List Bool) :
+    VDAF.PrepTranscript PrepShare PrepMessage OutShare 2 where
+  rounds : (encList (encVDAFPrepRound encPrepShare encPrepMsg)),
+  outShares : (encPi (Index := Fin 2) (encOption encOutShare))
+
+/-- Framed bit-string encoding of `VDAF.ReportCoalitionView` (`s = 2`) as
+`(publicShare, (inputShares, prepRounds))`. -/
+enc_structure encVDAFReportCoalitionView (encPub : PublicShare ↪ List Bool)
+    (encInShare : InputShare ↪ List Bool) (encPrepShare : PrepShare ↪ List Bool)
+    (encPrepMsg : PrepMessage ↪ List Bool) :
+    VDAF.ReportCoalitionView PublicShare InputShare PrepShare PrepMessage 2 I where
+  publicShare : encPub,
+  inputShares : (encPi (Index := I) encInShare),
+  prepRounds : (encList (encVDAFPrepRound encPrepShare encPrepMsg))
+
+/-- Framed bit-string encoding of `VDAF.BatchCoalitionView` (`s = 2`) as
+`(verifyKey, (reportViews, aggShares))`. -/
+enc_structure encVDAFBatchCoalitionView (encVK : VerifyKey ↪ List Bool)
+    (encPub : PublicShare ↪ List Bool) (encInShare : InputShare ↪ List Bool)
+    (encPrepShare : PrepShare ↪ List Bool) (encPrepMsg : PrepMessage ↪ List Bool)
+    (encAggShare : AggShare ↪ List Bool) :
+    VDAF.BatchCoalitionView VerifyKey PublicShare InputShare PrepShare PrepMessage AggShare 2 I
+      where
+  verifyKey : encVK,
+  reportViews :
+    (encList (encVDAFReportCoalitionView (I := I) encPub encInShare encPrepShare encPrepMsg)),
+  aggShares : (encPi (Index := Fin 2) encAggShare)
+
+/-- Framed encoding of one `batchPlan` entry `(aggParam, reportIds)`. -/
+abbrev encDAPBatchPlanEntry (encAggParam : AggParam ↪ List Bool) :
+    (AggParam × List (List Byte)) ↪ List Bool :=
+  encProd encAggParam (encList encByteList)
+
+/-- Framed encoding of `(uploads, batchPlan)` for `dapSingleUploadMultiBatchTranscript`. -/
+abbrev encDAPSingleUploadInput (encMeas : Measurement ↪ List Bool) (encNonce : Nonce ↪ List Bool)
+    (encAggParam : AggParam ↪ List Bool) :
+    (List (DAPBatchReport Measurement Nonce) × List (AggParam × List (List Byte))) ↪ List Bool :=
+  encProd (encList (encDAPBatchReport encMeas encNonce))
+    (encList (encDAPBatchPlanEntry encAggParam))
+
+/-- Framed encoding of `VDAF.runPrep`'s 5-argument tuple
+`((((vk, aggParam), nonce), publicShare), inputShares)`. -/
+abbrev encVDAFRunPrepInput (encVK : VerifyKey ↪ List Bool) (encAggParam : AggParam ↪ List Bool)
+    (encNonce : Nonce ↪ List Bool) (encPub : PublicShare ↪ List Bool)
+    (encInShare : InputShare ↪ List Bool) :
+    ((((VerifyKey × AggParam) × Nonce) × PublicShare) × (Fin 2 → InputShare)) ↪ List Bool :=
+  encProd (encProd (encProd (encProd encVK encAggParam) encNonce) encPub) (encPi encInShare)
+
+end TranscriptEncodings
 
 /-- **Anti-Replay Batch-Isolation Property:** when a collection of DAP batches satisfies
 `BatchCollectionValid minBatchSize` (as enforced by `acceptBatch_implies_valid` and
@@ -1069,6 +1218,133 @@ def dapSingleUploadMultiBatchTranscript
   let (uViews, uPayloads) := dapUncollectedOfSharded I j₀ taskId encodePub encodeShare
     (uncollectedIds.filterMap fun rid => tbl.lookup rid)
   pure (encodeView (res.map Prod.fst) uViews, (res.map Prod.snd).flatten ++ uPayloads)
+
+private lemma dapPrepShardedBatch_eq
+    (v : VDAF 2 Measurement AggParam VerifyKey Nonce PublicShare InputShare
+      PrepState PrepShare PrepMessage OutShare AggShare Aggregate)
+    (I : Finset (Fin 2)) (j₀ : Fin 2)
+    (taskId : List Bool) (encodePub : PublicShare → List Bool)
+    (encodeShare : InputShare → List Bool) (vk : VerifyKey) (aggParam : AggParam) :
+    ∀ sharded : List (DAPBatchReport Measurement Nonce × VDAF.ShardOutput PublicShare InputShare 2),
+      (dapPrepShardedBatch v I j₀ taskId encodePub encodeShare vk aggParam sharded).1.reportViews =
+        (sharded.map fun p =>
+          ⟨p.2.publicShare, I.restrict p.2.inputShares,
+            (v.runPrep vk aggParam p.1.nonce p.2.publicShare p.2.inputShares).rounds⟩) ∧
+      (∀ j, (dapPrepShardedBatch v I j₀ taskId encodePub encodeShare vk aggParam
+          sharded).1.outShares j =
+        sharded.flatMap fun p =>
+          ((v.runPrep vk aggParam p.1.nonce p.2.publicShare p.2.inputShares).outShares j).elim
+            [] (fun out => [out])) ∧
+      (dapPrepShardedBatch v I j₀ taskId encodePub encodeShare vk aggParam sharded).2 =
+        sharded.map fun p =>
+          ⟨taskId, p.1.metaBits, encodePub p.2.publicShare, encodeShare (p.2.inputShares j₀)⟩
+  | [] => ⟨rfl, fun _ => rfl, rfl⟩
+  | (rep, sh) :: rest => by
+    obtain ⟨hrv, hout, hpay⟩ :=
+      dapPrepShardedBatch_eq v I j₀ taskId encodePub encodeShare vk aggParam rest
+    refine ⟨by simp [dapPrepShardedBatch, hrv], fun j => ?_, by simp [dapPrepShardedBatch, hpay]⟩
+    simp only [dapPrepShardedBatch, List.flatMap_cons, ← hout j]
+    cases (v.runPrep vk aggParam rep.nonce sh.publicShare sh.inputShares).outShares j <;> rfl
+
+/-- **Uniform strict-PPT certificate for `dapSingleUploadMultiBatchTranscript`** over scaling
+encoded `(uploads, batchPlan)` under fair-coin PPT / polynomial-time hypotheses on the 2-aggregator
+VDAF `v` and serialization maps `(encodePub, encodeShare, encodeView)`. Discharges the `hSample`
+premise of `isOraclePPTOn_dapMultiReportHpkeRed_choose` for fair-coin 2-aggregator VDAFs. -/
+theorem isPPTOn_dapSingleUploadMultiBatchTranscript
+    (encMeas : Measurement ↪ List Bool) (encAggParam : AggParam ↪ List Bool)
+    (encVK : VerifyKey ↪ List Bool) (encNonce : Nonce ↪ List Bool)
+    (encPub : PublicShare ↪ List Bool) (encInShare : InputShare ↪ List Bool)
+    (encPrepShare : PrepShare ↪ List Bool) (encPrepMsg : PrepMessage ↪ List Bool)
+    (encOutShare : OutShare ↪ List Bool) (encAggShare : AggShare ↪ List Bool)
+    (v : VDAF 2 Measurement AggParam VerifyKey Nonce PublicShare InputShare
+      PrepState PrepShare PrepMessage OutShare AggShare Aggregate)
+    (I : Finset (Fin 2)) (j₀ : Fin 2)
+    (taskId : List Bool) (encodePub : PublicShare → List Bool)
+    (encodeShare : InputShare → List Bool)
+    (encodeView :
+      List (VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
+        PrepShare PrepMessage AggShare 2 I) →
+      List (DAPUploadView PublicShare InputShare I) → List Bool)
+    (hSampleVK : IsPPTOn encUnit encVK (fun _ => v.sampleVerifyKey))
+    (hShard : IsPPTOn (encProd encMeas encNonce) (encVDAFShardOutput encPub encInShare)
+      (fun p => v.shard p.1 p.2))
+    (hRunPrep : ComputableInPolyTime
+      (fun p => v.runPrep p.1.1.1.1 p.1.1.1.2 p.1.1.2 p.1.2 p.2)
+      (encVDAFRunPrepInput encVK encAggParam encNonce encPub encInShare)
+      (encVDAFPrepTranscript encPrepShare encPrepMsg encOutShare))
+    (hAgg : ComputableInPolyTime (fun p : AggParam × List OutShare => v.aggregate p.1 p.2)
+      (encProd encAggParam (encList encOutShare)) encAggShare)
+    (hEncPub : ComputableInPolyTime encodePub encPub encBits)
+    (hEncShare : ComputableInPolyTime encodeShare encInShare encBits)
+    (hEncView : ComputableInPolyTime (fun p => encodeView p.1 p.2)
+      (encProd
+        (encList (encVDAFBatchCoalitionView encVK encPub encInShare encPrepShare encPrepMsg
+          encAggShare))
+        (encList (encDAPUploadView encPub encInShare)))
+      encBits) :
+    IsPPTOn (encDAPSingleUploadInput encMeas encNonce encAggParam) encDAPTranscriptOut
+      (fun p => dapSingleUploadMultiBatchTranscript v I j₀ taskId encodePub encodeShare
+        encodeView p.1 p.2) := by
+  let RepSh := DAPBatchReport Measurement Nonce × VDAF.ShardOutput PublicShare InputShare 2
+  let In := (VerifyKey × AggParam) × List RepSh
+  let BV :=
+    VDAF.BatchCoalitionView VerifyKey PublicShare InputShare PrepShare PrepMessage AggShare 2 I
+  let encRep := encDAPBatchReport encMeas encNonce
+  let encRepSh := encProd encRep (encVDAFShardOutput encPub encInShare)
+  let encTbl := encList (encProd encByteList encRepSh)
+  let encBV := encVDAFBatchCoalitionView (I := I) encVK encPub encInShare encPrepShare encPrepMsg
+    encAggShare
+  let encIn := encProd (encProd encVK encAggParam) (encList encRepSh)
+  let encOut := encProd encBV (encList encDAPEncryptedPayload)
+  let encUp := encDAPSingleUploadInput encMeas encNonce encAggParam
+  let outsOf (p : In) (j : Fin 2) := p.2.flatMap fun q =>
+    ((v.runPrep p.1.1 p.1.2 q.1.nonce q.2.publicShare q.2.inputShares).outShares j).elim [] ([·])
+  have hTbl : IsPPTOn (encList encRep) encTbl (fun uploads => uploads.mapM fun r => do
+      let sh ← v.shard r.measurement r.nonce
+      pure (r.reportId, (r, sh))) := IsPPTOn.mapM (by realize_ppt)
+  have hLookup : ComputableInPolyTime (fun p : List (List Byte × RepSh) × List (List Byte) =>
+      p.2.filterMap fun rid => p.1.lookup rid) (encProd encTbl (encList encByteList))
+      (encList encRepSh) := by
+    simp only [Cslib.ForMathlib.List.filterMap_eq_flatMap]
+    realize_ppt
+  have hRestrict : ComputableInPolyTime (fun s : Fin 2 → InputShare => I.restrict s)
+      (encPi encInShare) (encPi encInShare) :=
+    ComputableInPolyTime.pi fun j => ComputableInPolyTime.pi_apply encInShare j.val
+  have hHonShare := ComputableInPolyTime.pi_apply encInShare j₀
+  have hAggs : ComputableInPolyTime (fun p : In => fun j : Fin 2 => v.aggregate p.1.2 (outsOf p j))
+      encIn (encPi encAggShare) :=
+    ComputableInPolyTime.pi fun j => by
+      have hOutQ : ComputableInPolyTime (fun a : In × RepSh =>
+          (v.runPrep a.1.1.1 a.1.1.2 a.2.1.nonce a.2.2.publicShare a.2.2.inputShares).outShares j)
+          (encProd encIn encRepSh) (encOption encOutShare) :=
+        (ComputableInPolyTime.pi_apply (encOption encOutShare) j).comp (by realize_ppt)
+      have hOuts : ComputableInPolyTime (fun a : In => outsOf a j) encIn (encList encOutShare) :=
+        ComputableInPolyTime.flatMapWithInput (by realize_ppt)
+          (ComputableInPolyTime.optionElimWithInput hOutQ (by realize_ppt) (by realize_ppt))
+      realize_ppt
+  have hBatchOut : ComputableInPolyTime (fun p : In =>
+      let (tr, pays) := dapPrepShardedBatch v I j₀ taskId encodePub encodeShare p.1.1 p.1.2 p.2
+      ((⟨p.1.1, tr.reportViews, fun j => v.aggregate p.1.2 (tr.outShares j)⟩ : BV), pays))
+      encIn encOut :=
+    (by realize_ppt : ComputableInPolyTime (fun p : In =>
+      ((⟨p.1.1, p.2.map fun q => ⟨q.2.publicShare, I.restrict q.2.inputShares,
+          (v.runPrep p.1.1 p.1.2 q.1.nonce q.2.publicShare q.2.inputShares).rounds⟩,
+        fun j => v.aggregate p.1.2 (outsOf p j)⟩ : BV),
+        p.2.map fun q => ⟨taskId, q.1.metaBits, encodePub q.2.publicShare,
+          encodeShare (q.2.inputShares j₀)⟩)) encIn encOut).of_enc_eq fun p => by
+      have h := dapPrepShardedBatch_eq v I j₀ taskId encodePub encodeShare p.1.1 p.1.2 p.2
+      simp only [h.1, h.2.1, h.2.2, outsOf]
+      rfl
+  have hRes : IsPPTOn (encProd encUp encTbl) (encList encOut) (fun p => p.1.2.mapM fun bp => do
+      let vk ← v.sampleVerifyKey
+      let (tr, pays) := dapPrepShardedBatch v I j₀ taskId encodePub encodeShare vk bp.1
+        (bp.2.filterMap fun rid => p.2.lookup rid)
+      pure (⟨vk, tr.reportViews, fun j => v.aggregate bp.1 (tr.outShares j)⟩, pays)) :=
+    IsPPTOn.mapMWith (input := encProd encUp encTbl) (element := encDAPBatchPlanEntry encAggParam)
+      (list := fun p => p.1.2) (by realize_ppt) (by realize_ppt)
+  have hFlatBytes := ComputableInPolyTime.flatten encByteList
+  have hFlatPay := ComputableInPolyTime.flatten encDAPEncryptedPayload
+  realize_ppt [dapSingleUploadMultiBatchTranscript, dapUncollectedReports, dapUncollectedOfSharded]
 
 /-- Real fresh-per-batch-`verifyKey` multi-batch 2-aggregator VDAF transcript sampler producing
 the encoded per-batch `BatchCoalitionView`s and uncollected `DAPUploadView`s together with the
@@ -1830,20 +2106,28 @@ private theorem dapRealMultiBatchTranscript_support
   obtain ⟨q, _, rfl⟩ := List.mem_map.mp hu
   exact ⟨q.2.inputShares j₀, rfl⟩
 
-/-- **Fixed-instance concrete end-to-end single-upload fresh-per-batch-`verifyKey` DAP
-single-corrupt-aggregator privacy and anti-replay batch isolation bound (lemma):**
-given any 2-aggregator `1`-private VDAF `v` (`hPriv`) with single-report upload shard privacy
-(`hUploadPriv`), and the exact single-corrupt-aggregator coalition `I = Finset.univ.erase j₀`
-(so `I = {1 - j₀}` and `j₀` is the unique honest aggregator whose shares are HPKE-encrypted), there
-exist simulators `(sim, simUpload)` (independent of HPKE primitives, encodings, `uploads`,
-`batchPlan`, and `D`) bounding the advantage between the real single-upload transcript (including
-all uncollected uploads' `DAPUploadView`s and ciphertexts) and the ideal transcript by the sum over
-all `uploads.length` uploaded reports of the single-report DAP confidentiality advantages of the
-0-query reduction `dapMultiReportHpkeRed`. Note: this models fresh per-batch `verifyKey`
-(`query_rand`) matching `VDAF.Basic.IsTPrivate`, not task-wide shared-`verifyKey` multi-batch
-privacy (tracked under `#18410`), and is a fixed-instance concrete bound lemma (not an asymptotic
-`Negligible` security theorem). -/
-theorem dap_endToEnd_privacy_le
+/-- **Intermediate fixed-instance concrete static semi-honest passive fresh-per-batch-`verifyKey`
+single-corrupt-aggregator DAP privacy bound (lemma; falls short of full active/malicious-aggregator
+DAP privacy, tracked in `#18410`):**
+given any 2-aggregator `1`-private VDAF `v` (`hPriv`, static semi-honest IT privacy) with
+single-report upload shard privacy (`hUploadPriv`), and the statically fixed single-corrupt
+coalition `I = Finset.univ.erase j₀` (so `I = {1 - j₀}` and `j₀` is the unique honest aggregator
+whose shares are HPKE-encrypted), there exist **computationally unbounded** information-theoretic
+simulators `(sim, simUpload)` (independent of HPKE primitives, encodings, `uploads`, `batchPlan`,
+and `D`) bounding the advantage between the real single-upload transcript (including all uncollected
+uploads' `DAPUploadView`s and ciphertexts) and the ideal transcript by the sum over all
+`uploads.length` uploaded reports of the single-report DAP confidentiality advantages of the
+0-query reduction `dapMultiReportHpkeRed`.
+
+Model restrictions: (1) static single-corrupt-aggregator coalition `I` fixed before `E.keyGen`,
+with strictly semi-honest execution of `v.runPrep` and `v.aggregate`; (2) non-adaptive `uploads`
+and `batchPlan` with honest-client-only sharding (all collected reports satisfy `valid`, and
+uncollected reports are never prepared); (3) passive 0-oracle distinguisher `D` (CPA-level only:
+`dapMultiReportHpkeRed` issues `0` decryption queries in both phases); (4) fresh per-batch
+`verifyKey` (`query_rand`) matching `VDAF.Basic.IsTPrivate`, not task-wide shared-`verifyKey`
+multi-batch privacy (`#18410`); (5) computationally unbounded IT simulators `(sim, simUpload)`;
+and (6) a fixed-instance concrete bound lemma (not an asymptotic `Negligible` security theorem). -/
+theorem dap_staticSemiHonest_passive_freshVk_privacy_le
     (v : VDAF 2 Measurement AggParam VerifyKey Nonce PublicShare InputShare
       PrepState PrepShare PrepMessage OutShare AggShare Aggregate)
     (valid : AggParam → Measurement → Prop) (validUpload : Measurement → Prop)
@@ -1966,22 +2250,32 @@ private theorem prio3_upload_privacy
     rw [← PMF.map_comp, ProbComp.eval_restrict_sampleAdditiveShares I hne]
   simp only [hinner, PMF.bind_const]
 
-/-- **Fixed-instance concrete end-to-end single-challenge `Prio3` IT core + `HPKE` single-upload
-fresh-per-batch-`verifyKey` single-corrupt-aggregator DAP privacy bound (lemma):**
+/-- **Intermediate fixed-instance concrete static semi-honest passive fresh-per-batch-`verifyKey`
+single-challenge `Prio3` IT core + `HPKE` DAP privacy bound (lemma; falls short of full
+active/malicious-aggregator DAP privacy and full computational CFRG `Prio3`, tracked in `#18410`
+and `#18077`):**
 composes `VDAF.prio3SingleChallengeCore_semiHonest_privacy` (`VDAF.Prio3`, intermediate
-single-challenge IT core under `#18077`, not full computational CFRG `Prio3`),
-`ProbComp.eval_restrict_sampleAdditiveShares` (for uncollected uploads), and `dap_reportConf_adv_le`
-(`HPKE.BaseSecurity`) via `dap_endToEnd_privacy_le` on the single-upload pool model
-(`dapSingleUploadMultiBatchTranscript`) with exact single-corrupt-aggregator coalition
+single-challenge IT core under `#18077`), `ProbComp.eval_restrict_sampleAdditiveShares` (for
+uncollected uploads), and `dap_reportConf_adv_le` (`HPKE.BaseSecurity`) via
+`dap_staticSemiHonest_passive_freshVk_privacy_le` on the single-upload pool model
+(`dapSingleUploadMultiBatchTranscript`) with statically fixed single-corrupt-aggregator coalition
 `I = Finset.univ.erase j₀`, genuinely consuming
-`hDisjoint : BatchCollectionValid minBatchSize (batchPlan.map Prod.snd)`. The simulators
-`(sim, simUpload)` are quantified immediately after `(flp, truncate, I, j₀, hI)` and are
-independent of the HPKE primitives, encodings, `uploads`, `batchPlan`, and `D`. The bound sums over
-all `uploads.length` uploaded reports (collected and uncollected), with `q₁ = 0` so `2 * 0 * γ = 0`.
-Note: models fresh per-batch `verifyKey` (`query_rand`) matching `VDAF.Prio3`, not task-wide
-shared-`verifyKey` multi-batch privacy (`#18410`), and is a fixed-instance concrete bound lemma
-(not an asymptotic `Negligible` security theorem). -/
-theorem dap_prio3_endToEnd_privacy_le
+`hDisjoint : BatchCollectionValid minBatchSize (batchPlan.map Prod.snd)`. The computationally
+unbounded IT simulators `(sim, simUpload)` are quantified immediately after `(flp, truncate, I, j₀,
+hI)` and are independent of the HPKE primitives, encodings, `uploads`, `batchPlan`, and passive
+distinguisher `D`. The bound sums over all `uploads.length` uploaded reports (collected and
+uncollected), with `q₁ = 0` so `2 * 0 * γ = 0`.
+
+Model restrictions: (1) static semi-honest single-corrupt-aggregator coalition `I`, non-adaptive
+`uploads`/`batchPlan`, and honest-client-only sharding (all collected reports valid, no
+prepared-then-dropped reports); (2) passive 0-oracle distinguisher `D` (the RHS
+`kemIndCcaExperiment` and `aeadIndCcaExperiment` terms are invoked by the 0-query adversary
+`dapMultiReportHpkeRed`, so active CCA / AAD integrity is not exercised); (3) fresh per-batch
+`verifyKey` (`query_rand`, `#18410`); (4) intermediate `prio3SingleChallengeCore` IT core
+(`#18077`); (5) computationally unbounded IT simulators `(sim, simUpload)`; (6) `realTr` is not
+fair-coin `IsPPTOn`-certified for odd-prime `F` or non-power-of-two `|flp.Challenge| = |F| -
+numMul`; and (7) a fixed-instance concrete bound lemma (not an asymptotic `Negligible` theorem). -/
+theorem dap_prio3SingleChallengeCore_staticSemiHonest_passive_freshVk_privacy_le
     {F Agg : Type} [Field F] [Fintype F] [DecidableEq F] [AddCommGroup Agg]
     {inputLen numMul : ℕ}
     (flp : FLP F inputLen numMul) (truncate : (Fin inputLen → F) →+ Agg)
@@ -2047,7 +2341,7 @@ theorem dap_prio3_endToEnd_privacy_le
               (aeadIndCcaExperiment aead sampleKN validShare
                 (dapAeadRed E ks sampleKN aead labelBits (Role.ofAggIndex j₀) pad A) true)) := by
   obtain ⟨su, hsu⟩ := prio3_upload_privacy flp truncate I j₀ hI
-  obtain ⟨sim, simUpload, hE2E⟩ := dap_endToEnd_privacy_le
+  obtain ⟨sim, simUpload, hE2E⟩ := dap_staticSemiHonest_passive_freshVk_privacy_le
     (prio3SingleChallengeCore flp truncate 2) (fun _ x => flp.circuit.Valid x) (fun _ => True)
     (fun _ ms => (ms.map truncate).sum) (prio3SingleChallengeCore_semiHonest_privacy flp truncate 2)
     I j₀ hI ⟨su, fun m n _ => hsu m n⟩
@@ -2073,8 +2367,9 @@ theorem dap_prio3_endToEnd_privacy_le
 
 end EndToEndPrivacy
 
--- Non-vacuity check 1: `dap_reportConf_adv_le` + all 6 PPT/oracle-PPT certificates on a concrete
--- bit-level KEM/KDF/AEAD and non-trivial 1-query `DAPReportConfAdv`.
+-- Non-vacuity check 1: 4 uniform PPT/oracle-PPT certificates and 2 `*_fixedInstance`
+-- realizability helpers for `dap_reportConf_adv_le` on a concrete bit-level KEM/KDF/AEAD and
+-- non-trivial 1-query `DAPReportConfAdv`.
 private example :
     let E : KEM (List Bool) (List Bool) (List Bool) (List Bool) :=
       { keyGen := pure ([false], [true])
@@ -2124,17 +2419,17 @@ private example :
   exact ⟨isOraclePPTOn_dapToHpkeBaseAdv_choose [true] .helper 2 A hCh,
     isOraclePPTOn_dapToHpkeBaseAdv_guess [true] .helper 2 A hGu,
     isOraclePPTOn_dapKemRed ks aead [true] .helper _ 2 2 A hKs hEnc hDec hVal hCh hGu,
-    isOraclePPTOn_dapKdfRed E ks aead [true] .helper _ 16 2 A hKG hEn hDe hKs hEnc hDec hVal hCh
-      hGu,
-    isPPTOn_dapAeadRed_choose E ks (pure ([false, true], [false])) aead [true] .helper 2 A hKG hEn
-      hDe hKs hDec hCh,
+    isOraclePPTOn_dapKdfRed_fixedInstance E ks aead [true] .helper _ 16 2 A hKG hEn hDe hKs hEnc
+      hDec hVal hCh hGu,
+    isPPTOn_dapAeadRed_choose_fixedInstance E ks (pure ([false, true], [false])) aead [true]
+      .helper 2 A hKG hEn hDe hKs hDec hCh,
     isOraclePPTOn_dapAeadRed_guess E ks (pure ([false, true], [false])) aead [true] .helper
       (knCap := 16) 2 A hDe hKs (by realize_ppt) (by simp) hDec hGu⟩
 
--- Non-vacuity check 2: `isOraclePPTOn_dapMultiReportHpkeRed_{choose,guess}` on a non-constant
--- 2-report probabilistic transcript sampler and a ciphertext-reading distinguisher `D` (note:
--- `prio3SingleChallengeCore` over odd-prime `ZMod 17` is not fair-coin realizable via `IsPPTOn`,
--- so the PPT multi-report reduction certificates apply to fair-coin transcripts).
+-- Non-vacuity check 2 (uniform `encUnary` scaling witness + `encUnary` vs pointwise `encUnit`
+-- separation): `isOraclePPTOn_dapMultiReportHpkeRed_choose` certifies growing `N = n + 1` report
+-- batches and growing unary `idx` uniformly, whereas pointwise `encUnit` collapses and admits
+-- exponential `2^n`-bit outputs rejected by uniform `encUnary`.
 private example :
     let E : KEM (List Bool) (List Bool) (List Bool) (List Bool) :=
       { keyGen := pure ([false], [true])
@@ -2144,23 +2439,149 @@ private example :
     let aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) :=
       { encrypt := fun k pt _ _ => List.zipWith xor pt k
         decrypt := fun k ct _ _ => some (List.zipWith xor ct k) }
-    let sampleTr : ProbComp (List Bool × List DAPEncryptedPayload) := do
-      let s₀ ← BitString.sampleList 2
-      let s₁ ← BitString.sampleList 2
-      pure (s₀ ++ s₁, [⟨[true], [false], [true], s₀⟩, ⟨[true], [true], [false], s₁⟩])
+    let sampleTr (n : ℕ) : ProbComp (List Bool × List DAPEncryptedPayload) := do
+      let shares ← (List.range (n + 1)).mapM fun _ => BitString.sampleList 2
+      pure (shares.flatten, shares.map fun s => ⟨[true], [false], [true], s⟩)
     let D : (List Bool × List Bool × List (List Bool × List Bool)) → ProbComp Bool :=
       fun v => pure (xor (v.2.1.headD false) (((v.2.2.headD ([], [])).2).headD false))
-    IsOraclePPTOn encBits encDAPReportChoice
-      (dapMultiReportHpkeRed E ks aead [true] .helper [false, false] sampleTr 0 D).choose ∧
+    IsOraclePPTOn (encDAPMultiReportChooseInput encUnary) encDAPReportChoice
+      (fun p => (dapMultiReportHpkeRed E ks aead [true] .helper [false, false]
+        (sampleTr p.1.1) p.1.2 D).choose p.2) ∧
     IsOraclePPTOn encTripleBits encBool
-      (fun p => (dapMultiReportHpkeRed E ks aead [true] .helper [false, false] sampleTr 0 D).guess
-        p.1 p.2.1 p.2.2) := by
+      (fun p => (dapMultiReportHpkeRed E ks aead [true] .helper [false, false]
+        (sampleTr 1) 0 D).guess p.1 p.2.1 p.2.2) ∧
+    (∀ n : ℕ, IsPPTOn encUnit encBits (fun _ => pure (List.replicate (2 ^ n) false))) ∧
+    ¬ IsPPTOn encUnary encBits (fun n : ℕ => pure (List.replicate (2 ^ n) false)) := by
   intro E ks aead sampleTr D
-  refine ⟨isOraclePPTOn_dapMultiReportHpkeRed_choose E ks aead [true] .helper [false, false]
-      sampleTr 0 D (by realize_ppt [E]) (by realize_ppt [ks]) (by realize_ppt [aead])
-      (by realize_ppt [sampleTr]),
+  have hFlat := ComputableInPolyTime.flatten encBits
+  have hMapM : IsPPTOn encUnary (encList encBits)
+      (fun n : ℕ => (List.range (n + 1)).mapM fun _ => BitString.sampleList 2) :=
+    IsPPTOn.mapMWith (input := encUnary) (element := encUnary) (list := fun n => List.range (n + 1))
+      (by realize_ppt) (by realize_ppt)
+  have hSample : IsPPTOn encUnary encDAPTranscriptOut sampleTr := by
+    unfold sampleTr; realize_ppt
+  refine ⟨isOraclePPTOn_dapMultiReportHpkeRed_choose encUnary E ks aead [true] .helper
+      [false, false] sampleTr D (by realize_ppt [E]) (by realize_ppt [ks]) (by realize_ppt [aead])
+      hSample,
     isOraclePPTOn_dapMultiReportHpkeRed_guess E ks aead [true] .helper [false, false]
-      sampleTr 0 D (by realize_ppt [D])⟩
+      (sampleTr 1) 0 D (by realize_ppt [D]),
+    fun n => (ComputableInPolyTime.const (encIn := encUnit) (encOut := encBits)
+      (List.replicate (2 ^ n) false)).isPPTOn, fun hExp => ?_⟩
+  obtain ⟨c, d, hlen⟩ := hExp.length_le
+  have hpow : ∀ n : ℕ, 2 ^ n ≤ c * (n + 1) ^ d := fun n => by
+    have h := hlen n (List.replicate (2 ^ n) false) (by simp)
+    simpa [encBits_apply, encUnary_apply, List.length_replicate] using h
+  have hle : ∀ᶠ n : ℕ in Filter.atTop, (c : ℝ) * ((n + 1 : ℕ) : ℝ) ^ d < (2 : ℝ) ^ n := by
+    have h2 := (tendsto_pow_const_div_const_pow_of_one_lt d (by norm_num : (1 : ℝ) < 2)).comp
+      (Filter.tendsto_add_atTop_nat 1)
+    have hlt := h2.eventually (gt_mem_nhds (by positivity : (0 : ℝ) < (2 * (c + 1 : ℝ))⁻¹))
+    filter_upwards [hlt] with n hn
+    have hpos : (0 : ℝ) < (2 : ℝ) ^ (n + 1) := by positivity
+    have hmul := mul_lt_mul_of_pos_right hn hpos
+    simp only [Function.comp_apply] at hmul
+    rw [div_mul_cancel₀ _ hpos.ne'] at hmul
+    have hmul2 := mul_lt_mul_of_pos_left hmul (by positivity : (0 : ℝ) < 2 * ((c : ℝ) + 1))
+    have hcancel : (2 * ((c : ℝ) + 1)) * ((2 * ((c : ℝ) + 1))⁻¹ * (2 : ℝ) ^ (n + 1)) =
+        (2 : ℝ) ^ (n + 1) := by field_simp
+    rw [hcancel, pow_succ] at hmul2
+    have hpow_pos : (0 : ℝ) < ((n + 1 : ℕ) : ℝ) ^ d := by positivity
+    nlinarith
+  obtain ⟨n, hn⟩ := hle.exists
+  have hleN : ((2 ^ n : ℕ) : ℝ) ≤ ((c * (n + 1) ^ d : ℕ) : ℝ) := by exact_mod_cast hpow n
+  push_cast at hleN hn
+  linarith
+
+-- Non-vacuity check 3 (uniform `IsPPTOn` witness for `dapSingleUploadMultiBatchTranscript`
+-- composed with `isOraclePPTOn_dapMultiReportHpkeRed_choose` on a concrete fair-coin 2-aggregator
+-- XOR-sharing VDAF, scaling in `(uploads, batchPlan, idx, pkHon)`):
+private example :
+    let v : VDAF 2 Bool Unit Unit Unit Unit Bool Bool Bool Bool Bool Bool Bool :=
+      { prepRounds := 1, sampleVerifyKey := pure (),
+        shard := fun m _ => do
+          let r ← BitString.sampleList 1
+          let s := r.headD false
+          pure ⟨(), Fin.cases s (fun _ => xor m s)⟩,
+        prepInit := fun _ _ _ _ _ sh => some ⟨sh, sh⟩,
+        prepSharesToPrep := fun _ _ => some false,
+        prepNext := fun st _ => .finish st,
+        aggregate := fun _ outs => decide (outs.count true % 2 = 1),
+        unshard := fun _ aggs _ => some (xor (aggs 0) (aggs 1)) }
+    let encView :
+        List (VDAF.BatchCoalitionView Unit Unit Bool Bool Bool Bool 2 {0}) →
+        List (DAPUploadView Unit Bool {0}) → List Bool :=
+      fun bvs uvs =>
+        (bvs.map fun bv => bv.aggShares 0) ++
+        (uvs.map fun uv => uv.inputShares ⟨0, by simp⟩)
+    let E : KEM (List Bool) (List Bool) (List Bool) (List Bool) :=
+      { keyGen := pure ([false], [true])
+        encaps := fun _ => do let r ← BitString.sampleList 1; pure (r, r)
+        decaps := fun _ c => some c }
+    let ks : List Bool → List Bool → List Bool × List Bool := fun ss _ => (ss, [false])
+    let aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) :=
+      { encrypt := fun k pt _ _ => List.zipWith xor pt k
+        decrypt := fun k ct _ _ => some (List.zipWith xor ct k) }
+    let sampleTr (p : List (DAPBatchReport Bool Unit) × List (Unit × List (List Byte))) :=
+      dapSingleUploadMultiBatchTranscript v {0} 1 [true] (fun _ => []) (fun b => [b]) encView
+        p.1 p.2
+    let D : (List Bool × List Bool × List (List Bool × List Bool)) → ProbComp Bool :=
+      fun view => pure (view.2.1.headD false)
+    IsPPTOn (encDAPSingleUploadInput encBool encUnit encUnit) encDAPTranscriptOut sampleTr ∧
+    IsOraclePPTOn
+      (encDAPMultiReportChooseInput (encDAPSingleUploadInput encBool encUnit encUnit))
+      encDAPReportChoice
+      (fun p => (dapMultiReportHpkeRed E ks aead [true] .helper [false]
+        (sampleTr p.1.1) p.1.2 D).choose p.2) := by
+  intro v encView E ks aead sampleTr D
+  have hShard : IsPPTOn (encProd encBool encUnit) (encVDAFShardOutput encUnit encBool)
+      (fun p => v.shard p.1 p.2) := by
+    have hPi : ComputableInPolyTime
+        (fun p : (Bool × Unit) × List Bool =>
+          (Fin.cases (p.2.headD false) (fun _ => xor p.1.1 (p.2.headD false)) : Fin 2 → Bool))
+        (encProd (encProd encBool encUnit) encBits) (encPi encBool) :=
+      ComputableInPolyTime.pi fun j => by fin_cases j <;> realize_ppt
+    exact ((ComputableInPolyTime.const 1).sampleList.map_with
+      (f := fun p r => (⟨(), Fin.cases (r.headD false) (fun _ => xor p.1 (r.headD false))⟩ :
+        VDAF.ShardOutput Unit Bool 2)) (by realize_ppt)).congr fun _ => by simp [v, pmf_norm]
+  have hRunPrep : ComputableInPolyTime
+      (fun p => v.runPrep p.1.1.1.1 p.1.1.1.2 p.1.1.2 p.1.2 p.2)
+      (encVDAFRunPrepInput encUnit encUnit encUnit encUnit encBool)
+      (encVDAFPrepTranscript encBool encBool encBool) := by
+    let RunIn := ((((Unit × Unit) × Unit) × Unit) × (Fin 2 → Bool))
+    have hPiSh : ComputableInPolyTime (fun p : RunIn => fun j : Fin 2 => some (p.2 j))
+        (encVDAFRunPrepInput encUnit encUnit encUnit encUnit encBool) (encPi (encOption encBool)) :=
+      ComputableInPolyTime.pi fun j => by
+        have := ComputableInPolyTime.pi_apply encBool j
+        realize_ppt
+    refine (by realize_ppt : ComputableInPolyTime
+      (fun p : RunIn => (⟨[⟨fun j => some (p.2 j), some false⟩], fun j => some (p.2 j)⟩ :
+        VDAF.PrepTranscript Bool Bool Bool 2))
+      (encVDAFRunPrepInput encUnit encUnit encUnit encUnit encBool)
+      (encVDAFPrepTranscript encBool encBool encBool)).of_enc_eq fun p => by
+        congr 1
+        simp only [VDAF.runPrep, VDAF.runPrepSteps, VDAF.sequenceFin_some,
+          VDAF.trailingContinueRounds, v]
+        rfl
+  have hAgg : ComputableInPolyTime (fun p : Unit × List Bool => v.aggregate p.1 p.2)
+      (encProd encUnit (encList encBool)) encBool := by
+    have hCount : ComputableInPolyTime (fun p : Unit × List Bool => p.2.count true)
+        (encProd encUnit (encList encBool)) encUnary :=
+      ComputableInPolyTime.countWithInput (encIn := encProd encUnit (encList encBool))
+        (encA := encBool) (by realize_ppt) (by realize_ppt)
+    realize_ppt [v]
+  have hView : ComputableInPolyTime (fun p => encView p.1 p.2)
+      (encProd
+        (encList (encVDAFBatchCoalitionView encUnit encUnit encBool encBool encBool encBool))
+        (encList (encDAPUploadView encUnit encBool))) encBits := by
+    have hA0 := ComputableInPolyTime.pi_apply encBool (0 : Fin 2)
+    have hU0 := ComputableInPolyTime.pi_apply encBool (⟨0, by simp⟩ : ({0} : Finset (Fin 2)))
+    unfold encView
+    realize_ppt
+  have hTr := isPPTOn_dapSingleUploadMultiBatchTranscript encBool encUnit encUnit encUnit encUnit
+    encBool encBool encBool encBool encBool v {0} 1 [true] (fun _ => []) (fun b => [b]) encView
+    (by realize_ppt [v]) hShard hRunPrep hAgg (by realize_ppt) (by realize_ppt) hView
+  exact ⟨hTr, isOraclePPTOn_dapMultiReportHpkeRed_choose
+    (encDAPSingleUploadInput encBool encUnit encUnit) E ks aead [true] .helper [false]
+    sampleTr D (by realize_ppt [E]) (by realize_ppt [ks]) (by realize_ppt [aead]) hTr⟩
 
 private theorem dapIdealMultiBatchTranscript_eq_of_public_eq
     {Measurement AggParam VerifyKey Nonce PublicShare InputShare
@@ -2237,11 +2658,12 @@ private theorem dapIdealMultiBatchTranscript_eq_of_public_eq
       dapDummyPayloadsOfUploadViews taskId encodePub dummyShare un₁ uViews from
     hDummy DAPUploadView.publicShare un₀ un₁ uViews hunMeta]
 
--- Positive two-pool witness WITH an uncollected upload for hoisted `dap_prio3_endToEnd_privacy_le`
--- over `ZMod 17` (`prio3CountCircuit`): two distinct 5-report pools `uploads₀ ≠ uploads₁` (4
--- collected reports across 2 batches plus 1 uncollected report `[4]` whose measurement also differs
--- between `0` and `1`) are bounded directly against each other via one shared `(sim, simUpload)`
--- and `Game.advantage_triangle` over all `5` uploaded reports.
+-- Positive two-pool witness WITH an uncollected upload for hoisted
+-- `dap_prio3SingleChallengeCore_staticSemiHonest_passive_freshVk_privacy_le` over `ZMod 17`
+-- (`prio3CountCircuit`): two distinct 5-report pools `uploads₀ ≠ uploads₁` (4 collected reports
+-- across 2 batches plus 1 uncollected report `[4]` whose measurement also differs between `0` and
+-- `1`) are bounded directly against each other via one shared `(sim, simUpload)` and
+-- `Game.advantage_triangle` over all `5` uploaded reports.
 private example [Fact (Nat.Prime 17)] (flp : FLP (ZMod 17) 1 1)
     (hcirc : flp.circuit = prio3CountCircuit (ZMod 17)) :
     let E : KEM (List Bool) (List Bool) (List Bool) (List Bool) :=
@@ -2319,7 +2741,9 @@ private example [Fact (Nat.Prime 17)] (flp : FLP (ZMod 17) 1 1)
       simp [prio3CountCircuit, ValidityCircuit.Valid, ValidityCircuit.leftWire,
         ValidityCircuit.rightWire, ValidityCircuit.targetWire, ValidityCircuit.leftLin,
         ValidityCircuit.rightLin, ValidityCircuit.targetLin]
-  obtain ⟨sim, simUpload, hSim⟩ := dap_prio3_endToEnd_privacy_le flp trunc {0} 1 (by decide)
+  obtain ⟨sim, simUpload, hSim⟩ :=
+    dap_prio3SingleChallengeCore_staticSemiHonest_passive_freshVk_privacy_le flp trunc {0} 1
+      (by decide)
   have hInst := fun (u : List (DAPBatchReport (Fin 1 → ZMod 17) Unit)) hnd hin hvm =>
     hSim E (fun _ _ _ he => congrArg some (congrArg Prod.snd (by simpa [E] using he)).symm)
       (pure [false, true]) (pure ([false, true], [false])) ks aead [true] [false, false]
@@ -2358,9 +2782,9 @@ private example [Fact (Nat.Prime 17)] (flp : FLP (ZMod 17) 1 1)
   · rw [hIdealEq] at h0
     exact (Game.advantage_triangle _ _ _).trans (add_le_add h0 (Game.advantage_comm _ _ ▸ h1))
 
--- Negative witness for hoisted `dap_endToEnd_privacy_le`: a non-private 2-aggregator VDAF
--- `v_leak` placing the plaintext measurement `m : Bool` in `publicShare` cannot satisfy the
--- hoisted single-batch conclusion for any simulators `(sim, simUpload)`.
+-- Negative witness for hoisted `dap_staticSemiHonest_passive_freshVk_privacy_le`: a non-private
+-- 2-aggregator VDAF `v_leak` placing the plaintext measurement `m : Bool` in `publicShare` cannot
+-- satisfy the hoisted single-batch conclusion for any simulators `(sim, simUpload)`.
 private example :
     let v_leak : VDAF 2 Bool Unit Unit Unit Bool Unit Unit Unit Unit Unit Unit Unit :=
       { prepRounds := 0
@@ -2610,5 +3034,95 @@ private example [Fact (Nat.Prime 17)] :
   refine ⟨⟨(fun _ h => nomatch h), List.Pairwise.nil⟩, ?_⟩
   rw [hEval 0, hEval 1]
   simp [Game.advantage, Game.succProbability]
+
+-- Negative boundary witness 3 (active 1-query CCA vs. universal passive 0-query
+-- `dapMultiReportHpkeRed`): on an AAD-ignoring 1-bit OTP AEAD with uniform key sampler
+-- `sampleKN`, the active 1-query splicing adversary `A_act` achieves exact advantage `1` in both
+-- `dapReportConfExperiment` and `aeadIndCcaExperiment` (via `dapAeadRed`), whereas for every
+-- passive distinguisher `D`, `dapMultiReportHpkeRed` issues `0` queries in both phases and
+-- `dapAeadRed ... (dapMultiReportHpkeRed ... D)` has exact `aeadIndCcaExperiment` advantage `0`.
+private example :
+    let E : KEM (List Bool) (List Bool) (List Bool) (List Bool) :=
+      { keyGen := pure ([], []),
+        encaps := fun _ => pure ([], [false]),
+        decaps := fun _ _ => some [false] }
+    let ks : List Bool → List Bool → List Bool × List Bool := fun ss _ => (ss, [])
+    let sampleKN : ProbComp (List Bool × List Bool) :=
+      (fun k => ([k], [])) <$> ProbComp.uniform Bool
+    let aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) :=
+      { encrypt := fun k pt _ _ => List.zipWith xor pt k
+        decrypt := fun k ct _ _ => some (List.zipWith xor ct k) }
+    let valid : List Bool → List Bool → Bool := fun a b => a.length == b.length
+    let A_act : DAPReportConfAdv :=
+      { choose := fun _ => pure ⟨[false], [true], [], [false], [], []⟩
+        guess := fun _ encStar ctStar => do
+          let r ← ProbOracleComp.query ((), encDAPReportQuery ⟨encStar, [], [true], [], ctStar⟩)
+          pure (r == encSilentOption encBits (some [true])) }
+    let sampleTr : ProbComp (List Bool × List DAPEncryptedPayload) :=
+      pure ([], [⟨[], [false], [], [true]⟩])
+    let A_pas (D : (List Bool × List Bool × List (List Bool × List Bool)) → ProbComp Bool) :=
+      dapMultiReportHpkeRed E ks aead [] .helper [false] sampleTr 0 D
+    (∀ pk, (A_act.choose pk).IsQueryBounded 0) ∧
+    (∀ st enc ct, (A_act.guess st enc ct).IsQueryBounded 1) ∧
+    Experiment.advantage
+      (dapReportConfExperiment E ks aead [] .helper valid A_act false)
+      (dapReportConfExperiment E ks aead [] .helper valid A_act true) = 1 ∧
+    Experiment.advantage
+      (aeadIndCcaExperiment aead sampleKN valid
+        (dapAeadRed E ks sampleKN aead [] .helper 0 A_act) false)
+      (aeadIndCcaExperiment aead sampleKN valid
+        (dapAeadRed E ks sampleKN aead [] .helper 0 A_act) true) = 1 ∧
+    (∀ D : (List Bool × List Bool × List (List Bool × List Bool)) → ProbComp Bool,
+      (∀ pk, ((A_pas D).choose pk).IsQueryBounded 0) ∧
+      (∀ st enc ct, ((A_pas D).guess st enc ct).IsQueryBounded 0) ∧
+      Experiment.advantage
+        (aeadIndCcaExperiment aead sampleKN valid
+          (dapAeadRed E ks sampleKN aead [] .helper 0 (A_pas D)) false)
+        (aeadIndCcaExperiment aead sampleKN valid
+          (dapAeadRed E ks sampleKN aead [] .helper 0 (A_pas D)) true) = 0) := by
+  intro E ks sampleKN aead valid A_act sampleTr A_pas
+  have hActRep (b : Bool) :
+      ProbComp.eval (dapReportConfExperiment E ks aead [] .helper valid A_act b) = PMF.pure b := by
+    simp only [dapReportConfExperiment, A_act, dapReportOpenFn, E, ks, aead, valid, runWith_norm,
+      pmf_norm, List.length_cons, List.length_nil, beq_self_eq_true, ↓reduceIte,
+      decDAPReportQuery.decode_enc]
+    cases b <;> simp [pmf_norm]
+  have hActAead (b : Bool) :
+      ProbComp.eval (aeadIndCcaExperiment aead sampleKN valid
+        (dapAeadRed E ks sampleKN aead [] .helper 0 A_act) b) = PMF.pure b := by
+    rw [dapAeadRed, eval_aeadIndCcaExperiment_hpkeBaseAeadRed]
+    simp only [dapToHpkeBaseAdv, dapQueryToHpkeHandler, sampleKN, E, ks, aead, valid, A_act,
+      ProbComp.eval_map, ProbComp.eval_uniform, PMF.bind_map, runWith_norm, pmf_norm,
+      Decoder.decode_enc, List.length_cons, List.length_nil, beq_self_eq_true, ↓reduceIte]
+    refine (PMF.bind_congr_on_support _ _ _ fun k _ => ?_).trans (PMF.bind_const _ _)
+    cases b <;> cases k <;>
+      simp [runWith_norm, pmf_norm, dapWordAAD, encTripleBits, encProd, encBits, encSilentOption]
+  have hPas (D : (List Bool × List Bool × List (List Bool × List Bool)) → ProbComp Bool) :
+      ProbComp.eval (aeadIndCcaExperiment aead sampleKN valid
+        (dapAeadRed E ks sampleKN aead [] .helper 0 (A_pas D)) false) =
+      ProbComp.eval (aeadIndCcaExperiment aead sampleKN valid
+        (dapAeadRed E ks sampleKN aead [] .helper 0 (A_pas D)) true) := by
+    rw [dapAeadRed, eval_aeadIndCcaExperiment_hpkeBaseAeadRed,
+      eval_aeadIndCcaExperiment_hpkeBaseAeadRed]
+    simp only [dapToHpkeBaseAdv, A_pas, dapMultiReportHpkeRed, dapEncryptPayloads,
+      dapEncryptPayloadsDummy, sampleKN, sampleTr, E, ks, aead, valid,
+      defaultDAPEncryptedPayload, List.take_zero, List.drop_succ_cons, List.drop_nil,
+      List.mapM_nil, List.getD_cons_zero, List.length_cons, List.length_nil, beq_self_eq_true,
+      Bool.false_eq_true, ↓reduceIte, ProbComp.eval_map, ProbComp.eval_uniform, PMF.bind_map,
+      runWith_norm, pmf_norm]
+    ext r
+    simp only [PMF.bind_apply, tsum_bool, PMF.uniformOfFintype_apply,
+      List.zipWith_cons_cons, List.zipWith_nil_left, Bool.true_xor, Bool.false_xor, Bool.not_false,
+      Bool.not_true]
+    rw [add_comm]
+  refine ⟨fun _ => .pure _ 0,
+    fun _ _ _ => by simpa only [A_act, Nat.add_zero] using
+      (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0,
+    ?_, ?_, fun D => ⟨fun _ => .sample _, fun _ _ _ => .sample _, ?_⟩⟩
+  · rw [Experiment.advantage, hActRep false, hActRep true]
+    simp [Game.advantage, Game.succProbability]
+  · rw [Experiment.advantage, hActAead false, hActAead true]
+    simp [Game.advantage, Game.succProbability]
+  · rw [Experiment.advantage, hPas D, Game.advantage_self]
 
 end Cslib.Crypto.Protocols.DAP

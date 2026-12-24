@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.List.FixedWidth
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
+import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # Mastic Verifiable Incremental Distributed Point Function (VIDPF) and VDAF Core
@@ -840,7 +841,9 @@ variable {F : Type} {inputLen : ℕ}
 @[expose] def addVecList [Add F] (xs ys : List (Fin inputLen → F)) : List (Fin inputLen → F) :=
   List.zipWith (· + ·) xs ys
 
-/-- Pointwise sum of a list of vector lists of fixed length `m`. -/
+/-- Pointwise sum of a list of vector lists of target length `m`. Because `addVecList` is
+`List.zipWith (· + ·)`, any row shorter than `m` truncates the accumulated sum to
+`min m (min row lengths)`. -/
 @[expose] def sumVecLists [AddCommMonoid F] (m : ℕ) (rows : List (List (Fin inputLen → F))) :
     List (Fin inputLen → F) :=
   rows.foldr addVecList (List.replicate m (0 : Fin inputLen → F))
@@ -940,7 +943,11 @@ VIDPF's level-`0` root weight share (`vidpfRootWeightShare`) in a single prepara
     else
       .reject
   aggregate := fun queries outs => sumVecLists queries.length outs
-  unshard := fun _ aggShares _ => some (addVecList (aggShares 0) (aggShares 1))
+  unshard := fun queries aggShares _ =>
+    if (aggShares 0).length == queries.length && (aggShares 1).length == queries.length then
+      some (addVecList (aggShares 0) (aggShares 1))
+    else
+      none
 
 /-- Exact characterization of `masticVDAF.runPrep`: both aggregators simultaneously accept iff the
 VIDPF `H_proof` tags match on `vidpfClosureQueries queries`, the parent-child additive
@@ -1000,6 +1007,7 @@ private theorem mastic_shard_support_valid
       sh.publicShare sh.inputShares
     ∃ o₀ o₁ : List (Fin inputLen → F),
       tr.outShares 0 = some o₀ ∧ tr.outShares 1 = some o₁ ∧
+      o₀.length = queries.length ∧ o₁.length = queries.length ∧
       addVecList o₀ o₁ = queries.map fun q =>
         pointFn (vidpfPrefixBits m.attr q.level) m.weight (vidpfPrefixBits q.path q.level) := by
   supp_cases hsh [masticVDAF, vidpfGen] with ⟨ks, ⟨s₀, s₁, rfl⟩, π, hπ, π₀, rfl⟩
@@ -1021,13 +1029,6 @@ private theorem mastic_shard_support_valid
     exact flp.decide_query_of_mem_support_prove hm hπ r.val
   have hrun := mastic_runPrep_eq prg convert nodeHash proofHash flp r queries ⟨gen.1.pub⟩
     (Fin.cases ⟨s₀, π₀⟩ (fun _ => ⟨s₁, π - π₀⟩))
-  have hcond : (vidpfVerify prg nodeHash proofHash gen.1 gen.2 (vidpfClosureQueries queries) &&
-      decide (vidpfConservationShare prg convert false gen.1 queries =
-        vidpfConservationShare prg convert true gen.2 queries) &&
-      flp.decide r.val (flp.query r.val
-        (vidpfRootWeightShare prg convert false gen.1 + vidpfRootWeightShare prg convert true gen.2)
-        (π₀ + (π - π₀)))) = true := by
-    rw [htag, hcons, hdec]; rfl
   have hout (j : Fin 2) :
       ((masticVDAF prg convert nodeHash proofHash flp).runPrep r queries () ⟨gen.1.pub⟩
         (Fin.cases ⟨s₀, π₀⟩ (fun _ => ⟨s₁, π - π₀⟩))).outShares j =
@@ -1035,15 +1036,16 @@ private theorem mastic_shard_support_valid
           ⟨(Fin.cases ⟨s₀, π₀⟩ (fun _ => ⟨s₁, π - π₀⟩) j : MasticInputShare F κ numMul).vidpfSeed,
             gen.1.pub⟩ q.path q.level) := by
     rw [hrun]; dsimp only
+    simp only [Fin.cases_zero]
     change (if (vidpfVerify prg nodeHash proofHash gen.1 gen.2 (vidpfClosureQueries queries) &&
       decide (vidpfConservationShare prg convert false gen.1 queries =
         vidpfConservationShare prg convert true gen.2 queries) &&
       flp.decide r.val (flp.query r.val
         (vidpfRootWeightShare prg convert false gen.1 + vidpfRootWeightShare prg convert true gen.2)
         (π₀ + (π - π₀)))) = true then _ else _) = _
-    rw [hcond]; rfl
-  refine ⟨_, _, hout 0, hout 1, ?_⟩
-  clear htag hcons hrun hcond hout
+    rw [htag, hcons, hdec]; rfl
+  refine ⟨_, _, hout 0, hout 1, List.length_map _, List.length_map _, ?_⟩
+  clear htag hcons hdec hrun hout
   simp only [addVecList]
   induction queries with
   | nil => rfl
@@ -1061,12 +1063,13 @@ private theorem mastic_runBatchPrep_support
       ∀ trace ∈ (ProbComp.eval
         ((masticVDAF prg convert nodeHash proofHash flp).runBatchPrep ∅ r queries reports)).support,
         trace.allReportsAccepted = true ∧
+        (∀ j : Fin 2, (sumVecLists queries.length (trace.outShares j)).length = queries.length) ∧
         addVecList (sumVecLists queries.length (trace.outShares 0))
           (sumVecLists queries.length (trace.outShares 1)) =
           masticAggFn queries (reports.map VDAF.Report.measurement)
   | [], _, trace, hsupp => by
       supp_cases hsupp [VDAF.runBatchPrep]
-      refine ⟨rfl, ?_⟩
+      refine ⟨rfl, fun _ => by simp only [sumVecLists, List.foldr_nil, List.length_replicate], ?_⟩
       simp only [masticAggFn, sumVecLists, List.map_nil, List.foldr_nil]
       simpa only [List.length_replicate] using
         addVecList_zero_right (List.replicate queries.length (0 : Fin inputLen → F))
@@ -1074,9 +1077,9 @@ private theorem mastic_runBatchPrep_support
       have hrep := hvalid rep List.mem_cons_self
       have hrest := fun r' hr' => hvalid r' (List.mem_cons_of_mem rep hr')
       supp_cases hsupp [VDAF.runBatchPrep] with ⟨sh, hsh, tail, htail, rfl⟩
-      have ⟨o₀, o₁, ho₀, ho₁, hadd⟩ :=
+      have ⟨o₀, o₁, ho₀, ho₁, hlen₀, hlen₁, hadd⟩ :=
         mastic_shard_support_valid prg convert nodeHash proofHash flp r queries hrep hsh
-      have ⟨haccT, hsumT⟩ :=
+      have ⟨haccT, hlenT, hsumT⟩ :=
         mastic_runBatchPrep_support prg convert nodeHash proofHash flp r queries rest hrest tail
           htail
       have hall : ((masticVDAF prg convert nodeHash proofHash flp).runPrep r queries ()
@@ -1089,10 +1092,19 @@ private theorem mastic_runBatchPrep_support
             addVecList (addVecList a c) (addVecList b d) := fun a b c d => by
         rw [addVecList_assoc, ← addVecList_assoc b c, addVecList_comm b c, addVecList_assoc c,
           ← addVecList_assoc]
-      refine ⟨by simp only [hnonce, hall, haccT, Bool.and_self], ?_⟩
-      simp only [hnonce, ho₀, ho₁, List.map_cons, masticAggFn, sumVecLists, List.foldr_cons]
-      rw [hfold, hadd]
-      simpa only [masticAggFn, sumVecLists] using congrArg (addVecList _) hsumT
+      refine ⟨by simp only [hnonce, hall, haccT, Bool.and_self], fun j => ?_, ?_⟩
+      · fin_cases j
+        · have h0 := hlenT 0
+          simp only [Fin.zero_eta, hnonce, ho₀, sumVecLists, List.foldr_cons, addVecList,
+            List.length_zipWith, hlen₀] at h0 ⊢
+          rw [h0, min_self]
+        · have h1 := hlenT 1
+          simp only [Fin.mk_one, hnonce, ho₁, sumVecLists, List.foldr_cons, addVecList,
+            List.length_zipWith, hlen₁] at h1 ⊢
+          rw [h1, min_self]
+      · simp only [hnonce, ho₀, ho₁, List.map_cons, masticAggFn, sumVecLists, List.foldr_cons]
+        rw [hfold, hadd]
+        simpa only [masticAggFn, sumVecLists] using congrArg (addVecList _) hsumT
 
 /-- **Exact honest-run correctness for Mastic VDAF (`masticVDAF`):** for every query list
 `queries` and every batch of valid Mastic measurements (`flp.circuit.Valid m.weight`), honest
@@ -1108,11 +1120,37 @@ theorem mastic_correct
   simp only [VDAF.runHonestBatch, pmf_norm]
   refine PMF.bind_eq_pure_of_forall_mem_support fun r _ => ?_
   refine PMF.bind_eq_pure_of_forall_mem_support fun trace hsupp => ?_
-  have ⟨hacc, hsum⟩ :=
+  have ⟨hacc, hlen, hsum⟩ :=
     mastic_runBatchPrep_support prg convert nodeHash proofHash flp r queries reports hvalid trace
       hsupp
-  simp only [hacc, ↓reduceIte, masticVDAF, hsum, ProbComp.eval_pure]
+  simp only [hacc, ↓reduceIte, masticVDAF, hlen 0, hlen 1, beq_self_eq_true, Bool.and_self, hsum,
+    ProbComp.eval_pure]
 
 end MasticScheme
+
+-- Positive and negative/boundary witnesses for `masticVDAF.unshard` length validation:
+-- matching-length `aggShares` sum pointwise, while empty, short/mismatched, and overlong
+-- `aggShares` are rejected with `none` rather than silently truncated.
+private example [Fact (Nat.Prime 7)] :
+    let flp : FLP (ZMod 7) 1 1 :=
+      { circuit := prio3CountCircuit (ZMod 7)
+        pts := ![0, 1]
+        pts_injective := by intro i j h; fin_cases i <;> fin_cases j <;> simp_all }
+    let prg : VIDPFPRG 1 :=
+      { tree := ⟨fun s => ((s, false), (s, false))⟩, outPad := id, proofPad := id }
+    let conv : BitString 1 → (Fin 1 → ZMod 7) := fun s _ => if s 0 then 1 else 0
+    let v := masticVDAF (n := 0) prg conv (fun _ o _ => o) id flp
+    let qs : List (VIDPFQuery 1) := [⟨0, fun _ => false⟩, ⟨0, fun _ => true⟩]
+    let u0 : Fin 1 → ZMod 7 := fun _ => 2
+    let u1 : Fin 1 → ZMod 7 := fun _ => 3
+    let v0 : Fin 1 → ZMod 7 := fun _ => 4
+    let v1 : Fin 1 → ZMod 7 := fun _ => 1
+    v.unshard qs ![[u0, u1], [v0, v1]] 1 = some [u0 + v0, u1 + v1] ∧
+    v.unshard qs ![[], [v0, v1]] 1 = none ∧
+    v.unshard qs ![[u0], [v0, v1]] 1 = none ∧
+    v.unshard qs ![[u0, u1, u0], [v0, v1, v0]] 1 = none := by
+  intro flp prg conv v qs u0 u1 v0 v1
+  refine ⟨by simp [v, masticVDAF, qs, addVecList], by simp [v, masticVDAF, qs],
+    by simp [v, masticVDAF, qs], by simp [v, masticVDAF, qs]⟩
 
 end Cslib.Crypto.Protocols.DAP

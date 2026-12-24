@@ -26,6 +26,8 @@ which filter and map separately compute. Likewise a `flatMap` whose block is gua
 
 * `Cslib.ForMathlib.List.filterMap_eq_map_filter`: `l.filterMap f` is `l.filter (f · |>.isSome)`
   mapped by `(f · |>.getD d)`.
+* `Cslib.ForMathlib.List.filterMap_eq_flatMap`: `l.filterMap f` is `l.flatMap` mapping `none` to
+  `[]` and `some b` to `[b]`.
 * `Cslib.ForMathlib.List.flatMap_ite`: a `flatMap` with blocks guarded by `p` is a `flatMap` over
   `l.filter p`.
 * `Cslib.ForMathlib.List.getElem?_filterMap_of_forall_isSome`,
@@ -56,6 +58,13 @@ theorem filterMap_eq_map_filter {α β : Type*} (l : List α) (f : α → Option
   | nil => rfl
   | cons a l ih =>
     cases h : f a <;> simp [h, ih]
+
+/-- `filterMap` as a `flatMap` mapping `none` to `[]` and `some b` to `[b]`. -/
+theorem filterMap_eq_flatMap {α β : Type*} (l : List α) (f : α → Option β) :
+    l.filterMap f = l.flatMap fun a => (f a).elim [] (fun b => [b]) := by
+  induction l with
+  | nil => rfl
+  | cons a l ih => cases h : f a <;> simp [h, ih]
 
 /-- A `flatMap` whose blocks are guarded by `p` (empty where `p` fails) is a `flatMap` over the
 elements satisfying `p`. With singleton blocks, rewrite further by `← List.map_eq_flatMap`. -/
